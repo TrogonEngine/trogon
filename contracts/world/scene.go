@@ -46,6 +46,15 @@ func CurrentSceneCodec(types *Types) SceneCodec {
 type Scene struct {
 	Entities  []SceneEntity
 	Instances []Instance // prefab instances, see prefab.go
+	// Links qualifies the scene's references to entities held by other
+	// scenes: each such entity's stable ID maps to the GUID of the scene
+	// that holds it. With the field value it forms EntityRef{scene, uuid}
+	// (blueprint §7, conventions K5). A reference whose target is not in
+	// Links is to an entity of this scene, or to one the reference index
+	// resolves. Fields keep bare UUIDs, so merges and undo stay per field,
+	// and moving an entity rewrites one entry per referring scene. Written
+	// as the top-level "links" object.
+	Links map[uuid.UUID]uuid.UUID
 }
 
 // SceneEntity is one entity of a scene.
@@ -201,7 +210,33 @@ func (sc *Scene) check() error {
 			errs = append(errs, fmt.Errorf("%w: instance %s appears twice", ErrScene, sc.Instances[i].ID))
 		}
 	}
+	errs = append(errs, sc.checkLinks()...)
 	return errors.Join(errs...)
+}
+
+// checkLinks reports links that cannot qualify a reference: a nil entity
+// or scene, or an entity this scene holds itself.
+func (sc *Scene) checkLinks() []error {
+	if len(sc.Links) == 0 {
+		return nil
+	}
+	var errs []error
+	own := make(map[uuid.UUID]bool, len(sc.Entities)+len(sc.Instances))
+	for i := range sc.Entities {
+		own[sc.Entities[i].ID] = true
+	}
+	for i := range sc.Instances {
+		own[sc.Instances[i].ID] = true
+	}
+	for _, id := range slices.SortedFunc(maps.Keys(sc.Links), uuid.UUID.Compare) {
+		switch scene := sc.Links[id]; {
+		case id == (uuid.UUID{}) || scene == (uuid.UUID{}):
+			errs = append(errs, fmt.Errorf("%w: link %s -> %s names the nil ID", ErrScene, id, scene))
+		case own[id]:
+			errs = append(errs, fmt.Errorf("%w: link %s names an entity of this scene", ErrScene, id))
+		}
+	}
+	return errs
 }
 
 // MarshalScene returns the canonical JSON of sc. Component and field names
@@ -246,6 +281,19 @@ func (c SceneCodec) Marshal(sc *Scene) ([]byte, error) {
 			w.instance(&sc.Instances[i])
 		}
 		w.raw("\n  ]")
+	}
+	if len(sc.Links) > 0 {
+		w.raw(",\n  \"links\": {")
+		for i, id := range slices.SortedFunc(maps.Keys(sc.Links), uuid.UUID.Compare) {
+			if i > 0 {
+				w.raw(",")
+			}
+			w.raw("\n    ")
+			w.str(id.String())
+			w.raw(": ")
+			w.str(sc.Links[id].String())
+		}
+		w.raw("\n  }")
 	}
 	w.raw("\n}\n")
 	if w.err != nil {
@@ -545,6 +593,18 @@ func decodeDocument(doc *Document, types *Types) (*Scene, error) {
 			continue
 		}
 		sc.Instances = append(sc.Instances, inst)
+	}
+	for k, v := range doc.Links {
+		id, err := parseUUID(k)
+		scene, err2 := parseUUID(v)
+		if err != nil || err2 != nil {
+			errs = append(errs, fmt.Errorf("%w: link %q -> %q: %w", ErrScene, k, v, errors.Join(err, err2)))
+			continue
+		}
+		if sc.Links == nil {
+			sc.Links = map[uuid.UUID]uuid.UUID{}
+		}
+		sc.Links[id] = scene
 	}
 	if err := errors.Join(errs...); err != nil {
 		return nil, err

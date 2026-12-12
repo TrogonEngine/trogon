@@ -150,3 +150,54 @@ func TestPrefabMerge(t *testing.T) {
 		t.Fatal("markers")
 	}
 }
+
+// TestLinksMerge: the links table merges per entity, a concurrent change
+// of one link is a conflict, and a link to an entity the merged scene now
+// holds is dropped.
+func TestLinksMerge(t *testing.T) {
+	types := worldtest.NewTypes()
+	a, c := worldtest.ID(1).String(), worldtest.ID(3).String()
+	s1, s2, s3 := worldtest.ID(11).String(), worldtest.ID(12).String(), worldtest.ID(13).String()
+	child := func(fields string) string {
+		return `{"id":"` + a + `","components":{"world.parent":{"entity":"` + c + `"}` + fields + `}}`
+	}
+	scene := func(links string, items ...string) []byte {
+		doc := `{"schema_version":1,"entities":[` + strings.Join(items, ",") + `]`
+		if links != "" {
+			doc += `,"links":{"` + c + `":"` + links + `"}`
+		}
+		return []byte(doc + "}")
+	}
+	merge := func(base, ours, theirs []byte) Result {
+		t.Helper()
+		r, err := Scene(types, base, ours, theirs, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	parse := func(data []byte) *world.Scene {
+		t.Helper()
+		sc, err := world.ParseScene(data, types, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sc
+	}
+	base := scene(s1, child(""))
+	edited := child(`,"opaque":{"x":1}`)
+	r := merge(base, scene(s2, child("")), scene(s1, edited))
+	sc := parse(r.Data)
+	if len(r.Conflicts) != 0 || sc.Links[worldtest.ID(3)] != worldtest.ID(12) || !bytes.Contains(r.Data, []byte(`"opaque"`)) {
+		t.Fatalf("%v %s", r.Conflicts, r.Data)
+	}
+	r = merge(base, scene(s2, child("")), scene(s3, child("")))
+	if len(r.Conflicts) != 1 || r.Conflicts[0].Path != "/links/"+c {
+		t.Fatalf("%+v", r.Conflicts)
+	}
+	moved := `{"id":"` + c + `","components":{}}`
+	r = merge(base, scene("", child(""), moved), scene(s1, edited))
+	if sc := parse(r.Data); len(r.Conflicts) != 0 || sc.Links != nil || len(sc.Entities) != 2 {
+		t.Fatalf("%v %s", r.Conflicts, r.Data)
+	}
+}

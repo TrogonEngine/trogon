@@ -104,3 +104,12 @@ type Device interface {
 	// [ErrLeakedHandles] naming how many of each kind were left.
 	Close() error
 }
+
+// BufferReader is a [Device] that can read a buffer back. Diagnostics
+// and tests use it; the frame never does.
+type BufferReader interface {
+	// ReadBuffer copies len(dst) bytes of buffer b from offset into dst,
+	// after the GPU has finished every submitted command. The buffer
+	// needs [BufferCopySrc]; offset and len(dst) are multiples of 4.
+	ReadBuffer(b BufferID, offset uint64, dst []byte) error
+}

@@ -1,6 +1,7 @@
 package world
 
 import (
+	"maps"
 	"slices"
 	"uuid"
 )
@@ -35,7 +36,7 @@ func (sc *Scene) Remint(mint func() uuid.UUID, prefabIDs func(prefab uuid.UUID) 
 // RemintChecked is like [Scene.Remint] but reports an array quota error.
 // Stage ID changes and new immutable arrays before publishing either.
 func (scene *Scene) RemintChecked(mint func() uuid.UUID, prefabIDs func(prefab uuid.UUID) ([]uuid.UUID, bool)) (map[uuid.UUID]uuid.UUID, error) {
-	sc := Scene{Entities: cloneEntities(scene.Entities), Instances: slices.Clone(scene.Instances)}
+	sc := Scene{Entities: cloneEntities(scene.Entities), Instances: slices.Clone(scene.Instances), Links: maps.Clone(scene.Links)}
 	for i := range sc.Instances {
 		in := &sc.Instances[i]
 		in.Added = cloneEntities(in.Added)

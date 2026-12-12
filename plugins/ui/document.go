@@ -49,19 +49,30 @@ func documentHit(p ui.Panel, x, y float32) int {
 	return row
 }
 
+// docText shapes right-to-left and combining-mark text, aligned to the
+// paragraph's start edge within width. Other text keeps the UI's own text
+// widget, so English and Portuguese pages render as before.
+func docText(s string, size float32, bold bool, fg widget.Color, width float32) widget.Widget {
+	if needsShaping(s) {
+		return shapedLabel(s, size, bold, fg, width)
+	}
+	t := primitives.Text(s).FontSize(size).Color(fg)
+	if bold {
+		t.Bold()
+	}
+	return t
+}
+
 func renderDocument(p ui.Panel) *image.RGBA {
 	d := p.Document
 	ink, paper, brass := widget.Hex(0x102f31), widget.Hex(0xfff5dd), widget.Hex(0xf3be68)
 	header := primitives.VBox(
-		primitives.Text(p.Title).FontSize(32).Bold().Color(paper),
-		primitives.Text(p.Subtitle).FontSize(16).Color(brass),
+		docText(p.Title, 32, true, paper, docWidth),
+		docText(p.Subtitle, 16, false, brass, docWidth),
 	).Height(docHeader).Gap(6)
 	var lines, buttons []widget.Widget
 	for i, item := range p.Items[:d.Visible] {
-		label := primitives.Text(item.Text).FontSize(21).Color(ink)
-		if i+d.Offset == 0 {
-			label.Bold()
-		}
+		label := docText(item.Text, 21, i+d.Offset == 0, ink, docWidth-6-36)
 		lines = append(lines, primitives.HBox(label).Height(docLine).PaddingXY(18, 6))
 	}
 	height := float32(docLine * d.Visible)
@@ -76,7 +87,7 @@ func renderDocument(p ui.Panel) *image.RGBA {
 		} else if item.Hovered {
 			fg, bg = ink, brass
 		}
-		buttons = append(buttons, primitives.HBox(primitives.Text(item.Text).FontSize(16).Color(fg)).Width(docButton).Height(docButtonHeight).PaddingXY(12, 12).Background(bg).Rounded(4))
+		buttons = append(buttons, primitives.HBox(docText(item.Text, 16, false, fg, docButton-24)).Width(docButton).Height(docButtonHeight).PaddingXY(12, 12).Background(bg).Rounded(4))
 	}
 	footer := primitives.HBox(buttons...).Gap(docGap)
 	root := primitives.VBox(header, body, footer).Padding(docMargin).Width(docWidth + 2*docMargin).Background(ink)

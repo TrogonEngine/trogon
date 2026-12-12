@@ -1,6 +1,10 @@
 package render
 
 import (
+	"encoding/binary"
+	"fmt"
+	"math"
+
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/contracts/gfx"
@@ -27,9 +31,11 @@ type occlusionTargets struct {
 	steps  gfx.BufferID // one HzbStep a level, stepStride apart
 	build  []gfx.BindGroupID
 
-	visible gfx.BufferID // a word a meshlet of this frame's jobs
-	visCap  uint64       // visible's words
-	group   gfx.BindGroupID
+	visible   gfx.BufferID // a word a meshlet of this frame's jobs
+	visCap    uint64       // visible's words
+	lowFrames int          // frames in a row using at most 3/8 of visCap
+	lowPeak   uint64       // the most words needed meanwhile
+	group     gfx.BindGroupID
 
 	// sig is the layout visible was written for (cullState.sig), and
 	// lod each packet instance's level then; valid is false until it was.
@@ -135,17 +141,32 @@ func (r *Renderer) occlusionBegin(t *viewTargets) error {
 	if err := r.occlusionPyramid(t); err != nil {
 		return err
 	}
-	if o.visible == 0 || o.visCap < uint64(c.meshletCount) {
+	need := uint64(c.meshletCount)
+	trim := false
+	if o.visible != 0 && o.visCap > 1024 && need <= o.visCap/8*3 {
+		// Trim a record a large room grew, after sustained low use.
+		o.lowPeak = max(o.lowPeak, need)
+		if o.lowFrames++; o.lowFrames >= instanceTrimFrames {
+			trim = true
+		}
+	} else {
+		o.lowFrames, o.lowPeak = 0, 0
+	}
+	if o.visible == 0 || o.visCap < need || trim {
 		if o.visible != 0 {
 			r.Defer(o.visible.Resource())
 		}
+		if trim {
+			o.visCap, need = 1024, o.lowPeak
+			o.lowFrames, o.lowPeak = 0, 0
+		}
 		o.visCap = max(o.visCap, 1024)
-		for o.visCap < uint64(c.meshletCount) {
+		for o.visCap < need {
 			o.visCap *= 2
 		}
 		var err error
 		if o.visible, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: "occlusion.visible", Size: o.visCap * 4,
-			Usage: gfx.BufferStorage | gfx.BufferCopyDst, Tag: gfx.MemMesh}); err != nil {
+			Usage: gfx.BufferStorage | gfx.BufferCopyDst | gfx.BufferCopySrc, Tag: gfx.MemMesh}); err != nil {
 			return err
 		}
 		o.valid = false
@@ -237,4 +258,80 @@ func (o *occlusionTargets) free(r *Renderer) {
 		r.Defer(o.visible.Resource())
 		o.visible, o.visCap = 0, 0
 	}
+}
+
+// MeshletVisibility counts the meshlets of the last frame's culled
+// instances in view i, which v describes as it was drawn. Visible is what
+// the late phase found in view; Outside left the frustum or faced away,
+// by the CPU's copy of the shader's test (Backfacing of those faced
+// away inside the frustum); Occluded is the rest, hidden by the pyramid.
+type MeshletVisibility struct {
+	Meshlets, Visible, Outside, Backfacing, Occluded int
+}
+
+// MeshletVisibility reads back the late phase's record of view i's last
+// frame. It waits for the GPU and needs a device that reads buffers.
+func (r *Renderer) MeshletVisibility(i int, v gfx.View) (MeshletVisibility, error) {
+	var out MeshletVisibility
+	rd, ok := r.dev.(gfx.BufferReader)
+	if !ok {
+		return out, fmt.Errorf("%w: the device cannot read buffers", gfx.ErrUnsupported)
+	}
+	if i < 0 || i >= len(r.views) {
+		return out, fmt.Errorf("render: view %d has not been rendered", i)
+	}
+	o, c := &r.views[i].occ, &r.cull
+	if !o.valid || !o.on || len(c.jobInst) == 0 {
+		return out, fmt.Errorf("render: view %d has no occlusion record", i)
+	}
+	words := make([]byte, 4*int(c.meshletCount))
+	if err := rd.ReadBuffer(o.visible, 0, words); err != nil {
+		return out, err
+	}
+	vp := v.Proj.Mul4(v.View)
+	eye := v.View.Inv().Col(3).Vec3()
+	var planes [5]mgl32.Vec4
+	for k, p := range [5][2]int{{3, 0}, {3, 0}, {3, 1}, {3, 1}, {3, 2}} {
+		a, b := vp.Row(p[0]), vp.Row(p[1])
+		if k%2 == 0 && k < 4 {
+			planes[k] = a.Add(b)
+		} else {
+			planes[k] = a.Sub(b)
+		}
+	}
+	for k, pi := range c.jobInst {
+		base := int(c.instBase[pi])
+		xf := c.jobXform[k]
+		s := maxScale(xf)
+		for m, ml := range c.jobLevel[k].meshlets {
+			out.Meshlets++
+			if binary.LittleEndian.Uint32(words[4*(base+m):]) != 0 {
+				out.Visible++
+				continue
+			}
+			centre := xf.Mul4x1(ml.Center.Vec4(1)).Vec3()
+			radius := ml.Radius * s
+			outside := false
+			for _, p := range planes {
+				if p.Vec3().Dot(centre)+p[3] < -radius*p.Vec3().Len() {
+					outside = true
+					break
+				}
+			}
+			if !outside && ml.ConeCutoff < 1 {
+				apex := xf.Mul4x1(ml.ConeApex.Vec4(1)).Vec3()
+				axis := xf.Mul4x1(ml.ConeAxis.Vec4(0)).Vec3().Normalize()
+				if apex.Sub(eye).Normalize().Dot(axis) >= ml.ConeCutoff {
+					outside = true
+					out.Backfacing++
+				}
+			}
+			if outside || math.IsNaN(float64(centre[0])) {
+				out.Outside++
+			} else {
+				out.Occluded++
+			}
+		}
+	}
+	return out, nil
 }

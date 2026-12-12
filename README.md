@@ -1,8 +1,16 @@
 # Trogon
 
-**Turn a playthrough into a regression test.**
+**Test an AI-suggested level change before it touches your scene.**
 
-Trogon is a 3D engine for games where actions have consequences several rooms away. Record a playtest, change a rule, then replay the same inputs. See the first tick where the simulation changes.
+Trogon is a 3D engine for building games with automated playtests. Ask an assistant for a change, preview the alternatives, and run the same player routes on the original and the proposal. Inspect what broke before you keep the edit.
+
+In The Waterworks, a player needs to climb stairs without taking a shortcut. **38 cm works. At 39 cm, the player slips over the side of the ledge.** Raising the obstacle by 10 cm in a disposable scene expands the passing range from 29–38 cm to 29–48 cm across three tested approaches. You can reproduce the comparison without a model.
+
+## Try the Playtest lab
+
+Use the paired local Trogon and Waterworks checkouts in a Go workspace. From Waterworks, run `CGO_ENABLED=0 go run ./cmd/editor`. Select **Codex** or **Claude Code** in the left dock. **Ctrl+K** focuses the scene goal and **Ctrl+G** opens the detailed playtest lab. Choose **Run suite** to inspect a failure or **Sweep step height** to find a boundary. **Ask** sends one selected test record through the chosen CLI. **Propose** sends a goal and the selected entity. **Scene edits** lets you inspect and test a proposed change before applying it.
+
+The [product plan](docs/playtest-lab.md) describes the measured example, scope, and next experiments. The engine provides the [experiment runner](editor/experiment) and [proposal protocol](editor/proposal). Waterworks defines what the player can do and what counts as success.
 
 ## The missing fuse
 

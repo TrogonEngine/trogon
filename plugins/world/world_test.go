@@ -513,3 +513,47 @@ func TestSiblingOrderRollback(t *testing.T) {
 		t.Fatal("bad key in binary editor scene", err)
 	}
 }
+
+// TestEditPropagationSettles: the per-frame propagation of an edit world
+// stops once a pass finds nothing to change, and resumes at the next
+// counted change. A pointer write is seen after Touch.
+func TestEditPropagationSettles(t *testing.T) {
+	app := startApp(t, nil)
+	_, s := createWorld(t, app, "edit:room", core.WorldEdit)
+	e, _ := s.Spawn(worldtest.ID(1))
+	if _, err := s.Add(e, cw.TransformComponentID); err != nil {
+		t.Fatal(err)
+	}
+	global := func() mgl32.Vec3 { return s.Get(e, cw.GlobalTransformComponentID).(*cw.GlobalTransform).Position }
+	tr := s.Get(e, cw.TransformComponentID).(*cw.Transform)
+	tr.Position = mgl32.Vec3{1, 0, 0}
+	s.Touch()
+	frame(t, app)
+	frame(t, app)
+	if global() != (mgl32.Vec3{1, 0, 0}) {
+		t.Fatal("touched write not propagated", global())
+	}
+	settled := s.Changes()
+	frame(t, app)
+	if s.Changes() != settled {
+		t.Fatal("an unchanged world still propagated")
+	}
+	// Untouched pointer writes wait for the next counted change.
+	tr.Position = mgl32.Vec3{2, 0, 0}
+	frame(t, app)
+	if global() != (mgl32.Vec3{1, 0, 0}) {
+		t.Fatal("settled world propagated without a change")
+	}
+	s.Touch()
+	frame(t, app)
+	if global() != (mgl32.Vec3{2, 0, 0}) {
+		t.Fatal("Touch did not resume propagation", global())
+	}
+	// An explicit Propagate still finds an untouched write at once.
+	frame(t, app)
+	tr.Position = mgl32.Vec3{3, 0, 0}
+	s.Propagate()
+	if global() != (mgl32.Vec3{3, 0, 0}) {
+		t.Fatal("explicit Propagate", global())
+	}
+}

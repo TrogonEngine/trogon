@@ -148,9 +148,14 @@ func (p *Plugin) Shutdown(app *core.App) error {
 func runPropagate(_ *core.SystemCtx, _ *core.World, s world.Store) { s.Propagate() }
 
 func runPropagateEdit(_ *core.SystemCtx, w *core.World, s world.Store) {
-	if w.Mode() == core.WorldEdit {
-		s.Propagate()
+	if w.Mode() != core.WorldEdit {
+		return
 	}
+	if st, ok := s.(*Store); ok {
+		st.propagateEdit()
+		return
+	}
+	s.Propagate()
 }
 
 func runFlush(_ *core.SystemCtx, w *core.World, s world.Store) {

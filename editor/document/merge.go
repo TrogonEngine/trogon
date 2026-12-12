@@ -115,6 +115,12 @@ func (d *Document) install(r *replacement, revision uint64) {
 		d.rowChanged(e.ID)
 	}
 	d.original, d.leaves, d.touched = r.source, r.leaves, r.touched
+	for id, scene := range r.source.Links {
+		if d.links == nil {
+			d.links = map[uuid.UUID]uuid.UUID{}
+		}
+		d.links[id] = scene
+	}
 	d.history = history{}
 	d.lastEdit, d.branch, d.redoEnd, d.current = 0, 0, 0, 0
 	d.journal.barrier = d.journal.count

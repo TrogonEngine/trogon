@@ -106,6 +106,18 @@ func (d *Document) applyEntities(r record) error {
 		st.HierarchyChanged()
 		st.Propagate()
 	}
+	// Links are hints for Snapshot, which uses only those its references
+	// still need, so they are added and never taken back on undo.
+	links := r.Links
+	if !r.Remove {
+		links = sc.Links
+	}
+	for id, scene := range links {
+		if d.links == nil {
+			d.links = map[uuid.UUID]uuid.UUID{}
+		}
+		d.links[id] = scene
+	}
 	if r.Remove {
 		remove()
 		d.original.Entities = slices.DeleteFunc(d.original.Entities, func(e world.SceneEntity) bool { return ids[e.ID] })

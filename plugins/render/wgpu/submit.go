@@ -435,3 +435,71 @@ func (d *Device) ReadTextureRegion(id gfx.TextureID, w, h uint32, dst []byte) er
 	d.freeCommandBuffers()
 	return nil
 }
+
+// ReadBuffer implements [gfx.BufferReader] through a staging buffer.
+func (d *Device) ReadBuffer(id gfx.BufferID, offset uint64, dst []byte) error {
+	d.mu.Lock()
+	o, ok := d.buffers.Get(core.Handle[bufferObj](id))
+	var b *gw.Buffer
+	var size uint64
+	var label string
+	if ok {
+		b, size, label = o.b, o.size, o.label
+	}
+	closed := d.closed
+	d.mu.Unlock()
+	switch {
+	case closed:
+		return gfx.ErrClosed
+	case !ok:
+		return d.invalid(id.Resource())
+	}
+	n := uint64(len(dst))
+	if n == 0 {
+		return nil
+	}
+	if offset%4 != 0 || n%4 != 0 || offset+n > size {
+		return fmt.Errorf("wgpu: read %d bytes at %d of %q, which has %d", n, offset, label, size)
+	}
+	staging, err := d.dev.CreateBuffer(&gw.BufferDescriptor{Label: "readback", Size: n,
+		Usage: gw.BufferUsageCopyDst | gw.BufferUsageMapRead})
+	if err != nil {
+		return fmt.Errorf("wgpu: readback buffer: %w", err)
+	}
+	defer staging.Release()
+	enc, err := d.dev.CreateCommandEncoder(nil)
+	if err != nil {
+		return fmt.Errorf("wgpu: command encoder: %w", err)
+	}
+	enc.CopyBufferToBuffer(b, offset, staging, 0, n)
+	cb, err := enc.Finish()
+	if err != nil {
+		return fmt.Errorf("wgpu: finish: %w", err)
+	}
+	idx, err := d.queue.Submit(cb)
+	if err != nil {
+		d.dev.FreeCommandBuffer(cb)
+		return fmt.Errorf("wgpu: submit: %w", err)
+	}
+	d.cbs = append(d.cbs, inflightCB{cb, gfx.SubmissionIndex(idx)})
+	d.mu.Lock()
+	d.stats.Submits++
+	d.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), readbackTimeout)
+	defer cancel()
+	if err := staging.Map(ctx, gw.MapModeRead, 0, n); err != nil {
+		return fmt.Errorf("wgpu: map readback: %w", err)
+	}
+	rng, err := staging.MappedRange(0, n)
+	if err != nil {
+		_ = staging.Unmap()
+		return fmt.Errorf("wgpu: mapped range: %w", err)
+	}
+	copy(dst, rng.Bytes())
+	rng.Release()
+	if err := staging.Unmap(); err != nil {
+		return fmt.Errorf("wgpu: unmap: %w", err)
+	}
+	d.freeCommandBuffers()
+	return nil
+}

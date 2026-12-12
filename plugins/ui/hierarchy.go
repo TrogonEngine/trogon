@@ -16,9 +16,10 @@ import (
 // The bounded cache covers printable ASCII and the truncation mark. Other
 // scripts pass through the regular whole-label layout and shaping path.
 type EditorPainter struct {
-	glyph  [2][96]glyphCell
-	labels labelBatch
-	masks  [nSymbols]*image.Alpha
+	glyph     [2][96]glyphCell
+	labels    labelBatch
+	labLabels labelBatch
+	masks     [nSymbols][]iconLayer
 }
 type glyphCell struct {
 	img        *image.RGBA
@@ -76,7 +77,7 @@ func (cache *EditorPainter) loadAlphabet(style int) {
 func (cache *EditorPainter) rows(dst *image.RGBA, p ui.Editor, start, end int) {
 	l, _, _ := p.Dock.Sizes(p.Width, p.Height)
 	for i := start; i < end; i++ {
-		y := ui.EditorFirst + i*ui.EditorRow
+		y := ui.HierarchyFirst + i*ui.EditorRow
 		rect := image.Rect(0, y, l-1, y+ui.EditorRow)
 		label := trimEditor(strings.TrimPrefix(p.Rows[i], "[H] "), max(4, (l-80)/8))
 		simple := true

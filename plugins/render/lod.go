@@ -162,6 +162,11 @@ func (l *lodViews) level(m *mesh, t mgl32.Mat4) uint8 {
 	return pick
 }
 
+// maxSingleCulled is the most instances of a batch culled without
+// multi-draw, where each culled instance is an indirect draw of its own;
+// a larger batch draws every triangle in one instanced draw instead.
+const maxSingleCulled = 32
+
 // clusterMesh is a mesh's meshlets and indices, kept for the cull pass's
 // shared buffers.
 type clusterMesh struct {
@@ -183,9 +188,13 @@ type cullState struct {
 
 	meshlets, indices, jobs, out, args gfx.BufferID
 	caps                               [5]uint64
-	group                              gfx.BindGroupID
-	groupStale                         bool
-	groupJobs                          uint32 // the job count the group binds
+	// Frames in a row each per-frame buffer (jobs, out, args) used at
+	// most 3/8 of its capacity, and the most it needed meanwhile.
+	lowFrames  [5]int
+	lowPeak    [5]uint64
+	group      gfx.BindGroupID
+	groupStale bool
+	groupJobs  uint32 // the job count the group binds
 
 	reset, cull, lateSetup, cullLate, hzb gfx.PipelineID
 	failed                                bool
@@ -202,6 +211,8 @@ type cullState struct {
 	instBase         []uint32 // each packet instance's first word
 	jobInst          []uint32 // each job's packet instance
 	jobWords         []uint32 // and its words of occ_visible
+	jobLevel         []*clusterLevel
+	jobXform         []mgl32.Mat4 // for MeshletVisibility
 	jobData, argData []byte
 	active           bool // this frame draws culled instances indirectly
 	// firstInstance: the arguments carry each instance's place in the
@@ -232,20 +243,38 @@ func (c *cullState) removeMesh(id gfx.MeshID) {
 	}
 }
 
-// cullEnsure makes buffer k of the cull pass at least size bytes.
+// cullEnsure makes buffer k of the cull pass at least size bytes. A
+// per-frame buffer (k of 2 or more) that a large room grew is trimmed,
+// as the instance buffer is, after instanceTrimFrames frames of low use.
 func (r *Renderer) cullEnsure(k int, dst *gfx.BufferID, label string, size uint64, usage gfx.BufferUsage) error {
 	c := &r.cull
 	size = max(size, 64)
+	trim := false
 	if *dst != 0 && c.caps[k] >= size {
-		return nil
+		if k < 2 || c.caps[k] <= 64<<10 || size > c.caps[k]/8*3 {
+			c.lowFrames[k], c.lowPeak[k] = 0, 0
+			return nil
+		}
+		c.lowPeak[k] = max(c.lowPeak[k], size)
+		if c.lowFrames[k]++; c.lowFrames[k] < instanceTrimFrames {
+			return nil
+		}
+		size, trim = c.lowPeak[k], true
 	}
-	capacity := max(c.caps[k], 256)
+	c.lowFrames[k], c.lowPeak[k] = 0, 0
+	capacity := uint64(256)
+	if !trim {
+		capacity = max(c.caps[k], 256)
+	}
 	for capacity < size {
 		capacity *= 2
 	}
 	capacity = max(min(capacity, r.cullLimit()), size)
 	b, err := r.dev.CreateBuffer(&gfx.BufferDesc{Label: label, Size: capacity, Usage: usage, Tag: gfx.MemMesh})
 	if err != nil {
+		if trim {
+			return nil // the larger buffer still serves
+		}
 		return err
 	}
 	if *dst != 0 {
@@ -254,6 +283,19 @@ func (r *Renderer) cullEnsure(k int, dst *gfx.BufferID, label string, size uint6
 	*dst, c.caps[k] = b, capacity
 	c.groupStale = true
 	return nil
+}
+
+// cullBuffers sizes the per-frame buffers for this frame's jobs, or
+// lets them trim when no instance is culled.
+func (r *Renderer) cullBuffers(out uint32) error {
+	c := &r.cull
+	if err := r.cullEnsure(2, &c.jobs, "cull.jobs", uint64(len(c.jobData)), gfx.BufferStorage|gfx.BufferCopyDst); err != nil {
+		return err
+	}
+	if err := r.cullEnsure(3, &c.out, "cull.out", uint64(out)*4, gfx.BufferStorage|gfx.BufferIndex); err != nil {
+		return err
+	}
+	return r.cullEnsure(4, &c.args, "cull.args", uint64(len(c.argData)), gfx.BufferStorage|gfx.BufferIndirect|gfx.BufferCopyDst)
 }
 
 // uploadClusterMeshes writes every mesh's meshlets and indices into the
@@ -315,6 +357,7 @@ func (r *Renderer) prepareCulling(p *gfx.FramePacket) error {
 	c.firstInstance = f.Has(gfx.FeatureIndirectFirstInstance)
 	c.multiDraw = c.firstInstance && f.Has(gfx.FeatureMultiDrawIndirect)
 	c.jobInst, c.jobWords = c.jobInst[:0], c.jobWords[:0]
+	c.jobLevel, c.jobXform = c.jobLevel[:0], c.jobXform[:0]
 	if !r.builtins || c.failed || len(c.meshes) == 0 {
 		return nil
 	}
@@ -350,6 +393,9 @@ func (r *Renderer) prepareCulling(p *gfx.FramePacket) error {
 			continue
 		}
 		l := &cm.levels[b.lod]
+		if !c.multiDraw && b.count > maxSingleCulled {
+			continue // one indirect draw an instance would cost more than culling saves
+		}
 		if uint64(out)+uint64(b.count)*uint64(len(l.indices)) > limit {
 			overflow = true // its culled indices would not fit one buffer
 			continue
@@ -364,6 +410,8 @@ func (r *Renderer) prepareCulling(p *gfx.FramePacket) error {
 				Visible:  [4]uint32{c.instBase[pi]}}
 			c.jobInst = append(c.jobInst, uint32(pi))
 			c.jobWords = append(c.jobWords, cm.maxMeshlets)
+			c.jobLevel = append(c.jobLevel, l)
+			c.jobXform = append(c.jobXform, in.Transform)
 			n := len(c.jobData)
 			c.jobData = append(c.jobData, make([]byte, gpuCullJobSize)...)
 			j.Encode(c.jobData[n:])
@@ -381,6 +429,9 @@ func (r *Renderer) prepareCulling(p *gfx.FramePacket) error {
 	}
 	c.overflow = overflow
 	if c.nJobs == 0 {
+		if c.jobs != 0 {
+			return r.cullBuffers(0)
+		}
 		return nil
 	}
 	// The late phase's arguments follow, job n + j (cs_late_setup fills
@@ -394,13 +445,7 @@ func (r *Renderer) prepareCulling(p *gfx.FramePacket) error {
 	if c.nJobs > 65535*65535 {
 		return fmt.Errorf("render: %d culled instances", c.nJobs)
 	}
-	if err := r.cullEnsure(2, &c.jobs, "cull.jobs", uint64(len(c.jobData)), gfx.BufferStorage|gfx.BufferCopyDst); err != nil {
-		return err
-	}
-	if err := r.cullEnsure(3, &c.out, "cull.out", uint64(out)*4, gfx.BufferStorage|gfx.BufferIndex); err != nil {
-		return err
-	}
-	if err := r.cullEnsure(4, &c.args, "cull.args", uint64(len(c.argData)), gfx.BufferStorage|gfx.BufferIndirect|gfx.BufferCopyDst); err != nil {
+	if err := r.cullBuffers(out); err != nil {
 		return err
 	}
 	if err := r.dev.WriteBuffer(c.jobs, 0, c.jobData); err != nil {

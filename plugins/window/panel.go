@@ -3,6 +3,7 @@ package window
 import (
 	"fmt"
 	"image"
+	"time"
 
 	"github.com/gogpu/gogpu"
 	"github.com/gogpu/gpucontext"
@@ -73,6 +74,9 @@ func (p *Plugin) drawSurface(img *image.RGBA, full, bottom bool, dpi float32) er
 	p.dc.MarkPreserveContent()
 	err := p.dc.DrawTextureScaled(p.panel, ox, oy, width, height)
 	if err == nil {
+		if !p.gotImage {
+			p.acquired.Store(time.Now().UnixNano())
+		}
 		p.asked, p.gotImage = true, true
 	}
 	return err

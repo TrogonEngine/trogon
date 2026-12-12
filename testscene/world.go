@@ -56,6 +56,7 @@ func MeshAsset(m *gfx.MeshData) *assets.Mesh {
 	a.Submeshes = []assets.Submesh{{IndexCount: uint32(len(m.Indices)), Bounds: b}}
 	a.Materials = []assets.GUID{{}} // the zero GUID: the default material
 	a.Bounds = b
+	a.Meshlets = m.Meshlets
 	return a
 }
 

@@ -9,8 +9,11 @@ import (
 )
 
 // MoveTo transfers whole subtrees between edit worlds without minting IDs.
-// UUID fields do not store the owner scene separately. Re-indexing both
-// snapshots changes their resolved EntityRef even for unopened referrers.
+// Fields keep bare UUIDs; each room's links table (Scene.Links) qualifies
+// references across rooms. The moved entities carry links for what they
+// refer to in the room they leave, and that room links them to their new
+// room. Scenes that are not open and refer to them are stale until the
+// caller rewrites them: see world.RefIndex.StaleLinks and world.RelinkScene.
 func (d *Document) MoveTo(dst *Document, ids []uuid.UUID, index *world.RefIndex, failOnRefs bool) error {
 	if d == dst || d.w.App() != dst.w.App() || len(ids) == 0 || index == nil {
 		return fmt.Errorf("invalid room move")
@@ -111,12 +114,40 @@ func (d *Document) MoveTo(dst *Document, ids []uuid.UUID, index *world.RefIndex,
 			}
 		}
 	}
+	// Qualify what the moved entities refer to in the room they leave
+	// (or that room's own links), and record where they went for the
+	// references left behind (blueprint §9; Scene.Links).
+	srcScene, dstScene := d.scene, dst.scene
+	if srcScene == (uuid.UUID{}) {
+		srcScene, _ = index.Scene(ids[0])
+	}
+	if dstScene == (uuid.UUID{}) && target.Len() > 0 {
+		dstScene, _ = index.Scene(target.ID(target.At(0)))
+	}
+	world.QualifyLinks(sc, target.Types(), func(id uuid.UUID) (uuid.UUID, bool) {
+		var scene uuid.UUID
+		if _, ok := st.Lookup(id); ok {
+			scene = srcScene
+		} else if s, ok := d.links[id]; ok {
+			scene = s
+		} else if s, ok := index.Scene(id); ok {
+			scene = s
+		}
+		return scene, scene != (uuid.UUID{}) && scene != dstScene
+	})
 	after, err := world.MarshalScene(sc, target.Types())
 	if err != nil {
 		return err
 	}
+	var left map[uuid.UUID]uuid.UUID
+	if dstScene != (uuid.UUID{}) {
+		left = make(map[uuid.UUID]uuid.UUID, len(moving))
+		for id := range moving {
+			left[id] = dstScene
+		}
+	}
 	order := d.nextOrder()
-	from := record{Order: order, Peer: dst.w.Name(), Label: "Move to room", Entities: before, Remove: true}
+	from := record{Order: order, Peer: dst.w.Name(), Label: "Move to room", Entities: before, Remove: true, Links: left}
 	to := record{Order: order, Peer: d.w.Name(), Label: "Move to room", Entities: after}
 	return transfer(d, dst, from, to, 0, order)
 }

@@ -140,10 +140,13 @@ type Store interface {
 	// world.global_transform that differs from the one it replaces (so a
 	// world.transform written through a pointer shows up at the next
 	// Propagate). A value written through a pointer from [Store.Get] is
-	// not seen otherwise: call Touch after one. Only growth means
-	// anything; the value itself is not world state, never stored, never
-	// hashed. Rendering compares it between frames to skip extraction on
-	// a frame that ran no tick and changed nothing (blueprint §15.1).
+	// not seen otherwise: call Touch after one. The per-frame propagation
+	// of an edit world is skipped while this counter stands still, so
+	// there a transform written through a pointer needs Touch too. Only
+	// growth means anything; the value itself is not world state, never
+	// stored, never hashed. Rendering compares it between frames to skip
+	// extraction on a frame that ran no tick and changed nothing
+	// (blueprint §15.1).
 	Changes() uint64
 	// Touch counts a change made through a pointer from [Store.Get].
 	Touch()

@@ -5,6 +5,7 @@ import (
 	"math"
 	"math/big"
 	"strconv"
+	"strings"
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -189,7 +190,20 @@ func (f Field) Replace(old core.Value, s string) (core.Value, error) {
 		}
 		return core.TextValue(t), nil
 	case core.KindUUID:
-		return old, fmt.Errorf("reference requires a typed picker")
+		// A declared reference is bound through a typed picker. A UUID with
+		// no declared meaning is plain data: accept a canonical UUID, or an
+		// empty text for the nil UUID.
+		if fs.Reference != "" {
+			return old, fmt.Errorf("reference requires a typed picker")
+		}
+		if strings.TrimSpace(s) == "" {
+			return core.UUIDValue(uuid.UUID{}), nil
+		}
+		id, err := uuid.Parse(strings.TrimSpace(s))
+		if err != nil {
+			return old, fmt.Errorf("expected a UUID such as 6ba7b810-9dad-11d1-80b4-00c04fd430c8")
+		}
+		return core.UUIDValue(id), nil
 	case core.KindBool, core.KindInt, core.KindUint:
 		return world.ParseJSONValue(&fs, []byte(s))
 	}

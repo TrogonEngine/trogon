@@ -58,3 +58,33 @@ func TestInstanceCapacityAfterRoomUnload(t *testing.T) {
 	}
 	use(9500, 16384)
 }
+
+// The cull pass's per-frame buffers, grown for the store's 9,000
+// culled bottles, trim after sustained low use as the instance buffer
+// does; the meshes' own meshlet buffers never trim.
+func TestCullBuffersTrimAfterRoomUnload(t *testing.T) {
+	r, dev := newRenderer(t, null.Config{}, Config{})
+	defer closeAll(t, r, dev)
+	c := &r.cull
+	use := func(k int, size, want uint64) {
+		t.Helper()
+		bufs := [5]*gfx.BufferID{&c.meshlets, &c.indices, &c.jobs, &c.out, &c.args}
+		if err := r.cullEnsure(k, bufs[k], "test", size, gfx.BufferStorage); err != nil || c.caps[k] != want {
+			t.Fatalf("buffer %d: size %d capacity %d want %d error %v", k, size, c.caps[k], want, err)
+		}
+	}
+	const store = 9000 * 288 * 4
+	use(3, store, 16<<20)
+	for range instanceTrimFrames - 1 {
+		use(3, 3*288*4, 16<<20)
+	}
+	use(3, store, 16<<20) // one busy frame restarts the count
+	for range instanceTrimFrames - 1 {
+		use(3, 3*288*4, 16<<20)
+	}
+	use(3, 3*288*4, 4096)
+	use(0, store, 16<<20)
+	for range instanceTrimFrames * 2 {
+		use(0, 64, 16<<20)
+	}
+}

@@ -137,3 +137,52 @@ func TestUsage(t *testing.T) {
 		}
 	}
 }
+
+// TestLinks: a link must name the scene that holds the entity when that
+// scene is among the files; a link to a scene outside them is not checked.
+func TestLinks(t *testing.T) {
+	const (
+		roomA = "0b5c3f6e-8a7d-4c1b-9e2f-3a4b5c6d7e0a"
+		roomB = "0b5c3f6e-8a7d-4c1b-9e2f-3a4b5c6d7e0b"
+		roomC = "0b5c3f6e-8a7d-4c1b-9e2f-3a4b5c6d7e0c"
+		far   = "0b5c3f6e-8a7d-4c1b-9e2f-3a4b5c6d7eff"
+		child = "605d5733-5305-8f06-ac0d-941349190e01"
+		door  = "605d5733-5305-8f06-ac0d-941349190e02"
+		lamp  = "605d5733-5305-8f06-ac0d-941349190e03"
+	)
+	entity := func(id, parent string) string {
+		c := `"world.transform": {"position": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]}`
+		if parent != "" {
+			c = `"world.parent": {"entity": "` + parent + `"}, ` + c
+		}
+		return `{"id": "` + id + `", "components": {` + c + `}}`
+	}
+	write := func(dir, name, guid, body string) {
+		t.Helper()
+		must := func(err error) {
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		must(os.WriteFile(filepath.Join(dir, name), []byte(body), 0o640))
+		must(os.WriteFile(filepath.Join(dir, name+".meta"), []byte(`{"schema_version": 1, "guid": "`+guid+`", "importer": "raw"}`), 0o640))
+	}
+	setup := func(link string) string {
+		dir := t.TempDir()
+		write(dir, "a.scene", roomA, `{"schema_version": 1, "entities": [`+entity(child, door)+`], "links": {"`+door+`": "`+link+`"}}`)
+		write(dir, "b.scene", roomB, `{"schema_version": 1, "entities": [`+entity(door, "")+`]}`)
+		write(dir, "c.scene", roomC, `{"schema_version": 1, "entities": [`+entity(lamp, "")+`]}`)
+		return dir
+	}
+	for _, link := range []string{roomB, far} {
+		if code, out := scenefmt(t, setup(link)); code != 0 {
+			t.Errorf("link to %s: exit %d:\n%s", link, code, out)
+		}
+	}
+	dir := setup(roomC)
+	code, out := scenefmt(t, "-check", dir)
+	want := "link " + door + " names scene " + roomC + " (" + filepath.Join(dir, "c.scene") + "), which does not hold it; it is in " + filepath.Join(dir, "b.scene")
+	if code != 1 || !strings.Contains(out, want) {
+		t.Errorf("exit %d, want 1 and %q:\n%s", code, want, out)
+	}
+}

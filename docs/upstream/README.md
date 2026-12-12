@@ -8,7 +8,11 @@ M3.2 [GNOME XWayland startup](gnome-xwayland.md) reproduced in two game launches
 
 The 0021 caret probe reproduced collapsed selections with RTL clusters. Filed 2026-12-12 with approval as [ui#286](https://github.com/gogpu/ui/issues/286) after checking the [contributing policy](https://github.com/gogpu/ui/blob/680fdff770e7/CONTRIBUTING.md), roadmap and MIT licence. [Draft fix ui#287](https://github.com/gogpu/ui/pull/287) on 2026-12-12 preserves logical advances for descending, mixed and shared clusters. Both canvas paths failed the new test before the fix. On Linux amd64 Go 1.25.8, the UI build, full CGO-free suite, focused race tests and golangci-lint 2.12.2 passed. In a temporary modfile using [2205b0d](https://github.com/TrogonEngine/ui/commit/2205b0d3443e78fb4a7e354b8bb58a69dc848f0d), the Noto Sans Arabic probe measured the first selection at 3.328125 px instead of zero and total width stayed 74.5625 px. Directional visual movement remains open. The God3 module pin is unchanged.
 
+M4a.7 and M4b.8 [shaped, bidirectional text](shaped-text.md) is carried locally in `plugins/text/shape` since 2026-12-12. Pins are unchanged. The note proposes four upstream steps after U8. Nothing has been filed, and filing needs approval.
+
 M4b.8 [window device BC reproduction](window-bc.md) on RTX 3070 Ti. Existing [gogpu PR 510](https://github.com/gogpu/gogpu/pull/510) covers the request.
+
+M4a.9 [window device without multi-draw indirect](window-multidraw.md), same cause, found 2026-12-12 on RTX 3070 Ti. The windowed game cannot cull store bottles by meshlet. [gogpu PR 510](https://github.com/gogpu/gogpu/pull/510) covers it. The note proposes asking for optional rather than required features. Nothing filed, and commenting needs approval.
 
 During M4a.8 the README example crashed on gogpu v0.56.0. [Minimal reproduction](start-animation.md), approved and filed 2026-12-11 as [gogpu#621](https://github.com/gogpu/gogpu/issues/621) after checking [CONTRIBUTING](https://github.com/gogpu/gogpu/blob/v0.56.0/CONTRIBUTING.md) and the MIT licence. Acquire the animation token on the first update until resolved.
 

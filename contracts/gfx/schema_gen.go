@@ -37,9 +37,9 @@ func (MeshInstance) Schema() core.ComponentSchema {
 		ID: 6, Name: "gfx.mesh_instance", Version: 1,
 		Doc: "MeshInstance draws a mesh asset at the entity's world.global_transform. The mesh and material are asset GUIDs; the scene renderer loads and uploads them, and draws nothing for the entity until the mesh is ready.",
 		Fields: []core.FieldSchema{
-			{ID: 1, Name: "mesh", Kind: core.KindUUID, Class: core.Authored, Doc: "Mesh is the GUID of a mesh asset."},
-			{ID: 2, Name: "material", Kind: core.KindUUID, Class: core.Authored, Doc: "Material is the GUID of a material asset; the nil UUID is the"},
-			{ID: 3, Name: "color", Kind: core.KindVec4, Class: core.Authored, Min: 0, HasMin: true, Doc: "Color is linear RGBA and multiplies the material's base colour."},
+			{ID: 1, Name: "mesh", Kind: core.KindUUID, Class: core.Authored, Doc: "Mesh is the GUID of a mesh asset.", Reference: "asset:mesh"},
+			{ID: 2, Name: "material", Kind: core.KindUUID, Class: core.Authored, Doc: "Material is the GUID of a material asset; the nil UUID is the", Reference: "asset:material"},
+			{ID: 3, Name: "color", Kind: core.KindVec4, Class: core.Authored, Min: 0, HasMin: true, Doc: "Color is linear RGBA and multiplies the material's base colour.", Colour: true},
 		},
 	}
 }
@@ -141,8 +141,8 @@ func (SceneLight) Schema() core.ComponentSchema {
 		ID: 7, Name: "gfx.light", Version: 1,
 		Doc: "SceneLight is a point or spot light at the entity's world.global_transform. A spot light points down the entity's local -Z.",
 		Fields: []core.FieldSchema{
-			{ID: 1, Name: "type", Kind: core.KindUint, Class: core.Authored, Max: 1, HasMax: true, Doc: "Type is 0 for a point light, 1 for a spot light (see [LightType])."},
-			{ID: 2, Name: "color", Kind: core.KindVec3, Class: core.Authored, Min: 0, HasMin: true, Doc: "Color is linear RGB."},
+			{ID: 1, Name: "type", Kind: core.KindUint, Class: core.Authored, Max: 1, HasMax: true, Doc: "Type is 0 for a point light, 1 for a spot light (see [LightType]).", Enum: "point|spot"},
+			{ID: 2, Name: "color", Kind: core.KindVec3, Class: core.Authored, Min: 0, HasMin: true, Doc: "Color is linear RGB.", Colour: true},
 			{ID: 3, Name: "intensity", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Doc: "Intensity multiplies Color; light falls off with the inverse square."},
 			{ID: 4, Name: "range", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Range is where the light fades to zero."},
 			{ID: 5, Name: "inner", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1.5707964, HasMax: true, Unit: "rad", Doc: "Inner and Outer are a spot light's cone half-angles."},
@@ -181,6 +181,10 @@ func (c *SceneLight) SetField(id core.FieldID, v core.Value) error {
 	case 1:
 		if v.Kind() != core.KindUint {
 			return core.KindMismatch("gfx.light", id, core.KindUint, v)
+		}
+		f := core.FieldSchema{ID: 1, Name: "type", Kind: core.KindUint, Class: core.Authored, Max: 1, HasMax: true, Enum: "point|spot"}
+		if err := f.ValidateValue(v); err != nil {
+			return err
 		}
 		n := v.Uint()
 		if n > 255 {
@@ -303,7 +307,7 @@ func (Camera) Schema() core.ComponentSchema {
 		Fields: []core.FieldSchema{
 			{ID: 1, Name: "fov_y", Kind: core.KindFloat32, Class: core.Authored, Min: 0.01, HasMin: true, Max: 3.1, HasMax: true, Unit: "rad", Doc: "FovY is the vertical field of view."},
 			{ID: 2, Name: "near", Kind: core.KindFloat32, Class: core.Authored, Min: 0.001, HasMin: true, Unit: "m", Doc: "Near is the near plane distance."},
-			{ID: 3, Name: "clear", Kind: core.KindVec4, Class: core.Authored, Min: 0, HasMin: true, Doc: "Clear is the background colour, linear RGBA."},
+			{ID: 3, Name: "clear", Kind: core.KindVec4, Class: core.Authored, Min: 0, HasMin: true, Doc: "Clear is the background colour, linear RGBA.", Colour: true},
 		},
 	}
 }
@@ -405,7 +409,7 @@ func (Sun) Schema() core.ComponentSchema {
 		ID: 9, Name: "gfx.sun", Version: 1,
 		Doc: "Sun is the scene's directional light, shining down the entity's local -Z. A world has at most one.",
 		Fields: []core.FieldSchema{
-			{ID: 1, Name: "color", Kind: core.KindVec3, Class: core.Authored, Min: 0, HasMin: true, Doc: "Color is linear RGB radiance; it may exceed 1."},
+			{ID: 1, Name: "color", Kind: core.KindVec3, Class: core.Authored, Min: 0, HasMin: true, Doc: "Color is linear RGB radiance; it may exceed 1.", Colour: true},
 			{ID: 2, Name: "ambient", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Doc: "Ambient is the environment's brightness without a sky: a uniform"},
 			{ID: 3, Name: "shadows", Kind: core.KindBool, Class: core.Authored, Doc: "Shadows turns on cascaded shadow maps."},
 			{ID: 4, Name: "shadow_distance", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "ShadowDistance is how far from the camera shadows reach; 0 is 40 m."},

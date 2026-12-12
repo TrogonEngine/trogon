@@ -34,7 +34,7 @@ const (
 //
 //god3:component name=physics.collider id=10 version=1
 type Collider struct {
-	Shape uint8 `god3:"id=1,name=shape,class=authored,max=3"`
+	Shape uint8 `god3:"id=1,name=shape,class=authored,max=3,enum=box|sphere|capsule|mesh"`
 	// Center offsets the shape in the entity's local space.
 	Center      mgl32.Vec3 `god3:"id=2,name=center,class=authored,unit=m"`
 	HalfExtents mgl32.Vec3 `god3:"id=3,name=half_extents,class=authored,min=0,unit=m"`
@@ -42,17 +42,17 @@ type Collider struct {
 	// Height is the length of a capsule's segment, between the centres of
 	// its end spheres.
 	Height float32 `god3:"id=5,name=height,class=authored,min=0,unit=m"`
-	Motion uint8   `god3:"id=6,name=motion,class=authored,max=1"`
+	Motion uint8   `god3:"id=6,name=motion,class=authored,max=1,enum=static|kinematic"`
 	// Trigger makes the collider report overlaps instead of blocking.
 	Trigger bool `god3:"id=7,name=trigger,class=authored"`
 	// Layer is the layers the collider is on; queries and characters whose
 	// mask shares a bit with it see it.
-	Layer uint32 `god3:"id=8,name=layer,class=authored"`
+	Layer uint32 `god3:"id=8,name=layer,class=authored,flags=@layers"`
 	// Mask is, for a trigger, the layers of characters and kinematic bodies it reports.
-	Mask uint32 `god3:"id=9,name=mask,class=authored"`
+	Mask uint32 `god3:"id=9,name=mask,class=authored,flags=@layers"`
 	// Mesh is the GUID of the mesh asset of a ShapeMesh collider: usually
 	// the one its gfx.mesh_instance draws, or a simpler collision mesh.
-	Mesh uuid.UUID `god3:"id=10,name=mesh,class=authored"`
+	Mesh uuid.UUID `god3:"id=10,name=mesh,class=authored,ref=asset:mesh"`
 }
 
 // DefaultCollider is a new Collider: a static 1 m box on layer 1.
@@ -84,8 +84,8 @@ type CharacterBody struct {
 	SnapLength float32 `god3:"id=5,name=snap_length,class=authored,min=0,unit=m"`
 	// Layer is the layers the body is on (for triggers, queries and other
 	// characters); Mask is the layers that block it.
-	Layer uint32 `god3:"id=6,name=layer,class=authored"`
-	Mask  uint32 `god3:"id=7,name=mask,class=authored"`
+	Layer uint32 `god3:"id=6,name=layer,class=authored,flags=@layers"`
+	Mask  uint32 `god3:"id=7,name=mask,class=authored,flags=@layers"`
 
 	Velocity    mgl32.Vec3 `god3:"id=8,name=velocity,class=runtime,unit=m/s"`
 	OnFloor     bool       `god3:"id=9,name=on_floor,class=runtime"`

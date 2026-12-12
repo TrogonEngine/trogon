@@ -15,12 +15,12 @@ import (
 //god3:component name=gfx.mesh_instance id=6 version=1
 type MeshInstance struct {
 	// Mesh is the GUID of a mesh asset.
-	Mesh uuid.UUID `god3:"id=1,name=mesh,class=authored"`
+	Mesh uuid.UUID `god3:"id=1,name=mesh,class=authored,ref=asset:mesh"`
 	// Material is the GUID of a material asset; the nil UUID is the
 	// default material.
-	Material uuid.UUID `god3:"id=2,name=material,class=authored"`
+	Material uuid.UUID `god3:"id=2,name=material,class=authored,ref=asset:material"`
 	// Color is linear RGBA and multiplies the material's base colour.
-	Color mgl32.Vec4 `god3:"id=3,name=color,class=authored,min=0"`
+	Color mgl32.Vec4 `god3:"id=3,name=color,class=authored,min=0,colour"`
 }
 
 // SceneLight is a point or spot light at the entity's
@@ -29,9 +29,9 @@ type MeshInstance struct {
 //god3:component name=gfx.light id=7 version=1
 type SceneLight struct {
 	// Type is 0 for a point light, 1 for a spot light (see [LightType]).
-	Type uint8 `god3:"id=1,name=type,class=authored,max=1"`
+	Type uint8 `god3:"id=1,name=type,class=authored,max=1,enum=point|spot"`
 	// Color is linear RGB.
-	Color mgl32.Vec3 `god3:"id=2,name=color,class=authored,min=0"`
+	Color mgl32.Vec3 `god3:"id=2,name=color,class=authored,min=0,colour"`
 	// Intensity multiplies Color; light falls off with the inverse square.
 	Intensity float32 `god3:"id=3,name=intensity,class=authored,min=0"`
 	// Range is where the light fades to zero.
@@ -64,7 +64,7 @@ type Camera struct {
 	// Near is the near plane distance.
 	Near float32 `god3:"id=2,name=near,class=authored,min=0.001,unit=m"`
 	// Clear is the background colour, linear RGBA.
-	Clear mgl32.Vec4 `god3:"id=3,name=clear,class=authored,min=0"`
+	Clear mgl32.Vec4 `god3:"id=3,name=clear,class=authored,min=0,colour"`
 }
 
 // Sun is the scene's directional light, shining down the entity's local
@@ -73,7 +73,7 @@ type Camera struct {
 //god3:component name=gfx.sun id=9 version=1
 type Sun struct {
 	// Color is linear RGB radiance; it may exceed 1.
-	Color mgl32.Vec3 `god3:"id=1,name=color,class=authored,min=0"`
+	Color mgl32.Vec3 `god3:"id=1,name=color,class=authored,min=0,colour"`
 	// Ambient is the environment's brightness without a sky: a uniform
 	// environment of Color*Ambient.
 	Ambient float32 `god3:"id=2,name=ambient,class=authored,min=0"`

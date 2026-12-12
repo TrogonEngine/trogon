@@ -10,7 +10,7 @@ import (
 
 func hierarchyPage(top int) ui.Editor {
 	p := ui.Editor{Width: 1440, Height: 900, Selected: 7 - top, Document: "waterworks.scene"}
-	for i := top; i < top+21; i++ {
+	for i := top; i < top+(900-ui.EditorBottom-ui.HierarchyFirst)/ui.EditorRow; i++ {
 		p.Rows = append(p.Rows, fmt.Sprintf("Rack %02d / Shelf 8 / bottle # %04d", i/100, i))
 		if i%6 == 2 {
 			p.Rows[i-top] = "Válvula de pressão"
@@ -23,7 +23,7 @@ func TestScrollMatchesRepaint(t *testing.T) {
 	var painter EditorPainter
 	layer := painter.Overlay(hierarchyPage(0))
 	top := 0
-	for _, next := range []int{3, 7, 4, 0, 20, 1} {
+	for _, next := range []int{3, 7, 4, 0, 19, 1} {
 		p := hierarchyPage(next)
 		if painter.ScrollHierarchy(layer, p, next-top).Empty() {
 			t.Fatal("unexpected full repaint")

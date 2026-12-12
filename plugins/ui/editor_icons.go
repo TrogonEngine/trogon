@@ -33,6 +33,23 @@ const (
 	shortcut
 	check
 	branch
+	chevron
+	undo
+	redo
+	logo
+	sun
+	camera
+	upload
+	close
+	globe
+	gridSnap
+	angleSnap
+	bulb
+	shadedCube
+	gizmoAxes
+	more
+	gear
+	gitBranch
 	nSymbols
 )
 
@@ -76,10 +93,49 @@ func (s symbol) strokes() [][]int {
 		return [][]int{{3, 8, 3, 3, 8, 3}, {12, 3, 17, 3, 17, 8}, {3, 12, 3, 17, 8, 17}, {12, 17, 17, 17, 17, 12}, {8, 8, 12, 8, 12, 12, 8, 12, 8, 8}}
 	case check:
 		return [][]int{{3, 10, 8, 15, 17, 5}}
+	case chevron:
+		return [][]int{{5, 8, 10, 13, 15, 8}}
 	case branch:
 		return [][]int{{3, 3, 7, 3, 7, 7, 3, 7, 3, 3}, {5, 7, 5, 15, 11, 15}, {11, 13, 17, 13, 17, 17, 11, 17, 11, 13}, {5, 9, 11, 9}, {11, 7, 17, 7, 17, 11, 11, 11, 11, 7}}
 	}
 	return nil
+}
+
+// svgName is the bundled SVG drawn for a symbol, or "" for the
+// symbols that keep their stroke list.
+func (s symbol) svgName() string {
+	return map[symbol]string{
+		cube: "cube", stack: "hierarchy", lamp: "light", search: "search", play: "play",
+		sliders: "inspector", plus: "add", move: "move-tool", cursor: "select-tool",
+		turn: "rotate-tool", resize: "scale-tool", console: "console", folder: "assets",
+		sheet: "scene-file", shortcut: "selection", chevron: "chevron-down", undo: "undo",
+		redo: "redo", logo: "god3-logo", sun: "light", camera: "camera", upload: "import-asset",
+		close: "close", globe: "global-local", gridSnap: "grid-snap", angleSnap: "angle-snap",
+		bulb: "shaded-lit", shadedCube: "shaded-cube", gizmoAxes: "transform-gizmo",
+		more: "more-options", gear: "settings", gitBranch: "git-branch",
+	}[s]
+}
+
+// size is the icon's raster height in pixels.
+func (s symbol) size() int {
+	switch s {
+	case eye, closedEye, cube, lamp, node, sheet, folder, console, shortcut:
+		return 16
+	case logo:
+		return 22
+	}
+	return 18
+}
+
+func (s symbol) layers() []iconLayer {
+	if name := s.svgName(); name != "" {
+		icon, err := loadIcon(name)
+		if err != nil {
+			panic(err) // embedded at build time; covered by TestIcons
+		}
+		return rasterIcon(icon, s.size())
+	}
+	return []iconLayer{{mask: s.raster()}}
 }
 
 func (s symbol) raster() *image.Alpha {
@@ -121,13 +177,19 @@ func covers(paths [][]int, x, y float64) bool {
 	return false
 }
 func (cache *EditorPainter) icon(dst *image.RGBA, s symbol, x, y int, c uint32) {
-	m := cache.masks[s]
-	if m == nil {
-		m = s.raster()
-		cache.masks[s] = m
+	layers := cache.masks[s]
+	if layers == nil {
+		layers = s.layers()
+		cache.masks[s] = layers
 	}
-	b := m.Bounds()
-	draw.DrawMask(dst, b.Add(image.Pt(x-b.Dx()/2, y-b.Dy()/2)), solid(c), image.Point{}, m, image.Point{}, draw.Over)
+	for _, l := range layers {
+		b := l.mask.Bounds()
+		fg := c
+		if l.colour != 0 {
+			fg = l.colour & 0xffffff
+		}
+		draw.DrawMask(dst, b.Add(image.Pt(x-b.Dx()/2, y-b.Dy()/2)), solid(fg), image.Point{}, l.mask, image.Point{}, draw.Over)
+	}
 }
 func typeIcon(k ui.EntityIcon) (symbol, uint32) {
 	switch k {

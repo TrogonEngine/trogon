@@ -117,8 +117,9 @@ func (p *Plugin) viewportDescribe(ctx context.Context, c *conn, params json.RawM
 }
 
 // describe projects every entity's bounds through the camera and returns
-// the visible ones, nearest first, with occlusion judged from the screen
-// boxes of nearer entities. It runs on the App goroutine.
+// the visible ones, nearest first and at most maxDescribed of them, with
+// occlusion judged from the screen boxes of nearer entities. It runs on
+// the App goroutine.
 func (p *Plugin) describe(w *core.World, ws *worldState, cam agent.Camera, width, height int) ([]agent.ScreenBox, bool) {
 	view, proj := matrices(cam, width, height)
 	vp := proj.Mul4(view)
@@ -163,10 +164,6 @@ func (p *Plugin) describe(w *core.World, ws *worldState, cam agent.Camera, width
 		if x1 <= x0 || y1 <= y0 {
 			return true // off screen
 		}
-		if len(out) >= maxDescribed {
-			truncated = true
-			return false
-		}
 		centre := mgl32.Vec3{(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2}
 		out = append(out, agent.ScreenBox{Entity: id, Box: agent.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0},
 			Depth: centre.Sub(eye).Dot(fwd), Occlusion: "none"})
@@ -181,6 +178,10 @@ func (p *Plugin) describe(w *core.World, ws *worldState, cam agent.Camera, width
 		}
 		return a.Entity.Compare(b.Entity)
 	})
+	// Keep the nearest: storage order says nothing about what is in view.
+	if len(out) > maxDescribed {
+		out, truncated = out[:maxDescribed], true
+	}
 	for i := range out {
 		bi := out[i].Box
 		for j := range i {
@@ -206,7 +207,44 @@ func (p *Plugin) bounds(w *core.World, ws *worldState, id uuid.UUID) (lo, hi [3]
 	if p.cfg.Bounds != nil {
 		return p.cfg.Bounds(w, ws.ents, id)
 	}
+	if lo, hi, ok := storeBounds(w, id); ok {
+		return lo, hi, true
+	}
 	return standinBounds(ws, id)
+}
+
+// storeBounds places an entity of the world store by its whole parent
+// chain ([world.WorldTransform]), so a prefab's nested parts get their
+// world boxes: the unit cube scaled, rotated and moved, then bounded.
+func storeBounds(w *core.World, id uuid.UUID) (lo, hi [3]float32, ok bool) {
+	s, found := world.StoreOf(w)
+	if !found {
+		return lo, hi, false
+	}
+	e, found := s.Lookup(id)
+	if !found {
+		return lo, hi, false
+	}
+	g, found := world.WorldTransform(s, e)
+	if !found {
+		return lo, hi, false
+	}
+	lo = [3]float32{math.MaxFloat32, math.MaxFloat32, math.MaxFloat32}
+	hi = [3]float32{-math.MaxFloat32, -math.MaxFloat32, -math.MaxFloat32}
+	for i := range 8 {
+		c := mgl32.Vec3{-.5, -.5, -.5}
+		for a := range 3 {
+			if i&(1<<a) != 0 {
+				c[a] = .5
+			}
+			c[a] *= g.Scale[a]
+		}
+		c = g.Rotation.Rotate(c).Add(g.Position)
+		for a := range 3 {
+			lo[a], hi[a] = min(lo[a], c[a]), max(hi[a], c[a])
+		}
+	}
+	return lo, hi, true
 }
 
 // standinBounds is the stand-in rule until the world plugin has

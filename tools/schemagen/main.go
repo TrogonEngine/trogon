@@ -23,8 +23,23 @@
 // field ID), name (stable snake_case name), class (authored, editor,
 // runtime or derived), and optionally min, max, unit, and kind=quat for a
 // [4]float32 quaternion. Field types: bool, sized integers, float32,
-// float64, [2|3|4]float32, mgl32.Vec2/Vec3/Vec4/Quat, uuid.UUID, and named
-// types of the package over any of these.
+// float64, [2|3|4]float32, mgl32.Vec2/Vec3/Vec4/Quat, uuid.UUID, core.Text,
+// core.Array, and named types of the package over any of these.
+//
+// The schema value kinds of blueprint §7 take these tag keys:
+//
+//	enum=closed|open      an integer's values from zero, by name
+//	flags=a|b|c           an integer's bits from bit zero, by name
+//	enum=@names           either, from a string constant of the package
+//	ref=entity            a uuid.UUID naming an entity
+//	ref=asset:mesh        a uuid.UUID naming an asset of one type
+//	colour                a vec3 or vec4 holding linear RGB(A)
+//	element=vec3,items=16 a core.Array: its element kind and maximum length
+//
+// The semantic keys apply to each element of an array. A zero core.Array
+// reads as the typed empty array. The generated setter validates arrays,
+// enums and flags with core.FieldSchema.ValidateValue, so binary data
+// cannot store what a command would be refused.
 //
 // For each component the tool writes, into schema_gen.go: an ID constant, a
 // Schema method, GetField and SetField (what the command bus uses through
@@ -38,6 +53,8 @@
 //
 // Flags:
 //
+//	-first id    the first ID of a game's component namespace; the lock
+//	             records it as first_id and it never moves (blueprint §7)
 //	-lock path   the lock file (default: schema.lock at the module root)
 //	-out name    the generated file (default: schema_gen.go)
 //	-dir path    the package directory (default: the current directory)
@@ -61,15 +78,24 @@ func main() {
 	lock := flag.String("lock", "", "schema.lock path (default: at the module root)")
 	out := flag.String("out", "schema_gen.go", "generated file name, in the package directory")
 	dir := flag.String("dir", ".", "package directory")
+	first := flag.Uint("first", 0, "first component ID of a game namespace, recorded in the lock")
 	flag.Parse()
-	if err := run(*dir, *lock, *out); err != nil {
+	if *first > 1<<32-1 {
+		fmt.Fprintln(os.Stderr, "schemagen: -first is above the largest component ID")
+		os.Exit(2)
+	}
+	if err := runGame(*dir, *lock, *out, uint32(*first)); err != nil {
 		fmt.Fprintln(os.Stderr, "schemagen:", err)
 		os.Exit(1)
 	}
 }
 
 // run generates the package in dir and updates the lock.
-func run(dir, lockPath, out string) error {
+func run(dir, lockPath, out string) error { return runGame(dir, lockPath, out, 0) }
+
+// runGame is run for a lock that may own a game namespace starting at
+// first. Zero keeps the namespace the lock already records, if any.
+func runGame(dir, lockPath, out string, first uint32) error {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
 		return err
@@ -114,6 +140,27 @@ func run(dir, lockPath, out string) error {
 	lf, err := schemalock.Load(lockPath)
 	if err != nil {
 		return err
+	}
+	switch {
+	case first == 0:
+	case lf.FirstID == 0 && len(lf.Components) > 0:
+		return fmt.Errorf("%s: schema.lock (%s) already issues engine IDs; a game namespace needs its own lock", pkg, lockPath)
+	case lf.FirstID != 0 && lf.FirstID != first:
+		return fmt.Errorf("%s: schema.lock (%s) starts the game namespace at %d; -first %d cannot move it", pkg, lockPath, lf.FirstID, first)
+	default:
+		lf.FirstID = first
+	}
+	info.firstID = lf.FirstID
+	if info.firstID != 0 {
+		// The registry checks the game boundary exactly as at run time.
+		reg = core.SchemaRegistry{}
+		schemas := make([]core.ComponentSchema, len(info.comps))
+		for i, c := range info.comps {
+			schemas[i] = c.schema
+		}
+		if err := reg.RegisterGame(core.ComponentID(info.firstID), schemas...); err != nil {
+			return fmt.Errorf("%s: %w", pkg, err)
+		}
 	}
 	if err := lf.Update(pkg, srcs); err != nil {
 		return fmt.Errorf("%s: schema.lock (%s) refuses this change:\n%w", pkg, lockPath, err)

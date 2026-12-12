@@ -25,6 +25,7 @@ const (
 	convPlain   conv = iota // T(v.Accessor()) and core.XValue(base(c.F))
 	convInt                 // integer narrower than 64 bits: range-checked
 	convMglQuat             // mgl32.Quat, a struct {W float32; V Vec3}
+	convArray               // core.Array, typed empty when zero
 )
 
 type field struct {
@@ -48,6 +49,7 @@ type pkgInfo struct {
 	name    string
 	comps   []component
 	imports map[string]string // package name -> import path, of the types fields use
+	firstID uint32            // first ID of a game namespace, from the lock; 0 for the engine
 }
 
 // parseDir parses the non-test, non-generated Go files of dir.
@@ -74,10 +76,22 @@ func parseDir(dir, skip string) (*pkgInfo, error) {
 	}
 	info := &pkgInfo{name: files[0].Name.Name, imports: map[string]string{}}
 
-	// Named non-struct types of the package, for enums and the like.
+	// Named non-struct types of the package, for enums and the like, and
+	// its constant expressions, for enum=@name and flags=@name.
 	named := map[string]ast.Expr{}
+	consts := map[string]ast.Expr{}
 	for _, f := range files {
 		for _, d := range f.Decls {
+			if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.CONST {
+				for _, s := range g.Specs {
+					vs := s.(*ast.ValueSpec)
+					for i, n := range vs.Names {
+						if i < len(vs.Values) {
+							consts[n.Name] = vs.Values[i]
+						}
+					}
+				}
+			}
 			if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.TYPE {
 				for _, s := range g.Specs {
 					ts := s.(*ast.TypeSpec)
@@ -113,7 +127,7 @@ func parseDir(dir, skip string) (*pkgInfo, error) {
 					errs = append(errs, fmt.Sprintf("%s: %s: %s must be on a non-generic struct type", fname, ts.Name.Name, directive))
 					continue
 				}
-				c, cerrs := parseComponent(ts.Name.Name, line, text, st, named, imports, info.imports)
+				c, cerrs := parseComponent(ts.Name.Name, line, text, st, &scope{named, consts, imports, info.imports})
 				c.file = fname
 				for _, e := range cerrs {
 					errs = append(errs, fmt.Sprintf("%s: %s: %s", fname, ts.Name.Name, e))
@@ -172,6 +186,61 @@ func findDirective(doc *ast.CommentGroup) (line, text string) {
 	return line, strings.Join(para, " ")
 }
 
+// scope is what a field's type and tag may refer to in its package.
+type scope struct {
+	named   map[string]ast.Expr // named non-struct types
+	consts  map[string]ast.Expr // constant expressions
+	imports map[string]string   // of the field's file
+	used    map[string]string   // imports the generated code needs
+}
+
+// constString evaluates a package-level string constant made of string
+// literals, + and other such constants.
+func (sc *scope) constString(e ast.Expr, depth int) (string, bool) {
+	if depth > 16 {
+		return "", false
+	}
+	switch t := e.(type) {
+	case *ast.BasicLit:
+		if t.Kind != token.STRING {
+			return "", false
+		}
+		v, err := strconv.Unquote(t.Value)
+		return v, err == nil
+	case *ast.ParenExpr:
+		return sc.constString(t.X, depth+1)
+	case *ast.Ident:
+		if x, ok := sc.consts[t.Name]; ok {
+			return sc.constString(x, depth+1)
+		}
+	case *ast.BinaryExpr:
+		if t.Op == token.ADD {
+			a, ok := sc.constString(t.X, depth+1)
+			b, ok2 := sc.constString(t.Y, depth+1)
+			return a + b, ok && ok2
+		}
+	}
+	return "", false
+}
+
+// choices returns the names of an enum= or flags= tag value: names
+// separated by |, or @name for a string constant of the package.
+func (sc *scope) choices(v string) (string, error) {
+	name, ok := strings.CutPrefix(v, "@")
+	if !ok {
+		return v, nil
+	}
+	x, found := sc.consts[name]
+	if !found {
+		return "", fmt.Errorf("@%s is not a constant of this package", name)
+	}
+	s, ok := sc.constString(x, 0)
+	if !ok {
+		return "", fmt.Errorf("@%s is not a string constant", name)
+	}
+	return s, nil
+}
+
 // parseKV parses "k=v,k=v" or "k=v k=v" into a map, in order.
 func parseKV(s string, sep string) (map[string]string, []string, error) {
 	m := map[string]string{}
@@ -202,7 +271,7 @@ func parseUint32(s, what string) (uint32, error) {
 	return uint32(n), nil
 }
 
-func parseComponent(goName, line, doc string, st *ast.StructType, named map[string]ast.Expr, imports, used map[string]string) (component, []string) {
+func parseComponent(goName, line, doc string, st *ast.StructType, sc *scope) (component, []string) {
 	c := component{goName: goName}
 	c.schema.Doc = doc
 	var errs []string
@@ -235,7 +304,7 @@ func parseComponent(goName, line, doc string, st *ast.StructType, named map[stri
 			errs = append(errs, "every component field needs its own line with one name (embedded fields are not supported)")
 			continue
 		}
-		f, err := parseField(fl, named, imports, used)
+		f, err := parseField(fl, sc)
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("field %s: %v", fl.Names[0].Name, err))
 			continue
@@ -249,7 +318,7 @@ func parseComponent(goName, line, doc string, st *ast.StructType, named map[stri
 	return c, errs
 }
 
-func parseField(fl *ast.Field, named map[string]ast.Expr, imports, used map[string]string) (field, error) {
+func parseField(fl *ast.Field, sc *scope) (field, error) {
 	f := field{goName: fl.Names[0].Name}
 	if !ast.IsExported(f.goName) {
 		return f, fmt.Errorf("component fields must be exported")
@@ -262,12 +331,20 @@ func parseField(fl *ast.Field, named map[string]ast.Expr, imports, used map[stri
 	if !ok {
 		return f, fmt.Errorf(`missing god3:"..." tag; every component field needs a persistence class`)
 	}
-	kv, keys, err := parseKV(tag, ",")
+	// colour is the one key that takes no value.
+	parts := strings.Split(tag, ",")
+	for i, part := range parts {
+		if strings.TrimSpace(part) == "colour" {
+			parts[i] = "colour=linear"
+		}
+	}
+	kv, keys, err := parseKV(strings.Join(parts, ","), ",")
 	if err != nil {
 		return f, err
 	}
 	for _, k := range keys {
-		if !slices.Contains([]string{"id", "name", "class", "kind", "min", "max", "unit"}, k) {
+		if !slices.Contains([]string{"id", "name", "class", "kind", "min", "max", "unit",
+			"element", "items", "enum", "flags", "ref", "colour"}, k) {
 			return f, fmt.Errorf("unknown tag key %q", k)
 		}
 	}
@@ -302,9 +379,45 @@ func parseField(fl *ast.Field, named map[string]ast.Expr, imports, used map[stri
 		s.Doc = strings.TrimSpace(fl.Comment.Text())
 	}
 
+	if v, ok := kv["colour"]; ok {
+		if v != "linear" {
+			return f, fmt.Errorf("colour=%q: a colour is always stored linear; write colour", v)
+		}
+		s.Colour = true
+	}
+	s.Reference = kv["ref"]
+	if _, ok := kv["ref"]; ok && s.Reference == "" {
+		return f, fmt.Errorf("ref= must be entity or asset:<type>")
+	}
+	for key, dst := range map[string]*string{"enum": &s.Enum, "flags": &s.Flags} {
+		if v, ok := kv[key]; ok {
+			names, err := sc.choices(v)
+			if err != nil {
+				return f, fmt.Errorf("%s=%s: %v", key, v, err)
+			}
+			if names == "" {
+				return f, fmt.Errorf("%s= needs at least one name", key)
+			}
+			*dst = names
+		}
+	}
+
 	f.goType = exprString(fl.Type)
-	if err := resolveType(&f, fl.Type, kv["kind"], named, imports, used); err != nil {
+	if err := resolveType(&f, fl.Type, kv["kind"], sc); err != nil {
 		return f, err
+	}
+	if s.Kind == core.KindArray {
+		elem, ok := core.ParseValueKind(kv["element"])
+		if !ok || elem == core.KindArray {
+			return f, fmt.Errorf("a core.Array field needs element= naming a non-array kind, such as element=vec3")
+		}
+		items, err := parseUint32(kv["items"], "items")
+		if err != nil {
+			return f, fmt.Errorf("a core.Array field needs items= (its maximum length): %v", err)
+		}
+		s.Element, s.MaxItems = elem, items
+	} else if kv["element"] != "" || kv["items"] != "" {
+		return f, fmt.Errorf("element= and items= apply only to a core.Array field")
 	}
 	return f, nil
 }
@@ -352,7 +465,7 @@ func intBounds(name string) (lo, hi string, kind core.ValueKind, ok bool) {
 }
 
 // resolveType sets the field's kind and conversion from its Go type.
-func resolveType(f *field, e ast.Expr, kindTag string, named map[string]ast.Expr, imports, used map[string]string) error {
+func resolveType(f *field, e ast.Expr, kindTag string, sc *scope) error {
 	setKind := func(k core.ValueKind) error {
 		if kindTag != "" && kindTag != k.String() && !(kindTag == "quat" && k == core.KindVec4) {
 			return fmt.Errorf("kind=%s does not fit Go type %s", kindTag, f.goType)
@@ -389,7 +502,7 @@ func resolveType(f *field, e ast.Expr, kindTag string, named map[string]ast.Expr
 				}
 				return setKind(k)
 			}
-			if u, ok := named[t.Name]; ok {
+			if u, ok := sc.named[t.Name]; ok {
 				e = u
 				continue
 			}
@@ -415,8 +528,8 @@ func resolveType(f *field, e ast.Expr, kindTag string, named map[string]ast.Expr
 			if !ok {
 				return fmt.Errorf("unsupported type %s", f.goType)
 			}
-			path := imports[pkg.Name]
-			used[pkg.Name] = path
+			path := sc.imports[pkg.Name]
+			sc.used[pkg.Name] = path
 			switch path + "." + t.Sel.Name {
 			case "github.com/go-gl/mathgl/mgl32.Vec2":
 				f.base = "[2]float32"
@@ -437,8 +550,15 @@ func resolveType(f *field, e ast.Expr, kindTag string, named map[string]ast.Expr
 			case "github.com/trogonengine/trogon/core.Text":
 				f.base = "core.Text" // generated files import core as core
 				return setKind(core.KindText)
+			case "github.com/trogonengine/trogon/core.Array":
+				if kindTag != "" {
+					return fmt.Errorf("kind= does not apply to core.Array; use element=")
+				}
+				f.base, f.conv = "core.Array", convArray
+				f.schema.Kind = core.KindArray
+				return nil
 			}
-			return fmt.Errorf("unsupported type %s (supported from other packages: mgl32.Vec2/3/4, mgl32.Quat, uuid.UUID, core.Text)", f.goType)
+			return fmt.Errorf("unsupported type %s (supported from other packages: mgl32.Vec2/3/4, mgl32.Quat, uuid.UUID, core.Text, core.Array)", f.goType)
 		default:
 			return fmt.Errorf("unsupported type %s", f.goType)
 		}

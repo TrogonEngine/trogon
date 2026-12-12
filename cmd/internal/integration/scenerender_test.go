@@ -470,8 +470,9 @@ func TestSceneRenderInterpolatesPlayWorlds(t *testing.T) {
 // nothing the extraction reads does not extract; it draws the last packet
 // again (blueprint §15.1, "Frames with zero ticks"). A change on an edit
 // world (through the command target, as the editor's command bus writes),
-// a camera moved through a pointer, or on a play world a new alpha while
-// something is moving, does extract.
+// a camera moved through a pointer and reported with Touch (edit worlds do
+// not propagate unreported pointer writes, see world.Store.Changes), or on a
+// play world a new alpha while something is moving, does extract.
 func TestSceneRenderSkipsZeroTickFrames(t *testing.T) {
 	src := assetsplugin.NewMemSource()
 	meshG := assets.NewGUID()
@@ -540,10 +541,14 @@ func TestSceneRenderSkipsZeroTickFrames(t *testing.T) {
 			t.Fatal("the frame after the edit's extracted again")
 		}
 
-		// A camera moved through a pointer: propagation sees it.
+		// Edit worlds skip propagation until pointer writes are reported.
 		f, _ := pks.Front()
 		view := f.Views[0].View
 		a.s.Get(cam, world.TransformComponentID).(*world.Transform).Position = mgl32.Vec3{0, 0, 5}
+		if zeroTick() {
+			t.Fatal("an unreported pointer write triggered extraction")
+		}
+		a.s.Touch()
 		if !zeroTick() {
 			t.Fatal("a zero-tick frame after the camera moved did not extract")
 		}

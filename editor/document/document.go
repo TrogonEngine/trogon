@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"github.com/trogonengine/trogon/contracts/world"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/editor/merge"
+	"github.com/trogonengine/trogon/plugins/assets/bake"
 )
 
 var (
@@ -36,7 +38,10 @@ type Document struct {
 	report           RecoveryNotice
 	w                *core.World
 	path             string
+	scene            uuid.UUID // the scene's GUID from its .meta, nil without one
 	original         *world.Scene
+	links            map[uuid.UUID]uuid.UUID // where referenced entities of other scenes live
+	relinked         bool                    // Relink changed the links since the last save
 	baseData         []byte
 	prefabs          world.PrefabSource
 	base             [32]byte
@@ -87,8 +92,9 @@ func OpenWithPrefabs(app *core.App, root, name string, recovery Recovery, src wo
 	if err != nil {
 		return nil, err
 	}
-	d := &Document{w: w, path: path, base: sha256.Sum256(data), original: scene, baseData: data, prefabs: src}
+	d := &Document{w: w, path: path, scene: sceneGUID(path), base: sha256.Sum256(data), original: scene, baseData: data, prefabs: src}
 	d.journal.path = logPath
+	d.links = maps.Clone(scene.Links)
 	d.pendingMerge = pending
 	d.journal.preimage = data
 	ok := false
@@ -132,7 +138,7 @@ func OpenWithPrefabs(app *core.App, root, name string, recovery Recovery, src wo
 }
 
 func (d *Document) World() *core.World { return d.w }
-func (d *Document) Dirty() bool        { return d.pendingMerge || d.current != d.saved }
+func (d *Document) Dirty() bool        { return d.pendingMerge || d.relinked || d.current != d.saved }
 func (d *Document) Revision() uint64   { return d.structural + d.w.Commands().Revision() }
 func (d *Document) Close() error {
 	if err := d.journal.flush(); err != nil {
@@ -249,6 +255,26 @@ func (d *Document) navigate(dir int) error {
 	return d.recordFields(r.Label, dir, r.Parents)
 }
 
+// SnapshotPreview serializes a temporary ScenePersist clone of d after its
+// command bus accepted commands. The caller owns the clone. Retain the
+// document's metadata and sparse prefab overrides without changing its
+// save marker, undo history, touched fields or journal.
+func (d *Document) SnapshotPreview(clone *core.World, commands []core.Command) ([]byte, error) {
+	if clone == nil || clone == d.w || !clone.Alive() || clone.App() != d.w.App() || clone.Mode() != core.WorldEdit {
+		return nil, fmt.Errorf("expected a temporary edit world belonging to this app")
+	}
+	preview := Document{
+		w: clone, original: d.original, links: d.links,
+		leaves: d.leaves, touched: maps.Clone(d.touched),
+	}
+	for _, c := range commands {
+		if preview.IsInstance(c.Field.Entity) {
+			preview.touched[c.Field] = true
+		}
+	}
+	return preview.Snapshot()
+}
+
 // Snapshot serializes unsaved authored fields without touching disk or the save marker.
 func (d *Document) Snapshot() ([]byte, error) {
 	st, _ := world.StoreOf(d.w)
@@ -290,6 +316,12 @@ func (d *Document) Snapshot() ([]byte, error) {
 			}
 		}
 	}
+	// Qualify references to other scenes' entities from the links the
+	// document read, plus those its moves recorded (see MoveTo).
+	world.QualifyLinks(sc, st.Types(), func(id uuid.UUID) (uuid.UUID, bool) {
+		s, ok := d.links[id]
+		return s, ok
+	})
 	sc.Sort()
 	// scenefmt runs without plugins. Emit its canonical representation
 	// even for components the running editor knows how to inspect.
@@ -336,4 +368,18 @@ func (d *Document) rowChanged(id uuid.UUID) {
 		d.rowEvents = make(map[uuid.UUID]bool)
 	}
 	d.rowEvents[id] = true
+}
+
+// sceneGUID reads the GUID of a scene from its .meta sidecar, or returns
+// the nil UUID if it has none.
+func sceneGUID(path string) uuid.UUID {
+	data, err := os.ReadFile(path + ".meta")
+	if err != nil {
+		return uuid.UUID{}
+	}
+	m, err := bake.ParseMeta(data)
+	if err != nil {
+		return uuid.UUID{}
+	}
+	return m.GUID.UUID()
 }

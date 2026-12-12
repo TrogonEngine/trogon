@@ -167,7 +167,13 @@ func (cache *EditorPainter) Overlay(p ui.Editor) *image.RGBA {
 			if f.Title == "Layer mask" && i+f.First > 0 {
 				content = text("", 14, fg)
 			}
-			if i == f.Selected && f.Editing {
+			if needsShaping(value) && f.Title != "Layer mask" {
+				// Right-to-left or combining-mark text, shaped and clipped.
+				content = shapedLabel(value, 14, false, fg, float32(w-w/2-40))
+				if i == f.Selected && f.Editing {
+					content = shapedField(value, f.Caret, f.Anchor, 14, float32(w-w/2-40), accent, ink)
+				}
+			} else if i == f.Selected && f.Editing {
 				before, selected, after := fieldSegments(value, f.Caret, f.Anchor, limit)
 				if selected == "" {
 					content = text(before+"|"+after, 14, accent)
@@ -264,6 +270,12 @@ func (cache *EditorPainter) Overlay(p ui.Editor) *image.RGBA {
 			text("Press Enter or Esc to continue", 14, accent),
 		).Padding(22).Gap(12))
 	}
+	if p.Lab != nil {
+		cache.labels, cache.labLabels = cache.labLabels, cache.labels
+		d.lab(p, paint)
+		d.flushLabels()
+		cache.labels, cache.labLabels = cache.labLabels, cache.labels
+	}
 	return dst
 }
 
@@ -289,11 +301,11 @@ func hierarchyRow(p ui.Editor, i int, name string, width int) widget.Widget {
 // A large jump or overlapping popup needs a full repaint.
 func (cache *EditorPainter) ScrollHierarchy(dst *image.RGBA, p ui.Editor, delta int) image.Rectangle {
 	n := len(p.Rows)
-	if delta == 0 || delta <= -n || delta >= n || p.Menu.Title != "" || p.Recovery != nil || p.Conflict != nil || p.Checkout != nil || p.Material != nil || p.Fields != nil || !p.Marquee.Empty() {
+	if p.Lab != nil || delta == 0 || delta <= -n || delta >= n || p.Menu.Title != "" || p.Recovery != nil || p.Conflict != nil || p.Checkout != nil || p.Material != nil || p.Fields != nil || !p.Marquee.Empty() {
 		return image.Rectangle{}
 	}
 	l, _, b := p.Dock.Sizes(p.Width, p.Height)
-	rows := image.Rect(0, ui.EditorFirst, l-1, ui.EditorFirst+n*ui.EditorRow)
+	rows := image.Rect(0, ui.HierarchyFirst, l-1, ui.HierarchyFirst+n*ui.EditorRow)
 	if rows.Max.Y >= p.Height-b || dst.Rect != image.Rect(0, 0, p.Width, p.Height) {
 		return image.Rectangle{}
 	}

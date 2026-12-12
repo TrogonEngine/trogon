@@ -34,12 +34,29 @@ func TestFieldKinds(t *testing.T) {
 		old core.Value
 		s   string
 	}{
-		{core.Float32Value(0), "1e40"}, {core.Float64Value(0), "1/0"}, {core.UintValue(0), "-1"}, {core.IntValue(0), "9223372036854775808"}, {core.UUIDValue([16]byte{}), "00000000-0000-0000-0000-000000000001"},
+		{core.Float32Value(0), "1e40"}, {core.Float64Value(0), "1/0"}, {core.UintValue(0), "-1"}, {core.IntValue(0), "9223372036854775808"},
 	} {
 		f := Field{Schema: core.FieldSchema{Kind: tc.old.Kind()}}
 		if _, err := f.Replace(tc.old, tc.s); err == nil {
 			t.Errorf("accepted %q", tc.s)
 		}
+	}
+	// A UUID with no declared reference is typed; a reference is not.
+	one := "00000000-0000-0000-0000-000000000001"
+	plain := Field{Schema: core.FieldSchema{Kind: core.KindUUID}}
+	got, err := plain.Replace(core.UUIDValue([16]byte{}), " "+one+" ")
+	if err != nil || got.UUID().String() != one {
+		t.Error("plain UUID", got, err)
+	}
+	if got, err = plain.Replace(got, ""); err != nil || got.UUID() != ([16]byte{}) {
+		t.Error("empty UUID", got, err)
+	}
+	if _, err = plain.Replace(got, "not-a-uuid"); err == nil {
+		t.Error("accepted a malformed UUID")
+	}
+	ref := Field{Schema: core.FieldSchema{Kind: core.KindUUID, Reference: "entity"}}
+	if _, err = ref.Replace(got, one); err == nil {
+		t.Error("typed an entity reference")
 	}
 }
 

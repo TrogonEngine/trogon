@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+	"uuid"
 
 	"github.com/trogonengine/trogon/core"
 )
@@ -39,17 +40,20 @@ type journal struct {
 type record struct {
 	// Position binds the checksummed payload to its one-based absolute
 	// byte position across sealed segments. Zero identifies legacy lines.
-	Position  int64          `json:",omitempty"`
-	Request   *receipt       `json:",omitempty"`
-	Opaque    *opaqueEdit    `json:",omitempty"`
-	Parents   []parentChange `json:",omitempty"`
-	Order     int64          `json:",omitempty"`
-	Peer      string         `json:",omitempty"`
-	Branch    int64          `json:",omitempty"`
-	RedoEnd   int            `json:",omitempty"`
-	Lights    []lightRecord  `json:",omitempty"`
-	Entities  []byte         `json:",omitempty"`
-	Remove    bool           `json:",omitempty"`
+	Position int64          `json:",omitempty"`
+	Request  *receipt       `json:",omitempty"`
+	Opaque   *opaqueEdit    `json:",omitempty"`
+	Parents  []parentChange `json:",omitempty"`
+	Order    int64          `json:",omitempty"`
+	Peer     string         `json:",omitempty"`
+	Branch   int64          `json:",omitempty"`
+	RedoEnd  int            `json:",omitempty"`
+	Lights   []lightRecord  `json:",omitempty"`
+	Entities []byte         `json:",omitempty"`
+	Remove   bool           `json:",omitempty"`
+	// Links records, on the side a move removes entities from, the scene
+	// they went to, so references left behind stay qualified on replay.
+	Links     map[uuid.UUID]uuid.UUID `json:",omitempty"`
 	Label     string
 	Direction int
 	Changes   []write

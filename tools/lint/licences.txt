@@ -11,6 +11,7 @@
 github.com/coregx/signals MIT
 github.com/fsnotify/fsnotify BSD-3-Clause
 github.com/go-gl/mathgl BSD-3-Clause
+github.com/go-text/typesetting BSD-3-Clause
 github.com/go-webgpu/goffi MIT
 github.com/gogpu/audio MIT
 github.com/gogpu/gg MIT

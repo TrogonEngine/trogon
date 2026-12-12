@@ -119,12 +119,7 @@ func TestLinkedBinaryCarriesTheResources(t *testing.T) {
 				t.Fatal(err)
 			}
 			exe := filepath.Join(dir, "probe.exe")
-			cmd := exec.Command(goCmd, "build", "-o", exe, ".")
-			cmd.Dir = dir
-			cmd.Env = append(os.Environ(), "GOOS=windows", "GOARCH="+arch, "CGO_ENABLED=0", "GOFLAGS=")
-			if out, err := cmd.CombinedOutput(); err != nil {
-				t.Fatalf("go build: %v\n%s", err, out)
-			}
+			buildWindows(t, goCmd, dir, arch, exe)
 
 			if err := check(exe); err != nil {
 				t.Fatal(err)
@@ -163,6 +158,19 @@ func TestLinkedBinaryCarriesTheResources(t *testing.T) {
 	}
 }
 
+// buildWindows links the module in dir for windows/arch into exe. The
+// module is a throwaway in a temporary directory: no VCS stamp (a parent
+// directory may be an unrelated or broken checkout) and no workspace.
+func buildWindows(t *testing.T, goCmd, dir, arch, exe string) {
+	t.Helper()
+	cmd := exec.Command(goCmd, "build", "-buildvcs=false", "-o", exe, ".")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GOOS=windows", "GOARCH="+arch, "CGO_ENABLED=0", "GOFLAGS=", "GOWORK=off")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+}
+
 func TestCheckRejectsABinaryWithoutAManifest(t *testing.T) {
 	if testing.Short() {
 		t.Skip("links programs")
@@ -171,12 +179,7 @@ func TestCheckRejectsABinaryWithoutAManifest(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module bare\n\ngo 1.27\n"), 0o644)
 	os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n\nfunc main() {}\n"), 0o644)
 	exe := filepath.Join(dir, "bare.exe")
-	cmd := exec.Command(goTool(t), "build", "-o", exe, ".")
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GOOS=windows", "GOARCH=amd64", "CGO_ENABLED=0", "GOFLAGS=")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, out)
-	}
+	buildWindows(t, goTool(t), dir, "amd64", exe)
 	if err := check(exe); err == nil || !strings.Contains(err.Error(), "no application manifest") {
 		t.Errorf("check = %v, want a missing-manifest error", err)
 	}

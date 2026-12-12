@@ -119,6 +119,8 @@ type RefIndex struct {
 type sceneIndex struct {
 	parents map[uuid.UUID]uuid.UUID // every entity of the scene -> its parent link (nil for none)
 	refs    []Reference
+	links   map[uuid.UUID]uuid.UUID // the scene's links table, as stored
+	targets []uuid.UUID             // entities its entity references name, sorted
 }
 
 // NewRefIndex returns an empty index.
@@ -128,7 +130,7 @@ func NewRefIndex() *RefIndex { return &RefIndex{scenes: map[uuid.UUID]*sceneInde
 // must be expanded ([Expand]): its entities are the ones in the world,
 // with the IDs references use.
 func (x *RefIndex) SetScene(scene uuid.UUID, sc *Scene, types *Types) {
-	si := &sceneIndex{parents: make(map[uuid.UUID]uuid.UUID, len(sc.Entities))}
+	si := &sceneIndex{parents: make(map[uuid.UUID]uuid.UUID, len(sc.Entities)), links: maps.Clone(sc.Links), targets: EntityTargets(sc, types)}
 	for i := range sc.Entities {
 		e := &sc.Entities[i]
 		si.parents[e.ID] = parentOf(e)
@@ -347,6 +349,15 @@ func (x *RefIndex) Apply(p *DeletePlan) {
 	}
 	for _, si := range x.scenes {
 		si.refs = slices.DeleteFunc(si.refs, func(r Reference) bool { return gone[r.From] || nulled[r] })
+		// An entity target stays only while a remaining field names it.
+		named := map[uuid.UUID]bool{}
+		for _, r := range si.refs {
+			named[r.To] = true
+		}
+		for _, p := range si.parents {
+			named[p] = true
+		}
+		si.targets = slices.DeleteFunc(si.targets, func(id uuid.UUID) bool { return !named[id] })
 	}
 	x.dirty = true
 }

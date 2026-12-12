@@ -143,13 +143,26 @@ type shaderRig struct {
 func newShaderRig(t *testing.T) *shaderRig {
 	t.Helper()
 	root := t.TempDir()
-	// The renderer's include files, so the bake can expand them.
-	for _, f := range []string{"frame.wgsl", "types.wgsl", "mesh.wgsl"} {
+	// The renderer's include files flat.wgsl names, and every file they
+	// include in turn, so the bake can expand them.
+	pending := []string{"frame.wgsl", "types.wgsl", "mesh.wgsl"}
+	for copied := map[string]bool{}; len(pending) > 0; {
+		f := pending[0]
+		pending = pending[1:]
+		if copied[f] {
+			continue
+		}
+		copied[f] = true
 		b, err := os.ReadFile(filepath.Join("..", "..", "..", "plugins", "render", "shaders", f))
 		if err != nil {
 			t.Fatal(err)
 		}
 		writeSceneFile(t, root, "shaders/"+f, string(b))
+		for _, line := range strings.Split(string(b), "\n") {
+			if inc, ok := strings.CutPrefix(strings.TrimSpace(line), "#include "); ok {
+				pending = append(pending, strings.Trim(inc, `"`))
+			}
+		}
 	}
 	writeSceneFile(t, root, "shaders/flat.wgsl", flatWGSL(0))
 	writeSceneFile(t, root, "shaders/lib/tint.wgsl", tintWGSL(1, 0, 0))

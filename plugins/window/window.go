@@ -115,6 +115,16 @@ type Stats struct {
 	// Surface is the size of the last swapchain image, in pixels.
 	SurfaceW, SurfaceH uint32
 	Scale              float64
+	// Presents counts presented images whose present call has returned.
+	// LastPresent is when the last one returned: gogpu presents after the
+	// draw callback, so this is read at the start of the next update
+	// callback, before any frame limiter and before the frame's update
+	// work. LastAcquire is when that frame's swapchain image was acquired.
+	// With VSync one of the two blocks until the display takes an image,
+	// so their intervals show presentation pacing without the jitter of
+	// the update loop's own work.
+	Presents                 uint64
+	LastPresent, LastAcquire time.Time
 }
 
 // Plugin provides [platform.CapWindow] and [gfx.CapSurface], and drives the
@@ -155,6 +165,9 @@ type Plugin struct {
 	// nanoseconds; 0 before the first.
 	drew     atomic.Bool
 	lastDraw atomic.Int64
+	// acquired: when the current or last draw got its swapchain image, in
+	// Unix nanoseconds (render thread writes, update thread reads).
+	acquired atomic.Int64
 }
 
 // hiddenAfter is how long gogpu may go without calling the draw callback
@@ -277,6 +290,9 @@ func (p *Plugin) Frame() (any, uint32, uint32, bool) {
 	w, h := dc.SurfaceSize()
 	if w == 0 || h == 0 {
 		return nil, 0, 0, false
+	}
+	if !p.gotImage {
+		p.acquired.Store(time.Now().UnixNano())
 	}
 	p.gotImage = true
 	return view, w, h, true
@@ -573,6 +589,10 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 		}
 		// gogpu presents after OnDraw returns. The blocking render loop
 		// has completed by this callback, before our own frame limiter.
+		if p.drew.Load() {
+			acquired := time.Unix(0, p.acquired.Load())
+			p.count(func(s *Stats) { s.Presents++; s.LastPresent, s.LastAcquire = now, acquired })
+		}
 		if !drawn.At.IsZero() {
 			if timing != nil {
 				timing.RecordInputPresent(now.Sub(drawn.At))

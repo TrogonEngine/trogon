@@ -31,6 +31,7 @@ func (d *Document) accept(m marker, data []byte, r *replacement) {
 		d.pendingMerge = false
 	}
 	d.saved, d.base = d.current, m.Base
+	d.relinked = false
 	d.pendingMoves = nil
 	if r != nil {
 		if err := d.w.Commands().ReplaceDocument(func(rev uint64) { d.install(r, rev); d.saved = 0 }); err != nil {

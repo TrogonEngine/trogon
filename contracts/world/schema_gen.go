@@ -146,7 +146,7 @@ func (Parent) Schema() core.ComponentSchema {
 		ID: 2, Name: "world.parent", Version: 1,
 		Doc: "Parent links an entity to its parent by stable ID. Files store the stable ID; the world plugin resolves it to a handle when the hierarchy changes. A parent that does not exist reads as none: the entity is a root (blueprint §7, §15.7).",
 		Fields: []core.FieldSchema{
-			{ID: 1, Name: "entity", Kind: core.KindUUID, Class: core.Authored, Doc: "Entity is the parent's stable ID."},
+			{ID: 1, Name: "entity", Kind: core.KindUUID, Class: core.Authored, Doc: "Entity is the parent's stable ID.", Reference: "entity"},
 		},
 	}
 }

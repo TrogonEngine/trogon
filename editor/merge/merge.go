@@ -99,6 +99,7 @@ func SceneWithCodec(codec world.SceneCodec, base, ours, theirs []byte, choices m
 	out := world.Document{SchemaVersion: codec.Version}
 	out.Entities = m.entities("/entities", docs[0].Entities, docs[1].Entities, docs[2].Entities)
 	out.Instances = combine(&m, "/instances", docs[0].Instances, docs[1].Instances, docs[2].Instances, func(v world.DocInstance) string { return v.ID }, m.instance)
+	out.Links = m.links(docs, &out)
 	if m.orderErr != nil {
 		return Result{}, m.orderErr
 	}
@@ -112,6 +113,40 @@ func SceneWithCodec(codec world.SceneCodec, base, ours, theirs []byte, choices m
 	}
 	data, err := codec.Marshal(sc)
 	return Result{data, m.conflicts}, err
+}
+
+// links merges the links tables per entity. A link whose entity the
+// merged scene now holds itself (one side moved it in) is dropped.
+func (m *merger) links(docs [3]world.Document, out *world.Document) map[string]string {
+	var tables [3]map[string]jsontext.Value
+	for i := range docs {
+		tables[i] = map[string]jsontext.Value{}
+		for k, v := range docs[i].Links {
+			tables[i][k] = encoded(v)
+		}
+	}
+	own := map[string]bool{}
+	for _, e := range out.Entities {
+		own[e.ID] = true
+	}
+	for _, in := range out.Instances {
+		own[in.ID] = true
+		for _, e := range in.Added {
+			own[e.ID] = true
+		}
+	}
+	var links map[string]string
+	for k, v := range m.object("/links", tables, nil) {
+		var scene string
+		if own[k] || json.Unmarshal(v, &scene) != nil {
+			continue
+		}
+		if links == nil {
+			links = map[string]string{}
+		}
+		links[k] = scene
+	}
+	return links
 }
 
 func normalizeInput(codec world.SceneCodec, data []byte, doc *world.Document) error {

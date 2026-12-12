@@ -63,6 +63,10 @@ type Store struct {
 	handles []ecs.Entity // current Ark entity by Ark ID, to check handles
 	spawns  uint64
 	changes uint64 // see Changes
+	// settled is true while the store is unchanged since a Propagate that
+	// itself found nothing to change, as of settledAt; see propagateEdit.
+	settled   bool
+	settledAt uint64
 
 	hier hierarchy
 }
@@ -380,6 +384,23 @@ func (s *Store) Teleport(e world.Entity) error {
 
 // Propagate implements world.Store.
 func (s *Store) Propagate() { s.hier.propagate(s) }
+
+// propagateEdit is the per-frame propagation of an edit world. An editor
+// keeps documents open that nothing touches for many frames, and a full
+// pass over a large scene costs a millisecond each. It is skipped while
+// Changes has not grown since a Propagate that found every global
+// transform already current: that pass also settled the previous poses.
+// A transform written through a pointer from Get without Touch is then
+// seen at the next counted change; explicit Propagate calls and play
+// worlds still find it at once.
+func (s *Store) propagateEdit() {
+	if s.settled && s.settledAt == s.changes && !s.hier.dirty {
+		return
+	}
+	before := s.changes
+	s.Propagate()
+	s.settled, s.settledAt = s.changes == before, s.changes
+}
 
 // Depth implements world.Store.
 func (s *Store) Depth(e world.Entity) (int, bool) {

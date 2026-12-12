@@ -31,14 +31,7 @@ type Transform struct {
 //god3:component name=world.parent id=2 version=1
 type Parent struct {
 	// Entity is the parent's stable ID.
-	Entity uuid.UUID `god3:"id=1,name=entity,class=authored"`
-}
-
-// DescribeField marks the parent link as a reference to an entity.
-func (Parent) DescribeField(f *core.FieldSchema) {
-	if f.ID == 1 {
-		f.Reference = "entity"
-	}
+	Entity uuid.UUID `god3:"id=1,name=entity,class=authored,ref=entity"`
 }
 
 // GlobalTransform is an entity's placement in world space, recomputed from

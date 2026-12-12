@@ -15,6 +15,9 @@ type Document struct {
 	SchemaVersion int           `json:"schema_version"`
 	Entities      []DocEntity   `json:"entities"`
 	Instances     []DocInstance `json:"instances,omitzero"`
+	// Links is the links table (see Scene.Links): entity ID to the GUID
+	// of the scene that holds it.
+	Links map[string]string `json:"links,omitzero"`
 }
 
 // DocEntity is one entity of a [Document].

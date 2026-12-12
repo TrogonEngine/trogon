@@ -36,6 +36,8 @@ func kindNames(k core.ValueKind) (ctor, acc, konst string) {
 		return "UUIDValue", "UUID", "KindUUID"
 	case core.KindText:
 		return "TextValue", "Text", "KindText"
+	case core.KindArray:
+		return "ArrayValue", "Array", "KindArray"
 	}
 	panic("unknown kind " + k.String())
 }
@@ -58,6 +60,14 @@ func (f *field) getter() string {
 	if f.conv == convMglQuat {
 		return fmt.Sprintf("core.QuatValue([4]float32{c.%[1]s.V[0], c.%[1]s.V[1], c.%[1]s.V[2], c.%[1]s.W})", f.goName)
 	}
+	if f.conv == convArray {
+		_, _, elem := kindNames(f.schema.Element)
+		x := "c." + f.goName
+		if f.goType != f.base {
+			x = "core.Array(" + x + ")"
+		}
+		return fmt.Sprintf("core.ArrayValue(%s(%s, core.%s))", typedArrayFunc, x, elem)
+	}
 	if f.goType == f.base {
 		return fmt.Sprintf("core.%s(c.%s)", ctor, f.goName)
 	}
@@ -65,6 +75,57 @@ func (f *field) getter() string {
 }
 
 func floatLit(x float64) string { return strconv.FormatFloat(x, 'g', -1, 64) }
+
+// typedArrayFunc names the helper that gives a zero core.Array its field's
+// typed empty value, so a new component's array fields are valid.
+const typedArrayFunc = "schemagenTypedArray"
+
+// checked reports whether the generated setter validates the whole value
+// against the field schema: arrays (element kind, length, each element)
+// and the enum and flags choices of an integer.
+func (f *field) checked() bool {
+	return f.conv == convArray || f.schema.Enum != "" || f.schema.Flags != ""
+}
+
+// schemaLit returns the field's schema as a Go composite literal. The
+// setter's copy leaves out the unit and doc, which validation never reads.
+func (f *field) schemaLit(docs bool) string {
+	var b bytes.Buffer
+	s := f.schema
+	_, _, konst := kindNames(s.Kind)
+	fmt.Fprintf(&b, "{ID: %d, Name: %q, Kind: core.%s", s.ID, s.Name, konst)
+	if s.Kind == core.KindArray {
+		_, _, elem := kindNames(s.Element)
+		fmt.Fprintf(&b, ", Element: core.%s, MaxItems: %d", elem, s.MaxItems)
+	}
+	fmt.Fprintf(&b, ", Class: %s", className(s.Class))
+	if s.HasMin {
+		fmt.Fprintf(&b, ", Min: %s, HasMin: true", floatLit(s.Min))
+	}
+	if s.HasMax {
+		fmt.Fprintf(&b, ", Max: %s, HasMax: true", floatLit(s.Max))
+	}
+	if docs && s.Unit != "" {
+		fmt.Fprintf(&b, ", Unit: %q", s.Unit)
+	}
+	if docs && s.Doc != "" {
+		fmt.Fprintf(&b, ", Doc: %q", s.Doc)
+	}
+	if s.Reference != "" {
+		fmt.Fprintf(&b, ", Reference: %q", s.Reference)
+	}
+	if s.Enum != "" {
+		fmt.Fprintf(&b, ", Enum: %q", s.Enum)
+	}
+	if s.Flags != "" {
+		fmt.Fprintf(&b, ", Flags: %q", s.Flags)
+	}
+	if s.Colour {
+		b.WriteString(", Colour: true")
+	}
+	b.WriteString("}")
+	return b.String()
+}
 
 // generate returns the gofmt-ed generated file for a package.
 func generate(info *pkgInfo, source string) ([]byte, error) {
@@ -76,17 +137,40 @@ func generate(info *pkgInfo, source string) ([]byte, error) {
 		p("\t%sComponentID core.ComponentID = %d\n", c.goName, c.schema.ID)
 	}
 	p(")\n\n")
-
-	p("// RegisterSchemas registers the schema of every component in this package\n")
-	p("// with r, in ID order. A plugin calls it from Build.\n")
-	p("func RegisterSchemas(r *core.SchemaRegistry) error {\n\tfor _, s := range []core.ComponentSchema{\n")
-	for _, c := range info.comps {
-		p("\t\t%s{}.Schema(),\n", c.goName)
+	if info.firstID != 0 {
+		p("// FirstComponentID is the first ID of this game's component namespace,\n")
+		p("// recorded as first_id in its schema.lock. Pass it to world.RegisterGame.\n")
+		p("const FirstComponentID core.ComponentID = %d\n\n", info.firstID)
 	}
-	p("\t} {\n\t\tif err := r.Register(s); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\treturn nil\n}\n")
+
+	if info.firstID != 0 {
+		p("// RegisterSchemas registers the schema of every component in this package\n")
+		p("// with r as one game batch above FirstComponentID: all or none.\n")
+		p("func RegisterSchemas(r *core.SchemaRegistry) error {\n\treturn r.RegisterGame(FirstComponentID,\n")
+		for _, c := range info.comps {
+			p("\t\t%s{}.Schema(),\n", c.goName)
+		}
+		p("\t)\n}\n")
+	} else {
+		p("// RegisterSchemas registers the schema of every component in this package\n")
+		p("// with r, in ID order. A plugin calls it from Build.\n")
+		p("func RegisterSchemas(r *core.SchemaRegistry) error {\n\tfor _, s := range []core.ComponentSchema{\n")
+		for _, c := range info.comps {
+			p("\t\t%s{}.Schema(),\n", c.goName)
+		}
+		p("\t} {\n\t\tif err := r.Register(s); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\treturn nil\n}\n")
+	}
 
 	for _, c := range info.comps {
 		genComponent(&b, &c)
+	}
+	if slices.ContainsFunc(info.comps, func(c component) bool {
+		return slices.ContainsFunc(c.fields, func(f field) bool { return f.conv == convArray })
+	}) {
+		p("\n// %s returns a, or the typed empty array when a is the zero\n", typedArrayFunc)
+		p("// handle, so a component's zero value holds valid empty arrays.\n")
+		p("func %s(a core.Array, element core.ValueKind) core.Array {\n", typedArrayFunc)
+		p("\tif a == (core.Array{}) {\n\t\ta, _ = core.NewArray(element, nil)\n\t}\n\treturn a\n}\n")
 	}
 
 	// Imports go last, so only the packages the code uses are imported.
@@ -126,22 +210,7 @@ func genComponent(b *bytes.Buffer, c *component) {
 	}
 	p("\t\tFields: []core.FieldSchema{\n")
 	for _, f := range c.fields {
-		s := f.schema
-		_, _, konst := kindNames(s.Kind)
-		p("\t\t\t{ID: %d, Name: %q, Kind: core.%s, Class: %s", s.ID, s.Name, konst, className(s.Class))
-		if s.HasMin {
-			p(", Min: %s, HasMin: true", floatLit(s.Min))
-		}
-		if s.HasMax {
-			p(", Max: %s, HasMax: true", floatLit(s.Max))
-		}
-		if s.Unit != "" {
-			p(", Unit: %q", s.Unit)
-		}
-		if s.Doc != "" {
-			p(", Doc: %q", s.Doc)
-		}
-		p("},\n")
+		p("\t\t\t%s,\n", f.schemaLit(true))
 	}
 	p("\t\t},\n\t}\n}\n")
 
@@ -158,6 +227,9 @@ func genComponent(b *bytes.Buffer, c *component) {
 		_, acc, konst := kindNames(f.schema.Kind)
 		p("\tcase %d:\n", f.schema.ID)
 		p("\t\tif v.Kind() != core.%s {\n\t\t\treturn core.KindMismatch(%s, id, core.%s, v)\n\t\t}\n", konst, name, konst)
+		if f.checked() {
+			p("\t\tf := core.FieldSchema%s\n\t\tif err := f.ValidateValue(v); err != nil {\n\t\t\treturn err\n\t\t}\n", f.schemaLit(false))
+		}
 		switch f.conv {
 		case convMglQuat:
 			p("\t\tq := v.Quat()\n\t\tc.%s = %s.Quat{W: q[3], V: %s.Vec3{q[0], q[1], q[2]}}\n", f.goName, f.base, f.base)

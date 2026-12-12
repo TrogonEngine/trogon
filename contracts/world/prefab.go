@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json/jsontext"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"uuid"
@@ -143,6 +144,9 @@ type expander struct {
 // outermost first.
 func (x *expander) scene(sc *Scene, path []uuid.UUID) (*Scene, error) {
 	out := &Scene{Entities: cloneEntities(sc.Entities)}
+	if len(path) == 0 {
+		out.Links = maps.Clone(sc.Links) // a prefab's own links do not qualify the scene
+	}
 	for i := range sc.Instances {
 		es, err := x.instance(&sc.Instances[i], path)
 		if err != nil {
