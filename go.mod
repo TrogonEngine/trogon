@@ -5,7 +5,6 @@ go 1.27
 toolchain go1.27.1
 
 require (
-	github.com/cssbruno/audio3d v0.0.0-20261212160456-0eaae3146305
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/go-gl/mathgl v1.2.0
 	github.com/gogpu/audio v0.1.0
@@ -17,6 +16,7 @@ require (
 	github.com/jfreymuth/oggvorbis v1.0.6
 	github.com/mlange-42/ark v0.8.3
 	github.com/qmuntal/gltf v0.29.0
+	github.com/trogonengine/audio3d v0.0.0-20261212181327-a01e734bf0cc
 	golang.org/x/sys v0.47.0
 	golang.org/x/text v0.41.0
 )
@@ -30,4 +30,4 @@ require (
 	golang.org/x/image v0.45.0 // indirect
 )
 
-replace github.com/gogpu/audio => github.com/cssbruno/audio v0.1.1-0.20261212161228-36485a34c398
+replace github.com/gogpu/audio => github.com/trogonengine/audio v0.1.1-0.20261212161228-36485a34c398

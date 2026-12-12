@@ -9,7 +9,6 @@
 # and review the diff. Agents may not edit this file (blueprint section 10).
 
 github.com/coregx/signals MIT
-github.com/cssbruno/audio3d MIT
 github.com/fsnotify/fsnotify BSD-3-Clause
 github.com/go-gl/mathgl BSD-3-Clause
 github.com/go-webgpu/goffi MIT
@@ -24,6 +23,7 @@ github.com/gogpu/wgpu MIT
 github.com/jfreymuth/oggvorbis MIT
 github.com/mlange-42/ark Apache-2.0,MIT
 github.com/qmuntal/gltf BSD-2-Clause
+github.com/trogonengine/audio3d MIT
 golang.org/x/image BSD-3-Clause
 golang.org/x/sys BSD-3-Clause
 golang.org/x/text BSD-3-Clause

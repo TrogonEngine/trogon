@@ -1,37 +1,16 @@
-# Forks of dependencies
+# Trogon dependency forks
 
-The blueprint keeps a fork-ready mirror of the `gogpu` libraries and carries
-fixes in it until upstream releases them ([§1](../../docs/blueprint/01-vision-scope-constraints.md),
-dependency policy, items 3 and 4). This folder holds what each fork carries
-and how it is kept current.
+| Fork | Upstream |
+| --- | --- |
+| [audio](https://github.com/TrogonEngine/audio) | [gogpu/audio](https://github.com/gogpu/audio) |
+| [ui](https://github.com/TrogonEngine/ui) | [gogpu/ui](https://github.com/gogpu/ui) |
+| [gogpu](https://github.com/TrogonEngine/gogpu) | [gogpu/gogpu](https://github.com/gogpu/gogpu) |
+| [wgpu](https://github.com/TrogonEngine/wgpu) | [gogpu/wgpu](https://github.com/gogpu/wgpu) |
+| [naga](https://github.com/TrogonEngine/naga) | [gogpu/naga](https://github.com/gogpu/naga) |
+| [goffi](https://github.com/TrogonEngine/goffi) | [go-webgpu/goffi](https://github.com/go-webgpu/goffi) |
 
-## `github.com/gogpu/wgpu` → `github.com/cssbruno/wgpu`
+Keep each fork's original module path and use focused branches for upstream pull requests. Only audio is substituted in [go.mod](../../go.mod). Applications must carry the same replacement in their own go.mod. Keep module paths lowercase. The independent [audio3d](https://github.com/TrogonEngine/audio3d) module is imported directly.
 
-| Patch | Fixes | Evidence |
-|---|---|---|
-| `wgpu/patches/0001-metal-delete-block-pointer-entries.patch` | The Metal backend never deletes its block-address-to-ID entries when a command buffer's completion callbacks fire, so every submit leaks a few map entries (1.3 → 26 MB of live heap in 30 minutes on the Intel Mac runner). | [S0 runner results](../../docs/reviews/2026-12-09-s0-github-runners.md); soak with and without the patch on both Macs |
+The historical [Metal callback patch](wgpu/patches/0001-metal-delete-block-pointer-entries.patch) was merged in [wgpu#475](https://github.com/gogpu/wgpu/pull/475). Check the targeted release with [patchstatus.sh](patchstatus.sh) before carrying a local patch. A result of UPSTREAM means the fix is already present. NEEDED requires review and CONFLICT requires reworking the patch against that release.
 
-The fork keeps upstream's module path, so god3 uses it with a `replace`
-directive:
-
-    replace github.com/gogpu/wgpu => github.com/cssbruno/wgpu v0.35.6-god3.1
-
-**Status:** the fork does not exist yet. Creating it is the owner's step
-(Fork on GitHub, public, so `go` can download it without a token). Then:
-
-1. Create a branch `god3` at upstream's `v0.35.6` tag and commit each patch on
-   it, one commit per patch, with the message from the table above.
-2. Tag `v0.35.6-god3.1` on the `god3` branch and push.
-3. Add the `replace` line to god3's `go.mod`.
-
-## How it stays current
-
-By hand; the repository runs no hosted CI (removed 2026-12-09 for cost).
-
-- **Is a patch still needed?** Run `patchstatus.sh` on each patch against
-  upstream's newest release. It prints NEEDED, UPSTREAM (drop it) or
-  CONFLICT (rework it).
-- **Moving to a new upstream release:** in the fork, rebase the `god3`
-  commits onto the new tag with `git rebase --empty=drop`, so commits
-  upstream already made are dropped. Tag the result `<release>-god3.1`,
-  then move god3's `replace` line to it in a reviewed change.
+Run checks locally. Before updating a pin, test the consumer with GOWORK=off and compare the game replays against the candidate revision.

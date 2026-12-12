@@ -26,7 +26,7 @@ The [minimal project](examples/minimal) opens a standalone scene, edits it, runs
 | [headless](headless) | Offscreen command with application-defined scenes and flags |
 | [cmd](cmd) | Window, headless, assetbake, scenefmt and optional MCP bridge |
 
-The engine has no dependency on the reference game. The graphical editor for that game lives in its repository. Keep the audio replacement from [go.mod](go.mod) in consuming applications until the device changes are available upstream. Spatial mixing uses [audio3d](https://github.com/cssbruno/audio3d).
+The engine has no dependency on the reference game. The graphical editor for that game lives in its repository. Keep the [audio fork](https://github.com/TrogonEngine/audio) replacement from [go.mod](go.mod) in consuming applications until the device changes are available upstream. Spatial mixing uses [audio3d](https://github.com/TrogonEngine/audio3d).
 
 ## Checks
 

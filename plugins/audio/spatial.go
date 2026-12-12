@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/cssbruno/audio3d"
-	"github.com/cssbruno/audio3d/binaural"
-	"github.com/cssbruno/audio3d/surround"
+	"github.com/trogonengine/audio3d"
+	"github.com/trogonengine/audio3d/binaural"
+	"github.com/trogonengine/audio3d/surround"
 	a "github.com/trogonengine/trogon/contracts/audio"
 )
 
