@@ -1,6 +1,24 @@
 # Trogon
 
-A modular 3D engine in Go. Trogon includes a simulation kernel, world and rendering plugins, a scene editor toolkit, an asset pipeline and a headless host. [The Waterworks](https://github.com/TrogonEngine/waterworks) is a separate game using these packages.
+**Turn a playthrough into a regression test.**
+
+Trogon is a 3D engine for games where actions have consequences several rooms away. Record a playtest, change a rule, then replay the same inputs. See the first tick where the simulation changes.
+
+## The missing fuse
+
+A player carries a fuse through the sluice room to start the pumps. After a change to the game, the pumps stay silent. Where do you start looking?
+
+In [The Waterworks](https://github.com/TrogonEngine/waterworks), the pumps should start at tick **729**. We deliberately broke the pickup. The replay caught the first difference at tick **529**. The fuse vanished from the room but never reached the player's inventory.
+
+[Run the missing fuse demo](https://github.com/TrogonEngine/waterworks/tree/main/examples/pumps) on Linux. Watch the same recording pass in the editor and a headless build, then fail in the changed build. You can try it on a machine with no display or GPU.
+
+## How it works
+
+Trogon checks that the recording and the current simulation are [compatible](core/replay.go). The game decides which actions to record and which state matters. [The Waterworks checks that state after every tick](https://github.com/TrogonEngine/waterworks/blob/main/game/session/replay.go).
+
+- **Try an edit before saving.** [Play mode](editor/project) runs a copy of the scene, including unsaved changes.
+- **Work on the same scene.** The [merge tool](editor/merge) combines edits to different fields and flags conflicting changes for review.
+- **Automate a playtest.** The optional [local agent API](plugins/agentapi) lets tools restore a snapshot and run until a condition is met.
 
 ## Run a project
 
