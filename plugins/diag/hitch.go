@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/trogonengine/trogon/contracts/perf"
+	"github.com/trogonengine/core/contracts/perf"
 )
 
 // hitchJob asks the writer for a report of the frames in Plugin.snap.

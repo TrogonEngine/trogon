@@ -5,7 +5,7 @@ import (
 	"math"
 	"sync/atomic"
 
-	a "github.com/trogonengine/trogon/contracts/audio"
+	a "github.com/trogonengine/core/contracts/audio"
 )
 
 const (

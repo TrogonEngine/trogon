@@ -29,8 +29,8 @@ import (
 	"golang.org/x/image/math/fixed"
 	xbidi "golang.org/x/text/unicode/bidi"
 
+	"github.com/trogonengine/core/contracts/ui"
 	"github.com/trogonengine/trogon/assets/fonts"
-	"github.com/trogonengine/trogon/contracts/ui"
 )
 
 // NeedsShaping reports whether s contains right-to-left text, bidi

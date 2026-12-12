@@ -9,4 +9,4 @@
 # The simulation clock and event bus are still the App's: every play world
 # ticks on the App's clock (docs/checklists/stage-a-milestones.md, "World-
 # scoped resources", Not yet).
-github.com/trogonengine/trogon/core App.frame clock and event bus move to World
+github.com/trogonengine/core App.frame clock and event bus move to World

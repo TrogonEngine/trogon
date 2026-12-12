@@ -10,9 +10,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trogonengine/trogon/contracts/assets"
-	a "github.com/trogonengine/trogon/contracts/audio"
-	"github.com/trogonengine/trogon/plugins/assets/bake"
+	"github.com/trogonengine/assets/bake"
+	"github.com/trogonengine/core/contracts/assets"
+	a "github.com/trogonengine/core/contracts/audio"
 	"github.com/trogonengine/trogon/plugins/audio"
 )
 
@@ -20,7 +20,7 @@ import (
 // prebuffer and mixer together. Compare unaligned seams against a single
 // linear decode so an extra or missing sample on either channel fails.
 func TestLoopPointsVorbis(t *testing.T) {
-	data, err := os.ReadFile("../../contracts/audio/testdata/tone.ogg")
+	data, err := os.ReadFile("../../plugins/audio/testdata/tone.ogg")
 	if err != nil {
 		t.Fatal(err)
 	}

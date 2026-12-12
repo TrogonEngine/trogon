@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 
-	a "github.com/trogonengine/trogon/contracts/audio"
+	a "github.com/trogonengine/core/contracts/audio"
 )
 
 // OpenVorbis prepares a baked OGG1 blob. Keep the blob immutable until the

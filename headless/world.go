@@ -5,14 +5,14 @@ import (
 	"slices"
 	"time"
 
-	"github.com/trogonengine/trogon/contracts/gfx"
-	"github.com/trogonengine/trogon/contracts/world"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/plugins/assets"
-	"github.com/trogonengine/trogon/plugins/render"
-	"github.com/trogonengine/trogon/plugins/scenerender"
-	worldplugin "github.com/trogonengine/trogon/plugins/world"
-	"github.com/trogonengine/trogon/testscene"
+	"github.com/trogonengine/assets"
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/core/contracts/world"
+	worldplugin "github.com/trogonengine/core/world"
+	"github.com/trogonengine/render"
+	"github.com/trogonengine/render/scenerender"
+	"github.com/trogonengine/render/testscene"
 )
 
 // WorldPlugins returns the plugins the world scene adds to the App: the

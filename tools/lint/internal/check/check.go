@@ -9,21 +9,48 @@ import (
 	"golang.org/x/tools/go/analysis"
 )
 
-// Module is the import path of the engine module.
-const Module = "github.com/trogonengine/trogon"
+// Import paths used for type identity and module boundaries. Keep the
+// list explicit: the organization also hosts independent external forks.
+const (
+	Org  = "github.com/trogonengine/"
+	Core = Org + "core"
+)
 
-const gameModule = "github.com/trogonengine/waterworks"
-
-// InProject reports whether path is in either first-party module under dir.
-// Pass "" for the entire module. Skip generated test mains in both modules.
+// InProject checks first-party import paths by whole module and directory
+// names. Pass "" for the entire project. Generated test mains are excluded.
 func InProject(path, dir string) bool {
-	if strings.HasSuffix(path, ".test") {
+	if !strings.HasPrefix(path, Org) || strings.HasSuffix(path, ".test") {
 		return false
 	}
-	if dir != "" {
-		dir = "/" + dir
+	mod, rel, _ := strings.Cut(strings.TrimPrefix(path, Org), "/")
+	switch mod {
+	case "trogon", "waterworks", "core", "assets", "render", "physics", "animation", "navigation", "editor", "agents", "playtest":
+	default:
+		return false
 	}
-	return Under(path, Module+dir) || Under(path, gameModule+dir)
+	if dir == "" || Under(rel, dir) {
+		return true
+	}
+	if dir != "plugins" {
+		return false
+	}
+	// Plugin rules follow the implementation, including helpers below
+	// the plugin root. The SDK reference scene, generators and commands
+	// stay outside this category when hosted alongside a plugin.
+	if mod == "render" && Under(rel, "testscene") {
+		return false
+	}
+	switch mod {
+	case "assets", "render", "physics", "animation", "navigation":
+		return !Under(rel, "tools") && !Under(rel, "cmd")
+	case "core":
+		return Under(rel, "world")
+	case "agents":
+		return Under(rel, "agentapi")
+	case "editor":
+		return Under(rel, "ui")
+	}
+	return false
 }
 
 // IsTestFile reports whether f is a _test.go file. The analyzers skip test

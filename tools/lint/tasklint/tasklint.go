@@ -6,9 +6,10 @@
 //
 // # Which packages
 //
-// Every engine and game package except the engine’s core/ and its subpackages,
-// which implement TaskGroup and the worker pool. Test files are not
-// checked: a test's goroutines end with the test and never ship.
+// Every engine and game package except the runtime kernel and its helpers,
+// which implement TaskGroup and the worker pool. The contracts, tools and
+// world plugin share the kernel module but remain in scope. Tests may
+// start goroutines directly since they never ship.
 //
 // # Allowlist
 //
@@ -49,7 +50,14 @@ func allowed(pkg, fn string) bool {
 
 // InScope reports whether the package with import path path is checked.
 func InScope(path string) bool {
-	return check.InProject(path, "") && !check.Under(path, check.Module+"/core")
+	if !check.InProject(path, "") {
+		return false
+	}
+	if !check.Under(path, check.Core) {
+		return true
+	}
+	return check.Under(path, check.Core+"/contracts") || check.Under(path, check.Core+"/world") ||
+		check.Under(path, check.Core+"/tools") || check.Under(path, check.Core+"/cmd")
 }
 
 func run(pass *analysis.Pass) (any, error) {

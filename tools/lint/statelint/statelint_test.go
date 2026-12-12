@@ -13,12 +13,18 @@ func TestStateLint(t *testing.T) {
 		"github.com/trogonengine/waterworks/game/session",
 		"github.com/trogonengine/trogon/plugins/good",
 		"github.com/trogonengine/trogon/game/level",
-		"github.com/trogonengine/trogon/core/kernel",
+		"github.com/trogonengine/core/kernel",
 	)
 }
 
 func TestInScope(t *testing.T) {
 	for path, want := range map[string]bool{
+		"github.com/trogonengine/core/world":                   true,
+		"github.com/trogonengine/physics":                      true,
+		"github.com/trogonengine/editor/ui":                    true,
+		"github.com/trogonengine/agents/agentapi":              true,
+		"github.com/trogonengine/editor/cmd/editor":            false,
+		"github.com/trogonengine/agents/proposal":              false,
 		"github.com/trogonengine/waterworks/game/session":      true,
 		"github.com/trogonengine/waterworks/cmd/game":          false,
 		"github.com/trogonengine/waterworks/game/session.test": false,
@@ -26,10 +32,10 @@ func TestInScope(t *testing.T) {
 		"github.com/trogonengine/waterworks/gameplay":          false,
 		"github.com/trogonengine/waterworksx/game/session":     false,
 		"github.com/trogonengine/trogon/plugins":               true,
-		"github.com/trogonengine/trogon/plugins/render/wgpu":   true,
+		"github.com/trogonengine/render/wgpu":                  true,
 		"github.com/trogonengine/trogon/game":                  true,
 		"github.com/trogonengine/trogon/pluginsx":              false,
-		"github.com/trogonengine/trogon/core":                  false,
+		"github.com/trogonengine/core":                         false,
 		"github.com/trogonengine/trogon/cmd/headless":          false,
 		"github.com/trogonengine/trogon/plugins/good.test":     false,
 	} {
@@ -40,5 +46,5 @@ func TestInScope(t *testing.T) {
 }
 
 func TestAllowlist(t *testing.T) {
-	analysistest.Run(t, analysistest.TestData(), statelint.Analyzer, "github.com/trogonengine/trogon/plugins/window")
+	analysistest.Run(t, analysistest.TestData(), statelint.Analyzer, "github.com/trogonengine/render/window")
 }

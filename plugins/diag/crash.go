@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trogonengine/trogon/contracts/perf"
-	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/perf"
 )
 
 // ReportPanic writes a crash report for a panic and lets the panic go on.

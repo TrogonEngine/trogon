@@ -33,26 +33,38 @@ var iteratorGates = map[string]iterGate{
 
 func TestIteratorsAreGated(t *testing.T) {
 	found := map[string]string{} // key -> package dir
-	err := walkModuleGoFiles(func(name string) error {
-		if strings.HasSuffix(name, "_test.go") {
+	pkgs := map[string]string{}
+	for mod, root := range sdkRoots(t) {
+		err := walkModuleGoFiles(root, func(name string) error {
+			if strings.HasSuffix(name, "_test.go") {
+				return nil
+			}
+			src, err := os.ReadFile(name)
+			if err != nil {
+				return err
+			}
+			dir := filepath.Dir(name)
+			rel, err := filepath.Rel(root, dir)
+			if err != nil {
+				return err
+			}
+			pkg := mod
+			if rel != "." {
+				pkg += "/" + filepath.ToSlash(rel)
+			}
+			pkgs[dir] = pkg
+			keys, err := exportedIterators(name, src)
+			if err != nil {
+				return err
+			}
+			for _, k := range keys {
+				found[strings.TrimPrefix(architecturePath(pkg), modulePath+"/")+"."+k] = dir
+			}
 			return nil
-		}
-		src, err := os.ReadFile(name)
+		})
 		if err != nil {
-			return err
+			t.Fatal(err)
 		}
-		dir := filepath.ToSlash(filepath.Dir(name))
-		keys, err := exportedIterators(name, src)
-		if err != nil {
-			return err
-		}
-		for _, k := range keys {
-			found[dir+"."+k] = dir
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 	if len(found) == 0 {
 		t.Fatal("found no iterator; core.Arena.All exists, so the scan is broken")
@@ -69,7 +81,7 @@ func TestIteratorsAreGated(t *testing.T) {
 			continue
 		}
 		tests := testFuncs(t, dir)
-		pkg := modulePath + "/" + dir
+		pkg := pkgs[dir]
 		for _, name := range []string{g.Test, g.Bench} {
 			if !slices.Contains(tests, name) {
 				t.Errorf("%s: %s not found in the _test.go files of %s", key, name, dir)
@@ -235,13 +247,13 @@ func hasGateLine(gates string, fields ...string) bool {
 
 // walkModuleGoFiles calls fn for every .go file of the module, leaving out
 // testdata directories and nested modules (spikes/, tools/lint).
-func walkModuleGoFiles(fn func(name string) error) error {
-	return filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
+func walkModuleGoFiles(root string, fn func(name string) error) error {
+	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if d.IsDir() {
-			if p == "." {
+			if p == root {
 				return nil
 			}
 			base := path.Base(filepath.ToSlash(p))

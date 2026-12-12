@@ -10,9 +10,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/trogonengine/trogon/contracts/gfx"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/plugins/render"
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/render"
 )
 
 // Options select what to render.

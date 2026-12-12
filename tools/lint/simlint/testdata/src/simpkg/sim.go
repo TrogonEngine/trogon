@@ -12,11 +12,11 @@ import (
 	"time"
 
 	"github.com/mlange-42/ark/ecs"
-	"github.com/trogonengine/trogon/contracts/gfx"
-	"github.com/trogonengine/trogon/contracts/world"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/core/vec"
-	"github.com/trogonengine/trogon/plugins/render" // want `simlint: simulation code may not import github.com/trogonengine/trogon/plugins/render, which holds render or UI state`
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/core/vec"
+	"github.com/trogonengine/render" // want `simlint: simulation code may not import github.com/trogonengine/render, which holds render or UI state`
 )
 
 var packet = gfx.Last() // want `simlint: simulation code may not read gfx.Last, which is render or UI state`

@@ -53,8 +53,8 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/trogon/contracts/world"
-	"github.com/trogonengine/trogon/plugins/assets/bake"
+	"github.com/trogonengine/assets/bake"
+	"github.com/trogonengine/core/contracts/world"
 )
 
 // Main runs the formatter on the command-line arguments and returns the

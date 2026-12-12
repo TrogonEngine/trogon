@@ -21,7 +21,7 @@ import (
 )
 
 // kernelPackages are the packages whose bounds checks are gated.
-var kernelPackages = []string{modulePath + "/core/vec"}
+var kernelPackages = []string{"github.com/trogonengine/core/vec"}
 
 // bceKey is one function's kind of bounds check in one package.
 type bceKey struct{ Pkg, Func, Kind string }

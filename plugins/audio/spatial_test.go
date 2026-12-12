@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	a "github.com/trogonengine/trogon/contracts/audio"
+	a "github.com/trogonengine/core/contracts/audio"
 )
 
 func spatialMixer(t testing.TB, mode string, limit int) *Mixer {

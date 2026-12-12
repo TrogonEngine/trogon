@@ -8,11 +8,11 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/trogon/contracts/physics"
-	"github.com/trogonengine/trogon/contracts/world"
-	"github.com/trogonengine/trogon/core"
-	physicsplugin "github.com/trogonengine/trogon/plugins/physics"
-	worldplugin "github.com/trogonengine/trogon/plugins/world"
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/physics"
+	"github.com/trogonengine/core/contracts/world"
+	worldplugin "github.com/trogonengine/core/world"
+	physicsplugin "github.com/trogonengine/physics"
 )
 
 // physicsWorld is an App with the world store and physics, a paused clock

@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	a "github.com/trogonengine/trogon/contracts/audio"
+	a "github.com/trogonengine/core/contracts/audio"
 )
 
 var stereo = a.Format{Rate: 48000, Channels: 2}

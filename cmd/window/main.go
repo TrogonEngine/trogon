@@ -31,18 +31,18 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/trogonengine/assets"
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/gfx"
+	worldplugin "github.com/trogonengine/core/world"
+	"github.com/trogonengine/physics"
+	"github.com/trogonengine/render"
+	"github.com/trogonengine/render/scenerender"
+	"github.com/trogonengine/render/testscene"
+	"github.com/trogonengine/render/wgpu"
+	"github.com/trogonengine/render/window"
 	"github.com/trogonengine/trogon/cmd/internal/walk"
-	"github.com/trogonengine/trogon/contracts/gfx"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/plugins/assets"
 	"github.com/trogonengine/trogon/plugins/diag"
-	"github.com/trogonengine/trogon/plugins/physics"
-	"github.com/trogonengine/trogon/plugins/render"
-	"github.com/trogonengine/trogon/plugins/render/wgpu"
-	"github.com/trogonengine/trogon/plugins/scenerender"
-	"github.com/trogonengine/trogon/plugins/window"
-	worldplugin "github.com/trogonengine/trogon/plugins/world"
-	"github.com/trogonengine/trogon/testscene"
 )
 
 // gogpu runs its loop on the main OS thread; macOS requires it.

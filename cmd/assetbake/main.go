@@ -11,7 +11,7 @@ import (
 	"math"
 	"os"
 
-	"github.com/trogonengine/trogon/plugins/assets/bake"
+	"github.com/trogonengine/assets/bake"
 	"github.com/trogonengine/trogon/plugins/audio"
 )
 

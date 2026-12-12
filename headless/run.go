@@ -12,8 +12,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/trogon/contracts/gfx"
-	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/gfx"
 )
 
 // Run executes the standard headless command without any project extensions.

@@ -8,11 +8,11 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/trogon/contracts/gfx"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/plugins/render"
-	"github.com/trogonengine/trogon/plugins/render/bc"
-	"github.com/trogonengine/trogon/testscene"
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/render"
+	"github.com/trogonengine/render/bc"
+	"github.com/trogonengine/render/testscene"
 )
 
 // Scene uploads resources and returns one offscreen view of w by h.

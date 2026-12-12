@@ -8,10 +8,10 @@
 # allowlists are guard files).
 
 # Windows FFI handles of the window plugin: resolved once per process.
-github.com/trogonengine/trogon/plugins/window user32 lazy DLL handle, one per process
-github.com/trogonengine/trogon/plugins/window kernel32 lazy DLL handle, one per process
-github.com/trogonengine/trogon/plugins/window procEnumThreadWindows lazy proc handle, one per process
-github.com/trogonengine/trogon/plugins/window procIsWindowVisible lazy proc handle, one per process
-github.com/trogonengine/trogon/plugins/window procIsIconic lazy proc handle, one per process
-github.com/trogonengine/trogon/plugins/window procShowWindow lazy proc handle, one per process
-github.com/trogonengine/trogon/plugins/window procGetCurrentThread lazy proc handle, one per process
+github.com/trogonengine/render/window user32 lazy DLL handle, one per process
+github.com/trogonengine/render/window kernel32 lazy DLL handle, one per process
+github.com/trogonengine/render/window procEnumThreadWindows lazy proc handle, one per process
+github.com/trogonengine/render/window procIsWindowVisible lazy proc handle, one per process
+github.com/trogonengine/render/window procIsIconic lazy proc handle, one per process
+github.com/trogonengine/render/window procShowWindow lazy proc handle, one per process
+github.com/trogonengine/render/window procGetCurrentThread lazy proc handle, one per process

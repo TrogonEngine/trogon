@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/trogon/contracts/gfx"
+	"github.com/trogonengine/core/contracts/gfx"
 )
 
 func TestAgentHostStartupFailure(t *testing.T) {

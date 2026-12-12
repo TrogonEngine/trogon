@@ -11,14 +11,14 @@ import (
 	"testing"
 
 	"github.com/jfreymuth/oggvorbis"
-	a "github.com/trogonengine/trogon/contracts/audio"
+	a "github.com/trogonengine/core/contracts/audio"
 )
 
 // Original synthetic tones. The mono fixture deliberately uses short pages:
 // ffmpeg -f lavfi -i 'sine=f=337:r=16000:d=0.42' -c:a libvorbis -q:a 2 -fflags +bitexact -flags:a +bitexact -page_duration 36000 testdata/mono.ogg
 const (
 	monoOgg   = "testdata/mono.ogg"
-	stereoOgg = "../../contracts/audio/testdata/tone.ogg"
+	stereoOgg = "testdata/tone.ogg"
 )
 
 func oggFixture(t *testing.T, name string) []byte {

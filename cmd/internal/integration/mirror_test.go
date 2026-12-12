@@ -6,10 +6,10 @@ import (
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/trogon/contracts/gfx"
-	"github.com/trogonengine/trogon/plugins/render"
-	"github.com/trogonengine/trogon/plugins/render/wgpu"
-	"github.com/trogonengine/trogon/testscene"
+	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/render"
+	"github.com/trogonengine/render/testscene"
+	"github.com/trogonengine/render/wgpu"
 )
 
 // TestMirroredCubeOnTheGPU draws a turned cube, then the same cube mirrored

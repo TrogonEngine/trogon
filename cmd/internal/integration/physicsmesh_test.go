@@ -8,15 +8,15 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/trogon/contracts/assets"
-	"github.com/trogonengine/trogon/contracts/physics"
-	"github.com/trogonengine/trogon/contracts/world"
-	"github.com/trogonengine/trogon/core"
-	assetsplugin "github.com/trogonengine/trogon/plugins/assets"
-	"github.com/trogonengine/trogon/plugins/assets/bake"
-	physicsplugin "github.com/trogonengine/trogon/plugins/physics"
-	worldplugin "github.com/trogonengine/trogon/plugins/world"
-	"github.com/trogonengine/trogon/testscene"
+	assetsplugin "github.com/trogonengine/assets"
+	"github.com/trogonengine/assets/bake"
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/core/contracts/physics"
+	"github.com/trogonengine/core/contracts/world"
+	worldplugin "github.com/trogonengine/core/world"
+	physicsplugin "github.com/trogonengine/physics"
+	"github.com/trogonengine/render/testscene"
 )
 
 // startMeshPhysics is startPhysics with an asset registry serving src.

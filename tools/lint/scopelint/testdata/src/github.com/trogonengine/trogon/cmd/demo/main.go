@@ -1,8 +1,8 @@
 package main
 
 import (
-	"github.com/trogonengine/trogon/contracts/world"
-	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/world"
 )
 
 // scene is a plugin of a composition root.

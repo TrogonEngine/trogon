@@ -8,7 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	a "github.com/trogonengine/trogon/contracts/audio"
+	a "github.com/trogonengine/core/contracts/audio"
 )
 
 func TestStreamStarvationFades(t *testing.T) {

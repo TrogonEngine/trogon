@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/core"
 )
 
 func TestWatchStateRules(t *testing.T) {

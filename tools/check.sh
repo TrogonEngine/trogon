@@ -96,10 +96,18 @@ fi
 
 # Check the demo's sidecars and all repository paths for collisions.
 step assetcheck
-go run ./tools/assetcheck -git examples/minimal/scenes || bad assetcheck
+editor=github.com/trogonengine/editor
+editor_root=$(go list -m -f '{{.Dir}}' "$editor") || bad "resolve editor"
+if [ -n "$editor_root" ]; then
+ demo="$editor_root/examples/minimal"
+ go run ./tools/assetcheck -git "$demo/scenes" || bad assetcheck
+ go run ./cmd/scenefmt -check "$demo/scenes/marker.scene" || bad "editor demo scene"
+else
+ bad "editor module missing"
+fi
 
 step minimal-project
-CGO_ENABLED=0 go run ./examples/minimal -project ./examples/minimal || bad "minimal project"
+CGO_ENABLED=0 go run "$editor/examples/minimal" -project "${demo:-}" || bad "minimal project"
 CGO_ENABLED=0 go run -tags nullbackend ./cmd/headless -backend null -out "$tmp/cubes.png" || bad "headless nullbackend"
 
 step test
@@ -109,7 +117,7 @@ CGO_ENABLED=0 go test -count=1 "${short[@]}" ./... || bad test
 agenttests() {
 	local cgo=$1
 	shift
-	CGO_ENABLED=$cgo go test "$@" "${agentapi[@]}" -count=1 "${short[@]}" ./plugins/agentapi/... ./cmd/mcp-bridge/... &&
+	CGO_ENABLED=$cgo go test "$@" "${agentapi[@]}" -count=1 "${short[@]}" github.com/trogonengine/agents/agentapi/... github.com/trogonengine/agents/cmd/mcp-bridge/... &&
 		CGO_ENABLED=$cgo go test "$@" "${agentapi[@]}" -count=1 "${short[@]}" -run '^TestAgent' ./cmd/internal/integration ./headless
 }
 step test-agentapi

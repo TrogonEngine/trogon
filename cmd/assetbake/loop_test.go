@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trogonengine/trogon/contracts/assets"
-	a "github.com/trogonengine/trogon/contracts/audio"
-	"github.com/trogonengine/trogon/plugins/assets/bake"
+	"github.com/trogonengine/assets/bake"
+	"github.com/trogonengine/core/contracts/assets"
+	a "github.com/trogonengine/core/contracts/audio"
 	"github.com/trogonengine/trogon/plugins/audio"
 )
 

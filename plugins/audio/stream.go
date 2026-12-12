@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	a "github.com/trogonengine/trogon/contracts/audio"
+	a "github.com/trogonengine/core/contracts/audio"
 )
 
 // Decode fills whole interleaved frames and returns the number of samples.

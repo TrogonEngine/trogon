@@ -337,8 +337,8 @@ func loadModulePackages(t *testing.T) []archPackage {
 	if err != nil {
 		t.Fatalf("go command not found: %v", err)
 	}
-	cmd := exec.Command(goTool, "list", "-e",
-		"-json=ImportPath,Dir,Imports,TestImports,XTestImports,GoFiles,CgoFiles,TestGoFiles,XTestGoFiles,IgnoredGoFiles,Error", "./...")
+	cmd := exec.Command(goTool, append([]string{"list", "-e",
+		"-json=ImportPath,Dir,Imports,TestImports,XTestImports,GoFiles,CgoFiles,TestGoFiles,XTestGoFiles,IgnoredGoFiles,Error"}, sdkPackages()...)...)
 	// With cgo enabled, go list reports cgo files as CgoFiles instead of
 	// ignoring them; ignored files are parsed below either way.
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=1")
@@ -364,7 +364,7 @@ func loadModulePackages(t *testing.T) []archPackage {
 			t.Fatalf("go list: package %s: %s", lp.ImportPath, lp.Error.Err)
 		}
 
-		p := archPackage{Path: lp.ImportPath, CgoUses: slices.Clone(lp.CgoFiles)}
+		p := archPackage{Path: architecturePath(lp.ImportPath), CgoUses: slices.Clone(lp.CgoFiles)}
 		imports := slices.Concat(lp.Imports, lp.TestImports, lp.XTestImports)
 		for _, f := range slices.Concat(lp.GoFiles, lp.CgoFiles, lp.TestGoFiles, lp.XTestGoFiles, lp.IgnoredGoFiles) {
 			name := filepath.Join(lp.Dir, f)
@@ -382,6 +382,9 @@ func loadModulePackages(t *testing.T) []archPackage {
 				p.CgoUses = append(p.CgoUses, f)
 			}
 			imports = append(imports, imps...)
+		}
+		for i, imp := range imports {
+			imports[i] = architecturePath(imp)
 		}
 		slices.Sort(imports)
 		p.Imports = slices.Compact(imports)

@@ -1,0 +1,85 @@
+package trogon_test
+
+// Each external module has a single architectural place in the SDK.
+// Map nested imports before the module root so contracts, tools and
+// platform adapters keep their original dependency and ownership rules.
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+var components = []string{
+	"github.com/trogonengine/core",
+	"github.com/trogonengine/physics",
+	"github.com/trogonengine/navigation",
+	"github.com/trogonengine/animation",
+	"github.com/trogonengine/assets",
+	"github.com/trogonengine/render",
+	"github.com/trogonengine/playtest",
+	"github.com/trogonengine/editor",
+	"github.com/trogonengine/agents",
+}
+
+func sdkPackages() []string {
+	paths := []string{"./..."}
+	for _, m := range components {
+		paths = append(paths, m+"/...")
+	}
+	return paths
+}
+
+func architecturePath(p string) string {
+	for _, entry := range []struct{ prefix, layer string }{
+		{"github.com/trogonengine/editor/examples/minimal", "examples/minimal"},
+		{"github.com/trogonengine/agents/cmd/mcp-bridge", "cmd/mcp-bridge"},
+		{"github.com/trogonengine/core/tools/schemagen", "tools/schemagen"},
+		{"github.com/trogonengine/render/tools/gpugen", "tools/gpugen"},
+		{"github.com/trogonengine/playtest/experiment", "editor/experiment"},
+		{"github.com/trogonengine/render/scenerender", "plugins/scenerender"},
+		{"github.com/trogonengine/render/testscene", "testscene"},
+		{"github.com/trogonengine/agents/proposal", "editor/proposal"},
+		{"github.com/trogonengine/agents/agentapi", "plugins/agentapi"},
+		{"github.com/trogonengine/core/contracts", "contracts"},
+		{"github.com/trogonengine/render/window", "plugins/window"},
+		{"github.com/trogonengine/core/world", "plugins/world"},
+		{"github.com/trogonengine/navigation", "plugins/nav"},
+		{"github.com/trogonengine/animation", "plugins/anim"},
+		{"github.com/trogonengine/editor/ui", "plugins/ui"},
+		{"github.com/trogonengine/physics", "plugins/physics"},
+		{"github.com/trogonengine/assets", "plugins/assets"},
+		{"github.com/trogonengine/render", "plugins/render"},
+		{"github.com/trogonengine/editor/cmd", "cmd/studio"},
+		{"github.com/trogonengine/editor", "editor"},
+		{"github.com/trogonengine/core", "core"},
+
+		{"github.com/trogonengine/agents", "cmd/agents"},
+		{"github.com/trogonengine/playtest", "editor/playtest"},
+	} {
+		if under(p, entry.prefix) {
+			return modulePath + "/" + entry.layer + strings.TrimPrefix(p, entry.prefix)
+		}
+	}
+	return p
+}
+
+func sdkRoots(t *testing.T) map[string]string {
+	t.Helper()
+	roots := map[string]string{modulePath: "."}
+	for _, m := range components {
+		dir := strings.TrimSpace(string(goCommand(t, nil, "list", "-m", "-f", "{{.Dir}}", m)))
+		if !filepath.IsAbs(dir) {
+			t.Fatalf("cannot locate %s, got %q", m, dir)
+		}
+		roots[m] = dir
+	}
+	return roots
+}
+
+func TestModuleLayers(t *testing.T) {
+	for _, m := range components {
+		if !under(architecturePath(m), modulePath) {
+			t.Errorf("missing layer: %s", m)
+		}
+	}
+}

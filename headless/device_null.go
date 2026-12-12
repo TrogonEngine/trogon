@@ -10,9 +10,9 @@ package headless
 import (
 	"fmt"
 
-	"github.com/trogonengine/trogon/contracts/gfx"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/plugins/render/null"
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/render/null"
 )
 
 const backendNames = "null (this build has no GPU backend)"

@@ -10,10 +10,10 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/trogon/contracts/gfx"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/plugins/render"
-	"github.com/trogonengine/trogon/plugins/render/wgpu"
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/render"
+	"github.com/trogonengine/render/wgpu"
 )
 
 var errInjected = errors.New("injected rebuild failure")

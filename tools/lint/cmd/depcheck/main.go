@@ -174,7 +174,20 @@ func toolchain(f *modfile.File) string {
 // verdict returns why changes break the one-upgrade rule, or "".
 func verdict(changes []change) string {
 	var direct, indirect []string
+	// A checkout upgrading the Trogon SDK also pins its matching components.
+	// Count this set as one direct SDK change. Forks and third-party modules
+	// still count separately, even when hosted by the same organization.
+	sdk := false
 	for _, c := range changes {
+		if !c.Indirect {
+			switch c.Path {
+			case "github.com/trogonengine/trogon", "github.com/trogonengine/core", "github.com/trogonengine/physics", "github.com/trogonengine/navigation", "github.com/trogonengine/animation", "github.com/trogonengine/assets", "github.com/trogonengine/render", "github.com/trogonengine/playtest", "github.com/trogonengine/editor", "github.com/trogonengine/agents":
+				if sdk {
+					continue
+				}
+				sdk = true
+			}
+		}
 		if c.Indirect {
 			indirect = append(indirect, c.Path)
 		} else {

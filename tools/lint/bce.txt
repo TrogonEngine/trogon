@@ -12,9 +12,9 @@
 # a kernel reslices its inputs to one length up front, so that the loop
 # body has none. Agents may not edit this file (blueprint section 10).
 
-github.com/trogonengine/trogon/core/vec CullAABBsScalar IsInBounds 1 mask[count] in the compaction loop: count <= i, which the compiler cannot prove
-github.com/trogonengine/trogon/core/vec CullAABBsScalar IsSliceInBounds 1 cullPlane's up-front reslice, inlined
-github.com/trogonengine/trogon/core/vec cullPlane IsSliceInBounds 3 xs, ys and zs resliced to len(mask) before the loop
-github.com/trogonengine/trogon/core/vec lerp IsSliceInBounds 2 a and b resliced to len(dst) before the loop
-github.com/trogonengine/trogon/core/vec LerpTransformsScalar IsSliceInBounds 6 lerp's up-front reslices, inlined three times
-github.com/trogonengine/trogon/core/vec nlerp IsSliceInBounds 11 the eleven rotation slices resliced to len(dst.RotX) before the loop
+github.com/trogonengine/core/vec CullAABBsScalar IsInBounds 1 mask[count] in the compaction loop: count <= i, which the compiler cannot prove
+github.com/trogonengine/core/vec CullAABBsScalar IsSliceInBounds 1 cullPlane's up-front reslice, inlined
+github.com/trogonengine/core/vec cullPlane IsSliceInBounds 3 xs, ys and zs resliced to len(mask) before the loop
+github.com/trogonengine/core/vec lerp IsSliceInBounds 2 a and b resliced to len(dst) before the loop
+github.com/trogonengine/core/vec LerpTransformsScalar IsSliceInBounds 6 lerp's up-front reslices, inlined three times
+github.com/trogonengine/core/vec nlerp IsSliceInBounds 11 the eleven rotation slices resliced to len(dst.RotX) before the loop

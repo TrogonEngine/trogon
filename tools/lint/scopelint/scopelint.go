@@ -101,7 +101,7 @@ func InScope(path string) bool {
 	return check.InProject(path, "plugins") || check.InProject(path, "game") || check.InProject(path, "cmd")
 }
 
-const corePath = check.Module + "/core"
+const corePath = check.Core
 
 func run(pass *analysis.Pass) (any, error) {
 	files := check.SourceFiles(pass)

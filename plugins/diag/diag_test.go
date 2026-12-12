@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/trogon/contracts/gfx"
-	"github.com/trogonengine/trogon/contracts/perf"
-	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/core/contracts/perf"
 )
 
 // syncBuffer is a bytes.Buffer safe for the plugin's goroutines.

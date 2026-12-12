@@ -43,7 +43,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/trogon/plugins/assets/bake"
+	"github.com/trogonengine/assets/bake"
 )
 
 // defaultRoot is the project asset root of blueprint §11.

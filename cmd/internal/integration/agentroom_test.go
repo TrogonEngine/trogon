@@ -16,16 +16,16 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/trogon/contracts/agent"
-	"github.com/trogonengine/trogon/contracts/gfx"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/plugins/agentapi"
-	assetsplugin "github.com/trogonengine/trogon/plugins/assets"
-	"github.com/trogonengine/trogon/plugins/render"
-	"github.com/trogonengine/trogon/plugins/render/wgpu"
-	"github.com/trogonengine/trogon/plugins/scenerender"
-	worldplugin "github.com/trogonengine/trogon/plugins/world"
-	"github.com/trogonengine/trogon/testscene"
+	"github.com/trogonengine/agents/agentapi"
+	assetsplugin "github.com/trogonengine/assets"
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/agent"
+	"github.com/trogonengine/core/contracts/gfx"
+	worldplugin "github.com/trogonengine/core/world"
+	"github.com/trogonengine/render"
+	"github.com/trogonengine/render/scenerender"
+	"github.com/trogonengine/render/testscene"
+	"github.com/trogonengine/render/wgpu"
 )
 
 // TestAgentBuildsRoomAndCaptures is the M2 exit gate end to end, on the

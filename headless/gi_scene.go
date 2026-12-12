@@ -5,11 +5,11 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/trogon/contracts/gfx"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/plugins/assets/bake/gi"
-	"github.com/trogonengine/trogon/plugins/render"
-	"github.com/trogonengine/trogon/testscene"
+	"github.com/trogonengine/assets/bake/gi"
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/render"
+	"github.com/trogonengine/render/testscene"
 )
 
 // giScene is a closed room lit by the sun through a slot in its ceiling,

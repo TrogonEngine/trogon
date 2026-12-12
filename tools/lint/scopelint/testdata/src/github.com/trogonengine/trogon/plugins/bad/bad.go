@@ -1,8 +1,8 @@
 package bad
 
 import (
-	"github.com/trogonengine/trogon/contracts/world"
-	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/world"
 )
 
 type cache struct {

@@ -7,7 +7,7 @@ import (
 	"github.com/trogonengine/audio3d"
 	"github.com/trogonengine/audio3d/binaural"
 	"github.com/trogonengine/audio3d/surround"
-	a "github.com/trogonengine/trogon/contracts/audio"
+	a "github.com/trogonengine/core/contracts/audio"
 )
 
 // SpatialChannels validates an output mode before the window or device opens.

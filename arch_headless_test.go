@@ -37,7 +37,7 @@ var runtimeLibraryModules = append([]string{"github.com/gogpu", "github.com/go-w
 func TestHeadlessNullGraph(t *testing.T) {
 	for _, target := range crossTargets {
 		pkgs := listDeps(t, target, false, []string{"-tags=" + nullTag}, headlessPkg)
-		if !slices.ContainsFunc(pkgs, func(p depPackage) bool { return p.ImportPath == modulePath+"/plugins/render/null" }) {
+		if !slices.ContainsFunc(pkgs, func(p depPackage) bool { return p.ImportPath == "github.com/trogonengine/render/null" }) {
 			t.Fatalf("%s: the null build of cmd/headless does not include plugins/render/null", target)
 		}
 		for _, v := range checkRuntimeLibraries(pkgs) {
@@ -89,7 +89,7 @@ func TestRuntimeLibraryRuleCatchesViolations(t *testing.T) {
 	}
 	pkgs := []depPackage{
 		{ImportPath: "fmt", Standard: true},
-		{ImportPath: modulePath + "/plugins/render/null", Module: mod(modulePath)},
+		{ImportPath: "github.com/trogonengine/render/null", Module: mod(modulePath)},
 		{ImportPath: "github.com/go-gl/mathgl/mgl32", Module: mod("github.com/go-gl/mathgl")},
 		{ImportPath: "golang.org/x/sys/unix", Module: mod("golang.org/x/sys")},
 	}

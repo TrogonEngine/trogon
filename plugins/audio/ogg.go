@@ -5,7 +5,7 @@ import (
 	"errors"
 	"io"
 
-	a "github.com/trogonengine/trogon/contracts/audio"
+	a "github.com/trogonengine/core/contracts/audio"
 )
 
 // A seek checkpoint points to the page containing the start of a packet,

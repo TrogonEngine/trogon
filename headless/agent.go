@@ -26,14 +26,14 @@ import (
 	"os/signal"
 	"syscall"
 
-	contractassets "github.com/trogonengine/trogon/contracts/assets"
-	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/plugins/agentapi"
-	"github.com/trogonengine/trogon/plugins/assets"
-	"github.com/trogonengine/trogon/plugins/physics"
-	"github.com/trogonengine/trogon/plugins/render"
-	"github.com/trogonengine/trogon/plugins/scenerender"
-	worldplugin "github.com/trogonengine/trogon/plugins/world"
+	"github.com/trogonengine/agents/agentapi"
+	"github.com/trogonengine/assets"
+	"github.com/trogonengine/core"
+	contractassets "github.com/trogonengine/core/contracts/assets"
+	worldplugin "github.com/trogonengine/core/world"
+	"github.com/trogonengine/physics"
+	"github.com/trogonengine/render"
+	"github.com/trogonengine/render/scenerender"
 )
 
 // agentFlags are the agent API host's flags.

@@ -77,25 +77,25 @@ var Analyzer = &analysis.Analyzer{
 }
 
 const (
-	corePkg = check.Module + "/core"
-	vecPkg  = check.Module + "/core/vec"
+	corePkg = check.Core
+	vecPkg  = corePkg + "/vec"
 	// worldPkgs hold the world store: the contract and the plugin.
-	worldContract = check.Module + "/contracts/world"
-	worldPlugin   = check.Module + "/plugins/world"
+	worldContract = corePkg + "/contracts/world"
+	worldPlugin   = corePkg + "/world"
 )
 
 // presentationPkgs hold render or UI state; simulation code never reads
 // them, except the few names in simData.
 var presentationPkgs = []string{
 	gfxPkg,
-	check.Module + "/contracts/ui",
-	check.Module + "/plugins/render",
-	check.Module + "/plugins/ui",
-	check.Module + "/plugins/window",
-	check.Module + "/editor",
+	corePkg + "/contracts/ui",
+	check.Org + "render",
+	check.Org + "editor",
+	check.Org + "agents/proposal",
+	check.Org + "playtest/experiment",
 }
 
-const gfxPkg = check.Module + "/contracts/gfx"
+const gfxPkg = corePkg + "/contracts/gfx"
 
 // simData names what simulation code may use from a presentation package:
 // the interpolation state that simulation-driven objects keep, their pose
@@ -115,14 +115,14 @@ var simData = map[string]bool{
 // isContract reports whether path is a contracts package: one whose plain
 // data types simulation code may use if simData lists them.
 func isContract(path string) bool {
-	return check.Under(path, check.Module+"/contracts")
+	return check.Under(path, corePkg+"/contracts")
 }
 
 // entityPkgs define a runtime entity handle named Entity.
 var entityPkgs = []string{
 	"github.com/mlange-42/ark/ecs",
-	check.Module + "/contracts/world",
-	check.Module + "/plugins/world",
+	worldContract,
+	worldPlugin,
 }
 
 func run(pass *analysis.Pass) (any, error) {
@@ -167,7 +167,7 @@ func run(pass *analysis.Pass) (any, error) {
 				for _, p := range ft.Params.List {
 					typ := pass.TypesInfo.TypeOf(p.Type)
 					if ptr, ok := types.Unalias(typ).(*types.Pointer); ok {
-						if named, ok := types.Unalias(ptr.Elem()).(*types.Named); ok && named.Obj().Name() == "Ctx" && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == "github.com/trogonengine/trogon/core/script" {
+						if named, ok := types.Unalias(ptr.Elem()).(*types.Named); ok && named.Obj().Name() == "Ctx" && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == corePkg+"/script" {
 							c.suffix = " (in gameplay script)"
 							c.check(body)
 							c.suffix = ""
