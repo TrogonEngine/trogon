@@ -1,0 +1,26 @@
+--- a/internal/hal/metal/objc.go
++++ b/internal/hal/metal/objc.go
+@@ -837,6 +838,7 @@
+ 				return 0
+ 			}
+ 			blockID := val.(uint64)
++			blockPtrToID.Delete(blockPtr)
+ 
+ 			hal.Logger().Debug("metal: completion handler fired", "blockID", blockID)
+ 
+@@ -939,6 +941,7 @@
+ 				return 0
+ 			}
+ 			blockID := val.(uint64)
++			blockPtrToID.Delete(blockPtr)
+ 
+ 			hal.Logger().Debug("metal: frame completion fired", "blockID", blockID)
+ 
+@@ -1053,6 +1056,7 @@
+ 				return 0
+ 			}
+ 			blockID := val.(uint64)
++			blockPtrToID.Delete(blockPtr)
+ 
+ 			hal.Logger().Debug("metal: GPU completion tracking fired", "blockID", blockID)
+ 

@@ -1,0 +1,4 @@
+{"entities": [
+ {"id": "605d5733-5305-8f06-ac0d-941349190ef3", "components": {"world.transform": {"scale": [1,1,1], "position": [1.50, 0, -2.25], "rotation": [0,0,0,1]}, "game.door": {"open": false, "key": "red"}}},
+ {"id": "1faee284-1ae1-86cb-b362-d299c4288579", "components": {"world.parent": {"entity": "605d5733-5305-8f06-ac0d-941349190ef3"}, "world.transform": {"position": [0.1, 1e-7, -0.0], "rotation": [0,0,0,1], "scale": [2,2,2]}}}
+], "schema_version": 1}

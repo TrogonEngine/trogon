@@ -1,0 +1,79 @@
+{
+  "lock_version": 1,
+  "components": [
+    {
+      "id": 60001,
+      "name": "worldtest.body",
+      "package": "github.com/trogonengine/trogon/contracts/world/worldtest",
+      "go_type": "Body",
+      "version": 1,
+      "fingerprint": "e9b08eb5cffc5bbb",
+      "fields": [
+        {
+          "id": 1,
+          "name": "position",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "health",
+          "kind": "float32",
+          "class": "runtime"
+        },
+        {
+          "id": 3,
+          "name": "folder",
+          "kind": "uint",
+          "class": "editor"
+        },
+        {
+          "id": 4,
+          "name": "speed",
+          "kind": "float32",
+          "class": "derived"
+        },
+        {
+          "id": 5,
+          "name": "target",
+          "kind": "uuid",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "count",
+          "kind": "int",
+          "class": "runtime"
+        },
+        {
+          "id": 7,
+          "name": "mass",
+          "kind": "float64",
+          "class": "authored"
+        },
+        {
+          "id": 8,
+          "name": "awake",
+          "kind": "bool",
+          "class": "runtime"
+        }
+      ]
+    },
+    {
+      "id": 60002,
+      "name": "worldtest.marker",
+      "package": "github.com/trogonengine/trogon/contracts/world/worldtest",
+      "go_type": "Marker",
+      "version": 1,
+      "fingerprint": "a620f49648368c36",
+      "fields": [
+        {
+          "id": 1,
+          "name": "kind",
+          "kind": "uint",
+          "class": "authored"
+        }
+      ]
+    }
+  ]
+}

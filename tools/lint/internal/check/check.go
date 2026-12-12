@@ -1,0 +1,140 @@
+// Package check holds helpers shared by the project analyzers.
+package check
+
+import (
+	"go/ast"
+	"go/types"
+	"strings"
+
+	"golang.org/x/tools/go/analysis"
+)
+
+// Module is the import path of the engine module.
+const Module = "github.com/trogonengine/trogon"
+
+const gameModule = "github.com/trogonengine/waterworks"
+
+// InProject reports whether path is in either first-party module under dir.
+// Pass "" for the entire module. Skip generated test mains in both modules.
+func InProject(path, dir string) bool {
+	if strings.HasSuffix(path, ".test") {
+		return false
+	}
+	if dir != "" {
+		dir = "/" + dir
+	}
+	return Under(path, Module+dir) || Under(path, gameModule+dir)
+}
+
+// IsTestFile reports whether f is a _test.go file. The analyzers skip test
+// files: tests may use fmt, channels, wall-clock time and package-level
+// tables freely.
+func IsTestFile(pass *analysis.Pass, f *ast.File) bool {
+	return strings.HasSuffix(pass.Fset.File(f.Pos()).Name(), "_test.go")
+}
+
+// SourceFiles returns the package's files that are not test files.
+func SourceFiles(pass *analysis.Pass) []*ast.File {
+	var out []*ast.File
+	for _, f := range pass.Files {
+		if !IsTestFile(pass, f) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// HasMarker reports whether a non-test file of the package carries the
+// directive comment //god3:<name> above its package clause, on a line of
+// its own. Directives are not part of the package documentation, so the
+// marker can sit at the end of the package comment without showing up in
+// it:
+//
+//	// Package vec holds the engine's batch math kernels.
+//	//
+//	//god3:hot
+//	package vec
+func HasMarker(pass *analysis.Pass, name string) bool {
+	want := "//god3:" + name
+	for _, f := range SourceFiles(pass) {
+		for _, cg := range f.Comments {
+			if cg.Pos() > f.Package {
+				break
+			}
+			for _, c := range cg.List {
+				if c.Text == want || strings.HasPrefix(c.Text, want+" ") {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// Under reports whether path is dir or inside it, by whole path elements.
+func Under(path, dir string) bool {
+	return path == dir || strings.HasPrefix(path, dir+"/")
+}
+
+// IsPkgFunc reports whether obj is a package-level function of package pkg
+// with one of the given names, or with any name if none are given.
+func IsPkgFunc(obj types.Object, pkg string, names ...string) bool {
+	fn, ok := obj.(*types.Func)
+	if !ok || fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != pkg {
+		return false
+	}
+	if fn.Type().(*types.Signature).Recv() != nil {
+		return false
+	}
+	for _, n := range names {
+		if fn.Name() == n {
+			return true
+		}
+	}
+	return len(names) == 0
+}
+
+// NamedIs reports whether t, after removing aliases and one level of
+// pointer, is the named type pkg.name.
+func NamedIs(t types.Type, pkg, name string) bool {
+	t = types.Unalias(t)
+	if p, ok := t.(*types.Pointer); ok {
+		t = types.Unalias(p.Elem())
+	}
+	n, ok := t.(*types.Named)
+	if !ok {
+		return false
+	}
+	o := n.Obj()
+	return o.Name() == name && o.Pkg() != nil && o.Pkg().Path() == pkg
+}
+
+// Builtin returns the name of the builtin function call calls, or "".
+func Builtin(info *types.Info, call *ast.CallExpr) string {
+	id, ok := ast.Unparen(call.Fun).(*ast.Ident)
+	if !ok {
+		return ""
+	}
+	if b, ok := info.Uses[id].(*types.Builtin); ok {
+		return b.Name()
+	}
+	return ""
+}
+
+// IsMap reports whether t's underlying type is a map.
+func IsMap(t types.Type) bool {
+	if t == nil {
+		return false
+	}
+	_, ok := t.Underlying().(*types.Map)
+	return ok
+}
+
+// IsChan reports whether t's underlying type is a channel.
+func IsChan(t types.Type) bool {
+	if t == nil {
+		return false
+	}
+	_, ok := t.Underlying().(*types.Chan)
+	return ok
+}

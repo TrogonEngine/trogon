@@ -1,0 +1,101 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+const baseMod = `module example.com/m
+
+go 1.27
+
+toolchain go1.27.1
+
+require (
+	github.com/gogpu/gogpu v0.56.0
+	github.com/gogpu/wgpu v0.35.6
+	github.com/go-gl/mathgl v1.2.0
+)
+
+require (
+	github.com/go-webgpu/goffi v0.6.8 // indirect
+	github.com/gogpu/naga v0.22.7 // indirect
+)
+`
+
+func TestVerdict(t *testing.T) {
+	tests := []struct {
+		name  string
+		edit  func(string) string
+		n     int    // changes found
+		fails string // substring of the verdict; "" when within the rule
+	}{
+		{"no change", func(s string) string { return s }, 0, ""},
+		{"one direct upgrade", func(s string) string {
+			return strings.Replace(s, "wgpu v0.35.6", "wgpu v0.35.7", 1)
+		}, 1, ""},
+		{"one direct upgrade and its indirect deps", func(s string) string {
+			s = strings.Replace(s, "wgpu v0.35.6", "wgpu v0.36.0", 1)
+			s = strings.Replace(s, "naga v0.22.7", "naga v0.23.0", 1)
+			return strings.Replace(s, "goffi v0.6.8", "goffi v0.7.0", 1)
+		}, 3, ""},
+		{"two direct upgrades", func(s string) string {
+			s = strings.Replace(s, "wgpu v0.35.6", "wgpu v0.35.7", 1)
+			return strings.Replace(s, "gogpu v0.56.0", "gogpu v0.57.0", 1)
+		}, 2, "2 direct dependencies changed"},
+		{"a direct upgrade and a new module", func(s string) string {
+			s = strings.Replace(s, "wgpu v0.35.6", "wgpu v0.35.7", 1)
+			return strings.Replace(s, "mathgl v1.2.0\n", "mathgl v1.2.0\n\tgithub.com/x/y v1.0.0\n", 1)
+		}, 2, "2 direct dependencies changed"},
+		{"a direct upgrade and a toolchain bump", func(s string) string {
+			s = strings.Replace(s, "wgpu v0.35.6", "wgpu v0.35.7", 1)
+			return strings.Replace(s, "go1.27.1", "go1.27.2", 1)
+		}, 2, "2 direct dependencies changed"},
+		{"a removed direct dependency", func(s string) string {
+			return strings.Replace(s, "\tgithub.com/go-gl/mathgl v1.2.0\n", "", 1)
+		}, 1, ""},
+		{"one indirect upgrade", func(s string) string {
+			return strings.Replace(s, "goffi v0.6.8", "goffi v0.6.9", 1)
+		}, 1, ""},
+		{"two indirect upgrades alone", func(s string) string {
+			s = strings.Replace(s, "goffi v0.6.8", "goffi v0.6.9", 1)
+			return strings.Replace(s, "naga v0.22.7", "naga v0.22.8", 1)
+		}, 2, "2 indirect dependencies changed"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			changes, err := compare("go.mod", []byte(baseMod), []byte(tt.edit(baseMod)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(changes) != tt.n {
+				t.Errorf("changes = %v, want %d", changes, tt.n)
+			}
+			got := verdict(changes)
+			switch {
+			case tt.fails == "" && got != "":
+				t.Errorf("verdict = %q, want none", got)
+			case tt.fails != "" && !strings.Contains(got, tt.fails):
+				t.Errorf("verdict = %q, want one containing %q", got, tt.fails)
+			}
+		})
+	}
+}
+
+func TestBadModfile(t *testing.T) {
+	if _, err := compare("go.mod", []byte("module x\nrequire (\n"), []byte(baseMod)); err == nil {
+		t.Error("a broken go.mod parsed")
+	}
+}
+
+// TestAgainstThisRepository runs the command on the real go.mod against
+// its own HEAD, which has no changes.
+func TestAgainstThisRepository(t *testing.T) {
+	var out, errOut strings.Builder
+	if code := run([]string{"-base", "HEAD", "-head", "HEAD", "-modfile", "go.mod"}, &out, &errOut); code != 0 {
+		t.Fatalf("exit %d\n%s%s", code, out.String(), errOut.String())
+	}
+	if !strings.Contains(out.String(), "ok: 0 dependency change(s)") {
+		t.Errorf("output = %q", out.String())
+	}
+}

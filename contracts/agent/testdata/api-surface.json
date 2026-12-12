@@ -1,0 +1,530 @@
+{
+  "api_version": "0.1.0",
+  "methods": {
+    "assets.delete": "access=7 mutates=true",
+    "assets.duplicate": "access=7 mutates=true",
+    "assets.list": "access=7 mutates=false",
+    "assets.move": "access=7 mutates=true",
+    "cmd.batch": "access=4 mutates=true",
+    "help.guide": "access=1 mutates=false",
+    "logs.tail": "access=3 mutates=false",
+    "schema.commands": "access=3 mutates=false",
+    "schema.components": "access=3 mutates=false",
+    "session.close": "access=2 mutates=false",
+    "session.list": "access=3 mutates=false",
+    "session.open": "access=1 mutates=false",
+    "sim.inject_input": "access=5 mutates=true",
+    "sim.query": "access=5 mutates=false",
+    "sim.reset": "access=5 mutates=true",
+    "sim.restore": "access=5 mutates=true",
+    "sim.run_until": "access=5 mutates=true",
+    "sim.snapshot": "access=5 mutates=false",
+    "sim.state_hash": "access=5 mutates=false",
+    "sim.step": "access=5 mutates=true",
+    "viewport.capture": "access=6 mutates=false",
+    "viewport.describe": "access=3 mutates=false",
+    "world.create": "access=4 mutates=true",
+    "world.destroy": "access=4 mutates=true",
+    "world.diagnostics": "access=3 mutates=false",
+    "world.diff": "access=3 mutates=false",
+    "world.list": "access=3 mutates=false",
+    "world.revision": "access=3 mutates=false",
+    "world.tree": "access=3 mutates=false"
+  },
+  "constants": {
+    "AccessCapture": "iota+5",
+    "AccessFiles": "iota+6",
+    "AccessOpen": "iota+0",
+    "AccessRead": "iota+2",
+    "AccessSession": "iota+1",
+    "AccessSim": "iota+4",
+    "AccessWrite": "iota+3",
+    "Capability": "\"agent.api\"",
+    "CodeInvalidParams": "-32602",
+    "CodeInvalidRequest": "-32600",
+    "CodeMethodNotFound": "-32601",
+    "CodeParseError": "-32700",
+    "CodeServerError": "-32000",
+    "CommandsSchema": "`{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"$id\": \"god3:schema/commands\",\n  \"title\": \"cmd.batch\",\n  \"type\": \"object\",\n  \"required\": [\"world\", \"commands\"],\n  \"additionalProperties\": false,\n  \"properties\": {\n    \"world\": {\"type\": \"string\", \"description\": \"edit:\u003cdoc\u003e, ws:\u003cid\u003e or pie\"},\n    \"label\": {\"type\": \"string\", \"maxLength\": 200},\n    \"dry_run\": {\"type\": \"boolean\"},\n    \"idempotency_key\": {\"type\": \"string\", \"maxLength\": 200},\n    \"preconditions\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"required\": [\"entity\", \"rev\"],\n        \"additionalProperties\": false,\n        \"properties\": {\n          \"entity\": {\"type\": \"string\", \"format\": \"uuid\"},\n          \"rev\": {\"type\": \"integer\", \"minimum\": 0}\n        }\n      }\n    },\n    \"commands\": {\n      \"type\": \"array\",\n      \"minItems\": 1,\n      \"items\": {\"oneOf\": [\n        {\"$ref\": \"#/$defs/spawn\"}, {\"$ref\": \"#/$defs/despawn\"}, {\"$ref\": \"#/$defs/set\"},\n        {\"$ref\": \"#/$defs/add\"}, {\"$ref\": \"#/$defs/remove\"}, {\"$ref\": \"#/$defs/reparent\"}\n      ]}\n    }\n  },\n  \"$defs\": {\n    \"uuid\": {\"type\": \"string\", \"format\": \"uuid\"},\n    \"values\": {\"type\": \"object\", \"description\": \"field stable name -\u003e value\"},\n    \"spawn\": {\n      \"type\": \"object\", \"required\": [\"op\", \"entity\"], \"additionalProperties\": false,\n      \"properties\": {\n        \"op\": {\"const\": \"spawn\"},\n        \"entity\": {\"$ref\": \"#/$defs/uuid\", \"description\": \"client-supplied UUID of the new entity\"},\n        \"parent\": {\"$ref\": \"#/$defs/uuid\"},\n        \"name\": {\"type\": \"string\", \"maxLength\": 128},\n        \"components\": {\"type\": \"object\", \"description\": \"component stable name -\u003e values\",\n          \"additionalProperties\": {\"$ref\": \"#/$defs/values\"}}\n      }\n    },\n    \"despawn\": {\n      \"type\": \"object\", \"required\": [\"op\", \"entity\"], \"additionalProperties\": false,\n      \"description\": \"removes the entity and its whole subtree\",\n      \"properties\": {\"op\": {\"const\": \"despawn\"}, \"entity\": {\"$ref\": \"#/$defs/uuid\"}}\n    },\n    \"set\": {\n      \"type\": \"object\", \"required\": [\"op\", \"entity\", \"component\", \"field\", \"value\"], \"additionalProperties\": false,\n      \"properties\": {\n        \"op\": {\"const\": \"set\"}, \"entity\": {\"$ref\": \"#/$defs/uuid\"},\n        \"component\": {\"type\": \"string\"}, \"field\": {\"type\": \"string\"}, \"value\": {}\n      }\n    },\n    \"add\": {\n      \"type\": \"object\", \"required\": [\"op\", \"entity\", \"component\"], \"additionalProperties\": false,\n      \"properties\": {\n        \"op\": {\"const\": \"add\"}, \"entity\": {\"$ref\": \"#/$defs/uuid\"},\n        \"component\": {\"type\": \"string\"}, \"values\": {\"$ref\": \"#/$defs/values\"}\n      }\n    },\n    \"remove\": {\n      \"type\": \"object\", \"required\": [\"op\", \"entity\", \"component\"], \"additionalProperties\": false,\n      \"properties\": {\"op\": {\"const\": \"remove\"}, \"entity\": {\"$ref\": \"#/$defs/uuid\"}, \"component\": {\"type\": \"string\"}}\n    },\n    \"reparent\": {\n      \"type\": \"object\", \"required\": [\"op\", \"entity\"], \"additionalProperties\": false,\n      \"description\": \"omit parent to make the entity a root\",\n      \"properties\": {\n        \"op\": {\"const\": \"reparent\"}, \"entity\": {\"$ref\": \"#/$defs/uuid\"}, \"parent\": {\"$ref\": \"#/$defs/uuid\"},\n        \"keep_world\": {\"type\": \"boolean\", \"description\": \"keep the entity's world placement; a non-uniformly scaled, rotated parent gives a shear_residual warning\"}\n      }\n    }\n  }\n}\n`",
+    "CommandsSchemaWithInstances": "`{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"$id\": \"god3:schema/commands\",\n  \"title\": \"cmd.batch\",\n  \"type\": \"object\",\n  \"required\": [\"world\", \"commands\"],\n  \"additionalProperties\": false,\n  \"properties\": {\n    \"world\": {\"type\": \"string\", \"description\": \"edit:\u003cdoc\u003e, ws:\u003cid\u003e or pie\"},\n    \"label\": {\"type\": \"string\", \"maxLength\": 200},\n    \"dry_run\": {\"type\": \"boolean\"},\n    \"idempotency_key\": {\"type\": \"string\", \"maxLength\": 200},\n    \"preconditions\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"required\": [\"entity\", \"rev\"],\n        \"additionalProperties\": false,\n        \"properties\": {\n          \"entity\": {\"type\": \"string\", \"format\": \"uuid\"},\n          \"rev\": {\"type\": \"integer\", \"minimum\": 0}\n        }\n      }\n    },\n    \"commands\": {\n      \"type\": \"array\",\n      \"minItems\": 1,\n      \"items\": {\"oneOf\": [\n        {\"$ref\": \"#/$defs/instance\"}, {\"$ref\": \"#/$defs/spawn\"}, {\"$ref\": \"#/$defs/despawn\"}, {\"$ref\": \"#/$defs/set\"},\n        {\"$ref\": \"#/$defs/add\"}, {\"$ref\": \"#/$defs/remove\"}, {\"$ref\": \"#/$defs/reparent\"}\n      ]}\n    }\n  },\n  \"$defs\": {\n    \"uuid\": {\"type\": \"string\", \"format\": \"uuid\"},\n    \"values\": {\"type\": \"object\", \"description\": \"field stable name -\u003e value\"},\n    \"instance\": {\n      \"type\": \"object\", \"required\": [\"op\", \"entity\", \"prefab\"], \"additionalProperties\": false,\n      \"properties\": {\n        \"op\": {\"const\": \"instance\"},\n        \"entity\": {\"$ref\": \"#/$defs/uuid\", \"description\": \"UUID of the new root\"},\n        \"parent\": {\"$ref\": \"#/$defs/uuid\"},\n        \"prefab\": {\"$ref\": \"#/$defs/uuid\", \"description\": \"Prefab asset GUID\"},\n        \"overrides\": {\"type\": \"array\", \"items\": {\n          \"type\": \"object\", \"required\": [\"entity\", \"component\", \"field\", \"value\"], \"additionalProperties\": false,\n          \"properties\": {\n            \"entity\": {\"$ref\": \"#/$defs/uuid\", \"description\": \"Entity ID inside the prefab\"},\n            \"component\": {\"type\": \"string\"}, \"field\": {\"type\": \"string\"}, \"value\": {}\n          }\n        }}\n      }\n    },\n    \"spawn\": {\n      \"type\": \"object\", \"required\": [\"op\", \"entity\"], \"additionalProperties\": false,\n      \"properties\": {\n        \"op\": {\"const\": \"spawn\"},\n        \"entity\": {\"$ref\": \"#/$defs/uuid\", \"description\": \"client-supplied UUID of the new entity\"},\n        \"parent\": {\"$ref\": \"#/$defs/uuid\"},\n        \"name\": {\"type\": \"string\", \"maxLength\": 128},\n        \"components\": {\"type\": \"object\", \"description\": \"component stable name -\u003e values\",\n          \"additionalProperties\": {\"$ref\": \"#/$defs/values\"}}\n      }\n    },\n    \"despawn\": {\n      \"type\": \"object\", \"required\": [\"op\", \"entity\"], \"additionalProperties\": false,\n      \"description\": \"removes the entity and its whole subtree\",\n      \"properties\": {\"op\": {\"const\": \"despawn\"}, \"entity\": {\"$ref\": \"#/$defs/uuid\"}}\n    },\n    \"set\": {\n      \"type\": \"object\", \"required\": [\"op\", \"entity\", \"component\", \"field\", \"value\"], \"additionalProperties\": false,\n      \"properties\": {\n        \"op\": {\"const\": \"set\"}, \"entity\": {\"$ref\": \"#/$defs/uuid\"},\n        \"component\": {\"type\": \"string\"}, \"field\": {\"type\": \"string\"}, \"value\": {}\n      }\n    },\n    \"add\": {\n      \"type\": \"object\", \"required\": [\"op\", \"entity\", \"component\"], \"additionalProperties\": false,\n      \"properties\": {\n        \"op\": {\"const\": \"add\"}, \"entity\": {\"$ref\": \"#/$defs/uuid\"},\n        \"component\": {\"type\": \"string\"}, \"values\": {\"$ref\": \"#/$defs/values\"}\n      }\n    },\n    \"remove\": {\n      \"type\": \"object\", \"required\": [\"op\", \"entity\", \"component\"], \"additionalProperties\": false,\n      \"properties\": {\"op\": {\"const\": \"remove\"}, \"entity\": {\"$ref\": \"#/$defs/uuid\"}, \"component\": {\"type\": \"string\"}}\n    },\n    \"reparent\": {\n      \"type\": \"object\", \"required\": [\"op\", \"entity\"], \"additionalProperties\": false,\n      \"description\": \"omit parent to make the entity a root\",\n      \"properties\": {\n        \"op\": {\"const\": \"reparent\"}, \"entity\": {\"$ref\": \"#/$defs/uuid\"}, \"parent\": {\"$ref\": \"#/$defs/uuid\"},\n        \"keep_world\": {\"type\": \"boolean\", \"description\": \"keep the entity's world placement; a non-uniformly scaled, rotated parent gives a shear_residual warning\"}\n      }\n    }\n  }\n}\n`",
+    "DiagOrphanOverride": "\"orphan_override\"",
+    "DiagOrphanRemoval": "\"orphan_removal\"",
+    "DiagRehomed": "\"rehomed\"",
+    "DiagShearResidual": "\"shear_residual\"",
+    "JSONRPCVersion": "\"2.0\"",
+    "MethodAssetsDelete": "\"assets.delete\"",
+    "MethodAssetsDuplicate": "\"assets.duplicate\"",
+    "MethodAssetsList": "\"assets.list\"",
+    "MethodAssetsMove": "\"assets.move\"",
+    "MethodCmdBatch": "\"cmd.batch\"",
+    "MethodHelpGuide": "\"help.guide\"",
+    "MethodLogsTail": "\"logs.tail\"",
+    "MethodSchemaCommands": "\"schema.commands\"",
+    "MethodSchemaComponents": "\"schema.components\"",
+    "MethodSessionClose": "\"session.close\"",
+    "MethodSessionList": "\"session.list\"",
+    "MethodSessionOpen": "\"session.open\"",
+    "MethodSimInjectInput": "\"sim.inject_input\"",
+    "MethodSimQuery": "\"sim.query\"",
+    "MethodSimReset": "\"sim.reset\"",
+    "MethodSimRestore": "\"sim.restore\"",
+    "MethodSimRunUntil": "\"sim.run_until\"",
+    "MethodSimSnapshot": "\"sim.snapshot\"",
+    "MethodSimStateHash": "\"sim.state_hash\"",
+    "MethodSimStep": "\"sim.step\"",
+    "MethodViewportCapture": "\"viewport.capture\"",
+    "MethodViewportDescribe": "\"viewport.describe\"",
+    "MethodWorldCreate": "\"world.create\"",
+    "MethodWorldDestroy": "\"world.destroy\"",
+    "MethodWorldDiagnostics": "\"world.diagnostics\"",
+    "MethodWorldDiff": "\"world.diff\"",
+    "MethodWorldList": "\"world.list\"",
+    "MethodWorldRevision": "\"world.revision\"",
+    "MethodWorldTree": "\"world.tree\"",
+    "OpAdd": "\"add\"",
+    "OpDespawn": "\"despawn\"",
+    "OpInstance": "\"instance\"",
+    "OpRemove": "\"remove\"",
+    "OpReparent": "\"reparent\"",
+    "OpSet": "\"set\"",
+    "OpSpawn": "\"spawn\"",
+    "PredEq": "\"eq\"",
+    "PredExists": "\"exists\"",
+    "PredGe": "\"ge\"",
+    "PredGt": "\"gt\"",
+    "PredLe": "\"le\"",
+    "PredLt": "\"lt\"",
+    "PredMissing": "\"missing\"",
+    "PredNe": "\"ne\"",
+    "ScopeBuild": "\"build\"",
+    "ScopeCapture": "\"capture\"",
+    "ScopeEditAll": "\"edit:*\"",
+    "ScopeFiles": "\"files\"",
+    "ScopeRead": "\"read\"",
+    "ScopeSim": "\"sim\"",
+    "WorldEdit": "iota+0",
+    "WorldPIE": "iota+2",
+    "WorldWorkspace": "iota+1"
+  },
+  "types": {
+    "AssetDeleteParams": {
+      "asset": "uuid.UUID",
+      "path": "string"
+    },
+    "AssetDeleteResult": {
+      "archive": "string",
+      "asset": "uuid.UUID"
+    },
+    "AssetEntry": {
+      "asset": "uuid.UUID",
+      "importer": "string",
+      "path": "string"
+    },
+    "AssetListParams": {
+      "asset": "uuid.UUID,omitempty",
+      "importer": "string,omitempty",
+      "limit": "int,omitempty",
+      "offset": "int,omitempty",
+      "prefix": "string,omitempty"
+    },
+    "AssetListResult": {
+      "items": "[]agent.AssetEntry",
+      "total": "int"
+    },
+    "AssetMoveParams": {
+      "asset": "uuid.UUID",
+      "to": "string"
+    },
+    "BatchCommand": {
+      "component": "string,omitempty",
+      "components": "map[string]map[string]jsontext.Value,omitempty",
+      "entity": "uuid.UUID",
+      "field": "string,omitempty",
+      "keep_world": "bool,omitempty",
+      "name": "string,omitempty",
+      "op": "string",
+      "overrides": "[]agent.FieldOverride,omitempty",
+      "parent": "uuid.UUID,omitzero",
+      "prefab": "uuid.UUID,omitzero",
+      "value": "jsontext.Value,omitempty",
+      "values": "map[string]jsontext.Value,omitempty"
+    },
+    "BatchParams": {
+      "commands": "[]agent.BatchCommand",
+      "dry_run": "bool,omitempty",
+      "idempotency_key": "string,omitempty",
+      "label": "string,omitempty",
+      "preconditions": "[]agent.Precondition,omitempty",
+      "world": "string"
+    },
+    "BatchResult": {
+      "(Meta)": "embedded",
+      "applied": "bool",
+      "batch": "uint64",
+      "despawned": "int",
+      "diff": "[]agent.Change,omitempty",
+      "dry_run": "bool,omitempty",
+      "ephemeral": "bool,omitempty",
+      "fields": "int",
+      "replayed": "bool,omitempty",
+      "spawned": "int",
+      "tick": "uint64,omitempty",
+      "warnings": "[]agent.Warning,omitempty",
+      "world_revision": "uint64"
+    },
+    "Camera": {
+      "eye": "[3]float32",
+      "fov_y": "float32,omitempty",
+      "near": "float32,omitempty",
+      "target": "[3]float32",
+      "up": "[3]float32,omitzero"
+    },
+    "CaptureResult": {
+      "(Meta)": "embedded",
+      "backend": "string,omitempty",
+      "boxes": "[]agent.ScreenBox,omitempty",
+      "cached": "bool,omitempty",
+      "camera": "agent.Camera",
+      "height": "int",
+      "pending_loads": "int",
+      "png": "[]uint8",
+      "settled": "bool",
+      "width": "int"
+    },
+    "Change": {
+      "after": "jsontext.Value,omitempty",
+      "author": "string",
+      "batch": "uint64",
+      "before": "jsontext.Value,omitempty",
+      "component": "string,omitempty",
+      "entity": "uuid.UUID",
+      "field": "string,omitempty",
+      "label": "agent.Text,omitzero",
+      "op": "string",
+      "parent": "uuid.UUID,omitzero",
+      "rev": "uint64"
+    },
+    "CreateWorldParams": {
+      "seed": "uint64,omitempty",
+      "world": "string"
+    },
+    "DescribeResult": {
+      "(Meta)": "embedded",
+      "camera": "agent.Camera",
+      "height": "int",
+      "method": "string",
+      "truncated": "bool,omitempty",
+      "visible": "[]agent.ScreenBox",
+      "width": "int"
+    },
+    "Diagnostic": {
+      "batch": "uint64,omitempty",
+      "detail": "agent.Text,omitzero",
+      "entity": "uuid.UUID,omitzero",
+      "instance": "uuid.UUID,omitzero",
+      "kind": "string",
+      "scene": "uuid.UUID,omitzero",
+      "size": "float64,omitempty"
+    },
+    "DiagnosticsParams": {
+      "limit": "int,omitempty",
+      "world": "string"
+    },
+    "DiagnosticsResult": {
+      "(Meta)": "embedded",
+      "diagnostics": "[]agent.Diagnostic",
+      "truncated": "bool,omitempty"
+    },
+    "DiffParams": {
+      "limit": "int,omitempty",
+      "since": "uint64",
+      "world": "string"
+    },
+    "DiffResult": {
+      "(Meta)": "embedded",
+      "changes": "[]agent.Change",
+      "resync_required": "bool,omitempty",
+      "truncated": "bool,omitempty"
+    },
+    "DuplicateParams": {
+      "asset": "uuid.UUID",
+      "to": "string"
+    },
+    "DuplicateResult": {
+      "(Meta)": "embedded",
+      "asset": "uuid.UUID",
+      "from": "string",
+      "path": "string",
+      "reminted": "int,omitempty"
+    },
+    "Entity": {
+      "components": "[]string",
+      "id": "uuid.UUID",
+      "name": "agent.Text,omitzero",
+      "parent": "uuid.UUID,omitzero",
+      "rev": "uint64",
+      "values": "map[string]map[string]jsontext.Value,omitempty"
+    },
+    "Error": {
+      "code": "int",
+      "data": "*agent.ErrorData,omitempty",
+      "message": "string"
+    },
+    "ErrorData": {
+      "(Meta)": "embedded",
+      "code": "core.ErrorCode",
+      "details": "[]string,omitempty",
+      "retry_after_ms": "int64,omitempty"
+    },
+    "FieldOverride": {
+      "component": "string",
+      "entity": "uuid.UUID",
+      "field": "string",
+      "value": "jsontext.Value"
+    },
+    "GuideParams": {},
+    "GuideResult": {
+      "(Meta)": "embedded",
+      "api_version": "string",
+      "guide_version": "string",
+      "methods": "[]agent.MethodLine",
+      "text": "string"
+    },
+    "InjectParams": {
+      "events": "[]agent.InputEvent",
+      "world": "string"
+    },
+    "InputEvent": {
+      "code": "uint16,omitempty",
+      "device": "string,omitempty",
+      "kind": "string",
+      "x": "float32,omitempty",
+      "y": "float32,omitempty"
+    },
+    "Limits": {
+      "calls": "agent.Rate",
+      "capture_pixels": "agent.Rate",
+      "commands": "agent.Rate",
+      "entities": "agent.Rate",
+      "max_batch_commands": "int",
+      "max_capture_height": "int",
+      "max_capture_width": "int",
+      "max_diff_changes": "int",
+      "max_inject_events": "int",
+      "max_log_records": "int",
+      "max_play_worlds": "int",
+      "max_predicate_terms": "int",
+      "max_request_bytes": "int",
+      "max_response_bytes": "int",
+      "max_snapshots": "int",
+      "max_step_ticks": "int",
+      "max_tree_page": "int",
+      "max_workspaces": "int",
+      "request_timeout_ms": "int64",
+      "ticks": "agent.Rate"
+    },
+    "LogRecord": {
+      "attrs": "agent.Text,omitzero",
+      "level": "string",
+      "message": "agent.Text",
+      "seq": "uint64",
+      "time": "string"
+    },
+    "LogsParams": {
+      "cursor": "string,omitempty",
+      "level": "string,omitempty",
+      "limit": "int,omitempty"
+    },
+    "LogsResult": {
+      "(Meta)": "embedded",
+      "missed": "uint64,omitempty",
+      "next_cursor": "string",
+      "records": "[]agent.LogRecord",
+      "truncated": "bool,omitempty"
+    },
+    "Meta": {
+      "revision": "uint64",
+      "schema_epoch": "string",
+      "server_epoch": "string"
+    },
+    "MethodInfo": {
+      "Access": "agent.Access",
+      "Doc": "string",
+      "Mutates": "bool",
+      "Name": "string"
+    },
+    "MethodLine": {
+      "doc": "string",
+      "name": "string",
+      "scope": "string,omitempty"
+    },
+    "OpenParams": {
+      "agent_id": "string",
+      "api_version": "string,omitempty",
+      "token": "string"
+    },
+    "OpenResult": {
+      "(Meta)": "embedded",
+      "api_version": "string",
+      "limits": "agent.Limits",
+      "methods": "[]agent.MethodLine",
+      "read_only": "bool",
+      "scopes": "[]agent.Scope",
+      "session": "uint32"
+    },
+    "Precondition": {
+      "entity": "uuid.UUID",
+      "rev": "uint64"
+    },
+    "Predicate": {
+      "all": "[]agent.Predicate,omitempty",
+      "any": "[]agent.Predicate,omitempty",
+      "component": "string,omitempty",
+      "entity": "uuid.UUID,omitzero",
+      "field": "string,omitempty",
+      "index": "*int,omitempty",
+      "not": "*agent.Predicate,omitempty",
+      "op": "string,omitempty",
+      "value": "jsontext.Value,omitempty"
+    },
+    "QueryParams": {
+      "components": "[]string,omitempty",
+      "ids": "[]uuid.UUID,omitempty",
+      "where": "*agent.Predicate,omitempty",
+      "world": "string"
+    },
+    "QueryResult": {
+      "(Meta)": "embedded",
+      "entities": "[]agent.Entity",
+      "holds": "*bool,omitempty",
+      "state_hash": "string",
+      "tick": "uint64"
+    },
+    "Rate": {
+      "burst": "int64",
+      "per_second": "float64"
+    },
+    "Rect": {
+      "h": "int",
+      "w": "int",
+      "x": "int",
+      "y": "int"
+    },
+    "Request": {
+      "id": "jsontext.Value,omitempty",
+      "jsonrpc": "string",
+      "method": "string",
+      "params": "jsontext.Value,omitempty"
+    },
+    "ResetParams": {
+      "world": "string"
+    },
+    "Response": {
+      "error": "*agent.Error,omitempty",
+      "id": "jsontext.Value",
+      "jsonrpc": "string",
+      "result": "jsontext.Value,omitempty"
+    },
+    "RestoreParams": {
+      "snapshot": "string",
+      "world": "string"
+    },
+    "RunUntilParams": {
+      "max_ticks": "int",
+      "until": "agent.Predicate",
+      "world": "string"
+    },
+    "SchemaResult": {
+      "(Meta)": "embedded",
+      "schema": "jsontext.Value"
+    },
+    "ScreenBox": {
+      "box": "agent.Rect",
+      "depth": "float32",
+      "entity": "uuid.UUID",
+      "occluded_by": "[]uuid.UUID,omitempty",
+      "occlusion": "string",
+      "visible": "*agent.Rect,omitempty"
+    },
+    "SessionInfo": {
+      "agent_id": "agent.Text",
+      "leases": "[]string",
+      "session": "uint32",
+      "worlds": "[]string"
+    },
+    "SessionListResult": {
+      "(Meta)": "embedded",
+      "sessions": "[]agent.SessionInfo"
+    },
+    "SimResult": {
+      "(Meta)": "embedded",
+      "dropped": "string,omitempty",
+      "met": "bool,omitempty",
+      "queued": "int,omitempty",
+      "ran": "int,omitempty",
+      "snapshot": "string,omitempty",
+      "state_hash": "string",
+      "tick": "uint64"
+    },
+    "SnapshotParams": {
+      "world": "string"
+    },
+    "StepParams": {
+      "ticks": "int",
+      "world": "string"
+    },
+    "Text": {
+      "source": "string",
+      "text": "string",
+      "truncated": "bool,omitempty"
+    },
+    "TreeParams": {
+      "components": "[]string,omitempty",
+      "cursor": "string,omitempty",
+      "ids": "[]uuid.UUID,omitempty",
+      "limit": "int,omitempty",
+      "world": "string"
+    },
+    "TreeResult": {
+      "(Meta)": "embedded",
+      "entities": "[]agent.Entity",
+      "next_cursor": "string,omitempty",
+      "total": "int",
+      "truncated": "bool,omitempty"
+    },
+    "ViewportParams": {
+      "camera": "*agent.Camera,omitempty",
+      "crop": "*agent.Rect,omitempty",
+      "height": "int,omitempty",
+      "settle": "bool,omitempty",
+      "width": "int,omitempty",
+      "with_ids": "bool,omitempty",
+      "world": "string"
+    },
+    "Warning": {
+      "code": "string",
+      "detail": "string,omitempty",
+      "entity": "uuid.UUID,omitzero",
+      "size": "float64"
+    },
+    "WorldInfo": {
+      "entities": "int",
+      "mode": "string",
+      "owner": "uint32,omitempty",
+      "revision": "uint64",
+      "tick": "uint64",
+      "world": "string"
+    },
+    "WorldListResult": {
+      "(Meta)": "embedded",
+      "worlds": "[]agent.WorldInfo"
+    },
+    "WorldParams": {
+      "world": "string"
+    },
+    "WorldResult": {
+      "(Meta)": "embedded",
+      "world": "agent.WorldInfo"
+    }
+  }
+}

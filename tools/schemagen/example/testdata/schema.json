@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "god3:schema/components",
+  "title": "god3 components",
+  "x-god3-schema-hash": "b15ef6ceb836e0ec",
+  "$defs": {
+    "example.door": {
+      "type": "object",
+      "description": "Door is a door that opens when its switch is used.",
+      "x-god3-id": 1,
+      "x-god3-version": 1,
+      "additionalProperties": false,
+      "properties": {
+        "folder": {
+          "type": "integer",
+          "minimum": 0,
+          "x-god3-id": 6,
+          "x-god3-kind": "uint",
+          "x-god3-class": "editor"
+        },
+        "locked": {
+          "type": "boolean",
+          "x-god3-id": 5,
+          "x-god3-kind": "bool",
+          "x-god3-class": "authored"
+        },
+        "open": {
+          "type": "number",
+          "description": "Open is how far the door is open, from 0 to 1.",
+          "minimum": 0,
+          "maximum": 1,
+          "x-god3-id": 4,
+          "x-god3-kind": "float32",
+          "x-god3-class": "runtime"
+        },
+        "position": {
+          "type": "array",
+          "description": "Position of the hinge.",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "x-god3-id": 1,
+          "x-god3-kind": "vec3",
+          "x-god3-class": "authored",
+          "x-god3-unit": "m"
+        },
+        "rotation": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "x-god3-id": 2,
+          "x-god3-kind": "quat",
+          "x-god3-class": "authored"
+        },
+        "state": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2,
+          "x-god3-id": 3,
+          "x-god3-kind": "uint",
+          "x-god3-class": "runtime"
+        },
+        "swing_radius": {
+          "type": "number",
+          "readOnly": true,
+          "x-god3-id": 7,
+          "x-god3-kind": "float32",
+          "x-god3-class": "derived",
+          "x-god3-unit": "m"
+        },
+        "switch": {
+          "type": "string",
+          "format": "uuid",
+          "description": "the entity that opens it",
+          "x-god3-id": 8,
+          "x-god3-kind": "uuid",
+          "x-god3-class": "authored"
+        }
+      }
+    },
+    "example.health": {
+      "type": "object",
+      "description": "Health is hit points.",
+      "x-god3-id": 2,
+      "x-god3-version": 1,
+      "additionalProperties": false,
+      "properties": {
+        "current": {
+          "type": "integer",
+          "minimum": 0,
+          "x-god3-id": 1,
+          "x-god3-kind": "int",
+          "x-god3-class": "runtime"
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 1,
+          "x-god3-id": 2,
+          "x-god3-kind": "int",
+          "x-god3-class": "authored"
+        },
+        "regen": {
+          "type": "number",
+          "x-god3-id": 3,
+          "x-god3-kind": "float64",
+          "x-god3-class": "authored",
+          "x-god3-unit": "hp/s"
+        },
+        "tint": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "x-god3-id": 4,
+          "x-god3-kind": "vec4",
+          "x-god3-class": "editor"
+        }
+      }
+    },
+    "example.sign": {
+      "type": "object",
+      "description": "Sign is a sign with text on it.",
+      "x-god3-id": 3,
+      "x-god3-version": 1,
+      "additionalProperties": false,
+      "properties": {
+        "caption": {
+          "type": "string",
+          "maxLength": 256,
+          "x-god3-id": 2,
+          "x-god3-kind": "text",
+          "x-god3-class": "runtime"
+        },
+        "label": {
+          "type": "string",
+          "description": "Label is the text the author wrote.",
+          "maxLength": 256,
+          "x-god3-id": 1,
+          "x-god3-kind": "text",
+          "x-god3-class": "authored"
+        }
+      }
+    }
+  }
+}

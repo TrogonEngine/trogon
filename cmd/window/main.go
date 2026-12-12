@@ -1,0 +1,199 @@
+// Command window opens a resizable window and draws the engine's test scene
+// in it, with one cube orbiting the sphere. The scene lives in a world
+// store, its meshes come from the asset registry, and plugins/scenerender
+// draws it. The cube moves in FixedUpdate,
+// once per tick, and is drawn interpolated between its last two poses by
+// the clock's alpha, so its motion is smooth at any frame rate.
+//
+//	window              run until the window is closed
+//	window -walk        play: walk a character round the scene (see
+//	                    cmd/internal/walk for the controls)
+//	window -seconds 10  quit after 10 seconds
+//	window -ci          run a scripted check and print evidence: resize,
+//	                    a renderer rebuild, minimize and restore, then quit
+//
+// Use it to check by hand what CI cannot: drag the window between monitors
+// of different DPI, minimize it from the title bar, resize it by dragging.
+//
+// The frame loop is the M1 single loop (§3): gogpu's update callback runs
+// the update half (FixedUpdate, extraction of the frame packet in
+// PostUpdate), and its draw callback runs the draw half (the renderer draws
+// the packet into the window's swapchain image).
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"os"
+	"runtime"
+	"time"
+
+	"github.com/trogonengine/trogon/cmd/internal/walk"
+	"github.com/trogonengine/trogon/contracts/gfx"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/plugins/assets"
+	"github.com/trogonengine/trogon/plugins/diag"
+	"github.com/trogonengine/trogon/plugins/physics"
+	"github.com/trogonengine/trogon/plugins/render"
+	"github.com/trogonengine/trogon/plugins/render/wgpu"
+	"github.com/trogonengine/trogon/plugins/scenerender"
+	"github.com/trogonengine/trogon/plugins/window"
+	worldplugin "github.com/trogonengine/trogon/plugins/world"
+	"github.com/trogonengine/trogon/testscene"
+)
+
+// gogpu runs its loop on the main OS thread; macOS requires it.
+func init() { runtime.LockOSThread() }
+
+func main() {
+	seconds := flag.Float64("seconds", 0, "quit after this many seconds (0: run until closed)")
+	ci := flag.Bool("ci", false, "run the scripted check and print evidence")
+	play := flag.Bool("walk", false, "walk a character round the scene: WASD, Space, Shift, mouse")
+	width := flag.Int("width", 960, "window width in logical units")
+	height := flag.Int("height", 540, "window height in logical units")
+	verbose := flag.Bool("v", false, "log at debug level")
+	noVSync := flag.Bool("novsync", false, "turn vertical sync off")
+	maxFPS := flag.Int("maxfps", 0, "cap the frame rate (frame limiter); 0 for no cap")
+	block := flag.String("block", "", "treat adapters whose name contains this as blocklisted (to check the software fallback by hand)")
+	noDialog := flag.Bool("nodialog", false, "print a failure only, without an error dialog")
+	loseDevice := flag.Float64("losedevice", 0, "simulate a lost GPU device after this many seconds, to check the relaunch (0: never; only in the first process)")
+	flag.Parse()
+
+	level := slog.LevelInfo
+	if *verbose {
+		level = slog.LevelDebug
+	}
+	// Secrets never reach the log (§10): the redactor sees every record first.
+	log := slog.New(core.NewRedactHandler(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level})))
+
+	if *play && *ci {
+		fmt.Println("window: -walk and -ci do not go together")
+		os.Exit(2)
+	}
+	title := "god3"
+	if *play {
+		title = "god3: walk (WASD, Space, Shift, drag to look, R to restart)"
+	}
+	wc := window.Config{Title: title, Width: *width, Height: *height, Logger: log, NoVSync: *noVSync, MaxFPS: *maxFPS}
+	if *block != "" {
+		wc.Blocklist = []gfx.DriverRule{{Adapter: *block, Reason: "blocked with -block"}}
+	}
+	win := window.New(wc)
+	rp := render.NewPlugin(render.Config{Logger: log})
+	src := assets.NewMemSource()
+	for _, b := range testscene.Assets() {
+		if err := src.Put(b); err != nil {
+			fmt.Println("window: error:", err)
+			os.Exit(1)
+		}
+	}
+	// The window draws continuously, so time spent outside the frame (a
+	// present that never returns) is a stall worth a report.
+	dg := diag.New(diag.Config{StallLimit: 2 * time.Second})
+	var sc *scene
+	plugins := []core.Plugin{win, wgpu.NewPlugin(wgpu.Config{}), rp, worldplugin.New(),
+		assets.NewPlugin(assets.Config{Source: src, Log: log}), dg}
+	if *play {
+		plugins = append(plugins, scenerender.New(scenerender.Config{Surface: true, World: walk.WorldName, Log: log}),
+			physics.New(), walk.New(), prewarm{})
+	} else {
+		sc = newScene(win, rp, *ci)
+		plugins = append(plugins, scenerender.New(scenerender.Config{Surface: true, Log: log}), sc)
+	}
+	app := core.NewApp(plugins...)
+
+	limit := time.Duration(*seconds * float64(time.Second))
+	if *ci && limit == 0 {
+		limit = 20 * time.Second
+	}
+	if limit > 0 {
+		time.AfterFunc(limit, app.RequestQuit)
+		// A window that never gets a frame (no display, a blocked loop)
+		// would hang a CI job: report and give up.
+		time.AfterFunc(limit+40*time.Second, func() {
+			fmt.Printf("window-ci: TIMEOUT: the loop did not end; window stats %+v\n", win.Stats())
+			os.Exit(2)
+		})
+	}
+
+	if *loseDevice > 0 && window.Relaunches() == 0 {
+		time.AfterFunc(time.Duration(*loseDevice*float64(time.Second)), win.SimulateDeviceLoss)
+	}
+	if n := window.Relaunches(); n > 0 {
+		fmt.Printf("window: relaunched (%d of at most %d) after a lost GPU device\n", n, window.MaxRelaunches)
+	}
+
+	start := time.Now()
+	err := win.Drive(context.Background(), app)
+	s := win.Stats()
+	fmt.Printf("window: ran %v: %d updates, %d draws, %d with a swapchain image, %d without, %d sleeps, %d surface losses\n",
+		time.Since(start).Round(time.Millisecond), s.Updates, s.Draws, s.Images, s.NoImage, s.Sleeps, s.SurfaceLosses)
+	fmt.Printf("window: last swapchain image %dx%d at scale %.2f\n", s.SurfaceW, s.SurfaceH, s.Scale)
+	fmt.Printf("window: state changes into active %d, unfocused %d, occluded %d, suspended %d\n",
+		s.States[core.AppActive], s.States[core.AppUnfocused], s.States[core.AppOccluded], s.States[core.AppSuspended])
+	fmt.Printf("window: simulation ran %d ticks; render failures %d\n", app.Clock().Tick(), rp.Failures())
+	fmt.Printf("window: window events on the update callback's thread %d, on another thread %d; input dropped %d\n",
+		s.EventsOnUpdateThread, s.EventsOffUpdateThread, app.Input().Dropped())
+	fmt.Printf("window: clock: %d of %d frames snapped to the tick period (tolerance %v)\n", app.Clock().Snapped(), s.Updates, app.Clock().Snap())
+	ds := dg.Stats()
+	fmt.Printf("window: diag: %d hitches, %d hangs, %d stalls (reports in %s)\n", ds.Hitches, ds.Hangs, ds.Stalls, dg.Config().Dir)
+	if fb := win.FellBack(); fb != nil {
+		fmt.Println("window: drew with the software driver:", fb)
+	}
+	if err != nil && errors.Is(err, gfx.ErrDeviceLost) {
+		// The window's device is gone and gogpu cannot go on (decision
+		// 0020): write a crash report, then start again, a bounded number
+		// of times.
+		fmt.Println("window: GPU device lost:", err)
+		if _, rerr := dg.ReportError("device-lost", err); rerr != nil {
+			fmt.Println("window: no crash report:", rerr)
+		}
+		if window.CanRelaunch() {
+			fmt.Printf("window: relaunching (%d of at most %d)\n", window.Relaunches()+1, window.MaxRelaunches)
+			code, rerr := window.Relaunch()
+			if rerr == nil {
+				os.Exit(code)
+			}
+			fmt.Println("window: relaunch failed:", rerr)
+		}
+	}
+	if err != nil {
+		fmt.Println("window: error:", err)
+		// A failure before the first frame leaves nothing on screen: say
+		// so in a dialog, not only on a console the player may not see.
+		if !*ci && !*noDialog {
+			if derr := window.ShowError("god3", "god3 could not run.\n\n"+err.Error()); derr != nil {
+				fmt.Println("window: no error dialog:", derr)
+			}
+		}
+		os.Exit(1)
+	}
+	if *ci {
+		if !sc.report() {
+			fmt.Println("window-ci: FAIL")
+			os.Exit(1)
+		}
+		fmt.Println("window-ci: PASS")
+	}
+}
+
+// prewarm builds every built-in pipeline for the window's format before
+// the first frame, so the first frames compile nothing.
+type prewarm struct{ core.BasePlugin }
+
+func (prewarm) ID() string                  { return "example.prewarm" }
+func (prewarm) Requires() []core.Capability { return []core.Capability{gfx.CapRenderer} }
+
+func (prewarm) Init(app *core.App) error {
+	dev, ok := app.MustResource[gfx.Device]().(gfx.SurfaceDevice)
+	if !ok {
+		return fmt.Errorf("example: the device cannot draw into a window")
+	}
+	if rr, ok := app.MustResource[gfx.Renderer]().(*render.Renderer); ok {
+		return rr.PrewarmBuiltins(dev.SurfaceFormat())
+	}
+	return nil
+}

@@ -1,0 +1,29 @@
+# Licences of every module the engine module's packages depend on, on any
+# of the seven cross-build targets, checked by TestLicences
+# (arch_licence_test.go). Blueprint: section 1, "Dependency Policy", item 5.
+# One module per line: <module path> <licence IDs, comma-separated>. Several
+# IDs mean several licence files (dual licensing). Rewrite it with
+#
+#   go test . -run TestLicences -write-licences
+#
+# and review the diff. Agents may not edit this file (blueprint section 10).
+
+github.com/coregx/signals MIT
+github.com/cssbruno/audio3d MIT
+github.com/fsnotify/fsnotify BSD-3-Clause
+github.com/go-gl/mathgl BSD-3-Clause
+github.com/go-webgpu/goffi MIT
+github.com/gogpu/audio MIT
+github.com/gogpu/gg MIT
+github.com/gogpu/gogpu MIT
+github.com/gogpu/gpucontext MIT
+github.com/gogpu/gputypes MIT
+github.com/gogpu/naga MIT
+github.com/gogpu/ui MIT
+github.com/gogpu/wgpu MIT
+github.com/jfreymuth/oggvorbis MIT
+github.com/mlange-42/ark Apache-2.0,MIT
+github.com/qmuntal/gltf BSD-2-Clause
+golang.org/x/image BSD-3-Clause
+golang.org/x/sys BSD-3-Clause
+golang.org/x/text BSD-3-Clause

@@ -1,0 +1,3 @@
+# The lavapipe driver the golden images are checked on (tools/check.sh -golden).
+# Change it only together with any golden images the new driver needs.
+Mesa 26.2.8 (LLVM 22.1.8)

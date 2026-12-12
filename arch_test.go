@@ -1,0 +1,413 @@
+package trogon_test
+
+// Architecture governance for the dependency DAG in
+// docs/blueprint/02-dependency-dag-plugins.md:
+//
+//   - core/ imports the standard library only (plus its own subpackages);
+//   - contracts/ imports no third-party module except github.com/go-gl/mathgl,
+//     and no module package outside core/ and contracts/;
+//   - no package under plugins/ imports another package under plugins/,
+//     except packages in its own subtree;
+//   - no package in the module imports "C";
+//   - only the packages on unsafeAllowlist import "unsafe", and only the
+//     Tier 2 plugins on ffiAllowlist import an FFI module (ffiModules);
+//   - no package outside cmd/ declares an init function: plugins are listed
+//     explicitly in each cmd/ composition root, so import order can never
+//     change behaviour.
+//
+// The rules cover every Go file, test files included, under every build
+// configuration: `go list` classifies the files for the host, and the files it
+// excludes by build constraint (other GOOS/GOARCH, tags, cgo) are parsed
+// directly, so a violation behind a build tag is still caught.
+//
+// The other arch_*_test.go files hold the rest of the governance tests:
+// the dependency graph of the cmd/ binaries (cgo, denylist, -tags rust),
+// licences, the static headless build, kernel bounds checks and iterator
+// allocation gates.
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+const (
+	modulePath   = "github.com/trogonengine/trogon"
+	mathglPath   = "github.com/go-gl/mathgl"
+	cgoPseudoPkg = "C"
+)
+
+// unsafeAllowlist names the packages that may import "unsafe", with the
+// reason. The blueprint names the candidates (core/vec, pak views, GPU
+// buffer casts); a package joins the list when it first needs unsafe, in a
+// reviewed change. No package of the module imports unsafe today.
+var unsafeAllowlist = map[string]string{}
+
+// ffiModules are the modules that call foreign code without cgo: goffi, the
+// FFI layer under gogpu, and purego, the one under oto.
+var ffiModules = []string{"github.com/go-webgpu/goffi", "github.com/ebitengine/purego"}
+
+// ffiAllowlist names the packages that may import an FFI module, with the
+// reason. Only Tier 2 platform plugins (under plugins/) may be listed. No
+// package of the module imports one today: gogpu and wgpu do it for the
+// window and render plugins.
+var ffiAllowlist = map[string]string{}
+
+// archPackage is one package of the module and every import of every file in
+// its directory.
+type archPackage struct {
+	Path    string   // import path
+	Imports []string // sorted, deduplicated, test files included
+	CgoUses []string // names of files in the package directory that import "C"
+	Inits   []string // names of files in the package directory that declare func init
+}
+
+func TestArchitecture(t *testing.T) {
+	pkgs := loadModulePackages(t)
+
+	// Sanity check: the loader must see the packages the rules exist for, or
+	// the test would pass vacuously.
+	for _, want := range []string{modulePath + "/core", modulePath + "/contracts"} {
+		if !slices.ContainsFunc(pkgs, func(p archPackage) bool { return p.Path == want }) {
+			t.Fatalf("package %s not found by the loader; found %d packages", want, len(pkgs))
+		}
+	}
+
+	// The init rule must see cmd/window's init (it locks the OS thread), or
+	// the loader no longer finds init functions.
+	if i := slices.IndexFunc(pkgs, func(p archPackage) bool { return p.Path == modulePath+"/cmd/window" }); i < 0 ||
+		!slices.Contains(pkgs[i].Inits, "main.go") {
+		t.Fatal("the loader did not find cmd/window's func init")
+	}
+
+	for _, v := range checkArchitecture(pkgs) {
+		t.Error(v)
+	}
+	for _, v := range checkFenceLists(pkgs) {
+		t.Error(v)
+	}
+}
+
+// checkFenceLists keeps the unsafe and FFI allowlists exact: every entry
+// gives a reason and names a package that still needs it, and FFI entries
+// are Tier 2 plugins.
+func checkFenceLists(pkgs []archPackage) []string {
+	var out []string
+	imports := func(path string, match func(string) bool) bool {
+		i := slices.IndexFunc(pkgs, func(p archPackage) bool { return p.Path == path })
+		return i >= 0 && slices.ContainsFunc(pkgs[i].Imports, match)
+	}
+	for path, why := range unsafeAllowlist {
+		if why == "" {
+			out = append(out, "unsafeAllowlist: "+path+" has no reason")
+		}
+		if !imports(path, func(s string) bool { return s == "unsafe" }) {
+			out = append(out, "unsafeAllowlist: "+path+` does not import "unsafe"; remove the entry`)
+		}
+	}
+	for path, why := range ffiAllowlist {
+		if why == "" {
+			out = append(out, "ffiAllowlist: "+path+" has no reason")
+		}
+		if !under(path, modulePath+"/plugins") {
+			out = append(out, "ffiAllowlist: "+path+" is not a Tier 2 plugin under plugins/")
+		}
+		if !imports(path, func(s string) bool {
+			return slices.ContainsFunc(ffiModules, func(m string) bool { return under(s, m) })
+		}) {
+			out = append(out, "ffiAllowlist: "+path+" imports no FFI module; remove the entry")
+		}
+	}
+	return out
+}
+
+// TestArchitectureRulesCatchViolations proves each rule fires, using
+// synthetic packages, so a rule that silently stops matching is noticed.
+func TestArchitectureRulesCatchViolations(t *testing.T) {
+	m := func(rel string) string { return modulePath + "/" + rel }
+	tests := []struct {
+		name string
+		pkg  archPackage
+		want string // substring of the single expected violation; "" for none
+	}{
+		{"engine imports the reference game", archPackage{Path: m("editor"), Imports: []string{"github.com/trogonengine/waterworks/game/rooms"}}, "imports Waterworks"},
+		{"core imports stdlib", archPackage{Path: m("core"), Imports: []string{"errors", "fmt"}}, ""},
+		{"core imports own subpackage", archPackage{Path: m("core"), Imports: []string{m("core/vec")}}, ""},
+		{"core imports third party", archPackage{Path: m("core"), Imports: []string{mathglPath + "/mgl32"}},
+			"core/ may import only the standard library"},
+		{"core imports contracts", archPackage{Path: m("core/vec"), Imports: []string{m("contracts")}},
+			"core/ may import only the standard library"},
+		{"core prefix is a path element", archPackage{Path: m("coreutil"), Imports: []string{"example.com/x"}}, ""},
+		{"game imports UI", archPackage{Path: m("game/ui"), Imports: []string{"github.com/gogpu/ui/widget"}}, "game/ may not import gogpu"},
+		{"contracts imports UI", archPackage{Path: m("contracts/ui"), Imports: []string{"github.com/gogpu/ui"}}, "contracts/ may import only"},
+		{"contracts imports mathgl", archPackage{Path: m("contracts/gfx"), Imports: []string{mathglPath + "/mgl32", m("core"), m("contracts/asset")}}, ""},
+		{"contracts imports third party", archPackage{Path: m("contracts/gfx"), Imports: []string{"github.com/x/y"}},
+			"contracts/ may import only"},
+		{"contracts imports a mathgl look-alike", archPackage{Path: m("contracts"), Imports: []string{mathglPath + "x/mgl32"}},
+			"contracts/ may import only"},
+		{"contracts imports a plugin", archPackage{Path: m("contracts/gfx"), Imports: []string{m("plugins/render")}},
+			"contracts/ may import only"},
+		{"plugin imports contracts", archPackage{Path: m("plugins/render/wgpu"), Imports: []string{m("contracts/gfx"), m("core")}}, ""},
+		{"plugin's external test imports the plugin", archPackage{Path: m("plugins/render"), Imports: []string{m("plugins/render")}}, ""},
+		{"plugin imports own subpackage", archPackage{Path: m("plugins/render/wgpu"), Imports: []string{m("plugins/render/wgpu/shaders")}}, ""},
+		{"plugin imports another plugin", archPackage{Path: m("plugins/render/wgpu"), Imports: []string{m("plugins/window")}},
+			"plugins never import other plugins"},
+		{"plugin imports a sibling", archPackage{Path: m("plugins/render/wgpu"), Imports: []string{m("plugins/render/null")}},
+			"plugins never import other plugins"},
+		{"plugin imports its parent", archPackage{Path: m("plugins/render/wgpu"), Imports: []string{m("plugins/render")}},
+			"plugins never import other plugins"},
+		{"cgo anywhere", archPackage{Path: m("cmd/game"), Imports: []string{cgoPseudoPkg}, CgoUses: []string{"x.go"}},
+			`imports "C"`},
+		{"unsafe off the allowlist", archPackage{Path: m("plugins/render"), Imports: []string{"unsafe"}},
+			`imports "unsafe"`},
+		{"unsafe in cmd", archPackage{Path: m("cmd/game"), Imports: []string{"unsafe"}},
+			`imports "unsafe"`},
+		{"FFI module off the allowlist", archPackage{Path: m("plugins/window"), Imports: []string{"github.com/go-webgpu/goffi/ffi"}},
+			"may import an FFI module"},
+		{"purego off the allowlist", archPackage{Path: m("plugins/audio"), Imports: []string{"github.com/ebitengine/purego"}},
+			"may import an FFI module"},
+		{"FFI look-alike", archPackage{Path: m("plugins/window"), Imports: []string{"github.com/go-webgpu/goffix"}}, ""},
+		{"init in a plugin", archPackage{Path: m("plugins/render"), Inits: []string{"register.go"}},
+			"declares func init"},
+		{"init in core", archPackage{Path: m("core"), Inits: []string{"x.go"}},
+			"declares func init"},
+		{"init in contracts", archPackage{Path: m("contracts/gfx"), Inits: []string{"x_test.go"}},
+			"declares func init"},
+		{"init in a composition root", archPackage{Path: m("cmd/window"), Inits: []string{"main.go"}}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := checkArchitecture([]archPackage{tt.pkg})
+			switch {
+			case tt.want == "" && len(got) != 0:
+				t.Errorf("unexpected violations: %q", got)
+			case tt.want != "" && (len(got) != 1 || !strings.Contains(got[0], tt.want)):
+				t.Errorf("violations = %q, want one containing %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestFenceListsCatchStaleEntries proves the allowlist checks fire.
+func TestFenceListsCatchStaleEntries(t *testing.T) {
+	saveUnsafe, saveFFI := unsafeAllowlist, ffiAllowlist
+	t.Cleanup(func() { unsafeAllowlist, ffiAllowlist = saveUnsafe, saveFFI })
+
+	pkgs := []archPackage{
+		{Path: modulePath + "/core/vec", Imports: []string{"unsafe"}},
+		{Path: modulePath + "/plugins/window", Imports: []string{"github.com/go-webgpu/goffi/ffi"}},
+		{Path: modulePath + "/plugins/render"},
+	}
+	unsafeAllowlist = map[string]string{modulePath + "/core/vec": "kernels"}
+	ffiAllowlist = map[string]string{modulePath + "/plugins/window": "window system calls"}
+	if v := checkFenceLists(pkgs); len(v) != 0 {
+		t.Fatalf("exact lists: unexpected violations %q", v)
+	}
+	if v := checkArchitecture(pkgs); len(v) != 0 {
+		t.Fatalf("listed packages: unexpected violations %q", v)
+	}
+
+	unsafeAllowlist = map[string]string{modulePath + "/plugins/render": "buffer casts", modulePath + "/core/vec": ""}
+	ffiAllowlist = map[string]string{modulePath + "/core": "x"}
+	got := strings.Join(checkFenceLists(pkgs), "\n")
+	for _, want := range []string{
+		`plugins/render does not import "unsafe"`,
+		"core/vec has no reason",
+		"core is not a Tier 2 plugin",
+		"core imports no FFI module",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("violations %q do not mention %q", got, want)
+		}
+	}
+}
+
+// checkArchitecture returns one message per broken rule.
+func checkArchitecture(pkgs []archPackage) []string {
+	var out []string
+	for _, p := range pkgs {
+		rel, ok := strings.CutPrefix(p.Path, modulePath+"/")
+		if !ok {
+			rel = "" // the module root package
+		}
+		for _, f := range p.CgoUses {
+			out = append(out, p.Path+": "+f+` imports "C"; the module builds with CGO_ENABLED=0`)
+		}
+		if !under(rel, "cmd") {
+			for _, f := range p.Inits {
+				out = append(out, p.Path+": "+f+" declares func init; no registration in init(): "+
+					"list plugins in the cmd/ composition root instead")
+			}
+		}
+		for _, imp := range p.Imports {
+			if under(imp, "github.com/trogonengine/waterworks") {
+				out = append(out, p.Path+" imports Waterworks: "+imp)
+			}
+			if imp == cgoPseudoPkg {
+				if len(p.CgoUses) == 0 {
+					out = append(out, p.Path+` imports "C"; the module builds with CGO_ENABLED=0`)
+				}
+				continue
+			}
+			if imp == "unsafe" {
+				if _, ok := unsafeAllowlist[p.Path]; !ok {
+					out = append(out, p.Path+`: imports "unsafe"; only the packages on unsafeAllowlist may`)
+				}
+				continue
+			}
+			if slices.ContainsFunc(ffiModules, func(m string) bool { return under(imp, m) }) {
+				if _, ok := ffiAllowlist[p.Path]; !ok {
+					out = append(out, p.Path+": imports "+imp+"; only the Tier 2 platform plugins on ffiAllowlist may import an FFI module")
+				}
+				continue
+			}
+			switch {
+			case under(rel, "core"):
+				if !isStdlib(imp) && !under(imp, modulePath+"/core") {
+					out = append(out, p.Path+": imports "+imp+"; core/ may import only the standard library")
+				}
+			case under(rel, "game"):
+				if under(imp, "github.com/gogpu") {
+					out = append(out, p.Path+": imports "+imp+"; game/ may not import gogpu directly")
+				}
+			case under(rel, "contracts"):
+				if !isStdlib(imp) && !under(imp, mathglPath) &&
+					!under(imp, modulePath+"/core") && !under(imp, modulePath+"/contracts") {
+					out = append(out, p.Path+": imports "+imp+
+						"; contracts/ may import only the standard library, core/, contracts/ and "+mathglPath)
+				}
+			case under(rel, "plugins"):
+				// A package's external tests (package x_test) import x itself,
+				// which counts as its own subtree.
+				if under(imp, modulePath+"/plugins") && !under(imp, p.Path) {
+					out = append(out, p.Path+": imports "+imp+"; plugins never import other plugins")
+				}
+			}
+		}
+	}
+	return out
+}
+
+// under reports whether path is dir or inside it, by whole path elements.
+func under(path, dir string) bool {
+	return path == dir || strings.HasPrefix(path, dir+"/")
+}
+
+// isStdlib reports whether path names a standard-library package, using the
+// go command's own rule: the first path element contains no dot.
+func isStdlib(path string) bool {
+	if path == cgoPseudoPkg {
+		return false
+	}
+	first, _, _ := strings.Cut(path, "/")
+	return !strings.Contains(first, ".")
+}
+
+// listedPackage holds the fields of `go list -json` this test reads.
+type listedPackage struct {
+	ImportPath     string
+	Dir            string
+	Imports        []string
+	TestImports    []string
+	XTestImports   []string
+	GoFiles        []string
+	CgoFiles       []string
+	TestGoFiles    []string
+	XTestGoFiles   []string
+	IgnoredGoFiles []string
+	Error          *struct{ Err string }
+}
+
+// loadModulePackages lists every package in the module with `go list` and
+// adds the imports of files excluded by build constraints.
+func loadModulePackages(t *testing.T) []archPackage {
+	t.Helper()
+	goTool, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatalf("go command not found: %v", err)
+	}
+	cmd := exec.Command(goTool, "list", "-e",
+		"-json=ImportPath,Dir,Imports,TestImports,XTestImports,GoFiles,CgoFiles,TestGoFiles,XTestGoFiles,IgnoredGoFiles,Error", "./...")
+	// With cgo enabled, go list reports cgo files as CgoFiles instead of
+	// ignoring them; ignored files are parsed below either way.
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=1")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go list: %v\n%s", err, stderr.Bytes())
+	}
+
+	var pkgs []archPackage
+	dec := json.NewDecoder(bytes.NewReader(out))
+	for {
+		var lp listedPackage
+		if err := dec.Decode(&lp); errors.Is(err, io.EOF) {
+			break
+		} else if err != nil {
+			t.Fatalf("decoding go list output: %v", err)
+		}
+		// A package whose files are all excluded by build constraints is
+		// still checked through its ignored files; any other error is fatal.
+		if lp.Error != nil && len(lp.IgnoredGoFiles) == 0 {
+			t.Fatalf("go list: package %s: %s", lp.ImportPath, lp.Error.Err)
+		}
+
+		p := archPackage{Path: lp.ImportPath, CgoUses: slices.Clone(lp.CgoFiles)}
+		imports := slices.Concat(lp.Imports, lp.TestImports, lp.XTestImports)
+		for _, f := range slices.Concat(lp.GoFiles, lp.CgoFiles, lp.TestGoFiles, lp.XTestGoFiles, lp.IgnoredGoFiles) {
+			name := filepath.Join(lp.Dir, f)
+			imps, hasInit, err := scanFile(name)
+			if err != nil {
+				t.Fatalf("parsing %s: %v", name, err)
+			}
+			if hasInit {
+				p.Inits = append(p.Inits, f)
+			}
+			if !slices.Contains(lp.IgnoredGoFiles, f) {
+				continue // go list reported its imports
+			}
+			if slices.Contains(imps, cgoPseudoPkg) {
+				p.CgoUses = append(p.CgoUses, f)
+			}
+			imports = append(imports, imps...)
+		}
+		slices.Sort(imports)
+		p.Imports = slices.Compact(imports)
+		pkgs = append(pkgs, p)
+	}
+	return pkgs
+}
+
+// scanFile returns the import paths of one Go file and whether it declares
+// a package-level func init.
+func scanFile(name string) (imports []string, hasInit bool, err error) {
+	f, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.SkipObjectResolution)
+	if err != nil {
+		return nil, false, err
+	}
+	for _, spec := range f.Imports {
+		p, err := strconv.Unquote(spec.Path.Value)
+		if err != nil {
+			return nil, false, err
+		}
+		imports = append(imports, p)
+	}
+	for _, d := range f.Decls {
+		if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Name.Name == "init" {
+			hasInit = true
+		}
+	}
+	return imports, hasInit, nil
+}

@@ -1,0 +1,17 @@
+# Package-level variables statelint accepts. One per line:
+#
+#   <package import path> <variable> <reason>
+#
+# Keep this list short. Each entry is process-wide by nature (one per OS
+# process, never per world), so a world farm in one process can share it.
+# Agents may not edit this file (blueprint section 10: tools/ and lint
+# allowlists are guard files).
+
+# Windows FFI handles of the window plugin: resolved once per process.
+github.com/trogonengine/trogon/plugins/window user32 lazy DLL handle, one per process
+github.com/trogonengine/trogon/plugins/window kernel32 lazy DLL handle, one per process
+github.com/trogonengine/trogon/plugins/window procEnumThreadWindows lazy proc handle, one per process
+github.com/trogonengine/trogon/plugins/window procIsWindowVisible lazy proc handle, one per process
+github.com/trogonengine/trogon/plugins/window procIsIconic lazy proc handle, one per process
+github.com/trogonengine/trogon/plugins/window procShowWindow lazy proc handle, one per process
+github.com/trogonengine/trogon/plugins/window procGetCurrentThread lazy proc handle, one per process
