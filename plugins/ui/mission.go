@@ -27,8 +27,8 @@ func (d chrome) mission(p ui.Editor, paint func(int, int, int, int, widget.Color
 		}
 		d.label(x, 17, g.Dx()-100, text, 14, typeQuiet, 0x101e27, false)
 		d.keycap(g.Max.X-6, 16, "Ctrl+K", 0x101e27)
-	} else if a.Focus && shaper.Load() != nil {
-		field := shapedField(m.Prompt, m.Caret, m.Anchor, 14, float32(g.Dx()-46), widget.Hex(typeBright), widget.Hex(coal))
+	} else if a.Focus && p.Shaper != nil {
+		field := shapedField(p.Shaper, m.Prompt, m.Caret, m.Anchor, 14, float32(g.Dx()-46), widget.Hex(typeBright), widget.Hex(coal))
 		paint(x, 16, g.Dx()-44, 24, widget.Hex(0x101e27), primitives.HBox(field))
 	} else {
 		d.label(x, 17, g.Dx()-42, trimEditor(m.Prompt, max(5, (g.Dx()-45)/8)), 14, typeBright, 0x101e27, false)

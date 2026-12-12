@@ -70,12 +70,6 @@ func (l fakeLine) Render(w, h int, x, y float64, c color.Color) *image.RGBA {
 	return img
 }
 
-func withShaper(t *testing.T, s ui.TextShaper) {
-	t.Helper()
-	SetShaper(s)
-	t.Cleanup(func() { SetShaper(nil) })
-}
-
 var (
 	fieldFg  = widget.Hex(0x58d8c9)
 	fieldInk = widget.Hex(0x101418)
@@ -93,18 +87,18 @@ func drawField(f *shapedText, w, h int) (img *image.RGBA, x, y float64) {
 
 func TestShapedFieldCaret(t *testing.T) {
 	for _, rtl := range []bool{false, true} {
-		withShaper(t, fakeShaper{rtl})
+		sh := fakeShaper{rtl}
 		const s = "!abא"
 		const w, h = 100, 28
 		for _, off := range []int{0, 1, 2, 3, len(s)} {
-			f := shapedField(s, off, off, 14, w, fieldFg, fieldInk)
+			f := shapedField(sh, s, off, off, 14, w, fieldFg, fieldInk)
 			img, x, y := drawField(f, w, h)
 			// A caret at the field's right edge is drawn just inside it,
 			// over the last glyph; any other caret falls in a gap between
 			// the fake glyphs, empty without a caret.
 			edge := int(math.Round(x + f.line.CaretX(off)))
 			want := min(w-2, max(0, edge))
-			label := shapedLabel(s, 14, false, fieldFg, w)
+			label := shapedLabel(sh, s, 14, false, fieldFg, w)
 			plain := label.render(w, h, x, y)
 			for py := int(y - fakeAsc); py < int(y+fakeDesc); py++ {
 				if c := img.RGBAAt(want, py); c.A != 255 || !same(c, nrgba(fieldFg)) {
@@ -116,7 +110,7 @@ func TestShapedFieldCaret(t *testing.T) {
 			}
 		}
 		// RTL text starts at the right edge of the field, LTR at the left.
-		f := shapedField(s, 0, 0, 14, w, fieldFg, fieldInk)
+		f := shapedField(sh, s, 0, 0, 14, w, fieldFg, fieldInk)
 		if got, want := f.origin(w), map[bool]float64{false: 0, true: w - f.line.Width()}[rtl]; got != want {
 			t.Fatalf("rtl %v: origin %.1f, want %.1f", rtl, got, want)
 		}
@@ -124,10 +118,10 @@ func TestShapedFieldCaret(t *testing.T) {
 }
 
 func TestShapedFieldScroll(t *testing.T) {
-	withShaper(t, fakeShaper{})
+	sh := fakeShaper{}
 	s := "!" + string(make([]byte, 39)) // 40 cells, 320 px
 	for _, off := range []int{0, 20, 40} {
-		f := shapedField(s, off, off, 14, 100, fieldFg, fieldInk)
+		f := shapedField(sh, s, off, off, 14, 100, fieldFg, fieldInk)
 		x := f.origin(100) + f.line.CaretX(off)
 		if x < 0 || x > 100 {
 			t.Fatalf("caret at offset %d drawn at %.1f, outside the field", off, x)
@@ -136,10 +130,10 @@ func TestShapedFieldScroll(t *testing.T) {
 }
 
 func TestShapedFieldSelection(t *testing.T) {
-	withShaper(t, fakeShaper{true})
+	sh := fakeShaper{true}
 	const s = "!abcd"
 	const w, h = 100, 28
-	f := shapedField(s, 4, 2, 14, w, fieldFg, fieldInk)
+	f := shapedField(sh, s, 4, 2, 14, w, fieldFg, fieldInk)
 	img, x, _ := drawField(f, w, h)
 	sel := f.line.Selection(2, 4)
 	x0, x1 := int(math.Round(x+sel[0][0])), int(math.Round(x+sel[0][1]))
@@ -165,8 +159,8 @@ func TestShapedFieldSelection(t *testing.T) {
 // row with 6 px padding, as the book and inspector do. Its ink is drawn in
 // full, overflowing into the padding instead of being clipped.
 func TestShapedOverflow(t *testing.T) {
-	withShaper(t, fakeShaper{})
-	row := primitives.HBox(shapedLabel("!ab", 21, false, fieldInk, 40)).Height(40).PaddingXY(0, 6)
+	sh := fakeShaper{}
+	row := primitives.HBox(shapedLabel(sh, "!ab", 21, false, fieldInk, 40)).Height(40).PaddingXY(0, 6)
 	r := offscreen.NewRenderer(40, 40, offscreen.WithBackground(widget.Hex(0xffffff)))
 	r.Render(row)
 	img := r.Image()
@@ -182,12 +176,12 @@ func TestShapedOverflow(t *testing.T) {
 }
 
 func TestNoShaper(t *testing.T) {
-	SetShaper(nil)
-	if needsShaping("!שלום") {
+
+	if needsShaping(nil, "!שלום") {
 		t.Fatal("no shaper installed, but text routed to it")
 	}
-	withShaper(t, fakeShaper{})
-	if !needsShaping("!x") || needsShaping("x") {
+	sh := fakeShaper{}
+	if !needsShaping(sh, "!x") || needsShaping(sh, "x") {
 		t.Fatal("shaper not consulted")
 	}
 }

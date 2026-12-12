@@ -129,11 +129,21 @@ func Prev(s string, i int) int {
 }
 
 // Shaper implements contracts/ui.TextShaper with this package.
-type Shaper struct{}
+// The zero value is ready to use. Each host owns its font cache and
+// layout scratch space. Do not copy a Shaper after its first use.
+type Shaper struct {
+	mu       sync.Mutex
+	families [2]*family
+	shaper   shaping.HarfbuzzShaper
+	seg      shaping.Segmenter
+	para     bidi.Paragraph
+}
 
-func (Shaper) NeedsShaping(s string) bool { return NeedsShaping(s) }
+func (*Shaper) NeedsShaping(s string) bool { return NeedsShaping(s) }
 
-func (Shaper) Layout(s string, size float64, bold bool) ui.TextLine { return Layout(s, size, bold) }
+func (sh *Shaper) Layout(s string, size float64, bold bool) ui.TextLine {
+	return sh.layout(s, size, bold)
+}
 
 // Line is one shaped line. X coordinates start at the left edge of the
 // line's visual extent, whatever its direction. The line box (ascent,
@@ -241,7 +251,7 @@ func load(data []byte, weight float32) *face {
 	return f
 }
 
-var families = sync.OnceValue(func() [2]*family {
+func loadFamilies() [2]*family {
 	var out [2]*family
 	for i, w := range []float32{400, 700} {
 		latin := fonts.InterRegular
@@ -251,27 +261,26 @@ var families = sync.OnceValue(func() [2]*family {
 		out[i] = &family{faces: []*face{load(latin, 0), load(fonts.NotoSansArabic, w), load(fonts.NotoSansHebrew, w)}}
 	}
 	return out
-})
-
-// Layout state is not safe for concurrent use; layouts are short.
-var (
-	mu     sync.Mutex
-	shaper shaping.HarfbuzzShaper
-	seg    shaping.Segmenter
-	para   bidi.Paragraph
-)
+}
 
 func f26(v fixed.Int26_6) float64 { return float64(v) / 64 }
 
 // Layout shapes s as one line at the given pixel size.
 func Layout(s string, size float64, bold bool) *Line {
-	fam := families()[0]
+	return new(Shaper).layout(s, size, bold)
+}
+
+func (sh *Shaper) layout(s string, size float64, bold bool) *Line {
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	if sh.families[0] == nil {
+		sh.families = loadFamilies()
+	}
+	fam := sh.families[0]
 	if bold {
-		fam = families()[1]
+		fam = sh.families[1]
 	}
 	l := &Line{text: s, rtl: BaseRTL(s)}
-	mu.Lock()
-	defer mu.Unlock()
 	m := fam.faces[0].at(size).Metrics()
 	l.ascent, l.descent = m.Ascent, m.Descent
 	l.inkAscent, l.inkDescent = m.Ascent, m.Descent
@@ -305,7 +314,7 @@ func Layout(s string, size float64, bold bool) *Line {
 		dir, def = di.DirectionRTL, bidi.RightToLeft
 	}
 	levels := make([]bidi.Level, len(runes))
-	runs := para.Segment(runes, def)
+	runs := sh.para.Segment(runes, def)
 	for i := range runs.NumRuns() {
 		r := runs.Run(i)
 		for k := r.Start; k < r.End; k++ {
@@ -313,7 +322,7 @@ func Layout(s string, size float64, bold bool) *Line {
 		}
 	}
 	fam.last = nil
-	inputs := seg.Split(shaping.Input{Text: runes, RunEnd: len(runes), Direction: dir, Size: fixed.Int26_6(math.Round(size * 64))}, fam)
+	inputs := sh.seg.Split(shaping.Input{Text: runes, RunEnd: len(runes), Direction: dir, Size: fixed.Int26_6(math.Round(size * 64))}, fam)
 	type shaped struct {
 		out        shaping.Output
 		start, end int
@@ -321,7 +330,7 @@ func Layout(s string, size float64, bold bool) *Line {
 	}
 	out := make([]shaped, len(inputs))
 	for i, in := range inputs {
-		out[i] = shaped{shaper.Shape(in), in.RunStart, in.RunEnd, levels[in.RunStart]}
+		out[i] = shaped{sh.shaper.Shape(in), in.RunStart, in.RunEnd, levels[in.RunStart]}
 		lb := out[i].out.LineBounds
 		l.inkAscent = max(l.inkAscent, f26(lb.Ascent))
 		l.inkDescent = max(l.inkDescent, math.Abs(f26(lb.Descent)))

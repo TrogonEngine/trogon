@@ -35,6 +35,7 @@ type Marker struct {
 
 // Editor is the visible subset of the hierarchy and the current inspector.
 type Editor struct {
+	Shaper                          TextShaper
 	Lab                             *Lab
 	Empty                           bool // The scene has no entities, independent of hierarchy filters.
 	Fields                          *FieldPanel

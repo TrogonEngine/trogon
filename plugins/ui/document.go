@@ -52,9 +52,9 @@ func documentHit(p ui.Panel, x, y float32) int {
 // docText shapes right-to-left and combining-mark text, aligned to the
 // paragraph's start edge within width. Other text keeps the UI's own text
 // widget, so English and Portuguese pages render as before.
-func docText(s string, size float32, bold bool, fg widget.Color, width float32) widget.Widget {
-	if needsShaping(s) {
-		return shapedLabel(s, size, bold, fg, width)
+func docText(sh ui.TextShaper, s string, size float32, bold bool, fg widget.Color, width float32) widget.Widget {
+	if needsShaping(sh, s) {
+		return shapedLabel(sh, s, size, bold, fg, width)
 	}
 	t := primitives.Text(s).FontSize(size).Color(fg)
 	if bold {
@@ -63,16 +63,16 @@ func docText(s string, size float32, bold bool, fg widget.Color, width float32) 
 	return t
 }
 
-func renderDocument(p ui.Panel) *image.RGBA {
+func renderDocument(sh ui.TextShaper, p ui.Panel) *image.RGBA {
 	d := p.Document
 	ink, paper, brass := widget.Hex(0x102f31), widget.Hex(0xfff5dd), widget.Hex(0xf3be68)
 	header := primitives.VBox(
-		docText(p.Title, 32, true, paper, docWidth),
-		docText(p.Subtitle, 16, false, brass, docWidth),
+		docText(sh, p.Title, 32, true, paper, docWidth),
+		docText(sh, p.Subtitle, 16, false, brass, docWidth),
 	).Height(docHeader).Gap(6)
 	var lines, buttons []widget.Widget
 	for i, item := range p.Items[:d.Visible] {
-		label := docText(item.Text, 21, i+d.Offset == 0, ink, docWidth-6-36)
+		label := docText(sh, item.Text, 21, i+d.Offset == 0, ink, docWidth-6-36)
 		lines = append(lines, primitives.HBox(label).Height(docLine).PaddingXY(18, 6))
 	}
 	height := float32(docLine * d.Visible)
@@ -87,7 +87,7 @@ func renderDocument(p ui.Panel) *image.RGBA {
 		} else if item.Hovered {
 			fg, bg = ink, brass
 		}
-		buttons = append(buttons, primitives.HBox(docText(item.Text, 16, false, fg, docButton-24)).Width(docButton).Height(docButtonHeight).PaddingXY(12, 12).Background(bg).Rounded(4))
+		buttons = append(buttons, primitives.HBox(docText(sh, item.Text, 16, false, fg, docButton-24)).Width(docButton).Height(docButtonHeight).PaddingXY(12, 12).Background(bg).Rounded(4))
 	}
 	footer := primitives.HBox(buttons...).Gap(docGap)
 	root := primitives.VBox(header, body, footer).Padding(docMargin).Width(docWidth + 2*docMargin).Background(ink)

@@ -119,6 +119,7 @@ func rowLabel(item ui.Item) string {
 }
 
 type Host struct {
+	Shaper ui.TextShaper
 	packet ui.Packet
 	packed bool
 	last   ui.Panel
@@ -149,7 +150,7 @@ func (h *Host) Show(p ui.Panel) {
 	}
 	if isDocument(p) {
 		h.last = p
-		h.pixels = renderDocument(p)
+		h.pixels = renderDocument(h.Shaper, p)
 		return
 	}
 	width := h.panelWidth(p)

@@ -4,7 +4,6 @@ import (
 	"image"
 	"image/color"
 	"math"
-	"sync/atomic"
 
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
@@ -13,26 +12,9 @@ import (
 	"github.com/trogonengine/trogon/contracts/ui"
 )
 
-var shaper atomic.Pointer[ui.TextShaper]
-
-// SetShaper installs the text shaper, plugins/text/shape in the cmd
-// composition roots. gogpu/ui draws a rune at a time with Inter only, so
-// right-to-left text, combining marks and Indic scripts would be unjoined,
-// unordered or missing (decision 0021, U8). With no shaper installed every
-// string keeps the toolkit's text widgets.
-func SetShaper(s ui.TextShaper) {
-	if s == nil {
-		shaper.Store(nil)
-		return
-	}
-	shaper.Store(&s)
-}
-
-// needsShaping selects the shaped path. Everything else keeps the existing
-// text widgets and pixels.
-func needsShaping(s string) bool {
-	p := shaper.Load()
-	return p != nil && (*p).NeedsShaping(s)
+// Hosts can opt into shaping independently. A nil shaper keeps toolkit text.
+func needsShaping(sh ui.TextShaper, s string) bool {
+	return sh != nil && sh.NeedsShaping(s)
 }
 
 // shapedText draws one line laid out by the installed shaper. Right-to-left
@@ -50,8 +32,8 @@ type shapedText struct {
 
 // shapedLabel lays out s at size. A width of zero uses the shaped width.
 // Call it only when needsShaping(s) is true.
-func shapedLabel(s string, size float32, bold bool, fg widget.Color, width float32) *shapedText {
-	l := (*shaper.Load()).Layout(s, float64(size), bold)
+func shapedLabel(sh ui.TextShaper, s string, size float32, bold bool, fg widget.Color, width float32) *shapedText {
+	l := sh.Layout(s, float64(size), bold)
 	asc, desc, _, _ := l.Box()
 	t := &shapedText{line: l, fg: fg, width: width, height: float32(math.Ceil(max(asc+desc, float64(size)*1.2)))}
 	if width <= 0 {
@@ -63,8 +45,8 @@ func shapedLabel(s string, size float32, bold bool, fg widget.Color, width float
 
 // shapedField is the focused form of a text field: caret and anchor are
 // byte offsets on grapheme boundaries, as cmd/editor keeps them.
-func shapedField(s string, caret, anchor int, size float32, width float32, fg, selFg widget.Color) *shapedText {
-	t := shapedLabel(s, size, false, fg, width)
+func shapedField(sh ui.TextShaper, s string, caret, anchor int, size float32, width float32, fg, selFg widget.Color) *shapedText {
+	t := shapedLabel(sh, s, size, false, fg, width)
 	t.field, t.caret, t.anchor, t.selFg, t.selBg = true, caret, anchor, selFg, fg
 	return t
 }

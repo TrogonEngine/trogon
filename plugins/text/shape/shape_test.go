@@ -243,3 +243,21 @@ func TestRender(t *testing.T) {
 		t.Fatal("empty line")
 	}
 }
+
+func TestHostShaperIsolation(t *testing.T) {
+	var a, b Shaper
+	const sample = "Trogon שלום مرحبا"
+	before := a.Layout(sample, 21, false)
+	saved := a.families[0]
+	if saved == nil || b.families[0] != nil {
+		t.Fatal("font cache must be lazy and private")
+	}
+	b.Layout("ماء", 32, true)
+	if saved == b.families[0] || saved.faces[0] == b.families[0].faces[0] {
+		t.Fatal("two hosts share mutable faces")
+	}
+	again := a.Layout(sample, 21, false)
+	if a.families[0] != saved || before.Width() != again.Width() {
+		t.Fatal("cache was lost or changed by another host")
+	}
+}

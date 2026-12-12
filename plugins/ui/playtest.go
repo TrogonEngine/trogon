@@ -52,10 +52,10 @@ func (d chrome) lab(p ui.Editor, paint func(int, int, int, int, widget.Color, wi
 		d.mount(r, coal, cyan, edge)
 		if m.Prompt == "" {
 			d.label(x+12, r.Min.Y+9, w-24, "Describe a change to this entity…", 14, typeQuiet, coal, false)
-		} else if shaper.Load() == nil || m.Reviewing {
+		} else if p.Shaper == nil || m.Reviewing {
 			d.label(x+12, r.Min.Y+9, w-24, trimEditor(m.Prompt, max(1, (w-24)/8)), 14, typeBright, coal, false)
 		} else {
-			field := shapedField(m.Prompt, m.Caret, m.Anchor, 14, float32(w-24), widget.Hex(typeBright), widget.Hex(coal))
+			field := shapedField(p.Shaper, m.Prompt, m.Caret, m.Anchor, 14, float32(w-24), widget.Hex(typeBright), widget.Hex(coal))
 			paint(x+12, r.Min.Y+7, w-24, 25, widget.Hex(coal), primitives.HBox(field))
 		}
 	}
