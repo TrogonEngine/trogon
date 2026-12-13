@@ -25,6 +25,9 @@ func TestProjectModules(t *testing.T) {
 
 func TestPluginBoundaries(t *testing.T) {
 	for pkg, want := range map[string]bool{
+		"text/fonts":                false,
+		"text/fonts/sub":            true,
+		"text/fontsx":               true,
 		"core/world":                true,
 		"core/world/internal/chunk": true,
 		"core/worlds":               false,

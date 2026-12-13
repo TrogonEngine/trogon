@@ -37,6 +37,11 @@ func InProject(path, dir string) bool {
 	// Plugin rules follow the implementation, including helpers below
 	// the plugin root. The SDK reference scene, generators and commands
 	// stay outside this category when hosted alongside a plugin.
+	// The embedded typefaces moved from SDK assets/fonts to text/fonts.
+	// They are assets, not a plugin, and still belong to the project.
+	if mod == "text" && rel == "fonts" {
+		return false
+	}
 	if mod == "render" && Under(rel, "testscene") {
 		return false
 	}
