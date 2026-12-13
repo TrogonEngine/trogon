@@ -71,9 +71,11 @@ def collect(repo, commits, pulls):
         if pr["merged_at"] and pr["base"]["ref"] == "main":
             merged.setdefault(pr["merge_commit_sha"], []).append(pr)
     seen = set()
-    mainline = {sha for sha, _ in commits}
+    # Newest first. A rebase ends at a PR SHA we have already passed.
+    newer_merges = set()
     for sha, subject in commits:
         if sha in merged:
+            newer_merges.add(sha)
             for pr in sorted(merged[sha], key=lambda item: item["number"]):
                 number = int(pr["number"])
                 labels = {label["name"].lower() for label in pr["labels"]}
@@ -87,9 +89,10 @@ def collect(repo, commits, pulls):
         elif re.match(r"^(feat|fix|perf|revert|deps|chore\(deps\))(\([^)]+\))?!?:\s+", subject):
             # With rebase merges GitHub maps the PR to its last commit. Avoid
             # treating earlier commits from the same PR as direct pushes.
-            if any(p["merged_at"] and p["base"]["ref"] == "main"
-                   and p["merge_commit_sha"] in mainline
-                   for p in api_pages(repo, f"commits/{sha}/pulls?per_page=100")):
+            if newer_merges and any(
+                p["merged_at"] and p["base"]["ref"] == "main" and p["merge_commit_sha"] in newer_merges
+                for p in api_pages(repo, f"commits/{sha}/pulls?per_page=100")
+            ):
                 continue
             url = f"https://github.com/{repo}/commit/{sha}"
             section = category(subject, set())

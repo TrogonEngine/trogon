@@ -44,6 +44,12 @@ class Rules(unittest.TestCase):
         self.assertIn("/pull/1", changes["Fixed"][0])
         self.assertIn("/pull/3", changes["Added"][0])
 
+    def test_preview_unpushed_commit(self):
+        with patch.object(r, "api_pages") as api:
+            result = r.collect(SDK, [("new", "fix: local change"), ("a", "merge")], [pull()])
+        api.assert_not_called()
+        self.assertIn("Fixed", result)
+
     def test_rebase_and_direct(self):
         with patch.object(r, "api_pages", side_effect=[[pull()], [], []]):
             result = r.collect(SDK, [("a", "feat: last"), ("b", "fix: part of PR"),
