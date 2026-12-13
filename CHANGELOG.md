@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.0-alpha.7 - 2026-12-13
+
+### Added
+
+- feat: select scene anti-aliasing in SDK windows and headless captures ([#10](https://github.com/TrogonEngine/trogon/pull/10))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.0-alpha.6...v0.1.0-alpha.7)
+
 ## v0.1.0-alpha.6 - 2026-12-13
 
 ### Dependencies
