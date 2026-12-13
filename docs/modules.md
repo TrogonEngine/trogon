@@ -1,5 +1,7 @@
 # Working with the split modules
 
+See the [ownership map](repositories.md), [feature queue](roadmap.md) and [issue guide](../CONTRIBUTING.md) before planning a cross-repository change.
+
 The SDK pins a tested set of component revisions. Go resolves these in a standalone checkout. A workspace can override individual revisions while you edit multiple repositories.
 
 ```sh
