@@ -34,17 +34,17 @@ Run `go run ./tools/upstream` from the repository root. The check is local. Chan
 | U10 | M3.10 | planned | 2027-01-18 | - | - | - | - |
 | U12 | M3.10 | planned | 2027-01-18 | - | - | - | - |
 | U16 | M3.10 | planned | 2027-01-18 | - | - | - | - |
-| U11a | M4a.4 | planned | 2027-03-15 | - | - | - | - |
+| U11a | M4a.4 | carried | 2027-03-15 | 2026-12-12 | - | - | [Local carry](U11a-splitview.md) of [ui#275](https://github.com/gogpu/ui/issues/275) |
 | U14a | M4a.4 | planned | 2027-03-15 | - | - | - | - |
 | U6 | M4a.6 | planned | 2027-03-29 | - | - | - | - |
 | U19-editor | M4a.16 | planned | 2027-03-29 | - | - | - | - |
 | U20-restore | M4a.16 | planned | 2027-03-29 | - | - | - | - |
 | U10-editor | M4a.16 | planned | 2027-03-29 | - | - | - | - |
-| U13a | M4a.7 | filed | 2027-04-12 | 2026-12-12 | 2026-12-12 | 2026-12-12 | [Slider reproduction](U13a-slider.md), [CONTRIBUTING](https://github.com/gogpu/ui/blob/680fdff770e7/CONTRIBUTING.md), MIT, [ui#289](https://github.com/gogpu/ui/pull/289). [Text field focus loss](U13a-slider.md#text-field-focus-loss), [ui#291](https://github.com/gogpu/ui/pull/291). |
+| U13a | M4a.7 | filed | 2027-04-12 | 2026-12-12 | 2026-12-12 | 2026-12-12 | [Slider reproduction](U13a-slider.md), [CONTRIBUTING](https://github.com/gogpu/ui/blob/680fdff770e7/CONTRIBUTING.md), MIT, [ui#289](https://github.com/gogpu/ui/pull/289). [Text field focus loss](U13a-slider.md#text-field-focus-loss), [ui#291](https://github.com/gogpu/ui/pull/291). [Carried locally](U13a-slider.md#local-carry). |
 | U13b | M4a.7 | planned | 2027-04-12 | - | - | - | - |
-| U14b | M4a.7 | planned | 2027-04-12 | - | - | - | - |
-| U7a | M4a.7 | planned | 2027-04-12 | - | - | - | - |
-| U7b | M4a.7 | planned | 2027-04-12 | - | - | - | - |
+| U14b | M4a.7 | carried | 2027-04-12 | 2026-12-12 | - | - | [Local carry](U14b-textfield-undo.md) |
+| U7a | M4a.7 | carried | 2027-04-12 | 2026-12-12 | - | - | [Fork branch trogon/ime](U7a-textfield-ime.md) |
+| U7b | M4a.7 | carried | 2027-04-12 | 2026-12-12 | - | - | [Fork branch trogon/ime](U7b-text-input-v3.md) |
 | U15 | M4b.3 | planned | 2027-05-24 | - | - | - | - |
 | U13c | M4b.3 | planned | 2027-05-24 | - | - | - | - |
 | U11b | M4b.7 | planned | 2027-06-14 | - | - | - | - |

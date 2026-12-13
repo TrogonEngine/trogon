@@ -42,6 +42,10 @@ func NeedsShaping(s string) bool {
 			continue
 		}
 		switch {
+		case isCJK(r):
+			// Inter has no CJK glyphs; the shaper falls back to a system
+			// CJK font (cjk.go).
+			return true
 		case unicode.In(r, unicode.Mn, unicode.Me, unicode.Mc),
 			r == 0x061c, r == 0x200d, r == 0x200e, r == 0x200f,
 			r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069,
@@ -259,6 +263,9 @@ func loadFamilies() [2]*family {
 			latin = fonts.InterBold
 		}
 		out[i] = &family{faces: []*face{load(latin, 0), load(fonts.NotoSansArabic, w), load(fonts.NotoSansHebrew, w)}}
+		for _, cjk := range cjkFonts() {
+			out[i].faces = append(out[i].faces, load(cjk, 0))
+		}
 	}
 	return out
 }

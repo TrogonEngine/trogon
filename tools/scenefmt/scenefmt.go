@@ -34,6 +34,21 @@
 // are checked as JSON and written in canonical JSON form (keys sorted), as
 // world.ParseScene keeps them.
 //
+// With -merge scenefmt is git's merge driver for scene and prefab files
+// (blueprint §7, "Structural Merge"; see docs/scene-merge.md):
+//
+//	scenefmt -merge base ours theirs [-path name]
+//
+// It merges the three versions by entity and field and, when nothing
+// conflicts, writes the canonical result over ours and exits 0. On a
+// conflict ours is left as it was, every conflict is listed on stderr as
+// "<name>: conflict <JSON pointer>: <reason> (...)", and the exit status
+// is 1, so git marks the path unmerged; no conflict marker is ever
+// written. With -path the conflicts also go to name+".conflict.json"
+// (relative to the working directory, which git sets to the top of the
+// work tree) for the editor's conflict view. A file that does not parse
+// as a scene is not merged: ours stays and the exit status is 1.
+//
 // The exit status is 1 when a check fails and 2 on a usage or I/O error.
 package scenefmt
 
@@ -67,24 +82,39 @@ func Main(args []string, stdout, stderr io.Writer, extra ...world.ComponentType)
 	check := fl.Bool("check", false, "report files that are not canonical or repeat an identity; write nothing")
 	write := fl.Bool("w", false, "rewrite files that are not canonical")
 	exts := fl.String("ext", ".scene,.prefab", "comma-separated extensions of scene files, for directory arguments")
+	mergeMode := fl.Bool("merge", false, "git merge driver: merge base, ours and theirs structurally into ours")
+	mergePath := fl.String("path", "", "with -merge: the project-relative path of the merged file (git's %P)")
+	driverCheck := fl.Bool("check-driver", false, "report a clone whose .gitattributes names the merge driver that git config lacks")
 	fl.Usage = func() {
 		fmt.Fprintln(stderr, "usage: scenefmt [-check | -w] [-ext .scene,.prefab] path ...")
+		fmt.Fprintln(stderr, "       scenefmt -merge base ours theirs [-path name]")
+		fmt.Fprintln(stderr, "       scenefmt -check-driver [dir]")
 		fl.PrintDefaults()
 	}
 	if err := fl.Parse(args); err != nil {
 		return 2
 	}
-	if *check && *write {
-		fmt.Fprintln(stderr, "scenefmt: -check and -w exclude each other")
+	pos := fl.Args()
+	if *driverCheck {
+		if len(pos) > 1 {
+			fl.Usage()
+			return 2
+		}
+		return checkDriver(append(pos, ".")[0], stderr)
+	}
+	if *mergeMode && len(pos) > 3 {
+		// git's driver line puts -path %P after the three files.
+		if err := fl.Parse(pos[3:]); err != nil {
+			return 2
+		}
+		pos = append(pos[:3:3], fl.Args()...)
+	}
+	if *check && *write || *mergeMode && (*check || *write) {
+		fmt.Fprintln(stderr, "scenefmt: -check, -w and -merge exclude each other")
 		return 2
 	}
-	if fl.NArg() == 0 {
+	if len(pos) == 0 || *mergeMode && len(pos) != 3 {
 		fl.Usage()
-		return 2
-	}
-	files, err := collect(fl.Args(), strings.Split(*exts, ","))
-	if err != nil {
-		fmt.Fprintln(stderr, "scenefmt:", err)
 		return 2
 	}
 	types := world.NewTypes()
@@ -93,6 +123,14 @@ func Main(args []string, stdout, stderr io.Writer, extra ...world.ComponentType)
 			fmt.Fprintln(stderr, "scenefmt:", err)
 			return 2
 		}
+	}
+	if *mergeMode {
+		return mergeFiles(types, [3]string(pos), *mergePath, stderr)
+	}
+	files, err := collect(pos, strings.Split(*exts, ","))
+	if err != nil {
+		fmt.Fprintln(stderr, "scenefmt:", err)
+		return 2
 	}
 	f := formatter{types: types, ids: map[identity]string{}, scenes: map[string]string{}, out: stdout}
 	status := 0
@@ -333,10 +371,15 @@ func firstDiffLine(a, b []byte) int {
 // writeFileAtomic replaces the file p with data through a temporary file
 // in the same directory: write, sync, rename (retried, for an antivirus
 // holding the target), sync the directory (rule W6). A crash leaves the
-// old file or the new one, never a torn one. The file keeps its mode.
+// old file or the new one, never a torn one. The file keeps its mode; a
+// new file gets 0644.
 func writeFileAtomic(p string, data []byte) error {
+	perm := fs.FileMode(0o644)
 	fi, err := os.Stat(p)
-	if err != nil {
+	switch {
+	case err == nil:
+		perm = fi.Mode().Perm()
+	case !errors.Is(err, fs.ErrNotExist):
 		return err
 	}
 	dir := filepath.Dir(p)
@@ -346,7 +389,7 @@ func writeFileAtomic(p string, data []byte) error {
 	}
 	tmp := f.Name()
 	_, werr := f.Write(data)
-	merr := f.Chmod(fi.Mode().Perm())
+	merr := f.Chmod(perm)
 	if runtime.GOOS == "windows" {
 		merr = nil // Chmod on Windows only toggles read-only
 	}

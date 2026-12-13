@@ -28,13 +28,14 @@ type Mixer struct {
 	queue                 [Capacity]a.Command
 	read, write           atomic.Uint64
 	dropped, steals, gaps atomic.Uint64
+	mixed                 atomic.Int32
 	format                a.Format
 	listener              a.Pose
 	graph                 graph
 	gains                 [a.Buses]float32
 	voices                [MaxVoices]voice
 	limit                 int
-	paused                bool
+	paused, eager         bool
 	duck, alpha, fade     float32
 	frames, nextSteal     uint64
 }
@@ -63,7 +64,28 @@ func (m *Mixer) Submit(c a.Command) bool {
 	return true
 }
 func (m *Mixer) Dropped() uint64 { return m.dropped.Load() }
-func (m *Mixer) Steals() uint64  { return m.steals.Load() }
+
+// Mixed is the number of voices mixed in the latest Render.
+func (m *Mixer) Mixed() int { return int(m.mixed.Load()) }
+
+// Audible reports whether the voice id was mixed in the latest Render.
+// Call it from the goroutine that renders.
+func (m *Mixer) Audible(id uint32) bool {
+	for i := range m.voices {
+		v := &m.voices[i]
+		if v.Clip != nil && v.id == id {
+			return v.active && !v.stopping
+		}
+	}
+	return false
+}
+
+// SetStealHysteresis turns off the 3 dB margin and the half-second spacing
+// between steals when on is false. Offline checks use it to show that the
+// hysteresis is what keeps steals rare; call it before rendering.
+func (m *Mixer) SetStealHysteresis(on bool) { m.eager = !on }
+
+func (m *Mixer) Steals() uint64 { return m.steals.Load() }
 
 // Starvations counts distinct empty-buffer intervals for built-in streams
 // consumed by this mixer. It includes virtual cursors and excludes EOF.
@@ -248,6 +270,7 @@ func (m *Mixer) selectVoices() {
 			}
 		}
 		if best == nil {
+			m.mixed.Store(int32(active))
 			return
 		}
 		if active < m.limit {
@@ -255,14 +278,22 @@ func (m *Mixer) selectVoices() {
 			active++
 			continue
 		}
-		if m.frames < m.nextSteal || best.Priority < worst.Priority || best.Priority == worst.Priority && best.level <= worst.level*1.412538 {
+		margin := float32(1.412538)
+		if m.eager {
+			margin = 1
+		}
+		if !m.eager && m.frames < m.nextSteal || best.Priority < worst.Priority || best.Priority == worst.Priority && best.level <= worst.level*margin {
+			m.mixed.Store(int32(active))
 			return
 		}
 		worst.active = false
 		best.active = true
 		m.nextSteal = m.frames + uint64(m.format.Rate/2)
 		m.steals.Add(1)
-		return
+		if !m.eager {
+			m.mixed.Store(int32(active))
+			return
+		}
 	}
 }
 func (m *Mixer) next(v *voice, audible bool) (float32, float32) {
