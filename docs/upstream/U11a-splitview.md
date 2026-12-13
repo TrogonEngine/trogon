@@ -1,6 +1,6 @@
 # Split view divider drag (U11a, local carry)
 
-Status: carried on 2026-12-12 in the local clone `~/Documentos/TrogonEngine/ui`, branch `trogon/u11a-splitview-divider` (d5c2ecb), off gogpu/ui 680fdff. The workspace uses it through `go.work` and the branch `trogon/carry`. The single branches are not pushed and nothing is filed; the owner files it. Since 2026-12-12 it is also in [TrogonEngine/ui `trogon/ime`](https://github.com/TrogonEngine/ui/tree/7583fa3af324), the single pushed carry branch (this carry plus the U7a IME commit). trogon and waterworks pin that commit with a version-specific `replace github.com/gogpu/ui v0.1.56-0.20261211114805-680fdff770e7 => github.com/trogonengine/ui v0.0.0-20261212234130-7583fa3af324`, so a `./ui` line in `go.work` still wins. Later carries go on top of `trogon/ime`, and only that replace line is bumped. It fixes the existing issue [ui#275](https://github.com/gogpu/ui/issues/275), filed by another user, so a PR would reference that issue.
+TrogonEngine/ui carries this change (d5c2ecb). The [SDK module](../../go.mod) and Waterworks pin the combined fork revision. A local `./ui` checkout in `go.work` takes precedence. See [fork dependencies](../modules.md#fork-dependencies). It addresses [ui#275](https://github.com/gogpu/ui/issues/275).
 
 ## Problem
 

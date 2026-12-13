@@ -45,6 +45,14 @@ Both columns are relative to `github.com/trogonengine/`. Keep subpackage suffixe
 | `trogon/editor` | `editor` |
 | `trogon/core` | `core` |
 
-The engine schema lock lives in core. Game components keep their project lock and IDs. The scene format is unchanged. Include the device fork replacement from the SDK go.mod in applications using audio. Go ignores replacement directives in dependencies.
+The engine schema lock lives in core. Game components keep their project lock and IDs. The scene format is unchanged.
+
+## Fork dependencies
+
+The SDK and Waterworks use TrogonEngine revisions of audio, GoGPU, GoFFI, Naga, UI and wgpu. Imports retain their original paths so the graphics stack shares one set of Go types. The version-specific `replace` directives in [go.mod](../go.mod) select the fork commits. Go ignores replacements in dependencies, so each consuming main module must carry the relevant replacements itself.
+
+When changing a fork, update its direct consumers first. Refresh the same replacements in downstream modules, run `GOWORK=off go mod tidy`, then check the resolved versions with `GOWORK=off go list -m -f '{{if .Replace}}{{.Path}} => {{.Replace.Path}} {{.Replace.Version}}{{end}}' all`. A requirement change can stop a version-specific replacement from matching. Verify the six replacements in the SDK and game before running their standalone checks.
+
+To work on a fork locally, clone its TrogonEngine repository and add the checkout with `go work use`. Keep local paths out of the published application manifests.
 
 The core package uses the standard library. Its module also contains contracts and world storage. The plain playtest runner needs only the standard library. The [game adapter](https://github.com/TrogonEngine/waterworks/tree/main/cmd/internal/playtest) supplies gameplay parsing and simulation. The [proposal package](https://github.com/TrogonEngine/agents/tree/main/proposal) runs independently of the optional tagged agent server.

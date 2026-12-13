@@ -1,6 +1,6 @@
 # IME composition in textfield (U7a, local carry)
 
-Status: carried on 2026-12-12 as branch `trogon/ime` (7583fa3) of [TrogonEngine/ui](https://github.com/TrogonEngine/ui/tree/trogon/ime): one commit on `trogon/carry` f2daa14, so it also holds the U11a, U13a and U14b carries. `trogon/go.mod` and `waterworks/go.mod` pin it with `replace github.com/gogpu/ui v0.1.56-0.20261211114805-680fdff770e7 => github.com/trogonengine/ui v0.0.0-20261212234130-7583fa3af324`; in the workspace the `./ui` clone wins. Later ui carries go on top of this branch so one pin covers them. Nothing is filed upstream. The owner files it after the usual policy and licence check.
+TrogonEngine/ui carries this change (7583fa3). The [SDK module](../../go.mod) and Waterworks pin the combined fork revision. A local `./ui` checkout in `go.work` takes precedence. See [fork dependencies](../modules.md#fork-dependencies).
 
 ## Problem
 

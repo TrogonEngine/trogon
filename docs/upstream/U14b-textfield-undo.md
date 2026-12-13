@@ -1,6 +1,6 @@
 # Undo inside a focused text field (U14b, local carry)
 
-Status: carried on 2026-12-12 in the local clone `~/Documentos/TrogonEngine/ui`, branch `trogon/u14b-textfield-undo` (18c8d5e), off gogpu/ui 680fdff, and merged into `trogon/carry` with the U13a branches. The single branches are not pushed and nothing is filed; the owner files it after the usual policy and licence check. Since 2026-12-12 it is also in [TrogonEngine/ui `trogon/ime`](https://github.com/TrogonEngine/ui/tree/7583fa3af324), the single pushed carry branch (this carry plus the U7a IME commit). trogon and waterworks pin that commit with a version-specific `replace github.com/gogpu/ui v0.1.56-0.20261211114805-680fdff770e7 => github.com/trogonengine/ui v0.0.0-20261212234130-7583fa3af324`, so a `./ui` line in `go.work` still wins. Later carries go on top of `trogon/ime`, and only that replace line is bumped.
+TrogonEngine/ui carries this change (18c8d5e). The [SDK module](../../go.mod) and Waterworks pin the combined fork revision. A local `./ui` checkout in `go.work` takes precedence. See [fork dependencies](../modules.md#fork-dependencies).
 
 ## Problem
 

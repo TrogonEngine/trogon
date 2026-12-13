@@ -76,7 +76,7 @@ CGO_ENABLED=0 go run ./cmd/editor
 
 The standalone editor renders transform markers as cubes. For the full game scene, model requests and playtest lab, run the Waterworks editor. The [migration guide](docs/modules.md) maps the old imports to their new homes and explains how to develop across repositories.
 
-The engine has no dependency on the reference game. Keep the [audio fork](https://github.com/TrogonEngine/audio) replacement from [go.mod](go.mod) in consuming applications until the device changes are available upstream. Spatial mixing uses [audio3d](https://github.com/TrogonEngine/audio3d).
+The engine has no dependency on the reference game. Applications should copy the relevant [fork replacements](docs/modules.md#fork-dependencies) from [go.mod](go.mod) because Go only applies replacements from the main module or workspace. Spatial mixing uses [audio3d](https://github.com/TrogonEngine/audio3d).
 
 ## Checks
 

@@ -1,6 +1,6 @@
 # Wayland text-input-v3 (U7b, local carry)
 
-Status: carried on 2026-12-12 as branch `trogon/ime` (0b65157) of [TrogonEngine/gogpu](https://github.com/TrogonEngine/gogpu/tree/trogon/ime): one commit on `main` 7893937 (v0.56.0 plus 11 commits). `trogon/go.mod` and `waterworks/go.mod` pin it with `replace github.com/gogpu/gogpu v0.56.0 => github.com/trogonengine/gogpu v0.56.1-0.20261212234130-0b6515722c3d`; in the workspace the `./gogpu` clone wins. Nothing is filed upstream. The owner files it after the usual policy and licence check.
+TrogonEngine/gogpu carries this change (0b65157). The [SDK module](../../go.mod) and Waterworks pin the combined fork revision. A local `./gogpu` checkout in `go.work` takes precedence. See [fork dependencies](../modules.md#fork-dependencies).
 
 ## Problem
 
