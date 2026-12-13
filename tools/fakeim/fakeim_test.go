@@ -254,6 +254,8 @@ func TestRun(t *testing.T) {
 	if err := run(c, filepath.Join(dir, "missing", "log"), ""); err == nil {
 		t.Fatal("unwritable log accepted")
 	}
-	m := &im{}
-	m.control(filepath.Join(dir, "missing")) // returns
+	c2, _ := pair(t)
+	if err := run(c2, "", filepath.Join(dir, "missing")); err == nil {
+		t.Fatal("missing control FIFO accepted")
+	}
 }

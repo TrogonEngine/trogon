@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/trogonengine/core"
 )
 
 func run(ctx context.Context, c Command, l Limits) (Result, error) {
@@ -71,14 +73,22 @@ func run(ctx context.Context, c Command, l Limits) (Result, error) {
 	done := make(chan struct{})
 	var peak int64
 	watched := make(chan struct{})
-	go func() {
+	monitor := core.NewTaskGroup(ctx, "child", func(*core.TaskError) { k.kill(Canceled) })
+	if err := monitor.Go("watch", func(ctx context.Context) error {
 		defer close(watched)
 		peak = watch(ctx, pid, l, k, done)
-	}()
+		return nil
+	}); err != nil {
+		k.kill(Canceled)
+		cmd.Wait()
+		drained.Wait()
+		return Result{}, errors.Join(err, monitor.Shutdown(0))
+	}
 	cmd.Wait() // the status is read from ProcessState below
 	wall := time.Since(start)
 	close(done)
 	<-watched
+	watchErr := monitor.Shutdown(0)
 	// Kill what the child left in its group, so the pipes reach EOF. The
 	// group outlives its reaped leader while any member lives; with none
 	// left the kill finds nothing.
@@ -93,7 +103,7 @@ func run(ctx context.Context, c Command, l Limits) (Result, error) {
 	if ws.Signaled() {
 		r.Signal = ws.Signal().String()
 	}
-	return r, nil
+	return r, watchErr
 }
 
 // classify names why a child ended, given what the runner did to it.

@@ -6,7 +6,6 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
-	"sync"
 	"unicode"
 
 	"github.com/go-text/typesetting/font"
@@ -19,10 +18,6 @@ func isCJK(r rune) bool {
 		unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul)
 }
 
-// cjkProbes are the texts the CJK fallbacks must cover: Japanese with
-// Chinese, then Korean. One font may cover both.
-var cjkProbes = []string{"給水ポンプ水泵", "급수"}
-
 // cjkFonts returns system fonts for CJK text: one covering Han and kana and,
 // when that one lacks Hangul, one covering Hangul. TROGON_CJK_FONT names a
 // TrueType or OpenType file to use first; otherwise fontconfig lists the
@@ -30,9 +25,9 @@ var cjkProbes = []string{"給水ポンプ水泵", "급수"}
 // are skipped because the renderer reads single fonts. The fonts are not
 // embedded: CJK fonts are large, and an editor uses the ones the system has
 // (M4a.16).
-var cjkFonts = sync.OnceValue(func() [][]byte {
+func cjkFonts() [][]byte {
 	return findCJKFonts(os.Getenv("TROGON_CJK_FONT"), fontconfigList)
-})
+}
 
 // fontconfigList returns the font files fontconfig knows for a language.
 func fontconfigList(lang string) []string {
@@ -61,6 +56,7 @@ func findCJKFonts(override string, list func(lang string) []string) [][]byte {
 		}
 	}
 	var out [][]byte
+	cjkProbes := [...]string{"給水ポンプ水泵", "급수"}
 	covered := make([]bool, len(cjkProbes))
 	for _, path := range candidates {
 		ext := strings.ToLower(path[strings.LastIndexByte(path, '.')+1:])

@@ -136,11 +136,12 @@ func Prev(s string, i int) int {
 // The zero value is ready to use. Each host owns its font cache and
 // layout scratch space. Do not copy a Shaper after its first use.
 type Shaper struct {
-	mu       sync.Mutex
-	families [2]*family
-	shaper   shaping.HarfbuzzShaper
-	seg      shaping.Segmenter
-	para     bidi.Paragraph
+	mu         sync.Mutex
+	families   [2]*family
+	cjkChecked bool
+	shaper     shaping.HarfbuzzShaper
+	seg        shaping.Segmenter
+	para       bidi.Paragraph
 }
 
 func (*Shaper) NeedsShaping(s string) bool { return NeedsShaping(s) }
@@ -263,9 +264,6 @@ func loadFamilies() [2]*family {
 			latin = fonts.InterBold
 		}
 		out[i] = &family{faces: []*face{load(latin, 0), load(fonts.NotoSansArabic, w), load(fonts.NotoSansHebrew, w)}}
-		for _, cjk := range cjkFonts() {
-			out[i].faces = append(out[i].faces, load(cjk, 0))
-		}
 	}
 	return out
 }
@@ -282,6 +280,21 @@ func (sh *Shaper) layout(s string, size float64, bold bool) *Line {
 	defer sh.mu.Unlock()
 	if sh.families[0] == nil {
 		sh.families = loadFamilies()
+	}
+	// Discover fallback fonts once per shaper and only for CJK text.
+	if !sh.cjkChecked {
+		for _, r := range s {
+			if !isCJK(r) {
+				continue
+			}
+			for _, data := range cjkFonts() {
+				for _, family := range sh.families {
+					family.faces = append(family.faces, load(data, 0))
+				}
+			}
+			sh.cjkChecked = true
+			break
+		}
 	}
 	fam := sh.families[0]
 	if bold {

@@ -19,6 +19,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"log"
 	"net"
@@ -26,6 +27,9 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
+
+	"github.com/trogonengine/core"
 )
 
 const (
@@ -86,7 +90,21 @@ func run(c *conn, logPath, controlPath string) error {
 		return err
 	}
 	if controlPath != "" {
-		go m.control(controlPath)
+		// Keep a writer open between commands. A nonblocking FIFO lets
+		// Close interrupt the scanner when the compositor disconnects.
+		f, err := os.OpenFile(controlPath, os.O_RDWR|syscall.O_NONBLOCK, 0)
+		if err != nil {
+			return err
+		}
+		group := core.NewTaskGroup(context.Background(), "fakeim", nil)
+		defer group.Shutdown(0)
+		defer f.Close()
+		if err := group.Go("control", func(context.Context) error {
+			m.control(f)
+			return nil
+		}); err != nil {
+			return err
+		}
 	}
 	for {
 		msg, err := c.read()
@@ -186,21 +204,13 @@ func (m *im) handle(registry uint32, msg message) {
 	}
 }
 
-// control reads commands from the FIFO at path until the process ends.
-func (m *im) control(path string) {
-	for {
-		f, err := os.Open(path) // blocks until a writer opens it
-		if err != nil {
-			m.log("control: %v", err)
-			return
+// control reads commands until the FIFO is closed.
+func (m *im) control(f *os.File) {
+	s := bufio.NewScanner(f)
+	for s.Scan() {
+		if err := m.command(s.Text()); err != nil {
+			m.log("error %v", err)
 		}
-		s := bufio.NewScanner(f)
-		for s.Scan() {
-			if err := m.command(s.Text()); err != nil {
-				m.log("error %v", err)
-			}
-		}
-		f.Close()
 	}
 }
 
