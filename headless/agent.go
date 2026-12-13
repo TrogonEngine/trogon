@@ -137,7 +137,7 @@ func startAgentHost(o Options, cfg agentHostConfig) (host *agentHost, err error)
 		out = o.Logger.Handler()
 	}
 	o.Logger = slog.New(core.NewRedactHandler(slog.NewMultiHandler(out, logs.Handler())))
-	plugins := []core.Plugin{DevicePlugin(o), render.NewPlugin(render.Config{Logger: o.Logger})}
+	plugins := []core.Plugin{DevicePlugin(o), render.NewPlugin(render.Config{Logger: o.Logger, AntiAliasing: o.AntiAliasing})}
 	if src != nil {
 		plugins = append(plugins, worldplugin.New(), assets.NewPlugin(assets.Config{Source: src}),
 			scenerender.New(scenerender.Config{Width: uint32(o.Width), Height: uint32(o.Height)}))

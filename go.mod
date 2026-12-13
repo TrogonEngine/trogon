@@ -17,7 +17,7 @@ require (
 	github.com/trogonengine/navigation v0.0.0-20261213011710-baa024ec22e0
 	github.com/trogonengine/physics v0.0.0-20261213011710-1fd163b4c956
 	github.com/trogonengine/playtest v0.0.0-20261213010916-4f7a5c2a59da
-	github.com/trogonengine/render v0.0.0-20261213105658-0161d5bfcb4f
+	github.com/trogonengine/render v0.0.0-20261213172851-e0075dce7cce
 	github.com/trogonengine/text v0.1.0-alpha.3
 	golang.org/x/sys v0.47.0
 )

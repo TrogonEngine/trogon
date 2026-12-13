@@ -16,6 +16,13 @@ go run ./cmd/headless -backend software -out cubes.png
 go run ./cmd/window
 ```
 
+Both commands accept `-aa=auto`, `-aa=off`, `-aa=fxaa` and `-aa=msaa4x`.
+The window starts in Auto (FXAA without a preset). Headless captures default
+to Off so reference images stay reproducible. For programmatic captures use
+`headless.Options{AntiAliasing: render.AAFXAA}` alongside the backend and image
+size. Software rendering supports FXAA. MSAA 4× needs a multisample-capable
+GPU backend. See the [render settings](https://github.com/TrogonEngine/render#anti-aliasing).
+
 For a full game, clone [Waterworks](https://github.com/TrogonEngine/waterworks) and run `CGO_ENABLED=0 go run ./cmd/editor` there. Press Ctrl+G and choose **Run suite**. On Linux, the [missing fuse demo](https://github.com/TrogonEngine/waterworks/tree/main/examples/pumps) also works without a display.
 
 ## Build a game
