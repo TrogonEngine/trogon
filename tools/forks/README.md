@@ -9,8 +9,6 @@
 | [shader](https://github.com/TrogonEngine/shader) | [gogpu/naga](https://github.com/gogpu/naga) |
 | [goffi](https://github.com/TrogonEngine/goffi) | [go-webgpu/goffi](https://github.com/go-webgpu/goffi) |
 
-Keep each fork's original module path and use focused branches for upstream pull requests. The SDK selects all six forks with version-specific replacements in [go.mod](../../go.mod). Applications must copy the relevant replacements into their own `go.mod`. For example, `github.com/gogpu/naga` resolves to `github.com/trogonengine/shader`. Keep module paths lowercase. The independent [audio3d](https://github.com/TrogonEngine/audio3d) module is imported directly.
+Keep upstream imports. Copy the matching `replace` lines from the [SDK](../../go.mod) to your application. Import [audio3d](https://github.com/TrogonEngine/audio3d) directly.
 
-The historical [Metal callback patch](wgpu/patches/0001-metal-delete-block-pointer-entries.patch) was merged in [wgpu#475](https://github.com/gogpu/wgpu/pull/475). Check the targeted release with [patchstatus.sh](patchstatus.sh) before carrying a local patch. A result of UPSTREAM means the fix is already present. NEEDED requires review and CONFLICT requires reworking the patch against that release.
-
-Run checks locally. Before updating a pin, test the consumer with GOWORK=off and compare the game replays against the candidate revision.
+Before changing a pin, test with `GOWORK=off` and compare game replays. Check patches with [patchstatus.sh](patchstatus.sh). The [Metal fix](wgpu/patches/0001-metal-delete-block-pointer-entries.patch) landed in [wgpu#475](https://github.com/gogpu/wgpu/pull/475).

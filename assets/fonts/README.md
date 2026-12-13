@@ -1,6 +1,6 @@
 # Fonts
 
-Third-party fonts, all under the [SIL Open Font License 1.1](OFL.txt). The shaped text path in `plugins/text/shape` uses them as one fallback chain: Inter, then Noto Sans Arabic, then Noto Sans Hebrew. The rest of the UI still draws through gogpu/ui's own embedded Inter.
+[Shaped text](../../plugins/text/shape) falls back from Inter to Noto Sans Arabic, then Noto Sans Hebrew. All four fonts use [SIL OFL 1.1](OFL.txt).
 
 | File | Source | Version | SHA-256 |
 |---|---|---|---|
@@ -9,6 +9,4 @@ Third-party fonts, all under the [SIL Open Font License 1.1](OFL.txt). The shape
 | `NotoSansArabic.ttf` | Fedora 44 `google-noto-sans-arabic-vf-fonts-20251201-2`, `NotoSansArabic[wght].ttf` | 2.013 | `3fae4d7239d1faa55b234bda8091019a5251ff79df40d5e29367d84bed2a8138` |
 | `NotoSansHebrew.ttf` | Fedora 44 `google-noto-sans-hebrew-vf-fonts-20251201-2`, `NotoSansHebrew[wght].ttf` | 3.001 | `9d81d81ad592644487b03843da73a87b99cd28a2c4da4a096e1db8fbd14fda61` |
 
-The two Noto files are variable fonts. The shaper and the rasterizer both set `wght` to 400 or 700, because the Hebrew file's default instance is Light.
-
-The blueprint plans an `assets/LICENCES.json` listing every third-party file (§16.5). It does not exist yet; add these four files when it does.
+Set `wght` to 400 or 700 in both shaper and rasterizer. The Hebrew font defaults to Light.

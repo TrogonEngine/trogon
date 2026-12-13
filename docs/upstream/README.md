@@ -2,23 +2,13 @@
 
 Current milestone: M3
 
-M3.2 [X11 locked pointer at fractional scale](x11-scaled-lock.md) reproduced in the game and a standalone app. Filed with approval on 2026-12-12 as [gogpu#623](https://github.com/gogpu/gogpu/issues/623) after reviewing [CONTRIBUTING](https://github.com/gogpu/gogpu/blob/v0.56.0/CONTRIBUTING.md) and the MIT licence.
+Run `go run ./tools/upstream` locally. Dates are provisional. Draft a reproduction, record owner approval before filing, then log the policy, license and URL. Mark fork patches carried until verified upstream. Warnings grant no permission to file or change pins. End upstream issues and PRs with `Written with AI-assisted tools.`
 
-M3.2 [GNOME XWayland startup](gnome-xwayland.md) reproduced in two game launches and a standalone app. Filed with approval on 2026-12-12 as [gogpu#622](https://github.com/gogpu/gogpu/issues/622) after reviewing [CONTRIBUTING](https://github.com/gogpu/gogpu/blob/v0.56.0/CONTRIBUTING.md) and the MIT licence.
+## Reproductions
 
-The 0021 caret probe reproduced collapsed selections with RTL clusters. Filed 2026-12-12 with approval as [ui#286](https://github.com/gogpu/ui/issues/286) after checking the [contributing policy](https://github.com/gogpu/ui/blob/680fdff770e7/CONTRIBUTING.md), roadmap and MIT licence. [Draft fix ui#287](https://github.com/gogpu/ui/pull/287) on 2026-12-12 preserves logical advances for descending, mixed and shared clusters. Both canvas paths failed the new test before the fix. On Linux amd64 Go 1.25.8, the UI build, full CGO-free suite, focused race tests and golangci-lint 2.12.2 passed. In a temporary modfile using [2205b0d](https://github.com/TrogonEngine/ui/commit/2205b0d3443e78fb4a7e354b8bb58a69dc848f0d), the Noto Sans Arabic probe measured the first selection at 3.328125 px instead of zero and total width stayed 74.5625 px. Directional visual movement remains open. The God3 module pin is unchanged.
-
-M4a.7 and M4b.8 [shaped, bidirectional text](shaped-text.md) is carried locally in `plugins/text/shape` since 2026-12-12. Pins are unchanged. The note proposes four upstream steps after U8. Nothing has been filed, and filing needs approval.
-
-M4b.8 [window device BC reproduction](window-bc.md) on RTX 3070 Ti. Existing [gogpu PR 510](https://github.com/gogpu/gogpu/pull/510) covers the request.
-
-M4a.9 [window device without multi-draw indirect](window-multidraw.md), same cause, found 2026-12-12 on RTX 3070 Ti. The windowed game cannot cull store bottles by meshlet. [gogpu PR 510](https://github.com/gogpu/gogpu/pull/510) covers it. The note proposes asking for optional rather than required features. Nothing filed, and commenting needs approval.
-
-During M4a.8 the README example crashed on gogpu v0.56.0. [Minimal reproduction](start-animation.md), approved and filed 2026-12-11 as [gogpu#621](https://github.com/gogpu/gogpu/issues/621) after checking [CONTRIBUTING](https://github.com/gogpu/gogpu/blob/v0.56.0/CONTRIBUTING.md) and the MIT licence. Acquire the animation token on the first update until resolved.
-
-Roadmap and scope. These are provisional planning dates, assuming a 2026-12-14 start and five working days per week. Reforecast at M3.1 and each milestone opening. Dates refer to the first integration or investigation. Split follow-up work has its own row. Deferred work has no deadline.
-
-Run `go run ./tools/upstream` from the repository root. The check is local. Change planned to draft when a reproduction exists, then record owner approval before filing. At filing record the policy and licence reviewed, with the issue link, and change state to filed. Use carried for a fork patch and done after verifying the upstream release. A warning never authorizes filing or changing pins. Every upstream issue and PR ends with the single line `Written with AI-assisted tools.`
+- Approved GoGPU reports under [MIT and contribution rules](https://github.com/gogpu/gogpu/blob/v0.56.0/CONTRIBUTING.md). [Animation startup](start-animation.md) [#621](https://github.com/gogpu/gogpu/issues/621) on Dec 11, 2026. [XWayland](gnome-xwayland.md) [#622](https://github.com/gogpu/gogpu/issues/622) and [fractional pointer scale](x11-scaled-lock.md) [#623](https://github.com/gogpu/gogpu/issues/623) on Dec 12.
+- RTL caret selection [ui#286](https://github.com/gogpu/ui/issues/286) and [fix #287](https://github.com/gogpu/ui/pull/287), approved Dec 12 under [UI policy](https://github.com/gogpu/ui/blob/680fdff770e7/CONTRIBUTING.md) and MIT. [2205b0d](https://github.com/TrogonEngine/ui/commit/2205b0d3443e78fb4a7e354b8bb58a69dc848f0d) restored the first selection to 3.328125 px. Visual movement remains open. [Bidirectional text](shaped-text.md) stays local.
+- [BC textures](window-bc.md) and [multi-draw indirect](window-multidraw.md) on RTX 3070 Ti are covered by [gogpu#510](https://github.com/gogpu/gogpu/pull/510).
 
 | Item | Package | State | Need | Draft | Approved | Filed | Policy, licence and link |
 |---|---|---|---|---|---|---|---|
@@ -61,45 +51,15 @@ Run `go run ./tools/upstream` from the repository root. The check is local. Chan
 | U11c | Later | deferred | - | - | - | - | - |
 | U18 | Later | deferred | - | - | - | - | - |
 
-## S0 issues for gogpu/wgpu
+## wgpu reproductions
 
-Five issues found in the S0 spikes, written ready to paste into
-<https://github.com/gogpu/wgpu/issues/new>. Each file is one issue: the
-first line is the title, the rest is the body. Each report
-includes an inline reproduction.
-
-| File | Backend | Matters to god3 because |
-|---|---|---|
-| [1-metal-blockptr-leak.md](1-metal-blockptr-leak.md) | Metal | We carry the patch (`tools/forks/wgpu`) until upstream ships it |
-| [2-metal-default-limits.md](2-metal-default-limits.md) | Metal | Known failure in the feature matrix |
-| [3-metal-fragment-storage-buffer.md](3-metal-fragment-storage-buffer.md) | Metal | Renderer rule: storage bindings visible to vertex and fragment |
-| [4-vulkan-device-release.md](4-vulkan-device-release.md) | Vulkan | Forced device-loss recovery (M1) |
-| [5-leak-log-ignores-setlogger.md](5-leak-log-ignores-setlogger.md) | All | Log noise outside our logger |
-
-When one is filed, record its URL here. When a fix ships,
-`tools/forks/patchstatus.sh` reports the fork patch as UPSTREAM (issue 1),
-and the spike's feature matrix passes the test on Metal that it used to
-fail (issues 2 and 3).
+[Metal callback leak](1-metal-blockptr-leak.md) fixed in [#475](https://github.com/gogpu/wgpu/pull/475) · [Metal limits](2-metal-default-limits.md) · [Fragment storage](3-metal-fragment-storage-buffer.md) · [Device release](4-vulkan-device-release.md) · [Logging](5-leak-log-ignores-setlogger.md)
 
 ## Vulkan instance lifetime on Linux
 
-[wgpu#501](https://github.com/gogpu/wgpu/issues/501) was filed on 2026-12-12
-under the owner's permission to report reproduced issues. The public report
-includes only a standalone instance and adapter loop, the driver comparison
-and the AI disclosure. The pinned library has an
-[MIT licence](https://github.com/gogpu/wgpu/blob/v0.35.6/LICENSE) and
-[reporting guidelines](https://github.com/gogpu/wgpu/blob/v0.35.6/CONTRIBUTING.md).
+[wgpu#501](https://github.com/gogpu/wgpu/issues/501) filed with approval on 2026-12-12 under [MIT](https://github.com/gogpu/wgpu/blob/v0.35.6/LICENSE) and [reporting guidelines](https://github.com/gogpu/wgpu/blob/v0.35.6/CONTRIBUTING.md). With wgpu v0.35.6 on NVIDIA 620.85.02, adapter request 19 failed. Lavapipe passed all 32.
 
-On wgpu v0.35.6 and NVIDIA 620.85.02, the 19th RequestAdapter failed in
-the same process even after releasing every adapter and instance. The
-same binary completed all 32 cycles on lavapipe. Run Vulkan test groups
-in fresh processes to distinguish this failure from pixel mismatches.
-The cause remains open.
-
-On the RTX 3070 Ti, four comparisons still exceeded the tolerance after
-isolating processes. Both 9c92b39 and 50cd6ac gave the same counts and
-SSIM. The corresponding Vulkan tests passed on lavapipe. No threshold
-or reference image was changed.
+Run each group in a fresh process. Four RTX 3070 Ti mismatches persisted on both 9c92b39 and 50cd6ac. Lavapipe passed with the same thresholds.
 
 | Reference | Pixels over 8 (limit 36) | SSIM (minimum 0.990) |
 |---|---:|---:|
