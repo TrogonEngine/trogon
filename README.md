@@ -28,10 +28,10 @@ Run `GOWORK=off bash tools/check.sh -short` for integration checks.
 
 ## Native GPU roadmap
 
-Today Trogon uses [wgpu](https://github.com/TrogonEngine/wgpu). We plan to evolve that fork into `gpu`, with native device capabilities driving desktop rendering. WebGPU stays available for browsers.
+[platform](https://github.com/TrogonEngine/platform) handles windowing, input and presentation. [gpu](https://github.com/TrogonEngine/gpu) provides graphics and compute backends. The native API will target Vulkan first and keep WebGPU available for browsers.
 
-1. **Measure first.** Record [Waterworks](https://github.com/TrogonEngine/waterworks) draw counts and frame times. Then request the same optional features for windowed and headless devices and repeat the benchmark.
-2. **Prototype on Vulkan.** Keep scene passes in [render](https://github.com/TrogonEngine/render). Move device limits, memory and synchronization into `gpu`. Use [shader](https://github.com/TrogonEngine/shader) to compile WGSL to SPIR-V. Move [GoGPU](https://github.com/TrogonEngine/gogpu) window and input handling into `platform` so `gpu` can create the device.
+1. **Measure first.** Compare windowed and headless capabilities on the same adapter. Track draw counts and frame times in [Waterworks](https://github.com/TrogonEngine/waterworks).
+2. **Prototype on Vulkan.** Move window device creation from `platform` to `gpu` and expose memory and synchronization controls. Keep scene passes in [render](https://github.com/TrogonEngine/render) and compile WGSL to SPIR-V with [shader](https://github.com/TrogonEngine/shader).
 3. **Verify and expand.** Verify that culling preserves every pixel. Compare draw counts and require no regression in p99 frame time on the same route. Then bring the API to Direct3D 12 and Metal. Keep software rendering and headless tests.
 
 [Module guide](docs/modules.md) · [Playtest lab](docs/playtest-lab.md) · [Roadmap](docs/roadmap.md) · [Plano em português](docs/authoring.pt-BR.md)
