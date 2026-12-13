@@ -64,9 +64,11 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      pull-requests: read
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
         with:
@@ -79,7 +81,7 @@ jobs:
           bash packaging/plugins.sh update
           test "$(git diff --binary -- go.mod go.sum | sha256sum | cut -d' ' -f1)" = "$EXPECTED"
           git add go.mod go.sum
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Update compatible Trogon plugin versions"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "chore(deps): update compatible Trogon plugin versions"
       - name: Publish only if main still points to the tested base
         env:
           GH_TOKEN: ${{ github.token }}
@@ -87,3 +89,7 @@ jobs:
           gh auth setup-git
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
           git push origin HEAD:refs/heads/main
+      # Token-authored pushes do not start another push workflow.
+      - uses: ./.github/actions/release
+        with:
+          token: ${{ github.token }}
