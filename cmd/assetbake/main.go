@@ -12,7 +12,7 @@ import (
 	"os"
 
 	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/trogon/plugins/audio"
+	audio "github.com/trogonengine/mixer"
 )
 
 func main() {

@@ -24,7 +24,7 @@ func InProject(path, dir string) bool {
 	}
 	mod, rel, _ := strings.Cut(strings.TrimPrefix(path, Org), "/")
 	switch mod {
-	case "trogon", "waterworks", "core", "assets", "render", "physics", "animation", "navigation", "editor", "agents", "playtest":
+	case "trogon", "waterworks", "core", "assets", "render", "physics", "animation", "navigation", "editor", "agents", "playtest", "mixer", "diagnostics", "effects", "text":
 	default:
 		return false
 	}
@@ -37,11 +37,16 @@ func InProject(path, dir string) bool {
 	// Plugin rules follow the implementation, including helpers below
 	// the plugin root. The SDK reference scene, generators and commands
 	// stay outside this category when hosted alongside a plugin.
+	// The embedded typefaces moved from SDK assets/fonts to text/fonts.
+	// They are assets, not a plugin, and still belong to the project.
+	if mod == "text" && rel == "fonts" {
+		return false
+	}
 	if mod == "render" && Under(rel, "testscene") {
 		return false
 	}
 	switch mod {
-	case "assets", "render", "physics", "animation", "navigation":
+	case "assets", "render", "physics", "animation", "navigation", "mixer", "diagnostics", "effects", "text":
 		return !Under(rel, "tools") && !Under(rel, "cmd")
 	case "core":
 		return Under(rel, "world")

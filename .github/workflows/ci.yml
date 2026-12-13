@@ -2,6 +2,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -30,7 +31,26 @@ jobs:
         with:
           go-version: '1.27.1'
           cache: false
+      - run: python3 -B -m unittest discover -s .github/actions/release
+      - run: bash packaging/test-plugins.sh
       - run: bash tools/check.sh -short
       - run: git diff --exit-code -- go.mod go.sum
       - name: Verify SDK command bundles in temporary directories
         run: bash packaging/test-sdk-tools.sh
+
+  release:
+    needs: check
+    if: github.repository == 'TrogonEngine/trogon' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/release
+        with:
+          token: ${{ github.token }}

@@ -1,0 +1,65 @@
+# Independent plugin versions
+
+The SDK tests a set of exact pins in [go.mod](../go.mod). Mixer, Diagnostics, Effects and Text have independent SemVer tags. One plugin can ship a new build while the others stay on their current versions. The SDK's own [VERSION](../VERSION) names its release line. The Git tag identifies the published commit. Later changes on main never modify that tag.
+
+```sh
+bash packaging/plugins.sh matrix
+bash packaging/plugins.sh check
+```
+
+The JSON matrix includes the SDK version, Go toolchain, Trogon module pins and fork replacements. The tool bundle carries the same matrix alongside its Git build information. In a game, run `GOWORK=off go list -m all` to see the actual module graph. Copy the appropriate [fork replacements](modules.md#fork-dependencies) into the game's main module.
+
+## Update policy
+
+[Update plugin versions](../.github/workflows/plugins.yml) checks the four plugins daily at 06:23 UTC. Run it manually with **Apply** off to preview a change. It can take time for a new tag to appear on the Go proxy.
+
+| Current pin | Eligible automatic changes |
+| --- | --- |
+| `v0.1.0-alpha.1` | Later alphas for 0.1.0 or the final 0.1.0 release |
+| `v0.3.2` | Later stable patches in 0.3 |
+| `v1.2.3` | Later stable minor or patch releases within v1 |
+
+The resolver skips pseudo-versions, downgrades, excluded versions, other prerelease channels and new major versions. The Go module path must match the major version. New requirements, indirect upgrades, toolchain changes and fork changes need a separate review. Plugins cannot replace the SDK's pins. A failed check leaves main unchanged.
+
+The read-only job tests the complete candidate, cross-builds and packages the SDK. A separate job resolves the versions again on the original SDK commit. It accepts only the same patch to `go.mod` and `go.sum`, and pushes only while main is still at that base. A successful pin update then runs the SDK release action directly. Game checkouts and Waterworks stay untouched.
+
+To inspect a proposed update locally, start with a clean checkout.
+
+```sh
+bash packaging/plugins.sh update
+git diff -- go.mod go.sum
+GOWORK=off bash tools/check.sh -short
+```
+
+## Automatic releases
+
+Each repository releases independently. A green main CI runs the [release action](../.github/actions/release) in a fresh checkout. The plugins pin that action to an SDK commit. Pull request builds and tag builds cannot publish. This follows [Release Drafter](https://github.com/release-drafter/release-drafter)'s PR categories and version rules, with a tracked changelog and a Git transaction for Go tags.
+
+The action matches merged PRs against first-parent commits since the previous tag. Use a clear PR title. Add labels or use a conventional title to choose the section. A plain PR title still appears under Changed. Use `skip-changelog` or `skip-release` to omit an internal PR. Direct pushes qualify only with `feat:`, `fix:`, `perf:`, `revert:`, `deps:` or `chore(deps):` prefixes. Scopes and a breaking `!` are supported. An empty selection leaves the version alone.
+
+| Change | Label examples | Stable release |
+| --- | --- | --- |
+| Breaking changes | `breaking`, `semver:major` | Minor for v0. From v1, stop for Go module path review. |
+| Added | `feature`, `enhancement`, `semver:minor` | Minor |
+| Fixed, Performance, Dependencies or Changed | `bug`, `performance`, `dependencies`, `semver:patch` | Patch |
+
+The highest impact wins. During alpha, beta or rc, only the numeric suffix advances. For example, Mixer can go from `v0.1.0-alpha.1` to `v0.1.0-alpha.2` while Text stays on alpha.1. Promotion to another channel or stable requires an explicit release decision. Keep VERSION, the first changelog entry and the matching tags together for manual promotions.
+
+After tests, the bot updates only VERSION and CHANGELOG.md and pushes main and the annotated tag atomically. The SDK includes `tools/lint/vX.Y.Z` in that same push. A stale run yields to the newer main build. The bot publishes the same notes to GitHub Releases and marks previews as prereleases. [GitHub token pushes](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) do not recursively start CI.
+
+### Preview and recovery
+
+From a clean, full SDK clone with GitHub CLI authenticated, preview without writing anything.
+
+```sh
+GITHUB_REPOSITORY=TrogonEngine/trogon python3 -I .github/actions/release/release.py
+python3 -B -m unittest discover -s .github/actions/release
+```
+
+For a plugin, run the same script by absolute path from the plugin checkout and set GITHUB_REPOSITORY to its name, for example `TrogonEngine/text`.
+
+If GitHub Releases was unavailable after the push, dispatch **CI** on current main. It repairs the missing release from the changelog before processing new changes. Verify the resulting tag from a clean consumer with `GOWORK=off go mod download -json github.com/trogonengine/mixer@v0.1.0-alpha.1`, substituting your module and version.
+
+To undo a bad SDK update, revert the pin change, add a Go `exclude` for that version, tidy and run the suite. Publish a fresh correction and keep existing tags immutable.
+
+Module versions do not change saved games or scene, prefab and journal formats. The pre-1.0 [format rules](../AGENTS.md) still apply.

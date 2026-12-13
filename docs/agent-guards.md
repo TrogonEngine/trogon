@@ -37,7 +37,7 @@ build tags, and allows each import only if it is one of these:
 - **A package of the waterworks module.**
 - **A package of a module on `gameModules`.** That is `github.com/go-gl/mathgl`
   and the engine modules `core`, `animation`, `physics`, `navigation` and
-  `assets`. `editor` and `trogon` are allowed in `_test.go` files only,
+  `assets`. `editor`, `mixer` and `text` are allowed in `_test.go` files only,
   because game code reaches plugins through the contracts.
 - **An entry of `gameImportExceptions`**, which names one file and one import
   and gives the reason. Today there are two, both in tests:

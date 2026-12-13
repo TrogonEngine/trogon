@@ -372,7 +372,19 @@ func loadModulePackages(t *testing.T) []archPackage {
 		}
 
 		p := archPackage{Path: architecturePath(lp.ImportPath), CgoUses: slices.Clone(lp.CgoFiles)}
-		imports := slices.Concat(lp.Imports, lp.TestImports, lp.XTestImports)
+		imports := slices.Concat(lp.Imports, lp.TestImports)
+		// The external null-device suite is a mixer integration test. Check
+		// its imports at the mixer root. Implementation files, internal
+		// tests and excluded files keep the stricter device boundary.
+		if lp.ImportPath == "github.com/trogonengine/mixer/null" {
+			suite := archPackage{Path: architecturePath("github.com/trogonengine/mixer")}
+			for _, path := range lp.XTestImports {
+				suite.Imports = append(suite.Imports, architecturePath(path))
+			}
+			pkgs = append(pkgs, suite)
+		} else {
+			imports = append(imports, lp.XTestImports...)
+		}
 		for _, f := range slices.Concat(lp.GoFiles, lp.CgoFiles, lp.TestGoFiles, lp.XTestGoFiles, lp.IgnoredGoFiles) {
 			name := filepath.Join(lp.Dir, f)
 			imps, hasInit, err := scanFile(name)

@@ -10,6 +10,11 @@ import (
 )
 
 var components = []string{
+	"github.com/trogonengine/mixer",
+	"github.com/trogonengine/diagnostics",
+	"github.com/trogonengine/effects",
+	"github.com/trogonengine/text",
+
 	"github.com/trogonengine/core",
 	"github.com/trogonengine/physics",
 	"github.com/trogonengine/navigation",
@@ -57,6 +62,11 @@ func architecturePath(p string) string {
 		{"github.com/trogonengine/editor/cmd", "cmd/studio"},
 		{"github.com/trogonengine/editor", "editor"},
 		{"github.com/trogonengine/core", "core"},
+		{"github.com/trogonengine/mixer", "plugins/audio"},
+		{"github.com/trogonengine/diagnostics", "plugins/diag"},
+		{"github.com/trogonengine/effects", "plugins/particles"},
+		{"github.com/trogonengine/text/fonts", "assets/fonts"},
+		{"github.com/trogonengine/text", "plugins/text"},
 
 		{"github.com/trogonengine/agents", "cmd/agents"},
 		{"github.com/trogonengine/playtest", "editor/playtest"},

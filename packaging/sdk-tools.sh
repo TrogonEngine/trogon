@@ -15,15 +15,15 @@ scratch() {
   trap 'rm -rf -- "$tmp"' EXIT
 }
 
-# Hash the same three names in the same order on both paths. Never take a
+# Hash the same four names in the same order on both paths. Never take a
 # filename from a downloaded checksum list or execute a file to verify it.
-checksums() { (cd "$1" && sha256sum assetbake scenefmt build-info.txt); }
+checksums() { (cd "$1" && sha256sum assetbake scenefmt build-info.txt versions.json); }
 digest() { sha256sum < "$1" | cut -d' ' -f1; }
 verify() {
   local dir="$store/$1"
   [[ $1 =~ ^[0-9a-f]{64}$ ]] || die "invalid package ID"
   [[ -d $dir && ! -L $dir && -x $dir/assetbake && -x $dir/scenefmt ]] || die "missing package or executable"
-  for file in SHA256SUMS assetbake scenefmt build-info.txt; do
+  for file in SHA256SUMS assetbake scenefmt build-info.txt versions.json; do
     [[ -f $dir/$file && ! -L $dir/$file ]] || die "invalid package file: $file"
   done
   [[ $(digest "$dir/SHA256SUMS") == "$1" ]] || die "wrong package ID"
@@ -58,6 +58,7 @@ export GOOS=linux GOARCH=amd64 GOAMD64=v1
 [[ $(go env GOVERSION) == "$(awk '$1=="toolchain" {print $2}' go.mod)" ]] || die "use the Go toolchain in go.mod"
 out="$tmp/package"
 mkdir "$out"
+bash packaging/plugins.sh matrix > "$out/versions.json"
 go build -mod=readonly -trimpath -buildvcs=true -o "$out/" ./cmd/assetbake ./cmd/scenefmt
 (
   cd "$out"
