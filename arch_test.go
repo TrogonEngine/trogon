@@ -158,6 +158,9 @@ func TestArchitectureRulesCatchViolations(t *testing.T) {
 			"contracts/ may import only"},
 		{"contracts imports a plugin", archPackage{Path: m("contracts/gfx"), Imports: []string{m("plugins/render")}},
 			"contracts/ may import only"},
+		{"GPU feature policy imports types", archPackage{Path: m("internal/gpupolicy"), Imports: []string{"github.com/gogpu/gputypes"}}, ""},
+		{"GPU feature policy imports a plugin", archPackage{Path: m("internal/gpupolicy"), Imports: []string{m("plugins/window")}}, "GPU feature policy may import only"},
+		{"GPU feature policy imports a driver", archPackage{Path: m("internal/gpupolicy"), Imports: []string{"github.com/gogpu/wgpu"}}, "GPU feature policy may import only"},
 		{"plugin imports contracts", archPackage{Path: m("plugins/render/wgpu"), Imports: []string{m("contracts/gfx"), m("core")}}, ""},
 		{"plugin's external test imports the plugin", archPackage{Path: m("plugins/render"), Imports: []string{m("plugins/render")}}, ""},
 		{"plugin imports own subpackage", archPackage{Path: m("plugins/render/wgpu"), Imports: []string{m("plugins/render/wgpu/shaders")}}, ""},
@@ -273,6 +276,10 @@ func checkArchitecture(pkgs []archPackage) []string {
 				continue
 			}
 			switch {
+			case rel == "internal/gpupolicy":
+				if imp != "github.com/gogpu/gputypes" {
+					out = append(out, p.Path+": imports "+imp+"; GPU feature policy may import only github.com/gogpu/gputypes")
+				}
 			case under(rel, "core"):
 				if !isStdlib(imp) && !under(imp, modulePath+"/core") {
 					out = append(out, p.Path+": imports "+imp+"; core/ may import only the standard library")
