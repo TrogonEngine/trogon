@@ -12,7 +12,7 @@ require (
 	github.com/jfreymuth/oggvorbis v1.0.6
 	github.com/trogonengine/agents v0.0.0-20261213023932-24c090ce2b99
 	github.com/trogonengine/animation v0.0.0-20261213011710-31412a19754f
-	github.com/trogonengine/assets v0.0.0-20261213011710-7b216578c1b8
+	github.com/trogonengine/assets v0.0.0-20261213031254-d59ef9b8f239
 	github.com/trogonengine/audio3d v0.0.0-20261212181327-a01e734bf0cc
 	github.com/trogonengine/core v0.0.0-20261213010916-26ec47ad9a0d
 	github.com/trogonengine/editor v0.0.0-20261213023808-dc21b0b2b128
