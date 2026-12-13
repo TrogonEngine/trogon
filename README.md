@@ -4,7 +4,7 @@
 
 Trogon is a modular Go engine for 3D and 2D games. Edit a scene in [Studio](https://github.com/TrogonEngine/editor), replay a route and find the first tick where the result changes.
 
-Check the [release policy](docs/versions.md) or run `bash packaging/plugins.sh matrix` to see the component versions selected by this checkout.
+Read the [changelog](CHANGELOG.md) and [release policy](docs/versions.md) or run `bash packaging/plugins.sh matrix` to see the component versions selected by this checkout.
 
 ## Run a demo
 

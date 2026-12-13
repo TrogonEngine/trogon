@@ -1,0 +1,16 @@
+name: Trogon release
+description: Publish the tested main revision, its PR changelog and matching Go tags.
+inputs:
+  token:
+    description: Repository token with contents write and pull requests read
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Prepare release and publish atomically
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        gh auth setup-git
+        python3 -I "$GITHUB_ACTION_PATH/release.py" --publish

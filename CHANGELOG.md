@@ -1,0 +1,10 @@
+# Changelog
+
+## v0.1.0-alpha.1 - 2026-12-13
+
+- Split Mixer, Diagnostics, Effects and Text into independently tagged modules and test compatible updates daily.
+- Package the SDK tools with a machine-readable version matrix.
+- Add Switchyard, the Ridgeline example and Linux tool bundles ([#2](https://github.com/TrogonEngine/trogon/pull/2)).
+- Align SDK dependencies and supervise input and child tasks ([#1](https://github.com/TrogonEngine/trogon/pull/1)).
+- Point modules at the renamed Shader fork ([#3](https://github.com/TrogonEngine/trogon/pull/3)).
+- Document the native GPU roadmap and simplify the SDK guides ([#4](https://github.com/TrogonEngine/trogon/pull/4)).
