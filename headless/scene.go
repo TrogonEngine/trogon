@@ -20,7 +20,10 @@ import (
 
 // Options select what to render.
 type Options struct {
-	VRAMBudget uint64
+	// AntiAliasing selects the scene filter before prewarming. The zero
+	// value keeps the render module's original sampling for captures.
+	AntiAliasing render.AntiAliasing
+	VRAMBudget   uint64
 	// Build overrides the named scene, for project-specific content.
 	Build Scene
 	// WorldAssets enables the world plugins with these baked assets.
@@ -97,7 +100,7 @@ func RenderScene(o Options) (*Result, error) {
 			return nil, err
 		}
 	}
-	plugins := []core.Plugin{DevicePlugin(o), render.NewPlugin(render.Config{VRAMBudget: o.VRAMBudget, Logger: o.Logger, NoOcclusionCulling: o.NoOcclusion,
+	plugins := []core.Plugin{DevicePlugin(o), render.NewPlugin(render.Config{AntiAliasing: o.AntiAliasing, VRAMBudget: o.VRAMBudget, Logger: o.Logger, NoOcclusionCulling: o.NoOcclusion,
 		TargetBucket: o.TargetBucket, ShadowSize: o.ShadowSize})}
 	if o.Scene == "world" || o.WorldAssets != nil {
 		more, err := WorldPlugins(o)

@@ -14,6 +14,8 @@ import (
 
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/render"
+	"github.com/trogonengine/trogon/internal/renderflags"
 )
 
 // Run executes the standard headless command without any project extensions.
@@ -47,11 +49,16 @@ func (cmd Command) Run(args []string) error {
 	if cmd.AddFlags != nil {
 		prepare = cmd.AddFlags(fs)
 	}
+	// Projects that bind their own -aa control their own sampling policy.
+	var aa render.AntiAliasing
+	if fs.Lookup("aa") == nil {
+		renderflags.AntiAliasing(fs, &aa)
+	}
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	o := Options{VRAMBudget: uint64(*budget) << 20, Build: cmd.Scenes[*sceneName], Backend: gfx.Backend(*backend), Width: *width, Height: *height,
-		Debug: *debug, Scene: *sceneName, Frames: *frames, NoOcclusion: *noOcc}
+		AntiAliasing: aa, Debug: *debug, Scene: *sceneName, Frames: *frames, NoOcclusion: *noOcc}
 	if prepare != nil {
 		if handled, err := prepare(&o); handled || err != nil {
 			return err

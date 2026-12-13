@@ -43,12 +43,15 @@ import (
 	"github.com/trogonengine/render/wgpu"
 	"github.com/trogonengine/render/window"
 	"github.com/trogonengine/trogon/cmd/internal/walk"
+	"github.com/trogonengine/trogon/internal/renderflags"
 )
 
 // gogpu runs its loop on the main OS thread; macOS requires it.
 func init() { runtime.LockOSThread() }
 
 func main() {
+	aa := render.AAAuto
+	renderflags.AntiAliasing(flag.CommandLine, &aa)
 	seconds := flag.Float64("seconds", 0, "quit after this many seconds (0: run until closed)")
 	ci := flag.Bool("ci", false, "run the scripted check and print evidence")
 	play := flag.Bool("walk", false, "walk a character round the scene: WASD, Space, Shift, mouse")
@@ -82,7 +85,7 @@ func main() {
 		wc.Blocklist = []gfx.DriverRule{{Adapter: *block, Reason: "blocked with -block"}}
 	}
 	win := window.New(wc)
-	rp := render.NewPlugin(render.Config{Logger: log})
+	rp := render.NewPlugin(render.Config{Logger: log, AntiAliasing: aa})
 	src := assets.NewMemSource()
 	for _, b := range testscene.Assets() {
 		if err := src.Put(b); err != nil {
