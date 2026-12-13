@@ -24,6 +24,20 @@ const org = "github.com/trogonengine/"
 
 var plugins = []string{org + "diagnostics", org + "effects", org + "mixer", org + "text"}
 
+// The SDK's other modules follow the same update policy once go.mod names a
+// release. A direct pseudo-version or an indirect requirement stays as it is.
+var modules = []string{
+	org + "agents", org + "animation", org + "assets", org + "core", org + "editor",
+	org + "navigation", org + "physics", org + "playtest", org + "render",
+}
+
+var tracked = slices.Concat(plugins, modules)
+
+func follows(r *modfile.Require) bool {
+	return slices.Contains(plugins, r.Mod.Path) ||
+		slices.Contains(modules, r.Mod.Path) && !r.Indirect && release(r.Mod.Version)
+}
+
 type pin struct {
 	Path     string `json:"path"`
 	Version  string `json:"version"`
@@ -141,8 +155,8 @@ func readModule(name string) (*modfile.File, error) {
 		}
 	}
 	for _, r := range f.Replace {
-		if r.Old.Version == "" || r.New.Version == "" || slices.Contains(plugins, r.Old.Path) || slices.Contains(plugins, r.New.Path) {
-			return nil, fmt.Errorf("%s: only version-specific replacements outside the plugins are allowed: %s => %s", name, r.Old, r.New)
+		if r.Old.Version == "" || r.New.Version == "" || slices.Contains(tracked, r.Old.Path) || slices.Contains(tracked, r.New.Path) {
+			return nil, fmt.Errorf("%s: only version-specific replacements outside the Trogon modules are allowed: %s => %s", name, r.Old, r.New)
 		}
 	}
 	return f, nil
@@ -179,7 +193,7 @@ func checkBase(name string, current *modfile.File) error {
 	// Replay only permitted edits. Comparing the complete result also covers
 	// indirect dependencies, tools, exclusions and replacement directives.
 	for _, old := range base.Require {
-		if !slices.Contains(plugins, old.Mod.Path) {
+		if !follows(old) {
 			continue
 		}
 		for _, r := range current.Require {
@@ -227,7 +241,7 @@ func upgrade(name, base string, f *modfile.File, discover func(string) ([]string
 	changed := false
 	for _, r := range f.Require {
 		path, from := r.Mod.Path, r.Mod.Version
-		if !slices.Contains(plugins, path) {
+		if !follows(r) {
 			continue
 		}
 		versions, err := discover(path)

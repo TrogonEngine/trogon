@@ -262,3 +262,30 @@ func TestConcurrentEdit(t *testing.T) {
 		t.Fatalf("concurrent go.mod edit lost: %v", err)
 	}
 }
+
+func TestModulesFollowReleasePins(t *testing.T) {
+	root := fixture(t)
+	mod := strings.Replace(sdkMod, "require (", "require (\n\t"+org+"render v0.1.0-alpha.1\n\t"+org+"physics v0.0.0-20261213011710-1fd163b4c956", 1)
+	write(t, filepath.Join(root, "go.mod"), mod)
+	base := filepath.Join(root, "before.mod")
+	write(t, base, mod)
+	discover := func(path string) ([]string, error) {
+		if path == org+"render" {
+			return []string{"v0.1.0-alpha.1", "v0.1.0-alpha.2", "v0.1.0-beta.1"}, nil
+		}
+		if strings.HasSuffix(path, "/physics") || strings.HasSuffix(path, "/core") {
+			t.Fatalf("unexpected discovery for %s", path)
+		}
+		return nil, nil
+	}
+	if err := run([]string{"-root", root, "-update", "-check-base", base}, io.Discard, discover); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := contents(t, root), strings.Replace(mod, "render v0.1.0-alpha.1", "render v0.1.0-alpha.2", 1); got != want {
+		t.Fatalf("unexpected go.mod after upgrade:\n%s", got)
+	}
+	write(t, filepath.Join(root, "go.mod"), strings.Replace(mod, "physics v0.0.0-20261213011710-1fd163b4c956", "physics v0.1.0-alpha.1", 1))
+	if err := run([]string{"-root", root, "-check-base", base}, io.Discard, nil); err == nil {
+		t.Fatal("a pseudo-version pin changed without review")
+	}
+}

@@ -36,7 +36,7 @@ go mod verify -modfile="$tmp/go.mod"
 # Only entries added or removed with a changed pin are permitted.
 awk '
   FILENAME == ARGV[1] || FILENAME == ARGV[2] {
-    if ($1 ~ /^github\.com\/trogonengine\/(diagnostics|effects|mixer|text)$/) {
+    if ($1 ~ /^github\.com\/trogonengine\/(agents|animation|assets|core|diagnostics|editor|effects|mixer|navigation|physics|playtest|render|text)$/) {
       if (FILENAME == ARGV[1]) old[$1]=$2; else new[$1]=$2
     }
     next

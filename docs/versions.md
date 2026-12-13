@@ -1,6 +1,6 @@
 # Independent plugin versions
 
-The SDK tests a set of exact pins in [go.mod](../go.mod). Mixer, Diagnostics, Effects and Text have independent SemVer tags. One plugin can ship a new build while the others stay on their current versions. The SDK's own [VERSION](../VERSION) names its release line. The Git tag identifies the published commit. Later changes on main never modify that tag.
+The SDK tests a set of exact pins in [go.mod](../go.mod). Every Trogon module has independent SemVer tags: the Mixer, Diagnostics, Effects and Text plugins, and Agents, Animation, Assets, Core, Editor, Navigation, Physics, Playtest and Render. One plugin can ship a new build while the others stay on their current versions. The SDK's own [VERSION](../VERSION) names its release line. The Git tag identifies the published commit. Later changes on main never modify that tag.
 
 ```sh
 bash packaging/plugins.sh matrix
@@ -11,7 +11,7 @@ The JSON matrix includes the SDK version, Go toolchain, Trogon module pins and f
 
 ## Update policy
 
-[Update plugin versions](../.github/workflows/plugins.yml) checks the four plugins daily at 06:23 UTC. Run it manually with **Apply** off to preview a change. It can take time for a new tag to appear on the Go proxy.
+[Update plugin versions](../.github/workflows/plugins.yml) checks the four plugins and the SDK's other release pins daily at 06:23 UTC. A module pinned to a pseudo-version stays put until someone pins a release. Run it manually with **Apply** off to preview a change. It can take time for a new tag to appear on the Go proxy.
 
 | Current pin | Eligible automatic changes |
 | --- | --- |
