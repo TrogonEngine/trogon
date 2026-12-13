@@ -10,5 +10,5 @@ func farm(o Options) *agentapi.Farm {
 	if o.RunFarm == nil {
 		return nil
 	}
-	return &agentapi.Farm{Dir: o.ScenarioDir, Run: o.RunFarm}
+	return &agentapi.Farm{Dir: o.ScenarioDir, Run: o.RunFarm, Ticks: o.FarmTicks}
 }

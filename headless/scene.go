@@ -37,6 +37,9 @@ type Options struct {
 	// RunFarm, if set, serves the agent host's sim.farm, with saved
 	// scenarios from ScenarioDir (agentapi.Config.Farm).
 	RunFarm func(ctx context.Context, name string, data []byte, seeds []uint64, workers int) (playtest.FarmReport, error)
+	// FarmTicks estimates one seed's ticks for sim.farm's tick quota
+	// (agentapi.Farm.Ticks); nil charges max_step_ticks per seed.
+	FarmTicks func(ctx context.Context, name string, data []byte) (int64, error)
 	// Plugins are started alongside the device, renderer and optional world.
 	Plugins       []core.Plugin
 	Backend       gfx.Backend
