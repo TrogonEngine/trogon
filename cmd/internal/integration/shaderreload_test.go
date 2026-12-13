@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -146,6 +147,7 @@ func newShaderRig(t *testing.T) *shaderRig {
 	// The renderer's include files flat.wgsl names, and every file they
 	// include in turn, so the bake can expand them.
 	pending := []string{"frame.wgsl", "types.wgsl", "mesh.wgsl"}
+	shaders := renderShaders(t)
 	for copied := map[string]bool{}; len(pending) > 0; {
 		f := pending[0]
 		pending = pending[1:]
@@ -153,7 +155,7 @@ func newShaderRig(t *testing.T) *shaderRig {
 			continue
 		}
 		copied[f] = true
-		b, err := os.ReadFile(filepath.Join("..", "..", "..", "plugins", "render", "shaders", f))
+		b, err := os.ReadFile(filepath.Join(shaders, f))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -423,4 +425,16 @@ func medianDur(d []time.Duration) time.Duration {
 	s := slices.Clone(d)
 	slices.Sort(s)
 	return s[len(s)/2]
+}
+
+// renderShaders returns the render module's shader directory, wherever the
+// build takes the module from: the workspace's checkout or the module cache.
+func renderShaders(t *testing.T) string {
+	t.Helper()
+	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/trogonengine/render").Output()
+	dir := strings.TrimSpace(string(out))
+	if err != nil || dir == "" {
+		t.Fatalf("locating the render module: %v %s", err, out)
+	}
+	return filepath.Join(dir, "shaders")
 }

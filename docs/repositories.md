@@ -2,11 +2,28 @@
 
 The [feature queue](roadmap.md) links to the repository that can prove each result. Keep game rules in a game, shared behavior in the relevant module and integration tests at the boundary where a regression is visible. [Build instructions and import paths](modules.md) describe today's code.
 
+## Product names and code locations
+
+Use functional names for the modules. The product name identifies what developers use. The code location identifies where to contribute today.
+
+| Product | Purpose | Code today |
+| --- | --- | --- |
+| Trogon Procedural | Execute reusable generation graphs | [procedural](https://github.com/TrogonEngine/procedural) |
+| Trogon Worlds | Generate terrain and placement data | [worlds](https://github.com/TrogonEngine/worlds) |
+| Trogon Game UI | Lay out screens and route player input | [gameui](https://github.com/TrogonEngine/gameui) |
+| Trogon Characters | Assemble characters and play facial tracks | [characters](https://github.com/TrogonEngine/characters) |
+| Trogon Studio | Edit scenes and projects | `editor` |
+| Trogon Physics | Simulate movement and collisions | `physics` |
+| Trogon Render | Render scenes | `render` |
+| Trogon Agents | Connect assistants to projects | `agents` |
+
+Waterworks remains a playable example. Its scenarios exercise the engine from a consumer project.
+
 ## Current ownership
 
 | Repository | Owns | Example of a change to route elsewhere |
 | --- | --- | --- |
-| [trogon](https://github.com/TrogonEngine/trogon) | SDK composition, tested pins, headless host, diagnostics, particles, audio mixer, text plugins and the [Switchyard graph prototype](../switchyard/graph.go) | A pump puzzle belongs in Waterworks |
+| [trogon](https://github.com/TrogonEngine/trogon) | SDK composition, tested pins, headless host, diagnostics, particles, audio mixer and text plugins | A pump puzzle belongs in Waterworks |
 | [core](https://github.com/TrogonEngine/core) | Runtime, contracts, world, scheduler, scripts, replay and engine schema | A game-specific component stays in its project |
 | [render](https://github.com/TrogonEngine/render) | GoGPU integration, scene extraction, shadows, materials, window surfaces, null and GPU backends | Reproducible device faults go through the fork process below |
 | [assets](https://github.com/TrogonEngine/assets) | Source formats, import, baking, dependency tracking and hot reload | The browser and drag interactions live in editor |
@@ -17,6 +34,10 @@ The [feature queue](roadmap.md) links to the repository that can prove each resu
 | [editor](https://github.com/TrogonEngine/editor) | Generic authoring, document recovery, inspectors, browser, reusable UI and minimal project | Reference-game level tools live in Waterworks |
 | [playtest](https://github.com/TrogonEngine/playtest) | Deterministic reports, sweeps, comparisons and fault checks | Project actions and assertions stay in their adapter |
 | [agents](https://github.com/TrogonEngine/agents) | Provider adapters, proposals, optional agent API and MCP bridge | User approval and edit previews live in the host editor |
+| [procedural](https://github.com/TrogonEngine/procedural) | Deterministic scalar graph compilation, global sampling and region traversal | Terrain rules belong in Worlds |
+| [worlds](https://github.com/TrogonEngine/worlds) | Terrain heights, material and placement rules, map export | Shared graph evaluation lives in Procedural |
+| [gameui](https://github.com/TrogonEngine/gameui) | Runtime widget trees, layout, clipping, focus, input events and the optional RGBA painter | Studio owns the visual designer. The UI fork owns shared styles |
+| [characters](https://github.com/TrogonEngine/characters) | Part compatibility, character presets and facial animation tracks | Mesh import belongs in assets, skeletal playback in animation and shading in render |
 | [waterworks](https://github.com/TrogonEngine/waterworks) | Playable example, project editor, sample content, player actions and regression scenarios | General fixes move to the smallest module with a reproducer |
 
 ### Six upstream forks
@@ -29,7 +50,7 @@ Issues are disabled on these forks. Track the impact in the consuming project. L
 | [wgpu](https://github.com/TrogonEngine/wgpu) | Backend submission, bindings and validation in render. Check the [Metal CI PR](https://github.com/TrogonEngine/wgpu/pull/1) |
 | [naga](https://github.com/TrogonEngine/naga) | Minimized shader translation failure in render |
 | [goffi](https://github.com/TrogonEngine/goffi) | A platform call reproduced independently of the host |
-| [ui](https://github.com/TrogonEngine/ui) | Generic widget behavior isolated from the editor |
+| [ui](https://github.com/TrogonEngine/ui) | Desktop widgets and the separate [style module](https://github.com/TrogonEngine/ui/tree/main/style) for Studio and games |
 | [audio](https://github.com/TrogonEngine/audio) | Stream format, backend and device lifecycle in the SDK audio plugin |
 
 Moving-source processing already has a [Doppler PR](https://github.com/TrogonEngine/audio3d/pull/4). Check it before planning related work.
@@ -40,14 +61,10 @@ Start in the owner listed below. Extract when a second consumer can use a small 
 
 | Candidate | Start here | Split when |
 | --- | --- | --- |
-| `switchyard` | [SDK scalar graph](../switchyard/graph.go) | A second spatial tool reuses the graph independently of terrain, rendering and the editor |
-| `ridgeline` | SDK, render and navigation | Terrain, road and room rules consume a stable Switchyard API and export both tile and prefab layouts |
-| `bezel` | Core UI contracts, editor and render | A standalone game loads widget trees and handles input without linking the authoring tools. Keep the existing UI fork for upstream fixes |
-| `marrow` | Assets, animation, render and editor | A shared character definition drives independent authoring and runtime consumers. Keep licensed content separately distributable |
 | `examples`, `templates` | editor minimal project and SDK examples | A second playable sample needs separate assets and downloads, or project starters need independent testing against multiple SDK revisions |
 | `cli` | [SDK commands and packaging](../packaging/README.md) | Two projects share create, doctor, test, export and rollback commands with the same manifest |
 | `platform` | render/window | A second surface or headless input client needs windowing without the 3D renderer |
-| `text` | SDK text plugin | Bezel and the editor share shaping, font fallback and text measurement independently of their widget systems |
+| `text` | SDK text plugin | Game UI and the editor share shaping, font fallback and text measurement independently of their widget systems |
 | `mixer` | SDK audio plugin | A second game needs buses, streaming and voice limits independently of the device backend and audio3d |
 | `effects` | SDK particles and render | An effect asset, preview and runtime can be tested independently against two render consumers |
 | `scene2d`, `physics2d` | render, editor and physics | A playable tile project proves which sprite, collision and map APIs differ from 3D. Preserve shared input, world, replay and audio |

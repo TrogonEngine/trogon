@@ -43,8 +43,8 @@ Run `go run ./tools/upstream` from the repository root. The check is local. Chan
 | U13a | M4a.7 | filed | 2027-04-12 | 2026-12-12 | 2026-12-12 | 2026-12-12 | [Slider reproduction](U13a-slider.md), [CONTRIBUTING](https://github.com/gogpu/ui/blob/680fdff770e7/CONTRIBUTING.md), MIT, [ui#289](https://github.com/gogpu/ui/pull/289). [Text field focus loss](U13a-slider.md#text-field-focus-loss), [ui#291](https://github.com/gogpu/ui/pull/291). [Carried locally](U13a-slider.md#local-carry). |
 | U13b | M4a.7 | planned | 2027-04-12 | - | - | - | - |
 | U14b | M4a.7 | carried | 2027-04-12 | 2026-12-12 | - | - | [Local carry](U14b-textfield-undo.md) |
-| U7a | M4a.7 | carried | 2027-04-12 | 2026-12-12 | - | - | [Fork branch trogon/ime](U7a-textfield-ime.md) |
-| U7b | M4a.7 | carried | 2027-04-12 | 2026-12-12 | - | - | [Fork branch trogon/ime](U7b-text-input-v3.md) |
+| U7a | M4a.7 | carried | 2027-04-12 | 2026-12-12 | - | - | [Integrated fork changes](U7a-textfield-ime.md) |
+| U7b | M4a.7 | carried | 2027-04-12 | 2026-12-12 | - | - | [Integrated fork changes](U7b-text-input-v3.md) |
 | U15 | M4b.3 | planned | 2027-05-24 | - | - | - | - |
 | U13c | M4b.3 | planned | 2027-05-24 | - | - | - | - |
 | U11b | M4b.7 | planned | 2027-06-14 | - | - | - | - |

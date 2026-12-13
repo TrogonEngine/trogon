@@ -6,17 +6,46 @@ The SDK pins a tested set of component revisions. Go resolves these in a standal
 
 ```sh
 mkdir trogon-dev && cd trogon-dev
-for project in trogon core physics navigation animation assets render playtest editor agents waterworks; do
+for project in trogon core physics navigation animation assets render playtest procedural worlds gameui characters editor agents waterworks; do
   git clone "https://github.com/TrogonEngine/$project.git"
 done
-go work init ./trogon ./core ./physics ./navigation ./animation ./assets ./render ./playtest ./editor ./agents ./waterworks
+go work init ./trogon ./core ./physics ./navigation ./animation ./assets ./render ./playtest ./procedural ./worlds ./gameui ./characters ./editor ./agents ./waterworks
 go test -short ./core/... ./editor/... ./agents/... ./playtest/...
 go test -tags agentapi -short ./agents/...
+go test ./procedural/... ./worlds/... ./gameui/... ./characters/...
+go run ./worlds/cmd/worlds -seed 42
+go run ./gameui/examples/pause
+go run ./characters/examples/dialogue
 (cd trogon && bash tools/check.sh -short)
 (cd waterworks && bash tools/check.sh -short)
 ```
 
 Run the same checks with `GOWORK=off` inside a repository before publishing. A local checkout can otherwise hide a missing requirement. Update in dependency order. Start with core and playtest. Build the rendering, assets, animation, physics and navigation modules against core. The editor consumes assets and rendering. The optional agent API imports the editor's asset browser. The SDK and Waterworks pin the tested components last. The SDK dependency check groups these exact first-party module names for a coordinated update. The audio forks and Audio3D remain separate dependency decisions.
+
+## Optional modules
+
+Worlds pins Procedural in its own go.mod. Their workspace entries let you edit them together. Characters and the Game UI root package use only the Go standard library. None of the four require the game, editor or an installed SDK. Add only the modules your application imports.
+
+| Go import | Entry point |
+| --- | --- |
+| `github.com/trogonengine/procedural` | `Compile`, then `Graph.Walk` |
+| `github.com/trogonengine/worlds` | `New(DefaultConfig())`, then `Terrain.Walk` |
+| `github.com/trogonengine/gameui` | `Compile`, then `Screen.Layout` |
+| `github.com/trogonengine/gameui/paint` | `Painter.Draw` on the same frame that handles input |
+| `github.com/trogonengine/ui/style` | `Style.Resolve`, `Style.Scale` and `Draw` for an RGBA target |
+| `github.com/trogonengine/characters` | `Assemble`, then `Character.Compile` and `Clip.Sample` |
+
+### Shared Studio styles
+
+The [optional Game UI painter](https://github.com/TrogonEngine/gameui/tree/main/paint) uses the [style module](https://github.com/TrogonEngine/ui/tree/main/style) inside the UI fork. It takes an RGBA target, the frame returned by `Screen.Layout` and a set of hovered, focused and pressed IDs. Supply `Painter.Text` to draw labels. Use `Painter.Resolve` to change the Studio defaults and `Painter.Materials` to register textures and CPU shaders.
+
+The style module has its own import path and no desktop toolkit dependency. When editing styles locally, run these commands from the workspace above.
+
+```sh
+git clone https://github.com/TrogonEngine/ui.git
+go work use ./ui/style
+go test ./ui/style/... ./gameui/paint ./editor/ui
+```
 
 ## Import map
 

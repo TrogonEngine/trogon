@@ -25,6 +25,7 @@ github.com/jfreymuth/oggvorbis MIT
 github.com/mlange-42/ark Apache-2.0,MIT
 github.com/qmuntal/gltf BSD-2-Clause
 github.com/trogonengine/audio3d MIT
+github.com/trogonengine/ui/style MIT
 golang.org/x/image BSD-3-Clause
 golang.org/x/sys BSD-3-Clause
 golang.org/x/text BSD-3-Clause

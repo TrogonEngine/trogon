@@ -6,7 +6,7 @@
 
 Trogon is a modular game engine for **3D and 2D games**, with 3D as its primary focus. The current editor and rendering tools center on 3D scenes. Both kinds of projects can use the simulation, input, audio, replay and playtest modules.
 
-In the Waterworks editor, ask Codex or Claude Code for a level change, preview it on a copy, and run the same player routes through both versions. Review the first failed step before you keep the edit.
+In the Waterworks example for [Trogon Studio](https://github.com/TrogonEngine/editor), ask Codex or Claude Code for a level change, preview it on a copy, and run the same player routes through both versions. Review the first failed step before you keep the edit.
 
 On one test route, the player must climb stairs without taking a shortcut. **38 cm works. At 39 cm, the player slips over the side of the ledge.** Raising the obstacle by 10 cm in a disposable scene expands the passing range from 29–38 cm to 29–48 cm across three tested approaches. You can reproduce the comparison without a model.
 
@@ -14,7 +14,14 @@ On one test route, the player must climb stairs without taking a shortcut. **38 
 
 [Feature queue and issue drafts](docs/roadmap.md) · [Repository map](docs/repositories.md) · [Plano em português](docs/authoring.pt-BR.md)
 
-[Switchyard](switchyard/graph.go) connects procedural rules into a graph. Try its [Ridgeline terrain example](examples/ridgeline/README.md) with `go run ./examples/ridgeline -seed 42`. The roadmap also includes **Bezel** for in-game interfaces and **Marrow** for character creation and animation.
+These modules can be used from a standalone checkout. See [the module guide](docs/modules.md) to run them together.
+
+| Module | What you can try |
+| --- | --- |
+| [Trogon Procedural](https://github.com/TrogonEngine/procedural) | Compile and sample a seeded graph across independent regions |
+| [Trogon Worlds](https://github.com/TrogonEngine/worlds) | Generate a terrain preview or export cells as JSON Lines |
+| [Trogon Game UI](https://github.com/TrogonEngine/gameui) | Lay out a pause menu, [paint it](https://github.com/TrogonEngine/gameui/tree/main/paint) with Studio styles and verify that keyboard and pointer activate the same action |
+| [Trogon Characters](https://github.com/TrogonEngine/characters) | Assemble a character preset and sample facial animation at a playback time |
 
 ## Try the Playtest lab
 

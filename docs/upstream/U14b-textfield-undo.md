@@ -13,7 +13,7 @@ TrogonEngine/ui carries this change (18c8d5e). The [SDK module](../../go.mod) an
 
 ## Tests
 
-`core/textfield/undo_test.go` covers the undo and redo order with cursor positions and OnChange, consumption with no history, an unfocused field, selection restore, discarding the redo branch, restarting after `SetText`, and the bound. `internal/focus/grab_shortcut_test.go` checks that a grabbed key skips shortcuts while other keys and an unfocused manager still reach them. `app/textfield_undo_test.go` drives a window with Ctrl+Z registered as a shortcut: Ctrl+Z in the focused field undoes the typing and never runs the shortcut, and with no field focused the shortcut runs. Patch coverage is 39 of 39 statements. The full suite passes on the branch and on `trogon/carry`. The API goldens gain one line per platform.
+`core/textfield/undo_test.go` covers the undo and redo order with cursor positions and OnChange, consumption with no history, an unfocused field, selection restore, discarding the redo branch, restarting after `SetText`, and the bound. `internal/focus/grab_shortcut_test.go` checks that a grabbed key skips shortcuts while other keys and an unfocused manager still reach them. `app/textfield_undo_test.go` drives a window with Ctrl+Z registered as a shortcut: Ctrl+Z in the focused field undoes the typing and never runs the shortcut, and with no field focused the shortcut runs. Patch coverage is 39 of 39 statements. The full suite passed before integration into the UI fork’s main branch. The API goldens gain one line per platform.
 
 ## Editor use
 
