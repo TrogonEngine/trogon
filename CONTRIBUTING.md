@@ -28,4 +28,4 @@ Use GitHub's repository, assignees, linked PRs and blocked-by relationships dire
 
 A new ledge height makes the player miss a staircase in Waterworks. Start with the failing approach and the last passing height. If a physics query alone reproduces it, link a physics issue with that fixture. Keep the route in Waterworks. Pin the corrected physics revision in the SDK and game where applicable, rerun the route and compare adjacent heights. Close the game issue when the tested build passes. A worse side approach remains a regression even if the original approach now works.
 
-See [working with modules](docs/modules.md) for local builds and the [playtest release procedure](https://github.com/TrogonEngine/waterworks/blob/main/deploy/README.md) for reproducing an exact game package.
+See [working with modules](docs/modules.md) for local builds and [SDK packaging](packaging/README.md) for reproducible tool builds. Waterworks is a runnable example for regression tests.

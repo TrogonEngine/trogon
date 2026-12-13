@@ -10,6 +10,12 @@ In the Waterworks editor, ask Codex or Claude Code for a level change, preview i
 
 On one test route, the player must climb stairs without taking a shortcut. **38 cm works. At 39 cm, the player slips over the side of the ledge.** Raising the obstacle by 10 cm in a disposable scene expands the passing range from 29–38 cm to 29–48 cm across three tested approaches. You can reproduce the comparison without a model.
 
+## Engine roadmap
+
+[Feature queue and issue drafts](docs/roadmap.md) · [Repository map](docs/repositories.md) · [Plano em português](docs/authoring.pt-BR.md)
+
+[Switchyard](switchyard/graph.go) connects procedural rules into a graph. Try its [Ridgeline terrain example](examples/ridgeline/README.md) with `go run ./examples/ridgeline -seed 42`. The roadmap also includes **Bezel** for in-game interfaces and **Marrow** for character creation and animation.
+
 ## Try the Playtest lab
 
 Clone [Waterworks](https://github.com/TrogonEngine/waterworks). Its `go.mod` pins the SDK and the component modules. From Waterworks, run `CGO_ENABLED=0 go run ./cmd/editor`. Select **Codex** or **Claude Code** in the left dock. **Ctrl+K** focuses the scene goal and **Ctrl+G** opens the detailed playtest lab. Choose **Run suite** to inspect a failure or **Sweep step height** to find a boundary. **Ask** sends one selected test record through the chosen CLI. **Propose** sends a goal and the selected entity. **Scene edits** lets you inspect and test a proposed change before applying it.
