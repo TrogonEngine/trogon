@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.0-alpha.9 - 2026-12-13
+
+### Dependencies
+
+- chore(deps): pin physics v0.1.0-alpha.2 and host its two-plugin benchmarks ([d3631163](https://github.com/TrogonEngine/trogon/commit/d3631163f97b9261de2087b50615bcf1d7c2b5d3))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.0-alpha.8...v0.1.0-alpha.9)
+
 ## v0.1.0-alpha.8 - 2026-12-13
 
 ### Dependencies
