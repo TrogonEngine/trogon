@@ -15,7 +15,7 @@ With gogpu/ui `v0.1.56-0.20261211114805-680fdff770e7` and gg v0.52.9:
 
 The carry lives in god3 because gogpu/ui is pinned. Upstream modules are not changed.
 
-- `plugins/text/shape` lays out one line with go-text/typesetting v0.3.5. It applies UAX #9 levels and L2 run reordering, splits by script and face, shapes with HarfBuzz and uses the fallback chain Inter → Noto Sans Arabic → Noto Sans Hebrew. Marks stay with their base face. Glyphs are drawn through gg's `DrawShapedGlyphs` in vector mode. The package also returns grapheme-cluster caret stops (UAX #29), the caret x and the visual selection intervals.
+- `text/shape` lays out one line with go-text/typesetting v0.3.5. It applies UAX #9 levels and L2 run reordering, splits by script and face, shapes with HarfBuzz and uses the fallback chain Inter → Noto Sans Arabic → Noto Sans Hebrew. Marks stay with their base face. Glyphs are drawn through gg's `DrawShapedGlyphs` in vector mode. The package also returns grapheme-cluster caret stops (UAX #29), the caret x and the visual selection intervals.
 - The caret rule is as follows. Within a direction run, the caret sits at the shared edge of two graphemes. When the direction changes, it uses the edge of the more deeply embedded run. This gives the ten offsets of `12 كتب 34` ten different x positions (`TestMixedDirection`, `TestShapedFieldCaret`). Selections that cross a direction change split into several intervals.
 - `contracts/ui.TextShaper` and `TextLine` describe a shaper to the UI plugin, because no plugin may import another. Each game host or editor instance owns a `*shape.Shaper` and passes it through `ui.Host.Shaper` or `ui.Editor.Shaper`. Font caches and layout scratch buffers are private to that instance. Without a shaper, every string keeps the toolkit's widgets.
 - `plugins/ui/shaped.go` contains a `widget.Widget`. It renders the line into an image, then composites it with `Canvas.DrawImage`. It uses Inter's line box for vertical centring, like `DrawText`. Arabic marks overflow into the row padding instead of being clipped (`TestShapedOverflow`). Only strings for which the installed shaper's `NeedsShaping` is true use this path. These contain RTL characters, bidi controls, combining marks or Indic scripts. All other text keeps the existing widgets, so their pixels are unchanged. The widget tests in `plugins/ui` use a fake shaper. The real-shaper layout is tested in `cmd/game` (`TestDocumentRTL`).
@@ -30,7 +30,7 @@ These are separate PRs, smallest first, each with tests:
 3. ui: `Canvas.DrawText` and `MeasureText` should draw and measure through `text.Shape` instead of the default bitmap `DrawString`. The ui default fallback chain should include faces for scripts that Inter lacks, or the app should be able to register them (`FontRegistry` already exists).
 4. ui: `textfield` should step the caret and delete by grapheme cluster. `CaretOffsets` should return per-grapheme stops with the level-aware rule above instead of per-rune prefix sums. The work extends [ui#287](https://github.com/gogpu/ui/pull/287). Right alignment for RTL paragraphs should be added to `TextAlign` as start and end.
 
-The local package and its tests can serve as the reference. Its four fonts are in `assets/fonts` under OFL 1.1.
+The local package and its tests can serve as the reference. Its four fonts are in `text/fonts` under OFL 1.1.
 
 ## Not covered
 

@@ -9,7 +9,7 @@ import (
 	"github.com/trogonengine/assets/bake"
 	"github.com/trogonengine/core/contracts/assets"
 	a "github.com/trogonengine/core/contracts/audio"
-	"github.com/trogonengine/trogon/plugins/audio"
+	audio "github.com/trogonengine/mixer"
 )
 
 // Exercise the real sidecar and cache, including the stereo frame offsets.

@@ -24,7 +24,7 @@ func InProject(path, dir string) bool {
 	}
 	mod, rel, _ := strings.Cut(strings.TrimPrefix(path, Org), "/")
 	switch mod {
-	case "trogon", "waterworks", "core", "assets", "render", "physics", "animation", "navigation", "editor", "agents", "playtest":
+	case "trogon", "waterworks", "core", "assets", "render", "physics", "animation", "navigation", "editor", "agents", "playtest", "mixer", "diagnostics", "effects", "text":
 	default:
 		return false
 	}
@@ -41,7 +41,7 @@ func InProject(path, dir string) bool {
 		return false
 	}
 	switch mod {
-	case "assets", "render", "physics", "animation", "navigation":
+	case "assets", "render", "physics", "animation", "navigation", "mixer", "diagnostics", "effects", "text":
 		return !Under(rel, "tools") && !Under(rel, "cmd")
 	case "core":
 		return Under(rel, "world")

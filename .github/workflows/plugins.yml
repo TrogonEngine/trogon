@@ -1,0 +1,89 @@
+name: Update plugin versions
+on:
+  schedule:
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Apply the tested versions to main
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-versions
+  cancel-in-progress: false
+
+env:
+  GOWORK: "off"
+  CGO_ENABLED: "0"
+  GOTOOLCHAIN: local
+  GOFLAGS: -timeout=30m
+
+jobs:
+  verify:
+    if: github.repository == 'TrogonEngine/trogon' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      digest: ${{ steps.candidate.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.1'
+          cache: false
+      - name: Resolve compatible releases
+        id: candidate
+        run: |
+          bash packaging/plugins.sh update
+          if ! git diff --quiet -- go.mod; then
+            echo "digest=$(git diff --binary -- go.mod go.sum | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          fi
+          bash packaging/plugins.sh matrix
+      - name: Test the selected modules and build both SDK tools
+        if: steps.candidate.outputs.digest != ''
+        env:
+          EXPECTED: ${{ steps.candidate.outputs.digest }}
+        run: |
+          bash tools/check.sh -short
+          test "$(git diff --binary -- go.mod go.sum | sha256sum | cut -d' ' -f1)" = "$EXPECTED"
+          git add go.mod go.sum
+          git -c user.name=Test -c user.email=test@example.invalid commit -m "Test resolved plugin versions"
+          bash packaging/test-sdk-tools.sh
+
+  apply:
+    needs: verify
+    if: needs.verify.outputs.digest != '' && (github.event_name == 'schedule' || inputs.apply)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.1'
+          cache: false
+      - name: Recompute the patch from trusted SDK code
+        env:
+          EXPECTED: ${{ needs.verify.outputs.digest }}
+        run: |
+          bash packaging/plugins.sh update
+          test "$(git diff --binary -- go.mod go.sum | sha256sum | cut -d' ' -f1)" = "$EXPECTED"
+          git add go.mod go.sum
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Update compatible Trogon plugin versions"
+      - name: Publish only if main still points to the tested base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          git push origin HEAD:refs/heads/main

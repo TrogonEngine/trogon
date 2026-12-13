@@ -13,6 +13,7 @@ first=$(stage "$store")
 [[ $(stage "$tmp/second") == "$first" ]]
 [[ ! -e $store/current ]]
 use "$first"
+bash packaging/plugins.sh matrix | cmp - "$store/current/versions.json"
 for tool in assetbake scenefmt; do
   [[ -x $store/current/$tool ]]
   grep -Fq "github.com/trogonengine/trogon/cmd/$tool" "$store/current/build-info.txt"
@@ -30,6 +31,11 @@ next=$(stage "$store")
 use "$next"
 [[ $(readlink "$store/current") == "$next" ]]
 use "$first"
+cp "$store/$next/versions.json" "$tmp/version-backup"
+echo damaged >> "$store/$next/versions.json"
+reject use "$next"
+cp "$tmp/version-backup" "$store/$next/versions.json"
+bash packaging/sdk-tools.sh verify "$store" "$next"
 echo damaged >> "$store/$next/scenefmt"
 reject use "$next"
 reject use ../current

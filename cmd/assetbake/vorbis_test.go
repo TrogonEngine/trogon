@@ -13,14 +13,14 @@ import (
 	"github.com/trogonengine/assets/bake"
 	"github.com/trogonengine/core/contracts/assets"
 	a "github.com/trogonengine/core/contracts/audio"
-	"github.com/trogonengine/trogon/plugins/audio"
+	audio "github.com/trogonengine/mixer"
 )
 
 // Exercise the default importer, .meta frame offsets, cache, decoder,
 // prebuffer and mixer together. Compare unaligned seams against a single
 // linear decode so an extra or missing sample on either channel fails.
 func TestLoopPointsVorbis(t *testing.T) {
-	data, err := os.ReadFile("../../plugins/audio/testdata/tone.ogg")
+	data, err := os.ReadFile("testdata/tone.ogg")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestLoopPointsVorbis(t *testing.T) {
 }
 
 func TestVorbisLoudnessReport(t *testing.T) {
-	const path = "../../plugins/audio/testdata/mono.ogg"
+	const path = "testdata/mono.ogg"
 	var out bytes.Buffer
 	if err := run([]string{"-bus", "music", "-target-lufs", "-22", path}, &out); err != nil {
 		t.Fatal(err, out.String())

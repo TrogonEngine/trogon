@@ -35,6 +35,7 @@ import (
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/gfx"
 	worldplugin "github.com/trogonengine/core/world"
+	diag "github.com/trogonengine/diagnostics"
 	"github.com/trogonengine/physics"
 	"github.com/trogonengine/render"
 	"github.com/trogonengine/render/scenerender"
@@ -42,7 +43,6 @@ import (
 	"github.com/trogonengine/render/wgpu"
 	"github.com/trogonengine/render/window"
 	"github.com/trogonengine/trogon/cmd/internal/walk"
-	"github.com/trogonengine/trogon/plugins/diag"
 )
 
 // gogpu runs its loop on the main OS thread; macOS requires it.

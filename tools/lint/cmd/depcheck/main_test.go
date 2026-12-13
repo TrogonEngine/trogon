@@ -102,6 +102,9 @@ func TestAgainstThisRepository(t *testing.T) {
 
 func TestSDKModulesMoveTogether(t *testing.T) {
 	revisions := []change{{Path: "github.com/trogonengine/trogon"}, {Path: "github.com/trogonengine/core"}, {Path: "github.com/trogonengine/assets"}}
+	for _, name := range []string{"github.com/trogonengine/mixer", "github.com/trogonengine/diagnostics", "github.com/trogonengine/effects", "github.com/trogonengine/text"} {
+		revisions = append(revisions, change{Path: name})
+	}
 	if msg := verdict(revisions); msg != "" {
 		t.Fatal(msg)
 	}

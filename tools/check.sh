@@ -29,6 +29,9 @@ fail=0
 step() { echo "== $*"; }
 bad() { echo "FAILED: $*"; fail=1; }
 
+step versions
+bash packaging/plugins.sh check || bad versions
+
 step upstream
 go run ./tools/upstream || bad upstream
 
@@ -42,6 +45,7 @@ out=$(git ls-files -z -co --exclude-standard '*.go' | xargs -0 -r gofmt -l) || b
 # it.
 agentapi=(-tags agentapi)
 
+plugins=(github.com/trogonengine/{mixer,diagnostics,effects,text}/...)
 step vet
 go vet ./... || bad vet
 go vet "${agentapi[@]}" ./... || bad "vet -tags agentapi"
@@ -49,8 +53,8 @@ go vet "${agentapi[@]}" ./... || bad "vet -tags agentapi"
 step god3lint
 lint="$tmp/god3lint"
 if (cd tools/lint && export GOWORK=off && go build -o "$lint" ./cmd/god3lint && go test ./...); then
-	go vet -vettool="$lint" ./... || bad god3lint
-	go vet -vettool="$lint" "${agentapi[@]}" ./... || bad "god3lint -tags agentapi"
+	go vet -vettool="$lint" ./... "${plugins[@]}" || bad god3lint
+	go vet -vettool="$lint" "${agentapi[@]}" ./... "${plugins[@]}" || bad "god3lint -tags agentapi"
 else
 	bad "god3lint build or tests"
 fi
@@ -58,7 +62,7 @@ fi
 # The seven targets of the CGO-free cross-build matrix (§13 M0).
 step cross-build
 for t in linux/amd64 linux/arm64 windows/amd64 windows/arm64 darwin/amd64 darwin/arm64 js/wasm; do
-	CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build ./... || bad "build $t"
+	CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build ./... "${plugins[@]}" || bad "build $t"
 	CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build "${agentapi[@]}" ./... || bad "build $t -tags agentapi"
 done
 
@@ -120,6 +124,9 @@ agenttests() {
 	CGO_ENABLED=$cgo go test "$@" "${agentapi[@]}" -count=1 "${short[@]}" github.com/trogonengine/agents/agentapi/... github.com/trogonengine/agents/cmd/mcp-bridge/... &&
 		CGO_ENABLED=$cgo go test "$@" "${agentapi[@]}" -count=1 "${short[@]}" -run '^TestAgent' ./cmd/internal/integration ./headless
 }
+step test-plugins
+CGO_ENABLED=0 go test -count=1 "${short[@]}" "${plugins[@]}" || bad "plugin tests"
+
 step test-agentapi
 agenttests 0 || bad "test -tags agentapi"
 

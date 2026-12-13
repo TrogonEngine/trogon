@@ -3,7 +3,7 @@ package check
 import "testing"
 
 func TestProjectModules(t *testing.T) {
-	for _, mod := range []string{"trogon", "waterworks", "core", "render", "assets", "editor", "agents", "playtest", "animation", "physics", "navigation"} {
+	for _, mod := range []string{"trogon", "waterworks", "core", "render", "assets", "editor", "agents", "playtest", "animation", "physics", "navigation", "mixer", "diagnostics", "effects", "text"} {
 		root := Org + mod
 		for _, path := range []string{root, root + "/internal/test"} {
 			if !InProject(path, "") {
@@ -48,8 +48,8 @@ func TestPluginBoundaries(t *testing.T) {
 		"render/window.test":        false,
 		"render/tools/gpugen":       false,
 		"render/cmd/demo":           false,
-		"trogon/plugins/audio":      true,
-		"waterworks/game/session":   false,
+		"mixer/gogpu":               true, "diagnostics": true, "text/shape": true, "effects": true, "effects2": false, "trogon/plugins/audio": true,
+		"waterworks/game/session": false,
 	} {
 		if got := InProject(Org+pkg, "plugins"); got != want {
 			t.Errorf("plugin coverage for %s: got %t, want %t", pkg, got, want)

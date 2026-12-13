@@ -2,6 +2,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -30,6 +31,7 @@ jobs:
         with:
           go-version: '1.27.1'
           cache: false
+      - run: bash packaging/test-plugins.sh
       - run: bash tools/check.sh -short
       - run: git diff --exit-code -- go.mod go.sum
       - name: Verify SDK command bundles in temporary directories

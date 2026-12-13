@@ -2,15 +2,15 @@
 
 See the [ownership map](repositories.md), [feature queue](roadmap.md) and [issue guide](../CONTRIBUTING.md) before planning a cross-repository change.
 
-The SDK pins a tested set of component revisions. Go resolves these in a standalone checkout. A workspace can override individual revisions while you edit multiple repositories.
+The SDK pins a tested set of component revisions. The [version policy](versions.md) explains how plugin releases are selected. Go resolves these in a standalone checkout. A workspace can override individual revisions while you edit multiple repositories.
 
 ```sh
 mkdir trogon-dev && cd trogon-dev
-for project in trogon core physics navigation animation assets render playtest procedural worlds gameui characters editor agents waterworks; do
+for project in trogon core physics navigation animation assets mixer diagnostics effects text render playtest procedural worlds gameui characters editor agents waterworks; do
   git clone "https://github.com/TrogonEngine/$project.git"
 done
-go work init ./trogon ./core ./physics ./navigation ./animation ./assets ./render ./playtest ./procedural ./worlds ./gameui ./characters ./editor ./agents ./waterworks
-go test -short ./core/... ./editor/... ./agents/... ./playtest/...
+go work init ./trogon ./core ./physics ./navigation ./animation ./assets ./mixer ./diagnostics ./effects ./text ./render ./playtest ./procedural ./worlds ./gameui ./characters ./editor ./agents ./waterworks
+go test -short ./core/... ./mixer/... ./diagnostics/... ./effects/... ./text/... ./editor/... ./agents/... ./playtest/...
 go test -tags agentapi -short ./agents/...
 go test ./procedural/... ./worlds/... ./gameui/... ./characters/...
 go run ./worlds/cmd/worlds -seed 42
@@ -53,6 +53,11 @@ Both columns are relative to `github.com/trogonengine/`. Keep subpackage suffixe
 
 | Previous prefix | Current prefix |
 | --- | --- |
+| `trogon/plugins/audio` | `mixer` |
+| `trogon/plugins/diag` | `diagnostics` |
+| `trogon/plugins/particles` | `effects` |
+| `trogon/plugins/text` | `text` |
+| `trogon/assets/fonts` | `text/fonts` |
 | `trogon/plugins/scenerender` | `render/scenerender` |
 | `trogon/editor/experiment` | `playtest/experiment` |
 | `trogon/plugins/agentapi` | `agents/agentapi` |
