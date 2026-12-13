@@ -6,7 +6,7 @@ The [feature queue](roadmap.md) links to the repository that can prove each resu
 
 | Repository | Owns | Example of a change to route elsewhere |
 | --- | --- | --- |
-| [trogon](https://github.com/TrogonEngine/trogon) | SDK composition, tested pins, headless host, diagnostics, particles, audio mixer and text plugins | A pump puzzle belongs in Waterworks |
+| [trogon](https://github.com/TrogonEngine/trogon) | SDK composition, tested pins, headless host, diagnostics, particles, audio mixer, text plugins and the [Switchyard graph prototype](../switchyard/graph.go) | A pump puzzle belongs in Waterworks |
 | [core](https://github.com/TrogonEngine/core) | Runtime, contracts, world, scheduler, scripts, replay and engine schema | A game-specific component stays in its project |
 | [render](https://github.com/TrogonEngine/render) | GoGPU integration, scene extraction, shadows, materials, window surfaces, null and GPU backends | Reproducible device faults go through the fork process below |
 | [assets](https://github.com/TrogonEngine/assets) | Source formats, import, baking, dependency tracking and hot reload | The browser and drag interactions live in editor |
@@ -17,7 +17,7 @@ The [feature queue](roadmap.md) links to the repository that can prove each resu
 | [editor](https://github.com/TrogonEngine/editor) | Generic authoring, document recovery, inspectors, browser, reusable UI and minimal project | Reference-game level tools live in Waterworks |
 | [playtest](https://github.com/TrogonEngine/playtest) | Deterministic reports, sweeps, comparisons and fault checks | Project actions and assertions stay in their adapter |
 | [agents](https://github.com/TrogonEngine/agents) | Provider adapters, proposals, optional agent API and MCP bridge | User approval and edit previews live in the host editor |
-| [waterworks](https://github.com/TrogonEngine/waterworks) | Game client, project editor, content, player actions, scenarios and playtest packages | General fixes move to the smallest module with a reproducer |
+| [waterworks](https://github.com/TrogonEngine/waterworks) | Playable example, project editor, sample content, player actions and regression scenarios | General fixes move to the smallest module with a reproducer |
 
 ### Six upstream forks
 
@@ -40,10 +40,14 @@ Start in the owner listed below. Extract when a second consumer can use a small 
 
 | Candidate | Start here | Split when |
 | --- | --- | --- |
+| `switchyard` | [SDK scalar graph](../switchyard/graph.go) | A second spatial tool reuses the graph independently of terrain, rendering and the editor |
+| `ridgeline` | SDK, render and navigation | Terrain, road and room rules consume a stable Switchyard API and export both tile and prefab layouts |
+| `bezel` | Core UI contracts, editor and render | A standalone game loads widget trees and handles input without linking the authoring tools. Keep the existing UI fork for upstream fixes |
+| `marrow` | Assets, animation, render and editor | A shared character definition drives independent authoring and runtime consumers. Keep licensed content separately distributable |
 | `examples`, `templates` | editor minimal project and SDK examples | A second playable sample needs separate assets and downloads, or project starters need independent testing against multiple SDK revisions |
-| `cli` | SDK commands and the Waterworks deployment script | Two projects share create, doctor, test, export and rollback commands with the same manifest |
+| `cli` | [SDK commands and packaging](../packaging/README.md) | Two projects share create, doctor, test, export and rollback commands with the same manifest |
 | `platform` | render/window | A second surface or headless input client needs windowing without the 3D renderer |
-| `text`, `widgets` | SDK text plugin and editor UI | A standalone game and the editor share shaping, fallback, focus and accessibility without importing editor internals |
+| `text` | SDK text plugin | Bezel and the editor share shaping, font fallback and text measurement independently of their widget systems |
 | `mixer` | SDK audio plugin | A second game needs buses, streaming and voice limits independently of the device backend and audio3d |
 | `effects` | SDK particles and render | An effect asset, preview and runtime can be tested independently against two render consumers |
 | `scene2d`, `physics2d` | render, editor and physics | A playable tile project proves which sprite, collision and map APIs differ from 3D. Preserve shared input, world, replay and audio |
@@ -51,11 +55,11 @@ Start in the owner listed below. Extract when a second consumer can use a small 
 | `benchmarks` | SDK and game regression tests | Several projects need the same recorded workloads, licensed data and hardware baselines |
 | `extensions` | editor and agents | Third-party integrations need a separately tested extension API, permission model and discovery process |
 | `docs`, `.github` | SDK guides and reusable workflow | Shared onboarding, issue forms or a documentation site require organization-wide maintenance |
-| `distribution` | Waterworks playtest packaging | Multiple products need shared signing, provenance, channel promotion and rollback. Keep private keys outside source control |
+| `distribution` | Trogon SDK and editor tooling | Multiple products need shared signing, provenance, channel promotion and rollback. Keep private keys outside source control |
 
 ## Release order
 
 1. Test a component independently with `GOWORK=off`. Keep the reusable public CI workflow pinned by commit. Update that pin deliberately after validating changes in a consumer.
-2. Validate the affected dependants, then the SDK, then the game. The editor depends on assets and rendering. Agents can depend on editor utilities. Check the actual selected graph with `go list -m all` in each standalone consumer. Verify fork replacements at the application root.
-3. Capture the working game revision, linked module versions, scenario results and artifact digest together. Retain the last tested package for rollback. A green component alone does not qualify the game.
-4. Until the first stable release, retain exact revision pins without promising format compatibility. At release time, version independently distributed modules and games separately. Publish a tested component matrix alongside each SDK release. Keep release approval and physical platform checks explicit.
+2. Validate the affected dependants, then the SDK, then example consumers. The editor depends on assets and rendering. Agents can depend on editor utilities. Check the actual selected graph with `go list -m all` in each standalone consumer. Verify fork replacements at the application root.
+3. Record the SDK revision, module pins and tool digests. Use Waterworks as a source-level integration test. It has no release channel. Applications built with Trogon manage their own deployment.
+4. Until the first stable release, retain exact revision pins without promising format compatibility. At release time, version independently distributed modules and editor tools separately. Publish a tested component matrix alongside each SDK release. Keep release approval and physical platform checks explicit.
