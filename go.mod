@@ -19,7 +19,7 @@ require (
 	github.com/trogonengine/navigation v0.0.0-20261213011710-baa024ec22e0
 	github.com/trogonengine/physics v0.0.0-20261213011710-1fd163b4c956
 	github.com/trogonengine/playtest v0.0.0-20261213010916-4f7a5c2a59da
-	github.com/trogonengine/render v0.0.0-20261213015112-2f7d738f8449
+	github.com/trogonengine/render v0.0.0-20261213105658-0161d5bfcb4f
 	golang.org/x/image v0.45.0
 	golang.org/x/sys v0.47.0
 	golang.org/x/text v0.41.0
@@ -51,7 +51,7 @@ tool (
 replace (
 	github.com/go-webgpu/goffi v0.6.8 => github.com/trogonengine/goffi v0.6.9-0.20261213003626-41d17de267ef
 	github.com/gogpu/audio v0.1.0 => github.com/trogonengine/audio v0.1.1-0.20261213010211-7a941c2696e0
-	github.com/gogpu/gogpu v0.56.0 => github.com/trogonengine/gogpu v0.56.1-0.20261213011205-7436d97910e5
+	github.com/gogpu/gogpu v0.56.0 => github.com/trogonengine/gogpu v0.56.1-0.20261213105035-4047a9d0f698
 	github.com/gogpu/naga v0.22.8 => github.com/trogonengine/shader v0.22.9-0.20261213003058-c7d3a4fd8451
 	github.com/gogpu/ui v0.1.56-0.20261211114805-680fdff770e7 => github.com/trogonengine/ui v0.0.0-20261213023417-4880990b6629
 	github.com/gogpu/wgpu v0.35.6 => github.com/trogonengine/wgpu v0.0.0-20261213011159-3b112f014f35
