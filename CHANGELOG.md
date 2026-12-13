@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.0-alpha.2 - 2026-12-13
+
+### Added
+
+- Publish independent module releases and generate changelogs from merged PRs ([#6](https://github.com/TrogonEngine/trogon/pull/6))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.0-alpha.1...v0.1.0-alpha.2)
+
 ## v0.1.0-alpha.1 - 2026-12-13
 
 - Split Mixer, Diagnostics, Effects and Text into independently tagged modules and test compatible updates daily.
