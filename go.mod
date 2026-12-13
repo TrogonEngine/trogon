@@ -10,12 +10,12 @@ require (
 	github.com/gogpu/audio v0.1.0
 	github.com/gogpu/gg v0.52.9
 	github.com/jfreymuth/oggvorbis v1.0.6
-	github.com/trogonengine/agents v0.0.0-20261213005450-af9ebc40e018
+	github.com/trogonengine/agents v0.0.0-20261213005651-aca30dfdb88c
 	github.com/trogonengine/animation v0.0.0-20261213005449-01c1f4d12f9f
 	github.com/trogonengine/assets v0.0.0-20261213005449-c34c8edb3d0c
 	github.com/trogonengine/audio3d v0.0.0-20261212181327-a01e734bf0cc
 	github.com/trogonengine/core v0.0.0-20261213005416-e61b0515e921
-	github.com/trogonengine/editor v0.0.0-20261213005449-f5eacdbf5cc3
+	github.com/trogonengine/editor v0.0.0-20261213005651-bd8f05fd158c
 	github.com/trogonengine/navigation v0.0.0-20261213005449-c9830a1c4db0
 	github.com/trogonengine/physics v0.0.0-20261213005449-8d9c616eacc1
 	github.com/trogonengine/playtest v0.0.0-20261213005230-76e82de48ea0
