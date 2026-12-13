@@ -1,6 +1,7 @@
 package headless
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"image"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/playtest"
 	"github.com/trogonengine/render"
 )
 
@@ -23,6 +26,20 @@ type Options struct {
 	// WorldAssets enables the world plugins with these baked assets.
 	// A nil slice uses the built-in assets for the world scene.
 	WorldAssets [][]byte
+	// LocalBounds, if set, boxes an entity in its own space for the agent
+	// host's viewport.describe (agentapi.Config.LocalBounds). Where it
+	// answers ok false, the entity's mesh bounds are used.
+	LocalBounds func(s world.Store, e world.Entity) (lo, hi [3]float32, ok bool)
+	// ScenarioDir and RunScenario, if both set, serve the agent host's
+	// test.run and test.save (agentapi.Config.Scenarios).
+	ScenarioDir string
+	RunScenario func(ctx context.Context, name string, data []byte, fault bool) (playtest.Case, *playtest.Fault, error)
+	// RunFarm, if set, serves the agent host's sim.farm, with saved
+	// scenarios from ScenarioDir (agentapi.Config.Farm).
+	RunFarm func(ctx context.Context, name string, data []byte, seeds []uint64, workers int) (playtest.FarmReport, error)
+	// FarmTicks estimates one seed's ticks for sim.farm's tick quota
+	// (agentapi.Farm.Ticks); nil charges max_step_ticks per seed.
+	FarmTicks func(ctx context.Context, name string, data []byte) (int64, error)
 	// Plugins are started alongside the device, renderer and optional world.
 	Plugins       []core.Plugin
 	Backend       gfx.Backend

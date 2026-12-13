@@ -1,0 +1,32 @@
+# Guarded paths: files an agent commit may not change unless a later owner
+# commit approves it (docs/agent-guards.md; blueprint 10-agent-api.md,
+# "Agent-written code"). guardcheck embeds this file, so a change to it takes
+# effect only once the owner merges it and the merge queue rebuilds the tool.
+#
+# One pattern per line, relative to the repository root; # starts a comment.
+# A pattern without a slash matches a file name at any depth. A pattern with
+# a slash is anchored at the root: * matches within one path element, **
+# matches any number of elements, and a trailing / means the whole directory.
+
+# Tools: the check script, the lints and their allowlists, this list.
+tools/
+
+# CI configuration and code owners.
+.github/
+.gitlab-ci.yml
+.circleci/
+.woodpecker/
+.woodpecker.yml
+
+# Lint allowlists and recorded baselines, wherever they live.
+licences.txt
+bce.txt
+benchgates.txt
+allow.txt
+
+# The architecture tests, the game/ import allowlist among them.
+arch_test.go
+arch_*_test.go
+
+# This list, by name, so it stays guarded wherever the tool lives.
+guarded-paths.txt

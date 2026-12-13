@@ -153,6 +153,34 @@ func TestVoiceStealHysteresis(t *testing.T) {
 		t.Fatal(m.Steals())
 	}
 }
+
+// Without hysteresis every gain swap steals at once; Mixed and Audible
+// report the selection.
+func TestVoiceStealEager(t *testing.T) {
+	for _, eager := range []bool{false, true} {
+		m := New(stereo, 1)
+		m.SetStealHysteresis(!eager)
+		b := make([]float32, 960)
+		c := play(1, a.SFX, tone(100))
+		m.Submit(c)
+		c.ID, c.Sound.Gain = 2, .5
+		m.Submit(c)
+		m.Render(b)
+		if m.Mixed() != 1 || !m.Audible(1) || m.Audible(2) || m.Audible(9) {
+			t.Fatal("wrong selection", m.Mixed())
+		}
+		for i := range 10 {
+			c.Kind, c.ID, c.Sound.Gain = a.Move, uint32(1+i%2), 2
+			m.Submit(c)
+			c.ID, c.Sound.Gain = uint32(2-i%2), .5
+			m.Submit(c)
+			m.Render(b)
+		}
+		if want := map[bool]uint64{false: 1, true: 9}[eager]; m.Steals() != want {
+			t.Fatalf("eager %v: %d steals, want %d", eager, m.Steals(), want)
+		}
+	}
+}
 func TestVoiceDucksMusic(t *testing.T) {
 	m := New(stereo, 2)
 	b := make([]float32, 960)

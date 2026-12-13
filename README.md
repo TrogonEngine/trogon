@@ -1,10 +1,14 @@
 # Trogon
 
-**Test an AI-suggested level change before it touches your scene.**
+![Trogon Engine emblem and a trogon overlooking the waterfalls of the Waterworks](docs/brand/trogon-banner.png)
 
-Trogon is a 3D engine for building games with automated playtests. Ask an assistant for a change, preview the alternatives, and run the same player routes on the original and the proposal. Inspect what broke before you keep the edit.
+**Try a level change. Replay the same route. See what breaks.**
 
-In The Waterworks, a player needs to climb stairs without taking a shortcut. **38 cm works. At 39 cm, the player slips over the side of the ledge.** Raising the obstacle by 10 cm in a disposable scene expands the passing range from 29–38 cm to 29–48 cm across three tested approaches. You can reproduce the comparison without a model.
+Trogon is a modular game engine for **3D and 2D games**, with 3D as its primary focus. The current editor and rendering tools center on 3D scenes. Both kinds of projects can use the simulation, input, audio, replay and playtest modules.
+
+In the Waterworks editor, ask Codex or Claude Code for a level change, preview it on a copy, and run the same player routes through both versions. Review the first failed step before you keep the edit.
+
+On one test route, the player must climb stairs without taking a shortcut. **38 cm works. At 39 cm, the player slips over the side of the ledge.** Raising the obstacle by 10 cm in a disposable scene expands the passing range from 29–38 cm to 29–48 cm across three tested approaches. You can reproduce the comparison without a model.
 
 ## Try the Playtest lab
 

@@ -1,0 +1,36 @@
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 589 144' width='1178' height='288'><title>Trogon Engine</title><g transform='translate(4 7)'>
+<path fill="#0B3450" d="M4 98 24 58 12 66C28 36 51 11 77 11 94 11 104 20 108 33L122 48 103 52C96 67 113 101 33 119L48 92 13 110 25 88Z"/>
+<path fill="#00B799" d="M12 66C28 36 51 11 77 11 94 11 104 20 108 33 84 14 58 34 38 51L47 39Z"/>
+<path fill="#3CE7BD" d="M12 66C28 36 51 11 77 11 91 11 102 18 106 28 84 4 46 29 12 66Z"/>
+<path fill="#061B2A" d="M40 49C62 32 87 11 108 33L115 45 103 52 74 49 88 48C77 44 67 39 40 49Z"/>
+<path fill="#FF451B" d="M33 119 67 69 101 63Q101 105 33 119Z"/>
+<path fill="#FF7829" d="M33 119Q87 99 101 63 101 105 33 119Z"/>
+<path fill="#FFF3D9" d="M42 48C62 46 85 62 101 59L101 69C82 70 63 51 42 48Z"/>
+<path fill="#00A59D" d="M4 98 24 58 42 48 61 56 36 65Z"/>
+<path fill="#31E4BF" d="M4 98 24 58 42 48 54 53Q32 55 4 98Z"/>
+<path fill="#01868D" d="M13 110 37 75 64 62 45 90Z"/>
+<path fill="#FF8B23" d="M108 33Q123 36 125 51 118 47 102 54L94 46Z"/>
+<path fill="#FFCA3A" d="M108 33Q123 36 125 51 118 42 94 46Z"/>
+<path fill="#061B2A" d="M94 46Q112 42 123 49 110 45 98 49Z"/>
+<circle fill="#FFB12A" cx="81" cy="38" r="10.5"/>
+<circle fill="#041622" cx="81" cy="38" r="7.5"/>
+<circle fill="#FFF3D9" cx="83.5" cy="35" r="2"/>
+</g><g fill='#092335' transform='translate(154 24)'>
+<g fill-rule="evenodd">
+<path d="M0 0H62L58 15H39V68H21V15H0Z"/>
+<path transform="translate(68)" d="M0 0H49L61 12V34L50 45 64 68H44L31 47H18V68H0ZM18 15V32H39L43 28V19L39 15Z"/>
+<path transform="translate(138)" d="M14 0H49L63 14V54L49 68H14L0 54V14ZM23 15 18 20V48L23 53H40L45 48V20L40 15Z"/>
+<path transform="translate(210)" d="M14 0H61L57 15H23L18 20V48L23 53H45V41H32V28H62V68H14L0 54V14Z"/>
+<path transform="translate(281)" d="M14 0H49L63 14V54L49 68H14L0 54V14ZM23 15 18 20V48L23 53H40L45 48V20L40 15Z"/>
+<path transform="translate(353)" d="M0 0H17L46 39V0H63V68H46L17 29V68H0Z"/>
+</g>
+</g><g transform='translate(156 106) scale(.76)'>
+<g fill="#007767">
+<path d="M0 0H21V5H6V10H19V15H6V20H21V25H0Z"/>
+<path transform="translate(42)" d="M0 0H6L18 15V0H24V25H18L6 10V25H0Z"/>
+<path transform="translate(88)" d="M5 0H23V5H8L6 7V18L8 20H18V15H12V10H24V25H5L0 20V5Z"/>
+<path transform="translate(135)" d="M0 0H6V25H0Z"/>
+<path transform="translate(164)" d="M0 0H6L18 15V0H24V25H18L6 10V25H0Z"/>
+<path transform="translate(211)" d="M0 0H21V5H6V10H19V15H6V20H21V25H0Z"/>
+</g>
+</g></svg>

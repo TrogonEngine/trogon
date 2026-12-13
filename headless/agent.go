@@ -30,10 +30,12 @@ import (
 	"github.com/trogonengine/assets"
 	"github.com/trogonengine/core"
 	contractassets "github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/core/contracts/world"
 	worldplugin "github.com/trogonengine/core/world"
 	"github.com/trogonengine/physics"
 	"github.com/trogonengine/render"
 	"github.com/trogonengine/render/scenerender"
+	"github.com/trogonengine/render/testscene"
 )
 
 // agentFlags are the agent API host's flags.
@@ -53,7 +55,7 @@ func addAgentFlags(fs *flag.FlagSet) *agentFlags {
 		tokenFile: fs.String("token-file", "", "with -agent-socket: the agent token file (0600), {\"tokens\": [{\"agent_id\", \"token\", \"scopes\"}]}"),
 		assetDir:  fs.String("agent-assets", "", "with -agent-socket: a directory of baked assets (<guid>.g3b); default the built-in test scene's meshes"),
 		assetRoot: fs.String("agent-asset-root", "", "with -agent-socket: root for asset file operations and reference checks, including scenes"),
-		audit:     fs.String("agent-audit", "", "with -agent-socket: append the audit log (one JSON line per call) to this file"),
+		audit:     fs.String("agent-audit", "", "with -agent-socket: append the audit log (one JSON line per call) to this file, or to rotating segments in this directory (ending in /, or existing)"),
 		readOnly:  fs.Bool("agent-read-only", false, "with -agent-socket: refuse every call that changes a world"),
 	}
 }
@@ -118,7 +120,7 @@ func startAgentHost(o Options, cfg agentHostConfig) (host *agentHost, err error)
 	}
 	var audit io.Writer
 	if cfg.AuditFile != "" {
-		f, err := os.OpenFile(cfg.AuditFile, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
+		f, err := openAudit(cfg.AuditFile)
 		if err != nil {
 			return nil, err
 		}
@@ -146,8 +148,27 @@ func startAgentHost(o Options, cfg agentHostConfig) (host *agentHost, err error)
 		}
 		plugins = append(plugins, more...)
 	}
+	// viewport.describe boxes each entity by the mesh it draws.
+	meshes := o.WorldAssets
+	if meshes == nil {
+		meshes = testscene.Assets()
+	}
+	local, err := agentapi.MeshBounds(meshes)
+	if err != nil {
+		return nil, err
+	}
+	if project := o.LocalBounds; project != nil {
+		mesh := local
+		local = func(s world.Store, e world.Entity) (lo, hi [3]float32, ok bool) {
+			if lo, hi, ok = project(s, e); ok {
+				return lo, hi, true
+			}
+			return mesh(s, e)
+		}
+	}
 	h.api = agentapi.NewPlugin(agentapi.Config{SocketPath: cfg.Socket, TokenFile: cfg.TokenFile, StepOnly: true,
-		ReadOnly: cfg.ReadOnly, AssetRoot: cfg.AssetRoot, Audit: audit, Logger: o.Logger, Logs: logs})
+		ReadOnly: cfg.ReadOnly, AssetRoot: cfg.AssetRoot, Audit: audit, Logger: o.Logger, Logs: logs, LocalBounds: local,
+		Scenarios: scenarios(o), Farm: farm(o)})
 	h.app = core.NewApp(append(plugins, physics.New(), h.api)...)
 	if err := h.app.Start(); err != nil {
 		return nil, err
