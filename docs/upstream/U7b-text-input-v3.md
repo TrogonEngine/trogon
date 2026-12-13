@@ -1,6 +1,6 @@
 # Wayland text-input-v3 (U7b, local carry)
 
-TrogonEngine/gogpu carries this change (0b65157). The [SDK module](../../go.mod) and Waterworks pin the combined fork revision. A local `./gogpu` checkout in `go.work` takes precedence. See [fork dependencies](../modules.md#fork-dependencies).
+[platform](https://github.com/TrogonEngine/platform) carries this change (0b65157). The [SDK module](../../go.mod) and Waterworks pin the combined fork revision. A local checkout of the platform fork in `go.work` takes precedence. See [fork dependencies](../modules.md#fork-dependencies).
 
 ## Problem
 

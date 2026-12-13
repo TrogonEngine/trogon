@@ -25,7 +25,7 @@ Waterworks remains a playable example. Its scenarios exercise the engine from a 
 | --- | --- | --- |
 | [trogon](https://github.com/TrogonEngine/trogon) | SDK composition, tested pins, release matrix and headless host | A pump puzzle belongs in Waterworks |
 | [core](https://github.com/TrogonEngine/core) | Runtime, contracts, world, scheduler, scripts, replay and engine schema | A game-specific component stays in its project |
-| [render](https://github.com/TrogonEngine/render) | GoGPU integration, scene extraction, shadows, materials, window surfaces, null and GPU backends | Reproducible device faults go through the fork process below |
+| [render](https://github.com/TrogonEngine/render) | Platform integration, scene extraction, shadows, materials, window surfaces, null and GPU backends | Reproducible device faults go through the fork process below |
 | [assets](https://github.com/TrogonEngine/assets) | Source formats, import, baking, dependency tracking and hot reload | The browser and drag interactions live in editor |
 | [physics](https://github.com/TrogonEngine/physics) | Collision, character movement, sweeps and support queries | A particular staircase belongs to its game |
 | [navigation](https://github.com/TrogonEngine/navigation) | Grid baking, regional connectivity, pathfinding and invalidation | Patrol objectives belong to gameplay |
@@ -50,8 +50,8 @@ Issues are disabled on these forks. Track the impact in the consuming project. L
 
 | Fork | First place to investigate |
 | --- | --- |
-| [gogpu](https://github.com/TrogonEngine/gogpu) | Window input, IME and presentation in render |
-| [wgpu](https://github.com/TrogonEngine/wgpu) | Backend submission, bindings and validation in render. Check the [Metal CI PR](https://github.com/TrogonEngine/wgpu/pull/1) |
+| [platform](https://github.com/TrogonEngine/platform) | Window input, IME and presentation in render |
+| [gpu](https://github.com/TrogonEngine/gpu) | Backend submission, bindings and validation in render. Check the [Metal CI PR](https://github.com/TrogonEngine/gpu/pull/1) |
 | [shader](https://github.com/TrogonEngine/shader) | Minimized shader translation failure in render |
 | [goffi](https://github.com/TrogonEngine/goffi) | A platform call reproduced independently of the host |
 | [ui](https://github.com/TrogonEngine/ui) | Desktop widgets and the separate [style module](https://github.com/TrogonEngine/ui/tree/main/style) for Studio and games |
