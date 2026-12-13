@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.0-alpha.3 - 2026-12-13
+
+### Added
+
+- Run Rust, C++ and other external plugins through the Trogon SDK ([#7](https://github.com/TrogonEngine/trogon/pull/7))
+
+### Changed
+
+- Verify matching window and headless Vulkan capabilities in the SDK ([#5](https://github.com/TrogonEngine/trogon/pull/5))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.0-alpha.2...v0.1.0-alpha.3)
+
 ## v0.1.0-alpha.2 - 2026-12-13
 
 ### Added
