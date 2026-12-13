@@ -48,7 +48,7 @@ Issues are disabled on these forks. Track the impact in the consuming project. L
 | --- | --- |
 | [gogpu](https://github.com/TrogonEngine/gogpu) | Window input, IME and presentation in render |
 | [wgpu](https://github.com/TrogonEngine/wgpu) | Backend submission, bindings and validation in render. Check the [Metal CI PR](https://github.com/TrogonEngine/wgpu/pull/1) |
-| [naga](https://github.com/TrogonEngine/naga) | Minimized shader translation failure in render |
+| [shader](https://github.com/TrogonEngine/shader) | Minimized shader translation failure in render |
 | [goffi](https://github.com/TrogonEngine/goffi) | A platform call reproduced independently of the host |
 | [ui](https://github.com/TrogonEngine/ui) | Desktop widgets and the separate [style module](https://github.com/TrogonEngine/ui/tree/main/style) for Studio and games |
 | [audio](https://github.com/TrogonEngine/audio) | Stream format, backend and device lifecycle in the SDK audio plugin |

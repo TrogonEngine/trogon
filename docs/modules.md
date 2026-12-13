@@ -78,7 +78,7 @@ The engine schema lock lives in core. Game components keep their project lock an
 
 ## Fork dependencies
 
-The SDK and Waterworks use TrogonEngine revisions of audio, GoGPU, GoFFI, Naga, UI and wgpu. Imports retain their original paths so the graphics stack shares one set of Go types. The version-specific `replace` directives in [go.mod](../go.mod) select the fork commits. Go ignores replacements in dependencies, so each consuming main module must carry the relevant replacements itself.
+The SDK and Waterworks use TrogonEngine revisions of audio, GoGPU, GoFFI, [shader](https://github.com/TrogonEngine/shader), UI and wgpu. The shader compiler keeps its upstream import path, `github.com/gogpu/naga`. Imports retain their original paths so the graphics stack shares one set of Go types. The version-specific `replace` directives in [go.mod](../go.mod) select the fork commits. Go ignores replacements in dependencies, so each consuming main module must carry the relevant replacements itself.
 
 When changing a fork, update its direct consumers first. Refresh the same replacements in downstream modules, run `GOWORK=off go mod tidy`, then check the resolved versions with `GOWORK=off go list -m -f '{{if .Replace}}{{.Path}} => {{.Replace.Path}} {{.Replace.Version}}{{end}}' all`. A requirement change can stop a version-specific replacement from matching. Verify the six replacements in the SDK and game before running their standalone checks.
 
