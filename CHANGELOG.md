@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.0-alpha.8 - 2026-12-13
+
+### Dependencies
+
+- chore(deps): pin Trogon modules to their first releases and keep them updated ([94acb254](https://github.com/TrogonEngine/trogon/commit/94acb254017ba4480e364fe0da756c94953872ac))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.0-alpha.7...v0.1.0-alpha.8)
+
 ## v0.1.0-alpha.7 - 2026-12-13
 
 ### Added
