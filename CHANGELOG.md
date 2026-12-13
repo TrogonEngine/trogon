@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.0-alpha.5 - 2026-12-13
+
+### Changed
+
+- Select the GPU revision with exact Vulkan depth bias ([#9](https://github.com/TrogonEngine/trogon/pull/9))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.0-alpha.4...v0.1.0-alpha.5)
+
 ## v0.1.0-alpha.4 - 2026-12-13
 
 ### Changed
