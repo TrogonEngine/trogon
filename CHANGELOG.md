@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.0-alpha.6 - 2026-12-13
+
+### Dependencies
+
+- chore(deps): update compatible Trogon plugin versions ([9a523a11](https://github.com/TrogonEngine/trogon/commit/9a523a11ec503db88b4b1298533726c1e437e53f))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.0-alpha.5...v0.1.0-alpha.6)
+
 ## v0.1.0-alpha.5 - 2026-12-13
 
 ### Changed
