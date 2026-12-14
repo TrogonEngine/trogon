@@ -14,6 +14,8 @@ For custom terrain, pass `worlds.DefaultConfig()` to [worlds.New](terrain.go) an
 
 For meshes, call [`Patches`](patches.go) with a seed, a power-of-two patch size and a region, then `Update`. Each patch is a procedural cell: heights, normals and biomes (water, grass, forest, rock, path) come from the graph's height, moisture and corridor outputs. `Mesh` builds a patch at any detail level; seams name the neighbours' levels so edges meet on the same vertices. `Flatten` levels a region and the next `Update` regenerates only the patches it touches. Sizes and timings are in [docs/terrain-costs.md](docs/terrain-costs.md).
 
+For interiors, call [`NewInteriors`](interiors.go) and `Generate` with a seed. A procedural layout joins a grid of rooms through a random tree of doors, adds loop doors, locks doors on the way from spawn to the objective and places a key for each lock before it. Each room gets a module (end, corridor, corner, tee or cross) turned to fit its doors, and `Instances` places the prefabs. Before returning, [`Solve`](solve.go) searches rooms and keys held for a route to the objective. When there is none, for example when an authored key sits behind its own lock, `Generate` returns only a `Diagnostic` with the seed, the unreachable objective or key, the room and lock where the way stops, the broken rule and the layout node that placed the item.
+
 ## Releases
 
 This module has its own [version](VERSION). A release tag must match that file. The [SDK](https://github.com/TrogonEngine/trogon) tests compatible updates before adopting them.
