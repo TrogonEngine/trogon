@@ -1,18 +1,5 @@
 # Changelog
 
-## v0.1.0-alpha.13 - 2026-12-14
-
-### Added
-
-- feat(packaging): verify SDK tool provenance and restore bundles offline ([#18](https://github.com/TrogonEngine/trogon/pull/18))
-- feat(tools): verify an SDK update on Waterworks and the lamps example ([#15](https://github.com/TrogonEngine/trogon/pull/15))
-
-### Changed
-
-- ci: run guardcheck on every pull request and push ([#22](https://github.com/TrogonEngine/trogon/pull/22))
-
-[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.0-alpha.12...v0.1.0-alpha.13)
-
 ## v0.1.0-alpha.12 - 2026-12-14
 
 ### Changed
