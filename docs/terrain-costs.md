@@ -28,7 +28,18 @@ A level 0 patch whose four neighbours are at level 1 draws 1984 triangles: each 
 | Work | Time | Allocated |
 |---|---|---|
 | Generate all 64 patches | 6.7 to 6.9 ms | 2.6 MB, about 1225 allocations |
-| Flatten an 8 by 8 m zone inside one patch and update | 0.64 ms | 39.6 KB, 32 allocations |
+| Stamp an 8 by 8 m zone inside one patch and update | 0.61 to 0.66 ms | 52.9 KB, 42 allocations |
 | Build one level 0 mesh | 132 to 147 µs | 32.8 KB, 1 allocation |
 
 After generation the patches keep about 39.9 KB each on the heap (`runtime.MemStats` after GC, 64 patches). Most of it is the procedural cell result, one 32-byte instance per sample, plus a 5-byte height and biome copy per sample that worlds diffs to find changed patches.
+
+## Roads
+
+128 by 128 m in 16 patches of 32 m, measured on 2026-12-14 on the same machine with procedural `v0.1.0-alpha.2` (three runs):
+
+| Work | Time | Allocated |
+|---|---|---|
+| Generate the default road network, stamping included (`BenchmarkRoadsGenerate`, seed 42) | 21 to 25 ms | 6.6 MB, about 152200 allocations |
+| Stamp that network into fresh patches and update (`BenchmarkStampRoads`) | 1.3 ms | 627 KB, 234 allocations |
+
+Seed 42 stamps 1309 cells, 293 of them road. The update regenerates the 12 patches that hold a stamp, and 13 meshes change: one more patch reads a stamped sample on its edge or in its normal ring.

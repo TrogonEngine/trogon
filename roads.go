@@ -72,6 +72,12 @@ type RoadConfig struct {
 	// grading. It must not exceed Character.StepCM for roads to be
 	// walkable.
 	GradeCM int64
+	// ShoulderCM is the steepest step of the shoulders, the banks cut or
+	// filled beside a road so that it meets the terrain without a cliff.
+	// Terrain already that close to the road keeps its height. Between
+	// two roads closer than such banks allow, the ground takes the middle
+	// of both banks and the step off a road can be steeper.
+	ShoulderCM int64
 	// Exclude lists biomes that roads and generated landmarks avoid.
 	Exclude []Biome
 	// ClearM reserves a corridor this many metres to each side of a road,
@@ -93,6 +99,7 @@ func DefaultRoadConfig() RoadConfig {
 		Character:   Character{StepCM: 40, WadeCM: 40},
 		RiseCM:      60,
 		GradeCM:     25,
+		ShoulderCM:  40,
 		Exclude:     []Biome{Rock},
 		ClearM:      1,
 		PropSpacing: 3,
@@ -128,8 +135,8 @@ func (t *Terrain) Roads(c RoadConfig) (*Roads, error) {
 		return nil, fmt.Errorf("expected at least one required landmark")
 	case c.Spacing < 1 || c.PropSpacing < 0 || c.ClearM < 0:
 		return nil, fmt.Errorf("expected a positive spacing and no negative prop spacing or clearance")
-	case c.Character.StepCM <= 0 || c.Character.WadeCM < 0 || c.RiseCM <= 0 || c.GradeCM <= 0:
-		return nil, fmt.Errorf("expected positive step, rise and grade limits and no negative wade depth")
+	case c.Character.StepCM <= 0 || c.Character.WadeCM < 0 || c.RiseCM <= 0 || c.GradeCM <= 0 || c.ShoulderCM <= 0:
+		return nil, fmt.Errorf("expected positive step, rise, grade and shoulder limits and no negative wade depth")
 	}
 	g := &Roads{terrain: t, cfg: c}
 	g.cfg.Exclude = slices.Clone(c.Exclude)
@@ -227,7 +234,8 @@ type Network struct {
 	// their corridors.
 	Props []procedural.Instance
 
-	ground   *ground // graded: road cells are path at their graded height
+	ground   *ground // stamped: graded roads and their shoulders
+	stamps   []Stamp
 	road     []bool
 	reserved []bool
 }
@@ -266,8 +274,9 @@ func (u *Unreachable) Error() string {
 }
 
 // Generate samples the terrain patches on workers goroutines, places the
-// hub and landmarks, routes and grades a road to each landmark, checks
-// that a character can walk to every one of them and scatters props off
+// hub and landmarks, routes and grades a road to each landmark, stamps
+// the roads and their shoulders into the patches, checks that a character
+// can walk the stamped terrain to every landmark and scatters props off
 // the roads. The result does not depend on workers. When a required
 // landmark is out of reach, the error is an *Unreachable and no network
 // is returned.
@@ -318,8 +327,25 @@ func (g *Roads) Generate(ctx context.Context, seed uint64, workers int) (*Networ
 		n.Roads = append(n.Roads, r)
 	}
 
-	// Grade the roads and walk the result with the play limits.
-	n.ground = raw.graded(n.road, g.cfg.GradeCM)
+	// Grade the roads, cut or fill their shoulders, stamp both into the
+	// patches and walk the result with the play limits.
+	graded := raw.graded(n.road, g.cfg.GradeCM)
+	for i, h := range raw.shoulders(graded, n.road, g.cfg.ShoulderCM) {
+		if n.road[i] || h != raw.height[i] {
+			n.stamps = append(n.stamps, Stamp{Cell: raw.cell(int32(i)), HeightCM: h, Path: n.road[i]})
+		}
+	}
+	if err := p.Stamp(n.stamps); err != nil {
+		return nil, err
+	}
+	if _, err := p.Update(ctx, workers); err != nil {
+		return nil, err
+	}
+	n.ground = newGround(g.cfg.Region)
+	for i := range n.ground.height {
+		c := n.ground.cell(int32(i))
+		n.ground.height[i], n.ground.biome[i] = p.sample(c.X, c.Z)
+	}
 	walkRule := g.walkRule(n.ground)
 	reached := n.ground.flood([]int32{hub}, walkRule)
 	for _, l := range n.Landmarks {
@@ -669,8 +695,8 @@ func (gr *ground) diagnose(reached []bool, target int32, r rule) (from, blocked 
 // cell's own ground: the least earthwork that is fair to both.
 func (gr *ground) graded(road []bool, grade int64) *ground {
 	out := &ground{r: gr.r, w: gr.w, height: slices.Clone(gr.height), biome: slices.Clone(gr.biome)}
-	cut := gr.envelope(road, grade, 1)
-	fill := gr.envelope(road, grade, -1)
+	cut := gr.envelope(road, road, grade, 1)
+	fill := gr.envelope(road, road, grade, -1)
 	for i, ok := range road {
 		if ok {
 			// Floor division keeps the midpoint within grade.
@@ -681,13 +707,16 @@ func (gr *ground) graded(road []bool, grade int64) *ground {
 	return out
 }
 
-// envelope returns, for each road cell v, the minimum over road cells u
-// of sign*height(u) + grade*d(u, v), with d the number of steps between
-// them along road cells.
-func (gr *ground) envelope(road []bool, grade, sign int64) []int64 {
-	v := make([]int64, len(road))
+// envelope returns, for each cell v that through lets a walk reach from
+// a src cell, the minimum over src cells u of sign*height(u) +
+// grade*d(u, v), with d the number of steps between them through cells
+// that through holds, or any cells when through is nil. Other cells hold
+// math.MaxInt64.
+func (gr *ground) envelope(src, through []bool, grade, sign int64) []int64 {
+	v := make([]int64, len(src))
 	q := &queue{}
-	for i, ok := range road {
+	for i, ok := range src {
+		v[i] = math.MaxInt64
 		if ok {
 			v[i] = sign * int64(gr.height[i])
 			heap.Push(q, item{v[i], int32(i)})
@@ -700,13 +729,51 @@ func (gr *ground) envelope(road []bool, grade, sign int64) []int64 {
 			continue
 		}
 		for _, b := range gr.neighbours(it.i, &nb) {
-			if road[b] && it.cost+grade < v[b] {
+			if (through == nil || through[b]) && it.cost+grade < v[b] {
 				v[b] = it.cost + grade
 				heap.Push(q, item{v[b], b})
 			}
 		}
 	}
 	return v
+}
+
+// banks returns, for every cell, the band that banks no steeper than
+// bank per step leave it beside the roads at their heights: lo is the
+// highest road height less bank per step away from that road, and hi the
+// lowest plus bank per step, steps counted between 4-adjacent cells. Both
+// change by at most bank per step. Where two roads are closer than banks
+// that steep allow, the band is pinched: lo is above hi.
+func (gr *ground) banks(road []bool, bank int64) (lo, hi []int64) {
+	hi = gr.envelope(road, nil, bank, 1)
+	lo = gr.envelope(road, nil, bank, -1)
+	for i := range lo {
+		lo[i] = -lo[i]
+	}
+	return lo, hi
+}
+
+// shoulders returns the height of every cell once the banks beside the
+// graded roads are cut or filled. Road cells keep their graded height.
+// Any other cell takes its own height clamped into its band, so terrain
+// already within the band stays as it is, or the middle of a pinched
+// band. A step between two cells off the roads then grows to no more than
+// the larger of bank and the step it replaces, and a step off a road to
+// no more than bank plus half the pinch at the road cell.
+func (gr *ground) shoulders(graded *ground, road []bool, bank int64) []int32 {
+	lo, hi := graded.banks(road, bank)
+	out := make([]int32, len(gr.height))
+	for i, h := range gr.height {
+		switch {
+		case road[i]:
+			out[i] = graded.height[i]
+		case lo[i] > hi[i]:
+			out[i] = int32((lo[i] + hi[i]) >> 1)
+		default:
+			out[i] = int32(min(max(int64(h), lo[i]), hi[i]))
+		}
+	}
+	return out
 }
 
 // dilate marks every cell within m cells of a set cell on X and Z.
@@ -757,8 +824,10 @@ func (q *queue) Pop() any {
 	return it
 }
 
-// Ground returns the height and biome of a cell after grading: road
-// cells are path at their graded height.
+// Ground returns the height and biome of a cell on the stamped terrain:
+// road cells are path at their graded height, and the shoulders beside
+// them are cut or filled to banks of at most ShoulderCM per metre. Patches
+// stamped with Stamps hold the same samples.
 func (n *Network) Ground(c procedural.Cell) (heightCM int32, b Biome, ok bool) {
 	i, ok := n.ground.index(c)
 	if !ok {
@@ -766,6 +835,13 @@ func (n *Network) Ground(c procedural.Cell) (heightCM int32, b Biome, ok bool) {
 	}
 	return n.ground.height[i], n.ground.biome[i], true
 }
+
+// Stamps returns the road cells, as path at their graded height, and the
+// shoulder cells whose height the banks change, in row order. Stamp them
+// into patches of the same terrain and seed that cover the region, of any
+// patch size (Patches.Stamp), so the meshes follow the roads. Cells
+// outside the region keep their generated heights.
+func (n *Network) Stamps() []Stamp { return slices.Clone(n.stamps) }
 
 // Road reports whether a road runs through the cell.
 func (n *Network) Road(c procedural.Cell) bool {
