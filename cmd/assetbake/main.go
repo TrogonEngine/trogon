@@ -1,4 +1,5 @@
-// Command assetbake checks audio loudness or prefilters an HDR sky for rendering.
+// Command assetbake checks audio loudness, prefilters an HDR sky for
+// rendering, or bakes an asset tree into a release pak ("assetbake pak").
 package main
 
 import (
@@ -25,6 +26,9 @@ func main() {
 func run(args []string, out io.Writer) error {
 	if len(args) != 0 && args[0] == "sky" {
 		return bakeSky(args[1:], out)
+	}
+	if len(args) != 0 && args[0] == "pak" {
+		return bakePak(args[1:], out)
 	}
 	fs := flag.NewFlagSet("assetbake", flag.ContinueOnError)
 	bus := fs.String("bus", "", "music, voice, sfx or ui")
