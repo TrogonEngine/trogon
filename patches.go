@@ -1,0 +1,383 @@
+package worlds
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"math/bits"
+	"slices"
+
+	"github.com/trogonengine/procedural"
+)
+
+// Biome is the ground layer of a terrain vertex.
+type Biome uint8
+
+const (
+	Water Biome = iota
+	Grass
+	Forest
+	Rock
+	Path
+)
+
+var biomes = [...]string{"water", "grass", "forest", "rock", "path"}
+
+func (b Biome) String() string {
+	if int(b) < len(biomes) {
+		return biomes[b]
+	}
+	return fmt.Sprintf("biome(%d)", uint8(b))
+}
+
+// classify maps the height, moisture and corridor outputs of the graph to
+// a biome.
+func classify(heightCM, moisture, corridor int64) Biome {
+	switch {
+	case corridor != 0:
+		return Path
+	case heightCM <= 0:
+		return Water
+	case heightCM > 350:
+		return Rock
+	case moisture > 600:
+		return Forest
+	default:
+		return Grass
+	}
+}
+
+// ground samples the field graph at every whole metre of the area that the
+// cell window covers. Each sample is an instance of its biome at its height
+// in centimetres. Samples inside flatten take its Min[1] as their height.
+func (t *Terrain) ground() procedural.Op {
+	return procedural.Op{
+		Name: "ground",
+		In:   []procedural.Pin{{Name: "area", Type: procedural.Bounds}, {Name: "flatten", Type: procedural.Bounds}},
+		Out:  procedural.Instances,
+		Eval: func(c procedural.Context, in []procedural.Value) (procedural.Value, error) {
+			a, flat := in[0].Box, in[1].Box
+			if w, ok := c.Window(); ok {
+				for _, i := range []int{0, 2} {
+					a.Min[i], a.Max[i] = max(a.Min[i], w.Min[i]), min(a.Max[i], w.Max[i])
+				}
+			}
+			out := procedural.Value{Type: procedural.Instances}
+			if a.Min[0] >= a.Max[0] || a.Min[2] >= a.Max[2] {
+				return out, nil
+			}
+			r := procedural.Region{MinX: a.Min[0], MinZ: a.Min[2], MaxX: a.Max[0], MaxZ: a.Max[2]}
+			out.Instances = make([]procedural.Instance, 0, int(r.MaxX-r.MinX)*int(r.MaxZ-r.MinZ))
+			err := t.field.Walk(context.Background(), c.Seed, r, func(x, z int32, v []int64) error {
+				h := v[0]
+				if x >= flat.Min[0] && x < flat.Max[0] && z >= flat.Min[2] && z < flat.Max[2] {
+					h = int64(flat.Min[1])
+				}
+				if h != int64(int32(h)) {
+					return fmt.Errorf("height %d cm at %d,%d exceeds int32", h, x, z)
+				}
+				p := procedural.Point{X: x, Y: int32(h), Z: z}
+				out.Instances = append(out.Instances, procedural.Instance{Point: p, Asset: biomes[classify(h, v[1], v[2])]})
+				return nil
+			})
+			return out, err
+		},
+	}
+}
+
+// Patches holds square terrain patches, one per procedural cell. A patch
+// reads the heights of its own cell and of a one-metre ring around it, so
+// neighbouring patches build their shared edges and normals from the same
+// samples. A Patches is not safe for concurrent use.
+type Patches struct {
+	cells     *procedural.Cells
+	size      int32
+	first     procedural.Cell
+	last      procedural.Cell
+	tiles     map[procedural.Cell]*tile
+	indices   map[shape][]uint16
+	generated bool
+}
+
+// shape selects an index buffer.
+type shape struct {
+	lod   int
+	seams Seams
+}
+
+// tile holds the samples of one cell, clipped to the sampled area.
+type tile struct {
+	x0, z0, w int32
+	height    []int32
+	biome     []Biome
+}
+
+// Patches covers every patch of size metres that overlaps r. Size is a
+// power of two from 2 to 128: each detail level halves the vertex grid.
+// All patches start empty; call Update to generate them.
+func (t *Terrain) Patches(seed uint64, size int32, r procedural.Region) (*Patches, error) {
+	if t == nil || t.field == nil {
+		return nil, fmt.Errorf("missing terrain")
+	}
+	if size < 2 || size > 128 || size&(size-1) != 0 {
+		return nil, fmt.Errorf("patch size %d is not a power of two from 2 to 128", size)
+	}
+	if r.MinX >= r.MaxX || r.MinZ >= r.MaxZ {
+		return nil, fmt.Errorf("empty region")
+	}
+	p := &Patches{
+		size:    size,
+		first:   procedural.Cell{X: floorDiv(r.MinX, size), Z: floorDiv(r.MinZ, size)},
+		last:    procedural.Cell{X: floorDiv(r.MaxX-1, size), Z: floorDiv(r.MaxZ-1, size)},
+		tiles:   map[procedural.Cell]*tile{},
+		indices: map[shape][]uint16{},
+	}
+	lo := func(c int32) int64 { return int64(c)*int64(size) - 1 }
+	hi := func(c int32) int64 { return (int64(c)+1)*int64(size) + 2 }
+	if lo(p.first.X) < math.MinInt32 || lo(p.first.Z) < math.MinInt32 || hi(p.last.X) > math.MaxInt32 || hi(p.last.Z) > math.MaxInt32 {
+		return nil, fmt.Errorf("region too close to the int32 limits")
+	}
+	area := procedural.Box{
+		Min: [3]int32{int32(lo(p.first.X)), 0, int32(lo(p.first.Z))},
+		Max: [3]int32{int32(hi(p.last.X)), 1, int32(hi(p.last.Z))},
+	}
+	plan, err := procedural.CompileLayout(procedural.Layout{
+		Ops: []procedural.Op{t.ground()},
+		Nodes: []procedural.Call{
+			{ID: "area", Value: procedural.Value{Type: procedural.Bounds, Box: area}},
+			{ID: "flatten", Value: procedural.Value{Type: procedural.Bounds}},
+			{ID: "ground", Op: "ground", Inputs: []string{"area", "flatten"}},
+		},
+		Outputs: []string{"ground"},
+	})
+	if err != nil {
+		return nil, err
+	}
+	if p.cells, err = plan.Cells(seed, size, area); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+func floorDiv(a, b int32) int32 {
+	q := int32(int64(a) / int64(b))
+	if a%b != 0 && a < 0 {
+		q--
+	}
+	return q
+}
+
+// Range returns the first and last patch, inclusive. Patch X/Z spans
+// X*size to (X+1)*size metres.
+func (p *Patches) Range() (first, last procedural.Cell) { return p.first, p.last }
+
+// Levels returns the number of detail levels. Level l spaces vertices
+// 1<<l metres apart, so the last level is a single quad.
+func (p *Patches) Levels() int { return bits.TrailingZeros32(uint32(p.size)) + 1 }
+
+// Flatten levels the X/Z region r to heightCM, replacing the previous
+// flattened region. An empty region restores the generated heights. The
+// change applies at the next Update and regenerates only the cells it
+// covers.
+func (p *Patches) Flatten(r procedural.Region, heightCM int32) error {
+	v := procedural.Value{Type: procedural.Bounds}
+	if r.MinX < r.MaxX && r.MinZ < r.MaxZ {
+		v.Box = procedural.Box{Min: [3]int32{r.MinX, heightCM, r.MinZ}, Max: [3]int32{r.MaxX, heightCM, r.MaxZ}}
+	}
+	return p.cells.Set("flatten", v)
+}
+
+// Update regenerates the dirty cells on workers goroutines, or one per CPU
+// when workers is below 1. It returns the patches whose samples changed,
+// in cell order. On error, including cancellation, the previous patches
+// stay in place.
+func (p *Patches) Update(ctx context.Context, workers int) ([]procedural.Cell, error) {
+	done, err := p.cells.Update(ctx, workers)
+	if err != nil {
+		return nil, err
+	}
+	next := make(map[procedural.Cell]*tile, len(done))
+	for _, c := range done {
+		if next[c], err = p.decode(c); err != nil {
+			return nil, err
+		}
+	}
+	changed := map[procedural.Cell]bool{}
+	for _, c := range done {
+		old, t := p.tiles[c], next[c]
+		for i := range t.height {
+			if old != nil && old.height[i] == t.height[i] && old.biome[i] == t.biome[i] {
+				continue
+			}
+			p.touch(changed, t.x0+int32(i)%t.w, t.z0+int32(i)/t.w)
+		}
+		p.tiles[c] = t
+	}
+	p.generated = true
+	out := make([]procedural.Cell, 0, len(changed))
+	for c := range changed {
+		out = append(out, c)
+	}
+	slices.SortFunc(out, func(a, b procedural.Cell) int {
+		if a.Z != b.Z {
+			return int(a.Z) - int(b.Z)
+		}
+		return int(a.X) - int(b.X)
+	})
+	return out, nil
+}
+
+// decode turns the ground samples of a cell into a dense tile.
+func (p *Patches) decode(c procedural.Cell) (*tile, error) {
+	in := p.cells.At(c)[0].Instances
+	if len(in) == 0 {
+		return nil, fmt.Errorf("cell %d,%d: no samples", c.X, c.Z)
+	}
+	t := &tile{x0: in[0].X, z0: in[0].Z, w: in[len(in)-1].X - in[0].X + 1}
+	t.height = make([]int32, len(in))
+	t.biome = make([]Biome, len(in))
+	for i, s := range in {
+		b := slices.Index(biomes[:], s.Asset)
+		if s.X != t.x0+int32(i)%t.w || s.Z != t.z0+int32(i)/t.w || b < 0 {
+			return nil, fmt.Errorf("cell %d,%d: unexpected sample %v", c.X, c.Z, s)
+		}
+		t.height[i], t.biome[i] = s.Y, Biome(b)
+	}
+	return t, nil
+}
+
+// touch marks the patches that read the sample at x, z.
+func (p *Patches) touch(set map[procedural.Cell]bool, x, z int32) {
+	cx, cz := floorDiv(x, p.size), floorDiv(z, p.size)
+	for px := max(cx-1, p.first.X); px <= min(cx+1, p.last.X); px++ {
+		for pz := max(cz-1, p.first.Z); pz <= min(cz+1, p.last.Z); pz++ {
+			x0, z0 := px*p.size, pz*p.size
+			x1, z1 := x0+p.size, z0+p.size
+			grid := x >= x0 && x <= x1 && z >= z0 && z <= z1
+			ringX := (x == x0-1 || x == x1+1) && z >= z0 && z <= z1
+			ringZ := (z == z0-1 || z == z1+1) && x >= x0 && x <= x1
+			if grid || ringX || ringZ {
+				set[procedural.Cell{X: px, Z: pz}] = true
+			}
+		}
+	}
+}
+
+func (p *Patches) sample(x, z int32) (int32, Biome) {
+	t := p.tiles[procedural.Cell{X: floorDiv(x, p.size), Z: floorDiv(z, p.size)}]
+	i := (z-t.z0)*t.w + x - t.x0
+	return t.height[i], t.biome[i]
+}
+
+// Vertex is a terrain vertex in world metres, Y up, with a unit normal.
+type Vertex struct {
+	Position [3]float32
+	Normal   [3]float32
+	Biome    Biome
+}
+
+// Mesh is one patch at one detail level. Vertices form a row-major grid
+// in increasing Z, then X; the grid depends only on the patch and level.
+// Indices list triangles that wind counter-clockwise seen from above.
+// They depend only on the level and seams, so patches share them: do not
+// modify them.
+type Mesh struct {
+	Vertices []Vertex
+	Indices  []uint16
+}
+
+// Seams holds the detail levels of the neighbouring patches in the order
+// -X, +X, -Z, +Z. An edge facing a coarser neighbour leaves its extra
+// vertices out of the triangles, so both patches meet on the same
+// vertices and the seam cannot crack.
+type Seams [4]int
+
+// Mesh builds a patch at detail level lod. Normals come from central
+// differences of the full-resolution heights, so a vertex has the same
+// position and normal in every patch and level that contains it.
+func (p *Patches) Mesh(c procedural.Cell, lod int, seams Seams) (Mesh, error) {
+	if !p.generated {
+		return Mesh{}, fmt.Errorf("patches not generated: call Update")
+	}
+	if c.X < p.first.X || c.X > p.last.X || c.Z < p.first.Z || c.Z > p.last.Z {
+		return Mesh{}, fmt.Errorf("patch %d,%d outside the range", c.X, c.Z)
+	}
+	levels := p.Levels()
+	if lod < 0 || lod >= levels || slices.ContainsFunc(seams[:], func(s int) bool { return s < 0 || s >= levels }) {
+		return Mesh{}, fmt.Errorf("detail levels must be 0..%d", levels-1)
+	}
+	step := int32(1) << lod
+	n := p.size >> lod
+	x0, z0 := c.X*p.size, c.Z*p.size
+	vs := make([]Vertex, 0, (n+1)*(n+1))
+	for j := range n + 1 {
+		for i := range n + 1 {
+			x, z := x0+i*step, z0+j*step
+			h, b := p.sample(x, z)
+			e, _ := p.sample(x+1, z)
+			w, _ := p.sample(x-1, z)
+			s, _ := p.sample(x, z+1)
+			nn, _ := p.sample(x, z-1)
+			// The slope across two metres, in centimetres per 200 cm.
+			dx, dz := float64(e)-float64(w), float64(s)-float64(nn)
+			l := math.Sqrt(dx*dx + 200*200 + dz*dz)
+			vs = append(vs, Vertex{
+				Position: [3]float32{float32(x), float32(float64(h) / 100), float32(z)},
+				Normal:   [3]float32{float32(-dx / l), float32(200 / l), float32(-dz / l)},
+				Biome:    b,
+			})
+		}
+	}
+	// A finer neighbour meets this patch on its own vertices.
+	for i := range seams {
+		seams[i] = max(seams[i], lod)
+	}
+	key := shape{lod, seams}
+	ix, ok := p.indices[key]
+	if !ok {
+		ix = triangles(int(n), lod, seams)
+		p.indices[key] = ix
+	}
+	return Mesh{Vertices: vs, Indices: ix}, nil
+}
+
+// triangles indexes an n by n quad grid. Each edge vertex that a coarser
+// neighbour lacks collapses onto the nearest vertex it shares, ties going
+// to the lower one, and triangles that collapse are dropped. Vertices only
+// slide along their edge, so no triangle flips.
+func triangles(n, lod int, seams Seams) []uint16 {
+	ratio := func(side int) int { return 1 << (max(seams[side], lod) - lod) }
+	snap := func(k, r int) int {
+		if r == 1 {
+			return k
+		}
+		return (k + r/2 - 1) / r * r
+	}
+	at := func(i, j int) uint16 {
+		switch {
+		case i == 0 && j > 0 && j < n:
+			j = snap(j, ratio(0))
+		case i == n && j > 0 && j < n:
+			j = snap(j, ratio(1))
+		case j == 0 && i > 0 && i < n:
+			i = snap(i, ratio(2))
+		case j == n && i > 0 && i < n:
+			i = snap(i, ratio(3))
+		}
+		return uint16(j*(n+1) + i)
+	}
+	out := make([]uint16, 0, n*n*6)
+	add := func(a, b, c uint16) {
+		if a != b && b != c && a != c {
+			out = append(out, a, b, c)
+		}
+	}
+	for j := range n {
+		for i := range n {
+			v00, v10, v01, v11 := at(i, j), at(i+1, j), at(i, j+1), at(i+1, j+1)
+			add(v00, v01, v11)
+			add(v00, v11, v10)
+		}
+	}
+	return slices.Clip(out)
+}
