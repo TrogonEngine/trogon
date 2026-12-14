@@ -31,6 +31,17 @@ git diff -- go.mod go.sum
 GOWORK=off bash tools/check.sh -short
 ```
 
+### Verify an update on the consumers
+
+Before publishing an SDK update, check it on Waterworks and the Playtest lamps example. `tools/sdkverify` copies each consumer's `origin/main` with `git archive` and never writes to a checkout. With the workspace off, it builds and replays the reference routes three times: on the original pins, with the candidate's pins and forks, and after restoring the original `go.mod` and `go.sum`. The Waterworks route is its scenario suite and the lamps route is its scenarios. It reports the resolved module graph, the pins and the forks in effect against the candidate. A route result is the exit status and the SHA-256 of standard output.
+
+```sh
+go run ./tools/sdkverify -from v0.1.0-alpha.11:go.mod -to v0.1.0-alpha.12:go.mod
+go run ./tools/sdkverify -to go.mod -version v0.1.0-alpha.12 -json
+```
+
+Without `-from`, it applies every pin and fork of the candidate. With `-from`, it applies only the changes. A fork is `missing` when the module is built from upstream, for example when the consumer selects a version the `replace` line does not name. It is `wrong` when another replacement is in effect. The tool exits 1 when a consumer does not build, an intended fork is missing or wrong, the update changes a route result, or the revert does not restore the baseline. Checkouts default to `../waterworks` and `../playtest` beside the SDK. Use `-waterworks`, `-playtest` and `-ref` to override them.
+
 ## Automatic releases
 
 Each repository releases independently. A green main CI runs the [release action](../.github/actions/release) in a fresh checkout. The plugins pin that action to an SDK commit. Pull request builds and tag builds cannot publish. This follows [Release Drafter](https://github.com/release-drafter/release-drafter)'s PR categories and version rules, with a tracked changelog and a Git transaction for Go tags.
