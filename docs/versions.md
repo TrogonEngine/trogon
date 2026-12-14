@@ -21,7 +21,7 @@ The JSON matrix includes the SDK version, Go toolchain, Trogon module pins and f
 
 The resolver skips pseudo-versions, downgrades, excluded versions, other prerelease channels and new major versions. The Go module path must match the major version. New requirements, indirect upgrades, toolchain changes and fork changes need a separate review. Plugins cannot replace the SDK's pins. A failed check leaves main unchanged.
 
-The read-only job tests the complete candidate, cross-builds and packages the SDK. A separate job resolves the versions again on the original SDK commit. It accepts only the same patch to `go.mod` and `go.sum`, and pushes only while main is still at that base. A successful pin update then runs the SDK release action directly. Game checkouts and Waterworks stay untouched.
+The read-only job tests the complete candidate, cross-builds and packages the SDK. A separate job resolves the versions again on the original SDK commit. It accepts only the same patch to `go.mod` and `go.sum`, and opens or refreshes the `deps/plugin-versions` PR only while main is still at that base. Merging that PR runs CI on main, which then opens the release PR. Game checkouts and Waterworks stay untouched.
 
 To inspect a proposed update locally, start with a clean checkout.
 
@@ -56,7 +56,7 @@ The action matches merged PRs against first-parent commits since the previous ta
 
 The highest impact wins. During alpha, beta or rc, only the numeric suffix advances. For example, Mixer can go from `v0.1.0-alpha.1` to `v0.1.0-alpha.2` while Text stays on alpha.1. Promotion to another channel or stable requires an explicit release decision. Keep VERSION, the first changelog entry and the matching tags together for manual promotions.
 
-After tests, the bot updates only VERSION and CHANGELOG.md and pushes main and the annotated tag atomically. The SDK includes `tools/lint/vX.Y.Z` in that same push. A stale run yields to the newer main build. The bot publishes the same notes to GitHub Releases and marks previews as prereleases. [GitHub token pushes](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) do not recursively start CI.
+main only changes through pull requests. After tests, the bot commits only VERSION and CHANGELOG.md to the `release/next` branch and opens or refreshes a `chore(release): vX.Y.Z` PR. Later merges to main refresh it. The release PR itself never appears in a changelog. Merge it to release: the next green main run sees VERSION ahead of the latest tag, tags that merge commit and pushes the tags atomically. The SDK includes `tools/lint/vX.Y.Z` in that same push. A stale run yields to the newer main build. The bot publishes the same notes to GitHub Releases and marks previews as prereleases. PRs opened with the [GitHub token](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) do not start CI themselves; merging one does.
 
 ### Preview and recovery
 

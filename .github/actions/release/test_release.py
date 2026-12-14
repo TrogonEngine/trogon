@@ -1,4 +1,4 @@
-"""Use real local remotes for the publish transaction. Only GitHub is mocked."""
+"""Use real local remotes for the release PR and tag transactions. Only GitHub is mocked."""
 
 import os
 from pathlib import Path
@@ -43,6 +43,22 @@ class Rules(unittest.TestCase):
         self.assertEqual(len(changes["Fixed"]), 1)
         self.assertIn("/pull/1", changes["Fixed"][0])
         self.assertIn("/pull/3", changes["Added"][0])
+
+    def test_release_pr_is_not_a_change(self):
+        release_pr = pull("r", "chore(release): v9", number=9)
+        release_pr["head"] = {"ref": r.RELEASE_BRANCH}
+        self.assertEqual(r.collect(SDK, [("r", "Merge pull request #9")], [release_pr]), {})
+
+    def test_upsert_pr(self):
+        with patch.object(r, "output", return_value="[]"), patch.object(r.subprocess, "run") as run:
+            r.upsert_pr(SDK, "chore(release): v1", "notes")
+        self.assertEqual(run.call_args.args[0][:3], ["gh", "pr", "create"])
+        self.assertIn(r.RELEASE_BRANCH, run.call_args.args[0])
+        with patch.object(r, "output", return_value='[{"number": 5}]'), \
+                patch.object(r.subprocess, "run") as run:
+            r.upsert_pr(SDK, "chore(release): v1", "notes")
+        self.assertEqual(run.call_args.args[0][:4], ["gh", "pr", "edit", "5"])
+        self.assertEqual(run.call_args.kwargs["input"], "notes")
 
     def test_preview_unpushed_commit(self):
         with patch.object(r, "api_pages") as api:
@@ -89,6 +105,7 @@ class Transaction(unittest.TestCase):
         self.published = []
         self.pages = patch.object(r, "api_pages", side_effect=self.api).start()
         self.publish = patch.object(r, "publish_notes").start()
+        self.upsert = patch.object(r, "upsert_pr").start()
         self.addCleanup(patch.stopall)
 
     def api(self, repo, endpoint):
@@ -100,32 +117,68 @@ class Transaction(unittest.TestCase):
     def remote(self, ref):
         return r.git("--git-dir=../remote", "rev-parse", ref + "^{commit}")
 
-    def test_preview_publish_retry(self):
+    def merge_release(self):
+        """Merge the release branch into main the way a maintainer would."""
+        r.git("fetch", "-q", "origin")
+        r.git("checkout", "-q", "-B", "main", "origin/main")
+        r.git("merge", "-q", "--no-ff", "-m", "Merge pull request #8", "origin/" + r.RELEASE_BRANCH)
+        r.git("push", "-q", "origin", "main")
+        return r.git("rev-parse", "HEAD")
+
+    def test_release_pr_then_tag(self):
         r.release(SDK, False)
         self.assertEqual(r.git("rev-parse", "HEAD"), self.head)
+        r.release(SDK, True)
+        self.publish.assert_not_called()
+        self.assertEqual(self.remote("main"), self.head)
+        self.assertFalse(r.git("--git-dir=../remote", "tag", "-l", NEW))
+        title, text = self.upsert.call_args.args[1:]
+        self.assertEqual(title, "chore(release): " + NEW)
+        self.assertIn("### Performance", text)
+        self.assertIn("/pull/7", text)
+        branch = "refs/heads/" + r.RELEASE_BRANCH
+        self.assertEqual(r.git("--git-dir=../remote", "show", branch + ":VERSION"), NEW)
+        # Refreshing an open release PR rewrites the branch, never main.
+        r.git("checkout", "-q", self.head)
+        r.release(SDK, True)
+        self.assertEqual(self.upsert.call_count, 2)
+        self.assertEqual(self.remote("main"), self.head)
+
+        merged = self.merge_release()
+        r.release(SDK, False)
+        self.assertFalse(r.git("--git-dir=../remote", "tag", "-l", NEW))
         self.publish.side_effect = OSError("offline")
         with self.assertRaises(OSError):
             r.release(SDK, True)
         body = self.publish.call_args.args[-1]
-        self.assertIn("### Performance", body)
         self.assertIn("/pull/7", body)
         self.assertIn(body, Path("CHANGELOG.md").read_text())
-        self.assertEqual(Path("VERSION").read_text().strip(), NEW)
-        head = self.remote("main")
-        self.assertEqual(self.remote(NEW), head)
-        self.assertEqual(self.remote("tools/lint/" + NEW), head)
+        self.assertEqual(self.remote(NEW), merged)
+        self.assertEqual(self.remote("tools/lint/" + NEW), merged)
         self.publish.reset_mock(side_effect=True)
         r.release(SDK, True)
         self.publish.assert_called_once_with(SDK, NEW, body)
         self.published.append({"tag_name": NEW})
         r.release(SDK, True)
         self.assertEqual(self.publish.call_count, 1)
-        self.assertEqual(self.remote("main"), head)
+        self.assertEqual(self.upsert.call_count, 2)
+        self.assertEqual(self.remote("main"), merged)
 
     def test_plugin(self):
         r.release("TrogonEngine/text", True)
+        self.merge_release()
+        r.release("TrogonEngine/text", True)
         self.assertEqual(self.remote(NEW), self.remote("main"))
         self.assertFalse(r.git("tag", "-l", "tools/lint/*"))
+
+    def test_version_must_follow_latest_tag(self):
+        Path("VERSION").write_text("v0.1.0-alpha.5\n")
+        Path("CHANGELOG.md").write_text(r.CHANGELOG + "## v0.1.0-alpha.5 - 2026-01-02\n\nx\n")
+        r.git("commit", "-qam", "Merge pull request #8")
+        r.git("push", "-q", "origin", "main")
+        with self.assertRaises(ValueError):
+            r.release(SDK, True)
+        self.assertFalse(r.git("--git-dir=../remote", "tag", "-l", "v0.1.0-alpha.5"))
 
     def test_skip_and_stale(self):
         self.pr["labels"] = [{"name": "skip-changelog"}]
@@ -137,9 +190,11 @@ class Transaction(unittest.TestCase):
         self.assertEqual(r.git("rev-parse", "HEAD"), self.head)
 
     def test_conflicting_nested_tag(self):
+        r.release(SDK, True)
+        merged = self.merge_release()
         r.git("--git-dir=../remote", "update-ref", "refs/tags/tools/lint/" + NEW, OLD)
         with self.assertRaises(subprocess.CalledProcessError):
             r.release(SDK, True)
-        self.assertEqual(self.remote("main"), self.head)
+        self.assertEqual(self.remote("main"), merged)
         self.assertFalse(r.git("--git-dir=../remote", "tag", "-l", NEW))
         self.publish.assert_not_called()

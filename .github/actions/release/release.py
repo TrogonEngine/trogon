@@ -1,4 +1,9 @@
-"""Release Drafter style PR selection with a tracked changelog and atomic Go tags."""
+"""Release Drafter style PR selection with a tracked changelog and Go tags.
+
+main only changes through pull requests. A green main run opens or refreshes
+a release PR from RELEASE_BRANCH that bumps VERSION and CHANGELOG.md. Once that
+PR is merged, the next green main run tags the merge and publishes the notes.
+"""
 
 import argparse
 import datetime
@@ -17,6 +22,7 @@ MODULES = {
 VERSION = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta|rc)\.([1-9]\d*))?", re.ASCII)
 CATEGORIES = ("Breaking changes", "Added", "Fixed", "Performance", "Dependencies", "Changed")
 CHANGELOG = "# Changelog\n\n"
+RELEASE_BRANCH = "release/next"
 
 
 def output(*args):
@@ -72,6 +78,8 @@ def collect(repo, commits, pulls):
     sections = {}
     merged = {}
     for pr in pulls:
+        if pr.get("head", {}).get("ref") == RELEASE_BRANCH:
+            continue
         if pr["merged_at"] and pr["base"]["ref"] == "main":
             merged.setdefault(pr["merge_commit_sha"], []).append(pr)
     seen = set()
@@ -124,16 +132,67 @@ def publish_notes(repo, version, body):
     subprocess.run(args, input=body, text=True, check=True)
 
 
+def first_entry(changelog, version):
+    first = changelog.removeprefix(CHANGELOG).split("\n## ", 1)[0]
+    if not first.startswith(f"## {version} "):
+        raise ValueError("cannot read the release notes from the current changelog")
+    return first.split("\n\n", 1)[1].strip() + "\n"
+
+
+def tags_for(name, version):
+    tags = [version]
+    if name == "trogon":
+        tags.append("tools/lint/" + version)
+    return tags
+
+
 def recover(repo, previous, changelog):
     # A failed Releases API call must never cause a second bump on retry.
-    if git("show", "-s", "--format=%s", previous + "^{commit}") != f"chore(release): {previous}":
+    # Only a release commit (one that changed VERSION) is recovered.
+    tagged = previous + "^{commit}"
+    if subprocess.run(["git", "rev-parse", "-q", "--verify", tagged + "^1"],
+                      capture_output=True).returncode:
+        return
+    if not git("diff", "--name-only", tagged + "^1", tagged, "--", "VERSION"):
         return
     if any(r["tag_name"] == previous for r in api_pages(repo, "releases?per_page=100")):
         return
-    first = changelog.removeprefix(CHANGELOG).split("\n## ", 1)[0]
-    if not first.startswith(f"## {previous} "):
-        raise ValueError("cannot recover release from the current changelog")
-    publish_notes(repo, previous, first.split("\n\n", 1)[1].strip() + "\n")
+    publish_notes(repo, previous, first_entry(changelog, previous))
+
+
+def tag_merged(repo, name, version, changelog):
+    """Tag a merged release PR at HEAD and publish its notes."""
+    bot = ("-c", "user.name=github-actions[bot]", "-c",
+           "user.email=41898282+github-actions[bot]@users.noreply.github.com")
+    body = first_entry(changelog, version)
+    tags = tags_for(name, version)
+    for tag in tags:
+        git(*bot, "tag", "-a", tag, "-m", f"{name} {version}")
+    git("push", "--atomic", "origin", *["refs/tags/" + tag for tag in tags])
+    publish_notes(repo, version, body)
+    print("Published", repo, version)
+
+
+def open_pr(repo, version, body):
+    """Create or refresh the release PR from RELEASE_BRANCH."""
+    git("push", "--force", "origin", "HEAD:refs/heads/" + RELEASE_BRANCH)
+    text = ("Merging this PR publishes " + version + ". Its merge commit is tagged "
+            "by the next green main run.\n\n" + body)
+    upsert_pr(repo, f"chore(release): {version}", text)
+    print("Release PR ready for", repo, version)
+
+
+def upsert_pr(repo, title, text):
+    open_prs = json.loads(output("gh", "pr", "list", "--repo", repo, "--head", RELEASE_BRANCH,
+                                 "--base", "main", "--state", "open", "--json", "number"))
+    if open_prs:
+        number = str(open_prs[0]["number"])
+        subprocess.run(["gh", "pr", "edit", number, "--repo", repo, "--title", title,
+                        "--body-file", "-"], input=text, text=True, check=True)
+    else:
+        subprocess.run(["gh", "pr", "create", "--repo", repo, "--base", "main", "--head",
+                        RELEASE_BRANCH, "--title", title, "--body-file", "-"],
+                       input=text, text=True, check=True)
 
 
 def release(repo, publish):
@@ -147,13 +206,25 @@ def release(repo, publish):
         print("main advanced; leave this release to the newer run")
         return
     previous = Path("VERSION").read_text().strip()
-    if not VERSION.fullmatch(previous) or git("describe", "--tags", "--first-parent",
-                                             "--match", "v[0-9]*", "--abbrev=0") != previous:
-        raise ValueError("VERSION must match the latest release on main")
+    latest = git("describe", "--tags", "--first-parent", "--match", "v[0-9]*", "--abbrev=0")
     log = Path("CHANGELOG.md")
     old = log.read_text()
+    if not VERSION.fullmatch(previous):
+        raise ValueError("VERSION must be a release version")
     if not old.startswith(CHANGELOG + "## " + previous + " "):
         raise ValueError("CHANGELOG.md does not start with the current version")
+    if latest != previous:
+        # A merged release PR: VERSION is ahead of the latest tag on main.
+        if git("tag", "-l", previous):
+            raise ValueError("VERSION names a tag that is not on main")
+        steps = {advance(latest, kind) for kind in ([], ["Added"], ["Breaking changes"])}
+        if previous not in steps:
+            raise ValueError("VERSION must be the next release after " + latest)
+        if not publish:
+            print("Merged release PR; the next publish tags", previous)
+            return
+        tag_merged(repo, name, previous, old)
+        return
     if publish:
         recover(repo, previous, old)
     # Mainline SHAs are the merge, squash or final rebase commits reported by GitHub.
@@ -181,14 +252,7 @@ def release(repo, publish):
     bot = ("-c", "user.name=github-actions[bot]", "-c",
            "user.email=41898282+github-actions[bot]@users.noreply.github.com")
     git(*bot, "commit", "-m", f"chore(release): {version}")
-    tags = [version]
-    if name == "trogon":
-        tags.append("tools/lint/" + version)
-    for tag in tags:
-        git(*bot, "tag", "-a", tag, "-m", f"{name} {version}")
-    git("push", "--atomic", "origin", "HEAD:refs/heads/main", *["refs/tags/" + tag for tag in tags])
-    publish_notes(repo, version, body)
-    print("Published", repo, version)
+    open_pr(repo, version, body)
 
 
 if __name__ == "__main__":
