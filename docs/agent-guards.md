@@ -7,7 +7,7 @@ paths".
 Two checks keep agent-written code inside its lane:
 
 1. An import allowlist lint rejects a disallowed import in a `game/` package.
-2. A guard check, run by the merge queue, refuses agent commits that change
+2. A guard check, run in CI and by the merge queue, refuses agent commits that change
    `tools/`, CI configuration, lint allowlists or the architecture tests,
    unless the owner approves them.
 
@@ -113,11 +113,25 @@ therefore does not pick up the owner's changes to `tools/`. Exit status: 0
 when everything passes, 1 when a change is refused, 2 when the check cannot
 run.
 
-## How the merge queue runs it
+## Where it runs
 
-There is no hosted CI, so the rule applies where agent work enters `main`.
-The merge queue runs under the owner's account, in a checkout outside every
-agent worktree. Merges go one at a time:
+### In CI
+
+Every pull request and every push to `main` runs the `guard` job:
+`.github/actions/guard` (`guard.sh`) builds guardcheck from trogon's `main`
+branch, never from the revision under test, and runs it over the commits
+the pull request proposes (`base..head`) or the push adds
+(`before..after`). A refused change fails the job until the owner approves it
+with a trailer (below) or the agent takes the change back. Trogon's CI runs it, and so does the reusable
+module workflow (`.github/workflows/module.yml`) for every module that
+calls it at a revision with the job; Waterworks runs it in its own CI.
+`python3 -m unittest discover -s .github/actions/guard` tests the script.
+
+### In a merge queue
+
+Where agent work enters `main` without a hosted pull request, the merge
+queue runs the same check under the owner's account, in a checkout outside
+every agent worktree. Merges go one at a time:
 
 1. Build guardcheck from the owner's `main` checkout of trogon, never from
    the branch under review:

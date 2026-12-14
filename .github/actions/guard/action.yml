@@ -1,0 +1,14 @@
+name: Trogon guarded paths
+description: Refuse agent commits that change guarded paths without the owner's approval (docs/agent-guards.md). The caller checks out its repository with fetch-depth 0.
+runs:
+  using: composite
+  steps:
+    - name: Check guarded paths
+      shell: bash
+      env:
+        EVENT: ${{ github.event_name }}
+        BASE: ${{ github.event.pull_request.base.sha }}
+        HEAD: ${{ github.event.pull_request.head.sha }}
+        BEFORE: ${{ github.event.before }}
+        AFTER: ${{ github.sha }}
+      run: bash "$GITHUB_ACTION_PATH/guard.sh"
