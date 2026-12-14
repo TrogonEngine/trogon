@@ -56,7 +56,7 @@ The action matches merged PRs against first-parent commits since the previous ta
 
 The highest impact wins. During alpha, beta or rc, only the numeric suffix advances. For example, Mixer can go from `v0.1.0-alpha.1` to `v0.1.0-alpha.2` while Text stays on alpha.1. Promotion to another channel or stable requires an explicit release decision. Keep VERSION, the first changelog entry and the matching tags together for manual promotions.
 
-After tests, the bot updates only VERSION and CHANGELOG.md and pushes main and the annotated tag atomically. The SDK includes `tools/lint/vX.Y.Z` in that same push. A stale run yields to the newer main build. The bot publishes the same notes to GitHub Releases and marks previews as prereleases. [GitHub token pushes](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) do not recursively start CI.
+main accepts changes only through pull requests. After tests, the bot commits only VERSION and CHANGELOG.md to `release/vX.Y.Z`, opens the PR `chore(release): vX.Y.Z` and merges it with a merge commit. It then pushes the annotated tag on that merge commit, so `git describe --first-parent` on main finds it. The SDK includes `tools/lint/vX.Y.Z` in that same tag push. The release job therefore needs `contents: write` and `pull-requests: write`, and the repository must allow GitHub Actions to create pull requests. A stale run yields to the newer main build, also when main moves while the release PR is open. The bot publishes the same notes to GitHub Releases and marks previews as prereleases. [GitHub token merges and pushes](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) do not recursively start CI, and the release PR never appears in a changelog.
 
 ### Preview and recovery
 
@@ -69,7 +69,7 @@ python3 -B -m unittest discover -s .github/actions/release
 
 For a plugin, run the same script by absolute path from the plugin checkout and set GITHUB_REPOSITORY to its name, for example `TrogonEngine/text`.
 
-If GitHub Releases was unavailable after the push, dispatch **CI** on current main. It repairs the missing release from the changelog before processing new changes. Verify the resulting tag from a clean consumer with `GOWORK=off go mod download -json github.com/trogonengine/mixer@v0.1.0-alpha.1`, substituting your module and version.
+If GitHub refuses to open or merge the release PR, the job closes it, deletes the branch and fails without tagging. A release branch or PR left by an interrupted run is closed and replaced; one made by a person stops the job until it is merged or closed. If GitHub Releases was unavailable after the push, or the run stopped between the merge and the tag, dispatch **CI** on current main. It tags the merged release PR and repairs the missing release from the changelog before processing new changes. When main moved during the merge, the release merge does not sit on the commit it was prepared from; the job then refuses to tag it, so check its changelog and tag it by hand. Verify the resulting tag from a clean consumer with `GOWORK=off go mod download -json github.com/trogonengine/mixer@v0.1.0-alpha.1`, substituting your module and version.
 
 To undo a bad SDK update, revert the pin change, add a Go `exclude` for that version, tidy and run the suite. Publish a fresh correction and keep existing tags immutable.
 

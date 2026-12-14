@@ -1,13 +1,13 @@
 name: Trogon release
-description: Publish the tested main revision, its PR changelog and matching Go tags.
+description: Release the tested main revision through a merged release PR, with its PR changelog and matching Go tags.
 inputs:
   token:
-    description: Repository token with contents write and pull requests read
+    description: Repository token with contents write and pull requests write (the release goes through a PR merged into main)
     required: true
 runs:
   using: composite
   steps:
-    - name: Prepare release and publish atomically
+    - name: Open, merge and tag the release PR, then publish
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}
