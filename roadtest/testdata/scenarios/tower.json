@@ -1,0 +1,7 @@
+{
+  "seed": 12,
+  "steps": [
+    {"action": "walk", "target": "tower", "expect": {"predicate": "at", "target": "tower"}},
+    {"action": "walk", "target": "landmark/0", "expect": {"predicate": "at", "target": "landmark/0"}}
+  ]
+}

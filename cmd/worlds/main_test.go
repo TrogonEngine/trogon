@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/trogonengine/worlds"
@@ -45,5 +46,29 @@ func TestPreviewAndJSON(t *testing.T) {
 	}
 	if err := dec.Decode(&worlds.Cell{}); err != io.EOF {
 		t.Fatal(err)
+	}
+}
+
+func TestRoadMap(t *testing.T) {
+	var a, b bytes.Buffer
+	if err := renderRoads(&a, 42); err != nil {
+		t.Fatal(err)
+	}
+	if err := renderRoads(&b, 42); err != nil || !bytes.Equal(a.Bytes(), b.Bytes()) {
+		t.Fatal("unexpected seed behavior", err)
+	}
+	rows := strings.Fields(a.String())
+	if len(rows) != 128 {
+		t.Fatal(len(rows))
+	}
+	for _, row := range rows {
+		if len(row) != 128 || strings.Trim(row, "~.,^=T@01234") != "" {
+			t.Fatal(row)
+		}
+	}
+	for _, mark := range "@01234" {
+		if strings.Count(a.String(), string(mark)) != 1 {
+			t.Fatalf("%c is not on the map once", mark)
+		}
 	}
 }
