@@ -32,14 +32,34 @@ jobs:
           go-version: '1.27.1'
           cache: false
       - run: python3 -B -m unittest discover -s .github/actions/release
+      - run: python3 -B -m unittest discover -s .github/actions/guard
       - run: bash packaging/test-plugins.sh
       - run: bash tools/check.sh -short
       - run: git diff --exit-code -- go.mod go.sum
       - name: Verify SDK command bundles in temporary directories
         run: bash packaging/test-sdk-tools.sh
 
+  # Agent commits may not change tools/, CI configuration, lint
+  # allowlists or the architecture tests without the owner's approval
+  # (docs/agent-guards.md). guardcheck is built from main, never from the
+  # revision under test.
+  guard:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.27.1'
+          cache: false
+      - uses: ./.github/actions/guard
+
   release:
-    needs: check
+    needs: [check, guard]
     if: github.repository == 'TrogonEngine/trogon' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
