@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.0-alpha.10 - 2026-12-14
+
+### Changed
+
+- test: let the Blender .glb gate wait as long as the test binary allows ([#11](https://github.com/TrogonEngine/trogon/pull/11))
+- docs: add the platform support matrix ([#12](https://github.com/TrogonEngine/trogon/pull/12))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.0-alpha.9...v0.1.0-alpha.10)
+
 ## v0.1.0-alpha.9 - 2026-12-13
 
 ### Dependencies
