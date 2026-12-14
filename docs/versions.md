@@ -7,7 +7,7 @@ bash packaging/plugins.sh matrix
 bash packaging/plugins.sh check
 ```
 
-The JSON matrix includes the SDK version, Go toolchain, Trogon module pins and fork replacements. The tool bundle carries the same matrix alongside its Git build information. In a game, run `GOWORK=off go list -m all` to see the actual module graph. Copy the appropriate [fork replacements](modules.md#fork-dependencies) into the game's main module.
+The JSON matrix includes the SDK version, Go toolchain, Trogon module pins and fork replacements. The tool bundle carries the same matrix alongside its Git build information, and its `toolcheck` verifies that every tool was built from those pins (see [Linux SDK tools](../packaging/README.md#provenance)). In a game, run `GOWORK=off go list -m all` to see the actual module graph. Copy the appropriate [fork replacements](modules.md#fork-dependencies) into the game's main module.
 
 ## Update policy
 
