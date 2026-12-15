@@ -4,7 +4,7 @@ TrogonEngine/ui branch `feat/u9-text-metrics` carries two commits on 588d65e. go
 
 ## Metrics (99987d0)
 
-Labels, buttons, badges, menus, tooltips and the other text widgets measure with the font the canvas paints with, instead of 0.5 to 0.6 of the font size per character. Line height is the font's ascent, descent and line gap. `render.MeasureText(s, style)` works from `Layout`, without a canvas. With a custom shaper only `text.Shape` advances count, which avoids [gg#577](U8-measure.md). Dialog actions were hit-tested at an estimated width; they now use the painted one.
+Labels, buttons, badges, menus, tooltips and the other text widgets measure with the font the canvas paints with, instead of 0.5 to 0.6 of the font size per character. Line height is the font's ascent, descent and line gap. `render.MeasureText(s, style)` works from `Layout`, without a canvas. U10 adds the context as its first argument. With a custom shaper only `text.Shape` advances count, which avoids [gg#577](U8-measure.md). Dialog actions were hit-tested at an estimated width; they now use the painted one.
 
 ## Wrapping (85499c4)
 
@@ -12,7 +12,7 @@ Labels, buttons, badges, menus, tooltips and the other text widgets measure with
 
 ## Limits
 
-With a custom shaper the direct `Canvas` still paints unshaped glyphs. Each wrapped line takes its own bidi base direction. There are no CJK or hyphen break rules.
+With a custom shaper the direct `Canvas` still paints unshaped glyphs. [U10](U10-font-family.md) fixes that. Each wrapped line takes its own bidi base direction. There are no CJK or hyphen break rules.
 
 ## Tests
 

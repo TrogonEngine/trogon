@@ -21,7 +21,7 @@ Run `go run ./tools/upstream` locally. Dates are provisional. Draft a reproducti
 | U3 | M3.10 | carried | 2027-01-18 | 2026-12-14 | - | - | [Local carry](U3-gpuview-size.md) |
 | U5 | M3.10 | planned | 2027-01-18 | - | - | - | - |
 | U9 | M3.10 | carried | 2027-01-18 | 2026-12-14 | - | - | [Local carry](U9-text-metrics.md) |
-| U10 | M3.10 | planned | 2027-01-18 | - | - | - | - |
+| U10 | M3.10 | carried | 2027-01-18 | 2026-12-14 | - | - | [Local carry](U10-font-family.md) |
 | U12 | M3.10 | carried | 2027-01-18 | 2026-12-14 | - | - | [Local carry](U12-directional-focus.md) |
 | U16 | M3.10 | carried | 2027-01-18 | 2026-12-14 | - | - | [Local carry](U16-U2-clock-events.md) |
 | U11a | M4a.4 | carried | 2027-03-15 | 2026-12-12 | - | - | [Local carry](U11a-splitview.md) of [ui#275](https://github.com/gogpu/ui/issues/275) |
