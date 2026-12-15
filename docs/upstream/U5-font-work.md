@@ -9,7 +9,7 @@ In the 3D view (27 labels, 501 characters) a GPU repaint read the table director
 
 ## Patch
 
-TrogonEngine/gg branch `perf/text-table-reuse` carries three commits on v0.52.9 with the TrogonEngine module path:
+TrogonEngine/canvas (the gg fork) branch `perf/text-table-reuse` carries three commits on v0.52.9 with the TrogonEngine module path:
 
 - 5834d57: outlines come from the tables the parsed font holds. A font other than the first in a collection also gets its own outlines. Before, it got those of the first font.
 - 5ac889b: each Coverage and ClassDef table is decoded once per shaper. A truncated table is ignored; it used to crash the shaper.
