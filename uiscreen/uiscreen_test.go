@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/gogpu/ui/screen"
@@ -99,5 +100,33 @@ func TestSaveReportsAChangeOnDisk(t *testing.T) {
 func TestOpenStaysInTheProject(t *testing.T) {
 	if _, err := Open(nil, t.TempDir(), "../a.screen", screen.Options{}, document.Recovery{}); err == nil {
 		t.Error("want an error for a path outside the project")
+	}
+}
+
+// A look that is saved is a form beside the screen. It replaces nothing.
+func TestSaveLook(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "ui"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "ui", "title.screen"), []byte(`Text { text: "Hi"; Gold { scale: 0.5 } }`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(start(t), root, "ui/title.screen", screen.Options{}, document.Recovery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Select(s.File().Root)
+	if err := s.SaveLook("MyGold"); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, "ui", "MyGold.screen"))
+	if err != nil || !strings.Contains(string(data), "Gold") || !strings.Contains(string(data), "0.5") {
+		t.Errorf("saved %q, %v", data, err)
+	}
+	for _, name := range []string{"MyGold.screen", "../MyGold.screen", "title.screen"} {
+		if err := s.WriteFile(name, "x"); err == nil {
+			t.Errorf("%s is written", name)
+		}
 	}
 }

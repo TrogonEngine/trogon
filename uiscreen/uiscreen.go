@@ -57,6 +57,7 @@ func Open(app *core.App, root, name string, o screen.Options, recovery document.
 	}
 	ed := designer.NewEditor(filepath.Base(name), text, o)
 	ed.Saved(disk)
+	ed.WriteFile = create(filepath.Dir(filepath.Join(root, name)))
 	return &Session{Editor: ed, root: root, name: name, journal: j, recorded: text}, nil
 }
 
@@ -116,6 +117,27 @@ func publish(path, text string) error {
 		return errors.Join(err, os.Remove(f.Name()))
 	}
 	return nil
+}
+
+// create returns what writes the new forms of the editor, such as a look that
+// is saved. It replaces no file, and leaves the folder for none.
+func create(dir string) func(name, text string) error {
+	return func(name, text string) error {
+		folder, err := os.OpenRoot(dir)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = folder.Close() }()
+		f, err := folder.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if err != nil {
+			return err
+		}
+		_, err = f.WriteString(text)
+		if err = errors.Join(err, f.Close()); err != nil {
+			return errors.Join(err, folder.Remove(name))
+		}
+		return nil
+	}
 }
 
 // Close closes the journal. Unsaved edits stay in it for recovery.
