@@ -27,7 +27,7 @@ For a full game, clone [Waterworks](https://github.com/TrogonEngine/waterworks) 
 
 ## Build a game
 
-Start with [NewSimulation](trogon.go) and its [test](trogon_test.go), or pick individual [modules](docs/repositories.md). Copy the relevant [fork replacements](docs/modules.md#fork-dependencies) from [go.mod](go.mod) into your application. Go ignores replacements in dependencies.
+Start with [NewSimulation](trogon.go) and its [test](trogon_test.go), or pick individual [modules](docs/repositories.md).
 
 Use [process plugins](plugin/README.md) to call Rust, C++ or other executables from a game. Both example plugins choose a destination for Trogon navigation.
 

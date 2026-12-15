@@ -83,9 +83,9 @@ The engine schema lock lives in core. Game components keep their project lock an
 
 ## Fork dependencies
 
-The SDK and Waterworks use six [TrogonEngine forks](../tools/forks/README.md). Keep the upstream imports so the graphics stack shares one set of Go types. The [SDK module](../go.mod) maps `github.com/gogpu/gogpu` to [platform](https://github.com/TrogonEngine/platform), `github.com/gogpu/wgpu` to [gpu](https://github.com/TrogonEngine/gpu) and `github.com/gogpu/naga` to [shader](https://github.com/TrogonEngine/shader). Go ignores replacements in dependencies, so copy the relevant version-specific `replace` lines into each main module.
+The SDK and Waterworks use seven [TrogonEngine forks](../tools/forks/README.md), each under its own `github.com/trogonengine/...` module path. Go resolves them like any other requirement, so applications need no `replace` lines. Every module in the graph must import the fork path: one that still imports `github.com/gogpu/wgpu` brings in a second, incompatible copy of its types.
 
-When changing a fork, update its direct consumers first. Refresh the same replacements in downstream modules, run `GOWORK=off go mod tidy`, then check the resolved versions with `GOWORK=off go list -m -f '{{if .Replace}}{{.Path}} => {{.Replace.Path}} {{.Replace.Version}}{{end}}' all`. A requirement change can stop a version-specific replacement from matching. Verify the six replacements in the SDK and game before running their standalone checks.
+When changing a fork, update its direct consumers first, then the modules above them. Run `GOWORK=off go mod tidy` in each and check the result with `GOWORK=off go list -m all`.
 
 To work on a fork locally, clone its TrogonEngine repository and add the checkout with `go work use`. Keep local paths out of the published application manifests.
 
