@@ -230,7 +230,7 @@ func TestDesignScreen(t *testing.T) {
 	a.click(a.middle("title"))
 	var entry image.Point
 	for _, f := range find[*textfield.Widget](a) {
-		if strings.HasPrefix(f.AccessibleLabel(), "text. ") {
+		if strings.HasPrefix(f.AccessibilityLabel(), "text. ") {
 			c := f.ScreenBounds().Center()
 			entry = d.editor.at.Min.Add(image.Pt(int(c.X), int(c.Y)))
 		}
