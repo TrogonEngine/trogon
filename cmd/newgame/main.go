@@ -4,9 +4,8 @@
 //	go run ./cmd/newgame -module example.com/mygame ../mygame
 //
 // Run it from an engine checkout. The project's go.mod requires the
-// engine's version and repeats its fork replacements. Its go.work uses the
-// checkout itself, so that changes to the engine are seen at once; -pinned
-// leaves the go.work out.
+// engine's version. Its go.work uses the checkout itself, so that changes
+// to the engine are seen at once; -pinned leaves the go.work out.
 package main
 
 import (
@@ -132,7 +131,7 @@ func create(root, dir, module string, workspace bool) error {
 }
 
 // goMod turns the engine's go.mod into the game's: the same requirements
-// and replacements, plus the engine, without its tools.
+// plus the engine, without its tools.
 func goMod(mod, module, version string) string {
 	mod = strings.Replace(mod, "module "+engine, "module "+module, 1)
 	if i := strings.Index(mod, "\ntool ("); i >= 0 {

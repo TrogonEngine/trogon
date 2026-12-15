@@ -89,7 +89,7 @@ func TestGoModKeepsForks(t *testing.T) {
 			t.Errorf("no %q", want)
 		}
 	}
-	if strings.Contains(got, "tool (") || strings.Count(got, "=>") != strings.Count(string(mod), "=>") {
-		t.Errorf("wrong tools or replacements:\n%s", got)
+	if strings.Contains(got, "tool (") || strings.Contains(got, "=>") {
+		t.Errorf("a tool or a replacement:\n%s", got)
 	}
 }

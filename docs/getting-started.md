@@ -29,7 +29,7 @@ Walk to the three beacons with W, A, S and D. The project is a module of its own
 | `game/` | The rules. They run 60 times a second whatever the frame rate, and never see the window. |
 | `scenes/level.scene` | The level, as JSON. |
 | `main.go`, `view.go` | The window, and what each entity looks like. |
-| `go.mod` | The engine's version and its [fork replacements](modules.md#fork-dependencies). |
+| `go.mod` | The engine's version and those of the modules it uses. |
 | `go.work` | Uses the engine checkout on this machine. Git ignores it. Delete it, or pass `-pinned` to `newgame`, to build with the released engine. |
 
 ## Edit the level
@@ -67,7 +67,7 @@ Nothing is stable before 1.0. A release may change an API or a file format in pl
 
 1. Commit, and keep a copy of what `go test ./...` prints.
 2. Read the [changelog](../CHANGELOG.md) from your version to the new one. Look for *Breaking changes* first.
-3. Pull the engine checkout, or change the version in `go.mod` and copy the new `replace` block from the engine's [go.mod](../go.mod).
+3. Pull the engine checkout, or change the version in `go.mod` and run `go mod tidy`.
 4. Run `go vet ./...` and `go test ./...`. If a state hash changed, the simulation changed: play the route before you accept it.
 
 [sdkverify](versions.md#verify-an-update-on-the-consumers) does the same for Waterworks and the Playtest example before an engine release.
