@@ -31,7 +31,7 @@ For a full game, clone [Waterworks](https://github.com/TrogonEngine/waterworks) 
 
 To start from scratch, see [NewSimulation](trogon.go) and its [test](trogon_test.go), or pick individual [modules](docs/repositories.md).
 
-Use [process plugins](plugin/README.md) to call Rust, C++ or other executables from a game. Both example plugins choose a destination for Trogon navigation.
+Write a plugin in Go with `core.Plugin` and compile it into the game. The [platforms example](examples/platforms) moves entities on the fixed tick and renders the result. Use [process plugins](plugin/README.md) to call a separate Go, Rust, C++ or other executable instead. The three example plugins steer a crowd with a cached flow field and Trogon navigation checks every step.
 
 Run `GOWORK=off bash tools/check.sh -short` for integration checks.
 
