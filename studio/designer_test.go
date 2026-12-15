@@ -320,6 +320,55 @@ func TestDesignRecovers(t *testing.T) {
 
 // The example's HUD shows in every language of the project, and saving one
 // that does not fit in German says so.
+// A look is changed in the view like the screen: Studio's undo and save are for
+// it, and a crash leaves it in the journal.
+func TestDesignLook(t *testing.T) {
+	root := t.TempDir()
+	path := writeSettings(t, root)
+	look := filepath.Join(filepath.Dir(path), "Warm.screen")
+	holds := func(file, text string) bool {
+		data, _ := os.ReadFile(file)
+		return strings.Contains(string(data), text)
+	}
+	for file, text := range map[string]string{path: "Text { id: title; text: \"Hi\"; size: 90; Warm {} }\n", look: "Effects { Glow {} }\n"} {
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, app, err := designStudio(t, root, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.key(keyCanvas)
+	ed := a.s.design.s
+	ed.Select(ed.File().Root)
+	if err := errors.Join(ed.EditLook("Warm"), ed.Add("Shine {}")); err != nil {
+		t.Fatal(err)
+	}
+	a.key(platform.KeyLeftControl, platform.KeyZ)
+	if _, dirty := ed.LookDraft(); dirty {
+		t.Error("Ctrl+Z does not take the effect back")
+	}
+	a.key(platform.KeyLeftControl, platform.KeyY)
+	a.key(platform.KeyLeftControl, platform.KeyS)
+	if !holds(look, "Shine") || ed.Dirty() || ed.EditLook("Warm") == nil {
+		t.Errorf("Ctrl+S does not save it, or ends the editing: %s", a.s.status)
+	}
+	if err := ed.Add("Outline {}"); err != nil {
+		t.Fatal(err)
+	}
+	a.step(time.Second)
+	if err := errors.Join(ed.Close(), a.s.scene.Document.Close(), app.Shutdown()); err != nil { // as in a crash
+		t.Fatal(err)
+	}
+	if a, _, err = designStudio(t, root, true); err != nil {
+		t.Fatal(err)
+	}
+	if d, there := a.s.design.s.LookDraft(); !there || !strings.Contains(d.Text, "Outline") || holds(look, "Outline") {
+		t.Errorf("recovered %+v", d)
+	}
+}
+
 func TestDesignLanguages(t *testing.T) {
 	root := t.TempDir()
 	for _, name := range []string{"en", "de"} {
