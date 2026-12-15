@@ -23,6 +23,7 @@ func TestInScope(t *testing.T) {
 		"github.com/trogonengine/core/world":                   true,
 		"github.com/trogonengine/agents/agentapi":              true,
 		"github.com/trogonengine/editor/cmd/editor":            true,
+		"github.com/trogonengine/editor/studio":                true,
 		"github.com/trogonengine/editor/ui":                    true,
 		"github.com/trogonengine/editor/document":              false,
 		"github.com/trogonengine/playtest/experiment":          false,
