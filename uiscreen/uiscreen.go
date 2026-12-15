@@ -21,8 +21,10 @@ type Session struct {
 
 	root, name string
 	journal    *document.TextJournal
-	recorded   string // the text the journal has
-	warned     string // a change on the disk that Save has reported
+	recorded   string          // the text the journal has
+	draft      *document.Draft // the look in it that was not saved
+	kept       *document.Draft // one that does not open, for another time
+	warned     string          // a change on the disk that Save has reported
 }
 
 // ErrChanged means that somebody else has changed the file since it was
@@ -48,7 +50,7 @@ func Open(app *core.App, root, name string, o screen.Options, recovery document.
 	if err != nil {
 		return nil, err
 	}
-	text, err := j.Text()
+	text, draft, err := j.Text()
 	if err != nil {
 		return nil, errors.Join(err, j.Document().Close())
 	}
@@ -57,28 +59,59 @@ func Open(app *core.App, root, name string, o screen.Options, recovery document.
 	}
 	ed := designer.NewEditor(filepath.Base(name), text, o)
 	ed.Saved(disk)
-	ed.WriteFile = create(filepath.Dir(filepath.Join(root, name)))
-	return &Session{Editor: ed, root: root, name: name, journal: j, recorded: text}, nil
+	ed.WriteFile = designer.Folder(filepath.Dir(filepath.Join(root, name)))
+	s := &Session{Editor: ed, root: root, name: name, journal: j, recorded: text, draft: draft}
+	if draft != nil && ed.ResumeLook(designer.LookDraft(*draft)) != nil { // the editor says why
+		s.kept = draft
+	}
+	return s, nil
 }
 
 // Path returns the project-relative path.
 func (s *Session) Path() string { return s.name }
 
-// Record writes the changes since the last call to the journal, as one step.
-// Call it when a change is complete, not for every move of a drag.
+// Record writes the changes since the last call to the journal, as one step: those
+// of the screen, and those of a look that is being changed. Call it when a change
+// is complete, not for every move of a drag.
 func (s *Session) Record() error {
-	if s.Text() == s.recorded {
+	draft := s.kept
+	if d, ok := s.LookDraft(); ok {
+		now := document.Draft(d)
+		draft = &now
+	}
+	same := (draft == nil) == (s.draft == nil) && (draft == nil || *draft == *s.draft)
+	if s.Text() == s.recorded && same {
 		return nil
 	}
-	if err := s.journal.Edit("Edit "+filepath.Base(s.name), s.Text()); err != nil {
+	if err := s.journal.Edit("Edit "+filepath.Base(s.name), s.Text(), draft); err != nil {
 		return err
 	}
-	s.recorded = s.Text()
+	had := s.draft != nil
+	s.recorded, s.draft = s.Text(), draft
+	if had && !s.Dirty() {
+		// The look was saved or given up, and there is nothing left to recover.
+		if err := s.journal.Save(s.Text(), s.unchanged); !errors.Is(err, ErrChanged) {
+			return err
+		}
+	}
 	return nil
 }
 
-// Save writes the file. See [ErrChanged].
+// unchanged reports an error if the file does not hold the text.
+func (s *Session) unchanged() error {
+	data, err := os.ReadFile(filepath.Join(s.root, s.name))
+	if err == nil && string(data) != s.Text() {
+		err = ErrChanged
+	}
+	return err
+}
+
+// Save writes the look that is being changed, if there is one, and the file. See
+// [ErrChanged].
 func (s *Session) Save() error {
+	if err := s.WriteLook(); err != nil {
+		return err
+	}
 	path := filepath.Join(s.root, s.name)
 	data, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -88,7 +121,12 @@ func (s *Session) Save() error {
 		s.warned = disk
 		return ErrChanged
 	}
-	if err := s.Record(); err != nil {
+	// What is saved has no draft. One that does not open comes after it again.
+	kept := s.kept
+	s.kept = nil
+	err = s.Record()
+	s.kept = kept
+	if err != nil {
 		return err
 	}
 	text := s.Text()
@@ -97,6 +135,9 @@ func (s *Session) Save() error {
 	}
 	s.warned = ""
 	s.Saved(text)
+	if kept != nil {
+		return s.Record()
+	}
 	return nil
 }
 
@@ -117,27 +158,6 @@ func publish(path, text string) error {
 		return errors.Join(err, os.Remove(f.Name()))
 	}
 	return nil
-}
-
-// create returns what writes the new forms of the editor, such as a look that
-// is saved. It replaces no file, and leaves the folder for none.
-func create(dir string) func(name, text string) error {
-	return func(name, text string) error {
-		folder, err := os.OpenRoot(dir)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = folder.Close() }()
-		f, err := folder.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-		if err != nil {
-			return err
-		}
-		_, err = f.WriteString(text)
-		if err = errors.Join(err, f.Close()); err != nil {
-			return errors.Join(err, folder.Remove(name))
-		}
-		return nil
-	}
 }
 
 // Close closes the journal. Unsaved edits stay in it for recovery.

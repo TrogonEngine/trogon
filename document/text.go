@@ -12,41 +12,50 @@ import (
 type TextJournal struct{ *FileJournal }
 
 type textRecord struct {
+	Text  string `json:"text"`
+	Draft *Draft `json:"draft,omitempty"`
+}
+
+// Draft is another file that is being edited with the screen, such as a look,
+// and has changes that are not saved.
+type Draft struct {
+	Name string `json:"name"`
+	Disk string `json:"disk"` // what the file held when the changes were begun
 	Text string `json:"text"`
 }
 
-func wrapText(text string) []byte {
-	data, _ := json.Marshal(textRecord{text}) // a struct of a string always marshals
+func wrapText(text string, draft *Draft) []byte {
+	data, _ := json.Marshal(textRecord{text, draft}) // a struct of strings always marshals
 	return data
 }
 
 // OpenTextJournal journals the screen file name, relative to root. text is
 // what the file holds now.
 func OpenTextJournal(app *core.App, root, name, text string, recovery Recovery) (*TextJournal, error) {
-	j, err := OpenScreenJournal(app, root, name, wrapText(text), recovery)
+	j, err := OpenScreenJournal(app, root, name, wrapText(text, nil), recovery)
 	if err != nil {
 		return nil, err
 	}
 	return &TextJournal{j}, nil
 }
 
-// Text returns the text with all edits.
-func (t *TextJournal) Text() (string, error) {
+// Text returns the text with all edits, and the draft of another file or nil.
+func (t *TextJournal) Text() (string, *Draft, error) {
 	data, err := t.Current()
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	var r textRecord
 	err = json.Unmarshal(data, &r)
-	return r.Text, err
+	return r.Text, r.Draft, err
 }
 
-// Edit records a new text as one step.
-func (t *TextJournal) Edit(label, text string) error {
-	return t.FileJournal.Edit(label, wrapText(text))
+// Edit records a new text as one step. draft may be nil.
+func (t *TextJournal) Edit(label, text string, draft *Draft) error {
+	return t.FileJournal.Edit(label, wrapText(text, draft))
 }
 
 // Save marks a text as saved once publish has written it.
 func (t *TextJournal) Save(text string, publish func() error) error {
-	return t.FileJournal.Save(wrapText(text), publish)
+	return t.FileJournal.Save(wrapText(text, nil), publish)
 }
