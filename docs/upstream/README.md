@@ -20,7 +20,7 @@ Run `go run ./tools/upstream` locally. Dates are provisional. Draft a reproducti
 | U2 | M3.10 | carried | 2027-01-18 | 2026-12-14 | - | - | [Local carry](U16-U2-clock-events.md) |
 | U3 | M3.10 | carried | 2027-01-18 | 2026-12-14 | - | - | [Local carry](U3-gpuview-size.md) |
 | U5 | M3.10 | planned | 2027-01-18 | - | - | - | - |
-| U9 | M3.10 | planned | 2027-01-18 | - | - | - | - |
+| U9 | M3.10 | carried | 2027-01-18 | 2026-12-14 | - | - | [Local carry](U9-text-metrics.md) |
 | U10 | M3.10 | planned | 2027-01-18 | - | - | - | - |
 | U12 | M3.10 | carried | 2027-01-18 | 2026-12-14 | - | - | [Local carry](U12-directional-focus.md) |
 | U16 | M3.10 | carried | 2027-01-18 | 2026-12-14 | - | - | [Local carry](U16-U2-clock-events.md) |
