@@ -2,11 +2,11 @@
 
 TrogonEngine/ui branch `integration/m3.10` carries two commits on 588d65e. Neither feature exists in gogpu/ui `main`.
 
-## Directional focus (fd4b259)
+## Directional focus (d738076)
 
 `(*focus.Manager).Move(dir)` focuses the nearest widget up, down, left or right. Widgets in the same row or column win; otherwise the lowest `13*gap² + offset²` does, and ties follow tab order. `SetDirectionalNavigation(true)` maps the arrow keys to `Move`, but only those no widget consumed. It is off by default. `Window.FocusManager()` returns the manager.
 
-## Scopes (80b8e78)
+## Scopes (7227647)
 
 `SetScope(w, Scope{Trap, Wrap})` groups a subtree. `Trap` keeps Tab and directional moves inside while focus is there, and `Wrap` continues from the far end of a row or column. Scopes nest, and `EnterScope` returns to the last focused widget. Tab now starts from the context's real focus, such as after a click.
 

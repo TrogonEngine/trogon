@@ -2,11 +2,11 @@
 
 TrogonEngine/ui branch `integration/m3.10` carries two commits on 588d65e. Neither exists in gogpu/ui `main`.
 
-## Origin (ab00318)
+## Origin (a219a5e)
 
 `recordBoundary` in `app/layer_tree.go` added a boundary's `bounds.Min` to its `ScreenOrigin`, which already includes it. Anything inside a boundary away from its parent's origin was drawn offset twice: a gpuview in a padded panel at (20,20) appeared at (50,50) instead of (30,30). `TestRecordBoundary_NestedBoundaryOrigin` and `TestRecordBoundary_OverlayChildOrigin` fail without the fix.
 
-## Size and scale (41ac4ca)
+## Size and scale (74877f8)
 
 The texture follows the laid-out size times `ctx.Scale()` and is reallocated when either changes. `Size` becomes the preferred size. New: `OnResize(func(w, h int))` in physical pixels and `(*Widget).TextureSize()`. A zero-sized view holds no texture, and a failed allocation is retried. The texture contract (size, placement, BGRA8Unorm premultiplied format, ownership, when `OnRender` runs) is in `core/gpuview/doc.go`.
 

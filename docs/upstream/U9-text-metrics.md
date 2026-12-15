@@ -2,11 +2,11 @@
 
 TrogonEngine/ui branch `integration/m3.10` carries two commits on 588d65e. gogpu/ui `main` only counts runes instead of bytes in its estimates (9272113), which real metrics replace.
 
-## Metrics (14c8969)
+## Metrics (37a7d8d)
 
 Labels, buttons, badges, menus, tooltips and the other text widgets measure with the font the canvas paints with, instead of 0.5 to 0.6 of the font size per character. Line height is the font's ascent, descent and line gap. `render.MeasureText(s, style)` works from `Layout`, without a canvas. U10 adds the context as its first argument. With a custom shaper only `text.Shape` advances count, which avoids [gg#577](U8-measure.md). Dialog actions were hit-tested at an estimated width; they now use the painted one.
 
-## Wrapping (b3cc618)
+## Wrapping (32c14b3)
 
 `TextWidget` documented wrapping and reserved height for it, but painted one overflowing line. It now breaks at newlines, then spaces, then between grapheme clusters. `MaxLines(1)`, rows with height for one line, and zero or unbounded width stay on one line. Tooltips wrap to `MaxWidth`. `render.WrapText(s, style, maxWidth)` exposes the breaks.
 

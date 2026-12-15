@@ -1,6 +1,6 @@
 # Embeddable renderer (U1, local carry)
 
-TrogonEngine/ui branch `integration/m3.10` carries 453e057 on 588d65e. gogpu/ui `main` has no equivalent: `desktop.Run` owns the window, the surface and the present.
+TrogonEngine/ui branch `integration/m3.10` carries 0c9a833 on 588d65e. gogpu/ui `main` has no equivalent: `desktop.Run` owns the window, the surface and the present.
 
 ## Patch
 
