@@ -16,13 +16,13 @@ Run `go run ./tools/upstream` locally. Dates are provisional. Draft a reproducti
 | U19 | M3.2 | draft | 2026-12-21 | 2026-12-12 | - | - | [X11 reproduction](U19-key-labels.md), already proposed in [gogpu#556](https://github.com/gogpu/gogpu/pull/556) and [#557](https://github.com/gogpu/gogpu/pull/557). No duplicate filed. |
 | U24 | M3.2 | done | 2026-12-21 | - | - | - | Warp and confine already exist on Windows, X11, Wayland (pointer constraints) and macOS. TrogonEngine/platform d34cd9a corrects the stale Wayland note in `SetCursorMode`. |
 | U8 | M3.9 | filed | 2027-01-11 | 2026-12-12 | 2026-12-12 | 2026-12-12 | [Reproduction](U8-measure.md), [CONTRIBUTING](https://github.com/gogpu/gg/blob/v0.52.9/CONTRIBUTING.md), MIT, [gg#577](https://github.com/gogpu/gg/issues/577) |
-| U1 | M3.10 | planned | 2027-01-18 | - | - | - | - |
+| U1 | M3.10 | carried | 2027-01-18 | 2026-12-14 | - | - | [Local carry](U1-embeddable-renderer.md) |
 | U2 | M3.10 | carried | 2027-01-18 | 2026-12-14 | - | - | [Local carry](U16-U2-clock-events.md) |
 | U3 | M3.10 | carried | 2027-01-18 | 2026-12-14 | - | - | [Local carry](U3-gpuview-size.md) |
 | U5 | M3.10 | planned | 2027-01-18 | - | - | - | - |
 | U9 | M3.10 | planned | 2027-01-18 | - | - | - | - |
 | U10 | M3.10 | planned | 2027-01-18 | - | - | - | - |
-| U12 | M3.10 | planned | 2027-01-18 | - | - | - | - |
+| U12 | M3.10 | carried | 2027-01-18 | 2026-12-14 | - | - | [Local carry](U12-directional-focus.md) |
 | U16 | M3.10 | carried | 2027-01-18 | 2026-12-14 | - | - | [Local carry](U16-U2-clock-events.md) |
 | U11a | M4a.4 | carried | 2027-03-15 | 2026-12-12 | - | - | [Local carry](U11a-splitview.md) of [ui#275](https://github.com/gogpu/ui/issues/275) |
 | U14a | M4a.4 | planned | 2027-03-15 | - | - | - | - |
