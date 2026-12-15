@@ -279,6 +279,8 @@ func (e *studio) designEvent(ev core.InputEvent, pt image.Point) {
 		mouse(event.MouseMove, event.ButtonNone, 0)
 	case ev.Kind == core.InputScroll && pt.In(s.at):
 		s.HandleEvent(event.NewWheelEvent(geometry.Pt(ev.X, ev.Y), p, p, d.mods))
+	case ev.Kind == core.InputText && (d.mods.IsCtrl() && !d.mods.IsAlt() || d.mods.IsSuper()):
+		// The window also sends the letter of a shortcut. Ctrl with Alt is AltGr.
 	case ev.Kind == core.InputText:
 		s.HandleEvent(event.NewKeyEvent(event.KeyPress, event.KeyUnknown, rune(ev.X), event.ModNone))
 	case ev.Device == core.DeviceMouse && ev.Code == platform.MouseLeft && ev.Kind == core.InputPress:

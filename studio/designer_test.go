@@ -369,6 +369,39 @@ func TestDesignLook(t *testing.T) {
 	}
 }
 
+// The window sends the letter of a shortcut too, and no field may get it.
+func TestDesignText(t *testing.T) {
+	root := t.TempDir()
+	writeSettings(t, root)
+	a, _, err := designStudio(t, root, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.key(keyCanvas)
+	field := find[*textfield.Widget](a)[0]
+	a.s.design.shown().App.Window().Context().RequestFocus(field)
+	key := func(kind core.InputKind, code platform.Key) {
+		a.send(image.Pt(640, 400), core.InputEvent{Kind: kind, Device: core.DeviceKeyboard, Code: code})
+	}
+	letter := func(r rune, held ...platform.Key) {
+		for _, k := range held {
+			key(core.InputPress, k)
+		}
+		a.send(image.Pt(640, 400), core.InputEvent{Kind: core.InputText, X: float32(r)})
+		for _, k := range held {
+			key(core.InputRelease, k)
+		}
+	}
+	letter('z', platform.KeyLeftControl)
+	letter('l', platform.KeyLeftSuper)
+	letter('a')
+	letter('B', platform.KeyLeftShift)
+	letter('@', platform.KeyLeftControl, platform.KeyRightAlt) // AltGr on Windows
+	if got := field.Text(); got != "aB@" {
+		t.Errorf("the field has %q", got)
+	}
+}
+
 func TestDesignLanguages(t *testing.T) {
 	root := t.TempDir()
 	for _, name := range []string{"en", "de"} {
