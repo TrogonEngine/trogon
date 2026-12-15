@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "entities": [
+    {
+      "id": "7f0f7a52-6a31-4b0e-9a39-0d5b4c1a0001",
+      "components": {
+        "world.name": {
+          "text": "Player"
+        },
+        "world.transform": {
+          "position": [-4, 0, 0]
+        }
+      }
+    },
+    {
+      "id": "7f0f7a52-6a31-4b0e-9a39-0d5b4c1a0002",
+      "components": {
+        "world.name": {
+          "text": "Beacon north"
+        },
+        "world.transform": {
+          "position": [0, 0, -3]
+        }
+      }
+    },
+    {
+      "id": "7f0f7a52-6a31-4b0e-9a39-0d5b4c1a0003",
+      "components": {
+        "world.name": {
+          "text": "Beacon east"
+        },
+        "world.transform": {
+          "position": [4, 0, 0]
+        }
+      }
+    },
+    {
+      "id": "7f0f7a52-6a31-4b0e-9a39-0d5b4c1a0004",
+      "components": {
+        "world.name": {
+          "text": "Beacon south"
+        },
+        "world.transform": {
+          "position": [0, 0, 3]
+        }
+      }
+    }
+  ]
+}
