@@ -9,13 +9,13 @@ require (
 	github.com/trogonengine/agents v0.1.0-alpha.1
 	github.com/trogonengine/animation v0.1.0-alpha.1
 	github.com/trogonengine/assets v0.1.0-alpha.1
-	github.com/trogonengine/core v0.1.0-alpha.1
+	github.com/trogonengine/core v0.1.0-alpha.2
 	github.com/trogonengine/diagnostics v0.1.0-alpha.1
 	github.com/trogonengine/editor v0.1.0-alpha.1
 	github.com/trogonengine/effects v0.1.0-alpha.1
 	github.com/trogonengine/mixer v0.1.0-alpha.1
 	github.com/trogonengine/navigation v0.1.0-alpha.1
-	github.com/trogonengine/physics v0.1.0-alpha.2
+	github.com/trogonengine/physics v0.1.0-alpha.3
 	github.com/trogonengine/playtest v0.1.0-alpha.1
 	github.com/trogonengine/render v0.1.0-alpha.1
 	github.com/trogonengine/text v0.1.0-alpha.3
