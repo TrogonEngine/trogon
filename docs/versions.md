@@ -56,23 +56,42 @@ The action matches merged PRs against first-parent commits since the previous ta
 
 The highest impact wins. During alpha, beta or rc, only the numeric suffix advances. For example, Mixer can go from `v0.1.0-alpha.1` to `v0.1.0-alpha.2` while Text stays on alpha.1. Promotion to another channel or stable requires an explicit release decision. Keep VERSION, the first changelog entry and the matching tags together for manual promotions.
 
-main only changes through pull requests. After tests, the bot commits only VERSION and CHANGELOG.md to the `release/next` branch and opens or refreshes a `chore(release): vX.Y.Z` PR. Later merges to main refresh it. The release PR itself never appears in a changelog. Merge it to release: the next green main run sees VERSION ahead of the latest tag, tags that merge commit and pushes the tags atomically. The SDK includes `tools/lint/vX.Y.Z` in that same push. A stale run yields to the newer main build. The bot publishes the same notes to GitHub Releases and marks previews as prereleases. PRs opened with the [GitHub token](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) do not start CI themselves; merging one does.
+Changes reach `main` through pull requests. After tests pass, the bot updates
+`VERSION` and `CHANGELOG.md` on `release/next` and opens or refreshes a
+`chore(release): vX.Y.Z` PR. Later merges to `main` refresh that PR.
+The release PR itself never appears in a changelog.
+
+Merging a release PR publishes the release. The next green run on `main`
+tags the merge commit and pushes the tags atomically. The SDK includes
+`tools/lint/vX.Y.Z` in the same push. A stale run yields to the newer build.
+The bot publishes the same notes to GitHub Releases and marks previews
+as prereleases.
 
 ### Check a release PR before merging
 
-From the repository you want to check, confirm that the proposed release
-changes only `CHANGELOG.md` and `VERSION`. Run CI on the PR branch and
-verify the run's commit matches the PR head.
+Check the proposed version and changelog from the repository root. The diff
+should contain only `CHANGELOG.md` and `VERSION`.
 
 ```sh
 git fetch origin main release/next
-git diff --stat origin/main...origin/release/next
-gh pr view release/next --json headRefOid
-gh workflow run ci.yml --ref release/next
-gh run list --workflow ci.yml --branch release/next --limit 1 --json headSha,status,conclusion,url
+git diff origin/main...origin/release/next
+gh pr view release/next --json headRefOid,url
+gh run list --workflow ci.yml --branch release/next --event pull_request --limit 1 \
+  --json headSha,status,conclusion,url
 ```
 
-If another merge refreshes the PR, check the new head again. The publish
+If the PR shows no checks, compare the run's `headSha` with the PR's
+`headRefOid`. A bot-created run can be waiting for approval
+(`action_required`). Check its source branch, workflow and diff before
+approving the run in GitHub Actions. Then watch the PR checks.
+
+```sh
+gh pr checks release/next --watch
+```
+
+A manual `gh workflow run ci.yml --ref release/next` tests the branch
+separately. It leaves a pending PR run waiting for approval. If another
+merge refreshes the release PR, verify the new head again. The publish
 job requires `main` and stays skipped on `release/next`.
 
 ### Preview and recovery
