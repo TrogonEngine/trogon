@@ -18,22 +18,37 @@ printf 'v0.1.0-alpha.1\n' > VERSION
 printf 'module github.com/trogonengine/trogon\n\ngo 1.27\n\ntoolchain go1.27.1\n' >go.mod
 echo "package trogon" > use.go
 cat > "$tmp/fixture.py" <<'PY'
-import json, pathlib, zipfile
-for name in ('mixer', 'diagnostics', 'effects', 'text'):
+import json, pathlib, sys, zipfile
+
+def publish(name, version, code="", requirement=""):
     path = 'github.com/trogonengine/' + name
     root = pathlib.Path('../proxy', path, '@v')
-    root.mkdir(parents=True)
+    root.mkdir(parents=True, exist_ok=True)
+    with (root / 'list').open('a') as out:
+        out.write(version + '\n')
+    data = 'module '+path+'\n\ngo 1.27\n'+requirement
+    (root / (version+'.info')).write_text(json.dumps(dict(Version=version, Time='2026-01-02T00:00:00Z')))
+    (root / (version+'.mod')).write_text(data)
+    with zipfile.ZipFile(root / (version+'.zip'), 'w') as archive:
+        archive.writestr(path+'@'+version+'/go.mod', data)
+        archive.writestr(path+'@'+version+'/plugin.go', 'package '+name+'\n'+code)
+
+if sys.argv[1:] == ['mixed']:
+    publish('diagnostics', 'v0.1.0-alpha.2')
+    publish('effects', 'v0.1.0-alpha.11', 'var _ = missingAPI\n')
+    publish('mixer', 'v0.1.0-alpha.2')
+    publish('extra', 'v0.1.0')
+    publish('text', 'v0.1.0-alpha.2', 'import _ "github.com/trogonengine/extra"\n',
+            'require github.com/trogonengine/extra v0.1.0\n')
+    sys.exit()
+
+for name in ('mixer', 'diagnostics', 'effects', 'text'):
+    path = 'github.com/trogonengine/' + name
     versions = ['v0.1.0-alpha.1', 'v0.2.0', 'v1.0.0']
     if name == 'effects':
         versions += ['v0.1.0-alpha.2', 'v0.1.0-alpha.10', 'v0.1.0-beta.1']
-    (root / 'list').write_text('\n'.join(versions)+'\n')
     for version in versions:
-        data = 'module '+path+'\n\ngo 1.27\n'
-        (root / (version+'.info')).write_text(json.dumps(dict(Version=version, Time='2026-01-01T00:00:00Z')))
-        (root / (version+'.mod')).write_text(data)
-        with zipfile.ZipFile(root / (version+'.zip'), 'w') as archive:
-            archive.writestr(path+'@'+version+'/go.mod', data)
-            archive.writestr(path+'@'+version+'/plugin.go', 'package '+name+'\n')
+        publish(name, version)
     with open('go.mod','a') as mod, open('use.go','a') as code:
         mod.write('require '+path+' v0.1.0-alpha.1\n')
         code.write('import _ "'+path+'"\n')
@@ -51,6 +66,25 @@ go build ./...
 commit updated
 bash packaging/plugins.sh update
 git diff --exit-code HEAD -- go.mod go.sum
+
+# A mixed set must advance the buildable modules, keep the other pins and
+# preserve their checksums. The last successful trial precedes a rejected one.
+python3 "$tmp/fixture.py" mixed
+bash packaging/plugins.sh update
+for n in diagnostics mixer; do
+  test "$(go list -m -f '{{.Version}}' github.com/trogonengine/$n)" = v0.1.0-alpha.2
+done
+test "$(go list -m -f '{{.Version}}' github.com/trogonengine/effects)" = v0.1.0-alpha.10
+test "$(go list -m -f '{{.Version}}' github.com/trogonengine/text)" = v0.1.0-alpha.1
+if grep -Eq '/extra |/effects v0.1.0-alpha.11|/text v0.1.0-alpha.2' go.mod go.sum; then
+  echo "rejected module or checksum leaked into the result" >&2
+  exit 1
+fi
+go build -mod=readonly ./...
+commit partial
+bash packaging/plugins.sh update
+git diff --exit-code HEAD -- go.mod go.sum
+
 echo '// local edit' >>go.mod
 if bash packaging/plugins.sh update; then exit 1; fi
 grep -Fq '// local edit' go.mod

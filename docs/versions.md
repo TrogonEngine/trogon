@@ -11,7 +11,7 @@ The JSON matrix includes the SDK version, Go toolchain, Trogon module pins and f
 
 ## Update policy
 
-[Update plugin versions](../.github/workflows/plugins.yml) checks the four plugins and the SDK's other release pins daily at 06:23 UTC. A module pinned to a pseudo-version stays put until someone pins a release. Run it manually with **Apply** off to preview a change. It can take time for a new tag to appear on the Go proxy.
+[Update plugin versions](../.github/workflows/plugins.yml) checks the four plugins and the SDK's other release pins daily at 06:23 UTC. A module pinned to a pseudo-version stays put until someone pins a release. Run it manually with **Apply** off to preview a change. Scheduled runs and manual runs with **Apply** on can open a dependency PR. It can take time for a new tag to appear on the Go proxy.
 
 | Current pin | Eligible automatic changes |
 | --- | --- |
@@ -21,7 +21,11 @@ The JSON matrix includes the SDK version, Go toolchain, Trogon module pins and f
 
 The resolver skips pseudo-versions, downgrades, excluded versions, other prerelease channels and new major versions. The Go module path must match the major version. New requirements, indirect upgrades, toolchain changes and fork changes need a separate review. Plugins cannot replace the SDK's pins. A failed check leaves main unchanged.
 
-The read-only job tests the complete candidate, cross-builds and packages the SDK. A separate job resolves the versions again on the original SDK commit. It accepts only the same patch to `go.mod` and `go.sum`, and opens or refreshes the `deps/plugin-versions` PR only while main is still at that base. Merging that PR runs CI on main, which then opens the release PR. Game checkouts and Waterworks stay untouched.
+The updater tries all eligible releases together first. This lets related modules move together. If the resulting dependency graph violates the pin policy or the SDK fails to compile, the updater tries each proposed pin in module path order. Each successful trial becomes the starting point for the next. Look for `Selected` and `Deferred` in the log. For example, a Core update that breaks the pinned Physics interface can wait while Navigation advances.
+
+A failed download, dependency resolution error or checksum failure stops the run. No files change when every candidate is deferred. The next run retries deferred modules. A group that needs to move together can still require a separate PR if another conflict blocks the full batch.
+
+The read-only job tests the final selection, cross-builds and packages the SDK. A separate job resolves the versions again on the original SDK commit. It accepts only the same patch to `go.mod` and `go.sum`, and opens or refreshes the `deps/plugin-versions` PR only while main is still at that base. Merging that PR runs CI on main, which then opens the release PR. Game checkouts and Waterworks stay untouched.
 
 To inspect a proposed update locally, start with a clean checkout.
 
