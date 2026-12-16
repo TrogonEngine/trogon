@@ -36,8 +36,8 @@ github.com/trogonengine/audio3d v0.0.0-20261212181327-a01e734bf0cc h1:/6MMSZrcan
 github.com/trogonengine/audio3d v0.0.0-20261212181327-a01e734bf0cc/go.mod h1:Bluvw94/fH/NlTm76jbwhpLZkTZVH6Jx3VMpt77lwcE=
 github.com/trogonengine/canvas v0.1.0-alpha.1.0.20261215163708-199d1b9a6aa6 h1:vgVjC87KXFoFG1/K5RLhl3ZkGTmM5CauMg/JWrJDy9U=
 github.com/trogonengine/canvas v0.1.0-alpha.1.0.20261215163708-199d1b9a6aa6/go.mod h1:ShEAzSorwOBjNu6eWaIZeAoO2XldbQopS1F2NnxLTC8=
-github.com/trogonengine/characters v0.1.0-alpha.4.0.20261216124016-8b5d516da78c h1:J1uv7lZzAIAG9J3/48rcP1mHVfo/JxevlTKxR/Kd9tU=
-github.com/trogonengine/characters v0.1.0-alpha.4.0.20261216124016-8b5d516da78c/go.mod h1:X8JI5ZePfAdgSicVe1UA50Wsh1djjU8eeMT96EmZVEE=
+github.com/trogonengine/characters v0.1.0-alpha.4.0.20261216143247-2fbe2d60a590 h1:c5ZPjQvpeMjX8XSJi/lnP5YvduDv+wn+tEdGjC2DQ0w=
+github.com/trogonengine/characters v0.1.0-alpha.4.0.20261216143247-2fbe2d60a590/go.mod h1:NhZCxJmEU5WQvHGcBZN+0qaSwpd5WUoYAejGhwzUwYc=
 github.com/trogonengine/core v0.1.0-alpha.4.0.20261216131011-13a8b1a1b047 h1:Dh85LvB/aW/Vjkf/xMC/aKf2D+AIjATH1IUCBTFnJr4=
 github.com/trogonengine/core v0.1.0-alpha.4.0.20261216131011-13a8b1a1b047/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
 github.com/trogonengine/diagnostics v0.1.0-alpha.2 h1:B9IaLfRtCuJE+09W92OpuB2MiryCuBLPMsChB/MwmOI=
@@ -54,8 +54,8 @@ github.com/trogonengine/mixer v0.1.0-alpha.5 h1:uXr+bi4jC8+lr889soDUiqnnGu9pZrFV
 github.com/trogonengine/mixer v0.1.0-alpha.5/go.mod h1:58t1tMOWLjBm8+gbiuCX5M2ATVsTTmtHhMeYAHi/dzI=
 github.com/trogonengine/navigation v0.1.0-alpha.2.0.20261216130858-b894db24da7d h1:db+WUkLVrCwsKYCT9/9KBYO/tarN6FJ96QXsccdGGPM=
 github.com/trogonengine/navigation v0.1.0-alpha.2.0.20261216130858-b894db24da7d/go.mod h1:sTSAZeu2R8tUa4LjFJutXhVZWKnhQXuoJZY7aPav6/Y=
-github.com/trogonengine/physics v0.1.0-alpha.4.0.20261216125131-e5721a9dcb80 h1:+dq+RJLTVr1tK71JJQu8n71FXHQt+E8eKBnA54iZdNc=
-github.com/trogonengine/physics v0.1.0-alpha.4.0.20261216125131-e5721a9dcb80/go.mod h1:gEvQia395KeOUUZp8VLHXHjkUew3go1A7Eie4cU0EWk=
+github.com/trogonengine/physics v0.1.0-alpha.4.0.20261216144100-36922ad96e61 h1:4f+B5LDx0ruX0UD9KB8zHgM2MIMZMjgMyl7pUxE1jl4=
+github.com/trogonengine/physics v0.1.0-alpha.4.0.20261216144100-36922ad96e61/go.mod h1:gEvQia395KeOUUZp8VLHXHjkUew3go1A7Eie4cU0EWk=
 github.com/trogonengine/platform v0.56.1-0.20261216115945-fbe4ac4a9646 h1:sp6IiZlg587hj9hR/hKyfEJ1HSsXTsoLhI4C8/60Fl8=
 github.com/trogonengine/platform v0.56.1-0.20261216115945-fbe4ac4a9646/go.mod h1:/sy+o2XnezusJ5whgIGhaW+6FJmDUlNoFjbuXRhRglo=
 github.com/trogonengine/playtest v0.1.0-alpha.2 h1:uoF6vp4sBN9VpM9G4MRSf0TW+ggpeTg3UrIMCCmnTqQ=

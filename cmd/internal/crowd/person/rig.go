@@ -79,7 +79,7 @@ func skeleton() [numJoints]joint {
 		tail := map[float32]string{1: ".l", -1: ".r"}[side]
 		at := func(x, y, z float32) mgl32.Vec3 { return mgl32.Vec3{side * x, y, z} }
 		s[j.arm] = joint{"arm" + tail, chest, at(0.172, 1.42, -0.01)}
-		s[j.arm+1] = joint{"fore" + tail, j.arm, at(0.352, 1.205, -0.01)}
+		s[j.arm+1] = joint{"forearm" + tail, j.arm, at(0.352, 1.205, -0.01)}
 		s[j.arm+2] = joint{"hand" + tail, j.arm + 1, at(0.512, 1.014, -0.01)}
 		s[j.thigh] = joint{"thigh" + tail, hips, at(hipSide, hipHeight, 0)}
 		s[j.thigh+1] = joint{"shin" + tail, j.thigh, at(hipSide, 0.502, 0.012)}
