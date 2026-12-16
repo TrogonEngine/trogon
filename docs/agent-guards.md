@@ -17,7 +17,7 @@ OS sandbox with no network and access to the project only.
 Run the architecture tests from the parent of the Waterworks checkout.
 
 ```sh
-GOWORK=off CGO_ENABLED=0 go -C waterworks test -run TestGame .
+GOWORK=off CGO_ENABLED=0 go -C waterworks test -run '^TestGameImport' .
 ```
 
 It parses every Go file under `game/`, including test files and files behind
@@ -112,6 +112,25 @@ when everything passes, 1 when a change is refused, 2 when the check cannot
 run.
 
 ## Where it runs
+
+### Check a pull request locally
+
+From the root of a module with a sibling `trogon` clone, build the checker
+from the SDK's current `origin/main`. Use a full clone so Git can inspect
+the entire range, including merge commits.
+
+```sh
+git fetch origin main
+git -C ../trogon fetch origin main
+tmp=$(mktemp -d)
+git -C ../trogon archive origin/main go.mod tools/guardcheck | tar -x -C "$tmp"
+GOWORK=off CGO_ENABLED=0 go -C "$tmp/tools/guardcheck" build -buildvcs=false -o "$tmp/guardcheck" .
+"$tmp/guardcheck" origin/main..HEAD
+```
+
+If a change needs approval, give the owner its commit hash and diff.
+The owner can review just that change with `git show <hash>`. An approval
+for one hash leaves later edits subject to the same review.
 
 ### In CI
 
