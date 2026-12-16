@@ -1,11 +1,13 @@
 package land
 
 import (
+	"math"
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/core/exact"
 )
 
 // Prop is what an entity standing for a prop is made of, besides its
@@ -52,7 +54,7 @@ func PlaceProps(s world.Store, b *world.CommandBuffer, terrain uuid.UUID, l *Lan
 			b.Add(r, world.TransformComponentID)
 			t := world.IdentityTransform()
 			t.Position = mgl32.Vec3{float32(in.X), float32(float64(in.Y) / 100), float32(in.Z)}
-			t.Rotation = mgl32.QuatRotate(mgl32.DegToRad(float32(in.Yaw)), mgl32.Vec3{0, 1, 0})
+			t.Rotation = turned(float64(in.Yaw))
 			for _, w := range Writes(&t) {
 				b.Set(r, world.TransformComponentID, w.Field, w.Value)
 			}
@@ -105,4 +107,10 @@ func Writes[T any, PT interface {
 		}
 	}
 	return out
+}
+
+// turned is the rotation by yaw degrees about the vertical.
+func turned(yaw float64) mgl32.Quat {
+	s, c := exact.Sincos(yaw * math.Pi / 360)
+	return mgl32.Quat{W: float32(c), V: mgl32.Vec3{0, float32(s), 0}}
 }
