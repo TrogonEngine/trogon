@@ -1,8 +1,8 @@
 # Studio settings roadmap
 
-**First milestone** · Change a rendering budget from a registered module, see which profile supplies the value, then reproduce the result in a minimal game. Remove the module, edit an unrelated setting, reinstall it and recover the saved budget unchanged.
+**S01–S03 are implemented on Studio main.** The first [module settings](https://trogonengine.github.io/docs/editor/project-settings/#module-settings) control the game renderer. In Studio, press **Ctrl+.**, open **Modules**, select **GPU resources** and set **Memory ceiling**. Apply the draft, then run a host that reads the project configuration.
 
-This is the [feature queue](roadmap.md#studio-settings) for additional settings. The [Studio guide](https://trogonengine.github.io/docs/editor/project-settings/) describes what works today. Each row below is open until the owning repository demonstrates the result in a consumer. A page of switches alone does not complete a row.
+This [feature queue](roadmap.md#studio-settings) tracks 44 outcomes. The remaining 41 include partial work. Each row needs a demonstration in a consumer before it can close.
 
 ## Starting point
 
@@ -24,13 +24,29 @@ Use the [repository map](repositories.md) to choose the owner. Start with an ada
 
 ## 1. Common infrastructure
 
-Implement S01 and S02 together, then prove S03 with the renderer. Other module panels depend on that proof. Personal editor work can proceed independently.
+[Studio PR #41](https://github.com/TrogonEngine/editor/pull/41) connects registration, storage and the [renderer adapter](https://github.com/TrogonEngine/editor/blob/main/project/launch/modules.go). The [Studio tests](https://github.com/TrogonEngine/editor/blob/main/studio/module_settings_test.go) remove the provider, save an unrelated change and restore the original ceiling. Project values, a named setup, target OS and launch arguments apply in that order after module defaults. Personal settings stay separate.
 
-| ID | Lead | Planned work | Acceptance test |
+Run the [headless example](https://github.com/TrogonEngine/editor/tree/main/examples/module-settings) from an editor checkout to reproduce S03.
+
+```sh
+go run ./examples/module-settings
+go run ./examples/module-settings -profile Compact
+```
+
+| Setup | Ceiling | Texture bytes allocated | Mip levels dropped |
 | --- | --- | --- | --- |
-| S01 | editor | Register settings alongside the existing [extension commands](https://github.com/TrogonEngine/editor/blob/main/extension/extension.go). Define stable module and field IDs, type, unit, range, labels, scope, default, dependencies and when a change takes effect. | Two independent plugins register pages in either order. Search, reset, keyboard navigation and Review work in both. Duplicate keys fail with the owning module named. |
-| S02 | editor | Store module data under a dedicated namespace. Keep unknown module payloads opaque. Separate personal, shared, platform and transient values. | Open without one plugin, save a different field and restore the plugin. Its data survives. Invalid values and conflicting writes leave the prior state intact. |
-| S03 | render | Build the first adapter around a real renderer option such as the texture budget. Let a host compose it without importing desktop UI into the runtime. | A minimal host receives the saved budget and reports an observable change in texture residency under load. Check headless loading separately. |
+| Project | 128 MiB | 44,739,232 | 0 |
+| Compact | 16 MiB | 10,398,368 | 14 |
+
+Both runs upload the same eight textures. These measurements exercise the renderer’s mip selection on the null device. Physical GPU performance and hardware tier selection remain separate work.
+
+**Next up** · S04 already has field reset, dependency hints and source labels. Add filtering, favorites and import previews. S05 still needs a report across hosts. S06 needs provider management beyond the existing missing-module notice.
+
+| ID | Lead | Work | Acceptance test |
+| --- | --- | --- | --- |
+| S01 | editor | **Implemented** · Register settings alongside the existing [extension commands](https://github.com/TrogonEngine/editor/blob/main/extension/extension.go). Define stable module and field IDs, type, unit, range, labels, scope, default, dependencies and when a change takes effect. | Two independent plugins register pages in either order. Search, reset, keyboard navigation and Review work in both. Duplicate keys fail with the owning module named. |
+| S02 | editor | **Implemented** · Store module data under a dedicated namespace. Keep unknown module payloads opaque. Separate personal, shared, platform and transient values. | Open without one plugin, save a different field and restore the plugin. Its data survives. Invalid values and conflicting writes leave the prior state intact. |
+| S03 | render | **Implemented** · Build the first adapter around a real renderer option such as the texture budget. Let a host compose it without importing desktop UI into the runtime. | A minimal host receives the saved budget and reports an observable change in texture residency under load. Check headless loading separately. |
 | S04 | editor | Show effective value and source, dependencies, modified-only filter, favorites, per-field reset, scoped import and export. | Preview an import from a second project. Reject incompatible paths, show exactly what changes, cancel without writes, then apply and reopen. |
 | S05 | trogon | Resolve target defaults, profile overrides and forced launch options. Add a headless configuration report. | CLI, Studio preview and packaged sample agree on each resolved value, its source and unsupported options. Omit credentials and local paths from reports. |
 | S06 | editor | Add plugin inventory, enablement, dependency checks, missing-provider notices and restart requirements. | Disable an optional provider, reopen safely and re-enable it. A required dependency prevents an invalid combination and explains the fix. |
@@ -58,7 +74,7 @@ Use Epic's [project section](https://dev.epicgames.com/documentation/unreal-engi
 
 ## 3. Module settings
 
-Start with input, physics, rendering, audio and asset imports. Stage later providers behind S01–S03. The [rendering](https://dev.epicgames.com/documentation/unreal-engine/rendering-settings-in-the-unreal-engine-project-settings), [audio](https://dev.epicgames.com/documentation/en-us/unreal-engine/audio-settings-in-the-unreal-engine-project-settings), [input](https://dev.epicgames.com/documentation/en-us/unreal-engine/input-overview-in-unreal-engine) and [navigation](https://dev.epicgames.com/documentation/unreal-engine/navigation-mesh-settings-in-the-unreal-engine-project-settings) references suggest questions to test. Trogon's runtime determines which controls it can actually honor.
+Start with input, physics, rendering, audio and asset imports. Use the S01–S03 registration and host pattern for later providers. The [rendering](https://dev.epicgames.com/documentation/unreal-engine/rendering-settings-in-the-unreal-engine-project-settings), [audio](https://dev.epicgames.com/documentation/en-us/unreal-engine/audio-settings-in-the-unreal-engine-project-settings), [input](https://dev.epicgames.com/documentation/en-us/unreal-engine/input-overview-in-unreal-engine) and [navigation](https://dev.epicgames.com/documentation/unreal-engine/navigation-mesh-settings-in-the-unreal-engine-project-settings) references suggest questions to test. Trogon's runtime determines which controls it can actually honor.
 
 | ID | Lead provider | Planned controls | Demonstration |
 | --- | --- | --- | --- |
