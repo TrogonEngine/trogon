@@ -409,7 +409,7 @@ func buildMesh(size int32, c procedural.Cell, lod int, seams Seams, sample func(
 			nn, _ := sample(x, z-1)
 			// The slope across two metres, in centimetres per 200 cm.
 			dx, dz := float64(e)-float64(w), float64(s)-float64(nn)
-			l := math.Sqrt(dx*dx + 200*200 + dz*dz)
+			l := math.Sqrt(float64(dx*dx) + 200*200 + float64(dz*dz))
 			vs = append(vs, Vertex{
 				Position: [3]float32{float32(x), float32(float64(h) / 100), float32(z)},
 				Normal:   [3]float32{float32(-dx / l), float32(200 / l), float32(-dz / l)},
