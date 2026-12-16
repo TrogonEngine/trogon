@@ -26,6 +26,7 @@ import (
 	"github.com/trogonengine/core/contracts/gfx"
 	"github.com/trogonengine/core/contracts/physics"
 	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/core/exact"
 	nav "github.com/trogonengine/navigation"
 	"github.com/trogonengine/procedural"
 	"github.com/trogonengine/render/testscene"
@@ -296,7 +297,7 @@ func (p *Plugin) people(s world.Store, hub mgl32.Vec3) error {
 	}
 	light := testscene.Sun()
 	sun.Color, sun.Ambient, sun.Shadows = light.Color, light.Ambient, true
-	place(s, id(5), world.Transform{Rotation: mgl32.QuatBetweenVectors(mgl32.Vec3{0, 0, -1}, light.Direction.Normalize()), Scale: mgl32.Vec3{1, 1, 1}})
+	place(s, id(5), world.Transform{Rotation: look(light.Direction), Scale: mgl32.Vec3{1, 1, 1}})
 	return nil
 }
 
@@ -360,12 +361,15 @@ func (p *Plugin) follow(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	feet := local.Get(hero).Position
 	if at.Next < len(p.route) {
 		to := p.route[at.Next]
-		want := float32(math.Atan2(float64(to.x-feet[0]), float64(to.z-feet[2])))
+		want := float32(exact.Atan2(float64(to.x-feet[0]), float64(to.z-feet[2])))
 		turn := float32(math.Remainder(float64(want-at.Yaw), 2*math.Pi))
 		step := turnRate / float32(max(ctx.Time().TickRate, 1))
 		at.Yaw += min(max(turn, -step), step)
 	}
-	face := mgl32.QuatRotate(at.Yaw, mgl32.Vec3{0, 1, 0})
+	face := heading(float64(at.Yaw))
+	from := func(pos mgl32.Vec3) mgl32.Vec3 { // ahead of the feet
+		return world.Compose(world.GlobalTransform{Position: feet, Rotation: face, Scale: mgl32.Vec3{1, 1, 1}}, world.Transform{Position: pos}).Position
+	}
 	set := func(n int, pos mgl32.Vec3, rot mgl32.Quat) {
 		if e, ok := s.Lookup(id(n)); ok {
 			t := local.Get(e)
@@ -375,10 +379,10 @@ func (p *Plugin) follow(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	}
 	set(1, feet, face)
 	set(2, feet.Add(mgl32.Vec3{0, 0.9, 0}), face)
-	set(3, feet.Add(face.Rotate(mgl32.Vec3{0, 1.45, 0.27})), face)
+	set(3, from(mgl32.Vec3{0, 1.45, 0.27}), face)
 
 	// The camera stands behind, never under the ground.
-	eye := feet.Add(face.Rotate(mgl32.Vec3{0, 3.2, -7}))
+	eye := from(mgl32.Vec3{0, 3.2, -7})
 	if m, ok := terrain.Of(w); ok {
 		if h, ok := m.Height(eye[0], eye[2]); ok {
 			eye[1] = max(eye[1], h+1)
@@ -387,5 +391,21 @@ func (p *Plugin) follow(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	if at.Next == len(p.route) && !p.ended {
 		w.SetStateHashInterval(1) // hash this tick, its state is the result
 	}
-	set(4, eye, testscene.LookRotation(eye, feet.Add(mgl32.Vec3{0, 1.2, 0})))
+	set(4, eye, look(feet.Add(mgl32.Vec3{0, 1.2, 0}).Sub(eye)))
+}
+
+// heading is the turn by yaw radians about the vertical. Like all that the
+// state hash sees, it has the same bits on every processor.
+func heading(yaw float64) mgl32.Quat {
+	sin, cos := exact.Sincos(yaw / 2)
+	return mgl32.Quat{W: float32(cos), V: mgl32.Vec3{0, float32(sin), 0}}
+}
+
+// look is the rotation of a camera or a light that faces along d, upright.
+func look(d mgl32.Vec3) mgl32.Quat {
+	x, y, z := float64(d[0]), float64(d[1]), float64(d[2])
+	turn := heading(exact.Atan2(-x, -z))
+	sin, cos := exact.Sincos(exact.Atan2(y, exact.Hypot(x, z)) / 2)
+	up := mgl32.Quat{W: float32(cos), V: mgl32.Vec3{float32(sin), 0, 0}}
+	return world.Compose(world.GlobalTransform{Rotation: turn}, world.Transform{Rotation: up}).Rotation
 }
