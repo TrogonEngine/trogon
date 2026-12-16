@@ -7,6 +7,7 @@ import (
 	"math"
 	"math/bits"
 	"slices"
+	"sync"
 
 	"github.com/trogonengine/procedural"
 )
@@ -31,11 +32,11 @@ func (b Biome) String() string {
 	return fmt.Sprintf("biome(%d)", uint8(b))
 }
 
-// classify maps the height, moisture and corridor outputs of the graph to
-// a biome.
-func classify(heightCM, moisture, corridor int64) Biome {
+// classify maps the height, the moisture and whether a path runs there to a
+// biome.
+func classify(heightCM, moisture int64, path bool) Biome {
 	switch {
-	case corridor != 0:
+	case path:
 		return Path
 	case heightCM <= 0:
 		return Water
@@ -48,7 +49,7 @@ func classify(heightCM, moisture, corridor int64) Biome {
 	}
 }
 
-// ground samples the field graph at every whole metre of the area that the
+// ground samples the terrain at every whole metre of the area that the
 // cell window covers. Each sample is an instance of its biome at its height
 // in centimetres. A stamp instance on a sample replaces its height with
 // the stamp's Y; a stamp whose asset is "path" also makes it path.
@@ -58,7 +59,7 @@ func (t *Terrain) ground() procedural.Op {
 		In:   []procedural.Pin{{Name: "area", Type: procedural.Bounds}, {Name: "stamp", Type: procedural.Instances}},
 		Out:  procedural.Instances,
 		Eval: func(c procedural.Context, in []procedural.Value) (procedural.Value, error) {
-			a, stamps := in[0].Box, in[1].Instances
+			a := in[0].Box
 			if w, ok := c.Window(); ok {
 				for _, i := range []int{0, 2} {
 					a.Min[i], a.Max[i] = max(a.Min[i], w.Min[i]), min(a.Max[i], w.Max[i])
@@ -69,40 +70,60 @@ func (t *Terrain) ground() procedural.Op {
 				return out, nil
 			}
 			r := procedural.Region{MinX: a.Min[0], MinZ: a.Min[2], MaxX: a.Max[0], MaxZ: a.Max[2]}
-			w := int(r.MaxX - r.MinX)
-			n := w * int(r.MaxZ-r.MinZ)
-			// stamp[i] is one more than the index of the stamp on sample i.
-			var stamp []int32
-			if len(stamps) > 0 {
-				stamp = make([]int32, n)
-				for k, s := range stamps {
-					if s.X >= r.MinX && s.X < r.MaxX && s.Z >= r.MinZ && s.Z < r.MaxZ {
-						stamp[int(s.Z-r.MinZ)*w+int(s.X-r.MinX)] = int32(k) + 1
-					}
-				}
-			}
-			out.Instances = make([]procedural.Instance, 0, n)
-			err := t.field.Walk(context.Background(), c.Seed, r, func(x, z int32, v []int64) error {
-				h, corridor := v[0], v[2]
-				if stamp != nil {
-					if k := stamp[int(z-r.MinZ)*w+int(x-r.MinX)]; k > 0 {
-						s := stamps[k-1]
-						h = int64(s.Y)
-						if s.Asset == biomes[Path] {
-							corridor = 1
-						}
-					}
-				}
-				if h != int64(int32(h)) {
-					return fmt.Errorf("height %d cm at %d,%d exceeds int32", h, x, z)
-				}
-				p := procedural.Point{X: x, Y: int32(h), Z: z}
-				out.Instances = append(out.Instances, procedural.Instance{Point: p, Asset: biomes[classify(h, v[1], corridor)]})
-				return nil
+			out.Instances = make([]procedural.Instance, 0, int(r.MaxX-r.MinX)*int(r.MaxZ-r.MinZ))
+			err := t.walk(context.Background(), c.Seed, r, in[1].Instances, func(x, z, h int32, b Biome) {
+				out.Instances = append(out.Instances, procedural.Instance{Point: procedural.Point{X: x, Y: h, Z: z}, Asset: biomes[b]})
 			})
 			return out, err
 		},
 	}
+}
+
+// walk emits the height and biome of every sample of r, row by row, with
+// the stamps that lie on them.
+func (t *Terrain) walk(ctx context.Context, seed uint64, r procedural.Region, stamps []procedural.Instance, emit func(x, z, heightCM int32, b Biome)) error {
+	w := int(r.MaxX - r.MinX)
+	// stamp[i] is one more than the index of the stamp on sample i.
+	var stamp []int32
+	if len(stamps) > 0 {
+		stamp = make([]int32, w*int(r.MaxZ-r.MinZ))
+		for k, s := range stamps {
+			if s.X >= r.MinX && s.X < r.MaxX && s.Z >= r.MinZ && s.Z < r.MaxZ {
+				stamp[int(s.Z-r.MinZ)*w+int(s.X-r.MinX)] = int32(k) + 1
+			}
+		}
+	}
+	// The lattice corners around r, row by row.
+	c := procedural.Region{MinX: r.MinX >> 3, MinZ: r.MinZ >> 3, MaxX: (r.MaxX-1)>>3 + 2, MaxZ: (r.MaxZ-1)>>3 + 2}
+	row := int(c.MaxX - c.MinX)
+	elevation, moisture := make([]int64, 0, row*int(c.MaxZ-c.MinZ)), make([]int64, 0, row*int(c.MaxZ-c.MinZ))
+	if err := t.field.Walk(ctx, seed, c, func(_, _ int32, v []int64) error {
+		elevation, moisture = append(elevation, v[0]), append(moisture, v[1])
+		return nil
+	}); err != nil {
+		return err
+	}
+	for z := r.MinZ; z < r.MaxZ; z++ {
+		for x := r.MinX; x < r.MaxX; x++ {
+			i, ax, az := int(z>>3-c.MinZ)*row+int(x>>3-c.MinX), int64(x&7), int64(z&7)
+			at := func(v []int64) int64 { return blend(v[i], v[i+1], v[i+row], v[i+row+1], ax, az) }
+			h, path := at(elevation), z == t.cfg.PathZ
+			if path {
+				h = t.cfg.PathHeightCM
+			}
+			if stamp != nil {
+				if k := stamp[int(z-r.MinZ)*w+int(x-r.MinX)]; k > 0 {
+					s := stamps[k-1]
+					h, path = int64(s.Y), path || s.Asset == biomes[Path]
+				}
+			}
+			if h != int64(int32(h)) {
+				return fmt.Errorf("height %d cm at %d,%d exceeds int32", h, x, z)
+			}
+			emit(x, z, int32(h), classify(h, at(moisture), path))
+		}
+	}
+	return nil
 }
 
 // Patches holds square terrain patches, one per procedural cell. A patch
@@ -116,7 +137,7 @@ type Patches struct {
 	first     procedural.Cell
 	last      procedural.Cell
 	tiles     map[procedural.Cell]*tile
-	indices   map[shape][]uint16
+	indices   indices
 	generated bool
 	evaluated []procedural.Cell // by the last Update, for tests
 }
@@ -141,18 +162,17 @@ func (t *Terrain) Patches(seed uint64, size int32, r procedural.Region) (*Patche
 	if t == nil || t.field == nil {
 		return nil, fmt.Errorf("missing terrain")
 	}
-	if size < 2 || size > 128 || size&(size-1) != 0 {
-		return nil, fmt.Errorf("patch size %d is not a power of two from 2 to 128", size)
+	if err := checkSize(size); err != nil {
+		return nil, err
 	}
 	if r.MinX >= r.MaxX || r.MinZ >= r.MaxZ {
 		return nil, fmt.Errorf("empty region")
 	}
 	p := &Patches{
-		size:    size,
-		first:   procedural.Cell{X: floorDiv(r.MinX, size), Z: floorDiv(r.MinZ, size)},
-		last:    procedural.Cell{X: floorDiv(r.MaxX-1, size), Z: floorDiv(r.MaxZ-1, size)},
-		tiles:   map[procedural.Cell]*tile{},
-		indices: map[shape][]uint16{},
+		size:  size,
+		first: procedural.Cell{X: floorDiv(r.MinX, size), Z: floorDiv(r.MinZ, size)},
+		last:  procedural.Cell{X: floorDiv(r.MaxX-1, size), Z: floorDiv(r.MaxZ-1, size)},
+		tiles: map[procedural.Cell]*tile{},
 	}
 	lo := func(c int32) int64 { return int64(c)*int64(size) - 1 }
 	hi := func(c int32) int64 { return (int64(c)+1)*int64(size) + 2 }
@@ -182,6 +202,13 @@ func (t *Terrain) Patches(seed uint64, size int32, r procedural.Region) (*Patche
 	return p, nil
 }
 
+func checkSize(size int32) error {
+	if size < 2 || size > 128 || size&(size-1) != 0 {
+		return fmt.Errorf("patch size %d is not a power of two from 2 to 128", size)
+	}
+	return nil
+}
+
 func floorDiv(a, b int32) int32 {
 	q := int32(int64(a) / int64(b))
 	if a%b != 0 && a < 0 {
@@ -196,7 +223,9 @@ func (p *Patches) Range() (first, last procedural.Cell) { return p.first, p.last
 
 // Levels returns the number of detail levels. Level l spaces vertices
 // 1<<l metres apart, so the last level is a single quad.
-func (p *Patches) Levels() int { return bits.TrailingZeros32(uint32(p.size)) + 1 }
+func (p *Patches) Levels() int { return levels(p.size) }
+
+func levels(size int32) int { return bits.TrailingZeros32(uint32(size)) + 1 }
 
 // Stamp sets the height of one ground sample, a one-metre cell.
 type Stamp struct {
@@ -214,29 +243,36 @@ type Stamp struct {
 // whose meshes change: the patches that hold a changed sample on their
 // vertex grid or in the ring of samples their normals read.
 func (p *Patches) Stamp(s []Stamp) error {
-	in := make([]procedural.Instance, len(s))
-	for i, st := range s {
-		c := st.Cell
-		if c.X < p.area.Min[0] || c.X >= p.area.Max[0] || c.Z < p.area.Min[2] || c.Z >= p.area.Max[2] {
+	for _, st := range s {
+		if c := st.Cell; c.X < p.area.Min[0] || c.X >= p.area.Max[0] || c.Z < p.area.Min[2] || c.Z >= p.area.Max[2] {
 			return fmt.Errorf("stamp at %d,%d outside the patches", c.X, c.Z)
 		}
-		in[i] = procedural.Instance{Point: procedural.Point{X: c.X, Y: st.HeightCM, Z: c.Z}}
+	}
+	in, err := stampInstances(s)
+	if err != nil {
+		return err
+	}
+	return p.cells.Set("stamp", procedural.Value{Type: procedural.Instances, Instances: in})
+}
+
+// stampInstances turns stamps into what the ground op reads, in row order.
+func stampInstances(s []Stamp) ([]procedural.Instance, error) {
+	in := make([]procedural.Instance, len(s))
+	for i, st := range s {
+		in[i] = procedural.Instance{Point: procedural.Point{X: st.Cell.X, Y: st.HeightCM, Z: st.Cell.Z}}
 		if st.Path {
 			in[i].Asset = biomes[Path]
 		}
 	}
 	slices.SortFunc(in, func(a, b procedural.Instance) int {
-		if a.Z != b.Z {
-			return cmp.Compare(a.Z, b.Z)
-		}
-		return cmp.Compare(a.X, b.X)
+		return cmp.Or(cmp.Compare(a.Z, b.Z), cmp.Compare(a.X, b.X))
 	})
 	for i := 1; i < len(in); i++ {
 		if in[i].X == in[i-1].X && in[i].Z == in[i-1].Z {
-			return fmt.Errorf("cell %d,%d stamped twice", in[i].X, in[i].Z)
+			return nil, fmt.Errorf("cell %d,%d stamped twice", in[i].X, in[i].Z)
 		}
 	}
-	return p.cells.Set("stamp", procedural.Value{Type: procedural.Instances, Instances: in})
+	return in, nil
 }
 
 // Update regenerates the dirty cells on workers goroutines, or one per CPU
@@ -271,12 +307,7 @@ func (p *Patches) Update(ctx context.Context, workers int) ([]procedural.Cell, e
 	for c := range changed {
 		out = append(out, c)
 	}
-	slices.SortFunc(out, func(a, b procedural.Cell) int {
-		if a.Z != b.Z {
-			return int(a.Z) - int(b.Z)
-		}
-		return int(a.X) - int(b.X)
-	})
+	slices.SortFunc(out, compareCells)
 	return out, nil
 }
 
@@ -355,22 +386,27 @@ func (p *Patches) Mesh(c procedural.Cell, lod int, seams Seams) (Mesh, error) {
 	if c.X < p.first.X || c.X > p.last.X || c.Z < p.first.Z || c.Z > p.last.Z {
 		return Mesh{}, fmt.Errorf("patch %d,%d outside the range", c.X, c.Z)
 	}
-	levels := p.Levels()
+	return buildMesh(p.size, c, lod, seams, p.sample, &p.indices)
+}
+
+// buildMesh is Mesh over any source of samples.
+func buildMesh(size int32, c procedural.Cell, lod int, seams Seams, sample func(x, z int32) (int32, Biome), ix *indices) (Mesh, error) {
+	levels := levels(size)
 	if lod < 0 || lod >= levels || slices.ContainsFunc(seams[:], func(s int) bool { return s < 0 || s >= levels }) {
 		return Mesh{}, fmt.Errorf("detail levels must be 0..%d", levels-1)
 	}
 	step := int32(1) << lod
-	n := p.size >> lod
-	x0, z0 := c.X*p.size, c.Z*p.size
+	n := size >> lod
+	x0, z0 := c.X*size, c.Z*size
 	vs := make([]Vertex, 0, (n+1)*(n+1))
 	for j := range n + 1 {
 		for i := range n + 1 {
 			x, z := x0+i*step, z0+j*step
-			h, b := p.sample(x, z)
-			e, _ := p.sample(x+1, z)
-			w, _ := p.sample(x-1, z)
-			s, _ := p.sample(x, z+1)
-			nn, _ := p.sample(x, z-1)
+			h, b := sample(x, z)
+			e, _ := sample(x+1, z)
+			w, _ := sample(x-1, z)
+			s, _ := sample(x, z+1)
+			nn, _ := sample(x, z-1)
 			// The slope across two metres, in centimetres per 200 cm.
 			dx, dz := float64(e)-float64(w), float64(s)-float64(nn)
 			l := math.Sqrt(dx*dx + 200*200 + dz*dz)
@@ -385,13 +421,28 @@ func (p *Patches) Mesh(c procedural.Cell, lod int, seams Seams) (Mesh, error) {
 	for i := range seams {
 		seams[i] = max(seams[i], lod)
 	}
+	return Mesh{Vertices: vs, Indices: ix.get(int(n), lod, seams)}, nil
+}
+
+// indices caches the index buffers by shape. The zero value is empty.
+type indices struct {
+	mu  sync.Mutex
+	buf map[shape][]uint16
+}
+
+func (c *indices) get(n, lod int, seams Seams) []uint16 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	key := shape{lod, seams}
-	ix, ok := p.indices[key]
+	ix, ok := c.buf[key]
 	if !ok {
-		ix = triangles(int(n), lod, seams)
-		p.indices[key] = ix
+		if c.buf == nil {
+			c.buf = map[shape][]uint16{}
+		}
+		ix = triangles(n, lod, seams)
+		c.buf[key] = ix
 	}
-	return Mesh{Vertices: vs, Indices: ix}, nil
+	return ix
 }
 
 // triangles indexes an n by n quad grid. Each edge vertex that a coarser
