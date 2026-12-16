@@ -59,7 +59,7 @@ type drawer struct {
 	focus         world.Entity // the first by storage order, when no view says where to look
 	withFocus     []core.ComponentID
 	visitFocus    func(world.Entity) bool
-	uploads       uint64 // meshes made, for tests
+	uploads       uint64 // meshes made
 	lastUploadErr string
 }
 
