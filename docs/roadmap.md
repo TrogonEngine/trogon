@@ -8,7 +8,7 @@ This is a planning queue. A row describes an outcome to verify, including work t
 
 **Milestones** · [M3](#now--m3--prove-the-first-three-rooms) · [M4](#next--m4--edit-compare-and-recover) · [M8](#next--m8--walk-through-a-generated-world) · [M9](#later--m9--meet-the-people-who-live-there) · [M10](#later--m10--play-it-together)
 
-**New authoring tracks** · [Procedural](#trogon-procedural) · [Worlds](#trogon-worlds) · [Game UI](#trogon-game-ui) · [Characters](#trogon-characters)
+**New authoring tracks** · [Studio settings](#studio-settings) · [Procedural](#trogon-procedural) · [Worlds](#trogon-worlds) · [Game UI](#trogon-game-ui) · [Characters](#trogon-characters)
 
 [Design in Portuguese](authoring.pt-BR.md) · [Run the Worlds terrain example](https://github.com/TrogonEngine/worlds). The four modules run independently of the editor. The items below describe further work.
 
@@ -34,6 +34,17 @@ This is a planning queue. A row describes an outcome to verify, including work t
 | [M4-04][M4-04] | [editor](https://github.com/TrogonEngine/editor/issues) | **Keep a running preview isolated from authored state.** Stop or failure returns to the same authored scene digest. Undo restores the snapped transform in one step. | M4-02, M4-03 |
 | [M4-05][M4-05] | [waterworks](https://github.com/TrogonEngine/waterworks/issues) | **Complete rooms 4–6 through the editor and replay.** Restart at each checkpoint, finish the route with keyboard input and compare the replay with headless results. | M4-04 |
 | [M4-06][M4-06] | [editor](https://github.com/TrogonEngine/editor/issues) | **Keep text composition and editor shortcuts independent.** Record keyboard layout and window backend. No composition key changes the scene. Focus and undo return to the intended target. | — |
+
+## Studio settings
+
+The [Studio settings roadmap](settings-roadmap.md) groups 44 proposed outcomes by owner, delivery order and acceptance test. Start with a rendering option that survives plugin removal and reaches a running game. Keep personal preferences separate from shared project and platform data.
+
+| Track | First owner | Scope | Depends on |
+| --- | --- | --- | --- |
+| [S01–S06](settings-roadmap.md#1-common-infrastructure) | editor | Plugin registration, validation, value sources and a renderer integration | Existing command extensions |
+| [S07–S16](settings-roadmap.md#2-studio-and-project-workflows) | editor | Personal controls, authoring, Play, launch roles and simulation | M4 for recovery and Play |
+| [S17–S34](settings-roadmap.md#3-module-settings) | core | Input, physics, graphics, sound, assets, AI navigation, UI and other providers | S01–S03 |
+| [S35–S44](settings-roadmap.md#4-build-targets-and-features-that-need-runtime-work) | trogon | Packaging, devices, networking and hardware-dependent features | S05 and a working provider for each target |
 
 ## Next · M8 · Walk through a generated world
 
