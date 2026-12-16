@@ -6,7 +6,7 @@ Status: local carry in god3 since 2026-12-12. Nothing has been filed. Filing nee
 
 With gogpu/ui `v0.1.56-0.20261211114805-680fdff770e7` and gg v0.52.9:
 
-- `internal/render.Canvas.DrawText` and `DrawStyledText` draw with `gg.Context.DrawString` in its default mode. That path maps one rune to one glyph from Inter and never calls a shaper. Arabic letters are drawn unjoined and left to right. Hebrew and Arabic glyphs are missing from Inter. Harakat and niqqud are not positioned. [Decision 0021](../decisions/0021-text-stack.md) has the comparison.
+- `internal/render.Canvas.DrawText` and `DrawStyledText` draw with `gg.Context.DrawString` in its default mode. That path maps one rune to one glyph from Inter and never calls a shaper. Arabic letters are drawn unjoined and left to right. Hebrew and Arabic glyphs are missing from Inter. Harakat and niqqud are not positioned. See the [Arabic measurement and reproduction](U8-measure.md).
 - `MeasureText` uses `MeasureString`, which sums per-rune advances (U8). For `السلام عليكم` in Noto Sans Arabic at 40 px it returns 285.88 px. go-text shapes 12 glyphs (one lam-alef ligature) with an advance of 212.97 px (`TestArabicShaping`).
 - No paragraph direction or bidi reordering is applied (UAX #9), so right-to-left text cannot be right aligned or reordered around embedded numbers and Latin.
 - `textfield` moves the caret one rune at a time, so a combining mark or ZWJ sequence takes several key presses. Its caret x comes from per-rune offsets. In `12 كتب 34` ui#286 found four stops at one x.

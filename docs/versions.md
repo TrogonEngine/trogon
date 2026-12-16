@@ -7,7 +7,7 @@ bash packaging/plugins.sh matrix
 bash packaging/plugins.sh check
 ```
 
-The JSON matrix includes the SDK version, Go toolchain, Trogon module pins and fork replacements. The tool bundle carries the same matrix alongside its Git build information, and its `toolcheck` verifies that every tool was built from those pins (see [Linux SDK tools](../packaging/README.md#provenance)). In a game, run `GOWORK=off go list -m all` to see the actual module graph. Copy the appropriate [fork replacements](modules.md#fork-dependencies) into the game's main module.
+The JSON matrix lists the SDK version, Go toolchain and Trogon module pins. The tool bundle carries the same matrix alongside its Git build information, and its `toolcheck` verifies that every tool was built from those pins (see [Linux SDK tools](../packaging/README.md#provenance)). In a game, run `GOWORK=off go list -m all` to see the actual module graph. Import [forks](modules.md#fork-dependencies) by their `github.com/trogonengine/...` paths. Go resolves them through ordinary requirements.
 
 ## Update policy
 
@@ -40,7 +40,7 @@ go run ./tools/sdkverify -from v0.1.0-alpha.11:go.mod -to v0.1.0-alpha.12:go.mod
 go run ./tools/sdkverify -to go.mod -version v0.1.0-alpha.12 -json
 ```
 
-Without `-from`, it applies every pin and fork of the candidate. With `-from`, it applies only the changes. A fork is `missing` when the module is built from upstream, for example when the consumer selects a version the `replace` line does not name. It is `wrong` when another replacement is in effect. The tool exits 1 when a consumer does not build, an intended fork is missing or wrong, the update changes a route result, or the revert does not restore the baseline. Checkouts default to `../waterworks` and `../playtest` beside the SDK. Use `-waterworks`, `-playtest` and `-ref` to override them.
+Without `-from`, it applies every pin and fork of the candidate. With `-from`, it applies only the changes. When comparing older manifests that use `replace`, the verifier reports a fork as `missing` if the consumer uses the upstream module and `wrong` if it uses a different replacement. The tool exits 1 when a consumer does not build, an intended fork is missing or wrong, the update changes a route result, or the revert does not restore the baseline. Checkouts default to `../waterworks` and `../playtest` beside the SDK. Use `-waterworks`, `-playtest` and `-ref` to override them.
 
 ## Automatic releases
 
@@ -57,6 +57,23 @@ The action matches merged PRs against first-parent commits since the previous ta
 The highest impact wins. During alpha, beta or rc, only the numeric suffix advances. For example, Mixer can go from `v0.1.0-alpha.1` to `v0.1.0-alpha.2` while Text stays on alpha.1. Promotion to another channel or stable requires an explicit release decision. Keep VERSION, the first changelog entry and the matching tags together for manual promotions.
 
 main only changes through pull requests. After tests, the bot commits only VERSION and CHANGELOG.md to the `release/next` branch and opens or refreshes a `chore(release): vX.Y.Z` PR. Later merges to main refresh it. The release PR itself never appears in a changelog. Merge it to release: the next green main run sees VERSION ahead of the latest tag, tags that merge commit and pushes the tags atomically. The SDK includes `tools/lint/vX.Y.Z` in that same push. A stale run yields to the newer main build. The bot publishes the same notes to GitHub Releases and marks previews as prereleases. PRs opened with the [GitHub token](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) do not start CI themselves; merging one does.
+
+### Check a release PR before merging
+
+From the repository you want to check, confirm that the proposed release
+changes only `CHANGELOG.md` and `VERSION`. Run CI on the PR branch and
+verify the run's commit matches the PR head.
+
+```sh
+git fetch origin main release/next
+git diff --stat origin/main...origin/release/next
+gh pr view release/next --json headRefOid
+gh workflow run ci.yml --ref release/next
+gh run list --workflow ci.yml --branch release/next --limit 1 --json headSha,status,conclusion,url
+```
+
+If another merge refreshes the PR, check the new head again. The publish
+job requires `main` and stays skipped on `release/next`.
 
 ### Preview and recovery
 

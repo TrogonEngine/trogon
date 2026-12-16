@@ -1,8 +1,8 @@
 # Agent guards: the game/ import allowlist and guarded paths
 
-Roadmap M5.5. Blueprint [10-agent-api.md](blueprint/10-agent-api.md),
-"Agent-written code", and 14-open-decisions.md, "Agent commits and guarded
-paths".
+The [Waterworks import test](https://github.com/TrogonEngine/waterworks/blob/main/arch_game_imports_test.go)
+checks gameplay imports. The SDK's [guarded paths](../tools/guardcheck/guarded-paths.txt)
+apply across repositories.
 
 Two checks keep agent-written code inside its lane:
 
@@ -21,10 +21,10 @@ OS sandbox with no network and access to the project only (blueprint §10,
 ## The game/ import allowlist
 
 `waterworks/arch_game_imports_test.go`, beside the other architecture tests.
-Run it with:
+From the directory containing the Waterworks checkout, run
 
 ```sh
-cd waterworks && go test -run TestGame .
+GOWORK=off go -C waterworks test -run '^TestGameImport' .
 ```
 
 It parses every Go file under `game/`, including test files and files behind
@@ -114,6 +114,25 @@ when everything passes, 1 when a change is refused, 2 when the check cannot
 run.
 
 ## Where it runs
+
+### Check a pull request locally
+
+From the root of a module with a sibling `trogon` clone, build the checker
+from the SDK's current `origin/main`. Use a full clone so Git can inspect
+the entire range, including merge commits.
+
+```sh
+git fetch origin main
+git -C ../trogon fetch origin main
+tmp=$(mktemp -d)
+git -C ../trogon archive origin/main go.mod tools/guardcheck | tar -x -C "$tmp"
+GOWORK=off CGO_ENABLED=0 go -C "$tmp/tools/guardcheck" build -buildvcs=false -o "$tmp/guardcheck" .
+"$tmp/guardcheck" origin/main..HEAD
+```
+
+If a change needs approval, give the owner its commit hash and diff.
+The owner can review just that change with `git show <hash>`. An approval
+for one hash leaves later edits subject to the same review.
 
 ### In CI
 
