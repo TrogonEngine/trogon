@@ -67,7 +67,7 @@ func TestNewGameRefuses(t *testing.T) {
 	if create(root, full, "example.com/mygame", true) == nil {
 		t.Error("wrote into a directory with files")
 	}
-	for _, bad := range []string{"", "my game", "../x", "a//b", "a\nreplace x => y"} {
+	for _, bad := range []string{"", engine, "my game", "../x", "a//b", "a\nreplace x => y"} {
 		if create(root, filepath.Join(t.TempDir(), "new"), bad, true) == nil {
 			t.Errorf("accepted module path %q", bad)
 		}
@@ -91,5 +91,42 @@ func TestGoModKeepsForks(t *testing.T) {
 	}
 	if strings.Contains(got, "tool (") || strings.Contains(got, "=>") {
 		t.Errorf("a tool or a replacement:\n%s", got)
+	}
+}
+
+// The last component of a module path is also a common source directory
+// name. A fresh git add must include all game files regardless of that name.
+func TestNewGameTracksSources(t *testing.T) {
+	root, err := engineRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"game", "scenes", "go.mod", "main.go"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := create(root, dir, "example.com/"+name, true); err != nil {
+				t.Fatal(err)
+			}
+			if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
+				t.Fatalf("git init: %v\n%s", err, out)
+			}
+			ignored, err := exec.Command("git", "-C", dir, "ls-files", "--others", "--ignored", "--exclude-per-directory=.gitignore").Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(ignored) != "go.work\n" {
+				t.Errorf("ignored %q, want only go.work", ignored)
+			}
+		})
+	}
+}
+
+func TestNextSteps(t *testing.T) {
+	const cd = "\tcd -- 'player'\\''s game'\n"
+	if got := nextSteps("player's game", true); got != cd+"\tGOWORK=off go mod tidy\n\tGOWORK=off go test ./...\n\tGOWORK=off go run .\n" {
+		t.Fatalf("pinned instructions: %q", got)
+	}
+	if got := nextSteps("player's game", false); got != cd+"\tgo test ./...\n\tgo run .\n" {
+		t.Fatalf("workspace instructions: %q", got)
 	}
 }
