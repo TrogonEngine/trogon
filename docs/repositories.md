@@ -43,7 +43,7 @@ Waterworks remains a playable example. Its scenarios exercise the engine from a 
 | [gameui](https://github.com/TrogonEngine/gameui) | Runtime widget trees, layout, clipping, focus, input events and the optional RGBA painter | Studio owns the visual designer. The UI fork owns shared styles |
 | [characters](https://github.com/TrogonEngine/characters) | Part compatibility, character presets and facial animation tracks | Mesh import belongs in assets, skeletal playback in animation and shading in render |
 | [waterworks](https://github.com/TrogonEngine/waterworks) | Playable example, project editor, sample content, player actions and regression scenarios | General fixes move to the smallest module with a reproducer |
-| [trogonengine.github.io](https://github.com/TrogonEngine/trogonengine.github.io) | The [website and guide](https://trogonengine.github.io) | Details of one module belong in its README |
+| [docs](https://github.com/TrogonEngine/docs) | The [website](https://trogonengine.github.io/docs/) with the guide and every repository's documentation | Details of one module belong in its README |
 
 ### Seven upstream forks
 

@@ -4,7 +4,7 @@
 
 Trogon is a game engine in Go for 3D and 2D, built without a C compiler. Edit a scene in [Studio](https://github.com/TrogonEngine/editor), replay a route and find the first tick where the result changes.
 
-**[Guide](https://trogonengine.github.io/guide/)** · [All modules](https://trogonengine.github.io/#modules) · [Changelog](CHANGELOG.md) · [Roadmap](docs/roadmap.md)
+**[Guide](https://trogonengine.github.io/docs/guide/)** · [All modules](https://trogonengine.github.io/docs/#modules) · [Changelog](CHANGELOG.md) · [Roadmap](docs/roadmap.md)
 
 This repository is the SDK. It pins a tested set of modules and holds the integration tests and command-line tools. Trogon is before 1.0: a release can change an API or a file format in place.
 
