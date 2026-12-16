@@ -46,7 +46,7 @@ func (d *Diagnostic) Error() string {
 		d.Seed, d.Target, d.At.X, d.At.Z, d.Rule, d.Node, d.Blocked.X, d.Blocked.Z, by)
 }
 
-// maxStates bounds the solver's search.
+// maxStates bounds both the solver's per-room storage and the search.
 const maxStates = 1 << 22
 
 // Solve searches the states of room and keys held, starting at spawn
@@ -117,6 +117,8 @@ func (in *Interior) check() ([][]link, error) {
 	switch {
 	case in.Width < 1 || in.Depth < 1:
 		return nil, fmt.Errorf("empty interior")
+	case int64(in.Width)*int64(in.Depth) > maxStates:
+		return nil, fmt.Errorf("interior %d by %d exceeds the solver limit of %d rooms", in.Width, in.Depth, maxStates)
 	case len(in.Keys) > 64:
 		return nil, fmt.Errorf("%d keys, at most 64", len(in.Keys))
 	case !inside(in.Spawn) || !inside(in.Objective):

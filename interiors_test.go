@@ -151,6 +151,17 @@ func TestInteriorsDeterministic(t *testing.T) {
 	}
 }
 
+func TestInteriorsOwnAuthoredKeys(t *testing.T) {
+	c := DefaultInteriorConfig()
+	spawn := interior(t, interiors(t, c), 42).Spawn
+	c.Keys = map[int]procedural.Cell{0: spawn}
+	g := interiors(t, c)
+	delete(c.Keys, 0)
+	if key := interior(t, g, 42).Keys[0]; key.Room != spawn || key.Node != nodeAuthored {
+		t.Fatalf("expected authored key at spawn, got %+v", key)
+	}
+}
+
 func TestModulesMatchDoors(t *testing.T) {
 	in := interior(t, interiors(t, DefaultInteriorConfig()), 7)
 	sockets := map[procedural.Cell]uint8{}
@@ -322,6 +333,7 @@ func TestSolveRejectsMalformed(t *testing.T) {
 		"key outside":    func(in *Interior) { in.Keys[0].Room.Z = -1 },
 		"too many keys":  func(in *Interior) { in.Keys = make([]Key, 65) },
 		"empty":          func(in *Interior) { in.Width = 0 },
+		"area overflow":  func(in *Interior) { in.Width, in.Depth = 1<<16, 1<<16 },
 	} {
 		in := base()
 		mutate(in)
