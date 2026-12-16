@@ -4,7 +4,16 @@ Measured on 2026-12-13 with an Intel i7-12700 (20 threads), Go 1.27.1 linux/amd6
 
 ## Draw and GPU memory
 
-Not captured on a GPU. What the `terrain` plugin uploads with its defaults (32 m patches, 256 m view, full detail to 64 m), counted on 2026-12-16 with a renderer that records it:
+Measured on 2026-12-16 on an RTX 3070 Ti with Vulkan, in the SDK's `BenchmarkTourFrame`: a character walks seed 42 at 1920 by 1080, drawn offscreen with shadows and 256 m of view, for 5000 frames of one simulation tick each, beside other work on the machine.
+
+| | |
+|---|---|
+| Frame, with its tick | 1.4 ms, 99th percentile 2.2 ms |
+| Draws a frame, shadow maps included | 207 |
+| Instances a frame, trees and shadow maps included | 1784 |
+| GPU memory of the process | 316 MiB |
+
+What the `terrain` plugin uploads with its defaults (32 m patches, 256 m view, full detail to 64 m), counted on 2026-12-16 with a renderer that records it:
 
 | | Count | Bytes |
 |---|---|---|
