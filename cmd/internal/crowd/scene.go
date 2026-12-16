@@ -51,6 +51,12 @@ const (
 
 	closeFov = .50
 	wideFov  = .95
+
+	// Reserve the whole foreground, even when the lens is off the road.
+	// At 16:9 the shot is .66 m either side of the speaker. This disc
+	// covers both corners and the lens at its furthest position.
+	guardOffset = .57
+	guardRadius = .90
 )
 
 // listener is where the camera is from the speaker's head, for the script.
@@ -77,11 +83,11 @@ func (p *Plugin) direct(ctx *core.SystemCtx, w *core.World, s world.Store, at *S
 		// Standing, it waits for a moment when nobody is where the camera
 		// goes, but not for ever.
 		a.State, a.Velocity = nav.AtLink, nav.Point{}
-		bear, guard, ok := p.frame(at, ground, c.Since > 600)
+		bear, ok := p.frame(at, ground, c.Since > 600)
 		if ok {
-			c.Bear, c.Guard = bear, guard
+			c.Bear, c.Guard = bear, true
 			camera := &at.Agents[People]
-			camera.Position, camera.State = out(a.Position, bear, 1.15), nav.AtLink
+			camera.Position, camera.State = out(a.Position, bear, guardOffset), nav.AtLink
 			camera.Route = nav.Trail{Points: []nav.Point{camera.Position}}
 			c.next(ActTurn)
 		}
@@ -135,9 +141,8 @@ func out(from nav.Point, yaw, d float64) nav.Point {
 }
 
 // frame finds the direction from the speaker in which the camera has the
-// best view of a lit face, and reports whether it stands on the road there.
-// Nobody may be in its place, unless it must be.
-func (p *Plugin) frame(at *State, ground *terrain.Map, must bool) (bear float64, guard, ok bool) {
+// best view of a lit face. Wait for a clear shot unless time is up.
+func (p *Plugin) frame(at *State, ground *terrain.Map, must bool) (bear float64, ok bool) {
 	from := at.Agents[speaker].Position
 	level := func(q nav.Point) float64 {
 		x, z := p.places.world(q)
@@ -168,11 +173,10 @@ try:
 				}
 			}
 		}
-		stands := out(from, yaw, 1.15)
-		open := p.places.grid.Open(stands.Cell()) || p.places.grid.Open(out(from, yaw, .7).Cell())
-		if open && !must {
+		if !must {
+			guard := out(from, yaw, guardOffset)
 			for i := 1; i < People; i++ {
-				if away(at.Agents[i].Position, stands) < 1.3 {
+				if away(at.Agents[i].Position, guard) < guardRadius+radius+.1 {
 					continue try
 				}
 			}
@@ -180,14 +184,14 @@ try:
 		// Light from a side is best, and the less to turn the better.
 		light := math.Abs(math.Abs(turned(toSun, yaw)) - .55)
 		score := -light - float64(.12*math.Abs(turned(yaw, at.Walkers[speaker].Yaw)))
-		if !open {
+		if !p.places.grid.Open(out(from, yaw, 1.15).Cell()) && !p.places.grid.Open(out(from, yaw, .7).Cell()) {
 			score += .3 // leaves the road free
 		}
 		if score > best {
-			bear, guard, ok, best = yaw, open, true, score
+			bear, ok, best = yaw, true, score
 		}
 	}
-	return bear, guard, ok
+	return bear, ok
 }
 
 // aim puts the camera where the act wants it, dt seconds later.

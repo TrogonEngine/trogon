@@ -257,7 +257,7 @@ func (p *Plugin) begin() (*State, error) {
 		g.Part = dice.Float64()
 		g.stand(from, size(i))
 	}
-	at.Agents = append(at.Agents, nav.Agent{ID: CameraID(), Radius: .42, Acceleration: 1})
+	at.Agents = append(at.Agents, nav.Agent{ID: CameraID(), Radius: guardRadius, Acceleration: 1})
 	at.Scene.Yaw = at.Walkers[speaker].Yaw
 	return at, nil
 }

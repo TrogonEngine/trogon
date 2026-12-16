@@ -8,6 +8,7 @@ import (
 
 	"github.com/trogonengine/characters"
 	"github.com/trogonengine/characters/presence"
+	"github.com/trogonengine/core/contracts/gfx"
 	"github.com/trogonengine/core/contracts/world"
 	nav "github.com/trogonengine/navigation"
 	"github.com/trogonengine/trogon/cmd/internal/crowd"
@@ -37,6 +38,8 @@ func TestCloseUp(t *testing.T) {
 		for ; g.at.Scene.Act == crowd.ActSay; ticks++ {
 			cam, _ := g.s.Lookup(crowd.CameraID())
 			eye := g.s.Get(cam, world.TransformComponentID).(*world.Transform).Position
+			fov := g.s.Get(cam, gfx.CameraComponentID).(*gfx.Camera).FovY
+			g.checkForeground(t, seed, eye.Sub(from), fov)
 			at := joint(head)
 			to := eye.Sub(at.Position)
 			if d := to.Len(); d < .8 || d > 2 {
@@ -72,6 +75,29 @@ func TestCloseUp(t *testing.T) {
 		}
 		if d := g.place(0).Position.Sub(from).Len(); d < 1 || g.at.Agents[0].State == nav.Idle {
 			t.Errorf("seed %d: five seconds after, the speaker is %.2f m away", seed, d)
+		}
+	}
+}
+
+// Check the whole 16:9 shot, allowing each walker room for their shoulders.
+// People passing behind the speaker belong in the background.
+func (g *game) checkForeground(t *testing.T, seed uint64, toEye mgl32.Vec3, fov float32) {
+	t.Helper()
+	dx, dz := float64(toEye[0]), float64(toEye[2])
+	d := math.Hypot(dx, dz)
+	dx, dz = dx/d, dz/d
+	slope := math.Tan(float64(fov)/2) * 16 / 9
+	from := g.at.Agents[0].Position
+	for i := 1; i < crowd.People; i++ {
+		a := g.at.Agents[i]
+		x, z := a.Position.X-from.X, a.Position.Z-from.Z
+		ahead := dx*x + dz*z
+		if ahead < 0 || ahead > d {
+			continue
+		}
+		gap := math.Abs(dz*x-dx*z) - (d-ahead)*slope
+		if gap < a.Radius {
+			t.Fatalf("seed %d tick %d: walker %d is %.3f m clear of the shot, needs %.3f m", seed, g.at.Tick, i, gap, a.Radius)
 		}
 	}
 }
