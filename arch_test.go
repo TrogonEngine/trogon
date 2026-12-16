@@ -56,7 +56,7 @@ var unsafeAllowlist = map[string]string{}
 
 // ffiModules are the modules that call foreign code without cgo: goffi, the
 // FFI layer under gogpu, and purego, the one under oto.
-var ffiModules = []string{"github.com/go-webgpu/goffi", "github.com/ebitengine/purego"}
+var ffiModules = []string{"github.com/trogonengine/goffi", "github.com/go-webgpu/goffi", "github.com/ebitengine/purego"}
 
 // ffiAllowlist names the packages that may import an FFI module, with the
 // reason. Only Tier 2 platform plugins (under plugins/) may be listed. No
@@ -149,6 +149,7 @@ func TestArchitectureRulesCatchViolations(t *testing.T) {
 		{"core imports contracts", archPackage{Path: m("core/vec"), Imports: []string{m("contracts")}},
 			"core/ may import only the standard library"},
 		{"core prefix is a path element", archPackage{Path: m("coreutil"), Imports: []string{"example.com/x"}}, ""},
+		{"game imports forked UI", archPackage{Path: m("game/ui"), Imports: []string{"github.com/trogonengine/ui/widget"}}, "game/ may not import gogpu"},
 		{"game imports UI", archPackage{Path: m("game/ui"), Imports: []string{"github.com/gogpu/ui/widget"}}, "game/ may not import gogpu"},
 		{"contracts imports UI", archPackage{Path: m("contracts/ui"), Imports: []string{"github.com/gogpu/ui"}}, "contracts/ may import only"},
 		{"contracts imports mathgl", archPackage{Path: m("contracts/gfx"), Imports: []string{mathglPath + "/mgl32", m("core"), m("contracts/asset")}}, ""},
@@ -164,6 +165,8 @@ func TestArchitectureRulesCatchViolations(t *testing.T) {
 		{"plugin imports contracts", archPackage{Path: m("plugins/render/wgpu"), Imports: []string{m("contracts/gfx"), m("core")}}, ""},
 		{"plugin's external test imports the plugin", archPackage{Path: m("plugins/render"), Imports: []string{m("plugins/render")}}, ""},
 		{"plugin imports own subpackage", archPackage{Path: m("plugins/render/wgpu"), Imports: []string{m("plugins/render/wgpu/shaders")}}, ""},
+		{"physics implementation imports world", archPackage{Path: m("plugins/physics"), Imports: []string{m("plugins/world")}}, "plugins never import other plugins"},
+		{"overlay implementation imports backend", archPackage{Path: m("plugins/render/scene2d"), Imports: []string{m("plugins/render/wgpu")}}, "plugins never import other plugins"},
 		{"plugin imports another plugin", archPackage{Path: m("plugins/render/wgpu"), Imports: []string{m("plugins/window")}},
 			"plugins never import other plugins"},
 		{"plugin imports a sibling", archPackage{Path: m("plugins/render/wgpu"), Imports: []string{m("plugins/render/null")}},
@@ -176,6 +179,7 @@ func TestArchitectureRulesCatchViolations(t *testing.T) {
 			`imports "unsafe"`},
 		{"unsafe in cmd", archPackage{Path: m("cmd/game"), Imports: []string{"unsafe"}},
 			`imports "unsafe"`},
+		{"forked FFI off the allowlist", archPackage{Path: m("plugins/window"), Imports: []string{"github.com/trogonengine/goffi/ffi"}}, "may import an FFI module"},
 		{"FFI module off the allowlist", archPackage{Path: m("plugins/window"), Imports: []string{"github.com/go-webgpu/goffi/ffi"}},
 			"may import an FFI module"},
 		{"purego off the allowlist", archPackage{Path: m("plugins/audio"), Imports: []string{"github.com/ebitengine/purego"}},
@@ -285,7 +289,7 @@ func checkArchitecture(pkgs []archPackage) []string {
 					out = append(out, p.Path+": imports "+imp+"; core/ may import only the standard library")
 				}
 			case under(rel, "game"):
-				if under(imp, "github.com/gogpu") {
+				if under(imp, "github.com/gogpu") || slices.ContainsFunc(graphicsForks, func(m string) bool { return under(imp, m) }) {
 					out = append(out, p.Path+": imports "+imp+"; game/ may not import gogpu directly")
 				}
 			case under(rel, "contracts"):
@@ -336,6 +340,39 @@ type listedPackage struct {
 	Error          *struct{ Err string }
 }
 
+// Integration tests need the real world store or renderer. Permit only
+// these package pairs in the corresponding test suite. Production imports
+// and files excluded by build tags always follow the regular plugin rules.
+func integrationTestImport(pkg, imp string, external bool) bool {
+	switch pkg {
+	case "github.com/trogonengine/physics":
+		return external && imp == "github.com/trogonengine/core/world"
+	case "github.com/trogonengine/render/scene2d", "github.com/trogonengine/render/worldui":
+		return !external && (imp == "github.com/trogonengine/render" || imp == "github.com/trogonengine/render/wgpu")
+	}
+	return false
+}
+
+func TestIntegrationTestImports(t *testing.T) {
+	const org = "github.com/trogonengine/"
+	for _, tt := range []struct {
+		pkg, imp       string
+		external, want bool
+	}{
+		{"physics", "core/world", true, true},
+		{"physics", "core/world", false, false},
+		{"physics", "render", true, false},
+		{"render/scene2d", "render", false, true},
+		{"render/worldui", "render/wgpu", false, true},
+		{"render/worldui", "render/wgpu/internal", false, false},
+		{"render/worldui", "render/null", false, false},
+	} {
+		if got := integrationTestImport(org+tt.pkg, org+tt.imp, tt.external); got != tt.want {
+			t.Errorf("%s importing %s (external=%t): got %t, want %t", tt.pkg, tt.imp, tt.external, got, tt.want)
+		}
+	}
+}
+
 // loadModulePackages lists every package in the module with `go list` and
 // adds the imports of files excluded by build constraints.
 func loadModulePackages(t *testing.T) []archPackage {
@@ -372,7 +409,15 @@ func loadModulePackages(t *testing.T) []archPackage {
 		}
 
 		p := archPackage{Path: architecturePath(lp.ImportPath), CgoUses: slices.Clone(lp.CgoFiles)}
-		imports := slices.Concat(lp.Imports, lp.TestImports)
+		imports := slices.Clone(lp.Imports)
+		addTests := func(paths []string, external bool) {
+			for _, path := range paths {
+				if !integrationTestImport(lp.ImportPath, path, external) {
+					imports = append(imports, path)
+				}
+			}
+		}
+		addTests(lp.TestImports, false)
 		// The external null-device suite is a mixer integration test. Check
 		// its imports at the mixer root. Implementation files, internal
 		// tests and excluded files keep the stricter device boundary.
@@ -383,7 +428,7 @@ func loadModulePackages(t *testing.T) []archPackage {
 			}
 			pkgs = append(pkgs, suite)
 		} else {
-			imports = append(imports, lp.XTestImports...)
+			addTests(lp.XTestImports, true)
 		}
 		for _, f := range slices.Concat(lp.GoFiles, lp.CgoFiles, lp.TestGoFiles, lp.XTestGoFiles, lp.IgnoredGoFiles) {
 			name := filepath.Join(lp.Dir, f)
