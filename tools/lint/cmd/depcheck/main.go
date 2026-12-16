@@ -33,6 +33,7 @@ import (
 	"strings"
 
 	"golang.org/x/mod/modfile"
+	"golang.org/x/mod/semver"
 )
 
 func main() {
@@ -147,7 +148,9 @@ func compare(name string, base, head []byte) ([]change, error) {
 			out = append(out, change{Path: p, New: n.version, Indirect: n.indirect})
 		}
 	}
-	if o, n := goVersion(b), goVersion(h); o != n {
+	// "1.27.0" is the first release of "1.27". A dependency that says so makes
+	// the go command say it here as well.
+	if o, n := goVersion(b), goVersion(h); o != n && !(strings.Count(o, ".") == 1 && o+".0" == n) {
 		out = append(out, change{Path: "go", Old: o, New: n})
 	}
 	if o, n := toolchain(b), toolchain(h); o != n {
@@ -171,6 +174,61 @@ func toolchain(f *modfile.File) string {
 	return f.Toolchain.Name
 }
 
+const (
+	sdkPath    = "github.com/trogonengine/trogon"
+	renderPath = "github.com/trogonengine/render"
+	uiPath     = "github.com/trogonengine/ui"
+)
+
+// A UI consumer and the renderer must agree on the GPU event interface.
+// Count a UI upgrade with the SDK only when the upgraded SDK pins both
+// new versions exactly. An independent fork update still needs its own PR.
+func matchesSDK(changes []change, load func(string) []byte) bool {
+	var sdk, render, ui string
+	for _, c := range changes {
+		if c.Indirect || c.Old == "" || semver.Compare(c.New, c.Old) <= 0 {
+			continue
+		}
+		switch c.Path {
+		case sdkPath:
+			sdk = c.New
+		case renderPath:
+			render = c.New
+		case uiPath:
+			ui = c.New
+		}
+	}
+	if sdk == "" || render == "" || ui == "" {
+		return false
+	}
+	m, err := modfile.Parse("go.mod", load(sdk), nil)
+	if err != nil || m.Module == nil || m.Module.Mod.Path != sdkPath || len(m.Replace) != 0 {
+		return false
+	}
+	pinned := func(path, version string) bool {
+		return slices.ContainsFunc(m.Require, func(r *modfile.Require) bool {
+			return r.Mod.Path == path && r.Mod.Version == version
+		})
+	}
+	return pinned(renderPath, render) && pinned(uiPath, ui)
+}
+
+// Check only the module already downloaded for the build. A cache miss
+// retains the ordinary rule that each fork counts separately.
+func cachedSDK(version string) []byte {
+	cmd := exec.Command("go", "list", "-mod=readonly", "-m", "-f", "{{.GoMod}}", sdkPath+"@"+version)
+	cmd.Env = append(os.Environ(), "GOWORK=off", "GOPROXY=off", "GONOPROXY=none")
+	out, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+	data, err := os.ReadFile(strings.TrimSpace(string(out)))
+	if err != nil {
+		return nil
+	}
+	return data
+}
+
 // verdict returns why changes break the one-upgrade rule, or "".
 func verdict(changes []change) string {
 	var direct, indirect []string
@@ -178,11 +236,16 @@ func verdict(changes []change) string {
 	// Count this set as one direct SDK change. Forks and third-party modules
 	// still count separately, even when hosted by the same organization.
 	sdk := false
+	uiPinned := matchesSDK(changes, cachedSDK)
 	for _, c := range changes {
+		if uiPinned && c.Path == uiPath {
+			continue
+		}
 		if !c.Indirect {
 			switch c.Path {
-			case "github.com/trogonengine/trogon", "github.com/trogonengine/core", "github.com/trogonengine/physics", "github.com/trogonengine/navigation", "github.com/trogonengine/animation", "github.com/trogonengine/assets", "github.com/trogonengine/render", "github.com/trogonengine/playtest", "github.com/trogonengine/editor", "github.com/trogonengine/agents",
-				"github.com/trogonengine/mixer", "github.com/trogonengine/diagnostics", "github.com/trogonengine/effects", "github.com/trogonengine/text":
+			case sdkPath, "github.com/trogonengine/core", "github.com/trogonengine/physics", "github.com/trogonengine/navigation", "github.com/trogonengine/animation", "github.com/trogonengine/assets", renderPath, "github.com/trogonengine/playtest", "github.com/trogonengine/editor", "github.com/trogonengine/agents",
+				"github.com/trogonengine/mixer", "github.com/trogonengine/diagnostics", "github.com/trogonengine/effects", "github.com/trogonengine/text",
+				"github.com/trogonengine/procedural", "github.com/trogonengine/worlds", "github.com/trogonengine/characters":
 				if sdk {
 					continue
 				}

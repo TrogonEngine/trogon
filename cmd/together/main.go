@@ -82,7 +82,7 @@ type seat struct {
 
 func run() error {
 	listen := flag.String("host", "", "start a game on this UDP address, such as :7777")
-	address := flag.String("address", "", "where the others reach the host (default: what -host says, or this machine)")
+	address := flag.String("address", "", "where guests reach the host (default: -host, or loopback for a wildcard address)")
 	join := flag.String("join", "", "play with the host that gave this invitation")
 	players := flag.Int("players", 2, fmt.Sprintf("with -host: how many may play, up to %d", together.MaxPlayers))
 	seed := flag.Uint64("seed", 42, "with -host: which world")
@@ -114,15 +114,12 @@ func run() error {
 		return err
 	}
 	defer udp.Close()
+	line, err := withLink(udp, *delay, *loss)
+	if err != nil {
+		return err
+	}
 	if *join == "" {
 		if me, err = newGame(udp.Addr(), *address, *seed, *players); err != nil {
-			return err
-		}
-	}
-	var line netcode.Transport = udp
-	if *delay > 0 || *loss > 0 {
-		link := netcode.Link{Delay: *delay, Jitter: *delay / 10, Loss: *loss / 100}
-		if line, err = netcode.OverLink(udp, uint64(time.Now().UnixNano()), link); err != nil {
 			return err
 		}
 	}
@@ -284,6 +281,16 @@ func (p *play) report() error {
 	}
 	fmt.Printf("together: tick %d, state hash %016x\n", p.last, p.hash)
 	return nil
+}
+
+// Use the transport directly only for the default link. Invalid values
+// must fail before the host prints an invitation.
+func withLink(udp netcode.Transport, delay time.Duration, loss float64) (netcode.Transport, error) {
+	if delay == 0 && loss == 0 {
+		return udp, nil
+	}
+	link := netcode.Link{Delay: delay, Jitter: delay / 10, Loss: loss / 100}
+	return netcode.OverLink(udp, uint64(time.Now().UnixNano()), link)
 }
 
 // newGame makes the keys of a new game and prints the invitations.
