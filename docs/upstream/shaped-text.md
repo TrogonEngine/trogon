@@ -1,19 +1,19 @@
 # Shaped, bidirectional text in gogpu/ui (local carry)
 
-Status: local carry in god3 since 2026-12-12. Nothing has been filed. Filing needs owner approval and the usual policy and licence check (see the [calendar](README.md)). This change builds on U8 ([gg#577](https://github.com/gogpu/gg/issues/577)) and [ui#286](https://github.com/gogpu/ui/issues/286), and overlaps U9.
+This record describes the local implementation in god3 on 2026-12-12. See the [calendar](README.md) for filing status, owner approval and policy checks. This change builds on U8 ([gg#577](https://github.com/gogpu/gg/issues/577)) and [ui#286](https://github.com/gogpu/ui/issues/286), and overlaps U9.
 
 ## Problem
 
 With gogpu/ui `v0.1.56-0.20261211114805-680fdff770e7` and gg v0.52.9:
 
-- `internal/render.Canvas.DrawText` and `DrawStyledText` draw with `gg.Context.DrawString` in its default mode. That path maps one rune to one glyph from Inter and never calls a shaper. Arabic letters are drawn unjoined and left to right. Hebrew and Arabic glyphs are missing from Inter. Harakat and niqqud are not positioned. [Decision 0021](../decisions/0021-text-stack.md) has the comparison.
+- `internal/render.Canvas.DrawText` and `DrawStyledText` draw with `gg.Context.DrawString` in its default mode. That path maps one rune to one glyph from Inter and never calls a shaper. Arabic letters are drawn unjoined and left to right. Hebrew and Arabic glyphs are missing from Inter. Harakat and niqqud are not positioned. The [measurement probe](U8-measure.md#reproduction) isolates the difference between measured and shaped advances.
 - `MeasureText` uses `MeasureString`, which sums per-rune advances (U8). For `السلام عليكم` in Noto Sans Arabic at 40 px it returns 285.88 px. go-text shapes 12 glyphs (one lam-alef ligature) with an advance of 212.97 px (`TestArabicShaping`).
 - No paragraph direction or bidi reordering is applied (UAX #9), so right-to-left text cannot be right aligned or reordered around embedded numbers and Latin.
 - `textfield` moves the caret one rune at a time, so a combining mark or ZWJ sequence takes several key presses. Its caret x comes from per-rune offsets. In `12 كتب 34` ui#286 found four stops at one x.
 
 ## What god3 carries
 
-The carry lives in god3 because gogpu/ui is pinned. Upstream modules are not changed.
+The paths below refer to the original god3 checkout. In the split repositories, see [text shaping](https://github.com/TrogonEngine/text/tree/main/shape), the [Core text contracts](https://github.com/TrogonEngine/core/blob/main/contracts/ui/text.go), the [editor widget](https://github.com/TrogonEngine/editor/blob/main/ui/shaped.go) and the [Waterworks field editor](https://github.com/TrogonEngine/waterworks/blob/main/cmd/editor/field_edit.go).
 
 - `text/shape` lays out one line with go-text/typesetting v0.3.5. It applies UAX #9 levels and L2 run reordering, splits by script and face, shapes with HarfBuzz and uses the fallback chain Inter → Noto Sans Arabic → Noto Sans Hebrew. Marks stay with their base face. Glyphs are drawn through gg's `DrawShapedGlyphs` in vector mode. The package also returns grapheme-cluster caret stops (UAX #29), the caret x and the visual selection intervals.
 - The caret rule is as follows. Within a direction run, the caret sits at the shared edge of two graphemes. When the direction changes, it uses the edge of the more deeply embedded run. This gives the ten offsets of `12 كتب 34` ten different x positions (`TestMixedDirection`, `TestShapedFieldCaret`). Selections that cross a direction change split into several intervals.
