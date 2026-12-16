@@ -56,9 +56,9 @@ check_sums() {
 ' go.mod "$tmp/go.mod" go.sum "$tmp/go.sum"
 }
 
-# Build the import checker once from the SDK's standard-library-only sources.
+# Build the import checker with all its shared architecture helpers.
 # Its go list subprocess must read the trial pins, not the checkout's go.mod.
-go test -c -mod=readonly -o "$tmp/architecture.test" arch_test.go arch_modules_test.go arch_deps_test.go
+go test -c -mod=readonly -o "$tmp/architecture.test" arch_test.go arch_*_test.go
 compatible() {
   go build -mod=readonly -modfile="$1" -o /dev/null ./... || return 1
   GOFLAGS="${GOFLAGS:-} -mod=readonly '-modfile=$1'" "$tmp/architecture.test" -test.run '^TestArchitecture$'

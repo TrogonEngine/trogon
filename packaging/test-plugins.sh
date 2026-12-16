@@ -18,9 +18,15 @@ printf 'v0.1.0-alpha.1\n' > VERSION
 printf 'module github.com/trogonengine/trogon\n\ngo 1.27\n\ntoolchain go1.27.1\n' >go.mod
 echo "package trogon" > use.go
 # The architecture probe runs go list against each candidate. A release may
-# compile and still introduce a forbidden import.
+# compile and still introduce a forbidden import. Keep the rule in a sibling
+# file to exercise the shared helpers used by the SDK architecture tests.
 echo 'package trogon_test' > arch_modules_test.go
 echo 'package trogon_test' > arch_deps_test.go
+cat > arch_headless_test.go <<'GO'
+package trogon_test
+
+const forbiddenImport = "unsafe"
+GO
 cat > arch_test.go <<'GO'
 package trogon_test
 
@@ -32,7 +38,7 @@ import (
 
 func TestArchitecture(t *testing.T) {
     out, err := exec.Command("go", "list", "-f", "{{.Imports}}", "github.com/trogonengine/animation").CombinedOutput()
-    if err != nil || strings.Contains(string(out), "unsafe") {
+    if err != nil || strings.Contains(string(out), forbiddenImport) {
         t.Fatalf("unexpected animation imports %s (%v)", out, err)
     }
 }
