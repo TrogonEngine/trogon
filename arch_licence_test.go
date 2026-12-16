@@ -243,7 +243,8 @@ func buildModules(t *testing.T) []string {
 	set := map[string]bool{}
 	for _, target := range crossTargets {
 		for _, p := range listDeps(t, target, false, nil, sdkPackages()...) {
-			if p.Module != nil && p.Module.Path != modulePath && !slices.Contains(components, p.Module.Path) {
+			if p.Module != nil && p.Module.Path != modulePath && !slices.Contains(components, p.Module.Path) &&
+				!slices.Contains(libraries, p.Module.Path) {
 				set[p.Module.Path] = true
 			}
 		}

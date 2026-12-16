@@ -31,6 +31,17 @@ func TestVerdict(t *testing.T) {
 		fails string // substring of the verdict; "" when within the rule
 	}{
 		{"no change", func(s string) string { return s }, 0, ""},
+		{"go adds a zero patch", func(s string) string {
+			return strings.Replace(s, "go 1.27", "go 1.27.0", 1)
+		}, 0, ""},
+		{"a direct upgrade and a Go patch", func(s string) string {
+			s = strings.Replace(s, "wgpu v0.35.6", "wgpu v0.35.7", 1)
+			return strings.Replace(s, "go 1.27", "go 1.27.1", 1)
+		}, 2, "2 direct dependencies changed"},
+		{"a direct upgrade and a Go minor", func(s string) string {
+			s = strings.Replace(s, "wgpu v0.35.6", "wgpu v0.35.7", 1)
+			return strings.Replace(s, "go 1.27", "go 1.28.0", 1)
+		}, 2, "2 direct dependencies changed"},
 		{"one direct upgrade", func(s string) string {
 			return strings.Replace(s, "wgpu v0.35.6", "wgpu v0.35.7", 1)
 		}, 1, ""},
@@ -102,7 +113,7 @@ func TestAgainstThisRepository(t *testing.T) {
 
 func TestSDKModulesMoveTogether(t *testing.T) {
 	revisions := []change{{Path: "github.com/trogonengine/trogon"}, {Path: "github.com/trogonengine/core"}, {Path: "github.com/trogonengine/assets"}}
-	for _, name := range []string{"github.com/trogonengine/mixer", "github.com/trogonengine/diagnostics", "github.com/trogonengine/effects", "github.com/trogonengine/text"} {
+	for _, name := range []string{"github.com/trogonengine/mixer", "github.com/trogonengine/diagnostics", "github.com/trogonengine/effects", "github.com/trogonengine/text", "github.com/trogonengine/procedural", "github.com/trogonengine/worlds", "github.com/trogonengine/characters"} {
 		revisions = append(revisions, change{Path: name})
 	}
 	if msg := verdict(revisions); msg != "" {

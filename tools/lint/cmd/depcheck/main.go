@@ -147,7 +147,9 @@ func compare(name string, base, head []byte) ([]change, error) {
 			out = append(out, change{Path: p, New: n.version, Indirect: n.indirect})
 		}
 	}
-	if o, n := goVersion(b), goVersion(h); o != n {
+	// "1.27.0" is the first release of "1.27". A dependency that says so makes
+	// the go command say it here as well.
+	if o, n := goVersion(b), goVersion(h); o != n && !(strings.Count(o, ".") == 1 && o+".0" == n) {
 		out = append(out, change{Path: "go", Old: o, New: n})
 	}
 	if o, n := toolchain(b), toolchain(h); o != n {
@@ -182,7 +184,8 @@ func verdict(changes []change) string {
 		if !c.Indirect {
 			switch c.Path {
 			case "github.com/trogonengine/trogon", "github.com/trogonengine/core", "github.com/trogonengine/physics", "github.com/trogonengine/navigation", "github.com/trogonengine/animation", "github.com/trogonengine/assets", "github.com/trogonengine/render", "github.com/trogonengine/playtest", "github.com/trogonengine/editor", "github.com/trogonengine/agents",
-				"github.com/trogonengine/mixer", "github.com/trogonengine/diagnostics", "github.com/trogonengine/effects", "github.com/trogonengine/text":
+				"github.com/trogonengine/mixer", "github.com/trogonengine/diagnostics", "github.com/trogonengine/effects", "github.com/trogonengine/text",
+				"github.com/trogonengine/procedural", "github.com/trogonengine/worlds", "github.com/trogonengine/characters":
 				if sdk {
 					continue
 				}
