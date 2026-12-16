@@ -2,28 +2,43 @@
 
 ![Trogon above the Waterworks](docs/brand/trogon-banner.png)
 
-Trogon is a modular Go engine for 3D and 2D games. Edit a scene in [Studio](https://github.com/TrogonEngine/editor), replay a route and find the first tick where the result changes.
+Trogon is a game engine in Go for 3D and 2D, built without a C compiler. Edit a scene in [Studio](https://github.com/TrogonEngine/editor), replay a route and find the first tick where the result changes.
 
-Read the [changelog](CHANGELOG.md) and [release policy](docs/versions.md) or run `bash packaging/plugins.sh matrix` to see the component versions selected by this checkout.
+**[Guide](https://trogonengine.github.io/docs/guide/)** · [All modules](https://trogonengine.github.io/docs/#modules) · [Changelog](CHANGELOG.md) · [Roadmap](docs/roadmap.md)
+
+This repository is the SDK. It pins a tested set of modules and holds the integration tests and command-line tools. Trogon is before 1.0: a release can change an API or a file format in place.
 
 ## Run a demo
 
-From this checkout with Go 1.27.1, render a frame on the CPU or open a desktop window.
+With Go 1.27.1, render a frame on the CPU or open a desktop window.
 
 ```sh
+git clone https://github.com/TrogonEngine/trogon.git
+cd trogon
 export CGO_ENABLED=0
 go run ./cmd/headless -backend software -out cubes.png
 go run ./cmd/window
 ```
 
-Both commands accept `-aa=auto`, `-aa=off`, `-aa=fxaa` and `-aa=msaa4x`.
-The window starts in Auto (FXAA without a preset). Headless captures default
-to Off so reference images stay reproducible. For programmatic captures use
-`headless.Options{AntiAliasing: render.AAFXAA}` alongside the backend and image
-size. Software rendering supports FXAA. MSAA 4× needs a multisample-capable
-GPU backend. See the [render settings](https://github.com/TrogonEngine/render#anti-aliasing).
+`-aa=auto`, `off`, `fxaa` or `msaa4x` sets the anti-aliasing of both. The window starts in Auto and headless captures in Off, so reference pictures stay the same. Software rendering has no MSAA. See the [render settings](https://github.com/TrogonEngine/render#anti-aliasing).
 
 For a full game, clone [Waterworks](https://github.com/TrogonEngine/waterworks) and run `CGO_ENABLED=0 go run ./cmd/editor` there. Press Ctrl+G and choose **Run suite**. On Linux, the [missing fuse demo](https://github.com/TrogonEngine/waterworks/tree/main/examples/pumps) also works without a display.
+
+## Modules
+
+Each module has its own repository, version and tests. A game imports the ones it needs.
+
+| Area | Modules |
+| --- | --- |
+| Foundation | [core](https://github.com/TrogonEngine/core), [assets](https://github.com/TrogonEngine/assets), [diagnostics](https://github.com/TrogonEngine/diagnostics) |
+| Simulation | [physics](https://github.com/TrogonEngine/physics), [navigation](https://github.com/TrogonEngine/navigation), [animation](https://github.com/TrogonEngine/animation), [characters](https://github.com/TrogonEngine/characters), [effects](https://github.com/TrogonEngine/effects) |
+| Picture and interface | [render](https://github.com/TrogonEngine/render), [text](https://github.com/TrogonEngine/text), [gameui](https://github.com/TrogonEngine/gameui) |
+| Sound | [mixer](https://github.com/TrogonEngine/mixer), [audio3d](https://github.com/TrogonEngine/audio3d) |
+| Generation | [procedural](https://github.com/TrogonEngine/procedural), [worlds](https://github.com/TrogonEngine/worlds) |
+| Tools | [editor](https://github.com/TrogonEngine/editor), [agents](https://github.com/TrogonEngine/agents), [playtest](https://github.com/TrogonEngine/playtest) |
+| Forks | [platform](https://github.com/TrogonEngine/platform), [gpu](https://github.com/TrogonEngine/gpu), [shader](https://github.com/TrogonEngine/shader), [canvas](https://github.com/TrogonEngine/canvas), [ui](https://github.com/TrogonEngine/ui), [audio](https://github.com/TrogonEngine/audio), [goffi](https://github.com/TrogonEngine/goffi) |
+
+[Who owns what](docs/repositories.md) says where a change belongs.
 
 ## Build a game
 
@@ -33,7 +48,14 @@ To start from scratch, see [NewSimulation](trogon.go) and its [test](trogon_test
 
 Use [process plugins](plugin/README.md) to call Rust, C++ or other executables from a game. Both example plugins choose a destination for Trogon navigation.
 
-Run `GOWORK=off bash tools/check.sh -short` for integration checks.
+## Work on the engine
+
+```sh
+GOWORK=off bash tools/check.sh -short   # integration checks
+bash packaging/plugins.sh matrix        # the module versions of this checkout
+```
+
+[Working with the modules](docs/modules.md) sets up a workspace with all of them. Read [CONTRIBUTING](CONTRIBUTING.md) and the [release policy](docs/versions.md) before you send a change.
 
 ## Native GPU roadmap
 
@@ -43,6 +65,14 @@ Run `GOWORK=off bash tools/check.sh -short` for integration checks.
 2. **Prototype on Vulkan.** Move window device creation from `platform` to `gpu` and expose memory and synchronization controls. Keep scene passes in [render](https://github.com/TrogonEngine/render) and compile WGSL to SPIR-V with [shader](https://github.com/TrogonEngine/shader).
 3. **Verify and expand.** Verify that culling preserves every pixel. Compare draw counts and require no regression in p99 frame time on the same route. Then bring the API to Direct3D 12 and Metal. Keep software rendering and headless tests.
 
-[Module guide](docs/modules.md) · [Platform support](docs/platforms.md) · [Playtest lab](docs/playtest-lab.md) · [Roadmap](docs/roadmap.md) · [Plano em português](docs/authoring.pt-BR.md)
+## Documentation
 
-No project-wide license selected. See [third-party licenses](tools/lint/licences.txt).
+- [Platform support](docs/platforms.md): what was measured on each system, and what was not
+- [Playtest lab](docs/playtest-lab.md)
+- [Scene merge driver](docs/scene-merge.md) for Git
+- [Process plugins](plugin/README.md) in other languages
+- [Plano em português](docs/authoring.pt-BR.md)
+
+## License
+
+No license has been chosen for the project yet. See the [licenses of its dependencies](tools/lint/licences.txt).

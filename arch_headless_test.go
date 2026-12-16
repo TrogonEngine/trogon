@@ -29,10 +29,17 @@ const (
 	nullTag     = "nullbackend"
 )
 
+// graphicsForks are the TrogonEngine forks of the gogpu modules. They share
+// the organization prefix with the engine modules, so they are listed.
+var graphicsForks = []string{
+	"github.com/trogonengine/platform", "github.com/trogonengine/gpu", "github.com/trogonengine/shader",
+	"github.com/trogonengine/canvas", "github.com/trogonengine/ui", "github.com/trogonengine/audio",
+}
+
 // runtimeLibraryModules are the modules through which the windowed client
 // loads system libraries at run time: gogpu's window and GPU stack, and the
 // FFI modules.
-var runtimeLibraryModules = append([]string{"github.com/gogpu", "github.com/go-webgpu"}, ffiModules...)
+var runtimeLibraryModules = slices.Concat([]string{"github.com/gogpu", "github.com/go-webgpu"}, graphicsForks, ffiModules)
 
 func TestHeadlessNullGraph(t *testing.T) {
 	for _, target := range crossTargets {
@@ -96,7 +103,7 @@ func TestRuntimeLibraryRuleCatchesViolations(t *testing.T) {
 	if v := checkRuntimeLibraries(pkgs); len(v) != 0 {
 		t.Errorf("clean graph: unexpected violations %q", v)
 	}
-	for _, bad := range []string{"github.com/gogpu/wgpu", "github.com/go-webgpu/goffi", "github.com/ebitengine/purego"} {
+	for _, bad := range slices.Concat(graphicsForks, []string{"github.com/gogpu/wgpu", "github.com/go-webgpu/goffi", "github.com/trogonengine/goffi", "github.com/ebitengine/purego"}) {
 		v := checkRuntimeLibraries(append(slices.Clone(pkgs), depPackage{ImportPath: bad + "/x", Module: mod(bad)}))
 		if len(v) != 1 || !strings.Contains(v[0], bad) {
 			t.Errorf("%s: violations = %q, want one naming it", bad, v)
