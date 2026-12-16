@@ -4,7 +4,16 @@ Measured on 2026-12-13 with an Intel i7-12700 (20 threads), Go 1.27.1 linux/amd6
 
 ## Draw and GPU memory
 
-Not captured. Worlds has no render path, so draw counts and GPU memory on the RTX 3070 Ti are still open. The layout is meant for one draw per visible patch: each patch has its own vertex buffer, and patches with the same level and seams share one index buffer.
+Not captured on a GPU. What the `terrain` plugin uploads with its defaults (32 m patches, 256 m view, full detail to 64 m), counted on 2026-12-16 with a renderer that records it:
+
+| | Count | Bytes |
+|---|---|---|
+| Patches drawn | 257 | |
+| Triangles, water included | 100258 | |
+| Vertices (48 bytes) and indices (`uint32`) | | 3.9 MB |
+| Ground textures, 136 by 136 texels and 3 mips each | 257 | 25.3 MB |
+
+Each patch is one instance and, where it has water, one more. The renderer leaves out those outside the view.
 
 ## Mesh size per 32 m patch
 
@@ -23,23 +32,46 @@ A level 0 patch whose four neighbours are at level 1 draws 1984 triangles: each 
 
 ## Generation
 
-256 by 256 m in 64 patches of 32 m (`go test -bench . -benchmem`, three runs):
+256 by 256 m in 64 patches of 32 m (`go test -bench . -benchmem`, three runs on 2026-12-16):
 
 | Work | Time | Allocated |
 |---|---|---|
-| Generate all 64 patches | 6.7 to 6.9 ms | 2.6 MB, about 1225 allocations |
-| Stamp an 8 by 8 m zone inside one patch and update | 0.61 to 0.66 ms | 52.9 KB, 42 allocations |
-| Build one level 0 mesh | 132 to 147 µs | 32.8 KB, 1 allocation |
+| Generate all 64 patches | 3.6 to 3.7 ms | 2.6 MB, about 1315 allocations |
+| Stamp an 8 by 8 m zone inside one patch and update | 40 to 41 µs | 53.3 KB, 43 allocations |
+| Build one level 0 mesh | 139 to 147 µs | 32.8 KB, 1 allocation |
 
 After generation the patches keep about 39.9 KB each on the heap (`runtime.MemStats` after GC, 64 patches). Most of it is the procedural cell result, one 32-byte instance per sample, plus a 5-byte height and biome copy per sample that worlds diffs to find changed patches.
 
 ## Roads
 
-128 by 128 m in 16 patches of 32 m, measured on 2026-12-14 on the same machine with procedural `v0.1.0-alpha.2` (three runs):
+128 by 128 m in 16 patches of 32 m, measured on 2026-12-16 on the same machine with procedural `v0.1.0-alpha.2` (three runs):
 
 | Work | Time | Allocated |
 |---|---|---|
-| Generate the default road network, stamping included (`BenchmarkRoadsGenerate`, seed 42) | 21 to 25 ms | 6.6 MB, about 152200 allocations |
-| Stamp that network into fresh patches and update (`BenchmarkStampRoads`) | 1.3 ms | 627 KB, 234 allocations |
+| Generate the default road network, stamping included (`BenchmarkRoadsGenerate`, seed 42) | 20 ms | 6.7 MB, about 152200 allocations |
+| Stamp that network into fresh patches and update (`BenchmarkStampRoads`) | 0.47 ms | 631 KB, 246 allocations |
 
 Seed 42 stamps 1309 cells, 293 of them road. The update regenerates the 12 patches that hold a stamp, and 13 meshes change: one more patch reads a stamped sample on its edge or in its normal ring.
+
+## Streaming
+
+32 m patches, measured on 2026-12-16 on the same machine, with other work running on it:
+
+| Work | Time | Allocated |
+|---|---|---|
+| Move a 5 by 5 `Window` one patch, 5 new (`BenchmarkWindowMove`) | 89 to 106 µs on one worker, 44 µs on all | 38 KB, 38 to 44 allocations |
+| Build one level 0 mesh from a `Window` | 21 to 31 µs | 32.8 KB, 1 allocation |
+
+The `terrain` plugin with its defaults. The times are of a whole tick or frame of an App with a stand-in for physics and the renderer (`go test -bench . -benchmem ./terrain`), so they leave out building the physics shapes and the GPU uploads:
+
+| Work | Time | Plugin allocations |
+|---|---|---|
+| Tick with the focus in the same patch | 3 to 6 µs | none |
+| Tick that brings in 5 grounds | 89 to 157 µs | about 49 |
+| Frame with nothing to upload | 5 to 8 µs | none |
+| Follow the camera one patch: 54 uploads over 14 frames | 4 to 7 ms in all, 0.3 to 0.5 ms a frame | about 590 |
+| First sight: 257 patches over 65 frames | not timed | |
+
+Most of an upload is painting the texture. On a loaded machine the 14 frames took up to 37 ms.
+
+At 60 frames a second and 4 uploads a frame, a camera in a straight line kept ground drawn under and beside it up to 180 m/s. At 240 m/s it outran the uploads and left holes. Raise `Config.Uploads` for faster flight.

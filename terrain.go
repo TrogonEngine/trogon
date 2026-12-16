@@ -18,21 +18,44 @@ const (
 
 var materials = [...]string{"water", "grass", "tree", "rock", "path"}
 
-// lattice interpolates random corner values in lo..hi without using
-// chunk-local coordinates. Each lattice cell spans eight metres, including
-// at negative coordinates.
-func lattice(s procedural.Sample, lo, hi int64) int64 {
-	x, z := s.X>>3, s.Z>>3
-	ax, az := int64(s.X&7), int64(s.Z&7)
-	at := func(i, j int32) int64 { return int64(s.RandomAt(i, j, 0)%uint64(hi-lo+1)) + lo }
-	lerp := func(a, b, t int64) int64 { return a*(8-t) + b*t }
-	return lerp(lerp(at(x, z), at(x+1, z), ax), lerp(at(x, z+1), at(x+1, z+1), ax), az) / 64
+// nodeElevation scopes the random numbers of the elevation, so both graphs
+// name it.
+const nodeElevation = "terrain"
+
+// Ranges of the random corner values: the elevation in centimetres, and the
+// moisture from 0 (dry) to 1000 (wet).
+const (
+	lowest, highest = -240, 560
+	driest, wettest = 0, 1000
+)
+
+// corner is the random value of a lattice corner. Lattice cells span eight
+// metres, including at negative coordinates.
+func corner(s procedural.Sample, i, j int32, lo, hi int64) int64 {
+	return int64(s.RandomAt(i, j, 0)%uint64(hi-lo+1)) + lo
 }
 
-func elevation(s procedural.Sample, _ []int64) (int64, error) { return lattice(s, -240, 560), nil }
+// blend interpolates between the corners of a lattice cell, from the lower
+// on X and Z, at ax, az metres from the first.
+func blend(v00, v10, v01, v11, ax, az int64) int64 {
+	lerp := func(a, b, t int64) int64 { return a*(8-t) + b*t }
+	return lerp(lerp(v00, v10, ax), lerp(v01, v11, ax), az) / 64
+}
 
-// moisture runs from 0 (dry) to 1000 (wet).
-func moisture(s procedural.Sample, _ []int64) (int64, error) { return lattice(s, 0, 1000), nil }
+// lattice interpolates random corner values in lo..hi without using
+// chunk-local coordinates.
+func lattice(lo, hi int64) func(procedural.Sample, []int64) (int64, error) {
+	return func(s procedural.Sample, _ []int64) (int64, error) {
+		x, z := s.X>>3, s.Z>>3
+		return blend(corner(s, x, z, lo, hi), corner(s, x+1, z, lo, hi), corner(s, x, z+1, lo, hi), corner(s, x+1, z+1, lo, hi),
+			int64(s.X&7), int64(s.Z&7)), nil
+	}
+}
+
+// corners evaluates to the corner value at the sample's own coordinates.
+func corners(lo, hi int64) func(procedural.Sample, []int64) (int64, error) {
+	return func(s procedural.Sample, _ []int64) (int64, error) { return corner(s, s.X, s.Z, lo, hi), nil }
+}
 
 // Config uses world metres on X/Z and centimetres for height.
 // TreePercent applies only to grass cells outside the path.
@@ -47,8 +70,12 @@ func DefaultConfig() Config { return Config{TreePercent: 16, PathHeightCM: 80} }
 
 // Terrain can be shared by independent Walk and Patches calls.
 type Terrain struct {
+	cfg   Config
 	graph *procedural.Graph // height and surface, for Walk
-	field *procedural.Graph // height, moisture and corridor, for Patches
+	// field gives the lattice corners of the elevation and the moisture, for
+	// patches: blending a patch from its few corners gives what the graph
+	// gives at each sample, some forty times faster.
+	field *procedural.Graph
 }
 
 // New validates the settings once and compiles the generation graph.
@@ -72,30 +99,32 @@ func New(c Config) (*Terrain, error) {
 				return grass, nil
 			}
 		}},
-		{ID: "terrain", Eval: elevation},
+		{ID: nodeElevation, Eval: lattice(lowest, highest)},
 		{ID: "corridor", Eval: func(s procedural.Sample, _ []int64) (int64, error) {
 			if s.Z == c.PathZ {
 				return 1, nil
 			}
 			return 0, nil
 		}},
-		{ID: "height", Inputs: []string{"terrain", "corridor"}, Eval: func(_ procedural.Sample, v []int64) (int64, error) {
+		{ID: "height", Inputs: []string{nodeElevation, "corridor"}, Eval: func(_ procedural.Sample, v []int64) (int64, error) {
 			if v[1] != 0 {
 				return c.PathHeightCM, nil
 			}
 			return v[0], nil
 		}},
-		{ID: "moisture", Eval: moisture},
 	}
 	g, err := procedural.Compile(nodes, "height", "surface")
 	if err != nil {
 		return nil, err
 	}
-	f, err := procedural.Compile(nodes, "height", "moisture", "corridor")
+	f, err := procedural.Compile([]procedural.Node{
+		{ID: nodeElevation, Eval: corners(lowest, highest)},
+		{ID: "moisture", Eval: corners(driest, wettest)},
+	}, nodeElevation, "moisture")
 	if err != nil {
 		return nil, err
 	}
-	return &Terrain{graph: g, field: f}, nil
+	return &Terrain{cfg: c, graph: g, field: f}, nil
 }
 
 // Cell describes a square metre of ground. Material is water, grass,
