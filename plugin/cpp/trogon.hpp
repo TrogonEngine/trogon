@@ -13,6 +13,7 @@
 
 namespace trogon {
 using Bytes = std::vector<std::uint8_t>;
+inline constexpr std::size_t maxPayload = 1 << 20;
 
 struct Reply {
     bool rejected;
@@ -41,18 +42,17 @@ int serve(Handler handle) {
     if (_setmode(_fileno(stdin), _O_BINARY) == -1 ||
         _setmode(_fileno(stdout), _O_BINARY) == -1) return 1;
 #endif
-    constexpr std::size_t limit = 1 << 20;
     unsigned char h[16];
     bool started = false;
     for (;;) {
         if (!std::cin.read(reinterpret_cast<char*>(h), 16) ||
             std::memcmp(h, "TGP1", 4) != 0) return 1;
         const auto op = read32(h + 8), size = read32(h + 12);
-        if (size > limit || (op < 2 && size != 0) || (op == 0) == started) return 1;
+        if (size > maxPayload || (op < 2 && size != 0) || (op == 0) == started) return 1;
         Bytes body(size);
         if (size && !std::cin.read(reinterpret_cast<char*>(body.data()), size)) return 1;
         auto reply = op < 2 ? Reply::ok({}) : handle(op, body);
-        if (reply.data.size() > limit) return 1;
+        if (reply.data.size() > maxPayload) return 1;
         write32(h + 8, reply.rejected ? 1 : 0);
         write32(h + 12, static_cast<std::uint32_t>(reply.data.size()));
         std::cout.write(reinterpret_cast<char*>(h), 16);

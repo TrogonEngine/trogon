@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -195,27 +196,78 @@ func TestBrokenProcess(t *testing.T) {
 	}
 }
 
-func TestForeignPlugins(t *testing.T) {
+// frame encodes one TGP1 request.
+func frame(seq, op uint32, payload string) []byte {
+	b := binary.LittleEndian.AppendUint32([]byte("TGP1"), seq)
+	b = binary.LittleEndian.AppendUint32(b, op)
+	return append(binary.LittleEndian.AppendUint32(b, uint32(len(payload))), payload...)
+}
+
+func TestServe(t *testing.T) {
+	handle := func(op uint32, payload []byte) ([]byte, error) {
+		if op != 2 {
+			return nil, errors.New("unknown operation")
+		}
+		return bytes.ToUpper(payload), nil
+	}
+	in := slices.Concat(frame(1, 0, ""), frame(2, 2, "route"), frame(3, 7, "x"), frame(4, 1, ""), frame(5, 2, "late"))
+	var out bytes.Buffer
+	if err := plugin.Serve(bytes.NewReader(in), &out, handle); err != nil {
+		t.Fatal(err)
+	}
+	// Replies echo the sequence number and carry a status in place of the operation.
+	want := slices.Concat(frame(1, 0, ""), frame(2, 0, "ROUTE"), frame(3, 1, "unknown operation"), frame(4, 0, ""))
+	if !bytes.Equal(out.Bytes(), want) {
+		t.Fatalf("replies:\n%q\n%q", out.Bytes(), want)
+	}
+	big := func(uint32, []byte) ([]byte, error) { return make([]byte, plugin.MaxPayload+1), nil }
+	if err := plugin.Serve(bytes.NewReader(slices.Concat(frame(1, 0, ""), frame(2, 2, ""))), io.Discard, big); err == nil {
+		t.Fatal("sent an oversized reply")
+	}
+	oversized := binary.LittleEndian.AppendUint32(frame(2, 2, "")[:12], plugin.MaxPayload+1)
+	for name, in := range map[string][]byte{
+		"wrong magic":       []byte("TGP2\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"),
+		"call before hello": frame(1, 2, ""),
+		"second hello":      slices.Concat(frame(1, 0, ""), frame(2, 0, "")),
+		"hello with a body": frame(1, 0, "x"),
+		"oversized request": slices.Concat(frame(1, 0, ""), oversized),
+	} {
+		if err := plugin.Serve(bytes.NewReader(in), io.Discard, handle); !errors.Is(err, plugin.ErrRequest) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := plugin.Serve(bytes.NewReader(frame(1, 0, "")), io.Discard, handle); !errors.Is(err, io.EOF) {
+		t.Fatalf("host vanished: %v", err)
+	}
+}
+
+// TestExamplePlugins holds the three example plugins to one contract.
+func TestExamplePlugins(t *testing.T) {
 	for _, tc := range []struct {
 		name, compiler string
 		args           []string
 	}{
-		{"Rust", "rustc", []string{"--edition=2021", "examples/rust/main.rs"}},
-		{"C++", "c++", []string{"-std=c++17", "examples/cpp/main.cpp"}},
+		{"Go", "go", []string{"build", "-o"}},
+		{"Rust", "rustc", []string{"--edition=2021", "examples/rust/main.rs", "-o"}},
+		{"C++", "c++", []string{"-std=c++17", "examples/cpp/main.cpp", "-o"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			compiler, err := exec.LookPath(tc.compiler)
 			if err != nil {
 				t.Skipf("%s missing", tc.compiler)
 			}
-			exe := filepath.Join(t.TempDir(), "pick-goal")
+			exe := filepath.Join(t.TempDir(), "flowfield")
 			if runtime.GOOS == "windows" {
 				exe += ".exe"
 			}
-			if out, err := exec.CommandContext(t.Context(), compiler, append(tc.args, "-o", exe)...).CombinedOutput(); err != nil {
+			args := append(tc.args, exe)
+			if tc.name == "Go" {
+				args = append(args, "./examples/go")
+			}
+			if out, err := exec.CommandContext(t.Context(), compiler, args...).CombinedOutput(); err != nil {
 				t.Fatalf("compile: %v\n%s", err, out)
 			}
-			p, err := plugin.New(plugin.Config{ID: "game.pick-goal", Path: exe})
+			p, err := plugin.New(plugin.Config{ID: "game.crowd", Path: exe})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -228,13 +280,150 @@ func TestForeignPlugins(t *testing.T) {
 					t.Error(err)
 				}
 			}()
-			var rejection *plugin.RemoteError
-			if _, err := p.Call(app.Context(), 2, []byte{0, 0}); !errors.As(err, &rejection) || rejection.Message != "no goal" {
-				t.Fatalf("rejection: %v", err)
+			words := func(v ...uint32) (b []byte) {
+				for _, w := range v {
+					b = binary.LittleEndian.AppendUint32(b, w)
+				}
+				return b
 			}
-			got, err := p.Call(app.Context(), 2, []byte{0, 10, 13, 255, 255})
-			if err != nil || !bytes.Equal(got, []byte{3, 0, 0, 0}) {
-				t.Fatalf("goal: %x, %v", got, err)
+			rejects := func(op uint32, payload []byte, message string) {
+				t.Helper()
+				var rejection *plugin.RemoteError
+				if _, err := p.Call(app.Context(), op, payload); !errors.As(err, &rejection) || rejection.Message != message {
+					t.Fatalf("want rejection %q, got %v", message, err)
+				}
+			}
+			rejects(3, words(0, 0), "no level loaded")
+			rejects(2, append(words(4, 2), 0, 0, 0), "bad level")
+			// A wall splits the level: cells 3 and 7 cannot reach cell 0.
+			level := append(words(4, 2), 0, 0, 1, 0, 0, 0, 1, 0)
+			if _, err := p.Call(app.Context(), 2, level); err != nil {
+				t.Fatal(err)
+			}
+			rejects(3, words(2, 0), "bad goal")
+			rejects(3, words(0, 8), "agent outside level")
+			rejects(3, []byte{0, 0, 0}, "bad batch")
+			rejects(9, nil, "unknown operation")
+			for range 2 {
+				got, err := p.Call(app.Context(), 3, words(0, 5, 1, 0, 3, 2, 4))
+				if err != nil || !bytes.Equal(got, []byte{2, 2, 0, 255, 255, 4}) {
+					t.Fatalf("steps: %v, %v", got, err)
+				}
+			}
+			// The rejected batch built the field and both full batches reused it.
+			if got, err := p.Call(app.Context(), 4, nil); err != nil || !bytes.Equal(got, words(1, 2)) {
+				t.Fatalf("stats: %v, %v", got, err)
+			}
+			// A new level invalidates the cached field.
+			if _, err := p.Call(app.Context(), 2, append(words(2, 1), 0, 0)); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := p.Call(app.Context(), 3, words(0, 1)); err != nil || !bytes.Equal(got, []byte{2}) {
+				t.Fatalf("steps after reload: %v, %v", got, err)
+			}
+			if got, err := p.Call(app.Context(), 4, nil); err != nil || !bytes.Equal(got, words(2, 2)) {
+				t.Fatalf("stats after reload: %v, %v", got, err)
+			}
+		})
+	}
+}
+
+// TestSavesPlugin runs the SQLite example when the library is installed.
+func TestSavesPlugin(t *testing.T) {
+	compiler, err := exec.LookPath("c++")
+	if err != nil {
+		t.Skip("c++ missing")
+	}
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "saves")
+	if runtime.GOOS == "windows" {
+		exe += ".exe"
+	}
+	if out, err := exec.CommandContext(t.Context(), compiler, "-std=c++17", "examples/saves/main.cpp", "-lsqlite3", "-o", exe).CombinedOutput(); err != nil {
+		if bytes.Contains(out, []byte("sqlite3")) {
+			t.Skipf("SQLite development files missing:\n%s", out)
+		}
+		t.Fatalf("compile: %v\n%s", err, out)
+	}
+	slot := func(name, data string) []byte {
+		return append(binary.LittleEndian.AppendUint32(nil, uint32(len(name))), name+data...)
+	}
+	// Each session is a new process on the same database file.
+	session := func(play func(call func(op uint32, payload []byte) ([]byte, error))) {
+		t.Helper()
+		p, err := plugin.New(plugin.Config{ID: "game.saves", Path: exe, Args: []string{filepath.Join(dir, "saves.db")}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		app := core.NewApp(p)
+		if err := app.Start(); err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			if err := app.Shutdown(); err != nil {
+				t.Error(err)
+			}
+		}()
+		play(func(op uint32, payload []byte) ([]byte, error) { return p.Call(app.Context(), op, payload) })
+	}
+	session(func(call func(uint32, []byte) ([]byte, error)) {
+		for _, request := range [][]byte{slot("b", "old"), slot("a", ""), slot("b", "new\x00save")} {
+			if _, err := call(2, request); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var rejection *plugin.RemoteError
+		if _, err := call(2, slot("", "x")); !errors.As(err, &rejection) || rejection.Message != "bad slot name" {
+			t.Fatalf("empty name: %v", err)
+		}
+		if _, err := call(3, []byte("c")); !errors.As(err, &rejection) || rejection.Message != "no such slot" {
+			t.Fatalf("missing slot: %v", err)
+		}
+	})
+	session(func(call func(uint32, []byte) ([]byte, error)) {
+		if got, err := call(3, []byte("b")); err != nil || string(got) != "new\x00save" {
+			t.Fatalf("slot b after restart: %q, %v", got, err)
+		}
+		if got, err := call(3, []byte("a")); err != nil || len(got) != 0 {
+			t.Fatalf("empty save: %q, %v", got, err)
+		}
+		want := slices.Concat(slot("a", ""), []byte{0, 0, 0, 0}, slot("b", ""), []byte{8, 0, 0, 0})
+		if got, err := call(4, nil); err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("slots: %q, %v", got, err)
+		}
+	})
+	// Change the database from another connection while the prepared
+	// statements are live. Neither error should end the plugin session.
+	if sqlite, err := exec.LookPath("sqlite3"); err == nil {
+		sql := func(query string) {
+			t.Helper()
+			cmd := exec.CommandContext(t.Context(), sqlite, filepath.Join(dir, "saves.db"), query)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("sqlite3: %v\n%s", err, out)
+			}
+		}
+		session(func(call func(uint32, []byte) ([]byte, error)) {
+			var rejection *plugin.RemoteError
+			sql("ALTER TABLE slots RENAME TO offline")
+			if _, err := call(3, []byte("b")); !errors.As(err, &rejection) || rejection.Message == "no such slot" {
+				t.Errorf("database error reported as a missing save: %v", err)
+			}
+			sql("ALTER TABLE offline RENAME TO slots")
+			sql("INSERT INTO slots VALUES ('limit', zeroblob(1048576)), ('big', zeroblob(1048577))")
+			if got, err := call(3, []byte("limit")); err != nil || len(got) != plugin.MaxPayload {
+				t.Fatalf("save at payload limit: %d bytes, %v", len(got), err)
+			}
+			if _, err := call(3, []byte("big")); !errors.As(err, &rejection) || rejection.Message != "save too large" {
+				t.Errorf("oversized save: %v", err)
+			}
+			// 15,000 records of 72 bytes exceed the one MiB reply limit.
+			sql(`WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM ids WHERE n<15000)
+				INSERT INTO slots SELECT printf('%064d',n), zeroblob(1) FROM ids`)
+			if _, err := call(4, nil); !errors.As(err, &rejection) || rejection.Message != "slot list too large" {
+				t.Errorf("oversized slot list: %v", err)
+			}
+			if got, err := call(3, []byte("b")); err != nil || string(got) != "new\x00save" {
+				t.Fatalf("could not read a valid slot after errors: %q, %v", got, err)
 			}
 		})
 	}
