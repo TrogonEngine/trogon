@@ -52,7 +52,6 @@ import (
 	"github.com/trogonengine/physics"
 	"github.com/trogonengine/render"
 	"github.com/trogonengine/render/scenerender"
-	"github.com/trogonengine/render/testscene"
 	"github.com/trogonengine/render/wgpu"
 	"github.com/trogonengine/render/window"
 	"github.com/trogonengine/trogon/cmd/internal/crowd"
@@ -123,7 +122,7 @@ func main() {
 	win := window.New(wc)
 	rp := render.NewPlugin(render.Config{Logger: log, AntiAliasing: aa})
 	src := assets.NewMemSource()
-	baked := testscene.Assets()
+	baked := tour.Assets()
 	var people *person.People
 	if *walkCrowd {
 		var err error

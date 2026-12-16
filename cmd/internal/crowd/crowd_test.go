@@ -25,6 +25,7 @@ import (
 	"github.com/trogonengine/render/testscene"
 	"github.com/trogonengine/trogon/cmd/internal/crowd"
 	"github.com/trogonengine/trogon/cmd/internal/crowd/person"
+	"github.com/trogonengine/trogon/cmd/internal/tour"
 	"github.com/trogonengine/worlds"
 	"github.com/trogonengine/worlds/terrain"
 )
@@ -63,7 +64,7 @@ func start(t testing.TB, c setup) *game {
 		t.Fatal(err)
 	}
 	src := assetsplugin.NewMemSource()
-	for _, b := range append(testscene.Assets(), people.Assets...) {
+	for _, b := range append(tour.Assets(), people.Assets...) {
 		if err := src.Put(b); err != nil {
 			t.Fatal(err)
 		}

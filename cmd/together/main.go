@@ -45,12 +45,12 @@ import (
 	"github.com/trogonengine/render"
 	"github.com/trogonengine/render/null"
 	"github.com/trogonengine/render/scenerender"
-	"github.com/trogonengine/render/testscene"
 	"github.com/trogonengine/render/wgpu"
 	"github.com/trogonengine/render/window"
 	"github.com/trogonengine/trogon/cmd/internal/netcode"
 	"github.com/trogonengine/trogon/cmd/internal/rollback"
 	"github.com/trogonengine/trogon/cmd/internal/together"
+	"github.com/trogonengine/trogon/cmd/internal/tour"
 	"github.com/trogonengine/worlds/terrain"
 )
 
@@ -136,7 +136,7 @@ func run() error {
 
 	game := together.New(together.Config{Seed: me.seed, Players: len(me.keys)})
 	src := assets.NewMemSource()
-	for _, b := range testscene.Assets() {
+	for _, b := range tour.Assets() {
 		if err := src.Put(b); err != nil {
 			return err
 		}

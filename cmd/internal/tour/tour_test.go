@@ -17,7 +17,6 @@ import (
 	"github.com/trogonengine/render"
 	"github.com/trogonengine/render/null"
 	"github.com/trogonengine/render/scenerender"
-	"github.com/trogonengine/render/testscene"
 	"github.com/trogonengine/render/wgpu"
 	"github.com/trogonengine/trogon/cmd/internal/tour"
 	"github.com/trogonengine/worlds/terrain"
@@ -44,7 +43,7 @@ func start(t testing.TB, seed uint64, workers int) *game {
 func startOn(t testing.TB, device core.Plugin, width, height uint32, seed uint64, workers int) *game {
 	t.Helper()
 	src := assetsplugin.NewMemSource()
-	for _, b := range testscene.Assets() {
+	for _, b := range tour.Assets() {
 		if err := src.Put(b); err != nil {
 			t.Fatal(err)
 		}

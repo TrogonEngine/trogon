@@ -27,7 +27,6 @@ import (
 	"github.com/trogonengine/core/contracts/physics"
 	"github.com/trogonengine/core/contracts/world"
 	"github.com/trogonengine/core/exact"
-	"github.com/trogonengine/render/testscene"
 	"github.com/trogonengine/worlds/terrain"
 )
 
@@ -70,13 +69,13 @@ type Config struct {
 func New(cfg Config) *Plugin { return &Plugin{cfg: cfg} }
 
 // Terrain returns the configuration of the terrain plugin the game needs:
-// its trees are drawn as posts and are solid.
+// its trees are solid. They are drawn with [Assets].
 func Terrain() terrain.Config {
 	c := terrain.DefaultConfig()
 	c.World = WorldName
 	trunk := physics.DefaultCollider()
 	trunk.Center, trunk.HalfExtents = mgl32.Vec3{0, 1, 0}, mgl32.Vec3{0.25, 1, 0.25}
-	c.Props = map[string]terrain.Prop{"tree": {Mesh: testscene.MeshGUID(testscene.ShapeSphere).UUID(), Collider: &trunk}}
+	c.Props = map[string]terrain.Prop{"tree": {Mesh: treeAsset(treeMesh).UUID(), Collider: &trunk}}
 	return c
 }
 
