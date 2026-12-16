@@ -31,6 +31,17 @@ func TestVerdict(t *testing.T) {
 		fails string // substring of the verdict; "" when within the rule
 	}{
 		{"no change", func(s string) string { return s }, 0, ""},
+		{"go adds a zero patch", func(s string) string {
+			return strings.Replace(s, "go 1.27", "go 1.27.0", 1)
+		}, 0, ""},
+		{"a direct upgrade and a Go patch", func(s string) string {
+			s = strings.Replace(s, "wgpu v0.35.6", "wgpu v0.35.7", 1)
+			return strings.Replace(s, "go 1.27", "go 1.27.1", 1)
+		}, 2, "2 direct dependencies changed"},
+		{"a direct upgrade and a Go minor", func(s string) string {
+			s = strings.Replace(s, "wgpu v0.35.6", "wgpu v0.35.7", 1)
+			return strings.Replace(s, "go 1.27", "go 1.28.0", 1)
+		}, 2, "2 direct dependencies changed"},
 		{"one direct upgrade", func(s string) string {
 			return strings.Replace(s, "wgpu v0.35.6", "wgpu v0.35.7", 1)
 		}, 1, ""},
@@ -102,7 +113,7 @@ func TestAgainstThisRepository(t *testing.T) {
 
 func TestSDKModulesMoveTogether(t *testing.T) {
 	revisions := []change{{Path: "github.com/trogonengine/trogon"}, {Path: "github.com/trogonengine/core"}, {Path: "github.com/trogonengine/assets"}}
-	for _, name := range []string{"github.com/trogonengine/mixer", "github.com/trogonengine/diagnostics", "github.com/trogonengine/effects", "github.com/trogonengine/text"} {
+	for _, name := range []string{"github.com/trogonengine/mixer", "github.com/trogonengine/diagnostics", "github.com/trogonengine/effects", "github.com/trogonengine/text", "github.com/trogonengine/procedural", "github.com/trogonengine/worlds", "github.com/trogonengine/characters"} {
 		revisions = append(revisions, change{Path: name})
 	}
 	if msg := verdict(revisions); msg != "" {
@@ -112,5 +123,45 @@ func TestSDKModulesMoveTogether(t *testing.T) {
 		if verdict(append(revisions, change{Path: path})) == "" {
 			t.Errorf("unrelated dependency grouped into SDK: %s", path)
 		}
+	}
+}
+
+func TestUIFollowsOnlyThePinnedSDKMatrix(t *testing.T) {
+	const matrix = `module github.com/trogonengine/trogon
+require github.com/trogonengine/render v0.2.0
+require github.com/trogonengine/ui v0.3.0 // indirect
+`
+	group := []change{
+		{Path: sdkPath, Old: "v0.1.0", New: "v0.2.0"},
+		{Path: renderPath, Old: "v0.1.0", New: "v0.2.0"},
+		{Path: uiPath, Old: "v0.1.0", New: "v0.3.0"},
+	}
+	for _, tt := range []struct {
+		name    string
+		changes []change
+		mod     string
+		want    bool
+	}{
+		{"aligned", group, matrix, true},
+		{"missing SDK", group[1:], matrix, false},
+		{"unchanged render", []change{group[0], group[2]}, matrix, false},
+		{"cache miss", group, "", false},
+		{"bad manifest", group, "require (", false},
+		{"different module", group, strings.Replace(matrix, sdkPath, "example.com/game", 1), false},
+		{"different renderer", group, strings.Replace(matrix, "v0.2.0", "v0.2.1", 1), false},
+		{"different UI", group, strings.Replace(matrix, "v0.3.0", "v0.3.1", 1), false},
+		{"replacement", group, matrix + "replace github.com/trogonengine/ui => ../ui", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := matchesSDK(tt.changes, func(v string) []byte {
+				if v != "v0.2.0" {
+					t.Fatalf("looked up SDK %s", v)
+				}
+				return []byte(tt.mod)
+			})
+			if got != tt.want {
+				t.Fatalf("matchesSDK = %t, want %t", got, tt.want)
+			}
+		})
 	}
 }

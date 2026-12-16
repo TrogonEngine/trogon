@@ -39,7 +39,14 @@ cd ../editor
 go run ./cmd/editor -project ../mygame -scene scenes/level.scene
 ```
 
-Select an entity with Tab or a click, change its position in the inspector, press F5 to try it, then Ctrl+S. `go run .` in the project plays the edited level. Studio's own Play knows nothing of your rules: [Waterworks](https://github.com/TrogonEngine/waterworks/tree/main/cmd/editor) shows how to build an editor that does.
+Select an entity with Tab or a click, change its position in the inspector, press F5 to try it, then Ctrl+S. Studio previews the scene. To play with your own rules, close Studio and return to the game directory.
+
+```sh
+cd ../mygame
+go run .
+```
+
+[Waterworks](https://github.com/TrogonEngine/waterworks/tree/main/cmd/editor) shows how to build an editor that runs your rules inside its preview.
 
 ### Recover
 

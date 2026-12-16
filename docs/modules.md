@@ -20,7 +20,9 @@ go run ./characters/examples/dialogue
 (cd waterworks && bash tools/check.sh -short)
 ```
 
-Run the same checks with `GOWORK=off` inside a repository before publishing. A local checkout can otherwise hide a missing requirement. Update in dependency order. Start with core and playtest. Build the rendering, assets, animation, physics and navigation modules against core. The editor consumes assets and rendering. The optional agent API imports the editor's asset browser. The SDK and Waterworks pin the tested components last. The SDK dependency check groups these exact first-party module names for a coordinated update. The audio forks and Audio3D remain separate dependency decisions.
+Run the same checks with `GOWORK=off` inside a repository before publishing. A local checkout can otherwise hide a missing requirement. Update in dependency order. Start with core and playtest. Build the rendering, assets, animation, physics and navigation modules against core. The editor consumes assets and rendering. The optional agent API imports the editor's asset browser. The SDK and Waterworks pin the tested components last. The SDK dependency check groups these exact first-party module names for a coordinated update. Audio and Audio3D remain separate dependency decisions.
+
+If your game imports UI directly, upgrade the SDK, renderer and UI together only when the new renderer and UI versions exactly match the SDK's `go.mod`. This keeps the GPU event interface consistent across both modules. Download the SDK first with `GOWORK=off go mod download github.com/trogonengine/trogon`. The dependency check reads the cached manifest offline. If the manifest is missing or the versions differ, it counts the UI upgrade separately.
 
 ## Optional modules
 
