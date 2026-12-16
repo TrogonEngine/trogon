@@ -79,6 +79,8 @@ Every peer runs the same simulation and sends only its commands. This needs the 
 | M10-04 | `netcode` | **Join, leave and come back.** A late peer receives a checkpoint and catches up. Peers that drift apart say so, with the first tick that differs. | M10-03 |
 | M10-05 | [trogon](https://github.com/TrogonEngine/trogon/issues) | **Pass the exit test in the SDK.** | M8-06, M10-04 |
 
+**So far.** M10-02 is in `cmd/internal/netcode`. For M10-01, `core/exact/exacttest` compiles simulation packages for arm64 and finds arithmetic that would differ there. It still needs a recorded session that runs on both.
+
 `netcode` starts inside an SDK sample. It gets a repository when the [repository map](repositories.md) says it should.
 
 ## Next · Playtest and agent workflow
