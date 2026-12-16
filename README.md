@@ -2,7 +2,7 @@
 
 Generate terrain, roads and interiors from a seed. The same seed and coordinates give the same heights in any chunk order. It needs no renderer.
 
-[Guide](https://trogonengine.github.io/guide/#worlds) · [All modules](https://trogonengine.github.io/#modules) · [Changelog](CHANGELOG.md)
+[Documentation](https://trogonengine.github.io/docs/worlds/) · [All modules](https://trogonengine.github.io/docs/#modules) · [Changelog](CHANGELOG.md)
 
 ## Install
 
