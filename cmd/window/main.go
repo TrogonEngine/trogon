@@ -114,6 +114,7 @@ func main() {
 	dg := diag.New(diag.Config{StallLimit: 2 * time.Second})
 	var sc *scene
 	var trip *tour.Plugin
+	var drew gfx.RenderStats // at the end of the tour
 	var app *core.App
 	plugins := []core.Plugin{win, wgpu.NewPlugin(wgpu.Config{}), rp, worldplugin.New(),
 		assets.NewPlugin(assets.Config{Source: src, Log: log}), dg}
@@ -123,6 +124,9 @@ func main() {
 			physics.New(), walk.New(), prewarm{})
 	case *walkTour:
 		trip = tour.New(tour.Config{Seed: *seed, Done: func(core.StateHashRecord) {
+			if r, ok := app.Resource[gfx.Renderer](); ok {
+				drew = r.Stats()
+			}
 			if *ci {
 				app.RequestQuit()
 			}
@@ -207,6 +211,9 @@ func main() {
 		r, ok := trip.Result()
 		if ok {
 			fmt.Printf("window: tour of seed %d: %d landmarks in %d ticks, state hash %016x\n", *seed, len(trip.Landmarks()), r.Tick, r.Hash)
+			n := max(drew.Frames, 1)
+			fmt.Printf("window: tour drew %d frames of %d by %d: on average %d draws and %d instances each; GPU memory %d MiB, %d MiB of it vertices and indices\n",
+				drew.Frames, drew.OutputWidth, drew.OutputHeight, drew.Draws/n, drew.Instances/n, drew.Device.HeapUsage>>20, drew.Device.Memory[gfx.MemMesh]>>20)
 		}
 		if *ci && !ok {
 			fmt.Println("window-ci: FAIL: the tour did not end")

@@ -1,6 +1,7 @@
 package tour_test
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"testing"
@@ -8,6 +9,7 @@ import (
 
 	assetsplugin "github.com/trogonengine/assets"
 	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/gfx"
 	"github.com/trogonengine/core/contracts/physics"
 	"github.com/trogonengine/core/contracts/world"
 	worldplugin "github.com/trogonengine/core/world"
@@ -16,6 +18,7 @@ import (
 	"github.com/trogonengine/render/null"
 	"github.com/trogonengine/render/scenerender"
 	"github.com/trogonengine/render/testscene"
+	"github.com/trogonengine/render/wgpu"
 	"github.com/trogonengine/trogon/cmd/internal/tour"
 	"github.com/trogonengine/worlds/terrain"
 )
@@ -23,7 +26,7 @@ import (
 // game is the tour in an App with a paused clock, drawn by a GPU backend
 // that does nothing.
 type game struct {
-	t    *testing.T
+	t    testing.TB
 	app  *core.App
 	tour *tour.Plugin
 	w    *core.World
@@ -32,7 +35,13 @@ type game struct {
 	done int // calls of Config.Done
 }
 
-func start(t *testing.T, seed uint64, workers int) *game {
+func start(t testing.TB, seed uint64, workers int) *game {
+	t.Helper()
+	return startOn(t, null.NewPlugin(null.Config{}), 64, 36, seed, workers)
+}
+
+// startOn starts the game on a GPU backend, drawing offscreen.
+func startOn(t testing.TB, device core.Plugin, width, height uint32, seed uint64, workers int) *game {
 	t.Helper()
 	src := assetsplugin.NewMemSource()
 	for _, b := range testscene.Assets() {
@@ -44,11 +53,14 @@ func start(t *testing.T, seed uint64, workers int) *game {
 	cfg.Workers = workers
 	g := &game{t: t}
 	g.tour = tour.New(tour.Config{Seed: seed, Done: func(core.StateHashRecord) { g.done++ }})
-	g.app = core.NewApp(null.NewPlugin(null.Config{}), render.NewPlugin(render.Config{}),
+	g.app = core.NewApp(device, render.NewPlugin(render.Config{}),
 		worldplugin.New(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
-		scenerender.New(scenerender.Config{World: tour.WorldName, Width: 64, Height: 36}),
+		scenerender.New(scenerender.Config{World: tour.WorldName, Width: width, Height: height}),
 		physicsplugin.New(), terrain.New(cfg), g.tour)
 	if err := g.app.Start(); err != nil {
+		if errors.Is(err, gfx.ErrNoAdapter) {
+			t.Skipf("no adapter: %v", err)
+		}
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -151,4 +163,29 @@ func TestTourSeeds(t *testing.T) {
 	if !slices.Equal(a.tour.Landmarks(), b.tour.Landmarks()) {
 		t.Errorf("landmarks %v and %v", a.tour.Landmarks(), b.tour.Landmarks())
 	}
+}
+
+// What a frame costs along the way, one tick each, at 1920 by 1080 on the
+// machine's own GPU. Frames wait for the GPU when it falls behind, so over
+// many of them this is the slower of the two.
+func BenchmarkTourFrame(b *testing.B) {
+	g := startOn(b, wgpu.NewPlugin(wgpu.Config{}), 1920, 1080, 42, 0)
+	r := g.app.MustResource[gfx.Renderer]()
+	for range 300 { // the ground in view is there, the pipelines are built
+		g.tick()
+	}
+	from := r.Stats()
+	times := make([]time.Duration, 0, b.N)
+	for b.Loop() {
+		at := time.Now()
+		g.tick()
+		times = append(times, time.Since(at))
+	}
+	to := r.Stats()
+	slices.Sort(times)
+	n := float64(to.Frames - from.Frames)
+	b.ReportMetric(float64(times[len(times)*99/100].Microseconds()), "p99-µs")
+	b.ReportMetric(float64(to.Draws-from.Draws)/n, "draws/op")
+	b.ReportMetric(float64(to.Instances-from.Instances)/n, "instances/op")
+	b.ReportMetric(float64(to.Device.HeapUsage>>20), "GPU-MiB")
 }
