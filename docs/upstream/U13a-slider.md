@@ -1,6 +1,6 @@
 # Slider release and pointer re-entry
 
-The M4a inspector needs live preview during a drag, followed by a single undoable edit. The current editor implements this directly in [number.go](../../cmd/editor/number.go). This experiment connected a toolkit slider to the same edit command in a temporary test. It did not replace the editor's current controls or change the project's module versions.
+The M4a inspector needs live preview during a drag, followed by a single undoable edit. The Waterworks editor implements this in [number.go](https://github.com/TrogonEngine/waterworks/blob/main/cmd/editor/number.go). This experiment connected a toolkit slider to the same edit command in a temporary test. It did not replace the editor's current controls or change the project's module versions.
 
 ## Reproduction on Linux
 
@@ -32,4 +32,4 @@ The build, full Go UI tests, focused race tests, lint and API checks passed loca
 
 ## Local carry
 
-TrogonEngine/ui carries this change (608e6f4 and 1428762). The [SDK module](../../go.mod) and Waterworks pin the combined fork revision. A local `./ui` checkout in `go.work` takes precedence. See [fork dependencies](../modules.md#fork-dependencies). On the pinned base, patch coverage is 22 of 22 statements for the slider and 72 of 74 for the text field (`-covermode=atomic -coverpkg=./...`). The two uncovered statements are defensive returns in `internal/focus/manager.go` and `widget/context.go`. The carry merge conflicted only in the API goldens, which were regenerated. The Trogon editor does not host `slider` or `textfield` yet: its inspector scrubbing and typed fields commit once through its own code (`waterworks/cmd/editor/number.go`, `fields.go`), so no workaround depends on these patches.
+TrogonEngine/ui carries this change (608e6f4 and 1428762). The [SDK](../../go.mod) and [Waterworks](https://github.com/TrogonEngine/waterworks/blob/main/go.mod) use `github.com/trogonengine/ui` directly. Check the [fork paths](../modules.md#fork-dependencies) before adding a local UI checkout to `go.work`. On the pinned base, patch coverage is 22 of 22 statements for the slider and 72 of 74 for the text field (`-covermode=atomic -coverpkg=./...`). The two uncovered statements are defensive returns in `internal/focus/manager.go` and `widget/context.go`. The carry merge conflicted only in the API goldens, which were regenerated. The Trogon editor does not host `slider` or `textfield` yet: its inspector scrubbing and typed fields commit once through its own code (`waterworks/cmd/editor/number.go`, `fields.go`), so no workaround depends on these patches.
