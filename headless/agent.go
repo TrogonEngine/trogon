@@ -20,6 +20,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"image"
 	"io"
 	"log/slog"
 	"os"
@@ -168,12 +169,27 @@ func startAgentHost(o Options, cfg agentHostConfig) (host *agentHost, err error)
 	}
 	h.api = agentapi.NewPlugin(agentapi.Config{SocketPath: cfg.Socket, TokenFile: cfg.TokenFile, StepOnly: true,
 		ReadOnly: cfg.ReadOnly, AssetRoot: cfg.AssetRoot, Audit: audit, Logger: o.Logger, Logs: logs, LocalBounds: local,
-		Scenarios: scenarios(o), Farm: farm(o)})
+		Scenarios: scenarios(o), Farm: farm(o), Screen: screens(o, cfg.AssetRoot)})
 	h.app = core.NewApp(append(plugins, physics.New(), h.api)...)
 	if err := h.app.Start(); err != nil {
 		return nil, err
 	}
 	return h, nil
+}
+
+// screens serves the screen parameter of viewport.capture, or is nil.
+func screens(o Options, project string) func(context.Context, string, int, int) (*image.RGBA, error) {
+	if o.Screen == nil || project == "" {
+		return nil
+	}
+	return func(ctx context.Context, name string, width, height int) (*image.RGBA, error) {
+		root, err := os.OpenRoot(project)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = root.Close() }()
+		return o.Screen(ctx, root.FS(), name, width, height)
+	}
 }
 
 // run drives frames until ctx ends or the App asks to quit, then shuts

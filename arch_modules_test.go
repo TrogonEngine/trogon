@@ -55,6 +55,7 @@ func architecturePath(p string) string {
 		{"github.com/trogonengine/core/tools/schemagen", "tools/schemagen"},
 		{"github.com/trogonengine/render/tools/gpugen", "tools/gpugen"},
 		{"github.com/trogonengine/playtest/experiment", "editor/experiment"},
+		{"github.com/trogonengine/assets/cmd/assetlink", "cmd/assetlink"},
 		{"github.com/trogonengine/render/cmd/scene2d", "cmd/scene2d"},
 		{"github.com/trogonengine/render/scenerender", "plugins/scenerender"},
 		{"github.com/trogonengine/render/testscene", "testscene"},

@@ -22,6 +22,15 @@ go run ./cmd/window
 
 `-aa=auto`, `off`, `fxaa` or `msaa4x` sets the anti-aliasing of both. The window starts in Auto and headless captures in Off, so reference pictures stay the same. Software rendering has no MSAA. See the [render settings](https://github.com/TrogonEngine/render#anti-aliasing).
 
+To watch a character visit every landmark in a generated world, run the [terrain tour](cmd/internal/tour). The second command replays the same seed without a window and checks that changing the worker count or restoring a checkpoint preserves the final state.
+
+```sh
+go run ./cmd/window -tour -seed 42 -ci
+go test -count=1 -v -run '^TestTour$/^seed_42$' ./cmd/internal/tour
+```
+
+Compare the tick count and hash in both outputs. For this revision, seed 42 finishes at tick 7526 with hash `f84e2f4920783f8c`.
+
 For a full game, clone [Waterworks](https://github.com/TrogonEngine/waterworks) and run `CGO_ENABLED=0 go run ./cmd/editor` there. Press Ctrl+G and choose **Run suite**. On Linux, the [missing fuse demo](https://github.com/TrogonEngine/waterworks/tree/main/examples/pumps) also works without a display.
 
 ## Modules

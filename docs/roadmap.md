@@ -39,6 +39,8 @@ This is a planning queue. A row describes an outcome to verify, including work t
 
 Worlds already generates terrain, roads and interiors as data. M8 puts them in a running game.
 
+M8-01 to M8-05 are in their modules. The exit test is `cmd/internal/tour`, which runs without a window in `go test`. `go run ./cmd/window -tour` shows the same walk, and with `-ci` it prints the state hash to compare.
+
 **Exit test.** One seed gives a world where a character walks from the hub to every landmark. A headless run, a windowed run and a run restored from a checkpoint halfway end with the same state hash.
 
 | Key | Owner | Outcome | Depends on |

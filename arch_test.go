@@ -51,8 +51,11 @@ const (
 // unsafeAllowlist names the packages that may import "unsafe", with the
 // reason. The blueprint names the candidates (core/vec, pak views, GPU
 // buffer casts); a package joins the list when it first needs unsafe, in a
-// reviewed change. No package of the module imports unsafe today.
-var unsafeAllowlist = map[string]string{}
+// reviewed change.
+var unsafeAllowlist = map[string]string{
+	modulePath + "/plugins/window": "wraps texture views and command encoders in gpucontext handles",
+	modulePath + "/editor/studio":  "wraps the viewport texture in a gpucontext handle",
+}
 
 // ffiModules are the modules that call foreign code without cgo: goffi, the
 // FFI layer under gogpu, and purego, the one under oto.
@@ -162,6 +165,10 @@ func TestArchitectureRulesCatchViolations(t *testing.T) {
 		{"GPU feature policy imports types", archPackage{Path: m("internal/gpupolicy"), Imports: []string{"github.com/gogpu/gputypes"}}, ""},
 		{"GPU feature policy imports a plugin", archPackage{Path: m("internal/gpupolicy"), Imports: []string{m("plugins/window")}}, "GPU feature policy may import only"},
 		{"GPU feature policy imports a driver", archPackage{Path: m("internal/gpupolicy"), Imports: []string{"github.com/gogpu/wgpu"}}, "GPU feature policy may import only"},
+		{"editor UI measures shaped text", archPackage{Path: m("plugins/ui"), Imports: []string{m("plugins/text/shape")}}, ""},
+		{"editor UI imports text plugin", archPackage{Path: m("plugins/ui"), Imports: []string{m("plugins/text")}}, "plugins never import other plugins"},
+		{"retarget uses animation types", archPackage{Path: m("plugins/anim/retarget"), Imports: []string{m("plugins/anim")}}, ""},
+		{"retarget imports sibling", archPackage{Path: m("plugins/anim/retarget"), Imports: []string{m("plugins/anim/ik")}}, "plugins never import other plugins"},
 		{"plugin imports contracts", archPackage{Path: m("plugins/render/wgpu"), Imports: []string{m("contracts/gfx"), m("core")}}, ""},
 		{"plugin's external test imports the plugin", archPackage{Path: m("plugins/render"), Imports: []string{m("plugins/render")}}, ""},
 		{"plugin imports own subpackage", archPackage{Path: m("plugins/render/wgpu"), Imports: []string{m("plugins/render/wgpu/shaders")}}, ""},
@@ -301,6 +308,12 @@ func checkArchitecture(pkgs []archPackage) []string {
 			case under(rel, "plugins"):
 				// A package's external tests (package x_test) import x itself,
 				// which counts as its own subtree.
+				// Studio measures shaped text. The retarget helper works on
+				// skeletons and clips defined in its parent package.
+				if rel == "plugins/ui" && imp == modulePath+"/plugins/text/shape" ||
+					rel == "plugins/anim/retarget" && imp == modulePath+"/plugins/anim" {
+					continue
+				}
 				if under(imp, modulePath+"/plugins") && !under(imp, p.Path) {
 					out = append(out, p.Path+": imports "+imp+"; plugins never import other plugins")
 				}
@@ -345,6 +358,8 @@ type listedPackage struct {
 // and files excluded by build tags always follow the regular plugin rules.
 func integrationTestImport(pkg, imp string, external bool) bool {
 	switch pkg {
+	case "github.com/trogonengine/assets/link":
+		return external && imp == "github.com/trogonengine/assets/bake"
 	case "github.com/trogonengine/physics":
 		return external && imp == "github.com/trogonengine/core/world"
 	case "github.com/trogonengine/render/scene2d", "github.com/trogonengine/render/worldui":
@@ -359,6 +374,8 @@ func TestIntegrationTestImports(t *testing.T) {
 		pkg, imp       string
 		external, want bool
 	}{
+		{"assets/link", "assets/bake", true, true},
+		{"assets/link", "assets/bake", false, false},
 		{"physics", "core/world", true, true},
 		{"physics", "core/world", false, false},
 		{"physics", "render", true, false},

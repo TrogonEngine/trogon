@@ -125,3 +125,43 @@ func TestSDKModulesMoveTogether(t *testing.T) {
 		}
 	}
 }
+
+func TestUIFollowsOnlyThePinnedSDKMatrix(t *testing.T) {
+	const matrix = `module github.com/trogonengine/trogon
+require github.com/trogonengine/render v0.2.0
+require github.com/trogonengine/ui v0.3.0 // indirect
+`
+	group := []change{
+		{Path: sdkPath, Old: "v0.1.0", New: "v0.2.0"},
+		{Path: renderPath, Old: "v0.1.0", New: "v0.2.0"},
+		{Path: uiPath, Old: "v0.1.0", New: "v0.3.0"},
+	}
+	for _, tt := range []struct {
+		name    string
+		changes []change
+		mod     string
+		want    bool
+	}{
+		{"aligned", group, matrix, true},
+		{"missing SDK", group[1:], matrix, false},
+		{"unchanged render", []change{group[0], group[2]}, matrix, false},
+		{"cache miss", group, "", false},
+		{"bad manifest", group, "require (", false},
+		{"different module", group, strings.Replace(matrix, sdkPath, "example.com/game", 1), false},
+		{"different renderer", group, strings.Replace(matrix, "v0.2.0", "v0.2.1", 1), false},
+		{"different UI", group, strings.Replace(matrix, "v0.3.0", "v0.3.1", 1), false},
+		{"replacement", group, matrix + "replace github.com/trogonengine/ui => ../ui", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := matchesSDK(tt.changes, func(v string) []byte {
+				if v != "v0.2.0" {
+					t.Fatalf("looked up SDK %s", v)
+				}
+				return []byte(tt.mod)
+			})
+			if got != tt.want {
+				t.Fatalf("matchesSDK = %t, want %t", got, tt.want)
+			}
+		})
+	}
+}
