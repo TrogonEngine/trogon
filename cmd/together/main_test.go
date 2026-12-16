@@ -1,10 +1,12 @@
 package main
 
 import (
+	"math"
 	"net/netip"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trogonengine/trogon/cmd/internal/netcode"
 )
@@ -40,6 +42,31 @@ func TestInvitation(t *testing.T) {
 	} {
 		if got, err := parseInvitation(bad); err == nil {
 			t.Errorf("%s: got %+v", name, got)
+		}
+	}
+}
+
+func TestLinkOptions(t *testing.T) {
+	for _, tt := range []struct {
+		delay time.Duration
+		loss  float64
+		valid bool
+	}{
+		{0, 0, true},
+		{time.Millisecond, 5, true},
+		{0, 100, true},
+		{-time.Millisecond, 0, false},
+		{0, -1, false},
+		{0, 101, false},
+		{0, math.NaN(), false},
+		{0, math.Inf(1), false},
+	} {
+		line, err := withLink(nil, tt.delay, tt.loss)
+		if (err == nil) != tt.valid {
+			t.Errorf("delay %v, loss %v: %v", tt.delay, tt.loss, err)
+		}
+		if err == nil && (line == nil) != (tt.delay == 0 && tt.loss == 0) {
+			t.Errorf("delay %v, loss %v: wrong transport", tt.delay, tt.loss)
 		}
 	}
 }

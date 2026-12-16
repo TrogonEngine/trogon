@@ -33,6 +33,22 @@ Compare the tick count and hash in both outputs. For this revision, seed 42 fini
 
 For a full game, clone [Waterworks](https://github.com/TrogonEngine/waterworks) and run `CGO_ENABLED=0 go run ./cmd/editor` there. Press Ctrl+G and choose **Run suite**. On Linux, the [missing fuse demo](https://github.com/TrogonEngine/waterworks/tree/main/examples/pumps) also works without a display.
 
+### Walk together
+
+Run these commands in two terminals on one machine. In the second terminal, replace `INVITATION` with the value printed after `-join` by the host.
+
+```sh
+# Host
+go run ./cmd/together -host 127.0.0.1:7777
+
+# Guest
+go run ./cmd/together -join INVITATION
+```
+
+Move with W, A, S and D. Turn with the arrow keys or drag the mouse. For a second machine on your LAN, bind the host to its LAN address. A wildcard such as `:7777` puts the loopback address in the invitation unless you set `-address` to the host's reachable address and port. Keep each invitation private. It includes the player's key and lets that player reconnect.
+
+For a replay check, add `-headless -ticks 3600` to both commands. The players walk automatically and print the state hash at tick 3600. The hashes should match. Use a multiple of four for `-ticks`.
+
 ## Modules
 
 Each module has its own repository, version and tests. A game imports the ones it needs.
