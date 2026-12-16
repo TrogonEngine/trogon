@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -42,5 +45,42 @@ func TestCopyTree(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dst, name)); err != nil {
 			t.Errorf("the copy has no %s: %v", name, err)
 		}
+	}
+}
+
+func TestCheckGPUPatches(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("patchstatus requires bash")
+	}
+	dir := t.TempDir()
+	write := func(path, data string) {
+		t.Helper()
+		path = filepath.Join(dir, path)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const mod = "module example.com/game\n\ngo 1.25\n"
+	write("gpu/go.mod", "module github.com/trogonengine/gpu\n\ngo 1.25\n")
+	write("go.mod", mod+"require github.com/trogonengine/gpu v0.2.3\nreplace github.com/trogonengine/gpu => ./gpu\n")
+	write("tools/forks/patchstatus.sh", "echo \"$1 $2\" && test -f \"$3\"\n")
+	write("tools/forks/wgpu/patches/metal.patch", "")
+	env := []string{"GOWORK=off", "GOPROXY=off"}
+	var out bytes.Buffer
+	r := report{w: &out}
+	r.checkGPUPatches(dir, env)
+	if r.steps != 1 || r.failed != 0 || !strings.Contains(out.String(), "github.com/trogonengine/gpu v0.2.3") {
+		t.Fatalf("expected one check against the selected GPU fork, got %q", out.String())
+	}
+
+	write("go.mod", mod)
+	out.Reset()
+	r = report{w: &out}
+	r.checkGPUPatches(dir, env)
+	if r.steps != 1 || r.failed != 1 || !strings.Contains(out.String(), "resolve github.com/trogonengine/gpu") {
+		t.Fatalf("expected a visible failure for a missing fork, got %q", out.String())
 	}
 }

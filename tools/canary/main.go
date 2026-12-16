@@ -18,8 +18,7 @@
 // With -go it runs every step with that toolchain through GOTOOLCHAIN, for
 // example -go go1.28rc1.
 //
-// Hosted CI was removed, so nothing schedules it: run it by hand once a
-// week, from anywhere in the repository:
+// Run it by hand from anywhere in the repository.
 //
 //	go run ./tools/canary                      # newest releases
 //	go run ./tools/canary -at commit           # newest commits
@@ -122,13 +121,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "  moved", line)
 	}
 
-	if patches, _ := filepath.Glob(filepath.Join(work, "tools/forks/wgpu/patches/*.patch")); len(patches) > 0 {
-		ver, err := output(work, env, "go", "list", "-m", "-f", "{{.Version}}", "github.com/gogpu/wgpu")
-		if err == nil {
-			r.step("fork patches still needed?", work, env, "bash",
-				append([]string{"tools/forks/patchstatus.sh", "github.com/gogpu/wgpu", strings.TrimSpace(ver)}, patches...)...)
-		}
-	}
+	r.checkGPUPatches(work, env)
 
 	for _, t := range targets {
 		goos, goarch, _ := strings.Cut(t, "/")
@@ -262,4 +255,30 @@ func head(s string, lines int) string {
 
 func indent(s string) string {
 	return "      " + strings.ReplaceAll(s, "\n", "\n      ")
+}
+
+// checkGPUPatches uses the selected fork version. The patch directory still
+// bears the upstream name, which no longer appears in the module graph.
+func (r *report) checkGPUPatches(work string, env []string) {
+	const gpu = "github.com/trogonengine/gpu"
+	patches, err := filepath.Glob(filepath.Join(work, "tools/forks/wgpu/patches/*.patch"))
+	if err != nil {
+		r.fail("list GPU patches", err.Error())
+		return
+	}
+	if len(patches) == 0 {
+		return
+	}
+	version, err := output(work, env, "go", "list", "-m", "-f", "{{.Version}}", gpu)
+	if err != nil {
+		r.fail("resolve "+gpu, err.Error())
+		return
+	}
+	version = strings.TrimSpace(version)
+	if version == "" {
+		r.fail("resolve "+gpu, "no version selected")
+		return
+	}
+	r.step("fork patches still needed?", work, env, "bash",
+		append([]string{"tools/forks/patchstatus.sh", gpu, version}, patches...)...)
 }
