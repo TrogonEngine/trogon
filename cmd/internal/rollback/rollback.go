@@ -302,7 +302,7 @@ func (s *Session) Step(ticks core.Ticks, local []byte) (tick uint64, ok bool, er
 	} else if e := s.at(s.cfg.Local, tick); tick > s.known[s.cfg.Local] {
 		e.tick, e.has, e.cmd = tick, true, append(e.cmd[:0], local...)
 	}
-	return tick, true, s.simulate(ticks, now + 1)
+	return tick, true, s.simulate(ticks, now+1)
 }
 
 // Follow simulates at most max confirmed ticks, for a guest that is behind.

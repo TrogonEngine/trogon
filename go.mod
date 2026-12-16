@@ -18,7 +18,7 @@ require (
 	github.com/trogonengine/physics v0.1.0-alpha.4.0.20261216125131-e5721a9dcb80
 	github.com/trogonengine/playtest v0.1.0-alpha.2
 	github.com/trogonengine/procedural v0.1.0-alpha.2
-	github.com/trogonengine/render v0.1.0-alpha.7.0.20261216123811-a6085dbb5569
+	github.com/trogonengine/render v0.1.0-alpha.7.0.20261216131350-bb7ba32a9ec0
 	github.com/trogonengine/text v0.1.0-alpha.7
 	github.com/trogonengine/worlds v0.1.0-alpha.4.0.20261216125137-47b68a40aec8
 	golang.org/x/sys v0.47.0

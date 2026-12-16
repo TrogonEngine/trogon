@@ -54,6 +54,9 @@ type Config struct {
 	// CatchUp is how many ticks a guest that is behind simulates for each one
 	// that is due. 0 is 60.
 	CatchUp int
+	// OnHash, if not nil, is called with the state hashes of confirmed ticks,
+	// in order.
+	OnHash func(rollback.Hash)
 }
 
 const (
@@ -473,6 +476,9 @@ func (g *Game) compare() error {
 		}
 	}
 	for h, ok := s.NextHash(); ok; h, ok = s.NextHash() {
+		if g.cfg.OnHash != nil {
+			g.cfg.OnHash(h)
+		}
 		if !g.host() {
 			if g.welcomed && h.Tick > g.backlog {
 				_ = g.peer.SendHash(h.Tick, h.Hash) // a full window skips some

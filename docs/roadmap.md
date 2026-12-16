@@ -78,10 +78,12 @@ Every peer runs the same simulation and sends only its commands. This needs the 
 | M10-01 | [trogon](https://github.com/TrogonEngine/trogon/issues) | **Prove equal results across architectures.** One recorded session gives the same hash at every tick on amd64 and arm64, or the report names the first tick and component that differ. | — |
 | M10-02 | `netcode` | **Carry commands over a bad link.** Packets are authenticated and encrypted, in pure Go. Tests inject delay, loss, reordering and duplicates from a seed. Malformed packets cannot crash a peer or make it allocate without bound. | — |
 | M10-03 | `netcode` | **Hide the delay.** A peer predicts, then rolls back to a checkpoint and simulates again when a late command disagrees. Record how many ticks fit in one frame. | M10-01, M10-02 |
-| M10-04 | `netcode` | **Join, leave and come back.** A late peer receives a checkpoint and catches up. Peers that drift apart say so, with the first tick that differs. | M10-03 |
+| M10-04 | `netcode` | **Join, leave and come back.** A late peer receives the commands it lacks and catches up. Peers that drift apart say so, with the first tick that differs. | M10-03 |
 | M10-05 | [trogon](https://github.com/TrogonEngine/trogon/issues) | **Pass the exit test in the SDK.** | M8-06, M10-04 |
 
-**So far.** M10-02 is in `cmd/internal/netcode`. For M10-01, `core/exact/exacttest` compiles simulation packages for arm64 and finds arithmetic that would differ there. It still needs a recorded session that runs on both.
+**So far.** M10-02 to M10-04 are in `cmd/internal/netcode`, `rollback` and `online`. `go run ./cmd/together` plays them in the M8 world, and `cmd/internal/together` is the exit test with two players in one process. It passes, also between two amd64 builds of which only one fuses multiplications and additions, as arm64 does. On a Core i7-12700, taking a prediction back costs 3.5 ms for 8 ticks and 11 ms for 33, the most a guest is ever ahead, so both fit in a frame of 16.7 ms.
+
+What is missing is a run on arm64, which needs such a machine in CI. `core/exact/exacttest` compiles the simulation packages for arm64 and finds arithmetic that would differ there. Corrections of other players are not smoothed yet: where a prediction was wrong, they jump.
 
 `netcode` starts inside an SDK sample. It gets a repository when the [repository map](repositories.md) says it should.
 
