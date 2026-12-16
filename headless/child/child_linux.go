@@ -129,7 +129,13 @@ func classify(ws syscall.WaitStatus, killed Reason, cpu time.Duration, l Limits)
 // limit applies the kernel-enforced limits to the started child.
 func limit(pid int, l Limits) error {
 	if l.Nice != 0 {
-		if err := syscall.Setpriority(syscall.PRIO_PROCESS, pid, l.Nice); err != nil && !errors.Is(err, syscall.ESRCH) {
+		// Niceness belongs to each thread on Linux, and PRIO_PROCESS only
+		// changes the thread whose ID is pid. A child is already running
+		// when this is called, so threads it has started (a Go program's
+		// runtime threads, a compiler's workers) would keep niceness 0.
+		// The child leads its own process group, and PRIO_PGRP changes
+		// every thread of every process in it.
+		if err := syscall.Setpriority(syscall.PRIO_PGRP, pid, l.Nice); err != nil && !errors.Is(err, syscall.ESRCH) {
 			return err
 		}
 	}
