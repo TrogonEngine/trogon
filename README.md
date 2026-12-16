@@ -53,6 +53,8 @@ go run ./cmd/together -join INVITATION
 
 Move with W, A, S and D. Turn with the arrow keys or drag the mouse. For a second machine on your LAN, bind the host to its LAN address. A wildcard such as `:7777` puts the loopback address in the invitation unless you set `-address` to the host's reachable address and port. Keep each invitation private. It includes the player's key and lets that player reconnect.
 
+When late input corrects another player's position, the game displays the correction over 100 ms. Joins and jumps over 3 m take effect immediately. The simulation, camera and local controls use the current position throughout.
+
 For a replay check, add `-headless -ticks 3600` to both commands. The players walk automatically and print the state hash at tick 3600. The hashes should match. Use a multiple of four for `-ticks`.
 
 ## Modules
