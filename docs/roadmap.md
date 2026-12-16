@@ -87,14 +87,7 @@ Every peer runs the same simulation and sends only its commands. This needs the 
 
 **So far.** M10-02 to M10-04 are in `cmd/internal/netcode`, `rollback` and `online`. The [two-player example](../README.md#walk-together) runs them in the M8 world, and `cmd/internal/together` is the exit test with two players in one process. It passes, also between two amd64 builds of which only one fuses multiplications and additions, as arm64 does. On a Core i7-12700, taking a prediction back costs 3.5 ms for 8 ticks and 11 ms for 33, the most a guest is ever ahead, so both fit in a frame of 16.7 ms.
 
-For M10-01, [SDK CI](../.github/workflows/ci.yml) runs `TestRecorded` on amd64 and native arm64. Each run compares all 1,200 ticks with the same checked-in recording and reports the first tick and component that differ. `TestTogether` disconnects and rejoins a guest under packet loss on each architecture. Each run simulates both peers on one machine. A live session between two different architectures remains a separate check.
-
-To repeat both tests from the SDK root, run the following on each machine.
-
-```sh
-go env GOHOSTARCH
-GOWORK=off CGO_ENABLED=0 go test -mod=readonly -count=1 -v -run '^Test(Recorded|Together)$' ./cmd/internal/together
-```
+For M10-01, the same package replays a recorded session of 1200 ticks and compares every one. Where a processor gives another state, it names the first tick and component. What is missing is that run on arm64, which needs such a machine in CI. Until then `core/exact/exacttest` compiles the simulation packages for arm64 and finds arithmetic that would differ there. Corrections of other players are not smoothed yet: where a prediction was wrong, they jump.
 
 `netcode` starts inside an SDK sample. It gets a repository when the [repository map](repositories.md) says it should.
 
