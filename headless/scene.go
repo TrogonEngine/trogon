@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"io/fs"
 	"log/slog"
 	"runtime/pprof"
 	"slices"
@@ -33,6 +34,11 @@ type Options struct {
 	// host's viewport.describe (agentapi.Config.LocalBounds). Where it
 	// answers ok false, the entity's mesh bounds are used.
 	LocalBounds func(s world.Store, e world.Entity) (lo, hi [3]float32, ok bool)
+	// Screen, if set, draws the project's UI screen files over the agent
+	// host's captures (agentapi.Config.Screen): the file name of project,
+	// which is the tree of -agent-asset-root and follows no link out of it.
+	// Without that flag the host draws no screens.
+	Screen func(ctx context.Context, project fs.FS, name string, width, height int) (*image.RGBA, error)
 	// ScenarioDir and RunScenario, if both set, serve the agent host's
 	// test.run and test.save (agentapi.Config.Scenarios).
 	ScenarioDir string
