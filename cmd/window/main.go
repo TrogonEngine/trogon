@@ -8,6 +8,11 @@
 //	window              run until the window is closed
 //	window -walk        play: walk a character round the scene (see
 //	                    cmd/internal/walk for the controls)
+//	window -tour        watch a character walk over generated terrain from
+//	                    the hub of the roads to every landmark (see
+//	                    cmd/internal/tour); -seed picks the world. With -ci
+//	                    it quits at the last one and prints the state hash,
+//	                    the same as that of every other run of the seed
 //	window -seconds 10  quit after 10 seconds
 //	window -ci          run a scripted check and print evidence: resize,
 //	                    a renderer rebuild, minimize and restore, then quit
@@ -42,8 +47,10 @@ import (
 	"github.com/trogonengine/render/testscene"
 	"github.com/trogonengine/render/wgpu"
 	"github.com/trogonengine/render/window"
+	"github.com/trogonengine/trogon/cmd/internal/tour"
 	"github.com/trogonengine/trogon/cmd/internal/walk"
 	"github.com/trogonengine/trogon/internal/renderflags"
+	"github.com/trogonengine/worlds/terrain"
 )
 
 // gogpu runs its loop on the main OS thread; macOS requires it.
@@ -55,6 +62,8 @@ func main() {
 	seconds := flag.Float64("seconds", 0, "quit after this many seconds (0: run until closed)")
 	ci := flag.Bool("ci", false, "run the scripted check and print evidence")
 	play := flag.Bool("walk", false, "walk a character round the scene: WASD, Space, Shift, mouse")
+	walkTour := flag.Bool("tour", false, "watch a character walk over generated terrain to every landmark")
+	seed := flag.Uint64("seed", 42, "the world of -tour")
 	width := flag.Int("width", 960, "window width in logical units")
 	height := flag.Int("height", 540, "window height in logical units")
 	verbose := flag.Bool("v", false, "log at debug level")
@@ -76,9 +85,16 @@ func main() {
 		fmt.Println("window: -walk and -ci do not go together")
 		os.Exit(2)
 	}
+	if *play && *walkTour {
+		fmt.Println("window: -walk and -tour do not go together")
+		os.Exit(2)
+	}
 	title := "god3"
 	if *play {
 		title = "god3: walk (WASD, Space, Shift, drag to look, R to restart)"
+	}
+	if *walkTour {
+		title = fmt.Sprintf("god3: tour of seed %d", *seed)
 	}
 	wc := window.Config{Title: title, Width: *width, Height: *height, Logger: log, NoVSync: *noVSync, MaxFPS: *maxFPS}
 	if *block != "" {
@@ -97,20 +113,33 @@ func main() {
 	// present that never returns) is a stall worth a report.
 	dg := diag.New(diag.Config{StallLimit: 2 * time.Second})
 	var sc *scene
+	var trip *tour.Plugin
+	var app *core.App
 	plugins := []core.Plugin{win, wgpu.NewPlugin(wgpu.Config{}), rp, worldplugin.New(),
 		assets.NewPlugin(assets.Config{Source: src, Log: log}), dg}
-	if *play {
+	switch {
+	case *play:
 		plugins = append(plugins, scenerender.New(scenerender.Config{Surface: true, World: walk.WorldName, Log: log}),
 			physics.New(), walk.New(), prewarm{})
-	} else {
+	case *walkTour:
+		trip = tour.New(tour.Config{Seed: *seed, Done: func(core.StateHashRecord) {
+			if *ci {
+				app.RequestQuit()
+			}
+		}})
+		plugins = append(plugins, scenerender.New(scenerender.Config{Surface: true, World: tour.WorldName, Log: log}),
+			physics.New(), terrain.New(tour.Terrain()), trip, prewarm{})
+	default:
 		sc = newScene(win, rp, *ci)
 		plugins = append(plugins, scenerender.New(scenerender.Config{Surface: true, Log: log}), sc)
 	}
-	app := core.NewApp(plugins...)
+	app = core.NewApp(plugins...)
 
 	limit := time.Duration(*seconds * float64(time.Second))
 	if *ci && limit == 0 {
-		limit = 20 * time.Second
+		if limit = 20 * time.Second; *walkTour {
+			limit = 5 * time.Minute
+		}
 	}
 	if limit > 0 {
 		time.AfterFunc(limit, app.RequestQuit)
@@ -173,6 +202,17 @@ func main() {
 			}
 		}
 		os.Exit(1)
+	}
+	if trip != nil {
+		r, ok := trip.Result()
+		if ok {
+			fmt.Printf("window: tour of seed %d: %d landmarks in %d ticks, state hash %016x\n", *seed, len(trip.Landmarks()), r.Tick, r.Hash)
+		}
+		if *ci && !ok {
+			fmt.Println("window-ci: FAIL: the tour did not end")
+			os.Exit(1)
+		}
+		return
 	}
 	if *ci {
 		if !sc.report() {
