@@ -22,6 +22,8 @@ import (
 	"github.com/trogonengine/core/contracts/physics"
 	"github.com/trogonengine/core/contracts/world"
 	"github.com/trogonengine/core/exact"
+	"github.com/trogonengine/render"
+	"github.com/trogonengine/render/scenerender"
 	"github.com/trogonengine/trogon/cmd/internal/netcode"
 	"github.com/trogonengine/trogon/cmd/internal/online"
 	"github.com/trogonengine/trogon/cmd/internal/rollback"
@@ -85,6 +87,9 @@ type Plugin struct {
 	app   *core.App
 	w     *core.World
 	route []tour.Waypoint
+
+	local int
+	views [MaxPlayers]presentation // corrections stay local to this machine
 }
 
 // Game is the part of this machine in the game, a resource of the world. Its
@@ -151,7 +156,7 @@ func (p *Plugin) Build(app *core.App) error {
 	}); err != nil {
 		return err
 	}
-	return systems.AddSystem(core.FixedUpdate, world.System{
+	if err := systems.AddSystem(core.FixedUpdate, world.System{
 		Decl: core.System{
 			Name:   "example.together.pose",
 			After:  []string{physics.SystemStep},
@@ -159,6 +164,15 @@ func (p *Plugin) Build(app *core.App) error {
 			Writes: core.Types(core.T[world.Transform](), core.T[world.GlobalTransform]()),
 		},
 		Run: p.pose,
+	}); err != nil {
+		return err
+	}
+	return app.AddSystem(core.PostUpdate, core.System{
+		Name:      "example.together.smooth",
+		After:     []string{scenerender.SystemExtract},
+		Before:    []string{terrain.SystemDraw, render.SystemPublish},
+		WritesRes: core.Types(core.T[*gfx.Packets]()),
+		Run:       p.smooth,
 	})
 }
 
@@ -199,10 +213,12 @@ func (p *Plugin) Init(app *core.App) error {
 		y, _ := m.Height(x, z)
 		feet, hue := mgl32.Vec3{x, y, z}, float32(i)/float32(p.cfg.Players)
 		color := mgl32.Vec4{1 - float32(0.9*hue), 0.5 - float32(0.2*hue), 0.1 + float32(0.9*hue), 1}
-		if err := Person(i).Spawn(s, feet, feet.Add(mgl32.Vec3{0, 3, 6}), color); err != nil {
+		p.views[i].person = Person(i)
+		if err := p.views[i].person.Spawn(s, feet, feet.Add(mgl32.Vec3{0, 3, 6}), color); err != nil {
 			return err
 		}
 	}
+	app.MustResource[*gfx.Packets]().AddChangeSource(p.smoothing)
 	return tour.Daylight(s, id(0, 5))
 }
 
@@ -245,8 +261,15 @@ func (p *Plugin) pose(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		return
 	}
 	local, global := world.Write[world.Transform](ctx, s), world.Write[world.GlobalTransform](ctx, s)
+	game, joined := p.Game()
 	for i := range p.cfg.Players {
-		Person(i).Pose(w, s, local, global, st.yaw[i])
+		v := &p.views[i]
+		v.person.Pose(w, s, local, global, st.yaw[i])
+		if joined && i != p.local {
+			if body, ok := s.Lookup(v.person.Body); ok {
+				v.observe(ctx.Time().Tick, local.Get(body).Position, len(game.Session.Command(i)) > 0)
+			}
+		}
 	}
 }
 
@@ -279,6 +302,7 @@ func (p *Plugin) Join(seat Seat) error {
 	if err != nil {
 		return err
 	}
+	p.local = seat.Local
 	*p.w.MustResource[*Game]() = Game{g, s}
 	return p.app.SetTickDriver(g.Driver(seat.Now, func() []byte { return seat.Command().Append(nil) }))
 }
