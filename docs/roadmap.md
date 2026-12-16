@@ -69,7 +69,9 @@ Characters assembles people and samples their faces, and the renderer blends mor
 
 **So far.** The exit test is `cmd/internal/crowd`, which runs without a window in `go test`. `go run ./cmd/window -crowd` shows it, with sound, and with `-ci` it prints the state hash to compare. A hundred people of eight looks walk between places on the roads of the M8 world, and after ten seconds one stops, turns to the camera and says a line. Bodies, faces, steps and the voice are made in Go when it starts. The sound follows the simulation and bends its speed by up to 3% to stay with it: in uneven frames the lips are 20 ms from it. On an RTX 3070 Ti a frame of 1920 by 1080 with one tick takes 4.1 ms, the slowest of a hundred 5.4 ms, and 380 MiB on the GPU. That was measured before the trees got trunks and crowns, and has to be measured again.
 
-What is missing is a person who reviews the faces, the walk and the changes of detail, and somebody who listens on real speakers. The voice has the syllables of a sentence but is hard to understand. Where a road is crowded, somebody is held up for up to two seconds before turning back, and passers-by walk through the edge of the close-up. Nobody falls on the roads, but a test lets one of the same people be hit, lie still and stand up again.
+During the close-up, walkers leave space between the camera and the speaker. `TestCloseUp` checks the 16:9 foreground on every speaking tick for seeds 1, 7 and 42. Reserving this area changes crowd state hashes once the camera position is chosen.
+
+Review faces, movement and detail transitions on screen, then listen to the voice on speakers. The words can be hard to understand. Neighbors' arms can overlap, and shadows disappear beyond about 44 m. Crowded roads can delay a walker for up to two seconds before they turn back. A separate test covers falling and standing up again.
 
 ## Later · M10 · Play it together
 
