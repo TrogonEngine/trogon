@@ -1,13 +1,8 @@
 # Agent guards: the game/ import allowlist and guarded paths
 
-The [Waterworks import test](https://github.com/TrogonEngine/waterworks/blob/main/arch_game_imports_test.go)
-checks gameplay imports. The SDK's [guarded paths](../tools/guardcheck/guarded-paths.txt)
-apply across repositories.
-
-Two checks keep agent-written code inside its lane:
-
-1. An import allowlist lint rejects a disallowed import in a `game/` package.
-2. A guard check, run in CI and by the merge queue, refuses agent commits that change
+1. The [Waterworks import test](https://github.com/TrogonEngine/waterworks/blob/main/arch_game_imports_test.go)
+   rejects imports outside the allowlist in a `game/` package.
+2. CI and the merge queue run [guardcheck](../tools/guardcheck) to reject agent commits that change
    `tools/`, CI configuration, lint allowlists or the architecture tests,
    unless the owner approves them.
 
@@ -15,16 +10,14 @@ Both assume agents are cooperative but make mistakes. **Neither is a security
 boundary.** `os.StartProcess`, `go:linkname`, assembly, build scripts and test
 code all get around an import list, and an agent can write any git identity
 it likes. To run an agent you do not trust, put its whole engine instance in an
-OS sandbox with no network and access to the project only (blueprint §10,
-"Threat model").
+OS sandbox with no network and access to the project only.
 
 ## The game/ import allowlist
 
-`waterworks/arch_game_imports_test.go`, beside the other architecture tests.
-From the directory containing the Waterworks checkout, run
+Run the architecture tests from the parent of the Waterworks checkout.
 
 ```sh
-GOWORK=off go -C waterworks test -run '^TestGameImport' .
+GOWORK=off CGO_ENABLED=0 go -C waterworks test -run '^TestGameImport' .
 ```
 
 It parses every Go file under `game/`, including test files and files behind
@@ -62,11 +55,16 @@ make the change or approve it.
 
 ### Agent identity
 
-Every agent commits with its own identity. In each agent worktree, set:
+Every agent commits with its own identity. Set it in a shell dedicated to the
+agent so the owner's other worktrees keep their usual Git settings. Replace
+`7` with the agent's ID.
 
 ```sh
-git config user.email agent-<id>@waterworks.invalid
-git config user.name  "agent <id>"
+agent_id=7
+export GIT_AUTHOR_EMAIL="agent-${agent_id}@waterworks.invalid"
+export GIT_AUTHOR_NAME="agent ${agent_id}"
+export GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME"
 ```
 
 Also end each commit message with an `Agent-Id: <id>` trailer. A commit
@@ -78,8 +76,8 @@ as the agent's.
 
 ### The guard list
 
-`trogon/tools/guardcheck/guarded-paths.txt` is the only list, and it applies
-to every repository. It names:
+The [guard list](../tools/guardcheck/guarded-paths.txt) applies to every
+repository that runs the check. It covers the following paths.
 
 - `tools/`
 - `.github/` and other CI configuration
@@ -136,15 +134,17 @@ for one hash leaves later edits subject to the same review.
 
 ### In CI
 
-Every pull request and every push to `main` runs the `guard` job:
-`.github/actions/guard` (`guard.sh`) builds guardcheck from trogon's `main`
-branch, never from the revision under test, and runs it over the commits
-the pull request proposes (`base..head`) or the push adds
-(`before..after`). A refused change fails the job until the owner approves it
-with a trailer (below) or the agent takes the change back. Trogon's CI runs it, and so does the reusable
-module workflow (`.github/workflows/module.yml`) for every module that
-calls it at a revision with the job; Waterworks runs it in its own CI.
-`python3 -m unittest discover -s .github/actions/guard` tests the script.
+The [SDK workflow](../.github/workflows/ci.yml) runs the `guard` job on public
+pull requests and pushes to `main`. The [guard action](../.github/actions/guard/guard.sh)
+builds guardcheck from trogon's `main` branch. It checks the commits a pull
+request proposes (`base..head`) or a push adds (`before..after`). A refused
+change fails the job until the owner approves it with a trailer or the agent
+takes it back.
+
+Waterworks runs the check in [its own CI](https://github.com/TrogonEngine/waterworks/blob/main/.github/workflows/ci.yml).
+Other modules need a revision of the [reusable workflow](../.github/workflows/module.yml)
+that includes the job. From the SDK root, run
+`python3 -B -m unittest discover -s .github/actions/guard` to test the script.
 
 ### In a merge queue
 
