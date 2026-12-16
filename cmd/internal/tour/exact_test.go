@@ -7,4 +7,7 @@ import (
 )
 
 // The tour ends with the same state hash on every processor.
-func TestSameOnEveryProcessor(t *testing.T) { exacttest.Check(t, []string{"."}) }
+func TestSameOnEveryProcessor(t *testing.T) {
+	// The tree is only drawn.
+	exacttest.Check(t, []string{"."}, "github.com/trogonengine/trogon/cmd/internal/tour.tree")
+}

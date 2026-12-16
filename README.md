@@ -29,7 +29,13 @@ go run ./cmd/window -tour -seed 42 -ci
 go test -count=1 -v -run '^TestTour$/^seed_42$' ./cmd/internal/tour
 ```
 
-Compare the tick count and hash in both outputs. For this revision, seed 42 finishes at tick 7526 with hash `f84e2f4920783f8c`.
+Compare the tick count and hash in both outputs. For this revision, seed 42 finishes at tick 7526 with hash `2c164e4b29a13ce0`.
+
+To see a hundred people on the roads of the same world, one of whom stops and speaks in a close-up, run the [crowd](cmd/internal/crowd):
+
+```sh
+go run ./cmd/window -crowd
+```
 
 For a full game, clone [Waterworks](https://github.com/TrogonEngine/waterworks) and run `CGO_ENABLED=0 go run ./cmd/editor` there. Press Ctrl+G and choose **Run suite**. On Linux, the [missing fuse demo](https://github.com/TrogonEngine/waterworks/tree/main/examples/pumps) also works without a display.
 
