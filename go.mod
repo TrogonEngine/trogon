@@ -9,6 +9,7 @@ require (
 	github.com/trogonengine/agents v0.1.0-alpha.6.0.20261216115334-dd21b1c6759b
 	github.com/trogonengine/animation v0.1.0-alpha.2.0.20261216123349-02ef44732b67
 	github.com/trogonengine/assets v0.1.0-alpha.4.0.20261216114718-b7ca8b5510f9
+	github.com/trogonengine/characters v0.1.0-alpha.4.0.20261216124016-8b5d516da78c
 	github.com/trogonengine/core v0.1.0-alpha.4.0.20261216131011-13a8b1a1b047
 	github.com/trogonengine/diagnostics v0.1.0-alpha.2.0.20261216115412-5e9e6620761e
 	github.com/trogonengine/editor v0.1.0-alpha.5.0.20261216122153-dc26321be3cf
@@ -38,7 +39,6 @@ require (
 	github.com/trogonengine/audio v0.1.1-0.20261215015809-de044d08afac // indirect
 	github.com/trogonengine/audio3d v0.0.0-20261212181327-a01e734bf0cc // indirect
 	github.com/trogonengine/canvas v0.1.0-alpha.1.0.20261215163708-199d1b9a6aa6 // indirect
-	github.com/trogonengine/characters v0.1.0-alpha.3 // indirect
 	github.com/trogonengine/goffi v0.6.9-0.20261216030932-c763cf27edd2 // indirect
 	github.com/trogonengine/gpu v0.0.0-20261216011559-cb526fb349e3 // indirect
 	github.com/trogonengine/platform v0.56.1-0.20261216115945-fbe4ac4a9646 // indirect

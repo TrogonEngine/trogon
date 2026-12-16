@@ -1,0 +1,125 @@
+package crowd
+
+import (
+	"fmt"
+	"math/rand/v2"
+
+	nav "github.com/trogonengine/navigation"
+	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/worlds"
+)
+
+// maxStep is the step between neighbouring cells in centimetres that roads
+// are made with.
+const maxStep = 40
+
+// places is where people walk: the roads of a world as a grid, and the spots
+// around its landmarks that they go to. Nothing changes it.
+type places struct {
+	grid  nav.Grid
+	minX  float64 // of the region: a cell is at its place in the grid plus this
+	minZ  float64
+	spots [][]nav.Cell // by landmark
+	road  []nav.Cell   // in the middle of the roads
+	trees []nav.Point
+}
+
+func newPlaces(roads *worlds.Network) (*places, error) {
+	r := roads.Region
+	t := nav.Terrain{Width: int(r.MaxX - r.MinX), Height: int(r.MaxZ - r.MinZ), MaxStep: maxStep}
+	for z := r.MinZ; z < r.MaxZ; z++ {
+		for x := r.MinX; x < r.MaxX; x++ {
+			c := procedural.Cell{X: x, Z: z}
+			h, _, _ := roads.Ground(c)
+			t.Elevation = append(t.Elevation, h)
+			t.Solid = append(t.Solid, !roads.Reserved(c))
+			t.Keep = append(t.Keep, roads.Road(c))
+		}
+	}
+	p := &places{minX: float64(r.MinX), minZ: float64(r.MinZ)}
+	cell := func(c procedural.Cell) nav.Cell { return nav.Cell{X: int(c.X - r.MinX), Z: int(c.Z - r.MinZ)} }
+	for _, tree := range roads.Props {
+		c := cell(procedural.Cell{X: tree.X, Z: tree.Z})
+		t.Solid[c.Z*t.Width+c.X] = true
+		p.trees = append(p.trees, c.Center())
+	}
+	var err error
+	if p.grid, err = nav.BakeTerrain(t); err != nil {
+		return nil, err
+	}
+	seen := map[nav.Cell]bool{}
+	for _, road := range roads.Roads {
+		for _, c := range road.Cells {
+			if at := cell(c); !seen[at] && p.grid.Open(at) {
+				seen[at] = true
+				p.road = append(p.road, at)
+			}
+		}
+	}
+	for _, l := range roads.Landmarks {
+		const around = 3
+		at := cell(l.Cell)
+		var spots []nav.Cell
+		for z := -around; z <= around; z++ {
+			for x := -around; x <= around; x++ {
+				c := nav.Cell{X: at.X + x, Z: at.Z + z}
+				if x*x+z*z <= around*around && p.grid.Open(c) && !p.grid.Find(at, c).Partial {
+					spots = append(spots, c)
+				}
+			}
+		}
+		if len(spots) == 0 {
+			return nil, fmt.Errorf("nowhere to stand at %s", l.Name)
+		}
+		p.spots = append(p.spots, spots)
+	}
+	return p, nil
+}
+
+// world is the place of a point of the grid, in metres.
+func (p *places) world(at nav.Point) (x, z float32) {
+	return float32(at.X + p.minX), float32(at.Z + p.minZ)
+}
+
+// trail is the way from a point to a spot at another landmark, drawn from
+// what dice give.
+func (p *places) trail(from nav.Point, dice *rand.Rand) (nav.Trail, error) {
+	var err error
+	for range 8 {
+		spots := p.spots[dice.IntN(len(p.spots))]
+		to := spots[dice.IntN(len(spots))]
+		if away(from, to.Center()) < 12 {
+			continue // it is there already
+		}
+		path := p.grid.Find(from.Cell(), to)
+		if path.Partial {
+			err = fmt.Errorf("no way from %v to %v: %s", from.Cell(), to, path.Failure.Reason)
+			continue
+		}
+		t, e := p.grid.Smooth(path, nav.Profile{}, from, to.Center())
+		if err = e; err == nil {
+			return t, nil
+		}
+	}
+	return nav.Trail{}, err
+}
+
+// starts are n places on the roads, apart from each other.
+func (p *places) starts(n int, dice *rand.Rand) ([]nav.Point, error) {
+	var out []nav.Point
+	for _, gap := range []float64{1.4, .9} {
+	next:
+		for _, i := range dice.Perm(len(p.road)) {
+			at := p.road[i].Center()
+			for _, o := range out {
+				if away(at, o) < gap {
+					continue next
+				}
+			}
+			if out = append(out, at); len(out) == n {
+				return out, nil
+			}
+		}
+	}
+	return nil, fmt.Errorf("the roads hold %d of %d people", len(out), n)
+}
