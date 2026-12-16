@@ -12,10 +12,10 @@ Use functional names for the modules. The product name identifies what developer
 | Trogon Worlds | Generate terrain and placement data | [worlds](https://github.com/TrogonEngine/worlds) |
 | Trogon Game UI | Lay out screens and route player input | [gameui](https://github.com/TrogonEngine/gameui) |
 | Trogon Characters | Assemble characters and play facial tracks | [characters](https://github.com/TrogonEngine/characters) |
-| Trogon Studio | Edit scenes and projects | `editor` |
-| Trogon Physics | Simulate movement and collisions | `physics` |
-| Trogon Render | Render scenes | `render` |
-| Trogon Agents | Connect assistants to projects | `agents` |
+| Trogon Studio | Edit scenes and projects | [editor](https://github.com/TrogonEngine/editor) |
+| Trogon Physics | Simulate movement and collisions | [physics](https://github.com/TrogonEngine/physics) |
+| Trogon Render | Render scenes | [render](https://github.com/TrogonEngine/render) |
+| Trogon Agents | Connect assistants to projects | [agents](https://github.com/TrogonEngine/agents) |
 
 Waterworks remains a playable example. Its scenarios exercise the engine from a consumer project.
 
@@ -38,12 +38,12 @@ Waterworks remains a playable example. Its scenarios exercise the engine from a 
 | [editor](https://github.com/TrogonEngine/editor) | Generic authoring, document recovery, inspectors, browser, reusable UI and minimal project | Reference-game level tools live in Waterworks |
 | [playtest](https://github.com/TrogonEngine/playtest) | Deterministic reports, sweeps, comparisons and fault checks | Project actions and assertions stay in their adapter |
 | [agents](https://github.com/TrogonEngine/agents) | Provider adapters, proposals, optional agent API and MCP bridge | User approval and edit previews live in the host editor |
-| [procedural](https://github.com/TrogonEngine/procedural) | Deterministic scalar graph compilation, global sampling and region traversal | Terrain rules belong in Worlds |
-| [worlds](https://github.com/TrogonEngine/worlds) | Terrain heights, material and placement rules, map export | Shared graph evaluation lives in Procedural |
+| [procedural](https://github.com/TrogonEngine/procedural) | Seeded fields, layout graphs, points, instances and incremental evaluation by cell | Terrain rules belong in Worlds |
+| [worlds](https://github.com/TrogonEngine/worlds) | Terrain generation and streaming, roads, interiors and the terrain plugin | Shared graph evaluation lives in Procedural |
 | [gameui](https://github.com/TrogonEngine/gameui) | Runtime widget trees, layout, clipping, focus, input events and the optional RGBA painter | Studio owns the visual designer. The UI fork owns shared styles |
 | [characters](https://github.com/TrogonEngine/characters) | Part compatibility, character presets and facial animation tracks | Mesh import belongs in assets, skeletal playback in animation and shading in render |
 | [waterworks](https://github.com/TrogonEngine/waterworks) | Playable example, project editor, sample content, player actions and regression scenarios | General fixes move to the smallest module with a reproducer |
-| [docs](https://github.com/TrogonEngine/docs) | The [website](https://trogonengine.github.io/docs/) with the guide and every repository's documentation | Details of one module belong in its README |
+| [docs](https://github.com/TrogonEngine/docs) | The [engine guide](https://trogonengine.github.io/docs/guide/), site generator, navigation and search | Edit module pages in the owning repository and [preview the site](https://github.com/TrogonEngine/docs#build-and-preview) |
 
 ### Seven upstream forks
 
@@ -59,7 +59,7 @@ Issues are disabled on these forks. Track the impact in the consuming project. L
 | [ui](https://github.com/TrogonEngine/ui) | Desktop widgets and the separate [style module](https://github.com/TrogonEngine/ui/tree/main/style) for Studio and games |
 | [audio](https://github.com/TrogonEngine/audio) | Stream format, backend and device lifecycle in the mixer module |
 
-Moving-source processing already has a [Doppler PR](https://github.com/TrogonEngine/audio3d/pull/4). Check it before planning related work.
+For moving-source processing, see [Doppler in Audio3D](https://github.com/TrogonEngine/audio3d/blob/main/doppler.md).
 
 ## When another repository earns its cost
 
@@ -69,7 +69,6 @@ Start in the owner listed below. Extract when a second consumer can use a small 
 | --- | --- | --- |
 | `examples`, `templates` | editor minimal project and SDK examples | A second playable sample needs separate assets and downloads, or project starters need independent testing against multiple SDK revisions |
 | `cli` | [SDK commands and packaging](../packaging/README.md) | Two projects share create, doctor, test, export and rollback commands with the same manifest |
-| `platform` | render/window | A second surface or headless input client needs windowing without the 3D renderer |
 | `scene2d`, `physics2d` | render, editor and physics | A playable tile project proves which sprite, collision and map APIs differ from 3D. Preserve shared input, world, replay and audio |
 | `netcode` | An experimental co-op sample | Two peers can recover after a delayed command and converge on the same simulation hash |
 | `benchmarks` | SDK and game regression tests | Several projects need the same recorded workloads, licensed data and hardware baselines |
@@ -80,6 +79,6 @@ Start in the owner listed below. Extract when a second consumer can use a small 
 ## Release order
 
 1. Test a component independently with `GOWORK=off`. Keep the reusable public CI workflow pinned by commit. Update that pin deliberately after validating changes in a consumer.
-2. Validate the affected dependants, then the SDK, then example consumers. The editor depends on assets and rendering. Agents can depend on editor utilities. Check the actual selected graph with `go list -m all` in each standalone consumer. Verify fork replacements at the application root.
+2. Validate the affected dependants, then the SDK, then example consumers. The editor depends on assets and rendering. Agents can depend on editor utilities. Check the selected graph with `GOWORK=off go list -m all` in each consumer. Verify [fork paths](modules.md#fork-dependencies) at the application root.
 3. Record the SDK revision, module pins and tool digests. Use Waterworks as a source-level integration test. It has no release channel. Applications built with Trogon manage their own deployment.
 4. Use [independent plugin versions](versions.md) and keep every SDK release pinned to a tested matrix. Before 1.0 the scene and save formats can still change in place.
