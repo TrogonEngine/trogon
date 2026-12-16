@@ -49,7 +49,17 @@ func main() {
 		fmt.Fprintln(os.Stderr, "newgame:", err)
 		os.Exit(1)
 	}
-	fmt.Printf("created %s in %s\n\n\tcd %[2]s\n\tgo run .\n", *module, flag.Arg(0))
+	fmt.Printf("created %s in %s\n\n%s", *module, flag.Arg(0), nextSteps(flag.Arg(0), *pinned))
+}
+
+// nextSteps leaves dependency downloads to the user. The engine checkout's
+// go.sum has no entry for the SDK itself, which a pinned project needs.
+func nextSteps(dir string, pinned bool) string {
+	cd := "\tcd -- '" + strings.ReplaceAll(dir, "'", "'\\''") + "'\n"
+	if pinned {
+		return cd + "\tGOWORK=off go mod tidy\n\tGOWORK=off go test ./...\n\tGOWORK=off go run .\n"
+	}
+	return cd + "\tgo test ./...\n\tgo run .\n"
 }
 
 // engineRoot is the checkout this command is run from.
@@ -67,6 +77,9 @@ var modulePath = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._~-]*(/[A-Za-z0-9][A
 
 // create writes the project. The directory must be new or empty.
 func create(root, dir, module string, workspace bool) error {
+	if module == engine {
+		return fmt.Errorf("choose a game module path different from %s", engine)
+	}
 	if !modulePath.MatchString(module) {
 		return fmt.Errorf("%q is not a module path", module)
 	}
@@ -84,8 +97,10 @@ func create(root, dir, module string, workspace bool) error {
 		return err
 	}
 	files := map[string]string{
-		"go.mod":     goMod(string(mod), module, strings.TrimSpace(string(version))),
-		".gitignore": "/go.work\n/go.work.sum\n/" + module[strings.LastIndexByte(module, '/')+1:] + "\n",
+		"go.mod": goMod(string(mod), module, strings.TrimSpace(string(version))),
+		// Ignore the documented build outputs. The module basename can
+		// also be a source directory (game, scenes) or even go.mod.
+		".gitignore": "/go.work\n/go.work.sum\n/mygame\n/mygame.exe\n",
 	}
 	// The game uses no module the engine does not, so its sums suffice.
 	// "go mod tidy" adds the engine's own once it is downloaded.
