@@ -47,7 +47,7 @@ The following Bash commands clone the SDK, components and example game into a fr
 )
 ```
 
-Update dependencies before consumers. For example, test Core before Render, then test the editor against the selected Assets and Render revisions. The optional Agents API uses the editor's asset browser. Check the SDK and Waterworks last. The [dependency check](../tools/lint/cmd/depcheck/main.go) lists which direct dependencies count as one coordinated SDK update. Forks, Audio3D and the optional modules below are separate dependency decisions.
+Update dependencies before consumers. For example, test Core before Render, then test the editor against the selected Assets and Render revisions. The optional Agents API uses the editor's asset browser. Check the SDK and Waterworks last. The [dependency check](../tools/lint/cmd/depcheck/main.go) lists which direct dependencies count as one coordinated SDK update. Procedural, Worlds and Characters are part of that group. Game UI, Audio3D and the audio fork are separate dependency decisions.
 
 ## Optional modules
 
@@ -113,17 +113,23 @@ The engine schema lock lives in core. Game components keep their project lock an
 
 ## Fork dependencies
 
-Check the **main module's** `go.mod` before changing imports. In this [SDK checkout](../go.mod), the [six replacements](../tools/forks/README.md) select forks for upstream paths. For example, `github.com/gogpu/gogpu` maps to [platform](https://github.com/TrogonEngine/platform), `github.com/gogpu/wgpu` to [gpu](https://github.com/TrogonEngine/gpu) and `github.com/gogpu/naga` to [shader](https://github.com/TrogonEngine/shader).
+The [SDK](../go.mod) uses seven [TrogonEngine forks](repositories.md#seven-upstream-forks)
+under their own `github.com/trogonengine/...` module paths. Use these imports
+throughout your application. For example, keep GPU types on
+`github.com/trogonengine/gpu`. An import of `github.com/gogpu/wgpu` creates
+a second set of types. Applications on these pins need no `replace` directives.
 
-- When using SDK pins that import upstream paths, keep those paths and copy the matching version-specific `replace` directives into your main module. Go ignores replacements declared by dependencies.
-- When the selected modules import `github.com/trogonengine/...` directly, use those same paths. Mixing a fork's path with its upstream path gives distinct Go types. Check [Waterworks](https://github.com/TrogonEngine/waterworks/blob/main/go.mod) independently because the game can pin a different set of modules.
+Check [Waterworks](https://github.com/TrogonEngine/waterworks/blob/main/go.mod)
+separately because the game can select other versions. For a local edit, add
+the fork checkout with `go work use` and verify its `module` line matches
+the import path. Keep local paths out of published manifests.
 
-Update direct consumers first. After a dependency change, run `GOWORK=off go mod tidy` in the affected module and review the diff. Check which replacements still match the selected versions with the following command.
+Update direct consumers first. In each affected module, run the following
+commands and review the changes to `go.mod` and `go.sum`.
 
 ```sh
-GOWORK=off go list -m -f '{{if .Replace}}{{.Path}} {{.Version}} => {{.Replace.Path}} {{.Replace.Version}}{{end}}' all
+GOWORK=off go mod tidy
+GOWORK=off go list -m all
 ```
-
-For a consumer using a direct fork path, add the matching checkout with `go work use`. Check its `module` line first. A checkout declaring `github.com/trogonengine/platform` will not override imports of `github.com/gogpu/gogpu` by itself. Keep local paths out of published manifests.
 
 The core package uses the standard library. Its module also contains contracts and world storage. The plain playtest runner needs only the standard library. The [game adapter](https://github.com/TrogonEngine/waterworks/tree/main/cmd/internal/playtest) supplies gameplay parsing and simulation. The [proposal package](https://github.com/TrogonEngine/agents/tree/main/proposal) runs independently of the optional tagged agent server.

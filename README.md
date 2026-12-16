@@ -42,7 +42,9 @@ Each module has its own repository, version and tests. A game imports the ones i
 
 ## Build a game
 
-Start with [NewSimulation](trogon.go) and its [test](trogon_test.go), or pick individual [modules](docs/repositories.md). Copy the relevant [fork replacements](docs/modules.md#fork-dependencies) from [go.mod](go.mod) into your application. Go ignores replacements in dependencies.
+`go run ./cmd/newgame -module example.com/mygame ../mygame` creates a small game to change. [Make a game](docs/getting-started.md) goes on from there to editing, testing and packaging.
+
+To start from scratch, see [NewSimulation](trogon.go) and its [test](trogon_test.go), or pick individual [modules](docs/repositories.md).
 
 Use [process plugins](plugin/README.md) to call Rust, C++ or other executables from a game. Both example plugins choose a destination for Trogon navigation.
 
