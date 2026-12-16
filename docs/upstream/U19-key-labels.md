@@ -18,8 +18,23 @@ env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET GOWORK=off CGO_ENABLED=0 GOGPU_TEST_KEY
 ```
 
 Look for `--- PASS: TestKeyLabels`. The test passed with French, German
-and US layouts on 2026-12-16. Wayland and the editor menu still need their
-own integration checks.
+and US layouts on X11 on 2026-12-16.
+
+On Wayland, check that `WAYLAND_DISPLAY` points to a private compositor
+with a keyboard. Set
+`GOGPU_TEST_KEY_LABELS` to the active layout (`us`, `fr` or `de`). The test
+reads the compositor's keymap. It does not switch the layout.
+
+```sh
+GOWORK=off CGO_ENABLED=0 GOGPU_TEST_KEY_LABELS=us \
+  go test -mod=readonly -count=1 -v -run '^TestKeyLabels$' github.com/trogonengine/platform/internal/platform
+```
+
+The US layout passed on a private KWin 6.8.4 Wayland display with the
+[platform revision tested](https://github.com/TrogonEngine/platform/blob/fbe4ac4a96467fa5227275eeaa1cea4eb77a238f/internal/platform/keylabels_linux_test.go).
+Headless Mutter 50.6 exposed no keyboard and returned empty labels.
+Check `wayland-info` for a keyboard before interpreting empty labels.
+The editor menu still needs a live layout-switch check.
 
 ## Upstream status
 

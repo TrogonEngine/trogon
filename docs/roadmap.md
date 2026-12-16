@@ -67,7 +67,20 @@ Characters assembles people and samples their faces, and the renderer blends mor
 | M9-05 | [physics](https://github.com/TrogonEngine/physics/issues) | **Fall like a person.** A character hands its pose to a jointed body and takes it back when it gets up. | M8-01, M9-01 |
 | M9-06 | [trogon](https://github.com/TrogonEngine/trogon/issues) | **Pass the exit test in the SDK.** | M9-02, M9-03, M9-04 |
 
-**So far.** The exit test is `cmd/internal/crowd`, which runs without a window in `go test`. `go run ./cmd/window -crowd` shows it, with sound, and with `-ci` it prints the state hash to compare. A hundred people of eight looks walk between places on the roads of the M8 world, and after ten seconds one stops, turns to the camera and says a line. Bodies, faces, steps and the voice are made in Go when it starts. The sound follows the simulation and bends its speed by up to 3% to stay with it: in uneven frames the lips are 20 ms from it. On an RTX 3070 Ti a frame of 1920 by 1080 with one tick takes 4.1 ms, the slowest of a hundred 5.4 ms, and 380 MiB on the GPU. That was measured before the trees got trunks and crowns, and has to be measured again.
+**So far.** The exit test is `cmd/internal/crowd`, which runs without a window in `go test`. `go run ./cmd/window -crowd` shows it, with sound, and with `-ci` it prints the state hash to compare. A hundred people of eight looks walk between places on the roads of the M8 world, and after ten seconds one stops, turns to the camera and says a line. Bodies, faces, steps and the voice are made in Go when it starts. The sound follows the simulation and bends its speed by up to 3% to stay with it: in uneven frames the lips are 20 ms from it.
+
+**Frame times with the updated trees.** On 2026-12-16, the offscreen test ran at 1920 × 1080 on an RTX 3070 Ti (Vulkan driver 620.85.02, Linux amd64, Core i7-12700). Each frame advanced one tick. The table shows the median of three 250-frame runs at default detail. GPU heap usage was 380 MiB in both shots.
+
+| Shot | Mean frame time | 99th percentile | Range of the three 99th percentiles |
+| --- | ---: | ---: | ---: |
+| Crowd walking | 4.94 ms | 7.12 ms | 6.61–10.05 ms |
+| Speaker close-up | 4.74 ms | 6.55 ms | 6.22–6.68 ms |
+
+Reproduce with seed 42 from the SDK root. The benchmark also runs both shots with full detail at all distances.
+
+```sh
+GOWORK=off CGO_ENABLED=0 go test -run '^$' -bench '^BenchmarkCrowdFrame$' -benchtime=250x -count=3 ./cmd/internal/crowd
+```
 
 During the close-up, walkers leave space between the camera and the speaker. `TestCloseUp` checks the 16:9 foreground on every speaking tick for seeds 1, 7 and 42. Reserving this area changes crowd state hashes once the camera position is chosen.
 
@@ -89,7 +102,14 @@ Every peer runs the same simulation and sends only its commands. This needs the 
 
 **So far.** M10-02 to M10-04 are in `cmd/internal/netcode`, `rollback` and `online`. The [two-player example](../README.md#walk-together) runs them in the M8 world, and `cmd/internal/together` is the exit test with two players in one process. It passes, also between two amd64 builds of which only one fuses multiplications and additions, as arm64 does. On a Core i7-12700, taking a prediction back costs 3.5 ms for 8 ticks and 11 ms for 33, the most a guest is ever ahead, so both fit in a frame of 16.7 ms.
 
-For M10-01, the same package replays a recorded session of 1200 ticks and compares every one. Where a processor gives another state, it names the first tick and component. What is missing is that run on arm64, which needs such a machine in CI. Until then `core/exact/exacttest` compiles the simulation packages for arm64 and finds arithmetic that would differ there. Corrections of other players are not smoothed yet: where a prediction was wrong, they jump.
+For M10-01, the [native arm64 run](https://github.com/TrogonEngine/trogon/actions/runs/49857152483/job/153631837781) and the amd64 run on 2026-12-16 matched the checked-in recording for all 1,200 ticks. The same three reconnect scenarios ended with matching hashes at tick 4,496 on both architectures. Each machine simulated both peers. A live session between two different architectures remains a separate check.
+
+```sh
+go env GOHOSTARCH
+GOWORK=off CGO_ENABLED=0 go test -mod=readonly -count=1 -v -run '^Test(Recorded|Together)$' ./cmd/internal/together
+```
+
+[Remote position corrections](../README.md#walk-together) settle over 100 ms on screen. Joins and jumps over 3 m reset that offset. The camera and local controls follow the simulation immediately.
 
 `netcode` starts inside an SDK sample. It gets a repository when the [repository map](repositories.md) says it should.
 
