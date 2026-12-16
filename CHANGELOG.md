@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.0-alpha.15 - 2026-12-16
+
+### Changed
+
+- ci: verify multiplayer replay on native arm64 ([#40](https://github.com/TrogonEngine/trogon/pull/40))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.0-alpha.14...v0.1.0-alpha.15)
+
 ## v0.1.0-alpha.14 - 2026-12-16
 
 ### Added
