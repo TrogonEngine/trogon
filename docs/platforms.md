@@ -71,7 +71,7 @@ Speaker output, device unplugging and audible quality are untested on every plat
 
 ## FFI
 
-[goffi][goffi-ci] runs its tests natively on Linux, Windows and macOS on amd64 and arm64, with and without cgo, plus FreeBSD, NetBSD and Alpine. It is the foreign-function layer under the GPU, window and audio backends. Passing there shows only that the calling convention works on that target.
+[goffi][goffi-ci] runs its tests natively on Linux, Windows and macOS on amd64 and arm64, with and without cgo, plus FreeBSD and NetBSD. It is the foreign-function layer under the GPU, window and audio backends. Passing there shows only that the calling convention works on that target.
 
 ## Adding evidence
 
