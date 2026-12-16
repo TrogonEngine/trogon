@@ -1,6 +1,7 @@
 package netcode
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -8,6 +9,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/trogonengine/core"
 )
 
 // udpQueue is how many datagrams may wait between two calls of Poll: about
@@ -25,7 +28,7 @@ type UDP struct {
 	dropped    atomic.Uint64
 	closed     chan struct{}
 	close      sync.Once
-	reader     sync.WaitGroup
+	tasks      *core.TaskGroup
 }
 
 type udpPacket struct {
@@ -56,14 +59,14 @@ func NewUDP(conn net.PacketConn) *UDP {
 		full:   make(chan *udpPacket, udpQueue),
 		free:   make(chan *udpPacket, udpQueue),
 		closed: make(chan struct{}),
+		tasks:  core.NewTaskGroup(context.Background(), "netcode.udp", nil),
 	}
 	u.fast, _ = conn.(addrPortConn)
 	packets := make([]udpPacket, udpQueue)
 	for i := range packets {
 		u.free <- &packets[i]
 	}
-	u.reader.Add(1)
-	go u.read()
+	_ = u.tasks.Go("read", func(context.Context) error { u.read(); return nil }) // a new group takes tasks
 	return u
 }
 
@@ -79,8 +82,8 @@ func (u *UDP) Close() error {
 	err := net.ErrClosed
 	u.close.Do(func() {
 		close(u.closed)
-		err = u.conn.Close()
-		u.reader.Wait()
+		// Closing the socket ends the read that is under way.
+		err = errors.Join(u.conn.Close(), u.tasks.Shutdown(time.Second))
 	})
 	return err
 }
@@ -90,7 +93,6 @@ func (u *UDP) Close() error {
 const patientErrors = 100
 
 func (u *UDP) read() {
-	defer u.reader.Done()
 	// Room for any datagram: Windows reports one that does not fit as an
 	// error, others cut it short.
 	buf := make([]byte, 1<<16)
