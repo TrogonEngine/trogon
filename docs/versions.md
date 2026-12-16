@@ -21,7 +21,7 @@ The JSON matrix includes the SDK version, Go toolchain, Trogon module pins and f
 
 The resolver skips pseudo-versions, downgrades, excluded versions, other prerelease channels and new major versions. The Go module path must match the major version. New requirements, indirect upgrades, toolchain changes and fork changes need a separate review. Plugins cannot replace the SDK's pins. A failed check leaves main unchanged.
 
-The updater tries all eligible releases together first. This lets related modules move together. If the resulting dependency graph violates the pin policy or the SDK fails to compile, the updater tries each proposed pin in module path order. Each successful trial becomes the starting point for the next. Look for `Selected` and `Deferred` in the log. For example, a Core update that breaks the pinned Physics interface can wait while Navigation advances.
+The updater tries all eligible releases together first. This lets related modules move together. If the resulting dependency graph violates the pin policy, breaks the build or fails the SDK architecture test, the updater tries each proposed pin in module path order. Each successful trial becomes the starting point for the next. Look for `Selected` and `Deferred` in the log. For example, a Core update that breaks the pinned Physics interface can wait while Navigation advances.
 
 A failed download, dependency resolution error or checksum failure stops the run. No files change when every candidate is deferred. The next run retries deferred modules. A group that needs to move together can still require a separate PR if another conflict blocks the full batch.
 

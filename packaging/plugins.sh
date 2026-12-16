@@ -56,6 +56,14 @@ check_sums() {
 ' go.mod "$tmp/go.mod" go.sum "$tmp/go.sum"
 }
 
+# Build the import checker once from the SDK's standard-library-only sources.
+# Its go list subprocess must read the trial pins, not the checkout's go.mod.
+go test -c -mod=readonly -o "$tmp/architecture.test" arch_test.go arch_modules_test.go arch_deps_test.go
+compatible() {
+  go build -mod=readonly -modfile="$1" -o /dev/null ./... || return 1
+  GOFLAGS="${GOFLAGS:-} -mod=readonly '-modfile=$1'" "$tmp/architecture.test" -test.run '^TestArchitecture$'
+}
+
 # A policy rejection or an incompatible API can be isolated. A fetch or
 # integrity failure must stop the whole run, including a fallback attempt.
 candidate() {
@@ -63,7 +71,7 @@ candidate() {
   matrix -root "$tmp" -check-base "$root/go.mod" -json=false || return 1
   go mod verify -modfile="$tmp/go.mod" || exit 1
   check_sums || exit 1
-  go build -mod=readonly -modfile="$tmp/go.mod" -o /dev/null ./...
+  compatible "$tmp/go.mod"
 }
 
 # Prefer the complete batch so modules that must move together still can.
@@ -72,7 +80,7 @@ candidate() {
 cp "$tmp/go.mod" "$tmp/proposed.mod"
 if ! candidate; then
   echo "Trying independent updates against the current SDK."
-  go build -mod=readonly -o /dev/null ./...
+  compatible "$root/go.mod"
   mkdir "$tmp/accepted"
   cp go.mod go.sum "$tmp/accepted/"
   awk '

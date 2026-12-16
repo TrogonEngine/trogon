@@ -17,6 +17,26 @@ git init -q -b main
 printf 'v0.1.0-alpha.1\n' > VERSION
 printf 'module github.com/trogonengine/trogon\n\ngo 1.27\n\ntoolchain go1.27.1\n' >go.mod
 echo "package trogon" > use.go
+# The architecture probe runs go list against each candidate. A release may
+# compile and still introduce a forbidden import.
+echo 'package trogon_test' > arch_modules_test.go
+echo 'package trogon_test' > arch_deps_test.go
+cat > arch_test.go <<'GO'
+package trogon_test
+
+import (
+    "os/exec"
+    "strings"
+    "testing"
+)
+
+func TestArchitecture(t *testing.T) {
+    out, err := exec.Command("go", "list", "-f", "{{.Imports}}", "github.com/trogonengine/animation").CombinedOutput()
+    if err != nil || strings.Contains(string(out), "unsafe") {
+        t.Fatalf("unexpected animation imports %s (%v)", out, err)
+    }
+}
+GO
 cat > "$tmp/fixture.py" <<'PY'
 import json, pathlib, sys, zipfile
 
@@ -34,6 +54,7 @@ def publish(name, version, code="", requirement=""):
         archive.writestr(path+'@'+version+'/plugin.go', 'package '+name+'\n'+code)
 
 if sys.argv[1:] == ['mixed']:
+    publish('animation', 'v0.1.0-alpha.2', 'import _ "unsafe"\n')
     publish('diagnostics', 'v0.1.0-alpha.2')
     publish('effects', 'v0.1.0-alpha.11', 'var _ = missingAPI\n')
     publish('mixer', 'v0.1.0-alpha.2')
@@ -42,7 +63,7 @@ if sys.argv[1:] == ['mixed']:
             'require github.com/trogonengine/extra v0.1.0\n')
     sys.exit()
 
-for name in ('mixer', 'diagnostics', 'effects', 'text'):
+for name in ('animation', 'mixer', 'diagnostics', 'effects', 'text'):
     path = 'github.com/trogonengine/' + name
     versions = ['v0.1.0-alpha.1', 'v0.2.0', 'v1.0.0']
     if name == 'effects':
@@ -59,7 +80,7 @@ commit() { git add go.mod go.sum; git -c user.name=Test -c user.email=test@examp
 commit fixture
 bash packaging/plugins.sh update
 test "$(go list -m -f '{{.Version}}' github.com/trogonengine/effects)" = v0.1.0-alpha.10
-for n in mixer text diagnostics; do
+for n in animation mixer text diagnostics; do
   test "$(go list -m -f '{{.Version}}' github.com/trogonengine/$n)" = v0.1.0-alpha.1
 done
 go build ./...
@@ -76,7 +97,8 @@ for n in diagnostics mixer; do
 done
 test "$(go list -m -f '{{.Version}}' github.com/trogonengine/effects)" = v0.1.0-alpha.10
 test "$(go list -m -f '{{.Version}}' github.com/trogonengine/text)" = v0.1.0-alpha.1
-if grep -Eq '/extra |/effects v0.1.0-alpha.11|/text v0.1.0-alpha.2' go.mod go.sum; then
+test "$(go list -m -f '{{.Version}}' github.com/trogonengine/animation)" = v0.1.0-alpha.1
+if grep -Eq '/animation v0.1.0-alpha.2|/extra |/effects v0.1.0-alpha.11|/text v0.1.0-alpha.2' go.mod go.sum; then
   echo "rejected module or checksum leaked into the result" >&2
   exit 1
 fi
