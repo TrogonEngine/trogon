@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.1.0-alpha.5 - 2026-12-16
+
+### Added
+
+- feat(terrain): count the uploads, for windows that draw on demand ([#14](https://github.com/TrogonEngine/worlds/pull/14))
+- feat(terrain): put a generated world in a running game ([#12](https://github.com/TrogonEngine/worlds/pull/12))
+
+### Fixed
+
+- fix: protect generation settings and validate world limits ([#17](https://github.com/TrogonEngine/worlds/pull/17))
+- fix: place the same props on every processor ([#16](https://github.com/TrogonEngine/worlds/pull/16))
+
+### Changed
+
+- docs: record what drawing terrain costs on an RTX 3070 Ti ([#15](https://github.com/TrogonEngine/worlds/pull/15))
+
+[Full comparison](https://github.com/TrogonEngine/worlds/compare/v0.1.0-alpha.4...v0.1.0-alpha.5)
+
 ## v0.1.0-alpha.4 - 2026-12-15
 
 ### Changed
