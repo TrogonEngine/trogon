@@ -58,8 +58,8 @@ github.com/trogonengine/physics v0.1.0-alpha.4.0.20261216125131-e5721a9dcb80 h1:
 github.com/trogonengine/physics v0.1.0-alpha.4.0.20261216125131-e5721a9dcb80/go.mod h1:gEvQia395KeOUUZp8VLHXHjkUew3go1A7Eie4cU0EWk=
 github.com/trogonengine/platform v0.56.1-0.20261216115945-fbe4ac4a9646 h1:sp6IiZlg587hj9hR/hKyfEJ1HSsXTsoLhI4C8/60Fl8=
 github.com/trogonengine/platform v0.56.1-0.20261216115945-fbe4ac4a9646/go.mod h1:/sy+o2XnezusJ5whgIGhaW+6FJmDUlNoFjbuXRhRglo=
-github.com/trogonengine/playtest v0.1.0-alpha.2 h1:uoF6vp4sBN9VpM9G4MRSf0TW+ggpeTg3UrIMCCmnTqQ=
-github.com/trogonengine/playtest v0.1.0-alpha.2/go.mod h1:VS870eZsi2Yc8Szjls2XVKfP+edGVxL0Rq3S9iNa6HQ=
+github.com/trogonengine/playtest v0.1.0-alpha.3 h1:VRXnK+7OECNnGCXXemLtYDE/XfqprDoi41hQQgbmmEs=
+github.com/trogonengine/playtest v0.1.0-alpha.3/go.mod h1:VS870eZsi2Yc8Szjls2XVKfP+edGVxL0Rq3S9iNa6HQ=
 github.com/trogonengine/procedural v0.1.0-alpha.2 h1:uyifHn9glZV7zTOlk4V4i6S00wfX92aUzxIoFeLHuJo=
 github.com/trogonengine/procedural v0.1.0-alpha.2/go.mod h1:VMcauoXTnoqTDyymeDq9yPJuHY6yhsq5q8lZ4u591PQ=
 github.com/trogonengine/render v0.1.0-alpha.7.0.20261216131350-bb7ba32a9ec0 h1:aYTuzjFj0tP/w69/k0pGxXdIUi9HHb/srYo30JN1JvE=
