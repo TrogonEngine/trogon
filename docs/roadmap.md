@@ -87,7 +87,7 @@ Every peer runs the same simulation and sends only its commands. This needs the 
 
 **So far.** M10-02 to M10-04 are in `cmd/internal/netcode`, `rollback` and `online`. `go run ./cmd/together` plays them in the M8 world, and `cmd/internal/together` is the exit test with two players in one process. It passes, also between two amd64 builds of which only one fuses multiplications and additions, as arm64 does. On a Core i7-12700, taking a prediction back costs 3.5 ms for 8 ticks and 11 ms for 33, the most a guest is ever ahead, so both fit in a frame of 16.7 ms.
 
-What is missing is a run on arm64, which needs such a machine in CI. `core/exact/exacttest` compiles the simulation packages for arm64 and finds arithmetic that would differ there. Corrections of other players are not smoothed yet: where a prediction was wrong, they jump.
+For M10-01, the same package replays a recorded session of 1200 ticks and compares every one. Where a processor gives another state, it names the first tick and component. What is missing is that run on arm64, which needs such a machine in CI. Until then `core/exact/exacttest` compiles the simulation packages for arm64 and finds arithmetic that would differ there. Corrections of other players are not smoothed yet: where a prediction was wrong, they jump.
 
 `netcode` starts inside an SDK sample. It gets a repository when the [repository map](repositories.md) says it should.
 

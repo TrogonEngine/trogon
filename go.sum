@@ -40,8 +40,8 @@ github.com/trogonengine/characters v0.1.0-alpha.4.0.20261216124016-8b5d516da78c 
 github.com/trogonengine/characters v0.1.0-alpha.4.0.20261216124016-8b5d516da78c/go.mod h1:X8JI5ZePfAdgSicVe1UA50Wsh1djjU8eeMT96EmZVEE=
 github.com/trogonengine/core v0.1.0-alpha.4.0.20261216131011-13a8b1a1b047 h1:Dh85LvB/aW/Vjkf/xMC/aKf2D+AIjATH1IUCBTFnJr4=
 github.com/trogonengine/core v0.1.0-alpha.4.0.20261216131011-13a8b1a1b047/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
-github.com/trogonengine/diagnostics v0.1.0-alpha.2.0.20261216115412-5e9e6620761e h1:dThtyYPYdx8R43h0hLfisQESSM5Qc/+OXe7hwijlTXM=
-github.com/trogonengine/diagnostics v0.1.0-alpha.2.0.20261216115412-5e9e6620761e/go.mod h1:jNDpKtRYp3mN9360ftSV8vvGtAcOHvCqylng7db3140=
+github.com/trogonengine/diagnostics v0.1.0-alpha.2 h1:B9IaLfRtCuJE+09W92OpuB2MiryCuBLPMsChB/MwmOI=
+github.com/trogonengine/diagnostics v0.1.0-alpha.2/go.mod h1:jNDpKtRYp3mN9360ftSV8vvGtAcOHvCqylng7db3140=
 github.com/trogonengine/editor v0.1.0-alpha.5.0.20261216122153-dc26321be3cf h1:TaOFvHItvP42ab2sTnbkrWZMR2gpe4tkz0qluClvCVg=
 github.com/trogonengine/editor v0.1.0-alpha.5.0.20261216122153-dc26321be3cf/go.mod h1:1zGa0HadG/rXmUQTSMlU1HBDgAzEkVGB5LJghN54sz4=
 github.com/trogonengine/effects v0.1.0-alpha.1 h1:495RfUk+EbJ3ccTc6GRK9HtLyM7vUMi+Lk3pkWiQoZA=
