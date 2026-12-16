@@ -5,6 +5,7 @@ import (
 	"container/heap"
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -127,12 +128,14 @@ func (t *Terrain) Roads(c RoadConfig) (*Roads, error) {
 	r := c.Region
 	w, d := int64(r.MaxX)-int64(r.MinX), int64(r.MaxZ)-int64(r.MinZ)
 	switch {
-	case w <= 0 || d <= 0 || w*d > maxRoadCells:
+	case w <= 0 || d <= 0 || w > maxRoadCells/d:
 		return nil, fmt.Errorf("region must hold 1..%d cells", maxRoadCells)
 	case c.PatchSize < 2 || c.PatchSize > 128 || c.PatchSize&(c.PatchSize-1) != 0:
 		return nil, fmt.Errorf("patch size %d is not a power of two from 2 to 128", c.PatchSize)
-	case c.Landmarks < 0 || c.Landmarks+len(c.Authored) < 1:
+	case c.Landmarks < 0 || c.Landmarks == 0 && len(c.Authored) == 0:
 		return nil, fmt.Errorf("expected at least one required landmark")
+	case int64(c.Landmarks) >= w*d:
+		return nil, fmt.Errorf("%d cells cannot fit the hub and %d generated landmarks", w*d, c.Landmarks)
 	case c.Spacing < 1 || c.PropSpacing < 0 || c.ClearM < 0:
 		return nil, fmt.Errorf("expected a positive spacing and no negative prop spacing or clearance")
 	case c.Character.StepCM <= 0 || c.Character.WadeCM < 0 || c.RiseCM <= 0 || c.GradeCM <= 0 || c.ShoulderCM <= 0:
@@ -149,6 +152,7 @@ func (t *Terrain) Roads(c RoadConfig) (*Roads, error) {
 		}
 		g.authored = append(g.authored, Landmark{Name: name, Cell: cell, Node: nodeAuthored})
 	}
+	g.cfg.Authored = maps.Clone(c.Authored)
 	slices.SortFunc(g.authored, func(a, b Landmark) int { return cmp.Compare(a.Name, b.Name) })
 	area := procedural.Value{Type: procedural.Bounds, Box: procedural.Box{
 		Min: [3]int32{r.MinX, 0, r.MinZ}, Max: [3]int32{r.MaxX, 1, r.MaxZ},
@@ -177,9 +181,10 @@ func (t *Terrain) Roads(c RoadConfig) (*Roads, error) {
 	return g, nil
 }
 
-// Config returns the configuration the roads were built with.
+// Config returns an independent copy of the configuration the roads were built with.
 func (g *Roads) Config() RoadConfig {
 	c := g.cfg
+	c.Authored = maps.Clone(c.Authored)
 	c.Exclude = slices.Clone(c.Exclude)
 	return c
 }

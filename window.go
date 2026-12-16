@@ -111,6 +111,9 @@ func sat(a, b int32) int32 {
 // evaluated again. On error, including cancellation, the window stays as
 // it was.
 func (w *Window) Move(ctx context.Context, cells []procedural.Cell, workers int) ([]procedural.Cell, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	w.epoch++
 	var todo []procedural.Cell
 	kept := 0
@@ -128,19 +131,24 @@ func (w *Window) Move(ctx context.Context, cells []procedural.Cell, workers int)
 		}
 		todo = append(todo, c)
 	}
+	var made []*Patch
 	if len(todo) > 0 {
 		slices.SortFunc(todo, compareCells)
 		todo = slices.Compact(todo)
-		made, err := w.generate(ctx, todo, workers)
+		var err error
+		made, err = w.generate(ctx, todo, workers)
 		if err != nil {
 			return nil, err
 		}
-		for i, c := range todo {
-			w.held[c] = made[i]
-			delete(w.dirty, c)
-		}
-		kept += len(todo)
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	for i, c := range todo {
+		w.held[c] = made[i]
+		delete(w.dirty, c)
+	}
+	kept += len(todo)
 	if len(w.held) != kept {
 		for c, p := range w.held {
 			if p.epoch != w.epoch {

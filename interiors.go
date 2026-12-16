@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -48,7 +49,7 @@ const (
 	nodeAuthored = "authored" // keys placed by hand
 )
 
-// NewInteriors validates the configuration and compiles the layout.
+// NewInteriors copies the configuration, validates it and compiles the layout.
 func NewInteriors(c InteriorConfig) (*Interiors, error) {
 	switch {
 	case c.Width < 1 || c.Width > 64 || c.Depth < 1 || c.Depth > 64 || c.Width*c.Depth < 2:
@@ -87,6 +88,7 @@ func NewInteriors(c InteriorConfig) (*Interiors, error) {
 	if err != nil {
 		return nil, err
 	}
+	c.Keys = maps.Clone(c.Keys)
 	return &Interiors{cfg: c, plan: plan}, nil
 }
 
