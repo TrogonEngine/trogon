@@ -277,6 +277,12 @@ func (p *Plugin) Init(app *core.App) error {
 	return nil
 }
 
+// Uploads returns how many patches were uploaded so far, each counted again
+// when its detail changes. A window that draws on demand, such as an
+// editor's, draws once more whenever it moved. Use it on the goroutine that
+// drives the App.
+func (p *Plugin) Uploads() uint64 { return p.draw.uploads }
+
 // Shutdown frees every upload, before the renderer closes.
 func (p *Plugin) Shutdown(*core.App) error {
 	p.draw.reset(nil)

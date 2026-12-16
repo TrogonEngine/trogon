@@ -57,6 +57,26 @@ func (g *rig) settle() int {
 	return 0
 }
 
+// A window that draws on demand learns from Uploads when to: it moves while
+// ground is still coming, and then stays.
+func TestUploadsCount(t *testing.T) {
+	g := newRig(t, DefaultConfig(), parts{render: true})
+	g.terrain(terrainID, small())
+	for last := g.p.Uploads(); ; last = g.p.Uploads() {
+		g.frame()
+		if g.p.Uploads() == last {
+			break
+		}
+	}
+	ground, _ := g.drawn(small().PatchSize)
+	if n := uint64(len(ground)); n == 0 || g.p.Uploads() != n || g.p.draw.busy() {
+		t.Errorf("%d uploads for %d patches, busy %v", g.p.Uploads(), n, g.p.draw.busy())
+	}
+	if g.frame(); g.p.Uploads() != uint64(len(ground)) {
+		t.Error("uploads go on")
+	}
+}
+
 type edgePoint struct{ at, height, nx, ny, nz float32 }
 
 // edge lists the vertices that the triangles of a mesh have on one side of
