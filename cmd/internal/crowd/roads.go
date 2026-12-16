@@ -84,22 +84,40 @@ func (p *places) world(at nav.Point) (x, z float32) {
 // trail is the way from a point to a spot at another landmark, drawn from
 // what dice give.
 func (p *places) trail(from nav.Point, dice *rand.Rand) (nav.Trail, error) {
+	if len(p.spots) == 0 {
+		return nav.Trail{}, fmt.Errorf("no landmarks")
+	}
 	var err error
-	for range 8 {
-		spots := p.spots[dice.IntN(len(p.spots))]
-		to := spots[dice.IntN(len(spots))]
+	try := func(to nav.Cell) (nav.Trail, bool) {
 		if away(from, to.Center()) < 12 {
-			continue // it is there already
+			return nav.Trail{}, false // it is there already
 		}
 		path := p.grid.Find(from.Cell(), to)
 		if path.Partial {
 			err = fmt.Errorf("no way from %v to %v: %s", from.Cell(), to, path.Failure.Reason)
-			continue
+			return nav.Trail{}, false
 		}
-		t, e := p.grid.Smooth(path, nav.Profile{}, from, to.Center())
-		if err = e; err == nil {
+		var t nav.Trail
+		t, err = p.grid.Smooth(path, nav.Profile{}, from, to.Center())
+		return t, err == nil
+	}
+	for range 8 {
+		spots := p.spots[dice.IntN(len(p.spots))]
+		if t, ok := try(spots[dice.IntN(len(spots))]); ok {
 			return t, nil
 		}
+	}
+	// All eight draws can pick the landmark we just reached. Fall back
+	// to landmark order: following an empty route would leave the walker idle.
+	for _, spots := range p.spots {
+		for _, to := range spots {
+			if t, ok := try(to); ok {
+				return t, nil
+			}
+		}
+	}
+	if err == nil {
+		err = fmt.Errorf("no other landmark at least 12 cells from %v", from.Cell())
 	}
 	return nav.Trail{}, err
 }
