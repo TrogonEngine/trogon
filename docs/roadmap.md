@@ -37,7 +37,7 @@ This is a planning queue. A row describes an outcome to verify, including work t
 
 ## Studio settings
 
-The [Studio settings roadmap](settings-roadmap.md) groups 44 proposed outcomes by owner, delivery order and acceptance test. Start with a rendering option that survives plugin removal and reaches a running game. Keep personal preferences separate from shared project and platform data.
+The [Studio settings roadmap](settings-roadmap.md) tracks 44 outcomes by owner and acceptance test. The [first three](settings-roadmap.md#1-common-infrastructure) are implemented on Studio main. A [headless host](https://github.com/TrogonEngine/editor/tree/main/examples/module-settings) exercises the renderer budget. Next come filtering, configuration reports and provider management.
 
 | Track | First owner | Scope | Depends on |
 | --- | --- | --- | --- |
