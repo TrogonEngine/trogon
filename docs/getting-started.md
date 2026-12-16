@@ -10,7 +10,8 @@ Install Git and [Go 1.27.1](https://go.dev/dl/). On Linux the window needs X11 o
 git clone https://github.com/TrogonEngine/trogon.git
 git clone https://github.com/TrogonEngine/editor.git
 export CGO_ENABLED=0
-cd trogon && go run ./cmd/window    # a test scene in a window
+cd trogon
+go run ./cmd/window    # optional, opens a test scene
 ```
 
 ## Create a project
@@ -19,7 +20,8 @@ cd trogon && go run ./cmd/window    # a test scene in a window
 go run ./cmd/newgame -module example.com/mygame ../mygame
 cd ../mygame
 git init
-go run .
+go test ./...          # play the route without a display
+go run .               # open the game window
 ```
 
 Walk to the three beacons with W, A, S and D. The project is a module of its own:
@@ -30,13 +32,21 @@ Walk to the three beacons with W, A, S and D. The project is a module of its own
 | `scenes/level.scene` | The level, as JSON. |
 | `main.go`, `view.go` | The window, and what each entity looks like. |
 | `go.mod` | The engine's version and those of the modules it uses. |
-| `go.work` | Uses the engine checkout on this machine. Git ignores it. Delete it, or pass `-pinned` to `newgame`, to build with the released engine. |
+| `go.work` | Uses the local SDK checkout. Git ignores it. Run `go env GOWORK` to check which workspace is active. |
+
+Use `newgame -pinned` to omit the workspace. For a project without its
+local SDK checkout, run `GOWORK=off go mod tidy` to resolve the published
+version and its checksums. Then run `GOWORK=off go test ./...` and review
+the manifest changes before committing. A local checkout can contain
+features that have yet to ship.
 
 ## Edit the level
 
+Run Studio from `mygame`. The `-C` flag changes directories for this command
+only, so the test and build commands below still run in your game.
+
 ```sh
-cd ../editor
-go run ./cmd/editor -project ../mygame -scene scenes/level.scene
+go -C ../editor run ./cmd/editor -project ../mygame -scene scenes/level.scene
 ```
 
 Select an entity with Tab or a click, change its position in the inspector, press F5 to try it, then Ctrl+S. `go run .` in the project plays the edited level. Studio's own Play knows nothing of your rules: [Waterworks](https://github.com/TrogonEngine/waterworks/tree/main/cmd/editor) shows how to build an editor that does.
@@ -59,7 +69,7 @@ go test ./...
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o mygame .
 ```
 
-The result is one file: the level is embedded. For Windows, add `GOOS=windows` and `-ldflags="-s -w -H=windowsgui"`. Large assets belong in a `.pak` written by `cmd/assetbake`. Waterworks' [`cmd/release`](https://github.com/TrogonEngine/waterworks/tree/main/cmd/release) shows a reproducible Linux archive with a desktop entry and an icon.
+The result is one file: the level is embedded. For Windows, run `CGO_ENABLED=0 GOOS=windows go build -trimpath -ldflags="-s -w -H=windowsgui" -o mygame.exe .`. Large assets belong in a `.pak` written by `cmd/assetbake`. Waterworks' [`cmd/release`](https://github.com/TrogonEngine/waterworks/tree/main/cmd/release) shows a reproducible Linux archive with a desktop entry and an icon.
 
 ## Update the engine
 

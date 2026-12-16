@@ -80,6 +80,6 @@ Start in the owner listed below. Extract when a second consumer can use a small 
 ## Release order
 
 1. Test a component independently with `GOWORK=off`. Keep the reusable public CI workflow pinned by commit. Update that pin deliberately after validating changes in a consumer.
-2. Validate the affected dependants, then the SDK, then example consumers. The editor depends on assets and rendering. Agents can depend on editor utilities. Check the actual selected graph with `go list -m all` in each standalone consumer. Verify fork replacements at the application root.
+2. Validate the affected dependants, then the SDK, then example consumers. The editor depends on assets and rendering. Agents can depend on editor utilities. Check the actual selected graph with `go list -m all` in each standalone consumer. Check that the [fork paths](modules.md#fork-dependencies) match across all consumers.
 3. Record the SDK revision, module pins and tool digests. Use Waterworks as a source-level integration test. It has no release channel. Applications built with Trogon manage their own deployment.
 4. Use [independent plugin versions](versions.md) and keep every SDK release pinned to a tested matrix. Before 1.0 the scene and save formats can still change in place.
