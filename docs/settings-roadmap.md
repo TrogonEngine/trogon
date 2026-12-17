@@ -1,8 +1,8 @@
 # Studio settings roadmap
 
-**S01–S03 are implemented on Studio main.** The first [module settings](https://trogonengine.github.io/docs/editor/project-settings/#module-settings) control the game renderer. In Studio, press **Ctrl+.**, open **Modules**, select **GPU resources** and set **Memory ceiling**. Apply the draft, then run a host that reads the project configuration.
+**S01–S04 are implemented on Studio main.** The first [module settings](https://trogonengine.github.io/docs/editor/project-settings/#module-settings) control the game renderer. In Studio, press **Ctrl+.**, open **Modules**, select **GPU resources** and set **Memory ceiling**. Apply the draft, then run a host that reads the project configuration.
 
-This [feature queue](roadmap.md#studio-settings) tracks 44 outcomes. The remaining 41 include partial work. Each row needs a demonstration in a consumer before it can close.
+This [feature queue](roadmap.md#studio-settings) tracks 44 outcomes. The remaining 40 include partial work. Each row needs a demonstration in a consumer before it can close.
 
 ## Starting point
 
@@ -40,14 +40,16 @@ go run ./examples/module-settings -profile Compact
 
 Both runs upload the same eight textures. These measurements exercise the renderer’s mip selection on the null device. Physical GPU performance and hardware tier selection remain separate work.
 
-**Next up** · S04 already has field reset, dependency hints and source labels. Add filtering, favorites and import previews. S05 still needs a report across hosts. S06 needs provider management beyond the existing missing-module notice.
+For S04, open Project settings, star a field and try **Modified**. [Export one group](https://trogonengine.github.io/docs/editor/project-settings/#transfer-settings-between-projects) and preview it in another project. **Discard** keeps the old draft. **Use in draft** lets you revert individual changes before applying. The [preset tests](https://github.com/TrogonEngine/editor/blob/main/studio/presets_test.go) exercise validation, cancellation and reopening.
+
+**Next up** · S05 still needs a report across hosts. S06 needs provider management beyond the existing missing-module notice.
 
 | ID | Lead | Work | Acceptance test |
 | --- | --- | --- | --- |
 | S01 | editor | **Implemented** · Register settings alongside the existing [extension commands](https://github.com/TrogonEngine/editor/blob/main/extension/extension.go). Define stable module and field IDs, type, unit, range, labels, scope, default, dependencies and when a change takes effect. | Two independent plugins register pages in either order. Search, reset, keyboard navigation and Review work in both. Duplicate keys fail with the owning module named. |
 | S02 | editor | **Implemented** · Store module data under a dedicated namespace. Keep unknown module payloads opaque. Separate personal, shared, platform and transient values. | Open without one plugin, save a different field and restore the plugin. Its data survives. Invalid values and conflicting writes leave the prior state intact. |
 | S03 | render | **Implemented** · Build the first adapter around a real renderer option such as the texture budget. Let a host compose it without importing desktop UI into the runtime. | A minimal host receives the saved budget and reports an observable change in texture residency under load. Check headless loading separately. |
-| S04 | editor | Show effective value and source, dependencies, modified-only filter, favorites, per-field reset, scoped import and export. | Preview an import from a second project. Reject incompatible paths, show exactly what changes, cancel without writes, then apply and reopen. |
+| S04 | editor | **Implemented** · Show effective value and source, dependencies, modified-only filter, favorites, per-field reset, scoped import and export. | Preview an import from a second project. Reject incompatible paths, show exactly what changes, cancel without writes, then apply and reopen. |
 | S05 | trogon | Resolve target defaults, profile overrides and forced launch options. Add a headless configuration report. | CLI, Studio preview and packaged sample agree on each resolved value, its source and unsupported options. Omit credentials and local paths from reports. |
 | S06 | editor | Add plugin inventory, enablement, dependency checks, missing-provider notices and restart requirements. | Disable an optional provider, reopen safely and re-enable it. A required dependency prevents an invalid combination and explains the fix. |
 

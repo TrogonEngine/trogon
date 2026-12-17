@@ -37,7 +37,7 @@ This is a planning queue. A row describes an outcome to verify, including work t
 
 ## Studio settings
 
-The [Studio settings roadmap](settings-roadmap.md) tracks 44 outcomes by owner and acceptance test. The [first three](settings-roadmap.md#1-common-infrastructure) are implemented on Studio main. A [headless host](https://github.com/TrogonEngine/editor/tree/main/examples/module-settings) exercises the renderer budget. Next come filtering, configuration reports and provider management.
+The [Studio settings roadmap](settings-roadmap.md) tracks 44 outcomes by owner and acceptance test. The [first four](settings-roadmap.md#1-common-infrastructure) are implemented on Studio main. A [headless host](https://github.com/TrogonEngine/editor/tree/main/examples/module-settings) exercises the renderer budget. Studio now supports favorites, filtering and [preset previews](https://trogonengine.github.io/docs/editor/project-settings/#transfer-settings-between-projects). Next come configuration reports and provider management.
 
 | Track | First owner | Scope | Depends on |
 | --- | --- | --- | --- |
