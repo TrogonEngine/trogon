@@ -1,0 +1,8 @@
+=== RUN   TestCloudShadowUniform
+--- PASS: TestCloudShadowUniform (0.00s)
+=== RUN   TestCloudShadowImage
+--- PASS: TestCloudShadowImage (0.47s)
+=== RUN   TestCloudShadowFog
+--- PASS: TestCloudShadowFog (0.21s)
+PASS
+ok  	github.com/trogonengine/render	0.685s

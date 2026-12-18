@@ -1,0 +1,8 @@
+Passed 0 FPS, 121 ticks, scene description, capture policy and shutdown
+Passed 1 FPS, 121 ticks, scene description, capture policy and shutdown
+ok  	github.com/trogonengine/agents/agentapi	28.199s
+ok  	github.com/trogonengine/agents/cmd/mcp-bridge	0.080s
+ok  	github.com/trogonengine/render/scenerender	0.002s
+ok  	github.com/trogonengine/trogon/headless	0.132s
+ok  	github.com/trogonengine/agents/agentapi	1.139s
+ok  	github.com/trogonengine/trogon/headless	1.351s

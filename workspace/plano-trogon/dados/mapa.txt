@@ -1,0 +1,58 @@
+M3-01 W01|Reproduzir o primeiro desvio a partir do projeto de exemplo
+M3-02 R03 R02|Medir entrada até apresentação nas três salas
+M3-03 W02|Reproduzir isoladamente a falha de posicionamento
+M3-04 W34|Recuperar o áudio físico ao trocar de dispositivo
+M3-05 B06|Reconciliar o teste de 64 personagens com a capacidade real
+M3-06 W27|Explicar o bloqueio da patrulha após a mudança da porta
+M3-07 W03 W08|Repetir uma falha noturna a partir de um relatório
+M4-01 B01|Conciliar mudanças e preservar os dois candidatos em conflito
+M4-02 B02|Recuperar edições não salvas em várias salas
+M4-03 B03|Cancelar e repetir a importação em segundo plano
+M4-04 B04|Isolar a prévia do documento em edição
+M4-05 W04|Concluir as salas 4 a 6 no Studio e conferir a repetição
+M4-06 B05 B29|Separar composição de texto e atalhos
+M8-01 W40 W24|Atravessar terrenos contíguos com personagem e corpo rígido sem reconstruir a fase
+M8-02 W40 W18|Reproduzir o conjunto de terrenos carregados depois de restaurar
+M8-03 B07|Trocar detalhe do terreno sem abrir frestas
+M8-04 W40 B13|Respeitar a altura de degrau e alcançar todos os marcos
+M8-05 B08|Alterar semente ou alcance no inspetor e desfazer
+M8-06 W40 B07|Igualar os hashes do passeio sem janela, em janela e após restauração
+M9-01 B18|Instanciar partes e pesos de um personagem reproduzível
+M9-02 B19 A24|Assentar os pés sem modificar o corpo físico
+M9-03 R66 B06|Escalonar juntas, triângulos e atualizações com distância
+M9-04 W29 B20|Chegar aos destinos com cem agentes na rede de navegação
+M9-05 W26|Transferir pose para o corpo articulado e retomar a animação
+M9-06 B20 W38|Revisar a fala e o movimento na multidão de cem pessoas
+M10-01 E14 E18|Comparar os estados por tick entre arquiteturas
+M10-02 B22 E20|Transportar comandos autenticados e cifrados com falhas de rede
+M10-03 B23 E17|Medir previsão, correção e repetição de passos
+M10-04 E15 E16 E18|Entrar tarde e retomar a sessão com verificação de sincronismo
+M10-05 B24 E15|Convergir entre arquiteturas com atraso de 100 ms e perda de 5%
+LAB-01 W05|Reutilizar um cenário em outro projeto
+LAB-02 W06|Localizar a primeira mudança antes do objetivo falhar
+LAB-03 W07|Inspecionar sugestões de Codex e Claude Code sem execução automática
+LAB-04 W39 B01|Comparar propostas concorrentes em cena alterada
+LAB-05 W08|Exportar regressão reproduzível e sem dados privados
+NEXT-01 W35|Medir continuidade da fonte com o ouvinte em movimento
+NEXT-02 A06 A12|Executar 2D ao lado de 3D com projeções isoladas
+NEXT-03 A08 A09 A12|Editar, salvar, jogar e desfazer o mapa 2D
+NEXT-04 E08 E11|Reproduzir os bytes do pacote em dois caminhos limpos
+NEXT-05 E05|Atualizar dois consumidores e restaurar a versão anterior
+NEXT-06 E12|Conferir a distribuição do SDK Linux em máquina limpa
+NEXT-07 E27|Vincular cada declaração de suporte a uma evidência
+PROCEDURAL-01 B09|Reutilizar nós espaciais tipados e rejeitar ciclos
+PROCEDURAL-02 W16|Regenerar só a região dependente sem deixar trabalho parcial
+PROCEDURAL-03 B10 W15|Investigar um ramo ao lado da vista e desfazer a geração
+PROCEDURAL-04 B11|Comparar edição proposta com sementes fixas
+WORLDS-01 B12 B07|Gerar terreno e biomas sem costuras
+WORLDS-02 B13|Alcançar marcos por estradas em cem sementes
+WORLDS-03 B14|Publicar apenas interiores com objetivo solucionável
+WORLDS-04 B15|Conservar a sala travada no mesmo percurso em 2D e 3D
+GAMEUI-01 B16|Dispor componentes do jogo sem o editor
+GAMEUI-02 A35 A36|Criar vida e inventário no canvas e testar proporções de tela
+GAMEUI-03 B17 A36|Animar, navegar e restaurar foco sem vazar ações
+GAMEUI-04 A37|Acionar um painel 3D uma só vez e respeitar oclusão
+CHARACTERS-01 A15 B21|Reimportar peças com identidade e pose compatíveis
+CHARACTERS-02 A20 A21 W38 B18|Combinar corpo, olhos, face e fala com erro máximo de um quadro de animação
+CHARACTERS-03 R66 B06|Medir GPU e revisar transições de aparência da multidão
+CHARACTERS-04 B21 A21|Reabrir um personagem, ouvir o diálogo e desfazer a troca de peça

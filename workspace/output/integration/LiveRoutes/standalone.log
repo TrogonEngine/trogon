@@ -1,0 +1,104 @@
+go version go1.27.1 linux/amd64
+off
+go: downloading github.com/trogonengine/navigation v0.1.0-alpha.local.hb79ed3f4d8c82f4f20a24e32
+go: downloading github.com/trogonengine/procedural v0.1.0-alpha.local.h1ce5715aabbb9dd05a6a9d6e
+go: downloading github.com/trogonengine/core v0.1.0-alpha.local.hc1b688c88b0b1b58138d429a
+go: downloading github.com/trogonengine/editor v0.1.0-alpha.local.haa4cc3563ad6c42b4f27eae0
+go: downloading golang.org/x/image v0.45.0
+go: downloading github.com/trogonengine/assets v0.1.0-alpha.local.h10b6b8be3e88bddb333a4147
+go: downloading github.com/trogonengine/physics v0.1.0-alpha.local.hfb1724016d5492dbb0d7fd4f
+go: downloading github.com/go-gl/mathgl v1.2.0
+go: downloading github.com/mlange-42/ark v0.8.3
+go: downloading github.com/fsnotify/fsnotify v1.10.1
+go: downloading golang.org/x/sys v0.47.0
+=== RUN   TestSiblingIsolation
+--- PASS: TestSiblingIsolation (0.00s)
+=== RUN   TestIsolatedChild
+--- PASS: TestIsolatedChild (0.00s)
+=== RUN   TestIsolatedCorePlugin
+--- PASS: TestIsolatedCorePlugin (0.01s)
+=== RUN   TestOptionalChild
+--- PASS: TestOptionalChild (0.00s)
+=== RUN   TestOptionalStartup
+--- PASS: TestOptionalStartup (0.01s)
+=== RUN   TestLiveReload
+    live_test.go:109: {Building:false Ready:false Generation:0 Build:36.428976ms Problem:plugin build: exit status 1: # live.test/worker
+        ./main.go:2:1: syntax error: non-declaration statement outside function body MaxResidentBytes:201326592 MaxMemoryBytes:0}
+    live_test.go:118: {Building:false Ready:false Generation:0 Build:79.054556ms Problem:plugin "test.live" operation 0: EOF MaxResidentBytes:201326592 MaxMemoryBytes:0}
+    live_test.go:124: {Building:false Ready:true Generation:0 Build:78.855125ms Problem: MaxResidentBytes:201326592 MaxMemoryBytes:0}
+    live_test.go:124: {Building:false Ready:true Generation:0 Build:74.678409ms Problem: MaxResidentBytes:201326592 MaxMemoryBytes:0}
+    live_test.go:155: {Building:false Ready:true Generation:0 Build:79.013932ms Problem: MaxResidentBytes:201326592 MaxMemoryBytes:0}
+    live_test.go:162: {Building:false Ready:true Generation:0 Build:70.770942ms Problem: MaxResidentBytes:201326592 MaxMemoryBytes:0}
+    live_test.go:176: {Building:false Ready:true Generation:0 Build:66.448362ms Problem: MaxResidentBytes:201326592 MaxMemoryBytes:0}
+--- PASS: TestLiveReload (1.07s)
+=== RUN   TestLimitedChild
+--- PASS: TestLimitedChild (0.00s)
+=== RUN   TestPluginMemoryCeiling
+--- PASS: TestPluginMemoryCeiling (0.01s)
+=== RUN   TestPeer
+--- PASS: TestPeer (0.00s)
+=== RUN   TestLifecycle
+--- PASS: TestLifecycle (0.00s)
+=== RUN   TestRejectIncompatiblePlugin
+--- PASS: TestRejectIncompatiblePlugin (0.00s)
+=== RUN   TestBrokenProcess
+=== RUN   TestBrokenProcess/wrong-seq
+=== RUN   TestBrokenProcess/oversized
+=== RUN   TestBrokenProcess/bad-status
+=== RUN   TestBrokenProcess/truncated
+=== RUN   TestBrokenProcess/crash
+=== RUN   TestBrokenProcess/hang
+=== RUN   TestBrokenProcess/no-read
+=== RUN   TestBrokenProcess/ignore-exit
+--- PASS: TestBrokenProcess (3.02s)
+    --- PASS: TestBrokenProcess/wrong-seq (0.00s)
+    --- PASS: TestBrokenProcess/oversized (0.00s)
+    --- PASS: TestBrokenProcess/bad-status (0.00s)
+    --- PASS: TestBrokenProcess/truncated (0.00s)
+    --- PASS: TestBrokenProcess/crash (0.00s)
+    --- PASS: TestBrokenProcess/hang (0.50s)
+    --- PASS: TestBrokenProcess/no-read (0.50s)
+    --- PASS: TestBrokenProcess/ignore-exit (2.00s)
+=== RUN   TestServe
+--- PASS: TestServe (0.00s)
+=== RUN   TestExamplePlugins
+=== RUN   TestExamplePlugins/Go
+=== RUN   TestExamplePlugins/Rust
+=== RUN   TestExamplePlugins/C++
+--- PASS: TestExamplePlugins (0.65s)
+    --- PASS: TestExamplePlugins/Go (0.12s)
+    --- PASS: TestExamplePlugins/Rust (0.19s)
+    --- PASS: TestExamplePlugins/C++ (0.34s)
+=== RUN   TestSavesPlugin
+--- PASS: TestSavesPlugin (0.46s)
+=== RUN   TestResidentChild
+--- PASS: TestResidentChild (0.00s)
+=== RUN   TestPluginResidentBudget
+    resident_linux_test.go:107: small plugin stopped at 73732096 resident bytes with 50331648 byte budget
+    resident_linux_test.go:107: small plugin stopped at 73666560 resident bytes with 50331648 byte budget
+    resident_linux_test.go:107: small plugin stopped at 74010624 resident bytes with 50331648 byte budget
+--- PASS: TestPluginResidentBudget (0.20s)
+=== RUN   TestOptionalResidentStartup
+--- PASS: TestOptionalResidentStartup (0.01s)
+PASS
+ok  	github.com/trogonengine/trogon/plugin	5.442s
+?   	github.com/trogonengine/trogon/plugin/examples/go	[no test files]
+?   	github.com/trogonengine/trogon/plugin/examples/host	[no test files]
+?   	github.com/trogonengine/trogon/plugin/examples/saves/host	[no test files]
+=== RUN   TestForest
+--- PASS: TestForest (0.04s)
+=== RUN   TestCrossing
+--- PASS: TestCrossing (0.00s)
+=== RUN   TestRejectedTrail
+--- PASS: TestRejectedTrail (0.00s)
+PASS
+ok  	github.com/trogonengine/trogon/plugin/trail	0.043s
+?   	github.com/trogonengine/trogon/examples/expedition/forest	[no test files]
+=== RUN   TestCourier
+--- PASS: TestCourier (0.00s)
+=== RUN   TestViewport
+--- PASS: TestViewport (0.00s)
+PASS
+ok  	github.com/trogonengine/trogon/examples/expedition/game	0.001s
+?   	github.com/trogonengine/trogon/examples/expedition/scout	[no test files]
+Verified 6ce9b644f91ade923534906bcbb77f5b2686b4c828bccd55328e89413136b91c

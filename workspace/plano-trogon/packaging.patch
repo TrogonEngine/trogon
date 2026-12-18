@@ -1,0 +1,93 @@
+--- a/trogon/packaging/clean-machine.sh
++++ b/trogon/packaging/clean-machine.sh
+@@ -8,7 +8,7 @@
+ #
+ #	bash packaging/clean-machine.sh [IMAGE]
+ #
+-# IMAGE defaults to docker.io/library/debian:stable-slim. Requires Podman,
++# IMAGE defaults to docker.io/library/debian:stable-slim. Requires Podman or Docker,
+ # Git and the pinned Go toolchain on the host. Pulls IMAGE if it is missing.
+ set -euo pipefail
+ die() { echo "clean-machine: $*" >&2; exit 1; }
+@@ -50,6 +50,7 @@
+   echo "arch     $(uname -m)"
+   echo "libc     $(getconf GNU_LIBC_VERSION 2>/dev/null || echo 'not glibc')"
+   echo "user     $(id -u):$(id -g)"
++  [[ $(id -u) == 65534 && $(id -g) == 65534 ]] || die "expected unprivileged uid and gid 65534"
+   for cmd in go git gcc curl wget; do
+     if command -v "$cmd" >/dev/null; then die "$cmd is installed"; fi
+   done
+@@ -106,7 +107,9 @@
+ 
+ [[ $# -le 1 ]] || die "usage: $0 [IMAGE]"
+ image=${1:-docker.io/library/debian:stable-slim}
+-command -v podman >/dev/null || die "podman is required"
++engine=${TROGON_CONTAINER_ENGINE:-podman}
++case "$engine" in docker|podman) ;; *) die "expected docker or podman" ;; esac
++command -v "$engine" >/dev/null || die "$engine is required"
+ root=$(cd "$(dirname "$0")/.." && pwd -P)
+ tmp=$(mktemp -d)
+ trap 'rm -rf -- "$tmp"' EXIT
+@@ -114,6 +117,12 @@
+ 
+ echo "Staging two bundles" >&2
+ prev=$(bash "$sdk" stage "$tmp/store")
++repeat=$(bash "$sdk" stage "$tmp/repeat")
++[[ $prev == "$repeat" ]] || die "same revision produced different package IDs"
++bash "$sdk" export "$tmp/store" "$prev" "$tmp/first.tar"
++bash "$sdk" export "$tmp/repeat" "$repeat" "$tmp/repeat.tar"
++cmp "$tmp/first.tar" "$tmp/repeat.tar" || die "archives differ"
++echo "Identical archives from two builds: $(sha256sum < "$tmp/first.tar" | cut -d' ' -f1)"
+ git clone -q "$root" "$tmp/next"
+ git -C "$tmp/next" -c user.name=Test -c user.email=test@example.invalid commit -q --allow-empty -m 'Later SDK commit'
+ cur=$(bash "$tmp/next/packaging/sdk-tools.sh" stage "$tmp/store")
+@@ -121,7 +130,7 @@
+ 
+ carry="$tmp/carry"
+ mkdir -p "$carry/samples"
+-bash "$sdk" export "$tmp/store" "$prev" "$carry/previous.tar"
++mv "$tmp/first.tar" "$carry/previous.tar"
+ bash "$sdk" export "$tmp/store" "$cur" "$carry/current.tar"
+ echo "$prev $cur" > "$carry/ids"
+ cp -- "$sdk" "$root/packaging/clean-machine.sh" "$carry/"
+@@ -129,9 +138,15 @@
+ cp -- "$root/cmd/assetbake/testdata/mono.ogg" "$root/cmd/assetbake/testdata/sky_day.hdr" "$carry/samples/"
+ chmod -R a+rX "$carry"
+ 
+-podman image exists "$image" || podman pull -q "$image" >/dev/null
+-echo "Running in $image ($(podman image inspect -f '{{.Digest}}' "$image"))" >&2
++"$engine" image inspect "$image" >/dev/null 2>&1 || "$engine" pull -q "$image" >/dev/null
++echo "Running in $image ($( "$engine" image inspect -f '{{.Id}}' "$image"))" >&2
+ echo "Host bundles: previous $prev (revision $(git -C "$root" rev-parse HEAD))"
+ echo "              current  $cur (revision $(git -C "$tmp/next" rev-parse HEAD))"
+-podman run --rm --pull=never --network=none --user 65534:65534 \
+-  -v "$carry:/carry:ro,Z" "$image" bash /carry/clean-machine.sh --inside
++# Stream only the carry directory. The daemon needs no host filesystem mount.
++tar -C "$carry" -cf - . | "$engine" run --rm -i --pull=never --network=none --user 65534:65534 \
++  --read-only --cap-drop=ALL --security-opt=no-new-privileges \
++  --tmpfs /tmp:exec,nosuid,nodev,size=512m,mode=1777 "$image" bash -euc '
++    mkdir /tmp/carry
++    tar -C /tmp/carry -xf -
++    exec bash /tmp/carry/clean-machine.sh --inside
++  '
+--- a/trogon/packaging/README.md
++++ b/trogon/packaging/README.md
+@@ -32,4 +32,4 @@
+ bash packaging/sdk-tools.sh import "$other_store" "trogon-tools-$id.tar" "$id"
+ ```
+ 
+-`bash packaging/clean-machine.sh [IMAGE]` repeats this in a fresh Podman container (default `debian:stable-slim`) with no Go toolchain, running as `nobody` with `--network=none`. It carries the bundles for HEAD and a later commit, verifies provenance, runs both tools on SDK test data, rolls back and forward, and refuses a corrupted archive and a corrupted previous bundle. CI does not run it.
++`bash packaging/clean-machine.sh [IMAGE]` repeats this in a fresh Podman container (default `debian:stable-slim`) with no Go toolchain, running as `nobody` with `--network=none`. It carries the bundles for HEAD and a later commit, verifies provenance, runs both tools on SDK test data, rolls back and forward, and refuses a corrupted archive and a corrupted previous bundle. The host compares exports of two independent builds of the same revision first. Set `TROGON_CONTAINER_ENGINE=docker` to use Docker. Both runners stream the files to temporary storage in the container, with a read-only root and all capabilities dropped. The Linux CI check runs this before the release job, using a pinned Debian image.
+--- a/trogon/.github/workflows/ci.yml
++++ b/trogon/.github/workflows/ci.yml
+@@ -38,6 +38,10 @@
+       - run: git diff --exit-code -- go.mod go.sum
+       - name: Verify SDK command bundles in temporary directories
+         run: bash packaging/test-sdk-tools.sh
++      - name: Check reproducible SDK archives and offline restore as an unprivileged user
++        env:
++          TROGON_CONTAINER_ENGINE: docker
++        run: bash packaging/clean-machine.sh debian@sha256:7b140f374b289a7c2befc338f42ebe6441b7ea838a042bbd5acbfca6ec875818
+ 
+   # TestRecorded checks every tick against the same amd64 recording used
+   # by the ordinary SDK tests. Cross-compilation alone cannot verify it.

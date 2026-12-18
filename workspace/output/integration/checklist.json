@@ -1,0 +1,4020 @@
+{
+  "counts": {
+    "plan": 244,
+    "sdk": 58
+  },
+  "status": {
+    "verified locally": 107,
+    "partial": 24,
+    "physical display required": 1,
+    "Windows hardware required": 1,
+    "Mac hardware required": 1,
+    "unreviewed": 168
+  },
+  "items": [
+    {
+      "source": "plan",
+      "id": "E01",
+      "title": "Fixar a base de integração dos três espaços de trabalho",
+      "priority": "P0",
+      "requires": "",
+      "acceptance": "Reproduzir a seleção de módulos em uma cópia isolada. Toda divergência entre raízes deve apontar para uma revisão, mudança local ou artefato classificado, sem descartar arquivos do usuário.",
+      "status": "verified locally",
+      "evidence": [
+        "E01.json",
+        "E02/air.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "E02",
+      "title": "Integrar as mudanças locais nos módulos de destino",
+      "priority": "P0",
+      "requires": "E01",
+      "acceptance": "Cada mudança inventariada tem destino ou justificativa de exclusão. Em um checkout limpo o conjunto integrado compila e roda as provas selecionadas sem apontar para m11-m12 nem m13-m16.",
+      "status": "partial",
+      "evidence": [
+        "QueueSync/selection.json",
+        "QueueSync/changes.json",
+        "QueueSync/matrix.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "R01",
+      "title": "Fixar a referência gráfica reproduzível",
+      "priority": "P0",
+      "requires": "E01",
+      "acceptance": "Duas instalações repetem a mesma rota e a mesma configuração. Um campo ausente invalida a comparação, sem apagar o dado bruto.",
+      "status": "verified locally",
+      "evidence": [
+        "Endpoint/clean/result.json",
+        "Endpoint/verification.log",
+        "Endpoint/clean/a.json",
+        "Endpoint/clean/b.json",
+        "Endpoint/prepare-a.log",
+        "Endpoint/prepare-b.log",
+        "Endpoint/bench.log",
+        "Endpoint/game.log",
+        "Endpoint/race.log",
+        "Endpoint/runner.log",
+        "Reference/a-baseline/observation.json",
+        "Endpoint/runs/a-candidate/observation.json",
+        "R01/build.json",
+        "R01/baseline/observation.json",
+        "R01/candidate/observation.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "E03",
+      "title": "Fixar dependências publicáveis do SDK",
+      "priority": "P0",
+      "requires": "E02",
+      "acceptance": "Com cache limpo e GOWORK=off, go mod verify e go list -m all confirmam as revisões escolhidas. Uma segunda execução de go mod tidy deixa a árvore intacta.",
+      "status": "partial",
+      "evidence": [
+        "E03/replay.json",
+        "QueueSync/local/result.json",
+        "QueueSync/local/graphs.json",
+        "QueueSync/local/cloud.log",
+        "QueueSync/local/physics.log",
+        "E08/original-pins.log",
+        "E08/standalone-packer.log",
+        "QueueSync/local/multiplayer.log",
+        "QueueSync/local/minimal.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "R02",
+      "title": "Medir a cauda de latência em tela física",
+      "priority": "P0",
+      "requires": "R01",
+      "acceptance": "Publicar seis pares propostos válidos, todos os valores atípicos e a mediana de cada grupo. Repetir sessões contaminadas, informar motivo e não misturar monitor e Xvfb.",
+      "status": "physical display required",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R08",
+      "title": "Certificar Direct3D 12 em Windows físico",
+      "priority": "P0",
+      "requires": "R01",
+      "acceptance": "TestDX12BuiltinParity e TestDX12CrossBitCount passam no adaptador declarado. Guardar imagens e erros da camada de depuração. WARP não encerra a tarefa física.",
+      "status": "Windows hardware required",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R09",
+      "title": "Certificar Metal em Mac físico",
+      "priority": "P0",
+      "requires": "R01",
+      "acceptance": "TestMetalBuiltinParity e TestMetalCrossBitCount passam. A memória estabiliza após aquecimento, sem objetos vivos indevidos. Registrar versão do macOS, chip e instrumentos.",
+      "status": "Mac hardware required",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A01",
+      "title": "Manipular posição, rotação e escala no espaço 3D",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Mover pai e filho selecionados sob escala não uniforme. O filho recebe o deslocamento uma vez, Esc cancela o gesto e desfazer restaura ambos em uma etapa. Testar câmera ortográfica e perspectiva quando disponíveis.",
+      "status": "verified locally",
+      "evidence": [
+        "A01/transforms.log",
+        "A01/matrix.json",
+        "A01/verified-window/comparison.json",
+        "A01/verified-window/move.png",
+        "A01/verified-window/moved.scene",
+        "A01/verified-window/undo.scene"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "A02",
+      "title": "Comparar e aplicar alterações de prefabs",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Criar três instâncias, uma aninhada e uma com exceção local. Promover a cor de uma, preservar a exceção da outra e desfazer após reabrir. Fonte ausente gera diagnóstico sem apagar a instância.",
+      "status": "verified locally",
+      "evidence": [
+        "Prefab/fields.log",
+        "Prefab/studio.log",
+        "Prefab/race.log",
+        "Prefab/property.png",
+        "Prefab/reopen/window.log",
+        "Prefab/reopen/review.png",
+        "Prefab/reopen/saved.prefab",
+        "Prefab/reopen/undo.prefab",
+        "Prefab/reopen/undo.png",
+        "Prefab/reopen/comparison.json",
+        "Prefab/reopen/reopened.png",
+        "Prefab/reopen/undo.scene"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "A05",
+      "title": "Inspecionar dependências antes de mover recursos",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Mover uma textura usada por dois materiais e uma peça usada por dois personagens. Reconstruir em pasta limpa e comparar os vínculos. Interromper antes da confirmação não modifica arquivos.",
+      "status": "verified locally",
+      "evidence": [
+        "Moves/links.log",
+        "Moves/preflight.log",
+        "Moves/ui.log",
+        "Moves/race.log",
+        "Moves/display/comparison.json",
+        "Moves/display/links.png",
+        "Moves/display/review.png",
+        "Moves/display/cancelled.png",
+        "Moves/display/moved.png",
+        "Moves/display/guide.character",
+        "Moves/display/friend.character"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "A06",
+      "title": "Isolar as projeções 2D e 3D na leitura do mapa",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Nas 15 sementes do conjunto de salas, comparar a lista de obstáculos e as paradas da rota com cada projeção isolada. Inserir um obstáculo só em 3D não altera o resultado 2D.",
+      "status": "verified locally",
+      "evidence": [
+        "A06/tests.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "A08",
+      "title": "Editar vértices diretamente no mapa",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Arrastar em peça rotacionada, espelhada e ampliada. O vértice fica sob o ponteiro dentro de um pixel lógico. Forma côncava e cancelamento mantêm o documento intacto. Um gesto válido gera uma etapa de histórico.",
+      "status": "verified locally",
+      "evidence": [
+        "E04/fog/map.log",
+        "combined/verified.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "A10",
+      "title": "Definir parâmetros de movimento por personagem",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Com o perfil inicial, repetir os hashes de referência. Aumentar só o impulso muda a altura e o tempo no ar em ambas as execuções. Desfazer volta ao hash anterior. Recusar números não finitos.",
+      "status": "verified locally",
+      "evidence": [
+        "Motion/before.json",
+        "Motion/baseline_test.go",
+        "Motion/baseline.log",
+        "Motion/before.log",
+        "Motion/profiles.log",
+        "Motion/replayed.log",
+        "Motion/race.log",
+        "Motion/movement.png",
+        "Motion/reopen/comparison.json",
+        "Motion/reopen/profile.png",
+        "Motion/reopen/saved.scene",
+        "Motion/reopen/one-step.scene",
+        "Motion/reopen/undo.scene",
+        "QueueSync/matrix.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "A13",
+      "title": "Editar a hierarquia e a pose de repouso do esqueleto",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Reatribuir um osso com acessório e clipe ativos. No modo de preservação, conferir a posição de repouso de todos os vértices com tolerância definida no teste. Um ciclo é recusado. Desfazer recupera a hierarquia e o arquivo glTF continua idêntico.",
+      "status": "verified locally",
+      "evidence": [
+        "Rig/before.json",
+        "Rig/before.log",
+        "Rig/test.log",
+        "Rig/race.log",
+        "Rig/replayed.log",
+        "Rig/renamed.png",
+        "Rig/window/comparison.json",
+        "Rig/window/references.png",
+        "Rig/window/edited.png",
+        "Rig/window/audition.png",
+        "Rig/window/saved.character",
+        "Rig/window/undo.character",
+        "Rig/window/saved.gltf",
+        "Rig/window/undo.gltf",
+        "Reimport/skeleton/comparison.json",
+        "Reimport/skeleton/saved.character",
+        "Reimport/skeleton/undo.character",
+        "QueueSync/matrix.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "A15",
+      "title": "Resolver referências ao reimportar um personagem",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Renomear uma peça e retirar um alvo usado na fala. O relatório indica os dois pontos antes de gravar. Cancelar preserva o personagem e seus arquivos. Confirmar o remapeamento mantém a fala e os encaixes após reabrir.",
+      "status": "verified locally",
+      "evidence": [
+        "Reimport/before.json",
+        "Reimport/test.log",
+        "Reimport/race.log",
+        "Reimport/replayed.log",
+        "Reimport/simulated.png",
+        "Reimport/missing.png",
+        "Reimport/window/comparison.json",
+        "Reimport/window/missing.png",
+        "Reimport/window/simulated.png",
+        "Reimport/window/cancelled.character",
+        "Reimport/window/reopened.character",
+        "Reimport/window/audition.png",
+        "Reimport/window/saved.gltf",
+        "QueueSync/matrix.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "A17",
+      "title": "Orbitar a malha e explicar falhas da prévia",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Examinar costas e perfil, recuperar a vista frontal e conferir que o personagem não mudou. Testar imediatamente abaixo, no limite e acima de cada orçamento. Exibir o motivo correto com a seleção preservada.",
+      "status": "verified locally",
+      "evidence": [
+        "Orbit/before.json",
+        "Orbit/before.log",
+        "Orbit/test.log",
+        "Orbit/race.log",
+        "Orbit/window/comparison.json",
+        "Orbit/skeleton/comparison.json",
+        "Orbit/reimport/comparison.json",
+        "Orbit/summary.json",
+        "Rotation/path-before.log",
+        "Rotation/path-after.log",
+        "Rotation/replayed.log",
+        "Rotation/camera/comparison.json",
+        "Rotation/camera/profile.png",
+        "Rotation/camera/back.png",
+        "Rotation/camera/joint.png",
+        "Rotation/camera/limit.png",
+        "Rotation/camera/reset.png",
+        "QueueSync/matrix.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "A18",
+      "title": "Criar e corrigir canais de rotação dos clipes",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Interpolar de 179 para menos 179 graus pelo arco curto. Alternar a camada aditiva não altera as chaves de origem. Salvar e reabrir preserva os tempos e as poses amostradas. Recusar uma rotação de norma zero.",
+      "status": "verified locally",
+      "evidence": [
+        "Rotation/before.json",
+        "Rotation/before.log",
+        "Rotation/combined.log",
+        "Rotation/race.log",
+        "Rotation/replayed.log",
+        "Rotation/window/comparison.json",
+        "Rotation/window/edited.png",
+        "Rotation/window/created.png",
+        "Rotation/window/muted.png",
+        "Rotation/window/restored.png",
+        "Rotation/window/saved.character",
+        "Rotation/window/reopened.character",
+        "Rotation/window/undo.character",
+        "Rotation/window/reopen.gltf",
+        "QueueSync/matrix.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "A21",
+      "title": "Medir a sincronia da prévia de voz do Studio em uma saída física",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Anexar medições em 44,1 e 48 kHz com duração, erro máximo e percentil 95. Após pausa e busca, nenhuma fala anterior volta a tocar. Comparar o erro ao orçamento audiovisual definido para a máquina antes de aprovar.",
+      "status": "partial",
+      "evidence": [
+        "Rotation/sync/result.json",
+        "Rotation/sync/test.log",
+        "Rotation/sync-repeat/result.json",
+        "Rotation/sync/44100/trace.json",
+        "Rotation/sync/48000/trace.json",
+        "Rotation/sync/44100/open-true.png",
+        "Rotation/sync/48000/open-false.png"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "A22",
+      "title": "Desenhar e depurar estados de animação",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Testar repouso, corrida, salto e aterrissagem com duas condições válidas no mesmo passo. Restaurar no meio da transição reproduz os mesmos estados e marcadores. Apontar estados inacessíveis e recusar ciclos instantâneos.",
+      "status": "verified locally",
+      "evidence": [
+        "StateGraph/before.json",
+        "StateGraph/before.log",
+        "QueueSync/matrix.json",
+        "StateGraph/combined.log",
+        "StateGraph/race.log",
+        "StateGraph/replayed.log",
+        "StateGraph/path-before.log",
+        "StateGraph/path-after.log",
+        "StateGraph/window/comparison.json",
+        "StateGraph/window/jump.png",
+        "StateGraph/window/reopened.png",
+        "StateGraph/window/reopen-step.png",
+        "StateGraph/window/saved.character",
+        "StateGraph/window/reopened.character",
+        "StateGraph/window/undo.character",
+        "StateGraph/motion/comparison.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "A36",
+      "title": "Verificar navegação e legibilidade em combinações de tela",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Em 4 por 3, 16 por 9 e 21 por 9, abrir pausa, entrar nas opções e voltar com textos expandidos. O foco retorna ao item anterior e a tecla de confirmação não alcança o jogo. Uma falha de contraste intencional identifica o par de cores.",
+      "status": "verified locally",
+      "evidence": [
+        "Orca/gameui/result.json",
+        "Orca/gameui/routes.json",
+        "Orca/gameui/negative.png",
+        "Orca/gameui/960-keyboard-1-27-2.png",
+        "Orca/gameui/1280-keyboard-1-27-4.png",
+        "Orca/gameui/1680-keyboard-1-27-5.png",
+        "Orca/gameui/studio.log",
+        "Orca/gameui/studio.png"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "A38",
+      "title": "Validar o Studio com Orca em uma sessão real",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Completar o roteiro sem mouse. O leitor anuncia nome, papel, estado e mudança de foco sem duplicações persistentes. Com leitura apenas, nenhuma invocação altera o documento. Desconectar o barramento deixa o Studio operável.",
+      "status": "partial",
+      "evidence": [
+        "Assist/orca-2/read/trace.json",
+        "Assist/orca-2/actions/trace.json",
+        "Orca/bus.log",
+        "Orca/final/read/trace.json",
+        "Orca/final/actions/trace.json",
+        "Orca/final/selection.txt",
+        "Orca/final/read/studio.log",
+        "Orca/final/actions/studio.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "A39",
+      "title": "Navegar na cena e na tela desenhada por uma árvore acessível",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Reordenar dois elementos de mesmo nome e conservar o foco na mesma identidade. Selecionar uma entidade pelo teclado realça o objeto correspondente. Excluir a seleção move o foco para um vizinho anunciado. Nenhum valor privado aparece nos eventos.",
+      "status": "verified locally",
+      "evidence": [
+        "Objective/studio.log",
+        "AccessTree/trees.log",
+        "AccessTree/bus.log",
+        "AccessTree/window/steps.json",
+        "AccessTree/window/first.png",
+        "AccessTree/window/reordered.png",
+        "AccessTree/window/neighbor.png",
+        "AccessTree/window/field.png",
+        "AccessTree/race.log",
+        "AccessTree/matrix.json",
+        "AccessTree/short.jsonl",
+        "AccessTree/replay.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "A42",
+      "title": "Testar foco, privacidade e cancelamento de ações assistivas",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Uma ação expirada após 750 ms, ambígua ou de revisão anterior não altera nem salva o documento. Abrir um modal retira os controles do fundo e fechar restaura o foco esperado. Buscar os marcadores sintéticos protegidos nos eventos deve retornar zero ocorrências.",
+      "status": "verified locally",
+      "evidence": [
+        "Assist/before.json",
+        "Assist/before.log",
+        "Assist/fields-before.log",
+        "Assist/private.log",
+        "Assist/matrix-studio.log",
+        "Assist/combined.log",
+        "Assist/bus.log",
+        "Assist/race.log",
+        "Assist/selection.json",
+        "Assist/replayed.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B01",
+      "title": "Conciliar edições concorrentes da mesma cena",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "As edições independentes produzem o mesmo documento em ambas as ordens. O conflito preserva base e dois candidatos, o arquivo salvo continua legível e cancelar não o modifica.",
+      "status": "verified locally",
+      "evidence": [
+        "B03/public.log",
+        "B03/workflows.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B03",
+      "title": "Cancelar e refazer uma importação de material",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Em cada ponto o material anterior funciona. A repetição resulta em um GUID estável, uma prévia correta e uma única árvore de dependências igual à de uma importação limpa.",
+      "status": "verified locally",
+      "evidence": [
+        "B03/retry.log",
+        "B03/command/result.json",
+        "B03/matrix.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B05",
+      "title": "Testar composição de texto, atalhos e desfazer",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Registrar layout, método de entrada e backend. Composição não dispara comando de cena. Confirmar gera uma edição, cancelar restaura o texto e sair do campo devolve o atalho à cena.",
+      "status": "partial",
+      "evidence": [
+        "Composition/events.log",
+        "Composition/first/result.json",
+        "Composition/repeat/result.json",
+        "Composition/first/accent.png",
+        "Composition/first/plain.character",
+        "Composition/first/accent.character",
+        "Composition/first/cancel.character"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B09",
+      "title": "Reutilizar nós tipados entre floresta e cenário interno",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Os dois grafos válidos repetem as saídas a cada semente. Os inválidos identificam nós e portas antes da execução e não publicam fragmentos.",
+      "status": "verified locally",
+      "evidence": [
+        "W15/test.log",
+        "QueueSync/matrix.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B16",
+      "title": "Montar HUD e pausa sem módulos do Studio",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "IDs estáveis preservam foco e estado. O aplicativo compila sem dependência do editor. Ligações inexistentes e referências circulares falham com localização antes do primeiro quadro.",
+      "status": "verified locally",
+      "evidence": [
+        "Orca/gameui/result.json",
+        "Orca/gameui/routes.json",
+        "Orca/gameui/repeat.json",
+        "Orca/gameui/deps.txt",
+        "Orca/gameui/module.log",
+        "Orca/gameui/example.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B18",
+      "title": "Reproduzir um personagem montado a partir de um preset",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "As duas instâncias mantêm poses independentes. Os mesmos ticks reproduzem os pesos de referência. Remover uma peça obrigatória produz erro explicável antes de desenhar.",
+      "status": "verified locally",
+      "evidence": [
+        "Fade/preset/result.json",
+        "Fade/preset/probe.log",
+        "Fade/preset/first.png",
+        "Fade/preset/restored.png",
+        "Fade/preset/first.jsonl",
+        "Fade/preset/restored.jsonl",
+        "QueueSync/runner.log",
+        "QueueSync/matrix.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B27",
+      "title": "Restaurar painéis, encaixe e densidade entre monitores",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Nenhum painel necessário fica inacessível. Conteúdo e cursor coincidem a 100%, 150% e 200%. Reabrir preserva a disposição válida e oferece restauração em uma ação.",
+      "status": "partial",
+      "evidence": [
+        "Objective/studio.log",
+        "Objective/density.log",
+        "Dock/docks-final.log",
+        "Dock/race.log",
+        "Dock/gpu-final.log",
+        "Dock/matrix.json",
+        "Dock/replay-window.log",
+        "Dock/replay-window/200.json",
+        "Dock/replay-window/150.json",
+        "Dock/replay-window/100.json",
+        "Dock/studio.jsonl"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B28",
+      "title": "Consolidar edição numérica, cor, arraste e comandos",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Cem eventos de arraste geram uma edição desfeita de uma vez. Esc produz zero alterações e um recurso de tipo incorreto deixa o valor anterior. Menu e atalho têm o mesmo efeito.",
+      "status": "verified locally",
+      "evidence": [
+        "Fields/selection.json",
+        "Fields/replay.log",
+        "Fields/short.jsonl",
+        "Fields/race.log",
+        "Fields/native/SchemaWindow.log",
+        "Fields/native/reference.png",
+        "Fields/native/colour.png",
+        "Fields/routes/result.json",
+        "Fields/routes.log",
+        "Inspector/native/steps.json",
+        "Inspector/native/fields.png",
+        "Inspector/native/preview.png",
+        "Inspector/native/orange.png",
+        "Inspector/native/assigned.png",
+        "Inspector/reopen.log",
+        "Inspector/sparse-before.log",
+        "Inspector/fixed.log",
+        "Inspector/selection.json",
+        "Inspector/consumer.json",
+        "Inspector/replay.log",
+        "Inspector/race.log",
+        "Inspector/matrix.json",
+        "Inspector/short.jsonl",
+        "Inspector/routes/result.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "L01",
+      "title": "Escolher recursos por campanha sem alterar jogos existentes",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Testar as 16 combinações no jogo integrado. Tudo desligado preserva a rota, o pacote de dados e o custo de referência. Ativar apenas objetos dispensa personagens e relógio de IA.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "W01",
+      "title": "Reproduzir a primeira divergência de Waterworks",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Em outra cópia limpa, a partida original passa e a variante aponta o mesmo primeiro tick divergente. Registrar o campo, o esperado e o obtido.",
+      "status": "verified locally",
+      "evidence": [
+        "W01/routes/result.json",
+        "W01/routes/second/compare.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "W02",
+      "title": "Isolar a semente que muda o contato físico",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "As quatro execuções concordam nesses três dados e no hash final ou produzem a menor sequência que reproduz a diferença.",
+      "status": "verified locally",
+      "evidence": [
+        "W01/check.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "W03",
+      "title": "Reproduzir a bateria noturna de simulação",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Cada falha reaparece no mesmo cenário e tick. Antes de substituir uma imagem de referência, anexar ambos os hashes, o motivo e o nome de quem revisou a mudança.",
+      "status": "verified locally",
+      "evidence": [
+        "Endpoint/routes/result.json",
+        "Endpoint/routes/second/mutations.json",
+        "W01/routes/result.json",
+        "W01/routes/second/mutations.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "W05",
+      "title": "Demonstrar o laboratório em um segundo projeto",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Porch passa no passo 2 e tick 6. Storm falha no passo 5 e tick 45 pela luz da adega, com ação, semente e hash iguais nas duas interfaces. Cancelar deixa a cena intacta.",
+      "status": "verified locally",
+      "evidence": [
+        "W01/lamps.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "W09",
+      "title": "Comparar extensões Go, Rust e C++ no mesmo cenário",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Em 13 ticks, cada exemplo reproduz um agente isolado, um campo construído e 12 reutilizações. A interrupção libera o processo e impede aplicar resposta parcial.",
+      "status": "verified locally",
+      "evidence": [
+        "LiveRoutes/selection.json",
+        "LiveRoutes/matrix.json",
+        "LiveRoutes/replay.log",
+        "LiveRoutes/consumer.json",
+        "LiveRoutes/local/result.json",
+        "LiveRoutes/local/cloud.log",
+        "LiveRoutes/standalone.log",
+        "LiveRoutes/race.log",
+        "LiveRoutes/sdk.log",
+        "LiveRoutes/architecture.log",
+        "LiveRoutes/runner.log",
+        "LiveRoutes/companions.json",
+        "LiveRoutes/routes.log",
+        "LiveRoutes/routes/result.json",
+        "LiveRoutes/play.json",
+        "LiveRoutes/limits.json",
+        "LiveRoutes/limits-2.json",
+        "LiveRoutes/limits-3.json",
+        "LiveRoutes/repeat.log",
+        "LiveRoutes/window/processes.json",
+        "LiveRoutes/window/running.png",
+        "LiveRoutes/window/bridge.png",
+        "LiveRoutes/window/shortcut.png",
+        "LiveRoutes/window/stopped.png",
+        "PluginPanel/selection.json",
+        "PluginPanel/matrix.json",
+        "PluginPanel/native/processes.json",
+        "PluginPanel/native/panel-draft.png",
+        "PluginPanel/native/reload.jsonl",
+        "PluginPanel/replay.log",
+        "PluginPanel/short.jsonl",
+        "PluginPanel/consumer.json",
+        "PluginPanel/local/result.json",
+        "PluginPanel/runner.log",
+        "PluginPanel/architecture.log",
+        "PluginPanel/race.log",
+        "PluginPanel/gpu.log",
+        "PluginPanel/standalone.log",
+        "PluginPanel/standalone-studio.log",
+        "PluginPanel/standalone-plugin.log",
+        "PluginPanel/routes/result.json",
+        "PluginPanel/routes.log",
+        "PluginPanel/headless.json",
+        "PluginPanel/plugins.json",
+        "PluginPanel/single/positions.json",
+        "PluginPanel/keyboard/processes.json",
+        "PluginPanel/keyboard/reload.jsonl",
+        "PluginPanel/keyboard/panel-draft.png",
+        "PluginPanel/keyboard/panel-reset.png",
+        "PluginPanel/keyboard/panel-apply.png",
+        "PluginPanel/keyboard/panel-rebuild.png",
+        "HotSwap/selection.json",
+        "HotSwap/matrix.json",
+        "HotSwap/replay.log",
+        "HotSwap/short.log",
+        "HotSwap/race-final.log",
+        "HotSwap/runner.log",
+        "HotSwap/architecture.log",
+        "HotSwap/native/reload.jsonl",
+        "HotSwap/native/processes.json",
+        "HotSwap/native/compile-error.png",
+        "HotSwap/native/restore-error.png",
+        "HotSwap/native/swapped.png",
+        "HotSwap/native/live-rss.png",
+        "HotSwap/native/live-vm.png",
+        "HotSwap/native/live-allocation.png",
+        "HotSwap/original/positions.json",
+        "HotSwap/reload.json",
+        "HotSwap/reload-1.json",
+        "HotSwap/reload-2.json",
+        "HotSwap/reload-3.json",
+        "HotSwap/plugins.json",
+        "HotSwap/local/result.json",
+        "HotSwap/standalone.log",
+        "HotSwap/routes/result.json",
+        "HotSwap/routes.log",
+        "Text/flight/processes.json",
+        "Text/flight/crash.png",
+        "Text/flight/over.png",
+        "Text/flight/restarted.png",
+        "Text/flight/allocated.png",
+        "Text/live-limits.json",
+        "Text/plugins.json",
+        "Text/local/result.json",
+        "Text/runner.log",
+        "AccessTree/flight/positions.json",
+        "AccessTree/flight/processes.json",
+        "AccessTree/flight/over.png",
+        "AccessTree/flight/restarted.png",
+        "AccessTree/flight/allocated.png",
+        "AccessTree/live-limits.json",
+        "AccessTree/plugins.json",
+        "AccessTree/runner.log",
+        "AccessTree/matrix.json",
+        "Objective/live-limits.json",
+        "Objective/plugin.log",
+        "Fade/hud.json",
+        "Fade/budgets.json",
+        "Motion/plugin-race.log",
+        "Assist/demo/positions.json",
+        "Assist/demo/running.png",
+        "Assist/demo/crash.png",
+        "Assist/demo/resumed.png",
+        "Assist/demo/over.png",
+        "Assist/demo/restarted.png",
+        "Assist/demo/raised.png",
+        "Assist/demo/allocated.png",
+        "Assist/demo/stopped.png",
+        "Endpoint/plugin.log",
+        "Endpoint/plugin-race.log",
+        "Reimport/startup.json",
+        "Reimport/startup-repeat.json",
+        "QueueSync/live-limits.json",
+        "QueueSync/flight/positions.json",
+        "QueueSync/flight/allocated.png",
+        "QueueSync/flight/over.png",
+        "QueueSync/flight/crash.png",
+        "QueueSync/race.log",
+        "Dock/plugins.log",
+        "QueueSync/plugin.log",
+        "QueueSync/plugins.json",
+        "QueueSync/processes.json",
+        "Queue/race.log",
+        "Voice/race.log",
+        "Voice/demo/processes.json",
+        "Voice/demo/repeat.json",
+        "Voice/demo/original.log",
+        "Voice/demo/window.log",
+        "Voice/demo/active.png",
+        "Voice/demo/crash.png",
+        "Voice/demo/resumed.png",
+        "Voice/demo/over.png",
+        "Voice/demo/restarted.png",
+        "Voice/demo/rebuilt.png",
+        "Voice/demo/stopped.png",
+        "Stride/plugin.log",
+        "Stride/plugins.json",
+        "Stride/plugin-race.log",
+        "Levels/plugin.log",
+        "Levels/plugins.json",
+        "Pair/startup.log",
+        "Pair/process.log",
+        "Pair/race.log",
+        "Pair/plugin.log",
+        "Pair/plugins.json",
+        "Roads/plugins.json",
+        "Roads/plugin.log",
+        "Roads/plugin-race.log",
+        "Roads/launcher/positions.json",
+        "Roads/launcher/rebuilt.png",
+        "Reload/plugins.json",
+        "Reload/plugin.log",
+        "RSS/plugins.json",
+        "RSS/plugins-repeat.json",
+        "RSS/test.log",
+        "RSS/repeat.log",
+        "RSS/race-final.log",
+        "Live/final.log",
+        "Live/race-final.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "W12",
+      "title": "Versionar o progresso salvo entre revisões do jogo",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Carregar um save anterior após renomear um item e remover uma sala. Confirmar o destino definido na migração, recusar versão futura e recuperar o último save íntegro após escrita interrompida.",
+      "status": "verified locally",
+      "evidence": [
+        "QueueSync/checkpoints.log",
+        "QueueSync/checkpoints-dev.log",
+        "Progress/rename-before.log",
+        "Progress/rename-after.log",
+        "Progress/campaign.log",
+        "Objective/race.log",
+        "Objective/window/log",
+        "Objective/window/continue.png",
+        "Objective/routes/result.json",
+        "Objective/selection.json",
+        "Objective/summary.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "W13",
+      "title": "Extrair interações e objetivos reutilizáveis",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Recriar a sequência fusível e bomba e uma variante de chave e porta em outro mapa. Cada item é consumido no máximo uma vez e restaurar no meio preserva o objetivo.",
+      "status": "verified locally",
+      "evidence": [
+        "Objective/targets.log",
+        "Objective/fuse.log",
+        "Objective/example.log",
+        "Objective/race.log",
+        "Objective/fences.log",
+        "Objective/replay.log",
+        "Objective/routes/result.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "W15",
+      "title": "Rastrear a origem de cada instância gerada",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Ao deslocar uma entrada, identificar a primeira operação que mudou a posição. Os hashes das saídas coincidem com o rastreamento ligado e desligado.",
+      "status": "verified locally",
+      "evidence": [
+        "W15/test.log",
+        "W15/race.log",
+        "QueueSync/matrix.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "W18",
+      "title": "Gerenciar várias fontes de carregamento de mundo",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Separar e reunir dois solicitantes, teleportar um deles e remover o outro durante a carga. Cada célula compartilhada é criada uma vez e o conjunto residente retorna ao limite após esvaziar a fila.",
+      "status": "verified locally",
+      "evidence": [
+        "W18/baseline.log",
+        "W18/grounds.log",
+        "W18/accept.log",
+        "W18/stream-first.log",
+        "W18/race.log",
+        "W18/cost.log",
+        "W18/matrix.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "W22",
+      "title": "Medir atravessamento de colisores finos em 3D",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Registrar a primeira velocidade problemática por forma e o custo por corpo. Para a faixa declarada, nenhum objeto cruza a barreira sem contato e o replay mantém a ordem dos impactos.",
+      "status": "verified locally",
+      "evidence": [
+        "Reload/walls/comparison.json",
+        "Reload/walls/pinned.json",
+        "Reload/walls/integrated.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "W24",
+      "title": "Tratar cavernas e pontes sobre terreno sólido",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Percorrer o teto da caverna, seu interior e uma ponte em dois sentidos. Cada consulta identifica a superfície esperada e o personagem não é expulso para o nível superior após recarga.",
+      "status": "verified locally",
+      "evidence": [
+        "W24/selection.json",
+        "W24/baseline.log",
+        "W24/trial.log",
+        "W24/passage.log",
+        "W24/race.log",
+        "Crossings/selection.json",
+        "Crossings/accept.log",
+        "Crossings/race.log",
+        "Crossings/final.log",
+        "Crossings/window/window.log",
+        "Crossings/window/frame-8.png",
+        "Crossings/window/frame-17.png"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "W27",
+      "title": "Revalidar a patrulha após fechar uma porta",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "Em cada combinação, a patrulha para ou muda de caminho antes da porta. O controle que ignora a atualização é detectado e reabrir permite recalcular a passagem.",
+      "status": "verified locally",
+      "evidence": [
+        "W01/routes/first/patrol.json",
+        "W01/check.log",
+        "W27/before.log",
+        "W27/selection.json",
+        "W27/patrol.log",
+        "W27/patrol.json",
+        "W27/race.log",
+        "W27/routes/result.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "W34",
+      "title": "Confirmar recuperação após troca de dispositivo de áudio",
+      "priority": "P1",
+      "requires": "",
+      "acceptance": "A reprodução volta sem reiniciar o jogo nem duplicar falas. Publicar a contagem de interrupções, o tempo até a volta do som e o destino das caudas dos efeitos. Separar resultados físicos dos virtuais.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A09",
+      "title": "Pintar mapas em camadas com paleta de blocos",
+      "priority": "P1",
+      "requires": "A06",
+      "acceptance": "Pintar uma faixa atravessando quatro regiões, ocultar a arte e comparar a colisão. Desfazer e refazer uma vez deve reproduzir o mapa inclusive em coordenadas negativas. Medir regiões atualizadas, memória e desenhos.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A12",
+      "title": "Diagnosticar a primeira divergência de uma rota",
+      "priority": "P1",
+      "requires": "A06",
+      "acceptance": "Alterar um único trecho da rota de empurrar a caixa. A comparação identifica o primeiro passo divergente observado na simulação completa. Voltar até ele não toca no mapa salvo.",
+      "status": "verified locally",
+      "evidence": [
+        "A12/accept.log",
+        "A12/test.log",
+        "A12/race.log",
+        "QueueSync/matrix.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "A16",
+      "title": "Conferir a deformação da prévia no renderizador de jogo",
+      "priority": "P1",
+      "requires": "B18",
+      "acceptance": "Capturar repouso, passo, sorriso e transparência com a mesma câmera e luz em ambas as vias. Conferir posições deformadas e silhueta com tolerâncias registradas. Comparar os materiais completos com a cena de jogo. Forçar falha da GPU preserva a inspeção.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A35",
+      "title": "Ligar a prévia das telas aos dados e ações do jogo",
+      "priority": "P1",
+      "requires": "B16",
+      "acceptance": "Montar um medidor de vida e menu de pausa com dados conhecidos. Comparar os valores, ações e foco da prévia com os do jogo. Renomear um vínculo deve identificar o controle afetado e impedir uma tradução silenciosa.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "B02",
+      "title": "Recuperar a sessão com várias salas e histórico",
+      "priority": "P1",
+      "requires": "B01",
+      "acceptance": "O Studio recupera seleção, hierarquia e histórico da sala ativa. Desfazer em uma sala preserva a outra. Uma alteração concorrente exige escolha e mantém cópia recuperável.",
+      "status": "verified locally",
+      "evidence": [
+        "B03/workflows.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B14",
+      "title": "Impedir a publicação de um interior sem solução",
+      "priority": "P1",
+      "requires": "B09, W05",
+      "acceptance": "O percurso válido chega ao objetivo a partir da entrada. O inválido identifica chave e porta, rejeita a publicação e mantém a última sala jogável.",
+      "status": "verified locally",
+      "evidence": [
+        "B14/selection.json",
+        "B14/check.log",
+        "Roads/focus.log",
+        "Roads/selection.json",
+        "Roads/race.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B21",
+      "title": "Reabrir um preset e desfazer a troca de peça",
+      "priority": "P1",
+      "requires": "B18, A15",
+      "acceptance": "Os hashes dos recursos originais ficam iguais. Pose, morfos e referências do preset voltam após desfazer. As duas incompatibilidades indicam arquivo, peça e articulação.",
+      "status": "verified locally",
+      "evidence": [
+        "Reimport/reuse.log",
+        "Reimport/race.log",
+        "Reimport/replayed.log",
+        "QueueSync/matrix.json",
+        "Reimport/window/audition.png"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B29",
+      "title": "Validar métricas, escrita bidirecional e fontes de reserva",
+      "priority": "P1",
+      "requires": "B05",
+      "acceptance": "Texto não corta glifos nem divide combinações. Cursor e seleção coincidem em escalas fracionárias. Capturar custos de layout quente e demonstrar reaproveitamento de fontes.",
+      "status": "partial",
+      "evidence": [
+        "Fields/window.log",
+        "Fields/native/BidiWindow.log",
+        "Fields/native/bidi-selection.png",
+        "Fields/native/bidi-caret.png",
+        "Fields/native/NativeClipboard.log",
+        "Fields/shaping.log",
+        "Fields/metrics.log",
+        "Fields/fonts.log",
+        "Fields/race.log",
+        "Text/selection.json",
+        "Text/consumer.json",
+        "Text/replay.log",
+        "Text/final.log",
+        "Text/race.log",
+        "Text/recheck.log",
+        "Text/routes/result.json",
+        "Bidi/before.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B33",
+      "title": "Auditar cada correção mantida em fork",
+      "priority": "P1",
+      "requires": "E01",
+      "acceptance": "Cada ajuste tem responsável e condição objetiva de retirada. Só remover em uma cópia de teste após reproduzir a solução na versão escolhida e passar os dois consumidores. Nenhuma publicação automática.",
+      "status": "partial",
+      "evidence": [
+        "QueueSync/forks/audit.json",
+        "B33/pairs/pairs.json",
+        "QueueSync/verified-lineage/lineage.json",
+        "QueueSync/verified-lineage/tests.json",
+        "QueueSync/verified-lineage/cross.json",
+        "B33/studio-a12.log",
+        "B33/waterworks-a12.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B38",
+      "title": "Observar um jogador novo nas três primeiras salas",
+      "priority": "P1",
+      "requires": "W01",
+      "acceptance": "Anotar se completou cada sala sozinho e reproduzir o primeiro bloqueio com a rota registrada. Após corrigir pistas, repetir com outro participante sem antecipar a solução.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "B41",
+      "title": "Testar concorrência, reconexão e limites da API do editor",
+      "priority": "P1",
+      "requires": "W05",
+      "acceptance": "O cliente leve continua atendido dentro do limite publicado. A repetição não aplica duas vezes uma mudança. O token vencido é rejeitado e os recursos do cliente encerrado são recolhidos.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "B43",
+      "title": "Restaurar um estado com trabalhos pendentes",
+      "priority": "P1",
+      "requires": "W01",
+      "acceptance": "A trilha de eventos, a ordem de conclusão observável e os hashes por tick coincidem com a execução contínua. Trabalho cancelado não emite efeito tardio nem duplica um gatilho.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "B46",
+      "title": "Verificar seleção, suspensão e retomada do viewport",
+      "priority": "P1",
+      "requires": "B27",
+      "acceptance": "A leitura de ID escolhe o objeto visível sob o cursor. A decoração não altera a seleção. Em repouso não há redesenho contínuo sem motivo e o primeiro evento volta a apresentar.",
+      "status": "verified locally",
+      "evidence": [
+        "AccessTree/overlap/result.json",
+        "AccessTree/overlap/viewport.log",
+        "AccessTree/overlap/orbit.png",
+        "AccessTree/overlap/resize.png",
+        "AccessTree/overlap/pick.png",
+        "Picking/baseline-gap.log",
+        "Picking/baseline-gap/viewport.log",
+        "Picking/window/viewport.log",
+        "Picking/window/result.json",
+        "Picking/window/pick.png",
+        "Picking/window/gap.png",
+        "Picking/bare/result.json",
+        "Picking/bare/gap.png",
+        "Picking/overlap/result.json",
+        "Picking/race.log",
+        "Picking/matrix.json",
+        "Picking/render.log",
+        "Picking/replay.log",
+        "Picking/short.jsonl"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "E07",
+      "title": "Validar identidade e referências antes de empacotar",
+      "priority": "P1",
+      "requires": "E01",
+      "acceptance": "Mover um recurso com seu .meta preserva as referências. Um corpus com duplicata, órfão, colisão de caixa e referência quebrada produz diagnósticos por arquivo sem alterar o projeto.",
+      "status": "verified locally",
+      "evidence": [
+        "E07/combined.log",
+        "E07/standalone.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "L02",
+      "title": "Dar uma rotina diária a cada morador",
+      "priority": "P1",
+      "requires": "L01",
+      "acceptance": "Seguir um morador por dois dias. Ele sai de casa, chega ao trabalho, descansa e volta. O início de uma animação de trabalho depende da chegada. Uma escala inválida aponta o horário ou destino.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "L03",
+      "title": "Permitir passeios autônomos entre pontos de interesse",
+      "priority": "P1",
+      "requires": "L01",
+      "acceptance": "Observar um morador livre visitar locais diferentes, contornar uma passagem bloqueada ou aguardar se todos os caminhos fecharem. Nenhum salto de posição ou colisão atravessada. Repetir com uma semente fixa.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "L06",
+      "title": "Gerar pedidos com base em quem está no mundo",
+      "priority": "P1",
+      "requires": "L01",
+      "acceptance": "Gerar uma entrega com moradores parados e outra com passeios. Exigir presença no endereço atual do destinatário, persistir a aceitação, premiar uma vez e impedir repetição no mesmo dia. Sem candidato, explicar o motivo.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "L07",
+      "title": "Simular moradores fora da região visível",
+      "priority": "P1",
+      "requires": "L01",
+      "acceptance": "Viajar para longe, dormir e regressar. Comparar com execução contínua em passos curtos. Mesmos destinos, pedidos e prazos, sem duplicar moradores. Registrar custo para 100 e 1.000 pessoas.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "L08",
+      "title": "Manter no chão cada objeto largado",
+      "priority": "P1",
+      "requires": "L01",
+      "acceptance": "Largar duas peças do mesmo tipo em superfícies diferentes. Sair, passar vários dias, reiniciar e comparar ID, estado e pose. Recolher uma deixa apenas a outra. Nenhum limite de tempo remove objetos do jogador.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "L11",
+      "title": "Verificar o salvamento completo no jogo distribuído",
+      "priority": "P1",
+      "requires": "L01",
+      "acceptance": "Encerrar o programa e abrir em outro processo. Comparar posição, IDs, pedidos e objetos. Uma falha de leitura deixa a partida corrente intacta. Verificar também uma campanha com apenas objetos ativados.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "W06",
+      "title": "Encontrar a primeira causa observável da falha",
+      "priority": "P1",
+      "requires": "W05",
+      "acceptance": "O exemplo destaca o fusível 200 ticks antes da falha final. Restaurar apenas o fusível elimina a falha no caso de controle e uma gravação incompleta sinaliza incerteza.",
+      "status": "verified locally",
+      "evidence": [
+        "W01/routes/first/compare.json",
+        "W01/check.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "W07",
+      "title": "Verificar sugestões de cenários de Codex e Claude Code",
+      "priority": "P1",
+      "requires": "W05",
+      "acceptance": "O cenário distingue os dois casos. Ações desconhecidas, execuções sem limite, expectativas vazias e resumo alterado são rejeitados. A automação não faz chamadas pagas.",
+      "status": "verified locally",
+      "evidence": [
+        "W07/first/result.json",
+        "W07/first/adapters.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "W16",
+      "title": "Conferir reconstrução incremental nas bordas",
+      "priority": "P1",
+      "requires": "B09",
+      "acceptance": "Os conjuntos ordenados de IDs, transformações e limites são iguais para cada semente. O cancelamento conserva a última versão válida e células fora do alcance permanecem intactas.",
+      "status": "verified locally",
+      "evidence": [
+        "W15/test.log",
+        "W15/race.log",
+        "QueueSync/matrix.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "W19",
+      "title": "Preservar entidades entre interiores e exterior",
+      "priority": "P1",
+      "requires": "W18",
+      "acceptance": "Levar um objeto através da porta, descarregar o exterior e restaurar em ambos os lados. O objeto existe uma única vez e a volta preserva a porta, o inventário e o destino.",
+      "status": "verified locally",
+      "evidence": [
+        "W19/accept.log",
+        "W19/worlds.log",
+        "W19/race.log",
+        "QueueSync/matrix.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "W28",
+      "title": "Ligar caminhos em níveis sobrepostos e regiões parciais",
+      "priority": "P1",
+      "requires": "W18, W24",
+      "acceptance": "O agente sob a ponte só alcança o tabuleiro pelo acesso permitido. Descarregar o destino produz uma rota parcial segura e recarregá-lo completa o trajeto sem atravessar degraus proibidos.",
+      "status": "verified locally",
+      "evidence": [
+        "W28/baseline.log",
+        "W28/exact.log",
+        "W28/levels.log",
+        "W28/full.log",
+        "W28/race.log",
+        "Levels/selection.json",
+        "Levels/matrix.json",
+        "Levels/window.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "W35",
+      "title": "Medir continuidade espacial de fontes em movimento",
+      "priority": "P1",
+      "requires": "W34",
+      "acceptance": "A frequência segue o sentido previsto antes e depois da passagem. Publicar o maior salto entre blocos, verificar ausência de valores inválidos e confirmar por escuta a direção do movimento.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "W38",
+      "title": "Validar inteligibilidade e sincronismo da fala na cena",
+      "priority": "P1",
+      "requires": "B18",
+      "acceptance": "Publicar o desvio máximo e p95 em milissegundos, as palavras confundidas e a gravação por condição. Corrigir deriva acumulada e repetir a transcrição dos trechos alterados.",
+      "status": "partial",
+      "evidence": [
+        "Voice/before.json",
+        "Voice/before.log",
+        "Voice/reference/result.json",
+        "Voice/reference/paused.wav",
+        "Voice/final/result.json",
+        "Voice/final/regular.wav",
+        "Voice/final/uneven.wav",
+        "Voice/final/paused.wav",
+        "Voice/repeat/result.json",
+        "Rotation/line/result.json",
+        "Fade/line-repeat/result.json",
+        "Voice/tests.log",
+        "Voice/race.log",
+        "QueueSync/runner.log",
+        "QueueSync/matrix.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B04",
+      "title": "Isolar a prévia do estado editável",
+      "priority": "P1",
+      "requires": "B02, B03",
+      "acceptance": "A cena editada volta ao resumo anterior ao Play. Nenhuma entidade temporária é salva. Uma única operação desfaz o alinhamento inicial.",
+      "status": "verified locally",
+      "evidence": [
+        "B03/workflows.log",
+        "B03/public.log",
+        "Live/launcher/positions.json",
+        "Live/final.log",
+        "E11/preview-repeat.log",
+        "E11/timing.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B06",
+      "title": "Reconciliar o ensaio de 64 personagens com o limite de juntas",
+      "priority": "P1",
+      "requires": "R01",
+      "acceptance": "A capacidade real aceita a soma exata sem erro. O excesso gera JointOverflows e diagnóstico, sem deformar o vizinho. Anexar imagens por software e Vulkan para revisão e justificar diferenças do contrato antigo.",
+      "status": "verified locally",
+      "evidence": [
+        "W01/render.log",
+        "W01/render/skinning-joints-65536.software.png",
+        "W01/render/skinning-joints-65537.vulkan.png"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B07",
+      "title": "Validar as costuras do terreno em movimento na RTX",
+      "priority": "P1",
+      "requires": "R01",
+      "acceptance": "A aresta coincide em ambas as direções, sem fresta visível ou quadro de chão ausente. Guardar captura lenta, chamadas de desenho, memória e tempos na RTX.",
+      "status": "verified locally",
+      "evidence": [
+        "B07/selection.json",
+        "B07/result.json",
+        "B07/probe.log",
+        "B07/frames.jsonl",
+        "B07/diagonal.mp4",
+        "B07/control.png",
+        "Fade/seams/result.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B12",
+      "title": "Provar que terrenos e biomas vêm do grafo",
+      "priority": "P1",
+      "requires": "B09, W16",
+      "acceptance": "Células vizinhas concordam em altura e normal. O mapa de cobertura mantém continuidade e mudar uma regra local identifica precisamente as células afetadas.",
+      "status": "verified locally",
+      "evidence": [
+        "B12/selection.json",
+        "B12/terrain.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B17",
+      "title": "Provar foco e consumo de ações durante animações",
+      "priority": "P1",
+      "requires": "B16, A35",
+      "acceptance": "O foco retorna ao controle válido mais próximo. Um comando dispara uma ação. O botão usado para continuar não causa salto ou ataque no primeiro tick do jogo.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "B22",
+      "title": "Validar o transporte com falhas determinísticas",
+      "priority": "P1",
+      "requires": "E02",
+      "acceptance": "A mesma semente repete o padrão. Pacote alterado não aplica comando, não encerra o par e não excede os limites de alocação registrados. Guardar a captura sanitizada.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "B25",
+      "title": "Reavaliar as quatro diferenças visuais na RTX",
+      "priority": "P1",
+      "requires": "R01",
+      "acceptance": "Aplicar os dois cortes históricos, no máximo 36 pixels com diferença acima de 8 e SSIM mínimo de 0,990. Manter cada desvio aberto até explicar e revisar a imagem.",
+      "status": "verified locally",
+      "evidence": [
+        "Lifetime/capture/result.json",
+        "QueueSync/final/result.json",
+        "QueueSync/software.log",
+        "QueueSync/final/regular/nvidia/room/difference.png",
+        "QueueSync/final/regular/lvp/room/difference.png",
+        "QueueSync/final/regular/nvidia/room-noprobe/current.png",
+        "QueueSync/final/regular/nvidia/gi/current.png",
+        "QueueSync/final/regular/nvidia/error/difference.png",
+        "QueueSync/final/drivers-error/hdr.png",
+        "Vulkan/nvidia-newcloud.log",
+        "Vulkan/lvp-newcloud.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B26",
+      "title": "Repetir ciclos de criação e liberação de instâncias Vulkan",
+      "priority": "P1",
+      "requires": "R01",
+      "acceptance": "Todos os ciclos devolvem adaptador válido sem crescimento persistente de objetos. Se ocorrer falha, guardar o primeiro índice e o caso mínimo, sem reiniciar para esconder a falha.",
+      "status": "partial",
+      "evidence": [
+        "Lifetime/first/loader.log",
+        "Lifetime/first/nvidia-candidate.jsonl",
+        "QueueSync/verified/result.json",
+        "QueueSync/verified/nvidia-original.log",
+        "QueueSync/verified/nvidia-candidate.log",
+        "QueueSync/verified/lvp-candidate.log",
+        "QueueSync/verified/nvidia-window-trace.log",
+        "QueueSync/verified/lvp-window-trace.log",
+        "Vulkan/allocator/result.json",
+        "Vulkan/allocator/nvidia.log",
+        "Vulkan/allocator/lvp.log",
+        "Vulkan/race.log",
+        "QueueSync/runner.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B42",
+      "title": "Conferir ajuda, esquema e proteções da API",
+      "priority": "P1",
+      "requires": "B41",
+      "acceptance": "Cada método anunciado tem exemplo reproduzível e erro identificável. A checagem detecta alterações protegidas. Registrar a política efetiva da fila de integração separadamente dos testes locais.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "B44",
+      "title": "Verificar empurradores, sensores e personagens filhos",
+      "priority": "P1",
+      "requires": "B43",
+      "acceptance": "Cada tipo de corpo produz uma entrada e uma saída por contato. Não há teleporte, perda do deslocamento herdado nem evento duplicado depois da restauração.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "E04",
+      "title": "Repetir a validação por módulo isolado e em conjunto",
+      "priority": "P1",
+      "requires": "E02",
+      "acceptance": "Os relatórios identificam revisão, tags, máquina, comandos, testes omitidos e duração. Regenerar arquivos não produz diferenças e qualquer falha em um módulo obrigatório interrompe a promoção.",
+      "status": "partial",
+      "evidence": [
+        "B03/combined/report.json",
+        "B03/standalone/report.json",
+        "E03/sdk/result.json",
+        "E03/summary.json",
+        "Vulkan/initial-summary.json",
+        "Vulkan/graph-replay.log",
+        "QueueSync/summary.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "E08",
+      "title": "Provar a invalidação do cache de conversão",
+      "priority": "P1",
+      "requires": "E07, B03",
+      "acceptance": "Uma alteração de textura reconverte os dependentes necessários e preserva os demais. Após cada falha induzida, a recuperação gera o mesmo conjunto de hashes da conversão limpa.",
+      "status": "verified locally",
+      "evidence": [
+        "E08/test.log",
+        "E08/race.log",
+        "QueueSync/matrix.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "E09",
+      "title": "Garantir recarga consistente em lotes de recursos",
+      "priority": "P1",
+      "requires": "E07",
+      "acceptance": "Salvar material e textura em sequência, corromper um deles e corrigir. Nenhum quadro combina versões incompatíveis. Após cancelar a observação, repetir o ciclo sem crescimento de observadores ativos.",
+      "status": "verified locally",
+      "evidence": [
+        "Crossings/matrix.log",
+        "Pair/before.log",
+        "Pair/pairs.log",
+        "Pair/link-host.log",
+        "Pair/race.log",
+        "E09/before.log",
+        "E09/meta-before.log",
+        "E09/watch.log",
+        "E09/race.log",
+        "E09/link-host.log",
+        "W19/matrix.log",
+        "Reload/before.log",
+        "Reload/boundary.log",
+        "Reload/pairs.log",
+        "Reload/race.log",
+        "Reload/assets-host.log",
+        "Reload/assets-serial.log",
+        "Reload/timing.log",
+        "Reload/link-host.log",
+        "Live/suites.log",
+        "Live/race-final.log",
+        "QueueSync/matrix.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "E10",
+      "title": "Definir diagnósticos de importação por perfil de entrega",
+      "priority": "P1",
+      "requires": "E07",
+      "acceptance": "Um glTF com extensão opcional ignorada é diagnosticado. Uma extensão obrigatória incompatível bloqueia o pacote. Testar áudio abaixo, dentro e acima da tolerância declarada e reproduzir o relatório em CI.",
+      "status": "verified locally",
+      "evidence": [
+        "E08/before.log",
+        "E10/diag.log",
+        "E10/profiles.log",
+        "QueueSync/matrix.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "E16",
+      "title": "Limitar o histórico mantido pelo anfitrião",
+      "priority": "P1",
+      "requires": "E02",
+      "acceptance": "Executar várias rotações da janela e medir bytes retidos. Um convidado tardio e outro desconectado além da janela alcançam o mesmo hash confirmado do anfitrião, sem crescimento proporcional à duração total.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "E17",
+      "title": "Separar efeitos confirmados de passos reprocessados",
+      "priority": "P1",
+      "requires": "E02",
+      "acceptance": "O roteiro com correção de previsão produz a mesma pontuação e hash da execução sem previsão. Cada evento confirmado é gravado uma vez, o efeito invalidado é retirado e o relatório inclui duração máxima de reprocessamento.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "E18",
+      "title": "Produzir um caso reproduzível na primeira divergência",
+      "priority": "P1",
+      "requires": "E02",
+      "acceptance": "Induzir uma mutação controlada, exportar e reproduzir em outro processo. O primeiro passo divergente e os hashes correspondem ao ensaio e o arquivo não contém chaves, convites ou endereços de pares.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "E20",
+      "title": "Validar compatibilidade da partida e autorização de entrada",
+      "priority": "P1",
+      "requires": "E02",
+      "acceptance": "Uma versão permitida entra e reconecta. Mapa divergente, vaga revogada e convite de outra partida falham antes de aplicar comandos, sem alterar o estado dos jogadores ativos nem expor segredos no log.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "E23",
+      "title": "Revalidar Linux em X11, Wayland e XWayland",
+      "priority": "P1",
+      "requires": "E02",
+      "acceptance": "Em 100% e 150% de escala, o cursor parado não move a câmera, a captura é liberada ao sair, o texto é confirmado uma única vez e a primeira imagem aparece dentro do prazo registrado pelo ensaio.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "E30",
+      "title": "Unificar os relatórios de falha, travamento e quadro lento",
+      "priority": "P1",
+      "requires": "E02",
+      "acceptance": "Provocar separadamente uma falha, um travamento e um quadro lento. Cada relatório identifica a categoria e a última operação. Diretório sem permissão não gera falhas em cascata e a exportação omite segredos e caminhos pessoais.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "L04",
+      "title": "Interromper e retomar atividades em resposta a eventos",
+      "priority": "P1",
+      "requires": "L02",
+      "acceptance": "Acionar um alarme no fim do expediente. Só quem o percebe procura abrigo. Quando acabar, cada morador segue o turno atual. Salvar durante o alarme e repetir sem duplicar a reação.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "L09",
+      "title": "Restaurar cada objeto uma vez ao voltar à região",
+      "priority": "P1",
+      "requires": "L08",
+      "acceptance": "Retirar um objeto original da mesa, largá-lo na região vizinha, cruzar dez vezes a fronteira e reabrir a campanha. Nunca reaparece na mesa. O item existe uma vez no destino ou no inventário.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R03",
+      "title": "Medir do comando à apresentação",
+      "priority": "P1",
+      "requires": "R01",
+      "acceptance": "Por sala, obter p50, p95, p99, dispersão e ticks por quadro. Mostrar indisponível quando o backend não confirmar apresentação e nunca contar um quadro descartado como exibido.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R04",
+      "title": "Atribuir custo de GPU por passe",
+      "priority": "P1",
+      "requires": "R01",
+      "acceptance": "Um passe pesado eleva seu próprio custo. A captura sem suporte não bloqueia a fila nem inventa valor. Registrar custo do instrumento desligado e ligado.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R07",
+      "title": "Provar paridade entre janela e execução sem janela",
+      "priority": "P1",
+      "requires": "R01",
+      "acceptance": "TestVulkanWindowMatchesHeadless passa sem pular. Divergência de adaptador abre resultado inconclusivo. A restauração mantém o dispositivo válido e sem fallback silencioso.",
+      "status": "verified locally",
+      "evidence": [
+        "QueueSync/verified/result.json",
+        "QueueSync/verified/nvidia-parity.log",
+        "QueueSync/verified/lvp-parity.log",
+        "QueueSync/verified/nvidia-window-trace.log",
+        "QueueSync/verified/lvp-window-trace.log",
+        "QueueSync/verified/nvidia-headless-trace.log",
+        "QueueSync/verified/lvp-headless-trace.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "R10",
+      "title": "Expandir cobertura Vulkan além da RTX",
+      "priority": "P1",
+      "requires": "R01",
+      "acceptance": "Cada célula publicada traz modelo, driver, sistema, recursos, imagens e resultado da rota. Nenhum teste pulado recebe selo de aprovação.",
+      "status": "partial",
+      "evidence": [
+        "QueueSync/hardware/result.json",
+        "QueueSync/hardware/intel/routes.log",
+        "QueueSync/hardware/intel/loop.png",
+        "QueueSync/hardware/intel/multi.png",
+        "QueueSync/intel/scene.log",
+        "QueueSync/pinned/log",
+        "QueueSync/old-normal/output.log",
+        "QueueSync/surface-normal.log",
+        "QueueSync/rerecord.log",
+        "QueueSync/software.log",
+        "QueueSync/consumer-final.json",
+        "QueueSync/routes/result.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "R12",
+      "title": "Verificar sincronização entre miniaturas e apresentação",
+      "priority": "P1",
+      "requires": "R01",
+      "acceptance": "Nenhuma espera infinita, apresentação dupla ou advertência de sincronização. Confirmar consumo do semáforo apenas pelo envio que usa a superfície.",
+      "status": "verified locally",
+      "evidence": [
+        "QueueSync/core-before.log",
+        "QueueSync/extent/nvidia-ordinary-idle.log",
+        "QueueSync/extent/nvidia-trace-idle.log",
+        "QueueSync/extent-unit.log",
+        "QueueSync/fixed/result.json",
+        "QueueSync/repeat/result.json",
+        "QueueSync/race.log",
+        "QueueSync/matrix.json",
+        "QueueSync/runner.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "R16",
+      "title": "Persistir cache de pipelines com invalidação correta",
+      "priority": "P1",
+      "requires": "R01",
+      "acceptance": "Medir primeira cena fria e quente. Arquivo truncado, troca de driver e alteração de include recompilam sem fechar o jogo. Registrar acertos, descartes e tempo poupado.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R17",
+      "title": "Antecipar variantes antes da primeira aparição",
+      "priority": "P1",
+      "requires": "R01",
+      "acceptance": "Rota já aquecida não compila no quadro de entrada de uma sala. Variante inesperada aparece no relatório com origem e custo. A memória respeita o limite definido para o ensaio.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R18",
+      "title": "Recolher recursos de cenas descarregadas",
+      "priority": "P1",
+      "requires": "R01",
+      "acceptance": "Alternar duas salas e uma prévia por 100 ciclos propostos. Os recursos retornam ao patamar estável, sem usar ID liberado nem perder dados de uma vista ativa.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R21",
+      "title": "Dar aos volumes uma representação na cena",
+      "priority": "P1",
+      "requires": "R01",
+      "acceptance": "Caixa, esfera, volume desativado e parâmetros extremos salvam e reabrem. Forma ambígua, número não finito e propriedade fora do intervalo geram erro com a entidade e preservam o documento.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R29",
+      "title": "Identificar a história de cada vista",
+      "priority": "P1",
+      "requires": "R01",
+      "acceptance": "Trocar a ordem de duas vistas em quadros seguidos não cruza históricos. Pausar, voltar no tempo e trocar resolução não reutiliza dados inválidos. Registrar motivos de descarte.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R36",
+      "title": "Medir descarte correto em cenas adversas",
+      "priority": "P1",
+      "requires": "R01",
+      "acceptance": "No caso oficial comparar cada pixel com oclusão desligada e registrar o limiar. Nas variações não sumir geometria visível. Publicar contagens e verificar caminho sem multidraw.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R55",
+      "title": "Aplicar morfos a materiais com shader próprio",
+      "priority": "P1",
+      "requires": "R01",
+      "acceptance": "Comparar silhueta, seleção, profundidade, sombra e sonda em pesos negativo, zero e positivo. Um shader inválido mantém a última versão funcional.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R59",
+      "title": "Escolher receptores e canais de decalques",
+      "priority": "P1",
+      "requires": "R01",
+      "acceptance": "Uma marca de piso ignora o pé e altera somente o canal escolhido. Sobreposição e excesso de decalques têm ordem estável, contagem e aviso no Studio.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "W08",
+      "title": "Exportar experimentos reproduzíveis para automação",
+      "priority": "P1",
+      "requires": "W03, W06",
+      "acceptance": "Em outra cópia do projeto, repetir a falha e a varredura da escada de 20 a 55 com três abordagens nas duas ordens. Conferir cada hash, detectar alteração dos dados e assegurar que os segredos de teste ficaram de fora.",
+      "status": "verified locally",
+      "evidence": [
+        "Rotation/experiment.json",
+        "Rotation/export.log",
+        "Rotation/replay.log",
+        "W08/negative.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "W17",
+      "title": "Preservar alterações locais durante a regeneração",
+      "priority": "P1",
+      "requires": "W16, B09",
+      "acceptance": "Mover um marco e excluir uma árvore, sair da região e regressar. As duas mudanças persistem após reiniciar e uma origem removida produz um conflito identificável sem apagar a alteração.",
+      "status": "verified locally",
+      "evidence": [
+        "W17/selection.json",
+        "W17/accept.log",
+        "W17/tour.log",
+        "W17/window-final.log",
+        "W17/race-final.log",
+        "W17/matrix.json",
+        "W17/worlds-final.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "W39",
+      "title": "Revisar propostas simultâneas sobre uma cena alterada",
+      "priority": "P1",
+      "requires": "B01, W07",
+      "acceptance": "A segunda proposta vencida nunca sobrescreve a primeira. Cancelar preserva a cena e desfazer uma alteração independente de um autor mantém a do outro, com ambas as decisões registradas.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "B08",
+      "title": "Provar a edição de terreno pelo inspetor",
+      "priority": "P1",
+      "requires": "B07, B04",
+      "acceptance": "A vista atualiza o terreno sem editar triângulos. Desfazer uma vez restaura os parâmetros e o resultado anterior. Recarga e cancelamento preservam a edição manual.",
+      "status": "verified locally",
+      "evidence": [
+        "B08/play/comparison.json",
+        "B08/play/window.log",
+        "B08/play/reopen.log",
+        "B08/play/manual.scene",
+        "B08/play/cancelled.scene",
+        "B08/play/saved.scene",
+        "B08/play/reopened.scene",
+        "B08/play/playing.png"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B10",
+      "title": "Inspecionar, executar e aplicar um ramo no Studio",
+      "priority": "P1",
+      "requires": "B09, B04",
+      "acceptance": "Uma ligação inválida é selecionável, ramos alheios não são recalculados e uma instância bloqueada permanece igual. Desfazer reverte a geração inteira.",
+      "status": "verified locally",
+      "evidence": [
+        "W15/test.log",
+        "W15/race.log",
+        "QueueSync/matrix.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B13",
+      "title": "Validar estradas e marcos em cem sementes",
+      "priority": "P1",
+      "requires": "B12, W05",
+      "acceptance": "Cada destino das cem sementes é alcançável ou o caso fica aberto com semente, célula bloqueada e regra. O caso negativo acusa a subida impossível sem teletransportar o agente.",
+      "status": "verified locally",
+      "evidence": [
+        "B13/selection.json",
+        "B13/check.log",
+        "B13/sweep.log",
+        "B13/diagnostic.log",
+        "Roads/selection.json",
+        "Roads/validation/roads.json",
+        "Roads/validation/sweep.log",
+        "Roads/validation/comparison.json",
+        "Roads/focus.log",
+        "QueueSync/runner.log",
+        "Roads/race.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B31",
+      "title": "Remapear controles por ação, dispositivo e contexto",
+      "priority": "P1",
+      "requires": "B17",
+      "acceptance": "Alternar teclado e controle atualiza as dicas. Um conflito pode ser cancelado sem perder o perfil, sempre existe uma forma de voltar e a rota lógica reproduz o mesmo resultado.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "B32",
+      "title": "Testar monitor, apresentação e captura de ponteiro",
+      "priority": "P1",
+      "requires": "E23",
+      "acceptance": "A janela volta à área visível ao remover a tela. Perder foco solta o ponteiro. O modo alternativo é indicado e o relatório de latência registra o monitor correto.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "B40",
+      "title": "Construir e testar as salas 7 e 8 por comandos de agentes",
+      "priority": "P1",
+      "requires": "W39, B04",
+      "acceptance": "Somente comandos de autoria aprovados chegam ao documento. A rota entra na sala 8 sem lacuna de visibilidade. Uma proposta obsoleta não substitui a outra e a auditoria distingue os autores.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "E05",
+      "title": "Ensaiar a atualização e a reversão em projetos consumidores",
+      "priority": "P1",
+      "requires": "E03, W05",
+      "acceptance": "Os dois projetos compilam e executam nas três etapas. A reversão restaura as dependências e os resultados iniciais. Uma versão propositalmente indisponível gera falha identificável.",
+      "status": "verified locally",
+      "evidence": [
+        "E05/verified/result.json",
+        "E05/verified/waterworks/dependencies.diff",
+        "E05/verified/lamps/dependencies.diff",
+        "E05/v0.1.0-alpha.999999-sdkverify.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "E06",
+      "title": "Tornar os relatórios da validação conjunta reproduzíveis em CI",
+      "priority": "P1",
+      "requires": "E03, E04",
+      "acceptance": "Uma mudança no hash da árvore invalida a evidência anterior. Remover um executor obrigatório ou provocar falha em uma variante impede o resultado verde e identifica exatamente o grupo afetado.",
+      "status": "partial",
+      "evidence": [
+        "B03/summary.json",
+        "QueueSync/runner.log",
+        "QueueSync/summary.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "E11",
+      "title": "Gerar e abrir pacotes de jogo reproduzíveis",
+      "priority": "P1",
+      "requires": "E03, E08, E10",
+      "acceptance": "Na mesma versão e alvo os hashes coincidem. A cena abre com todos os recursos no diretório isolado. O pacote truncado falha com causa identificável antes de substituir a última instalação válida.",
+      "status": "verified locally",
+      "evidence": [
+        "E11/before.log",
+        "E11/scene.log",
+        "QueueSync/matrix.json",
+        "E11/test.log",
+        "E11/race.log",
+        "QueueSync/local/result.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "E14",
+      "title": "Confirmar determinismo em ARM64 físico",
+      "priority": "P1",
+      "requires": "E03",
+      "acceptance": "Os 1.200 passos da rota gravada e os 180 passos de TestPolygonBodyReplay concordam entre arquiteturas. Indicar o primeiro passo divergente em falha e manter emulação em coluna separada.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "L12",
+      "title": "Provar uma viagem completa com eventos e objetos",
+      "priority": "P1",
+      "requires": "L02, L03, L04, L06, L07, L09, L11",
+      "acceptance": "Concluir a entrega uma vez e verificar os dois objetos. Recolher um, voltar depois de nova viagem e encontrar só o outro. Desligar qualquer recurso preserva os comportamentos contratados pelos recursos restantes.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R05",
+      "title": "Inspecionar uma travada do jogo até o passe",
+      "priority": "P1",
+      "requires": "R03, R04",
+      "acceptance": "Injetar compilação lenta, pausa de simulação e saturação de GPU em ensaios separados. Um segundo desenvolvedor identifica as três causas a partir dos registros.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R06",
+      "title": "Definir quem cria e quem libera o dispositivo da janela",
+      "priority": "P1",
+      "requires": "R01, B26",
+      "acceptance": "Demonstrar criação, falha parcial, destruição, fechamento duplo seguro e recuperação em janela e sem janela. Registrar decisão técnica e propriedade de cada recurso.",
+      "status": "verified locally",
+      "evidence": [
+        "QueueSync/factory/result.json",
+        "QueueSync/factory/nvidia.log",
+        "QueueSync/factory/lvp.log",
+        "QueueSync/verified/nvidia-recovery-trace.log",
+        "QueueSync/verified/lvp-recovery-trace.log",
+        "Vulkan/nvidia-surface.log",
+        "Vulkan/lvp-surface.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "R11",
+      "title": "Cobrir perda real de dispositivo e de superfície",
+      "priority": "P1",
+      "requires": "R07",
+      "acceptance": "Após recuperação o mundo tem o mesmo hash, materiais, aparência e HUD retornam. Duas tentativas consecutivas frustradas mostram a tela de erro sem laço infinito.",
+      "status": "partial",
+      "evidence": [
+        "Vulkan/nvidia-lost.log",
+        "Vulkan/lvp-lost.log",
+        "Vulkan/nvidia-surface.log",
+        "Vulkan/lvp-surface.log",
+        "QueueSync/verified/result.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "R13",
+      "title": "Decidir a promoção do caminho SPIR-V nos outros backends",
+      "priority": "P1",
+      "requires": "R08, R09",
+      "acceptance": "Só trocar o padrão de um backend com imagens e custos aceitos nele. Uma recarga inválida mantém o último programa válido e explica arquivo e linha.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R19",
+      "title": "Gerir residência de texturas e mips",
+      "priority": "P1",
+      "requires": "R18",
+      "acceptance": "Aproximar, afastar e atravessar portal com orçamento apertado. A textura melhora quando há espaço, sem repetição de uploads em repouso. Registrar pico temporário e permanência.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R20",
+      "title": "Ligar resolução dinâmica à medição do aplicativo",
+      "priority": "P1",
+      "requires": "R04",
+      "acceptance": "Induzir carga sustentada, pico único e recuperação. Só a primeira deve baixar qualidade de forma estável. A escala sobe conforme a política, sem mudar HUD, picking nem estado da simulação.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R22",
+      "title": "Extrair volumes sem contaminar mundos e câmeras",
+      "priority": "P1",
+      "requires": "R21",
+      "acceptance": "Duas cenas sobrepostas em coordenadas idênticas mantêm tratamentos distintos. Reordenar entidades não altera a imagem. Remover um volume ou sair de Play limpa só o conjunto afetado.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R30",
+      "title": "Gerar vetores de movimento de câmera e objetos rígidos",
+      "priority": "P1",
+      "requires": "R29",
+      "acceptance": "Cena estática dá vetor zero. Uma translação conhecida de oito pixels recupera direção e módulo. Movimento de câmera e movimento do objeto se cancelam no caso projetado. Exibir mapa de vetores.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R43",
+      "title": "Construir uma galeria de referência para luz e materiais",
+      "priority": "P1",
+      "requires": "R04",
+      "acceptance": "Guardar valores lineares em pontos fixos, imagens com legenda, modelo analítico simples e tempo por passe. Dobrar a fonte direta dobra sua contribuição linear antes do mapeamento de tons.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R64",
+      "title": "Inspecionar dependências e memória transitória de passes",
+      "priority": "P1",
+      "requires": "R04",
+      "acceptance": "Exportar uma linha do tempo de recursos com pico previsto e medido. Um grafo inválido aponta os dois passes envolvidos. O reúso conserva pixels em redimensionamento e captura.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R66",
+      "title": "Repetir o ensaio visual da multidão e registrar VRAM",
+      "priority": "P1",
+      "requires": "R01, B06, B18",
+      "acceptance": "Publicar tempos, heap do processo, heap da GPU e VRAM total com a definição de cada contador. Revisor assina a comparação de olhos, braços, pés e sombras ou abre regressão com quadro e distância exatos.",
+      "status": "partial",
+      "evidence": [
+        "Fade/graphics/result.json",
+        "Fade/graphics/bench.log",
+        "Queue/graphics/result.json",
+        "Queue/graphics/bench.log",
+        "Queue/distance/default-shadow.png",
+        "Fade/distance/result.json",
+        "Fade/distance/default.mp4",
+        "Fade/distance/all-joints.mp4",
+        "Fade/distance/default-shadow.png"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "W04",
+      "title": "Percorrer as salas 4 a 6 com salvamento e retorno",
+      "priority": "P1",
+      "requires": "B04",
+      "acceptance": "Cada saída chega ao destino correto. Itens, portas, objetivos e posição permanecem coerentes em todas as restaurações e o replay coincide com a execução sem janela até a última saída.",
+      "status": "verified locally",
+      "evidence": [
+        "W01/check.log",
+        "W01/routes/first/suite.jsonl"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "W40",
+      "title": "Conferir o passeio do SDK com e sem janela",
+      "priority": "P1",
+      "requires": "B07",
+      "acceptance": "Cada marco é alcançado sem queda nem degrau acima da capacidade do agente. O hash final e o conjunto de regiões no mesmo tick coincidem entre execuções. Com o agente parado na mesma célula, não há reconstrução do solo.",
+      "status": "verified locally",
+      "evidence": [
+        "W40/window/result.json",
+        "W40/window/headless.log",
+        "W40/window/ground.log",
+        "W40/window/window-1.log",
+        "W40/window/window-42.log",
+        "Fade/tour/result.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B11",
+      "title": "Comparar uma proposta procedural sem alterar a cena",
+      "priority": "P1",
+      "requires": "B10, W16, W07",
+      "acceptance": "Casos locais recusam proposta antiga ou fora da faixa. Cancelar preserva os dois hashes originais. Aceitar registra o autor e permite desfazer em uma operação.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "B15",
+      "title": "Jogar o mesmo desenho em duas e três dimensões",
+      "priority": "P1",
+      "requires": "B14, B10, A06, A09",
+      "acceptance": "As duas execuções visitam os mesmos marcos na mesma ordem e terminam no mesmo estado lógico. A sala travada e suas saídas permanecem válidas.",
+      "status": "verified locally",
+      "evidence": [
+        "B14/check.log",
+        "Roads/focus.log",
+        "Roads/selection.json",
+        "Roads/race.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B19",
+      "title": "Medir pés e pelve em terreno irregular",
+      "priority": "P1",
+      "requires": "B18, W40",
+      "acceptance": "A pelve acompanha a inclinação dentro dos limites do rig. O pé em apoio permanece dentro da tolerância definida no arquivo de teste. O ajuste não desloca o corpo simulado.",
+      "status": "verified locally",
+      "evidence": [
+        "Stride/before.json",
+        "B19/first/steps.jsonl",
+        "Stride/diagnosis.json",
+        "Rotation/feet/result.json",
+        "Rotation/feet/probe.log",
+        "Rotation/feet/steps.jsonl",
+        "Rotation/feet/centres.txt",
+        "Stride/crowd.log",
+        "Stride/race.log",
+        "QueueSync/runner.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B23",
+      "title": "Medir o custo de corrigir uma previsão errada",
+      "priority": "P1",
+      "requires": "B22, E14",
+      "acceptance": "O estado corrigido coincide com a execução sem atraso. Informar quantos ticks cabem no orçamento escolhido e como o cliente recupera atrasos maiores sem repetir efeitos.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "B39",
+      "title": "Executar a instalação e a segunda sessão de um jogador externo",
+      "priority": "P1",
+      "requires": "B38, E11",
+      "acceptance": "O participante abre o jogo sem o SDK, encontra o objetivo, retoma a partida e localiza o relatório de erro. Registrar obstáculos por severidade e repetir a etapa afetada.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "B45",
+      "title": "Validar a conversão HDR para ambiente e a execução longa com pele",
+      "priority": "P1",
+      "requires": "R43, E08",
+      "acceptance": "Pontos luminosos mantêm direção e faixa linear antes do mapeamento. Registrar evolução de memória, imagens no início e no fim e ausência de falha do dispositivo.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "E12",
+      "title": "Distribuir as ferramentas do SDK em ambiente limpo",
+      "priority": "P1",
+      "requires": "E03, E05",
+      "acceptance": "Construir duas vezes da mesma revisão, comparar os arquivos distribuídos e executar o conjunto em contêiner limpo. Corromper um arquivo deve impedir ativação e manter utilizável a instalação anterior.",
+      "status": "verified locally",
+      "evidence": [
+        "E12/asset-host/result.json",
+        "E12/asset-debian/result.json",
+        "E12/asset-debian/machine.log"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "E15",
+      "title": "Provar a reconexão UDP entre duas máquinas",
+      "priority": "P1",
+      "requires": "E14, B22",
+      "acceptance": "Ambos detectam a queda e reconectam. O convidado volta a se mover no anfitrião e os 120 hashes confirmados dos passos 4 a 480 coincidem dentro de cada sessão. Os horários reais podem mudar o resultado entre sessões.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "E27",
+      "title": "Manter uma matriz de suporte por recurso e ambiente",
+      "priority": "P1",
+      "requires": "E06, E23",
+      "acceptance": "Todos os alvos dos builds aparecem, inclusive os sem hardware disponível. Apenas resultados na revisão escolhida promovem um recurso a testado. Uma prova ausente ou desatualizada aparece explicitamente como pendência.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "E28",
+      "title": "Reexecutar o teste prolongado de Waterworks",
+      "priority": "P1",
+      "requires": "E11",
+      "acceptance": "Anexar séries temporais e resultados das três modalidades. Nenhuma goroutine da partida sobrevive ao encerramento. Memória estabiliza na faixa documentada para a rota ou o relatório identifica o primeiro ciclo de crescimento.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "E31",
+      "title": "Conservar casos mínimos de falhas em entradas variáveis",
+      "priority": "P1",
+      "requires": "E06",
+      "acceptance": "Truncamentos, tamanhos inválidos e sequências incompletas retornam erros controlados. Uma falha introduzida no ambiente de teste gera caso mínimo reproduzível que volta a rodar na verificação comum.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R23",
+      "title": "Editar o volume diretamente no Studio",
+      "priority": "P1",
+      "requires": "R22, A01",
+      "acceptance": "Criar sem código uma caixa fria e uma esfera quente. Arrastar continuamente resulta em um único desfazer. Comparar, salvar, fechar, reabrir e repetir a rota sem diferenças inesperadas.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R49",
+      "title": "Tornar previsível a saturação de luzes e sombras",
+      "priority": "P1",
+      "requires": "R43",
+      "acceptance": "Testar limite menos um, limite e limite mais um. Permutar entradas preserva a seleção equivalente. Uma câmera parada não alterna sombras entre fontes empatadas.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "W29",
+      "title": "Resolver congestionamentos em passagens estreitas",
+      "priority": "P1",
+      "requires": "W40",
+      "acceptance": "Cruzar fluxos opostos em uma passagem nas sementes 1, 7 e 42. Medir chegadas, colisões, retornos e espera máxima. Todos os agentes com passagem livre ao fim da fila devem chegar na mesma ordem a cada repetição.",
+      "status": "verified locally",
+      "evidence": [
+        "Queue/before.json",
+        "Queue/legacy/streams_test.go",
+        "Queue/legacy/before.log",
+        "Rotation/replay-traffic/result.json",
+        "Rotation/replay-traffic/first.log",
+        "Rotation/replay-traffic/repeat.log",
+        "Queue/nav.log",
+        "Queue/race.log",
+        "QueueSync/matrix.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "B20",
+      "title": "Assinar a travessia de cem personagens",
+      "priority": "P1",
+      "requires": "B19, W29, R66, W38",
+      "acceptance": "Todos chegam pela malha navegável. Revisor avalia fala, transições e conflitos em vídeo. Uma falha continua aberta com intervalo de quadros, versão e semente.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "B24",
+      "title": "Completar a partida com entrada tardia e retorno",
+      "priority": "P1",
+      "requires": "B23, E15, W40, E18",
+      "acceptance": "Anfitrião e cliente convergem no mesmo tick confirmado e visitam os marcos. O controle negativo informa primeiro tick e componente divergentes. Guardar logs dos dois lados.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "B48",
+      "title": "Criar e distribuir um jogo mínimo a partir do modelo",
+      "priority": "P1",
+      "requires": "E12",
+      "acceptance": "O fluxo termina sem copiar um caminho do repositório de desenvolvimento. Cada comando do guia foi executado na versão documentada e a receita de atualização funciona no projeto criado.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "E29",
+      "title": "Atribuir custos de CPU e memória e verificar PGO",
+      "priority": "P1",
+      "requires": "E28",
+      "acceptance": "Publicar p50, p95, p99, máximos e comparação com os orçamentos definidos. Identificar revisão e origem do perfil. Só adotar a otimização se o ganho se repetir, sem regressão de hashes nem violação de orçamento.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "E33",
+      "title": "Rastrear a procedência do pacote distribuído",
+      "priority": "P1",
+      "requires": "E11, E12",
+      "acceptance": "Rastrear um binário e um recurso até a origem registrada. Sinalizar itens sem informação de distribuição. Uma substituição do pacote e do arquivo de hashes é detectada por uma referência de confiança independente no canal que a exigir.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R24",
+      "title": "Provar a transição em movimento e em captura",
+      "priority": "P1",
+      "requires": "R22, R23",
+      "acceptance": "Comparar valores interpolados com referência independente para os pesos 0, 0,5 e 1. O percurso inverso coincide, o HUD não muda e desligar o efeito restaura os bytes de referência no mesmo dispositivo.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "B49",
+      "title": "Decidir a meta de desempenho em hardware portátil",
+      "priority": "P1",
+      "requires": "E29, R03",
+      "acceptance": "Anexar tempo de quadro, temperatura disponível e autonomia observada com duração da amostra. Se não houver aparelho ou meta aprovada, manter a linha explicitamente sem suporte medido.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "E35",
+      "title": "Decidir a publicação por plataforma com provas da candidata",
+      "priority": "P1",
+      "requires": "E05, E06, E27, E29, E30, E31, E33, R02, B25, B26, E23",
+      "acceptance": "O relatório decide publicar ou reter por alvo e aponta a evidência ou o bloqueio correspondente. A amostra pública anterior compila ou cada quebra tem instrução testada de atualização. Artefatos e notas identificam a mesma revisão e excluem do suporte as combinações sem prova.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R65",
+      "title": "Entregar perfis de qualidade explicáveis ao jogador",
+      "priority": "P1",
+      "requires": "R20, R24",
+      "acceptance": "Salvar e reabrir o perfil em adaptador mais fraco produz uma configuração válida, texto nítido e efeitos de conforto preservados. A UI continua utilizável com renderização interna mínima.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "B47",
+      "title": "Testar primeira execução e recuperação de configurações",
+      "priority": "P1",
+      "requires": "B17, R65",
+      "acceptance": "A expiração restaura o último modo legível. Valores incorretos são explicados e recuperados, sem apagar partidas. Navegar e confirmar continua possível por teclado e controle.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A03",
+      "title": "Editar materiais em um grafo com prévia",
+      "priority": "P2",
+      "requires": "",
+      "acceptance": "Comparar uma esfera com o material atual e a versão equivalente do grafo. Ciclo, textura ausente e conexão de tipos incompatíveis apontam a origem. Desfazer restaura a aparência sem reiniciar.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A07",
+      "title": "Converter contornos complexos em colisores editáveis",
+      "priority": "P2",
+      "requires": "",
+      "acceptance": "Uma peça em L deixa livre o canto vazio. O jogador passa pela união sem ressalto e uma carga dinâmica conserva a massa total. Salvar e repetir produz a mesma decomposição e o mesmo resultado.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A11",
+      "title": "Investigar suporte a dois jogadores no mesmo mapa",
+      "priority": "P2",
+      "requires": "",
+      "acceptance": "Dois jogadores empurram a mesma caixa em sentidos opostos. Inverter a ordem de criação não muda o resultado. Repetir com controle desconectado, um jogador caído e chegada simultânea.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A19",
+      "title": "Importar curvas cúbicas e pesos animados do glTF",
+      "priority": "P2",
+      "requires": "",
+      "acceptance": "Comparar uma curva de referência no início, no fim e em pontos intermediários de dois intervalos desiguais. Conferir pesos de dois alvos simultâneos. Arquivos truncados e contagens incompatíveis falham sem alterar o clipe anterior.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A20",
+      "title": "Sincronizar gestos faciais a marcações de fala",
+      "priority": "P2",
+      "requires": "",
+      "acceptance": "Uma fala com pausa, fonema desconhecido e piscada sobreposta mantém silêncio na pausa e aponta o trecho sem correspondência. Reimportar não duplica as chaves nem apaga correções. Comparar o rosto antes e após buscar o mesmo instante. Ao buscar e pausar, o erro da articulação labial em relação à fala não pode exceder um quadro de animação.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A24",
+      "title": "Generalizar o apoio dos pés com cinemática inversa",
+      "priority": "P2",
+      "requires": "",
+      "acceptance": "Comparar o deslocamento do pé durante o contato antes e depois da correção em rampa e degrau. Medir em duas proporções corporais. Alvo além do alcance conserva o comprimento dos ossos e não inverte o joelho.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A25",
+      "title": "Transferir movimento entre esqueletos de proporções diferentes",
+      "priority": "P2",
+      "requires": "",
+      "acceptance": "Transferir uma caminhada e uma interação de mão entre dois esqueletos com nomes diferentes. Medir deriva dos pés e erro da mão contra pontos marcados. Um osso obrigatório ausente impede a gravação e identifica a cadeia.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A27",
+      "title": "Montar uma sequência com várias entidades e trilhas",
+      "priority": "P2",
+      "requires": "",
+      "acceptance": "Montar uma cena com duas personagens e um objeto. Avaliar o mesmo quadro por reprodução, salto e retorno produz as mesmas poses. Arrastar o cursor não dispara ações de jogo. Sair sem gravar restaura a cena.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A31",
+      "title": "Montar efeitos com emissores reutilizáveis",
+      "priority": "P2",
+      "requires": "",
+      "acceptance": "Reproduzir o exemplo de vapor com os mesmos valores da API. Combinar uma rajada e fumaça contínua. Na mesma semente e instante, salvar e reabrir gera as mesmas posições, idades e contagens.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A33",
+      "title": "Suavizar a interseção de partículas com a cena",
+      "priority": "P2",
+      "requires": "",
+      "acceptance": "Cruzar uma parede com uma nuvem de fumaça. Medir a redução gradual da opacidade na faixa configurada e confirmar que o efeito não atravessa a parede. Com distância zero, recuperar a imagem anterior.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A40",
+      "title": "Conectar os controles do Studio ao UI Automation do Windows",
+      "priority": "P2",
+      "requires": "",
+      "acceptance": "Verificar no Windows com Narrador e um cliente de automação. Percorrer lista, caixa de seleção e diálogo em duas escalas de tela. Um controle removido não aceita comandos e um modal não expõe o painel atrás dele.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A41",
+      "title": "Expor o Studio ao VoiceOver no macOS",
+      "priority": "P2",
+      "requires": "",
+      "acceptance": "Usar VoiceOver para abrir ajustes, trocar um valor e voltar à cena. Conferir posições em tela Retina e ao mover a janela. Uma atualização visual sem mudança semântica não repete o anúncio e fechar a janela remove os elementos.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "W10",
+      "title": "Recarregar lógica sem corromper tarefas suspensas",
+      "priority": "P2",
+      "requires": "",
+      "acceptance": "Trocar a lógica durante uma espera, remover o proprietário e restaurar o estado em casos separados. Nenhum evento dispara duas vezes e uma troca incompatível mantém a versão anterior executável.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "W11",
+      "title": "Compilar lógica visual para execução determinística",
+      "priority": "P2",
+      "requires": "",
+      "acceptance": "Reproduzir uma porta com temporizador por código e por grafo. Ambos geram a mesma sequência de ações e um ciclo inválido aponta o nó antes de iniciar a partida.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "W14",
+      "title": "Modelar habilidades, atributos e efeitos temporários",
+      "priority": "P2",
+      "requires": "",
+      "acceptance": "Testar uma corrida que consome energia, um atordoamento que a interrompe e dois bônus simultâneos. O replay e o checkpoint no meio do efeito reproduzem os mesmos valores por tick.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "W20",
+      "title": "Medir precisão a grande distância da origem",
+      "priority": "P2",
+      "requires": "",
+      "acceptance": "Publicar o maior deslocamento testado sem mudança no tick de contato ou na célula visitada. Se houver mudança de origem, comparar também a restauração durante a travessia.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "W21",
+      "title": "Gerar cursos de água e travessias coerentes",
+      "priority": "P2",
+      "requires": "",
+      "acceptance": "Em mapas com vale, ilha e planalto, verificar continuidade nas bordas e ausência de trechos que sobem contra o fluxo definido. Cada destino fica acessível ou recebe uma justificativa reproduzível.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "W23",
+      "title": "Controlar repouso, rolamento e estabilidade de juntas",
+      "priority": "P2",
+      "requires": "",
+      "acceptance": "Publicar energia, tempo até repouso, alongamento máximo e custo por configuração. O repouso se mantém sem impulsos externos e restaurar no meio preserva os resultados.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "W30",
+      "title": "Reutilizar percepção e memória de estímulos",
+      "priority": "P2",
+      "requires": "",
+      "acceptance": "Uma porta fechada corta a visão e o som segue a atenuação definida. A distração expira no tick esperado e restaurar a memória reproduz a escolha entre duas fontes.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "W32",
+      "title": "Selecionar posições por consultas espaciais pontuadas",
+      "priority": "P2",
+      "requires": "",
+      "acceptance": "Em um mapa com duas coberturas equivalentes, inverter a ordem de enumeração conserva a escolha. Bloquear a primeira seleciona a segunda e bloquear ambas devolve ausência de posição válida.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "W36",
+      "title": "Combinar salas, obstrução e reverberação nas passagens",
+      "priority": "P2",
+      "requires": "",
+      "acceptance": "Gravar a mesma bomba com porta aberta, fechada e durante a travessia. Verificar a ordem esperada dos ganhos, ausência de vozes órfãs e nenhuma alocação na mistura após aquecimento.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "W37",
+      "title": "Criar música adaptativa e eventos de som por dados",
+      "priority": "P2",
+      "requires": "",
+      "acceptance": "Disparar o mesmo evento em três pontos de um compasso. A camada entra no limite configurado com o mesmo índice de amostra para tamanhos de bloco diferentes e respeita o limite de vozes.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A04",
+      "title": "Desenhar grafos de lógica e depurar conexões no Studio",
+      "priority": "P2",
+      "requires": "W11",
+      "acceptance": "Criar uma alavanca ligada a duas lâmpadas. Alterar apenas a posição dos nós e comparar os dados executáveis antes e depois. Pausar na segunda conexão exibe o estado da primeira lâmpada. Clicar no diagnóstico de uma porta inválida seleciona o nó responsável.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A14",
+      "title": "Pintar e normalizar pesos de deformação",
+      "priority": "P2",
+      "requires": "A13",
+      "acceptance": "Pintar uma dobra e reproduzir três poses. Pesos permanecem finitos, não negativos e com soma entre 0,99999 e 1,00001. Respeitar ossos bloqueados ou explicar o conflito. Reabrir conserva o resultado.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A23",
+      "title": "Misturar locomoção por direção e ações por região do corpo",
+      "priority": "P2",
+      "requires": "A22",
+      "acceptance": "Percorrer as bordas e o centro da região de mistura e exibir os pesos. A soma permanece unitária dentro da tolerância numérica. Ativar a mira preserva a pose das pernas e cada contato de pé emite um único evento.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A26",
+      "title": "Integrar o deslocamento da raiz à colisão do personagem",
+      "priority": "P2",
+      "requires": "A22",
+      "acceptance": "Em espaço livre, dois ciclos percorrem duas vezes a distância de um ciclo. Uma parede impede a travessia. Buscar e restaurar no meio da ação não duplica o deslocamento nem o evento de término.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A29",
+      "title": "Coordenar falas, legendas e retorno ao jogo",
+      "priority": "P2",
+      "requires": "A27",
+      "acceptance": "Reproduzir duas falas sobrepostas em dois idiomas. Buscar dentro de uma fala começa no ponto certo. Pular durante a segunda interrompe ambas as vozes, remove legendas e entrega o controle uma vez. Eventos obrigatórios não se repetem.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A32",
+      "title": "Desenhar rastros e faixas ao longo de uma trajetória",
+      "priority": "P2",
+      "requires": "A31",
+      "acceptance": "Desenhar uma curva, uma parada e um teletransporte. O rastro não cria ponte entre os extremos do salto e desaparece ao expirar. Girar a câmera ao longo do eixo da faixa não gera valores inválidos.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A37",
+      "title": "Inspecionar painéis interativos dentro da cena 3D",
+      "priority": "P2",
+      "requires": "B16",
+      "acceptance": "Colocar dois painéis atrás de uma coluna e testar a área exposta e a oculta. O clique atinge apenas o painel visível mais próximo. Repetir em duas vistas com escalas diferentes e conferir o identificador retornado.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "W26",
+      "title": "Integrar queda física à multidão em movimento",
+      "priority": "P2",
+      "requires": "B18",
+      "acceptance": "Derrubar um personagem e depois um grupo entre os cem. Salvar durante a queda e conferir continuidade da posição, recuperação de cada rota e liberação dos corpos após o retorno.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "W31",
+      "title": "Compor comportamentos com interrupções rastreáveis",
+      "priority": "P2",
+      "requires": "W30",
+      "acceptance": "Durante uma investigação, fechar a passagem e emitir outro estímulo. A resposta antiga é descartada, o agente retoma a patrulha e a sequência de transições permanece igual no replay.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "B30",
+      "title": "Localizar um jogo sem reconstruir suas cenas",
+      "priority": "P2",
+      "requires": "B29",
+      "acceptance": "Português, idioma da direita para a esquerda e texto expandido mantêm valores, foco e navegação. Uma tradução inválida aponta chave e variável sem deixar a tela vazia.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "B34",
+      "title": "Revisar alterações de recursos e cenas por autor",
+      "priority": "P2",
+      "requires": "E07, B01",
+      "acceptance": "Dois autores alteram cenas independentes sem bloqueio indevido. Um binário reservado é sinalizado e o modo desconectado não perde o trabalho nem publica alterações.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "L05",
+      "title": "Compartilhar recursos e oportunidades entre moradores",
+      "priority": "P2",
+      "requires": "L02",
+      "acceptance": "Com dois trabalhadores e uma bancada, apenas um a utiliza. O outro espera ou encontra alternativa. O salvamento no meio da disputa mantém o mesmo vencedor e permite reutilizar a vaga.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "L10",
+      "title": "Definir quem pode pegar, guardar ou reivindicar objetos",
+      "priority": "P2",
+      "requires": "L08",
+      "acceptance": "Sem autorização, um morador passa por uma ferramenta do jogador e ela permanece onde estava. Com autorização explícita, uma única pessoa recolhe a ferramenta. Reabrir mostra o portador e proprietário corretos.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R14",
+      "title": "Remover a necessidade de reduzir OpBitCount localmente",
+      "priority": "P2",
+      "requires": "R01",
+      "acceptance": "A matriz de tipos passa na leitura e nos dois escritores. Comparar as 65.600 entradas com referência de CPU e repetir os testes de morfos. Retirar a regra local só após atualizar as versões.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A28",
+      "title": "Dirigir cortes e movimentos de câmera",
+      "priority": "P2",
+      "requires": "A27, R29",
+      "acceptance": "Produzir dois cortes e uma transição. Conferir câmera ativa no quadro anterior, no exato início e no seguinte a cada troca. A primeira imagem após o corte não contém resíduo do plano anterior. Fechar devolve a câmera de edição.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "E19",
+      "title": "Medir capacidade por quantidade de jogadores",
+      "priority": "P2",
+      "requires": "E16",
+      "acceptance": "Publicar a maior configuração aprovada por cenário com critérios de orçamento explícitos. O primeiro comando acima do limite falha de modo previsível e o tráfego de recuperação não impede o progresso dos demais jogadores.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "E22",
+      "title": "Ensaiar servidor dedicado e reinício de partida",
+      "priority": "P2",
+      "requires": "E16, E20",
+      "acceptance": "Inicializar sem GPU, admitir dois clientes, interromper e reiniciar o anfitrião. A retomada válida preserva o último estado confirmado. Uma sessão nova rejeita comandos e convites antigos com erro compreensível.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "E24",
+      "title": "Executar a distribuição Windows em instalação limpa",
+      "priority": "P2",
+      "requires": "E03",
+      "acceptance": "Sem Go nem checkout, o jogo inicia com usuário comum, carrega a cena, salva dados em área gravável e retorna da suspensão sem duplicar comandos. Anexar evidência de áudio, foco e DPI por arquitetura testada.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "E25",
+      "title": "Validar o aplicativo macOS fora da máquina de desenvolvimento",
+      "priority": "P2",
+      "requires": "E03",
+      "acceptance": "Em cada arquitetura testada, uma conta limpa abre a cópia distribuída sem depender do diretório corrente, muda de monitor, retoma o som e encerra sem processo residual. Registrar restrições específicas do canal.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "E26",
+      "title": "Verificar o jogo WebAssembly no navegador",
+      "priority": "P2",
+      "requires": "E03",
+      "acceptance": "Em cada navegador anunciado, carregar a cena com cache frio e quente e retomar após ocultar a aba. Simular recurso ausente e permissão negada. A página mostra falha recuperável e identifica recursos indisponíveis.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "E32",
+      "title": "Separar alertas de dependências das atualizações aprovadas",
+      "priority": "P2",
+      "requires": "E03",
+      "acceptance": "Uma dependência incompatível produz alerta com módulo, versão e primeira prova afetada mesmo quando o canário sai com código zero. A execução consultiva deixa go.mod e go.sum intactos e a CI da candidata permanece independente.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R15",
+      "title": "Investigar a geração direta de DXIL",
+      "priority": "P2",
+      "requires": "R08",
+      "acceptance": "Publicar a matriz por estágio e uma decisão. Liberar a opção para jogo apenas com o corpus aprovado e teste de imagem em Windows.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R27",
+      "title": "Definir uma cadeia de saída HDR de ponta a ponta",
+      "priority": "P2",
+      "requires": "R07",
+      "acceptance": "Calibrar em monitor compatível, conferir padrões de preto e recorte, legibilidade e captura SDR. Ao voltar a monitor SDR, a cena não fica lavada nem a interface estoura.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R28",
+      "title": "Estender exposição e câmera física",
+      "priority": "P2",
+      "requires": "R04",
+      "acceptance": "Entrar e sair de uma sala com janela brilhante. Medir adaptação sem oscilação e resposta a um único pixel intenso. A trava mantém EV e uma câmera não usa histórico de outra.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R37",
+      "title": "Descartar partes deformadas sem cortar o personagem",
+      "priority": "P2",
+      "requires": "R36",
+      "acceptance": "Varrer poses extremas contra desenho sem descarte, inclusive sombra e seleção. Nenhum pixel ou extremidade desaparece e a economia de triângulos supera o custo do cálculo na cena alvo.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R38",
+      "title": "Gerar hierarquias de grupos de triângulos no bake",
+      "priority": "P2",
+      "requires": "R36",
+      "acceptance": "O mesmo arquivo gera a mesma hierarquia em duas árvores limpas. Validar erros, fronteiras e material por grupo. A representação mais grosseira sozinha desenha o objeto inteiro.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R46",
+      "title": "Combinar reflexos em tela, sondas e traçado",
+      "priority": "P2",
+      "requires": "R04, R29",
+      "acceptance": "Mover uma coluna para fora do enquadramento não zera seu reflexo de forma abrupta. Registrar erro na borda, cobertura de cada fonte e custo contra o espelho de controle.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "B35",
+      "title": "Versionar e distribuir extensões de projeto",
+      "priority": "P2",
+      "requires": "E05",
+      "acceptance": "Instalar o exemplo em dois projetos limpos, atualizar e reverter. Versão incompatível indica o intervalo aceito antes de iniciar e desativar conserva dados do projeto.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "B36",
+      "title": "Esculpir o terreno e pintar vegetação em camadas",
+      "priority": "P2",
+      "requires": "B08, W17",
+      "acceptance": "Uma trilha pintada cruza uma costura sem degrau ou árvore no caminho. Trocar a semente preserva a intervenção e desfazer restaura geometria e navegação anteriores.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "E13",
+      "title": "Planejar atualizações diferenciais com recuperação",
+      "priority": "P2",
+      "requires": "E11",
+      "acceptance": "Aplicar a atualização e comparar o destino ao pacote completo. Interromper no meio, simular disco cheio e base divergente. A versão anterior continua legível em cada falha.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R31",
+      "title": "Corrigir velocidade de pele, morfos e vegetação",
+      "priority": "P2",
+      "requires": "R30",
+      "acceptance": "Com câmera fixa e personagem falando, lábios, punhos e tecido têm movimento local. A troca de LOD não lança vetores pela tela. Medir custo por personagem no close e na multidão.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R32",
+      "title": "Implementar antisserrilhamento temporal em resolução nativa",
+      "priority": "P2",
+      "requires": "R30",
+      "acceptance": "Comparar sequências de grades finas, texto 3D e objeto cruzando uma porta com referência superamostrada. Quantificar cintilação e persistência após oclusão. O primeiro quadro depois de um corte não mostra a cena anterior.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R39",
+      "title": "Carregar páginas de geometria sob orçamento",
+      "priority": "P2",
+      "requires": "R18, R38",
+      "acceptance": "Com cache menor que o conjunto de dados, teleportar e voltar sem buracos nem estouro. Medir latência até o detalhe, pico de memória e páginas descartadas sem uso.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R41",
+      "title": "Reduzir custo de distritos distantes e folhagem",
+      "priority": "P2",
+      "requires": "R19, R36",
+      "acceptance": "Percorrer limite de célula nos dois sentidos. Ausência de objetos duplicados, contagem de desenhos reduzida na vista distante, colisão e hashes inalterados.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R44",
+      "title": "Atualizar irradiância ao mover luzes e portas",
+      "priority": "P2",
+      "requires": "R43",
+      "acceptance": "Abrir uma porta ilumina a sala vizinha. Fechá-la elimina a luz indireta dentro do prazo configurado. Câmera parada e cena imóvel deixam de atualizar sondas.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R47",
+      "title": "Incluir personagens deformados nos raios",
+      "priority": "P2",
+      "requires": "R37, R43",
+      "acceptance": "Uma mão animada oclui a luz e surge no espelho na pose correta. O modo econômico indica quantos objetos usaram proxy. O cenário rígido mantém seu resultado.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R52",
+      "title": "Espalhar luz em neblina volumétrica local",
+      "priority": "P2",
+      "requires": "R29, R43",
+      "acceptance": "Uma lanterna atravessa a névoa apenas na sala definida. Parede interrompe o feixe e o corte de câmera limpa o rastro. Perfil básico reproduz a névoa atual.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R53",
+      "title": "Sincronizar céu, exposição e ciclo solar",
+      "priority": "P2",
+      "requires": "R43",
+      "acceptance": "Restaurar um horário recupera a direção, a sombra e o céu correspondentes. A passagem pela meia-noite é contínua e pausar a simulação não move o sol.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R56",
+      "title": "Oferecer camadas de material com limites de custo",
+      "priority": "P2",
+      "requires": "R43, A03",
+      "acceptance": "Reabrir uma superfície de pintura molhada preserva o resultado no Studio e no jogo. Uma camada de peso zero gera a imagem de controle. Excesso de recursos aponta o nó.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R57",
+      "title": "Diferenciar pele, olhos, cabelo e tecido por distância",
+      "priority": "P2",
+      "requires": "R43, R55",
+      "acceptance": "Revisor compara perfil, contraluz e giro sob três luzes. Registrar custo de um rosto e cem figuras. Silhueta do cabelo continua coerente durante a troca.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R58",
+      "title": "Ordenar translucência e resolver refração",
+      "priority": "P2",
+      "requires": "R43",
+      "acceptance": "Vidros cruzados, água e fumaça não desaparecem ao trocar a ordem de criação. Fundo não vaza sobre um oclusor. Registrar erro frente à composição ordenada conhecida.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R61",
+      "title": "Integrar partículas à profundidade de campo e sombras",
+      "priority": "P2",
+      "requires": "A33, R43",
+      "acceptance": "Com foco alternando entre fumaça e fundo, a camada correta perde nitidez. Repetir em perfil baixo sem profundidade de campo. Medir custo para um e vários emissores.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R62",
+      "title": "Definir a lente e a resolução das capturas secundárias",
+      "priority": "P2",
+      "requires": "R22, R29",
+      "acceptance": "Uma câmera secundária exporta a mesma composição final da vista equivalente. Sondas não recebem granulação ou vinheta. Capturar não altera a exposição da tela principal.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "W33",
+      "title": "Reduzir o custo da simulação de personagens distantes",
+      "priority": "P2",
+      "requires": "R66",
+      "acceptance": "Comparar a referência e a variante com as mesmas sementes. Publicar tempo p95 por atividade, chegadas, eventos perdidos e erro de posição nas transições, recusando a variante se perder eventos de missão.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R25",
+      "title": "Reutilizar perfis de cor e sobrescrever campos",
+      "priority": "P2",
+      "requires": "R23",
+      "acceptance": "Dois ambientes compartilham contraste. Um substitui somente a saturação. Editar o perfil atualiza ambos sem desfazer a exceção, e remover o perfil mostra o diagnóstico correto.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R33",
+      "title": "Tratar pixels sem histórico confiável",
+      "priority": "P2",
+      "requires": "R31, R32, A33",
+      "acceptance": "Uma faísca apagada não deixa trilha persistente. Uma face em movimento não perde detalhes na boca. Registrar comparação com a máscara ligada e desligada e custo de preenchimento.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R35",
+      "title": "Desfoque de movimento por velocidade",
+      "priority": "P2",
+      "requires": "R31",
+      "acceptance": "Objeto móvel borra apenas na direção do deslocamento. Um quadro parado ou obturador zero mantém a referência. Verificar em duas taxas de quadros e com a opção de acessibilidade desligando o efeito.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R45",
+      "title": "Conter vazamento de luz indireta e estabilizar transições",
+      "priority": "P2",
+      "requires": "R44, R29",
+      "acceptance": "Em duas caixas separadas medir luminância na face escura, ruído no tempo e atraso após acender a luz. A solução reduz o vazamento frente à interpolação simples sem apagar a abertura.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R50",
+      "title": "Estabilizar sombras em movimento e a longa distância",
+      "priority": "P2",
+      "requires": "R49",
+      "acceptance": "Percorrer uma rampa com cerca fina e pés em contato. Medir deslocamento, cintilação e perda de contato no limite de cada cascata, com o mesmo orçamento de mapas.",
+      "status": "partial",
+      "evidence": [
+        "Queue/distance/default-shadow.png",
+        "Fade/before.log",
+        "Fade/software.log",
+        "Fade/device.log",
+        "Fade/race.log",
+        "Fade/distance/default-shadow.png"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "R60",
+      "title": "Desenhar água com profundidade e margem coerente",
+      "priority": "P2",
+      "requires": "R46, R58, W21",
+      "acceptance": "Cruzar duas células mostra fluxo contínuo. Atravessar o plano de água altera a visibilidade sem buraco no horizonte. O perfil básico funciona sem reflexos em tela.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R26",
+      "title": "Importar tabelas de transformação de cor",
+      "priority": "P2",
+      "requires": "R25",
+      "acceptance": "A tabela identidade preserva a rampa dentro da tolerância registrada. Uma tabela de troca de canais coincide com referência de CPU. Entrada malformada não substitui a última versão.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R34",
+      "title": "Reconstruir a imagem na resolução de saída",
+      "priority": "P2",
+      "requires": "R20, R32, R33",
+      "acceptance": "Executar transições 100→75→50→100% em panorâmica, corte e cena estática. Comparar qualidade, memória e tempo com escala espacial e quadro nativo. Sem histórico válido, retornar com segurança ao filtro espacial.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "W25",
+      "title": "Prototipar veículos com suspensão e contato por roda",
+      "priority": "P3",
+      "requires": "",
+      "acceptance": "Comparar frenagem em duas aderências, partida em rampa, perda de contato e retorno ao solo. A mesma sequência de entradas repete distância de parada e contatos dentro da tolerância documentada.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "B37",
+      "title": "Avaliar destruição localizada e custo dos fragmentos",
+      "priority": "P3",
+      "requires": "W23",
+      "acceptance": "Um impacto abre a mesma passagem ao repetir a entrada. Restaurar conserva as peças relevantes. Duplicar detritos não muda o resultado do jogo. Aprovar a expansão apenas se couber nos limites medidos.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A34",
+      "title": "Medir a viabilidade de simulação em GPU",
+      "priority": "P3",
+      "requires": "A31, R04",
+      "acceptance": "Registrar tempo de CPU, GPU, memória e tráfego de dados em três volumes de emissão e duas resoluções. Publicar o ponto de equilíbrio ou recomendar manter a CPU. Desligar a nova via preserva o estado de jogo e a reprodução.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R48",
+      "title": "Avaliar consultas de raios em hardware",
+      "priority": "P3",
+      "requires": "R43, R46",
+      "acceptance": "Comparar acertos de um conjunto de raios congelado, tempo total e memória em duas classes de GPU. Sem a capacidade, a mesma cena abre com o traçado portátil. Arquivar a decisão se o ganho não compensar.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R63",
+      "title": "Construir uma referência offline para avaliar qualidade",
+      "priority": "P3",
+      "requires": "R43, R46",
+      "acceptance": "O erro converge em caixa difusa e espelho conhecidos. O relatório mostra diferença por região, desvio estatístico e custo. Nenhuma dependência nova é exigida no jogo.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "A30",
+      "title": "Exportar sequências quadro a quadro com áudio",
+      "priority": "P3",
+      "requires": "A27, A28, A29, R62",
+      "acceptance": "Exportar dez segundos a 24 e 30 quadros por segundo. Conferir 240 e 300 imagens e 480 mil amostras por canal a 48 kHz. Interromper e retomar sem lacunas, duplicatas ou arquivos incompletos marcados como prontos.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "E21",
+      "title": "Avaliar descoberta de partidas e retransmissão de tráfego",
+      "priority": "P3",
+      "requires": "E15, E20",
+      "acceptance": "Uma partida local continua funcionando sem serviço. O protótipo identifica a rota usada, trata indisponibilidade com prazo limitado e mantém igualdade de hashes entre pares quando existe rota válida.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R40",
+      "title": "Selecionar detalhe virtual por erro em tela",
+      "priority": "P3",
+      "requires": "R39, R04",
+      "acceptance": "Variação contínua de distância sem fendas nem duplicação de pais e filhos. Comparar silhueta e custo com LOD convencional. Manter a opção desligada onde for mais cara.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R42",
+      "title": "Avaliar texturas virtuais de terreno",
+      "priority": "P3",
+      "requires": "R19, R41",
+      "acceptance": "Registrar memória, falhas, preenchimento e qualidade em voo rápido. Verificar costuras em fronteiras de bioma. Descartar a proposta se o custo não superar a solução simples.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R54",
+      "title": "Experimentar nuvens com sombra e clima regional",
+      "priority": "P3",
+      "requires": "R52, R53",
+      "acceptance": "Duas rotas com a mesma hora e semente encontram a mesma frente. Medir ruído no horizonte, atraso da sombra, VRAM e custo no pior enquadramento. Preservar céu simples.",
+      "status": "partial",
+      "evidence": [
+        "E04/fog/vulkan.log",
+        "combined/selection.json"
+      ]
+    },
+    {
+      "source": "plan",
+      "id": "E34",
+      "title": "Ensaiar implantação gradual e retorno à versão anterior",
+      "priority": "P3",
+      "requires": "E30, E33",
+      "acceptance": "Simular aumento de falhas, interromper a promoção e restaurar a versão estável no grupo piloto. O restante permanece inalterado. Usuários sem coleta habilitada continuam jogando e os arquivos de progresso permanecem recuperáveis.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "plan",
+      "id": "R51",
+      "title": "Prototipar sombras paginadas por demanda",
+      "priority": "P3",
+      "requires": "R50, R39",
+      "acceptance": "Em cena parada, a segunda captura reutiliza páginas. Mover um oclusor invalida a região correta. Sob pressão nenhuma área fica sem sombra por falha de alocação. Comparar com R50.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "sdk",
+      "id": "M3-01",
+      "title": "Reproduce the first failed step from the example source.",
+      "requires": "—",
+      "acceptance": "Reproduce the first failed step from the example source. An independent developer reproduces the same first mismatch from the report. Record any blockers separately.",
+      "status": "partial",
+      "evidence": [
+        "W01/routes/first/compare.json",
+        "W01/routes/second/compare.json"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "M3-02",
+      "title": "Measure input-to-present latency in all three rooms.",
+      "requires": "—",
+      "acceptance": "Measure input-to-present latency in all three rooms. Report p99, present-interval spread, ticks per frame, driver, preset and resolution for each room. Distinguish virtual and physical displays.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "sdk",
+      "id": "M3-03",
+      "title": "Replay one failing placement seed in isolation.",
+      "requires": "—",
+      "acceptance": "Replay one failing placement seed in isolation. The isolated seed and full sweep agree on first contact, failure tick and fallback. Link the Waterworks regression.",
+      "status": "verified locally",
+      "evidence": [
+        "W01/check.log"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "M3-04",
+      "title": "Recover physical audio after a device change.",
+      "requires": "—",
+      "acceptance": "Recover physical audio after a device change. Record device, backend, underrun count over ten minutes and time to restored output. Include a real unplug.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "sdk",
+      "id": "M3-05",
+      "title": "Prove the 64-character skinning boundary.",
+      "requires": "—",
+      "acceptance": "Prove the 64-character skinning boundary. At capacity the overflow counter stays zero. Above it, the error is visible. Attach software and Vulkan comparisons for human review.",
+      "status": "verified locally",
+      "evidence": [
+        "W01/render.log",
+        "W01/render/skinning-actors-64.software.png",
+        "W01/render/skinning-actors-65.vulkan.png"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "M3-06",
+      "title": "Explain a blocked patrol route after a door change.",
+      "requires": "—",
+      "acceptance": "Explain a blocked patrol route after a door change. Capture the affected region, invalidation tick and replacement path. A replay never walks through the closed door.",
+      "status": "verified locally",
+      "evidence": [
+        "W01/routes/first/patrol.json",
+        "W01/check.log"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "M3-07",
+      "title": "Reproduce a failed nightly check from one report.",
+      "requires": "—",
+      "acceptance": "Reproduce a failed nightly check from one report. A second checkout reproduces the failure. For image changes record both hashes, reason and human reviewer before replacing a reference.",
+      "status": "verified locally",
+      "evidence": [
+        "W01/routes/first/failure.json",
+        "W01/routes/second/reproduced.json"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "M4-01",
+      "title": "Reject conflicting scene edits without losing either change.",
+      "requires": "—",
+      "acceptance": "Reject conflicting scene edits without losing either change. Independent edits merge deterministically. Conflicts preserve both candidate values and leave the saved scene readable.",
+      "status": "verified locally",
+      "evidence": [
+        "B03/public.log",
+        "B03/workflows.log"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "M4-02",
+      "title": "Recover an unsaved multi-room edit after interruption.",
+      "requires": "M4-01",
+      "acceptance": "Recover an unsaved multi-room edit after interruption. Reopen with the selected document, hierarchy and undo history intact. Conflicts require an explicit choice.",
+      "status": "verified locally",
+      "evidence": [
+        "B03/workflows.log"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "M4-03",
+      "title": "Cancel and retry a background material import.",
+      "requires": "—",
+      "acceptance": "Cancel and retry a background material import. Each interruption leaves a usable previous asset. Retry restores one consistent GUID, preview and dependency set.",
+      "status": "verified locally",
+      "evidence": [
+        "B03/retry.log",
+        "B03/command/result.json",
+        "B03/pack.log"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "M4-04",
+      "title": "Keep a running preview isolated from authored state.",
+      "requires": "M4-02, M4-03",
+      "acceptance": "Keep a running preview isolated from authored state. Stop or failure returns to the same authored scene digest. Undo restores the snapped transform in one step.",
+      "status": "verified locally",
+      "evidence": [
+        "B03/workflows.log",
+        "B03/public.log"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "M4-05",
+      "title": "Complete rooms 4–6 through the editor and replay.",
+      "requires": "M4-04",
+      "acceptance": "Complete rooms 4–6 through the editor and replay. Restart at each checkpoint, finish the route with keyboard input and compare the replay with headless results.",
+      "status": "verified locally",
+      "evidence": [
+        "W01/check.log"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "M4-06",
+      "title": "Keep text composition and editor shortcuts independent.",
+      "requires": "—",
+      "acceptance": "Keep text composition and editor shortcuts independent. Record keyboard layout and window backend. No composition key changes the scene. Focus and undo return to the intended target.",
+      "status": "partial",
+      "evidence": [
+        "Composition/events.log",
+        "Composition/first/result.json",
+        "Composition/repeat/result.json",
+        "Composition/first/cancel.png"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "M8-01",
+      "title": "Stand on terrain.",
+      "requires": "—",
+      "acceptance": "Stand on terrain. Characters and rigid bodies move over grounds made of heights, and across the edge between two of them, without catching or falling through. Adding a ground does not rebuild the level.",
+      "status": "verified locally",
+      "evidence": [
+        "W18/selection.json",
+        "W18/grounds.log"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "M8-02",
+      "title": "Stream the ground around the players.",
+      "requires": "M8-01",
+      "acceptance": "Stream the ground around the players. The grounds present at a tick follow from the world state alone, for any worker count and after a restore. A player who stays in one patch costs nothing.",
+      "status": "verified locally",
+      "evidence": [
+        "W18/grounds.log",
+        "W18/baseline.log"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "M8-03",
+      "title": "Draw it without holes.",
+      "requires": "M8-02",
+      "acceptance": "Draw it without holes. Detail levels change with distance and neighbours always meet on the same vertices. Record draws, memory and frame time on RTX.",
+      "status": "verified locally",
+      "evidence": [
+        "W18/gpu.log",
+        "W18/accept.log",
+        "W18/device.log",
+        "B07/result.json",
+        "B07/diagonal.mp4"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "M8-04",
+      "title": "Find the way over it.",
+      "requires": "—",
+      "acceptance": "Find the way over it. A grid baked from the heights never crosses a step higher than the agent climbs, and every landmark is in reach from the hub.",
+      "status": "verified locally",
+      "evidence": [
+        "W18/navigation.log",
+        "W18/baseline.log",
+        "Roads/validation/roads.json"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "M8-05",
+      "title": "Author the world, not its triangles.",
+      "requires": "M8-03",
+      "acceptance": "Author the world, not its triangles. Change the seed or the view distance in the inspector, see the ground change in the viewport, and undo it in one step.",
+      "status": "verified locally",
+      "evidence": [
+        "W18/window/comparison.json",
+        "W18/window/initial.png",
+        "W18/window/edited.png",
+        "W18/window/restored.png",
+        "W18/accept.log"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "M8-06",
+      "title": "Pass the exit test in the SDK.",
+      "requires": "M8-03, M8-04",
+      "acceptance": "Pass the exit test in the SDK. The sample runs in CI without a window.",
+      "status": "partial",
+      "evidence": [
+        "W18/accept.log",
+        "W18/windowtour.log",
+        "W18/matrix.json",
+        "W18/suites/trogon-test.log",
+        "W40/window/result.json"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "M9-01",
+      "title": "Put a character in a world.",
+      "requires": "—",
+      "acceptance": "Put a character in a world. A component names a preset. Its parts, joints and morph weights reach the renderer, and a replay gives the same pose weights.",
+      "status": "verified locally",
+      "evidence": [
+        "Stride/actors.log",
+        "Fade/preset/result.json",
+        "Stride/race.log"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "M9-02",
+      "title": "Walk on uneven ground.",
+      "requires": "M8-01, M9-01",
+      "acceptance": "Walk on uneven ground. Feet meet the slope and the pelvis follows, without changing where the simulation says the character is.",
+      "status": "verified locally",
+      "evidence": [
+        "Rotation/feet/result.json",
+        "Rotation/feet/centres.txt",
+        "QueueSync/matrix.json"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "M9-03",
+      "title": "Scale from a close-up to a crowd.",
+      "requires": "M9-01",
+      "acceptance": "Scale from a close-up to a crowd. Far characters use fewer joints, triangles and pose updates. Record frame time and memory on RTX, and have a person review the transitions. This is CHARACTERS-03.",
+      "status": "partial",
+      "evidence": [
+        "Fade/graphics/result.json",
+        "Fade/distance/result.json",
+        "Fade/distance/all-joints.mp4"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "M9-04",
+      "title": "Share the road.",
+      "requires": "M8-04",
+      "acceptance": "Share the road. A hundred agents reach their landmarks without standing in each other's way or leaving the network.",
+      "status": "verified locally",
+      "evidence": [
+        "Rotation/replay-traffic/result.json",
+        "Queue/sdk.log",
+        "QueueSync/matrix.json"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "M9-05",
+      "title": "Fall like a person.",
+      "requires": "M8-01, M9-01",
+      "acceptance": "Fall like a person. A character hands its pose to a jointed body and takes it back when it gets up.",
+      "status": "verified locally",
+      "evidence": [
+        "Stride/crowd.log",
+        "Stride/actors.log"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "M9-06",
+      "title": "Pass the exit test in the SDK.",
+      "requires": "M9-02, M9-03, M9-04",
+      "acceptance": "Pass the exit test in the SDK.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "sdk",
+      "id": "M10-01",
+      "title": "Prove equal results across architectures.",
+      "requires": "—",
+      "acceptance": "Prove equal results across architectures. One recorded session gives the same hash at every tick on amd64 and arm64, or the report names the first tick and component that differ.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "sdk",
+      "id": "M10-02",
+      "title": "Carry commands over a bad link.",
+      "requires": "—",
+      "acceptance": "Carry commands over a bad link. Packets are authenticated and encrypted, in pure Go. Tests inject delay, loss, reordering and duplicates from a seed. Malformed packets cannot crash a peer or make it allocate without bound.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "sdk",
+      "id": "M10-03",
+      "title": "Hide the delay.",
+      "requires": "M10-01, M10-02",
+      "acceptance": "Hide the delay. A peer predicts, then rolls back to a checkpoint and simulates again when a late command disagrees. Record how many ticks fit in one frame.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "sdk",
+      "id": "M10-04",
+      "title": "Join, leave and come back.",
+      "requires": "M10-03",
+      "acceptance": "Join, leave and come back. A late peer receives the commands it lacks and catches up. Peers that drift apart say so, with the first tick that differs.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "sdk",
+      "id": "M10-05",
+      "title": "Pass the exit test in the SDK.",
+      "requires": "M8-06, M10-04",
+      "acceptance": "Pass the exit test in the SDK.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "sdk",
+      "id": "LAB-01",
+      "title": "Run one portable scenario on a second project.",
+      "requires": "—",
+      "acceptance": "Run one portable scenario on a second project. CLI and editor agree on first failed action, seed, tick and hash. A cancelled run leaves the scene untouched.",
+      "status": "verified locally",
+      "evidence": [
+        "W01/lamps.log"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "LAB-02",
+      "title": "Jump from a failed route to the first changed tick.",
+      "requires": "LAB-01",
+      "acceptance": "Jump from a failed route to the first changed tick. On the fuse example the view locates tick 529 before the failed objective at 729. A missing capture has a useful fallback.",
+      "status": "verified locally",
+      "evidence": [
+        "W01/routes/first/compare.json",
+        "W01/check.log"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "LAB-03",
+      "title": "Preview test suggestions from Codex and Claude Code.",
+      "requires": "LAB-01",
+      "acceptance": "Preview test suggestions from Codex and Claude Code. Reject unknown actions, unbounded runs and empty assertions. A suggestion cannot run or save itself. No paid requests in CI.",
+      "status": "verified locally",
+      "evidence": [
+        "W07/first/result.json",
+        "W07/first/adapters.log"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "LAB-04",
+      "title": "Review concurrent proposals against a changing scene.",
+      "requires": "M4-01, LAB-03",
+      "acceptance": "Review concurrent proposals against a changing scene. The stale proposal cannot overwrite the first. Show a new comparison, cancellation and per-author undo with an audit trail.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "sdk",
+      "id": "LAB-05",
+      "title": "Export a regression that another developer can replay.",
+      "requires": "LAB-02, M3-07",
+      "acceptance": "Export a regression that another developer can replay. A second checkout reproduces the mismatch. Exclude prompts, home paths, credentials and model replies by default.",
+      "status": "verified locally",
+      "evidence": [
+        "Rotation/experiment.json",
+        "Rotation/replay.log",
+        "QueueSync/runner.log"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "NEXT-01",
+      "title": "Measure moving-source continuity during listener motion.",
+      "requires": "—",
+      "acceptance": "Measure moving-source continuity during listener motion. Compare approach, rest and departure pitch plus buffer continuity on CPU. Keep device recovery in the client.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "sdk",
+      "id": "NEXT-02",
+      "title": "Prove a 2D scene beside the 3D renderer.",
+      "requires": "—",
+      "acceptance": "Prove a 2D scene beside the 3D renderer. The same input drives the sample headlessly and on screen. Check scaling, hit testing, order and a mixed 2D overlay on 3D.",
+      "status": "verified locally",
+      "evidence": [
+        "E04/fog/map.log",
+        "NEXT-02/first/comparison.json"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "NEXT-03",
+      "title": "Author a playable 2D map with the existing inspector.",
+      "requires": "NEXT-02, M4-04",
+      "acceptance": "Author a playable 2D map with the existing inspector. Save, reload, play and undo with the same route result. Document any missing 2D physics primitives.",
+      "status": "verified locally",
+      "evidence": [
+        "E04/fog/map.log",
+        "combined/verified.json"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "NEXT-04",
+      "title": "Rebuild a content pack in independent clean paths.",
+      "requires": "M4-03",
+      "acceptance": "Rebuild a content pack in independent clean paths. The recovered pack matches a clean bake byte for byte. A changed input invalidates only its dependants.",
+      "status": "verified locally",
+      "evidence": [
+        "B03/pack.log"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "NEXT-05",
+      "title": "Verify an SDK update on two independent consumers.",
+      "requires": "LAB-01",
+      "acceptance": "Verify an SDK update on two independent consumers. Both build with the workspace off, report the intended forks and replay reference routes. Reverting the pins restores the previous result.",
+      "status": "verified locally",
+      "evidence": [
+        "E05/verified/result.json",
+        "E05/verified/waterworks/update.graph",
+        "E05/verified/lamps/update.graph"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "NEXT-06",
+      "title": "Verify the Linux SDK tools on a clean machine.",
+      "requires": "NEXT-05",
+      "acceptance": "Verify the Linux SDK tools on a clean machine. Check tool provenance and restore a previous tool bundle offline.",
+      "status": "verified locally",
+      "evidence": [
+        "E12/asset-host/test.log",
+        "E12/asset-debian/machine.log"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "NEXT-07",
+      "title": "Establish the platform support matrix.",
+      "requires": "—",
+      "acceptance": "Establish the platform support matrix. Each claimed platform links to measured evidence. Untested cells remain explicit. Include driver and architecture where applicable.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "sdk",
+      "id": "PROCEDURAL-01",
+      "title": "Generalize the scalar graph to typed spatial data.",
+      "requires": "—",
+      "acceptance": "Generalize the scalar graph to typed spatial data. A forest scatter graph and a non-terrain prop layout share nodes. Reject incompatible pins and cyclic subgraphs with node IDs.",
+      "status": "verified locally",
+      "evidence": [
+        "W15/test.log",
+        "QueueSync/matrix.json"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "PROCEDURAL-02",
+      "title": "Regenerate only the affected cells.",
+      "requires": "PROCEDURAL-01",
+      "acceptance": "Regenerate only the affected cells. Changing worker count or cell order preserves the result. A local edit invalidates adjacent dependencies only. Cancelled jobs leave no partial scene.",
+      "status": "verified locally",
+      "evidence": [
+        "W15/test.log",
+        "W15/race.log"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "PROCEDURAL-03",
+      "title": "Inspect a procedural graph beside the viewport.",
+      "requires": "PROCEDURAL-01, M4-04",
+      "acceptance": "Inspect a procedural graph beside the viewport. Inspect the first invalid edge, re-run one branch, preserve hand edits, bake a preview and undo the bake in one action.",
+      "status": "verified locally",
+      "evidence": [
+        "W15/test.log",
+        "W15/race.log",
+        "QueueSync/matrix.json"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "PROCEDURAL-04",
+      "title": "Compare a proposed graph edit across fixed seeds.",
+      "requires": "PROCEDURAL-02, PROCEDURAL-03, LAB-03",
+      "acceptance": "Compare a proposed graph edit across fixed seeds. Offline fixtures reject stale or out-of-range proposals. A cancelled comparison leaves the scene and graph untouched.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "sdk",
+      "id": "WORLDS-01",
+      "title": "Build terrain and biomes from graph outputs.",
+      "requires": "PROCEDURAL-02",
+      "acceptance": "Build terrain and biomes from graph outputs. Adjacent patches have matching edge heights and normals. Switching detail levels introduces no visible cracks. Capture draw and memory costs on RTX.",
+      "status": "verified locally",
+      "evidence": [
+        "B12/terrain.log",
+        "W18/accept.log",
+        "W18/gpu.log",
+        "W18/device.log"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "WORLDS-02",
+      "title": "Generate roads, paths and reachable landmarks.",
+      "requires": "WORLDS-01, LAB-01",
+      "acceptance": "Generate roads, paths and reachable landmarks. For 100 fixed seeds, reach every required landmark or report the failing seed, blocked cell and responsible rule.",
+      "status": "verified locally",
+      "evidence": [
+        "B13/check.log",
+        "Roads/validation/roads.json",
+        "Roads/focus.log"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "WORLDS-03",
+      "title": "Generate modular interiors with a solvable objective.",
+      "requires": "PROCEDURAL-01, LAB-01",
+      "acceptance": "Generate modular interiors with a solvable objective. The objective stays reachable from spawn. A deliberately impossible key placement yields a diagnostic without publishing a broken scene.",
+      "status": "verified locally",
+      "evidence": [
+        "B14/check.log",
+        "Roads/focus.log"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "WORLDS-04",
+      "title": "Reuse a layout in 2D and 3D.",
+      "requires": "WORLDS-03, PROCEDURAL-03, NEXT-03",
+      "acceptance": "Reuse a layout in 2D and 3D. A route visits the same logical checkpoints in both projections. Regeneration preserves a manually locked room.",
+      "status": "verified locally",
+      "evidence": [
+        "B14/check.log",
+        "Roads/focus.log"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "GAMEUI-01",
+      "title": "Define a game widget tree independent of the editor.",
+      "requires": "—",
+      "acceptance": "Define a game widget tree independent of the editor. A headless host lays out a HUD and a pause menu with stable IDs. Invalid bindings and cyclic component references fail before play.",
+      "status": "verified locally",
+      "evidence": [
+        "Orca/gameui/result.json",
+        "Orca/gameui/routes.json",
+        "Orca/gameui/deps.txt",
+        "Orca/gameui/module.log",
+        "Orca/gameui/960-keyboard-1-27-0.png"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "GAMEUI-02",
+      "title": "Design screens on a live canvas.",
+      "requires": "GAMEUI-01, M4-04",
+      "acceptance": "Design screens on a live canvas. Author a health meter and inventory without code. Verify safe areas at 16:9, 21:9 and 4:3, larger text and long translations.",
+      "status": "partial",
+      "evidence": [
+        "Orca/gameui/studio.log",
+        "Orca/gameui/studio.png",
+        "Orca/gameui/result.json"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "GAMEUI-03",
+      "title": "Animate and navigate game screens.",
+      "requires": "GAMEUI-02",
+      "acceptance": "Animate and navigate game screens. Pause and resume with keyboard and gamepad. Restore focus and never leak the confirming action into gameplay.",
+      "status": "verified locally",
+      "evidence": [
+        "Orca/gameui/module.log",
+        "Orca/gameui/result.json",
+        "Orca/gameui/routes.json",
+        "Orca/gameui/repeat.json"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "GAMEUI-04",
+      "title": "Render interactive widgets in world space.",
+      "requires": "GAMEUI-01",
+      "acceptance": "Render interactive widgets in world space. A visible control activates exactly once. Occlusion blocks interaction and scaling keeps hit areas aligned.",
+      "status": "unreviewed",
+      "evidence": []
+    },
+    {
+      "source": "sdk",
+      "id": "CHARACTERS-01",
+      "title": "Import editable human character parts.",
+      "requires": "—",
+      "acceptance": "Import editable human character parts. Reimport preserves part IDs and morph names. Reject incompatible bind poses and missing required attachments.",
+      "status": "verified locally",
+      "evidence": [
+        "Stride/actors.log",
+        "QueueSync/matrix.json"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "CHARACTERS-02",
+      "title": "Combine facial expression, gaze and speech with body motion.",
+      "requires": "CHARACTERS-01",
+      "acceptance": "Combine facial expression, gaze and speech with body motion. Replay produces identical pose weights. Seek and pause preserve lip timing within one authored animation frame.",
+      "status": "verified locally",
+      "evidence": [
+        "Stride/actors.log",
+        "Stride/race.log",
+        "Fade/preset/result.json"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "CHARACTERS-03",
+      "title": "Scale character shading from close-ups to crowds.",
+      "requires": "CHARACTERS-01, M3-05",
+      "acceptance": "Scale character shading from close-ups to crowds. Record frame times, VRAM and visible transitions on RTX for one close-up and a crowd. Require human review of the captures.",
+      "status": "partial",
+      "evidence": [
+        "Fade/graphics/result.json",
+        "Fade/distance/result.json",
+        "Fade/distance/default.mp4"
+      ]
+    },
+    {
+      "source": "sdk",
+      "id": "CHARACTERS-04",
+      "title": "Assemble and save a reusable digital human.",
+      "requires": "CHARACTERS-02, CHARACTERS-03, M4-04",
+      "acceptance": "Assemble and save a reusable digital human. Save and reopen a character preset, audition dialogue and undo a part swap without changing the source assets.",
+      "status": "partial",
+      "evidence": [
+        "Reimport/reuse.log",
+        "Reimport/replayed.log",
+        "Reimport/window/simulated.png",
+        "Reimport/skeleton/edited.png",
+        "Reimport/window/reopened.character"
+      ]
+    }
+  ]
+}

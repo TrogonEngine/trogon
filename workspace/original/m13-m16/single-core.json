@@ -1,0 +1,83 @@
+{
+  "platform": "linux/amd64",
+  "cpu_affinity": [
+    0
+  ],
+  "test": "TestRunawayBuildKilled",
+  "baseline": {
+    "median_loaded_ms": 17.381027,
+    "runs": [
+      {
+        "baseline_ms": 1.551456,
+        "loaded_ms": 17.714437,
+        "budget_ms": 7.102912,
+        "passed": false
+      },
+      {
+        "baseline_ms": 1.215389,
+        "loaded_ms": 15.521807,
+        "budget_ms": 6.430778,
+        "passed": false
+      },
+      {
+        "baseline_ms": 1.677482,
+        "loaded_ms": 19.240386,
+        "budget_ms": 7.354964,
+        "passed": false
+      },
+      {
+        "baseline_ms": 2.405373,
+        "loaded_ms": 3.938562,
+        "budget_ms": 8.810746,
+        "passed": true
+      },
+      {
+        "baseline_ms": 1.212653,
+        "loaded_ms": 17.381027,
+        "budget_ms": 6.425306,
+        "passed": false
+      }
+    ]
+  },
+  "pidfd": {
+    "median_loaded_ms": 1.3592635,
+    "runs": [
+      {
+        "baseline_ms": 1.827979,
+        "loaded_ms": 1.305238,
+        "budget_ms": 7.655958,
+        "passed": true
+      },
+      {
+        "baseline_ms": 1.234681,
+        "loaded_ms": 2.952448,
+        "budget_ms": 6.469362,
+        "passed": true
+      },
+      {
+        "baseline_ms": 1.204692,
+        "loaded_ms": 1.270354,
+        "budget_ms": 6.409384,
+        "passed": true
+      },
+      {
+        "baseline_ms": 2.672268,
+        "loaded_ms": 1.206079,
+        "budget_ms": 9.344536,
+        "passed": true
+      },
+      {
+        "baseline_ms": 1.847304,
+        "loaded_ms": 1.801188,
+        "budget_ms": 7.694608,
+        "passed": true
+      },
+      {
+        "baseline_ms": 2.49371,
+        "loaded_ms": 1.413289,
+        "budget_ms": 8.98742,
+        "passed": true
+      }
+    ]
+  }
+}

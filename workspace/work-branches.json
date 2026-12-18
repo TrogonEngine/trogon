@@ -1,0 +1,128 @@
+[
+  {
+    "directory": "waterworks",
+    "repository": "waterworks",
+    "branch": "work/20261218-local",
+    "commit": "474b85733f1a48a5da0bf0ca05b2d3d5402435ef"
+  },
+  {
+    "directory": "trogon",
+    "repository": "trogon",
+    "branch": "work/20261218-local",
+    "commit": "b0e0a7ce66428ef3a65a4c7b7f1bdd002df1b888"
+  },
+  {
+    "directory": "core",
+    "repository": "core",
+    "branch": "work/20261218-local",
+    "commit": "57709faf8ae59d00b42c4d816358e8e6834bace6"
+  },
+  {
+    "directory": "physics",
+    "repository": "physics",
+    "branch": "work/20261218-local",
+    "commit": "e1bec05c55003c26e9141a42c81c3acf74eb913e"
+  },
+  {
+    "directory": "navigation",
+    "repository": "navigation",
+    "branch": "work/20261218-local",
+    "commit": "812ba8000bb46e6abb83dcea2480a9daf383d354"
+  },
+  {
+    "directory": "animation",
+    "repository": "animation",
+    "branch": "work/20261218-local",
+    "commit": "9162592aa62a7933b1766755f9af4ae295d2cecd"
+  },
+  {
+    "directory": "assets",
+    "repository": "assets",
+    "branch": "work/20261218-local",
+    "commit": "f1e48b5be594c659ff9b4929977e715329569bfd"
+  },
+  {
+    "directory": "render",
+    "repository": "render",
+    "branch": "work/20261218-local",
+    "commit": "721c029f13484f93bce5467b8e3df33dd2da06ee"
+  },
+  {
+    "directory": "playtest",
+    "repository": "playtest",
+    "branch": "work/20261218-local",
+    "commit": "800a2e008dbf39814090db544131609571ac4b01"
+  },
+  {
+    "directory": "editor-src",
+    "repository": "editor",
+    "branch": "work/20261218-local",
+    "commit": "c8690eb609624039ca0b73f3f7ebf7069aca6395"
+  },
+  {
+    "directory": "gogpu",
+    "repository": "platform",
+    "branch": "work/20261218-local",
+    "commit": "dc91ab0726e7254b1bab359df9faed1dde85add1"
+  },
+  {
+    "directory": "procedural",
+    "repository": "procedural",
+    "branch": "work/20261218-local",
+    "commit": "3e39a2311e806542546c0dffdcc17063ce658273"
+  },
+  {
+    "directory": "worlds",
+    "repository": "worlds",
+    "branch": "work/20261218-local",
+    "commit": "28eb26c2d45057a1d6c07a91f20bed53a44c3c07"
+  },
+  {
+    "directory": "diagnostics",
+    "repository": "diagnostics",
+    "branch": "work/20261218-local",
+    "commit": "af58561b6aae8bdf52cd7ca46e21105542a70a0d"
+  },
+  {
+    "directory": "effects",
+    "repository": "effects",
+    "branch": "work/20261218-local",
+    "commit": "95e6c6967fc80636a25819ed9c44adbc3636eafe"
+  },
+  {
+    "directory": "m13-m16/trogon",
+    "repository": "trogon",
+    "branch": "work/20261218-sdk",
+    "commit": "b495ad5b82d62b96640e210465f12d2198527f36"
+  },
+  {
+    "directory": "m11-m12/render",
+    "repository": "render",
+    "branch": "work/20261218-studio",
+    "commit": "5e300d5fca26405f566c63eb7e322482031263df"
+  },
+  {
+    "directory": "m11-m12/editor",
+    "repository": "editor",
+    "branch": "work/20261218-studio",
+    "commit": "54a57130b28270e416d3f5828e9cbb0be2671c43"
+  },
+  {
+    "directory": "features/render-ui",
+    "repository": "render",
+    "branch": "work/20261218-screen-ui",
+    "commit": "f810ff993793c85b8069051eb39fef821a4276de"
+  },
+  {
+    "directory": "features/character-graph/waterworks",
+    "repository": "waterworks",
+    "branch": "work/20261218-character-graph",
+    "commit": "10db51c52a224fd9d30ea727706039b35197cc67"
+  },
+  {
+    "directory": "no-replace/gpu",
+    "repository": "gpu",
+    "branch": "work/20261218-local",
+    "commit": "f0a4da8628f67b53f51984110d9a213d3f6851b3"
+  }
+]

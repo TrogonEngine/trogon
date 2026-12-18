@@ -1,0 +1,42 @@
+{
+  "Host": "linux/amd64",
+  "GoVersion": "go1.27.0",
+  "Results": [
+    {
+      "Name": "linux/amd64",
+      "Passed": true,
+      "Seconds": 1.032748189
+    },
+    {
+      "Name": "linux/arm64",
+      "Passed": true,
+      "Seconds": 1.9960137169999999
+    },
+    {
+      "Name": "windows/amd64",
+      "Passed": true,
+      "Seconds": 1.9397756309999998
+    },
+    {
+      "Name": "windows/arm64",
+      "Passed": true,
+      "Seconds": 1.8901832
+    },
+    {
+      "Name": "darwin/amd64",
+      "Passed": true,
+      "Seconds": 1.916009103
+    },
+    {
+      "Name": "darwin/arm64",
+      "Passed": true,
+      "Seconds": 2.019795074
+    },
+    {
+      "Name": "js/wasm",
+      "Passed": true,
+      "Seconds": 1.726937442
+    }
+  ],
+  "Passed": true
+}

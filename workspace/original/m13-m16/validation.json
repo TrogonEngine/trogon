@@ -1,0 +1,428 @@
+{
+  "Host": "linux/amd64",
+  "GoVersion": "go1.27.0",
+  "Results": [
+    {
+      "Name": "Studio",
+      "Passed": true,
+      "Required": [
+        "TestMapPass",
+        "TestRouteInspector",
+        "TestRecordRoute",
+        "TestMeshCharacter",
+        "TestDialogueEdit",
+        "TestDialogueSound",
+        "TestAccessControls",
+        "TestAccessModalAndEntry",
+        "TestAccessViewsAndSettings"
+      ],
+      "Seconds": 2.8070208709999998
+    },
+    {
+      "Name": "shared renderer modules",
+      "Passed": true,
+      "Required": [
+        "TestBuiltinModuleReuse",
+        "TestSharedModuleReload",
+        "TestConcurrentBuiltinModules",
+        "TestRetryBuiltinModule",
+        "TestCloseDuringBuiltinCompile"
+      ],
+      "Seconds": 0.2485143
+    },
+    {
+      "Name": "HLSL and MSL output",
+      "Passed": true,
+      "Required": [
+        "TestBuiltinShaderTargets"
+      ],
+      "Seconds": 0.710721305
+    },
+    {
+      "Name": "shader backend selection",
+      "Passed": true,
+      "Required": [
+        "TestNativeBuiltinSelection",
+        "TestCrossBitCount",
+        "TestGrantedLimitsFallback"
+      ],
+      "Seconds": 0.217452108
+    },
+    {
+      "Name": "window device limits",
+      "Passed": true,
+      "Required": [
+        "TestWindowDevicePreflight"
+      ],
+      "Seconds": 0.237316412
+    },
+    {
+      "Name": "dynamic resolution",
+      "Passed": true,
+      "Required": [
+        "TestDynamicResolution",
+        "TestDynamicResolutionPolicy",
+        "TestDynamicResolutionLimits",
+        "TestDynamicResolutionErrors",
+        "TestDynamicResolutionImage"
+      ],
+      "Seconds": 0.473233751
+    },
+    {
+      "Name": "post-process volumes",
+      "Passed": true,
+      "Required": [
+        "TestPostProcessVolumes",
+        "TestPostProcessSettings",
+        "TestPostProcessPrewarm",
+        "TestDeviceLossRecovery",
+        "TestPostProcessImage",
+        "TestPostProcessEdges"
+      ],
+      "Seconds": 1.6857628199999999
+    },
+    {
+      "Name": "rig slots and base pose",
+      "Passed": true,
+      "Required": [
+        "TestRigSlots",
+        "TestRigJointOffset",
+        "TestRigAudition"
+      ],
+      "Seconds": 0.266349219
+    },
+    {
+      "Name": "rig controls",
+      "Passed": true,
+      "Required": [
+        "TestRigEditor",
+        "TestRigSlotControls",
+        "TestRigActions"
+      ],
+      "Seconds": 1.160853946
+    },
+    {
+      "Name": "joint key edits",
+      "Passed": true,
+      "Required": [
+        "TestJointKeys"
+      ],
+      "Seconds": 0.236826941
+    },
+    {
+      "Name": "pose timeline",
+      "Passed": true,
+      "Required": [
+        "TestPoseEditor",
+        "TestPoseTimeline",
+        "TestPoseActions"
+      ],
+      "Seconds": 1.313738141
+    },
+    {
+      "Name": "transparent meshes",
+      "Passed": true,
+      "Required": [
+        "TestMeshBlend",
+        "TestMeshBlendCrossing",
+        "TestMeshBlendLimit"
+      ],
+      "Seconds": 0.593730016
+    },
+    {
+      "Name": "screen designer accessibility",
+      "Passed": true,
+      "Required": [
+        "TestDesignerAccessibility",
+        "TestDesignerAccessibilityPrivacy"
+      ],
+      "Seconds": 1.201267449
+    },
+    {
+      "Name": "accessible actions",
+      "Passed": true,
+      "Required": [
+        "TestAccessibilityActions",
+        "TestAccessibilityActionsModal",
+        "TestAccessibilityActionsCancel"
+      ],
+      "Seconds": 0.837386549
+    },
+    {
+      "Name": "one-way platforms",
+      "Passed": true,
+      "Required": [
+        "TestOneWayPlatform",
+        "TestOneWayGoal",
+        "TestOneWayDocument"
+      ],
+      "Seconds": 0.270954518
+    },
+    {
+      "Name": "platform inspector and replay",
+      "Passed": true,
+      "Required": [
+        "TestPlatformSwitch",
+        "TestLedgeExample"
+      ],
+      "Seconds": 0.978609345
+    },
+    {
+      "Name": "rigid body simulation",
+      "Passed": true,
+      "Required": [
+        "TestBodyPersistence",
+        "TestBodyPlay",
+        "TestBodyReplay",
+        "TestBodyValidation",
+        "TestBodyLayersAndOneWay",
+        "TestBodyFallBoundary",
+        "TestBodyLiveEdits",
+        "TestBodyPushLimit",
+        "TestBodyAllocs"
+      ],
+      "Seconds": 0.337539598
+    },
+    {
+      "Name": "convex colliders",
+      "Passed": true,
+      "Required": [
+        "TestPolygonProjection",
+        "TestPolygonPersistence",
+        "TestPolygonValidation",
+        "TestPolygonPlay",
+        "TestPolygonBodyReplay",
+        "TestPolygonOneWay",
+        "TestPolygonAllocs",
+        "TestPolygonSpin"
+      ],
+      "Seconds": 0.267702287
+    },
+    {
+      "Name": "polygon inspector and picking",
+      "Passed": true,
+      "Required": [
+        "TestPolygonInspector",
+        "TestPolygonPick",
+        "TestSlopeExample",
+        "TestPolygonLimits"
+      ],
+      "Seconds": 1.387434103
+    },
+    {
+      "Name": "emulated Linux ARM64 replay",
+      "Passed": true,
+      "Required": [
+        "TestPolygonProjection",
+        "TestPolygonPersistence",
+        "TestPolygonValidation",
+        "TestPolygonPlay",
+        "TestPolygonBodyReplay",
+        "TestPolygonOneWay",
+        "TestPolygonAllocs",
+        "TestPolygonSpin",
+        "TestBodyReplay"
+      ],
+      "Seconds": 0.78411675
+    },
+    {
+      "Name": "project startup scene",
+      "Passed": true,
+      "Required": [
+        "TestProjectFirstScene"
+      ],
+      "Seconds": 0.50380737
+    },
+    {
+      "Name": "rigid body inspector",
+      "Passed": true,
+      "Required": [
+        "TestBodyInspector",
+        "TestCrateExample",
+        "TestBodyColliderConstraints"
+      ],
+      "Seconds": 1.341301361
+    },
+    {
+      "Name": "facial animation",
+      "Passed": true,
+      "Required": [
+        "TestFaceSpeech",
+        "TestFaceExpression",
+        "TestFaceGazeBlink"
+      ],
+      "Seconds": 1.948953789
+    },
+    {
+      "Name": "preview lighting",
+      "Passed": true,
+      "Required": [
+        "TestMeshLighting",
+        "TestMeshLightingMaterials",
+        "TestMeshLightingDirection",
+        "TestLightPanel"
+      ],
+      "Seconds": 1.115967686
+    },
+    {
+      "Name": "imported motion keys",
+      "Passed": true,
+      "Required": [
+        "TestClipKeys",
+        "TestClipKeyInterpolation",
+        "TestClipKeyRefused"
+      ],
+      "Seconds": 0.315911632
+    },
+    {
+      "Name": "imported motion timeline",
+      "Passed": true,
+      "Required": [
+        "TestPoseClipKeys",
+        "TestPoseClipActions",
+        "TestPoseClipTiming"
+      ],
+      "Seconds": 2.287974273
+    },
+    {
+      "Name": "motion import",
+      "Passed": true,
+      "Required": [
+        "TestImportClip",
+        "TestClipStepAndGLB",
+        "TestClipRefused"
+      ],
+      "Seconds": 0.252964052
+    },
+    {
+      "Name": "character preview",
+      "Passed": true,
+      "Required": [
+        "TestClipPicker",
+        "TestMeshTexture",
+        "TestMeshTextureSampler",
+        "TestMeshTextureLimits"
+      ],
+      "Seconds": 1.008618588
+    },
+    {
+      "Name": "multiplayer consumer",
+      "Passed": true,
+      "Required": [
+        "TestReplayAfterReconnect"
+      ],
+      "Seconds": 0.20542019
+    },
+    {
+      "Name": "loopback UDP with emulated ARM64 guest",
+      "Passed": true,
+      "Required": [
+        "TestUDPProcesses"
+      ],
+      "Seconds": 9.517749908
+    },
+    {
+      "Name": "Linux AT-SPI registry and libatspi client",
+      "Passed": true,
+      "Required": [
+        "TestTree",
+        "TestReadOnlyControls",
+        "TestDesignerReadOnly",
+        "TestNoBus",
+        "TestPrivateBus"
+      ],
+      "Seconds": 0.600844007
+    },
+    {
+      "Name": "rollback",
+      "Passed": true,
+      "Required": [
+        "TestSameForEveryone"
+      ],
+      "Seconds": 0.229704408
+    },
+    {
+      "Name": "network allocations",
+      "Passed": true,
+      "Required": [
+        "TestRunningAllocatesNothing"
+      ],
+      "Seconds": 0.329334231
+    },
+    {
+      "Name": "replay and reconnect",
+      "Passed": true,
+      "Required": [
+        "TestRecorded",
+        "TestTogether"
+      ],
+      "Seconds": 12.343294084
+    },
+    {
+      "Name": "software allocation budgets",
+      "Passed": true,
+      "Required": [
+        "TestGPUAllocationOwner",
+        "TestPhysicsStepAllocatesNothing",
+        "TestThirdPartyFrameBytes"
+      ],
+      "Seconds": 25.246784902
+    },
+    {
+      "Name": "child process frame budget",
+      "Passed": true,
+      "Required": [
+        "TestRunawayBuildKilled"
+      ],
+      "Seconds": 2.8805860819999998
+    },
+    {
+      "Name": "single Go processor",
+      "Passed": true,
+      "Required": [
+        "TestRunawayBuildKilled",
+        "TestPassingChild",
+        "TestGroupKilled",
+        "TestCancel",
+        "TestSignaled"
+      ],
+      "Seconds": 3.572567704
+    },
+    {
+      "Name": "Vulkan 2D map",
+      "Passed": true,
+      "Required": [
+        "TestMapPass"
+      ],
+      "Seconds": 0.919975366
+    },
+    {
+      "Name": "Vulkan shaders",
+      "Passed": true,
+      "Required": [
+        "TestVulkanBuiltinParity",
+        "TestPostProcessImage",
+        "TestPostProcessEdges",
+        "TestDynamicResolutionImage"
+      ],
+      "Seconds": 2.390380859
+    },
+    {
+      "Name": "Vulkan morph indexing",
+      "Passed": true,
+      "Required": [
+        "TestVulkanCrossBitCount"
+      ],
+      "Seconds": 0.295586624
+    },
+    {
+      "Name": "Vulkan allocation budget",
+      "Passed": true,
+      "Required": [
+        "TestThirdPartyFrameBytes"
+      ],
+      "Seconds": 0.773106943
+    }
+  ],
+  "Passed": true
+}

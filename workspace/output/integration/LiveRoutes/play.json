@@ -1,0 +1,409 @@
+{
+  "paused": {
+    "frame": 1,
+    "pid": 155,
+    "workers": [
+      {
+        "ID": "trail.forest",
+        "PID": 161,
+        "Generation": 0,
+        "Resident": 3956736,
+        "Peak": 3956736,
+        "ResidentLimit": 67108864,
+        "VirtualLimit": 1610612736,
+        "Sampled": true,
+        "CanLimit": true,
+        "Building": false,
+        "Ready": false,
+        "Build": 0,
+        "Problem": ""
+      },
+      {
+        "ID": "trail.scout",
+        "PID": 166,
+        "Generation": 0,
+        "Resident": 4001792,
+        "Peak": 4001792,
+        "ResidentLimit": 50331648,
+        "VirtualLimit": 1610612736,
+        "Sampled": true,
+        "CanLimit": true,
+        "Building": false,
+        "Ready": false,
+        "Build": 0,
+        "Problem": ""
+      }
+    ],
+    "board": "dfe4293a1fb53953e3f7862061a4b60d31c3486ac002f78563ac39b909ea3958"
+  },
+  "rejected": {
+    "frame": 10,
+    "pid": 155,
+    "workers": [
+      {
+        "ID": "trail.forest",
+        "PID": 161,
+        "Generation": 0,
+        "Resident": 3956736,
+        "Peak": 3956736,
+        "ResidentLimit": 67108864,
+        "VirtualLimit": 1610612736,
+        "Sampled": true,
+        "CanLimit": true,
+        "Building": false,
+        "Ready": false,
+        "Build": 134435146,
+        "Problem": "plugin \"trail.forest\" operation 2: plugin: invalid forest request or density"
+      },
+      {
+        "ID": "trail.scout",
+        "PID": 166,
+        "Generation": 0,
+        "Resident": 4001792,
+        "Peak": 4001792,
+        "ResidentLimit": 50331648,
+        "VirtualLimit": 1610612736,
+        "Sampled": true,
+        "CanLimit": true,
+        "Building": false,
+        "Ready": false,
+        "Build": 0,
+        "Problem": ""
+      }
+    ],
+    "board": "dfe4293a1fb53953e3f7862061a4b60d31c3486ac002f78563ac39b909ea3958"
+  },
+  "cleared": {
+    "frame": 19,
+    "pid": 155,
+    "workers": [
+      {
+        "ID": "trail.forest",
+        "PID": 250,
+        "Generation": 1,
+        "Resident": 3813376,
+        "Peak": 3813376,
+        "ResidentLimit": 67108864,
+        "VirtualLimit": 1610612736,
+        "Sampled": true,
+        "CanLimit": true,
+        "Building": false,
+        "Ready": false,
+        "Build": 136523010,
+        "Problem": ""
+      },
+      {
+        "ID": "trail.scout",
+        "PID": 166,
+        "Generation": 0,
+        "Resident": 4214784,
+        "Peak": 4214784,
+        "ResidentLimit": 50331648,
+        "VirtualLimit": 1610612736,
+        "Sampled": true,
+        "CanLimit": true,
+        "Building": false,
+        "Ready": false,
+        "Build": 0,
+        "Problem": ""
+      }
+    ],
+    "board": "68e9e55b4100c9f536f5dc5d9dbce53e85e888e522f823e7f32b60c9d388fc4a"
+  },
+  "shortcut": {
+    "frame": 28,
+    "pid": 155,
+    "workers": [
+      {
+        "ID": "trail.forest",
+        "PID": 250,
+        "Generation": 1,
+        "Resident": 3813376,
+        "Peak": 3813376,
+        "ResidentLimit": 67108864,
+        "VirtualLimit": 1610612736,
+        "Sampled": true,
+        "CanLimit": true,
+        "Building": false,
+        "Ready": false,
+        "Build": 136523010,
+        "Problem": ""
+      },
+      {
+        "ID": "trail.scout",
+        "PID": 293,
+        "Generation": 1,
+        "Resident": 4063232,
+        "Peak": 4063232,
+        "ResidentLimit": 50331648,
+        "VirtualLimit": 1610612736,
+        "Sampled": true,
+        "CanLimit": true,
+        "Building": false,
+        "Ready": false,
+        "Build": 136514649,
+        "Problem": ""
+      }
+    ],
+    "board": "afa150dc975a34f6dec918181e7848fc673e3e9ade6bc878148dd05f36e71458"
+  },
+  "clicked": {
+    "frame": 29,
+    "pid": 155,
+    "workers": [
+      {
+        "ID": "trail.forest",
+        "PID": 250,
+        "Generation": 1,
+        "Resident": 3813376,
+        "Peak": 3813376,
+        "ResidentLimit": 67108864,
+        "VirtualLimit": 1610612736,
+        "Sampled": true,
+        "CanLimit": true,
+        "Building": false,
+        "Ready": false,
+        "Build": 136523010,
+        "Problem": ""
+      },
+      {
+        "ID": "trail.scout",
+        "PID": 293,
+        "Generation": 1,
+        "Resident": 4087808,
+        "Peak": 4087808,
+        "ResidentLimit": 50331648,
+        "VirtualLimit": 1610612736,
+        "Sampled": true,
+        "CanLimit": true,
+        "Building": false,
+        "Ready": false,
+        "Build": 136514649,
+        "Problem": ""
+      }
+    ],
+    "board": "40a3092a8b762e3cfc5758b53dc00f21e6ab9a24f2482fd2c597469c6f5896b9"
+  },
+  "scout-exit": {
+    "frame": 30,
+    "pid": 155,
+    "workers": [
+      {
+        "ID": "trail.forest",
+        "PID": 250,
+        "Generation": 1,
+        "Resident": 3813376,
+        "Peak": 3813376,
+        "ResidentLimit": 67108864,
+        "VirtualLimit": 1610612736,
+        "Sampled": true,
+        "CanLimit": true,
+        "Building": false,
+        "Ready": false,
+        "Build": 136523010,
+        "Problem": ""
+      },
+      {
+        "ID": "trail.scout",
+        "PID": 0,
+        "Generation": 1,
+        "Resident": 4087808,
+        "Peak": 4087808,
+        "ResidentLimit": 50331648,
+        "VirtualLimit": 1610612736,
+        "Sampled": true,
+        "CanLimit": true,
+        "Building": false,
+        "Ready": false,
+        "Build": 136514649,
+        "Problem": ""
+      }
+    ],
+    "board": "40a3092a8b762e3cfc5758b53dc00f21e6ab9a24f2482fd2c597469c6f5896b9"
+  },
+  "reroll-rejected": {
+    "frame": 31,
+    "pid": 155,
+    "workers": [
+      {
+        "ID": "trail.forest",
+        "PID": 250,
+        "Generation": 1,
+        "Resident": 3833856,
+        "Peak": 3833856,
+        "ResidentLimit": 67108864,
+        "VirtualLimit": 1610612736,
+        "Sampled": true,
+        "CanLimit": true,
+        "Building": false,
+        "Ready": false,
+        "Build": 136523010,
+        "Problem": ""
+      },
+      {
+        "ID": "trail.scout",
+        "PID": 0,
+        "Generation": 1,
+        "Resident": 4087808,
+        "Peak": 4087808,
+        "ResidentLimit": 50331648,
+        "VirtualLimit": 1610612736,
+        "Sampled": true,
+        "CanLimit": true,
+        "Building": false,
+        "Ready": false,
+        "Build": 136514649,
+        "Problem": ""
+      }
+    ],
+    "board": "40a3092a8b762e3cfc5758b53dc00f21e6ab9a24f2482fd2c597469c6f5896b9"
+  },
+  "walking": {
+    "frame": 33,
+    "pid": 155,
+    "workers": [
+      {
+        "ID": "trail.forest",
+        "PID": 250,
+        "Generation": 1,
+        "Resident": 3833856,
+        "Peak": 3833856,
+        "ResidentLimit": 67108864,
+        "VirtualLimit": 1610612736,
+        "Sampled": true,
+        "CanLimit": true,
+        "Building": false,
+        "Ready": false,
+        "Build": 136523010,
+        "Problem": ""
+      },
+      {
+        "ID": "trail.scout",
+        "PID": 0,
+        "Generation": 1,
+        "Resident": 4087808,
+        "Peak": 4087808,
+        "ResidentLimit": 50331648,
+        "VirtualLimit": 1610612736,
+        "Sampled": true,
+        "CanLimit": true,
+        "Building": false,
+        "Ready": false,
+        "Build": 136514649,
+        "Problem": ""
+      }
+    ],
+    "board": "95bc19a69d44ac999dd0c704dc0e5a2213648c36c6c11a27a49d4e25ba2e5b6d"
+  },
+  "restarted": {
+    "frame": 34,
+    "pid": 155,
+    "workers": [
+      {
+        "ID": "trail.forest",
+        "PID": 250,
+        "Generation": 1,
+        "Resident": 3833856,
+        "Peak": 3833856,
+        "ResidentLimit": 67108864,
+        "VirtualLimit": 1610612736,
+        "Sampled": true,
+        "CanLimit": true,
+        "Building": false,
+        "Ready": false,
+        "Build": 136523010,
+        "Problem": ""
+      },
+      {
+        "ID": "trail.scout",
+        "PID": 298,
+        "Generation": 1,
+        "Resident": 3440640,
+        "Peak": 3440640,
+        "ResidentLimit": 50331648,
+        "VirtualLimit": 1610612736,
+        "Sampled": true,
+        "CanLimit": true,
+        "Building": false,
+        "Ready": false,
+        "Build": 136514649,
+        "Problem": ""
+      }
+    ],
+    "board": "26c32c21bf05e7cd3612eed6a6357a40e05f5bd1ad99971777e69f59477e9609"
+  },
+  "paused-again": {
+    "frame": 35,
+    "pid": 155,
+    "workers": [
+      {
+        "ID": "trail.forest",
+        "PID": 250,
+        "Generation": 1,
+        "Resident": 3833856,
+        "Peak": 3833856,
+        "ResidentLimit": 67108864,
+        "VirtualLimit": 1610612736,
+        "Sampled": true,
+        "CanLimit": true,
+        "Building": false,
+        "Ready": false,
+        "Build": 136523010,
+        "Problem": ""
+      },
+      {
+        "ID": "trail.scout",
+        "PID": 298,
+        "Generation": 1,
+        "Resident": 3440640,
+        "Peak": 3440640,
+        "ResidentLimit": 50331648,
+        "VirtualLimit": 1610612736,
+        "Sampled": true,
+        "CanLimit": true,
+        "Building": false,
+        "Ready": false,
+        "Build": 136514649,
+        "Problem": ""
+      }
+    ],
+    "board": "26c32c21bf05e7cd3612eed6a6357a40e05f5bd1ad99971777e69f59477e9609"
+  },
+  "new-seed": {
+    "frame": 36,
+    "pid": 155,
+    "workers": [
+      {
+        "ID": "trail.forest",
+        "PID": 250,
+        "Generation": 1,
+        "Resident": 3854336,
+        "Peak": 3854336,
+        "ResidentLimit": 67108864,
+        "VirtualLimit": 1610612736,
+        "Sampled": true,
+        "CanLimit": true,
+        "Building": false,
+        "Ready": false,
+        "Build": 136523010,
+        "Problem": ""
+      },
+      {
+        "ID": "trail.scout",
+        "PID": 298,
+        "Generation": 1,
+        "Resident": 3973120,
+        "Peak": 3973120,
+        "ResidentLimit": 50331648,
+        "VirtualLimit": 1610612736,
+        "Sampled": true,
+        "CanLimit": true,
+        "Building": false,
+        "Ready": false,
+        "Build": 136514649,
+        "Problem": ""
+      }
+    ],
+    "board": "9707e56d6279dfb71d660058e33389c4578be97c1b75f3eee618bc838a26c0f6"
+  }
+}

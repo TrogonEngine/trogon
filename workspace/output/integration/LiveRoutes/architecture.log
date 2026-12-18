@@ -1,0 +1,8 @@
+=== RUN   TestModuleLayers
+--- PASS: TestModuleLayers (0.00s)
+=== RUN   TestArchitecture
+--- PASS: TestArchitecture (0.85s)
+=== RUN   TestIntegrationTestImports
+--- PASS: TestIntegrationTestImports (0.00s)
+PASS
+ok  	github.com/trogonengine/trogon	0.860s

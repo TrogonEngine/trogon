@@ -1,0 +1,1181 @@
+{
+  "Host": "linux/amd64",
+  "GoVersion": "go1.27.0",
+  "Results": [
+    {
+      "Name": "spatial graph and replay",
+      "Passed": true,
+      "Required": [
+        "TestSharedNodesAreSeededPerLayout",
+        "TestCompileLayoutNamesNodes",
+        "TestTraceSharedLayouts",
+        "TestTraceFirstMove",
+        "TestTraceDuplicatesAndUnknown",
+        "TestCellEditBoundaries",
+        "TestCellsMatchTheWholeRunInAnySchedule",
+        "TestCancelledUpdateKeepsThePreviousResult"
+      ],
+      "Seconds": 0.405770193
+    },
+    {
+      "Name": "atomic graph rerun",
+      "Passed": true,
+      "Required": [
+        "TestTraceAndAtomicRerun"
+      ],
+      "Seconds": 0.782501564
+    },
+    {
+      "Name": "text metrics and fallback",
+      "Passed": true,
+      "Required": [
+        "TestEmojiDiscovery",
+        "TestHostShaperIsolation",
+        "TestAdvancesFollowFractionalSizes",
+        "TestMixedDirection",
+        "TestCombiningMarks",
+        "TestLineBreaks",
+        "TestGraphemes"
+      ],
+      "Seconds": 0.618383415
+    },
+    {
+      "Name": "Studio graph",
+      "Passed": true,
+      "Required": [
+        "TestGraphFirstInvalidEdge",
+        "TestGraphRerunBranch",
+        "TestGraphHandEditsSurviveRerun",
+        "TestGraphBakeOneUndo",
+        "TestGraphTraceSelection"
+      ],
+      "Seconds": 5.608015598
+    },
+    {
+      "Name": "prefab document",
+      "Passed": true,
+      "Required": [
+        "TestPrefabPromotion",
+        "TestPrefabRecoveryAndVariant",
+        "TestPrefabStaleReview",
+        "TestPrefabMissing",
+        "TestPrefabInterruptedSave",
+        "TestPrefabInterruptedUndo",
+        "TestPrefabMatchingOverride",
+        "TestPrefabWorkspaceSource"
+      ],
+      "Seconds": 1.40900561
+    },
+    {
+      "Name": "Studio prefab inspector",
+      "Passed": true,
+      "Required": [
+        "TestPrefabInspector"
+      ],
+      "Seconds": 0.763035232
+    },
+    {
+      "Name": "Studio extensions",
+      "Passed": true,
+      "Required": [
+        "TestExtensionCommands"
+      ],
+      "Seconds": 0.736105556
+    },
+    {
+      "Name": "distribute example",
+      "Passed": true,
+      "Required": [
+        "TestDistributeFromAnotherDirectory",
+        "TestDistributeIsAnEditorCommand"
+      ],
+      "Seconds": 1.522543013
+    },
+    {
+      "Name": "SDK platforms example",
+      "Passed": true,
+      "Required": [
+        "TestPlatformMovesAndReports",
+        "TestRenderedFrameChanges"
+      ],
+      "Seconds": 11.515542983
+    },
+    {
+      "Name": "Procedural trail and navigation",
+      "Passed": true,
+      "Required": [
+        "TestForest",
+        "TestCrossing",
+        "TestRejectedTrail"
+      ],
+      "Seconds": 0.350975927
+    },
+    {
+      "Name": "Courier simulation",
+      "Passed": true,
+      "Required": [
+        "TestCourier",
+        "TestViewport"
+      ],
+      "Seconds": 0.19024748
+    },
+    {
+      "Name": "SDK plugin host",
+      "Passed": true,
+      "Required": [
+        "TestServe",
+        "TestLifecycle",
+        "TestSiblingIsolation",
+        "TestIsolatedCorePlugin",
+        "TestOptionalStartup",
+        "TestLiveReload"
+      ],
+      "Seconds": 2.81759377
+    },
+    {
+      "Name": "Configured swapchain dimensions",
+      "Passed": true,
+      "Required": [
+        "TestSurfaceConfiguredExtent"
+      ],
+      "Seconds": 1.520404209
+    },
+    {
+      "Name": "Window resolve dimensions",
+      "Passed": true,
+      "Required": [
+        "TestRenderTargetConfiguredExtent",
+        "TestPrepareFrameResizeFailure"
+      ],
+      "Seconds": 1.181272879
+    },
+    {
+      "Name": "Linux Vulkan loader policy",
+      "Passed": true,
+      "Required": [
+        "TestDriverTLSName"
+      ],
+      "Seconds": 0.599539463
+    },
+    {
+      "Name": "plugin memory ceilings",
+      "Passed": true,
+      "Required": [
+        "TestPluginMemoryCeiling",
+        "TestPluginResidentBudget",
+        "TestOptionalResidentStartup"
+      ],
+      "Seconds": 0.33434673
+    },
+    {
+      "Name": "Go preview frames",
+      "Passed": true,
+      "Required": [
+        "TestFrameBounds",
+        "TestWorkerCommands",
+        "TestWorkerReportBounds"
+      ],
+      "Seconds": 0.140391816
+    },
+    {
+      "Name": "Go preview live build",
+      "Passed": true,
+      "Required": [
+        "TestLiveBuild",
+        "TestWorkerRouting"
+      ],
+      "Seconds": 4.304254824
+    },
+    {
+      "Name": "Studio live plugin panel",
+      "Passed": true,
+      "Required": [
+        "TestGameWorkerPanel"
+      ],
+      "Seconds": 2.727416621
+    },
+    {
+      "Name": "atomic asset reload",
+      "Passed": true,
+      "Required": [
+        "TestAtomicHotReload",
+        "TestReloadReplacesDependency",
+        "TestReloadSupersededAndReleased",
+        "TestHotReloadPair",
+        "TestWatcherQueuedPair",
+        "TestWatcherLateNotification",
+        "TestWatcherBetweenPolls",
+        "TestWatcherRestartAndShutdown"
+      ],
+      "Seconds": 1.701343494
+    },
+    {
+      "Name": "asset import diagnostics",
+      "Passed": true,
+      "Required": [
+        "TestGLTFSupportMatrix",
+        "TestReloadRejectsInvalidMeta"
+      ],
+      "Seconds": 0.968551026
+    },
+    {
+      "Name": "SDK delivery profiles",
+      "Passed": true,
+      "Required": [
+        "TestDeliveryProfile",
+        "TestInvalidProfile",
+        "TestAudioProfile"
+      ],
+      "Seconds": 0.564476315
+    },
+    {
+      "Name": "SDK physics queries",
+      "Passed": true,
+      "Required": [
+        "TestPhysicsMeshTriggerAndQueries",
+        "TestPhysicsStationaryStore"
+      ],
+      "Seconds": 0.811202806
+    },
+    {
+      "Name": "instance effects and atmosphere",
+      "Passed": true,
+      "Required": [
+        "TestMorphAndFade",
+        "TestAtmosphereSampleTargets",
+        "TestCoverageVariants",
+        "TestCloudShadowUniform",
+        "TestSunRange",
+        "TestAOEdgePolicy"
+      ],
+      "Seconds": 3.484207568
+    },
+    {
+      "Name": "multisample shader bindings",
+      "Passed": true,
+      "Required": [
+        "TestMultisampledBindings"
+      ],
+      "Seconds": 0.152121034
+    },
+    {
+      "Name": "asset preflight",
+      "Passed": true,
+      "Required": [
+        "TestMoveAndBrokenReferences",
+        "TestCaseCollisionReachesScene",
+        "TestSubassetsAndPrefabOverrides"
+      ],
+      "Seconds": 0.184590916
+    },
+    {
+      "Name": "cancelled material bake",
+      "Passed": true,
+      "Required": [
+        "TestCancelledMaterialBake"
+      ],
+      "Seconds": 0.269942356
+    },
+    {
+      "Name": "asset link review",
+      "Passed": true,
+      "Required": [
+        "TestProjectLinks",
+        "TestMoveReview",
+        "TestMoveRollback",
+        "TestMovePaths",
+        "TestLinkProblems",
+        "TestLinkSourceIdentity",
+        "TestLinkSubasset"
+      ],
+      "Seconds": 0.553406896
+    },
+    {
+      "Name": "Studio asset links",
+      "Passed": true,
+      "Required": [
+        "TestAssetPanel"
+      ],
+      "Seconds": 0.796264935
+    },
+    {
+      "Name": "Studio offline move",
+      "Passed": true,
+      "Required": [
+        "TestAssetCommand"
+      ],
+      "Seconds": 0.593944323
+    },
+    {
+      "Name": "material replacement",
+      "Passed": true,
+      "Required": [
+        "TestMaterialReimport",
+        "TestMaterialReimportConflict",
+        "TestMaterialSphere"
+      ],
+      "Seconds": 0.999878072
+    },
+    {
+      "Name": "Studio material command",
+      "Passed": true,
+      "Required": [
+        "TestReimportCommand"
+      ],
+      "Seconds": 0.444130618
+    },
+    {
+      "Name": "pak preflight",
+      "Passed": true,
+      "Required": [
+        "TestPakPreflightDoesNotWrite",
+        "TestBakePak",
+        "TestPakCachedWarning",
+        "TestScenePackage"
+      ],
+      "Seconds": 0.435318566
+    },
+    {
+      "Name": "incremental asset cache",
+      "Passed": true,
+      "Required": [
+        "TestPackRecoversFromDamagedCache",
+        "TestChangedInputRebakesOnlyDependants",
+        "TestBakeProfileInputs",
+        "TestRemovedPackInputs",
+        "TestManifestChecksBeforePublish"
+      ],
+      "Seconds": 2.961952174
+    },
+    {
+      "Name": "Studio",
+      "Passed": true,
+      "Required": [
+        "TestMapPass",
+        "TestRouteInspector",
+        "TestRouteComparison",
+        "TestRecordRoute",
+        "TestMovementInspector",
+        "TestMovementRecording",
+        "TestMeshCharacter",
+        "TestDialogueEdit",
+        "TestDialogueSound",
+        "TestAccessControls",
+        "TestAccessModalAndEntry",
+        "TestAccessViewsAndSettings"
+      ],
+      "Seconds": 3.874955958
+    },
+    {
+      "Name": "shared renderer modules",
+      "Passed": true,
+      "Required": [
+        "TestBuiltinModuleReuse",
+        "TestSharedModuleReload",
+        "TestConcurrentBuiltinModules",
+        "TestRetryBuiltinModule",
+        "TestCloseDuringBuiltinCompile"
+      ],
+      "Seconds": 0.280484516
+    },
+    {
+      "Name": "HLSL and MSL output",
+      "Passed": true,
+      "Required": [
+        "TestBuiltinShaderTargets"
+      ],
+      "Seconds": 1.539945013
+    },
+    {
+      "Name": "shader backend selection",
+      "Passed": true,
+      "Required": [
+        "TestNativeBuiltinSelection",
+        "TestCrossBitCount",
+        "TestGrantedLimitsFallback"
+      ],
+      "Seconds": 0.424127769
+    },
+    {
+      "Name": "window device limits",
+      "Passed": true,
+      "Required": [
+        "TestWindowDevicePreflight"
+      ],
+      "Seconds": 0.404644344
+    },
+    {
+      "Name": "dynamic resolution",
+      "Passed": true,
+      "Required": [
+        "TestDynamicResolution",
+        "TestDynamicResolutionPolicy",
+        "TestDynamicResolutionLimits",
+        "TestDynamicResolutionErrors",
+        "TestDynamicResolutionImage"
+      ],
+      "Seconds": 0.553068929
+    },
+    {
+      "Name": "post-process volumes",
+      "Passed": true,
+      "Required": [
+        "TestPostProcessVolumes",
+        "TestPostProcessSettings",
+        "TestPostProcessPrewarm",
+        "TestDeviceLossRecovery",
+        "TestPostProcessImage",
+        "TestPostProcessEdges"
+      ],
+      "Seconds": 2.1900901409999998
+    },
+    {
+      "Name": "incompatible head diagnostics",
+      "Passed": true,
+      "Required": [
+        "TestHeadDiagnostics"
+      ],
+      "Seconds": 0.936669502
+    },
+    {
+      "Name": "character reuse",
+      "Passed": true,
+      "Required": [
+        "TestCharacterReuse"
+      ],
+      "Seconds": 0.844127198
+    },
+    {
+      "Name": "character reimport",
+      "Passed": true,
+      "Required": [
+        "TestCharacterReimport",
+        "TestReimportJoint",
+        "TestReimportClip",
+        "TestReimportValidation"
+      ],
+      "Seconds": 0.393051098
+    },
+    {
+      "Name": "character reimport controls",
+      "Passed": true,
+      "Required": [
+        "TestReimportPanel"
+      ],
+      "Seconds": 1.079993549
+    },
+    {
+      "Name": "skeleton editing",
+      "Passed": true,
+      "Required": [
+        "TestSkeletonOperations",
+        "TestSkeletonBind"
+      ],
+      "Seconds": 0.307775562
+    },
+    {
+      "Name": "skeleton inspector and vertex positions",
+      "Passed": true,
+      "Required": [
+        "TestSkeletonInspector",
+        "TestSkeletonRestVertices"
+      ],
+      "Seconds": 1.185134954
+    },
+    {
+      "Name": "rig slots and base pose",
+      "Passed": true,
+      "Required": [
+        "TestRigSlots",
+        "TestRigJointOffset",
+        "TestRigAudition"
+      ],
+      "Seconds": 0.315023967
+    },
+    {
+      "Name": "rig controls",
+      "Passed": true,
+      "Required": [
+        "TestRigEditor",
+        "TestRigSlotControls",
+        "TestRigActions"
+      ],
+      "Seconds": 1.305534265
+    },
+    {
+      "Name": "joint key edits",
+      "Passed": true,
+      "Required": [
+        "TestJointKeys"
+      ],
+      "Seconds": 0.265321225
+    },
+    {
+      "Name": "pose timeline",
+      "Passed": true,
+      "Required": [
+        "TestPoseEditor",
+        "TestPoseTimeline",
+        "TestPoseActions"
+      ],
+      "Seconds": 1.345856557
+    },
+    {
+      "Name": "transparent meshes",
+      "Passed": true,
+      "Required": [
+        "TestMeshBlend",
+        "TestMeshBlendCrossing",
+        "TestMeshBlendLimit"
+      ],
+      "Seconds": 0.542143935
+    },
+    {
+      "Name": "Studio assistive actions",
+      "Passed": true,
+      "Required": [
+        "TestAssistReturnFocus",
+        "TestAssistNestedFocus",
+        "TestAssistBlockedSave",
+        "TestAssistSwitchProject",
+        "TestAssistTextPrivacy",
+        "TestAccessibilityActions",
+        "TestAccessibilityActionsModal",
+        "TestAccessibilityActionsCancel"
+      ],
+      "Seconds": 2.212593857
+    },
+    {
+      "Name": "screen designer accessibility",
+      "Passed": true,
+      "Required": [
+        "TestDesignerAccessibility",
+        "TestDesignerAccessibilityPrivacy",
+        "TestAccessSceneTree",
+        "TestAccessCanvasTree",
+        "TestAccessCanvasDesignerMove",
+        "TestAccessTreeScopes"
+      ],
+      "Seconds": 2.703997712
+    },
+    {
+      "Name": "scene leaf deletion",
+      "Passed": true,
+      "Required": [
+        "TestDeleteLeaf"
+      ],
+      "Seconds": 0.282837195
+    },
+    {
+      "Name": "accessible actions",
+      "Passed": true,
+      "Required": [
+        "TestAccessibilityActions",
+        "TestAccessibilityActionsModal",
+        "TestAccessibilityActionsCancel"
+      ],
+      "Seconds": 0.803071331
+    },
+    {
+      "Name": "finite terrain decks",
+      "Passed": true,
+      "Required": [
+        "TestGroundDecks",
+        "TestGroundDeckBody",
+        "TestGroundDeckHash"
+      ],
+      "Seconds": 1.023253316
+    },
+    {
+      "Name": "overlapping navigation",
+      "Passed": true,
+      "Required": [
+        "TestLevelBridge",
+        "TestLevelFrontier",
+        "TestLevelStep",
+        "TestLevelLimits"
+      ],
+      "Seconds": 0.454303651
+    },
+    {
+      "Name": "streamed crossings",
+      "Passed": true,
+      "Required": [
+        "TestStreamedCrossings",
+        "TestDrawnCrossings",
+        "TestCrossingValidation",
+        "TestCrossingRefusal",
+        "TestCrossingRoads"
+      ],
+      "Seconds": 0.583639327
+    },
+    {
+      "Name": "terrain sample reuse",
+      "Passed": true,
+      "Required": [
+        "TestWindowSharing",
+        "TestPatchSeamsMatchAtEveryLevel",
+        "TestPatchTrianglesTileTheSquare"
+      ],
+      "Seconds": 0.403529311
+    },
+    {
+      "Name": "terrain request budgets",
+      "Passed": true,
+      "Required": [
+        "TestStreamRequests",
+        "TestStreamOrder",
+        "TestStreamCapacity",
+        "TestStreamSharing",
+        "TestGroundLoaded",
+        "TestGroundsAfterRestore",
+        "TestGroundsAreDeterministic",
+        "TestIdleTickAllocates",
+        "TestDrawingLeavesTheStateAlone"
+      ],
+      "Seconds": 0.309888465
+    },
+    {
+      "Name": "terrain authoring",
+      "Passed": true,
+      "Required": [
+        "TestTerrain",
+        "TestTerrainOfTheGame"
+      ],
+      "Seconds": 1.185753308
+    },
+    {
+      "Name": "interior passages",
+      "Passed": true,
+      "Required": [
+        "TestPassageRetry",
+        "TestStreamedPassage",
+        "TestInteriorProjectionAndCheckpoint",
+        "TestInteriorIsolationAndRestart",
+        "TestInteriorErrand"
+      ],
+      "Seconds": 0.67813199
+    },
+    {
+      "Name": "edited world regeneration",
+      "Passed": true,
+      "Required": [
+        "TestWorldEdits",
+        "TestWorldEditConflicts",
+        "TestWorldEditValidation",
+        "TestRoadEditRemovesSource"
+      ],
+      "Seconds": 0.440935024
+    },
+    {
+      "Name": "edited prop residency",
+      "Passed": true,
+      "Required": [
+        "TestStreamedEdits",
+        "TestProps"
+      ],
+      "Seconds": 0.570352493
+    },
+    {
+      "Name": "landmark tour",
+      "Passed": true,
+      "Required": [
+        "TestTour",
+        "TestTourStreaming",
+        "TestEditedTour",
+        "TestCrossingTour"
+      ],
+      "Seconds": 21.357628324
+    },
+    {
+      "Name": "character imports and performance",
+      "Passed": true,
+      "Required": [
+        "TestImportGLTF",
+        "TestImportGLTFRejects",
+        "TestReplayIsBitIdentical",
+        "TestSeekAndPauseKeepLipTiming",
+        "TestPerformerLeavesBodyUnchanged"
+      ],
+      "Seconds": 0.357791325
+    },
+    {
+      "Name": "character assembly and skinning",
+      "Passed": true,
+      "Required": [
+        "TestSkinsReachThePacket",
+        "TestJointsPoseTheSkin",
+        "TestWeightsAtKnownTicks",
+        "TestReplay",
+        "TestRefused"
+      ],
+      "Seconds": 0.910294569
+    },
+    {
+      "Name": "single-file passages",
+      "Passed": true,
+      "Required": [
+        "TestSingleFile",
+        "TestPassageValidation",
+        "TestPassagePriority",
+        "TestVerticalPassages",
+        "TestPassageAllocs",
+        "TestSameOnEveryProcessor"
+      ],
+      "Seconds": 4.67387833
+    },
+    {
+      "Name": "landmark arrivals",
+      "Passed": true,
+      "Required": [
+        "TestRetryDestination",
+        "TestLandmarkTraffic"
+      ],
+      "Seconds": 9.173184779
+    },
+    {
+      "Name": "foot support",
+      "Passed": true,
+      "Required": [
+        "TestStepSupport",
+        "TestFeet",
+        "TestSameOnEveryProcessor"
+      ],
+      "Seconds": 13.276991095
+    },
+    {
+      "Name": "voice pause and timing",
+      "Passed": true,
+      "Required": [
+        "TestVoiceHolds",
+        "TestVoicePause",
+        "TestVoiceKeepsTime"
+      ],
+      "Seconds": 0.267988729
+    },
+    {
+      "Name": "speech in the crowd",
+      "Passed": true,
+      "Required": [
+        "TestPausedSpeech",
+        "TestSpeechInTheGame"
+      ],
+      "Seconds": 9.691495248
+    },
+    {
+      "Name": "map projection isolation",
+      "Passed": true,
+      "Required": [
+        "TestProjectionIsolation"
+      ],
+      "Seconds": 0.481531569
+    },
+    {
+      "Name": "mixed layout routes",
+      "Passed": true,
+      "Required": [
+        "TestProjectionsVisitSameCheckpoints",
+        "TestLockedRoomSurvivesRegeneration",
+        "TestLockedKeyPublication"
+      ],
+      "Seconds": 25.075206434
+    },
+    {
+      "Name": "Viewport resize and instance IDs",
+      "Passed": true,
+      "Required": [
+        "TestPropVisibilityAndPicking",
+        "TestPanelResizeAndCollapse",
+        "TestSurfaceResizeBuckets"
+      ],
+      "Seconds": 0.315745748
+    },
+    {
+      "Name": "Journal field presence",
+      "Passed": true,
+      "Required": [
+        "TestSparseFieldHistory",
+        "TestEditorRoomRoundTrip",
+        "TestEditorJournal",
+        "TestArrayJournal",
+        "TestJournalRotation"
+      ],
+      "Seconds": 1.691127076
+    },
+    {
+      "Name": "Studio component fields",
+      "Passed": true,
+      "Required": [
+        "TestComponentFieldGesture",
+        "TestComponentFieldKeys",
+        "TestComponentReferences",
+        "TestComponentFieldLimits",
+        "TestComponentFieldGroup",
+        "TestComponentFieldReopen"
+      ],
+      "Seconds": 2.498912675
+    },
+    {
+      "Name": "Studio viewport picking",
+      "Passed": true,
+      "Required": [
+        "TestPixelPickPanel",
+        "TestPixelPickGesture",
+        "TestPixelPickInvalidation",
+        "TestPixelPickDepth",
+        "TestNearestBox"
+      ],
+      "Seconds": 3.046711076
+    },
+    {
+      "Name": "Studio panel layout",
+      "Passed": true,
+      "Required": [
+        "TestDockPersistence",
+        "TestDockCancel",
+        "TestDockScaleAndReset",
+        "TestDockProjectOverride",
+        "TestStudioSettingsCatalog",
+        "TestStudioSettingsSearchAndReset",
+        "TestProjectControlCatalog"
+      ],
+      "Seconds": 6.549047505
+    },
+    {
+      "Name": "layout views in Studio",
+      "Passed": true,
+      "Required": [
+        "TestLayoutIn2DAnd3D"
+      ],
+      "Seconds": 3.428170896
+    },
+    {
+      "Name": "movement profiles",
+      "Passed": true,
+      "Required": [
+        "TestMovementProfile",
+        "TestMovementValidation",
+        "TestMovementPerCharacter"
+      ],
+      "Seconds": 0.146881344
+    },
+    {
+      "Name": "one-way platforms",
+      "Passed": true,
+      "Required": [
+        "TestOneWayPlatform",
+        "TestOneWayGoal",
+        "TestOneWayDocument"
+      ],
+      "Seconds": 0.292778833
+    },
+    {
+      "Name": "platform inspector and replay",
+      "Passed": true,
+      "Required": [
+        "TestPlatformSwitch",
+        "TestLedgeExample"
+      ],
+      "Seconds": 1.025965702
+    },
+    {
+      "Name": "rigid body simulation",
+      "Passed": true,
+      "Required": [
+        "TestBodyPersistence",
+        "TestBodyPlay",
+        "TestBodyReplay",
+        "TestBodyValidation",
+        "TestBodyLayersAndOneWay",
+        "TestBodyFallBoundary",
+        "TestBodyLiveEdits",
+        "TestBodyPushLimit",
+        "TestBodyAllocs",
+        "TestComparison"
+      ],
+      "Seconds": 0.354719253
+    },
+    {
+      "Name": "convex colliders",
+      "Passed": true,
+      "Required": [
+        "TestPolygonProjection",
+        "TestPolygonPersistence",
+        "TestPolygonValidation",
+        "TestPolygonPlay",
+        "TestPolygonBodyReplay",
+        "TestPolygonOneWay",
+        "TestPolygonAllocs",
+        "TestPolygonSpin"
+      ],
+      "Seconds": 0.318862685
+    },
+    {
+      "Name": "polygon inspector and picking",
+      "Passed": true,
+      "Required": [
+        "TestPolygonInspector",
+        "TestPolygonPick",
+        "TestPolygonDrag",
+        "TestSlopeExample",
+        "TestPolygonLimits"
+      ],
+      "Seconds": 2.101288953
+    },
+    {
+      "Name": "Studio map and import",
+      "Passed": true,
+      "Required": [
+        "TestAuthor2DMap",
+        "TestModelsFromTheAssetsFolder"
+      ],
+      "Seconds": 2.901804443
+    },
+    {
+      "Name": "3D selection transforms",
+      "Passed": true,
+      "Required": [
+        "TestTransformHierarchy",
+        "TestTransformPlaneAndPivot",
+        "TestTransformRotationAndScale",
+        "TestTransformProjection",
+        "TestTransformInvalidParent",
+        "TestTransformDirectGroup",
+        "TestTransformStaleAndLocked",
+        "TestTransformEdgeOn"
+      ],
+      "Seconds": 1.219573974
+    },
+    {
+      "Name": "project startup scene",
+      "Passed": true,
+      "Required": [
+        "TestProjectFirstScene"
+      ],
+      "Seconds": 0.428456535
+    },
+    {
+      "Name": "rigid body inspector",
+      "Passed": true,
+      "Required": [
+        "TestBodyInspector",
+        "TestCrateExample",
+        "TestBodyColliderConstraints"
+      ],
+      "Seconds": 1.522397943
+    },
+    {
+      "Name": "facial animation",
+      "Passed": true,
+      "Required": [
+        "TestFaceSpeech",
+        "TestFaceExpression",
+        "TestFaceGazeBlink"
+      ],
+      "Seconds": 2.124528459
+    },
+    {
+      "Name": "character inspection",
+      "Passed": true,
+      "Required": [
+        "TestMeshCamera",
+        "TestMeshCameraFallback",
+        "TestMeshGeometryLimits",
+        "TestMeshImageLimits",
+        "TestMeshFrameLimits",
+        "TestMeshSourceLimit",
+        "TestUIPaths"
+      ],
+      "Seconds": 5.55230679
+    },
+    {
+      "Name": "preview lighting",
+      "Passed": true,
+      "Required": [
+        "TestMeshLighting",
+        "TestMeshLightingMaterials",
+        "TestMeshLightingDirection",
+        "TestLightPanel"
+      ],
+      "Seconds": 1.7493345580000002
+    },
+    {
+      "Name": "imported motion keys",
+      "Passed": true,
+      "Required": [
+        "TestClipKeys",
+        "TestClipKeyInterpolation",
+        "TestClipKeyRefused",
+        "TestClipRotation",
+        "TestClipRotationDegrees"
+      ],
+      "Seconds": 0.440133278
+    },
+    {
+      "Name": "imported motion timeline",
+      "Passed": true,
+      "Required": [
+        "TestPoseClipKeys",
+        "TestPoseClipActions",
+        "TestPoseClipTiming",
+        "TestPoseRotation"
+      ],
+      "Seconds": 2.483688088
+    },
+    {
+      "Name": "animation transitions",
+      "Passed": true,
+      "Required": [
+        "TestInstantCuts",
+        "TestLandingCheckpoint",
+        "TestTransitionTicks",
+        "TestConflictsOnlyWhenCertain",
+        "TestCheckRejectsForeignState"
+      ],
+      "Seconds": 0.368018075
+    },
+    {
+      "Name": "Studio animation graph",
+      "Passed": true,
+      "Required": [
+        "TestMachinePreview",
+        "TestMachineDraft"
+      ],
+      "Seconds": 1.6638293929999999
+    },
+    {
+      "Name": "motion import",
+      "Passed": true,
+      "Required": [
+        "TestImportClip",
+        "TestClipStepAndGLB",
+        "TestClipRefused"
+      ],
+      "Seconds": 0.281090073
+    },
+    {
+      "Name": "character preview",
+      "Passed": true,
+      "Required": [
+        "TestClipPicker",
+        "TestMeshTexture",
+        "TestMeshTextureSampler",
+        "TestMeshTextureLimits"
+      ],
+      "Seconds": 1.315462925
+    },
+    {
+      "Name": "multiplayer consumer",
+      "Passed": true,
+      "Required": [
+        "TestReplayAfterReconnect"
+      ],
+      "Seconds": 0.681366012
+    },
+    {
+      "Name": "Linux AT-SPI registry and libatspi client",
+      "Passed": true,
+      "Required": [
+        "TestTree",
+        "TestObjectTree",
+        "TestReadOnlyControls",
+        "TestDesignerReadOnly",
+        "TestNoBus",
+        "TestAssistPrivateCache",
+        "TestPrivateBus"
+      ],
+      "Seconds": 1.748004795
+    },
+    {
+      "Name": "rollback",
+      "Passed": true,
+      "Required": [
+        "TestSameForEveryone"
+      ],
+      "Seconds": 0.433133389
+    },
+    {
+      "Name": "network allocations",
+      "Passed": true,
+      "Required": [
+        "TestRunningAllocatesNothing"
+      ],
+      "Seconds": 0.722507815
+    },
+    {
+      "Name": "replay and reconnect",
+      "Passed": true,
+      "Required": [
+        "TestRecorded",
+        "TestTogether"
+      ],
+      "Seconds": 15.746593816
+    },
+    {
+      "Name": "software allocation budgets",
+      "Passed": true,
+      "Required": [
+        "TestGPUAllocationOwner",
+        "TestPhysicsStepAllocatesNothing",
+        "TestThirdPartyFrameBytes"
+      ],
+      "Seconds": 36.951992501
+    },
+    {
+      "Name": "child process frame budget",
+      "Passed": true,
+      "Required": [
+        "TestRunawayBuildKilled"
+      ],
+      "Seconds": 3.098662703
+    },
+    {
+      "Name": "single Go processor",
+      "Passed": true,
+      "Required": [
+        "TestRunawayBuildKilled",
+        "TestPassingChild",
+        "TestGroupKilled",
+        "TestCancel",
+        "TestSignaled"
+      ],
+      "Seconds": 3.60066253
+    },
+    {
+      "Name": "linux/amd64",
+      "Passed": true,
+      "Seconds": 1.782601166
+    },
+    {
+      "Name": "linux/arm64",
+      "Passed": true,
+      "Seconds": 7.819809026
+    },
+    {
+      "Name": "windows/amd64",
+      "Passed": true,
+      "Seconds": 7.224252611
+    },
+    {
+      "Name": "windows/arm64",
+      "Passed": true,
+      "Seconds": 10.172429464
+    },
+    {
+      "Name": "darwin/amd64",
+      "Passed": true,
+      "Seconds": 11.494646061
+    },
+    {
+      "Name": "darwin/arm64",
+      "Passed": true,
+      "Seconds": 10.5203364
+    },
+    {
+      "Name": "js/wasm",
+      "Passed": true,
+      "Seconds": 6.184691777
+    }
+  ],
+  "Passed": true
+}
