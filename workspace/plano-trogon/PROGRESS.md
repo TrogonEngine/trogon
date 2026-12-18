@@ -4,10 +4,12 @@ The working checklist is [backlog.csv](backlog.csv) (244 entries) and the [SDK r
 
 ### Local checkpoint · 2026-12-18
 
-[Selection fb54532fbfb0](../integrated/selection.json) reproduced in a separate directory, including the matching [consumer selection](../integrated/consumers/selection.json). [Start here](../integrated/README.md) to run it. The [302-entry index](../output/integration/checklist.json) records 107 locally verified outcomes, 24 partial outcomes, three hardware requirements and 168 entries still awaiting review.
+[Selection 5e782d6d06e0](../integrated/selection.json) reproduced in a separate directory, including the matching [consumer selection](../integrated/consumers/selection.json). [Start here](../integrated/README.md) to run it. The [302-entry index](../output/integration/checklist.json) records 107 locally verified outcomes, 24 partial outcomes, three hardware requirements and 168 entries still awaiting review.
 
 | Scope | Result |
 | --- | --- |
+| [Offline modules](../output/integration/AgentFix/modules.log) and [Waterworks replay](../output/integration/AgentFix/waterworks.json) | The standalone modules and external consumer built with offline pins. Two independent Waterworks runs matched across 17 cases and 18 mutations. |
+| [Agent retry checks](../output/integration/AgentFix/checks.log) | Verified the 17 pinned commits with a fresh checkout. Both MCP modes advanced 121 ticks and closed cleanly. The retry regression test checks that throttled picks and captures preserve the budget and skip extraction. The screen UI and cloud-shadow tests ran with the SDK’s pinned renderer. |
 | [Headless agents](../integrated/trogon/docs/agent-lite.md) | Both MCP modes stepped 121 ticks and exited cleanly. The [host sample](../output/integration/AgentLite/README.md) matched state hashes after 600 ticks. Median simulation RSS fell from 17.7 to 11.7 MiB across three runs per mode. One 320×180 software capture used 36.7 MiB versus 106.6 MiB in the standard host. Measurements exclude the client, compiler and bridge. |
 | [Live routes integration matrix](../output/integration/LiveRoutes/matrix.json) | 115 groups passed including 383 required test names and seven cross-build targets |
 | [Plugin inspector integration matrix](../output/integration/PluginPanel/matrix.json) | 113 groups passed including 378 required test names and seven cross-build targets |

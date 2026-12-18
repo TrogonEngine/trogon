@@ -159,8 +159,10 @@ func main() {
 		r.tests("Procedural trail and navigation", sdkModule+"/plugin/trail", "TestForest", "TestCrossing", "TestRejectedTrail")
 		r.tests("Courier simulation", sdkModule+"/examples/expedition/game", "TestCourier", "TestViewport")
 		r.run("Headless agent modes", nil, []string{"TestAgentLite", "TestAgentLiteFlags"}, "test", "-json", "-count=1", "-tags=agentapi,nullbackend", "-run", "^TestAgentLite", sdkModule+"/headless")
-		r.run("Shared agent draw limit", nil, []string{"TestSharedCaptureInterval"}, "test", "-json", "-count=1", "-tags=agentapi", "-run", "^TestSharedCaptureInterval$", "github.com/trogonengine/agents/agentapi")
+		r.run("Shared agent draw limit", nil, []string{"TestSharedCaptureInterval", "TestThrottledCaptureWork"}, "test", "-json", "-count=1", "-tags=agentapi", "-run", "^(TestSharedCaptureInterval|TestThrottledCaptureWork)$", "github.com/trogonengine/agents/agentapi")
 		r.tests("On-demand scene extraction", sdkModule+"/headless", "TestOnDemand")
+		r.tests("Screen UI targets and layers", renderModule, "TestLayers", "TestObjects")
+		r.tests("Screen UI validation", renderModule+"/screenui", "TestMistakes", "TestLevel")
 		r.tests("SDK plugin host", sdkModule+"/plugin", "TestServe", "TestLifecycle", "TestSiblingIsolation", "TestIsolatedCorePlugin", "TestOptionalStartup", "TestLiveReload")
 		if runtime.GOOS == "linux" && runtime.GOARCH == "amd64" {
 			r.tests("Configured swapchain dimensions", "github.com/trogonengine/gpu/internal/core", "TestSurfaceConfiguredExtent")

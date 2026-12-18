@@ -1,0 +1,22 @@
+Verified 5e782d6d06e08c6fa28bafd7731a655c70e04417b57f199455a2e7a1313170aa
+36e1a2a1fcc527dad8262292bb69ae75d0dec7bbb8a6396b321d972a2c9f6ad8
+Passed 0 FPS, 121 ticks, scene description, capture policy and shutdown
+Passed 1 FPS, 121 ticks, scene description, capture policy and shutdown
+Verified 5e782d6d06e08c6fa28bafd7731a655c70e04417b57f199455a2e7a1313170aa
+36e1a2a1fcc527dad8262292bb69ae75d0dec7bbb8a6396b321d972a2c9f6ad8
+ok  	github.com/trogonengine/agents/agentapi	32.146s
+ok  	github.com/trogonengine/agents/cmd/mcp-bridge	0.100s
+ok  	github.com/trogonengine/agents/graphedit	0.633s
+ok  	github.com/trogonengine/agents/proposal	0.924s
+ok  	github.com/trogonengine/agents/review	0.014s
+ok  	github.com/trogonengine/agents/agentapi	1.613s
+ok  	github.com/trogonengine/trogon/plugin	2.659s
+--- PASS: TestCloudShadowUniform (0.00s)
+--- PASS: TestCloudShadowImage (0.64s)
+--- PASS: TestCloudShadowFog (0.23s)
+--- PASS: TestLayers (1.61s)
+--- PASS: TestObjects (0.01s)
+ok  	github.com/trogonengine/render	2.506s
+--- PASS: TestMistakes (0.00s)
+--- PASS: TestLevel (0.00s)
+ok  	github.com/trogonengine/render/screenui	0.002s

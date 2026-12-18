@@ -89,6 +89,9 @@ def combine(out, data, patches=None):
     else:
         # The aligned render dependency declares Go 1.27.0.
         expected["github.com/trogonengine/agents"]["go"] = "1.27.0"
+        # The SDK pins the UI and its nested style module at one revision.
+        for name in ("github.com/trogonengine/ui", "github.com/trogonengine/ui/style"):
+            expected[name] = dict(expected[name], version="v0.0.0-20261217074126-28d173433c3e")
     if graph["modules"] != expected:
         drift = [k for k in expected.keys() | graph["modules"].keys()
                  if expected.get(k) != graph["modules"].get(k)]

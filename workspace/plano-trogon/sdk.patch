@@ -12,7 +12,7 @@
  		cmd := exec.Command("go", "list", "-m", "-f", "{{.Main}}", mod)
  		cmd.Stderr = os.Stderr
  		out, err := cmd.Output()
-@@ -141,34 +141,108 @@
+@@ -141,34 +141,110 @@
  	}
  	r := report{Host: runtime.GOOS + "/" + runtime.GOARCH, GoVersion: runtime.Version(), Passed: true}
  	if !*buildsOnly {
@@ -37,8 +37,10 @@
 +		r.tests("Procedural trail and navigation", sdkModule+"/plugin/trail", "TestForest", "TestCrossing", "TestRejectedTrail")
 +		r.tests("Courier simulation", sdkModule+"/examples/expedition/game", "TestCourier", "TestViewport")
 +		r.run("Headless agent modes", nil, []string{"TestAgentLite", "TestAgentLiteFlags"}, "test", "-json", "-count=1", "-tags=agentapi,nullbackend", "-run", "^TestAgentLite", sdkModule+"/headless")
-+		r.run("Shared agent draw limit", nil, []string{"TestSharedCaptureInterval"}, "test", "-json", "-count=1", "-tags=agentapi", "-run", "^TestSharedCaptureInterval$", "github.com/trogonengine/agents/agentapi")
++		r.run("Shared agent draw limit", nil, []string{"TestSharedCaptureInterval", "TestThrottledCaptureWork"}, "test", "-json", "-count=1", "-tags=agentapi", "-run", "^(TestSharedCaptureInterval|TestThrottledCaptureWork)$", "github.com/trogonengine/agents/agentapi")
 +		r.tests("On-demand scene extraction", sdkModule+"/headless", "TestOnDemand")
++		r.tests("Screen UI targets and layers", renderModule, "TestLayers", "TestObjects")
++		r.tests("Screen UI validation", renderModule+"/screenui", "TestMistakes", "TestLevel")
 +		r.tests("SDK plugin host", sdkModule+"/plugin", "TestServe", "TestLifecycle", "TestSiblingIsolation", "TestIsolatedCorePlugin", "TestOptionalStartup", "TestLiveReload")
 +		if runtime.GOOS == "linux" && runtime.GOARCH == "amd64" {
 +			r.tests("Configured swapchain dimensions", "github.com/trogonengine/gpu/internal/core", "TestSurfaceConfiguredExtent")
@@ -128,7 +130,7 @@
  		if *arm64 {
  			const pkg = editorModule + "/map2d"
  			names := append(slices.Clone(polygons), "TestBodyReplay")
-@@ -181,9 +255,12 @@
+@@ -181,9 +257,12 @@
  		r.tests("project startup scene", editorModule+"/cmd/editor", "TestProjectFirstScene")
  		r.tests("rigid body inspector", editorModule+"/studio", "TestBodyInspector", "TestCrateExample", "TestBodyColliderConstraints")
  		r.tests("facial animation", editorModule+"/studio", "TestFaceSpeech", "TestFaceExpression", "TestFaceGazeBlink")
@@ -143,7 +145,7 @@
  		r.tests("motion import", editorModule+"/character", "TestImportClip", "TestClipStepAndGLB", "TestClipRefused")
  		r.tests("character preview", editorModule+"/studio", "TestClipPicker", "TestMeshTexture", "TestMeshTextureSampler", "TestMeshTextureLimits")
  		r.tests("multiplayer consumer", sdkModule+"/examples/multiplayer", "TestReplayAfterReconnect")
-@@ -195,7 +272,7 @@
+@@ -195,7 +274,7 @@
  			r.tests(label, sdkModule+"/examples/multiplayer", "TestUDPProcesses")
  		}
  		if *atspi {
@@ -152,23 +154,41 @@
  			r.run("Linux AT-SPI registry and libatspi client", []string{"TROGON_ATSPI_TEST=1", "TROGON_ATSPI_CLIENT=1"}, names, "test", "-json", "-count=1", "-run", "^("+strings.Join(names, "|")+")$", editorModule+"/internal/atspi")
  		}
  		r.tests("rollback", sdkModule+"/netcode/rollback", "TestSameForEveryone")
---- a/trogon/README.md
-+++ b/trogon/README.md
-@@ -7,6 +7,10 @@
- **[Guide](https://trogonengine.github.io/docs/guide/)** · [All modules](https://trogonengine.github.io/docs/#modules) · [Changelog](CHANGELOG.md) · [Roadmap](docs/roadmap.md)
- 
- This repository is the SDK. It pins a tested set of modules and holds the integration tests and command-line tools. Trogon is before 1.0: a release can change an API or a file format in place.
+--- /dev/null
++++ b/trogon/GETTING_STARTED.md
+@@ -0,0 +1,136 @@
++# Trogon
 +
-+## Run a headless agent
++![Trogon above the Waterworks](docs/brand/trogon-banner.png)
 +
-+Use the [lightweight MCP launcher](docs/agent-lite.md) in the integrated workspace. Start without graphics or request software thumbnails at one to five frames per second. The simulation advances only by the requested ticks.
- 
- ## Run a demo
- 
-@@ -30,6 +34,24 @@
- ```
- 
- Compare the tick count and hash in both outputs. For this revision, seed 42 finishes at tick 7526 with hash `2c164e4b29a13ce0`.
++Trogon is a game engine in Go for 3D and 2D, built without a C compiler. Edit a scene in [Studio](https://github.com/TrogonEngine/editor), replay a route and find the first tick where the result changes.
++
++**[Guide](https://trogonengine.github.io/docs/guide/)** · [All modules](https://trogonengine.github.io/docs/#modules) · [Changelog](CHANGELOG.md) · [Roadmap](docs/roadmap.md)
++
++This repository is the SDK. It pins a tested set of modules and holds the integration tests and command-line tools. Trogon is before 1.0: a release can change an API or a file format in place.
++
++## Run a demo
++
++With Go 1.27.1, render a frame on the CPU or open a desktop window.
++
++```sh
++git clone https://github.com/TrogonEngine/trogon.git
++cd trogon
++export CGO_ENABLED=0
++go run ./cmd/headless -backend software -out cubes.png
++go run ./cmd/window
++```
++
++`-aa=auto`, `off`, `fxaa` or `msaa4x` sets the anti-aliasing of both. The window starts in Auto and headless captures in Off, so reference pictures stay the same. Software rendering has no MSAA. See the [render settings](https://github.com/TrogonEngine/render#anti-aliasing).
++
++To watch a character visit every landmark in a generated world, run the [terrain tour](cmd/internal/tour). The second command replays the same seed without a window and checks that changing the worker count or restoring a checkpoint preserves the final state.
++
++```sh
++go run ./cmd/window -tour -seed 42 -ci
++go test -count=1 -v -run '^TestTour$/^seed_42$' ./cmd/internal/tour
++```
++
++Compare the tick count and hash in both outputs. For this revision, seed 42 finishes at tick 7526 with hash `2c164e4b29a13ce0`.
 +
 +The [saved grove](cmd/internal/tour/testdata/grove.json) moves the first destination two metres, removes a tree, moves another and adds one. Run the same edited world with and without a window.
 +
@@ -187,17 +207,210 @@
 +~~~
 +
 +Seed 42 reaches six stops in 2,827 ticks. The window and checkpoint runs agree on hash `911ad39ca2521f26`.
- 
- To see a hundred people on the roads of the same world, one of whom stops and speaks in a close-up, run the [crowd](cmd/internal/crowd):
- 
-@@ -105,6 +127,7 @@
- - [Platform support](docs/platforms.md): what was measured on each system, and what was not
- - [Playtest lab](docs/playtest-lab.md)
- - [Scene merge driver](docs/scene-merge.md) for Git
++
++To see a hundred people on the roads of the same world, one of whom stops and speaks in a close-up, run the [crowd](cmd/internal/crowd):
++
++```sh
++go run ./cmd/window -crowd
++```
++
++For a full game, clone [Waterworks](https://github.com/TrogonEngine/waterworks) and run `CGO_ENABLED=0 go run ./cmd/editor` there. Press Ctrl+G and choose **Run suite**. On Linux, the [missing fuse demo](https://github.com/TrogonEngine/waterworks/tree/main/examples/pumps) also works without a display.
++
++### Walk together
++
++Run these commands in two terminals on one machine. In the second terminal, replace `INVITATION` with the value printed after `-join` by the host.
++
++```sh
++# Host
++go run ./cmd/together -host 127.0.0.1:7777
++
++# Guest
++go run ./cmd/together -join INVITATION
++```
++
++Move with W, A, S and D. Turn with the arrow keys or drag the mouse. For a second machine on your LAN, bind the host to its LAN address. A wildcard such as `:7777` puts the loopback address in the invitation unless you set `-address` to the host's reachable address and port. Keep each invitation private. It includes the player's key and lets that player reconnect.
++
++When late input corrects another player's position, the game displays the correction over 100 ms. Joins and jumps over 3 m take effect immediately. The simulation, camera and local controls use the current position throughout.
++
++For a replay check, add `-headless -ticks 3600` to both commands. The players walk automatically and print the state hash at tick 3600. The hashes should match. Use a multiple of four for `-ticks`.
++
++To add multiplayer to your game, see [the public netcode packages](docs/multiplayer.md). Run `go run ./examples/multiplayer` to watch two headless players reconnect after a simulated outage and compare confirmed state.
++
++## Run a headless agent
++
++Use the [lightweight MCP launcher](docs/agent-lite.md) to step a simulation from an MCP client. The default mode runs without graphics. Pass a rate from 1 to 5 to allow on-demand software thumbnails, measured in frames per second.
++
++## Modules
++
++Each module has its own repository, version and tests. A game imports the ones it needs.
++
++| Area | Modules |
++| --- | --- |
++| Foundation | [core](https://github.com/TrogonEngine/core), [assets](https://github.com/TrogonEngine/assets), [diagnostics](https://github.com/TrogonEngine/diagnostics) |
++| Simulation | [physics](https://github.com/TrogonEngine/physics), [navigation](https://github.com/TrogonEngine/navigation), [animation](https://github.com/TrogonEngine/animation), [characters](https://github.com/TrogonEngine/characters), [effects](https://github.com/TrogonEngine/effects) |
++| Picture and interface | [render](https://github.com/TrogonEngine/render), [text](https://github.com/TrogonEngine/text), [gameui](https://github.com/TrogonEngine/gameui) |
++| Sound | [mixer](https://github.com/TrogonEngine/mixer), [audio3d](https://github.com/TrogonEngine/audio3d) |
++| Generation | [procedural](https://github.com/TrogonEngine/procedural), [worlds](https://github.com/TrogonEngine/worlds) |
++| Tools | [editor](https://github.com/TrogonEngine/editor), [agents](https://github.com/TrogonEngine/agents), [playtest](https://github.com/TrogonEngine/playtest) |
++| Forks | [platform](https://github.com/TrogonEngine/platform), [gpu](https://github.com/TrogonEngine/gpu), [shader](https://github.com/TrogonEngine/shader), [canvas](https://github.com/TrogonEngine/canvas), [ui](https://github.com/TrogonEngine/ui), [audio](https://github.com/TrogonEngine/audio), [goffi](https://github.com/TrogonEngine/goffi) |
++
++[Who owns what](docs/repositories.md) says where a change belongs.
++
++## Build a game
++
++`go run ./cmd/newgame -module example.com/mygame ../mygame` creates a small game to change. [Make a game](docs/getting-started.md) goes on from there to editing, testing and packaging.
++
++To start from scratch, see [NewSimulation](trogon.go) and its [test](trogon_test.go), or pick individual [modules](docs/repositories.md).
++
++Write a plugin in Go with `core.Plugin` and compile it into the game. The [platforms example](examples/platforms) moves entities on the fixed tick and renders the result. Use [process plugins](plugin/README.md) to call a separate Go, Rust, C++ or other executable instead. The three example plugins steer a crowd with a cached flow field and Trogon navigation checks every step.
++
++## Work on the engine
++
++```sh
++GOWORK=off bash tools/check.sh -short   # integration checks
++bash packaging/plugins.sh matrix        # the module versions of this checkout
++```
++
++[Working with the modules](docs/modules.md) sets up a workspace with all of them. Read [CONTRIBUTING](CONTRIBUTING.md) and the [release policy](docs/versions.md) before you send a change.
++
++## Native GPU roadmap
++
++[platform](https://github.com/TrogonEngine/platform) handles windowing, input and presentation. [gpu](https://github.com/TrogonEngine/gpu) provides graphics and compute backends. The native API will target Vulkan first and keep WebGPU available for browsers.
++
++1. **Measure first.** Compare windowed and headless capabilities on the same adapter. Track draw counts and frame times in [Waterworks](https://github.com/TrogonEngine/waterworks).
++2. **Prototype on Vulkan.** Move window device creation from `platform` to `gpu` and expose memory and synchronization controls. Keep scene passes in [render](https://github.com/TrogonEngine/render) and compile WGSL to SPIR-V with [shader](https://github.com/TrogonEngine/shader).
++3. **Verify and expand.** Verify that culling preserves every pixel. Compare draw counts and require no regression in p99 frame time on the same route. Then bring the API to Direct3D 12 and Metal. Keep software rendering and headless tests.
++
++## Documentation
++
++- [Platform support](docs/platforms.md): what was measured on each system, and what was not
++- [Playtest lab](docs/playtest-lab.md)
++- [Scene merge driver](docs/scene-merge.md) for Git
 +- [Checking release assets](docs/asset-checks.md)
- - [Process plugins](plugin/README.md) in other languages
- - [Plano em português](docs/authoring.pt-BR.md)
++- [Process plugins](plugin/README.md) in other languages
++- [Plano em português](docs/authoring.pt-BR.md)
++
++## License
++
++No license has been chosen for the project yet. See the [licenses of its dependencies](tools/lint/licences.txt).
+--- a/trogon/README.md
++++ b/trogon/README.md
+@@ -1,113 +1,5 @@
+ # Trogon
  
+-![Trogon above the Waterworks](docs/brand/trogon-banner.png)
++Build 2D and 3D games in Go. This SDK brings the engine modules, development tools and example games together.
+ 
+-Trogon is a game engine in Go for 3D and 2D, built without a C compiler. Edit a scene in [Studio](https://github.com/TrogonEngine/editor), replay a route and find the first tick where the result changes.
+-
+-**[Guide](https://trogonengine.github.io/docs/guide/)** · [All modules](https://trogonengine.github.io/docs/#modules) · [Changelog](CHANGELOG.md) · [Roadmap](docs/roadmap.md)
+-
+-This repository is the SDK. It pins a tested set of modules and holds the integration tests and command-line tools. Trogon is before 1.0: a release can change an API or a file format in place.
+-
+-## Run a demo
+-
+-With Go 1.27.1, render a frame on the CPU or open a desktop window.
+-
+-```sh
+-git clone https://github.com/TrogonEngine/trogon.git
+-cd trogon
+-export CGO_ENABLED=0
+-go run ./cmd/headless -backend software -out cubes.png
+-go run ./cmd/window
+-```
+-
+-`-aa=auto`, `off`, `fxaa` or `msaa4x` sets the anti-aliasing of both. The window starts in Auto and headless captures in Off, so reference pictures stay the same. Software rendering has no MSAA. See the [render settings](https://github.com/TrogonEngine/render#anti-aliasing).
+-
+-To watch a character visit every landmark in a generated world, run the [terrain tour](cmd/internal/tour). The second command replays the same seed without a window and checks that changing the worker count or restoring a checkpoint preserves the final state.
+-
+-```sh
+-go run ./cmd/window -tour -seed 42 -ci
+-go test -count=1 -v -run '^TestTour$/^seed_42$' ./cmd/internal/tour
+-```
+-
+-Compare the tick count and hash in both outputs. For this revision, seed 42 finishes at tick 7526 with hash `2c164e4b29a13ce0`.
+-
+-To see a hundred people on the roads of the same world, one of whom stops and speaks in a close-up, run the [crowd](cmd/internal/crowd):
+-
+-```sh
+-go run ./cmd/window -crowd
+-```
+-
+-For a full game, clone [Waterworks](https://github.com/TrogonEngine/waterworks) and run `CGO_ENABLED=0 go run ./cmd/editor` there. Press Ctrl+G and choose **Run suite**. On Linux, the [missing fuse demo](https://github.com/TrogonEngine/waterworks/tree/main/examples/pumps) also works without a display.
+-
+-### Walk together
+-
+-Run these commands in two terminals on one machine. In the second terminal, replace `INVITATION` with the value printed after `-join` by the host.
+-
+-```sh
+-# Host
+-go run ./cmd/together -host 127.0.0.1:7777
+-
+-# Guest
+-go run ./cmd/together -join INVITATION
+-```
+-
+-Move with W, A, S and D. Turn with the arrow keys or drag the mouse. For a second machine on your LAN, bind the host to its LAN address. A wildcard such as `:7777` puts the loopback address in the invitation unless you set `-address` to the host's reachable address and port. Keep each invitation private. It includes the player's key and lets that player reconnect.
+-
+-When late input corrects another player's position, the game displays the correction over 100 ms. Joins and jumps over 3 m take effect immediately. The simulation, camera and local controls use the current position throughout.
+-
+-For a replay check, add `-headless -ticks 3600` to both commands. The players walk automatically and print the state hash at tick 3600. The hashes should match. Use a multiple of four for `-ticks`.
+-
+-To add multiplayer to your game, see [the public netcode packages](docs/multiplayer.md). Run `go run ./examples/multiplayer` to watch two headless players reconnect after a simulated outage and compare confirmed state.
+-
+-## Modules
+-
+-Each module has its own repository, version and tests. A game imports the ones it needs.
+-
+-| Area | Modules |
+-| --- | --- |
+-| Foundation | [core](https://github.com/TrogonEngine/core), [assets](https://github.com/TrogonEngine/assets), [diagnostics](https://github.com/TrogonEngine/diagnostics) |
+-| Simulation | [physics](https://github.com/TrogonEngine/physics), [navigation](https://github.com/TrogonEngine/navigation), [animation](https://github.com/TrogonEngine/animation), [characters](https://github.com/TrogonEngine/characters), [effects](https://github.com/TrogonEngine/effects) |
+-| Picture and interface | [render](https://github.com/TrogonEngine/render), [text](https://github.com/TrogonEngine/text), [gameui](https://github.com/TrogonEngine/gameui) |
+-| Sound | [mixer](https://github.com/TrogonEngine/mixer), [audio3d](https://github.com/TrogonEngine/audio3d) |
+-| Generation | [procedural](https://github.com/TrogonEngine/procedural), [worlds](https://github.com/TrogonEngine/worlds) |
+-| Tools | [editor](https://github.com/TrogonEngine/editor), [agents](https://github.com/TrogonEngine/agents), [playtest](https://github.com/TrogonEngine/playtest) |
+-| Forks | [platform](https://github.com/TrogonEngine/platform), [gpu](https://github.com/TrogonEngine/gpu), [shader](https://github.com/TrogonEngine/shader), [canvas](https://github.com/TrogonEngine/canvas), [ui](https://github.com/TrogonEngine/ui), [audio](https://github.com/TrogonEngine/audio), [goffi](https://github.com/TrogonEngine/goffi) |
+-
+-[Who owns what](docs/repositories.md) says where a change belongs.
+-
+-## Build a game
+-
+-`go run ./cmd/newgame -module example.com/mygame ../mygame` creates a small game to change. [Make a game](docs/getting-started.md) goes on from there to editing, testing and packaging.
+-
+-To start from scratch, see [NewSimulation](trogon.go) and its [test](trogon_test.go), or pick individual [modules](docs/repositories.md).
+-
+-Write a plugin in Go with `core.Plugin` and compile it into the game. The [platforms example](examples/platforms) moves entities on the fixed tick and renders the result. Use [process plugins](plugin/README.md) to call a separate Go, Rust, C++ or other executable instead. The three example plugins steer a crowd with a cached flow field and Trogon navigation checks every step.
+-
+-## Work on the engine
+-
+-```sh
+-GOWORK=off bash tools/check.sh -short   # integration checks
+-bash packaging/plugins.sh matrix        # the module versions of this checkout
+-```
+-
+-[Working with the modules](docs/modules.md) sets up a workspace with all of them. Read [CONTRIBUTING](CONTRIBUTING.md) and the [release policy](docs/versions.md) before you send a change.
+-
+-## Native GPU roadmap
+-
+-[platform](https://github.com/TrogonEngine/platform) handles windowing, input and presentation. [gpu](https://github.com/TrogonEngine/gpu) provides graphics and compute backends. The native API will target Vulkan first and keep WebGPU available for browsers.
+-
+-1. **Measure first.** Compare windowed and headless capabilities on the same adapter. Track draw counts and frame times in [Waterworks](https://github.com/TrogonEngine/waterworks).
+-2. **Prototype on Vulkan.** Move window device creation from `platform` to `gpu` and expose memory and synchronization controls. Keep scene passes in [render](https://github.com/TrogonEngine/render) and compile WGSL to SPIR-V with [shader](https://github.com/TrogonEngine/shader).
+-3. **Verify and expand.** Verify that culling preserves every pixel. Compare draw counts and require no regression in p99 frame time on the same route. Then bring the API to Direct3D 12 and Metal. Keep software rendering and headless tests.
+-
+-## Documentation
+-
+-- [Platform support](docs/platforms.md): what was measured on each system, and what was not
+-- [Playtest lab](docs/playtest-lab.md)
+-- [Scene merge driver](docs/scene-merge.md) for Git
+-- [Process plugins](plugin/README.md) in other languages
+-- [Plano em português](docs/authoring.pt-BR.md)
+-
+-## License
+-
+-No license has been chosen for the project yet. See the [licenses of its dependencies](tools/lint/licences.txt).
++[Get started](GETTING_STARTED.md#run-a-demo) · [Engine guide](https://trogonengine.github.io/docs/guide/) · [Changelog](CHANGELOG.md)
 --- a/trogon/arch_modules_test.go
 +++ b/trogon/arch_modules_test.go
 @@ -44,10 +44,12 @@
@@ -3066,9 +3279,9 @@
 @@ -0,0 +1,31 @@
 +# A headless agent on a small budget
 +
-+Use the integrated Go workspace with the matching Agents and Render modules. The standard SDK dependency pins predate these changes. The launcher needs Bash 5.1+, a Unix socket, a short temporary path and Go 1.27. It speaks MCP over standard input and output. Use it as an MCP server command. It waits for a client and opens no window.
++This SDK revision pins the matching Agents and Render modules. You can run it from a standalone checkout or the integrated Go workspace. The launcher needs Bash 5.1+, a Unix socket, a short temporary path and Go 1.27. It speaks MCP over standard input and output. Use it as an MCP server command. It waits for a client and opens no window.
 +
-+From the workspace containing this SDK, pass the absolute path of `trogon/tools/agent-lite.sh` to Bash. A client configuration for one on-demand image per second can look like this.
++Pass the absolute path of `tools/agent-lite.sh` inside the SDK checkout to Bash. Set `GOWORK=off` for a standalone checkout. A client configuration for one on-demand image per second can look like this.
 +
 +```json
 +{
@@ -3146,7 +3359,34 @@
 +[The isolated installation test](../cmd/assetbake/scene_test.go) writes a desktop pack twice in different source orders and compares every byte. With the original trees and caches gone, it opens the pack using `assets.OpenPakFile`, decodes its entries and loads the scene and prefab with `world.LoadScene`. The test also tries to publish a truncated file and verifies that the original installation remains intact.
 --- a/trogon/docs/roadmap.md
 +++ b/trogon/docs/roadmap.md
-@@ -84,7 +84,7 @@
+@@ -8,7 +8,7 @@
+ 
+ **Milestones** · [M3](#now--m3--prove-the-first-three-rooms) · [M4](#next--m4--edit-compare-and-recover) · [M8](#next--m8--walk-through-a-generated-world) · [M9](#later--m9--meet-the-people-who-live-there) · [M10](#later--m10--play-it-together)
+ 
+-**New authoring tracks** · [Procedural](#trogon-procedural) · [Worlds](#trogon-worlds) · [Game UI](#trogon-game-ui) · [Characters](#trogon-characters)
++**New authoring tracks** · [Studio settings](#studio-settings) · [Procedural](#trogon-procedural) · [Worlds](#trogon-worlds) · [Game UI](#trogon-game-ui) · [Characters](#trogon-characters)
+ 
+ [Design in Portuguese](authoring.pt-BR.md) · [Run the Worlds terrain example](https://github.com/TrogonEngine/worlds). The four modules run independently of the editor. The items below describe further work.
+ 
+@@ -35,6 +35,17 @@
+ | [M4-05][M4-05] | [waterworks](https://github.com/TrogonEngine/waterworks/issues) | **Complete rooms 4–6 through the editor and replay.** Restart at each checkpoint, finish the route with keyboard input and compare the replay with headless results. | M4-04 |
+ | [M4-06][M4-06] | [editor](https://github.com/TrogonEngine/editor/issues) | **Keep text composition and editor shortcuts independent.** Record keyboard layout and window backend. No composition key changes the scene. Focus and undo return to the intended target. | — |
+ 
++## Studio settings
++
++The [Studio settings roadmap](settings-roadmap.md) tracks 44 outcomes by owner and acceptance test. The [first four](settings-roadmap.md#1-common-infrastructure) are implemented on Studio main. A [headless host](https://github.com/TrogonEngine/editor/tree/main/examples/module-settings) exercises the renderer budget. Studio now supports favorites, filtering and [preset previews](https://trogonengine.github.io/docs/editor/project-settings/#transfer-settings-between-projects). Next come configuration reports and provider management.
++
++| Track | First owner | Scope | Depends on |
++| --- | --- | --- | --- |
++| [S01–S06](settings-roadmap.md#1-common-infrastructure) | editor | Plugin registration, validation, value sources and a renderer integration | Existing command extensions |
++| [S07–S16](settings-roadmap.md#2-studio-and-project-workflows) | editor | Personal controls, authoring, Play, launch roles and simulation | M4 for recovery and Play |
++| [S17–S34](settings-roadmap.md#3-module-settings) | core | Input, physics, graphics, sound, assets, AI navigation, UI and other providers | S01–S03 |
++| [S35–S44](settings-roadmap.md#4-build-targets-and-features-that-need-runtime-work) | trogon | Packaging, devices, networking and hardware-dependent features | S05 and a working provider for each target |
++
+ ## Next · M8 · Walk through a generated world
+ 
+ Worlds already generates terrain, roads and interiors as data. M8 puts them in a running game.
+@@ -84,7 +95,7 @@
  
  During the close-up, walkers leave space between the camera and the speaker. `TestCloseUp` checks the 16:9 foreground on every speaking tick for seeds 1, 7 and 42. Reserving this area changes crowd state hashes once the camera position is chosen.
  
@@ -3155,6 +3395,133 @@
  
  ## Later · M10 · Play it together
  
+--- /dev/null
++++ b/trogon/docs/settings-roadmap.md
+@@ -0,0 +1,124 @@
++# Studio settings roadmap
++
++**S01–S04 are implemented on Studio main.** The first [module settings](https://trogonengine.github.io/docs/editor/project-settings/#module-settings) control the game renderer. In Studio, press **Ctrl+.**, open **Modules**, select **GPU resources** and set **Memory ceiling**. Apply the draft, then run a host that reads the project configuration.
++
++This [feature queue](roadmap.md#studio-settings) tracks 44 outcomes. The remaining 40 include partial work. Each row needs a demonstration in a consumer before it can close.
++
++## Starting point
++
++Studio already separates personal preferences from shared project configuration. The [first project panel](https://github.com/TrogonEngine/editor/pull/39) includes startup files, player window and rendering defaults, plus inheritable workspace settings. Player defaults require host integration. A named editing setup and a hardware-selected device profile serve different purposes. The latter still needs a platform resolver.
++
++Epic's [Project Settings overview](https://dev.epicgames.com/documentation/en-us/unreal-engine/project-settings-in-unreal-engine) informed the split between common settings, platform overrides and pages contributed by plugins. [Editor Preferences](https://dev.epicgames.com/documentation/unreal-engine/unreal-editor-preferences?lang=en-US) and [Play In Editor](https://dev.epicgames.com/documentation/unreal-engine/play-in-editor-settings-in-unreal-engine?lang=en-US) provide comparison points for authoring workflows. This queue groups missing workflows by Trogon owner. It does not promise an equivalent for every Unreal feature.
++
++## Where a setting belongs
++
++| Destination | Put it here when | Example |
++| --- | --- | --- |
++| Studio user preferences | It follows one developer across projects. | Shortcut chords, autosave warnings, desktop notifications |
++| Studio project settings | A project needs it even when optional modules are absent. | Default maps, launch roles, packaged locales |
++| Module or plugin | A subsystem owns the behavior, defaults, validation or resource cost. | Physics layers, mixer voices, pathfinding budgets |
++| SDK and platform tools | The build target or actual hardware decides the effective value. | Device tiers, texture formats, packaging, signing references |
++| Game host | The game defines the meaning. Studio can select a registered identifier. | Player class, rules, save slots, spawn policies |
++
++Use the [repository map](repositories.md) to choose the owner. Start with an adapter in the consuming host. A subsystem that already exists does not need another repository just to expose its settings.
++
++## 1. Common infrastructure
++
++[Studio PR #41](https://github.com/TrogonEngine/editor/pull/41) connects registration, storage and the [renderer adapter](https://github.com/TrogonEngine/editor/blob/main/project/launch/modules.go). The [Studio tests](https://github.com/TrogonEngine/editor/blob/main/studio/module_settings_test.go) remove the provider, save an unrelated change and restore the original ceiling. Project values, a named setup, target OS and launch arguments apply in that order after module defaults. Personal settings stay separate.
++
++Run the [headless example](https://github.com/TrogonEngine/editor/tree/main/examples/module-settings) from an editor checkout to reproduce S03.
++
++```sh
++go run ./examples/module-settings
++go run ./examples/module-settings -profile Compact
++```
++
++| Setup | Ceiling | Texture bytes allocated | Mip levels dropped |
++| --- | --- | --- | --- |
++| Project | 128 MiB | 44,739,232 | 0 |
++| Compact | 16 MiB | 10,398,368 | 14 |
++
++Both runs upload the same eight textures. These measurements exercise the renderer’s mip selection on the null device. Physical GPU performance and hardware tier selection remain separate work.
++
++For S04, open Project settings, star a field and try **Modified**. [Export one group](https://trogonengine.github.io/docs/editor/project-settings/#transfer-settings-between-projects) and preview it in another project. **Discard** keeps the old draft. **Use in draft** lets you revert individual changes before applying. The [preset tests](https://github.com/TrogonEngine/editor/blob/main/studio/presets_test.go) exercise validation, cancellation and reopening.
++
++**Next up** · S05 still needs a report across hosts. S06 needs provider management beyond the existing missing-module notice.
++
++| ID | Lead | Work | Acceptance test |
++| --- | --- | --- | --- |
++| S01 | editor | **Implemented** · Register settings alongside the existing [extension commands](https://github.com/TrogonEngine/editor/blob/main/extension/extension.go). Define stable module and field IDs, type, unit, range, labels, scope, default, dependencies and when a change takes effect. | Two independent plugins register pages in either order. Search, reset, keyboard navigation and Review work in both. Duplicate keys fail with the owning module named. |
++| S02 | editor | **Implemented** · Store module data under a dedicated namespace. Keep unknown module payloads opaque. Separate personal, shared, platform and transient values. | Open without one plugin, save a different field and restore the plugin. Its data survives. Invalid values and conflicting writes leave the prior state intact. |
++| S03 | render | **Implemented** · Build the first adapter around a real renderer option such as the texture budget. Let a host compose it without importing desktop UI into the runtime. | A minimal host receives the saved budget and reports an observable change in texture residency under load. Check headless loading separately. |
++| S04 | editor | **Implemented** · Show effective value and source, dependencies, modified-only filter, favorites, per-field reset, scoped import and export. | Preview an import from a second project. Reject incompatible paths, show exactly what changes, cancel without writes, then apply and reopen. |
++| S05 | trogon | Resolve target defaults, profile overrides and forced launch options. Add a headless configuration report. | CLI, Studio preview and packaged sample agree on each resolved value, its source and unsupported options. Omit credentials and local paths from reports. |
++| S06 | editor | Add plugin inventory, enablement, dependency checks, missing-provider notices and restart requirements. | Disable an optional provider, reopen safely and re-enable it. A required dependency prevents an invalid combination and explains the fix. |
++
++**Proposed application rules.** Validate the full draft before commit. At a safe point, apply live values or label them for the next Play, launch, import or build. If activation fails, retain the previous working setup and explain what failed. A project file can select known providers. It cannot install packages, run arbitrary commands, enable external connections or change personal save and update controls.
++
++For project-owned runtime fields, resolve module defaults, shared project data, the chosen setup, platform, device tier and explicit launch overrides in that order. A later layer wins only for fields that declare it legal. User preferences have their own path. An inheritable editor field can use the user's value when the project leaves it unset. A game can layer its own player preferences over permitted runtime defaults.
++
++## 2. Studio and project workflows
++
++Use Epic's [project section](https://dev.epicgames.com/documentation/unreal-engine/project-section-of-the-unreal-engine-project-settings?lang=en-US) as a comparison point for project identity, startup, asset management and packaging. Keep these workflows usable in a minimal project.
++
++| ID | Lead and scope | Missing controls to add | What proves completion |
++| --- | --- | --- | --- |
++| S07 | editor · personal | Layout presets, dock visibility, per-monitor scale, toolbar density, tooltips, reduced motion, contrast and focus indicators | Restore a keyboard-accessible layout after disconnecting a monitor. |
++| S08 | editor · personal | Full command bindings, modifier chords, alternate keys, context conflicts, keyboard layouts and text composition | Rebind a command, detect conflicts, type accented text and restore defaults. Coordinate with M4-06. |
++| S09 | editor · personal | Fly camera, pan inversion, camera acceleration, orbit pivot, orthographic zoom, field-of-view axis and hover highlight | Navigate the same target via mouse and keyboard and verify picking at viewport edges. |
++| S10 | editor · project override | Rotation and scale increments, surface and vertex snapping, pivot policy, local and world transform modes, units and precision | Transform a parented object, undo it and confirm that changing display units leaves source coordinates intact. |
++| S11 | editor · personal | Autosave countdown, backup count, retention budget, restore browser, undo memory and startup recovery prompts | Recover a multi-document session after interruption and preserve the last usable backup on disk-full errors. Coordinate with M4-02. |
++| S12 | editor · personal | Asset browser filters, thumbnail cache, collections, external editor choice, source control provider and checkout prompts | Two checkouts share source assets while local paths and provider credentials remain private. |
++| S13 | editor · project | Play from camera or spawn point, dedicated preview window, resolution, pause on focus loss, input capture, audio focus and time scale | Stop and failed launch both restore the scene, selection and input focus. Coordinate with M4-04. |
++| S14 | trogon · host | Default game mode, map overrides, startup role, player and controller factories, transition map and split-screen layout | Load two maps with different registered rules. Unavailable IDs fail before creating a partial world. |
++| S15 | core · runtime | Fixed tick, catch-up limit, pause rules, background throttling, simulation seed and replay metadata | Replaying a recorded session reproduces each tick. A conflicting clock setting produces a clear mismatch. |
++| S16 | core · runtime | Gameplay tag dictionaries, redirects, collision-free identifiers and validation of missing references | Rename a tag with an explicit redirect and find all unresolved uses in a headless check. |
++
++## 3. Module settings
++
++Start with input, physics, rendering, audio and asset imports. Use the S01–S03 registration and host pattern for later providers. The [rendering](https://dev.epicgames.com/documentation/unreal-engine/rendering-settings-in-the-unreal-engine-project-settings), [audio](https://dev.epicgames.com/documentation/en-us/unreal-engine/audio-settings-in-the-unreal-engine-project-settings), [input](https://dev.epicgames.com/documentation/en-us/unreal-engine/input-overview-in-unreal-engine) and [navigation](https://dev.epicgames.com/documentation/unreal-engine/navigation-mesh-settings-in-the-unreal-engine-project-settings) references suggest questions to test. Trogon's runtime determines which controls it can actually honor.
++
++| ID | Lead provider | Planned controls | Demonstration |
++| --- | --- | --- | --- |
++| S17 | core · input | Action maps, contexts, axis response, dead zones, inversion, repeat, gamepad assignment and remap conflicts | Replay a keyboard and controller action in a game without capturing Studio shortcuts. |
++| S18 | physics · simulation | 2D and 3D gravity, solver iterations, substeps, sleep, continuous collision and contact tolerances | Repeat a stack and fast-body fixture at two render rates with matching simulation ticks. |
++| S19 | physics · collision | Object and query channels, response matrix, reusable presets, physical materials, friction and restitution | Check block, overlap and ignore against the same pair in preview and a game. |
++| S20 | render · scalability | Quality groups, dynamic resolution limits, texture streaming, LOD bias, anisotropy, occlusion and shader warm-up | Compare frame timing, memory and a fixed camera image on two supported device tiers. |
++| S21 | render · lighting | Shadow filtering, probe resolution, fog, exposure, tone mapping, bloom, color grading and lens defaults | Show a reference scene before and after, with unsupported passes identified on each backend. |
++| S22 | mixer · audio | Bus routing, voice budgets, priority, concurrency, ducking, output layout and streaming buffers | Exceed a voice limit and verify which sound survives. Coordinate output-device changes with audio. |
++| S23 | audio3d · sound | Attenuation, listener selection, spatialization, distance units, Doppler and surround fallback | Compare a moving source through headphones and stereo fallback. |
++| S24 | assets · imports | Watched roots, ignore patterns, texture color space, mesh units and axes, compression, reimport and cache budgets | Reimport one source, rebuild only dependants and reproduce the pack on a clean checkout. |
++| S25 | navigation · agents | Agent classes, clearance, grid resolution, area costs, avoidance, path budgets, dynamic rebuilds and debug layers | Two agents choose different valid routes after a door closes. Use grid controls until a mesh provider exists. |
++| S26 | gameui · interface | DPI curve, safe zones, focus navigation, cursor policy, accessibility scaling and default screen | Check pointer targets, wrapping, focus and gamepad navigation at three resolutions. |
++| S27 | text · language | Supported languages, fallback chain, font coverage, shaping, bidirectional layout and packaged catalogues | Open a right-to-left sample and a missing-glyph fixture in Studio and in a packaged build. |
++| S28 | animation · motion | Sampling rates, blending, update budgets, root motion, retarget defaults and compression | Compare poses and root travel at two quality levels and across replay. |
++| S29 | characters · assembly | Rig selection, slot compatibility, morph budgets, facial curves and fallback parts | Assemble a preset, reject an incompatible part and keep the previous character usable. |
++| S30 | worlds · streaming | Terrain detail, cell size, view and physics radii, streaming limits, origin shifts and debug overlays | Cross a cell boundary without losing collision or creating duplicate instances. |
++| S31 | procedural · generation | Seed policy, generation bounds, cache, dependency invalidation and worker budgets | Change a field and regenerate only affected cells with matching output across worker counts. |
++| S32 | effects · particles | Spawn caps, simulation space, collision policy, bounds, LOD and per-view quality | Run an overloaded effect and verify predictable culling and repeatable output. |
++| S33 | diagnostics · profiling | Log filters, trace channels, frame thresholds, report retention, redaction and consent | Produce a useful local report without uploading it or including credentials. |
++| S34 | playtest · automation | Scenario sets, timeouts, fixed seeds, recording limits, mismatch policy and report locations | Replay a failure in a clean checkout with the same first failing tick. |
++
++## 4. Build targets and features that need runtime work
++
++Epic's [device profiles](https://dev.epicgames.com/documentation/unreal-engine/setting-up-device-profiles-in-unreal-engine) distinguish machine capabilities from author choices. S35–S38 depend on a reproducible target configuration report from S05. S39–S44 require a working provider or host first. Keep unavailable capabilities out of editable panels.
++
++| ID | Lead | Planned scope | Evidence needed |
++| --- | --- | --- | --- |
++| S35 | trogon | Build profiles, supported desktop targets, architecture, debug symbols, app icon and identifiers | Inspect two build manifests and start both supported artifacts. |
++| S36 | assets | Cook roots, explicit maps, exclusions, bundles, compression, incremental packaging and patch manifests | A clean build matches the incremental output. Excluded assets stay absent and referenced assets resolve. |
++| S37 | trogon | Platform and device matching, inheritance, fallback tiers, per-target rendering, audio and texture choices | Resolve desktop and constrained-device fixtures. Reject cycles and explain unknown-device fallback. |
++| S38 | trogon | Distribution metadata, signing identity references, store settings and validation of missing credentials | Produce a dry-run report with no secret material. Perform signing only in an authorized release workflow. |
++| S39 | core | Multiplayer roles, replication limits, prediction, reconnect and session timing | Connect two clients with simulated latency, then replay a disconnect and rejoin. Coordinate with M10. |
++| S40 | editor | Multiplayer Play, local client count, separate server, packet loss simulation and per-client windows | After S39, stop a test session and verify all clients exit without changing authored data. |
++| S41 | trogon | Optional online services, matchmaking, achievements, cloud saves and provider selection | Use an offline test provider, handle cancellation and show a clear fallback when disconnected. |
++| S42 | render | Optional advanced lighting, virtual textures, geometry streaming and hardware ray tracing | Expose each field only after its rendering path, capability probe, cost measurement and fallback exist. |
++| S43 | trogon | Mobile and XR targets, orientation, touch layouts, permissions, stereo modes and tracking origin | Test on supported hardware with denied permissions and a documented fallback. |
++| S44 | editor | Optional team collaboration, workspace locking, conflict presentation and shared review | Two workspaces edit one project without overwriting unrelated changes or leaking personal configuration. |
++
++## How to close an item
++
++1. Link the provider change and the first consuming host. Record units, legal values, defaults, scope, precedence, reset behavior and activation time.
++2. Exercise keyboard search, dependency hints, invalid input, cancel, apply, reopen, missing providers and simultaneous edits. Verify that personal updates and autosave stay unchanged.
++3. Include a headless fixture and a visible or measurable result from the target. Record hardware evidence separately from simulated and software-rendered results.
++4. Update the owning module's guide and version changelog. Mark the row complete only after a compatible consumer uses the change. Follow the [triage guide](../CONTRIBUTING.md) for cross-repository issues.
 --- /dev/null
 +++ b/trogon/examples/expedition/README.md
 @@ -0,0 +1,13 @@
@@ -3676,6 +4043,173 @@
 +		log.Fatal(err)
 +	}
 +}
+--- a/trogon/go.mod
++++ b/trogon/go.mod
+@@ -6,22 +6,23 @@
+ 
+ require (
+ 	github.com/go-gl/mathgl v1.2.0
+-	github.com/trogonengine/agents v0.1.0-alpha.6.0.20261216115334-dd21b1c6759b
+-	github.com/trogonengine/animation v0.1.0-alpha.2.0.20261216123349-02ef44732b67
+-	github.com/trogonengine/assets v0.1.0-alpha.4.0.20261216114718-b7ca8b5510f9
++	github.com/trogonengine/agents v0.1.0-alpha.6.0.20261218142746-6d1d0cdd94f2
++	github.com/trogonengine/animation v0.1.0-alpha.3.0.20261218140421-d098b12745d2
++	github.com/trogonengine/assets v0.1.0-alpha.5.0.20261218140618-d071b4939aaa
+ 	github.com/trogonengine/characters v0.1.0-alpha.4.0.20261216143247-2fbe2d60a590
+-	github.com/trogonengine/core v0.1.0-alpha.4.0.20261216131011-13a8b1a1b047
+-	github.com/trogonengine/diagnostics v0.1.0-alpha.2
+-	github.com/trogonengine/editor v0.1.0-alpha.5.0.20261216122153-dc26321be3cf
++	github.com/trogonengine/core v0.1.0-alpha.5.0.20261218140124-f69366819e03
++	github.com/trogonengine/diagnostics v0.1.0-alpha.3
++	github.com/trogonengine/editor v0.1.0-alpha.8.0.20261218141034-6004a2b413a4
+ 	github.com/trogonengine/effects v0.1.0-alpha.1
+ 	github.com/trogonengine/mixer v0.1.0-alpha.5
+-	github.com/trogonengine/navigation v0.1.0-alpha.2.0.20261216130858-b894db24da7d
+-	github.com/trogonengine/physics v0.1.0-alpha.4.0.20261216144100-36922ad96e61
+-	github.com/trogonengine/playtest v0.1.0-alpha.3
+-	github.com/trogonengine/procedural v0.1.0-alpha.2
+-	github.com/trogonengine/render v0.1.0-alpha.7.0.20261216131350-bb7ba32a9ec0
++	github.com/trogonengine/navigation v0.1.0-alpha.3.0.20261218140422-0bdbe2a664c3
++	github.com/trogonengine/physics v0.1.0-alpha.5.0.20261218140426-45c489469366
++	github.com/trogonengine/playtest v0.1.0-alpha.4.0.20261218140422-70bf7a554013
++	github.com/trogonengine/procedural v0.1.0-alpha.4.0.20261218140422-664056d8e5e9
++	github.com/trogonengine/render v0.1.0-alpha.8.0.20261218142533-ebf783f88f0a
+ 	github.com/trogonengine/text v0.1.0-alpha.7
+-	github.com/trogonengine/worlds v0.1.0-alpha.4.0.20261216125137-47b68a40aec8
++	github.com/trogonengine/worlds v0.1.0-alpha.5.0.20261218140606-557fffd0fbd5
++	golang.org/x/image v0.45.0
+ 	golang.org/x/sys v0.47.0
+ )
+ 
+@@ -31,6 +32,7 @@
+ 	github.com/go-text/typesetting v0.3.5 // indirect
+ 	github.com/go-webgpu/goffi v0.6.8 // indirect
+ 	github.com/go-webgpu/webgpu v0.6.0 // indirect
++	github.com/godbus/dbus/v5 v5.1.0 // indirect
+ 	github.com/gogpu/gpucontext v0.32.3 // indirect
+ 	github.com/gogpu/gputypes v0.9.3 // indirect
+ 	github.com/jfreymuth/oggvorbis v1.0.6 // indirect
+@@ -40,12 +42,12 @@
+ 	github.com/trogonengine/audio3d v0.0.0-20261212181327-a01e734bf0cc // indirect
+ 	github.com/trogonengine/canvas v0.1.0-alpha.1.0.20261215163708-199d1b9a6aa6 // indirect
+ 	github.com/trogonengine/goffi v0.6.9-0.20261216030932-c763cf27edd2 // indirect
+-	github.com/trogonengine/gpu v0.0.0-20261216011559-cb526fb349e3 // indirect
++	github.com/trogonengine/gpu v0.0.0-20261216190710-169006460ea6 // indirect
+ 	github.com/trogonengine/platform v0.56.1-0.20261216115945-fbe4ac4a9646 // indirect
+-	github.com/trogonengine/shader v0.22.9-0.20261216015028-63dc5f82193c // indirect
+-	github.com/trogonengine/ui v0.0.0-20261216121340-232c0dc6ff4e // indirect
+-	github.com/trogonengine/ui/style v0.0.0-20261216121340-232c0dc6ff4e // indirect
+-	golang.org/x/image v0.45.0 // indirect
++	github.com/trogonengine/shader v0.22.9-0.20261216184844-826964a28c62 // indirect
++	github.com/trogonengine/ui v0.0.0-20261217074126-28d173433c3e // indirect
++	github.com/trogonengine/ui/style v0.0.0-20261217074126-28d173433c3e // indirect
++	golang.org/x/mod v0.38.0 // indirect
+ 	golang.org/x/text v0.41.0 // indirect
+ )
+ 
+--- a/trogon/go.sum
++++ b/trogon/go.sum
+@@ -14,6 +14,8 @@
+ github.com/go-webgpu/goffi v0.6.8/go.mod h1:wfoxNsJkU+5RFbV1kNN1kunhc1lFHuJKK3zpgx08/uM=
+ github.com/go-webgpu/webgpu v0.6.0 h1:T+nV1iePjQHo8/Ic/Q/tiUyVsxztZWK2MsD6vKF5/Xw=
+ github.com/go-webgpu/webgpu v0.6.0/go.mod h1:tMOy1qAGDVKYfnnmWtMhnnQURSVQcHG/41dCz8Wt/vg=
++github.com/godbus/dbus/v5 v5.1.0 h1:4KLkAxT3aOY8Li4FRJe/KvhoNFFxo0m6fNuFUO8QJUk=
++github.com/godbus/dbus/v5 v5.1.0/go.mod h1:xhWf0FNVPg57R7Z0UbKHbJfkEywrmjJnf7w5xrFpKfA=
+ github.com/gogpu/gpucontext v0.32.3 h1:7Rld9YpRxDv6Fr+oRGciELKT9wT3oZobrVXTf8oxcwM=
+ github.com/gogpu/gpucontext v0.32.3/go.mod h1:6Fh2HqEouOg1LLaKZPyyZoXS4QM1SV+DpaJNzjjB800=
+ github.com/gogpu/gputypes v0.9.3 h1:bCkDm7S7acm7FdceoJi28PYSm5ybkicS2rVq2aBQ51Y=
+@@ -24,12 +26,12 @@
+ github.com/mlange-42/ark v0.8.3/go.mod h1:gkS9cuklENPTmSjL2z4DcJgJsIVqF1yNwFlx48Hz/Sw=
+ github.com/qmuntal/gltf v0.29.0 h1:YfyKBpPfPJu862AhVokWKGUPD21aeUsN0DpGfkCG7+o=
+ github.com/qmuntal/gltf v0.29.0/go.mod h1:YoXZOt0Nc0kIfSKOLZIRoV4FycdC+GzE+3JgiAGYoMs=
+-github.com/trogonengine/agents v0.1.0-alpha.6.0.20261216115334-dd21b1c6759b h1:WIhYJcoscdOzWgIzeUwHbncy/uMhupVtwiKIlbL42IA=
+-github.com/trogonengine/agents v0.1.0-alpha.6.0.20261216115334-dd21b1c6759b/go.mod h1:lcM7R+4/yj4oE1R8bmla0qwCyc7AgF/wsoC24Khp1wQ=
+-github.com/trogonengine/animation v0.1.0-alpha.2.0.20261216123349-02ef44732b67 h1:i+c5+ZG4WmvZLlZesWqaX9yK6/5ePVPds6n1+QdX3w4=
+-github.com/trogonengine/animation v0.1.0-alpha.2.0.20261216123349-02ef44732b67/go.mod h1:Pu4uFfG4yX/t/25KsY45Qu4OK4h6VEUDHYfZjXDDr7s=
+-github.com/trogonengine/assets v0.1.0-alpha.4.0.20261216114718-b7ca8b5510f9 h1:6qJoZyV5nGpCsu3tGwwuktII2VFXX2RPBHSx7MdUTkg=
+-github.com/trogonengine/assets v0.1.0-alpha.4.0.20261216114718-b7ca8b5510f9/go.mod h1:rgbzYfhYoKsGO5R7Txsbk9MItEaXdWCmu862ctknYlM=
++github.com/trogonengine/agents v0.1.0-alpha.6.0.20261218142746-6d1d0cdd94f2 h1:Nx2e9QAbK9N1A1SbSoqctSMwUfkTfmXvVKvWpr0V2yg=
++github.com/trogonengine/agents v0.1.0-alpha.6.0.20261218142746-6d1d0cdd94f2/go.mod h1:qU3EOTUcLwg/ooOojC+1xpt2jnou5gnwu+gP1h2OP2I=
++github.com/trogonengine/animation v0.1.0-alpha.3.0.20261218140421-d098b12745d2 h1:ACq+8y7iCn10i9OeCUSQb0ot8kRvhjraKoci8dLarWU=
++github.com/trogonengine/animation v0.1.0-alpha.3.0.20261218140421-d098b12745d2/go.mod h1:Pu4uFfG4yX/t/25KsY45Qu4OK4h6VEUDHYfZjXDDr7s=
++github.com/trogonengine/assets v0.1.0-alpha.5.0.20261218140618-d071b4939aaa h1:P/Z8Pi9pSa8H1alBChp5Qqp2AtPfa3OumIHB8D0hizA=
++github.com/trogonengine/assets v0.1.0-alpha.5.0.20261218140618-d071b4939aaa/go.mod h1:rgbzYfhYoKsGO5R7Txsbk9MItEaXdWCmu862ctknYlM=
+ github.com/trogonengine/audio v0.1.1-0.20261215015809-de044d08afac h1:vsyad7+FyT+X3JiWFkCwrSzsb+KahefKxbiAWRdlfeE=
+ github.com/trogonengine/audio v0.1.1-0.20261215015809-de044d08afac/go.mod h1:sJqzMmIWmJ9eNmAt5ysmgY0QRyAygGyRL0FSTDu3DPI=
+ github.com/trogonengine/audio3d v0.0.0-20261212181327-a01e734bf0cc h1:/6MMSZrcanm6LrtNrFtSqLiX5ZtTtc3SJOCLqTl+SOc=
+@@ -38,44 +40,46 @@
+ github.com/trogonengine/canvas v0.1.0-alpha.1.0.20261215163708-199d1b9a6aa6/go.mod h1:ShEAzSorwOBjNu6eWaIZeAoO2XldbQopS1F2NnxLTC8=
+ github.com/trogonengine/characters v0.1.0-alpha.4.0.20261216143247-2fbe2d60a590 h1:c5ZPjQvpeMjX8XSJi/lnP5YvduDv+wn+tEdGjC2DQ0w=
+ github.com/trogonengine/characters v0.1.0-alpha.4.0.20261216143247-2fbe2d60a590/go.mod h1:NhZCxJmEU5WQvHGcBZN+0qaSwpd5WUoYAejGhwzUwYc=
+-github.com/trogonengine/core v0.1.0-alpha.4.0.20261216131011-13a8b1a1b047 h1:Dh85LvB/aW/Vjkf/xMC/aKf2D+AIjATH1IUCBTFnJr4=
+-github.com/trogonengine/core v0.1.0-alpha.4.0.20261216131011-13a8b1a1b047/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
+-github.com/trogonengine/diagnostics v0.1.0-alpha.2 h1:B9IaLfRtCuJE+09W92OpuB2MiryCuBLPMsChB/MwmOI=
+-github.com/trogonengine/diagnostics v0.1.0-alpha.2/go.mod h1:jNDpKtRYp3mN9360ftSV8vvGtAcOHvCqylng7db3140=
+-github.com/trogonengine/editor v0.1.0-alpha.5.0.20261216122153-dc26321be3cf h1:TaOFvHItvP42ab2sTnbkrWZMR2gpe4tkz0qluClvCVg=
+-github.com/trogonengine/editor v0.1.0-alpha.5.0.20261216122153-dc26321be3cf/go.mod h1:1zGa0HadG/rXmUQTSMlU1HBDgAzEkVGB5LJghN54sz4=
++github.com/trogonengine/core v0.1.0-alpha.5.0.20261218140124-f69366819e03 h1:JaZoQy0cClKW3wsBS/ezF32hQHXNhNTWTiILp7ClC9o=
++github.com/trogonengine/core v0.1.0-alpha.5.0.20261218140124-f69366819e03/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
++github.com/trogonengine/diagnostics v0.1.0-alpha.3 h1:kxh2Fnz4/LFUtxWyxhL012Ct87CsiqoPg1BAUcUW7eo=
++github.com/trogonengine/diagnostics v0.1.0-alpha.3/go.mod h1:jNDpKtRYp3mN9360ftSV8vvGtAcOHvCqylng7db3140=
++github.com/trogonengine/editor v0.1.0-alpha.8.0.20261218141034-6004a2b413a4 h1:Eskxy/th4aj570J9XIZPIEY9moVlocvLZzX7kA7ziHc=
++github.com/trogonengine/editor v0.1.0-alpha.8.0.20261218141034-6004a2b413a4/go.mod h1:iU8lpqSaZpweVBpEBWrPpFLAptgBgV2/eKamD3L1eTM=
+ github.com/trogonengine/effects v0.1.0-alpha.1 h1:495RfUk+EbJ3ccTc6GRK9HtLyM7vUMi+Lk3pkWiQoZA=
+ github.com/trogonengine/effects v0.1.0-alpha.1/go.mod h1:ZjPQzx5PIRupkBBFLHdT5h11i1rGIpQ2ZmgmvyOG/lA=
+ github.com/trogonengine/goffi v0.6.9-0.20261216030932-c763cf27edd2 h1:heJZuH6wh493kU6NuhBY/+3XORBCEL7OgQQg/2WIg8Q=
+ github.com/trogonengine/goffi v0.6.9-0.20261216030932-c763cf27edd2/go.mod h1:AsD9egBMHyxyw3kzhBr1BKsmd+fgwitZ7tapj+pN/UM=
+-github.com/trogonengine/gpu v0.0.0-20261216011559-cb526fb349e3 h1:AqzBihuu+mLhPCrn/hgcU0DNpF/+edIVjYaYzuAesT0=
+-github.com/trogonengine/gpu v0.0.0-20261216011559-cb526fb349e3/go.mod h1:Pj7Dexy9I09aw+ruQSqXGadHXYmcgwVZCW+gNdPo0PE=
++github.com/trogonengine/gpu v0.0.0-20261216190710-169006460ea6 h1:8LYWVN3/5A9MIdDmP6vC/xKOxWJQmA1pMiDOfxqMKrs=
++github.com/trogonengine/gpu v0.0.0-20261216190710-169006460ea6/go.mod h1:KesiOS829TPKEqVqA7vIRImx++uAsx9qNzHeHoTE5OA=
+ github.com/trogonengine/mixer v0.1.0-alpha.5 h1:uXr+bi4jC8+lr889soDUiqnnGu9pZrFVaP82/6tgzwQ=
+ github.com/trogonengine/mixer v0.1.0-alpha.5/go.mod h1:58t1tMOWLjBm8+gbiuCX5M2ATVsTTmtHhMeYAHi/dzI=
+-github.com/trogonengine/navigation v0.1.0-alpha.2.0.20261216130858-b894db24da7d h1:db+WUkLVrCwsKYCT9/9KBYO/tarN6FJ96QXsccdGGPM=
+-github.com/trogonengine/navigation v0.1.0-alpha.2.0.20261216130858-b894db24da7d/go.mod h1:sTSAZeu2R8tUa4LjFJutXhVZWKnhQXuoJZY7aPav6/Y=
+-github.com/trogonengine/physics v0.1.0-alpha.4.0.20261216144100-36922ad96e61 h1:4f+B5LDx0ruX0UD9KB8zHgM2MIMZMjgMyl7pUxE1jl4=
+-github.com/trogonengine/physics v0.1.0-alpha.4.0.20261216144100-36922ad96e61/go.mod h1:gEvQia395KeOUUZp8VLHXHjkUew3go1A7Eie4cU0EWk=
++github.com/trogonengine/navigation v0.1.0-alpha.3.0.20261218140422-0bdbe2a664c3 h1:UcNFNajN3uu0c300ZD2k2a1en9AbzD0PDOis4UEgup0=
++github.com/trogonengine/navigation v0.1.0-alpha.3.0.20261218140422-0bdbe2a664c3/go.mod h1:sTSAZeu2R8tUa4LjFJutXhVZWKnhQXuoJZY7aPav6/Y=
++github.com/trogonengine/physics v0.1.0-alpha.5.0.20261218140426-45c489469366 h1:lY9z8YXlJooKIo9vYv5c91L62xjWFtdGsQuYsp7n31A=
++github.com/trogonengine/physics v0.1.0-alpha.5.0.20261218140426-45c489469366/go.mod h1:Hpuov8T9yEW9u8rR3Q8HM4JGtumC9ATjbwHGIg947rc=
+ github.com/trogonengine/platform v0.56.1-0.20261216115945-fbe4ac4a9646 h1:sp6IiZlg587hj9hR/hKyfEJ1HSsXTsoLhI4C8/60Fl8=
+ github.com/trogonengine/platform v0.56.1-0.20261216115945-fbe4ac4a9646/go.mod h1:/sy+o2XnezusJ5whgIGhaW+6FJmDUlNoFjbuXRhRglo=
+-github.com/trogonengine/playtest v0.1.0-alpha.3 h1:VRXnK+7OECNnGCXXemLtYDE/XfqprDoi41hQQgbmmEs=
+-github.com/trogonengine/playtest v0.1.0-alpha.3/go.mod h1:VS870eZsi2Yc8Szjls2XVKfP+edGVxL0Rq3S9iNa6HQ=
+-github.com/trogonengine/procedural v0.1.0-alpha.2 h1:uyifHn9glZV7zTOlk4V4i6S00wfX92aUzxIoFeLHuJo=
+-github.com/trogonengine/procedural v0.1.0-alpha.2/go.mod h1:VMcauoXTnoqTDyymeDq9yPJuHY6yhsq5q8lZ4u591PQ=
+-github.com/trogonengine/render v0.1.0-alpha.7.0.20261216131350-bb7ba32a9ec0 h1:aYTuzjFj0tP/w69/k0pGxXdIUi9HHb/srYo30JN1JvE=
+-github.com/trogonengine/render v0.1.0-alpha.7.0.20261216131350-bb7ba32a9ec0/go.mod h1:ORK96qaD6eox96P4N0LbIxy2VaC9edBuwxrBPnbACeg=
+-github.com/trogonengine/shader v0.22.9-0.20261216015028-63dc5f82193c h1:pydew3v1QiVkSZz1eZo7XZHSt0DXa3CyW05tO4fDm7w=
+-github.com/trogonengine/shader v0.22.9-0.20261216015028-63dc5f82193c/go.mod h1:tR5IY0cqL53eEB949soepbo3reE009/Xd/W7OEhY2cY=
++github.com/trogonengine/playtest v0.1.0-alpha.4.0.20261218140422-70bf7a554013 h1:YOs6EERlwwYG+WE8rvGZ9lyTyKjWSfM71pfojGOthAg=
++github.com/trogonengine/playtest v0.1.0-alpha.4.0.20261218140422-70bf7a554013/go.mod h1:VS870eZsi2Yc8Szjls2XVKfP+edGVxL0Rq3S9iNa6HQ=
++github.com/trogonengine/procedural v0.1.0-alpha.4.0.20261218140422-664056d8e5e9 h1:EwX6lRzTwt07QZwUPvDmxWzDXjE5mAop60LKA8f35es=
++github.com/trogonengine/procedural v0.1.0-alpha.4.0.20261218140422-664056d8e5e9/go.mod h1:VMcauoXTnoqTDyymeDq9yPJuHY6yhsq5q8lZ4u591PQ=
++github.com/trogonengine/render v0.1.0-alpha.8.0.20261218142533-ebf783f88f0a h1:v2nr9np6Q+erSNt77wYj3XeYmgUCNIDafqZDXffPkOI=
++github.com/trogonengine/render v0.1.0-alpha.8.0.20261218142533-ebf783f88f0a/go.mod h1:pQLFNqpf54/aLTwNr7gy4oCL5IKQEZJF3KvCYAW1AKk=
++github.com/trogonengine/shader v0.22.9-0.20261216184844-826964a28c62 h1:N32/oibhIy4fP/wa+qggpGzbQI0Un19OkDcfGrfotx0=
++github.com/trogonengine/shader v0.22.9-0.20261216184844-826964a28c62/go.mod h1:tR5IY0cqL53eEB949soepbo3reE009/Xd/W7OEhY2cY=
+ github.com/trogonengine/text v0.1.0-alpha.7 h1:MCe+WlO9SFGNDncTdtFA//PIG37d7YyOuYr8gpa6sZw=
+ github.com/trogonengine/text v0.1.0-alpha.7/go.mod h1:IXeg16aFy728Y8I+IZQXZU6JyGxkSce+tdLWcVPUCk4=
+-github.com/trogonengine/ui v0.0.0-20261216121340-232c0dc6ff4e h1:bO514Sg8yVtZPRO4jkGvGgvq9KXnlQaED06i7PYinGA=
+-github.com/trogonengine/ui v0.0.0-20261216121340-232c0dc6ff4e/go.mod h1:lpCsMXV2w+Hp9NDb1Wfhl3tTXRwuMYrv7dhmLW6OhgI=
+-github.com/trogonengine/ui/style v0.0.0-20261216121340-232c0dc6ff4e h1:V5kbgQhWxP3Xh/q1lR0zTX1CUON/2+Uqg5fTqF1YPLE=
+-github.com/trogonengine/ui/style v0.0.0-20261216121340-232c0dc6ff4e/go.mod h1:Y0ue5lzP9bgqUcEvoUmNkAx6lVu8QDb2H1xopCExMTE=
+-github.com/trogonengine/worlds v0.1.0-alpha.4.0.20261216125137-47b68a40aec8 h1:T+Q60wc+a94vbo3EoRZEeCVyOSYRateAtw0qxXpXoVE=
+-github.com/trogonengine/worlds v0.1.0-alpha.4.0.20261216125137-47b68a40aec8/go.mod h1:hCpL/5mUXtHwDBfPhA0w5CBYgMuSOhSuuLWGLP3hFt8=
++github.com/trogonengine/ui v0.0.0-20261217074126-28d173433c3e h1:2IxxPnEeS6zl/f5af/hmw+YRSuFhd0+eoMHbzU1gsy0=
++github.com/trogonengine/ui v0.0.0-20261217074126-28d173433c3e/go.mod h1:lpCsMXV2w+Hp9NDb1Wfhl3tTXRwuMYrv7dhmLW6OhgI=
++github.com/trogonengine/ui/style v0.0.0-20261217074126-28d173433c3e h1:3PQEIl6IptfUtheS7J3QnsbS9LyIsvOnPMDQCahgErY=
++github.com/trogonengine/ui/style v0.0.0-20261217074126-28d173433c3e/go.mod h1:Y0ue5lzP9bgqUcEvoUmNkAx6lVu8QDb2H1xopCExMTE=
++github.com/trogonengine/worlds v0.1.0-alpha.5.0.20261218140606-557fffd0fbd5 h1:xD/4j4juCTUeyzhObrTaxVcAFdgxE4GJXAi7Gf4K/kM=
++github.com/trogonengine/worlds v0.1.0-alpha.5.0.20261218140606-557fffd0fbd5/go.mod h1:ai9Ody3cLd1PO/xVRi2UOeBLcZfEV6UcLnz/lzWRdfs=
+ golang.org/x/image v0.45.0 h1:FMb1nTbH5H9vF55SriQHgFw5GnNL9Jg6L25BwXKzhB0=
+ golang.org/x/image v0.45.0/go.mod h1:n62x/7RqlwXDvGsSU4u6IUTUf6KghUZ9Bt7cG/T9Fx4=
++golang.org/x/mod v0.38.0 h1:MECBjubtXD7yj4HrhIUcywNaGeNVUdfVnxmPajOk4yk=
++golang.org/x/mod v0.38.0/go.mod h1:V6Xz0pq8TQ3dGqVQ1FVHuelZpAL0uNhSkk9ogYP3c40=
+ golang.org/x/sys v0.47.0 h1:o7XGOvZQCADBQQ4Y7VNq2dRWQR7JmOUW8Kxx4ZsNgWs=
+ golang.org/x/sys v0.47.0/go.mod h1:4GL1E5IUh+htKOUEOaiffhrAeqysfVGipDYzABqnCmw=
+ golang.org/x/text v0.41.0 h1:vz/seA0lnX87Othu2f/0L24RcgrXD9/YFTSuGjj3rH8=
 --- a/trogon/headless/agent.go
 +++ b/trogon/headless/agent.go
 @@ -26,11 +26,13 @@
@@ -4989,8 +5523,7 @@
 +	restore   uint32
 +	calls     sync.RWMutex
 +	active    *instance
-+	cancel    context.CancelFunc
-+	done      chan struct{}
++	tasks     *core.TaskGroup
 +	mu        sync.Mutex
 +	status    LiveStatus
 +	revision  uint64
@@ -5038,7 +5571,7 @@
 +		cfg: p.cfg, source: source, restore: restore,
 +		active:  &instance{Process: p},
 +		status:  LiveStatus{MaxResidentBytes: cfg.MaxResidentBytes, MaxMemoryBytes: cfg.MaxMemoryBytes},
-+		changed: make(chan struct{}, 1), done: make(chan struct{}),
++		changed: make(chan struct{}, 1),
 +	}, nil
 +}
 +
@@ -5049,14 +5582,15 @@
 +func (l *Live) Init(app *core.App) error {
 +	l.calls.Lock()
 +	defer l.calls.Unlock()
-+	if l.cancel != nil {
++	if l.tasks != nil {
 +		return errors.New("plugin: live service already initialized")
 +	}
 +	if err := l.active.Init(app); err != nil {
 +		return err
 +	}
-+	ctx, cancel := context.WithCancel(context.Background())
-+	l.cancel = cancel
++	// Live also supports standalone workers. Own both tasks so Shutdown
++	// always joins the builder and watcher before closing the active child.
++	tasks := core.NewTaskGroup(context.Background(), l.ID(), func(err *core.TaskError) { l.problem(err) })
 +	watcher := assets.NewWatcher(l.source, assets.WatchConfig{Quiet: 80 * time.Millisecond}, func(_ context.Context, paths []string) {
 +		for _, path := range paths {
 +			if liveSource(path) {
@@ -5066,21 +5600,23 @@
 +		}
 +	})
 +	watchDone := make(chan struct{})
-+	go func() {
++	if err := tasks.Go("watch", func(ctx context.Context) error {
 +		defer close(watchDone)
-+		if err := watcher.Run(ctx); err != nil {
-+			l.problem(err)
-+		}
-+	}()
++		return watcher.Run(ctx)
++	}); err != nil {
++		return errors.Join(err, tasks.Shutdown(0), l.active.close())
++	}
 +	select {
 +	case <-watcher.Ready():
 +	case <-watchDone:
 +	}
-+	go func() {
-+		defer close(l.done)
++	if err := tasks.Go("build", func(ctx context.Context) error {
 +		l.buildLoop(ctx)
-+		<-watchDone
-+	}()
++		return nil
++	}); err != nil {
++		return errors.Join(err, tasks.Shutdown(0), l.active.close())
++	}
++	l.tasks = tasks
 +	return nil
 +}
 +
@@ -5244,12 +5780,10 @@
 +func (l *Live) Shutdown(*core.App) error {
 +	l.calls.Lock()
 +	defer l.calls.Unlock()
-+	if l.cancel == nil {
++	if l.tasks == nil {
 +		return nil
 +	}
-+	l.cancel()
-+	<-l.done
-+	return l.active.close()
++	return errors.Join(l.tasks.Shutdown(0), l.active.close())
 +}
 +
 +func (l *Live) buildLoop(ctx context.Context) {
@@ -5886,18 +6420,19 @@
  		return nil, fmt.Errorf("plugin %q operation %d: %w", p.cfg.ID, op, err)
 --- /dev/null
 +++ b/trogon/plugin/resident.go
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,158 @@
 +package plugin
 +
 +import (
++	"context"
 +	"errors"
 +	"fmt"
 +	"os"
-+	"os/exec"
 +	"strconv"
 +	"sync"
 +	"time"
 +
++	"github.com/trogonengine/core"
 +	"github.com/trogonengine/trogon/internal/procmem"
 +)
 +
@@ -5923,13 +6458,13 @@
 +// The exchange gate can be held by blocked I/O. Sample and interrupt the
 +// child independently. Only the gate owner may reap it and release the watch.
 +type residentWatch struct {
-+	mu         sync.Mutex
-+	usage      MemoryUsage
-+	sampled    bool
-+	failure    error
-+	status     *os.File
-+	buf        []byte
-+	stop, done chan struct{}
++	mu      sync.Mutex
++	usage   MemoryUsage
++	sampled bool
++	failure error
++	status  *os.File
++	buf     []byte
++	tasks   *core.TaskGroup
 +}
 +
 +func (p *Process) watchResident() error {
@@ -5943,38 +6478,32 @@
 +		return err
 +	}
 +	w.status, w.buf = f, make([]byte, 4096)
-+	w.stop, w.done = make(chan struct{}), make(chan struct{})
-+	go func() {
++	w.tasks = core.NewTaskGroup(context.Background(), p.ID(), nil)
++	return w.tasks.Go("resident", func(ctx context.Context) error {
 +		tick := time.NewTicker(25 * time.Millisecond)
 +		defer tick.Stop()
 +		for {
 +			select {
-+			case <-w.stop:
-+				close(w.done)
-+				return
++			case <-ctx.Done():
++				return nil
 +			case <-tick.C:
 +				if p.sampleResident() != nil {
 +					// Unblock a pending handshake or call even when the peer is hung.
 +					cmd.Process.Kill()
 +					in.Close()
 +					out.Close()
-+					// The gate holder may already be waiting for this monitor to stop.
-+					close(w.done)
-+					p.reapIdle(cmd)
-+					return
++					// A busy gate owner may already be joining this task.
++					select {
++					case <-ctx.Done():
++					case p.gate <- struct{}{}:
++						defer func() { <-p.gate }()
++						p.finishReap(cmd.Wait())
++					}
++					return nil
 +				}
 +			}
 +		}
-+	}()
-+	return nil
-+}
-+
-+func (p *Process) reapIdle(cmd *exec.Cmd) {
-+	p.gate <- struct{}{}
-+	defer func() { <-p.gate }()
-+	if p.cmd == cmd {
-+		p.reap()
-+	}
++	})
 +}
 +
 +func (p *Process) sampleResident() error {
@@ -6000,7 +6529,13 @@
 +// A caller can observe a final memory sample and request a restart before
 +// the idle reaper acquires the gate. Finish that failed child here.
 +func (p *Process) reapFailedWatch() {
-+	if p.cmd == nil || p.memory.status == nil {
++	if p.cmd == nil {
++		// An idle monitor can reap its own child but cannot join itself.
++		// Finish the group here before a restart or shutdown.
++		p.memory.stopMonitor()
++		return
++	}
++	if p.memory.status == nil {
 +		return
 +	}
 +	p.memory.mu.Lock()
@@ -6012,16 +6547,30 @@
 +	}
 +}
 +
-+// reap runs under the exchange gate. The monitor signals done before
-+// attempting to take the gate and never touches this watch afterwards.
++func (w *residentWatch) stopMonitor() error {
++	if w.tasks == nil {
++		return nil
++	}
++	err := w.tasks.Shutdown(0)
++	w.tasks = nil
++	return err
++}
++
++// Hold the exchange gate through Wait and join the monitor before releasing
++// its status file. A failing monitor can still interrupt a blocked child.
 +func (p *Process) reap() error {
 +	err := p.cmd.Wait()
++	if fault := p.memory.stopMonitor(); fault != nil {
++		err = errors.Join(err, fault)
++	}
++	return p.finishReap(err)
++}
++
++func (p *Process) finishReap(err error) error {
 +	p.cmd = nil
 +	p.pid.Store(0)
 +	w := &p.memory
 +	if w.status != nil {
-+		close(w.stop)
-+		<-w.done
 +		w.status.Close()
 +		w.status = nil
 +		if errors.Is(w.failure, ErrMemoryLimit) {
@@ -6582,6 +7131,23 @@
  		if err != nil {
  			fmt.Fprintf(stderr, "assetcheck: %s: %v\n", root, err)
  			return 2
+--- a/trogon/tools/lint/licences.txt
++++ b/trogon/tools/lint/licences.txt
+@@ -12,6 +12,7 @@
+ github.com/fsnotify/fsnotify BSD-3-Clause
+ github.com/go-gl/mathgl BSD-3-Clause
+ github.com/go-text/typesetting BSD-3-Clause
++github.com/godbus/dbus/v5 BSD-2-Clause
+ github.com/gogpu/gpucontext MIT
+ github.com/gogpu/gputypes MIT
+ github.com/jfreymuth/oggvorbis MIT
+@@ -27,5 +28,6 @@
+ github.com/trogonengine/ui MIT
+ github.com/trogonengine/ui/style MIT
+ golang.org/x/image BSD-3-Clause
++golang.org/x/mod BSD-3-Clause
+ golang.org/x/sys BSD-3-Clause
+ golang.org/x/text BSD-3-Clause
 --- a/trogon/tools/lint/scopelint/scopelint.go
 +++ b/trogon/tools/lint/scopelint/scopelint.go
 @@ -26,8 +26,9 @@

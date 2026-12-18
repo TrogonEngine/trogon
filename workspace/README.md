@@ -10,7 +10,7 @@ python3 -B checkout.py
 
 ## Headless MCP
 
-From `trogon/workspace`, use `bash integrated/trogon/tools/agent-lite.sh` as an MCP server command. Add `1` to enable software thumbnails on demand at most once per second. The simulation advances independently. See the client configuration after checkout in `integrated/trogon/docs/agent-lite.md`. The [Linux host measurements](output/integration/AgentLite/README.md) use a small test world.
+From `trogon/workspace`, use `bash integrated/trogon/tools/agent-lite.sh` as an MCP server command. Add `1` to enable software thumbnails on demand at most once per second. The simulation advances independently. See the client configuration after checkout in `integrated/trogon/docs/agent-lite.md`. Run `python3 -B plano-trogon/agent_check.py` to exercise both launch modes. The original [Linux host measurements](output/integration/AgentLite/README.md) use a small test world.
 
 ## Interactive preview
 

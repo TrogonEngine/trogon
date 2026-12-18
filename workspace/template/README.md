@@ -1,6 +1,6 @@
 # Trogon local integration
 
-This directory is a self-contained Go workspace for development. It uses local engine, Studio and SDK sources from the [integration plan](../plano-trogon/PROGRESS.md). The original checkouts stay separate. The selected commits, cached module versions, content hashes and patch hashes are in [selection.json](selection.json). It is a local candidate. The independently published dependency set still lacks the new graphics contracts, procedural tracing, delivery profile field and stationary collider fix.
+This directory is a self-contained Go workspace for development. It uses local engine, Studio and SDK sources from the [integration plan](../plano-trogon/PROGRESS.md). The original checkouts stay separate. The selected commits, cached module versions, content hashes and patch hashes are in [selection.json](selection.json). The standalone SDK pins its dependencies in [go.mod](trogon/go.mod). In this workspace, local modules take precedence.
 
 The pinned [text module](text/README.md#fonts) is included locally. Joined family emoji use an installed outline font such as Noto Emoji. Set `TROGON_EMOJI_FONT` to its path to choose a face explicitly.
 
@@ -13,7 +13,9 @@ bash trogon/tools/agent-lite.sh     # simulation and text, no graphics
 bash trogon/tools/agent-lite.sh 1   # allow one requested software draw per second
 ```
 
-Use one of the commands. A client can step the simulation and query the scene without drawing. Pass a rate from 1 to 5 for optional thumbnails up to 320×180.
+Use one of the commands. A client can step the simulation and query the scene without drawing. Pass a rate from 1 to 5 for optional thumbnails up to 320×180. If the server returns `busy`, wait for `retry_after_ms` before requesting the next frame. Throttled captures and pixel picks skip scene extraction and preserve the session’s pixel quota. Cached images still count against the pixel quota.
+
+Run `python3 -B ../plano-trogon/agent_check.py` from here to test both modes, including image dimensions and cleanup on exit.
 
 ## Run
 
