@@ -238,7 +238,7 @@ func agentPlugins(o Options, cfg agentHostConfig, src assets.Source) []core.Plug
 		return append(data, sceneSchema{})
 	}
 
-	rc := render.Config{Logger: o.Logger, AntiAliasing: o.AntiAliasing}
+	rc := render.Config{Logger: o.Logger, AntiAliasing: o.AntiAliasing, ResolutionScale: o.ResolutionScale, TargetBucket: o.TargetBucket}
 	view := scenerender.Config{Width: uint32(o.Width), Height: uint32(o.Height)}
 	if cfg.Lite {
 		// Keep one small offscreen target and let capture requests drive it.

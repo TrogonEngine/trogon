@@ -24,7 +24,10 @@ type Options struct {
 	// AntiAliasing selects the scene filter before prewarming. The zero
 	// value keeps the render module's original sampling for captures.
 	AntiAliasing render.AntiAliasing
-	VRAMBudget   uint64
+	// ResolutionScale controls scene shading independently of the PNG size.
+	// Zero uses the renderer default. Use 2 for four samples per output pixel.
+	ResolutionScale float32
+	VRAMBudget      uint64
 	// Build overrides the named scene, for project-specific content.
 	Build Scene
 	// WorldAssets enables the world plugins with these baked assets.
@@ -106,8 +109,12 @@ func RenderScene(o Options) (*Result, error) {
 			return nil, err
 		}
 	}
-	plugins := []core.Plugin{DevicePlugin(o), render.NewPlugin(render.Config{AntiAliasing: o.AntiAliasing, VRAMBudget: o.VRAMBudget, Logger: o.Logger, NoOcclusionCulling: o.NoOcclusion,
-		TargetBucket: o.TargetBucket, ShadowSize: o.ShadowSize})}
+	cfg := render.Config{
+		AntiAliasing: o.AntiAliasing, ResolutionScale: o.ResolutionScale,
+		VRAMBudget: o.VRAMBudget, Logger: o.Logger, NoOcclusionCulling: o.NoOcclusion,
+		TargetBucket: o.TargetBucket, ShadowSize: o.ShadowSize,
+	}
+	plugins := []core.Plugin{DevicePlugin(o), render.NewPlugin(cfg)}
 	if o.Scene == "world" || o.WorldAssets != nil {
 		more, err := WorldPlugins(o)
 		if err != nil {

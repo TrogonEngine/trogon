@@ -49,16 +49,26 @@ func (cmd Command) Run(args []string) error {
 	if cmd.AddFlags != nil {
 		prepare = cmd.AddFlags(fs)
 	}
-	// Projects that bind their own -aa control their own sampling policy.
+	// Leave each sampling flag to the project if it already registered it.
 	var aa render.AntiAliasing
 	if fs.Lookup("aa") == nil {
 		renderflags.AntiAliasing(fs, &aa)
+	}
+	var supersample bool
+	if fs.Lookup("supersample") == nil {
+		fs.BoolVar(&supersample, "supersample", false, "shade a 2x2 grid per output pixel for stills (four times the scene pixels)")
 	}
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	o := Options{VRAMBudget: uint64(*budget) << 20, Build: cmd.Scenes[*sceneName], Backend: gfx.Backend(*backend), Width: *width, Height: *height,
 		AntiAliasing: aa, Debug: *debug, Scene: *sceneName, Frames: *frames, NoOcclusion: *noOcc}
+	if supersample {
+		// A still has a fixed output size. Avoid rounding both doubled
+		// dimensions up to a resize bucket before allocating the targets.
+		o.ResolutionScale = 2
+		o.TargetBucket = 1
+	}
 	if prepare != nil {
 		if handled, err := prepare(&o); handled || err != nil {
 			return err

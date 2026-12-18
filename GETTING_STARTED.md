@@ -20,7 +20,15 @@ go run ./cmd/headless -backend software -out cubes.png
 go run ./cmd/window
 ```
 
-`-aa=auto`, `off`, `fxaa` or `msaa4x` sets the anti-aliasing of both. The window starts in Auto and headless captures in Off, so reference pictures stay the same. Software rendering has no MSAA. See the [render settings](https://github.com/TrogonEngine/render#anti-aliasing).
+For a detailed still on Vulkan, render at twice the requested width and height with 4× MSAA. The final PNG keeps the requested dimensions.
+
+```sh
+go run ./cmd/headless -scene room -backend vulkan -width 1280 -height 720 -supersample -aa msaa4x -out room.png
+```
+
+Headless `-supersample` shades four times as many pixels and needs more memory. Omit it for faster iteration.
+
+Both commands accept `-aa` with `auto`, `off`, `fxaa`, `msaa4x`, `spatial` or `quality`. Choose `spatial` to smooth edges after color grading. Choose `quality` to combine that filter with 4× MSAA where supported. The window defaults to `auto` and headless to `off`. The software backend has no MSAA. See the [render settings](https://trogonengine.github.io/docs/render/).
 
 To watch a character visit every landmark in a generated world, run the [terrain tour](cmd/internal/tour). The second command replays the same seed without a window and checks that changing the worker count or restoring a checkpoint preserves the final state.
 
