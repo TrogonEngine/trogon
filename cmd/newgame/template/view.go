@@ -78,6 +78,9 @@ func (v *view) Init(app *core.App) error {
 		*mesh.(*gfx.MeshInstance) = gfx.MeshInstance{Mesh: obj.Mesh.UUID(), Color: obj.Color}
 	}
 	for _, place := range v.game.Places {
+		if place.Hidden {
+			continue
+		}
 		color := mgl32.Vec4{0.75, 0.35, 1, 1}
 		if len(place.Actors) > 0 {
 			color = mgl32.Vec4{0.15, 0.9, 0.5, 1}

@@ -40,7 +40,7 @@ func main() {
 	menu := flag.Bool("mod-menu", false, "open the F1 mod menu on launch")
 	noMods := flag.Bool("no-mods", false, "ignore all mods for this launch")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "Usage: %s [flags] [mods [list|verify|install|enable|disable|order|reset|schema|records|conflicts|profile|fingerprint]]\n", os.Args[0])
+		fmt.Fprintf(os.Stderr, "Usage: %s [flags] [mods [list|verify|install|enable|disable|order|reset|schema|records|refs|conflicts|profile|fingerprint]]\n", os.Args[0])
 		flag.PrintDefaults()
 	}
 	flag.Parse()

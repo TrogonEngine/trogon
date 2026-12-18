@@ -61,6 +61,11 @@ func TestNewGame(t *testing.T) {
 		{[]string{"schema"}, `"location"`},
 		{[]string{"records", "courier:bell"}, `"x": 2`},
 		{[]string{"conflicts"}, `"winner": "longroad"`},
+		{[]string{"install", filepath.Join(dir, "examples", "crew")}, `"crew"`},
+		{[]string{"install", filepath.Join(dir, "examples", "watch")}, `"watch"`},
+		{[]string{"verify"}, "Enabled mods verified."},
+		{[]string{"refs", "watch:post"}, `"from": "crew:ada"`},
+		{[]string{"records", "crew:east"}, `"x": 2`},
 		{[]string{"profile", "use", "initial"}, `off  "courier"`},
 	} {
 		cmd := exec.Command(filepath.Join(dir, "mygame"), append([]string{"mods"}, step.args...)...)

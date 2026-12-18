@@ -1,0 +1,29 @@
+{
+  "records": [
+    {"kind":"location","id":"crew:west","extends":"courier:dock","fields":{"name":"West rail","z":0.48,"marker":false}},
+    {"kind":"location","id":"crew:east","extends":"courier:bell","fields":{"name":"East rail","z":-0.48,"marker":false}},
+    {"kind":"model","id":"crew:orange","extends":"@game:sphere","fields":{"red":1,"green":0.26,"blue":0.04}},
+    {"kind":"model","id":"crew:ivory","extends":"@game:sphere","fields":{"red":1,"green":0.94,"blue":0.73}},
+    {"kind":"npc","id":"crew:ada","fields":{
+      "name":"Ada","home":"crew:west","model":"crew:orange",
+      "greeting":"Keep the middle of the bridge clear.","thanks":"Safe crossing.",
+      "patrol":["crew:east"],"walk_speed":1.2,"walk_radius":0.19,"pause":0.4
+    }},
+    {"kind":"npc","id":"crew:rui","fields":{
+      "name":"Rui","home":"crew:east","model":"crew:ivory",
+      "greeting":"The bell starts my shift.","thanks":"Good work.",
+      "patrol":["crew:west"],"walk_speed":1.4,"walk_radius":0.19,"pause":0.75
+    }},
+    {"kind":"npc","id":"courier:iara","fields":{"dialogue":"crew:offer"}},
+    {"kind":"dialogue","id":"crew:offer","fields":{
+      "line":"Need a lantern for the crossing?","choices":["crew:trade","crew:leave"]
+    }},
+    {"kind":"choice","id":"crew:trade","fields":{
+      "text":"Trade a coin for a lantern.","completed":"courier:ring","take":"courier:coin",
+      "give":"crew:lantern","next":"crew:thanks","once":true
+    }},
+    {"kind":"choice","id":"crew:leave","fields":{"text":"Maybe later."}},
+    {"kind":"dialogue","id":"crew:thanks","fields":{"line":"Here you go. Ada can walk a little faster now."}},
+    {"kind":"item","id":"crew:lantern","fields":{"name":"Ferry lantern","value":10}}
+  ]
+}

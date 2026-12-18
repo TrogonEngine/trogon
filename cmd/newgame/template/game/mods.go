@@ -8,6 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/mods/actors"
 	"github.com/trogonengine/mods/manager"
 	"github.com/trogonengine/mods/placements"
 	"github.com/trogonengine/mods/quests"
@@ -25,7 +26,9 @@ func ModAPI() scripting.API {
 		"lit":   {ReadOnly: true},
 		"shift": {ReadOnly: true},
 	}
-	return scripting.API{"start": fields, "tick": fields, "beacon": fields, "visit": fields, "talk": fields, "quest": fields}
+	arrival := maps.Clone(fields)
+	arrival["stop"] = scripting.Field{ReadOnly: true}
+	return scripting.API{"start": fields, "tick": fields, "beacon": fields, "visit": fields, "talk": fields, "quest": fields, "arrive": arrival, "choice": fields}
 }
 
 func (*Game) OptionalAfter() []core.Capability { return []core.Capability{modruntime.CapMods} }
@@ -35,6 +38,7 @@ type modRules struct {
 	values  scripting.Values
 	warned  bool
 	journal *quests.Journal
+	patrols *actors.Simulation
 	session *manager.Session
 }
 
@@ -42,8 +46,11 @@ type modRules struct {
 func ModOptions(dir string) manager.Options {
 	schema := quests.Schema()
 	maps.Copy(schema, placements.Schema())
+	maps.Copy(schema["npc"], actors.Fields())
+	schema["npc"]["model"] = records.Field{Type: records.Ref, Target: "model", Optional: true}
+	schema["location"]["marker"] = records.Field{Type: records.Flag, Optional: true}
 	schema["player"] = records.Kind{"speed": {Type: records.Number, Min: 0.5, Max: 15}, "reach": {Type: records.Number, Min: 0.25, Max: 5}}
-	return manager.Options{Dir: dir, API: ModAPI(), Content: &records.Definition{
+	return manager.Options{Dir: dir, API: ModAPI(), ValidateContent: validateContent, Content: &records.Definition{
 		Schema: schema,
 		Base: []records.Record{
 			{ID: "@game:player", Kind: "player", Fields: map[string]any{"speed": speed, "reach": reach}},
@@ -51,7 +58,11 @@ func ModOptions(dir string) manager.Options {
 			{ID: "@game:cube", Kind: "model", Fields: map[string]any{"mesh": "0193a000-0000-7000-8000-000000000001"}},
 			{ID: "@game:sphere", Kind: "model", Fields: map[string]any{"mesh": "0193a000-0000-7000-8000-000000000002"}},
 		},
-	}, Actions: scripting.Actions{"give": {Target: "item", Min: 1, Max: 100, Whole: true}}}
+	}, Actions: scripting.Actions{
+		"give":       {Target: "item", Min: 1, Max: 100, Whole: true},
+		"hold":       {Target: "npc", Max: 1, Whole: true},
+		"walk_speed": {Target: "npc", Min: actors.MinSpeed, Max: actors.MaxSpeed},
+	}}
 }
 
 // Place links a world entity to a stable location ID. The host chooses its
@@ -60,6 +71,7 @@ type Place struct {
 	Entity   world.Entity
 	Location quests.Location
 	Actors   []quests.NPC
+	Hidden   bool
 	position mgl32.Vec3
 	inside   bool
 }
@@ -95,8 +107,14 @@ func (g *Game) initMods(app *core.App, store world.Store) error {
 			}
 			g.Objects = append(g.Objects, objects...)
 		}
+		if err := g.spawnWalkers(store, catalog); err != nil {
+			return err
+		}
 		residents := map[string][]quests.NPC{}
 		for _, npc := range j.NPCs() {
+			if _, moving := g.Patrols.Lookup(npc.ID); moving {
+				continue
+			}
 			residents[npc.Home] = append(residents[npc.Home], npc)
 		}
 		for _, location := range j.Locations() {
@@ -110,7 +128,8 @@ func (g *Game) initMods(app *core.App, store world.Store) error {
 			}
 			pos := mgl32.Vec3{float32(location.X), float32(location.Y), float32(location.Z)}
 			*t.(*world.Transform) = world.Transform{Position: pos, Rotation: mgl32.QuatIdent(), Scale: mgl32.Vec3{1, 1, 1}}
-			g.Places = append(g.Places, Place{Entity: e, Location: location, Actors: residents[location.ID], position: pos})
+			entry, _ := catalog.Get(location.ID)
+			g.Places = append(g.Places, Place{Entity: e, Location: location, Actors: residents[location.ID], position: pos, Hidden: entry.Fields["marker"] == false})
 		}
 	}
 	r.emit("start")
@@ -130,17 +149,21 @@ func (g *Game) visit(at mgl32.Vec3) {
 		g.Journal.Visit(p.Location.ID)
 		g.rules.emitAt("visit", p.Location.ID)
 		for _, npc := range p.Actors {
-			line, done, err := g.Journal.Talk(npc.ID)
-			if err != nil {
-				slog.Warn("quest", "err", err)
-			}
-			slog.Info("dialogue", "npc", npc.Name, "line", line)
-			g.rules.emitAt("talk", npc.ID)
-			for _, id := range done {
-				slog.Info("quest complete", "id", id)
-				g.rules.emitAt("quest", id)
-			}
+			g.talk(npc)
 		}
+	}
+}
+
+func (g *Game) talk(npc quests.NPC) {
+	line, done, err := g.Journal.Talk(npc.ID)
+	if err != nil {
+		slog.Warn("quest", "err", err)
+	}
+	slog.Info("dialogue", "npc", npc.Name, "line", line)
+	g.rules.emitAt("talk", npc.ID)
+	for _, id := range done {
+		slog.Info("quest complete", "id", id)
+		g.rules.emitAt("quest", id)
 	}
 }
 
@@ -161,8 +184,13 @@ func (r *modRules) emitAt(event, id string) {
 	}
 	requests, err := r.session.DispatchAt(event, id, r.values)
 	for _, req := range requests {
-		if req.Name == "give" && r.journal != nil {
+		switch req.Name {
+		case "give":
 			err = errors.Join(err, r.journal.Give(req.Target, int(req.Value)))
+		case "hold":
+			err = errors.Join(err, r.patrols.Hold(req.Target, req.Value != 0))
+		case "walk_speed":
+			err = errors.Join(err, r.patrols.SetSpeed(req.Target, req.Value))
 		}
 	}
 	if err != nil && !r.warned {

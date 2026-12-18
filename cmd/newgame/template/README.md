@@ -71,11 +71,11 @@ directory and restart. To uninstall, move the mod folder or pack out too.
   `assets.pak`. Use `mods install PATH` to copy and check a local mod.
   It refuses to overwrite an installed mod.
 
-The game exposes `start`, `tick`, `beacon`, `talk`, `visit` and `quest` in [game/mods.go](game/mods.go).
+The game exposes `start`, `tick`, `beacon`, `talk`, `visit`, `quest`, `arrive` and `choice` in [game/mods.go](game/mods.go).
 Scripts may set `speed` (0.5–15 metres per second) and `reach` (0.25–5 metres).
 Both persist for the session. Scripts may read `shift` (0 or 1), `lit`
 (the number of lit beacons) and `tick` (simulation tick). A handler can use
-numeric assignments, arithmetic and `if`/`else`. The host also exposes a bounded `give` action and `subject` for matching a record ID.
+numeric assignments, arithmetic and `if`/`else`. Use `:=` for block locals and pure numeric functions for shared calculations. The game exposes `give`, `hold` and `walk_speed` actions and `subject` for matching a record ID.
 
 ### Add a quest and patch it
 
@@ -111,3 +111,40 @@ including an out-of-order installation and a mid-quest save. Use
 The journal includes inventory, objectives, private script variables and
 a content fingerprint. The game saves player position, world state and
 event outputs separately. The starter does not automatically save a game.
+
+### Add a moving crew
+
+With Courier installed, run the following commands. Long Road is optional.
+
+```sh
+./mygame mods install examples/crew
+./mygame mods install examples/watch
+./mygame mods verify
+./mygame mods refs watch:post
+./mygame mods records crew:ada
+./mygame
+```
+
+[Ada and Rui](examples/crew/records.json) share the bridge. Ada walks in
+orange. Rui waits in ivory at the bell until you reach it. The [script](examples/crew/game.tmod)
+starts his shift and counts Ada's crossings. [Bridge Watch](examples/watch/records.json)
+adds an inspection stop to Ada's return trip without replacing the first
+leg. Disable Watch and restart to compare the routes.
+
+In the starter an NPC's optional `model` selects a mesh and tint. Leave it
+out for a sphere. Use `marker:false` to hide a location's cube.
+Patrol locations must be on the starter navigation plane at Y = 0. Replace
+the open grid in [patrol.go](game/patrol.go) with your own obstacle map.
+The simulation creates an entity for each moving NPC and checks distance
+before triggering a conversation.
+
+To offer the lantern trade from your own UI, read
+`g.Journal.Dialogue("courier:iara")`. Show the available choices. On the
+simulation thread pass the selected ID to `g.Choose("courier:iara", choiceID)`.
+After the quest, the trade spends a coin, grants a lantern and changes Ada's
+walking speed. [TestCrew](game/patrol_test.go) runs the exchange headlessly.
+
+Use `g.SaveMods()` and `g.RestoreMods(data)` between ticks to save patrols,
+conversations, inventory, script variables, quests, speed and reach together.
+Save the base world and clock separately. Restore the player and beacon
+state before restoring the mod chunk. The demo keeps progress in memory.

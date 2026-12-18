@@ -1,0 +1,31 @@
+var crossings = 0
+var shiftStarted = 0
+
+func pace(base, boost number) number {
+    next := base + boost
+    return clamp(next, 0.5, 3)
+}
+
+func start() {
+    hold("crew:rui", 1)
+}
+
+func visit() {
+    if subject("courier:bell") && !shiftStarted {
+        shiftStarted = 1
+        hold("crew:rui", 0)
+        walk_speed("crew:rui", pace(1.4, 0.4))
+    }
+}
+
+func arrive() {
+    if subject("crew:ada") && stop == 0 {
+        crossings = crossings + 1
+    }
+}
+
+func choice() {
+    if subject("crew:trade") {
+        walk_speed("crew:ada", pace(1.2, 0.8))
+    }
+}

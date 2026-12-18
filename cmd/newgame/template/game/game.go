@@ -13,6 +13,7 @@ import (
 	"github.com/trogonengine/core/contracts/physics"
 	"github.com/trogonengine/core/contracts/platform"
 	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/mods/actors"
 	"github.com/trogonengine/mods/placements"
 	"github.com/trogonengine/mods/quests"
 	"github.com/trogonengine/trogon/cmd/newgame/template/scenes"
@@ -36,6 +37,8 @@ type Game struct {
 	Lit     []bool // by beacon
 	rules   modRules
 	Journal *quests.Journal
+	Patrols *actors.Simulation
+	Walkers []Walker
 	Places  []Place
 	Objects []placements.Object
 }
@@ -110,6 +113,10 @@ func (g *Game) Init(app *core.App) error {
 		h.Float64(g.rules.values["reach"])
 		if g.Journal != nil {
 			g.Journal.HashState(h)
+			g.Patrols.HashState(h)
+			for _, a := range g.Walkers {
+				h.Bool(a.inside)
+			}
 			for _, p := range g.Places {
 				h.Bool(p.inside)
 			}
@@ -144,6 +151,7 @@ func (g *Game) tick(ctx *core.SystemCtx, w *core.World, store world.Store) {
 	}
 	at := player.Position
 	g.visit(at)
+	g.walkNPCs(at, 1/float64(ctx.Time().TickRate), transforms)
 	for i, e := range g.Beacons {
 		if !g.Lit[i] && at.Sub(transforms.Get(e).Position).Len() < float32(g.rules.values["reach"]) {
 			g.Lit[i] = true
