@@ -148,44 +148,42 @@ func (w *Window) MoveSharing(ctx context.Context, cells []procedural.Cell, worke
 		}
 		todo = append(todo, c)
 	}
-	if len(todo) > 0 {
-		slices.SortFunc(todo, compareCells)
-		todo = slices.Compact(todo)
-		needed := todo
-		if source != nil {
-			needed = nil
-			for _, c := range todo {
-				if source.held[c].Patch == nil || source.dirty[c] || !slices.Equal(w.stamps[c], source.stamps[c]) {
-					needed = append(needed, c)
-				}
-			}
-			reused = len(todo) - len(needed)
-		}
-		var made []*Patch
-		if len(needed) > 0 {
-			var err error
-			made, err = w.generate(ctx, needed, workers)
-			if err != nil {
-				return nil, 0, err
+	slices.SortFunc(todo, compareCells)
+	todo = slices.Compact(todo)
+	needed := todo
+	if source != nil {
+		needed = nil
+		for _, c := range todo {
+			if source.held[c].Patch == nil || source.dirty[c] || !slices.Equal(w.stamps[c], source.stamps[c]) {
+				needed = append(needed, c)
 			}
 		}
-		if err := ctx.Err(); err != nil {
+		reused = len(todo) - len(needed)
+	}
+	var made []*Patch
+	if len(needed) > 0 {
+		var err error
+		made, err = w.generate(ctx, needed, workers)
+		if err != nil {
 			return nil, 0, err
 		}
-		i := 0
-		for _, c := range todo {
-			var p *Patch
-			if i < len(needed) && c == needed[i] {
-				p = made[i]
-				i++
-			} else {
-				p = source.held[c].Patch
-			}
-			w.held[c] = heldPatch{p, w.epoch}
-			delete(w.dirty, c)
-		}
-		kept += len(todo)
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, 0, err
+	}
+	i := 0
+	for _, c := range todo {
+		var p *Patch
+		if i < len(needed) && c == needed[i] {
+			p = made[i]
+			i++
+		} else {
+			p = source.held[c].Patch
+		}
+		w.held[c] = heldPatch{p, w.epoch}
+		delete(w.dirty, c)
+	}
+	kept += len(todo)
 	if len(w.held) != kept {
 		for c, p := range w.held {
 			if p.epoch != w.epoch {

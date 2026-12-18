@@ -132,8 +132,10 @@ func (t *Terrain) Roads(c RoadConfig) (*Roads, error) {
 		return nil, fmt.Errorf("region must hold 1..%d cells", maxRoadCells)
 	case c.PatchSize < 2 || c.PatchSize > 128 || c.PatchSize&(c.PatchSize-1) != 0:
 		return nil, fmt.Errorf("patch size %d is not a power of two from 2 to 128", c.PatchSize)
-	case c.Landmarks < 0 || c.Landmarks+len(c.Authored) < 1:
+	case c.Landmarks < 0 || c.Landmarks == 0 && len(c.Authored) == 0:
 		return nil, fmt.Errorf("expected at least one required landmark")
+	case int64(c.Landmarks) >= w*d:
+		return nil, fmt.Errorf("%d cells cannot fit the hub and %d generated landmarks", w*d, c.Landmarks)
 	case c.Spacing < 1 || c.PropSpacing < 0 || c.ClearM < 0:
 		return nil, fmt.Errorf("expected a positive spacing and no negative prop spacing or clearance")
 	case c.Character.StepCM <= 0 || c.Character.WadeCM < 0 || c.RiseCM <= 0 || c.GradeCM <= 0 || c.ShoulderCM <= 0:

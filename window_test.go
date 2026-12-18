@@ -216,6 +216,9 @@ func TestWindowErrors(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
+	if _, err := w.Move(ctx, nil, 1); !errors.Is(err, context.Canceled) {
+		t.Errorf("a cancelled eviction gives %v", err)
+	}
 	for _, workers := range []int{1, 4} {
 		if _, err := w.Move(ctx, square(procedural.Cell{X: 9}, 1), workers); !errors.Is(err, context.Canceled) {
 			t.Errorf("a cancelled move gives %v", err)

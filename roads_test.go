@@ -306,6 +306,11 @@ func TestRoadConfigRejected(t *testing.T) {
 	if _, err := tr.Roads(huge); err == nil {
 		t.Error("accepted region exceeding the road cell limit")
 	}
+	huge = DefaultRoadConfig()
+	huge.Landmarks = math.MaxInt
+	if _, err := tr.Roads(huge); err == nil {
+		t.Error("accepted more generated landmarks than cells")
+	}
 	for name, edit := range map[string]func(*RoadConfig){
 		"empty region":       func(c *RoadConfig) { c.Region = procedural.Region{} },
 		"no landmarks":       func(c *RoadConfig) { c.Landmarks = 0 },
