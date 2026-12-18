@@ -15,19 +15,27 @@ import (
 	"github.com/trogonengine/render/testscene"
 )
 
-// WorldPlugins returns the plugins the world scene adds to the App: the
-// world store, an asset registry serving the test scene's meshes, and the
-// scene renderer that extracts the world into frame packets.
-func WorldPlugins(o Options) ([]core.Plugin, error) {
+func memorySource(meshes [][]byte) (assets.Source, error) {
 	src := assets.NewMemSource()
-	meshes := o.WorldAssets
-	if meshes == nil {
-		meshes = testscene.Assets()
-	}
 	for _, b := range meshes {
 		if err := src.Put(b); err != nil {
 			return nil, err
 		}
+	}
+	return src, nil
+}
+
+// WorldPlugins returns the plugins the world scene adds to the App: the
+// world store, an asset registry serving the test scene's meshes, and the
+// scene renderer that extracts the world into frame packets.
+func WorldPlugins(o Options) ([]core.Plugin, error) {
+	meshes := o.WorldAssets
+	if meshes == nil {
+		meshes = testscene.Assets()
+	}
+	src, err := memorySource(meshes)
+	if err != nil {
+		return nil, err
 	}
 	return []core.Plugin{
 		worldplugin.New(),
