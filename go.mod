@@ -15,6 +15,7 @@ require (
 	github.com/trogonengine/editor v0.1.0-alpha.8.0.20261218141433-12502203bde9
 	github.com/trogonengine/effects v0.1.0-alpha.1
 	github.com/trogonengine/mixer v0.1.0-alpha.5
+	github.com/trogonengine/mods v0.0.0-20261218195027-a2f5d4f8fe70
 	github.com/trogonengine/navigation v0.1.0-alpha.3.0.20261218140422-0bdbe2a664c3
 	github.com/trogonengine/physics v0.1.0-alpha.5.0.20261218140426-45c489469366
 	github.com/trogonengine/playtest v0.1.0-alpha.4.0.20261218140422-70bf7a554013
@@ -43,7 +44,6 @@ require (
 	github.com/trogonengine/canvas v0.1.0-alpha.1.0.20261215163708-199d1b9a6aa6 // indirect
 	github.com/trogonengine/goffi v0.6.9-0.20261216030932-c763cf27edd2 // indirect
 	github.com/trogonengine/gpu v0.0.0-20261218172507-69771376c279 // indirect
-	github.com/trogonengine/mods v0.0.0-20261218195027-a2f5d4f8fe70 // indirect
 	github.com/trogonengine/platform v0.56.1-0.20261216115945-fbe4ac4a9646 // indirect
 	github.com/trogonengine/shader v0.22.9-0.20261216184844-826964a28c62 // indirect
 	github.com/trogonengine/ui v0.0.0-20261217074126-28d173433c3e // indirect

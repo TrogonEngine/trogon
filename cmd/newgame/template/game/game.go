@@ -32,6 +32,7 @@ type Game struct {
 	Player  world.Entity
 	Beacons []world.Entity
 	Lit     []bool // by beacon
+	rules   modRules
 }
 
 func (*Game) ID() string                  { return "game" }
@@ -95,8 +96,11 @@ func (g *Game) Init(app *core.App) error {
 		return errors.New("the level needs an entity named Player and one whose name starts with Beacon")
 	}
 	g.World, g.Lit = w, make([]bool, len(g.Beacons))
+	g.rules.init(app)
 	// What the rules remember outside the world belongs in its hash too.
 	return w.AddStateHashSource("game.lit", func(h *core.StateHasher) {
+		h.Float64(g.rules.values["speed"])
+		h.Float64(g.rules.values["reach"])
 		for _, lit := range g.Lit {
 			h.Bool(lit)
 		}
@@ -118,16 +122,19 @@ func (g *Game) tick(ctx *core.SystemCtx, w *core.World, store world.Store) {
 		}
 		return v
 	}
+	g.rules.tick(ctx.Time().Tick, in.Down(core.DeviceKeyboard, platform.KeyLeftShift))
 	transforms := world.Write[world.Transform](ctx, store)
 	player := transforms.Get(g.Player)
 	step := mgl32.Vec3{axis(platform.KeyA, platform.KeyD), 0, axis(platform.KeyW, platform.KeyS)}
 	if step.Len() > 0 {
-		player.Position = player.Position.Add(step.Normalize().Mul(speed / float32(ctx.Time().TickRate)))
+		player.Position = player.Position.Add(step.Normalize().Mul(float32(g.rules.values["speed"]) / float32(ctx.Time().TickRate)))
 	}
 	at := player.Position
 	for i, e := range g.Beacons {
-		if at.Sub(transforms.Get(e).Position).Len() < reach {
+		if !g.Lit[i] && at.Sub(transforms.Get(e).Position).Len() < float32(g.rules.values["reach"]) {
 			g.Lit[i] = true
+			g.rules.values["lit"]++
+			g.rules.emit("beacon")
 		}
 	}
 }

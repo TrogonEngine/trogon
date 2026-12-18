@@ -1,0 +1,15 @@
+func start() {
+    reach = 1.25
+}
+
+func tick() {
+    if shift {
+        speed = 9
+    } else {
+        speed = 4
+    }
+}
+
+func beacon() {
+    reach = reach + 0.25
+}

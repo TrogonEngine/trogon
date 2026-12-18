@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"log/slog"
 	"os"
 	"runtime"
@@ -13,6 +14,9 @@ import (
 	"github.com/trogonengine/assets"
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/world"
+	"github.com/trogonengine/mods/manager"
+	modmenu "github.com/trogonengine/mods/menu"
+	modruntime "github.com/trogonengine/mods/runtime"
 	"github.com/trogonengine/physics"
 	"github.com/trogonengine/render"
 	"github.com/trogonengine/render/scenerender"
@@ -26,15 +30,34 @@ func init() { runtime.LockOSThread() } // the window belongs to the main thread
 
 func main() {
 	seconds := flag.Float64("seconds", 0, "quit after this many seconds (0: run until closed)")
+	dir := flag.String("mods-dir", "", "mod folder (default: mods beside the executable)")
+	menu := flag.Bool("mod-menu", false, "open the F1 mod menu on launch")
+	noMods := flag.Bool("no-mods", false, "ignore all mods for this launch")
+	flag.Usage = func() {
+		fmt.Fprintf(os.Stderr, "Usage: %s [flags] [mods [list|verify|install|enable|disable|order|reset]]\n", os.Args[0])
+		flag.PrintDefaults()
+	}
 	flag.Parse()
-	if err := run(time.Duration(*seconds * float64(time.Second))); err != nil {
+	if flag.NArg() > 0 {
+		if flag.Arg(0) != "mods" || *noMods {
+			flag.Usage()
+			os.Exit(2)
+		}
+		options := manager.Options{OpenPack: assets.OpenModPack, Dir: *dir, API: game.ModAPI()}
+		if err := options.Command(os.Stdout, flag.Args()[1:]...); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if err := run(time.Duration(*seconds*float64(time.Second)), *dir, *noMods, *menu); err != nil {
 		slog.Error("the game stopped", "error", err)
 		_ = window.ShowError("My game", err.Error())
 		os.Exit(1)
 	}
 }
 
-func run(limit time.Duration) error {
+func run(limit time.Duration, dir string, noMods, showMenu bool) error {
 	meshes := assets.NewMemSource()
 	for _, b := range testscene.Assets() {
 		if err := meshes.Put(b); err != nil {
@@ -42,13 +65,24 @@ func run(limit time.Duration) error {
 		}
 	}
 	g := &game.Game{}
-	win := window.New(window.Config{Title: "My game", Width: 1280, Height: 720})
-	app := core.NewApp(
+	title := "My game"
+	if !noMods {
+		title += "   |   F1  Mods"
+	}
+	win := window.New(window.Config{Title: title, Width: 1280, Height: 720})
+	plugins := []core.Plugin{
 		win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{}),
-		world.New(), assets.NewPlugin(assets.Config{Source: meshes}),
+		world.New(), assets.NewPlugin(assets.Config{Source: meshes, DisableMods: noMods}),
 		physics.New(), scenerender.New(scenerender.Config{Surface: true, World: game.WorldName}),
 		g, &view{game: g},
-	)
+	}
+	if !noMods {
+		options := manager.Options{OpenPack: assets.OpenModPack, Dir: dir, API: game.ModAPI()}
+		menu := modmenu.New(win, options)
+		menu.Visible = showMenu
+		plugins = append(plugins, modruntime.NewPlugin(options), menu)
+	}
+	app := core.NewApp(plugins...)
 	if limit > 0 {
 		time.AfterFunc(limit, app.RequestQuit)
 	}

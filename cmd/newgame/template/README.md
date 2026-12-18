@@ -20,3 +20,59 @@ On a fresh checkout without the workspace, run `GOWORK=off go mod tidy` to
 resolve the published SDK and its checksums, then `GOWORK=off go test ./...`.
 A local SDK may contain features the published version lacks. Review changes
 to `go.mod` and `go.sum` before committing them.
+
+## Mods
+
+The game can ship as one executable. It reads an optional `mods/` folder
+beside it. Until the SDK, assets and mods releases include these APIs, build with
+the local integrated workspace. On Linux, try both examples with these commands.
+
+```sh
+go build -o mygame .
+go run ./cmd/cubeplayer
+./mygame mods install examples/quickstep
+./mygame mods verify
+./mygame -mod-menu
+```
+
+On Windows build `mygame.exe` and use `.\mygame.exe` in PowerShell.
+For `go run .`, pass `-mods-dir ./mods` since Go runs a temporary binary.
+A writable custom directory also works when the executable folder is read-only.
+
+**F1** opens and closes the manager. Click a row and its action or use
+Up/Down, Enter to enable or disable, Page Up/Page Down to change priority,
+R to refresh, and Esc to close. The numbers show the resolved order for
+the next launch. Changes save to `mods/loadout.json`. Restart to apply them.
+Exit before replacing installed files.
+
+The same controls are available from a terminal.
+
+```sh
+./mygame mods list
+./mygame mods disable quickstep
+./mygame mods enable quickstep
+./mygame mods order cubeplayer quickstep
+./mygame mods reset
+./mygame -no-mods
+```
+
+`reset` clears saved choices. `-no-mods` bypasses discovery and the menu
+for this launch. If the saved JSON is damaged, move it out of the mods
+directory and restart. To uninstall, move the mod folder or pack out too.
+
+### Make a mod
+
+- [Cube Player](cmd/cubeplayer/main.go) replaces the sphere mesh under the
+  player’s original GUID. Its file is `mods/cubeplayer.pak`. Direct reads
+  such as the embedded level bypass the asset registry.
+- [Quickstep](examples/quickstep/game.tmod) adds a Left Shift sprint and
+  increases reach at each beacon. Copy the example folder, give it a new
+  ID in `mod.json`, then edit `game.tmod`. A folder can also contain
+  `assets.pak`. Use `mods install PATH` to copy and check a local mod.
+  It refuses to overwrite an installed mod.
+
+The game exposes `start`, `tick` and `beacon` in [game/mods.go](game/mods.go).
+Scripts may set `speed` (0.5–15 metres per second) and `reach` (0.25–5 metres).
+Both persist for the session. Scripts may read `shift` (0 or 1), `lit`
+(the number of lit beacons) and `tick` (simulation tick). A handler can use
+numeric assignments, arithmetic and `if`/`else`. Calls and loops are unavailable.

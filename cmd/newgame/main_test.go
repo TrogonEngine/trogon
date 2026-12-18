@@ -24,6 +24,7 @@ func TestNewGame(t *testing.T) {
 	}
 	for _, args := range [][]string{
 		{"vet", "./..."}, {"test", "-count=1", "./..."}, {"build", "-trimpath", "-o", "mygame", "."},
+		{"run", "./cmd/cubeplayer"},
 	} {
 		cmd := exec.Command("go", args...)
 		cmd.Dir = dir
@@ -39,6 +40,26 @@ func TestNewGame(t *testing.T) {
 	}
 	if info, err := os.Stat(filepath.Join(dir, "mygame")); err != nil || info.Mode()&0o111 == 0 {
 		t.Fatal("no program", err)
+	}
+	// Exercise the real pack adapter and the script runtime from outside
+	// the game directory. Each invocation reloads the saved preferences.
+	for _, step := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"install", filepath.Join(dir, "examples", "quickstep")}, `"quickstep"`},
+		{[]string{"verify"}, "Enabled mods verified."},
+		{[]string{"order", "quickstep", "cubeplayer"}, `1  "quickstep"`},
+		{[]string{"disable", "quickstep"}, `off  "quickstep"`},
+		{[]string{"list"}, `1  "cubeplayer"`},
+		{[]string{"enable", "quickstep"}, `1  "quickstep"`},
+		{[]string{"list"}, `2  "cubeplayer"`},
+	} {
+		cmd := exec.Command(filepath.Join(dir, "mygame"), append([]string{"mods"}, step.args...)...)
+		cmd.Dir = t.TempDir()
+		if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), step.want) {
+			t.Fatalf("mods %v: expected %q, got %v\n%s", step.args, step.want, err, out)
+		}
 	}
 	if err := filepath.WalkDir(dir, func(file string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(file) != ".go" {
