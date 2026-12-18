@@ -27,6 +27,7 @@ Press **F5** to play Pine Crossing. **Space** pauses the courier. Click a new de
 `checkout.py` exports the 17 [pinned Git commits](modules.json) into a fresh `integrated/` directory. It checks the engine and Waterworks source hashes before installing the directory. Running it again verifies the existing checkout and preserves local edits. The Go toolchain may need to download other dependencies on first use.
 
 ```sh
+python3 -B -m unittest discover -s plano-trogon -p 'test_*.py'
 python3 -B plano-trogon/agent_check.py
 python3 -B plano-trogon/expedition_check.py /tmp/courier.json
 cd integrated
