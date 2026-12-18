@@ -37,8 +37,7 @@ type Live struct {
 	restore   uint32
 	calls     sync.RWMutex
 	active    *instance
-	cancel    context.CancelFunc
-	done      chan struct{}
+	tasks     *core.TaskGroup
 	mu        sync.Mutex
 	status    LiveStatus
 	revision  uint64
@@ -86,7 +85,7 @@ func NewLive(cfg Config, source string, restore uint32) (*Live, error) {
 		cfg: p.cfg, source: source, restore: restore,
 		active:  &instance{Process: p},
 		status:  LiveStatus{MaxResidentBytes: cfg.MaxResidentBytes, MaxMemoryBytes: cfg.MaxMemoryBytes},
-		changed: make(chan struct{}, 1), done: make(chan struct{}),
+		changed: make(chan struct{}, 1),
 	}, nil
 }
 
@@ -97,14 +96,15 @@ func (l *Live) Provides() []core.Capability { return []core.Capability{core.Capa
 func (l *Live) Init(app *core.App) error {
 	l.calls.Lock()
 	defer l.calls.Unlock()
-	if l.cancel != nil {
+	if l.tasks != nil {
 		return errors.New("plugin: live service already initialized")
 	}
 	if err := l.active.Init(app); err != nil {
 		return err
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	l.cancel = cancel
+	// Live also supports standalone workers. Own both tasks so Shutdown
+	// always joins the builder and watcher before closing the active child.
+	tasks := core.NewTaskGroup(context.Background(), l.ID(), func(err *core.TaskError) { l.problem(err) })
 	watcher := assets.NewWatcher(l.source, assets.WatchConfig{Quiet: 80 * time.Millisecond}, func(_ context.Context, paths []string) {
 		for _, path := range paths {
 			if liveSource(path) {
@@ -114,21 +114,23 @@ func (l *Live) Init(app *core.App) error {
 		}
 	})
 	watchDone := make(chan struct{})
-	go func() {
+	if err := tasks.Go("watch", func(ctx context.Context) error {
 		defer close(watchDone)
-		if err := watcher.Run(ctx); err != nil {
-			l.problem(err)
-		}
-	}()
+		return watcher.Run(ctx)
+	}); err != nil {
+		return errors.Join(err, tasks.Shutdown(0), l.active.close())
+	}
 	select {
 	case <-watcher.Ready():
 	case <-watchDone:
 	}
-	go func() {
-		defer close(l.done)
+	if err := tasks.Go("build", func(ctx context.Context) error {
 		l.buildLoop(ctx)
-		<-watchDone
-	}()
+		return nil
+	}); err != nil {
+		return errors.Join(err, tasks.Shutdown(0), l.active.close())
+	}
+	l.tasks = tasks
 	return nil
 }
 
@@ -292,12 +294,10 @@ func (l *Live) ApplyChecked(ctx context.Context, request []byte, validate func([
 func (l *Live) Shutdown(*core.App) error {
 	l.calls.Lock()
 	defer l.calls.Unlock()
-	if l.cancel == nil {
+	if l.tasks == nil {
 		return nil
 	}
-	l.cancel()
-	<-l.done
-	return l.active.close()
+	return errors.Join(l.tasks.Shutdown(0), l.active.close())
 }
 
 func (l *Live) buildLoop(ctx context.Context) {

@@ -1,14 +1,15 @@
 package plugin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"strconv"
 	"sync"
 	"time"
 
+	"github.com/trogonengine/core"
 	"github.com/trogonengine/trogon/internal/procmem"
 )
 
@@ -34,13 +35,13 @@ func (p *Process) Memory() (MemoryUsage, bool) {
 // The exchange gate can be held by blocked I/O. Sample and interrupt the
 // child independently. Only the gate owner may reap it and release the watch.
 type residentWatch struct {
-	mu         sync.Mutex
-	usage      MemoryUsage
-	sampled    bool
-	failure    error
-	status     *os.File
-	buf        []byte
-	stop, done chan struct{}
+	mu      sync.Mutex
+	usage   MemoryUsage
+	sampled bool
+	failure error
+	status  *os.File
+	buf     []byte
+	tasks   *core.TaskGroup
 }
 
 func (p *Process) watchResident() error {
@@ -54,38 +55,32 @@ func (p *Process) watchResident() error {
 		return err
 	}
 	w.status, w.buf = f, make([]byte, 4096)
-	w.stop, w.done = make(chan struct{}), make(chan struct{})
-	go func() {
+	w.tasks = core.NewTaskGroup(context.Background(), p.ID(), nil)
+	return w.tasks.Go("resident", func(ctx context.Context) error {
 		tick := time.NewTicker(25 * time.Millisecond)
 		defer tick.Stop()
 		for {
 			select {
-			case <-w.stop:
-				close(w.done)
-				return
+			case <-ctx.Done():
+				return nil
 			case <-tick.C:
 				if p.sampleResident() != nil {
 					// Unblock a pending handshake or call even when the peer is hung.
 					cmd.Process.Kill()
 					in.Close()
 					out.Close()
-					// The gate holder may already be waiting for this monitor to stop.
-					close(w.done)
-					p.reapIdle(cmd)
-					return
+					// A busy gate owner may already be joining this task.
+					select {
+					case <-ctx.Done():
+					case p.gate <- struct{}{}:
+						defer func() { <-p.gate }()
+						p.finishReap(cmd.Wait())
+					}
+					return nil
 				}
 			}
 		}
-	}()
-	return nil
-}
-
-func (p *Process) reapIdle(cmd *exec.Cmd) {
-	p.gate <- struct{}{}
-	defer func() { <-p.gate }()
-	if p.cmd == cmd {
-		p.reap()
-	}
+	})
 }
 
 func (p *Process) sampleResident() error {
@@ -111,7 +106,13 @@ func (p *Process) sampleResident() error {
 // A caller can observe a final memory sample and request a restart before
 // the idle reaper acquires the gate. Finish that failed child here.
 func (p *Process) reapFailedWatch() {
-	if p.cmd == nil || p.memory.status == nil {
+	if p.cmd == nil {
+		// An idle monitor can reap its own child but cannot join itself.
+		// Finish the group here before a restart or shutdown.
+		p.memory.stopMonitor()
+		return
+	}
+	if p.memory.status == nil {
 		return
 	}
 	p.memory.mu.Lock()
@@ -123,16 +124,30 @@ func (p *Process) reapFailedWatch() {
 	}
 }
 
-// reap runs under the exchange gate. The monitor signals done before
-// attempting to take the gate and never touches this watch afterwards.
+func (w *residentWatch) stopMonitor() error {
+	if w.tasks == nil {
+		return nil
+	}
+	err := w.tasks.Shutdown(0)
+	w.tasks = nil
+	return err
+}
+
+// Hold the exchange gate through Wait and join the monitor before releasing
+// its status file. A failing monitor can still interrupt a blocked child.
 func (p *Process) reap() error {
 	err := p.cmd.Wait()
+	if fault := p.memory.stopMonitor(); fault != nil {
+		err = errors.Join(err, fault)
+	}
+	return p.finishReap(err)
+}
+
+func (p *Process) finishReap(err error) error {
 	p.cmd = nil
 	p.pid.Store(0)
 	w := &p.memory
 	if w.status != nil {
-		close(w.stop)
-		<-w.done
 		w.status.Close()
 		w.status = nil
 		if errors.Is(w.failure, ErrMemoryLimit) {
