@@ -95,6 +95,7 @@ type Town struct {
 	projection *projection
 	itemsDirty bool
 	objects    objectIndex
+	walks      *walkCache
 }
 
 // New binds a generated network, or nil when all features are off.
@@ -563,5 +564,6 @@ func (t *Town) Restore(blob []byte) error {
 		next.objectHash()
 	}
 	t.data, t.objects = next.data, next.objects
+	t.walks = nil
 	return nil
 }

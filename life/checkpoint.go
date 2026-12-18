@@ -105,6 +105,7 @@ func (t *Town) checkpoint() (func() error, error) {
 		next := d.copyActors()
 		next.Objects = t.data.Objects
 		t.data = next
+		t.walks = nil
 		t.region, t.indoorRegion = region, indoor
 		// The world store is restored from the same boundary. Validate
 		// its roots on the next tick and resume precisely the saved queue.

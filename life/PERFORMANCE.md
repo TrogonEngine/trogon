@@ -55,3 +55,11 @@ CGO_ENABLED=0 go test -run '^$' -bench '^Benchmark(ObjectScale|DenseObjects|Reve
 ```
 
 The benchmark source is in [scale_test.go](scale_test.go). The command measures the current checkout. Use the same settings for future comparisons. Startup and warm-up are outside the timed loops except for the explicit campaign construction benchmark.
+
+## Shared resident paths
+
+A town keeps up to 128 recent internal walks. Paths with capacity above 256 cells bypass the cache. The retained cell arrays account for at most 256 KiB per active town, plus map and key storage. Residents and snapshots can still hold their own live route suffixes. The first path lookup creates the cache. Item-only campaigns never need it.
+
+The key includes the starting and destination cells and any roaming home and radius. A road closure, reopening, checkpoint rewind or campaign restore discards previous results, including unreachable paths. Public Route calls always return independent slices.
+
+The Pineford benchmarks exercise one day of shared work shifts and one minute of independent roaming for 100 and 1,000 residents. Run them in the integrated village workspace with `go test -tags nullbackend -run '^$' -bench 'Benchmark(Day|RoamingMinute)' -benchtime=5x -benchmem`. These measure simulation work only. They exclude rendering and world loading.

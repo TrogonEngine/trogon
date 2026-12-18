@@ -99,7 +99,7 @@ func (t *Town) assignStations(roadsChanged bool) {
 			continue
 		}
 		if roadsChanged && b.Until != 0 {
-			path := t.Route(p.At, b.Slot)
+			path := t.residentPath(p.At, b.Slot)
 			if t.RoadBlocked(b.Slot) || len(path) == 0 {
 				*b = Booking{Station: id, Since: now}
 			} else if p.At != b.Slot {
@@ -124,7 +124,7 @@ func (t *Town) assignStations(roadsChanged bool) {
 			if used[c] || t.RoadBlocked(c) {
 				continue
 			}
-			path := t.Route(p.At, c)
+			path := t.residentPath(p.At, c)
 			if len(path) > 0 && (best == nil || len(path) < len(best)) {
 				best = path
 			}
@@ -162,7 +162,7 @@ func (t *Town) advanceStations(end uint64) {
 				// Leave the previous user's spot clear between turns.
 				home, _ := t.net.Landmark(p.Home)
 				if p.At != home.Cell && len(p.route) == 0 && !p.stuck {
-					path := t.Route(p.At, home.Cell)
+					path := t.residentPath(p.At, home.Cell)
 					if len(path) > 1 {
 						p.route = path[1:]
 					} else {
@@ -213,7 +213,7 @@ func (t *Town) restoreBookings() error {
 		if used[b.Slot] || !slices.Contains(s.Slots, b.Slot) || t.RoadBlocked(b.Slot) || b.Until <= now {
 			return errors.New("life: invalid station claim")
 		}
-		path := t.Route(p.At, b.Slot)
+		path := t.residentPath(p.At, b.Slot)
 		if len(path) == 0 {
 			return errors.New("life: unreachable station")
 		}
