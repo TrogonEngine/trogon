@@ -8,6 +8,10 @@ Trogon is a game engine in Go for 3D and 2D, built without a C compiler. Edit a 
 
 This repository is the SDK. It pins a tested set of modules and holds the integration tests and command-line tools. Trogon is before 1.0: a release can change an API or a file format in place.
 
+## Run a headless agent
+
+Use the [lightweight MCP launcher](docs/agent-lite.md) in the integrated workspace. Start without graphics or request software thumbnails at one to five frames per second. The simulation advances only by the requested ticks.
+
 ## Run a demo
 
 With Go 1.27.1, render a frame on the CPU or open a desktop window.
