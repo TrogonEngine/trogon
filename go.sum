@@ -40,8 +40,8 @@ github.com/trogonengine/characters v0.1.0-alpha.4.0.20261216143247-2fbe2d60a590 
 github.com/trogonengine/characters v0.1.0-alpha.4.0.20261216143247-2fbe2d60a590/go.mod h1:NhZCxJmEU5WQvHGcBZN+0qaSwpd5WUoYAejGhwzUwYc=
 github.com/trogonengine/core v0.1.0-alpha.4.0.20261216131011-13a8b1a1b047 h1:Dh85LvB/aW/Vjkf/xMC/aKf2D+AIjATH1IUCBTFnJr4=
 github.com/trogonengine/core v0.1.0-alpha.4.0.20261216131011-13a8b1a1b047/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
-github.com/trogonengine/diagnostics v0.1.0-alpha.2 h1:B9IaLfRtCuJE+09W92OpuB2MiryCuBLPMsChB/MwmOI=
-github.com/trogonengine/diagnostics v0.1.0-alpha.2/go.mod h1:jNDpKtRYp3mN9360ftSV8vvGtAcOHvCqylng7db3140=
+github.com/trogonengine/diagnostics v0.1.0-alpha.3 h1:kxh2Fnz4/LFUtxWyxhL012Ct87CsiqoPg1BAUcUW7eo=
+github.com/trogonengine/diagnostics v0.1.0-alpha.3/go.mod h1:jNDpKtRYp3mN9360ftSV8vvGtAcOHvCqylng7db3140=
 github.com/trogonengine/editor v0.1.0-alpha.5.0.20261216122153-dc26321be3cf h1:TaOFvHItvP42ab2sTnbkrWZMR2gpe4tkz0qluClvCVg=
 github.com/trogonengine/editor v0.1.0-alpha.5.0.20261216122153-dc26321be3cf/go.mod h1:1zGa0HadG/rXmUQTSMlU1HBDgAzEkVGB5LJghN54sz4=
 github.com/trogonengine/effects v0.1.0-alpha.1 h1:495RfUk+EbJ3ccTc6GRK9HtLyM7vUMi+Lk3pkWiQoZA=
@@ -58,8 +58,8 @@ github.com/trogonengine/physics v0.1.0-alpha.4.0.20261216144100-36922ad96e61 h1:
 github.com/trogonengine/physics v0.1.0-alpha.4.0.20261216144100-36922ad96e61/go.mod h1:gEvQia395KeOUUZp8VLHXHjkUew3go1A7Eie4cU0EWk=
 github.com/trogonengine/platform v0.56.1-0.20261216115945-fbe4ac4a9646 h1:sp6IiZlg587hj9hR/hKyfEJ1HSsXTsoLhI4C8/60Fl8=
 github.com/trogonengine/platform v0.56.1-0.20261216115945-fbe4ac4a9646/go.mod h1:/sy+o2XnezusJ5whgIGhaW+6FJmDUlNoFjbuXRhRglo=
-github.com/trogonengine/playtest v0.1.0-alpha.3 h1:VRXnK+7OECNnGCXXemLtYDE/XfqprDoi41hQQgbmmEs=
-github.com/trogonengine/playtest v0.1.0-alpha.3/go.mod h1:VS870eZsi2Yc8Szjls2XVKfP+edGVxL0Rq3S9iNa6HQ=
+github.com/trogonengine/playtest v0.1.0-alpha.4 h1:ndzSJ2S5xaFU4KH5hYZYwo+RMLbacvnSkvXNTsKrLWc=
+github.com/trogonengine/playtest v0.1.0-alpha.4/go.mod h1:VS870eZsi2Yc8Szjls2XVKfP+edGVxL0Rq3S9iNa6HQ=
 github.com/trogonengine/procedural v0.1.0-alpha.2 h1:uyifHn9glZV7zTOlk4V4i6S00wfX92aUzxIoFeLHuJo=
 github.com/trogonengine/procedural v0.1.0-alpha.2/go.mod h1:VMcauoXTnoqTDyymeDq9yPJuHY6yhsq5q8lZ4u591PQ=
 github.com/trogonengine/render v0.1.0-alpha.7.0.20261216131350-bb7ba32a9ec0 h1:aYTuzjFj0tP/w69/k0pGxXdIUi9HHb/srYo30JN1JvE=
