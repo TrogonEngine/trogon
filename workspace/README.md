@@ -3,9 +3,18 @@
 This branch packages the tested engine, Studio, SDK and Waterworks selection. Use Python 3.11+, Git and Go 1.27 on Linux. The preview uses procfs and util-linux for worker budgets. Studio needs a display and graphics driver.
 
 ```sh
-git clone --depth 1 --branch workspace/live-routes https://github.com/TrogonEngine/trogon.git
+git clone --depth 1 --branch feat/agent-lite-workspace https://github.com/TrogonEngine/trogon.git
 cd trogon/workspace
 python3 -B checkout.py
+```
+
+## Headless MCP
+
+From `trogon/workspace`, use `bash integrated/trogon/tools/agent-lite.sh` as an MCP server command. Add `1` to enable software thumbnails on demand at most once per second. The simulation advances independently. See the client configuration after checkout in `integrated/trogon/docs/agent-lite.md`. The [Linux host measurements](output/integration/AgentLite/README.md) use a small test world.
+
+## Interactive preview
+
+```sh
 python3 -B plano-trogon/expedition.py
 ```
 
@@ -15,15 +24,16 @@ Press **F5** to play Pine Crossing. **Space** pauses the courier. Click a new de
 
 ## Reproduce the checks
 
-`checkout.py` exports the 16 [pinned Git commits](modules.json) into a fresh `integrated/` directory. It checks the engine and Waterworks source hashes before installing the directory. Running it again verifies the existing checkout and preserves local edits. The Go toolchain may need to download other dependencies on first use.
+`checkout.py` exports the 17 [pinned Git commits](modules.json) into a fresh `integrated/` directory. It checks the engine and Waterworks source hashes before installing the directory. Running it again verifies the existing checkout and preserves local edits. The Go toolchain may need to download other dependencies on first use.
 
 ```sh
+python3 -B plano-trogon/agent_check.py
 python3 -B plano-trogon/expedition_check.py /tmp/courier.json
 cd integrated
 CGO_ENABLED=0 go test ./check ./trogon/plugin/... ./trogon/examples/expedition/...
 CGO_ENABLED=0 go run ./check -matrix
 ```
 
-The [integration report](output/integration/LiveRoutes/matrix.json) includes the optional Linux accessibility check. The [preview report](output/integration/LiveRoutes/limits.json) records replacement, crash recovery and independent budget changes. The [engineering plan](plano-trogon/PLANO.md) and [progress notes](plano-trogon/PROGRESS.md) cover a longer development history. Earlier local logs, build caches and packaged binaries are outside this checkout.
+The previous [live routes report](output/integration/LiveRoutes/matrix.json) includes the optional Linux accessibility check. The [preview report](output/integration/LiveRoutes/limits.json) records replacement, crash recovery and independent budget changes. The [engineering plan](plano-trogon/PLANO.md) and [progress notes](plano-trogon/PROGRESS.md) cover a longer development history. Earlier local logs, build caches and packaged binaries are outside this checkout.
 
 The original worktrees have [separate branch snapshots](work-branches.json). Their Go workspace files, example captures and checks are in [original](original). Use the pinned integration for combined testing. [Canopy Flight](https://github.com/TrogonEngine/canopy-flight/tree/dd336f33fe553bfd9f17ce1fb8df1699101efe04) uses the original local renderer and platform branches.

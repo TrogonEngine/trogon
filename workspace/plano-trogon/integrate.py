@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MEMBERS = {"m11-m12/editor": "editor-src", "m11-m12/render": "render",
            "m13-m16/trogon": "trogon", "m13-m16/check": "check"}
 DEPENDENCIES = ("core", "animation", "assets", "diagnostics", "navigation", "physics",
-                "playtest", "procedural", "worlds", "gpu", "platform", "text")
+                "playtest", "procedural", "worlds", "gpu", "platform", "text", "agents")
 PATCHES = [Path(__file__).with_name(n) for n in ("engine.patch", "sdk.patch", "studio.patch")]
 
 
@@ -82,6 +82,13 @@ def combine(out, data, patches=None):
         subprocess.run(["patch", "--batch", "--forward", "--fuzz=0", "-s", "-p1", "-i",
                         str(patch.resolve())], cwd=out, check=True)
     graph = inventory.resolve(out, ".", True)
+    if not patches:
+        # The original Agents pin reaches Game UI through its older renderer.
+        # Only refresh.py builds this unpatched input for computing the delta.
+        expected["github.com/trogonengine/gameui"] = {"version": "v0.1.0-alpha.1", "go": "1.27"}
+    else:
+        # The aligned render dependency declares Go 1.27.0.
+        expected["github.com/trogonengine/agents"]["go"] = "1.27.0"
     if graph["modules"] != expected:
         drift = [k for k in expected.keys() | graph["modules"].keys()
                  if expected.get(k) != graph["modules"].get(k)]

@@ -1,5 +1,13 @@
 [
   {
+    "repository": "agents",
+    "branch": "feat/agent-lite",
+    "commit": "ce50a7da4a57720989c14f271f64883be13ada24",
+    "path": "agents",
+    "exclude": [],
+    "modes": {}
+  },
+  {
     "repository": "animation",
     "branch": "integration/live-routes",
     "commit": "ef9cf332fd9bc27389d8ab199dea96d4108fe263",
@@ -135,8 +143,8 @@
   },
   {
     "repository": "render",
-    "branch": "integration/live-routes",
-    "commit": "1dc570adaa0e9039ed7cc1cd53ddd7210d1a9616",
+    "branch": "feat/agent-lite",
+    "commit": "760ff58d4d34a16055f50e34e73d0bef88d71339",
     "path": "render",
     "exclude": [],
     "modes": {}
@@ -151,8 +159,8 @@
   },
   {
     "repository": "trogon",
-    "branch": "integration/live-routes",
-    "commit": "50da8370289092ac411a49a1885073a4be2b2bcf",
+    "branch": "feat/agent-lite",
+    "commit": "2d37c619a86b11bdd98a38524cbb2011e72455f6",
     "path": "trogon",
     "exclude": [],
     "modes": {}

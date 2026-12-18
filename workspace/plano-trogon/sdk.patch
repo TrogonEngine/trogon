@@ -1,6 +1,18 @@
 --- a/check/main.go
 +++ b/check/main.go
-@@ -141,34 +141,105 @@
+@@ -24,9 +24,9 @@
+ )
+ 
+ // A released dependency can satisfy an import even when a workspace
+-// member is missing. Only accept the three local main modules.
++// member is missing. Require local copies of the entry points and the agent API.
+ func checkMembers() error {
+-	for _, mod := range []string{editorModule, renderModule, sdkModule} {
++	for _, mod := range []string{editorModule, renderModule, sdkModule, "github.com/trogonengine/agents"} {
+ 		cmd := exec.Command("go", "list", "-m", "-f", "{{.Main}}", mod)
+ 		cmd.Stderr = os.Stderr
+ 		out, err := cmd.Output()
+@@ -141,34 +141,108 @@
  	}
  	r := report{Host: runtime.GOOS + "/" + runtime.GOARCH, GoVersion: runtime.Version(), Passed: true}
  	if !*buildsOnly {
@@ -24,6 +36,9 @@
 -		r.tests("Studio", editorModule+"/studio", "TestMapPass", "TestRouteInspector", "TestRecordRoute", "TestMeshCharacter", "TestDialogueEdit", "TestDialogueSound", "TestAccessControls", "TestAccessModalAndEntry", "TestAccessViewsAndSettings")
 +		r.tests("Procedural trail and navigation", sdkModule+"/plugin/trail", "TestForest", "TestCrossing", "TestRejectedTrail")
 +		r.tests("Courier simulation", sdkModule+"/examples/expedition/game", "TestCourier", "TestViewport")
++		r.run("Headless agent modes", nil, []string{"TestAgentLite", "TestAgentLiteFlags"}, "test", "-json", "-count=1", "-tags=agentapi,nullbackend", "-run", "^TestAgentLite", sdkModule+"/headless")
++		r.run("Shared agent draw limit", nil, []string{"TestSharedCaptureInterval"}, "test", "-json", "-count=1", "-tags=agentapi", "-run", "^TestSharedCaptureInterval$", "github.com/trogonengine/agents/agentapi")
++		r.tests("On-demand scene extraction", sdkModule+"/headless", "TestOnDemand")
 +		r.tests("SDK plugin host", sdkModule+"/plugin", "TestServe", "TestLifecycle", "TestSiblingIsolation", "TestIsolatedCorePlugin", "TestOptionalStartup", "TestLiveReload")
 +		if runtime.GOOS == "linux" && runtime.GOARCH == "amd64" {
 +			r.tests("Configured swapchain dimensions", "github.com/trogonengine/gpu/internal/core", "TestSurfaceConfiguredExtent")
@@ -113,7 +128,7 @@
  		if *arm64 {
  			const pkg = editorModule + "/map2d"
  			names := append(slices.Clone(polygons), "TestBodyReplay")
-@@ -181,9 +252,12 @@
+@@ -181,9 +255,12 @@
  		r.tests("project startup scene", editorModule+"/cmd/editor", "TestProjectFirstScene")
  		r.tests("rigid body inspector", editorModule+"/studio", "TestBodyInspector", "TestCrateExample", "TestBodyColliderConstraints")
  		r.tests("facial animation", editorModule+"/studio", "TestFaceSpeech", "TestFaceExpression", "TestFaceGazeBlink")
@@ -128,7 +143,7 @@
  		r.tests("motion import", editorModule+"/character", "TestImportClip", "TestClipStepAndGLB", "TestClipRefused")
  		r.tests("character preview", editorModule+"/studio", "TestClipPicker", "TestMeshTexture", "TestMeshTextureSampler", "TestMeshTextureLimits")
  		r.tests("multiplayer consumer", sdkModule+"/examples/multiplayer", "TestReplayAfterReconnect")
-@@ -195,7 +269,7 @@
+@@ -195,7 +272,7 @@
  			r.tests(label, sdkModule+"/examples/multiplayer", "TestUDPProcesses")
  		}
  		if *atspi {
@@ -139,7 +154,18 @@
  		r.tests("rollback", sdkModule+"/netcode/rollback", "TestSameForEveryone")
 --- a/trogon/README.md
 +++ b/trogon/README.md
-@@ -30,6 +30,24 @@
+@@ -7,6 +7,10 @@
+ **[Guide](https://trogonengine.github.io/docs/guide/)** · [All modules](https://trogonengine.github.io/docs/#modules) · [Changelog](CHANGELOG.md) · [Roadmap](docs/roadmap.md)
+ 
+ This repository is the SDK. It pins a tested set of modules and holds the integration tests and command-line tools. Trogon is before 1.0: a release can change an API or a file format in place.
++
++## Run a headless agent
++
++Use the [lightweight MCP launcher](docs/agent-lite.md) in the integrated workspace. Start without graphics or request software thumbnails at one to five frames per second. The simulation advances only by the requested ticks.
+ 
+ ## Run a demo
+ 
+@@ -30,6 +34,24 @@
  ```
  
  Compare the tick count and hash in both outputs. For this revision, seed 42 finishes at tick 7526 with hash `2c164e4b29a13ce0`.
@@ -164,7 +190,7 @@
  
  To see a hundred people on the roads of the same world, one of whom stops and speaks in a close-up, run the [crowd](cmd/internal/crowd):
  
-@@ -105,6 +123,7 @@
+@@ -105,6 +127,7 @@
  - [Platform support](docs/platforms.md): what was measured on each system, and what was not
  - [Playtest lab](docs/playtest-lab.md)
  - [Scene merge driver](docs/scene-merge.md) for Git
@@ -3036,6 +3062,40 @@
  		many = crowd.New(crowd.Config{Seed: *seed, People: people, Done: done})
  		speaks = crowd.NewSound(crowd.SoundConfig{Device: speakers(), Latency: soundLatency})
 --- /dev/null
++++ b/trogon/docs/agent-lite.md
+@@ -0,0 +1,31 @@
++# A headless agent on a small budget
++
++Use the integrated Go workspace with the matching Agents and Render modules. The standard SDK dependency pins predate these changes. The launcher needs Bash 5.1+, a Unix socket, a short temporary path and Go 1.27. It speaks MCP over standard input and output. Use it as an MCP server command. It waits for a client and opens no window.
++
++From the workspace containing this SDK, pass the absolute path of `trogon/tools/agent-lite.sh` to Bash. A client configuration for one on-demand image per second can look like this.
++
++```json
++{
++  "mcpServers": {
++    "trogon": {
++      "command": "bash",
++      "args": ["/absolute/path/to/integrated/trogon/tools/agent-lite.sh", "1"]
++    }
++  }
++}
++```
++
++| Argument | Available work |
++| --- | --- |
++| Omitted or 0 | Simulation, scene queries, bounding boxes and state hashes. No graphics device or renderer. |
++| 1 to 5 | Also permit software captures up to this many new draws per second across all sessions. |
++
++Start with `world.create` for `ws:play`, then `sim.step` for the desired ticks. Prefer `viewport.describe` to inspect positions. Use `viewport.capture` when pixels are needed. No image is drawn during ordinary ticks. A cached answer can return sooner than a new draw. A changed view may return `busy` with `retry_after_ms`. Request `settle: true` to wait for a settled image within the request timeout. Other clients can still advance the simulation between draws. Software rendering itself can take longer than the requested interval.
++
++This host starts with an empty workspace and the SDK test meshes available. It creates a private socket and token for one run with read and simulation permissions, plus capture for visual mode. It grants no file access or document editing scope. Closing the client's standard input stops the bridge and host. First startup compiles the binaries and can take longer than later runs.
++
++## Direct host options
++
++For existing project integrations, build the usual `cmd/headless` with `-tags agentapi`, supply `-agent-socket` and `-token-file`, then add `-agent-lite` for no graphics or `-agent-fps 1` for thumbnails. Positive rates imply lite mode and default to software. An explicit hardware backend remains available for projects that need it. For a static simulation-only binary use `-tags agentapi,nullbackend`. Omitting the new flags preserves the normal host.
++
++The lightweight host uses one asset loader, a 128 KiB log ring with up to 128 records, two snapshots per world and one job per session. Visual mode limits images to 320×180, shades at half resolution per axis, uses a single frame in flight and reduces shadow and probe dimensions. The default 64 MiB renderer budget guides texture allocation. The launcher defaults to two Go processors and a 96 MiB soft Go memory target per process. Override with `GOMAXPROCS` and `GOMEMLIMIT`. These settings do not cap total resident memory. The compiler, client, project jobs and external processes use separate resources.
+--- /dev/null
 +++ b/trogon/docs/asset-checks.md
 @@ -0,0 +1,46 @@
 +# Checking a release asset tree
@@ -3616,6 +3676,296 @@
 +		log.Fatal(err)
 +	}
 +}
+--- a/trogon/headless/agent.go
++++ b/trogon/headless/agent.go
+@@ -26,11 +26,13 @@
+ 	"os"
+ 	"os/signal"
+ 	"syscall"
++	"time"
+ 
+ 	"github.com/trogonengine/agents/agentapi"
+ 	"github.com/trogonengine/assets"
+ 	"github.com/trogonengine/core"
+ 	contractassets "github.com/trogonengine/core/contracts/assets"
++	"github.com/trogonengine/core/contracts/gfx"
+ 	"github.com/trogonengine/core/contracts/world"
+ 	worldplugin "github.com/trogonengine/core/world"
+ 	"github.com/trogonengine/physics"
+@@ -41,6 +43,9 @@
+ 
+ // agentFlags are the agent API host's flags.
+ type agentFlags struct {
++	flags     *flag.FlagSet
++	lite      *bool
++	fps       *int
+ 	socket    *string
+ 	tokenFile *string
+ 	assetDir  *string
+@@ -52,6 +57,9 @@
+ // addAgentFlags registers the host's flags on fs.
+ func addAgentFlags(fs *flag.FlagSet) *agentFlags {
+ 	return &agentFlags{
++		flags:     fs,
++		lite:      fs.Bool("agent-lite", false, "low-memory agent host without graphics unless -agent-fps is positive"),
++		fps:       fs.Int("agent-fps", 0, "enable on-demand agent thumbnails at 1 to 5 FPS (implies -agent-lite)"),
+ 		socket:    fs.String("agent-socket", "", "serve the agent API on this Unix socket (0600) until SIGINT or SIGTERM, instead of rendering an image"),
+ 		tokenFile: fs.String("token-file", "", "with -agent-socket: the agent token file (0600), {\"tokens\": [{\"agent_id\", \"token\", \"scopes\"}]}"),
+ 		assetDir:  fs.String("agent-assets", "", "with -agent-socket: a directory of baked assets (<guid>.g3b); default the built-in test scene's meshes"),
+@@ -62,17 +70,40 @@
+ }
+ 
+ // enabled reports whether the agent API host was asked for.
+-func (a *agentFlags) enabled() bool { return *a.socket != "" }
++func (a *agentFlags) enabled() bool { return *a.socket != "" || *a.lite || *a.fps != 0 }
+ 
+ // serve runs the agent API host until a signal arrives.
+ func (a *agentFlags) serve(o Options) error {
++	if *a.socket == "" {
++		return errors.New("agent mode needs -agent-socket")
++	}
++	if *a.fps < 0 || *a.fps > 5 {
++		return errors.New("-agent-fps must be between 0 and 5")
++	}
++	if *a.fps > 0 {
++		specified := false
++		a.flags.Visit(func(f *flag.Flag) {
++			if f.Name == "backend" {
++				specified = true
++			}
++		})
++		if !specified {
++			o.Backend = gfx.BackendSoftware
++		}
++		if err := checkBackend(o.Backend); err != nil {
++			return err
++		}
++		if o.Backend == gfx.BackendNull {
++			return errors.New("-agent-fps needs a rendering backend")
++		}
++	}
+ 	if *a.tokenFile == "" {
+ 		return errors.New("-agent-socket needs -token-file")
+ 	}
+ 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+ 	defer stop()
+ 	h, err := startAgentHost(o, agentHostConfig{Socket: *a.socket, TokenFile: *a.tokenFile, AssetDir: *a.assetDir,
+-		AssetRoot: *a.assetRoot, AuditFile: *a.audit, ReadOnly: *a.readOnly})
++		AssetRoot: *a.assetRoot, AuditFile: *a.audit, ReadOnly: *a.readOnly, Lite: *a.lite || *a.fps > 0, FPS: *a.fps})
+ 	if err != nil {
+ 		return err
+ 	}
+@@ -83,6 +114,8 @@
+ // agentHostConfig configures [startAgentHost].
+ type agentHostConfig struct {
+ 	Socket, TokenFile string
++	Lite              bool
++	FPS               int
+ 	// AssetDir, if set, is a directory of baked assets; otherwise the
+ 	// test scene's meshes are served from memory.
+ 	AssetDir string
+@@ -98,6 +131,7 @@
+ 	app     *core.App
+ 	api     *agentapi.Plugin
+ 	closers []io.Closer
++	idle    time.Duration
+ }
+ 
+ // startAgentHost builds and starts the App: device, renderer, world store,
+@@ -132,28 +166,37 @@
+ 	// host's logger, under the redact handler, so a secret is masked
+ 	// before the ring keeps it. The agent API also masks its tokens,
+ 	// which only it knows (agentapi.Config.Logger).
+-	logs := core.NewLogRing(0, 0, slog.LevelInfo)
++	var records, logBytes int
++	limits := agentapi.DefaultLimits()
++	var interval time.Duration
++	if cfg.Lite {
++		h.idle = 100 * time.Millisecond
++		records, logBytes = 128, 128<<10
++		limits.MaxLogRecords = records
++		limits.MaxJobs, limits.MaxSnapshots = 1, 2
++		if cfg.FPS > 0 {
++			interval = time.Second / time.Duration(cfg.FPS)
++			limits.MaxCaptureWidth, limits.MaxCaptureHeight = 320, 180
++		}
++	}
++	logs := core.NewLogRing(records, logBytes, slog.LevelInfo)
+ 	var out slog.Handler = slog.DiscardHandler
+ 	if o.Logger != nil {
+ 		out = o.Logger.Handler()
+ 	}
+ 	o.Logger = slog.New(core.NewRedactHandler(slog.NewMultiHandler(out, logs.Handler())))
+-	plugins := []core.Plugin{DevicePlugin(o), render.NewPlugin(render.Config{Logger: o.Logger, AntiAliasing: o.AntiAliasing})}
+-	if src != nil {
+-		plugins = append(plugins, worldplugin.New(), assets.NewPlugin(assets.Config{Source: src}),
+-			scenerender.New(scenerender.Config{Width: uint32(o.Width), Height: uint32(o.Height)}))
+-	} else {
+-		more, err := WorldPlugins(o)
+-		if err != nil {
+-			return nil, err
+-		}
+-		plugins = append(plugins, more...)
+-	}
+ 	// viewport.describe boxes each entity by the mesh it draws.
+ 	meshes := o.WorldAssets
+ 	if meshes == nil {
+ 		meshes = testscene.Assets()
+ 	}
++	if src == nil {
++		src, err = memorySource(meshes)
++		if err != nil {
++			return nil, err
++		}
++	}
++	plugins := agentPlugins(o, cfg, src)
+ 	local, err := agentapi.MeshBounds(meshes)
+ 	if err != nil {
+ 		return nil, err
+@@ -167,7 +210,7 @@
+ 			return mesh(s, e)
+ 		}
+ 	}
+-	h.api = agentapi.NewPlugin(agentapi.Config{SocketPath: cfg.Socket, TokenFile: cfg.TokenFile, StepOnly: true,
++	h.api = agentapi.NewPlugin(agentapi.Config{SocketPath: cfg.Socket, TokenFile: cfg.TokenFile, StepOnly: true, Limits: limits, CaptureInterval: interval,
+ 		ReadOnly: cfg.ReadOnly, AssetRoot: cfg.AssetRoot, Audit: audit, Logger: o.Logger, Logs: logs, LocalBounds: local,
+ 		Scenarios: scenarios(o), Farm: farm(o), Screen: screens(o, cfg.AssetRoot)})
+ 	h.app = core.NewApp(append(plugins, physics.New(), h.api)...)
+@@ -177,6 +220,44 @@
+ 	return h, nil
+ }
+ 
++// sceneSchema keeps mesh, light and camera components available to
++// workspace edits and viewport.describe without a graphics device.
++type sceneSchema struct{ core.BasePlugin }
++
++func (sceneSchema) ID() string                  { return "headless.scene-schema" }
++func (sceneSchema) Requires() []core.Capability { return []core.Capability{world.Capability} }
++func (sceneSchema) Build(app *core.App) error   { return scenerender.RegisterComponents(app) }
++
++func agentPlugins(o Options, cfg agentHostConfig, src assets.Source) []core.Plugin {
++	registry := assets.Config{Source: src}
++	if cfg.Lite {
++		registry.Registry.Loaders = 1
++	}
++	data := []core.Plugin{worldplugin.New(), assets.NewPlugin(registry)}
++	if cfg.Lite && cfg.FPS == 0 {
++		return append(data, sceneSchema{})
++	}
++
++	rc := render.Config{Logger: o.Logger, AntiAliasing: o.AntiAliasing}
++	view := scenerender.Config{Width: uint32(o.Width), Height: uint32(o.Height)}
++	if cfg.Lite {
++		// Keep one small offscreen target and let capture requests drive it.
++		view = scenerender.Config{OnDemand: true}
++		rc.AntiAliasing = render.AAOff
++		rc.ResolutionScale = .5
++		rc.FramesInFlight = 1
++		rc.ShadowSize, rc.Cascades, rc.ProbeSize = 128, 1, 16
++		rc.TargetBucket = 32
++		rc.NoBackgroundPrewarm = true
++		rc.VRAMBudget = o.VRAMBudget
++		if rc.VRAMBudget == 0 {
++			rc.VRAMBudget = 64 << 20
++		}
++	}
++	plugins := []core.Plugin{DevicePlugin(o), render.NewPlugin(rc)}
++	return append(append(plugins, data...), scenerender.New(view))
++}
++
+ // screens serves the screen parameter of viewport.capture, or is nil.
+ func screens(o Options, project string) func(context.Context, string, int, int) (*image.RGBA, error) {
+ 	if o.Screen == nil || project == "" {
+@@ -195,7 +276,7 @@
+ // run drives frames until ctx ends or the App asks to quit, then shuts
+ // the App down.
+ func (h *agentHost) run(ctx context.Context) error {
+-	err := h.api.Driver(0).Drive(ctx, h.app)
++	err := h.api.Driver(h.idle).Drive(ctx, h.app)
+ 	if errors.Is(err, context.Canceled) {
+ 		err = nil
+ 	}
+--- /dev/null
++++ b/trogon/headless/agent_lite_test.go
+@@ -0,0 +1,78 @@
++//go:build agentapi
++
++package headless
++
++import (
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/trogonengine/core"
++	"github.com/trogonengine/core/contracts/gfx"
++	"github.com/trogonengine/core/contracts/world"
++	"github.com/trogonengine/render/testscene"
++)
++
++func TestAgentLite(t *testing.T) {
++	var schema uint64
++	for _, cfg := range []agentHostConfig{{}, {Lite: true}, {Lite: true, FPS: 1}} {
++		h, err := startAgentHost(Options{Backend: gfx.BackendNull, Width: 320, Height: 180}, cfg)
++		if err != nil {
++			t.Fatal(err)
++		}
++		func() {
++			defer func() {
++				if err := h.app.Shutdown(); err != nil {
++					t.Error(err)
++				}
++				h.closeAll()
++			}()
++			want := !cfg.Lite || cfg.FPS > 0
++			if h.app.HasResource[gfx.Device]() != want || h.app.HasResource[gfx.Renderer]() != want || h.app.HasResource[gfx.SceneExtractor]() != want {
++				t.Fatal("graphics resources", cfg)
++			}
++			if !cfg.Lite {
++				schema = h.app.Schemas().Hash()
++			} else {
++				if schema != h.app.Schemas().Hash() {
++					t.Fatal("different component schema")
++				}
++				limits := h.api.Limits()
++				if limits.MaxSnapshots != 2 || limits.MaxJobs != 1 || h.idle != 100*time.Millisecond {
++					t.Fatal(limits)
++				}
++				if cfg.FPS > 0 && (limits.MaxCaptureWidth != 320 || limits.MaxCaptureHeight != 180) {
++					t.Fatal(limits)
++				}
++			}
++			w, err := h.app.CreateWorld(core.WorldConfig{Name: "edit:demo", Mode: core.WorldEdit})
++			if err != nil {
++				t.Fatal(err)
++			}
++			store, _ := world.StoreOf(w)
++			if err := testscene.Spawn(store); err != nil {
++				t.Fatal(err)
++			}
++			if err := h.app.Frame(time.Second / 60); err != nil {
++				t.Fatal(err)
++			}
++		}()
++	}
++}
++
++func TestAgentLiteFlags(t *testing.T) {
++	for _, tc := range []struct {
++		args []string
++		want string
++	}{
++		{[]string{"-agent-lite"}, "-agent-socket"},
++		{[]string{"-agent-socket", "unused", "-agent-fps", "6"}, "between 0 and 5"},
++		{[]string{"-agent-socket", "unused", "-agent-fps", "-1"}, "between 0 and 5"},
++		{[]string{"-agent-socket", "unused", "-agent-lite"}, "-token-file"},
++		{[]string{"-agent-socket", "unused", "-agent-fps", "1", "-backend", "null"}, "rendering backend"},
++	} {
++		if err := Run(tc.args); err == nil || !strings.Contains(err.Error(), tc.want) {
++			t.Errorf("%v: %v", tc.args, err)
++		}
++	}
++}
 --- a/trogon/headless/child/child.go
 +++ b/trogon/headless/child/child.go
 @@ -23,7 +23,7 @@
@@ -3684,6 +4034,65 @@
  // With one Go processor, entering a blocking wait syscall can delay the
  // frame timer until the runtime hands that processor to another thread.
  // Park on the child's pidfd in the Go poller instead. Leave reaping and
+--- /dev/null
++++ b/trogon/headless/demand_test.go
+@@ -0,0 +1,56 @@
++package headless
++
++import (
++	"testing"
++	"time"
++
++	"github.com/trogonengine/assets"
++	"github.com/trogonengine/core"
++	"github.com/trogonengine/core/contracts/gfx"
++	"github.com/trogonengine/core/contracts/world"
++	worldplugin "github.com/trogonengine/core/world"
++	"github.com/trogonengine/render"
++	"github.com/trogonengine/render/null"
++	"github.com/trogonengine/render/scenerender"
++	"github.com/trogonengine/render/testscene"
++)
++
++func TestOnDemand(t *testing.T) {
++	src := assets.NewMemSource()
++	for _, mesh := range testscene.Assets() {
++		if err := src.Put(mesh); err != nil {
++			t.Fatal(err)
++		}
++	}
++	scene := scenerender.New(scenerender.Config{OnDemand: true, Width: 320, Height: 180})
++	app := core.NewApp(null.NewPlugin(null.Config{}), render.NewPlugin(render.Config{NoBackgroundPrewarm: true}), worldplugin.New(), assets.NewPlugin(assets.Config{Source: src}), scene)
++	if err := app.Start(); err != nil {
++		t.Fatal(err)
++	}
++	defer func() {
++		if err := app.Shutdown(); err != nil {
++			t.Error(err)
++		}
++	}()
++	w, err := app.CreateWorld(core.WorldConfig{Name: "edit:test", Mode: core.WorldEdit})
++	if err != nil {
++		t.Fatal(err)
++	}
++	store, _ := world.StoreOf(w)
++	if err := testscene.Spawn(store); err != nil {
++		t.Fatal(err)
++	}
++	for range 10 {
++		if err := app.Frame(time.Second / 60); err != nil {
++			t.Fatal(err)
++		}
++	}
++	if scene.Extractions() != 0 || app.MustResource[gfx.Renderer]().Stats().Frames != 0 {
++		t.Fatal("drew without a request")
++	}
++	var packet gfx.FramePacket
++	pending, err := scene.ExtractWorld(w, &packet)
++	if err != nil || pending+len(packet.Instances) == 0 {
++		t.Fatal("explicit extraction failed", pending, err)
++	}
++}
 --- a/trogon/headless/gi_scene.go
 +++ b/trogon/headless/gi_scene.go
 @@ -22,7 +22,7 @@
@@ -3715,6 +4124,41 @@
  @vertex fn vs_main(in: VSIn) -> Flat { return Flat(clip_position(in), material.base_color); }
  @fragment fn fs_main(in: Flat) -> @location(0) vec4<f32> { return in.color.xyz; }
  `
+--- a/trogon/headless/world.go
++++ b/trogon/headless/world.go
+@@ -15,19 +15,27 @@
+ 	"github.com/trogonengine/render/testscene"
+ )
+ 
++func memorySource(meshes [][]byte) (assets.Source, error) {
++	src := assets.NewMemSource()
++	for _, b := range meshes {
++		if err := src.Put(b); err != nil {
++			return nil, err
++		}
++	}
++	return src, nil
++}
++
+ // WorldPlugins returns the plugins the world scene adds to the App: the
+ // world store, an asset registry serving the test scene's meshes, and the
+ // scene renderer that extracts the world into frame packets.
+ func WorldPlugins(o Options) ([]core.Plugin, error) {
+-	src := assets.NewMemSource()
+ 	meshes := o.WorldAssets
+ 	if meshes == nil {
+ 		meshes = testscene.Assets()
+ 	}
+-	for _, b := range meshes {
+-		if err := src.Put(b); err != nil {
+-			return nil, err
+-		}
++	src, err := memorySource(meshes)
++	if err != nil {
++		return nil, err
+ 	}
+ 	return []core.Plugin{
+ 		worldplugin.New(),
 --- /dev/null
 +++ b/trogon/internal/assetcheck/check.go
 @@ -0,0 +1,205 @@
@@ -6052,6 +6496,63 @@
 +		t.Fatal("oversized forest")
 +	}
 +}
+--- /dev/null
++++ b/trogon/tools/agent-lite.sh
+@@ -0,0 +1,54 @@
++#!/usr/bin/env bash
++# Launch a private step-only agent API and bridge MCP over stdin/stdout.
++set -euo pipefail
++case "${1:-0}" in
++    0) tags=agentapi,nullbackend; scopes='"read","sim"'; mode=(-agent-lite) ;;
++    [1-5]) tags=agentapi; scopes='"read","sim","capture"'; mode=(-agent-fps "$1" -backend software) ;;
++    *) echo 'usage: agent-lite.sh [0-5 frames per second]' >&2; exit 2 ;;
++esac
++cd "$(dirname "$0")/.."
++umask 077
++dir=$(mktemp -d "${TMPDIR:-/tmp}/trogon-agent.XXXXXXXX")
++host=
++bridge=
++cleanup() {
++    trap - EXIT INT TERM HUP
++    for pid in "$bridge" "$host"; do
++        if [[ -n "$pid" ]]; then
++            kill "$pid" 2>/dev/null || true
++            wait "$pid" 2>/dev/null || true
++        fi
++    done
++    rm -f -- "$dir"/{host,bridge,agent.sock,tokens.json}
++    rmdir -- "$dir"
++}
++trap cleanup EXIT
++trap 'exit 130' INT TERM HUP
++export CGO_ENABLED=0
++export GOMAXPROCS="${GOMAXPROCS:-2}"
++go build -buildvcs=false -mod=readonly -tags "$tags" -o "$dir/host" ./cmd/headless
++go build -buildvcs=false -mod=readonly -o "$dir/bridge" github.com/trogonengine/agents/cmd/mcp-bridge
++
++# Share a private token file. The token never appears in a process argument.
++token=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
++printf '{"tokens":[{"agent_id":"local","token":"%s","scopes":[%s]}]}\n' "$token" "$scopes" > "$dir/tokens.json"
++unset token
++export GOMEMLIMIT="${GOMEMLIMIT:-96MiB}"
++"$dir/host" "${mode[@]}" -agent-socket "$dir/agent.sock" -token-file "$dir/tokens.json" </dev/null >&2 &
++host=$!
++for ((i=0;i<500;i++)); do
++    [[ -S "$dir/agent.sock" ]] && break
++    kill -0 "$host" 2>/dev/null || { echo 'Agent host stopped during startup' >&2; exit 1; }
++    sleep .02
++done
++[[ -S "$dir/agent.sock" ]] || { echo 'Agent socket timed out' >&2; exit 1; }
++"$dir/bridge" -socket "$dir/agent.sock" -agent local -token-file "$dir/tokens.json" <&0 &
++bridge=$!
++# A closed client or an unexpected host exit must also stop its sibling.
++wait -n -p ended "$host" "$bridge" || status=$?
++if [[ "$ended" == "$host" ]]; then
++    host=
++    exit 1
++fi
++bridge=
++exit "${status:-0}"
 --- a/trogon/tools/assetcheck/main.go
 +++ b/trogon/tools/assetcheck/main.go
 @@ -10,7 +10,8 @@

@@ -15471,6 +15471,234 @@
  			break
  		}
  	}
+--- a/agents/agentapi/plugin.go
++++ b/agents/agentapi/plugin.go
+@@ -90,6 +90,10 @@
+ 	// Limits are the hard limits and per-session rates; a zero field takes
+ 	// its default (see [DefaultLimits]).
+ 	Limits agent.Limits
++	// CaptureInterval sets the minimum time between new viewport draws
++	// across sessions. Cache hits and text queries bypass it. Zero leaves
++	// rendering unrestricted. Simulation never waits for the next draw.
++	CaptureInterval time.Duration
+ 	// ReadOnly refuses every method that changes a world (blueprint §10,
+ 	// read-only toggle). See also [Plugin.SetReadOnly].
+ 	ReadOnly bool
+@@ -262,9 +266,10 @@
+ type Plugin struct {
+ 	assetFiles sync.Mutex
+ 	core.BasePlugin
+-	roots  prefabRoots // viewport_grounded.go
+-	cfg    Config
+-	limits agent.Limits
++	roots       prefabRoots // viewport_grounded.go
++	cfg         Config
++	limits      agent.Limits
++	nextCapture time.Time // App goroutine only
+ 	// useStore is set by Build: worlds use the world store's adapter.
+ 	useStore bool
+ 	now      func() time.Time
+--- a/agents/agentapi/selection.go
++++ b/agents/agentapi/selection.go
+@@ -264,7 +264,7 @@
+ 		}
+ 		settled := true
+ 		if pending == 0 && len(pk.Instances) > 0 {
+-			if settled, err = renderSettled(r, &pk, make([]byte, width*height*4), p.now().Add(captureSettleTime), p.now); err != nil {
++			if settled, err = p.renderSettled(r, &pk, make([]byte, width*height*4)); err != nil {
+ 				return uuid.UUID{}, "", err
+ 			}
+ 		}
+--- a/agents/agentapi/viewport.go
++++ b/agents/agentapi/viewport.go
+@@ -374,10 +374,16 @@
+ 	var pix []byte
+ 	for {
+ 		res, pix, err = p.captureOnce(ctx, c.sess, &prm, cam, w, h)
+-		if err != nil {
+-			return nil, err
+-		}
+-		if !prm.Settle || (res.Settled && res.PendingLoads == 0) {
++		// Never sleep on the App goroutine for a throttled redraw. Only
++		// callers explicitly waiting for settlement wait on this connection.
++		delay := 10 * time.Millisecond
++		if err != nil {
++			var busy *apiError
++			if !prm.Settle || p.cfg.CaptureInterval <= 0 || !errors.As(err, &busy) || busy.code != core.CodeBusy || busy.retry <= 0 {
++				return nil, err
++			}
++			delay = busy.retry
++		} else if !prm.Settle || (res.Settled && res.PendingLoads == 0) {
+ 			break
+ 		}
+ 		// settle: let frames run so loads complete, then draw again,
+@@ -385,7 +391,7 @@
+ 		select {
+ 		case <-ctx.Done():
+ 			return nil, &apiError{code: core.CodeQuota, msg: "the capture did not settle before the request's deadline: assets are still loading; capture without settle to see pending_loads"}
+-		case <-time.After(10 * time.Millisecond):
++		case <-time.After(delay):
+ 		}
+ 	}
+ 	// Encode off the App goroutine.
+@@ -460,7 +466,7 @@
+ 			return err
+ 		}
+ 		res.PendingLoads = pending
+-		settled, err := renderSettled(r, &pk, pix, p.now().Add(captureSettleTime), p.now)
++		settled, err := p.renderSettled(r, &pk, pix)
+ 		if err != nil {
+ 			return err
+ 		}
+@@ -518,7 +524,16 @@
+ // renderSettled draws pk and reads view 0 into pix, again until the
+ // renderer has settled for pk's revision (render.settled, §6) or the
+ // deadline passes. It reports whether it settled.
+-func renderSettled(r gfx.Renderer, pk *gfx.FramePacket, pix []byte, deadline time.Time, now func() time.Time) (bool, error) {
++func (p *Plugin) renderSettled(r gfx.Renderer, pk *gfx.FramePacket, pix []byte) (bool, error) {
++	now := p.now
++	start := now()
++	if interval := p.cfg.CaptureInterval; interval > 0 {
++		if wait := p.nextCapture.Sub(start); wait > 0 {
++			return false, &apiError{code: core.CodeBusy, msg: "capture rate limited", retry: wait}
++		}
++		p.nextCapture = start.Add(interval)
++	}
++	deadline := start.Add(captureSettleTime)
+ 	for {
+ 		if err := r.Render(pk); err != nil {
+ 			return false, &apiError{code: core.CodeInternal, msg: "rendering the capture failed: " + err.Error()}
+@@ -530,7 +545,7 @@
+ 		if st.Settled {
+ 			return true, nil
+ 		}
+-		if now().After(deadline) {
++		if p.cfg.CaptureInterval > 0 || now().After(deadline) {
+ 			return false, nil
+ 		}
+ 		if st.PendingPipelines > 0 {
+--- a/agents/agentapi/viewport_test.go
++++ b/agents/agentapi/viewport_test.go
+@@ -19,6 +19,7 @@
+ 	"runtime"
+ 	"strings"
+ 	"testing"
++	"time"
+ 	"uuid"
+ 
+ 	"github.com/trogonengine/agents/agentapi"
+@@ -274,3 +275,24 @@
+ 		t.Errorf("audit log:\n%s", audit.String())
+ 	}
+ }
++
++func TestSharedCaptureInterval(t *testing.T) {
++	fr := &fakeRenderer{}
++	h := newHarness(t, agentapi.Config{CaptureInterval: time.Minute}, rendererPlugin{r: fr})
++	first, second := h.session("a", tokenA), h.session("b", tokenB)
++	first.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "edit:room1"}, nil)
++	params := agent.ViewportParams{World: "edit:room1"}
++	first.ok(agent.MethodViewportCapture, params, nil)
++	var cached agent.CaptureResult
++	first.ok(agent.MethodViewportCapture, params, &cached)
++	if !cached.Cached {
++		t.Fatal("cache miss")
++	}
++	second.ok(agent.MethodViewportDescribe, params, nil)
++	err := second.fail(agent.MethodViewportCapture, params, core.CodeBusy)
++	if err.Data.RetryAfterMS <= 0 || len(fr.frames) != 1 {
++		t.Fatal(err, len(fr.frames))
++	}
++	params.Width = 32
++	first.fail(agent.MethodViewportCapture, params, core.CodeBusy)
++}
+--- a/agents/go.mod
++++ b/agents/go.mod
+@@ -1,28 +1,28 @@
+ module github.com/trogonengine/agents
+ 
+-go 1.27
++go 1.27.0
+ 
+ toolchain go1.27.1
+ 
+ require (
+ 	github.com/go-gl/mathgl v1.2.0
+-	github.com/trogonengine/core v0.1.0-alpha.4.0.20261216103311-e9e5defc2ba4
++	github.com/trogonengine/core v0.1.0-alpha.4.0.20261216123509-3a0911f51cd9
+ 	github.com/trogonengine/editor v0.1.0-alpha.5.0.20261216103311-35ca0e516534
+ 	github.com/trogonengine/playtest v0.1.0-alpha.2
+ 	github.com/trogonengine/procedural v0.1.0-alpha.2
+-	github.com/trogonengine/render v0.1.0-alpha.5.0.20261215163741-0061457d5736
++	github.com/trogonengine/render v0.1.0-alpha.8
+ )
+ 
+ require (
+ 	github.com/go-webgpu/goffi v0.6.8 // indirect
+ 	github.com/go-webgpu/webgpu v0.6.0 // indirect
+-	github.com/gogpu/gpucontext v0.32.1 // indirect
+-	github.com/gogpu/gputypes v0.9.2 // indirect
++	github.com/gogpu/gpucontext v0.32.3 // indirect
++	github.com/gogpu/gputypes v0.9.3 // indirect
+ 	github.com/mlange-42/ark v0.8.3 // indirect
+ 	github.com/qmuntal/gltf v0.29.0 // indirect
+ 	github.com/trogonengine/assets v0.0.0-20261213031254-d59ef9b8f239 // indirect
+-	github.com/trogonengine/goffi v0.6.9-0.20261215015804-0008ff855f52 // indirect
+-	github.com/trogonengine/gpu v0.0.0-20261215163710-fbc50f2bd0f4 // indirect
+-	github.com/trogonengine/shader v0.22.9-0.20261215015804-fb6441f0084b // indirect
++	github.com/trogonengine/goffi v0.6.9-0.20261216030932-c763cf27edd2 // indirect
++	github.com/trogonengine/gpu v0.0.0-20261216011559-cb526fb349e3 // indirect
++	github.com/trogonengine/shader v0.22.9-0.20261216015028-63dc5f82193c // indirect
+ 	golang.org/x/sys v0.47.0 // indirect
+ )
+--- a/agents/go.sum
++++ b/agents/go.sum
+@@ -6,31 +6,31 @@
+ github.com/go-webgpu/goffi v0.6.8/go.mod h1:wfoxNsJkU+5RFbV1kNN1kunhc1lFHuJKK3zpgx08/uM=
+ github.com/go-webgpu/webgpu v0.6.0 h1:T+nV1iePjQHo8/Ic/Q/tiUyVsxztZWK2MsD6vKF5/Xw=
+ github.com/go-webgpu/webgpu v0.6.0/go.mod h1:tMOy1qAGDVKYfnnmWtMhnnQURSVQcHG/41dCz8Wt/vg=
+-github.com/gogpu/gpucontext v0.32.1 h1:ZSmpKWLULm6UOl3ICrBMVl5yhxV+vns+93dJrPlRuSA=
+-github.com/gogpu/gpucontext v0.32.1/go.mod h1:oFqogGOr/A3enrmyHBMeCLHrixtnAcBEVsyaCHNGAow=
+-github.com/gogpu/gputypes v0.9.2 h1:BAYj+U3bfPKIhQEBjbLkaHM8I996fmDp3UAV2MdAH5w=
+-github.com/gogpu/gputypes v0.9.2/go.mod h1:cnXrDMwTpWTvJLW1Vreop3PcT6a2YP/i3s91rPaOavw=
++github.com/gogpu/gpucontext v0.32.3 h1:7Rld9YpRxDv6Fr+oRGciELKT9wT3oZobrVXTf8oxcwM=
++github.com/gogpu/gpucontext v0.32.3/go.mod h1:6Fh2HqEouOg1LLaKZPyyZoXS4QM1SV+DpaJNzjjB800=
++github.com/gogpu/gputypes v0.9.3 h1:bCkDm7S7acm7FdceoJi28PYSm5ybkicS2rVq2aBQ51Y=
++github.com/gogpu/gputypes v0.9.3/go.mod h1:/Y5SzXbo1TI9ILkulcS6B28NY/FinpbZQ9Zv1qffShA=
+ github.com/mlange-42/ark v0.8.3 h1:vgmV4EiwqYbW9adiO576zapzW/O0BhkuUT2IXlqJ43s=
+ github.com/mlange-42/ark v0.8.3/go.mod h1:gkS9cuklENPTmSjL2z4DcJgJsIVqF1yNwFlx48Hz/Sw=
+ github.com/qmuntal/gltf v0.29.0 h1:YfyKBpPfPJu862AhVokWKGUPD21aeUsN0DpGfkCG7+o=
+ github.com/qmuntal/gltf v0.29.0/go.mod h1:YoXZOt0Nc0kIfSKOLZIRoV4FycdC+GzE+3JgiAGYoMs=
+ github.com/trogonengine/assets v0.0.0-20261213031254-d59ef9b8f239 h1:psT3CHkDGeUVwPkHN8JhQu8M7zHs13OoEPg9NipdYyk=
+ github.com/trogonengine/assets v0.0.0-20261213031254-d59ef9b8f239/go.mod h1:v3nN+olUn0bxAqvXfqPi6aTyWOgc2Dzbzv/NqX5o6PE=
+-github.com/trogonengine/core v0.1.0-alpha.4.0.20261216103311-e9e5defc2ba4 h1:hF/qup4m78G0gXT9f6QgNE6WEUjAkkxWx8GPtt10zMQ=
+-github.com/trogonengine/core v0.1.0-alpha.4.0.20261216103311-e9e5defc2ba4/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
++github.com/trogonengine/core v0.1.0-alpha.4.0.20261216123509-3a0911f51cd9 h1:AWdFdXoTKz018p7XccQ9/XVNNaTuIBr4geJx1bs457g=
++github.com/trogonengine/core v0.1.0-alpha.4.0.20261216123509-3a0911f51cd9/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
+ github.com/trogonengine/editor v0.1.0-alpha.5.0.20261216103311-35ca0e516534 h1:CKPjSmKSF9NwhL9ZLa7COIrBuY96FJ0bLeo+GPCI+zU=
+ github.com/trogonengine/editor v0.1.0-alpha.5.0.20261216103311-35ca0e516534/go.mod h1:JzX10f5mfe907QjT5SVC656Sn6xxpNMXu8R5Gtr5sE4=
+-github.com/trogonengine/goffi v0.6.9-0.20261215015804-0008ff855f52 h1:URe3aXv43SZAIFoiXyU/Uf7Age4BpAE5ZMI7r7NT9fM=
+-github.com/trogonengine/goffi v0.6.9-0.20261215015804-0008ff855f52/go.mod h1:AsD9egBMHyxyw3kzhBr1BKsmd+fgwitZ7tapj+pN/UM=
+-github.com/trogonengine/gpu v0.0.0-20261215163710-fbc50f2bd0f4 h1:+UUAMFr8q6PnQT16vcgnhvqyemdHXdn07fc0IPTZZTs=
+-github.com/trogonengine/gpu v0.0.0-20261215163710-fbc50f2bd0f4/go.mod h1:Pj7Dexy9I09aw+ruQSqXGadHXYmcgwVZCW+gNdPo0PE=
++github.com/trogonengine/goffi v0.6.9-0.20261216030932-c763cf27edd2 h1:heJZuH6wh493kU6NuhBY/+3XORBCEL7OgQQg/2WIg8Q=
++github.com/trogonengine/goffi v0.6.9-0.20261216030932-c763cf27edd2/go.mod h1:AsD9egBMHyxyw3kzhBr1BKsmd+fgwitZ7tapj+pN/UM=
++github.com/trogonengine/gpu v0.0.0-20261216011559-cb526fb349e3 h1:AqzBihuu+mLhPCrn/hgcU0DNpF/+edIVjYaYzuAesT0=
++github.com/trogonengine/gpu v0.0.0-20261216011559-cb526fb349e3/go.mod h1:Pj7Dexy9I09aw+ruQSqXGadHXYmcgwVZCW+gNdPo0PE=
+ github.com/trogonengine/playtest v0.1.0-alpha.2 h1:uoF6vp4sBN9VpM9G4MRSf0TW+ggpeTg3UrIMCCmnTqQ=
+ github.com/trogonengine/playtest v0.1.0-alpha.2/go.mod h1:VS870eZsi2Yc8Szjls2XVKfP+edGVxL0Rq3S9iNa6HQ=
+ github.com/trogonengine/procedural v0.1.0-alpha.2 h1:uyifHn9glZV7zTOlk4V4i6S00wfX92aUzxIoFeLHuJo=
+ github.com/trogonengine/procedural v0.1.0-alpha.2/go.mod h1:VMcauoXTnoqTDyymeDq9yPJuHY6yhsq5q8lZ4u591PQ=
+-github.com/trogonengine/render v0.1.0-alpha.5.0.20261215163741-0061457d5736 h1:bbWx4EQZFlJJkPWBBWFb4fZBi3e6yCSE2uIbnSPa66A=
+-github.com/trogonengine/render v0.1.0-alpha.5.0.20261215163741-0061457d5736/go.mod h1:gK3S6UWnmp8Yav0qdpVYx8TTel/XT8Mya2xcUQUuiaM=
+-github.com/trogonengine/shader v0.22.9-0.20261215015804-fb6441f0084b h1:J5eH6KITxpJz7QQZ7Gw84yCO3C0NNL8ADzKyQBNLP18=
+-github.com/trogonengine/shader v0.22.9-0.20261215015804-fb6441f0084b/go.mod h1:tR5IY0cqL53eEB949soepbo3reE009/Xd/W7OEhY2cY=
++github.com/trogonengine/render v0.1.0-alpha.8 h1:7wHcu8im4PzmbcMuXHKXJ5pVqG6Iy9/RvIAiHs9+lCw=
++github.com/trogonengine/render v0.1.0-alpha.8/go.mod h1:ORK96qaD6eox96P4N0LbIxy2VaC9edBuwxrBPnbACeg=
++github.com/trogonengine/shader v0.22.9-0.20261216015028-63dc5f82193c h1:pydew3v1QiVkSZz1eZo7XZHSt0DXa3CyW05tO4fDm7w=
++github.com/trogonengine/shader v0.22.9-0.20261216015028-63dc5f82193c/go.mod h1:tR5IY0cqL53eEB949soepbo3reE009/Xd/W7OEhY2cY=
+ golang.org/x/sys v0.47.0 h1:o7XGOvZQCADBQQ4Y7VNq2dRWQR7JmOUW8Kxx4ZsNgWs=
+ golang.org/x/sys v0.47.0/go.mod h1:4GL1E5IUh+htKOUEOaiffhrAeqysfVGipDYzABqnCmw=
 --- /dev/null
 +++ b/render/ATMOSPHERE.md
 @@ -0,0 +1,247 @@
@@ -21313,6 +21541,69 @@
  		z := newResizer(t, Config{ResolutionScale: scale, TargetBucket: 16})
  		for _, size := range [][2]uint32{{321, 181}, {322, 182}, {319, 177}, {1, 1}, {1280, 720}} {
  			w, h := size[0], size[1]
+--- a/render/scenerender/plugin.go
++++ b/render/scenerender/plugin.go
+@@ -86,6 +86,9 @@
+ 
+ // Config configures the [Plugin].
+ type Config struct {
++	// OnDemand exposes ExtractWorld without extracting a viewport every
++	// frame. The caller supplies its own camera and decides when to draw.
++	OnDemand bool
+ 	// World names the world to draw. Empty draws the first live world, in
+ 	// creation order.
+ 	World string
+@@ -218,13 +221,10 @@
+ 	return []core.Capability{world.Capability, gfx.CapRenderer, assets.CapAssets}
+ }
+ 
+-// Build registers the components and the extraction system.
+-func (p *Plugin) Build(app *core.App) error {
+-	p.log = p.cfg.Log
+-	if p.log == nil {
+-		p.log = slog.Default()
+-	}
+-	if err := world.Register(app,
++// RegisterComponents installs the scene schema on a world host without
++// requiring a device or renderer. Call it after the world plugin builds.
++func RegisterComponents(app *core.App) error {
++	return world.Register(app,
+ 		world.Define[gfx.MeshInstance](gfx.DefaultMeshInstance()),
+ 		world.Define[gfx.SceneLight](gfx.DefaultSceneLight()),
+ 		world.Define[gfx.Camera](gfx.DefaultCamera()),
+@@ -233,10 +233,22 @@
+ 		world.Define[gfx.SceneDecal](gfx.DefaultSceneDecal()),
+ 		world.Define[gfx.SceneLens](gfx.DefaultSceneLens()),
+ 		world.Define[gfx.MorphWeights](gfx.DefaultMorphWeights()),
+-	); err != nil {
++	)
++}
++
++// Build registers the components and the extraction system.
++func (p *Plugin) Build(app *core.App) error {
++	p.log = p.cfg.Log
++	if p.log == nil {
++		p.log = slog.Default()
++	}
++	if err := RegisterComponents(app); err != nil {
+ 		return err
+ 	}
+ 	app.SetResource[gfx.SceneExtractor](p)
++	if p.cfg.OnDemand {
++		return nil
++	}
+ 	systems, ok := app.Resource[world.Systems]()
+ 	if !ok {
+ 		return core.Codef(core.CodeInternal, "scenerender: no world.Systems resource")
+@@ -271,7 +283,7 @@
+ 	if err := p.bindShaders(); err != nil {
+ 		return err
+ 	}
+-	if pk, ok := app.Resource[*gfx.Packets](); ok {
++	if pk, ok := app.Resource[*gfx.Packets](); ok && !p.cfg.OnDemand {
+ 		pk.AddChangeSource(p.changed)
+ 	}
+ 	return nil
 --- /dev/null
 +++ b/render/shaders/air_samples.wgsl
 @@ -0,0 +1,4 @@

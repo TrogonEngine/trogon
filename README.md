@@ -1,6 +1,6 @@
 # Trogon
 
-[Reproduce this branch’s 16-module integration and run Pine Crossing in Studio](workspace/README.md).
+[Reproduce this branch’s 17-module integration and run Pine Crossing in Studio](workspace/README.md).
 
 ![Trogon above the Waterworks](docs/brand/trogon-banner.png)
 

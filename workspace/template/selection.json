@@ -1,5 +1,10 @@
 {
   "bases": {
+    "agents": {
+      "source_sha256": "48b13b13e48b6c5427fece52a0fe0c466c83a111a7d8500172d643095be7b3d6",
+      "sum": "h1:WIhYJcoscdOzWgIzeUwHbncy/uMhupVtwiKIlbL42IA=",
+      "version": "v0.1.0-alpha.6.0.20261216115334-dd21b1c6759b"
+    },
     "animation": {
       "source_sha256": "91f2a6743b9fb6cfe5eb1b1174339f765397ce42aecd0db9296524c119a41252",
       "sum": "h1:i+c5+ZG4WmvZLlZesWqaX9yK6/5ePVPds6n1+QdX3w4=",
@@ -81,6 +86,24 @@
       "github.com/gogpu/gputypes@v0.9.3 go@1.27",
       "github.com/mlange-42/ark@v0.8.3 go@1.24",
       "github.com/qmuntal/gltf@v0.29.0 github.com/go-test/deep@v1.0.1",
+      "github.com/trogonengine/agents github.com/go-gl/mathgl@v1.2.0",
+      "github.com/trogonengine/agents github.com/go-webgpu/goffi@v0.6.8",
+      "github.com/trogonengine/agents github.com/go-webgpu/webgpu@v0.6.0",
+      "github.com/trogonengine/agents github.com/gogpu/gpucontext@v0.32.3",
+      "github.com/trogonengine/agents github.com/gogpu/gputypes@v0.9.3",
+      "github.com/trogonengine/agents github.com/mlange-42/ark@v0.8.3",
+      "github.com/trogonengine/agents github.com/qmuntal/gltf@v0.29.0",
+      "github.com/trogonengine/agents github.com/trogonengine/assets@v0.0.0-20261213031254-d59ef9b8f239",
+      "github.com/trogonengine/agents github.com/trogonengine/core@v0.1.0-alpha.4.0.20261216123509-3a0911f51cd9",
+      "github.com/trogonengine/agents github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534",
+      "github.com/trogonengine/agents github.com/trogonengine/goffi@v0.6.9-0.20261216030932-c763cf27edd2",
+      "github.com/trogonengine/agents github.com/trogonengine/gpu@v0.0.0-20261216011559-cb526fb349e3",
+      "github.com/trogonengine/agents github.com/trogonengine/playtest@v0.1.0-alpha.2",
+      "github.com/trogonengine/agents github.com/trogonengine/procedural@v0.1.0-alpha.2",
+      "github.com/trogonengine/agents github.com/trogonengine/render@v0.1.0-alpha.8",
+      "github.com/trogonengine/agents github.com/trogonengine/shader@v0.22.9-0.20261216015028-63dc5f82193c",
+      "github.com/trogonengine/agents go@1.27.0",
+      "github.com/trogonengine/agents golang.org/x/sys@v0.47.0",
       "github.com/trogonengine/agents@v0.1.0-alpha.6.0.20261216115334-dd21b1c6759b github.com/go-gl/mathgl@v1.2.0",
       "github.com/trogonengine/agents@v0.1.0-alpha.6.0.20261216115334-dd21b1c6759b github.com/go-webgpu/goffi@v0.6.8",
       "github.com/trogonengine/agents@v0.1.0-alpha.6.0.20261216115334-dd21b1c6759b github.com/go-webgpu/webgpu@v0.6.0",
@@ -111,6 +134,12 @@
       "github.com/trogonengine/assets github.com/trogonengine/core@v0.1.0-alpha.4.0.20261216071904-d414a25c8c23",
       "github.com/trogonengine/assets go@1.27",
       "github.com/trogonengine/assets golang.org/x/sys@v0.47.0",
+      "github.com/trogonengine/assets@v0.0.0-20261213031254-d59ef9b8f239 github.com/fsnotify/fsnotify@v1.10.1",
+      "github.com/trogonengine/assets@v0.0.0-20261213031254-d59ef9b8f239 github.com/go-gl/mathgl@v1.2.0",
+      "github.com/trogonengine/assets@v0.0.0-20261213031254-d59ef9b8f239 github.com/qmuntal/gltf@v0.29.0",
+      "github.com/trogonengine/assets@v0.0.0-20261213031254-d59ef9b8f239 github.com/trogonengine/core@v0.0.0-20261213010916-26ec47ad9a0d",
+      "github.com/trogonengine/assets@v0.0.0-20261213031254-d59ef9b8f239 go@1.27",
+      "github.com/trogonengine/assets@v0.0.0-20261213031254-d59ef9b8f239 golang.org/x/sys@v0.47.0",
       "github.com/trogonengine/assets@v0.1.0-alpha.4.0.20261216114718-b7ca8b5510f9 github.com/fsnotify/fsnotify@v1.10.1",
       "github.com/trogonengine/assets@v0.1.0-alpha.4.0.20261216114718-b7ca8b5510f9 github.com/go-gl/mathgl@v1.2.0",
       "github.com/trogonengine/assets@v0.1.0-alpha.4.0.20261216114718-b7ca8b5510f9 github.com/qmuntal/gltf@v0.29.0",
@@ -213,6 +242,34 @@
       "github.com/trogonengine/editor golang.org/x/mod@v0.38.0",
       "github.com/trogonengine/editor golang.org/x/sys@v0.47.0",
       "github.com/trogonengine/editor golang.org/x/text@v0.41.0",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/coregx/signals@v0.1.1",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/fsnotify/fsnotify@v1.10.1",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/go-gl/mathgl@v1.2.0",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/go-text/typesetting@v0.3.5",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/go-webgpu/goffi@v0.6.8",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/go-webgpu/webgpu@v0.6.0",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/gogpu/gpucontext@v0.32.1",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/gogpu/gputypes@v0.9.2",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/mlange-42/ark@v0.8.3",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/qmuntal/gltf@v0.29.0",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/trogonengine/assets@v0.0.0-20261213031254-d59ef9b8f239",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/trogonengine/canvas@v0.1.0-alpha.1.0.20261215163708-199d1b9a6aa6",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/trogonengine/characters@v0.1.0-alpha.3",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/trogonengine/core@v0.1.0-alpha.2.0.20261216012016-6174856538c8",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/trogonengine/goffi@v0.6.9-0.20261215015804-0008ff855f52",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/trogonengine/gpu@v0.0.0-20261215163710-fbc50f2bd0f4",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/trogonengine/platform@v0.56.1-0.20261215210603-f1a72efccca9",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/trogonengine/procedural@v0.1.0-alpha.2",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/trogonengine/render@v0.1.0-alpha.5.0.20261215163741-0061457d5736",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/trogonengine/shader@v0.22.9-0.20261215015804-fb6441f0084b",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/trogonengine/text@v0.1.0-alpha.6.0.20261215195605-fd97099c0e03",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/trogonengine/ui/style@v0.0.0-20261216012015-01c27dee8dd2",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/trogonengine/ui@v0.0.0-20261216012015-01c27dee8dd2",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 github.com/trogonengine/worlds@v0.1.0-alpha.2",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 go@1.27",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 golang.org/x/image@v0.45.0",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 golang.org/x/sys@v0.47.0",
+      "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216103311-35ca0e516534 golang.org/x/text@v0.41.0",
       "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216122153-dc26321be3cf github.com/coregx/signals@v0.1.1",
       "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216122153-dc26321be3cf github.com/fsnotify/fsnotify@v1.10.1",
       "github.com/trogonengine/editor@v0.1.0-alpha.5.0.20261216122153-dc26321be3cf github.com/go-gl/mathgl@v1.2.0",
@@ -497,7 +554,7 @@
       "golang.org/x/text@v0.41.0 golang.org/x/tools@v0.48.0",
       "trogon.local/check go@1.27.0"
     ],
-    "graph_sha256": "23c0df0cfbffa96d18ef51abad2dc6e9f34a98e821e0f6de4de3def042e6e3e2",
+    "graph_sha256": "17c3b10b15ec0fee90afa9e391a70fa8cb9ccfdea01ecc708ec81de26147dab7",
     "modules": {
       "github.com/coregx/signals": {
         "go": "1.25",
@@ -556,8 +613,9 @@
         "version": "v0.29.0"
       },
       "github.com/trogonengine/agents": {
-        "go": "1.27",
-        "version": "v0.1.0-alpha.6.0.20261216115334-dd21b1c6759b"
+        "go": "1.27.0",
+        "local": "agents",
+        "version": null
       },
       "github.com/trogonengine/animation": {
         "go": "1.27",
@@ -708,15 +766,16 @@
   },
   "inventory": "3010038e2a4463c78bbe2ef448276376ba62382b62a6aada7675c67beb1482a5",
   "patches": {
-    "engine.patch": "fbb9d83f09ba7d60cc9d3dec56435abb0ba6b276643c42b49445218d36f51a9c",
-    "sdk.patch": "b5a18528c4c9321518d63849c21df1a56ccc82cad431cb248960d18b86de5422",
+    "engine.patch": "a3cdad43c1c9c5b56b1fa439fef582dac3fb4692b54e83796a6d02b02d6f4398",
+    "sdk.patch": "de72cd484aba109f5cd947be6398ef8feb17a93eee90fb57913d2625a528d050",
     "studio.patch": "fac3161693c7814da6347c6c3cc78a36470d9f57d338022e62026fd009cfd81e"
   },
-  "sha256": "6ce9b644f91ade923534906bcbb77f5b2686b4c828bccd55328e89413136b91c",
+  "sha256": "fb54532fbfb058d657f91725adf80419ec3c815ca08e85621dccc870eb824a20",
   "sources": {
+    "agents": "0efa2b86ba3700031cc849441f18cdda149b959773ccf8df2f82b40ac512474e",
     "animation": "5337861426509ac1da7f270c4c87698122f5ac9999a3d9cf2bb0a5c18e2aad74",
     "assets": "a1de7f4f0193d504794b206e37d9758104fb5d6a807a14bdeb8f922bdf4acea5",
-    "check": "1be80e777f14d016428d35824b4dbf7846f456821fd1b7b820cddcf4e147c4af",
+    "check": "1e9e428503ddc8c846f3bcb203976b97be06555ca086300b10d1cb2bc43c0f14",
     "core": "2de4508ea82d34345d2c0e937b973f2048ea5420a8436d3d6b614be519c6d470",
     "diagnostics": "2a65755f7d481b1e1c518f70c871739a8f420fe95b34d24996137cc40b33e2e8",
     "editor-src": "60c3ef6d264edba55d24ba277a4cbdb19621065b2395573c395bfd593bb3d59a",
@@ -726,13 +785,13 @@
     "platform": "014af48f69458c1d221c3704cd8d09a9ccc370d1cd794f42a7bd5eea57e55a38",
     "playtest": "9eeb389925a844bcc21bc5afff4a04612026d250e1b4818a69bb85fa2e4ec30a",
     "procedural": "41b0c18486c138772df2a96af8566c75eb659cabb3144da4fb89cd105a9b2d31",
-    "render": "e6f10b143fbd8fc64e87596926b87b9bdde89b5c09330b6d3434d1a4f4db8818",
+    "render": "dd5d59af6df9ef4ef0a9c73e3c60e4e0031c5aea3c8acfed39af5dfc530e3327",
     "text": "38ba382e0aa272e3f8ab983e1daa341f3d18d1544eb5850efb93401b45b1284a",
-    "trogon": "88e7a31a645bc8a99b9e59d863995811869546d771b7690635943492b46b2735",
+    "trogon": "44020ff944b0dba4c00968d748621a67bc5e3d52cc62f8bd9814befe1871892d",
     "worlds": "fcf6e9d81db3ef84416c9555737a9bb2cae862dcc68befc0c967ea57a2c1a46f"
   },
   "workspace": {
-    "go.work": "8e2bcb46cd8cfa6d02e42840e17b3550ada846931a4f29d381dd30bb4bbd8677",
+    "go.work": "82759ce0a7f71e9043f0e07f6ccf0667f5482c0a7e2d7880cb45f84a5c1c29e1",
     "go.work.sum": "b969438f4ad2b6a28a94ca6b770bd7d286a49c12f601ef984da4090f1087c438"
   }
 }

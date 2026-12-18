@@ -4,6 +4,17 @@ This directory is a self-contained Go workspace for development. It uses local e
 
 The pinned [text module](text/README.md#fonts) is included locally. Joined family emoji use an installed outline font such as Noto Emoji. Set `TROGON_EMOJI_FONT` to its path to choose a face explicitly.
 
+## Headless MCP for agents
+
+From this directory, use Bash 5.1+ to launch the [agent server](trogon/docs/agent-lite.md). It waits for an MCP client on standard input and starts with an empty workspace.
+
+```sh
+bash trogon/tools/agent-lite.sh     # simulation and text, no graphics
+bash trogon/tools/agent-lite.sh 1   # allow one requested software draw per second
+```
+
+Use one of the commands. A client can step the simulation and query the scene without drawing. Pass a rate from 1 to 5 for optional thumbnails up to 320×180.
+
 ## Run
 
 From this directory, use the Go toolchain in [go.work](go.work).
@@ -309,7 +320,7 @@ The workspace includes the GPU fork selected by Render and the Platform fork sel
 
 ## Waterworks
 
-[Waterworks](consumers/waterworks) uses the same 16 local modules through [a separate workspace](consumers/go.work). From this directory, open a subshell so the main workspace setting does not override it.
+[Waterworks](consumers/waterworks) uses the same 17 local modules through [a separate workspace](consumers/go.work). From this directory, open a subshell so the main workspace setting does not override it.
 
 ```sh
 (

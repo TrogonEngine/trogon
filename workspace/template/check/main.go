@@ -24,9 +24,9 @@ const (
 )
 
 // A released dependency can satisfy an import even when a workspace
-// member is missing. Only accept the three local main modules.
+// member is missing. Require local copies of the entry points and the agent API.
 func checkMembers() error {
-	for _, mod := range []string{editorModule, renderModule, sdkModule} {
+	for _, mod := range []string{editorModule, renderModule, sdkModule, "github.com/trogonengine/agents"} {
 		cmd := exec.Command("go", "list", "-m", "-f", "{{.Main}}", mod)
 		cmd.Stderr = os.Stderr
 		out, err := cmd.Output()
@@ -158,6 +158,9 @@ func main() {
 		r.tests("SDK platforms example", sdkModule+"/examples/platforms", "TestPlatformMovesAndReports", "TestRenderedFrameChanges")
 		r.tests("Procedural trail and navigation", sdkModule+"/plugin/trail", "TestForest", "TestCrossing", "TestRejectedTrail")
 		r.tests("Courier simulation", sdkModule+"/examples/expedition/game", "TestCourier", "TestViewport")
+		r.run("Headless agent modes", nil, []string{"TestAgentLite", "TestAgentLiteFlags"}, "test", "-json", "-count=1", "-tags=agentapi,nullbackend", "-run", "^TestAgentLite", sdkModule+"/headless")
+		r.run("Shared agent draw limit", nil, []string{"TestSharedCaptureInterval"}, "test", "-json", "-count=1", "-tags=agentapi", "-run", "^TestSharedCaptureInterval$", "github.com/trogonengine/agents/agentapi")
+		r.tests("On-demand scene extraction", sdkModule+"/headless", "TestOnDemand")
 		r.tests("SDK plugin host", sdkModule+"/plugin", "TestServe", "TestLifecycle", "TestSiblingIsolation", "TestIsolatedCorePlugin", "TestOptionalStartup", "TestLiveReload")
 		if runtime.GOOS == "linux" && runtime.GOARCH == "amd64" {
 			r.tests("Configured swapchain dimensions", "github.com/trogonengine/gpu/internal/core", "TestSurfaceConfiguredExtent")
