@@ -24,9 +24,9 @@ const (
 )
 
 // A released dependency can satisfy an import even when a workspace
-// member is missing. Only accept the three local main modules.
+// member is missing. Require local copies of the entry points and the agent API.
 func checkMembers() error {
-	for _, mod := range []string{editorModule, renderModule, sdkModule} {
+	for _, mod := range []string{editorModule, renderModule, sdkModule, "github.com/trogonengine/agents"} {
 		cmd := exec.Command("go", "list", "-m", "-f", "{{.Main}}", mod)
 		cmd.Stderr = os.Stderr
 		out, err := cmd.Output()
@@ -158,6 +158,11 @@ func main() {
 		r.tests("SDK platforms example", sdkModule+"/examples/platforms", "TestPlatformMovesAndReports", "TestRenderedFrameChanges")
 		r.tests("Procedural trail and navigation", sdkModule+"/plugin/trail", "TestForest", "TestCrossing", "TestRejectedTrail")
 		r.tests("Courier simulation", sdkModule+"/examples/expedition/game", "TestCourier", "TestViewport")
+		r.run("Headless agent modes", nil, []string{"TestAgentLite", "TestAgentLiteFlags"}, "test", "-json", "-count=1", "-tags=agentapi,nullbackend", "-run", "^TestAgentLite", sdkModule+"/headless")
+		r.run("Shared agent draw limit", nil, []string{"TestSharedCaptureInterval", "TestThrottledCaptureWork"}, "test", "-json", "-count=1", "-tags=agentapi", "-run", "^(TestSharedCaptureInterval|TestThrottledCaptureWork)$", "github.com/trogonengine/agents/agentapi")
+		r.tests("On-demand scene extraction", sdkModule+"/headless", "TestOnDemand")
+		r.tests("Screen UI targets and layers", renderModule, "TestLayers", "TestObjects")
+		r.tests("Screen UI validation", renderModule+"/screenui", "TestMistakes", "TestLevel")
 		r.tests("SDK plugin host", sdkModule+"/plugin", "TestServe", "TestLifecycle", "TestSiblingIsolation", "TestIsolatedCorePlugin", "TestOptionalStartup", "TestLiveReload")
 		if runtime.GOOS == "linux" && runtime.GOARCH == "amd64" {
 			r.tests("Configured swapchain dimensions", "github.com/trogonengine/gpu/internal/core", "TestSurfaceConfiguredExtent")
@@ -203,7 +208,7 @@ func main() {
 		r.tests("pose timeline", editorModule+"/studio", "TestPoseEditor", "TestPoseTimeline", "TestPoseActions")
 		r.tests("transparent meshes", editorModule+"/studio", "TestMeshBlend", "TestMeshBlendCrossing", "TestMeshBlendLimit")
 		r.tests("Studio assistive actions", editorModule+"/studio", "TestAssistReturnFocus", "TestAssistNestedFocus", "TestAssistBlockedSave", "TestAssistSwitchProject", "TestAssistTextPrivacy", "TestAccessibilityActions", "TestAccessibilityActionsModal", "TestAccessibilityActionsCancel")
-		r.tests("screen designer accessibility", editorModule+"/studio", "TestDesignerAccessibility", "TestDesignerAccessibilityPrivacy", "TestAccessSceneTree", "TestAccessCanvasTree", "TestAccessCanvasDesignerMove", "TestAccessTreeScopes")
+		r.tests("screen designer accessibility", editorModule+"/studio", "TestDesignerAccessibility", "TestDesignerAccessibilityPrivacy", "TestAccessSceneTree", "TestAccessCanvasTree", "TestCompactToolbarNames", "TestAccessCanvasDesignerMove", "TestAccessTreeScopes")
 		r.tests("scene leaf deletion", editorModule+"/document", "TestDeleteLeaf")
 		r.tests("accessible actions", editorModule+"/studio", "TestAccessibilityActions", "TestAccessibilityActionsModal", "TestAccessibilityActionsCancel")
 		r.tests("finite terrain decks", "github.com/trogonengine/physics", "TestGroundDecks", "TestGroundDeckBody", "TestGroundDeckHash")

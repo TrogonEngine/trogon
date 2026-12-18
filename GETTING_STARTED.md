@@ -77,6 +77,10 @@ For a replay check, add `-headless -ticks 3600` to both commands. The players wa
 
 To add multiplayer to your game, see [the public netcode packages](docs/multiplayer.md). Run `go run ./examples/multiplayer` to watch two headless players reconnect after a simulated outage and compare confirmed state.
 
+## Run the integrated workspace
+
+Follow the [workspace guide](workspace/README.md) to export the 17 pinned modules, launch Pine Crossing in Studio and verify both headless MCP modes. The workspace reproduces a fixed source snapshot independently of this checkout’s standalone Go dependencies.
+
 ## Modules
 
 Each module has its own repository, version and tests. A game imports the ones it needs.

@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MEMBERS = {"m11-m12/editor": "editor-src", "m11-m12/render": "render",
            "m13-m16/trogon": "trogon", "m13-m16/check": "check"}
 DEPENDENCIES = ("core", "animation", "assets", "diagnostics", "navigation", "physics",
-                "playtest", "procedural", "worlds", "gpu", "platform", "text")
+                "playtest", "procedural", "worlds", "gpu", "platform", "text", "agents")
 PATCHES = [Path(__file__).with_name(n) for n in ("engine.patch", "sdk.patch", "studio.patch")]
 
 
@@ -51,6 +51,16 @@ def verify(out, info):
     return signature
 
 
+def apply_delta(out, patch):
+    if patch.name == "studio.patch":
+        # The Studio patch includes literal binary diffs for sample images.
+        subprocess.run(["git", "apply", "--no-index", "--whitespace=nowarn",
+                        str(patch.resolve())], cwd=out, check=True)
+        return
+    subprocess.run(["patch", "--batch", "--forward", "--fuzz=0", "-s", "-p1", "-i",
+                    str(patch.resolve())], cwd=out, check=True)
+
+
 def combine(out, data, patches=None):
     """Promote selected dependency sources to local modules before applying the delta."""
     expected = dict(data["graph"]["modules"])
@@ -79,9 +89,18 @@ def combine(out, data, patches=None):
     if patches is None:
         patches = PATCHES
     for patch in patches:
-        subprocess.run(["patch", "--batch", "--forward", "--fuzz=0", "-s", "-p1", "-i",
-                        str(patch.resolve())], cwd=out, check=True)
+        apply_delta(out, patch)
     graph = inventory.resolve(out, ".", True)
+    if not patches:
+        # The original Agents pin reaches Game UI through its older renderer.
+        # Only refresh.py builds this unpatched input for computing the delta.
+        expected["github.com/trogonengine/gameui"] = {"version": "v0.1.0-alpha.1", "go": "1.27"}
+    else:
+        # The aligned render dependency declares Go 1.27.0.
+        expected["github.com/trogonengine/agents"]["go"] = "1.27.0"
+        # The SDK pins the UI and its nested style module at one revision.
+        for name in ("github.com/trogonengine/ui", "github.com/trogonengine/ui/style"):
+            expected[name] = dict(expected[name], version="v0.0.0-20261217074126-28d173433c3e")
     if graph["modules"] != expected:
         drift = [k for k in expected.keys() | graph["modules"].keys()
                  if expected.get(k) != graph["modules"].get(k)]

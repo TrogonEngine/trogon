@@ -1,5 +1,13 @@
 [
   {
+    "repository": "agents",
+    "branch": "feat/agent-lite",
+    "commit": "6d1d0cdd94f2724b5cec2488e5f7d6f439e472c1",
+    "path": "agents",
+    "exclude": [],
+    "modes": {}
+  },
+  {
     "repository": "animation",
     "branch": "integration/live-routes",
     "commit": "ef9cf332fd9bc27389d8ab199dea96d4108fe263",
@@ -17,8 +25,8 @@
   },
   {
     "repository": "core",
-    "branch": "integration/live-routes",
-    "commit": "ff105fbaa2d1b7425864eee163f1f7e1a52ec267",
+    "branch": "main",
+    "commit": "f69366819e03ca3d15296e12b16655ade9a43775",
     "path": "core",
     "exclude": [],
     "modes": {}
@@ -135,8 +143,8 @@
   },
   {
     "repository": "render",
-    "branch": "integration/live-routes",
-    "commit": "1dc570adaa0e9039ed7cc1cd53ddd7210d1a9616",
+    "branch": "feat/agent-lite",
+    "commit": "ebf783f88f0a968398640e07a06280397f65d703",
     "path": "render",
     "exclude": [],
     "modes": {}
@@ -144,15 +152,15 @@
   {
     "repository": "editor",
     "branch": "integration/live-routes",
-    "commit": "247d3eb8f5b57330145176edee66670c39deb37f",
+    "commit": "12502203bde9c5e0d825eae8a6491bc8fc7340f4",
     "path": "editor-src",
     "exclude": [],
     "modes": {}
   },
   {
     "repository": "trogon",
-    "branch": "integration/live-routes",
-    "commit": "50da8370289092ac411a49a1885073a4be2b2bcf",
+    "branch": "feat/agent-lite",
+    "commit": "1807bea73ec1223f0219837f2600d28d670c40b1",
     "path": "trogon",
     "exclude": [],
     "modes": {}

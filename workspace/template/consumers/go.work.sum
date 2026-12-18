@@ -1,9 +1,5 @@
 github.com/trogonengine/core v0.1.0-alpha.2.0.20261216015418-32c0a5715f66/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
-github.com/trogonengine/core v0.1.0-alpha.4.0.20261216103311-e9e5defc2ba4/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
-github.com/trogonengine/editor v0.1.0-alpha.5.0.20261216103311-35ca0e516534/go.mod h1:JzX10f5mfe907QjT5SVC656Sn6xxpNMXu8R5Gtr5sE4=
-github.com/trogonengine/gameui v0.1.0-alpha.1/go.mod h1:T+OTxokXMzrHoDaIzjBbbjTmR1cmVGYNu+bzwAOY8yc=
+github.com/trogonengine/core v0.1.0-alpha.4.0.20261216131011-13a8b1a1b047/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
 github.com/trogonengine/gpu v0.0.0-20261215162608-d78f9b6ef522/go.mod h1:Pj7Dexy9I09aw+ruQSqXGadHXYmcgwVZCW+gNdPo0PE=
-github.com/trogonengine/gpu v0.0.0-20261215163710-fbc50f2bd0f4/go.mod h1:Pj7Dexy9I09aw+ruQSqXGadHXYmcgwVZCW+gNdPo0PE=
-github.com/trogonengine/render v0.1.0-alpha.5.0.20261215163741-0061457d5736/go.mod h1:gK3S6UWnmp8Yav0qdpVYx8TTel/XT8Mya2xcUQUuiaM=
 golang.org/x/sync v0.22.0/go.mod h1:9xrNwdLfx4jkKbNva9FpL6vEN7evnE43NNNJQ2LF3+0=
 golang.org/x/tools v0.48.0/go.mod h1:08xX0orndb/F7jJxGDicx061tyd5pcMto75YMAXr6lk=
