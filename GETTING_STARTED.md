@@ -1,12 +1,6 @@
-# Trogon
+# Trogon SDK demos
 
-![Trogon above the Waterworks](docs/brand/trogon-banner.png)
-
-Trogon is a game engine in Go for 3D and 2D, built without a C compiler. Edit a scene in [Studio](https://github.com/TrogonEngine/editor), replay a route and find the first tick where the result changes.
-
-**[Guide](https://trogonengine.github.io/docs/guide/)** · [All modules](https://trogonengine.github.io/docs/#modules) · [Changelog](CHANGELOG.md) · [Roadmap](docs/roadmap.md)
-
-This repository is the SDK. It pins a tested set of modules and holds the integration tests and command-line tools. Trogon is before 1.0: a release can change an API or a file format in place.
+Render a scene, replay a terrain tour or connect two players. For a new project, follow [Make a game](https://trogonengine.github.io/docs/trogon/getting-started/).
 
 ## Run a demo
 
@@ -26,9 +20,7 @@ For a detailed still on Vulkan, render at twice the requested width and height w
 go run ./cmd/headless -scene room -backend vulkan -width 1280 -height 720 -supersample -aa msaa4x -out room.png
 ```
 
-Headless `-supersample` shades four times as many pixels and needs more memory. Omit it for faster iteration.
-
-Both commands accept `-aa` with `auto`, `off`, `fxaa`, `msaa4x`, `spatial` or `quality`. Choose `spatial` to smooth edges after color grading. Choose `quality` to combine that filter with 4× MSAA where supported. The window defaults to `auto` and headless to `off`. The software backend has no MSAA. See the [render settings](https://trogonengine.github.io/docs/render/).
+Headless `-supersample` shades four times as many pixels and needs more memory. For faster iteration, omit it. Both commands accept `-aa` with `auto`, `off`, `fxaa`, `msaa4x`, `spatial` or `quality`. The window defaults to `auto` and headless to `off`. The software backend has no MSAA. See the [render settings](https://trogonengine.github.io/docs/render/).
 
 To watch a character visit every landmark in a generated world, run the [terrain tour](cmd/internal/tour). The second command replays the same seed without a window and checks that changing the worker count or restoring a checkpoint preserves the final state.
 
@@ -93,22 +85,6 @@ Follow the [workspace guide](workspace/README.md) to export the 17 pinned module
 
 Use the [lightweight MCP launcher](docs/agent-lite.md) to step a simulation from an MCP client. The default mode runs without graphics. Pass a rate from 1 to 5 to allow on-demand software thumbnails, measured in frames per second.
 
-## Modules
-
-Each module has its own repository, version and tests. A game imports the ones it needs.
-
-| Area | Modules |
-| --- | --- |
-| Foundation | [core](https://github.com/TrogonEngine/core), [assets](https://github.com/TrogonEngine/assets), [diagnostics](https://github.com/TrogonEngine/diagnostics) |
-| Simulation | [physics](https://github.com/TrogonEngine/physics), [navigation](https://github.com/TrogonEngine/navigation), [animation](https://github.com/TrogonEngine/animation), [characters](https://github.com/TrogonEngine/characters), [effects](https://github.com/TrogonEngine/effects) |
-| Picture and interface | [render](https://github.com/TrogonEngine/render), [text](https://github.com/TrogonEngine/text), [gameui](https://github.com/TrogonEngine/gameui) |
-| Sound | [mixer](https://github.com/TrogonEngine/mixer), [audio3d](https://github.com/TrogonEngine/audio3d) |
-| Generation | [procedural](https://github.com/TrogonEngine/procedural), [worlds](https://github.com/TrogonEngine/worlds) |
-| Tools | [editor](https://github.com/TrogonEngine/editor), [agents](https://github.com/TrogonEngine/agents), [playtest](https://github.com/TrogonEngine/playtest) |
-| Forks | [platform](https://github.com/TrogonEngine/platform), [gpu](https://github.com/TrogonEngine/gpu), [shader](https://github.com/TrogonEngine/shader), [canvas](https://github.com/TrogonEngine/canvas), [ui](https://github.com/TrogonEngine/ui), [audio](https://github.com/TrogonEngine/audio), [goffi](https://github.com/TrogonEngine/goffi) |
-
-[Who owns what](docs/repositories.md) says where a change belongs.
-
 ## Build a game
 
 `go run ./cmd/newgame -module example.com/mygame ../mygame` creates a small game to change. [Make a game](docs/getting-started.md) goes on from there to editing, testing and packaging.
@@ -130,7 +106,7 @@ bash packaging/plugins.sh matrix        # the module versions of this checkout
 
 [platform](https://github.com/TrogonEngine/platform) handles windowing, input and presentation. [gpu](https://github.com/TrogonEngine/gpu) provides graphics and compute backends. The native API will target Vulkan first and keep WebGPU available for browsers.
 
-1. **Measure first.** Compare windowed and headless capabilities on the same adapter. Track draw counts and frame times in [Waterworks](https://github.com/TrogonEngine/waterworks).
+1. **Measure first.** Compare windowed and headless capabilities on the same adapter. Track draw counts and frame times in [Waterworks](https://trogonengine.github.io/docs/waterworks/).
 2. **Prototype on Vulkan.** Move window device creation from `platform` to `gpu` and expose memory and synchronization controls. Keep scene passes in [render](https://github.com/TrogonEngine/render) and compile WGSL to SPIR-V with [shader](https://github.com/TrogonEngine/shader).
 3. **Verify and expand.** Verify that culling preserves every pixel. Compare draw counts and require no regression in p99 frame time on the same route. Then bring the API to Direct3D 12 and Metal. Keep software rendering and headless tests.
 
