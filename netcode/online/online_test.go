@@ -9,9 +9,9 @@ import (
 
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/world"
-	"github.com/trogonengine/trogon/cmd/internal/netcode"
-	"github.com/trogonengine/trogon/cmd/internal/online"
-	"github.com/trogonengine/trogon/cmd/internal/rollback"
+	"github.com/trogonengine/trogon/netcode"
+	"github.com/trogonengine/trogon/netcode/online"
+	"github.com/trogonengine/trogon/netcode/rollback"
 )
 
 // toy is a simulation in which every command and its tick matter.
@@ -381,5 +381,52 @@ func TestNewRefuses(t *testing.T) {
 	}
 	if err := p.tick(0, make([]byte, online.MaxCommand(2)+1)); err == nil {
 		t.Error("a command that does not fit is fine")
+	}
+}
+
+func TestRoster(t *testing.T) {
+	b := newTable(t, 2, bad)
+	host, guest := b.start(0), b.start(1)
+	cfg := online.Config{Session: guest.s, Endpoint: guest.end, Local: 1, Host: address(1)}
+	for _, keys := range [][]netcode.PublicKey{
+		{b.public[0], b.public[1], netcode.GenerateKey().Public()},
+		{b.public[1], b.public[0]},
+		{b.public[1], b.public[1]},
+		{{}, b.public[1]},
+	} {
+		cfg.Keys = keys
+		if _, err := online.New(cfg); err == nil {
+			t.Error("accepted invalid roster")
+		}
+	}
+	cfg.Keys = b.public
+	cfg.Session = host.s
+	if _, err := online.New(cfg); err == nil {
+		t.Error("a guest may not drive the host's session")
+	}
+	cfg.Session, cfg.Host = guest.s, address(0)
+	if _, err := online.New(cfg); err == nil {
+		t.Error("guest accepted a host with no port")
+	}
+	// The caller reuses the identity list after New. The game must still
+	// dial the right host and identify the guest when the first packet arrives.
+	clear(b.public)
+	b.must(3 * time.Second)
+	if !host.g.Connected(1) || !guest.g.Connected(0) {
+		t.Fatal("modifying the caller's slice changed the game")
+	}
+}
+
+func TestMaxCommand(t *testing.T) {
+	for _, n := range []int{-1, 0, 128, 256} {
+		if online.MaxCommand(n) != 0 {
+			t.Errorf("%d players fit", n)
+		}
+	}
+	for n := 1; n <= 127; n++ {
+		size := online.MaxCommand(n)
+		if size < 1 || 1+n*(size+1) > netcode.MaxCommand || 1+n*(size+2) <= netcode.MaxCommand {
+			t.Fatalf("incorrect limit of %d bytes for %d players", size, n)
+		}
 	}
 }

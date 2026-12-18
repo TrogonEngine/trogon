@@ -57,6 +57,8 @@ When late input corrects another player's position, the game displays the correc
 
 For a replay check, add `-headless -ticks 3600` to both commands. The players walk automatically and print the state hash at tick 3600. The hashes should match. Use a multiple of four for `-ticks`.
 
+To add multiplayer to your game, see [the public netcode packages](docs/multiplayer.md). Run `go run ./examples/multiplayer` to watch two headless players reconnect after a simulated outage and compare confirmed state.
+
 ## Modules
 
 Each module has its own repository, version and tests. A game imports the ones it needs.

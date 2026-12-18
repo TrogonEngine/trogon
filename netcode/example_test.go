@@ -5,7 +5,7 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/trogonengine/trogon/cmd/internal/netcode"
+	"github.com/trogonengine/trogon/netcode"
 )
 
 // Two players exchange one command a tick over a link with 100 ms of delay

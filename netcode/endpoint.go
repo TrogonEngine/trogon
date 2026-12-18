@@ -180,6 +180,9 @@ func (e *Endpoint) String() string { return fmt.Sprintf("netcode.Endpoint(%x)", 
 // Format keeps fmt from walking into the endpoint's keys.
 func (e *Endpoint) Format(s fmt.State, _ rune) { io.WriteString(s, e.String()) }
 
+// PublicKey returns this endpoint's local identity.
+func (e *Endpoint) PublicKey() PublicKey { return e.public }
+
 // Stats returns the counters.
 func (e *Endpoint) Stats() EndpointStats { return e.stats }
 

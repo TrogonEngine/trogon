@@ -154,7 +154,11 @@ func New(cfg Config) (*Session, error) {
 	case cfg.MaxAhead > maxAhead || cfg.Delay > maxAhead || cfg.Every > maxAhead:
 		return nil, fmt.Errorf("rollback: MaxAhead %d, Delay %d and Every %d must be at most %d", cfg.MaxAhead, cfg.Delay, cfg.Every, maxAhead)
 	}
-	for _, w := range cfg.App.Worlds() {
+	worlds := cfg.App.Worlds()
+	if !slices.Contains(worlds, cfg.World) {
+		return nil, errors.New("rollback: the play world belongs to another app or was destroyed")
+	}
+	for _, w := range worlds {
 		if w != cfg.World && w.Mode() == core.WorldPlay && !w.StepOnly() {
 			return nil, fmt.Errorf("rollback: the world %q ticks on the same clock", w.Name())
 		}
@@ -178,6 +182,12 @@ func New(cfg Config) (*Session, error) {
 	}
 	return s, nil
 }
+
+// Players returns the number of player slots, including the host.
+func (s *Session) Players() int { return s.cfg.Players }
+
+// Local returns this session's player index. The host is player zero.
+func (s *Session) Local() int { return s.cfg.Local }
 
 // Command returns the command of a player for the tick that runs, as known
 // or predicted. It is good for this tick. Outside of a tick it is the one of
@@ -308,6 +318,9 @@ func (s *Session) Step(ticks core.Ticks, local []byte) (tick uint64, ok bool, er
 // Follow simulates at most max confirmed ticks, for a guest that is behind.
 // It reports whether the guest has caught up with all it knows.
 func (s *Session) Follow(ticks core.Ticks, max int) (done bool, err error) {
+	if max < 0 {
+		return false, fmt.Errorf("rollback: cannot follow a negative number of ticks (%d)", max)
+	}
 	if err := s.Settle(ticks); err != nil {
 		return false, err
 	}

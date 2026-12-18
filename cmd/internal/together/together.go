@@ -24,10 +24,10 @@ import (
 	"github.com/trogonengine/core/exact"
 	"github.com/trogonengine/render"
 	"github.com/trogonengine/render/scenerender"
-	"github.com/trogonengine/trogon/cmd/internal/netcode"
-	"github.com/trogonengine/trogon/cmd/internal/online"
-	"github.com/trogonengine/trogon/cmd/internal/rollback"
 	"github.com/trogonengine/trogon/cmd/internal/tour"
+	"github.com/trogonengine/trogon/netcode"
+	"github.com/trogonengine/trogon/netcode/online"
+	"github.com/trogonengine/trogon/netcode/rollback"
 	"github.com/trogonengine/worlds/terrain"
 )
 

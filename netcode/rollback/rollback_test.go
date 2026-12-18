@@ -10,7 +10,7 @@ import (
 
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/world"
-	"github.com/trogonengine/trogon/cmd/internal/rollback"
+	"github.com/trogonengine/trogon/netcode/rollback"
 )
 
 // toy is a simulation in which every command, its order and its tick matter,
@@ -396,5 +396,24 @@ func TestFails(t *testing.T) {
 	}
 	if _, _, again := s.Step(nil); again == nil || fmt.Sprint(again) != fmt.Sprint(err) {
 		t.Error(again)
+	}
+}
+
+func TestSessionOwnership(t *testing.T) {
+	_, p := newToy(t)
+	app := core.NewApp(world.New())
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer app.Shutdown()
+	if _, err := rollback.New(rollback.Config{App: app, World: p.w, Players: 1}); err == nil {
+		t.Fatal("accepted the world of a different app")
+	}
+	guest, _ := join(t, rollback.Config{Players: 2, Local: 1})
+	if err := guest.Confirm(1, [][]byte{{1}, nil}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := guest.Follow(-1); err == nil || guest.Tick() != 0 {
+		t.Fatal("a negative catch-up budget ran the simulation")
 	}
 }

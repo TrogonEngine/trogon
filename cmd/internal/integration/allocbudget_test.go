@@ -16,7 +16,7 @@ import (
 )
 
 // thirdPartyFrameBudget is how many bytes the GPU library (every package
-// under github.com/gogpu/) may allocate per steady-state headless frame
+// in the GPU fork and upstream dependencies) may allocate per headless frame
 // of the renderer, by backend: the third-party byte budget of blueprint
 // §3 ("Allocation gates"). Engine-owned code allocates nothing per frame
 // (TestRenderFrameAllocs, on the null device); the library's allocations
@@ -35,9 +35,35 @@ var thirdPartyFrameBudget = map[gfx.Backend]int64{
 	gfx.BackendVulkan:   100_000,
 }
 
+// A frame's fully qualified function name has either a dot after the
+// package import path or a slash before a nested backend package.
+func gpuLibrary(fn string) bool {
+	if strings.HasPrefix(fn, "github.com/gogpu/") {
+		return true
+	}
+	const module = "github.com/trogonengine/gpu"
+	suffix, found := strings.CutPrefix(fn, module)
+	return found && (strings.HasPrefix(suffix, ".") || strings.HasPrefix(suffix, "/"))
+}
+
+func TestGPUAllocationOwner(t *testing.T) {
+	for name, want := range map[string]bool{
+		"github.com/trogonengine/gpu.(*Queue).Submit":             true,
+		"github.com/trogonengine/gpu/hal/software.(*Device).Draw": true,
+		"github.com/gogpu/gputypes.Feature.String":                true,
+		"github.com/trogonengine/render/wgpu.(*Device).Submit":    false,
+		"github.com/trogonengine/gputools.Measure":                false,
+		"runtime.mallocgc": false,
+	} {
+		if gpuLibrary(name) != want {
+			t.Errorf("wrong ownership for %s", name)
+		}
+	}
+}
+
 // allocBytes sums the bytes allocated so far, as the memory profile has
-// them, by who allocated: a stack with a github.com/gogpu/ frame is the
-// GPU library's, else one with a god3 frame is the engine's, else other
+// them, by who allocated: a stack with a GPU library frame is the
+// GPU library's, else one with a Trogon frame is the engine's, else other
 // (the runtime on its own).
 // recs must be large enough for every record; it is allocated before
 // profiling starts, so the measurement does not count itself.
@@ -54,11 +80,11 @@ func allocBytes(t *testing.T, recs []runtime.MemProfileRecord) (gogpu, engine, o
 		frames := runtime.CallersFrames(rec.Stack())
 		for {
 			f, more := frames.Next()
-			if strings.HasPrefix(f.Function, "github.com/gogpu/") {
+			if gpuLibrary(f.Function) {
 				who = &gogpu
 				break
 			}
-			if strings.HasPrefix(f.Function, "github.com/trogonengine/trogon/") && who == &other {
+			if strings.HasPrefix(f.Function, "github.com/trogonengine/") && who == &other {
 				who = &engine
 			}
 			if !more {
@@ -73,7 +99,7 @@ func allocBytes(t *testing.T, recs []runtime.MemProfileRecord) (gogpu, engine, o
 // TestThirdPartyFrameBytes measures the bytes the GPU library allocates
 // per steady-state frame and fails above thirdPartyFrameBudget. With
 // runtime.MemProfileRate at 1 every allocation is recorded with its stack;
-// the bytes of the stacks that pass through github.com/gogpu/ over the
+// the bytes of the stacks that pass through the GPU library over the
 // measured frames, divided by the frame count, are the library's share.
 // It runs on the software backend unless GOD3_GFX_BACKEND says otherwise.
 func TestThirdPartyFrameBytes(t *testing.T) {

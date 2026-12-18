@@ -18,11 +18,12 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"time"
 
 	"github.com/trogonengine/core"
-	"github.com/trogonengine/trogon/cmd/internal/netcode"
-	"github.com/trogonengine/trogon/cmd/internal/rollback"
+	"github.com/trogonengine/trogon/netcode"
+	"github.com/trogonengine/trogon/netcode/rollback"
 )
 
 // ErrOtherGame means the host plays another game than the one this guest was
@@ -44,8 +45,8 @@ func (e *DivergedError) Error() string {
 type Config struct {
 	Session  *rollback.Session
 	Endpoint *netcode.Endpoint
-	// Keys are the identities of the players, the host first. The Endpoint of
-	// the host has to authorize those of the guests.
+	// Keys lists one distinct public key per player, host first. New copies
+	// the slice. The host endpoint must authorize the guests.
 	Keys []netcode.PublicKey
 	// Local is which of them is here, as in [rollback.Config].
 	Local int
@@ -122,9 +123,23 @@ func New(cfg Config) (*Game, error) {
 		return nil, fmt.Errorf("online: %d players are too many", g.players)
 	case cfg.Local < 0 || cfg.Local >= g.players:
 		return nil, fmt.Errorf("online: player %d of %d is not there", cfg.Local, g.players)
-	case cfg.Local > 0 && !cfg.Host.IsValid():
+	case cfg.Session.Players() != g.players || cfg.Session.Local() != cfg.Local:
+		return nil, fmt.Errorf("online: player %d of %d does not match session player %d of %d",
+			cfg.Local, g.players, cfg.Session.Local(), cfg.Session.Players())
+	case cfg.Endpoint.PublicKey() != cfg.Keys[cfg.Local]:
+		return nil, fmt.Errorf("online: endpoint identity does not match player %d", cfg.Local)
+	case cfg.Local > 0 && (!cfg.Host.IsValid() || cfg.Host.Port() == 0):
 		return nil, errors.New("online: a guest needs the address of the host")
 	}
+	for player, key := range cfg.Keys {
+		if key == (netcode.PublicKey{}) {
+			return nil, fmt.Errorf("online: player %d has no public key", player)
+		}
+		if other := slices.Index(cfg.Keys[:player], key); other >= 0 {
+			return nil, fmt.Errorf("online: players %d and %d have the same public key", other, player)
+		}
+	}
+	g.cfg.Keys = slices.Clone(cfg.Keys)
 	if cfg.CatchUp <= 0 {
 		g.cfg.CatchUp = 60
 	}
@@ -137,8 +152,15 @@ func New(cfg Config) (*Game, error) {
 	return g, nil
 }
 
-// MaxCommand is the most bytes of a command with so many players.
-func MaxCommand(players int) int { return (netcode.MaxCommand-1)/max(players, 1) - 1 }
+// MaxCommand is the byte limit per player per tick. Zero means the
+// player count is unsupported. Reserve one byte for pacing and one
+// length byte per command.
+func MaxCommand(players int) int {
+	if players < 1 {
+		return 0
+	}
+	return max(0, (netcode.MaxCommand-1)/players-1)
+}
 
 func (g *Game) host() bool { return g.cfg.Local == 0 }
 
