@@ -26,8 +26,9 @@
 // A field of a plugin, or of core.App, whose type holds a world-scoped
 // type: directly, through pointers, slices, arrays, maps and channels, or
 // in a field of a struct it holds, at any depth. A plugin is a named
-// struct type under plugins/, game/ or cmd/ in either module (composition
-// roots and their example games define plugins too) whose pointer has the
+// struct type under plugins/, game/, cmd/ or the editor's studio/ in any
+// module (composition roots and their example games define plugins too,
+// and Studio is the editor's own plugin) whose pointer has the
 // methods ID() string and Build(*core.App) error. Test files are not
 // checked.
 //
@@ -98,7 +99,7 @@ func allowed(pkg, typ, field string) bool {
 // InScope reports whether the plugins of the package with import path path
 // are checked.
 func InScope(path string) bool {
-	return check.InProject(path, "plugins") || check.InProject(path, "game") || check.InProject(path, "cmd")
+	return check.InProject(path, "plugins") || check.InProject(path, "game") || check.InProject(path, "cmd") || check.InProject(path, "studio")
 }
 
 const corePath = check.Core
