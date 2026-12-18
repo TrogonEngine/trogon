@@ -12,14 +12,14 @@ require (
 	github.com/trogonengine/characters v0.1.0-alpha.4.0.20261216143247-2fbe2d60a590
 	github.com/trogonengine/core v0.1.0-alpha.5.0.20261218140124-f69366819e03
 	github.com/trogonengine/diagnostics v0.1.0-alpha.3
-	github.com/trogonengine/editor v0.1.0-alpha.7.0.20261218134226-247d3eb8f5b5
+	github.com/trogonengine/editor v0.1.0-alpha.8.0.20261218141034-6004a2b413a4
 	github.com/trogonengine/effects v0.1.0-alpha.1
 	github.com/trogonengine/mixer v0.1.0-alpha.5
 	github.com/trogonengine/navigation v0.1.0-alpha.3.0.20261218140422-0bdbe2a664c3
 	github.com/trogonengine/physics v0.1.0-alpha.5.0.20261218140426-45c489469366
 	github.com/trogonengine/playtest v0.1.0-alpha.4.0.20261218140422-70bf7a554013
 	github.com/trogonengine/procedural v0.1.0-alpha.4.0.20261218140422-664056d8e5e9
-	github.com/trogonengine/render v0.1.0-alpha.8.0.20261218135612-e8244292210f
+	github.com/trogonengine/render v0.1.0-alpha.8.0.20261218140925-f691d6075bd5
 	github.com/trogonengine/text v0.1.0-alpha.7
 	github.com/trogonengine/worlds v0.1.0-alpha.5.0.20261218140606-557fffd0fbd5
 	golang.org/x/image v0.45.0
@@ -45,8 +45,8 @@ require (
 	github.com/trogonengine/gpu v0.0.0-20261216190710-169006460ea6 // indirect
 	github.com/trogonengine/platform v0.56.1-0.20261216115945-fbe4ac4a9646 // indirect
 	github.com/trogonengine/shader v0.22.9-0.20261216184844-826964a28c62 // indirect
-	github.com/trogonengine/ui v0.0.0-20261216121340-232c0dc6ff4e // indirect
-	github.com/trogonengine/ui/style v0.0.0-20261216121340-232c0dc6ff4e // indirect
+	github.com/trogonengine/ui v0.0.0-20261217074126-28d173433c3e // indirect
+	github.com/trogonengine/ui/style v0.0.0-20261217074126-28d173433c3e // indirect
 	golang.org/x/mod v0.38.0 // indirect
 	golang.org/x/text v0.41.0 // indirect
 )
