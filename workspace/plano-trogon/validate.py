@@ -10,6 +10,7 @@ import tempfile
 import time
 
 import integrate
+import inventory
 import modules
 
 MODULES = (*integrate.DEPENDENCIES, "render", "editor-src", "trogon", "check")
@@ -44,6 +45,7 @@ def commands(mode, full):
 def events(path):
     summary = {"passed_count": 0, "failed": [], "skipped": [], "packages": {}}
     last = {}
+    active = set()
     with path.open(errors="replace") as lines:
         for line in lines:
             try:
@@ -54,10 +56,13 @@ def events(path):
                 continue
             action, package, test = e["Action"], e["Package"], e.get("Test")
             key = package + "/" + (test or "")
+            if action in ("start", "run"):
+                active.add(key)
             if action == "output" and test and e["Output"].strip() and not e["Output"].startswith(("---", "===")):
                 last[key] = e["Output"].strip()[:500]
             if action not in ("pass", "skip", "fail"):
                 continue
+            active.discard(key)
             if not test:
                 summary["packages"][package] = {"status": action, "seconds": e.get("Elapsed")}
             elif action == "pass":
@@ -67,7 +72,20 @@ def events(path):
             if action == "fail":
                 summary["failed"].append(key)
             last.pop(key, None)
+    # A truncated stream can contain hundreds of passes before the
+    # unfinished package or subtest. Do not promote those partial runs.
+    summary["incomplete"] = sorted(active)
     return summary
+
+
+def tests_passed(events):
+    return (any(p["status"] == "pass" for p in events["packages"].values())
+            and events["passed_count"] > 0 and not events["failed"] and not events["incomplete"])
+
+
+def runner_hashes():
+    paths = [Path(__file__), *(Path(m.__file__) for m in (integrate, inventory, modules))]
+    return {p.name: modules.digest(p) for p in paths}
 
 
 def execute(out, cwd, env, label, command):
@@ -76,7 +94,8 @@ def execute(out, cwd, env, label, command):
     started = time.monotonic()
     with log.open("xb") as stream:
         result = subprocess.run(command, cwd=cwd, env=env, stdout=stream, stderr=subprocess.STDOUT)
-    step = dict(name=label, command=command, seconds=round(time.monotonic() - started, 3),
+    step = dict(name=label, command=command, sha256=modules.digest(log),
+                seconds=round(time.monotonic() - started, 3),
                 code=result.returncode, passed=result.returncode == 0)
     if "-json" in command:
         step.update(events(log))
@@ -121,7 +140,7 @@ def run(source, out, mode, full, info):
     out.mkdir(parents=True, exist_ok=False)
     env = dict(os.environ, GOENV="off", GOFLAGS="-buildvcs=false", GOWORK="off",
                CGO_ENABLED="0", GOPROXY="off", GONOPROXY="none")
-    report = dict(selection=signature, mode=mode, full=full, machine=platform.platform(),
+    report = dict(selection=signature, runners=runner_hashes(), mode=mode, full=full, machine=platform.platform(),
                   tags=[], started=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                   environment={k: env.get(k) for k in ("GOFLAGS", "CGO_ENABLED", "GOPROXY", "DISPLAY",
                                                        "GOD3_GFX_BACKEND", "GOD3_GOLDEN_BACKENDS")},
@@ -148,6 +167,7 @@ def run(source, out, mode, full, info):
             integrate.verify(root, info)
         if mode == "combined":
             env["GOWORK"] = str(root / "go.work")
+        report["environment"]["GOWORK"] = "go.work" if mode == "combined" else "off"
         for module in members(mode):
             cwd = root / module
             module_env = gpu_environment(root, env) if module == "gpu" else env

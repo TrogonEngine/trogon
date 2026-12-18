@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 import evidence
+import modules
 import validate
 
 
@@ -13,17 +14,18 @@ class EvidenceTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
-        modules = patch.object(validate, "MODULES", ("core",))
-        modules.start()
-        self.addCleanup(modules.stop)
+        members = patch.object(validate, "MODULES", ("core",))
+        members.start()
+        self.addCleanup(members.stop)
         self.path = self.folder / "report.json"
-        self.report = dict(selection="verified", mode="combined", tags=[], full=False, passed=True,
+        self.report = dict(runners=validate.runner_hashes(), selection="verified", mode="combined", tags=[], full=False, passed=True,
                            groups=[dict(module="core", steps=[])])
         log = self.folder / "core-test.log"
         log.write_text('{"Package":"core","Test":"TestA","Action":"pass"}\n{"Package":"core","Action":"pass"}\n')
         (self.folder / "core-generate.log").touch()
         for name, args in validate.commands("combined", False).items():
             step = dict(name="core-"+name, command=["go", *args], seconds=1, passed=True, code=0)
+            step["sha256"] = modules.digest(self.folder / (step["name"] + ".log"))
             if name == "test":
                 step.update(validate.events(log))
             self.report["groups"][0]["steps"].append(step)
@@ -58,5 +60,29 @@ class EvidenceTest(unittest.TestCase):
         log.write_text(log.read_text().replace('"pass"', '"fail"'))
         with self.assertRaisesRegex(ValueError, "differs"):
             self.check()
-        self.report["groups"][0]["steps"][0].update(validate.events(log))
+        self.report["groups"][0]["steps"][0].update(validate.events(log), sha256=modules.digest(log))
         self.assertIn("core-test", self.check()["failed"])
+
+    def test_missing_mode_and_runner_change(self):
+        result = evidence.audit(self.folder, "verified")
+        self.assertEqual(result["modes"]["standalone"]["status"], "missing")
+        self.report["runners"] = {}
+        with self.assertRaisesRegex(ValueError, "runner"):
+            self.check()
+
+    def test_replaced_generator_log(self):
+        (self.folder / "core-generate.log").write_text("unexpected output")
+        with self.assertRaisesRegex(ValueError, "core-generate: log differs"):
+            self.check()
+
+    def test_partial_stream_is_not_a_pass(self):
+        log = self.folder / "core-test.log"
+        with log.open("a") as stream:
+            stream.write('{"Package":"other","Action":"start"}\n')
+            stream.write('{"Package":"other","Action":"run","Test":"TestPending"}\n')
+        self.report["groups"][0]["steps"][0].update(validate.events(log), sha256=modules.digest(log))
+        checked = self.check()
+        self.assertFalse(checked["passed"])
+        self.assertEqual(checked["failed"], ["core-test"])
+        self.assertEqual(checked["results"]["core"]["core-test"]["incomplete"],
+                         ["other/", "other/TestPending"])

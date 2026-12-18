@@ -12,6 +12,8 @@ def inspect(folder, mode, signature, full=False):
     report = json.loads((folder / "report.json").read_text())
     if report["selection"] != signature:
         raise ValueError("report is for a different source selection")
+    if report.get("runners") != validate.runner_hashes():
+        raise ValueError("report is for a different validation runner")
     if report["mode"] != mode or report["full"] != full or report["tags"] != []:
         raise ValueError("wrong validation configuration")
     expected = validate.members(mode)
@@ -24,7 +26,7 @@ def inspect(folder, mode, signature, full=False):
         prefix = module.replace("/", "-") + "-"
         required = {prefix + label: ["go", *args] for label, args in validate.commands(mode, full).items()}
         if [s["name"] for s in group["steps"]] != list(required):
-            raise ValueError(f"{module}: incomplete or duplicate validation steps")
+            raise ValueError(f"{module}: incomplete or duplicate steps, expected {list(required)}, got {[s['name'] for s in group['steps']]}")
         results[module] = checks = {}
         for step in group["steps"]:
             label = step["name"]
@@ -33,14 +35,16 @@ def inspect(folder, mode, signature, full=False):
             log = folder / (label + ".log")
             if not log.is_file():
                 raise ValueError(f"{label}: missing log")
+            if step.get("sha256") != modules.digest(log):
+                raise ValueError(f"{label}: log differs from recorded SHA-256")
             check = {"passed": step["passed"] and step["code"] == 0, "seconds": step["seconds"]}
             if label.endswith("-test"):
                 observed = validate.events(log)
                 if any(step[key] != value for key, value in observed.items()):
                     raise ValueError(f"{label}: report differs from test log")
                 check.update(passed_count=observed["passed_count"], failed=observed["failed"],
-                             skipped=len(observed["skipped"]))
-                check["passed"] &= bool(observed["packages"]) and observed["passed_count"] > 0 and not observed["failed"]
+                             skipped=len(observed["skipped"]), incomplete=observed["incomplete"])
+                check["passed"] &= validate.tests_passed(observed)
             checks[label] = check
         if "drift" in group:
             checks[prefix+"drift"] = {"passed": False, "reason": group["drift"]}
@@ -53,8 +57,13 @@ def audit(root, signature, full=False):
     for mode in ("combined", "standalone"):
         try:
             modes[mode] = inspect(root / mode, mode, signature, full)
+            modes[mode]["status"] = "passed" if modes[mode]["passed"] else "failed"
         except (OSError, KeyError, TypeError, ValueError) as exc:
-            modes[mode] = {"passed": False, "error": str(exc)}
+            if not (root / mode / "report.json").is_file():
+                status = "missing"
+            else:
+                status = "invalid"
+            modes[mode] = {"passed": False, "status": status, "error": str(exc)}
     return {"selection": signature, "full": full, "modes": modes,
             "passed": all(item["passed"] for item in modes.values())}
 

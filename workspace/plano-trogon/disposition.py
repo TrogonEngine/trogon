@@ -43,9 +43,11 @@ def classify(src, name, record, target, current):
     if src == "m13-m16/check" and name == "main.go":
         return "merged", "Run the integration regressions in the combined gate"
     if src == "m13-m16/trogon" and name == "docs/roadmap.md" and current:
-        if (record["sha256"] == "3b56bf07f2df1adf5cfef928456f3da19d6c11680eed9bdd1b034a5c2b48b55a"
-                and current["sha256"] == "eecebdcb8ec110066f0ce5b7724852b20a12e4f12137b2529f691b4d22a94fea"):
-            return "merged", "Retain the roadmap and update M9 pedestrian retry and queue behavior"
+        if record["sha256"] == "3b56bf07f2df1adf5cfef928456f3da19d6c11680eed9bdd1b034a5c2b48b55a":
+            if current["sha256"] == "eecebdcb8ec110066f0ce5b7724852b20a12e4f12137b2529f691b4d22a94fea":
+                return "merged", "Retain the roadmap and update M9 pedestrian retry and queue behavior"
+            if current["sha256"] == "fb9337d0b09bb0122bc9fa73ff4fcd6ffd75e72208e35de353d1b6540029afd7":
+                return "merged", "Retain all 58 outcomes, add Studio settings and update M9 pedestrian queues"
     if src == "m13-m16/trogon" and name == "headless/child/child_linux.go" and current:
         if current["sha256"] == "10f786e8c45d21e418f6dd9b21164a3921380065eb53de74a820256d5791f1fe":
             return "merged", "Share procfs RSS and high-water parsing with plugin monitors in internal/procmem"
@@ -56,7 +58,22 @@ def classify(src, name, record, target, current):
     return "review", "No matching destination established"
 
 
-def trace(info, out, platform_repo=None):
+def unresolved(info, records):
+    expected = {f"{src}/{name}" for src, module in info["modules"].items()
+                for name, item in module["files"].items() if item["state"] != "  "}
+    seen = Counter(row["source"] for row in records)
+    issues = sorted(expected - seen.keys())
+    issues.extend(name for name, count in seen.items() if name not in expected or count != 1)
+    for row in records:
+        if row["status"] in ("identical", "merged"):
+            if not row["destination"] or not row["output"]:
+                issues.append(row["source"])
+        elif row["status"] not in ("artifact", "documentation", "deleted", "superseded") or not row["reason"]:
+            issues.append(row["source"])
+    return sorted(set(issues))
+
+
+def trace(info, out, platform_repo=None, platform_snapshot=None):
     selection = integrate.verify(out, info)
     modules = {name: inventory.module_files(out, Path(name), set())["files"]
                for name in (*integrate.MEMBERS.values(), *integrate.DEPENDENCIES)}
@@ -64,7 +81,7 @@ def trace(info, out, platform_repo=None):
     if (out / "consumers").exists():
         waterworks.verify(out)
         modules[consumer] = inventory.module_files(out, Path(consumer), set())["files"]
-    platform = platform_lineage.trace(info, out, platform_repo)
+    platform = platform_lineage.trace(info, out, platform_repo, platform_snapshot)
     records = []
     for src, item in sorted(info["modules"].items()):
         target = integrate.MEMBERS.get(src, src)
@@ -97,7 +114,8 @@ def trace(info, out, platform_repo=None):
             records.append(dict(source=f"{src}/{name}", state=f["state"], input=f.get("sha256"),
                                 destination=f"{target}/{dest}" if current else None,
                                 output=current.get("sha256") if current else None, status=status, reason=why))
-    return {"inventory": info["sha256"], "selection": selection, "records": records,
+    return {"inventory": info["sha256"], "selection": selection, "platform_snapshot": platform_snapshot,
+            "records": records, "unresolved": unresolved(info, records),
             "counts": dict(Counter(r["status"] for r in records))}
 
 
@@ -106,11 +124,13 @@ if __name__ == "__main__":
     p.add_argument("--workspace", type=Path, default=ROOT / "integrated")
     p.add_argument("--manifest", type=Path, default=ROOT / "output/integration/E02/air.json")
     p.add_argument("--platform-repo", type=Path, help="offline Git history, defaults to the platform module cache")
+    p.add_argument("--platform-snapshot", help="original Platform working-tree commit in --platform-repo")
     p.add_argument("--out", type=Path, default=OUTPUT / "changes.json")
     args = p.parse_args()
-    result = trace(json.loads(args.manifest.read_text()), args.workspace.resolve(), args.platform_repo)
+    result = trace(json.loads(args.manifest.read_text()), args.workspace.resolve(), args.platform_repo,
+                   args.platform_snapshot)
     args.out.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
     print(result["counts"])
-    for r in result["records"]:
-        if r["status"] == "review":
-            print(r["source"])
+    for name in result["unresolved"]:
+        print(f"unresolved: {name}")
+    raise SystemExit(1 if result["unresolved"] else 0)

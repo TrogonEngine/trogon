@@ -75,11 +75,42 @@ def classify(name, contents, selected, ancestors):
     return "evolved", "Exact ancestor followed by fork edits. Keep the selected fork revision."
 
 
-def trace(info, source, repo=None):
+def original_files(repo, snapshot, local):
+    """Read the recorded working tree without switching or changing the user's checkout."""
+    if snapshot is None:
+        require(inventory.module_files(ROOT, Path("gogpu"), set())["source_sha256"] == local["source_sha256"],
+                "working files changed since the inventory")
+        return {name: (ROOT / "gogpu" / name).read_bytes()
+                for name, item in local["files"].items() if item["state"] != "  "}
+
+    require(repo and re.fullmatch("[a-f0-9]{40}", snapshot), "supply the repository and full snapshot commit")
+    require(git(repo, "show", "-s", "--format=%P", snapshot).decode().strip() == local["head"],
+            "snapshot parent differs from inventory")
+    # Verify every path, file mode and byte, including files that were clean.
+    # Read Git blobs directly to avoid checkout filters and archive exclusions.
+    expected = {name: item for name, item in local["files"].items() if item["kind"] == "source"}
+    changed = {}
+    for row in git(repo, "ls-tree", "-rz", snapshot).split(b"\0"):
+        if not row:
+            continue
+        header, raw = row.split(b"\t", 1)
+        mode, kind, oid = header.decode().split()
+        name = raw.decode()
+        item = expected.pop(name, None)
+        require(item and kind == "blob" and int(mode, 8) == 0o100000 | item["mode"],
+                f"unexpected snapshot path or mode: {name}")
+        data = git(repo, "cat-file", "blob", oid)
+        require(digest(data) == item["sha256"], f"snapshot differs from inventory: {name}")
+        if item["state"] != "  ":
+            changed[name] = data
+    require(not expected, f"snapshot missing files: {sorted(expected)}")
+    return changed
+
+
+def trace(info, source, repo=None, snapshot=None):
     integrate.verify(source, info)
     local = info["modules"]["gogpu"]
-    require(inventory.module_files(ROOT, Path("gogpu"), set())["source_sha256"] == local["source_sha256"],
-            "working files changed since the inventory")
+    originals = original_files(repo, snapshot, local)
     selection = json.loads((source / "selection.json").read_text())
     member = selection["graph"]["modules"][MODULE]
     sdk = info["modules"]["m13-m16/trogon"]["standalone"]
@@ -98,7 +129,7 @@ def trace(info, source, repo=None):
     for name, meta in sorted(local["files"].items()):
         if meta["state"] == "  ":
             continue
-        original = (ROOT / "gogpu" / name).read_bytes()
+        original = originals[name]
         require(digest(original) == meta["sha256"], f"local bytes changed: {name}")
         selected = git(repo, "show", f"{revision}:{name}")
         require(selected == (cache / f"{MODULE}@{version}" / name).read_bytes(),
@@ -113,7 +144,7 @@ def trace(info, source, repo=None):
         require(set(tests) <= {t.decode() for t in TEST.findall(selected)}, f"missing regression in {name}")
         files[name] = dict(input=digest(original), output=digest(selected), ancestor=old, state=state,
                            reason=reason, tests=tests)
-    return dict(inventory=info["sha256"], module=MODULE, version=version, base=base, revision=revision,
+    return dict(inventory=info["sha256"], module=MODULE, version=version, base=base, revision=revision, snapshot=snapshot,
                 local=selection["sources"].get("platform"),
                 counts=dict(Counter(row["state"] for row in files.values())), files=files)
 
@@ -224,10 +255,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
     parser.add_argument("--repo", type=Path)
+    parser.add_argument("--snapshot", help="original working-tree commit in --repo")
     args = parser.parse_args()
     info = json.loads((ROOT / "output/integration/E02/air.json").read_text())
     source = ROOT / "integrated"
-    report = trace(info, source, args.repo)
+    report = trace(info, source, args.repo, args.snapshot)
     args.out.mkdir(parents=True, exist_ok=False)
     (args.out / "lineage.json").write_text(json.dumps(report, indent=2, sort_keys=True)+"\n")
     print(report["counts"], flush=True)
