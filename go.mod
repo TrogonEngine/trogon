@@ -15,7 +15,7 @@ require (
 	github.com/trogonengine/editor v0.1.0-alpha.8.0.20261218141433-12502203bde9
 	github.com/trogonengine/effects v0.1.0-alpha.1
 	github.com/trogonengine/mixer v0.1.0-alpha.5
-	github.com/trogonengine/mods v0.0.0-20261218213001-c49f53e5275c
+	github.com/trogonengine/mods v0.0.0-20261218215117-b54dbd7d9ac9
 	github.com/trogonengine/navigation v0.1.0-alpha.3.0.20261218140422-0bdbe2a664c3
 	github.com/trogonengine/physics v0.1.0-alpha.5.0.20261218140426-45c489469366
 	github.com/trogonengine/playtest v0.1.0-alpha.4.0.20261218140422-70bf7a554013

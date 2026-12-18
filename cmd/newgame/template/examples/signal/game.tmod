@@ -1,0 +1,33 @@
+var healed = 0
+var defeated = 0
+var crossings = 0
+
+func start() {
+    give("signal:iron", 2)
+    craft("signal:forge", 1)
+    equip("signal:hook", 1)
+    give("signal:water", 1)
+}
+
+func damage() {
+    if subject("@game:player") && amount > 0 && !healed {
+        consume("signal:water", 1)
+        healed = 1
+    }
+}
+
+func death() {
+    if subject("signal:raider") && !defeated {
+        give("signal:crest", 1)
+        defeated = 1
+        reset_timer("signal:delay", 1)
+    }
+}
+
+func door() {
+    if subject("signal:stairs") { crossings = crossings + 1 }
+}
+
+func timer() {
+    if subject("signal:delay") { play("signal:raise", 1) }
+}

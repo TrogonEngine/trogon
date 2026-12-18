@@ -1,0 +1,47 @@
+{
+  "records": [
+    {"kind":"barrier","id":"signal:rail","fields":{"x":-3,"z":-2,"end_x":-1,"end_z":-2,"y":3}},
+    {"kind":"placement","id":"signal:backrail","fields":{"cell":"signal:tower","model":"courier:beam","x":0,"y":0.35,"z":-0.5,"width":1.54,"height":0.07,"depth":0.05}},
+    {"kind":"faction","id":"signal:keepers","fields":{"name":"Keepers","enemies":["signal:raiders"]}},
+    {"kind":"faction","id":"signal:raiders","fields":{"name":"Raiders"}},
+    {"kind":"faction","id":"signal:traders","fields":{"name":"River traders","allies":["signal:keepers"]}},
+    {"kind":"player","id":"@game:player","fields":{"faction":"signal:traders","health":50,"damage":2,"attack_range":1.5,"cooldown":0.45}},
+    {"kind":"item","id":"signal:iron","fields":{"name":"Salvage","value":2}},
+    {"kind":"item","id":"signal:hook","fields":{"name":"Boarding hook","value":12,"slot":"hand","damage":12,"armor":2}},
+    {"kind":"ingredient","id":"signal:metal","fields":{"item":"signal:iron","count":2}},
+    {"kind":"recipe","id":"signal:forge","fields":{"ingredients":["signal:metal"],"output":"signal:hook"}},
+    {"kind":"item","id":"signal:water","fields":{"name":"Spring water","value":1,"heal":8}},
+    {"kind":"item","id":"signal:crest","fields":{"name":"Harbor crest","value":20}},
+    {"kind":"location","id":"signal:top","fields":{"name":"Signal tower","x":-3,"y":3,"z":-1,"radius":0.75,"marker":false}},
+    {"kind":"location","id":"signal:lookout","fields":{"name":"Upper rail","x":-1,"y":3,"z":-1,"radius":0.5,"marker":false}},
+    {"kind":"location","id":"signal:mooring","fields":{"name":"Mooring","x":2.25,"y":0,"z":0.45,"radius":0.5,"marker":false}},
+    {"kind":"door","id":"signal:stairs","fields":{"from":"courier:dock","to":"signal:top"}},
+    {"kind":"model","id":"signal:red","extends":"@game:sphere","fields":{"red":0.9,"green":0.04,"blue":0.09}},
+    {"kind":"model","id":"signal:teal","extends":"@game:sphere","fields":{"red":0.08,"green":0.68,"blue":0.72}},
+    {"kind":"npc","id":"signal:raider","fields":{
+      "name":"The prowler","home":"signal:mooring","patrol":["courier:dock"],
+      "shift_start":1,"shift_end":420,"walk_speed":1.65,"walk_radius":0.26,
+      "faction":"signal:raiders","health":26,"damage":7,"attack_range":1.55,"cooldown":0.9,
+      "model":"signal:red","greeting":"Stand aside.","thanks":"Farewell."
+    }},
+    {"kind":"npc","id":"signal:keeper","fields":{
+      "name":"Sora","home":"signal:lookout","patrol":["signal:top","courier:dock"],
+      "shift_start":1430,"shift_end":300,"walk_speed":0.8,"pause":2,"walk_radius":0.2,
+      "faction":"signal:keepers","damage":5,"model":"signal:teal",
+      "greeting":"Use E at the green dock to reach the tower.","thanks":"The harbor is safe."
+    }},
+    {"kind":"cell","id":"signal:tower","fields":{"x":-2,"y":2.5,"z":-1}},
+    {"kind":"model","id":"signal:brass","extends":"@game:cube","fields":{"red":0.94,"green":0.54,"blue":0.11}},
+    {"kind":"model","id":"signal:cloth","extends":"@game:cube","fields":{"red":1,"green":0.32,"blue":0.08}},
+    {"kind":"placement","id":"signal:platform","fields":{"cell":"signal:tower","model":"courier:timber","x":0,"y":0,"z":0,"width":1.55,"height":0.09,"depth":0.56}},
+    {"kind":"placement","id":"signal:trim","fields":{"cell":"signal:tower","model":"signal:brass","x":0,"y":-0.08,"z":0,"width":1.57,"height":0.04,"depth":0.58}},
+    {"kind":"placement","id":"signal:post","fields":{"cell":"signal:tower","model":"courier:beam","x":-1.26,"y":-1.62,"z":0,"width":0.11,"height":1.59,"depth":0.11}},
+    {"kind":"placement","id":"signal:pillar","fields":{"cell":"signal:tower","model":"courier:beam","x":1.26,"y":-1.62,"z":0,"width":0.11,"height":1.59,"depth":0.11}},
+    {"kind":"placement","id":"signal:mast","fields":{"cell":"signal:tower","model":"courier:beam","x":1.48,"y":0.8,"z":0.4,"width":0.045,"height":0.8,"depth":0.045}},
+    {"kind":"placement","id":"signal:flag","fields":{"cell":"signal:tower","model":"signal:cloth","x":1.87,"y":0.4,"z":0.4,"width":0.36,"height":0.19,"depth":0.032}},
+    {"kind":"timer","id":"signal:delay","fields":{"delay":0.25,"enabled":false}},
+    {"kind":"keyframe","id":"signal:down","fields":{"time":0}},
+    {"kind":"keyframe","id":"signal:up","fields":{"time":1,"y":0.94}},
+    {"kind":"clip","id":"signal:raise","fields":{"target":"signal:flag","frames":["signal:down","signal:up"],"interpolation":"smooth"}}
+  ]
+}

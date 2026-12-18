@@ -7,11 +7,17 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/mods/encounters"
+	"github.com/trogonengine/mods/poses"
+	"github.com/trogonengine/mods/timers"
 )
 
 type modSave struct {
 	Journal json.RawMessage `json:"journal"`
 	Patrols json.RawMessage `json:"patrols"`
+	Combat  json.RawMessage `json:"combat"`
+	Timers  json.RawMessage `json:"timers"`
+	Poses   json.RawMessage `json:"poses"`
 	Speed   float64         `json:"speed"`
 	Reach   float64         `json:"reach"`
 }
@@ -30,7 +36,22 @@ func (g *Game) SaveMods() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(modSave{Journal: journal, Patrols: patrols, Speed: g.rules.values["speed"], Reach: g.rules.values["reach"]})
+	combat, err := g.Combat.Save()
+	if err != nil {
+		return nil, err
+	}
+	clock, err := g.Timers.Save()
+	if err != nil {
+		return nil, err
+	}
+	clips, err := g.Poses.Save()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(modSave{
+		Journal: journal, Patrols: patrols, Combat: combat, Timers: clock, Poses: clips,
+		Speed: g.rules.values["speed"], Reach: g.rules.values["reach"],
+	})
 }
 
 // RestoreMods checks the entire chunk before committing. Call after loading
@@ -40,8 +61,8 @@ func (g *Game) RestoreMods(data []byte) error {
 	if g.Journal == nil {
 		return errors.New("mod gameplay is inactive")
 	}
-	if len(data) > 18<<20 {
-		return errors.New("mod save exceeds 18 MiB")
+	if len(data) > 24<<20 {
+		return errors.New("mod save exceeds 24 MiB")
 	}
 	var chunk modSave
 	if err := jsonv2.Unmarshal(data, &chunk, jsonv2.RejectUnknownMembers(true)); err != nil {
@@ -70,22 +91,54 @@ func (g *Game) RestoreMods(data []byte) error {
 		transforms[i] = tr
 	}
 
-	plane, err := patrolMap()
-	if err != nil {
-		return err
-	}
-	patrols, err := plane.New(g.rules.manager)
+	patrols, err := g.terrain.New(g.rules.manager)
 	if err != nil {
 		return err
 	}
 	if err = patrols.Restore(chunk.Patrols); err != nil {
 		return err
 	}
+	combat, err := encounters.New(g.rules.manager)
+	if err != nil {
+		return err
+	}
+	if err = combat.Restore(chunk.Combat); err != nil {
+		return err
+	}
+	clock, err := timers.New(g.rules.manager)
+	if err != nil {
+		return err
+	}
+	if err = clock.Restore(chunk.Timers); err != nil {
+		return err
+	}
+	clips, err := poses.New(g.rules.manager)
+	if err != nil {
+		return err
+	}
+	if err = clips.Restore(chunk.Poses); err != nil {
+		return err
+	}
+	for _, obj := range g.animated {
+		if !store.Has(obj.Entity, world.TransformComponentID) {
+			return errors.New("missing animation target")
+		}
+	}
 	// Journal.Restore is atomic and is the last operation that can fail.
 	if err = g.Journal.Restore(chunk.Journal); err != nil {
 		return err
 	}
 	g.Patrols, g.rules.patrols = patrols, patrols
+	g.Combat, g.rules.combat = combat, combat
+	g.Poses, g.rules.poses = clips, clips
+	g.Timers, g.rules.timers = clock, clock
+	for _, obj := range g.animated {
+		if pose, ok := g.Poses.Sample(obj); ok {
+			*store.Get(obj.Entity, world.TransformComponentID).(*world.Transform) = pose
+			_ = store.Teleport(obj.Entity)
+		}
+	}
+	g.rules.values["minute"] = float64(patrols.Minute())
 	g.rules.values["speed"], g.rules.values["reach"] = chunk.Speed, chunk.Reach
 	g.rules.values["lit"] = 0
 	for _, lit := range g.Lit {
@@ -95,12 +148,14 @@ func (g *Game) RestoreMods(data []byte) error {
 	}
 	for i := range g.Places {
 		p := &g.Places[i]
-		p.inside = player.Position.Sub(p.position).Len() <= float32(p.Location.Radius)
+		p.inside = player.Position.Sub(p.position).Len() <= float32(p.Location.Radius) && (!g.hasBarriers || g.clear(player.Position, p.position))
 	}
 	for i, tr := range transforms {
 		a := g.Patrols.At(i)
 		tr.Position = mgl32.Vec3{float32(a.X), float32(a.Y), float32(a.Z)}
-		g.Walkers[i].inside = player.Position.Sub(tr.Position).Len() <= float32(a.Radius)+.5
+		g.Walkers[i].inside = a.OnDuty && g.canSpeak(a.ID) && g.clear(player.Position, tr.Position) && player.Position.Sub(tr.Position).Len() <= float32(a.Radius)+.5
+		g.setStance(tr, a)
+		_ = store.Teleport(g.Walkers[i].Entity)
 	}
 	return nil
 }

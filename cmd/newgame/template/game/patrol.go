@@ -4,29 +4,53 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"sync"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/core/contracts/world"
 	"github.com/trogonengine/mods/actors"
+	"github.com/trogonengine/mods/encounters"
 	"github.com/trogonengine/mods/placements"
+	"github.com/trogonengine/mods/poses"
 	"github.com/trogonengine/mods/quests"
 	"github.com/trogonengine/mods/records"
+	"github.com/trogonengine/mods/timers"
 	nav "github.com/trogonengine/navigation"
 )
 
-// The sample level has a flat walkable plane. Replace this immutable map
-// with the game's baked collision map when it has walls.
-var patrolMap = sync.OnceValues(func() (actors.Plane, error) {
-	grid, err := nav.Bake(128, 128, 0, nil)
-	return actors.Plane{Grid: grid, Origin: nav.Point{X: -64, Z: -64}}, err
-})
+// Both floors use the same grid coordinates. Walking, door access, NPC
+// paths and line of sight all use the effective barrier records.
+func patrolMap(c *records.Catalog) (actors.World, error) {
+	w, err := actors.BakeWorld(c, 128, 128, nav.Point{X: -64, Z: -64}, []float64{0, 3})
+	if err != nil {
+		return w, err
+	}
+	if !w.Clear(-4, 0, 0, -4, 0, 0) {
+		return w, errors.New("a barrier overlaps the player spawn")
+	}
+	return w, nil
+}
+
+func (g *Game) clear(a, b mgl32.Vec3) bool {
+	if !g.hasBarriers {
+		return a[1] == b[1]
+	}
+	return g.terrain.Clear(float64(a[0]), float64(a[1]), float64(a[2]), float64(b[0]), float64(b[1]), float64(b[2]))
+}
 
 func validateContent(c *records.Catalog) error {
 	if err := quests.Validate(c); err != nil {
 		return err
 	}
-	p, err := patrolMap()
+	if err := encounters.Validate(c); err != nil {
+		return err
+	}
+	if err := timers.Validate(c); err != nil {
+		return err
+	}
+	if err := poses.Validate(c); err != nil {
+		return err
+	}
+	p, err := patrolMap(c)
 	if err != nil {
 		return err
 	}
@@ -42,13 +66,20 @@ type Walker struct {
 }
 
 func (g *Game) spawnWalkers(store world.Store, catalog *records.Catalog) error {
-	plane, err := patrolMap()
+	plane, err := patrolMap(catalog)
 	if err != nil {
 		return err
 	}
 	s, err := plane.New(g.rules.manager)
 	if err != nil {
 		return err
+	}
+	g.terrain = plane
+	for _, b := range catalog.List("barrier") {
+		if b.Fields["disabled"] != true {
+			g.hasBarriers = true
+			break
+		}
 	}
 	g.Patrols, g.rules.patrols = s, s
 	if s.Len() == 0 {
@@ -86,7 +117,7 @@ func (g *Game) spawnWalkers(store world.Store, catalog *records.Catalog) error {
 	return nil
 }
 
-func (g *Game) walkNPCs(player mgl32.Vec3, dt float64, transforms world.View[world.Transform, *world.Transform]) {
+func (g *Game) walkNPCs(player mgl32.Vec3, dt float64, store world.Store, transforms world.View[world.Transform, *world.Transform]) {
 	if len(g.Walkers) == 0 {
 		return
 	}
@@ -104,12 +135,27 @@ func (g *Game) walkNPCs(player mgl32.Vec3, dt float64, transforms world.View[wor
 		w := &g.Walkers[i]
 		a := g.Patrols.At(i)
 		pos := mgl32.Vec3{float32(a.X), float32(a.Y), float32(a.Z)}
-		transforms.Get(w.Entity).Position = pos
-		near := player.Sub(pos).Len() <= float32(a.Radius)+.5
+		tr := transforms.Get(w.Entity)
+		if tr.Position[1] != pos[1] && g.alive(a.ID) {
+			_ = store.Teleport(w.Entity)
+		}
+		tr.Position = pos
+		g.setStance(tr, a)
+		near := a.OnDuty && player.Sub(pos).Len() <= float32(a.Radius)+.5 && g.clear(player, pos) && g.canSpeak(w.NPC.ID)
 		if near && !w.inside {
 			g.talk(w.NPC)
 		}
 		w.inside = near
+	}
+}
+
+func (g *Game) setStance(tr *world.Transform, a actors.Status) {
+	r := float32(a.Radius)
+	if !g.alive(a.ID) {
+		tr.Scale = mgl32.Vec3{1.7 * r, .25 * r, r}
+		tr.Position[1] -= .3
+	} else {
+		tr.Scale = mgl32.Vec3{r, 1.7 * r, r}
 	}
 }
 
@@ -137,7 +183,7 @@ func (g *Game) Choose(npc, choice string) (quests.Dialogue, error) {
 			}
 		}
 	}
-	if !near {
+	if !near || !g.canSpeak(npc) {
 		return quests.Dialogue{}, fmt.Errorf("%q is out of range", npc)
 	}
 	next, err := g.Journal.Choose(npc, choice)

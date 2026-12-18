@@ -133,8 +133,8 @@ leg. Disable Watch and restart to compare the routes.
 
 In the starter an NPC's optional `model` selects a mesh and tint. Leave it
 out for a sphere. Use `marker:false` to hide a location's cube.
-Patrol locations must be on the starter navigation plane at Y = 0. Replace
-the open grid in [patrol.go](game/patrol.go) with your own obstacle map.
+Patrols can travel between Y = 0 and Y = 3 through door records.
+[The navigation map](game/patrol.go) reads barriers from the active catalog.
 The simulation creates an entity for each moving NPC and checks distance
 before triggering a conversation.
 
@@ -145,6 +145,48 @@ After the quest, the trade spends a coin, grants a lantern and changes Ada's
 walking speed. [TestCrew](game/patrol_test.go) runs the exchange headlessly.
 
 Use `g.SaveMods()` and `g.RestoreMods(data)` between ticks to save patrols,
-conversations, inventory, script variables, quests, speed and reach together.
+combat, inventory, gear, dialogue, quests, timers, animation, speed and reach together.
 Save the base world and clock separately. Restore the player and beacon
 state before restoring the mod chunk. The demo keeps progress in memory.
+
+### Defend the signal tower
+
+Install Courier and Long Road first. Crew and Watch are optional.
+
+```sh
+./mygame mods install examples/signal
+./mygame mods enable-tree signal
+./mygame mods verify
+./mygame mods refs signal:stairs
+./mygame
+```
+
+Walk east with D. At the green dock, press E to climb to the lookout
+and E again at the landing to return. The red raider comes on duty one
+game minute after midnight. The clock advances one game minute per
+real second. Friendly and hostile factions choose targets automatically.
+Combat requires line of sight on the same floor. Defeat the raider to
+raise the orange flag. Continue east to the violet bell, then return to
+the dock with A to complete the original quest.
+
+[Signal records](examples/signal/records.json) define a new floor connection,
+an upper barrier, factions, shifts, a crafting recipe and a flag animation.
+[The script](examples/signal/game.tmod) crafts and equips a boarding hook,
+uses water after the first hit and starts a timer when the raider falls.
+A timer event plays the flag clip. The game exposes the events in
+[ModAPI](game/mods.go). Attack, alert, chase and lost use the acting
+character as the subject. Damage and death use the victim. Read `amount`
+for damage dealt. The actor ID of the player is `@game:player`.
+
+[The integration test](game/encounters_test.go) plays the route, checks
+collision and cross-floor combat, and restores a mid-battle save.
+Change the sample `BuildID` to identify your own simulation and map before
+sharing a setup. Use these commands to try a separate, verified installation.
+
+```sh
+./mygame mods lock > signal.json
+./mygame mods bundle signal.tmods
+./mygame mods unpack signal.tmods second-install
+./mygame -mods-dir second-install mods check signal.json
+./mygame -mods-dir second-install
+```

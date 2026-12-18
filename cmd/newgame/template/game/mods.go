@@ -9,26 +9,36 @@ import (
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/world"
 	"github.com/trogonengine/mods/actors"
+	"github.com/trogonengine/mods/encounters"
 	"github.com/trogonengine/mods/manager"
 	"github.com/trogonengine/mods/placements"
+	"github.com/trogonengine/mods/poses"
 	"github.com/trogonengine/mods/quests"
 	"github.com/trogonengine/mods/records"
 	modruntime "github.com/trogonengine/mods/runtime"
 	"github.com/trogonengine/mods/scripting"
+	"github.com/trogonengine/mods/timers"
 )
 
 // ModAPI is shared by the game and its command-line mod manager.
 func ModAPI() scripting.API {
 	fields := map[string]scripting.Field{
-		"speed": {Min: 0.5, Max: 15},
-		"reach": {Min: 0.25, Max: 5},
-		"tick":  {ReadOnly: true},
-		"lit":   {ReadOnly: true},
-		"shift": {ReadOnly: true},
+		"speed":  {Min: 0.5, Max: 15},
+		"reach":  {Min: 0.25, Max: 5},
+		"tick":   {ReadOnly: true},
+		"lit":    {ReadOnly: true},
+		"minute": {ReadOnly: true},
+		"shift":  {ReadOnly: true},
 	}
 	arrival := maps.Clone(fields)
 	arrival["stop"] = scripting.Field{ReadOnly: true}
-	return scripting.API{"start": fields, "tick": fields, "beacon": fields, "visit": fields, "talk": fields, "quest": fields, "arrive": arrival, "choice": fields}
+	combat := maps.Clone(fields)
+	combat["amount"] = scripting.Field{ReadOnly: true}
+	return scripting.API{
+		"start": fields, "tick": fields, "beacon": fields, "visit": fields, "talk": fields,
+		"quest": fields, "arrive": arrival, "choice": fields, "door": fields, "timer": fields,
+		"alert": combat, "lost": combat, "chase": combat, "attack": combat, "damage": combat, "death": combat,
+	}
 }
 
 func (*Game) OptionalAfter() []core.Capability { return []core.Capability{modruntime.CapMods} }
@@ -39,6 +49,9 @@ type modRules struct {
 	warned  bool
 	journal *quests.Journal
 	patrols *actors.Simulation
+	combat  *encounters.Simulation
+	timers  *timers.Simulation
+	poses   *poses.Simulation
 	session *manager.Session
 }
 
@@ -46,11 +59,18 @@ type modRules struct {
 func ModOptions(dir string) manager.Options {
 	schema := quests.Schema()
 	maps.Copy(schema, placements.Schema())
+	maps.Copy(schema, actors.Schema())
+	maps.Copy(schema, actors.ObstacleSchema())
+	maps.Copy(schema, encounters.Schema())
+	maps.Copy(schema, timers.Schema())
+	maps.Copy(schema, poses.Schema())
 	maps.Copy(schema["npc"], actors.Fields())
+	maps.Copy(schema["npc"], encounters.Fields())
 	schema["npc"]["model"] = records.Field{Type: records.Ref, Target: "model", Optional: true}
 	schema["location"]["marker"] = records.Field{Type: records.Flag, Optional: true}
 	schema["player"] = records.Kind{"speed": {Type: records.Number, Min: 0.5, Max: 15}, "reach": {Type: records.Number, Min: 0.25, Max: 5}}
-	return manager.Options{Dir: dir, API: ModAPI(), ValidateContent: validateContent, Content: &records.Definition{
+	maps.Copy(schema["player"], encounters.Fields())
+	return manager.Options{Dir: dir, BuildID: "trogon-starter-harbor", API: ModAPI(), ValidateContent: validateContent, Content: &records.Definition{
 		Schema: schema,
 		Base: []records.Record{
 			{ID: "@game:player", Kind: "player", Fields: map[string]any{"speed": speed, "reach": reach}},
@@ -59,9 +79,17 @@ func ModOptions(dir string) manager.Options {
 			{ID: "@game:sphere", Kind: "model", Fields: map[string]any{"mesh": "0193a000-0000-7000-8000-000000000002"}},
 		},
 	}, Actions: scripting.Actions{
-		"give":       {Target: "item", Min: 1, Max: 100, Whole: true},
-		"hold":       {Target: "npc", Max: 1, Whole: true},
-		"walk_speed": {Target: "npc", Min: actors.MinSpeed, Max: actors.MaxSpeed},
+		"give":        {Target: "item", Min: 1, Max: 100, Whole: true},
+		"craft":       {Target: "recipe", Min: 1, Max: 100, Whole: true},
+		"equip":       {Target: "item", Min: 1, Max: 1, Whole: true},
+		"consume":     {Target: "item", Min: 1, Max: 1, Whole: true},
+		"reset_timer": {Target: "timer", Min: 1, Max: 1, Whole: true},
+		"stop_timer":  {Target: "timer", Min: 1, Max: 1, Whole: true},
+		"play":        {Target: "clip", Min: 1, Max: 1, Whole: true},
+		"stop":        {Target: "clip", Min: 1, Max: 1, Whole: true},
+		"fail":        {Target: "quest", Min: 1, Max: 1, Whole: true},
+		"hold":        {Target: "npc", Max: 1, Whole: true},
+		"walk_speed":  {Target: "npc", Min: actors.MinSpeed, Max: actors.MaxSpeed},
 	}}
 }
 
@@ -79,7 +107,7 @@ type Place struct {
 func (g *Game) initMods(app *core.App, store world.Store) error {
 	r := &g.rules
 	r.manager, _ = app.Resource[*manager.Manager]()
-	r.values = scripting.Values{"speed": speed, "reach": reach, "tick": 0, "lit": 0, "shift": 0}
+	r.values = scripting.Values{"speed": speed, "reach": reach, "tick": 0, "lit": 0, "shift": 0, "minute": 0}
 	if r.manager == nil {
 		return nil
 	}
@@ -92,6 +120,22 @@ func (g *Game) initMods(app *core.App, store world.Store) error {
 		g.Journal = j
 		r.journal = j
 		r.session = j.Session()
+		g.Combat, err = encounters.New(r.manager)
+		if err != nil {
+			return err
+		}
+		r.combat = g.Combat
+		g.Timers, err = timers.New(r.manager)
+		if err != nil {
+			return err
+		}
+		g.Poses, err = poses.New(r.manager)
+		if err != nil {
+			return err
+		}
+		r.timers, r.poses = g.Timers, g.Poses
+		g.fighters = make(map[string]encounters.Position, g.Combat.Len())
+		g.doors = loadDoors(catalog, j.Locations())
 		if player, ok := catalog.Get("@game:player"); ok {
 			r.values["speed"] = player.Fields["speed"].(float64)
 			r.values["reach"] = player.Fields["reach"].(float64)
@@ -133,6 +177,14 @@ func (g *Game) initMods(app *core.App, store world.Store) error {
 		}
 	}
 	r.emit("start")
+	if g.Poses != nil {
+		for _, obj := range g.Objects {
+			if pose, ok := g.Poses.Sample(obj); ok {
+				*store.Get(obj.Entity, world.TransformComponentID).(*world.Transform) = pose
+				g.animated = append(g.animated, obj)
+			}
+		}
+	}
 	return nil
 }
 
@@ -140,7 +192,7 @@ func (g *Game) initMods(app *core.App, store world.Store) error {
 func (g *Game) visit(at mgl32.Vec3) {
 	for i := range g.Places {
 		p := &g.Places[i]
-		inside := at.Sub(p.position).Len() <= float32(p.Location.Radius)
+		inside := at.Sub(p.position).Len() <= float32(p.Location.Radius) && (!g.hasBarriers || g.clear(at, p.position))
 		entered := inside && !p.inside
 		p.inside = inside
 		if !entered {
@@ -155,6 +207,9 @@ func (g *Game) visit(at mgl32.Vec3) {
 }
 
 func (g *Game) talk(npc quests.NPC) {
+	if !g.canSpeak(npc.ID) {
+		return
+	}
 	line, done, err := g.Journal.Talk(npc.ID)
 	if err != nil {
 		slog.Warn("quest", "err", err)
@@ -187,6 +242,22 @@ func (r *modRules) emitAt(event, id string) {
 		switch req.Name {
 		case "give":
 			err = errors.Join(err, r.journal.Give(req.Target, int(req.Value)))
+		case "craft":
+			err = errors.Join(err, r.journal.Craft(req.Target, int(req.Value)))
+		case "equip":
+			err = errors.Join(err, r.journal.Equip(req.Target))
+		case "consume":
+			err = errors.Join(err, r.consume(req.Target))
+		case "reset_timer":
+			err = errors.Join(err, r.timers.Reset(req.Target))
+		case "stop_timer":
+			err = errors.Join(err, r.timers.Stop(req.Target))
+		case "play":
+			err = errors.Join(err, r.poses.Start(req.Target))
+		case "stop":
+			err = errors.Join(err, r.poses.Stop(req.Target))
+		case "fail":
+			err = errors.Join(err, r.journal.Fail(req.Target))
 		case "hold":
 			err = errors.Join(err, r.patrols.Hold(req.Target, req.Value != 0))
 		case "walk_speed":

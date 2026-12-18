@@ -5,6 +5,7 @@ package game
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -14,8 +15,11 @@ import (
 	"github.com/trogonengine/core/contracts/platform"
 	"github.com/trogonengine/core/contracts/world"
 	"github.com/trogonengine/mods/actors"
+	"github.com/trogonengine/mods/encounters"
 	"github.com/trogonengine/mods/placements"
+	"github.com/trogonengine/mods/poses"
 	"github.com/trogonengine/mods/quests"
+	"github.com/trogonengine/mods/timers"
 	"github.com/trogonengine/trogon/cmd/newgame/template/scenes"
 )
 
@@ -32,15 +36,23 @@ type Game struct {
 	core.BasePlugin
 	World *core.World
 
-	Player  world.Entity
-	Beacons []world.Entity
-	Lit     []bool // by beacon
-	rules   modRules
-	Journal *quests.Journal
-	Patrols *actors.Simulation
-	Walkers []Walker
-	Places  []Place
-	Objects []placements.Object
+	Player      world.Entity
+	Beacons     []world.Entity
+	Lit         []bool // by beacon
+	rules       modRules
+	Journal     *quests.Journal
+	Patrols     *actors.Simulation
+	Combat      *encounters.Simulation
+	Timers      *timers.Simulation
+	Poses       *poses.Simulation
+	animated    []placements.Object
+	fighters    map[string]encounters.Position
+	doors       []passage
+	terrain     actors.World
+	hasBarriers bool
+	Walkers     []Walker
+	Places      []Place
+	Objects     []placements.Object
 }
 
 func (*Game) ID() string                  { return "game" }
@@ -114,6 +126,9 @@ func (g *Game) Init(app *core.App) error {
 		if g.Journal != nil {
 			g.Journal.HashState(h)
 			g.Patrols.HashState(h)
+			g.Combat.HashState(h)
+			g.Timers.HashState(h)
+			g.Poses.HashState(h)
 			for _, a := range g.Walkers {
 				h.Bool(a.inside)
 			}
@@ -142,16 +157,58 @@ func (g *Game) tick(ctx *core.SystemCtx, w *core.World, store world.Store) {
 		}
 		return v
 	}
+	if g.Patrols != nil {
+		if ctx.Time().Tick > 0 && ctx.Time().Tick%uint64(ctx.Time().TickRate) == 0 {
+			// The demo advances one game minute each second.
+			_ = g.Patrols.SetMinute((g.Patrols.Minute() + 1) % 1440)
+		}
+		g.rules.values["minute"] = float64(g.Patrols.Minute())
+	}
 	g.rules.tick(ctx.Time().Tick, in.Down(core.DeviceKeyboard, platform.KeyLeftShift))
 	transforms := world.Write[world.Transform](ctx, store)
 	player := transforms.Get(g.Player)
 	step := mgl32.Vec3{axis(platform.KeyA, platform.KeyD), 0, axis(platform.KeyW, platform.KeyS)}
-	if step.Len() > 0 {
-		player.Position = player.Position.Add(step.Normalize().Mul(float32(g.rules.values["speed"]) / float32(ctx.Time().TickRate)))
+	alive := g.alive(playerID)
+	if alive && step.Len() > 0 {
+		next := player.Position.Add(step.Normalize().Mul(float32(g.rules.values["speed"]) / float32(ctx.Time().TickRate)))
+		if g.clear(player.Position, next) {
+			player.Position = next
+		}
+	}
+	if alive && in.Pressed(core.DeviceKeyboard, platform.KeyE) {
+		if g.travel(player) {
+			_ = store.Teleport(g.Player)
+		}
 	}
 	at := player.Position
-	g.visit(at)
-	g.walkNPCs(at, 1/float64(ctx.Time().TickRate), transforms)
+	if alive {
+		g.visit(at)
+	}
+	dt := 1 / float64(ctx.Time().TickRate)
+	if g.Timers != nil {
+		due, err := g.Timers.Step(dt)
+		if err != nil {
+			slog.Warn("timers", "err", err)
+		}
+		for _, id := range due {
+			g.rules.emitAt("timer", id)
+		}
+	}
+	g.engage(at, dt)
+	g.walkNPCs(at, dt, store, transforms)
+	if g.Poses != nil {
+		if err := g.Poses.Step(dt); err != nil {
+			slog.Warn("animation", "err", err)
+		}
+		for _, obj := range g.animated {
+			if pose, ok := g.Poses.Sample(obj); ok {
+				*transforms.Get(obj.Entity) = pose
+			}
+		}
+	}
+	if !g.alive(playerID) {
+		return
+	}
 	for i, e := range g.Beacons {
 		if !g.Lit[i] && at.Sub(transforms.Get(e).Position).Len() < float32(g.rules.values["reach"]) {
 			g.Lit[i] = true
