@@ -22,6 +22,7 @@ type Sound struct {
 	out  *mixer.Output
 	now  *speech.Voice // while the speaker speaks
 	id   uint32        // of the last sound
+	last time.Duration // script time on the preceding frame
 }
 
 // SoundConfig says where the sound goes.
@@ -86,6 +87,7 @@ func (p *Sound) speak(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		if p.out.Mixer.Submit(audio.Command{Kind: audio.Play, ID: p.id, Sound: audio.Sound{
 			Clip: &audio.Clip{Stream: v, Format: audio.Format{Rate: speech.Rate, Channels: 2}}, Gain: voiceGain, Bus: audio.Voice}}) {
 			p.now = v
+			p.last = -1
 		}
 	case !talks && p.now != nil:
 		if p.out.Mixer.Submit(audio.Command{Kind: audio.Stop, ID: p.id, Sound: audio.Sound{FadeOut: .05}}) {
@@ -93,7 +95,14 @@ func (p *Sound) speak(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		}
 	}
 	if talks && p.now != nil {
-		p.now.Follow(at + p.cfg.Latency)
+		// Frames can continue while the clock is paused. Publishing a
+		// stationary target as fresh news would replay the same syllable.
+		if at == p.last {
+			p.now.Pause()
+		} else {
+			p.now.Follow(at + p.cfg.Latency)
+		}
+		p.last = at
 	}
 }
 
@@ -111,6 +120,9 @@ func (p *Sound) script(ctx *core.SystemCtx, w *core.World, s world.Store) (at ti
 		return 0, false
 	}
 	t := ctx.Time()
-	ticks := float64(ch.Cursor) - .5 + float64(t.Alpha)
+	ticks := float64(ch.Cursor)
+	if ch.Playing {
+		ticks += float64(t.Alpha) - .5
+	}
 	return time.Duration(ticks / float64(max(t.TickRate, 1)) * float64(time.Second)), true
 }

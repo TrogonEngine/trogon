@@ -182,6 +182,25 @@ func ankleOver(tip float64) (z, y float64) {
 	return -heelBack + heelBack*cos + ankle*sin, ankle*cos - heelBack*sin // about the heel
 }
 
+// Contacts returns the heel and ball relative to the planted foot, in
+// character space. Include the roll but leave the swing lift to the poser.
+// Callers can test both ends against the ground before placing the ankle.
+func (s Sole) Contacts(walk float32) (heel, ball mgl32.Vec3) {
+	tip, _ := pitch(float64(s.Part), float64(walk))
+	z, y := ankleOver(tip)
+	at := mgl32.Vec3{0, float32(y), float32(z)}
+	q := about(axisX, tip)
+	heel = at.Add(q.Rotate(mgl32.Vec3{0, -ankle, -heelBack}))
+	ball = at.Add(q.Rotate(mgl32.Vec3{0, ballUp - ankle, ballAhead}))
+	ball = ball.Add(about(axisX, min(tip, 0)).Rotate(mgl32.Vec3{0, -ballUp, 0}))
+	up := mgl32.Vec3{0, 1, 0}
+	orient := mgl32.QuatRotate(s.Yaw, up)
+	if s.Normal[1] > 0 {
+		orient = mgl32.QuatBetweenVectors(up, s.Normal.Normalize()).Mul(orient)
+	}
+	return orient.Rotate(heel), orient.Rotate(ball)
+}
+
 // Pose writes where the joints are in the world for somebody at a transform,
 // in the order of the rig. Preset is the index in [People.Presets].
 func (b *Poser) Pose(dst []world.GlobalTransform, at world.Transform, preset int, m *Moment) {

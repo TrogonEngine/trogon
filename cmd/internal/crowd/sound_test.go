@@ -29,11 +29,8 @@ func (*tape) Reconfigure(audio.Format) error                       { return nil 
 func (*tape) Lost() bool                                           { return false }
 func (*tape) Close() error                                         { return nil }
 
-// TestSpeechInTheGame runs the whole game in uneven frames, records what the
-// sound card gets in the same time, and compares that with how far the mouth
-// was open in each frame.
-func TestSpeechInTheGame(t *testing.T) {
-	t.Parallel()
+func startSpeech(t *testing.T) (*core.App, *crowd.Sound, func([]float32)) {
+	t.Helper()
 	people, err := everyone()
 	if err != nil {
 		t.Fatal(err)
@@ -52,15 +49,24 @@ func TestSpeechInTheGame(t *testing.T) {
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}
-	defer func() {
+	t.Cleanup(func() {
 		if err := app.Shutdown(); err != nil {
 			t.Error(err)
 		}
-	}()
+	})
+	return app, sound, <-card.render
+}
+
+// TestSpeechInTheGame runs the whole game in uneven frames, records what the
+// sound card gets in the same time, and compares that with how far the mouth
+// was open in each frame.
+func TestSpeechInTheGame(t *testing.T) {
+	t.Parallel()
+	app, sound, render := startSpeech(t)
+	people, _ := everyone()
 	w, _ := app.World(crowd.WorldName)
 	at, _ := w.Resource[*crowd.State]()
 	cast, _ := presence.Of(w)
-	render := <-card.render
 
 	const rate, window = 48000, 10 * time.Millisecond
 	dice := rand.New(rand.NewPCG(5, 6))
@@ -129,4 +135,46 @@ func correlation(a, b []float64, lag int) float64 {
 		}
 	}
 	return (n*sab - sa*sb) / math.Sqrt((n*saa-sa*sa)*(n*sbb-sb*sb))
+}
+
+// The mixer keeps running while the app holds its pose. A repeated frame
+// must not restart a syllable in the middle of a vowel.
+func TestPausedSpeech(t *testing.T) {
+	app, sound, render := startSpeech(t)
+	block := make([]float32, 2*480)
+	frame := func() float32 {
+		if err := app.Frame(10 * time.Millisecond); err != nil {
+			t.Fatal(err)
+		}
+		render(block)
+		var peak float32
+		for _, v := range block {
+			peak = max(peak, v, -v)
+		}
+		return peak
+	}
+	for range 12000 {
+		frame()
+		if v := sound.Voice(); v != nil && v.At() >= 520*time.Millisecond {
+			app.Clock().SetPaused(true)
+			frame()
+			frame()
+			at := v.At()
+			for range 30 {
+				if peak := frame(); peak != 0 || v.At() != at {
+					t.Fatalf("paused at %v, got %v with peak %g", at, v.At(), peak)
+				}
+			}
+			app.Clock().SetPaused(false)
+			var peak float32
+			for range 10 {
+				peak = max(peak, frame())
+			}
+			if peak < .01 || sound.Voice() != v || (v.At()-at-80*time.Millisecond).Abs() > 25*time.Millisecond {
+				t.Fatalf("resume from %v to %v with peak %g", at, v.At(), peak)
+			}
+			return
+		}
+	}
+	t.Fatal("no speech")
 }

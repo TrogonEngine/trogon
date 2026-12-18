@@ -66,8 +66,12 @@ func (p *Plugin) draw(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	}
 }
 
+type heightSampler interface {
+	Height(x, z float32) (float32, bool)
+}
+
 // moment is what the pose of a person follows from.
-func (p *Plugin) moment(at *State, ground *terrain.Map, i int, ch *presence.Character, rate int) person.Moment {
+func (p *Plugin) moment(at *State, ground heightSampler, i int, ch *presence.Character, rate int) person.Moment {
 	g, a := &at.Walkers[i], &at.Agents[i]
 	m := person.Moment{
 		Part: float32(g.Part), Walk: float32(g.Walk), Time: float32(at.Tick%36000)/float32(rate) + float32(i),
@@ -90,10 +94,23 @@ func (p *Plugin) moment(at *State, ground *terrain.Map, i int, ch *presence.Char
 		m.Soles[k] = person.Sole{
 			X: float32((float64(x*cos) - float64(z*sin)) * scale), Z: float32((float64(x*sin) + float64(z*cos)) * scale),
 			Yaw:    float32(turned(f.Yaw, g.Yaw)),
-			Height: float32((level(f.At) - feet) * scale),
 			Normal: mgl32.Vec3{float32(float64(east*cos) - float64(south*sin)), 1, float32(float64(east*sin) + float64(south*cos))},
 			Part:   float32(g.part(k)),
 		}
+		// A tangent through the ankle can cut straight through a step.
+		// Raise the sole until both contact points clear the actual surface.
+		// Keep the walker's planted position and the simulation untouched.
+		sole := &m.Soles[k]
+		heel, ball := sole.Contacts(m.Walk)
+		height := func(offset mgl32.Vec3) float64 {
+			dx, dz := float64(offset[0])/scale, float64(offset[2])/scale
+			q := nav.Point{
+				X: f.At.X + float64(dx*cos) + float64(dz*sin),
+				Z: f.At.Z - float64(dx*sin) + float64(dz*cos),
+			}
+			return float64((level(q)-feet)*scale) - float64(offset[1])
+		}
+		sole.Height = float32(max(height(heel), height(ball)))
 	}
 	if at.Scene.Act == ActSay && i == speaker {
 		m.Gesture = p.line.Gesture(time.Duration(ch.Cursor) * time.Second / time.Duration(rate))

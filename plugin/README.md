@@ -18,7 +18,7 @@ app := trogon.NewSimulation(&Crowd{})
 
 The [platforms example](../examples/platforms) is a complete one: a fixed-tick system, an event another plugin consumes, a test without a window and a rendered frame.
 
-Choose a process plugin when the code cannot be compiled in:
+Choose a process plugin for any of these reasons.
 
 - It is written in Rust, C++ or another language and the game builds without cgo.
 - It ships apart from the game, such as a studio tool or a licensed solver.
@@ -147,3 +147,120 @@ Use binary stdin and stdout, with stderr reserved for diagnostics. Each request 
 | 12 | Request size in bytes | Reply size in bytes |
 
 The maximum payload in either direction is 1,048,576 bytes. No unsolicited output is permitted. The first request is operation 0 (hello). The last is operation 1 (shutdown). Both have empty bodies and expect empty success replies. Exit with code zero after flushing the shutdown reply. Operations 2 and above belong to the application. A handler must check its own input shape and the host must validate outputs before changing game state.
+
+## Isolate a Go plugin and set a memory ceiling
+
+Use one process per failure boundary. A Go child can register the existing plugin and its dependencies in a local app, then expose selected operations through the same TGP1 protocol as the foreign plugins.
+
+```go
+// In the child executable. Keep stdout reserved for TGP1.
+worker := &Crowd{}
+app := trogon.NewSimulation(worker)
+err := plugin.ServeApp(os.Stdin, os.Stdout, app, worker.handle)
+if err != nil {
+    log.Fatal(err)
+}
+```
+
+`ServeApp` starts the app before accepting requests and shuts it down when the connection ends. The handler can call `app.Frame` or step a manual driver on a request. The child owns its own world. Encode the data it needs in the handler's requests and replies. See [two independent ticking plugins](isolation_test.go) for a runnable example.
+
+```go
+crowd, err := plugin.New(plugin.Config{
+    ID: "game.crowd", Path: absoluteExecutablePath,
+    Optional: true,             // the game can run without crowd simulation
+    MaxResidentBytes: 128 << 20, // sampled resident budget of 128 MiB
+    MaxMemoryBytes: 2 << 30,     // hard address space limit of 2 GiB
+})
+if err != nil {
+    return err
+}
+app := trogon.NewSimulation(crowd)
+```
+
+By default a failed launch or handshake fails app startup. Set `Optional` only when the game can continue without the service. If that child crashes or exceeds its budget during startup, the host keeps the handle registered and starts the other plugins. `Call` then reports both `plugin.ErrClosed` and the startup cause. A capability indicates a registered handle. Check the call result before applying a reply. Handle a failed call locally, keep the last good game state and use `Restart()` between frames once the cause is fixed. Each restart reports its own error and enforces the same limits.
+
+Choose each value independently per executable. Both controls are opt-in on Linux. The example values are illustrative. Measure the workload including initialization and keep room for bursts.
+
+**Resident memory.** With `MaxResidentBytes` enabled the host reads Linux procfs after each handshake and request and every 25 ms, including while idle or stuck. If the resident high-water mark exceeds the budget, the host terminates and reaps that child. The active or next call reports `errors.Is(err, plugin.ErrMemoryLimit)`. This can overshoot between samples. Shared pages count toward each process and child processes are excluded. A requested monitor that cannot read counters fails closed.
+
+```go
+if usage, ok := crowd.Memory(); ok {
+    log.Printf("crowd RSS %d bytes, peak %d bytes",
+        usage.ResidentBytes, usage.PeakResidentBytes)
+}
+```
+
+The most recent sample remains available after a failure. Restart clears the measurements for the new child. Disabled monitoring starts no watcher.
+
+**Virtual address space.** On Linux with util-linux at `/usr/bin/prlimit`, the kernel enforces both soft and hard `RLIMIT_AS` before the executable starts. Set a different byte count on each Config. Zero inherits the existing limits. A nonzero request fails closed on unsupported systems or when the launcher is missing. Allow for virtual reservations, shared libraries and runtime overhead. This ceiling measures address space. Resident RAM may be much smaller. An allocation can return an error or the child can terminate. Descendants inherit limits individually and do not share a combined quota.
+
+Handle transport errors at the call site. A child panic, crash, timeout or fatal allocation failure during a call closes only that handle. Other plugins can keep working. After a failed exchange, call `crowd.Restart()` between frames to launch the same executable with the same limits and capability. Restore service state explicitly before sending dependent work. A remote request rejection leaves the session usable. A required plugin that fails the initial handshake still fails app startup. In-process plugins that share the host's memory cannot receive independent kernel limits.
+
+## Reload one Go worker during play
+
+Use [Live](live.go) in a development host that owns the state it needs to preserve. Build the initial worker with `go build -o /absolute/path/to/worker .` from its main package. Keep that source tree outside the watched game package. Both packages must be buildable in the host's Go environment. Register the live handle as usual.
+
+```go
+const restore = plugin.FirstOperation + 3
+crowd, err := plugin.NewLive(plugin.Config{
+    ID: "game.crowd", Path: workerExecutable, Optional: true,
+    Timeout: 500 * time.Millisecond,
+}, workerSourceDir, restore)
+if err != nil {
+    return err
+}
+app := trogon.NewSimulation(crowd)
+```
+
+On a source save, the host builds this package in a private temporary directory while the current worker serves calls. The builder uses the host environment, toolchain and cache. The candidate uses the configured arguments, worker environment, timeout and memory limits. It must pass the TGP1 handshake. The old and new workers can briefly coexist, each with its own limits. Use only trusted local code and avoid acquiring exclusive external resources during candidate startup.
+
+Keep an authoritative snapshot in the game, for example the last tick returned by a worker. Between frames, with other calls quiescent, offer that snapshot to a ready replacement.
+
+```go
+if crowd.Status().Ready {
+    state := binary.LittleEndian.AppendUint64(nil, lastTick)
+    changed, err := crowd.Apply(ctx, state)
+    if err != nil {
+        log.Printf("keeping current crowd: %v", err)
+    } else if changed {
+        log.Printf("crowd generation %d", crowd.Status().Generation)
+    }
+}
+```
+
+The worker's existing `ServeApp` handler needs one application operation. Validate the snapshot, restore it, then encode the actual restored state without advancing the simulation.
+
+```go
+case restore:
+    if len(data) != 8 {
+        return nil, errors.New("invalid crowd tick")
+    }
+    worker.tick = binary.LittleEndian.Uint64(data)
+    return binary.LittleEndian.AppendUint64(nil, worker.tick), nil
+```
+
+Use a deterministic encoding up to `plugin.MaxPayload`. Apply waits for this one exchange, bounded by the context and configured timeout. The previous worker stays active through build, startup and restore errors. A different reply, cancellation or superseding rebuild also prevents adoption. A crash after adoption follows the ordinary restart path with the newly accepted executable. Restart starts fresh. Full game rebuilds still reset the game.
+
+`Status()` reports progress, the last build and startup duration, generation, active limits and diagnostics. Use `Rebuild()` for changes outside the watched source tree, including dependencies or embedded data. On Linux, `SetLimits(residentBytes, virtualBytes)` stages a replacement using new limits. Apply the replacement as above. Failure leaves the prior limits in force. Stop the app normally to reap workers and remove temporary builds. [The lifecycle test](live_test.go) exercises failure, replacement, restart and shutdown.
+
+### Expose live workers to Studio
+
+With the editor’s `preview` package, pass your registered handles to `preview.Run(app, draw, crowd)`. The live plugin inspector reads the worker PID, build status, active limits and memory samples. It can request a rebuild or stage limits. The game continues to call `Apply` with its own state at a frame boundary. Only pass handles the operator may control. Workers omitted from this list continue running privately.
+
+### Validate a stateless service
+
+[The Pine Crossing example](../examples/expedition) uses a generator and a route planner. Pass the normal request operation to `NewLive`. Between frames, use `ApplyChecked` to test a replacement with real input.
+
+```go
+var next []nav.Cell
+changed, err := scout.ApplyChecked(ctx, encodedBoard, func(reply []byte) error {
+    var err error
+    next, err = board.CheckRoute(reply)
+    return err
+})
+if changed {
+    route = next
+}
+```
+
+Keep the validator short and do not call back into the same live worker while it holds the call lock. The worker timeout covers the exchange. The host owns the validation time. Publish staged results only when `changed` is true, since a newer save or cancellation can supersede a validated result. For byte-for-byte state restore, keep using `Apply`.

@@ -314,7 +314,7 @@ func roomScene(r *render.Renderer, w, h uint32, withProbe bool) (*gfx.FramePacke
 		return nil, err
 	}
 	p := &gfx.FramePacket{Frame: 1, Revision: 1, Sun: Sun(mgl32.Vec3{-0.35, -1, -0.25}, 2, true),
-		Environment: gfx.Environment{Sky: daySky(), Exposure: 0.9}}
+		Environment: gfx.Environment{Sky: daySky(), Exposure: 0.9, AO: gfx.AmbientOcclusion{ClampToEdge: true}}}
 	wall, err := r.CreateMaterial(&gfx.MaterialDesc{Label: "wall", Params: gfx.MaterialParams{
 		BaseColor: mgl32.Vec4{0.75, 0.7, 0.62, 1}, Roughness: 0.85}})
 	if err != nil {
@@ -499,7 +499,7 @@ const BrokenShader = `#include "frame.wgsl"
 #include "lit_pass.wgsl"
 #include "material.wgsl"
 #include "mesh.wgsl"
-struct Flat { @builtin(position) pos: vec4<f32>, @location(0) color: vec4<f32> }
+struct Flat { @builtin(position) @invariant pos: vec4<f32>, @location(0) color: vec4<f32> }
 @vertex fn vs_main(in: VSIn) -> Flat { return Flat(clip_position(in), material.base_color); }
 @fragment fn fs_main(in: Flat) -> @location(0) vec4<f32> { return in.color.xyz; }
 `

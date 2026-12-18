@@ -3,10 +3,12 @@ package tour_test
 import (
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/go-gl/mathgl/mgl32"
 	assetsplugin "github.com/trogonengine/assets"
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/gfx"
@@ -19,19 +21,21 @@ import (
 	"github.com/trogonengine/render/scenerender"
 	"github.com/trogonengine/render/wgpu"
 	"github.com/trogonengine/trogon/cmd/internal/tour"
+	"github.com/trogonengine/worlds"
 	"github.com/trogonengine/worlds/terrain"
 )
 
 // game is the tour in an App with a paused clock, drawn by a GPU backend
 // that does nothing.
 type game struct {
-	t    testing.TB
-	app  *core.App
-	tour *tour.Plugin
-	w    *core.World
-	s    world.Store
-	land *terrain.Map
-	done int // calls of Config.Done
+	t        testing.TB
+	app      *core.App
+	tour     *tour.Plugin
+	w        *core.World
+	s        world.Store
+	land     *terrain.Map
+	crossing bool
+	done     int // calls of Config.Done
 }
 
 func start(t testing.TB, seed uint64, workers int) *game {
@@ -40,7 +44,15 @@ func start(t testing.TB, seed uint64, workers int) *game {
 }
 
 // startOn starts the game on a GPU backend, drawing offscreen.
-func startOn(t testing.TB, device core.Plugin, width, height uint32, seed uint64, workers int) *game {
+func startOn(t testing.TB, device core.Plugin, width, height uint32, seed uint64, workers int, edits ...worlds.Edit) *game {
+	t.Helper()
+	cfg := tour.Terrain()
+	cfg.Workers = workers
+	cfg.Edits = edits
+	return startGame(t, device, width, height, seed, cfg, false)
+}
+
+func startGame(t testing.TB, device core.Plugin, width, height uint32, seed uint64, cfg terrain.Config, crossing bool) *game {
 	t.Helper()
 	src := assetsplugin.NewMemSource()
 	for _, b := range tour.Assets() {
@@ -48,10 +60,8 @@ func startOn(t testing.TB, device core.Plugin, width, height uint32, seed uint64
 			t.Fatal(err)
 		}
 	}
-	cfg := tour.Terrain()
-	cfg.Workers = workers
-	g := &game{t: t}
-	g.tour = tour.New(tour.Config{Seed: seed, Done: func(core.StateHashRecord) { g.done++ }})
+	g := &game{t: t, crossing: crossing}
+	g.tour = tour.New(tour.Config{Seed: seed, Crossing: crossing, Done: func(core.StateHashRecord) { g.done++ }})
 	g.app = core.NewApp(device, render.NewPlugin(render.Config{}),
 		worldplugin.New(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
 		scenerender.New(scenerender.Config{World: tour.WorldName, Width: width, Height: height}),
@@ -84,6 +94,10 @@ func (g *game) tick() {
 	e, _ := g.s.Lookup(tour.CharacterID())
 	at := g.s.Get(e, world.TransformComponentID).(*world.Transform).Position
 	h, ok := g.land.Height(at[0], at[2])
+	if g.crossing {
+		hit, resident := g.land.SurfaceBelow(at.Add(mgl32.Vec3{0, .5, 0}), 1)
+		h, ok = hit.Point[1], resident
+	}
 	// A round foot on a slope touches beside its lowest point, so it hangs
 	// a little over the ground under its middle.
 	if !ok || at[1] < h-0.02 || at[1] > h+0.35 {
@@ -103,7 +117,7 @@ func (g *game) finish() (ticks, hash uint64) {
 		}
 	}
 	p, _ := g.w.Resource[*tour.Progress]()
-	if want := len(g.tour.Landmarks()); p.Visited != want || want != 5 {
+	if want := len(g.tour.Landmarks()); p.Visited != want || !g.crossing && want != 5 || g.crossing && want != 6 {
 		g.t.Fatalf("visited %d of the landmarks %v", p.Visited, g.tour.Landmarks())
 	}
 	r, ok := g.tour.Result()
@@ -120,7 +134,8 @@ func (g *game) finish() (ticks, hash uint64) {
 // restored from a checkpoint halfway, or made with another number of
 // workers, ends with the same state hash.
 func TestTour(t *testing.T) {
-	seeds := []uint64{42, 1, 7}
+	// Seed 85 used to stall crossing a steep bank on the return from landmark/2.
+	seeds := []uint64{42, 1, 7, 85}
 	for _, seed := range seeds {
 		t.Run(fmt.Sprint("seed ", seed), func(t *testing.T) {
 			t.Parallel()
@@ -153,6 +168,18 @@ func TestTour(t *testing.T) {
 	}
 }
 
+func TestTourStreaming(t *testing.T) {
+	g := start(t, 42, 2)
+	g.tick()
+	if s := g.land.Streaming(); s.Owners != 2 || s.Required == 0 || s.Requests < 2 {
+		t.Fatal("expected path and destination alongside collision ground", s)
+	}
+	g.finish()
+	if s := g.land.Streaming(); s.Owners != 0 || s.Required != s.Resident || s.Queued != 0 {
+		t.Fatal("prefetch retained after arrival", s)
+	}
+}
+
 // Another seed is another world.
 func TestTourSeeds(t *testing.T) {
 	a, b := start(t, 42, 0), start(t, 43, 0)
@@ -173,6 +200,8 @@ func BenchmarkTourFrame(b *testing.B) {
 	for range 300 { // the ground in view is there, the pipelines are built
 		g.tick()
 	}
+	caps := r.Caps()
+	b.Logf("adapter %s, backend %v, driver %s", caps.Adapter, caps.Backend, caps.Driver)
 	from := r.Stats()
 	times := make([]time.Duration, 0, b.N)
 	for b.Loop() {
@@ -187,4 +216,103 @@ func BenchmarkTourFrame(b *testing.B) {
 	b.ReportMetric(float64(to.Draws-from.Draws)/n, "draws/op")
 	b.ReportMetric(float64(to.Instances-from.Instances)/n, "instances/op")
 	b.ReportMetric(float64(to.Device.HeapUsage>>20), "GPU-MiB")
+	b.ReportMetric(float64(to.Device.Memory.Total()), "tagged-GPU-bytes")
+	stats := g.land.Streaming()
+	b.ReportMetric(float64(stats.SampleBytes), "stream-sample-bytes")
+}
+
+func TestEditedTour(t *testing.T) {
+	data, err := os.ReadFile("testdata/grove.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	edits, err := worlds.DecodeEdits(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := startOn(t, null.NewPlugin(null.Config{}), 64, 36, 42, 4, edits...)
+	n, ok := g.land.Network()
+	if !ok || len(n.Conflicts()) != 0 {
+		t.Fatal("unresolved edits", g.land.Err())
+	}
+	l, ok := n.Landmark("landmark/0")
+	if !ok || l.Cell.X != -30 || l.Cell.Z != 17 {
+		t.Fatal(l)
+	}
+	for _, e := range edits {
+		if e.Revision != n.Revision() {
+			t.Fatal("review generator changes for tour fixture", e)
+		}
+	}
+	for g.app.Clock().Tick() < 1800 {
+		g.tick()
+	}
+	at := g.app.Clock().Tick()
+	checkpoint, err := g.w.CheckpointResources()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ticks, want := g.finish()
+	if err := g.w.RestoreResources(checkpoint); err != nil {
+		t.Fatal(err)
+	}
+	g.app.Clock().Restore(at)
+	if last, got := g.finish(); last != ticks || got != want {
+		t.Fatalf("restored %d %016x, expected %d %016x", last, got, ticks, want)
+	}
+	t.Logf("edited seed 42, %d landmarks, %d ticks, state hash %016x", len(g.tour.Landmarks()), ticks, want)
+}
+
+func TestCrossingTour(t *testing.T) {
+	var ticks, want uint64
+	for _, workers := range []int{1, 4} {
+		cfg := tour.CrossingTerrain()
+		cfg.Workers = workers
+		g := startGame(t, null.NewPlugin(null.Config{}), 64, 36, 42, cfg, true)
+		at, _ := g.w.Resource[*tour.Progress]()
+		var surfaces [4]bool
+		for g.app.Clock().Tick() < 4500 {
+			g.tick()
+			e, _ := g.s.Lookup(tour.CharacterID())
+			p := g.s.Get(e, world.TransformComponentID).(*world.Transform).Position
+			if p[0] > -1 && p[0] < 1 {
+				upper := p[1] > 4.9 && p[1] < 5.1
+				lower := p[1] > .9 && p[1] < 1.1
+				if p[2] > 13 && p[2] < 15 {
+					surfaces[0] = surfaces[0] || upper
+					surfaces[1] = surfaces[1] || lower
+				}
+				if p[2] > -1 && p[2] < 1 {
+					surfaces[2] = surfaces[2] || upper
+					surfaces[3] = surfaces[3] || lower
+				}
+				if at.Visited == 4 && surfaces == [4]bool{true, true, true, true} {
+					break
+				}
+			}
+		}
+		if at.Visited != 4 || surfaces != [4]bool{true, true, true, true} {
+			t.Fatal("missing levels", surfaces, *at)
+		}
+		save, err := g.w.CheckpointResources()
+		if err != nil {
+			t.Fatal(err)
+		}
+		mid := g.app.Clock().Tick()
+		n, h := g.finish()
+		if workers == 1 {
+			ticks, want = n, h
+		}
+		if n != ticks || h != want {
+			t.Fatal("worker divergence", n, h)
+		}
+		if err := g.w.RestoreResources(save); err != nil {
+			t.Fatal(err)
+		}
+		g.app.Clock().Restore(mid)
+		if n, h := g.finish(); n != ticks || h != want {
+			t.Fatal("changed after restoring below roof", n, h)
+		}
+		t.Logf("%d workers, checkpoint %d, %d visits, %d ticks, hash %016x", workers, mid, at.Visited, ticks, want)
+	}
 }

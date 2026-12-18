@@ -23,7 +23,7 @@
 //     inherits its own copy, and one forked in the microseconds before
 //     prlimit lands inherits none; the wall clock and the group kill still
 //     cover both.
-//   - Memory: the child's resident set, polled from /proc/<pid>/statm every
+//   - Memory: the child's resident set, polled from /proc/<pid>/status every
 //     Limits.Poll; over the limit, the group is killed. RLIMIT_AS does not
 //     work for Go: the Go 1.27 runtime reserves about 600 MB of address
 //     space at start and refuses to start under a lower RLIMIT_AS, and GPU

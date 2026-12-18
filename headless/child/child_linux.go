@@ -1,7 +1,6 @@
 package child
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -16,6 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/internal/procmem"
 )
 
 func run(ctx context.Context, c Command, l Limits) (Result, error) {
@@ -199,7 +199,7 @@ func watch(ctx context.Context, pid int, l Limits, k *killer, done <-chan struct
 	}
 	buf := make([]byte, 4096)
 	sample := func() bool {
-		rss, hwm := memory(status, buf)
+		rss, hwm, _ := procmem.Read(status, buf)
 		peak = max(peak, hwm)
 		return l.Memory > 0 && rss > l.Memory
 	}
@@ -223,29 +223,6 @@ func watch(ctx context.Context, pid int, l Limits, k *killer, done <-chan struct
 			}
 		}
 	}
-}
-
-// memory reads the resident and peak resident bytes (VmRSS and VmHWM, in
-// kB) from an open /proc/<pid>/status. Both are 0 once the process has
-// exited.
-func memory(f *os.File, buf []byte) (rss, hwm int64) {
-	n, _ := f.ReadAt(buf, 0)
-	for line := range bytes.Lines(buf[:n]) {
-		var dst *int64
-		switch {
-		case bytes.HasPrefix(line, []byte("VmRSS:")):
-			dst = &rss
-		case bytes.HasPrefix(line, []byte("VmHWM:")):
-			dst = &hwm
-		default:
-			continue
-		}
-		if f := bytes.Fields(line); len(f) == 3 {
-			v, _ := strconv.ParseInt(string(f[1]), 10, 64)
-			*dst = v << 10
-		}
-	}
-	return rss, hwm
 }
 
 // With one Go processor, entering a blocking wait syscall can delay the

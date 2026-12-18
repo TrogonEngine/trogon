@@ -31,6 +31,24 @@ go test -count=1 -v -run '^TestTour$/^seed_42$' ./cmd/internal/tour
 
 Compare the tick count and hash in both outputs. For this revision, seed 42 finishes at tick 7526 with hash `2c164e4b29a13ce0`.
 
+The [saved grove](cmd/internal/tour/testdata/grove.json) moves the first destination two metres, removes a tree, moves another and adds one. Run the same edited world with and without a window.
+
+~~~sh
+go run ./cmd/window -tour -seed 42 -tour-edits cmd/internal/tour/testdata/grove.json -ci
+go test -count=1 -v -run '^TestEditedTour$' ./cmd/internal/tour
+~~~
+
+The edited route reaches all five destinations in 7,294 ticks. Its checkpoint replay ends with hash `a60360d530b8ede2`. Use the original seed to reproduce it. A new layout can remove an edit's source. The terrain plugin logs these conflicts and keeps the file intact.
+
+The [crossing tour](cmd/internal/tour/crossing.go) crosses the roof and bridge in both directions, descends the bank and walks through the lower passage and back. The camera shortens its follow distance under the ceiling. This route replaces the road network, so use it without `-tour-edits`.
+
+~~~sh
+go run ./cmd/window -tour -tour-crossing -ci -seed 42
+go test -count=1 -v -run '^TestCrossingTour$' ./cmd/internal/tour
+~~~
+
+Seed 42 reaches six stops in 2,827 ticks. The window and checkpoint runs agree on hash `911ad39ca2521f26`.
+
 To see a hundred people on the roads of the same world, one of whom stops and speaks in a close-up, run the [crowd](cmd/internal/crowd):
 
 ```sh
@@ -105,6 +123,7 @@ bash packaging/plugins.sh matrix        # the module versions of this checkout
 - [Platform support](docs/platforms.md): what was measured on each system, and what was not
 - [Playtest lab](docs/playtest-lab.md)
 - [Scene merge driver](docs/scene-merge.md) for Git
+- [Checking release assets](docs/asset-checks.md)
 - [Process plugins](plugin/README.md) in other languages
 - [Plano em português](docs/authoring.pt-BR.md)
 

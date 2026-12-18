@@ -20,10 +20,10 @@ import (
 // comes back. Without news from the simulation, which then stands still, it
 // holds its breath.
 //
-// Follow belongs to the simulation and Next to the audio thread.
+// Follow and Pause belong to the simulation and Next to the audio thread.
 type Voice struct {
 	sound []float32
-	news  atomic.Uint64 // a count in the upper 24 bits, then microseconds
+	news  atomic.Uint64 // pause bit, 23-bit sequence, 40-bit microseconds
 	at    atomic.Uint64 // microseconds, for [Voice.At]
 
 	// Of the audio thread.
@@ -39,6 +39,7 @@ var _ audio.Stream = (*Voice)(nil)
 
 // How a voice follows.
 const (
+	paused  = uint64(1 << 63)
 	hold    = .120 // s without news until it holds
 	far     = .070 // s off, from which on it jumps
 	bend    = .03  // the most it changes its speed by
@@ -51,9 +52,16 @@ func NewVoice(l Line) *Voice { return &Voice{sound: l.Sound} }
 
 // Follow says where in the line the sound that is made now should be.
 func (v *Voice) Follow(at time.Duration) {
-	n := v.news.Load()>>40 + 1
+	n := (v.news.Load()&^paused)>>40 + 1
+	if n == 1<<23 {
+		n = 1 // zero is the initial wait for the first Follow
+	}
 	v.news.Store(n<<40 | uint64(max(at, 0)/time.Microsecond)&(1<<40-1))
 }
+
+// Pause fades to silence while the simulation holds its pose. Repeating
+// Pause each frame keeps the voice quiet until Follow resumes the line.
+func (v *Voice) Pause() { v.news.Or(paused) }
 
 // At is where in the line the voice is.
 func (v *Voice) At() time.Duration { return time.Duration(v.at.Load()) * time.Microsecond }
@@ -64,6 +72,9 @@ func (v *Voice) Next(rate int) (left, right float32, done bool) {
 	if n := v.news.Load(); n != v.seen {
 		v.seen = n
 		v.want, v.quiet = float64(n&(1<<40-1))/1e6, 0
+		if n&paused != 0 {
+			v.quiet = hold + dt
+		}
 	} else {
 		v.quiet += dt
 		v.want += dt
@@ -85,6 +96,10 @@ func (v *Voice) Next(rate int) (left, right float32, done bool) {
 
 	i := int(v.pos)
 	if i+1 >= len(v.sound) {
+		if v.seen&paused != 0 {
+			v.gain = 0
+			return 0, 0, false
+		}
 		return 0, 0, true
 	}
 	t := float32(v.pos - float64(i))

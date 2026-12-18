@@ -13,27 +13,62 @@ import (
 
 	"github.com/trogonengine/assets/bake"
 	"github.com/trogonengine/assets/pak"
+	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/core/contracts/physics"
+	cw "github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/core/world"
+	"github.com/trogonengine/trogon/internal/assetcheck"
 )
 
 // bakePak bakes a project's asset tree and writes its release pack:
 //
-//	assetbake pak -root assets -out game.pak [-cache .engine/bake]
+//	assetbake pak -root assets -out game.pak [-cache .engine/bake] [-target NAME] [-profile FILE] [-json]
 //
 // The cache makes a re-bake incremental (only sources whose dependency
 // graph changed are baked again); without -cache a fresh temporary cache
-// is used. Any problem in the tree or warning from an importer fails the
+// is used. By default, every problem or importer warning fails the
 // command, so a pak never ships half-right. The pak is written through a
 // temporary file and renamed, then opened and verified.
-func bakePak(args []string, out io.Writer) error {
+func bakePak(args []string, out io.Writer) (result error) {
 	fs := flag.NewFlagSet("assetbake pak", flag.ContinueOnError)
 	root := fs.String("root", "", "asset source directory")
 	dst := fs.String("out", "", "pak file to write")
+	target := fs.String("target", "", "delivery profile for importers and cache isolation")
+	profilePath := fs.String("profile", "", "delivery profile JSON file")
+	asJSON := fs.Bool("json", false, "emit a machine-readable delivery report")
 	cache := fs.String("cache", "", "bake cache directory (default: a temporary one)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	report := pakReport{Target: *target, Diagnostics: []bake.Diagnostic{}}
+	if *asJSON {
+		defer func() { result = report.write(out, result) }()
+	}
+	policy, err := loadProfile(*profilePath, *target)
+	if err != nil {
+		return err
+	}
+	report.Target = policy.Target
 	if *root == "" || *dst == "" || fs.NArg() != 0 {
-		return errors.New("usage: assetbake pak -root DIR -out FILE [-cache DIR]")
+		return errors.New("usage: assetbake pak -root DIR -out FILE [-cache DIR] [-target NAME] [-profile FILE] [-json]")
+	}
+	// Open may create missing sidecars. Validate before opening the baker,
+	// creating a cache or touching the destination.
+	types, err := sceneTypes()
+	if err != nil {
+		return err
+	}
+	importers := append(bake.DefaultImporters(), bake.Adapt(world.NewSceneImporter(types)))
+	problems, err := assetcheck.CheckWithImporters(*root, importers)
+	if err != nil {
+		return err
+	}
+	if len(problems) > 0 {
+		var msg bytes.Buffer
+		for _, p := range problems {
+			fmt.Fprintf(&msg, "\n%s: %s", p.Path, p.Msg)
+		}
+		return fmt.Errorf("asset tree problems:%s", msg.String())
 	}
 	dir := *cache
 	if dir == "" {
@@ -44,8 +79,7 @@ func bakePak(args []string, out io.Writer) error {
 		defer os.RemoveAll(tmp)
 		dir = tmp
 	}
-	var warnings bytes.Buffer
-	b, err := bake.Open(bake.Config{Root: *root, CacheDir: dir, Log: slog.New(slog.NewTextHandler(&warnings, nil))})
+	b, err := bake.Open(bake.Config{Root: *root, Importers: importers, CacheDir: dir, Target: policy.Target, Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		return err
 	}
@@ -53,16 +87,32 @@ func bakePak(args []string, out io.Writer) error {
 	if p := b.Problems(); len(p) > 0 {
 		return fmt.Errorf("asset tree problems: %v", p)
 	}
+	objects, bakeErr := b.Objects(context.Background())
+	report.Diagnostics = append(report.Diagnostics, b.Diagnostics()...)
+	policyErr := policy.evaluate(report.Diagnostics)
+	if !*asJSON {
+		for _, d := range report.Diagnostics {
+			if d.Severity == "warning" {
+				if _, err := fmt.Fprintf(out, "%s [%s] %s: %s %s\n", d.Path, d.Code, d.Element, d.Reason, d.Action); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	if bakeErr != nil {
+		return bakeErr
+	}
+	if policyErr != nil {
+		return policyErr
+	}
+	if problems := b.Problems(); len(problems) > 0 {
+		return fmt.Errorf("asset output problems: %v", problems)
+	}
 	tmp, err := os.CreateTemp(filepath.Dir(*dst), "."+filepath.Base(*dst)+".tmp-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	objects, err := b.Objects(context.Background())
-	if err != nil {
-		tmp.Close()
-		return err
-	}
 	entries := make([]pak.Entry, len(objects))
 	for i, o := range objects {
 		entries[i] = pak.Entry{GUID: o.GUID, Data: o.Data}
@@ -71,18 +121,27 @@ func bakePak(args []string, out io.Writer) error {
 		tmp.Close()
 		return err
 	}
-	if warnings.Len() > 0 {
-		tmp.Close()
-		return errors.New("bake warnings:\n" + warnings.String())
-	}
 	if err := tmp.Sync(); err != nil {
 		tmp.Close()
 		return err
 	}
+	count, size, err := publishPak(tmp, *dst)
+	if err != nil {
+		return err
+	}
+	if !*asJSON {
+		fmt.Fprintf(out, "%s: %d entries, %d bytes\n", *dst, count, size)
+	}
+	return nil
+}
+
+// publishPak owns the staged file and closes it before replacing an
+// installation, including on systems where open files cannot be renamed.
+func publishPak(tmp *os.File, dst string) (int, int64, error) {
 	st, err := tmp.Stat()
 	if err != nil {
 		tmp.Close()
-		return err
+		return 0, 0, err
 	}
 	r, err := pak.Open(tmp, st.Size(), pak.DefaultLimits())
 	if err == nil {
@@ -92,11 +151,29 @@ func bakePak(args []string, out io.Writer) error {
 		err = cerr
 	}
 	if err != nil {
-		return fmt.Errorf("written pak does not verify: %w", err)
+		return 0, 0, fmt.Errorf("written pak does not verify: %w", err)
 	}
-	if err := os.Rename(tmp.Name(), *dst); err != nil {
-		return err
+	if err := os.Rename(tmp.Name(), dst); err != nil {
+		return 0, 0, err
 	}
-	fmt.Fprintf(out, "%s: %d entries, %d bytes\n", *dst, r.Len(), st.Size())
-	return nil
+	return r.Len(), st.Size(), nil
+}
+
+// Match the default engine, scene renderer and physics component schemas.
+// The importer hashes the schema set into its cache key.
+func sceneTypes() (*cw.Types, error) {
+	types := cw.NewTypes()
+	for _, ct := range append(cw.EngineTypes(),
+		cw.Define(gfx.DefaultMeshInstance()), cw.Define(gfx.DefaultSceneLight()),
+		cw.Define(gfx.DefaultCamera()), cw.Define(gfx.DefaultSun()),
+		cw.Define(gfx.DefaultSceneFog()), cw.Define(gfx.DefaultSceneDecal()),
+		cw.Define(gfx.DefaultSceneLens()), cw.Define(gfx.DefaultMorphWeights()),
+		cw.Define(physics.DefaultCollider()), cw.Define(physics.DefaultCharacterBody()),
+		cw.Define(physics.DefaultRigidBody()), cw.Define(physics.DefaultJoint()),
+	) {
+		if err := types.Add(ct); err != nil {
+			return nil, err
+		}
+	}
+	return types, nil
 }

@@ -1,0 +1,415 @@
+package plugin
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/trogonengine/assets"
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/editor/preview/control"
+)
+
+// LiveStatus describes the last build. Generation counts accepted replacements.
+type LiveStatus struct {
+	Building, Ready bool
+	Generation      uint64
+	Build           time.Duration
+	Problem         string
+	// Limits of the active generation, in bytes. Pending edits do not change them.
+	MaxResidentBytes, MaxMemoryBytes uint64
+}
+
+// Live hosts an isolated Go service during development. Calls and restarts
+// address the current instance. Apply and ApplyChecked commit replacements.
+type Live struct {
+	core.BasePlugin
+	cfg       Config // desired configuration, protected by mu
+	source    string
+	restore   uint32
+	calls     sync.RWMutex
+	active    *instance
+	cancel    context.CancelFunc
+	done      chan struct{}
+	mu        sync.Mutex
+	status    LiveStatus
+	revision  uint64
+	changed   chan struct{}
+	pending   *proposal
+	stopBuild context.CancelFunc
+}
+
+type instance struct {
+	*Process
+	dir string // owned build directory, empty for the user's initial binary
+}
+
+func (i *instance) close() error {
+	err := i.Shutdown(nil)
+	if i.dir != "" {
+		err = errors.Join(err, os.RemoveAll(i.dir))
+	}
+	return err
+}
+
+type proposal struct {
+	next     *instance
+	revision uint64
+	retire   chan *instance
+}
+
+// NewLive registers cfg.Path as the initial worker. source is the absolute
+// directory of a trusted Go main package outside the preview's watched tree.
+// restore names the probe operation. For Apply it must echo the restored state.
+// For ApplyChecked it can be any operation with a host-validated result.
+// Only the build inherits the host environment. Workers use Config.Env.
+func NewLive(cfg Config, source string, restore uint32) (*Live, error) {
+	p, err := New(cfg)
+	if err != nil {
+		return nil, err
+	}
+	if !filepath.IsAbs(source) || restore < FirstOperation {
+		return nil, errors.New("plugin: need an absolute source directory and application restore operation")
+	}
+	if info, err := os.Stat(source); err != nil || !info.IsDir() {
+		return nil, fmt.Errorf("plugin: invalid source directory %q", source)
+	}
+	return &Live{
+		cfg: p.cfg, source: source, restore: restore,
+		active:  &instance{Process: p},
+		status:  LiveStatus{MaxResidentBytes: cfg.MaxResidentBytes, MaxMemoryBytes: cfg.MaxMemoryBytes},
+		changed: make(chan struct{}, 1), done: make(chan struct{}),
+	}, nil
+}
+
+func (l *Live) ID() string { return l.cfg.ID }
+
+func (l *Live) Provides() []core.Capability { return []core.Capability{core.Capability(l.ID())} }
+
+func (l *Live) Init(app *core.App) error {
+	l.calls.Lock()
+	defer l.calls.Unlock()
+	if l.cancel != nil {
+		return errors.New("plugin: live service already initialized")
+	}
+	if err := l.active.Init(app); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	l.cancel = cancel
+	watcher := assets.NewWatcher(l.source, assets.WatchConfig{Quiet: 80 * time.Millisecond}, func(_ context.Context, paths []string) {
+		for _, path := range paths {
+			if liveSource(path) {
+				l.Rebuild()
+				return
+			}
+		}
+	})
+	watchDone := make(chan struct{})
+	go func() {
+		defer close(watchDone)
+		if err := watcher.Run(ctx); err != nil {
+			l.problem(err)
+		}
+	}()
+	select {
+	case <-watcher.Ready():
+	case <-watchDone:
+	}
+	go func() {
+		defer close(l.done)
+		l.buildLoop(ctx)
+		<-watchDone
+	}()
+	return nil
+}
+
+func liveSource(path string) bool {
+	switch filepath.Ext(path) {
+	case ".go", ".mod", ".sum", ".s", ".c", ".cpp", ".h", ".syso":
+		return !strings.HasSuffix(path, "_test.go")
+	}
+	return false
+}
+
+// Rebuild coalesces saves. A newer request invalidates an uncommitted build.
+func (l *Live) Rebuild() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.queue()
+}
+
+// SetLimits stages a new build with the given RSS budget and virtual ceiling,
+// in bytes. As in Config, zero disables the corresponding limit. Apply must
+// succeed before the current worker or its limits change.
+func (l *Live) SetLimits(resident, virtual uint64) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if resident > virtual && virtual != 0 {
+		return errors.New("plugin: resident budget exceeds virtual ceiling")
+	}
+	cfg := l.cfg
+	cfg.MaxResidentBytes, cfg.MaxMemoryBytes = resident, virtual
+	if _, err := New(cfg); err != nil {
+		return err
+	}
+	l.cfg.MaxResidentBytes, l.cfg.MaxMemoryBytes = resident, virtual
+	l.queue()
+	return nil
+}
+
+func (l *Live) queue() {
+	if l.stopBuild != nil {
+		l.stopBuild()
+	}
+	l.revision++
+	l.status.Ready = false
+	select {
+	case l.changed <- struct{}{}:
+	default:
+	}
+}
+
+// PreviewStatus reports the accepted worker. The candidate stays private
+// until the game validates its state with Apply or ApplyChecked.
+func (l *Live) PreviewStatus() control.Status {
+	l.calls.RLock()
+	defer l.calls.RUnlock()
+	status := l.Status()
+	usage, sampled := l.active.Memory()
+	return control.Status{
+		ID: l.ID(), PID: l.active.pid.Load(), Generation: status.Generation,
+		Resident: usage.ResidentBytes, Peak: usage.PeakResidentBytes, Sampled: sampled,
+		ResidentLimit: status.MaxResidentBytes, VirtualLimit: status.MaxMemoryBytes,
+		CanLimit: runtime.GOOS == "linux", Building: status.Building, Ready: status.Ready,
+		Build: status.Build, Problem: status.Problem,
+	}
+}
+
+func (l *Live) Status() LiveStatus {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.status
+}
+
+// Called with mu held. A rejected limit must not poison future source edits.
+func (l *Live) reject(err error) {
+	l.cfg.MaxResidentBytes = l.status.MaxResidentBytes
+	l.cfg.MaxMemoryBytes = l.status.MaxMemoryBytes
+	l.status.Problem = err.Error()
+}
+
+func (l *Live) problem(err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.status.Problem = err.Error()
+}
+
+func (l *Live) Call(ctx context.Context, op uint32, data []byte) ([]byte, error) {
+	l.calls.RLock()
+	defer l.calls.RUnlock()
+	return l.active.Call(ctx, op, data)
+}
+
+func (l *Live) Memory() (MemoryUsage, bool) {
+	l.calls.RLock()
+	defer l.calls.RUnlock()
+	return l.active.Memory()
+}
+
+func (l *Live) Restart() error {
+	l.calls.RLock()
+	defer l.calls.RUnlock()
+	return l.active.Restart()
+}
+
+// Apply between frames with the last committed host state. No candidate is a
+// no-op. Restore runs only against the candidate, with the usual call timeout.
+// The builder reaps the loser after the exchange so teardown cannot stall play.
+func (l *Live) Apply(ctx context.Context, state []byte) (bool, error) {
+	return l.ApplyChecked(ctx, state, func(reply []byte) error {
+		if !bytes.Equal(reply, state) {
+			return errors.New("plugin: replacement state mismatch")
+		}
+		return nil
+	})
+}
+
+// ApplyChecked probes a replacement with a real request between frames. The
+// validator runs under the call lock and must not call back into this Live.
+// Stage any derived data locally and publish it only if ApplyChecked returns
+// true. Cancellation or a newer save may supersede a successful validation.
+func (l *Live) ApplyChecked(ctx context.Context, request []byte, validate func([]byte) error) (bool, error) {
+	if validate == nil {
+		return false, errors.New("plugin: missing replacement validator")
+	}
+	l.calls.Lock()
+	defer l.calls.Unlock()
+	l.mu.Lock()
+	p := l.pending
+	if p == nil || p.revision != l.revision {
+		l.mu.Unlock()
+		return false, nil
+	}
+	l.pending = nil
+	l.status.Ready = false
+	l.mu.Unlock()
+
+	reply, err := p.next.Call(ctx, l.restore, request)
+	if err == nil {
+		err = validate(reply)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err != nil || p.revision != l.revision {
+		if err != nil && p.revision == l.revision {
+			l.reject(err)
+		}
+		p.retire <- p.next
+		return false, err
+	}
+	old := l.active
+	l.active = p.next
+	l.status.MaxResidentBytes = p.next.cfg.MaxResidentBytes
+	l.status.MaxMemoryBytes = p.next.cfg.MaxMemoryBytes
+	l.status.Generation++
+	l.status.Problem = ""
+	p.retire <- old
+	return true, nil
+}
+
+func (l *Live) Shutdown(*core.App) error {
+	l.calls.Lock()
+	defer l.calls.Unlock()
+	if l.cancel == nil {
+		return nil
+	}
+	l.cancel()
+	<-l.done
+	return l.active.close()
+}
+
+func (l *Live) buildLoop(ctx context.Context) {
+	queued := false
+	for ctx.Err() == nil {
+		if !queued {
+			select {
+			case <-ctx.Done():
+				return
+			case <-l.changed:
+			}
+		}
+		queued = false
+		l.mu.Lock()
+		// Coalesce a save between receiving the signal and taking mu.
+		select {
+		case <-l.changed:
+		default:
+		}
+		rev, cfg := l.revision, l.cfg
+		buildCtx, stop := context.WithCancel(ctx)
+		l.stopBuild = stop
+		l.status.Building = true
+		l.status.Problem = ""
+		l.mu.Unlock()
+		start := time.Now()
+		next, err := l.build(buildCtx, cfg)
+		stop()
+		l.mu.Lock()
+		l.stopBuild = nil
+		l.status.Build = time.Since(start)
+		l.status.Building = false
+		if err != nil || rev != l.revision || ctx.Err() != nil {
+			if err != nil && rev == l.revision {
+				l.reject(err)
+			}
+			l.mu.Unlock()
+			if next != nil {
+				next.close()
+			}
+			continue
+		}
+		p := &proposal{next: next, revision: rev, retire: make(chan *instance, 1)}
+		l.pending = p
+		l.status.Ready = true
+		l.mu.Unlock()
+
+		select {
+		case old := <-p.retire:
+			old.close()
+		case <-ctx.Done():
+			l.discard(p)
+			return
+		case <-l.changed:
+			l.discard(p)
+			queued = true
+		}
+	}
+}
+
+// If Apply already owns the candidate it decides which child to retire.
+func (l *Live) discard(p *proposal) {
+	l.mu.Lock()
+	if l.pending == p {
+		l.pending = nil
+		l.status.Ready = false
+		l.mu.Unlock()
+		p.next.close()
+		return
+	}
+	l.mu.Unlock()
+	old := <-p.retire
+	old.close()
+}
+
+type buildDiagnostic []byte
+
+func (d *buildDiagnostic) Write(b []byte) (int, error) {
+	*d = append(*d, b[:min(len(b), 4096-len(*d))]...)
+	return len(b), nil
+}
+
+func (l *Live) build(ctx context.Context, cfg Config) (*instance, error) {
+	dir, err := os.MkdirTemp("", "trogon-plugin-*")
+	if err != nil {
+		return nil, err
+	}
+	cfg.Path = filepath.Join(dir, "worker")
+	if runtime.GOOS == "windows" {
+		cfg.Path += ".exe"
+	}
+	cfg.Optional = false // a failed candidate may never displace a working service
+	cmd := exec.CommandContext(ctx, "go", "build", "-buildvcs=false", "-mod=readonly", "-o", cfg.Path, ".")
+	cmd.Dir = l.source
+	cmd.WaitDelay = time.Second
+	var log buildDiagnostic
+	cmd.Stderr = &log
+	if err := cmd.Run(); err != nil {
+		os.RemoveAll(dir)
+		return nil, fmt.Errorf("plugin build: %w: %s", err, strings.TrimSpace(string(log)))
+	}
+	if err := ctx.Err(); err != nil {
+		os.RemoveAll(dir)
+		return nil, err
+	}
+	p, err := New(cfg)
+	if err == nil {
+		err = p.Init(nil)
+	}
+	if err != nil {
+		os.RemoveAll(dir)
+		return nil, err
+	}
+	return &instance{Process: p, dir: dir}, nil
+}

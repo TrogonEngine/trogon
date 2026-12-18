@@ -397,3 +397,37 @@ func TestKinematicPushAndCrush(t *testing.T) {
 		}
 	}
 }
+
+func TestPhysicsStationaryStore(t *testing.T) {
+	pw := startPhysics(t)
+	half := mgl32.Vec3{.25, .25, .25}
+	for i := 1; i <= 128; i++ {
+		pw.box(i, mgl32.Vec3{float32(i), 0, 0}, half, mgl32.QuatIdent())
+	}
+	pw.tick()
+	pw.tick()
+	before := pw.s.Changes()
+	pw.tick()
+	if pw.s.Changes() != before {
+		t.Fatal("a stationary collider scan invalidated the scene")
+	}
+	cast := func(want int) {
+		t.Helper()
+		hit, ok := pw.sp.RayCast(mgl32.Vec3{}, mgl32.Vec3{1, 0, 0}, 200, 1)
+		if !ok || hit.Entity != id(want) {
+			t.Fatal("stale collision result", hit, want)
+		}
+	}
+	cast(1)
+	e, _ := pw.s.Lookup(id(1))
+	pw.s.Get(e, world.TransformComponentID).(*world.Transform).Position[1] = 10
+	pw.s.Touch()
+	pw.tick()
+	cast(2)
+	if err := pw.s.Destroy(e); err != nil {
+		t.Fatal(err)
+	}
+	pw.box(129, mgl32.Vec3{1, 0, 0}, half, mgl32.QuatIdent())
+	pw.tick()
+	cast(129)
+}
