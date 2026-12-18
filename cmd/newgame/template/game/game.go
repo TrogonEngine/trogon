@@ -46,6 +46,9 @@ type Game struct {
 	Journal                *quests.Journal
 	Skills                 *skills.Tree
 	Market                 *quests.Market
+	Containers             *quests.Containers
+	LootSeed               uint64 // set before Init, shared by chests and enemy drops
+	loot                   treasure
 	Rigs                   *rigs.Library
 	Appearance, Motion     string
 	WalkMotion, CastMotion string
@@ -149,6 +152,8 @@ func (g *Game) Init(app *core.App) error {
 			h.Int64(int64(g.rate))
 			g.Skills.HashState(h)
 			g.Market.HashState(h)
+			g.Containers.HashState(h)
+			g.loot.hash(h)
 			h.Int64(int64(len(g.rules.casts)))
 			for _, id := range g.rules.casts {
 				h.String(id)
@@ -223,6 +228,12 @@ func (g *Game) tick(ctx *core.SystemCtx, w *core.World, store world.Store) {
 	}
 	dt := 1 / float64(ctx.Time().TickRate)
 	if g.Market != nil {
+		if err := g.Containers.Step(dt); err != nil {
+			slog.Warn("containers", "err", err)
+		}
+		if alive && in.Pressed(core.DeviceKeyboard, platform.KeyF) {
+			g.search(at)
+		}
 		if err := g.Market.Step(dt); err != nil {
 			slog.Warn("market", "err", err)
 		}

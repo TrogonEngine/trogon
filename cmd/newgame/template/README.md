@@ -258,6 +258,45 @@ against the winning mesh, model and materials before each mod mounts.
 [The view](view_skin.go) applies the current pose after scene extraction
 and uploads the mesh again if the renderer is rebuilt.
 
+### Salvage
+
+Install [Salvage](examples/salvage/README.md) after Courier, Long Road,
+Signal and Runes. Riverkin is optional. Start a fresh save.
+
+```sh
+./mygame mods install examples/salvage
+./mygame mods enable-tree salvage
+./mygame mods verify
+./mygame -follow -save salvage.json
+```
+
+Walk right to the green dock seal. Defeat the prowler for the Tide key,
+ring the violet bell and return to Iara. Stand on the seal and press **F**.
+The chest opens, the ring equips and the terminal shows the bonus items.
+For a different roll, start a new save with `-loot-seed 912`. Keep the
+same seed when resuming. The default is zero.
+
+Use [the records](examples/salvage/records.json) to add loot to another
+quest or enemy. The following rules belong to [the starter](game/treasure.go).
+
+- A `container` uses the radius of its `location`. Set `key` to require
+  an item the player keeps, `completed` to require a quest, or both.
+  Set `restock` in seconds for a refill after the box is emptied.
+- Set `loot` on an NPC with a faction. Press **F** within the player's
+  reach to search the defeated NPC. Set `auto_loot` to true to collect
+  the drop immediately. If the inventory is full, make room and press
+  **F** near the body. Each press collects at most one source, starting
+  with the closest reachable one on the same floor.
+- The player's `loot_skill` supplies the level at death or first opening.
+  Omitting it selects level zero. A saved chest keeps its actual contents.
+  A pending drop keeps the original level and uses the NPC ID and seed
+  to reproduce the roll.
+- [The script](examples/salvage/game.tmod) receives `dropped` for an NPC
+  and `looted` for a chest after a successful nonempty transfer. Use
+  `subject` for the source ID, `level` for the original roll level and
+  `quantity` for the total units received. Games can use `Game.Containers`
+  to implement their own inventory UI and interaction rules.
+
 ### Optional release commands
 
 The default build handles local mods. Build with

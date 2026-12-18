@@ -36,6 +36,7 @@ func optionsFor(dir string) manager.Options {
 
 func main() {
 	follow := flag.Bool("follow", false, "use a closer camera that follows the player")
+	seed := flag.Uint64("loot-seed", 0, "seed for chest contents and enemy drops (keep the same value when resuming)")
 	slot := flag.String("save", "", "load this save on startup and update it on clean exit")
 	seconds := flag.Float64("seconds", 0, "quit after this many seconds (0: run until closed)")
 	dir := flag.String("mods-dir", "", "mod folder (default: mods beside the executable)")
@@ -58,21 +59,21 @@ func main() {
 		}
 		return
 	}
-	if err := run(time.Duration(*seconds*float64(time.Second)), *dir, *noMods, *menu, *slot, *follow); err != nil {
+	if err := run(time.Duration(*seconds*float64(time.Second)), *dir, *noMods, *menu, *slot, *follow, *seed); err != nil {
 		slog.Error("the game stopped", "error", err)
 		_ = window.ShowError("My game", err.Error())
 		os.Exit(1)
 	}
 }
 
-func run(limit time.Duration, dir string, noMods, showMenu bool, slot string, follow bool) error {
+func run(limit time.Duration, dir string, noMods, showMenu bool, slot string, follow bool, seed uint64) error {
 	meshes := assets.NewMemSource()
 	for _, b := range testscene.Assets() {
 		if err := meshes.Put(b); err != nil {
 			return err
 		}
 	}
-	g := &game.Game{SavePath: slot}
+	g := &game.Game{SavePath: slot, LootSeed: seed}
 	title := "My game"
 	if !noMods {
 		title += "   |   F1  Mods"

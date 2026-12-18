@@ -10,6 +10,7 @@ import (
 	"github.com/trogonengine/core/contracts/world"
 	"github.com/trogonengine/mods/actors"
 	"github.com/trogonengine/mods/encounters"
+	"github.com/trogonengine/mods/loot"
 	"github.com/trogonengine/mods/manager"
 	"github.com/trogonengine/mods/placements"
 	"github.com/trogonengine/mods/poses"
@@ -36,7 +37,11 @@ func ModAPI() scripting.API {
 	arrival["stop"] = scripting.Field{ReadOnly: true}
 	combat := maps.Clone(fields)
 	combat["amount"] = scripting.Field{ReadOnly: true}
+	reward := maps.Clone(fields)
+	reward["quantity"] = scripting.Field{ReadOnly: true}
+	reward["level"] = scripting.Field{ReadOnly: true}
 	return scripting.API{
+		"looted": reward, "dropped": reward,
 		"focus": fields, "healing": combat, "casted": fields, "start": fields, "tick": fields, "beacon": fields, "visit": fields, "talk": fields,
 		"quest": fields, "arrive": arrival, "choice": fields, "door": fields, "timer": fields,
 		"alert": combat, "lost": combat, "chase": combat, "attack": combat, "damage": combat, "death": combat,
@@ -64,6 +69,8 @@ type modRules struct {
 func ModOptions(dir string) manager.Options {
 	schema := quests.Schema()
 	maps.Copy(schema, quests.MarketSchema())
+	maps.Copy(schema, loot.Schema())
+	maps.Copy(schema, quests.ContainerSchema())
 	maps.Copy(schema, skills.Schema())
 	maps.Copy(schema, rigs.Schema())
 	maps.Copy(schema, placements.Schema())
@@ -75,9 +82,12 @@ func ModOptions(dir string) manager.Options {
 	maps.Copy(schema["npc"], actors.Fields())
 	maps.Copy(schema["npc"], encounters.Fields())
 	schema["npc"]["model"] = records.Field{Type: records.Ref, Target: "model", Optional: true}
+	schema["npc"]["loot"] = records.Field{Type: records.Ref, Target: "loot_table", Optional: true}
+	schema["npc"]["auto_loot"] = records.Field{Type: records.Flag, Optional: true}
 	schema["location"]["marker"] = records.Field{Type: records.Flag, Optional: true}
 	schema["player"] = records.Kind{"speed": {Type: records.Number, Min: 0.5, Max: 15}, "reach": {Type: records.Number, Min: 0.25, Max: 5}}
 	maps.Copy(schema["player"], encounters.Fields())
+	schema["player"]["loot_skill"] = records.Field{Type: records.Ref, Target: "skill", Optional: true}
 	schema["player"]["appearance"] = records.Field{Type: records.Ref, Target: "appearance", Optional: true}
 	for _, field := range []string{"motion", "walk_motion", "cast_motion"} {
 		schema["player"][field] = records.Field{Type: records.Ref, Target: "motion", Optional: true}
@@ -141,6 +151,9 @@ func (g *Game) initMods(app *core.App, store world.Store) error {
 		}
 		g.Market, err = quests.NewMarket(r.manager, j)
 		if err != nil {
+			return err
+		}
+		if err = g.initTreasure(catalog); err != nil {
 			return err
 		}
 		g.Rigs, err = rigs.New(r.manager)

@@ -75,6 +75,9 @@ func validateContent(c *records.Catalog) error {
 	if err != nil {
 		return err
 	}
+	if err := validateTreasure(c, p); err != nil {
+		return err
+	}
 	return p.Validate(c)
 }
 

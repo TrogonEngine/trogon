@@ -54,8 +54,8 @@ github.com/trogonengine/gpu v0.0.0-20261218172507-69771376c279 h1:PsWUMqLPYG3Zxx
 github.com/trogonengine/gpu v0.0.0-20261218172507-69771376c279/go.mod h1:KesiOS829TPKEqVqA7vIRImx++uAsx9qNzHeHoTE5OA=
 github.com/trogonengine/mixer v0.1.0-alpha.5 h1:uXr+bi4jC8+lr889soDUiqnnGu9pZrFVaP82/6tgzwQ=
 github.com/trogonengine/mixer v0.1.0-alpha.5/go.mod h1:58t1tMOWLjBm8+gbiuCX5M2ATVsTTmtHhMeYAHi/dzI=
-github.com/trogonengine/mods v0.0.0-20261218223204-34bdd41eaf6a h1:/MWcu+EZRpqtdBWtirpqFbYdeR2HtDEEVusxZC+/Sng=
-github.com/trogonengine/mods v0.0.0-20261218223204-34bdd41eaf6a/go.mod h1:K1i77YSBkTHcenAvc/8GFnLbEcVra/TItE/EnY9BGn0=
+github.com/trogonengine/mods v0.0.0-20261218224957-0befcd5b5d29 h1:hAsH4pJmKF2hhKkHBMYvO8CgwFYihmTm7RJdjh2aGYE=
+github.com/trogonengine/mods v0.0.0-20261218224957-0befcd5b5d29/go.mod h1:K1i77YSBkTHcenAvc/8GFnLbEcVra/TItE/EnY9BGn0=
 github.com/trogonengine/navigation v0.1.0-alpha.3.0.20261218140422-0bdbe2a664c3 h1:UcNFNajN3uu0c300ZD2k2a1en9AbzD0PDOis4UEgup0=
 github.com/trogonengine/navigation v0.1.0-alpha.3.0.20261218140422-0bdbe2a664c3/go.mod h1:sTSAZeu2R8tUa4LjFJutXhVZWKnhQXuoJZY7aPav6/Y=
 github.com/trogonengine/physics v0.1.0-alpha.5.0.20261218140426-45c489469366 h1:lY9z8YXlJooKIo9vYv5c91L62xjWFtdGsQuYsp7n31A=

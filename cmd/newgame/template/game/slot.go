@@ -17,7 +17,7 @@ import (
 	"github.com/trogonengine/core/contracts/world"
 )
 
-const maxSlot = 42 << 20
+const maxSlot = maxModSave + 2<<20
 
 type checkpoint struct {
 	Player  []float32       `json:"player"`
@@ -39,7 +39,7 @@ func readSlot(path string) ([]byte, error) {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() || info.Size() > maxSlot {
-		return nil, errors.New("expected a regular save of at most 42 MiB")
+		return nil, fmt.Errorf("expected a regular save of at most %d MiB", maxSlot>>20)
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -106,7 +106,7 @@ func (g *Game) Shutdown(*core.App) error {
 	if err != nil {
 		return err
 	}
-	if len(data) > maxSlot || len(mods) > 40<<20 {
+	if len(data) > maxSlot || len(mods) > maxModSave {
 		return errors.New("save exceeds the slot budget")
 	}
 	f, err := os.CreateTemp(filepath.Dir(g.SavePath), ".ferry-save-*")

@@ -172,6 +172,7 @@ func (g *Game) engage(player mgl32.Vec3, dt float64) {
 		}
 		if ev.Kind == encounters.Death {
 			slog.Info("defeated", "actor", ev.Actor, "target", ev.Target)
+			g.dropLoot(ev.Target)
 		}
 		g.rules.values["amount"] = ev.Amount
 		g.rules.emitAt(ev.Kind, subject)
