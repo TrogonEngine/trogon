@@ -1,10 +1,16 @@
 # Trogon live plugin integration
 
-This branch packages the tested engine, Studio, SDK and Waterworks selection. Use Python 3.11+, Git and Go 1.27 on Linux. The preview uses procfs and util-linux for worker budgets. Studio needs a display and graphics driver.
+This branch packages the tested engine, Studio, SDK and Waterworks selection. Use Python 3.11+, Git, Bash 5.1+ and Go 1.27.1 on Linux. The preview uses procfs and util-linux for worker budgets. Studio needs a display and graphics driver.
 
 ```sh
-git clone --depth 1 --branch feat/agent-lite-workspace https://github.com/TrogonEngine/trogon.git
+git clone --depth 1 --branch workspace/live-routes https://github.com/TrogonEngine/trogon.git
 cd trogon/workspace
+```
+
+If you already have this checkout, start here from `trogon/workspace`. Leave `GOWORK` unset so Go can discover the exported workspace.
+
+```sh
+unset GOWORK
 python3 -B checkout.py
 ```
 
@@ -24,7 +30,7 @@ Press **F5** to play Pine Crossing. **Space** pauses the courier. Click a new de
 
 ## Reproduce the checks
 
-`checkout.py` exports the 17 [pinned Git commits](modules.json) into a fresh `integrated/` directory. It checks the engine and Waterworks source hashes before installing the directory. Running it again verifies the existing checkout and preserves local edits. The Go toolchain may need to download other dependencies on first use.
+`checkout.py` exports the 17 [pinned Git commits](modules.json) into a fresh `integrated/` directory. It verifies the bundled GPU API references before downloading any modules. It checks the engine and Waterworks source hashes before installing the directory. Running it again verifies the existing checkout and preserves local edits. The Go toolchain may need to download other dependencies on first use.
 
 ```sh
 python3 -B -m unittest discover -s plano-trogon -p 'test_*.py'

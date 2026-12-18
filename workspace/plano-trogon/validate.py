@@ -84,6 +84,14 @@ def execute(out, cwd, env, label, command):
     return step
 
 
+def verify_gpu_references(root):
+    data = root / "no-replace/gpu" / GPU_DATA
+    for name, expected in GPU_GOLDENS.items():
+        path = data / name
+        modules.require(path.is_file() and modules.digest(path) == expected,
+                        f"Missing or changed GPU API reference: {path}")
+
+
 def gpu_environment(root, env):
     data = root / "gpu" / GPU_DATA
     data.mkdir(parents=True)

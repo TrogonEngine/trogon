@@ -83,6 +83,16 @@ class IntegrationTest(unittest.TestCase):
         self.assertEqual(data["passed_count"], 1)
         self.assertEqual(data["failed"], ["demo/Write", "demo/"])
 
+    def test_packaged_gpu_references(self):
+        validate.verify_gpu_references(integrate.ROOT)
+        data = self.root / "no-replace/gpu" / validate.GPU_DATA
+        data.mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, "api_rust.txt"):
+            validate.verify_gpu_references(self.root)
+        (data / "api_rust.txt").write_bytes(b"truncated")
+        with self.assertRaisesRegex(ValueError, "api_rust.txt"):
+            validate.verify_gpu_references(self.root)
+
     def test_gpu_graph_reads_disposable_worktree(self):
         work = self.root / "work"
         gpu = work / "gpu"

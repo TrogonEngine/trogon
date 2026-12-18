@@ -43,6 +43,10 @@ def verify(folder):
 
 
 def main():
+    # Check the packaged files even when reusing an existing export.
+    sys.path.insert(0, str(ROOT / "plano-trogon"))
+    import validate
+    validate.verify_gpu_references(ROOT)
     dest = ROOT / "integrated"
     if dest.exists():
         verify(dest)
