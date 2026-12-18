@@ -77,6 +77,10 @@ For a replay check, add `-headless -ticks 3600` to both commands. The players wa
 
 To add multiplayer to your game, see [the public netcode packages](docs/multiplayer.md). Run `go run ./examples/multiplayer` to watch two headless players reconnect after a simulated outage and compare confirmed state.
 
+## Run a headless agent
+
+Use the [lightweight MCP launcher](docs/agent-lite.md) to step a simulation from an MCP client. The default mode runs without graphics. Pass a rate from 1 to 5 to allow on-demand software thumbnails, measured in frames per second.
+
 ## Modules
 
 Each module has its own repository, version and tests. A game imports the ones it needs.
