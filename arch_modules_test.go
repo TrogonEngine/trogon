@@ -44,10 +44,12 @@ func sdkPackages() []string {
 }
 
 func architecturePath(p string) string {
-	// Shared feature constants have no plugin lifecycle. Only this leaf
-	// package is shared. Descendants retain the render plugin rules.
-	if p == "github.com/trogonengine/render/internal/gpupolicy" {
-		return modulePath + "/internal/gpupolicy"
+	// These leaves share pure operations between render backends. Their
+	// descendants still follow the plugin rules.
+	for _, leaf := range []string{"gpupolicy", "gpulimits", "builtinshader"} {
+		if p == "github.com/trogonengine/render/internal/"+leaf {
+			return modulePath + "/internal/" + leaf
+		}
 	}
 	for _, entry := range []struct{ prefix, layer string }{
 		{"github.com/trogonengine/editor/examples/minimal", "examples/minimal"},
@@ -57,6 +59,7 @@ func architecturePath(p string) string {
 		{"github.com/trogonengine/playtest/experiment", "editor/experiment"},
 		{"github.com/trogonengine/assets/cmd/assetlink", "cmd/assetlink"},
 		{"github.com/trogonengine/render/cmd/scene2d", "cmd/scene2d"},
+		{"github.com/trogonengine/render/cmd/looks", "cmd/looks"},
 		{"github.com/trogonengine/render/scenerender", "plugins/scenerender"},
 		{"github.com/trogonengine/render/testscene", "testscene"},
 		{"github.com/trogonengine/agents/proposal", "editor/proposal"},

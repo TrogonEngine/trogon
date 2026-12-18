@@ -163,6 +163,10 @@ func TestArchitectureRulesCatchViolations(t *testing.T) {
 		{"contracts imports a plugin", archPackage{Path: m("contracts/gfx"), Imports: []string{m("plugins/render")}},
 			"contracts/ may import only"},
 		{"GPU feature policy imports types", archPackage{Path: m("internal/gpupolicy"), Imports: []string{"github.com/gogpu/gputypes"}}, ""},
+		{"GPU feature policy imports contract", archPackage{Path: m("internal/gpupolicy"), Imports: []string{m("contracts/gfx")}}, "GPU feature policy may import only"},
+		{"GPU limits translate types", archPackage{Path: m("internal/gpulimits"), Imports: []string{"fmt", "github.com/gogpu/gputypes", m("contracts/gfx")}}, ""},
+		{"GPU limits import driver", archPackage{Path: m("internal/gpulimits"), Imports: []string{"github.com/trogonengine/gpu"}}, "GPU limits may import only"},
+		{"shader imports backend", archPackage{Path: m("internal/builtinshader"), Imports: []string{m("plugins/render/wgpu")}}, "shader compiler may import only"},
 		{"GPU feature policy imports a plugin", archPackage{Path: m("internal/gpupolicy"), Imports: []string{m("plugins/window")}}, "GPU feature policy may import only"},
 		{"GPU feature policy imports a driver", archPackage{Path: m("internal/gpupolicy"), Imports: []string{"github.com/gogpu/wgpu"}}, "GPU feature policy may import only"},
 		{"editor UI measures shaped text", archPackage{Path: m("plugins/ui"), Imports: []string{m("plugins/text/shape")}}, ""},
@@ -290,6 +294,14 @@ func checkArchitecture(pkgs []archPackage) []string {
 			case rel == "internal/gpupolicy":
 				if imp != "github.com/gogpu/gputypes" {
 					out = append(out, p.Path+": imports "+imp+"; GPU feature policy may import only github.com/gogpu/gputypes")
+				}
+			case rel == "internal/gpulimits":
+				if imp != "github.com/gogpu/gputypes" && imp != modulePath+"/contracts/gfx" && imp != "fmt" {
+					out = append(out, p.Path+": imports "+imp+"; GPU limits may import only gputypes, contracts/gfx and fmt")
+				}
+			case rel == "internal/builtinshader":
+				if !isStdlib(imp) && imp != modulePath+"/contracts/gfx" && !under(imp, "github.com/trogonengine/shader") {
+					out = append(out, p.Path+": imports "+imp+"; shader compiler may import only the standard library, contracts/gfx and shader")
 				}
 			case under(rel, "core"):
 				if !isStdlib(imp) && !under(imp, modulePath+"/core") {

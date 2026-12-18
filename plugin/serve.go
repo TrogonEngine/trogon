@@ -5,6 +5,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+
+	"github.com/trogonengine/core"
 )
 
 // ErrRequest indicates an invalid request or incompatible host.
@@ -60,4 +62,19 @@ func Serve(in io.Reader, out io.Writer, handle Handler) error {
 			return nil
 		}
 	}
+}
+
+// ServeApp runs ordinary core plugins in an isolated Go service. The child
+// owns a separate App. The handler can advance that app or call its plugins
+// using local references. Only request and reply bytes cross the boundary.
+// The host sees a successful handshake only after all plugins initialize.
+func ServeApp(in io.Reader, out io.Writer, app *core.App, handle Handler) (err error) {
+	if app == nil || handle == nil {
+		return errors.New("plugin: ServeApp needs an app and handler")
+	}
+	if err = app.Start(); err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, app.Shutdown()) }()
+	return Serve(in, out, handle)
 }

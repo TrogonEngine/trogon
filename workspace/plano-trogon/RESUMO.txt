@@ -1,0 +1,11 @@
+O que falta na Trogon?
+
+O plano tem 244 tarefas. Dessas, 69 são do M11, a parte que desenha o jogo na tela.
+
+A primeira prioridade é juntar as mudanças que estão em três cópias do projeto. Outra pessoa precisa conseguir instalar e abrir a mesma versão.
+
+Depois, vamos medir os atrasos em um monitor real e testar o jogo no Windows e no Mac.
+
+No editor, a próxima melhoria é permitir que você mude a luz e as cores de uma sala, veja o resultado no jogo e possa desfazer a mudança.
+
+Rotinas diárias, passeios, pedidos e objetos persistentes são opcionais. O exemplo tridimensional Pineford permite jogar, salvar e retomar. Falta integrar os controles ao editor. A geometria virtualizada e a iluminação global dinâmica também serão opcionais.

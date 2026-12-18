@@ -54,7 +54,7 @@ func flatWGSL(mix float32) string {
 #include "mesh.wgsl"
 #include "lib/tint.wgsl"
 const MIX: f32 = %.1f;
-struct Flat { @builtin(position) pos: vec4<f32>, @location(0) color: vec4<f32> }
+struct Flat { @builtin(position) @invariant pos: vec4<f32>, @location(0) color: vec4<f32> }
 @vertex fn vs_main(in: VSIn) -> Flat {
     return Flat(clip_position(in), mix(tint(), vec4<f32>(0.0, 0.0, 1.0, 1.0), MIX));
 }
@@ -82,7 +82,7 @@ fn tint() -> vec4<f32> {
 // asset loads: grey, from the renderer's own includes.
 const placeholderWGSL = `#include "frame.wgsl"
 #include "mesh.wgsl"
-struct Flat { @builtin(position) pos: vec4<f32>, @location(0) color: vec4<f32> }
+struct Flat { @builtin(position) @invariant pos: vec4<f32>, @location(0) color: vec4<f32> }
 @vertex fn vs_main(in: VSIn) -> Flat { return Flat(clip_position(in), in.color * 0.5); }
 @fragment fn fs_main(in: Flat) -> @location(0) vec4<f32> { return in.color; }
 `

@@ -1,6 +1,7 @@
 package tour
 
 import (
+	"cmp"
 	"fmt"
 	"uuid"
 
@@ -68,7 +69,7 @@ func Route(roads *worlds.Network) (route []Waypoint, names []string, err error) 
 		if path.Partial {
 			return nil, nil, fmt.Errorf("no way to %s: %s", l.Name, path.Failure.Reason)
 		}
-		trail, err := grid.Smooth(path, nav.Profile{}, from.Center(), to.Center())
+		trail, err := smoothRoad(grid, t, path.Cells)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -83,6 +84,45 @@ func Route(roads *worlds.Network) (route []Waypoint, names []string, err error) 
 		from = to
 	}
 	return route, names, nil
+}
+
+// smoothRoad keeps bends around steep banks. A shortcut can stay in
+// open grid cells yet cross the sloping mesh of the inside corner.
+func smoothRoad(grid nav.Grid, ground nav.Terrain, cells []nav.Cell) (nav.Trail, error) {
+	var out nav.Trail
+	first := 0
+	for i, c := range cells {
+		if i != len(cells)-1 && (i == 0 || !steepBend(ground, cells[i-1], c, cells[i+1])) {
+			continue
+		}
+		part, err := grid.Smooth(nav.Path{Cells: cells[first : i+1]}, nav.Profile{}, cells[first].Center(), c.Center())
+		if err != nil {
+			return nav.Trail{}, err
+		}
+		if first > 0 {
+			part.Points = part.Points[1:]
+		}
+		out.Points = append(out.Points, part.Points...)
+		first = i
+	}
+	return out, nil
+}
+
+func steepBend(t nav.Terrain, a, b, c nav.Cell) bool {
+	// Look one metre along both arms of the bend.
+	sign := func(x int) int { return cmp.Compare(x, 0) }
+	dx, dz := sign(a.X-b.X)+sign(c.X-b.X), sign(a.Z-b.Z)+sign(c.Z-b.Z)
+	if dx*dx != 1 || dz*dz != 1 {
+		return false
+	}
+	at := func(x, z int) int64 { return int64(t.Elevation[z*t.Width+x]) }
+	inside := at(b.X+dx, b.Z+dz)
+	riseX, riseZ := inside-at(b.X, b.Z+dz), inside-at(b.X+dx, b.Z)
+	// A 45 degree slope rises one metre per horizontal metre.
+	if riseX < -100 || riseX > 100 || riseZ < -100 || riseZ > 100 {
+		return true
+	}
+	return riseX*riseX+riseZ*riseZ > 100*100
 }
 
 // Person names the entities of one character: its body, which is at its feet,

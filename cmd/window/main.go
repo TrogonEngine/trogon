@@ -59,6 +59,7 @@ import (
 	"github.com/trogonengine/trogon/cmd/internal/tour"
 	"github.com/trogonengine/trogon/cmd/internal/walk"
 	"github.com/trogonengine/trogon/internal/renderflags"
+	"github.com/trogonengine/worlds"
 	"github.com/trogonengine/worlds/terrain"
 )
 
@@ -78,6 +79,8 @@ func main() {
 	ci := flag.Bool("ci", false, "run the scripted check and print evidence")
 	play := flag.Bool("walk", false, "walk a character round the scene: WASD, Space, Shift, mouse")
 	walkTour := flag.Bool("tour", false, "watch a character walk over generated terrain to every landmark")
+	crossing := flag.Bool("tour-crossing", false, "walk over a roof and bridge and through the passage below with -tour")
+	tourEdits := flag.String("tour-edits", "", "JSON file of saved landmark and tree edits for -tour")
 	walkCrowd := flag.Bool("crowd", false, "watch a hundred people on the roads of generated terrain, one of whom speaks")
 	seed := flag.Uint64("seed", 42, "the world of -tour and -crowd")
 	width := flag.Int("width", 960, "window width in logical units")
@@ -104,6 +107,34 @@ func main() {
 	if *play && *walkTour || *play && *walkCrowd || *walkTour && *walkCrowd {
 		fmt.Println("window: only one of -walk, -tour and -crowd at a time")
 		os.Exit(2)
+	}
+	tourTerrain := tour.Terrain()
+	if *crossing {
+		if !*walkTour || *tourEdits != "" {
+			fmt.Fprintln(os.Stderr, "window: -tour-crossing requires -tour without -tour-edits")
+			os.Exit(2)
+		}
+		tourTerrain = tour.CrossingTerrain()
+	}
+	if *tourEdits != "" {
+		if !*walkTour {
+			fmt.Fprintln(os.Stderr, "window: -tour-edits requires -tour")
+			os.Exit(2)
+		}
+		data, err := os.ReadFile(*tourEdits)
+		if err == nil {
+			tourTerrain.Edits, err = worlds.DecodeEdits(data)
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "window: tour edits:", err)
+			os.Exit(2)
+		}
+		for _, e := range tourTerrain.Edits {
+			if e.Action == worlds.Add && e.Asset != "tree" {
+				fmt.Fprintf(os.Stderr, "window: tour has no prop %q for %q\n", e.Asset, e.ID)
+				os.Exit(2)
+			}
+		}
 	}
 	title := "god3"
 	if *play {
@@ -162,9 +193,9 @@ func main() {
 		plugins = append(plugins, scenerender.New(scenerender.Config{Surface: true, World: walk.WorldName, Log: log}),
 			physics.New(), walk.New(), prewarm{})
 	case *walkTour:
-		trip = tour.New(tour.Config{Seed: *seed, Done: done})
+		trip = tour.New(tour.Config{Seed: *seed, Done: done, Crossing: *crossing})
 		plugins = append(plugins, scenerender.New(scenerender.Config{Surface: true, World: tour.WorldName, Log: log}),
-			physics.New(), terrain.New(tour.Terrain()), trip, prewarm{})
+			physics.New(), terrain.New(tourTerrain), trip, prewarm{})
 	case *walkCrowd:
 		many = crowd.New(crowd.Config{Seed: *seed, People: people, Done: done})
 		speaks = crowd.NewSound(crowd.SoundConfig{Device: speakers(), Latency: soundLatency})

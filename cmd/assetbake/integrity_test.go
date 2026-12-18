@@ -67,6 +67,7 @@ func noisy(t *testing.T, path string, size int, seed uint64) {
 	if err := png.Encode(&buf, img); err != nil {
 		t.Fatal(err)
 	}
+	writeSidecar(t, path, "texture")
 	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
 	}

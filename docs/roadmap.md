@@ -95,7 +95,7 @@ GOWORK=off CGO_ENABLED=0 go test -run '^$' -bench '^BenchmarkCrowdFrame$' -bench
 
 During the close-up, walkers leave space between the camera and the speaker. `TestCloseUp` checks the 16:9 foreground on every speaking tick for seeds 1, 7 and 42. Reserving this area changes crowd state hashes once the camera position is chosen.
 
-Review faces, movement and detail transitions on screen, then listen to the voice on speakers. The words can be hard to understand. Neighbors' arms can overlap, and shadows disappear beyond about 44 m. Crowded roads can delay a walker for up to two seconds before they turn back. A separate test covers falling and standing up again.
+Review faces, movement and detail transitions on screen, then listen to the voice on speakers. The words can be hard to understand. Neighbors' arms can overlap, and shadows disappear beyond about 44 m. At single-file openings, pedestrians wait off the exit lane and alternate directions in small groups. The crowd retries a stalled walk to the same landmark after four seconds. Waiting time depends on traffic. `TestLandmarkTraffic` compares arrival order and ticks for 100 people across worker counts. A separate test covers falling and standing up again.
 
 ## Later · M10 · Play it together
 

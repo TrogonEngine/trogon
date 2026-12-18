@@ -111,9 +111,8 @@ func (p *Plugin) direct(ctx *core.SystemCtx, w *core.World, s world.Store, at *S
 			ch := chars.Get(e)
 			ch.Script, ch.Loop = core.MustText(idle(speaker%idlers)), true
 		}
-		if err := p.send(at, speaker); err != nil {
-			p.complain(speaker, err)
-		}
+		// The close-up interrupted the walk. Continue the same trip.
+		a.State = nav.Moving
 		c.Guard = false
 		c.Yaw = at.Walkers[speaker].Yaw
 		c.next(ActLeave)

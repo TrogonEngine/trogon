@@ -26,11 +26,13 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/trogonengine/agents/agentapi"
 	"github.com/trogonengine/assets"
 	"github.com/trogonengine/core"
 	contractassets "github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/core/contracts/gfx"
 	"github.com/trogonengine/core/contracts/world"
 	worldplugin "github.com/trogonengine/core/world"
 	"github.com/trogonengine/physics"
@@ -41,6 +43,9 @@ import (
 
 // agentFlags are the agent API host's flags.
 type agentFlags struct {
+	flags     *flag.FlagSet
+	lite      *bool
+	fps       *int
 	socket    *string
 	tokenFile *string
 	assetDir  *string
@@ -52,6 +57,9 @@ type agentFlags struct {
 // addAgentFlags registers the host's flags on fs.
 func addAgentFlags(fs *flag.FlagSet) *agentFlags {
 	return &agentFlags{
+		flags:     fs,
+		lite:      fs.Bool("agent-lite", false, "low-memory agent host without graphics unless -agent-fps is positive"),
+		fps:       fs.Int("agent-fps", 0, "enable on-demand agent thumbnails at 1 to 5 FPS (implies -agent-lite)"),
 		socket:    fs.String("agent-socket", "", "serve the agent API on this Unix socket (0600) until SIGINT or SIGTERM, instead of rendering an image"),
 		tokenFile: fs.String("token-file", "", "with -agent-socket: the agent token file (0600), {\"tokens\": [{\"agent_id\", \"token\", \"scopes\"}]}"),
 		assetDir:  fs.String("agent-assets", "", "with -agent-socket: a directory of baked assets (<guid>.g3b); default the built-in test scene's meshes"),
@@ -62,17 +70,40 @@ func addAgentFlags(fs *flag.FlagSet) *agentFlags {
 }
 
 // enabled reports whether the agent API host was asked for.
-func (a *agentFlags) enabled() bool { return *a.socket != "" }
+func (a *agentFlags) enabled() bool { return *a.socket != "" || *a.lite || *a.fps != 0 }
 
 // serve runs the agent API host until a signal arrives.
 func (a *agentFlags) serve(o Options) error {
+	if *a.socket == "" {
+		return errors.New("agent mode needs -agent-socket")
+	}
+	if *a.fps < 0 || *a.fps > 5 {
+		return errors.New("-agent-fps must be between 0 and 5")
+	}
+	if *a.fps > 0 {
+		specified := false
+		a.flags.Visit(func(f *flag.Flag) {
+			if f.Name == "backend" {
+				specified = true
+			}
+		})
+		if !specified {
+			o.Backend = gfx.BackendSoftware
+		}
+		if err := checkBackend(o.Backend); err != nil {
+			return err
+		}
+		if o.Backend == gfx.BackendNull {
+			return errors.New("-agent-fps needs a rendering backend")
+		}
+	}
 	if *a.tokenFile == "" {
 		return errors.New("-agent-socket needs -token-file")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	h, err := startAgentHost(o, agentHostConfig{Socket: *a.socket, TokenFile: *a.tokenFile, AssetDir: *a.assetDir,
-		AssetRoot: *a.assetRoot, AuditFile: *a.audit, ReadOnly: *a.readOnly})
+		AssetRoot: *a.assetRoot, AuditFile: *a.audit, ReadOnly: *a.readOnly, Lite: *a.lite || *a.fps > 0, FPS: *a.fps})
 	if err != nil {
 		return err
 	}
@@ -83,6 +114,8 @@ func (a *agentFlags) serve(o Options) error {
 // agentHostConfig configures [startAgentHost].
 type agentHostConfig struct {
 	Socket, TokenFile string
+	Lite              bool
+	FPS               int
 	// AssetDir, if set, is a directory of baked assets; otherwise the
 	// test scene's meshes are served from memory.
 	AssetDir string
@@ -98,6 +131,7 @@ type agentHost struct {
 	app     *core.App
 	api     *agentapi.Plugin
 	closers []io.Closer
+	idle    time.Duration
 }
 
 // startAgentHost builds and starts the App: device, renderer, world store,
@@ -132,28 +166,37 @@ func startAgentHost(o Options, cfg agentHostConfig) (host *agentHost, err error)
 	// host's logger, under the redact handler, so a secret is masked
 	// before the ring keeps it. The agent API also masks its tokens,
 	// which only it knows (agentapi.Config.Logger).
-	logs := core.NewLogRing(0, 0, slog.LevelInfo)
+	var records, logBytes int
+	limits := agentapi.DefaultLimits()
+	var interval time.Duration
+	if cfg.Lite {
+		h.idle = 100 * time.Millisecond
+		records, logBytes = 128, 128<<10
+		limits.MaxLogRecords = records
+		limits.MaxJobs, limits.MaxSnapshots = 1, 2
+		if cfg.FPS > 0 {
+			interval = time.Second / time.Duration(cfg.FPS)
+			limits.MaxCaptureWidth, limits.MaxCaptureHeight = 320, 180
+		}
+	}
+	logs := core.NewLogRing(records, logBytes, slog.LevelInfo)
 	var out slog.Handler = slog.DiscardHandler
 	if o.Logger != nil {
 		out = o.Logger.Handler()
 	}
 	o.Logger = slog.New(core.NewRedactHandler(slog.NewMultiHandler(out, logs.Handler())))
-	plugins := []core.Plugin{DevicePlugin(o), render.NewPlugin(render.Config{Logger: o.Logger, AntiAliasing: o.AntiAliasing})}
-	if src != nil {
-		plugins = append(plugins, worldplugin.New(), assets.NewPlugin(assets.Config{Source: src}),
-			scenerender.New(scenerender.Config{Width: uint32(o.Width), Height: uint32(o.Height)}))
-	} else {
-		more, err := WorldPlugins(o)
-		if err != nil {
-			return nil, err
-		}
-		plugins = append(plugins, more...)
-	}
 	// viewport.describe boxes each entity by the mesh it draws.
 	meshes := o.WorldAssets
 	if meshes == nil {
 		meshes = testscene.Assets()
 	}
+	if src == nil {
+		src, err = memorySource(meshes)
+		if err != nil {
+			return nil, err
+		}
+	}
+	plugins := agentPlugins(o, cfg, src)
 	local, err := agentapi.MeshBounds(meshes)
 	if err != nil {
 		return nil, err
@@ -167,7 +210,7 @@ func startAgentHost(o Options, cfg agentHostConfig) (host *agentHost, err error)
 			return mesh(s, e)
 		}
 	}
-	h.api = agentapi.NewPlugin(agentapi.Config{SocketPath: cfg.Socket, TokenFile: cfg.TokenFile, StepOnly: true,
+	h.api = agentapi.NewPlugin(agentapi.Config{SocketPath: cfg.Socket, TokenFile: cfg.TokenFile, StepOnly: true, Limits: limits, CaptureInterval: interval,
 		ReadOnly: cfg.ReadOnly, AssetRoot: cfg.AssetRoot, Audit: audit, Logger: o.Logger, Logs: logs, LocalBounds: local,
 		Scenarios: scenarios(o), Farm: farm(o), Screen: screens(o, cfg.AssetRoot)})
 	h.app = core.NewApp(append(plugins, physics.New(), h.api)...)
@@ -175,6 +218,44 @@ func startAgentHost(o Options, cfg agentHostConfig) (host *agentHost, err error)
 		return nil, err
 	}
 	return h, nil
+}
+
+// sceneSchema keeps mesh, light and camera components available to
+// workspace edits and viewport.describe without a graphics device.
+type sceneSchema struct{ core.BasePlugin }
+
+func (sceneSchema) ID() string                  { return "headless.scene-schema" }
+func (sceneSchema) Requires() []core.Capability { return []core.Capability{world.Capability} }
+func (sceneSchema) Build(app *core.App) error   { return scenerender.RegisterComponents(app) }
+
+func agentPlugins(o Options, cfg agentHostConfig, src assets.Source) []core.Plugin {
+	registry := assets.Config{Source: src}
+	if cfg.Lite {
+		registry.Registry.Loaders = 1
+	}
+	data := []core.Plugin{worldplugin.New(), assets.NewPlugin(registry)}
+	if cfg.Lite && cfg.FPS == 0 {
+		return append(data, sceneSchema{})
+	}
+
+	rc := render.Config{Logger: o.Logger, AntiAliasing: o.AntiAliasing, ResolutionScale: o.ResolutionScale, TargetBucket: o.TargetBucket}
+	view := scenerender.Config{Width: uint32(o.Width), Height: uint32(o.Height)}
+	if cfg.Lite {
+		// Keep one small offscreen target and let capture requests drive it.
+		view = scenerender.Config{OnDemand: true}
+		rc.AntiAliasing = render.AAOff
+		rc.ResolutionScale = .5
+		rc.FramesInFlight = 1
+		rc.ShadowSize, rc.Cascades, rc.ProbeSize = 128, 1, 16
+		rc.TargetBucket = 32
+		rc.NoBackgroundPrewarm = true
+		rc.VRAMBudget = o.VRAMBudget
+		if rc.VRAMBudget == 0 {
+			rc.VRAMBudget = 64 << 20
+		}
+	}
+	plugins := []core.Plugin{DevicePlugin(o), render.NewPlugin(rc)}
+	return append(append(plugins, data...), scenerender.New(view))
 }
 
 // screens serves the screen parameter of viewport.capture, or is nil.
@@ -195,7 +276,7 @@ func screens(o Options, project string) func(context.Context, string, int, int) 
 // run drives frames until ctx ends or the App asks to quit, then shuts
 // the App down.
 func (h *agentHost) run(ctx context.Context) error {
-	err := h.api.Driver(0).Drive(ctx, h.app)
+	err := h.api.Driver(h.idle).Drive(ctx, h.app)
 	if errors.Is(err, context.Canceled) {
 		err = nil
 	}

@@ -12,6 +12,7 @@ github.com/coregx/signals MIT
 github.com/fsnotify/fsnotify BSD-3-Clause
 github.com/go-gl/mathgl BSD-3-Clause
 github.com/go-text/typesetting BSD-3-Clause
+github.com/godbus/dbus/v5 BSD-2-Clause
 github.com/gogpu/gpucontext MIT
 github.com/gogpu/gputypes MIT
 github.com/jfreymuth/oggvorbis MIT
@@ -27,5 +28,6 @@ github.com/trogonengine/shader MIT
 github.com/trogonengine/ui MIT
 github.com/trogonengine/ui/style MIT
 golang.org/x/image BSD-3-Clause
+golang.org/x/mod BSD-3-Clause
 golang.org/x/sys BSD-3-Clause
 golang.org/x/text BSD-3-Clause

@@ -6,6 +6,7 @@
 //
 //   - one entity with worlds.terrain, whose seed is the whole world;
 //   - worlds.terrain_focus on the character, so there is ground under it;
+//   - independent cache requests for the path and next landmark;
 //   - a nav grid baked from the same heights, for the route.
 //
 // The route follows from the terrain, so it is made once at the start. What
@@ -27,6 +28,7 @@ import (
 	"github.com/trogonengine/core/contracts/physics"
 	"github.com/trogonengine/core/contracts/world"
 	"github.com/trogonengine/core/exact"
+	"github.com/trogonengine/procedural"
 	"github.com/trogonengine/worlds/terrain"
 )
 
@@ -51,16 +53,19 @@ type Progress struct {
 // Plugin is the game.
 type Plugin struct {
 	core.BasePlugin
-	cfg   Config
-	route []Waypoint
-	names []string
-	end   core.StateHashRecord
-	ended bool
+	cfg                 Config
+	route               []Waypoint
+	patches, goals      []procedural.Cell
+	playerID, missionID uuid.UUID
+	names               []string
+	end                 core.StateHashRecord
+	ended               bool
 }
 
 // Config says which world to walk.
 type Config struct {
-	Seed uint64
+	Seed     uint64
+	Crossing bool // walk both levels of CrossingTerrain
 	// Done, if not nil, is called once with the [Plugin.Result].
 	Done func(core.StateHashRecord)
 }
@@ -119,8 +124,8 @@ func (p *Plugin) Build(app *core.App) error {
 		Decl: core.System{
 			Name:   "example.tour.walk",
 			After:  []string{"world.propagate"},
-			Before: []string{physics.SystemStep},
-			Reads:  core.Types(core.T[world.Transform]()),
+			Before: []string{terrain.SystemGround, physics.SystemStep},
+			Reads:  core.Types(core.T[world.Transform](), core.T[terrain.Terrain]()),
 			Writes: core.Types(core.T[physics.CharacterBody]()),
 		},
 		Run: p.walk,
@@ -172,12 +177,32 @@ func (p *Plugin) Init(app *core.App) error {
 	if !ok {
 		return fmt.Errorf("tour: world %q has no store", WorldName)
 	}
-	m, roads, err := Land(w, s, id(0), p.cfg.Seed)
-	if err != nil {
-		return err
+	var m *terrain.Map
+	if p.cfg.Crossing {
+		m, err = p.crossing(w, s)
+		if err != nil {
+			return err
+		}
+	} else {
+		land, roads, err := Land(w, s, id(0), p.cfg.Seed)
+		if err != nil {
+			return err
+		}
+		m = land
+		if p.route, p.names, err = Route(roads); err != nil {
+			return fmt.Errorf("tour: seed %d: %w", p.cfg.Seed, err)
+		}
 	}
-	if p.route, p.names, err = Route(roads); err != nil {
-		return fmt.Errorf("tour: seed %d: %w", p.cfg.Seed, err)
+	p.playerID, p.missionID = CharacterID(), id(6)
+	for _, point := range p.route {
+		c, ok := m.PatchCell(point.X, point.Z)
+		if !ok {
+			return fmt.Errorf("tour: waypoint outside terrain")
+		}
+		p.patches = append(p.patches, c)
+		if point.Landmark {
+			p.goals = append(p.goals, c)
+		}
 	}
 	x, z := p.route[0].X, p.route[0].Z
 	y, _ := m.Height(x, z)
@@ -191,10 +216,20 @@ func (p *Plugin) Init(app *core.App) error {
 // walk heads for the next waypoint, before physics moves the character.
 func (p *Plugin) walk(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	at, ok := w.Resource[*Progress]()
-	body, alive := s.Lookup(CharacterID())
-	if !ok || !alive {
+	body, alive := s.Lookup(p.playerID)
+	if !ok {
 		return
 	}
+	if !alive {
+		if m, found := terrain.Of(w); found {
+			m.ReleasePatches(p.playerID)
+			m.ReleasePatches(p.missionID)
+		}
+		return
+	}
+	// Submit the next path and destination after advancing Progress.
+	// Replaying a checkpoint reissues the same hints from restored state.
+	defer p.prefetch(w, at)
 	t, b := world.Read[world.Transform](ctx, s).Get(body), world.Write[physics.CharacterBody](ctx, s).Get(body)
 	dt := 1 / float32(max(ctx.Time().TickRate, 1))
 	b.Velocity = mgl32.Vec3{0, b.Velocity[1] - float32(gravity*dt), 0}
@@ -213,11 +248,28 @@ func (p *Plugin) walk(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	}
 }
 
+// Physics uses the character focus regardless of how much space is left
+// for lookahead. Cached samples never decide movement or landmark visits.
+func (p *Plugin) prefetch(w *core.World, at *Progress) {
+	m, ok := terrain.Of(w)
+	if !ok {
+		return
+	}
+	path := p.patches[at.Next:min(at.Next+8, len(p.patches))]
+	next := p.goals[at.Visited:min(at.Visited+1, len(p.goals))]
+	if err := m.RequestPatches(p.playerID, terrain.PlayerPath, path); err != nil {
+		m.ReleasePatches(p.playerID)
+	}
+	if err := m.RequestPatches(p.missionID, terrain.Mission, next); err != nil {
+		m.ReleasePatches(p.missionID)
+	}
+}
+
 // follow turns the character towards where it walks and puts its visuals
 // and the camera in place, after physics moved it.
 func (p *Plugin) follow(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	at, ok := w.Resource[*Progress]()
-	body, alive := s.Lookup(CharacterID())
+	body, alive := s.Lookup(p.playerID)
 	if !ok || !alive {
 		return
 	}
@@ -231,6 +283,14 @@ func (p *Plugin) follow(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		at.Yaw += min(max(turn, -step), step)
 	}
 	hero().Pose(w, s, local, global, at.Yaw)
+	if p.cfg.Crossing {
+		camera, ok := s.Lookup(hero().Camera)
+		if sp, yes := physics.SpaceOf(w); ok && yes {
+			eye := local.Get(camera)
+			eye.Position = clippedEye(sp, feet, eye.Position)
+			global.Get(camera).Position = eye.Position
+		}
+	}
 	if at.Next == len(p.route) && !p.ended {
 		w.SetStateHashInterval(1) // hash this tick, its state is the result
 	}

@@ -10,7 +10,8 @@
 //     silently when it opens the root, so a missing one means a .meta
 //     that was never committed;
 //   - a .meta that does not parse, two .meta files with one GUID (a
-//     copied .meta) and an orphaned .meta.
+//     copied .meta) and an orphaned .meta, plus missing or ambiguous
+//     references from scenes, prefabs and materials.
 //
 // It never creates a file: it calls bake.Check, not bake.Open.
 //
@@ -44,6 +45,7 @@ import (
 	"strings"
 
 	"github.com/trogonengine/assets/bake"
+	"github.com/trogonengine/trogon/internal/assetcheck"
 )
 
 // defaultRoot is the project asset root of blueprint §11.
@@ -83,7 +85,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "assetcheck: %s is not a directory\n", root)
 			return 2
 		}
-		ps, err := bake.Check(os.DirFS(root), nil)
+		ps, err := assetcheck.Check(root)
 		if err != nil {
 			fmt.Fprintf(stderr, "assetcheck: %s: %v\n", root, err)
 			return 2

@@ -1,0 +1,84 @@
+{
+  "selection": "1272654a987e7522a668dd33f50507071ebee11b3bc51208f29ec8a28b70b48e",
+  "cases": 17,
+  "mutations": 18,
+  "timeout_seconds": 600,
+  "seed_order": [
+    [
+      "decoys",
+      42
+    ],
+    [
+      "drop",
+      42
+    ],
+    [
+      "finale",
+      8
+    ],
+    [
+      "foreman",
+      7
+    ],
+    [
+      "fuse",
+      42
+    ],
+    [
+      "gallery",
+      42
+    ],
+    [
+      "limits",
+      42
+    ],
+    [
+      "maps",
+      42
+    ],
+    [
+      "patrol",
+      42
+    ],
+    [
+      "perimeter",
+      8
+    ],
+    [
+      "playthrough",
+      42
+    ],
+    [
+      "ramps",
+      42
+    ],
+    [
+      "slice",
+      42
+    ],
+    [
+      "stairs",
+      42
+    ],
+    [
+      "store",
+      42
+    ],
+    [
+      "wake",
+      7
+    ],
+    [
+      "walk120",
+      7
+    ]
+  ],
+  "matched_sha256": {
+    "suite.jsonl": "84e66237cbbdfaa74a3c62a653d4bbeac095cae0a02e5499ac0992db24fda6a6",
+    "compare.json": "deea640bb20897ca60a9cf99f6f5556ff702923d6dc225c121fd0edcae5536f6",
+    "patrol.json": "22c7cce18c1117d420dab0d2c877c06b0d595568a40ca7a28151861d0fc77303",
+    "mutations.json": "2b552abae91b4feec80231c86e96d02110c3d2472265deab43799e95976b1db7",
+    "selection.json": "f3c396281a501fe35840099181fca1eddd253ffbafd77b5392fd93d73af5a9f4"
+  },
+  "reproduced": true
+}

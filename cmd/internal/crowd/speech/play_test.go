@@ -111,3 +111,37 @@ func TestVoiceHolds(t *testing.T) {
 	}
 	t.Error("it does not come to an end")
 }
+
+func TestVoicePause(t *testing.T) {
+	line := speech.Greeting()
+	v := speech.NewVoice(line)
+	silent := func() {
+		t.Helper()
+		if l, r, done := v.Next(48000); done || l != 0 || r != 0 {
+			t.Fatalf("paused voice produced %g, %g, done %t", l, r, done)
+		}
+	}
+	v.Pause()
+	silent()
+	v.Follow(line.Length() - 20*time.Millisecond)
+	for range 720 {
+		v.Next(48000)
+	}
+	// The fade can cross the last sample. Leave the stream resumable.
+	v.Pause()
+	for range 960 {
+		silent()
+	}
+	v.Follow(530 * time.Millisecond)
+	var peak float32
+	for range 960 {
+		l, _, done := v.Next(48000)
+		if done {
+			t.Fatal("voice ended on resume")
+		}
+		peak = max(peak, l, -l)
+	}
+	if peak < .01 || (v.At()-550*time.Millisecond).Abs() > time.Microsecond {
+		t.Fatalf("resume at %v with peak %g", v.At(), peak)
+	}
+}

@@ -11,8 +11,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trogonengine/assets/bake"
 	"github.com/trogonengine/assets/bake/glbtest"
 	"github.com/trogonengine/assets/pak"
+	"github.com/trogonengine/core/contracts/assets"
 )
 
 func writePakTree(t *testing.T, root string) {
@@ -32,6 +34,7 @@ func writePakTree(t *testing.T, root string) {
 		"m.material": []byte(`{"schema_version": 1, "roughness": 0.5}`),
 		"cube.glb":   glbtest.Cube(),
 	} {
+		writeSidecar(t, filepath.Join(root, name), map[string]string{"t.png": "texture", "m.material": "material", "cube.glb": "gltf"}[name])
 		if err := os.WriteFile(filepath.Join(root, name), data, 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -62,7 +65,7 @@ func TestBakePak(t *testing.T) {
 		t.Fatalf("pak: %v, %d entries", err, r.Len())
 	}
 
-	// The .meta files the first bake wrote give the copy the same GUIDs.
+	// Copying the existing sidecars preserves the GUIDs.
 	other := filepath.Join(t.TempDir(), "elsewhere", "assets")
 	copyDir(t, root, other)
 	second := filepath.Join(t.TempDir(), "game.pak")
@@ -87,6 +90,46 @@ func TestBakePak(t *testing.T) {
 func copyDir(t *testing.T, src, dst string) {
 	t.Helper()
 	if err := os.CopyFS(dst, os.DirFS(src)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPakPreflightDoesNotWrite(t *testing.T) {
+	root, out := t.TempDir(), t.TempDir()
+	dst := filepath.Join(out, "game.pak")
+	cache := filepath.Join(out, "cache")
+	if err := os.WriteFile(dst, []byte("old pack"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "bare.wgsl"), []byte("fn f() {}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	err := run([]string{"pak", "-root", root, "-cache", cache, "-out", dst}, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "bare.wgsl: has no .meta") {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{root, out} {
+		if files, err := os.ReadDir(dir); err != nil || len(files) != 1 {
+			t.Fatal(dir, files, err)
+		}
+	}
+	if data, err := os.ReadFile(dst); err != nil || string(data) != "old pack" {
+		t.Fatal(string(data), err)
+	}
+}
+
+// writeSidecar simulates importing a source before making a release.
+// Replacing its bytes later must preserve the existing GUID.
+func writeSidecar(t *testing.T, source, importer string) {
+	t.Helper()
+	if _, err := os.Stat(source + bake.MetaExt); err == nil {
+		return
+	}
+	meta, err := (&bake.Meta{SchemaVersion: bake.MetaSchemaVersion, GUID: assets.NewGUID(), Importer: importer}).Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(source+bake.MetaExt, meta, 0600); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -1,0 +1,40 @@
+[
+    {
+        "id": "extra:grove",
+        "revision": "e47f4eaecd90dba615d209f2f149d631b4b636632655c74834a737615d12899e",
+        "action": "add",
+        "at": {
+            "X": 36,
+            "Z": -55
+        },
+        "asset": "tree",
+        "yaw": 90
+    },
+    {
+        "id": "prop:42:tree:-2:-64",
+        "revision": "e47f4eaecd90dba615d209f2f149d631b4b636632655c74834a737615d12899e",
+        "action": "delete",
+        "at": {
+            "X": 0,
+            "Z": 0
+        }
+    },
+    {
+        "id": "prop:42:tree:2:-64",
+        "revision": "e47f4eaecd90dba615d209f2f149d631b4b636632655c74834a737615d12899e",
+        "action": "move",
+        "at": {
+            "X": 35,
+            "Z": -55
+        }
+    },
+    {
+        "id": "site:landmark/0",
+        "revision": "e47f4eaecd90dba615d209f2f149d631b4b636632655c74834a737615d12899e",
+        "action": "move",
+        "at": {
+            "X": -30,
+            "Z": 17
+        }
+    }
+]

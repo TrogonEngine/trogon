@@ -90,6 +90,9 @@ type Plugin struct {
 	ended  bool
 }
 
+// Allow 15 mm per person for braking between simulation ticks.
+func steering() nav.CrowdConfig { return nav.CrowdConfig{Padding: .015} }
+
 // New returns the game.
 func New(cfg Config) *Plugin { return &Plugin{cfg: cfg, line: speech.Greeting()} }
 
@@ -189,7 +192,7 @@ func (p *Plugin) Init(app *core.App) error {
 	if p.poser, err = p.cfg.People.Poser(); err != nil {
 		return err
 	}
-	if p.crowd, err = nav.NewCrowd(nav.CrowdConfig{}); err != nil {
+	if p.crowd, err = nav.NewCrowd(steering()); err != nil {
 		return err
 	}
 	w, err := app.CreateWorld(core.WorldConfig{Name: WorldName, Mode: core.WorldPlay})
@@ -273,11 +276,12 @@ func pace(i int) float64 {
 // send starts a person on the way to another landmark. Where to follows from
 // the seed, the person and how many ways it went.
 func (p *Plugin) send(at *State, i int) error {
-	at.Trips[i]++
-	t, err := p.places.trail(at.Agents[i].Position, rand.New(rand.NewPCG(p.cfg.Seed, uint64(i+1)<<32|uint64(at.Trips[i]))))
+	trip := at.Trips[i] + 1
+	t, err := p.places.trail(at.Agents[i].Position, rand.New(rand.NewPCG(p.cfg.Seed, uint64(i+1)<<32|uint64(trip))))
 	if err != nil {
 		return err
 	}
+	at.Trips[i] = trip
 	at.Agents[i].Follow(t)
 	return nil
 }
@@ -362,11 +366,8 @@ func (p *Plugin) walk(ctx *core.SystemCtx, w *core.World, s world.Store) {
 			face = at.Scene.face()
 		}
 		g.step(dt, a.Position, a.Velocity, face, size(i))
-		// On to the next place, also for one whom others hold up for long.
-		if a.State == nav.Arrived || a.State == nav.Stuck && a.Stalled > 4 {
-			if err := p.send(at, i); err != nil {
-				p.complain(i, err)
-			}
+		if err := p.continueTrip(at, i, dt); err != nil {
+			p.complain(i, err)
 		}
 		if e, ok := s.Lookup(PersonID(i)); ok {
 			*local.Get(e) = p.stands(at, ground, i)
@@ -380,6 +381,22 @@ func (p *Plugin) walk(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	if at.Scene.Act == ActOver && at.Scene.Since == 0 {
 		w.SetStateHashInterval(1) // hash this tick, its state is the result
 	}
+}
+
+// continueTrip retries a blocked walk every four seconds. A queued person
+// keeps its place while the exit remains open.
+func (p *Plugin) continueTrip(at *State, i int, dt float64) error {
+	a := &at.Agents[i]
+	switch {
+	case a.State == nav.Arrived:
+		return p.send(at, i)
+	case a.State == nav.Stuck || a.Waiting > 0:
+		held := max(a.Stalled, a.Waiting)
+		if int(held/4) > int((held-dt)/4) {
+			return p.recoverRoute(at, i)
+		}
+	}
+	return nil
 }
 
 // complain says that a person has nowhere to go.
@@ -399,11 +416,22 @@ func (at *State) hash(h *core.StateHasher) {
 	h.Uint64(at.Tick)
 	for i := range at.Agents {
 		a := &at.Agents[i]
-		for _, v := range []float64{a.Position.X, a.Position.Z, a.Velocity.X, a.Velocity.Z, a.MaxSpeed, a.Nearest, a.Stalled} {
+		for _, v := range []float64{a.Position.X, a.Position.Z, a.Velocity.X, a.Velocity.Z, a.MaxSpeed, a.Nearest, a.Stalled, a.Waiting} {
 			h.Float64(v)
+		}
+		// Replanning can change a trail without changing the trip number.
+		h.Uint64(uint64(len(a.Route.Points)))
+		for _, p := range a.Route.Points {
+			h.Float64(p.X)
+			h.Float64(p.Z)
+		}
+		h.Uint64(uint64(len(a.Route.SingleFile)))
+		for _, n := range a.Route.SingleFile {
+			h.Int64(int64(n))
 		}
 		h.Int64(int64(a.Next))
 		h.Uint64(uint64(a.State))
+		h.Uint64(uint64(a.Batch))
 	}
 	for i := range at.Walkers {
 		at.Walkers[i].hash(h)

@@ -190,7 +190,7 @@ func (v *watch) check(t *testing.T, seconds float64) {
 	if v.closest < .55 {
 		t.Errorf("two people came to within %.3f m, their middles want .6 m", v.closest)
 	}
-	// Who is held up for four seconds goes somewhere else.
+	// A four-second stall triggers a new search for the same destination.
 	if v.stuck > 130 {
 		t.Errorf("somebody was stuck for %d ticks", v.stuck)
 	}

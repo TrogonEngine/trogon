@@ -1,0 +1,151 @@
+package assetcheck
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/trogonengine/assets/bake"
+	"github.com/trogonengine/assets/bake/glbtest"
+	"github.com/trogonengine/core/contracts/assets"
+)
+
+func put(t *testing.T, root, name, value string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(root, name), []byte(value), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func meta(id assets.GUID) string {
+	return fmt.Sprintf(`{"schema_version":1,"guid":"%s"}`, id)
+}
+
+func level(field string, id assets.GUID) string {
+	return fmt.Sprintf(`{"schema_version":1,"entities":[{"id":"%s","components":{"gfx.mesh_instance":{"%s":"%s"},"world.name":{"text":"%s"}}}]}`, assets.NewGUID(), field, id, assets.NewGUID())
+}
+
+func clean(t *testing.T, root string) {
+	t.Helper()
+	if problems, err := Check(root); err != nil || len(problems) != 0 {
+		t.Fatalf("%v %v", problems, err)
+	}
+}
+
+func TestMoveAndBrokenReferences(t *testing.T) {
+	root := t.TempDir()
+	texture, material := assets.NewGUID(), assets.NewGUID()
+	put(t, root, "rock.png", "pixels")
+	put(t, root, "rock.png.meta", meta(texture))
+	put(t, root, "stone.material", fmt.Sprintf(`{"schema_version":1,"textures":{"base_color":{"texture":"%s"}}}`, texture))
+	put(t, root, "stone.material.meta", meta(material))
+	put(t, root, "level.scene", level("material", material))
+	clean(t, root)
+	for _, suffix := range []string{"", ".meta"} {
+		if err := os.Rename(filepath.Join(root, "rock.png"+suffix), filepath.Join(root, "moved.png"+suffix)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clean(t, root)
+	put(t, root, "copy.png", "copy")
+	put(t, root, "copy.png.meta", meta(texture))
+	put(t, root, "orphan.png.meta", meta(assets.NewGUID()))
+	put(t, root, "Rock.txt", "")
+	put(t, root, "rock.txt", "")
+	put(t, root, "missing.scene", level("mesh", assets.NewGUID()))
+	read := func() map[string]string {
+		before := map[string]string{}
+		files, err := os.ReadDir(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range files {
+			b, err := os.ReadFile(filepath.Join(root, f.Name()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			before[f.Name()] = string(b)
+		}
+		return before
+	}
+	before := read()
+	ps, err := Check(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := Check(root); err != nil || !reflect.DeepEqual(ps, again) || !reflect.DeepEqual(before, read()) {
+		t.Fatal("changed diagnostics or source bytes", err)
+	}
+	for file, reason := range map[string]string{
+		"moved.png.meta": "duplicate GUID", "rock.txt": "only in case", "orphan.png.meta": "orphaned",
+		"missing.scene": "mesh refers to missing asset", "stone.material": "ambiguous asset",
+		"level.scene": "depends on invalid stone.material",
+	} {
+		found := false
+		for _, p := range ps {
+			if p.Path == file && strings.Contains(p.Msg, reason) {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s missing %s: %v", file, reason, ps)
+		}
+	}
+}
+
+func TestSubassetsAndPrefabOverrides(t *testing.T) {
+	root := t.TempDir()
+	model := assets.NewGUID()
+	src := glbtest.Cube()
+	put(t, root, "cube.glb", string(src))
+	put(t, root, "cube.glb.meta", meta(model))
+	in := bake.NewImportContext("cube.glb", model, src, nil, assets.DefaultLimits(), nil)
+	if err := (bake.GLTFImporter{}).Import(t.Context(), in); err != nil {
+		t.Fatal(err)
+	}
+	var mesh assets.GUID
+	for _, o := range in.Outputs() {
+		if strings.HasPrefix(o.Name, "mesh/") {
+			mesh = o.GUID
+		}
+	}
+	if mesh.IsZero() {
+		t.Fatal("no imported mesh")
+	}
+	put(t, root, "model.scene", level("mesh", mesh))
+	clean(t, root)
+	prefab, missing, added := assets.NewGUID(), assets.NewGUID(), assets.NewGUID()
+	put(t, root, "override.scene", fmt.Sprintf(`{"schema_version":1,"entities":[],"instances":[{"id":"%s","prefab":"%s","added":[{"id":"%s","components":{"gfx.mesh_instance":{"material":"%s"}}}],"overrides":[{"entity":"%s","component":"gfx.mesh_instance","field":"mesh","value":"%s"}]}]}`, assets.NewGUID(), prefab, assets.NewGUID(), added, assets.NewGUID(), missing))
+	ps, err := Check(root)
+	if err != nil || len(ps) != 3 {
+		t.Fatal(ps, err)
+	}
+	for _, id := range []assets.GUID{prefab, missing, added} {
+		if !strings.Contains(fmt.Sprint(ps), id.String()) {
+			t.Error("missing diagnostic", id, ps)
+		}
+	}
+}
+
+func TestCaseCollisionReachesScene(t *testing.T) {
+	root := t.TempDir()
+	material := assets.NewGUID()
+	for _, dir := range []string{"Rock", "rock"} {
+		if err := os.Mkdir(filepath.Join(root, dir), 0700); os.IsExist(err) {
+			t.Skip("case-insensitive filesystem")
+		} else if err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(t, root, "Rock/a.material", `{"schema_version":1}`)
+	put(t, root, "Rock/a.material.meta", meta(material))
+	put(t, root, "rock/b.txt", "")
+	put(t, root, "level.scene", level("material", material))
+	problems, err := Check(root)
+	if err != nil || !strings.Contains(fmt.Sprint(problems), "level.scene") || !strings.Contains(fmt.Sprint(problems), "only in case") {
+		t.Fatal(problems, err)
+	}
+}

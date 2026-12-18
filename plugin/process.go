@@ -9,10 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/trogonengine/core"
@@ -44,24 +47,38 @@ func (e *RemoteError) Error() string { return "plugin: " + e.Message }
 // permissions. Only the listed environment variables are forwarded, plus
 // any required by the OS. Diagnostics go to Stderr or are discarded.
 type Config struct {
-	ID      string
-	Path    string // absolute executable path
-	Args    []string
-	Env     []string
-	Stderr  *os.File
-	Timeout time.Duration // per exchange, including startup and shutdown, default 2s
+	ID     string
+	Path   string // absolute executable path
+	Args   []string
+	Env    []string
+	Stderr *os.File
+	// Optional lets the app start if this child fails to launch or
+	// complete its handshake. Call reports ErrClosed and the cause until
+	// a successful Restart. The capability still names this process handle.
+	Optional bool
+	// MaxMemoryBytes sets a hard per-process virtual address space ceiling
+	// before exec on Linux (util-linux prlimit). Zero inherits the host limits.
+	MaxMemoryBytes uint64
+	// MaxResidentBytes enables a sampled Linux RSS budget. Zero disables
+	// sampling. Transient overshoot is possible between checks.
+	MaxResidentBytes uint64
+	Timeout          time.Duration // per exchange, including startup and shutdown, default 2s
 }
 
 // Process implements core.Plugin. Keep the returned handle to make calls.
 // The plugin provides a capability named after its ID.
 type Process struct {
 	core.BasePlugin
-	cfg  Config
-	gate chan struct{} // serializes lifecycle and request/reply pairs
-	cmd  *exec.Cmd
-	in   io.WriteCloser
-	out  io.ReadCloser
-	seq  uint32
+	cfg      Config
+	gate     chan struct{} // serializes lifecycle and request/reply pairs
+	cmd      *exec.Cmd
+	in       io.WriteCloser
+	out      io.ReadCloser
+	started  bool
+	startErr error
+	memory   residentWatch
+	pid      atomic.Uint32 // sampled by the preview without blocking on the exchange gate
+	seq      uint32
 }
 
 var _ core.Plugin = (*Process)(nil)
@@ -70,6 +87,14 @@ var _ core.Plugin = (*Process)(nil)
 func New(cfg Config) (*Process, error) {
 	if cfg.ID == "" || !filepath.IsAbs(cfg.Path) || cfg.Timeout < 0 {
 		return nil, errors.New("plugin: need an ID, absolute executable path and non-negative timeout")
+	}
+	if cfg.MaxResidentBytes != 0 && runtime.GOOS != "linux" {
+		return nil, errors.New("plugin: MaxResidentBytes requires Linux procfs")
+	}
+	if cfg.MaxMemoryBytes != 0 {
+		if runtime.GOOS != "linux" || cfg.MaxMemoryBytes >= math.MaxInt64 {
+			return nil, errors.New("plugin: MaxMemoryBytes requires Linux and a finite signed byte count")
+		}
 	}
 	if cfg.Timeout == 0 {
 		cfg.Timeout = 2 * time.Second
@@ -83,13 +108,40 @@ func (p *Process) ID() string                  { return p.cfg.ID }
 func (p *Process) Provides() []core.Capability { return []core.Capability{core.Capability(p.cfg.ID)} }
 
 // Init starts the child and checks protocol agreement before the app starts.
-func (p *Process) Init(*core.App) error {
+func (p *Process) Init(*core.App) error { return p.start(false) }
+
+// Restart relaunches a failed child in place without rebuilding the app or
+// replacing its capability. Call between frames. Service state starts empty.
+func (p *Process) Restart() error { return p.start(true) }
+
+func (p *Process) start(retry bool) error {
 	p.gate <- struct{}{}
 	defer func() { <-p.gate }()
+	p.reapFailedWatch()
 	if p.cmd != nil {
 		return errors.New("plugin: already running")
 	}
+	if retry && !p.started {
+		return ErrClosed
+	}
+	p.startErr = p.launch()
+	if p.startErr == nil || (!retry && p.cfg.Optional) {
+		p.started = true
+		return nil
+	}
+	return p.startErr
+}
+
+// launch holds the exchange gate through the handshake. Failure always
+// leaves the handle without a running child, including on budget errors.
+func (p *Process) launch() error {
 	cmd := exec.Command(p.cfg.Path, p.cfg.Args...)
+	if limit := p.cfg.MaxMemoryBytes; limit != 0 {
+		// Apply both limits before any child code (including constructors)
+		// runs. Never fall back to an unlimited launch.
+		args := []string{fmt.Sprintf("--as=%d:%d", limit, limit), "--", p.cfg.Path}
+		cmd = exec.Command("/usr/bin/prlimit", append(args, p.cfg.Args...)...)
+	}
 	cmd.Env = p.cfg.Env
 	if p.cfg.Stderr != nil {
 		cmd.Stderr = p.cfg.Stderr
@@ -107,7 +159,18 @@ func (p *Process) Init(*core.App) error {
 		return err
 	}
 	p.cmd, p.in, p.out, p.seq = cmd, in, out, 0
+	p.pid.Store(uint32(cmd.Process.Pid))
+	if p.cfg.MaxResidentBytes != 0 {
+		if err := p.watchResident(); err != nil {
+			cmd.Process.Kill()
+			p.reap()
+			return fmt.Errorf("plugin %q memory monitor: %w", p.cfg.ID, err)
+		}
+	}
 	_, err = p.exchange(context.Background(), hello, nil)
+	if err != nil && p.cfg.MaxMemoryBytes != 0 {
+		return fmt.Errorf("plugin %q startup with %d-byte address space limit: %w", p.cfg.ID, p.cfg.MaxMemoryBytes, err)
+	}
 	return err
 }
 
@@ -129,6 +192,12 @@ func (p *Process) Call(ctx context.Context, operation uint32, payload []byte) ([
 		return nil, err
 	}
 	if p.cmd == nil {
+		if p.startErr != nil {
+			return nil, fmt.Errorf("plugin %q: %w: %w", p.cfg.ID, ErrClosed, p.startErr)
+		}
+		if errors.Is(p.memory.failure, ErrMemoryLimit) {
+			return nil, fmt.Errorf("plugin %q: %w: %w", p.cfg.ID, ErrClosed, p.memory.failure)
+		}
 		return nil, ErrClosed
 	}
 	return p.exchange(ctx, operation, payload)
@@ -138,6 +207,8 @@ func (p *Process) Call(ctx context.Context, operation uint32, payload []byte) ([
 func (p *Process) Shutdown(*core.App) error {
 	p.gate <- struct{}{}
 	defer func() { <-p.gate }()
+	p.started = false
+	p.reapFailedWatch()
 	if p.cmd == nil {
 		return nil
 	}
@@ -160,10 +231,14 @@ func (p *Process) exchange(parent context.Context, op uint32, payload []byte) ([
 	})
 	p.seq++
 	result, err := roundTrip(in, out, p.seq, op, payload)
+	if p.cfg.MaxResidentBytes != 0 && op != shutdown {
+		if fault := p.sampleResident(); fault != nil && (err == nil || errors.Is(fault, ErrMemoryLimit)) {
+			err = fault
+		}
+	}
 	if op == shutdown && err == nil {
 		in.Close()
-		err = cmd.Wait()
-		p.cmd = nil
+		err = p.reap()
 	}
 	if !stop() {
 		<-done
@@ -173,8 +248,9 @@ func (p *Process) exchange(parent context.Context, op uint32, payload []byte) ([
 		if _, ok := err.(*RemoteError); !ok || op < FirstOperation {
 			if p.cmd != nil {
 				cmd.Process.Kill()
-				cmd.Wait()
-				p.cmd = nil
+				if cause := p.reap(); errors.Is(cause, ErrMemoryLimit) {
+					err = cause
+				}
 			}
 		}
 		return nil, fmt.Errorf("plugin %q operation %d: %w", p.cfg.ID, op, err)

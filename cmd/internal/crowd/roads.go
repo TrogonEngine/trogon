@@ -98,7 +98,7 @@ func (p *places) trail(from nav.Point, dice *rand.Rand) (nav.Trail, error) {
 			return nav.Trail{}, false
 		}
 		var t nav.Trail
-		t, err = p.grid.Smooth(path, nav.Profile{}, from, to.Center())
+		t, err = p.grid.PedestrianTrail(path, from, to.Center(), radius)
 		return t, err == nil
 	}
 	for range 8 {
@@ -140,4 +140,57 @@ func (p *places) starts(n int, dice *rand.Rand) ([]nav.Point, error) {
 		}
 	}
 	return nil, fmt.Errorf("the roads hold %d of %d people", len(out), n)
+}
+
+// recoverRoute checks the original destination against the current grid.
+// Other agents are temporary obstacles. Only a confirmed loss of access
+// permits a replacement destination.
+func (p *Plugin) recoverRoute(at *State, i int) error {
+	a := &at.Agents[i]
+	goal := a.Route.Points[len(a.Route.Points)-1]
+	path := p.places.grid.Query(nav.Query{Start: a.Position.Cell(), Goal: goal.Cell(), Profile: a.Profile})
+	if path.Partial {
+		switch path.Failure.Reason {
+		case nav.Unreachable, nav.GoalBlocked, nav.Forbidden:
+			return p.send(at, i)
+		}
+		// The search budget ran out or the walker has to step off
+		// blocked ground. Neither is evidence against the destination.
+		return nil
+	}
+	if a.Waiting > 0 || committed(a) {
+		// A door closing farther along can make another route necessary.
+		clear := true
+		from := a.Position
+		for _, next := range a.Route.Points[a.Next:] {
+			if !p.places.grid.ClearLine(from, next) {
+				clear = false
+				break
+			}
+			from = next
+		}
+		if clear {
+			return nil
+		}
+	}
+	route, err := p.places.grid.PedestrianTrail(path, a.Position, goal, a.Radius)
+	if err != nil {
+		return err
+	}
+	a.Follow(route)
+	return nil
+}
+
+// Once inside, finish the crossing before yielding the turn. A person
+// pushed back before entering can safely approach the queue again.
+func committed(a *nav.Agent) bool {
+	if a.Batch == 0 {
+		return false
+	}
+	for _, q := range a.Route.SingleFile {
+		if a.Next == q+2 || a.Next == q+1 && away(a.Position, a.Route.Points[q+1]) <= 1 {
+			return true
+		}
+	}
+	return false
 }

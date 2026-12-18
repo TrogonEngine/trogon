@@ -1,0 +1,27 @@
+go 1.27.1
+
+use (
+	./agents
+	./animation
+	./assets
+	./audio3d
+	./characters
+	./core
+	./diagnostics
+	./editor-src
+	./effects
+	./gameui
+	./gogpu
+	./mixer
+	./navigation
+	./physics
+	./playtest
+	./procedural
+	./render
+	./text
+	./trogon
+	./ui
+	./ui/style
+	./waterworks
+	./worlds
+)

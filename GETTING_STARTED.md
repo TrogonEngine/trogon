@@ -20,7 +20,15 @@ go run ./cmd/headless -backend software -out cubes.png
 go run ./cmd/window
 ```
 
-`-aa=auto`, `off`, `fxaa` or `msaa4x` sets the anti-aliasing of both. The window starts in Auto and headless captures in Off, so reference pictures stay the same. Software rendering has no MSAA. See the [render settings](https://github.com/TrogonEngine/render#anti-aliasing).
+For a detailed still on Vulkan, render at twice the requested width and height with 4× MSAA. The final PNG keeps the requested dimensions.
+
+```sh
+go run ./cmd/headless -scene room -backend vulkan -width 1280 -height 720 -supersample -aa msaa4x -out room.png
+```
+
+Headless `-supersample` shades four times as many pixels and needs more memory. Omit it for faster iteration.
+
+Both commands accept `-aa` with `auto`, `off`, `fxaa`, `msaa4x`, `spatial` or `quality`. Choose `spatial` to smooth edges after color grading. Choose `quality` to combine that filter with 4× MSAA where supported. The window defaults to `auto` and headless to `off`. The software backend has no MSAA. See the [render settings](https://trogonengine.github.io/docs/render/).
 
 To watch a character visit every landmark in a generated world, run the [terrain tour](cmd/internal/tour). The second command replays the same seed without a window and checks that changing the worker count or restoring a checkpoint preserves the final state.
 
@@ -30,6 +38,24 @@ go test -count=1 -v -run '^TestTour$/^seed_42$' ./cmd/internal/tour
 ```
 
 Compare the tick count and hash in both outputs. For this revision, seed 42 finishes at tick 7526 with hash `2c164e4b29a13ce0`.
+
+The [saved grove](cmd/internal/tour/testdata/grove.json) moves the first destination two metres, removes a tree, moves another and adds one. Run the same edited world with and without a window.
+
+~~~sh
+go run ./cmd/window -tour -seed 42 -tour-edits cmd/internal/tour/testdata/grove.json -ci
+go test -count=1 -v -run '^TestEditedTour$' ./cmd/internal/tour
+~~~
+
+The edited route reaches all five destinations in 7,294 ticks. Its checkpoint replay ends with hash `a60360d530b8ede2`. Use the original seed to reproduce it. A new layout can remove an edit's source. The terrain plugin logs these conflicts and keeps the file intact.
+
+The [crossing tour](cmd/internal/tour/crossing.go) crosses the roof and bridge in both directions, descends the bank and walks through the lower passage and back. The camera shortens its follow distance under the ceiling. This route replaces the road network, so use it without `-tour-edits`.
+
+~~~sh
+go run ./cmd/window -tour -tour-crossing -ci -seed 42
+go test -count=1 -v -run '^TestCrossingTour$' ./cmd/internal/tour
+~~~
+
+Seed 42 reaches six stops in 2,827 ticks. The window and checkpoint runs agree on hash `911ad39ca2521f26`.
 
 To see a hundred people on the roads of the same world, one of whom stops and speaks in a close-up, run the [crowd](cmd/internal/crowd):
 
@@ -58,6 +84,14 @@ When late input corrects another player's position, the game displays the correc
 For a replay check, add `-headless -ticks 3600` to both commands. The players walk automatically and print the state hash at tick 3600. The hashes should match. Use a multiple of four for `-ticks`.
 
 To add multiplayer to your game, see [the public netcode packages](docs/multiplayer.md). Run `go run ./examples/multiplayer` to watch two headless players reconnect after a simulated outage and compare confirmed state.
+
+## Run the integrated workspace
+
+Follow the [workspace guide](workspace/README.md) to export the 17 pinned modules, launch Pine Crossing in Studio and verify both headless MCP modes. The workspace reproduces a fixed source snapshot independently of this checkout’s standalone Go dependencies.
+
+## Run a headless agent
+
+Use the [lightweight MCP launcher](docs/agent-lite.md) to step a simulation from an MCP client. The default mode runs without graphics. Pass a rate from 1 to 5 to allow on-demand software thumbnails, measured in frames per second.
 
 ## Modules
 
@@ -105,6 +139,7 @@ bash packaging/plugins.sh matrix        # the module versions of this checkout
 - [Platform support](docs/platforms.md): what was measured on each system, and what was not
 - [Playtest lab](docs/playtest-lab.md)
 - [Scene merge driver](docs/scene-merge.md) for Git
+- [Checking release assets](docs/asset-checks.md)
 - [Process plugins](plugin/README.md) in other languages
 - [Plano em português](docs/authoring.pt-BR.md)
 
