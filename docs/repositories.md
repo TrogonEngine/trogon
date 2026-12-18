@@ -43,8 +43,9 @@ Waterworks remains a playable example. Its scenarios exercise the engine from a 
 | [gameui](https://github.com/TrogonEngine/gameui) | Runtime widget trees, layout, clipping, focus, input events and the optional RGBA painter | Studio owns the visual designer. The UI fork owns shared styles |
 | [characters](https://github.com/TrogonEngine/characters) | Part compatibility, character presets and facial animation tracks | Mesh import belongs in assets, skeletal playback in animation and shading in render |
 | [waterworks](https://github.com/TrogonEngine/waterworks) | Playable example, project editor, sample content, player actions and regression scenarios | General fixes move to the smallest module with a reproducer |
+| [docs](https://github.com/TrogonEngine/docs) | [Engine guide](https://trogonengine.github.io/docs/guide/), site generator, navigation and search | Edit module pages in the owning repository. Use the [preview instructions](https://github.com/TrogonEngine/docs#preview-a-module-before-merging) to check the result |
 
-### Six upstream forks
+### Upstream forks
 
 Issues are disabled on these forks. Track the impact in the consuming project. Link a minimal reproducer, upstream thread, carried revision, exit condition and verification after removing the patch. Check the [upstream ledger](upstream/README.md) first.
 
@@ -53,6 +54,7 @@ Issues are disabled on these forks. Track the impact in the consuming project. L
 | [platform](https://github.com/TrogonEngine/platform) | Window input, IME and presentation in render |
 | [gpu](https://github.com/TrogonEngine/gpu) | Backend submission, bindings and validation in render. Check the [Metal CI PR](https://github.com/TrogonEngine/gpu/pull/1) |
 | [shader](https://github.com/TrogonEngine/shader) | Minimized shader translation failure in render |
+| [canvas](https://github.com/TrogonEngine/canvas) | 2D drawing, paths and glyph rendering reproduced outside the game |
 | [goffi](https://github.com/TrogonEngine/goffi) | A platform call reproduced independently of the host |
 | [ui](https://github.com/TrogonEngine/ui) | Desktop widgets and the separate [style module](https://github.com/TrogonEngine/ui/tree/main/style) for Studio and games |
 | [audio](https://github.com/TrogonEngine/audio) | Stream format, backend and device lifecycle in the mixer module |
@@ -67,12 +69,11 @@ Start in the owner listed below. Extract when a second consumer can use a small 
 | --- | --- | --- |
 | `examples`, `templates` | editor minimal project and SDK examples | A second playable sample needs separate assets and downloads, or project starters need independent testing against multiple SDK revisions |
 | `cli` | [SDK commands and packaging](../packaging/README.md) | Two projects share create, doctor, test, export and rollback commands with the same manifest |
-| `platform` | render/window | A second surface or headless input client needs windowing without the 3D renderer |
 | `scene2d`, `physics2d` | render, editor and physics | A playable tile project proves which sprite, collision and map APIs differ from 3D. Preserve shared input, world, replay and audio |
 | `netcode` | An experimental co-op sample | Two peers can recover after a delayed command and converge on the same simulation hash |
 | `benchmarks` | SDK and game regression tests | Several projects need the same recorded workloads, licensed data and hardware baselines |
 | `extensions` | editor and agents | Third-party integrations need a separately tested extension API, permission model and discovery process |
-| `docs`, `.github` | SDK guides and reusable workflow | Shared onboarding, issue forms or a documentation site require organization-wide maintenance |
+| `.github` | SDK guides and reusable workflow | Shared onboarding or issue forms require organization-wide maintenance |
 | `distribution` | Trogon SDK and editor tooling | Multiple products need shared signing, provenance, channel promotion and rollback. Keep private keys outside source control |
 
 ## Release order

@@ -1,6 +1,6 @@
 # Slider release and pointer re-entry
 
-The M4a inspector needs live preview during a drag, followed by a single undoable edit. The current editor implements this directly in [number.go](../../cmd/editor/number.go). This experiment connected a toolkit slider to the same edit command in a temporary test. It did not replace the editor's current controls or change the project's module versions.
+The M4a inspector needs live preview during a drag, followed by a single undoable edit. The Waterworks editor implements this in [number.go](https://github.com/TrogonEngine/waterworks/blob/main/cmd/editor/number.go). This experiment connected a toolkit slider to the same edit command in a temporary test. It did not replace the editor's current controls or change the project's module versions.
 
 ## Reproduction on Linux
 

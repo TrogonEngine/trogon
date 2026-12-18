@@ -1,13 +1,8 @@
 # Agent guards: the game/ import allowlist and guarded paths
 
-Roadmap M5.5. Blueprint [10-agent-api.md](blueprint/10-agent-api.md),
-"Agent-written code", and 14-open-decisions.md, "Agent commits and guarded
-paths".
-
-Two checks keep agent-written code inside its lane:
-
-1. An import allowlist lint rejects a disallowed import in a `game/` package.
-2. A guard check, run by the merge queue, refuses agent commits that change
+1. The [Waterworks import test](https://github.com/TrogonEngine/waterworks/blob/main/arch_game_imports_test.go)
+   rejects imports outside the allowlist in a `game/` package.
+2. The merge queue runs [guardcheck](../tools/guardcheck) to flag agent commits that change
    `tools/`, CI configuration, lint allowlists or the architecture tests,
    unless the owner approves them.
 
@@ -15,8 +10,7 @@ Both assume agents are cooperative but make mistakes. **Neither is a security
 boundary.** `os.StartProcess`, `go:linkname`, assembly, build scripts and test
 code all get around an import list, and an agent can write any git identity
 it likes. To run an agent you do not trust, put its whole engine instance in an
-OS sandbox with no network and access to the project only (blueprint §10,
-"Threat model").
+OS sandbox with no network and access to the project only.
 
 ## The game/ import allowlist
 
@@ -115,8 +109,7 @@ run.
 
 ## How the merge queue runs it
 
-There is no hosted CI, so the rule applies where agent work enters `main`.
-The merge queue runs under the owner's account, in a checkout outside every
+For a local merge queue, run the check under the owner's account in a checkout outside every
 agent worktree. Merges go one at a time:
 
 1. Build guardcheck from the owner's `main` checkout of trogon, never from

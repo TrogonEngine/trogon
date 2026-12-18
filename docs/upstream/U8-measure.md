@@ -2,7 +2,7 @@
 
 [gg issue 577](https://github.com/gogpu/gg/issues/577) was filed on 2026-12-12 after reproducing the bug in the pinned module. The reporter checked the MIT licence and [reporting policy](https://github.com/gogpu/gg/blob/v0.52.9/CONTRIBUTING.md#reporting-issues).
 
-The [0021](../decisions/0021-text-stack.md) Arabic case was repeated with NotoSansArabic[wght].ttf on Linux and the adapter in the shape probe. At size 40 go-text v0.3.5 produced 12 glyphs with a total advance of 213 px. Both gg measurement calls returned 285 px. The older 198 px reference uses a different font file. This run leaves the text-stack decision open.
+The [Arabic shaping case](shaped-text.md#problem) was repeated with `NotoSansArabic[wght].ttf` on Linux and the adapter in the shape probe. At size 40 go-text v0.3.5 produced 12 glyphs with a total advance of 213 px. Both gg measurement calls returned 285 px. The older 198 px reference uses a different font file. This run leaves the text-stack decision open.
 
 The following standalone reproduction needs no system font. Run it with the versions below and compare the advances. To verify an upstream fix use the same probe against the new release, then repeat the Arabic comparison with the same font on both paths. The UI gate requires a difference of at most 2 px.
 
