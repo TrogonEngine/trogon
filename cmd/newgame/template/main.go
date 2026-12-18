@@ -35,12 +35,13 @@ func optionsFor(dir string) manager.Options {
 }
 
 func main() {
+	slot := flag.String("save", "", "load this save on startup and update it on clean exit")
 	seconds := flag.Float64("seconds", 0, "quit after this many seconds (0: run until closed)")
 	dir := flag.String("mods-dir", "", "mod folder (default: mods beside the executable)")
 	menu := flag.Bool("mod-menu", false, "open the F1 mod menu on launch")
 	noMods := flag.Bool("no-mods", false, "ignore all mods for this launch")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "Usage: %s [flags] [mods [list|verify|install|enable|enable-tree|disable|order|reset|schema|records|refs|conflicts|profile|fingerprint|lock|check|sync|patch|bundle|unpack]]\n", os.Args[0])
+		fmt.Fprintf(os.Stderr, "Usage: %s [flags] [mods [list|verify|install|enable|enable-tree|disable|order|reset|schema|records|refs|conflicts|profile|fingerprint|lock|check|sync|patch|bundle|unpack%s]]\n", os.Args[0], extraCommands)
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -50,27 +51,27 @@ func main() {
 			os.Exit(2)
 		}
 		options := optionsFor(*dir)
-		if err := options.Command(os.Stdout, flag.Args()[1:]...); err != nil {
+		if err := runModCommand(options, os.Stdout, flag.Args()[1:]...); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
 		return
 	}
-	if err := run(time.Duration(*seconds*float64(time.Second)), *dir, *noMods, *menu); err != nil {
+	if err := run(time.Duration(*seconds*float64(time.Second)), *dir, *noMods, *menu, *slot); err != nil {
 		slog.Error("the game stopped", "error", err)
 		_ = window.ShowError("My game", err.Error())
 		os.Exit(1)
 	}
 }
 
-func run(limit time.Duration, dir string, noMods, showMenu bool) error {
+func run(limit time.Duration, dir string, noMods, showMenu bool, slot string) error {
 	meshes := assets.NewMemSource()
 	for _, b := range testscene.Assets() {
 		if err := meshes.Put(b); err != nil {
 			return err
 		}
 	}
-	g := &game.Game{}
+	g := &game.Game{SavePath: slot}
 	title := "My game"
 	if !noMods {
 		title += "   |   F1  Mods"

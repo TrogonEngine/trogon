@@ -146,8 +146,9 @@ walking speed. [TestCrew](game/patrol_test.go) runs the exchange headlessly.
 
 Use `g.SaveMods()` and `g.RestoreMods(data)` between ticks to save patrols,
 combat, inventory, gear, dialogue, quests, timers, animation, speed and reach together.
-Save the base world and clock separately. Restore the player and beacon
-state before restoring the mod chunk. The demo keeps progress in memory.
+The mod chunk includes the gameplay clock, pending spell requests, mana,
+effects, merchant stock and perk progress. Restore player position and
+beacon state before the mod chunk. See [the slot implementation](game/slot.go).
 
 ### Defend the signal tower
 
@@ -190,3 +191,48 @@ sharing a setup. Use these commands to try a separate, verified installation.
 ./mygame -mods-dir second-install mods check signal.json
 ./mygame -mods-dir second-install
 ```
+
+### Runes of the Ferryman
+
+With Courier, Long Road and Signal installed, run the following commands.
+Crew and Watch add extra patrols.
+
+```sh
+./mygame mods install examples/runes
+./mygame mods enable-tree runes
+./mygame mods verify
+./mygame -save river.json
+```
+
+Press **Q** to cast River ward. A small cube circles the player on an
+animated joint. Walk east with **D** through the green dock. Iara teaches
+Reed mail. Cold current fires when you first spot an enemy. Reach the
+violet bell and return with **A**. Turning in the quest teaches High tide
+and spends two of the three coins on willow tea. The terminal shows each
+action. Change [the script](examples/runes/game.tmod) or [the records](examples/runes/records.json)
+to create a different trade, perk or spell.
+
+- `focus` fires when Q is pressed. `cast` requests a spell. The starter
+  selects the current enemy, the caster, or the first wounded ally in
+  stable ID order within sight and range. It processes up to 16 requests
+  per tick. `casted` fires on success with the spell ID. Requests from
+  combat results wait until the next tick. `healing` reports actual HP gained.
+- `gain` awards skill XP and `learn` spends points. `buy` and `sell` take
+  an offer ID and a quantity. Scripts here can trade remotely. Add your
+  own proximity checks if a shop should only work at its counter.
+- `appearance` selects the player's body mesh, color and attachments.
+  `motion` drives rigid attachments. A renderer supporting skinned meshes
+  can consume the rig library's skinning palette.
+- Run with the same `-save river.json` after a clean exit to continue.
+  Use a writable folder and a separate save for each loadout. Invalid
+  saves, content mismatches and files modified during play are rejected.
+  The demo writes on normal shutdown. Without `-save`, progress lasts
+  for one session. See [the restart test](game/runes_test.go).
+
+### Optional release commands
+
+The default build handles local mods. Build with
+`go build -tags moddownloads -o mygame .` to include the additional
+`mods keygen`, `mods sign` and `mods fetch` commands. Fetch requires a
+trusted publisher public key, a minimum release number, a direct HTTPS
+release URL and a new destination. It never runs at game startup.

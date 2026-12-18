@@ -9,10 +9,17 @@ import (
 	"github.com/trogonengine/core/contracts/world"
 	"github.com/trogonengine/mods/encounters"
 	"github.com/trogonengine/mods/poses"
+	"github.com/trogonengine/mods/quests"
+	"github.com/trogonengine/mods/skills"
 	"github.com/trogonengine/mods/timers"
 )
 
 type modSave struct {
+	Skills  json.RawMessage `json:"skills"`
+	Market  json.RawMessage `json:"market"`
+	Casts   []string        `json:"casts"`
+	Ticks   *uint64         `json:"ticks"`
+	Rate    int             `json:"rate"`
 	Journal json.RawMessage `json:"journal"`
 	Patrols json.RawMessage `json:"patrols"`
 	Combat  json.RawMessage `json:"combat"`
@@ -23,7 +30,7 @@ type modSave struct {
 }
 
 // SaveMods is the mod-specific chunk of a save. The game owns the level,
-// player, beacon state, simulation clock and input. Call between ticks.
+// player, beacon state and input. This chunk includes the mod clock. Call between ticks.
 func (g *Game) SaveMods() ([]byte, error) {
 	if g.Journal == nil {
 		return nil, errors.New("mod gameplay is inactive")
@@ -48,7 +55,16 @@ func (g *Game) SaveMods() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	progress, err := g.Skills.Save()
+	if err != nil {
+		return nil, err
+	}
+	shops, err := g.Market.Save()
+	if err != nil {
+		return nil, err
+	}
 	return json.Marshal(modSave{
+		Skills: progress, Market: shops, Casts: append([]string{}, g.rules.casts...), Ticks: &g.ticks, Rate: g.rate,
 		Journal: journal, Patrols: patrols, Combat: combat, Timers: clock, Poses: clips,
 		Speed: g.rules.values["speed"], Reach: g.rules.values["reach"],
 	})
@@ -61,12 +77,21 @@ func (g *Game) RestoreMods(data []byte) error {
 	if g.Journal == nil {
 		return errors.New("mod gameplay is inactive")
 	}
-	if len(data) > 24<<20 {
-		return errors.New("mod save exceeds 24 MiB")
+	if len(data) > 40<<20 {
+		return errors.New("mod save exceeds 40 MiB")
 	}
 	var chunk modSave
 	if err := jsonv2.Unmarshal(data, &chunk, jsonv2.RejectUnknownMembers(true)); err != nil {
 		return err
+	}
+	if chunk.Ticks == nil || *chunk.Ticks >= 1<<53 || chunk.Rate != g.rate || chunk.Casts == nil || len(chunk.Casts) > maxCasts {
+		return errors.New("invalid saved mod clock or spell queue")
+	}
+	for _, id := range chunk.Casts {
+		entry, ok := g.rules.manager.Records().Get(id)
+		if !ok || entry.Kind != "spell" {
+			return errors.New("invalid queued spell")
+		}
 	}
 	fields := ModAPI()["tick"]
 	for name, v := range map[string]float64{"speed": chunk.Speed, "reach": chunk.Reach} {
@@ -124,10 +149,28 @@ func (g *Game) RestoreMods(data []byte) error {
 			return errors.New("missing animation target")
 		}
 	}
+	progress, err := skills.New(g.rules.manager)
+	if err != nil {
+		return err
+	}
+	if err = progress.Restore(chunk.Skills); err != nil {
+		return err
+	}
+	shops, err := quests.NewMarket(g.rules.manager, g.Journal)
+	if err != nil {
+		return err
+	}
+	if err = shops.Restore(chunk.Market); err != nil {
+		return err
+	}
 	// Journal.Restore is atomic and is the last operation that can fail.
 	if err = g.Journal.Restore(chunk.Journal); err != nil {
 		return err
 	}
+	g.Skills, g.rules.skills = progress, progress
+	g.Market, g.rules.market = shops, shops
+	g.ticks, g.rules.casts = *chunk.Ticks, chunk.Casts
+	g.rules.values["tick"] = float64(g.ticks)
 	g.Patrols, g.rules.patrols = patrols, patrols
 	g.Combat, g.rules.combat = combat, combat
 	g.Poses, g.rules.poses = clips, clips

@@ -15,8 +15,10 @@ import (
 	"github.com/trogonengine/mods/poses"
 	"github.com/trogonengine/mods/quests"
 	"github.com/trogonengine/mods/records"
+	"github.com/trogonengine/mods/rigs"
 	modruntime "github.com/trogonengine/mods/runtime"
 	"github.com/trogonengine/mods/scripting"
+	"github.com/trogonengine/mods/skills"
 	"github.com/trogonengine/mods/timers"
 )
 
@@ -35,7 +37,7 @@ func ModAPI() scripting.API {
 	combat := maps.Clone(fields)
 	combat["amount"] = scripting.Field{ReadOnly: true}
 	return scripting.API{
-		"start": fields, "tick": fields, "beacon": fields, "visit": fields, "talk": fields,
+		"focus": fields, "healing": combat, "casted": fields, "start": fields, "tick": fields, "beacon": fields, "visit": fields, "talk": fields,
 		"quest": fields, "arrive": arrival, "choice": fields, "door": fields, "timer": fields,
 		"alert": combat, "lost": combat, "chase": combat, "attack": combat, "damage": combat, "death": combat,
 	}
@@ -48,6 +50,9 @@ type modRules struct {
 	values  scripting.Values
 	warned  bool
 	journal *quests.Journal
+	skills  *skills.Tree
+	market  *quests.Market
+	casts   []string
 	patrols *actors.Simulation
 	combat  *encounters.Simulation
 	timers  *timers.Simulation
@@ -58,6 +63,9 @@ type modRules struct {
 // ModOptions describes the same contract to the simulation, CLI and host UI.
 func ModOptions(dir string) manager.Options {
 	schema := quests.Schema()
+	maps.Copy(schema, quests.MarketSchema())
+	maps.Copy(schema, skills.Schema())
+	maps.Copy(schema, rigs.Schema())
 	maps.Copy(schema, placements.Schema())
 	maps.Copy(schema, actors.Schema())
 	maps.Copy(schema, actors.ObstacleSchema())
@@ -70,6 +78,8 @@ func ModOptions(dir string) manager.Options {
 	schema["location"]["marker"] = records.Field{Type: records.Flag, Optional: true}
 	schema["player"] = records.Kind{"speed": {Type: records.Number, Min: 0.5, Max: 15}, "reach": {Type: records.Number, Min: 0.25, Max: 5}}
 	maps.Copy(schema["player"], encounters.Fields())
+	schema["player"]["appearance"] = records.Field{Type: records.Ref, Target: "appearance", Optional: true}
+	schema["player"]["motion"] = records.Field{Type: records.Ref, Target: "motion", Optional: true}
 	return manager.Options{Dir: dir, BuildID: "trogon-starter-harbor", API: ModAPI(), ValidateContent: validateContent, Content: &records.Definition{
 		Schema: schema,
 		Base: []records.Record{
@@ -79,6 +89,11 @@ func ModOptions(dir string) manager.Options {
 			{ID: "@game:sphere", Kind: "model", Fields: map[string]any{"mesh": "0193a000-0000-7000-8000-000000000002"}},
 		},
 	}, Actions: scripting.Actions{
+		"gain":        {Target: "skill", Min: 1, Max: 1000000, Whole: true},
+		"learn":       {Target: "perk", Min: 1, Max: 1, Whole: true},
+		"buy":         {Target: "offer", Min: 1, Max: 100, Whole: true},
+		"sell":        {Target: "offer", Min: 1, Max: 100, Whole: true},
+		"cast":        {Target: "spell", Min: 1, Max: 1, Whole: true},
 		"give":        {Target: "item", Min: 1, Max: 100, Whole: true},
 		"craft":       {Target: "recipe", Min: 1, Max: 100, Whole: true},
 		"equip":       {Target: "item", Min: 1, Max: 1, Whole: true},
@@ -118,6 +133,19 @@ func (g *Game) initMods(app *core.App, store world.Store) error {
 			return err
 		}
 		g.Journal = j
+		g.Skills, err = skills.New(r.manager)
+		if err != nil {
+			return err
+		}
+		g.Market, err = quests.NewMarket(r.manager, j)
+		if err != nil {
+			return err
+		}
+		g.Rigs, err = rigs.New(r.manager)
+		if err != nil {
+			return err
+		}
+		r.skills, r.market = g.Skills, g.Market
 		r.journal = j
 		r.session = j.Session()
 		g.Combat, err = encounters.New(r.manager)
@@ -137,6 +165,8 @@ func (g *Game) initMods(app *core.App, store world.Store) error {
 		g.fighters = make(map[string]encounters.Position, g.Combat.Len())
 		g.doors = loadDoors(catalog, j.Locations())
 		if player, ok := catalog.Get("@game:player"); ok {
+			g.Appearance, _ = player.Fields["appearance"].(string)
+			g.Motion, _ = player.Fields["motion"].(string)
 			r.values["speed"] = player.Fields["speed"].(float64)
 			r.values["reach"] = player.Fields["reach"].(float64)
 		}
@@ -240,6 +270,28 @@ func (r *modRules) emitAt(event, id string) {
 	requests, err := r.session.DispatchAt(event, id, r.values)
 	for _, req := range requests {
 		switch req.Name {
+		case "gain":
+			err = errors.Join(err, r.skills.Gain(req.Target, int(req.Value)))
+		case "learn":
+			if e := r.skills.Learn(req.Target); e != nil {
+				err = errors.Join(err, e)
+			} else {
+				slog.Info("learned perk", "id", req.Target, "rank", r.skills.Rank(req.Target))
+			}
+		case "buy":
+			if e := r.market.BuyOffer(req.Target, int(req.Value)); e != nil {
+				err = errors.Join(err, e)
+			} else {
+				slog.Info("purchase", "offer", req.Target, "count", int(req.Value))
+			}
+		case "sell":
+			err = errors.Join(err, r.market.SellOffer(req.Target, int(req.Value)))
+		case "cast":
+			if len(r.casts) >= maxCasts {
+				err = errors.Join(err, errors.New("too many spell requests"))
+			} else {
+				r.casts = append(r.casts, req.Target)
+			}
 		case "give":
 			err = errors.Join(err, r.journal.Give(req.Target, int(req.Value)))
 		case "craft":

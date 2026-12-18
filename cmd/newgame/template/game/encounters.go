@@ -11,6 +11,7 @@ import (
 	"github.com/trogonengine/mods/records"
 )
 
+const maxCasts = 16
 const playerID = "@game:player"
 
 type passage struct {
@@ -87,6 +88,7 @@ func (r *modRules) consume(id string) error {
 func (g *Game) engage(player mgl32.Vec3, dt float64) {
 	c := g.Combat
 	if c == nil || c.Len() == 0 {
+		g.rules.casts = nil
 		return
 	}
 	positions := g.fighters
@@ -98,7 +100,8 @@ func (g *Game) engage(player mgl32.Vec3, dt float64) {
 	}
 	if _, ok := c.Lookup(playerID); ok {
 		stats := g.Journal.Stats()
-		if err := c.SetBonuses(playerID, stats.Damage, stats.Armor); err != nil {
+		d, a := g.Skills.Bonuses()
+		if err := c.SetBonuses(playerID, min(encounters.MaxBonus, stats.Damage+d), min(encounters.MaxBonus, stats.Armor+a)); err != nil {
 			slog.Warn("equipment", "err", err)
 		}
 		put(playerID, player)
@@ -114,17 +117,57 @@ func (g *Game) engage(player mgl32.Vec3, dt float64) {
 			positions[a.ID] = encounters.Position{X: a.X, Y: a.Y, Z: a.Z}
 		}
 	}
-	events, err := c.StepVisible(dt, positions, func(a, b string) bool {
+	visible := func(a, b string) bool {
 		from, to := positions[a], positions[b]
 		return g.terrain.Clear(from.X, from.Y, from.Z, to.X, to.Y, to.Z)
-	})
+	}
+	events, err := c.StepVisible(dt, positions, visible)
 	if err != nil {
 		slog.Warn("combat", "err", err)
 		return
 	}
+	// Flush once. Requests triggered by spell results run next tick.
+	casts := g.rules.casts
+	g.rules.casts = nil
+	for _, id := range casts {
+		sp, _, ok := c.Spell(playerID, id)
+		if !ok {
+			slog.Info("unknown spell", "id", id)
+			continue
+		}
+		actor, _ := c.Lookup(playerID)
+		target := actor.Target
+		if sp.Target == encounters.Self {
+			target = playerID
+		}
+		if sp.Target == encounters.Ally {
+			target = ""
+			for i := range c.Len() {
+				a := c.At(i)
+				if a.ID != playerID && a.HP > 0 && a.HP < a.MaxHP && c.Relation(a.Faction, actor.Faction) == encounters.Ally {
+					if _, present := positions[a.ID]; present && visible(playerID, a.ID) {
+						from, to := positions[playerID], positions[a.ID]
+						x, y, z := from.X-to.X, from.Y-to.Y, from.Z-to.Z
+						if x*x+y*y+z*z <= sp.Range*sp.Range {
+							target = a.ID
+							break
+						}
+					}
+				}
+			}
+		}
+		more, castErr := c.Cast(playerID, target, id, positions, visible)
+		if castErr != nil {
+			slog.Info("spell unavailable", "id", id, "err", castErr)
+			continue
+		}
+		slog.Info("cast spell", "id", id, "target", target)
+		g.rules.emitAt("casted", id)
+		events = append(events, more...)
+	}
 	for _, ev := range events {
 		subject := ev.Actor
-		if ev.Kind == encounters.Death || ev.Kind == encounters.Damage {
+		if ev.Kind == encounters.Death || ev.Kind == encounters.Damage || ev.Kind == encounters.Healing {
 			subject = ev.Target
 		}
 		if ev.Kind == encounters.Death {

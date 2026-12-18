@@ -7,6 +7,7 @@ import (
 
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/core/contracts/physics"
 	"github.com/trogonengine/core/contracts/world"
 	"github.com/trogonengine/render"
 	"github.com/trogonengine/render/testscene"
@@ -26,7 +27,8 @@ var (
 // scene's shapes with your own models.
 type view struct {
 	core.BasePlugin
-	game *game.Game
+	game  *game.Game
+	parts []world.Entity
 }
 
 func (*view) ID() string { return "view" }
@@ -37,12 +39,13 @@ func (*view) Requires() []core.Capability {
 // Build registers the colour change of a lit beacon.
 func (v *view) Build(app *core.App) error {
 	return app.MustResource[world.Systems]().AddSystem(core.FixedUpdate, world.System{
-		Decl: core.System{Name: "view.beacons", After: []string{"game.walk"}, Before: []string{"world.flush"},
-			Writes: core.Types(core.T[gfx.MeshInstance]())},
+		Decl: core.System{Name: "view.beacons", After: []string{"game.walk"}, Before: []string{physics.SystemStep, "world.flush"},
+			Writes: core.Types(core.T[gfx.MeshInstance](), core.T[world.Transform]())},
 		Run: func(ctx *core.SystemCtx, w *core.World, store world.Store) {
 			if w != v.game.World {
 				return
 			}
+			v.updateRig(ctx, store)
 			meshes := world.Write[gfx.MeshInstance](ctx, store)
 			for i, e := range v.game.Beacons {
 				if v.game.Lit[i] {
@@ -63,6 +66,9 @@ func (v *view) Init(app *core.App) error {
 	}
 	store, _ := world.StoreOf(v.game.World)
 	if err := draw(store, v.game.Player, testscene.ShapeSphere, mgl32.Vec4{.3, .7, 1, 1}); err != nil {
+		return err
+	}
+	if err := v.initRig(store); err != nil {
 		return err
 	}
 	for _, e := range v.game.Beacons {

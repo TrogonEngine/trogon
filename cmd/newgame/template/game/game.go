@@ -19,6 +19,8 @@ import (
 	"github.com/trogonengine/mods/placements"
 	"github.com/trogonengine/mods/poses"
 	"github.com/trogonengine/mods/quests"
+	"github.com/trogonengine/mods/rigs"
+	"github.com/trogonengine/mods/skills"
 	"github.com/trogonengine/mods/timers"
 	"github.com/trogonengine/trogon/cmd/newgame/template/scenes"
 )
@@ -34,25 +36,35 @@ const (
 // Game is the level: walk to every beacon.
 type Game struct {
 	core.BasePlugin
-	World *core.World
+	checkpointPosition mgl32.Vec3
+	World              *core.World
 
-	Player      world.Entity
-	Beacons     []world.Entity
-	Lit         []bool // by beacon
-	rules       modRules
-	Journal     *quests.Journal
-	Patrols     *actors.Simulation
-	Combat      *encounters.Simulation
-	Timers      *timers.Simulation
-	Poses       *poses.Simulation
-	animated    []placements.Object
-	fighters    map[string]encounters.Position
-	doors       []passage
-	terrain     actors.World
-	hasBarriers bool
-	Walkers     []Walker
-	Places      []Place
-	Objects     []placements.Object
+	Player             world.Entity
+	Beacons            []world.Entity
+	Lit                []bool // by beacon
+	rules              modRules
+	Journal            *quests.Journal
+	Skills             *skills.Tree
+	Market             *quests.Market
+	Rigs               *rigs.Library
+	Appearance, Motion string
+	SavePath           string
+	slotHash           [32]byte
+	ticks              uint64
+	rate               int
+	played             bool
+	Patrols            *actors.Simulation
+	Combat             *encounters.Simulation
+	Timers             *timers.Simulation
+	Poses              *poses.Simulation
+	animated           []placements.Object
+	fighters           map[string]encounters.Position
+	doors              []passage
+	terrain            actors.World
+	hasBarriers        bool
+	Walkers            []Walker
+	Places             []Place
+	Objects            []placements.Object
 }
 
 func (*Game) ID() string                  { return "game" }
@@ -115,9 +127,15 @@ func (g *Game) Init(app *core.App) error {
 	if !found || len(g.Beacons) == 0 {
 		return errors.New("the level needs an entity named Player and one whose name starts with Beacon")
 	}
+	g.rate = app.Clock().TickRate()
 	g.World, g.Lit = w, make([]bool, len(g.Beacons))
 	if err := g.initMods(app, store); err != nil {
 		return err
+	}
+	if g.SavePath != "" {
+		if err := g.loadSlot(); err != nil {
+			return err
+		}
 	}
 	// What the rules remember outside the world belongs in its hash too.
 	return w.AddStateHashSource("game.lit", func(h *core.StateHasher) {
@@ -125,6 +143,14 @@ func (g *Game) Init(app *core.App) error {
 		h.Float64(g.rules.values["reach"])
 		if g.Journal != nil {
 			g.Journal.HashState(h)
+			h.Int64(int64(g.ticks))
+			h.Int64(int64(g.rate))
+			g.Skills.HashState(h)
+			g.Market.HashState(h)
+			h.Int64(int64(len(g.rules.casts)))
+			for _, id := range g.rules.casts {
+				h.String(id)
+			}
 			g.Patrols.HashState(h)
 			g.Combat.HashState(h)
 			g.Timers.HashState(h)
@@ -157,14 +183,19 @@ func (g *Game) tick(ctx *core.SystemCtx, w *core.World, store world.Store) {
 		}
 		return v
 	}
+	tick := ctx.Time().Tick
 	if g.Patrols != nil {
-		if ctx.Time().Tick > 0 && ctx.Time().Tick%uint64(ctx.Time().TickRate) == 0 {
+		g.played = true
+		g.rate = int(ctx.Time().TickRate)
+		g.ticks++
+		tick = g.ticks
+		if tick%uint64(g.rate) == 0 {
 			// The demo advances one game minute each second.
 			_ = g.Patrols.SetMinute((g.Patrols.Minute() + 1) % 1440)
 		}
 		g.rules.values["minute"] = float64(g.Patrols.Minute())
 	}
-	g.rules.tick(ctx.Time().Tick, in.Down(core.DeviceKeyboard, platform.KeyLeftShift))
+	g.rules.tick(tick, in.Down(core.DeviceKeyboard, platform.KeyLeftShift))
 	transforms := world.Write[world.Transform](ctx, store)
 	player := transforms.Get(g.Player)
 	step := mgl32.Vec3{axis(platform.KeyA, platform.KeyD), 0, axis(platform.KeyW, platform.KeyS)}
@@ -181,10 +212,19 @@ func (g *Game) tick(ctx *core.SystemCtx, w *core.World, store world.Store) {
 		}
 	}
 	at := player.Position
+	g.checkpointPosition = at
 	if alive {
 		g.visit(at)
 	}
 	dt := 1 / float64(ctx.Time().TickRate)
+	if g.Market != nil {
+		if err := g.Market.Step(dt); err != nil {
+			slog.Warn("market", "err", err)
+		}
+		if alive && in.Pressed(core.DeviceKeyboard, platform.KeyQ) {
+			g.rules.emit("focus")
+		}
+	}
 	if g.Timers != nil {
 		due, err := g.Timers.Step(dt)
 		if err != nil {

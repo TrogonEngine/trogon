@@ -13,6 +13,8 @@ import (
 	"github.com/trogonengine/mods/poses"
 	"github.com/trogonengine/mods/quests"
 	"github.com/trogonengine/mods/records"
+	"github.com/trogonengine/mods/rigs"
+	"github.com/trogonengine/mods/skills"
 	"github.com/trogonengine/mods/timers"
 	nav "github.com/trogonengine/navigation"
 )
@@ -40,6 +42,19 @@ func (g *Game) clear(a, b mgl32.Vec3) bool {
 func validateContent(c *records.Catalog) error {
 	if err := quests.Validate(c); err != nil {
 		return err
+	}
+	for _, validate := range []func(*records.Catalog) error{skills.Validate, quests.ValidateMarket, rigs.Validate} {
+		if err := validate(c); err != nil {
+			return err
+		}
+	}
+	if player, ok := c.Get(playerID); ok && player.Fields["motion"] != nil {
+		look, _ := player.Fields["appearance"].(string)
+		a, exists := c.Get(look)
+		m, _ := c.Get(player.Fields["motion"].(string))
+		if !exists || a.Fields["rig"] != m.Fields["rig"] {
+			return errors.New("player motion must use the same rig as the appearance")
+		}
 	}
 	if err := encounters.Validate(c); err != nil {
 		return err
