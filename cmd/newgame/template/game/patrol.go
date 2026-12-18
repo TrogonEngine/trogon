@@ -48,12 +48,18 @@ func validateContent(c *records.Catalog) error {
 			return err
 		}
 	}
-	if player, ok := c.Get(playerID); ok && player.Fields["motion"] != nil {
+	if player, ok := c.Get(playerID); ok {
 		look, _ := player.Fields["appearance"].(string)
 		a, exists := c.Get(look)
-		m, _ := c.Get(player.Fields["motion"].(string))
-		if !exists || a.Fields["rig"] != m.Fields["rig"] {
-			return errors.New("player motion must use the same rig as the appearance")
+		for _, field := range []string{"motion", "walk_motion", "cast_motion"} {
+			id, ok := player.Fields[field].(string)
+			if !ok {
+				continue
+			}
+			m, _ := c.Get(id)
+			if !exists || a.Fields["rig"] != m.Fields["rig"] {
+				return fmt.Errorf("player %s must use the same rig as the appearance", field)
+			}
 		}
 	}
 	if err := encounters.Validate(c); err != nil {

@@ -79,8 +79,10 @@ func ModOptions(dir string) manager.Options {
 	schema["player"] = records.Kind{"speed": {Type: records.Number, Min: 0.5, Max: 15}, "reach": {Type: records.Number, Min: 0.25, Max: 5}}
 	maps.Copy(schema["player"], encounters.Fields())
 	schema["player"]["appearance"] = records.Field{Type: records.Ref, Target: "appearance", Optional: true}
-	schema["player"]["motion"] = records.Field{Type: records.Ref, Target: "motion", Optional: true}
-	return manager.Options{Dir: dir, BuildID: "trogon-starter-harbor", API: ModAPI(), ValidateContent: validateContent, Content: &records.Definition{
+	for _, field := range []string{"motion", "walk_motion", "cast_motion"} {
+		schema["player"][field] = records.Field{Type: records.Ref, Target: "motion", Optional: true}
+	}
+	return manager.Options{Dir: dir, BuildID: "trogon-starter-harbor", API: ModAPI(), ValidateContent: validateContent, ValidateAssets: validatePlayerSkin, Content: &records.Definition{
 		Schema: schema,
 		Base: []records.Record{
 			{ID: "@game:player", Kind: "player", Fields: map[string]any{"speed": speed, "reach": reach}},
@@ -167,6 +169,8 @@ func (g *Game) initMods(app *core.App, store world.Store) error {
 		if player, ok := catalog.Get("@game:player"); ok {
 			g.Appearance, _ = player.Fields["appearance"].(string)
 			g.Motion, _ = player.Fields["motion"].(string)
+			g.WalkMotion, _ = player.Fields["walk_motion"].(string)
+			g.CastMotion, _ = player.Fields["cast_motion"].(string)
 			r.values["speed"] = player.Fields["speed"].(float64)
 			r.values["reach"] = player.Fields["reach"].(float64)
 		}
@@ -320,4 +324,18 @@ func (r *modRules) emitAt(event, id string) {
 		slog.Warn("skipped a gameplay handler", "err", err)
 		r.warned = true
 	}
+}
+
+// The selected player body must work in the resulting load order, even
+// when a later mod changes only a pack or just a joint's bind transform.
+func validatePlayerSkin(c *records.Catalog, read manager.AssetReader) error {
+	player, ok := c.Get(playerID)
+	if !ok {
+		return nil
+	}
+	id, _ := player.Fields["appearance"].(string)
+	if id == "" {
+		return nil
+	}
+	return rigs.CheckSkin(c, id, read)
 }

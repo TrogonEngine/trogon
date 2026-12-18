@@ -35,6 +35,7 @@ func optionsFor(dir string) manager.Options {
 }
 
 func main() {
+	follow := flag.Bool("follow", false, "use a closer camera that follows the player")
 	slot := flag.String("save", "", "load this save on startup and update it on clean exit")
 	seconds := flag.Float64("seconds", 0, "quit after this many seconds (0: run until closed)")
 	dir := flag.String("mods-dir", "", "mod folder (default: mods beside the executable)")
@@ -57,14 +58,14 @@ func main() {
 		}
 		return
 	}
-	if err := run(time.Duration(*seconds*float64(time.Second)), *dir, *noMods, *menu, *slot); err != nil {
+	if err := run(time.Duration(*seconds*float64(time.Second)), *dir, *noMods, *menu, *slot, *follow); err != nil {
 		slog.Error("the game stopped", "error", err)
 		_ = window.ShowError("My game", err.Error())
 		os.Exit(1)
 	}
 }
 
-func run(limit time.Duration, dir string, noMods, showMenu bool, slot string) error {
+func run(limit time.Duration, dir string, noMods, showMenu bool, slot string, follow bool) error {
 	meshes := assets.NewMemSource()
 	for _, b := range testscene.Assets() {
 		if err := meshes.Put(b); err != nil {
@@ -81,7 +82,7 @@ func run(limit time.Duration, dir string, noMods, showMenu bool, slot string) er
 		win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{}),
 		world.New(), assets.NewPlugin(assets.Config{Source: meshes, DisableMods: noMods}),
 		physics.New(), scenerender.New(scenerender.Config{Surface: true, World: game.WorldName}),
-		g, &view{game: g},
+		g, &view{game: g, follow: follow},
 	}
 	if !noMods {
 		options := optionsFor(dir)

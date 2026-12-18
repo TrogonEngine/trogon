@@ -126,3 +126,45 @@ func TestRunesRestart(t *testing.T) {
 		t.Fatal("clobbered invalid slot")
 	}
 }
+
+// An alert can queue frost just before the player takes the stairs.
+// A failed cast must not spend the once-per-quest use.
+func TestFrostOnReacquisition(t *testing.T) {
+	o := runesOptions(t)
+	g := new(Game)
+	app := trogon.NewSimulation(g, modruntime.NewPlugin(o))
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer app.Shutdown()
+	key := func(code platform.Key, kind core.InputKind) {
+		app.Input().Push(core.InputEvent{Device: core.DeviceKeyboard, Code: code, Kind: kind})
+	}
+	step := func(n int) {
+		t.Helper()
+		for range n {
+			if err := (core.ManualDriver{}).Step(app); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	key(platform.KeyD, core.InputPress)
+	step(15)
+	key(platform.KeyD, core.InputRelease)
+	step(45)
+	if len(g.rules.casts) != 1 {
+		t.Fatal("expected queued spell", g.rules.casts)
+	}
+	key(platform.KeyE, core.InputPress)
+	step(1)
+	key(platform.KeyE, core.InputRelease)
+	step(4)
+	if g.Journal.Session().State()["runes"]["frosted"] != 0 {
+		t.Fatal("failed cast consumed opportunity")
+	}
+	key(platform.KeyE, core.InputPress)
+	step(2)
+	if g.Combat.Remaining("signal:raider", "runes:chill") <= 0 || g.Journal.Session().State()["runes"]["frosted"] != 1 {
+		t.Fatal("second alert did not apply frost")
+	}
+}

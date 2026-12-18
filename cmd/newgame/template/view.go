@@ -15,8 +15,9 @@ import (
 )
 
 var (
-	dark   = mgl32.Vec4{.25, .25, .3, 1}
-	bright = mgl32.Vec4{1, .75, .2, 1}
+	followEye = mgl32.Vec3{0, 3.25, 5.5}
+	dark      = mgl32.Vec4{.25, .25, .3, 1}
+	bright    = mgl32.Vec4{1, .75, .2, 1}
 
 	// Any fixed IDs that the level does not use.
 	cameraID = uuid.MustParse("7f0f7a52-6a31-4b0e-9a39-0d5b4c1affff")
@@ -27,8 +28,11 @@ var (
 // scene's shapes with your own models.
 type view struct {
 	core.BasePlugin
-	game  *game.Game
-	parts []world.Entity
+	game   *game.Game
+	parts  []world.Entity
+	actor  actorView
+	camera world.Entity
+	follow bool
 }
 
 func (*view) ID() string { return "view" }
@@ -38,6 +42,11 @@ func (*view) Requires() []core.Capability {
 
 // Build registers the colour change of a lit beacon.
 func (v *view) Build(app *core.App) error {
+	if app.HasCapability(gfx.CapRenderer) {
+		if err := v.registerSkin(app); err != nil {
+			return err
+		}
+	}
 	return app.MustResource[world.Systems]().AddSystem(core.FixedUpdate, world.System{
 		Decl: core.System{Name: "view.beacons", After: []string{"game.walk"}, Before: []string{physics.SystemStep, "world.flush"},
 			Writes: core.Types(core.T[gfx.MeshInstance](), core.T[world.Transform]())},
@@ -46,6 +55,10 @@ func (v *view) Build(app *core.App) error {
 				return
 			}
 			v.updateRig(ctx, store)
+			if v.follow {
+				tr := world.Write[world.Transform](ctx, store)
+				tr.Get(v.camera).Position = tr.Get(v.game.Player).Position.Add(followEye)
+			}
 			meshes := world.Write[gfx.MeshInstance](ctx, store)
 			for i, e := range v.game.Beacons {
 				if v.game.Lit[i] {
@@ -70,6 +83,11 @@ func (v *view) Init(app *core.App) error {
 	}
 	if err := v.initRig(store); err != nil {
 		return err
+	}
+	if v.actor.player != nil {
+		if err := v.loadSkin(app); err != nil {
+			return err
+		}
 	}
 	for _, e := range v.game.Beacons {
 		if err := draw(store, e, testscene.ShapeCube, dark); err != nil {
@@ -96,10 +114,17 @@ func (v *view) Init(app *core.App) error {
 		}
 	}
 	eye := mgl32.Vec3{0, 9, 9}
-	camera, err := spawn(store, cameraID, eye, testscene.LookRotation(eye, mgl32.Vec3{}), gfx.CameraComponentID)
+	target := mgl32.Vec3{}
+	if v.follow {
+		target = store.Get(v.game.Player, world.TransformComponentID).(*world.Transform).Position
+		eye = target.Add(followEye)
+		target[1] += .32
+	}
+	camera, err := spawn(store, cameraID, eye, testscene.LookRotation(eye, target), gfx.CameraComponentID)
 	if err != nil {
 		return err
 	}
+	v.camera = camera
 	*store.Get(camera, gfx.CameraComponentID).(*gfx.Camera) = gfx.Camera{FovY: .9, Near: .1, Clear: mgl32.Vec4{.05, .07, .1, 1}}
 	down := mgl32.QuatBetweenVectors(mgl32.Vec3{0, 0, -1}, mgl32.Vec3{-.4, -1, -.3}.Normalize())
 	sun, err := spawn(store, sunID, mgl32.Vec3{}, down, gfx.SunComponentID)

@@ -39,32 +39,34 @@ type Game struct {
 	checkpointPosition mgl32.Vec3
 	World              *core.World
 
-	Player             world.Entity
-	Beacons            []world.Entity
-	Lit                []bool // by beacon
-	rules              modRules
-	Journal            *quests.Journal
-	Skills             *skills.Tree
-	Market             *quests.Market
-	Rigs               *rigs.Library
-	Appearance, Motion string
-	SavePath           string
-	slotHash           [32]byte
-	ticks              uint64
-	rate               int
-	played             bool
-	Patrols            *actors.Simulation
-	Combat             *encounters.Simulation
-	Timers             *timers.Simulation
-	Poses              *poses.Simulation
-	animated           []placements.Object
-	fighters           map[string]encounters.Position
-	doors              []passage
-	terrain            actors.World
-	hasBarriers        bool
-	Walkers            []Walker
-	Places             []Place
-	Objects            []placements.Object
+	Player                 world.Entity
+	Beacons                []world.Entity
+	Lit                    []bool // by beacon
+	rules                  modRules
+	Journal                *quests.Journal
+	Skills                 *skills.Tree
+	Market                 *quests.Market
+	Rigs                   *rigs.Library
+	Appearance, Motion     string
+	WalkMotion, CastMotion string
+	Moving, Focused        bool
+	SavePath               string
+	slotHash               [32]byte
+	ticks                  uint64
+	rate                   int
+	played                 bool
+	Patrols                *actors.Simulation
+	Combat                 *encounters.Simulation
+	Timers                 *timers.Simulation
+	Poses                  *poses.Simulation
+	animated               []placements.Object
+	fighters               map[string]encounters.Position
+	doors                  []passage
+	terrain                actors.World
+	hasBarriers            bool
+	Walkers                []Walker
+	Places                 []Place
+	Objects                []placements.Object
 }
 
 func (*Game) ID() string                  { return "game" }
@@ -200,9 +202,12 @@ func (g *Game) tick(ctx *core.SystemCtx, w *core.World, store world.Store) {
 	player := transforms.Get(g.Player)
 	step := mgl32.Vec3{axis(platform.KeyA, platform.KeyD), 0, axis(platform.KeyW, platform.KeyS)}
 	alive := g.alive(playerID)
+	g.Moving = false
+	g.Focused = alive && in.Pressed(core.DeviceKeyboard, platform.KeyQ)
 	if alive && step.Len() > 0 {
 		next := player.Position.Add(step.Normalize().Mul(float32(g.rules.values["speed"]) / float32(ctx.Time().TickRate)))
 		if g.clear(player.Position, next) {
+			g.Moving = true
 			player.Position = next
 		}
 	}
@@ -221,7 +226,7 @@ func (g *Game) tick(ctx *core.SystemCtx, w *core.World, store world.Store) {
 		if err := g.Market.Step(dt); err != nil {
 			slog.Warn("market", "err", err)
 		}
-		if alive && in.Pressed(core.DeviceKeyboard, platform.KeyQ) {
+		if g.Focused {
 			g.rules.emit("focus")
 		}
 	}

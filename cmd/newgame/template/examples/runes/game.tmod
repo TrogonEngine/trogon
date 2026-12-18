@@ -8,6 +8,7 @@ func focus() {
 
 func casted() {
     spells = spells + 1
+    if subject("runes:frost") { frosted = 1 }
 }
 
 func talk() {
@@ -21,7 +22,6 @@ func talk() {
 func alert() {
     if subject("@game:player") && !frosted {
         cast("runes:frost", 1)
-        frosted = 1
     }
 }
 

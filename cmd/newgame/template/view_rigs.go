@@ -14,17 +14,20 @@ import (
 	"github.com/trogonengine/mods/rigs"
 )
 
-// The starter draws the preset's body as a regular mesh and mounts rigid
-// parts on animated sockets. A skinned renderer can also use pose.Skin.
+// Attachments and the body share one pose, sampled once per fixed tick.
 func (v *view) initRig(store world.Store) error {
 	g := v.game
 	if g.Rigs == nil || g.Appearance == "" {
 		return nil
 	}
-	pose, err := g.Rigs.Sample(g.Appearance, g.Motion, g.Elapsed())
+	playerRig, err := g.Rigs.NewPlayer(g.Appearance, g.Motion)
 	if err != nil {
 		return err
 	}
+	if err = playerRig.Seek(g.Elapsed()); err != nil {
+		return err
+	}
+	pose := playerRig.Pose()
 	body, err := uuid.Parse(pose.Mesh)
 	if err != nil {
 		return err
@@ -55,6 +58,7 @@ func (v *view) initRig(store world.Store) error {
 		store.Get(e, world.TransformComponentID).(*world.Transform).Scale = transform.Scale
 		*store.Get(e, gfx.MeshInstanceComponentID).(*gfx.MeshInstance) = gfx.MeshInstance{Mesh: mesh, Color: mgl32.Vec4{1, 1, 1, 1}}
 	}
+	v.actor = actorView{player: playerRig, id: store.ID(g.Player), last: player.Position}
 	instance := store.Get(g.Player, gfx.MeshInstanceComponentID).(*gfx.MeshInstance)
 	instance.Mesh = body
 	instance.Color = mgl32.Vec4{pose.Color[0], pose.Color[1], pose.Color[2], 1}
@@ -62,16 +66,29 @@ func (v *view) initRig(store world.Store) error {
 }
 
 func (v *view) updateRig(ctx *core.SystemCtx, store world.Store) {
-	if len(v.parts) == 0 {
+	a := &v.actor
+	if a.player == nil {
 		return
 	}
 	g := v.game
-	pose, err := g.Rigs.Sample(g.Appearance, g.Motion, g.Elapsed())
-	if err != nil || len(pose.Attachments) != len(v.parts) {
+	transforms := world.Write[world.Transform](ctx, store)
+	body := transforms.Get(g.Player)
+	dt := 1 / float64(ctx.Time().TickRate)
+	if g.Moving && g.WalkMotion != "" {
+		move := body.Position.Sub(a.last)
+		if move[1] == 0 && move.LenSqr() > 0 {
+			yaw := float32(math.Atan2(float64(move[0]), float64(move[2])))
+			goal := mgl32.QuatRotate(yaw, mgl32.Vec3{0, 1, 0})
+			body.Rotation = mgl32.QuatSlerp(body.Rotation, goal, float32(1-math.Exp(-16*dt)))
+		}
+	}
+	a.last = body.Position
+	if err := a.advance(g, dt); err != nil {
+		a.report(err)
 		return
 	}
-	transforms := world.Write[world.Transform](ctx, store)
-	player := *transforms.Get(g.Player)
+	pose := a.player.Pose()
+	player := *body
 	for i, entity := range v.parts {
 		*transforms.Get(entity) = socketTransform(player, pose.Attachments[i].Model)
 	}

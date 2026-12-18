@@ -221,13 +221,42 @@ to create a different trade, perk or spell.
   an offer ID and a quantity. Scripts here can trade remotely. Add your
   own proximity checks if a shop should only work at its counter.
 - `appearance` selects the player's body mesh, color and attachments.
-  `motion` drives rigid attachments. A renderer supporting skinned meshes
-  can consume the rig library's skinning palette.
+  `motion` drives both rigid attachments and weighted character meshes.
 - Run with the same `-save river.json` after a clean exit to continue.
   Use a writable folder and a separate save for each loadout. Invalid
   saves, content mismatches and files modified during play are rejected.
   The demo writes on normal shutdown. Without `-save`, progress lasts
   for one session. See [the restart test](game/runes_test.go).
+
+### Riverkin
+
+Generate [the river keeper](examples/riverkin/README.md) in the game
+directory. It works alone or after Runes. When both are active, Riverkin
+replaces the orbiting charm and keeps the spells. Start a separate save
+for the changed mod list.
+
+```sh
+go run ./cmd/riverkin
+./mygame mods install examples/riverkin
+./mygame mods verify
+./mygame -follow -save mage.json
+```
+
+Use **W A S D** to walk. Stop and watch the hood sway. Tap **Q** for the
+casting gesture. The gesture can play even without a spell or enough
+mana. Only the game decides whether a spell succeeds. The optional
+`-follow` camera moves with the character.
+
+Edit [the player record](examples/riverkin/records.json) to change
+`motion`, `walk_motion` and `cast_motion`. All three use the same rig.
+The starter blends between clips over 0.12 seconds. When a save loads,
+the character resumes its base motion at the saved simulation time.
+An in-progress gesture or blend is cosmetic and is not saved.
+
+[The asset validator](game/mods.go) checks the selected appearance
+against the winning mesh, model and materials before each mod mounts.
+[The view](view_skin.go) applies the current pose after scene extraction
+and uploads the mesh again if the renderer is rebuilt.
 
 ### Optional release commands
 
