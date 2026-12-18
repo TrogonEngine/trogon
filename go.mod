@@ -19,7 +19,7 @@ require (
 	github.com/trogonengine/physics v0.1.0-alpha.5.0.20261218140426-45c489469366
 	github.com/trogonengine/playtest v0.1.0-alpha.4.0.20261218140422-70bf7a554013
 	github.com/trogonengine/procedural v0.1.0-alpha.4.0.20261218140422-664056d8e5e9
-	github.com/trogonengine/render v0.1.0-alpha.8.0.20261218141422-eb0f5095bfbe
+	github.com/trogonengine/render v0.1.0-alpha.8.0.20261218142533-ebf783f88f0a
 	github.com/trogonengine/text v0.1.0-alpha.7
 	github.com/trogonengine/worlds v0.1.0-alpha.5.0.20261218140606-557fffd0fbd5
 	golang.org/x/image v0.45.0
