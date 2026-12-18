@@ -127,6 +127,8 @@ def gpu_environment(root, env):
     for args in (["init", "-q"], ["add", "-f", "--", "."]):
         subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *args],
                        cwd=root / "gpu", env=fixture, check=True)
+    # A cached NVIDIA program can hide the first-link perspective regression.
+    fixture["__GL_SHADER_DISK_CACHE"] = "0"
     return fixture
 
 
@@ -181,6 +183,8 @@ def run(source, out, mode, full, info):
                                    cwd=sdk, env=env, check=True)
             group = dict(module=module, go=subprocess.check_output(["go", "version"], cwd=cwd,
                          env=env, text=True).strip(), steps=[])
+            if module == "gpu":
+                group["environment"] = {"__GL_SHADER_DISK_CACHE": module_env["__GL_SHADER_DISK_CACHE"]}
             report["groups"].append(group)
             for name, args in commands(mode, full).items():
                 step = execute(out, cwd, module_env, module.replace("/", "-") + "-" + name, ["go", *args])

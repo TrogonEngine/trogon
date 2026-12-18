@@ -15895,6 +15895,116 @@
 +	share(0)
 +}
 --- /dev/null
++++ b/gpu/GETTING_STARTED.md
+@@ -0,0 +1,51 @@
++# Trogon GPU
++
++A WebGPU API in Go, without cgo. It runs on Vulkan, Metal, DirectX 12, OpenGL ES and a software renderer, and in the browser.
++
++[Documentation](https://trogonengine.github.io/docs/gpu/) · [All modules](https://trogonengine.github.io/docs/#modules) · Fork of [gogpu/wgpu](https://github.com/gogpu/wgpu)
++
++## Install
++
++**Requirements:** Go 1.25 or newer
++
++```sh
++go get github.com/trogonengine/gpu@main
++```
++
++The package name is `wgpu`.
++
++## Render a triangle
++
++```sh
++go run ./examples/triangle-headless triangle.png
++```
++
++The [headless example](examples/triangle-headless) writes a PNG without opening a window.
++
++## Choose a backend
++
++Set `InstanceDescriptor.Backends` to restrict which adapters are used. Build with `GOOS=js GOARCH=wasm` for browser WebGPU. This fork does not support upstream's `-tags rust` backend: its bindings use upstream goffi, which cannot link next to the TrogonEngine one.
++
++## Native GPU roadmap
++
++We plan to expose more of the [native backends](internal/hal) through the GPU API. [platform](https://github.com/TrogonEngine/platform) currently creates the window device and manages presentation.
++
++1. Start with Vulkan. Report hardware limits and enabled features separately. Reuse multi-draw indirect on supported devices.
++2. Give the renderer explicit control over memory, queues and synchronization. Make [hardware ray queries](docs/RAY-TRACING.md) optional. Add bindless resources, asynchronous compute and mesh shaders where supported.
++3. Run the [readback tests](internal/hal/allbackends/readback_corpus_test.go) with Vulkan validation enabled. Compare [Waterworks](https://github.com/TrogonEngine/waterworks) images and frame times before porting the API to Direct3D 12 and Metal.
++
++Keep the software renderer for tests and WebGPU as an optional browser target.
++
++## Documentation
++
++- [Architecture](docs/ARCHITECTURE.md)
++- [Compute shaders](docs/COMPUTE-SHADERS.md) and [compute backends](docs/COMPUTE-BACKENDS.md)
++- [Surface targets](docs/SURFACE-TARGETS.md)
++- [Ray tracing](docs/RAY-TRACING.md)
++- [Android](docs/ANDROID.md)
++- [Validation testing](docs/VALIDATION-TESTING.md)
++- [Examples](examples)
++
++## License
++
++[MIT](LICENSE) · Andrey Kolkov and GoGPU contributors. The design follows [gfx-rs/wgpu](https://github.com/gfx-rs/wgpu).
+--- a/gpu/README.md
++++ b/gpu/README.md
+@@ -1,51 +1,7 @@
+ # Trogon GPU
+ 
+-A WebGPU API in Go, without cgo. It runs on Vulkan, Metal, DirectX 12, OpenGL ES and a software renderer, and in the browser.
+-
+-[Documentation](https://trogonengine.github.io/docs/gpu/) · [All modules](https://trogonengine.github.io/docs/#modules) · Fork of [gogpu/wgpu](https://github.com/gogpu/wgpu)
+-
+-## Install
++Use WebGPU in Go on desktop, mobile and the web, with a software renderer for headless tests.
+ 
+ **Requirements:** Go 1.25 or newer
+ 
+-```sh
+-go get github.com/trogonengine/gpu@main
+-```
+-
+-The package name is `wgpu`.
+-
+-## Render a triangle
+-
+-```sh
+-go run ./examples/triangle-headless triangle.png
+-```
+-
+-The [headless example](examples/triangle-headless) writes a PNG without opening a window.
+-
+-## Choose a backend
+-
+-Set `InstanceDescriptor.Backends` to restrict which adapters are used. Build with `GOOS=js GOARCH=wasm` for browser WebGPU. This fork does not support upstream's `-tags rust` backend: its bindings use upstream goffi, which cannot link next to the TrogonEngine one.
+-
+-## Native GPU roadmap
+-
+-We plan to expose more of the [native backends](internal/hal) through the GPU API. [platform](https://github.com/TrogonEngine/platform) currently creates the window device and manages presentation.
+-
+-1. Start with Vulkan. Report hardware limits and enabled features separately. Reuse multi-draw indirect on supported devices.
+-2. Give the renderer explicit control over memory, queues and synchronization. Make [hardware ray queries](docs/RAY-TRACING.md) optional. Add bindless resources, asynchronous compute and mesh shaders where supported.
+-3. Run the [readback tests](internal/hal/allbackends/readback_corpus_test.go) with Vulkan validation enabled. Compare [Waterworks](https://github.com/TrogonEngine/waterworks) images and frame times before porting the API to Direct3D 12 and Metal.
+-
+-Keep the software renderer for tests and WebGPU as an optional browser target.
+-
+-## Documentation
+-
+-- [Architecture](docs/ARCHITECTURE.md)
+-- [Compute shaders](docs/COMPUTE-SHADERS.md) and [compute backends](docs/COMPUTE-BACKENDS.md)
+-- [Surface targets](docs/SURFACE-TARGETS.md)
+-- [Ray tracing](docs/RAY-TRACING.md)
+-- [Android](docs/ANDROID.md)
+-- [Validation testing](docs/VALIDATION-TESTING.md)
+-- [Examples](examples)
+-
+-## License
+-
+-[MIT](LICENSE) · Andrey Kolkov and GoGPU contributors. The design follows [gfx-rs/wgpu](https://github.com/gfx-rs/wgpu).
++[Get started](GETTING_STARTED.md#install)
+--- /dev/null
 +++ b/gpu/internal/core/actual_extent_test.go
 @@ -0,0 +1,46 @@
 +//go:build !(js && wasm)
@@ -15961,6 +16071,139 @@
  	s.state = SurfaceStateConfigured
  	return nil
  }
+--- a/gpu/internal/hal/gles/adapter_linux.go
++++ b/gpu/internal/hal/gles/adapter_linux.go
+@@ -91,20 +91,21 @@
+ 	}
+ 
+ 	device := &Device{
+-		ctx:                 a.ctx,
+-		displayHandle:       a.displayHandle,
+-		windowHandle:        a.windowHandle,
+-		vao:                 vao,
+-		maxTextureUnits:     maxTexUnits,
+-		maxMSAA:             a.caps.MaxMSAASamples,
+-		glslVersion:         glslVer,
+-		shaderBindingLayout: glslVer.SupportsExplicitLocations(),
+-		fullInstancing:      a.caps.FullyFeaturedInstancing,
+-		cubeArrays:          a.caps.DownlevelFlags.Contains(gputypes.DownlevelFlagsCubeArrayTextures),
+-		independentBlend:    a.caps.DownlevelFlags.Contains(gputypes.DownlevelFlagsIndependentBlend),
+-		depthBiasClamp:      a.caps.DownlevelFlags.Contains(gputypes.DownlevelFlagsDepthBiasClamp),
+-		stateCaps:           queryPipelineStateCaps(a.caps.Extensions, a.caps.GLMajor, a.caps.GLMinor, a.caps.IsES),
+-		depthBiasUnitScale:  measureDepthBiasUnitScale(glCtx, a.caps.IsES, a.caps.GLMajor, a.caps.GLMinor, a.renderer),
++		ctx:                  a.ctx,
++		displayHandle:        a.displayHandle,
++		windowHandle:         a.windowHandle,
++		vao:                  vao,
++		maxTextureUnits:      maxTexUnits,
++		maxMSAA:              a.caps.MaxMSAASamples,
++		glslVersion:          glslVer,
++		singlePositionOutput: a.caps.VendorID == vendorIDNVIDIA && !a.caps.IsES,
++		shaderBindingLayout:  glslVer.SupportsExplicitLocations(),
++		fullInstancing:       a.caps.FullyFeaturedInstancing,
++		cubeArrays:           a.caps.DownlevelFlags.Contains(gputypes.DownlevelFlagsCubeArrayTextures),
++		independentBlend:     a.caps.DownlevelFlags.Contains(gputypes.DownlevelFlagsIndependentBlend),
++		depthBiasClamp:       a.caps.DownlevelFlags.Contains(gputypes.DownlevelFlagsDepthBiasClamp),
++		stateCaps:            queryPipelineStateCaps(a.caps.Extensions, a.caps.GLMajor, a.caps.GLMinor, a.caps.IsES),
++		depthBiasUnitScale:   measureDepthBiasUnitScale(glCtx, a.caps.IsES, a.caps.GLMajor, a.caps.GLMinor, a.renderer),
+ 		depthStencilTextureMode: glVersionAtLeast(a.caps.GLMajor, a.caps.GLMinor, a.caps.IsES,
+ 			[2]int{3, 1}, [2]int{4, 3}),
+ 		maxColorAttachments: a.caps.Limits.MaxColorAttachments,
+--- a/gpu/internal/hal/gles/device_linux.go
++++ b/gpu/internal/hal/gles/device_linux.go
+@@ -35,7 +35,8 @@
+ 	// from the adapter's GL_SHADING_LANGUAGE_VERSION at Open time.
+ 	// Propagated to naga GLSL writer for correct #version directive and
+ 	// version-gated features (layout(binding=N) needs GLSL >= 420).
+-	glslVersion glsl.Version
++	glslVersion          glsl.Version
++	singlePositionOutput bool
+ 
+ 	// shaderBindingLayout is true when the driver supports layout(binding=N)
+ 	// in shaders (GLSL >= 420 desktop or >= 310 ES). When false, bindings must
+@@ -618,6 +619,9 @@
+ 		return nil, fmt.Errorf("gles: vertex shader: %w", err)
+ 	}
+ 
++	if d.singlePositionOutput {
++		vertexGLSL = mergePositionWrites(vertexGLSL)
++	}
+ 	vertexID := glCtx.CreateShader(gl.VERTEX_SHADER)
+ 	glCtx.ShaderSource(vertexID, vertexGLSL)
+ 	glCtx.CompileShader(vertexID)
+--- /dev/null
++++ b/gpu/internal/hal/gles/position_linux.go
+@@ -0,0 +1,35 @@
++// Copyright 2026 The GoGPU Authors
++// SPDX-License-Identifier: MIT
++
++//go:build linux && !(js && wasm)
++
++package gles
++
++import (
++	"regexp"
++	"strings"
++)
++
++var positionToken = regexp.MustCompile(`\bgl_Position\b`)
++
++// On NVIDIA GL (observed on RTX 3070 Ti), a cold compilation with an early
++// return setting w=1 can omit perspective division on another path with
++// varying w. Have GLSL copy the final position out once, including the
++// coordinate conversion on each path. Keep invariant declarations global.
++// Reproduce with __GL_SHADER_DISK_CACHE=0 and TestPerspectiveInterpolation/gles.
++func mergePositionWrites(src string) string {
++	const main = "void main() {"
++	header, body, ok := strings.Cut(src, main)
++	if !ok || strings.Count(body, "gl_Position =") < 2 {
++		return src
++	}
++	// Generated names can also occur in user-provided WGSL.
++	name := "_trogon_vertex"
++	for strings.Contains(src, name) {
++		name += "x"
++	}
++	pos := name + "_position"
++	return header + "void " + name + "(out vec4 " + pos + ") {" +
++		positionToken.ReplaceAllString(body, pos) +
++		"\nvoid main() { " + name + "(gl_Position); }\n"
++}
+--- /dev/null
++++ b/gpu/internal/hal/gles/position_linux_test.go
+@@ -0,0 +1,32 @@
++// Copyright 2026 The GoGPU Authors
++// SPDX-License-Identifier: MIT
++
++//go:build linux && !(js && wasm)
++
++package gles
++
++import (
++	"strings"
++	"testing"
++)
++
++func TestMergePositionWrites(t *testing.T) {
++	const header = "invariant gl_Position;\nfloat _trogon_vertex;\n"
++	const single = header + "void main() { gl_Position = vec4(1.0); }"
++	if mergePositionWrites(single) != single {
++		t.Fatal("single-output shader changed")
++	}
++	const src = header + `void main() {
++    if (a) { gl_Position = vec4(1.0); return; }
++    gl_Position = vec4(my_gl_Position, 1.0);
++    gl_Position.yz = vec2(-gl_Position.y, gl_Position.z * 2.0 - gl_Position.w);
++}`
++	got := mergePositionWrites(src)
++	if !strings.HasPrefix(got, header+"void _trogon_vertexx(out vec4 _trogon_vertexx_position)") ||
++		!strings.HasSuffix(got, "void main() { _trogon_vertexx(gl_Position); }\n") ||
++		!strings.Contains(got, "vec4(my_gl_Position, 1.0)") ||
++		strings.Count(got, "_trogon_vertexx_position") != 7 ||
++		strings.Count(got, "gl_Position") != 3 {
++		t.Fatalf("unexpected vertex source:\n%s", got)
++	}
++}
 --- a/gpu/internal/hal/vulkan/api.go
 +++ b/gpu/internal/hal/vulkan/api.go
 @@ -269,6 +269,7 @@
@@ -16010,7 +16253,7 @@
 +		return ""
 +	}
 +	for _, p := range parts {
-+		if len(p) == 0 || len(p) > 5 || strings.Trim(p, "0123456789") != "" {
++		if p == "" || len(p) > 5 || strings.Trim(p, "0123456789") != "" {
 +			return ""
 +		}
 +	}
@@ -20800,14 +21043,12 @@
  	github.com/trogonengine/shader v0.22.9-0.20261216184844-826964a28c62
 --- a/render/go.sum
 +++ b/render/go.sum
-@@ -8,8 +8,10 @@
+@@ -8,8 +8,8 @@
  github.com/gogpu/gpucontext v0.32.3/go.mod h1:6Fh2HqEouOg1LLaKZPyyZoXS4QM1SV+DpaJNzjjB800=
  github.com/gogpu/gputypes v0.9.3 h1:bCkDm7S7acm7FdceoJi28PYSm5ybkicS2rVq2aBQ51Y=
  github.com/gogpu/gputypes v0.9.3/go.mod h1:/Y5SzXbo1TI9ILkulcS6B28NY/FinpbZQ9Zv1qffShA=
 -github.com/trogonengine/core v0.1.0-alpha.4.0.20261216123509-3a0911f51cd9 h1:AWdFdXoTKz018p7XccQ9/XVNNaTuIBr4geJx1bs457g=
 -github.com/trogonengine/core v0.1.0-alpha.4.0.20261216123509-3a0911f51cd9/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
-+github.com/trogonengine/core v0.1.0-alpha.4.0.20261218134225-ff105fbaa2d1 h1:1Pa9hBWYUYvk8vRCYbRxXTdMWnn+lB9aeWW4FahGOKI=
-+github.com/trogonengine/core v0.1.0-alpha.4.0.20261218134225-ff105fbaa2d1/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
 +github.com/trogonengine/core v0.1.0-alpha.5.0.20261218140124-f69366819e03 h1:JaZoQy0cClKW3wsBS/ezF32hQHXNhNTWTiILp7ClC9o=
 +github.com/trogonengine/core v0.1.0-alpha.5.0.20261218140124-f69366819e03/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
  github.com/trogonengine/goffi v0.6.9-0.20261216030932-c763cf27edd2 h1:heJZuH6wh493kU6NuhBY/+3XORBCEL7OgQQg/2WIg8Q=

@@ -26,6 +26,8 @@ def inspect(folder, mode, signature, full=False):
     results = {}
     for group in report["groups"]:
         module = group["module"]
+        if module == "gpu" and group.get("environment", {}).get("__GL_SHADER_DISK_CACHE") != "0":
+            raise ValueError("gpu: expected NVIDIA shader disk cache disabled")
         prefix = module.replace("/", "-") + "-"
         required = {prefix + label: ["go", *args] for label, args in validate.commands(mode, full).items()}
         actual = [s["name"] for s in group["steps"]]

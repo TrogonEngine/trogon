@@ -67,6 +67,8 @@ done
 python3 -B plano-trogon/evidence.py "$reports"
 ```
 
+The GPU suite disables the NVIDIA OpenGL shader disk cache. This exercises first-time compilation even on machines that have rendered the test scene before. Check the GPU test log for skipped backends.
+
 To retrace the original Platform edits without switching branches, use a full local Platform clone containing the [original snapshot](work-branches.json) and its history. The Go module cache must contain the original Platform dependency. The audit compares the snapshot parent, paths, modes and contents with the frozen inventory. It fails for missing, duplicate or unexplained changes.
 
 ```sh

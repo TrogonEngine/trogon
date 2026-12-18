@@ -42,7 +42,7 @@
   {
     "repository": "gpu",
     "branch": "integration/live-routes",
-    "commit": "a8bc10da927aa49ff045d6ecf35e870838d90f82",
+    "commit": "69771376c27932b85e3ac2fc7ed09943486d9a24",
     "path": "gpu",
     "exclude": [
       "tools/apigolden/README.md",
@@ -144,7 +144,7 @@
   {
     "repository": "render",
     "branch": "feat/agent-lite",
-    "commit": "ebf783f88f0a968398640e07a06280397f65d703",
+    "commit": "c2f0880fbbf28e67a40d19982094e97d76ce8957",
     "path": "render",
     "exclude": [],
     "modes": {}
@@ -160,7 +160,7 @@
   {
     "repository": "trogon",
     "branch": "integration/live-routes",
-    "commit": "4de99eb1cb8b967981f68293afb6d08739d24236",
+    "commit": "2acad066fdf8268a1e61bd0ba832b926b3269591",
     "path": "trogon",
     "exclude": [],
     "modes": {}

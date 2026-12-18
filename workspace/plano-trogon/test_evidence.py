@@ -31,6 +31,14 @@ class EvidenceTest(unittest.TestCase):
                 step.update(validate.events(log))
             self.report["groups"][0]["steps"].append(step)
 
+    def test_reject_warm_gpu_cache(self):
+        self.report["groups"][0]["module"] = "gpu"
+        with patch.object(validate, "MODULES", ("gpu",)):
+            for env in ({}, {"__GL_SHADER_DISK_CACHE": "1"}):
+                self.report["groups"][0]["environment"] = env
+                with self.assertRaisesRegex(ValueError, "shader disk cache"):
+                    self.check()
+
     def check(self):
         self.path.write_text(json.dumps(self.report))
         return evidence.inspect(self.folder, "combined", "verified")
