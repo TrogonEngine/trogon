@@ -78,63 +78,78 @@ func seam(m Mesh, axis int, at float32) [][2]key {
 	return out
 }
 
-func TestPatchSeamsMatchAtEveryLevel(t *testing.T) {
-	const size = 16
-	p := generate(t, 7, size, procedural.Region{MinX: -16, MinZ: -16, MaxX: 16, MaxZ: 16}, 0)
+// checkSeams meets patch c with its neighbour across +X (axis 0) or +Z
+// (axis 2) at every pair of detail levels. Both build the same edges, bit
+// for bit with normals and biomes, and the edges run unbroken from one
+// corner to the other on the coarser level's vertices, so the seam
+// cannot crack.
+func checkSeams(t *testing.T, p *Patches, c procedural.Cell, axis int) {
+	t.Helper()
+	size := p.size
+	next, lSide, rSide := procedural.Cell{X: c.X + 1, Z: c.Z}, 1, 0
+	at, start := float32((c.X+1)*size), float32(c.Z*size)
+	if axis == 2 {
+		next, lSide, rSide = procedural.Cell{X: c.X, Z: c.Z + 1}, 3, 2
+		at, start = float32((c.Z+1)*size), float32(c.X*size)
+	}
 	levels := p.Levels()
-	if levels != 5 {
+	for a := range levels {
+		for b := range levels {
+			var ls, rs Seams
+			ls[lSide], rs[rSide] = b, a
+			left := seam(mesh(t, p, c, a, ls), axis, at)
+			right := seam(mesh(t, p, next, b, rs), axis, at)
+			if !slices.Equal(left, right) {
+				t.Fatalf("patch %v levels %d|%d axis %d: seams differ\n%v\n%v", c, a, b, axis, left, right)
+			}
+			along, step := 2-axis, float32(int(1)<<max(a, b))
+			if len(left) != int(size)>>max(a, b) {
+				t.Fatalf("patch %v levels %d|%d axis %d: %d seam edges", c, a, b, axis, len(left))
+			}
+			end := start
+			for _, e := range left {
+				from, to := math.Float32frombits(e[0][along]), math.Float32frombits(e[1][along])
+				if from != end || to != from+step {
+					t.Fatalf("patch %v levels %d|%d axis %d: gap at %v", c, a, b, axis, from)
+				}
+				end = to
+			}
+		}
+	}
+}
+
+// checkCorner finds the lowest corner of patch c, which it shares with
+// the patches before it on X and Z, as the same vertex in all four at
+// every detail level.
+func checkCorner(t *testing.T, p *Patches, c procedural.Cell) {
+	t.Helper()
+	x, z := float32(c.X*p.size), float32(c.Z*p.size)
+	var corner []key
+	for _, d := range []procedural.Cell{{X: -1, Z: -1}, {X: 0, Z: -1}, {X: -1, Z: 0}, {X: 0, Z: 0}} {
+		for lod := range p.Levels() {
+			for _, v := range mesh(t, p, procedural.Cell{X: c.X + d.X, Z: c.Z + d.Z}, lod, Seams{lod, lod, lod, lod}).Vertices {
+				if v.Position[0] == x && v.Position[2] == z {
+					corner = append(corner, bitsOf(v))
+				}
+			}
+		}
+	}
+	if len(corner) != 4*p.Levels() || len(slices.Compact(corner)) != 1 {
+		t.Fatalf("corner of %v: %v", c, corner)
+	}
+}
+
+func TestPatchSeamsMatchAtEveryLevel(t *testing.T) {
+	p := generate(t, 7, 16, procedural.Region{MinX: -16, MinZ: -16, MaxX: 16, MaxZ: 16}, 0)
+	if levels := p.Levels(); levels != 5 {
 		t.Fatal(levels)
 	}
 	// Patch -1,-1 meets 0,-1 across X = 0 and -1,0 across Z = 0, where
-	// the path runs.
-	for a := range levels {
-		for b := range levels {
-			for _, tc := range []struct {
-				axis       int
-				left       procedural.Cell
-				right      procedural.Cell
-				lSide, rSd int
-			}{
-				{0, procedural.Cell{X: -1, Z: -1}, procedural.Cell{X: 0, Z: -1}, 1, 0},
-				{2, procedural.Cell{X: -1, Z: -1}, procedural.Cell{X: -1, Z: 0}, 3, 2},
-			} {
-				var ls, rs Seams
-				ls[tc.lSide], rs[tc.rSd] = b, a
-				left := seam(mesh(t, p, tc.left, a, ls), tc.axis, 0)
-				right := seam(mesh(t, p, tc.right, b, rs), tc.axis, 0)
-				if !slices.Equal(left, right) {
-					t.Fatalf("levels %d|%d axis %d: seams differ\n%v\n%v", a, b, tc.axis, left, right)
-				}
-				// The shared edges run unbroken from one corner to the other
-				// on the coarser level's vertices.
-				along, step := 2-tc.axis, float32(int(1)<<max(a, b))
-				if len(left) != size>>max(a, b) {
-					t.Fatalf("levels %d|%d: %d seam edges", a, b, len(left))
-				}
-				end := float32(-size)
-				for _, e := range left {
-					from, to := math.Float32frombits(e[0][along]), math.Float32frombits(e[1][along])
-					if from != end || to != from+step {
-						t.Fatalf("levels %d|%d: gap at %v", a, b, from)
-					}
-					end = to
-				}
-			}
-		}
-	}
-	// The corner shared by four patches is the same vertex in each.
-	var corner []key
-	for _, c := range []procedural.Cell{{X: -1, Z: -1}, {X: 0, Z: -1}, {X: -1, Z: 0}, {X: 0, Z: 0}} {
-		m := mesh(t, p, c, 2, Seams{2, 2, 2, 2})
-		for _, v := range m.Vertices {
-			if v.Position[0] == 0 && v.Position[2] == 0 {
-				corner = append(corner, bitsOf(v))
-			}
-		}
-	}
-	if len(corner) != 4 || len(slices.Compact(corner)) != 1 {
-		t.Fatal(corner)
-	}
+	// the path runs. The corner shared by four patches is the same vertex
+	// in each.
+	checkSeams(t, p, procedural.Cell{X: -1, Z: -1}, 0)
+	checkSeams(t, p, procedural.Cell{X: -1, Z: -1}, 2)
+	checkCorner(t, p, procedural.Cell{})
 	// Patches with the same level and coarser seams share index buffers;
 	// finer neighbours do not change them.
 	a := mesh(t, p, procedural.Cell{X: -1, Z: -1}, 1, Seams{0, 1, 0, 3})
@@ -234,25 +249,40 @@ func TestPatchesFollowTheGraph(t *testing.T) {
 	}
 }
 
-func TestFlattenRegeneratesOnlyTouchedPatches(t *testing.T) {
+// level stamps every cell of r at heightCM.
+func level(r procedural.Region, heightCM int32) []Stamp {
+	var out []Stamp
+	for z := r.MinZ; z < r.MaxZ; z++ {
+		for x := r.MinX; x < r.MaxX; x++ {
+			out = append(out, Stamp{Cell: procedural.Cell{X: x, Z: z}, HeightCM: heightCM})
+		}
+	}
+	return out
+}
+
+func TestStampRegeneratesOnlyTouchedPatches(t *testing.T) {
 	r := procedural.Region{MinX: 0, MinZ: 0, MaxX: 64, MaxZ: 64}
 	p := generate(t, 3, 16, r, 0)
 	before := snapshot(t, p)
 	for _, tc := range []struct {
-		zone procedural.Region
+		zone []Stamp
 		want []procedural.Cell
 	}{
 		// Inside patch 1,1 and more than a metre from its edges.
-		{procedural.Region{MinX: 20, MinZ: 20, MaxX: 28, MaxZ: 28}, []procedural.Cell{{X: 1, Z: 1}}},
+		{level(procedural.Region{MinX: 20, MinZ: 20, MaxX: 28, MaxZ: 28}, 1000), []procedural.Cell{{X: 1, Z: 1}}},
 		// Moving the zone restores 1,1 and crosses the seam at X = 32.
-		{procedural.Region{MinX: 30, MinZ: 20, MaxX: 34, MaxZ: 24}, []procedural.Cell{{X: 1, Z: 1}, {X: 2, Z: 1}}},
+		{level(procedural.Region{MinX: 30, MinZ: 20, MaxX: 34, MaxZ: 24}, 1000), []procedural.Cell{{X: 1, Z: 1}, {X: 2, Z: 1}}},
 		// X = 33 is the normal ring of patch 1,2 and a vertex of 2,2.
-		{procedural.Region{MinX: 33, MinZ: 40, MaxX: 34, MaxZ: 41}, []procedural.Cell{{X: 1, Z: 1}, {X: 2, Z: 1}, {X: 1, Z: 2}, {X: 2, Z: 2}}},
+		{level(procedural.Region{MinX: 33, MinZ: 40, MaxX: 34, MaxZ: 41}, 1000), []procedural.Cell{{X: 1, Z: 1}, {X: 2, Z: 1}, {X: 1, Z: 2}, {X: 2, Z: 2}}},
 		// 15,15 is a vertex of 0,0 and in the normal ring of 1,0 and 0,1,
 		// but 1,1 reads no diagonal sample.
-		{procedural.Region{MinX: 15, MinZ: 15, MaxX: 16, MaxZ: 16}, []procedural.Cell{{X: 0, Z: 0}, {X: 1, Z: 0}, {X: 0, Z: 1}, {X: 1, Z: 2}, {X: 2, Z: 2}}},
+		{level(procedural.Region{MinX: 15, MinZ: 15, MaxX: 16, MaxZ: 16}, 1000), []procedural.Cell{{X: 0, Z: 0}, {X: 1, Z: 0}, {X: 0, Z: 1}, {X: 1, Z: 2}, {X: 2, Z: 2}}},
+		// Two zones at once, in different patches and at different
+		// heights: the kept zone changes nothing.
+		{slices.Concat(level(procedural.Region{MinX: 15, MinZ: 15, MaxX: 16, MaxZ: 16}, 1000), level(procedural.Region{MinX: 52, MinZ: 4, MaxX: 56, MaxZ: 8}, -300)),
+			[]procedural.Cell{{X: 3, Z: 0}}},
 	} {
-		if err := p.Flatten(tc.zone, 1000); err != nil {
+		if err := p.Stamp(tc.zone); err != nil {
 			t.Fatal(err)
 		}
 		got, err := p.Update(t.Context(), 0)
@@ -260,14 +290,17 @@ func TestFlattenRegeneratesOnlyTouchedPatches(t *testing.T) {
 			t.Fatal(err)
 		}
 		if !slices.Equal(got, sortCells(tc.want)) {
-			t.Fatalf("flatten %v: changed %v, want %v", tc.zone, got, tc.want)
+			t.Fatalf("stamp %v: changed %v, want %v", tc.zone, got, tc.want)
 		}
+	}
+	if v := mesh(t, p, procedural.Cell{X: 3}, 0, Seams{}).Vertices[5*17+5]; v.Position != [3]float32{53, -3, 5} || v.Biome != Water {
+		t.Fatal(v)
 	}
 	m := mesh(t, p, procedural.Cell{}, 0, Seams{})
 	if v := m.Vertices[15*17+15]; v.Position != [3]float32{15, 10, 15} {
 		t.Fatal(v)
 	}
-	if err := p.Flatten(procedural.Region{}, 0); err != nil {
+	if err := p.Stamp(nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.Update(t.Context(), 0); err != nil {
@@ -351,8 +384,17 @@ func TestPatchErrors(t *testing.T) {
 			t.Fatal(bad)
 		}
 	}
-	if err := p.Flatten(procedural.Region{MaxX: 1, MaxZ: 1}, math.MaxInt32); err != nil {
+	if err := p.Stamp([]Stamp{{HeightCM: math.MaxInt32, Path: true}}); err != nil {
 		t.Fatal(err)
+	}
+	for _, bad := range [][]Stamp{
+		{{Cell: procedural.Cell{X: 3, Z: 1}}, {Cell: procedural.Cell{X: 2, Z: 2}}, {Cell: procedural.Cell{X: 3, Z: 1}, HeightCM: 5}},
+		{{Cell: procedural.Cell{X: -2}}},
+		{{Cell: procedural.Cell{X: 11}}},
+	} {
+		if err := p.Stamp(bad); err == nil {
+			t.Fatal(bad)
+		}
 	}
 	if Biome(9).String() != "biome(9)" || Forest.String() != "forest" {
 		t.Fatal(Biome(9), Forest)
@@ -406,12 +448,12 @@ func BenchmarkPatchesUpdate(b *testing.B) {
 	}
 }
 
-func BenchmarkPatchesFlatten(b *testing.B) {
+func BenchmarkPatchesStamp(b *testing.B) {
 	p := generate(b, 42, 32, procedural.Region{MaxX: 256, MaxZ: 256}, 0)
 	i := int32(0)
 	for b.Loop() {
 		i++
-		if err := p.Flatten(procedural.Region{MinX: 100, MinZ: 100, MaxX: 108, MaxZ: 108}, i%2*500); err != nil {
+		if err := p.Stamp(level(procedural.Region{MinX: 100, MinZ: 100, MaxX: 108, MaxZ: 108}, i%2*500)); err != nil {
 			b.Fatal(err)
 		}
 		if _, err := p.Update(b.Context(), 0); err != nil {

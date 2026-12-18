@@ -333,6 +333,7 @@ func TestSolveRejectsMalformed(t *testing.T) {
 		"key outside":    func(in *Interior) { in.Keys[0].Room.Z = -1 },
 		"too many keys":  func(in *Interior) { in.Keys = make([]Key, 65) },
 		"empty":          func(in *Interior) { in.Width = 0 },
+		"area overflow":  func(in *Interior) { in.Width, in.Depth = 1<<16, 1<<16 },
 	} {
 		in := base()
 		mutate(in)
