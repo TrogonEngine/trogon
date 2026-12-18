@@ -1,5 +1,7 @@
 # Trogon
 
+[Reproduce this branch’s 16-module integration and run Pine Crossing in Studio](workspace/README.md).
+
 ![Trogon above the Waterworks](docs/brand/trogon-banner.png)
 
 Trogon is a game engine in Go for 3D and 2D, built without a C compiler. Edit a scene in [Studio](https://github.com/TrogonEngine/editor), replay a route and find the first tick where the result changes.

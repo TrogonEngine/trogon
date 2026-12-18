@@ -1,0 +1,17 @@
+{
+  "empty_module_caches": 3,
+  "files": {
+    "cloud.log": "0d67b65da39ae74d3c8e99680aa13aa290fa5d58e61e8fe1d330f28c4937ed6d",
+    "graphs.json": "6fabff30e90e898e88d84ab9327920d901d33f8013b27b75525a99beec020ad3",
+    "minimal.log": "c439d7de9547e6041bd2c162bcfea9975d138983ffacbab93c15433453994a02",
+    "multiplayer.log": "fa8892932932acc8aa2e13227ca608bfe73908479be3cfdb4e8c688cffd2ab47",
+    "physics.log": "0c9d91527029ce9ce0c30ebba7d13012899f674b080c66fa7bb4a26375b8cf07",
+    "plugins.log": "b6e2b02b29d802be22d0df7a034d8f60090f82bcd626ac2700f58f3b9a01f960",
+    "source.json": "42c6e18039a50c61b419e60b3df2b0fe62bc9a98fd9a1c5b5cac6e1c4d88095f",
+    "versions.json": "aee0cdcd9d1d00a44f172febafcf46399c25ef5deb8f7de3e7127bfaf410d2c3"
+  },
+  "modules": 15,
+  "published": false,
+  "selection": "6ce9b644f91ade923534906bcbb77f5b2686b4c828bccd55328e89413136b91c",
+  "workspace": "off"
+}

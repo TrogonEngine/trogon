@@ -1,0 +1,1175 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Matriz · Trogon</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.6 system-ui,sans-serif;color:#1a3430;margin:0;background:#fafbf9}
+nav{background:#10302c;display:flex;flex-wrap:wrap;align-items:center;gap:22px;padding:20px 5vw;font-size:14px}nav a{color:#dcf7ef}nav strong{margin-right:auto;letter-spacing:.13em;color:#abf7d3}a{color:#006852;text-underline-offset:3px}a:hover{color:#138576}
+main{max-width:1280px;margin:50px auto;display:grid;grid-template-columns:230px minmax(0,1fr);gap:40px;padding:0 3vw}aside{position:sticky;top:20px;align-self:start;max-height:92vh;overflow:auto}aside a{display:block;padding:8px 10px;border-left:2px solid #c9d8d1;text-decoration:none;line-height:1.4;font-size:14px}aside a:hover{background:#e1f4eb}aside b{display:block;font-size:12px;letter-spacing:.1em;margin:8px 0 15px}
+article{min-width:0;overflow-wrap:anywhere}p,li{max-width:84ch}li{margin-bottom:8px}h1,h2,h3{letter-spacing:-.03em;line-height:1.17}h1{font-size:clamp(32px,3.6vw,48px);margin:0 0 20px}h2{font-size:28px;border-top:1px solid #b5cbc1;margin:42px 0 18px;padding:30px 0 0;color:#125846}h3{margin:30px 0 15px;font-size:21px}article>a[id]{display:block;height:1px;scroll-margin-top:10px}article>a[id]+h3{border-top:1px solid #b5cbc1;margin-top:9px;padding-top:26px}article>a[id]+h3+p{color:#006852;font-size:14px;font-weight:600}code{background:#e6eee8;padding:2px 4px;font-size:.9em}pre{padding:22px;background:#122e2c;color:#d8f8ea;overflow:auto;border-radius:6px}pre code{background:none}table{border-spacing:0;font-size:14px;text-align:left;width:100%;min-width:640px;background:white;line-height:1.5;overflow-wrap:normal}th,td{border-bottom:1px solid #d2dfd8;vertical-align:top;padding:13px 12px}th{background:#dfeee7}tr:nth-child(even){background:#f2f6f4}td:first-child{width:20%;font-weight:550}.scroll{overflow:auto;margin:20px 0;border:1px solid #d2dfd8;border-radius:6px}article ol,article ul{padding-left:24px}article ul{list-style:square}article h2{scroll-margin-top:10px}
+@media(max-width:860px){main{display:block;margin-top:24px;padding:0 5vw}aside{position:static;margin:0 0 24px;max-height:210px}nav{gap:12px}nav strong{width:100%}table{font-size:13px}}
+@media print{nav,aside{display:none}main{display:block;margin:0;padding:0}table{min-width:0;font-size:9pt}.scroll,pre{overflow:visible}pre{white-space:pre-wrap}h2,h3{break-after:avoid}tr{break-inside:avoid}body{font-size:10pt;background:white}}
+</style><nav><strong>TROGON ENGINE</strong><a href="PLANO.html">Plano</a><a href="index.html">Painel</a><a href="CATALOGO.html">Catálogo</a><a href="RASTREABILIDADE.html">Matriz</a><a href="backlog.csv" download>CSV ↓</a></nav><main><aside><b>NESTE DOCUMENTO</b><a href="#sec-1">Fila do SDK</a><a href="#sec-2">Dependências externas</a><a href="#sec-3">Memória técnica de M3 a M7</a></aside><article><h1>Rastreabilidade do plano</h1>
+<p><a href="PLANO.html">Plano</a> · <a href="CATALOGO.html">Catálogo</a> · <a href="index.html">Painel</a></p>
+<p>A ligação indica onde investigar e como provar o resultado. O critério da linha original continua valendo integralmente. Uma tarefa pode contribuir para mais de um resultado. Os pré-requisitos abaixo são os da fonte. No catálogo as dependências indicam a ordem técnica das atividades propostas.</p>
+<h2 id="sec-1">Fila do SDK</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Origem</th>
+<th>Resultado exigido</th>
+<th>Módulo</th>
+<th>Pré-requisitos originais</th>
+<th>Tarefas</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L19">M3-01</a></td>
+<td>Reproduzir o primeiro desvio a partir do projeto de exemplo</td>
+<td>waterworks</td>
+<td>—</td>
+<td><a href="CATALOGO.html#w01">W01</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L20">M3-02</a></td>
+<td>Medir entrada até apresentação nas três salas</td>
+<td>render</td>
+<td>—</td>
+<td><a href="CATALOGO.html#r03">R03</a> · <a href="CATALOGO.html#r02">R02</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L21">M3-03</a></td>
+<td>Reproduzir isoladamente a falha de posicionamento</td>
+<td>physics</td>
+<td>—</td>
+<td><a href="CATALOGO.html#w02">W02</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L22">M3-04</a></td>
+<td>Recuperar o áudio físico ao trocar de dispositivo</td>
+<td>waterworks</td>
+<td>—</td>
+<td><a href="CATALOGO.html#w34">W34</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L23">M3-05</a></td>
+<td>Reconciliar o teste de 64 personagens com a capacidade real</td>
+<td>animation</td>
+<td>—</td>
+<td><a href="CATALOGO.html#b06">B06</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L24">M3-06</a></td>
+<td>Explicar o bloqueio da patrulha após a mudança da porta</td>
+<td>navigation</td>
+<td>—</td>
+<td><a href="CATALOGO.html#w27">W27</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L25">M3-07</a></td>
+<td>Repetir uma falha noturna a partir de um relatório</td>
+<td>trogon</td>
+<td>—</td>
+<td><a href="CATALOGO.html#w03">W03</a> · <a href="CATALOGO.html#w08">W08</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L31">M4-01</a></td>
+<td>Conciliar mudanças e preservar os dois candidatos em conflito</td>
+<td>core</td>
+<td>—</td>
+<td><a href="CATALOGO.html#b01">B01</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L32">M4-02</a></td>
+<td>Recuperar edições não salvas em várias salas</td>
+<td>editor</td>
+<td>M4-01</td>
+<td><a href="CATALOGO.html#b02">B02</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L33">M4-03</a></td>
+<td>Cancelar e repetir a importação em segundo plano</td>
+<td>assets</td>
+<td>—</td>
+<td><a href="CATALOGO.html#b03">B03</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L34">M4-04</a></td>
+<td>Isolar a prévia do documento em edição</td>
+<td>editor</td>
+<td>M4-02, M4-03</td>
+<td><a href="CATALOGO.html#b04">B04</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L35">M4-05</a></td>
+<td>Concluir as salas 4 a 6 no Studio e conferir a repetição</td>
+<td>waterworks</td>
+<td>M4-04</td>
+<td><a href="CATALOGO.html#w04">W04</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L36">M4-06</a></td>
+<td>Separar composição de texto e atalhos</td>
+<td>editor</td>
+<td>—</td>
+<td><a href="CATALOGO.html#b05">B05</a> · <a href="CATALOGO.html#b29">B29</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L48">M8-01</a></td>
+<td>Atravessar terrenos contíguos com personagem e corpo rígido sem reconstruir a fase</td>
+<td>physics</td>
+<td>—</td>
+<td><a href="CATALOGO.html#w40">W40</a> · <a href="CATALOGO.html#w24">W24</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L49">M8-02</a></td>
+<td>Reproduzir o conjunto de terrenos carregados depois de restaurar</td>
+<td>worlds</td>
+<td>M8-01</td>
+<td><a href="CATALOGO.html#w40">W40</a> · <a href="CATALOGO.html#w18">W18</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L50">M8-03</a></td>
+<td>Trocar detalhe do terreno sem abrir frestas</td>
+<td>worlds</td>
+<td>M8-02</td>
+<td><a href="CATALOGO.html#b07">B07</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L51">M8-04</a></td>
+<td>Respeitar a altura de degrau e alcançar todos os marcos</td>
+<td>navigation</td>
+<td>—</td>
+<td><a href="CATALOGO.html#w40">W40</a> · <a href="CATALOGO.html#b13">B13</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L52">M8-05</a></td>
+<td>Alterar semente ou alcance no inspetor e desfazer</td>
+<td>editor</td>
+<td>M8-03</td>
+<td><a href="CATALOGO.html#b08">B08</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L53">M8-06</a></td>
+<td>Igualar os hashes do passeio sem janela, em janela e após restauração</td>
+<td>trogon</td>
+<td>M8-03, M8-04</td>
+<td><a href="CATALOGO.html#w40">W40</a> · <a href="CATALOGO.html#b07">B07</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L63">M9-01</a></td>
+<td>Instanciar partes e pesos de um personagem reproduzível</td>
+<td>characters</td>
+<td>—</td>
+<td><a href="CATALOGO.html#b18">B18</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L64">M9-02</a></td>
+<td>Assentar os pés sem modificar o corpo físico</td>
+<td>animation</td>
+<td>M8-01, M9-01</td>
+<td><a href="CATALOGO.html#b19">B19</a> · <a href="CATALOGO.html#a24">A24</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L65">M9-03</a></td>
+<td>Escalonar juntas, triângulos e atualizações com distância</td>
+<td>render</td>
+<td>M9-01</td>
+<td><a href="CATALOGO.html#r66">R66</a> · <a href="CATALOGO.html#b06">B06</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L66">M9-04</a></td>
+<td>Chegar aos destinos com cem agentes na rede de navegação</td>
+<td>navigation</td>
+<td>M8-04</td>
+<td><a href="CATALOGO.html#w29">W29</a> · <a href="CATALOGO.html#b20">B20</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L67">M9-05</a></td>
+<td>Transferir pose para o corpo articulado e retomar a animação</td>
+<td>physics</td>
+<td>M8-01, M9-01</td>
+<td><a href="CATALOGO.html#w26">W26</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L68">M9-06</a></td>
+<td>Revisar a fala e o movimento na multidão de cem pessoas</td>
+<td>trogon</td>
+<td>M9-02, M9-03, M9-04</td>
+<td><a href="CATALOGO.html#b20">B20</a> · <a href="CATALOGO.html#w38">W38</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L97">M10-01</a></td>
+<td>Comparar os estados por tick entre arquiteturas</td>
+<td>trogon</td>
+<td>—</td>
+<td><a href="CATALOGO.html#e14">E14</a> · <a href="CATALOGO.html#e18">E18</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L98">M10-02</a></td>
+<td>Transportar comandos autenticados e cifrados com falhas de rede</td>
+<td>netcode</td>
+<td>—</td>
+<td><a href="CATALOGO.html#b22">B22</a> · <a href="CATALOGO.html#e20">E20</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L99">M10-03</a></td>
+<td>Medir previsão, correção e repetição de passos</td>
+<td>netcode</td>
+<td>M10-01, M10-02</td>
+<td><a href="CATALOGO.html#b23">B23</a> · <a href="CATALOGO.html#e17">E17</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L100">M10-04</a></td>
+<td>Entrar tarde e retomar a sessão com verificação de sincronismo</td>
+<td>netcode</td>
+<td>M10-03</td>
+<td><a href="CATALOGO.html#e15">E15</a> · <a href="CATALOGO.html#e16">E16</a> · <a href="CATALOGO.html#e18">E18</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L101">M10-05</a></td>
+<td>Convergir entre arquiteturas com atraso de 100 ms e perda de 5%</td>
+<td>trogon</td>
+<td>M8-06, M10-04</td>
+<td><a href="CATALOGO.html#b24">B24</a> · <a href="CATALOGO.html#e15">E15</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L120">LAB-01</a></td>
+<td>Reutilizar um cenário em outro projeto</td>
+<td>playtest</td>
+<td>—</td>
+<td><a href="CATALOGO.html#w05">W05</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L121">LAB-02</a></td>
+<td>Localizar a primeira mudança antes do objetivo falhar</td>
+<td>editor</td>
+<td>LAB-01</td>
+<td><a href="CATALOGO.html#w06">W06</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L122">LAB-03</a></td>
+<td>Inspecionar sugestões de Codex e Claude Code sem execução automática</td>
+<td>agents</td>
+<td>LAB-01</td>
+<td><a href="CATALOGO.html#w07">W07</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L123">LAB-04</a></td>
+<td>Comparar propostas concorrentes em cena alterada</td>
+<td>agents</td>
+<td>M4-01, LAB-03</td>
+<td><a href="CATALOGO.html#w39">W39</a> · <a href="CATALOGO.html#b01">B01</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L124">LAB-05</a></td>
+<td>Exportar regressão reproduzível e sem dados privados</td>
+<td>playtest</td>
+<td>LAB-02, M3-07</td>
+<td><a href="CATALOGO.html#w08">W08</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L130">NEXT-01</a></td>
+<td>Medir continuidade da fonte com o ouvinte em movimento</td>
+<td>audio3d</td>
+<td>—</td>
+<td><a href="CATALOGO.html#w35">W35</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L131">NEXT-02</a></td>
+<td>Executar 2D ao lado de 3D com projeções isoladas</td>
+<td>render</td>
+<td>—</td>
+<td><a href="CATALOGO.html#a06">A06</a> · <a href="CATALOGO.html#a12">A12</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L132">NEXT-03</a></td>
+<td>Editar, salvar, jogar e desfazer o mapa 2D</td>
+<td>editor</td>
+<td>NEXT-02, M4-04</td>
+<td><a href="CATALOGO.html#a08">A08</a> · <a href="CATALOGO.html#a09">A09</a> · <a href="CATALOGO.html#a12">A12</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L133">NEXT-04</a></td>
+<td>Reproduzir os bytes do pacote em dois caminhos limpos</td>
+<td>assets</td>
+<td>M4-03</td>
+<td><a href="CATALOGO.html#e08">E08</a> · <a href="CATALOGO.html#e11">E11</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L134">NEXT-05</a></td>
+<td>Atualizar dois consumidores e restaurar a versão anterior</td>
+<td>trogon</td>
+<td>LAB-01</td>
+<td><a href="CATALOGO.html#e05">E05</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L135">NEXT-06</a></td>
+<td>Conferir a distribuição do SDK Linux em máquina limpa</td>
+<td>trogon</td>
+<td>NEXT-05</td>
+<td><a href="CATALOGO.html#e12">E12</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L136">NEXT-07</a></td>
+<td>Vincular cada declaração de suporte a uma evidência</td>
+<td>trogon</td>
+<td>—</td>
+<td><a href="CATALOGO.html#e27">E27</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L144">PROCEDURAL-01</a></td>
+<td>Reutilizar nós espaciais tipados e rejeitar ciclos</td>
+<td>procedural</td>
+<td>—</td>
+<td><a href="CATALOGO.html#b09">B09</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L145">PROCEDURAL-02</a></td>
+<td>Regenerar só a região dependente sem deixar trabalho parcial</td>
+<td>procedural</td>
+<td>PROCEDURAL-01</td>
+<td><a href="CATALOGO.html#w16">W16</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L146">PROCEDURAL-03</a></td>
+<td>Investigar um ramo ao lado da vista e desfazer a geração</td>
+<td>editor</td>
+<td>PROCEDURAL-01, M4-04</td>
+<td><a href="CATALOGO.html#b10">B10</a> · <a href="CATALOGO.html#w15">W15</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L147">PROCEDURAL-04</a></td>
+<td>Comparar edição proposta com sementes fixas</td>
+<td>agents</td>
+<td>PROCEDURAL-02, PROCEDURAL-03, LAB-03</td>
+<td><a href="CATALOGO.html#b11">B11</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L155">WORLDS-01</a></td>
+<td>Gerar terreno e biomas sem costuras</td>
+<td>worlds</td>
+<td>PROCEDURAL-02</td>
+<td><a href="CATALOGO.html#b12">B12</a> · <a href="CATALOGO.html#b07">B07</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L156">WORLDS-02</a></td>
+<td>Alcançar marcos por estradas em cem sementes</td>
+<td>worlds</td>
+<td>WORLDS-01, LAB-01</td>
+<td><a href="CATALOGO.html#b13">B13</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L157">WORLDS-03</a></td>
+<td>Publicar apenas interiores com objetivo solucionável</td>
+<td>worlds</td>
+<td>PROCEDURAL-01, LAB-01</td>
+<td><a href="CATALOGO.html#b14">B14</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L158">WORLDS-04</a></td>
+<td>Conservar a sala travada no mesmo percurso em 2D e 3D</td>
+<td>editor</td>
+<td>WORLDS-03, PROCEDURAL-03, NEXT-03</td>
+<td><a href="CATALOGO.html#b15">B15</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L166">GAMEUI-01</a></td>
+<td>Dispor componentes do jogo sem o editor</td>
+<td>gameui</td>
+<td>—</td>
+<td><a href="CATALOGO.html#b16">B16</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L167">GAMEUI-02</a></td>
+<td>Criar vida e inventário no canvas e testar proporções de tela</td>
+<td>editor</td>
+<td>GAMEUI-01, M4-04</td>
+<td><a href="CATALOGO.html#a35">A35</a> · <a href="CATALOGO.html#a36">A36</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L168">GAMEUI-03</a></td>
+<td>Animar, navegar e restaurar foco sem vazar ações</td>
+<td>gameui</td>
+<td>GAMEUI-02</td>
+<td><a href="CATALOGO.html#b17">B17</a> · <a href="CATALOGO.html#a36">A36</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L169">GAMEUI-04</a></td>
+<td>Acionar um painel 3D uma só vez e respeitar oclusão</td>
+<td>render</td>
+<td>GAMEUI-01</td>
+<td><a href="CATALOGO.html#a37">A37</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L177">CHARACTERS-01</a></td>
+<td>Reimportar peças com identidade e pose compatíveis</td>
+<td>characters</td>
+<td>—</td>
+<td><a href="CATALOGO.html#a15">A15</a> · <a href="CATALOGO.html#b21">B21</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L178">CHARACTERS-02</a></td>
+<td>Combinar corpo, olhos, face e fala com erro máximo de um quadro de animação</td>
+<td>characters</td>
+<td>CHARACTERS-01</td>
+<td><a href="CATALOGO.html#a20">A20</a> · <a href="CATALOGO.html#a21">A21</a> · <a href="CATALOGO.html#w38">W38</a> · <a href="CATALOGO.html#b18">B18</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L179">CHARACTERS-03</a></td>
+<td>Medir GPU e revisar transições de aparência da multidão</td>
+<td>render</td>
+<td>CHARACTERS-01, M3-05</td>
+<td><a href="CATALOGO.html#r66">R66</a> · <a href="CATALOGO.html#b06">B06</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/roadmap.md#L180">CHARACTERS-04</a></td>
+<td>Reabrir um personagem, ouvir o diálogo e desfazer a troca de peça</td>
+<td>editor</td>
+<td>CHARACTERS-02, CHARACTERS-03, M4-04</td>
+<td><a href="CATALOGO.html#b21">B21</a> · <a href="CATALOGO.html#a21">A21</a></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="sec-2">Dependências externas</h2>
+<p>A <a href="../m13-m16/trogon/docs/blueprint/13-roadmap.md">lista de mudanças</a> reúne necessidades por biblioteca. O <a href="../m13-m16/trogon/docs/upstream/README.md">calendário local</a> detalha usos separados de algumas delas. As datas são referências provisórias de necessidade. Acompanhar todas em <a href="CATALOGO.html#b33">B33</a>. Uma correção encerrada na origem ainda pede conferência da versão que o jogo consome.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Calendário</th>
+<th>Objetivo</th>
+<th>Pacote</th>
+<th>Situação registrada</th>
+<th>Data indicada</th>
+<th>Tarefas relacionadas</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L17">U0</a></td>
+<td>Versão de UI compatível com os módulos fixados</td>
+<td>M3.1</td>
+<td>Concluído na agenda</td>
+<td>2026-12-14</td>
+<td><a href="CATALOGO.html#e03">E03</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L18">U19</a></td>
+<td>Rótulo da tecla conforme layout ativo</td>
+<td>M3.2</td>
+<td>Mantido no fork</td>
+<td>2026-12-21</td>
+<td><a href="CATALOGO.html#b05">B05</a> · <a href="CATALOGO.html#b31">B31</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L19">U24</a></td>
+<td>Alternativa à captura de ponteiro recusada</td>
+<td>M3.2</td>
+<td>Concluído na agenda</td>
+<td>2026-12-21</td>
+<td><a href="CATALOGO.html#b32">B32</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L20">U8</a></td>
+<td>Medição pelo mesmo modelador de glifos do desenho</td>
+<td>M3.9</td>
+<td>Enviado</td>
+<td>2027-01-11</td>
+<td><a href="CATALOGO.html#b29">B29</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L21">U1</a></td>
+<td>Composição no quadro do programa hospedeiro</td>
+<td>M3.10</td>
+<td>Mantido no fork</td>
+<td>2027-01-18</td>
+<td><a href="CATALOGO.html#r12">R12</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L22">U2</a></td>
+<td>Consumo de eventos e consulta de foco</td>
+<td>M3.10</td>
+<td>Mantido no fork</td>
+<td>2027-01-18</td>
+<td><a href="CATALOGO.html#b17">B17</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L23">U3</a></td>
+<td>Origem, escala e dimensão da vista GPU</td>
+<td>M3.10</td>
+<td>Mantido no fork</td>
+<td>2027-01-18</td>
+<td><a href="CATALOGO.html#b27">B27</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L24">U5</a></td>
+<td>Custo de leitura de tabelas e contornos de fontes</td>
+<td>M3.10</td>
+<td>Concluído na agenda</td>
+<td>2027-01-18</td>
+<td><a href="CATALOGO.html#e29">E29</a> · <a href="CATALOGO.html#b29">B29</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L25">U9</a></td>
+<td>Quebra de linha a partir de métricas reais</td>
+<td>M3.10</td>
+<td>Mantido no fork</td>
+<td>2027-01-18</td>
+<td><a href="CATALOGO.html#b29">B29</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L26">U10</a></td>
+<td>Família tipográfica e fontes de reserva</td>
+<td>M3.10</td>
+<td>Mantido no fork</td>
+<td>2027-01-18</td>
+<td><a href="CATALOGO.html#b29">B29</a> · <a href="CATALOGO.html#b30">B30</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L27">U12</a></td>
+<td>Navegação direcional, escopo e controle</td>
+<td>M3.10</td>
+<td>Mantido no fork</td>
+<td>2027-01-18</td>
+<td><a href="CATALOGO.html#b17">B17</a> · <a href="CATALOGO.html#a36">A36</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L28">U16</a></td>
+<td>Relógio substituível em testes</td>
+<td>M3.10</td>
+<td>Mantido no fork</td>
+<td>2027-01-18</td>
+<td><a href="CATALOGO.html#w01">W01</a> · <a href="CATALOGO.html#b17">B17</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L29">U11a</a></td>
+<td>Redimensionamento de painéis encaixados</td>
+<td>M4a.4</td>
+<td>Mantido no fork</td>
+<td>2027-03-15</td>
+<td><a href="CATALOGO.html#b27">B27</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L30">U14a</a></td>
+<td>Atalho de item de menu</td>
+<td>M4a.4</td>
+<td>Planejado</td>
+<td>2027-03-15</td>
+<td><a href="CATALOGO.html#b28">B28</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L31">U6</a></td>
+<td>Cache da árvore e navegação após expansão</td>
+<td>M4a.6</td>
+<td>Planejado</td>
+<td>2027-03-29</td>
+<td><a href="CATALOGO.html#a39">A39</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L32">U19-editor</a></td>
+<td>Rótulo da tecla conforme layout ativo</td>
+<td>M4a.16</td>
+<td>Planejado</td>
+<td>2027-03-29</td>
+<td><a href="CATALOGO.html#b05">B05</a> · <a href="CATALOGO.html#b31">B31</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L33">U20-restore</a></td>
+<td>Monitores, restauração e tela cheia</td>
+<td>M4a.16</td>
+<td>Planejado</td>
+<td>2027-03-29</td>
+<td><a href="CATALOGO.html#b32">B32</a> · <a href="CATALOGO.html#b27">B27</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L34">U10-editor</a></td>
+<td>Família tipográfica e fontes de reserva</td>
+<td>M4a.16</td>
+<td>Planejado</td>
+<td>2027-03-29</td>
+<td><a href="CATALOGO.html#b29">B29</a> · <a href="CATALOGO.html#b30">B30</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L35">U13a</a></td>
+<td>Fim de arraste e confirmação</td>
+<td>M4a.7</td>
+<td>Enviado</td>
+<td>2027-04-12</td>
+<td><a href="CATALOGO.html#b28">B28</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L36">U13b</a></td>
+<td>Campo numérico</td>
+<td>M4a.7</td>
+<td>Planejado</td>
+<td>2027-04-12</td>
+<td><a href="CATALOGO.html#b28">B28</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L37">U14b</a></td>
+<td>Desfazer com foco no texto</td>
+<td>M4a.7</td>
+<td>Mantido no fork</td>
+<td>2027-04-12</td>
+<td><a href="CATALOGO.html#b05">B05</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L38">U7a</a></td>
+<td>Composição no campo de texto</td>
+<td>M4a.7</td>
+<td>Mantido no fork</td>
+<td>2027-04-12</td>
+<td><a href="CATALOGO.html#b05">B05</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L39">U7b</a></td>
+<td>Método de entrada no Wayland</td>
+<td>M4a.7</td>
+<td>Mantido no fork</td>
+<td>2027-04-12</td>
+<td><a href="CATALOGO.html#b05">B05</a> · <a href="CATALOGO.html#e23">E23</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L40">U15</a></td>
+<td>Arrastar e soltar na janela</td>
+<td>M4b.3</td>
+<td>Planejado</td>
+<td>2027-05-24</td>
+<td><a href="CATALOGO.html#b28">B28</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L41">U13c</a></td>
+<td>Seletor de cor</td>
+<td>M4b.3</td>
+<td>Planejado</td>
+<td>2027-05-24</td>
+<td><a href="CATALOGO.html#b28">B28</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L42">U11b</a></td>
+<td>Persistência do espaço de trabalho</td>
+<td>M4b.7</td>
+<td>Planejado</td>
+<td>2027-06-14</td>
+<td><a href="CATALOGO.html#b27">B27</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L43">U22</a></td>
+<td>Orçamento e uso de memória gráfica</td>
+<td>M4b.8</td>
+<td>Rascunho</td>
+<td>2027-07-05</td>
+<td><a href="CATALOGO.html#r19">R19</a> · <a href="CATALOGO.html#r66">R66</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L44">U10-game</a></td>
+<td>Família tipográfica e fontes de reserva</td>
+<td>M6.4</td>
+<td>Planejado</td>
+<td>2027-09-06</td>
+<td><a href="CATALOGO.html#b29">B29</a> · <a href="CATALOGO.html#b30">B30</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L45">U12-pad</a></td>
+<td>Navegação direcional, escopo e controle</td>
+<td>M6.5</td>
+<td>Planejado</td>
+<td>2027-09-13</td>
+<td><a href="CATALOGO.html#b17">B17</a> · <a href="CATALOGO.html#a36">A36</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L46">U19-labels</a></td>
+<td>Rótulo da tecla conforme layout ativo</td>
+<td>M6.5</td>
+<td>Planejado</td>
+<td>2027-09-13</td>
+<td><a href="CATALOGO.html#b05">B05</a> · <a href="CATALOGO.html#b31">B31</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L47">U20</a></td>
+<td>Monitores, restauração e tela cheia</td>
+<td>M6.8</td>
+<td>Planejado</td>
+<td>2027-09-13</td>
+<td><a href="CATALOGO.html#b32">B32</a> · <a href="CATALOGO.html#b27">B27</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L48">U21</a></td>
+<td>Modo de apresentação e taxa de atualização</td>
+<td>M6.8</td>
+<td>Planejado</td>
+<td>2027-09-13</td>
+<td><a href="CATALOGO.html#b32">B32</a> · <a href="CATALOGO.html#r03">R03</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L49">U23</a></td>
+<td>Leitura e escrita do cache de pipelines</td>
+<td>M6.7</td>
+<td>Planejado</td>
+<td>2027-09-27</td>
+<td><a href="CATALOGO.html#r16">R16</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L50">U5-fix</a></td>
+<td>Custo de leitura de tabelas e contornos de fontes</td>
+<td>M7.2</td>
+<td>Mantido no fork</td>
+<td>2027-10-25</td>
+<td><a href="CATALOGO.html#e29">E29</a> · <a href="CATALOGO.html#b29">B29</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L51">U22-budget</a></td>
+<td>Orçamento e uso de memória gráfica</td>
+<td>M7.2</td>
+<td>Planejado</td>
+<td>2027-10-25</td>
+<td><a href="CATALOGO.html#r19">R19</a> · <a href="CATALOGO.html#r66">R66</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L52">U7c</a></td>
+<td>Composição XIM no X11</td>
+<td>Futuro</td>
+<td>Adiado</td>
+<td>-</td>
+<td><a href="CATALOGO.html#b05">B05</a> · <a href="CATALOGO.html#e23">E23</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L53">U11c</a></td>
+<td>Encaixe por arraste</td>
+<td>Futuro</td>
+<td>Adiado</td>
+<td>-</td>
+<td><a href="CATALOGO.html#b27">B27</a></td>
+</tr>
+<tr>
+<td><a href="../m13-m16/trogon/docs/upstream/README.md#L54">U18</a></td>
+<td>Árvore acessível e adaptadores</td>
+<td>Futuro</td>
+<td>Adiado</td>
+<td>-</td>
+<td><a href="CATALOGO.html#a38">A38</a> · <a href="CATALOGO.html#a39">A39</a> · <a href="CATALOGO.html#a40">A40</a> · <a href="CATALOGO.html#a41">A41</a></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="sec-3">Memória técnica de M3 a M7</h2>
+<p>Usar como índice para reavaliar decisões. A fonte é histórica. Os prazos e nomes antigos de plugins não foram adotados. O vínculo mostra a tarefa mais próxima para conferir o escopo original, inclusive detalhes que não viraram requisito atual. M3.1 e M3-01 pertencem a listas distintas.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Pacote histórico</th>
+<th>Tema a conferir</th>
+<th>Onde revisar</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L252">M3.1</a></td>
+<td>Decisões e versões de dependências</td>
+<td><a href="CATALOGO.html#e03">E03</a> · <a href="CATALOGO.html#b33">B33</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L253">M3.2</a></td>
+<td>Entrada, câmera e rotas</td>
+<td><a href="CATALOGO.html#b31">B31</a> · <a href="CATALOGO.html#b32">B32</a> · <a href="CATALOGO.html#w01">W01</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L254">M3.3</a></td>
+<td>Empurradores, sensores e consultas de interação</td>
+<td><a href="CATALOGO.html#b44">B44</a> · <a href="CATALOGO.html#w22">W22</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L255">M3.4</a></td>
+<td>Scripts, trabalho assíncrono e retomada</td>
+<td><a href="CATALOGO.html#b43">B43</a> · <a href="CATALOGO.html#w10">W10</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L256">M3.5</a></td>
+<td>Importação de pele e animação</td>
+<td><a href="CATALOGO.html#a15">A15</a> · <a href="CATALOGO.html#a19">A19</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L257">M3.6</a></td>
+<td>Eventos e deformação na GPU</td>
+<td><a href="CATALOGO.html#b06">B06</a> · <a href="CATALOGO.html#b18">B18</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L258">M3.7</a></td>
+<td>Navegação e resultados parciais</td>
+<td><a href="CATALOGO.html#w27">W27</a> · <a href="CATALOGO.html#w28">W28</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L259">M3.8</a></td>
+<td>Áudio e oclusão entre salas</td>
+<td><a href="CATALOGO.html#w34">W34</a> · <a href="CATALOGO.html#w36">W36</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L260">M3.9</a></td>
+<td>Composição e atlas de texto</td>
+<td><a href="CATALOGO.html#b29">B29</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L262">M3.10</a></td>
+<td>Integração de UI, entrada e desenho</td>
+<td><a href="CATALOGO.html#b16">B16</a> · <a href="CATALOGO.html#b17">B17</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L263">M3.11</a></td>
+<td>Subcenas e transição por portas</td>
+<td><a href="CATALOGO.html#w19">W19</a> · <a href="CATALOGO.html#b43">B43</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L264">M3.12</a></td>
+<td>Partículas de CPU e ordenação</td>
+<td><a href="CATALOGO.html#a31">A31</a> · <a href="CATALOGO.html#r58">R58</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L265">M3.13</a></td>
+<td>Perfis gráficos e ambiente HDR</td>
+<td><a href="CATALOGO.html#b45">B45</a> · <a href="CATALOGO.html#r65">R65</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L271">M3.14</a></td>
+<td>Percurso automático e ruído das medições</td>
+<td><a href="CATALOGO.html#r02">R02</a> · <a href="CATALOGO.html#w01">W01</a> · <a href="CATALOGO.html#b42">B42</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L272">M3.15</a></td>
+<td>Jogabilidade e salas iniciais</td>
+<td><a href="CATALOGO.html#w01">W01</a> · <a href="CATALOGO.html#w02">W02</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L251">M3.16</a></td>
+<td>Estabilidade de materiais e pele</td>
+<td><a href="CATALOGO.html#b45">B45</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L267">M3.17</a></td>
+<td>Cenários e formato de reprodução</td>
+<td><a href="CATALOGO.html#w05">W05</a> · <a href="CATALOGO.html#w08">W08</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L266">M3.18</a></td>
+<td>Persistência das configurações</td>
+<td><a href="CATALOGO.html#b47">B47</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L261">M3.19</a></td>
+<td>Textos e pluralização</td>
+<td><a href="CATALOGO.html#b30">B30</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L273">M3.20</a></td>
+<td>Primeiro teste externo</td>
+<td><a href="CATALOGO.html#b38">B38</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L268">M3.21</a></td>
+<td>Regras de arquivos e revisão local</td>
+<td><a href="CATALOGO.html#e07">E07</a> · <a href="CATALOGO.html#e33">E33</a> · <a href="CATALOGO.html#b42">B42</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L269">M3.22</a></td>
+<td>Ensaios agendados e aprovações</td>
+<td><a href="CATALOGO.html#w03">W03</a> · <a href="CATALOGO.html#e06">E06</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L270">M3.23</a></td>
+<td>Dependências e manutenção de forks</td>
+<td><a href="CATALOGO.html#b33">B33</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L424">M4a.1</a></td>
+<td>Instanciar prefab e verificar limites de lote</td>
+<td><a href="CATALOGO.html#a02">A02</a> · <a href="CATALOGO.html#b42">B42</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L425">M4a.2</a></td>
+<td>Documentos de salas e nível</td>
+<td><a href="CATALOGO.html#b02">B02</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L426">M4a.3</a></td>
+<td>Modelo, diário, desfazer e gravação condicional</td>
+<td><a href="CATALOGO.html#b01">B01</a> · <a href="CATALOGO.html#b02">B02</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L427">M4a.4</a></td>
+<td>Janela principal</td>
+<td><a href="CATALOGO.html#b27">B27</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L428">M4a.5</a></td>
+<td>Câmera e vista da cena</td>
+<td><a href="CATALOGO.html#b46">B46</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L429">M4a.6</a></td>
+<td>Hierarquia</td>
+<td><a href="CATALOGO.html#a39">A39</a> · <a href="CATALOGO.html#b46">B46</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L430">M4a.7</a></td>
+<td>Inspetor e texto</td>
+<td><a href="CATALOGO.html#b05">B05</a> · <a href="CATALOGO.html#b28">B28</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L431">M4a.8</a></td>
+<td>Desenho sob demanda</td>
+<td><a href="CATALOGO.html#b46">B46</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L432">M4a.9</a></td>
+<td>Salas 4 e 5 e objeto transportado</td>
+<td><a href="CATALOGO.html#w04">W04</a> · <a href="CATALOGO.html#w19">W19</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L433">M4a.10</a></td>
+<td>Reprodução no editor</td>
+<td><a href="CATALOGO.html#w06">W06</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L434">M4a.11</a></td>
+<td>Recuperação pelo diário</td>
+<td><a href="CATALOGO.html#b02">B02</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L435">M4a.12</a></td>
+<td>Conflitos estruturais</td>
+<td><a href="CATALOGO.html#b01">B01</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L436">M4a.13</a></td>
+<td>Esquemas e propriedade de IDs</td>
+<td><a href="CATALOGO.html#e07">E07</a> · <a href="CATALOGO.html#b42">B42</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L437">M4a.14</a></td>
+<td>Modelo de leitura dos painéis</td>
+<td><a href="CATALOGO.html#a39">A39</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L438">M4a.15</a></td>
+<td>Subcenas e hierarquia</td>
+<td><a href="CATALOGO.html#w19">W19</a> · <a href="CATALOGO.html#a01">A01</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L439">M4a.16</a></td>
+<td>Integração ao desktop Linux</td>
+<td><a href="CATALOGO.html#b27">B27</a> · <a href="CATALOGO.html#b29">B29</a> · <a href="CATALOGO.html#b32">B32</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L529">M4b.1</a></td>
+<td>Seleção por ID</td>
+<td><a href="CATALOGO.html#b46">B46</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L530">M4b.2</a></td>
+<td>Manipuladores e encaixe</td>
+<td><a href="CATALOGO.html#a01">A01</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L531">M4b.3</a></td>
+<td>Navegador de ativos, miniaturas e seletores</td>
+<td><a href="CATALOGO.html#a05">A05</a> · <a href="CATALOGO.html#b28">B28</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L532">M4b.4</a></td>
+<td>Sobrescritas e cópia de prefab</td>
+<td><a href="CATALOGO.html#a02">A02</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L533">M4b.5</a></td>
+<td>Prévia e recuperação após falha</td>
+<td><a href="CATALOGO.html#b04">B04</a> · <a href="CATALOGO.html#b41">B41</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L534">M4b.6</a></td>
+<td>Conversão em segundo plano</td>
+<td><a href="CATALOGO.html#b03">B03</a> · <a href="CATALOGO.html#e09">E09</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L535">M4b.7</a></td>
+<td>Reinício e recuperação do Studio</td>
+<td><a href="CATALOGO.html#b02">B02</a> · <a href="CATALOGO.html#b27">B27</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L536">M4b.8</a></td>
+<td>Sala 6 e orçamento gráfico</td>
+<td><a href="CATALOGO.html#w04">W04</a> · <a href="CATALOGO.html#r19">R19</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L537">M4b.9</a></td>
+<td>Seleção e sobreposições</td>
+<td><a href="CATALOGO.html#b46">B46</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L538">M4b.10</a></td>
+<td>Transações de recursos</td>
+<td><a href="CATALOGO.html#b03">B03</a> · <a href="CATALOGO.html#e07">E07</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L539">M4b.11</a></td>
+<td>Documentos de material</td>
+<td><a href="CATALOGO.html#a03">A03</a> · <a href="CATALOGO.html#b28">B28</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L540">M4b.12</a></td>
+<td>Isolamento do jogo</td>
+<td><a href="CATALOGO.html#b04">B04</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L619">M5.1</a></td>
+<td>API do editor em execução e desempenho</td>
+<td><a href="CATALOGO.html#b41">B41</a> · <a href="CATALOGO.html#r05">R05</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L620">M5.2</a></td>
+<td>Comparação e descarte de alterações</td>
+<td><a href="CATALOGO.html#w39">W39</a> · <a href="CATALOGO.html#b01">B01</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L621">M5.3</a></td>
+<td>Autoria e reversão de propostas</td>
+<td><a href="CATALOGO.html#w39">W39</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L622">M5.4</a></td>
+<td>Cenários e capturas pela API</td>
+<td><a href="CATALOGO.html#w06">W06</a> · <a href="CATALOGO.html#w08">W08</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L623">M5.5</a></td>
+<td>Processos auxiliares e verificações de proteção</td>
+<td><a href="CATALOGO.html#b41">B41</a> · <a href="CATALOGO.html#b42">B42</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L624">M5.6</a></td>
+<td>Mesclagem de cenas e auditoria</td>
+<td><a href="CATALOGO.html#b01">B01</a> · <a href="CATALOGO.html#b34">B34</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L625">M5.7</a></td>
+<td>Salas 7 e 8</td>
+<td><a href="CATALOGO.html#b40">B40</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L626">M5.8</a></td>
+<td>Controle de agentes e reconexão</td>
+<td><a href="CATALOGO.html#b41">B41</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L627">M5.9</a></td>
+<td>Justiça das filas e limites</td>
+<td><a href="CATALOGO.html#b41">B41</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L628">M5.10</a></td>
+<td>Conformidade e documentação da API</td>
+<td><a href="CATALOGO.html#b42">B42</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L718">M6.1</a></td>
+<td>Pacote incremental e partida a frio</td>
+<td><a href="CATALOGO.html#e08">E08</a> · <a href="CATALOGO.html#e11">E11</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L719">M6.2</a></td>
+<td>Pacote, assinatura e falhas</td>
+<td><a href="CATALOGO.html#e11">E11</a> · <a href="CATALOGO.html#e33">E33</a> · <a href="CATALOGO.html#e30">E30</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L720">M6.3</a></td>
+<td>Salvamentos e casos de referência</td>
+<td><a href="CATALOGO.html#w12">W12</a> · <a href="CATALOGO.html#b43">B43</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L721">M6.4</a></td>
+<td>Localização e fontes</td>
+<td><a href="CATALOGO.html#b29">B29</a> · <a href="CATALOGO.html#b30">B30</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L722">M6.5</a></td>
+<td>Controles e remapeamento</td>
+<td><a href="CATALOGO.html#b31">B31</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L724">M6.6</a></td>
+<td>Primeira execução e preferências</td>
+<td><a href="CATALOGO.html#b47">B47</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L726">M6.7</a></td>
+<td>Preparação e cache de pipelines</td>
+<td><a href="CATALOGO.html#r16">R16</a> · <a href="CATALOGO.html#r17">R17</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L723">M6.8</a></td>
+<td>Integração com o desktop</td>
+<td><a href="CATALOGO.html#b32">B32</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L725">M6.9</a></td>
+<td>Acessibilidade no jogo</td>
+<td><a href="CATALOGO.html#b47">B47</a> · <a href="CATALOGO.html#a36">A36</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L727">M6.10</a></td>
+<td>Segundo teste externo</td>
+<td><a href="CATALOGO.html#b39">B39</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L728">M6.11</a></td>
+<td>Integridade e reprodutibilidade</td>
+<td><a href="CATALOGO.html#e08">E08</a> · <a href="CATALOGO.html#e11">E11</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L822">M7.1</a></td>
+<td>Ensaio prolongado</td>
+<td><a href="CATALOGO.html#e28">E28</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L823">M7.2</a></td>
+<td>Alocações, pausas e memória gráfica</td>
+<td><a href="CATALOGO.html#e29">E29</a> · <a href="CATALOGO.html#r19">R19</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L824">M7.3</a></td>
+<td>Otimização guiada por perfil</td>
+<td><a href="CATALOGO.html#e29">E29</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L825">M7.4</a></td>
+<td>Entradas geradas e determinismo</td>
+<td><a href="CATALOGO.html#e31">E31</a> · <a href="CATALOGO.html#e14">E14</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L826">M7.5</a></td>
+<td>Navegador, áudio e dados persistentes</td>
+<td><a href="CATALOGO.html#e26">E26</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L827">M7.6</a></td>
+<td>Modelo de projeto</td>
+<td><a href="CATALOGO.html#b48">B48</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L828">M7.7</a></td>
+<td>Orçamentos e portátil</td>
+<td><a href="CATALOGO.html#b49">B49</a> · <a href="CATALOGO.html#r02">R02</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L829">M7.8</a></td>
+<td>Compatibilidade e publicação</td>
+<td><a href="CATALOGO.html#e35">E35</a> · <a href="CATALOGO.html#e27">E27</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L830">M7.9</a></td>
+<td>Aceite de Windows e macOS</td>
+<td><a href="CATALOGO.html#e24">E24</a> · <a href="CATALOGO.html#e25">E25</a> · <a href="CATALOGO.html#r08">R08</a> · <a href="CATALOGO.html#r09">R09</a></td>
+</tr>
+<tr>
+<td><a href="../migration/god3-final/docs/blueprint/13-roadmap.md#L831">M7.10</a></td>
+<td>Guias e compatibilidade pública</td>
+<td><a href="CATALOGO.html#b48">B48</a> · <a href="CATALOGO.html#e05">E05</a></td>
+</tr>
+</tbody>
+</table></div>
+</article></main></html>

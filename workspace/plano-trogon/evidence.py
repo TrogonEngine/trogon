@@ -1,0 +1,79 @@
+"""Fail closed on stale, omitted or failed module checks. Report skips separately."""
+import argparse
+import json
+from pathlib import Path
+
+import integrate
+import modules
+import validate
+
+
+def inspect(folder, mode, signature, full=False):
+    report = json.loads((folder / "report.json").read_text())
+    if report["selection"] != signature:
+        raise ValueError("report is for a different source selection")
+    if report["mode"] != mode or report["full"] != full or report["tags"] != []:
+        raise ValueError("wrong validation configuration")
+    expected = validate.members(mode)
+    names = [g["module"] for g in report["groups"]]
+    if names != list(expected):
+        raise ValueError(f"missing, duplicate or out-of-order module: expected {expected}, found {names}")
+    results = {}
+    for group in report["groups"]:
+        module = group["module"]
+        prefix = module.replace("/", "-") + "-"
+        required = {prefix + label: ["go", *args] for label, args in validate.commands(mode, full).items()}
+        if [s["name"] for s in group["steps"]] != list(required):
+            raise ValueError(f"{module}: incomplete or duplicate validation steps")
+        results[module] = checks = {}
+        for step in group["steps"]:
+            label = step["name"]
+            if step["command"] != required[label]:
+                raise ValueError(f"{label}: different command")
+            log = folder / (label + ".log")
+            if not log.is_file():
+                raise ValueError(f"{label}: missing log")
+            check = {"passed": step["passed"] and step["code"] == 0, "seconds": step["seconds"]}
+            if label.endswith("-test"):
+                observed = validate.events(log)
+                if any(step[key] != value for key, value in observed.items()):
+                    raise ValueError(f"{label}: report differs from test log")
+                check.update(passed_count=observed["passed_count"], failed=observed["failed"],
+                             skipped=len(observed["skipped"]))
+                check["passed"] &= bool(observed["packages"]) and observed["passed_count"] > 0 and not observed["failed"]
+            checks[label] = check
+        if "drift" in group:
+            checks[prefix+"drift"] = {"passed": False, "reason": group["drift"]}
+    failed = [name for checks in results.values() for name, item in checks.items() if not item["passed"]]
+    return dict(passed=report["passed"] and not failed, failed=failed, results=results)
+
+
+def audit(root, signature, full=False):
+    modes = {}
+    for mode in ("combined", "standalone"):
+        try:
+            modes[mode] = inspect(root / mode, mode, signature, full)
+        except (OSError, KeyError, TypeError, ValueError) as exc:
+            modes[mode] = {"passed": False, "error": str(exc)}
+    return {"selection": signature, "full": full, "modes": modes,
+            "passed": all(item["passed"] for item in modes.values())}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("reports", type=Path)
+    parser.add_argument("--source", type=Path, default=integrate.ROOT / "integrated")
+    parser.add_argument("--full", action="store_true")
+    parser.add_argument("--packaged", action="store_true", help="audit packaged reports using a modules.py stage as --source")
+    args = parser.parse_args()
+    if args.packaged:
+        modules.verify(args.source.resolve())
+        signature = modules.digest(args.source/"source.json")
+        result = inspect(args.reports, "packaged", signature, args.full)
+        result["selection"] = signature
+    else:
+        manifest = integrate.ROOT / "output/integration/E02/air.json"
+        signature = integrate.verify(args.source.resolve(), json.loads(manifest.read_text()))
+        result = audit(args.reports, signature, args.full)
+    print(json.dumps(result, indent=2, sort_keys=True))
+    raise SystemExit(0 if result["passed"] else 1)
