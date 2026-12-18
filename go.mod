@@ -21,7 +21,7 @@ require (
 	github.com/trogonengine/procedural v0.1.0-alpha.4.0.20261218140422-664056d8e5e9
 	github.com/trogonengine/render v0.1.0-alpha.8.0.20261218171901-c2f0880fbbf2
 	github.com/trogonengine/text v0.1.0-alpha.7
-	github.com/trogonengine/worlds v0.1.0-alpha.5.0.20261218140606-557fffd0fbd5
+	github.com/trogonengine/worlds v0.1.0-alpha.5.0.20261218183840-012c094a93df
 	golang.org/x/image v0.45.0
 	golang.org/x/sys v0.47.0
 )
