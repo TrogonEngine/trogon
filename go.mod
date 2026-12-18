@@ -12,7 +12,7 @@ require (
 	github.com/trogonengine/characters v0.1.0-alpha.4.0.20261216143247-2fbe2d60a590
 	github.com/trogonengine/core v0.1.0-alpha.5.0.20261218140124-f69366819e03
 	github.com/trogonengine/diagnostics v0.1.0-alpha.3
-	github.com/trogonengine/editor v0.1.0-alpha.8.0.20261218141034-6004a2b413a4
+	github.com/trogonengine/editor v0.1.0-alpha.8.0.20261218141433-12502203bde9
 	github.com/trogonengine/effects v0.1.0-alpha.1
 	github.com/trogonengine/mixer v0.1.0-alpha.5
 	github.com/trogonengine/navigation v0.1.0-alpha.3.0.20261218140422-0bdbe2a664c3

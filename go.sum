@@ -44,8 +44,8 @@ github.com/trogonengine/core v0.1.0-alpha.5.0.20261218140124-f69366819e03 h1:JaZ
 github.com/trogonengine/core v0.1.0-alpha.5.0.20261218140124-f69366819e03/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
 github.com/trogonengine/diagnostics v0.1.0-alpha.3 h1:kxh2Fnz4/LFUtxWyxhL012Ct87CsiqoPg1BAUcUW7eo=
 github.com/trogonengine/diagnostics v0.1.0-alpha.3/go.mod h1:jNDpKtRYp3mN9360ftSV8vvGtAcOHvCqylng7db3140=
-github.com/trogonengine/editor v0.1.0-alpha.8.0.20261218141034-6004a2b413a4 h1:Eskxy/th4aj570J9XIZPIEY9moVlocvLZzX7kA7ziHc=
-github.com/trogonengine/editor v0.1.0-alpha.8.0.20261218141034-6004a2b413a4/go.mod h1:iU8lpqSaZpweVBpEBWrPpFLAptgBgV2/eKamD3L1eTM=
+github.com/trogonengine/editor v0.1.0-alpha.8.0.20261218141433-12502203bde9 h1:2aBDa3cNeMqnC24nsSeQuJYg4fMS0R745k/0LpJ+guE=
+github.com/trogonengine/editor v0.1.0-alpha.8.0.20261218141433-12502203bde9/go.mod h1:iU8lpqSaZpweVBpEBWrPpFLAptgBgV2/eKamD3L1eTM=
 github.com/trogonengine/effects v0.1.0-alpha.1 h1:495RfUk+EbJ3ccTc6GRK9HtLyM7vUMi+Lk3pkWiQoZA=
 github.com/trogonengine/effects v0.1.0-alpha.1/go.mod h1:ZjPQzx5PIRupkBBFLHdT5h11i1rGIpQ2ZmgmvyOG/lA=
 github.com/trogonengine/goffi v0.6.9-0.20261216030932-c763cf27edd2 h1:heJZuH6wh493kU6NuhBY/+3XORBCEL7OgQQg/2WIg8Q=
