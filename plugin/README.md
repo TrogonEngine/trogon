@@ -68,6 +68,8 @@ go run ./plugin/examples/saves/host /tmp/saves /tmp/saves.db
 
 It prints `slots=[autosave slot-1] autosave: room=sluice tick=1200 position=[4 0 -2.5]`. Operation 2 writes a slot (name length, name, save), 3 reads one by name and 4 lists them. The database path is passed in `Config.Args`.
 
+The service reports a missing slot only when the query finds no row. A database error, a save over 1 MiB or a slot list over 1 MiB returns a request error. The host can still read other slots on the same connection. Install the `sqlite3` command alongside the development files to run the tests that modify the database from a second connection.
+
 For a plugin compiled into the game, see the [platforms example](../examples/platforms).
 
 ## Connect a game

@@ -1,5 +1,90 @@
 # Changelog
 
+## v0.1.0-alpha.15 - 2026-12-16
+
+### Changed
+
+- ci: verify multiplayer replay on native arm64 ([#40](https://github.com/TrogonEngine/trogon/pull/40))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.0-alpha.14...v0.1.0-alpha.15)
+
+## v0.1.0-alpha.14 - 2026-12-16
+
+### Added
+
+- feat: a hundred people on the roads, one of whom speaks ([#36](https://github.com/TrogonEngine/trogon/pull/36))
+- feat(together): walk one world with others ([#35](https://github.com/TrogonEngine/trogon/pull/35))
+- feat(tour): walk a generated world from the hub to every landmark ([#33](https://github.com/TrogonEngine/trogon/pull/33))
+- feat(plugin): serve Go process plugins and ship useful examples ([#25](https://github.com/TrogonEngine/trogon/pull/25))
+- feat: newgame, assetbake pak and the trogonengine module paths ([#24](https://github.com/TrogonEngine/trogon/pull/24))
+- feat(netcode): carry commands over a bad link ([#34](https://github.com/TrogonEngine/trogon/pull/34))
+- feat(assetbake): bake an asset tree into a release pak ([#23](https://github.com/TrogonEngine/trogon/pull/23))
+
+### Fixed
+
+- fix(together): smooth remote position corrections without delaying local controls ([#42](https://github.com/TrogonEngine/trogon/pull/42))
+- fix(crowd): keep walkers out of the speaker close-up ([#41](https://github.com/TrogonEngine/trogon/pull/41))
+- fix(canary): check the selected GPU fork and document the module paths ([#39](https://github.com/TrogonEngine/trogon/pull/39))
+- fix: unblock automatic SDK module upgrades ([#38](https://github.com/TrogonEngine/trogon/pull/38))
+- fix(child): lower the priority of every thread a child has started ([#16](https://github.com/TrogonEngine/trogon/pull/16))
+
+### Changed
+
+- docs: update crowd measurements, replay results and Wayland checks ([#43](https://github.com/TrogonEngine/trogon/pull/43))
+- docs(upstream): record which upstream changes our forks carry ([#27](https://github.com/TrogonEngine/trogon/pull/27))
+- test: cover mesh triggers and the new physics queries through the plugin ([#26](https://github.com/TrogonEngine/trogon/pull/26))
+- docs: clarify module workspaces, fork resolution and ownership ([#37](https://github.com/TrogonEngine/trogon/pull/37))
+- docs: plan M8, M9 and M10 ([#31](https://github.com/TrogonEngine/trogon/pull/31))
+- docs(platforms): goffi no longer tests Alpine ([#28](https://github.com/TrogonEngine/trogon/pull/28))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.0-alpha.13...v0.1.0-alpha.14)
+
+## v0.1.0-alpha.13 - 2026-12-14
+
+### Added
+
+- feat(packaging): verify SDK tool provenance and restore bundles offline ([#18](https://github.com/TrogonEngine/trogon/pull/18))
+- feat(tools): verify an SDK update on Waterworks and the lamps example ([#15](https://github.com/TrogonEngine/trogon/pull/15))
+
+### Changed
+
+- ci: run guardcheck on every pull request and push ([#22](https://github.com/TrogonEngine/trogon/pull/22))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.0-alpha.12...v0.1.0-alpha.13)
+
+## v0.1.0-alpha.12 - 2026-12-14
+
+### Changed
+
+- Pin goffi b20c249, shader 7d50e35, gpu d54f583, platform d0c41e9 ([#14](https://github.com/TrogonEngine/trogon/pull/14))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.0-alpha.11...v0.1.0-alpha.12)
+
+## v0.1.0-alpha.11 - 2026-12-14
+
+### Changed
+
+- Pin the forks at their synced heads ([#13](https://github.com/TrogonEngine/trogon/pull/13))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.0-alpha.10...v0.1.0-alpha.11)
+
+## v0.1.0-alpha.10 - 2026-12-14
+
+### Changed
+
+- test: let the Blender .glb gate wait as long as the test binary allows ([#11](https://github.com/TrogonEngine/trogon/pull/11))
+- docs: add the platform support matrix ([#12](https://github.com/TrogonEngine/trogon/pull/12))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.0-alpha.9...v0.1.0-alpha.10)
+
+## v0.1.0-alpha.9 - 2026-12-13
+
+### Dependencies
+
+- chore(deps): pin physics v0.1.0-alpha.2 and host its two-plugin benchmarks ([d3631163](https://github.com/TrogonEngine/trogon/commit/d3631163f97b9261de2087b50615bcf1d7c2b5d3))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.0-alpha.8...v0.1.0-alpha.9)
+
 ## v0.1.0-alpha.8 - 2026-12-13
 
 ### Dependencies

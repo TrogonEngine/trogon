@@ -141,7 +141,13 @@ func TestBlenderGLBLitAndShadowed(t *testing.T) {
 	pix := make([]byte, width*height*4)
 	want := 4 // the crate's two submeshes, the pillar, the floor
 	good := 0
+	// The software renderer builds about one pipeline per frame, and a frame
+	// can take seconds on a small CI machine. Wait for as long as the test
+	// binary allows, keeping a margin so the failure below is still reported.
 	deadline := time.Now().Add(2 * time.Minute)
+	if d, ok := t.Deadline(); ok {
+		deadline = d.Add(-30 * time.Second)
+	}
 	for good < 2 {
 		if time.Now().After(deadline) {
 			t.Fatal("the model was not drawn in time")

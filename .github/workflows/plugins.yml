@@ -64,7 +64,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
-      pull-requests: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -82,14 +82,19 @@ jobs:
           test "$(git diff --binary -- go.mod go.sum | sha256sum | cut -d' ' -f1)" = "$EXPECTED"
           git add go.mod go.sum
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "chore(deps): update compatible Trogon plugin versions"
-      - name: Publish only if main still points to the tested base
+      # main only changes through pull requests. Merging this PR runs CI on
+      # main, and its release job then opens the release PR.
+      - name: Open a PR only if main still points to the tested base
         env:
           GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ needs.verify.outputs.digest }}
         run: |
           gh auth setup-git
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
-          git push origin HEAD:refs/heads/main
-      # Token-authored pushes do not start another push workflow.
-      - uses: ./.github/actions/release
-        with:
-          token: ${{ github.token }}
+          git push --force origin HEAD:refs/heads/deps/plugin-versions
+          body="Recomputed on $GITHUB_SHA by the trusted SDK job. Patch digest: $EXPECTED"
+          if number=$(gh pr list --head deps/plugin-versions --base main --state open --json number -q '.[0].number') && [ -n "$number" ]; then
+            gh pr edit "$number" --body "$body"
+          else
+            gh pr create --base main --head deps/plugin-versions --title "chore(deps): update compatible Trogon plugin versions" --body "$body"
+          fi

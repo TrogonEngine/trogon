@@ -26,6 +26,15 @@ var components = []string{
 	"github.com/trogonengine/agents",
 }
 
+// These first-party libraries share the SDK's licence policy. Keep the
+// list exact so third-party forks in the same organization are audited.
+var libraries = []string{
+	"github.com/trogonengine/characters",
+	"github.com/trogonengine/gameui",
+	"github.com/trogonengine/procedural",
+	"github.com/trogonengine/worlds",
+}
+
 func sdkPackages() []string {
 	paths := []string{"./..."}
 	for _, m := range components {
@@ -46,6 +55,8 @@ func architecturePath(p string) string {
 		{"github.com/trogonengine/core/tools/schemagen", "tools/schemagen"},
 		{"github.com/trogonengine/render/tools/gpugen", "tools/gpugen"},
 		{"github.com/trogonengine/playtest/experiment", "editor/experiment"},
+		{"github.com/trogonengine/assets/cmd/assetlink", "cmd/assetlink"},
+		{"github.com/trogonengine/render/cmd/scene2d", "cmd/scene2d"},
 		{"github.com/trogonengine/render/scenerender", "plugins/scenerender"},
 		{"github.com/trogonengine/render/testscene", "testscene"},
 		{"github.com/trogonengine/agents/proposal", "editor/proposal"},

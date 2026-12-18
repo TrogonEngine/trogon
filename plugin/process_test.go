@@ -359,10 +359,12 @@ func TestSavesPlugin(t *testing.T) {
 		if err := app.Start(); err != nil {
 			t.Fatal(err)
 		}
+		defer func() {
+			if err := app.Shutdown(); err != nil {
+				t.Error(err)
+			}
+		}()
 		play(func(op uint32, payload []byte) ([]byte, error) { return p.Call(app.Context(), op, payload) })
-		if err := app.Shutdown(); err != nil {
-			t.Fatal(err)
-		}
 	}
 	session(func(call func(uint32, []byte) ([]byte, error)) {
 		for _, request := range [][]byte{slot("b", "old"), slot("a", ""), slot("b", "new\x00save")} {
@@ -390,4 +392,39 @@ func TestSavesPlugin(t *testing.T) {
 			t.Fatalf("slots: %q, %v", got, err)
 		}
 	})
+	// Change the database from another connection while the prepared
+	// statements are live. Neither error should end the plugin session.
+	if sqlite, err := exec.LookPath("sqlite3"); err == nil {
+		sql := func(query string) {
+			t.Helper()
+			cmd := exec.CommandContext(t.Context(), sqlite, filepath.Join(dir, "saves.db"), query)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("sqlite3: %v\n%s", err, out)
+			}
+		}
+		session(func(call func(uint32, []byte) ([]byte, error)) {
+			var rejection *plugin.RemoteError
+			sql("ALTER TABLE slots RENAME TO offline")
+			if _, err := call(3, []byte("b")); !errors.As(err, &rejection) || rejection.Message == "no such slot" {
+				t.Errorf("database error reported as a missing save: %v", err)
+			}
+			sql("ALTER TABLE offline RENAME TO slots")
+			sql("INSERT INTO slots VALUES ('limit', zeroblob(1048576)), ('big', zeroblob(1048577))")
+			if got, err := call(3, []byte("limit")); err != nil || len(got) != plugin.MaxPayload {
+				t.Fatalf("save at payload limit: %d bytes, %v", len(got), err)
+			}
+			if _, err := call(3, []byte("big")); !errors.As(err, &rejection) || rejection.Message != "save too large" {
+				t.Errorf("oversized save: %v", err)
+			}
+			// 15,000 records of 72 bytes exceed the one MiB reply limit.
+			sql(`WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM ids WHERE n<15000)
+				INSERT INTO slots SELECT printf('%064d',n), zeroblob(1) FROM ids`)
+			if _, err := call(4, nil); !errors.As(err, &rejection) || rejection.Message != "slot list too large" {
+				t.Errorf("oversized slot list: %v", err)
+			}
+			if got, err := call(3, []byte("b")); err != nil || string(got) != "new\x00save" {
+				t.Fatalf("could not read a valid slot after errors: %q, %v", got, err)
+			}
+		})
+	}
 }

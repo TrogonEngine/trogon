@@ -6,7 +6,9 @@ This is a planning queue. A row describes an outcome to verify, including work t
 
 **Using the queue.** Search the owning repository before filing. Each draft link opens a prefilled GitHub issue for review. Replace it with the actual issue link once filed. Keys below are planning references, independent of GitHub issue numbers. Link blockers to their actual issues as they become available.
 
-**New authoring tracks** · [Procedural](#trogon-procedural) · [Worlds](#trogon-worlds) · [Game UI](#trogon-game-ui) · [Characters](#trogon-characters)
+**Milestones** · [M3](#now--m3--prove-the-first-three-rooms) · [M4](#next--m4--edit-compare-and-recover) · [M8](#next--m8--walk-through-a-generated-world) · [M9](#later--m9--meet-the-people-who-live-there) · [M10](#later--m10--play-it-together)
+
+**New authoring tracks** · [Studio settings](#studio-settings) · [Procedural](#trogon-procedural) · [Worlds](#trogon-worlds) · [Game UI](#trogon-game-ui) · [Characters](#trogon-characters)
 
 [Design in Portuguese](authoring.pt-BR.md) · [Run the Worlds terrain example](https://github.com/TrogonEngine/worlds). The four modules run independently of the editor. The items below describe further work.
 
@@ -32,6 +34,95 @@ This is a planning queue. A row describes an outcome to verify, including work t
 | [M4-04][M4-04] | [editor](https://github.com/TrogonEngine/editor/issues) | **Keep a running preview isolated from authored state.** Stop or failure returns to the same authored scene digest. Undo restores the snapped transform in one step. | M4-02, M4-03 |
 | [M4-05][M4-05] | [waterworks](https://github.com/TrogonEngine/waterworks/issues) | **Complete rooms 4–6 through the editor and replay.** Restart at each checkpoint, finish the route with keyboard input and compare the replay with headless results. | M4-04 |
 | [M4-06][M4-06] | [editor](https://github.com/TrogonEngine/editor/issues) | **Keep text composition and editor shortcuts independent.** Record keyboard layout and window backend. No composition key changes the scene. Focus and undo return to the intended target. | — |
+
+## Studio settings
+
+The [Studio settings roadmap](settings-roadmap.md) tracks 44 outcomes by owner and acceptance test. The [first four](settings-roadmap.md#1-common-infrastructure) are implemented on Studio main. A [headless host](https://github.com/TrogonEngine/editor/tree/main/examples/module-settings) exercises the renderer budget. Studio now supports favorites, filtering and [preset previews](https://trogonengine.github.io/docs/editor/project-settings/#transfer-settings-between-projects). Next come configuration reports and provider management.
+
+| Track | First owner | Scope | Depends on |
+| --- | --- | --- | --- |
+| [S01–S06](settings-roadmap.md#1-common-infrastructure) | editor | Plugin registration, validation, value sources and a renderer integration | Existing command extensions |
+| [S07–S16](settings-roadmap.md#2-studio-and-project-workflows) | editor | Personal controls, authoring, Play, launch roles and simulation | M4 for recovery and Play |
+| [S17–S34](settings-roadmap.md#3-module-settings) | core | Input, physics, graphics, sound, assets, AI navigation, UI and other providers | S01–S03 |
+| [S35–S44](settings-roadmap.md#4-build-targets-and-features-that-need-runtime-work) | trogon | Packaging, devices, networking and hardware-dependent features | S05 and a working provider for each target |
+
+## Next · M8 · Walk through a generated world
+
+Worlds already generates terrain, roads and interiors as data. M8 puts them in a running game.
+
+M8-01 to M8-05 are in their modules. The exit test is `cmd/internal/tour`, which runs without a window in `go test`. `go run ./cmd/window -tour` shows the same walk, and with `-ci` it prints the state hash to compare.
+
+**Exit test.** One seed gives a world where a character walks from the hub to every landmark. A headless run, a windowed run and a run restored from a checkpoint halfway end with the same state hash.
+
+| Key | Owner | Outcome | Depends on |
+| --- | --- | --- | --- |
+| M8-01 | [physics](https://github.com/TrogonEngine/physics/issues) | **Stand on terrain.** Characters and rigid bodies move over grounds made of heights, and across the edge between two of them, without catching or falling through. Adding a ground does not rebuild the level. | — |
+| M8-02 | [worlds](https://github.com/TrogonEngine/worlds/issues) | **Stream the ground around the players.** The grounds present at a tick follow from the world state alone, for any worker count and after a restore. A player who stays in one patch costs nothing. | M8-01 |
+| M8-03 | [worlds](https://github.com/TrogonEngine/worlds/issues) | **Draw it without holes.** Detail levels change with distance and neighbours always meet on the same vertices. Record draws, memory and frame time on RTX. | M8-02 |
+| M8-04 | [navigation](https://github.com/TrogonEngine/navigation/issues) | **Find the way over it.** A grid baked from the heights never crosses a step higher than the agent climbs, and every landmark is in reach from the hub. | — |
+| M8-05 | [editor](https://github.com/TrogonEngine/editor/issues) | **Author the world, not its triangles.** Change the seed or the view distance in the inspector, see the ground change in the viewport, and undo it in one step. | M8-03 |
+| M8-06 | [trogon](https://github.com/TrogonEngine/trogon/issues) | **Pass the exit test in the SDK.** The sample runs in CI without a window. | M8-03, M8-04 |
+
+## Later · M9 · Meet the people who live there
+
+Characters assembles people and samples their faces, and the renderer blends morph targets and skins. M9 joins them.
+
+**Exit test.** A hundred characters walk the roads of the M8 world. One of them stops and speaks in a close-up with lips, gaze and body in time with the sound.
+
+| Key | Owner | Outcome | Depends on |
+| --- | --- | --- | --- |
+| M9-01 | [characters](https://github.com/TrogonEngine/characters/issues) | **Put a character in a world.** A component names a preset. Its parts, joints and morph weights reach the renderer, and a replay gives the same pose weights. | — |
+| M9-02 | [animation](https://github.com/TrogonEngine/animation/issues) | **Walk on uneven ground.** Feet meet the slope and the pelvis follows, without changing where the simulation says the character is. | M8-01, M9-01 |
+| M9-03 | [render](https://github.com/TrogonEngine/render/issues) | **Scale from a close-up to a crowd.** Far characters use fewer joints, triangles and pose updates. Record frame time and memory on RTX, and have a person review the transitions. This is CHARACTERS-03. | M9-01 |
+| M9-04 | [navigation](https://github.com/TrogonEngine/navigation/issues) | **Share the road.** A hundred agents reach their landmarks without standing in each other's way or leaving the network. | M8-04 |
+| M9-05 | [physics](https://github.com/TrogonEngine/physics/issues) | **Fall like a person.** A character hands its pose to a jointed body and takes it back when it gets up. | M8-01, M9-01 |
+| M9-06 | [trogon](https://github.com/TrogonEngine/trogon/issues) | **Pass the exit test in the SDK.** | M9-02, M9-03, M9-04 |
+
+**So far.** The exit test is `cmd/internal/crowd`, which runs without a window in `go test`. `go run ./cmd/window -crowd` shows it, with sound, and with `-ci` it prints the state hash to compare. A hundred people of eight looks walk between places on the roads of the M8 world, and after ten seconds one stops, turns to the camera and says a line. Bodies, faces, steps and the voice are made in Go when it starts. The sound follows the simulation and bends its speed by up to 3% to stay with it: in uneven frames the lips are 20 ms from it.
+
+**Frame times with the updated trees.** On 2026-12-16, the offscreen test ran at 1920 × 1080 on an RTX 3070 Ti (Vulkan driver 620.85.02, Linux amd64, Core i7-12700). Each frame advanced one tick. The table shows the median of three 250-frame runs at default detail. GPU heap usage was 380 MiB in both shots.
+
+| Shot | Mean frame time | 99th percentile | Range of the three 99th percentiles |
+| --- | ---: | ---: | ---: |
+| Crowd walking | 4.94 ms | 7.12 ms | 6.61–10.05 ms |
+| Speaker close-up | 4.74 ms | 6.55 ms | 6.22–6.68 ms |
+
+Reproduce with seed 42 from the SDK root. The benchmark also runs both shots with full detail at all distances.
+
+```sh
+GOWORK=off CGO_ENABLED=0 go test -run '^$' -bench '^BenchmarkCrowdFrame$' -benchtime=250x -count=3 ./cmd/internal/crowd
+```
+
+During the close-up, walkers leave space between the camera and the speaker. `TestCloseUp` checks the 16:9 foreground on every speaking tick for seeds 1, 7 and 42. Reserving this area changes crowd state hashes once the camera position is chosen.
+
+Review faces, movement and detail transitions on screen, then listen to the voice on speakers. The words can be hard to understand. Neighbors' arms can overlap, and shadows disappear beyond about 44 m. Crowded roads can delay a walker for up to two seconds before they turn back. A separate test covers falling and standing up again.
+
+## Later · M10 · Play it together
+
+Every peer runs the same simulation and sends only its commands. This needs the same result on every machine, so M10-01 comes first. If it fails, a server has to send state instead, and M10-03 changes.
+
+**Exit test.** Two players on different processor architectures walk the M8 world over a link with 100 ms of delay and 5% loss. One leaves and comes back. Both end with the same state hash.
+
+| Key | Owner | Outcome | Depends on |
+| --- | --- | --- | --- |
+| M10-01 | [trogon](https://github.com/TrogonEngine/trogon/issues) | **Prove equal results across architectures.** One recorded session gives the same hash at every tick on amd64 and arm64, or the report names the first tick and component that differ. | — |
+| M10-02 | `netcode` | **Carry commands over a bad link.** Packets are authenticated and encrypted, in pure Go. Tests inject delay, loss, reordering and duplicates from a seed. Malformed packets cannot crash a peer or make it allocate without bound. | — |
+| M10-03 | `netcode` | **Hide the delay.** A peer predicts, then rolls back to a checkpoint and simulates again when a late command disagrees. Record how many ticks fit in one frame. | M10-01, M10-02 |
+| M10-04 | `netcode` | **Join, leave and come back.** A late peer receives the commands it lacks and catches up. Peers that drift apart say so, with the first tick that differs. | M10-03 |
+| M10-05 | [trogon](https://github.com/TrogonEngine/trogon/issues) | **Pass the exit test in the SDK.** | M8-06, M10-04 |
+
+**So far.** M10-02 to M10-04 are in `cmd/internal/netcode`, `rollback` and `online`. The [two-player example](../README.md#walk-together) runs them in the M8 world, and `cmd/internal/together` is the exit test with two players in one process. It passes, also between two amd64 builds of which only one fuses multiplications and additions, as arm64 does. On a Core i7-12700, taking a prediction back costs 3.5 ms for 8 ticks and 11 ms for 33, the most a guest is ever ahead, so both fit in a frame of 16.7 ms.
+
+For M10-01, the [native arm64 run](https://github.com/TrogonEngine/trogon/actions/runs/49857152483/job/153631837781) and the amd64 run on 2026-12-16 matched the checked-in recording for all 1,200 ticks. The same three reconnect scenarios ended with matching hashes at tick 4,496 on both architectures. Each machine simulated both peers. A live session between two different architectures remains a separate check.
+
+```sh
+go env GOHOSTARCH
+GOWORK=off CGO_ENABLED=0 go test -mod=readonly -count=1 -v -run '^Test(Recorded|Together)$' ./cmd/internal/together
+```
+
+[Remote position corrections](../README.md#walk-together) settle over 100 ms on screen. Joins and jumps over 3 m reset that offset. The camera and local controls follow the simulation immediately.
+
+`netcode` starts inside an SDK sample. It gets a repository when the [repository map](repositories.md) says it should.
 
 ## Next · Playtest and agent workflow
 

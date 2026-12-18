@@ -1,0 +1,110 @@
+package main
+
+import (
+	"uuid"
+
+	"github.com/go-gl/mathgl/mgl32"
+
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/render"
+	"github.com/trogonengine/render/testscene"
+	"github.com/trogonengine/trogon/cmd/newgame/template/game"
+)
+
+var (
+	dark   = mgl32.Vec4{.25, .25, .3, 1}
+	bright = mgl32.Vec4{1, .75, .2, 1}
+
+	// Any fixed IDs that the level does not use.
+	cameraID = uuid.MustParse("7f0f7a52-6a31-4b0e-9a39-0d5b4c1affff")
+	sunID    = uuid.MustParse("7f0f7a52-6a31-4b0e-9a39-0d5b4c1afffe")
+)
+
+// view gives the level's entities something to look at. Replace the test
+// scene's shapes with your own models.
+type view struct {
+	core.BasePlugin
+	game *game.Game
+}
+
+func (*view) ID() string { return "view" }
+func (*view) Requires() []core.Capability {
+	return []core.Capability{world.Capability, gfx.CapRenderer}
+}
+
+// Build registers the colour change of a lit beacon.
+func (v *view) Build(app *core.App) error {
+	return app.MustResource[world.Systems]().AddSystem(core.FixedUpdate, world.System{
+		Decl: core.System{Name: "view.beacons", After: []string{"game.walk"}, Before: []string{"world.flush"},
+			Writes: core.Types(core.T[gfx.MeshInstance]())},
+		Run: func(ctx *core.SystemCtx, w *core.World, store world.Store) {
+			if w != v.game.World {
+				return
+			}
+			meshes := world.Write[gfx.MeshInstance](ctx, store)
+			for i, e := range v.game.Beacons {
+				if v.game.Lit[i] {
+					meshes.Get(e).Color = bright
+				}
+			}
+		},
+	})
+}
+
+// Init runs after the game's, which is registered first.
+func (v *view) Init(app *core.App) error {
+	// Build the pipelines now, so that no frame waits for a compile.
+	if r, ok := app.MustResource[gfx.Renderer]().(*render.Renderer); ok {
+		if err := r.PrewarmBuiltins(app.MustResource[gfx.Device]().(gfx.SurfaceDevice).SurfaceFormat()); err != nil {
+			return err
+		}
+	}
+	store, _ := world.StoreOf(v.game.World)
+	if err := draw(store, v.game.Player, testscene.ShapeSphere, mgl32.Vec4{.3, .7, 1, 1}); err != nil {
+		return err
+	}
+	for _, e := range v.game.Beacons {
+		if err := draw(store, e, testscene.ShapeCube, dark); err != nil {
+			return err
+		}
+	}
+	eye := mgl32.Vec3{0, 9, 9}
+	camera, err := spawn(store, cameraID, eye, testscene.LookRotation(eye, mgl32.Vec3{}), gfx.CameraComponentID)
+	if err != nil {
+		return err
+	}
+	*store.Get(camera, gfx.CameraComponentID).(*gfx.Camera) = gfx.Camera{FovY: .9, Near: .1, Clear: mgl32.Vec4{.05, .07, .1, 1}}
+	down := mgl32.QuatBetweenVectors(mgl32.Vec3{0, 0, -1}, mgl32.Vec3{-.4, -1, -.3}.Normalize())
+	sun, err := spawn(store, sunID, mgl32.Vec3{}, down, gfx.SunComponentID)
+	if err != nil {
+		return err
+	}
+	*store.Get(sun, gfx.SunComponentID).(*gfx.Sun) = gfx.Sun{Color: mgl32.Vec3{1, .97, .9}, Ambient: .12}
+	return nil
+}
+
+func draw(store world.Store, e world.Entity, shape testscene.Shape, color mgl32.Vec4) error {
+	m, err := store.Add(e, gfx.MeshInstanceComponentID)
+	if err != nil {
+		return err
+	}
+	*m.(*gfx.MeshInstance) = gfx.MeshInstance{Mesh: testscene.MeshGUID(shape).UUID(), Color: color}
+	store.Get(e, world.TransformComponentID).(*world.Transform).Scale = mgl32.Vec3{.5, .5, .5}
+	return nil
+}
+
+func spawn(store world.Store, id uuid.UUID, at mgl32.Vec3, turn mgl32.Quat, component core.ComponentID) (world.Entity, error) {
+	e, err := store.Spawn(id)
+	if err != nil {
+		return e, err
+	}
+	t, err := store.Add(e, world.TransformComponentID)
+	if err != nil {
+		return e, err
+	}
+	*t.(*world.Transform) = world.Transform{Position: at, Rotation: turn, Scale: mgl32.Vec3{1, 1, 1}}
+	_, err = store.Add(e, component)
+	return e, err
+}

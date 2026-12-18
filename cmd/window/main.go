@@ -8,6 +8,18 @@
 //	window              run until the window is closed
 //	window -walk        play: walk a character round the scene (see
 //	                    cmd/internal/walk for the controls)
+//	window -tour        watch a character walk over generated terrain from
+//	                    the hub of the roads to every landmark (see
+//	                    cmd/internal/tour); -seed picks the world. With -ci
+//	                    it quits at the last one and prints the state hash,
+//	                    the same as that of every other run of the seed
+//	window -crowd       watch a hundred people walk the roads of that
+//	                    terrain, one of whom stops after ten seconds, turns
+//	                    to the camera and speaks in a close-up, with sound
+//	                    where there is a device (see cmd/internal/crowd).
+//	                    -seed picks the world. With -ci it quits some
+//	                    seconds after the close-up and prints the state
+//	                    hash, the same as that of every other run of the seed
 //	window -seconds 10  quit after 10 seconds
 //	window -ci          run a scripted check and print evidence: resize,
 //	                    a renderer rebuild, minimize and restore, then quit
@@ -32,6 +44,7 @@ import (
 	"time"
 
 	"github.com/trogonengine/assets"
+	"github.com/trogonengine/characters/presence"
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/gfx"
 	worldplugin "github.com/trogonengine/core/world"
@@ -39,12 +52,21 @@ import (
 	"github.com/trogonengine/physics"
 	"github.com/trogonengine/render"
 	"github.com/trogonengine/render/scenerender"
-	"github.com/trogonengine/render/testscene"
 	"github.com/trogonengine/render/wgpu"
 	"github.com/trogonengine/render/window"
+	"github.com/trogonengine/trogon/cmd/internal/crowd"
+	"github.com/trogonengine/trogon/cmd/internal/crowd/person"
+	"github.com/trogonengine/trogon/cmd/internal/tour"
 	"github.com/trogonengine/trogon/cmd/internal/walk"
 	"github.com/trogonengine/trogon/internal/renderflags"
+	"github.com/trogonengine/worlds/terrain"
 )
+
+// soundLatency is the 100 ms that mixer/gogpu opens the device with, less
+// about two frames until a picture is on the screen. Recorded from the window
+// and a virtual device, the lips came about 40 ms after the sound; a real
+// device and a screen have delays of their own, which nobody has measured.
+const soundLatency = 70 * time.Millisecond
 
 // gogpu runs its loop on the main OS thread; macOS requires it.
 func init() { runtime.LockOSThread() }
@@ -55,6 +77,9 @@ func main() {
 	seconds := flag.Float64("seconds", 0, "quit after this many seconds (0: run until closed)")
 	ci := flag.Bool("ci", false, "run the scripted check and print evidence")
 	play := flag.Bool("walk", false, "walk a character round the scene: WASD, Space, Shift, mouse")
+	walkTour := flag.Bool("tour", false, "watch a character walk over generated terrain to every landmark")
+	walkCrowd := flag.Bool("crowd", false, "watch a hundred people on the roads of generated terrain, one of whom speaks")
+	seed := flag.Uint64("seed", 42, "the world of -tour and -crowd")
 	width := flag.Int("width", 960, "window width in logical units")
 	height := flag.Int("height", 540, "window height in logical units")
 	verbose := flag.Bool("v", false, "log at debug level")
@@ -76,9 +101,19 @@ func main() {
 		fmt.Println("window: -walk and -ci do not go together")
 		os.Exit(2)
 	}
+	if *play && *walkTour || *play && *walkCrowd || *walkTour && *walkCrowd {
+		fmt.Println("window: only one of -walk, -tour and -crowd at a time")
+		os.Exit(2)
+	}
 	title := "god3"
 	if *play {
 		title = "god3: walk (WASD, Space, Shift, drag to look, R to restart)"
+	}
+	if *walkTour {
+		title = fmt.Sprintf("god3: tour of seed %d", *seed)
+	}
+	if *walkCrowd {
+		title = fmt.Sprintf("god3: crowd of seed %d", *seed)
 	}
 	wc := window.Config{Title: title, Width: *width, Height: *height, Logger: log, NoVSync: *noVSync, MaxFPS: *maxFPS}
 	if *block != "" {
@@ -87,7 +122,17 @@ func main() {
 	win := window.New(wc)
 	rp := render.NewPlugin(render.Config{Logger: log, AntiAliasing: aa})
 	src := assets.NewMemSource()
-	for _, b := range testscene.Assets() {
+	baked := tour.Assets()
+	var people *person.People
+	if *walkCrowd {
+		var err error
+		if people, err = person.Make(); err != nil {
+			fmt.Println("window: error:", err)
+			os.Exit(1)
+		}
+		baked = append(baked, people.Assets...)
+	}
+	for _, b := range baked {
 		if err := src.Put(b); err != nil {
 			fmt.Println("window: error:", err)
 			os.Exit(1)
@@ -97,20 +142,45 @@ func main() {
 	// present that never returns) is a stall worth a report.
 	dg := diag.New(diag.Config{StallLimit: 2 * time.Second})
 	var sc *scene
+	var trip *tour.Plugin
+	var many *crowd.Plugin
+	var speaks *crowd.Sound
+	var drew gfx.RenderStats // at the end of the tour or the scene
+	var app *core.App
+	done := func(core.StateHashRecord) {
+		if r, ok := app.Resource[gfx.Renderer](); ok {
+			drew = r.Stats()
+		}
+		if *ci {
+			app.RequestQuit()
+		}
+	}
 	plugins := []core.Plugin{win, wgpu.NewPlugin(wgpu.Config{}), rp, worldplugin.New(),
 		assets.NewPlugin(assets.Config{Source: src, Log: log}), dg}
-	if *play {
+	switch {
+	case *play:
 		plugins = append(plugins, scenerender.New(scenerender.Config{Surface: true, World: walk.WorldName, Log: log}),
 			physics.New(), walk.New(), prewarm{})
-	} else {
+	case *walkTour:
+		trip = tour.New(tour.Config{Seed: *seed, Done: done})
+		plugins = append(plugins, scenerender.New(scenerender.Config{Surface: true, World: tour.WorldName, Log: log}),
+			physics.New(), terrain.New(tour.Terrain()), trip, prewarm{})
+	case *walkCrowd:
+		many = crowd.New(crowd.Config{Seed: *seed, People: people, Done: done})
+		speaks = crowd.NewSound(crowd.SoundConfig{Device: speakers(), Latency: soundLatency})
+		plugins = append(plugins, scenerender.New(scenerender.Config{Surface: true, World: crowd.WorldName, Log: log}),
+			terrain.New(crowd.Terrain()), presence.New(crowd.Characters(people)), many, speaks, prewarm{})
+	default:
 		sc = newScene(win, rp, *ci)
 		plugins = append(plugins, scenerender.New(scenerender.Config{Surface: true, Log: log}), sc)
 	}
-	app := core.NewApp(plugins...)
+	app = core.NewApp(plugins...)
 
 	limit := time.Duration(*seconds * float64(time.Second))
 	if *ci && limit == 0 {
-		limit = 20 * time.Second
+		if limit = 20 * time.Second; *walkTour || *walkCrowd {
+			limit = 5 * time.Minute
+		}
 	}
 	if limit > 0 {
 		time.AfterFunc(limit, app.RequestQuit)
@@ -173,6 +243,35 @@ func main() {
 			}
 		}
 		os.Exit(1)
+	}
+	if many != nil {
+		r, ok := many.Result()
+		if ok {
+			fmt.Printf("window: crowd of seed %d: %d people, %d ticks, state hash %016x\n", *seed, crowd.People, r.Tick, r.Hash)
+			n := max(drew.Frames, 1)
+			fmt.Printf("window: crowd drew %d frames of %d by %d: on average %d draws and %d instances each; GPU memory %d MiB\n",
+				drew.Frames, drew.OutputWidth, drew.OutputHeight, drew.Draws/n, drew.Instances/n, drew.Device.HeapUsage>>20)
+		}
+		fmt.Printf("window: sound: %+v\n", speaks.Stats())
+		if *ci && !ok {
+			fmt.Println("window-ci: FAIL: the scene did not end")
+			os.Exit(1)
+		}
+		return
+	}
+	if trip != nil {
+		r, ok := trip.Result()
+		if ok {
+			fmt.Printf("window: tour of seed %d: %d landmarks in %d ticks, state hash %016x\n", *seed, len(trip.Landmarks()), r.Tick, r.Hash)
+			n := max(drew.Frames, 1)
+			fmt.Printf("window: tour drew %d frames of %d by %d: on average %d draws and %d instances each; GPU memory %d MiB, %d MiB of it vertices and indices\n",
+				drew.Frames, drew.OutputWidth, drew.OutputHeight, drew.Draws/n, drew.Instances/n, drew.Device.HeapUsage>>20, drew.Device.Memory[gfx.MemMesh]>>20)
+		}
+		if *ci && !ok {
+			fmt.Println("window-ci: FAIL: the tour did not end")
+			os.Exit(1)
+		}
+		return
 	}
 	if *ci {
 		if !sc.report() {

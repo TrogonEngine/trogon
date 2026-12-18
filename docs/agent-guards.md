@@ -2,7 +2,7 @@
 
 1. The [Waterworks import test](https://github.com/TrogonEngine/waterworks/blob/main/arch_game_imports_test.go)
    rejects imports outside the allowlist in a `game/` package.
-2. The merge queue runs [guardcheck](../tools/guardcheck) to flag agent commits that change
+2. CI and the merge queue run [guardcheck](../tools/guardcheck) to reject agent commits that change
    `tools/`, CI configuration, lint allowlists or the architecture tests,
    unless the owner approves them.
 
@@ -14,11 +14,10 @@ OS sandbox with no network and access to the project only.
 
 ## The game/ import allowlist
 
-`waterworks/arch_game_imports_test.go`, beside the other architecture tests.
-Run it with:
+Run the architecture tests from the parent of the Waterworks checkout.
 
 ```sh
-cd waterworks && go test -run TestGame .
+GOWORK=off CGO_ENABLED=0 go -C waterworks test -run '^TestGameImport' .
 ```
 
 It parses every Go file under `game/`, including test files and files behind
@@ -56,11 +55,16 @@ make the change or approve it.
 
 ### Agent identity
 
-Every agent commits with its own identity. In each agent worktree, set:
+Every agent commits with its own identity. Set it in a shell dedicated to the
+agent so the owner's other worktrees keep their usual Git settings. Replace
+`7` with the agent's ID.
 
 ```sh
-git config user.email agent-<id>@waterworks.invalid
-git config user.name  "agent <id>"
+agent_id=7
+export GIT_AUTHOR_EMAIL="agent-${agent_id}@waterworks.invalid"
+export GIT_AUTHOR_NAME="agent ${agent_id}"
+export GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME"
 ```
 
 Also end each commit message with an `Agent-Id: <id>` trailer. A commit
@@ -72,8 +76,8 @@ as the agent's.
 
 ### The guard list
 
-`trogon/tools/guardcheck/guarded-paths.txt` is the only list, and it applies
-to every repository. It names:
+The [guard list](../tools/guardcheck/guarded-paths.txt) applies to every
+repository that runs the check. It covers the following paths.
 
 - `tools/`
 - `.github/` and other CI configuration
@@ -107,10 +111,46 @@ therefore does not pick up the owner's changes to `tools/`. Exit status: 0
 when everything passes, 1 when a change is refused, 2 when the check cannot
 run.
 
-## How the merge queue runs it
+## Where it runs
 
-For a local merge queue, run the check under the owner's account in a checkout outside every
-agent worktree. Merges go one at a time:
+### Check a pull request locally
+
+From the root of a module with a sibling `trogon` clone, build the checker
+from the SDK's current `origin/main`. Use a full clone so Git can inspect
+the entire range, including merge commits.
+
+```sh
+git fetch origin main
+git -C ../trogon fetch origin main
+tmp=$(mktemp -d)
+git -C ../trogon archive origin/main go.mod tools/guardcheck | tar -x -C "$tmp"
+GOWORK=off CGO_ENABLED=0 go -C "$tmp/tools/guardcheck" build -buildvcs=false -o "$tmp/guardcheck" .
+"$tmp/guardcheck" origin/main..HEAD
+```
+
+If a change needs approval, give the owner its commit hash and diff.
+The owner can review just that change with `git show <hash>`. An approval
+for one hash leaves later edits subject to the same review.
+
+### In CI
+
+The [SDK workflow](../.github/workflows/ci.yml) runs the `guard` job on public
+pull requests and pushes to `main`. The [guard action](../.github/actions/guard/guard.sh)
+builds guardcheck from trogon's `main` branch. It checks the commits a pull
+request proposes (`base..head`) or a push adds (`before..after`). A refused
+change fails the job until the owner approves it with a trailer or the agent
+takes it back.
+
+Waterworks runs the check in [its own CI](https://github.com/TrogonEngine/waterworks/blob/main/.github/workflows/ci.yml).
+Other modules need a revision of the [reusable workflow](../.github/workflows/module.yml)
+that includes the job. From the SDK root, run
+`python3 -B -m unittest discover -s .github/actions/guard` to test the script.
+
+### In a merge queue
+
+Where agent work enters `main` without a hosted pull request, the merge
+queue runs the same check under the owner's account, in a checkout outside
+every agent worktree. Merges go one at a time:
 
 1. Build guardcheck from the owner's `main` checkout of trogon, never from
    the branch under review:
