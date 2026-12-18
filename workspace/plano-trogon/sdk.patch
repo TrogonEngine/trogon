@@ -12,7 +12,7 @@
  		cmd := exec.Command("go", "list", "-m", "-f", "{{.Main}}", mod)
  		cmd.Stderr = os.Stderr
  		out, err := cmd.Output()
-@@ -141,34 +141,112 @@
+@@ -141,34 +141,113 @@
  	}
  	r := report{Host: runtime.GOOS + "/" + runtime.GOARCH, GoVersion: runtime.Version(), Passed: true}
  	if !*buildsOnly {
@@ -98,6 +98,7 @@
 +		r.tests("terrain sample reuse", "github.com/trogonengine/worlds", "TestWindowSharing", "TestPatchSeamsMatchAtEveryLevel", "TestPatchTrianglesTileTheSquare")
 +		r.tests("terrain request budgets", "github.com/trogonengine/worlds/terrain", "TestStreamRequests", "TestStreamOrder", "TestStreamCapacity", "TestStreamSharing", "TestGroundLoaded", "TestGroundsAfterRestore", "TestGroundsAreDeterministic", "TestIdleTickAllocates", "TestDrawingLeavesTheStateAlone")
 +		r.tests("terrain authoring", editorModule+"/studio", "TestTerrain", "TestTerrainOfTheGame")
++		r.tests("resident routes and gate changes", "github.com/trogonengine/worlds/life", "TestWalkCacheOwnership", "TestWalkCacheRewind", "TestRoadDetourAndRestore", "TestRoamingFallsBackWhenGoalCloses", "TestScheduleInterruptionAndMidnight", "TestOffscreenMovementAndDelivery")
 +		r.tests("interior passages", "github.com/trogonengine/worlds/life", "TestPassageRetry", "TestStreamedPassage", "TestInteriorProjectionAndCheckpoint", "TestInteriorIsolationAndRestart", "TestInteriorErrand")
 +		r.tests("edited world regeneration", "github.com/trogonengine/worlds", "TestWorldEdits", "TestWorldEditConflicts", "TestWorldEditValidation", "TestRoadEditRemovesSource")
 +		r.tests("edited prop residency", "github.com/trogonengine/worlds/terrain", "TestStreamedEdits", "TestProps")
@@ -132,7 +133,7 @@
  		if *arm64 {
  			const pkg = editorModule + "/map2d"
  			names := append(slices.Clone(polygons), "TestBodyReplay")
-@@ -181,9 +259,12 @@
+@@ -181,9 +260,12 @@
  		r.tests("project startup scene", editorModule+"/cmd/editor", "TestProjectFirstScene")
  		r.tests("rigid body inspector", editorModule+"/studio", "TestBodyInspector", "TestCrateExample", "TestBodyColliderConstraints")
  		r.tests("facial animation", editorModule+"/studio", "TestFaceSpeech", "TestFaceExpression", "TestFaceGazeBlink")
@@ -147,7 +148,7 @@
  		r.tests("motion import", editorModule+"/character", "TestImportClip", "TestClipStepAndGLB", "TestClipRefused")
  		r.tests("character preview", editorModule+"/studio", "TestClipPicker", "TestMeshTexture", "TestMeshTextureSampler", "TestMeshTextureLimits")
  		r.tests("multiplayer consumer", sdkModule+"/examples/multiplayer", "TestReplayAfterReconnect")
-@@ -195,7 +276,7 @@
+@@ -195,7 +277,7 @@
  			r.tests(label, sdkModule+"/examples/multiplayer", "TestUDPProcesses")
  		}
  		if *atspi {
@@ -4078,7 +4079,7 @@
 +	github.com/trogonengine/render v0.1.0-alpha.8.0.20261218171901-c2f0880fbbf2
  	github.com/trogonengine/text v0.1.0-alpha.7
 -	github.com/trogonengine/worlds v0.1.0-alpha.4.0.20261216125137-47b68a40aec8
-+	github.com/trogonengine/worlds v0.1.0-alpha.5.0.20261218140606-557fffd0fbd5
++	github.com/trogonengine/worlds v0.1.0-alpha.5.0.20261218183840-012c094a93df
 +	golang.org/x/image v0.45.0
  	golang.org/x/sys v0.47.0
  )
@@ -4203,8 +4204,8 @@
 +github.com/trogonengine/ui v0.0.0-20261217074126-28d173433c3e/go.mod h1:lpCsMXV2w+Hp9NDb1Wfhl3tTXRwuMYrv7dhmLW6OhgI=
 +github.com/trogonengine/ui/style v0.0.0-20261217074126-28d173433c3e h1:3PQEIl6IptfUtheS7J3QnsbS9LyIsvOnPMDQCahgErY=
 +github.com/trogonengine/ui/style v0.0.0-20261217074126-28d173433c3e/go.mod h1:Y0ue5lzP9bgqUcEvoUmNkAx6lVu8QDb2H1xopCExMTE=
-+github.com/trogonengine/worlds v0.1.0-alpha.5.0.20261218140606-557fffd0fbd5 h1:xD/4j4juCTUeyzhObrTaxVcAFdgxE4GJXAi7Gf4K/kM=
-+github.com/trogonengine/worlds v0.1.0-alpha.5.0.20261218140606-557fffd0fbd5/go.mod h1:ai9Ody3cLd1PO/xVRi2UOeBLcZfEV6UcLnz/lzWRdfs=
++github.com/trogonengine/worlds v0.1.0-alpha.5.0.20261218183840-012c094a93df h1:z6UtFavpMkzxKQBMFs+HsCBNu7kyngmZvoOxh/OFR3o=
++github.com/trogonengine/worlds v0.1.0-alpha.5.0.20261218183840-012c094a93df/go.mod h1:ai9Ody3cLd1PO/xVRi2UOeBLcZfEV6UcLnz/lzWRdfs=
  golang.org/x/image v0.45.0 h1:FMb1nTbH5H9vF55SriQHgFw5GnNL9Jg6L25BwXKzhB0=
  golang.org/x/image v0.45.0/go.mod h1:n62x/7RqlwXDvGsSU4u6IUTUf6KghUZ9Bt7cG/T9Fx4=
 +golang.org/x/mod v0.38.0 h1:MECBjubtXD7yj4HrhIUcywNaGeNVUdfVnxmPajOk4yk=

@@ -8423,7 +8423,7 @@
  		mutate(in)
 --- /dev/null
 +++ b/worlds/life/PERFORMANCE.md
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,65 @@
 +# Persistent object performance
 +
 +Measured on Linux amd64 with an Intel Core i7-12700 and Go 1.27.1. Times are medians of three runs with one Go execution thread. These are headless simulation benchmarks. They exclude drawing, GPU uploads, asset loading and disk I/O. They measure this engine against its own earlier implementation.
@@ -8481,6 +8481,14 @@
 +```
 +
 +The benchmark source is in [scale_test.go](scale_test.go). The command measures the current checkout. Use the same settings for future comparisons. Startup and warm-up are outside the timed loops except for the explicit campaign construction benchmark.
++
++## Shared resident paths
++
++A town keeps up to 128 recent internal walks. Paths with capacity above 256 cells bypass the cache. The retained cell arrays account for at most 256 KiB per active town, plus map and key storage. Residents and snapshots can still hold their own live route suffixes. The first path lookup creates the cache. Item-only campaigns never need it.
++
++The key includes the starting and destination cells and any roaming home and radius. A road closure, reopening, checkpoint rewind or campaign restore discards previous results, including unreachable paths. Public Route calls always return independent slices.
++
++The Pineford benchmarks exercise one day of shared work shifts and one minute of independent roaming for 100 and 1,000 residents. Run them in the integrated village workspace with `go test -tags nullbackend -run '^$' -bench 'Benchmark(Day|RoamingMinute)' -benchtime=5x -benchmem`. These measure simulation work only. They exclude rendering and world loading.
 --- /dev/null
 +++ b/worlds/life/README.md
 @@ -0,0 +1,204 @@
@@ -8690,7 +8698,7 @@
 +Run `go test ./...` in the worlds module. The tests cover the 16 option combinations, independent worlds, movement, offscreen travel, detours, roaming limits, station handoffs, regional alerts, moving objectives, pickup permissions, disk reload, interior isolation, cross-space quests, flight at different tick rates, physics contacts, entity streaming and checkpoint rewind.
 --- /dev/null
 +++ b/worlds/life/checkpoint.go
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,119 @@
 +package life
 +
 +import "slices"
@@ -8798,6 +8806,7 @@
 +		next := d.copyActors()
 +		next.Objects = t.data.Objects
 +		t.data = next
++		t.walks = nil
 +		t.region, t.indoorRegion = region, indoor
 +		// The world store is restored from the same boundary. Validate
 +		// its roots on the next tick and resume precisely the saved queue.
@@ -10897,7 +10906,7 @@
 +}
 --- /dev/null
 +++ b/worlds/life/life.go
-@@ -0,0 +1,567 @@
+@@ -0,0 +1,569 @@
 +// Package life adds opt-in routines, roaming, local errands and persistent
 +// item instances to a generated road network. Use NewPlugin with the
 +// engine scheduler, or drive a standalone Town with Step and Advance.
@@ -10995,6 +11004,7 @@
 +	projection *projection
 +	itemsDirty bool
 +	objects    objectIndex
++	walks      *walkCache
 +}
 +
 +// New binds a generated network, or nil when all features are off.
@@ -11463,6 +11473,7 @@
 +		next.objectHash()
 +	}
 +	t.data, t.objects = next.data, next.objects
++	t.walks = nil
 +	return nil
 +}
 --- /dev/null
@@ -12743,7 +12754,7 @@
 +}
 --- /dev/null
 +++ b/worlds/life/roads.go
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,114 @@
 +package life
 +
 +import (
@@ -12788,6 +12799,7 @@
 +			t.data.Closed = nil
 +		}
 +	}
++	t.walks = nil
 +	for i := range t.data.People {
 +		p := &t.data.People[i]
 +		p.route, p.stuck = nil, false
@@ -12825,15 +12837,10 @@
 +
 +func (t *Town) walkPath(p *person, dest procedural.Cell, free bool) []procedural.Cell {
 +	if !free || p.RoamRadius == 0 {
-+		return t.Route(p.At, dest)
++		return t.residentPath(p.At, dest)
 +	}
 +	home, _ := t.net.Landmark(p.Home)
-+	if !inRange(home.Cell, dest, p.RoamRadius) {
-+		return nil
-+	}
-+	return t.net.RouteAvoiding(p.At, dest, func(c procedural.Cell) bool {
-+		return !inRange(home.Cell, c, p.RoamRadius) || t.RoadBlocked(c)
-+	})
++	return t.pathFor(walkKey{from: p.At, to: dest, home: home.Cell, radius: p.RoamRadius})
 +}
 +
 +// A shift or emergency can end outside the roaming radius. Follow the
@@ -12844,7 +12851,7 @@
 +		return seconds
 +	}
 +	if len(p.route) == 0 {
-+		path := t.Route(p.At, home.Cell)
++		path := t.residentPath(p.At, home.Cell)
 +		if len(path) < 2 {
 +			p.stuck = true
 +			return 0
@@ -13360,7 +13367,7 @@
 +			continue
 +		}
 +		if roadsChanged && b.Until != 0 {
-+			path := t.Route(p.At, b.Slot)
++			path := t.residentPath(p.At, b.Slot)
 +			if t.RoadBlocked(b.Slot) || len(path) == 0 {
 +				*b = Booking{Station: id, Since: now}
 +			} else if p.At != b.Slot {
@@ -13385,7 +13392,7 @@
 +			if used[c] || t.RoadBlocked(c) {
 +				continue
 +			}
-+			path := t.Route(p.At, c)
++			path := t.residentPath(p.At, c)
 +			if len(path) > 0 && (best == nil || len(path) < len(best)) {
 +				best = path
 +			}
@@ -13423,7 +13430,7 @@
 +				// Leave the previous user's spot clear between turns.
 +				home, _ := t.net.Landmark(p.Home)
 +				if p.At != home.Cell && len(p.route) == 0 && !p.stuck {
-+					path := t.Route(p.At, home.Cell)
++					path := t.residentPath(p.At, home.Cell)
 +					if len(path) > 1 {
 +						p.route = path[1:]
 +					} else {
@@ -13474,7 +13481,7 @@
 +		if used[b.Slot] || !slices.Contains(s.Slots, b.Slot) || t.RoadBlocked(b.Slot) || b.Until <= now {
 +			return errors.New("life: invalid station claim")
 +		}
-+		path := t.Route(p.At, b.Slot)
++		path := t.residentPath(p.At, b.Slot)
 +		if len(path) == 0 {
 +			return errors.New("life: unreachable station")
 +		}
@@ -13677,6 +13684,171 @@
 +	}
 +	if !actor(t, w, "B").UsingStation() {
 +		t.Fatal("missed handoff")
++	}
++}
+--- /dev/null
++++ b/worlds/life/walks.go
+@@ -0,0 +1,59 @@
++package life
++
++import "github.com/trogonengine/procedural"
++
++// Walks within a town reuse the same immutable paths. Callers only consume
++// suffixes. Keep Town.Route independent so public callers can edit its result.
++// Only the simulation goroutine owns this cache. It is absent in idle towns.
++type walkKey struct {
++	from, to procedural.Cell
++	home     procedural.Cell
++	radius   uint16
++}
++
++const (
++	maxWalks     = 128
++	maxWalkCells = 256
++)
++
++type walkCache struct {
++	paths map[walkKey][]procedural.Cell
++	order [maxWalks]walkKey
++	next  int
++}
++
++func (t *Town) residentPath(from, to procedural.Cell) []procedural.Cell {
++	return t.pathFor(walkKey{from: from, to: to})
++}
++
++func (t *Town) pathFor(k walkKey) []procedural.Cell {
++	if t.walks != nil {
++		if path, ok := t.walks.paths[k]; ok {
++			return path
++		}
++	}
++	var path []procedural.Cell
++	if k.radius == 0 {
++		path = t.Route(k.from, k.to)
++	} else if inRange(k.home, k.to, k.radius) {
++		path = t.net.RouteAvoiding(k.from, k.to, func(c procedural.Cell) bool {
++			return !inRange(k.home, c, k.radius) || t.RoadBlocked(c)
++		})
++	}
++	// Do not retain oversized backing arrays. A nil entry caches an
++	// unreachable goal until the next gate change, restore or eviction.
++	if cap(path) > maxWalkCells {
++		return path
++	}
++	if t.walks == nil {
++		t.walks = &walkCache{paths: make(map[walkKey][]procedural.Cell)}
++	}
++	w := t.walks
++	if len(w.paths) == len(w.order) {
++		delete(w.paths, w.order[w.next])
++	}
++	w.order[w.next] = k
++	w.next = (w.next + 1) % len(w.order)
++	w.paths[k] = path
++	return path
++}
+--- /dev/null
++++ b/worlds/life/walks_test.go
+@@ -0,0 +1,100 @@
++package life
++
++import (
++	"slices"
++	"testing"
++
++	"github.com/trogonengine/procedural"
++	"github.com/trogonengine/worlds"
++)
++
++func walkTown(t *testing.T) *Town {
++	t.Helper()
++	terrain, err := worlds.New(worlds.DefaultConfig())
++	if err != nil {
++		t.Fatal(err)
++	}
++	roads, err := terrain.Roads(worlds.DefaultRoadConfig())
++	if err != nil {
++		t.Fatal(err)
++	}
++	n, err := roads.Generate(t.Context(), 42, 1)
++	if err != nil {
++		t.Fatal(err)
++	}
++	town, err := New(n, Options{Roaming: true}, []Resident{{ID: "A", Home: "hub"}})
++	if err != nil {
++		t.Fatal(err)
++	}
++	return town
++}
++
++func TestWalkCacheOwnership(t *testing.T) {
++	town := walkTown(t)
++	a, b := town.net.Landmarks[0].Cell, town.net.Landmarks[1].Cell
++	if town.walks != nil {
++		t.Fatal("allocated before first walk")
++	}
++	path := town.residentPath(a, b)
++	if len(path) < 3 {
++		t.Fatal("short test route")
++	}
++	if n := testing.AllocsPerRun(100, func() { town.residentPath(a, b) }); n != 0 {
++		t.Fatal("repeated walk allocated", n)
++	}
++	public := town.Route(a, b)
++	public[0] = b
++	if path[0] != a {
++		t.Fatal("public route mutated the cache")
++	}
++	if restricted := town.pathFor(walkKey{from: a, to: b, home: a, radius: 1}); len(restricted) > 0 {
++		t.Fatal("unrestricted path escaped radius")
++	}
++	for i := range maxWalks * 2 {
++		town.residentPath(a, procedural.Cell{X: int32(i), Z: town.net.Region.MaxZ + 1})
++	}
++	if len(town.walks.paths) != maxWalks || !slices.Equal(path, town.residentPath(a, b)) {
++		t.Fatal("eviction changed a live walk or failed to bound entries")
++	}
++}
++
++func TestWalkCacheRewind(t *testing.T) {
++	town := walkTown(t)
++	a, b := town.net.Landmarks[0].Cell, town.net.Landmarks[1].Cell
++	open, err := town.Save()
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(town.residentPath(a, b)) == 0 {
++		t.Fatal("no road")
++	}
++	if err = town.SetRoadBlocked(b, true); err != nil {
++		t.Fatal(err)
++	}
++	if town.residentPath(a, b) != nil {
++		t.Fatal("ignored closure")
++	}
++	town.projection = &projection{}
++	rewind, err := town.checkpoint()
++	if err != nil {
++		t.Fatal(err)
++	}
++	if err = town.Restore(open); err != nil {
++		t.Fatal(err)
++	}
++	if len(town.residentPath(a, b)) == 0 {
++		t.Fatal("blocked path survived load")
++	}
++	if err = rewind(); err != nil {
++		t.Fatal(err)
++	}
++	if town.residentPath(a, b) != nil {
++		t.Fatal("open path survived checkpoint rewind")
++	}
++	if err = town.SetRoadBlocked(b, false); err != nil {
++		t.Fatal(err)
++	}
++	if len(town.residentPath(a, b)) == 0 {
++		t.Fatal("could not reopen")
 +	}
 +}
 --- a/worlds/roads.go

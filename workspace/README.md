@@ -3,7 +3,7 @@
 This branch packages the tested engine, Studio, SDK and Waterworks selection. Use Python 3.11+, Git, Bash 5.1+ and Go 1.27.1 on Linux. The preview uses procfs and util-linux for worker budgets. Studio needs a display and graphics driver.
 
 ```sh
-git clone --depth 1 --branch workspace/live-routes https://github.com/TrogonEngine/trogon.git
+git clone --depth 1 --branch workspace/pineford https://github.com/TrogonEngine/trogon.git
 cd trogon/workspace
 ```
 
@@ -17,6 +17,10 @@ python3 -B checkout.py
 ## Headless MCP
 
 From `trogon/workspace`, use `bash integrated/trogon/tools/agent-lite.sh` as an MCP server command. Add `1` to enable software thumbnails on demand at most once per second. The simulation advances independently. See the client configuration after checkout in `integrated/trogon/docs/agent-lite.md`. Run `python3 -B plano-trogon/agent_check.py` to exercise both launch modes. The original [Linux host measurements](output/integration/AgentLite/README.md) use a small test world.
+
+## Pineford
+
+After checkout, run `cd village`. Use `go run ./cmd/studio` to choose the campaign settings, then `go run . -project .` to play. The simulation options start off. For a headless MCP session with all four enabled and a map on request up to once per second, use `go run -tags nullbackend . -all -agent-fps 1`. Omit the FPS flag for text only. See [Pineford](village/README.md) for schedules, persistent items, letters, controls and Linux builds.
 
 ## Interactive preview
 

@@ -1,0 +1,25 @@
+[
+  {"id":"NIA","shifts":[
+    {"at":"00:00","activity":"rest","place":"home"},
+    {"at":"08:00","activity":"post","place":"landmark/0"},
+    {"at":"12:00","activity":"lunch","place":"landmark/1"},
+    {"at":"13:00","activity":"post","place":"landmark/0"},
+    {"at":"16:00","activity":"break"},
+    {"at":"18:00","activity":"rest","place":"home"}
+  ]},
+  {"id":"TOM","shifts":[
+    {"at":"07:30","activity":"mill","place":"landmark/1"},
+    {"at":"12:30","activity":"break"},
+    {"at":"16:30","activity":"rest","place":"home"}
+  ]},
+  {"id":"SOL","roam_places":["hub","landmark/1","landmark/2"],"rest_seconds":12,"shifts":[
+    {"at":"09:00","activity":"work","place":"hub"},
+    {"at":"14:00","activity":"break"},
+    {"at":"19:00","activity":"rest","place":"home"}
+  ]},
+  {"id":"INA","roam_radius":40,"shifts":[
+    {"at":"06:00","activity":"work","place":"landmark/2"},
+    {"at":"14:00","activity":"break"},
+    {"at":"20:00","activity":"rest","place":"home"}
+  ]}
+]

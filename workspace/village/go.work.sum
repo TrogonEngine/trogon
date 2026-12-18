@@ -1,0 +1,5 @@
+github.com/trogonengine/core v0.1.0-alpha.1/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
+github.com/trogonengine/core v0.1.0-alpha.4.0.20261216131011-13a8b1a1b047/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
+github.com/trogonengine/gpu v0.0.0-20261215162608-d78f9b6ef522/go.mod h1:Pj7Dexy9I09aw+ruQSqXGadHXYmcgwVZCW+gNdPo0PE=
+github.com/trogonengine/render v0.1.0-alpha.1/go.mod h1:XX4tM7oIYFWNknHIioXyllynAoFRHPptva8qp7XBX+4=
+github.com/trogonengine/worlds v0.1.0-alpha.5/go.mod h1:hCpL/5mUXtHwDBfPhA0w5CBYgMuSOhSuuLWGLP3hFt8=
