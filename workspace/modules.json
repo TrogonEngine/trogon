@@ -152,7 +152,7 @@
   {
     "repository": "editor",
     "branch": "integration/live-routes",
-    "commit": "247d3eb8f5b57330145176edee66670c39deb37f",
+    "commit": "12502203bde9c5e0d825eae8a6491bc8fc7340f4",
     "path": "editor-src",
     "exclude": [],
     "modes": {}
@@ -160,7 +160,7 @@
   {
     "repository": "trogon",
     "branch": "feat/agent-lite",
-    "commit": "017d4c2cba0fccdaea6e3b2ceb2a93ded6ec270b",
+    "commit": "1807bea73ec1223f0219837f2600d28d670c40b1",
     "path": "trogon",
     "exclude": [],
     "modes": {}

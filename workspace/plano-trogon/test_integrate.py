@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import integrate
 import inventory
+import refresh
 import validate
 
 
@@ -26,6 +27,22 @@ class IntegrationTest(unittest.TestCase):
             data["workspace"][name] = inventory.describe(root / name, "workspace")["sha256"]
         self.signature = inventory.digest(data)
         (root / "selection.json").write_text(json.dumps(dict(data, sha256=self.signature)))
+
+    def test_studio_example_replay(self):
+        source = self.root / "modified"
+        target = self.root / "replay"
+        for base in (source, target):
+            (base / "editor-src").mkdir(parents=True)
+        data = b"\x89PNG\r\n\x1a\n\x00\xff"
+        image = Path("editor-src/expedition preview.png")
+        code = Path("editor-src/main.go")
+        (source / image).write_bytes(data)
+        (source / code).write_text("package main\n")
+        delta = self.root / "studio.patch"
+        delta.write_text("".join(refresh.delta(target, source, ["editor-src"])))
+        integrate.apply_delta(target, delta)
+        self.assertEqual((target / image).read_bytes(), data)
+        self.assertEqual((target / code).read_bytes(), (source / code).read_bytes())
 
     def test_drift(self):
         self.assertEqual(integrate.verify(self.root, self.info), self.signature)

@@ -1,6 +1,5 @@
 github.com/trogonengine/core v0.1.0-alpha.2.0.20261216015418-32c0a5715f66/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
 github.com/trogonengine/core v0.1.0-alpha.4.0.20261216131011-13a8b1a1b047/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
 github.com/trogonengine/gpu v0.0.0-20261215162608-d78f9b6ef522/go.mod h1:Pj7Dexy9I09aw+ruQSqXGadHXYmcgwVZCW+gNdPo0PE=
-github.com/trogonengine/platform v0.56.1-0.20261216072023-18a14da51519/go.mod h1:/sy+o2XnezusJ5whgIGhaW+6FJmDUlNoFjbuXRhRglo=
 golang.org/x/sync v0.22.0/go.mod h1:9xrNwdLfx4jkKbNva9FpL6vEN7evnE43NNNJQ2LF3+0=
 golang.org/x/tools v0.48.0/go.mod h1:08xX0orndb/F7jJxGDicx061tyd5pcMto75YMAXr6lk=

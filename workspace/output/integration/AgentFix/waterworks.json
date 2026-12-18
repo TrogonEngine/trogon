@@ -1,5 +1,5 @@
 {
-  "selection": "36e1a2a1fcc527dad8262292bb69ae75d0dec7bbb8a6396b321d972a2c9f6ad8",
+  "selection": "1272654a987e7522a668dd33f50507071ebee11b3bc51208f29ec8a28b70b48e",
   "cases": 17,
   "mutations": 18,
   "timeout_seconds": 600,
@@ -78,7 +78,7 @@
     "compare.json": "deea640bb20897ca60a9cf99f6f5556ff702923d6dc225c121fd0edcae5536f6",
     "patrol.json": "22c7cce18c1117d420dab0d2c877c06b0d595568a40ca7a28151861d0fc77303",
     "mutations.json": "2b552abae91b4feec80231c86e96d02110c3d2472265deab43799e95976b1db7",
-    "selection.json": "39cb512b0c03baeaa827c7236cc0b03ed15dab5ec4b9427b4feb17c0641a0912"
+    "selection.json": "f3c396281a501fe35840099181fca1eddd253ffbafd77b5392fd93d73af5a9f4"
   },
   "reproduced": true
 }

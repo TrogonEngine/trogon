@@ -1,9 +1,15 @@
-Verified 5e782d6d06e08c6fa28bafd7731a655c70e04417b57f199455a2e7a1313170aa
-36e1a2a1fcc527dad8262292bb69ae75d0dec7bbb8a6396b321d972a2c9f6ad8
+Verified 26aecad61a4b040b3c1bfddf9f02c54951d259be1f407177bea6b921c8020710
+1272654a987e7522a668dd33f50507071ebee11b3bc51208f29ec8a28b70b48e
 Passed 0 FPS, 121 ticks, scene description, capture policy and shutdown
 Passed 1 FPS, 121 ticks, scene description, capture policy and shutdown
-Verified 5e782d6d06e08c6fa28bafd7731a655c70e04417b57f199455a2e7a1313170aa
-36e1a2a1fcc527dad8262292bb69ae75d0dec7bbb8a6396b321d972a2c9f6ad8
+--- PASS: TestAccessCanvasTree (2.38s)
+    --- PASS: TestAccessCanvasTree/false (1.03s)
+    --- PASS: TestAccessCanvasTree/true (1.35s)
+--- PASS: TestCompactToolbarNames (1.15s)
+--- PASS: TestDesignerAccessibility (1.07s)
+--- PASS: TestDesignerAccessibilityPrivacy (1.12s)
+Verified 26aecad61a4b040b3c1bfddf9f02c54951d259be1f407177bea6b921c8020710
+1272654a987e7522a668dd33f50507071ebee11b3bc51208f29ec8a28b70b48e
 ok  	github.com/trogonengine/agents/agentapi	32.146s
 ok  	github.com/trogonengine/agents/cmd/mcp-bridge	0.100s
 ok  	github.com/trogonengine/agents/graphedit	0.633s

@@ -208,7 +208,7 @@ func main() {
 		r.tests("pose timeline", editorModule+"/studio", "TestPoseEditor", "TestPoseTimeline", "TestPoseActions")
 		r.tests("transparent meshes", editorModule+"/studio", "TestMeshBlend", "TestMeshBlendCrossing", "TestMeshBlendLimit")
 		r.tests("Studio assistive actions", editorModule+"/studio", "TestAssistReturnFocus", "TestAssistNestedFocus", "TestAssistBlockedSave", "TestAssistSwitchProject", "TestAssistTextPrivacy", "TestAccessibilityActions", "TestAccessibilityActionsModal", "TestAccessibilityActionsCancel")
-		r.tests("screen designer accessibility", editorModule+"/studio", "TestDesignerAccessibility", "TestDesignerAccessibilityPrivacy", "TestAccessSceneTree", "TestAccessCanvasTree", "TestAccessCanvasDesignerMove", "TestAccessTreeScopes")
+		r.tests("screen designer accessibility", editorModule+"/studio", "TestDesignerAccessibility", "TestDesignerAccessibilityPrivacy", "TestAccessSceneTree", "TestAccessCanvasTree", "TestCompactToolbarNames", "TestAccessCanvasDesignerMove", "TestAccessTreeScopes")
 		r.tests("scene leaf deletion", editorModule+"/document", "TestDeleteLeaf")
 		r.tests("accessible actions", editorModule+"/studio", "TestAccessibilityActions", "TestAccessibilityActionsModal", "TestAccessibilityActionsCancel")
 		r.tests("finite terrain decks", "github.com/trogonengine/physics", "TestGroundDecks", "TestGroundDeckBody", "TestGroundDeckHash")

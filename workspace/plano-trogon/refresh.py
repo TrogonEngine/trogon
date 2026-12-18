@@ -3,6 +3,7 @@ import argparse
 from difflib import unified_diff
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 
 import integrate
@@ -19,6 +20,17 @@ def delta(base, source, names):
             a = old.read_bytes() if old.is_file() else b""
             b = new.read_bytes() if new.is_file() else b""
             if a == b:
+                continue
+            if path.parts[0] == "editor-src" and path.suffix == ".png" and not old.exists() and b:
+                # Studio ships PNGs alongside its example screens. Git's
+                # literal binary format preserves the bytes for offline replay.
+                result = subprocess.run(["git", "diff", "--no-index", "--binary", "--no-ext-diff",
+                                         "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/",
+                                         "--", "/dev/null", str(path)],
+                                        cwd=source, capture_output=True)
+                if result.returncode != 1 or b"GIT binary patch" not in result.stdout:
+                    raise ValueError(f"could not encode Studio image: {path}")
+                yield result.stdout.decode()
                 continue
             if any(data and (not data.endswith(b"\n") or b"\0" in data) for data in (a, b)):
                 raise ValueError(f"cannot export non-text change: {path}")

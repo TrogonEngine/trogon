@@ -51,6 +51,16 @@ def verify(out, info):
     return signature
 
 
+def apply_delta(out, patch):
+    if patch.name == "studio.patch":
+        # The Studio patch includes literal binary diffs for sample images.
+        subprocess.run(["git", "apply", "--no-index", "--whitespace=nowarn",
+                        str(patch.resolve())], cwd=out, check=True)
+        return
+    subprocess.run(["patch", "--batch", "--forward", "--fuzz=0", "-s", "-p1", "-i",
+                    str(patch.resolve())], cwd=out, check=True)
+
+
 def combine(out, data, patches=None):
     """Promote selected dependency sources to local modules before applying the delta."""
     expected = dict(data["graph"]["modules"])
@@ -79,8 +89,7 @@ def combine(out, data, patches=None):
     if patches is None:
         patches = PATCHES
     for patch in patches:
-        subprocess.run(["patch", "--batch", "--forward", "--fuzz=0", "-s", "-p1", "-i",
-                        str(patch.resolve())], cwd=out, check=True)
+        apply_delta(out, patch)
     graph = inventory.resolve(out, ".", True)
     if not patches:
         # The original Agents pin reaches Game UI through its older renderer.
