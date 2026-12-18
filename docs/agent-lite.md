@@ -1,8 +1,8 @@
 # A headless agent on a small budget
 
-Use the integrated Go workspace with the matching Agents and Render modules. The standard SDK dependency pins predate these changes. The launcher needs Bash 5.1+, a Unix socket, a short temporary path and Go 1.27. It speaks MCP over standard input and output. Use it as an MCP server command. It waits for a client and opens no window.
+This SDK revision pins the matching Agents and Render modules. You can run it from a standalone checkout or the integrated Go workspace. The launcher needs Bash 5.1+, a Unix socket, a short temporary path and Go 1.27. It speaks MCP over standard input and output. Use it as an MCP server command. It waits for a client and opens no window.
 
-From the workspace containing this SDK, pass the absolute path of `trogon/tools/agent-lite.sh` to Bash. A client configuration for one on-demand image per second can look like this.
+Pass the absolute path of `tools/agent-lite.sh` inside the SDK checkout to Bash. Set `GOWORK=off` for a standalone checkout. A client configuration for one on-demand image per second can look like this.
 
 ```json
 {
