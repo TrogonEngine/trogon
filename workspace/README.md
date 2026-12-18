@@ -44,3 +44,33 @@ CGO_ENABLED=0 go run ./check -matrix
 The previous [live routes report](output/integration/LiveRoutes/matrix.json) includes the optional Linux accessibility check. The [preview report](output/integration/LiveRoutes/limits.json) records replacement, crash recovery and independent budget changes. The [engineering plan](plano-trogon/PLANO.md) and [progress notes](plano-trogon/PROGRESS.md) cover a longer development history. Earlier local logs, build caches and packaged binaries are outside this checkout.
 
 The original worktrees have [separate branch snapshots](work-branches.json). Their Go workspace files, example captures and checks are in [original](original). Use the pinned integration for combined testing. [Canopy Flight](https://github.com/TrogonEngine/canopy-flight/tree/dd336f33fe553bfd9f17ce1fb8df1699101efe04) uses the original local renderer and platform branches.
+
+## Verify the standalone SDK and the exported modules
+
+Run these commands from `trogon/workspace`. If you have a previous export, keep it in a separate directory. Checkout verifies existing files and refuses to overwrite local edits or mix selections.
+
+```sh
+reports=$(mktemp -d)
+python3 -B plano-trogon/sdk_pins.py "$reports/pins"
+python3 -B plano-trogon/sdk_pins.py "$reports/pins" --verify
+```
+
+The first command copies the standalone SDK into a temporary directory, sets `GOWORK=off` and starts with empty Go module and build caches. It needs access to the public Go modules. It checks every required version against the resolved graph and every Trogon version against the release matrix. Replacements, changed files and a second tidy that needs the network fail the check. The second command checks the recorded source and log hashes offline.
+
+The module suites use the exported source and an already populated Go module cache. Run both variants even if one fails. The final command returns a nonzero status for stale, incomplete or failed evidence. Inspect each module’s test log for skipped platform and device tests.
+
+```sh
+python3 -B checkout.py
+for mode in combined standalone; do
+    python3 -B plano-trogon/validate.py "$mode" "$reports/$mode" || echo "$mode failed" >&2
+done
+python3 -B plano-trogon/evidence.py "$reports"
+```
+
+To retrace the original Platform edits without switching branches, use a full local Platform clone containing the [original snapshot](work-branches.json) and its history. The Go module cache must contain the original Platform dependency. The audit compares the snapshot parent, paths, modes and contents with the frozen inventory. It fails for missing, duplicate or unexplained changes.
+
+```sh
+python3 -B plano-trogon/disposition.py --platform-repo /path/to/platform \
+    --platform-snapshot dc91ab0726e7254b1bab359df9faed1dde85add1 \
+    --out "$reports/changes.json"
+```

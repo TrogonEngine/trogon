@@ -16,6 +16,9 @@ def inspect(folder, mode, signature, full=False):
         raise ValueError("report is for a different validation runner")
     if report["mode"] != mode or report["full"] != full or report["tags"] != []:
         raise ValueError("wrong validation configuration")
+    expected_work = "go.work" if mode == "combined" else "off"
+    if report["environment"]["GOWORK"] != expected_work:
+        raise ValueError(f"{mode}: expected GOWORK={expected_work}")
     expected = validate.members(mode)
     names = [g["module"] for g in report["groups"]]
     if names != list(expected):
@@ -25,8 +28,9 @@ def inspect(folder, mode, signature, full=False):
         module = group["module"]
         prefix = module.replace("/", "-") + "-"
         required = {prefix + label: ["go", *args] for label, args in validate.commands(mode, full).items()}
-        if [s["name"] for s in group["steps"]] != list(required):
-            raise ValueError(f"{module}: incomplete or duplicate steps, expected {list(required)}, got {[s['name'] for s in group['steps']]}")
+        actual = [s["name"] for s in group["steps"]]
+        if actual != list(required):
+            raise ValueError(f"{module}: incomplete or duplicate steps, expected {list(required)}, got {actual}")
         results[module] = checks = {}
         for step in group["steps"]:
             label = step["name"]
@@ -37,7 +41,7 @@ def inspect(folder, mode, signature, full=False):
                 raise ValueError(f"{label}: missing log")
             if step.get("sha256") != modules.digest(log):
                 raise ValueError(f"{label}: log differs from recorded SHA-256")
-            check = {"passed": step["passed"] and step["code"] == 0, "seconds": step["seconds"]}
+            check = {"passed": step["passed"] is True and step["code"] == 0, "seconds": step["seconds"]}
             if label.endswith("-test"):
                 observed = validate.events(log)
                 if any(step[key] != value for key, value in observed.items()):
@@ -49,7 +53,7 @@ def inspect(folder, mode, signature, full=False):
         if "drift" in group:
             checks[prefix+"drift"] = {"passed": False, "reason": group["drift"]}
     failed = [name for checks in results.values() for name, item in checks.items() if not item["passed"]]
-    return dict(passed=report["passed"] and not failed, failed=failed, results=results)
+    return dict(passed=report["passed"] is True and not failed, failed=failed, results=results)
 
 
 def audit(root, signature, full=False):
@@ -75,14 +79,17 @@ if __name__ == "__main__":
     parser.add_argument("--full", action="store_true")
     parser.add_argument("--packaged", action="store_true", help="audit packaged reports using a modules.py stage as --source")
     args = parser.parse_args()
-    if args.packaged:
-        modules.verify(args.source.resolve())
-        signature = modules.digest(args.source/"source.json")
-        result = inspect(args.reports, "packaged", signature, args.full)
-        result["selection"] = signature
-    else:
-        manifest = integrate.ROOT / "output/integration/E02/air.json"
-        signature = integrate.verify(args.source.resolve(), json.loads(manifest.read_text()))
-        result = audit(args.reports, signature, args.full)
+    try:
+        if args.packaged:
+            modules.verify(args.source.resolve())
+            signature = modules.digest(args.source/"source.json")
+            result = inspect(args.reports, "packaged", signature, args.full)
+            result["selection"] = signature
+        else:
+            manifest = integrate.ROOT / "output/integration/E02/air.json"
+            signature = integrate.verify(args.source.resolve(), json.loads(manifest.read_text()))
+            result = audit(args.reports, signature, args.full)
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        result = {"passed": False, "status": "invalid", "error": str(exc)}
     print(json.dumps(result, indent=2, sort_keys=True))
     raise SystemExit(0 if result["passed"] else 1)

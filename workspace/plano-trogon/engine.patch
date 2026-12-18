@@ -5457,17 +5457,250 @@
  		return Seam{}, fmt.Errorf("invalid navigation seam %v to %v", exit, entry)
  	}
  	return Seam{from, to, exit, entry, l}, nil
+--- /dev/null
++++ b/physics/GETTING_STARTED.md
+@@ -0,0 +1,119 @@
++# Trogon Physics
++
++Collision queries, characters and rigid bodies in 3D, plus a separate 2D library. Other modules use it through the [physics contract](https://github.com/TrogonEngine/core/tree/main/contracts/physics) in Core.
++
++[Documentation](https://trogonengine.github.io/docs/physics/) · [All modules](https://trogonengine.github.io/docs/#modules) · [Changelog](CHANGELOG.md)
++
++## Install
++
++```sh
++go get github.com/trogonengine/physics@latest
++```
++
++Needs Go 1.27 or later.
++
++## 3D
++
++Add `physics.New()` to a Core app. An entity with a `physics.collider` (box, sphere or capsule) and a `physics.body` is dynamic: it falls, slides, bounces, stacks and sleeps. Static, kinematic and mesh colliders and characters block it. A world's `physics.Space` has its gravity, impulses, contact events and `Refused`, the bodies it could not simulate and why. Nothing resists rolling, so raise `angular_damping` on balls that should come to rest and sleep soon.
++
++### Terrain
++
++Terrain is a set of grounds: grids of heights that gameplay adds and removes around the players, apart from the entities. Grounds that share their edge samples have no seam.
++
++```go
++err := space.SetGround(chunk, physics.Ground{ // also replaces it; RemoveGround takes it away
++	Origin: mgl32.Vec3{64, 0, 0}, Spacing: 1, Width: 33, Depth: 33,
++	Heights: heights, // row by row along X, kept: do not change them afterwards
++	Layer:   1,
++})
++```
++
++Characters, bodies and every query see a change at once, and bodies over it wake. A ground is solid from its surface down without end, so whatever gets below comes up again, and a cave needs a place with no ground over it. Where no other ground joins on, its sides are walls. What a query costs depends on the cells near it, not on the size of the ground. Grounds are in checkpoints and in the state hash, not in world files. See the [example](example_ground_test.go).
++
++See the [ground implementation](ground.go) for collider lifetime and replacement rules.
++
++## Joints
++
++A `physics.joint` connects its entity to another one, or to the world when `other` is zero. One of the two is a rigid body; the rest, static, kinematic, a character or an empty entity, holds it and may carry it along. An entity has one joint, so a body that needs more has them on the entities at their other ends, or on child entities of its own.
++
++| Kind | Leaves free | Limits | Motor or spring |
++|---|---|---|---|
++| `fixed` | nothing | | |
++| `ball` | turning | `swing` cone, `min`–`max` twist about `axis` | |
++| `hinge` | turning about `axis` | `min`–`max` angle | speed or position |
++| `slider` | moving along `axis` | `min`–`max` way | speed or position |
++| `distance` | all but the distance | `min`–`max`: a rod when equal, else a rope | spring to `length` |
++
++```go
++hinge := physics.DefaultJoint()
++hinge.Kind, hinge.Anchor, hinge.Axis = physics.JointHinge, mgl32.Vec3{-0.5, 0, 0}, mgl32.Vec3{0, 1, 0}
++hinge.Limited, hinge.Min, hinge.Max = true, 0, math.Pi/2
++hinge.Motor, hinge.Target, hinge.MaxForce = physics.MotorSpeed, 1.5, 40 // rad/s, N·m
++err := hinge.Attach(door, world.IdentityGlobal())                       // at rest as they are now
++```
++
++Springs and position motors take a `frequency` and a `damping` ratio, whatever the masses. Over `break_force` or `break_torque` a joint sets `broken` and is in `Space.Breaks` for that tick; clear `broken` to mend it. The two ends pass through each other unless `collide` is set. Joined bodies sleep and wake together. `Space.RefusedJoints` has the joints that could not be solved and why.
++
++Joints are a little soft: a chain stays within 1% of its length with a weight of ten links at its end, and stretches more beyond that. Ball joints have no friction, so give the parts of a ragdoll some `angular_damping`. Where more than two joints meet in a body, they close more slowly. See the [example](example_joint_test.go).
++
++## Ragdolls
++
++Package [ragdoll](ragdoll) lets a character fall like a person: it hands its pose to jointed bodies, and takes it back when it gets up. A character is an entity with a `physics.ragdoll`, and the entities of its joints below it, whatever moves them. A `ragdoll.Doll` says which joints have a body, how heavy it is and how far it bends. `Humanoid` makes one for a person from the rest pose and the names of the joints; for any other skeleton, say it bone by bone. What does not hold together is refused by the joint's name.
++
++```go
++person, err := ragdoll.Humanoid(joints) // or ragdoll.Doll{...}
++plugin := ragdoll.New(ragdoll.Config{
++	Dolls:  map[string]ragdoll.Doll{"person": person},
++	Joints: jointsOf,                    // the entities, in the order of the doll
++	After:  []string{"characters.perform"}, // what writes their transforms
++})
++
++dolls, _ := ragdoll.Of(w)
++err = dolls.Fall(guard, ragdoll.Blow{Impulse: push, Point: hit})
++if dolls.Asleep(guard) {
++	lie, err := dolls.Rise(guard, time.Second) // back or face; ErrNoRoom, ErrNoGround: it stays down
++}
++```
++
++The bodies begin with the speeds of the bones. While the character is down, its joints and its root follow them, and its `physics.character` collides with nothing. To get up, the root stands on the ground under the pelvis, or a step aside, and the pose blends into what the animation writes. `Put` stands it elsewhere at once. A query that hits a body finds the character in its `physics.ragdoll_part`. The root has the same scale on every axis, from 0.01 to 100. See the [example](example_ragdoll_test.go).
++
++A person let go lies still after two to three seconds on flat ground. On a slope of 30 degrees it takes four as a rule, but one that rolls can take more than 15. At rest a joint is as a rule within 0.05 rad of its limits; a hard landing bends it further for a moment.
++
++## 2D
++
++Package [flat](flat) is 2D physics on the XY plane for side-view and top-down games: collision, characters and rigid bodies. It is a library, without a plugin or components: the game owns a `flat.Space` and a slice of `flat.Character`, and calls `Step` once a tick.
++
++```go
++var space flat.Space
++err := space.Add(tile)                           // circles, capsules, boxes, convex polygons
++err = space.Move(lift.ID, position, rotation)    // carries and pushes during the next step
++hero.Velocity[1] -= gravity * dt                 // gravity stays with the game
++err = space.Step(dt, characters)                 // OnFloor, OnWall, OnCeiling, Velocity
++hit, ok := space.RayCast(origin, dir, 50, mask)  // also Cast, RayCastAll, CastAll, Overlap
++events := space.Events()                         // trigger enter, stay, exit; also Crushed
++```
++
++Characters slide, climb slopes and steps, snap to the floor, ride and get pushed by moving colliders, and pass one-way platforms from below or on `DropThrough`. Movement is swept, moving colliders included, so speed does not cause tunnelling. Results depend on IDs, not on the order of calls, and a step allocates nothing once its buffers have grown. See the [example](flat/example_test.go).
++
++```go
++err := space.SetGravity(mgl32.Vec2{0, -9.81})     // for bodies only; zero until set
++err = space.AddBody(crate)                        // from DefaultBody: 1 m, 100 kg
++err = space.ApplyImpulseAt(crate.ID, push, point) // also forces, torques, SetVelocity
++err = space.AddJoint(hinge)                       // Pin, Distance (rope, spring), Slider
++crate, ok := space.Body(crate.ID)                 // position, velocities, Sleeping
++hits := space.Contacts()                          // enter, stay, exit, with the impulse
++```
++
++Bodies have mass, friction, restitution and damping, stack, fall asleep and wake. They collide with everything above: moving colliders and one-way platforms, triggers report them, and fast ones do not pass thin walls. Characters stop bodies, push them with at most `Push` newtons, and ride on them. A space without bodies costs and does what it did before. See the [example with bodies](flat/body_example_test.go).
++
++## Test
++
++```sh
++GOWORK=off CGO_ENABLED=0 go test -short ./...
++```
++
++## Releases and license
++
++Trogon is before 1.0, so a release can change an API or a file format in place. Each module has its own [version](VERSION) and tag. The [SDK](https://github.com/TrogonEngine/trogon) tests updates before it adopts them. See the [release policy](https://github.com/TrogonEngine/trogon/blob/main/docs/versions.md).
++
++No license has been chosen for this module yet.
 --- a/physics/README.md
 +++ b/physics/README.md
-@@ -27,6 +27,8 @@
- 	Layer:   1,
- })
- ```
-+
-+For a bridge or cave roof, supply the lower floor in Heights and add `physics.GroundDeck` entries to `Ground.Decks`. Each box uses world coordinates, half extents and its own unique collider ID. It inherits the ground layer. Keep both slices immutable after SetGround. A replacement installs the whole group, and removing the ground removes its decks. Deck changes rebuild the static collision tree. Ordinary height fields keep their separate grid. See the [query and rigid-body tests](deck_test.go).
+@@ -1,117 +1,5 @@
+ # Trogon Physics
  
- Characters, bodies and every query see a change at once, and bodies over it wake. A ground is solid from its surface down without end, so whatever gets below comes up again, and a cave needs a place with no ground over it. Where no other ground joins on, its sides are walls. What a query costs depends on the cells near it, not on the size of the ground. Grounds are in checkpoints and in the state hash, not in world files. See the [example](example_ground_test.go).
+-Collision queries, characters and rigid bodies in 3D, plus a separate 2D library. Other modules use it through the [physics contract](https://github.com/TrogonEngine/core/tree/main/contracts/physics) in Core.
++Simulate rigid bodies and characters, and query collisions in 2D and 3D.
  
+-[Documentation](https://trogonengine.github.io/docs/physics/) · [All modules](https://trogonengine.github.io/docs/#modules) · [Changelog](CHANGELOG.md)
+-
+-## Install
+-
+-```sh
+-go get github.com/trogonengine/physics@latest
+-```
+-
+-Needs Go 1.27 or later.
+-
+-## 3D
+-
+-Add `physics.New()` to a Core app. An entity with a `physics.collider` (box, sphere or capsule) and a `physics.body` is dynamic: it falls, slides, bounces, stacks and sleeps. Static, kinematic and mesh colliders and characters block it. A world's `physics.Space` has its gravity, impulses, contact events and `Refused`, the bodies it could not simulate and why. Nothing resists rolling, so raise `angular_damping` on balls that should come to rest and sleep soon.
+-
+-### Terrain
+-
+-Terrain is a set of grounds: grids of heights that gameplay adds and removes around the players, apart from the entities. Grounds that share their edge samples have no seam.
+-
+-```go
+-err := space.SetGround(chunk, physics.Ground{ // also replaces it; RemoveGround takes it away
+-	Origin: mgl32.Vec3{64, 0, 0}, Spacing: 1, Width: 33, Depth: 33,
+-	Heights: heights, // row by row along X, kept: do not change them afterwards
+-	Layer:   1,
+-})
+-```
+-
+-Characters, bodies and every query see a change at once, and bodies over it wake. A ground is solid from its surface down without end, so whatever gets below comes up again, and a cave needs a place with no ground over it. Where no other ground joins on, its sides are walls. What a query costs depends on the cells near it, not on the size of the ground. Grounds are in checkpoints and in the state hash, not in world files. See the [example](example_ground_test.go).
+-
+-## Joints
+-
+-A `physics.joint` connects its entity to another one, or to the world when `other` is zero. One of the two is a rigid body; the rest, static, kinematic, a character or an empty entity, holds it and may carry it along. An entity has one joint, so a body that needs more has them on the entities at their other ends, or on child entities of its own.
+-
+-| Kind | Leaves free | Limits | Motor or spring |
+-|---|---|---|---|
+-| `fixed` | nothing | | |
+-| `ball` | turning | `swing` cone, `min`–`max` twist about `axis` | |
+-| `hinge` | turning about `axis` | `min`–`max` angle | speed or position |
+-| `slider` | moving along `axis` | `min`–`max` way | speed or position |
+-| `distance` | all but the distance | `min`–`max`: a rod when equal, else a rope | spring to `length` |
+-
+-```go
+-hinge := physics.DefaultJoint()
+-hinge.Kind, hinge.Anchor, hinge.Axis = physics.JointHinge, mgl32.Vec3{-0.5, 0, 0}, mgl32.Vec3{0, 1, 0}
+-hinge.Limited, hinge.Min, hinge.Max = true, 0, math.Pi/2
+-hinge.Motor, hinge.Target, hinge.MaxForce = physics.MotorSpeed, 1.5, 40 // rad/s, N·m
+-err := hinge.Attach(door, world.IdentityGlobal())                       // at rest as they are now
+-```
+-
+-Springs and position motors take a `frequency` and a `damping` ratio, whatever the masses. Over `break_force` or `break_torque` a joint sets `broken` and is in `Space.Breaks` for that tick; clear `broken` to mend it. The two ends pass through each other unless `collide` is set. Joined bodies sleep and wake together. `Space.RefusedJoints` has the joints that could not be solved and why.
+-
+-Joints are a little soft: a chain stays within 1% of its length with a weight of ten links at its end, and stretches more beyond that. Ball joints have no friction, so give the parts of a ragdoll some `angular_damping`. Where more than two joints meet in a body, they close more slowly. See the [example](example_joint_test.go).
+-
+-## Ragdolls
+-
+-Package [ragdoll](ragdoll) lets a character fall like a person: it hands its pose to jointed bodies, and takes it back when it gets up. A character is an entity with a `physics.ragdoll`, and the entities of its joints below it, whatever moves them. A `ragdoll.Doll` says which joints have a body, how heavy it is and how far it bends. `Humanoid` makes one for a person from the rest pose and the names of the joints; for any other skeleton, say it bone by bone. What does not hold together is refused by the joint's name.
+-
+-```go
+-person, err := ragdoll.Humanoid(joints) // or ragdoll.Doll{...}
+-plugin := ragdoll.New(ragdoll.Config{
+-	Dolls:  map[string]ragdoll.Doll{"person": person},
+-	Joints: jointsOf,                    // the entities, in the order of the doll
+-	After:  []string{"characters.perform"}, // what writes their transforms
+-})
+-
+-dolls, _ := ragdoll.Of(w)
+-err = dolls.Fall(guard, ragdoll.Blow{Impulse: push, Point: hit})
+-if dolls.Asleep(guard) {
+-	lie, err := dolls.Rise(guard, time.Second) // back or face; ErrNoRoom, ErrNoGround: it stays down
+-}
+-```
+-
+-The bodies begin with the speeds of the bones. While the character is down, its joints and its root follow them, and its `physics.character` collides with nothing. To get up, the root stands on the ground under the pelvis, or a step aside, and the pose blends into what the animation writes. `Put` stands it elsewhere at once. A query that hits a body finds the character in its `physics.ragdoll_part`. The root has the same scale on every axis, from 0.01 to 100. See the [example](example_ragdoll_test.go).
+-
+-A person let go lies still after two to three seconds on flat ground. On a slope of 30 degrees it takes four as a rule, but one that rolls can take more than 15. At rest a joint is as a rule within 0.05 rad of its limits; a hard landing bends it further for a moment.
+-
+-## 2D
+-
+-Package [flat](flat) is 2D physics on the XY plane for side-view and top-down games: collision, characters and rigid bodies. It is a library, without a plugin or components: the game owns a `flat.Space` and a slice of `flat.Character`, and calls `Step` once a tick.
+-
+-```go
+-var space flat.Space
+-err := space.Add(tile)                           // circles, capsules, boxes, convex polygons
+-err = space.Move(lift.ID, position, rotation)    // carries and pushes during the next step
+-hero.Velocity[1] -= gravity * dt                 // gravity stays with the game
+-err = space.Step(dt, characters)                 // OnFloor, OnWall, OnCeiling, Velocity
+-hit, ok := space.RayCast(origin, dir, 50, mask)  // also Cast, RayCastAll, CastAll, Overlap
+-events := space.Events()                         // trigger enter, stay, exit; also Crushed
+-```
+-
+-Characters slide, climb slopes and steps, snap to the floor, ride and get pushed by moving colliders, and pass one-way platforms from below or on `DropThrough`. Movement is swept, moving colliders included, so speed does not cause tunnelling. Results depend on IDs, not on the order of calls, and a step allocates nothing once its buffers have grown. See the [example](flat/example_test.go).
+-
+-```go
+-err := space.SetGravity(mgl32.Vec2{0, -9.81})     // for bodies only; zero until set
+-err = space.AddBody(crate)                        // from DefaultBody: 1 m, 100 kg
+-err = space.ApplyImpulseAt(crate.ID, push, point) // also forces, torques, SetVelocity
+-err = space.AddJoint(hinge)                       // Pin, Distance (rope, spring), Slider
+-crate, ok := space.Body(crate.ID)                 // position, velocities, Sleeping
+-hits := space.Contacts()                          // enter, stay, exit, with the impulse
+-```
+-
+-Bodies have mass, friction, restitution and damping, stack, fall asleep and wake. They collide with everything above: moving colliders and one-way platforms, triggers report them, and fast ones do not pass thin walls. Characters stop bodies, push them with at most `Push` newtons, and ride on them. A space without bodies costs and does what it did before. See the [example with bodies](flat/body_example_test.go).
+-
+-## Test
+-
+-```sh
+-GOWORK=off CGO_ENABLED=0 go test -short ./...
+-```
+-
+-## Releases and license
+-
+-Trogon is before 1.0, so a release can change an API or a file format in place. Each module has its own [version](VERSION) and tag. The [SDK](https://github.com/TrogonEngine/trogon) tests updates before it adopts them. See the [release policy](https://github.com/TrogonEngine/trogon/blob/main/docs/versions.md).
+-
+-No license has been chosen for this module yet.
++[Get started](GETTING_STARTED.md#install)
 --- /dev/null
 +++ b/physics/deck_test.go
 @@ -0,0 +1,126 @@
@@ -5597,6 +5830,27 @@
 +		t.Fatal("unhashed ID")
 +	}
 +}
+--- a/physics/go.mod
++++ b/physics/go.mod
+@@ -6,7 +6,7 @@
+ 
+ require (
+ 	github.com/go-gl/mathgl v1.2.0
+-	github.com/trogonengine/core v0.1.0-alpha.4.0.20261216124826-b48c36f633af
++	github.com/trogonengine/core v0.1.0-alpha.4.0.20261218134225-ff105fbaa2d1
+ )
+ 
+ require github.com/mlange-42/ark v0.8.3 // indirect
+--- a/physics/go.sum
++++ b/physics/go.sum
+@@ -2,5 +2,5 @@
+ github.com/go-gl/mathgl v1.2.0/go.mod h1:pf9+b5J3LFP7iZ4XXaVzZrCle0Q/vNpB/vDe5+3ulRE=
+ github.com/mlange-42/ark v0.8.3 h1:vgmV4EiwqYbW9adiO576zapzW/O0BhkuUT2IXlqJ43s=
+ github.com/mlange-42/ark v0.8.3/go.mod h1:gkS9cuklENPTmSjL2z4DcJgJsIVqF1yNwFlx48Hz/Sw=
+-github.com/trogonengine/core v0.1.0-alpha.4.0.20261216124826-b48c36f633af h1:ejIV7wWqms8BnA+bwBY+1aIQVkV0nLdJQEnlF+ewWXg=
+-github.com/trogonengine/core v0.1.0-alpha.4.0.20261216124826-b48c36f633af/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
++github.com/trogonengine/core v0.1.0-alpha.4.0.20261218134225-ff105fbaa2d1 h1:1Pa9hBWYUYvk8vRCYbRxXTdMWnn+lB9aeWW4FahGOKI=
++github.com/trogonengine/core v0.1.0-alpha.4.0.20261218134225-ff105fbaa2d1/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
 --- a/physics/ground.go
 +++ b/physics/ground.go
 @@ -11,8 +11,8 @@
@@ -5627,7 +5881,19 @@
  	n.sum = h.Sum64()
  	return n
  }
-@@ -96,8 +106,32 @@
+@@ -89,6 +99,11 @@
+ func byGround(g ground, id uuid.UUID) int { return compareUUID(g.id, id) }
+ 
+ // SetGround implements [physics.Space].
++// For a bridge or cave roof, put the lower floor in Heights and add boxes
++// to Decks. Each box has a unique collider ID, a world-space centre and
++// half extents, and inherits the ground layer. Keep both slices immutable.
++// Replacing or removing the ground also replaces or removes its decks.
++// See TestGroundDecks and TestGroundDeckBody in deck_test.go.
+ func (sp *space) SetGround(id uuid.UUID, g physics.Ground) error {
+ 	if id == (uuid.UUID{}) {
+ 		return core.Codef(core.CodeInvalid, "physics: a ground cannot have the zero ID")
+@@ -96,8 +111,32 @@
  	if err := g.Check(); err != nil {
  		return core.Codef(core.CodeInvalid, "physics: ground %s: %v", id, err)
  	}
@@ -5661,7 +5927,7 @@
  	if ok {
  		sp.plough(&sp.grounds[i])
  		sp.grounds[i] = n
-@@ -105,6 +139,9 @@
+@@ -105,6 +144,9 @@
  		sp.grounds = slices.Insert(sp.grounds, i, n)
  	}
  	sp.plough(&n)
@@ -5671,7 +5937,7 @@
  	return nil
  }
  
-@@ -113,7 +150,11 @@
+@@ -113,7 +155,11 @@
  	i, ok := slices.BinarySearchFunc(sp.grounds, id, byGround)
  	if ok {
  		sp.plough(&sp.grounds[i])
@@ -5683,7 +5949,7 @@
  	}
  	return ok
  }
-@@ -397,3 +438,35 @@
+@@ -397,3 +443,35 @@
  	}
  	return math.Inf(1)
  }
@@ -7000,30 +7266,221 @@
 +		}
 +	}
 +}
---- a/worlds/README.md
-+++ b/worlds/README.md
-@@ -28,13 +28,21 @@
+--- a/worlds/CHANGELOG.md
++++ b/worlds/CHANGELOG.md
+@@ -1,4 +1,22 @@
+ # Changelog
++
++## v0.1.0-alpha.5 - 2026-12-16
++
++### Added
++
++- feat(terrain): count the uploads, for windows that draw on demand ([#14](https://github.com/TrogonEngine/worlds/pull/14))
++- feat(terrain): put a generated world in a running game ([#12](https://github.com/TrogonEngine/worlds/pull/12))
++
++### Fixed
++
++- fix: protect generation settings and validate world limits ([#17](https://github.com/TrogonEngine/worlds/pull/17))
++- fix: place the same props on every processor ([#16](https://github.com/TrogonEngine/worlds/pull/16))
++
++### Changed
++
++- docs: record what drawing terrain costs on an RTX 3070 Ti ([#15](https://github.com/TrogonEngine/worlds/pull/15))
++
++[Full comparison](https://github.com/TrogonEngine/worlds/compare/v0.1.0-alpha.4...v0.1.0-alpha.5)
  
- For meshes, call [`Patches`](patches.go) with a seed, a power-of-two patch size and a region, then `Update`. Each patch is a procedural cell: heights, normals and biomes (water, grass, forest, rock, path) come from the terrain's height, its moisture and the path. `Mesh` builds a patch at any detail level; seams name the neighbours' levels so edges meet on the same vertices. `Stamp` sets the height of any cells, in any number of regions, and the next `Update` regenerates only the patches that hold one. For a world without bounds, [`Window`](window.go) holds only the patches you name: `Move` generates those that came in, keeps those that stayed and gives the same samples and meshes as `Patches`. Sizes and timings are in [docs/terrain-costs.md](docs/terrain-costs.md).
+ ## v0.1.0-alpha.4 - 2026-12-15
  
+--- /dev/null
++++ b/worlds/GUIDE.md
+@@ -0,0 +1,110 @@
++# Trogon Worlds
++
++Generate terrain, roads and interiors from a seed. The same seed and coordinates give the same heights in any chunk order. It needs no renderer.
++
++[Documentation](https://trogonengine.github.io/docs/worlds/) · [All modules](https://trogonengine.github.io/docs/#modules) · [Changelog](CHANGELOG.md)
++
++## Install
++
++```sh
++go get github.com/trogonengine/worlds@latest
++```
++
++Needs Go 1.27 or later.
++
++## Try it
++
++Run these commands from the repository root.
++
++```sh
++go run ./cmd/worlds -seed 42
++go run ./cmd/worlds -seed 42 -json > terrain.jsonl
++go run ./cmd/worlds -seed 42 -roads
++```
++
++The terrain preview covers 64 × 21 metres. It marks water (`~`), grass (`.`), trees (`T`), rock (`^`) and the path (`=`). The JSON Lines export contains the same 1,344 cells in row order. With seed 42, the first line describes grass at a height of 241 cm.
++
++```json
++{"x":-32,"z":-10,"height_cm":241,"material":"grass"}
++```
++
++The road preview covers 128 × 128 metres. Look for the hub (`@`), landmarks (`0` to `4`), roads (`=`) and forest (`,`). The `-roads` flag always selects the text map, even with `-json`.
++
++## Terrain
++
++Start with [`worlds.New(worlds.DefaultConfig())`](terrain.go). X and Z are in metres, heights in centimetres. A [`procedural.Region`](https://github.com/TrogonEngine/procedural) includes the minimum coordinates and excludes the maximum. For example, `MinX: -32, MaxX: 32` covers columns −32 through 31.
++
++For **tiles**, `Terrain.Walk` emits one `Cell` per square metre. The default path follows Z = 0 at 80 cm. A `tree` material marks a placement. `TreePercent` controls how often trees appear on grass.
++
++For **meshes**, call [`Terrain.Patches(seed, size, region)`](patches.go) with a power of two from 2 to 128 metres, then `Update(ctx, workers)`. Patches classify forest from moisture. `Mesh` returns vertices in metres and shared, read-only indices. Level 0 spaces vertices one metre apart. Each higher level doubles that spacing. Pass neighbouring levels in the order −X, +X, −Z, +Z to keep edges aligned.
++
++For **local edits**, pass `Patches.Stamp` a slice of `worlds.Stamp` values. Each entry sets one cell's height in centimetres and can mark it as a path. Supply the entire set of edits each time, with each cell listed at most once. Pass `nil` to restore the generated terrain. Call `Update` and rebuild the returned patches, including neighbours whose edge normals depend on changed samples.
++
++For **streaming**, create a [`Terrain.Window(seed, size)`](window.go) and call `Move(ctx, cells, workers)` with all the patch coordinates to keep. It generates new or edited patches, reuses unchanged patches and drops those no longer requested. A cancelled move preserves the previous set. The [window example](window_test.go) follows a player with two patches. With the same seed, size and stamps, `Window` gives the same samples and meshes as `Patches`.
++
++See [terrain costs](docs/terrain-costs.md) for mesh sizes and timings.
++
 +See [bridges and cave roofs](docs/crossings.md) for graded banks, finite covers and querying the surface under a character.
 +
 +See [loading terrain for several owners](docs/streaming.md) to prioritize player paths, prefetch a remote camera or mission, and measure the patch queue and sample memory.
 +
- ## Roads
- 
- For roads, call [`Roads`](roads.go) and `Generate` with a seed. It samples the terrain patches, places a hub and required landmarks on dry ground, routes a road from the network to each landmark around excluded biomes, deep water and steps above `RiseCM`, grades the roads to `GradeCM`, cuts or fills shoulders beside them no steeper than `ShoulderCM` per metre, stamps both into the patches and walks the result with the play `Character` limits. Stamp `Network.Stamps` into your own patches of the same seed so the meshes follow the roads. Props come last, outside the road corridors. When a landmark is out of reach, `Generate` returns only an `Unreachable` with the seed, the landmark, the blocked cell, the broken rule (`slope`, `water` or `biome`) and the layout node that placed the landmark. [`roadtest`](roadtest) runs [playtest](https://github.com/TrogonEngine/playtest) scenarios that walk the roads to named landmarks.
- 
++## Roads
++
++Call [`Terrain.Roads(worlds.DefaultRoadConfig())`](roads.go), then `Generate(ctx, seed, workers)`. A road region can contain up to 1,048,576 square metres. The generator copies authored landmarks when it builds the configuration. Edit a copy from `Roads.Config()` and build a new generator to change them.
++
++The generator places the hub and generated landmarks on dry ground. The road search avoids excluded biomes, deep water and steps above `RiseCM`. It grades roads to `GradeCM`, cuts or fills shoulders at up to `ShoulderCM` per metre, stamps both into the terrain and checks the result against the player's `Character` limits. Props stay outside the road corridors.
++
++Call `patches.Stamp(network.Stamps())` and then `Update` to make your meshes follow the roads. Use the same seed and terrain configuration, with patches covering the network. For a moving window, call `window.Stamp(network.Stamps())` before `Move`. Use [`roadtest`](roadtest) to walk to [named landmarks](roadtest/testdata/scenarios) in a [playtest](https://github.com/TrogonEngine/playtest) scenario.
++
++If a destination is unreachable, inspect the `*worlds.Unreachable` error. `Check` identifies the road search or the walk check. `Rule` identifies slope, water or biome. The error also records the seed, landmark, layout node and blocked step. Other failures, such as too few candidate sites, return ordinary errors.
++
 +See [saving edits](docs/edits.md) for moving landmarks, deleting or adding trees, resolving conflicts and streaming the resulting scenery.
 +
- ## Interiors
- 
- For interiors, call [`NewInteriors`](interiors.go) and `Generate` with a seed. A procedural layout joins a grid of rooms through a random tree of doors, adds loop doors, locks doors on the way from spawn to the objective and places a key for each lock before it. Each room gets a module (end, corridor, corner, tee or cross) turned to fit its doors, and `Instances` places the prefabs. Before returning, [`Solve`](solve.go) searches rooms and keys held for a route to the objective. When there is none, for example when an authored key sits behind its own lock, `Generate` returns only a `Diagnostic` with the seed, the unreachable objective or key, the room and lock where the way stops, the broken rule and the layout node that placed the item.
++## Interiors
++
++The [interior example](interiors_test.go) calls [`NewInteriors(DefaultInteriorConfig())`](interiors.go), then `Generate(ctx, 42)`. The result has 36 rooms, three keys and a shortest route of 19 rooms. `Instances()` places the room modules, doors, keys, spawn and objective in world metres.
++
++The generator connects rooms through a tree of doors, places keys before their locks and adds loops that preserve the locks. Each room uses an end, corridor, corner, tee or cross rotated to fit its doors.
++
++The generator copies authored key positions and checks the finished layout with [`Solve`](solve.go). If the objective is unreachable, generation returns a `*worlds.Diagnostic` with the seed, target, blocked room, lock and layout node. Check `Rule` for a missing connection (`connected`), a key behind a lock (`key-order`) or too many locks for the route (`lock-count`). For hand-built interiors, `Solve` allows up to 4,194,304 rooms and as many combinations of room and keys held.
 +
 +See [streamed doorways](life/README.md#streamed-doorways) to wait for ground, collision and navigation while carrying an item through a door.
++
++## World simulation
++
++The [optional life plugin](life/README.md) adds NPC schedules, roaming, dynamic errands and persistent items. Enable each feature separately.
++
++## In a game
++
++The [`terrain`](terrain) plugin puts the ground, roads and props in a running Trogon App. The [headless example](terrain/example_test.go) starts with a world and a terrain plugin. Import `github.com/trogonengine/core/world` as `worldplugin`.
++
++```go
++cfg := terrain.DefaultConfig()
++app := core.NewApp(worldplugin.New(), terrain.New(cfg))
++```
++
++For a game, include your physics, render and scene renderer plugins in `core.NewApp`. To add trees, set `cfg.Props` before calling `terrain.New`, using your own mesh, material and collider.
++
++```go
++cfg.Props = map[string]terrain.Prop{"tree": {Mesh: treeMesh, Material: bark, Collider: &trunk}}
++```
++
++Give one entity a `worlds.terrain` component with the seed, distances, collision layer and roads. Give each player a `worlds.terrain_focus` component.
++
++- Before each `physics.step`, the patches within the physics distance of a focus are grounds in the world's `physics.Space`. They follow from the world state alone, so replays and restored checkpoints match. Without physics this part is skipped.
++- Each frame, the patches around the camera are drawn, coarser with distance. New meshes upload a few a frame while the old ones stay drawn. Water is an opaque flat surface at height 0. Without a renderer nothing is drawn.
++- Road props are ordinary entities, placed once and saved with the world. Destroyed props stay gone. Changing the terrain's seed, patch size, path or roads replaces them all.
++
++Use `m, ok := terrain.Of(w)` to get the map. When `ok` is true, query `m.Height(x, z)` in metres, `m.Biome(x, z)` or `m.Network()`. The landmark named `worlds.HubName` is a good place to start. If terrain generation fails, the plugin logs the error once and `m.Err()` returns it with the entity's ID.
++
++## Test
++
++```sh
++GOWORK=off CGO_ENABLED=0 go test ./...
++```
++
++## Releases and license
++
++Trogon is before 1.0, so a release can change an API or a file format in place. Each module has its own [version](VERSION) and tag. The [SDK](https://github.com/TrogonEngine/trogon) tests updates before it adopts them. See the [release policy](https://github.com/TrogonEngine/trogon/blob/main/docs/versions.md).
++
++[MIT](LICENSE).
+--- a/worlds/README.md
++++ b/worlds/README.md
+@@ -1,67 +1,5 @@
+ # Trogon Worlds
  
- ## In a game
+-Generate terrain, roads and interiors from a seed. The same seed and coordinates give the same heights in any chunk order. It needs no renderer.
++Generate terrain, roads and interiors from a seed. Add optional NPC schedules, roaming and persistent items.
  
+-[Documentation](https://trogonengine.github.io/docs/worlds/) · [All modules](https://trogonengine.github.io/docs/#modules) · [Changelog](CHANGELOG.md)
+-
+-## Install
+-
+-```sh
+-go get github.com/trogonengine/worlds@latest
+-```
+-
+-Needs Go 1.27 or later.
+-
+-## Try it
+-
+-```sh
+-go run ./cmd/worlds -seed 42
+-go run ./cmd/worlds -seed 42 -roads
+-go run ./cmd/worlds -seed 42 -json > terrain.jsonl
+-```
+-
+-The preview marks water (`~`), grass (`.`), trees (`T`), rock (`^`) and the path (`=`). JSON Lines exports `x`, `z`, `height_cm` and `material` per cell.
+-
+-## Terrain
+-
+-For custom terrain, pass `worlds.DefaultConfig()` to [worlds.New](terrain.go) and call `Walk` with a seed and a half-open [procedural.Region](https://github.com/TrogonEngine/procedural).
+-
+-For meshes, call [`Patches`](patches.go) with a seed, a power-of-two patch size and a region, then `Update`. Each patch is a procedural cell: heights, normals and biomes (water, grass, forest, rock, path) come from the terrain's height, its moisture and the path. `Mesh` builds a patch at any detail level; seams name the neighbours' levels so edges meet on the same vertices. `Stamp` sets the height of any cells, in any number of regions, and the next `Update` regenerates only the patches that hold one. For a world without bounds, [`Window`](window.go) holds only the patches you name: `Move` generates those that came in, keeps those that stayed and gives the same samples and meshes as `Patches`. Sizes and timings are in [docs/terrain-costs.md](docs/terrain-costs.md).
+-
+-## Roads
+-
+-For roads, call [`Roads`](roads.go) and `Generate` with a seed. It samples the terrain patches, places a hub and required landmarks on dry ground, routes a road from the network to each landmark around excluded biomes, deep water and steps above `RiseCM`, grades the roads to `GradeCM`, cuts or fills shoulders beside them no steeper than `ShoulderCM` per metre, stamps both into the patches and walks the result with the play `Character` limits. Stamp `Network.Stamps` into your own patches of the same seed so the meshes follow the roads. Props come last, outside the road corridors. When a landmark is out of reach, `Generate` returns only an `Unreachable` with the seed, the landmark, the blocked cell, the broken rule (`slope`, `water` or `biome`) and the layout node that placed the landmark. [`roadtest`](roadtest) runs [playtest](https://github.com/TrogonEngine/playtest) scenarios that walk the roads to named landmarks.
+-
+-## Interiors
+-
+-For interiors, call [`NewInteriors`](interiors.go) and `Generate` with a seed. A procedural layout joins a grid of rooms through a random tree of doors, adds loop doors, locks doors on the way from spawn to the objective and places a key for each lock before it. Each room gets a module (end, corridor, corner, tee or cross) turned to fit its doors, and `Instances` places the prefabs. Before returning, [`Solve`](solve.go) searches rooms and keys held for a route to the objective. When there is none, for example when an authored key sits behind its own lock, `Generate` returns only a `Diagnostic` with the seed, the unreachable objective or key, the room and lock where the way stops, the broken rule and the layout node that placed the item.
+-
+-## In a game
+-
+-The plugin [`terrain`](terrain) puts a generated world in a running Trogon App: ground to stand on, ground to see, and the props beside the roads.
+-
+-```go
+-cfg := terrain.DefaultConfig()
+-cfg.Props = map[string]terrain.Prop{"tree": {Mesh: treeMesh, Material: bark, Collider: &trunk}}
+-app := core.NewApp(world.New(), physics.New(...), render.New(...), scenerender.New(...), terrain.New(cfg))
+-```
+-
+-Give one entity a `worlds.terrain` component, with the seed, distances, collision layer and roads, and each player a `worlds.terrain_focus`. Then:
+-
+-- Before each `physics.step`, the patches within the physics distance of a focus are grounds in the world's `physics.Space`. They follow from the world state alone, so replays and restored checkpoints match. Without physics this part is skipped.
+-- Each frame, the patches around the camera are drawn, coarser with distance. New meshes upload a few a frame while the old ones stay drawn. Water is an opaque flat surface at height 0. Without a renderer nothing is drawn.
+-- Road props are ordinary entities, placed once and saved with the world. One that the game destroys stays gone; changing the terrain's seed, patch size, path or roads replaces them all.
+-
+-`terrain.Of(w)` answers `Height` and `Biome` at a point and returns the road `Network`, whose landmark `worlds.HubName` is a good place to start ([example](terrain/example_test.go)). A terrain that cannot be made is logged once and returned by `Err`, with the entity's ID.
+-
+-## Test
+-
+-```sh
+-go test ./...
+-```
+-
+-## Releases and license
+-
+-Trogon is before 1.0, so a release can change an API or a file format in place. Each module has its own [version](VERSION) and tag. The [SDK](https://github.com/TrogonEngine/trogon) tests updates before it adopts them. See the [release policy](https://github.com/TrogonEngine/trogon/blob/main/docs/versions.md).
+-
+-[MIT](LICENSE).
++[Get started](GUIDE.md)
+--- a/worlds/VERSION
++++ b/worlds/VERSION
+@@ -1 +1 @@
+-v0.1.0-alpha.4
++v0.1.0-alpha.5
 --- /dev/null
 +++ b/worlds/crossing.go
 @@ -0,0 +1,144 @@
@@ -7884,22 +8341,28 @@
 +}
 --- a/worlds/go.mod
 +++ b/worlds/go.mod
-@@ -7,6 +7,7 @@
+@@ -6,7 +6,8 @@
+ 
  require (
  	github.com/go-gl/mathgl v1.2.0
- 	github.com/trogonengine/core v0.1.0-alpha.4.0.20261216124826-b48c36f633af
-+	github.com/trogonengine/physics v0.1.0-alpha.5
+-	github.com/trogonengine/core v0.1.0-alpha.4.0.20261216124826-b48c36f633af
++	github.com/trogonengine/core v0.1.0-alpha.4.0.20261218134225-ff105fbaa2d1
++	github.com/trogonengine/physics v0.1.0-alpha.5.0.20261218140426-45c489469366
  	github.com/trogonengine/playtest v0.1.0-alpha.2
  	github.com/trogonengine/procedural v0.1.0-alpha.2
  )
 --- a/worlds/go.sum
 +++ b/worlds/go.sum
-@@ -4,6 +4,8 @@
+@@ -2,8 +2,10 @@
+ github.com/go-gl/mathgl v1.2.0/go.mod h1:pf9+b5J3LFP7iZ4XXaVzZrCle0Q/vNpB/vDe5+3ulRE=
+ github.com/mlange-42/ark v0.8.3 h1:vgmV4EiwqYbW9adiO576zapzW/O0BhkuUT2IXlqJ43s=
  github.com/mlange-42/ark v0.8.3/go.mod h1:gkS9cuklENPTmSjL2z4DcJgJsIVqF1yNwFlx48Hz/Sw=
- github.com/trogonengine/core v0.1.0-alpha.4.0.20261216124826-b48c36f633af h1:ejIV7wWqms8BnA+bwBY+1aIQVkV0nLdJQEnlF+ewWXg=
- github.com/trogonengine/core v0.1.0-alpha.4.0.20261216124826-b48c36f633af/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
-+github.com/trogonengine/physics v0.1.0-alpha.5 h1:Nd7kx9iT5XOP9SM9uibVshTt5pDWlp8C4OxRfR0rz9M=
-+github.com/trogonengine/physics v0.1.0-alpha.5/go.mod h1:gEvQia395KeOUUZp8VLHXHjkUew3go1A7Eie4cU0EWk=
+-github.com/trogonengine/core v0.1.0-alpha.4.0.20261216124826-b48c36f633af h1:ejIV7wWqms8BnA+bwBY+1aIQVkV0nLdJQEnlF+ewWXg=
+-github.com/trogonengine/core v0.1.0-alpha.4.0.20261216124826-b48c36f633af/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
++github.com/trogonengine/core v0.1.0-alpha.4.0.20261218134225-ff105fbaa2d1 h1:1Pa9hBWYUYvk8vRCYbRxXTdMWnn+lB9aeWW4FahGOKI=
++github.com/trogonengine/core v0.1.0-alpha.4.0.20261218134225-ff105fbaa2d1/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
++github.com/trogonengine/physics v0.1.0-alpha.5.0.20261218140426-45c489469366 h1:lY9z8YXlJooKIo9vYv5c91L62xjWFtdGsQuYsp7n31A=
++github.com/trogonengine/physics v0.1.0-alpha.5.0.20261218140426-45c489469366/go.mod h1:Hpuov8T9yEW9u8rR3Q8HM4JGtumC9ATjbwHGIg947rc=
  github.com/trogonengine/playtest v0.1.0-alpha.2 h1:uoF6vp4sBN9VpM9G4MRSf0TW+ggpeTg3UrIMCCmnTqQ=
  github.com/trogonengine/playtest v0.1.0-alpha.2/go.mod h1:VS870eZsi2Yc8Szjls2XVKfP+edGVxL0Rq3S9iNa6HQ=
  github.com/trogonengine/procedural v0.1.0-alpha.2 h1:uyifHn9glZV7zTOlk4V4i6S00wfX92aUzxIoFeLHuJo=
@@ -7950,6 +8413,14 @@
  	}
  }
  
+@@ -322,6 +333,7 @@
+ 		"key outside":    func(in *Interior) { in.Keys[0].Room.Z = -1 },
+ 		"too many keys":  func(in *Interior) { in.Keys = make([]Key, 65) },
+ 		"empty":          func(in *Interior) { in.Width = 0 },
++		"area overflow":  func(in *Interior) { in.Width, in.Depth = 1<<16, 1<<16 },
+ 	} {
+ 		in := base()
+ 		mutate(in)
 --- /dev/null
 +++ b/worlds/life/PERFORMANCE.md
 @@ -0,0 +1,57 @@
@@ -13218,7 +13689,7 @@
  	"math"
  	"slices"
  	"strings"
-@@ -127,7 +128,7 @@
+@@ -127,12 +128,14 @@
  	r := c.Region
  	w, d := int64(r.MaxX)-int64(r.MinX), int64(r.MaxZ)-int64(r.MinZ)
  	switch {
@@ -13227,7 +13698,15 @@
  		return nil, fmt.Errorf("region must hold 1..%d cells", maxRoadCells)
  	case c.PatchSize < 2 || c.PatchSize > 128 || c.PatchSize&(c.PatchSize-1) != 0:
  		return nil, fmt.Errorf("patch size %d is not a power of two from 2 to 128", c.PatchSize)
-@@ -149,6 +150,7 @@
+-	case c.Landmarks < 0 || c.Landmarks+len(c.Authored) < 1:
++	case c.Landmarks < 0 || c.Landmarks == 0 && len(c.Authored) == 0:
+ 		return nil, fmt.Errorf("expected at least one required landmark")
++	case int64(c.Landmarks) >= w*d:
++		return nil, fmt.Errorf("%d cells cannot fit the hub and %d generated landmarks", w*d, c.Landmarks)
+ 	case c.Spacing < 1 || c.PropSpacing < 0 || c.ClearM < 0:
+ 		return nil, fmt.Errorf("expected a positive spacing and no negative prop spacing or clearance")
+ 	case c.Character.StepCM <= 0 || c.Character.WadeCM < 0 || c.RiseCM <= 0 || c.GradeCM <= 0 || c.ShoulderCM <= 0:
+@@ -149,6 +152,7 @@
  		}
  		g.authored = append(g.authored, Landmark{Name: name, Cell: cell, Node: nodeAuthored})
  	}
@@ -13235,7 +13714,7 @@
  	slices.SortFunc(g.authored, func(a, b Landmark) int { return cmp.Compare(a.Name, b.Name) })
  	area := procedural.Value{Type: procedural.Bounds, Box: procedural.Box{
  		Min: [3]int32{r.MinX, 0, r.MinZ}, Max: [3]int32{r.MaxX, 1, r.MaxZ},
-@@ -177,9 +179,10 @@
+@@ -177,9 +181,10 @@
  	return g, nil
  }
  
@@ -13247,7 +13726,7 @@
  	c.Exclude = slices.Clone(c.Exclude)
  	return c
  }
-@@ -238,6 +241,10 @@
+@@ -238,6 +243,10 @@
  	stamps   []Stamp
  	road     []bool
  	reserved []bool
@@ -13258,7 +13737,7 @@
  }
  
  // Unreachable explains why a required landmark cannot be reached. Generate
-@@ -281,6 +288,10 @@
+@@ -281,6 +290,10 @@
  // landmark is out of reach, the error is an *Unreachable and no network
  // is returned.
  func (g *Roads) Generate(ctx context.Context, seed uint64, workers int) (*Network, error) {
@@ -13269,7 +13748,7 @@
  	p, err := g.terrain.Patches(seed, g.cfg.PatchSize, g.cfg.Region)
  	if err != nil {
  		return nil, err
-@@ -300,6 +311,9 @@
+@@ -300,6 +313,9 @@
  	n := &Network{Seed: seed, Region: g.cfg.Region}
  	if n.Landmarks, err = g.place(raw, out[0].Points); err != nil {
  		return nil, fmt.Errorf("seed %d: %w", seed, err)
@@ -13279,7 +13758,7 @@
  	}
  	// Reserve the road corridors on the sampled terrain.
  	n.road = make([]bool, len(raw.height))
-@@ -868,10 +882,20 @@
+@@ -868,10 +884,20 @@
  // Route returns a shortest walk along road cells from one road cell to
  // another, both included, or nil when either is off the roads.
  func (n *Network) Route(from, to procedural.Cell) []procedural.Cell {
@@ -13300,7 +13779,7 @@
  	}
  	parent := make([]int32, len(n.road))
  	for i := range parent {
-@@ -882,7 +906,7 @@
+@@ -882,7 +908,7 @@
  	var nb [4]int32
  	for i := 0; i < len(queue) && parent[b] < 0; i++ {
  		for _, c := range n.ground.neighbours(queue[i], &nb) {
@@ -13319,7 +13798,7 @@
  	"reflect"
  	"slices"
  	"strings"
-@@ -280,10 +281,30 @@
+@@ -280,10 +281,35 @@
  	}
  }
  
@@ -13347,9 +13826,34 @@
 +	huge.Region = procedural.Region{MinX: math.MinInt32, MinZ: math.MinInt32, MaxX: math.MaxInt32, MaxZ: math.MaxInt32}
 +	if _, err := tr.Roads(huge); err == nil {
 +		t.Error("accepted region exceeding the road cell limit")
++	}
++	huge = DefaultRoadConfig()
++	huge.Landmarks = math.MaxInt
++	if _, err := tr.Roads(huge); err == nil {
++		t.Error("accepted more generated landmarks than cells")
  	}
  	for name, edit := range map[string]func(*RoadConfig){
  		"empty region":       func(c *RoadConfig) { c.Region = procedural.Region{} },
+--- a/worlds/solve.go
++++ b/worlds/solve.go
+@@ -46,7 +46,7 @@
+ 		d.Seed, d.Target, d.At.X, d.At.Z, d.Rule, d.Node, d.Blocked.X, d.Blocked.Z, by)
+ }
+ 
+-// maxStates bounds the solver's search.
++// maxStates bounds both the solver's per-room storage and the search.
+ const maxStates = 1 << 22
+ 
+ // Solve searches the states of room and keys held, starting at spawn
+@@ -117,6 +117,8 @@
+ 	switch {
+ 	case in.Width < 1 || in.Depth < 1:
+ 		return nil, fmt.Errorf("empty interior")
++	case int64(in.Width)*int64(in.Depth) > maxStates:
++		return nil, fmt.Errorf("interior %d by %d exceeds the solver limit of %d rooms", in.Width, in.Depth, maxStates)
+ 	case len(in.Keys) > 64:
+ 		return nil, fmt.Errorf("%d keys, at most 64", len(in.Keys))
+ 	case !inside(in.Spawn) || !inside(in.Objective):
 --- /dev/null
 +++ b/worlds/terrain/crossing_test.go
 @@ -0,0 +1,377 @@
@@ -15222,7 +15726,7 @@
  }
  
  // Stamp replaces the previous stamps with s, as [Patches.Stamp], but
-@@ -111,32 +114,74 @@
+@@ -111,36 +114,76 @@
  // evaluated again. On error, including cancellation, the window stays as
  // it was.
  func (w *Window) Move(ctx context.Context, cells []procedural.Cell, workers int) ([]procedural.Cell, error) {
@@ -15262,50 +15766,58 @@
  		}
  		todo = append(todo, c)
  	}
- 	if len(todo) > 0 {
- 		slices.SortFunc(todo, compareCells)
- 		todo = slices.Compact(todo)
+-	if len(todo) > 0 {
+-		slices.SortFunc(todo, compareCells)
+-		todo = slices.Compact(todo)
 -		made, err := w.generate(ctx, todo, workers)
--		if err != nil {
++	slices.SortFunc(todo, compareCells)
++	todo = slices.Compact(todo)
++	needed := todo
++	if source != nil {
++		needed = nil
++		for _, c := range todo {
++			if source.held[c].Patch == nil || source.dirty[c] || !slices.Equal(w.stamps[c], source.stamps[c]) {
++				needed = append(needed, c)
++			}
++		}
++		reused = len(todo) - len(needed)
++	}
++	var made []*Patch
++	if len(needed) > 0 {
++		var err error
++		made, err = w.generate(ctx, needed, workers)
+ 		if err != nil {
 -			return nil, err
 -		}
 -		for i, c := range todo {
 -			w.held[c] = made[i]
-+		needed := todo
-+		if source != nil {
-+			needed = nil
-+			for _, c := range todo {
-+				if source.held[c].Patch == nil || source.dirty[c] || !slices.Equal(w.stamps[c], source.stamps[c]) {
-+					needed = append(needed, c)
-+				}
-+			}
-+			reused = len(todo) - len(needed)
-+		}
-+		var made []*Patch
-+		if len(needed) > 0 {
-+			var err error
-+			made, err = w.generate(ctx, needed, workers)
-+			if err != nil {
-+				return nil, 0, err
-+			}
-+		}
-+		if err := ctx.Err(); err != nil {
+-			delete(w.dirty, c)
+-		}
+-		kept += len(todo)
+-	}
 +			return nil, 0, err
 +		}
-+		i := 0
-+		for _, c := range todo {
-+			var p *Patch
-+			if i < len(needed) && c == needed[i] {
-+				p = made[i]
-+				i++
-+			} else {
-+				p = source.held[c].Patch
-+			}
-+			w.held[c] = heldPatch{p, w.epoch}
- 			delete(w.dirty, c)
- 		}
- 		kept += len(todo)
-@@ -149,7 +194,7 @@
++	}
++	if err := ctx.Err(); err != nil {
++		return nil, 0, err
++	}
++	i := 0
++	for _, c := range todo {
++		var p *Patch
++		if i < len(needed) && c == needed[i] {
++			p = made[i]
++			i++
++		} else {
++			p = source.held[c].Patch
++		}
++		w.held[c] = heldPatch{p, w.epoch}
++		delete(w.dirty, c)
++	}
++	kept += len(todo)
+ 	if len(w.held) != kept {
+ 		for c, p := range w.held {
+ 			if p.epoch != w.epoch {
+@@ -149,7 +192,7 @@
  			}
  		}
  	}
@@ -15314,7 +15826,7 @@
  }
  
  func (w *Window) generate(ctx context.Context, todo []procedural.Cell, workers int) ([]*Patch, error) {
-@@ -182,7 +227,7 @@
+@@ -182,7 +225,7 @@
  
  func (w *Window) patch(ctx context.Context, c procedural.Cell) (*Patch, error) {
  	x0, z0, n := c.X*w.size-1, c.Z*w.size-1, w.size+3
@@ -15325,7 +15837,17 @@
  		p.height, p.biome = append(p.height, h), append(p.biome, b)
 --- a/worlds/window_test.go
 +++ b/worlds/window_test.go
-@@ -344,3 +344,46 @@
+@@ -216,6 +216,9 @@
+ 	}
+ 	ctx, cancel := context.WithCancel(context.Background())
+ 	cancel()
++	if _, err := w.Move(ctx, nil, 1); !errors.Is(err, context.Canceled) {
++		t.Errorf("a cancelled eviction gives %v", err)
++	}
+ 	for _, workers := range []int{1, 4} {
+ 		if _, err := w.Move(ctx, square(procedural.Cell{X: 9}, 1), workers); !errors.Is(err, context.Canceled) {
+ 			t.Errorf("a cancelled move gives %v", err)
+@@ -344,3 +347,46 @@
  		}
  	}
  }
@@ -15955,7 +16477,7 @@
  	}
 --- /dev/null
 +++ b/agents/GETTING_STARTED.md
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,60 @@
 +# Get started with Trogon Agents
 +
 +Let Codex or Claude Code propose scene edits, explain playtest failures and suggest tests. A person reviews each proposal, and every applied change can be undone.
@@ -15997,6 +16519,12 @@
 +- run `sim.farm` as a job that it polls and cancels
 +
 +In the host, `Plugin.Presence` says what to highlight and `Plugin.Pause` stops a session. The [method reference](docs/agent-api.md) is generated from the code.
++
++## Session cleanup
++
++Use `session.close` when a client has finished. Closing a session cancels its jobs, releases its leases and schedules its workspaces for deletion. A dropped connection instead keeps that state for 60 seconds so the client can call `session.resume` with its single-use resume token.
++
++A workspace expires after two hours without a call naming it. The next maintenance sweep discards idle workspaces together. Each session keeps at most `MaxWorkspaces` recent expiry notices. Explicitly discard a fork with `workspace.discard` when you no longer need it.
 +
 +## Test
 +
@@ -16096,6 +16624,441 @@
  	// useStore is set by Build: worlds use the world store's adapter.
  	useStore bool
  	now      func() time.Time
+@@ -297,7 +302,6 @@
+ 	ctl        controlState            // control.go
+ 	sched      scheduler               // sched.go
+ 	pingPong   map[string]*fieldWrites // pingpong.go, under mu
+-	wsState    workspaceState          // sched.go
+ 	maintained time.Time
+ 	wsQuota    int64 // workspace memory quota; 0 is defaultWorkspaceQuota (sched.go)               // control.go: the last sweep, under mu
+ 	idem       map[string]*idemEntry
+--- a/agents/agentapi/sched.go
++++ b/agents/agentapi/sched.go
+@@ -22,6 +22,7 @@
+ 
+ import (
+ 	"context"
++	"errors"
+ 	"fmt"
+ 	"slices"
+ 	"sync"
+@@ -54,6 +55,7 @@
+ 
+ 	mu     sync.Mutex // guards marker and the stats
+ 	marker bool       // a frame marker is posted
++	prune  bool       // a session ended since the previous frame
+ 	stats  FrameStats
+ }
+ 
+@@ -91,6 +93,14 @@
+ 			// The marker that starts the next frame's budget, posted from
+ 			// the safe point so it runs first in the next one.
+ 			p.ensureMarker()
++			if sid != 0 {
++				p.mu.Lock()
++				active := p.sessions[sid] != nil
++				p.mu.Unlock()
++				if !active {
++					return errorf(core.CodeDenied, "the session closed while the request was queued")
++				}
++			}
+ 			if !p.admit(sid) {
+ 				deferred = true
+ 				return nil
+@@ -139,14 +149,33 @@
+ 
+ func (p *Plugin) newFrame() {
+ 	sc := &p.sched
++	sc.mu.Lock()
++	prune := sc.prune
++	sc.prune = false
+ 	if sc.jobs > 0 {
+-		sc.mu.Lock()
+ 		sc.stats.Frames++
+ 		sc.stats.Max = max(sc.stats.Max, sc.spent)
+ 		if sc.jobs > 1 {
+ 			sc.stats.MaxMulti = max(sc.stats.MaxMulti, sc.spent)
+ 		}
+-		sc.mu.Unlock()
++	}
++	sc.mu.Unlock()
++	if prune {
++		// Only the App goroutine mutates scheduling state. Keep a detached
++		// session's credit until its resume grace period actually expires.
++		p.mu.Lock()
++		for id := range sc.deficit {
++			if id != 0 && p.sessions[id] == nil {
++				delete(sc.deficit, id)
++				delete(sc.est, id)
++			}
++		}
++		for id := range sc.waiting {
++			if id != 0 && p.sessions[id] == nil {
++				delete(sc.waiting, id)
++			}
++		}
++		p.mu.Unlock()
+ 	}
+ 	sc.frame++
+ 	sc.spent, sc.jobs = 0, 0
+@@ -200,70 +229,120 @@
+ 	sc.est[sid] = max(d, sc.est[sid]-sc.est[sid]/8)
+ }
+ 
+-// workspaceState is the workspaces' idle tracking, guarded by Plugin.mu.
+-type workspaceState struct {
+-	used    map[string]time.Time // workspace -> last call naming it
+-	expired map[string]uint32    // discarded idle workspace -> its session
+-}
+-
+-// touchWorld notes a call naming world, for the idle TTL, and reports a
+-// workspace of s that expired.
++// trackWorkspace records ownership only after creation succeeded. A kick
++// can race an in-flight create, so the caller must discard an unclaimed world.
++func (p *Plugin) trackWorkspace(s *session, name string) error {
++	p.mu.Lock()
++	defer p.mu.Unlock()
++	if s.closed {
++		return errorf(core.CodeDenied, "session closed during workspace creation")
++	}
++	s.workspaces = append(s.workspaces, name)
++	if s.used == nil {
++		s.used = make(map[string]time.Time)
++	}
++	s.used[name] = p.now()
++	s.expired = slices.DeleteFunc(s.expired, func(n string) bool { return n == name })
++	return nil
++}
++
++// Caller holds Plugin.mu.
++func (s *session) forgetWorkspace(name string) {
++	s.workspaces = slices.DeleteFunc(s.workspaces, func(n string) bool { return n == name })
++	delete(s.used, name)
++}
++
++// touchWorld renews only the owner's idle clock and consumes a pending
++// expiry notice once. Names reused in another session have their own clock.
+ func (p *Plugin) touchWorld(s *session, world string) error {
+ 	if world == "" {
+ 		return nil
+ 	}
+ 	p.mu.Lock()
+ 	defer p.mu.Unlock()
+-	if owner, gone := p.wsState.expired[world]; gone && owner == s.id {
+-		delete(p.wsState.expired, world)
++	if i := slices.Index(s.expired, world); i >= 0 {
++		s.expired = slices.Delete(s.expired, i, i+1)
+ 		return errorf(core.CodeNotFound, "workspace %s was discarded after %v idle; create it again", world, workspaceTTL)
+ 	}
+-	if slices.Contains(s.workspaces, world) {
+-		if p.wsState.used == nil {
+-			p.wsState.used = map[string]time.Time{}
+-		}
+-		p.wsState.used[world] = p.now()
++	if _, ok := s.used[world]; ok {
++		s.used[world] = p.now()
+ 	}
+ 	return nil
+ }
+ 
+-// expireWorkspaces discards the workspaces idle for workspaceTTL.
++type retiredWorkspace struct {
++	name  string
++	owner uint32
++}
++
++// expireWorkspaces discards all idle workspaces in a single sweep.
+ func (p *Plugin) expireWorkspaces() {
+ 	now := p.now()
+-	var gone []string
++	var gone []retiredWorkspace
+ 	p.mu.Lock()
+ 	for _, s := range p.sessions {
+-		for _, w := range s.workspaces {
+-			if p.wsState.used == nil {
+-				p.wsState.used = map[string]time.Time{}
+-			}
+-			used, ok := p.wsState.used[w]
+-			if !ok {
+-				p.wsState.used[w] = now // first seen: start its clock
+-				continue
+-			}
+-			if now.Sub(used) >= workspaceTTL {
+-				gone = append(gone, w)
+-				if p.wsState.expired == nil {
+-					p.wsState.expired = map[string]uint32{}
+-				}
+-				p.wsState.expired[w] = s.id
+-				delete(p.wsState.used, w)
+-				s.workspaces = slices.DeleteFunc(s.workspaces, func(x string) bool { return x == w })
+-			}
+-		}
++		s.workspaces = slices.DeleteFunc(s.workspaces, func(name string) bool {
++			if now.Sub(s.used[name]) < workspaceTTL {
++				return false
++			}
++			gone = append(gone, retiredWorkspace{name, s.id})
++			delete(s.used, name)
++			// Limit notices for clients that continually use fresh names.
++			if len(s.expired) >= p.limits.MaxWorkspaces && len(s.expired) > 0 {
++				s.expired = slices.Delete(s.expired, 0, 1)
++			}
++			s.expired = append(s.expired, name)
++			return true
++		})
+ 	}
+ 	p.mu.Unlock()
++	p.retireWorkspaces(gone)
++}
++
++// Clean up at the next safe point. Never destroy a replacement owned by
++// another session if a queued cleanup outlives the original world.
++func (p *Plugin) retireWorkspaces(gone []retiredWorkspace) {
+ 	if len(gone) == 0 || p.app == nil {
+ 		return
+ 	}
+-	for _, w := range gone {
+-		p.log.Info("agentapi: discarded an idle workspace", "world", w, "idle", workspaceTTL)
+-	}
+-	_ = p.app.Post(func() {
+-		for _, name := range gone {
+-			if w, ok := p.app.World(name); ok {
+-				_ = p.app.DestroyWorld(w)
++	destroy := func() {
++		for _, old := range gone {
++			w, ok := p.app.World(old.name)
++			if !ok {
++				continue
++			}
++			if state, ok := w.Resource[*worldState](); ok && state.owner == old.owner {
++				if err := p.app.DestroyWorld(w); err != nil {
++					p.log.Warn("agentapi: discard workspace", "world", old.name, "err", err)
++				}
++			}
++		}
++	}
++	post := func() bool {
++		err := p.app.Post(destroy)
++		select {
++		case p.wake <- struct{}{}:
++		default:
++		}
++		// Shutdown destroys all worlds. Only a full queue needs a retry.
++		return !errors.Is(err, core.ErrDoQueueFull)
++	}
++	if post() {
++		return
++	}
++	// Never wait in the connection or on the App goroutine. A task belongs
++	// to the plugin and stops on shutdown even if frames stop advancing.
++	_ = p.group.Go("workspace cleanup", func(ctx context.Context) error {
++		retry := time.NewTicker(10 * time.Millisecond)
++		defer retry.Stop()
++		for {
++			select {
++			case <-ctx.Done():
++				return nil
++			case <-retry.C:
++				if post() {
++					return nil
++				}
+ 			}
+ 		}
+ 	})
+--- a/agents/agentapi/sched_internal_test.go
++++ b/agents/agentapi/sched_internal_test.go
+@@ -3,6 +3,7 @@
+ package agentapi
+ 
+ import (
++	"errors"
+ 	"testing"
+ 	"time"
+ 
+@@ -65,3 +66,112 @@
+ 		t.Errorf("agent time %v vs %v: unfair", used[1], used[2])
+ 	}
+ }
++
++// A sweep can retire adjacent entries in the same tick. A newly created
++// workspace must keep its own idle clock even if other entries were removed.
++func TestExpireAdjacentWorkspaces(t *testing.T) {
++	now := time.Now()
++	s := &session{id: 1}
++	p := &Plugin{sessions: map[uint32]*session{1: s}, now: func() time.Time { return now }}
++	p.limits.MaxWorkspaces = 3
++	for _, name := range []string{"ws:a", "ws:b", "ws:c"} {
++		if err := p.trackWorkspace(s, name); err != nil {
++			t.Fatal(err)
++		}
++	}
++	p.expireWorkspaces()
++	now = now.Add(workspaceTTL)
++	if err := p.touchWorld(s, "ws:c"); err != nil {
++		t.Fatal(err)
++	}
++	p.expireWorkspaces()
++	if len(s.workspaces) != 1 || s.workspaces[0] != "ws:c" {
++		t.Fatalf("expected only the active workspace, got %v", s.workspaces)
++	}
++	for _, name := range []string{"ws:a", "ws:b"} {
++		if err := p.touchWorld(s, name); core.CodeOf(err) != core.CodeNotFound {
++			t.Fatalf("missing expiry notice for %s: %v", name, err)
++		}
++	}
++}
++
++func TestSchedulerForgetsClosedSessions(t *testing.T) {
++	live := &session{id: 1}
++	p := &Plugin{sessions: map[uint32]*session{1: live}}
++	p.newFrame()
++	p.charge(1, time.Millisecond)
++	for id := uint32(2); id < 1002; id++ {
++		s := &session{id: id}
++		p.sessions[id] = s
++		p.charge(id, time.Millisecond)
++		p.sched.waiting[id] = true
++		p.close(s)
++	}
++	p.newFrame()
++	sc := &p.sched
++	if len(sc.est) != 1 || len(sc.deficit) != 1 || len(sc.last) != 0 || sc.est[1] != time.Millisecond {
++		t.Fatalf("estimates %d, deficits %d, previous waiters %d, live cost %v", len(sc.est), len(sc.deficit), len(sc.last), sc.est[1])
++	}
++}
++
++func TestRetireUnderQueuePressure(t *testing.T) {
++	p := NewPlugin(Config{StepOnly: true})
++	app := core.NewApp(p)
++	if err := app.Start(); err != nil {
++		t.Fatal(err)
++	}
++	defer app.Shutdown()
++	for _, name := range []string{"ws:gone", "ws:reused"} {
++		w, err := app.CreateWorld(core.WorldConfig{Name: name, Mode: core.WorldPlay, StepOnly: true})
++		if err != nil {
++			t.Fatal(err)
++		}
++		w.MustResource[*worldState]().owner = 1
++	}
++	for {
++		err := app.Post(func() {})
++		if errors.Is(err, core.ErrDoQueueFull) {
++			break
++		}
++		if err != nil {
++			t.Fatal(err)
++		}
++	}
++	p.retireWorkspaces([]retiredWorkspace{{"ws:gone", 1}, {"ws:reused", 1}})
++	w, _ := app.World("ws:reused")
++	w.MustResource[*worldState]().owner = 2
++	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); {
++		if err := app.Frame(0); err != nil {
++			t.Fatal(err)
++		}
++		if _, ok := app.World("ws:gone"); !ok {
++			if _, ok := app.World("ws:reused"); !ok {
++				t.Fatal("destroyed another session's world")
++			}
++			return
++		}
++		time.Sleep(time.Millisecond)
++	}
++	t.Fatal("cleanup lost when the safe point queue was full")
++}
++
++func TestIdleNoticesBoundedAndReleased(t *testing.T) {
++	now := time.Now()
++	s := &session{id: 1}
++	p := NewPlugin(Config{Now: func() time.Time { return now }})
++	p.sessions[s.id] = s
++	for _, name := range []string{"ws:first", "ws:next", "ws:last"} {
++		if err := p.trackWorkspace(s, name); err != nil {
++			t.Fatal(err)
++		}
++		now = now.Add(workspaceTTL)
++		p.expireWorkspaces()
++	}
++	if len(s.used) != 0 || len(s.expired) != 1 || s.expired[0] != "ws:last" {
++		t.Fatalf("unexpected tracking: %v, %v", s.used, s.expired)
++	}
++	p.close(s)
++	if err := p.trackWorkspace(s, "ws:late"); core.CodeOf(err) != core.CodeDenied || s.used != nil || s.expired != nil {
++		t.Fatalf("closed session acquired workspace or retained tracking: %v", err)
++	}
++}
+--- a/agents/agentapi/sched_test.go
++++ b/agents/agentapi/sched_test.go
+@@ -10,7 +10,6 @@
+ 	"sync"
+ 	"sync/atomic"
+ 	"testing"
+-	"testing/synctest"
+ 	"time"
+ 
+ 	"github.com/trogonengine/agents/agentapi"
+@@ -130,24 +129,28 @@
+ // TestIdleWorkspaceExpires: a workspace no call names for 2 h is
+ // discarded, and the next call naming it says so.
+ func TestIdleWorkspaceExpires(t *testing.T) {
+-	synctest.Test(t, func(t *testing.T) {
+-		h := newHarness(t, agentapi.Config{Limits: agent.Limits{RequestTimeoutMS: 3600_000}})
+-		a := h.session("a", tokenA)
+-		a.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "ws:a"}, nil)
+-		a.ok(agent.MethodSimStep, agent.StepParams{World: "ws:a", Ticks: 1}, nil)
+-		time.Sleep(time.Hour)
+-		a.ok(agent.MethodSimStep, agent.StepParams{World: "ws:a", Ticks: 1}, nil) // used: its clock restarts
+-		time.Sleep(2*time.Hour - time.Second)
+-		a.ok(agent.MethodWorldList, struct{}{}, nil)
+-		a.ok(agent.MethodSimStateHash, agent.WorldParams{World: "ws:a"}, nil)
+-		time.Sleep(2*time.Hour + time.Second)
+-		a.ok(agent.MethodWorldList, struct{}{}, nil) // the sweep runs from calls
+-		waitGone(t, a, "ws:a")
+-		e := a.fail(agent.MethodSimStateHash, agent.WorldParams{World: "ws:a"}, core.CodeNotFound)
+-		if !strings.Contains(e.Message, "discarded") {
+-			t.Errorf("no notice of the expiry: %q", e.Message)
+-		}
+-	})
++	// Advance the idle clock without running millions of 5 ms driver frames.
++	base := time.Now()
++	var elapsed atomic.Int64
++	advance := func(d time.Duration) { elapsed.Add(int64(d)) }
++	h := newHarness(t, agentapi.Config{Now: func() time.Time {
++		return base.Add(time.Duration(elapsed.Load()))
++	}})
++	a := h.session("a", tokenA)
++	a.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "ws:a"}, nil)
++	a.ok(agent.MethodSimStep, agent.StepParams{World: "ws:a", Ticks: 1}, nil)
++	advance(time.Hour)
++	a.ok(agent.MethodSimStep, agent.StepParams{World: "ws:a", Ticks: 1}, nil) // used: its clock restarts
++	advance(2*time.Hour - time.Second)
++	a.ok(agent.MethodWorldList, struct{}{}, nil)
++	a.ok(agent.MethodSimStateHash, agent.WorldParams{World: "ws:a"}, nil)
++	advance(2*time.Hour + time.Second)
++	a.ok(agent.MethodWorldList, struct{}{}, nil) // the sweep runs from calls
++	waitGone(t, a, "ws:a")
++	e := a.fail(agent.MethodSimStateHash, agent.WorldParams{World: "ws:a"}, core.CodeNotFound)
++	if !strings.Contains(e.Message, "discarded") {
++		t.Errorf("no notice of the expiry: %q", e.Message)
++	}
+ }
+ 
+ // TestForkRefusedBeforeAllocating: workspace.fork checks the session's
+@@ -175,3 +178,13 @@
+ 	a.ok(agent.MethodWorkspaceDiscard, agent.WorkspaceParams{World: "ws:1"}, nil)
+ 	a.ok(agent.MethodWorkspaceFork, agent.ForkParams{World: doc, Workspace: "ws:2"}, nil)
+ }
++
++func TestDuplicateForkKeepsOriginal(t *testing.T) {
++	h := newHarness(t, agentapi.Config{Limits: agent.Limits{MaxWorkspaces: 2}}, store.New())
++	openDoc(t, h)
++	a := h.session("a", tokenA)
++	prm := agent.ForkParams{World: "edit:room.scene", Workspace: "ws:original"}
++	a.ok(agent.MethodWorkspaceFork, prm, nil)
++	a.fail(agent.MethodWorkspaceFork, prm, core.CodeConflict)
++	a.ok(agent.MethodWorkspaceDiscard, agent.WorkspaceParams{World: prm.Workspace}, nil)
++}
 --- a/agents/agentapi/selection.go
 +++ b/agents/agentapi/selection.go
 @@ -67,11 +67,12 @@
@@ -16131,6 +17094,54 @@
  				return uuid.UUID{}, "", err
  			}
  		}
+--- a/agents/agentapi/session.go
++++ b/agents/agentapi/session.go
+@@ -51,6 +51,8 @@
+ 
+ 	// Guarded by Plugin.mu.
+ 	workspaces []string
++	used       map[string]time.Time // workspace idle clocks
++	expired    []string             // bounded idle expiry notices
+ 	leases     []string
+ 	closed     bool
+ 	ctl        sessionCtl                 // control.go
+@@ -265,27 +267,17 @@
+ 			delete(p.leases, w)
+ 		}
+ 	}
+-	ws := slices.Clone(s.workspaces)
++	var gone []retiredWorkspace
++	for _, name := range s.workspaces {
++		gone = append(gone, retiredWorkspace{name, s.id})
++	}
++	s.workspaces, s.used, s.expired = nil, nil, nil
+ 	p.mu.Unlock()
++	p.sched.mu.Lock()
++	p.sched.prune = true
++	p.sched.mu.Unlock()
+ 	s.jobs.close()
+-	if len(ws) == 0 || p.app == nil {
+-		return
+-	}
+-	// Fire and forget: the App may be shutting down, in which case every
+-	// world goes anyway.
+-	_ = p.app.Post(func() {
+-		for _, name := range ws {
+-			if w, ok := p.app.World(name); ok {
+-				if err := p.app.DestroyWorld(w); err != nil {
+-					p.log.Warn("agentapi: destroy workspace of a closed session", "world", name, "err", err)
+-				}
+-			}
+-		}
+-	})
+-	select {
+-	case p.wake <- struct{}{}:
+-	default:
+-	}
++	p.retireWorkspaces(gone)
+ }
+ 
+ // lease makes s the one agent writer of an edit world (blueprint §10,
 --- a/agents/agentapi/viewport.go
 +++ b/agents/agentapi/viewport.go
 @@ -361,7 +361,10 @@
@@ -16305,6 +17316,123 @@
 +	}
 +	c.fail(agent.MethodViewportCapture, params, core.CodeQuota)
 +}
+--- a/agents/agentapi/workspace.go
++++ b/agents/agentapi/workspace.go
+@@ -76,9 +76,6 @@
+ 	}
+ 	p.mu.Lock()
+ 	n := len(s.workspaces)
+-	if n < p.limits.MaxWorkspaces {
+-		s.workspaces = append(s.workspaces, prm.Workspace) // reserved; released on failure
+-	}
+ 	p.mu.Unlock()
+ 	if n >= p.limits.MaxWorkspaces {
+ 		return nil, errorf(core.CodeQuota, "the session holds %d workspaces; the limit is %d: discard one first", n, p.limits.MaxWorkspaces)
+@@ -92,7 +89,7 @@
+ 		if _, ok := p.app.World(prm.Workspace); ok {
+ 			return errorf(core.CodeConflict, "a world named %q already exists", prm.Workspace)
+ 		}
+-		if err := p.forkQuota(forkSize(d.World()), p.heldForks(s, prm.Workspace)); err != nil {
++		if err := p.forkQuota(forkSize(d.World()), p.heldForks(s)); err != nil {
+ 			return err
+ 		}
+ 		ws, err := d.Fork(prm.Workspace)
+@@ -102,13 +99,13 @@
+ 		w := ws.World()
+ 		state := w.MustResource[*worldState]()
+ 		state.owner = s.id
++		if err := p.trackWorkspace(s, prm.Workspace); err != nil {
++			return errors.Join(err, ws.Discard())
++		}
+ 		res.World = p.info(w, state)
+ 		return nil
+ 	})
+ 	if err != nil {
+-		p.mu.Lock()
+-		s.workspaces = slices.DeleteFunc(s.workspaces, func(n string) bool { return n == prm.Workspace })
+-		p.mu.Unlock()
+ 		return nil, err
+ 	}
+ 	return res, nil
+@@ -127,15 +124,14 @@
+ 	return int64(st.Len()) * forkBytesPerEntity
+ }
+ 
+-// heldForks estimates what s's workspaces hold now, the same way, leaving
+-// out the one being reserved.
+-func (p *Plugin) heldForks(s *session, reserved string) int64 {
++// heldForks estimates what s's workspaces hold now, before the new fork.
++func (p *Plugin) heldForks(s *session) int64 {
+ 	p.mu.Lock()
+ 	names := slices.Clone(s.workspaces)
+ 	p.mu.Unlock()
+ 	var held int64
+ 	for _, name := range names {
+-		if w, ok := p.app.World(name); ok && name != reserved {
++		if w, ok := p.app.World(name); ok {
+ 			held += forkSize(w)
+ 		}
+ 	}
+@@ -226,7 +222,7 @@
+ 	})
+ 	if discard {
+ 		p.mu.Lock()
+-		s.workspaces = slices.DeleteFunc(s.workspaces, func(n string) bool { return n == prm.World })
++		s.forgetWorkspace(prm.World)
+ 		p.mu.Unlock()
+ 	}
+ 	if err != nil {
+@@ -252,7 +248,7 @@
+ 		return nil, err
+ 	}
+ 	p.mu.Lock()
+-	s.workspaces = slices.DeleteFunc(s.workspaces, func(n string) bool { return n == prm.World })
++	s.forgetWorkspace(prm.World)
+ 	p.mu.Unlock()
+ 	return struct{}{}, nil
+ }
+--- a/agents/agentapi/worlds.go
++++ b/agents/agentapi/worlds.go
+@@ -6,6 +6,7 @@
+ 	"bytes"
+ 	"context"
+ 	"encoding/json"
++	"errors"
+ 	"fmt"
+ 	"slices"
+ 	"strconv"
+@@ -255,17 +256,17 @@
+ 		}
+ 		ws := w.MustResource[*worldState]()
+ 		ws.owner = s.id
++		if kind == agent.WorldWorkspace {
++			if err := p.trackWorkspace(s, prm.World); err != nil {
++				return errors.Join(err, p.app.DestroyWorld(w))
++			}
++		}
+ 		res.World = p.info(w, ws)
+ 		res.Revision = ws.rev
+ 		return nil
+ 	})
+ 	if err != nil {
+ 		return nil, err
+-	}
+-	if kind == agent.WorldWorkspace {
+-		p.mu.Lock()
+-		s.workspaces = append(s.workspaces, prm.World)
+-		p.mu.Unlock()
+ 	}
+ 	return res, nil
+ }
+@@ -295,7 +296,7 @@
+ 		return nil, err
+ 	}
+ 	p.mu.Lock()
+-	s.workspaces = slices.DeleteFunc(s.workspaces, func(n string) bool { return n == prm.World })
++	s.forgetWorkspace(prm.World)
+ 	if p.leases[prm.World] == s.id {
+ 		delete(p.leases, prm.World)
+ 		s.leases = slices.DeleteFunc(s.leases, func(n string) bool { return n == prm.World })
 --- a/agents/go.mod
 +++ b/agents/go.mod
 @@ -1,28 +1,28 @@

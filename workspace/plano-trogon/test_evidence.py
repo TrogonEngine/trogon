@@ -18,7 +18,8 @@ class EvidenceTest(unittest.TestCase):
         members.start()
         self.addCleanup(members.stop)
         self.path = self.folder / "report.json"
-        self.report = dict(runners=validate.runner_hashes(), selection="verified", mode="combined", tags=[], full=False, passed=True,
+        self.report = dict(runners=validate.runner_hashes(), selection="verified", mode="combined",
+                           environment={"GOWORK": "go.work"}, tags=[], full=False, passed=True,
                            groups=[dict(module="core", steps=[])])
         log = self.folder / "core-test.log"
         log.write_text('{"Package":"core","Test":"TestA","Action":"pass"}\n{"Package":"core","Action":"pass"}\n')
@@ -86,3 +87,8 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(checked["failed"], ["core-test"])
         self.assertEqual(checked["results"]["core"]["core-test"]["incomplete"],
                          ["other/", "other/TestPending"])
+
+    def test_workspace_cannot_substitute_for_standalone(self):
+        self.report["environment"]["GOWORK"] = "off"
+        with self.assertRaisesRegex(ValueError, "GOWORK"):
+            self.check()

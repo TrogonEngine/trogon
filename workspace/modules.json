@@ -2,7 +2,7 @@
   {
     "repository": "agents",
     "branch": "feat/agent-lite",
-    "commit": "6d1d0cdd94f2724b5cec2488e5f7d6f439e472c1",
+    "commit": "52407dbe70969f4c760fc8a837115a92e9c087c5",
     "path": "agents",
     "exclude": [],
     "modes": {}
@@ -72,7 +72,7 @@
   {
     "repository": "physics",
     "branch": "integration/live-routes",
-    "commit": "7a6dc1d9b0aa94065972626ddfd18faeffc0602b",
+    "commit": "45c489469366fbb6a3bfa4dd3c70a46eb91094d1",
     "path": "physics",
     "exclude": [],
     "modes": {}
@@ -136,7 +136,7 @@
   {
     "repository": "worlds",
     "branch": "integration/live-routes",
-    "commit": "6e32227d44cf5ef5a0ff0546f8614db040e7f048",
+    "commit": "557fffd0fbd5de9adbbff0cc2c3d0cf4f7fec88f",
     "path": "worlds",
     "exclude": [],
     "modes": {}
@@ -159,8 +159,8 @@
   },
   {
     "repository": "trogon",
-    "branch": "feat/agent-lite",
-    "commit": "1807bea73ec1223f0219837f2600d28d670c40b1",
+    "branch": "integration/live-routes",
+    "commit": "4de99eb1cb8b967981f68293afb6d08739d24236",
     "path": "trogon",
     "exclude": [],
     "modes": {}

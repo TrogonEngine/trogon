@@ -12,7 +12,7 @@
  		cmd := exec.Command("go", "list", "-m", "-f", "{{.Main}}", mod)
  		cmd.Stderr = os.Stderr
  		out, err := cmd.Output()
-@@ -141,34 +141,110 @@
+@@ -141,34 +141,112 @@
  	}
  	r := report{Host: runtime.GOOS + "/" + runtime.GOARCH, GoVersion: runtime.Version(), Passed: true}
  	if !*buildsOnly {
@@ -37,6 +37,8 @@
 +		r.tests("Procedural trail and navigation", sdkModule+"/plugin/trail", "TestForest", "TestCrossing", "TestRejectedTrail")
 +		r.tests("Courier simulation", sdkModule+"/examples/expedition/game", "TestCourier", "TestViewport")
 +		r.run("Headless agent modes", nil, []string{"TestAgentLite", "TestAgentLiteFlags"}, "test", "-json", "-count=1", "-tags=agentapi,nullbackend", "-run", "^TestAgentLite", sdkModule+"/headless")
++		cleanup := []string{"TestExpireAdjacentWorkspaces", "TestSchedulerForgetsClosedSessions", "TestRetireUnderQueuePressure", "TestIdleNoticesBoundedAndReleased", "TestDuplicateForkKeepsOriginal", "TestIdleWorkspaceExpires", "TestResumeOnceWithinGrace"}
++		r.run("Agent session cleanup", nil, cleanup, "test", "-json", "-count=1", "-tags=agentapi", "-run", "^("+strings.Join(cleanup, "|")+")$", "github.com/trogonengine/agents/agentapi")
 +		r.run("Shared agent draw limit", nil, []string{"TestSharedCaptureInterval", "TestThrottledCaptureWork"}, "test", "-json", "-count=1", "-tags=agentapi", "-run", "^(TestSharedCaptureInterval|TestThrottledCaptureWork)$", "github.com/trogonengine/agents/agentapi")
 +		r.tests("On-demand scene extraction", sdkModule+"/headless", "TestOnDemand")
 +		r.tests("Screen UI targets and layers", renderModule, "TestLayers", "TestObjects")
@@ -130,7 +132,7 @@
  		if *arm64 {
  			const pkg = editorModule + "/map2d"
  			names := append(slices.Clone(polygons), "TestBodyReplay")
-@@ -181,9 +257,12 @@
+@@ -181,9 +259,12 @@
  		r.tests("project startup scene", editorModule+"/cmd/editor", "TestProjectFirstScene")
  		r.tests("rigid body inspector", editorModule+"/studio", "TestBodyInspector", "TestCrateExample", "TestBodyColliderConstraints")
  		r.tests("facial animation", editorModule+"/studio", "TestFaceSpeech", "TestFaceExpression", "TestFaceGazeBlink")
@@ -145,7 +147,7 @@
  		r.tests("motion import", editorModule+"/character", "TestImportClip", "TestClipStepAndGLB", "TestClipRefused")
  		r.tests("character preview", editorModule+"/studio", "TestClipPicker", "TestMeshTexture", "TestMeshTextureSampler", "TestMeshTextureLimits")
  		r.tests("multiplayer consumer", sdkModule+"/examples/multiplayer", "TestReplayAfterReconnect")
-@@ -195,7 +274,7 @@
+@@ -195,7 +276,7 @@
  			r.tests(label, sdkModule+"/examples/multiplayer", "TestUDPProcesses")
  		}
  		if *atspi {
@@ -4052,7 +4054,7 @@
 -	github.com/trogonengine/agents v0.1.0-alpha.6.0.20261216115334-dd21b1c6759b
 -	github.com/trogonengine/animation v0.1.0-alpha.2.0.20261216123349-02ef44732b67
 -	github.com/trogonengine/assets v0.1.0-alpha.4.0.20261216114718-b7ca8b5510f9
-+	github.com/trogonengine/agents v0.1.0-alpha.6.0.20261218142746-6d1d0cdd94f2
++	github.com/trogonengine/agents v0.1.0-alpha.6.0.20261218170837-52407dbe7096
 +	github.com/trogonengine/animation v0.1.0-alpha.3.0.20261218140421-d098b12745d2
 +	github.com/trogonengine/assets v0.1.0-alpha.5.0.20261218140618-d071b4939aaa
  	github.com/trogonengine/characters v0.1.0-alpha.4.0.20261216143247-2fbe2d60a590
@@ -4128,8 +4130,8 @@
 -github.com/trogonengine/animation v0.1.0-alpha.2.0.20261216123349-02ef44732b67/go.mod h1:Pu4uFfG4yX/t/25KsY45Qu4OK4h6VEUDHYfZjXDDr7s=
 -github.com/trogonengine/assets v0.1.0-alpha.4.0.20261216114718-b7ca8b5510f9 h1:6qJoZyV5nGpCsu3tGwwuktII2VFXX2RPBHSx7MdUTkg=
 -github.com/trogonengine/assets v0.1.0-alpha.4.0.20261216114718-b7ca8b5510f9/go.mod h1:rgbzYfhYoKsGO5R7Txsbk9MItEaXdWCmu862ctknYlM=
-+github.com/trogonengine/agents v0.1.0-alpha.6.0.20261218142746-6d1d0cdd94f2 h1:Nx2e9QAbK9N1A1SbSoqctSMwUfkTfmXvVKvWpr0V2yg=
-+github.com/trogonengine/agents v0.1.0-alpha.6.0.20261218142746-6d1d0cdd94f2/go.mod h1:qU3EOTUcLwg/ooOojC+1xpt2jnou5gnwu+gP1h2OP2I=
++github.com/trogonengine/agents v0.1.0-alpha.6.0.20261218170837-52407dbe7096 h1:m6p3pqYiXKAUPAZ77y4vldysgWsv9DxxTlwCF8yYdsM=
++github.com/trogonengine/agents v0.1.0-alpha.6.0.20261218170837-52407dbe7096/go.mod h1:qU3EOTUcLwg/ooOojC+1xpt2jnou5gnwu+gP1h2OP2I=
 +github.com/trogonengine/animation v0.1.0-alpha.3.0.20261218140421-d098b12745d2 h1:ACq+8y7iCn10i9OeCUSQb0ot8kRvhjraKoci8dLarWU=
 +github.com/trogonengine/animation v0.1.0-alpha.3.0.20261218140421-d098b12745d2/go.mod h1:Pu4uFfG4yX/t/25KsY45Qu4OK4h6VEUDHYfZjXDDr7s=
 +github.com/trogonengine/assets v0.1.0-alpha.5.0.20261218140618-d071b4939aaa h1:P/Z8Pi9pSa8H1alBChp5Qqp2AtPfa3OumIHB8D0hizA=
