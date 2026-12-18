@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"slices"
 	"strings"
@@ -280,10 +281,30 @@ func TestRoadsDeterministic(t *testing.T) {
 	}
 }
 
+func TestRoadConfigOwnsAuthoredLandmarks(t *testing.T) {
+	c := DefaultRoadConfig()
+	tower := procedural.Cell{X: 3, Z: 4}
+	c.Authored = map[string]procedural.Cell{"tower": tower}
+	g := roads(t, c)
+	delete(c.Authored, "tower")
+	if got := g.Config().Authored["tower"]; got != tower {
+		t.Errorf("editing the input moved the tower to %v", got)
+	}
+	g.Config().Authored["tower"] = procedural.Cell{X: 1}
+	if got := g.Config().Authored["tower"]; got != tower {
+		t.Errorf("editing the returned configuration moved the tower to %v", got)
+	}
+}
+
 func TestRoadConfigRejected(t *testing.T) {
 	tr, err := New(DefaultConfig())
 	if err != nil {
 		t.Fatal(err)
+	}
+	huge := DefaultRoadConfig()
+	huge.Region = procedural.Region{MinX: math.MinInt32, MinZ: math.MinInt32, MaxX: math.MaxInt32, MaxZ: math.MaxInt32}
+	if _, err := tr.Roads(huge); err == nil {
+		t.Error("accepted region exceeding the road cell limit")
 	}
 	for name, edit := range map[string]func(*RoadConfig){
 		"empty region":       func(c *RoadConfig) { c.Region = procedural.Region{} },
