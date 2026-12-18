@@ -1,0 +1,11 @@
+{
+  "records": [
+    {"kind":"location","id":"courier:bell","fields":{"x":2}},
+    {"kind":"item","id":"courier:token","fields":{"value":25}},
+    {"kind":"cell","id":"courier:bridge","fields":{"x":-0.35}},
+    {"kind":"placement","id":"courier:deck","fields":{"width":2.65}},
+    {"kind":"placement","id":"courier:rail0","fields":{"width":2.65}},
+    {"kind":"placement","id":"courier:rail1","fields":{"width":2.65}},
+    {"kind":"cell","id":"courier:landing","fields":{"x":2}}
+  ]
+}

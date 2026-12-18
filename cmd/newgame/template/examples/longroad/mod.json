@@ -1,0 +1,6 @@
+{
+  "id":"longroad",
+  "name":"The long road",
+  "requires":["courier"],
+  "description":"Move the ferry bell further east and increase the token value."
+}

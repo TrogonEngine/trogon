@@ -54,6 +54,14 @@ func TestNewGame(t *testing.T) {
 		{[]string{"list"}, `1  "cubeplayer"`},
 		{[]string{"enable", "quickstep"}, `1  "quickstep"`},
 		{[]string{"list"}, `2  "cubeplayer"`},
+		{[]string{"profile", "save", "initial"}, `2  "cubeplayer"`},
+		{[]string{"install", filepath.Join(dir, "examples", "longroad")}, "requires unavailable mod"},
+		{[]string{"install", filepath.Join(dir, "examples", "courier")}, `"courier"`},
+		{[]string{"verify"}, "Enabled mods verified."},
+		{[]string{"schema"}, `"location"`},
+		{[]string{"records", "courier:bell"}, `"x": 2`},
+		{[]string{"conflicts"}, `"winner": "longroad"`},
+		{[]string{"profile", "use", "initial"}, `off  "courier"`},
 	} {
 		cmd := exec.Command(filepath.Join(dir, "mygame"), append([]string{"mods"}, step.args...)...)
 		cmd.Dir = t.TempDir()

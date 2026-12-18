@@ -28,13 +28,19 @@ import (
 
 func init() { runtime.LockOSThread() } // the window belongs to the main thread
 
+func optionsFor(dir string) manager.Options {
+	o := game.ModOptions(dir)
+	o.OpenPack = assets.OpenModPack
+	return o
+}
+
 func main() {
 	seconds := flag.Float64("seconds", 0, "quit after this many seconds (0: run until closed)")
 	dir := flag.String("mods-dir", "", "mod folder (default: mods beside the executable)")
 	menu := flag.Bool("mod-menu", false, "open the F1 mod menu on launch")
 	noMods := flag.Bool("no-mods", false, "ignore all mods for this launch")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "Usage: %s [flags] [mods [list|verify|install|enable|disable|order|reset]]\n", os.Args[0])
+		fmt.Fprintf(os.Stderr, "Usage: %s [flags] [mods [list|verify|install|enable|disable|order|reset|schema|records|conflicts|profile|fingerprint]]\n", os.Args[0])
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -43,7 +49,7 @@ func main() {
 			flag.Usage()
 			os.Exit(2)
 		}
-		options := manager.Options{OpenPack: assets.OpenModPack, Dir: *dir, API: game.ModAPI()}
+		options := optionsFor(*dir)
 		if err := options.Command(os.Stdout, flag.Args()[1:]...); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -77,7 +83,7 @@ func run(limit time.Duration, dir string, noMods, showMenu bool) error {
 		g, &view{game: g},
 	}
 	if !noMods {
-		options := manager.Options{OpenPack: assets.OpenModPack, Dir: dir, API: game.ModAPI()}
+		options := optionsFor(dir)
 		menu := modmenu.New(win, options)
 		menu.Visible = showMenu
 		plugins = append(plugins, modruntime.NewPlugin(options), menu)

@@ -25,7 +25,7 @@ to `go.mod` and `go.sum` before committing them.
 
 The game can ship as one executable. It reads an optional `mods/` folder
 beside it. Until the SDK, assets and mods releases include these APIs, build with
-the local integrated workspace. On Linux, try both examples with these commands.
+the local integrated workspace. On Linux, try the asset and sprint examples with these commands.
 
 ```sh
 go build -o mygame .
@@ -71,8 +71,43 @@ directory and restart. To uninstall, move the mod folder or pack out too.
   `assets.pak`. Use `mods install PATH` to copy and check a local mod.
   It refuses to overwrite an installed mod.
 
-The game exposes `start`, `tick` and `beacon` in [game/mods.go](game/mods.go).
+The game exposes `start`, `tick`, `beacon`, `talk`, `visit` and `quest` in [game/mods.go](game/mods.go).
 Scripts may set `speed` (0.5–15 metres per second) and `reach` (0.25–5 metres).
 Both persist for the session. Scripts may read `shift` (0 or 1), `lit`
 (the number of lit beacons) and `tick` (simulation tick). A handler can use
-numeric assignments, arithmetic and `if`/`else`. Calls and loops are unavailable.
+numeric assignments, arithmetic and `if`/`else`. The host also exposes a bounded `give` action and `subject` for matching a record ID.
+
+### Add a quest and patch it
+
+From a freshly built game, try these commands. The earlier examples are optional.
+
+```sh
+./mygame mods install examples/courier
+./mygame mods profile save ferry
+./mygame mods install examples/longroad
+./mygame mods verify
+./mygame mods records courier:bell
+./mygame mods conflicts
+./mygame
+```
+
+Walk east with **D** through the green ferry dock to the violet bell. Walk
+back with **A**. The terminal logs Iara's dialogue and the quest completion.
+Iara gives you a ferry token. A script adds three coins on the first delivery
+and increases your reach by half a metre. The developer can present this state
+through the game's own interface.
+
+[Courier](examples/courier/records.json) defines the places, NPC, items and
+route. It also places the dock, water, bridge and islands. [Long Road](examples/longroad/records.json)
+moves the bell and its landing together, stretches the bridge and raises
+the value of the token. Run `./mygame mods profile use ferry`
+to restore the original route, then restart. Use `./mygame mods schema` to
+see available records, actions and events. The relevant files are in
+`mods/` beside the executable after installation. Stop the game before editing.
+
+[The simulation test](game/mods_test.go) shows the authoring workflow,
+including an out-of-order installation and a mid-quest save. Use
+`Game.Journal.Save()` and `Restore(data)` in the game's own save system.
+The journal includes inventory, objectives, private script variables and
+a content fingerprint. The game saves player position, world state and
+event outputs separately. The starter does not automatically save a game.

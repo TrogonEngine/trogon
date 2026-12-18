@@ -70,6 +70,22 @@ func (v *view) Init(app *core.App) error {
 			return err
 		}
 	}
+	for _, obj := range v.game.Objects {
+		mesh, err := store.Add(obj.Entity, gfx.MeshInstanceComponentID)
+		if err != nil {
+			return err
+		}
+		*mesh.(*gfx.MeshInstance) = gfx.MeshInstance{Mesh: obj.Mesh.UUID(), Color: obj.Color}
+	}
+	for _, place := range v.game.Places {
+		color := mgl32.Vec4{0.75, 0.35, 1, 1}
+		if len(place.Actors) > 0 {
+			color = mgl32.Vec4{0.15, 0.9, 0.5, 1}
+		}
+		if err := draw(store, place.Entity, testscene.ShapeCube, color); err != nil {
+			return err
+		}
+	}
 	eye := mgl32.Vec3{0, 9, 9}
 	camera, err := spawn(store, cameraID, eye, testscene.LookRotation(eye, mgl32.Vec3{}), gfx.CameraComponentID)
 	if err != nil {
