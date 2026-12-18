@@ -5,6 +5,7 @@ import (
 	"container/heap"
 	"context"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -127,7 +128,7 @@ func (t *Terrain) Roads(c RoadConfig) (*Roads, error) {
 	r := c.Region
 	w, d := int64(r.MaxX)-int64(r.MinX), int64(r.MaxZ)-int64(r.MinZ)
 	switch {
-	case w <= 0 || d <= 0 || w*d > maxRoadCells:
+	case w <= 0 || d <= 0 || w > maxRoadCells/d:
 		return nil, fmt.Errorf("region must hold 1..%d cells", maxRoadCells)
 	case c.PatchSize < 2 || c.PatchSize > 128 || c.PatchSize&(c.PatchSize-1) != 0:
 		return nil, fmt.Errorf("patch size %d is not a power of two from 2 to 128", c.PatchSize)
@@ -149,6 +150,7 @@ func (t *Terrain) Roads(c RoadConfig) (*Roads, error) {
 		}
 		g.authored = append(g.authored, Landmark{Name: name, Cell: cell, Node: nodeAuthored})
 	}
+	g.cfg.Authored = maps.Clone(c.Authored)
 	slices.SortFunc(g.authored, func(a, b Landmark) int { return cmp.Compare(a.Name, b.Name) })
 	area := procedural.Value{Type: procedural.Bounds, Box: procedural.Box{
 		Min: [3]int32{r.MinX, 0, r.MinZ}, Max: [3]int32{r.MaxX, 1, r.MaxZ},
@@ -177,9 +179,10 @@ func (t *Terrain) Roads(c RoadConfig) (*Roads, error) {
 	return g, nil
 }
 
-// Config returns the configuration the roads were built with.
+// Config returns an independent copy of the configuration the roads were built with.
 func (g *Roads) Config() RoadConfig {
 	c := g.cfg
+	c.Authored = maps.Clone(c.Authored)
 	c.Exclude = slices.Clone(c.Exclude)
 	return c
 }
@@ -238,6 +241,10 @@ type Network struct {
 	stamps   []Stamp
 	road     []bool
 	reserved []bool
+	// Present only when generating with a layer of saved edits.
+	generated string
+	propIDs   []string
+	conflicts []EditConflict
 }
 
 // Unreachable explains why a required landmark cannot be reached. Generate
@@ -281,6 +288,10 @@ func (u *Unreachable) Error() string {
 // landmark is out of reach, the error is an *Unreachable and no network
 // is returned.
 func (g *Roads) Generate(ctx context.Context, seed uint64, workers int) (*Network, error) {
+	return g.generate(ctx, seed, workers, nil)
+}
+
+func (g *Roads) generate(ctx context.Context, seed uint64, workers int, move func(*ground, []Landmark)) (*Network, error) {
 	p, err := g.terrain.Patches(seed, g.cfg.PatchSize, g.cfg.Region)
 	if err != nil {
 		return nil, err
@@ -300,6 +311,9 @@ func (g *Roads) Generate(ctx context.Context, seed uint64, workers int) (*Networ
 	n := &Network{Seed: seed, Region: g.cfg.Region}
 	if n.Landmarks, err = g.place(raw, out[0].Points); err != nil {
 		return nil, fmt.Errorf("seed %d: %w", seed, err)
+	}
+	if move != nil {
+		move(raw, n.Landmarks)
 	}
 	// Reserve the road corridors on the sampled terrain.
 	n.road = make([]bool, len(raw.height))
@@ -868,10 +882,20 @@ func (n *Network) Landmark(name string) (Landmark, bool) {
 // Route returns a shortest walk along road cells from one road cell to
 // another, both included, or nil when either is off the roads.
 func (n *Network) Route(from, to procedural.Cell) []procedural.Cell {
+	return n.RouteAvoiding(from, to, nil)
+}
+
+// RouteAvoiding finds a shortest road route without entering a blocked cell.
+// A walker already in a closed cell may leave it. The predicate must remain
+// stable during the search. A nil predicate leaves all roads open.
+func (n *Network) RouteAvoiding(from, to procedural.Cell, blocked func(procedural.Cell) bool) []procedural.Cell {
 	a, okA := n.ground.index(from)
 	b, okB := n.ground.index(to)
 	if !okA || !okB || !n.road[a] || !n.road[b] {
 		return nil
+	}
+	if a == b {
+		return []procedural.Cell{from}
 	}
 	parent := make([]int32, len(n.road))
 	for i := range parent {
@@ -882,7 +906,7 @@ func (n *Network) Route(from, to procedural.Cell) []procedural.Cell {
 	var nb [4]int32
 	for i := 0; i < len(queue) && parent[b] < 0; i++ {
 		for _, c := range n.ground.neighbours(queue[i], &nb) {
-			if n.road[c] && parent[c] < 0 {
+			if n.road[c] && parent[c] < 0 && (blocked == nil || !blocked(n.ground.cell(c))) {
 				parent[c] = queue[i]
 				queue = append(queue, c)
 			}

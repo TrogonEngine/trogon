@@ -24,7 +24,7 @@ type Window struct {
 	terrain *Terrain
 	seed    uint64
 	size    int32
-	held    map[procedural.Cell]*Patch
+	held    map[procedural.Cell]heldPatch
 	// stamps are the stamps each patch reads, in row order.
 	stamps  map[procedural.Cell][]procedural.Instance
 	dirty   map[procedural.Cell]bool // held, with other stamps than it was made from
@@ -34,9 +34,12 @@ type Window struct {
 
 // Patch is the samples of one patch and of the one-metre ring around it. It
 // never changes: a Move that regenerates the patch makes another.
-type Patch struct {
-	tile
-	epoch uint64 // the last Move that asked for it
+type Patch struct{ tile }
+
+// Keep bookkeeping on the window. Two windows can hold the same patch.
+type heldPatch struct {
+	*Patch
+	epoch uint64
 }
 
 // At returns the height and biome of the sample at x, z, in world metres.
@@ -56,7 +59,7 @@ func (t *Terrain) Window(seed uint64, size int32) (*Window, error) {
 	if err := checkSize(size); err != nil {
 		return nil, err
 	}
-	return &Window{terrain: t, seed: seed, size: size, held: map[procedural.Cell]*Patch{},
+	return &Window{terrain: t, seed: seed, size: size, held: map[procedural.Cell]heldPatch{},
 		stamps: map[procedural.Cell][]procedural.Instance{}, dirty: map[procedural.Cell]bool{}}, nil
 }
 
@@ -69,7 +72,7 @@ func (w *Window) Len() int { return len(w.held) }
 // Patch returns the samples of a patch, if the window holds it.
 func (w *Window) Patch(c procedural.Cell) (*Patch, bool) {
 	p, ok := w.held[c]
-	return p, ok
+	return p.Patch, ok
 }
 
 // Stamp replaces the previous stamps with s, as [Patches.Stamp], but
@@ -111,32 +114,74 @@ func sat(a, b int32) int32 {
 // evaluated again. On error, including cancellation, the window stays as
 // it was.
 func (w *Window) Move(ctx context.Context, cells []procedural.Cell, workers int) ([]procedural.Cell, error) {
+	added, _, err := w.MoveSharing(ctx, cells, workers, nil)
+	return added, err
+}
+
+// MoveSharing is Move with an optional read-only source of immutable patches.
+// It returns all additions and replacements, and how many reused samples.
+// Only the same terrain, seed, patch size and per-cell stamps can share.
+// Either window can drop its reference independently after the call.
+func (w *Window) MoveSharing(ctx context.Context, cells []procedural.Cell, workers int, source *Window) ([]procedural.Cell, int, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, 0, err
+	}
+	if source != nil && (source == w || source.terrain != w.terrain || source.seed != w.seed || source.size != w.size) {
+		source = nil
+	}
+	reused := 0
 	w.epoch++
 	var todo []procedural.Cell
 	kept := 0
 	for _, c := range cells {
-		if p := w.held[c]; p != nil && !w.dirty[c] {
+		if p := w.held[c]; p.Patch != nil && !w.dirty[c] {
 			if p.epoch != w.epoch {
 				p.epoch = w.epoch
+				w.held[c] = p
 				kept++
 			}
 			continue
 		}
 		lo, hi := int64(min(c.X, c.Z))*int64(w.size)-1, (int64(max(c.X, c.Z))+1)*int64(w.size)+2
 		if lo < math.MinInt32 || hi > math.MaxInt32 {
-			return nil, fmt.Errorf("patch %d,%d too close to the int32 limits", c.X, c.Z)
+			return nil, 0, fmt.Errorf("patch %d,%d too close to the int32 limits", c.X, c.Z)
 		}
 		todo = append(todo, c)
 	}
 	if len(todo) > 0 {
 		slices.SortFunc(todo, compareCells)
 		todo = slices.Compact(todo)
-		made, err := w.generate(ctx, todo, workers)
-		if err != nil {
-			return nil, err
+		needed := todo
+		if source != nil {
+			needed = nil
+			for _, c := range todo {
+				if source.held[c].Patch == nil || source.dirty[c] || !slices.Equal(w.stamps[c], source.stamps[c]) {
+					needed = append(needed, c)
+				}
+			}
+			reused = len(todo) - len(needed)
 		}
-		for i, c := range todo {
-			w.held[c] = made[i]
+		var made []*Patch
+		if len(needed) > 0 {
+			var err error
+			made, err = w.generate(ctx, needed, workers)
+			if err != nil {
+				return nil, 0, err
+			}
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, 0, err
+		}
+		i := 0
+		for _, c := range todo {
+			var p *Patch
+			if i < len(needed) && c == needed[i] {
+				p = made[i]
+				i++
+			} else {
+				p = source.held[c].Patch
+			}
+			w.held[c] = heldPatch{p, w.epoch}
 			delete(w.dirty, c)
 		}
 		kept += len(todo)
@@ -149,7 +194,7 @@ func (w *Window) Move(ctx context.Context, cells []procedural.Cell, workers int)
 			}
 		}
 	}
-	return todo, nil
+	return todo, reused, nil
 }
 
 func (w *Window) generate(ctx context.Context, todo []procedural.Cell, workers int) ([]*Patch, error) {
@@ -182,7 +227,7 @@ func (w *Window) generate(ctx context.Context, todo []procedural.Cell, workers i
 
 func (w *Window) patch(ctx context.Context, c procedural.Cell) (*Patch, error) {
 	x0, z0, n := c.X*w.size-1, c.Z*w.size-1, w.size+3
-	p := &Patch{tile: tile{x0: x0, z0: z0, w: n, height: make([]int32, 0, n*n), biome: make([]Biome, 0, n*n)}, epoch: w.epoch}
+	p := &Patch{tile: tile{x0: x0, z0: z0, w: n, height: make([]int32, 0, n*n), biome: make([]Biome, 0, n*n)}}
 	r := procedural.Region{MinX: x0, MinZ: z0, MaxX: x0 + n, MaxZ: z0 + n}
 	err := w.terrain.walk(ctx, w.seed, r, w.stamps[c], func(_, _, h int32, b Biome) {
 		p.height, p.biome = append(p.height, h), append(p.biome, b)

@@ -151,6 +151,17 @@ func TestInteriorsDeterministic(t *testing.T) {
 	}
 }
 
+func TestInteriorsOwnAuthoredKeys(t *testing.T) {
+	c := DefaultInteriorConfig()
+	spawn := interior(t, interiors(t, c), 42).Spawn
+	c.Keys = map[int]procedural.Cell{0: spawn}
+	g := interiors(t, c)
+	delete(c.Keys, 0)
+	if key := interior(t, g, 42).Keys[0]; key.Room != spawn || key.Node != nodeAuthored {
+		t.Fatalf("expected authored key at spawn, got %+v", key)
+	}
+}
+
 func TestModulesMatchDoors(t *testing.T) {
 	in := interior(t, interiors(t, DefaultInteriorConfig()), 7)
 	sockets := map[procedural.Cell]uint8{}

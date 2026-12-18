@@ -344,3 +344,46 @@ func TestPatchesMatchGraph(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowSharing(t *testing.T) {
+	a := newWindow(t, 2, 16)
+	b, err := a.terrain.Window(a.seed, 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := procedural.Cell{}
+	move(t, a, 1, c)
+	saved, _ := a.Patch(c)
+	share := func(want int) {
+		t.Helper()
+		todo, n, err := b.MoveSharing(t.Context(), []procedural.Cell{c, c}, 1, a)
+		if err != nil || len(todo) != 1 || n != want {
+			t.Fatal(todo, n, err)
+		}
+		if p, _ := b.Patch(c); (p == saved) != (want == 1) {
+			t.Fatal("unexpected shared sample")
+		}
+	}
+	share(1)
+	move(t, a, 1)
+	if p, ok := b.Patch(c); !ok || p != saved {
+		t.Fatal("other window lost its reference")
+	}
+	move(t, a, 1, c)
+	saved, _ = a.Patch(c)
+	if err := b.Stamp([]Stamp{{Cell: c, HeightCM: 9123}}); err != nil {
+		t.Fatal(err)
+	}
+	share(0)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, _, err := b.MoveSharing(ctx, nil, 1, a); !errors.Is(err, context.Canceled) || b.Len() != 1 {
+		t.Fatal("cancel changed window")
+	}
+	if err := b.Stamp(nil); err != nil {
+		t.Fatal(err)
+	}
+	share(1)
+	b, _ = a.terrain.Window(a.seed+1, 16)
+	share(0)
+}

@@ -2,6 +2,7 @@ package land
 
 import (
 	"math"
+	"slices"
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -26,9 +27,12 @@ type Write struct {
 
 // PropsKey names the set of props the terrain should have, never 0, or is 0
 // for none.
-func (l *Land) PropsKey(props map[string]Prop) uint64 {
+func (l *Land) PropsKey(props map[string]Prop, window *Grounds) uint64 {
 	if l == nil || l.Network == nil || len(props) == 0 {
 		return 0
+	}
+	if window != nil {
+		return window.propKey
 	}
 	return max(l.key, 1)
 }
@@ -36,14 +40,23 @@ func (l *Land) PropsKey(props map[string]Prop) uint64 {
 // PlaceProps queues commands that leave the road props of l and no others of
 // a terrain in s; a nil l has none. A prop whose entity exists is left as it
 // is. A component the world has no type for is left out.
-func PlaceProps(s world.Store, b *world.CommandBuffer, terrain uuid.UUID, l *Land, props map[string]Prop) {
+func PlaceProps(s world.Store, b *world.CommandBuffer, terrain uuid.UUID, l *Land, props map[string]Prop, window *Grounds) {
 	var wanted map[uuid.UUID]bool
-	if l.PropsKey(props) != 0 {
+	if l.PropsKey(props, window) != 0 {
 		wanted = make(map[uuid.UUID]bool, len(l.Network.Props))
 		for _, in := range l.Network.Props {
 			p, ok := props[in.Asset]
 			if !ok {
 				continue
+			}
+			if window != nil {
+				cell, inside := l.Cell(float32(in.X), float32(in.Z))
+				if !inside {
+					continue
+				}
+				if _, ok := slices.BinarySearchFunc(window.cells, cell, compareCells); !ok {
+					continue
+				}
 			}
 			id := propTag.id(terrain, l, 0, in.X, in.Z)
 			wanted[id] = true

@@ -551,3 +551,43 @@ func onTriangle(a, b, c [3]float32, x, z float64) (float64, bool) {
 	const eps = 1e-9
 	return float64(a[1])*(1-v-w) + float64(b[1])*v + float64(c[1])*w, v >= -eps && w >= -eps && v+w <= 1+eps
 }
+
+func TestGroundLoaded(t *testing.T) {
+	g := newRig(t, DefaultConfig(), parts{physics: true})
+	g.terrain(terrainID, small())
+	g.focus(focusID, 3, 5)
+	m := g.mapOf()
+	c := procedural.Cell{}
+	check := func(want bool) {
+		t.Helper()
+		if got := m.GroundLoaded(c); got != want {
+			t.Fatalf("ground loaded %t, want %t", got, want)
+		}
+	}
+	check(false)
+	g.tick()
+	check(true)
+	for id, gr := range g.space.grounds {
+		if gr.Origin == (mgl32.Vec3{}) {
+			g.space.RemoveGround(id)
+			break
+		}
+	}
+	check(false)
+	g.tick()
+	check(true)
+	g.edit().Layer = 4
+	check(false)
+	g.tick()
+	check(true)
+	g.edit().Seed++
+	check(false)
+	g.tick()
+	check(true)
+	g.edit().PhysicsDistance = 0
+	check(false)
+	g.tick()
+	check(false)
+	g.destroy(terrainID)
+	check(false)
+}
