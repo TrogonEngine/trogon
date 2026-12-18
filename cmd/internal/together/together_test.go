@@ -18,11 +18,11 @@ import (
 	"github.com/trogonengine/render"
 	"github.com/trogonengine/render/null"
 	"github.com/trogonengine/render/scenerender"
-	"github.com/trogonengine/trogon/cmd/internal/netcode"
-	"github.com/trogonengine/trogon/cmd/internal/online"
-	"github.com/trogonengine/trogon/cmd/internal/rollback"
 	"github.com/trogonengine/trogon/cmd/internal/together"
 	"github.com/trogonengine/trogon/cmd/internal/tour"
+	"github.com/trogonengine/trogon/netcode"
+	"github.com/trogonengine/trogon/netcode/online"
+	"github.com/trogonengine/trogon/netcode/rollback"
 	"github.com/trogonengine/worlds/terrain"
 )
 

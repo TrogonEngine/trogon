@@ -5,8 +5,8 @@ import (
 
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/trogon/cmd/internal/netcode"
 	"github.com/trogonengine/trogon/cmd/internal/together"
+	"github.com/trogonengine/trogon/netcode"
 )
 
 // A late walk replaces three predicted ticks of standing still. Physics

@@ -70,7 +70,7 @@ Start in the owner listed below. Extract when a second consumer can use a small 
 | `examples`, `templates` | editor minimal project and SDK examples | A second playable sample needs separate assets and downloads, or project starters need independent testing against multiple SDK revisions |
 | `cli` | [SDK commands and packaging](../packaging/README.md) | Two projects share create, doctor, test, export and rollback commands with the same manifest |
 | `scene2d`, `physics2d` | render, editor and physics | A playable tile project proves which sprite, collision and map APIs differ from 3D. Preserve shared input, world, replay and audio |
-| `netcode` | An experimental co-op sample | Two peers can recover after a delayed command and converge on the same simulation hash |
+| `netcode` | [SDK multiplayer packages](multiplayer.md) | Another game needs independent releases of the transport or rollback code |
 | `benchmarks` | SDK and game regression tests | Several projects need the same recorded workloads, licensed data and hardware baselines |
 | `extensions` | editor and agents | Third-party integrations need a separately tested extension API, permission model and discovery process |
 | `.github` | SDK guides and reusable workflow | Shared issue forms require organization-wide maintenance |

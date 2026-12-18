@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"sync"
 	"syscall"
@@ -83,6 +84,9 @@ func run(ctx context.Context, c Command, l Limits) (Result, error) {
 		cmd.Wait()
 		drained.Wait()
 		return Result{}, errors.Join(err, monitor.Shutdown(0))
+	}
+	if runtime.GOMAXPROCS(0) == 1 {
+		waitForExit(pid)
 	}
 	cmd.Wait() // the status is read from ProcessState below
 	wall := time.Since(start)
@@ -242,4 +246,26 @@ func memory(f *os.File, buf []byte) (rss, hwm int64) {
 		}
 	}
 	return rss, hwm
+}
+
+// With one Go processor, entering a blocking wait syscall can delay the
+// frame timer until the runtime hands that processor to another thread.
+// Park on the child's pidfd in the Go poller instead. Leave reaping and
+// exit status to Cmd.Wait, which also handles kernels without pidfds.
+func waitForExit(pid int) {
+	fd, err := unix.PidfdOpen(pid, unix.PIDFD_NONBLOCK)
+	if err != nil {
+		return
+	}
+	f := os.NewFile(uintptr(fd), "child-pidfd")
+	defer f.Close()
+	conn, err := f.SyscallConn()
+	if err != nil {
+		return
+	}
+	_ = conn.Read(func(fd uintptr) bool {
+		poll := [1]unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
+		n, err := unix.Poll(poll[:], 0)
+		return err != nil || n != 0
+	})
 }

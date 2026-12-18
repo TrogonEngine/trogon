@@ -100,7 +100,7 @@ Every peer runs the same simulation and sends only its commands. This needs the 
 | M10-04 | `netcode` | **Join, leave and come back.** A late peer receives the commands it lacks and catches up. Peers that drift apart say so, with the first tick that differs. | M10-03 |
 | M10-05 | [trogon](https://github.com/TrogonEngine/trogon/issues) | **Pass the exit test in the SDK.** | M8-06, M10-04 |
 
-**So far.** M10-02 to M10-04 are in `cmd/internal/netcode`, `rollback` and `online`. The [two-player example](../README.md#walk-together) runs them in the M8 world, and `cmd/internal/together` is the exit test with two players in one process. It passes, also between two amd64 builds of which only one fuses multiplications and additions, as arm64 does. On a Core i7-12700, taking a prediction back costs 3.5 ms for 8 ticks and 11 ms for 33, the most a guest is ever ahead, so both fit in a frame of 16.7 ms.
+**So far.** M10-02 to M10-04 are in the public SDK packages `netcode`, `netcode/rollback` and `netcode/online`. The [two-player example](../README.md#walk-together) runs them in the M8 world, and `cmd/internal/together` is the exit test with two players in one process. It passes, also between two amd64 builds of which only one fuses multiplications and additions, as arm64 does. On a Core i7-12700, taking a prediction back costs 3.5 ms for 8 ticks and 11 ms for 33, the most a guest is ever ahead, so both fit in a frame of 16.7 ms.
 
 For M10-01, the [native arm64 run](https://github.com/TrogonEngine/trogon/actions/runs/49857152483/job/153631837781) and the amd64 run on 2026-12-16 matched the checked-in recording for all 1,200 ticks. The same three reconnect scenarios ended with matching hashes at tick 4,496 on both architectures. Each machine simulated both peers. A live session between two different architectures remains a separate check.
 
@@ -111,7 +111,7 @@ GOWORK=off CGO_ENABLED=0 go test -mod=readonly -count=1 -v -run '^Test(Recorded|
 
 [Remote position corrections](../README.md#walk-together) settle over 100 ms on screen. Joins and jumps over 3 m reset that offset. The camera and local controls follow the simulation immediately.
 
-`netcode` starts inside an SDK sample. It gets a repository when the [repository map](repositories.md) says it should.
+**M14 · Reusable multiplayer.** [The SDK packages](multiplayer.md) serve both the walk and a [standalone race](../examples/multiplayer) that verifies reconnection and matching hashes after packet loss. A game can import them directly. The [repository map](repositories.md) describes when to split them out.
 
 ## Next · Playtest and agent workflow
 
