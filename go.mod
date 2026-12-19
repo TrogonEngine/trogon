@@ -24,6 +24,7 @@ require (
 	github.com/trogonengine/text v0.1.0-alpha.7
 	github.com/trogonengine/worlds v0.1.0-alpha.5.0.20261218140606-557fffd0fbd5
 	golang.org/x/image v0.45.0
+	golang.org/x/mod v0.38.0
 	golang.org/x/sys v0.47.0
 )
 
@@ -48,7 +49,6 @@ require (
 	github.com/trogonengine/shader v0.22.9-0.20261216184844-826964a28c62 // indirect
 	github.com/trogonengine/ui v0.0.0-20261217074126-28d173433c3e // indirect
 	github.com/trogonengine/ui/style v0.0.0-20261217074126-28d173433c3e // indirect
-	golang.org/x/mod v0.38.0 // indirect
 	golang.org/x/text v0.41.0 // indirect
 )
 

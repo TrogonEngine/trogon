@@ -19,6 +19,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	modpath "golang.org/x/mod/module"
 )
 
 //go:embed template
@@ -80,7 +82,7 @@ func create(root, dir, module string, workspace bool) error {
 	if module == engine {
 		return fmt.Errorf("choose a game module path different from %s", engine)
 	}
-	if !modulePath.MatchString(module) {
+	if !modulePath.MatchString(module) || modpath.CheckImportPath(module) != nil {
 		return fmt.Errorf("%q is not a module path", module)
 	}
 	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {

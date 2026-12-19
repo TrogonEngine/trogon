@@ -517,6 +517,33 @@ func TestCloseAndTimeout(t *testing.T) {
 	})
 }
 
+func TestReconnectRetriesAtCapacity(t *testing.T) {
+	p := newPair(t, 1, Link{}, func(a, b *Config) { b.MaxPeers = 1 }).connect()
+	key := wrapKey(p.ea.key)
+	for i := range 2 {
+		// Abandon each attempt after the answer, before confirming it.
+		prev := p.eb.pending(p.ea.public)
+		addr := netip.AddrPortFrom(addrA.Addr(), uint16(4100+i))
+		e, err := newEndpoint(p.net.Port(addr), Config{Key: key, Protocol: "test"}, seeded(1, byte(i+3)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.ea = e
+		if _, err := e.Dial(p.now, addrB, p.eb.public); err != nil {
+			t.Fatal(err)
+		}
+		for range 20 {
+			p.step(nil)
+			if p.eb.pending(e.public) != prev {
+				break
+			}
+		}
+		if q := p.eb.pending(e.public); q == nil || q == prev || !p.b.Connected() || len(p.eb.peers) != 2 {
+			t.Fatalf("attempt %d failed to replace just the pending peer, stats %+v", i, p.eb.Stats())
+		}
+	}
+}
+
 func TestReconnect(t *testing.T) {
 	p := newPair(t, 1, Link{Delay: 50 * time.Millisecond, Loss: 0.1}, nil).connect()
 	old := p.b

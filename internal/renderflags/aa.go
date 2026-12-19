@@ -14,13 +14,13 @@ func AntiAliasing(fs *flag.FlagSet, mode *render.AntiAliasing) {
 	if initial == "" {
 		initial = render.AAOff
 	}
-	fs.Func("aa", fmt.Sprintf("scene anti-aliasing (auto, off, fxaa, msaa4x), default %s", initial), func(value string) error {
+	fs.Func("aa", fmt.Sprintf("scene anti-aliasing (auto, off, fxaa, msaa4x, spatial, quality), default %s", initial), func(value string) error {
 		switch v := render.AntiAliasing(value); v {
-		case render.AAAuto, render.AAOff, render.AAFXAA, render.AAMSAA4x:
+		case render.AAAuto, render.AAOff, render.AAFXAA, render.AAMSAA4x, render.AASpatial, render.AAQuality:
 			*mode = v
 			return nil
 		default:
-			return fmt.Errorf("unknown anti-aliasing %q, choose auto, off, fxaa or msaa4x", value)
+			return fmt.Errorf("unknown anti-aliasing %q, choose auto, off, fxaa, msaa4x, spatial or quality", value)
 		}
 	})
 }

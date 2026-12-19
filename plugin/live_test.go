@@ -119,6 +119,17 @@ func TestLiveReload(t *testing.T) {
 	if strings.Contains(live.Status().Problem, "plugin build") {
 		t.Fatal(live.Status())
 	}
+	write("main.go", code("", ""))
+	wait(true)
+	func() {
+		defer func() {
+			if recover() != "invalid replacement" {
+				t.Fatal("expected validator panic")
+			}
+		}()
+		_, _ = live.ApplyChecked(ctx, state, func([]byte) error { panic("invalid replacement") })
+	}()
+	check()
 	for _, failure := range []string{"state=nil", "os.Exit(12)"} {
 		write("main.go", code("", failure))
 		wait(true)

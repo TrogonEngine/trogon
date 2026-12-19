@@ -1,5 +1,28 @@
 # Trogon
 
-Build 2D and 3D games in Go. This SDK brings the engine modules, development tools and example games together.
+![Trogon above the Waterworks](docs/brand/trogon-banner.png)
 
-[Get started](GETTING_STARTED.md#run-a-demo) · [Run Pine Crossing](workspace/README.md) · [Engine guide](https://trogonengine.github.io/docs/guide/) · [Changelog](CHANGELOG.md)
+Build 2D and 3D games in Go. The SDK pins the engine modules tested together and includes command-line tools, demos and integration tests.
+
+[Engine guide](https://trogonengine.github.io/docs/guide/) · [Module directory](https://trogonengine.github.io/docs/modules/) · [Release notes](https://trogonengine.github.io/docs/changelogs/trogon/)
+
+## Render your first frame
+
+With Git and Go 1.27.1 installed, run these commands in a shell. The software renderer runs on the CPU without a display or a C compiler.
+
+```sh
+git clone https://github.com/TrogonEngine/trogon.git
+cd trogon
+CGO_ENABLED=0 go run ./cmd/headless -backend software -width 320 -height 180 -out cubes.png
+```
+
+Open `cubes.png` and [compare it with the reference image](https://trogonengine.github.io/docs/tutorials/headless/#check-the-image). On a desktop, run `CGO_ENABLED=0 go run ./cmd/window` to explore the scene.
+
+## Choose your next step
+
+- [Create a game](https://trogonengine.github.io/docs/trogon/getting-started/) and test its first route.
+- [Edit a scene in Studio](https://trogonengine.github.io/docs/tutorials/studio/) or [play Waterworks](https://trogonengine.github.io/docs/tutorials/waterworks/).
+- [Run the SDK demos](GETTING_STARTED.md) for terrain, crowds and multiplayer. For Pine Crossing, use the [pinned integration workspace](workspace/README.md) on the `workspace/live-routes` branch.
+- [Work on the engine](https://trogonengine.github.io/docs/trogon/modules/) and read the [contribution guide](CONTRIBUTING.md).
+
+Before 1.0, APIs and file formats can change between releases. Check the [version policy](https://trogonengine.github.io/docs/trogon/versions/) before upgrading.

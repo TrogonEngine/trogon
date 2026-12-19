@@ -165,9 +165,13 @@ func New(cfg Config) (*Session, error) {
 	}
 	s := &Session{cfg: cfg, clock: cfg.App.Clock()}
 	now := s.clock.Tick()
-	// From the oldest checkpoint that may be in use to the newest command: a
-	// player is at most MaxAhead ticks ahead of what we confirmed.
-	size := max(2*(cfg.MaxAhead+cfg.Delay)+cfg.Every+2, minRing)
+	// Reserve history back to the oldest checkpoint and space for future
+	// commands. A guest can predict further ahead than the host does.
+	lead := cfg.MaxAhead
+	if s.host() {
+		lead = maxAhead
+	}
+	size := max(cfg.MaxAhead+lead+2*cfg.Delay+cfg.Every+2, minRing)
 	for range cfg.Players {
 		ring := make([]entry, size)
 		for t := now; t <= now+cfg.Delay; t++ { // nobody can give these

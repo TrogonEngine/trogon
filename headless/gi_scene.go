@@ -22,7 +22,7 @@ func giScene(bake bool) Scene {
 	return func(_ *core.App, r *render.Renderer, w, h uint32) (*gfx.FramePacket, error) {
 		sky := daySky()
 		p := &gfx.FramePacket{Frame: 1, Revision: 1, Sun: Sun(mgl32.Vec3{0.35, -1, 0.25}, 3, true),
-			Environment: gfx.Environment{Sky: sky, Intensity: 1, AO: gfx.AmbientOcclusion{ClampToEdge: true}}}
+			Environment: gfx.Environment{Sky: sky, Intensity: 1}}
 		p.Sun.ShadowDistance = 20
 
 		b := giBuilder{r: r, p: p}
