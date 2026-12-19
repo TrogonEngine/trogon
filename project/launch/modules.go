@@ -41,15 +41,26 @@ func RendererPages() []module.Page {
 // ConfigFor resolves a specific build target and optional per-launch
 // overrides without writing either back to the project.
 func ConfigFor(s project.Settings, target string, transient module.Values) (window.Config, render.Config, error) {
+	return resolve(s, target, transient, nil)
+}
+
+func resolve(s project.Settings, target string, transient module.Values, report *Report) (window.Config, render.Config, error) {
 	w, r, err := baseConfig(s)
 	if err != nil {
 		return w, r, err
 	}
 	layers := s.ModuleLayers(target, transient)
-	for _, p := range RendererPages() {
+	pages := RendererPages()
+	for _, p := range pages {
 		fields, err := p.Resolve(layers...)
 		if err != nil {
 			return window.Config{}, render.Config{}, err
+		}
+		if report != nil {
+			for _, f := range p.Fields {
+				v := fields[f.ID]
+				report.Fields[p.ID+"/"+f.ID] = Setting{Value: v.Value, Source: v.Source, Enabled: v.Enabled}
+			}
 		}
 		switch p.ID {
 		case "render.memory":
@@ -68,6 +79,10 @@ func ConfigFor(s project.Settings, target string, transient module.Values) (wind
 		default:
 			return window.Config{}, render.Config{}, fmt.Errorf("no renderer adapter for %q", p.ID)
 		}
+	}
+	if report != nil {
+		report.Budget = r.VRAMBudget
+		report.Unsupported = unsupported(pages, layers)
 	}
 	return w, r, nil
 }

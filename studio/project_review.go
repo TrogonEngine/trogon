@@ -74,7 +74,7 @@ func (e *studio) projectChanges() []projectChange {
 		target = &after
 	}
 	for i, section := range target.sections(e) {
-		if isModule(section) {
+		if isModule(section) && section.icon != pluginSection {
 			continue
 		}
 		for j, row := range section.rows {

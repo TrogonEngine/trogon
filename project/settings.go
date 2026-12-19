@@ -26,22 +26,23 @@ const SettingsFile = "trogon.project.json"
 // Settings are shared with the project. Studio interprets only an allowlist
 // of editor overrides. A game can use the player defaults via project/launch.
 type Settings struct {
-	Modules       module.Values            `json:"modules,omitempty"`
-	Platforms     map[string]module.Values `json:"platforms,omitempty"`
-	baseModules   module.Values
-	profileName   string
-	SchemaVersion int                        `json:"schema_version"`
-	Name          string                     `json:"name,omitempty"`
-	Company       string                     `json:"company,omitempty"`
-	Version       string                     `json:"version,omitempty"`
-	AppID         string                     `json:"app_id,omitempty"`
-	GameScene     string                     `json:"game_scene,omitempty"`
-	Window        Window                     `json:"window"`
-	Rendering     Rendering                  `json:"rendering"`
-	Startup       Startup                    `json:"startup"`
-	Preview       PreviewSettings            `json:"preview,omitzero"`
-	Profiles      map[string]Profile         `json:"profiles,omitempty"`
-	Studio        map[string]json.RawMessage `json:"studio,omitempty"`
+	DisabledPlugins []string                 `json:"disabled_plugins,omitempty"`
+	Modules         module.Values            `json:"modules,omitempty"`
+	Platforms       map[string]module.Values `json:"platforms,omitempty"`
+	baseModules     module.Values
+	profileName     string
+	SchemaVersion   int                        `json:"schema_version"`
+	Name            string                     `json:"name,omitempty"`
+	Company         string                     `json:"company,omitempty"`
+	Version         string                     `json:"version,omitempty"`
+	AppID           string                     `json:"app_id,omitempty"`
+	GameScene       string                     `json:"game_scene,omitempty"`
+	Window          Window                     `json:"window"`
+	Rendering       Rendering                  `json:"rendering"`
+	Startup         Startup                    `json:"startup"`
+	Preview         PreviewSettings            `json:"preview,omitzero"`
+	Profiles        map[string]Profile         `json:"profiles,omitempty"`
+	Studio          map[string]json.RawMessage `json:"studio,omitempty"`
 }
 
 type Window struct {
@@ -143,13 +144,28 @@ func ReadSettings(dir string) (*FileSettings, error) {
 	return &FileSettings{root: root, original: data, Values: s}, nil
 }
 
+var pluginID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
+
+// ValidPluginID accepts only identifiers, never file paths or commands.
+func ValidPluginID(name string) bool { return pluginID.MatchString(name) }
+
 var targetOS = regexp.MustCompile(`^[a-z][a-z0-9]{0,31}$`)
 var appID = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z_][A-Za-z0-9_-]*)+$`)
 
+// ValidTarget reports whether name is a valid platform override key.
+func ValidTarget(name string) bool { return targetOS.MatchString(name) }
+
 // Validate checks runtime bounds without requiring source files on disk.
 func (s Settings) Validate() error {
+	seen := make(map[string]bool)
+	for _, id := range s.DisabledPlugins {
+		if !ValidPluginID(id) || seen[id] {
+			return errors.New("expected unique plugin identifiers")
+		}
+		seen[id] = true
+	}
 	for name := range s.Platforms {
-		if !targetOS.MatchString(name) {
+		if !ValidTarget(name) {
 			return fmt.Errorf("invalid platform name %q", name)
 		}
 	}
@@ -172,7 +188,7 @@ func (s Settings) Validate() error {
 		return errors.New("frame limit must be 0 to 500")
 	}
 	r := s.Rendering
-	if !slices.Contains([]string{"auto", "off", "fxaa", "msaa4x"}, r.AntiAliasing) || !slices.Contains([]int{50, 75, 100}, r.Scale) {
+	if !slices.Contains([]string{"auto", "off", "fxaa", "msaa4x", "spatial", "quality", "taa", "taa4x"}, r.AntiAliasing) || !slices.Contains([]int{50, 75, 100}, r.Scale) {
 		return errors.New("invalid anti-aliasing mode or resolution scale")
 	}
 	if !slices.Contains([]int{0, 256, 512, 1024, 2048, 4096}, r.ShadowSize) || r.Cascades < 0 || r.Cascades > 4 {

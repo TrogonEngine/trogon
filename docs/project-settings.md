@@ -96,6 +96,17 @@ For module values, the last layer with an explicit value wins.
 
 A missing provider leaves its JSON in place. Studio flags unavailable modules, retains unknown fields on unrelated edits and shows whole-provider changes when loading a different setup. Reinstall the provider in the host to edit its fields again. A project cannot install code or use module data to modify your personal autosave or update settings.
 
+### Inspect the effective renderer configuration
+
+Run either command from the editor repository. Both print the same JSON without opening a window. The optional `-set` flag can be repeated. Values apply only to this invocation.
+
+```sh
+go run ./cmd/editor -project examples/module-settings -profile Compact -target linux -config-report -set render.memory/ceiling_mib=32
+go run ./examples/module-settings -profile Compact -target linux -config-report -set render.memory/ceiling_mib=32
+```
+
+The report lists each renderer field, the layer that supplied it, and whether it is enabled. The effective byte budget also respects any lower project limit. Zero leaves that limit to the device. The Studio memory ceiling row previews the same budget before you apply the draft. Unsupported provider and field IDs appear without their values. Keep credentials out of profile and field names. This report covers configured options before device-dependent fallbacks.
+
 ### Verify the renderer budget
 
 Run these commands from the editor repository. The sample uploads the same eight textures to the renderer's null device and reports its allocation counters. It needs neither a desktop nor a physical GPU.
@@ -197,3 +208,11 @@ The quality buttons set the following starting values. Adjust individual choices
 | Low | Off | 50% | 512 px | 1 |
 | Medium | FXAA | 75% | 1024 px | 2 |
 | High | Automatic | 100% | 2048 px | 4 |
+
+### Enable or disable an optional Studio plugin
+
+In an embedded host, pass trusted add-ons through `studio.Config.OptionalPlugins`. Use `Config.Plugins` for required extensions. The Distribute example demonstrates the optional registration on a temporary copy of the project.
+
+Open **Project settings → Modules → Plugins**. Change the selection, inspect it in **Review**, then choose **Apply** and reopen Studio. If disabling a provider would leave a required capability unavailable, Studio explains the dependency and keeps the saved file unchanged. Changes apply to all setups. A disabled plugin's stored settings survive while it is absent.
+
+The project stores only disabled IDs in `disabled_plugins`. It cannot install or load code by name. Hosts with no optional plugins omit the selector. The Distribute scratch project is deleted on exit, so use a persistent project to test restarting.

@@ -4,11 +4,13 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"log"
 	"log/slog"
+	"os"
 	"runtime"
 
 	"github.com/trogonengine/core/contracts/gfx"
@@ -25,24 +27,23 @@ type report struct {
 }
 
 func measure(root, profile, target string) (result report, err error) {
+	return measureWith(root, profile, target, launch.Overrides{})
+}
+
+func measureWith(root, profile, target string, overrides launch.Overrides) (result report, err error) {
 	f, err := project.ReadProfile(root, profile)
 	if err != nil {
 		return result, err
 	}
-	_, cfg, err := launch.ConfigFor(f.Values, target, nil)
+	_, cfg, err := launch.ConfigFor(f.Values, target, overrides.Values)
 	if err != nil {
 		return result, err
 	}
-	for _, page := range launch.RendererPages() {
-		if page.ID != "render.memory" {
-			continue
-		}
-		fields, err := page.Resolve(f.Values.ModuleLayers(target, nil)...)
-		if err != nil {
-			return result, err
-		}
-		result.source = fields["ceiling_mib"].Source
+	resolved, err := launch.ReportFor(f.Values, target, overrides.Values)
+	if err != nil {
+		return result, err
 	}
+	result.source = resolved.Fields["render.memory/ceiling_mib"].Source
 	cfg.Logger = slog.New(slog.DiscardHandler)
 	dev := null.New(null.Config{})
 	defer func() { err = errors.Join(err, dev.Close()) }()
@@ -73,8 +74,25 @@ func main() {
 	root := flag.String("project", "examples/module-settings", "project directory")
 	profile := flag.String("profile", "", "named setup")
 	target := flag.String("target", runtime.GOOS, "target OS")
+	var overrides launch.Overrides
+	flag.Func("set", "override page/field=value (repeatable)", overrides.Set)
+	configReport := flag.Bool("config-report", false, "print resolved settings without running the workload")
 	flag.Parse()
-	r, err := measure(*root, *profile, *target)
+	if *configReport {
+		f, err := project.ReadProfile(*root, *profile)
+		if err != nil {
+			log.Fatal(err)
+		}
+		r, err := launch.ReportFor(f.Values, *target, overrides.Values)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(r); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	r, err := measureWith(*root, *profile, *target, overrides)
 	if err != nil {
 		log.Fatal(err)
 	}

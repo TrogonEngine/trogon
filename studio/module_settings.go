@@ -82,6 +82,12 @@ func (d *projectDraft) moduleRows(page module.Page, target string) []setting {
 		}
 		id := "module/" + page.ID + "/" + field.ID
 		help := targetLabel(v.Source) + " · " + field.Help
+		if page.ID == "render.memory" && field.ID == "ceiling_mib" {
+			_, cfg, err := launch.ConfigFor(d.values, target, nil)
+			if err == nil && cfg.VRAMBudget != 0 {
+				help = fmt.Sprintf("%s · Effective budget %d MiB", targetLabel(v.Source), cfg.VRAMBudget>>20)
+			}
+		}
 		locked := target != "" && !field.PerPlatform
 		if locked {
 			help = "Set this for all platforms."
@@ -154,6 +160,9 @@ func (e *studio) moduleBar(p painter, pages []settingsSection, left, y int) {
 		}})
 	}
 	selector(left, 202, "modules", "Module", labels, e.page-first, func(i int) { e.page = first + i })
+	if pages[e.page].icon == pluginSection {
+		return
+	}
 	targets := []string{"", "linux", "windows", "darwin"}
 	for _, name := range slices.Sorted(maps.Keys(d.values.Platforms)) {
 		if !slices.Contains(targets, name) {

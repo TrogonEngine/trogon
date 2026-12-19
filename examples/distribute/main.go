@@ -109,7 +109,7 @@ func openStudio(source string) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(root)) }()
-	return studio.Run(context.Background(), studio.Config{Project: root, Scenes: scenePath, Plugins: []core.Plugin{&Distribute{}}})
+	return studio.Run(context.Background(), studio.Config{Project: root, Scenes: scenePath, OptionalPlugins: []core.Plugin{&Distribute{}}})
 }
 
 // scratch copies the fence scene into a new temporary project.
