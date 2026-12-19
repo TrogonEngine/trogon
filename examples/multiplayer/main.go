@@ -2,6 +2,7 @@
 package main
 
 import (
+	"encoding/binary"
 	"fmt"
 	"log"
 	"net/netip"
@@ -53,6 +54,25 @@ func (r *race) start(app *core.App, local int) error {
 	return err
 }
 
+// A reconnect after the host's command ring has wrapped needs both distances.
+// They are the only mutable simulation state in this game.
+func (r *race) snapshot() ([]byte, error) {
+	data := binary.BigEndian.AppendUint64(nil, r.distance[0])
+	return binary.BigEndian.AppendUint64(data, r.distance[1]), nil
+}
+
+func (r *race) restore(data []byte) error {
+	if len(data) != 16 {
+		return fmt.Errorf("invalid race snapshot size %d", len(data))
+	}
+	a, b := binary.BigEndian.Uint64(data), binary.BigEndian.Uint64(data[8:])
+	if a > r.session.Tick() || b > r.session.Tick() {
+		return fmt.Errorf("invalid race distances at tick %d", r.session.Tick())
+	}
+	r.distance = [2]uint64{a, b}
+	return nil
+}
+
 func run() (rollback.Hash, error) {
 	link := netcode.Link{Delay: 50 * time.Millisecond, Loss: 0.05}
 	network, err := netcode.NewNetwork(42, link)
@@ -86,7 +106,9 @@ func run() (rollback.Hash, error) {
 		}
 		defer end.Close()
 		games[i], err = online.New(online.Config{
+			Match:   online.Match{Build: 1, Rules: 60, Content: 1},
 			Session: races[i].session, Endpoint: end, Local: i, Keys: public, Host: address[0],
+			HistoryTicks: netcode.CommandWindow, SaveSnapshot: races[i].snapshot, LoadSnapshot: races[i].restore,
 			OnHash: func(h rollback.Hash) {
 				if h.Tick == 480 {
 					hashes[i] = h
