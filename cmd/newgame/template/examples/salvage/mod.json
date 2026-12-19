@@ -1,0 +1,7 @@
+{
+  "id": "salvage",
+  "name": "Salvage",
+  "description": "Recover the prowler's key, ring the ferry bell and press F at the green dock seal to open the tide chest.",
+  "requires": ["courier", "longroad", "signal", "runes"],
+  "load_after": ["riverkin"]
+}

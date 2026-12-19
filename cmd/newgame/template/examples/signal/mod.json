@@ -1,0 +1,7 @@
+{
+  "id": "signal",
+  "name": "The signal tower",
+  "description": "Climb above the ferry. Defend the dock and raise the signal.",
+  "requires": ["courier","longroad"],
+  "load_after": ["crew","watch"]
+}

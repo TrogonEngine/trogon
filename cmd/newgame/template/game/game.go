@@ -5,6 +5,7 @@ package game
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -13,6 +14,14 @@ import (
 	"github.com/trogonengine/core/contracts/physics"
 	"github.com/trogonengine/core/contracts/platform"
 	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/mods/actors"
+	"github.com/trogonengine/mods/encounters"
+	"github.com/trogonengine/mods/placements"
+	"github.com/trogonengine/mods/poses"
+	"github.com/trogonengine/mods/quests"
+	"github.com/trogonengine/mods/rigs"
+	"github.com/trogonengine/mods/skills"
+	"github.com/trogonengine/mods/timers"
 	"github.com/trogonengine/trogon/cmd/newgame/template/scenes"
 )
 
@@ -27,11 +36,40 @@ const (
 // Game is the level: walk to every beacon.
 type Game struct {
 	core.BasePlugin
-	World *core.World
+	checkpointPosition mgl32.Vec3
+	World              *core.World
 
-	Player  world.Entity
-	Beacons []world.Entity
-	Lit     []bool // by beacon
+	Player                 world.Entity
+	Beacons                []world.Entity
+	Lit                    []bool // by beacon
+	rules                  modRules
+	Journal                *quests.Journal
+	Skills                 *skills.Tree
+	Market                 *quests.Market
+	Containers             *quests.Containers
+	LootSeed               uint64 // set before Init, shared by chests and enemy drops
+	loot                   treasure
+	Rigs                   *rigs.Library
+	Appearance, Motion     string
+	WalkMotion, CastMotion string
+	Moving, Focused        bool
+	SavePath               string
+	slotHash               [32]byte
+	ticks                  uint64
+	rate                   int
+	played                 bool
+	Patrols                *actors.Simulation
+	Combat                 *encounters.Simulation
+	Timers                 *timers.Simulation
+	Poses                  *poses.Simulation
+	animated               []placements.Object
+	fighters               map[string]encounters.Position
+	doors                  []passage
+	terrain                actors.World
+	hasBarriers            bool
+	Walkers                []Walker
+	Places                 []Place
+	Objects                []placements.Object
 }
 
 func (*Game) ID() string                  { return "game" }
@@ -94,9 +132,43 @@ func (g *Game) Init(app *core.App) error {
 	if !found || len(g.Beacons) == 0 {
 		return errors.New("the level needs an entity named Player and one whose name starts with Beacon")
 	}
+	g.rate = app.Clock().TickRate()
 	g.World, g.Lit = w, make([]bool, len(g.Beacons))
+	if err := g.initMods(app, store); err != nil {
+		return err
+	}
+	if g.SavePath != "" {
+		if err := g.loadSlot(); err != nil {
+			return err
+		}
+	}
 	// What the rules remember outside the world belongs in its hash too.
 	return w.AddStateHashSource("game.lit", func(h *core.StateHasher) {
+		h.Float64(g.rules.values["speed"])
+		h.Float64(g.rules.values["reach"])
+		if g.Journal != nil {
+			g.Journal.HashState(h)
+			h.Int64(int64(g.ticks))
+			h.Int64(int64(g.rate))
+			g.Skills.HashState(h)
+			g.Market.HashState(h)
+			g.Containers.HashState(h)
+			g.loot.hash(h)
+			h.Int64(int64(len(g.rules.casts)))
+			for _, id := range g.rules.casts {
+				h.String(id)
+			}
+			g.Patrols.HashState(h)
+			g.Combat.HashState(h)
+			g.Timers.HashState(h)
+			g.Poses.HashState(h)
+			for _, a := range g.Walkers {
+				h.Bool(a.inside)
+			}
+			for _, p := range g.Places {
+				h.Bool(p.inside)
+			}
+		}
 		for _, lit := range g.Lit {
 			h.Bool(lit)
 		}
@@ -118,16 +190,86 @@ func (g *Game) tick(ctx *core.SystemCtx, w *core.World, store world.Store) {
 		}
 		return v
 	}
+	tick := ctx.Time().Tick
+	if g.Patrols != nil {
+		g.played = true
+		g.rate = int(ctx.Time().TickRate)
+		g.ticks++
+		tick = g.ticks
+		if tick%uint64(g.rate) == 0 {
+			// The demo advances one game minute each second.
+			_ = g.Patrols.SetMinute((g.Patrols.Minute() + 1) % 1440)
+		}
+		g.rules.values["minute"] = float64(g.Patrols.Minute())
+	}
+	g.rules.tick(tick, in.Down(core.DeviceKeyboard, platform.KeyLeftShift))
 	transforms := world.Write[world.Transform](ctx, store)
 	player := transforms.Get(g.Player)
 	step := mgl32.Vec3{axis(platform.KeyA, platform.KeyD), 0, axis(platform.KeyW, platform.KeyS)}
-	if step.Len() > 0 {
-		player.Position = player.Position.Add(step.Normalize().Mul(speed / float32(ctx.Time().TickRate)))
+	alive := g.alive(playerID)
+	g.Moving = false
+	g.Focused = alive && in.Pressed(core.DeviceKeyboard, platform.KeyQ)
+	if alive && step.Len() > 0 {
+		next := player.Position.Add(step.Normalize().Mul(float32(g.rules.values["speed"]) / float32(ctx.Time().TickRate)))
+		if g.clear(player.Position, next) {
+			g.Moving = true
+			player.Position = next
+		}
+	}
+	if alive && in.Pressed(core.DeviceKeyboard, platform.KeyE) {
+		if g.travel(player) {
+			_ = store.Teleport(g.Player)
+		}
 	}
 	at := player.Position
+	g.checkpointPosition = at
+	if alive {
+		g.visit(at)
+	}
+	dt := 1 / float64(ctx.Time().TickRate)
+	if g.Market != nil {
+		if err := g.Containers.Step(dt); err != nil {
+			slog.Warn("containers", "err", err)
+		}
+		if alive && in.Pressed(core.DeviceKeyboard, platform.KeyF) {
+			g.search(at)
+		}
+		if err := g.Market.Step(dt); err != nil {
+			slog.Warn("market", "err", err)
+		}
+		if g.Focused {
+			g.rules.emit("focus")
+		}
+	}
+	if g.Timers != nil {
+		due, err := g.Timers.Step(dt)
+		if err != nil {
+			slog.Warn("timers", "err", err)
+		}
+		for _, id := range due {
+			g.rules.emitAt("timer", id)
+		}
+	}
+	g.engage(at, dt)
+	g.walkNPCs(at, dt, store, transforms)
+	if g.Poses != nil {
+		if err := g.Poses.Step(dt); err != nil {
+			slog.Warn("animation", "err", err)
+		}
+		for _, obj := range g.animated {
+			if pose, ok := g.Poses.Sample(obj); ok {
+				*transforms.Get(obj.Entity) = pose
+			}
+		}
+	}
+	if !g.alive(playerID) {
+		return
+	}
 	for i, e := range g.Beacons {
-		if at.Sub(transforms.Get(e).Position).Len() < reach {
+		if !g.Lit[i] && at.Sub(transforms.Get(e).Position).Len() < float32(g.rules.values["reach"]) {
 			g.Lit[i] = true
+			g.rules.values["lit"]++
+			g.rules.emit("beacon")
 		}
 	}
 }

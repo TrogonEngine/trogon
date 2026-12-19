@@ -1,6 +1,7 @@
 """Export the pinned module sources to a fresh, verified local workspace."""
 import concurrent.futures
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -17,8 +18,14 @@ def export(module, temp, workspace):
     target.mkdir(parents=True)
     print(f"Fetching {repo} {rev[:12]}", flush=True)
     with tempfile.TemporaryDirectory(dir=temp) as folder:
+        # Repository and index overrides survive a change of working directory.
+        local = subprocess.check_output(["git", "rev-parse", "--local-env-vars"],
+                                        cwd=folder, text=True).splitlines()
+        env = {k: v for k, v in os.environ.items() if k not in local}
+        env["GIT_INDEX_FILE"] = str(Path(folder).resolve() / ".git" / "index")
+
         def git(*args, data=None):
-            return subprocess.check_output(["git", *args], cwd=folder, input=data)
+            return subprocess.check_output(["git", *args], cwd=folder, input=data, env=env)
 
         git("init", "--quiet")
         git("fetch", "--quiet", "--depth=1", "--no-tags",

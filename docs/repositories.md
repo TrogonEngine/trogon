@@ -13,6 +13,7 @@ Use functional names for the modules. The product name identifies what developer
 | Trogon Game UI | Lay out screens and route player input | [gameui](https://github.com/TrogonEngine/gameui) |
 | Trogon Characters | Assemble characters and play facial tracks | [characters](https://github.com/TrogonEngine/characters) |
 | Trogon Studio | Edit scenes and projects | [editor](https://github.com/TrogonEngine/editor) |
+| Trogon Mods | Manage game extensions and run bounded gameplay scripts | [mods](https://github.com/TrogonEngine/mods) |
 | Trogon Physics | Simulate movement and collisions | [physics](https://github.com/TrogonEngine/physics) |
 | Trogon Render | Render scenes | [render](https://github.com/TrogonEngine/render) |
 | Trogon Agents | Connect assistants to projects | [agents](https://github.com/TrogonEngine/agents) |
@@ -27,6 +28,7 @@ Waterworks remains a playable example. Its scenarios exercise the engine from a 
 | [core](https://github.com/TrogonEngine/core) | Runtime, contracts, world, scheduler, scripts, replay and engine schema | A game-specific component stays in its project |
 | [render](https://github.com/TrogonEngine/render) | Platform integration, scene extraction, shadows, materials, window surfaces, null and GPU backends | Reproducible device faults go through the fork process below |
 | [assets](https://github.com/TrogonEngine/assets) | Source formats, import, baking, dependency tracking and hot reload | The browser and drag interactions live in editor |
+| [mods](https://github.com/TrogonEngine/mods) | Mod discovery, load order, scripting, runtime and F1 menu | Pack decoding belongs in Assets. Games define their own events and fields. |
 | [physics](https://github.com/TrogonEngine/physics) | Collision, character movement, sweeps and support queries | A particular staircase belongs to its game |
 | [navigation](https://github.com/TrogonEngine/navigation) | Grid baking, regional connectivity, pathfinding and invalidation | Patrol objectives belong to gameplay |
 | [animation](https://github.com/TrogonEngine/animation) | Pose sampling, clips and blending | Import in assets, GPU joint buffers in render |

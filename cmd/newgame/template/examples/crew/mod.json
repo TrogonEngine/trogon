@@ -1,0 +1,7 @@
+{
+  "id": "crew",
+  "name": "Ferry crew",
+  "description": "Two deckhands share the bridge. Ring the bell to start the second shift.",
+  "requires": ["courier"],
+  "load_after": ["longroad"]
+}

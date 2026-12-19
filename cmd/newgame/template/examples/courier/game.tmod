@@ -1,0 +1,11 @@
+var deliveries = 0
+
+func quest() {
+    if subject("courier:ring") {
+        deliveries = deliveries + 1
+        if deliveries == 1 {
+            give("courier:coin", 3)
+            reach = reach + 0.5
+        }
+    }
+}

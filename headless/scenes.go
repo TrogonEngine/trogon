@@ -314,7 +314,7 @@ func roomScene(r *render.Renderer, w, h uint32, withProbe bool) (*gfx.FramePacke
 		return nil, err
 	}
 	p := &gfx.FramePacket{Frame: 1, Revision: 1, Sun: Sun(mgl32.Vec3{-0.35, -1, -0.25}, 2, true),
-		Environment: gfx.Environment{Sky: daySky(), Exposure: 0.9, AO: gfx.AmbientOcclusion{ClampToEdge: true}}}
+		Environment: gfx.Environment{Sky: daySky(), Exposure: 0.9}}
 	wall, err := r.CreateMaterial(&gfx.MaterialDesc{Label: "wall", Params: gfx.MaterialParams{
 		BaseColor: mgl32.Vec4{0.75, 0.7, 0.62, 1}, Roughness: 0.85}})
 	if err != nil {

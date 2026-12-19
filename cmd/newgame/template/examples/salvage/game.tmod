@@ -1,0 +1,26 @@
+func dropped() {
+    if subject("signal:raider") {
+        play("salvage:signal", 1)
+    }
+}
+
+func looted() {
+    if subject("salvage:chest") {
+        if level >= 2 {
+            equip("salvage:ring", 1)
+        }
+        play("salvage:release", 1)
+        play("salvage:release_hole", 1)
+        play("salvage:release_slot", 1)
+        play("salvage:open", 1)
+        play("salvage:open_left", 1)
+        play("salvage:open_right", 1)
+        play("salvage:open_cap", 1)
+        play("salvage:spark", 1)
+        play("salvage:spark_left", 1)
+        play("salvage:spark_right", 1)
+        play("salvage:shine", 1)
+        play("salvage:shine_left", 1)
+        play("salvage:shine_right", 1)
+    }
+}

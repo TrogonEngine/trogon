@@ -1,0 +1,6 @@
+{
+  "id": "riverkin",
+  "name": "Riverkin",
+  "description": "A little keeper of the river with a lantern hood and three hand-keyed motions.",
+  "load_after": ["runes"]
+}

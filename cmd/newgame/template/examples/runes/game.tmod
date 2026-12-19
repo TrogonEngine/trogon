@@ -1,0 +1,34 @@
+var trained = 0
+var spells = 0
+var frosted = 0
+
+func focus() {
+    cast("runes:ward", 1)
+}
+
+func casted() {
+    spells = spells + 1
+    if subject("runes:frost") { frosted = 1 }
+}
+
+func talk() {
+    if subject("courier:iara") && !trained {
+        gain("runes:river", 10)
+        learn("runes:reed", 1)
+        trained = 1
+    }
+}
+
+func alert() {
+    if subject("@game:player") && !frosted {
+        cast("runes:frost", 1)
+    }
+}
+
+func quest() {
+    if subject("courier:ring") {
+        gain("runes:river", 10)
+        learn("runes:tide", 1)
+        buy("runes:cup", 1)
+    }
+}

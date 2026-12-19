@@ -1,0 +1,6 @@
+{
+  "id": "runes",
+  "name": "Runes of the Ferryman",
+  "description": "Learn a ward, fight with river magic and trade at Iara's stall.",
+  "requires": ["courier","signal"]
+}

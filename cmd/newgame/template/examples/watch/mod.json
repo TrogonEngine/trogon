@@ -1,0 +1,6 @@
+{
+  "id": "watch",
+  "name": "Bridge watch",
+  "description": "Add an inspection stop to Ada's return trip.",
+  "requires": ["crew"]
+}

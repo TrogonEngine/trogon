@@ -55,7 +55,7 @@ To see a hundred people on the roads of the same world, one of whom stops and sp
 go run ./cmd/window -crowd
 ```
 
-For a full game, clone [Waterworks](https://github.com/TrogonEngine/waterworks) and run `CGO_ENABLED=0 go run ./cmd/editor` there. Press Ctrl+G and choose **Run suite**. On Linux, the [missing fuse demo](https://github.com/TrogonEngine/waterworks/tree/main/examples/pumps) also works without a display.
+For a full game, clone [Waterworks](https://trogonengine.github.io/docs/waterworks/) and run `CGO_ENABLED=0 go run ./cmd/editor` there. Press Ctrl+G and choose **Run suite**. On Linux, the [missing fuse demo](https://github.com/TrogonEngine/waterworks/tree/main/examples/pumps) also works without a display.
 
 ### Walk together
 

@@ -19,6 +19,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	modpath "golang.org/x/mod/module"
 )
 
 //go:embed template
@@ -80,7 +82,7 @@ func create(root, dir, module string, workspace bool) error {
 	if module == engine {
 		return fmt.Errorf("choose a game module path different from %s", engine)
 	}
-	if !modulePath.MatchString(module) {
+	if !modulePath.MatchString(module) || modpath.CheckImportPath(module) != nil {
 		return fmt.Errorf("%q is not a module path", module)
 	}
 	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
@@ -118,6 +120,28 @@ func create(root, dir, module string, workspace bool) error {
 		// workspace supplies the module, so name the checkout for it too.
 		files["go.work"] = fmt.Sprintf("go 1.27.1\n\nuse (\n\t.\n\t%q\n)\n\nreplace %s %s => %[1]q\n",
 			full, engine, strings.TrimSpace(string(version)))
+		// An integrated checkout can supply newer asset and mod plugins than the
+		// published pins. Keep local checkouts and avoid fetching their go.mod files.
+		cmd := exec.Command("go", "list", "-m", "-f", "{{if .Main}}{{.Path}} {{.Dir}}{{end}}", "github.com/trogonengine/assets", "github.com/trogonengine/mods")
+		cmd.Dir = full
+		local, err := cmd.Output()
+		if err != nil {
+			return fmt.Errorf("locating the assets and mods modules: %w", err)
+		}
+		for _, line := range strings.Split(strings.TrimSpace(string(local)), "\n") {
+			name, path, ok := strings.Cut(line, " ")
+			if !ok {
+				continue
+			}
+			files["go.work"] += fmt.Sprintf("\nuse %q\n", path)
+			for _, require := range strings.Split(string(mod), "\n") {
+				fields := strings.Fields(require)
+				if len(fields) >= 2 && fields[0] == name {
+					files["go.work"] += fmt.Sprintf("replace %s %s => %q\n", name, fields[1], path)
+					break
+				}
+			}
+		}
 	}
 	err = fs.WalkDir(template, "template", func(name string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {

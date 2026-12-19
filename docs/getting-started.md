@@ -78,6 +78,20 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o mygame .
 
 The result is one file: the level is embedded. For Windows, run `CGO_ENABLED=0 GOOS=windows go build -trimpath -ldflags="-s -w -H=windowsgui" -o mygame.exe .`. Large assets belong in a `.pak` written by `cmd/assetbake`. Waterworks' [`cmd/release`](https://github.com/TrogonEngine/waterworks/tree/main/cmd/release) shows a reproducible Linux archive with a desktop entry and an icon.
 
+## Try the mod manager
+
+Build the executable first. From the generated project, run
+`go run ./cmd/cubeplayer`, then `./mygame mods install examples/quickstep`.
+Launch `./mygame -mod-menu`. Press F1 to toggle the menu, or hold Left
+Shift while walking to sprint. Restart after changing mods. The
+[starter game guide](../cmd/newgame/template/README.md#mods) covers
+controls, scripting and recovery.
+
+Use the local SDK, assets and mods modules together until these changes ship.
+The generated workspace follows the local assets and mods checkouts when
+they are part of the SDK workspace. With
+`-pinned`, only published modules are available.
+
 ## Update the engine
 
 Nothing is stable before 1.0. A release may change an API or a file format in place, and there are no converters for old files. Before you update:

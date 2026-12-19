@@ -632,7 +632,9 @@ func (e *Endpoint) onInitiation(from netip.AddrPort, b []byte) {
 			return // the peer will answer ours
 		}
 	}
-	if !e.room(key) {
+	// An authenticated retry replaces an unannounced pending session
+	// in place. Its slot is freed below, only after accepting the stamp.
+	if e.pending(key) == nil && !e.room(key) {
 		e.stats.Refused++
 		return
 	}

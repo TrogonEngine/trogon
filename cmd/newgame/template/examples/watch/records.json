@@ -1,0 +1,8 @@
+{
+  "records": [
+    {"kind":"location","id":"watch:post","fields":{
+      "name":"Inspection post","x":-2,"y":0,"z":-0.24,"radius":0.25,"marker":false
+    }},
+    {"kind":"npc","id":"crew:ada","fields":{"patrol":{"add":["watch:post"]}}}
+  ]
+}

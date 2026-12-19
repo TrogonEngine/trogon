@@ -1,0 +1,27 @@
+{
+  "records": [
+    {"kind":"skill","id":"runes:river","fields":{"name":"River magic","xp_per_level":10,"max_level":8}},
+    {"kind":"perk","id":"runes:reed","fields":{"name":"Reed mail","skill":"runes:river","armor":1}},
+    {"kind":"perk","id":"runes:tide","fields":{"name":"High tide","skill":"runes:river","requires":["runes:reed"],"level":2,"damage":2}},
+    {"kind":"effect","id":"runes:shield","fields":{"duration":4,"armor":2,"pulse":1,"interval":1}},
+    {"kind":"spell","id":"runes:ward","fields":{"name":"River ward","cost":8,"target":"self","cooldown":5,"effect":"runes:shield"}},
+    {"kind":"effect","id":"runes:chill","fields":{"duration":2,"damage":-1,"pulse":-2,"interval":0.5}},
+    {"kind":"spell","id":"runes:frost","fields":{"name":"Cold current","target":"enemy","impact":-3,"cost":5,"range":8,"effect":"runes:chill"}},
+    {"kind":"merchant","id":"runes:stall","fields":{"npc":"courier:iara","currency":"courier:coin","funds":30,"restock":60}},
+    {"kind":"item","id":"runes:tea","fields":{"name":"Willow tea","value":2,"heal":10}},
+    {"kind":"offer","id":"runes:cup","fields":{"merchant":"runes:stall","item":"runes:tea","stock":4,"price":2}},
+    {"kind":"joint","id":"runes:root","fields":{"y":0.5}},
+    {"kind":"joint","id":"runes:pivot","fields":{"parent":"runes:root"}},
+    {"kind":"rig","id":"runes:bones","fields":{"joints":["runes:root","runes:pivot"]}},
+    {"kind":"bone_key","id":"runes:k0","fields":{"time":0}},
+    {"kind":"bone_key","id":"runes:k1","fields":{"time":0.75,"yaw":90,"y":0.5}},
+    {"kind":"bone_key","id":"runes:k2","fields":{"time":1.5,"yaw":180}},
+    {"kind":"bone_key","id":"runes:k3","fields":{"time":2.25,"yaw":270,"y":0.5}},
+    {"kind":"bone_key","id":"runes:k4","fields":{"time":3,"yaw":360}},
+    {"kind":"channel","id":"runes:spin","fields":{"joint":"runes:pivot","keys":["runes:k0","runes:k1","runes:k2","runes:k3","runes:k4"]}},
+    {"kind":"motion","id":"runes:orbit","fields":{"rig":"runes:bones","channels":["runes:spin"],"loop":true}},
+    {"kind":"attachment","id":"runes:charm","fields":{"slot":"lantern","mesh":"0193a000-0000-7000-8000-000000000001","joint":"runes:pivot","x":1.8,"scale":0.5}},
+    {"kind":"appearance","id":"runes:mage","fields":{"rig":"runes:bones","mesh":"0193a000-0000-7000-8000-000000000002","attachments":["runes:charm"],"red":0.12,"green":0.85,"blue":1}},
+    {"kind":"player","id":"@game:player","fields":{"mana":20,"regen":2,"spells":["runes:ward","runes:frost"],"appearance":"runes:mage","motion":"runes:orbit"}}
+  ]
+}

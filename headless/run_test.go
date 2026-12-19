@@ -9,6 +9,15 @@ import (
 	"github.com/trogonengine/core/contracts/gfx"
 )
 
+func TestCaptureRejectsOversizedTargets(t *testing.T) {
+	limit := int(gfx.BaselineLimits().MaxTextureDimension2D)
+	for _, size := range [][2]int{{0, 1}, {1, -1}, {1, limit + 1}, {limit + 1, 1}, {int(^uint(0) >> 1), 4}} {
+		if _, err := RenderScene(Options{Backend: gfx.BackendNull, Width: size[0], Height: size[1]}); err == nil {
+			t.Errorf("accepted size %v", size)
+		}
+	}
+}
+
 // The null backend runs the whole renderer with no GPU and must not leak
 // either.
 func TestHeadlessNull(t *testing.T) {

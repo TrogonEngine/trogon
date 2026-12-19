@@ -31,7 +31,7 @@ The following Bash commands clone the SDK, components and example game into a fr
   mkdir trogon-dev
   cd trogon-dev
   export GOWORK=off CGO_ENABLED=0
-  modules="core physics navigation animation assets mixer diagnostics effects text render playtest procedural worlds gameui characters editor agents audio3d"
+  modules="core physics navigation animation assets mods mixer diagnostics effects text render playtest procedural worlds gameui characters editor agents audio3d"
   for project in trogon $modules waterworks; do
     git clone "https://github.com/TrogonEngine/$project.git"
   done
@@ -60,6 +60,7 @@ Worlds pins Procedural in its own `go.mod`. Its terrain plugin and the Character
 | `github.com/trogonengine/procedural` | `Compile` and `Graph.Walk` for fields, `CompileLayout` and `Plan.Run` for placements |
 | `github.com/trogonengine/worlds` | `New(DefaultConfig())`, then `Terrain.Walk` |
 | `github.com/trogonengine/worlds/terrain` | `terrain.New(terrain.DefaultConfig())` in a Core app |
+| `github.com/trogonengine/mods/runtime` | `NewPlugin` for headless or graphical games. The optional `mods/menu` package adds the F1 overlay. |
 | `github.com/trogonengine/gameui` | `Compile`, then `Screen.Layout` |
 | `github.com/trogonengine/gameui/paint` | `Painter.Draw` on the same frame that handles input |
 | `github.com/trogonengine/ui/style` | `Style.Resolve`, `Style.Scale` and `Draw` for an RGBA target |

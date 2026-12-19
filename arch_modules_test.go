@@ -59,6 +59,7 @@ func architecturePath(p string) string {
 		{"github.com/trogonengine/render/tools/gpugen", "tools/gpugen"},
 		{"github.com/trogonengine/playtest/experiment", "editor/experiment"},
 		{"github.com/trogonengine/assets/cmd/assetlink", "cmd/assetlink"},
+		{"github.com/trogonengine/effects/cmd/effectgen", "cmd/effectgen"},
 		{"github.com/trogonengine/render/cmd/scene2d", "cmd/scene2d"},
 		{"github.com/trogonengine/render/cmd/looks", "cmd/looks"},
 		{"github.com/trogonengine/render/scenerender", "plugins/scenerender"},
@@ -110,6 +111,19 @@ func TestModuleLayers(t *testing.T) {
 	for _, m := range components {
 		if !under(architecturePath(m), modulePath) {
 			t.Errorf("missing layer: %s", m)
+		}
+	}
+}
+
+func TestEffectGeneratorLayer(t *testing.T) {
+	const effects = "github.com/trogonengine/effects"
+	for path, want := range map[string]string{
+		effects:                         "plugins/particles",
+		effects + "/cmd/effectgen":      "cmd/effectgen",
+		effects + "/cmd/effectgenextra": "plugins/particles/cmd/effectgenextra",
+	} {
+		if got := architecturePath(path); got != modulePath+"/"+want {
+			t.Errorf("architecturePath(%q) = %q, want %q", path, got, modulePath+"/"+want)
 		}
 	}
 }

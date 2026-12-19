@@ -97,6 +97,12 @@ type Result struct {
 // App down. It returns an error wrapping gfx.ErrNoAdapter when the backend
 // has no adapter on this machine.
 func RenderScene(o Options) (*Result, error) {
+	// Captures are RGBA8. Bound both axes before converting to uint32 or
+	// invoking a scene builder, even for a backend without real textures.
+	limit := gfx.BaselineLimits().MaxTextureDimension2D
+	if o.Width <= 0 || o.Height <= 0 || uint64(o.Width) > limit || uint64(o.Height) > limit {
+		return nil, fmt.Errorf("bad size %dx%d (capture limit %d per axis)", o.Width, o.Height, limit)
+	}
 	if o.Frames < 0 || o.Frames > 1_000_000 {
 		return nil, fmt.Errorf("invalid frame count %d", o.Frames)
 	}
@@ -138,6 +144,9 @@ func RenderScene(o Options) (*Result, error) {
 
 func drawOnce(app *core.App, o Options, sc Scene, start time.Time) (*Result, error) {
 	r := app.MustResource[gfx.Renderer]().(*render.Renderer)
+	if limit := r.Caps().Limits.MaxTextureDimension2D; limit != 0 && (uint64(o.Width) > limit || uint64(o.Height) > limit) {
+		return nil, fmt.Errorf("capture %dx%d exceeds device limit %d", o.Width, o.Height, limit)
+	}
 	// Build the pipelines before the frame: a compile inside the frame is a
 	// hitch (about 50 ms on Metal) and is counted in the stats. Materials
 	// build theirs in the background; the frame waits for them by settling.

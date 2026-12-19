@@ -265,6 +265,10 @@ func (l *Live) ApplyChecked(ctx context.Context, request []byte, validate func([
 	l.status.Ready = false
 	l.mu.Unlock()
 
+	// Once claimed, the builder waits for exactly one retirement decision,
+	// including when a host validator panics.
+	retire := p.next
+	defer func() { p.retire <- retire }()
 	reply, err := p.next.Call(ctx, l.restore, request)
 	if err == nil {
 		err = validate(reply)
@@ -278,16 +282,14 @@ func (l *Live) ApplyChecked(ctx context.Context, request []byte, validate func([
 		if err != nil && p.revision == l.revision {
 			l.reject(err)
 		}
-		p.retire <- p.next
 		return false, err
 	}
-	old := l.active
+	retire = l.active
 	l.active = p.next
 	l.status.MaxResidentBytes = p.next.cfg.MaxResidentBytes
 	l.status.MaxMemoryBytes = p.next.cfg.MaxMemoryBytes
 	l.status.Generation++
 	l.status.Problem = ""
-	p.retire <- old
 	return true, nil
 }
 
