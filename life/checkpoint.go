@@ -99,9 +99,11 @@ func (t *Town) checkpoint() (func() error, error) {
 	queue := slices.Clone(v.queue[v.head:])
 	pending := slices.Clone(v.pending)
 	dirty := t.itemsDirty
+	nextCleanup := t.objects.nextCleanup
 	return func() error {
 		t.itemsDirty = true
 		t.restorePages(pages, count)
+		t.objects.nextCleanup = nextCleanup
 		next := d.copyActors()
 		next.Objects = t.data.Objects
 		t.data = next

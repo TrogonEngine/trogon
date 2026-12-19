@@ -7,17 +7,18 @@ import (
 	"github.com/trogonengine/procedural"
 )
 
-// Physical object slots never move during play. Saves, queries, hashes
+// Slots are stable between bulk cleanups and restores. Saves, queries, hashes
 // and ECS creation use logical ID order, independent of registration order.
 type objectIndex struct {
-	byID      map[string]int
-	byOwner   map[string][]int
-	bins      map[bin][]int
-	offset    []int // position in the object's bin, for swap removal
-	unordered bool
-	scratch   []int
-	hashes    *objectHashes
-	pages     []*itemPage
+	nextCleanup uint64
+	byID        map[string]int
+	byOwner     map[string][]int
+	bins        map[bin][]int
+	offset      []int // position in the object's bin, for swap removal
+	unordered   bool
+	scratch     []int
+	hashes      *objectHashes
+	pages       []*itemPage
 }
 
 type bin struct {
@@ -48,12 +49,8 @@ func (t *Town) indexObject(i int) {
 	if it.Holder == "" {
 		idx.addToBin(i, it.Placement)
 	}
-	if t.opts.Errands && it.Owner != "" && it.Owner != Player {
-		if idx.byOwner == nil {
-			idx.byOwner = make(map[string][]int)
-		}
-		idx.byOwner[it.Owner] = append(idx.byOwner[it.Owner], i)
-	}
+	t.indexOwner(i)
+	idx.schedule(it.CleanupAt)
 	if idx.hashes != nil {
 		idx.hashes.add(i, it.ID)
 	}
@@ -193,4 +190,24 @@ func (t *Town) queueItem(i int, membershipChanged bool) {
 		return
 	}
 	v.pending = append(v.pending, i)
+}
+
+// A claimed item can predate its owner's other items in the slot array.
+// Keep slot order for ordered towns. Others sort by ID at offer time.
+func (t *Town) indexOwner(i int) {
+	owner := t.data.Objects[i].Owner
+	if !t.opts.Errands || owner == "" || owner == Player {
+		return
+	}
+	idx := &t.objects
+	if idx.byOwner == nil {
+		idx.byOwner = make(map[string][]int)
+	}
+	list := idx.byOwner[owner]
+	if len(list) == 0 || list[len(list)-1] < i || idx.unordered {
+		idx.byOwner[owner] = append(list, i)
+		return
+	}
+	pos, _ := slices.BinarySearch(list, i)
+	idx.byOwner[owner] = slices.Insert(list, pos, i)
 }

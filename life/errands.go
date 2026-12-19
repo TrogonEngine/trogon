@@ -93,7 +93,7 @@ func (t *Town) request(from string, playerAt procedural.Cell, near, commit bool)
 	}
 	for _, i := range owned {
 		it := &t.data.Objects[i]
-		if it.Holder != "" || t.Airborne(it.ID) {
+		if it.Protected || it.Holder != "" || t.Airborne(it.ID) {
 			continue
 		}
 		goal := it.Placement.Cell

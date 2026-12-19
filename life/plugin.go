@@ -34,6 +34,9 @@ type Config struct {
 	Interiors   []Interior
 	Passage     PassageProbe // optional readiness check for streamed buildings and terrain
 	Items       []Item
+	// AbandonedLifetime is the number of game seconds before explicitly
+	// abandoned objects expire. Zero disables cleanup.
+	AbandonedLifetime uint32
 	// ItemSpawnBudget limits newly spawned item entities per fixed tick.
 	// Zero loads the full region immediately. It never changes custody.
 	ItemSpawnBudget uint32
@@ -60,7 +63,8 @@ func NewPlugin(cfg Config) *Plugin {
 	}
 	cfg.Residents = slices.Clone(cfg.Residents)
 	for i := range cfg.Residents {
-		cfg.Residents[i].Shifts = slices.Clone(cfg.Residents[i].Shifts)
+		cfg.Residents[i].Shifts = cloneShifts(cfg.Residents[i].Shifts)
+		cfg.Residents[i].Shelters = slices.Clone(cfg.Residents[i].Shelters)
 		cfg.Residents[i].RoamPlaces = slices.Clone(cfg.Residents[i].RoamPlaces)
 	}
 	cfg.Items = slices.Clone(cfg.Items)
