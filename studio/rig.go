@@ -85,6 +85,8 @@ func (e *studio) rigKey(key platform.Key, ctrl bool) error {
 		case platform.KeyTab, platform.KeyDown:
 			key = platform.KeyRight
 		}
+	} else if key == platform.KeyMinus || key == platform.KeyEqual || key == platform.Key0 {
+		return e.adjustLength(key)
 	}
 	n := len(c.ed.Preset().Rig.Slots)
 	switch key {
@@ -105,6 +107,28 @@ func (e *studio) rigKey(key platform.Key, ctrl bool) error {
 			v.joint = joints[(slices.Index(joints, v.joint)+d+len(joints))%len(joints)]
 		}
 	}
+	return nil
+}
+
+func (e *studio) adjustLength(key platform.Key) error {
+	c := &e.char
+	j := c.rig.joint
+	value, ok := c.ed.Assembly().BoneLength(j)
+	if !ok {
+		return fmt.Errorf("select a joint with a nonzero parent offset")
+	}
+	switch key {
+	case platform.KeyMinus:
+		value -= 5
+	case platform.KeyEqual:
+		value += 5
+	case platform.Key0:
+		value = 100
+	}
+	if err := c.ed.SetBoneLength(j, value); err != nil {
+		return err
+	}
+	e.status = fmt.Sprintf("%s length    /    %.1f%%    /    0 resets length", j, value)
 	return nil
 }
 
@@ -214,7 +238,12 @@ func (e *studio) paintJointPanel(p painter, r image.Rectangle) {
 		p.paragraph(x, z, y, "No named skin joints.", theme.Quiet, 2)
 		return
 	}
-	room := max(1, (r.Max.Y-y-369)/rowH)
+	length, adjustable := ed.Assembly().BoneLength(v.joint)
+	controls := 369
+	if adjustable {
+		controls += ctlH + 4
+	}
+	room := max(1, (r.Max.Y-y-controls)/rowH)
 	first := slices.Index(joints, v.joint) / room * room
 	for _, j := range joints[first:min(first+room, len(joints))] {
 		note := ""
@@ -227,6 +256,19 @@ func (e *studio) paintJointPanel(p painter, r image.Rectangle) {
 	j := v.joint
 	y = p.section(r, y+8, "Base pose", j)
 	o := ed.Preset().Offsets[j]
+	if adjustable {
+		p.text(image.Rect(x, y, x+50, y+ctlH), "Length", theme.Small, theme.Soft, false)
+		var pair [2]button
+		for i, k := range []platform.Key{platform.KeyMinus, platform.KeyEqual} {
+			pair[i] = button{field: "rig/length", step: 2*i - 1, do: func() {
+				if err := e.adjustLength(k); err != nil {
+					e.fail(err)
+				}
+			}}
+		}
+		p.stepper(image.Rect(x+52, y, z, y+ctlH), "", fmt.Sprintf("%.1f%%", length), 0, &pair)
+		y += ctlH + 4
+	}
 	for i, label := range []string{"Yaw", "Pitch", "Roll", "X", "Y", "Z"} {
 		var value string
 		if i < 3 {

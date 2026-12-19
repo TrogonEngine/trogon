@@ -5,6 +5,7 @@ import (
 	"image"
 	"math"
 	"slices"
+	"strings"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/core/contracts/platform"
@@ -16,6 +17,7 @@ import (
 type meshCamera struct {
 	yaw, pitch, distance int
 	joint, slot          string
+	portrait             bool
 }
 
 func (c meshCamera) factor() float32 { return float32(math.Exp2(float64(c.distance) / 4)) }
@@ -43,36 +45,55 @@ func (m *characterMesh) pivot() vec {
 		}
 		c.joint = ""
 	}
-	if c.slot != "" {
-		lo, hi := vec{1e8, 1e8, 1e8}, vec{-1e8, -1e8, -1e8}
-		for _, s := range m.sources {
-			for _, p := range s.parts {
-				if p.slot != c.slot {
+	if c.slot != "" || c.portrait {
+		center, extent := m.focusBounds(c.slot, c.portrait)
+		if extent[0] >= 0 {
+			return center
+		}
+		c.slot, c.portrait = "", false
+	}
+	return m.center
+}
+
+// Follow the worn head and face together. Fit once in the bind pose so
+// talking, blinking and turning the head cannot pump the portrait zoom.
+func (m *characterMesh) focusBounds(slot string, portrait bool) (vec, vec) {
+	lo, hi := vec{1e8, 1e8, 1e8}, vec{-1e8, -1e8, -1e8}
+	for _, s := range m.sources {
+		for _, p := range s.parts {
+			if portrait {
+				if p.hidden || (!strings.EqualFold(p.slot, "head") && !strings.EqualFold(p.slot, "face")) {
 					continue
 				}
-				for _, v := range p.posed {
-					for i, x := range v {
-						lo[i], hi[i] = min(lo[i], x), max(hi[i], x)
-					}
+			} else if p.slot != slot {
+				continue
+			}
+			for _, v := range p.posed {
+				for i, x := range v {
+					lo[i], hi[i] = min(lo[i], x), max(hi[i], x)
 				}
 			}
 		}
-		if lo[0] <= hi[0] {
-			return lo.Add(hi).Mul(.5)
-		}
-		c.slot = ""
 	}
-	return m.center
+	return lo.Add(hi).Mul(.5), hi.Sub(lo)
+}
+
+func (m *characterMesh) canPortrait() bool {
+	return m.portraitExtent[0] > 1e-6 && m.portraitExtent[1] > 1e-6
 }
 
 func (m *characterMesh) projection(w, h float32) meshProjection {
 	c := m.camera
 	rot := mgl32.HomogRotate3DX(mgl32.DegToRad(float32(c.pitch))).Mul4(mgl32.HomogRotate3DY(mgl32.DegToRad(float32(-c.yaw)))).Mat3()
 	// Fit the rotated bind box, independent of animation and morphs.
+	bounds := m.extent
+	if c.portrait {
+		bounds = m.portraitExtent
+	}
 	extent := func(row int) float32 {
 		var d float32
 		for i, v := range rot.Row(row) {
-			d += max(v, -v) * m.extent[i]
+			d += max(v, -v) * bounds[i]
 		}
 		return max(d, 1e-6)
 	}
@@ -107,6 +128,10 @@ func (c *characterView) cameraKey(key platform.Key) bool {
 		cam.move(1)
 	case platform.KeyEqual:
 		cam.move(-1)
+	case platform.KeyP:
+		if c.mesh.canPortrait() {
+			*cam = meshCamera{portrait: true}
+		}
 	case platform.Key0:
 		*cam = meshCamera{}
 	default:
@@ -144,12 +169,13 @@ func (e *studio) paintCamera(p painter, dock image.Rectangle) {
 		p.button(image.Rect(a, y, b, y+ctlH), action{label: label, primary: active}, button{field: "camera/" + label, selected: active, do: func() { cam.yaw, cam.pitch = angle, 0 }})
 	}
 	y += ctlH + 5
-	p.button(image.Rect(x, y, z, y+ctlH), action{label: "Reset front view", key: "0"}, press(platform.Key0, false))
+	p.button(image.Rect(x, y, mid-2, y+ctlH), action{label: "Portrait", key: "P", off: !c.mesh.canPortrait(), primary: cam.portrait}, press(platform.KeyP, false))
+	p.button(image.Rect(mid+2, y, z, y+ctlH), action{label: "Reset", key: "0"}, press(platform.Key0, false))
 	y = p.section(dock, y+ctlH+8, "Focus", "")
 	slot := c.slotID()
 	asm := c.ed.Assembly()
 	_, worn := asm.Slot(slot)
-	p.button(image.Rect(x, y, z, y+ctlH), action{label: "Part / " + humanize(slot), off: !worn, primary: slot == cam.slot}, button{field: "camera/part", selected: slot == cam.slot, do: func() { cam.slot, cam.joint = slot, "" }})
+	p.button(image.Rect(x, y, z, y+ctlH), action{label: "Part / " + humanize(slot), off: !worn, primary: slot == cam.slot}, button{field: "camera/part", selected: slot == cam.slot, do: func() { cam.slot, cam.joint, cam.portrait = slot, "", false }})
 	y += ctlH + 5
 	joints := asm.Joints
 	if len(joints) > 0 {
@@ -158,10 +184,13 @@ func (e *studio) paintCamera(p painter, dock image.Rectangle) {
 		}
 		row("Joint", "joint", c.cameraJoint, func(d int) { c.cameraJoint = joints[(slices.Index(joints, c.cameraJoint)+d+len(joints))%len(joints)] })
 		active := cam.joint == c.cameraJoint
-		p.button(image.Rect(x, y, z, y+ctlH), action{label: "Focus joint", primary: active}, button{field: "camera/focus", selected: active, do: func() { cam.joint, cam.slot = c.cameraJoint, "" }})
+		p.button(image.Rect(x, y, z, y+ctlH), action{label: "Focus joint", primary: active}, button{field: "camera/focus", selected: active, do: func() { cam.joint, cam.slot, cam.portrait = c.cameraJoint, "", false }})
 		y += ctlH + 5
 	}
 	target := "Whole character"
+	if cam.portrait {
+		target = "Portrait"
+	}
 	if cam.slot != "" {
 		target = "Part / " + cam.slot
 	}

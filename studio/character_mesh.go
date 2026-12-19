@@ -16,6 +16,7 @@ type characterMesh struct {
 	assembly               *character.Assembly
 	sources                []*meshSource
 	center, extent, target vec
+	portraitExtent         vec
 	camera, lastCamera     meshCamera
 	issue                  error
 	panelErr               error
@@ -146,6 +147,10 @@ func (m *characterMesh) pose(a *character.Audition, weights map[string]float64, 
 	}
 	if fit {
 		m.center, m.extent = lo.Add(hi).Mul(.5), hi.Sub(lo)
+		_, m.portraitExtent = m.focusBounds("", true)
+		if !m.canPortrait() && m.camera.portrait {
+			m.camera = meshCamera{}
+		}
 		return m.extent[0] > 1e-6 && m.extent[1] > 1e-6
 	}
 	return true

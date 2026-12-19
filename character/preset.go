@@ -42,8 +42,10 @@ type Preset struct {
 	// are project-relative glTF or GLB files.
 	Parts   []string           `json:"parts"`
 	Weights map[string]float64 `json:"weights,omitempty"`
-	Lines   []Line             `json:"lines,omitempty"`
-	Machine *Machine           `json:"machine,omitempty"`
+	// Faces stores three reusable facial expressions per character.
+	Faces   map[int]map[string]float64 `json:"faces,omitempty"`
+	Lines   []Line                     `json:"lines,omitempty"`
+	Machine *Machine                   `json:"machine,omitempty"`
 }
 
 // Line is one dialogue line and its performance. Times are absolute from
@@ -100,6 +102,17 @@ func (p *Preset) check() error {
 		return errors.New("no id")
 	case p.Library != "" && !fs.ValidPath(p.Library):
 		return fmt.Errorf("library %q is not a project-relative folder", p.Library)
+	}
+	for _, index := range slices.Sorted(maps.Keys(p.Faces)) {
+		weights := p.Faces[index]
+		if index < 1 || index > 3 || len(weights) == 0 {
+			return fmt.Errorf("invalid face preset %d", index)
+		}
+		for _, name := range slices.Sorted(maps.Keys(weights)) {
+			if v := weights[name]; name == "" || !(v >= 0 && v <= 1) {
+				return fmt.Errorf("invalid face %d morph %q", index, name)
+			}
+		}
 	}
 	for _, id := range p.Parts {
 		if _, _, err := SplitPart(id); err != nil {
