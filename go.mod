@@ -8,7 +8,7 @@ require (
 	github.com/go-gl/mathgl v1.2.0
 	github.com/trogonengine/agents v0.1.0-alpha.6.0.20261218170837-52407dbe7096
 	github.com/trogonengine/animation v0.1.0-alpha.3.0.20261218140421-d098b12745d2
-	github.com/trogonengine/assets v0.1.0-alpha.5.0.20261218140618-d071b4939aaa
+	github.com/trogonengine/assets v0.1.0-alpha.5.0.20261218195027-d37b70824d09
 	github.com/trogonengine/characters v0.1.0-alpha.4.0.20261216143247-2fbe2d60a590
 	github.com/trogonengine/core v0.1.0-alpha.5.0.20261218140124-f69366819e03
 	github.com/trogonengine/diagnostics v0.1.0-alpha.3
@@ -43,6 +43,7 @@ require (
 	github.com/trogonengine/canvas v0.1.0-alpha.1.0.20261215163708-199d1b9a6aa6 // indirect
 	github.com/trogonengine/goffi v0.6.9-0.20261216030932-c763cf27edd2 // indirect
 	github.com/trogonengine/gpu v0.0.0-20261218224427-712ac23a0339 // indirect
+	github.com/trogonengine/mods v0.0.0-20261218195027-a2f5d4f8fe70 // indirect
 	github.com/trogonengine/platform v0.56.1-0.20261218224317-8545f898ce30 // indirect
 	github.com/trogonengine/shader v0.22.9-0.20261216184844-826964a28c62 // indirect
 	github.com/trogonengine/ui v0.0.0-20261217074126-28d173433c3e // indirect
