@@ -42,15 +42,21 @@ For **streaming**, create a [`Terrain.Window(seed, size)`](window.go) and call `
 
 See [terrain costs](docs/terrain-costs.md) for mesh sizes and timings.
 
+See [bridges and cave roofs](docs/crossings.md) for graded banks, finite covers and querying the surface under a character.
+
+See [loading terrain for several owners](docs/streaming.md) to prioritize player paths, prefetch a remote camera or mission, and measure the patch queue and sample memory.
+
 ## Roads
 
 Call [`Terrain.Roads(worlds.DefaultRoadConfig())`](roads.go), then `Generate(ctx, seed, workers)`. A road region can contain up to 1,048,576 square metres. The generator copies authored landmarks when it builds the configuration. Edit a copy from `Roads.Config()` and build a new generator to change them.
 
 The generator places the hub and generated landmarks on dry ground. The road search avoids excluded biomes, deep water and steps above `RiseCM`. It grades roads to `GradeCM`, cuts or fills shoulders at up to `ShoulderCM` per metre, stamps both into the terrain and checks the result against the player's `Character` limits. Props stay outside the road corridors.
 
-Call `patches.Stamp(network.Stamps())` and then `Update` to make your meshes follow the roads. Use the same seed and terrain configuration, with patches covering the network. For a moving window, call `window.Stamp(network.Stamps())` before `Move`. Use [`roadtest`](roadtest) to walk to [named landmarks](roadtest/testdata/scenarios) in a [playtest](https://github.com/TrogonEngine/playtest) scenario.
+Call `patches.Stamp(network.Stamps())` and then `Update` to make your meshes follow the roads. Use the same seed and terrain configuration, with patches covering the network. For a moving window, call `window.Stamp(network.Stamps())` before `Move`. Use [`roadtest`](roadtest) to walk to [named landmarks](roadtest/testdata/scenarios) in a [playtest](https://trogonengine.github.io/docs/playtest/) scenario.
 
 If a destination is unreachable, inspect the `*worlds.Unreachable` error. `Check` identifies the road search or the walk check. `Rule` identifies slope, water or biome. The error also records the seed, landmark, layout node and blocked step. Other failures, such as too few candidate sites, return ordinary errors.
+
+See [saving edits](docs/edits.md) for moving landmarks, deleting or adding trees, resolving conflicts and streaming the resulting scenery.
 
 ## Interiors
 
@@ -59,6 +65,12 @@ The [interior example](interiors_test.go) calls [`NewInteriors(DefaultInteriorCo
 The generator connects rooms through a tree of doors, places keys before their locks and adds loops that preserve the locks. Each room uses an end, corridor, corner, tee or cross rotated to fit its doors.
 
 The generator copies authored key positions and checks the finished layout with [`Solve`](solve.go). If the objective is unreachable, generation returns a `*worlds.Diagnostic` with the seed, target, blocked room, lock and layout node. Check `Rule` for a missing connection (`connected`), a key behind a lock (`key-order`) or too many locks for the route (`lock-count`). For hand-built interiors, `Solve` allows up to 4,194,304 rooms and as many combinations of room and keys held.
+
+See [streamed doorways](life/README.md#streamed-doorways) to wait for ground, collision and navigation while carrying an item through a door.
+
+## World simulation
+
+The [optional life plugin](life/README.md) adds NPC schedules, roaming, dynamic errands and persistent items. Enable each feature separately.
 
 ## In a game
 
@@ -91,6 +103,6 @@ GOWORK=off CGO_ENABLED=0 go test ./...
 
 ## Releases and license
 
-Trogon is before 1.0, so a release can change an API or a file format in place. Each module has its own [version](VERSION) and tag. The [SDK](https://github.com/TrogonEngine/trogon) tests updates before it adopts them. See the [release policy](https://github.com/TrogonEngine/trogon/blob/main/docs/versions.md).
+Trogon is before 1.0, so a release can change an API or a file format in place. Each module has its own [version](VERSION) and tag. The [SDK](https://trogonengine.github.io/docs/trogon/) tests updates before it adopts them. See the [release policy](https://trogonengine.github.io/docs/trogon/versions/).
 
 [MIT](LICENSE).

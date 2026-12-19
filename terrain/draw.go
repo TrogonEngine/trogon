@@ -135,7 +135,7 @@ func (d *drawer) run(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		return
 	}
 	d.follow(eye, m.from.ViewDistance)
-	if err := d.upload(); err != nil {
+	if err := d.upload(m.stream.window); err != nil {
 		d.stuck = true
 		if err.Error() != d.lastUploadErr {
 			d.lastUploadErr = err.Error()
@@ -210,6 +210,9 @@ func abs(x float32) float32 { return max(x, -x) }
 // DetailDistance, then one coarser at each doubling. Both it and the patches
 // drawn are by the shortest way from anywhere in the centre patch.
 func (d *drawer) lod(c procedural.Cell) int {
+	if d.land.FullDetail(c) {
+		return 0
+	}
 	far := d.away(c) / float64(d.cfg.DetailDistance)
 	if far < 1 {
 		return 0
@@ -289,7 +292,7 @@ func (d *drawer) advance() {
 }
 
 // upload makes the meshes of the nearest patches that lack theirs.
-func (d *drawer) upload() error {
+func (d *drawer) upload(shared *worlds.Window) error {
 	if !d.busy() {
 		return nil
 	}
@@ -316,7 +319,7 @@ func (d *drawer) upload() error {
 		}
 		d.window = w
 	}
-	if _, err := d.window.Move(context.Background(), d.cells, d.cfg.Workers); err != nil {
+	if _, _, err := d.window.MoveSharing(context.Background(), d.cells, d.cfg.Workers, shared); err != nil {
 		return err
 	}
 	d.made = slices.Grow(d.made[:0], len(d.batch))[:len(d.batch)]
@@ -389,6 +392,9 @@ func (d *drawer) make(t *tile) (u upload) {
 	}
 	for i, k := range m.Indices {
 		u.mesh.Indices[i] = uint32(k)
+	}
+	for _, deck := range d.land.Geometry(t.cell) {
+		d.deck(&u.mesh, deck.Center.Sub(mgl32.Vec3{x0, 0, z0}), deck.HalfExtents)
 	}
 	if t.painted {
 		return u
@@ -505,4 +511,26 @@ func (d *drawer) reset(r gfx.Renderer) {
 	d.water, d.waterMesh = 0, 0
 	d.tiles = map[procedural.Cell]*tile{}
 	d.aim, d.shown, d.batch, d.cells, d.next, d.stuck, d.aimed = nil, nil, nil, nil, 0, false, false
+}
+
+// deck appends all six faces to the owning upload. Both the underside
+// and top are visible, and a failed upload never shows a half-built tile.
+func (d *drawer) deck(mesh *gfx.MeshData, center, half mgl32.Vec3) {
+	for axis := range 3 {
+		a, b := (axis+1)%3, (axis+2)%3
+		for _, side := range []float32{-1, 1} {
+			var n, t mgl32.Vec3
+			n[axis], t[a] = side, side
+			base := uint32(len(mesh.Vertices) / gfx.MeshFullVertexFloats)
+			for i := range 4 {
+				point := center
+				point[axis] += side * half[axis]
+				point[a] += side * float32(2*(i&1)-1) * half[a]
+				point[b] += float32(2*(i>>1)-1) * half[b]
+				mesh.Vertices = append(mesh.Vertices, point[0], point[1], point[2], n[0], n[1], n[2],
+					texcoord(point[0], d.land.Spec.Size), texcoord(point[2], d.land.Spec.Size), t[0], t[1], t[2], 1)
+			}
+			mesh.Indices = append(mesh.Indices, base, base+1, base+2, base+1, base+3, base+2)
+		}
+	}
 }

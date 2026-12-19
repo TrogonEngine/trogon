@@ -243,6 +243,10 @@ type Network struct {
 	stamps   []Stamp
 	road     []bool
 	reserved []bool
+	// Present only when generating with a layer of saved edits.
+	generated string
+	propIDs   []string
+	conflicts []EditConflict
 }
 
 // Unreachable explains why a required landmark cannot be reached. Generate
@@ -286,6 +290,10 @@ func (u *Unreachable) Error() string {
 // landmark is out of reach, the error is an *Unreachable and no network
 // is returned.
 func (g *Roads) Generate(ctx context.Context, seed uint64, workers int) (*Network, error) {
+	return g.generate(ctx, seed, workers, nil)
+}
+
+func (g *Roads) generate(ctx context.Context, seed uint64, workers int, move func(*ground, []Landmark)) (*Network, error) {
 	p, err := g.terrain.Patches(seed, g.cfg.PatchSize, g.cfg.Region)
 	if err != nil {
 		return nil, err
@@ -305,6 +313,9 @@ func (g *Roads) Generate(ctx context.Context, seed uint64, workers int) (*Networ
 	n := &Network{Seed: seed, Region: g.cfg.Region}
 	if n.Landmarks, err = g.place(raw, out[0].Points); err != nil {
 		return nil, fmt.Errorf("seed %d: %w", seed, err)
+	}
+	if move != nil {
+		move(raw, n.Landmarks)
 	}
 	// Reserve the road corridors on the sampled terrain.
 	n.road = make([]bool, len(raw.height))
@@ -783,21 +794,35 @@ func (gr *ground) shoulders(graded *ground, road []bool, bank int64) []int32 {
 
 // dilate marks every cell within m cells of a set cell on X and Z.
 func (gr *ground) dilate(set []bool, m int32) []bool {
-	out := make([]bool, len(set))
-	for i, ok := range set {
-		if !ok {
-			continue
-		}
-		c := gr.cell(int32(i))
-		for z := c.Z - m; z <= c.Z+m; z++ {
-			for x := c.X - m; x <= c.X+m; x++ {
-				if j, ok := gr.index(procedural.Cell{X: x, Z: z}); ok {
-					out[j] = true
+	// A square corridor is two 1D sliding windows. Use local indices so
+	// neither a large clearance nor coordinates near int32 limits wrap.
+	pass := func(src []bool, lines, length, lineStride, stride int) []bool {
+		dst := make([]bool, len(src))
+		radius := min(int(m), length-1)
+		for line := range lines {
+			base := line * lineStride
+			count, left, right := 0, 0, 0
+			for i := range length {
+				for right < length && right <= i+radius {
+					if src[base+right*stride] {
+						count++
+					}
+					right++
 				}
+				if left < i-radius {
+					if src[base+left*stride] {
+						count--
+					}
+					left++
+				}
+				dst[base+i*stride] = count > 0
 			}
 		}
+		return dst
 	}
-	return out
+	w := int(gr.w)
+	h := len(set) / w
+	return pass(pass(set, h, w, w, 1), w, h, 1, w)
 }
 
 func abs64(v int64) int64 {
@@ -873,10 +898,20 @@ func (n *Network) Landmark(name string) (Landmark, bool) {
 // Route returns a shortest walk along road cells from one road cell to
 // another, both included, or nil when either is off the roads.
 func (n *Network) Route(from, to procedural.Cell) []procedural.Cell {
+	return n.RouteAvoiding(from, to, nil)
+}
+
+// RouteAvoiding finds a shortest road route without entering a blocked cell.
+// A walker already in a closed cell may leave it. The predicate must remain
+// stable during the search. A nil predicate leaves all roads open.
+func (n *Network) RouteAvoiding(from, to procedural.Cell, blocked func(procedural.Cell) bool) []procedural.Cell {
 	a, okA := n.ground.index(from)
 	b, okB := n.ground.index(to)
 	if !okA || !okB || !n.road[a] || !n.road[b] {
 		return nil
+	}
+	if a == b {
+		return []procedural.Cell{from}
 	}
 	parent := make([]int32, len(n.road))
 	for i := range parent {
@@ -887,7 +922,7 @@ func (n *Network) Route(from, to procedural.Cell) []procedural.Cell {
 	var nb [4]int32
 	for i := 0; i < len(queue) && parent[b] < 0; i++ {
 		for _, c := range n.ground.neighbours(queue[i], &nb) {
-			if n.road[c] && parent[c] < 0 {
+			if n.road[c] && parent[c] < 0 && (blocked == nil || !blocked(n.ground.cell(c))) {
 				parent[c] = queue[i]
 				queue = append(queue, c)
 			}

@@ -7,7 +7,9 @@ import (
 	"math"
 	"uuid"
 
+	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/physics"
 	"github.com/trogonengine/core/contracts/world"
 	"github.com/trogonengine/worlds"
 	"github.com/trogonengine/worlds/terrain/internal/land"
@@ -47,7 +49,13 @@ type Map struct {
 	low   uuid.UUID // the lowest ID seen, at's
 	other uuid.UUID // another one
 
+	// A fresh component and a cleared, roadless terrain both have Props == 0.
+	propsCleared bool
+	propsEpoch   uint64
+
+	stream    patchStream
 	grounds   land.Grounds
+	hits      []physics.Hit
 	groundErr string // the last error of grounds, logged once
 }
 
@@ -61,8 +69,8 @@ func newMap(cfg *Config, w *core.World) *Map {
 // runs.
 func Of(w *core.World) (*Map, bool) { return w.Resource[*Map]() }
 
-// Height returns the height of the ground at x, z, in metres, on the same
-// triangles that are drawn at full detail and stood on. It reports false
+// Height samples the lower terrain on the triangles drawn at full
+// detail. Use [Map.SurfaceBelow] to include decks. Height reports false
 // without a terrain and more than 4000 km from the origin.
 func (m *Map) Height(x, z float32) (float32, bool) {
 	if l := m.resolve(nil); l != nil {
@@ -122,9 +130,14 @@ func (m *Map) resolve(ctx *core.SystemCtx) *land.Land {
 	if m.made && id == m.id && extra == m.extra && from == m.from {
 		return m.land
 	}
+	oldID, oldLand := m.id, m.land
 	m.made, m.id, m.extra, m.from = true, id, extra, from
 	var err error
 	m.land, err = m.build(m.land)
+	if oldID != id || oldLand != m.land {
+		m.propsCleared = false
+		m.stream = patchStream{}
+	}
 	if err != nil {
 		err = fmt.Errorf("%s: entity %s of world %q: %w", ID, id, m.w.Name(), err)
 	}
@@ -166,8 +179,13 @@ func (m *Map) build(old *land.Land) (*land.Land, error) {
 	}
 	if old == nil || old.Spec != s {
 		var err error
-		if old, err = land.New(s, m.cfg.Roads, m.cfg.Workers); err != nil {
+		if old, err = land.New(s, m.cfg.Roads, m.cfg.Workers, m.cfg.Edits, m.cfg.Crossings); err != nil {
 			return nil, err
+		}
+		if old.Network != nil {
+			for _, c := range old.Network.Conflicts() {
+				m.cfg.Log.Warn("terrain edit conflict", "id", c.Edit.ID, "from", c.Edit.Revision, "current", c.CurrentRevision, "reason", c.Reason)
+			}
 		}
 	}
 	for _, d := range []struct {
@@ -188,4 +206,40 @@ func (m *Map) build(old *land.Land) (*land.Land, error) {
 // radius is a distance in patches, rounded up.
 func radius(metres float32, size int32) int32 {
 	return int32(math.Ceil(float64(metres) / float64(size)))
+}
+
+// SurfaceBelow casts down from a point against resident terrain only.
+// It returns the nearest ground or deck hit, including the collider ID.
+// From under a roof the hit is the floor. Inside a solid the distance
+// is zero, as for Space.RayCast. Warming a patch alone creates no hits.
+// Query between ticks; the physics checkpoint is authoritative on restore.
+func (m *Map) SurfaceBelow(from mgl32.Vec3, distance float32) (physics.Hit, bool) {
+	l := m.resolve(nil)
+	sp, ok := physics.SpaceOf(m.w)
+	if !ok || l == nil || m.from.PhysicsDistance <= 0 {
+		return physics.Hit{}, false
+	}
+	c, ok := l.Cell(from[0], from[2])
+	if !ok {
+		return physics.Hit{}, false
+	}
+	m.hits = sp.RayCastAll(from, mgl32.Vec3{0, -1, 0}, distance, physics.Filter{Mask: m.from.Layer}, m.hits[:0])
+	// On a shared edge either patch can own the first hit.
+	low := c
+	if from[0] == float32(c.X*l.Spec.Size) {
+		low.X--
+	}
+	if from[2] == float32(c.Z*l.Spec.Size) {
+		low.Z--
+	}
+	for _, hit := range m.hits {
+		for z := low.Z; z <= c.Z; z++ {
+			for x := low.X; x <= c.X; x++ {
+				if l.OwnsSurface(sp, m.id, m.from.Layer, x, z, hit.Entity) {
+					return hit, true
+				}
+			}
+		}
+	}
+	return physics.Hit{}, false
 }

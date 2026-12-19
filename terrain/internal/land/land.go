@@ -43,10 +43,11 @@ type Land struct {
 	Network *worlds.Network // nil without roads
 	key     uint64          // names everything the land was made from
 	terrain *worlds.Terrain
+	cuts    crossings
 }
 
 // New compiles the terrain and generates its road network.
-func New(s Spec, roads worlds.RoadConfig, workers int) (*Land, error) {
+func New(s Spec, roads worlds.RoadConfig, workers int, edits worlds.Edits, cuts []worlds.Crossing) (*Land, error) {
 	cfg := worlds.DefaultConfig()
 	cfg.PathZ, cfg.PathHeightCM = s.PathZ, int64(s.PathHeightCM)
 	t, err := worlds.New(cfg)
@@ -65,10 +66,29 @@ func New(s Spec, roads worlds.RoadConfig, workers int) (*Land, error) {
 		if err != nil {
 			return nil, err
 		}
-		if l.Network, err = r.Generate(context.Background(), s.Seed, workers); err != nil {
+		if l.Network, err = r.GenerateEdited(context.Background(), s.Seed, workers, edits); err != nil {
 			return nil, err
 		}
 		fmt.Fprintf(h, "%v", roads) // fmt prints maps in key order
+		if len(edits) > 0 {
+			// Changing the layer invalidates the placement marker and
+			// collision identities, even on a snapshot of the same seed.
+			data, err := edits.Encode()
+			if err != nil {
+				return nil, err
+			}
+			// A newer generator can produce a different layout from
+			// identical inputs. Never reuse a snapshot's old placement
+			// marker in that case.
+			h.Write([]byte(l.Network.Revision()))
+			h.Write(data)
+		}
+	}
+	if len(cuts) > 0 {
+		fmt.Fprintf(h, "/crossings:%v", cuts)
+		if err := l.cut(cuts); err != nil {
+			return nil, err
+		}
 	}
 	l.key = h.Sum64()
 	return l, nil
@@ -77,8 +97,12 @@ func New(s Spec, roads worlds.RoadConfig, workers int) (*Land, error) {
 // Window returns an empty window on the land, roads included.
 func (l *Land) Window() (*worlds.Window, error) {
 	w, err := l.terrain.Window(l.Spec.Seed, l.Spec.Size)
-	if err == nil && l.Network != nil {
-		err = w.Stamp(l.Network.Stamps())
+	if err == nil && (l.Network != nil || len(l.cuts.extra) > 0) {
+		var stamps []worlds.Stamp
+		if l.Network != nil {
+			stamps = l.Network.Stamps()
+		}
+		err = w.Stamp(append(stamps, l.cuts.extra...))
 	}
 	return w, err
 }
@@ -95,6 +119,9 @@ func (l *Land) Cell(x, z float32) (procedural.Cell, bool) {
 
 func (l *Land) sample(x, z int32) (int32, worlds.Biome) {
 	c := procedural.Cell{X: x, Z: z}
+	if h, ok := l.cuts.samples[c]; ok {
+		return h, worlds.Path
+	}
 	if l.Network != nil {
 		if h, b, ok := l.Network.Ground(c); ok {
 			return h, b

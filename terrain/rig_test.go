@@ -27,11 +27,12 @@ type fakeSpace struct {
 	grounds      map[uuid.UUID]physics.Ground
 	set, removed int
 	stepped      int // grounds the last step saw
+	refuseAfter  int // accepted calls before an injected failure
 	refuse       error
 }
 
 func (s *fakeSpace) SetGround(id uuid.UUID, g physics.Ground) error {
-	if s.refuse != nil {
+	if s.refuse != nil && s.set >= s.refuseAfter {
 		return s.refuse
 	}
 	if err := g.Check(); err != nil {
