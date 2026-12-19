@@ -25,7 +25,7 @@
 //   - Give the same bits on every processor; see core/exact.
 //
 // What a tick causes outside of it and cannot be taken back, such as a sound,
-// asks [Session.Replaying] first.
+// can be deferred with [Session.OnConfirmed].
 package rollback
 
 import (
@@ -93,15 +93,19 @@ type Session struct {
 	cfg   Config
 	clock *core.Clock
 
-	known []uint64  // by player: commands are decided up to this tick
-	told  uint64    // NextTick has returned the ticks up to this one
-	ring  [][]entry // by player, then by tick modulo the length
-	saved []checkpoint
-	wrong uint64 // the first tick simulated with a wrong command, or 0
+	known     []uint64  // by player: commands are decided up to this tick
+	told      uint64    // NextTick has returned the ticks up to this one
+	ring      [][]entry // by player, then by tick modulo the length
+	saved     []checkpoint
+	snapshots snapshots
+	wrong     uint64 // the first tick simulated with a wrong command, or 0
 
 	hashed    uint64 // confirmed hashes up to this tick are in hashes
 	hashes    []Hash
 	replaying bool
+	running   bool
+	published uint64
+	effects   []effect
 	stats     Stats
 	err       error // the App failed; nothing works any more
 }
@@ -117,6 +121,7 @@ type checkpoint struct {
 	tick, hash uint64
 	world      *core.ResourceCheckpoint
 	events     func()
+	portable   []byte
 }
 
 // Hash is the state hash of the world after a confirmed tick.
@@ -180,7 +185,7 @@ func New(cfg Config) (*Session, error) {
 		s.ring = append(s.ring, ring)
 		s.known = append(s.known, now+cfg.Delay)
 	}
-	s.hashed, s.told = now, now+cfg.Delay
+	s.published, s.hashed, s.told = now, now, now+cfg.Delay
 	if err := s.save(); err != nil {
 		return nil, err
 	}
@@ -372,6 +377,7 @@ func (s *Session) Settle(ticks core.Ticks) error {
 	}
 	c.events()
 	ticks.Rewind(c.tick)
+	s.rewindEffects(c.tick)
 	s.wrong, s.replaying = 0, true
 	err := s.run(ticks, now)
 	s.replaying = false
@@ -436,7 +442,10 @@ func (s *Session) run(ticks core.Ticks, to uint64) error {
 		for t := now + 1; t <= stop; t++ {
 			s.prepare(t)
 		}
-		if err := ticks.Run(int(stop - now)); err != nil {
+		s.running = true
+		err := ticks.Run(int(stop - now))
+		s.running = false
+		if err != nil {
 			return s.fail(err)
 		}
 		if stop%s.cfg.Every == 0 {
@@ -454,7 +463,15 @@ func (s *Session) save() error {
 	if err != nil {
 		return fmt.Errorf("rollback: %w", err)
 	}
-	s.saved = append(s.saved, checkpoint{tick: s.clock.Tick(), hash: s.cfg.World.StateHash(), world: c, events: s.cfg.App.Events().Checkpoint()})
+	cp := checkpoint{tick: s.clock.Tick(), hash: s.cfg.World.StateHash(), world: c, events: s.cfg.App.Events().Checkpoint()}
+	if snap := &s.snapshots; snap.write != nil && cp.tick%snap.every == 0 {
+		data, err := snap.write()
+		if err != nil {
+			return fmt.Errorf("rollback: snapshot at tick %d: %w", cp.tick, err)
+		}
+		cp.portable = slices.Clone(data)
+	}
+	s.saved = append(s.saved, cp)
 	return nil
 }
 
@@ -462,11 +479,15 @@ func (s *Session) save() error {
 // checkpoints before the last one of them.
 func (s *Session) settled() {
 	confirmed, last := s.Confirmed(), 0
+	s.publishEffects(confirmed)
 	for i, c := range s.saved {
 		if c.tick > confirmed {
 			break
 		}
 		if last = i; c.tick > s.hashed {
+			if snap := &s.snapshots; snap.write != nil && c.tick%snap.every == 0 {
+				snap.hash, snap.data = Hash{c.tick, c.hash}, c.portable
+			}
 			s.hashed = c.tick
 			s.hashes = append(s.hashes, Hash{c.tick, c.hash})
 		}

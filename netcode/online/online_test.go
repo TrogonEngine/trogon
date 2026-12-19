@@ -1,6 +1,7 @@
 package online_test
 
 import (
+	"encoding/binary"
 	"errors"
 	"math/rand/v2"
 	"net/netip"
@@ -56,13 +57,14 @@ func (p *player) tick(now time.Duration, command []byte) error {
 
 // table is a network and the keys of those who may play.
 type table struct {
-	t       *testing.T
-	net     *netcode.Network
-	keys    []netcode.PrivateKey
-	public  []netcode.PublicKey
-	players []*player
-	now     time.Duration
-	port    uint16
+	t         *testing.T
+	net       *netcode.Network
+	keys      []netcode.PrivateKey
+	public    []netcode.PublicKey
+	players   []*player
+	now       time.Duration
+	port      uint16
+	configure func(*player, *online.Config)
 }
 
 func newTable(t *testing.T, players int, link netcode.Link) *table {
@@ -131,7 +133,11 @@ func (b *table) connect(i int, p *player) {
 	if p.end, err = netcode.NewEndpoint(b.net.Port(address(port)), cfg); err != nil {
 		b.t.Fatal(err)
 	}
-	if p.g, err = online.New(online.Config{Session: p.s, Endpoint: p.end, Keys: b.public, Local: i, Host: address(1)}); err != nil {
+	game := online.Config{Session: p.s, Endpoint: p.end, Keys: b.public, Local: i, Host: address(1)}
+	if b.configure != nil {
+		b.configure(p, &game)
+	}
+	if p.g, err = online.New(game); err != nil {
 		b.t.Fatal(err)
 	}
 }
@@ -428,5 +434,146 @@ func TestMaxCommand(t *testing.T) {
 		if size < 1 || 1+n*(size+1) > netcode.MaxCommand || 1+n*(size+2) <= netcode.MaxCommand {
 			t.Fatalf("incorrect limit of %d bytes for %d players", size, n)
 		}
+	}
+}
+
+// Two guests need commands the host has overwritten several times. One
+// starts from scratch. The other still has its predictions from before the
+// outage. Use a payload larger than the read-ahead block.
+func TestSnapshotJoinAndReturn(t *testing.T) {
+	b := newTable(t, 3, bad)
+	var restored [3][]uint64
+	var hashes [3]rollback.Hash
+	const size = 70 << 10
+	scratch := make([]byte, size)
+	b.configure = func(p *player, cfg *online.Config) {
+		i := cfg.Local
+		cfg.HistoryTicks = netcode.CommandWindow
+		cfg.OnHash = func(h rollback.Hash) {
+			if h.Tick == 1500 {
+				hashes[i] = h
+			}
+		}
+		if i == 0 {
+			cfg.SaveSnapshot = func() ([]byte, error) {
+				binary.BigEndian.PutUint64(scratch, p.toy.sum)
+				return scratch, nil // reused on the next capture
+			}
+		} else {
+			cfg.LoadSnapshot = func(data []byte) error {
+				if len(data) != size {
+					t.Fatalf("snapshot size %d", len(data))
+				}
+				p.toy.sum = binary.BigEndian.Uint64(data)
+				restored[i] = append(restored[i], p.s.Tick())
+				return nil
+			}
+		}
+	}
+	host, one := b.start(0), b.start(1)
+	b.must(8 * time.Second)
+	if !one.g.Connected(0) {
+		t.Fatal("first guest failed to connect")
+	}
+	before := one.s.Tick()
+	b.players[1] = nil
+	b.must(8 * time.Second)
+	b.players[1] = one
+	b.start(2)
+	b.must(14 * time.Second)
+	for i := 1; i < 3; i++ {
+		if len(restored[i]) != 1 || restored[i][0] < before+2*netcode.CommandWindow ||
+			!host.g.Connected(i) || !b.players[i].g.Connected(0) || b.players[i].g.Behind() != 0 ||
+			hashes[i].Tick != 1500 || hashes[i] != hashes[0] {
+			t.Fatalf("guest %d restored %v, hashes %v", i, restored, hashes)
+		}
+	}
+}
+
+func TestHistoryExpired(t *testing.T) {
+	for _, save := range []bool{false, true} {
+		b := newTable(t, 2, netcode.Link{})
+		b.configure = func(p *player, cfg *online.Config) {
+			cfg.HistoryTicks = netcode.CommandWindow
+			if save && cfg.Local == 0 {
+				cfg.SaveSnapshot = func() ([]byte, error) { return []byte{1}, nil }
+			}
+		}
+		b.start(0)
+		b.must(10 * time.Second)
+		b.start(1)
+		if err := b.run(2 * time.Second); !errors.Is(err, online.ErrHistoryExpired) {
+			t.Fatalf("save %v: %v", save, err)
+		}
+	}
+}
+
+func TestBadSnapshotRestoresGuest(t *testing.T) {
+	for _, badHash := range []bool{false, true} {
+		b := newTable(t, 2, netcode.Link{})
+		var old uint64
+		var loaded bool
+		b.configure = func(p *player, cfg *online.Config) {
+			cfg.HistoryTicks = netcode.CommandWindow
+			cfg.SaveSnapshot = func() ([]byte, error) { return binary.BigEndian.AppendUint64(nil, p.toy.sum), nil }
+			cfg.LoadSnapshot = func(data []byte) error {
+				loaded, old = true, p.toy.sum
+				p.toy.sum = binary.BigEndian.Uint64(data) + 1
+				if !badHash {
+					return errors.New("invalid snapshot")
+				}
+				return nil
+			}
+		}
+		b.start(0)
+		b.must(10 * time.Second)
+		guest := b.start(1)
+		err := b.run(2 * time.Second)
+		if !loaded || err == nil || guest.toy.sum != old || guest.s.Tick() > rollback.DefaultMaxAhead+2 {
+			t.Fatalf("bad hash %v: sum %d was %d, tick %d, %v", badHash, guest.toy.sum, old, guest.s.Tick(), err)
+		}
+	}
+}
+
+func TestMatchChecksBeforeJoining(t *testing.T) {
+	for _, mismatch := range []online.Match{{Build: 2}, {Rules: 2}, {Content: 2}} {
+		b := newTable(t, 2, netcode.Link{})
+		b.configure = func(_ *player, cfg *online.Config) {
+			if cfg.Local == 1 {
+				cfg.Match = mismatch
+			}
+		}
+		host, guest := b.start(0), b.start(1)
+		if err := b.run(time.Second); !errors.Is(err, online.ErrMatchMismatch) {
+			t.Fatalf("%+v: %v", mismatch, err)
+		}
+		if host.g.Connected(1) || guest.g.Connected(0) || guest.s.Tick() != 0 {
+			t.Fatal("mismatched guest started")
+		}
+	}
+}
+
+func TestSlotRevokedBeforeReconnect(t *testing.T) {
+	b := newTable(t, 2, netcode.Link{})
+	allow := true
+	b.configure = func(_ *player, cfg *online.Config) {
+		cfg.Match = online.Match{Build: 7, Rules: 60, Content: 27}
+		cfg.AllowJoin = func(player int) bool { return player == 1 && allow }
+	}
+	host, guest := b.start(0), b.start(1)
+	b.must(time.Second)
+	if !host.g.Connected(1) || !guest.g.Connected(0) {
+		t.Fatal("guest not connected")
+	}
+	allow = false
+	guest.end.Close()
+	b.players[1] = nil
+	b.must(3 * time.Second)
+	b.start(1)
+	if err := b.run(time.Second); !errors.Is(err, online.ErrJoinDenied) {
+		t.Fatal(err)
+	}
+	if host.g.Connected(1) {
+		t.Fatal("revoked guest joined")
 	}
 }

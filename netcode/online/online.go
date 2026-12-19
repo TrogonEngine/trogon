@@ -3,10 +3,10 @@
 //
 // A guest sends its commands to the host. The host sends back each tick with
 // the commands of all players once it has decided them. A guest that connects
-// first gets all ticks it lacks on the bulk channel, and simulates them
-// without drawing until it has caught up. So a newcomer needs the same start,
-// for instance the same seed, and no copy of the world. One whose process
-// still runs lacks only the ticks since it was gone.
+// gets the ticks it lacks on the bulk channel, and simulates them without
+// drawing until it has caught up. For older gaps the host can first send a
+// confirmed snapshot. Games without a snapshot codec return ErrHistoryExpired
+// to a guest whose missing commands have left the retention window.
 //
 // Everyone sends state hashes of confirmed ticks, and [Game.Tick] fails with
 // a [DivergedError] once they differ.
@@ -43,8 +43,14 @@ func (e *DivergedError) Error() string {
 
 // Config describes a [Game].
 type Config struct {
-	Session  *rollback.Session
-	Endpoint *netcode.Endpoint
+	// Match identifies the simulation build, rules and playable content.
+	// All participants must agree. Zero values are compared literally.
+	Match Match
+	// AllowJoin is an optional host-side roster check for new connections
+	// and reconnects. Keys and endpoint authorization are still required.
+	AllowJoin func(player int) bool
+	Session   *rollback.Session
+	Endpoint  *netcode.Endpoint
 	// Keys lists one distinct public key per player, host first. New copies
 	// the slice. The host endpoint must authorize the guests.
 	Keys []netcode.PublicKey
@@ -55,6 +61,17 @@ type Config struct {
 	// CatchUp is how many ticks a guest that is behind simulates for each one
 	// that is due. 0 is 60.
 	CatchUp int
+
+	// HistoryTicks bounds the host's command ring. Zero uses DefaultHistoryTicks.
+	// The minimum is netcode.CommandWindow and the maximum is 1<<20.
+	HistoryTicks int
+	// SaveSnapshot on the host and LoadSnapshot on each guest enable joins
+	// beyond the history window. Save is side-effect free and may run on
+	// predicted ticks. Load validates and restores all game state including
+	// pending events and commands. Its input is borrowed for the call.
+	SaveSnapshot func() ([]byte, error)
+	LoadSnapshot func([]byte) error
+
 	// OnHash, if not nil, is called with the state hashes of confirmed ticks,
 	// in order.
 	OnHash func(rollback.Hash)
@@ -62,8 +79,8 @@ type Config struct {
 
 const (
 	idSize      = 16
-	helloSize   = idSize + 8         // the game, the last tick the guest knows
-	welcomeSize = idSize + 1 + 8 + 8 // the game, the player, the first and the last tick that follow
+	helloSize   = idSize + 8 + 24        // game, last known tick and match identifiers
+	welcomeSize = idSize + 1 + 8 + 8 + 4 // game, player, first and last tick, snapshot size
 
 	redial    = time.Second
 	readAhead = 64 << 10
@@ -82,9 +99,8 @@ type Game struct {
 	players int
 	id      [idSize]byte // of the game; a guest has it from the host
 	guests  []guest      // of the host, by player
-	log     []byte       // of the host: what every guest has to know
-	ticks   []uint32     // where each tick starts in the log
-	first   uint64       // the tick at ticks[0]
+	start   uint64       // first tick after the initial input delay
+	history commandHistory
 
 	// Of a guest.
 	peer     *netcode.Peer
@@ -104,12 +120,13 @@ type Game struct {
 
 // guest is how far the host is with one.
 type guest struct {
-	peer    *netcode.Peer
-	in      []byte // its hello
-	out     []byte // for the bulk channel
-	next    uint64 // the tick to send next, 0 before the hello
-	newest  uint64 // the last tick that came
-	margins [marginWindow]int8
+	peer     *netcode.Peer
+	in       []byte // its hello
+	out      []byte // for the bulk channel
+	next     uint64 // the tick to send next, 0 until accepted
+	rejected bool   // only send the rejection on this connection
+	newest   uint64 // the last tick that came
+	margins  [marginWindow]int8
 }
 
 // New joins a session to its endpoint. All commands of one tick have to fit a
@@ -143,8 +160,11 @@ func New(cfg Config) (*Game, error) {
 	if cfg.CatchUp <= 0 {
 		g.cfg.CatchUp = 60
 	}
-	g.first = cfg.Session.Known() + 1
+	g.start = cfg.Session.Known() + 1
 	if g.host() {
+		if err := g.initHistory(); err != nil {
+			return nil, err
+		}
 		_, _ = rand.Read(g.id[:]) // never fails
 		g.guests = make([]guest, g.players)
 	}
@@ -247,13 +267,10 @@ func (g *Game) lead(ticks core.Ticks, command []byte) error {
 		if !ok {
 			break
 		}
-		if tick != g.first+uint64(len(g.ticks)) {
+		if tick != g.history.end {
 			return fmt.Errorf("online: tick %d was taken from the session elsewhere", tick-1)
 		}
-		g.ticks = append(g.ticks, uint32(len(g.log)))
-		for _, c := range commands {
-			g.log = append(append(g.log, byte(len(c))), c...)
-		}
+		g.history.push(commands)
 	}
 	for p := range g.guests {
 		g.send(&g.guests[p])
@@ -264,25 +281,18 @@ func (g *Game) lead(ticks core.Ticks, command []byte) error {
 // receive takes what a guest has sent.
 func (g *Game) receive(player int, q *guest) error {
 	s := g.cfg.Session
+	if q.rejected {
+		return nil
+	}
 	if q.next == 0 {
 		var b [helloSize]byte
 		q.in = append(q.in, b[:q.peer.RecvBulk(b[:helloSize-len(q.in)])]...)
 		if len(q.in) < helloSize {
 			return nil
 		}
-		from, end := binary.BigEndian.Uint64(q.in[idSize:])+1, g.first+uint64(len(g.ticks))
-		out := append(append(q.out, g.id[:]...), byte(player))
-		fresh := [idSize]byte{}
-		if id := [idSize]byte(q.in); id != g.id && (id != fresh || from != g.first) || from < g.first || from > end {
-			from, end = 1, 0 // another game: nothing follows
-		}
-		out = binary.BigEndian.AppendUint64(out, from)
-		out = binary.BigEndian.AppendUint64(out, end-1)
-		if from < end {
-			out = append(out, g.log[g.ticks[from-g.first]:]...)
-		}
-		if q.out, q.next = out, end; end == 0 {
-			q.next = ^uint64(0)
+		g.welcome(player, q)
+		if q.rejected {
+			return nil
 		}
 	}
 	for tick, c, ok := q.peer.RecvCommand(); ok; tick, c, ok = q.peer.RecvCommand() {
@@ -299,13 +309,16 @@ func (g *Game) receive(player int, q *guest) error {
 
 // send gives a guest the ticks it lacks, as far as there is room.
 func (g *Game) send(q *guest) {
-	if q.peer == nil || q.next == 0 {
+	if q.peer == nil {
 		return
 	}
 	if len(q.out) > 0 {
 		if q.out = q.out[q.peer.SendBulk(q.out):]; len(q.out) == 0 {
 			q.out = nil
 		}
+	}
+	if q.next == 0 {
+		return
 	}
 	now := g.cfg.Session.Tick()
 	copy(q.margins[1:], q.margins[:])
@@ -314,12 +327,14 @@ func (g *Game) send(q *guest) {
 	for _, m := range q.margins {
 		low = min(low, m)
 	}
-	for ; q.next < g.first+uint64(len(g.ticks)); q.next++ {
-		from, to := g.ticks[q.next-g.first], uint32(len(g.log))
-		if i := q.next - g.first + 1; i < uint64(len(g.ticks)) {
-			to = g.ticks[i]
-		}
-		g.buf = append(append(g.buf[:0], byte(int(low)+marginZero)), g.log[from:to]...)
+	if q.next < g.history.first {
+		// The peer's command window filled and stayed full through an
+		// entire rotation. Redial to resume on the bulk channel.
+		q.peer.Close()
+		return
+	}
+	for ; q.next < g.history.end; q.next++ {
+		g.buf = append(append(g.buf[:0], byte(int(low)+marginZero)), g.history.at(q.next)...)
 		if q.peer.SendCommand(q.next, g.buf) != nil {
 			return // again in the next frame
 		}
@@ -336,7 +351,7 @@ func (g *Game) follow(ticks core.Ticks, now time.Duration, command []byte) error
 		switch e.Kind {
 		case netcode.EventConnected:
 			hello := binary.BigEndian.AppendUint64(g.id[:len(g.id):len(g.id)], s.Known())
-			e.Peer.SendBulk(hello)
+			e.Peer.SendBulk(g.cfg.Match.appendTo(hello))
 		case netcode.EventClosed:
 			g.peer, g.welcomed, g.in, g.held, g.sent, g.backlog = nil, false, nil, nil, 0, 0
 			g.steps, g.steady = 0, 0
@@ -346,11 +361,16 @@ func (g *Game) follow(ticks core.Ticks, now time.Duration, command []byte) error
 		g.dialed = now
 		g.peer, _ = g.cfg.Endpoint.Dial(now, g.cfg.Host, g.cfg.Keys[0]) // again in a second
 	}
-	if err := g.take(); err != nil {
+	if err := g.take(ticks); err != nil {
 		if g.peer != nil {
 			g.peer.Close()
 		}
 		return err
+	}
+	// The initial handshake must succeed before speculative commands can
+	// affect the world. A guest that already joined may predict offline.
+	if !g.welcomed && g.id == [idSize]byte{} {
+		return nil
 	}
 	if s.Known() > s.Tick() {
 		if done, err := s.Follow(ticks, g.cfg.CatchUp); !done || err != nil {
@@ -400,32 +420,18 @@ func (g *Game) tell(tick uint64, command []byte) {
 }
 
 // take gives the session the ticks that have arrived.
-func (g *Game) take() error {
+func (g *Game) take(ticks core.Ticks) error {
 	s := g.cfg.Session
 	if g.peer == nil {
 		return nil
 	}
 	if !g.welcomed || s.Known() < g.backlog {
-		if room := readAhead - len(g.in); room > 0 {
-			if cap(g.buf) < readAhead {
-				g.buf = make([]byte, readAhead)
-			}
-			g.in = append(g.in, g.buf[:g.peer.RecvBulk(g.buf[:room])]...)
-		}
 		if !g.welcomed {
-			if len(g.in) < welcomeSize {
-				return nil
+			if ok, err := g.readWelcome(ticks); !ok || err != nil {
+				return err
 			}
-			id, player := [idSize]byte(g.in), int(g.in[idSize])
-			from, to := binary.BigEndian.Uint64(g.in[idSize+1:]), binary.BigEndian.Uint64(g.in[idSize+9:])
-			switch {
-			case g.id != id && g.id != [idSize]byte{}, from != s.Known()+1 || to+1 < from:
-				return ErrOtherGame
-			case player != g.cfg.Local:
-				return fmt.Errorf("online: the host says this is player %d, not %d", player, g.cfg.Local)
-			}
-			g.id, g.backlog, g.welcomed, g.in = id, to, true, g.in[welcomeSize:]
 		}
+		g.readBulk(readAhead)
 		rest := g.in
 		for s.Known() < g.backlog {
 			commands, after, ok := split(g.commands[:0], rest, g.players)
@@ -443,6 +449,7 @@ func (g *Game) take() error {
 		if s.Known() < g.backlog {
 			return nil
 		}
+		g.in = nil
 	}
 	for {
 		tick, b := g.heldTick, g.held

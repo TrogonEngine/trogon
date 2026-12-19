@@ -42,7 +42,7 @@ Both runs upload the same eight textures. These measurements exercise the render
 
 For S04, open Project settings, star a field and try **Modified**. [Export one group](https://trogonengine.github.io/docs/editor/project-settings/#transfer-settings-between-projects) and preview it in another project. **Discard** keeps the old draft. **Use in draft** lets you revert individual changes before applying. The [preset tests](https://github.com/TrogonEngine/editor/blob/main/studio/presets_test.go) exercise validation, cancellation and reopening.
 
-**Next up** · S05 still needs a report across hosts. S06 needs provider management beyond the existing missing-module notice.
+See [workspace verification](#workspace-verification) for the current S05 and S06 coverage.
 
 | ID | Lead | Work | Acceptance test |
 | --- | --- | --- | --- |
@@ -122,3 +122,11 @@ Epic's [device profiles](https://dev.epicgames.com/documentation/unreal-engine/s
 2. Exercise keyboard search, dependency hints, invalid input, cancel, apply, reopen, missing providers and simultaneous edits. Verify that personal updates and autosave stay unchanged.
 3. Include a headless fixture and a visible or measurable result from the target. Record hardware evidence separately from simulated and software-rendered results.
 4. Update the owning module's guide and version changelog. Mark the row complete only after a compatible consumer uses the change. Follow the [triage guide](../CONTRIBUTING.md) for cross-repository issues.
+
+## Workspace verification
+
+The current editor checkout includes [renderer configuration reports](https://github.com/TrogonEngine/editor/blob/main/docs/project-settings.md#inspect-the-effective-renderer-configuration) for S05. The editor and sample accept the same profile, target and transient renderer flags. This covers configured renderer values before runtime device selection. Other providers still need adapters.
+
+S06 now allows embedded hosts to supply optional plugins. Studio checks capabilities before saving, indicates the restart requirement and preserves data when a plugin is disabled. The Distribute example supplies one optional command. A host with no optional providers has no plugin selector.
+
+The [desktop packager](../packaging/README.md#desktop-game-archives) covers parts of S35, S36 and S38. It builds debug and release profiles for Linux amd64, Windows amd64 and macOS arm64. It verifies target and dependency information in the game binary and file digests in a staged asset tree. The demo builds Debian, Windows and macOS packages with icons and launcher metadata. The release status command checks the checksum list and reports signing readiness. Native platform validation, store submission and macOS notarization remain open.

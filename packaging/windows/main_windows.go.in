@@ -1,0 +1,85 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"syscall"
+	"unsafe"
+)
+
+func dialog(title, text string, flags uintptr) bool {
+	t, _ := syscall.UTF16PtrFromString(title)
+	m, _ := syscall.UTF16PtrFromString(text)
+	ret, _, _ := syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), flags)
+	return ret == 6 // IDYES
+}
+
+// Resolve the current user's shell folders, including redirected Programs.
+func folder(id uintptr) (string, error) {
+	var buf [260]uint16
+	hr, _, _ := syscall.NewLazyDLL("shell32.dll").NewProc("SHGetFolderPathW").Call(0, id, 0, 0, uintptr(unsafe.Pointer(&buf[0])))
+	if hr != 0 {
+		return "", errors.New("unable to locate a required Windows profile folder")
+	}
+	return syscall.UTF16ToString(buf[:]), nil
+}
+
+func setup(g game) error {
+	local, err := folder(0x1c)
+	if err != nil {
+		return err
+	}
+	programs, err := folder(2)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(local, "Programs", g.Name)
+	shortcut := filepath.Join(programs, g.Title+".lnk")
+	if _, err := os.Lstat(dir); err == nil {
+		if dialog(g.Title, "Remove this build from "+dir+" and remove its Start menu shortcut? Modified files will be kept.", 0x124) {
+			if err := g.remove(dir, shortcut); err != nil {
+				return err
+			}
+			dialog(g.Title, "Removal complete. Any modified or additional files remain in place.", 0x40)
+		}
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if !dialog(g.Title, "Install to "+dir+" for this user and add a Start menu shortcut? Keep this setup file to uninstall.", 0x124) {
+		return nil
+	}
+	err = g.install(dir, shortcut, func(path string) error {
+		icon := g.Name + ".exe"
+		if _, ok := g.Files["game.ico"]; ok {
+			icon = "game.ico"
+		}
+		// Paths are data only. No interpolation into PowerShell source.
+		script := "$ErrorActionPreference='Stop'; $s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:TG_LINK); $s.TargetPath=$env:TG_EXE; $s.WorkingDirectory=$env:TG_DIR; $s.IconLocation=$env:TG_ICON; $s.Save()"
+		shell := filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+		cmd := exec.Command(shell, "-NoProfile", "-NonInteractive", "-Command", script)
+		cmd.Env = append(os.Environ(), "TG_LINK="+path, "TG_EXE="+filepath.Join(dir, g.Name+".exe"), "TG_DIR="+dir, "TG_ICON="+filepath.Join(dir, icon)+",0")
+		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+		if err := cmd.Run(); err != nil {
+			return errors.New("Windows PowerShell could not create the Start menu shortcut")
+		}
+		return nil
+	})
+	if err == nil {
+		dialog(g.Title, "Installed. Open "+g.Title+" from the Start menu.", 0x40)
+	}
+	return err
+}
+
+func main() {
+	g, err := readGame()
+	if err == nil {
+		err = setup(g)
+	}
+	if err != nil {
+		dialog("Game setup", err.Error(), 0x10)
+		os.Exit(1)
+	}
+}
