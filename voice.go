@@ -94,7 +94,23 @@ func (v *Voice) read(limit int) (int, error) {
 		v.tail -= count
 		return count, nil
 	}
-	n, err := v.source.ReadFloat32s(v.mono[:limit:limit])
+	// Render one continuous ramp even when the source splits its reads.
+	n := 0
+	var err error
+	for n < limit {
+		var k int
+		k, err = v.source.ReadFloat32s(v.mono[n:limit:limit])
+		if k < 0 || k > limit-n {
+			return n, ErrSource
+		}
+		n += k
+		if err != nil {
+			break
+		}
+		if k == 0 {
+			return n, io.ErrNoProgress
+		}
+	}
 	if errors.Is(err, io.EOF) {
 		v.eof = true
 		if r, ok := v.renderer.(interface{ TailFrames() int }); ok {
