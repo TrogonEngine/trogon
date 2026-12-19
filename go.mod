@@ -19,7 +19,7 @@ require (
 	github.com/trogonengine/physics v0.1.0-alpha.5.0.20261218140426-45c489469366
 	github.com/trogonengine/playtest v0.1.0-alpha.4.0.20261218140422-70bf7a554013
 	github.com/trogonengine/procedural v0.1.0-alpha.4.0.20261218140422-664056d8e5e9
-	github.com/trogonengine/render v0.1.0-alpha.8.0.20261218171901-c2f0880fbbf2
+	github.com/trogonengine/render v0.1.0-alpha.9.0.20261219014224-a4bf4673dc1b
 	github.com/trogonengine/text v0.1.0-alpha.7
 	github.com/trogonengine/worlds v0.1.0-alpha.5.0.20261218183840-012c094a93df
 	golang.org/x/image v0.45.0
@@ -42,8 +42,8 @@ require (
 	github.com/trogonengine/audio3d v0.0.0-20261212181327-a01e734bf0cc // indirect
 	github.com/trogonengine/canvas v0.1.0-alpha.1.0.20261215163708-199d1b9a6aa6 // indirect
 	github.com/trogonengine/goffi v0.6.9-0.20261216030932-c763cf27edd2 // indirect
-	github.com/trogonengine/gpu v0.0.0-20261218172507-69771376c279 // indirect
-	github.com/trogonengine/platform v0.56.1-0.20261216115945-fbe4ac4a9646 // indirect
+	github.com/trogonengine/gpu v0.0.0-20261218224427-712ac23a0339 // indirect
+	github.com/trogonengine/platform v0.56.1-0.20261218224317-8545f898ce30 // indirect
 	github.com/trogonengine/shader v0.22.9-0.20261216184844-826964a28c62 // indirect
 	github.com/trogonengine/ui v0.0.0-20261217074126-28d173433c3e // indirect
 	github.com/trogonengine/ui/style v0.0.0-20261217074126-28d173433c3e // indirect
