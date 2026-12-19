@@ -306,7 +306,7 @@ func TestHierarchyOfPieces(t *testing.T) {
 }
 
 func TestNothingLeftBehind(t *testing.T) {
-	for _, how := range []string{"destroyed", "component removed", "broken preset"} {
+	for _, how := range []string{"destroyed", "component removed", "broken preset", "reset"} {
 		g := newTestRig(t, testConfig(t), scene)
 		for n := range 3 {
 			g.add(n, "guide", "rise")
@@ -320,6 +320,8 @@ func TestNothingLeftBehind(t *testing.T) {
 			if err := g.s.Remove(e, CharacterComponentID); err != nil {
 				t.Fatal(err)
 			}
+		case "reset":
+			*g.char(1) = DefaultCharacter()
 		default:
 			g.char(1).Preset = text("broken")
 		}
