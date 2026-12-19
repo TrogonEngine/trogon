@@ -10,6 +10,10 @@ Press **C** to see Beacon, the sample robot. **M** chooses a morph and **−/+**
 
 Press **R** to [adjust the base pose and rig slots](characters.md#edit-the-rig). Select a joint on the model and adjust its position or rotation across all lines. Choose [Edit skeleton](characters.md#edit-the-skeleton) to rename or reparent joints and change their rest transforms.
 
+To edit body proportions, select **head** on Beacon. Under **Base pose**, use **Length** or **−/+** to move the joint along its original direction from its parent. Each step adds or removes 5% of the rest length. A change from 100% to 105% extends Beacon’s neck by 0.03 model units. On a humanoid rig, choose the elbow to adjust an upper arm or the knee to adjust a thigh. Each side is independent.
+
+Press **0** to restore 100% while keeping rotations and sideways corrections. **Reset joint** clears all base corrections for that joint. **Ctrl+Z** undoes one step and **Ctrl+S** saves the offsets in the character preset. The source mesh stays untouched. Length is available for non-root joints with a shared, nonzero local rest translation across parts. A schematic preview cannot show the deformation.
+
 Press **I** to [import a motion clip](characters.md#import-motion). Try **Look around** with **F5** to see the head turn while Beacon speaks.
 
 Press **K** to [edit joint rotations](characters.md#edit-body-keys) on the selected line. Use **Page Down** to jump to the next authored key.
@@ -61,3 +65,9 @@ The schematic view remains available automatically for unsupported or missing ge
 Studio decodes each referenced image once per assembly. The maximum image dimensions are 4096 × 4096 and each image can contain up to 16 MiB of compressed data. The combined budget is 128 images, 16,777,216 decoded pixels and 32 MiB of compressed data. External images, malformed textures, missing UV sets and images over budget trigger the schematic fallback.
 
 Run `go test ./studio -run 'Test(Mesh|DigitalHuman)'` to check the character fixtures, embedded glTF and GLB textures, wrapping, alpha masking, intersecting translucent surfaces, depth ordering, lighting controls, skin weights, morph and joint motion, image caching, undo and seeking.
+
+## Save expressions and frame a portrait
+
+With the morph controls open and playback stopped, press **Ctrl+1**, **Ctrl+2** or **Ctrl+3** to store an expression. Press the corresponding number to recall it. Undo restores the previous edit. Save the character to keep the three slots across sessions. Expressions include the morphs on the worn head and face, including zero weights, leaving clothing and other independent morphs alone.
+
+Press **O** and then **P** to frame the head and face. Portrait framing follows those parts through movement. Press **0** to reset the camera. The camera choice stays local to the current session.

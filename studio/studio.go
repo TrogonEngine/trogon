@@ -49,12 +49,20 @@ type Config struct {
 	Preview         string // trusted Go main package directory for separate-process scene Play
 	Scenes          string // scenes relative to Project, separated by commas
 	Screen          string // screen file relative to Project, created when saved; empty for none
-	Character       string // character preset relative to Project; empty for none
-	Recover         bool   // reopen the last session and replay unsaved edits
+	// PlayScreen supplies trusted game bindings when starting UI Design
+	// Play. The path is relative to Project and slash-separated. Returning
+	// (nil, nil) uses the adjacent preview file or designer placeholders.
+	// An error stops Play. Projects cannot register this function on disk.
+	PlayScreen func(path string) (*ScreenPlay, error)
+	Character  string // character preset relative to Project; empty for none
+	Recover    bool   // reopen the last session and replay unsaved edits
 	// Plugins are composed into the app after Studio's own. One that
 	// registers an extension.Command in Build gets a button under
 	// Extensions. Use extension.Settings to add project settings pages.
 	Plugins []core.Plugin
+	// OptionalPlugins are trusted plugins the project may disable on restart.
+	// Plugins above and Studio's built-ins are always required.
+	OptionalPlugins []core.Plugin
 	// UpdateReady optionally receives the version prepared for the next launch.
 	// The standalone command owns the update. Embedders can leave this nil.
 	UpdateReady     <-chan string
@@ -72,12 +80,21 @@ type Config struct {
 func Run(ctx context.Context, cfg Config) error {
 	e := &studio{root: cfg.Project, path: cfg.Scenes, screenPath: cfg.Screen, charPath: cfg.Character, recover: cfg.Recover, plugins: cfg.Plugins, updateReady: cfg.UpdateReady}
 	e.game.dir = cfg.Preview
+	e.design.start = cfg.PlayScreen
 	e.game.limit = cfg.PreviewMaxMemoryBytes
 	e.access.publish = cfg.Accessibility
 	e.access.actions = cfg.AccessibilityActions
 	e.restart, e.resume, e.live = cfg.PrepareRestart, cfg.Resume, cfg.Live
 	e.prefs, e.apply = cfg.Settings, cfg.ApplySettings
 	e.shared = cfg.ProjectSettings
+	e.optional = cfg.OptionalPlugins
+	if len(e.optional) > 0 && e.shared == nil {
+		f, err := project.ReadProfile(cfg.Project, cfg.Profile)
+		if err != nil {
+			return err
+		}
+		e.shared = f
+	}
 	e.userDir = cfg.UserSettingsDir
 	e.profileName = cfg.Profile
 	if e.shared != nil {
@@ -159,6 +176,8 @@ type studio struct {
 	modules            []module.Page
 	library            *library // the project's assets; nil in tests
 	plugins            []core.Plugin
+	optional           []core.Plugin
+	required           []core.Plugin
 	log                *slog.Logger
 	err                error
 }
@@ -185,7 +204,15 @@ func (e *studio) run(ctx context.Context) error {
 	} else {
 		e.land = land
 	}
-	app := core.NewApp(append([]core.Plugin{e.win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{Logger: e.log}), store.New(), map2d.Plugin{}, assets.NewPlugin(assets.Config{Source: e.library, Watch: e.library.baker != nil, Log: e.log}), renderer, e}, e.plugins...)...)
+	e.required = append([]core.Plugin{e.win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{Logger: e.log}), store.New(), map2d.Plugin{}, assets.NewPlugin(assets.Config{Source: e.library, Watch: e.library.baker != nil, Log: e.log}), renderer, e}, e.plugins...)
+	plugins := e.required
+	if len(e.optional) > 0 {
+		plugins, err = e.composePlugins(e.shared.Values.DisabledPlugins)
+		if err != nil {
+			return errors.Join(err, e.library.close())
+		}
+	}
+	app := core.NewApp(plugins...)
 	// A frame may advance several ticks. Copy the events at each tick
 	// boundary so that a slow frame cannot swallow a click. All editor
 	// work stays outside the simulation, in Update and the next safe point.
@@ -528,12 +555,13 @@ func (e *studio) present(out image.Point) error {
 
 // Shutdown runs once the GPU is idle, before its device closes.
 func (e *studio) Shutdown(*core.App) error {
+	playErr := e.design.stopPlay()
 	e.mapLayer.close()
 	if e.gpu != nil {
 		e.gpu.close()
 		e.gpu = nil
 	}
-	return errors.Join(e.char.closeSpeech(), e.game.close())
+	return errors.Join(playErr, e.char.closeSpeech(), e.game.close())
 }
 
 var (

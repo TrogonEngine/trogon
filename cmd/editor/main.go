@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -18,6 +19,8 @@ import (
 
 	"github.com/trogonengine/editor/internal/atspi"
 	"github.com/trogonengine/editor/internal/studioupdate"
+	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/editor/project/launch"
 	"github.com/trogonengine/editor/studio"
 	"golang.org/x/mod/semver"
 )
@@ -54,6 +57,10 @@ func run() error {
 	actions := flag.Bool("atspi-actions", false, "allow Linux accessibility bus clients to activate visible Studio controls (enables -atspi)")
 	check := flag.Bool("check-update", false, "check for a newer Studio release and exit")
 	update := flag.Bool("update", false, "prepare the latest compatible Studio release and exit")
+	configReport := flag.Bool("config-report", false, "print resolved renderer settings as JSON without opening Studio")
+	target := flag.String("target", "", "target OS for -config-report (defaults to host)")
+	var overrides launch.Overrides
+	flag.Func("set", "override a renderer page/field=value for -config-report (repeatable)", overrides.Set)
 	assetLinks := flag.Bool("asset-links", false, "report project dependencies, consumers, orphans and broken links as JSON")
 	moveAsset := flag.String("move-asset", "", "preview a move from this project path to the final argument")
 	confirmMove := flag.String("confirm-move", "", "commit only the matching move preview token")
@@ -76,6 +83,26 @@ func run() error {
 	flag.StringVar(&cfg.Character, "character", "", "character preset relative to project, such as guide.character; empty for none")
 	flag.BoolVar(&cfg.Recover, "recover", false, "reopen the last session and replay unsaved edits from the project journals")
 	flag.Parse()
+	if *configReport {
+		if *check || *update || *showVersion || resume != nil || *reimport != "" || *assetLinks || *moveAsset != "" || *confirmMove != "" || flag.NArg() != 0 {
+			return fmt.Errorf("usage: editor -project DIR -config-report [-profile NAME] [-target OS] [-set page/field=value]")
+		}
+		if *target == "" {
+			*target = runtime.GOOS
+		}
+		f, err := project.ReadProfile(cfg.Project, cfg.Profile)
+		if err != nil {
+			return err
+		}
+		report, err := launch.ReportFor(f.Values, *target, overrides.Values)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(report)
+	}
+	if *target != "" || overrides.Values != nil {
+		return fmt.Errorf("-target and -set require -config-report")
+	}
 	if *assetLinks || *moveAsset != "" || *confirmMove != "" {
 		if *check || *update || *showVersion || resume != nil || *reimport != "" || (*assetLinks && (*moveAsset != "" || *confirmMove != "" || flag.NArg() != 0)) || (!*assetLinks && (*moveAsset == "" || flag.NArg() != 1)) {
 			return fmt.Errorf("usage: editor -project DIR -asset-links or -move-asset FROM [-confirm-move TOKEN] TO")

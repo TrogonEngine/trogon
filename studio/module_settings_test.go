@@ -170,3 +170,15 @@ func TestModuleDependencyAndPaging(t *testing.T) {
 	}
 	click("project/cancel")
 }
+
+func TestEffectiveBudgetDraft(t *testing.T) {
+	d := projectDraft{values: project.DefaultSettings()}
+	d.values.Rendering.BudgetMB = 32
+	p := launch.RendererPages()[0]
+	if err := d.setModule(p, "linux", "ceiling_mib", 64); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.moduleRows(p, "linux")[0].help; !strings.Contains(got, "Linux · Effective budget 32 MiB") {
+		t.Fatal(got)
+	}
+}

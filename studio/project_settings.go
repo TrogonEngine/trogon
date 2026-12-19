@@ -165,12 +165,16 @@ func (e *studio) applyProject() {
 		return
 	}
 	s := d.values
+	pluginsChanged := !slices.Equal(s.DisabledPlugins, d.file.Values.DisabledPlugins)
 	opts, err := resolveStudio(e.personal(), s)
 	if err == nil && s.Startup.Locale != "" && !slices.Contains(d.locales, s.Startup.Locale) {
 		err = errors.New("unknown screen locale")
 	}
 	if err == nil {
 		err = s.CheckModules(d.modules)
+	}
+	if err == nil && len(e.optional) != 0 {
+		_, err = e.composePlugins(s.DisabledPlugins)
 	}
 	if err == nil {
 		err = d.file.Save(s)
@@ -203,6 +207,9 @@ func (e *studio) applyProject() {
 		e.redraw()
 	}
 	e.status = "Project settings saved    /    Startup changes apply on next open"
+	if pluginsChanged {
+		e.status = "Project saved. Restart Studio to apply plugin changes."
+	}
 }
 
 // A project control writes into the draft. Arrow buttons move through
@@ -361,7 +368,7 @@ func (d *projectDraft) sections(e *studio) []settingsSection {
 	s := &d.values
 	w, r := &s.Window, &s.Rendering
 	defaults := project.DefaultSettings()
-	aa := []string{"auto", "off", "fxaa", "msaa4x"}
+	aa := []string{"auto", "off", "fxaa", "msaa4x", "spatial", "quality", "taa", "taa4x"}
 	sections := []settingsSection{
 		{"General", "flag", []setting{
 			projectText("name", "Project name", "Window title and player name.", &s.Name),
@@ -378,7 +385,7 @@ func (d *projectDraft) sections(e *studio) []settingsSection {
 			playerNumber("player-fps", "Frame limit", "Cap the frame rate.", &w.MaxFPS, 0, []int{0, 24, 30, 45, 60, 75, 90, 120, 144, 165, 240}, units(" fps", "Unlimited")),
 		}},
 		{"Rendering", "shaded-cube", []setting{
-			projectChoice("player-aa", "Anti-aliasing", "Smooth edges in the player.", []string{"Automatic", "Off", "FXAA", "MSAA 4×"}, slices.Index(aa, r.AntiAliasing), func(i int) { r.AntiAliasing = aa[i] }),
+			projectChoice("player-aa", "Anti-aliasing", "Smooth edges in the player.", []string{"Automatic", "Off", "FXAA", "MSAA 4×", "Spatial", "Quality", "Temporal", "Temporal 4×"}, slices.Index(aa, r.AntiAliasing), func(i int) { r.AntiAliasing = aa[i] }),
 			playerNumber("render-scale", "Resolution scale", "Scale scene passes only.", &r.Scale, 100, []int{50, 75, 100}, units("%", "")),
 			playerNumber("shadow-size", "Shadow resolution", "Size of each shadow map.", &r.ShadowSize, 0, []int{0, 256, 512, 1024, 2048, 4096}, units(" px", "Engine default")),
 			playerNumber("cascades", "Sun cascades", "Split sun shadows by distance.", &r.Cascades, 0, []int{0, 1, 2, 3, 4}, units("", "Engine default")),
@@ -393,5 +400,6 @@ func (d *projectDraft) sections(e *studio) []settingsSection {
 		}
 		sections = append(sections, sec)
 	}
-	return append(sections, d.moduleSections()...)
+	sections = append(sections, d.moduleSections()...)
+	return append(sections, d.pluginSections(e.optional)...)
 }

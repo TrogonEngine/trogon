@@ -102,6 +102,15 @@ func (e *studio) characterKey(key platform.Key, ctrl bool) {
 		err = errors.New("stop the audition before editing the character")
 	case e.play != nil:
 		err = e.auditionKey(key)
+	case key >= platform.Key1 && key <= platform.Key3:
+		index := int(key-platform.Key1) + 1
+		if ctrl {
+			err = c.ed.StoreFace(index)
+			e.status = fmt.Sprintf("Stored face %d · Ctrl+Z to undo", index)
+		} else {
+			err = c.ed.ApplyFace(index)
+			e.status = fmt.Sprintf("Applied face %d · Ctrl+Z to undo", index)
+		}
 	case ctrl && key == platform.KeyS:
 		e.save()
 	case !ctrl && key == platform.KeyG:
@@ -478,6 +487,20 @@ func (e *studio) paintMorphs(p painter, dock image.Rectangle, slot string) {
 		bottom -= 6 + ctlH
 		p.button(image.Rect(x0, bottom, x1, bottom+ctlH), action{label: "Inspect mesh", key: "O"}, press(platform.KeyO, false))
 		bottom -= 6
+	}
+	if e.play == nil && c.clips == nil && len(asm.FaceMorphs()) > 0 && bottom-y >= rowH+2*(ctlH+5) {
+		bottom -= 2 * (ctlH + 5)
+		for i := range 3 {
+			key := platform.Key1 + platform.Key(i)
+			left, right := x0+(x1-x0)*i/3, x0+(x1-x0)*(i+1)/3-3
+			stored := len(c.ed.Preset().Faces[i+1]) > 0
+			label := fmt.Sprintf("Store %d", i+1)
+			if stored {
+				label = fmt.Sprintf("Replace %d", i+1)
+			}
+			p.button(image.Rect(left, bottom+5, right, bottom+5+ctlH), action{label: label}, press(key, true))
+			p.button(image.Rect(left, bottom+10+ctlH, right, bottom+10+2*ctlH), action{label: fmt.Sprintf("Face %d", i+1), off: !stored}, press(key, false))
+		}
 	}
 	count := max(1, (bottom-y)/31)
 	first := c.morph / count * count

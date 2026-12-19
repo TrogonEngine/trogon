@@ -209,6 +209,11 @@ func (e *Editor) ReviewReimport() (*ReimportReview, error) {
 	for m := range p.Weights {
 		morphs.add(m, "Preset weight")
 	}
+	for _, index := range slices.Sorted(maps.Keys(p.Faces)) {
+		for name := range p.Faces[index] {
+			morphs.add(name, fmt.Sprintf("Face %d", index))
+		}
+	}
 	visitMorphs(p, func(v *string, u string) { morphs.add(*v, u) })
 	for _, l := range p.Lines {
 		for _, tr := range l.Body {
@@ -429,17 +434,31 @@ func (r *ReimportReview) Simulate(changes map[int]string) (*ReimportPreview, err
 		}
 	}
 	visitMorphs(p, replace)
-	if p.Weights != nil {
+	remap := func(src map[string]float64) (map[string]float64, error) {
 		weights := map[string]float64{}
-		for _, key := range p.sortedWeights() {
-			value := p.Weights[key]
+		for _, key := range slices.Sorted(maps.Keys(src)) {
+			value := src[key]
 			replace(&key, "")
 			if _, exists := weights[key]; exists {
 				return nil, fmt.Errorf("duplicate mapped weight %q", key)
 			}
 			weights[key] = value
 		}
+		return weights, nil
+	}
+	if p.Weights != nil {
+		weights, err := remap(p.Weights)
+		if err != nil {
+			return nil, err
+		}
 		p.Weights = weights
+	}
+	for _, index := range slices.Sorted(maps.Keys(p.Faces)) {
+		weights, err := remap(p.Faces[index])
+		if err != nil {
+			return nil, fmt.Errorf("face %d: %w", index, err)
+		}
+		p.Faces[index] = weights
 	}
 	for i, item := range r.items {
 		next, ok := changes[i]

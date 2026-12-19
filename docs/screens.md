@@ -56,6 +56,40 @@ Press **F5** and choose a destination and a supply. A check and mint highlight i
 
 To connect game data, enter bindings such as `{bag.names}` and `{bag.index}` in the inspector. Provide a string slice or a signal of strings for the labels and a writable integer signal for the index. Selecting a different item triggers `onChange`. See the [binding example](https://github.com/TrogonEngine/ui/blob/main/docs/SCREENS.md#lists-and-grids).
 
+### Try game data without running the game
+
+Open the example project's **hud.screen**, press **F5** and click **Use item**. Health starts at 35%. The first berry raises it to 45% and leaves two berries. Choose an individual slot to use a different item. The status bar shows the latest action and how many actions fired. Press **Esc**, then **F5** to reset everything.
+
+Studio reads [hud.preview.json](../examples/minimal/screens/hud.preview.json) beside the screen on each Play. The optional `player` object provides `player.health` (a fraction), `player.healthText` (a percentage), `player.items` and `inventory.use`. Specify health and healing amounts from 0 to 100. Each inventory entry needs a name, a count and an optional healing amount.
+
+For a different screen, place a matching file such as `pause.preview.json` next to `pause.screen`. You can provide these groups independently.
+
+```json
+{
+  "text": {"menu.title": "Paused"},
+  "flags": {"captions.on": true},
+  "numbers": {"sound.music": 0.75},
+  "actions": ["game.resume", "open.settings", "game.quit"]
+}
+```
+
+Text, flag and number controls use writable signals inside Play. Listed actions only report their names. They cannot launch programs, quit Studio or modify project files. With a preview file present, Play checks bindings against these values and reports missing names in the screen or its forms. Without a preview file the designer keeps using placeholders. Preview files must be regular JSON files up to 64 KiB.
+
+### Play a screen with game code
+
+The [screen-play example](../examples/screen-play/main.go) uses the same player model, signals and inventory actions in the game and Studio. Run these commands from the editor checkout.
+
+```sh
+go run ./examples/screen-play
+go run ./examples/screen-play -studio
+```
+
+The first command opens the HUD through `ui/screen/game` without a window, focuses **Use item** and sends one press and release. Health rises from 50% to 80% and one herb remains. In the second command, press **U**, then **F5** and click **Use item** to reproduce this in Studio. Press **Esc** and **F5** to start with a fresh player. Other tabs still use sample data or placeholders.
+
+To connect your game, set `studio.Config.PlayScreen` in the host. Studio passes the project-relative path with forward slashes. Return a fresh `*studio.ScreenPlay` for each supported screen, or `nil, nil` for the regular preview. A host error stops Play. Studio opens the current draft with the supplied `screen.Data`, checks bindings and uses the selected locale unless you supply `Data.Text`. Supply every action used on the screen, including any menu navigation you want to test. Studio previews one screen at a time.
+
+Use the optional `Update` callback to advance game state or publish new signal values while playing. An update error ends Play. Studio calls the optional `Close` once per returned session, including on failed startup and shutdown. Callbacks run on Studio's UI thread. Keep them short and isolate test state from saved games. A project can invoke the actions you expose through its screen files. Only the host can register game code.
+
 ## Auto layout and DPI
 
 Save any edits, then open **trail.screen** in the example project. The [Field guide](../examples/minimal/screens/trail.screen) shows 15 supplies. Set the resolution to **1280 × 720** and change **Auto DPI** to a percentage.
@@ -164,3 +198,17 @@ Keep reusable forms as `.screen` files in the same folder. Changes appear in the
 The [uiscreen package](../uiscreen) opens, checks and journals screens without a window. Its `Picture` function renders a file at the requested game window size. Agent hosts use it for `viewport.capture` with a `screen`.
 
 For the complete widget and property reference, run `go run ./cmd/uiscreen docs` from the root of a [Trogon UI](https://github.com/TrogonEngine/ui) checkout.
+
+### Package the HUD with external assets
+
+With the editor and SDK checkouts side by side, run these commands from the editor checkout. Use a fresh staging directory so the archive contains only the demo's project files.
+
+```sh
+mkdir hud-assets
+cp -R examples/minimal/screens examples/minimal/locale examples/minimal/scenes examples/minimal/graphs examples/minimal/trogon.project.json hud-assets/
+python3 ../trogon/packaging/desktop.py build examples/screen-play hud.zip --name screen-play --target linux-amd64 --assets hud-assets
+unzip hud.zip -d hud-demo
+./hud-demo/screen-play
+```
+
+The game finds `assets/` beside its executable or in the Mac app's `Contents/Resources/` directory. The button test prints `Health 80% · Herbs left 1`. To edit a writable copy in Studio, run `./hud-demo/screen-play -studio -project hud-assets`. The packaged files stay untouched.

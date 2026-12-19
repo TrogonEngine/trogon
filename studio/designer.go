@@ -27,6 +27,28 @@ import (
 	"github.com/trogonengine/ui/widget"
 )
 
+// ScreenPlay connects one running screen to a game. All callbacks run on
+// Studio's UI thread. Use isolated game state and expose only actions that
+// are safe for the project's screen files to invoke.
+type ScreenPlay struct {
+	// Data uses the same bindings as ui/screen/game. Missing names fail
+	// validation. Text defaults to the currently selected Studio locale.
+	Data screen.Data
+	// Update optionally steps the game and publishes new signal values.
+	// Studio calls it while the screen is active. Errors end the session.
+	Update func(now time.Time) error
+	// Close optionally releases the game's resources. Studio calls it once
+	// per returned session, including on startup failure and shutdown.
+	Close func() error
+}
+
+func (p *ScreenPlay) close() error {
+	if p != nil && p.Close != nil {
+		return p.Close()
+	}
+	return nil
+}
+
 // The screen view (U) of a screen of package ui/screen: the layout of any
 // program. Package ui/screen/designer has the whole editor as a widget, and
 // this file gives it a place in Studio's window, its input and the project
@@ -38,6 +60,8 @@ type design struct {
 	on     bool
 	editor *surface
 	live   *surface // the running screen, during Play
+	start  func(string) (*ScreenPlay, error)
+	game   *ScreenPlay
 
 	button bool // the left button is down
 	mods   event.Modifiers
@@ -200,15 +224,24 @@ func (p playFiles) Open(name string) (fs.File, error) {
 	return p.FS.Open(name)
 }
 
+func (d *design) stopPlay() error {
+	if d.live == nil {
+		return nil
+	}
+	d.live.Close()
+	p := d.game
+	d.live, d.game = nil, nil
+	d.held, d.button = 0, false
+	d.editor.RequestRedraw()
+	return p.close()
+}
+
 // playDesign shows the screen with working controls, or stops it.
 func (e *studio) playDesign() error {
 	d := &e.design
 	if d.live != nil {
-		d.live.Close()
-		d.live = nil
-		d.editor.RequestRedraw()
 		e.status = "Stopped"
-		return nil
+		return d.stopPlay()
 	}
 	o := d.s.Options()
 	if err := d.s.Err(); err != nil {
@@ -216,12 +249,45 @@ func (e *studio) playDesign() error {
 	}
 	// A view of its own: what happens in it does not change the editor's.
 	o.Files = playFiles{o.Files, fstest.MapFS{d.s.Name(): {Data: []byte(d.s.Text())}}}
+	var play *ScreenPlay
+	if d.start != nil {
+		var err error
+		play, err = d.start(filepath.ToSlash(d.s.Path()))
+		if err != nil {
+			return errors.Join(err, play.close())
+		}
+	}
+	status := "Playing the screen    /    Its controls work, without the program behind it"
+	if play != nil {
+		data := play.Data
+		data.Preview = false
+		if data.Text == nil {
+			data.Text = o.Data.Text
+		}
+		o.Data = data
+		status = "Playing with game data    /    Controls run game actions"
+	} else {
+		var count int
+		data, typed, err := d.s.PlayData(func(action string) {
+			count++
+			e.status = fmt.Sprintf("Preview %d    /    %s", count, action)
+			e.painted = image.Point{}
+		})
+		if err != nil {
+			return err
+		}
+		o.Data = data
+		if typed {
+			status = "Playing with sample data    /    Actions stay in this preview"
+		}
+	}
 	v := screen.Open(d.s.Name(), o)
 	if err := v.Err(); err != nil {
-		return err
+		return errors.Join(err, play.close())
 	}
 	d.live = newSurface(v, host{e: e}, material3.NewDark(widget.Hex(0x6750A4)))
-	e.status = "Playing the screen    /    Its controls work, without the program behind it"
+	d.game, e.status = play, status
+	d.held, d.button = 0, false
 	return nil
 }
 
@@ -377,6 +443,13 @@ func (e *studio) stepDesign(now time.Time) {
 	d := &e.design
 	if !d.on || e.panelOpen || e.closing != nil {
 		return
+	}
+	if p := d.game; p != nil && p.Update != nil {
+		if err := p.Update(now); err != nil {
+			e.fail(errors.Join(err, d.stopPlay()))
+			e.redraw()
+			return
+		}
 	}
 	if d.held != 0 && now.After(d.repeat) {
 		d.repeat, d.edited = now.Add(35*time.Millisecond), now

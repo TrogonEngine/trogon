@@ -218,3 +218,54 @@ func TestMeshSourceLimit(t *testing.T) {
 		t.Fatal("wrong budget or selection", snapshot.Status, c.ed.Problem())
 	}
 }
+
+func TestCharacterPortraitAndFacePresets(t *testing.T) {
+	a := openCharacterForTest(t, "mesh.character")
+	c := &a.s.char
+	m := &c.mesh
+	initial := sha256.Sum256(m.img.Pix)
+	a.key(platform.KeyO, false, 1)
+	a.key(platform.KeyP, false, 1)
+	if !m.camera.portrait || m.target == m.center || sha256.Sum256(m.img.Pix) == initial || c.ed.Dirty() {
+		t.Fatal("portrait framing failed", m.camera, m.target, m.center)
+	}
+	size := m.img.Rect.Size()
+	scale := m.projection(float32(size.X), float32(size.Y)).scale
+	lo, hi := float32(1e9), float32(-1e9)
+	for _, src := range m.sources {
+		for _, p := range src.parts {
+			if p.slot == "head" || p.slot == "face" {
+				for _, v := range p.posed {
+					lo, hi = min(lo, v[1]), max(hi, v[1])
+				}
+			}
+		}
+	}
+	if lo < 0 || hi > float32(size.Y) || math.Abs(float64(lo+hi)-float64(size.Y)) > .01 {
+		t.Fatal("head not centered", lo, hi, size)
+	}
+	a.key(keyPlay, false, 1)
+	a.key(platform.Key1, true, 1)
+	if c.ed.Dirty() || !m.camera.portrait || scale != m.projection(float32(size.X), float32(size.Y)).scale {
+		t.Fatal("audition changed portrait or preset")
+	}
+	a.key(keyPlay, false, 1)
+	a.key(platform.Key0, false, 1)
+	if initial != sha256.Sum256(m.img.Pix) {
+		t.Fatal("reset did not restore framing")
+	}
+	a.key(platform.KeyO, false, 1)
+	a.key(platform.Key1, true, 1)
+	if c.ed.Preset().Faces[1]["smile"] != .2 {
+		t.Fatal("missing stored face")
+	}
+	a.nudge("morph/smile", 1, 1)
+	a.key(platform.Key1, false, 1)
+	if c.ed.Preset().Weights["smile"] != .2 {
+		t.Fatal("face was not recalled")
+	}
+	a.key(platform.KeyZ, true, 1)
+	if c.ed.Preset().Weights["smile"] != .25 {
+		t.Fatal("face was not undone")
+	}
+}
