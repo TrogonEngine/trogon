@@ -29,6 +29,7 @@ var components = []string{
 // These first-party libraries share the SDK's licence policy. Keep the
 // list exact so third-party forks in the same organization are audited.
 var libraries = []string{
+	"github.com/trogonengine/mods",
 	"github.com/trogonengine/characters",
 	"github.com/trogonengine/gameui",
 	"github.com/trogonengine/procedural",
