@@ -24,6 +24,9 @@ type Placement struct {
 type Item struct {
 	ID, Kind, Owner, Holder string
 	PickupBy                string // one-use permission for a non-owner
+	Protected               bool   // cannot be abandoned or offered as lost property
+	Abandoned               bool   // the next collector becomes the owner
+	CleanupAt               uint64 // absolute game second, zero keeps the object
 	Count                   uint32
 	Condition               uint16
 	Placement               Placement
@@ -78,6 +81,14 @@ func (t *Town) validateItem(it Item) error {
 	}
 	if it.ID == "" || it.Kind == "" || it.Count == 0 || (it.Owner != "" && !t.actor(it.Owner)) {
 		return errors.New("life: invalid item")
+	}
+	if it.Abandoned {
+		if it.Protected || it.Owner != "" || it.Holder != "" || (it.CleanupAt == 0) != (t.cleanupSeconds == 0) ||
+			it.CleanupAt != 0 && (it.CleanupAt <= t.data.Second || it.CleanupAt-t.data.Second > uint64(t.cleanupSeconds)) {
+			return errors.New("life: invalid abandoned item")
+		}
+	} else if it.CleanupAt != 0 {
+		return errors.New("life: cleanup requires abandonment")
 	}
 	if it.PickupBy != "" && (it.Owner == "" || it.Holder != "" || it.PickupBy == it.Owner || !t.actor(it.PickupBy)) {
 		return errors.New("life: invalid pickup permission")
@@ -187,6 +198,10 @@ func (t *Town) PickUp(actor, id string, cell procedural.Cell) error {
 	old := *it
 	it.PickupBy = ""
 	it.Holder = actor
+	if it.Abandoned {
+		it.Abandoned, it.CleanupAt, it.Owner = false, 0, actor
+		t.indexOwner(t.objects.byID[id])
+	}
 	it.Placement = Placement{}
 	t.moved(old, it)
 	// Lost property found by its owner closes the request without a reward.

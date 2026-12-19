@@ -34,12 +34,19 @@ type Shift struct {
 	Second          int
 	Activity, Place string
 	Station         string
+	// NeedSeconds adds a fixed amount of waiting credit for this shift.
+	// Alternatives compete with Station by walking time plus penalty.
+	NeedSeconds  uint16          `json:",omitempty"`
+	Alternatives []StationChoice `json:",omitempty"`
 }
 
 // Resident is authored data. Shifts are in ascending order, wrapping at midnight.
 type Resident struct {
 	ID, Home string
 	Shifts   []Shift
+	// Shelters lists fallback landmarks for Respond and Alert. The closest
+	// open one by road wins, with ties decided by list order.
+	Shelters []string `json:",omitempty"`
 	// Empty RoamPlaces allows all landmarks. A zero rest uses 15 seconds.
 	RoamPlaces  []string
 	RoamRadius  uint16 // maximum distance from home in cells during free time, zero is unlimited
@@ -73,6 +80,7 @@ type person struct {
 	Wait             int
 	ResponseUntil    uint64
 	Response, Refuge string
+	Fallback         string `json:",omitempty"`
 	Booking          Booking
 	// Routes are derived, not saved. Keep the unwalked suffix.
 	route []procedural.Cell
@@ -82,16 +90,17 @@ type person struct {
 // Town owns the campaign state independently of loaded scenes.
 // The road network must remain unchanged during its lifetime.
 type Town struct {
-	net          *worlds.Network
-	opts         Options
-	data         state
-	region       procedural.Region
-	stations     []Station
-	interiors    []Interior
-	passage      PassageProbe
-	indoorRegion procedural.Region
-	space        physics.Space
-	throwMask    uint32
+	net            *worlds.Network
+	opts           Options
+	data           state
+	region         procedural.Region
+	stations       []Station
+	interiors      []Interior
+	passage        PassageProbe
+	indoorRegion   procedural.Region
+	space          physics.Space
+	throwMask      uint32
+	cleanupSeconds uint32
 	// Derived, per-world ECS caches. Kept out of saves and hashes.
 	projection *projection
 	itemsDirty bool
@@ -125,7 +134,10 @@ func newCampaign(cfg Config, space physics.Space) (*Town, error) {
 	if opts == (Options{}) {
 		return t, nil
 	}
-	if opts.Routines || opts.Roaming || opts.Errands {
+	if opts.PersistentDrops {
+		t.cleanupSeconds = cfg.AbandonedLifetime
+	}
+	if t.clockRuns() {
 		t.data.Second = cfg.StartSecond
 	}
 	if net == nil || len(net.Landmarks) == 0 {
@@ -151,9 +163,18 @@ func newCampaign(cfg Config, space physics.Space) (*Town, error) {
 		}
 		if !opts.Routines {
 			r.Shifts = nil
+			r.Shelters = nil
 		}
+		seen := map[string]bool{}
+		for _, name := range r.Shelters {
+			if _, ok := net.Landmark(name); !ok || seen[name] {
+				return nil, fmt.Errorf("life: invalid or duplicate shelter %q for %s", name, r.ID)
+			}
+			seen[name] = true
+		}
+		r.Shelters = slices.Clone(r.Shelters)
 		for i, s := range r.Shifts {
-			if s.Station != "" && (s.Place != "" || t.station(s.Station) == nil) {
+			if !t.validStationShift(s) {
 				return nil, fmt.Errorf("life: invalid station %q in shift %d for %s", s.Station, i, r.ID)
 			}
 			_, known := net.Landmark(s.Place)
@@ -170,7 +191,7 @@ func newCampaign(cfg Config, space physics.Space) (*Town, error) {
 			}
 		}
 		r.RoamPlaces = slices.Clone(r.RoamPlaces)
-		r.Shifts = slices.Clone(r.Shifts)
+		r.Shifts = cloneShifts(r.Shifts)
 		t.data.People = append(t.data.People, person{Resident: r, At: home.Cell, Previous: home.Cell})
 	}
 	slices.SortFunc(t.data.People, comparePeople)
@@ -213,16 +234,48 @@ func (t *Town) Respond(id, activity, place string, seconds uint32) error {
 	if p == nil || !known || activity == "" || end <= t.data.Second {
 		return errors.New("life: invalid response")
 	}
-	p.interrupt(activity, place, end)
+	t.interrupt(p, activity, place, end)
 	t.assignStations(false)
 	return nil
 }
 
-func (p *person) interrupt(activity, place string, end uint64) {
+func (t *Town) interrupt(p *person, activity, place string, end uint64) {
 	p.ResponseUntil = end
 	p.Response = activity
 	p.Refuge = place
-	p.resetWalk(place)
+	t.planRefuge(p)
+}
+
+// Consider alternatives only at the start of an interruption or after a
+// road change. A restored walk keeps its original choice. When cut off
+// from every shelter, wait for a route to open with the primary as goal.
+func (t *Town) planRefuge(p *person) {
+	p.Fallback = ""
+	p.resetWalk(p.Refuge)
+	if len(p.Shelters) == 0 || len(t.data.Closed) == 0 {
+		return
+	}
+	distance := func(name string) int {
+		l, _ := t.net.Landmark(name)
+		// A route from a closed starting cell to itself is valid for
+		// navigation, but the landmark cannot serve as a shelter.
+		if t.RoadBlocked(l.Cell) {
+			return 0
+		}
+		return len(t.residentPath(p.At, l.Cell))
+	}
+	if distance(p.Refuge) > 0 {
+		return
+	}
+	best := 0
+	for _, name := range p.Shelters {
+		if n := distance(name); n > 0 && (best == 0 || n < best) {
+			best, p.Fallback = n, name
+		}
+	}
+	if p.Fallback != "" {
+		p.Stop = p.Fallback
+	}
 }
 
 // Alert interrupts all residents inside a region, including unloaded ones.
@@ -244,7 +297,7 @@ func (t *Town) Alert(area procedural.Region, activity, refuge string, seconds ui
 		if dest == "" {
 			dest = p.Home
 		}
-		p.interrupt(activity, dest, t.data.Second+uint64(seconds))
+		t.interrupt(p, activity, dest, t.data.Second+uint64(seconds))
 		count++
 	}
 	if count != 0 {
@@ -262,6 +315,9 @@ func (p *person) rest() int {
 
 func (p *person) shift(now uint64) Shift {
 	if now < p.ResponseUntil {
+		if p.Fallback != "" {
+			return Shift{Place: p.Fallback, Activity: p.Response}
+		}
 		return Shift{Place: p.Refuge, Activity: p.Response}
 	}
 	if len(p.Shifts) == 0 {
@@ -359,10 +415,11 @@ func (t *Town) Advance(seconds uint32) {
 }
 
 func (t *Town) advance(seconds uint32) {
-	if !t.opts.Routines && !t.opts.Roaming && !t.opts.Errands {
+	if !t.clockRuns() {
 		return
 	}
 	end := t.data.Second + min(uint64(seconds), ^uint64(0)-t.data.Second)
+	t.cleanup(end)
 	if len(t.stations) != 0 {
 		t.advanceStations(end)
 		return
@@ -473,6 +530,7 @@ func (t *Town) identity() [32]byte {
 	_ = e.Encode(t.stations)
 	_ = e.Encode(t.interiors)
 	_ = e.Encode(t.throwMask)
+	_ = e.Encode(t.cleanupSeconds)
 	if t.opts != (Options{}) {
 		_ = e.Encode(t.net.Seed)
 		_ = e.Encode(t.net.Region)
@@ -518,7 +576,7 @@ func (t *Town) Restore(blob []byte) error {
 	if d.TickRate < 0 || d.TickRate > 10000 || d.SubTick < 0 || d.SubTick >= max(d.TickRate, 1) {
 		return errors.New("life: invalid clock")
 	}
-	next := &Town{net: t.net, opts: t.opts, data: d, stations: t.stations, interiors: t.interiors, throwMask: t.throwMask}
+	next := &Town{net: t.net, opts: t.opts, data: d, stations: t.stations, interiors: t.interiors, throwMask: t.throwMask, cleanupSeconds: t.cleanupSeconds}
 	next.data.Objects = nil
 	if d.Interior != "" && t.interior(d.Interior) == nil {
 		return errors.New("life: missing active interior")
@@ -537,6 +595,9 @@ func (t *Town) Restore(blob []byte) error {
 			if _, ok := t.net.Landmark(p.Refuge); !ok || p.Response == "" || !t.opts.Routines {
 				return errors.New("life: invalid response")
 			}
+		}
+		if p.Fallback != "" && (p.ResponseUntil == 0 || p.Fallback == p.Refuge || !slices.Contains(p.Shelters, p.Fallback)) {
+			return errors.New("life: invalid fallback shelter")
 		}
 		if p.Stop != "" {
 			if _, ok := t.net.Landmark(p.Stop); !ok {
@@ -560,7 +621,7 @@ func (t *Town) Restore(blob []byte) error {
 		}
 		if j.ItemID != "" {
 			it := next.item(j.ItemID)
-			if it == nil || it.Owner != j.From || !j.Done && it.Holder == j.From {
+			if it == nil || it.Protected || it.Owner != j.From || !j.Done && it.Holder == j.From {
 				return errors.New("life: invalid recovery")
 			}
 		}
