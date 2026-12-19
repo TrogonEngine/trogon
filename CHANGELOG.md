@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.1.0-alpha.16 - 2026-12-19
+
+### Dependencies
+
+- chore(deps): update compatible Trogon plugin versions ([#49](https://github.com/TrogonEngine/trogon/pull/49))
+
+### Changed
+
+- Extend mod examples and harden capture, reconnect and workspace handling ([#59](https://github.com/TrogonEngine/trogon/pull/59))
+- Update Assets and recognize Mods as a first-party SDK library ([#61](https://github.com/TrogonEngine/trogon/pull/61))
+- Align the SDK with Render’s zero-copy mesh encoding ([#60](https://github.com/TrogonEngine/trogon/pull/60))
+- Connect Trogon to the GitHub Pages guides ([#58](https://github.com/TrogonEngine/trogon/pull/58))
+- Isolate Go plugins and validate live replacements with Pine Crossing ([#52](https://github.com/TrogonEngine/trogon/pull/52))
+- Add multiplayer transport, recorded sessions and a playable SDK example ([#51](https://github.com/TrogonEngine/trogon/pull/51))
+- Add cross-language process plugins and a playable platform example ([#50](https://github.com/TrogonEngine/trogon/pull/50))
+- docs(settings): track filters, favorites and preset review ([#48](https://github.com/TrogonEngine/trogon/pull/48))
+- docs: record Studio plugin settings and renderer budget verification ([#47](https://github.com/TrogonEngine/trogon/pull/47))
+- docs: plan Studio settings and plugin-owned configuration across modules ([#45](https://github.com/TrogonEngine/trogon/pull/45))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.0-alpha.15...v0.1.0-alpha.16)
+
 ## v0.1.0-alpha.15 - 2026-12-16
 
 ### Changed
