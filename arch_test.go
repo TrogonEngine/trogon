@@ -53,9 +53,10 @@ const (
 // buffer casts); a package joins the list when it first needs unsafe, in a
 // reviewed change.
 var unsafeAllowlist = map[string]string{
-	modulePath + "/plugins/render": "borrows read-only float32 and uint32 mesh data as bytes for little-endian GPU uploads",
-	modulePath + "/plugins/window": "wraps texture views and command encoders in gpucontext handles",
-	modulePath + "/editor/studio":  "wraps the viewport texture in a gpucontext handle",
+	modulePath + "/contracts/assets": "copies packed numeric asset blocks through temporary byte views on little-endian hosts",
+	modulePath + "/plugins/render":   "borrows read-only mesh words and joint matrices as bytes for little-endian GPU uploads",
+	modulePath + "/plugins/window":   "wraps texture views and command encoders in gpucontext handles",
+	modulePath + "/editor/studio":    "wraps the viewport texture in a gpucontext handle",
 }
 
 // ffiModules are the modules that call foreign code without cgo: goffi, the
