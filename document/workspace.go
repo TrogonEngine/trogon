@@ -428,30 +428,45 @@ func (d *Document) Merge(ws *Workspace, b Batch) (BatchResult, error) {
 			return BatchResult{}, err
 		}
 	}
-	refer := func(component core.ComponentID, field core.FieldID, v core.Value) {
-		if f, ok := schemas.Field(component, field); !ok || f.Reference != "entity" {
+	refer := func(field core.FieldRef, v core.Value) {
+		if f, ok := schemas.Field(field.Component, field.Field); !ok || f.Reference != "entity" {
 			return
 		}
+		var external map[uuid.UUID]bool
 		for ref := range entityRefs(v) {
-			if _, ok := st.Lookup(ref); !ok && !added[ref] {
-				conflict(ref, "reference")
+			if _, ok := st.Lookup(ref); ok || added[ref] {
+				continue
 			}
+			// Rebuilding a component list also brings its unchanged
+			// cross-scene links. Only preserve a target already present
+			// in this field that was outside the room at fork time.
+			if _, local := ws.revs[ref]; !local && !added[field.Entity] {
+				if external == nil {
+					external = make(map[uuid.UUID]bool)
+					if before, err := target.ReadField(field); err == nil {
+						for id := range entityRefs(before) {
+							external[id] = true
+						}
+					}
+				}
+				if external[ref] {
+					continue
+				}
+			}
+			conflict(ref, "reference")
 		}
 	}
 	for _, e := range put {
-		if !added[e.ID] {
-			continue
-		}
 		for _, c := range e.Components {
 			if ct, ok := st.Types().ByName(c.Name); ok {
 				for _, f := range c.Fields {
-					refer(ct.ID(), f.ID, f.Value)
+					refer(core.FieldRef{Entity: e.ID, Component: ct.ID(), Field: f.ID}, f.Value)
 				}
 			}
 		}
 	}
 	for _, c := range cmds {
-		refer(c.Field.Component, c.Field.Field, c.Value)
+		refer(c.Field, c.Value)
 		if err := unchanged(c.Field.Entity); err != nil {
 			return BatchResult{}, err
 		}

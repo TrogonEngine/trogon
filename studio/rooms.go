@@ -203,6 +203,10 @@ func undecided(c *document.Conflict) int {
 func (e *studio) prompt() {
 	c := e.conflict
 	i := undecided(c)
+	if i < 0 {
+		e.conflict = nil
+		return
+	}
 	f := c.Fields[i]
 	value := func(v []byte) string {
 		var b bytes.Buffer
@@ -220,6 +224,11 @@ func (e *studio) prompt() {
 // they are. The save resumes once every field has a choice.
 func (e *studio) choose(key platform.Key, ctrl bool) {
 	c := e.conflict
+	i := undecided(c)
+	if i < 0 {
+		e.conflict = nil
+		return
+	}
 	var side merge.Side
 	switch key {
 	case platform.Key1:
@@ -237,7 +246,7 @@ func (e *studio) choose(key platform.Key, ctrl bool) {
 	if ctrl {
 		c.Choose(side)
 	} else {
-		c.Resolution.Choices[c.Fields[undecided(c)].Path] = side
+		c.Resolution.Choices[c.Fields[i].Path] = side
 	}
 	if undecided(c) >= 0 {
 		e.prompt()
@@ -247,6 +256,9 @@ func (e *studio) choose(key platform.Key, ctrl bool) {
 		e.decisions = map[*document.Document]document.Resolution{}
 	}
 	e.decisions[c.Document] = c.Resolution
+	// Keep the choices for another save attempt, but close the completed
+	// prompt even if disk publication fails.
+	e.conflict = nil
 	e.save()
 }
 

@@ -56,6 +56,23 @@ func must(t *testing.T, err error) {
 		t.Fatal(err)
 	}
 }
+func TestOpaqueIntegerPrecision(t *testing.T) {
+	a, root, _ := fixture(t)
+	d := openRoom(t, a, root, false)
+	id := move(0).Field.Entity
+	v := []byte(`{"seed":9007199254740993}`)
+	must(t, d.SetOpaque("seed", id, "game.door", v))
+	must(t, d.Save())
+	must(t, d.Close())
+	d = openRoom(t, a, root, false)
+	defer d.Close()
+	got, err := d.Opaque(id, "game.door")
+	must(t, err)
+	if !bytes.Equal(got, v) {
+		t.Fatalf("stored %s, want %s", got, v)
+	}
+}
+
 func TestEditorRoomRoundTrip(t *testing.T) {
 	a, root, orig := fixture(t)
 	d := openRoom(t, a, root, false)

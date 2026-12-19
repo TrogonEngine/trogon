@@ -201,3 +201,33 @@ func TestLinksMerge(t *testing.T) {
 		t.Fatalf("%v %s", r.Conflicts, r.Data)
 	}
 }
+
+func TestPrefabRemovalConflictsWithOverride(t *testing.T) {
+	types := worldtest.NewTypes()
+	id := worldtest.ID(3).String()
+	scene := func(changes string) []byte {
+		return []byte(`{"schema_version":1,"entities":[],"instances":[{"id":"` + worldtest.ID(1).String() + `","prefab":"` + worldtest.ID(2).String() + `"` + changes + `}]}`)
+	}
+	override := func(v string) []byte {
+		return scene(`,"overrides":[{"entity":"` + id + `","component":"worldtest.body","field":"mass","value":` + v + `}]`)
+	}
+	removed, edited := scene(`,"removed":["`+id+`"]`), override("3.5")
+	for _, base := range [][]byte{scene(""), override("2.5")} {
+		for _, pair := range [][2][]byte{{removed, edited}, {edited, removed}} {
+			result, err := Scene(types, base, pair[0], pair[1], nil)
+			if err != nil || len(result.Conflicts) != 1 || result.Conflicts[0].Reason != "delete versus edit" {
+				t.Fatalf("expected one removal conflict: %v %+v", err, result)
+			}
+			for i, side := range []Side{Ours, Theirs} {
+				got, err := Scene(types, base, pair[0], pair[1], map[string]Side{result.Conflicts[0].Path: side})
+				if err != nil || len(got.Conflicts) != 0 {
+					t.Fatal(err, got.Conflicts)
+				}
+				want, err := Scene(types, base, pair[i], pair[i], nil)
+				if err != nil || !bytes.Equal(got.Data, want.Data) {
+					t.Fatalf("%s: %v, got %s, want %s", side, err, got.Data, want.Data)
+				}
+			}
+		}
+	}
+}

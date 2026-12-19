@@ -401,3 +401,47 @@ func TestWorkspaceMergeAddedConflicts(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestWorkspaceRebuiltReferences(t *testing.T) {
+	for _, external := range []bool{false, true} {
+		t.Run(fmt.Sprint("external=", external), func(t *testing.T) {
+			app := core.NewApp(store.New(), arraysPlugin{})
+			must(t, app.Start())
+			defer app.Shutdown()
+			root := t.TempDir()
+			src, dst := worldtest.ID(1), worldtest.ID(2)
+			scene := fmt.Sprintf(`{"schema_version":1,"entities":[{"id":"%s","components":{"world.transform":{}}},{"id":"%s","components":{"world.transform":{}}}]}`, src, dst)
+			if external {
+				scene = fmt.Sprintf(`{"schema_version":1,"entities":[{"id":"%s","components":{"worldtest.arrays":{"targets":["%s"]}}}]}`, src, dst)
+			}
+			must(t, os.WriteFile(filepath.Join(root, "room.scene"), []byte(scene), 0600))
+			d := openRoom(t, app, root, false)
+			defer d.Close()
+			ws, err := d.Fork("ws:1")
+			must(t, err)
+			defer ws.Discard()
+			s, _ := world.StoreOf(ws.World())
+			e, _ := s.Lookup(src)
+			if external {
+				_, err = s.Add(e, world.TransformComponentID)
+				must(t, err)
+			} else {
+				comp, err := s.Add(e, worldtest.ArraysComponentID)
+				must(t, err)
+				targets, err := core.NewArray(core.KindUUID, []core.Value{core.UUIDValue(dst)})
+				must(t, err)
+				must(t, comp.(*worldtest.Arrays).SetField(3, core.ArrayValue(targets)))
+				_, err = d.ApplyBatch(Batch{AgentID: "b", IdempotencyKey: "delete", SessionID: 2, Remove: []uuid.UUID{dst}})
+				must(t, err)
+			}
+			_, err = d.Merge(ws, Batch{AgentID: "a", IdempotencyKey: "m", SessionID: 1})
+			if external {
+				must(t, err)
+				return
+			}
+			if got := mergeConflicts(t, err); len(got) != 1 || got[0] != (MergeConflict{Entity: dst, Reason: "reference"}) {
+				t.Fatal(got)
+			}
+		})
+	}
+}

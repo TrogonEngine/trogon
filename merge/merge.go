@@ -292,8 +292,65 @@ func (m *merger) instance(p string, a [3]world.DocInstance) world.DocInstance {
 		return o
 	}
 	b, o, t := a[0], a[1], a[2]
+	removed, overrides := m.prefabChanges(p, a)
 	return world.DocInstance{ID: b.ID, Prefab: scalar("prefab", b.Prefab, o.Prefab, t.Prefab), Parent: scalar("parent", b.Parent, o.Parent, t.Parent),
-		Added:     m.entities(p+"/added", b.Added, o.Added, t.Added),
-		Removed:   combine(m, p+"/removed", b.Removed, o.Removed, t.Removed, func(s string) string { return s }, nil),
-		Overrides: combine(m, p+"/overrides", b.Overrides, o.Overrides, t.Overrides, func(v world.DocOverride) string { return v.Entity + "/" + escape(v.Component) + "/" + escape(v.Field) }, m.override)}
+		Added:   m.entities(p+"/added", b.Added, o.Added, t.Added),
+		Removed: removed, Overrides: overrides}
+}
+
+// A prefab removal masks every override for the entity. Resolve a new
+// removal against a concurrent edit as a single choice before merging
+// individual fields, otherwise the edited override silently becomes orphaned.
+func (m *merger) prefabChanges(path string, inputs [3]world.DocInstance) ([]string, []world.DocOverride) {
+	type changes struct {
+		Removed   bool                `json:"removed"`
+		Overrides []world.DocOverride `json:"overrides"`
+	}
+	byID := make(map[string]*[3]changes)
+	for i, in := range inputs {
+		get := func(id string) *changes {
+			if byID[id] == nil {
+				byID[id] = new([3]changes)
+			}
+			return &byID[id][i]
+		}
+		for _, id := range in.Removed {
+			get(id).Removed = true
+		}
+		for _, v := range in.Overrides {
+			c := get(v.Entity)
+			c.Overrides = append(c.Overrides, v)
+		}
+	}
+	key := func(v world.DocOverride) string { return v.Entity + "/" + escape(v.Component) + "/" + escape(v.Field) }
+	var removed []string
+	var overrides []world.DocOverride
+	for _, id := range slices.Sorted(maps.Keys(byID)) {
+		c := byID[id]
+		b, o, t := c[0], c[1], c[2]
+		if !b.Removed && o.Removed != t.Removed {
+			edit := o
+			if o.Removed {
+				edit = t
+			}
+			if len(edit.Overrides) > 0 && !bytes.Equal(encoded(edit.Overrides), encoded(b.Overrides)) {
+				side := m.choose(path+"/removed/"+escape(id), "delete versus edit",
+					[3]jsontext.Value{encoded(b), encoded(o), encoded(t)})
+				if side == Theirs {
+					o = t
+				} else {
+					t = o
+				}
+			}
+		}
+		drop := o.Removed
+		if o.Removed == b.Removed {
+			drop = t.Removed
+		}
+		if drop {
+			removed = append(removed, id)
+		}
+		overrides = append(overrides, combine(m, path+"/overrides", b.Overrides, o.Overrides, t.Overrides, key, m.override)...)
+	}
+	return removed, overrides
 }

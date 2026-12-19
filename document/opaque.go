@@ -61,7 +61,7 @@ func (d *Document) SetOpaque(label string, id uuid.UUID, name string, data []byt
 		return err
 	}
 	after := jsontext.Value(bytes.Clone(data))
-	if err := after.Canonicalize(); err != nil {
+	if err := after.Canonicalize(jsontext.CanonicalizeRawInts(false)); err != nil {
 		return err
 	}
 	if bytes.Equal(before, after) {

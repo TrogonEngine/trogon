@@ -71,6 +71,11 @@ func TestRecoverAndSave(t *testing.T) {
 }
 
 func TestSaveReportsAChangeOnDisk(t *testing.T) {
+	t.Run("clean", func(t *testing.T) { saveOverExternalChange(t, false) })
+	t.Run("edited", func(t *testing.T) { saveOverExternalChange(t, true) })
+}
+
+func saveOverExternalChange(t *testing.T, edited bool) {
 	root := t.TempDir()
 	path := filepath.Join(root, "a.screen")
 	if err := os.WriteFile(path, []byte("Column {}\n"), 0o600); err != nil {
@@ -81,7 +86,9 @@ func TestSaveReportsAChangeOnDisk(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = s.Close() }()
-	set(t, s, 1)
+	if edited {
+		set(t, s, 1)
+	}
 	if err := os.WriteFile(path, []byte("Row {}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -93,6 +100,9 @@ func TestSaveReportsAChangeOnDisk(t *testing.T) {
 	}
 	if err := s.Save(); err != nil {
 		t.Error(err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != s.Text() || s.Dirty() {
+		t.Fatalf("confirmed overwrite failed: %q, %v", data, err)
 	}
 }
 

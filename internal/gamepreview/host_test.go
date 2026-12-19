@@ -2,6 +2,7 @@ package gamepreview
 
 import (
 	"fmt"
+	"go/version"
 	"image"
 	"os"
 	"os/exec"
@@ -18,15 +19,24 @@ import (
 // read-only. Resolve the same workspace members as the enclosing test.
 func fixture(t *testing.T) string {
 	t.Helper()
-	modules, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}").Output()
+	modules, err := exec.Command("go", "list", "-m", "-f", "{{.GoVersion}} {{.Dir}}").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	work := "go 1.27.0\nuse .\n"
-	for _, m := range strings.Split(strings.TrimSpace(string(modules)), "\n") {
-		work += fmt.Sprintf("use %q\n", strings.TrimSpace(m))
+	// go.work must meet the minimum version of every workspace member.
+	minimum, uses := "1.27.0", "use .\n"
+	for m := range strings.Lines(string(modules)) {
+		v, path, ok := strings.Cut(strings.TrimSuffix(m, "\n"), " ")
+		if !ok || path == "" {
+			t.Fatalf("unexpected module: %q", m)
+		}
+		if version.Compare("go"+v, "go"+minimum) > 0 {
+			minimum = v
+		}
+		uses += fmt.Sprintf("use %q\n", path)
 	}
+	work := "go " + minimum + "\n" + uses
 	for file, data := range map[string]string{"go.mod": "module preview.test/game\n\ngo 1.27.0\n", "go.work": work} {
 		if err := os.WriteFile(filepath.Join(dir, file), []byte(data), 0600); err != nil {
 			t.Fatal(err)

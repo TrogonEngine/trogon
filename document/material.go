@@ -71,7 +71,7 @@ func openFileJournal(app *core.App, root, name, logPath, recordName string, id u
 		return nil, err
 	}
 	raw := jsontext.Value(bytes.Clone(data))
-	if err := raw.Canonicalize(); err != nil {
+	if err := raw.Canonicalize(jsontext.CanonicalizeRawInts(false)); err != nil {
 		return nil, err
 	}
 	w, err := app.CreateWorld(core.WorldConfig{Name: "edit:" + filepath.ToSlash(name), Mode: core.WorldEdit})
@@ -99,11 +99,18 @@ func (m *FileJournal) Edit(label string, data []byte) error {
 // stops between publication and the marker, replay uses the last synced
 // preimage. The publisher can retry against an already identical file.
 func (m *FileJournal) Save(data []byte, publish func() error) error {
+	return m.save(data, publish, false)
+}
+
+func (m *FileJournal) save(data []byte, publish func() error, publishClean bool) error {
 	d := m.doc
 	if err := d.RetryJournal(); err != nil {
 		return err
 	}
 	if !d.Dirty() && d.journal.tail() == d.journal.end {
+		if publishClean {
+			return publish()
+		}
 		return nil
 	}
 	w, next, err := d.markerWrite(sha256.Sum256(data), false)

@@ -130,6 +130,9 @@ func (s *Session) save(manual bool) error {
 		return err
 	}
 	if err := s.journal.Save(text, func() error {
+		if !missing && disk == text && !s.journal.Document().Dirty() {
+			return nil
+		}
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			return err
 		}

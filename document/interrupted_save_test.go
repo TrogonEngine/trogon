@@ -143,6 +143,12 @@ func interruptSaveAll(t *testing.T, published, saveAt int) {
 		}
 	}
 	check(3, "recovered")
+	if published == 1 {
+		if err := DiscardChanges(docs...); !errors.Is(err, ErrPaired) {
+			t.Fatalf("discard after only one half of the move was saved: %v", err)
+		}
+		check(3, "discard refused")
+	}
 	for i := 2; i >= 0; i-- {
 		must(t, Navigate(docs, false))
 		check(i, "undo")

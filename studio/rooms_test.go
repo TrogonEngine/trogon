@@ -11,8 +11,23 @@ import (
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/platform"
 	store "github.com/trogonengine/core/world"
+	"github.com/trogonengine/editor/document"
+	"github.com/trogonengine/editor/merge"
 	"github.com/trogonengine/editor/project"
 )
+
+func TestCompletedConflictPromptAfterSaveError(t *testing.T) {
+	e := &studio{}
+	e.conflict = &document.Conflict{
+		Fields:     []merge.Conflict{{Path: "x"}},
+		Resolution: document.Resolution{Choices: map[string]merge.Side{"x": merge.Ours}},
+	}
+	e.fail(document.ErrExternal)
+	e.choose(platform.KeyA, false)
+	if e.conflict != nil || e.status != document.ErrExternal.Error() {
+		t.Fatal("completed prompt remained active or masked the save failure")
+	}
+}
 
 // TestInterruptedStudioSession edits two scenes, adding and moving markers
 // in each, and drops the app unsaved, as a crash would. Relaunching with
@@ -129,7 +144,16 @@ func interruptStudio(t *testing.T, mode string) {
 		if r.conflict == nil || !bytes.Equal(read("a.scene"), baseA) {
 			t.Fatal("saved without a choice", r.status)
 		}
+		// Force a save failure after the last decision. Ctrl+S should
+		// retry with the same choices once the missing file returns.
+		path := filepath.Join(root, "a.scene")
+		must(os.Rename(path, path+".away"))
 		r.execute(platform.Key2, false) // keep the disk's position
+		if r.conflict != nil || len(r.decisions) == 0 || r.failed == "" || !bytes.Equal(read("b.scene"), disk) {
+			t.Fatal("failed save lost decisions or left the prompt open", r.status)
+		}
+		must(os.Rename(path+".away", path))
+		r.execute(platform.KeyS, true)
 		saved := read("b.scene")
 		if r.conflict != nil || !bytes.Contains(saved, []byte("[9, 0, 0]")) || !bytes.Contains(saved, []byte("Marker 2")) ||
 			!bytes.Equal(read("a.scene"), final.scenes[0]) || slices.ContainsFunc(r.open, func(s *project.Scene) bool { return s.Document.Dirty() }) {

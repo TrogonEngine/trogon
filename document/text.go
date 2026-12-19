@@ -56,7 +56,8 @@ func (t *TextJournal) Edit(label, text string) error {
 	return t.FileJournal.Edit(label, wrapText(text))
 }
 
-// Save marks a text as saved once publish has written it.
+// Save marks a text as saved once publish has written it. A confirmed
+// external overwrite needs publication even when the journal is clean.
 func (t *TextJournal) Save(text string, publish func() error) error {
-	return t.FileJournal.Save(wrapText(text), publish)
+	return t.FileJournal.save(wrapText(text), publish, true)
 }

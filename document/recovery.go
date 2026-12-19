@@ -203,6 +203,20 @@ func (j *journal) archive(keep int64) ([]byte, string, error) {
 // touching project files or saved undo history. On success the caller must
 // close the documents without editing them again.
 func DiscardChanges(docs ...*Document) error {
+	// Unlike Save All, discarding cannot complete a room move that was
+	// published on one side before a crash. Truncating the remaining tail
+	// would drop or duplicate the entity. Keep both histories intact.
+	open := make(map[string]*Document, len(docs))
+	for _, d := range docs {
+		open[d.w.Name()] = d
+	}
+	for _, d := range docs {
+		for order, name := range d.pendingMoves {
+			if peer := open[name]; peer == nil || peer.pendingMoves[order] != d.w.Name() {
+				return fmt.Errorf("%w: finish saving the move between %s and %s before discarding", ErrPaired, d.w.Name(), name)
+			}
+		}
+	}
 	var writes []sceneWrite
 	for _, d := range docs {
 		if err := d.RetryJournal(); err != nil {

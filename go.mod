@@ -14,7 +14,7 @@ require (
 	github.com/trogonengine/assets v0.1.0-alpha.5.0.20261218140618-d071b4939aaa
 	github.com/trogonengine/canvas v0.1.0-alpha.1.0.20261215163708-199d1b9a6aa6
 	github.com/trogonengine/characters v0.1.0-alpha.3
-	github.com/trogonengine/core v0.1.0-alpha.5.0.20261218140124-f69366819e03
+	github.com/trogonengine/core v0.1.0-alpha.5.0.20261219100753-651a8a2839ab
 	github.com/trogonengine/gpu v0.0.0-20261216190710-169006460ea6
 	github.com/trogonengine/mixer v0.1.0-alpha.5
 	github.com/trogonengine/physics v0.1.0-alpha.5.0.20261218140426-45c489469366
