@@ -76,8 +76,8 @@ github.com/trogonengine/ui v0.0.0-20261217074126-28d173433c3e h1:2IxxPnEeS6zl/f5
 github.com/trogonengine/ui v0.0.0-20261217074126-28d173433c3e/go.mod h1:lpCsMXV2w+Hp9NDb1Wfhl3tTXRwuMYrv7dhmLW6OhgI=
 github.com/trogonengine/ui/style v0.0.0-20261217074126-28d173433c3e h1:3PQEIl6IptfUtheS7J3QnsbS9LyIsvOnPMDQCahgErY=
 github.com/trogonengine/ui/style v0.0.0-20261217074126-28d173433c3e/go.mod h1:Y0ue5lzP9bgqUcEvoUmNkAx6lVu8QDb2H1xopCExMTE=
-github.com/trogonengine/worlds v0.1.0-alpha.5.0.20261218140606-557fffd0fbd5 h1:xD/4j4juCTUeyzhObrTaxVcAFdgxE4GJXAi7Gf4K/kM=
-github.com/trogonengine/worlds v0.1.0-alpha.5.0.20261218140606-557fffd0fbd5/go.mod h1:ai9Ody3cLd1PO/xVRi2UOeBLcZfEV6UcLnz/lzWRdfs=
+github.com/trogonengine/worlds v0.1.0-alpha.5.0.20261218183840-012c094a93df h1:z6UtFavpMkzxKQBMFs+HsCBNu7kyngmZvoOxh/OFR3o=
+github.com/trogonengine/worlds v0.1.0-alpha.5.0.20261218183840-012c094a93df/go.mod h1:ai9Ody3cLd1PO/xVRi2UOeBLcZfEV6UcLnz/lzWRdfs=
 golang.org/x/image v0.45.0 h1:FMb1nTbH5H9vF55SriQHgFw5GnNL9Jg6L25BwXKzhB0=
 golang.org/x/image v0.45.0/go.mod h1:n62x/7RqlwXDvGsSU4u6IUTUf6KghUZ9Bt7cG/T9Fx4=
 golang.org/x/mod v0.38.0 h1:MECBjubtXD7yj4HrhIUcywNaGeNVUdfVnxmPajOk4yk=
