@@ -53,6 +53,7 @@ const (
 // buffer casts); a package joins the list when it first needs unsafe, in a
 // reviewed change.
 var unsafeAllowlist = map[string]string{
+	modulePath + "/plugins/render": "borrows read-only float32 and uint32 mesh data as bytes for little-endian GPU uploads",
 	modulePath + "/plugins/window": "wraps texture views and command encoders in gpucontext handles",
 	modulePath + "/editor/studio":  "wraps the viewport texture in a gpucontext handle",
 }
@@ -186,7 +187,8 @@ func TestArchitectureRulesCatchViolations(t *testing.T) {
 			"plugins never import other plugins"},
 		{"cgo anywhere", archPackage{Path: m("cmd/game"), Imports: []string{cgoPseudoPkg}, CgoUses: []string{"x.go"}},
 			`imports "C"`},
-		{"unsafe off the allowlist", archPackage{Path: m("plugins/render"), Imports: []string{"unsafe"}},
+		{"GPU buffer casts", archPackage{Path: m("plugins/render"), Imports: []string{"unsafe"}}, ""},
+		{"unsafe in a render subpackage", archPackage{Path: m("plugins/render/scene2d"), Imports: []string{"unsafe"}},
 			`imports "unsafe"`},
 		{"unsafe in cmd", archPackage{Path: m("cmd/game"), Imports: []string{"unsafe"}},
 			`imports "unsafe"`},
