@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/binary"
 	"math"
 	"math/bits"
 	"uuid"
@@ -81,16 +82,14 @@ func (h *StateHasher) UUID(id uuid.UUID) { h.Value(UUIDValue(id)) }
 // words. Hash sources use it for names; text fields hash through [Value].
 func (h *StateHasher) String(s string) {
 	h.word(uint64(len(s)))
-	var w uint64
-	for i := range len(s) {
-		w |= uint64(s[i]) << (8 * (i & 7))
-		if i&7 == 7 {
-			h.word(w)
-			w = 0
-		}
+	for len(s) >= 8 {
+		h.word(binary.LittleEndian.Uint64([]byte(s[:8])))
+		s = s[8:]
 	}
-	if len(s)&7 != 0 {
-		h.word(w)
+	if len(s) != 0 {
+		var tail [8]byte
+		copy(tail[:], s)
+		h.word(binary.LittleEndian.Uint64(tail[:]))
 	}
 }
 
