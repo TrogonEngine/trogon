@@ -6,6 +6,7 @@ package life
 import (
 	"cmp"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -477,6 +478,18 @@ func (t *Town) identity() [32]byte {
 		_ = e.Encode(t.net.Region)
 		_ = e.Encode(t.net.Landmarks)
 		_ = e.Encode(t.net.Roads)
+		// Ground changes affect thrown objects even when road paths agree.
+		if t.opts.PersistentDrops {
+			region := t.net.Region
+			var b [4]byte
+			for z := region.MinZ; z < region.MaxZ; z++ {
+				for x := region.MinX; x < region.MaxX; x++ {
+					height, _, _ := t.net.Ground(procedural.Cell{X: x, Z: z})
+					binary.LittleEndian.PutUint32(b[:], uint32(height))
+					h.Write(b[:])
+				}
+			}
+		}
 	}
 	for _, p := range t.data.People {
 		_ = e.Encode(p.Resident)

@@ -1,8 +1,6 @@
-# Trogon Worlds
+# Terrain, roads and interiors
 
 Generate terrain, roads and interiors from a seed. The same seed and coordinates give the same heights in any chunk order. It needs no renderer.
-
-[Documentation](https://trogonengine.github.io/docs/worlds/) · [All modules](https://trogonengine.github.io/docs/#modules) · [Changelog](CHANGELOG.md)
 
 ## Install
 
@@ -54,7 +52,7 @@ Call [`Terrain.Roads(worlds.DefaultRoadConfig())`](roads.go), then `Generate(ctx
 
 The generator places the hub and generated landmarks on dry ground. The road search avoids excluded biomes, deep water and steps above `RiseCM`. It grades roads to `GradeCM`, cuts or fills shoulders at up to `ShoulderCM` per metre, stamps both into the terrain and checks the result against the player's `Character` limits. Props stay outside the road corridors.
 
-Call `patches.Stamp(network.Stamps())` and then `Update` to make your meshes follow the roads. Use the same seed and terrain configuration, with patches covering the network. For a moving window, call `window.Stamp(network.Stamps())` before `Move`. Use [`roadtest`](roadtest) to walk to [named landmarks](roadtest/testdata/scenarios) in a [playtest](https://github.com/TrogonEngine/playtest) scenario.
+Call `patches.Stamp(network.Stamps())` and then `Update` to make your meshes follow the roads. Use the same seed and terrain configuration, with patches covering the network. For a moving window, call `window.Stamp(network.Stamps())` before `Move`. Use [`roadtest`](roadtest) to walk to [named landmarks](roadtest/testdata/scenarios) in a [playtest](https://trogonengine.github.io/docs/playtest/) scenario.
 
 If a destination is unreachable, inspect the `*worlds.Unreachable` error. `Check` identifies the road search or the walk check. `Rule` identifies slope, water or biome. The error also records the seed, landmark, layout node and blocked step. Other failures, such as too few candidate sites, return ordinary errors.
 
@@ -105,6 +103,6 @@ GOWORK=off CGO_ENABLED=0 go test ./...
 
 ## Releases and license
 
-Trogon is before 1.0, so a release can change an API or a file format in place. Each module has its own [version](VERSION) and tag. The [SDK](https://github.com/TrogonEngine/trogon) tests updates before it adopts them. See the [release policy](https://github.com/TrogonEngine/trogon/blob/main/docs/versions.md).
+Trogon is before 1.0, so a release can change an API or a file format in place. Each module has its own [version](VERSION) and tag. The [SDK](https://trogonengine.github.io/docs/trogon/) tests updates before it adopts them. See the [release policy](https://trogonengine.github.io/docs/trogon/versions/).
 
 [MIT](LICENSE).

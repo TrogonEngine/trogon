@@ -461,6 +461,15 @@ func TestProps(t *testing.T) {
 	if got := g.props(); !slices.Equal(got, ids) {
 		t.Errorf("%d props of the first terrain again, want %d", len(got), len(ids))
 	}
+	// Replace the terrain between ticks, with no intervening empty tick.
+	g.destroy(terrainID)
+	roadless := withRoads
+	roadless.Roads = false
+	g.terrain(uuid.UUID{0x40, 2}, roadless)
+	g.tick()
+	if n := len(g.props()); n != 0 {
+		t.Fatalf("new roadless terrain retained %d old props", n)
+	}
 }
 
 func TestMapAnswers(t *testing.T) {

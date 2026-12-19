@@ -391,7 +391,7 @@ func (p *Plugin) place(ctx *core.SystemCtx, w *core.World, s world.Store, m *Map
 	e, ok := s.Lookup(m.id)
 	if ok {
 		t := world.Read[Terrain](ctx, s).Get(e)
-		if t.Props == key && l != nil {
+		if t.Props == key && (key != 0 || m.propsCleared && m.propsEpoch == w.Epoch()) {
 			return
 		}
 		if t.Props != key {
@@ -399,4 +399,5 @@ func (p *Plugin) place(ctx *core.SystemCtx, w *core.World, s world.Store, m *Map
 		}
 	}
 	land.PlaceProps(s, world.Commands(ctx, w), m.id, l, p.props, window)
+	m.propsCleared, m.propsEpoch = ok && l != nil && key == 0, w.Epoch()
 }

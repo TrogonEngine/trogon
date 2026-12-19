@@ -49,6 +49,10 @@ type Map struct {
 	low   uuid.UUID // the lowest ID seen, at's
 	other uuid.UUID // another one
 
+	// A fresh component and a cleared, roadless terrain both have Props == 0.
+	propsCleared bool
+	propsEpoch   uint64
+
 	stream    patchStream
 	grounds   land.Grounds
 	hits      []physics.Hit
@@ -131,6 +135,7 @@ func (m *Map) resolve(ctx *core.SystemCtx) *land.Land {
 	var err error
 	m.land, err = m.build(m.land)
 	if oldID != id || oldLand != m.land {
+		m.propsCleared = false
 		m.stream = patchStream{}
 	}
 	if err != nil {

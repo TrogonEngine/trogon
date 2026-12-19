@@ -352,3 +352,14 @@ func TestGradingKeepsTheLimit(t *testing.T) {
 		t.Fatalf("flat road graded to %v", got)
 	}
 }
+
+func TestClearanceAtCoordinateLimits(t *testing.T) {
+	gr := newGround(procedural.Region{MinX: math.MinInt32, MaxX: math.MinInt32 + 3, MinZ: -1, MaxZ: 1})
+	set := []bool{true, false, false, false, false, false}
+	if got := gr.dilate(set, 1); !slices.Equal(got, []bool{true, true, false, true, true, false}) {
+		t.Fatal(got)
+	}
+	if got := gr.dilate(set, math.MaxInt32); slices.Contains(got, false) {
+		t.Fatal(got)
+	}
+}
