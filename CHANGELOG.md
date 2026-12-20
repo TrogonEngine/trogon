@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.1.0-alpha.9 - 2026-12-20
+
+### Changed
+
+- Use the resident renderer and reuse static views by default ([#60](https://github.com/TrogonEngine/editor/pull/60))
+- Restore the published changelog heading for Studio release drafts ([#59](https://github.com/TrogonEngine/editor/pull/59))
+- Configure global illumination, device profiles and audio in Studio ([#55](https://github.com/TrogonEngine/editor/pull/55))
+- Expose ray queries and asset streaming in Studio and player settings ([#54](https://github.com/TrogonEngine/editor/pull/54))
+- Connect Studio previews to game actions and expand character and project controls ([#53](https://github.com/TrogonEngine/editor/pull/53))
+- Preserve document data during recovery, merging and workspace rebuilds ([#52](https://github.com/TrogonEngine/editor/pull/52))
+- Connect Trogon Studio to the GitHub Pages guides ([#51](https://github.com/TrogonEngine/editor/pull/51))
+- Expose Studio scene editing and extension commands ([#48](https://github.com/TrogonEngine/editor/pull/48))
+- Add Studio character assembly and animation editing tools ([#49](https://github.com/TrogonEngine/editor/pull/49))
+- Guide Studio users through a first scene, UI Design, settings and recovery ([#47](https://github.com/TrogonEngine/editor/pull/47))
+- Add window controls and unsaved work confirmation, drag items directly in UI Design ([#45](https://github.com/TrogonEngine/editor/pull/45))
+
+[Full comparison](https://github.com/TrogonEngine/editor/compare/v0.1.0-alpha.8...v0.1.0-alpha.9)
+
 ## v0.1.0-alpha.8 - 2026-12-17
 
 ### Added
