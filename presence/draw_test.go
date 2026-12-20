@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"uuid"
@@ -449,5 +450,42 @@ func TestInverse(t *testing.T) {
 	}
 	if got, want := mulAffine(matrix(&g), matrix(&g)), matrix(&g).Mul4(matrix(&g)); !near(got, want) {
 		t.Errorf("mulAffine gives\n%v\nwant\n%v", got, want)
+	}
+}
+
+func TestCharacterPartMotion(t *testing.T) {
+	g := newTestRig(t, testConfig(t), screen)
+	g.add(2, "guide", "rise")
+	g.add(5, "guard", "rise")
+	g.tick(2)
+	p := g.packet()
+	seen := make(map[uint64]bool)
+	ids := make([]uint64, len(p.Instances))
+	first := -1
+	for i, in := range p.Instances {
+		if in.Palette == 0 {
+			continue
+		}
+		if in.MotionID == 0 || seen[in.MotionID] {
+			t.Fatalf("missing or duplicate motion ID on actor part %+v", in)
+		}
+		ids[i], seen[in.MotionID] = in.MotionID, true
+		if first < 0 {
+			first = i
+		}
+		p.Instances[i].MotionID = 0
+	}
+	if len(seen) < 4 {
+		t.Fatal("expected multiple characters and submeshes")
+	}
+	// Re-extract with a new order and an explicit history override.
+	ids[first], p.Instances[first].MotionID = 42, 42
+	slices.Reverse(p.Instances)
+	p.Palettes, p.Joints = p.Palettes[:0], p.Joints[:0]
+	g.p.draw.draw(nil, g.s, p)
+	for i, in := range p.Instances {
+		if want := ids[len(ids)-1-i]; in.MotionID != want {
+			t.Fatalf("part %d motion ID %d, want %d", i, in.MotionID, want)
+		}
 	}
 }
