@@ -299,6 +299,7 @@ func (e *studio) Init(a *core.App) error {
 		if err := e.startWriters(g); err != nil {
 			return err
 		}
+		e.wakeSave = func() { _ = a.Post(e.pollSave) }
 	}
 	if err := e.openScreen(a); err != nil {
 		if errors.Is(err, document.ErrRecovery) {
@@ -573,13 +574,14 @@ func (e *studio) present(out image.Point) error {
 
 // Shutdown runs once the GPU is idle, before its device closes.
 func (e *studio) Shutdown(*core.App) error {
+	saveErr := e.endSave()
 	playErr := e.design.stopPlay()
 	e.mapLayer.close()
 	if e.gpu != nil {
 		e.gpu.close()
 		e.gpu = nil
 	}
-	return errors.Join(playErr, e.char.closeSpeech(), e.game.close())
+	return errors.Join(saveErr, playErr, e.char.closeSpeech(), e.game.close())
 }
 
 var (

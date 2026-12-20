@@ -28,6 +28,7 @@ type rooms struct {
 	checkpointed bool
 	sessions     sessionWriter
 	background   bool // journals and session written off the UI thread
+	autosaves
 }
 
 // The first scene of -scene names the session.
@@ -148,11 +149,20 @@ func (e *studio) save() {
 }
 
 // saveAll includes inactive views. Only an explicit save can confirm a disk
-// conflict or write a separate look draft.
+// conflict or write a separate look draft. It first waits for an autosave
+// in flight.
 func (e *studio) saveAll(automatic bool) error {
+	e.waitSave()
 	if err := document.SaveResolved(e.docs(), e.decisions); err != nil {
 		return err
 	}
+	return e.saveViews(automatic, true)
+}
+
+// saveViews saves the character and the screen once the scenes are saved.
+// Without scenesSaved an autosave wrote the scenes while edits went on:
+// those stay for its next round.
+func (e *studio) saveViews(automatic, scenesSaved bool) error {
 	e.conflict, e.decisions = nil, nil
 	if c := e.char.ed; c != nil && c.Dirty() {
 		if err := c.Save(); err != nil {
@@ -171,7 +181,8 @@ func (e *studio) saveAll(automatic bool) error {
 			return fmt.Errorf("%s: %w", s.Path(), err)
 		}
 	}
-	if e.unsaved() {
+	draft := e.design.s != nil && e.design.s.Edited() || e.char.ed != nil && e.char.ed.Dirty()
+	if draft || scenesSaved && e.unsaved() {
 		return errors.New("finish the open draft before saving")
 	}
 	e.status = "Saved    /    " + e.path
@@ -323,7 +334,7 @@ func (e *studio) startWriters(g *core.TaskGroup) error {
 			return fmt.Errorf("%s: %w", s.Path, err)
 		}
 	}
-	e.background = true
+	e.background, e.saveGroup = true, g
 	return e.sessions.start(g)
 }
 

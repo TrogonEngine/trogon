@@ -22,6 +22,14 @@ type Source struct {
 func (d *Document) Source() Source { return Source{d.path, d.base} }
 
 func (d *Document) accept(m marker, data []byte, r *replacement) {
+	d.acceptSave(m, data, r, d.current)
+	d.relinked = false
+	d.pendingMoves = nil
+}
+
+// acceptSave marks revision as saved: the current one unless edits were
+// made while a SavePlan wrote.
+func (d *Document) acceptSave(m marker, data []byte, r *replacement, revision uint64) {
 	d.journal.rotate(m)
 	if data != nil {
 		d.baseData = data
@@ -30,9 +38,7 @@ func (d *Document) accept(m marker, data []byte, r *replacement) {
 		d.journal.ioMu.Unlock()
 		d.pendingMerge = false
 	}
-	d.saved, d.base = d.current, m.Base
-	d.relinked = false
-	d.pendingMoves = nil
+	d.saved, d.base = revision, m.Base
 	if r != nil {
 		if err := d.w.Commands().ReplaceDocument(func(rev uint64) { d.install(r, rev); d.saved = 0 }); err != nil {
 			panic(err)

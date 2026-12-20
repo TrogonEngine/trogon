@@ -264,6 +264,10 @@ func (e *studio) autoSave(now time.Time, input bool) {
 	if input {
 		e.lastInput = now
 	}
+	if e.saving != nil {
+		e.pollSave()
+		return
+	}
 	if e.prefs == nil || !e.prefs.Autosave || !e.unsaved() {
 		e.saveDue = time.Time{}
 		return
@@ -275,11 +279,9 @@ func (e *studio) autoSave(now time.Time, input bool) {
 		return
 	}
 	e.saveDue = time.Time{}
-	if err := e.saveAll(true); err != nil {
-		e.fail(fmt.Errorf("Autosave paused: %w", err))
-	} else {
-		e.status = "All changes saved"
+	if e.saveGroup != nil {
+		e.startAutosave()
+		return
 	}
-	e.refresh(e.current().id)
-	e.redraw()
+	e.autosaved(e.saveAll(true))
 }

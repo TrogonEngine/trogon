@@ -53,6 +53,7 @@ type Document struct {
 	current, saved   uint64
 	changes          []core.FieldChange
 	journal          journal
+	saving           bool // a SavePlan holds it between PrepareSave and Finish
 }
 
 func Open(app *core.App, root, name string, recoverEdits bool) (*Document, error) {
@@ -323,6 +324,16 @@ func (d *Document) SnapshotPreview(clone *core.World, commands []core.Command) (
 
 // Snapshot serializes unsaved authored fields without touching disk or the save marker.
 func (d *Document) Snapshot() ([]byte, error) {
+	data, err := d.captureScene()
+	if err != nil {
+		return nil, err
+	}
+	return canonicalScene(data)
+}
+
+// captureScene is the part of Snapshot that reads the world. canonicalScene
+// only needs its bytes and can run on another goroutine.
+func (d *Document) captureScene() ([]byte, error) {
 	st, _ := world.StoreOf(d.w)
 	sc := world.Capture(st, core.ScenePersist)
 	if err := d.collapse(sc, st); err != nil {
@@ -332,11 +343,7 @@ func (d *Document) Snapshot() ([]byte, error) {
 	sc.Sort()
 	// scenefmt runs without plugins. Emit its canonical representation
 	// even for components the running editor knows how to inspect.
-	data, err := world.MarshalScene(sc, st.Types())
-	if err != nil {
-		return nil, err
-	}
-	return canonicalScene(data)
+	return world.MarshalScene(sc, st.Types())
 }
 
 func canonicalScene(data []byte) ([]byte, error) {
