@@ -5,6 +5,8 @@ import (
 	"math"
 	"reflect"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -78,6 +80,15 @@ type entry struct {
 // Views resolve their component type once (world.Resolver). The engine's
 // own transform components, used every tick by propagation, are reached
 // through typed ecs.Maps instead.
+//
+// Like every world.Store it is used on the goroutine that drives the App,
+// with one exception: systems that the scheduler runs at the same time
+// (core.App.SetSystemWorkers) may read it, and write components the
+// others do not touch, at once. They make no structural change (a system
+// that does runs alone), so what a reader can change lazily is
+// synchronized: the slot list, the settling of the stable-ID order and the
+// change counter. Ark's queries lock the world with its concurrency-safe
+// lock.
 type Store struct {
 	types *world.Types
 	w     *ecs.World
@@ -85,9 +96,14 @@ type Store struct {
 	ids   *ecs.Map[stableID]
 	revs  *ecs.Map[revision]
 
-	slots   []slot // ascending component ID
-	scratch []ecs.ID
-	index   map[uuid.UUID]ecs.Entity
+	// slots is in ascending component ID. A sync replaces the slice and
+	// never changes one in place, so a reader needs no lock.
+	slots  atomic.Pointer[[]slot]
+	slotMu sync.Mutex // serializes syncs
+	// scratch holds the Ark IDs of a query while it is made (see query).
+	scratch   []ecs.ID
+	scratchMu sync.Mutex
+	index     map[uuid.UUID]ecs.Entity
 	// sorted is every entity in ascending stable-ID order, once settled.
 	// Spawns and destroys only record what changed, and the next read of
 	// the order (Len, At, a hierarchy rebuild) settles it in one pass, so
@@ -95,12 +111,16 @@ type Store struct {
 	// whole list per change. Between settles, sorted may hold holes (the
 	// zero entity, for destroyed entries) and added the spawns that did
 	// not sort after its end, in spawn order.
-	sorted  []entry
-	added   []entry
-	holes   int
-	handles []ecs.Entity // current Ark entity by Ark ID, to check handles
-	spawns  uint64
-	changes uint64 // see Changes
+	sorted []entry
+	added  []entry
+	holes  int
+	// unsettled is set while holes or added is not empty. A settle runs
+	// under settleMu, so readers on several goroutines can ask for it.
+	unsettled atomic.Bool
+	settleMu  sync.Mutex
+	handles   []ecs.Entity // current Ark entity by Ark ID, to check handles
+	spawns    uint64
+	changes   atomic.Uint64 // see Changes
 	// settled is true while the store is unchanged since a Propagate that
 	// itself found nothing to change, as of settledAt; see propagateEdit.
 	settled   bool
@@ -129,19 +149,32 @@ func NewStore(types *world.Types) *Store {
 // syncSlots registers every type of s.types with Ark that is not yet
 // registered.
 func (s *Store) syncSlots() {
-	if len(s.slots) == s.types.Len() {
+	s.slotMu.Lock()
+	defer s.slotMu.Unlock()
+	slots := s.loadSlots()
+	if len(slots) == s.types.Len() {
 		return
 	}
+	slots = slices.Clone(slots)
 	for i := range s.types.Len() {
 		ct := s.types.At(i)
-		j, found := slices.BinarySearchFunc(s.slots, ct.ID(), func(sl slot, id core.ComponentID) int { return cmp.Compare(sl.ct.ID(), id) })
+		j, found := slices.BinarySearchFunc(slots, ct.ID(), func(sl slot, id core.ComponentID) int { return cmp.Compare(sl.ct.ID(), id) })
 		if found {
 			continue
 		}
 		sl := slot{ct: ct, id: ecs.TypeID(s.w, ct.GoType()), typ: ct.GoType()}
 		sl.acc = &access{s: s, id: sl.id, typ: sl.typ}
-		s.slots = slices.Insert(s.slots, j, sl)
+		slots = slices.Insert(slots, j, sl)
 	}
+	s.slots.Store(&slots)
+}
+
+// loadSlots returns the current slot list.
+func (s *Store) loadSlots() []slot {
+	if p := s.slots.Load(); p != nil {
+		return *p
+	}
+	return nil
 }
 
 // Resolve implements world.Resolver.
@@ -156,9 +189,10 @@ func (s *Store) Resolve(c core.ComponentID) world.Accessor {
 // does not allocate once the type is registered.
 func (s *Store) slot(c core.ComponentID) *slot {
 	for range 2 {
-		j, found := slices.BinarySearchFunc(s.slots, c, func(sl slot, id core.ComponentID) int { return cmp.Compare(sl.ct.ID(), id) })
+		slots := s.loadSlots()
+		j, found := slices.BinarySearchFunc(slots, c, func(sl slot, id core.ComponentID) int { return cmp.Compare(sl.ct.ID(), id) })
 		if found {
-			return &s.slots[j]
+			return &slots[j]
 		}
 		if _, ok := s.types.ByID(c); !ok {
 			return nil
@@ -190,7 +224,7 @@ func (s *Store) ark(e world.Entity) (ecs.Entity, bool) {
 // structural panics if a query is open: Ark would panic too, but only
 // after this store had changed its own index. It counts a change.
 func (s *Store) structural() {
-	s.changes++
+	s.changes.Add(1)
 	if s.w.IsLocked() {
 		panic("world: structural change (spawn, destroy, add or remove a component) during iteration; queue it in a world.CommandBuffer")
 	}
@@ -214,6 +248,7 @@ func (s *Store) Spawn(id uuid.UUID) (world.Entity, error) {
 			s.settle() // bound the pending list; amortized O(log k) a spawn
 		}
 		s.added = append(s.added, entry{id: id, e: a})
+		s.unsettled.Store(true)
 	}
 	for int(a.ID()) >= len(s.handles) {
 		s.handles = append(s.handles, ecs.Entity{})
@@ -239,6 +274,7 @@ func (s *Store) Destroy(e world.Entity) error {
 		} else {
 			s.sorted[i].e = ecs.Entity{}
 			s.holes++
+			s.unsettled.Store(true)
 		}
 	}
 	if s.hier.xf.Has(a) {
@@ -287,12 +323,23 @@ func (s *Store) At(i int) world.Entity {
 
 // settle brings sorted up to date with the spawns and destroys since the
 // last settle: it closes the holes, sorts the live new entries and merges
-// them in. It allocates only when sorted grows. Like every Store method it
-// runs on the goroutine that drives the App.
+// them in. It allocates only when sorted grows. Systems running at the
+// same time may all call it; one settles and the others wait for it.
 func (s *Store) settle() {
-	if s.holes == 0 && len(s.added) == 0 {
+	if !s.unsettled.Load() {
 		return
 	}
+	s.settleMu.Lock()
+	defer s.settleMu.Unlock()
+	if !s.unsettled.Load() {
+		return
+	}
+	s.settleLocked()
+	s.unsettled.Store(false)
+}
+
+// settleLocked is settle's work, under settleMu.
+func (s *Store) settleLocked() {
 	if s.holes > 0 {
 		k := 0
 		for _, en := range s.sorted {
@@ -446,16 +493,12 @@ func (s *Store) box(sl *slot, a ecs.Entity) any {
 }
 
 // Each implements world.Store. It allocates nothing beyond what fn does.
+// Systems running at the same time may call it.
 func (s *Store) Each(with []core.ComponentID, fn func(world.Entity) bool) {
-	s.scratch = s.scratch[:0]
-	for _, c := range with {
-		sl := s.slot(c)
-		if sl == nil {
-			return // no entity has an unknown component
-		}
-		s.scratch = append(s.scratch, sl.id)
+	q, ok := s.query(with)
+	if !ok {
+		return // no entity has an unknown component
 	}
-	q := ecs.NewUnsafeFilter(s.w, s.scratch...).Query()
 	open := true
 	defer func() {
 		if open {
@@ -472,6 +515,23 @@ func (s *Store) Each(with []core.ComponentID, fn func(world.Entity) bool) {
 	open = false // a query that ran to the end closed itself
 }
 
+// query opens an Ark query for the entities that have every component in
+// with, or reports false if one of them is unknown. Ark copies the IDs into
+// the filter, so the scratch list is needed only while it is made.
+func (s *Store) query(with []core.ComponentID) (ecs.UnsafeQuery, bool) {
+	s.scratchMu.Lock()
+	defer s.scratchMu.Unlock()
+	s.scratch = s.scratch[:0]
+	for _, c := range with {
+		sl := s.slot(c)
+		if sl == nil {
+			return ecs.UnsafeQuery{}, false
+		}
+		s.scratch = append(s.scratch, sl.id)
+	}
+	return ecs.NewUnsafeFilter(s.w, s.scratch...).Query(), true
+}
+
 // SpawnCounter implements world.Store.
 func (s *Store) SpawnCounter() uint64 { return s.spawns }
 
@@ -481,13 +541,17 @@ func (s *Store) SetSpawnCounter(n uint64) { s.spawns = n }
 // HierarchyChanged implements world.Store.
 // The links are checked at the next propagate, which rebuilds the sweep
 // only if a node with children changed its parent.
-func (s *Store) HierarchyChanged() { s.hier.scan, s.changes = true, s.changes+1 }
+func (s *Store) HierarchyChanged() {
+	s.hier.scan = true
+	s.changes.Add(1)
+}
 
 // Changes implements world.Store.
-func (s *Store) Changes() uint64 { return s.changes }
+func (s *Store) Changes() uint64 { return s.changes.Load() }
 
-// Touch implements world.Store.
-func (s *Store) Touch() { s.changes++ }
+// Touch implements world.Store. Systems running at the same time may call
+// it.
+func (s *Store) Touch() { s.changes.Add(1) }
 
 // Previous implements world.Store. It does not allocate.
 func (s *Store) Previous(e world.Entity) (world.GlobalTransform, bool) {
@@ -510,7 +574,7 @@ func (s *Store) Teleport(e world.Entity) error {
 		s.hier.interp[i].teleport = true
 		s.hier.mark(a, markGlobal)
 	}
-	s.changes++
+	s.changes.Add(1)
 	return nil
 }
 
@@ -526,12 +590,13 @@ func (s *Store) Propagate() { s.hier.propagate(s) }
 // seen at the next counted change; explicit Propagate calls and play
 // worlds still find it at once.
 func (s *Store) propagateEdit() {
-	if s.settled && s.settledAt == s.changes && !s.hier.dirty {
+	if s.settled && s.settledAt == s.changes.Load() && !s.hier.dirty {
 		return
 	}
-	before := s.changes
+	before := s.changes.Load()
 	s.Propagate()
-	s.settled, s.settledAt = s.changes == before, s.changes
+	now := s.changes.Load()
+	s.settled, s.settledAt = now == before, now
 }
 
 // Depth implements world.Store.
@@ -574,7 +639,7 @@ func (s *Store) WriteField(ref core.FieldRef, v core.Value) error {
 	if err := ct.SetField(p, ref.Field, v); err != nil {
 		return err
 	}
-	s.changes++
+	s.changes.Add(1)
 	if ref.Component == world.ParentComponentID {
 		s.hier.reparent(s, s.index[ref.Entity])
 		s.hier.scan = true
@@ -1117,6 +1182,7 @@ func (h *hierarchy) propagate(s *Store) {
 	h.update(s)
 	all := h.all
 	h.all = false
+	changed := uint64(0) // added to s.changes once, at the end
 	for k := range h.sweep {
 		n := &h.sweep[k]
 		if n.e == (ecs.Entity{}) {
@@ -1159,7 +1225,7 @@ func (h *hierarchy) propagate(s *Store) {
 		if gp != nil {
 			last, *gp = *gp, g
 			if last != g {
-				s.changes++ // a transform written through a pointer shows here
+				changed++ // a transform written through a pointer shows here
 			}
 		}
 		var pe ecs.Entity
@@ -1183,6 +1249,9 @@ func (h *hierarchy) propagate(s *Store) {
 			f |= markGlobal // not settled: look again next time
 		}
 		h.flags[k] = f
+	}
+	if changed > 0 {
+		s.changes.Add(changed)
 	}
 }
 

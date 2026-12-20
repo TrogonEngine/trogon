@@ -3,8 +3,10 @@ package core
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"runtime"
 	"slices"
@@ -27,17 +29,85 @@ type sysNode struct {
 }
 
 // schedule is the built, immutable plan for running systems: one canonical
-// serial order per stage. Only the running flags change after it is built.
+// serial order per stage, and the parallel batches that order splits into.
+// Only the running flags and the state of the batch being run change after
+// it is built.
 type schedule struct {
-	stages   [stageCount][]sysNode
-	hash     uint64
-	running  bool // a stage is running, or a system panicked and never returned
-	shutdown bool // a system requested teardown after it returns
+	stages  [stageCount][]sysNode
+	batches [stageCount]stageBatches
+	hash    uint64
+	running bool // a stage is running, or a system panicked and never returned
+	// shutdown is set when a system requested teardown: no system starts
+	// after it is set. Systems of a parallel batch may set it at once.
+	shutdown atomic.Bool
 	// active is cleared even after a panic. Shutdown uses it to tell a
 	// poisoned stage from an active one. App.Do checks it across goroutines.
 	active atomic.Bool
 	// observer, if set, is told when each system starts and ends.
 	observer SystemObserver
+
+	// pool runs parallel batches; nil runs every stage serially.
+	pool *Pool
+	// mu guards the App's resource registry and the event bus's queue map
+	// while a parallel batch runs (see SystemCtx.shared).
+	mu sync.RWMutex
+	// The batch being run: the stage's nodes and the indices of the
+	// batch's members among them. Set by the caller of RunStage between
+	// batches, read by the lanes.
+	nodes []sysNode
+	batch []int32
+	// runChunk is s.runMembers, made once so that Pool.For gets a func
+	// value without an allocation per batch.
+	runChunk func(worker, lo, hi int)
+	// failAt is the lowest index in the batch of a member that panicked,
+	// or noFailure; failVal is what it panicked with. Written under failMu.
+	failAt  atomic.Int64
+	failMu  sync.Mutex
+	failVal any
+}
+
+// noFailure is schedule.failAt while no member of the batch has panicked.
+const noFailure = math.MaxInt64
+
+// stageBatches is a stage's systems grouped for parallel execution: order
+// lists node indices batch by batch, each batch in canonical order, and
+// ends holds the end of each batch in order. No two systems of one batch
+// overlap (see accessSet.overlaps) or are ordered by After or Before.
+type stageBatches struct {
+	order []int32
+	ends  []int32
+}
+
+// SetSystemWorkers sets how many systems may run at the same time: the
+// number of lanes of the scheduler's worker pool, the goroutine that calls
+// [App.RunStage] included. Zero or less selects [DefaultWorkers]. On
+// js/wasm it is always 1. It fails with [ErrLifecycle] once Start has been
+// called.
+//
+// With 1, the default, every stage runs its systems one after another in
+// canonical order (see [App.SystemOrder]). With more, RunStage runs the
+// stage batch by batch (see [App.SystemBatches]) and the systems of a batch
+// at the same time, on worker goroutines it starts in Start and stops in
+// Shutdown. The results are the same for every number of workers, bit for
+// bit, as long as every system declares what it touches: no two systems of
+// a batch conflict or emit the same event type, and of two systems that
+// conflict, the one first in canonical order ends before the other starts.
+// Checked mode (see [App.SetAccessChecks]) catches undeclared access
+// through the SystemCtx; a race-detector run with several workers catches
+// the rest. A system that may run on a worker must not call
+// [runtime.Goexit], which t.FailNow does in a test.
+func (a *App) SetSystemWorkers(n int) error {
+	if a.state != stateNew {
+		return fmt.Errorf("%w: SetSystemWorkers called on a %s app", ErrLifecycle, a.state)
+	}
+	if n <= 0 {
+		n = DefaultWorkers()
+	}
+	if poolInline {
+		n = 1
+	}
+	a.workers = n
+	return nil
 }
 
 // SystemObserver is told when each system starts and ends, on the
@@ -45,6 +115,11 @@ type schedule struct {
 // and profiler labels. Both methods run on every system call of every
 // frame, so they must be cheap and must not allocate in the steady state;
 // they must not run stages or touch the world.
+//
+// With more than one worker (see [App.SetSystemWorkers]) the systems of a
+// batch run at the same time, so the methods are called concurrently for
+// different systems; calls for one system never overlap. Keep per-system
+// state indexed by [SystemCtx.ID], sized from [App.SystemCount] in Init.
 type SystemObserver interface {
 	SystemStart(c *SystemCtx)
 	SystemEnd(c *SystemCtx)
@@ -129,17 +204,25 @@ func (a *App) SetAccessChecks(on bool) error {
 }
 
 // RunStage runs every system registered in stage once, one after another, in
-// the stage's canonical order (see [App.SystemOrder]). The frame driver calls
-// it for each stage of a frame, and once per tick for FixedUpdate.
+// the stage's canonical order (see [App.SystemOrder]); with more than one
+// worker, batch by batch, the systems of a batch at the same time (see
+// [App.SetSystemWorkers] and [App.SystemBatches]), with the same results.
+// The frame driver calls it for each stage of a frame, and once per tick
+// for FixedUpdate.
 //
 // It allocates nothing itself. It fails with [ErrLifecycle] unless the App is
 // running, and with [ErrInvalidStage] for a stage that does not exist.
-// A request for [App.Shutdown] stops the stage and returns [ErrLifecycle].
+// A request for [App.Shutdown] stops the stage and returns [ErrLifecycle]:
+// no system starts after it, though systems of the same parallel batch that
+// had started still finish.
 //
 // A panic in a system propagates unchanged: programmer errors panic, per the
 // error policy. The schedule is then poisoned, because the world may be torn:
 // every later RunStage fails with [ErrLifecycle]. Calling RunStage from
-// inside a system fails the same way.
+// inside a system fails the same way. A system that panics in a parallel
+// batch is raised again on the goroutine that called RunStage, with the same
+// value, after the rest of the batch has returned; its own stack is then
+// lost, so run with one worker to see it.
 func (a *App) RunStage(stage Stage) error {
 	if a.state != stateRunning {
 		return fmt.Errorf("%w: RunStage called on a %s app", ErrLifecycle, a.state)
@@ -151,13 +234,13 @@ func (a *App) RunStage(stage Stage) error {
 	if s.running {
 		return fmt.Errorf("%w: RunStage(%s) called from inside a system, or after a system panicked", ErrLifecycle, stage)
 	}
-	if s.shutdown {
+	if s.shutdown.Load() {
 		return fmt.Errorf("%w: shutdown requested", ErrLifecycle)
 	}
 	s.running = true
 	s.run(stage)
 	s.running = false
-	if s.shutdown {
+	if s.shutdown.Load() {
 		err := fmt.Errorf("%w: system requested shutdown", ErrLifecycle)
 		if a.frame.updating {
 			return err // let the tick driver unwind before releasing resources
@@ -171,15 +254,19 @@ func (s *schedule) run(stage Stage) {
 	s.active.Store(true)
 	defer s.active.Store(false)
 	nodes := s.stages[stage]
+	if s.pool != nil {
+		s.runBatches(nodes, &s.batches[stage])
+		return
+	}
 	if o := s.observer; o != nil {
 		for i := range nodes {
 			n := &nodes[i]
 			o.SystemStart(&n.ctx)
-			if !s.shutdown {
+			if !s.shutdown.Load() {
 				callSystem(n.run, &n.ctx)
 			}
 			o.SystemEnd(&n.ctx)
-			if s.shutdown {
+			if s.shutdown.Load() {
 				break
 			}
 		}
@@ -187,11 +274,94 @@ func (s *schedule) run(stage Stage) {
 		for i := range nodes {
 			n := &nodes[i]
 			callSystem(n.run, &n.ctx)
-			if s.shutdown {
+			if s.shutdown.Load() {
 				break
 			}
 		}
 	}
+}
+
+// runBatches runs a stage batch by batch. A batch of one system runs on the
+// calling goroutine like a serial stage, and a panic in it propagates as it
+// is. A larger batch runs on the pool, each lane taking the next member in
+// canonical order; it ends when every member that started has returned.
+// The batches before it have all ended, which orders everything a later
+// batch reads after everything an earlier one wrote.
+//
+// If members panicked, the panic of the one first in canonical order is
+// raised again on the caller, with the value it panicked with, once the
+// batch has ended; members after it that had not started then do not run,
+// and neither does any later batch.
+func (s *schedule) runBatches(nodes []sysNode, b *stageBatches) {
+	start := int32(0)
+	for _, end := range b.ends {
+		if s.shutdown.Load() {
+			return
+		}
+		if end-start == 1 {
+			s.runOne(&nodes[b.order[start]])
+		} else {
+			s.nodes, s.batch = nodes, b.order[start:end]
+			s.pool.For(int(end-start), 1, s.runChunk)
+			s.nodes, s.batch = nil, nil
+			if s.failAt.Load() != noFailure {
+				v := s.failVal
+				s.failVal = nil
+				s.failAt.Store(noFailure)
+				panic(v)
+			}
+		}
+		start = end
+	}
+}
+
+// runOne runs one system, telling the observer.
+func (s *schedule) runOne(n *sysNode) {
+	if o := s.observer; o != nil {
+		o.SystemStart(&n.ctx)
+		if !s.shutdown.Load() {
+			callSystem(n.run, &n.ctx)
+		}
+		o.SystemEnd(&n.ctx)
+		return
+	}
+	callSystem(n.run, &n.ctx)
+}
+
+// runMembers is the Pool.For body of a parallel batch: it runs members lo
+// to hi-1, except those after a member that panicked, and none once a
+// system requested shutdown. The pool hands members out in index order, so
+// every member before one that panicked has started or will start: the
+// panic raised is that of the first member, in canonical order, that
+// panics, as in a serial run.
+func (s *schedule) runMembers(_, lo, hi int) {
+	for k := lo; k < hi; k++ {
+		if int64(k) > s.failAt.Load() || s.shutdown.Load() {
+			return
+		}
+		s.runMember(k)
+	}
+}
+
+// runMember runs member k of the batch and records its panic, if any.
+func (s *schedule) runMember(k int) {
+	defer func() {
+		if r := recover(); r != nil {
+			s.fail(k, r)
+		}
+	}()
+	s.runOne(&s.nodes[s.batch[k]])
+}
+
+// fail records that member k panicked with r, keeping the member first in
+// canonical order, and stops the lanes from starting members after it.
+func (s *schedule) fail(k int, r any) {
+	s.failMu.Lock()
+	if int64(k) < s.failAt.Load() {
+		s.failVal = r
+		s.failAt.Store(int64(k))
+	}
+	s.failMu.Unlock()
 }
 
 // SystemCount returns the number of systems in the built schedule, across
@@ -226,6 +396,35 @@ func (a *App) SystemOrder(stage Stage) []string {
 	return names
 }
 
+// SystemBatches returns the names of stage's systems grouped as RunStage
+// runs them when more than one worker is set (see [App.SetSystemWorkers]):
+// batch by batch, each batch in canonical order. The systems of a batch run
+// at the same time; a batch starts when the one before it has ended. It is
+// nil until Start has built the schedule.
+//
+// The batches depend only on the set of registered systems and their
+// declarations, never on the number of workers. Each system goes into the
+// first batch after every system that comes before it in canonical order
+// and that it must follow: one it is ordered after by After or Before, one
+// it conflicts with, one that emits an event type it emits too, and any
+// system that runs alone (see [System.Alone]); a system that runs alone
+// also follows every system before it.
+func (a *App) SystemBatches(stage Stage) [][]string {
+	if a.sched == nil || stage >= stageCount {
+		return nil
+	}
+	nodes, b := a.sched.stages[stage], &a.sched.batches[stage]
+	out := make([][]string, len(b.ends))
+	start := int32(0)
+	for i, end := range b.ends {
+		for _, k := range b.order[start:end] {
+			out[i] = append(out[i], nodes[k].ctx.name)
+		}
+		start = end
+	}
+	return out
+}
+
 // SystemSetHash returns a hash of the built schedule: every stage's system
 // names in canonical order. Two Apps have equal hashes exactly when they run
 // the same systems in the same order (up to hash collisions), so a replay
@@ -250,6 +449,7 @@ type schedNode struct {
 	owner  string
 	run    func(*SystemCtx)
 	access accessSet
+	alone  bool  // System.Alone, or the access set runs alone
 	preds  []int // stage-local indices of systems that must run first; sorted, unique
 }
 
@@ -319,7 +519,8 @@ func buildSchedule(app *App, regs []systemReg, checked bool) (*schedule, error) 
 		}
 		if ok {
 			entries[i].node = len(stages[r.stage])
-			stages[r.stage] = append(stages[r.stage], schedNode{name: s.Name, owner: r.owner, run: s.Run, access: newAccessSet(s)})
+			access := newAccessSet(s)
+			stages[r.stage] = append(stages[r.stage], schedNode{name: s.Name, owner: r.owner, run: s.Run, access: access, alone: s.Alone || access.alone()})
 		}
 	}
 
@@ -394,9 +595,11 @@ func buildSchedule(app *App, regs []systemReg, checked bool) (*schedule, error) 
 	// directly or through other systems. Being adjacent in the canonical
 	// order by name alone is not enough: a different system set (the editor's
 	// against the headless build's) could then order the pair the other way.
+	var befores [stageCount][]bitset
 	for st := range stages {
 		nodes := stages[st]
 		before := ancestors(nodes, orders[st])
+		befores[st] = before
 		for i := range nodes {
 			for j := i + 1; j < len(nodes); j++ {
 				if before[i].has(j) || before[j].has(i) {
@@ -417,6 +620,8 @@ func buildSchedule(app *App, regs []systemReg, checked bool) (*schedule, error) 
 	}
 
 	sched := &schedule{hash: fnvOffset64, observer: app.observer}
+	sched.runChunk = sched.runMembers
+	sched.failAt.Store(noFailure)
 	id := 0
 	for st := range stages {
 		nodes := stages[st]
@@ -437,8 +642,85 @@ func buildSchedule(app *App, regs []systemReg, checked bool) (*schedule, error) 
 			id++
 		}
 		sched.stages[st] = out
+		sched.batches[st] = planBatches(nodes, orders[st], befores[st])
 	}
 	return sched, nil
+}
+
+// planBatches groups a stage's systems for parallel execution; see
+// [App.SystemBatches]. order is the canonical order and before the
+// ancestor sets of nodes. The result refers to systems by their position
+// in canonical order, which is their index in the built stage.
+//
+// Each system's batch is one more than the largest batch of the systems
+// before it in canonical order that it must follow, so a system never
+// shares a batch with, or runs before, one it must follow: their relative
+// order is canonical. Systems that need no order between them commute,
+// which makes running a batch in any order, or all at once, equivalent to
+// running the stage in canonical order.
+func planBatches(nodes []schedNode, order []int, before []bitset) stageBatches {
+	batch := make([]int32, len(order)) // by position in order
+	count := int32(0)
+	for k, i := range order {
+		b := int32(0)
+		for kk := k - 1; kk >= 0; kk-- {
+			j := order[kk]
+			if batch[kk] >= b && (before[i].has(j) || nodes[i].alone || nodes[j].alone || nodes[i].access.overlaps(&nodes[j].access)) {
+				b = batch[kk] + 1
+			}
+		}
+		batch[k] = b
+		count = max(count, b+1)
+	}
+	var plan stageBatches
+	plan.order = make([]int32, 0, len(order))
+	plan.ends = make([]int32, 0, count)
+	for b := range count {
+		for k := range order {
+			if batch[k] == b {
+				plan.order = append(plan.order, int32(k))
+			}
+		}
+		plan.ends = append(plan.ends, int32(len(plan.order)))
+	}
+	return plan
+}
+
+// startWorkers turns parallel execution on for the built schedule when
+// more than one worker is set and some stage has a batch of more than one
+// system: it marks the systems of those batches as shared and starts the
+// pool's goroutines in a task group of the App's own, which Shutdown
+// stops with the plugins' groups.
+func (a *App) startWorkers() error {
+	s := a.sched
+	if a.workers <= 1 {
+		return nil
+	}
+	parallel := false
+	for st := range s.batches {
+		b := &s.batches[st]
+		start := int32(0)
+		for _, end := range b.ends {
+			if end-start > 1 {
+				parallel = true
+				for _, k := range b.order[start:end] {
+					s.stages[st][k].ctx.shared = true
+				}
+			}
+			start = end
+		}
+	}
+	if !parallel {
+		return nil
+	}
+	g := NewTaskGroup(context.Background(), "core.systems", nil)
+	a.run.groups = append(a.run.groups, ownedGroup{plugin: "core", g: g})
+	pool, err := NewPool(g, a.workers)
+	if err != nil {
+		return err
+	}
+	s.pool = pool
+	return nil
 }
 
 // canonicalOrder topologically sorts nodes, always emitting the ready node
