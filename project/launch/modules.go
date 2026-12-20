@@ -37,6 +37,7 @@ func RendererPages() []module.Page {
 			toggle("prewarm", "Background warmup", "Prepare shaders before first use.", true),
 			number("local_lights", "Local lights per view", "Limit point and spot lights for both CPU and GPU clustering.", "", "Renderer default (256)", 256, 512, 1024),
 			toggle("gpu_clusters", "GPU light clustering", "Group 64 or more local lights on Vulkan GPUs. Uses 182–242 KiB extra per view.", false),
+			toggle("virtual_shadows", "Virtual shadows", "Share shadow pages among point and spot lights. Detail can decrease when many lights cast shadows.", false),
 		}},
 		{ID: "render.features", Label: "Ray tracing and streaming", ApplyAt: "Viewport and player", Fields: []module.Field{
 			toggle("hardware_ray_queries", "Hardware ray queries", "Use native traversal when available, with compute fallback.", false),
@@ -120,6 +121,7 @@ func resolve(s project.Settings, target string, transient module.Values, report 
 			r.NoBackgroundPrewarm = !fields["prewarm"].Value.(bool)
 			r.LocalLights = fields["local_lights"].Value.(int)
 			r.GPUClusters = fields["gpu_clusters"].Value.(bool)
+			r.VirtualShadows = fields["virtual_shadows"].Value.(bool)
 		case "render.features":
 			r.HardwareRayQueries = fields["hardware_ray_queries"].Value.(bool)
 			if r.HardwareRayQueries {

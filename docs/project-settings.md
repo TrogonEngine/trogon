@@ -54,7 +54,7 @@ For planned settings, delivery order and plugin ownership, see the [Studio setti
 
 ## Module settings
 
-Open **Ctrl+. → Modules**. Pick **GPU resources**, **GPU pipeline**, **Ray tracing and streaming**, **Global illumination** or **Audio mixer** in the first menu. The second menu selects **All platforms**, **Linux**, **Windows** or **macOS**. Use **Ctrl+F** to find a field across providers, or press **Up** and **Down** to move between pages. The selected target stays active in search results.
+Open **Ctrl+. → Modules**. Pick **GPU resources**, **GPU pipeline · 1**, **GPU pipeline · 2**, **Ray tracing and streaming**, **Global illumination** or **Audio mixer** in the first menu. The second menu selects **All platforms**, **Linux**, **Windows** or **macOS**. Use **Ctrl+F** to find a field across providers, or press **Up** and **Down** to move between pages. The selected target stays active in search results.
 
 Choose **Inherit** or click the undo arrow to remove an override. The row shows the source and the inherited value. A specific value, even if it matches today's default, stays pinned. **Reset section** clears overrides on the visible page for this target. **Review** shows pending edits across all targets and lets you revert one at a time. **Apply** writes the draft. The game host reads these settings at player launch. Studio also applies **Ray tracing and streaming** and **Global illumination** immediately to its viewport using the current machine’s platform. Editing an override for a different platform leaves the viewport unchanged.
 
@@ -73,10 +73,13 @@ Choose **Inherit** or click the undo arrow to remove an override. The row shows 
 | Background warmup | On by default | Prepares built-in pipelines before first use. |
 | Local lights per view (`local_lights`) | Renderer default (256), 256, 512 or 1,024 | Limits the number of point and spot lights selected for each view with either CPU or GPU clustering. |
 | GPU light clustering (`gpu_clusters`) | Off by default | Uses Vulkan compute to group local lights in perspective views when a frame contains at least 64 local lights. Other views and unsupported devices use the CPU. |
+| Virtual shadows (`virtual_shadows`) | Off by default | Shares shadow pages among point and spot lights. Sun shadows stay unchanged. |
 
-Raising **Local lights per view** from 256 to 1,024 increases each view’s light masks from 108 KiB to 432 KiB and its light records from 16 KiB to 64 KiB. **GPU light clustering** adds 182 KiB per view at 256 lights or 242 KiB at 1,024.
+On **GPU pipeline · 1**, raising **Local lights per view** from 256 to 1,024 increases each view’s light masks from 108 KiB to 432 KiB and its light records from 16 KiB to 64 KiB. **GPU light clustering** adds 182 KiB per view at 256 lights or 242 KiB at 1,024.
 
-Both settings take effect at player launch and leave the Studio viewport unchanged. To try 512 lights with GPU clustering for one launch, pass `-set render.pipeline/local_lights=512 -set render.pipeline/gpu_clusters=true`. Set `local_lights` to 0 to use the renderer default.
+Open **GPU pipeline · 2** for **Virtual shadows**. At normal quality, enabling this setting gives point and spot lights a shared pool of 48 pages in 12 depth layers, each half the width and height of a full shadow map. When demand exceeds the available pages, some shadows use coarser detail. With the setting off, the renderer has 12 full-size local shadow maps. To try virtual shadows for one launch, pass `-set render.pipeline/virtual_shadows=true`.
+
+GPU pipeline settings take effect at player launch and leave the Studio viewport unchanged. To try 512 lights with GPU clustering for one launch, pass `-set render.pipeline/local_lights=512 -set render.pipeline/gpu_clusters=true`. Set `local_lights` to 0 to use the renderer default.
 
 | Ray tracing and streaming | Default | Effect |
 | --- | --- | --- |

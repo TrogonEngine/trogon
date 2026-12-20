@@ -141,6 +141,39 @@ func TestGPUClustersPlayerLaunch(t *testing.T) {
 	}
 }
 
+func TestVirtualShadowsPlayerLaunch(t *testing.T) {
+	const key = "render.pipeline/virtual_shadows"
+	s := project.DefaultSettings()
+	var flags launch.PlayerFlags
+	check := func(target string, want bool, source string) {
+		t.Helper()
+		cfg, report, err := flags.Resolve(s, target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		field := report.Fields[key]
+		if cfg.VirtualShadows != want || field.Value != want || field.Source != source || !field.Enabled {
+			t.Fatalf("%s: virtual shadows=%v report=%+v, want %v from %s", target, cfg.VirtualShadows, field, want, source)
+		}
+	}
+	check("linux", false, "Default")
+	s.Modules = module.Values{"render.pipeline": json.RawMessage(`{"virtual_shadows":true}`)}
+	s.Platforms = map[string]module.Values{"linux": {"render.pipeline": json.RawMessage(`{"virtual_shadows":false}`)}}
+	check("windows", true, "Project")
+	check("linux", false, "linux")
+	if err := flags.Overrides.Set(key + "=true"); err != nil {
+		t.Fatal(err)
+	}
+	if err := flags.Overrides.Set(key + "=1"); err == nil {
+		t.Fatal("accepted a non-boolean virtual shadows override")
+	}
+	check("linux", true, "Launch")
+	s.Modules["render.pipeline"] = json.RawMessage(`{"virtual_shadows":"on"}`)
+	if _, _, err := launch.Config(s); err == nil {
+		t.Fatal("accepted a non-boolean virtual shadows setting")
+	}
+}
+
 func TestBadRendererSettings(t *testing.T) {
 	s := project.DefaultSettings()
 	for _, raw := range []string{`{"ceiling_mib":-1}`, `{"frames":"3"}`, `{"frames":null}`, `{"frames":1.5}`, `{"bucket_px":99999}`, `[]`} {

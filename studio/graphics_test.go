@@ -143,10 +143,14 @@ func TestLocalLightSettingsForPlayer(t *testing.T) {
 	click("project")
 	click("settings/settings")
 	click("project/modules")
-	click("project/choose/GPU pipeline")
+	click("project/choose/GPU pipeline · 1")
 	click("project/module/render.pipeline/local_lights/choose")
 	click("project/choose/1024")
 	click("project/module/render.pipeline/gpu_clusters/choose")
+	click("project/choose/On")
+	click("project/modules")
+	click("project/choose/GPU pipeline · 2")
+	click("project/module/render.pipeline/virtual_shadows/choose")
 	click("project/choose/On")
 	click("project/apply")
 	f, err := project.ReadSettings(e.root)
@@ -154,7 +158,7 @@ func TestLocalLightSettingsForPlayer(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, cfg, err := launch.Config(f.Values)
-	if err != nil || cfg.LocalLights != 1024 || !cfg.GPUClusters {
-		t.Fatal(cfg.LocalLights, cfg.GPUClusters, err)
+	if err != nil || cfg.LocalLights != 1024 || !cfg.GPUClusters || !cfg.VirtualShadows {
+		t.Fatal(cfg.LocalLights, cfg.GPUClusters, cfg.VirtualShadows, err)
 	}
 }
