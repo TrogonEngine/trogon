@@ -80,17 +80,27 @@ Characters assembles people and samples their faces, and the renderer blends mor
 
 **So far.** The exit test is `cmd/internal/crowd`, which runs without a window in `go test`. `go run ./cmd/window -crowd` shows it, with sound, and with `-ci` it prints the state hash to compare. A hundred people of eight looks walk between places on the roads of the M8 world, and after ten seconds one stops, turns to the camera and says a line. Bodies, faces, steps and the voice are made in Go when it starts. The sound follows the simulation and bends its speed by up to 3% to stay with it: in uneven frames the lips are 20 ms from it.
 
-**Frame times with the updated trees.** On 2026-12-16, the offscreen test ran at 1920 × 1080 on an RTX 3070 Ti (Vulkan driver 620.85.02, Linux amd64, Core i7-12700). Each frame advanced one tick. The table shows the median of three 250-frame runs at default detail. GPU heap usage was 380 MiB in both shots.
+**Crowd detail.** The window and offscreen demos allow one full rig per walker. Below 12 projected pixels per metre, identical poses of the same rig can share a palette. Distant walkers update their pose at least every six ticks. Small joints inherit their parent’s movement. The renderer selects a triangle count by projected error. The full-detail comparison removes the character mesh LODs, samples every tick and moves every joint independently. Terrain stays adaptive in both runs.
 
-| Shot | Mean frame time | 99th percentile | Range of the three 99th percentiles |
-| --- | ---: | ---: | ---: |
-| Crowd walking | 4.94 ms | 7.12 ms | 6.61–10.05 ms |
-| Speaker close-up | 4.74 ms | 6.55 ms | 6.22–6.68 ms |
+**Frame times and memory.** On 2026-12-20, the offscreen test ran at 1920 × 1080 on an RTX 3070 Ti (Vulkan driver 620.85.02, Linux amd64, Core i7-12700). Each frame advanced one tick. The table gives medians of three 250-frame runs per shot and mode. GPU heap usage is the device reading at the end of each run.
 
-Reproduce with seed 42 from the SDK root. The benchmark also runs both shots with full detail at all distances.
+| Shot | Detail | Mean frame time | 99th percentile | GPU heap |
+| --- | --- | ---: | ---: | ---: |
+| Crowd walking | Adaptive | 4.39 ms | 5.86 ms | 380.6 MiB |
+| Crowd walking | Full | 4.86 ms | 6.69 ms | 316.6 MiB |
+| Speaker close-up | Adaptive | 4.70 ms | 6.41 ms | 380.6 MiB |
+| Speaker close-up | Full | 4.30 ms | 6.43 ms | 380.6 MiB |
+
+Walking was faster with adaptive detail. The close-up took longer on average. Multiple geometry levels require extra index storage and split draw batches. All runs ended with 100 palettes and no joint overflows. The walkers had independent poses at those frames.
+
+Reproduce with seed 42 from the SDK root. The last command writes PNGs and compares the centre of the 44 m view against full detail at tick 420. The mean absolute RGB difference in this 480 × 270 crop was 0.169 on a 0–255 scale. The test fails above 1.
 
 ```sh
-GOWORK=off CGO_ENABLED=0 go test -run '^$' -bench '^BenchmarkCrowdFrame$' -benchtime=250x -count=3 ./cmd/internal/crowd
+export GOWORK=off CGO_ENABLED=0 GOMAXPROCS=4 GOD3_GFX_BACKEND=vulkan
+go test -run '^TestCrowdLOD$' -v ./cmd/internal/crowd
+go test -run '^$' -bench '^BenchmarkCrowdFrame$' -benchtime=250x -count=3 ./cmd/internal/crowd
+mkdir -p /tmp/crowd-lod
+TROGON_CROWD_OUT=/tmp/crowd-lod go test -count=1 -v -run '^Test(Pictures|DistancePictures)$' ./cmd/internal/crowd
 ```
 
 During the close-up, walkers leave space between the camera and the speaker. `TestCloseUp` checks the 16:9 foreground on every speaking tick for seeds 1, 7 and 42. Reserving this area changes crowd state hashes once the camera position is chosen.

@@ -33,6 +33,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -53,7 +54,7 @@ const (
 // buffer casts); a package joins the list when it first needs unsafe, in a
 // reviewed change.
 var unsafeAllowlist = map[string]string{
-	modulePath + "/plugins/render": "borrows read-only float32 and uint32 mesh data as bytes for little-endian GPU uploads",
+	modulePath + "/plugins/render": "borrows read-only mesh words and joint matrices as bytes for little-endian GPU uploads",
 	modulePath + "/plugins/window": "wraps texture views and command encoders in gpucontext handles",
 	modulePath + "/editor/studio":  "wraps the viewport texture in a gpucontext handle",
 }
@@ -75,6 +76,22 @@ type archPackage struct {
 	Imports []string // sorted, deduplicated, test files included
 	CgoUses []string // names of files in the package directory that import "C"
 	Inits   []string // names of files in the package directory that declare func init
+	GoFiles []string // production files selected by go list
+}
+
+// Only the Core branch with the packed asset copier needs this entry.
+// Select it by source file so a new unsafe import in the pinned Core
+// still fails, and a stale entry in the workspace still fails.
+func unsafePackages(pkgs []archPackage) map[string]string {
+	const assets = modulePath + "/contracts/assets"
+	for _, p := range pkgs {
+		if p.Path == assets && slices.Contains(p.GoFiles, "bulk.go") {
+			allowed := maps.Clone(unsafeAllowlist)
+			allowed[assets] = "copies packed numeric asset blocks through temporary byte views on little-endian hosts"
+			return allowed
+		}
+	}
+	return unsafeAllowlist
 }
 
 func TestArchitecture(t *testing.T) {
@@ -112,7 +129,7 @@ func checkFenceLists(pkgs []archPackage) []string {
 		i := slices.IndexFunc(pkgs, func(p archPackage) bool { return p.Path == path })
 		return i >= 0 && slices.ContainsFunc(pkgs[i].Imports, match)
 	}
-	for path, why := range unsafeAllowlist {
+	for path, why := range unsafePackages(pkgs) {
 		if why == "" {
 			out = append(out, "unsafeAllowlist: "+path+" has no reason")
 		}
@@ -195,6 +212,8 @@ func TestArchitectureRulesCatchViolations(t *testing.T) {
 		{"cgo anywhere", archPackage{Path: m("cmd/game"), Imports: []string{cgoPseudoPkg}, CgoUses: []string{"x.go"}},
 			`imports "C"`},
 		{"GPU buffer casts", archPackage{Path: m("plugins/render"), Imports: []string{"unsafe"}}, ""},
+		{"packed asset copies", archPackage{Path: m("contracts/assets"), GoFiles: []string{"bulk.go"}, Imports: []string{"unsafe"}}, ""},
+		{"assets without packed copies", archPackage{Path: m("contracts/assets"), Imports: []string{"unsafe"}}, `imports "unsafe"`},
 		{"unsafe in a render subpackage", archPackage{Path: m("plugins/render/scene2d"), Imports: []string{"unsafe"}},
 			`imports "unsafe"`},
 		{"unsafe in cmd", archPackage{Path: m("cmd/game"), Imports: []string{"unsafe"}},
@@ -244,6 +263,10 @@ func TestFenceListsCatchStaleEntries(t *testing.T) {
 	if v := checkArchitecture(pkgs); len(v) != 0 {
 		t.Fatalf("listed packages: unexpected violations %q", v)
 	}
+	withBulk := append(pkgs, archPackage{Path: modulePath + "/contracts/assets", GoFiles: []string{"bulk.go"}})
+	if v := checkFenceLists(withBulk); len(v) != 1 || !strings.Contains(v[0], `contracts/assets does not import "unsafe"`) {
+		t.Fatalf("expected a stale packed asset copy entry, got %q", v)
+	}
 
 	unsafeAllowlist = map[string]string{modulePath + "/plugins/render": "buffer casts", modulePath + "/core/vec": ""}
 	ffiAllowlist = map[string]string{modulePath + "/core": "x"}
@@ -263,6 +286,7 @@ func TestFenceListsCatchStaleEntries(t *testing.T) {
 // checkArchitecture returns one message per broken rule.
 func checkArchitecture(pkgs []archPackage) []string {
 	var out []string
+	allowedUnsafe := unsafePackages(pkgs)
 	for _, p := range pkgs {
 		rel, ok := strings.CutPrefix(p.Path, modulePath+"/")
 		if !ok {
@@ -288,7 +312,7 @@ func checkArchitecture(pkgs []archPackage) []string {
 				continue
 			}
 			if imp == "unsafe" {
-				if _, ok := unsafeAllowlist[p.Path]; !ok {
+				if _, ok := allowedUnsafe[p.Path]; !ok {
 					out = append(out, p.Path+`: imports "unsafe"; only the packages on unsafeAllowlist may`)
 				}
 				continue
@@ -478,7 +502,7 @@ func loadModulePackages(t *testing.T) []archPackage {
 			t.Fatalf("go list: package %s: %s", lp.ImportPath, lp.Error.Err)
 		}
 
-		p := archPackage{Path: architecturePath(lp.ImportPath), CgoUses: slices.Clone(lp.CgoFiles)}
+		p := archPackage{Path: architecturePath(lp.ImportPath), CgoUses: slices.Clone(lp.CgoFiles), GoFiles: lp.GoFiles}
 		imports := slices.Clone(lp.Imports)
 		addTests := func(paths []string, external bool) {
 			for _, path := range paths {

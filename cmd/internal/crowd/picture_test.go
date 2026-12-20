@@ -16,7 +16,7 @@ import (
 )
 
 // picture writes what the camera sees.
-func (g *game) picture(name string, width, height int) {
+func (g *game) picture(name string, width, height int) *image.RGBA {
 	g.Helper()
 	r := g.app.MustResource[gfx.Renderer]()
 	img := image.NewRGBA(image.Rect(0, 0, width, height))
@@ -31,6 +31,7 @@ func (g *game) picture(name string, width, height int) {
 	if err := png.Encode(f, img); err != nil {
 		g.Fatal(err)
 	}
+	return img
 }
 
 // TestPictures makes pictures for a person to look at.
@@ -39,6 +40,7 @@ func TestPictures(t *testing.T) {
 		t.Skip("set TROGON_CROWD_OUT to a directory for the pictures")
 	}
 	g := start(t, setup{seed: 42, device: wgpu.NewPlugin(wgpu.Config{}), width: 1920, height: 1080})
+	follow := map[uint64]string{120: "followa", 400: "followb", 590: "followc"}
 	said := uint64(0)
 	for g.at.Scene.Act != crowd.ActOver {
 		g.tick()
@@ -46,8 +48,8 @@ func TestPictures(t *testing.T) {
 			time.Sleep(10 * time.Millisecond) // uploads
 		}
 		switch {
-		case g.at.Tick == 120 || g.at.Tick == 400 || g.at.Tick == 590:
-			g.picture("follow"+string(rune('a'+g.at.Tick/200)), 1920, 1080)
+		case follow[g.at.Tick] != "":
+			g.picture(follow[g.at.Tick], 1920, 1080)
 		case g.at.Scene.Act == crowd.ActTurn && g.at.Scene.Since == 29:
 			g.picture("turn", 1920, 1080)
 		case g.at.Scene.Act == crowd.ActSay:
@@ -91,6 +93,7 @@ func TestDistancePictures(t *testing.T) {
 		t.Skip("set TROGON_CROWD_OUT to a directory for the pictures")
 	}
 	const fov = .7
+	var adaptive, full *image.RGBA
 	for _, c := range []struct {
 		name          string
 		detail        float32
@@ -115,7 +118,35 @@ func TestDistancePictures(t *testing.T) {
 				time.Sleep(10 * time.Millisecond)
 			}
 		}
-		g.picture(c.name, int(c.width), int(c.height))
+		img := g.picture(c.name, int(c.width), int(c.height))
+		switch c.name {
+		case "change-after":
+			adaptive = img
+		case "change-after-in-full":
+			full = img
+		}
+	}
+	// Compare the walkers in the central quarter of each dimension at
+	// the same tick and distance. Leave the sky and distant hills out.
+	if adaptive == nil || full == nil || adaptive.Bounds() != full.Bounds() {
+		t.Fatal("missing or mismatched transition captures")
+	}
+	w, h := full.Bounds().Dx(), full.Bounds().Dy()
+	region := image.Rect(3*w/8, 3*h/8, 5*w/8, 5*h/8)
+	var delta int
+	for y := region.Min.Y; y < region.Max.Y; y++ {
+		for x := region.Min.X; x < region.Max.X; x++ {
+			i := full.PixOffset(x, y)
+			for channel := range 3 {
+				d := int(adaptive.Pix[i+channel]) - int(full.Pix[i+channel])
+				delta += max(d, -d)
+			}
+		}
+	}
+	mean := float64(delta) / float64(region.Dx()*region.Dy()*3)
+	t.Logf("44 m central crop mean absolute RGB difference %.3f/255", mean)
+	if mean > 1 {
+		t.Errorf("adaptive detail differs from full by more than one RGB level on average")
 	}
 }
 

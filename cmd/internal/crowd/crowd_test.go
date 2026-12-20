@@ -14,6 +14,7 @@ import (
 	assetsplugin "github.com/trogonengine/assets"
 	"github.com/trogonengine/characters/presence"
 	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/assets"
 	"github.com/trogonengine/core/contracts/gfx"
 	"github.com/trogonengine/core/contracts/world"
 	worldplugin "github.com/trogonengine/core/world"
@@ -53,7 +54,7 @@ type setup struct {
 	workers       int
 	device        core.Plugin
 	width, height uint32
-	detail        float32 // of presence, 0 for the default and -1 for none
+	detail        float32 // 0 for adaptive detail, -1 for full geometry and poses
 	free          bool    // draws from a camera of the test's, see [game.look]
 }
 
@@ -64,7 +65,28 @@ func start(t testing.TB, c setup) *game {
 		t.Fatal(err)
 	}
 	src := assetsplugin.NewMemSource()
-	for _, b := range append(tour.Assets(), people.Assets...) {
+	for _, b := range tour.Assets() {
+		if err := src.Put(b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, b := range people.Assets {
+		// The reference run uses the same world, materials and animation
+		// but always draws the finest character mesh. Leave terrain alone.
+		if c.detail < 0 {
+			kind, _, _, err := assets.PeekHeader(b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if kind == assets.KindMesh {
+				id, m, err := assets.DecodeMesh(b, assets.DefaultLimits())
+				if err != nil {
+					t.Fatal(err)
+				}
+				m.LODs = nil
+				b = assets.EncodeMesh(id, m)
+			}
+		}
 		if err := src.Put(b); err != nil {
 			t.Fatal(err)
 		}
@@ -76,6 +98,9 @@ func start(t testing.TB, c setup) *game {
 	ground.Workers = c.workers
 	if c.detail != 0 {
 		chars.Detail = max(c.detail, 0)
+		if c.detail < 0 {
+			chars.Crowd = presence.CrowdLOD{MaxPoseTicks: 1}
+		}
 	}
 	scene := scenerender.Config{World: crowd.WorldName, Width: c.width, Height: c.height}
 	if c.free {
