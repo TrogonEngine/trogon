@@ -76,6 +76,45 @@ func TestRendererLayers(t *testing.T) {
 	}
 }
 
+func TestLocalLightsPlayerLaunch(t *testing.T) {
+	const key = "render.pipeline/local_lights"
+	s := project.DefaultSettings()
+	var flags launch.PlayerFlags
+	check := func(target string, want int, source string, gpu bool) {
+		t.Helper()
+		cfg, report, err := flags.Resolve(s, target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		field := report.Fields[key]
+		if cfg.LocalLights != want || cfg.GPUClusters != gpu || field.Value != want || field.Source != source || !field.Enabled {
+			t.Fatalf("%s: lights=%d GPU=%v report=%+v, want %d from %s GPU=%v", target, cfg.LocalLights, cfg.GPUClusters, field, want, source, gpu)
+		}
+	}
+	check("windows", 0, "Default", false)
+	s.Modules = module.Values{"render.pipeline": json.RawMessage(`{"local_lights":512}`)}
+	s.Platforms = map[string]module.Values{"linux": {"render.pipeline": json.RawMessage(`{"local_lights":1024,"gpu_clusters":true}`)}}
+	check("windows", 512, "Project", false)
+	check("linux", 1024, "linux", true)
+	if err := flags.Overrides.Set(key + "=256"); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"-1", "300", "2048", "true"} {
+		if err := flags.Overrides.Set(key + "=" + bad); err == nil {
+			t.Fatal("accepted invalid local lights override", bad)
+		}
+	}
+	check("linux", 256, "Launch", true)
+	if err := flags.Overrides.Set(key + "=0"); err != nil {
+		t.Fatal(err)
+	}
+	check("linux", 0, "Launch", true)
+	s.Modules["render.pipeline"] = json.RawMessage(`{"local_lights":768}`)
+	if _, _, err := launch.Config(s); err == nil {
+		t.Fatal("accepted unsupported local light budget")
+	}
+}
+
 func TestGPUClustersPlayerLaunch(t *testing.T) {
 	const key = "render.pipeline/gpu_clusters"
 	s := project.DefaultSettings()

@@ -136,3 +136,25 @@ func TestGlobalIlluminationSettingsApplyToViewportAndPlayer(t *testing.T) {
 	click("project/apply")
 	check(want)
 }
+
+func TestLocalLightSettingsForPlayer(t *testing.T) {
+	e, click := projectPanel(t)
+	e.modules = launch.PlayerPages()
+	click("project")
+	click("settings/settings")
+	click("project/modules")
+	click("project/choose/GPU pipeline")
+	click("project/module/render.pipeline/local_lights/choose")
+	click("project/choose/1024")
+	click("project/module/render.pipeline/gpu_clusters/choose")
+	click("project/choose/On")
+	click("project/apply")
+	f, err := project.ReadSettings(e.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, cfg, err := launch.Config(f.Values)
+	if err != nil || cfg.LocalLights != 1024 || !cfg.GPUClusters {
+		t.Fatal(cfg.LocalLights, cfg.GPUClusters, err)
+	}
+}

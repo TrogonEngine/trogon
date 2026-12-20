@@ -35,7 +35,8 @@ func RendererPages() []module.Page {
 			number("variants", "Shader variants", "Maximum variants per shader.", "", "Renderer default", 16, 32, 64, 128, 256, 512, 1024),
 			toggle("occlusion", "Occlusion culling", "Skip meshlets hidden by other geometry.", true),
 			toggle("prewarm", "Background warmup", "Prepare shaders before first use.", true),
-			toggle("gpu_clusters", "GPU light clustering", "Group 64 or more local lights on Vulkan GPUs. Uses about 182 KiB extra per view.", false),
+			number("local_lights", "Local lights per view", "Limit point and spot lights for both CPU and GPU clustering.", "", "Renderer default (256)", 256, 512, 1024),
+			toggle("gpu_clusters", "GPU light clustering", "Group 64 or more local lights on Vulkan GPUs. Uses 182–242 KiB extra per view.", false),
 		}},
 		{ID: "render.features", Label: "Ray tracing and streaming", ApplyAt: "Viewport and player", Fields: []module.Field{
 			toggle("hardware_ray_queries", "Hardware ray queries", "Use native traversal when available, with compute fallback.", false),
@@ -117,6 +118,7 @@ func resolve(s project.Settings, target string, transient module.Values, report 
 			r.MaxVariants = fields["variants"].Value.(int)
 			r.NoOcclusionCulling = !fields["occlusion"].Value.(bool)
 			r.NoBackgroundPrewarm = !fields["prewarm"].Value.(bool)
+			r.LocalLights = fields["local_lights"].Value.(int)
 			r.GPUClusters = fields["gpu_clusters"].Value.(bool)
 		case "render.features":
 			r.HardwareRayQueries = fields["hardware_ray_queries"].Value.(bool)
