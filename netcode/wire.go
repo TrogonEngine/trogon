@@ -11,6 +11,11 @@ import (
 // IP and UDP headers and a tunnel. QUIC uses the same number.
 const MTU = 1200
 
+// MaxDatagram is the largest datagram UDP and a Network carry: 1280 bytes of
+// IPv6 less its header and UDP's. Above MTU is room for a relay's header; an
+// Endpoint sends and takes no more than MTU.
+const MaxDatagram = 1232
+
 // The first byte of every datagram. All integers are big-endian.
 //
 //	hello       kind version nonce[8] zeros            64 bytes

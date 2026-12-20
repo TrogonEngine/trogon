@@ -19,7 +19,8 @@
 // touches real time and sockets.
 //
 // A session joins two peers. More players connect each to each. This package
-// does not relay, find addresses or cross NATs.
+// does not relay, find addresses or cross NATs: package traverse does, as a
+// Transport under the Endpoint.
 //
 // # Handshake
 //

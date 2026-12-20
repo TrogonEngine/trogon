@@ -130,7 +130,7 @@ func (a arrival) before(b arrival) bool {
 type simPacket struct {
 	from netip.AddrPort
 	n    int
-	b    [MTU]byte
+	b    [MaxDatagram]byte
 }
 
 // Addr returns the port's address.
@@ -157,8 +157,8 @@ func (p *Port) Send(now time.Duration, to netip.AddrPort, b []byte) error {
 	if dst == nil {
 		return ErrNoRoute
 	}
-	if len(b) > MTU {
-		return fmt.Errorf("netcode: datagram of %d bytes, the limit is %d", len(b), MTU)
+	if len(b) > MaxDatagram {
+		return fmt.Errorf("netcode: datagram of %d bytes, the limit is %d", len(b), MaxDatagram)
 	}
 	link, r := &p.net.link, p.route(to)
 

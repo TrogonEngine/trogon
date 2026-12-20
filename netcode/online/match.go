@@ -19,10 +19,13 @@ var (
 	ErrJoinDenied    = errors.New("online: the host denied this player slot")
 )
 
+// Why the host rejects a guest, in a rejection.
 const (
 	expired uint64 = iota + 1
 	mismatch
 	denied
+	forked
+	other
 )
 
 func (m Match) appendTo(b []byte) []byte {

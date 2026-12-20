@@ -55,6 +55,9 @@ func (p *player) tick(now time.Duration, command []byte) error {
 	return p.app.FrameUpdate(0)
 }
 
+// tableSeed draws the network of a table.
+var tableSeed uint64 = 7
+
 // table is a network and the keys of those who may play.
 type table struct {
 	t         *testing.T
@@ -65,15 +68,22 @@ type table struct {
 	now       time.Duration
 	port      uint16
 	configure func(*player, *online.Config)
+
+	open     bool                    // every endpoint authorizes everyone
+	addrs    []netip.AddrPort        // of every player's endpoint
+	cut      func(from, to int) bool // datagrams that are lost
+	tolerant bool                    // a player whose tick fails drops out
+	failed   []error                 // why, by player
 }
 
 func newTable(t *testing.T, players int, link netcode.Link) *table {
 	t.Helper()
-	net, err := netcode.NewNetwork(7, link)
+	net, err := netcode.NewNetwork(tableSeed, link)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := &table{t: t, net: net, players: make([]*player, players), port: 100}
+	b := &table{t: t, net: net, players: make([]*player, players), port: 100,
+		addrs: make([]netip.AddrPort, players), failed: make([]error, players)}
 	for range players {
 		k := netcode.GenerateKey()
 		b.keys, b.public = append(b.keys, k), append(b.public, k.Public())
@@ -126,11 +136,12 @@ func (b *table) connect(i int, p *player) {
 		port = 1
 	}
 	cfg := netcode.Config{Key: b.keys[i], Protocol: "toy", Timeout: 2 * time.Second}
-	if i == 0 {
+	if i == 0 || b.open {
 		cfg.Authorize = func(netcode.PublicKey) bool { return true }
 	}
+	b.addrs[i] = address(port)
 	var err error
-	if p.end, err = netcode.NewEndpoint(b.net.Port(address(port)), cfg); err != nil {
+	if p.end, err = netcode.NewEndpoint(cutter{b.net.Port(address(port)), b, i}, cfg); err != nil {
 		b.t.Fatal(err)
 	}
 	game := online.Config{Session: p.s, Endpoint: p.end, Keys: b.public, Local: i, Host: address(1)}
@@ -150,7 +161,9 @@ func (b *table) run(d time.Duration) error {
 				continue
 			}
 			cmd := []byte{byte(i), byte(p.s.Tick() / uint64(13+i))}
-			if err := p.tick(b.now, cmd); err != nil {
+			if err := p.tick(b.now, cmd); err != nil && b.tolerant {
+				b.failed[i], b.players[i] = err, nil
+			} else if err != nil {
 				return err
 			}
 		}
@@ -608,4 +621,22 @@ func TestSlotRevokedBeforeReconnect(t *testing.T) {
 	if host.g.Connected(1) {
 		t.Fatal("revoked guest joined")
 	}
+}
+
+// cutter loses what the table's cut says.
+type cutter struct {
+	netcode.Transport
+	b    *table
+	from int
+}
+
+func (c cutter) Send(now time.Duration, to netip.AddrPort, b []byte) error {
+	if c.b.cut != nil {
+		for p, a := range c.b.addrs {
+			if a == to && c.b.cut(c.from, p) {
+				return nil
+			}
+		}
+	}
+	return c.Transport.Send(now, to, b)
 }
