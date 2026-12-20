@@ -28,8 +28,8 @@ func cubePrimitive(doc map[string]any) map[string]any {
 	return at(doc, "meshes", 0)["primitives"].([]any)[0].(map[string]any)
 }
 
-// TestGLTFSupportMatrix checks every row of the support matrix in
-// docs/guides/gltf-support.md that says a feature is dropped, converted
+// TestGLTFSupportMatrix checks every row of the support matrix (package
+// documentation, "glTF support matrix", and GUIDE.md) that says a feature is dropped, converted
 // or ignored with a warning: the bake succeeds and records that warning.
 // The rows that fail are checked too. A failure here means the matrix and
 // the importer disagree: fix whichever is wrong, in the same change.
@@ -42,15 +42,9 @@ func TestGLTFSupportMatrix(t *testing.T) {
 		glb  []byte
 		want string
 	}{
-		{"TEXCOORD_1", cubeWith(t, func(d map[string]any) {
-			cubePrimitive(d)["attributes"].(map[string]any)["TEXCOORD_1"] = 2
-		}), `mesh "Cube": TEXCOORD_1 not baked`},
-		{"COLOR_0", cubeWith(t, func(d map[string]any) {
-			cubePrimitive(d)["attributes"].(map[string]any)["COLOR_0"] = 1
-		}), `mesh "Cube": COLOR_0 not baked`},
-		{"Texture on TEXCOORD_1", cubeWith(t, func(d map[string]any) {
-			at(d, "materials", 0)["pbrMetallicRoughness"].(map[string]any)["baseColorTexture"].(map[string]any)["texCoord"] = 1
-		}), "uses TEXCOORD_1; baked meshes carry TEXCOORD_0 only"},
+		{"Texture on TEXCOORD_2", cubeWith(t, func(d map[string]any) {
+			at(d, "materials", 0)["pbrMetallicRoughness"].(map[string]any)["baseColorTexture"].(map[string]any)["texCoord"] = 2
+		}), "uses TEXCOORD_2; baked meshes carry TEXCOORD_0 and TEXCOORD_1 only"},
 		{"Morph targets", cubeWith(t, func(d map[string]any) {
 			cubePrimitive(d)["targets"] = []any{map[string]any{"POSITION": 1}}
 		}), `mesh "Cube": extras.targetNames names 0 of 1 morph targets; the others are target/<i>`},
@@ -72,16 +66,35 @@ func TestGLTFSupportMatrix(t *testing.T) {
 		{"Line strips", quad(t, 3, nil), "LINE_STRIP primitives not baked"},
 		{"Points", quad(t, 0, nil), "POINTS primitives not baked"},
 		{"Material extension", cubeWith(t, func(d map[string]any) {
-			at(d, "materials", 0)["extensions"] = map[string]any{"KHR_materials_clearcoat": map[string]any{"clearcoatFactor": 1}}
-		}), `material "Checker": extension KHR_materials_clearcoat ignored`},
+			at(d, "materials", 0)["extensions"] = map[string]any{"KHR_materials_sheen": map[string]any{"sheenColorFactor": []float64{1, 1, 1}}}
+		}), `material "Checker": extension KHR_materials_sheen ignored`},
+		{"Clearcoat roughness", cubeWith(t, func(d map[string]any) {
+			at(d, "materials", 0)["extensions"] = map[string]any{"KHR_materials_clearcoat": map[string]any{"clearcoatFactor": 1, "clearcoatRoughnessFactor": 0.5}}
+		}), `material "Checker": KHR_materials_clearcoat baked as a smooth coat of strength 1; its roughness and textures are ignored`},
+		{"Partial transmission", cubeWith(t, func(d map[string]any) {
+			at(d, "materials", 0)["extensions"] = map[string]any{"KHR_materials_transmission": map[string]any{"transmissionFactor": 0.5}}
+		}), `material "Checker": KHR_materials_transmission factor 0.5 baked as full transmission`},
+		{"Specular IOR", cubeWith(t, func(d map[string]any) {
+			at(d, "materials", 0)["extensions"] = map[string]any{"KHR_materials_ior": map[string]any{"ior": 1.4}}
+		}), `material "Checker": extension KHR_materials_ior ignored`},
 		{"Texture extension", cubeWith(t, func(d map[string]any) {
 			at(d, "materials", 0)["pbrMetallicRoughness"].(map[string]any)["baseColorTexture"].(map[string]any)["extensions"] =
+				map[string]any{"EXT_texture_webp": map[string]any{"source": 0}}
+		}), `material "Checker" base_color: extension EXT_texture_webp ignored`},
+		{"Conflicting texture transforms", cubeWith(t, func(d map[string]any) {
+			m := at(d, "materials", 0)
+			m["pbrMetallicRoughness"].(map[string]any)["baseColorTexture"].(map[string]any)["extensions"] =
 				map[string]any{"KHR_texture_transform": map[string]any{"scale": []float64{2, 2}}}
-		}), `material "Checker" base_color: extension KHR_texture_transform ignored`},
+			m["emissiveTexture"] = map[string]any{"index": 0}
+		}), `material "Checker" emissive: its KHR_texture_transform differs from that of base_color on TEXCOORD_0; the UVs take the base_color one`},
+		{"Lights", cubeWith(t, func(d map[string]any) {
+			d["extensionsUsed"] = []string{"KHR_lights_punctual"}
+			d["extensions"] = map[string]any{"KHR_lights_punctual": map[string]any{"lights": []any{map[string]any{"type": "point"}}}}
+		}), "extension KHR_lights_punctual is not supported; ignored"},
 	}
 	// Optional extensions the importer does not support are ignored with
 	// a warning.
-	for _, ext := range []string{"KHR_texture_transform", "KHR_draco_mesh_compression", "KHR_mesh_quantization", "KHR_texture_basisu", "EXT_texture_webp", "EXT_meshopt_compression"} {
+	for _, ext := range []string{"KHR_draco_mesh_compression", "KHR_texture_basisu", "EXT_texture_webp", "EXT_meshopt_compression"} {
 		warns = append(warns, struct {
 			row  string
 			glb  []byte
@@ -133,7 +146,7 @@ func TestGLTFSupportMatrix(t *testing.T) {
 		})
 	}
 	// Required extensions it does not support fail the bake.
-	for _, ext := range []string{"KHR_texture_transform", "KHR_draco_mesh_compression", "KHR_mesh_quantization", "KHR_texture_basisu", "EXT_texture_webp"} {
+	for _, ext := range []string{"KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_texture_basisu", "EXT_texture_webp"} {
 		t.Run("required "+ext, func(t *testing.T) {
 			glb := cubeWith(t, func(d map[string]any) {
 				d["extensionsUsed"] = []string{ext}
@@ -144,18 +157,35 @@ func TestGLTFSupportMatrix(t *testing.T) {
 			}
 		})
 	}
-	t.Run("required KHR_materials_emissive_strength", func(t *testing.T) {
-		glb := cubeWith(t, func(d map[string]any) {
-			const ext = "KHR_materials_emissive_strength"
-			d["extensionsUsed"] = []string{ext}
-			d["extensionsRequired"] = []string{ext}
-			at(d, "materials", 0)["extensions"] = map[string]any{ext: map[string]any{"emissiveStrength": 4}}
-		})
-		in, err := importBytes(t, "m.glb", glb, nil)
-		if err != nil || len(in.Warnings()) != 0 {
-			t.Errorf("err %v, warnings %q", err, in.Warnings())
+	// Compressed data names what to export instead.
+	for ext, want := range map[string]string{"KHR_draco_mesh_compression": "no Draco decoder", "EXT_meshopt_compression": "no meshopt decoder", "KHR_texture_basisu": "no Basis Universal decoder"} {
+		glb := cubeWith(t, func(d map[string]any) { d["extensionsUsed"], d["extensionsRequired"] = []string{ext}, []string{ext} })
+		if _, err := importBytes(t, "m.glb", glb, nil); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("required %s: err = %v, want %q", ext, err, want)
 		}
-	})
+	}
+	// Required extensions it supports bake without a warning.
+	for ext, material := range map[string]map[string]any{
+		"KHR_materials_emissive_strength": {"emissiveStrength": 4},
+		"KHR_materials_clearcoat":         {"clearcoatFactor": 0.5},
+		"KHR_materials_transmission":      {"transmissionFactor": 1},
+		"KHR_mesh_quantization":           nil,
+		"KHR_texture_transform":           nil,
+	} {
+		t.Run("required "+ext, func(t *testing.T) {
+			glb := cubeWith(t, func(d map[string]any) {
+				d["extensionsUsed"] = []string{ext}
+				d["extensionsRequired"] = []string{ext}
+				if material != nil {
+					at(d, "materials", 0)["extensions"] = map[string]any{ext: material}
+				}
+			})
+			in, err := importBytes(t, "m.glb", glb, nil)
+			if err != nil || len(in.Warnings()) != 0 {
+				t.Errorf("err %v, warnings %q", err, in.Warnings())
+			}
+		})
+	}
 	// An image whose edges are not multiples of four is stored
 	// uncompressed, and warns; an image that is not PNG or JPEG fails.
 	dataImage := func(png []byte) []byte {

@@ -158,6 +158,26 @@ programs to run, so use only one you trust:
 
 From Go, package [`link`](link/link.go) does the same.
 
+## glTF support
+
+Meshes keep a second UV set (`TEXCOORD_1`) and vertex colours (`COLOR_0`), and
+textures remember which UV set they use. The renderer draws only the first UV
+set and no vertex colours yet. A vertex keeps its four largest skin
+influences: extra `JOINTS_1`/`WEIGHTS_1` sets are read, and the import warns
+when it drops a non-zero weight.
+
+| Extension | What the import does |
+| --- | --- |
+| `KHR_mesh_quantization` | Reads integer and normalised attributes as floats |
+| `KHR_texture_transform` | Applies the offset, rotation and scale to the mesh's UVs. Within one UV set of a material the first texture decides; others that differ warn |
+| `KHR_materials_emissive_strength` | Multiplies the emissive colour |
+| `KHR_materials_clearcoat` | Sets the clearcoat strength; coat roughness and textures are dropped with a warning |
+| `KHR_materials_transmission`, `KHR_materials_ior` | Make the material blended glass with that index of refraction (1.5 by default). Partial transmission bakes as full, with a warning |
+| `KHR_draco_mesh_compression`, `EXT_meshopt_compression`, `KHR_texture_basisu` | Fail when required: export uncompressed meshes and PNG or JPEG images |
+
+Cameras, `KHR_lights_punctual` lights and other `KHR_materials_*` extensions
+are dropped with a warning; the model format has no place for them yet.
+
 ## Morph targets
 
 The glTF importer keeps morph targets (blend shapes) with their names
