@@ -13,9 +13,12 @@ import (
 )
 
 type graphicsState struct {
+	scene    render.SceneOptions
 	features [3]bool
 	gi       render.GIConfig
 }
+
+func (s *graphicsState) SetSceneOptions(o render.SceneOptions) error { s.scene = o; return nil }
 
 func (s *graphicsState) SetDynamicGI(cfg render.GIConfig) error {
 	s.gi = cfg
@@ -140,6 +143,8 @@ func TestGlobalIlluminationSettingsApplyToViewportAndPlayer(t *testing.T) {
 func TestLocalLightSettingsForPlayer(t *testing.T) {
 	e, click := projectPanel(t)
 	e.modules = launch.PlayerPages()
+	var live graphicsState
+	e.graphics = &live
 	click("project")
 	click("settings/settings")
 	click("project/modules")
@@ -159,7 +164,10 @@ func TestLocalLightSettingsForPlayer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, cfg, err := launch.Config(f.Values)
+	win, cfg, err := launch.Config(f.Values)
+	if live.scene != cfg.SceneOptions() || !win.RedrawOnChange || !cfg.AdaptiveInstances {
+		t.Fatalf("viewport=%+v player=%+v on demand=%t", live.scene, cfg.SceneOptions(), win.RedrawOnChange)
+	}
 	if err != nil || cfg.LocalLights != 1024 || !cfg.GPUClusters || !cfg.VirtualShadows || !cfg.GPUInstances || !cfg.GPUShadowCulling || !cfg.GPUShadowInvalidation || !cfg.RedrawOnChange {
 		t.Fatal(cfg.LocalLights, cfg.GPUClusters, cfg.VirtualShadows, err)
 	}

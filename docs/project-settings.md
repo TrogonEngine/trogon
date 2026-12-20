@@ -76,14 +76,15 @@ Choose **Inherit** or click the undo arrow to remove an override. The row shows 
 | Virtual shadows (`virtual_shadows`) | Off by default | Shares shadow pages among point and spot lights. Sun shadows stay unchanged. |
 | GPU instance culling (`gpu_instances`) | Off by default | Keeps large opaque batches on the GPU and draws visible instances with indirect commands. |
 | GPU shadow culling (`gpu_shadow_culling`) | Off by default | Filters batches of at least 256 casters per shadow map on supported devices. |
-| GPU shadow updates (`gpu_shadow_invalidation`) | Off by default | Also enables GPU shadow culling. With virtual shadows, Vulkan can skip individual pages for a single view when every caster batch supports GPU culling. |
-| Reuse static views (`redraw_on_change`) | Off by default | Reuses settled offscreen output when extraction keeps the same packet. Windows keep presenting. |
+| GPU shadow updates (`gpu_shadow_invalidation`) | Off by default | Also enables GPU shadow culling. Vulkan checks stable sun cascades, local maps and virtual pages for a single view. Small and large caster batches can share the GPU path. |
+| Reuse static views (`redraw_on_change`) | Off by default | Keeps simulation running and requests a new window image only for a visual change, pending rendering work or a host redraw. |
+| Adaptive instance culling (`adaptive_instances`) | On by default | Samples visibility on Vulkan in scenes of at least 1,024 objects. Dense views can bypass GPU compaction. GPU instance culling forces supported GPU paths. |
 
 On **GPU pipeline · 1**, raising **Local lights per view** from 256 to 1,024 increases each view’s light masks from 108 KiB to 432 KiB and its light records from 16 KiB to 64 KiB. **GPU light clustering** adds 182 KiB per view at 256 lights or 242 KiB at 1,024.
 
 Open **GPU pipeline · 2** for the instance, shadow and offscreen reuse settings. At normal quality, enabling this setting gives point and spot lights a shared pool of 48 pages in 12 depth layers, each half the width and height of a full shadow map. When demand exceeds the available pages, some shadows use coarser detail. With the setting off, the renderer has 12 full-size local shadow maps. To try virtual shadows for one launch, pass `-set render.pipeline/virtual_shadows=true`.
 
-GPU pipeline settings take effect at player launch and leave the Studio viewport unchanged. To try 512 lights with GPU clustering for one launch, pass `-set render.pipeline/local_lights=512 -set render.pipeline/gpu_clusters=true`. Set `local_lights` to 0 to use the renderer default.
+Applying scene reuse, instance culling, GPU light clustering and shadow controls updates the Studio viewport and future player launches. The viewport uses the current platform. Allocation limits, warmup and light budgets take effect at player launch. To try 512 lights with GPU clustering for one launch, pass `-set render.pipeline/local_lights=512 -set render.pipeline/gpu_clusters=true`. Set `local_lights` to 0 to use the renderer default.
 
 | Ray tracing and streaming | Default | Effect |
 | --- | --- | --- |

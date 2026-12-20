@@ -238,7 +238,7 @@ func (e *studio) windowConfig(log *slog.Logger) window.Config {
 		Title: e.windowTitle(), Width: opts.WindowWidth, Height: opts.WindowHeight, Logger: log, TextInput: true,
 		OnCloseRequest: e.deferClose,
 		NoVSync:        !opts.VSync, LowPower: opts.LowPower, MaxFPS: opts.MaxFPS,
-		NeedsDraw: e.needsDraw,
+		NeedsDraw: e.needsDraw, RedrawOnChange: true,
 	}
 }
 

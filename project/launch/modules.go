@@ -30,7 +30,7 @@ func RendererPages() []module.Page {
 			number("frames", "Frames in flight", "Limit frames queued on the GPU.", "", "Renderer default", 1, 2, 3, 4),
 			number("bucket_px", "Target size step", "Round render targets up to this step.", "px", "Renderer default", 1, 16, 32, 64, 128, 256),
 		}},
-		{ID: "render.pipeline", Label: "GPU pipeline", ApplyAt: "Player launch", Fields: []module.Field{
+		{ID: "render.pipeline", Label: "GPU pipeline", ApplyAt: "Scene controls in viewport and player", Fields: []module.Field{
 			number("probe_px", "Probe resolution", "Size of each reflection cube face.", "px", "Renderer default", 16, 32, 64, 128, 256),
 			number("variants", "Shader variants", "Maximum variants per shader.", "", "Renderer default", 16, 32, 64, 128, 256, 512, 1024),
 			toggle("occlusion", "Occlusion culling", "Skip meshlets hidden by other geometry.", true),
@@ -40,8 +40,9 @@ func RendererPages() []module.Page {
 			toggle("virtual_shadows", "Virtual shadows", "Share shadow pages among point and spot lights. Detail can decrease when many lights cast shadows.", false),
 			toggle("gpu_instances", "GPU instance culling", "Keep large opaque batches on the GPU and draw only visible instances.", false),
 			toggle("gpu_shadow_culling", "GPU shadow culling", "Filter large batches of shadow casters on the GPU.", false),
-			toggle("gpu_shadow_invalidation", "GPU shadow updates", "With virtual shadows, use Vulkan to select pages to redraw. Enables GPU shadow culling.", false),
-			toggle("redraw_on_change", "Reuse static views", "Skip settled offscreen views while the same scene packet is published. Windows still present.", false),
+			toggle("gpu_shadow_invalidation", "GPU shadow updates", "Select changed sun and local shadow maps or pages on Vulkan. Enables GPU shadow culling.", false),
+			toggle("redraw_on_change", "Reuse static views", "Skip unchanged frames after lighting and temporal effects settle.", false),
+			toggle("adaptive_instances", "Adaptive instance culling", "Choose GPU visibility for large batches when many objects are offscreen. GPU instance culling forces it on.", true),
 		}},
 		{ID: "render.features", Label: "Ray tracing and streaming", ApplyAt: "Viewport and player", Fields: []module.Field{
 			toggle("hardware_ray_queries", "Hardware ray queries", "Use native traversal when available, with compute fallback.", false),
@@ -130,6 +131,8 @@ func resolve(s project.Settings, target string, transient module.Values, report 
 			r.GPUShadowInvalidation = fields["gpu_shadow_invalidation"].Value.(bool)
 			r.GPUShadowCulling = fields["gpu_shadow_culling"].Value.(bool) || r.GPUShadowInvalidation
 			r.RedrawOnChange = fields["redraw_on_change"].Value.(bool)
+			w.RedrawOnChange = r.RedrawOnChange
+			r.AdaptiveInstances = fields["adaptive_instances"].Value.(bool)
 		case "render.features":
 			r.HardwareRayQueries = fields["hardware_ray_queries"].Value.(bool)
 			if r.HardwareRayQueries {
