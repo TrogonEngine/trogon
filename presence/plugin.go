@@ -18,9 +18,13 @@
 //     with a renderer.
 //
 // Joints are entities with a world.transform relative to their parent joint,
-// at rest until something moves them. Animation or gameplay does that
-// between SystemPerform and world.propagate, finding them with [Cast.Joints]
-// or [JointID], and adds the gaze (Character.Eyes and Head) as it likes.
+// at rest. A rig with clips ([Rig.Motion]) plays them through package anim:
+// its gait by Character.Speed, idle when standing, and Character.Motion over
+// it. That is [SystemAnimate], which writes where the joints are in the world
+// after world.propagate. Without clips, or with Config.Still, animation or
+// gameplay moves the joints instead, between SystemPerform and
+// world.propagate, finding them with [Cast.Joints] or [JointID]. Either adds
+// the gaze (Character.Eyes and Head) as it likes.
 //
 // Parts and joints are part of the simulation state. Their IDs follow from
 // the character's and their names. Another preset replaces only what
@@ -42,10 +46,12 @@ import (
 // ID is the plugin's ID.
 const ID = "characters.presence"
 
-// The plugin's systems. A system in FixedUpdate that writes a
-// characters.character or gfx.morph_weights, or queues commands, runs before
-// or after SystemPerform; one in PostUpdate that writes *gfx.Packets, before
-// or after SystemDraw, see [Config.DrawAfter].
+// The plugin's systems, and SystemAnimate. A system in FixedUpdate that
+// writes a characters.character or gfx.morph_weights, or queues commands,
+// runs before or after SystemPerform, and one after world.propagate that
+// writes a characters.character, world.transform or world.global_transform
+// before or after SystemAnimate; one in PostUpdate that writes
+// *gfx.Packets, before or after SystemDraw, see [Config.DrawAfter].
 const (
 	SystemPerform = "characters.perform"
 	SystemDraw    = "characters.draw"
@@ -81,6 +87,9 @@ type Config struct {
 	// Log receives each refused character and broken skin once; nil is
 	// slog.Default().
 	Log *slog.Logger
+	// Still leaves the joints of every character at rest, also those of
+	// rigs with clips, for an animator of the game's own.
+	Still bool
 }
 
 // DefaultConfig has an empty catalog and draws after scenerender.
@@ -93,6 +102,7 @@ type Plugin struct {
 	cfg  Config
 	cat  *catalog
 	tick performer
+	pose animator
 	draw drawer
 }
 
@@ -103,6 +113,7 @@ func New(cfg Config) *Plugin {
 	}
 	p := &Plugin{cfg: cfg}
 	p.tick.init(p)
+	p.pose.init(p)
 	p.draw.init(p)
 	return p
 }
@@ -145,6 +156,18 @@ func (p *Plugin) Build(app *core.App) error {
 		WritesRes: core.Types(core.T[*world.CommandBuffer]()),
 	}}); err != nil {
 		return err
+	}
+	if p.cat.moves && !p.cfg.Still {
+		// It writes no world state.
+		if err := systems.AddSystem(core.FixedUpdate, world.System{Derived: true, Run: p.pose.run, Decl: core.System{
+			Name:   SystemAnimate,
+			After:  []string{"world.propagate", SystemPerform},
+			Before: []string{"world.flush"},
+			Reads:  core.Types(core.T[Character](), core.T[world.Transform]()),
+			Writes: core.Types(core.T[world.GlobalTransform]()),
+		}}); err != nil {
+			return err
+		}
 	}
 	if !app.HasCapability(gfx.CapRenderer) || len(p.cfg.DrawAfter) == 0 {
 		return nil

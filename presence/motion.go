@@ -1,0 +1,330 @@
+package presence
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"uuid"
+
+	anim "github.com/trogonengine/animation"
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/world"
+)
+
+// SystemAnimate is the FixedUpdate system that puts the joints of every
+// character whose rig has clips into the pose of the tick, after
+// world.propagate. It writes where they are in the world, and where the
+// parts attached to them are, and nothing else: that is not state, and
+// each tick has it anew from the components. It is there only when a rig
+// has Motion and the Config is not Still.
+const SystemAnimate = "characters.animate"
+
+// Gait is a clip that a character plays at a speed.
+type Gait struct {
+	Clip string
+	// Speed, in metres per second, is the one at which the clip plays at
+	// its own pace.
+	Speed float32
+}
+
+// The gait of a rig without one: the clips with these names that it has.
+var defaultGait = []Gait{{"idle", 0}, {"walk", 1.4}, {"run", 3.5}}
+
+// defaultFade is how long a motion fades in and out whose clip has no Fade
+// of its own, in clip ticks.
+const defaultFade = 12
+
+// motion is the clips of a rig, ready to play.
+type motion struct {
+	rig   *anim.Rig
+	gait  []gaitClip // slowest first
+	clips map[core.Text]uint16
+}
+
+type gaitClip struct {
+	clip         uint16
+	speed, ticks float64 // ticks is the clip's length
+}
+
+// newMotion checks the clips of a rig. It is nil for a rig without any.
+func newMotion(in *Rig) (*motion, error) {
+	if in.Motion == nil {
+		if in.Gait != nil {
+			return nil, errors.New("it has a gait and no motion")
+		}
+		return nil, nil
+	}
+	r := in.Motion
+	if err := r.Validate(); err != nil {
+		return nil, fmt.Errorf("motion: %w", err)
+	}
+	if len(r.Joints) != len(in.Joints) {
+		return nil, fmt.Errorf("motion has %d joints and the skeleton %d", len(r.Joints), len(in.Joints))
+	}
+	for i, j := range r.Joints {
+		if j.Parent != in.Joints[i].Parent {
+			return nil, fmt.Errorf("motion joint %d has parent %d, and joint %q %d", i, j.Parent, in.Joints[i].Name, in.Joints[i].Parent)
+		}
+	}
+	m := &motion{rig: r, clips: map[core.Text]uint16{}}
+	for i, c := range r.Clips {
+		name, err := label(c.Name)
+		if err != nil {
+			return nil, fmt.Errorf("motion clip %d %q: %w", i, c.Name, err)
+		}
+		if _, ok := m.clips[name]; !ok {
+			m.clips[name] = uint16(i)
+		}
+	}
+	gait := in.Gait
+	if gait == nil {
+		for _, g := range defaultGait {
+			if _, ok := m.clips[core.MustText(g.Clip)]; ok {
+				gait = append(gait, g)
+			}
+		}
+		if gait == nil {
+			gait = []Gait{{Clip: r.Clips[0].Name}}
+		}
+	}
+	for i, g := range gait {
+		name, err := core.NewText(g.Clip)
+		c, ok := m.clips[name]
+		switch {
+		case err != nil || !ok:
+			return nil, fmt.Errorf("gait %d: motion has no clip %q", i, g.Clip)
+		case !(g.Speed >= 0) || !finite(g.Speed):
+			return nil, fmt.Errorf("gait %d %q: speed %v", i, g.Clip, g.Speed)
+		case i > 0 && !(g.Speed > gait[i-1].Speed):
+			return nil, fmt.Errorf("gait %d %q is not faster than the one before", i, g.Clip)
+		}
+		m.gait = append(m.gait, gaitClip{c, float64(g.Speed), float64(r.Clips[c].Duration)})
+	}
+	return m, nil
+}
+
+// at is where a speed falls in the gait: between clip k and the next, w of
+// the way, and how much faster than its own pace the slowest or fastest
+// clip plays beyond the gait's speeds.
+func (m *motion) at(speed float32) (k int, w, pace float64) {
+	s, g := float64(speed), m.gait
+	if !(s > 0) || !finite(speed) {
+		s = 0
+	}
+	for k+1 < len(g) && s > g[k+1].speed {
+		k++
+	}
+	switch {
+	case s < g[k].speed:
+		return k, 0, s / g[k].speed
+	case k == len(g)-1:
+		if g[k].speed > 0 {
+			return k, 0, s / g[k].speed
+		}
+		return k, 0, 1
+	}
+	return k, (s - g[k].speed) / (g[k+1].speed - g[k].speed), 1
+}
+
+// step is how far one tick takes a clip, in 16.16 clip ticks of 1/60 s.
+func step(rate int) uint64 { return 60 * anim.One / uint64(rate) }
+
+// advance moves the gait and the motion of a character on by a tick.
+func (m *motion) advance(ch *Character, rate int) {
+	k, w, pace := m.at(ch.Speed)
+	cycle := m.gait[k].ticks
+	if w > 0 {
+		cycle += float64(w * (m.gait[k+1].ticks - cycle))
+	}
+	// The part of a turn of the cycle in a tick, in 2⁻³² of one. Whole
+	// turns are left out, so that no speed is too large to convert.
+	turn := float64(60*pace) / float64(float64(rate)*cycle)
+	turn -= math.Floor(turn)
+	ch.Stride = (ch.Stride + uint64(float64(turn*(1<<32)))) % (1 << 32)
+
+	if ch.Moving != ch.Motion {
+		ch.Moving, ch.Moved = ch.Motion, 0
+		return
+	}
+	c, ok := m.clips[ch.Moving]
+	if !ok {
+		ch.Moved = 0
+		return
+	}
+	clip := &m.rig.Clips[c]
+	end := uint64(clip.Duration) * anim.One
+	switch {
+	case clip.Loop:
+		ch.Moved = (ch.Moved%end + step(rate)) % end
+	case ch.Moved < end:
+		ch.Moved = min(ch.Moved+step(rate), end)
+	default:
+		ch.Moved = end
+	}
+}
+
+// done reports whether a character's motion has played to its end, or it
+// has none. One that loops never ends.
+func (m *motion) done(ch *Character) bool {
+	c, ok := m.clips[ch.Motion]
+	if !ok {
+		return true
+	}
+	clip := &m.rig.Clips[c]
+	return ch.Moving == ch.Motion && !clip.Loop && ch.Moved >= uint64(clip.Duration)*anim.One
+}
+
+// err says what is wrong with the motion a character asks for.
+func (m *motion) err(ch *Character) error {
+	if _, ok := m.clips[ch.Motion]; ch.Motion != 0 && !ok {
+		return fmt.Errorf("unknown motion %q", ch.Motion)
+	}
+	return nil
+}
+
+// pose writes the pose of a character to dst, with other as scratch.
+func (m *motion) pose(dst, other anim.Pose, ch *Character) {
+	k, w, _ := m.at(ch.Speed)
+	part := float64(ch.Stride) / (1 << 32)
+	sample := func(p anim.Pose, g gaitClip) {
+		m.rig.SampleClip(p, g.clip, uint64(part*g.ticks*float64(anim.One)))
+	}
+	sample(dst, m.gait[k])
+	if w > 0 {
+		sample(other, m.gait[k+1])
+		dst.Blend(other, float32(w), nil)
+	}
+	c, ok := m.clips[ch.Moving]
+	if !ok || ch.Moving != ch.Motion {
+		return
+	}
+	clip := &m.rig.Clips[c]
+	fade := float64(defaultFade)
+	if clip.Fade > 0 {
+		fade = float64(clip.Fade)
+	}
+	fade *= float64(anim.One)
+	weight := min(1, float64(ch.Moved)/fade)
+	if end := uint64(clip.Duration) * anim.One; !clip.Loop {
+		weight = min(weight, float64(end-min(ch.Moved, end))/fade)
+	}
+	if weight > 0 {
+		m.rig.SampleClip(other, c, ch.Moved)
+		dst.Blend(other, float32(weight), nil)
+	}
+}
+
+// animator is SystemAnimate. What it holds is scratch, so that a tick
+// allocates nothing once the characters are known.
+type animator struct {
+	p     *Plugin
+	pose  anim.Pose
+	other anim.Pose
+	at    []world.GlobalTransform
+	known map[uuid.UUID]*animated
+	epoch uint64
+	tick  uint64
+
+	store    world.Store                                               //god3:borrowed
+	chars    world.View[Character, *Character]                         //god3:borrowed
+	local    world.View[world.Transform, *world.Transform]             //god3:borrowed
+	global   world.View[world.GlobalTransform, *world.GlobalTransform] //god3:borrowed
+	withChar []core.ComponentID
+	visit    func(world.Entity) bool
+}
+
+// animated remembers the pieces of a character, which is only faster than
+// to ask.
+type animated struct {
+	pre          *preset
+	joints, part []world.Entity
+	seen         uint64
+}
+
+func (a *animator) init(p *Plugin) {
+	a.p, a.known = p, map[uuid.UUID]*animated{}
+	a.withChar = []core.ComponentID{CharacterComponentID}
+	a.visit = a.animate
+}
+
+func (a *animator) run(ctx *core.SystemCtx, w *core.World, s world.Store) {
+	if w.Epoch() != a.epoch {
+		a.epoch = w.Epoch()
+		clear(a.known)
+	}
+	a.tick++
+	a.store, a.chars = s, world.Read[Character](ctx, s)
+	a.local, a.global = world.Read[world.Transform](ctx, s), world.Write[world.GlobalTransform](ctx, s)
+	s.Each(a.withChar, a.visit)
+	if len(a.known) > 64 {
+		for id, k := range a.known {
+			if k.seen != a.tick {
+				delete(a.known, id)
+			}
+		}
+	}
+	a.store, a.chars = nil, world.View[Character, *Character]{}
+	a.local, a.global = world.View[world.Transform, *world.Transform]{}, world.View[world.GlobalTransform, *world.GlobalTransform]{}
+}
+
+// animate poses one character.
+func (a *animator) animate(e world.Entity) bool {
+	ch := a.chars.Get(e)
+	pre, _ := a.p.cat.preset(ch.Preset)
+	if pre == nil || pre.rig.motion == nil {
+		return true
+	}
+	place := a.global.Get(e)
+	if place == nil {
+		return true
+	}
+	n := len(pre.rig.joints)
+	if len(a.pose) < n {
+		a.pose, a.other, a.at = make(anim.Pose, n), make(anim.Pose, n), make([]world.GlobalTransform, n)
+	}
+	pose, at := a.pose[:n], a.at[:n]
+	pre.rig.motion.pose(pose, a.other[:n], ch)
+
+	id := a.store.ID(e)
+	k := a.known[id]
+	if k == nil || k.pre != pre {
+		k = &animated{pre: pre, joints: make([]world.Entity, n), part: make([]world.Entity, len(pre.parts))}
+		a.known[id] = k
+	}
+	k.seen = a.tick
+	for i := range pre.rig.joints {
+		j := &pre.rig.joints[i]
+		up := *place
+		if j.parent >= 0 {
+			up = at[j.parent]
+		}
+		l := &pose[i]
+		at[i] = world.Compose(up, world.Transform{Position: l.Position, Rotation: l.Rotation, Scale: l.Scale})
+		if g := a.find(&k.joints[i], pieceID(JointPiece, id, j.seed)); g != nil {
+			*g = at[i]
+		}
+	}
+	for i := range pre.parts {
+		m := &pre.parts[i]
+		if m.attach < 0 {
+			continue
+		}
+		g := a.find(&k.part[i], pieceID(PartPiece, id, m.seed))
+		if l := a.local.Get(k.part[i]); g != nil && l != nil {
+			*g = world.Compose(at[m.attach], *l)
+		}
+	}
+	return true
+}
+
+// find returns where a piece is in the world, to write, nil for a piece
+// that is gone. It looks the piece up again when its handle is stale.
+func (a *animator) find(e *world.Entity, id uuid.UUID) *world.GlobalTransform {
+	if !a.store.Alive(*e) || a.store.ID(*e) != id {
+		var ok bool
+		if *e, ok = a.store.Lookup(id); !ok {
+			return nil
+		}
+	}
+	return a.global.Get(*e)
+}

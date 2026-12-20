@@ -13,6 +13,7 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
+	anim "github.com/trogonengine/animation"
 	"github.com/trogonengine/characters"
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/gfx"
@@ -26,6 +27,16 @@ type Rig struct {
 	// from a model. Without any, all parts are rigid and follow the
 	// character.
 	Joints []Joint
+	// Motion has the clips that the joints play, its joint i being
+	// Joints[i]: [Motion] reads them from a model. Without it, or with a
+	// Still Config, the joints stay at rest for something else to move.
+	Motion *anim.Rig
+	// Gait names clips of Motion by speed, the slowest first. A character
+	// plays the two around its Speed blended, in step, and the slowest or
+	// fastest at a pace in proportion beyond them. Nil takes the clips named
+	// idle, walk and run that Motion has, at 0, 1.4 and 3.5 m/s, or else
+	// its first clip, standing.
+	Gait []Gait
 }
 
 // Joint is a joint of a skeleton, or a node above one.
@@ -61,6 +72,7 @@ type Preset struct {
 
 // catalog is a Config made ready. Only performances is added to.
 type catalog struct {
+	moves        bool // a rig has clips
 	presets      map[core.Text]*preset
 	parts        map[core.Text]*part
 	scripts      map[core.Text]characters.Script
@@ -71,6 +83,7 @@ type rig struct {
 	id     string
 	slots  characters.Rig
 	joints []joint
+	motion *motion // nil without clips
 }
 
 type joint struct {
@@ -160,6 +173,7 @@ func newCatalog(cfg *Config) (*catalog, error) {
 			continue
 		}
 		rigs[r.id] = r
+		c.moves = c.moves || r.motion != nil
 	}
 	var list []characters.Part
 	for i := range cfg.Parts {
@@ -232,6 +246,10 @@ func newRig(in *Rig) (*rig, error) {
 			return nil, fmt.Errorf("joint %d %q: %w", i, j.Name, err)
 		}
 		r.joints[i] = joint{name: name, seed: seedOf("joint", in.ID, j.Name), parent: j.Parent, rest: writes(&j.Rest), inverse: j.InverseBind}
+	}
+	var err error
+	if r.motion, err = newMotion(in); err != nil {
+		return nil, err
 	}
 	if len(r.joints) > 0 {
 		for _, s := range in.Slots {

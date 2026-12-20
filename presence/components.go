@@ -10,7 +10,7 @@ import (
 //go:generate go run github.com/trogonengine/core/tools/schemagen
 
 // Character puts a character of the plugin's catalog at an entity with a
-// transform, and plays its face.
+// transform, and plays its face and, if its rig has clips, its body.
 //
 // The runtime fields are all there is to its state. After each tick the
 // morph weights and the gaze are those of Script at Cursor, whatever came
@@ -41,6 +41,20 @@ type Character struct {
 	// While it is right none is placed or removed, so one that gameplay
 	// destroys stays gone.
 	Built uint64 `god3:"id=9,name=built,class=runtime"`
+
+	// Speed is how fast the character goes, which picks the clips of its
+	// rig's gait (see [Rig.Gait]). Gameplay sets it.
+	Speed float32 `god3:"id=10,name=speed,class=authored,min=0,unit=m/s"`
+	// Motion names a clip of the rig to play over the gait, such as a wave.
+	// It fades in, plays once, or again and again if the clip loops, and
+	// fades out. Another name starts at the beginning; empty is the gait.
+	Motion core.Text `god3:"id=11,name=motion,class=authored"`
+	// Stride is how far the gait is through its cycle, in 2⁻³² of one.
+	Stride uint64 `god3:"id=12,name=stride,class=runtime"`
+	// Moved is how far the motion has played, in 16.16 clip ticks of 1/60
+	// s, and Moving the motion that it is of.
+	Moved  uint64    `god3:"id=13,name=moved,class=runtime"`
+	Moving core.Text `god3:"id=14,name=moving,class=runtime"`
 }
 
 // DefaultCharacter is a new Character: nobody, ready to play.
@@ -48,6 +62,10 @@ func DefaultCharacter() Character { return Character{Playing: true} }
 
 // Play starts a script from the beginning, also one that plays already.
 func (c *Character) Play(script core.Text) { c.Script, c.Cursor, c.Current = script, 0, 0 }
+
+// PlayMotion starts a motion from the beginning, also one that plays
+// already.
+func (c *Character) PlayMotion(clip core.Text) { c.Motion, c.Moved, c.Moving = clip, 0, 0 }
 
 // Seek makes the next tick show the script at a cursor, and go on from there
 // if the character is playing. Past the end is the end.

@@ -31,7 +31,7 @@ func RegisterSchemas(r *core.SchemaRegistry) error {
 func (Character) Schema() core.ComponentSchema {
 	return core.ComponentSchema{
 		ID: 110, Name: "characters.character", Version: 1,
-		Doc: "Character puts a character of the plugin's catalog at an entity with a transform, and plays its face.",
+		Doc: "Character puts a character of the plugin's catalog at an entity with a transform, and plays its face and, if its rig has clips, its body.",
 		Fields: []core.FieldSchema{
 			{ID: 1, Name: "preset", Kind: core.KindText, Class: core.Authored, Doc: "Preset names the preset in [Config.Presets]; empty is nobody yet."},
 			{ID: 2, Name: "script", Kind: core.KindText, Class: core.Authored, Doc: "Script names the performance in [Config.Scripts]; empty is the face of"},
@@ -42,6 +42,11 @@ func (Character) Schema() core.ComponentSchema {
 			{ID: 7, Name: "eyes", Kind: core.KindVec2, Class: core.Runtime, Unit: "rad", Doc: "Eyes and Head are the yaw and pitch of the gaze, as in"},
 			{ID: 8, Name: "head", Kind: core.KindVec2, Class: core.Runtime, Unit: "rad"},
 			{ID: 9, Name: "built", Kind: core.KindUint, Class: core.Runtime, Doc: "Built names the set of parts and joints that was placed, or is 0."},
+			{ID: 10, Name: "speed", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m/s", Doc: "Speed is how fast the character goes, which picks the clips of its"},
+			{ID: 11, Name: "motion", Kind: core.KindText, Class: core.Authored, Doc: "Motion names a clip of the rig to play over the gait, such as a wave."},
+			{ID: 12, Name: "stride", Kind: core.KindUint, Class: core.Runtime, Doc: "Stride is how far the gait is through its cycle, in 2⁻³² of one."},
+			{ID: 13, Name: "moved", Kind: core.KindUint, Class: core.Runtime, Doc: "Moved is how far the motion has played, in 16.16 clip ticks of 1/60"},
+			{ID: 14, Name: "moving", Kind: core.KindText, Class: core.Runtime},
 		},
 	}
 }
@@ -68,6 +73,16 @@ func (c *Character) GetField(id core.FieldID) (core.Value, bool) {
 		return core.Vec2Value([2]float32(c.Head)), true
 	case 9:
 		return core.UintValue(c.Built), true
+	case 10:
+		return core.Float32Value(c.Speed), true
+	case 11:
+		return core.TextValue(c.Motion), true
+	case 12:
+		return core.UintValue(c.Stride), true
+	case 13:
+		return core.UintValue(c.Moved), true
+	case 14:
+		return core.TextValue(c.Moving), true
 	}
 	return core.Value{}, false
 }
@@ -130,6 +145,36 @@ func (c *Character) SetField(id core.FieldID, v core.Value) error {
 		}
 		c.Built = v.Uint()
 		return nil
+	case 10:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("characters.character", id, core.KindFloat32, v)
+		}
+		c.Speed = v.Float32()
+		return nil
+	case 11:
+		if v.Kind() != core.KindText {
+			return core.KindMismatch("characters.character", id, core.KindText, v)
+		}
+		c.Motion = v.Text()
+		return nil
+	case 12:
+		if v.Kind() != core.KindUint {
+			return core.KindMismatch("characters.character", id, core.KindUint, v)
+		}
+		c.Stride = v.Uint()
+		return nil
+	case 13:
+		if v.Kind() != core.KindUint {
+			return core.KindMismatch("characters.character", id, core.KindUint, v)
+		}
+		c.Moved = v.Uint()
+		return nil
+	case 14:
+		if v.Kind() != core.KindText {
+			return core.KindMismatch("characters.character", id, core.KindText, v)
+		}
+		c.Moving = v.Text()
+		return nil
 	}
 	return core.UnknownField("characters.character", id)
 }
@@ -148,6 +193,11 @@ func (c *Character) HashState(h *core.StateHasher) {
 	h.Value(core.Vec2Value([2]float32(c.Eyes)))
 	h.Value(core.Vec2Value([2]float32(c.Head)))
 	h.Value(core.UintValue(c.Built))
+	h.Value(core.Float32Value(c.Speed))
+	h.Value(core.TextValue(c.Motion))
+	h.Value(core.UintValue(c.Stride))
+	h.Value(core.UintValue(c.Moved))
+	h.Value(core.TextValue(c.Moving))
 }
 
 // AppendState appends the fields of Character whose class is in classes to dst,
@@ -181,6 +231,21 @@ func (c *Character) AppendState(dst []byte, classes core.ClassMask) []byte {
 	if classes.Has(core.Runtime) {
 		dst = core.AppendField(dst, 9, core.UintValue(c.Built))
 	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 10, core.Float32Value(c.Speed))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 11, core.TextValue(c.Motion))
+	}
+	if classes.Has(core.Runtime) {
+		dst = core.AppendField(dst, 12, core.UintValue(c.Stride))
+	}
+	if classes.Has(core.Runtime) {
+		dst = core.AppendField(dst, 13, core.UintValue(c.Moved))
+	}
+	if classes.Has(core.Runtime) {
+		dst = core.AppendField(dst, 14, core.TextValue(c.Moving))
+	}
 	return dst
 }
 
@@ -194,9 +259,9 @@ func (c *Character) DecodeState(src []byte, classes core.ClassMask) error {
 	for d.Next() {
 		var class core.PersistenceClass
 		switch d.Field() {
-		case 1, 2, 3, 4:
+		case 1, 2, 3, 4, 10, 11:
 			class = core.Authored
-		case 5, 6, 7, 8, 9:
+		case 5, 6, 7, 8, 9, 12, 13, 14:
 			class = core.Runtime
 		default:
 			continue

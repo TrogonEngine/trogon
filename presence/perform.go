@@ -145,6 +145,9 @@ func (t *performer) step(c *Cast, j *job, rate int) *preset {
 		f.Sample(f.at(ch.Cursor, rate), &t.face)
 		ch.Eyes = mgl32.Vec2{float32(t.face.Eyes.Yaw), float32(t.face.Eyes.Pitch)}
 		ch.Head = mgl32.Vec2{float32(t.face.Head.Yaw), float32(t.face.Head.Pitch)}
+		if m := pre.rig.motion; m != nil && !t.p.cfg.Still {
+			m.advance(ch, rate)
+		}
 	}
 	if err != nil {
 		k := refusal{j.id, ch.Preset, ch.Script}

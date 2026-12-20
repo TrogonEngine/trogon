@@ -6,6 +6,7 @@ import (
 	"math"
 
 	"github.com/go-gl/mathgl/mgl32"
+	anim "github.com/trogonengine/animation"
 	"github.com/trogonengine/core/contracts/assets"
 	"github.com/trogonengine/core/contracts/gfx"
 	"github.com/trogonengine/core/contracts/world"
@@ -18,11 +19,17 @@ const bindTolerance = 1e-3
 // Joints reads the skeleton of a model: every node that a skin binds, and
 // the nodes above them. The skins must agree on the joints they share.
 func Joints(m *assets.Model) ([]Joint, error) {
+	out, _, err := readSkeleton(m)
+	return out, err
+}
+
+// readSkeleton returns the joints of a model and the node of each.
+func readSkeleton(m *assets.Model) ([]Joint, []int, error) {
 	if err := m.Validate(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(m.Bindings) == 0 {
-		return nil, fmt.Errorf("model %q has no skin", m.Name)
+		return nil, nil, fmt.Errorf("model %q has no skin", m.Name)
 	}
 	inverse := make(map[int]mgl32.Mat4)
 	keep := make([]bool, len(m.Nodes))
@@ -30,7 +37,7 @@ func Joints(m *assets.Model) ([]Joint, error) {
 		for i, n := range b.Joints {
 			was, ok := inverse[int(n)]
 			if ok && !near(was, b.InverseBind[i]) {
-				return nil, fmt.Errorf("model %q: skins disagree on the bind pose of joint %q", m.Name, m.Nodes[n].Name)
+				return nil, nil, fmt.Errorf("model %q: skins disagree on the bind pose of joint %q", m.Name, m.Nodes[n].Name)
 			}
 			inverse[int(n)] = b.InverseBind[i]
 			for k := int(n); k >= 0 && !keep[k]; k = int(m.Nodes[k].Parent) {
@@ -39,6 +46,7 @@ func Joints(m *assets.Model) ([]Joint, error) {
 		}
 	}
 	var out []Joint
+	var nodes []int
 	at := make([]int, len(m.Nodes))
 	for i, n := range m.Nodes {
 		if !keep[i] {
@@ -54,8 +62,33 @@ func Joints(m *assets.Model) ([]Joint, error) {
 		}
 		at[i] = len(out)
 		out = append(out, j)
+		nodes = append(nodes, i)
 	}
-	return out, nil
+	return out, nodes, nil
+}
+
+// Motion reads the clips of a model for the joints that [Joints] reads
+// from it, for [Rig.Motion].
+func Motion(m *assets.Model) (*anim.Rig, error) {
+	joints, nodes, err := readSkeleton(m)
+	if err != nil {
+		return nil, err
+	}
+	all, err := anim.FromModel(m, anim.NoSkin)
+	if err != nil {
+		return nil, fmt.Errorf("model %q: %w", m.Name, err)
+	}
+	r := &anim.Rig{Joints: make([]anim.Joint, len(joints)), Clips: all.Clips, Tracks: make([][]anim.Track, len(all.Tracks))}
+	for i, n := range nodes {
+		r.Joints[i] = anim.Joint{Parent: joints[i].Parent, Bind: all.Joints[n].Bind, InverseBind: joints[i].InverseBind}
+	}
+	for c, tracks := range all.Tracks {
+		r.Tracks[c] = make([]anim.Track, len(nodes))
+		for i, n := range nodes {
+			r.Tracks[c][i] = tracks[n]
+		}
+	}
+	return r, r.Validate()
 }
 
 func near(a, b mgl32.Mat4) bool {
