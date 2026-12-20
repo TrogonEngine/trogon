@@ -72,7 +72,8 @@
 //	      position f32x3 @location(0), normal f32x3 @1, uv0 f32x2 @2,
 //	      tangent f32x4 @3 (w = bitangent sign), uv1 f32x2 @4,
 //	      colour f32x4 @5. [StandardLayout] (48 bytes) is
-//	      gfx.MeshPosNormalUVTangent exactly.
+//	      gfx.MeshPosNormalUVTangent exactly, and with uv1 and colour
+//	      (72 bytes) gfx.MeshPosNormalUVTangentUV1Color.
 //	IDX0  indices; triangles are counter-clockwise front faces
 //	MRPH  only with morph targets: u32 count, then per target: name, f32
 //	      default weight, f32 position, normal and tangent scale, u32 moving

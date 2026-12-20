@@ -462,6 +462,7 @@ const (
 	VertexFloat32x3
 	VertexFloat32x4
 	VertexUint32
+	VertexUint32x4
 )
 
 // Size returns the attribute size in bytes.
@@ -473,7 +474,7 @@ func (f VertexFormat) Size() uint32 {
 		return 8
 	case VertexFloat32x3:
 		return 12
-	case VertexFloat32x4:
+	case VertexFloat32x4, VertexUint32x4:
 		return 16
 	}
 	return 0

@@ -48,7 +48,23 @@ type MaterialTextures struct {
 	Normal            TextureID // linear
 	Occlusion         TextureID // linear
 	Emissive          TextureID // sRGB
+	// UV1 are the textures that sample the mesh's second UV set (glTF
+	// texCoord 1); the others sample the first. A mesh without a second
+	// set samples the first for all of them.
+	UV1 TextureSet
 }
+
+// TextureSet is a set of a material's textures.
+type TextureSet uint8
+
+// The textures of [MaterialTextures], as members of a [TextureSet].
+const (
+	TexBaseColor TextureSet = 1 << iota
+	TexMetallicRoughness
+	TexNormal
+	TexOcclusion
+	TexEmissive
+)
 
 // WindBend gives the maximum displacements in metres. Sway moves the
 // whole mesh, Bend increases along local Y from 0 to 1, and Flutter

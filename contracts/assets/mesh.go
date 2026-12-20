@@ -49,8 +49,9 @@ const (
 // StandardLayout is what the glTF importer bakes: position, normal, one
 // UV set and tangent, 48 bytes a vertex, plus [AttrUV1] and [AttrColor]
 // when the file has TEXCOORD_1 and COLOR_0. Its vertices are exactly the 12
-// floats of gfx.MeshPosNormalUVTangent, so [Mesh.MeshData] hands them to
-// the renderer without reordering.
+// floats of gfx.MeshPosNormalUVTangent, and with both extras the 18 of
+// gfx.MeshPosNormalUVTangentUV1Color, so [Mesh.MeshData] hands them to the
+// renderer without reordering.
 const StandardLayout = AttrPosition | AttrNormal | AttrTangent | AttrUV0
 
 func (a VertexLayout) format() gfx.VertexFormat {

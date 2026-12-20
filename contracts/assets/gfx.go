@@ -49,37 +49,54 @@ func (t *Texture) TextureData() gfx.TextureData {
 }
 
 // MeshData returns m as an upload for the renderer, LODs, meshlets and morph
-// targets included: [StandardLayout]
-// becomes gfx.MeshPosNormalUVTangent and position plus normal becomes
-// gfx.MeshPosNormal, both without reordering. [StandardLayout] with
-// [AttrUV1] or [AttrColor] becomes gfx.MeshPosNormalUVTangent too: the
-// renderer does not draw those yet, so they are left out. Other layouts are
-// an [ErrUnsupported] error. Indices widen to 32 bits; submeshes are ranges
+// targets included: [StandardLayout] becomes gfx.MeshPosNormalUVTangent
+// and position plus normal becomes gfx.MeshPosNormal, both without
+// reordering. [StandardLayout] with [AttrUV1] or [AttrColor] becomes
+// gfx.MeshPosNormalUVTangentUV1Color: a missing second UV set repeats the
+// first and a missing colour is opaque white. Other layouts are an
+// [ErrUnsupported] error. Indices widen to 32 bits; submeshes are ranges
 // of the same index buffer.
 func (m *Mesh) MeshData() (gfx.MeshData, error) {
 	var f gfx.MeshFormat
 	switch {
 	case m.Layout == AttrPosition|AttrNormal:
 		f = gfx.MeshPosNormal
-	case m.Layout.Has(StandardLayout) && m.Layout&^(StandardLayout|AttrUV1|AttrColor) == 0:
+	case m.Layout == StandardLayout:
 		f = gfx.MeshPosNormalUVTangent
+	case m.Layout.Has(StandardLayout) && m.Layout&^(StandardLayout|AttrUV1|AttrColor) == 0:
+		f = gfx.MeshPosNormalUVTangentUV1Color
 	default:
 		return gfx.MeshData{}, fmt.Errorf("assets: mesh %q: vertex layout %#x has no renderer format: %w", m.Name, uint16(m.Layout), ErrUnsupported)
 	}
 	le := binary.LittleEndian
-	// The renderer's attributes lead every vertex, in the same order.
 	per, stride := f.Floats(), int(m.Layout.Stride()/4)
 	n := len(m.Vertices) / 4 / stride
 	d := gfx.MeshData{Label: m.Name, Format: f, Vertices: make([]float32, n*per), Indices: make([]uint32, m.IndexCount())}
 	if per == stride {
+		// The baked vertices are the renderer's, in the same order.
 		for i := range d.Vertices {
 			d.Vertices[i] = math.Float32frombits(le.Uint32(m.Vertices[4*i:]))
 		}
 	} else {
+		// The standard attributes lead; UV1 and colour follow them in
+		// both, where present.
+		uv1, hasUV1 := m.Layout.Offset(AttrUV1)
+		col, hasCol := m.Layout.Offset(AttrColor)
+		f32 := func(b []byte, off uint32) float32 { return math.Float32frombits(le.Uint32(b[off:])) }
 		for v := range n {
-			src := m.Vertices[4*v*stride:]
-			for k := range per {
-				d.Vertices[v*per+k] = math.Float32frombits(le.Uint32(src[4*k:]))
+			src, dst := m.Vertices[4*v*stride:][:4*stride], d.Vertices[v*per:][:per]
+			for k := range gfx.MeshFullVertexFloats {
+				dst[k] = f32(src, uint32(4*k))
+			}
+			dst[12], dst[13] = dst[6], dst[7]
+			if hasUV1 {
+				dst[12], dst[13] = f32(src, uv1), f32(src, uv1+4)
+			}
+			dst[14], dst[15], dst[16], dst[17] = 1, 1, 1, 1
+			if hasCol {
+				for k := range 4 {
+					dst[14+k] = f32(src, col+uint32(4*k))
+				}
 			}
 		}
 	}
@@ -149,6 +166,12 @@ func (m *Material) MaterialDesc(texture func(GUID) gfx.TextureID) gfx.MaterialDe
 		Normal:            tex(SlotNormal),
 		Occlusion:         tex(SlotOcclusion),
 		Emissive:          tex(SlotEmissive),
+	}
+	// The slots are in the order of gfx.TextureSet's bits.
+	for s, t := range m.Textures {
+		if t.TexCoord == 1 && !t.Texture.IsZero() {
+			d.Textures.UV1 |= gfx.TexBaseColor << s
+		}
 	}
 	return d
 }

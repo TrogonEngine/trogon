@@ -293,21 +293,40 @@ func TestGFXConversions(t *testing.T) {
 			t.Errorf("vertex %d starts with %v", v, d.Vertices[v*gfx.MeshFullVertexFloats])
 		}
 	}
-	// UV1 and colour are left out: the renderer does not draw them yet.
-	wide := *m
-	wide.Layout = assets.StandardLayout | assets.AttrUV1 | assets.AttrColor
-	wide.Vertices = nil
-	for v := range 3 {
-		for k := range 18 {
-			wide.Vertices = binary.LittleEndian.AppendUint32(wide.Vertices, math.Float32bits(float32(100*v+k)))
+	// UV1 and colour pass through; a missing one gets its default.
+	for _, c := range []struct {
+		extra    assets.VertexLayout
+		uv1, col []float32 // of vertex 1
+	}{
+		{assets.AttrUV1 | assets.AttrColor, []float32{112, 113}, []float32{114, 115, 116, 117}},
+		{assets.AttrUV1, []float32{112, 113}, []float32{1, 1, 1, 1}},
+		{assets.AttrColor, []float32{106, 107}, []float32{112, 113, 114, 115}},
+	} {
+		wide := *m
+		wide.Layout = assets.StandardLayout | c.extra
+		stride := int(wide.Layout.Stride() / 4)
+		wide.Vertices = nil
+		for v := range 3 {
+			for k := range stride {
+				wide.Vertices = binary.LittleEndian.AppendUint32(wide.Vertices, math.Float32bits(float32(100*v+k)))
+			}
 		}
-	}
-	if err := wide.Validate(assets.DefaultLimits()); err != nil {
-		t.Fatal(err)
-	}
-	if wd, err := wide.MeshData(); err != nil || wd.Format != gfx.MeshPosNormalUVTangent || len(wd.Vertices) != 3*gfx.MeshFullVertexFloats ||
-		wd.Vertices[gfx.MeshFullVertexFloats] != 100 || wd.Vertices[3*gfx.MeshFullVertexFloats-1] != 211 {
-		t.Errorf("UV1 and colour layout: %v %+v", err, wd.Vertices)
+		if err := wide.Validate(assets.DefaultLimits()); err != nil {
+			t.Fatal(err)
+		}
+		wd, err := wide.MeshData()
+		if err != nil || wd.Format != gfx.MeshPosNormalUVTangentUV1Color || len(wd.Vertices) != 3*gfx.MeshExtraVertexFloats {
+			t.Fatalf("layout %b: %v %+v", wide.Layout, err, wd)
+		}
+		v1 := wd.Vertices[gfx.MeshExtraVertexFloats:][:gfx.MeshExtraVertexFloats]
+		for k := range gfx.MeshFullVertexFloats {
+			if v1[k] != float32(100+k) {
+				t.Errorf("layout %b: standard float %d is %v", wide.Layout, k, v1[k])
+			}
+		}
+		if !reflect.DeepEqual(v1[12:14], c.uv1) || !reflect.DeepEqual(v1[14:], c.col) {
+			t.Errorf("layout %b: UV1 %v colour %v", wide.Layout, v1[12:14], v1[14:])
+		}
 	}
 	odd := *m
 	odd.Layout = assets.AttrPosition | assets.AttrColor
@@ -332,6 +351,12 @@ func TestGFXConversions(t *testing.T) {
 	if md.Shader != "" || md.Features != nil || md.Alpha != gfx.AlphaMask || md.Textures.BaseColor != 7 || md.Textures.Normal != 9 || md.Textures.Emissive != 0 ||
 		md.Params.Metallic != 1 || md.Params.BaseColor != [4]float32{1, 1, 1, 1} {
 		t.Errorf("material desc %+v", md)
+	}
+	// texCoord 1 (the normal map's) selects the second UV set per texture;
+	// unbound slots stay out of the set.
+	mat.Textures[assets.SlotEmissive].TexCoord = 1
+	if md.Textures.UV1 != gfx.TexNormal {
+		t.Errorf("UV1 textures %b", md.Textures.UV1)
 	}
 }
 

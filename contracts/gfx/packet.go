@@ -21,28 +21,42 @@ const MeshVertexFloats = 6
 // renderer draws with.
 const MeshFullVertexFloats = 12
 
+// MeshExtraVertexFloats is the number of floats per vertex of a
+// [MeshPosNormalUVTangentUV1Color] mesh: the [MeshFullVertexFloats] of
+// the standard layout, then a second texture coordinate (2) and a linear
+// RGBA vertex colour (4).
+const MeshExtraVertexFloats = 18
+
 // MeshFormat is the vertex layout of [MeshData].
 type MeshFormat uint8
 
 // Mesh formats. A MeshPosNormal mesh is widened at upload with texture
 // coordinate 0 and a tangent perpendicular to the normal, so it draws
-// with untextured materials.
+// with untextured materials. A MeshPosNormalUVTangentUV1Color mesh adds a
+// second UV set, which [MaterialTextures.UV1] selects per texture, and a
+// vertex colour that multiplies the base colour (glTF TEXCOORD_1 and
+// COLOR_0); meshes without them keep the cheaper MeshPosNormalUVTangent.
 const (
 	MeshPosNormal MeshFormat = iota
 	MeshPosNormalUVTangent
+	MeshPosNormalUVTangentUV1Color
 )
 
 // Floats returns the floats per vertex of f.
 func (f MeshFormat) Floats() int {
-	if f == MeshPosNormalUVTangent {
+	switch f {
+	case MeshPosNormalUVTangent:
 		return MeshFullVertexFloats
+	case MeshPosNormalUVTangentUV1Color:
+		return MeshExtraVertexFloats
 	}
 	return MeshVertexFloats
 }
 
 // MeshData is an indexed triangle mesh with interleaved vertices. It is
 // what the renderer consumes; the baked mesh format of contracts/assets
-// converts to it without reordering when it is MeshPosNormalUVTangent.
+// converts to it without reordering when it is MeshPosNormalUVTangent or
+// MeshPosNormalUVTangentUV1Color with both extra attributes.
 type MeshData struct {
 	// Skin has one influence per vertex, or is empty for rigid geometry.
 	Skin     []Influence
