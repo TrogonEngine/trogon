@@ -377,7 +377,12 @@ func FuzzSolvers(f *testing.F) {
 		l.Soft = soft
 		g := gaze()
 		g.Target, g.Weight = mgl32.Vec3{x, y, z}, weight
+		back := anim.Chain{Joints: []int{pelvis, spine, neck, head}, Pole: mgl32.Vec3{z, x, y}, Iterations: 8, Tolerance: soft, Scratch: anim.NewChainScratch(4)}
+		arm := anim.Chain{Joints: []int{spine, leftShoulder, leftElbow, leftHand}, Iterations: 8, Scratch: back.Scratch,
+			Limits: []anim.Limit{{Swing: soft, Twist: weight}, {Hinge: mgl32.Vec3{x, y, z}, Min: -soft, Max: weight}, anim.Free}}
 		for _, s := range []anim.Solver{
+			anim.CCD{Chain: back, Target: mgl32.Vec3{x, y, z}, Weight: weight}, anim.FABRIK{Chain: back, Target: mgl32.Vec3{y, z, x}, Weight: weight},
+			anim.CCD{Chain: arm, Target: mgl32.Vec3{x, y, z}, Weight: weight}, anim.FABRIK{Chain: arm, Target: mgl32.Vec3{z, y, x}, Weight: weight},
 			anim.FootPlacement{Pelvis: pelvis, MaxDrop: 1, MaxRise: 1, MaxTilt: 1, Feet: []anim.Foot{{Limb: l, Height: y, Normal: mgl32.Vec3{z, x, y}, Weight: weight}}},
 			anim.TwoBone{Limb: l, Target: mgl32.Vec3{x, y, z}, Weight: weight}, g,
 		} {
