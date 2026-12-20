@@ -199,6 +199,10 @@ func (e *studio) applyProject() {
 		e.win.SetTitle(e.windowTitle())
 	}
 	e.toggleSettings()
+	if err := e.applyGraphics(); err != nil {
+		e.fail(fmt.Errorf("settings saved, graphics update failed: %w", err))
+		return
+	}
 	if e.view.w != nil {
 		if err := e.view.preview(s.Preview, headingChanged); err != nil {
 			e.fail(fmt.Errorf("settings saved, preview failed: %w", err))

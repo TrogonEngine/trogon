@@ -178,6 +178,7 @@ type studio struct {
 	plugins            []core.Plugin
 	optional           []core.Plugin
 	required           []core.Plugin
+	graphics           graphicsControl
 	log                *slog.Logger
 	err                error
 }
@@ -272,7 +273,7 @@ func (e *studio) Init(a *core.App) error {
 	if dev, ok := a.Resource[gfx.Device](); ok {
 		if surface, ok := dev.(gfx.SurfaceDevice); ok {
 			if r, ok := a.MustResource[gfx.Renderer]().(*render.Renderer); ok {
-				if err := smooth(r, e.options().AntiAliasing); err != nil {
+				if err := e.bindGraphics(r); err != nil {
 					return err
 				}
 				if err := r.PrewarmBuiltins(surface.SurfaceFormat()); err != nil {
@@ -513,6 +514,12 @@ func (e *studio) Build(a *core.App) error {
 		return err
 	}
 	return a.AddSystem(core.Render, core.System{Name: "editor.overlay", After: []string{render.SystemDraw}, ReadsRes: core.Types(core.T[*gfx.Packets]()), WritesRes: core.Types(core.T[gfx.Renderer]()), Run: func(ctx *core.SystemCtx) {
+		// Device recovery can replace the renderer during render.SystemDraw.
+		renderer, _ := ctx.Resource[gfx.Renderer]()
+		r, _ := renderer.(*render.Renderer)
+		if err := e.bindGraphics(r); err != nil {
+			e.fail(err)
+		}
 		w, h := e.win.FramebufferSize()
 		if w < 1 || h < 1 {
 			return

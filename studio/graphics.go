@@ -1,0 +1,48 @@
+package studio
+
+import (
+	"runtime"
+
+	"github.com/trogonengine/editor/project/launch"
+	"github.com/trogonengine/render"
+)
+
+type graphicsControl interface {
+	SetPreset(name string) error
+	SetGraphicsFeatures(hardwareRayQueries, geometryStreaming, virtualTextures bool) error
+}
+
+// bindGraphics restores the saved viewport settings on each new renderer.
+// A failed rebuild may leave the resource absent for a frame.
+func (e *studio) bindGraphics(r *render.Renderer) error {
+	if r == nil {
+		e.graphics = nil
+		return nil
+	}
+	if e.graphics == r {
+		return nil
+	}
+	e.graphics = r
+	if err := e.applyGraphics(); err != nil {
+		return err
+	}
+	return smooth(r, e.options().AntiAliasing)
+}
+
+// The viewport always uses the running platform, even when the settings
+// panel is editing an override for a different build target.
+func (e *studio) applyGraphics() error {
+	if e.graphics == nil || e.shared == nil {
+		return nil
+	}
+	_, cfg, err := launch.ConfigFor(e.shared.Values, runtime.GOOS, nil)
+	if err != nil {
+		return err
+	}
+	if cfg.Preset != "" {
+		if err := e.graphics.SetPreset(cfg.Preset); err != nil {
+			return err
+		}
+	}
+	return e.graphics.SetGraphicsFeatures(cfg.HardwareRayQueries, cfg.GeometryStreaming, cfg.VirtualTextures)
+}

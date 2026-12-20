@@ -54,9 +54,9 @@ For planned settings, delivery order and plugin ownership, see the [Studio setti
 
 ## Module settings
 
-Open **Ctrl+. → Modules**. Pick **GPU resources** or **GPU pipeline** in the first menu. The second menu selects **All platforms**, **Linux**, **Windows** or **macOS**. Use **Ctrl+F** to find a field across providers, or press **Up** and **Down** to move between pages. The selected target stays active in search results.
+Open **Ctrl+. → Modules**. Pick **GPU resources**, **GPU pipeline** or **Ray tracing and streaming** in the first menu. The second menu selects **All platforms**, **Linux**, **Windows** or **macOS**. Use **Ctrl+F** to find a field across providers, or press **Up** and **Down** to move between pages. The selected target stays active in search results.
 
-Choose **Inherit** or click the undo arrow to remove an override. The row shows the source and the inherited value. A specific value, even if it matches today's default, stays pinned. **Reset section** clears overrides on the visible page for this target. **Review** shows pending edits across all targets and lets you revert one at a time. **Apply** writes the draft. The game host reads these settings at player launch. Studio's viewport and the current Play session keep their own renderer.
+Choose **Inherit** or click the undo arrow to remove an override. The row shows the source and the inherited value. A specific value, even if it matches today's default, stays pinned. **Reset section** clears overrides on the visible page for this target. **Review** shows pending edits across all targets and lets you revert one at a time. **Apply** writes the draft. The game host reads these settings at player launch. Studio also applies **Ray tracing and streaming** immediately to its viewport using the current machine’s platform. Editing an override for a different platform leaves the viewport unchanged.
 
 | GPU resources | Allowed values | Effect |
 | --- | --- | --- |
@@ -71,6 +71,14 @@ Choose **Inherit** or click the undo arrow to remove an override. The row shows 
 | Shader variants | Renderer default or powers of two from 16 to 1,024 | Limits the variants kept per shader. |
 | Occlusion culling | On by default | Skips meshlets hidden behind other geometry. |
 | Background warmup | On by default | Prepares built-in pipelines before first use. |
+
+| Ray tracing and streaming | Default | Effect |
+| --- | --- | --- |
+| Hardware ray queries | Off | Requests native traversal on supported devices with a compute fallback. |
+| Geometry streaming | Off | Streams detail for eligible large meshes. |
+| Virtual textures | Off | Loads large base color maps in tiles. |
+
+The page stores its three switches under `render.features` as `hardware_ray_queries`, `geometry_streaming` and `virtual_textures`. Standalone players receive these flags through `launch.ConfigFor`. Hardware queries select the Default quality preset at startup. Native traversal requires a build with `-tags trogon_rayquery` and a supported Vulkan device.
 
 ### Scope and storage
 
