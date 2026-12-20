@@ -19,8 +19,8 @@ func RendererPages() []module.Page {
 		}
 		return f
 	}
-	toggle := func(id, label, help string) module.Field {
-		return module.Field{ID: id, Label: label, Help: help, Default: true, PerPlatform: true, Options: []module.Option{{Value: false}, {Value: true}}}
+	toggle := func(id, label, help string, enabled bool) module.Field {
+		return module.Field{ID: id, Label: label, Help: help, Default: enabled, PerPlatform: true, Options: []module.Option{{Value: false}, {Value: true}}}
 	}
 	return []module.Page{
 		{ID: "render.memory", Label: "GPU resources", ApplyAt: "Player launch", Fields: []module.Field{
@@ -32,8 +32,13 @@ func RendererPages() []module.Page {
 		{ID: "render.pipeline", Label: "GPU pipeline", ApplyAt: "Player launch", Fields: []module.Field{
 			number("probe_px", "Probe resolution", "Size of each reflection cube face.", "px", "Renderer default", 16, 32, 64, 128, 256),
 			number("variants", "Shader variants", "Maximum variants per shader.", "", "Renderer default", 16, 32, 64, 128, 256, 512, 1024),
-			toggle("occlusion", "Occlusion culling", "Skip meshlets hidden by other geometry."),
-			toggle("prewarm", "Background warmup", "Prepare shaders before first use."),
+			toggle("occlusion", "Occlusion culling", "Skip meshlets hidden by other geometry.", true),
+			toggle("prewarm", "Background warmup", "Prepare shaders before first use.", true),
+		}},
+		{ID: "render.features", Label: "Ray tracing and streaming", ApplyAt: "Viewport and player", Fields: []module.Field{
+			toggle("hardware_ray_queries", "Hardware ray queries", "Use native traversal when available, with compute fallback.", false),
+			toggle("geometry_streaming", "Geometry streaming", "Load detail progressively on large meshes.", false),
+			toggle("virtual_textures", "Virtual textures", "Stream tiles of large base color maps.", false),
 		}},
 	}
 }
@@ -76,6 +81,13 @@ func resolve(s project.Settings, target string, transient module.Values, report 
 			r.MaxVariants = fields["variants"].Value.(int)
 			r.NoOcclusionCulling = !fields["occlusion"].Value.(bool)
 			r.NoBackgroundPrewarm = !fields["prewarm"].Value.(bool)
+		case "render.features":
+			r.HardwareRayQueries = fields["hardware_ray_queries"].Value.(bool)
+			if r.HardwareRayQueries {
+				r.Preset = "Default"
+			}
+			r.GeometryStreaming = fields["geometry_streaming"].Value.(bool)
+			r.VirtualTextures = fields["virtual_textures"].Value.(bool)
 		default:
 			return window.Config{}, render.Config{}, fmt.Errorf("no renderer adapter for %q", p.ID)
 		}
