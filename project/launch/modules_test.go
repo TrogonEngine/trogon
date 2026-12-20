@@ -188,3 +188,26 @@ func TestBadRendererSettings(t *testing.T) {
 		t.Fatal("accepted invalid platform")
 	}
 }
+
+func TestResidentPipelinePlayerLaunch(t *testing.T) {
+	s := project.DefaultSettings()
+	var flags launch.PlayerFlags
+	check := func(target string, instances, casters, pages, redraw bool) {
+		t.Helper()
+		cfg, _, err := flags.Resolve(s, target)
+		if err != nil || cfg.GPUInstances != instances || cfg.GPUShadowCulling != casters || cfg.GPUShadowInvalidation != pages || cfg.RedrawOnChange != redraw || cfg.VirtualShadows {
+			t.Fatalf("%s: instances=%t casters=%t pages=%t reuse=%t virtual=%t err=%v", target, cfg.GPUInstances, cfg.GPUShadowCulling, cfg.GPUShadowInvalidation, cfg.RedrawOnChange, cfg.VirtualShadows, err)
+		}
+	}
+	check("linux", false, false, false, false)
+	s.Modules = module.Values{"render.pipeline": json.RawMessage(`{"gpu_instances":true,"gpu_shadow_culling":true,"redraw_on_change":true}`)}
+	s.Platforms = map[string]module.Values{"linux": {"render.pipeline": json.RawMessage(`{"gpu_shadow_culling":false,"gpu_shadow_invalidation":true}`)}}
+	check("windows", true, true, false, true)
+	check("linux", true, true, true, true)
+	for _, id := range []string{"gpu_instances", "gpu_shadow_invalidation", "redraw_on_change"} {
+		if err := flags.Overrides.Set("render.pipeline/" + id + "=false"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("linux", false, false, false, false)
+}

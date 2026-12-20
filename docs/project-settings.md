@@ -74,10 +74,14 @@ Choose **Inherit** or click the undo arrow to remove an override. The row shows 
 | Local lights per view (`local_lights`) | Renderer default (256), 256, 512 or 1,024 | Limits the number of point and spot lights selected for each view with either CPU or GPU clustering. |
 | GPU light clustering (`gpu_clusters`) | Off by default | Uses Vulkan compute to group local lights in perspective views when a frame contains at least 64 local lights. Other views and unsupported devices use the CPU. |
 | Virtual shadows (`virtual_shadows`) | Off by default | Shares shadow pages among point and spot lights. Sun shadows stay unchanged. |
+| GPU instance culling (`gpu_instances`) | Off by default | Keeps large opaque batches on the GPU and draws visible instances with indirect commands. |
+| GPU shadow culling (`gpu_shadow_culling`) | Off by default | Filters batches of at least 256 casters per shadow map on supported devices. |
+| GPU shadow updates (`gpu_shadow_invalidation`) | Off by default | Also enables GPU shadow culling. With virtual shadows, Vulkan can skip individual pages for a single view when every caster batch supports GPU culling. |
+| Reuse static views (`redraw_on_change`) | Off by default | Reuses settled offscreen output when extraction keeps the same packet. Windows keep presenting. |
 
 On **GPU pipeline · 1**, raising **Local lights per view** from 256 to 1,024 increases each view’s light masks from 108 KiB to 432 KiB and its light records from 16 KiB to 64 KiB. **GPU light clustering** adds 182 KiB per view at 256 lights or 242 KiB at 1,024.
 
-Open **GPU pipeline · 2** for **Virtual shadows**. At normal quality, enabling this setting gives point and spot lights a shared pool of 48 pages in 12 depth layers, each half the width and height of a full shadow map. When demand exceeds the available pages, some shadows use coarser detail. With the setting off, the renderer has 12 full-size local shadow maps. To try virtual shadows for one launch, pass `-set render.pipeline/virtual_shadows=true`.
+Open **GPU pipeline · 2** for the instance, shadow and offscreen reuse settings. At normal quality, enabling this setting gives point and spot lights a shared pool of 48 pages in 12 depth layers, each half the width and height of a full shadow map. When demand exceeds the available pages, some shadows use coarser detail. With the setting off, the renderer has 12 full-size local shadow maps. To try virtual shadows for one launch, pass `-set render.pipeline/virtual_shadows=true`.
 
 GPU pipeline settings take effect at player launch and leave the Studio viewport unchanged. To try 512 lights with GPU clustering for one launch, pass `-set render.pipeline/local_lights=512 -set render.pipeline/gpu_clusters=true`. Set `local_lights` to 0 to use the renderer default.
 
