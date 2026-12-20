@@ -1,0 +1,9 @@
+{
+  "roots": [
+    {
+      "path": "minimal",
+      "include": ["screens/hud.screen", "locale/*.json"]
+    }
+  ],
+  "required": ["screens/hud.screen", "locale/en.json", "locale/de.json"]
+}
