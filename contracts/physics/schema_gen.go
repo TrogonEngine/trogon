@@ -475,7 +475,7 @@ func (c *CharacterBody) DecodeState(src []byte, classes core.ClassMask) error {
 func (RigidBody) Schema() core.ComponentSchema {
 	return core.ComponentSchema{
 		ID: 13, Name: "physics.body", Version: 1,
-		Doc: "RigidBody makes its entity's [Collider] a dynamic body: the physics step moves it by gravity, contacts and its velocity, and writes the entity's position and rotation. The collider is a box, a sphere or a capsule of uniform density, so its centre is the centre of mass. A mesh collider, a trigger, a character and a value out of range are refused; see [Space].Refused.",
+		Doc: "RigidBody makes its entity's [Collider] a dynamic body: the physics step moves it by gravity, contacts, its velocity and the forces gameplay applies through [Space], and writes the entity's position and rotation. The collider is a box, a sphere or a capsule of uniform density, so its centre is the centre of mass. A mesh collider, a trigger, a character and a value out of range are refused; see [Space].Refused.",
 		Fields: []core.FieldSchema{
 			{ID: 1, Name: "mass", Kind: core.KindFloat32, Class: core.Authored, Min: 0.001, HasMin: true, Unit: "kg"},
 			{ID: 2, Name: "friction", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Doc: "Friction is the Coulomb coefficient: the body holds on a slope up to"},
