@@ -68,6 +68,7 @@ func AppendWorld(dst []byte, s Store, m core.ClassMask) []byte {
 	n := s.Len()
 	dst = binary.AppendUvarint(dst, uint64(n))
 	types := s.Types()
+	rd := newComponentReader(s)
 	for i := range n {
 		e := s.At(i)
 		id := s.ID(e)
@@ -86,7 +87,7 @@ func AppendWorld(dst []byte, s Store, m core.ClassMask) []byte {
 			if !Stored(ct, m) {
 				continue
 			}
-			p := s.Get(e, ct.ID())
+			p := rd.get(e, j, ct)
 			if p == nil {
 				continue
 			}
