@@ -242,6 +242,37 @@ func TestJoinLeaveReturn(t *testing.T) {
 	}
 }
 
+// A latecomer catches up at most CatchUp ticks a frame, however many ticks
+// the frame has due.
+func TestCatchUpPerFrame(t *testing.T) {
+	b := newTable(t, 2, bad)
+	b.configure = func(_ *player, cfg *online.Config) { cfg.CatchUp = 10 }
+	host := b.start(0)
+	b.must(10 * time.Second)
+	one := b.start(1)
+	most := uint64(0)
+	for range 600 {
+		b.now += time.Second / 60
+		if err := host.tick(b.now, nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := one.app.SetTickDriver(one.g.Driver(func() time.Duration { return b.now + one.skew }, func() []byte { return nil })); err != nil {
+			t.Fatal(err)
+		}
+		from := one.s.Tick()
+		one.app.Clock().RequestTicks(4)
+		if err := one.app.FrameUpdate(0); err != nil {
+			t.Fatal(err)
+		}
+		if one.g.Behind() > 0 {
+			most = max(most, one.s.Tick()-from)
+		}
+	}
+	if most != 10 || one.g.Behind() != 0 {
+		t.Fatalf("caught up at most %d ticks a frame, and lacks %d", most, one.g.Behind())
+	}
+}
+
 // A guest whose simulation goes another way is told, with the first tick.
 func TestDiverges(t *testing.T) {
 	b := newTable(t, 2, bad)
@@ -258,8 +289,9 @@ func TestDiverges(t *testing.T) {
 			break
 		}
 	}
+	// Only every HashEvery-th tick is hashed.
 	var d *online.DivergedError
-	if !errors.As(err, &d) || d.Tick <= at || d.Tick > at+120 || d.Local == d.Remote {
+	if !errors.As(err, &d) || d.Tick <= at || d.Tick > at+120+rollback.DefaultHashEvery || d.Tick%rollback.DefaultHashEvery != 0 || d.Local == d.Remote {
 		t.Errorf("%v, changed after tick %d", err, at)
 	}
 }

@@ -88,7 +88,7 @@ func run() error {
 	seed := flag.Uint64("seed", 42, "with -host: which world")
 	auto := flag.Bool("auto", false, "walk by itself over the roads")
 	headless := flag.Bool("headless", false, "play without a window; implies -auto")
-	ticks := flag.Uint64("ticks", 0, "quit at this tick and print its state hash; a multiple of 4")
+	ticks := flag.Uint64("ticks", 0, "quit at this tick and print its state hash; a multiple of 60")
 	delay := flag.Duration("delay", 0, "hold back what this player sends")
 	loss := flag.Float64("loss", 0, "lose this much of what this player sends, in percent")
 	flag.Parse()
@@ -99,8 +99,8 @@ func run() error {
 	switch {
 	case (*listen == "") == (*join == ""):
 		return errors.New("say either -host or -join; -h explains them")
-	case *ticks%rollback.DefaultEvery != 0:
-		return fmt.Errorf("-ticks %d is not a multiple of %d", *ticks, rollback.DefaultEvery)
+	case *ticks%rollback.DefaultHashEvery != 0:
+		return fmt.Errorf("-ticks %d is not a multiple of %d", *ticks, rollback.DefaultHashEvery)
 	case *players < 1 || *players > together.MaxPlayers:
 		return fmt.Errorf("-players %d is not from 1 to %d", *players, together.MaxPlayers)
 	case *join != "":

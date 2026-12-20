@@ -98,12 +98,12 @@ func TestUDPProcesses(t *testing.T) {
 		if p.Joined <= 0 || p.Lost <= p.Joined || p.Rejoined <= p.Lost {
 			t.Fatal("missing connection transition")
 		}
-		if len(p.Hashes) != lastTick/rollback.DefaultEvery {
+		if len(p.Hashes) != lastTick/rollback.DefaultHashEvery {
 			t.Fatalf("%s confirmed %d hashes through tick %d", p.Arch, len(p.Hashes), lastTick)
 		}
 	}
 	for i, h := range host.Hashes {
-		if h.Tick != uint64(i+1)*rollback.DefaultEvery || h != other.Hashes[i] {
+		if h.Tick != uint64(i+1)*rollback.DefaultHashEvery || h != other.Hashes[i] {
 			t.Fatalf("confirmed hash %d: host %v, guest %v", i, h, other.Hashes[i])
 		}
 	}

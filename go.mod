@@ -10,7 +10,7 @@ require (
 	github.com/trogonengine/animation v0.1.0-alpha.3.0.20261218140421-d098b12745d2
 	github.com/trogonengine/assets v0.1.0-alpha.5.0.20261220020324-81cea13f356e
 	github.com/trogonengine/characters v0.1.0-alpha.5.0.20261220020324-60713c2f70db
-	github.com/trogonengine/core v0.1.0-alpha.5.0.20261220020023-995f3e1bd8b0
+	github.com/trogonengine/core v0.1.0-alpha.5.0.20261220154457-57adb5345917
 	github.com/trogonengine/diagnostics v0.1.0-alpha.3
 	github.com/trogonengine/editor v0.1.0-alpha.8.0.20261220021445-6bef29588899
 	github.com/trogonengine/effects v0.1.0-alpha.5
