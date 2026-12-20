@@ -203,7 +203,13 @@ func row(a, b procedural.Cell) int { return cmp.Or(cmp.Compare(a.Z, b.Z), cmp.Co
 // Already resident low-priority cells cannot block a newly arrived player.
 // The limit counts cells rather than milliseconds so workers and frame
 // timings cannot change admission.
-func (s *patchStream) update(l *land.Land, required []procedural.Cell, changed bool, cfg *Config, shared *worlds.Window) error {
+//
+// Required cells are all generated in the tick, however many there are,
+// and before the tick's physics: the grounds of a tick are those around
+// its foci whatever came before, which restoring a checkpoint and replays
+// rely on. Requests ahead of a teleport (see GroundLoaded) keep that tick
+// short. Cancelling ctx, at shutdown, stops the generation.
+func (s *patchStream) update(ctx context.Context, l *land.Land, required []procedural.Cell, changed bool, cfg *Config, shared *worlds.Window) error {
 	if l == nil {
 		return nil
 	}
@@ -251,7 +257,7 @@ func (s *patchStream) update(l *land.Land, required []procedural.Cell, changed b
 		s.window = w
 	}
 	if s.window != nil {
-		added, reused, err := s.window.MoveSharing(context.Background(), s.cells, cfg.Workers, shared)
+		added, reused, err := s.window.MoveSharing(ctx, s.cells, cfg.Workers, shared)
 		if err != nil {
 			s.dirty = true
 			return err

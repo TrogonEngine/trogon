@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -58,15 +59,22 @@ func (g *rig) settle() int {
 }
 
 // A window that draws on demand learns from Uploads when to: it moves while
-// ground is still coming, and then stays.
+// ground is still coming, and then stays. Only the first frame, which
+// starts making the uploads, uploads nothing.
 func TestUploadsCount(t *testing.T) {
 	g := newRig(t, DefaultConfig(), parts{render: true})
 	g.terrain(terrainID, small())
+	still := 0
 	for last := g.p.Uploads(); ; last = g.p.Uploads() {
 		g.frame()
 		if g.p.Uploads() == last {
-			break
+			if still++; still > 1 || !g.p.draw.busy() {
+				break
+			}
 		}
+	}
+	if still != 2 {
+		t.Errorf("%d frames uploaded nothing while ground was coming", still-1)
 	}
 	ground, _ := g.drawn(small().PatchSize)
 	if n := uint64(len(ground)); n == 0 || g.p.Uploads() != n || g.p.draw.busy() {
@@ -190,6 +198,45 @@ func TestDrawWhileMoving(t *testing.T) {
 	}
 }
 
+// Frames that do not wait for the uploads to be made draw no less well:
+// what is drawn fits and is uploaded, even while the camera moves on and
+// the terrain changes under a job, and the ground catches up.
+func TestDrawWithoutWaiting(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.DetailDistance, cfg.Uploads = 24, 3
+	g := newRig(t, cfg, parts{render: true})
+	c := small()
+	c.Roads = true
+	g.terrain(terrainID, c)
+	x := float32(8)
+	for frame := range 300 {
+		x += 2.5
+		g.scene.eye = mgl32.Vec3{x, 20, 8}
+		g.packets().Invalidate()
+		if frame == 150 {
+			g.edit().Seed++ // drops the job and what it makes
+		}
+		g.frameOnly()
+		ground, water := g.drawn(16)
+		for c := range water {
+			if _, ok := ground[c]; !ok {
+				t.Fatalf("water without a bed at %v", c)
+			}
+		}
+		g.fitted(ground, 16)
+	}
+	g.settle()
+	ground, _ := g.drawn(16)
+	g.fitted(ground, 16)
+	if len(ground) != 109 || len(g.r.textures) != len(ground) || len(g.p.draw.tiles) != len(ground) {
+		t.Errorf("%d patches drawn; %d textures uploaded", len(ground), len(g.r.textures))
+	}
+	// Shutting down while a job runs leaves nothing behind (see newRig).
+	g.scene.eye[0] += 400
+	g.packets().Invalidate()
+	g.frameOnly()
+}
+
 func waterMeshes(r *fakeRenderer) (out []gfx.MeshID) {
 	for id, m := range r.meshes {
 		if m.Label == "terrain water" {
@@ -245,7 +292,8 @@ func TestDrawnLevels(t *testing.T) {
 	g := newRig(t, cfg, parts{render: true})
 	g.terrain(terrainID, small())
 	g.scene.eye = mgl32.Vec3{-40, 5, 8} // patch -3, 0
-	if n := g.settle(); n != 1 {
+	// One frame to make the uploads, one to upload them.
+	if n := g.settle(); n != 2 {
 		t.Errorf("took %d frames without a budget", n)
 	}
 	ground, _ := g.drawn(16)
@@ -279,7 +327,7 @@ func TestWater(t *testing.T) {
 	cfg.Uploads = 1000
 	g := newRig(t, cfg, parts{render: true})
 	g.terrain(terrainID, small())
-	g.frame()
+	g.settle()
 	ground, water := g.drawn(16)
 	if len(water) == 0 || len(water) == len(ground) {
 		t.Fatalf("water on %d of %d patches", len(water), len(ground))
@@ -645,20 +693,31 @@ func BenchmarkGroundTick(b *testing.B) {
 }
 
 // BenchmarkDrawStep is all the frames it takes to follow the camera one
-// patch, with the default distances and budget.
+// patch, with the default distances and budget. µs/frame and max-frame-µs
+// time the frames without making the uploads, which no frame waits for.
 func BenchmarkDrawStep(b *testing.B) {
 	g := newRig(b, DefaultConfig(), parts{render: true})
 	g.terrain(terrainID, DefaultTerrain())
 	g.settle()
 	b.ReportAllocs()
-	made, frames := g.r.made, 0
+	made, frames, worst, all := g.r.made, 0, time.Duration(0), time.Duration(0)
 	for b.Loop() {
 		g.scene.eye[0] += 32
 		g.packets().Invalidate()
-		frames += g.settle()
+		for busy := true; busy; {
+			start := time.Now()
+			g.frameOnly()
+			took := time.Since(start)
+			worst, all = max(worst, took), all+took
+			g.p.draw.wait() // as a frame lasts
+			frames++
+			busy = g.p.draw.busy()
+		}
 	}
 	b.ReportMetric(float64(g.r.made-made)/float64(b.N), "uploads/op")
 	b.ReportMetric(float64(frames)/float64(b.N), "frames/op")
+	b.ReportMetric(float64(all.Microseconds())/float64(frames), "µs/frame")
+	b.ReportMetric(float64(worst.Microseconds()), "max-frame-µs")
 }
 
 func BenchmarkDrawIdle(b *testing.B) {

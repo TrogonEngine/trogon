@@ -15,7 +15,9 @@
 //   - the drawing half, [SystemDraw] in PostUpdate, after
 //     scenerender.extract. It uploads the patches around the packet's
 //     first view, a few each frame and the nearest first, and appends their
-//     instances. It is there only with a renderer.
+//     instances. Their samples, meshes and textures are made on other
+//     goroutines while frames go on; a frame only uploads what is made. It
+//     is there only with a renderer.
 //
 // By default road props are ordinary entities and part of the simulation state: placed
 // once, saved in checkpoints and saves, and left to gameplay from then on.
@@ -26,6 +28,7 @@
 package terrain
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -184,6 +187,7 @@ type Plugin struct {
 	cfg   Config
 	props map[string]land.Prop
 	draw  drawer
+	tasks *core.TaskGroup // its context ends with the App
 
 	// Tick state, kept here so a tick allocates nothing. The world's store
 	// and views are borrowed: ground sets them and clears them before it
@@ -283,15 +287,18 @@ func (p *Plugin) Build(app *core.App) error {
 	return systems.AddSystem(core.PostUpdate, world.System{Decl: draw, Derived: true, Run: p.draw.run})
 }
 
-// Init starts the workers of the drawing half.
+// Init makes the task group whose context ends generation at shutdown, and
+// starts the workers of the drawing half.
 func (p *Plugin) Init(app *core.App) error {
-	if !app.HasCapability(gfx.CapRenderer) {
-		return nil
-	}
 	g, err := app.NewTaskGroup(ID, nil)
 	if err != nil {
 		return err
 	}
+	p.tasks = g
+	if !app.HasCapability(gfx.CapRenderer) {
+		return nil
+	}
+	p.draw.tasks = g
 	if p.draw.pool, err = core.NewPool(g, p.cfg.Workers); err != nil {
 		return err
 	}
@@ -308,8 +315,10 @@ func (p *Plugin) Init(app *core.App) error {
 // drives the App.
 func (p *Plugin) Uploads() uint64 { return p.draw.uploads }
 
-// Shutdown frees every upload, before the renderer closes.
+// Shutdown stops making uploads and frees every upload, before the
+// renderer closes.
 func (p *Plugin) Shutdown(*core.App) error {
+	p.draw.stop()
 	p.draw.reset(nil)
 	return nil
 }
@@ -358,7 +367,7 @@ func (p *Plugin) ground(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	p.place(ctx, w, s, m, l)
 	// The source holds only immutable samples. A different seed, terrain
 	// or stamp set can never supply a patch. Residency is independent.
-	err := m.stream.update(l, required, changed, &p.cfg, p.draw.window)
+	err := m.stream.update(p.ctx(), l, required, changed, &p.cfg, p.draw.window)
 	if err == nil && hasPhysics {
 		err = m.grounds.Update(sp, m.stream.window)
 	}
@@ -366,6 +375,14 @@ func (p *Plugin) ground(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		m.groundErr = err.Error()
 		p.cfg.Log.Error("terrain ground", "entity", m.id, "world", w.Name(), "err", err)
 	}
+}
+
+// ctx ends when the App shuts down.
+func (p *Plugin) ctx() context.Context {
+	if p.tasks != nil {
+		return p.tasks.Context()
+	}
+	return context.Background()
 }
 
 func (p *Plugin) focus(e world.Entity) bool {
