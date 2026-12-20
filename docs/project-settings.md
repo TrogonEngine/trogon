@@ -2,6 +2,12 @@
 
 Use **Ctrl+.** in Studio to set up one project. The **folder beside the gear** opens the same panel. Studio keeps a draft until you choose **Apply** or press **Ctrl+S** inside the panel. The shared file is `trogon.project.json` in the project root. It can be checked into source control.
 
+## Lighting, device profiles and audio
+
+- Configure dynamic global illumination in Studio and game launches, including probe grid density, bounces, rays, probes per frame and specular transport.
+- Choose inherited renderer settings from device profiles and inspect the matching rule and effective memory budget in Studio's configuration report.
+- Detect the host graphics adapter with `-detect-device`. Configure voice limits, sample rate and mono or stereo output in Studio and verify the settings with an offline mixer workload.
+
 ## Set up a project
 
 1. Open a project with `editor -project /path/to/project`. Add `-scene scenes/start.scene` to open a particular scene.
