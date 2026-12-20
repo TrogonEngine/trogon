@@ -32,6 +32,30 @@ func (f TextureFormat) GFX() gfx.TextureFormat {
 		return gfx.FormatBC7RGBAUnorm
 	case TexBC7SRGB:
 		return gfx.FormatBC7RGBAUnormSRGB
+	case TexETC2RGB8:
+		return gfx.FormatETC2RGB8Unorm
+	case TexETC2RGB8SRGB:
+		return gfx.FormatETC2RGB8UnormSRGB
+	case TexETC2RGBA8:
+		return gfx.FormatETC2RGBA8Unorm
+	case TexETC2RGBA8SRGB:
+		return gfx.FormatETC2RGBA8UnormSRGB
+	case TexEACR11:
+		return gfx.FormatEACR11Unorm
+	case TexEACRG11:
+		return gfx.FormatEACRG11Unorm
+	case TexASTC4x4:
+		return gfx.FormatASTC4x4Unorm
+	case TexASTC4x4SRGB:
+		return gfx.FormatASTC4x4UnormSRGB
+	case TexASTC6x6:
+		return gfx.FormatASTC6x6Unorm
+	case TexASTC6x6SRGB:
+		return gfx.FormatASTC6x6UnormSRGB
+	case TexASTC8x8:
+		return gfx.FormatASTC8x8Unorm
+	case TexASTC8x8SRGB:
+		return gfx.FormatASTC8x8UnormSRGB
 	}
 	return gfx.FormatUndefined
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/trogonengine/core/contracts/assets"
@@ -229,6 +230,31 @@ func TestTextureMips(t *testing.T) {
 	if assets.TexBC1.MipBytes(5, 5) != 32 || assets.TexRGBA8.MipBytes(3, 2) != 24 {
 		t.Error("MipBytes")
 	}
+	for _, c := range []struct {
+		f          assets.TextureFormat
+		w, h       uint32
+		bytes      int64
+		row, block int
+	}{
+		{assets.TexETC2RGB8, 5, 5, 32, 16, 8},
+		{assets.TexETC2RGBA8SRGB, 8, 4, 32, 32, 16},
+		{assets.TexEACR11, 4, 4, 8, 8, 8},
+		{assets.TexEACRG11, 4, 8, 32, 16, 16},
+		{assets.TexASTC4x4, 9, 4, 48, 48, 16},
+		{assets.TexASTC6x6SRGB, 12, 7, 64, 32, 16},
+		{assets.TexASTC8x8, 1, 1, 16, 16, 16},
+		{assets.TexASTC8x8SRGB, 17, 8, 48, 48, 16},
+	} {
+		if got := c.f.MipBytes(c.w, c.h); got != c.bytes {
+			t.Errorf("%s.MipBytes(%d, %d) = %d, want %d", c.f, c.w, c.h, got, c.bytes)
+		}
+		if got := c.f.RowBytes(c.w); got != c.row {
+			t.Errorf("%s.RowBytes(%d) = %d, want %d", c.f, c.w, got, c.row)
+		}
+		if c.f.BlockBytes() != c.block || !c.f.Compressed() {
+			t.Errorf("%s: block %d bytes, compressed %v", c.f, c.f.BlockBytes(), c.f.Compressed())
+		}
+	}
 }
 
 func TestMaterialFeatures(t *testing.T) {
@@ -338,11 +364,27 @@ func TestGFXConversions(t *testing.T) {
 	if td := tx.TextureData(); td.Format != gfx.FormatBC7RGBAUnormSRGB || td.Width != 8 || len(td.Mips) != 4 {
 		t.Errorf("texture data %+v", td)
 	}
-	for f := assets.TexRGBA8; f <= assets.TexBC7SRGB; f++ {
+	families := 0
+	for f := assets.TexRGBA8; f.Valid(); f++ {
 		g := f.GFX()
-		if g == gfx.FormatUndefined || g.IsSRGB() != f.SRGB() || g.IsCompressed() != f.Compressed() {
+		if g == gfx.FormatUndefined || g.IsSRGB() != f.SRGB() || g.IsCompressed() != f.Compressed() ||
+			g.BlockSize() != f.BlockSize() || g.BlockBytes() != f.BlockBytes() ||
+			g.IsBC() != f.BC() || g.IsETC2() != f.ETC2() || g.IsASTC() != f.ASTC() || f.Uncompressed().GFX() != g.Decompressed() {
 			t.Errorf("%s maps to %s", f, g)
 		}
+		if strings.HasPrefix(f.String(), "TextureFormat(") {
+			t.Errorf("format %d has no name", f)
+		}
+		if f.BC() {
+			families |= 1
+		} else if f.ETC2() {
+			families |= 2
+		} else if f.ASTC() {
+			families |= 4
+		}
+	}
+	if families != 7 {
+		t.Errorf("format families %b, want all three", families)
 	}
 
 	mat := testMaterial()
