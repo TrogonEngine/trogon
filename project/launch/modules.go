@@ -41,7 +41,7 @@ func RendererPages() []module.Page {
 			toggle("gpu_instances", "GPU instance culling", "Keep large opaque batches on the GPU and draw only visible instances.", false),
 			toggle("gpu_shadow_culling", "GPU shadow culling", "Filter large batches of shadow casters on the GPU.", false),
 			toggle("gpu_shadow_invalidation", "GPU shadow updates", "Select changed sun and local shadow maps or pages on Vulkan. Enables GPU shadow culling.", false),
-			toggle("redraw_on_change", "Reuse static views", "Skip unchanged frames after lighting and temporal effects settle.", false),
+			toggle("redraw_on_change", "Reuse static views", "Skip unchanged frames after lighting and temporal effects settle.", true),
 			toggle("adaptive_instances", "Adaptive instance culling", "Choose GPU visibility for large batches when many objects are offscreen. GPU instance culling forces it on.", true),
 		}},
 		{ID: "render.features", Label: "Ray tracing and streaming", ApplyAt: "Viewport and player", Fields: []module.Field{
