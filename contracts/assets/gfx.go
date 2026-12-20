@@ -64,13 +64,13 @@ func (m *Mesh) MeshData() (gfx.MeshData, error) {
 	default:
 		return gfx.MeshData{}, fmt.Errorf("assets: mesh %q: vertex layout %#x has no renderer format: %w", m.Name, uint16(m.Layout), ErrUnsupported)
 	}
-	le := binary.LittleEndian
-	d := gfx.MeshData{Label: m.Name, Format: f, Vertices: make([]float32, len(m.Vertices)/4), Indices: make([]uint32, m.IndexCount())}
-	for i := range d.Vertices {
-		d.Vertices[i] = math.Float32frombits(le.Uint32(m.Vertices[4*i:]))
-	}
-	for i := range d.Indices {
-		d.Indices[i] = m.Index(i)
+	d := gfx.MeshData{Label: m.Name, Format: f, Vertices: make([]float32, len(m.Vertices)/4), Indices: meshIndices(m.Indices, m.IndexFormat)}
+	if nativeBlocks() {
+		copy(blockBytes(d.Vertices), m.Vertices)
+	} else {
+		for i := range d.Vertices {
+			d.Vertices[i] = math.Float32frombits(binary.LittleEndian.Uint32(m.Vertices[4*i:]))
+		}
 	}
 	if len(m.Submeshes) > 1 {
 		d.Submeshes = make([]gfx.IndexRange, len(m.Submeshes))
@@ -81,13 +81,25 @@ func (m *Mesh) MeshData() (gfx.MeshData, error) {
 	d.Meshlets = m.Meshlets
 	d.Morphs = m.gfxMorphs()
 	for _, l := range m.LODs {
-		idx := make([]uint32, len(l.Indices)/m.IndexFormat.Size())
-		for i := range idx {
-			idx[i] = indexAt(l.Indices, m.IndexFormat, i)
-		}
+		idx := meshIndices(l.Indices, m.IndexFormat)
 		d.LODs = append(d.LODs, gfx.MeshLOD{Indices: idx, Error: l.Error, Meshlets: l.Meshlets})
 	}
 	return d, nil
+}
+
+func meshIndices(src []byte, format IndexFormat) []uint32 {
+	if format.Size() == 0 {
+		return []uint32{}
+	}
+	out := make([]uint32, len(src)/format.Size())
+	if format == Index32 && nativeBlocks() {
+		copy(blockBytes(out), src)
+	} else {
+		for i := range out {
+			out[i] = indexAt(src, format, i)
+		}
+	}
+	return out
 }
 
 // MaterialDesc returns m as the renderer's material description. texture
