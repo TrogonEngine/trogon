@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.0-alpha.17 - 2026-12-20
+
+### Changed
+
+- Integrate resident scene updates and GPU pose sharing in the SDK ([#71](https://github.com/TrogonEngine/trogon/pull/71))
+- Restore the published changelog heading for SDK release drafts ([#69](https://github.com/TrogonEngine/trogon/pull/69))
+- Integrate renderer pose reuse, Vulkan light clustering and asynchronous terrain streaming ([#67](https://github.com/TrogonEngine/trogon/pull/67))
+- Select map dependencies and verify desktop content updates ([#65](https://github.com/TrogonEngine/trogon/pull/65))
+- Integrate renderer GI, Studio controls and crowd detail with the optimized engine modules ([#62](https://github.com/TrogonEngine/trogon/pull/62))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.0-alpha.16...v0.1.0-alpha.17)
+
 ## v0.1.0-alpha.16 - 2026-12-20
 
 ### Dependencies
