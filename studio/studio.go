@@ -332,7 +332,7 @@ func (e *studio) Init(a *core.App) error {
 }
 
 func (e *studio) Build(a *core.App) error {
-	if err := registerRenderer(a); err != nil {
+	if err := registerPlayerSettings(a); err != nil {
 		return err
 	}
 	if err := a.AddSystem(core.Update, core.System{Name: "editor.inputs", Run: func(*core.SystemCtx) {

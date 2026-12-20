@@ -7,7 +7,10 @@
     "Compact": {
       "window": { "width": 1280, "height": 720 },
       "rendering": { "anti_aliasing": "auto", "scale_percent": 100, "shadow_size": 256, "cascades": 1 },
-      "modules": { "render.memory": { "ceiling_mib": 16 } }
+      "modules": {
+        "render.memory": { "ceiling_mib": 16 },
+        "audio.mixer": { "voices": 8, "sample_rate": 24000 }
+      }
     }
   }
 }

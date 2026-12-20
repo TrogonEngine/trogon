@@ -2,6 +2,7 @@ package launch
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/trogonengine/editor/project"
 	"github.com/trogonengine/editor/project/module"
@@ -43,19 +44,30 @@ func RendererPages() []module.Page {
 	}
 }
 
+// PlayerPages lists the built-in settings shared by Studio and game hosts.
+func PlayerPages() []module.Page {
+	return append(RendererPages(), AudioPage())
+}
+
 // ConfigFor resolves a specific build target and optional per-launch
 // overrides without writing either back to the project.
 func ConfigFor(s project.Settings, target string, transient module.Values) (window.Config, render.Config, error) {
 	return resolve(s, target, transient, nil)
 }
 
-func resolve(s project.Settings, target string, transient module.Values, report *Report) (window.Config, render.Config, error) {
+func resolve(s project.Settings, target string, transient module.Values, report *Report, device ...module.Layer) (window.Config, render.Config, error) {
 	w, r, err := baseConfig(s)
 	if err != nil {
 		return w, r, err
 	}
 	layers := s.ModuleLayers(target, transient)
-	pages := RendererPages()
+	// Device defaults follow the target, before any explicit launch values.
+	at := len(layers)
+	if transient != nil {
+		at--
+	}
+	layers = slices.Insert(layers, at, device...)
+	pages := PlayerPages()
 	for _, p := range pages {
 		fields, err := p.Resolve(layers...)
 		if err != nil {
@@ -88,8 +100,12 @@ func resolve(s project.Settings, target string, transient module.Values, report 
 			}
 			r.GeometryStreaming = fields["geometry_streaming"].Value.(bool)
 			r.VirtualTextures = fields["virtual_textures"].Value.(bool)
+		case "audio.mixer":
+			if report != nil {
+				report.Audio = audioConfig(fields)
+			}
 		default:
-			return window.Config{}, render.Config{}, fmt.Errorf("no renderer adapter for %q", p.ID)
+			return window.Config{}, render.Config{}, fmt.Errorf("no launch adapter for %q", p.ID)
 		}
 	}
 	if report != nil {

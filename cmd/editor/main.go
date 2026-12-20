@@ -57,10 +57,10 @@ func run() error {
 	actions := flag.Bool("atspi-actions", false, "allow Linux accessibility bus clients to activate visible Studio controls (enables -atspi)")
 	check := flag.Bool("check-update", false, "check for a newer Studio release and exit")
 	update := flag.Bool("update", false, "prepare the latest compatible Studio release and exit")
-	configReport := flag.Bool("config-report", false, "print resolved renderer settings as JSON without opening Studio")
+	configReport := flag.Bool("config-report", false, "print resolved renderer and audio settings as JSON without opening Studio")
 	target := flag.String("target", "", "target OS for -config-report (defaults to host)")
-	var overrides launch.Overrides
-	flag.Func("set", "override a renderer page/field=value for -config-report (repeatable)", overrides.Set)
+	var playerFlags launch.PlayerFlags
+	playerFlags.Register(flag.CommandLine)
 	assetLinks := flag.Bool("asset-links", false, "report project dependencies, consumers, orphans and broken links as JSON")
 	moveAsset := flag.String("move-asset", "", "preview a move from this project path to the final argument")
 	confirmMove := flag.String("confirm-move", "", "commit only the matching move preview token")
@@ -85,7 +85,7 @@ func run() error {
 	flag.Parse()
 	if *configReport {
 		if *check || *update || *showVersion || resume != nil || *reimport != "" || *assetLinks || *moveAsset != "" || *confirmMove != "" || flag.NArg() != 0 {
-			return fmt.Errorf("usage: editor -project DIR -config-report [-profile NAME] [-target OS] [-set page/field=value]")
+			return fmt.Errorf("usage: editor -project DIR -config-report [-profile NAME] [-target OS] [-device-profiles FILE [-detect-device | -device-kind KIND -vram-mib N]] [-set page/field=value]")
 		}
 		if *target == "" {
 			*target = runtime.GOOS
@@ -94,14 +94,14 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		report, err := launch.ReportFor(f.Values, *target, overrides.Values)
+		_, report, err := playerFlags.Resolve(f.Values, *target)
 		if err != nil {
 			return err
 		}
 		return json.NewEncoder(os.Stdout).Encode(report)
 	}
-	if *target != "" || overrides.Values != nil {
-		return fmt.Errorf("-target and -set require -config-report")
+	if *target != "" || playerFlags.Specified() {
+		return fmt.Errorf("-target, -set and device flags require -config-report")
 	}
 	if *assetLinks || *moveAsset != "" || *confirmMove != "" {
 		if *check || *update || *showVersion || resume != nil || *reimport != "" || (*assetLinks && (*moveAsset != "" || *confirmMove != "" || flag.NArg() != 0)) || (!*assetLinks && (*moveAsset == "" || flag.NArg() != 1)) {

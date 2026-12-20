@@ -54,7 +54,7 @@ For planned settings, delivery order and plugin ownership, see the [Studio setti
 
 ## Module settings
 
-Open **Ctrl+. → Modules**. Pick **GPU resources**, **GPU pipeline** or **Ray tracing and streaming** in the first menu. The second menu selects **All platforms**, **Linux**, **Windows** or **macOS**. Use **Ctrl+F** to find a field across providers, or press **Up** and **Down** to move between pages. The selected target stays active in search results.
+Open **Ctrl+. → Modules**. Pick **GPU resources**, **GPU pipeline**, **Ray tracing and streaming** or **Audio mixer** in the first menu. The second menu selects **All platforms**, **Linux**, **Windows** or **macOS**. Use **Ctrl+F** to find a field across providers, or press **Up** and **Down** to move between pages. The selected target stays active in search results.
 
 Choose **Inherit** or click the undo arrow to remove an override. The row shows the source and the inherited value. A specific value, even if it matches today's default, stays pinned. **Reset section** clears overrides on the visible page for this target. **Review** shows pending edits across all targets and lets you revert one at a time. **Apply** writes the draft. The game host reads these settings at player launch. Studio also applies **Ray tracing and streaming** immediately to its viewport using the current machine’s platform. Editing an override for a different platform leaves the viewport unchanged.
 
@@ -80,6 +80,14 @@ Choose **Inherit** or click the undo arrow to remove an override. The row shows 
 
 The page stores its three switches under `render.features` as `hardware_ray_queries`, `geometry_streaming` and `virtual_textures`. Standalone players receive these flags through `launch.ConfigFor`. Hardware queries select the Default quality preset at startup. Native traversal requires a build with `-tags trogon_rayquery` and a supported Vulkan device.
 
+| Audio mixer | Allowed values | Effect |
+| --- | --- | --- |
+| Voice limit | Powers of two from 1 to 128, default 32 | Limits how many voices mix at once. Higher priority sounds take precedence. |
+| Sample rate | 22050, 24000, 32000, 44100, 48000 or 96000 Hz | Sets mixer output rate. The default is 48000 Hz. |
+| Output layout | Mono (1) or stereo (2) | Sets the number of output channels. The default is stereo. |
+
+To create the mixer in a game, call `report.Audio.NewMixer()` on the result of `launch.ReportFor` or `launch.DeviceConfigFor`. Use the same rate and channel count for the audio output device. Changing these settings takes effect on the next player launch.
+
 ### Scope and storage
 
 For module values, the last layer with an explicit value wins.
@@ -88,7 +96,8 @@ For module values, the last layer with an explicit value wins.
 2. The project supplies shared values in `modules`.
 3. A named setup supplies its own `profiles.<name>.modules`. **Save copy** captures explicit values from the current setup. Absent fields continue to inherit.
 4. A target supplies `platforms.<os>` for fields marked `PerPlatform`. Target edits are shared across **all profiles**, even while editing a named setup.
-5. A game can pass temporary overrides to `launch.ConfigFor`. These remain in memory.
+5. A host using `launch.DeviceConfigFor` can apply a [device profile](#match-a-renderer-profile-to-the-device) and its ancestors.
+6. A game can pass temporary overrides to `launch.ConfigFor` or `launch.DeviceConfigFor`. These remain in memory.
 
 `launch.Config` uses the running OS. To test Windows from another OS, call `launch.ConfigFor(file.Values, "windows", nil)`. This example sets the project ceiling to 512 MiB and lowers it on Windows.
 
@@ -113,7 +122,44 @@ go run ./cmd/editor -project examples/module-settings -profile Compact -target l
 go run ./examples/module-settings -profile Compact -target linux -config-report -set render.memory/ceiling_mib=32
 ```
 
-The report lists each renderer field, the layer that supplied it, and whether it is enabled. The effective byte budget also respects any lower project limit. Zero leaves that limit to the device. The Studio memory ceiling row previews the same budget before you apply the draft. Unsupported provider and field IDs appear without their values. Keep credentials out of profile and field names. This report covers configured options before device-dependent fallbacks.
+The report lists each renderer and mixer field, the layer that supplied it, and whether it is enabled. The effective byte budget also respects any lower project limit. Zero leaves that limit to the device. The Studio memory ceiling row previews the same budget before you apply the draft. Unsupported provider and field IDs appear without their values. Keep credentials out of profile and field names.
+
+### Match a renderer profile to the device
+
+Pass a device catalog to the sample or Studio's report command. The host supplies the platform, device class and memory. These examples simulate a desktop with 512 MiB of video memory.
+
+```sh
+go run ./cmd/editor -project examples/module-settings -config-report -target linux -device-profiles examples/module-settings/devices.json -device-kind desktop -vram-mib 512
+go run ./examples/module-settings -target linux -device-profiles examples/module-settings/devices.json -device-kind desktop -vram-mib 512
+```
+
+The [example catalog](../examples/module-settings/devices.json) selects `constrained` for this device. It inherits the 16 MiB ceiling from `safe` and disables shader prewarming. Try 4096 MiB for `desktop` or an unknown class for the `safe` fallback. The JSON report gives the chosen profile, matching rule or fallback reason, and source of each value.
+
+Profiles are checked in file order. The first matching rule wins. A rule can combine `target`, `kind`, `min_vram_mib` and `max_vram_mib`. All its conditions must match. Bounds are inclusive positive integers. Unknown memory (zero) satisfies no memory bound. Each profile may extend one parent. Only settings are inherited. The fallback must name a profile, and missing parents or cycles invalidate the entire catalog.
+
+Device settings apply after the project, named setup and target. Parents apply before children, and explicit `-set` values win. The project's separate rendering budget can still impose a lower cap. With no catalog, device selection is disabled. Game hosts can pass their own facts and catalog bytes to `launch.DeviceConfigFor` at startup. The command-line sample uses the null renderer for measurements. Studio uses these flags only for `-config-report`.
+
+### Detect the host adapter
+
+Use `-detect-device` with a catalog on the host OS. Omit the simulated device flags. The probe briefly opens and closes the renderer's preferred headless adapter. An unavailable adapter selects the catalog fallback. A CPU Vulkan driver reports `cpu`, which selects `safe` in this example.
+
+```sh
+go run ./cmd/editor -project examples/module-settings -config-report -device-profiles examples/module-settings/devices.json -detect-device
+go run ./examples/module-settings -device-profiles examples/module-settings/devices.json -detect-device
+```
+
+The report's `detection` object contains availability, device class and the current memory budget when available. Only discrete GPUs supply a budget. It can vary across runs and represents the driver's current allowance for the process. Shared or unavailable memory stays unknown. Adapter names, device IDs and driver strings stay out of the report. A game that already has an adapter can use `launch.DeviceFromCaps(dev.Caps())` to classify it without opening another device.
+
+### Verify mixer priorities
+
+The sample renders 512 audio frames offline. A quiet voice cue competes with 63 louder effects. At one voice, only the cue should be audible. At 64 voices, every sound should be audible. No speakers are needed.
+
+```sh
+go run ./examples/module-settings -set audio.mixer/voices=1 -set audio.mixer/channels=1
+go run ./examples/module-settings -set audio.mixer/voices=64
+```
+
+Check `mixed`, `priority_audible` and `lowest_audible` in the output. The catalog selects 32 voices at 48000 Hz stereo for desktop, 16 at 24000 Hz stereo for constrained devices, and 8 at 24000 Hz mono for the safe fallback.
 
 ### Verify the renderer budget
 
@@ -158,7 +204,7 @@ The game calls `audio.Resolve(file.Values.ModuleLayers(target, nil)...)`, checks
 | Project | Workspace, viewport, navigation, editing and preview shadows apply when saved. Studio startup, window and other performance changes take effect when opening Studio. Removing an override restores the current personal value. |
 | Launch | Explicit `-scene`, `-screen` and `-character` flags take precedence independently. An explicit `-screen=` disables the screen for that launch. |
 | Update | The replacement process recovers the files that were open when Studio saved the session. A changed startup map waits for a normal launch. |
-| Game | Game map, player window and rendering defaults are available to game hosts. Studio Play keeps using the current scene. |
+| Game | Game map, player window, rendering and mixer defaults are available to game hosts. Studio Play keeps using the current scene. |
 
 When no Studio maps are configured, Studio looks for `scenes/marker.scene`. If that file is absent, a normal launch tries the first sorted scene with a valid sidecar. Explicit scene paths and `-recover` skip this fallback. To recover an earlier session after changing maps, pass `-recover -scene` with the original scene list.
 

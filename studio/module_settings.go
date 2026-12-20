@@ -15,10 +15,10 @@ import (
 	"github.com/trogonengine/editor/project/module"
 )
 
-// Studio registers the same renderer descriptors a standalone game reads.
+// Studio registers the same renderer and audio descriptors a standalone game reads.
 // Other plugins can contribute pages in Build in either order.
-func registerRenderer(a *core.App) error {
-	for _, p := range launch.RendererPages() {
+func registerPlayerSettings(a *core.App) error {
+	for _, p := range launch.PlayerPages() {
 		if err := extension.Settings(a).Register(p); err != nil {
 			return err
 		}

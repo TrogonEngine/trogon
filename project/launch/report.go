@@ -10,14 +10,16 @@ import (
 
 	"github.com/trogonengine/editor/project"
 	"github.com/trogonengine/editor/project/module"
+	"github.com/trogonengine/render"
 )
 
-// Report describes the settings consumed by the built-in renderer adapter.
+// Report describes the settings consumed by the renderer and mixer.
 // It excludes project identity, paths, preferences and opaque plugin data.
 type Report struct {
 	Target      string             `json:"target"`
 	Fields      map[string]Setting `json:"fields"`
 	Budget      uint64             `json:"effective_vram_bytes"`
+	Audio       AudioConfig        `json:"audio"`
 	Unsupported []string           `json:"unsupported"`
 }
 
@@ -31,14 +33,20 @@ type Setting struct {
 // GPU device. Budget includes the project's existing limit, even if it is
 // lower than the selected module ceiling. Zero means no configured limit.
 func ReportFor(s project.Settings, target string, transient module.Values) (Report, error) {
+	_, report, err := resolveReport(s, target, transient)
+	return report, err
+}
+
+func resolveReport(s project.Settings, target string, transient module.Values) (render.Config, Report, error) {
 	if !project.ValidTarget(target) {
-		return Report{}, fmt.Errorf("expected a target OS name")
+		return render.Config{}, Report{}, fmt.Errorf("expected a target OS name")
 	}
 	r := Report{Target: target, Fields: map[string]Setting{}}
-	if _, _, err := resolve(s, target, transient, &r); err != nil {
-		return Report{}, err
+	_, cfg, err := resolve(s, target, transient, &r)
+	if err != nil {
+		return render.Config{}, Report{}, err
 	}
-	return r, nil
+	return cfg, r, nil
 }
 
 var identifier = regexp.MustCompile(`^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)*$`)
@@ -81,7 +89,7 @@ func unsupported(pages []module.Page, layers []module.Layer) []string {
 }
 
 // Overrides accepts repeated -set page/field=value flags. Each value must
-// match an option declared by the renderer. Invalid flags leave it intact.
+// match an option declared by a player page. Invalid flags leave it intact.
 type Overrides struct {
 	Values module.Values
 }
@@ -92,7 +100,7 @@ func (o *Overrides) Set(arg string) error {
 	if !ok || !sep {
 		return fmt.Errorf("expected page/field=value")
 	}
-	for _, p := range RendererPages() {
+	for _, p := range PlayerPages() {
 		if p.ID != page {
 			continue
 		}
@@ -107,5 +115,5 @@ func (o *Overrides) Set(arg string) error {
 			}
 		}
 	}
-	return fmt.Errorf("unknown renderer setting")
+	return fmt.Errorf("unknown player setting")
 }
