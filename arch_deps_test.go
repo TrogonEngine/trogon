@@ -164,14 +164,18 @@ func TestDependencyRulesCatchViolations(t *testing.T) {
 		})
 	}
 
-	// The real graph of the banned -tags rust build pulls in the
-	// wgpu-native bindings, and the denylist must say so.
-	t.Run("banned rust build", func(t *testing.T) {
-		pkgs := listDeps(t, "linux/amd64", false, []string{"-tags=rust"}, mainPackages(t)...)
-		if v := checkDenylist(pkgs); !slices.ContainsFunc(v, func(s string) bool {
-			return strings.Contains(s, "github.com/go-webgpu/webgpu is on the denylist")
-		}) {
-			t.Errorf("the -tags rust graph passed the denylist; violations: %q", v)
+	// Exercise the denylist on a real graph even when the GPU version
+	// no longer ships the optional backend. Inject the binding in memory
+	// so the positive control does not depend on an obsolete build tag.
+	t.Run("banned native binding", func(t *testing.T) {
+		pkgs := listDeps(t, "linux/amd64", false, nil, mainPackages(t)...)
+		if v := checkDenylist(pkgs); len(v) != 0 {
+			t.Fatalf("unexpected denied modules in the default graph: %q", v)
+		}
+		const binding = "github.com/go-webgpu/webgpu"
+		pkgs = append(pkgs, depPackage{ImportPath: binding + "/wgpu", Module: mod(binding)})
+		if v := checkDenylist(pkgs); len(v) != 1 || !strings.Contains(v[0], binding+" is on the denylist") {
+			t.Errorf("expected exactly one native binding violation, got %q", v)
 		}
 	})
 }
