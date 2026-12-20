@@ -71,6 +71,9 @@ Choose **Inherit** or click the undo arrow to remove an override. The row shows 
 | Shader variants | Renderer default or powers of two from 16 to 1,024 | Limits the variants kept per shader. |
 | Occlusion culling | On by default | Skips meshlets hidden behind other geometry. |
 | Background warmup | On by default | Prepares built-in pipelines before first use. |
+| GPU light clustering (`gpu_clusters`) | Off by default | Uses Vulkan compute to group local lights in perspective views when a frame contains at least 64 local lights. Other views and unsupported devices use the CPU. |
+
+Enabling **GPU light clustering** can use about 3.3 MiB of extra GPU memory per view. The setting takes effect at player launch and leaves the Studio viewport unchanged. To try it for one launch, pass `-set render.pipeline/gpu_clusters=true`.
 
 | Ray tracing and streaming | Default | Effect |
 | --- | --- | --- |

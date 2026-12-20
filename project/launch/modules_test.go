@@ -76,6 +76,32 @@ func TestRendererLayers(t *testing.T) {
 	}
 }
 
+func TestGPUClustersPlayerLaunch(t *testing.T) {
+	const key = "render.pipeline/gpu_clusters"
+	s := project.DefaultSettings()
+	s.Platforms = map[string]module.Values{"linux": {"render.pipeline": json.RawMessage(`{"gpu_clusters":true}`)}}
+	var flags launch.PlayerFlags
+	check := func(target string, want bool) {
+		t.Helper()
+		cfg, report, err := flags.Resolve(s, target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if field := report.Fields[key]; field.Value != want || cfg.GPUClusters != want {
+			t.Fatalf("%s: GPUClusters=%v, report=%+v, want %v", target, cfg.GPUClusters, field, want)
+		}
+	}
+	check("windows", false)
+	check("linux", true)
+	if err := flags.Overrides.Set(key + "=false"); err != nil {
+		t.Fatal(err)
+	}
+	check("linux", false)
+	if err := flags.Overrides.Set(key + "=1"); err == nil {
+		t.Fatal("accepted a non-boolean GPU clustering override")
+	}
+}
+
 func TestBadRendererSettings(t *testing.T) {
 	s := project.DefaultSettings()
 	for _, raw := range []string{`{"ceiling_mib":-1}`, `{"frames":"3"}`, `{"frames":null}`, `{"frames":1.5}`, `{"bucket_px":99999}`, `[]`} {
