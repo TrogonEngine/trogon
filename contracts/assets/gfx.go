@@ -51,23 +51,37 @@ func (t *Texture) TextureData() gfx.TextureData {
 // MeshData returns m as an upload for the renderer, LODs, meshlets and morph
 // targets included: [StandardLayout]
 // becomes gfx.MeshPosNormalUVTangent and position plus normal becomes
-// gfx.MeshPosNormal, both without reordering. Other layouts are an
-// [ErrUnsupported] error. Indices widen to 32 bits; submeshes are ranges of
-// the same index buffer.
+// gfx.MeshPosNormal, both without reordering. [StandardLayout] with
+// [AttrUV1] or [AttrColor] becomes gfx.MeshPosNormalUVTangent too: the
+// renderer does not draw those yet, so they are left out. Other layouts are
+// an [ErrUnsupported] error. Indices widen to 32 bits; submeshes are ranges
+// of the same index buffer.
 func (m *Mesh) MeshData() (gfx.MeshData, error) {
 	var f gfx.MeshFormat
-	switch m.Layout {
-	case StandardLayout:
-		f = gfx.MeshPosNormalUVTangent
-	case AttrPosition | AttrNormal:
+	switch {
+	case m.Layout == AttrPosition|AttrNormal:
 		f = gfx.MeshPosNormal
+	case m.Layout.Has(StandardLayout) && m.Layout&^(StandardLayout|AttrUV1|AttrColor) == 0:
+		f = gfx.MeshPosNormalUVTangent
 	default:
 		return gfx.MeshData{}, fmt.Errorf("assets: mesh %q: vertex layout %#x has no renderer format: %w", m.Name, uint16(m.Layout), ErrUnsupported)
 	}
 	le := binary.LittleEndian
-	d := gfx.MeshData{Label: m.Name, Format: f, Vertices: make([]float32, len(m.Vertices)/4), Indices: make([]uint32, m.IndexCount())}
-	for i := range d.Vertices {
-		d.Vertices[i] = math.Float32frombits(le.Uint32(m.Vertices[4*i:]))
+	// The renderer's attributes lead every vertex, in the same order.
+	per, stride := f.Floats(), int(m.Layout.Stride()/4)
+	n := len(m.Vertices) / 4 / stride
+	d := gfx.MeshData{Label: m.Name, Format: f, Vertices: make([]float32, n*per), Indices: make([]uint32, m.IndexCount())}
+	if per == stride {
+		for i := range d.Vertices {
+			d.Vertices[i] = math.Float32frombits(le.Uint32(m.Vertices[4*i:]))
+		}
+	} else {
+		for v := range n {
+			src := m.Vertices[4*v*stride:]
+			for k := range per {
+				d.Vertices[v*per+k] = math.Float32frombits(le.Uint32(src[4*k:]))
+			}
+		}
 	}
 	for i := range d.Indices {
 		d.Indices[i] = m.Index(i)

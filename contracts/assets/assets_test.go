@@ -293,6 +293,22 @@ func TestGFXConversions(t *testing.T) {
 			t.Errorf("vertex %d starts with %v", v, d.Vertices[v*gfx.MeshFullVertexFloats])
 		}
 	}
+	// UV1 and colour are left out: the renderer does not draw them yet.
+	wide := *m
+	wide.Layout = assets.StandardLayout | assets.AttrUV1 | assets.AttrColor
+	wide.Vertices = nil
+	for v := range 3 {
+		for k := range 18 {
+			wide.Vertices = binary.LittleEndian.AppendUint32(wide.Vertices, math.Float32bits(float32(100*v+k)))
+		}
+	}
+	if err := wide.Validate(assets.DefaultLimits()); err != nil {
+		t.Fatal(err)
+	}
+	if wd, err := wide.MeshData(); err != nil || wd.Format != gfx.MeshPosNormalUVTangent || len(wd.Vertices) != 3*gfx.MeshFullVertexFloats ||
+		wd.Vertices[gfx.MeshFullVertexFloats] != 100 || wd.Vertices[3*gfx.MeshFullVertexFloats-1] != 211 {
+		t.Errorf("UV1 and colour layout: %v %+v", err, wd.Vertices)
+	}
 	odd := *m
 	odd.Layout = assets.AttrPosition | assets.AttrColor
 	if _, err := odd.MeshData(); !errors.Is(err, assets.ErrUnsupported) {
