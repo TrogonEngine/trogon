@@ -38,6 +38,10 @@ type Clip struct {
 }
 type Pose struct {
 	Position [3]float32
+	// Velocity is in metres per second, for the Doppler shift of Spatial
+	// sounds. A zero Velocity lets the mixer derive one from the Position
+	// and Tick of successive commands about the same sound or listener.
+	Velocity [3]float32
 	Room     uint8
 	Yaw      float32
 }
@@ -60,20 +64,34 @@ type Sound struct {
 	// the mixer's own short ramp. A fading sound competes for a voice with
 	// the level it has at the moment.
 	FadeIn, FadeOut float32
+	// NoDoppler keeps the pitch of a Spatial sound from following its
+	// motion and the listener's, for music or voices placed in the world.
+	NoDoppler bool
+}
+
+// Doppler sets how motion bends the pitch of Spatial sounds.
+type Doppler struct {
+	// Factor scales every shift, from 0 to 4: 0 turns Doppler off and 1 is
+	// physical. A mixer starts at 1.
+	Factor float32
+	// TickRate is the number of Command ticks per second, from 1 to 10000,
+	// for velocities derived from positions. Zero means 60.
+	TickRate float32
 }
 type Kind uint8
 
 // Each command reads the fields listed beside it, plus Kind and Tick.
 const (
-	Play      Kind = iota // ID, Sound
-	Stop                  // ID, and Sound.FadeOut to override the one given to Play
-	Move                  // ID, and Pose, Gain, Speed and Send of Sound
-	Listener              // Sound.Pose
-	Levels                // Gains
-	Door                  // From, To, Closed
-	Pause                 // Paused
-	SetChain              // Bus, Chain: replaces every effect of the bus
-	SetReverb             // Room, Reverb
+	Play       Kind = iota // ID, Sound
+	Stop                   // ID, and Sound.FadeOut to override the one given to Play
+	Move                   // ID, and Pose, Gain, Speed and Send of Sound
+	Listener               // Sound.Pose
+	Levels                 // Gains
+	Door                   // From, To, Closed
+	Pause                  // Paused
+	SetChain               // Bus, Chain: replaces every effect of the bus
+	SetReverb              // Room, Reverb
+	SetDoppler             // Doppler
 )
 
 type Command struct {
@@ -89,5 +107,6 @@ type Command struct {
 	Chain    Chain
 	Room     uint8
 	Reverb   Reverb
+	Doppler  Doppler
 }
 type Output interface{ Submit(Command) bool }
