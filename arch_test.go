@@ -174,6 +174,13 @@ func TestArchitectureRulesCatchViolations(t *testing.T) {
 		{"editor UI imports text plugin", archPackage{Path: m("plugins/ui"), Imports: []string{m("plugins/text")}}, "plugins never import other plugins"},
 		{"retarget uses animation types", archPackage{Path: m("plugins/anim/retarget"), Imports: []string{m("plugins/anim")}}, ""},
 		{"retarget imports sibling", archPackage{Path: m("plugins/anim/retarget"), Imports: []string{m("plugins/anim/ik")}}, "plugins never import other plugins"},
+		{"scene uploads use the renderer", archPackage{Path: m("plugins/scenerender"), Imports: []string{m("plugins/render"), m("plugins/render/geometrypages"), m("plugins/render/virtualtexture")}}, ""},
+		{"scene uploads cannot select a backend", archPackage{Path: m("plugins/scenerender"), Imports: []string{m("plugins/render/wgpu")}}, "plugins never import other plugins"},
+		{"scene uploads cannot use the null test backend", archPackage{Path: m("plugins/scenerender"), Imports: []string{m("plugins/render/null")}}, "plugins never import other plugins"},
+		{"geometry uses incremental mesh uploads", archPackage{Path: m("plugins/render/geometrypages"), Imports: []string{m("plugins/render")}}, ""},
+		{"geometry cannot select a backend", archPackage{Path: m("plugins/render/geometrypages"), Imports: []string{m("plugins/render/wgpu")}}, "plugins never import other plugins"},
+		{"virtual textures decode blocks", archPackage{Path: m("plugins/render/virtualtexture"), Imports: []string{m("plugins/render/bc")}}, ""},
+		{"virtual textures cannot import renderer", archPackage{Path: m("plugins/render/virtualtexture"), Imports: []string{m("plugins/render")}}, "plugins never import other plugins"},
 		{"plugin imports contracts", archPackage{Path: m("plugins/render/wgpu"), Imports: []string{m("contracts/gfx"), m("core")}}, ""},
 		{"plugin's external test imports the plugin", archPackage{Path: m("plugins/render"), Imports: []string{m("plugins/render")}}, ""},
 		{"plugin imports own subpackage", archPackage{Path: m("plugins/render/wgpu"), Imports: []string{m("plugins/render/wgpu/shaders")}}, ""},
@@ -328,6 +335,12 @@ func checkArchitecture(pkgs []archPackage) []string {
 					rel == "plugins/anim/retarget" && imp == modulePath+"/plugins/anim" {
 					continue
 				}
+				// Scene extraction selects paging policies. Geometry pages use
+				// incremental mesh uploads and textures decode only visible blocks.
+				// Backend selection belongs to the application.
+				if streamingImport(rel, imp) {
+					continue
+				}
 				if under(imp, modulePath+"/plugins") && !under(imp, p.Path) {
 					out = append(out, p.Path+": imports "+imp+"; plugins never import other plugins")
 				}
@@ -335,6 +348,19 @@ func checkArchitecture(pkgs []archPackage) []string {
 		}
 	}
 	return out
+}
+
+func streamingImport(rel, imp string) bool {
+	const renderer = modulePath + "/plugins/render"
+	switch rel {
+	case "plugins/scenerender":
+		return imp == renderer || imp == renderer+"/geometrypages" || imp == renderer+"/virtualtexture"
+	case "plugins/render/geometrypages":
+		return imp == renderer
+	case "plugins/render/virtualtexture":
+		return imp == renderer+"/bc"
+	}
+	return false
 }
 
 // under reports whether path is dir or inside it, by whole path elements.
@@ -376,6 +402,12 @@ func integrationTestImport(pkg, imp string, external bool) bool {
 		return external && imp == "github.com/trogonengine/assets/bake"
 	case "github.com/trogonengine/physics":
 		return external && imp == "github.com/trogonengine/core/world"
+	case "github.com/trogonengine/render/dynamicgi":
+		return !external && imp == "github.com/trogonengine/render/wgpu"
+	case "github.com/trogonengine/render/geometrypages":
+		return !external && (imp == "github.com/trogonengine/render/wgpu" || imp == "github.com/trogonengine/render/null")
+	case "github.com/trogonengine/render/scenerender":
+		return !external && imp == "github.com/trogonengine/render/null"
 	case "github.com/trogonengine/render/scene2d", "github.com/trogonengine/render/worldui":
 		return !external && (imp == "github.com/trogonengine/render" || imp == "github.com/trogonengine/render/wgpu")
 	}
@@ -393,6 +425,13 @@ func TestIntegrationTestImports(t *testing.T) {
 		{"physics", "core/world", true, true},
 		{"physics", "core/world", false, false},
 		{"physics", "render", true, false},
+		{"render/dynamicgi", "render/wgpu", false, true},
+		{"render/dynamicgi", "render/wgpu", true, false},
+		{"render/geometrypages", "render/null", false, true},
+		{"render/geometrypages", "render/wgpu", false, true},
+		{"render/geometrypages", "render/wgpu/internal", false, false},
+		{"render/scenerender", "render/null", false, true},
+		{"render/scenerender", "render/wgpu", false, false},
 		{"render/scene2d", "render", false, true},
 		{"render/worldui", "render/wgpu", false, true},
 		{"render/worldui", "render/wgpu/internal", false, false},
