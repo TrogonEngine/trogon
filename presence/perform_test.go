@@ -416,6 +416,8 @@ func TestConfigErrors(t *testing.T) {
 	nan := float32(0)
 	nan /= nan
 	for want, change := range map[string]func(*Config){
+		`invalid Crowd.ShareBelow`:                            func(c *Config) { c.Crowd.ShareBelow = nan },
+		`invalid Crowd.JointBudget`:                           func(c *Config) { c.Crowd.JointBudget = -1 },
 		`rig "human": the ID is used twice`:                   func(c *Config) { c.Rigs = append(c.Rigs, c.Rigs[0]) },
 		`rig "": no ID`:                                       func(c *Config) { c.Rigs[0].ID = "" },
 		`rig "human": slot "eyes" attaches to joint "head"`:   func(c *Config) { c.Rigs[0].Joints = c.Rigs[0].Joints[:3] },
