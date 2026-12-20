@@ -1,13 +1,5 @@
 # Changelog
 
-## Unreleased
-
-### Added
-
-- Select staged content from multiple roots, rebuild external assets without recompiling, and create or apply verified desktop ZIP patches.
-- Bake map bundles with repeatable `assetbake pak -entry` arguments and inspect the selected sources in the JSON report.
-- Verify a Screen Play ZIP against a trusted digest and optionally run the HUD on a matching desktop host with `packaging/smoke.py`.
-
 ## v0.1.0-alpha.16 - 2026-12-20
 
 ### Dependencies

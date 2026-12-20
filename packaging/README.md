@@ -126,6 +126,12 @@ Keep the checksum ID somewhere trusted. It detects corruption but cannot authent
 
 Run `bash packaging/test-sdk-tools.sh` for an isolated build, provenance, rollback and corruption test. Its restore phase runs under `unshare -rn` without network access when user namespaces are available.
 
+## Content, patches and verification
+
+- Select staged content from multiple roots, rebuild external assets without recompiling, and create or apply verified desktop ZIP patches.
+- Bake map bundles with repeatable `assetbake pak -entry` arguments and inspect the selected sources in the JSON report.
+- Verify a Screen Play ZIP against a trusted digest and optionally run the HUD on a matching desktop host with `packaging/smoke.py`.
+
 ## Provenance
 
 Each bundle carries `toolcheck`, which reads the Go build information embedded in the three executables without running them. It requires one clean Git revision of this module, the matrix's Go toolchain, a static linux/amd64 build with cgo off and `-trimpath`, and the pinned versions and fork replacements from `versions.json`. `build-info.txt` must match the embedded data exactly. `verify` checks the checksums first and only then runs the bundle's own `toolcheck`. Pass `-revision` to require a specific commit.
