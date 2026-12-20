@@ -136,7 +136,7 @@
   {
     "repository": "worlds",
     "branch": "integration/live-routes",
-    "commit": "557fffd0fbd5de9adbbff0cc2c3d0cf4f7fec88f",
+    "commit": "012c094a93dfd48f3154289ded5ed84b39e8874b",
     "path": "worlds",
     "exclude": [],
     "modes": {}
@@ -160,7 +160,7 @@
   {
     "repository": "trogon",
     "branch": "integration/live-routes",
-    "commit": "2acad066fdf8268a1e61bd0ba832b926b3269591",
+    "commit": "3278f2003ca3729908fc6fb5d06b223d9f098950",
     "path": "trogon",
     "exclude": [],
     "modes": {}

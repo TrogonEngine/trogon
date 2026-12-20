@@ -528,7 +528,7 @@
       "github.com/trogonengine/trogon github.com/trogonengine/text@v0.1.0-alpha.7",
       "github.com/trogonengine/trogon github.com/trogonengine/ui/style@v0.0.0-20261217074126-28d173433c3e",
       "github.com/trogonengine/trogon github.com/trogonengine/ui@v0.0.0-20261217074126-28d173433c3e",
-      "github.com/trogonengine/trogon github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218140606-557fffd0fbd5",
+      "github.com/trogonengine/trogon github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218183840-012c094a93df",
       "github.com/trogonengine/trogon go@1.27.0",
       "github.com/trogonengine/trogon golang.org/x/image@v0.45.0",
       "github.com/trogonengine/trogon golang.org/x/mod@v0.38.0",
@@ -563,6 +563,13 @@
       "github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218140606-557fffd0fbd5 github.com/trogonengine/playtest@v0.1.0-alpha.2",
       "github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218140606-557fffd0fbd5 github.com/trogonengine/procedural@v0.1.0-alpha.2",
       "github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218140606-557fffd0fbd5 go@1.27",
+      "github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218183840-012c094a93df github.com/go-gl/mathgl@v1.2.0",
+      "github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218183840-012c094a93df github.com/mlange-42/ark@v0.8.3",
+      "github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218183840-012c094a93df github.com/trogonengine/core@v0.1.0-alpha.4.0.20261218134225-ff105fbaa2d1",
+      "github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218183840-012c094a93df github.com/trogonengine/physics@v0.1.0-alpha.5.0.20261218140426-45c489469366",
+      "github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218183840-012c094a93df github.com/trogonengine/playtest@v0.1.0-alpha.2",
+      "github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218183840-012c094a93df github.com/trogonengine/procedural@v0.1.0-alpha.2",
+      "github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218183840-012c094a93df go@1.27",
       "go@1.25 toolchain@go1.25",
       "go@1.25.0 toolchain@go1.25.0",
       "go@1.27 toolchain@go1.27",
@@ -579,7 +586,7 @@
       "golang.org/x/text@v0.41.0 golang.org/x/tools@v0.48.0",
       "trogon.local/check go@1.27.0"
     ],
-    "graph_sha256": "375bde5e7e0cb99c3312aa6ecf83474e10035812216cc204ad0d2707a9d5384f",
+    "graph_sha256": "7c2d9cd0a0958a2efa1c6213e4139e3d15b0d740a58fc3e675281242b3ea1c44",
     "modules": {
       "github.com/coregx/signals": {
         "go": "1.25",
@@ -791,16 +798,16 @@
   },
   "inventory": "3010038e2a4463c78bbe2ef448276376ba62382b62a6aada7675c67beb1482a5",
   "patches": {
-    "engine.patch": "fe37a188f8cdcfc9303fc5c121e98fc57f9e518274943657a85ed3c7bbd0d26d",
-    "sdk.patch": "d44a1beae52dab3ff72829ee69612acfc8b42024af578f35d0108aa95c6c341b",
+    "engine.patch": "300dee6a95a40a269543c834620c1eff977ff673ff7d8aa6552a725bdf7560cb",
+    "sdk.patch": "2020511f87458fe8d621513ca2cfb5e2bdf25e7e7fc7ac23163bd877736f975f",
     "studio.patch": "d777b5c91f579ef5c4c65c05dea782f76450d5cc93066a8ba21d139f73e37479"
   },
-  "sha256": "fa451e6a85f764125dca23c0c4a4f5d0589e9967a7272144e75850c3cce2feb2",
+  "sha256": "cbdc9d5189cbe29403c64977460b4b497472c1d0deee58f893c61e8fa6e813ec",
   "sources": {
     "agents": "59b01d072079fa8be11684a5b188ea06f76ed59f0ce86f228c7694f30e613999",
     "animation": "5337861426509ac1da7f270c4c87698122f5ac9999a3d9cf2bb0a5c18e2aad74",
     "assets": "a1de7f4f0193d504794b206e37d9758104fb5d6a807a14bdeb8f922bdf4acea5",
-    "check": "9d4c13f9e4778851480bdea735d96060314731dda8ee8b77fb6c6d3b29dcd9ae",
+    "check": "99d8f4ba1534e71095c83f1a57367d20eb74588af44bbd392f6bf2a77bc8231e",
     "core": "6777a90a6b07ce3e07c79871450f7d199f88dc9dac6512526d8a267daf373de1",
     "diagnostics": "2a65755f7d481b1e1c518f70c871739a8f420fe95b34d24996137cc40b33e2e8",
     "editor-src": "43321577608c46f6e81bfa787a72226b953d50d1708b78b68bd55b472cbfa88e",
@@ -812,8 +819,8 @@
     "procedural": "41b0c18486c138772df2a96af8566c75eb659cabb3144da4fb89cd105a9b2d31",
     "render": "6f635a18fe381259e44ff2097da7c350a917846b2a281e65fa0dbc950f4eb57e",
     "text": "38ba382e0aa272e3f8ab983e1daa341f3d18d1544eb5850efb93401b45b1284a",
-    "trogon": "9f375cb5a2c5fea909b83ea5e060ef9f351fca4df8458a1dea52be82ebd1e9f6",
-    "worlds": "174bb3f155333600b7c45151ddb9f8ed9f5b78b8bd62706313128d523688a07f"
+    "trogon": "12eac81358b9f7bff6649546241e56fc7b18ae070ddce670b8f17d05d4341550",
+    "worlds": "68ca188abe4f33e120a0fe872eb1fc0b568fe82e348b2788cc7b9bd53c684f0f"
   },
   "workspace": {
     "go.work": "82759ce0a7f71e9043f0e07f6ccf0667f5482c0a7e2d7880cb45f84a5c1c29e1",

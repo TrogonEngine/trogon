@@ -1,0 +1,22 @@
+go 1.27.1
+
+use (
+	.
+	../integrated/agents
+	../integrated/animation
+	../integrated/assets
+	../integrated/check
+	../integrated/core
+	../integrated/diagnostics
+	../integrated/editor-src
+	../integrated/gpu
+	../integrated/navigation
+	../integrated/physics
+	../integrated/platform
+	../integrated/playtest
+	../integrated/procedural
+	../integrated/render
+	../integrated/text
+	../integrated/trogon
+	../integrated/worlds
+)

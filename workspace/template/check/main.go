@@ -219,6 +219,7 @@ func main() {
 		r.tests("terrain sample reuse", "github.com/trogonengine/worlds", "TestWindowSharing", "TestPatchSeamsMatchAtEveryLevel", "TestPatchTrianglesTileTheSquare")
 		r.tests("terrain request budgets", "github.com/trogonengine/worlds/terrain", "TestStreamRequests", "TestStreamOrder", "TestStreamCapacity", "TestStreamSharing", "TestGroundLoaded", "TestGroundsAfterRestore", "TestGroundsAreDeterministic", "TestIdleTickAllocates", "TestDrawingLeavesTheStateAlone")
 		r.tests("terrain authoring", editorModule+"/studio", "TestTerrain", "TestTerrainOfTheGame")
+		r.tests("resident routes and gate changes", "github.com/trogonengine/worlds/life", "TestWalkCacheOwnership", "TestWalkCacheRewind", "TestRoadDetourAndRestore", "TestRoamingFallsBackWhenGoalCloses", "TestScheduleInterruptionAndMidnight", "TestOffscreenMovementAndDelivery")
 		r.tests("interior passages", "github.com/trogonengine/worlds/life", "TestPassageRetry", "TestStreamedPassage", "TestInteriorProjectionAndCheckpoint", "TestInteriorIsolationAndRestart", "TestInteriorErrand")
 		r.tests("edited world regeneration", "github.com/trogonengine/worlds", "TestWorldEdits", "TestWorldEditConflicts", "TestWorldEditValidation", "TestRoadEditRemovesSource")
 		r.tests("edited prop residency", "github.com/trogonengine/worlds/terrain", "TestStreamedEdits", "TestProps")

@@ -1,6 +1,6 @@
 {
   "clusters": "0bc82cd194641a61b37d10abe6b75ffd95c5fdeaecf053af9cbac4d777e0b5eb",
-  "engine": "fa451e6a85f764125dca23c0c4a4f5d0589e9967a7272144e75850c3cce2feb2",
+  "engine": "cbdc9d5189cbe29403c64977460b4b497472c1d0deee58f893c61e8fa6e813ec",
   "graph": {
     "edges": [
       "github.com/coregx/signals@v0.1.1 go@1.25",
@@ -586,7 +586,7 @@
       "github.com/trogonengine/trogon github.com/trogonengine/text@v0.1.0-alpha.7",
       "github.com/trogonengine/trogon github.com/trogonengine/ui/style@v0.0.0-20261217074126-28d173433c3e",
       "github.com/trogonengine/trogon github.com/trogonengine/ui@v0.0.0-20261217074126-28d173433c3e",
-      "github.com/trogonengine/trogon github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218140606-557fffd0fbd5",
+      "github.com/trogonengine/trogon github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218183840-012c094a93df",
       "github.com/trogonengine/trogon go@1.27.0",
       "github.com/trogonengine/trogon golang.org/x/image@v0.45.0",
       "github.com/trogonengine/trogon golang.org/x/mod@v0.38.0",
@@ -695,6 +695,13 @@
       "github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218140606-557fffd0fbd5 github.com/trogonengine/playtest@v0.1.0-alpha.2",
       "github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218140606-557fffd0fbd5 github.com/trogonengine/procedural@v0.1.0-alpha.2",
       "github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218140606-557fffd0fbd5 go@1.27",
+      "github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218183840-012c094a93df github.com/go-gl/mathgl@v1.2.0",
+      "github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218183840-012c094a93df github.com/mlange-42/ark@v0.8.3",
+      "github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218183840-012c094a93df github.com/trogonengine/core@v0.1.0-alpha.4.0.20261218134225-ff105fbaa2d1",
+      "github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218183840-012c094a93df github.com/trogonengine/physics@v0.1.0-alpha.5.0.20261218140426-45c489469366",
+      "github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218183840-012c094a93df github.com/trogonengine/playtest@v0.1.0-alpha.2",
+      "github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218183840-012c094a93df github.com/trogonengine/procedural@v0.1.0-alpha.2",
+      "github.com/trogonengine/worlds@v0.1.0-alpha.5.0.20261218183840-012c094a93df go@1.27",
       "go@1.25 toolchain@go1.25",
       "go@1.25.0 toolchain@go1.25.0",
       "go@1.27 toolchain@go1.27",
@@ -711,7 +718,7 @@
       "golang.org/x/text@v0.41.0 golang.org/x/tools@v0.48.0",
       "trogon.local/check go@1.27.0"
     ],
-    "graph_sha256": "0861154f87230f92a585544477b3e4d4b1787bafb02fb1dc107a34e2b4b5cb6b",
+    "graph_sha256": "ce1fdc23d3a021fd4e07679eef28e9ae5c2e32991833db1246521c453fb32e9f",
     "modules": {
       "github.com/coregx/signals": {
         "go": "1.25",
@@ -958,7 +965,7 @@
   },
   "patch": "598d93b931da73b35c5f75c73e63fa36f92d0549fdbf0f6b1ed1b24db6221c45",
   "revision": "d5f3a2478efffe60f9ed7dbfe3b25f1cf319ca7b",
-  "sha256": "890baa1f2776e4abbaffa456bcd1d807762082755e413580cb9229477d69f486",
+  "sha256": "a1d78a0f75d17a88a9b20cdfb095039af4a6cb5c80fcad1c8e49951c8de18ade",
   "source": "1c0917d514e8285ec9926c39c83ccab999c12913d8d30e37960aa073e663fa50",
   "waterworks": "b8df819ccca72ec378a5bdb84cf83b22e47a057b0535fe0ae2ea8e7e13d0836e",
   "workspace": {
