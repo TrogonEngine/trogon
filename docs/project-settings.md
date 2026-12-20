@@ -54,9 +54,9 @@ For planned settings, delivery order and plugin ownership, see the [Studio setti
 
 ## Module settings
 
-Open **Ctrl+. → Modules**. Pick **GPU resources**, **GPU pipeline**, **Ray tracing and streaming** or **Audio mixer** in the first menu. The second menu selects **All platforms**, **Linux**, **Windows** or **macOS**. Use **Ctrl+F** to find a field across providers, or press **Up** and **Down** to move between pages. The selected target stays active in search results.
+Open **Ctrl+. → Modules**. Pick **GPU resources**, **GPU pipeline**, **Ray tracing and streaming**, **Global illumination** or **Audio mixer** in the first menu. The second menu selects **All platforms**, **Linux**, **Windows** or **macOS**. Use **Ctrl+F** to find a field across providers, or press **Up** and **Down** to move between pages. The selected target stays active in search results.
 
-Choose **Inherit** or click the undo arrow to remove an override. The row shows the source and the inherited value. A specific value, even if it matches today's default, stays pinned. **Reset section** clears overrides on the visible page for this target. **Review** shows pending edits across all targets and lets you revert one at a time. **Apply** writes the draft. The game host reads these settings at player launch. Studio also applies **Ray tracing and streaming** immediately to its viewport using the current machine’s platform. Editing an override for a different platform leaves the viewport unchanged.
+Choose **Inherit** or click the undo arrow to remove an override. The row shows the source and the inherited value. A specific value, even if it matches today's default, stays pinned. **Reset section** clears overrides on the visible page for this target. **Review** shows pending edits across all targets and lets you revert one at a time. **Apply** writes the draft. The game host reads these settings at player launch. Studio also applies **Ray tracing and streaming** and **Global illumination** immediately to its viewport using the current machine’s platform. Editing an override for a different platform leaves the viewport unchanged.
 
 | GPU resources | Allowed values | Effect |
 | --- | --- | --- |
@@ -79,6 +79,19 @@ Choose **Inherit** or click the undo arrow to remove an override. The row shows 
 | Virtual textures | Off | Loads large base color maps in tiles. |
 
 The page stores its three switches under `render.features` as `hardware_ray_queries`, `geometry_streaming` and `virtual_textures`. Standalone players receive these flags through `launch.ConfigFor`. Hardware queries select the Default quality preset at startup. Native traversal requires a build with `-tags trogon_rayquery` and a supported Vulkan device.
+
+| Global illumination | Allowed values | Effect |
+| --- | --- | --- |
+| Dynamic GI (`enabled`) | Off by default | Update indirect lighting from scene meshes and lights. |
+| Probe grid (`quality`) | Low, Medium (default), High | A denser grid captures smaller changes in lighting and takes more probes to refresh. |
+| Bounces (`bounces`) | 1–8, default 3 | Limit the number of surfaces each light path visits. |
+| Rays per probe (`rays`) | Powers of two from 8 to 4096, default 64 | More rays reduce noise and increase GPU work per probe. |
+| Probes per frame (`probe_budget`) | Powers of two from 1 to 4096, default 32 | A larger budget refreshes lighting faster and increases work per frame. |
+| Specular transport (`specular`) | Off by default | Include reflected and refracted light in indirect diffuse lighting with at least two bounces. |
+
+Turning **Dynamic GI** off keeps the other five settings in `render.gi`. The renderer updates probes on Vulkan with built-in lighting. The **Low** renderer preset suspends updates even when GI is on. Choosing **Low** for the probe grid only changes its density.
+
+Studio retains mesh, material and texture sources so you can enable GI after loading a scene. A game offering the same toggle should set `render.Config.RetainGISources` before creating the renderer and call `Renderer.SetDynamicGI` between frames.
 
 | Audio mixer | Allowed values | Effect |
 | --- | --- | --- |
@@ -120,6 +133,12 @@ Run either command from the editor repository. Both print the same JSON without 
 ```sh
 go run ./cmd/editor -project examples/module-settings -profile Compact -target linux -config-report -set render.memory/ceiling_mib=32
 go run ./examples/module-settings -profile Compact -target linux -config-report -set render.memory/ceiling_mib=32
+```
+
+For example, preview the settings for a high-density grid with a budget of 16 probes per frame.
+
+```sh
+go run ./cmd/editor -project examples/module-settings -target linux -config-report -set render.gi/enabled=true -set render.gi/quality=high -set render.gi/probe_budget=16
 ```
 
 The report lists each renderer and mixer field, the layer that supplied it, and whether it is enabled. The effective byte budget also respects any lower project limit. Zero leaves that limit to the device. The Studio memory ceiling row previews the same budget before you apply the draft. Unsupported provider and field IDs appear without their values. Keep credentials out of profile and field names.

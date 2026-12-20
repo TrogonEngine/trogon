@@ -9,6 +9,7 @@ import (
 
 type graphicsControl interface {
 	SetPreset(name string) error
+	SetDynamicGI(render.GIConfig) error
 	SetGraphicsFeatures(hardwareRayQueries, geometryStreaming, virtualTextures bool) error
 }
 
@@ -44,5 +45,8 @@ func (e *studio) applyGraphics() error {
 			return err
 		}
 	}
-	return e.graphics.SetGraphicsFeatures(cfg.HardwareRayQueries, cfg.GeometryStreaming, cfg.VirtualTextures)
+	if err := e.graphics.SetGraphicsFeatures(cfg.HardwareRayQueries, cfg.GeometryStreaming, cfg.VirtualTextures); err != nil {
+		return err
+	}
+	return e.graphics.SetDynamicGI(cfg.DynamicGI)
 }

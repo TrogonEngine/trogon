@@ -41,7 +41,30 @@ func RendererPages() []module.Page {
 			toggle("geometry_streaming", "Geometry streaming", "Load detail progressively on large meshes.", false),
 			toggle("virtual_textures", "Virtual textures", "Stream tiles of large base color maps.", false),
 		}},
+		globalIlluminationPage(),
 	}
+}
+
+// Keep the GI controls on one page. Disabled fields retain their authored
+// values, so re-enabling the page at another layer restores the same policy.
+func globalIlluminationPage() module.Page {
+	option := func(id, label, help string, def any, choices ...any) module.Field {
+		f := module.Field{ID: id, Label: label, Help: help, Default: def, PerPlatform: true, Requires: "enabled"}
+		for _, value := range choices {
+			f.Options = append(f.Options, module.Option{Value: value})
+		}
+		return f
+	}
+	return module.Page{ID: "render.gi", Label: "Global illumination", ApplyAt: "Viewport and player", Fields: []module.Field{
+		{ID: "enabled", Label: "Dynamic GI", Help: "Update indirect lighting from scene meshes and lights.", Default: false, PerPlatform: true, Options: []module.Option{{Value: false}, {Value: true}}},
+		{ID: "quality", Label: "Probe grid", Help: "A denser grid follows finer changes in lighting.", Default: "medium", PerPlatform: true, Requires: "enabled", Options: []module.Option{
+			{Value: "low", Label: "Low"}, {Value: "medium", Label: "Medium"}, {Value: "high", Label: "High"},
+		}},
+		option("bounces", "Bounces", "Limit surface hits along each lighting path.", 3, 1, 2, 3, 4, 5, 6, 7, 8),
+		option("rays", "Rays per probe", "More rays reduce noise and cost more per probe.", 64, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096),
+		option("probe_budget", "Probes per frame", "A larger budget reacts faster to lighting changes.", 32, 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096),
+		option("specular", "Specular transport", "Include reflections and refraction with two or more bounces.", false, false, true),
+	}}
 }
 
 // PlayerPages lists the built-in settings shared by Studio and game hosts.
@@ -100,6 +123,17 @@ func resolve(s project.Settings, target string, transient module.Values, report 
 			}
 			r.GeometryStreaming = fields["geometry_streaming"].Value.(bool)
 			r.VirtualTextures = fields["virtual_textures"].Value.(bool)
+		case "render.gi":
+			if fields["enabled"].Value.(bool) {
+				r.DynamicGI = render.GIConfig{
+					Enabled:     true,
+					Quality:     fields["quality"].Value.(string),
+					Bounces:     fields["bounces"].Value.(int),
+					Rays:        fields["rays"].Value.(int),
+					ProbeBudget: fields["probe_budget"].Value.(int),
+					Specular:    fields["specular"].Value.(bool),
+				}
+			}
 		case "audio.mixer":
 			if report != nil {
 				report.Audio = audioConfig(fields)

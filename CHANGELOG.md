@@ -4,6 +4,7 @@
 
 ### Added
 
+- Configure dynamic global illumination in Studio and game launches, including probe grid density, bounces, rays, probes per frame and specular transport.
 - Choose inherited renderer settings from device profiles and inspect the matching rule and effective memory budget in Studio's configuration report.
 - Detect the host graphics adapter with `-detect-device`. Configure voice limits, sample rate and mono or stereo output in Studio and verify the settings with an offline mixer workload.
 

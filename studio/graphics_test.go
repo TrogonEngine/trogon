@@ -12,12 +12,20 @@ import (
 	"github.com/trogonengine/render/null"
 )
 
-type graphicsState [3]bool
+type graphicsState struct {
+	features [3]bool
+	gi       render.GIConfig
+}
+
+func (s *graphicsState) SetDynamicGI(cfg render.GIConfig) error {
+	s.gi = cfg
+	return nil
+}
 
 func (s *graphicsState) SetPreset(string) error { return nil }
 
 func (s *graphicsState) SetGraphicsFeatures(rays, geometry, textures bool) error {
-	*s = graphicsState{rays, geometry, textures}
+	s.features = [3]bool{rays, geometry, textures}
 	return nil
 }
 
@@ -39,7 +47,7 @@ func TestGraphicsSettingsApplyToViewportAndPlayer(t *testing.T) {
 		t.Fatal("draft changed viewport")
 	}
 	click("project/apply")
-	if live != (graphicsState{true, true, true}) {
+	if live.features != ([3]bool{true, true, true}) {
 		t.Fatal("viewport", live, e.draft)
 	}
 	_, cfg, err := launch.ConfigFor(e.shared.Values, runtime.GOOS, nil)
@@ -50,12 +58,15 @@ func TestGraphicsSettingsApplyToViewportAndPlayer(t *testing.T) {
 
 func TestViewportRendererReplacement(t *testing.T) {
 	settings := project.DefaultSettings()
-	settings.Modules = module.Values{"render.features": json.RawMessage(`{"hardware_ray_queries":true,"geometry_streaming":true,"virtual_textures":true}`)}
+	settings.Modules = module.Values{
+		"render.features": json.RawMessage(`{"hardware_ray_queries":true,"geometry_streaming":true,"virtual_textures":true}`),
+		"render.gi":       json.RawMessage(`{"enabled":true,"probe_budget":16}`),
+	}
 	e := &studio{shared: &project.FileSettings{Values: settings}}
 	for i := range 2 {
 		d := null.New(null.Config{})
 		defer d.Close()
-		r, err := render.New(d, render.Config{ShadowSize: 64, ProbeSize: 16})
+		r, err := render.New(d, render.Config{ShadowSize: 64, ProbeSize: 16, RetainGISources: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -66,8 +77,62 @@ func TestViewportRendererReplacement(t *testing.T) {
 		if rays, geo, vt := r.GraphicsFeatures(); !rays || !geo || !vt || r.Preset() != "Default" {
 			t.Fatalf("renderer %d did not receive settings", i)
 		}
+		if gi := r.DynamicGI(); !gi.Enabled || gi.ProbeBudget != 16 {
+			t.Fatalf("renderer %d did not receive GI settings: %+v", i, gi)
+		}
 	}
 	if err := e.bindGraphics(nil); err != nil || e.graphics != nil {
 		t.Fatal("stale renderer after loss", err)
 	}
+}
+
+func TestGlobalIlluminationSettingsApplyToViewportAndPlayer(t *testing.T) {
+	e, click := projectPanel(t)
+	e.modules = launch.PlayerPages()
+	var live graphicsState
+	e.graphics = &live
+	open := func() {
+		t.Helper()
+		click("project")
+		click("settings/settings")
+		click("project/modules")
+		click("project/choose/Global illumination")
+	}
+	choose := func(field, value string) {
+		t.Helper()
+		click("project/module/render.gi/" + field + "/choose")
+		click("project/choose/" + value)
+	}
+	open()
+	choose("enabled", "On")
+	choose("quality", "High")
+	choose("bounces", "4")
+	choose("rays", "32")
+	choose("probe_budget", "8")
+	choose("specular", "On")
+	if live.gi.Enabled {
+		t.Fatal("draft changed viewport")
+	}
+	click("project/apply")
+	want := render.GIConfig{Enabled: true, Quality: "high", Bounces: 4, Rays: 32, ProbeBudget: 8, Specular: true}
+	check := func(want render.GIConfig) {
+		t.Helper()
+		f, err := project.ReadSettings(e.root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, r, err := launch.Config(f.Values)
+		if err != nil || live.gi != want || r.DynamicGI != want {
+			t.Fatal(live.gi, r.DynamicGI, err)
+		}
+	}
+	check(want)
+	open()
+	choose("enabled", "Off")
+	click("project/apply")
+	check(render.GIConfig{})
+	open()
+	choose("enabled", "On")
+	click("project/apply")
+	check(want)
 }

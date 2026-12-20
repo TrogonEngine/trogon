@@ -205,7 +205,7 @@ func (e *studio) run(ctx context.Context) error {
 	} else {
 		e.land = land
 	}
-	e.required = append([]core.Plugin{e.win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{Logger: e.log}), store.New(), map2d.Plugin{}, assets.NewPlugin(assets.Config{Source: e.library, Watch: e.library.baker != nil, Log: e.log}), renderer, e}, e.plugins...)
+	e.required = append([]core.Plugin{e.win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{Logger: e.log, RetainGISources: true}), store.New(), map2d.Plugin{}, assets.NewPlugin(assets.Config{Source: e.library, Watch: e.library.baker != nil, Log: e.log}), renderer, e}, e.plugins...)
 	plugins := e.required
 	if len(e.optional) > 0 {
 		plugins, err = e.composePlugins(e.shared.Values.DisabledPlugins)
