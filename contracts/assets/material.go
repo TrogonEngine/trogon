@@ -125,6 +125,9 @@ type Material struct {
 	OcclusionStrength float32
 	AlphaMode         AlphaMode
 	AlphaCutoff       float32
+	Scatter           [3]float32
+	Clearcoat         float32 // 0 disables the smooth dielectric coating
+	GlassIOR          float32 // 0 disables environment refraction
 	DoubleSided       bool
 	Textures          [NumTextureSlots]TextureRef
 }
@@ -189,6 +192,17 @@ func (m *Material) Validate() error {
 	if m.AlphaMode >= numAlphaModes {
 		return bad("alpha mode %d", m.AlphaMode)
 	}
+	for _, strength := range m.Scatter {
+		if !(strength >= 0 && strength <= 1) {
+			return bad("scatter must be in [0,1]")
+		}
+	}
+	if !(m.Clearcoat >= 0 && m.Clearcoat <= 1) {
+		return bad("clearcoat must be in [0,1]")
+	}
+	if m.GlassIOR != 0 && (m.AlphaMode != AlphaBlend || !(m.GlassIOR >= 1 && m.GlassIOR <= 3)) {
+		return bad("glass IOR requires blend mode and a value in [1,3]")
+	}
 	if !slices.IsSorted(m.Features) || len(slices.Compact(slices.Clone(m.Features))) != len(m.Features) {
 		return bad("features are not sorted and unique")
 	}
@@ -237,6 +251,11 @@ func EncodeMaterial(guid GUID, m *Material) []byte {
 	e.f32(m.OcclusionStrength)
 	e.u8(uint8(m.AlphaMode))
 	e.f32(m.AlphaCutoff)
+	for _, strength := range m.Scatter {
+		e.f32(strength)
+	}
+	e.f32(m.Clearcoat)
+	e.f32(m.GlassIOR)
 	e.bool(m.DoubleSided)
 	e.u8(uint8(NumTextureSlots))
 	for _, t := range m.Textures {
@@ -286,6 +305,10 @@ func materialFromContainer(c *Container, lim Limits) (*Material, error) {
 	m.NormalScale, m.OcclusionStrength = d.f32(), d.f32()
 	m.AlphaMode = AlphaMode(d.u8())
 	m.AlphaCutoff = d.f32()
+	for i := range m.Scatter {
+		m.Scatter[i] = d.f32()
+	}
+	m.Clearcoat, m.GlassIOR = d.f32(), d.f32()
 	m.DoubleSided = d.bool()
 	if slots := d.u8(); d.err == nil && slots != uint8(NumTextureSlots) {
 		d.fail("%d texture slots, want %d", slots, NumTextureSlots)

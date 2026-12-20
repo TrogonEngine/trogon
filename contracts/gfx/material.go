@@ -12,10 +12,11 @@ type ProbeID uint64
 // AlphaMode is how a material uses its alpha.
 type AlphaMode uint8
 
-// Alpha modes. Blended transparency is not drawn yet.
+// Alpha modes for runtime meshes.
 const (
 	AlphaOpaque AlphaMode = iota
 	AlphaMask             // discard below AlphaCutoff
+	AlphaBlend            // straight alpha, per-view back-to-front order
 )
 
 // MaterialParams are a material's parameters: what an instance of a
@@ -31,7 +32,10 @@ type MaterialParams struct {
 	// Occlusion is how strongly the occlusion map darkens indirect light;
 	// 0 means 1.
 	Occlusion   float32
-	AlphaCutoff float32 // AlphaMask only; 0 means 0.5
+	AlphaCutoff float32    // AlphaMask only; 0 means 0.5
+	Scatter     mgl32.Vec3 // per-channel wrapped diffuse light strength in [0,1]
+	Clearcoat   float32    // dielectric top layer strength in [0,1]
+	GlassIOR    float32    // AlphaBlend only: 0 disables, [1, 3] refracts the environment probe
 }
 
 // MaterialTextures are a material's textures, by the handle

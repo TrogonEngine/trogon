@@ -95,13 +95,11 @@ func (m *Mesh) MeshData() (gfx.MeshData, error) {
 // slots only and may return 0 for one not uploaded yet. [ShaderPBR] maps to
 // the renderer's built-in PBR shader (""), which derives its own feature
 // keys from the bound maps and alpha; another shader gets m's keys.
-//
-// gfx has no blended alpha mode yet: [AlphaBlend] maps to opaque until the
-// renderer draws transparency.
 func (m *Material) MaterialDesc(texture func(GUID) gfx.TextureID) gfx.MaterialDesc {
 	d := gfx.MaterialDesc{
-		Label:  m.Name,
-		Shader: m.Shader,
+		Label:       m.Name,
+		Shader:      m.Shader,
+		DoubleSided: m.DoubleSided,
 		Params: gfx.MaterialParams{
 			BaseColor:   m.BaseColor,
 			Emissive:    m.Emissive,
@@ -110,6 +108,9 @@ func (m *Material) MaterialDesc(texture func(GUID) gfx.TextureID) gfx.MaterialDe
 			NormalScale: m.NormalScale,
 			Occlusion:   m.OcclusionStrength,
 			AlphaCutoff: m.AlphaCutoff,
+			Scatter:     m.Scatter,
+			Clearcoat:   m.Clearcoat,
+			GlassIOR:    m.GlassIOR,
 		},
 	}
 	if d.Shader == ShaderPBR {
@@ -119,6 +120,8 @@ func (m *Material) MaterialDesc(texture func(GUID) gfx.TextureID) gfx.MaterialDe
 	}
 	if m.AlphaMode == AlphaMask {
 		d.Alpha = gfx.AlphaMask
+	} else if m.AlphaMode == AlphaBlend {
+		d.Alpha = gfx.AlphaBlend
 	}
 	tex := func(s TextureSlot) gfx.TextureID {
 		if g := m.Textures[s].Texture; !g.IsZero() && texture != nil {
