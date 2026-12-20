@@ -82,8 +82,8 @@ Choose **Inherit** or click the undo arrow to remove an override. The row shows 
 | Virtual shadows (`virtual_shadows`) | Off by default | Shares shadow pages among point and spot lights. Sun shadows stay unchanged. |
 | GPU instance culling (`gpu_instances`) | Off by default | Keeps large opaque batches on the GPU and draws visible instances with indirect commands. |
 | GPU shadow culling (`gpu_shadow_culling`) | Off by default | Filters batches of at least 256 casters per shadow map on supported devices. |
-| GPU shadow updates (`gpu_shadow_invalidation`) | Off by default | Also enables GPU shadow culling. Vulkan checks stable sun cascades, local maps and virtual pages for a single view. Small and large caster batches can share the GPU path. |
-| Reuse static views (`redraw_on_change`) | Off by default | Keeps simulation running and requests a new window image only for a visual change, pending rendering work or a host redraw. |
+| GPU shadow updates (`gpu_shadow_invalidation`) | Off by default | Also enables GPU shadow culling. Vulkan checks stable sun cascades, local maps and virtual pages shared by multiple views. Small and large caster batches can share the GPU path. |
+| Reuse static views (`redraw_on_change`) | On by default | Keeps simulation running and requests a new window image only for a visual change, pending rendering work or a host redraw. Disable this for custom rendering that changes outside the scene without reporting a view revision. |
 | Adaptive instance culling (`adaptive_instances`) | On by default | Samples visibility on Vulkan in scenes of at least 1,024 objects. Dense views can bypass GPU compaction. GPU instance culling forces supported GPU paths. |
 
 On **GPU pipeline · 1**, raising **Local lights per view** from 256 to 1,024 increases each view’s light masks from 108 KiB to 432 KiB and its light records from 16 KiB to 64 KiB. **GPU light clustering** adds 182 KiB per view at 256 lights or 242 KiB at 1,024.

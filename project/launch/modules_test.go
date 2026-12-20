@@ -199,7 +199,16 @@ func TestResidentPipelinePlayerLaunch(t *testing.T) {
 			t.Fatalf("%s: instances=%t casters=%t pages=%t reuse=%t virtual=%t err=%v", target, cfg.GPUInstances, cfg.GPUShadowCulling, cfg.GPUShadowInvalidation, cfg.RedrawOnChange, cfg.VirtualShadows, err)
 		}
 	}
-	check("linux", false, false, false, false)
+	check("linux", false, false, false, true)
+	win, renderer, err := launch.Config(s)
+	if err != nil || !win.RedrawOnChange || !renderer.RedrawOnChange {
+		t.Fatalf("static view reuse defaults: window=%v renderer=%v error=%v", win.RedrawOnChange, renderer.RedrawOnChange, err)
+	}
+	s.Modules = module.Values{"render.pipeline": json.RawMessage(`{"redraw_on_change":false}`)}
+	win, renderer, err = launch.Config(s)
+	if err != nil || win.RedrawOnChange || renderer.RedrawOnChange {
+		t.Fatalf("explicit continuous drawing: window=%v renderer=%v error=%v", win.RedrawOnChange, renderer.RedrawOnChange, err)
+	}
 	s.Modules = module.Values{"render.pipeline": json.RawMessage(`{"gpu_instances":true,"gpu_shadow_culling":true,"redraw_on_change":true}`)}
 	s.Platforms = map[string]module.Values{"linux": {"render.pipeline": json.RawMessage(`{"gpu_shadow_culling":false,"gpu_shadow_invalidation":true}`)}}
 	check("windows", true, true, false, true)
