@@ -289,6 +289,17 @@ func (e *studio) Init(a *core.App) error {
 	if err != nil {
 		return err
 	}
+	// Tests call Init themselves, outside the App's plugin Init, and keep
+	// writing on the UI thread.
+	if e.win != nil {
+		g, err := a.NewTaskGroup("studio.writers", nil)
+		if err != nil {
+			return err
+		}
+		if err := e.startWriters(g); err != nil {
+			return err
+		}
+	}
 	if err := e.openScreen(a); err != nil {
 		if errors.Is(err, document.ErrRecovery) {
 			return fmt.Errorf("%w: pass -recover to replay edits", err)
@@ -911,6 +922,9 @@ func (e *studio) fail(err error) { e.status = err.Error(); e.failed = e.status }
 func (e *studio) remember() {
 	if err := e.checkpoint(); err != nil {
 		e.status = "Session not recorded    /    " + err.Error()
+	}
+	if err := e.journalFailure(); err != nil {
+		e.status = "Edits not recorded, retrying    /    " + err.Error()
 	}
 }
 

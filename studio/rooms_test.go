@@ -2,11 +2,13 @@ package studio
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/platform"
@@ -34,9 +36,11 @@ func TestCompletedConflictPromptAfterSaveError(t *testing.T) {
 // -recover and only the first scene reopens both, the second in front,
 // with each scene's markers and selection and one undo history across
 // them. When the second scene also changed on disk, the relaunch asks for
-// a choice first and writes nothing until it gets one.
+// a choice first and writes nothing until it gets one. In "background" the
+// journals and the session are written off the UI thread, as in the
+// window, and the app drops after its writers have stopped.
 func TestInterruptedStudioSession(t *testing.T) {
-	for _, mode := range []string{"history", "conflict"} {
+	for _, mode := range []string{"history", "conflict", "background"} {
 		t.Run(mode, func(t *testing.T) { interruptStudio(t, mode) })
 	}
 }
@@ -74,6 +78,10 @@ func interruptStudio(t *testing.T, mode string) {
 
 	s := &studio{root: root, path: "a.scene,b.scene"}
 	must(s.Init(app()))
+	writers := core.NewTaskGroup(context.Background(), "writers", nil)
+	if mode == "background" {
+		must(s.startWriters(writers))
+	}
 	type state struct {
 		nodes  [2][]node
 		scenes [2][]byte
@@ -116,6 +124,7 @@ func interruptStudio(t *testing.T, mode string) {
 		must(os.WriteFile(filepath.Join(root, "b.scene"), bytes.Replace(baseB, []byte("[1, 0, 0]"), []byte("[9, 0, 0]"), 1), 0600))
 	}
 	// Drop the app and its documents without saving or closing anything.
+	must(writers.Shutdown(time.Second))
 
 	r := &studio{root: root, path: "a.scene", recover: true}
 	must(r.Init(app()))
