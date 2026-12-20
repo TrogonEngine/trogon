@@ -15,6 +15,18 @@ The checker treats game-specific components as opaque. It checks identity and re
 
 Use `-target desktop` or another project profile name with `assetbake pak` to separate manifests in a shared cache. The name is passed to importers. Set texture compression and other options in the source sidecars. By default a warning still blocks release when the asset came from cache. Correct the source or its settings before retrying. A failed bake leaves the previous pack in place.
 
+## Build a map bundle
+
+Pass `-entry` for each map or asset that the game loads directly. Paths are case-sensitive and relative to the asset root. Omit the flag to package the whole tree.
+
+```sh
+go run ./cmd/assetbake pak -root ./assets -out level.pak -cache ./cache -entry maps/start.scene -entry ui/menu.png -json
+```
+
+Preflight still checks the entire tree. The baker then follows known references from the selected entries through linked scenes, prefabs, materials and textures. It includes all generated outputs from each selected source, so a mesh reference can bring in the rest of its glTF model. Duplicate entries and cycles in the reference graph do not add extra copies. The JSON report lists selected source paths in `sources`. An unknown entry or a missing referenced output stops publication.
+
+Add an entry for each asset loaded by name in game code or through a game-specific component the checker cannot inspect. Run the command with different entry lists and destinations to produce separate bundles. Shared assets appear in each bundle that needs them. Stage the finished packs for the [desktop content selector](../packaging/README.md#select-content-for-a-build).
+
 ## Delivery checks in CI
 
 Save a profile such as `desktop.json` outside the asset tree.

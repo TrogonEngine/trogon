@@ -14,9 +14,59 @@ Each ZIP contains the executable and `build.json` with its SHA-256 digest, targe
 
 The packager leaves existing archives in place. It requires a filesystem that supports hard links in the output directory. Add `--windowed` for a Windows application that runs without a console.
 
+### Run the Screen Play sample on a native host
+
+Use the ZIP for the current host and its independently trusted SHA-256 digest. Replace the example filename and digest below. Verification uses the installed Go toolchain offline and checks the target, package identity and HUD asset before launching anything.
+
+```sh
+python3 -B packaging/smoke.py screen-play-linux-amd64.zip --sha256 TRUSTED_DIGEST
+python3 -B packaging/smoke.py screen-play-linux-amd64.zip --sha256 TRUSTED_DIGEST --execute
+```
+
+The first command only verifies. The second starts the verified copy from an empty working directory and checks the exact result of using one item within 30 seconds. A successful run returns JSON with `status` set to `passed`. Repeat on Windows x86-64 and macOS Apple silicon with their own archives. This checks the portable game and packaged HUD. Installers and interactive graphics require separate testing.
+
 ### External assets
 
 Pass `--assets path/to/staged-content` to include a prepared directory as `assets/` beside the executable. The packager records a digest for every file. It copies every regular file in the tree, so stage only material intended for distribution. Hidden names, symlinks, names that collide on case-insensitive systems and paths unsafe on Windows are rejected. Place the archive outside the staged directory. The limit is 50,000 files totaling 4 GiB, with a 16 MiB manifest limit.
+
+### Select content for a build
+
+Use `--content content.json` in place of `--assets` to combine staged directories. This example ships the HUD, its translations and the first map. Save the JSON beside the `interface` and `maps` directories.
+
+```json
+{
+  "roots": [
+    {
+      "path": "interface",
+      "include": ["screens/hud.screen", "locale/*.json"],
+      "exclude": ["**/*.preview.json"]
+    },
+    {"path": "maps", "prefix": "scenes", "include": ["start.scene"]}
+  ],
+  "required": ["screens/hud.screen", "locale/en.json", "scenes/start.scene"]
+}
+```
+
+Each `path` names a subdirectory relative to the spec file. The optional `prefix` adds a directory under `assets/`. Patterns match case-sensitive paths relative to each root. A single `*` stays within one component, `?` matches one character, and a whole `**` component matches zero or more directories. The default includes everything. Exclusions win. Each source tree passes the same safety and size checks as `--assets` before filtering. The combined selection must fit the limits and contain no duplicate or conflicting names.
+
+List required files by their final path relative to `assets/`. An excluded or missing required file stops the build. The ZIP packager checks these explicit names. To include dependencies referenced by a map, first [bake a map bundle](../docs/asset-checks.md#build-a-map-bundle), then select the resulting `.pak` file.
+
+### Rebuild content and distribute a patch
+
+Use `repack` when only external assets changed. It verifies the base ZIP and keeps its exact executable, target and profile. Supply the complete new asset selection. Files omitted from that selection disappear from the new ZIP. Use `build` for changes to code or embedded data.
+
+```sh
+python3 -B packaging/desktop.py build cmd/window first.zip --name trogon-demo --target linux-amd64 --content content.json
+# Edit the staged files, then rebuild without recompiling.
+python3 -B packaging/desktop.py repack first.zip next.zip --content content.json
+python3 -B packaging/patch.py create first.zip next.zip update.zip
+python3 -B packaging/patch.py apply first.zip update.zip restored.zip
+cmp next.zip restored.zip
+```
+
+Patch creation also accepts two clean builds with the same game name, Go package, target and profile. The patch contains changed files, including the executable if changed, the new build manifest, and a list of removals with the base and target ZIP digests. Creation tests reconstruction before publishing. Application requires the exact base archive and writes a new verified ZIP. Use the same Python and zlib versions to reproduce compressed bytes. Neither command modifies an installed game.
+
+Patches are unsigned. Verify the patch and expected target digest through a trusted channel before installing or running the result.
 
 ### Desktop installers and launchers
 

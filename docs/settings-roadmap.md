@@ -6,7 +6,7 @@ This [feature queue](roadmap.md#studio-settings) tracks 44 outcomes. The remaini
 
 ## Starting point
 
-Studio already separates personal preferences from shared project configuration. The [first project panel](https://github.com/TrogonEngine/editor/pull/39) includes startup files, player window and rendering defaults, plus inheritable workspace settings. Player defaults require host integration. A named editing setup and a hardware-selected device profile serve different purposes. The latter still needs a platform resolver.
+Studio already separates personal preferences from shared project configuration. The [first project panel](https://github.com/TrogonEngine/editor/pull/39) includes startup files, player window and rendering defaults, plus inheritable workspace settings. Player defaults require host integration. The renderer can layer a device profile over a named editing setup when the host supplies device facts.
 
 Epic's [Project Settings overview](https://dev.epicgames.com/documentation/en-us/unreal-engine/project-settings-in-unreal-engine) informed the split between common settings, platform overrides and pages contributed by plugins. [Editor Preferences](https://dev.epicgames.com/documentation/unreal-engine/unreal-editor-preferences?lang=en-US) and [Play In Editor](https://dev.epicgames.com/documentation/unreal-engine/play-in-editor-settings-in-unreal-engine?lang=en-US) provide comparison points for authoring workflows. This queue groups missing workflows by Trogon owner. It does not promise an equivalent for every Unreal feature.
 
@@ -24,7 +24,7 @@ Use the [repository map](repositories.md) to choose the owner. Start with an ada
 
 ## 1. Common infrastructure
 
-[Studio PR #41](https://github.com/TrogonEngine/editor/pull/41) connects registration, storage and the [renderer adapter](https://github.com/TrogonEngine/editor/blob/main/project/launch/modules.go). The [Studio tests](https://github.com/TrogonEngine/editor/blob/main/studio/module_settings_test.go) remove the provider, save an unrelated change and restore the original ceiling. Project values, a named setup, target OS and launch arguments apply in that order after module defaults. Personal settings stay separate.
+[Studio PR #41](https://github.com/TrogonEngine/editor/pull/41) connects registration, storage and the [renderer adapter](https://github.com/TrogonEngine/editor/blob/main/project/launch/modules.go). The [Studio tests](https://github.com/TrogonEngine/editor/blob/main/studio/module_settings_test.go) remove the provider, save an unrelated change and restore the original ceiling. Project values, a named setup, target OS, optional device settings and launch arguments apply in that order after module defaults. Personal settings stay separate.
 
 Run the [headless example](https://github.com/TrogonEngine/editor/tree/main/examples/module-settings) from an editor checkout to reproduce S03.
 
@@ -130,3 +130,7 @@ The current editor checkout includes [renderer configuration reports](https://gi
 S06 now allows embedded hosts to supply optional plugins. Studio checks capabilities before saving, indicates the restart requirement and preserves data when a plugin is disabled. The Distribute example supplies one optional command. A host with no optional providers has no plugin selector.
 
 The [desktop packager](../packaging/README.md#desktop-game-archives) covers parts of S35, S36 and S38. It builds debug and release profiles for Linux amd64, Windows amd64 and macOS arm64. It verifies target and dependency information in the game binary and file digests in a staged asset tree. The demo builds Debian, Windows and macOS packages with icons and launcher metadata. The release status command checks the checksum list and reports signing readiness. Native platform validation, store submission and macOS notarization remain open.
+
+For S36, [map bundles](asset-checks.md#build-a-map-bundle) follow references from selected entries. [Content specs](../packaging/README.md#select-content-for-a-build) support multiple roots, filters and required paths. Asset-only rebuilds retain a verified executable. File patches reconstruct the clean ZIP and account for removals. Games must declare runtime-only dependencies. Studio controls for the packaging workflow remain open.
+
+For S22 and S37, the editor launch adapter accepts simulated facts or probes the host graphics adapter. It matches the target, device class and reported memory budget. The sample exercises texture residency, voice limits, channel layout, sample rate and unknown-device fallback. Studio exposes the mixer controls under **Modules → Audio mixer**. Bus routing, ducking, stream buffers and switching live sound devices remain open.

@@ -63,9 +63,13 @@ def collect_assets(root):
                 raise ValueError(f"expected a regular file: {path}")
             files["assets/" + path.relative_to(root).as_posix()] = path
     asset_names(files)
+    check_file_limits(files)
+    return files
+
+
+def check_file_limits(files):
     if not files or len(files) > 50000 or sum(p.stat().st_size for p in files.values()) > 4 << 30:
         raise ValueError("expected 1 to 50000 assets totaling at most 4 GiB")
-    return files
 
 
 def copy_digest(source, destination=None):
@@ -78,7 +82,11 @@ def copy_digest(source, destination=None):
 
 
 def metadata(path, name, target, profile):
-    info = json.loads(subprocess.check_output(["go", "version", "-m", "-json", path]))
+    # Inspect the binary with the installed Go tool. Do not let the working
+    # directory select or download another toolchain during verification.
+    env = dict(os.environ, GOWORK="off", GOTOOLCHAIN="local", GOPROXY="off", GOFLAGS="")
+    info = json.loads(subprocess.check_output(["go", "version", "-m", "-json", path],
+                                              env=env, stderr=subprocess.PIPE))
     settings = {s["Key"]: s["Value"] for s in info["Settings"]}
     goos, arch = target.split("-")
     if (settings.get("GOOS"), settings.get("GOARCH"), settings.get("CGO_ENABLED"),
@@ -155,12 +163,53 @@ def entry(filename, mode=0o100644):
     return info
 
 
-def build(project, output, name, target, profile, assets=None, windowed=False):
-    if profile not in PROFILES:
-        raise ValueError("unknown build profile")
+def select_files(output, assets, content):
+    if content is not None and assets is not None:
+        raise ValueError("choose either assets or a content spec")
     if assets is not None and output.resolve().is_relative_to(assets.resolve()):
         raise ValueError("keep build output outside the asset directory")
-    files = collect_assets(assets)
+    if content is not None:
+        from content import collect
+        return collect(content, output)
+    return collect_assets(assets)
+
+
+def publish(output, binary, manifest, files):
+    exe = executable(manifest["name"], manifest["target"])
+    manifest = dict(manifest)
+    manifest.pop("assets", None)
+    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+        candidate = Path(tmp) / "candidate.zip"
+        with zipfile.ZipFile(candidate, "x") as z:
+            with z.open(entry(exe, 0o100755), "w") as out:
+                if copy_digest(binary, out) != manifest["sha256"]:
+                    raise ValueError("binary checksum mismatch")
+            for filename, path in sorted(files.items()):
+                info = entry(filename)
+                info.file_size = path.stat().st_size
+                with path.open("rb") as source, z.open(info, "w") as out:
+                    manifest.setdefault("assets", {})[filename] = copy_digest(source, out)
+            z.writestr(entry("build.json"), json.dumps(manifest, sort_keys=True).encode())
+        verify(candidate)
+        # Publish only a complete, verified build. Never replace an existing archive.
+        os.link(candidate, output)
+
+
+def repack(base, output, *, assets=None, content=None):
+    """Use the exact base executable with a complete replacement asset selection."""
+    if assets is None and content is None:
+        raise ValueError("expected assets or a content spec")
+    files = select_files(output, assets, content)
+    manifest = verify(base)
+    exe = executable(manifest["name"], manifest["target"])
+    with zipfile.ZipFile(base) as src, src.open(exe) as binary:
+        publish(output, binary, manifest, files)
+
+
+def build(project, output, name, target, profile, assets=None, windowed=False, *, content=None):
+    if profile not in PROFILES:
+        raise ValueError("unknown build profile")
+    files = select_files(output, assets, content)
     exe = executable(name, target)
     goos, arch = target.split("-")
     env = dict(os.environ, CGO_ENABLED="0", GOOS=goos, GOARCH=arch, GOFLAGS="")
@@ -176,19 +225,8 @@ def build(project, output, name, target, profile, assets=None, windowed=False):
                         "-tags=trogon_build_" + profile, *flags, "-o", binary.resolve(), "."],
                        cwd=project, env=env, check=True)
         manifest = metadata(binary, name, target, profile)
-        candidate = Path(tmp) / "candidate.zip"
-        with zipfile.ZipFile(candidate, "x") as z:
-            with binary.open("rb") as source, z.open(entry(exe, 0o100755), "w") as out:
-                copy_digest(source, out)
-            for filename, path in sorted(files.items()):
-                info = entry(filename)
-                info.file_size = path.stat().st_size
-                with path.open("rb") as source, z.open(info, "w") as out:
-                    manifest.setdefault("assets", {})[filename] = copy_digest(source, out)
-            z.writestr(entry("build.json"), json.dumps(manifest, sort_keys=True).encode())
-        verify(candidate)
-        # Publish only a complete, verified build. Never replace an existing archive.
-        os.link(candidate, output)
+        with binary.open("rb") as source:
+            publish(output, source, manifest, files)
 
 
 if __name__ == "__main__":
@@ -200,13 +238,22 @@ if __name__ == "__main__":
     pack.add_argument("--name", default="game")
     pack.add_argument("--target", choices=TARGETS, required=True)
     pack.add_argument("--profile", choices=PROFILES, default="release")
-    pack.add_argument("--assets", type=Path, help="package this directory under assets/")
+    refresh = commands.add_parser("repack", help="replace assets without recompiling the game")
+    refresh.add_argument("base", type=Path)
+    refresh.add_argument("output", type=Path)
+    for command in (pack, refresh):
+        inputs = command.add_mutually_exclusive_group(required=command is refresh)
+        inputs.add_argument("--assets", type=Path, help="package this directory under assets/")
+        inputs.add_argument("--content", type=Path, help="select staged assets using a JSON content spec")
     pack.add_argument("--windowed", action="store_true", help="suppress the Windows console")
     check = commands.add_parser("verify")
     check.add_argument("output", type=Path)
     args = parser.parse_args()
     if args.command == "build":
-        build(args.project, args.output, args.name, args.target, args.profile, args.assets, args.windowed)
+        build(args.project, args.output, args.name, args.target, args.profile,
+              args.assets, args.windowed, content=args.content)
+    elif args.command == "repack":
+        repack(args.base, args.output, assets=args.assets, content=args.content)
     else:
         verify(args.output)
     with args.output.open("rb") as f:
