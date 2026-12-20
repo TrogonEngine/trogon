@@ -150,33 +150,7 @@ func Import(ctx context.Context, root *os.Root, name string, data []byte) (Item,
 		return Item{}, fmt.Errorf("unsupported import path %q", name)
 	}
 	m := &bake.Meta{SchemaVersion: bake.MetaSchemaVersion, GUID: assets.NewGUID(), Importer: imp.Name()}
-	if _, err := decode(ctx, root, imp, name, m, data); err != nil {
-		return Item{}, err
-	}
-	side, err := m.Marshal()
-	if err != nil {
-		return Item{}, err
-	}
-	stage := ".import-" + m.GUID.String()
-	if err := root.Mkdir(stage, 0700); err != nil {
-		return Item{}, err
-	}
-	defer root.RemoveAll(stage)
-	src := stage + "/source"
-	if err := root.WriteFile(src, data, 0644); err != nil {
-		return Item{}, err
-	}
-	if err := root.WriteFile(src+bake.MetaExt, side, 0644); err != nil {
-		return Item{}, err
-	}
-	if err := ctx.Err(); err != nil {
-		return Item{}, err
-	}
-	item := Item{name, m.GUID, m.Importer}
-	if err := publish(root, src, name); err != nil {
-		return Item{}, err
-	}
-	return item, nil
+	return publishNew(ctx, root, imp, name, m, data)
 }
 
 func publish(root *os.Root, from, to string) error {

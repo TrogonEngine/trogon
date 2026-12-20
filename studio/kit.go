@@ -52,6 +52,9 @@ func rgba(c uint32) color.RGBA {
 func (p painter) fill(r image.Rectangle, c uint32) { p.dst.fill(p.px(r), p.tint(c)) }
 
 // hline and vline are hairlines: one overlay pixel at least.
+// picture shows img, which has the pixel size of r, in r.
+func (p painter) picture(r image.Rectangle, img *image.RGBA) { p.dst.picture(p.px(r).Min, img) }
+
 func (p painter) hline(x0, x1, y int, c uint32) { p.fill(image.Rect(x0, y, x1, y+1), c) }
 func (p painter) vline(x, y0, y1 int, c uint32) { p.fill(image.Rect(x, y0, x+1, y1), c) }
 

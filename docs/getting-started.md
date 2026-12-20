@@ -136,6 +136,15 @@ Studio writes the [character preset](characters.md) and leaves the source parts 
 
 The [assets guide](https://github.com/TrogonEngine/assets#work-in-blender-and-other-programs) also covers Inkscape drawings, compressed audio and the Blender add-on for sending changes without saving.
 
+### Assets
+
+Click **Assets** in the title of the Hierarchy panel to list the project's files with small previews of textures, models, materials and screens. Studio draws the previews in the background and keeps them in `.engine/thumbs`, beside its other local state.
+
+- **Import** copies files from elsewhere on your computer into `assets` (or the folder of the selected asset) and gives each one a `.meta` file. Type the paths or paste files copied in your file manager. A glTF brings its buffers and images along.
+- **Duplicate** copies the selected asset under a new name with a new ID. A copied scene or prefab gets new entity IDs.
+- **Delete** moves the selected asset and its `.meta` file to a `.trash-…` folder in the project. **Undo delete** or **Ctrl+Z** puts it back with the same ID. Studio refuses while another file uses the asset, and asks you to save your edits first.
+- Type a new path and choose **Review** to move an asset. Studio lists the files whose links it updates before anything moves.
+
 ### Terrain
 
 Choose **Terrain** under the hierarchy. Generated ground replaces the grid, and new markers and models land on the surface. Adjust the seed, view distance and other settings with the inspector's **−/+** buttons. Each change is one undo step. The inspector explains incompatible settings.
