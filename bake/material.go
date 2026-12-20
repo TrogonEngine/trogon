@@ -40,6 +40,9 @@ type MaterialFile struct {
 	OcclusionStrength *float32                   `json:"occlusion_strength,omitempty"`
 	AlphaMode         string                     `json:"alpha_mode,omitempty"` // opaque, mask, blend
 	AlphaCutoff       *float32                   `json:"alpha_cutoff,omitempty"`
+	Scatter           *[3]float32                `json:"scatter,omitempty"`
+	Clearcoat         *float32                   `json:"clearcoat,omitempty"`
+	GlassIOR          *float32                   `json:"glass_ior,omitempty"`
 	DoubleSided       bool                       `json:"double_sided,omitempty"`
 	Textures          map[string]MaterialTexture `json:"textures,omitempty"` // by slot name
 }
@@ -111,6 +114,11 @@ func (f *MaterialFile) Material() (*assets.Material, error) {
 	set(&m.NormalScale, f.NormalScale)
 	set(&m.OcclusionStrength, f.OcclusionStrength)
 	set(&m.AlphaCutoff, f.AlphaCutoff)
+	if f.Scatter != nil {
+		m.Scatter = *f.Scatter
+	}
+	set(&m.Clearcoat, f.Clearcoat)
+	set(&m.GlassIOR, f.GlassIOR)
 	m.DoubleSided = f.DoubleSided
 	switch f.AlphaMode {
 	case "", "opaque":
