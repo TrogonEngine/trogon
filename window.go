@@ -29,7 +29,7 @@ type Window struct {
 	stamps  map[procedural.Cell][]procedural.Instance
 	dirty   map[procedural.Cell]bool // held, with other stamps than it was made from
 	epoch   uint64                   // of the last Move
-	indices indices
+	indices *indices                 // shared with its forks
 }
 
 // Patch is the samples of one patch and of the one-metre ring around it. It
@@ -60,7 +60,42 @@ func (t *Terrain) Window(seed uint64, size int32) (*Window, error) {
 		return nil, err
 	}
 	return &Window{terrain: t, seed: seed, size: size, held: map[procedural.Cell]heldPatch{},
-		stamps: map[procedural.Cell][]procedural.Instance{}, dirty: map[procedural.Cell]bool{}}, nil
+		stamps: map[procedural.Cell][]procedural.Instance{}, dirty: map[procedural.Cell]bool{}, indices: &indices{}}, nil
+}
+
+// Fork returns a window on the same terrain, seed, size and stamps that
+// holds those of cells that w, or else the first of sources, can share
+// with it, as MoveSharing shares them, and no others. The fork and w share
+// nothing that Move or Stamp change: a Move on the fork, which generates
+// the rest, may run on another goroutine while w and the sources are in
+// use, and a MoveSharing on w can then take the patches from the fork.
+func (w *Window) Fork(cells []procedural.Cell, sources ...*Window) *Window {
+	f := &Window{terrain: w.terrain, seed: w.seed, size: w.size, held: make(map[procedural.Cell]heldPatch, len(cells)),
+		stamps: w.stamps, dirty: map[procedural.Cell]bool{}, indices: w.indices}
+	for _, c := range cells {
+		p := w.held[c].Patch
+		if p == nil || w.dirty[c] {
+			p = w.shared(c, sources)
+		}
+		if p != nil {
+			f.held[c] = heldPatch{Patch: p}
+		}
+	}
+	return f
+}
+
+// shared returns the patch of c that the first of sources that can share
+// it with w holds, or nil.
+func (w *Window) shared(c procedural.Cell, sources []*Window) *Patch {
+	for _, s := range sources {
+		if s == nil || s == w || s.terrain != w.terrain || s.seed != w.seed || s.size != w.size {
+			continue
+		}
+		if p := s.held[c].Patch; p != nil && !s.dirty[c] && slices.Equal(w.stamps[c], s.stamps[c]) {
+			return p
+		}
+	}
+	return nil
 }
 
 // Levels returns the number of detail levels, as [Patches.Levels].
@@ -118,16 +153,14 @@ func (w *Window) Move(ctx context.Context, cells []procedural.Cell, workers int)
 	return added, err
 }
 
-// MoveSharing is Move with an optional read-only source of immutable patches.
-// It returns all additions and replacements, and how many reused samples.
-// Only the same terrain, seed, patch size and per-cell stamps can share.
-// Either window can drop its reference independently after the call.
-func (w *Window) MoveSharing(ctx context.Context, cells []procedural.Cell, workers int, source *Window) ([]procedural.Cell, int, error) {
+// MoveSharing is Move with read-only sources of immutable patches, tried in
+// order. It returns all additions and replacements, and how many patches
+// it took from the sources. Only the same terrain, seed, patch size and
+// per-cell stamps can share. Either window can drop its reference
+// independently after the call.
+func (w *Window) MoveSharing(ctx context.Context, cells []procedural.Cell, workers int, sources ...*Window) ([]procedural.Cell, int, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, 0, err
-	}
-	if source != nil && (source == w || source.terrain != w.terrain || source.seed != w.seed || source.size != w.size) {
-		source = nil
 	}
 	reused := 0
 	w.epoch++
@@ -151,10 +184,10 @@ func (w *Window) MoveSharing(ctx context.Context, cells []procedural.Cell, worke
 	slices.SortFunc(todo, compareCells)
 	todo = slices.Compact(todo)
 	needed := todo
-	if source != nil {
+	if len(sources) > 0 {
 		needed = nil
 		for _, c := range todo {
-			if source.held[c].Patch == nil || source.dirty[c] || !slices.Equal(w.stamps[c], source.stamps[c]) {
+			if w.shared(c, sources) == nil {
 				needed = append(needed, c)
 			}
 		}
@@ -178,7 +211,7 @@ func (w *Window) MoveSharing(ctx context.Context, cells []procedural.Cell, worke
 			p = made[i]
 			i++
 		} else {
-			p = source.held[c].Patch
+			p = w.shared(c, sources)
 		}
 		w.held[c] = heldPatch{p, w.epoch}
 		delete(w.dirty, c)
@@ -246,7 +279,17 @@ func (w *Window) Mesh(c procedural.Cell, lod int, seams Seams) (Mesh, error) {
 	if !ok {
 		return Mesh{}, fmt.Errorf("patch %d,%d outside the window", c.X, c.Z)
 	}
-	return buildMesh(w.size, c, lod, seams, p.At, &w.indices)
+	return buildMesh(w.size, c, lod, seams, p.At, w.indices, nil)
+}
+
+// MeshInto is Mesh with the vertices in dst, which it grows as needed, for
+// a caller that reuses them.
+func (w *Window) MeshInto(dst []Vertex, c procedural.Cell, lod int, seams Seams) (Mesh, error) {
+	p, ok := w.held[c]
+	if !ok {
+		return Mesh{}, fmt.Errorf("patch %d,%d outside the window", c.X, c.Z)
+	}
+	return buildMesh(w.size, c, lod, seams, p.At, w.indices, dst)
 }
 
 // Sample returns the generated height and biome at c, without stamps: the
