@@ -1,0 +1,258 @@
+package bake
+
+import (
+	"context"
+	"errors"
+	"image/color"
+	"log/slog"
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/trogonengine/assets/ktx2"
+	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/core/texcodec"
+)
+
+func mobileImage(w, h int, alpha bool) []byte {
+	rgba := make([]byte, 4*w*h)
+	for y := range h {
+		for x := range w {
+			o := 4 * (y*w + x)
+			rgba[o], rgba[o+1], rgba[o+2], rgba[o+3] = byte(4*x), byte(255-3*y), byte(60+(x^y)&63), 255
+			if alpha {
+				rgba[o+3] = byte(255 - 2*x)
+			}
+		}
+	}
+	return rgba
+}
+
+// decodeMip0 decodes a baked texture's top level to RGBA8.
+func decodeMip0(t *testing.T, tx *assets.Texture) []byte {
+	t.Helper()
+	d, err := decodeLevel(tx.Format, tx.Mips[0], int(tx.Width), int(tx.Height))
+	if err != nil {
+		t.Fatalf("%s: %v", tx.Format, err)
+	}
+	return d
+}
+
+func psnr(a, b []byte) float64 {
+	var se float64
+	for i := range a {
+		d := float64(int(a[i]) - int(b[i]))
+		se += d * d
+	}
+	if se == 0 {
+		return math.Inf(1)
+	}
+	return 10 * math.Log10(255*255*float64(len(a))/se)
+}
+
+// TestTargetFormats: one setting bakes BC on a desktop target and ETC2,
+// EAC or ASTC on a mobile one, and every result decodes close to its
+// source.
+func TestTargetFormats(t *testing.T) {
+	lim := assets.DefaultLimits()
+	for _, c := range []struct {
+		target, compression string
+		normal, linear      bool
+		alpha               bool
+		size                int
+		want                assets.TextureFormat
+		warn                bool
+	}{
+		{"", "", false, false, false, 64, assets.TexBC7SRGB, false},
+		{"desktop", "", true, false, false, 64, assets.TexBC5, false},
+		{"mobile", "", false, false, false, 64, assets.TexASTC4x4SRGB, false},
+		{"android", "", false, true, true, 64, assets.TexASTC4x4, false},
+		{"ios", "", true, false, false, 64, assets.TexEACRG11, false},
+		{"android-etc2", "", false, false, false, 64, assets.TexETC2RGB8SRGB, false},
+		{"android-etc2", "", false, false, true, 64, assets.TexETC2RGBA8SRGB, false},
+		{"mobile", "bc1", false, false, false, 64, assets.TexETC2RGB8SRGB, false},
+		{"mobile", "bc4", false, true, false, 64, assets.TexEACR11, false},
+		{"mobile", "bc7", false, false, true, 64, assets.TexASTC4x4SRGB, false},
+		{"mobile", "astc8x8", false, false, false, 64, assets.TexASTC8x8SRGB, false},
+		{"mobile", "astc6x6", false, false, false, 48, assets.TexASTC6x6SRGB, false},
+		{"mobile", "astc6x6", false, false, false, 64, assets.TexASTC4x4SRGB, true},
+		{"mobile", "astc8x8", false, true, false, 36, assets.TexASTC4x4, true},
+		{"mobile", "etc2", false, false, false, 30, assets.TexRGBA8SRGB, true},
+		{"desktop", "eac-rg11", false, true, false, 64, assets.TexBC5, false},
+		{"desktop", "astc8x8", false, false, false, 64, assets.TexBC7SRGB, false},
+		{"desktop", "etc2", false, false, false, 64, assets.TexBC1SRGB, false},
+		{"mobile", "none", false, false, false, 64, assets.TexRGBA8SRGB, false},
+	} {
+		s := TextureSettings{Target: c.target, Compression: c.compression, NormalMap: c.normal}
+		if c.linear {
+			s.ColorSpace = "linear"
+		}
+		rgba := mobileImage(c.size, c.size, c.alpha)
+		tx, warn, err := BakeTexture("t", rgba, c.size, c.size, s, lim)
+		if err != nil {
+			t.Fatalf("%+v: %v", c, err)
+		}
+		if tx.Format != c.want || (len(warn) > 0) != c.warn {
+			t.Errorf("%q %q normal %v %dx%d: %s, warnings %q; want %s", c.target, c.compression, c.normal, c.size, c.size, tx.Format, warn, c.want)
+			continue
+		}
+		if c.normal != (tx.Flags&assets.TexNormalXY != 0) {
+			t.Errorf("%s: normal flag %v", tx.Format, tx.Flags)
+		}
+		if len(tx.Mips) != assets.MaxMips(uint32(c.size), uint32(c.size)) {
+			t.Errorf("%s: %d mips", tx.Format, len(tx.Mips))
+		}
+		got := decodeMip0(t, tx)
+		// Compare the channels the format keeps.
+		keep := 4
+		switch tx.Format {
+		case assets.TexBC4, assets.TexEACR11:
+			keep = 1
+		case assets.TexBC5, assets.TexEACRG11:
+			keep = 2
+		}
+		var a, b []byte
+		for i := range got {
+			if i%4 < keep {
+				a, b = append(a, rgba[i]), append(b, got[i])
+			}
+		}
+		if p := psnr(a, b); p < 26 {
+			t.Errorf("%s: %.1f dB", tx.Format, p)
+		}
+	}
+	if _, err := pickFormat(TextureSettings{Compression: "pvrtc"}, true, true); !errors.Is(err, assets.ErrUnsupported) {
+		t.Errorf("unknown compression: %v", err)
+	}
+	for _, target := range []string{"mobile", "android", "ios", "android-etc2", "ios-low"} {
+		if !MobileTarget(target) {
+			t.Errorf("%q is not mobile", target)
+		}
+	}
+	for _, target := range []string{"", "desktop", "mobileish", "web"} {
+		if MobileTarget(target) {
+			t.Errorf("%q is mobile", target)
+		}
+	}
+}
+
+// TestBakeMobileTarget bakes the same tree for a desktop and a mobile
+// target through the baker; the importers see the target.
+func TestBakeMobileTarget(t *testing.T) {
+	root := t.TempDir()
+	grad := func(x, y int) color.NRGBA { return color.NRGBA{uint8(x * 4), uint8(y * 4), 128, 255} }
+	writeFiles(t, root, map[string]string{"albedo.png": string(pngBytes(t, 64, 32, grad))})
+	for target, want := range map[string]assets.TextureFormat{"desktop": assets.TexBC7SRGB, "mobile": assets.TexASTC4x4SRGB, "android-etc2": assets.TexETC2RGB8SRGB} {
+		b, err := Open(Config{Root: root, Target: target, Log: slog.New(slog.DiscardHandler)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		g, _ := b.GUIDOf("albedo.png")
+		data, err := b.Open(context.Background(), g)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, a, err := assets.Decode(data, assets.DefaultLimits())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tx := a.(*assets.Texture); tx.Format != want {
+			t.Errorf("target %q baked %s, want %s", target, tx.Format, want)
+		}
+		_ = b.Close()
+	}
+}
+
+func writeKTX2(t *testing.T, tx *assets.Texture) []byte {
+	t.Helper()
+	f, err := ktx2.FromTexture(tx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := f.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// TestImportKTX2 keeps a file's levels when the target samples them and
+// re-bakes them otherwise.
+func TestImportKTX2(t *testing.T) {
+	lim := assets.DefaultLimits()
+	rgba := mobileImage(32, 32, true)
+	astc, _, err := BakeTexture("a", rgba, 32, 32, TextureSettings{Target: "mobile"}, lim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	normal, _, _ := BakeTexture("n", rgba, 32, 32, TextureSettings{NormalMap: true}, lim)
+	plain, _, _ := BakeTexture("p", rgba, 32, 32, TextureSettings{Compression: "none", ColorSpace: "linear"}, lim)
+	file := writeKTX2(t, astc)
+	// Mobile: kept byte for byte.
+	got, warn, err := ImportKTX2("a.ktx2", file, TextureSettings{Target: "mobile"}, lim)
+	if err != nil || got.Format != assets.TexASTC4x4SRGB || len(warn) != 0 || string(got.Mips[0]) != string(astc.Mips[0]) || len(got.Mips) != len(astc.Mips) {
+		t.Fatalf("mobile import: %v %q %v", got.Format, warn, err)
+	}
+	// Desktop: decoded and baked as BC7, with a warning.
+	got, warn, err = ImportKTX2("a.ktx2", file, TextureSettings{Target: "desktop"}, lim)
+	if err != nil || got.Format != assets.TexBC7SRGB || len(warn) != 1 {
+		t.Fatalf("desktop import: %v %q %v", got.Format, warn, err)
+	}
+	if p := psnr(rgba, decodeMip0(t, got)); p < 26 {
+		t.Errorf("ASTC re-baked as BC7: %.1f dB", p)
+	}
+	// A BC5 normal map becomes EAC RG11 on mobile, still a normal map.
+	got, _, err = ImportKTX2("n.ktx2", writeKTX2(t, normal), TextureSettings{Target: "ios", NormalMap: true}, lim)
+	if err != nil || got.Format != assets.TexEACRG11 || got.Flags&assets.TexNormalXY == 0 {
+		t.Fatalf("normal map import: %v flags %d: %v", got.Format, got.Flags, err)
+	}
+	// RGBA8 stays RGBA8 under "auto"; an explicit setting bakes it.
+	got, _, err = ImportKTX2("p.ktx2", writeKTX2(t, plain), TextureSettings{Target: "mobile"}, lim)
+	if err != nil || got.Format != assets.TexRGBA8 {
+		t.Fatalf("RGBA8 import: %v: %v", got.Format, err)
+	}
+	got, _, err = ImportKTX2("p.ktx2", writeKTX2(t, plain), TextureSettings{Target: "mobile", Compression: "astc8x8"}, lim)
+	if err != nil || got.Format != assets.TexASTC8x8 {
+		t.Fatalf("RGBA8 import as ASTC 8x8: %v: %v", got.Format, err)
+	}
+	if _, _, err := ImportKTX2("x.ktx2", []byte("not a ktx2 file at all, but long enough to have a header....................."), TextureSettings{}, lim); !errors.Is(err, assets.ErrCorrupt) {
+		t.Errorf("garbage: %v", err)
+	}
+}
+
+// TestKTX2Importer bakes a .ktx2 file through the baker.
+func TestKTX2Importer(t *testing.T) {
+	root := t.TempDir()
+	etc, err := texcodec.Encode(assets.TexETC2RGBA8SRGB.GFX(), mobileImage(16, 16, true), 16, 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := writeKTX2(t, &assets.Texture{Format: assets.TexETC2RGBA8SRGB, Width: 16, Height: 16, Mips: [][]byte{etc}})
+	if err := os.WriteFile(filepath.Join(root, "t.ktx2"), file, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for target, want := range map[string]assets.TextureFormat{"android": assets.TexETC2RGBA8SRGB, "": assets.TexBC7SRGB} {
+		b, err := Open(Config{Root: root, Target: target, Log: slog.New(slog.DiscardHandler)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		g, ok := b.GUIDOf("t.ktx2")
+		if !ok {
+			t.Fatal("t.ktx2 has no GUID")
+		}
+		data, err := b.Open(context.Background(), g)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, a, err := assets.Decode(data, assets.DefaultLimits())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tx := a.(*assets.Texture); tx.Format != want || !strings.HasSuffix(tx.Name, "t.ktx2") {
+			t.Errorf("target %q: %s %q, want %s", target, tx.Format, tx.Name, want)
+		}
+		_ = b.Close()
+	}
+}

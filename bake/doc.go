@@ -24,7 +24,11 @@
 //	          .psd .psb .kra
 //	          .ora .aseprite .ase
 //	                              for sRGB, BC7 / BC5 (normal maps) by
-//	                              default (decision 0003 option A)
+//	                              default (decision 0003 option A); ASTC
+//	                              4x4 / EAC RG11 on a mobile target
+//	ktx2      .ktx2            -> Texture: levels kept when the target
+//	                              samples their format, else decoded and
+//	                              baked as a .png would be
 //	wgsl      .wgsl            -> Shader: #include expanded once per
 //	                              file, with a line map for errors
 //	material  .material        -> Material, from a JSON file
@@ -110,9 +114,11 @@
 // references survive objects being added, removed, renamed and reordered.
 //
 // An image used both as colour and as data is baked once per use. Images
-// whose edges are not multiples of four are stored uncompressed (RGBA8),
-// with a warning. Texture compression follows decision 0003 option A
-// (recommended, open): BC1/4/5/7 with an uncompressed fallback.
+// whose edges are not multiples of the format's block size are stored
+// uncompressed (RGBA8), or as ASTC 4x4 for a larger ASTC block, with a
+// warning. Texture compression follows decision 0003 option A
+// (recommended, open): BC1/4/5/7 with an uncompressed fallback, and ETC2,
+// EAC and ASTC for mobile targets ([MobileTarget]).
 //
 // # glTF support matrix
 //

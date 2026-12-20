@@ -32,8 +32,9 @@ type GLTFSettings struct {
 	// another scale.
 	Scale float64 `json:"scale,omitempty"`
 	// Compression is the texture compression, as in
-	// [TextureSettings]: "auto" (the default), "none", "bc1" or
-	// "bc7". Normal maps always use BC5 under "auto".
+	// [TextureSettings]: "auto" (the default), "none", "bc1", "bc7",
+	// "etc2" or "astc4x4", "astc6x6", "astc8x8". Normal maps always use
+	// BC5 (EAC RG11 on a mobile target) under "auto".
 	Compression string `json:"compression,omitempty"`
 	// MaxTextureSize halves textures until both edges fit; 0 means the
 	// limits table's maximum.
@@ -56,7 +57,7 @@ type GLTFImporter struct{}
 func (GLTFImporter) Name() string { return "gltf" }
 
 // Version implements [Importer]. Bump it whenever the output changes.
-func (GLTFImporter) Version() int { return 5 }
+func (GLTFImporter) Version() int { return 6 }
 
 // Extensions implements [Importer].
 func (GLTFImporter) Extensions() []string { return []string{".glb", ".gltf"} }
@@ -939,14 +940,15 @@ func (im *gltfImport) texture(k texKey) error {
 	if err != nil {
 		return fmt.Errorf("image %d (%s): %w", k.image, cmp.Or(img.Name, img.URI, img.MimeType), err)
 	}
-	s := TextureSettings{Compression: im.s.Compression, MaxSize: im.s.MaxTextureSize}
+	s := TextureSettings{Compression: im.s.Compression, MaxSize: im.s.MaxTextureSize, Target: im.in.Target}
 	switch k.class {
 	case texLinear:
 		s.ColorSpace = "linear"
 	case texNormal:
 		s.NormalMap = true
-		if s.Compression == "bc1" || s.Compression == "bc7" {
-			s.Compression = "auto" // BC5 holds normals better than either
+		switch s.Compression {
+		case "bc1", "bc7", "etc2", "astc4x4", "astc6x6", "astc8x8":
+			s.Compression = "auto" // BC5 and EAC RG11 hold normals better
 		}
 	}
 	t, warns, err := BakeTexture(cmp.Or(img.Name, im.imageName(k)), rgba, w, h, s, im.lim)

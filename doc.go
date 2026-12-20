@@ -4,8 +4,9 @@
 // [assets.Registry] and [assets.VRAM] resources. The formats are in
 // github.com/trogonengine/core/contracts/assets. The importers, .meta
 // files and bake cache live in github.com/trogonengine/assets/bake. Its
-// bc subpackage lets release builds decompress textures on devices that
-// lack BC sampling. The importers stay out of the binary.
+// bc subpackage and core/texcodec let release builds decompress textures
+// on devices that lack BC, ETC2 or ASTC sampling. The importers stay out
+// of the binary.
 //
 // # One runtime loader
 //
@@ -73,5 +74,6 @@
 // largest mips (down to RegistryConfig.MinMipEdge) before it is uploaded,
 // and counts the drop; the stats are a JSON struct for the debug tools.
 // RegistryConfig.DecompressTextures decodes block-compressed textures to
-// RGBA8 at load for devices without BC sampling (decision 0003, option A).
+// RGBA8 at load for devices without their sampling (decision 0003, option
+// A).
 package assets

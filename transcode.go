@@ -3,18 +3,26 @@ package assets
 import (
 	"github.com/trogonengine/assets/bake/bc"
 	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/core/texcodec"
 )
 
-// decompressTexture expands a block-compressed texture to RGBA8, keeping
-// its colour space, for a device without BC support (decision 0003's
-// fallback). It costs four to eight times the VRAM.
+// decompressTexture expands a block-compressed texture (BC, ETC2, EAC or
+// ASTC) to RGBA8, keeping its colour space, for a device without its
+// compression (decision 0003's fallback). It costs two to sixteen times
+// the VRAM.
 func decompressTexture(t *assets.Texture) (*assets.Texture, error) {
 	out := *t
 	out.Format = t.Format.Uncompressed()
 	out.Mips = make([][]byte, len(t.Mips))
 	for i, m := range t.Mips {
 		w, h := t.MipSize(i)
-		d, err := bc.Decode(t.Format, m, int(w), int(h))
+		var d []byte
+		var err error
+		if t.Format.BC() {
+			d, err = bc.Decode(t.Format, m, int(w), int(h))
+		} else {
+			d, err = texcodec.Decode(t.Format.GFX(), int(w), int(h), m)
+		}
 		if err != nil {
 			return nil, err
 		}

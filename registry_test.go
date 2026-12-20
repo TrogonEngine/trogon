@@ -18,6 +18,7 @@ import (
 
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/core/texcodec"
 )
 
 // --- helpers ---
@@ -619,6 +620,29 @@ func TestDecompressFallback(t *testing.T) {
 			t.Errorf("format %s, %d bytes", got.Format, len(got.Mips[0]))
 		}
 	})
+}
+
+// TestDecompressMobileFormats: the fallback decodes ETC2, EAC and ASTC
+// as it does BC, to the colour space's RGBA8.
+func TestDecompressMobileFormats(t *testing.T) {
+	rgba := make([]byte, 4*8*8)
+	for i := range rgba {
+		rgba[i] = byte(i * 3)
+	}
+	for _, f := range []assets.TextureFormat{assets.TexETC2RGB8SRGB, assets.TexETC2RGBA8, assets.TexEACRG11, assets.TexASTC4x4SRGB, assets.TexASTC8x8} {
+		enc, err := texcodec.Encode(f.GFX(), rgba, 8, 8)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := decompressTexture(&assets.Texture{Name: "m", Format: f, Width: 8, Height: 8, Mips: [][]byte{enc}})
+		if err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		want, _ := texcodec.Decode(f.GFX(), 8, 8, enc)
+		if got.Format != f.Uncompressed() || string(got.Mips[0]) != string(want) {
+			t.Errorf("%s decompressed to %s", f, got.Format)
+		}
+	}
 }
 
 // TestGettersDoNotAllocate: the renderer reads assets every frame, and a
