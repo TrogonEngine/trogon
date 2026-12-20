@@ -35,7 +35,7 @@ func RendererPages() []module.Page {
 			number("variants", "Shader variants", "Maximum variants per shader.", "", "Renderer default", 16, 32, 64, 128, 256, 512, 1024),
 			toggle("occlusion", "Occlusion culling", "Skip meshlets hidden by other geometry.", true),
 			toggle("prewarm", "Background warmup", "Prepare shaders before first use.", true),
-			toggle("gpu_clusters", "GPU light clustering", "Group 64 or more local lights on Vulkan GPUs. Uses about 3.3 MiB extra per view.", false),
+			toggle("gpu_clusters", "GPU light clustering", "Group 64 or more local lights on Vulkan GPUs. Uses about 182 KiB extra per view.", false),
 		}},
 		{ID: "render.features", Label: "Ray tracing and streaming", ApplyAt: "Viewport and player", Fields: []module.Field{
 			toggle("hardware_ray_queries", "Hardware ray queries", "Use native traversal when available, with compute fallback.", false),

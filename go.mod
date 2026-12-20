@@ -19,7 +19,7 @@ require (
 	github.com/trogonengine/mixer v0.1.0-alpha.5
 	github.com/trogonengine/physics v0.1.0-alpha.5.0.20261218140426-45c489469366
 	github.com/trogonengine/procedural v0.1.0-alpha.4.0.20261218140422-664056d8e5e9
-	github.com/trogonengine/render v0.1.0-alpha.9.0.20261220172318-32c4e8e743c0
+	github.com/trogonengine/render v0.1.0-alpha.9.0.20261220174141-a999b45c1c78
 	github.com/trogonengine/text v0.1.0-alpha.6.0.20261215195605-fd97099c0e03
 	github.com/trogonengine/ui v0.0.0-20261217074126-28d173433c3e
 	github.com/trogonengine/ui/style v0.0.0-20261217074126-28d173433c3e
