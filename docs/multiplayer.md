@@ -7,7 +7,7 @@ CGO_ENABLED=0 go run ./examples/multiplayer
 CGO_ENABLED=0 go test -short ./examples/multiplayer
 ```
 
-Two apps run at 60 ticks per simulated second. Their link takes 50 ms each way and drops 5% of datagrams. After two seconds the link drops every datagram for 2.5 seconds. The guest times out, reconnects and catches up. Both players must confirm the same state at tick 480. The test repeats the run with fresh keys. No sockets, window or GPU are needed.
+Two apps run at 60 ticks per simulated second. Their link takes 50 ms each way and drops 5% of datagrams. After two seconds the link drops every datagram for 2.5 seconds. The guest times out and falls behind the host’s 128-tick history. It reconnects, restores the last confirmed snapshot and replays the remaining commands. Both players must confirm the same state at tick 480. The test repeats the run with fresh keys. No sockets, window or GPU are needed.
 
 ## Check a live connection between processes
 
@@ -62,4 +62,34 @@ cp examples/multiplayer/*.go "$tmp"
 5. Pass the session, endpoint and roster to `online.New`. Install `Game.Driver` with `App.SetTickDriver`. Supply monotonic elapsed time and a function that samples local input. The driver polls and flushes the endpoint. Keep driving ticks during a disconnection so the guest can retry.
 6. Compare confirmed hashes from `OnHash`. Use `errors.As` with `*online.DivergedError` to identify the first mismatched hash checked. If `errors.Is(err, online.ErrOtherGame)`, the host started a different game. Create a fresh world and session. Close the endpoint and the UDP socket when finished.
 
-The host keeps confirmed commands and an offset per tick in memory so guests can join from the beginning. Budget memory for the length of the match. There is no relay, address discovery or NAT traversal. For transport limits and the security model see [the package documentation](../netcode/doc.go).
+There is no relay, address discovery or NAT traversal. For transport limits and the security model see [the package documentation](../netcode/doc.go).
+
+## Bound host memory and support late joins
+
+Set `online.Config.HistoryTicks` on the host to retain between 128 and 1,048,576 ticks of confirmed input. Zero selects 8,192 ticks, about 136 seconds at 60 Hz. Once the ring fills, each new tick replaces the oldest. Each slot stores up to 254 bytes of command data, plus slice and allocation overhead. Budget separately for rollback checkpoints, transport buffers and the copy of the requested command range held by each pending join.
+
+A guest within the window receives only the missing commands. To allow longer gaps, provide `SaveSnapshot` on the host and `LoadSnapshot` on each guest. See the [race example](../examples/multiplayer/main.go) for a 16-byte game state. Without both callbacks an expired join returns `online.ErrHistoryExpired` on the guest. Restarting the guest alone cannot recover discarded history.
+
+- Encode all mutable simulation state, including pending commands and events that affect subsequent ticks. The writer may run on predicted ticks and during rollback. Keep it free of side effects. Encoded state must fit in `online.MaxSnapshotBytes` (4 MiB).
+- The host captures on rollback checkpoint boundaries at the largest multiple of `Every` within the history window. Only confirmed captures go to guests. The transfer includes the boundary tick, its state hash, the last commands for prediction and subsequent confirmed commands.
+- The guest clears pending work and sets the clock to the snapshot tick before calling the loader. Validate all input, update registered resources in place and leave no references to the borrowed buffer. A rejected load or mismatched state hash restores the guest’s prior local checkpoint. The guest’s `OnHash` resumes at the snapshot boundary, skipping the intervening ticks.
+- Choose a window large enough for the snapshot and backlog to arrive on the slowest supported link. A peer that falls behind the ring during transfer must reconnect.
+
+Run `go test -count=1 -v -run 'History|Snapshot|PendingWelcome' ./netcode/online` to check memory retention, late join, reconnection and failed restores.
+
+## Check a match before play
+
+Give all participants the same `online.Match{Build: 1, Rules: 60, Content: 1}` in `online.Config.Match`. Choose stable public identifiers for the simulation, rules and map. The race uses the same IDs in both processes. A difference returns `online.ErrMatchMismatch` before the guest starts simulating or receives a snapshot. All-zero IDs also compare equal, so supply meaningful identifiers in production. Both peers must use the updated handshake.
+
+The host can supply `AllowJoin` to check the current roster slot at each join and reconnect. Returning false gives that guest `online.ErrJoinDenied`. Revoking a slot affects subsequent connections. Endpoint authorization still controls access to the transport. Match IDs are public and cannot establish identity.
+
+## Publish a score or sound once
+
+Queue irreversible work inside the fixed update on both the original pass and any replay. Capture the tick and entity by value. The driver discards a mispredicted event and runs the corrected callback when the tick is confirmed.
+
+```go
+tick, runner := session.Tick(), playerID
+session.OnConfirmed(func() { recordFinish(tick, runner) })
+```
+
+Keep callbacks short and independent of simulation state. A successful snapshot restore discards pending effects and does not play sounds from the skipped interval. Use `Replaying()` for presentation work that can tolerate incorrect predictions.

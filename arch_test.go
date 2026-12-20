@@ -33,6 +33,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -53,10 +54,9 @@ const (
 // buffer casts); a package joins the list when it first needs unsafe, in a
 // reviewed change.
 var unsafeAllowlist = map[string]string{
-	modulePath + "/contracts/assets": "copies packed numeric asset blocks through temporary byte views on little-endian hosts",
-	modulePath + "/plugins/render":   "borrows read-only mesh words and joint matrices as bytes for little-endian GPU uploads",
-	modulePath + "/plugins/window":   "wraps texture views and command encoders in gpucontext handles",
-	modulePath + "/editor/studio":    "wraps the viewport texture in a gpucontext handle",
+	modulePath + "/plugins/render": "borrows read-only mesh words and joint matrices as bytes for little-endian GPU uploads",
+	modulePath + "/plugins/window": "wraps texture views and command encoders in gpucontext handles",
+	modulePath + "/editor/studio":  "wraps the viewport texture in a gpucontext handle",
 }
 
 // ffiModules are the modules that call foreign code without cgo: goffi, the
@@ -76,6 +76,22 @@ type archPackage struct {
 	Imports []string // sorted, deduplicated, test files included
 	CgoUses []string // names of files in the package directory that import "C"
 	Inits   []string // names of files in the package directory that declare func init
+	GoFiles []string // production files selected by go list
+}
+
+// Only the Core branch with the packed asset copier needs this entry.
+// Select it by source file so a new unsafe import in the pinned Core
+// still fails, and a stale entry in the workspace still fails.
+func unsafePackages(pkgs []archPackage) map[string]string {
+	const assets = modulePath + "/contracts/assets"
+	for _, p := range pkgs {
+		if p.Path == assets && slices.Contains(p.GoFiles, "bulk.go") {
+			allowed := maps.Clone(unsafeAllowlist)
+			allowed[assets] = "copies packed numeric asset blocks through temporary byte views on little-endian hosts"
+			return allowed
+		}
+	}
+	return unsafeAllowlist
 }
 
 func TestArchitecture(t *testing.T) {
@@ -113,7 +129,7 @@ func checkFenceLists(pkgs []archPackage) []string {
 		i := slices.IndexFunc(pkgs, func(p archPackage) bool { return p.Path == path })
 		return i >= 0 && slices.ContainsFunc(pkgs[i].Imports, match)
 	}
-	for path, why := range unsafeAllowlist {
+	for path, why := range unsafePackages(pkgs) {
 		if why == "" {
 			out = append(out, "unsafeAllowlist: "+path+" has no reason")
 		}
@@ -175,6 +191,13 @@ func TestArchitectureRulesCatchViolations(t *testing.T) {
 		{"editor UI imports text plugin", archPackage{Path: m("plugins/ui"), Imports: []string{m("plugins/text")}}, "plugins never import other plugins"},
 		{"retarget uses animation types", archPackage{Path: m("plugins/anim/retarget"), Imports: []string{m("plugins/anim")}}, ""},
 		{"retarget imports sibling", archPackage{Path: m("plugins/anim/retarget"), Imports: []string{m("plugins/anim/ik")}}, "plugins never import other plugins"},
+		{"scene uploads use the renderer", archPackage{Path: m("plugins/scenerender"), Imports: []string{m("plugins/render"), m("plugins/render/geometrypages"), m("plugins/render/virtualtexture")}}, ""},
+		{"scene uploads cannot select a backend", archPackage{Path: m("plugins/scenerender"), Imports: []string{m("plugins/render/wgpu")}}, "plugins never import other plugins"},
+		{"scene uploads cannot use the null test backend", archPackage{Path: m("plugins/scenerender"), Imports: []string{m("plugins/render/null")}}, "plugins never import other plugins"},
+		{"geometry uses incremental mesh uploads", archPackage{Path: m("plugins/render/geometrypages"), Imports: []string{m("plugins/render")}}, ""},
+		{"geometry cannot select a backend", archPackage{Path: m("plugins/render/geometrypages"), Imports: []string{m("plugins/render/wgpu")}}, "plugins never import other plugins"},
+		{"virtual textures decode blocks", archPackage{Path: m("plugins/render/virtualtexture"), Imports: []string{m("plugins/render/bc")}}, ""},
+		{"virtual textures cannot import renderer", archPackage{Path: m("plugins/render/virtualtexture"), Imports: []string{m("plugins/render")}}, "plugins never import other plugins"},
 		{"plugin imports contracts", archPackage{Path: m("plugins/render/wgpu"), Imports: []string{m("contracts/gfx"), m("core")}}, ""},
 		{"plugin's external test imports the plugin", archPackage{Path: m("plugins/render"), Imports: []string{m("plugins/render")}}, ""},
 		{"plugin imports own subpackage", archPackage{Path: m("plugins/render/wgpu"), Imports: []string{m("plugins/render/wgpu/shaders")}}, ""},
@@ -189,6 +212,8 @@ func TestArchitectureRulesCatchViolations(t *testing.T) {
 		{"cgo anywhere", archPackage{Path: m("cmd/game"), Imports: []string{cgoPseudoPkg}, CgoUses: []string{"x.go"}},
 			`imports "C"`},
 		{"GPU buffer casts", archPackage{Path: m("plugins/render"), Imports: []string{"unsafe"}}, ""},
+		{"packed asset copies", archPackage{Path: m("contracts/assets"), GoFiles: []string{"bulk.go"}, Imports: []string{"unsafe"}}, ""},
+		{"assets without packed copies", archPackage{Path: m("contracts/assets"), Imports: []string{"unsafe"}}, `imports "unsafe"`},
 		{"unsafe in a render subpackage", archPackage{Path: m("plugins/render/scene2d"), Imports: []string{"unsafe"}},
 			`imports "unsafe"`},
 		{"unsafe in cmd", archPackage{Path: m("cmd/game"), Imports: []string{"unsafe"}},
@@ -238,6 +263,10 @@ func TestFenceListsCatchStaleEntries(t *testing.T) {
 	if v := checkArchitecture(pkgs); len(v) != 0 {
 		t.Fatalf("listed packages: unexpected violations %q", v)
 	}
+	withBulk := append(pkgs, archPackage{Path: modulePath + "/contracts/assets", GoFiles: []string{"bulk.go"}})
+	if v := checkFenceLists(withBulk); len(v) != 1 || !strings.Contains(v[0], `contracts/assets does not import "unsafe"`) {
+		t.Fatalf("expected a stale packed asset copy entry, got %q", v)
+	}
 
 	unsafeAllowlist = map[string]string{modulePath + "/plugins/render": "buffer casts", modulePath + "/core/vec": ""}
 	ffiAllowlist = map[string]string{modulePath + "/core": "x"}
@@ -257,6 +286,7 @@ func TestFenceListsCatchStaleEntries(t *testing.T) {
 // checkArchitecture returns one message per broken rule.
 func checkArchitecture(pkgs []archPackage) []string {
 	var out []string
+	allowedUnsafe := unsafePackages(pkgs)
 	for _, p := range pkgs {
 		rel, ok := strings.CutPrefix(p.Path, modulePath+"/")
 		if !ok {
@@ -282,7 +312,7 @@ func checkArchitecture(pkgs []archPackage) []string {
 				continue
 			}
 			if imp == "unsafe" {
-				if _, ok := unsafeAllowlist[p.Path]; !ok {
+				if _, ok := allowedUnsafe[p.Path]; !ok {
 					out = append(out, p.Path+`: imports "unsafe"; only the packages on unsafeAllowlist may`)
 				}
 				continue
@@ -329,6 +359,12 @@ func checkArchitecture(pkgs []archPackage) []string {
 					rel == "plugins/anim/retarget" && imp == modulePath+"/plugins/anim" {
 					continue
 				}
+				// Scene extraction selects paging policies. Geometry pages use
+				// incremental mesh uploads and textures decode only visible blocks.
+				// Backend selection belongs to the application.
+				if streamingImport(rel, imp) {
+					continue
+				}
 				if under(imp, modulePath+"/plugins") && !under(imp, p.Path) {
 					out = append(out, p.Path+": imports "+imp+"; plugins never import other plugins")
 				}
@@ -336,6 +372,19 @@ func checkArchitecture(pkgs []archPackage) []string {
 		}
 	}
 	return out
+}
+
+func streamingImport(rel, imp string) bool {
+	const renderer = modulePath + "/plugins/render"
+	switch rel {
+	case "plugins/scenerender":
+		return imp == renderer || imp == renderer+"/geometrypages" || imp == renderer+"/virtualtexture"
+	case "plugins/render/geometrypages":
+		return imp == renderer
+	case "plugins/render/virtualtexture":
+		return imp == renderer+"/bc"
+	}
+	return false
 }
 
 // under reports whether path is dir or inside it, by whole path elements.
@@ -377,6 +426,12 @@ func integrationTestImport(pkg, imp string, external bool) bool {
 		return external && imp == "github.com/trogonengine/assets/bake"
 	case "github.com/trogonengine/physics":
 		return external && imp == "github.com/trogonengine/core/world"
+	case "github.com/trogonengine/render/dynamicgi":
+		return !external && imp == "github.com/trogonengine/render/wgpu"
+	case "github.com/trogonengine/render/geometrypages":
+		return !external && (imp == "github.com/trogonengine/render/wgpu" || imp == "github.com/trogonengine/render/null")
+	case "github.com/trogonengine/render/scenerender":
+		return !external && imp == "github.com/trogonengine/render/null"
 	case "github.com/trogonengine/render/scene2d", "github.com/trogonengine/render/worldui":
 		return !external && (imp == "github.com/trogonengine/render" || imp == "github.com/trogonengine/render/wgpu")
 	}
@@ -394,6 +449,13 @@ func TestIntegrationTestImports(t *testing.T) {
 		{"physics", "core/world", true, true},
 		{"physics", "core/world", false, false},
 		{"physics", "render", true, false},
+		{"render/dynamicgi", "render/wgpu", false, true},
+		{"render/dynamicgi", "render/wgpu", true, false},
+		{"render/geometrypages", "render/null", false, true},
+		{"render/geometrypages", "render/wgpu", false, true},
+		{"render/geometrypages", "render/wgpu/internal", false, false},
+		{"render/scenerender", "render/null", false, true},
+		{"render/scenerender", "render/wgpu", false, false},
 		{"render/scene2d", "render", false, true},
 		{"render/worldui", "render/wgpu", false, true},
 		{"render/worldui", "render/wgpu/internal", false, false},
@@ -440,7 +502,7 @@ func loadModulePackages(t *testing.T) []archPackage {
 			t.Fatalf("go list: package %s: %s", lp.ImportPath, lp.Error.Err)
 		}
 
-		p := archPackage{Path: architecturePath(lp.ImportPath), CgoUses: slices.Clone(lp.CgoFiles)}
+		p := archPackage{Path: architecturePath(lp.ImportPath), CgoUses: slices.Clone(lp.CgoFiles), GoFiles: lp.GoFiles}
 		imports := slices.Clone(lp.Imports)
 		addTests := func(paths []string, external bool) {
 			for _, path := range paths {

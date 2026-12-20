@@ -62,6 +62,8 @@ func architecturePath(p string) string {
 		{"github.com/trogonengine/effects/cmd/effectgen", "cmd/effectgen"},
 		{"github.com/trogonengine/render/cmd/scene2d", "cmd/scene2d"},
 		{"github.com/trogonengine/render/cmd/looks", "cmd/looks"},
+		{"github.com/trogonengine/render/dynamicgi/cmd/room", "cmd/room"},
+		{"github.com/trogonengine/render/virtualtexture/cmd/tiles", "cmd/tiles"},
 		{"github.com/trogonengine/render/scenerender", "plugins/scenerender"},
 		{"github.com/trogonengine/render/testscene", "testscene"},
 		{"github.com/trogonengine/agents/proposal", "editor/proposal"},
@@ -124,6 +126,21 @@ func TestEffectGeneratorLayer(t *testing.T) {
 	} {
 		if got := architecturePath(path); got != modulePath+"/"+want {
 			t.Errorf("architecturePath(%q) = %q, want %q", path, got, modulePath+"/"+want)
+		}
+	}
+}
+
+func TestGraphicsDemoLayers(t *testing.T) {
+	const render = "github.com/trogonengine/render/"
+	for path, want := range map[string]string{
+		"dynamicgi/cmd/room":       "cmd/room",
+		"dynamicgi/cmd/roomextra":  "plugins/render/dynamicgi/cmd/roomextra",
+		"virtualtexture/cmd/tiles": "cmd/tiles",
+		"virtualtexture/cmd/other": "plugins/render/virtualtexture/cmd/other",
+		"scenerender":              "plugins/scenerender",
+	} {
+		if got := architecturePath(render + path); got != modulePath+"/"+want {
+			t.Errorf("unexpected layer for %s: %s", path, got)
 		}
 	}
 }

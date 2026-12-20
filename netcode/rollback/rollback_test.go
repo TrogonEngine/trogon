@@ -17,10 +17,11 @@ import (
 // and half of the state crosses ticks as an event.
 type toy struct {
 	core.BasePlugin
-	s     *rollback.Session
-	w     *core.World
-	state *state
-	fresh int
+	s      *rollback.Session
+	w      *core.World
+	state  *state
+	fresh  int
+	onTick func()
 }
 
 type state struct{ sum, count uint64 }
@@ -33,6 +34,9 @@ func (p *toy) Build(app *core.App) error {
 	return app.AddSystem(core.FixedUpdate, core.System{Name: "test.toy", Run: func(*core.SystemCtx) {
 		if p.s == nil {
 			return
+		}
+		if p.onTick != nil {
+			p.onTick()
 		}
 		if !p.s.Replaying() {
 			p.fresh++
@@ -415,5 +419,42 @@ func TestSessionOwnership(t *testing.T) {
 	}
 	if _, err := guest.Follow(-1); err == nil || guest.Tick() != 0 {
 		t.Fatal("a negative catch-up budget ran the simulation")
+	}
+}
+
+// Correct tick two from a checkpoint before tick one. Replay must neither
+// duplicate the confirmed first event nor publish the incorrect prediction.
+func TestConfirmedEffects(t *testing.T) {
+	s, toy := join(t, rollback.Config{Local: 1, Players: 2, Every: 4})
+	var got []string
+	if s.OnConfirmed(func() {}) {
+		t.Fatal("accepted outside a tick")
+	}
+	toy.onTick = func() {
+		tick := s.Tick()
+		command := string(s.Command(0))
+		s.OnConfirmed(func() { got = append(got, fmt.Sprintf("%d:%s", tick, command)) })
+	}
+	for range 3 {
+		if _, ok, err := s.Step(nil); err != nil || !ok {
+			t.Fatal(err)
+		}
+	}
+	if len(got) != 0 {
+		t.Fatal(got)
+	}
+	for i, c := range []string{"", "score", "stop"} {
+		if err := s.Confirm(uint64(i+1), [][]byte{[]byte(c), nil}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Settle(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Settle(); err != nil {
+		t.Fatal(err)
+	}
+	if s.Stats().Rollbacks < 1 || !slices.Equal(got, []string{"1:", "2:score", "3:stop"}) {
+		t.Fatal(got, s.Stats())
 	}
 }

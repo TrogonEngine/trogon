@@ -205,6 +205,7 @@ func playUDP(t *testing.T, socket *netcode.UDP, host netip.AddrPort, local int, 
 	}
 	out := report{Arch: runtime.GOARCH}
 	game, err := online.New(online.Config{
+		Match:   online.Match{Build: 1, Rules: 60, Content: 1},
 		Session: r.session, Endpoint: end, Local: local, Keys: keys, Host: host,
 		OnHash: func(h rollback.Hash) {
 			if h.Tick <= lastTick {

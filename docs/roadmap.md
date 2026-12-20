@@ -37,7 +37,7 @@ This is a planning queue. A row describes an outcome to verify, including work t
 
 ## Studio settings
 
-The [Studio settings roadmap](settings-roadmap.md) tracks 44 outcomes by owner and acceptance test. The [first four](settings-roadmap.md#1-common-infrastructure) are implemented on Studio main. A [headless host](https://github.com/TrogonEngine/editor/tree/main/examples/module-settings) exercises the renderer budget. Studio now supports favorites, filtering and [preset previews](https://trogonengine.github.io/docs/editor/project-settings/#transfer-settings-between-projects). Next come configuration reports and provider management.
+The [Studio settings roadmap](settings-roadmap.md) tracks 44 outcomes by owner and acceptance test. The [first four](settings-roadmap.md#1-common-infrastructure) are implemented on Studio main. A [headless host](https://github.com/TrogonEngine/editor/tree/main/examples/module-settings) exercises the renderer budget. Studio now supports favorites, filtering and [preset previews](https://trogonengine.github.io/docs/editor/project-settings/#transfer-settings-between-projects). The [workspace checks](settings-roadmap.md#workspace-verification) cover renderer configuration reports and optional provider management.
 
 | Track | First owner | Scope | Depends on |
 | --- | --- | --- | --- |
@@ -170,7 +170,7 @@ GOWORK=off CGO_ENABLED=0 go test -mod=readonly -count=1 -v -run '^Test(Recorded|
 
 ## Trogon Game UI
 
-[Game UI](https://github.com/TrogonEngine/gameui) supports anchored layout, clipping, focus and hit testing. Its [optional painter](https://github.com/TrogonEngine/gameui/tree/main/paint) draws to RGBA surfaces with [Studio styles](https://github.com/TrogonEngine/ui/tree/main/style), host-provided text, textures and CPU shaders. The visual designer and world-space rendering remain planned.
+[Game UI](https://github.com/TrogonEngine/gameui) supports anchored layout, clipping, focus and hit testing. Its [optional painter](https://github.com/TrogonEngine/gameui/tree/main/paint) draws to RGBA surfaces with [Studio styles](https://github.com/TrogonEngine/ui/tree/main/style), host-provided text, textures and CPU shaders. The [Studio screen designer](https://github.com/TrogonEngine/editor/blob/main/docs/screens.md) previews local data and actions. Full game integration and world-space acceptance checks remain separate work.
 
 | Draft | Owner | Outcome | Depends on |
 | --- | --- | --- | --- |
@@ -181,7 +181,7 @@ GOWORK=off CGO_ENABLED=0 go test -mod=readonly -count=1 -v -run '^Test(Recorded|
 
 ## Trogon Characters
 
-[Characters](https://github.com/TrogonEngine/characters) supports presets, compatible part assembly and timed facial weights. Import, body retargeting and rendering are planned.
+[Characters](https://github.com/TrogonEngine/characters) supports presets, compatible part assembly and timed facial weights. The [Studio character preview](https://github.com/TrogonEngine/editor/blob/main/docs/character-preview.md) supports portraits, saved expressions and individual bone lengths. See M9 for crowd rendering and the remaining visual checks.
 
 | Draft | Owner | Outcome | Depends on |
 | --- | --- | --- | --- |
