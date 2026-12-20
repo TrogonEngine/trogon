@@ -287,7 +287,7 @@ func (p *FramePacket) AddPalette(n int) (palette uint32, joints []mgl32.Mat4) {
 // Instance is one mesh drawn with a material, a model transform and a
 // colour. The renderer batches instances by (mesh, material).
 type Instance struct {
-	// MotionID identifies one moving rigid part across frames for temporal
+	// MotionID identifies one moving opaque or masked part (including skin and morphs) across frames for temporal
 	// reconstruction. Use a distinct, stable nonzero value per visible part.
 	// Zero uses only camera motion. Assign a fresh ID after teleporting.
 	MotionID uint64
@@ -381,6 +381,7 @@ type ProbePlacement struct {
 	Position       mgl32.Vec3 // capture point, inside the box
 	BoxMin, BoxMax mgl32.Vec3
 	Intensity      float32 // 0 means 1
+	RefreshFrames  uint32  // 0 for explicit captures only, otherwise minimum frames between live updates
 }
 
 // Sky is a procedural sky: a gradient from the ground through the horizon
