@@ -153,6 +153,7 @@ const (
 	FormatASTC6x6UnormSRGB
 	FormatASTC8x8Unorm
 	FormatASTC8x8UnormSRGB
+	FormatR32Float
 	NumTextureFormats
 )
 
@@ -166,6 +167,8 @@ func (f TextureFormat) String() string {
 		return "bgra8unorm"
 	case FormatBGRA8UnormSRGB:
 		return "bgra8unorm-srgb"
+	case FormatR32Float:
+		return "r32float"
 	case FormatRGBA16Float:
 		return "rgba16float"
 	case FormatDepth32Float:
@@ -262,7 +265,7 @@ func (f TextureFormat) IsSRGB() bool {
 // meaningful for readback (Depth24Plus, compressed formats).
 func (f TextureFormat) BytesPerPixel() int {
 	switch f {
-	case FormatRGBA8Unorm, FormatRGBA8UnormSRGB, FormatBGRA8Unorm, FormatBGRA8UnormSRGB, FormatDepth32Float:
+	case FormatRGBA8Unorm, FormatRGBA8UnormSRGB, FormatBGRA8Unorm, FormatBGRA8UnormSRGB, FormatDepth32Float, FormatR32Float:
 		return 4
 	case FormatRGBA16Float:
 		return 8
@@ -368,6 +371,7 @@ const (
 	TextureCopySrc
 	TextureCopyDst
 	TextureSampled
+	TextureStorage // unordered read/write by a GPU compute provider
 )
 
 // TextureDimension is the shape of a texture as shaders sample it.

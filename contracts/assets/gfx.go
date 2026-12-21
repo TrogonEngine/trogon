@@ -178,6 +178,12 @@ func (m *Material) MaterialDesc(texture func(GUID) gfx.TextureID) gfx.MaterialDe
 			Scatter:     m.Scatter,
 			Clearcoat:   m.Clearcoat,
 			GlassIOR:    m.GlassIOR,
+			Thickness:   m.Thickness,
+			Absorption:  m.Absorption,
+			Wetness:     m.Wetness,
+			Anisotropy:  m.Anisotropy,
+			Sheen:       m.Sheen,
+			Subsurface:  m.Subsurface,
 		},
 	}
 	if d.Shader == ShaderPBR {

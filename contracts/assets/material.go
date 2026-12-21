@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/trogonengine/core/contracts/gfx"
 )
 
 // MaterialFormatVersion is the version of the baked material format.
@@ -127,7 +129,13 @@ type Material struct {
 	AlphaCutoff       float32
 	Scatter           [3]float32
 	Clearcoat         float32 // 0 disables the smooth dielectric coating
-	GlassIOR          float32 // 0 disables environment refraction
+	GlassIOR          float32 // 0 disables refraction
+	Thickness         float32
+	Absorption        [3]float32
+	Wetness           float32
+	Anisotropy        float32
+	Sheen             float32
+	Subsurface        [3]float32
 	DoubleSided       bool
 	Textures          [NumTextureSlots]TextureRef
 }
@@ -197,6 +205,15 @@ func (m *Material) Validate() error {
 			return bad("scatter must be in [0,1]")
 		}
 	}
+	if !(gfx.MaterialParams{Thickness: m.Thickness,
+		Absorption: m.Absorption,
+		Wetness:    m.Wetness,
+		Anisotropy: m.Anisotropy,
+		Sheen:      m.Sheen,
+		Subsurface: m.Subsurface,
+	}).ValidSurface() {
+		return bad("invalid surface parameters")
+	}
 	if !(m.Clearcoat >= 0 && m.Clearcoat <= 1) {
 		return bad("clearcoat must be in [0,1]")
 	}
@@ -256,6 +273,17 @@ func EncodeMaterial(guid GUID, m *Material) []byte {
 	}
 	e.f32(m.Clearcoat)
 	e.f32(m.GlassIOR)
+	e.f32(m.Thickness)
+	for _, v := range m.Absorption {
+		e.f32(v)
+	}
+	e.f32(m.Wetness)
+	e.f32(m.Anisotropy)
+	e.f32(m.Sheen)
+	for _, v := range m.Subsurface {
+		e.f32(v)
+	}
+
 	e.bool(m.DoubleSided)
 	e.u8(uint8(NumTextureSlots))
 	for _, t := range m.Textures {
@@ -309,6 +337,16 @@ func materialFromContainer(c *Container, lim Limits) (*Material, error) {
 		m.Scatter[i] = d.f32()
 	}
 	m.Clearcoat, m.GlassIOR = d.f32(), d.f32()
+	m.Thickness = d.f32()
+	for i := range m.Absorption {
+		m.Absorption[i] = d.f32()
+	}
+	m.Wetness = d.f32()
+	m.Anisotropy = d.f32()
+	m.Sheen = d.f32()
+	for i := range m.Subsurface {
+		m.Subsurface[i] = d.f32()
+	}
 	m.DoubleSided = d.bool()
 	if slots := d.u8(); d.err == nil && slots != uint8(NumTextureSlots) {
 		d.fail("%d texture slots, want %d", slots, NumTextureSlots)

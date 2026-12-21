@@ -47,6 +47,12 @@ type SceneLight struct {
 	Height float32 `god3:"id=9,name=height,class=authored,min=0,unit=m"`
 	// TwoSided makes an area light glow on its back too.
 	TwoSided bool `god3:"id=10,name=two_sided,class=authored"`
+	// Profile gives four angular brightness samples. Zero leaves the default distribution.
+	Profile mgl32.Vec4 `god3:"id=11,name=profile,class=authored,min=0,max=1"`
+	// Pattern is a spot light's 4 by 4 projection mask, row-major from top left.
+	Pattern uint32 `god3:"id=12,name=pattern,class=authored,min=0,max=65535"`
+	// Volumetric controls the strength of point or spot light scattering in fog.
+	Volumetric float32 `god3:"id=13,name=volumetric,class=authored,min=0,max=16"`
 }
 
 // DefaultMeshInstance is a new MeshInstance: no mesh, the default

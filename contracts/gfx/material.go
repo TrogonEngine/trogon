@@ -35,7 +35,27 @@ type MaterialParams struct {
 	AlphaCutoff float32    // AlphaMask only; 0 means 0.5
 	Scatter     mgl32.Vec3 // per-channel wrapped diffuse light strength in [0,1]
 	Clearcoat   float32    // dielectric top layer strength in [0,1]
-	GlassIOR    float32    // AlphaBlend only: 0 disables, [1, 3] refracts the environment probe
+	GlassIOR    float32    // AlphaBlend only: 0 disables, [1, 3] refracts light
+	Thickness   float32    // slab thickness in metres, positive values enable scene refraction on glass
+	Absorption  mgl32.Vec3 // RGB absorption coefficients per metre
+	Wetness     float32    // water film coverage in [0,1]
+	Anisotropy  float32    // signed tangent stretch in [-1,1]
+	Sheen       float32    // cloth sheen strength in [0,1]
+	Subsurface  mgl32.Vec3 // RGB scattering distances in metres
+}
+
+// ValidSurface checks the optical and layered parameters for both baked and runtime materials.
+func (p MaterialParams) ValidSurface() bool {
+	if !(p.Thickness >= 0 && p.Thickness <= 1e6 && p.Wetness >= 0 && p.Wetness <= 1 &&
+		p.Anisotropy >= -1 && p.Anisotropy <= 1 && p.Sheen >= 0 && p.Sheen <= 1) {
+		return false
+	}
+	for i, a := range p.Absorption {
+		if !(a >= 0 && a <= 1e6 && p.Subsurface[i] >= 0 && p.Subsurface[i] <= 1e6) {
+			return false
+		}
+	}
+	return true
 }
 
 // MaterialTextures are a material's textures, by the handle

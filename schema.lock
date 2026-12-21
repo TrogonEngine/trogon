@@ -161,7 +161,7 @@
       "package": "github.com/trogonengine/core/contracts/gfx",
       "go_type": "SceneLight",
       "version": 1,
-      "fingerprint": "de2654370d0c9648",
+      "fingerprint": "f7b57d6e1cae4be9",
       "fields": [
         {
           "id": 1,
@@ -223,6 +223,24 @@
           "id": 10,
           "name": "two_sided",
           "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 11,
+          "name": "profile",
+          "kind": "vec4",
+          "class": "authored"
+        },
+        {
+          "id": 12,
+          "name": "pattern",
+          "kind": "uint",
+          "class": "authored"
+        },
+        {
+          "id": 13,
+          "name": "volumetric",
+          "kind": "float32",
           "class": "authored"
         }
       ]
