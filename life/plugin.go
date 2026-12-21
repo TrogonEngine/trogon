@@ -105,6 +105,9 @@ func (p *Plugin) Build(app *core.App) error {
 			Before:    []string{"world.propagate", "world.flush"},
 			Writes:    core.Types(core.T[world.Transform]()),
 			WritesRes: core.Types(core.T[*Town](), core.T[*world.CommandBuffer]()),
+			// Thrown items cast rays through the world's physics.Space,
+			// which no system declares; its queries share scratch.
+			Alone: true,
 		}, Run: p.step,
 	})
 }
