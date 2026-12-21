@@ -17,6 +17,7 @@ import (
 	"github.com/trogonengine/core/contracts/world"
 	"github.com/trogonengine/playtest"
 	"github.com/trogonengine/render"
+	"github.com/trogonengine/trogon"
 )
 
 // Options select what to render.
@@ -77,6 +78,10 @@ type Options struct {
 	// CPUProfile, when set with Frames, receives a CPU profile of those
 	// frames.
 	CPUProfile io.Writer
+	// SystemWorkers is how many systems the App runs at the same time,
+	// as trogon.ParallelSystems takes it: 0 for the environment's choice,
+	// else core.DefaultWorkers; 1 for one after another.
+	SystemWorkers int
 }
 
 // Result is one rendered image and what was learned while making it.
@@ -130,6 +135,9 @@ func RenderScene(o Options) (*Result, error) {
 	}
 	plugins = append(plugins, o.Plugins...)
 	app := core.NewApp(plugins...)
+	if err := trogon.ParallelSystems(app, o.SystemWorkers); err != nil {
+		return nil, err
+	}
 	if err := app.Start(); err != nil {
 		return nil, err
 	}

@@ -54,6 +54,7 @@ import (
 	"github.com/trogonengine/render/scenerender"
 	"github.com/trogonengine/render/wgpu"
 	"github.com/trogonengine/render/window"
+	"github.com/trogonengine/trogon"
 	"github.com/trogonengine/trogon/cmd/internal/crowd"
 	"github.com/trogonengine/trogon/cmd/internal/crowd/person"
 	"github.com/trogonengine/trogon/cmd/internal/tour"
@@ -90,6 +91,7 @@ func main() {
 	maxFPS := flag.Int("maxfps", 0, "cap the frame rate (frame limiter); 0 for no cap")
 	block := flag.String("block", "", "treat adapters whose name contains this as blocklisted (to check the software fallback by hand)")
 	noDialog := flag.Bool("nodialog", false, "print a failure only, without an error dialog")
+	workers := flag.Int("system-workers", 0, "systems run at the same time: 0 for $"+trogon.SystemWorkersEnv+" or one per spare core, 1 for one after another (to debug)")
 	loseDevice := flag.Float64("losedevice", 0, "simulate a lost GPU device after this many seconds, to check the relaunch (0: never; only in the first process)")
 	flag.Parse()
 
@@ -206,6 +208,10 @@ func main() {
 		plugins = append(plugins, scenerender.New(scenerender.Config{Surface: true, Log: log}), sc)
 	}
 	app = core.NewApp(plugins...)
+	if err := trogon.ParallelSystems(app, *workers); err != nil {
+		fmt.Fprintln(os.Stderr, "window:", err)
+		os.Exit(2)
+	}
 
 	limit := time.Duration(*seconds * float64(time.Second))
 	if *ci && limit == 0 {

@@ -47,6 +47,7 @@ import (
 	"github.com/trogonengine/render/scenerender"
 	"github.com/trogonengine/render/wgpu"
 	"github.com/trogonengine/render/window"
+	"github.com/trogonengine/trogon"
 	"github.com/trogonengine/trogon/cmd/internal/together"
 	"github.com/trogonengine/trogon/cmd/internal/tour"
 	"github.com/trogonengine/trogon/netcode"
@@ -90,6 +91,7 @@ func run() error {
 	headless := flag.Bool("headless", false, "play without a window; implies -auto")
 	ticks := flag.Uint64("ticks", 0, "quit at this tick and print its state hash; a multiple of 60")
 	delay := flag.Duration("delay", 0, "hold back what this player sends")
+	workers := flag.Int("system-workers", 0, "systems run at the same time: 0 for $"+trogon.SystemWorkersEnv+" or one per spare core, 1 for one after another (to debug)")
 	loss := flag.Float64("loss", 0, "lose this much of what this player sends, in percent")
 	flag.Parse()
 
@@ -147,12 +149,16 @@ func run() error {
 	if *headless {
 		scene.Width, scene.Height = 64, 36
 		p.app = core.NewApp(append(plugins, null.NewPlugin(null.Config{}), scenerender.New(scene), p)...)
-		err = p.headless(ctx)
+		if err = trogon.ParallelSystems(p.app, *workers); err == nil {
+			err = p.headless(ctx)
+		}
 	} else {
 		scene.Surface = true
 		win := window.New(window.Config{Title: fmt.Sprintf("Together: player %d of %d", me.player+1, len(me.keys)), Width: 960, Height: 540, Logger: log})
 		p.app = core.NewApp(append(plugins, win, wgpu.NewPlugin(wgpu.Config{}), scenerender.New(scene), p)...)
-		err = win.Drive(ctx, p.app)
+		if err = trogon.ParallelSystems(p.app, *workers); err == nil {
+			err = win.Drive(ctx, p.app)
+		}
 	}
 	end.Close() // tells the others
 	end.Flush(p.now())

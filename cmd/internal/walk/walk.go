@@ -141,6 +141,9 @@ func (p *Plugin) Build(app *core.App) error {
 			Before: []string{"world.flush"},
 			Reads:  core.Types(core.T[physics.CharacterBody]()),
 			Writes: core.Types(core.T[world.Transform](), core.T[world.GlobalTransform]()),
+			// The camera casts through the world's physics.Space, which
+			// no system declares; its queries share scratch.
+			Alone: true,
 		},
 		Run: p.follow,
 	})
