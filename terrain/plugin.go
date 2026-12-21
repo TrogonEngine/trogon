@@ -85,6 +85,8 @@ type Config struct {
 	// Edits is the saved placement layer for each generated network.
 	// New takes a copy. Read Network.Conflicts after generation.
 	Edits worlds.Edits
+	// Landscape applies ordered sculpting, road, river and planting strokes after generation.
+	Landscape []worlds.Stroke
 	// Crossings cut passages into the height field and add finite roofs
 	// and bridges. New copies the layer and all cover intervals.
 	Crossings []worlds.Crossing
@@ -206,6 +208,10 @@ func New(cfg Config) *Plugin {
 		cfg.Log = slog.Default()
 	}
 	cfg.Edits = slices.Clone(cfg.Edits)
+	cfg.Landscape = slices.Clone(cfg.Landscape)
+	for i := range cfg.Landscape {
+		cfg.Landscape[i].Points = slices.Clone(cfg.Landscape[i].Points)
+	}
 	cfg.Crossings = slices.Clone(cfg.Crossings)
 	for i := range cfg.Crossings {
 		cfg.Crossings[i].Covers = slices.Clone(cfg.Crossings[i].Covers)

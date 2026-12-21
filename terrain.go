@@ -70,6 +70,7 @@ func DefaultConfig() Config { return Config{TreePercent: 16, PathHeightCM: 80} }
 
 // Terrain can be shared by independent Walk and Patches calls.
 type Terrain struct {
+	paint map[procedural.Cell]PaintedSample
 	cfg   Config
 	graph *procedural.Graph // height and surface, for Walk
 	// field gives the lattice corners of the elevation and the moisture, for

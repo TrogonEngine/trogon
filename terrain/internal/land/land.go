@@ -39,6 +39,8 @@ type Spec struct {
 // Land is a generated terrain. It is never changed, so any goroutine may
 // use it.
 type Land struct {
+	paint   map[procedural.Cell]worlds.PaintedSample
+	props   []procedural.Instance
 	Spec    Spec
 	Network *worlds.Network // nil without roads
 	key     uint64          // names everything the land was made from
@@ -47,7 +49,7 @@ type Land struct {
 }
 
 // New compiles the terrain and generates its road network.
-func New(s Spec, roads worlds.RoadConfig, workers int, edits worlds.Edits, cuts []worlds.Crossing) (*Land, error) {
+func New(s Spec, roads worlds.RoadConfig, workers int, edits worlds.Edits, cuts []worlds.Crossing, strokes []worlds.Stroke) (*Land, error) {
 	cfg := worlds.DefaultConfig()
 	cfg.PathZ, cfg.PathHeightCM = s.PathZ, int64(s.PathHeightCM)
 	t, err := worlds.New(cfg)
@@ -90,6 +92,15 @@ func New(s Spec, roads worlds.RoadConfig, workers int, edits worlds.Edits, cuts 
 			return nil, err
 		}
 	}
+	if l.Network != nil {
+		l.props = l.Network.Props
+	}
+	if len(strokes) > 0 {
+		if err := l.sculpt(strokes); err != nil {
+			return nil, err
+		}
+		fmt.Fprintf(h, "/landscape:%#v", strokes)
+	}
 	l.key = h.Sum64()
 	return l, nil
 }
@@ -119,6 +130,9 @@ func (l *Land) Cell(x, z float32) (procedural.Cell, bool) {
 
 func (l *Land) sample(x, z int32) (int32, worlds.Biome) {
 	c := procedural.Cell{X: x, Z: z}
+	if v, ok := l.paint[c]; ok {
+		return v.HeightCM, v.Biome
+	}
 	if h, ok := l.cuts.samples[c]; ok {
 		return h, worlds.Path
 	}

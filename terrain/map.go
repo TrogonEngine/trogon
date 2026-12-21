@@ -179,7 +179,7 @@ func (m *Map) build(old *land.Land) (*land.Land, error) {
 	}
 	if old == nil || old.Spec != s {
 		var err error
-		if old, err = land.New(s, m.cfg.Roads, m.cfg.Workers, m.cfg.Edits, m.cfg.Crossings); err != nil {
+		if old, err = land.New(s, m.cfg.Roads, m.cfg.Workers, m.cfg.Edits, m.cfg.Crossings, m.cfg.Landscape); err != nil {
 			return nil, err
 		}
 		if old.Network != nil {
