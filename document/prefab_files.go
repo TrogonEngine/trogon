@@ -37,12 +37,34 @@ func (d *Document) projectDocuments() []*Document {
 }
 
 func (d *Document) readPrefabs() (*prefabFiles, error) {
-	root, err := os.OpenRoot(d.root)
+	return readPrefabFiles(d.root, d.w.App().MustResource[*world.Types](), d.peerPrefabWrites())
+}
+
+// pendingPrefab is a prefab write of an open document of the project.
+type pendingPrefab struct {
+	id    uuid.UUID
+	write sceneWrite
+}
+
+func (d *Document) peerPrefabWrites() []pendingPrefab {
+	var writes []pendingPrefab
+	for _, peer := range d.projectDocuments() {
+		for id, change := range peer.prefabWrites {
+			writes = append(writes, pendingPrefab{id, change})
+		}
+	}
+	return writes
+}
+
+// readPrefabFiles only reads files, so a background save can call it
+// with the pending writes taken on the document thread.
+func readPrefabFiles(dir string, types *world.Types, pending []pendingPrefab) (*prefabFiles, error) {
+	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err
 	}
 	defer root.Close()
-	f := &prefabFiles{root: d.root, assets: map[uuid.UUID]sceneWrite{}, parsed: map[uuid.UUID]*world.Scene{}, types: d.w.App().MustResource[*world.Types]()}
+	f := &prefabFiles{root: dir, assets: map[uuid.UUID]sceneWrite{}, parsed: map[uuid.UUID]*world.Scene{}, types: types}
 	err = fs.WalkDir(root.FS(), ".", func(name string, e fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -86,23 +108,22 @@ func (d *Document) readPrefabs() (*prefabFiles, error) {
 		if old, ok := f.assets[id]; ok {
 			return fmt.Errorf("duplicate prefab %s in %s and %s", id, old.path, name)
 		}
-		f.assets[id] = sceneWrite{path: filepath.Join(d.root, name)}
+		f.assets[id] = sceneWrite{path: filepath.Join(dir, name)}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	for _, peer := range d.projectDocuments() {
-		for id, change := range peer.prefabWrites {
-			disk, err := f.file(id)
-			if err != nil {
-				return nil, err
-			}
-			if disk.path != change.path || !bytes.Equal(disk.before, change.before) {
-				return nil, fmt.Errorf("%s: %w", change.path, ErrExternal)
-			}
-			f.assets[id] = change
+	for _, p := range pending {
+		id, change := p.id, p.write
+		disk, err := f.file(id)
+		if err != nil {
+			return nil, err
 		}
+		if disk.path != change.path || !bytes.Equal(disk.before, change.before) {
+			return nil, fmt.Errorf("%s: %w", change.path, ErrExternal)
+		}
+		f.assets[id] = change
 	}
 	return f, nil
 }
@@ -167,11 +188,24 @@ func (f *prefabFiles) parse(name string, data []byte) (*world.Scene, error) {
 // Check the sources that actually contributed to the edit world. A
 // changed or missing source must not silently turn stale values into edits.
 func (d *Document) checkSources(f *prefabFiles) error {
+	return checkSources(d.usedSources(), f)
+}
+
+// usedSources copies the sources that contributed to the edit world:
+// expansion adds to d.files on the document thread.
+func (d *Document) usedSources() map[uuid.UUID]sceneWrite {
 	if d.files == nil {
 		return nil
 	}
+	used := make(map[uuid.UUID]sceneWrite, len(d.files.parsed))
 	for id := range d.files.parsed {
-		old := d.files.assets[id]
+		used[id] = d.files.assets[id]
+	}
+	return used
+}
+
+func checkSources(used map[uuid.UUID]sceneWrite, f *prefabFiles) error {
+	for id, old := range used {
 		now, err := f.file(id)
 		if err != nil {
 			return err
