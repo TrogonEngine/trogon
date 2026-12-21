@@ -47,7 +47,11 @@ func BenchmarkCrowdFrame(b *testing.B) {
 			b.ReportMetric(float64(times[len(times)*99/100].Microseconds()), "p99-µs")
 			b.ReportMetric(float64(to.Draws-from.Draws)/n, "draws/op")
 			b.ReportMetric(float64(to.Instances-from.Instances)/n, "instances/op")
-			b.ReportMetric(float64(to.Device.HeapUsage>>20), "GPU-MiB")
+			b.ReportMetric(float64(to.Device.HeapUsage)/(1<<20), "GPU-MiB")
+			b.ReportMetric(float64(to.PoseSamples), "palettes")
+			if to.JointOverflows != 0 || to.PoseSamples == 0 {
+				b.Fatalf("invalid crowd frame: %d overflows, %d palettes", to.JointOverflows, to.PoseSamples)
+			}
 		})
 	}
 }

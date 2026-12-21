@@ -4,7 +4,6 @@ package assetcheck
 
 import (
 	"context"
-
 	"fmt"
 	"io"
 	"io/fs"
@@ -28,12 +27,58 @@ type reference struct {
 // cache. Unknown game components stay opaque, so entity IDs and UUID-shaped
 // labels cannot be mistaken for asset references.
 func Check(dir string) ([]bake.Problem, error) {
-	return CheckWithImporters(dir, nil)
+	return check(dir, nil, nil)
 }
 
-// CheckWithImporters also requires sidecars for any additional inputs
-// that a particular delivery command turns into standalone assets.
-func CheckWithImporters(dir string, importers []bake.Importer) ([]bake.Problem, error) {
+type dependency struct {
+	path string
+	id   assets.GUID
+}
+
+// Selection describes a bundle of complete source files. Required contains
+// referenced output IDs, including generated model sub-assets.
+type Selection struct {
+	Sources  []string
+	Required map[string][]assets.GUID
+}
+
+// Plan validates the full tree with the delivery importers. With explicit
+// entries it also selects their transitive dependencies. An empty entry
+// list leaves the baker's ordinary whole-tree mode in effect.
+func Plan(dir string, importers []bake.Importer, entries []string) (Selection, []bake.Problem, error) {
+	var graph map[string][]dependency
+	if len(entries) != 0 {
+		graph = make(map[string][]dependency)
+	}
+	problems, err := check(dir, importers, graph)
+	if err != nil || len(problems) != 0 || graph == nil {
+		return Selection{}, problems, err
+	}
+	sel := Selection{Required: make(map[string][]assets.GUID)}
+	seen := make(map[string]bool)
+	add := func(name string) {
+		if !seen[name] {
+			seen[name] = true
+			sel.Sources = append(sel.Sources, name)
+		}
+	}
+	for _, name := range entries {
+		if _, ok := graph[name]; !ok {
+			return Selection{}, nil, fmt.Errorf("unknown asset entry %q", name)
+		}
+		add(name)
+	}
+	for i := 0; i < len(sel.Sources); i++ {
+		for _, dep := range graph[sel.Sources[i]] {
+			add(dep.path)
+			sel.Required[dep.path] = append(sel.Required[dep.path], dep.id)
+		}
+	}
+	slices.Sort(sel.Sources)
+	return sel, nil, nil
+}
+
+func check(dir string, importers []bake.Importer, graph map[string][]dependency) ([]bake.Problem, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err
@@ -110,6 +155,9 @@ func CheckWithImporters(dir string, importers []bake.Importer) ([]bake.Problem, 
 				return nil
 			}
 			owners[meta.GUID] = append(owners[meta.GUID], src)
+			if graph != nil {
+				graph[src] = nil
+			}
 			if ext := strings.ToLower(path.Ext(src)); ext == ".glb" || ext == ".gltf" {
 				models[src] = meta
 			}
@@ -177,6 +225,9 @@ func CheckWithImporters(dir string, importers []bake.Importer) ([]bake.Problem, 
 				}
 			}
 			dependents[src] = append(dependents[src], r)
+			if graph != nil {
+				graph[r.from] = append(graph[r.from], dependency{src, r.id})
+			}
 		default:
 			slices.Sort(paths)
 			problem(r.from, fmt.Errorf("%s refers to ambiguous asset %s in %s", r.field, r.id, strings.Join(paths, ", ")))

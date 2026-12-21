@@ -81,6 +81,7 @@ func loadProfile(path, target string) (profile, error) {
 
 type pakReport struct {
 	Target      string            `json:"target"`
+	Sources     []string          `json:"sources,omitempty"`
 	Published   bool              `json:"published"`
 	Diagnostics []bake.Diagnostic `json:"diagnostics"`
 	Error       string            `json:"error,omitempty"`

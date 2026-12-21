@@ -94,6 +94,41 @@ func copyDir(t *testing.T, src, dst string) {
 	}
 }
 
+func TestPakExplicitEntries(t *testing.T) {
+	root, dst := t.TempDir(), filepath.Join(t.TempDir(), "game.pak")
+	writePakTree(t, root)
+	args := []string{"pak", "-root", root, "-out", dst}
+	for _, name := range []string{"", "../t.png", "t.png.meta", "T.png", "missing.scene"} {
+		if err := run(append(args, "-entry", name), io.Discard); err == nil || !strings.Contains(err.Error(), "unknown asset entry") {
+			t.Fatalf("%q: %v", name, err)
+		}
+		if _, err := os.Stat(dst); !os.IsNotExist(err) {
+			t.Fatal("invalid selection published an archive")
+		}
+	}
+	var first []byte
+	for _, flags := range [][]string{
+		{"-entry", "t.png", "-entry", "m.material"},
+		{"-entry", "m.material", "-entry", "t.png", "-entry", "t.png"},
+	} {
+		if err := run(append(args, flags...), io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(dst)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := pak.OpenBytes(data, pak.DefaultLimits())
+		if err != nil || p.Len() != 2 || p.Verify() != nil {
+			t.Fatal("expected exactly the two requested assets", err)
+		}
+		if first != nil && !bytes.Equal(first, data) {
+			t.Fatal("entry order or duplicates changed the pack")
+		}
+		first = data
+	}
+}
+
 func TestPakPreflightDoesNotWrite(t *testing.T) {
 	root, out := t.TempDir(), t.TempDir()
 	dst := filepath.Join(out, "game.pak")
