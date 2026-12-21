@@ -66,6 +66,11 @@ const (
 	// FeatureTextureCompressionASTC: the LDR ASTC formats (mobile GPUs and
 	// Apple silicon).
 	FeatureTextureCompressionASTC
+	// FeatureNativeStorage enables Vulkan storage passes with linear
+	// compute derivatives and unformatted writes.
+	FeatureNativeStorage
+	// FeatureNativeStorageRead adds unformatted storage image reads.
+	FeatureNativeStorageRead
 )
 
 // Has reports whether every feature in f2 is in f.

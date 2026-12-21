@@ -137,6 +137,7 @@ type FramePacket struct {
 	Palettes    []Palette
 	Joints      []mgl32.Mat4 // named by Palettes
 	Billboards  []Billboard
+	GPUEmitters []GPUEmitter
 	Looks       []ParticleLook // named by Billboard.Look
 	Sun         DirectionalLight
 	Lights      []Light
@@ -155,6 +156,7 @@ func (p *FramePacket) Reset() {
 	p.Palettes = p.Palettes[:0]
 	p.Joints = p.Joints[:0]
 	p.Billboards = p.Billboards[:0]
+	p.GPUEmitters = p.GPUEmitters[:0]
 	p.Looks = p.Looks[:0]
 	p.Lights = p.Lights[:0]
 	p.Probes = p.Probes[:0]
@@ -186,6 +188,7 @@ const (
 // texture of Width by Height pixels, read back with [Renderer.ReadView].
 // An offscreen view of zero width or height is skipped, not an error.
 type View struct {
+	Optics        Optics
 	Width, Height uint32
 	Target        ViewTarget
 	X, Y          uint32     // top-left surface pixel for TargetPanel
@@ -201,6 +204,9 @@ type View struct {
 // supplies two orthogonal unit axes and uses uniform opacity. Its layer is
 // negated when seen from behind (the front normal is Right cross Up).
 type Billboard struct {
+	// MotionID is stable for the life of a particle. Zero disables tracking.
+	// IDs are independent of mesh motion IDs and shared by all views.
+	MotionID         uint64
 	Position, Center mgl32.Vec3
 	Right, Up        mgl32.Vec3
 	HalfSize         mgl32.Vec2
@@ -352,7 +358,7 @@ func (p *FramePacket) AddPalette(n int) (palette uint32, joints []mgl32.Mat4) {
 // Instance is one mesh drawn with a material, a model transform and a
 // colour. The renderer batches instances by (mesh, material).
 type Instance struct {
-	// MotionID identifies one moving opaque or masked part (including skin and morphs) across frames for temporal
+	// MotionID identifies one moving opaque, masked or glass part (including skin and morphs) across frames for temporal
 	// reconstruction. Use a distinct, stable nonzero value per visible part.
 	// Zero uses only camera motion. Assign a fresh ID after teleporting.
 	MotionID uint64
@@ -459,6 +465,15 @@ type Light struct {
 	Up mgl32.Vec3
 	// TwoSided makes an area light glow on its back side too.
 	TwoSided bool
+	// Profile gives four relative gains sampled at equal cosine intervals
+	// from the light axis to the spot edge or the back of a point light.
+	// Each gain is clamped to [0,1]. All zero keeps the default distribution.
+	Profile mgl32.Vec4
+	// Pattern is a 4x4 spot projection. Bit zero is the top left, one
+	// transmits light. A zero mask disables the pattern.
+	Pattern uint32
+	// Volumetric scales local fog illumination. Zero disables scattering.
+	Volumetric float32
 }
 
 // ProbePlacement places a room probe ([Renderer.CreateProbe]) for this
@@ -543,6 +558,7 @@ type Daylight struct {
 
 // Environment is the scene's image-based lighting and exposure.
 type Environment struct {
+	Climate Climate
 	// HalfResolutionAtmosphere integrates fog and clouds at half the
 	// scene width and height, then reconstructs them using opaque depth.
 	HalfResolutionAtmosphere bool

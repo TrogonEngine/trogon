@@ -159,6 +159,9 @@ func (SceneLight) Schema() core.ComponentSchema {
 			{ID: 8, Name: "width", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Width and Height are an area light's size: a disc's diameter is Width."},
 			{ID: 9, Name: "height", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m"},
 			{ID: 10, Name: "two_sided", Kind: core.KindBool, Class: core.Authored, Doc: "TwoSided makes an area light glow on its back too."},
+			{ID: 11, Name: "profile", Kind: core.KindVec4, Class: core.Authored, Min: 0, HasMin: true, Max: 1, HasMax: true, Doc: "Profile gives four angular brightness samples. Zero leaves the default distribution."},
+			{ID: 12, Name: "pattern", Kind: core.KindUint, Class: core.Authored, Min: 0, HasMin: true, Max: 65535, HasMax: true, Doc: "Pattern is a spot light's 4 by 4 projection mask, row-major from top left."},
+			{ID: 13, Name: "volumetric", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 16, HasMax: true, Doc: "Volumetric controls the strength of point or spot light scattering in fog."},
 		},
 	}
 }
@@ -187,6 +190,12 @@ func (c *SceneLight) GetField(id core.FieldID) (core.Value, bool) {
 		return core.Float32Value(c.Height), true
 	case 10:
 		return core.BoolValue(c.TwoSided), true
+	case 11:
+		return core.Vec4Value([4]float32(c.Profile)), true
+	case 12:
+		return core.UintValue(uint64(c.Pattern)), true
+	case 13:
+		return core.Float32Value(c.Volumetric), true
 	}
 	return core.Value{}, false
 }
@@ -263,6 +272,28 @@ func (c *SceneLight) SetField(id core.FieldID, v core.Value) error {
 		}
 		c.TwoSided = v.Bool()
 		return nil
+	case 11:
+		if v.Kind() != core.KindVec4 {
+			return core.KindMismatch("gfx.light", id, core.KindVec4, v)
+		}
+		c.Profile = mgl32.Vec4(v.Vec4())
+		return nil
+	case 12:
+		if v.Kind() != core.KindUint {
+			return core.KindMismatch("gfx.light", id, core.KindUint, v)
+		}
+		n := v.Uint()
+		if n > 4294967295 {
+			return core.IntOverflow("gfx.light", id, v)
+		}
+		c.Pattern = uint32(n)
+		return nil
+	case 13:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.light", id, core.KindFloat32, v)
+		}
+		c.Volumetric = v.Float32()
+		return nil
 	}
 	return core.UnknownField("gfx.light", id)
 }
@@ -282,6 +313,9 @@ func (c *SceneLight) HashState(h *core.StateHasher) {
 	h.Value(core.Float32Value(c.Width))
 	h.Value(core.Float32Value(c.Height))
 	h.Value(core.BoolValue(c.TwoSided))
+	h.Value(core.Vec4Value([4]float32(c.Profile)))
+	h.Value(core.UintValue(uint64(c.Pattern)))
+	h.Value(core.Float32Value(c.Volumetric))
 }
 
 // AppendState appends the fields of SceneLight whose class is in classes to dst,
@@ -318,6 +352,15 @@ func (c *SceneLight) AppendState(dst []byte, classes core.ClassMask) []byte {
 	if classes.Has(core.Authored) {
 		dst = core.AppendField(dst, 10, core.BoolValue(c.TwoSided))
 	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 11, core.Vec4Value([4]float32(c.Profile)))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 12, core.UintValue(uint64(c.Pattern)))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 13, core.Float32Value(c.Volumetric))
+	}
 	return dst
 }
 
@@ -331,7 +374,7 @@ func (c *SceneLight) DecodeState(src []byte, classes core.ClassMask) error {
 	for d.Next() {
 		var class core.PersistenceClass
 		switch d.Field() {
-		case 1, 2, 3, 4, 5, 6, 7, 8, 9, 10:
+		case 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13:
 			class = core.Authored
 		default:
 			continue
