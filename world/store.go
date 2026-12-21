@@ -101,6 +101,7 @@ type Store struct {
 	handles []ecs.Entity // current Ark entity by Ark ID, to check handles
 	spawns  uint64
 	changes uint64 // see Changes
+	journal *transformJournal
 	// settled is true while the store is unchanged since a Propagate that
 	// itself found nothing to change, as of settledAt; see propagateEdit.
 	settled   bool
@@ -574,7 +575,11 @@ func (s *Store) WriteField(ref core.FieldRef, v core.Value) error {
 	if err := ct.SetField(p, ref.Field, v); err != nil {
 		return err
 	}
-	s.changes++
+	if ref.Component == world.TransformComponentID {
+		s.TouchTransform()
+	} else {
+		s.Touch()
+	}
 	if ref.Component == world.ParentComponentID {
 		s.hier.reparent(s, s.index[ref.Entity])
 		s.hier.scan = true
@@ -1159,7 +1164,7 @@ func (h *hierarchy) propagate(s *Store) {
 		if gp != nil {
 			last, *gp = *gp, g
 			if last != g {
-				s.changes++ // a transform written through a pointer shows here
+				s.markTransform(handle(n.e)) // also catches writes through pointers
 			}
 		}
 		var pe ecs.Entity

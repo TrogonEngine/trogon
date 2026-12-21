@@ -339,7 +339,7 @@ func (b *CommandBuffer) Flush(s Store, seed uint64) FlushStats {
 				st.Missing++
 				continue
 			}
-			s.Touch()
+			touchComponent(s, op.comp)
 			if op.comp == ParentComponentID {
 				s.HierarchyChanged()
 			}
