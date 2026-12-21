@@ -1,6 +1,5 @@
-// Command module-settings runs a repeatable texture workload without a GPU,
-// window, editor or scene. The renderer makes real mip-selection decisions
-// against the null device's allocation counters.
+// Command module-settings exercises texture residency and mixer priorities
+// without opening a window or sound output. Only -detect-device probes a GPU.
 package main
 
 import (
@@ -26,23 +25,7 @@ type report struct {
 	dropped          int
 }
 
-func measure(root, profile, target string) (result report, err error) {
-	return measureWith(root, profile, target, launch.Overrides{})
-}
-
-func measureWith(root, profile, target string, overrides launch.Overrides) (result report, err error) {
-	f, err := project.ReadProfile(root, profile)
-	if err != nil {
-		return result, err
-	}
-	_, cfg, err := launch.ConfigFor(f.Values, target, overrides.Values)
-	if err != nil {
-		return result, err
-	}
-	resolved, err := launch.ReportFor(f.Values, target, overrides.Values)
-	if err != nil {
-		return result, err
-	}
+func measure(cfg render.Config, resolved launch.DeviceReport) (result report, err error) {
 	result.source = resolved.Fields["render.memory/ceiling_mib"].Source
 	cfg.Logger = slog.New(slog.DiscardHandler)
 	dev := null.New(null.Config{})
@@ -74,27 +57,37 @@ func main() {
 	root := flag.String("project", "examples/module-settings", "project directory")
 	profile := flag.String("profile", "", "named setup")
 	target := flag.String("target", runtime.GOOS, "target OS")
-	var overrides launch.Overrides
-	flag.Func("set", "override page/field=value (repeatable)", overrides.Set)
+	var playerFlags launch.PlayerFlags
+	playerFlags.Register(flag.CommandLine)
 	configReport := flag.Bool("config-report", false, "print resolved settings without running the workload")
 	flag.Parse()
+	f, err := project.ReadProfile(*root, *profile)
+	if err != nil {
+		log.Fatal(err)
+	}
+	cfg, resolved, err := playerFlags.Resolve(f.Values, *target)
+	if err != nil {
+		log.Fatal(err)
+	}
 	if *configReport {
-		f, err := project.ReadProfile(*root, *profile)
-		if err != nil {
-			log.Fatal(err)
-		}
-		r, err := launch.ReportFor(f.Values, *target, overrides.Values)
-		if err != nil {
-			log.Fatal(err)
-		}
-		if err := json.NewEncoder(os.Stdout).Encode(r); err != nil {
+		if err := json.NewEncoder(os.Stdout).Encode(resolved); err != nil {
 			log.Fatal(err)
 		}
 		return
 	}
-	r, err := measureWith(*root, *profile, *target, overrides)
+	r, err := measure(cfg, resolved)
 	if err != nil {
 		log.Fatal(err)
 	}
+	mix, err := measureAudio(resolved.Audio)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if resolved.DeviceProfile != "" {
+		fmt.Printf("device=%s ", resolved.DeviceProfile)
+	}
 	fmt.Printf("ceiling source=%q budget_bytes=%d texture_bytes=%d dropped_mips=%d\n", r.source, r.budget, r.resident, r.dropped)
+	fmt.Printf("voice source=%q limit=%d mixed=%d submitted=%d priority_audible=%t lowest_audible=%t rate_hz=%d channels=%d\n",
+		resolved.Fields["audio.mixer/voices"].Source, resolved.Audio.Voices, mix.Mixed, mix.Submitted,
+		mix.PriorityAudible, mix.LowAudible, resolved.Audio.SampleRate, resolved.Audio.Channels)
 }

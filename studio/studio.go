@@ -172,7 +172,8 @@ type studio struct {
 	ticks              int // simulation ticks since the last preview step
 	commands           *extension.Registry
 	assetPanel         *assetPanel
-	commandPage        int // first extension in the hierarchy menu
+	dropped            []string // files dropped on the window, waiting to be imported
+	commandPage        int      // first extension in the hierarchy menu
 	modules            []module.Page
 	library            *library // the project's assets; nil in tests
 	plugins            []core.Plugin
@@ -205,7 +206,7 @@ func (e *studio) run(ctx context.Context) error {
 	} else {
 		e.land = land
 	}
-	e.required = append([]core.Plugin{e.win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{Logger: e.log}), store.New(), map2d.Plugin{}, assets.NewPlugin(assets.Config{Source: e.library, Watch: e.library.baker != nil, Log: e.log}), renderer, e}, e.plugins...)
+	e.required = append([]core.Plugin{e.win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{Logger: e.log, RetainGISources: true}), store.New(), map2d.Plugin{}, assets.NewPlugin(assets.Config{Source: e.library, Watch: e.library.baker != nil, Log: e.log}), renderer, e}, e.plugins...)
 	plugins := e.required
 	if len(e.optional) > 0 {
 		plugins, err = e.composePlugins(e.shared.Values.DisabledPlugins)
@@ -238,7 +239,7 @@ func (e *studio) windowConfig(log *slog.Logger) window.Config {
 		Title: e.windowTitle(), Width: opts.WindowWidth, Height: opts.WindowHeight, Logger: log, TextInput: true,
 		OnCloseRequest: e.deferClose,
 		NoVSync:        !opts.VSync, LowPower: opts.LowPower, MaxFPS: opts.MaxFPS,
-		NeedsDraw: e.needsDraw,
+		NeedsDraw: e.needsDraw, RedrawOnChange: true,
 	}
 }
 
@@ -332,7 +333,7 @@ func (e *studio) Init(a *core.App) error {
 }
 
 func (e *studio) Build(a *core.App) error {
-	if err := registerRenderer(a); err != nil {
+	if err := registerPlayerSettings(a); err != nil {
 		return err
 	}
 	if err := a.AddSystem(core.Update, core.System{Name: "editor.inputs", Run: func(*core.SystemCtx) {
@@ -362,6 +363,12 @@ func (e *studio) Build(a *core.App) error {
 			e.pollGame()
 			e.pollRouteComparison()
 			e.pollAssetPanel()
+			if e.win != nil {
+				for _, d := range e.win.TakeFileDrops() {
+					e.dropped = append(e.dropped, d.Paths...)
+				}
+			}
+			e.importDropped()
 		})
 		if e.view.meshes.poll() {
 			post(e.redraw)

@@ -2,6 +2,12 @@
 
 Use **Ctrl+.** in Studio to set up one project. The **folder beside the gear** opens the same panel. Studio keeps a draft until you choose **Apply** or press **Ctrl+S** inside the panel. The shared file is `trogon.project.json` in the project root. It can be checked into source control.
 
+## Lighting, device profiles and audio
+
+- Configure dynamic global illumination in Studio and game launches, including probe grid density, bounces, rays, probes per frame and specular transport.
+- Choose inherited renderer settings from device profiles and inspect the matching rule and effective memory budget in Studio's configuration report.
+- Detect the host graphics adapter with `-detect-device`. Configure voice limits, sample rate and mono or stereo output in Studio and verify the settings with an offline mixer workload.
+
 ## Set up a project
 
 1. Open a project with `editor -project /path/to/project`. Add `-scene scenes/start.scene` to open a particular scene.
@@ -54,9 +60,9 @@ For planned settings, delivery order and plugin ownership, see the [Studio setti
 
 ## Module settings
 
-Open **Ctrl+. → Modules**. Pick **GPU resources**, **GPU pipeline** or **Ray tracing and streaming** in the first menu. The second menu selects **All platforms**, **Linux**, **Windows** or **macOS**. Use **Ctrl+F** to find a field across providers, or press **Up** and **Down** to move between pages. The selected target stays active in search results.
+Open **Ctrl+. → Modules**. Pick **GPU resources**, **GPU pipeline · 1**, **GPU pipeline · 2**, **Ray tracing and streaming**, **Global illumination** or **Audio mixer** in the first menu. The second menu selects **All platforms**, **Linux**, **Windows** or **macOS**. Use **Ctrl+F** to find a field across providers, or press **Up** and **Down** to move between pages. The selected target stays active in search results.
 
-Choose **Inherit** or click the undo arrow to remove an override. The row shows the source and the inherited value. A specific value, even if it matches today's default, stays pinned. **Reset section** clears overrides on the visible page for this target. **Review** shows pending edits across all targets and lets you revert one at a time. **Apply** writes the draft. The game host reads these settings at player launch. Studio also applies **Ray tracing and streaming** immediately to its viewport using the current machine’s platform. Editing an override for a different platform leaves the viewport unchanged.
+Choose **Inherit** or click the undo arrow to remove an override. The row shows the source and the inherited value. A specific value, even if it matches today's default, stays pinned. **Reset section** clears overrides on the visible page for this target. **Review** shows pending edits across all targets and lets you revert one at a time. **Apply** writes the draft. The game host reads these settings at player launch. Studio also applies **Ray tracing and streaming** and **Global illumination** immediately to its viewport using the current machine’s platform. Editing an override for a different platform leaves the viewport unchanged.
 
 | GPU resources | Allowed values | Effect |
 | --- | --- | --- |
@@ -71,6 +77,20 @@ Choose **Inherit** or click the undo arrow to remove an override. The row shows 
 | Shader variants | Renderer default or powers of two from 16 to 1,024 | Limits the variants kept per shader. |
 | Occlusion culling | On by default | Skips meshlets hidden behind other geometry. |
 | Background warmup | On by default | Prepares built-in pipelines before first use. |
+| Local lights per view (`local_lights`) | Renderer default (256), 256, 512 or 1,024 | Limits the number of point and spot lights selected for each view with either CPU or GPU clustering. |
+| GPU light clustering (`gpu_clusters`) | Off by default | Uses Vulkan compute to group local lights in perspective views when a frame contains at least 64 local lights. Other views and unsupported devices use the CPU. |
+| Virtual shadows (`virtual_shadows`) | Off by default | Shares shadow pages among point and spot lights. Sun shadows stay unchanged. |
+| GPU instance culling (`gpu_instances`) | Off by default | Keeps large opaque batches on the GPU and draws visible instances with indirect commands. |
+| GPU shadow culling (`gpu_shadow_culling`) | Off by default | Filters batches of at least 256 casters per shadow map on supported devices. |
+| GPU shadow updates (`gpu_shadow_invalidation`) | Off by default | Also enables GPU shadow culling. Vulkan checks stable sun cascades, local maps and virtual pages shared by multiple views. Small and large caster batches can share the GPU path. |
+| Reuse static views (`redraw_on_change`) | On by default | Keeps simulation running and requests a new window image only for a visual change, pending rendering work or a host redraw. Disable this for custom rendering that changes outside the scene without reporting a view revision. |
+| Adaptive instance culling (`adaptive_instances`) | On by default | Samples visibility on Vulkan in scenes of at least 1,024 objects. Dense views can bypass GPU compaction. GPU instance culling forces supported GPU paths. |
+
+On **GPU pipeline · 1**, raising **Local lights per view** from 256 to 1,024 increases each view’s light masks from 108 KiB to 432 KiB and its light records from 16 KiB to 64 KiB. **GPU light clustering** adds 182 KiB per view at 256 lights or 242 KiB at 1,024.
+
+Open **GPU pipeline · 2** for the instance, shadow and offscreen reuse settings. At normal quality, enabling this setting gives point and spot lights a shared pool of 48 pages in 12 depth layers, each half the width and height of a full shadow map. When demand exceeds the available pages, some shadows use coarser detail. With the setting off, the renderer has 12 full-size local shadow maps. To try virtual shadows for one launch, pass `-set render.pipeline/virtual_shadows=true`.
+
+Applying scene reuse, instance culling, GPU light clustering and shadow controls updates the Studio viewport and future player launches. The viewport uses the current platform. Allocation limits, warmup and light budgets take effect at player launch. To try 512 lights with GPU clustering for one launch, pass `-set render.pipeline/local_lights=512 -set render.pipeline/gpu_clusters=true`. Set `local_lights` to 0 to use the renderer default.
 
 | Ray tracing and streaming | Default | Effect |
 | --- | --- | --- |
@@ -80,6 +100,27 @@ Choose **Inherit** or click the undo arrow to remove an override. The row shows 
 
 The page stores its three switches under `render.features` as `hardware_ray_queries`, `geometry_streaming` and `virtual_textures`. Standalone players receive these flags through `launch.ConfigFor`. Hardware queries select the Default quality preset at startup. Native traversal requires a build with `-tags trogon_rayquery` and a supported Vulkan device.
 
+| Global illumination | Allowed values | Effect |
+| --- | --- | --- |
+| Dynamic GI (`enabled`) | Off by default | Update indirect lighting from scene meshes and lights. |
+| Probe grid (`quality`) | Low, Medium (default), High | A denser grid captures smaller changes in lighting and takes more probes to refresh. |
+| Bounces (`bounces`) | 1–8, default 3 | Limit the number of surfaces each light path visits. |
+| Rays per probe (`rays`) | Powers of two from 8 to 4096, default 64 | More rays reduce noise and increase GPU work per probe. |
+| Probes per frame (`probe_budget`) | Powers of two from 1 to 4096, default 32 | A larger budget refreshes lighting faster and increases work per frame. |
+| Specular transport (`specular`) | Off by default | Include reflected and refracted light in indirect diffuse lighting with at least two bounces. |
+
+Turning **Dynamic GI** off keeps the other five settings in `render.gi`. The renderer updates probes on Vulkan with built-in lighting. The **Low** renderer preset suspends updates even when GI is on. Choosing **Low** for the probe grid only changes its density.
+
+Studio retains mesh, material and texture sources so you can enable GI after loading a scene. A game offering the same toggle should set `render.Config.RetainGISources` before creating the renderer and call `Renderer.SetDynamicGI` between frames.
+
+| Audio mixer | Allowed values | Effect |
+| --- | --- | --- |
+| Voice limit | Powers of two from 1 to 128, default 32 | Limits how many voices mix at once. Higher priority sounds take precedence. |
+| Sample rate | 22050, 24000, 32000, 44100, 48000 or 96000 Hz | Sets mixer output rate. The default is 48000 Hz. |
+| Output layout | Mono (1) or stereo (2) | Sets the number of output channels. The default is stereo. |
+
+To create the mixer in a game, call `report.Audio.NewMixer()` on the result of `launch.ReportFor` or `launch.DeviceConfigFor`. Use the same rate and channel count for the audio output device. Changing these settings takes effect on the next player launch.
+
 ### Scope and storage
 
 For module values, the last layer with an explicit value wins.
@@ -88,7 +129,8 @@ For module values, the last layer with an explicit value wins.
 2. The project supplies shared values in `modules`.
 3. A named setup supplies its own `profiles.<name>.modules`. **Save copy** captures explicit values from the current setup. Absent fields continue to inherit.
 4. A target supplies `platforms.<os>` for fields marked `PerPlatform`. Target edits are shared across **all profiles**, even while editing a named setup.
-5. A game can pass temporary overrides to `launch.ConfigFor`. These remain in memory.
+5. A host using `launch.DeviceConfigFor` can apply a [device profile](#match-a-renderer-profile-to-the-device) and its ancestors.
+6. A game can pass temporary overrides to `launch.ConfigFor` or `launch.DeviceConfigFor`. These remain in memory.
 
 `launch.Config` uses the running OS. To test Windows from another OS, call `launch.ConfigFor(file.Values, "windows", nil)`. This example sets the project ceiling to 512 MiB and lowers it on Windows.
 
@@ -113,7 +155,50 @@ go run ./cmd/editor -project examples/module-settings -profile Compact -target l
 go run ./examples/module-settings -profile Compact -target linux -config-report -set render.memory/ceiling_mib=32
 ```
 
-The report lists each renderer field, the layer that supplied it, and whether it is enabled. The effective byte budget also respects any lower project limit. Zero leaves that limit to the device. The Studio memory ceiling row previews the same budget before you apply the draft. Unsupported provider and field IDs appear without their values. Keep credentials out of profile and field names. This report covers configured options before device-dependent fallbacks.
+For example, preview the settings for a high-density grid with a budget of 16 probes per frame.
+
+```sh
+go run ./cmd/editor -project examples/module-settings -target linux -config-report -set render.gi/enabled=true -set render.gi/quality=high -set render.gi/probe_budget=16
+```
+
+The report lists each renderer and mixer field, the layer that supplied it, and whether it is enabled. The effective byte budget also respects any lower project limit. Zero leaves that limit to the device. The Studio memory ceiling row previews the same budget before you apply the draft. Unsupported provider and field IDs appear without their values. Keep credentials out of profile and field names.
+
+### Match a renderer profile to the device
+
+Pass a device catalog to the sample or Studio's report command. The host supplies the platform, device class and memory. These examples simulate a desktop with 512 MiB of video memory.
+
+```sh
+go run ./cmd/editor -project examples/module-settings -config-report -target linux -device-profiles examples/module-settings/devices.json -device-kind desktop -vram-mib 512
+go run ./examples/module-settings -target linux -device-profiles examples/module-settings/devices.json -device-kind desktop -vram-mib 512
+```
+
+The [example catalog](../examples/module-settings/devices.json) selects `constrained` for this device. It inherits the 16 MiB ceiling from `safe` and disables shader prewarming. Try 4096 MiB for `desktop` or an unknown class for the `safe` fallback. The JSON report gives the chosen profile, matching rule or fallback reason, and source of each value.
+
+Profiles are checked in file order. The first matching rule wins. A rule can combine `target`, `kind`, `min_vram_mib` and `max_vram_mib`. All its conditions must match. Bounds are inclusive positive integers. Unknown memory (zero) satisfies no memory bound. Each profile may extend one parent. Only settings are inherited. The fallback must name a profile, and missing parents or cycles invalidate the entire catalog.
+
+Device settings apply after the project, named setup and target. Parents apply before children, and explicit `-set` values win. The project's separate rendering budget can still impose a lower cap. With no catalog, device selection is disabled. Game hosts can pass their own facts and catalog bytes to `launch.DeviceConfigFor` at startup. The command-line sample uses the null renderer for measurements. Studio uses these flags only for `-config-report`.
+
+### Detect the host adapter
+
+Use `-detect-device` with a catalog on the host OS. Omit the simulated device flags. The probe briefly opens and closes the renderer's preferred headless adapter. An unavailable adapter selects the catalog fallback. A CPU Vulkan driver reports `cpu`, which selects `safe` in this example.
+
+```sh
+go run ./cmd/editor -project examples/module-settings -config-report -device-profiles examples/module-settings/devices.json -detect-device
+go run ./examples/module-settings -device-profiles examples/module-settings/devices.json -detect-device
+```
+
+The report's `detection` object contains availability, device class and the current memory budget when available. Only discrete GPUs supply a budget. It can vary across runs and represents the driver's current allowance for the process. Shared or unavailable memory stays unknown. Adapter names, device IDs and driver strings stay out of the report. A game that already has an adapter can use `launch.DeviceFromCaps(dev.Caps())` to classify it without opening another device.
+
+### Verify mixer priorities
+
+The sample renders 512 audio frames offline. A quiet voice cue competes with 63 louder effects. At one voice, only the cue should be audible. At 64 voices, every sound should be audible. No speakers are needed.
+
+```sh
+go run ./examples/module-settings -set audio.mixer/voices=1 -set audio.mixer/channels=1
+go run ./examples/module-settings -set audio.mixer/voices=64
+```
+
+Check `mixed`, `priority_audible` and `lowest_audible` in the output. The catalog selects 32 voices at 48000 Hz stereo for desktop, 16 at 24000 Hz stereo for constrained devices, and 8 at 24000 Hz mono for the safe fallback.
 
 ### Verify the renderer budget
 
@@ -158,7 +243,7 @@ The game calls `audio.Resolve(file.Values.ModuleLayers(target, nil)...)`, checks
 | Project | Workspace, viewport, navigation, editing and preview shadows apply when saved. Studio startup, window and other performance changes take effect when opening Studio. Removing an override restores the current personal value. |
 | Launch | Explicit `-scene`, `-screen` and `-character` flags take precedence independently. An explicit `-screen=` disables the screen for that launch. |
 | Update | The replacement process recovers the files that were open when Studio saved the session. A changed startup map waits for a normal launch. |
-| Game | Game map, player window and rendering defaults are available to game hosts. Studio Play keeps using the current scene. |
+| Game | Game map, player window, rendering and mixer defaults are available to game hosts. Studio Play keeps using the current scene. |
 
 When no Studio maps are configured, Studio looks for `scenes/marker.scene`. If that file is absent, a normal launch tries the first sorted scene with a valid sidecar. Explicit scene paths and `-recover` skip this fallback. To recover an earlier session after changing maps, pass `-recover -scene` with the original scene list.
 
