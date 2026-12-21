@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.1.0-alpha.6 - 2026-12-21
+## v0.1.0 - 2026-12-21
 
 ### Added
 
@@ -15,7 +15,7 @@
 - Extend asset baking, import profiles and reload validation ([#18](https://github.com/TrogonEngine/assets/pull/18))
 - Connect Trogon Assets to the GitHub Pages guides ([#19](https://github.com/TrogonEngine/assets/pull/19))
 
-[Full comparison](https://github.com/TrogonEngine/assets/compare/v0.1.0-alpha.5...v0.1.0-alpha.6)
+[Full comparison](https://github.com/TrogonEngine/assets/compare/v0.1.0-alpha.5...v0.1.0)
 
 ## v0.1.0-alpha.5 - 2026-12-16
 
