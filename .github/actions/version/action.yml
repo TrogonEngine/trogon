@@ -1,0 +1,9 @@
+name: Check release version
+description: Check VERSION against the pull request base, previous main revision or tag. Requires a full checkout.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+      run: python3 -I "$GITHUB_ACTION_PATH/../release/release.py" --check-version

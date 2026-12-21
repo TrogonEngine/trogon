@@ -58,6 +58,8 @@ jobs:
           bash packaging/test-sdk-tools.sh
 
   apply:
+    outputs:
+      head: ${{ steps.open.outputs.head }}
     needs: verify
     if: needs.verify.outputs.digest != '' && (github.event_name == 'schedule' || inputs.apply)
     runs-on: ubuntu-24.04
@@ -84,7 +86,8 @@ jobs:
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "chore(deps): update compatible Trogon plugin versions"
       # main only changes through pull requests. Merging this PR runs CI on
       # main, and its release job then opens the release PR.
-      - name: Open a PR only if main still points to the tested base
+      - id: open
+        name: Open a PR only if main still points to the tested base
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED: ${{ needs.verify.outputs.digest }}
@@ -98,3 +101,23 @@ jobs:
           else
             gh pr create --base main --head deps/plugin-versions --title "chore(deps): update compatible Trogon plugin versions" --body "$body"
           fi
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  # Never check out generated PR code with Actions write access.
+  generated-checks:
+    needs: apply
+    if: github.ref == 'refs/heads/main' && needs.apply.outputs.head != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/bot-ci
+        with:
+          head: ${{ needs.apply.outputs.head }}
+          branch: deps/plugin-versions

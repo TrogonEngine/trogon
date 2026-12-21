@@ -33,6 +33,33 @@ def git(*args):
     return output("git", *args)
 
 
+def version_key(value):
+    match = VERSION.fullmatch(value)
+    if not match:
+        raise ValueError(f"unsupported VERSION {value!r}")
+    channel = ("alpha", "beta", "rc", None).index(match[4])
+    return (*map(int, match.groups()[:3]), channel, int(match[5] or 0))
+
+
+def check_version(event, base, ref):
+    """Check the proposed merge result, including versions on ordinary code PRs."""
+    current = git("show", "HEAD:VERSION")
+    key = version_key(current)
+    changelog = git("show", "HEAD:CHANGELOG.md")
+    if ref.startswith("refs/tags/"):
+        if ref != "refs/tags/" + current:
+            raise ValueError(f"tag {ref} disagrees with VERSION {current}")
+    elif event in ("pull_request", "push"):
+        if not re.fullmatch("[0-9a-f]{40}", base) or base == "0" * 40:
+            raise ValueError("missing base revision for version comparison")
+        previous = git("show", base + ":VERSION")
+        if key < version_key(previous):
+            raise ValueError(f"VERSION downgrade from {previous} to {current}")
+    if not changelog.startswith(CHANGELOG + "## " + current + " "):
+        raise ValueError("CHANGELOG.md does not start with " + current)
+    print("Checked VERSION", current)
+
+
 def advance(version, sections):
     match = VERSION.fullmatch(version)
     if not match:
@@ -257,10 +284,15 @@ def release(repo, publish):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--publish", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--publish", action="store_true")
+    mode.add_argument("--check-version", action="store_true")
     args = parser.parse_args()
     try:
-        release(os.environ["GITHUB_REPOSITORY"], args.publish)
+        if args.check_version:
+            check_version(os.environ["GITHUB_EVENT_NAME"], os.getenv("BASE_SHA", ""), os.environ["GITHUB_REF"])
+        else:
+            release(os.environ["GITHUB_REPOSITORY"], args.publish)
     except (ValueError, subprocess.CalledProcessError, OSError) as err:
         print(err, file=sys.stderr)
         sys.exit(1)
