@@ -109,7 +109,7 @@ Choose **UI Design** or press **U**. Select a widget on the canvas, in **Structu
 
 ### 2D maps
 
-From the repository root, run `editor -scene scenes/platform.scene` and press **V**. The 2D view shows the XY plane. Add a tile with **Ctrl+N**, a goal with **Ctrl+G** or a player with **Ctrl+P**. Edit the collider or character fields with the inspector's **−/+** buttons.
+From the repository root, run `editor -scene scenes/platform.scene` and press **V**. The 2D view shows the XY plane. Add a tile with **Ctrl+N**, a goal with **Ctrl+G** or a player with **Ctrl+P**. Press **Ctrl+M** to add a [tile map](2d.md#tile-maps) and paint it from a tileset image. Edit the collider or character fields with the inspector's **−/+** buttons.
 
 Press **F5** to run a fixed route. The same map produces the same result after save, reload, undo or redo. See [2D maps](2d.md) for the route and current physics limits.
 
