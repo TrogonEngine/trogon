@@ -119,6 +119,26 @@ feet.At, feet.Airborne = placement, !body.OnFloor
 feet.Probe(ground)
 ```
 
+## Inertialize a transition
+
+A crossfade samples both states for the whole fade. A transition with `Blend: anim.Inertialize` samples only the new state: in the tick it fires each joint goes on as it moved, and the difference from the new pose eases out over `Fade` ticks along a quintic that ends without speed or acceleration. The pose then is the new state's, bit for bit. Give the layer an [`Inertia`](inertia.go):
+
+```go
+graph, err := anim.GraphSpec{
+    // ...
+    Transitions: []anim.Transition{
+        {From: "idle", To: "move", Fade: 10, Blend: anim.Inertialize, When: []anim.Condition{{Param: "speed", Op: anim.Above, Value: .1}}},
+    },
+}.Compile(rig)
+hero.Layers[0].Inertia = new(anim.Inertia) // one for each layer of each character
+```
+
+- An `Inertia` remembers the last two poses that its layer gave out, so evaluate the character once a tick, every tick, hidden or not. Copy its `Joints` and `Morphs` with the `GraphState` to take a snapshot. Without an `Inertia` the transition cuts.
+- A transition that fires while another settles starts from the settling pose. A crossfade lets the settle go on and a cut ends it. `InterruptNever` holds off other transitions until the settle ends, and `InterruptSource` does not apply.
+- Masks and weights work as with a crossfade: the layer settles the joints it samples, then blends. Root motion comes from the new state at once.
+- With your own buffers, pass the pose from `Graph.Pose` to `Inertia.Apply` with the times from `Graph.Settling`.
+- To get up from a ragdoll, put the joint-local pose of the bodies in with `Inertia.Hold(lying, nil)` in the tick that an inertialized transition into the get-up state fires. The next transition starts from it.
+
 ## Move a face
 
 Clips also drive morph targets. `FromModel` fills [`Rig.Morphs`](morph.go) and

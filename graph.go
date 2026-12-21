@@ -45,7 +45,9 @@ type State struct {
 	Rate  uint32
 }
 
-// Interrupt selects the transitions that may cut in during a crossfade.
+// Interrupt selects the transitions that may cut in during a fade. While an
+// inertialized transition settles, those of its new state may, unless it says
+// InterruptNever.
 type Interrupt string
 
 const (
@@ -57,6 +59,19 @@ const (
 	InterruptNever  Interrupt = "never" // none until the fade ends
 )
 
+// Blend selects how a transition hides the change of pose.
+type Blend string
+
+const (
+	// Crossfade samples the old states and the new one for the whole fade
+	// and mixes them.
+	Crossfade Blend = ""
+	// Inertialize samples only the new state. The pose keeps going as it
+	// went at the transition, and the difference eases out over the fade:
+	// see [Inertia]. Without an Inertia the transition cuts.
+	Inertialize Blend = "inertialize"
+)
+
 // Transition fires when every condition holds and the state has played at
 // least Exit clip ticks, counted across loops. An empty From means any state
 // other than To. No transition leads to the state that is fading in, unless
@@ -65,9 +80,10 @@ type Transition struct {
 	From, To  string
 	When      []Condition
 	Exit      uint16
-	Fade      uint16 // crossfade in ticks, 0 cuts
+	Fade      uint16 // crossfade or inertialization in ticks, 0 cuts
 	Sync      bool   // start at the left state's phase, loops only
 	Interrupt Interrupt
+	Blend     Blend
 }
 
 // GraphSpec is an authored state machine. Any-state transitions come first,
@@ -126,6 +142,7 @@ type link struct {
 	sync       bool
 	sameEvents bool
 	interrupt  Interrupt
+	inertial   bool
 	tests      []test
 	uses       uint32 // trigger bits
 }
@@ -383,7 +400,7 @@ func (c *compiler) transitions() {
 		return
 	}
 	for i, t := range c.spec.Transitions {
-		l := link{exit: uint32(t.Exit) * uint32(One), fade: t.Fade, sync: t.Sync, interrupt: t.Interrupt}
+		l := link{exit: uint32(t.Exit) * uint32(One), fade: t.Fade, sync: t.Sync, interrupt: t.Interrupt, inertial: t.Blend == Inertialize}
 		from, to := c.state(t.From), c.state(t.To)
 		if t.From != "" && from < 0 {
 			c.fail("%v: unknown state %q", t, t.From)
@@ -393,6 +410,11 @@ func (c *compiler) transitions() {
 		}
 		if t.Interrupt != InterruptTarget && t.Interrupt != InterruptSource && t.Interrupt != InterruptNever {
 			c.fail("%v: unknown interruption rule %q", t, t.Interrupt)
+		}
+		if t.Blend != Crossfade && t.Blend != Inertialize {
+			c.fail("%v: unknown blend %q", t, t.Blend)
+		} else if l.inertial && t.Interrupt == InterruptSource {
+			c.fail("%v: an inertialized transition leaves no source to interrupt from", t)
 		}
 		if len(t.When) == 0 && (t.Exit == 0 || t.From == "") {
 			c.fail("%v has no condition, so it would always fire", t)

@@ -19,6 +19,14 @@ type GraphState struct {
 	Flags   uint32 // bools and triggers
 	Playing uint8  // used heads, the last is the current state
 	Heads   [maxHeads]Playhead
+	Settle  Settle
+}
+
+// Settle times the inertialized transition that fired last, until its fade
+// is over. A crossfade lets it go on. A cut ends it.
+type Settle struct {
+	Via  uint16 // the transition
+	Done uint16 // ticks since it fired, 1 in that tick, 0 when none settles
 }
 
 // Playhead is one state's position in a 16.16 cycle of Length. A crossfade
@@ -70,6 +78,8 @@ func (s *GraphState) Hash(h *core.StateHasher) {
 	}
 	h.Uint32(s.Flags)
 	h.Uint32(uint32(s.Playing))
+	h.Uint32(uint32(s.Settle.Via))
+	h.Uint32(uint32(s.Settle.Done))
 	for _, p := range s.Heads[:min(s.Playing, maxHeads)] {
 		h.Uint32(uint32(p.State))
 		h.Uint32(uint32(p.Via))
@@ -96,6 +106,9 @@ func (g *Graph) Check(s *GraphState) error {
 			return fmt.Errorf("animation state has invalid float %d: %v", i, f)
 		}
 	}
+	if t := s.Settle; t.Done == 0 && t.Via != 0 || t.Done > 0 && (s.Playing == 0 || int(t.Via) >= len(g.links) || !g.links[t.Via].inertial || t.Done >= g.links[t.Via].fade) {
+		return fmt.Errorf("animation state settles transition %d at tick %d", t.Via, t.Done)
+	}
 	for i, p := range s.Heads {
 		if i >= int(s.Playing) {
 			if p != (Playhead{}) {
@@ -116,7 +129,7 @@ func (g *Graph) Check(s *GraphState) error {
 		if int(p.Fired) > n.beats {
 			return fmt.Errorf("playhead %d in state %q has passed %d of %d markers", i, n.name, p.Fired, n.beats)
 		}
-		if i > 0 && (p.Blended == 0 || p.Blended >= g.links[p.Via].fade) {
+		if i > 0 && (p.Blended == 0 || p.Blended >= g.links[p.Via].fade || g.links[p.Via].inertial) {
 			return fmt.Errorf("playhead %d in state %q has faded %d ticks", i, n.name, p.Blended)
 		}
 		if n.space == nil && p.Length != uint32(g.rig.Clips[n.clip].Duration)*uint32(One) {
@@ -145,8 +158,16 @@ func (g *Graph) Advance(s *GraphState, rate uint32, emit func(id uint16)) Motion
 	if s.Playing == 0 {
 		s.Playing = 1
 		s.Heads[0] = Playhead{State: g.entry, Via: none}
-	} else if t, from := g.next(s); t >= 0 {
-		g.enter(s, uint16(t), from)
+	} else {
+		t, from := g.next(s)
+		if s.Settle.Done > 0 {
+			if s.Settle.Done++; s.Settle.Done >= g.links[s.Settle.Via].fade {
+				s.Settle = Settle{}
+			}
+		}
+		if t >= 0 {
+			g.enter(s, uint16(t), from)
+		}
 	}
 	for i := 1; i < int(s.Playing); i++ {
 		s.Heads[i].Blended++
@@ -174,6 +195,16 @@ func (g *Graph) Advance(s *GraphState, rate uint32, emit func(id uint16)) Motion
 	return move
 }
 
+// Settling returns the ticks since the inertialized transition that fired
+// last, from 1 in its own tick, and its fade. Both are 0 while none settles.
+// Pass them to [Inertia.Apply] with the pose from [Graph.Pose].
+func (g *Graph) Settling(s *GraphState) (done, fade uint16) {
+	if s.Settle.Done == 0 {
+		return 0, 0
+	}
+	return s.Settle.Done, g.links[s.Settle.Via].fade
+}
+
 func (g *Graph) fade(h *Playhead) float32 {
 	return float32(h.Blended) / float32(g.links[h.Via].fade)
 }
@@ -199,6 +230,9 @@ func (g *Graph) next(s *GraphState) (via, from int) {
 	current := int(s.Playing) - 1
 	top, source := &s.Heads[current], false
 	from = current
+	if s.Settle.Done > 0 && g.links[s.Settle.Via].interrupt == InterruptNever {
+		return -1, 0
+	}
 	if s.Playing > 1 {
 		switch g.links[top.Via].interrupt {
 		case InterruptNever:
@@ -254,10 +288,14 @@ func (g *Graph) enter(s *GraphState, via uint16, from int) {
 			h.Fired = g.join(s, l.to, left, from == int(s.Playing)-1)
 		}
 	}
-	if l.fade == 0 {
+	if l.fade == 0 || l.inertial {
 		s.Playing = 0
 		clear(s.Heads[:])
 		h.From = 0
+		s.Settle = Settle{}
+		if l.inertial && l.fade > 1 {
+			s.Settle = Settle{Via: via, Done: 1}
+		}
 	}
 	if s.Playing == maxHeads {
 		// Give up the head that weighs least, so the pose moves least.
@@ -469,7 +507,8 @@ func (g *Graph) local(v *voices, joint int) Local {
 }
 
 // Pose writes the joint-local pose, the bind pose before the first Advance.
-// It only reads s, so characters may be posed in parallel.
+// It only reads s, so characters may be posed in parallel. An inertialized
+// transition cuts here, until an [Inertia] settles the pose.
 func (g *Graph) Pose(s *GraphState, dst Pose) {
 	var v voices
 	g.voices(s, &v)
