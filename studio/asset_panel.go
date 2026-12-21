@@ -5,13 +5,14 @@ import (
 	"fmt"
 	"image"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"unicode"
 
 	"github.com/trogonengine/core/contracts/platform"
 	"github.com/trogonengine/editor/browser"
-	"github.com/trogonengine/editor/project"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 
@@ -20,10 +21,22 @@ type assetPanel struct {
 	index                     *browser.Dependencies
 	plan                      *browser.MovePlan
 	done                      chan assetResult
+	step                      atomic.Pointer[string] // progress of the running job, from its worker
 	commit                    bool
 	filter, page, detail      int
 	file, target, note        string
 	editing, replace, problem bool
+	reveal                    bool // turn the list's page to the selected file
+
+	importing     bool              // the right side is the import form
+	sources, into string            // what to import, and where to
+	trash         []browser.Trashed // deletions to undo, the last one last
+
+	thumbs     map[string]*assetThumb
+	gen        int              // counts the indexes, to tell old previews
+	thumbsDone chan thumbResult // nil while no previews are drawn
+	thumbsStop context.CancelFunc
+	want       []string // shown files without a current preview
 }
 
 type assetResult struct {
@@ -31,6 +44,11 @@ type assetResult struct {
 	plan  *browser.MovePlan
 	moved string
 	err   error
+
+	partial            bool // index holds even with err
+	note, selected     string
+	trashed            *browser.Trashed
+	restored, imported bool
 }
 
 func (e *studio) openAssetPanel() {
@@ -40,7 +58,7 @@ func (e *studio) openAssetPanel() {
 	if e.library == nil || e.library.group == nil {
 		return
 	}
-	e.assetPanel = &assetPanel{}
+	e.assetPanel = &assetPanel{thumbs: map[string]*assetThumb{}}
 	e.assetJob(false, false)
 }
 
@@ -62,11 +80,7 @@ func (e *studio) assetJob(review, commit bool) {
 			return
 		}
 		for _, name := range append(slices.Clone(ui.plan.Rewrites), from) {
-			open := name == e.charPath || name == e.screenPath || name == project.SettingsFile && e.shared != nil
-			for _, sc := range e.open {
-				open = open || name == sc.Path
-			}
-			if open {
+			if e.assetOpen(name) {
 				ui.problem = true
 				ui.note = "Close the affected file first or use the offline move command.  " + name
 				return
@@ -130,12 +144,17 @@ func (e *studio) assetJob(review, commit bool) {
 
 func (e *studio) pollAssetPanel() {
 	ui := e.assetPanel
-	if ui == nil || ui.done == nil {
+	if ui == nil {
+		return
+	}
+	e.pollThumbs()
+	if ui.done == nil {
 		return
 	}
 	select {
 	case result := <-ui.done:
 		ui.cancel = nil
+		ui.step.Store(nil)
 		if result.err == nil && result.index == nil && result.plan == nil {
 			result.err = fmt.Errorf("asset scan stopped before completion")
 		}
@@ -146,24 +165,54 @@ func (e *studio) pollAssetPanel() {
 			ui.note = "Moved to " + result.moved
 			ui.index = nil
 		}
+		if result.trashed != nil {
+			ui.trash = append(ui.trash, *result.trashed)
+		}
+		if result.restored {
+			ui.trash = ui.trash[:len(ui.trash)-1]
+		}
+		if result.imported {
+			ui.importing, ui.sources = false, ""
+		}
+		if result.selected != "" {
+			ui.selectFile(result.selected)
+			ui.filter, ui.reveal = 0, true
+		}
+		if result.note != "" {
+			ui.note = result.note
+		}
 		if result.err != nil {
 			ui.problem = true
 			ui.note = strings.TrimSpace(ui.note + "  " + result.err.Error())
-		} else if result.plan != nil {
+		}
+		switch {
+		case result.err != nil && !(result.partial && result.index != nil):
+		case result.plan != nil:
 			ui.plan = result.plan
 			ui.detail = 0
-		} else {
+		default:
+			// Previews of changed files are drawn again when shown.
+			ui.gen++
+			for _, t := range ui.thumbs {
+				t.stale = true
+			}
 			ui.index = result.index
 			if !slices.ContainsFunc(ui.index.Items, func(it browser.Item) bool { return it.Path == ui.file }) {
+				note, problem := ui.note, ui.problem
 				ui.selectFile("")
 				if len(ui.index.Items) > 0 {
 					ui.selectFile(ui.index.Items[0].Path)
 				}
+				ui.note, ui.problem = note, problem
 			}
 		}
 		e.buttons = nil
 		e.painted = image.Point{}
 	default:
+		if s := ui.step.Swap(nil); s != nil {
+			ui.note = *s
+			e.painted = image.Point{}
+		}
 	}
 }
 
@@ -179,16 +228,30 @@ func (e *studio) assetText(r rune) {
 	if !ui.editing || ui.done != nil || e.access.focus != "" || !unicode.IsPrint(r) {
 		return
 	}
-	if ui.replace {
-		ui.target = ""
-		ui.replace = false
-	}
-	if len(ui.target) < 1024 {
-		ui.problem = false
-		ui.target += string(r)
-	}
+	ui.insert(string(r))
 	ui.note = ""
 	e.painted = image.Point{}
+}
+
+// field is the text the keyboard edits: the new path, or in the import
+// form the files to import.
+func (ui *assetPanel) field() (text *string, limit int) {
+	if ui.importing {
+		return &ui.sources, 16 << 10
+	}
+	return &ui.target, 1024
+}
+
+func (ui *assetPanel) insert(s string) {
+	text, limit := ui.field()
+	if ui.replace {
+		*text = ""
+		ui.replace = false
+	}
+	if len(*text)+len(s) <= limit {
+		ui.problem = false
+		*text += s
+	}
 }
 
 func (e *studio) assetKey(key platform.Key, ctrl bool) {
@@ -197,22 +260,36 @@ func (e *studio) assetKey(key platform.Key, ctrl bool) {
 		e.closeAssets()
 		return
 	}
+	if ui.done == nil && !ui.editing && ctrl && key == platform.KeyZ && ui.plan == nil {
+		e.undoDelete()
+		return
+	}
 	if ui.done != nil || !ui.editing {
 		return
 	}
+	text, _ := ui.field()
 	switch {
 	case ctrl && key == platform.KeyA:
 		ui.replace = true
+	case ctrl && key == platform.KeyV:
+		if e.win != nil {
+			if clip, err := e.win.ClipboardRead(); err == nil {
+				ui.insert(strings.Join(importPaths(clip), string(filepath.ListSeparator)))
+			}
+		}
 	case key == platform.KeyBackspace:
 		if ui.replace {
-			ui.target = ""
-		} else if ui.target != "" {
-			r := []rune(ui.target)
-			ui.target = string(r[:len(r)-1])
+			*text = ""
+		} else if *text != "" {
+			r := []rune(*text)
+			*text = string(r[:len(r)-1])
 		}
 		ui.replace = false
 	case key == platform.KeyEnter || key == platform.KeyNumpadEnter:
-		if ui.file != ui.target && ui.target != "" {
+		switch {
+		case ui.importing:
+			e.importFiles(importPaths(ui.sources))
+		case ui.file != ui.target && ui.target != "":
 			e.assetJob(true, false)
 		}
 	}
@@ -224,14 +301,20 @@ func (e *studio) closeAssets() {
 	if ui.done != nil && ui.commit {
 		return
 	}
-	if ui.plan != nil {
+	switch {
+	case ui.plan != nil:
 		ui.plan = nil
 		ui.detail = 0
 		ui.note = ""
 		ui.problem = false
-	} else {
+	case ui.importing && ui.done == nil:
+		ui.importing, ui.editing, ui.note, ui.problem = false, false, "", false
+	default:
 		if ui.cancel != nil {
 			ui.cancel()
+		}
+		if ui.thumbsStop != nil {
+			ui.thumbsStop()
 		}
 		e.assetPanel = nil
 	}
@@ -283,12 +366,18 @@ func (ui *assetPanel) rows() []linkRow {
 
 func (e *studio) paintAssetPanel(p painter) {
 	ui := e.assetPanel
+	ui.want = ui.want[:0]
 	w, h := p.size.X, p.size.Y
 	p.fill(image.Rect(0, 0, w, h), theme.Edge)
 	btn := func(r image.Rectangle, id, label string, off, primary bool, do func()) {
 		p.button(r, action{label: label, off: off, primary: primary}, button{field: "assets/" + id, do: do})
 	}
-	p.text(image.Rect(24, 10, w-260, 58), "Asset links", 18, theme.Bright, true)
+	busy := ui.done != nil || ui.plan != nil
+	p.text(image.Rect(24, 10, w-490, 58), "Assets", 18, theme.Bright, true)
+	btn(image.Rect(w-338, 16, w-240, 48), "import", "Import", busy || ui.importing || ui.index == nil, false, e.beginImport)
+	if len(ui.trash) > 0 {
+		btn(image.Rect(w-478, 16, w-350, 48), "undo", "Undo delete", busy, false, e.undoDelete)
+	}
 	btn(image.Rect(w-118, 16, w-24, 48), "close", "Close", ui.commit, false, func() {
 		if ui.plan != nil {
 			ui.plan = nil
@@ -301,6 +390,8 @@ func (e *studio) paintAssetPanel(p painter) {
 		msg = "Select an asset to inspect its links. Paths are relative to the project."
 		if ui.plan != nil {
 			msg = "Move writes the listed changes. Cancel keeps all files in place."
+		} else if ui.importing {
+			msg = "Import copies the files into the project. The originals stay where they are."
 		}
 	}
 	if ui.problem {
@@ -334,6 +425,12 @@ func (e *studio) paintAssetPanel(p painter) {
 	}
 	total := []int{len(index.Items), len(index.Orphans), len(index.Broken)}[ui.filter]
 	count := max(1, (h-245)/32)
+	if ui.reveal && ui.filter == 0 {
+		if i := slices.IndexFunc(index.Items, func(it browser.Item) bool { return it.Path == ui.file }); i >= 0 {
+			ui.page = i / count
+		}
+	}
+	ui.reveal = false
 	start := pager(18, split-18, h-106, &ui.page, total, count, "list", ui.plan != nil)
 	for i := start; i < min(start+count, total); i++ {
 		var file string
@@ -355,7 +452,7 @@ func (e *studio) paintAssetPanel(p painter) {
 			p.text(r, file, theme.Small, fg, file == ui.file)
 			continue
 		}
-		it := entryRow{label: file, selected: ui.file == file}
+		it := entryRow{label: file, selected: ui.file == file, indent: 2}
 		if ui.filter == 2 {
 			it.icon = "warning"
 			it.tint = theme.Danger
@@ -367,20 +464,29 @@ func (e *studio) paintAssetPanel(p painter) {
 				ui.note = index.Broken[i].String()
 			}
 		}})
+		e.paintThumb(p, image.Rect(r.Min.X+8, y+4, r.Min.X+32, y+28), file)
 	}
 	if total == 0 {
 		p.text(image.Rect(24, 126, split-16, 160), "No matching files", theme.Body, theme.Quiet, false)
 	}
+	left, right := split+24, w-24
+	if ui.importing {
+		e.paintImport(p, left, right, h)
+		return
+	}
 	if ui.file == "" {
 		return
 	}
-	left, right := split+24, w-24
 	title := "Dependencies and consumers"
 	if ui.plan != nil {
 		title = "Review move"
 	}
-	p.text(image.Rect(left, 77, right, 106), title, theme.Title, theme.Bright, true)
-	p.text(image.Rect(left, 110, right, 136), ui.file, theme.Body, theme.Jade, true)
+	e.paintThumb(p, image.Rect(left, 80, left+48, 128), ui.file)
+	_, listed := ui.item(ui.file)
+	btn(image.Rect(right-226, 76, right-112, 106), "duplicate", "Duplicate", busy || !listed, false, e.duplicateAsset)
+	btn(image.Rect(right-104, 76, right, 106), "delete", "Delete", busy || !listed, false, e.deleteAsset)
+	p.text(image.Rect(left+60, 77, right-236, 106), title, theme.Title, theme.Bright, true)
+	p.text(image.Rect(left+60, 110, right, 136), ui.file, theme.Body, theme.Jade, true)
 	y := 146
 	if ui.plan != nil {
 		y = p.paragraph(left, right, y, "To   "+ui.target, theme.Bright, 2)
@@ -399,30 +505,12 @@ func (e *studio) paintAssetPanel(p painter) {
 		btn(image.Rect(right-112, h-109, right, h-77), "confirm", "Move", false, true, func() { e.assetJob(false, true) })
 	} else {
 		p.text(image.Rect(left, h-168, right, h-142), "New project path", theme.Small, theme.Soft, true)
-		r := image.Rect(left, h-136, right-122, h-100)
-		edge := uint32(theme.Seam)
-		if ui.editing {
-			edge = theme.Jade
-		}
-		p.box(r, 5, theme.Edge, edge)
-		label := ui.target
-		if ui.editing {
-			if ui.replace {
-				p.fill(r.Inset(5), theme.Selected)
-			} else {
-				label += "|"
-			}
-		}
-		for len(label) > 1 && p.width(label, theme.Small, false) > r.Dx()-18 {
-			label = string([]rune(label)[1:])
-		}
-		p.text(r.Inset(8), label, theme.Small, theme.Bright, false)
-		p.register(r, button{name: "New project path", role: "textbox", field: "assets/path", value: ui.target, editing: ui.editing, do: func() {
+		e.paintAssetField(p, image.Rect(left, h-136, right-122, h-100), "New project path", "path", func() {
 			ui.editing = true
 			ui.replace = true
 			ui.problem = false
 			ui.note = "Type a new path, then choose Review. The destination folder must exist."
-		}})
+		})
 		btn(image.Rect(right-110, h-136, right, h-100), "review", "Review", ui.file == ui.target || ui.target == "", true, func() { e.assetJob(true, false) })
 	}
 	rows := ui.rows()
@@ -441,4 +529,48 @@ func (e *studio) paintAssetPanel(p painter) {
 		p.text(image.Rect(left, y+23, right, y+42), row.note, theme.Small, theme.Soft, false)
 		y += 46
 	}
+}
+
+// paintAssetField draws the panel's text field, which edits ui.field.
+func (e *studio) paintAssetField(p painter, r image.Rectangle, name, id string, do func()) {
+	ui := e.assetPanel
+	text, _ := ui.field()
+	edge := uint32(theme.Seam)
+	if ui.editing {
+		edge = theme.Jade
+	}
+	p.box(r, 5, theme.Edge, edge)
+	label := *text
+	if ui.editing {
+		if ui.replace {
+			p.fill(r.Inset(5), theme.Selected)
+		} else {
+			label += "|"
+		}
+	}
+	for len(label) > 1 && p.width(label, theme.Small, false) > r.Dx()-18 {
+		label = string([]rune(label)[1:])
+	}
+	p.text(r.Inset(8), label, theme.Small, theme.Bright, false)
+	p.register(r, button{name: name, role: "textbox", field: "assets/" + id, value: *text, editing: ui.editing, do: do})
+}
+
+// paintImport draws the import form in place of the selected asset.
+func (e *studio) paintImport(p painter, left, right, h int) {
+	ui := e.assetPanel
+	into := ui.into + "/"
+	if ui.into == "." {
+		into = "the project folder"
+	}
+	p.text(image.Rect(left, 77, right, 106), "Import files", theme.Title, theme.Bright, true)
+	y := p.paragraph(left, right, 116, "Copies each file into "+into+" and gives it a sidecar with a new GUID once its importer accepts it. A glTF brings its buffers and images. Character presets and screens are copied as they are.", theme.Soft, 4)
+	p.paragraph(left, right, y+8, fmt.Sprintf("Paths are on this computer. Paste files copied in a file manager, or separate several paths with %q.", filepath.ListSeparator), theme.Quiet, 3)
+	p.text(image.Rect(left, h-168, right, h-142), "Files to import", theme.Small, theme.Soft, true)
+	e.paintAssetField(p, image.Rect(left, h-136, right-232, h-100), "Files to import", "sources", func() {
+		ui.editing, ui.problem = true, false
+	})
+	p.button(image.Rect(right-222, h-136, right-112, h-100), action{label: "Cancel"}, button{field: "assets/import-cancel", do: e.closeAssets})
+	p.button(image.Rect(right-110, h-136, right, h-100), action{label: "Import", primary: true, off: len(importPaths(ui.sources)) == 0}, button{field: "assets/import-start", do: func() {
+		e.importFiles(importPaths(ui.sources))
+	}})
 }

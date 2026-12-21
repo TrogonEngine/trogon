@@ -268,7 +268,7 @@ func (e *studio) publishAccess(size image.Point) {
 	var designer bool
 	switch {
 	case e.assetPanel != nil:
-		s.Title, s.Status = "Asset links", e.assetPanel.note
+		s.Title, s.Status = "Assets", e.assetPanel.note
 	case e.panelOpen && e.draft != nil:
 		s.Title, s.Status = "Project settings", e.draft.message
 	case e.panelOpen:

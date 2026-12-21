@@ -25,6 +25,9 @@ type target interface {
 	// image shows img, which no other image of the paint covers. version
 	// changes with its pixels. A second call replaces the first one's.
 	image(r image.Rectangle, img *image.RGBA, version int)
+	// picture draws a small img at its size with its top left at at, over
+	// what is under it, such as an asset preview. A paint may show many.
+	picture(at image.Point, img *image.RGBA)
 }
 
 // raster paints the layer that window.Plugin.DrawOverlay uploads, with the
@@ -55,6 +58,10 @@ func (s raster) image(r image.Rectangle, img *image.RGBA, _ int) {
 	draw.Draw(s.layer, r, img, img.Rect.Min, draw.Src)
 }
 
+func (s raster) picture(at image.Point, img *image.RGBA) {
+	draw.Draw(s.layer, image.Rectangle{Min: at, Max: at.Add(img.Rect.Size())}, img, img.Rect.Min, draw.Over)
+}
+
 // op is one recorded drawing operation.
 type op struct {
 	kind opKind
@@ -75,6 +82,7 @@ const (
 	opIcon
 	opText
 	opImage
+	opPicture
 )
 
 // recorder keeps the operations of a paint for a canvas to replay.
@@ -103,6 +111,10 @@ func (s *recorder) image(r image.Rectangle, img *image.RGBA, version int) {
 		return
 	}
 	s.ops = append(s.ops, o)
+}
+
+func (s *recorder) picture(at image.Point, img *image.RGBA) {
+	s.ops = append(s.ops, op{kind: opPicture, r: img.Rect.Add(at.Sub(img.Rect.Min)), img: img})
 }
 
 func isImage(o op) bool { return o.kind == opImage }
@@ -200,6 +212,8 @@ func (s *sprites) replay(canvas widget.Canvas, ops []op) {
 				ui.DrawIcon(img, o.name, image.Pt(n, n), n, o.c)
 			})
 			draw(img, o.r.Min.Sub(image.Pt(n, n)))
+		case opPicture:
+			draw(o.img, o.r.Min)
 		case opText:
 			// The canvas centres the line box of Inter, whose ascent and
 			// descent these are, in the bounds.
