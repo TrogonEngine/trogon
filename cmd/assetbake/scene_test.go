@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -78,6 +79,30 @@ func TestScenePackage(t *testing.T) {
 				original = b
 			} else if !bytes.Equal(original, b) {
 				t.Fatal("different bytes across roots or creation orders")
+			}
+			// A new unrelated asset must stay out of a map bundle even with
+			// a warm cache. The map references a prefab, a generated glTF mesh
+			// and a material whose texture is only referenced indirectly.
+			unused := filepath.Join(root, "unused.material")
+			writeSidecar(t, unused, "material")
+			if err := os.WriteFile(unused, []byte(`{"schema_version":1,"roughness":0.25}`), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if runNum == 1 {
+				cache = t.TempDir()
+			}
+			selected := []string{"pak", "-root", root, "-cache", cache, "-out", path, "-target", "desktop", "-entry", "level.scene", "-json"}
+			var report bytes.Buffer
+			if err := run(selected, &report); err != nil {
+				t.Fatal(err)
+			}
+			var got pakReport
+			want := []string{"cube.glb", "level.scene", "model.prefab", "paint.material", "paint.png"}
+			if err := json.Unmarshal(report.Bytes(), &got); err != nil || !got.Published || !slices.Equal(got.Sources, want) {
+				t.Fatal(report.String(), err)
+			}
+			if data, err := os.ReadFile(path); err != nil || !bytes.Equal(data, original) {
+				t.Fatal("selected map differed from the complete intended pack", err)
 			}
 			if err := os.Remove(filepath.Join(root, "level.scene.meta")); err != nil {
 				t.Fatal(err)

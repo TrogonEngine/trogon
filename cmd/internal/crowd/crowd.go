@@ -112,6 +112,14 @@ func Terrain() terrain.Config {
 func Characters(people *person.People) presence.Config {
 	c := people.Config()
 	c.World = WorldName
+	// Reserve one complete rig per walker, even when everyone moves
+	// independently. Only identical distant poses can share a palette.
+	// The speaker always samples every tick in the close-up.
+	c.Crowd = presence.CrowdLOD{
+		ShareBelow:   12,
+		JointBudget:  People * len(people.Rig.Joints),
+		MaxPoseTicks: 6,
+	}
 	c.DrawAfter = append(c.DrawAfter, terrain.SystemDraw)
 	c.Scripts = map[string]characters.Script{scriptSay: speech.Greeting().Script(listener())}
 	for i := range idlers {

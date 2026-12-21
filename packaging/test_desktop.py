@@ -69,11 +69,34 @@ class DesktopTests(unittest.TestCase):
             info = desktop.verify(archive, p / "stage")
             self.assertEqual((p / "stage/assets/levels/menu").read_bytes(), b"start")
             self.assertEqual(sorted(info["assets"]), ["assets/levels/menu", "assets/sky"])
+            spec = p / "content.json"
+            spec.write_text(json.dumps({"roots": [{"path": "content", "exclude": ["sky"]}],
+                                        "required": ["levels/menu"]}))
+            selected = p / "selected.zip"
+            with self.assertRaisesRegex(ValueError, "either"):
+                desktop.build(p, selected, "game", "linux-amd64", "debug", assets=data, content=spec)
+            desktop.build(p, selected, "game", "linux-amd64", "debug", content=spec)
+            self.assertEqual(desktop.verify(selected)["assets"],
+                             {"assets/levels/menu": info["assets"]["assets/levels/menu"]})
+            refreshed = p / "refreshed.zip"
+            with self.assertRaises(ValueError):
+                desktop.repack(archive, refreshed)
+            with patch("desktop.subprocess.run", wraps=desktop.subprocess.run) as run:
+                desktop.repack(archive, refreshed, content=spec)
+                self.assertTrue(all(c.args[0][:2] == ["go", "version"] for c in run.call_args_list))
+            self.assertEqual(selected.read_bytes(), refreshed.read_bytes())
+            with self.assertRaises(FileExistsError):
+                desktop.repack(archive, refreshed, content=spec)
+            desktop.repack(selected, p / "restored.zip", assets=data)
+            self.assertEqual(archive.read_bytes(), (p / "restored.zip").read_bytes())
             with zipfile.ZipFile(archive) as src, zipfile.ZipFile(p / "bad.zip", "x") as out:
                 for member in src.infolist():
                     out.writestr(member, b"wrong" if member.filename == "assets/sky" else src.read(member))
             with self.assertRaisesRegex(ValueError, "asset checksum"):
                 desktop.verify(p / "bad.zip")
+            with self.assertRaisesRegex(ValueError, "asset checksum"):
+                desktop.repack(p / "bad.zip", p / "invalid.zip", content=spec)
+            self.assertFalse((p / "invalid.zip").exists())
             with self.assertRaises(ValueError):
                 desktop.build(p, data / "self.zip", "game", "linux-amd64", "debug", assets=data)
             if os.name != "nt":
