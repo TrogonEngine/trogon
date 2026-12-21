@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.1.0-alpha.18 - 2026-12-21
+## v0.1.0 - 2026-12-21
 
 ### Added
 
@@ -23,7 +23,7 @@
 - Hash rollback state less often and reuse checkpoints ([#66](https://github.com/TrogonEngine/trogon/pull/66))
 - build(sdk): integrate renderer scene updates and Studio ([#75](https://github.com/TrogonEngine/trogon/pull/75))
 
-[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.0-alpha.17...v0.1.0-alpha.18)
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.0-alpha.17...v0.1.0)
 
 ## v0.1.0-alpha.17 - 2026-12-20
 
