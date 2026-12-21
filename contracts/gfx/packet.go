@@ -239,8 +239,8 @@ type ParticleLook struct {
 	// Texture, when not zero, is an image from [Renderer.UploadTexture]
 	// drawn over the quad. The built-in particle shows it, tinted by the
 	// billboard's colour, instead of its disc; a particle shader reads it
-	// as Particle.texel. A texture the renderer does not know draws as none.
-	// The 2D scene does not draw textures yet.
+	// as Particle.texel. A texture the renderer does not know draws as none
+	// (white in the 2D scene).
 	Texture TextureID
 	// Atlas cuts the texture into a grid of Atlas[0] columns by Atlas[1]
 	// rows of frames, numbered left to right from the top row. Zero is one.
@@ -443,7 +443,9 @@ type Light struct {
 	// none outside Outer.
 	Inner, Outer float32
 	// Shadows asks for a shadow map (§6 indoor lighting): one for a spot,
-	// six cube faces for a point light. Area lights cast no shadows yet.
+	// six cube faces for a point light. An area light casts from its
+	// centre: one face over its front, and a second over its back when it
+	// is two-sided; its size softens the shadow and Radius is unused.
 	Shadows bool
 	// Radius is the light source's size in metres: its shadows soften
 	// with the distance from their caster. 0 means [DefaultLightRadius];
