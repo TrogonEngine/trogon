@@ -10,6 +10,14 @@ go get github.com/trogonengine/assets@latest
 
 Needs Go 1.27 or later.
 
+## Try it
+
+From the repository root, run the [shader example](example_test.go). It checks that the development and release builds load identical shader bytes.
+
+```sh
+go test -v -run '^ExampleOpenDirSource$' .
+```
+
 ## Reuse the bake cache
 
 Set `bake.Config.Target` to the delivery profile name. Custom importers read it from `ImportContext.Target`. The default is empty. Profile names isolate manifests and do not choose compression or change limits by themselves. Importer revision, source bytes, path, GUID, settings, limits and dependency contents also affect reuse. Objects with identical bytes share storage. A cache hit replays importer warnings.
