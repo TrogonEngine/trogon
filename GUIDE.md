@@ -10,6 +10,16 @@ go get github.com/trogonengine/animation@latest
 
 Needs Go 1.27 or later. The package name is `anim`.
 
+## Blend idle and walk clips
+
+Run this [example](character_test.go) from the repository root with Go 1.27 or later.
+
+```sh
+go test -v -run '^ExampleGraph$' .
+```
+
+The graph switches from idle to walking when speed rises above 0.1. It emits footsteps at ticks 2 and 6 and moves the character four units.
+
 ## Play a loop
 
 This two-tick loop has a marker on each footfall. Four half-speed advances visit tick zero on entry, tick one and the start of the next loop.
