@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.0 - 2026-12-21
+
+### Changed
+
+- Shorten the README and link the setup guide ([#12](https://github.com/TrogonEngine/audio3d/pull/12))
+- Keep gain ramps continuous across partial source reads ([#15](https://github.com/TrogonEngine/audio3d/pull/15))
+- Connect Trogon Audio3D to the GitHub Pages guides ([#13](https://github.com/TrogonEngine/audio3d/pull/13))
+
+[Full comparison](https://github.com/TrogonEngine/audio3d/compare/v0.1.0-alpha.2...v0.1.0)
+
 ## v0.1.0-alpha.2 - 2026-12-14
 
 ### Changed
