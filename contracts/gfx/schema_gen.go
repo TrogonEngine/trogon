@@ -147,15 +147,18 @@ func (c *MeshInstance) DecodeState(src []byte, classes core.ClassMask) error {
 func (SceneLight) Schema() core.ComponentSchema {
 	return core.ComponentSchema{
 		ID: 7, Name: "gfx.light", Version: 1,
-		Doc: "SceneLight is a point or spot light at the entity's world.global_transform. A spot light points down the entity's local -Z.",
+		Doc: "SceneLight is a point, spot or area light at the entity's world.global_transform. A spot light points down the entity's local -Z, and an area light faces it, its height along local +Y.",
 		Fields: []core.FieldSchema{
-			{ID: 1, Name: "type", Kind: core.KindUint, Class: core.Authored, Max: 1, HasMax: true, Doc: "Type is 0 for a point light, 1 for a spot light (see [LightType]).", Enum: "point|spot"},
+			{ID: 1, Name: "type", Kind: core.KindUint, Class: core.Authored, Max: 3, HasMax: true, Doc: "Type is the [LightType]: point, spot, rectangle or disc.", Enum: "point|spot|rect|disc"},
 			{ID: 2, Name: "color", Kind: core.KindVec3, Class: core.Authored, Min: 0, HasMin: true, Doc: "Color is linear RGB.", Colour: true},
 			{ID: 3, Name: "intensity", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Doc: "Intensity multiplies Color; light falls off with the inverse square."},
 			{ID: 4, Name: "range", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Range is where the light fades to zero."},
 			{ID: 5, Name: "inner", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1.5707964, HasMax: true, Unit: "rad", Doc: "Inner and Outer are a spot light's cone half-angles."},
 			{ID: 6, Name: "outer", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1.5707964, HasMax: true, Unit: "rad"},
 			{ID: 7, Name: "shadows", Kind: core.KindBool, Class: core.Authored, Doc: "Shadows asks for shadow maps: one for a spot, six for a point light."},
+			{ID: 8, Name: "width", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Width and Height are an area light's size: a disc's diameter is Width."},
+			{ID: 9, Name: "height", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m"},
+			{ID: 10, Name: "two_sided", Kind: core.KindBool, Class: core.Authored, Doc: "TwoSided makes an area light glow on its back too."},
 		},
 	}
 }
@@ -178,6 +181,12 @@ func (c *SceneLight) GetField(id core.FieldID) (core.Value, bool) {
 		return core.Float32Value(c.Outer), true
 	case 7:
 		return core.BoolValue(c.Shadows), true
+	case 8:
+		return core.Float32Value(c.Width), true
+	case 9:
+		return core.Float32Value(c.Height), true
+	case 10:
+		return core.BoolValue(c.TwoSided), true
 	}
 	return core.Value{}, false
 }
@@ -190,7 +199,7 @@ func (c *SceneLight) SetField(id core.FieldID, v core.Value) error {
 		if v.Kind() != core.KindUint {
 			return core.KindMismatch("gfx.light", id, core.KindUint, v)
 		}
-		f := core.FieldSchema{ID: 1, Name: "type", Kind: core.KindUint, Class: core.Authored, Max: 1, HasMax: true, Enum: "point|spot"}
+		f := core.FieldSchema{ID: 1, Name: "type", Kind: core.KindUint, Class: core.Authored, Max: 3, HasMax: true, Enum: "point|spot|rect|disc"}
 		if err := f.ValidateValue(v); err != nil {
 			return err
 		}
@@ -236,6 +245,24 @@ func (c *SceneLight) SetField(id core.FieldID, v core.Value) error {
 		}
 		c.Shadows = v.Bool()
 		return nil
+	case 8:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.light", id, core.KindFloat32, v)
+		}
+		c.Width = v.Float32()
+		return nil
+	case 9:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.light", id, core.KindFloat32, v)
+		}
+		c.Height = v.Float32()
+		return nil
+	case 10:
+		if v.Kind() != core.KindBool {
+			return core.KindMismatch("gfx.light", id, core.KindBool, v)
+		}
+		c.TwoSided = v.Bool()
+		return nil
 	}
 	return core.UnknownField("gfx.light", id)
 }
@@ -252,6 +279,9 @@ func (c *SceneLight) HashState(h *core.StateHasher) {
 	h.Value(core.Float32Value(c.Inner))
 	h.Value(core.Float32Value(c.Outer))
 	h.Value(core.BoolValue(c.Shadows))
+	h.Value(core.Float32Value(c.Width))
+	h.Value(core.Float32Value(c.Height))
+	h.Value(core.BoolValue(c.TwoSided))
 }
 
 // AppendState appends the fields of SceneLight whose class is in classes to dst,
@@ -279,6 +309,15 @@ func (c *SceneLight) AppendState(dst []byte, classes core.ClassMask) []byte {
 	if classes.Has(core.Authored) {
 		dst = core.AppendField(dst, 7, core.BoolValue(c.Shadows))
 	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 8, core.Float32Value(c.Width))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 9, core.Float32Value(c.Height))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 10, core.BoolValue(c.TwoSided))
+	}
 	return dst
 }
 
@@ -292,7 +331,7 @@ func (c *SceneLight) DecodeState(src []byte, classes core.ClassMask) error {
 	for d.Next() {
 		var class core.PersistenceClass
 		switch d.Field() {
-		case 1, 2, 3, 4, 5, 6, 7:
+		case 1, 2, 3, 4, 5, 6, 7, 8, 9, 10:
 			class = core.Authored
 		default:
 			continue
