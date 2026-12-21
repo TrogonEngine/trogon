@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.0 - 2026-12-21
+
+### Added
+
+- feat(gfx): expose surface, climate and compute contracts ([#53](https://github.com/TrogonEngine/core/pull/53))
+
+### Changed
+
+- refactor: keep the texture decoders in contracts ([#55](https://github.com/TrogonEngine/core/pull/55))
+
+[Full comparison](https://github.com/TrogonEngine/core/compare/v0.1.0-alpha.6...v0.1.0)
+
 ## v0.1.0-alpha.6 - 2026-12-21
 
 ### Performance
