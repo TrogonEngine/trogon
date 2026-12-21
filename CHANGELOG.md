@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.1.0 - 2026-12-21
+
+### Added
+
+- feat: add groom, cloth and close-up appearance controls ([#20](https://github.com/TrogonEngine/characters/pull/20))
+
+### Changed
+
+- Animate characters in presence ([#19](https://github.com/TrogonEngine/characters/pull/19))
+- Share distant character poses and budget crowd animation ([#18](https://github.com/TrogonEngine/characters/pull/18))
+- Shorten the README and link the setup guide ([#13](https://github.com/TrogonEngine/characters/pull/13))
+- Preserve character motion identities in render packets ([#17](https://github.com/TrogonEngine/characters/pull/17))
+- Refresh the performance roster when character presets change ([#16](https://github.com/TrogonEngine/characters/pull/16))
+- Connect Trogon Characters to the GitHub Pages guides ([#14](https://github.com/TrogonEngine/characters/pull/14))
+
+[Full comparison](https://github.com/TrogonEngine/characters/compare/v0.1.0-alpha.5...v0.1.0)
+
 ## v0.1.0-alpha.5 - 2026-12-16
 
 ### Added
