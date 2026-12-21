@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.1.0-alpha.4 - 2026-12-21
+## v0.1.0 - 2026-12-21
 
 ### Changed
 
@@ -9,7 +9,7 @@
 - Handle instant animation cuts, morph sampling and pose precision ([#14](https://github.com/TrogonEngine/animation/pull/14))
 - Connect Trogon Animation to the GitHub Pages guides ([#15](https://github.com/TrogonEngine/animation/pull/15))
 
-[Full comparison](https://github.com/TrogonEngine/animation/compare/v0.1.0-alpha.3...v0.1.0-alpha.4)
+[Full comparison](https://github.com/TrogonEngine/animation/compare/v0.1.0-alpha.3...v0.1.0)
 
 ## v0.1.0-alpha.3 - 2026-12-16
 
