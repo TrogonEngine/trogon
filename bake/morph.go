@@ -152,14 +152,20 @@ func (im *gltfImport) readTarget(p part, k int, deltas [3][][3]float32) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
-		if acr.Count != n || acr.Type != gltf.AccessorVec3 || acr.ComponentType != gltf.ComponentFloat {
-			return corrupt("%s: want %d float VEC3 deltas", name, n)
+		if acr.Count != n || acr.Type != gltf.AccessorVec3 {
+			return corrupt("%s: want %d VEC3 deltas", name, n)
 		}
-		data, err := modeler.ReadAccessor(im.doc, acr, nil)
+		// Integer deltas are KHR_mesh_quantization's.
+		src, err := im.vec3s(acr, name, func(d *gltf.Document, a *gltf.Accessor, _ [][3]float32) ([][3]float32, error) {
+			data, err := modeler.ReadAccessor(d, a, nil)
+			if err != nil {
+				return nil, err
+			}
+			return data.([][3]float32), nil
+		})
 		if err != nil {
-			return corrupt("%s: %v", name, err)
+			return err
 		}
-		src := data.([][3]float32)
 		for i := range p.verts {
 			v := i
 			if p.source != nil {

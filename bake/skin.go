@@ -1,8 +1,12 @@
 package bake
 
 import (
+	"cmp"
 	"fmt"
 	"math"
+	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/qmuntal/gltf"
 	"github.com/qmuntal/gltf/modeler"
@@ -10,52 +14,121 @@ import (
 	"github.com/trogonengine/core/contracts/assets"
 )
 
-func (im *gltfImport) weights(p *gltf.Primitive, verts []vertex) error {
-	j, jok := p.Attributes[gltf.JOINTS_0]
-	w, wok := p.Attributes[gltf.WEIGHTS_0]
-	if jok != wok {
-		return corrupt("JOINTS_0 and WEIGHTS_0 must be paired")
+// weights reads a primitive's skin influences. A vertex keeps at most four
+// (assets.Influence): with more sets than JOINTS_0 and WEIGHTS_0, the
+// weights of each joint are summed, the four largest kept and renormalised
+// to sum to one, and a warning counts the vertices that lost one.
+func (im *gltfImport) weights(mesh string, prim int, p *gltf.Primitive, verts []vertex) error {
+	n := 0 // sets of JOINTS_n and WEIGHTS_n
+	for name := range p.Attributes {
+		for _, prefix := range []string{"JOINTS_", "WEIGHTS_"} {
+			if s, ok := strings.CutPrefix(name, prefix); ok {
+				if k, err := strconv.Atoi(s); err == nil && k >= 0 && k < len(p.Attributes) {
+					n = max(n, k+1)
+				}
+			}
+		}
 	}
-	if !jok {
+	sets := make([][2]int, n) // JOINTS_n and WEIGHTS_n accessors
+	for s := range sets {
+		j, jok := p.Attributes[fmt.Sprintf("JOINTS_%d", s)]
+		w, wok := p.Attributes[fmt.Sprintf("WEIGHTS_%d", s)]
+		if !jok || !wok {
+			return corrupt("JOINTS_%d and WEIGHTS_%d must be paired, and sets numbered from 0", s, s)
+		}
+		sets[s] = [2]int{j, w}
+	}
+	if len(sets) == 0 {
 		return nil
 	}
-	if _, extra := p.Attributes["JOINTS_1"]; extra {
-		return fmt.Errorf("%w: over four skin influences", assets.ErrUnsupported)
+	joints := make([][][4]uint16, len(sets))
+	weights := make([][][4]float32, len(sets))
+	for s, set := range sets {
+		ja, err := im.accessor(set[0], len(verts))
+		if err != nil {
+			return err
+		}
+		wa, err := im.accessor(set[1], len(verts))
+		if err != nil {
+			return err
+		}
+		if ja.Count != len(verts) || wa.Count != len(verts) || ja.Normalized {
+			return corrupt("invalid skin accessors")
+		}
+		if joints[s], err = modeler.ReadJoints(im.doc, ja, nil); err != nil {
+			return corrupt("JOINTS_%d: %v", s, err)
+		}
+		if weights[s], err = modeler.ReadWeights(im.doc, wa, nil); err != nil {
+			return corrupt("WEIGHTS_%d: %v", s, err)
+		}
 	}
-	ja, err := im.accessor(j, len(verts))
-	if err != nil {
-		return err
-	}
-	wa, err := im.accessor(w, len(verts))
-	if err != nil {
-		return err
-	}
-	if ja.Count != len(verts) || wa.Count != len(verts) || ja.Normalized {
-		return corrupt("invalid skin accessors")
-	}
-	joints, err := modeler.ReadJoints(im.doc, ja, nil)
-	if err != nil {
-		return corrupt("JOINTS_0: %v", err)
-	}
-	weights, err := modeler.ReadWeights(im.doc, wa, nil)
-	if err != nil {
-		return corrupt("WEIGHTS_0: %v", err)
-	}
-	for i, v := range weights {
-		var sum float64
-		for _, f := range v {
-			if !finite(f) || f < 0 {
-				return corrupt("invalid weight")
+	if len(sets) == 1 {
+		for i, v := range weights[0] {
+			var sum float64
+			for _, f := range v {
+				if !finite(f) || f < 0 {
+					return corrupt("invalid weight")
+				}
+				sum += float64(f)
 			}
-			sum += float64(f)
+			if sum == 0 {
+				return corrupt("zero weight sum")
+			}
+			for k := range v {
+				v[k] = float32(float64(v[k]) / sum)
+			}
+			verts[i].influence = assets.Influence{Joints: joints[0][i], Weights: v}
+		}
+		return nil
+	}
+	type pair struct {
+		joint  uint16
+		weight float64
+	}
+	all := make([]pair, 0, 4*len(sets))
+	dropped := 0
+	for i := range verts {
+		all = all[:0]
+		var sum float64
+		for s := range sets {
+			for k, f := range weights[s][i] {
+				if !finite(f) || f < 0 {
+					return corrupt("invalid weight")
+				}
+				sum += float64(f)
+				if f == 0 {
+					continue
+				}
+				j := joints[s][i][k]
+				if at := slices.IndexFunc(all, func(p pair) bool { return p.joint == j }); at >= 0 {
+					all[at].weight += float64(f)
+				} else {
+					all = append(all, pair{j, float64(f)})
+				}
+			}
 		}
 		if sum == 0 {
 			return corrupt("zero weight sum")
 		}
-		for k := range v {
-			v[k] = float32(float64(v[k]) / sum)
+		// Largest first; equal weights keep the order of the sets.
+		slices.SortStableFunc(all, func(a, b pair) int { return cmp.Compare(b.weight, a.weight) })
+		if len(all) > 4 {
+			all = all[:4]
+			dropped++
 		}
-		verts[i].influence = assets.Influence{Joints: joints[i], Weights: v}
+		var kept float64
+		for _, p := range all {
+			kept += p.weight
+		}
+		var in assets.Influence
+		for k, p := range all {
+			in.Joints[k] = p.joint
+			in.Weights[k] = float32(p.weight / kept)
+		}
+		verts[i].influence = in
+	}
+	if dropped > 0 {
+		im.warn(fmt.Sprintf("mesh %q primitive %d", mesh, prim), "mesh %q primitive %d: %d vertices have over four skin influences; the four largest kept and renormalised", mesh, prim, dropped)
 	}
 	return nil
 }
