@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.1.0-alpha.18 - 2026-12-21
+
+### Added
+
+- feat: publish film rendering tools and integrate stable engine modules ([#80](https://github.com/TrogonEngine/trogon/pull/80))
+- feat(posegraph): drive shared GPU pose playback from gameplay graphs ([#76](https://github.com/TrogonEngine/trogon/pull/76))
+
+### Fixed
+
+- fix: recognize navigation solids and the first-party Mods module ([#78](https://github.com/TrogonEngine/trogon/pull/78))
+
+### Performance
+
+- perf(sdk): integrate resident scenes, GPU visibility and animated lighting ([#72](https://github.com/TrogonEngine/trogon/pull/72))
+
+### Changed
+
+- test: wait for loaded assets instead of a fixed frame count ([#79](https://github.com/TrogonEngine/trogon/pull/79))
+- Run systems in parallel by default ([#77](https://github.com/TrogonEngine/trogon/pull/77))
+- Add a dedicated server, host migration and NAT traversal ([#68](https://github.com/TrogonEngine/trogon/pull/68))
+- Hash rollback state less often and reuse checkpoints ([#66](https://github.com/TrogonEngine/trogon/pull/66))
+- build(sdk): integrate renderer scene updates and Studio ([#75](https://github.com/TrogonEngine/trogon/pull/75))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.0-alpha.17...v0.1.0-alpha.18)
+
 ## v0.1.0-alpha.17 - 2026-12-20
 
 ### Changed
