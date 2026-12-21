@@ -392,7 +392,7 @@ func (a *App) updateHalf(method string, dt time.Duration, step int) error {
 	}
 	a.frame.clock.RequestTicks(step)
 	err := a.runUpdate(dt)
-	if a.sched.shutdown.Load() {
+	if a.sched.shutdown {
 		err = errors.Join(err, a.Shutdown())
 	}
 	a.frame.busy.Store(false)

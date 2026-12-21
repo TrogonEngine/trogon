@@ -17,8 +17,7 @@
 //     with the merge rules of blueprint §15.2. It writes the resource
 //     *world.CommandBuffer, so a system that queues commands declares that
 //     write and must be ordered before it; the scheduler refuses to start
-//     otherwise. It changes the world's structure, so it runs alone when
-//     systems run in parallel.
+//     otherwise.
 //   - world.propagate_edit (PostUpdate, derived): transform propagation on
 //     edit worlds, which do not tick.
 //
@@ -119,9 +118,6 @@ func (p *Plugin) Build(app *core.App) error {
 			Name:      "world.flush",
 			After:     []string{"world.propagate"},
 			WritesRes: core.Types(core.T[*world.CommandBuffer]()),
-			// It spawns, destroys, adds and removes: no other system may
-			// read the store while it does.
-			Alone: true,
 		},
 		Run: runFlush,
 	})

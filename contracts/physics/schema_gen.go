@@ -37,7 +37,7 @@ func (Collider) Schema() core.ComponentSchema {
 		ID: 10, Name: "physics.collider", Version: 1,
 		Doc: "Collider is a shape at the entity's world.global_transform. Scale scales it: a box and a mesh per axis, a sphere and a capsule by the largest axis. An entity with a [RigidBody] too is dynamic, whatever its Motion.",
 		Fields: []core.FieldSchema{
-			{ID: 1, Name: "shape", Kind: core.KindUint, Class: core.Authored, Max: 3, HasMax: true, Enum: "box|sphere|capsule|mesh"},
+			{ID: 1, Name: "shape", Kind: core.KindUint, Class: core.Authored, Max: 5, HasMax: true, Enum: "box|sphere|capsule|mesh|hull|compound"},
 			{ID: 2, Name: "center", Kind: core.KindVec3, Class: core.Authored, Unit: "m", Doc: "Center offsets the shape in the entity's local space."},
 			{ID: 3, Name: "half_extents", Kind: core.KindVec3, Class: core.Authored, Min: 0, HasMin: true, Unit: "m"},
 			{ID: 4, Name: "radius", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m"},
@@ -46,7 +46,7 @@ func (Collider) Schema() core.ComponentSchema {
 			{ID: 7, Name: "trigger", Kind: core.KindBool, Class: core.Authored, Doc: "Trigger makes the collider report overlaps instead of blocking."},
 			{ID: 8, Name: "layer", Kind: core.KindUint, Class: core.Authored, Doc: "Layer is the layers the collider is on; queries and characters whose", Flags: "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|layer_9|layer_10|layer_11|layer_12|layer_13|layer_14|layer_15|layer_16|layer_17|layer_18|layer_19|layer_20|layer_21|layer_22|layer_23|layer_24|layer_25|layer_26|layer_27|layer_28|layer_29|layer_30|layer_31|layer_32"},
 			{ID: 9, Name: "mask", Kind: core.KindUint, Class: core.Authored, Doc: "Mask is, for a trigger, the layers of characters, kinematic colliders", Flags: "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|layer_9|layer_10|layer_11|layer_12|layer_13|layer_14|layer_15|layer_16|layer_17|layer_18|layer_19|layer_20|layer_21|layer_22|layer_23|layer_24|layer_25|layer_26|layer_27|layer_28|layer_29|layer_30|layer_31|layer_32"},
-			{ID: 10, Name: "mesh", Kind: core.KindUUID, Class: core.Authored, Doc: "Mesh is the GUID of the mesh asset of a ShapeMesh collider: usually", Reference: "asset:mesh"},
+			{ID: 10, Name: "mesh", Kind: core.KindUUID, Class: core.Authored, Doc: "Mesh is the GUID of the mesh asset of a ShapeMesh, ShapeHull or", Reference: "asset:mesh"},
 		},
 	}
 }
@@ -87,7 +87,7 @@ func (c *Collider) SetField(id core.FieldID, v core.Value) error {
 		if v.Kind() != core.KindUint {
 			return core.KindMismatch("physics.collider", id, core.KindUint, v)
 		}
-		f := core.FieldSchema{ID: 1, Name: "shape", Kind: core.KindUint, Class: core.Authored, Max: 3, HasMax: true, Enum: "box|sphere|capsule|mesh"}
+		f := core.FieldSchema{ID: 1, Name: "shape", Kind: core.KindUint, Class: core.Authored, Max: 5, HasMax: true, Enum: "box|sphere|capsule|mesh|hull|compound"}
 		if err := f.ValidateValue(v); err != nil {
 			return err
 		}

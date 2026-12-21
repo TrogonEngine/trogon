@@ -269,27 +269,3 @@ func (s *accessSet) conflictsWith(o *accessSet) (keys []AccessKey, conflict bool
 	}
 	return keys, len(keys) > 0
 }
-
-// alone reports whether the set makes its system run by itself in a
-// parallel batch: it is exclusive, or it declares nothing at all, so
-// nothing is known about what it touches.
-func (s *accessSet) alone() bool { return s.exclusive || len(s.entries) == 0 }
-
-// overlaps reports whether two systems may not run at the same time: they
-// conflict (see conflictsWith), or both emit one event type, whose queue
-// takes events in the order the emitters run. It does not allocate.
-func (s *accessSet) overlaps(o *accessSet) bool {
-	if s.alone() || o.alone() {
-		return true
-	}
-	for _, e := range s.entries {
-		i := o.index(e.key)
-		if i < 0 {
-			continue
-		}
-		if (e.mode|o.entries[i].mode)&accessWrite != 0 && (e.key.Kind != AccessEvent || e.mode&o.entries[i].mode&accessWrite != 0) {
-			return true
-		}
-	}
-	return false
-}

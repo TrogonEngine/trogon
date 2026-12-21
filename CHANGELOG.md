@@ -1,40 +1,5 @@
 # Changelog
 
-## v0.1.0 - 2026-12-21
-
-### Added
-
-- feat(gfx): expose surface, climate and compute contracts ([#53](https://github.com/TrogonEngine/core/pull/53))
-
-### Changed
-
-- refactor: keep the texture decoders in contracts ([#55](https://github.com/TrogonEngine/core/pull/55))
-
-[Full comparison](https://github.com/TrogonEngine/core/compare/v0.1.0-alpha.6...v0.1.0)
-
-## v0.1.0-alpha.6 - 2026-12-21
-
-### Performance
-
-- perf(world): expose changed global transforms for incremental extraction ([#51](https://github.com/TrogonEngine/core/pull/51))
-
-### Changed
-
-- Accept second UV set and vertex colour mesh layouts ([#45](https://github.com/TrogonEngine/core/pull/45))
-- Run independent systems in parallel when asked ([#50](https://github.com/TrogonEngine/core/pull/50))
-- Propagate only changed transforms and update the sweep in place ([#44](https://github.com/TrogonEngine/core/pull/44))
-- Add forces, torques and BoxCast to the physics contract ([#47](https://github.com/TrogonEngine/core/pull/47))
-- Add Doppler to the audio contract ([#46](https://github.com/TrogonEngine/core/pull/46))
-- Reuse checkpoint capture buffers ([#43](https://github.com/TrogonEngine/core/pull/43))
-- Speed up asset conversion, shader encoding and state word packing ([#41](https://github.com/TrogonEngine/core/pull/41))
-- Expose ray scene resources, motion IDs and physical materials ([#42](https://github.com/TrogonEngine/core/pull/42))
-- Guard scene reloads, command cancellation and replay input ([#40](https://github.com/TrogonEngine/core/pull/40))
-- Connect Trogon Core to the GitHub Pages guides ([#39](https://github.com/TrogonEngine/core/pull/39))
-- Extend graphics contracts for temporal cameras, foliage and outdoor lighting ([#36](https://github.com/TrogonEngine/core/pull/36))
-- Extend graphics and ground contracts for the integrated runtime ([#37](https://github.com/TrogonEngine/core/pull/37))
-
-[Full comparison](https://github.com/TrogonEngine/core/compare/v0.1.0-alpha.5...v0.1.0-alpha.6)
-
 ## v0.1.0-alpha.5 - 2026-12-16
 
 ### Added

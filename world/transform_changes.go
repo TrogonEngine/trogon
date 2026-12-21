@@ -18,15 +18,15 @@ type transformJournal struct {
 func (s *Store) TouchTransform() { s.markTransform(world.Entity{}) }
 
 func (s *Store) markTransform(e world.Entity) {
-	now := s.changes.Add(1)
+	s.changes++
 	j := s.journal
 	if j == nil {
 		return
 	}
-	if j.through+1 != now {
-		j.base = now - 1
+	if j.through+1 != s.changes {
+		j.base = s.changes - 1
 	}
-	j.through = now
+	j.through = s.changes
 	const capacity = uint64(len(j.entries))
 	if j.through-j.base > capacity {
 		j.base = j.through - capacity
@@ -36,15 +36,14 @@ func (s *Store) markTransform(e world.Entity) {
 
 // ChangedTransforms implements world.TransformChanges.
 func (s *Store) ChangedTransforms(since uint64, dst []uuid.UUID) ([]uuid.UUID, bool) {
-	now := s.changes.Load()
 	if s.journal == nil {
-		s.journal = &transformJournal{base: now, through: now}
+		s.journal = &transformJournal{base: s.changes, through: s.changes}
 	}
 	j := s.journal
-	if since == now {
+	if since == s.changes {
 		return dst, true
 	}
-	if since > now || since < j.base || j.through != now {
+	if since > s.changes || since < j.base || j.through != s.changes {
 		return dst, false
 	}
 	for since < j.through {

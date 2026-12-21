@@ -19,21 +19,15 @@ func TestParticleShaderOf(t *testing.T) {
 
 // A packet's arrays hold no pointers, so the garbage collector skips them.
 func TestPacketPartsPointerFree(t *testing.T) {
-	var check func(typ reflect.Type)
-	check = func(typ reflect.Type) {
+	for _, typ := range []reflect.Type{reflect.TypeFor[Billboard](), reflect.TypeFor[ParticleLook](), reflect.TypeFor[Decal](), reflect.TypeFor[Fog](), reflect.TypeFor[Lens](), reflect.TypeFor[MorphWeight](), reflect.TypeFor[MorphRange]()} {
 		for f := range typ.Fields() {
 			k := f.Type
 			for k.Kind() == reflect.Array {
 				k = k.Elem()
 			}
-			if k.Kind() == reflect.Struct {
-				check(k)
-			} else if k.Kind() > reflect.Complex128 {
+			if k.Kind() > reflect.Complex128 {
 				t.Errorf("%s.%s is a %s", typ, f.Name, k.Kind())
 			}
 		}
-	}
-	for _, typ := range []reflect.Type{reflect.TypeFor[Billboard](), reflect.TypeFor[ParticleLook](), reflect.TypeFor[Light](), reflect.TypeFor[Decal](), reflect.TypeFor[Fog](), reflect.TypeFor[Lens](), reflect.TypeFor[MorphWeight](), reflect.TypeFor[MorphRange]()} {
-		check(typ)
 	}
 }

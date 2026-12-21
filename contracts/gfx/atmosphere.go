@@ -188,12 +188,3 @@ func (l *SceneLens) Lens() Lens {
 		MotionBlur: l.MotionBlur, MaxMotionPixels: l.MaxMotionPixels, MotionStart: l.MotionStart,
 		DefocusPixels: l.DefocusPixels, SamplePairs: l.SamplePairs, Contrast: l.Contrast, Vibrance: l.Vibrance}
 }
-
-// Optics specifies a per-view film gate and color transform.
-type Optics struct {
-	// Optional filmback height (metres), manual gain, centre metering
-	// strength, radial distortion and glare. Zero values preserve defaults.
-	SensorHeight, Gain, Meter, Distortion, Glare float32
-	UseCurve                                     bool
-	Curve                                        [17]mgl32.Vec3
-}

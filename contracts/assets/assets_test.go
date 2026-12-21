@@ -5,7 +5,6 @@ import (
 	"errors"
 	"math"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/trogonengine/core/contracts/assets"
@@ -230,31 +229,6 @@ func TestTextureMips(t *testing.T) {
 	if assets.TexBC1.MipBytes(5, 5) != 32 || assets.TexRGBA8.MipBytes(3, 2) != 24 {
 		t.Error("MipBytes")
 	}
-	for _, c := range []struct {
-		f          assets.TextureFormat
-		w, h       uint32
-		bytes      int64
-		row, block int
-	}{
-		{assets.TexETC2RGB8, 5, 5, 32, 16, 8},
-		{assets.TexETC2RGBA8SRGB, 8, 4, 32, 32, 16},
-		{assets.TexEACR11, 4, 4, 8, 8, 8},
-		{assets.TexEACRG11, 4, 8, 32, 16, 16},
-		{assets.TexASTC4x4, 9, 4, 48, 48, 16},
-		{assets.TexASTC6x6SRGB, 12, 7, 64, 32, 16},
-		{assets.TexASTC8x8, 1, 1, 16, 16, 16},
-		{assets.TexASTC8x8SRGB, 17, 8, 48, 48, 16},
-	} {
-		if got := c.f.MipBytes(c.w, c.h); got != c.bytes {
-			t.Errorf("%s.MipBytes(%d, %d) = %d, want %d", c.f, c.w, c.h, got, c.bytes)
-		}
-		if got := c.f.RowBytes(c.w); got != c.row {
-			t.Errorf("%s.RowBytes(%d) = %d, want %d", c.f, c.w, got, c.row)
-		}
-		if c.f.BlockBytes() != c.block || !c.f.Compressed() {
-			t.Errorf("%s: block %d bytes, compressed %v", c.f, c.f.BlockBytes(), c.f.Compressed())
-		}
-	}
 }
 
 func TestMaterialFeatures(t *testing.T) {
@@ -319,41 +293,6 @@ func TestGFXConversions(t *testing.T) {
 			t.Errorf("vertex %d starts with %v", v, d.Vertices[v*gfx.MeshFullVertexFloats])
 		}
 	}
-	// UV1 and colour pass through; a missing one gets its default.
-	for _, c := range []struct {
-		extra    assets.VertexLayout
-		uv1, col []float32 // of vertex 1
-	}{
-		{assets.AttrUV1 | assets.AttrColor, []float32{112, 113}, []float32{114, 115, 116, 117}},
-		{assets.AttrUV1, []float32{112, 113}, []float32{1, 1, 1, 1}},
-		{assets.AttrColor, []float32{106, 107}, []float32{112, 113, 114, 115}},
-	} {
-		wide := *m
-		wide.Layout = assets.StandardLayout | c.extra
-		stride := int(wide.Layout.Stride() / 4)
-		wide.Vertices = nil
-		for v := range 3 {
-			for k := range stride {
-				wide.Vertices = binary.LittleEndian.AppendUint32(wide.Vertices, math.Float32bits(float32(100*v+k)))
-			}
-		}
-		if err := wide.Validate(assets.DefaultLimits()); err != nil {
-			t.Fatal(err)
-		}
-		wd, err := wide.MeshData()
-		if err != nil || wd.Format != gfx.MeshPosNormalUVTangentUV1Color || len(wd.Vertices) != 3*gfx.MeshExtraVertexFloats {
-			t.Fatalf("layout %b: %v %+v", wide.Layout, err, wd)
-		}
-		v1 := wd.Vertices[gfx.MeshExtraVertexFloats:][:gfx.MeshExtraVertexFloats]
-		for k := range gfx.MeshFullVertexFloats {
-			if v1[k] != float32(100+k) {
-				t.Errorf("layout %b: standard float %d is %v", wide.Layout, k, v1[k])
-			}
-		}
-		if !reflect.DeepEqual(v1[12:14], c.uv1) || !reflect.DeepEqual(v1[14:], c.col) {
-			t.Errorf("layout %b: UV1 %v colour %v", wide.Layout, v1[12:14], v1[14:])
-		}
-	}
 	odd := *m
 	odd.Layout = assets.AttrPosition | assets.AttrColor
 	if _, err := odd.MeshData(); !errors.Is(err, assets.ErrUnsupported) {
@@ -364,27 +303,11 @@ func TestGFXConversions(t *testing.T) {
 	if td := tx.TextureData(); td.Format != gfx.FormatBC7RGBAUnormSRGB || td.Width != 8 || len(td.Mips) != 4 {
 		t.Errorf("texture data %+v", td)
 	}
-	families := 0
-	for f := assets.TexRGBA8; f.Valid(); f++ {
+	for f := assets.TexRGBA8; f <= assets.TexBC7SRGB; f++ {
 		g := f.GFX()
-		if g == gfx.FormatUndefined || g.IsSRGB() != f.SRGB() || g.IsCompressed() != f.Compressed() ||
-			g.BlockSize() != f.BlockSize() || g.BlockBytes() != f.BlockBytes() ||
-			g.IsBC() != f.BC() || g.IsETC2() != f.ETC2() || g.IsASTC() != f.ASTC() || f.Uncompressed().GFX() != g.Decompressed() {
+		if g == gfx.FormatUndefined || g.IsSRGB() != f.SRGB() || g.IsCompressed() != f.Compressed() {
 			t.Errorf("%s maps to %s", f, g)
 		}
-		if strings.HasPrefix(f.String(), "TextureFormat(") {
-			t.Errorf("format %d has no name", f)
-		}
-		if f.BC() {
-			families |= 1
-		} else if f.ETC2() {
-			families |= 2
-		} else if f.ASTC() {
-			families |= 4
-		}
-	}
-	if families != 7 {
-		t.Errorf("format families %b, want all three", families)
 	}
 
 	mat := testMaterial()
@@ -393,12 +316,6 @@ func TestGFXConversions(t *testing.T) {
 	if md.Shader != "" || md.Features != nil || md.Alpha != gfx.AlphaMask || md.Textures.BaseColor != 7 || md.Textures.Normal != 9 || md.Textures.Emissive != 0 ||
 		md.Params.Metallic != 1 || md.Params.BaseColor != [4]float32{1, 1, 1, 1} {
 		t.Errorf("material desc %+v", md)
-	}
-	// texCoord 1 (the normal map's) selects the second UV set per texture;
-	// unbound slots stay out of the set.
-	mat.Textures[assets.SlotEmissive].TexCoord = 1
-	if md.Textures.UV1 != gfx.TexNormal {
-		t.Errorf("UV1 textures %b", md.Textures.UV1)
 	}
 }
 

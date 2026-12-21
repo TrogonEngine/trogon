@@ -35,27 +35,7 @@ type MaterialParams struct {
 	AlphaCutoff float32    // AlphaMask only; 0 means 0.5
 	Scatter     mgl32.Vec3 // per-channel wrapped diffuse light strength in [0,1]
 	Clearcoat   float32    // dielectric top layer strength in [0,1]
-	GlassIOR    float32    // AlphaBlend only: 0 disables, [1, 3] refracts light
-	Thickness   float32    // slab thickness in metres, positive values enable scene refraction on glass
-	Absorption  mgl32.Vec3 // RGB absorption coefficients per metre
-	Wetness     float32    // water film coverage in [0,1]
-	Anisotropy  float32    // signed tangent stretch in [-1,1]
-	Sheen       float32    // cloth sheen strength in [0,1]
-	Subsurface  mgl32.Vec3 // RGB scattering distances in metres
-}
-
-// ValidSurface checks the optical and layered parameters for both baked and runtime materials.
-func (p MaterialParams) ValidSurface() bool {
-	if !(p.Thickness >= 0 && p.Thickness <= 1e6 && p.Wetness >= 0 && p.Wetness <= 1 &&
-		p.Anisotropy >= -1 && p.Anisotropy <= 1 && p.Sheen >= 0 && p.Sheen <= 1) {
-		return false
-	}
-	for i, a := range p.Absorption {
-		if !(a >= 0 && a <= 1e6 && p.Subsurface[i] >= 0 && p.Subsurface[i] <= 1e6) {
-			return false
-		}
-	}
-	return true
+	GlassIOR    float32    // AlphaBlend only: 0 disables, [1, 3] refracts the environment probe
 }
 
 // MaterialTextures are a material's textures, by the handle
@@ -68,23 +48,7 @@ type MaterialTextures struct {
 	Normal            TextureID // linear
 	Occlusion         TextureID // linear
 	Emissive          TextureID // sRGB
-	// UV1 are the textures that sample the mesh's second UV set (glTF
-	// texCoord 1); the others sample the first. A mesh without a second
-	// set samples the first for all of them.
-	UV1 TextureSet
 }
-
-// TextureSet is a set of a material's textures.
-type TextureSet uint8
-
-// The textures of [MaterialTextures], as members of a [TextureSet].
-const (
-	TexBaseColor TextureSet = 1 << iota
-	TexMetallicRoughness
-	TexNormal
-	TexOcclusion
-	TexEmissive
-)
 
 // WindBend gives the maximum displacements in metres. Sway moves the
 // whole mesh, Bend increases along local Y from 0 to 1, and Flutter
@@ -121,8 +85,8 @@ type MaterialDesc struct {
 // TextureData is a texture to upload: a 2D image with its mip chain, as
 // the bake step produced it. Mips[0] is the full-size level; each level is
 // rows of whole blocks with no padding ([LevelBytes]). Block-compressed
-// formats need their feature on the device ([TextureFormat.Feature]);
-// without it the renderer decodes them to RGBA8 at upload.
+// formats need [FeatureTextureCompressionBC] on the device; without it the
+// renderer decodes them to RGBA8 at upload.
 type TextureData struct {
 	// OmittedMips counts high-resolution levels skipped before reading the archive.
 	OmittedMips   uint32

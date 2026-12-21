@@ -161,14 +161,14 @@
       "package": "github.com/trogonengine/core/contracts/gfx",
       "go_type": "SceneLight",
       "version": 1,
-      "fingerprint": "f7b57d6e1cae4be9",
+      "fingerprint": "e1e0db3fa5ca821e",
       "fields": [
         {
           "id": 1,
           "name": "type",
           "kind": "uint",
           "class": "authored",
-          "enum": "point|spot|rect|disc"
+          "enum": "point|spot"
         },
         {
           "id": 2,
@@ -205,42 +205,6 @@
           "id": 7,
           "name": "shadows",
           "kind": "bool",
-          "class": "authored"
-        },
-        {
-          "id": 8,
-          "name": "width",
-          "kind": "float32",
-          "class": "authored"
-        },
-        {
-          "id": 9,
-          "name": "height",
-          "kind": "float32",
-          "class": "authored"
-        },
-        {
-          "id": 10,
-          "name": "two_sided",
-          "kind": "bool",
-          "class": "authored"
-        },
-        {
-          "id": 11,
-          "name": "profile",
-          "kind": "vec4",
-          "class": "authored"
-        },
-        {
-          "id": 12,
-          "name": "pattern",
-          "kind": "uint",
-          "class": "authored"
-        },
-        {
-          "id": 13,
-          "name": "volumetric",
-          "kind": "float32",
           "class": "authored"
         }
       ]
@@ -322,7 +286,7 @@
           "name": "shape",
           "kind": "uint",
           "class": "authored",
-          "enum": "box|sphere|capsule|mesh"
+          "enum": "box|sphere|capsule|mesh|hull|compound"
         },
         {
           "id": 2,

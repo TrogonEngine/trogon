@@ -72,8 +72,7 @@
 //	      position f32x3 @location(0), normal f32x3 @1, uv0 f32x2 @2,
 //	      tangent f32x4 @3 (w = bitangent sign), uv1 f32x2 @4,
 //	      colour f32x4 @5. [StandardLayout] (48 bytes) is
-//	      gfx.MeshPosNormalUVTangent exactly, and with uv1 and colour
-//	      (72 bytes) gfx.MeshPosNormalUVTangentUV1Color.
+//	      gfx.MeshPosNormalUVTangent exactly.
 //	IDX0  indices; triangles are counter-clockwise front faces
 //	MRPH  only with morph targets: u32 count, then per target: name, f32
 //	      default weight, f32 position, normal and tangent scale, u32 moving
@@ -86,20 +85,15 @@
 // # Texture (kind 1, format 1)
 //
 //	TEXH  u8 TextureFormat (1 RGBA8, 2 RGBA8 sRGB, 3 BC1, 4 BC1 sRGB,
-//	      5 BC4, 6 BC5, 7 BC7, 8 BC7 sRGB, 9 ETC2 RGB8, 10 ETC2 RGB8
-//	      sRGB, 11 ETC2 RGBA8, 12 ETC2 RGBA8 sRGB, 13 EAC R11, 14 EAC
-//	      RG11, 15 ASTC 4x4, 16 ASTC 4x4 sRGB, 17 ASTC 6x6, 18 ASTC 6x6
-//	      sRGB, 19 ASTC 8x8, 20 ASTC 8x8 sRGB), u8 flags (bit 0: BC5 or
-//	      EAC RG11 normal map, Z reconstructed), u8 mip count, u8 0,
-//	      u32 width, u32 height, name
-//	MIPS  one chunk per mip level, largest first: rows of whole blocks
-//	      ([TextureFormat.BlockSize] texels square) or RGBA8 texels, with
-//	      no padding
+//	      5 BC4, 6 BC5, 7 BC7, 8 BC7 sRGB), u8 flags (bit 0: BC5 normal
+//	      map, Z reconstructed), u8 mip count, u8 0, u32 width,
+//	      u32 height, name
+//	MIPS  one chunk per mip level, largest first: rows of whole 4x4
+//	      blocks (or RGBA8 texels) with no padding
 //
 // Block compression follows decision 0003 option A (BC1/4/5/7), the
-// record's recommendation while it is open, for desktop targets, and
-// ETC2, EAC and ASTC for mobile ones; [TextureFormat.Uncompressed] names
-// the RGBA8 fallback a device without the format's sampling decodes to.
+// record's recommendation while it is open; [TextureFormat.Uncompressed]
+// names the RGBA8 fallback a device without BC sampling decodes to.
 //
 // # Material (kind 3, format 1)
 //
