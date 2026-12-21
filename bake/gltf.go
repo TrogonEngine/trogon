@@ -62,8 +62,16 @@ func (GLTFImporter) Version() int { return 6 }
 // Extensions implements [Importer].
 func (GLTFImporter) Extensions() []string { return []string{".glb", ".gltf"} }
 
-// gltfSupportedRequired are the extensions a file may require.
-const gltfSupportedRequired = "KHR_materials_emissive_strength"
+// gltfSupported are the extensions the importer reads, so a file may
+// require them.
+var gltfSupported = []string{
+	"KHR_materials_clearcoat",
+	"KHR_materials_emissive_strength",
+	"KHR_materials_ior",
+	"KHR_materials_transmission",
+	"KHR_mesh_quantization",
+	"KHR_texture_transform",
+}
 
 // Import implements [Importer].
 func (GLTFImporter) Import(ctx context.Context, in *ImportContext) error {
@@ -158,6 +166,8 @@ type gltfImport struct {
 	vertices   int  // vertices read so far, in all primitives
 	indices    int  // indices read so far
 	warned     map[string]bool
+	// uvByMaterial caches materialUV.
+	uvByMaterial map[int][2]uvTransform
 	// The part of each mesh's, material's and image's sub-asset name after
 	// the kind; see ids.
 	meshID, materialID, imageID []string
@@ -219,12 +229,12 @@ func corrupt(format string, args ...any) error {
 func (im *gltfImport) check() error {
 	d := im.doc
 	for _, e := range d.ExtensionsRequired {
-		if e != gltfSupportedRequired {
+		if !slices.Contains(gltfSupported, e) {
 			return requiredExtension(e)
 		}
 	}
 	for _, e := range d.ExtensionsUsed {
-		if e != gltfSupportedRequired && !slices.Contains(d.ExtensionsRequired, e) {
+		if !slices.Contains(gltfSupported, e) && !slices.Contains(d.ExtensionsRequired, e) {
 			im.report(OptionalExtension, e, "Provide a glTF core fallback or remove the optional extension.", "extension %s is not supported; ignored", e)
 		}
 	}
@@ -390,6 +400,7 @@ func (im *gltfImport) run() error {
 	im.radii = make(map[assets.GUID]float64)
 	im.morphs = make(map[int]morphInfo)
 	im.reach = make(map[assets.GUID][]float64)
+	im.uvByMaterial = make(map[int][2]uvTransform)
 	meshes := make([]assets.GUID, len(im.doc.Meshes))
 	for i, m := range im.doc.Meshes {
 		if err := im.ctx.Err(); err != nil {
@@ -448,8 +459,9 @@ func (im *gltfImport) materialGUID(p *gltf.Primitive) assets.GUID {
 type vertex struct {
 	influence assets.Influence
 	p, n      [3]float32
-	uv        [2]float32
+	uv, uv1   [2]float32
 	t         [4]float32
+	color     [4]float32 // linear RGBA; white where the file has none
 }
 
 // mesh bakes glTF mesh i: one vertex and index buffer, a submesh per
@@ -462,6 +474,17 @@ func (im *gltfImport) mesh(i int, m *gltf.Mesh) (*assets.Mesh, error) {
 		out   = &assets.Mesh{Name: name, Layout: assets.StandardLayout}
 	)
 	var parts []part
+	for _, p := range m.Primitives {
+		if p.Mode != gltf.PrimitiveTriangles && p.Mode != gltf.PrimitiveTriangleStrip && p.Mode != gltf.PrimitiveTriangleFan {
+			continue // not baked
+		}
+		if _, ok := p.Attributes[gltf.TEXCOORD_1]; ok {
+			out.Layout |= assets.AttrUV1
+		}
+		if _, ok := p.Attributes[gltf.COLOR_0]; ok {
+			out.Layout |= assets.AttrColor
+		}
+	}
 	for j, p := range m.Primitives {
 		pv, pi, source, err := im.primitive(name, j, p)
 		if err != nil {
@@ -502,7 +525,7 @@ func (im *gltfImport) mesh(i int, m *gltf.Mesh) (*assets.Mesh, error) {
 	}
 	out.VertexCount = uint32(len(verts))
 	out.Bounds = bounds(verts)
-	out.Vertices = make([]byte, 0, len(verts)*int(assets.StandardLayout.Stride()))
+	out.Vertices = make([]byte, 0, len(verts)*int(out.Layout.Stride()))
 	le := binary.LittleEndian
 	put := func(fs ...float32) {
 		for _, f := range fs {
@@ -511,6 +534,12 @@ func (im *gltfImport) mesh(i int, m *gltf.Mesh) (*assets.Mesh, error) {
 	}
 	for _, v := range verts {
 		put(v.p[0], v.p[1], v.p[2], v.n[0], v.n[1], v.n[2], v.uv[0], v.uv[1], v.t[0], v.t[1], v.t[2], v.t[3])
+		if out.Layout.Has(assets.AttrUV1) {
+			put(v.uv1[0], v.uv1[1])
+		}
+		if out.Layout.Has(assets.AttrColor) {
+			put(v.color[0], v.color[1], v.color[2], v.color[3])
+		}
 	}
 	out.IndexFormat = assets.Index32
 	if len(verts) <= math.MaxUint16 {
@@ -573,9 +602,9 @@ func (im *gltfImport) primitive(mesh string, j int, p *gltf.Primitive) ([]vertex
 	if im.vertices += acr.Count; im.vertices > im.lim.MaxVertices {
 		return nil, nil, nil, fmt.Errorf("%w: the file has over %d vertices", assets.ErrLimit, im.lim.MaxVertices)
 	}
-	pos, err := modeler.ReadPosition(im.doc, acr, nil)
+	pos, err := im.vec3s(acr, "POSITION", modeler.ReadPosition)
 	if err != nil {
-		return nil, nil, nil, corrupt("POSITION: %v", err)
+		return nil, nil, nil, err
 	}
 	n := len(pos)
 	verts := make([]vertex, n)
@@ -585,6 +614,7 @@ func (im *gltfImport) primitive(mesh string, j int, p *gltf.Primitive) ([]vertex
 			return nil, nil, nil, corrupt("POSITION %d is not finite", i)
 		}
 		verts[i].p = [3]float32{float32(mul(float64(q[0]), sc)), float32(mul(float64(q[1]), sc)), float32(mul(float64(q[2]), sc))}
+		verts[i].color = [4]float32{1, 1, 1, 1}
 	}
 
 	var idx []uint32
@@ -622,22 +652,45 @@ func (im *gltfImport) primitive(mesh string, j int, p *gltf.Primitive) ([]vertex
 		return nil, nil, nil, fmt.Errorf("%w: %d indices (limit %d)", assets.ErrLimit, len(idx), im.lim.MaxIndices)
 	}
 
+	xf := [2]uvTransform{identityUV, identityUV}
+	if p.Material != nil {
+		xf = im.materialUV(*p.Material)
+	}
 	if a, ok := p.Attributes[gltf.TEXCOORD_0]; ok {
 		uvs, err := im.read2(a, n, "TEXCOORD_0")
 		if err != nil {
 			return nil, nil, nil, err
 		}
 		for i, uv := range uvs {
+			if xf[0] != identityUV {
+				uv = xf[0].apply(uv)
+			}
 			verts[i].uv = uv
 		}
 	}
-	if err := im.weights(p, verts); err != nil {
-		return nil, nil, nil, err
-	}
-	for _, a := range []string{gltf.TEXCOORD_1, gltf.COLOR_0} {
-		if _, ok := p.Attributes[a]; ok {
-			im.warn(fmt.Sprintf("mesh %q", mesh), "mesh %q: %s not baked", mesh, a)
+	if a, ok := p.Attributes[gltf.TEXCOORD_1]; ok {
+		uvs, err := im.read2(a, n, "TEXCOORD_1")
+		if err != nil {
+			return nil, nil, nil, err
 		}
+		for i, uv := range uvs {
+			if xf[1] != identityUV {
+				uv = xf[1].apply(uv)
+			}
+			verts[i].uv1 = uv
+		}
+	}
+	if a, ok := p.Attributes[gltf.COLOR_0]; ok {
+		cs, err := im.color(a, n)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		for i, c := range cs {
+			verts[i].color = c
+		}
+	}
+	if err := im.weights(mesh, j, p, verts); err != nil {
+		return nil, nil, nil, err
 	}
 
 	var source []uint32
@@ -647,9 +700,12 @@ func (im *gltfImport) primitive(mesh string, j int, p *gltf.Primitive) ([]vertex
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		ns, err := modeler.ReadNormal(im.doc, a, nil)
-		if err != nil || len(ns) != n {
-			return nil, nil, nil, corrupt("NORMAL: %d of %d vertices: %v", len(ns), n, err)
+		ns, err := im.vec3s(a, "NORMAL", modeler.ReadNormal)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if len(ns) != n {
+			return nil, nil, nil, corrupt("NORMAL: %d of %d vertices", len(ns), n)
 		}
 		for i, v := range ns {
 			u, ok := v64(v).normalize()
@@ -674,7 +730,12 @@ func (im *gltfImport) primitive(mesh string, j int, p *gltf.Primitive) ([]vertex
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		ts, err := modeler.ReadTangent(im.doc, a, nil)
+		var ts [][4]float32
+		if a.ComponentType == gltf.ComponentFloat {
+			ts, err = modeler.ReadTangent(im.doc, a, nil)
+		} else {
+			ts, err = im.dequantize(a, 4, "TANGENT")
+		}
 		if err != nil || len(ts) != n {
 			return nil, nil, nil, corrupt("TANGENT: %d of %d vertices: %v", len(ts), n, err)
 		}
@@ -698,7 +759,18 @@ func (im *gltfImport) read2(a, n int, what string) ([][2]float32, error) {
 	if err != nil {
 		return nil, err
 	}
-	v, err := modeler.ReadTextureCoord(im.doc, acr, nil)
+	var v [][2]float32
+	switch {
+	case acr.ComponentType == gltf.ComponentFloat || acr.Normalized && (acr.ComponentType == gltf.ComponentUbyte || acr.ComponentType == gltf.ComponentUshort):
+		v, err = modeler.ReadTextureCoord(im.doc, acr, nil)
+	default: // KHR_mesh_quantization
+		var q [][4]float32
+		q, err = im.dequantize(acr, 2, what)
+		v = make([][2]float32, len(q))
+		for i, x := range q {
+			v[i] = [2]float32{x[0], x[1]}
+		}
+	}
 	if err != nil || len(v) != n {
 		return nil, corrupt("%s: %d of %d vertices: %v", what, len(v), n, err)
 	}
@@ -821,13 +893,13 @@ func (im *gltfImport) material(m *gltf.Material) (*assets.Material, error) {
 	}
 	if t := m.NormalTexture; t != nil && t.Index != nil {
 		out.NormalScale = float32(t.ScaleOrDefault())
-		if err := im.bind(&out, assets.SlotNormal, &gltf.TextureInfo{Index: *t.Index, TexCoord: t.TexCoord}, texNormal); err != nil {
+		if err := im.bind(&out, assets.SlotNormal, &gltf.TextureInfo{Index: *t.Index, TexCoord: t.TexCoord, Extensions: t.Extensions}, texNormal); err != nil {
 			return nil, err
 		}
 	}
 	if t := m.OcclusionTexture; t != nil && t.Index != nil {
 		out.OcclusionStrength = float32(t.StrengthOrDefault())
-		if err := im.bind(&out, assets.SlotOcclusion, &gltf.TextureInfo{Index: *t.Index, TexCoord: t.TexCoord}, texLinear); err != nil {
+		if err := im.bind(&out, assets.SlotOcclusion, &gltf.TextureInfo{Index: *t.Index, TexCoord: t.TexCoord, Extensions: t.Extensions}, texLinear); err != nil {
 			return nil, err
 		}
 	}
@@ -848,11 +920,6 @@ func (im *gltfImport) material(m *gltf.Material) (*assets.Material, error) {
 	if err := im.bind(&out, assets.SlotEmissive, m.EmissiveTexture, texSRGB); err != nil {
 		return nil, err
 	}
-	for _, name := range slices.Sorted(maps.Keys(m.Extensions)) {
-		if name != "KHR_materials_emissive_strength" {
-			im.report(MaterialExtension, fmt.Sprintf("material %q", m.Name), "Bake the effect into core material channels.", "material %q: extension %s ignored", m.Name, name)
-		}
-	}
 	switch m.AlphaMode {
 	case gltf.AlphaMask:
 		out.AlphaMode = assets.AlphaMask
@@ -860,6 +927,7 @@ func (im *gltfImport) material(m *gltf.Material) (*assets.Material, error) {
 		out.AlphaMode = assets.AlphaBlend
 	}
 	out.AlphaCutoff = float32(m.AlphaCutoffOrDefault())
+	im.materialExtensions(m, &out)
 	out.DoubleSided = m.DoubleSided
 	out.Features = out.DerivedFeatures()
 	return &out, out.Validate()
@@ -873,8 +941,8 @@ func (im *gltfImport) bind(m *assets.Material, slot assets.TextureSlot, ti *gltf
 	if ti.Index < 0 || ti.Index >= len(im.doc.Textures) {
 		return corrupt("%s uses texture %d of %d", slot, ti.Index, len(im.doc.Textures))
 	}
-	if len(ti.Extensions) > 0 {
-		for _, name := range slices.Sorted(maps.Keys(ti.Extensions)) {
+	for _, name := range slices.Sorted(maps.Keys(ti.Extensions)) {
+		if name != "KHR_texture_transform" { // baked into the UVs: materialUV
 			im.report(MaterialExtension, fmt.Sprintf("material %q %s", m.Name, slot), "Bake the transform into the texture or UV coordinates.", "material %q %s: extension %s ignored", m.Name, slot, name)
 		}
 	}
@@ -883,15 +951,20 @@ func (im *gltfImport) bind(m *assets.Material, slot assets.TextureSlot, ti *gltf
 		im.warn(fmt.Sprintf("material %q %s", m.Name, slot), "material %q %s: texture %d has no image it can use; left unbound", m.Name, slot, ti.Index)
 		return nil
 	}
-	if ti.TexCoord != 0 {
-		im.warn(fmt.Sprintf("material %q %s", m.Name, slot), "material %q %s: uses TEXCOORD_%d; baked meshes carry TEXCOORD_0 only, so it samples with that", m.Name, slot, ti.TexCoord)
+	set := ti.TexCoord
+	if _, over, _ := textureTransform(ti.Extensions); over >= 0 {
+		set = over
+	}
+	if set < 0 || set > 1 {
+		im.warn(fmt.Sprintf("material %q %s", m.Name, slot), "material %q %s: uses TEXCOORD_%d; baked meshes carry TEXCOORD_0 and TEXCOORD_1 only, so it samples with TEXCOORD_0", m.Name, slot, set)
+		set = 0
 	}
 	k := texKey{image: *tex.Source, class: class}
 	if !im.texSeen[k] {
 		im.texSeen[k] = true
 		im.textures = append(im.textures, k)
 	}
-	ref := assets.TextureRef{Texture: im.in.GUIDOf(assets.KindTexture, im.imageName(k))}
+	ref := assets.TextureRef{Texture: im.in.GUIDOf(assets.KindTexture, im.imageName(k)), TexCoord: uint8(set)}
 	if tex.Sampler != nil {
 		ref.Sampler = gltfSampler(im.doc.Samplers[*tex.Sampler])
 	}

@@ -125,10 +125,47 @@
 // The importer supports triangles, the standard attributes,
 // metallic-roughness materials, skins, morph targets,
 // animations and the default scene's node tree. It converts strips and fans
-// to lists and warns when dropping cameras, TEXCOORD_1, COLOR_0, other
-// scenes and unsupported optional extensions. Buffers and images may be
-// embedded or read from the asset root. Remote URIs and unsupported
-// required extensions fail. TestGLTFSupportMatrix covers these cases.
+// to lists. Buffers and images may be embedded or read from the asset root.
+//
+// Meshes bake [assets.StandardLayout], plus [assets.AttrUV1] for
+// TEXCOORD_1 and [assets.AttrColor] for COLOR_0 (RGB or RGBA, float or
+// normalised; white on primitives without it) when a primitive has them. A
+// texture binding keeps its UV set, 0 or 1, in [assets.TextureRef]. The
+// renderer draws UV set 0 only and no vertex colours yet:
+// [assets.Mesh.MeshData] leaves them out.
+//
+// A vertex keeps four skin influences. JOINTS_1, WEIGHTS_1 and further sets
+// are read; per vertex the weights of each joint are summed, the four
+// largest kept and renormalised to sum to one, and a warning counts the
+// vertices that lost a non-zero influence.
+//
+// Extensions read, which a file may also require:
+//
+//	KHR_mesh_quantization            integer and normalised positions,
+//	                                 normals, tangents, UVs and morph
+//	                                 target deltas, decoded to floats
+//	KHR_texture_transform            baked into the primitive's UVs, as the
+//	                                 material format has no UV transform;
+//	                                 within a UV set the first bound slot
+//	                                 (base colour, metallic-roughness,
+//	                                 normal, occlusion, emissive) decides,
+//	                                 and slots that differ warn. Its
+//	                                 texCoord picks the UV set
+//	KHR_materials_emissive_strength  multiplies Emissive
+//	KHR_materials_clearcoat          clearcoatFactor -> Clearcoat; roughness
+//	                                 and textures dropped with a warning
+//	KHR_materials_transmission       -> GlassIOR from KHR_materials_ior (1.5
+//	KHR_materials_ior                without it), and alpha mode blend;
+//	                                 partial transmission bakes as full,
+//	                                 with a warning
+//
+// Required KHR_draco_mesh_compression, EXT_meshopt_compression and
+// KHR_texture_basisu fail with an error naming the extension: there is no
+// decoder for them. The importer warns when dropping cameras and
+// KHR_lights_punctual lights (the model format has neither), other scenes,
+// other KHR_materials_* extensions and unsupported optional extensions.
+// Remote URIs and unsupported required extensions fail.
+// TestGLTFSupportMatrix covers these cases.
 //
 // Single-submesh meshes with at least [LODMinTriangles] triangles get
 // meshlets and a level-of-detail chain. Set [GLTFSettings.NoLOD] to

@@ -372,7 +372,7 @@ func TestImportRejectsMorphs(t *testing.T) {
 			p := at(d, "meshes", 0)["primitives"].([]any)[1].(map[string]any)
 			p["targets"] = p["targets"].([]any)[:1]
 		}},
-		{`primitive 0 morph target 0 "lift": assets: corrupt baked data: POSITION: want 3 float VEC3 deltas`, assets.ErrCorrupt, target(0, 0, "POSITION", vec3(1, 2, 3))},
+		{`primitive 0 morph target 0 "lift": assets: corrupt baked data: POSITION: want 3 VEC3 deltas`, assets.ErrCorrupt, target(0, 0, "POSITION", vec3(1, 2, 3))},
 		{`"lean": assets: corrupt baked data: NORMAL: want 3`, assets.ErrCorrupt, target(0, 1, "NORMAL", scalars(1, 2, 3))},
 		{`TANGENT of vertex 2 is [NaN 0 0]`, assets.ErrCorrupt, target(0, 1, "TANGENT", vec3(0, 0, 0, 0, 0, 0, nan, 0, 0))},
 		{`POSITION of vertex 1 is [0 NaN 0]`, assets.ErrCorrupt, target(1, 0, "POSITION", vec3(0, 0, 0, 0, nan, 0, 0, 0, 0))},
