@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.1.0-alpha.11 - 2026-12-21
+## v0.1.0 - 2026-12-21
 
 ### Added
 
@@ -10,7 +10,7 @@
 
 - Import, preview, duplicate and delete assets in Studio ([#58](https://github.com/TrogonEngine/editor/pull/58))
 
-[Full comparison](https://github.com/TrogonEngine/editor/compare/v0.1.0-alpha.10...v0.1.0-alpha.11)
+[Full comparison](https://github.com/TrogonEngine/editor/compare/v0.1.0-alpha.10...v0.1.0)
 
 ## v0.1.0-alpha.10 - 2026-12-21
 
