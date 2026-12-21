@@ -127,7 +127,7 @@ func (e *studio) assetJob(review, commit bool) {
 			}
 			res.moved = to
 			if lib.baker != nil {
-				lib.tell(ctx, "Moved "+to, nil)
+				lib.tell(ctx, "Moved "+to, nil, nil) // a move can take a folder
 			}
 		}
 		res.index, res.err = browser.Inspect(ctx, root)

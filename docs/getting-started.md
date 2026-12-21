@@ -184,7 +184,7 @@ Use the buttons at the top right to minimize, maximize, restore or close Studio.
 
 ### Recover
 
-Reopen the same project and scene list to restore the active scene, selections and journaled edits. Choosing a different scene list with `-scene` normally takes precedence. To request the saved session even with automatic restore off, run this command with the original project path.
+Reopen the same project and scene list to restore the active scene, selections and journaled edits. Studio writes the journals and the session in the background, about every 100 ms, so a crash can lose the last fraction of a second of edits and the latest selection change. If the disk refuses a write, Studio keeps the edits in memory, retries every second and says so in the status bar. Saving, closing and restarting for an update wait for every write. Choosing a different scene list with `-scene` normally takes precedence. To request the saved session even with automatic restore off, run this command with the original project path.
 
 ```sh
 editor -project /path/to/project -recover

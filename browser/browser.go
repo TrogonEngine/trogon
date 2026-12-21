@@ -10,8 +10,8 @@ import (
 	"io/fs"
 	"os"
 	"path"
-	"slices"
 	"strings"
+	"sync"
 
 	"github.com/trogonengine/assets/bake"
 	"github.com/trogonengine/assets/bake/vfs"
@@ -24,13 +24,22 @@ type Item struct {
 	Importer string
 }
 
-func importer(name string) bake.Importer {
+// importers maps a lower-case extension to the first default importer
+// that claims it. Importers are stateless values, built once.
+var importers = sync.OnceValue(func() map[string]bake.Importer {
+	m := map[string]bake.Importer{}
 	for _, imp := range bake.DefaultImporters() {
-		if slices.Contains(imp.Extensions(), strings.ToLower(path.Ext(name))) {
-			return imp
+		for _, ext := range imp.Extensions() {
+			if _, ok := m[ext]; !ok {
+				m[ext] = imp
+			}
 		}
 	}
-	return nil
+	return m
+})
+
+func importer(name string) bake.Importer {
+	return importers()[strings.ToLower(path.Ext(name))]
 }
 
 func valid(name string) bool {
@@ -92,24 +101,73 @@ func ListContext(ctx context.Context, root *os.Root) ([]Item, error) {
 		if !d.Type().IsRegular() || !valid(name) {
 			return nil
 		}
-		m, err := meta(root, name)
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil
+		it, ok, err := tracked(root, name)
+		if !ok || err != nil {
+			return err
 		}
-		if err != nil {
-			return fmt.Errorf("%s: %w", name, err)
-		}
-		if other, ok := seen[m.GUID]; ok {
+		if other, ok := seen[it.ID]; ok {
 			return fmt.Errorf("duplicate GUID in %s and %s", name, other)
 		}
-		seen[m.GUID] = name
-		if imp := importer(name); imp != nil && m.Importer == "" {
-			m.Importer = imp.Name()
-		}
-		out = append(out, Item{name, m.GUID, m.Importer})
+		seen[it.ID] = name
+		out = append(out, it)
 		return nil
 	})
 	return out, err
+}
+
+// tracked reads the item of the regular file name from its sidecar. It
+// reports false for a file without one.
+func tracked(root *os.Root, name string) (Item, bool, error) {
+	m, err := meta(root, name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Item{}, false, nil
+	}
+	if err != nil {
+		return Item{}, false, fmt.Errorf("%s: %w", name, err)
+	}
+	if imp := importer(name); imp != nil && m.Importer == "" {
+		m.Importer = imp.Name()
+	}
+	return Item{name, m.GUID, m.Importer}, true, nil
+}
+
+// Find returns the item ListContext lists for name without walking the
+// tree: false for a name that is not a tracked regular file. It does not
+// look for another file with the same GUID.
+func Find(root *os.Root, name string) (Item, bool, error) {
+	if !valid(name) {
+		return Item{}, false, nil
+	}
+	info, err := root.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Item{}, false, nil
+	}
+	if err != nil {
+		return Item{}, false, err
+	}
+	if !info.Mode().IsRegular() {
+		return Item{}, false, nil
+	}
+	return tracked(root, name)
+}
+
+// WalkOrder compares two slash-separated paths in the order ListContext
+// lists them: directory by directory, each sorted by name.
+func WalkOrder(a, b string) int {
+	for {
+		ah, at, amore := strings.Cut(a, "/")
+		bh, bt, bmore := strings.Cut(b, "/")
+		if c := strings.Compare(ah, bh); c != 0 || !amore || !bmore {
+			if c == 0 && amore != bmore {
+				if amore {
+					return 1
+				}
+				return -1
+			}
+			return c
+		}
+		a, b = at, bt
+	}
 }
 
 func decode(ctx context.Context, root *os.Root, imp bake.Importer, name string, m *bake.Meta, data []byte) (outputs []bake.Output, err error) {

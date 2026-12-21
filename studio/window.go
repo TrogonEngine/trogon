@@ -50,6 +50,7 @@ func (e *studio) finishClose() bool {
 	if atomic.SwapUint32(&e.requested, 0) == 0 || e.closing != nil || e.quitApproved {
 		return e.quitApproved
 	}
+	e.waitSave()
 	if e.drag != nil {
 		e.drag = nil
 		e.refresh(e.current().id)
@@ -119,6 +120,7 @@ func (e *studio) confirmClose(discard bool) {
 }
 
 func (e *studio) discardOnClose() error {
+	e.waitSave()
 	docs := e.docs()
 	if s := e.design.s; s != nil {
 		if err := s.Record(); err != nil {

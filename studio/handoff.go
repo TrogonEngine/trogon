@@ -28,6 +28,7 @@ type Resume struct {
 type PrepareRestart func(version string, state Resume) error
 
 func (e *studio) snapshot() (Resume, error) {
+	e.waitSave()
 	for _, sc := range e.open {
 		if err := sc.Document.RetryJournal(); err != nil {
 			return Resume{}, err

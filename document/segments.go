@@ -63,15 +63,41 @@ func (m marker) validate() error {
 	return nil
 }
 
+// journalPosition is where the journal stands, taken on the document thread
+// for a save that seals it from another goroutine.
+type journalPosition struct {
+	path           string
+	count, barrier int
+	end            int64
+	segments       []segment
+}
+
+func (j *journal) position() journalPosition {
+	return journalPosition{j.path, j.count, j.barrier, j.end, j.segments}
+}
+
+func (p journalPosition) tail() int64 {
+	if len(p.segments) == 0 {
+		return 0
+	}
+	return p.segments[len(p.segments)-1].End
+}
+
 // Only publish the new table when both the scene and its marker have
 // been committed. Until then the existing file remains the active tail.
 func (j *journal) prepareMarker(base [32]byte, revision uint64) (marker, error) {
-	m := marker{Base: base, Count: j.count, Barrier: j.barrier, Segments: j.segments}
-	start := j.tail()
-	if start == j.end {
+	return j.position().marker(base, revision)
+}
+
+// marker seals the active file at p.end. The records up to there must be
+// on disk, and none after it.
+func (p journalPosition) marker(base [32]byte, revision uint64) (marker, error) {
+	m := marker{Base: base, Count: p.count, Barrier: p.barrier, Segments: p.segments}
+	start := p.tail()
+	if start == p.end {
 		return m, nil
 	}
-	f, err := os.Open(j.path + partSuffix(start))
+	f, err := os.Open(p.path + partSuffix(start))
 	if err != nil {
 		return marker{}, err
 	}
@@ -81,24 +107,29 @@ func (j *journal) prepareMarker(base [32]byte, revision uint64) (marker, error) 
 	if err != nil {
 		return marker{}, err
 	}
-	if n != j.end-start {
+	if n != p.end-start {
 		return marker{}, ErrExternal
 	}
 	// A successor already on disk would be interpreted as unsaved edits.
-	if _, err := os.Lstat(j.path + partSuffix(j.end)); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(p.path + partSuffix(p.end)); !errors.Is(err, os.ErrNotExist) {
 		if err != nil {
 			return marker{}, err
 		}
 		return marker{}, ErrExternal
 	}
-	s := segment{End: j.end, Revision: revision, Count: j.count, Base: base, Digest: [32]byte(h.Sum(nil))}
-	m.Segments = append(slices.Clip(j.segments), s)
+	s := segment{End: p.end, Revision: revision, Count: p.count, Base: base, Digest: [32]byte(h.Sum(nil))}
+	m.Segments = append(slices.Clip(p.segments), s)
 	return m, m.validate()
 }
 
+// rotate installs the segment table of a published marker and releases
+// the records a save in flight held back for the new active file.
 func (j *journal) rotate(m marker) {
 	j.ioMu.Lock()
 	j.segments = m.Segments
+	j.mu.Lock()
+	j.sealed = false
+	j.mu.Unlock()
 	j.ioMu.Unlock()
 }
 

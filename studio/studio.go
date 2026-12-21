@@ -127,6 +127,7 @@ type studio struct {
 	windowState
 	view                  viewport
 	mapLayer              mapLayer
+	machineLayer          machineGPU
 	win                   *window.Plugin
 	root, path            string
 	screenPath            string // of the screen view
@@ -200,7 +201,7 @@ func (e *studio) run(ctx context.Context) error {
 	if e.library, err = openLibrary(e.root, link.Tools(), e.log); err != nil {
 		return err
 	}
-	renderer := scenerender.New(scenerender.Config{World: "viewport", Surface: true, Panel: e.panel, Log: e.log, OnPendingChanged: func() { e.upload = true }})
+	renderer := scenerender.New(scenerender.Config{World: "viewport", Surface: true, Panel: e.panel, OverrideViewport: e.machineViewport, Log: e.log, OnPendingChanged: func() { e.upload = true }})
 	if land, own := landPlugin(e.plugins, e.log); own {
 		e.land, e.plugins = land, append(e.plugins, land)
 	} else {
@@ -265,6 +266,9 @@ func smooth(r *render.Renderer, mode int) error {
 }
 
 func (e *studio) Init(a *core.App) error {
+	if pk, ok := a.Resource[*gfx.Packets](); ok {
+		pk.AddChangeSource(e.machineChanged)
+	}
 	if e.win != nil {
 		var err error
 		if e.gpu, err = newGPU(e.win.Host()); err != nil {
@@ -289,6 +293,18 @@ func (e *studio) Init(a *core.App) error {
 	}
 	if err != nil {
 		return err
+	}
+	// Tests call Init themselves, outside the App's plugin Init, and keep
+	// writing on the UI thread.
+	if e.win != nil {
+		g, err := a.NewTaskGroup("studio.writers", nil)
+		if err != nil {
+			return err
+		}
+		if err := e.startWriters(g); err != nil {
+			return err
+		}
+		e.wakeSave = func() { _ = a.Post(e.pollSave) }
 	}
 	if err := e.openScreen(a); err != nil {
 		if errors.Is(err, document.ErrRecovery) {
@@ -569,13 +585,15 @@ func (e *studio) present(out image.Point) error {
 
 // Shutdown runs once the GPU is idle, before its device closes.
 func (e *studio) Shutdown(*core.App) error {
+	saveErr := e.endSave()
 	playErr := e.design.stopPlay()
+	e.machineLayer.release()
 	e.mapLayer.close()
 	if e.gpu != nil {
 		e.gpu.close()
 		e.gpu = nil
 	}
-	return errors.Join(playErr, e.char.closeSpeech(), e.game.close())
+	return errors.Join(saveErr, playErr, e.char.closeSpeech(), e.game.close())
 }
 
 var (
@@ -918,6 +936,9 @@ func (e *studio) fail(err error) { e.status = err.Error(); e.failed = e.status }
 func (e *studio) remember() {
 	if err := e.checkpoint(); err != nil {
 		e.status = "Session not recorded    /    " + err.Error()
+	}
+	if err := e.journalFailure(); err != nil {
+		e.status = "Edits not recorded, retrying    /    " + err.Error()
 	}
 }
 

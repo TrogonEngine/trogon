@@ -36,6 +36,11 @@ type journal struct {
 	segments []segment
 	preimage []byte
 	requests map[requestKey]requestIndex // app thread only
+	// sealed holds the records from sealEnd on in memory while a save
+	// that seals the active file there is in flight: they belong to the
+	// file that save starts, which exists only once it is accepted.
+	sealed  bool
+	sealEnd int64
 }
 type record struct {
 	// Position binds the checksummed payload to its one-based absolute
@@ -216,10 +221,43 @@ func (j *journal) snapshot() (int64, [][]byte) {
 	return j.synced, j.pending
 }
 
+// unsealed is the part of the pending records a flush may write now.
+func (j *journal) unsealed() (int64, [][]byte) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	lines := j.pending
+	if j.sealed {
+		n, end := 0, j.synced
+		for n < len(lines) && end+int64(len(lines[n])) <= j.sealEnd {
+			end += int64(len(lines[n]))
+			n++
+		}
+		lines = lines[:n]
+	}
+	return j.synced, lines
+}
+
+// seal holds back the records appended from now on until unseal.
+func (j *journal) seal() {
+	j.mu.Lock()
+	j.sealed, j.sealEnd = true, j.end
+	j.mu.Unlock()
+}
+
+// unseal releases the held records, after a failed save or, through
+// rotate, together with the segment table of an accepted one.
+func (j *journal) unseal() {
+	j.ioMu.Lock()
+	j.mu.Lock()
+	j.sealed = false
+	j.mu.Unlock()
+	j.ioMu.Unlock()
+}
+
 func (j *journal) flush() error {
 	j.ioMu.Lock()
 	defer j.ioMu.Unlock()
-	start, lines := j.snapshot()
+	start, lines := j.unsealed()
 	if len(lines) == 0 {
 		return nil
 	}

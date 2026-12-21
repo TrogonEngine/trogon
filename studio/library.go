@@ -39,6 +39,11 @@ type library struct {
 	// A converter writes into the watched directory. Publish its bake and
 	// status before letting the watcher process the resulting file events.
 	importMu sync.Mutex
+	// listMu orders the reports and guards the listing they come from. A
+	// report updates only the changed paths of the last full listing.
+	listMu sync.Mutex
+	listed []browser.Item // in walk order; nil until a listing succeeds
+	ids    map[contract.GUID]bool
 
 	// Studio's goroutine owns these.
 	group       *core.TaskGroup
@@ -98,7 +103,6 @@ func (l *library) WatchRoot() string { return l.baker.WatchRoot() }
 // Changed implements assets.ChangeSource.
 func (l *library) Changed(ctx context.Context, paths []string) ([]contract.GUID, error) {
 	l.importMu.Lock()
-	defer l.importMu.Unlock()
 	done, linkErr := l.tools.Changed(ctx, paths)
 	for _, r := range done {
 		if r.Err == nil {
@@ -106,11 +110,12 @@ func (l *library) Changed(ctx context.Context, paths []string) ([]contract.GUID,
 		}
 	}
 	ids, err := l.baker.Changed(ctx, paths)
+	l.importMu.Unlock()
 	note := converted(done)
 	if note == "" && len(ids) > 0 {
 		note = "Updated " + path.Base(paths[0])
 	}
-	l.tell(ctx, note, errors.Join(linkErr, failed(done), err))
+	l.tell(ctx, note, errors.Join(linkErr, failed(done), err), paths)
 	return ids, err
 }
 
@@ -127,7 +132,7 @@ func (l *library) start(a *core.App) (err error) {
 	return l.group.Go("sync", func(ctx context.Context) error {
 		l.importMu.Lock()
 		defer l.importMu.Unlock()
-		l.tell(ctx, "", nil) // what is there already
+		l.tell(ctx, "", nil, nil) // what is there already
 		done, err := l.tools.Sync(ctx)
 		if len(done) > 0 || err != nil {
 			var outputs []string
@@ -135,7 +140,7 @@ func (l *library) start(a *core.App) (err error) {
 				outputs = append(outputs, r.Output)
 			}
 			_, changed := l.baker.Changed(ctx, outputs)
-			l.tell(ctx, converted(done), errors.Join(err, failed(done), changed))
+			l.tell(ctx, converted(done), errors.Join(err, failed(done), changed), outputs)
 		}
 		return nil
 	})
@@ -162,17 +167,72 @@ func failed(done []link.Result) error {
 	return nil
 }
 
-// tell lists the models again and reports. A shutdown is not news.
-func (l *library) tell(ctx context.Context, note string, err error) {
+// tell lists the models again and reports. A shutdown is not news. With
+// a listing to start from, only the changed paths are read again; nil
+// paths, a directory among them or a problem lists the whole folder.
+func (l *library) tell(ctx context.Context, note string, err error, changed []string) {
+	l.listMu.Lock()
+	defer l.listMu.Unlock()
 	var items []browser.Item
 	root, openErr := os.OpenRoot(l.baker.WatchRoot())
 	if openErr == nil {
-		items, openErr = browser.ListContext(ctx, root)
+		items, openErr = l.list(ctx, root, changed)
 		_ = root.Close()
 	}
 	if ctx.Err() == nil {
 		l.report(note, items, errors.Join(err, openErr))
 	}
+}
+
+// list returns the folder's items as browser.ListContext does. Hold listMu.
+func (l *library) list(ctx context.Context, root *os.Root, changed []string) ([]browser.Item, error) {
+	if l.listed != nil && changed != nil && l.update(root, changed) {
+		return slices.Clone(l.listed), nil
+	}
+	items, err := browser.ListContext(ctx, root)
+	l.listed, l.ids = nil, nil
+	if err == nil {
+		l.listed = append(make([]browser.Item, 0, len(items)), items...)
+		l.ids = make(map[contract.GUID]bool, len(items))
+		for _, it := range items {
+			l.ids[it.ID] = true
+		}
+	}
+	return items, err
+}
+
+// update reads the changed paths into the listing. It reports false, with
+// the listing in any state, when only a whole listing can tell: for a
+// directory, an error or a GUID that another path holds.
+func (l *library) update(root *os.Root, changed []string) bool {
+	for _, p := range changed {
+		name := strings.TrimSuffix(p, bake.MetaExt)
+		i, found := slices.BinarySearchFunc(l.listed, name, func(it browser.Item, name string) int { return browser.WalkOrder(it.Path, name) })
+		info, err := root.Lstat(name)
+		switch {
+		case err == nil && info.IsDir(), err != nil && !errors.Is(err, fs.ErrNotExist):
+			return false
+		case err != nil && !found && i < len(l.listed) && strings.HasPrefix(l.listed[i].Path, name+"/"):
+			return false // a directory went away: its files follow its name
+		}
+		it, ok, err := browser.Find(root, name)
+		if err != nil {
+			return false
+		}
+		if found {
+			delete(l.ids, l.listed[i].ID)
+			l.listed = slices.Delete(l.listed, i, i+1)
+		}
+		if !ok {
+			continue
+		}
+		if l.ids[it.ID] {
+			return false
+		}
+		l.ids[it.ID] = true
+		l.listed = slices.Insert(l.listed, i, it)
+	}
+	return true
 }
 
 // model bakes and reads the model at path p.

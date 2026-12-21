@@ -14,12 +14,12 @@ require (
 	github.com/trogonengine/assets v0.1.0-alpha.5.0.20261220020324-81cea13f356e
 	github.com/trogonengine/canvas v0.1.0-alpha.1.0.20261215163708-199d1b9a6aa6
 	github.com/trogonengine/characters v0.1.0-alpha.5.0.20261220020324-60713c2f70db
-	github.com/trogonengine/core v0.1.0-alpha.5.0.20261221004258-fb33d063dbc2
-	github.com/trogonengine/gpu v0.0.0-20261220020929-53e27edc1659
+	github.com/trogonengine/core v0.1.0-alpha.5.0.20261221011351-395eb90f049e
+	github.com/trogonengine/gpu v0.0.0-20261221090814-9c709df01524
 	github.com/trogonengine/mixer v0.1.0-alpha.5
 	github.com/trogonengine/physics v0.1.0-alpha.6
 	github.com/trogonengine/procedural v0.1.0-alpha.4.0.20261218140422-664056d8e5e9
-	github.com/trogonengine/render v0.1.0-alpha.10.0.20261221012341-a14d71ef123f
+	github.com/trogonengine/render v0.1.0-alpha.10.0.20261221180430-d5f80dd0fb76
 	github.com/trogonengine/text v0.1.0-alpha.6.0.20261215195605-fd97099c0e03
 	github.com/trogonengine/ui v0.0.0-20261217074126-28d173433c3e
 	github.com/trogonengine/ui/style v0.0.0-20261217074126-28d173433c3e

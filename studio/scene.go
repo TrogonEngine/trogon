@@ -110,8 +110,15 @@ func (s *session) refresh(focus uuid.UUID) {
 		if id == focus {
 			s.selected = len(s.nodes)
 		}
-		global, _ := world.WorldTransform(st, e)
-		box, role, shape := map2d.Project(st, e)
+		// Propagate above has just computed every global transform.
+		g, ok := st.Get(e, world.GlobalTransformComponentID).(*world.GlobalTransform)
+		var global world.GlobalTransform
+		if ok {
+			global = *g
+		} else {
+			global, _ = world.WorldTransform(st, e)
+		}
+		box, role, shape := map2d.ProjectAt(st, e, global)
 		s.nodes = append(s.nodes, node{id: id, name: name, local: tr.Position, pose: global, box: box, role: role, shape: shape,
 			oneWay:  role == map2d.Solid && map2d.OneWay(st, e),
 			dynamic: role == map2d.Solid && map2d.GetBody(st, e).Dynamic,
@@ -147,9 +154,13 @@ func (s *session) refresh(focus uuid.UUID) {
 	s.selected = max(0, min(s.selected, len(s.nodes)-1))
 	// An undo, a play copy or a scene switch can remove a grouped entity,
 	// and a command can move the current node out of the group.
-	s.group = slices.DeleteFunc(s.group, func(id uuid.UUID) bool {
-		return !slices.ContainsFunc(s.nodes, func(n node) bool { return n.id == id })
-	})
+	if len(s.group) > 0 {
+		shown := make(map[uuid.UUID]bool, len(s.nodes))
+		for _, n := range s.nodes {
+			shown[n.id] = true
+		}
+		s.group = slices.DeleteFunc(s.group, func(id uuid.UUID) bool { return !shown[id] })
+	}
 	if len(s.group) < 2 || !s.marked(s.current().id) {
 		s.group = nil
 	}

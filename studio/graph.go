@@ -48,6 +48,15 @@ type graphPanel struct {
 	// Where paint drew the issue and the node rows, for clicks.
 	issueAt image.Rectangle
 	rows    map[string]image.Rectangle
+	// composed is what placed was composed from. Refresh runs on every
+	// edit and click; compose parses the attachment and the baked keys
+	// again only after the document or the run changed.
+	composed composeKey
+}
+
+type composeKey struct {
+	doc      *document.Document
+	revision uint64
 }
 
 var errNoGraph = errors.New("no procedural graph in this scene")
@@ -92,6 +101,7 @@ func (e *studio) graphFor(doc *document.Document, name string) *graphPanel {
 // read reads and checks the graph file. A graph with an issue is kept for
 // the panel and returned with the issue as the error.
 func (g *graphPanel) read(root string) (*procgraph.File, error) {
+	g.composed = composeKey{} // a new file or run, whatever happens next
 	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(g.source)))
 	if err == nil {
 		g.file, err = procgraph.Parse(data)
@@ -117,6 +127,11 @@ func (g *graphPanel) read(root string) (*procgraph.File, error) {
 // compose rebuilds the preview from the last run, the host's overrides and
 // the keys already baked into the scene.
 func (g *graphPanel) compose(doc *document.Document) {
+	key := composeKey{doc, doc.Revision()}
+	if g.composed == key {
+		return
+	}
+	g.composed = key
 	g.placed = nil
 	if g.gen == nil {
 		return
