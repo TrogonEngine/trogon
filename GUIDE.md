@@ -86,3 +86,25 @@ go test ./...
 Trogon is before 1.0, so a release can change an API or a file format in place. Each module has its own [version](VERSION) and tag. The [SDK](https://trogonengine.github.io/docs/trogon/) tests updates before it adopts them. See the [release policy](https://trogonengine.github.io/docs/trogon/versions/).
 
 [MIT](LICENSE).
+
+### Close-ups and crowds
+
+The appearance package imports hair, brow and fur guides as Wavefront
+OBJ polylines (one l record per guide, root first, in metres). Partition
+guides at 128 control points per patch. ImportGroom returns tapered tubes
+and two-sided cards with a shared skin. Use FacialMaterials for the hair
+material and editable skin, sclera, iris and tooth parameters. Cloth
+builds a rectangular patch with a pinned top row.
+
+Bind one Motion per actor and patch. Advance by elapsed 60 Hz ticks with
+local wind, gravity, drag, shape stiffness and body spheres. Reset on a
+cut. Palette supplies joint translations for GPU skinning. These lightweight
+constraints do not model fibre self-collision. Pose.Apply submits facial
+controls and paired correction products in the mesh's morph target order.
+
+Use Crowd.Append with a Wardrobe of local prototypes and keep the Crowd
+value on the actor. Its animation callback refreshes every 1, 2 or 4 ticks
+with hysteresis at 160 and 32 projected pixels per metre. The bind callback
+assigns cached poses each frame. Choose lighter meshes for cards and the
+proxy. Shadow maps and rays consume that same packet. Give different actors
+distinct motion IDs if using temporal animation vectors.

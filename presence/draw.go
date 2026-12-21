@@ -10,6 +10,7 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
+	"github.com/trogonengine/characters/appearance"
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/assets"
 	"github.com/trogonengine/core/contracts/gfx"
@@ -371,21 +372,7 @@ func (d *drawer) pose(p *gfx.FramePacket) {
 // size is how many pixels a metre at a point takes up in the view where
 // that is most. A view that does not say how high it is counts as 1080.
 func size(views []gfx.View, at mgl32.Vec3) float32 {
-	if len(views) == 0 {
-		return math.MaxFloat32
-	}
-	var most float32
-	for i := range views {
-		// The view matrix is a rotation and a translation.
-		v := &views[i]
-		pixels := mgl32.Abs(v.Proj[5]) * float32(cmp.Or(v.Height, 1080)) / 2
-		if v.Proj[15] == 0 { // Only perspective views shrink with distance.
-			to := v.View.Mul4x1(at.Vec4(1)).Vec3()
-			pixels /= max(to.Len(), .01)
-		}
-		most = max(most, pixels)
-	}
-	return most
+	return appearance.ProjectedSize(views, at)
 }
 
 // measure notes how far from each joint of a rig a mesh reaches that is
