@@ -81,12 +81,21 @@ func alignUp(n uint64) uint64 { return (n + ContainerAlign - 1) &^ (ContainerAli
 // Encode returns the container's bytes. The output depends only on the
 // container's contents, so baking the same input twice gives the same bytes.
 func (c *Container) Encode() []byte {
-	tableEnd := uint64(headerSize + tableEntrySize*len(c.Chunks))
-	size := alignUp(tableEnd)
-	offsets := make([]uint64, len(c.Chunks))
+	sizes := make([]int, len(c.Chunks))
 	for i, ch := range c.Chunks {
-		offsets[i] = size
-		size = alignUp(size + uint64(len(ch.Data)))
+		sizes[i] = len(ch.Data)
+	}
+	return c.encode(sizes, func(i int, dst []byte) { copy(dst, c.Chunks[i].Data) })
+}
+
+// encode lets a producer write each chunk directly into its final location.
+// The tags and sizes must be in the same order as the writes.
+func (c *Container) encode(sizes []int, write func(int, []byte)) []byte {
+	tableEnd := uint64(headerSize + tableEntrySize*len(c.Chunks))
+	offset := alignUp(tableEnd)
+	size := offset
+	for _, n := range sizes {
+		size = alignUp(size + uint64(n))
 	}
 	b := make([]byte, size)
 	copy(b, containerMagic)
@@ -100,10 +109,13 @@ func (c *Container) Encode() []byte {
 	for i, ch := range c.Chunks {
 		e := b[headerSize+tableEntrySize*i:]
 		copy(e[0:4], ch.Tag[:])
-		le.PutUint64(e[8:], offsets[i])
-		le.PutUint64(e[16:], uint64(len(ch.Data)))
-		le.PutUint32(e[24:], crc32.Checksum(ch.Data, castagnoli))
-		copy(b[offsets[i]:], ch.Data)
+		end := offset + uint64(sizes[i])
+		dst := b[offset:end:end]
+		write(i, dst)
+		le.PutUint64(e[8:], offset)
+		le.PutUint64(e[16:], uint64(len(dst)))
+		le.PutUint32(e[24:], crc32.Checksum(dst, castagnoli))
+		offset = alignUp(end)
 	}
 	le.PutUint32(b[headerCRCOffset:], headerCRC(b[:tableEnd]))
 	return b

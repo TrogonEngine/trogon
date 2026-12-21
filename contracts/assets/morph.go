@@ -1,6 +1,7 @@
 package assets
 
 import (
+	"encoding/binary"
 	"fmt"
 	"math"
 	"slices"
@@ -157,7 +158,19 @@ func (m *Mesh) validateMorphs(lim Limits) error {
 const morphBytes = 4 + 4 + 4 + 3*4
 
 func (m *Mesh) encodeMorphs() []byte {
-	var e enc
+	index := 2
+	if m.VertexCount > 1<<16 {
+		index = 4
+	}
+	size := 4
+	for i := range m.Morphs {
+		t := &m.Morphs[i]
+		size += morphBytes + len(t.Name) + index*len(t.Vertices)
+		for _, a := range t.deltas() {
+			size += 6 * len(a.Q)
+		}
+	}
+	e := enc{b: make([]byte, 0, size)}
 	e.u32(uint32(len(m.Morphs)))
 	for i := range m.Morphs {
 		t := &m.Morphs[i]
@@ -167,14 +180,22 @@ func (m *Mesh) encodeMorphs() []byte {
 			e.f32(d.Scale)
 		}
 		e.u32(uint32(len(t.Vertices)))
-		for _, v := range t.Vertices {
-			if m.VertexCount <= 1<<16 {
+		if index == 2 {
+			for _, v := range t.Vertices {
 				e.u16(uint16(v))
-			} else {
+			}
+		} else if nativeBlocks() {
+			e.b = append(e.b, blockBytes(t.Vertices)...)
+		} else {
+			for _, v := range t.Vertices {
 				e.u32(v)
 			}
 		}
 		for _, d := range t.deltas() {
+			if nativeBlocks() {
+				e.b = append(e.b, blockBytes(d.Q)...)
+				continue
+			}
 			for _, q := range d.Q {
 				e.u16(uint16(q[0]))
 				e.u16(uint16(q[1]))
@@ -209,11 +230,17 @@ func (m *Mesh) decodeMorphs(b []byte, lim Limits) error {
 			continue
 		}
 		t.Vertices = make([]uint32, n)
-		for j := range t.Vertices {
-			if wide {
-				t.Vertices[j] = d.u32()
-			} else {
-				t.Vertices[j] = uint32(d.u16())
+		// count checked the full index and delta payload before allocation.
+		buf := d.take(index * n)
+		if !wide {
+			for j := range t.Vertices {
+				t.Vertices[j] = uint32(binary.LittleEndian.Uint16(buf[2*j:]))
+			}
+		} else if nativeBlocks() {
+			copy(blockBytes(t.Vertices), buf)
+		} else {
+			for j := range t.Vertices {
+				t.Vertices[j] = binary.LittleEndian.Uint32(buf[4*j:])
 			}
 		}
 		for _, a := range t.deltas() {
@@ -221,6 +248,10 @@ func (m *Mesh) decodeMorphs(b []byte, lim Limits) error {
 				continue
 			}
 			a.Q = make([][3]int16, n)
+			if nativeBlocks() {
+				copy(blockBytes(a.Q), d.take(6*n))
+				continue
+			}
 			for j := range a.Q {
 				a.Q[j] = [3]int16{int16(d.u16()), int16(d.u16()), int16(d.u16())}
 			}
