@@ -197,3 +197,52 @@ func TestImportPaths(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// TestDropImport: files dropped on the window open the asset panel and
+// are imported once its scan is done.
+func TestDropImport(t *testing.T) {
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := core.NewApp(store.New(), previewTypes{})
+	must(a.Start())
+	defer func() { must(a.Shutdown()) }()
+	s := &studio{root: t.TempDir(), path: "level.scene"}
+	must(os.CopyFS(s.root, os.DirFS("../character/testdata")))
+	must(s.Init(a))
+	group := core.NewTaskGroup(t.Context(), "studio.library", nil)
+	defer func() { must(group.Shutdown(5 * time.Second)) }()
+	s.library = &library{group: group}
+	src, err := filepath.Abs("../browser/testdata/import/checker.png")
+	must(err)
+
+	s.dropped = []string{src}
+	s.importDropped()
+	if s.assetPanel == nil {
+		t.Fatal("a drop did not open the asset panel")
+	}
+	limit := time.Now().Add(20 * time.Second)
+	for (len(s.dropped) > 0 || s.assetPanel.done != nil) && time.Now().Before(limit) {
+		s.pollAssetPanel()
+		s.importDropped()
+		time.Sleep(time.Millisecond)
+	}
+	if len(s.dropped) > 0 || s.assetPanel.done != nil || s.assetPanel.problem {
+		t.Fatal("drop not imported:", s.assetPanel.note)
+	}
+	if _, err := os.Stat(filepath.Join(s.root, "checker.png.meta")); err != nil {
+		t.Fatal("dropped texture not imported:", err, s.assetPanel.note)
+	}
+
+	// While the panel cannot open (here a viewport drag), the drop is refused, not kept for later.
+	s.closeAssets()
+	s.drag = &drag{}
+	s.dropped = []string{src}
+	s.importDropped()
+	if s.assetPanel != nil || s.dropped != nil {
+		t.Fatal("a drop during a drag was kept or opened the panel")
+	}
+}

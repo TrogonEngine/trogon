@@ -172,7 +172,8 @@ type studio struct {
 	ticks              int // simulation ticks since the last preview step
 	commands           *extension.Registry
 	assetPanel         *assetPanel
-	commandPage        int // first extension in the hierarchy menu
+	dropped            []string // files dropped on the window, waiting to be imported
+	commandPage        int      // first extension in the hierarchy menu
 	modules            []module.Page
 	library            *library // the project's assets; nil in tests
 	plugins            []core.Plugin
@@ -362,6 +363,12 @@ func (e *studio) Build(a *core.App) error {
 			e.pollGame()
 			e.pollRouteComparison()
 			e.pollAssetPanel()
+			if e.win != nil {
+				for _, d := range e.win.TakeFileDrops() {
+					e.dropped = append(e.dropped, d.Paths...)
+				}
+			}
+			e.importDropped()
 		})
 		if e.view.meshes.poll() {
 			post(e.redraw)

@@ -123,9 +123,33 @@ func importPaths(text string) []string {
 	return out
 }
 
+// importDropped imports the files dropped on the window: it opens the
+// asset panel and waits for it to be idle. Where the panel cannot open
+// (play mode, a drag in the viewport) the drop is refused.
+func (e *studio) importDropped() {
+	if len(e.dropped) == 0 {
+		return
+	}
+	if e.assetPanel == nil {
+		e.openAssetPanel()
+		if e.assetPanel == nil {
+			if e.log != nil {
+				e.log.Warn("studio: files dropped while the asset panel cannot open; not imported", "files", len(e.dropped))
+			}
+			e.dropped = nil
+			return
+		}
+	}
+	if e.assetPanel.done != nil {
+		return // a scan or another operation is running
+	}
+	paths := e.dropped
+	e.dropped = nil
+	e.importFiles(paths)
+}
+
 // importFiles copies files from outside the project into the import
 // folder and imports them, each on its own: one failure leaves the others.
-// Dropping files on the window can call it once the window reports drops.
 func (e *studio) importFiles(paths []string) {
 	ui := e.assetPanel
 	if ui == nil || len(paths) == 0 {
