@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.0-alpha.8 - 2026-12-19
+
+### Changed
+
+- Discover live MCP tools and guide agents with session-aware permissions and inputs ([#27](https://github.com/TrogonEngine/agents/pull/27))
+- Connect Trogon Agents to the GitHub Pages guides ([#26](https://github.com/TrogonEngine/agents/pull/26))
+- Share the agent viewport draw limit across sessions ([#24](https://github.com/TrogonEngine/agents/pull/24))
+
+[Full comparison](https://github.com/TrogonEngine/agents/compare/v0.1.0-alpha.7...v0.1.0-alpha.8)
+
 ## v0.1.0-alpha.7 - 2026-12-16
 
 ### Added
