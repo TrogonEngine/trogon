@@ -7,7 +7,7 @@
       "package": "github.com/trogonengine/characters/presence",
       "go_type": "Character",
       "version": 1,
-      "fingerprint": "348c0b837c2c0e72",
+      "fingerprint": "3c6f0bf4512edd52",
       "fields": [
         {
           "id": 1,
@@ -61,6 +61,36 @@
           "id": 9,
           "name": "built",
           "kind": "uint",
+          "class": "runtime"
+        },
+        {
+          "id": 10,
+          "name": "speed",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 11,
+          "name": "motion",
+          "kind": "text",
+          "class": "authored"
+        },
+        {
+          "id": 12,
+          "name": "stride",
+          "kind": "uint",
+          "class": "runtime"
+        },
+        {
+          "id": 13,
+          "name": "moved",
+          "kind": "uint",
+          "class": "runtime"
+        },
+        {
+          "id": 14,
+          "name": "moving",
+          "kind": "text",
           "class": "runtime"
         }
       ]

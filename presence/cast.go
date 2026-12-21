@@ -54,8 +54,9 @@ func (c *Cast) character(id uuid.UUID) (*Character, bool) {
 }
 
 // Err returns why a character is not what its component asks for: the
-// preset, part, morph or script that is unknown, or a skin that cannot be
-// drawn. It names the entity, and is nil for one without a character.
+// preset, part, morph, script or motion that is unknown, or a skin that
+// cannot be drawn. It names the entity, and is nil for one without a
+// character.
 func (c *Cast) Err(id uuid.UUID) error {
 	ch, ok := c.character(id)
 	if !ok {
@@ -64,6 +65,9 @@ func (c *Cast) Err(id uuid.UUID) error {
 	p, err := c.p.cat.preset(ch.Preset)
 	if p != nil {
 		err = errors.Join(c.p.cat.performance(p, ch.Preset, ch.Script).err, c.p.draw.err(p))
+		if m := p.rig.motion; m != nil {
+			err = errors.Join(err, m.err(ch))
+		}
 	}
 	if err != nil {
 		return c.refuse(id, err)
@@ -105,6 +109,17 @@ func (c *Cast) Done(id uuid.UUID) bool {
 	}
 	f := c.p.cat.performance(p, ch.Preset, ch.Script)
 	return f.end == 0 || !ch.Loop && ch.Current == ch.Script && ch.Cursor >= ticks(f.end, c.rate())
+}
+
+// MotionDone reports whether a character's Motion has played to its end,
+// or it has none that plays. One that loops never ends.
+func (c *Cast) MotionDone(id uuid.UUID) bool {
+	ch, ok := c.character(id)
+	if !ok {
+		return true
+	}
+	p, _ := c.p.cat.preset(ch.Preset)
+	return p == nil || p.rig.motion == nil || c.p.cfg.Still || p.rig.motion.done(ch)
 }
 
 func (c *Cast) rate() int { return c.w.App().Clock().TickRate() }
