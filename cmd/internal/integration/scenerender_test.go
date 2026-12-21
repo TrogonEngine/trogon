@@ -18,6 +18,7 @@ import (
 	"github.com/trogonengine/render"
 	"github.com/trogonengine/render/null"
 	"github.com/trogonengine/render/scenerender"
+	"github.com/trogonengine/trogon/trogontest"
 )
 
 // triangle is a one-triangle mesh in the standard layout.
@@ -106,23 +107,22 @@ func (a *sceneApp) meshInstance(t *testing.T, e world.Entity, mi gfx.MeshInstanc
 	*p.(*gfx.MeshInstance) = mi
 }
 
-// frame runs frames until cond holds on the published packet, or fails.
+// frameUntil runs frames until cond holds on the published packet, or
+// fails.
 func (a *sceneApp) frameUntil(t *testing.T, what string, cond func(*gfx.FramePacket) bool) *gfx.FramePacket {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		if err := a.app.Frame(time.Second / 60); err != nil {
-			t.Fatal(err)
+	var last *gfx.FramePacket
+	defer func() { // runs on t.Fatal too
+		if t.Failed() && last != nil {
+			t.Logf("%s: last packet %d instances, %d lights", what, len(last.Instances), len(last.Lights))
 		}
+	}()
+	trogontest.FrameUntil(t, a.app, time.Second/60, what, func() bool {
 		pk, ok := a.app.MustResource[*gfx.Packets]().Front()
-		if ok && cond(pk) {
-			return pk
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("%s: not reached; last packet %d instances, %d lights", what, len(pk.Instances), len(pk.Lights))
-		}
-		time.Sleep(time.Millisecond)
-	}
+		last = pk
+		return ok && cond(pk)
+	})
+	return last
 }
 
 func near(a, b mgl32.Vec3) bool { return a.Sub(b).Len() < 1e-4 }

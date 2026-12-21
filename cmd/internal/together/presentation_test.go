@@ -7,6 +7,7 @@ import (
 	"github.com/trogonengine/core/contracts/gfx"
 	"github.com/trogonengine/trogon/cmd/internal/together"
 	"github.com/trogonengine/trogon/netcode"
+	"github.com/trogonengine/trogon/trogontest"
 )
 
 // A late walk replaces three predicted ticks of standing still. Physics
@@ -55,11 +56,22 @@ func TestRemoteCorrection(t *testing.T) {
 		}
 		return torso
 	}
-	for range 30 { // let the renderer upload the player meshes
-		if err := m.app.Frame(frame); err != nil {
-			t.Fatal(err)
+	// Let the renderer upload the player meshes. They load on other
+	// goroutines, so wait until both players are drawn, after at least
+	// the 30 frames this always ran.
+	frames := 0
+	trogontest.FrameUntil(t, m.app, frame, "both players drawn", func() bool {
+		frames++
+		pk, _ := packets.Front()
+		var drawn int
+		for _, inst := range pk.Instances {
+			switch inst.Entity {
+			case remote.Torso, remote.Visor, local.Torso:
+				drawn++
+			}
 		}
-	}
+		return frames >= 30 && drawn == 3
+	})
 	send = nil
 	for range 4 {
 		step()

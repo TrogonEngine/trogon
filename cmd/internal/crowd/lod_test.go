@@ -11,6 +11,7 @@ import (
 	"github.com/trogonengine/core/contracts/gfx"
 	"github.com/trogonengine/render/null"
 	"github.com/trogonengine/trogon/cmd/internal/crowd"
+	"github.com/trogonengine/trogon/trogontest"
 )
 
 // Follow the same walker away and back. A small view reaches the pose
@@ -58,11 +59,9 @@ func TestCrowdLOD(t *testing.T) {
 		return slices.Clone(p.Joints[pal.First : pal.First+pal.Count])
 	}
 	const near, far = .35, 16
-	for range 240 {
-		if step(near) != nil && g.at.Tick >= 60 {
-			break
-		}
-	}
+	// The crowd's meshes load on other goroutines: step until they are
+	// drawn, not a fixed number of ticks.
+	trogontest.Until(t, "crowd loaded", func() bool { return step(near) != nil && g.at.Tick >= 60 })
 
 	distinct := func(pose []mgl32.Mat4) int {
 		seen := map[mgl32.Mat4]bool{}
