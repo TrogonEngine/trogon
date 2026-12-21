@@ -263,6 +263,9 @@ func (p *Plugin) Build(app *core.App) error {
 		Reads:     core.Types(core.T[Focus](), core.T[world.GlobalTransform]()),
 		Writes:    core.Types(core.T[Terrain]()),
 		WritesRes: core.Types(core.T[*world.CommandBuffer]()),
+		// It adds and removes the grounds of the world's physics.Space,
+		// which no system declares.
+		Alone: true,
 	}
 	if app.HasCapability(physics.Capability) {
 		ground.Before = append(ground.Before, physics.SystemStep)
