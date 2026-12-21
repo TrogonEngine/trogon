@@ -1071,10 +1071,13 @@ func TestStageString(t *testing.T) {
 
 // frameApp returns a started App with systems in every stage that read and
 // write resources through their contexts, the way real systems will.
-func frameApp(tb testing.TB, checks bool) (*core.App, *tickClock) {
+func frameApp(tb testing.TB, checks bool, workers int) (*core.App, *tickClock) {
 	tb.Helper()
 	app := core.NewApp()
 	if err := app.SetAccessChecks(checks); err != nil {
+		tb.Fatal(err)
+	}
+	if err := app.SetSystemWorkers(workers); err != nil {
 		tb.Fatal(err)
 	}
 	c := &tickClock{}
@@ -1113,16 +1116,25 @@ func frameApp(tb testing.TB, checks bool) (*core.App, *tickClock) {
 	if err := app.Start(); err != nil {
 		tb.Fatalf("Start: %v", err)
 	}
+	tb.Cleanup(func() {
+		if err := app.Shutdown(); err != nil {
+			tb.Error(err)
+		}
+	})
 	return app, c
 }
 
-// TestRunStageZeroAllocs is the allocation gate for the serial run path: a
-// frame's worth of stages allocates nothing once the schedule is built, with
-// checks off (the release path) and, as it happens, with checks on.
+// TestRunStageZeroAllocs is the allocation gate for the run path, serial
+// and parallel: a frame's worth of stages allocates nothing once the
+// schedule is built, with checks off (the release path) and, as it
+// happens, with checks on.
 func TestRunStageZeroAllocs(t *testing.T) {
-	for _, checks := range []bool{false, true} {
-		t.Run(fmt.Sprintf("checks=%v", checks), func(t *testing.T) {
-			app, c := frameApp(t, checks)
+	for _, tc := range []struct {
+		checks  bool
+		workers int
+	}{{false, 1}, {true, 1}, {false, 4}, {true, 4}} {
+		t.Run(fmt.Sprintf("checks=%v/workers=%d", tc.checks, tc.workers), func(t *testing.T) {
+			app, c := frameApp(t, tc.checks, tc.workers)
 			const runs = 200
 			allocs := testing.AllocsPerRun(runs, func() {
 				for _, st := range allStages {
@@ -1143,10 +1155,20 @@ func TestRunStageZeroAllocs(t *testing.T) {
 	}
 }
 
+// BenchmarkRunStage times a stage of four trivial systems, two of which
+// share a batch: with workers=4 it measures what running a batch on the
+// pool costs over running it serially.
 func BenchmarkRunStage(b *testing.B) {
-	for _, checks := range []bool{false, true} {
-		b.Run(fmt.Sprintf("checks=%v", checks), func(b *testing.B) {
-			app, _ := frameApp(b, checks)
+	for _, tc := range []struct {
+		checks  bool
+		workers int
+	}{{false, 1}, {true, 1}, {false, 4}} {
+		name := fmt.Sprintf("checks=%v", tc.checks)
+		if tc.workers > 1 {
+			name += fmt.Sprintf("/workers=%d", tc.workers)
+		}
+		b.Run(name, func(b *testing.B) {
+			app, _ := frameApp(b, tc.checks, tc.workers)
 			b.ReportAllocs()
 			for b.Loop() {
 				if err := app.RunStage(core.FixedUpdate); err != nil {
