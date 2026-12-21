@@ -152,6 +152,10 @@ type Space interface {
 	// CapsuleCast is SphereCast for a capsule: the segment a-b with the
 	// given radius.
 	CapsuleCast(a, b mgl32.Vec3, radius float32, dir mgl32.Vec3, maxDist float32, mask uint32) (Hit, bool)
+	// BoxCast is SphereCast for a box with the given centre, rotation and
+	// half extents, which keeps its rotation as it moves. A zero rotation
+	// is the identity; a negative half extent is invalid.
+	BoxCast(center mgl32.Vec3, rot mgl32.Quat, halfExtents mgl32.Vec3, dir mgl32.Vec3, maxDist float32, mask uint32) (Hit, bool)
 	// RayCastAll appends to dst every collider and character along the
 	// ray, one Hit each at its nearest point, sorted by distance then
 	// entity ID, and returns the extended slice. It allocates only to
@@ -198,6 +202,20 @@ type Space interface {
 	// an entity that is not a rigid body by then is dropped. It refuses a
 	// value that is not finite.
 	ApplyImpulse(body uuid.UUID, impulse, point mgl32.Vec3) error
+	// ApplyForce pushes a rigid body at its centre of mass with a force in
+	// N for the whole of the next physics step, and wakes it. Forces and
+	// torques add up until that step uses them, and then are gone: a push
+	// that lasts is applied every tick. A force for an entity that is not
+	// a rigid body by then is dropped, and so is one applied while the
+	// step holds the bodies (see Loading). It refuses a value that is not
+	// finite.
+	ApplyForce(body uuid.UUID, force mgl32.Vec3) error
+	// ApplyForceAt is ApplyForce at a world point, which also turns the
+	// body.
+	ApplyForceAt(body uuid.UUID, force, point mgl32.Vec3) error
+	// ApplyTorque is ApplyForce for a torque in N·m about a world axis: it
+	// turns the body without pushing it.
+	ApplyTorque(body uuid.UUID, torque mgl32.Vec3) error
 	// Wake wakes a rigid body, and what it touches or is joined to, at the
 	// next physics step. Setting its velocity or moving it does too.
 	Wake(body uuid.UUID)

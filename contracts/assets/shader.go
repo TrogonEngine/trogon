@@ -1,6 +1,9 @@
 package assets
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // ShaderFormatVersion is the version of the baked shader format.
 const ShaderFormatVersion = 1
@@ -57,16 +60,29 @@ func EncodeShader(guid GUID, s *Shader) []byte {
 	for _, f := range s.Files {
 		h.str(f)
 	}
-	c.Add(ChunkShaderHeader, h.b)
-	c.Add(ChunkShaderSource, []byte(s.Source))
-	var l enc
-	l.u32(uint32(len(s.Lines)))
-	for _, o := range s.Lines {
-		l.u32(o.File)
-		l.u32(o.Line)
-	}
-	c.Add(ChunkShaderLines, l.b)
-	return c.Encode()
+	// Copy the source string directly into the output without a temporary
+	// byte slice. Only the pointer-free line table uses a native view.
+	c.Chunks = []Chunk{{Tag: ChunkShaderHeader}, {Tag: ChunkShaderSource}, {Tag: ChunkShaderLines}}
+	sizes := []int{len(h.b), len(s.Source), 4 + 8*len(s.Lines)}
+	return c.encode(sizes, func(i int, dst []byte) {
+		switch i {
+		case 0:
+			copy(dst, h.b)
+		case 1:
+			copy(dst, s.Source)
+		case 2:
+			l := enc{b: dst[:0]}
+			l.u32(uint32(len(s.Lines)))
+			if nativeBlocks() {
+				copy(dst[4:], blockBytes(s.Lines))
+				return
+			}
+			for _, o := range s.Lines {
+				l.u32(o.File)
+				l.u32(o.Line)
+			}
+		}
+	})
 }
 
 // DecodeShader decodes a shader container.
@@ -124,12 +140,7 @@ func shaderFromContainer(c *Container, lim Limits) (*Shader, error) {
 // countLines counts lines the way a compiler numbers them: a final line
 // without a newline counts, an empty source has none.
 func countLines(s string) int {
-	n := 0
-	for i := 0; i < len(s); i++ {
-		if s[i] == '\n' {
-			n++
-		}
-	}
+	n := strings.Count(s, "\n")
 	if len(s) > 0 && s[len(s)-1] != '\n' {
 		n++
 	}

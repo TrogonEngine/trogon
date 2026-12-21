@@ -26,6 +26,11 @@ const (
 // return. A service that fails in a loop cannot grow the list without limit.
 const maxTaskFailures = 32
 
+// maxLabeledTasks bounds how many task names a group keeps a labelled
+// context for. A group that runs the same few names often (worker jobs)
+// makes each one once; names past the bound are labelled per task.
+const maxLabeledTasks = 64
+
 // TaskError is a task that returned an error or panicked. For a panic, Err is
 // a *[PanicError].
 type TaskError struct {
@@ -88,7 +93,8 @@ type TaskGroup struct {
 	mu       sync.Mutex
 	closed   bool
 	nextID   uint64
-	running  map[uint64]string // task ID -> task name
+	running  map[uint64]string          // task ID -> task name
+	labeled  map[string]context.Context // task name -> ctx with its pprof labels
 	failures []error
 	dropped  int
 	idle     chan struct{} // closed once the group is closed and nothing runs
@@ -108,6 +114,7 @@ func NewTaskGroup(parent context.Context, name string, onFailure func(*TaskError
 		cancel:    cancel,
 		onFailure: onFailure,
 		running:   make(map[uint64]string),
+		labeled:   make(map[string]context.Context),
 		idle:      make(chan struct{}),
 	}
 }
@@ -135,29 +142,37 @@ func (g *TaskGroup) Go(task string, fn func(ctx context.Context) error) error {
 	id := g.nextID
 	g.nextID++
 	g.running[id] = task
+	ctx, ok := g.labeled[task]
+	if !ok {
+		ctx = pprof.WithLabels(g.ctx, pprof.Labels("taskgroup", g.name, "task", task))
+		if len(g.labeled) < maxLabeledTasks {
+			g.labeled[task] = ctx
+		}
+	}
 	g.mu.Unlock()
 
-	go g.run(id, task, fn)
+	go g.run(ctx, id, task, fn)
 	return nil
 }
 
-func (g *TaskGroup) run(id uint64, task string, fn func(ctx context.Context) error) {
+// run runs fn under ctx, the group's context with the task's pprof labels.
+// The goroutine ends with fn, so the labels need no restoring.
+func (g *TaskGroup) run(ctx context.Context, id uint64, task string, fn func(ctx context.Context) error) {
 	defer g.finish(id)
 	defer func() {
 		if r := recover(); r != nil {
 			g.fail(task, &PanicError{Value: r, Stack: debug.Stack()})
 		}
 	}()
-	pprof.Do(g.ctx, pprof.Labels("taskgroup", g.name, "task", task), func(ctx context.Context) {
-		err := fn(ctx)
-		if err == nil {
-			return
-		}
-		if ctx.Err() != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
-			return
-		}
-		g.fail(task, err)
-	})
+	pprof.SetGoroutineLabels(ctx)
+	err := fn(ctx)
+	if err == nil {
+		return
+	}
+	if ctx.Err() != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+		return
+	}
+	g.fail(task, err)
 }
 
 func (g *TaskGroup) fail(task string, err error) {
