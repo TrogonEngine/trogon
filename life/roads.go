@@ -42,9 +42,13 @@ func (t *Town) SetRoadBlocked(c procedural.Cell, blocked bool) error {
 			t.data.Closed = nil
 		}
 	}
+	t.walks = nil
 	for i := range t.data.People {
 		p := &t.data.People[i]
 		p.route, p.stuck = nil, false
+		if len(p.Shelters) != 0 && t.data.Second < p.ResponseUntil {
+			t.planRefuge(p)
+		}
 	}
 	t.assignStations(true)
 	return nil
@@ -79,15 +83,10 @@ func inRange(home, cell procedural.Cell, radius uint16) bool {
 
 func (t *Town) walkPath(p *person, dest procedural.Cell, free bool) []procedural.Cell {
 	if !free || p.RoamRadius == 0 {
-		return t.Route(p.At, dest)
+		return t.residentPath(p.At, dest)
 	}
 	home, _ := t.net.Landmark(p.Home)
-	if !inRange(home.Cell, dest, p.RoamRadius) {
-		return nil
-	}
-	return t.net.RouteAvoiding(p.At, dest, func(c procedural.Cell) bool {
-		return !inRange(home.Cell, c, p.RoamRadius) || t.RoadBlocked(c)
-	})
+	return t.pathFor(walkKey{from: p.At, to: dest, home: home.Cell, radius: p.RoamRadius})
 }
 
 // A shift or emergency can end outside the roaming radius. Follow the
@@ -98,7 +97,7 @@ func (t *Town) returnToRange(p *person, seconds uint64) uint64 {
 		return seconds
 	}
 	if len(p.route) == 0 {
-		path := t.Route(p.At, home.Cell)
+		path := t.residentPath(p.At, home.Cell)
 		if len(path) < 2 {
 			p.stuck = true
 			return 0

@@ -17,6 +17,47 @@ type Station struct {
 	UseSeconds uint32
 }
 
+// StationChoice is a substitute for the shift's primary station. A penalty
+// of 10 makes a worker prefer the primary unless this saves over ten steps.
+type StationChoice struct {
+	Station        string
+	PenaltySeconds uint16
+}
+
+func cloneShifts(in []Shift) []Shift {
+	out := slices.Clone(in)
+	for i := range out {
+		out[i].Alternatives = slices.Clone(in[i].Alternatives)
+	}
+	return out
+}
+
+func (t *Town) validStationShift(s Shift) bool {
+	if s.Station == "" {
+		return len(s.Alternatives) == 0 && s.NeedSeconds == 0
+	}
+	if s.Place != "" || t.station(s.Station) == nil {
+		return false
+	}
+	seen := map[string]bool{s.Station: true}
+	for _, a := range s.Alternatives {
+		if seen[a.Station] || t.station(a.Station) == nil {
+			return false
+		}
+		seen[a.Station] = true
+	}
+	return true
+}
+
+// A waiting resident queues under the primary ID. An allocated resident
+// records the physical station, which may be any permitted substitute.
+func (s Shift) accepts(b Booking) bool {
+	if b.Station == s.Station {
+		return true
+	}
+	return b.Until != 0 && slices.ContainsFunc(s.Alternatives, func(a StationChoice) bool { return a.Station == b.Station })
+}
+
 // Booking is a resident's place in a station queue or an exclusive claim.
 // Until is the first second the slot is free. A queued resident has no slot.
 type Booking struct {
@@ -75,20 +116,26 @@ func deadline(now uint64, steps int, use uint32) uint64 {
 }
 
 // Reconcile at shift changes, expiry, interruptions and road changes.
-// Release all invalid claims before processing the queue. Earlier waiters
-// win, then resident ID. Ties in walking cost follow the author's slot order.
+// Release all invalid claims before processing the queue. Older requests
+// receive credit for their wait, in addition to the need of the shift.
 func (t *Town) assignStations(roadsChanged bool) {
 	if len(t.stations) == 0 {
 		return
 	}
 	now := t.data.Second
 	used := make(map[procedural.Cell]bool)
-	var queue []*person
+	type request struct {
+		worker *person
+		shift  Shift
+		credit uint64
+	}
+	var queue []request
 	for i := range t.data.People {
 		p := &t.data.People[i]
-		id := p.shift(now).Station
+		shift := p.shift(now)
+		id := shift.Station
 		b := &p.Booking
-		if id != b.Station || b.Until != 0 && b.Until <= now {
+		if !shift.accepts(*b) || b.Until != 0 && b.Until <= now {
 			p.resetWalk("")
 			*b = Booking{}
 			if id != "" {
@@ -99,42 +146,64 @@ func (t *Town) assignStations(roadsChanged bool) {
 			continue
 		}
 		if roadsChanged && b.Until != 0 {
-			path := t.Route(p.At, b.Slot)
+			path := t.residentPath(p.At, b.Slot)
 			if t.RoadBlocked(b.Slot) || len(path) == 0 {
 				*b = Booking{Station: id, Since: now}
 			} else if p.At != b.Slot {
 				p.route = path[1:]
-				b.Until = deadline(now, len(p.route), t.station(id).UseSeconds)
+				b.Until = deadline(now, len(p.route), t.station(b.Station).UseSeconds)
 			}
 		}
 		if b.Waiting() {
-			queue = append(queue, p)
+			age := now - b.Since
+			credit := age + min(^uint64(0)-age, uint64(shift.NeedSeconds))
+			queue = append(queue, request{p, shift, credit})
 		} else {
 			used[b.Slot] = true
 		}
 	}
-	slices.SortStableFunc(queue, func(a, b *person) int { return cmp.Compare(a.Booking.Since, b.Booking.Since) })
-	for _, p := range queue {
-		s := t.station(p.Booking.Station)
+	// Stable ties preserve the sorted resident IDs.
+	slices.SortStableFunc(queue, func(a, b request) int {
+		if a.credit != b.credit {
+			return cmp.Compare(b.credit, a.credit)
+		}
+		return cmp.Compare(a.worker.Booking.Since, b.worker.Booking.Since)
+	})
+	for _, req := range queue {
 		if now == ^uint64(0) {
 			continue
 		}
+		p := req.worker
 		var best []procedural.Cell
-		for _, c := range s.Slots {
-			if used[c] || t.RoadBlocked(c) {
-				continue
-			}
-			path := t.Route(p.At, c)
-			if len(path) > 0 && (best == nil || len(path) < len(best)) {
-				best = path
+		var selected *Station
+		var bestCost uint64
+		consider := func(id string, penalty uint16) {
+			s := t.station(id)
+			for _, c := range s.Slots {
+				if used[c] || t.RoadBlocked(c) {
+					continue
+				}
+				path := t.residentPath(p.At, c)
+				if len(path) == 0 {
+					continue
+				}
+				cost := uint64(len(path)-1) + uint64(penalty)
+				if best == nil || cost < bestCost {
+					best, bestCost, selected = path, cost, s
+				}
 			}
 		}
-		if len(best) == 0 {
+		consider(req.shift.Station, 0)
+		for _, a := range req.shift.Alternatives {
+			consider(a.Station, a.PenaltySeconds)
+		}
+		if selected == nil {
 			continue
 		}
 		p.route = best[1:]
+		p.Booking.Station = selected.ID
 		p.Booking.Slot = best[len(best)-1]
-		p.Booking.Until = deadline(now, len(p.route), s.UseSeconds)
+		p.Booking.Until = deadline(now, len(p.route), selected.UseSeconds)
 		used[p.Booking.Slot] = true
 	}
 }
@@ -162,7 +231,7 @@ func (t *Town) advanceStations(end uint64) {
 				// Leave the previous user's spot clear between turns.
 				home, _ := t.net.Landmark(p.Home)
 				if p.At != home.Cell && len(p.route) == 0 && !p.stuck {
-					path := t.Route(p.At, home.Cell)
+					path := t.residentPath(p.At, home.Cell)
 					if len(path) > 1 {
 						p.route = path[1:]
 					} else {
@@ -173,7 +242,8 @@ func (t *Town) advanceStations(end uint64) {
 			} else {
 				p.walk(until - now)
 			}
-			if b.Until == until || b.Station != p.shift(until).Station {
+			next := p.shift(until)
+			if b.Until == until || !next.accepts(b) || b.Waiting() && p.shift(now).Second != next.Second {
 				reassign = true
 			}
 		}
@@ -191,7 +261,7 @@ func (t *Town) restoreBookings() error {
 	for i := range t.data.People {
 		p := &t.data.People[i]
 		b := p.Booking
-		if b.Station != p.shift(now).Station || b.Since > now {
+		if !p.shift(now).accepts(b) || b.Since > now {
 			return errors.New("life: booking outside shift")
 		}
 		if b.Station == "" {
@@ -213,7 +283,7 @@ func (t *Town) restoreBookings() error {
 		if used[b.Slot] || !slices.Contains(s.Slots, b.Slot) || t.RoadBlocked(b.Slot) || b.Until <= now {
 			return errors.New("life: invalid station claim")
 		}
-		path := t.Route(p.At, b.Slot)
+		path := t.residentPath(p.At, b.Slot)
 		if len(path) == 0 {
 			return errors.New("life: unreachable station")
 		}

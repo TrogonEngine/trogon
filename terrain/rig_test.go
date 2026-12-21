@@ -27,11 +27,12 @@ type fakeSpace struct {
 	grounds      map[uuid.UUID]physics.Ground
 	set, removed int
 	stepped      int // grounds the last step saw
+	refuseAfter  int // accepted calls before an injected failure
 	refuse       error
 }
 
 func (s *fakeSpace) SetGround(id uuid.UUID, g physics.Ground) error {
-	if s.refuse != nil {
+	if s.refuse != nil && s.set >= s.refuseAfter {
 		return s.refuse
 	}
 	if err := g.Check(); err != nil {
@@ -142,7 +143,11 @@ func (r *fakeRenderer) CreateMesh(m *gfx.MeshData) (gfx.MeshID, error) {
 	}
 	r.last++
 	r.made++
-	r.meshes[gfx.MeshID(r.last)] = *m
+	// The drawer reuses its buffers once the call returns, as the
+	// renderer allows.
+	c := *m
+	c.Vertices, c.Indices = slices.Clone(m.Vertices), slices.Clone(m.Indices)
+	r.meshes[gfx.MeshID(r.last)] = c
 	return gfx.MeshID(r.last), nil
 }
 
@@ -364,7 +369,18 @@ func (g *rig) tick() {
 	g.frame()
 }
 
+// frame runs a frame and waits for the uploads it started to be made, so
+// that the next frame uploads them; the drawer itself never waits.
 func (g *rig) frame() {
+	g.t.Helper()
+	g.frameOnly()
+	if g.p != nil {
+		g.p.draw.wait()
+	}
+}
+
+// frameOnly runs a frame without waiting for the uploads to be made.
+func (g *rig) frameOnly() {
 	g.t.Helper()
 	if err := g.app.Frame(time.Millisecond); err != nil {
 		g.t.Fatal(err)

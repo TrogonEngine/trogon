@@ -78,9 +78,9 @@ The `terrain` plugin with its defaults. The times are of a whole tick or frame o
 | Tick with the focus in the same patch | 3 to 6 µs | none |
 | Tick that brings in 5 grounds | 89 to 157 µs | about 49 |
 | Frame with nothing to upload | 5 to 8 µs | none |
-| Follow the camera one patch: 54 uploads over 14 frames | 4 to 7 ms in all, 0.3 to 0.5 ms a frame | about 590 |
+| Follow the camera one patch: 54 uploads over 14 or 15 frames (2026-12-20) | 4.2 to 4.7 ms of work in all; 46 to 48 µs a frame, the longest 0.16 to 0.36 ms | about 723 |
 | First sight: 257 patches over 65 frames | not timed | |
 
-Most of an upload is painting the texture. On a loaded machine the 14 frames took up to 37 ms.
+Most of an upload is painting the texture. Jobs on other goroutines generate the samples, build the meshes and paint the textures; a frame never waits for them and only uploads what a job made, from the frame after it started. Before that change the same step took 0.26 to 0.28 ms a frame, the longest 1.1 to 1.5 ms, and on a loaded machine its 14 frames took up to 37 ms.
 
 At 60 frames a second and 4 uploads a frame, a camera in a straight line kept ground drawn under and beside it up to 180 m/s. At 240 m/s it outran the uploads and left holes. Raise `Config.Uploads` for faster flight.

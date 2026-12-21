@@ -105,10 +105,14 @@ func (t *Town) EnterInterior(id string, at procedural.Cell) (procedural.Cell, er
 	if door.Cell != at || t.RoadBlocked(at) {
 		return procedural.Cell{}, errors.New("life: entrance unavailable")
 	}
+	spawn := in.spawnCell()
+	if err := t.checkPassage(Destination{Building: id, Cell: spawn, FloorCM: in.FloorCM}); err != nil {
+		return procedural.Cell{}, err
+	}
 	t.data.Interior = id
 	t.indoorRegion = in.bounds()
 	t.itemsDirty = true
-	return in.spawnCell(), nil
+	return spawn, nil
 }
 
 // ExitInterior returns the outdoor landmark cell and resumes the previous
@@ -122,6 +126,13 @@ func (t *Town) ExitInterior(at procedural.Cell) (procedural.Cell, error) {
 		return procedural.Cell{}, errors.New("life: return to the interior entrance first")
 	}
 	door, _ := t.net.Landmark(in.Entrance)
+	floor, ok := t.floor("", door.Cell)
+	if !ok {
+		return procedural.Cell{}, errors.New("life: missing entrance ground")
+	}
+	if err := t.checkPassage(Destination{Building: in.ID, Outdoors: true, Cell: door.Cell, FloorCM: floor}); err != nil {
+		return procedural.Cell{}, err
+	}
 	t.data.Interior = ""
 	t.indoorRegion = procedural.Region{}
 	t.itemsDirty = true

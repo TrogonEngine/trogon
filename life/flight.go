@@ -63,7 +63,7 @@ func (t *Town) Throw(actor, id string, release Placement, velocityCM [3]int32) e
 func (t *Town) validateFlights() error {
 	for i, f := range t.data.Flights {
 		it := t.item(f.ID)
-		if it == nil || it.Holder != "" || it.Placement.OffsetCM[1] < 0 || i > 0 && t.data.Flights[i-1].ID >= f.ID ||
+		if it == nil || it.Abandoned || it.Holder != "" || it.Placement.OffsetCM[1] < 0 || i > 0 && t.data.Flights[i-1].ID >= f.ID ||
 			f.Rate < 0 || f.Rate > 10000 || f.Phase < 0 || f.Phase >= max(1, f.Rate) {
 			return errors.New("life: invalid airborne item")
 		}

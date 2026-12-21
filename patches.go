@@ -386,11 +386,11 @@ func (p *Patches) Mesh(c procedural.Cell, lod int, seams Seams) (Mesh, error) {
 	if c.X < p.first.X || c.X > p.last.X || c.Z < p.first.Z || c.Z > p.last.Z {
 		return Mesh{}, fmt.Errorf("patch %d,%d outside the range", c.X, c.Z)
 	}
-	return buildMesh(p.size, c, lod, seams, p.sample, &p.indices)
+	return buildMesh(p.size, c, lod, seams, p.sample, &p.indices, nil)
 }
 
-// buildMesh is Mesh over any source of samples.
-func buildMesh(size int32, c procedural.Cell, lod int, seams Seams, sample func(x, z int32) (int32, Biome), ix *indices) (Mesh, error) {
+// buildMesh is Mesh over any source of samples, with the vertices in dst.
+func buildMesh(size int32, c procedural.Cell, lod int, seams Seams, sample func(x, z int32) (int32, Biome), ix *indices, dst []Vertex) (Mesh, error) {
 	levels := levels(size)
 	if lod < 0 || lod >= levels || slices.ContainsFunc(seams[:], func(s int) bool { return s < 0 || s >= levels }) {
 		return Mesh{}, fmt.Errorf("detail levels must be 0..%d", levels-1)
@@ -398,7 +398,7 @@ func buildMesh(size int32, c procedural.Cell, lod int, seams Seams, sample func(
 	step := int32(1) << lod
 	n := size >> lod
 	x0, z0 := c.X*size, c.Z*size
-	vs := make([]Vertex, 0, (n+1)*(n+1))
+	vs := slices.Grow(dst[:0], int((n+1)*(n+1)))
 	for j := range n + 1 {
 		for i := range n + 1 {
 			x, z := x0+i*step, z0+j*step

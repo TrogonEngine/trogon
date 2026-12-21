@@ -161,6 +161,23 @@ func TestOffscreenMovementAndDelivery(t *testing.T) {
 	}
 }
 
+func TestRestoreChecksRoadShoulders(t *testing.T) {
+	n := network(t, 42)
+	terrain, err := worlds.New(worlds.DefaultConfig())
+	check(t, err)
+	cfg := worlds.DefaultRoadConfig()
+	cfg.ShoulderCM = 1
+	roads, err := terrain.Roads(cfg)
+	check(t, err)
+	other, err := roads.Generate(t.Context(), n.Seed, 1)
+	check(t, err)
+	opts := life.Options{PersistentDrops: true}
+	blob := save(t, town(t, n, opts, nil))
+	if err := town(t, other, opts, nil).Restore(blob); err == nil {
+		t.Fatal("restored drops on changed ground")
+	}
+}
+
 func TestPersistentDropsAcrossRestart(t *testing.T) {
 	n := network(t, 42)
 	opts := life.Options{PersistentDrops: true}

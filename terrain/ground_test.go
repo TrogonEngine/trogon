@@ -461,6 +461,15 @@ func TestProps(t *testing.T) {
 	if got := g.props(); !slices.Equal(got, ids) {
 		t.Errorf("%d props of the first terrain again, want %d", len(got), len(ids))
 	}
+	// Replace the terrain between ticks, with no intervening empty tick.
+	g.destroy(terrainID)
+	roadless := withRoads
+	roadless.Roads = false
+	g.terrain(uuid.UUID{0x40, 2}, roadless)
+	g.tick()
+	if n := len(g.props()); n != 0 {
+		t.Fatalf("new roadless terrain retained %d old props", n)
+	}
 }
 
 func TestMapAnswers(t *testing.T) {
@@ -550,4 +559,44 @@ func onTriangle(a, b, c [3]float32, x, z float64) (float64, bool) {
 	w := ((bx-ax)*(z-az) - (x-ax)*(bz-az)) / area
 	const eps = 1e-9
 	return float64(a[1])*(1-v-w) + float64(b[1])*v + float64(c[1])*w, v >= -eps && w >= -eps && v+w <= 1+eps
+}
+
+func TestGroundLoaded(t *testing.T) {
+	g := newRig(t, DefaultConfig(), parts{physics: true})
+	g.terrain(terrainID, small())
+	g.focus(focusID, 3, 5)
+	m := g.mapOf()
+	c := procedural.Cell{}
+	check := func(want bool) {
+		t.Helper()
+		if got := m.GroundLoaded(c); got != want {
+			t.Fatalf("ground loaded %t, want %t", got, want)
+		}
+	}
+	check(false)
+	g.tick()
+	check(true)
+	for id, gr := range g.space.grounds {
+		if gr.Origin == (mgl32.Vec3{}) {
+			g.space.RemoveGround(id)
+			break
+		}
+	}
+	check(false)
+	g.tick()
+	check(true)
+	g.edit().Layer = 4
+	check(false)
+	g.tick()
+	check(true)
+	g.edit().Seed++
+	check(false)
+	g.tick()
+	check(true)
+	g.edit().PhysicsDistance = 0
+	check(false)
+	g.tick()
+	check(false)
+	g.destroy(terrainID)
+	check(false)
 }

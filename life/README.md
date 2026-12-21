@@ -74,6 +74,8 @@ Shifts use seconds since midnight in ascending order. The last shift carries int
 
 Use `town.Respond` for one resident or `town.Alert(area, "shelter", "", 90)` to send residents inside an area home. A named refuge sends them to a shared landmark. At expiry they resume the current shift. The host supplies the event area. Only the residents inside that area when the alert fires respond.
 
+Set `Resident.Shelters` to a list of distinct landmark names for backup refuges. When a closure blocks the requested refuge or cuts off all roads to it, residents choose the open shelter with the shortest walk. List order breaks ties. Closing or reopening a road during the response triggers a new choice from the current cell, with the requested refuge taking priority again. If every route is blocked, residents wait. Without a list they wait for the requested refuge alone. This applies to both kinds of interruption, including offscreen. Shelters have unlimited capacity.
+
 Use `town.Advance(seconds)` to skip time, including across shift boundaries. This clears the fractional step. For standalone simulation, pass the same Config to `life.NewCampaign` and call Step once per fixed tick. For custom rendering interpolate Actor.Previous to Actor.Position with Fraction(alpha).
 
 ## Closed roads and roaming limits
@@ -106,7 +108,20 @@ cfg := life.Config{
 }
 ~~~
 
-Residents queue in arrival order with ties broken by resident ID. Each gets the closest reachable free slot by walking distance. Equal distances use the declared slot order. A reservation covers travel plus UseSeconds at the slot. Waiting residents head home until a slot opens. At expiry, residents still on that shift rejoin the queue. Switching away, an alarm or losing access releases the slot. A longer detour adjusts travel time without reducing time at work.
+Residents queue in arrival order with ties broken by resident ID. A shift can add waiting credit with `NeedSeconds`. Each waiting second adds one more point, so an ordinary request can eventually outrank a newly arrived urgent one. Higher scores go first. Equal scores use arrival order, then resident ID.
+
+Use `Alternatives` when several stations offer the same activity. This shift gives a smith five seconds of waiting credit. The spare bench wins when the anvil has no reachable free slot or reaching the spare saves more than ten walking seconds.
+
+~~~go
+shift := life.Shift{
+    Second: 7*3600, Activity: "forge", Station: "anvil", NeedSeconds: 5,
+    Alternatives: []life.StationChoice{{Station: "spare", PenaltySeconds: 10}},
+}
+~~~
+
+Declare each station in the campaign and give it distinct slots. The shortest reachable walk plus its penalty wins. Ties follow the primary station, the declared order of alternatives and then the slot order. The penalty affects preference only. A queued booking names the primary station. A granted booking names the actual station and uses its own duration. Reopening a preferred station leaves active reservations intact until they expire or the current shift no longer permits them.
+
+A reservation covers travel plus UseSeconds at the slot. Waiting residents head home until a slot opens. At expiry, residents still on that shift rejoin the queue. Switching away, an alarm or losing access releases the slot. A longer detour adjusts travel time without reducing time at work.
 
 Read `actor.Booking.Waiting()` to show a pending turn, `actor.Booking.Slot` and `actor.Booking.Until` for an allocated position and deadline, and `actor.UsingStation()` to start work on logical arrival. A station grants exclusive use of a resource. Other residents can still cross its road cell. Omitting Stations keeps independent travel and requires no queue updates.
 
@@ -129,15 +144,45 @@ cfg.Interiors = []life.Interior{
 }
 ~~~
 
-Use a `*worlds.Interior` from the generator as layout. `town.EnterInterior("inn", playerCell)` checks the entrance and returns the local spawn cell. The host places the player there and loads the architecture. `town.ExitInterior(playerCell)` requires the spawn cell and returns the outdoor entrance. Outdoor NPCs continue their schedules. They cannot speak to the player or take indoor objects through a wall.
+Use a `*worlds.Interior` from the generator as layout. `town.EnterInterior("inn", playerCell)` checks the entrance and returns the local spawn cell. The host owns the architecture and moves the player on success. `town.ExitInterior(playerCell)` requires the spawn cell and returns the outdoor entrance. Outdoor NPCs continue their schedules. They cannot speak to the player or take indoor objects through a wall.
 
 Use one-metre local cells for Placement.Cell. For a room-grid coordinate, `cfg.Interiors[1].RoomRegion(room)` returns the metre bounds accepted by SetRegion. Heights are centimetres relative to the building floor. Use `town.ActiveInterior()` as Placement.Interior. The empty ID always means outdoors. Drop and PickUp check the actor's space. Settle can reposition a loose object within the same space. Carry an object through the entrance in inventory to transfer it between spaces.
 
 GroundItems queries loose instances in the active space, including moving items. GroundItemsIn takes a specific ID and a region without changing the loaded space. A campaign save stores the active interior, item poses and ownership. Save the player position alongside the campaign. The host rebuilds the visible region on load.
 
+### Streamed doorways
+
+Set `cfg.Passage` before creating the plugin if either side can unload. With a nil probe the game promises both sides are always available. Both EnterInterior and ExitInterior check the current player cell first. A valid attempt calls the probe with the building ID, direction, destination cell and expected floor height.
+
+~~~go
+// loaded holds the latest snapshot for each town and destination.
+// Update it on the app goroutine from live resources between ticks.
+cfg.Passage = func(t *life.Town, d life.Destination) life.Readiness {
+    return loaded[t][d]
+}
+~~~
+
+Supply a `life.Readiness` containing the exact destination and three checks. For a room, check the loaded floor bounds, the installed physics surface and a walkable route from the spawn. For the exterior, use `Map.PatchCell` and `Map.Patch` to inspect the samples at the entrance, `Map.GroundLoaded` to check collision and a current route to the objective for navigation. A [background request](../docs/streaming.md) alone leaves the patch without collision. Keep a temporary terrain focus at the landing until the player takes over. Avoid blocking an exit on a locked entrance when checking the return path.
+
+~~~go
+at, err := town.ExitInterior(playerCell)
+var pending *life.PassagePending
+if errors.As(err, &pending) {
+    // Keep the player in place. Request the missing resources once.
+    requestLanding(pending.Destination)
+    return nil
+}
+if err != nil { return err }
+playerCell = at
+~~~
+
+Retry with the current cell after a tick, while the player still wants to cross. The town never commits a pending attempt on its own. Unload the source after success. Discard stale readiness on eviction, checkpoint rewind and loading a save. Rebuild the active landing before resuming play. To replay asynchronous loading, record the tick at which resources become available. A game with several worlds must keep the probe's data separate for each town.
+
+[The executable integration test](passage_test.go) reads live state directly. It carries a journal into a shop, unloads the exterior, restores both sides, warms the return patch and waits for the collider before allowing delivery.
+
 ## Persistent objects and saves
 
-For items alone, set only PersistentDrops and omit Residents. The NPC clock stays idle. Supply initial inventory in Config.Items or use AddItem for new instances. An empty Holder means a ground object. Count, Condition, Owner and Holder belong to one record. Drop and PickUp move the whole stack. An owned item requires its owner, a one-use grant from AllowPickup or an active player recovery assignment. An empty collector revokes a grant.
+For items alone, set only PersistentDrops and omit Residents. The clock stays idle unless you enable expiration. Supply initial inventory in Config.Items or use AddItem for new instances. An empty Holder means a ground object. Count, Condition, Owner and Holder belong to one record. Drop and PickUp move the whole stack. An owned item requires its owner, a one-use grant from AllowPickup or an active player recovery assignment. An empty collector revokes a grant.
 
 ~~~go
 spot := life.Placement{Cell: playerCell, OffsetCM: [3]int32{25, 0, 40}}
@@ -145,7 +190,17 @@ if err := town.Drop(life.Player, "hammer-03", spot); err != nil { return err }
 if err := town.SaveFile(path); err != nil { return err }
 ~~~
 
-Offsets are centimetres from the lower corner of the cell and local ground. Rotation is XYZ in millidegrees. Drop stores a resolved pose immediately. No timer deletes dropped items.
+Offsets are centimetres from the lower corner of the cell and local ground. Rotation is XYZ in millidegrees. Drop stores a resolved pose immediately. Ordinary drops persist indefinitely.
+
+### Abandoning and reclaiming items
+
+Call `town.AbandonItem(life.Player, "hammer-03")` only when the owner explicitly gives up a settled ground item. This clears ownership and any one-use permission. The first actor to pick it up becomes its new owner. Picking up a borrowed item with a grant still leaves ownership unchanged.
+
+Set `Item.Protected` for story objects. They cannot be abandoned or offered as lost property. Any item referenced by an errand stays protected from abandonment until the journal replaces that entry, including the cooldown after completion. Inventory and airborne items cannot be abandoned.
+
+By default, abandoned objects wait indefinitely for a collector. To remove unclaimed objects after two days, set `cfg.AbandonedLifetime = 2 * life.Day` before creating the town. The clock advances in whole game seconds even in campaigns with only items. `Item.CleanupAt` stores the absolute deadline. Time skips and unloaded interiors follow the same policy. Picking up the stack cancels its deadline permanently, including after a later drop. Use the same lifetime when loading a save.
+
+Cleanup scans the item population only when a deadline arrives. If objects expire, it rebuilds the item indexes once per advance and reconciles visible roots on the next fixed update. Measure that cost before enabling expiration on a large population.
 
 ### Throwing and settling
 

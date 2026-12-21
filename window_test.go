@@ -347,3 +347,106 @@ func TestPatchesMatchGraph(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowSharing(t *testing.T) {
+	a := newWindow(t, 2, 16)
+	b, err := a.terrain.Window(a.seed, 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := procedural.Cell{}
+	move(t, a, 1, c)
+	saved, _ := a.Patch(c)
+	share := func(want int) {
+		t.Helper()
+		todo, n, err := b.MoveSharing(t.Context(), []procedural.Cell{c, c}, 1, a)
+		if err != nil || len(todo) != 1 || n != want {
+			t.Fatal(todo, n, err)
+		}
+		if p, _ := b.Patch(c); (p == saved) != (want == 1) {
+			t.Fatal("unexpected shared sample")
+		}
+	}
+	share(1)
+	move(t, a, 1)
+	if p, ok := b.Patch(c); !ok || p != saved {
+		t.Fatal("other window lost its reference")
+	}
+	move(t, a, 1, c)
+	saved, _ = a.Patch(c)
+	if err := b.Stamp([]Stamp{{Cell: c, HeightCM: 9123}}); err != nil {
+		t.Fatal(err)
+	}
+	share(0)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, _, err := b.MoveSharing(ctx, nil, 1, a); !errors.Is(err, context.Canceled) || b.Len() != 1 {
+		t.Fatal("cancel changed window")
+	}
+	if err := b.Stamp(nil); err != nil {
+		t.Fatal(err)
+	}
+	share(1)
+	b, _ = a.terrain.Window(a.seed+1, 16)
+	share(0)
+}
+
+// A fork takes what its window and sources can share, generates the rest
+// on another goroutine while they move on, and gives it all back to its
+// window without generating again.
+func TestWindowFork(t *testing.T) {
+	a := newWindow(t, 7, 16)
+	src, _ := a.terrain.Window(7, 16)
+	move(t, a, 1, square(procedural.Cell{}, 1)...)
+	move(t, src, 1, procedural.Cell{X: 2})
+	other, _ := a.terrain.Window(8, 16) // another seed: never shared
+	move(t, other, 1, procedural.Cell{X: 3})
+	cells := square(procedural.Cell{X: 2}, 1)
+	f := a.Fork(cells, other, src)
+	if f.Len() != 4 { // x=1 from a, 2,0 from src
+		t.Fatalf("the fork holds %d patches, want 4", f.Len())
+	}
+	if p, _ := f.Patch(procedural.Cell{X: 2}); p == nil || p != func() *Patch { q, _ := src.Patch(procedural.Cell{X: 2}); return q }() {
+		t.Fatal("the fork did not share the source's patch")
+	}
+	done := make(chan error)
+	go func() {
+		_, err := f.Move(t.Context(), cells, 2)
+		done <- err
+	}()
+	move(t, a, 1, square(procedural.Cell{X: -2}, 1)...) // a moves on meanwhile
+	move(t, src, 1, procedural.Cell{X: 5})
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	added, reused, err := a.MoveSharing(t.Context(), cells, 1, src, f)
+	if err != nil || reused != len(added) || len(added) != 9 {
+		t.Fatalf("%d of %d patches shared, err %v", reused, len(added), err)
+	}
+	fixed, err := a.terrain.Patches(7, 16, procedural.Region{MinX: 0, MinZ: -16, MaxX: 64, MaxZ: 32})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixed.Update(t.Context(), 1); err != nil {
+		t.Fatal(err)
+	}
+	sameAsFixed(t, a, fixed, rand.New(rand.NewPCG(1, 2)))
+}
+
+// MeshInto builds what Mesh builds in the buffer it is given.
+func TestWindowMeshInto(t *testing.T) {
+	w := newWindow(t, 3, 16)
+	c := procedural.Cell{X: -1, Z: 2}
+	move(t, w, 1, c)
+	buf := make([]Vertex, 0, 17*17)
+	for lod := range w.Levels() {
+		want, err := w.Mesh(c, lod, Seams{lod, lod + 1, lod, lod})
+		if err != nil {
+			continue // no coarser neighbour at the last level
+		}
+		got, err := w.MeshInto(buf, c, lod, Seams{lod, lod + 1, lod, lod})
+		if err != nil || !slices.Equal(got.Vertices, want.Vertices) || !slices.Equal(got.Indices, want.Indices) || &got.Vertices[0] != &buf[:1][0] {
+			t.Fatalf("level %d: MeshInto differs from Mesh or did not use the buffer (%v)", lod, err)
+		}
+	}
+}

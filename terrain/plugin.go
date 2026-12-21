@@ -4,20 +4,22 @@
 //
 // A world asks for it with one worlds.terrain component; worlds.terrain_focus
 // marks the entities that need solid ground. The plugin has two halves that
-// share no state but the immutable terrain:
+// can reuse immutable terrain samples:
 //
 //   - the simulation half, [SystemGround] in FixedUpdate, before
 //     physics.step. It keeps the grounds of the world's physics.Space and
 //     places the road props. The grounds of a tick are those within the
 //     physics distance of where the foci are in that tick, whatever came
 //     before, so restoring a checkpoint needs nothing from the plugin. It
-//     runs without a renderer, and without physics places the props only;
+//     runs without a renderer and can warm requested patches without physics;
 //   - the drawing half, [SystemDraw] in PostUpdate, after
 //     scenerender.extract. It uploads the patches around the packet's
 //     first view, a few each frame and the nearest first, and appends their
-//     instances. It is there only with a renderer.
+//     instances. Their samples, meshes and textures are made on other
+//     goroutines while frames go on; a frame only uploads what is made. It
+//     is there only with a renderer.
 //
-// Road props are ordinary entities and part of the simulation state: placed
+// By default road props are ordinary entities and part of the simulation state: placed
 // once, saved in checkpoints and saves, and left to gameplay from then on.
 // Their IDs follow from the terrain's entity, its settings and their place,
 // and Terrain.Props remembers that they were placed, so loading a save never
@@ -26,6 +28,7 @@
 package terrain
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -79,6 +82,16 @@ type Config struct {
 	// Roads places the road network; the component sets its landmarks and
 	// prop spacing.
 	Roads worlds.RoadConfig
+	// Edits is the saved placement layer for each generated network.
+	// New takes a copy. Read Network.Conflicts after generation.
+	Edits worlds.Edits
+	// Crossings cut passages into the height field and add finite roofs
+	// and bridges. New copies the layer and all cover intervals.
+	Crossings []worlds.Crossing
+	// StreamProps projects only the props within PhysicsDistance of active
+	// foci. An evicted prop is recreated from the edited network on return.
+	// Keep this off for props with mutable, unsaved gameplay state.
+	StreamProps bool
 	// Props maps the asset name of a road prop ("tree") to what stands for
 	// it. Props without an entry are not placed.
 	Props map[string]Prop
@@ -97,6 +110,8 @@ type Config struct {
 	// Vertices are twice as far apart beyond it, and again at each doubling
 	// of the distance.
 	DetailDistance float32
+	// Stream limits optional player, camera and mission requests per world.
+	Stream StreamBudget
 	// Uploads is the most patches uploaded in one frame.
 	Uploads int
 	// Workers is how many goroutines generate; below 1, one per CPU.
@@ -123,6 +138,7 @@ func DefaultConfig() Config {
 		WaterRoughness: 0.08,
 		DetailDistance: 64,
 		Uploads:        4,
+		Stream:         StreamBudget{LoadsPerTick: 4, MaxPatches: 128, MaxSampleBytes: 8 << 20, MaxRequests: 4096},
 	}
 }
 
@@ -146,6 +162,9 @@ func (c *Config) check() error {
 	if !(c.DetailDistance > 0) || math.IsInf(float64(c.DetailDistance), 0) {
 		errs = append(errs, fmt.Errorf("detail distance %v m is not a positive number", c.DetailDistance))
 	}
+	if b := c.Stream; b.LoadsPerTick < 1 || b.MaxPatches < 1 || b.MaxSampleBytes < 1 || b.MaxRequests < 1 {
+		errs = append(errs, errors.New("terrain stream budgets must be positive"))
+	}
 	if c.Uploads < 1 {
 		errs = append(errs, fmt.Errorf("%d uploads a frame; at least 1 is needed", c.Uploads))
 	}
@@ -154,6 +173,10 @@ func (c *Config) check() error {
 			errs = append(errs, fmt.Errorf("prop %q has no mesh", name))
 		}
 	}
+	if _, err := c.Edits.Canonical(); err != nil {
+		errs = append(errs, err)
+	}
+	errs = append(errs, worlds.CheckCrossings(c.Crossings, land.Limit))
 	return errors.Join(errs...)
 }
 
@@ -164,6 +187,7 @@ type Plugin struct {
 	cfg   Config
 	props map[string]land.Prop
 	draw  drawer
+	tasks *core.TaskGroup // its context ends with the App
 
 	// Tick state, kept here so a tick allocates nothing. The world's store
 	// and views are borrowed: ground sets them and clears them before it
@@ -180,6 +204,11 @@ type Plugin struct {
 func New(cfg Config) *Plugin {
 	if cfg.Log == nil {
 		cfg.Log = slog.Default()
+	}
+	cfg.Edits = slices.Clone(cfg.Edits)
+	cfg.Crossings = slices.Clone(cfg.Crossings)
+	for i := range cfg.Crossings {
+		cfg.Crossings[i].Covers = slices.Clone(cfg.Crossings[i].Covers)
 	}
 	p := &Plugin{cfg: cfg, withFocus: []core.ComponentID{FocusComponentID, world.GlobalTransformComponentID}}
 	p.visitFocus = p.focus
@@ -258,15 +287,18 @@ func (p *Plugin) Build(app *core.App) error {
 	return systems.AddSystem(core.PostUpdate, world.System{Decl: draw, Derived: true, Run: p.draw.run})
 }
 
-// Init starts the workers of the drawing half.
+// Init makes the task group whose context ends generation at shutdown, and
+// starts the workers of the drawing half.
 func (p *Plugin) Init(app *core.App) error {
-	if !app.HasCapability(gfx.CapRenderer) {
-		return nil
-	}
 	g, err := app.NewTaskGroup(ID, nil)
 	if err != nil {
 		return err
 	}
+	p.tasks = g
+	if !app.HasCapability(gfx.CapRenderer) {
+		return nil
+	}
+	p.draw.tasks = g
 	if p.draw.pool, err = core.NewPool(g, p.cfg.Workers); err != nil {
 		return err
 	}
@@ -283,8 +315,10 @@ func (p *Plugin) Init(app *core.App) error {
 // drives the App.
 func (p *Plugin) Uploads() uint64 { return p.draw.uploads }
 
-// Shutdown frees every upload, before the renderer closes.
+// Shutdown stops making uploads and frees every upload, before the
+// renderer closes.
 func (p *Plugin) Shutdown(*core.App) error {
+	p.draw.stop()
 	p.draw.reset(nil)
 	return nil
 }
@@ -310,20 +344,16 @@ func (p *Plugin) destroy(w *core.World) error {
 	return nil
 }
 
-// ground is the FixedUpdate system: the props, then the grounds.
+// ground places props and collision surfaces around the same active foci.
 func (p *Plugin) ground(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	m, ok := Of(w)
 	if !ok {
 		return
 	}
 	l := m.resolve(ctx)
-	p.place(ctx, w, s, m, l)
-	sp, ok := physics.SpaceOf(w)
-	if !ok {
-		return
-	}
+	sp, hasPhysics := physics.SpaceOf(w)
 	p.foci = p.foci[:0]
-	if l != nil && m.from.PhysicsDistance > 0 {
+	if (hasPhysics || p.cfg.StreamProps) && l != nil && m.from.PhysicsDistance > 0 {
 		p.focuses, p.global, p.land = world.Read[Focus](ctx, s), world.Read[world.GlobalTransform](ctx, s), l
 		s.Each(p.withFocus, p.visitFocus)
 		p.focuses, p.global, p.land = world.View[Focus, *Focus]{}, world.View[world.GlobalTransform, *world.GlobalTransform]{}, nil
@@ -333,10 +363,26 @@ func (p *Plugin) ground(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	if l != nil {
 		a.Radius = radius(m.from.PhysicsDistance, m.from.PatchSize)
 	}
-	if err := m.grounds.Update(sp, l, a, p.cfg.Workers); err != nil && err.Error() != m.groundErr {
+	required, changed := m.grounds.Prepare(l, a)
+	p.place(ctx, w, s, m, l)
+	// The source holds only immutable samples. A different seed, terrain
+	// or stamp set can never supply a patch. Residency is independent.
+	err := m.stream.update(p.ctx(), l, required, changed, &p.cfg, p.draw.window)
+	if err == nil && hasPhysics {
+		err = m.grounds.Update(sp, m.stream.window)
+	}
+	if err != nil && err.Error() != m.groundErr {
 		m.groundErr = err.Error()
 		p.cfg.Log.Error("terrain ground", "entity", m.id, "world", w.Name(), "err", err)
 	}
+}
+
+// ctx ends when the App shuts down.
+func (p *Plugin) ctx() context.Context {
+	if p.tasks != nil {
+		return p.tasks.Context()
+	}
+	return context.Background()
 }
 
 func (p *Plugin) focus(e world.Entity) bool {
@@ -354,16 +400,21 @@ func (p *Plugin) focus(e world.Entity) bool {
 // remembers which were placed. Without a terrain there is no component to
 // remember, and what one left is looked for each tick.
 func (p *Plugin) place(ctx *core.SystemCtx, w *core.World, s world.Store, m *Map, l *land.Land) {
-	key := l.PropsKey(p.props)
+	var window *land.Grounds
+	if p.cfg.StreamProps {
+		window = &m.grounds
+	}
+	key := l.PropsKey(p.props, window)
 	e, ok := s.Lookup(m.id)
 	if ok {
 		t := world.Read[Terrain](ctx, s).Get(e)
-		if t.Props == key && l != nil {
+		if t.Props == key && (key != 0 || m.propsCleared && m.propsEpoch == w.Epoch()) {
 			return
 		}
 		if t.Props != key {
 			world.Write[Terrain](ctx, s).Get(e).Props = key
 		}
 	}
-	land.PlaceProps(s, world.Commands(ctx, w), m.id, l, p.props)
+	land.PlaceProps(s, world.Commands(ctx, w), m.id, l, p.props, window)
+	m.propsCleared, m.propsEpoch = ok && l != nil && key == 0, w.Epoch()
 }

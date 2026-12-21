@@ -8,6 +8,10 @@ import (
 	"github.com/trogonengine/procedural"
 )
 
+func (t *Town) clockRuns() bool {
+	return t.opts.Routines || t.opts.Roaming || t.opts.Errands || t.cleanupSeconds != 0
+}
+
 // Step consumes one fixed update. The plugin calls it automatically.
 // Headless callers can also drive it at any engine tick rate.
 func (t *Town) Step(rate int) {
@@ -18,7 +22,7 @@ func (t *Town) Step(rate int) {
 		panic("life: invalid tick rate")
 	}
 	t.advanceFlights(rate, 0)
-	if !t.opts.Routines && !t.opts.Roaming && !t.opts.Errands {
+	if !t.clockRuns() {
 		return
 	}
 	d := &t.data

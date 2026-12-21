@@ -1,7 +1,8 @@
 package land
 
 import (
-	"context"
+	"encoding/binary"
+	"hash/fnv"
 	"slices"
 	"uuid"
 
@@ -36,16 +37,22 @@ type Grounds struct {
 	ids    []uuid.UUID // wanted, sorted
 	cells  []procedural.Cell
 
-	have   []uuid.UUID
-	window *worlds.Window // on land; nil until a ground is made
+	have    []uuid.UUID
+	added   []uuid.UUID
+	propKey uint64
 }
 
-// Update adds the missing grounds of l and removes every other ground a
-// terrain put in sp; a nil l has none. Afterwards sp has exactly the grounds
-// l and a name, whatever it had before. It allocates nothing when sp has
-// them already and the foci are where they were.
-func (g *Grounds) Update(sp physics.Space, l *Land, a Around, workers int) error {
-	g.want(l, a)
+// HasGround checks the physics space itself. A wanted patch may not have
+// been installed yet or the space may have been restored independently.
+func (l *Land) HasGround(sp physics.Space, terrain uuid.UUID, layer uint32, c procedural.Cell) bool {
+	_, ok := sp.Ground(groundTag.id(terrain, l, layer, c.X, c.Z))
+	return ok
+}
+
+// Update installs the prepared collision patches only. Background samples
+// may be resident in the same window but must never affect physics.
+func (g *Grounds) Update(sp physics.Space, window *worlds.Window) error {
+	l, a := g.land, g.around
 	g.have = sp.GroundIDs(g.have[:0])
 	n := 0
 	for _, id := range g.have {
@@ -58,52 +65,45 @@ func (g *Grounds) Update(sp physics.Space, l *Land, a Around, workers int) error
 	if slices.Equal(g.have, g.ids) {
 		return nil
 	}
-	for _, id := range g.have {
-		if _, ok := slices.BinarySearchFunc(g.ids, id, compareIDs); !ok {
-			sp.RemoveGround(id)
-		}
-	}
-	if l == nil {
-		g.window = nil
-		return nil
-	}
-	if g.window == nil {
-		w, err := l.Window()
-		if err != nil {
-			return err
-		}
-		g.window = w
-	}
-	if _, err := g.window.Move(context.Background(), g.cells, workers); err != nil {
-		return err
-	}
+	// Keep the previous window intact until every new patch, including
+	// its decks, has been accepted. Roll back additions on refusal.
+	g.added = g.added[:0]
 	for _, c := range g.cells {
 		id := groundTag.id(a.Terrain, l, a.Layer, c.X, c.Z)
 		if _, ok := slices.BinarySearchFunc(g.have, id, compareIDs); ok {
 			continue
 		}
-		p, _ := g.window.Patch(c)
-		if err := sp.SetGround(id, ground(p, c, l.Spec.Size, a.Layer)); err != nil {
+		p, _ := window.Patch(c)
+		gr := ground(p, c, l.Spec.Size, a.Layer)
+		gr.Decks = l.Decks(c, id)
+		if err := sp.SetGround(id, gr); err != nil {
+			for _, added := range g.added {
+				sp.RemoveGround(added)
+			}
 			return err
+		}
+		g.added = append(g.added, id)
+	}
+	for _, id := range g.have {
+		if _, ok := slices.BinarySearchFunc(g.ids, id, compareIDs); !ok {
+			sp.RemoveGround(id)
 		}
 	}
 	return nil
 }
 
-// want works out ids and cells.
-func (g *Grounds) want(l *Land, a Around) {
+// Prepare returns the required cells in row order and whether the set
+// needs refreshing. Do not mutate the returned slice.
+func (g *Grounds) Prepare(l *Land, a Around) ([]procedural.Cell, bool) {
 	if l == g.land && a.Terrain == g.around.Terrain && a.Layer == g.around.Layer && a.Radius == g.around.Radius && slices.Equal(a.Foci, g.around.Foci) {
-		return
-	}
-	if l != g.land {
-		g.window = nil
+		return g.cells, false
 	}
 	foci := append(g.around.Foci[:0], a.Foci...)
 	g.land, g.around = l, a
 	g.around.Foci = foci
 	g.cells, g.ids = g.cells[:0], g.ids[:0]
 	if l == nil || a.Radius < 0 {
-		return
+		return g.cells, true
 	}
 	for _, f := range foci {
 		for z := f.Z - a.Radius; z <= f.Z+a.Radius; z++ {
@@ -113,10 +113,21 @@ func (g *Grounds) want(l *Land, a Around) {
 		}
 	}
 	g.cells = SortCells(g.cells)
+	// Checkpoints retain the marker on the terrain. It must identify
+	// the covered cells independently of focus order and previous ticks.
+	h := fnv.New64a()
+	var buf [8]byte
+	binary.LittleEndian.PutUint64(buf[:], l.key)
+	h.Write(buf[:])
 	for _, c := range g.cells {
+		binary.LittleEndian.PutUint32(buf[:4], uint32(c.X))
+		binary.LittleEndian.PutUint32(buf[4:], uint32(c.Z))
+		h.Write(buf[:])
 		g.ids = append(g.ids, groundTag.id(a.Terrain, l, a.Layer, c.X, c.Z))
 	}
+	g.propKey = max(h.Sum64(), 1)
 	slices.SortFunc(g.ids, compareIDs)
+	return g.cells, true
 }
 
 // ground is the full-detail surface of a patch, edges included.

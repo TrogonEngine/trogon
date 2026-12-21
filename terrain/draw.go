@@ -3,9 +3,11 @@ package terrain
 import (
 	"cmp"
 	"context"
+	"errors"
 	"math"
 	"math/bits"
 	"slices"
+	"sync"
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -28,10 +30,16 @@ import (
 // not drawn yet need not wait for that if it fits the drawn patches around
 // it. So what is drawn always fits, and ground once drawn within the view
 // distance is never missing.
+//
+// The uploads of a frame are made away from it: a job generates the
+// patches they lack and builds their meshes and textures on other
+// goroutines, and a later frame uploads what it made, if the patches still
+// want it. A frame never waits for a job.
 type drawer struct {
-	cfg  *Config
-	app  *core.App
-	pool *core.Pool
+	cfg   *Config
+	app   *core.App
+	pool  *core.Pool
+	tasks *core.TaskGroup // runs the jobs; nil runs them in the frame
 
 	r       gfx.Renderer // what the uploads are on
 	w       *core.World  // the world drawn in the last frame extracted
@@ -42,8 +50,11 @@ type drawer struct {
 	land   *land.Land
 	entity uuid.UUID
 	aimed  bool
-	view   float32 // the view distance aimed for
-	window *worlds.Window
+	view   float32        // the view distance aimed for
+	window *worlds.Window // the samples of what is painted
+	job    *job           // making uploads, or made them
+	spare  *job           // the last job, whose buffers the next reuses
+	ix     *indexCache
 	tiles  map[procedural.Cell]*tile
 	centre procedural.Cell
 	aim    []*tile // the patches to draw, nearest first
@@ -53,8 +64,6 @@ type drawer struct {
 
 	water         gfx.MaterialID
 	waterMesh     gfx.MeshID
-	batch         []*tile
-	made          []upload
 	cells         []procedural.Cell
 	focus         world.Entity // the first by storage order, when no view says where to look
 	withFocus     []core.ComponentID
@@ -97,6 +106,54 @@ type upload struct {
 	tex   *gfx.TextureData // nil if the tile is painted
 	water bool
 	err   error
+
+	// Buffers kept from job to job. The renderer copies the mesh.
+	verts []worlds.Vertex
+	vbuf  []float32
+	ibuf  []uint32 // the shape's indices and a deck's
+}
+
+// job makes the uploads of a few patches: it generates the patches that
+// neither the drawer's window nor the stream's holds into a fork of the
+// window, and builds their meshes and textures. Until done is closed only
+// the job uses it, then only the drawer.
+type job struct {
+	done   chan struct{}
+	cancel context.CancelFunc
+	land   *land.Land
+	ix     *indexCache
+	window *worlds.Window // a fork with the patches of cells
+	tiles  []*tile
+	cells  []procedural.Cell
+	want   []shape // of each tile when the job started
+	paint  []bool  // whether to make the tile's texture
+	made   []upload
+	err    error
+	each   func(worker, lo, hi int)
+}
+
+// indexCache holds the indices of the meshes of one land by shape. Patches
+// share them; never modify them.
+type indexCache struct {
+	mu  sync.Mutex
+	buf map[shape][]uint32
+}
+
+func (c *indexCache) get(s shape, ix []uint16) []uint32 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out, ok := c.buf[s]
+	if !ok {
+		if c.buf == nil {
+			c.buf = map[shape][]uint32{}
+		}
+		out = make([]uint32, len(ix))
+		for i, k := range ix {
+			out[i] = uint32(k)
+		}
+		c.buf[s] = out
+	}
+	return out
 }
 
 // sides are the neighbours in the order of worlds.Seams. The opposite of
@@ -134,9 +191,19 @@ func (d *drawer) run(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	if !ok {
 		return
 	}
-	d.follow(eye, m.from.ViewDistance)
-	if err := d.upload(); err != nil {
+	// Upload what the job made first: when that completes the aim, the
+	// camera can be followed in the same frame.
+	err := d.collect(m.stream.window)
+	if err != nil {
 		d.stuck = true
+	}
+	d.follow(eye, m.from.ViewDistance)
+	if err == nil {
+		if err = d.upload(m.stream.window); err != nil {
+			d.stuck = true
+		}
+	}
+	if err != nil {
 		if err.Error() != d.lastUploadErr {
 			d.lastUploadErr = err.Error()
 			d.cfg.Log.Error("terrain upload", "entity", m.id, "world", w.Name(), "err", err)
@@ -158,7 +225,23 @@ func (d *drawer) changed(core.FrameTime) bool {
 }
 
 // busy reports whether there is more to upload.
-func (d *drawer) busy() bool { return d.next < len(d.aim) && !d.stuck }
+func (d *drawer) busy() bool { return d.job != nil || d.next < len(d.aim) && !d.stuck }
+
+// stop cancels the job and waits for it.
+func (d *drawer) stop() {
+	if j := d.job; j != nil {
+		j.cancel()
+		<-j.done
+	}
+}
+
+// wait waits for the job, if one runs: what it made is uploaded in the next
+// frame. For tests.
+func (d *drawer) wait() {
+	if d.job != nil {
+		<-d.job.done
+	}
+}
 
 // eye is where the packet's first view looks from, or without a view where
 // a focus is.
@@ -210,6 +293,9 @@ func abs(x float32) float32 { return max(x, -x) }
 // DetailDistance, then one coarser at each doubling. Both it and the patches
 // drawn are by the shortest way from anywhere in the centre patch.
 func (d *drawer) lod(c procedural.Cell) int {
+	if d.land.FullDetail(c) {
+		return 0
+	}
 	far := d.away(c) / float64(d.cfg.DetailDistance)
 	if far < 1 {
 		return 0
@@ -288,16 +374,99 @@ func (d *drawer) advance() {
 	}
 }
 
-// upload makes the meshes of the nearest patches that lack theirs.
-func (d *drawer) upload() error {
-	if !d.busy() {
-		return nil
-	}
-	d.batch = d.batch[:0]
-	for i := d.next; i < len(d.aim) && len(d.batch) < d.cfg.Uploads; i++ {
-		if !d.aim[i].ready() {
-			d.batch = append(d.batch, d.aim[i])
+// collect uploads what the job made, if it is done.
+func (d *drawer) collect(shared *worlds.Window) error {
+	if j := d.job; j != nil {
+		select {
+		case <-j.done:
+			return d.take(j, shared)
+		default:
 		}
+	}
+	return nil
+}
+
+// upload starts a job for the nearest patches that lack their meshes,
+// unless one runs.
+func (d *drawer) upload(shared *worlds.Window) error {
+	if d.job == nil && d.next < len(d.aim) && !d.stuck {
+		return d.start(shared)
+	}
+	return nil
+}
+
+// ctx is the context of the jobs and of the drawer's window.
+func (d *drawer) ctx() context.Context {
+	if d.tasks != nil {
+		return d.tasks.Context()
+	}
+	return context.Background()
+}
+
+// start makes a job of the nearest patches that lack their meshes. The
+// patches that the drawer's window or the stream's hold are shared with it
+// here; it generates the others.
+func (d *drawer) start(shared *worlds.Window) error {
+	if d.window == nil {
+		w, err := d.land.Window()
+		if err != nil {
+			return err
+		}
+		d.window = w
+	}
+	if d.ix == nil {
+		d.ix = &indexCache{}
+	}
+	j := d.spare
+	if j == nil {
+		j = &job{}
+		j.each = func(_, lo, hi int) {
+			for i := lo; i < hi; i++ {
+				d.make(j, i)
+			}
+		}
+	}
+	d.spare = nil
+	j.land, j.ix, j.err = d.land, d.ix, nil
+	j.tiles, j.cells, j.want, j.paint = j.tiles[:0], j.cells[:0], j.want[:0], j.paint[:0]
+	for i := d.next; i < len(d.aim) && len(j.tiles) < d.cfg.Uploads; i++ {
+		if t := d.aim[i]; !t.ready() {
+			j.tiles, j.cells = append(j.tiles, t), append(j.cells, t.cell)
+			j.want, j.paint = append(j.want, t.want), append(j.paint, !t.painted)
+		}
+	}
+	j.made = slices.Grow(j.made[:0], len(j.tiles))[:len(j.tiles)]
+	j.window = d.window.Fork(j.cells, shared)
+	ctx, cancel := context.WithCancel(d.ctx())
+	j.done, j.cancel = make(chan struct{}), cancel
+	d.job = j
+	if d.tasks == nil || d.tasks.Go("terrain uploads", func(context.Context) error { d.work(ctx, j); return nil }) != nil {
+		d.work(ctx, j)
+	}
+	return nil
+}
+
+// work runs a job. It reads nothing of the drawer that a frame changes.
+func (d *drawer) work(ctx context.Context, j *job) {
+	defer close(j.done)
+	if _, j.err = j.window.Move(ctx, j.cells, d.cfg.Workers); j.err != nil {
+		return
+	}
+	d.pool.For(len(j.tiles), 1, j.each)
+	j.err = ctx.Err()
+}
+
+// take uploads what a finished job made for the patches that still want
+// it, and keeps its samples.
+func (d *drawer) take(j *job, shared *worlds.Window) error {
+	d.job = nil
+	j.cancel()
+	defer d.recycle(j)
+	if j.err != nil {
+		if errors.Is(j.err, context.Canceled) {
+			return nil // shutting down
+		}
+		return j.err
 	}
 	// Keep the samples of what is drawn: its shape changes again.
 	d.cells = d.cells[:0]
@@ -306,28 +475,17 @@ func (d *drawer) upload() error {
 			d.cells = append(d.cells, t.cell)
 		}
 	}
-	for _, t := range d.batch {
-		d.cells = append(d.cells, t.cell)
-	}
-	if d.window == nil {
-		w, err := d.land.Window()
-		if err != nil {
-			return err
-		}
-		d.window = w
-	}
-	if _, err := d.window.Move(context.Background(), d.cells, d.cfg.Workers); err != nil {
+	d.cells = append(d.cells, j.cells...)
+	if _, _, err := d.window.MoveSharing(d.ctx(), d.cells, d.cfg.Workers, j.window, shared); err != nil {
 		return err
 	}
-	d.made = slices.Grow(d.made[:0], len(d.batch))[:len(d.batch)]
-	d.pool.For(len(d.batch), 1, func(_, lo, hi int) {
-		for i := lo; i < hi; i++ {
-			d.made[i] = d.make(d.batch[i])
+	for i, t := range j.tiles {
+		u := &j.made[i]
+		// The camera may have moved on: then only what still fits counts.
+		if d.tiles[t.cell] != t || !t.wanted || t.want != j.want[i] || t.ready() || t.painted == j.paint[i] {
+			continue
 		}
-	})
-	defer clear(d.made)
-	for i, t := range d.batch {
-		if err := d.send(t, &d.made[i]); err != nil {
+		if err := d.send(t, u); err != nil {
 			return err
 		}
 		if t.now.mesh == 0 && d.fits(t) {
@@ -337,6 +495,17 @@ func (d *drawer) upload() error {
 	}
 	d.advance()
 	return nil
+}
+
+// recycle keeps the buffers of a job that is done for the next.
+func (d *drawer) recycle(j *job) {
+	clear(j.tiles)
+	for i := range j.made {
+		u := &j.made[i]
+		u.mesh, u.tex, u.err = gfx.MeshData{}, nil, nil
+	}
+	j.window, j.land, j.ix, j.cancel = nil, nil, nil, nil
+	d.spare = j
 }
 
 // fits reports whether the new mesh of t meets every drawn patch beside it.
@@ -369,17 +538,22 @@ func (d *drawer) swap() {
 	}
 }
 
-// make builds the mesh of a patch, in metres from its lowest corner, and
-// its texture the first time. It runs on the workers and changes nothing.
-func (d *drawer) make(t *tile) (u upload) {
-	size := d.land.Spec.Size
-	m, err := d.window.Mesh(t.cell, t.want.lod, t.want.edges)
+// make builds the mesh of a job's patch i, in metres from its lowest
+// corner, and its texture if the job paints it. It runs on the workers and
+// changes nothing but the upload.
+func (d *drawer) make(j *job, i int) {
+	u, c, want := &j.made[i], j.cells[i], j.want[i]
+	size := j.land.Spec.Size
+	u.tex, u.water, u.err = nil, false, nil
+	m, err := j.window.MeshInto(u.verts, c, want.lod, want.edges)
 	if err != nil {
-		return upload{err: err}
+		u.err = err
+		return
 	}
-	x0, z0 := float32(t.cell.X*size), float32(t.cell.Z*size)
+	u.verts = m.Vertices
+	x0, z0 := float32(c.X*size), float32(c.Z*size)
 	u.mesh = gfx.MeshData{Label: "terrain", Format: gfx.MeshPosNormalUVTangent,
-		Vertices: make([]float32, 0, len(m.Vertices)*gfx.MeshFullVertexFloats), Indices: make([]uint32, len(m.Indices))}
+		Vertices: slices.Grow(u.vbuf[:0], len(m.Vertices)*gfx.MeshFullVertexFloats), Indices: j.ix.get(want, m.Indices)}
 	for _, v := range m.Vertices {
 		x, z, n := v.Position[0]-x0, v.Position[2]-z0, v.Normal
 		// The tangent follows X, as the texture's U does.
@@ -387,21 +561,26 @@ func (d *drawer) make(t *tile) (u upload) {
 		u.mesh.Vertices = append(u.mesh.Vertices, x, v.Position[1], z, n[0], n[1], n[2],
 			texcoord(x, size), texcoord(z, size), tan[0], tan[1], tan[2], 1)
 	}
-	for i, k := range m.Indices {
-		u.mesh.Indices[i] = uint32(k)
+	if decks := j.land.Geometry(c); len(decks) > 0 {
+		// The decks add to the shared indices: copy them.
+		u.mesh.Indices = append(u.ibuf[:0], u.mesh.Indices...)
+		for _, deck := range decks {
+			d.deck(&u.mesh, size, deck.Center.Sub(mgl32.Vec3{x0, 0, z0}), deck.HalfExtents)
+		}
+		u.ibuf = u.mesh.Indices
 	}
-	if t.painted {
-		return u
+	u.vbuf = u.mesh.Vertices
+	if !j.paint[i] {
+		return
 	}
-	p, _ := d.window.Patch(t.cell)
-	u.tex = d.cfg.groundTexture(p, t.cell, size, d.land.Spec.Seed)
+	p, _ := j.window.Patch(c)
+	u.tex = d.cfg.groundTexture(p, c, size, j.land.Spec.Seed)
 	for z := range size + 1 {
 		for x := range size + 1 {
-			_, b := p.At(t.cell.X*size+x, t.cell.Z*size+z)
+			_, b := p.At(c.X*size+x, c.Z*size+z)
 			u.water = u.water || b == worlds.Water
 		}
 	}
-	return u
 }
 
 // send uploads what make made.
@@ -486,7 +665,8 @@ func (d *drawer) free(t *tile) {
 }
 
 // reset forgets everything drawn and goes on with r. It frees the uploads,
-// unless their renderer was replaced: then it was closed with them.
+// unless their renderer was replaced: then it was closed with them. It
+// cancels the job and does not wait for it.
 func (d *drawer) reset(r gfx.Renderer) {
 	if d.r != nil {
 		if now, ok := d.app.Resource[gfx.Renderer](); ok && now == d.r {
@@ -501,8 +681,35 @@ func (d *drawer) reset(r gfx.Renderer) {
 			}
 		}
 	}
-	d.r, d.w, d.land, d.entity, d.window = r, nil, nil, uuid.UUID{}, nil
+	if d.job != nil {
+		// It runs on: what it made is dropped with it.
+		d.job.cancel()
+		d.job = nil
+	}
+	d.r, d.w, d.land, d.entity, d.window, d.ix = r, nil, nil, uuid.UUID{}, nil, &indexCache{}
 	d.water, d.waterMesh = 0, 0
 	d.tiles = map[procedural.Cell]*tile{}
-	d.aim, d.shown, d.batch, d.cells, d.next, d.stuck, d.aimed = nil, nil, nil, nil, 0, false, false
+	d.aim, d.shown, d.cells, d.next, d.stuck, d.aimed = nil, nil, nil, 0, false, false
+}
+
+// deck appends all six faces to the owning upload. Both the underside
+// and top are visible, and a failed upload never shows a half-built tile.
+func (d *drawer) deck(mesh *gfx.MeshData, size int32, center, half mgl32.Vec3) {
+	for axis := range 3 {
+		a, b := (axis+1)%3, (axis+2)%3
+		for _, side := range []float32{-1, 1} {
+			var n, t mgl32.Vec3
+			n[axis], t[a] = side, side
+			base := uint32(len(mesh.Vertices) / gfx.MeshFullVertexFloats)
+			for i := range 4 {
+				point := center
+				point[axis] += side * half[axis]
+				point[a] += side * float32(2*(i&1)-1) * half[a]
+				point[b] += float32(2*(i>>1)-1) * half[b]
+				mesh.Vertices = append(mesh.Vertices, point[0], point[1], point[2], n[0], n[1], n[2],
+					texcoord(point[0], size), texcoord(point[2], size), t[0], t[1], t[2], 1)
+			}
+			mesh.Indices = append(mesh.Indices, base, base+1, base+2, base+1, base+3, base+2)
+		}
+	}
 }
