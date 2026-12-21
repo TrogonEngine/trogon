@@ -20,20 +20,36 @@ var (
 // chosen per texture by import settings, and a loader can decode BC to
 // RGBA8 for a device without BC support, so option B remains a settings
 // change rather than a format change.
+//
+// The ETC2, EAC and ASTC formats are the mobile counterparts. A bake for a
+// mobile target picks them where a desktop bake picks BC; a loader decodes
+// them to RGBA8 for a device without them, as it does BC.
 type TextureFormat uint8
 
 // Texture formats. The values are stored in baked files and never change.
 const (
-	TexInvalid    TextureFormat = 0
-	TexRGBA8      TextureFormat = 1 // 8-bit RGBA, linear
-	TexRGBA8SRGB  TextureFormat = 2 // 8-bit RGBA, sRGB colour, linear alpha
-	TexBC1        TextureFormat = 3 // BC1 RGB(A), linear
-	TexBC1SRGB    TextureFormat = 4 // BC1, sRGB
-	TexBC4        TextureFormat = 5 // BC4 single channel (R), unsigned
-	TexBC5        TextureFormat = 6 // BC5 two channels (RG), unsigned
-	TexBC7        TextureFormat = 7 // BC7 RGBA, linear
-	TexBC7SRGB    TextureFormat = 8 // BC7, sRGB
-	numTexFormats               = 9
+	TexInvalid       TextureFormat = 0
+	TexRGBA8         TextureFormat = 1  // 8-bit RGBA, linear
+	TexRGBA8SRGB     TextureFormat = 2  // 8-bit RGBA, sRGB colour, linear alpha
+	TexBC1           TextureFormat = 3  // BC1 RGB(A), linear
+	TexBC1SRGB       TextureFormat = 4  // BC1, sRGB
+	TexBC4           TextureFormat = 5  // BC4 single channel (R), unsigned
+	TexBC5           TextureFormat = 6  // BC5 two channels (RG), unsigned
+	TexBC7           TextureFormat = 7  // BC7 RGBA, linear
+	TexBC7SRGB       TextureFormat = 8  // BC7, sRGB
+	TexETC2RGB8      TextureFormat = 9  // ETC2 RGB, opaque, linear
+	TexETC2RGB8SRGB  TextureFormat = 10 // ETC2 RGB, sRGB
+	TexETC2RGBA8     TextureFormat = 11 // ETC2 RGB with EAC alpha, linear
+	TexETC2RGBA8SRGB TextureFormat = 12 // ETC2 RGBA8, sRGB colour
+	TexEACR11        TextureFormat = 13 // EAC single channel (R), unsigned
+	TexEACRG11       TextureFormat = 14 // EAC two channels (RG), unsigned
+	TexASTC4x4       TextureFormat = 15 // ASTC LDR, 4x4 texels a block, linear
+	TexASTC4x4SRGB   TextureFormat = 16 // ASTC 4x4, sRGB
+	TexASTC6x6       TextureFormat = 17 // ASTC LDR, 6x6 texels a block
+	TexASTC6x6SRGB   TextureFormat = 18
+	TexASTC8x8       TextureFormat = 19 // ASTC LDR, 8x8 texels a block
+	TexASTC8x8SRGB   TextureFormat = 20
+	numTexFormats                  = 21
 )
 
 // Valid reports whether f is a known format.
@@ -57,25 +73,84 @@ func (f TextureFormat) String() string {
 		return "bc7"
 	case TexBC7SRGB:
 		return "bc7-srgb"
+	case TexETC2RGB8:
+		return "etc2-rgb8"
+	case TexETC2RGB8SRGB:
+		return "etc2-rgb8-srgb"
+	case TexETC2RGBA8:
+		return "etc2-rgba8"
+	case TexETC2RGBA8SRGB:
+		return "etc2-rgba8-srgb"
+	case TexEACR11:
+		return "eac-r11"
+	case TexEACRG11:
+		return "eac-rg11"
+	case TexASTC4x4:
+		return "astc-4x4"
+	case TexASTC4x4SRGB:
+		return "astc-4x4-srgb"
+	case TexASTC6x6:
+		return "astc-6x6"
+	case TexASTC6x6SRGB:
+		return "astc-6x6-srgb"
+	case TexASTC8x8:
+		return "astc-8x8"
+	case TexASTC8x8SRGB:
+		return "astc-8x8-srgb"
 	}
 	return fmt.Sprintf("TextureFormat(%d)", uint8(f))
 }
 
-// Compressed reports whether f is a 4x4 block-compressed format.
+// Compressed reports whether f is a block-compressed format: BC, ETC2,
+// EAC or ASTC.
 func (f TextureFormat) Compressed() bool { return f >= TexBC1 && f < numTexFormats }
 
-// SRGB reports whether f stores sRGB-encoded colour.
-func (f TextureFormat) SRGB() bool { return f == TexRGBA8SRGB || f == TexBC1SRGB || f == TexBC7SRGB }
+// BC reports whether f is one of the BC formats.
+func (f TextureFormat) BC() bool { return f >= TexBC1 && f <= TexBC7SRGB }
 
-// BlockBytes returns the size of one 4x4 block of a compressed format, or
-// of one texel of an uncompressed one.
+// ETC2 reports whether f is one of the ETC2 or EAC formats.
+func (f TextureFormat) ETC2() bool { return f >= TexETC2RGB8 && f <= TexEACRG11 }
+
+// ASTC reports whether f is one of the ASTC formats.
+func (f TextureFormat) ASTC() bool { return f >= TexASTC4x4 && f <= TexASTC8x8SRGB }
+
+// SRGB reports whether f stores sRGB-encoded colour.
+func (f TextureFormat) SRGB() bool {
+	switch f {
+	case TexRGBA8SRGB, TexBC1SRGB, TexBC7SRGB, TexETC2RGB8SRGB, TexETC2RGBA8SRGB, TexASTC4x4SRGB, TexASTC6x6SRGB, TexASTC8x8SRGB:
+		return true
+	}
+	return false
+}
+
+// BlockSize returns the width and height in texels of one block of a
+// compressed format: 4 for BC, ETC2 and EAC, 4, 6 or 8 for ASTC. It is 1
+// for an uncompressed format.
+func (f TextureFormat) BlockSize() uint32 {
+	switch f {
+	case TexASTC6x6, TexASTC6x6SRGB:
+		return 6
+	case TexASTC8x8, TexASTC8x8SRGB:
+		return 8
+	}
+	if f.Compressed() {
+		return 4
+	}
+	return 1
+}
+
+// BlockBytes returns the size of one block of a compressed format, or of
+// one texel of an uncompressed one.
 func (f TextureFormat) BlockBytes() int {
 	switch f {
 	case TexRGBA8, TexRGBA8SRGB:
 		return 4
-	case TexBC1, TexBC1SRGB, TexBC4:
+	case TexBC1, TexBC1SRGB, TexBC4, TexETC2RGB8, TexETC2RGB8SRGB, TexEACR11:
 		return 8
-	case TexBC5, TexBC7, TexBC7SRGB:
+	case TexBC5, TexBC7, TexBC7SRGB, TexETC2RGBA8, TexETC2RGBA8SRGB, TexEACRG11:
+		return 16
+	}
+	if f.ASTC() {
 		return 16
 	}
 	return 0
@@ -83,19 +158,15 @@ func (f TextureFormat) BlockBytes() int {
 
 // MipBytes returns the size of one mip level of w by h texels.
 func (f TextureFormat) MipBytes(w, h uint32) int64 {
-	if f.Compressed() {
-		return int64((w+3)/4) * int64((h+3)/4) * int64(f.BlockBytes())
-	}
-	return int64(w) * int64(h) * int64(f.BlockBytes())
+	b := f.BlockSize()
+	return int64((w+b-1)/b) * int64((h+b-1)/b) * int64(f.BlockBytes())
 }
 
 // RowBytes returns the bytes of one row of texels, or of one row of blocks
 // for a compressed format: the bytes-per-row of an upload.
 func (f TextureFormat) RowBytes(w uint32) int {
-	if f.Compressed() {
-		return int((w+3)/4) * f.BlockBytes()
-	}
-	return int(w) * f.BlockBytes()
+	b := f.BlockSize()
+	return int((w+b-1)/b) * f.BlockBytes()
 }
 
 // Uncompressed returns the RGBA8 format a block format decodes to.
@@ -113,7 +184,8 @@ type TextureFlags uint8
 const (
 	// TexNormalXY marks a tangent-space normal map that stores only X and Y
 	// in R and G, remapped to [0,1]. The shader reconstructs
-	// Z = sqrt(1 - x² - y²). BC5 normal maps always carry it.
+	// Z = sqrt(1 - x² - y²). BC5 and EAC RG11 normal maps always carry
+	// it.
 	TexNormalXY TextureFlags = 1 << iota
 	texFlagsEnd
 )

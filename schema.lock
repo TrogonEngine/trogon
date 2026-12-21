@@ -161,14 +161,14 @@
       "package": "github.com/trogonengine/core/contracts/gfx",
       "go_type": "SceneLight",
       "version": 1,
-      "fingerprint": "e1e0db3fa5ca821e",
+      "fingerprint": "de2654370d0c9648",
       "fields": [
         {
           "id": 1,
           "name": "type",
           "kind": "uint",
           "class": "authored",
-          "enum": "point|spot"
+          "enum": "point|spot|rect|disc"
         },
         {
           "id": 2,
@@ -204,6 +204,24 @@
         {
           "id": 7,
           "name": "shadows",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 8,
+          "name": "width",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 9,
+          "name": "height",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 10,
+          "name": "two_sided",
           "kind": "bool",
           "class": "authored"
         }

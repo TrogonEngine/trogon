@@ -116,8 +116,13 @@ type TextureFormat uint8
 // The BC formats are block compressed (decision 0003, option A: BC1/4/5
 // and BC7, assumed until decided): each 4x4 block of texels is 8 bytes
 // (BC1, BC4) or 16 bytes (BC3, BC5, BC7). They need
-// [FeatureTextureCompressionBC]; the renderer decodes them on the CPU when
-// the device lacks it.
+// [FeatureTextureCompressionBC]. The ETC2 and EAC formats are the mobile
+// counterparts, also 4x4 blocks of 8 bytes (ETC2 RGB8, EAC R11) or 16
+// (ETC2 RGBA8, EAC RG11), and need [FeatureTextureCompressionETC2]. The
+// ASTC formats are 16 bytes a block of 4x4, 6x6 or 8x8 texels, LDR
+// profile, and need [FeatureTextureCompressionASTC]. The renderer decodes
+// a compressed format on the CPU when the device lacks its feature
+// ([TextureFormat.Feature]).
 const (
 	FormatUndefined TextureFormat = iota
 	FormatRGBA8Unorm
@@ -136,6 +141,18 @@ const (
 	FormatBC5RGUnorm
 	FormatBC7RGBAUnorm
 	FormatBC7RGBAUnormSRGB
+	FormatETC2RGB8Unorm
+	FormatETC2RGB8UnormSRGB
+	FormatETC2RGBA8Unorm
+	FormatETC2RGBA8UnormSRGB
+	FormatEACR11Unorm
+	FormatEACRG11Unorm
+	FormatASTC4x4Unorm
+	FormatASTC4x4UnormSRGB
+	FormatASTC6x6Unorm
+	FormatASTC6x6UnormSRGB
+	FormatASTC8x8Unorm
+	FormatASTC8x8UnormSRGB
 	NumTextureFormats
 )
 
@@ -173,6 +190,30 @@ func (f TextureFormat) String() string {
 		return "bc7-rgba-unorm"
 	case FormatBC7RGBAUnormSRGB:
 		return "bc7-rgba-unorm-srgb"
+	case FormatETC2RGB8Unorm:
+		return "etc2-rgb8unorm"
+	case FormatETC2RGB8UnormSRGB:
+		return "etc2-rgb8unorm-srgb"
+	case FormatETC2RGBA8Unorm:
+		return "etc2-rgba8unorm"
+	case FormatETC2RGBA8UnormSRGB:
+		return "etc2-rgba8unorm-srgb"
+	case FormatEACR11Unorm:
+		return "eac-r11unorm"
+	case FormatEACRG11Unorm:
+		return "eac-rg11unorm"
+	case FormatASTC4x4Unorm:
+		return "astc-4x4-unorm"
+	case FormatASTC4x4UnormSRGB:
+		return "astc-4x4-unorm-srgb"
+	case FormatASTC6x6Unorm:
+		return "astc-6x6-unorm"
+	case FormatASTC6x6UnormSRGB:
+		return "astc-6x6-unorm-srgb"
+	case FormatASTC8x8Unorm:
+		return "astc-8x8-unorm"
+	case FormatASTC8x8UnormSRGB:
+		return "astc-8x8-unorm-srgb"
 	}
 	return "undefined"
 }
@@ -180,15 +221,38 @@ func (f TextureFormat) String() string {
 // IsDepth reports whether f is a depth format.
 func (f TextureFormat) IsDepth() bool { return f == FormatDepth32Float || f == FormatDepth24Plus }
 
-// IsCompressed reports whether f is a block-compressed format.
-func (f TextureFormat) IsCompressed() bool {
-	return f >= FormatBC1RGBAUnorm && f <= FormatBC7RGBAUnormSRGB
+// IsCompressed reports whether f is a block-compressed format: BC, ETC2,
+// EAC or ASTC.
+func (f TextureFormat) IsCompressed() bool { return f.Feature() != 0 }
+
+// IsBC reports whether f is one of the BC formats.
+func (f TextureFormat) IsBC() bool { return f >= FormatBC1RGBAUnorm && f <= FormatBC7RGBAUnormSRGB }
+
+// IsETC2 reports whether f is one of the ETC2 or EAC formats.
+func (f TextureFormat) IsETC2() bool { return f >= FormatETC2RGB8Unorm && f <= FormatEACRG11Unorm }
+
+// IsASTC reports whether f is one of the ASTC formats.
+func (f TextureFormat) IsASTC() bool { return f >= FormatASTC4x4Unorm && f <= FormatASTC8x8UnormSRGB }
+
+// Feature returns the device feature a compressed format needs, or 0 for
+// an uncompressed one.
+func (f TextureFormat) Feature() Features {
+	switch {
+	case f.IsBC():
+		return FeatureTextureCompressionBC
+	case f.IsETC2():
+		return FeatureTextureCompressionETC2
+	case f.IsASTC():
+		return FeatureTextureCompressionASTC
+	}
+	return 0
 }
 
 // IsSRGB reports whether sampling f decodes sRGB to linear.
 func (f TextureFormat) IsSRGB() bool {
 	switch f {
-	case FormatRGBA8UnormSRGB, FormatBGRA8UnormSRGB, FormatBC1RGBAUnormSRGB, FormatBC3RGBAUnormSRGB, FormatBC7RGBAUnormSRGB:
+	case FormatRGBA8UnormSRGB, FormatBGRA8UnormSRGB, FormatBC1RGBAUnormSRGB, FormatBC3RGBAUnormSRGB, FormatBC7RGBAUnormSRGB,
+		FormatETC2RGB8UnormSRGB, FormatETC2RGBA8UnormSRGB, FormatASTC4x4UnormSRGB, FormatASTC6x6UnormSRGB, FormatASTC8x8UnormSRGB:
 		return true
 	}
 	return false
@@ -208,27 +272,53 @@ func (f TextureFormat) BytesPerPixel() int {
 	return 0
 }
 
-// BlockBytes returns the size of one block: a 4x4 block for compressed
-// formats, one texel for the others (4 for Depth24Plus, an estimate).
+// BlockBytes returns the size of one block for compressed formats (of
+// [TextureFormat.BlockSize] texels square), one texel for the others (4
+// for Depth24Plus, an estimate).
 func (f TextureFormat) BlockBytes() int {
 	switch f {
-	case FormatBC1RGBAUnorm, FormatBC1RGBAUnormSRGB, FormatBC4RUnorm:
+	case FormatBC1RGBAUnorm, FormatBC1RGBAUnormSRGB, FormatBC4RUnorm,
+		FormatETC2RGB8Unorm, FormatETC2RGB8UnormSRGB, FormatEACR11Unorm:
 		return 8
-	case FormatBC3RGBAUnorm, FormatBC3RGBAUnormSRGB, FormatBC5RGUnorm, FormatBC7RGBAUnorm, FormatBC7RGBAUnormSRGB:
+	case FormatBC3RGBAUnorm, FormatBC3RGBAUnormSRGB, FormatBC5RGUnorm, FormatBC7RGBAUnorm, FormatBC7RGBAUnormSRGB,
+		FormatETC2RGBA8Unorm, FormatETC2RGBA8UnormSRGB, FormatEACRG11Unorm:
 		return 16
 	case FormatDepth24Plus:
 		return 4
 	}
+	if f.IsASTC() {
+		return 16
+	}
 	return f.BytesPerPixel()
 }
 
-// BlockSize returns the width and height of a block in texels: 4 for
-// compressed formats, 1 for the others.
+// BlockSize returns the width and height of a block in texels: 4 for BC,
+// ETC2 and EAC, 4, 6 or 8 for ASTC, 1 for uncompressed formats. Every
+// block format here has square blocks.
 func (f TextureFormat) BlockSize() uint32 {
+	switch f {
+	case FormatASTC6x6Unorm, FormatASTC6x6UnormSRGB:
+		return 6
+	case FormatASTC8x8Unorm, FormatASTC8x8UnormSRGB:
+		return 8
+	}
 	if f.IsCompressed() {
 		return 4
 	}
 	return 1
+}
+
+// Decompressed returns the RGBA8 format a compressed format decodes to on
+// a device without its feature: sRGB when f is. It returns f itself for an
+// uncompressed format.
+func (f TextureFormat) Decompressed() TextureFormat {
+	switch {
+	case !f.IsCompressed():
+		return f
+	case f.IsSRGB():
+		return FormatRGBA8UnormSRGB
+	}
+	return FormatRGBA8Unorm
 }
 
 // MipSize returns the size of mip level of a w by h texture, at least 1.
@@ -462,6 +552,7 @@ const (
 	VertexFloat32x3
 	VertexFloat32x4
 	VertexUint32
+	VertexUint32x4
 )
 
 // Size returns the attribute size in bytes.
@@ -473,7 +564,7 @@ func (f VertexFormat) Size() uint32 {
 		return 8
 	case VertexFloat32x3:
 		return 12
-	case VertexFloat32x4:
+	case VertexFloat32x4, VertexUint32x4:
 		return 16
 	}
 	return 0
