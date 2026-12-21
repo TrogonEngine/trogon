@@ -10,19 +10,19 @@ require (
 	github.com/trogonengine/animation v0.1.0-alpha.3.0.20261218140421-d098b12745d2
 	github.com/trogonengine/assets v0.1.0-alpha.5.0.20261220020324-81cea13f356e
 	github.com/trogonengine/characters v0.1.0-alpha.5.0.20261220150911-c325df4dd658
-	github.com/trogonengine/core v0.1.0-alpha.5.0.20261221004258-fb33d063dbc2
-	github.com/trogonengine/diagnostics v0.1.0-alpha.3
+	github.com/trogonengine/core v0.1.0-alpha.5.0.20261221011447-7d1c24343e65
+	github.com/trogonengine/diagnostics v0.1.0-alpha.3.0.20261221011500-75d865030ced
 	github.com/trogonengine/editor v0.1.0-alpha.9.0.20261221091656-4486a54ed216
 	github.com/trogonengine/effects v0.1.0-alpha.5
 	github.com/trogonengine/mixer v0.1.0-alpha.5
 	github.com/trogonengine/mods v0.0.0-20261218224957-0befcd5b5d29
 	github.com/trogonengine/navigation v0.1.0-alpha.3.0.20261218140422-0bdbe2a664c3
-	github.com/trogonengine/physics v0.1.0-alpha.6
+	github.com/trogonengine/physics v0.1.0-alpha.6.0.20261221145433-b64b570bbabb
 	github.com/trogonengine/playtest v0.1.0-alpha.4.0.20261218140422-70bf7a554013
 	github.com/trogonengine/procedural v0.1.0-alpha.4.0.20261218140422-664056d8e5e9
 	github.com/trogonengine/render v0.1.0-alpha.10.0.20261221091325-09eee6f32aea
 	github.com/trogonengine/text v0.1.0-alpha.7
-	github.com/trogonengine/worlds v0.1.0-alpha.5.0.20261220163011-e80326299ed3
+	github.com/trogonengine/worlds v0.1.0-alpha.5.0.20261221145450-2ff7a65ecece
 	golang.org/x/image v0.45.0
 	golang.org/x/mod v0.38.0
 	golang.org/x/sys v0.47.0

@@ -39,6 +39,7 @@ import (
 	"github.com/trogonengine/render"
 	"github.com/trogonengine/render/scenerender"
 	"github.com/trogonengine/render/testscene"
+	"github.com/trogonengine/trogon"
 )
 
 // agentFlags are the agent API host's flags.
@@ -214,6 +215,9 @@ func startAgentHost(o Options, cfg agentHostConfig) (host *agentHost, err error)
 		ReadOnly: cfg.ReadOnly, AssetRoot: cfg.AssetRoot, Audit: audit, Logger: o.Logger, Logs: logs, LocalBounds: local,
 		Scenarios: scenarios(o), Farm: farm(o), Screen: screens(o, cfg.AssetRoot)})
 	h.app = core.NewApp(append(plugins, physics.New(), h.api)...)
+	if err := trogon.ParallelSystems(h.app, o.SystemWorkers); err != nil {
+		return nil, err
+	}
 	if err := h.app.Start(); err != nil {
 		return nil, err
 	}

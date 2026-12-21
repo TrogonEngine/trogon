@@ -23,6 +23,7 @@ import (
 	"github.com/trogonengine/render/testscene"
 	"github.com/trogonengine/render/wgpu"
 	"github.com/trogonengine/render/window"
+	"github.com/trogonengine/trogon"
 	"github.com/trogonengine/trogon/cmd/newgame/template/game"
 )
 
@@ -92,6 +93,9 @@ func run(limit time.Duration, dir string, noMods, showMenu bool, slot string, fo
 		plugins = append(plugins, modruntime.NewPlugin(options), menu)
 	}
 	app := core.NewApp(plugins...)
+	if err := trogon.ParallelSystems(app, 0); err != nil {
+		return err
+	}
 	if limit > 0 {
 		time.AfterFunc(limit, app.RequestQuit)
 	}
