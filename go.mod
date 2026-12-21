@@ -40,7 +40,7 @@ require (
 	github.com/qmuntal/gltf v0.29.0 // indirect
 	github.com/trogonengine/audio v0.1.1-0.20261221181543-feb5eafed152 // indirect
 	github.com/trogonengine/audio3d v0.1.0 // indirect
-	github.com/trogonengine/canvas v0.1.0 // indirect
+	github.com/trogonengine/canvas v0.1.1 // indirect
 	github.com/trogonengine/goffi v0.6.9-0.20261221175308-7685795abdbd // indirect
 	github.com/trogonengine/gpu v0.1.0 // indirect
 	github.com/trogonengine/platform v0.56.1-0.20261221183326-d3a4de2cb7ef // indirect

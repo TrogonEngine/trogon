@@ -32,8 +32,8 @@ github.com/trogonengine/audio v0.1.1-0.20261221181543-feb5eafed152 h1:IGJLShRfju
 github.com/trogonengine/audio v0.1.1-0.20261221181543-feb5eafed152/go.mod h1:sJqzMmIWmJ9eNmAt5ysmgY0QRyAygGyRL0FSTDu3DPI=
 github.com/trogonengine/audio3d v0.1.0 h1:K1MNrfZbD55KIMt1tWKFk0r7KcgtL9Jz/7/uO+y3MeU=
 github.com/trogonengine/audio3d v0.1.0/go.mod h1:Bluvw94/fH/NlTm76jbwhpLZkTZVH6Jx3VMpt77lwcE=
-github.com/trogonengine/canvas v0.1.0 h1:PAR6or6YN6WDq8fzCh1ThWWulNseZ8b5MieKlgXXlhw=
-github.com/trogonengine/canvas v0.1.0/go.mod h1:OQXWmv6GOM8EhVq7pcKvUsBi0cP0QEa5lft1uta/W60=
+github.com/trogonengine/canvas v0.1.1 h1:vGRhHXZ+ME9hGVY59b0ygvNs3fYdWm4BHl7preTl8HI=
+github.com/trogonengine/canvas v0.1.1/go.mod h1:OQXWmv6GOM8EhVq7pcKvUsBi0cP0QEa5lft1uta/W60=
 github.com/trogonengine/characters v0.1.0 h1:rqjcKTN/GHq3y4vTI9YnTjnIVwTvbI5afwt9dCsuu2c=
 github.com/trogonengine/characters v0.1.0/go.mod h1:rTE78LfSn/Vb8m+CTnuOb4y2CL4XUqkoBkq7Nnxkk/o=
 github.com/trogonengine/core v0.1.0 h1:/lVF1AF9KjJr+El9odaqbbGS5jHoR2mft2VJkeN5QdE=
