@@ -135,6 +135,16 @@ func (e *studio) discardOnClose() error {
 }
 
 func (e *studio) saveOnClose() error {
+	if d := e.previewDoc; d != nil && d.dirty {
+		if err := d.save(e.root); err != nil {
+			return err
+		}
+	}
+	if e.surfaceEditor != nil {
+		if err := e.surfaceEditor.doc.Save(); err != nil {
+			return err
+		}
+	}
 	if e.projectChanged() {
 		d := e.draft
 		if d.mode == "import" {
@@ -160,6 +170,12 @@ func (e *studio) saveOnClose() error {
 
 func (e *studio) pendingFiles() string {
 	var files []string
+	if d := e.previewDoc; d != nil && d.dirty {
+		files = append(files, d.name)
+	}
+	if u := e.surfaceEditor; u != nil && u.doc.Dirty() {
+		files = append(files, u.doc.Path())
+	}
 	for _, s := range e.open {
 		if s.Document.Dirty() {
 			files = append(files, s.Path)

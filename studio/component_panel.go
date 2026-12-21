@@ -146,6 +146,11 @@ func (e *studio) paintComponents(p painter, sources, dock image.Rectangle) {
 		p.register(r, button{name: fieldNames[field], field: slotID(field), value: value, do: func() { e.status = "Drag a matching source from the left or activate its row" }})
 		y += ctlH + 4
 	}
+	if !mixed[materialSlot] && n.mesh.Material != (uuid.UUID{}) && y+ctlH <= dock.Max.Y {
+		id := n.mesh.Material
+		p.button(image.Rect(x0, y, x1, y+ctlH), action{label: "Material graph"}, button{field: "component/graph", do: func() { e.openSurface(id) }})
+		y += ctlH + 4
+	}
 	if y+44 <= dock.Max.Y {
 		p.paragraph(x0, x1, y+8, "Drag a value to adjust it. Click to type, then press Enter.", theme.Quiet, 3)
 	}

@@ -246,12 +246,50 @@ func (e *studio) machineSource() *character.Playback {
 }
 
 func (e *studio) machineChanged(core.FrameTime) bool {
+	if d := e.previewDoc; d != nil {
+		return d.redraw || !e.previewVisible
+	}
+	if e.previewVisible {
+		return true
+	}
+	if u := e.surfaceEditor; u != nil {
+		return e.surfaceLayer.editor != u || e.surfaceLayer.revision != u.revision
+	}
+	if e.surfaceLayer.editor != nil {
+		return true
+	}
 	v, g := e.machineSource(), &e.machineLayer
 	return v != g.preview || v != nil && (v.Tick != g.tick || e.char.mesh.camera != g.camera || e.char.mesh.lighting.settings() != g.lighting || e.painted == (image.Point{}))
 }
 
 func (e *studio) machineViewport(renderer gfx.Renderer, p *gfx.FramePacket, panel image.Rectangle) bool {
 	r, _ := renderer.(*render.Renderer)
+	if e.surfaceLayer.owner != r {
+		e.surfaceLayer = surfaceGPU{}
+	}
+	if e.cameraLayer.owner != r {
+		e.cameraLayer = cameraLayer{}
+	}
+	if e.cameraLayer.document != nil && e.cameraLayer.document != e.previewDoc {
+		e.cameraLayer.release()
+	}
+	e.previewVisible = e.previewDoc != nil
+	if d := e.previewDoc; d != nil && r != nil && !panel.Empty() {
+		d.redraw = false
+		if len(p.Views)+len(p.Instances) != 0 {
+			return false
+		}
+		if err := d.draw(r, p, panel); err != nil {
+			d.message = err.Error()
+			e.painted = image.Point{}
+			return false
+		}
+		return true
+	}
+	if u := e.surfaceEditor; u != nil && r != nil && !panel.Empty() {
+		return e.surfaceLayer.draw(r, u, p, panel)
+	}
+	e.surfaceLayer.release()
 	if e.machineSource() != nil && e.win != nil && !panel.Empty() {
 		w, h := e.win.FramebufferSize()
 		if w < 1 || h < 1 {

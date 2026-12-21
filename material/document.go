@@ -373,3 +373,18 @@ func (d *Document) publish(data []byte) error {
 		return true, nil
 	})
 }
+
+// Graph returns an editable copy. SetGraph validates a complete change
+// before adding it to the same history as textures and authored values.
+func (d *Document) Graph() bake.MaterialGraph {
+	if g := d.history[d.cursor].Graph; g != nil {
+		return g.Clone()
+	}
+	return bake.MaterialGraph{Outputs: map[string]int{}}
+}
+func (d *Document) SetGraph(g bake.MaterialGraph) error {
+	f := d.history[d.cursor]
+	graph := g.Clone()
+	f.Graph = &graph
+	return d.edit("Material graph", f)
+}
