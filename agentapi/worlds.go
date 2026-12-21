@@ -30,8 +30,13 @@ type worldState struct {
 	// with only structural commands, which do not pass through it yet.
 	rev uint64
 
-	log   []agent.Change // oldest first
+	log   []agent.Change // oldest first, a window of logBuf
 	floor uint64         // changes at or below this revision were dropped
+	// logBuf backs log. Dropping the oldest revisions moves the start of
+	// the window; the window moves back to the front of logBuf only when
+	// it reaches the end, at most once per logSlack changes, instead of
+	// moving the whole log on every drop.
+	logBuf []agent.Change
 
 	// pending holds the structural changes of the agent batch being
 	// applied, logged with its field changes when the bus reports it.
@@ -57,6 +62,9 @@ type worldState struct {
 // maxLog bounds the change log behind world.diff; older revisions are
 // dropped whole and a diff from before them gets resync_required.
 const maxLog = 1 << 16
+
+// logSlack is the room past a full log that its buffer keeps for appends.
+const logSlack = maxLog / 4
 
 // attachWorld is the world hook: it gives every new world its entity
 // storage and API state.
@@ -142,7 +150,17 @@ func (ws *worldState) commit(author core.Author, label string) {
 }
 
 func (ws *worldState) append(ch agent.Change) {
+	if len(ws.log) == cap(ws.log) && cap(ws.log) < cap(ws.logBuf) {
+		// The window reached the end of logBuf, with room at its front.
+		n := copy(ws.logBuf[:cap(ws.logBuf)], ws.log)
+		clear(ws.logBuf[n:cap(ws.logBuf)])
+		ws.log = ws.logBuf[:n]
+	}
+	before := cap(ws.log)
 	ws.log = append(ws.log, ch)
+	if cap(ws.log) != before { // a new array
+		ws.logBuf = ws.log[:0]
+	}
 	if len(ws.log) <= maxLog {
 		return
 	}
@@ -152,7 +170,14 @@ func (ws *worldState) append(ch agent.Change) {
 		n++
 	}
 	ws.floor = ws.log[n-1].Revision
-	ws.log = slices.Delete(ws.log, 0, n)
+	if cap(ws.logBuf) < maxLog+logSlack {
+		buf := make([]agent.Change, len(ws.log)-n, maxLog+logSlack)
+		copy(buf, ws.log[n:])
+		ws.logBuf, ws.log = buf[:0], buf
+		return
+	}
+	clear(ws.log[:n]) // let go of the dropped values
+	ws.log = ws.log[n:]
 }
 
 // names returns the stable names of a component and field.
