@@ -34,8 +34,8 @@ github.com/trogonengine/canvas v0.1.0-alpha.1.0.20261215163708-199d1b9a6aa6 h1:v
 github.com/trogonengine/canvas v0.1.0-alpha.1.0.20261215163708-199d1b9a6aa6/go.mod h1:ShEAzSorwOBjNu6eWaIZeAoO2XldbQopS1F2NnxLTC8=
 github.com/trogonengine/characters v0.1.0-alpha.5.0.20261220020324-60713c2f70db h1:bzPEl+Lde96oTyaS9FmuY1f5eKgbVp3UshUkE7/f34I=
 github.com/trogonengine/characters v0.1.0-alpha.5.0.20261220020324-60713c2f70db/go.mod h1:mxdX8CYIYzoIwHQA/7uMgripWavctqULuMf45PnXGoc=
-github.com/trogonengine/core v0.1.0-alpha.5.0.20261220020023-995f3e1bd8b0 h1:D4e2IO3kEDh2x5wqPm75NmY21p1IF8tFJE4hRT7GuKY=
-github.com/trogonengine/core v0.1.0-alpha.5.0.20261220020023-995f3e1bd8b0/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
+github.com/trogonengine/core v0.1.0-alpha.5.0.20261221004258-fb33d063dbc2 h1:OqeYWWqZ4s5YE9qmOwqQ3H29zBXDsCnnqaYUevMkeCY=
+github.com/trogonengine/core v0.1.0-alpha.5.0.20261221004258-fb33d063dbc2/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
 github.com/trogonengine/goffi v0.6.9-0.20261216030932-c763cf27edd2 h1:heJZuH6wh493kU6NuhBY/+3XORBCEL7OgQQg/2WIg8Q=
 github.com/trogonengine/goffi v0.6.9-0.20261216030932-c763cf27edd2/go.mod h1:AsD9egBMHyxyw3kzhBr1BKsmd+fgwitZ7tapj+pN/UM=
 github.com/trogonengine/gpu v0.0.0-20261220020929-53e27edc1659 h1:LIlb2baGiHtrlC0EM5kPF1cs4fBK0Nojts+ipPi9LNc=
@@ -50,8 +50,8 @@ github.com/trogonengine/platform v0.56.1-0.20261220020022-2080bfcf204f h1:9amMaa
 github.com/trogonengine/platform v0.56.1-0.20261220020022-2080bfcf204f/go.mod h1:/sy+o2XnezusJ5whgIGhaW+6FJmDUlNoFjbuXRhRglo=
 github.com/trogonengine/procedural v0.1.0-alpha.4.0.20261218140422-664056d8e5e9 h1:EwX6lRzTwt07QZwUPvDmxWzDXjE5mAop60LKA8f35es=
 github.com/trogonengine/procedural v0.1.0-alpha.4.0.20261218140422-664056d8e5e9/go.mod h1:VMcauoXTnoqTDyymeDq9yPJuHY6yhsq5q8lZ4u591PQ=
-github.com/trogonengine/render v0.1.0-alpha.9.0.20261220225304-28f167edf818 h1:2J7Y7UPRQX5w6EdrUNVHUAeTj+SbpbamwcTcoo+IBTM=
-github.com/trogonengine/render v0.1.0-alpha.9.0.20261220225304-28f167edf818/go.mod h1:eLFGGkrr243TOH4LLWXFrBXOHF7+T8a5kPcwcCUixc8=
+github.com/trogonengine/render v0.1.0-alpha.10.0.20261221005330-3d2103c06fdb h1:Xonl/FUdaSPxH9hWdc/yQXi1DxoRKYiK0JgNH0CMX7c=
+github.com/trogonengine/render v0.1.0-alpha.10.0.20261221005330-3d2103c06fdb/go.mod h1:HU+f3zy0eyO18v0QdLek0uDya61m79zgrgeVX/8m+d8=
 github.com/trogonengine/shader v0.22.9-0.20261216184844-826964a28c62 h1:N32/oibhIy4fP/wa+qggpGzbQI0Un19OkDcfGrfotx0=
 github.com/trogonengine/shader v0.22.9-0.20261216184844-826964a28c62/go.mod h1:tR5IY0cqL53eEB949soepbo3reE009/Xd/W7OEhY2cY=
 github.com/trogonengine/text v0.1.0-alpha.6.0.20261215195605-fd97099c0e03 h1:6ncK8NfA01jc+qJ7csQoB4cjjnPrOlwcnI6xX5aWA9Q=
