@@ -78,9 +78,26 @@ type Config struct {
 	// pixels, before its joints stop moving on their own: fingers and toes
 	// first. 0 poses every joint at any distance.
 	Detail float32
+	// Crowd controls palette use and pose sampling on the drawing side.
+	Crowd CrowdLOD
 	// Log receives each refused character and broken skin once; nil is
 	// slog.Default().
 	Log *slog.Logger
+}
+
+// CrowdLOD controls the cost of drawing a crowd. Its zero value keeps the
+// usual four-tick limit, one palette per actor and the full packet budget.
+// None of these options affects the simulation, scripts or joint entities.
+type CrowdLOD struct {
+	// ShareBelow lets actors below this many projected pixels per model
+	// metre share identical poses of the same rig. Zero disables sharing.
+	ShareBelow float32
+	// JointBudget caps the joints added by presence in one frame, subject
+	// to the space left in the packet. Zero uses all available space.
+	JointBudget int
+	// MaxPoseTicks caps the distance-based interval between poses. One
+	// updates every frame, zero selects the default of four ticks.
+	MaxPoseTicks uint8
 }
 
 // DefaultConfig has an empty catalog and draws after scenerender.
@@ -122,6 +139,11 @@ func (*Plugin) OptionalAfter() []core.Capability {
 func (p *Plugin) Build(app *core.App) error {
 	if !(p.cfg.Detail >= 0) || !finite(p.cfg.Detail) {
 		return fmt.Errorf("%s: Detail is %v pixels", ID, p.cfg.Detail)
+	}
+	if c := p.cfg.Crowd; !finite(c.ShareBelow) || c.ShareBelow < 0 {
+		return fmt.Errorf("%s: invalid Crowd.ShareBelow %v", ID, c.ShareBelow)
+	} else if c.JointBudget < 0 || c.JointBudget > gfx.MaxFrameJoints {
+		return fmt.Errorf("%s: invalid Crowd.JointBudget %d", ID, c.JointBudget)
 	}
 	var err error
 	if p.cat, err = newCatalog(&p.cfg); err != nil {

@@ -53,9 +53,25 @@ Give an entity with a transform a `characters.character` that names the preset a
 - Each tick moves the script's cursor on and writes its weights to the `gfx.morph_weights` of every part, by name. `Play`, `Seek`, `Playing` and `Loop` control it. The cursor is in the component and counts ticks, so replays, saves and restored checkpoints give the same weights, with a renderer or without.
 - Each joint is an entity with a `world.transform` relative to its parent. Move them after `characters.perform` and before `world.propagate`; `Cast.Joints` finds them. Rigid parts hang on the joint of their slot's `attach`.
 - The gaze is in the component's `eyes` and `head`, yaw and pitch. `presence.Turn` makes a rotation of either, for you to put on the joints.
-- Parts with a `Skin` are drawn with one palette for each character, and with the LODs of their mesh. A frame has room for `gfx.MaxFrameJoints`, about 1,000 characters of 60 joints; of more the nearest are posed and the rest stand at rest. Far characters cost less: joints that show smaller than `cfg.Detail` pixels follow the ones above them, and beyond some 100 m a new pose comes every two to four ticks. Name other systems that fill the frame packet, such as `terrain.draw`, in `cfg.DrawAfter`.
+- By default, skinned parts use one joint palette per character and the LODs of their mesh. A frame has room for `gfx.MaxFrameJoints`, about 1,000 characters of 60 joints; of more the nearest are posed and the rest stand at rest. Far characters cost less: joints that show smaller than `cfg.Detail` pixels follow the ones above them, and beyond some 100 m a new pose comes every two to four ticks. Name other systems that fill the frame packet, such as `terrain.draw`, in `cfg.DrawAfter`.
 
 `presence.Of(w)` answers for a world: `Frame`, `Done`, and `Err` with the preset, part, morph or script that is unknown. Such a character is logged once. Edit worlds show no characters, because only ticks make them.
+
+## Drawing crowds
+
+Set `cfg.Crowd` before calling `presence.New` to limit the joints sent to the renderer.
+
+```go
+cfg.Crowd = presence.CrowdLOD{
+    ShareBelow: 12,   // pixels per model metre
+    JointBudget: 6000,
+    MaxPoseTicks: 6,
+}
+```
+
+With these settings a 60-joint rig has room for up to 100 distinct poses, subject to space already used in the packet. Distant actors on the same rig with identical skin matrices share one palette. Each keeps its own position, morph weights and motion history. Sharing requires the actor to be below the threshold in every view. Near actors keep individual palettes. When space runs out, the nearest characters get priority and actors without a matching palette use their rigid meshes.
+
+The pose interval adapts to projected size, up to six ticks in this example. Set `MaxPoseTicks` to one to sample every frame. These options affect drawing only. Script playback and gameplay still advance every simulation tick.
 
 ## Test
 
