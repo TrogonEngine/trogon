@@ -335,7 +335,7 @@ func (e *studio) paintAt(size, out image.Point) {
 		return
 	}
 	view := e.viewRect(size)
-	if e.design.on || e.char.on || (e.flat && e.mapLayer.pass == nil) {
+	if !e.machineLayer.active && (e.design.on || e.char.on || (e.flat && e.mapLayer.pass == nil)) {
 		p.fill(image.Rectangle{Max: size}, theme.Edge)
 	} else {
 		// The scene shows through the viewport, so nothing may be drawn there.

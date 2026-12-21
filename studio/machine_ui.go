@@ -12,6 +12,8 @@ import (
 	theme "github.com/trogonengine/ui/style/studio"
 )
 
+const machineFooter = 154
+
 type machinePanel struct {
 	painter
 	*machineView
@@ -73,8 +75,10 @@ func (e *studio) paintMachine(p painter, left, mid, right image.Rectangle) {
 	if v.preview != nil {
 		pose = v.preview.Pose
 	}
-	bottom := r.Max.Y - 154
-	e.drawCharacter(p, image.Rect(r.Min.X, r.Min.Y, r.Max.X, bottom), v.ed.Assembly(), pose, &e.char.mesh, e.char.slotID())
+	bottom := r.Max.Y - machineFooter
+	if !e.machineLayer.active {
+		e.drawCharacter(p, image.Rect(r.Min.X, r.Min.Y, r.Max.X, bottom), v.ed.Assembly(), pose, &e.char.mesh, e.char.slotID())
+	}
 	info := panel(image.Rect(r.Min.X, bottom, r.Max.X, r.Max.Y), v.clock(), "")
 	z := r.Max.X - pad
 	x := r.Min.X + pad
