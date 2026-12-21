@@ -41,7 +41,12 @@ const (
 	keepalive       = 500 * time.Millisecond
 
 	packetsPerFlush = 4 // at most, for commands never sent before
+	repeatsPerFlush = 2 // at most, for large commands sent before
 	closeRepeats    = 3 // a lost close costs the peer a timeout
+
+	// lossyLink is the share of lost packets from which large commands are
+	// sent twice.
+	lossyLink = 0.005
 )
 
 // sessionKeys are apart from the Peer so that fmt, which cannot call Format on
@@ -123,8 +128,9 @@ func (p *Peer) Format(s fmt.State, _ rune) { io.WriteString(s, p.String()) }
 // one after it until the peer has it.
 //
 // Sending a tick again with the same bytes does nothing. Other bytes are a
-// mistake in the caller and return ErrChanged. ErrWindowFull means the peer
-// is CommandWindow ticks behind.
+// mistake in the caller and return ErrChanged; a tick so old that its bytes
+// are gone returns ErrTickOrder. ErrWindowFull means the peer is
+// CommandWindow ticks behind, or CommandBuffer bytes.
 func (p *Peer) SendCommand(tick uint64, command []byte) error {
 	if p.state != stateLive {
 		return ErrNotConnected
@@ -270,8 +276,8 @@ func (p *Peer) seal(payload []byte) {
 }
 
 // sendCore sends one packet with every acknowledgement, the hashes and the
-// commands.
-func (p *Peer) sendCore() {
+// commands. With hashesFirst the hashes get their room before the commands.
+func (p *Peer) sendCore(hashesFirst bool) {
 	b := p.begin(0)
 	if p.arrived.started {
 		b[0] |= flagCommandAck
@@ -283,21 +289,30 @@ func (p *Peer) sendCore() {
 		b[0] |= flagHashAck
 		b = binary.BigEndian.AppendUint64(b, p.hashes.remoteEnd)
 	}
+	// Room goes to the acknowledgements, the first command, however large,
+	// two hashes, the bulk channel's bits, the other hashes and then more
+	// commands, in this order. In the packet the bits come before the
+	// commands, the hashes after them.
+	first, hashes := p.commands.first(), 0
+	if n := min(p.hashes.localEnd-p.hashes.acked, maxHashBatch); n > 0 {
+		hashes = sectionHead + int(n)*hashSize
+	}
+	reserve := min(hashes, minHashRoom)
+	if hashesFirst {
+		first, reserve = 0, hashes
+	}
 	if p.bulkIn.slots != nil {
 		b[0] |= flagBulkAck
+		room := maxPayload-len(b)-bulkAckSize-bulkBitsSize >= first+reserve
 		var bits bool
-		if b, bits = p.bulkIn.append(b); bits {
+		if b, bits = p.bulkIn.append(b, room); bits {
 			b[0] |= flagBulkBits
 		}
 	}
-	// The hashes come after the commands in the packet but get their room
-	// first. One command of any size still fits.
 	free := maxPayload - len(b)
-	if n := min(p.hashes.localEnd-p.hashes.acked, maxHashBatch); n > 0 {
-		free -= sectionHead + int(n)*hashSize
-	}
+	free -= min(hashes, free-first)
 	start := len(b)
-	if b = p.commands.append(b, free); len(b) > start {
+	if b = p.commands.append(b, free, p.end.now); len(b) > start {
 		b[0] |= flagCommands
 	}
 	start = len(b)
@@ -328,9 +343,26 @@ func (p *Peer) flush() {
 	unsent := p.commands.sent < p.commands.next
 	waiting := p.owesAck || p.commands.base < p.commands.next || p.hashes.acked < p.hashes.localEnd
 	if unsent || waiting && idle >= sendInterval || idle >= keepalive || !p.heard && idle >= confirmInterval {
-		p.sendCore()
+		p.sendCore(false)
 		for i := 1; i < packetsPerFlush && p.commands.sent < p.commands.next; i++ {
-			p.sendCore()
+			p.sendCore(false)
+		}
+		// Large new commands leave room for few hashes and no repeats. A
+		// packet more carries the hashes that did not fit, and a few more
+		// repeat commands: what should have been acknowledged by now, and
+		// on a link that loses packets everything a second time.
+		if p.hashes.short {
+			p.sendCore(true)
+		}
+		again := time.Duration(-1)
+		if p.meter.loss >= lossyLink {
+			again = now - sendInterval
+		}
+		for range repeatsPerFlush {
+			if !p.commands.overdue(again, now-p.meter.overdue()) {
+				break
+			}
+			p.sendCore(false)
 		}
 	}
 	p.flushBulk()

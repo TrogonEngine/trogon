@@ -187,7 +187,7 @@ func TestMissingTicks(t *testing.T) {
 	var r commandReceiver
 	rec := func(offsets ...byte) (b []byte) {
 		for _, o := range offsets {
-			b = append(b, o, 1, o)
+			b = append(b, o, 0, 1, o)
 		}
 		return b
 	}

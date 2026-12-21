@@ -8,8 +8,11 @@
 // session carries three things:
 //
 //   - Commands: one opaque blob for each tick, handed out once and in order.
-//     Every packet repeats the commands the peer has not acknowledged, so a
-//     lost packet costs no round trip.
+//     Every packet repeats the commands the peer has not acknowledged, as far
+//     as there is room, so a lost packet costs no round trip. Large commands
+//     leave no room: they go again in packets of their own, once their
+//     acknowledgement is overdue, and a second time anyway on a link that
+//     loses packets.
 //   - State hashes: the first tick after which two peers differ is named.
 //   - The bulk channel: a reliable stream of bytes, for a checkpoint. It is
 //     paced and leaves room for the commands.
@@ -89,20 +92,30 @@
 // used:
 //
 //   - [MTU], 1200 bytes: fits every IPv6 path without fragments.
-//   - [MaxCommand], 255 bytes for a tick: a length of one byte, and at least
-//     one new command of any size in every packet.
+//   - [MaxCommand], 1056 bytes for a tick, with a length of two bytes. A
+//     packet has room for every acknowledgement, the largest command and two
+//     hashes, so each packet carries at least one new command of any size.
+//     Commands are never split across packets. When a large command leaves
+//     no room for the other hashes, a packet of its own carries them.
 //   - [CommandWindow], 128 ticks: two seconds at 60 ticks a second. Past it
 //     SendCommand returns ErrWindowFull, because the simulation has to wait
 //     for the peer anyway.
+//   - [CommandBuffer], 64 KiB for the bytes of the commands under way in each
+//     direction: the whole window up to 512 bytes a tick, 62 ticks of the
+//     largest. A full buffer also makes SendCommand return ErrWindowFull,
+//     and the receiver takes no command it has no room for until the
+//     application has taken some.
 //   - [HashWindow], 128 hashes, as many as there can be ticks under way. 24
 //     fit one packet.
 //   - [BulkWindow], 512 chunks of 1100 bytes for each direction. It caps the
 //     bulk channel at 560 kB for each round trip, 2.8 MB/s at 200 ms.
 //   - [ReplayWindow], 1024 packets: how late a packet may be.
 //
-// A Peer takes about 95 kB, and 570 kB more for each direction of the bulk
-// channel once it is used: under [MaxPeerMemory] in all. Sending and
-// receiving packets allocates nothing, apart from the step to the next key.
+// A Peer takes about 20 kB, up to [CommandBuffer] more for each direction of
+// the commands as their size needs it, and 570 kB more for each direction of
+// the bulk channel once it is used: under [MaxPeerMemory] in all. Sending and
+// receiving packets allocates nothing, apart from the step to the next key
+// and the command buffers growing.
 package netcode
 
 // MaxPeerMemory is an upper limit for the memory of one Peer, in bytes.

@@ -52,7 +52,7 @@ const (
 	flagHashAck                // next[8]
 	flagBulkAck                // next[8] credit[2]
 	flagBulkBits               // bits[64], with flagBulkAck only
-	flagCommands               // base[8] count[1] {offset[1] size[1] bytes}
+	flagCommands               // base[8] count[1] {offset[1] size[2] bytes}
 	flagHashes                 // first[8] count[1] {tick[8] hash[8]}
 	flagBulk                   // seq[8] size[2] bytes
 )
@@ -60,15 +60,28 @@ const (
 const (
 	minPayload   = 1 + 8 + 8 + 2 // flags, newest, received, delay
 	sectionHead  = 9
-	commandHead  = 2
+	commandHead  = 3
 	hashSize     = 16
 	bulkHead     = 10
+	bulkAckSize  = 10
 	maxHashBatch = 24
+
+	// The acknowledgements of a packet, all of them, and the bits of the
+	// bulk channel, which give way to a command.
+	ackSize      = minPayload + 16 + 8 + bulkAckSize
+	bulkBitsSize = BulkWindow / 8
+
+	// minHashRoom is the least room for hashes in a packet with commands:
+	// two, twice as many as a peer makes in a tick.
+	minHashRoom = sectionHead + 2*hashSize
 
 	// delayUnit is the step of the acknowledgement delay on the wire, in
 	// nanoseconds. 16 bits of it reach past two seconds.
 	delayUnit = 32_000
 )
+
+// Every packet has room for one command of any size.
+const _ = uint(maxPayload - ackSize - sectionHead - commandHead - MaxCommand - minHashRoom)
 
 var errMalformed = errors.New("netcode: malformed payload")
 
@@ -177,9 +190,9 @@ func (p *payload) decode(b []byte) error {
 		}
 		rest := r.b
 		for range count {
-			offset, size := r.u8(), r.u8()
+			offset, size := r.u8(), r.u16()
 			r.take(int(size))
-			if offset >= CommandWindow {
+			if offset >= CommandWindow || size > MaxCommand {
 				return errMalformed
 			}
 		}

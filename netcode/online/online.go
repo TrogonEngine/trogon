@@ -215,14 +215,32 @@ func New(cfg Config) (*Game, error) {
 	return g, nil
 }
 
-// MaxCommand is the byte limit per player per tick. Zero means the
-// player count is unsupported. Reserve one byte for pacing and one
-// length byte per command.
+// maxPlayers is how many players a message can name: one byte.
+const maxPlayers = 256
+
+// MaxCommand is the byte limit per player per tick: all commands of a tick
+// fit one [netcode.MaxCommand], after a byte for pacing and the length of
+// each, one byte up to 127 and two above. Zero means the player count is
+// unsupported. 2 players have 525 bytes each, 8 have 129, 16 have 64 and 32
+// have 31.
 func MaxCommand(players int) int {
-	if players < 1 {
+	if players < 1 || players > maxPlayers {
 		return 0
 	}
-	return max(0, (netcode.MaxCommand-1)/players-1)
+	per := (netcode.MaxCommand - 1) / players
+	if per-1 < 1<<7 {
+		return max(0, per-1)
+	}
+	return per - 2
+}
+
+// appendLength appends the length of a command: n below 1<<7 as one byte,
+// else as two with the high bit of the first set.
+func appendLength(b []byte, n int) []byte {
+	if n < 1<<7 {
+		return append(b, byte(n))
+	}
+	return append(b, byte(n>>8)|0x80, byte(n))
 }
 
 func (g *Game) host() bool { return g.cfg.Session.Leads() }
@@ -541,9 +559,11 @@ func (g *Game) take(ticks core.Ticks) error {
 		g.readBulk(readAhead)
 		rest := g.in
 		for s.Known() < g.backlog {
-			commands, after, ok := split(g.commands[:0], rest, g.players)
-			if g.commands = commands; !ok {
+			commands, after, err := split(g.commands[:0], rest, g.players)
+			if g.commands = commands; errors.Is(err, errShort) {
 				break
+			} else if err != nil {
+				return err
 			}
 			if err := s.Confirm(s.Known()+1, commands); errors.Is(err, rollback.ErrAhead) {
 				break
@@ -570,8 +590,8 @@ func (g *Game) take(ticks core.Ticks) error {
 		if len(b) == 0 {
 			return errors.New("online: the host sent an empty tick")
 		}
-		commands, after, ok := split(g.commands[:0], b[1:], g.players)
-		if g.commands = commands; !ok || len(after) > 0 {
+		commands, after, err := split(g.commands[:0], b[1:], g.players)
+		if g.commands = commands; err != nil || len(after) > 0 {
 			return fmt.Errorf("online: the host sent a malformed tick %d", tick)
 		}
 		if err := s.Confirm(tick, commands); errors.Is(err, rollback.ErrAhead) {
@@ -650,13 +670,35 @@ func (g *Game) player(key netcode.PublicKey) int {
 	return -1
 }
 
-// split reads the commands of one tick. ok is false if b ends before they do.
-func split(dst [][]byte, b []byte, players int) (commands [][]byte, rest []byte, ok bool) {
+// errShort means the bytes end before the commands of a tick do.
+var errShort = errors.New("online: a tick cut short")
+
+// split reads the commands of one tick. errShort means b ends before they
+// do. Any other error means a length that appendLength does not write, or a
+// command over MaxCommand.
+func split(dst [][]byte, b []byte, players int) (commands [][]byte, rest []byte, err error) {
+	limit := MaxCommand(players)
 	for range players {
-		if len(b) == 0 || len(b) < 1+int(b[0]) {
-			return dst, nil, false
+		if len(b) == 0 {
+			return dst, nil, errShort
 		}
-		dst, b = append(dst, b[1:1+b[0]]), b[1+int(b[0]):]
+		head, n := 1, int(b[0])
+		if n >= 1<<7 {
+			if len(b) < 2 {
+				return dst, nil, errShort
+			}
+			head, n = 2, int(b[0]&0x7f)<<8|int(b[1])
+			if n < 1<<7 {
+				return dst, nil, errors.New("online: a length of two bytes below 128")
+			}
+		}
+		if n > limit {
+			return dst, nil, fmt.Errorf("online: a command of %d bytes, the most is %d", n, limit)
+		}
+		if len(b) < head+n {
+			return dst, nil, errShort
+		}
+		dst, b = append(dst, b[head:head+n:head+n]), b[head+n:]
 	}
-	return dst, b, true
+	return dst, b, nil
 }

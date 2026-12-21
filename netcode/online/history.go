@@ -66,7 +66,7 @@ func (h *commandHistory) push(commands [][]byte) {
 	n := uint64(len(h.slots))
 	b := h.at(h.end)[:0]
 	for _, cmd := range commands {
-		b = append(append(b, byte(len(cmd))), cmd...)
+		b = append(appendLength(b, len(cmd)), cmd...)
 	}
 	h.slots[h.end%n] = b
 	h.end++
@@ -231,14 +231,9 @@ func (g *Game) readMessage(ticks core.Ticks) (joined, again bool, err error) {
 		}
 		payload := g.in[welcomeSize:end]
 		hash := rollback.Hash{Tick: from - 1, Hash: binary.BigEndian.Uint64(payload)}
-		cmds, state, ok := split(nil, payload[8:], g.players)
-		if !ok || len(payload)-8-len(state) >= netcode.MaxCommand || len(state) > MaxSnapshotBytes {
+		cmds, state, err := split(nil, payload[8:], g.players)
+		if err != nil || len(payload)-8-len(state) >= netcode.MaxCommand || len(state) > MaxSnapshotBytes {
 			return false, false, errors.New("online: malformed snapshot")
-		}
-		for _, cmd := range cmds {
-			if len(cmd) > MaxCommand(g.players) {
-				return false, false, errors.New("online: oversized snapshot command")
-			}
 		}
 		if err := s.RestoreSnapshot(ticks, hash, cmds, func() error { return g.cfg.LoadSnapshot(state) }); err != nil {
 			return false, false, err

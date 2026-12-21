@@ -372,14 +372,11 @@ func (g *Game) pull(q *guest) error {
 	}
 	rest := q.pulled
 	for s.Known() < q.hello.known {
-		commands, after, ok := split(g.commands[:0], rest, g.players)
-		if g.commands = commands; !ok {
+		commands, after, err := split(g.commands[:0], rest, g.players)
+		if g.commands = commands; errors.Is(err, errShort) {
 			break
-		}
-		for _, c := range commands {
-			if len(c) > MaxCommand(g.players) {
-				return fmt.Errorf("online: a command of %d bytes", len(c))
-			}
+		} else if err != nil {
+			return err
 		}
 		if err := s.Confirm(s.Known()+1, commands); errors.Is(err, rollback.ErrAhead) {
 			break // follow first
