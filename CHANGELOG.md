@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.1.0-alpha.10 - 2026-12-21
+
+### Added
+
+- feat(studio): preview animation state machines with GPU skinning ([#65](https://github.com/TrogonEngine/editor/pull/65))
+
+### Performance
+
+- perf(studio): adopt incremental world extraction and resident GPU scenes ([#61](https://github.com/TrogonEngine/editor/pull/61))
+
+### Changed
+
+- build(studio): pick up retained scene and GPU deformation updates ([#64](https://github.com/TrogonEngine/editor/pull/64))
+
+[Full comparison](https://github.com/TrogonEngine/editor/compare/v0.1.0-alpha.9...v0.1.0-alpha.10)
+
 ## v0.1.0-alpha.9 - 2026-12-20
 
 ### Changed
