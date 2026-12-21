@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.1.0-alpha.6 - 2026-12-21
+
+### Added
+
+- feat: compose landscape layers without destructive edits ([#25](https://github.com/TrogonEngine/worlds/pull/25))
+
+### Changed
+
+- Run terrain.ground and life.step alone ([#24](https://github.com/TrogonEngine/worlds/pull/24))
+- Simulate world activity across roads and interiors ([#18](https://github.com/TrogonEngine/worlds/pull/18))
+- Generate terrain patches off the frame ([#23](https://github.com/TrogonEngine/worlds/pull/23))
+- Route residents to backup destinations and track abandoned items ([#22](https://github.com/TrogonEngine/worlds/pull/22))
+- Connect terrain crossings, world edits and settlement simulation ([#19](https://github.com/TrogonEngine/worlds/pull/19))
+- Connect Trogon Worlds to the GitHub Pages guides ([#20](https://github.com/TrogonEngine/worlds/pull/20))
+
+[Full comparison](https://github.com/TrogonEngine/worlds/compare/v0.1.0-alpha.5...v0.1.0-alpha.6)
+
 ## v0.1.0-alpha.5 - 2026-12-16
 
 ### Added
