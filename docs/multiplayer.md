@@ -57,7 +57,7 @@ cp examples/multiplayer/*.go "$tmp"
 
 ## Connect a game
 
-1. Give every player the same initial world, simulation seed, tick rate and command format. Read `Session.Command(player)` in fixed updates. Validate each command, including an empty one when input is absent. Keep each player's input within `online.MaxCommand(players)` bytes. Zero means that player count is unsupported.
+1. Give every player the same initial world, simulation seed, tick rate and command format. Read `Session.Command(player)` in fixed updates. Validate each command, including an empty one when input is absent. Keep each player's input within `online.MaxCommand(players)` bytes: 525 for 2 players, 129 for 8, 64 for 16 and 31 for 32. Zero means that player count is unsupported. Every player's command for a tick travels in the host's one message of at most `netcode.MaxCommand` (1,056) bytes. On a link that loses packets the host sends ticks over a few hundred bytes twice, so a host with 16 guests and full commands sends about 2 MB/s.
 2. Include all mutable simulation state in checkpoints and state hashes. See how the race registers its distance array with `SetCheckpointResource` and `AddStateHashSource`. Guard irreversible effects such as sound playback with `Session.Replaying()`.
 3. Call `rollback.New` with the app, its world, player count and local index. Give each player a unique key pair. All peers use the same ordered public keys with the host at index zero. Preserve private keys across reconnects and keep them secret.
 4. Create one `netcode.Endpoint` per player with a shared protocol name. Have the host authorize only known guests. For real sockets use `netcode.ListenUDP` in place of the simulated port. Supply the reachable host address to each guest. The [walk](../GETTING_STARTED.md#walk-together) demonstrates invitations and real UDP.
@@ -68,7 +68,7 @@ To reach players behind NATs, see [Cross NATs](#cross-nats). For transport limit
 
 ## Bound host memory and support late joins
 
-Set `online.Config.HistoryTicks` on the host to retain between 128 and 1,048,576 ticks of confirmed input. Zero selects 8,192 ticks, about 136 seconds at 60 Hz. Once the ring fills, each new tick replaces the oldest. Each slot stores up to 254 bytes of command data, plus slice and allocation overhead. Budget separately for rollback checkpoints, transport buffers and the copy of the requested command range held by each pending join.
+Set `online.Config.HistoryTicks` on the host to retain between 128 and 1,048,576 ticks of confirmed input. Zero selects 8,192 ticks, about 136 seconds at 60 Hz. Once the ring fills, each new tick replaces the oldest. Each slot stores up to 1,055 bytes of command data, plus slice and allocation overhead: at most 8.6 MB for the default history. Budget separately for rollback checkpoints, transport buffers and the copy of the requested command range held by each pending join.
 
 A guest within the window receives only the missing commands. To allow longer gaps, provide `SaveSnapshot` on the host and `LoadSnapshot` on each guest. See the [race example](../examples/multiplayer/main.go) for a 16-byte game state. Without both callbacks an expired join returns `online.ErrHistoryExpired` on the guest. Restarting the guest alone cannot recover discarded history.
 

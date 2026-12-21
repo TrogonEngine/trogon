@@ -22,6 +22,8 @@ type hashExchange struct {
 	remoteEnd uint64
 	remoteCmp uint64
 
+	short bool // the last packet had no room for all it could carry
+
 	unmatched uint64
 	diverged  bool
 	first     Divergence
@@ -55,7 +57,8 @@ func (x *hashExchange) queue(tick, hash uint64) error {
 // append writes the hashes section, oldest unacknowledged first.
 func (x *hashExchange) append(b []byte, free int) []byte {
 	count := min(x.localEnd-x.acked, maxHashBatch)
-	if free = (free - sectionHead) / hashSize; free <= 0 || count == 0 {
+	free = max(0, (free-sectionHead)/hashSize)
+	if x.short = uint64(free) < count; free == 0 || count == 0 {
 		return b
 	}
 	count = min(count, uint64(free))

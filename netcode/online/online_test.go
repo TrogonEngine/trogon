@@ -3,6 +3,7 @@ package online_test
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"math/rand/v2"
 	"net/netip"
 	"testing"
@@ -29,7 +30,7 @@ func (p *toy) Build(app *core.App) error {
 		if p.s == nil {
 			return
 		}
-		for i := range 4 {
+		for i := range p.s.Players() {
 			for _, b := range p.s.Command(i) {
 				p.sum = (p.sum^app.Clock().Tick())*131 + uint64(b) + uint64(i)
 			}
@@ -68,6 +69,7 @@ type table struct {
 	now       time.Duration
 	port      uint16
 	configure func(*player, *online.Config)
+	command   func(player int, tick uint64) []byte // what a player does
 
 	open     bool                    // every endpoint authorizes everyone
 	addrs    []netip.AddrPort        // of every player's endpoint
@@ -135,7 +137,7 @@ func (b *table) connect(i int, p *player) {
 	if i == 0 {
 		port = 1
 	}
-	cfg := netcode.Config{Key: b.keys[i], Protocol: "toy", Timeout: 2 * time.Second}
+	cfg := netcode.Config{Key: b.keys[i], Protocol: "toy", Timeout: 2 * time.Second, MaxPeers: max(len(b.players), netcode.DefaultMaxPeers)}
 	if i == 0 || b.open {
 		cfg.Authorize = func(netcode.PublicKey) bool { return true }
 	}
@@ -161,6 +163,9 @@ func (b *table) run(d time.Duration) error {
 				continue
 			}
 			cmd := []byte{byte(i), byte(p.s.Tick() / uint64(13+i))}
+			if b.command != nil {
+				cmd = b.command(i, p.s.Tick())
+			}
 			if err := p.tick(b.now, cmd); err != nil && b.tolerant {
 				b.failed[i], b.players[i] = err, nil
 			} else if err != nil {
@@ -469,16 +474,69 @@ func TestRoster(t *testing.T) {
 }
 
 func TestMaxCommand(t *testing.T) {
-	for _, n := range []int{-1, 0, 128, 256} {
+	for _, n := range []int{-1, 0, 257} {
 		if online.MaxCommand(n) != 0 {
 			t.Errorf("%d players fit", n)
 		}
 	}
-	for n := 1; n <= 127; n++ {
+	// A tick: a byte for pacing, then each command after its length.
+	tick := func(players, size int) int {
+		if size < 128 {
+			return 1 + players*(1+size)
+		}
+		return 1 + players*(2+size)
+	}
+	for n := 1; n <= 256; n++ {
 		size := online.MaxCommand(n)
-		if size < 1 || 1+n*(size+1) > netcode.MaxCommand || 1+n*(size+2) <= netcode.MaxCommand {
+		if size < 1 || tick(n, size) > netcode.MaxCommand || tick(n, size+1) <= netcode.MaxCommand {
 			t.Fatalf("incorrect limit of %d bytes for %d players", size, n)
 		}
+	}
+	for players, want := range map[int]int{2: 525, 8: 129, 16: 64, 32: 31} {
+		if got := online.MaxCommand(players); got != want {
+			t.Errorf("%d players have %d bytes each, want %d", players, got, want)
+		}
+	}
+}
+
+// Every player sends the largest command it may, every tick, over a bad
+// link. The commands differ by player and tick, so a lost or changed one
+// shows as a divergence.
+func TestLargestCommands(t *testing.T) {
+	for _, n := range []int{2, 8, 16, 32} {
+		t.Run(fmt.Sprint(n, " players"), func(t *testing.T) {
+			b := newTable(t, n, bad)
+			size := online.MaxCommand(n)
+			b.command = func(player int, tick uint64) []byte {
+				cmd := make([]byte, size)
+				for i := range cmd {
+					cmd[i] = byte(player) ^ byte(tick>>(i%3*8)) + byte(i)
+				}
+				return cmd
+			}
+			for i := range n {
+				b.start(i)
+			}
+			host := b.players[0]
+			b.must(3 * time.Second)
+			was := host.s.Stats()
+			b.must(3 * time.Second)
+			for i, p := range b.players {
+				if i > 0 && (!host.g.Connected(i) || !p.g.Connected(0) || p.g.Behind() != 0) {
+					t.Fatalf("player %d does not play", i)
+				}
+				if p.toy.sum == 0 || p.s.Known() < 200 {
+					t.Fatalf("player %d confirmed only %d ticks", i, p.s.Known())
+				}
+			}
+			// Hashes were compared all along: Tick fails on a divergence.
+			// Once all play, the commands come in time.
+			if st := host.s.Stats(); st.Decided-was.Decided > uint64(n) {
+				t.Errorf("the host decided %d commands of the last 3 seconds", st.Decided-was.Decided)
+			} else {
+				t.Logf("the host decided %d commands, %d came late", st.Decided-was.Decided, st.Late-was.Late)
+			}
+		})
 	}
 }
 

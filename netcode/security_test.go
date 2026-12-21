@@ -111,7 +111,7 @@ func TestHostilePacketsAreDroppedAndCounted(t *testing.T) {
 		var back []byte
 		p.tb.sent = func(_ netip.AddrPort, b []byte) { back = bytes.Clone(b) }
 		p.eb.now += time.Second
-		p.b.sendCore()
+		p.b.sendCore(false)
 		p.eb.stats.Sent--
 		binary.BigEndian.PutUint32(back[1:], p.b.localIndex)
 		binary.BigEndian.PutUint64(back[5:], p.a.counter+9)
@@ -150,9 +150,12 @@ func TestAuthenticatedNonsense(t *testing.T) {
 		{"bulk of nothing", flagBulk, append(u64(0), 0, 0)},
 		{"bulk longer than the packet", flagBulk, append(u64(0), 4, 0, 1, 2, 3)},
 		{"no commands", flagCommands, append(u64(0), 0)},
-		{"command count over what is there", flagCommands, append(u64(0), 100, 0, 1, 7)},
-		{"command offset over the window", flagCommands, append(u64(0), 1, CommandWindow, 0)},
-		{"command tick near overflow", flagCommands, append(u64(1<<64-1), 1, 5, 0)},
+		{"command count over what is there", flagCommands, append(u64(0), 100, 0, 0, 1, 7)},
+		{"command offset over the window", flagCommands, append(u64(0), 1, CommandWindow, 0, 0)},
+		{"command tick near overflow", flagCommands, append(u64(1<<64-1), 1, 5, 0, 0)},
+		{"command over the limit", flagCommands, append(append(u64(0), 1, 0, (MaxCommand+1)>>8, (MaxCommand+1)&0xff), make([]byte, MaxCommand+1)...)},
+		{"command longer than the packet", flagCommands, append(u64(0), 1, 0, 0, 9, 1, 2)},
+		{"command size cut short", flagCommands, append(u64(0), 1, 0, 0)},
 		{"hash gap", flagHashes, append(append(u64(3), 1), u64(1, 1)...)},
 		{"too many hashes", flagHashes, append(u64(0), 255)},
 		{"hashes cut short", flagHashes, append(u64(0), 2, 1)},
