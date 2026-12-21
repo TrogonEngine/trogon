@@ -115,6 +115,7 @@ batch.Evaluate(pool, characters)
 - A layer with a `Reference` pose adds its difference from it. Without one it replaces. [`Pose`](blend.go) has the same operations for your own buffers.
 - [`TwoBone`](ik.go) reaches for a point and bends towards a pole direction. Set `Soft` to about `.05` so the limb eases into full reach.
 - [`LookAt`](look.go) spreads a limited turn over a joint chain.
+- [`CCD` and `FABRIK`](chain.go) reach for a point with a [`Chain`](chain.go) of any length, such as a tail, a spine or a tentacle. `FABRIK` spreads the bend evenly and converges in a few passes; `CCD` keeps the joints near the end busiest. Each joint but the last can have a [`Limit`](chain.go): a hinge with an angle range, or a cone of swing with a twist. A `Pole` direction picks the side the chain bends to. Give the chain a [`ChainScratch`](chain.go) and neither solver allocates. Their results are the same bits on every processor.
 - [`FootPlacement`](foot.go) fits feet to ground heights and normals that you supply, such as ray cast hits. A foot with weight 0 ignores the ground and stays where the animation has it, even when another foot moves the pelvis. The solver keeps no history.
 - [`Footing`](footing.go) is a `FootPlacement` that finds the ground itself and smooths its steps. Soles follow a slope exactly; on stairs the feet and pelvis move on while the simulated body jumps. It never moves that body.
 
