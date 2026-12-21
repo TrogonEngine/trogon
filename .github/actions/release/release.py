@@ -17,7 +17,7 @@ import sys
 MODULES = {
     "trogon", "mixer", "diagnostics", "effects", "text",
     "agents", "animation", "assets", "audio3d", "characters", "core", "editor",
-    "gameui", "navigation", "physics", "playtest", "procedural", "render", "worlds",
+    "gameui", "mods", "navigation", "physics", "playtest", "procedural", "render", "worlds",
 }
 VERSION = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta|rc)\.([1-9]\d*))?", re.ASCII)
 CATEGORIES = ("Breaking changes", "Added", "Fixed", "Performance", "Dependencies", "Changed")
