@@ -119,6 +119,9 @@ func (g *Graph) Check(s *GraphState) error {
 		if i > 0 && (p.Blended == 0 || p.Blended >= g.links[p.Via].fade) {
 			return fmt.Errorf("playhead %d in state %q has faded %d ticks", i, n.name, p.Blended)
 		}
+		if n.space == nil && p.Length != uint32(g.rig.Clips[n.clip].Duration)*uint32(One) {
+			return fmt.Errorf("playhead %d in state %q has invalid clip length %d", i, n.name, p.Length)
+		}
 		if p.Length == 0 || p.Time > p.Length || n.loop && p.Time == p.Length {
 			return fmt.Errorf("playhead %d in state %q is at %d of %d", i, n.name, p.Time, p.Length)
 		}
@@ -302,7 +305,13 @@ func (g *Graph) step(h *Playhead, floats *[maxFloats]float32, delta uint64, emit
 	t0, len0 := uint64(h.Time), uint64(h.Length)
 	t, laps := t0, uint64(0)
 	if delta == 0 {
-		length = len0
+		if g.nodes[h.State].space != nil {
+			length = len0
+		} else if length != len0 {
+			// A newly synced fixed clip must use its own duration even
+			// when paused. Round down so it cannot wrap without a tick.
+			t = t0 * length / len0
+		}
 	} else {
 		// Keep the phase. Rounding up means it never runs backwards.
 		t = (t0*length+len0-1)/len0 + delta

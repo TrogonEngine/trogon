@@ -374,3 +374,23 @@ func ExampleCharacter_morphs() {
 	fmt.Println(component.At(component.Index("smile")), component.At(component.Index("blink")))
 	// Output: 0.5 1
 }
+
+func TestMorphAtSubtickBeforeKey(t *testing.T) {
+	r := faces(t)
+	r.Clips[1].Duration = 301
+	r.MorphTracks[1][blink] = []anim.Key[float32]{{Tick: 299, Step: true}, {Tick: 300, Value: 1}}
+	if err := r.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	w := r.NewMorphs()
+	c := anim.Clock{Current: 1, Started: true, Blended: r.Clips[1].Fade, Time: 300*anim.One - 1}
+	r.SampleMorphs(w, c)
+	if w[blink] != 0 {
+		t.Fatal("blink stepped a subtick early", w)
+	}
+	c.Time++
+	r.SampleMorphs(w, c)
+	if w[blink] != 1 {
+		t.Fatal("blink missed its key", w)
+	}
+}

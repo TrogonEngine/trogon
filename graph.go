@@ -207,6 +207,9 @@ func (s GraphSpec) Compile(r *Rig) (*Graph, error) {
 	if len(c.errs) == 0 {
 		c.conflicts()
 		c.reachable()
+		if len(c.errs) == 0 {
+			c.checkCuts()
+		}
 	}
 	if err := c.compileRoot(); err != nil {
 		c.errs = append(c.errs, err)

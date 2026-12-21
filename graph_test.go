@@ -264,6 +264,15 @@ func TestSyncedTransition(t *testing.T) {
 		steps, _ := run(g, &s, 1+at)
 		old := s.Heads[0]
 		s.SetBool(must(g.Bool("fast")), true)
+		paused := s
+		g.Advance(&paused, 0, nil)
+		if err := g.Check(&paused); err != nil {
+			t.Fatalf("paused switch at %d: %v", at, err)
+		}
+		h := paused.Heads[1]
+		if h.Length != 24*rate || h.Time != uint32(uint64(old.Time)*24/40) {
+			t.Fatalf("paused switch at %d: head %+v", at, h)
+		}
 		more, _ := run(g, &s, 1)
 		want := float64(old.Time)/float64(old.Length) + 1./24
 		if got := float64(s.Heads[1].Time) / float64(s.Heads[1].Length); math.Abs(got-math.Mod(want, 1)) > 1e-6 {

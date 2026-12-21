@@ -1,8 +1,6 @@
-# Trogon Animation
+# Skeletal animation and state machines
 
 Play, blend and retarget skeletal animation, drive morph targets and solve IK. Time is counted in ticks, so a replay gives the same pose.
-
-[Documentation](https://trogonengine.github.io/docs/animation/) · [All modules](https://trogonengine.github.io/docs/#modules) · [Changelog](CHANGELOG.md)
 
 ## Install
 
@@ -11,6 +9,16 @@ go get github.com/trogonengine/animation@latest
 ```
 
 Needs Go 1.27 or later. The package name is `anim`.
+
+## Blend idle and walk clips
+
+Run this [example](character_test.go) from the repository root with Go 1.27 or later.
+
+```sh
+go test -v -run '^ExampleGraph$' .
+```
+
+The graph switches from idle to walking when speed rises above 0.1. It emits footsteps at ticks 2 and 6 and moves the character four units.
 
 ## Play a loop
 
@@ -55,6 +63,10 @@ func main() {
 ## Build a state machine
 
 A [`GraphSpec`](graph.go) lists typed parameters, blend spaces, states and transitions. `Compile` checks it against a rig and reports every problem by name: unknown references, unreachable states, conditions that exclude each other, transitions that can never win. Characters share the compiled `Graph`.
+
+The compiler rejects a cycle of cuts that can keep winning for one fixed input with no dwell, fade or consumed trigger. It checks any-state priority first and then declaration order, including higher-priority fades that prevent a cut. Opposite speed thresholds can safely drive a two-way switch. The search reports a complexity error after 1,048,576 candidate checks. A positive `Exit` or `Fade` can break a cycle. Each `Advance` still enters at most one state.
+
+Save the whole `GraphState` with the simulation tick. Call `Check` on the same compiled graph before resuming. For a playing state, `Heads[Playing-1].Via` indexes the winning transition in the original spec. The entry head uses 65535. The head stores clip time, elapsed ticks, marker progress and fade progress, so restoring a snapshot needs no extra transition or seek.
 
 ```go
 graph, err := anim.GraphSpec{
@@ -170,6 +182,6 @@ GOWORK=off CGO_ENABLED=0 go test -short ./...
 
 ## Releases and license
 
-Trogon is before 1.0, so a release can change an API or a file format in place. Each module has its own [version](VERSION) and tag. The [SDK](https://github.com/TrogonEngine/trogon) tests updates before it adopts them. See the [release policy](https://github.com/TrogonEngine/trogon/blob/main/docs/versions.md).
+Trogon is before 1.0, so a release can change an API or a file format in place. Each module has its own [version](VERSION) and tag. The [SDK](https://trogonengine.github.io/docs/trogon/) tests updates before it adopts them. See the [release policy](https://trogonengine.github.io/docs/trogon/versions/).
 
 No license has been chosen for this module yet.
