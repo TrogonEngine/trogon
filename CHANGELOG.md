@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.0 - 2026-12-21
+
+### Added
+
+- feat: add camera, material and effect editing and GPU inspection ([#67](https://github.com/TrogonEngine/editor/pull/67))
+
+### Changed
+
+- Import, preview, duplicate and delete assets in Studio ([#58](https://github.com/TrogonEngine/editor/pull/58))
+
+[Full comparison](https://github.com/TrogonEngine/editor/compare/v0.1.0-alpha.10...v0.1.0)
+
 ## v0.1.0-alpha.10 - 2026-12-21
 
 ### Added
