@@ -1,6 +1,7 @@
 package bake
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json/jsontext"
@@ -23,7 +24,7 @@ import (
 //
 // The bake key hashes the importer's name and version, the source GUID,
 // its path under the root (importers name outputs and resolve includes by
-// it), its canonical settings and its bytes (§11: an importer change
+// it), its target, limits, canonical settings and bytes (§11: an importer change
 // re-bakes).
 // A manifest also lists every file the import read with its hash; it is
 // used only while they all still match (§15.15: hash the full dependency
@@ -40,7 +41,7 @@ type manifest struct {
 	Version       int              `json:"version"`
 	Outputs       []manifestOutput `json:"outputs"`
 	Deps          []manifestDep    `json:"deps,omitempty"`
-	Warnings      []string         `json:"warnings,omitempty"`
+	Warnings      []Warning        `json:"warnings,omitempty"`
 }
 
 type manifestOutput struct {
@@ -55,9 +56,12 @@ type manifestDep struct {
 	SHA256 string `json:"sha256"`
 }
 
-func bakeKey(imp Importer, g assets.GUID, p string, settings jsontext.Value, src []byte) (string, error) {
+func bakeKey(target string, limits assets.Limits, imp Importer, g assets.GUID, p string, settings jsontext.Value, src []byte) (string, error) {
 	h := sha256.New()
 	fmt.Fprintf(h, "god3.bake.v1\x00%s\x00%d\x00", imp.Name(), imp.Version())
+	// The same source can be processed differently (or rejected) under
+	// stricter limits. Include every field of the numeric limits table.
+	fmt.Fprintf(h, "%q\x00%v\x00", target, limits)
 	h.Write(g[:])
 	h.Write([]byte(p))
 	h.Write([]byte{0})
@@ -131,12 +135,25 @@ func (c *cache) readManifest(key string) (*manifest, error) {
 	return &m, nil
 }
 
-func (c *cache) writeManifest(key string, m *manifest) error {
+func (c *cache) writeManifest(ctx context.Context, key string, m *manifest) error {
+	// Only publish a complete set of objects. A concurrent cleanup or a
+	// damaged write must leave the previous manifest intact.
+	for _, o := range m.Outputs {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !validSum(o.Object) {
+			return fmt.Errorf("invalid object hash %q", o.Object)
+		}
+		if _, err := c.readObject(o.Object); err != nil {
+			return err
+		}
+	}
 	b, err := json.Marshal(m, jsontext.WithIndent("  "))
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(c.manifestPath(key), append(b, '\n'))
+	return writeFileAtomicContext(ctx, c.manifestPath(key), append(b, '\n'))
 }
 
 // tmpPrefix starts the names of writeFileAtomic's temporary files.
@@ -147,6 +164,13 @@ const tmpPrefix = ".tmp-"
 // target), then sync the directory (rule W6, §15.15). A crash leaves
 // either the old file or the new one, never a torn one.
 func writeFileAtomic(p string, data []byte) error {
+	return writeFileAtomicContext(context.Background(), p, data)
+}
+
+func writeFileAtomicContext(ctx context.Context, p string, data []byte) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	dir := filepath.Dir(p)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -164,6 +188,9 @@ func writeFileAtomic(p string, data []byte) error {
 		return err
 	}
 	for attempt := 0; ; attempt++ {
+		if err = ctx.Err(); err != nil {
+			break
+		}
 		err = os.Rename(tmp, p)
 		if err == nil || attempt == 4 {
 			break

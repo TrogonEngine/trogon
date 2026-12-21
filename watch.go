@@ -5,11 +5,13 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -64,9 +66,11 @@ type Watcher struct {
 	onBatch  func(ctx context.Context, paths []string)
 	log      *slog.Logger
 
-	batches atomic.Uint64
-	polling atomic.Bool
-	ready   chan struct{}
+	batches   atomic.Uint64
+	polling   atomic.Bool
+	ready     chan struct{}
+	readyOnce sync.Once
+	running   atomic.Bool
 }
 
 // NewWatcher returns a watcher of root that calls onBatch with each batch.
@@ -112,13 +116,21 @@ func Ignored(p string) bool {
 // Run watches until ctx ends. It returns nil then, or an error if the tree
 // cannot be watched at all.
 func (w *Watcher) Run(ctx context.Context) error {
+	if !w.running.CompareAndSwap(false, true) {
+		return errors.New("watcher already running")
+	}
+	defer w.running.Store(false)
+	w.polling.Store(false)
 	if w.cfg.Mode != WatchPoll {
-		fw, err := fsnotify.NewWatcher()
+		// Buffer bursts so a delayed consumer can see companion renames
+		// already received by the OS reader at a debounce boundary.
+		fw, err := fsnotify.NewBufferedWatcher(256)
 		if err == nil {
 			err = w.addTree(fw, ".")
 			if err == nil {
 				known := w.scan()
 				err = w.runEvents(ctx, fw, known)
+				_ = fw.Close()
 				if err == nil || w.cfg.Mode == WatchEvents {
 					return err
 				}
@@ -129,7 +141,7 @@ func (w *Watcher) Run(ctx context.Context) error {
 			_ = fw.Close()
 		}
 		if w.cfg.Mode == WatchEvents {
-			close(w.ready)
+			w.readyOnce.Do(func() { close(w.ready) })
 			return err
 		}
 		w.log.Info("assets: file events unavailable; polling", "root", w.root, "err", err)
@@ -204,26 +216,45 @@ func (d *debouncer) take() []string {
 }
 
 func (w *Watcher) deliver(ctx context.Context, paths []string) {
+	if ctx.Err() != nil {
+		return
+	}
 	w.batches.Add(1)
 	w.onBatch(ctx, paths)
 }
 
 func (w *Watcher) runEvents(ctx context.Context, fw *fsnotify.Watcher, known map[string]fileStamp) error {
-	defer fw.Close()
-	close(w.ready)
+	w.readyOnce.Do(func() { close(w.ready) })
 	var d debouncer
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
 	for {
 		if wait, ok := d.due(time.Now(), w.cfg.Quiet, w.cfg.MaxDelay); ok {
 			if wait == 0 {
-				paths := d.take()
-				w.deliver(ctx, paths)
-				for _, p := range paths {
-					if _, err := os.Lstat(filepath.Join(w.root, filepath.FromSlash(p))); errors.Is(err, fs.ErrNotExist) {
-						delete(known, p)
+				// Bound the drain by a snapshot. Continuous writes must not
+				// postpone delivery past MaxDelay indefinitely.
+				for range len(fw.Events) {
+					if ctx.Err() != nil {
+						return nil
+					}
+					if err := w.collect(fw, known, &d, <-fw.Events); err != nil {
+						return err
 					}
 				}
+				if more, _ := d.due(time.Now(), w.cfg.Quiet, w.cfg.MaxDelay); more > 0 {
+					continue
+				}
+				// The OS reader may not have forwarded a companion rename
+				// yet. Reconcile once per batch, never on idle ticks. Retain
+				// known until publication so overflow recovery sees deletes.
+				cur := w.scan()
+				d.reconcile(known, cur, true)
+				if more, _ := d.due(time.Now(), w.cfg.Quiet, w.cfg.MaxDelay); more > 0 {
+					continue
+				}
+				clear(known)
+				maps.Copy(known, cur)
+				w.deliver(ctx, d.take())
 				continue
 			}
 			timer.Reset(wait)
@@ -240,38 +271,9 @@ func (w *Watcher) runEvents(ctx context.Context, fw *fsnotify.Watcher, known map
 				}
 				return fs.ErrClosed
 			}
-			r, keep := w.rel(ev.Name)
-			if !keep {
-				continue
+			if err := w.collect(fw, known, &d, ev); err != nil {
+				return err
 			}
-			now := time.Now()
-			if ev.Has(fsnotify.Create) {
-				if st, err := os.Stat(ev.Name); err == nil && st.IsDir() {
-					// A new directory: watch it, and report what it
-					// already holds (a directory moved in, or files made
-					// before the watch was added).
-					if err := w.addTree(fw, r); err != nil {
-						return err
-					}
-					_ = filepath.WalkDir(ev.Name, func(p string, de fs.DirEntry, err error) error {
-						if err == nil && !de.IsDir() {
-							if rr, ok := w.rel(p); ok {
-								known[rr] = fileStamp{}
-								d.add(rr, now)
-							}
-						}
-						return nil
-					})
-					continue
-				}
-			}
-			if ev.Op == fsnotify.Chmod {
-				continue
-			}
-			if ev.Has(fsnotify.Create) {
-				known[r] = fileStamp{}
-			}
-			d.add(r, now)
 		case err, ok := <-fw.Errors:
 			if !ok {
 				if ctx.Err() != nil {
@@ -283,6 +285,42 @@ func (w *Watcher) runEvents(ctx context.Context, fw *fsnotify.Watcher, known map
 		case <-timer.C:
 		}
 	}
+}
+
+func (w *Watcher) collect(fw *fsnotify.Watcher, known map[string]fileStamp, d *debouncer, ev fsnotify.Event) error {
+	r, keep := w.rel(ev.Name)
+	if !keep {
+		return nil
+	}
+	now := time.Now()
+	if ev.Has(fsnotify.Create) {
+		if st, err := os.Stat(ev.Name); err == nil && st.IsDir() {
+			// A new directory: watch it, and report what it
+			// already holds (a directory moved in, or files made
+			// before the watch was added).
+			if err := w.addTree(fw, r); err != nil {
+				return err
+			}
+			_ = filepath.WalkDir(ev.Name, func(p string, de fs.DirEntry, err error) error {
+				if err == nil && !de.IsDir() {
+					if rr, ok := w.rel(p); ok {
+						known[rr] = fileStamp{}
+						d.add(rr, now)
+					}
+				}
+				return nil
+			})
+			return nil
+		}
+	}
+	if ev.Op == fsnotify.Chmod {
+		return nil
+	}
+	if ev.Has(fsnotify.Create) {
+		known[r] = fileStamp{}
+	}
+	d.add(r, now)
+	return nil
 }
 
 type fileStamp struct {
@@ -314,11 +352,32 @@ func (w *Watcher) scan() map[string]fileStamp {
 	return out
 }
 
+// Native events already advanced the deadline for pending paths. Polling
+// uses each new file stamp as its only signal of continued activity.
+func (d *debouncer) reconcile(prev, cur map[string]fileStamp, events bool) {
+	now := time.Now()
+	add := func(p string) {
+		if _, pending := d.pending[p]; !events || !pending {
+			d.add(p, now)
+		}
+	}
+	for p, st := range cur {
+		if old, ok := prev[p]; !ok || old != st {
+			add(p)
+		}
+	}
+	for p := range prev {
+		if _, ok := cur[p]; !ok {
+			add(p)
+		}
+	}
+}
+
 func (w *Watcher) runPoll(ctx context.Context, known map[string]fileStamp) error {
 	prev := w.scan()
 	var d debouncer
 	if known == nil {
-		close(w.ready)
+		w.readyOnce.Do(func() { close(w.ready) })
 	} else {
 		// A lost batch can include deletions and same-size rewrites. Recheck
 		// the union once, then resume ordinary change-based polling.
@@ -330,6 +389,11 @@ func (w *Watcher) runPoll(ctx context.Context, known map[string]fileStamp) error
 			d.add(p, now)
 		}
 	}
+	poll := func() {
+		cur := w.scan()
+		d.reconcile(prev, cur, false)
+		prev = cur
+	}
 	tick := time.NewTicker(w.cfg.PollInterval)
 	defer tick.Stop()
 	timer := time.NewTimer(time.Hour)
@@ -337,6 +401,12 @@ func (w *Watcher) runPoll(ctx context.Context, known map[string]fileStamp) error
 	for {
 		if wait, ok := d.due(time.Now(), w.cfg.Quiet, w.cfg.MaxDelay); ok {
 			if wait == 0 {
+				// A file can change between the last poll and the quiet
+				// deadline, even when both timers fire together.
+				poll()
+				if more, _ := d.due(time.Now(), w.cfg.Quiet, w.cfg.MaxDelay); more > 0 {
+					continue
+				}
 				w.deliver(ctx, d.take())
 				continue
 			}
@@ -346,19 +416,7 @@ func (w *Watcher) runPoll(ctx context.Context, known map[string]fileStamp) error
 		case <-ctx.Done():
 			return nil
 		case <-tick.C:
-			cur := w.scan()
-			now := time.Now()
-			for p, st := range cur {
-				if old, ok := prev[p]; !ok || old != st {
-					d.add(p, now)
-				}
-			}
-			for p := range prev {
-				if _, ok := cur[p]; !ok {
-					d.add(p, now)
-				}
-			}
-			prev = cur
+			poll()
 		case <-timer.C:
 		}
 	}

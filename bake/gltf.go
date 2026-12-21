@@ -181,11 +181,11 @@ func (im *gltfImport) ids(kind string, n int, extras func(int) any) []string {
 		}
 		id, _ := v.(string)
 		if id == "" || len(id) > 64 || strings.Trim(id, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") != "" {
-			im.warn("%s %d: %s %q is not 1 to 64 letters, digits, '-' or '_'; ignored", kind, i, IDExtra, fmt.Sprint(v))
+			im.warn(fmt.Sprintf("%s %d", kind, i), "%s %d: %s %q is not 1 to 64 letters, digits, '-' or '_'; ignored", kind, i, IDExtra, fmt.Sprint(v))
 			continue
 		}
 		if j, dup := used[id]; dup {
-			im.warn("%s %d: %s %q is also that of %s %d; ignored", kind, i, IDExtra, id, kind, j)
+			im.warn(fmt.Sprintf("%s %d", kind, i), "%s %d: %s %q is also that of %s %d; ignored", kind, i, IDExtra, id, kind, j)
 			continue
 		}
 		used[id] = i
@@ -194,14 +194,18 @@ func (im *gltfImport) ids(kind string, n int, extras func(int) any) []string {
 	return out
 }
 
-func (im *gltfImport) warn(format string, args ...any) {
+func (im *gltfImport) warn(element string, format string, args ...any) {
+	im.report(GLTFLoss, element, "Adjust this element to the supported glTF subset and re-export.", format, args...)
+}
+
+func (im *gltfImport) report(code, element, action, format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
 	if im.warned == nil {
 		im.warned = map[string]bool{}
 	}
 	if !im.warned[msg] {
 		im.warned[msg] = true
-		im.in.Warn("%s", msg)
+		im.in.warnings = append(im.in.warnings, Warning{Code: code, Element: element, Reason: msg, Action: action})
 	}
 }
 
@@ -215,12 +219,12 @@ func (im *gltfImport) check() error {
 	d := im.doc
 	for _, e := range d.ExtensionsRequired {
 		if e != gltfSupportedRequired {
-			return fmt.Errorf("%w: required extension %s is not supported", assets.ErrUnsupported, e)
+			return requiredExtension(e)
 		}
 	}
 	for _, e := range d.ExtensionsUsed {
 		if e != gltfSupportedRequired && !slices.Contains(d.ExtensionsRequired, e) {
-			im.warn("extension %s is not supported; ignored", e)
+			im.report(OptionalExtension, e, "Provide a glTF core fallback or remove the optional extension.", "extension %s is not supported; ignored", e)
 		}
 	}
 	limit := im.lim.MaxGLTFElements
@@ -426,7 +430,7 @@ func (im *gltfImport) run() error {
 	}
 	im.in.Emit("", model)
 	if len(im.doc.Cameras) > 0 {
-		im.warn("%d cameras not baked: cameras belong to scenes", len(im.doc.Cameras))
+		im.warn("cameras", "%d cameras not baked: cameras belong to scenes", len(im.doc.Cameras))
 	}
 	return nil
 }
@@ -489,7 +493,7 @@ func (im *gltfImport) mesh(i int, m *gltf.Mesh) (*assets.Mesh, error) {
 		out.Submeshes = append(out.Submeshes, sub)
 	}
 	if len(idx) == 0 {
-		im.warn("mesh %q has no triangles; not baked", name)
+		im.warn(fmt.Sprintf("mesh %q", name), "mesh %q has no triangles; not baked", name)
 		return nil, nil
 	}
 	if n := len(im.influences[i]); n != 0 && n != len(verts) {
@@ -551,12 +555,12 @@ func (im *gltfImport) primitive(mesh string, j int, p *gltf.Primitive) ([]vertex
 	switch p.Mode {
 	case gltf.PrimitiveTriangles, gltf.PrimitiveTriangleStrip, gltf.PrimitiveTriangleFan:
 	default:
-		im.warn("mesh %q primitive %d: %s primitives not baked; only triangles are drawn", mesh, j, p.Mode)
+		im.warn(fmt.Sprintf("mesh %q primitive %d", mesh, j), "mesh %q primitive %d: %s primitives not baked; only triangles are drawn", mesh, j, p.Mode)
 		return nil, nil, nil, nil
 	}
 	pa, ok := p.Attributes[gltf.POSITION]
 	if !ok {
-		im.warn("mesh %q primitive %d has no POSITION; skipped", mesh, j)
+		im.warn(fmt.Sprintf("mesh %q primitive %d", mesh, j), "mesh %q primitive %d has no POSITION; skipped", mesh, j)
 		return nil, nil, nil, nil
 	}
 	acr, err := im.accessor(pa, im.lim.MaxVertices)
@@ -610,7 +614,7 @@ func (im *gltfImport) primitive(mesh string, j int, p *gltf.Primitive) ([]vertex
 	}
 	idx = triangleList(p.Mode, idx)
 	if r := len(idx) % 3; r != 0 {
-		im.warn("mesh %q primitive %d: %d indices is not whole triangles; the last %d dropped", mesh, j, len(idx), r)
+		im.warn(fmt.Sprintf("mesh %q primitive %d", mesh, j), "mesh %q primitive %d: %d indices is not whole triangles; the last %d dropped", mesh, j, len(idx), r)
 		idx = idx[:len(idx)-r]
 	}
 	if len(idx) > im.lim.MaxIndices {
@@ -631,7 +635,7 @@ func (im *gltfImport) primitive(mesh string, j int, p *gltf.Primitive) ([]vertex
 	}
 	for _, a := range []string{gltf.TEXCOORD_1, gltf.COLOR_0} {
 		if _, ok := p.Attributes[a]; ok {
-			im.warn("mesh %q: %s not baked", mesh, a)
+			im.warn(fmt.Sprintf("mesh %q", mesh), "mesh %q: %s not baked", mesh, a)
 		}
 	}
 
@@ -834,7 +838,7 @@ func (im *gltfImport) material(m *gltf.Material) (*assets.Material, error) {
 		if b, ok := raw.(json.RawMessage); ok && json.Unmarshal(b, &ext) == nil && ext.EmissiveStrength != nil {
 			strength = *ext.EmissiveStrength
 		} else {
-			im.warn("material %q: unreadable KHR_materials_emissive_strength", m.Name)
+			im.warn(fmt.Sprintf("material %q", m.Name), "material %q: unreadable KHR_materials_emissive_strength", m.Name)
 		}
 	}
 	for k := range 3 {
@@ -845,7 +849,7 @@ func (im *gltfImport) material(m *gltf.Material) (*assets.Material, error) {
 	}
 	for _, name := range slices.Sorted(maps.Keys(m.Extensions)) {
 		if name != "KHR_materials_emissive_strength" {
-			im.warn("material %q: extension %s ignored", m.Name, name)
+			im.report(MaterialExtension, fmt.Sprintf("material %q", m.Name), "Bake the effect into core material channels.", "material %q: extension %s ignored", m.Name, name)
 		}
 	}
 	switch m.AlphaMode {
@@ -870,16 +874,16 @@ func (im *gltfImport) bind(m *assets.Material, slot assets.TextureSlot, ti *gltf
 	}
 	if len(ti.Extensions) > 0 {
 		for _, name := range slices.Sorted(maps.Keys(ti.Extensions)) {
-			im.warn("material %q %s: extension %s ignored", m.Name, slot, name)
+			im.report(MaterialExtension, fmt.Sprintf("material %q %s", m.Name, slot), "Bake the transform into the texture or UV coordinates.", "material %q %s: extension %s ignored", m.Name, slot, name)
 		}
 	}
 	tex := im.doc.Textures[ti.Index]
 	if tex.Source == nil {
-		im.warn("material %q %s: texture %d has no image it can use; left unbound", m.Name, slot, ti.Index)
+		im.warn(fmt.Sprintf("material %q %s", m.Name, slot), "material %q %s: texture %d has no image it can use; left unbound", m.Name, slot, ti.Index)
 		return nil
 	}
 	if ti.TexCoord != 0 {
-		im.warn("material %q %s: uses TEXCOORD_%d; baked meshes carry TEXCOORD_0 only, so it samples with that", m.Name, slot, ti.TexCoord)
+		im.warn(fmt.Sprintf("material %q %s", m.Name, slot), "material %q %s: uses TEXCOORD_%d; baked meshes carry TEXCOORD_0 only, so it samples with that", m.Name, slot, ti.TexCoord)
 	}
 	k := texKey{image: *tex.Source, class: class}
 	if !im.texSeen[k] {
@@ -947,7 +951,7 @@ func (im *gltfImport) texture(k texKey) error {
 	}
 	t, warns, err := BakeTexture(cmp.Or(img.Name, im.imageName(k)), rgba, w, h, s, im.lim)
 	for _, m := range warns {
-		im.warn("image %d: %s", k.image, m)
+		im.warn(fmt.Sprintf("image %d", k.image), "image %d: %s", k.image, m)
 	}
 	if err != nil {
 		return fmt.Errorf("image %d: %w", k.image, err)
@@ -999,7 +1003,7 @@ func (im *gltfImport) model(meshes []assets.GUID) (*assets.Model, error) {
 		roots = d.Scenes[sc].Nodes
 		name = cmp.Or(d.Scenes[sc].Name, name)
 		if len(d.Scenes) > 1 {
-			im.warn("%d scenes; only scene %d baked", len(d.Scenes), sc)
+			im.warn("scenes", "%d scenes; only scene %d baked", len(d.Scenes), sc)
 		}
 	default:
 		child := make([]bool, len(d.Nodes))
@@ -1038,7 +1042,7 @@ func (im *gltfImport) model(meshes []assets.GUID) (*assets.Model, error) {
 			tv, r, sv, exact = decompose(mat)
 			t, s = tv, sv
 			if !exact {
-				im.warn("node %d: matrix has shear or projection; baked as the nearest translation, rotation and scale", i)
+				im.warn(fmt.Sprintf("node %d", i), "node %d: matrix has shear or projection; baked as the nearest translation, rotation and scale", i)
 			}
 		}
 		for k := range 3 {

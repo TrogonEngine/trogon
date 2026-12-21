@@ -8,6 +8,7 @@ import (
 
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/mods/runtime"
 )
 
 // SystemApply is the PreUpdate system that swaps finished loads into
@@ -20,6 +21,13 @@ type Config struct {
 	// [MemSource] in a release build and the baker in development.
 	// The caller must keep the source open until shutdown. Required.
 	Source Source
+	// ModsDir overrides automatic discovery beside the executable.
+	// An explicit runtime.Plugin supplies its own directory.
+	// Later packs in the resolved order override earlier packs and Source.
+	ModsDir string
+	// DisableMods skips discovery and asset overrides. Omit an explicit
+	// runtime.Plugin as well to disable gameplay scripts.
+	DisableMods bool
 	// Registry tunes the registry; its Source field is ignored.
 	Registry RegistryConfig
 	// VRAMBudget is the VRAM budget in bytes; zero means none.
@@ -45,10 +53,11 @@ type Plugin struct {
 	core.BasePlugin
 	Config Config
 
-	reg     *Registry
-	group   *core.TaskGroup
-	watcher *Watcher
-	log     *slog.Logger
+	autoMods *runtime.Plugin
+	reg      *Registry
+	group    *core.TaskGroup
+	watcher  *Watcher
+	log      *slog.Logger
 	// OnBatch, if set before Init, is called after each hot-reload batch
 	// with the GUIDs it invalidated. Tests use it.
 	OnBatch func(paths []string, guids []assets.GUID, err error)
@@ -62,6 +71,9 @@ func (*Plugin) ID() string { return "assets" }
 
 // Provides implements [core.Plugin].
 func (*Plugin) Provides() []core.Capability { return []core.Capability{assets.CapAssets} }
+
+// OptionalAfter shares a manager when the host registered one.
+func (*Plugin) OptionalAfter() []core.Capability { return []core.Capability{runtime.CapMods} }
 
 // Build creates the registry and adds the apply system.
 func (p *Plugin) Build(app *core.App) error {
@@ -84,6 +96,7 @@ func (p *Plugin) Build(app *core.App) error {
 	r.VRAM().SetBudget(p.Config.VRAMBudget)
 	p.reg = r
 	app.SetResource[assets.Registry](r)
+	app.SetResource(runtime.PackProvider{OpenPack: OpenModPack, MaxEntryBytes: r.lim.MaxFileBytes})
 	app.SetResource[assets.VRAM](r.VRAM())
 	budget := p.Config.ApplyBudget
 	if budget <= 0 {
@@ -97,12 +110,19 @@ func (p *Plugin) Build(app *core.App) error {
 }
 
 // Init starts the loader tasks and the watcher.
-func (p *Plugin) Init(app *core.App) error {
+func (p *Plugin) Init(app *core.App) (err error) {
+	if err := p.mountMods(app); err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, p.group.Shutdown(p.shutdownTimeout()), p.closeMods(app))
+		}
+	}()
 	p.group = core.NewTaskGroup(context.Background(), "assets", func(e *core.TaskError) {
 		p.log.Error("assets: task failed", "task", e.Task, "err", e.Err)
 	})
 	if err := p.reg.Start(p.group); err != nil {
-		_ = p.group.Shutdown(p.shutdownTimeout())
 		return err
 	}
 	cs, ok := p.Config.Source.(ChangeSource)
@@ -141,6 +161,7 @@ func (p *Plugin) shutdownTimeout() time.Duration {
 
 // Shutdown stops the watcher and the loaders.
 func (p *Plugin) Shutdown(app *core.App) error {
+	app.RemoveResource[runtime.PackProvider]()
 	app.RemoveResource[assets.Registry]()
 	app.RemoveResource[assets.VRAM]()
 	if p.reg != nil {
@@ -149,7 +170,7 @@ func (p *Plugin) Shutdown(app *core.App) error {
 	if p.group == nil {
 		return nil
 	}
-	return p.group.Shutdown(p.shutdownTimeout())
+	return errors.Join(p.group.Shutdown(p.shutdownTimeout()), p.closeMods(app))
 }
 
 // Registry returns the registry after Build.

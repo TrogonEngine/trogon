@@ -729,3 +729,65 @@ func TestDirSourceIsExactCase(t *testing.T) {
 		t.Errorf("Open(%s) = %q, %v", h, b, err)
 	}
 }
+
+func TestRegistryCloseDuringAdmission(t *testing.T) {
+	r, err := NewRegistry(RegistryConfig{Source: newGate(nil), Loaders: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// With no loaders, Close must finish both queued and racing loads.
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	for i := range 64 {
+		wg.Go(func() {
+			if _, err := r.Load(ctx, assets.GUID{byte(i + 1)}); !errors.Is(err, assets.ErrClosed) {
+				t.Errorf("load %d: %v", i, err)
+			}
+		})
+	}
+	r.Close()
+	wg.Wait()
+	if len(r.q) != 0 || r.flight.inFlight() != 0 {
+		t.Fatal("close abandoned a queued request")
+	}
+}
+
+func TestRegistryLifetime(t *testing.T) {
+	src := newGate(nil)
+	r, err := NewRegistry(RegistryConfig{Source: src, Loaders: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope, err := r.NewScope("startup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := r.Request(scope, assets.GUID{1}, assets.KindMesh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := newGroup(t)
+	if err := r.Start(g); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-src.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("load not started")
+	}
+	if err := g.Shutdown(2 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if src.cancelled.Load() != 1 {
+		t.Fatal("pre-start request was not cancelled")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if err := r.Wait(ctx, h); !errors.Is(err, assets.ErrClosed) {
+		t.Fatal(err)
+	}
+	if _, err := r.Load(ctx, assets.GUID{2}); !errors.Is(err, assets.ErrClosed) {
+		t.Fatal(err)
+	}
+}

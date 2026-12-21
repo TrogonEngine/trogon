@@ -41,7 +41,7 @@ func (im *gltfImport) morphTargets(i int, m *gltf.Mesh, out *assets.Mesh, parts 
 	}
 	if n == 0 {
 		if len(m.Weights) > 0 {
-			im.warn("mesh %q has morph weights but no morph targets; ignored", out.Name)
+			im.warn(fmt.Sprintf("mesh %q", out.Name), "mesh %q has morph weights but no morph targets; ignored", out.Name)
 		}
 		return nil
 	}
@@ -99,13 +99,13 @@ func (im *gltfImport) targetNames(m *gltf.Mesh, mesh string, n int) []string {
 		given, _ = x["targetNames"].([]any)
 	}
 	if len(given) != n {
-		im.warn("mesh %q: extras.targetNames names %d of %d morph targets; the others are target/<i>", mesh, min(len(given), n), n)
+		im.warn(fmt.Sprintf("mesh %q", mesh), "mesh %q: extras.targetNames names %d of %d morph targets; the others are target/<i>", mesh, min(len(given), n), n)
 	}
 	names, used := make([]string, n), map[string]bool{}
 	for i := range min(n, len(given)) {
 		s, ok := given[i].(string)
 		if !ok || s == "" || used[s] || len(s) > core.MaxTextLen || !utf8.ValidString(s) {
-			im.warn("mesh %q: the name of morph target %d is missing, repeated or not valid; it is target/%d", mesh, i, i)
+			im.warn(fmt.Sprintf("mesh %q target %d", mesh, i), "mesh %q: the name of morph target %d is missing, repeated or not valid; it is target/%d", mesh, i, i)
 			continue
 		}
 		names[i], used[s] = s, true

@@ -251,18 +251,44 @@ func (l *Link) one(ctx context.Context, t Tool, name string, force bool) (Result
 		r.Err = err
 		return r, true
 	}
-	rep, err := t.Convert(ctx, in, out)
-	if r.Warnings = rep.Warnings; err != nil {
-		r.Err = err
-		return r, true
+	// Verify dependencies on both sides of conversion. A newly discovered
+	// path needs a second pass because the first read may already be stale.
+	before := make(map[string]string, len(rec.Deps))
+	for d := range rec.Deps {
+		before[d], _ = hashFile(d)
 	}
-	// The sum from before: a save during the conversion converts again.
-	rec = record{Tool: t.Name(), Source: sum, Deps: map[string]string{}}
-	for _, d := range rep.Deps {
-		rec.Deps[d], _ = hashFile(d)
+	// Publish only a stable result. A failed retry leaves the previous output intact.
+	r.Err = replace(out, func(tmp string) error {
+		for range 3 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			rep, err := t.Convert(ctx, in, tmp)
+			r.Warnings = rep.Warnings
+			if err != nil {
+				return err
+			}
+			after := make(map[string]string, len(rep.Deps))
+			stable := true
+			for _, d := range rep.Deps {
+				after[d], _ = hashFile(d)
+				if prior, known := before[d]; !known || prior != after[d] {
+					stable = false
+				}
+			}
+			// Keep the pre-conversion source sum so edits retrigger Sync.
+			rec = record{Tool: t.Name(), Source: sum, Deps: after}
+			l.remember(name, rec)
+			if stable {
+				return nil
+			}
+			before = after
+		}
+		return errors.New("dependencies changed repeatedly during conversion")
+	})
+	if r.Err == nil {
+		r.Err = l.save(name, rec)
 	}
-	l.remember(name, rec)
-	r.Err = l.save(name, rec)
 	return r, true
 }
 

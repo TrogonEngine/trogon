@@ -36,11 +36,13 @@ type slot struct {
 	loadKey loadKey
 	ready   chan struct{} // closed when the first load ends
 	live    bool
+	retry   *retrySet // rejected reloads to retry when any member changes
 }
 
 type scope struct {
 	name  string
-	holds map[uint32]int // slot -> holds
+	holds map[uint32]int // slot -> holds including at most one automatic dependency hold
+	auto  map[uint32]bool
 }
 
 type completion struct {
@@ -109,22 +111,24 @@ type Registry struct {
 	vram VRAMAccount
 	ph   *placeholders
 
-	mu        sync.RWMutex
-	closed    bool
-	slots     []slot
-	free      []uint32
-	byGUID    map[assets.GUID]uint32
-	scopes    map[assets.ScopeID]*scope
-	nextScope assets.ScopeID
-	epochs    map[assets.GUID]uint64
-	pending   int
-	done      []completion // finished loads waiting for Apply
-	events    []assets.Event
-	subs      map[int]func(assets.Event)
-	nextSub   int
-	dispatch  []assets.Event       // Apply's scratch
-	subsBuf   []func(assets.Event) // Apply's scratch
-	opened    uint64               // Source.Open calls, for tests
+	mu         sync.RWMutex
+	closed     bool
+	slots      []slot
+	free       []uint32
+	byGUID     map[assets.GUID]uint32
+	scopes     map[assets.ScopeID]*scope
+	nextScope  assets.ScopeID
+	epochs     map[assets.GUID]uint64
+	pending    int
+	done       []completion          // finished loads waiting for Apply
+	staged     map[uint32]completion // invalidations waiting on related candidates
+	stageDirty bool
+	events     []assets.Event
+	subs       map[int]func(assets.Event)
+	nextSub    int
+	dispatch   []assets.Event       // Apply's scratch
+	subsBuf    []func(assets.Event) // Apply's scratch
+	opened     uint64               // Source.Open calls, for tests
 
 	flight *flight[loadKey, assets.Asset]
 
@@ -133,8 +137,9 @@ type Registry struct {
 	seq  uint64
 	wake chan struct{}
 
-	group *core.TaskGroup
-	ctx   context.Context
+	ctx       context.Context // shared by requests queued before and after Start
+	cancel    context.CancelFunc
+	stopGroup func() bool
 }
 
 var _ assets.Registry = (*Registry)(nil)
@@ -163,18 +168,20 @@ func NewRegistry(cfg RegistryConfig) (*Registry, error) {
 	if log == nil {
 		log = slog.Default()
 	}
+	ctx, cancel := context.WithCancel(context.Background())
 	r := &Registry{
 		cfg:    cfg,
 		lim:    cfg.Limits,
 		log:    log,
 		ph:     newPlaceholders(),
 		byGUID: map[assets.GUID]uint32{},
+		staged: map[uint32]completion{},
 		scopes: map[assets.ScopeID]*scope{},
 		epochs: map[assets.GUID]uint64{},
 		subs:   map[int]func(assets.Event){},
 		flight: newFlight[loadKey, assets.Asset](cfg.FailureTTL),
 		wake:   make(chan struct{}, cfg.Loaders),
-		ctx:    context.Background(),
+		ctx:    ctx, cancel: cancel,
 	}
 	// Slot 0 is never used, so the zero Handle refers to nothing.
 	r.slots = append(r.slots, slot{})
@@ -185,10 +192,19 @@ func NewRegistry(cfg RegistryConfig) (*Registry, error) {
 // down.
 func (r *Registry) Start(g *core.TaskGroup) error {
 	r.mu.Lock()
-	r.group, r.ctx = g, g.Context()
+	if r.closed {
+		r.mu.Unlock()
+		return assets.ErrClosed
+	}
+	if r.stopGroup != nil {
+		r.mu.Unlock()
+		return errors.New("assets: registry already started")
+	}
+	r.stopGroup = context.AfterFunc(g.Context(), r.Close)
 	r.mu.Unlock()
 	for i := range r.cfg.Loaders {
 		if err := g.Go(fmt.Sprintf("loader-%d", i), r.loader); err != nil {
+			r.Close()
 			return err
 		}
 	}
@@ -200,8 +216,24 @@ func (r *Registry) Start(g *core.TaskGroup) error {
 // with their group.
 func (r *Registry) Close() {
 	r.mu.Lock()
+	if r.closed {
+		r.mu.Unlock()
+		return
+	}
 	r.closed = true
+	if r.stopGroup != nil {
+		r.stopGroup()
+	}
+	r.cancel()
 	r.mu.Unlock()
+	// No frame or loader is required to finish outstanding queued work.
+	r.qmu.Lock()
+	pending := r.q
+	r.q = nil
+	r.qmu.Unlock()
+	for _, j := range pending {
+		j.finish(nil, assets.ErrClosed)
+	}
 }
 
 // VRAM returns the registry's VRAM account.
@@ -220,6 +252,11 @@ func (r *Registry) signal() {
 // enqueue queues a load for the loader tasks.
 func (r *Registry) enqueue(ctx context.Context, key loadKey, prio int, finish func(assets.Asset, error)) {
 	r.qmu.Lock()
+	if r.ctx.Err() != nil {
+		r.qmu.Unlock()
+		finish(nil, assets.ErrClosed)
+		return
+	}
 	r.seq++
 	heap.Push(&r.q, &job{ctx: ctx, key: key, prio: prio, seq: r.seq, finish: finish})
 	r.qmu.Unlock()
@@ -245,6 +282,8 @@ func (r *Registry) loader(ctx context.Context) error {
 		if j == nil {
 			select {
 			case <-ctx.Done():
+				return nil
+			case <-r.ctx.Done():
 				return nil
 			case <-r.wake:
 				continue
@@ -294,6 +333,10 @@ func (r *Registry) loadOne(ctx context.Context, g assets.GUID) (assets.Asset, er
 // caller's ctx has ended. Tools and tests use it; the game uses Request.
 func (r *Registry) Load(ctx context.Context, g assets.GUID) (assets.Asset, error) {
 	r.mu.RLock()
+	if r.closed {
+		r.mu.RUnlock()
+		return nil, assets.ErrClosed
+	}
 	key := loadKey{g, r.epochs[g]}
 	parent := r.ctx
 	r.mu.RUnlock()
@@ -310,7 +353,7 @@ func (r *Registry) NewScope(name string) (assets.ScopeID, error) {
 		return 0, assets.ErrClosed
 	}
 	r.nextScope++
-	r.scopes[r.nextScope] = &scope{name: name, holds: map[uint32]int{}}
+	r.scopes[r.nextScope] = &scope{name: name, holds: map[uint32]int{}, auto: map[uint32]bool{}}
 	return r.nextScope, nil
 }
 
@@ -350,7 +393,17 @@ func (r *Registry) RequestPriority(s assets.ScopeID, g assets.GUID, kind assets.
 	}
 	r.mu.Lock()
 	h, start, err := r.requestLocked(s, g, kind, prio)
+	var deps []func()
+	if err == nil && start == nil {
+		sl := &r.slots[h.Slot()]
+		if sl.asset != nil {
+			deps = r.requestDepsLocked(sl, sl.asset)
+		}
+	}
 	r.mu.Unlock()
+	for _, load := range deps {
+		load()
+	}
 	if start != nil {
 		start()
 	}
@@ -468,6 +521,10 @@ func (r *Registry) dropHolderLocked(i uint32, s assets.ScopeID, n int) *ticket[l
 	default:
 		close(sl.ready)
 	}
+	if _, ok := r.staged[i]; ok {
+		delete(r.staged, i)
+		r.stageDirty = true
+	}
 	delete(r.byGUID, sl.guid)
 	*sl = slot{gen: sl.gen}
 	r.free = append(r.free, i)
@@ -490,7 +547,7 @@ func (r *Registry) Release(s assets.ScopeID, h assets.Handle) error {
 		return fmt.Errorf("%w: %d", assets.ErrScope, s)
 	}
 	i := h.Slot()
-	if sl := r.slotLocked(h); sl == nil || sc.holds[i] == 0 {
+	if sl := r.slotLocked(h); sl == nil || sc.holds[i] == 0 || (sc.holds[i] == 1 && sc.auto[i]) {
 		r.mu.Unlock()
 		return fmt.Errorf("%w: scope %d does not hold handle %#x", assets.ErrScope, s, uint64(h))
 	}
@@ -499,7 +556,11 @@ func (r *Registry) Release(s assets.ScopeID, h assets.Handle) error {
 		delete(sc.holds, i)
 	}
 	t := r.dropHolderLocked(i, s, 1)
+	leave := r.pruneDepsLocked(s)
 	r.mu.Unlock()
+	for _, ticket := range leave {
+		ticket.leave()
+	}
 	if t != nil {
 		t.leave()
 	}
@@ -530,6 +591,8 @@ func (r *Registry) Wait(ctx context.Context, h assets.Handle) error {
 	r.mu.RUnlock()
 	select {
 	case <-ready:
+	case <-r.ctx.Done():
+		return assets.ErrClosed
 	case <-ctx.Done():
 		return ctx.Err()
 	}
@@ -640,7 +703,7 @@ func (r *Registry) Invalidate(guids []assets.GUID) {
 	var starts []func()
 	var leave []*ticket[loadKey, assets.Asset]
 	r.mu.Lock()
-	for _, g := range guids {
+	for _, g := range r.retryLocked(guids) {
 		old := r.epochs[g]
 		r.epochs[g] = old + 1
 		r.flight.forget(loadKey{g, old})
@@ -653,6 +716,7 @@ func (r *Registry) Invalidate(guids []assets.GUID) {
 			leave = append(leave, sl.load)
 		}
 		starts = append(starts, r.startLoadLocked(i, 1))
+		r.staged[i] = completion{}
 	}
 	r.mu.Unlock()
 	for _, t := range leave {
@@ -666,7 +730,8 @@ func (r *Registry) Invalidate(guids []assets.GUID) {
 // Apply swaps finished loads into their slots, requests their dependencies
 // and delivers events to subscribers, all on the calling goroutine. The
 // plugin calls it in PreUpdate. It runs for at most budget when budget is
-// positive; loads left over wait for the next frame.
+// positive, except that a related reload group finishes together. Loads
+// left over wait for the next frame.
 func (r *Registry) Apply(budget time.Duration) int {
 	var start time.Time
 	if budget > 0 {
@@ -674,15 +739,33 @@ func (r *Registry) Apply(budget time.Duration) int {
 	}
 	var starts []func()
 	r.mu.Lock()
-	n := 0
-	for n < len(r.done) {
-		starts = append(starts, r.applyLocked(r.done[n])...)
+	n, consumed := 0, 0
+	for consumed < len(r.done) {
+		c := r.done[consumed]
+		consumed++
+		sl := &r.slots[c.slot]
+		if !sl.live || sl.gen != c.gen || sl.loadKey != c.key || sl.load != c.t {
+			continue
+		}
+		if _, ok := r.staged[c.slot]; ok {
+			r.staged[c.slot] = c
+			r.stageDirty = true
+			continue
+		}
+		starts = append(starts, r.applyLocked(c, nil)...)
 		n++
 		if budget > 0 && time.Since(start) >= budget {
 			break
 		}
 	}
-	rest := copy(r.done, r.done[n:])
+	var leave []*ticket[loadKey, assets.Asset]
+	if r.stageDirty && (n == 0 || budget <= 0 || time.Since(start) < budget) {
+		applied, loads, cancel := r.publishLocked(start, budget)
+		n += applied
+		starts = append(starts, loads...)
+		leave = cancel
+	}
+	rest := copy(r.done, r.done[consumed:])
 	clear(r.done[rest:])
 	r.done = r.done[:rest]
 	r.dispatch = append(r.dispatch[:0], r.events...)
@@ -695,6 +778,9 @@ func (r *Registry) Apply(budget time.Duration) int {
 		}
 	}
 	r.mu.Unlock()
+	for _, t := range leave {
+		t.leave()
+	}
 	for _, s := range starts {
 		s()
 	}
@@ -718,17 +804,14 @@ func sortedKeys(m map[int]func(assets.Event)) []int {
 
 // applyLocked applies one finished load and returns the loads to start for
 // its dependencies.
-func (r *Registry) applyLocked(c completion) []func() {
+func (r *Registry) applyLocked(c completion, groupErr error) []func() {
 	sl := &r.slots[c.slot]
-	if !sl.live || sl.gen != c.gen || sl.loadKey != c.key || sl.load != c.t {
-		return nil // released or superseded while loading
+	a, err := r.resultLocked(c)
+	if err == nil {
+		err = groupErr
 	}
-	a, err := c.t.result()
 	c.t.leave()
 	sl.load = nil
-	if err == nil && sl.kind != assets.KindInvalid && a.Kind() != sl.kind {
-		err = fmt.Errorf("%w: %s is a %s, requested as a %s", assets.ErrKind, sl.guid, a.Kind(), sl.kind)
-	}
 	h := assets.MakeHandle(c.slot, sl.gen)
 	first := sl.state == assets.StatePending
 	if first {
@@ -765,18 +848,8 @@ func (r *Registry) applyLocked(c completion) []func() {
 // requestDepsLocked requests a's dependencies into every scope that holds
 // its slot.
 func (r *Registry) requestDepsLocked(sl *slot, a assets.Asset) []func() {
-	var deps []assets.GUID
-	var kinds []assets.Kind
-	switch v := a.(type) {
-	case *assets.Material:
-		for _, g := range v.Dependencies() {
-			deps, kinds = append(deps, g), append(kinds, assets.KindTexture)
-		}
-	case *assets.Model:
-		for _, g := range v.Dependencies() {
-			deps, kinds = append(deps, g), append(kinds, assets.KindInvalid)
-		}
-	default:
+	deps, kind := dependencies(a)
+	if len(deps) == 0 {
 		return nil
 	}
 	var starts []func()
@@ -787,14 +860,19 @@ func (r *Registry) requestDepsLocked(sl *slot, a assets.Asset) []func() {
 	slices.Sort(scopes)
 	for _, s := range scopes {
 		sc := r.scopes[s]
-		for k, g := range deps {
-			// A scope holds each dependency once, however often the
-			// asset reloads.
-			if i, ok := r.byGUID[g]; ok && sc.holds[i] > 0 {
+		for _, g := range deps {
+			if i, ok := r.byGUID[g]; ok && sc.auto[i] {
 				continue
 			}
-			if _, start, err := r.requestLocked(s, g, kinds[k], 0); err == nil && start != nil {
-				starts = append(starts, start)
+			h, load, err := r.requestLocked(s, g, kind, 0)
+			if err != nil {
+				continue
+			}
+			sc.auto[h.Slot()] = true
+			if load != nil {
+				starts = append(starts, load)
+			} else if child := &r.slots[h.Slot()]; child.asset != nil {
+				starts = append(starts, r.requestDepsLocked(child, child.asset)...)
 			}
 		}
 	}

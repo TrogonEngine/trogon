@@ -28,6 +28,9 @@ type Config struct {
 	// CacheDir holds the bake cache; empty means Root/.engine/bake, which
 	// the watcher ignores because it is hidden.
 	CacheDir string
+	// Target names the delivery profile seen by importers. Empty selects
+	// the default profile. Different targets never share bake manifests.
+	Target string
 	// Importers bake the sources; nil means [DefaultImporters].
 	Importers []Importer
 	// Limits; zero means [assets.DefaultLimits].
@@ -59,8 +62,9 @@ type source struct {
 	outputs  map[assets.GUID]string
 	order    []manifestOutput // outputs in emit order
 	deps     []string
-	warnings []string
+	warnings []Warning
 	err      error // last bake error
+	metaErr  error // failed sidecar read, cleared only by successful registration
 }
 
 // Baker is the in-process bake library (§11): it owns an asset root,
@@ -227,17 +231,17 @@ func (b *Baker) addSource(p string) (*source, error) {
 	b.mu.Unlock()
 	if ok && old.guid == m.GUID {
 		old.mu.Lock()
-		old.meta, old.imp, old.current = m, imp, false
+		old.meta, old.imp, old.current, old.metaErr = m, imp, false, nil
 		old.mu.Unlock()
 		return old, nil
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if ok {
-		b.removeLocked(old)
-	}
 	if other, ok := b.byGUID[m.GUID]; ok && other.path != p {
 		return nil, fmt.Errorf("duplicate GUID %s, also in %s.meta (a copied .meta?); give one a new GUID", m.GUID, other.path)
+	}
+	if ok {
+		b.removeLocked(old)
 	}
 	s := &source{path: p, guid: m.GUID, imp: imp, meta: m, outputs: map[assets.GUID]string{}}
 	b.sources[p] = s
@@ -329,6 +333,10 @@ func (b *Baker) allSources() []*source {
 func (b *Baker) ensure(ctx context.Context, s *source) (*Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.metaErr != nil {
+		s.err = s.metaErr
+		return nil, s.err
+	}
 	cached := true
 	if !s.current {
 		var err error
@@ -339,7 +347,7 @@ func (b *Baker) ensure(ctx context.Context, s *source) (*Result, error) {
 		}
 		s.current, s.err = true, nil
 	}
-	r := &Result{Path: s.path, GUID: s.guid, Warnings: s.warnings, Cached: cached}
+	r := &Result{Path: s.path, GUID: s.guid, Warnings: warningMessages(s.warnings), Cached: cached}
 	for _, o := range s.order {
 		r.Outputs = append(r.Outputs, Output{GUID: o.GUID, Kind: o.Kind, Name: o.Name})
 	}
@@ -356,22 +364,37 @@ func (b *Baker) bake(ctx context.Context, s *source) (cached bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	key, err := bakeKey(s.imp, s.guid, s.path, s.meta.Settings, src)
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	key, err := bakeKey(b.cfg.Target, b.cfg.Limits, s.imp, s.guid, s.path, s.meta.Settings, src)
 	if err != nil {
 		return false, err
 	}
 	if !s.reimport {
 		m, err := b.cache.readManifest(key)
 		if err == nil && b.manifestValid(s, m) {
+			if err := ctx.Err(); err != nil {
+				return false, err
+			}
 			b.index(s, m)
 			return true, nil
 		}
 	}
-	s.reimport = false
 
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
 	in := NewImportContext(s.path, s.guid, src, s.meta.Settings, b.cfg.Limits, b.readFile)
 	in.source = b.sourcePath
-	if err := s.imp.Import(ctx, in); err != nil {
+	in.Target = b.cfg.Target
+	err = s.imp.Import(ctx, in)
+	// Interrupted reads are incomplete. Preserve the last dependency set
+	// even if the importer returned success or emitted some outputs.
+	if canceled := ctx.Err(); canceled != nil {
+		return false, canceled
+	}
+	if err != nil {
 		// The failed import's reads are still dependencies: fixing an
 		// include must re-bake the shader that failed on it.
 		b.indexDeps(s, in.deps)
@@ -384,6 +407,9 @@ func (b *Baker) bake(ctx context.Context, s *source) (cached bool, err error) {
 			return false, fmt.Errorf("bake %s: importer emitted %s twice", s.path, o.GUID)
 		}
 		seen[o.GUID] = true
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
 		sum, err := b.cache.writeObject(o.Data)
 		if err != nil {
 			return false, err
@@ -393,12 +419,12 @@ func (b *Baker) bake(ctx context.Context, s *source) (cached bool, err error) {
 	for _, p := range sortedKeys(in.deps) {
 		m.Deps = append(m.Deps, manifestDep{Path: p, SHA256: in.deps[p]})
 	}
-	if err := b.cache.writeManifest(key, m); err != nil {
+	if err := b.cache.writeManifest(ctx, key, m); err != nil {
 		return false, err
 	}
-	for _, w := range in.warnings {
-		b.log.Warn("bake: "+w, "path", s.path)
-	}
+	// The manifest rename commits the bake. Complete indexing even if a
+	// cancellation arrives immediately afterwards.
+	s.reimport = false
 	b.index(s, m)
 	return false, nil
 }
@@ -450,6 +476,10 @@ func (b *Baker) manifestValid(s *source, m *manifest) bool {
 
 // index records s's outputs and dependencies from m. s.mu is held.
 func (b *Baker) index(s *source, m *manifest) {
+	// A release build must see the same diagnostics on a cache hit.
+	for _, w := range m.Warnings {
+		b.log.Warn("bake: "+w.Reason, "path", s.path, "code", w.Code)
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for g := range s.outputs {
@@ -621,6 +651,7 @@ func (b *Baker) Changed(ctx context.Context, paths []string) ([]assets.GUID, err
 				changed[old.guid] = true
 				b.mu.Lock()
 				b.removeLocked(old)
+				delete(affected, srcPath)
 				b.mu.Unlock()
 			}
 			continue
@@ -630,7 +661,15 @@ func (b *Baker) Changed(ctx context.Context, paths []string) ([]assets.GUID, err
 		}
 		s, err := b.addSource(srcPath)
 		if err != nil {
-			errs = append(errs, err)
+			if known {
+				// Include every previous output in the failed batch. An
+				// Open must not silently reuse settings from the prior scan.
+				old.mu.Lock()
+				old.metaErr = err
+				old.mu.Unlock()
+			} else {
+				errs = append(errs, err)
+			}
 			continue
 		}
 		if known && s != old {
@@ -640,6 +679,10 @@ func (b *Baker) Changed(ctx context.Context, paths []string) ([]assets.GUID, err
 				changed[g] = true
 			}
 			old.mu.Unlock()
+			// Keep the old hashes for change detection, but bake the registered source.
+			prev := affected[srcPath]
+			prev.s = s
+			affected[srcPath] = prev
 		}
 		snapshot(s)
 	}

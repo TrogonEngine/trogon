@@ -41,6 +41,8 @@ type Output struct {
 
 // ImportContext is an importer's view of one source file.
 type ImportContext struct {
+	// Target is the delivery profile requested by Config.Target.
+	Target string
 	// Path is the source's path under the asset root, with forward slashes.
 	Path string
 	// GUID is the source's GUID, from its .meta file.
@@ -56,7 +58,7 @@ type ImportContext struct {
 	source   func(g assets.GUID) (string, bool) // GUID -> source path; set by the Baker
 	outputs  []Output
 	deps     map[string]string // path -> sha256 hex
-	warnings []string
+	warnings []Warning
 }
 
 // NewImportContext returns a context for running an importer outside a
@@ -79,7 +81,7 @@ func NewImportContext(path string, guid assets.GUID, src []byte, settings jsonte
 func (c *ImportContext) Outputs() []Output { return c.outputs }
 
 // Warnings returns the warnings recorded so far.
-func (c *ImportContext) Warnings() []string { return c.warnings }
+func (c *ImportContext) Warnings() []string { return warningMessages(c.warnings) }
 
 // Deps returns the asset-root paths read so far, sorted.
 func (c *ImportContext) Deps() []string { return sortedKeys(c.deps) }
@@ -178,7 +180,7 @@ func (c *ImportContext) Emit(name string, a assets.Asset) assets.GUID {
 // Warn records a warning: something the importer converted, dropped or
 // could not honour (§15.15: convert where possible or fail loudly).
 func (c *ImportContext) Warn(format string, args ...any) {
-	c.warnings = append(c.warnings, fmt.Sprintf(format, args...))
+	c.warnings = append(c.warnings, Warning{Code: ImporterWarning, Element: "source", Reason: fmt.Sprintf(format, args...), Action: "Review the importer settings and correct the source."})
 }
 
 // RawImporter bakes files as they are, as [assets.Blob]s, for data whose

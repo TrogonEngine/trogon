@@ -243,3 +243,45 @@ func TestWatcherDebounceVirtualTime(t *testing.T) {
 		}
 	})
 }
+
+func TestWatcherRestartAndShutdown(t *testing.T) {
+	for _, mode := range []WatchMode{WatchAuto, WatchPoll} {
+		root := t.TempDir()
+		notify := make(chan struct{}, 1)
+		w := NewWatcher(root, WatchConfig{Mode: mode, Quiet: 10 * time.Millisecond, PollInterval: 5 * time.Millisecond}, func(ctx context.Context, paths []string) {
+			select {
+			case notify <- struct{}{}:
+			case <-ctx.Done():
+			}
+		})
+		for i := 0; i < 5; i++ {
+			group := core.NewTaskGroup(context.Background(), "cycle", nil)
+			if err := group.Go("watch", w.Run); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-w.Ready():
+			case <-time.After(2 * time.Second):
+				t.Fatal("no watcher")
+			}
+			deadline := time.Now().Add(3 * time.Second)
+			for w.Batches() <= uint64(i) && time.Now().Before(deadline) {
+				// On restart the original startup channel is already closed.
+				if err := os.WriteFile(filepath.Join(root, "value"), []byte(time.Now().String()), 0600); err != nil {
+					t.Fatal(err)
+				}
+				select {
+				case <-notify:
+				case <-time.After(50 * time.Millisecond):
+				}
+			}
+			if err := group.Shutdown(time.Second); err != nil {
+				t.Fatal(err)
+			}
+			if w.running.Load() || len(group.Running()) != 0 || w.Batches() <= uint64(i) {
+				t.Fatal("watcher lifetime", i, w.Batches(), group.Running())
+			}
+		}
+		t.Logf("mode %d: five cycles, no running tasks", mode)
+	}
+}

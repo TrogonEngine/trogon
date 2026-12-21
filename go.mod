@@ -1,6 +1,6 @@
 module github.com/trogonengine/assets
 
-go 1.27
+go 1.27.0
 
 toolchain go1.27.1
 
@@ -8,7 +8,8 @@ require (
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/go-gl/mathgl v1.2.0
 	github.com/qmuntal/gltf v0.29.0
-	github.com/trogonengine/core v0.1.0-alpha.4.0.20261216071904-d414a25c8c23
+	github.com/trogonengine/core v0.1.0-alpha.5.0.20261220020023-995f3e1bd8b0
+	github.com/trogonengine/mods v0.0.0-20261218195027-a2f5d4f8fe70
 )
 
 require golang.org/x/sys v0.47.0 // indirect

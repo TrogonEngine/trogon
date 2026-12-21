@@ -1,6 +1,11 @@
 package assets_test
 
 import (
+	"bytes"
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -35,6 +40,12 @@ type reloadRig struct {
 
 func newReloadRig(t *testing.T, mode passets.WatchMode, files map[string]string) *reloadRig {
 	t.Helper()
+	return configuredReloadRig(t, passets.WatchConfig{Mode: mode}, files)
+}
+
+func configuredReloadRig(t *testing.T, cfg passets.WatchConfig, files map[string]string) *reloadRig {
+	t.Helper()
+	mode := cfg.Mode
 	root := t.TempDir()
 	for p, data := range files {
 		writeAtomic(t, root, p, data)
@@ -52,7 +63,7 @@ func newReloadRig(t *testing.T, mode passets.WatchMode, files map[string]string)
 	p := passets.NewPlugin(passets.Config{
 		Source:      b,
 		Watch:       true,
-		WatchConfig: passets.WatchConfig{Mode: mode},
+		WatchConfig: cfg,
 		Log:         quiet,
 	})
 	app := core.NewApp(p)
@@ -237,3 +248,68 @@ func testHotReloadLatency(t *testing.T, mode passets.WatchMode) {
 func TestHotReloadLatencyEvents(t *testing.T) { testHotReloadLatency(t, passets.WatchAuto) }
 
 func TestHotReloadLatencyPolling(t *testing.T) { testHotReloadLatency(t, passets.WatchPoll) }
+
+// Real rename events, bake cache, registry and application frame scheduling.
+// Both reads and callbacks must agree on every frame, including a bad save
+// and a repair that rewrites just one member of the rejected pair.
+func TestHotReloadPair(t *testing.T) {
+	for _, mode := range []passets.WatchMode{passets.WatchAuto, passets.WatchPoll} {
+		t.Run(map[passets.WatchMode]string{passets.WatchAuto: "events", passets.WatchPoll: "poll"}[mode], func(t *testing.T) {
+			g := assets.NewGUID()
+			texture := func(size int) string {
+				im := image.NewNRGBA(image.Rect(0, 0, size, size))
+				im.SetNRGBA(0, 0, color.NRGBA{R: 4, G: 8, A: 255})
+				var buf bytes.Buffer
+				if err := png.Encode(&buf, im); err != nil {
+					t.Fatal(err)
+				}
+				return buf.String()
+			}
+			material := func(size int) string {
+				return fmt.Sprintf(`{"schema_version":1,"name":"width-%d","textures":{"base_color":{"texture":"%s"}}}`, size, g)
+			}
+			cfg := passets.WatchConfig{Mode: mode, Quiet: 45 * time.Millisecond, PollInterval: 5 * time.Millisecond}
+			r := configuredReloadRig(t, cfg, map[string]string{
+				"wood.material": material(4), "oak.png": texture(4),
+				"oak.png.meta": fmt.Sprintf(`{"schema_version":1,"guid":"%s","importer":"texture"}`, g),
+			})
+			scope, _ := r.reg.NewScope("level")
+			m := r.load(scope, r.guid("wood.material"), assets.KindMaterial)
+			tx := r.load(scope, g, assets.KindTexture)
+			read := func() {
+				t.Helper()
+				mat, mok := r.reg.Material(m)
+				tex, tok := r.reg.Texture(tx)
+				if !mok || !tok || mat.Name != fmt.Sprintf("width-%d", tex.Width) || r.reg.Status(m).Revision != r.reg.Status(tx).Revision {
+					t.Fatalf("mixed material %s and texture width %d, states %+v %+v", mat.Name, tex.Width, r.reg.Status(m), r.reg.Status(tx))
+				}
+			}
+			read()
+			cancel := r.reg.Subscribe(func(assets.Event) { read() })
+			defer cancel()
+			await := func(revision uint32, failed bool) {
+				t.Helper()
+				start, frame := time.Now(), 0
+				for time.Since(start) < 5*time.Second {
+					r.step(start, &frame)
+					read()
+					a, b := r.reg.Status(m), r.reg.Status(tx)
+					if a.Revision == revision && (a.Err != nil) == failed && (b.Err != nil) == failed {
+						t.Logf("revision %d failed=%v after %d frames", revision, failed, frame)
+						return
+					}
+				}
+				t.Fatal("update timed out", r.reg.Status(m), r.reg.Status(tx))
+			}
+			first := texture(16)
+			writeAtomic(t, r.root, "wood.material", material(16))
+			writeAtomic(t, r.root, "oak.png", first)
+			await(2, false)
+			writeAtomic(t, r.root, "wood.material", material(32))
+			writeAtomic(t, r.root, "oak.png", "not a PNG")
+			await(2, true)
+			writeAtomic(t, r.root, "oak.png", texture(32))
+			await(3, false)
+		})
+	}
+}

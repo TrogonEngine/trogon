@@ -153,7 +153,8 @@ func TestChanged(t *testing.T) {
 		}
 		return c.ran
 	}
-	if got := changed("a.src", "a.src.out", ".a.src", "gone.src"); !slices.Equal(got, []string{"a.src"}) {
+	// The first pass discovers wood.png. The second verifies it did not change.
+	if got := changed("a.src", "a.src.out", ".a.src", "gone.src"); !slices.Equal(got, []string{"a.src", "a.src"}) {
 		t.Fatalf("converted %v", got)
 	}
 	sync(t, l)
@@ -322,5 +323,22 @@ func TestBlenderAddon(t *testing.T) {
 	}
 	if !slices.Contains(names, "trogon_link/__init__.py") || !slices.Contains(names, "trogon_link/export.py") {
 		t.Fatalf("add-on holds %v", names)
+	}
+}
+
+func TestDependencySavedDuringConversion(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "x.src", "input")
+	c := &copier{dep: write(t, dir, "x.dep", "v1")}
+	l := open(t, link.Config{From: dir, Tools: []link.Tool{c}})
+	sync(t, l)
+	c.ran = nil
+	write(t, dir, "x.dep", "v2")
+	c.during = func() { c.during = nil; write(t, dir, "x.dep", "v3") }
+	if r := sync(t, l); len(r) != 1 || r[0].Err != nil || len(c.ran) != 2 {
+		t.Fatalf("want one retry, got %v: %+v", c.ran, r)
+	}
+	if r := sync(t, l); len(r) != 0 {
+		t.Fatal("stable result not cached")
 	}
 }

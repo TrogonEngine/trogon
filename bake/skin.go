@@ -145,7 +145,7 @@ func (im *gltfImport) motion(m *assets.Model, nodes map[int]uint32) error {
 			if ch.Target.Path == gltf.TRSWeights {
 				targets := len(m.Nodes[n].Morphs)
 				if targets == 0 {
-					im.warn("animation %q: node %d has no morph targets; its weights are not baked", clip.Name, *ch.Target.Node)
+					im.warn(fmt.Sprintf("animation %q node %d", clip.Name, *ch.Target.Node), "animation %q: node %d has no morph targets; its weights are not baked", clip.Name, *ch.Target.Node)
 					continue
 				}
 				tracks, last, err := im.weightTracks(a.Samplers[ch.Sampler], n, targets)

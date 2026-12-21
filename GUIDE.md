@@ -1,8 +1,6 @@
-# Trogon Assets
+# Bake and load game assets
 
 Import source files, bake them and load them by a stable ID. In development, a saved file reloads in the running game.
-
-[Documentation](https://trogonengine.github.io/docs/assets/) · [All modules](https://trogonengine.github.io/docs/#modules) · [Changelog](CHANGELOG.md)
 
 ## Install
 
@@ -11,6 +9,18 @@ go get github.com/trogonengine/assets@latest
 ```
 
 Needs Go 1.27 or later.
+
+## Try it
+
+From the repository root, run the [shader example](example_test.go). It checks that the development and release builds load identical shader bytes.
+
+```sh
+go test -v -run '^ExampleOpenDirSource$' .
+```
+
+## Reuse the bake cache
+
+Set `bake.Config.Target` to the delivery profile name. Custom importers read it from `ImportContext.Target`. The default is empty. Profile names isolate manifests and do not choose compression or change limits by themselves. Importer revision, source bytes, path, GUID, settings, limits and dependency contents also affect reuse. Objects with identical bytes share storage. A cache hit replays importer warnings.
 
 ## Bake a folder and load from it
 
@@ -65,6 +75,16 @@ Check `Baker.Problems()` even when opening succeeds. It reports problems such as
 2. Keep driving frames. The [apply system](plugin.go) installs finished loads during `PreUpdate`. Check `Status` for readiness or failure. Waiting in a loop on the frame thread prevents that work from running.
 3. Keep the handle across [hot reloads](hotreload_test.go). A failed reload preserves the last good data. Call `ReleaseScope` when leaving a level. [Other scopes](registry_test.go) can keep shared assets alive.
 
+## Reloading dependent assets
+
+Watchers deliver debounced change batches. At the quiet deadline the native watcher drains the events already queued in its 256-entry buffer. Both modes check the tree at this boundary for changes in file size or modification time, including companion renames whose events have yet to arrive. Native watching scans once per quiet boundary and does no idle scans. Further changes extend the quiet period up to MaxDelay. If a tool must guarantee a single transaction across widely separated saves, submit the complete set of changes directly with automatic watching disabled.
+
+Invalidate the changed GUIDs together. At Apply the registry connects staged results through both live and proposed dependency edges. It publishes a ready connected group in one critical section, even if that group alone exceeds the frame budget. Unrelated ready groups can advance independently. An invalid texture, material or sidecar leaves the previous good versions available. The registry keeps the failed identities for retry, so saving only the repaired source retries its rejected group. Edits separated into different batches after a successful publication are separate transactions.
+
+A scope retains dependencies reachable from explicit requests and pending bindings. Replacing a dependency drops its automatic hold once it is unreachable. Other scopes and explicit requests retain their own holds. A lost watcher stream triggers a rescan and polling. Cancel and join Run before using the watcher again.
+
+The baker records classified importer warnings with cached assets. Read Baker.Diagnostics() to apply a delivery policy to both fresh and cached results. Each entry identifies the source, importer, affected element, severity, reason and corrective action.
+
 ## Load a release build
 
 Choose a [source](source.go) for `assets.Config.Source`, leave watching off and keep the source open until the app shuts down. Pass `DefaultLimits()` from `github.com/trogonengine/core/contracts/assets` for standard size limits. The runtime can read these formats without linking the importers.
@@ -80,6 +100,15 @@ Run the [shader example](example_test.go) from this repository. It creates a tem
 ```sh
 GOWORK=off CGO_ENABLED=0 go test -run '^ExampleOpenDirSource$' -v .
 ```
+
+## Ship mods
+
+The asset plugin automatically reads optional `mods/*.pak` files beside the
+game executable. A standalone `NewRegistry` uses only its configured source.
+For gameplay scripts or headless games, register the mod runtime plugin with
+a game-defined event API. It provides `runtime.CapMods`. The asset plugin
+shares this manager. See [Mod support](MODS.md) for packaging, load order,
+scripting, the F1 menu and recovery.
 
 ## What it imports
 
@@ -158,6 +187,6 @@ Omit `-short` to include the [conversion tests](link/programs_test.go). They run
 
 ## Releases and license
 
-Trogon is before 1.0, so a release can change an API or a file format in place. Each module has its own [version](VERSION) and tag. The [SDK](https://github.com/TrogonEngine/trogon) tests updates before it adopts them. See the [release policy](https://github.com/TrogonEngine/trogon/blob/main/docs/versions.md).
+[Module version](VERSION) · [Release policy](https://trogonengine.github.io/docs/trogon/versions/)
 
 No license has been chosen for this module yet.

@@ -40,6 +40,9 @@ type MaterialFile struct {
 	OcclusionStrength *float32                   `json:"occlusion_strength,omitempty"`
 	AlphaMode         string                     `json:"alpha_mode,omitempty"` // opaque, mask, blend
 	AlphaCutoff       *float32                   `json:"alpha_cutoff,omitempty"`
+	Scatter           *[3]float32                `json:"scatter,omitempty"`
+	Clearcoat         *float32                   `json:"clearcoat,omitempty"`
+	GlassIOR          *float32                   `json:"glass_ior,omitempty"`
 	DoubleSided       bool                       `json:"double_sided,omitempty"`
 	Textures          map[string]MaterialTexture `json:"textures,omitempty"` // by slot name
 }
@@ -111,6 +114,11 @@ func (f *MaterialFile) Material() (*assets.Material, error) {
 	set(&m.NormalScale, f.NormalScale)
 	set(&m.OcclusionStrength, f.OcclusionStrength)
 	set(&m.AlphaCutoff, f.AlphaCutoff)
+	if f.Scatter != nil {
+		m.Scatter = *f.Scatter
+	}
+	set(&m.Clearcoat, f.Clearcoat)
+	set(&m.GlassIOR, f.GlassIOR)
 	m.DoubleSided = f.DoubleSided
 	switch f.AlphaMode {
 	case "", "opaque":
@@ -168,12 +176,18 @@ func (MaterialImporter) Version() int { return 1 }
 func (MaterialImporter) Extensions() []string { return []string{".material"} }
 
 // Import implements [Importer].
-func (MaterialImporter) Import(_ context.Context, in *ImportContext) error {
+func (MaterialImporter) Import(ctx context.Context, in *ImportContext) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	var f MaterialFile
 	// encoding/json/v2 rejects duplicate keys, which catches a badly
 	// resolved merge (§7); unknown keys are typos.
 	if err := json.Unmarshal(in.Source, &f, json.RejectUnknownMembers(true)); err != nil {
 		return fmt.Errorf("%w: %s: %v", assets.ErrCorrupt, in.Path, err)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	m, err := f.Material()
 	if err != nil {

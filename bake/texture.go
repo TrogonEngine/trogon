@@ -62,7 +62,7 @@ func (TextureImporter) Import(ctx context.Context, in *ImportContext) error {
 	}
 	t, warn, err := BakeTexture(in.Path, rgba, w, h, s, in.Limits)
 	for _, m := range warn {
-		in.Warn("%s", m)
+		in.warnings = append(in.warnings, Warning{Code: TextureSettingsWarning, Element: "texture", Reason: m, Action: "Review texture dimensions and compression settings in the sidecar."})
 	}
 	if err != nil {
 		return err
