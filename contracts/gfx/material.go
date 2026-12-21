@@ -101,8 +101,8 @@ type MaterialDesc struct {
 // TextureData is a texture to upload: a 2D image with its mip chain, as
 // the bake step produced it. Mips[0] is the full-size level; each level is
 // rows of whole blocks with no padding ([LevelBytes]). Block-compressed
-// formats need [FeatureTextureCompressionBC] on the device; without it the
-// renderer decodes them to RGBA8 at upload.
+// formats need their feature on the device ([TextureFormat.Feature]);
+// without it the renderer decodes them to RGBA8 at upload.
 type TextureData struct {
 	// OmittedMips counts high-resolution levels skipped before reading the archive.
 	OmittedMips   uint32
