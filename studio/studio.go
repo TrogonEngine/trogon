@@ -128,6 +128,11 @@ type studio struct {
 	view                  viewport
 	mapLayer              mapLayer
 	machineLayer          machineGPU
+	previewDoc            *previewDocument
+	cameraLayer           cameraLayer
+	previewVisible        bool
+	surfaceEditor         *surfaceEditor
+	surfaceLayer          surfaceGPU
 	win                   *window.Plugin
 	root, path            string
 	screenPath            string // of the screen view
@@ -181,6 +186,7 @@ type studio struct {
 	optional           []core.Plugin
 	required           []core.Plugin
 	graphics           graphicsControl
+	frameReport        frameReport
 	log                *slog.Logger
 	err                error
 }
@@ -525,7 +531,7 @@ func (e *studio) Build(a *core.App) error {
 	}}); err != nil {
 		return err
 	}
-	if err := a.AddSystem(core.Render, core.System{Name: "editor.map", Before: []string{render.SystemDraw}, WritesRes: core.Types(core.T[gfx.Renderer]()), Run: func(ctx *core.SystemCtx) {
+	if err := a.AddSystem(core.Render, core.System{Name: "editor.map", ReadsRes: core.Types(core.T[*gfx.Packets]()), Before: []string{render.SystemDraw}, WritesRes: core.Types(core.T[gfx.Renderer]()), Run: func(ctx *core.SystemCtx) {
 		w, h := e.win.FramebufferSize()
 		if w < 1 || h < 1 {
 			return
@@ -533,6 +539,11 @@ func (e *studio) Build(a *core.App) error {
 		renderer, _ := ctx.Resource[gfx.Renderer]()
 		r, _ := renderer.(*render.Renderer)
 		e.prepareMap(r, image.Pt(w, h))
+		if d := e.frameReport.inspect; d != nil && d.queued && r != nil {
+			packet, _ := ctx.MustResource[*gfx.Packets]().Front()
+			d.capture(r, packet)
+			e.painted = image.Point{}
+		}
 	}}); err != nil {
 		return err
 	}
@@ -588,6 +599,7 @@ func (e *studio) Shutdown(*core.App) error {
 	saveErr := e.endSave()
 	playErr := e.design.stopPlay()
 	e.machineLayer.release()
+	e.surfaceLayer.release()
 	e.mapLayer.close()
 	if e.gpu != nil {
 		e.gpu.close()
@@ -628,6 +640,46 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		return
 	}
 	if e.controlKey(key, ctrl, e.access.shift) {
+		return
+	}
+	if d := e.previewDoc; d != nil {
+		switch key {
+		case platform.KeyEscape:
+			e.closePreview(false)
+		case platform.KeyLeft:
+			d.step(-1)
+		case platform.KeyRight:
+			d.step(1)
+		case platform.KeyS:
+			if ctrl {
+				_ = d.save(e.root)
+			}
+		}
+		e.painted = image.Point{}
+		return
+	}
+	if e.surfaceEditor != nil {
+		if key == platform.KeyEscape {
+			e.closeSurface(false)
+		}
+		if ctrl && key == platform.KeyS {
+			e.surfaceEditor.result(e.surfaceEditor.doc.Save())
+		}
+		e.painted = image.Point{}
+		return
+	}
+	if e.frameReport.open {
+		switch key {
+		case platform.KeyEscape:
+			e.closeFrameReport()
+		case platform.KeyLeft:
+			e.frameReport.page--
+		case platform.KeyRight:
+			e.frameReport.page++
+		case platform.KeyR:
+			e.captureFrame()
+		}
+		e.painted = image.Point{}
 		return
 	}
 	if e.char.machine != nil {

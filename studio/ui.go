@@ -141,7 +141,12 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 	}
 	e.access.returns = nil
 	e.leaveControls()
-	if e.panelOpen || e.closing != nil {
+	if d := e.frameReport.inspect; d != nil && pt.In(d.bounds) && e.closing == nil {
+		d.selectPixel(pt)
+		e.painted = image.Point{}
+		return
+	}
+	if e.previewDoc != nil || e.surfaceEditor != nil || e.frameReport.open || e.panelOpen || e.closing != nil {
 		if e.draft != nil && e.closing == nil {
 			e.draft.input = nil
 		}
@@ -326,6 +331,18 @@ func (e *studio) paintAt(size, out image.Point) {
 		e.paintClose(p)
 		return
 	}
+	if e.previewDoc != nil {
+		e.paintPreview(p)
+		return
+	}
+	if e.surfaceEditor != nil {
+		e.paintSurface(p)
+		return
+	}
+	if e.frameReport.open {
+		e.paintFrameReport(p)
+		return
+	}
 	if e.assetPanel != nil {
 		e.paintAssetPanel(p)
 		return
@@ -393,7 +410,7 @@ func (e *studio) title() (name string, dirty bool) {
 
 // unsaved reports edits in any open view; Ctrl+S saves them all.
 func (e *studio) unsaved() bool {
-	return e.design.s != nil && e.design.s.Edited() || e.char.ed != nil && e.char.ed.Dirty() ||
+	return e.previewDoc != nil && e.previewDoc.dirty || e.surfaceEditor != nil && e.surfaceEditor.doc.Dirty() || e.design.s != nil && e.design.s.Edited() || e.char.ed != nil && e.char.ed.Dirty() ||
 		slices.ContainsFunc(e.open, func(s *project.Scene) bool { return s.Document.Dirty() })
 }
 
@@ -691,6 +708,18 @@ func (e *studio) paintFoot(p painter) {
 			p.text(image.Rect(left, y, w, h), note, theme.Small, theme.Orange, false)
 			edge = left - 16
 		}
+	}
+	if e.canCaptureFrame() && edge-x > 108 {
+		p.button(image.Rect(edge-98, y+2, edge, h-2), action{label: "GPU passes"}, button{field: "gpu/capture", do: e.captureFrame})
+		edge -= 110
+	}
+	if e.canCaptureFrame() && edge-x > 105 {
+		p.button(image.Rect(edge-98, y+2, edge, h-2), action{label: "Effects"}, button{field: "effects/open", do: e.openEffects})
+		edge -= 110
+	}
+	if e.canCaptureFrame() && edge-x > 102 {
+		p.button(image.Rect(edge-98, y+2, edge, h-2), action{label: "Camera"}, button{field: "camera/open", do: e.openCamera})
+		edge -= 110
 	}
 	room := edge - x - 24
 	if !e.options().ShortcutHints {

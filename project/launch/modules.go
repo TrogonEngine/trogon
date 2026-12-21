@@ -37,11 +37,13 @@ func RendererPages() []module.Page {
 			toggle("prewarm", "Background warmup", "Prepare shaders before first use.", true),
 			number("local_lights", "Local lights per view", "Limit point and spot lights for both CPU and GPU clustering.", "", "Renderer default (256)", 256, 512, 1024),
 			toggle("gpu_clusters", "GPU light clustering", "Group 64 or more local lights on Vulkan GPUs. Uses 182–242 KiB extra per view.", false),
-			toggle("virtual_shadows", "Virtual shadows", "Share shadow pages among point and spot lights. Detail can decrease when many lights cast shadows.", false),
+			toggle("virtual_shadows", "Virtual shadows", "Cache sun shadows by quadrant and share shadow pages among local lights. Detail can decrease when many lights cast shadows.", false),
 			toggle("gpu_instances", "GPU instance culling", "Keep large opaque batches on the GPU and draw only visible instances.", false),
 			toggle("gpu_shadow_culling", "GPU shadow culling", "Filter large batches of shadow casters on the GPU.", false),
 			toggle("gpu_shadow_invalidation", "GPU shadow updates", "Select changed sun and local shadow maps or pages on Vulkan. Enables GPU shadow culling.", false),
 			toggle("redraw_on_change", "Reuse static views", "Skip unchanged frames after lighting and temporal effects settle.", true),
+			number("pixel_lights", "Local lights per pixel", "Bound the number of lights evaluated on each surface, particle and decal.", "", "All lights in the cluster", 8, 16, 32, 64, 128),
+			toggle("optical_blend", "Order-independent transparency", "Mix overlapping glass, hair and smoke in one HDR buffer. Explicit layer ordering takes priority.", false),
 			toggle("adaptive_instances", "Adaptive instance culling", "Choose GPU visibility for large batches when many objects are offscreen. GPU instance culling forces it on.", true),
 		}},
 		{ID: "render.features", Label: "Ray tracing and streaming", ApplyAt: "Viewport and player", Fields: []module.Field{
@@ -125,8 +127,11 @@ func resolve(s project.Settings, target string, transient module.Values, report 
 			r.NoOcclusionCulling = !fields["occlusion"].Value.(bool)
 			r.NoBackgroundPrewarm = !fields["prewarm"].Value.(bool)
 			r.LocalLights = fields["local_lights"].Value.(int)
+			r.OrderIndependentTransparency = fields["optical_blend"].Value.(bool)
+			r.PixelLights = fields["pixel_lights"].Value.(int)
 			r.GPUClusters = fields["gpu_clusters"].Value.(bool)
 			r.VirtualShadows = fields["virtual_shadows"].Value.(bool)
+			r.VirtualSunShadows = r.VirtualShadows
 			r.GPUInstances = fields["gpu_instances"].Value.(bool)
 			r.GPUShadowInvalidation = fields["gpu_shadow_invalidation"].Value.(bool)
 			r.GPUShadowCulling = fields["gpu_shadow_culling"].Value.(bool) || r.GPUShadowInvalidation

@@ -155,10 +155,16 @@ func TestLocalLightSettingsForPlayer(t *testing.T) {
 	click("project/choose/On")
 	click("project/modules")
 	click("project/choose/GPU pipeline · 2")
+	click("project/module/render.pipeline/pixel_lights/choose")
+	click("project/choose/16")
 	for _, key := range []string{"virtual_shadows", "gpu_instances", "gpu_shadow_culling", "gpu_shadow_invalidation", "redraw_on_change"} {
 		click("project/module/render.pipeline/" + key + "/choose")
 		click("project/choose/On")
 	}
+	click("project/modules")
+	click("project/choose/GPU pipeline · 3")
+	click("project/module/render.pipeline/optical_blend/choose")
+	click("project/choose/On")
 	click("project/apply")
 	f, err := project.ReadSettings(e.root)
 	if err != nil {
@@ -168,7 +174,7 @@ func TestLocalLightSettingsForPlayer(t *testing.T) {
 	if live.scene != cfg.SceneOptions() || !win.RedrawOnChange || !cfg.AdaptiveInstances {
 		t.Fatalf("viewport=%+v player=%+v on demand=%t", live.scene, cfg.SceneOptions(), win.RedrawOnChange)
 	}
-	if err != nil || cfg.LocalLights != 1024 || !cfg.GPUClusters || !cfg.VirtualShadows || !cfg.GPUInstances || !cfg.GPUShadowCulling || !cfg.GPUShadowInvalidation || !cfg.RedrawOnChange {
+	if err != nil || cfg.LocalLights != 1024 || cfg.PixelLights != 16 || !cfg.OrderIndependentTransparency || !cfg.VirtualSunShadows || !cfg.GPUClusters || !cfg.VirtualShadows || !cfg.GPUInstances || !cfg.GPUShadowCulling || !cfg.GPUShadowInvalidation || !cfg.RedrawOnChange {
 		t.Fatal(cfg.LocalLights, cfg.GPUClusters, cfg.VirtualShadows, err)
 	}
 }

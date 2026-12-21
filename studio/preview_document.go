@@ -1,0 +1,175 @@
+package studio
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"image"
+	"os"
+
+	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/render"
+	theme "github.com/trogonengine/ui/style/studio"
+)
+
+// previewDocument isolates a project tool's viewport and staged edits.
+type previewDocument struct {
+	name, title, message string
+	original             []byte
+	dirty, redraw        bool
+	encode               func() ([]byte, error)
+	paint                func(*previewPanel)
+	draw                 func(*render.Renderer, *gfx.FramePacket, image.Rectangle) error
+	step                 func(int)
+}
+
+func (e *studio) previewFile(name, title string) (*previewDocument, error) {
+	root, err := os.OpenRoot(e.root)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	data, err := root.ReadFile(name)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	return &previewDocument{name: name, title: title, original: data, redraw: true}, nil
+}
+func (d *previewDocument) save(path string) (err error) {
+	defer func() {
+		if err != nil {
+			d.message = err.Error()
+		} else {
+			d.message = "Saved " + d.name
+			d.dirty = false
+		}
+	}()
+	data, err := d.encode()
+	if err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	tmp := ".preview-" + assets.NewGUID().String()
+	f, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	defer root.Remove(tmp)
+	_, err = f.Write(data)
+	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
+		return err
+	}
+	if d.original == nil {
+		if err = root.Link(tmp, d.name); err != nil {
+			return err
+		}
+	} else {
+		info, err := root.Lstat(d.name)
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("expected regular file %s", d.name)
+		}
+		old, err := root.ReadFile(d.name)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(old, d.original) {
+			return fmt.Errorf("%s changed on disk", d.name)
+		}
+		if err = root.Chmod(tmp, info.Mode().Perm()); err != nil {
+			return err
+		}
+		if err = root.Rename(tmp, d.name); err != nil {
+			return err
+		}
+	}
+	d.original = data
+	return nil
+}
+func (e *studio) closePreview(discard bool) {
+	if d := e.previewDoc; d != nil && d.dirty && !discard {
+		d.message = "Save or discard changes before closing."
+		return
+	}
+	e.previewDoc = nil
+	e.buttons = nil
+	e.painted = image.Point{}
+}
+
+type previewPanel struct {
+	painter
+	*previewDocument
+	left, right image.Rectangle
+}
+
+func (p *previewPanel) row(right bool) image.Rectangle {
+	r := &p.left
+	if right {
+		r = &p.right
+	}
+	y := r.Min.Y
+	r.Min.Y += ctlH + 1
+	return image.Rect(r.Min.X+pad, y, r.Max.X-pad, y+ctlH-2)
+}
+func (p *previewPanel) act(r image.Rectangle, key, label string, edit bool, fn func()) {
+	p.button(r, action{label: label}, button{field: "preview/" + key, do: func() {
+		fn()
+		p.dirty = p.dirty || edit
+		p.redraw = true
+		if edit {
+			p.message = ""
+		}
+		p.e.painted = image.Point{}
+	}})
+}
+func (p *previewPanel) stepper(right bool, key, label string, edit bool, step func(int)) {
+	r := p.row(right)
+	a, b := r, r
+	a.Max.X = a.Min.X + 32
+	b.Min.X = b.Max.X - 32
+	p.act(a, key+"-", "−", edit, func() { step(-1) })
+	p.act(b, key+"+", "+", edit, func() { step(1) })
+	r.Min.X = a.Max.X + 4
+	r.Max.X = b.Min.X - 4
+	p.text(r, label, theme.Small, theme.Bright, true)
+}
+func (p *previewPanel) heading(right bool, label string) {
+	p.text(p.row(right), label, theme.Body, theme.Orange, true)
+}
+func (e *studio) paintPreview(dst painter) {
+	d := e.previewDoc
+	v := e.viewRect(dst.size)
+	p := previewPanel{dst, d, image.Rect(0, v.Min.Y, v.Min.X, v.Max.Y), image.Rect(v.Max.X, v.Min.Y, dst.size.X, v.Max.Y)}
+	top := image.Rect(0, 0, dst.size.X, v.Min.Y)
+	footer := image.Rect(0, v.Max.Y, dst.size.X, dst.size.Y)
+	for _, r := range []image.Rectangle{top, footer, p.left, p.right} {
+		p.fill(r, theme.Edge)
+	}
+	top.Max.X -= 280
+	p.text(top.Inset(5), d.title+"   /   "+d.name, theme.Body, theme.Bright, true)
+	for i, a := range []struct {
+		key, title string
+		fn         func()
+	}{
+		{"save", "Save", func() { _ = d.save(e.root) }}, {"discard", "Discard", func() { e.closePreview(true) }}, {"close", "Close", func() { e.closePreview(false) }},
+	} {
+		x := top.Max.X + i*92
+		p.act(image.Rect(x, 6, x+88, 6+ctlH), a.key, a.title, false, a.fn)
+	}
+	note := d.message
+	if note == "" {
+		note = "Left and right arrows step through the preview"
+		if d.dirty {
+			note += "    ·    Unsaved edits"
+		}
+	}
+	p.text(footer.Inset(4), note, theme.Small, theme.Bright, false)
+	d.paint(&p)
+}

@@ -17,6 +17,9 @@ type graphicsControl interface {
 // bindGraphics restores the saved viewport settings on each new renderer.
 // A failed rebuild may leave the resource absent for a frame.
 func (e *studio) bindGraphics(r *render.Renderer) error {
+	if e.frameReport.open && e.frameReport.owner != r {
+		e.closeFrameReport()
+	}
 	if r == nil {
 		e.graphics = nil
 		return nil

@@ -15,6 +15,10 @@ func TestAudioMixerPanel(t *testing.T) {
 		click("project")
 		click("settings/settings")
 		click("project/modules")
+		// Module pages can span several screens as graphics controls grow.
+		for _, letter := range "Audio" {
+			e.searchText(letter)
+		}
 		click("project/choose/Audio mixer")
 	}
 	const field = "project/module/audio.mixer/"
