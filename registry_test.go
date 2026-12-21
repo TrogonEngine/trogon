@@ -18,7 +18,7 @@ import (
 
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/texcodec"
+	"github.com/trogonengine/core/contracts/texcodec"
 )
 
 // --- helpers ---

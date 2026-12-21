@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/assets/ktx2"
+	"github.com/trogonengine/assets/bake/ktx2"
 	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/texcodec"
+	"github.com/trogonengine/core/contracts/texcodec"
 )
 
 func mobileImage(w, h int, alpha bool) []byte {
