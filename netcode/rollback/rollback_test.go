@@ -461,3 +461,117 @@ func TestConfirmedEffects(t *testing.T) {
 		t.Fatal(got, s.Stats())
 	}
 }
+
+// The host leaves. One guest knows more confirmed ticks than the other, hands
+// them over, and the other is promoted. Both go on in the same state.
+func TestPromote(t *testing.T) {
+	cfg := rollback.Config{Players: 3, Delay: 1, Every: 2, HashEvery: 2}
+	host, _ := join(t, cfg)
+	cfg.Local = 1
+	a, pa := join(t, cfg)
+	cfg.Local = 2
+	b, pb := join(t, cfg)
+	guests := []session{a, b}
+	// The host's ticks reach a guest after a frame, b's first.
+	sent := make([][][]byte, 2) // by tick, from 2
+	step := func(s session, cmd byte) {
+		t.Helper()
+		if tick, ok, err := s.Step([]byte{cmd}); err != nil {
+			t.Fatal(err)
+		} else if ok && s.Local() > 0 && host.Session != nil {
+			if err := host.Receive(s.Local(), tick, []byte{cmd}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for frame := range 40 {
+		for _, g := range guests {
+			step(g, byte(frame*g.Local()))
+		}
+		step(host, byte(frame))
+		for tick, c, ok := host.NextTick(nil); ok; tick, c, ok = host.NextTick(nil) {
+			sent = append(sent, slices.Clone(c))
+			if err := b.Confirm(tick, c); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for a.Known()+4 < uint64(len(sent)) {
+			if err := a.Confirm(a.Known()+1, sent[a.Known()+1]); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	host.Session = nil
+	if a.Known() >= b.Known() {
+		t.Fatalf("a knows %d, b %d", a.Known(), b.Known())
+	}
+	// b hands over what a lacks.
+	for a.Known() < b.Known() {
+		if err := a.Confirm(a.Known()+1, sent[a.Known()+1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := a.Follow(100); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Promote(0); err != nil || !a.Leads() || b.Leads() {
+		t.Fatal(err)
+	}
+	if a.Promote(0) == nil || b.Receive(1, 1, nil) == nil {
+		t.Error("a host was promoted, or a guest received")
+	}
+	late, _ := join(t, cfg)
+	for tick := uint64(2); tick < 6; tick++ {
+		if err := late.Confirm(tick, sent[tick]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := late.Promote(0); !errors.Is(err, rollback.ErrBehind) {
+		t.Error("a guest that is behind was promoted:", err)
+	}
+	for frame := 40; frame < 100; frame++ {
+		if tick, ok, err := b.Step([]byte{byte(frame)}); err != nil {
+			t.Fatal(err)
+		} else if ok && frame%7 != 0 { // some come too late
+			if err := a.Receive(2, tick, []byte{byte(frame)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, ok, err := a.Step([]byte{byte(frame)}); !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+		for tick, c, ok := a.NextTick(nil); ok; tick, c, ok = a.NextTick(nil) {
+			if tick <= b.Known() {
+				t.Fatalf("tick %d again, b knows %d", tick, b.Known())
+			}
+			if err := b.Confirm(tick, c); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := b.Follow(1000); err != nil {
+		t.Fatal(err)
+	}
+	ha, hb := map[uint64]uint64{}, hashes(b)
+	for _, h := range hashes(a) {
+		ha[h.Tick] = h.Hash
+	}
+	if len(hb) == 0 || hb[len(hb)-1].Tick < 80 || ha[hb[len(hb)-1].Tick] != hb[len(hb)-1].Hash {
+		t.Fatalf("a %v, b %v", ha, hb)
+	}
+	for _, h := range hb {
+		if want, ok := ha[h.Tick]; ok && want != h.Hash {
+			t.Errorf("tick %d: %x and %x", h.Tick, want, h.Hash)
+		}
+	}
+	if a.Known() < 90 || pa.state.count < 90 || pb.state.count < 90 {
+		t.Errorf("a knows %d", a.Known())
+	}
+}
+
+func hashes(s session) (all []rollback.Hash) {
+	for h, ok := s.NextHash(); ok; h, ok = s.NextHash() {
+		all = append(all, h)
+	}
+	return all
+}

@@ -21,7 +21,7 @@ func TestHistoryBound(t *testing.T) {
 		for tick := h.first; tick < h.end; tick++ {
 			b := h.at(tick)
 			retained += cap(b)
-			if len(b) != netcode.MaxCommand-1 || b[1] != byte(tick) {
+			if len(b) != 2*(2+MaxCommand(2)) || b[2] != byte(tick) {
 				t.Fatalf("wrong command for tick %d", tick)
 			}
 		}
@@ -57,5 +57,35 @@ func TestHistoryLimits(t *testing.T) {
 		if g.initHistory() == nil {
 			t.Fatalf("accepted history length %d", n)
 		}
+	}
+}
+
+func TestSplit(t *testing.T) {
+	long := bytes.Repeat([]byte{7}, 200)
+	var tick []byte
+	for _, cmd := range [][]byte{nil, {1}, bytes.Repeat([]byte{2}, 127), bytes.Repeat([]byte{3}, 128), long} {
+		tick = append(appendLength(tick, len(cmd)), cmd...)
+	}
+	cmds, rest, err := split(nil, append(tick, 9), 5)
+	if err != nil || len(cmds) != 5 || !bytes.Equal(rest, []byte{9}) || !bytes.Equal(cmds[4], long) || len(cmds[3]) != 128 || len(cmds[2]) != 127 {
+		t.Fatalf("split = %d commands, rest %x, %v", len(cmds), rest, err)
+	}
+	for n := range len(tick) {
+		if _, _, err := split(nil, tick[:n], 5); err != errShort {
+			t.Fatalf("cut after %d bytes: %v", n, err)
+		}
+	}
+	for name, b := range map[string][]byte{
+		"two bytes for a short length": {0x80, 5, 1, 2, 3, 4, 5},
+		"two bytes for zero":           {0x80, 0},
+		"over MaxCommand":              append([]byte{0x80 | byte((MaxCommand(1)+1)>>8), byte(MaxCommand(1) + 1)}, make([]byte, MaxCommand(1)+1)...),
+		"far over MaxCommand":          {0xff, 0xff},
+	} {
+		if _, _, err := split(nil, b, 1); err == nil || err == errShort {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, _, err := split(nil, append(appendLength(nil, MaxCommand(1)), make([]byte, MaxCommand(1))...), 1); err != nil {
+		t.Errorf("the largest command: %v", err)
 	}
 }

@@ -29,7 +29,7 @@ func (p *payload) encode() []byte {
 	}
 	if p.flags&flagCommands != 0 {
 		count := 0
-		for r := p.commands; len(r) > 0; r = r[commandHead+int(r[1]):] {
+		for r := p.commands; len(r) > 0; r = r[commandHead+int(binary.BigEndian.Uint16(r[1:])):] {
 			count++
 		}
 		b = append(append(u64(b, p.commandBase), byte(count)), p.commands...)
@@ -54,7 +54,11 @@ func payloads(t testing.TB) [][]byte {
 	for tick := range uint64(40) {
 		p.step(func() {
 			for _, q := range []*Peer{p.a, p.b} {
-				q.SendCommand(tick, command(0, tick))
+				cmd := command(0, tick)
+				if tick%4 == 0 {
+					cmd = bytes.Repeat(cmd[:min(len(cmd), 1)], MaxCommand-int(tick))
+				}
+				q.SendCommand(tick, cmd)
 				q.SendHash(tick, tick)
 				q.SendBulk(make([]byte, 900))
 			}

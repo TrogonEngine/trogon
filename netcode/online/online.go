@@ -10,11 +10,13 @@
 //
 // Everyone sends state hashes of confirmed ticks, and [Game.Tick] fails with
 // a [DivergedError] once they differ.
+//
+// With [Config].Migrate the guests go on when the host leaves: see
+// [Migration].
 package online
 
 import (
 	"crypto/rand"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -76,12 +78,21 @@ type Config struct {
 	// OnHash, if not nil, is called with the state hashes of confirmed ticks,
 	// in order.
 	OnHash func(rollback.Hash)
+
+	// Migrate, if not nil, lets the guests choose a new host when the host
+	// leaves. Every player needs the same one, and every endpoint has to
+	// authorize the others.
+	Migrate *Migration
 }
 
 const (
-	idSize      = 16
-	helloSize   = idSize + 8 + 24        // game, last known tick and match identifiers
-	welcomeSize = idSize + 1 + 8 + 8 + 4 // game, player, first and last tick, snapshot size
+	idSize = 16
+	// game, last known tick, match identifiers, host epoch and leader, last
+	// confirmed hash
+	helloSize = idSize + 8 + 24 + 8 + 1 + 16
+	// game, player, kind, first and last tick, snapshot size, host epoch,
+	// leader and first tick
+	welcomeSize = idSize + 1 + 1 + 8 + 8 + 4 + 8 + 1 + 8
 
 	redial    = time.Second
 	readAhead = 64 << 10
@@ -117,6 +128,20 @@ type Game struct {
 
 	commands [][]byte
 	buf      []byte
+
+	// Of host migration; see migrate.go.
+	leader    int             // the host as far as this one knows
+	epoch     epoch           // of the host
+	lineage   []epoch         // the hosts so far, oldest first
+	hashes    []rollback.Hash // of the last confirmed ticks, a ring
+	candidate int             // a guest without host dials this one next
+	waiting   bool            // a candidate told this guest to wait
+	pending   bool            // this guest waits for enough others to take over
+	pendingAt time.Duration   // since when
+	out       []byte          // of a guest, for the bulk channel
+	quorate   bool            // the host had a quorum
+	lonely    time.Duration   // since when the host lacks one, or -1
+	err       error           // the game cannot go on
 }
 
 // guest is how far the host is with one.
@@ -128,6 +153,13 @@ type guest struct {
 	rejected bool   // only send the rejection on this connection
 	newest   uint64 // the last tick that came
 	margins  [marginWindow]int8
+
+	// Of a guest that waits for this one to become the host.
+	hello   hello
+	since   time.Duration // connected
+	voted   bool          // its hello came, and it waits
+	pulling bool          // it sends the ticks this one lacks
+	pulled  []byte        // of them, not used yet
 }
 
 // New joins a session to its endpoint. All commands of one tick have to fit a
@@ -161,6 +193,9 @@ func New(cfg Config) (*Game, error) {
 	if cfg.CatchUp <= 0 {
 		g.cfg.CatchUp = 60
 	}
+	if err := g.initMigration(); err != nil {
+		return nil, err
+	}
 	g.start = cfg.Session.Known() + 1
 	if g.host() {
 		if err := g.initHistory(); err != nil {
@@ -168,30 +203,67 @@ func New(cfg Config) (*Game, error) {
 		}
 		_, _ = rand.Read(g.id[:]) // never fails
 		g.guests = make([]guest, g.players)
+	} else if cfg.Migrate != nil {
+		// A guest keeps what it would need as the host.
+		if err := g.initHistory(); err != nil {
+			return nil, err
+		}
+		g.guests = make([]guest, g.players)
 	}
 	g.dialed = -redial
+	g.lonely = -1
 	return g, nil
 }
 
-// MaxCommand is the byte limit per player per tick. Zero means the
-// player count is unsupported. Reserve one byte for pacing and one
-// length byte per command.
+// maxPlayers is how many players a message can name: one byte.
+const maxPlayers = 256
+
+// MaxCommand is the byte limit per player per tick: all commands of a tick
+// fit one [netcode.MaxCommand], after a byte for pacing and the length of
+// each, one byte up to 127 and two above. Zero means the player count is
+// unsupported. 2 players have 525 bytes each, 8 have 129, 16 have 64 and 32
+// have 31.
 func MaxCommand(players int) int {
-	if players < 1 {
+	if players < 1 || players > maxPlayers {
 		return 0
 	}
-	return max(0, (netcode.MaxCommand-1)/players-1)
+	per := (netcode.MaxCommand - 1) / players
+	if per-1 < 1<<7 {
+		return max(0, per-1)
+	}
+	return per - 2
 }
 
-func (g *Game) host() bool { return g.cfg.Local == 0 }
+// appendLength appends the length of a command: n below 1<<7 as one byte,
+// else as two with the high bit of the first set.
+func appendLength(b []byte, n int) []byte {
+	if n < 1<<7 {
+		return append(b, byte(n))
+	}
+	return append(b, byte(n>>8)|0x80, byte(n))
+}
+
+func (g *Game) host() bool { return g.cfg.Session.Leads() }
 
 // Connected reports whether a player can be reached: for a guest, whether it
 // plays with the host.
 func (g *Game) Connected(player int) bool {
 	if g.host() {
-		return player > 0 && player < g.players && g.guests[player].next > 0
+		return player >= 0 && player < g.players && player != g.cfg.Local && g.guests[player].next > 0
 	}
-	return player == 0 && g.welcomed
+	return player == g.leader && g.welcomed
+}
+
+// Host returns the player who is the host, as far as this one knows.
+func (g *Game) Host() int { return g.leader }
+
+// Drop ends the host's connection with a guest, for instance one whose state
+// went another way. The guest may come back; it is welcomed only if its state
+// is on the host's way.
+func (g *Game) Drop(player int) {
+	if g.host() && player >= 0 && player < g.players && g.guests[player].peer != nil {
+		g.guests[player].peer.Close()
+	}
 }
 
 // Behind returns how many ticks a guest still has to simulate before it
@@ -233,10 +305,13 @@ func (g *Game) tick(ticks core.Ticks, now time.Duration, command []byte, catchUp
 	if len(command) > MaxCommand(g.players) {
 		return 0, fmt.Errorf("online: a command of %d bytes, the most is %d", len(command), MaxCommand(g.players))
 	}
+	if g.err != nil {
+		return 0, g.err
+	}
 	g.cfg.Endpoint.Poll(now)
 	defer g.cfg.Endpoint.Flush(now)
 	if g.host() {
-		err = g.lead(ticks, command)
+		err = g.lead(ticks, now, command)
 	} else {
 		followed, err = g.follow(ticks, now, command, catchUp)
 	}
@@ -244,22 +319,10 @@ func (g *Game) tick(ticks core.Ticks, now time.Duration, command []byte, catchUp
 }
 
 // lead is the tick of the host.
-func (g *Game) lead(ticks core.Ticks, command []byte) error {
+func (g *Game) lead(ticks core.Ticks, now time.Duration, command []byte) error {
 	s := g.cfg.Session
 	for e, ok := g.cfg.Endpoint.NextEvent(); ok; e, ok = g.cfg.Endpoint.NextEvent() {
-		p := g.player(e.Peer.Key())
-		if p < 1 {
-			e.Peer.Close()
-			continue
-		}
-		switch e.Kind {
-		case netcode.EventConnected:
-			g.guests[p] = guest{peer: e.Peer}
-		case netcode.EventClosed:
-			if g.guests[p].peer == e.Peer {
-				g.guests[p] = guest{}
-			}
-		}
+		g.event(e, now)
 	}
 	for p := range g.guests {
 		if q := &g.guests[p]; q.peer != nil {
@@ -267,6 +330,9 @@ func (g *Game) lead(ticks core.Ticks, command []byte) error {
 				q.peer.Close() // it breaks the rules; that is no fault of ours
 			}
 		}
+	}
+	if err := g.quorum(now); err != nil {
+		return err
 	}
 	if _, _, err := s.Step(ticks, command); err != nil {
 		return err
@@ -288,6 +354,40 @@ func (g *Game) lead(ticks core.Ticks, command []byte) error {
 	return nil
 }
 
+// event takes a connection or its end, of a guest or of one who asks this
+// guest to become the host.
+func (g *Game) event(e netcode.Event, now time.Duration) {
+	p := g.player(e.Peer.Key())
+	if p < 0 || p == g.cfg.Local || g.guests == nil {
+		e.Peer.Close()
+		return
+	}
+	switch e.Kind {
+	case netcode.EventConnected:
+		if q := &g.guests[p]; q.peer != nil && q.peer != e.Peer {
+			q.peer.Close()
+		}
+		g.guests[p] = guest{peer: e.Peer, since: now}
+	case netcode.EventClosed:
+		if g.guests[p].peer == e.Peer {
+			g.guests[p] = guest{}
+		}
+	}
+}
+
+// readHello takes a guest's hello once it is complete.
+func (q *guest) readHello() bool {
+	if len(q.in) < helloSize {
+		var b [helloSize]byte
+		q.in = append(q.in, b[:q.peer.RecvBulk(b[:helloSize-len(q.in)])]...)
+		if len(q.in) < helloSize {
+			return false
+		}
+		q.hello = parseHello(q.in)
+	}
+	return true
+}
+
 // receive takes what a guest has sent.
 func (g *Game) receive(player int, q *guest) error {
 	s := g.cfg.Session
@@ -295,13 +395,11 @@ func (g *Game) receive(player int, q *guest) error {
 		return nil
 	}
 	if q.next == 0 {
-		var b [helloSize]byte
-		q.in = append(q.in, b[:q.peer.RecvBulk(b[:helloSize-len(q.in)])]...)
-		if len(q.in) < helloSize {
+		if !q.readHello() {
 			return nil
 		}
 		g.welcome(player, q)
-		if q.rejected {
+		if q.rejected || g.err != nil {
 			return nil
 		}
 	}
@@ -356,18 +454,24 @@ func (g *Game) follow(ticks core.Ticks, now time.Duration, command []byte, catch
 	s := g.cfg.Session
 	for e, ok := g.cfg.Endpoint.NextEvent(); ok; e, ok = g.cfg.Endpoint.NextEvent() {
 		if e.Peer != g.peer {
+			if g.cfg.Migrate != nil {
+				g.event(e, now)
+			}
 			continue
 		}
 		switch e.Kind {
 		case netcode.EventConnected:
-			hello := binary.BigEndian.AppendUint64(g.id[:len(g.id):len(g.id)], s.Known())
-			e.Peer.SendBulk(g.cfg.Match.appendTo(hello))
+			e.Peer.SendBulk(g.hello().appendTo(nil))
+			g.dialed = now // a candidate has Wait to answer
 		case netcode.EventClosed:
-			g.peer, g.welcomed, g.in, g.held, g.sent, g.backlog = nil, false, nil, nil, 0, 0
-			g.steps, g.steady = 0, 0
+			g.hangUp()
 		}
 	}
-	if g.peer == nil && now-g.dialed >= redial {
+	if g.cfg.Migrate != nil {
+		if err := g.migrate(ticks, now); err != nil || g.host() {
+			return 0, err
+		}
+	} else if g.peer == nil && now-g.dialed >= redial {
 		g.dialed = now
 		g.peer, _ = g.cfg.Endpoint.Dial(now, g.cfg.Host, g.cfg.Keys[0]) // again in a second
 	}
@@ -376,6 +480,9 @@ func (g *Game) follow(ticks core.Ticks, now time.Duration, command []byte, catch
 			g.peer.Close()
 		}
 		return 0, err
+	}
+	if g.peer != nil && len(g.out) > 0 {
+		g.out = g.out[g.peer.SendBulk(g.out):]
 	}
 	// The initial handshake must succeed before speculative commands can
 	// affect the world. A guest that already joined may predict offline.
@@ -431,6 +538,12 @@ func (g *Game) tell(tick uint64, command []byte) {
 	}
 }
 
+// hangUp forgets the connection to the host.
+func (g *Game) hangUp() {
+	g.peer, g.welcomed, g.in, g.held, g.sent, g.backlog = nil, false, nil, nil, 0, 0
+	g.steps, g.steady, g.waiting, g.out = 0, 0, false, nil
+}
+
 // take gives the session the ticks that have arrived.
 func (g *Game) take(ticks core.Ticks) error {
 	s := g.cfg.Session
@@ -446,15 +559,18 @@ func (g *Game) take(ticks core.Ticks) error {
 		g.readBulk(readAhead)
 		rest := g.in
 		for s.Known() < g.backlog {
-			commands, after, ok := split(g.commands[:0], rest, g.players)
-			if g.commands = commands; !ok {
+			commands, after, err := split(g.commands[:0], rest, g.players)
+			if g.commands = commands; errors.Is(err, errShort) {
 				break
+			} else if err != nil {
+				return err
 			}
 			if err := s.Confirm(s.Known()+1, commands); errors.Is(err, rollback.ErrAhead) {
 				break
 			} else if err != nil {
 				return err
 			}
+			g.record(s.Known(), commands)
 			rest = after
 		}
 		g.in = g.in[:copy(g.in, rest)]
@@ -474,8 +590,8 @@ func (g *Game) take(ticks core.Ticks) error {
 		if len(b) == 0 {
 			return errors.New("online: the host sent an empty tick")
 		}
-		commands, after, ok := split(g.commands[:0], b[1:], g.players)
-		if g.commands = commands; !ok || len(after) > 0 {
+		commands, after, err := split(g.commands[:0], b[1:], g.players)
+		if g.commands = commands; err != nil || len(after) > 0 {
 			return fmt.Errorf("online: the host sent a malformed tick %d", tick)
 		}
 		if err := s.Confirm(tick, commands); errors.Is(err, rollback.ErrAhead) {
@@ -484,6 +600,7 @@ func (g *Game) take(ticks core.Ticks) error {
 		} else if err != nil {
 			return err
 		}
+		g.record(tick, commands)
 		g.held = nil
 		g.pace(int(b[0]) - marginZero)
 	}
@@ -520,6 +637,7 @@ func (g *Game) compare() error {
 		if g.cfg.OnHash != nil {
 			g.cfg.OnHash(h)
 		}
+		g.remember(h)
 		if !g.host() {
 			if g.welcomed && h.Tick > g.backlog {
 				_ = g.peer.SendHash(h.Tick, h.Hash) // a full window skips some
@@ -527,16 +645,16 @@ func (g *Game) compare() error {
 			continue
 		}
 		for p := range g.guests {
-			if q := &g.guests[p]; q.next > 0 && h.Tick+1 >= q.next-min(q.next, netcode.CommandWindow) {
+			if q := &g.guests[p]; q.next > 0 && q.peer != nil && h.Tick+1 >= q.next-min(q.next, netcode.CommandWindow) {
 				_ = q.peer.SendHash(h.Tick, h.Hash)
 			}
 		}
 	}
 	if g.peer != nil {
-		check(0, g.peer)
+		check(g.candidate, g.peer)
 	}
 	for p := range g.guests {
-		if g.guests[p].peer != nil {
+		if g.guests[p].peer != nil && g.guests[p].next > 0 {
 			check(p, g.guests[p].peer)
 		}
 	}
@@ -552,13 +670,35 @@ func (g *Game) player(key netcode.PublicKey) int {
 	return -1
 }
 
-// split reads the commands of one tick. ok is false if b ends before they do.
-func split(dst [][]byte, b []byte, players int) (commands [][]byte, rest []byte, ok bool) {
+// errShort means the bytes end before the commands of a tick do.
+var errShort = errors.New("online: a tick cut short")
+
+// split reads the commands of one tick. errShort means b ends before they
+// do. Any other error means a length that appendLength does not write, or a
+// command over MaxCommand.
+func split(dst [][]byte, b []byte, players int) (commands [][]byte, rest []byte, err error) {
+	limit := MaxCommand(players)
 	for range players {
-		if len(b) == 0 || len(b) < 1+int(b[0]) {
-			return dst, nil, false
+		if len(b) == 0 {
+			return dst, nil, errShort
 		}
-		dst, b = append(dst, b[1:1+b[0]]), b[1+int(b[0]):]
+		head, n := 1, int(b[0])
+		if n >= 1<<7 {
+			if len(b) < 2 {
+				return dst, nil, errShort
+			}
+			head, n = 2, int(b[0]&0x7f)<<8|int(b[1])
+			if n < 1<<7 {
+				return dst, nil, errors.New("online: a length of two bytes below 128")
+			}
+		}
+		if n > limit {
+			return dst, nil, fmt.Errorf("online: a command of %d bytes, the most is %d", n, limit)
+		}
+		if len(b) < head+n {
+			return dst, nil, errShort
+		}
+		dst, b = append(dst, b[head:head+n:head+n]), b[head+n:]
 	}
-	return dst, b, true
+	return dst, b, nil
 }

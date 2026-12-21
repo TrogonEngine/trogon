@@ -14,7 +14,7 @@ import (
 )
 
 // udpQueue is how many datagrams may wait between two calls of Poll: about
-// 600 kB. More are dropped, as the network would.
+// 630 kB. More are dropped, as the network would.
 const udpQueue = 512
 
 // UDP is a Transport over a net.PacketConn. One goroutine reads the socket
@@ -34,7 +34,7 @@ type UDP struct {
 type udpPacket struct {
 	n    int
 	from netip.AddrPort
-	b    [MTU]byte
+	b    [MaxDatagram]byte
 }
 
 type addrPortConn interface {
@@ -74,7 +74,7 @@ func NewUDP(conn net.PacketConn) *UDP {
 func (u *UDP) Addr() netip.AddrPort { return addrPort(u.conn.LocalAddr()) }
 
 // Dropped returns how many datagrams were dropped because the queue was
-// full, or they were over MTU.
+// full, or they were over MaxDatagram.
 func (u *UDP) Dropped() uint64 { return u.dropped.Load() }
 
 // Close closes the socket and waits for the reading goroutine.
@@ -116,7 +116,7 @@ func (u *UDP) read() {
 			continue
 		}
 		errs = 0
-		if n > MTU {
+		if n > MaxDatagram {
 			u.dropped.Add(1)
 			continue
 		}

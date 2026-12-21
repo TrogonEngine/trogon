@@ -108,8 +108,8 @@ func TestNetworkErrors(t *testing.T) {
 	if n.Port(addrA) != p || p.Addr() != addrA {
 		t.Error("the port changed")
 	}
-	if err := p.Send(0, addrA, make([]byte, MTU+1)); err == nil {
-		t.Error("sent more than MTU")
+	if err := p.Send(0, addrA, make([]byte, MaxDatagram+1)); err == nil {
+		t.Error("sent more than MaxDatagram")
 	}
 	for range portBacklog + 10 {
 		if err := p.Send(0, addrA, []byte{1}); err != nil {
@@ -308,7 +308,7 @@ func TestUDPDropsWhatDoesNotFit(t *testing.T) {
 			}
 		}
 	}
-	c.Write(make([]byte, MTU+1))
+	c.Write(make([]byte, MaxDatagram+1))
 	wait("the large datagram", func() bool { return u.Dropped() == 1 })
 	// Nobody calls Receive: the queue fills and the rest is dropped.
 	for i := 0; i < udpQueue+50 || u.Dropped() == 1; i++ {

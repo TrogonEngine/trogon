@@ -88,3 +88,13 @@ func (m *linkMeter) timeout() time.Duration {
 	}
 	return m.srtt + 4*m.rttvar + 25*time.Millisecond
 }
+
+// overdue is how long until a command without acknowledgement is sent again
+// in a packet of its own: sooner than timeout, as a late command costs the
+// game more than the bytes cost the link.
+func (m *linkMeter) overdue() time.Duration {
+	if !m.sampled {
+		return 100 * time.Millisecond
+	}
+	return m.srtt + m.rttvar + 25*time.Millisecond
+}

@@ -156,10 +156,10 @@ func (r *bulkReceiver) accept(seq uint64, data []byte) bool {
 	return true
 }
 
-func (r *bulkReceiver) append(b []byte) (out []byte, bits bool) {
+func (r *bulkReceiver) append(b []byte, room bool) (out []byte, bits bool) {
 	b = binary.BigEndian.AppendUint64(b, r.next)
 	b = binary.BigEndian.AppendUint16(b, uint16(r.read+BulkWindow-r.next))
-	if r.end <= r.next {
+	if r.end <= r.next || !room {
 		return b, false
 	}
 	var have [BulkWindow / 64]uint64
