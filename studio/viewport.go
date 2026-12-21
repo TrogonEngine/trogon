@@ -118,6 +118,14 @@ func (v *viewport) sync(s *session) error {
 	if !v.hideHighlight && s.graph != nil && s.graph.traceKey != "" && s.current().key == s.graph.traceKey {
 		traced = s.graph.traceKeys
 	}
+	// One lookup per node: the group can hold thousands of entities.
+	var marked map[uuid.UUID]bool
+	if len(s.group) > 0 {
+		marked = make(map[uuid.UUID]bool, len(s.group))
+		for _, id := range s.group {
+			marked[id] = true
+		}
+	}
 	st, _ := world.StoreOf(v.w)
 	if err := v.land(s); err != nil {
 		return err
@@ -158,7 +166,7 @@ func (v *viewport) sync(s *session) error {
 			// The selection tints a mesh, whose own colours stay visible.
 			if !v.hideHighlight && i == s.selected {
 				m.Color = mgl32.Vec4{m.Color[0] * .35, m.Color[1], m.Color[2] * .7, m.Color[3]}
-			} else if !v.hideHighlight && s.marked(n.id) {
+			} else if !v.hideHighlight && marked[n.id] {
 				m.Color = mgl32.Vec4{m.Color[0] * .6, m.Color[1], m.Color[2] * .85, m.Color[3]}
 			}
 			continue
@@ -172,7 +180,7 @@ func (v *viewport) sync(s *session) error {
 		if traced[n.key] {
 			m.Color = mgl32.Vec4{.08, .35, .74, 1}
 		}
-		if !v.hideHighlight && s.marked(n.id) {
+		if !v.hideHighlight && marked[n.id] {
 			m.Color = mgl32.Vec4{.03, .24, .18, 1}
 		}
 		if !v.hideHighlight && i == s.selected {

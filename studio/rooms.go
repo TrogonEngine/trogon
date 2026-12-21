@@ -26,6 +26,9 @@ type rooms struct {
 	graphs       map[string]*graphPanel // by scene path, loaded on first view
 	decisions    map[*document.Document]document.Resolution
 	checkpointed bool
+	sessions     sessionWriter
+	background   bool // journals and session written off the UI thread
+	autosaves
 }
 
 // The first scene of -scene names the session.
@@ -146,11 +149,20 @@ func (e *studio) save() {
 }
 
 // saveAll includes inactive views. Only an explicit save can confirm a disk
-// conflict or write a separate look draft.
+// conflict or write a separate look draft. It first waits for an autosave
+// in flight.
 func (e *studio) saveAll(automatic bool) error {
+	e.waitSave()
 	if err := document.SaveResolved(e.docs(), e.decisions); err != nil {
 		return err
 	}
+	return e.saveViews(automatic, true)
+}
+
+// saveViews saves the character and the screen once the scenes are saved.
+// Without scenesSaved an autosave wrote the scenes while edits went on:
+// those stay for its next round.
+func (e *studio) saveViews(automatic, scenesSaved bool) error {
 	e.conflict, e.decisions = nil, nil
 	if c := e.char.ed; c != nil && c.Dirty() {
 		if err := c.Save(); err != nil {
@@ -169,7 +181,8 @@ func (e *studio) saveAll(automatic bool) error {
 			return fmt.Errorf("%s: %w", s.Path(), err)
 		}
 	}
-	if e.unsaved() {
+	draft := e.design.s != nil && e.design.s.Edited() || e.char.ed != nil && e.char.ed.Dirty()
+	if draft || scenesSaved && e.unsaved() {
 		return errors.New("finish the open draft before saving")
 	}
 	e.status = "Saved    /    " + e.path
@@ -263,8 +276,16 @@ func (e *studio) choose(key platform.Key, ctrl bool) {
 }
 
 // checkpoint records the open scenes, the one in front and the selections
-// for -recover. Journals are written per edit before this runs. Play records
-// nothing: its selection and changes belong to the running copy.
+// for -recover. Play records nothing: its selection and changes belong to
+// the running copy.
+//
+// In the window both the journals and the session are written in the
+// background (see startWriters): a crash loses at most the edits of the
+// last journal group commit, about 100 ms, and the selection or scene
+// switch of the session write in flight. While the disk refuses writes
+// the journals keep their records in memory and retry each second; the
+// status line reports it. Save, close, Discard and a restart for an update
+// wait for both.
 func (e *studio) checkpoint() error {
 	if e.play != nil {
 		return nil
@@ -276,10 +297,21 @@ func (e *studio) checkpoint() error {
 	if !dirty {
 		return nil
 	}
-	return e.writeSession()
+	err := e.sessions.request(e.root, e.key(), e.sessionState())
+	e.checkpointed = e.checkpointed || err == nil
+	return err
 }
 
+// writeSession writes the session now, on the caller's goroutine.
 func (e *studio) writeSession() error {
+	if err := e.sessions.write(e.root, e.key(), e.sessionState()); err != nil {
+		return err
+	}
+	e.checkpointed = true
+	return nil
+}
+
+func (e *studio) sessionState() project.Session {
 	if len(e.nodes) > 0 {
 		e.picked[e.scene.Path] = e.current().id
 	}
@@ -290,9 +322,32 @@ func (e *studio) writeSession() error {
 			s.Rooms[r.Path] = project.Room{Selected: id}
 		}
 	}
-	if err := project.WriteSession(e.root, e.key(), s); err != nil {
-		return err
+	return s
+}
+
+// startWriters moves the journal records of the open scenes and the
+// recovery session off the UI thread onto g: an edit then costs no fsync
+// there. Studio calls it in its window, where it owns its task groups.
+func (e *studio) startWriters(g *core.TaskGroup) error {
+	for _, s := range e.open {
+		if err := s.Document.StartJournalWriter(g); err != nil {
+			return fmt.Errorf("%s: %w", s.Path, err)
+		}
 	}
-	e.checkpointed = true
+	e.background, e.saveGroup = true, g
+	return e.sessions.start(g)
+}
+
+// journalFailure is the first background journal write that failed and
+// has not succeeded on retry since.
+func (e *studio) journalFailure() error {
+	if !e.background {
+		return nil // an edit returns its own write's error
+	}
+	for _, s := range e.open {
+		if _, _, err := s.Document.JournalStatus(); err != nil {
+			return fmt.Errorf("%s: %w", s.Path, err)
+		}
+	}
 	return nil
 }

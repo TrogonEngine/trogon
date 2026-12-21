@@ -293,6 +293,18 @@ func (e *studio) Init(a *core.App) error {
 	if err != nil {
 		return err
 	}
+	// Tests call Init themselves, outside the App's plugin Init, and keep
+	// writing on the UI thread.
+	if e.win != nil {
+		g, err := a.NewTaskGroup("studio.writers", nil)
+		if err != nil {
+			return err
+		}
+		if err := e.startWriters(g); err != nil {
+			return err
+		}
+		e.wakeSave = func() { _ = a.Post(e.pollSave) }
+	}
 	if err := e.openScreen(a); err != nil {
 		if errors.Is(err, document.ErrRecovery) {
 			return fmt.Errorf("%w: pass -recover to replay edits", err)
@@ -566,6 +578,7 @@ func (e *studio) present(out image.Point) error {
 
 // Shutdown runs once the GPU is idle, before its device closes.
 func (e *studio) Shutdown(*core.App) error {
+	saveErr := e.endSave()
 	playErr := e.design.stopPlay()
 	e.machineLayer.release()
 	e.mapLayer.close()
@@ -573,7 +586,7 @@ func (e *studio) Shutdown(*core.App) error {
 		e.gpu.close()
 		e.gpu = nil
 	}
-	return errors.Join(playErr, e.char.closeSpeech(), e.game.close())
+	return errors.Join(saveErr, playErr, e.char.closeSpeech(), e.game.close())
 }
 
 var (
@@ -916,6 +929,9 @@ func (e *studio) fail(err error) { e.status = err.Error(); e.failed = e.status }
 func (e *studio) remember() {
 	if err := e.checkpoint(); err != nil {
 		e.status = "Session not recorded    /    " + err.Error()
+	}
+	if err := e.journalFailure(); err != nil {
+		e.status = "Edits not recorded, retrying    /    " + err.Error()
 	}
 }
 

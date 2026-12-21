@@ -90,6 +90,12 @@ type Silhouette struct {
 // Project returns the bounds, role and silhouette of e on the XY plane.
 func Project(st world.Store, e world.Entity) (Box, Role, Silhouette) {
 	g, _ := world.WorldTransform(st, e)
+	return ProjectAt(st, e, g)
+}
+
+// ProjectAt is Project for a caller that already has e's world transform
+// g, such as one read right after Store.Propagate.
+func ProjectAt(st world.Store, e world.Entity, g world.GlobalTransform) (Box, Role, Silhouette) {
 	id := st.ID(e)
 	if c, ok := st.Get(e, physics.CharacterBodyComponentID).(*physics.CharacterBody); ok {
 		return playerBounds(id, g, c), Player, Silhouette{}
