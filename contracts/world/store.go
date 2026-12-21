@@ -178,7 +178,7 @@ func Read[T any, PT Fields[T]](ctx *core.SystemCtx, s Store) View[T, PT] {
 // counts as a change (see [Store.Changes]).
 func Write[T any, PT Fields[T]](ctx *core.SystemCtx, s Store) View[T, PT] {
 	v := view[T, PT](s)
-	s.Touch()
+	touchComponent(s, v.id)
 	if ctx != nil {
 		ctx.CheckWrite(core.AccessKey{Kind: core.AccessComponent, Type: core.T[T]()})
 	}
