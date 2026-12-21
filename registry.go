@@ -90,8 +90,9 @@ type RegistryConfig struct {
 	// FailureTTL is how long a failed load is remembered before a request
 	// tries again (§5.8); zero means 2 s, negative turns it off.
 	FailureTTL time.Duration
-	// DecompressTextures decodes block-compressed textures to RGBA8 at
-	// load, for a device without BC support (decision 0003's fallback).
+	// DecompressTextures decodes block-compressed textures (BC, ETC2, EAC,
+	// ASTC) to RGBA8 at load, for a device without their sampling
+	// (decision 0003's fallback).
 	DecompressTextures bool
 	// MinMipEdge is the smallest top-mip edge that VRAM-budget mip dropping
 	// keeps; zero means 64.

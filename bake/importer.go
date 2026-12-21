@@ -210,5 +210,5 @@ func (RawImporter) Import(_ context.Context, in *ImportContext) error {
 // DefaultImporters returns the importers of this package: textures, WGSL
 // shaders, materials, glTF models, HDR skies, WAV clips and Ogg Vorbis streams.
 func DefaultImporters() []Importer {
-	return []Importer{TextureImporter{}, ShaderImporter{}, MaterialImporter{}, GLTFImporter{}, HDRImporter{}, WAVImporter{}, OggImporter{}}
+	return []Importer{TextureImporter{}, KTX2Importer{}, ShaderImporter{}, MaterialImporter{}, GLTFImporter{}, HDRImporter{}, WAVImporter{}, OggImporter{}}
 }

@@ -8,9 +8,11 @@ import (
 	"image/draw"
 	_ "image/jpeg" // registers the JPEG decoder for image.Decode
 	_ "image/png"  // registers the PNG decoder for image.Decode
+	"strings"
 
 	"github.com/trogonengine/assets/bake/bc"
 	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/core/texcodec"
 )
 
 // TextureSettings are the import settings of a texture, in its .meta
@@ -19,9 +21,15 @@ type TextureSettings struct {
 	// ColorSpace is "srgb" (albedo, emissive; the default) or "linear"
 	// (normal, roughness, metallic, occlusion and other data maps).
 	ColorSpace string `json:"color_space,omitempty"`
-	// Compression is "auto" (the default), "none", "bc1", "bc4", "bc5" or
-	// "bc7". Auto picks BC5 for normal maps and BC7 otherwise (decision
-	// 0003, option A).
+	// Compression is "auto" (the default), "none", one of the desktop
+	// formats "bc1", "bc4", "bc5" and "bc7", or one of the mobile formats
+	// "etc2", "eac-r11", "eac-rg11", "astc4x4", "astc6x6" and "astc8x8".
+	// Auto picks BC5 for normal maps and BC7 otherwise on a desktop target
+	// (decision 0003, option A), and on a mobile one ([MobileTarget]) EAC
+	// RG11 for normal maps and ASTC 4x4 otherwise, or ETC2 on an "-etc2"
+	// target. A format of the other family is baked as its counterpart
+	// (bc1 and etc2, bc4 and eac-r11, bc5 and eac-rg11, bc7 and ASTC), so
+	// one setting serves every target.
 	Compression string `json:"compression,omitempty"`
 	// NormalMap marks a tangent-space normal map: linear, and with auto
 	// compression stored as BC5 with Z reconstructed by the shader.
@@ -31,6 +39,27 @@ type TextureSettings struct {
 	// MaxSize halves the image until both edges fit; zero means the
 	// limits table's maximum.
 	MaxSize uint32 `json:"max_size,omitempty"`
+	// Target is the delivery profile ([ImportContext.Target]). Importers
+	// set it; it is not read from the .meta.
+	Target string `json:"-"`
+}
+
+// MobileTarget reports whether a delivery profile is for mobile GPUs,
+// which sample ETC2, EAC and ASTC instead of BC: "mobile", "android" and
+// "ios", alone or followed by "-" and a variant ("android-etc2").
+func MobileTarget(target string) bool {
+	family, _, _ := strings.Cut(target, "-")
+	switch family {
+	case "mobile", "android", "ios":
+		return true
+	}
+	return false
+}
+
+// etc2Target reports whether a mobile profile prefers ETC2 to ASTC, for
+// OpenGL ES 3.0 devices without ASTC.
+func etc2Target(target string) bool {
+	return MobileTarget(target) && strings.HasSuffix(target, "-etc2")
 }
 
 // TextureImporter imports PNG and JPEG files as [assets.Texture], and the
@@ -43,7 +72,7 @@ type TextureImporter struct{}
 func (TextureImporter) Name() string { return "texture" }
 
 // Version implements [Importer]. Bump it whenever the output changes.
-func (TextureImporter) Version() int { return 1 }
+func (TextureImporter) Version() int { return 2 }
 
 // Extensions implements [Importer].
 func (TextureImporter) Extensions() []string {
@@ -56,6 +85,7 @@ func (TextureImporter) Import(ctx context.Context, in *ImportContext) error {
 	if err := in.DecodeSettings(&s); err != nil {
 		return err
 	}
+	s.Target = in.Target
 	rgba, w, h, err := DecodeImage(in.Source, in.Limits)
 	if err != nil {
 		return err
@@ -130,22 +160,29 @@ func BakeTexture(name string, rgba []byte, w, h int, s TextureSettings, lim asse
 	for uint32(w) > maxSize || uint32(h) > maxSize {
 		rgba, w, h = halve(rgba, w, h, srgb)
 	}
-	format, err := pickFormat(s, srgb)
+	format, err := pickFormat(s, srgb, opaque(rgba))
 	if err != nil {
 		return nil, nil, err
 	}
-	if format.Compressed() && (w%4 != 0 || h%4 != 0) {
+	if b := int(format.BlockSize()); w%b != 0 || h%b != 0 {
 		// WebGPU needs a block-compressed texture's size to be whole
-		// blocks.
-		warn = append(warn, fmt.Sprintf("%dx%d is not a multiple of 4; stored uncompressed", w, h))
-		if srgb {
-			format = assets.TexRGBA8SRGB
-		} else {
-			format = assets.TexRGBA8
+		// blocks. ASTC falls back to its 4x4 blocks where they fit.
+		fallback := assets.TexRGBA8
+		if format.ASTC() && w%4 == 0 && h%4 == 0 {
+			fallback = assets.TexASTC4x4
 		}
+		if srgb {
+			fallback = map[assets.TextureFormat]assets.TextureFormat{assets.TexRGBA8: assets.TexRGBA8SRGB, assets.TexASTC4x4: assets.TexASTC4x4SRGB}[fallback]
+		}
+		stored := "stored uncompressed"
+		if fallback.Compressed() {
+			stored = "stored as " + fallback.String()
+		}
+		warn = append(warn, fmt.Sprintf("%dx%d is not a multiple of %d; %s", w, h, b, stored))
+		format = fallback
 	}
 	t := &assets.Texture{Name: name, Format: format, Width: uint32(w), Height: uint32(h)}
-	if format == assets.TexBC5 && s.NormalMap {
+	if (format == assets.TexBC5 || format == assets.TexEACRG11) && s.NormalMap {
 		t.Flags |= assets.TexNormalXY
 	}
 	levels := 1
@@ -157,8 +194,12 @@ func BakeTexture(name string, rgba []byte, w, h int, s TextureSettings, lim asse
 			rgba, w, h = halve(rgba, w, h, srgb)
 		}
 		var mip []byte
-		if format.Compressed() {
+		if format.BC() {
 			if mip, err = bc.Encode(format, rgba, w, h); err != nil {
+				return nil, nil, err
+			}
+		} else if format.Compressed() {
+			if mip, err = texcodec.Encode(format.GFX(), rgba, w, h); err != nil {
 				return nil, nil, err
 			}
 		} else {
@@ -169,37 +210,64 @@ func BakeTexture(name string, rgba []byte, w, h int, s TextureSettings, lim asse
 	return t, warn, t.Validate(lim)
 }
 
-func pickFormat(s TextureSettings, srgb bool) (assets.TextureFormat, error) {
+// pickFormat returns the format the settings ask for on their target. An
+// opaque image takes ETC2 without alpha.
+func pickFormat(s TextureSettings, srgb, opaque bool) (assets.TextureFormat, error) {
+	pick := func(linear, color assets.TextureFormat) assets.TextureFormat {
+		if srgb {
+			return color
+		}
+		return linear
+	}
+	etc2 := pick(assets.TexETC2RGBA8, assets.TexETC2RGBA8SRGB)
+	if opaque {
+		etc2 = pick(assets.TexETC2RGB8, assets.TexETC2RGB8SRGB)
+	}
+	mobile := MobileTarget(s.Target)
+	// Each setting names a desktop and a mobile format.
+	var desktop, phone assets.TextureFormat
 	switch s.Compression {
 	case "", "auto":
 		switch {
 		case s.NormalMap:
-			return assets.TexBC5, nil
-		case srgb:
-			return assets.TexBC7SRGB, nil
+			desktop, phone = assets.TexBC5, assets.TexEACRG11
+		case etc2Target(s.Target):
+			desktop, phone = pick(assets.TexBC7, assets.TexBC7SRGB), etc2
+		default:
+			desktop, phone = pick(assets.TexBC7, assets.TexBC7SRGB), pick(assets.TexASTC4x4, assets.TexASTC4x4SRGB)
 		}
-		return assets.TexBC7, nil
 	case "none":
-		if srgb {
-			return assets.TexRGBA8SRGB, nil
-		}
-		return assets.TexRGBA8, nil
-	case "bc1":
-		if srgb {
-			return assets.TexBC1SRGB, nil
-		}
-		return assets.TexBC1, nil
-	case "bc4":
-		return assets.TexBC4, nil
-	case "bc5":
-		return assets.TexBC5, nil
-	case "bc7":
-		if srgb {
-			return assets.TexBC7SRGB, nil
-		}
-		return assets.TexBC7, nil
+		desktop = pick(assets.TexRGBA8, assets.TexRGBA8SRGB)
+		phone = desktop
+	case "bc1", "etc2":
+		desktop, phone = pick(assets.TexBC1, assets.TexBC1SRGB), etc2
+	case "bc4", "eac-r11":
+		desktop, phone = assets.TexBC4, assets.TexEACR11
+	case "bc5", "eac-rg11":
+		desktop, phone = assets.TexBC5, assets.TexEACRG11
+	case "bc7", "astc4x4":
+		desktop, phone = pick(assets.TexBC7, assets.TexBC7SRGB), pick(assets.TexASTC4x4, assets.TexASTC4x4SRGB)
+	case "astc6x6":
+		desktop, phone = pick(assets.TexBC7, assets.TexBC7SRGB), pick(assets.TexASTC6x6, assets.TexASTC6x6SRGB)
+	case "astc8x8":
+		desktop, phone = pick(assets.TexBC7, assets.TexBC7SRGB), pick(assets.TexASTC8x8, assets.TexASTC8x8SRGB)
+	default:
+		return 0, fmt.Errorf("%w: compression %q", assets.ErrUnsupported, s.Compression)
 	}
-	return 0, fmt.Errorf("%w: compression %q", assets.ErrUnsupported, s.Compression)
+	if mobile {
+		return phone, nil
+	}
+	return desktop, nil
+}
+
+// opaque reports whether every texel of an RGBA8 image has alpha 255.
+func opaque(rgba []byte) bool {
+	for i := 3; i < len(rgba); i += 4 {
+		if rgba[i] != 255 {
+			return false
+		}
+	}
+	return true
 }
 
 // halve returns the next mip level: each texel is the average of the 2x2
