@@ -1,12 +1,12 @@
 # Changelog
 
-## v0.1.0-alpha.9 - 2026-12-21
+## v0.1.0 - 2026-12-21
 
 ### Dependencies
 
 - deps: align agent tools with the stable engine modules ([#29](https://github.com/TrogonEngine/agents/pull/29))
 
-[Full comparison](https://github.com/TrogonEngine/agents/compare/v0.1.0-alpha.8...v0.1.0-alpha.9)
+[Full comparison](https://github.com/TrogonEngine/agents/compare/v0.1.0-alpha.8...v0.1.0)
 
 ## v0.1.0-alpha.8 - 2026-12-19
 
