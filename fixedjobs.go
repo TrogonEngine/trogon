@@ -14,6 +14,7 @@ import (
 type FixedJobs[T any] struct {
 	group   *TaskGroup
 	pending []*fixedJob[T]
+	due     []*fixedJob[T] // Join's scratch, kept between calls
 	epoch   func() uint64
 	alive   func(uuid.UUID) bool
 	OnStall func(name string, tick uint64, elapsed time.Duration)
@@ -26,6 +27,7 @@ type fixedJob[T any] struct {
 	ready       chan struct{}
 	result      T
 	err         error
+	returned    bool // work returned; a worker that panicked did not
 }
 
 func NewFixedJobs[T any](group *TaskGroup, epoch func() uint64, alive func(uuid.UUID) bool) *FixedJobs[T] {
@@ -36,10 +38,11 @@ func (q *FixedJobs[T]) Async(name string, owner uuid.UUID, tick, k uint64, work 
 	if k == 0 || tick+k < tick || name == "" || work == nil || !q.alive(owner) {
 		return fmt.Errorf("invalid job %q at tick %d", name, tick)
 	}
-	j := &fixedJob[T]{name: name, owner: owner, join: tick + k, epoch: q.epoch(), ready: make(chan struct{}), err: fmt.Errorf("worker %q did not return", name)}
+	j := &fixedJob[T]{name: name, owner: owner, join: tick + k, epoch: q.epoch(), ready: make(chan struct{})}
 	if err := q.group.Go(name, func(ctx context.Context) error {
 		defer close(j.ready)
 		j.result, j.err = work(ctx)
+		j.returned = true
 		return nil
 	}); err != nil {
 		return err
@@ -59,8 +62,11 @@ func (q *FixedJobs[T]) Join(tick uint64, deliver func(uuid.UUID, T, error)) erro
 			return fmt.Errorf("missed join tick %d for %s", j.join, j.name)
 		}
 	}
-	// Compact before callbacks so they see only outstanding work.
-	var due []*fixedJob[T]
+	// Compact before callbacks so they see only outstanding work. The
+	// scratch list is taken for the callbacks: one that joins again gets
+	// a fresh one.
+	due := q.due[:0]
+	q.due = nil
 	keep := q.pending[:0]
 	for _, j := range q.pending {
 		if j.epoch != epoch || !q.alive(j.owner) {
@@ -87,9 +93,20 @@ func (q *FixedJobs[T]) Join(tick uint64, deliver func(uuid.UUID, T, error)) erro
 				q.OnStall(j.name, tick, time.Since(start))
 			}
 		}
-		deliver(j.owner, j.result, j.err)
+		deliver(j.owner, j.result, j.outcome())
 	}
+	clear(due)
+	q.due = due[:0]
 	return nil
+}
+
+// outcome returns the job's error, or the one for a worker that did not
+// return (it panicked), made only then.
+func (j *fixedJob[T]) outcome() error {
+	if !j.returned {
+		return fmt.Errorf("worker %q did not return", j.name)
+	}
+	return j.err
 }
 
 // Capture waits for completion without delivering early. The restore

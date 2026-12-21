@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/binary"
 	"fmt"
 	"math"
 	"uuid"
@@ -173,13 +174,7 @@ func TextValue(t Text) Value { return Value{kind: KindText, a: uint64(t)} }
 
 // UUIDValue returns a KindUUID value.
 func UUIDValue(id uuid.UUID) Value {
-	var v Value
-	v.kind = KindUUID
-	for i := range 8 {
-		v.a |= uint64(id[i]) << (8 * i)
-		v.b |= uint64(id[8+i]) << (8 * i)
-	}
-	return v
+	return Value{kind: KindUUID, a: binary.LittleEndian.Uint64(id[:8]), b: binary.LittleEndian.Uint64(id[8:])}
 }
 
 func packFloats(k ValueKind, x, y, z, w float32) Value {
@@ -245,10 +240,8 @@ func (v Value) Quat() [4]float32 {
 func (v Value) UUID() uuid.UUID {
 	v.must(KindUUID)
 	var id uuid.UUID
-	for i := range 8 {
-		id[i] = byte(v.a >> (8 * i))
-		id[8+i] = byte(v.b >> (8 * i))
-	}
+	binary.LittleEndian.PutUint64(id[:8], v.a)
+	binary.LittleEndian.PutUint64(id[8:], v.b)
 	return id
 }
 

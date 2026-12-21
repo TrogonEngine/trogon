@@ -149,6 +149,8 @@ type World struct {
 	resources       map[any]any
 	manifest        map[any]resourceCapture
 	resourceVersion uint64
+	captures        []resourceCapture // the manifest in order, at capturesVersion
+	capturesVersion uint64
 	bus             CommandBus
 	epoch           atomic.Uint64 // see Epoch
 
