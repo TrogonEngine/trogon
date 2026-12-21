@@ -12,12 +12,12 @@ require (
 	github.com/trogonengine/characters v0.1.0-alpha.5.0.20261220150911-c325df4dd658
 	github.com/trogonengine/core v0.1.0-alpha.5.0.20261221004258-fb33d063dbc2
 	github.com/trogonengine/diagnostics v0.1.0-alpha.3
-	github.com/trogonengine/editor v0.1.0-alpha.9.0.20261221005411-0d73e9b01f6b
+	github.com/trogonengine/editor v0.1.0-alpha.9.0.20261221005527-2edf6803ef05
 	github.com/trogonengine/effects v0.1.0-alpha.5
 	github.com/trogonengine/mixer v0.1.0-alpha.5
 	github.com/trogonengine/mods v0.0.0-20261218224957-0befcd5b5d29
 	github.com/trogonengine/navigation v0.1.0-alpha.3.0.20261218140422-0bdbe2a664c3
-	github.com/trogonengine/physics v0.1.0-alpha.5.0.20261218140426-45c489469366
+	github.com/trogonengine/physics v0.1.0-alpha.6
 	github.com/trogonengine/playtest v0.1.0-alpha.4.0.20261218140422-70bf7a554013
 	github.com/trogonengine/procedural v0.1.0-alpha.4.0.20261218140422-664056d8e5e9
 	github.com/trogonengine/render v0.1.0-alpha.10.0.20261221005330-3d2103c06fdb
