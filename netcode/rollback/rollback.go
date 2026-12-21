@@ -42,6 +42,8 @@ const (
 	DefaultMaxAhead = 30 // of a guest: good for a round trip of 300 ms
 	DefaultPatience = 8  // MaxAhead of the host
 	DefaultEvery    = 4
+	// DefaultHashEvery hashes the state once a second at 60 ticks a second.
+	DefaultHashEvery = 60
 
 	maxAhead   = 120
 	maxPlayers = 256
@@ -81,6 +83,12 @@ type Config struct {
 	// Every is the number of ticks between checkpoints. More cost fewer
 	// copies, and more ticks to simulate again. 0 is DefaultEvery.
 	Every uint64
+	// HashEvery is the number of ticks between state hashes, a multiple of
+	// Every; another is rounded down to one. A hash reads the whole state,
+	// and is taken whether the tick is confirmed or predicted, so fewer
+	// cost less but find a difference between players later. 0 is
+	// DefaultHashEvery.
+	HashEvery uint64
 	// Predict guesses a command from the last one known, nil at the start. It
 	// must not change or keep last. Nil repeats it.
 	Predict func(player int, last []byte) []byte
@@ -97,6 +105,7 @@ type Session struct {
 	told      uint64    // NextTick has returned the ticks up to this one
 	ring      [][]entry // by player, then by tick modulo the length
 	saved     []checkpoint
+	spare     []*core.ResourceCheckpoint // of dropped checkpoints, to take again
 	snapshots snapshots
 	wrong     uint64 // the first tick simulated with a wrong command, or 0
 
@@ -118,7 +127,7 @@ type entry struct {
 }
 
 type checkpoint struct {
-	tick, hash uint64
+	tick, hash uint64 // hash only at HashEvery and snapshot ticks
 	world      *core.ResourceCheckpoint
 	events     func()
 	portable   []byte
@@ -149,6 +158,10 @@ func New(cfg Config) (*Session, error) {
 	if cfg.Every == 0 {
 		cfg.Every = DefaultEvery
 	}
+	if cfg.HashEvery == 0 {
+		cfg.HashEvery = DefaultHashEvery
+	}
+	cfg.HashEvery = max(cfg.Every, cfg.HashEvery-cfg.HashEvery%cfg.Every)
 	switch {
 	case cfg.App == nil || cfg.World == nil || cfg.World.Mode() != core.WorldPlay || cfg.World.StepOnly():
 		return nil, errors.New("rollback: a session needs a play world that ticks with its App")
@@ -370,8 +383,7 @@ func (s *Session) Settle(ticks core.Ticks) error {
 		i--
 	}
 	c := s.saved[i]
-	clear(s.saved[i+1:])
-	s.saved = s.saved[:i+1]
+	s.drop(i+1, len(s.saved))
 	if err := s.cfg.World.RestoreResources(c.world); err != nil {
 		return s.fail(err)
 	}
@@ -392,7 +404,7 @@ func (s *Session) Settle(ticks core.Ticks) error {
 }
 
 // NextHash returns the next state hash of a confirmed tick, until ok is
-// false. There is one for every tick that is a multiple of [Config].Every.
+// false. There is one for every tick that is a multiple of [Config].HashEvery.
 func (s *Session) NextHash() (h Hash, ok bool) {
 	if len(s.hashes) == 0 {
 		return Hash{}, false
@@ -457,14 +469,24 @@ func (s *Session) run(ticks core.Ticks, to uint64) error {
 	return nil
 }
 
-// save takes a checkpoint of the present tick.
+// save takes a checkpoint of the present tick, into the storage of one that
+// was dropped if there is one.
 func (s *Session) save() error {
-	c, err := s.cfg.World.CheckpointResources()
+	var into *core.ResourceCheckpoint
+	if n := len(s.spare); n > 0 {
+		into, s.spare = s.spare[n-1], s.spare[:n-1]
+	}
+	c, err := s.cfg.World.CheckpointResourcesInto(into)
 	if err != nil {
 		return fmt.Errorf("rollback: %w", err)
 	}
-	cp := checkpoint{tick: s.clock.Tick(), hash: s.cfg.World.StateHash(), world: c, events: s.cfg.App.Events().Checkpoint()}
-	if snap := &s.snapshots; snap.write != nil && cp.tick%snap.every == 0 {
+	cp := checkpoint{tick: s.clock.Tick(), world: c, events: s.cfg.App.Events().Checkpoint()}
+	snap := &s.snapshots
+	portable := snap.write != nil && cp.tick%snap.every == 0
+	if portable || cp.tick%s.cfg.HashEvery == 0 {
+		cp.hash = s.cfg.World.StateHash()
+	}
+	if portable {
 		data, err := snap.write()
 		if err != nil {
 			return fmt.Errorf("rollback: snapshot at tick %d: %w", cp.tick, err)
@@ -473,6 +495,14 @@ func (s *Session) save() error {
 	}
 	s.saved = append(s.saved, cp)
 	return nil
+}
+
+// drop removes the checkpoints saved[i:j] and keeps their storage.
+func (s *Session) drop(i, j int) {
+	for _, c := range s.saved[i:j] {
+		s.spare = append(s.spare, c.world)
+	}
+	s.saved = slices.Delete(s.saved, i, j)
 }
 
 // settled publishes the hashes of what is confirmed now, and drops the
@@ -489,12 +519,12 @@ func (s *Session) settled() {
 				snap.hash, snap.data = Hash{c.tick, c.hash}, c.portable
 			}
 			s.hashed = c.tick
-			s.hashes = append(s.hashes, Hash{c.tick, c.hash})
+			if c.tick%s.cfg.HashEvery == 0 {
+				s.hashes = append(s.hashes, Hash{c.tick, c.hash})
+			}
 		}
 	}
-	if last > 0 {
-		s.saved = slices.Delete(s.saved, 0, last)
-	}
+	s.drop(0, last)
 }
 
 func (s *Session) fail(err error) error {

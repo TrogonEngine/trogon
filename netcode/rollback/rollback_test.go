@@ -124,6 +124,9 @@ func TestSameForEveryone(t *testing.T) {
 	for seed := range uint64(60) {
 		rng := rand.New(rand.NewPCG(seed, 1))
 		players, delay, every := 1+rng.IntN(4), uint64(rng.IntN(4)), uint64(1+rng.IntN(9))
+		// Hashes come at multiples of Every; HashEvery is rounded down.
+		hashEvery := every * uint64(1+rng.IntN(4))
+		roundsTo := hashEvery + uint64(rng.IntN(int(every)))
 		const ticks = 300
 		type packet struct {
 			at       int
@@ -142,7 +145,7 @@ func TestSameForEveryone(t *testing.T) {
 		last := make([][]byte, players)
 		var log []packet
 		for i := range sessions {
-			sessions[i], toys[i] = join(t, rollback.Config{Players: players, Local: i, Delay: delay, MaxAhead: uint64(1 + rng.IntN(40)), Every: every})
+			sessions[i], toys[i] = join(t, rollback.Config{Players: players, Local: i, Delay: delay, MaxAhead: uint64(1 + rng.IntN(40)), Every: every, HashEvery: roundsTo})
 			hashes[i] = map[uint64]uint64{}
 		}
 		for frame, done := 0, 0; done < players; frame++ {
@@ -201,7 +204,7 @@ func TestSameForEveryone(t *testing.T) {
 			}
 		}
 
-		late, p := join(t, rollback.Config{Players: players, Local: players - 1, Delay: delay, Every: every})
+		late, p := join(t, rollback.Config{Players: players, Local: players - 1, Delay: delay, Every: every, HashEvery: roundsTo})
 		if players > 1 {
 			want := map[uint64]uint64{}
 			for late.Tick() < ticks {
@@ -229,7 +232,7 @@ func TestSameForEveryone(t *testing.T) {
 				if *toys[i].state != *p.state {
 					t.Errorf("seed %d: player %d ends with %+v, want %+v (%+v)", seed, i, *toys[i].state, *p.state, s.Stats())
 				}
-				if len(hashes[i]) != ticks/int(every) || !maps.Equal(hashes[i], want) {
+				if len(hashes[i]) != ticks/int(hashEvery) || !maps.Equal(hashes[i], want) {
 					t.Fatalf("seed %d: the %d hashes of player %d are not the %d wanted", seed, len(hashes[i]), i, len(want))
 				}
 			}

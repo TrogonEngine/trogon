@@ -58,8 +58,9 @@ type Config struct {
 	Local int
 	// Host is the address of the host, for a guest.
 	Host netip.AddrPort
-	// CatchUp is how many ticks a guest that is behind simulates for each one
-	// that is due. 0 is 60.
+	// CatchUp is the most ticks a guest that is behind simulates in one
+	// frame of [Game.Driver], however many ticks are due, or in one call of
+	// [Game.Tick]. 0 is 60.
 	CatchUp int
 
 	// HistoryTicks bounds the host's command ring. Zero uses DefaultHistoryTicks.
@@ -201,14 +202,17 @@ func (g *Game) Behind() uint64 {
 }
 
 // Driver returns what runs the ticks of an App, see [core.App.SetTickDriver]:
-// one Tick for each that is due. now is the time, and command what the local
-// player does at the moment.
+// one Tick for each that is due, which share one [Config].CatchUp. now is the
+// time, and command what the local player does at the moment.
 func (g *Game) Driver(now func() time.Duration, command func() []byte) core.TickDriver {
 	return func(due int, ticks core.Ticks) error {
+		budget := g.cfg.CatchUp
 		for range due {
-			if err := g.Tick(ticks, now(), command()); err != nil {
+			followed, err := g.tick(ticks, now(), command(), budget)
+			if err != nil {
 				return err
 			}
+			budget -= followed
 		}
 		return nil
 	}
@@ -219,18 +223,24 @@ func (g *Game) Driver(now func() time.Duration, command func() []byte) core.Tick
 // counts as in [netcode.Endpoint.Poll]. Errors of a connection are no errors
 // of the game: a guest dials again.
 func (g *Game) Tick(ticks core.Ticks, now time.Duration, command []byte) error {
+	_, err := g.tick(ticks, now, command, g.cfg.CatchUp)
+	return err
+}
+
+// tick is Tick with a guest catching up at most catchUp ticks. It returns
+// how many it caught up.
+func (g *Game) tick(ticks core.Ticks, now time.Duration, command []byte, catchUp int) (followed int, err error) {
 	if len(command) > MaxCommand(g.players) {
-		return fmt.Errorf("online: a command of %d bytes, the most is %d", len(command), MaxCommand(g.players))
+		return 0, fmt.Errorf("online: a command of %d bytes, the most is %d", len(command), MaxCommand(g.players))
 	}
 	g.cfg.Endpoint.Poll(now)
 	defer g.cfg.Endpoint.Flush(now)
-	var err error
 	if g.host() {
 		err = g.lead(ticks, command)
 	} else {
-		err = g.follow(ticks, now, command)
+		followed, err = g.follow(ticks, now, command, catchUp)
 	}
-	return errors.Join(err, g.compare())
+	return followed, errors.Join(err, g.compare())
 }
 
 // lead is the tick of the host.
@@ -341,8 +351,8 @@ func (g *Game) send(q *guest) {
 	}
 }
 
-// follow is the tick of a guest.
-func (g *Game) follow(ticks core.Ticks, now time.Duration, command []byte) error {
+// follow is the tick of a guest. It returns how many ticks it caught up.
+func (g *Game) follow(ticks core.Ticks, now time.Duration, command []byte, catchUp int) (int, error) {
 	s := g.cfg.Session
 	for e, ok := g.cfg.Endpoint.NextEvent(); ok; e, ok = g.cfg.Endpoint.NextEvent() {
 		if e.Peer != g.peer {
@@ -365,20 +375,22 @@ func (g *Game) follow(ticks core.Ticks, now time.Duration, command []byte) error
 		if g.peer != nil {
 			g.peer.Close()
 		}
-		return err
+		return 0, err
 	}
 	// The initial handshake must succeed before speculative commands can
 	// affect the world. A guest that already joined may predict offline.
 	if !g.welcomed && g.id == [idSize]byte{} {
-		return nil
+		return 0, nil
 	}
-	if s.Known() > s.Tick() {
-		if done, err := s.Follow(ticks, g.cfg.CatchUp); !done || err != nil {
-			return err
+	followed := 0
+	if from := s.Tick(); s.Known() > from {
+		done, err := s.Follow(ticks, catchUp)
+		if followed = int(s.Tick() - from); !done || err != nil {
+			return followed, err
 		}
 	}
 	if g.Behind() > 0 {
-		return nil // more is on its way
+		return followed, nil // more is on its way
 	}
 	steps := 1
 	switch {
@@ -394,13 +406,13 @@ func (g *Game) follow(ticks core.Ticks, now time.Duration, command []byte) error
 	for range steps {
 		tick, ok, err := s.Step(ticks, command)
 		if err != nil {
-			return err
+			return followed, err
 		}
 		if ok && g.welcomed {
 			g.tell(tick, command)
 		}
 	}
-	return nil
+	return followed, nil
 }
 
 // tell sends a command. Ticks that were not played here have none.

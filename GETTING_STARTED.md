@@ -73,7 +73,7 @@ Move with W, A, S and D. Turn with the arrow keys or drag the mouse. For a secon
 
 When late input corrects another player's position, the game displays the correction over 100 ms. Joins and jumps over 3 m take effect immediately. The simulation, camera and local controls use the current position throughout.
 
-For a replay check, add `-headless -ticks 3600` to both commands. The players walk automatically and print the state hash at tick 3600. The hashes should match. Use a multiple of four for `-ticks`.
+For a replay check, add `-headless -ticks 3600` to both commands. The players walk automatically and print the state hash at tick 3600. The hashes should match. Use a multiple of 60 for `-ticks`.
 
 To add multiplayer to your game, see [the public netcode packages](docs/multiplayer.md). Run `go run ./examples/multiplayer` to watch two headless players reconnect after a simulated outage and compare confirmed state.
 

@@ -24,7 +24,7 @@ TROGON_QEMU_AARCH64=qemu-aarch64-static CGO_ENABLED=0 \
   go test -count=1 -v -run '^TestUDPProcesses$' ./examples/multiplayer
 ```
 
-Each sender adds 50 ms of delay and 5% loss. A second after joining, the host blocks traffic both ways for 2.5 seconds. The test requires both processes to observe a timeout and reconnect, the guest to resume moving on the host, and all 120 confirmed hashes from tick 4 through 480 to match. Real packet arrival times affect which commands reach the host before their deadlines. Compare the two players in each session. The final hash can change between runs.
+Each sender adds 50 ms of delay and 5% loss. A second after joining, the host blocks traffic both ways for 2.5 seconds. The test requires both processes to observe a timeout and reconnect, the guest to resume moving on the host, and all 8 confirmed hashes from tick 60 through 480 to match. Real packet arrival times affect which commands reach the host before their deadlines. Compare the two players in each session. The final hash can change between runs.
 
 This check ran on Linux amd64 with QEMU 10.2.2 emulating arm64. Physical arm64 hardware and routing between machines require separate checks. Use `-count=1` to bypass Go's test cache. Short mode skips the live session. If loopback UDP is forbidden, the native test reports a skip and an explicit QEMU run fails.
 
@@ -60,7 +60,7 @@ cp examples/multiplayer/*.go "$tmp"
 3. Call `rollback.New` with the app, its world, player count and local index. Give each player a unique key pair. All peers use the same ordered public keys with the host at index zero. Preserve private keys across reconnects and keep them secret.
 4. Create one `netcode.Endpoint` per player with a shared protocol name. Have the host authorize only known guests. For real sockets use `netcode.ListenUDP` in place of the simulated port. Supply the reachable host address to each guest. The [walk](../GETTING_STARTED.md#walk-together) demonstrates invitations and real UDP.
 5. Pass the session, endpoint and roster to `online.New`. Install `Game.Driver` with `App.SetTickDriver`. Supply monotonic elapsed time and a function that samples local input. The driver polls and flushes the endpoint. Keep driving ticks during a disconnection so the guest can retry.
-6. Compare confirmed hashes from `OnHash`. Use `errors.As` with `*online.DivergedError` to identify the first mismatched hash checked. If `errors.Is(err, online.ErrOtherGame)`, the host started a different game. Create a fresh world and session. Close the endpoint and the UDP socket when finished.
+6. Compare confirmed hashes from `OnHash`. A session hashes every `rollback.Config.HashEvery` ticks, 60 by default, so a difference shows up to that many ticks late. Use `errors.As` with `*online.DivergedError` to identify the first mismatched hash checked. If `errors.Is(err, online.ErrOtherGame)`, the host started a different game. Create a fresh world and session. Close the endpoint and the UDP socket when finished.
 
 There is no relay, address discovery or NAT traversal. For transport limits and the security model see [the package documentation](../netcode/doc.go).
 

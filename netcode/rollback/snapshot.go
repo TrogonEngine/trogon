@@ -72,7 +72,7 @@ func (s *Session) RestoreSnapshot(ticks core.Ticks, h Hash, commands [][]byte, l
 		}
 		return err
 	}
-	s.saved = slices.Delete(s.saved, 0, len(s.saved)-1)
+	s.drop(0, len(s.saved)-1)
 	for p, cmd := range commands {
 		clear(s.ring[p])
 		*s.at(p, h.Tick) = entry{tick: h.Tick, has: true, cmd: slices.Clone(cmd), used: slices.Clone(cmd)}

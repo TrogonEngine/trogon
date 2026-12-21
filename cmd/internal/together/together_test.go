@@ -178,7 +178,7 @@ func TestTogether(t *testing.T) {
 				t.Errorf("the players walked %.0f m", p.walked)
 			}
 
-			end := min(host.s.Confirmed(), guest.s.Confirmed()) / rollback.DefaultEvery * rollback.DefaultEvery
+			end := min(host.s.Confirmed(), guest.s.Confirmed()) / rollback.DefaultHashEvery * rollback.DefaultHashEvery
 			if h := host.hashes[end]; h == 0 || h != guest.hashes[end] {
 				t.Errorf("tick %d: hash %016x at the host, %016x at the guest", end, h, guest.hashes[end])
 			}
@@ -188,7 +188,8 @@ func TestTogether(t *testing.T) {
 }
 
 // What it costs to take back a prediction: put back a checkpoint and simulate
-// so many ticks again, with new checkpoints on the way.
+// so many ticks again, with new checkpoints on the way, taken into the old
+// ones, and state hashes as often as a session takes them.
 func BenchmarkRollback(b *testing.B) {
 	for _, n := range []int{1, 8, 33} {
 		b.Run(fmt.Sprint(n, " ticks"), func(b *testing.B) {
@@ -202,6 +203,7 @@ func BenchmarkRollback(b *testing.B) {
 					return err
 				}
 				at := m.app.Clock().Tick()
+				spare := make([]*core.ResourceCheckpoint, n/rollback.DefaultEvery+1)
 				for b.Loop() {
 					if err := w.RestoreResources(saved); err != nil {
 						return err
@@ -212,10 +214,13 @@ func BenchmarkRollback(b *testing.B) {
 							return err
 						}
 						if i%rollback.DefaultEvery == 0 {
-							if _, err := w.CheckpointResources(); err != nil {
+							k := i / rollback.DefaultEvery
+							if spare[k], err = w.CheckpointResourcesInto(spare[k]); err != nil {
 								return err
 							}
-							w.StateHash()
+							if m.app.Clock().Tick()%rollback.DefaultHashEvery == 0 {
+								w.StateHash()
+							}
 						}
 					}
 				}
