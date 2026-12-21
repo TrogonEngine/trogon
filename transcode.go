@@ -3,7 +3,7 @@ package assets
 import (
 	"github.com/trogonengine/assets/bake/bc"
 	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/texcodec"
+	"github.com/trogonengine/core/contracts/texcodec"
 )
 
 // decompressTexture expands a block-compressed texture (BC, ETC2, EAC or

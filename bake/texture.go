@@ -12,7 +12,7 @@ import (
 
 	"github.com/trogonengine/assets/bake/bc"
 	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/texcodec"
+	"github.com/trogonengine/core/contracts/texcodec"
 )
 
 // TextureSettings are the import settings of a texture, in its .meta

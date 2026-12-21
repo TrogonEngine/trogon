@@ -5,9 +5,9 @@ import (
 	"fmt"
 
 	"github.com/trogonengine/assets/bake/bc"
-	"github.com/trogonengine/assets/ktx2"
+	"github.com/trogonengine/assets/bake/ktx2"
 	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/texcodec"
+	"github.com/trogonengine/core/contracts/texcodec"
 )
 
 // KTX2Importer imports KTX 2.0 files (package ktx2) as [assets.Texture].

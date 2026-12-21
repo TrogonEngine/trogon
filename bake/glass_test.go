@@ -10,7 +10,7 @@ import (
 
 func TestGlassMaterialRoundTrip(t *testing.T) {
 	var f MaterialFile
-	if err := json.Unmarshal([]byte(`{"schema_version":1,"alpha_mode":"blend","glass_ior":1.52,"clearcoat":0.4,"scatter":[0.9,0.3,0.1],"double_sided":true}`), &f); err != nil {
+	if err := json.Unmarshal([]byte(`{"schema_version":1,"alpha_mode":"blend","glass_ior":1.52,"thickness":0.2,"absorption":[9,0,1],"wetness":0.5,"anisotropy":-0.4,"sheen":0.3,"subsurface":[0.001,0,0],"clearcoat":0.4,"scatter":[0.9,0.3,0.1],"double_sided":true}`), &f); err != nil {
 		t.Fatal(err)
 	}
 	m, err := f.Material()
@@ -26,6 +26,14 @@ func TestGlassMaterialRoundTrip(t *testing.T) {
 	if d.Alpha != gfx.AlphaBlend || d.Params.Clearcoat != .4 || d.Params.GlassIOR != 1.52 || d.Params.Scatter != [3]float32{.9, .3, .1} || !d.DoubleSided {
 		t.Fatalf("glass settings lost: %+v", d)
 	}
+	if p := d.Params; p.Thickness != .2 || p.Absorption != [3]float32{9, 0, 1} || p.Wetness != .5 || p.Anisotropy != -.4 || p.Sheen != .3 || p.Subsurface[0] != .001 {
+		t.Fatal("optical parameters", p)
+	}
+	*f.Thickness = -1
+	if _, err := f.Material(); err == nil {
+		t.Fatal("negative thickness accepted")
+	}
+	*f.Thickness = .2
 	f.AlphaMode = "opaque"
 	if _, err := f.Material(); err == nil {
 		t.Fatal("glass without blend mode accepted")

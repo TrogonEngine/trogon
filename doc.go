@@ -4,7 +4,7 @@
 // [assets.Registry] and [assets.VRAM] resources. The formats are in
 // github.com/trogonengine/core/contracts/assets. The importers, .meta
 // files and bake cache live in github.com/trogonengine/assets/bake. Its
-// bc subpackage and core/texcodec let release builds decompress textures
+// bc subpackage and core/contracts/texcodec let release builds decompress textures
 // on devices that lack BC, ETC2 or ASTC sampling. The importers stay out
 // of the binary.
 //
