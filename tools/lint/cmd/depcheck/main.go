@@ -245,7 +245,7 @@ func verdict(changes []change) string {
 			switch c.Path {
 			case sdkPath, "github.com/trogonengine/core", "github.com/trogonengine/physics", "github.com/trogonengine/navigation", "github.com/trogonengine/animation", "github.com/trogonengine/assets", renderPath, "github.com/trogonengine/playtest", "github.com/trogonengine/editor", "github.com/trogonengine/agents",
 				"github.com/trogonengine/mixer", "github.com/trogonengine/diagnostics", "github.com/trogonengine/effects", "github.com/trogonengine/text",
-				"github.com/trogonengine/procedural", "github.com/trogonengine/worlds", "github.com/trogonengine/characters":
+				"github.com/trogonengine/procedural", "github.com/trogonengine/worlds", "github.com/trogonengine/characters", "github.com/trogonengine/mods":
 				if sdk {
 					continue
 				}

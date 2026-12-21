@@ -113,13 +113,13 @@ func TestAgainstThisRepository(t *testing.T) {
 
 func TestSDKModulesMoveTogether(t *testing.T) {
 	revisions := []change{{Path: "github.com/trogonengine/trogon"}, {Path: "github.com/trogonengine/core"}, {Path: "github.com/trogonengine/assets"}}
-	for _, name := range []string{"github.com/trogonengine/mixer", "github.com/trogonengine/diagnostics", "github.com/trogonengine/effects", "github.com/trogonengine/text", "github.com/trogonengine/procedural", "github.com/trogonengine/worlds", "github.com/trogonengine/characters"} {
+	for _, name := range []string{"github.com/trogonengine/mixer", "github.com/trogonengine/diagnostics", "github.com/trogonengine/effects", "github.com/trogonengine/text", "github.com/trogonengine/procedural", "github.com/trogonengine/worlds", "github.com/trogonengine/characters", "github.com/trogonengine/mods"} {
 		revisions = append(revisions, change{Path: name})
 	}
 	if msg := verdict(revisions); msg != "" {
 		t.Fatal(msg)
 	}
-	for _, path := range []string{"github.com/trogonengine/audio3d", "github.com/trogonengine/corex", "github.com/trogonengine/ui", "github.com/gogpu/gogpu", "go"} {
+	for _, path := range []string{"github.com/trogonengine/audio3d", "github.com/trogonengine/corex", "github.com/trogonengine/mods-extra", "github.com/trogonengine/ui", "github.com/gogpu/gogpu", "go"} {
 		if verdict(append(revisions, change{Path: path})) == "" {
 			t.Errorf("unrelated dependency grouped into SDK: %s", path)
 		}

@@ -189,6 +189,9 @@ func TestArchitectureRulesCatchViolations(t *testing.T) {
 		{"GPU feature policy imports a driver", archPackage{Path: m("internal/gpupolicy"), Imports: []string{"github.com/gogpu/wgpu"}}, "GPU feature policy may import only"},
 		{"editor UI measures shaped text", archPackage{Path: m("plugins/ui"), Imports: []string{m("plugins/text/shape")}}, ""},
 		{"editor UI imports text plugin", archPackage{Path: m("plugins/ui"), Imports: []string{m("plugins/text")}}, "plugins never import other plugins"},
+		{"collider conversion uses navigation solids", archPackage{Path: m("plugins/nav/colliders"), Imports: []string{m("plugins/nav")}}, ""},
+		{"collider conversion cannot import siblings", archPackage{Path: m("plugins/nav/colliders"), Imports: []string{m("plugins/nav/paths")}}, "plugins never import other plugins"},
+		{"collider conversion cannot import physics plugin", archPackage{Path: m("plugins/nav/colliders"), Imports: []string{m("plugins/physics")}}, "plugins never import other plugins"},
 		{"retarget uses animation types", archPackage{Path: m("plugins/anim/retarget"), Imports: []string{m("plugins/anim")}}, ""},
 		{"retarget imports sibling", archPackage{Path: m("plugins/anim/retarget"), Imports: []string{m("plugins/anim/ik")}}, "plugins never import other plugins"},
 		{"scene uploads use the renderer", archPackage{Path: m("plugins/scenerender"), Imports: []string{m("plugins/render"), m("plugins/render/geometrypages"), m("plugins/render/virtualtexture")}}, ""},
@@ -355,8 +358,10 @@ func checkArchitecture(pkgs []archPackage) []string {
 				// which counts as its own subtree.
 				// Studio measures shaped text. The retarget helper works on
 				// skeletons and clips defined in its parent package.
+				// The collider adapter returns nav.Solid from its parent.
 				if rel == "plugins/ui" && imp == modulePath+"/plugins/text/shape" ||
-					rel == "plugins/anim/retarget" && imp == modulePath+"/plugins/anim" {
+					rel == "plugins/anim/retarget" && imp == modulePath+"/plugins/anim" ||
+					rel == "plugins/nav/colliders" && imp == modulePath+"/plugins/nav" {
 					continue
 				}
 				// Scene extraction selects paging policies. Geometry pages use
