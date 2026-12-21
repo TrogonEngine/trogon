@@ -1,0 +1,252 @@
+package online_test
+
+import (
+	"errors"
+	"fmt"
+	"net/netip"
+	"testing"
+	"time"
+
+	"github.com/trogonengine/trogon/netcode"
+	"github.com/trogonengine/trogon/netcode/online"
+	"github.com/trogonengine/trogon/netcode/rollback"
+)
+
+// migrating is a table whose players may choose a new host. It records the
+// confirmed hashes of every player.
+func migrating(t *testing.T, players int, link netcode.Link) (*table, []map[uint64]uint64) {
+	b := newTable(t, players, link)
+	b.open = true
+	hashes := make([]map[uint64]uint64, players)
+	b.configure = func(p *player, cfg *online.Config) {
+		i := cfg.Local
+		hashes[i] = map[uint64]uint64{}
+		cfg.OnHash = func(h rollback.Hash) { hashes[i][h.Tick] = h.Hash }
+		cfg.Migrate = &online.Migration{Address: func(p int) (netip.AddrPort, bool) {
+			return b.addrs[p], b.addrs[p].IsValid()
+		}}
+	}
+	return b, hashes
+}
+
+// same checks that the players agree on every tick they all confirmed, and on
+// at least one after from.
+func same(t *testing.T, hashes []map[uint64]uint64, from uint64, players ...int) {
+	t.Helper()
+	common := 0
+	for tick, h := range hashes[players[0]] {
+		all := true
+		for _, p := range players[1:] {
+			other, ok := hashes[p][tick]
+			if ok && other != h {
+				t.Fatalf("players %d and %d differ after tick %d", players[0], p, tick)
+			}
+			all = all && ok
+		}
+		if all && tick > from {
+			common++
+		}
+	}
+	if common == 0 {
+		t.Fatalf("players %v confirmed no tick together after %d", players, from)
+	}
+}
+
+// settle lets the players do nothing until they have all confirmed the same
+// tick, and compares their states.
+func (b *table) settle(players ...int) {
+	b.t.Helper()
+	end := uint64(0)
+	for _, i := range players {
+		end = max(end, b.players[i].s.Tick()+200)
+	}
+	for range 10000 {
+		b.now += time.Second / 60
+		done := 0
+		for _, i := range players {
+			p := b.players[i]
+			if p.s.Confirmed() >= end {
+				done++
+			}
+			if err := p.tick(b.now, nil); err != nil {
+				b.t.Fatal(i, err)
+			}
+		}
+		if done == len(players) {
+			break
+		}
+	}
+	for _, i := range players[1:] {
+		if a, c := b.players[players[0]].toy.sum, b.players[i].toy.sum; a != c {
+			b.t.Fatalf("players %d and %d end with %x and %x", players[0], i, a, c)
+		}
+	}
+}
+
+// plays checks that the players have a host in common and go on.
+func (b *table) plays(host int, guests ...int) {
+	b.t.Helper()
+	h := b.players[host]
+	if !h.s.Leads() || h.g.Host() != host {
+		b.t.Fatalf("player %d does not lead", host)
+	}
+	tick := h.s.Tick()
+	b.must(3 * time.Second)
+	if h.s.Tick() < tick+170 {
+		b.t.Fatalf("the host stands at tick %d", h.s.Tick())
+	}
+	for _, i := range guests {
+		g := b.players[i]
+		if g.s.Leads() || g.g.Host() != host || !g.g.Connected(host) || !h.g.Connected(i) || g.g.Behind() != 0 {
+			b.t.Fatalf("player %d: host %d, connected %v, behind %d", i, g.g.Host(), g.g.Connected(host), g.g.Behind())
+		}
+	}
+}
+
+// The host's machine goes off in the middle of a match. The three guests
+// choose player 1 and play on, at 100 ms and 5% loss.
+func TestHostLeaves(t *testing.T) {
+	b, hashes := migrating(t, 4, bad)
+	for i := range 4 {
+		b.start(i)
+	}
+	b.must(10 * time.Second)
+	b.plays(0, 1, 2, 3)
+	at := b.players[0].s.Confirmed()
+	b.players[0] = nil
+	b.must(8 * time.Second)
+	b.plays(1, 2, 3)
+	if b.players[1].s.Stats().Decided == 0 {
+		t.Error("the new host decided nothing for the old one")
+	}
+	same(t, hashes, at+60, 1, 2, 3)
+	b.settle(1, 2, 3)
+}
+
+// The host closes its game: the others hear of it at once.
+func TestHostQuits(t *testing.T) {
+	b, hashes := migrating(t, 3, bad)
+	for i := range 3 {
+		b.start(i)
+	}
+	b.must(5 * time.Second)
+	b.players[0].end.Close()
+	b.players[0] = nil
+	b.must(100 * time.Millisecond)
+	if b.players[1].g.Connected(0) || b.players[2].g.Connected(0) {
+		t.Error("the guests did not hear that the host left")
+	}
+	b.must(5 * time.Second)
+	b.must(time.Second)
+	b.plays(1, 2)
+	same(t, hashes, 0, 1, 2)
+}
+
+// The host goes, then the next one. Three of five remain, a quorum. The first
+// new host comes back with a new world and joins the second late.
+func TestTwoHostsLeave(t *testing.T) {
+	b, hashes := migrating(t, 5, bad)
+	for i := range 5 {
+		b.start(i)
+	}
+	b.must(8 * time.Second)
+	b.players[0] = nil
+	b.must(8 * time.Second)
+	b.plays(1, 2, 3, 4)
+	b.players[1] = nil
+	b.must(8 * time.Second)
+	b.plays(2, 3, 4)
+	b.start(1)
+	b.must(15 * time.Second)
+	b.plays(2, 1, 3, 4)
+	same(t, hashes, 0, 1, 2, 3, 4)
+	b.settle(1, 2, 3, 4)
+}
+
+// Too few remain: they wait, and nobody leads.
+func TestNoQuorum(t *testing.T) {
+	b, _ := migrating(t, 4, bad)
+	for i := range 4 {
+		b.start(i)
+	}
+	b.must(5 * time.Second)
+	b.players[0], b.players[1] = nil, nil
+	b.must(15 * time.Second)
+	for _, i := range []int{2, 3} {
+		if b.players[i].s.Leads() || b.players[i].g.Connected(0) {
+			t.Errorf("player %d leads, or plays", i)
+		}
+	}
+}
+
+// The network splits the host and one guest from the other three. The three
+// go on; the host stops for lack of a quorum. When the network is whole
+// again, the guest that stayed with the old host has seen ticks the others
+// never decided, and is told. With a new world it joins again.
+func TestPartition(t *testing.T) {
+	b, hashes := migrating(t, 5, bad)
+	b.tolerant = true
+	for i := range 5 {
+		b.start(i)
+	}
+	b.must(8 * time.Second)
+	side := func(p int) bool { return p < 2 }
+	b.cut = func(from, to int) bool { return side(from) != side(to) }
+	b.must(15 * time.Second)
+	if !errors.Is(b.failed[0], online.ErrNoQuorum) {
+		t.Fatalf("the old host: %v", b.failed[0])
+	}
+	b.plays(2, 3, 4)
+	if one := b.players[1]; one == nil || one.s.Leads() {
+		t.Fatalf("player 1 left the game, or leads: %v", b.failed[1])
+	}
+	b.cut = nil
+	b.must(20 * time.Second)
+	if !errors.Is(b.failed[1], online.ErrForked) {
+		t.Fatalf("player 1 after the partition: %v", b.failed[1])
+	}
+	b.plays(2, 3, 4)
+	same(t, hashes, 0, 2, 3, 4)
+	b.start(1)
+	b.must(15 * time.Second)
+	b.plays(2, 1, 3, 4)
+	b.settle(1, 2, 3, 4)
+}
+
+// A guest that knows more ticks than the candidate hands them over, so no
+// tick a guest has confirmed is decided again.
+func TestHandOver(t *testing.T) {
+	b, hashes := migrating(t, 3, bad)
+	for i := range 3 {
+		b.start(i)
+	}
+	b.must(5 * time.Second)
+	// Player 1 hears nothing from the host for a moment, player 2 does.
+	b.cut = func(from, to int) bool { return from+to == 1 }
+	b.must(400 * time.Millisecond)
+	ahead := b.players[2].s.Known() - b.players[1].s.Known()
+	b.players[0] = nil
+	b.cut = nil
+	b.must(8 * time.Second)
+	if ahead < 10 {
+		t.Fatalf("player 2 knew only %d ticks more", ahead)
+	}
+	b.plays(1, 2)
+	same(t, hashes, 0, 1, 2)
+	b.settle(1, 2)
+}
+
+// The migrations above on 20 more networks.
+func TestMigrationSeeds(t *testing.T) {
+	if testing.Short() {
+		t.Skip("plays 120 matches")
+	}
+	defer func() { tableSeed = 7 }()
+	for seed := range uint64(20) {
+		tableSeed = 100 + seed
+		for name, f := range map[string]func(*testing.T){"leaves": TestHostLeaves, "quits": TestHostQuits,
+			"two": TestTwoHostsLeave, "partition": TestPartition, "handover": TestHandOver, "noquorum": TestNoQuorum} {
+			t.Run(fmt.Sprint(name, seed), f)
+		}
+	}
+}

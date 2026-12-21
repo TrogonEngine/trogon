@@ -696,7 +696,7 @@ func (e *Endpoint) onResponse(from netip.AddrPort, b []byte) {
 	p.start(send, in, e.now)
 	p.state = stateLive
 	p.announceUp = true
-	p.sendCore() // the other side waits for proof that we are no replay
+	p.sendCore(false) // the other side waits for proof that we are no replay
 }
 
 // expire ends the session or the handshake when its time is over.

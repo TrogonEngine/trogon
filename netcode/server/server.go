@@ -1,0 +1,172 @@
+// Package server runs an online game on a dedicated host: a process with no
+// window, GPU or audio, and no player at it.
+//
+// The server holds player slot 0 of a [rollback.Session] and never gives a
+// command, so the game reads an empty one for it. The players are the slots
+// after it. It decides the ticks as the host of package online does, keeps the
+// command history, and welcomes players who join late or come back.
+//
+// [Run] reads the wall clock and sleeps between ticks: it is the one place of
+// the netcode that does. The session and the endpoint stay in its goroutine.
+package server
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"net/netip"
+	"slices"
+	"time"
+
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/netcode"
+	"github.com/trogonengine/trogon/netcode/online"
+	"github.com/trogonengine/trogon/netcode/rollback"
+)
+
+// Defaults of a [Config].
+const (
+	DefaultListen   = ":7777"
+	DefaultTickRate = 60
+	maxTickRate     = 1000
+)
+
+// Config describes a dedicated server.
+type Config struct {
+	// Listen is the UDP address, DefaultListen when empty.
+	Listen string
+	// TickRate is the ticks a second, DefaultTickRate when 0. It must be the
+	// game's.
+	TickRate int
+	// MaxPlayers is how many players may be connected at once, all of
+	// Players when 0.
+	MaxPlayers int
+
+	// Key is the server's identity, which the players dial. Required.
+	Key netcode.PrivateKey
+	// Secret, Protocol and Timeout are as in [netcode.Config].
+	Secret   netcode.Secret
+	Protocol string
+	Timeout  time.Duration
+	// Players are the public keys of the players, in the order of their
+	// slots: the first is player 1. Only they may connect.
+	Players []netcode.PublicKey
+
+	// Game builds the simulation for this many slots, the server's
+	// included: a started App with a play world, and a session in which the
+	// server is player 0. Required. Run shuts the App down at the end.
+	Game func(slots int) (*core.App, *rollback.Session, error)
+	// Online, if not nil, adds to the game's settings, such as Match,
+	// HistoryTicks, snapshots and OnHash. The session, endpoint, keys and
+	// local player are set.
+	Online func(*online.Config)
+	// Transport, if not nil, wraps the socket, for instance to share it with
+	// an introducer.
+	Transport func(netcode.Transport) (netcode.Transport, error)
+	// Ready, if not nil, is called with the address once the server listens.
+	Ready func(netip.AddrPort)
+	// Logf, if not nil, reports what happens to the players.
+	Logf func(format string, args ...any)
+}
+
+// Run serves until ctx is done, then tells the players and returns nil. An
+// error of the game ends it early.
+func Run(ctx context.Context, cfg Config) error {
+	rate := cmp.Or(cfg.TickRate, DefaultTickRate)
+	switch {
+	case cfg.Game == nil:
+		return errors.New("server: no Game")
+	case len(cfg.Players) == 0:
+		return errors.New("server: no Players")
+	case rate < 1 || rate > maxTickRate:
+		return fmt.Errorf("server: a TickRate of %d, want 1 to %d", rate, maxTickRate)
+	case cfg.MaxPlayers < 0 || cfg.MaxPlayers > len(cfg.Players):
+		return fmt.Errorf("server: MaxPlayers %d of %d", cfg.MaxPlayers, len(cfg.Players))
+	}
+	logf := cfg.Logf
+	if logf == nil {
+		logf = func(string, ...any) {}
+	}
+	udp, err := netcode.ListenUDP(cmp.Or(cfg.Listen, DefaultListen))
+	if err != nil {
+		return err
+	}
+	defer udp.Close()
+	var transport netcode.Transport = udp
+	if cfg.Transport != nil {
+		if transport, err = cfg.Transport(udp); err != nil {
+			return err
+		}
+	}
+	keys := append([]netcode.PublicKey{cfg.Key.Public()}, cfg.Players...)
+	end, err := netcode.NewEndpoint(transport, netcode.Config{
+		Key: cfg.Key, Secret: cfg.Secret, Protocol: cfg.Protocol, Timeout: cfg.Timeout,
+		MaxPeers:  cmp.Or(cfg.MaxPlayers, len(cfg.Players)),
+		Authorize: func(k netcode.PublicKey) bool { return slices.Contains(cfg.Players, k) },
+	})
+	if err != nil {
+		return err
+	}
+	app, session, err := cfg.Game(len(keys))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = app.Shutdown() }()
+	game := online.Config{Session: session, Endpoint: end, Keys: keys}
+	if cfg.Online != nil {
+		cfg.Online(&game)
+		game.Session, game.Endpoint, game.Keys, game.Local = session, end, keys, 0
+	}
+	g, err := online.New(game)
+	if err != nil {
+		return err
+	}
+	start := time.Now()
+	now := func() time.Duration { return time.Since(start) }
+	if err := app.SetTickDriver(g.Driver(now, func() []byte { return nil })); err != nil {
+		return err
+	}
+	if cfg.Ready != nil {
+		cfg.Ready(udp.Addr())
+	}
+	logf("server: listening on %v for %d players at %d ticks a second", udp.Addr(), len(cfg.Players), rate)
+
+	tick := time.Second / time.Duration(rate)
+	timer := time.NewTicker(tick)
+	defer timer.Stop()
+	done := 0
+	connected := make([]bool, len(keys))
+	for {
+		select {
+		case <-ctx.Done():
+			// Closing a session tells the player at once: nobody waits for a
+			// timeout, and with a Migration they choose a new host.
+			logf("server: shutting down")
+			end.Close()
+			return nil
+		case <-timer.C:
+		}
+		due := int(now()/tick) - done
+		if due <= 0 {
+			continue
+		}
+		done += due
+		app.Clock().RequestTicks(due)
+		err := app.FrameUpdate(0)
+		if d := (*online.DivergedError)(nil); errors.As(err, &d) {
+			logf("server: player %d went another way after tick %d", d.Player, d.Tick)
+			g.Drop(d.Player)
+			err = nil
+		}
+		if err != nil {
+			return err
+		}
+		for p := 1; p < len(keys); p++ {
+			if c := g.Connected(p); c != connected[p] {
+				connected[p] = c
+				logf("server: player %d connected: %v", p, c)
+			}
+		}
+	}
+}

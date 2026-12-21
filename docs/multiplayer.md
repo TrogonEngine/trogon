@@ -35,6 +35,8 @@ This check ran on Linux amd64 with QEMU 10.2.2 emulating arm64. Physical arm64 h
 | `github.com/trogonengine/trogon/netcode` | Authenticated connections, encrypted packets, UDP and seeded in-memory links |
 | `github.com/trogonengine/trogon/netcode/rollback` | Commands, prediction, checkpoints, replay and state hashes |
 | `github.com/trogonengine/trogon/netcode/online` | Host and guests, catch-up, reconnection and the app tick driver |
+| `github.com/trogonengine/trogon/netcode/server` | A dedicated server: no window, GPU, audio or local player |
+| `github.com/trogonengine/trogon/netcode/traverse` | Address discovery, hole punching and a relay through your own introducer |
 
 To try the local SDK before publishing, start at the SDK root and run the example in a temporary Go workspace.
 
@@ -55,18 +57,18 @@ cp examples/multiplayer/*.go "$tmp"
 
 ## Connect a game
 
-1. Give every player the same initial world, simulation seed, tick rate and command format. Read `Session.Command(player)` in fixed updates. Validate each command, including an empty one when input is absent. Keep each player's input within `online.MaxCommand(players)` bytes. Zero means that player count is unsupported.
+1. Give every player the same initial world, simulation seed, tick rate and command format. Read `Session.Command(player)` in fixed updates. Validate each command, including an empty one when input is absent. Keep each player's input within `online.MaxCommand(players)` bytes: 525 for 2 players, 129 for 8, 64 for 16 and 31 for 32. Zero means that player count is unsupported. Every player's command for a tick travels in the host's one message of at most `netcode.MaxCommand` (1,056) bytes. On a link that loses packets the host sends ticks over a few hundred bytes twice, so a host with 16 guests and full commands sends about 2 MB/s.
 2. Include all mutable simulation state in checkpoints and state hashes. See how the race registers its distance array with `SetCheckpointResource` and `AddStateHashSource`. Guard irreversible effects such as sound playback with `Session.Replaying()`.
 3. Call `rollback.New` with the app, its world, player count and local index. Give each player a unique key pair. All peers use the same ordered public keys with the host at index zero. Preserve private keys across reconnects and keep them secret.
 4. Create one `netcode.Endpoint` per player with a shared protocol name. Have the host authorize only known guests. For real sockets use `netcode.ListenUDP` in place of the simulated port. Supply the reachable host address to each guest. The [walk](../GETTING_STARTED.md#walk-together) demonstrates invitations and real UDP.
 5. Pass the session, endpoint and roster to `online.New`. Install `Game.Driver` with `App.SetTickDriver`. Supply monotonic elapsed time and a function that samples local input. The driver polls and flushes the endpoint. Keep driving ticks during a disconnection so the guest can retry.
 6. Compare confirmed hashes from `OnHash`. A session hashes every `rollback.Config.HashEvery` ticks, 60 by default, so a difference shows up to that many ticks late. Use `errors.As` with `*online.DivergedError` to identify the first mismatched hash checked. If `errors.Is(err, online.ErrOtherGame)`, the host started a different game. Create a fresh world and session. Close the endpoint and the UDP socket when finished.
 
-There is no relay, address discovery or NAT traversal. For transport limits and the security model see [the package documentation](../netcode/doc.go).
+To reach players behind NATs, see [Cross NATs](#cross-nats). For transport limits and the security model see [the package documentation](../netcode/doc.go).
 
 ## Bound host memory and support late joins
 
-Set `online.Config.HistoryTicks` on the host to retain between 128 and 1,048,576 ticks of confirmed input. Zero selects 8,192 ticks, about 136 seconds at 60 Hz. Once the ring fills, each new tick replaces the oldest. Each slot stores up to 254 bytes of command data, plus slice and allocation overhead. Budget separately for rollback checkpoints, transport buffers and the copy of the requested command range held by each pending join.
+Set `online.Config.HistoryTicks` on the host to retain between 128 and 1,048,576 ticks of confirmed input. Zero selects 8,192 ticks, about 136 seconds at 60 Hz. Once the ring fills, each new tick replaces the oldest. Each slot stores up to 1,055 bytes of command data, plus slice and allocation overhead: at most 8.6 MB for the default history. Budget separately for rollback checkpoints, transport buffers and the copy of the requested command range held by each pending join.
 
 A guest within the window receives only the missing commands. To allow longer gaps, provide `SaveSnapshot` on the host and `LoadSnapshot` on each guest. See the [race example](../examples/multiplayer/main.go) for a 16-byte game state. Without both callbacks an expired join returns `online.ErrHistoryExpired` on the guest. Restarting the guest alone cannot recover discarded history.
 
@@ -93,3 +95,73 @@ session.OnConfirmed(func() { recordFinish(tick, runner) })
 ```
 
 Keep callbacks short and independent of simulation state. A successful snapshot restore discards pending effects and does not play sounds from the skipped interval. Use `Replaying()` for presentation work that can tolerate incorrect predictions.
+
+## Run a dedicated server
+
+`server.Run` hosts a game without a window, GPU, audio or a player at the machine. The server holds slot 0 and never gives a command: the game reads an empty one for it, and the players are slots 1 and up. It decides the ticks, keeps the history and welcomes late or returning players like a player host.
+
+```go
+err := server.Run(ctx, server.Config{
+	Listen: ":7777", TickRate: 60, MaxPlayers: 8,
+	Key: serverKey, Protocol: "tally/1", Players: playerKeys,
+	Game: func(slots int) (*core.App, *rollback.Session, error) { /* the game, as player 0 of slots */ },
+	Online: func(c *online.Config) { c.Match = match },
+})
+```
+
+Run returns when `ctx` ends. It closes every session first, so the players learn at once that the server left instead of waiting for a timeout. A guest whose state goes another way is dropped and logged; the server keeps running. The [dedicated example](../examples/dedicated/main.go) is a complete binary with flags for the address, tick rate, player limit, key file and roster. It prints `ready ADDRESS KEY` and stops on SIGINT or SIGTERM:
+
+```sh
+CGO_ENABLED=0 go build ./examples/dedicated
+./dedicated -players players.txt -key server.key -listen :7777
+CGO_ENABLED=0 go test -count=1 -v ./examples/dedicated
+```
+
+The binary is static and links no graphics or audio library. The server does not save the match: after a restart it is a new game, and players who were in the old one get `online.ErrOtherGame`.
+
+## Go on when the host leaves
+
+Give every player the same `online.Config.Migrate` to let the guests choose a new host when the host quits, crashes or loses its connection. Every endpoint then has to authorize the other players, and `Address` has to tell where each player can be reached.
+
+```go
+cfg.Migrate = &online.Migration{
+	Address: func(p int) (netip.AddrPort, bool) { return addresses[p], addresses[p].IsValid() },
+}
+```
+
+A guest without host dials the players in order, from the old host on, for `Wait` (1 s) each. The first player that has played and is reached becomes the candidate. It holds the guests that reach it until a quorum, by default more than half of the roster, is together. A guest that confirmed ticks the candidate lacks hands them over first, so no confirmed tick is decided again. A guest whose last confirmed state hash differs from the candidate's is refused with `online.ErrForked`. Then the candidate is promoted with `Session.Promote`. It decides from the next tick on and welcomes the others as after a reconnection. The match keeps its identity. Later players and returning players find the new host the same way.
+
+Of two candidates, the lower player index wins. A network split continues only on the side with a quorum. A host that loses its quorum stops after one `Wait` per player with `online.ErrNoQuorum`. It and the guests that stayed with it decided ticks the others never saw. When they return, the new host refuses them with `online.ErrForked`; with a new world they can join again.
+
+With the endpoint's `Timeout` at 2 s, a crashed host is replaced after about 3.8 s (median; 90th percentile 4.5 s at 100 ms and 5% loss, 6 s at 15% loss). A host that closes its endpoint saves the timeout: the dedicated server's shutdown hands over in about a second. Meanwhile guests predict up to `MaxAhead` and then wait.
+
+```sh
+CGO_ENABLED=0 go test -count=1 -v -run 'Host|Quorum|Partition|HandOver|MigrationSeeds' ./netcode/online
+CGO_ENABLED=0 go test -count=1 -v ./netcode/server
+```
+
+## Cross NATs
+
+Package `traverse` lets players behind home routers reach each other through an introducer you run. There is no third-party STUN or TURN server. The introducer can share the dedicated server's socket (`server.Config.Transport`, or `-introducer-secret` in the example), or run on its own.
+
+1. The operator keeps a secret of 16 bytes or more and issues a `traverse.Token` for a room, for instance with each invitation (`traverse.IssueToken`, or `dedicated -introducer-secret secret.key -issue-token lobby`).
+2. Each player wraps its socket: `traverse.NewClient(udp, traverse.ClientConfig{Server: introducer, Token: token, Key: myKey})` and gives the client to `netcode.NewEndpoint` as its transport.
+3. Once registered, `Client.Public` is the address the player's NAT shows. `Client.Peer(key)` is where to dial another member of the room, also for `online.Config.Host` and `Migration.Address`.
+4. The first datagram to a member asks the introducer to introduce both. Both send probes to each other's public address. When a probe or datagram arrives directly, the route is `Direct`. After `PunchTimeout` (2 s) without one, datagrams go through the introducer's relay. The relay is only available when the server enables it with `ServerConfig.Relay`. `Client.Route` tells which path is in use.
+
+The server checks that a registration comes from its address with a cookie. Its answers to unverified addresses are never larger than their requests. Control datagrams are rate-limited by address and relayed bytes by member. Rooms and members are bounded, and silent members expire. It relays only between members of one room. Game datagrams stay encrypted end to end by the netcode. The control datagrams are not encrypted: an observer can see and reuse a token until it expires.
+
+The tests use `traverse.NAT`, an in-memory NAT. It drops unsolicited datagrams and maps each host to one port (cone) or each destination to another (symmetric). Two cone NATs punch through. A symmetric NAT falls back to the relay. In the end-to-end test, a host and two guests play behind NATs, one of them over the relay, with matching state hashes.
+
+```sh
+CGO_ENABLED=0 go test -count=1 -v ./netcode/traverse
+```
+
+### Not done yet
+
+- Tests between machines on real networks and home routers. Only loopback and the in-memory NAT are tested.
+- IPv6 and dual-stack paths. Addresses are carried as IPv6, but no IPv6 NAT or firewall is modelled.
+- Hairpinning behind one NAT, local addresses for players on one LAN, and port prediction for symmetric NATs.
+- Encryption and authentication of the control channel beyond tokens, standard STUN/TURN interoperability, and keeping the relay away from game traffic it could slow down.
+- A server browser, lobby or matchmaking, and saving a match on the server across restarts.
+- Faster detection of a crashed host than the endpoint's timeout, and keeping the commands players gave during a migration.

@@ -37,16 +37,25 @@ func (g *Game) initHistory() error {
 		return fmt.Errorf("online: invalid history of %d ticks", n)
 	}
 	g.history = commandHistory{first: g.start, end: g.start, slots: make([][]byte, n)}
-	if save := g.cfg.SaveSnapshot; save != nil {
-		return g.cfg.Session.EnableSnapshots(uint64(n), func() ([]byte, error) {
-			data, err := save()
-			if len(data) > MaxSnapshotBytes {
-				return nil, fmt.Errorf("online: snapshot exceeds %d bytes", MaxSnapshotBytes)
-			}
-			return data, err
-		})
+	if g.cfg.Session.Leads() {
+		return g.enableSnapshots()
 	}
 	return nil
+}
+
+// enableSnapshots lets the host send snapshots, if the game can save them.
+func (g *Game) enableSnapshots() error {
+	save := g.cfg.SaveSnapshot
+	if save == nil {
+		return nil
+	}
+	return g.cfg.Session.EnableSnapshots(uint64(len(g.history.slots)), func() ([]byte, error) {
+		data, err := save()
+		if len(data) > MaxSnapshotBytes {
+			return nil, fmt.Errorf("online: snapshot exceeds %d bytes", MaxSnapshotBytes)
+		}
+		return data, err
+	})
 }
 
 func (h *commandHistory) at(tick uint64) []byte {
@@ -57,7 +66,7 @@ func (h *commandHistory) push(commands [][]byte) {
 	n := uint64(len(h.slots))
 	b := h.at(h.end)[:0]
 	for _, cmd := range commands {
-		b = append(append(b, byte(len(cmd))), cmd...)
+		b = append(appendLength(b, len(cmd)), cmd...)
 	}
 	h.slots[h.end%n] = b
 	h.end++
@@ -66,50 +75,76 @@ func (h *commandHistory) push(commands [][]byte) {
 	}
 }
 
-// welcome replies to a complete hello. First tick zero denotes rejection.
-// The last tick then carries a rejection code.
+// record keeps a tick a guest has confirmed, for when it becomes the host.
+func (g *Game) record(tick uint64, commands [][]byte) {
+	if g.history.slots == nil {
+		return
+	}
+	if tick != g.history.end { // after a snapshot
+		g.history.first, g.history.end = tick, tick
+	}
+	g.history.push(commands)
+}
+
+// welcome replies to a complete hello.
 func (g *Game) welcome(player int, q *guest) {
-	id := [idSize]byte(q.in)
-	from := binary.BigEndian.Uint64(q.in[idSize:]) + 1
+	h := q.hello
+	from := h.known + 1
 	last := g.history.end - 1
 	var snap rollback.Hash
 	var data, seed []byte
+	code := uint64(0)
 	switch {
 	case g.cfg.AllowJoin != nil && !g.cfg.AllowJoin(player):
-		from, last = 0, denied
-	case readMatch(q.in[idSize+8:]) != g.cfg.Match:
-		from, last = 0, mismatch
-	case id != g.id && (id != [idSize]byte{} || from != g.start), from < g.start, from > g.history.end:
-		from, last = 0, 0
+		code = denied
+	case h.match != g.cfg.Match:
+		code = mismatch
+	case h.id != g.id && (h.id != [idSize]byte{} || from != g.start), from < g.start:
+		code = other
+	case g.epoch.before(h.epoch):
+		// The others went on without this host: it is the one left behind.
+		g.err = ErrForked
+		q.peer.Close()
+		return
+	case from > g.history.end || g.forked(h):
+		code = forked
 	case from < g.history.first:
 		snap, data = g.cfg.Session.Snapshot()
 		if snap.Tick < g.history.first || snap.Tick > last {
-			from, last = 0, expired
+			code = expired
 		} else {
 			seed = g.history.at(snap.Tick)
 			from = snap.Tick + 1
 		}
 	}
-	out := append(append(q.out, g.id[:]...), byte(player))
-	out = binary.BigEndian.AppendUint64(out, from)
-	out = binary.BigEndian.AppendUint64(out, last)
+	if code != 0 {
+		q.out = g.message(q.out, player, kindRejected, 0, code)
+		q.rejected = true
+		return
+	}
+	out := g.message(q.out, player, kindJoined, from, last)
+	size := out[len(out)-welcomeSize+idSize+2+16:]
 	if seed != nil {
-		out = binary.BigEndian.AppendUint32(out, uint32(8+len(seed)+len(data)))
+		binary.BigEndian.PutUint32(size, uint32(8+len(seed)+len(data)))
 		out = binary.BigEndian.AppendUint64(out, snap.Hash)
 		out = append(out, seed...)
 		out = append(out, data...)
-	} else {
-		out = binary.BigEndian.AppendUint32(out, 0)
 	}
-	if from == 0 {
-		q.rejected = true
-	} else {
-		for tick := from; tick <= last; tick++ {
-			out = append(out, g.history.at(tick)...)
-		}
-		q.next = last + 1
+	for tick := from; tick <= last; tick++ {
+		out = append(out, g.history.at(tick)...)
 	}
+	q.next = last + 1
 	q.out = out
+}
+
+// message appends a message of the host or of a candidate to a guest, without
+// a snapshot.
+func (g *Game) message(b []byte, player int, kind byte, from, last uint64) []byte {
+	b = append(append(append(b, g.id[:]...), byte(player)), kind)
+	b = binary.BigEndian.AppendUint64(b, from)
+	b = binary.BigEndian.AppendUint64(b, last)
+	b = binary.BigEndian.AppendUint32(b, 0)
+	return g.epoch.appendTo(b)
 }
 
 // readBulk appends at most one read-ahead block, stopping at limit.
@@ -124,56 +159,88 @@ func (g *Game) readBulk(limit int) {
 	g.in = append(g.in, g.buf[:g.peer.RecvBulk(g.buf[:room])]...)
 }
 
+// readWelcome reads what the host, or a candidate, says. It is true once this
+// guest plays.
 func (g *Game) readWelcome(ticks core.Ticks) (bool, error) {
-	g.readBulk(welcomeSize)
-	if len(g.in) < welcomeSize {
-		return false, nil
+	for {
+		g.readBulk(welcomeSize)
+		if len(g.in) < welcomeSize {
+			return false, nil
+		}
+		joined, again, err := g.readMessage(ticks)
+		if !again || err != nil || g.peer == nil {
+			return joined, err
+		}
 	}
-	id, player := [idSize]byte(g.in), int(g.in[idSize])
-	from, to := binary.BigEndian.Uint64(g.in[idSize+1:]), binary.BigEndian.Uint64(g.in[idSize+9:])
-	size := binary.BigEndian.Uint32(g.in[idSize+17:])
+}
+
+// readMessage takes one message of the host or of a candidate. again is true
+// if another one may follow.
+func (g *Game) readMessage(ticks core.Ticks) (joined, again bool, err error) {
+	b := g.in
+	id, player, kind := [idSize]byte(b), int(b[idSize]), b[idSize+1]
+	from, to := binary.BigEndian.Uint64(b[idSize+2:]), binary.BigEndian.Uint64(b[idSize+10:])
+	size := binary.BigEndian.Uint32(b[idSize+18:])
+	ep := parseEpoch(b[welcomeSize-17:])
 	s := g.cfg.Session
 	switch {
 	case player != g.cfg.Local:
-		return false, fmt.Errorf("online: the host says this is player %d, not %d", player, g.cfg.Local)
-	case g.id != id && g.id != [idSize]byte{}:
-		return false, ErrOtherGame
-	case from == 0 && to == denied:
-		return false, ErrJoinDenied
-	case from == 0 && to == mismatch:
-		return false, ErrMatchMismatch
-	case from == 0 && to == expired:
-		return false, ErrHistoryExpired
-	case from == 0 || to >= 1<<63 || to+1 < from || size == 0 && from != s.Known()+1:
-		return false, ErrOtherGame
+		return false, false, fmt.Errorf("online: the host says this is player %d, not %d", player, g.cfg.Local)
+	case g.id != id && g.id != [idSize]byte{} && !g.seeking():
+		return false, false, ErrOtherGame
+	case g.id != id && g.id != [idSize]byte{}, kind == kindStale:
+		g.skip() // another game, or one this guest is past
+		return false, false, nil
+	case kind == kindHold:
+		if g.pending {
+			g.abandon(g.candidate) // a candidate before this one
+		}
+		g.waiting = true
+		g.in = g.in[:copy(g.in, g.in[welcomeSize:])]
+		return false, true, nil
+	case kind == kindRedirect:
+		g.redirect(ep.leader)
+		return false, false, nil
+	case kind == kindPull:
+		g.in = g.in[:copy(g.in, g.in[welcomeSize:])]
+		return false, true, g.handOver(from)
+	case kind == kindRejected && to == denied:
+		return false, false, ErrJoinDenied
+	case kind == kindRejected && to == mismatch:
+		return false, false, ErrMatchMismatch
+	case kind == kindRejected && to == expired:
+		return false, false, ErrHistoryExpired
+	case kind == kindRejected && to == forked:
+		return false, false, ErrForked
+	case kind != kindJoined || from == 0 || to >= 1<<63 || to+1 < from || size == 0 && from != s.Known()+1:
+		return false, false, ErrOtherGame
+	case ep.leader != g.candidate || ep.n >= 1<<63:
+		return false, false, fmt.Errorf("online: player %d says player %d is the host", g.candidate, ep.leader)
 	}
 	if size != 0 {
 		if size > MaxSnapshotBytes+8+netcode.MaxCommand || size < 8 || from <= s.Known()+1 {
-			return false, errors.New("online: invalid snapshot header")
+			return false, false, errors.New("online: invalid snapshot header")
 		}
 		if g.cfg.LoadSnapshot == nil {
-			return false, ErrHistoryExpired
+			return false, false, ErrHistoryExpired
 		}
 		end := welcomeSize + int(size)
 		g.readBulk(end)
 		if len(g.in) < end {
-			return false, nil
+			return false, false, nil
 		}
 		payload := g.in[welcomeSize:end]
 		hash := rollback.Hash{Tick: from - 1, Hash: binary.BigEndian.Uint64(payload)}
-		cmds, state, ok := split(nil, payload[8:], g.players)
-		if !ok || len(payload)-8-len(state) >= netcode.MaxCommand || len(state) > MaxSnapshotBytes {
-			return false, errors.New("online: malformed snapshot")
-		}
-		for _, cmd := range cmds {
-			if len(cmd) > MaxCommand(g.players) {
-				return false, errors.New("online: oversized snapshot command")
-			}
+		cmds, state, err := split(nil, payload[8:], g.players)
+		if err != nil || len(payload)-8-len(state) >= netcode.MaxCommand || len(state) > MaxSnapshotBytes {
+			return false, false, errors.New("online: malformed snapshot")
 		}
 		if err := s.RestoreSnapshot(ticks, hash, cmds, func() error { return g.cfg.LoadSnapshot(state) }); err != nil {
-			return false, err
+			return false, false, err
 		}
+		g.record(hash.Tick, cmds)
 	}
 	g.id, g.backlog, g.welcomed, g.in = id, to, true, nil
-	return true, nil
+	g.joined(ep)
+	return true, false, nil
 }

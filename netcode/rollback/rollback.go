@@ -30,6 +30,7 @@ package rollback
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -100,6 +101,7 @@ type Config struct {
 type Session struct {
 	cfg   Config
 	clock *core.Clock
+	leads bool // this one decides: the host
 
 	known     []uint64  // by player: commands are decided up to this tick
 	told      uint64    // NextTick has returned the ticks up to this one
@@ -181,15 +183,12 @@ func New(cfg Config) (*Session, error) {
 			return nil, fmt.Errorf("rollback: the world %q ticks on the same clock", w.Name())
 		}
 	}
-	s := &Session{cfg: cfg, clock: cfg.App.Clock()}
+	s := &Session{cfg: cfg, clock: cfg.App.Clock(), leads: cfg.Local == 0}
 	now := s.clock.Tick()
 	// Reserve history back to the oldest checkpoint and space for future
-	// commands. A guest can predict further ahead than the host does.
-	lead := cfg.MaxAhead
-	if s.host() {
-		lead = maxAhead
-	}
-	size := max(cfg.MaxAhead+lead+2*cfg.Delay+cfg.Every+2, minRing)
+	// commands. A guest can predict further ahead than the host does, and
+	// every guest may become the host; see Promote.
+	size := max(cfg.MaxAhead+maxAhead+2*cfg.Delay+cfg.Every+2, minRing)
 	for range cfg.Players {
 		ring := make([]entry, size)
 		for t := now; t <= now+cfg.Delay; t++ { // nobody can give these
@@ -208,8 +207,13 @@ func New(cfg Config) (*Session, error) {
 // Players returns the number of player slots, including the host.
 func (s *Session) Players() int { return s.cfg.Players }
 
-// Local returns this session's player index. The host is player zero.
+// Local returns this session's player index. The host is player zero, until
+// a guest is promoted.
 func (s *Session) Local() int { return s.cfg.Local }
+
+// Leads reports whether this session decides the commands: whether it is
+// the host.
+func (s *Session) Leads() bool { return s.leads }
 
 // Command returns the command of a player for the tick that runs, as known
 // or predicted. It is good for this tick. Outside of a tick it is the one of
@@ -240,7 +244,7 @@ func (s *Session) Known() uint64 { return slices.Min(s.known) }
 // Stats returns the counters.
 func (s *Session) Stats() Stats { return s.stats }
 
-func (s *Session) host() bool { return s.cfg.Local == 0 }
+func (s *Session) host() bool { return s.leads }
 
 // Receive gives the host a command of a guest. Ticks must increase. One that
 // is skipped is an empty command, and one that was decided before is dropped.
@@ -250,7 +254,7 @@ func (s *Session) Receive(player int, tick uint64, cmd []byte) error {
 	switch {
 	case !s.host():
 		return errors.New("rollback: only the host receives commands of one player")
-	case player < 1 || player >= len(s.ring):
+	case player < 0 || player >= len(s.ring) || player == s.cfg.Local:
 		return fmt.Errorf("rollback: player %d is not a guest", player)
 	case tick <= s.known[player]:
 		s.stats.Late++
@@ -321,20 +325,56 @@ func (s *Session) Step(ticks core.Ticks, local []byte) (tick uint64, ok bool, er
 			s.stats.Waits++
 			return 0, false, nil
 		}
-		for p, known := range s.known {
-			if known+s.cfg.MaxAhead <= now {
+		// One tick a Step, unless a guest was promoted with a gap.
+		for p := range s.known {
+			for s.known[p]+s.cfg.MaxAhead <= now {
 				s.stats.Decided++
-				s.learn(p, known+1, nil)
+				s.learn(p, s.known[p]+1, nil)
 			}
 		}
 	}
 	tick = now + 1 + s.cfg.Delay
 	if s.host() {
-		s.learn(0, tick, local)
+		s.learn(s.cfg.Local, tick, local)
 	} else if e := s.at(s.cfg.Local, tick); tick > s.known[s.cfg.Local] {
 		e.tick, e.has, e.cmd = tick, true, append(e.cmd[:0], local...)
 	}
 	return tick, true, s.simulate(ticks, now+1)
+}
+
+// ErrBehind means a guest has to simulate what it knows first.
+var ErrBehind = errors.New("rollback: follow all known ticks first")
+
+// Promote makes a guest the host, when the host has left. From the tick after
+// [Session.Known] on it decides: its own commands keep what it gave, and those
+// of the others are empty when they do not come within patience ticks, its
+// new MaxAhead (0 is DefaultPatience). Every confirmed tick it knows has to be
+// simulated, or it returns ErrBehind; see Follow. The guests that remain then
+// take the ticks it decides with Confirm. Ticks that the old host confirmed
+// and nobody here knows are decided again, so any guest that knows more than
+// this one has to hand its ticks over first.
+func (s *Session) Promote(patience uint64) error {
+	switch {
+	case s.err != nil:
+		return s.err
+	case s.leads:
+		return errors.New("rollback: the host cannot be promoted")
+	case patience > maxAhead:
+		return fmt.Errorf("rollback: patience %d, the most is %d", patience, maxAhead)
+	case s.clock.Tick() < s.Known():
+		return fmt.Errorf("%w: at tick %d of %d", ErrBehind, s.clock.Tick(), s.Known())
+	}
+	local := s.cfg.Local
+	for t := s.known[local] + 1; t <= s.clock.Tick()+s.cfg.Delay; t++ {
+		var cmd []byte
+		if e := s.at(local, t); e.tick == t && e.has {
+			cmd = e.cmd
+		}
+		s.learn(local, t, cmd)
+	}
+	s.leads, s.told = true, s.Known()
+	s.cfg.MaxAhead = cmp.Or(patience, DefaultPatience)
+	return nil
 }
 
 // Follow simulates at most max confirmed ticks, for a guest that is behind.

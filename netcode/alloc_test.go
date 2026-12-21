@@ -1,13 +1,14 @@
 package netcode
 
 import (
+	"fmt"
 	"testing"
 	"time"
 )
 
-// busy returns a connected pair and one frame of everything: commands both
-// ways, hashes, bulk data.
-func busy(t testing.TB, link Link) (p *pair, frameOfWork func()) {
+// busy returns a connected pair and one frame of everything: commands of size
+// bytes both ways, hashes, bulk data.
+func busy(t testing.TB, link Link, size int) (p *pair, frameOfWork func()) {
 	p = newPair(t, 1, link, nil).connect()
 	data := make([]byte, 64<<10)
 	buf := make([]byte, 64<<10)
@@ -18,7 +19,7 @@ func busy(t testing.TB, link Link) (p *pair, frameOfWork func()) {
 			for _, _, ok := q.RecvCommand(); ok; _, _, ok = q.RecvCommand() {
 			}
 			missing = q.Missing(missing[:0])
-			if err := q.SendCommand(tick, data[:24]); err != nil {
+			if err := q.SendCommand(tick, data[:size]); err != nil {
 				t.Fatal(err)
 			}
 			if err := q.SendHash(tick, tick); err != nil {
@@ -41,23 +42,30 @@ func TestRunningAllocatesNothing(t *testing.T) {
 		"good link": {},
 		"bad link":  {Delay: 60 * time.Millisecond, Jitter: 10 * time.Millisecond, Loss: 0.05, Duplicate: 0.05, Corrupt: 0.02},
 	} {
-		t.Run(name, func(t *testing.T) {
-			p, frameOfWork := busy(t, link)
-			before := p.eb.Stats().Received
-			if n := testing.AllocsPerRun(500, frameOfWork); n != 0 {
-				t.Errorf("%v allocations a frame", n)
-			}
-			if got := p.eb.Stats().Received - before; got < 1000 {
-				t.Errorf("only %d packets", got)
-			}
-		})
+		for _, size := range []int{24, MaxCommand} {
+			t.Run(fmt.Sprintf("%s/%d", name, size), func(t *testing.T) {
+				p, frameOfWork := busy(t, link, size)
+				before := p.eb.Stats().Received
+				if n := testing.AllocsPerRun(500, frameOfWork); n != 0 {
+					t.Errorf("%v allocations a frame", n)
+				}
+				if got := p.eb.Stats().Received - before; got < 1000 {
+					t.Errorf("only %d packets", got)
+				}
+			})
+		}
 	}
 }
 
 // BenchmarkFrame is one frame of both sides: commands, hashes and bulk data
 // in both directions over a simulated link.
-func BenchmarkFrame(b *testing.B) {
-	p, frameOfWork := busy(b, Link{Delay: 50 * time.Millisecond, Loss: 0.05})
+func BenchmarkFrame(b *testing.B) { benchmarkFrame(b, 24) }
+
+// BenchmarkFrameLarge is BenchmarkFrame with the largest commands.
+func BenchmarkFrameLarge(b *testing.B) { benchmarkFrame(b, MaxCommand) }
+
+func benchmarkFrame(b *testing.B, size int) {
+	p, frameOfWork := busy(b, Link{Delay: 50 * time.Millisecond, Loss: 0.05}, size)
 	b.ReportAllocs()
 	before := p.a.Stats()
 	for b.Loop() {
@@ -68,17 +76,33 @@ func BenchmarkFrame(b *testing.B) {
 }
 
 // BenchmarkCommandPacket is one command from SendCommand to RecvCommand.
-func BenchmarkCommandPacket(b *testing.B) {
-	p := newPair(b, 1, Link{}, nil).connect()
-	cmd := make([]byte, 24)
+func BenchmarkCommandPacket(b *testing.B) { benchmarkCommands(b, 24, Link{}) }
+
+// BenchmarkCommandSize sends commands of several sizes, over a good link and
+// over one that loses packets.
+func BenchmarkCommandSize(b *testing.B) {
+	for _, size := range []int{24, 255, MaxCommand} {
+		for name, link := range map[string]Link{"good": {}, "lossy": {Delay: 50 * time.Millisecond, Loss: 0.05}} {
+			b.Run(fmt.Sprintf("%d/%s", size, name), func(b *testing.B) { benchmarkCommands(b, size, link) })
+		}
+	}
+}
+
+func benchmarkCommands(b *testing.B, size int, link Link) {
+	p := newPair(b, 1, link, nil).connect()
+	cmd := make([]byte, size)
 	var tick uint64
 	work := func() {
-		if err := p.a.SendCommand(tick, cmd); err != nil {
+		if err := p.a.SendCommand(tick, cmd); err == nil {
+			tick++
+		} else if err != ErrWindowFull {
 			b.Fatal(err)
 		}
-		tick++
 		for _, _, ok := p.b.RecvCommand(); ok; _, _, ok = p.b.RecvCommand() {
 		}
+	}
+	for range 500 { // the command buffers grow
+		p.step(work)
 	}
 	b.ReportAllocs()
 	for b.Loop() {
