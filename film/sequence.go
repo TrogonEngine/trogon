@@ -1,0 +1,203 @@
+// Package film samples multitrack shots and publishes linear EXR sequences.
+package film
+
+import (
+	"fmt"
+	"math"
+	"slices"
+
+	"github.com/go-gl/mathgl/mgl32"
+	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/render"
+)
+
+// Time is measured in output frames. Tracks use keys in strictly increasing
+// order. Interpolation ends at a cut instead of blending across it.
+type Key struct {
+	Frame int
+	Value mgl32.Vec4
+	Cut   bool
+}
+type Kind string
+
+const (
+	Camera Kind = "camera position"
+	Aim    Kind = "camera target"
+	Focal  Kind = "focal length"
+	Actor  Kind = "character translation"
+	Morph  Kind = "facial weight"
+	Lamp   Kind = "light position and intensity"
+	Tint   Kind = "material tint"
+	Sound  Kind = "sound gain"
+	FX     Kind = "emitter position and opacity"
+)
+
+type Track struct {
+	Kind   Kind
+	Target int    // packet index, or sound channel
+	Name   string // clip or sound asset
+	Keys   []Key
+}
+type Sequence struct {
+	FPS    float64
+	Lens   render.FilmCamera
+	Tracks []Track
+}
+type Cue struct {
+	Channel int
+	Name    string
+	Seconds float64
+	Gain    float32
+}
+
+func (t Track) sample(at float64) (mgl32.Vec4, bool) {
+	if len(t.Keys) == 0 || at < float64(t.Keys[0].Frame) {
+		return mgl32.Vec4{}, false
+	}
+	i, _ := slices.BinarySearchFunc(t.Keys, at, func(k Key, x float64) int {
+		if float64(k.Frame) <= x {
+			return -1
+		}
+		return 1
+	})
+	a := t.Keys[i-1]
+	if i == len(t.Keys) || t.Keys[i].Cut {
+		return a.Value, true
+	}
+	b := t.Keys[i]
+	u := float32((at - float64(a.Frame)) / float64(b.Frame-a.Frame))
+	return a.Value.Add(b.Value.Sub(a.Value).Mul(u)), true
+}
+func (s Sequence) validate(p *gfx.FramePacket) error {
+	if p == nil || len(p.Views) != 1 || !(s.FPS > 0 && s.FPS <= 1000) {
+		return fmt.Errorf("film: invalid scene or frame rate")
+	}
+	if err := s.Lens.Validate(); err != nil {
+		return err
+	}
+	for j, t := range s.Tracks {
+		bound := 1
+		switch t.Kind {
+		case Camera, Aim, Focal:
+		case Actor, Tint:
+			bound = len(p.Instances)
+		case Morph:
+			bound = len(p.Morphs)
+		case Lamp:
+			bound = len(p.Lights)
+		case FX:
+			bound = len(p.GPUEmitters)
+		case Sound:
+			bound = 256
+		default:
+			return fmt.Errorf("film: unknown track %q", t.Kind)
+		}
+		if len(t.Keys) == 0 || t.Target < 0 || t.Target >= bound || t.Kind == Sound && t.Name == "" {
+			return fmt.Errorf("film: invalid track %d", j)
+		}
+		for i, k := range t.Keys {
+			if k.Frame < 0 || i > 0 && t.Keys[i-1].Frame >= k.Frame {
+				return fmt.Errorf("film: unordered keys in track %d", j)
+			}
+			for _, v := range k.Value {
+				if !(math.Abs(float64(v)) < 1e10) {
+					return fmt.Errorf("film: invalid key")
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// Sample starts from the unmodified scene on each seek. Sound cues give
+// absolute playback offsets so the mixer can seek without replaying events.
+func (s Sequence) Sample(base *gfx.FramePacket, at float64) (gfx.FramePacket, []Cue, error) {
+	if err := s.validate(base); err != nil {
+		return gfx.FramePacket{}, nil, err
+	}
+	if !(at >= 0 && at < 1<<31) {
+		return gfx.FramePacket{}, nil, fmt.Errorf("film: invalid playhead")
+	}
+	p := *base
+	p.Views = slices.Clone(base.Views)
+	p.Lights = slices.Clone(base.Lights)
+	p.Instances = slices.Clone(base.Instances)
+	p.GPUEmitters = slices.Clone(base.GPUEmitters)
+	p.Morphs = slices.Clone(base.Morphs)
+	v := &p.Views[0]
+	v.Target = gfx.TargetOffscreen
+	v.Lens.Cut = false
+	inv := v.View.Inv()
+	eye := inv.Col(3).Vec3()
+	forward := inv.Col(2).Vec3().Mul(-1)
+	aim := eye.Add(forward)
+	ticks := at * 60 / s.FPS
+	p.Frame = uint64(at)
+	p.Tick = uint64(ticks)
+	p.Alpha = float32(ticks - float64(p.Tick))
+	p.Elapsed = float32(1 / s.FPS)
+	lens := s.Lens
+	var cues []Cue
+	moved, tracked := false, false
+	for _, t := range s.Tracks {
+		value, ok := t.sample(at)
+		if !ok {
+			if t.Kind == FX {
+				p.GPUEmitters[t.Target].Color[3] = 0
+			}
+			continue
+		}
+		if t.Kind == Camera || t.Kind == Aim || t.Kind == Focal {
+			for _, k := range t.Keys {
+				if k.Cut && k.Frame == int(at) {
+					v.Lens.Cut = true
+				}
+			}
+		}
+		j := t.Target
+		switch t.Kind {
+		case Camera:
+			eye = value.Vec3()
+			moved = true
+		case Aim:
+			aim = value.Vec3()
+			tracked = true
+		case Focal:
+			lens.Focal = value[0]
+		case Actor:
+			a := &p.Instances[j]
+			a.Transform[12], a.Transform[13], a.Transform[14] = value[0], value[1], value[2]
+		case Morph:
+			p.Morphs[j].Weight = value[0]
+		case Lamp:
+			p.Lights[j].Position = value.Vec3()
+			p.Lights[j].Intensity = max(0, value[3])
+		case Tint:
+			p.Instances[j].Color = value
+		case FX:
+			e := &p.GPUEmitters[j]
+			e.Origin = value.Vec3()
+			e.Color[3] = value[3]
+			e.StartTick = uint64(float64(t.Keys[0].Frame) * 60 / s.FPS)
+		case Sound:
+			cues = append(cues, Cue{j, t.Name, (at - float64(t.Keys[0].Frame)) / s.FPS, max(0, value[0])})
+		}
+	}
+	var focus *mgl32.Vec3
+	if moved || tracked {
+		if !tracked {
+			aim = eye.Add(forward)
+		} else {
+			focus = &aim
+		}
+		up := inv.Col(1).Vec3()
+		if !(aim.Sub(eye).Cross(up).LenSqr() > 1e-10) {
+			return gfx.FramePacket{}, nil, fmt.Errorf("film: degenerate camera")
+		}
+		v.View = mgl32.LookAtV(eye, aim, up)
+	}
+	if err := lens.Apply(v, float32(s.FPS), focus); err != nil {
+		return gfx.FramePacket{}, nil, err
+	}
+	return p, cues, nil
+}

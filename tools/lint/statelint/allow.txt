@@ -15,3 +15,11 @@ github.com/trogonengine/render/window procIsWindowVisible lazy proc handle, one 
 github.com/trogonengine/render/window procIsIconic lazy proc handle, one per process
 github.com/trogonengine/render/window procShowWindow lazy proc handle, one per process
 github.com/trogonengine/render/window procGetCurrentThread lazy proc handle, one per process
+
+# Process-wide text services. A world with custom fonts can own its own Fonts and Shaper.
+github.com/trogonengine/text/shape embedded immutable parsed embedded fonts loaded once
+github.com/trogonengine/text/shape systemCJK system font collection parsed once
+github.com/trogonengine/text/shape sharedEmoji system emoji font parsed once
+github.com/trogonengine/text/shape renders locked raster cache bounded to 16 MiB across all shapers
+github.com/trogonengine/text/shape DefaultFonts synchronized process default registry for callers without a custom font set
+github.com/trogonengine/text/shape std synchronized default shaper for the package Layout function

@@ -210,6 +210,10 @@ func (r *runner) output(ctx context.Context, dir, prog string, args ...string) (
 	cmd := exec.CommandContext(ctx, prog, args...)
 	cmd.Dir = dir
 	cmd.Env = r.environ()
+	if prog == "git" {
+		// Reading a consumer must not opportunistically refresh its index.
+		cmd.Env = append(cmd.Env, "GIT_OPTIONAL_LOCKS=0")
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
