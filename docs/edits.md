@@ -50,3 +50,11 @@ Set `cfg.Edits = edits` before calling `terrain.New(cfg)`. The plugin copies the
 The default configuration keeps live props across focus changes. For scenery that can be recreated from the layer, set `cfg.StreamProps = true`. Only patches around active terrain foci within PhysicsDistance project props. They unload when the final focus leaves. Camera and mission prefetch never spawn colliders. This mode needs a focus and positive PhysicsDistance. A prop destroyed only in the live store can return when the patch reloads. Save explicit exclusions and store any mutable gameplay state separately.
 
 [The tests](../terrain/edits_test.go) empty the projected region, return, restore a snapshot and start again from the saved layer alone. The [generator tests](../edits_test.go) also exercise a changed generator, conflicting edits, cancellation and different worker counts.
+
+## Landscape layers
+
+Set `terrain.Config.Landscape` to an ordered slice of `worlds.Stroke`. The plugin copies its inputs. Disable, remove or reorder strokes to regenerate the surface without modifying the seed. Use one point for a round brush or several control points for a Catmull-Rom spline. X, Z, spacing and radius use whole metres. Y is in centimetres.
+
+- Sculpt adds a height offset with a softer edge. RoadSpline grades to the control heights and paints the path biome. RiverSpline cuts below the zero-height water surface.
+- PaintBiome changes the material classification. The texture baker blends adjacent biome colours. Plant paints assets on a regular grid with a positive spacing. An empty asset erases vegetation. Register the named prop in the plugin configuration.
+- The layer affects generated samples, collision and drawing. Strokes crossing a covered passage are rejected to preserve clearance. The compile limit is 4,194,304 brush sample visits. These are programmatic brushes.

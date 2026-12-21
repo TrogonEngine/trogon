@@ -28,7 +28,7 @@ type Write struct {
 // PropsKey names the set of props the terrain should have, never 0, or is 0
 // for none.
 func (l *Land) PropsKey(props map[string]Prop, window *Grounds) uint64 {
-	if l == nil || l.Network == nil || len(props) == 0 {
+	if l == nil || l.Network == nil && len(l.props) == 0 || len(props) == 0 {
 		return 0
 	}
 	if window != nil {
@@ -43,8 +43,8 @@ func (l *Land) PropsKey(props map[string]Prop, window *Grounds) uint64 {
 func PlaceProps(s world.Store, b *world.CommandBuffer, terrain uuid.UUID, l *Land, props map[string]Prop, window *Grounds) {
 	var wanted map[uuid.UUID]bool
 	if l.PropsKey(props, window) != 0 {
-		wanted = make(map[uuid.UUID]bool, len(l.Network.Props))
-		for _, in := range l.Network.Props {
+		wanted = make(map[uuid.UUID]bool, len(l.props))
+		for _, in := range l.props {
 			p, ok := props[in.Asset]
 			if !ok {
 				continue

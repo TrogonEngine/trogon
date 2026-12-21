@@ -120,6 +120,12 @@ func (t *Terrain) walk(ctx context.Context, seed uint64, r procedural.Region, st
 			if h != int64(int32(h)) {
 				return fmt.Errorf("height %d cm at %d,%d exceeds int32", h, x, z)
 			}
+			if t.paint != nil {
+				if paint, ok := t.paint[procedural.Cell{X: x, Z: z}]; ok {
+					emit(x, z, paint.HeightCM, paint.Biome)
+					continue
+				}
+			}
 			emit(x, z, int32(h), classify(h, at(moisture), path))
 		}
 	}
