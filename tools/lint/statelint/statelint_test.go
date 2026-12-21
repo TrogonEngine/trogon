@@ -46,5 +46,5 @@ func TestInScope(t *testing.T) {
 }
 
 func TestAllowlist(t *testing.T) {
-	analysistest.Run(t, analysistest.TestData(), statelint.Analyzer, "github.com/trogonengine/render/window")
+	analysistest.Run(t, analysistest.TestData(), statelint.Analyzer, "github.com/trogonengine/render/window", "github.com/trogonengine/text/shape")
 }

@@ -260,6 +260,26 @@ func treeHash(t *testing.T, dir string) string {
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
+// Git can rewrite the index during a read-only status check. Force a stale
+// stat entry so an inherited GIT_OPTIONAL_LOCKS=1 would change the file.
+func TestReadOnlyGitLeavesIndexUntouched(t *testing.T) {
+	t.Setenv("GIT_OPTIONAL_LOCKS", "1")
+	demo := demoConsumer(t, t.TempDir())
+	name := filepath.Join(demo.Repo, "go.mod")
+	old := time.Unix(1000000000, 0)
+	if err := os.Chtimes(name, old, old); err != nil {
+		t.Fatal(err)
+	}
+	before := treeHash(t, demo.Repo)
+	status, err := (&runner{}).output(context.Background(), demo.Repo, "git", "status", "--porcelain")
+	if err != nil || status != "" {
+		t.Fatalf("status %q: %v", status, err)
+	}
+	if treeHash(t, demo.Repo) != before {
+		t.Fatal("Git refreshed the consumer checkout")
+	}
+}
+
 // A behaviour-neutral update passes on both consumers: they build, have
 // the intended fork, replay the same route results, and the revert gives
 // back the baseline. The checkouts are untouched and the report does not
