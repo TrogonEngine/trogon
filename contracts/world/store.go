@@ -178,7 +178,7 @@ func Read[T any, PT Fields[T]](ctx *core.SystemCtx, s Store) View[T, PT] {
 // counts as a change (see [Store.Changes]).
 func Write[T any, PT Fields[T]](ctx *core.SystemCtx, s Store) View[T, PT] {
 	v := view[T, PT](s)
-	s.Touch()
+	touchComponent(s, v.id)
 	if ctx != nil {
 		ctx.CheckWrite(core.AccessKey{Kind: core.AccessComponent, Type: core.T[T]()})
 	}
@@ -190,7 +190,28 @@ func view[T any, PT Fields[T]](s Store) View[T, PT] {
 	if !ok {
 		panic("world: component type " + core.T[T]().String() + " is not registered")
 	}
-	return View[T, PT]{s: s, id: ct.ID()}
+	v := View[T, PT]{s: s, id: ct.ID()}
+	if r, ok := s.(Resolver); ok {
+		v.acc = r.Resolve(ct.ID())
+	}
+	return v
+}
+
+// Accessor reaches one component type in one store, resolved once: what a
+// [View] uses when its store is a [Resolver]. Its methods do not allocate.
+type Accessor interface {
+	// Get returns a pointer to e's component (a *T in an any), or nil if
+	// e is dead or has none, as [Store.Get] does.
+	Get(e Entity) any
+	// Has reports whether a live e has the component.
+	Has(e Entity) bool
+}
+
+// Resolver is implemented by a [Store] that can resolve a component type
+// once for many accesses: views use it, so each Get skips the type lookup.
+// It returns nil for an unknown component.
+type Resolver interface {
+	Resolve(c core.ComponentID) Accessor
 }
 
 // View is typed access to one component type in one store, built by [Read]
@@ -198,8 +219,9 @@ func view[T any, PT Fields[T]](s Store) View[T, PT] {
 //
 //god3:world
 type View[T any, PT Fields[T]] struct {
-	s  Store
-	id core.ComponentID
+	s   Store
+	id  core.ComponentID
+	acc Accessor // nil: through s
 }
 
 // ID returns the component ID.
@@ -208,7 +230,12 @@ func (v View[T, PT]) ID() core.ComponentID { return v.id }
 // Get returns a pointer to e's component, or nil if it has none. A pointer
 // from a read view must not be written through.
 func (v View[T, PT]) Get(e Entity) PT {
-	p := v.s.Get(e, v.id)
+	var p any
+	if v.acc != nil {
+		p = v.acc.Get(e)
+	} else {
+		p = v.s.Get(e, v.id)
+	}
 	if p == nil {
 		return nil
 	}
@@ -216,7 +243,12 @@ func (v View[T, PT]) Get(e Entity) PT {
 }
 
 // Has reports whether e has the component.
-func (v View[T, PT]) Has(e Entity) bool { return v.s.Has(e, v.id) }
+func (v View[T, PT]) Has(e Entity) bool {
+	if v.acc != nil {
+		return v.acc.Has(e)
+	}
+	return v.s.Has(e, v.id)
+}
 
 // HashStore feeds the store's simulation state to h: the spawn counter and
 // the entity count, then every entity in ascending stable-ID order with its
@@ -231,6 +263,7 @@ func HashStore(s Store, h *core.StateHasher) {
 	n := s.Len()
 	h.Uint64(uint64(n))
 	types := s.Types()
+	rd := newComponentReader(s)
 	for i := range n {
 		e := s.At(i)
 		h.UUID(s.ID(e))
@@ -239,9 +272,39 @@ func HashStore(s Store, h *core.StateHasher) {
 			if !ct.Stored(core.HashedClasses) {
 				continue
 			}
-			if p := s.Get(e, ct.ID()); p != nil {
+			if p := rd.get(e, j, ct); p != nil {
 				ct.HashState(p, h)
 			}
 		}
 	}
+}
+
+// componentReader reads a store's components like Store.Get, type by type
+// in the order of its Types, through accessors resolved once when the
+// store is a [Resolver]: what hashing, saving and capturing do for every
+// entity.
+type componentReader struct {
+	s   Store
+	acc [64]Accessor // by index in s.Types(); the rest through s.Get
+	n   int
+}
+
+func newComponentReader(s Store) componentReader {
+	d := componentReader{s: s}
+	if r, ok := s.(Resolver); ok {
+		types := s.Types()
+		d.n = min(types.Len(), len(d.acc))
+		for j := range d.n {
+			d.acc[j] = r.Resolve(types.At(j).ID())
+		}
+	}
+	return d
+}
+
+// get returns e's component of ct, the j-th of the store's types.
+func (d *componentReader) get(e Entity, j int, ct *ComponentType) any {
+	if j < d.n && d.acc[j] != nil {
+		return d.acc[j].Get(e)
+	}
+	return d.s.Get(e, ct.ID())
 }

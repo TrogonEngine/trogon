@@ -70,21 +70,21 @@ func (m *Mesh) MeshData() (gfx.MeshData, error) {
 	// The renderer's attributes lead every vertex, in the same order.
 	per, stride := f.Floats(), int(m.Layout.Stride()/4)
 	n := len(m.Vertices) / 4 / stride
-	d := gfx.MeshData{Label: m.Name, Format: f, Vertices: make([]float32, n*per), Indices: make([]uint32, m.IndexCount())}
-	if per == stride {
+	d := gfx.MeshData{Label: m.Name, Format: f, Vertices: make([]float32, n*per), Indices: meshIndices(m.Indices, m.IndexFormat)}
+	switch {
+	case per == stride && nativeBlocks():
+		copy(blockBytes(d.Vertices), m.Vertices)
+	case per == stride:
 		for i := range d.Vertices {
 			d.Vertices[i] = math.Float32frombits(le.Uint32(m.Vertices[4*i:]))
 		}
-	} else {
+	default:
 		for v := range n {
 			src := m.Vertices[4*v*stride:]
 			for k := range per {
 				d.Vertices[v*per+k] = math.Float32frombits(le.Uint32(src[4*k:]))
 			}
 		}
-	}
-	for i := range d.Indices {
-		d.Indices[i] = m.Index(i)
 	}
 	if len(m.Submeshes) > 1 {
 		d.Submeshes = make([]gfx.IndexRange, len(m.Submeshes))
@@ -95,13 +95,25 @@ func (m *Mesh) MeshData() (gfx.MeshData, error) {
 	d.Meshlets = m.Meshlets
 	d.Morphs = m.gfxMorphs()
 	for _, l := range m.LODs {
-		idx := make([]uint32, len(l.Indices)/m.IndexFormat.Size())
-		for i := range idx {
-			idx[i] = indexAt(l.Indices, m.IndexFormat, i)
-		}
+		idx := meshIndices(l.Indices, m.IndexFormat)
 		d.LODs = append(d.LODs, gfx.MeshLOD{Indices: idx, Error: l.Error, Meshlets: l.Meshlets})
 	}
 	return d, nil
+}
+
+func meshIndices(src []byte, format IndexFormat) []uint32 {
+	if format.Size() == 0 {
+		return []uint32{}
+	}
+	out := make([]uint32, len(src)/format.Size())
+	if format == Index32 && nativeBlocks() {
+		copy(blockBytes(out), src)
+	} else {
+		for i := range out {
+			out[i] = indexAt(src, format, i)
+		}
+	}
+	return out
 }
 
 // MaterialDesc returns m as the renderer's material description. texture

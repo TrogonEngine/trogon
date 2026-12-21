@@ -53,6 +53,16 @@ func BenchmarkGet(b *testing.B) {
 	}
 }
 
+// BenchmarkViewGet reads a component through a read view, as systems do.
+func BenchmarkViewGet(b *testing.B) {
+	s := benchStore(b, 1000)
+	e := s.At(500)
+	v := cw.Read[worldtest.Body](nil, s)
+	for b.Loop() {
+		_ = v.Get(e)
+	}
+}
+
 func BenchmarkSave10k(b *testing.B) {
 	s := benchStore(b, 10000)
 	var buf []byte

@@ -2,6 +2,7 @@ package world
 
 import (
 	"cmp"
+	"math"
 	"reflect"
 	"slices"
 	"uuid"
@@ -25,6 +26,33 @@ type slot struct {
 	ct  *world.ComponentType
 	id  ecs.ID
 	typ reflect.Type // T, to box pointers into Ark storage as *T
+	acc *access      // for views; see Resolve
+}
+
+// access is one component type resolved for a view: world.Accessor.
+type access struct {
+	s   *Store
+	id  ecs.ID
+	typ reflect.Type
+}
+
+// Get implements world.Accessor. It does not allocate.
+func (c *access) Get(e world.Entity) any {
+	a, ok := c.s.ark(e)
+	if !ok {
+		return nil
+	}
+	u := c.s.w.Unsafe()
+	if !u.HasUnchecked(a, c.id) {
+		return nil
+	}
+	return reflect.NewAt(c.typ, u.GetUnchecked(a, c.id)).Interface()
+}
+
+// Has implements world.Accessor.
+func (c *access) Has(e world.Entity) bool {
+	a, ok := c.s.ark(e)
+	return ok && c.s.w.Unsafe().HasUnchecked(a, c.id)
 }
 
 // entry is one entity in stable-ID order.
@@ -47,8 +75,9 @@ type entry struct {
 // Unsafe API by Ark component ID; Get boxes the pointer Ark returns as a
 // *T in an any, with reflect.NewAt. That is the one use of reflection at
 // run time: it neither walks nor copies the value and does not allocate.
-// The engine's own transform components, used every tick by propagation,
-// are reached through typed ecs.Maps instead.
+// Views resolve their component type once (world.Resolver). The engine's
+// own transform components, used every tick by propagation, are reached
+// through typed ecs.Maps instead.
 type Store struct {
 	types *world.Types
 	w     *ecs.World
@@ -72,6 +101,7 @@ type Store struct {
 	handles []ecs.Entity // current Ark entity by Ark ID, to check handles
 	spawns  uint64
 	changes uint64 // see Changes
+	journal *transformJournal
 	// settled is true while the store is unchanged since a Propagate that
 	// itself found nothing to change, as of settledAt; see propagateEdit.
 	settled   bool
@@ -109,8 +139,18 @@ func (s *Store) syncSlots() {
 		if found {
 			continue
 		}
-		s.slots = slices.Insert(s.slots, j, slot{ct: ct, id: ecs.TypeID(s.w, ct.GoType()), typ: ct.GoType()})
+		sl := slot{ct: ct, id: ecs.TypeID(s.w, ct.GoType()), typ: ct.GoType()}
+		sl.acc = &access{s: s, id: sl.id, typ: sl.typ}
+		s.slots = slices.Insert(s.slots, j, sl)
 	}
+}
+
+// Resolve implements world.Resolver.
+func (s *Store) Resolve(c core.ComponentID) world.Accessor {
+	if sl := s.slot(c); sl != nil {
+		return sl.acc
+	}
+	return nil
 }
 
 // slot returns the slot of a component ID, or nil for an unknown one. It
@@ -203,7 +243,8 @@ func (s *Store) Destroy(e world.Entity) error {
 		}
 	}
 	if s.hier.xf.Has(a) {
-		s.hier.dirty = true
+		s.hier.remove(a)
+		s.hier.scan = true
 	}
 	s.w.RemoveEntity(a)
 	return nil
@@ -322,7 +363,7 @@ func (s *Store) Add(e world.Entity, c core.ComponentID) (any, error) {
 		return nil, core.Codef(core.CodeNotFound, "add: component %d is not registered", c)
 	}
 	u := s.w.Unsafe()
-	if u.Has(a, sl.id) {
+	if u.HasUnchecked(a, sl.id) {
 		return nil, core.Codef(core.CodeConflict, "add: entity %s already has component %q", s.ids.Get(a).id, sl.ct.Name())
 	}
 	u.Add(a, sl.id)
@@ -331,8 +372,16 @@ func (s *Store) Add(e world.Entity, c core.ComponentID) (any, error) {
 	}
 	p := s.box(sl, a)
 	sl.ct.Init(p)
+	switch c {
+	case world.TransformComponentID:
+		s.hier.insert(s, a)
+	case world.ParentComponentID:
+		s.hier.reparent(s, a)
+	case world.GlobalTransformComponentID:
+		s.hier.globalChanged(a)
+	}
 	if hierarchyComponent(c) {
-		s.hier.dirty = true
+		s.hier.scan = true
 	}
 	return p, nil
 }
@@ -346,18 +395,24 @@ func (s *Store) Remove(e world.Entity, c core.ComponentID) error {
 		return core.Codef(core.CodeNotFound, "remove component %d: entity handle %d/%d is not alive", c, e.Index(), e.Generation())
 	}
 	sl := s.slot(c)
-	if sl == nil || !s.w.Unsafe().Has(a, sl.id) {
+	if sl == nil || !s.w.Unsafe().HasUnchecked(a, sl.id) {
 		return core.Codef(core.CodeNotFound, "remove: entity has no component %d", c)
 	}
 	s.w.Unsafe().Remove(a, sl.id)
-	if c == world.TransformComponentID {
+	switch c {
+	case world.TransformComponentID:
 		if s.hier.gx.Has(a) {
 			s.hier.gx.Remove(a)
 		}
+		s.hier.remove(a)
 		s.hier.forget(a)
+	case world.ParentComponentID:
+		s.hier.reparent(s, a)
+	case world.GlobalTransformComponentID:
+		s.hier.globalChanged(a)
 	}
 	if hierarchyComponent(c) {
-		s.hier.dirty = true
+		s.hier.scan = true
 	}
 	return nil
 }
@@ -369,7 +424,7 @@ func (s *Store) Has(e world.Entity, c core.ComponentID) bool {
 		return false
 	}
 	sl := s.slot(c)
-	return sl != nil && s.w.Unsafe().Has(a, sl.id)
+	return sl != nil && s.w.Unsafe().HasUnchecked(a, sl.id)
 }
 
 // Get implements world.Store. It does not allocate.
@@ -379,15 +434,16 @@ func (s *Store) Get(e world.Entity, c core.ComponentID) any {
 		return nil
 	}
 	sl := s.slot(c)
-	if sl == nil || !s.w.Unsafe().Has(a, sl.id) {
+	if sl == nil || !s.w.Unsafe().HasUnchecked(a, sl.id) {
 		return nil
 	}
 	return s.box(sl, a)
 }
 
-// box returns a pointer to a's component of slot sl as a *T in an any.
+// box returns a pointer to a's component of slot sl as a *T in an any. a
+// is alive and has it.
 func (s *Store) box(sl *slot, a ecs.Entity) any {
-	return reflect.NewAt(sl.typ, s.w.Unsafe().Get(a, sl.id)).Interface()
+	return reflect.NewAt(sl.typ, s.w.Unsafe().GetUnchecked(a, sl.id)).Interface()
 }
 
 // Each implements world.Store. It allocates nothing beyond what fn does.
@@ -424,7 +480,9 @@ func (s *Store) SpawnCounter() uint64 { return s.spawns }
 func (s *Store) SetSpawnCounter(n uint64) { s.spawns = n }
 
 // HierarchyChanged implements world.Store.
-func (s *Store) HierarchyChanged() { s.hier.dirty, s.changes = true, s.changes+1 }
+// The links are checked at the next propagate, which rebuilds the sweep
+// only if a node with children changed its parent.
+func (s *Store) HierarchyChanged() { s.hier.scan, s.changes = true, s.changes+1 }
 
 // Changes implements world.Store.
 func (s *Store) Changes() uint64 { return s.changes }
@@ -451,6 +509,7 @@ func (s *Store) Teleport(e world.Entity) error {
 	// propagate skips the blend anyway.
 	if i := int(a.ID()); i < len(s.hier.interp) && s.hier.interp[i].e == a {
 		s.hier.interp[i].teleport = true
+		s.hier.mark(a, markGlobal)
 	}
 	s.changes++
 	return nil
@@ -482,15 +541,12 @@ func (s *Store) Depth(e world.Entity) (int, bool) {
 	if !ok || !s.hier.xf.Has(a) {
 		return 0, false
 	}
-	s.hier.rebuild(s)
-	if int(a.ID()) >= len(s.hier.at) {
+	s.hier.update(s)
+	k := s.hier.find(a)
+	if k < 0 {
 		return 0, false
 	}
-	i := s.hier.at[a.ID()]
-	if i < 0 {
-		return 0, false
-	}
-	return int(s.hier.nodes[i].depth), true
+	return int(s.hier.sweep[k].depth), true
 }
 
 // Cycles returns the number of entities found in parent cycles at the last
@@ -519,9 +575,14 @@ func (s *Store) WriteField(ref core.FieldRef, v core.Value) error {
 	if err := ct.SetField(p, ref.Field, v); err != nil {
 		return err
 	}
-	s.changes++
+	if ref.Component == world.TransformComponentID {
+		s.TouchTransform()
+	} else {
+		s.Touch()
+	}
 	if ref.Component == world.ParentComponentID {
-		s.hier.dirty = true
+		s.hier.reparent(s, s.index[ref.Entity])
+		s.hier.scan = true
 	}
 	return nil
 }
@@ -535,7 +596,7 @@ func (s *Store) field(ref core.FieldRef) (any, *world.ComponentType, error) {
 	if sl == nil {
 		return nil, nil, core.Codef(core.CodeNotFound, "component %d is not registered", ref.Component)
 	}
-	if !s.w.Unsafe().Has(a, sl.id) {
+	if !s.w.Unsafe().HasUnchecked(a, sl.id) {
 		return nil, nil, core.Codef(core.CodeNotFound, "entity %s has no component %q", ref.Entity, sl.ct.Name())
 	}
 	return s.box(sl, a), sl.ct, nil
@@ -575,31 +636,72 @@ func hierarchyComponent(c core.ComponentID) bool {
 	return c == world.TransformComponentID || c == world.ParentComponentID || c == world.GlobalTransformComponentID
 }
 
-// hierarchy is the flat, depth-sorted list transform propagation sweeps
-// (blueprint §7): rebuilt only when the hierarchy changes structurally, so
-// the per-tick pass is one linear sweep with parents before children.
+// Sweep node flags. The marks say what a node's next propagate must do
+// besides what its components show; the out bits are what the propagate
+// in progress decided for a node, which its children read.
+const (
+	// markLocal: compose its pose again (a new node, or a new parent).
+	markLocal uint8 = 1 << iota
+	// markGlobal: its pose stands, but write it back and update the
+	// interpolation state (teleported, a world.global_transform added or
+	// removed, or a pose that has not settled yet).
+	markGlobal
+	// outChanged: its pose changed or it skips the blend, so its
+	// children are composed again.
+	outChanged
+	// outSkip: it skips the blend, so its children do.
+	outSkip
+)
+
+// hierarchy is the flat list transform propagation sweeps (blueprint §7),
+// parents before children: built in (depth, stable ID) order by a rebuild,
+// and kept up to date in place for the common structural changes, which
+// add, remove or relink a node without children.
+//
+// Propagate composes only what changed. It keeps, per node, the
+// world.transform it last composed and the pose it wrote, and compares
+// both components with them, bit for bit: a write through any pointer,
+// whenever it was taken, shows there. A node whose transform is the same,
+// whose parent's pose is the same and whose world.global_transform holds
+// what it wrote would come out the same to the bit, so it is passed over.
+//
+// The parent links are checked after every structural change and
+// HierarchyChanged, when the full rebuild did it before: a world.parent
+// written through a pointer is seen at the same propagate as then.
 type hierarchy struct {
 	xf  *ecs.Map[world.Transform]
 	par *ecs.Map[world.Parent]
 	gx  *ecs.Map[world.GlobalTransform]
 
-	dirty  bool
-	nodes  []node      // stable-ID order: built first
-	at     []int32     // Ark entity ID -> index in nodes, -1 for none
-	sweep  []sweepNode // depth order
-	perm   []int32
-	counts []int32 // nodes per depth, for the counting sort
-	state  []uint8
-	stack  []int32
-	global []world.GlobalTransform // per sweep node
-	cycles int
+	// dirty means the sweep must be rebuilt before it is used; scan, that
+	// the parent links must be checked against the world.parent values.
+	dirty, scan bool
+	// all makes the next propagate compose every pose (tests).
+	all    bool
+	at     []int32     // Ark entity ID -> index in sweep, -1 for none
+	sweep  []sweepNode // parents before children; removed nodes are holes
+	flags  []uint8     // per sweep node
+	local  []world.Transform
+	global []world.GlobalTransform // per sweep node: what it last composed and wrote
+	holes  int
+	// orphans counts, for each stable ID a node's world.parent names
+	// without finding a node, the nodes that name it: when that entity
+	// becomes a node, they become its children.
+	orphans map[uuid.UUID]int32
+	cycles  int
+
+	// Rebuild scratch.
+	nodes               []node // stable-ID order
+	perm, counts, stack []int32
+	state               []uint8
+	oldSweep            []sweepNode
+	oldFlags            []uint8
+	oldLocal            []world.Transform
+	oldGlobal           []world.GlobalTransform
 
 	// Render interpolation (blueprint §3): each entity's pose at the last
-	// two propagates, indexed by Ark entity ID. skip is per sweep node,
-	// for the propagate in progress: true where the blend is skipped, so
-	// children inherit it.
+	// two propagates, indexed by Ark entity ID.
 	interp []interpState
-	skip   []bool
 }
 
 // interpState is one entity's interpolation state. e names the entity it
@@ -611,15 +713,29 @@ type interpState struct {
 	teleport   bool
 }
 
+// node is a sweep node while a rebuild orders them.
 type node struct {
-	e      ecs.Entity
-	parent int32 // index in nodes, -1 for a root
-	depth  int32
+	e            ecs.Entity
+	parent, link int32 // index in nodes, -1 for none; see sweepNode
+	depth        int32
+	old          int32 // index in the old sweep, -1 for a new node
+	pid          uuid.UUID
+	orphan       bool
 }
 
 type sweepNode struct {
-	e      ecs.Entity
-	parent int32 // index in sweep, -1 for a root
+	e ecs.Entity // the zero entity for a hole
+	// parent is the node it is composed under, -1 for a root; link is the
+	// node its world.parent names, -1 for none, which differs from parent
+	// in a parent cycle, where every node is a root. Both are sweep
+	// indices.
+	parent, link int32
+	depth        int32
+	children     int32 // nodes whose link is this one
+	// pid is the stable ID its world.parent named when it was linked, nil
+	// for none; orphan means it is counted under pid in orphans.
+	pid    uuid.UUID
+	orphan bool
 	hasG   bool
 }
 
@@ -627,40 +743,260 @@ func (h *hierarchy) init(w *ecs.World) {
 	h.xf = ecs.NewMap[world.Transform](w)
 	h.par = ecs.NewMap[world.Parent](w)
 	h.gx = ecs.NewMap[world.GlobalTransform](w)
+	h.orphans = map[uuid.UUID]int32{}
 	h.dirty = true
 }
 
-// rebuild rebuilds the depth-sorted list if the hierarchy changed. Entities
-// are taken in stable-ID order and sorted by (depth, stable ID), so the
-// result does not depend on storage order.
+// find returns a's index in sweep, -1 if a is not a node. While the
+// hierarchy is dirty, a node added since the last rebuild is not found.
+func (h *hierarchy) find(a ecs.Entity) int32 {
+	if i := int(a.ID()); i < len(h.at) {
+		if k := h.at[i]; k >= 0 && int(k) < len(h.sweep) && h.sweep[k].e == a {
+			return k
+		}
+	}
+	return -1
+}
+
+// mark marks a's node, if it has one.
+func (h *hierarchy) mark(a ecs.Entity, m uint8) {
+	if k := h.find(a); k >= 0 {
+		h.flags[k] |= m
+	}
+}
+
+// update brings the sweep up to date: after a structural change it links
+// again every node whose world.parent names another stable ID than when
+// it was linked, then it rebuilds the sweep if the hierarchy is dirty.
+func (h *hierarchy) update(s *Store) {
+	if h.scan && !h.dirty {
+		n := len(h.sweep) // a relinked node may move past the end
+		for k := 0; k < n && !h.dirty; k++ {
+			a := h.sweep[k].e
+			if a == (ecs.Entity{}) {
+				continue
+			}
+			var pid uuid.UUID
+			if h.par.Has(a) {
+				pid = h.par.Get(a).Entity
+			}
+			if pid != h.sweep[k].pid {
+				h.reparent(s, a)
+			}
+		}
+	}
+	h.scan = false
+	h.rebuild(s)
+}
+
+// grow makes at and interp cover every Ark entity ID of s.
+func (h *hierarchy) grow(s *Store) {
+	for len(h.at) < len(s.handles) {
+		h.at = append(h.at, -1)
+	}
+	if n := len(s.handles); len(h.interp) < n {
+		h.interp = append(h.interp, make([]interpState, n-len(h.interp))...)
+	}
+}
+
+// insert adds a, which just got a world.transform, as a node.
+func (h *hierarchy) insert(s *Store, a ecs.Entity) {
+	if h.dirty {
+		return
+	}
+	if _, named := h.orphans[s.ids.Get(a).id]; named {
+		h.dirty = true // nodes already name it: they become its children
+		return
+	}
+	h.grow(s)
+	k := int32(len(h.sweep))
+	h.sweep = append(h.sweep, sweepNode{e: a, parent: -1, link: -1, hasG: h.gx.Has(a)})
+	h.flags = append(h.flags, markLocal)
+	h.local = append(h.local, world.Transform{})
+	h.global = append(h.global, world.GlobalTransform{})
+	h.at[a.ID()] = k
+	h.link(s, k)
+}
+
+// remove removes a's node: its entity is destroyed or lost its
+// world.transform.
+func (h *hierarchy) remove(a ecs.Entity) {
+	if h.dirty {
+		return
+	}
+	k := h.find(a)
+	if k < 0 || h.sweep[k].children > 0 {
+		h.dirty = true // its children become roots
+		return
+	}
+	h.unlink(k)
+	h.bury(k)
+	h.at[a.ID()] = -1
+	for n := len(h.sweep); n > 0 && h.sweep[n-1].e == (ecs.Entity{}); n-- {
+		h.sweep, h.flags, h.local, h.global = h.sweep[:n-1], h.flags[:n-1], h.local[:n-1], h.global[:n-1]
+		h.holes--
+	}
+	if h.holes > 64 && h.holes*4 > len(h.sweep) {
+		h.dirty = true // the rebuild closes the holes
+	}
+}
+
+// reparent links a's node again if the stable ID its world.parent names
+// changed: the component was added, removed or written. What the ID
+// resolves to changes only with the structure, which updates the links
+// itself.
+func (h *hierarchy) reparent(s *Store, a ecs.Entity) {
+	if h.dirty {
+		return
+	}
+	k := h.find(a)
+	if k < 0 {
+		return // not a node: a world.parent without a transform does nothing
+	}
+	var pid uuid.UUID
+	if h.par.Has(a) {
+		pid = h.par.Get(a).Entity
+	}
+	if pid == h.sweep[k].pid {
+		return
+	}
+	if h.sweep[k].children > 0 {
+		h.dirty = true // depths below it change, and it may close a cycle
+		return
+	}
+	h.unlink(k)
+	h.flags[k] |= markLocal
+	h.link(s, k)
+}
+
+// globalChanged updates a's node after its world.global_transform was
+// added or removed.
+func (h *hierarchy) globalChanged(a ecs.Entity) {
+	if k := h.find(a); k >= 0 {
+		h.sweep[k].hasG = h.gx.Has(a)
+		h.flags[k] |= markGlobal
+	}
+}
+
+// link links node k, which has no link and no children, under the node
+// its world.parent names, as a rebuild would. A node with no children
+// cannot be part of a cycle, so it is a child of that node, moved to the
+// end of the sweep if that node comes after it.
+func (h *hierarchy) link(s *Store, k int32) {
+	a := h.sweep[k].e
+	if !h.par.Has(a) {
+		return
+	}
+	pid := h.par.Get(a).Entity
+	h.sweep[k].pid = pid
+	p := int32(-1)
+	if pe, ok := s.index[pid]; ok {
+		if pe == a {
+			return // a node that names itself is a root
+		}
+		p = h.find(pe)
+	}
+	if p < 0 {
+		if pid != (uuid.UUID{}) {
+			h.orphans[pid]++
+			h.sweep[k].orphan = true
+		}
+		return
+	}
+	if p > k {
+		k = h.move(k)
+	}
+	n := &h.sweep[k]
+	n.parent, n.link, n.depth = p, p, h.sweep[p].depth+1
+	h.sweep[p].children++
+}
+
+// unlink makes node k a root that names no parent.
+func (h *hierarchy) unlink(k int32) {
+	n := &h.sweep[k]
+	if n.link >= 0 {
+		h.sweep[n.link].children--
+	} else if n.orphan {
+		if c := h.orphans[n.pid] - 1; c > 0 {
+			h.orphans[n.pid] = c
+		} else {
+			delete(h.orphans, n.pid)
+		}
+	}
+	n.parent, n.link, n.depth, n.pid, n.orphan = -1, -1, 0, uuid.UUID{}, false
+}
+
+// move moves node k, which has no children, to the end of the sweep, and
+// returns its new index.
+func (h *hierarchy) move(k int32) int32 {
+	j := int32(len(h.sweep))
+	h.sweep = append(h.sweep, h.sweep[k])
+	h.flags = append(h.flags, h.flags[k]|markLocal)
+	h.local = append(h.local, h.local[k])
+	h.global = append(h.global, h.global[k])
+	h.at[h.sweep[j].e.ID()] = j
+	h.bury(k)
+	return j
+}
+
+// bury makes node k a hole.
+func (h *hierarchy) bury(k int32) {
+	h.sweep[k] = sweepNode{parent: -1, link: -1}
+	h.flags[k] = 0
+	h.holes++
+}
+
+// rebuild rebuilds the sweep if the hierarchy is dirty. Entities are taken
+// in stable-ID order and sorted by (depth, stable ID), so the result does
+// not depend on storage order. A node that was in the old sweep keeps its
+// pose and marks; one that is new, or whose parent is another entity now,
+// is marked to be composed again.
 func (h *hierarchy) rebuild(s *Store) {
 	if !h.dirty {
 		return
 	}
 	h.dirty = false
-	h.nodes = h.nodes[:0]
 	s.settle()
+	h.nodes = h.nodes[:0]
+	for _, en := range s.sorted {
+		if h.xf.Has(en.e) {
+			h.nodes = append(h.nodes, node{e: en.e, parent: -1, link: -1, depth: -1, old: h.find(en.e)})
+		}
+	}
+	h.grow(s)
+	h.oldSweep, h.sweep = h.sweep, h.oldSweep[:0]
+	h.oldFlags, h.flags = h.flags, h.oldFlags[:0]
+	h.oldLocal, h.local = h.local, h.oldLocal[:0]
+	h.oldGlobal, h.global = h.global, h.oldGlobal[:0]
 	h.at = slices.Grow(h.at[:0], len(s.handles))[:len(s.handles)]
 	for i := range h.at {
 		h.at[i] = -1
 	}
-	for _, en := range s.sorted {
-		if h.xf.Has(en.e) {
-			h.at[en.e.ID()] = int32(len(h.nodes))
-			h.nodes = append(h.nodes, node{e: en.e, parent: -1, depth: -1})
-		}
+	for i := range h.nodes {
+		h.at[h.nodes[i].e.ID()] = int32(i) // node index, until the sweep is built
 	}
 	// A parent is a node when its stable ID names a live entity with a
 	// transform: the index has only live entities, at only this rebuild's
 	// nodes.
+	clear(h.orphans)
 	for i := range h.nodes {
 		n := &h.nodes[i]
-		if h.par.Has(n.e) {
-			if pe, ok := s.index[h.par.Get(n.e).Entity]; ok {
-				if p := h.at[pe.ID()]; p >= 0 && p != int32(i) {
-					n.parent = p
+		if !h.par.Has(n.e) {
+			continue
+		}
+		pid := h.par.Get(n.e).Entity
+		n.pid = pid
+		if pe, ok := s.index[pid]; ok {
+			if p := h.at[pe.ID()]; p >= 0 {
+				if p != int32(i) {
+					n.parent, n.link = p, p
 				}
+				continue
 			}
+		}
+		if pid != (uuid.UUID{}) {
+			h.orphans[pid]++
+			n.orphan = true
 		}
 	}
 	// Depths, with cycle detection: 0 unvisited, 1 on the current walk,
@@ -725,75 +1061,152 @@ func (h *hierarchy) rebuild(s *Store) {
 		h.perm[h.counts[d]] = int32(i)
 		h.counts[d]++
 	}
-	// at[i] is node i's place in the sweep; reuse state's backing store
-	// would be too clever, so reuse stack.
+	// stack[i] is node i's place in the sweep.
 	h.stack = slices.Grow(h.stack[:0], len(h.nodes))[:len(h.nodes)]
 	for k, i := range h.perm {
 		h.stack[i] = int32(k)
 	}
-	h.sweep = h.sweep[:0]
-	for _, i := range h.perm {
+	for k, i := range h.perm {
 		n := &h.nodes[i]
-		p := int32(-1)
+		sn := sweepNode{e: n.e, parent: -1, link: -1, depth: n.depth, pid: n.pid, orphan: n.orphan, hasG: h.gx.Has(n.e)}
+		var pe ecs.Entity
 		if n.parent >= 0 {
-			p = h.stack[n.parent]
+			sn.parent, pe = h.stack[n.parent], h.nodes[n.parent].e
 		}
-		h.sweep = append(h.sweep, sweepNode{e: n.e, parent: p, hasG: h.gx.Has(n.e)})
+		if n.link >= 0 {
+			sn.link = h.stack[n.link]
+		}
+		f, l, g := markLocal, world.Transform{}, world.GlobalTransform{}
+		if n.old >= 0 {
+			o := &h.oldSweep[n.old]
+			f, l, g = h.oldFlags[n.old]&(markLocal|markGlobal), h.oldLocal[n.old], h.oldGlobal[n.old]
+			var ope ecs.Entity
+			if o.parent >= 0 {
+				ope = h.oldSweep[o.parent].e
+			}
+			if ope != pe || h.interp[n.e.ID()].e != n.e {
+				f |= markLocal // a new parent, or a transform removed and added again
+			} else if o.hasG != sn.hasG {
+				f |= markGlobal
+			}
+		}
+		h.sweep = append(h.sweep, sn)
+		h.flags = append(h.flags, f)
+		h.local = append(h.local, l)
+		h.global = append(h.global, g)
+		h.at[n.e.ID()] = int32(k)
 	}
-	h.global = slices.Grow(h.global[:0], len(h.sweep))[:len(h.sweep)]
-	h.skip = slices.Grow(h.skip[:0], len(h.sweep))[:len(h.sweep)]
-	if n := len(s.handles); len(h.interp) < n {
-		h.interp = append(h.interp, make([]interpState, n-len(h.interp))...)
+	for k := range h.sweep {
+		if l := h.sweep[k].link; l >= 0 {
+			h.sweep[l].children++
+		}
 	}
+	h.holes = 0
 }
 
-// propagate recomputes every GlobalTransform: one linear sweep in depth
-// order. It also keeps each entity's pose from before the sweep as its
-// previous one, or,
-// where the blend is skipped, its new pose: for an entity seen for the
-// first time, one whose resolved parent changed, one teleported, and the
-// children of any of those. It allocates nothing once the lists have
-// grown. Every entity in
-// the sweep is alive: destroying one marks the hierarchy dirty, so the
-// unchecked Ark accessors are safe here (archetype moves do not change an
-// Ark entity).
+// propagate brings every GlobalTransform up to date: one sweep in parent
+// order that composes the nodes whose world.transform differs from the one
+// they were last composed from, those marked, and the children of those
+// whose pose changed, and writes back a world.global_transform that differs
+// from the pose last written. It also keeps each entity's pose from before
+// the sweep as its previous one, or, where the blend is skipped, its new
+// pose: for an entity seen for the first time, one whose resolved parent
+// changed, one teleported, and the children of any of those. A node stays
+// marked until its pose has settled: until its world.global_transform and
+// both interpolation poses hold the same bits, so a node the sweep passes
+// over would come out unchanged. It allocates nothing once the lists have
+// grown. Every node in the sweep is alive: destroying one removes it or
+// marks the hierarchy dirty, so the unchecked Ark accessors are safe here
+// (archetype moves do not change an Ark entity).
 func (h *hierarchy) propagate(s *Store) {
-	h.rebuild(s)
+	h.update(s)
+	all := h.all
+	h.all = false
 	for k := range h.sweep {
 		n := &h.sweep[k]
-		l := h.xf.GetUnchecked(n.e)
-		var g world.GlobalTransform
-		if n.parent < 0 {
-			g = world.GlobalTransform{Position: l.Position, Rotation: l.Rotation, Scale: l.Scale}
-		} else {
-			g = compose(&h.global[n.parent], l)
+		if n.e == (ecs.Entity{}) {
+			continue // a hole: no flags
 		}
-		h.global[k] = g
+		f := h.flags[k] &^ (outChanged | outSkip)
+		if all || n.parent >= 0 && h.flags[n.parent]&outChanged != 0 {
+			f |= markLocal
+		}
+		l := h.xf.GetUnchecked(n.e)
+		if !sameLocal(l, &h.local[k]) {
+			f |= markLocal
+		}
+		var gp *world.GlobalTransform
+		if n.hasG {
+			gp = h.gx.GetUnchecked(n.e)
+			if f&markLocal == 0 && !sameBits(gp, &h.global[k]) {
+				f |= markGlobal
+			}
+		}
+		if f&(markLocal|markGlobal) == 0 {
+			h.flags[k] = 0
+			continue
+		}
+		old := h.global[k]
+		g := old
+		if f&markLocal != 0 {
+			if n.parent < 0 {
+				g = world.GlobalTransform{Position: l.Position, Rotation: l.Rotation, Scale: l.Scale}
+			} else {
+				g = compose(&h.global[n.parent], l)
+			}
+			h.local[k], h.global[k] = *l, g
+		}
 		// The previous pose is the one drawn at the end of the last tick:
 		// the GlobalTransform as this propagate finds it, which includes a
 		// system's direct writes after the last propagate.
 		st := &h.interp[n.e.ID()]
 		last := st.curr
-		if n.hasG {
-			gp := h.gx.GetUnchecked(n.e)
+		if gp != nil {
 			last, *gp = *gp, g
 			if last != g {
-				s.changes++ // a transform written through a pointer shows here
+				s.markTransform(handle(n.e)) // also catches writes through pointers
 			}
 		}
 		var pe ecs.Entity
 		if n.parent >= 0 {
 			pe = h.sweep[n.parent].e
 		}
-		skip := st.e != n.e || st.parent != pe || st.teleport || (n.parent >= 0 && h.skip[n.parent])
+		skip := st.e != n.e || st.parent != pe || st.teleport || (n.parent >= 0 && h.flags[n.parent]&outSkip != 0)
 		if skip {
 			st.prev = g
 		} else {
 			st.prev = last
 		}
 		st.e, st.parent, st.curr, st.teleport = n.e, pe, g, false
-		h.skip[k] = skip
+		f = 0
+		if skip {
+			f = outSkip | outChanged
+		} else if !sameBits(&old, &g) {
+			f = outChanged
+		}
+		if last != g || !sameBits(&last, &g) || !sameBits(&st.prev, &g) {
+			f |= markGlobal // not settled: look again next time
+		}
+		h.flags[k] = f
 	}
+}
+
+// sameLocal reports whether a and b hold the same bits.
+func sameLocal(a, b *world.Transform) bool {
+	return sameVec(a.Position, b.Position) && sameVec(a.Scale, b.Scale) && sameVec(a.Rotation.V, b.Rotation.V) &&
+		math.Float32bits(a.Rotation.W) == math.Float32bits(b.Rotation.W)
+}
+
+// sameBits reports whether a and b hold the same bits: unlike ==, it tells
+// -0 from 0, and a NaN equals itself.
+func sameBits(a, b *world.GlobalTransform) bool {
+	return sameVec(a.Position, b.Position) && sameVec(a.Scale, b.Scale) && sameVec(a.Rotation.V, b.Rotation.V) &&
+		math.Float32bits(a.Rotation.W) == math.Float32bits(b.Rotation.W)
+}
+
+func sameVec(a, b mgl32.Vec3) bool {
+	return math.Float32bits(a[0]) == math.Float32bits(b[0]) && math.Float32bits(a[1]) == math.Float32bits(b[1]) &&
+		math.Float32bits(a[2]) == math.Float32bits(b[2])
 }
 
 // previous returns a's previous pose; see [Store.Previous].

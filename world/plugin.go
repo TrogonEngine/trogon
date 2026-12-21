@@ -185,20 +185,16 @@ func (r *registry) create(w *core.World) error {
 	types := r.app.MustResource[*world.Types]()
 	s := NewStore(types)
 	buf := &world.CommandBuffer{}
-	w.SetCheckpointResource[world.Store](s, func() (func() error, error) {
+	w.SetCheckpointCapture[world.Store](s, func(reuse core.Capture) (core.Capture, error) {
 		if buf.Len() != 0 {
 			return nil, fmt.Errorf("commands must be flushed before capture")
 		}
-		data := world.AppendWorld(nil, s, core.SnapshotPersist)
-		return func() error {
-			buf.Reset()
-			for s.Len() > 0 {
-				if err := s.Destroy(s.At(s.Len() - 1)); err != nil {
-					return err
-				}
-			}
-			return world.LoadWorld(s, data, core.SnapshotPersist)
-		}, nil
+		c, _ := reuse.(*storeCapture)
+		if c == nil {
+			c = &storeCapture{s: s, buf: buf}
+		}
+		c.data = world.AppendWorld(c.data[:0], s, core.SnapshotPersist)
+		return c, nil
 	})
 	// Empty at the checkpoint boundary, cleared by the store restore.
 	w.SetDerivedResource[*world.CommandBuffer](buf)
@@ -208,6 +204,24 @@ func (r *registry) create(w *core.World) error {
 	}
 	r.worlds = append(r.worlds, live{w: w, s: s})
 	return nil
+}
+
+// storeCapture is a world's entities at a checkpoint. A later checkpoint
+// can take them again into the same buffer.
+type storeCapture struct {
+	s    *Store
+	buf  *world.CommandBuffer
+	data []byte
+}
+
+func (c *storeCapture) Restore() error {
+	c.buf.Reset()
+	for c.s.Len() > 0 {
+		if err := c.s.Destroy(c.s.At(c.s.Len() - 1)); err != nil {
+			return err
+		}
+	}
+	return world.LoadWorld(c.s, c.data, core.SnapshotPersist)
 }
 
 // destroy tears the world's storage down.
