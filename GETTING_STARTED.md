@@ -1,44 +1,50 @@
 # Get started with Trogon Audio3D
 
-Turn mono sounds into stereo, [headphone](binaural) or [surround](surround) audio that follows a position in the world. Your program handles decoding, sample rates and playback.
 
-[Documentation](https://trogonengine.github.io/docs/audio3d/) · [All modules](https://trogonengine.github.io/docs/#modules) · [Changelog](CHANGELOG.md)
+Turn mono sounds into stereo, [headphone](https://trogonengine.github.io/docs/audio3d/binaural/) or [surround](https://trogonengine.github.io/docs/audio3d/surround/) audio that follows a position in the world. Your program handles decoding, sample rates and playback.
+
+[All modules](https://trogonengine.github.io/docs/modules/) · [Changelog](https://trogonengine.github.io/docs/changelogs/audio3d/)
 
 ## Install
+
+Use Go 1.25 or later. Run this command inside your Go module.
 
 ```sh
 go get github.com/trogonengine/audio3d@latest
 ```
 
-Needs Go 1.25 or later.
-
 ## Place a sound
 
-```go
-headphones, err := binaural.New(48000)
-listener := audio3d.Listener{}
-cue, err := listener.Locate(audio3d.Point{Position: audio3d.Vec3{X: 3, Z: -4}, Gain: 0.8})
+Create one headphone renderer per mono source. Use 48 kHz for both input and output in this example.
 
-voice, err := audio3d.NewVoice(footsteps, headphones, cue) // footsteps is your mono audio3d.Reader
-mix := make([]float32, 2*512)                              // 512 interleaved stereo frames
-n, err := voice.ReadFloat32s(mix)
+```go
+func place(footsteps audio3d.Reader) (*audio3d.Voice, error) {
+	headphones, err := binaural.New(48000)
+	if err != nil {
+		return nil, err
+	}
+	listener := audio3d.Listener{}
+	cue, err := listener.Locate(audio3d.Point{Position: audio3d.Vec3{X: 3, Z: -4}, Gain: 0.8})
+	if err != nil {
+		return nil, err
+	}
+	return audio3d.NewVoice(footsteps, headphones, cue)
+}
 ```
 
-- Positions use metres and angles use radians. Zero gain is silent. See [positioning](positioning.md).
-- Give each emitter its own renderer, and call `SetCue` as it moves.
-- For a moving source, put a [DopplerReader](doppler.md) before the renderer.
+Call `voice.ReadFloat32s(mix)` with a buffer of 1,024 floats for 512 stereo frames. It returns the number of interleaved samples written and an error.
+
+- Positions use metres and angles use radians. Zero gain is silent. See [positioning](https://trogonengine.github.io/docs/audio3d/positioning/).
+- Call `SetCue` as it moves.
+- For a moving source, put a [DopplerReader](https://trogonengine.github.io/docs/audio3d/doppler/) before the renderer.
 - To mix by hand, clear the interleaved buffer once, mix every voice, then limit the output.
 
-The [playback test](playback_test.go) runs the whole path.
+## Try it
 
-## Test
+From the repository root, run the [playback test](playback_test.go) with a generated tone.
 
 ```sh
-go test ./...
+go test -v -run '^TestSpatialPlayback$' .
 ```
 
-## Releases and license
-
-Trogon is before 1.0, so a release can change an API or a file format in place. Each module has its own [version](VERSION) and tag. The [SDK](https://github.com/TrogonEngine/trogon) tests updates before it adopts them. See the [release policy](https://github.com/TrogonEngine/trogon/blob/main/docs/versions.md).
-
-[MIT](LICENSE).
+[MIT](LICENSE)
