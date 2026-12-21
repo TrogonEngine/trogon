@@ -13,6 +13,7 @@ import (
 
 	"github.com/trogonengine/assets/bake"
 	"github.com/trogonengine/assets/pak"
+	"github.com/trogonengine/core/contracts/assets"
 	"github.com/trogonengine/core/contracts/gfx"
 	"github.com/trogonengine/core/contracts/physics"
 	cw "github.com/trogonengine/core/contracts/world"
@@ -22,7 +23,7 @@ import (
 
 // bakePak bakes a project's asset tree and writes its release pack:
 //
-//	assetbake pak -root assets -out game.pak [-cache .engine/bake] [-target NAME] [-profile FILE] [-json]
+//	assetbake pak -root assets -out game.pak [-entry PATH]... [-cache .engine/bake] [-target NAME] [-profile FILE] [-json]
 //
 // The cache makes a re-bake incremental (only sources whose dependency
 // graph changed are baked again); without -cache a fresh temporary cache
@@ -37,6 +38,11 @@ func bakePak(args []string, out io.Writer) (result error) {
 	profilePath := fs.String("profile", "", "delivery profile JSON file")
 	asJSON := fs.Bool("json", false, "emit a machine-readable delivery report")
 	cache := fs.String("cache", "", "bake cache directory (default: a temporary one)")
+	var roots []string
+	fs.Func("entry", "include this source and its dependencies (root-relative, repeatable)", func(s string) error {
+		roots = append(roots, s)
+		return nil
+	})
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -50,7 +56,7 @@ func bakePak(args []string, out io.Writer) (result error) {
 	}
 	report.Target = policy.Target
 	if *root == "" || *dst == "" || fs.NArg() != 0 {
-		return errors.New("usage: assetbake pak -root DIR -out FILE [-cache DIR] [-target NAME] [-profile FILE] [-json]")
+		return errors.New("usage: assetbake pak -root DIR -out FILE [-entry PATH]... [-cache DIR] [-target NAME] [-profile FILE] [-json]")
 	}
 	// Open may create missing sidecars. Validate before opening the baker,
 	// creating a cache or touching the destination.
@@ -59,7 +65,7 @@ func bakePak(args []string, out io.Writer) (result error) {
 		return err
 	}
 	importers := append(bake.DefaultImporters(), bake.Adapt(world.NewSceneImporter(types)))
-	problems, err := assetcheck.CheckWithImporters(*root, importers)
+	selection, problems, err := assetcheck.Plan(*root, importers, roots)
 	if err != nil {
 		return err
 	}
@@ -87,7 +93,8 @@ func bakePak(args []string, out io.Writer) (result error) {
 	if p := b.Problems(); len(p) > 0 {
 		return fmt.Errorf("asset tree problems: %v", p)
 	}
-	objects, bakeErr := b.Objects(context.Background())
+	report.Sources = selection.Sources
+	objects, bakeErr := bakeBundle(context.Background(), b, selection)
 	report.Diagnostics = append(report.Diagnostics, b.Diagnostics()...)
 	policyErr := policy.evaluate(report.Diagnostics)
 	if !*asJSON {
@@ -133,6 +140,39 @@ func bakePak(args []string, out io.Writer) (result error) {
 		fmt.Fprintf(out, "%s: %d entries, %d bytes\n", *dst, count, size)
 	}
 	return nil
+}
+
+// Keep every output of a selected source together, including glTF sub-assets.
+// Verify that the chosen target actually produced each referenced GUID.
+func bakeBundle(ctx context.Context, b *bake.Baker, selection assetcheck.Selection) ([]bake.Object, error) {
+	if len(selection.Sources) == 0 {
+		return b.Objects(ctx)
+	}
+	var objects []bake.Object
+	for _, name := range selection.Sources {
+		result, err := b.Bake(ctx, name)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+		if len(result.Outputs) == 0 {
+			return nil, fmt.Errorf("%s: selected source produced no assets", name)
+		}
+		produced := make(map[assets.GUID]bool, len(result.Outputs))
+		for _, output := range result.Outputs {
+			data, err := b.Open(ctx, output.GUID)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", name, err)
+			}
+			objects = append(objects, bake.Object{GUID: output.GUID, Data: data})
+			produced[output.GUID] = true
+		}
+		for _, id := range selection.Required[name] {
+			if !produced[id] {
+				return nil, fmt.Errorf("%s: missing required output %s", name, id)
+			}
+		}
+	}
+	return objects, nil
 }
 
 // publishPak owns the staged file and closes it before replacing an

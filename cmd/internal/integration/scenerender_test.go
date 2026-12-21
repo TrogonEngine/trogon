@@ -257,7 +257,11 @@ func TestSceneRenderCameraSunAndRebuild(t *testing.T) {
 	sun := a.spawn(t, 2, uuid.UUID{}, sunTr, nil)
 	sp, _ := a.s.Add(sun, gfx.SunComponentID)
 	sp.(*gfx.Sun).Shadows = true
-	box := a.spawn(t, 3, uuid.UUID{}, ident, nil)
+	// Put the mesh in the camera's -X view. An offscreen mesh can draw
+	// into a shadow map once and then legitimately disappear from commands.
+	boxTr := ident
+	boxTr.Position = mgl32.Vec3{-6, 2, 10}
+	box := a.spawn(t, 3, uuid.UUID{}, boxTr, nil)
 	a.meshInstance(t, box, gfx.MeshInstance{Mesh: uuid.UUID(meshG), Color: mgl32.Vec4{1, 1, 1, 1}})
 
 	pk := a.frameUntil(t, "the view and the mesh", func(pk *gfx.FramePacket) bool {
@@ -279,12 +283,32 @@ func TestSceneRenderCameraSunAndRebuild(t *testing.T) {
 		t.Errorf("sun %+v", pk.Sun)
 	}
 
-	// Mesh batches are the only indexed draws; a mesh the renderer does
-	// not know is skipped without one.
-	drawn := func() uint64 { return a.dev.Device().Counts().Ops[gfx.OpDrawIndexed] }
-	if drawn() == 0 {
-		t.Fatal("the mesh was never drawn before the rebuild")
+	// Require an indexed draw to a color target. Depth-only shadow
+	// submissions cannot prove that the camera sees the uploaded mesh.
+	waitForDraw := func(stage string) {
+		t.Helper()
+		for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); {
+			if err := a.app.Frame(time.Second / 60); err != nil {
+				t.Fatal(err)
+			}
+			list := a.dev.Device().LastSubmit()
+			colorPass := false
+			for _, cmd := range list.Cmds {
+				switch cmd.Op {
+				case gfx.OpBeginPass:
+					colorPass = list.Passes[cmd.Index].Color.Target != 0
+				case gfx.OpEndPass:
+					colorPass = false
+				case gfx.OpDrawIndexed:
+					if colorPass {
+						return
+					}
+				}
+			}
+		}
+		t.Fatalf("no mesh draw in a color pass %s the renderer rebuild", stage)
 	}
+	waitForDraw("before")
 
 	// Rebuild the renderer between frames: the new one starts with no
 	// meshes, and the scene renderer must upload the world's again.
@@ -296,18 +320,7 @@ func TestSceneRenderCameraSunAndRebuild(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// The new renderer builds its pipelines in the background, so the
-	// mesh may be skipped for a few frames under load; stale handles
-	// would never draw, however long this waits.
-	before := drawn()
-	for deadline := time.Now().Add(2 * time.Second); drawn() == before && time.Now().Before(deadline); {
-		if err := a.app.Frame(time.Second / 60); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if drawn() == before {
-		t.Error("after the rebuild the mesh is not drawn: the scene renderer kept the old renderer's handles")
-	}
+	waitForDraw("after")
 }
 
 // TestSceneExtractorOtherWorld: the gfx.SceneExtractor resource draws any

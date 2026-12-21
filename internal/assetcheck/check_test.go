@@ -96,6 +96,29 @@ func TestMoveAndBrokenReferences(t *testing.T) {
 	}
 }
 
+func TestPlanFollowsCyclicSceneLinksOnce(t *testing.T) {
+	root := t.TempDir()
+	a, b := assets.NewGUID(), assets.NewGUID()
+	for _, scene := range []struct {
+		name     string
+		id, link assets.GUID
+	}{
+		{"a.scene", a, b},
+		{"b.scene", b, a},
+		{"outside.scene", assets.NewGUID(), a},
+	} {
+		put(t, root, scene.name+".meta", meta(scene.id))
+		put(t, root, scene.name, fmt.Sprintf(`{"schema_version":1,"entities":[],"links":{"%s":"%s"}}`, assets.NewGUID(), scene.link))
+	}
+	sel, problems, err := Plan(root, nil, []string{"b.scene"})
+	if err != nil || len(problems) != 0 || !reflect.DeepEqual(sel.Sources, []string{"a.scene", "b.scene"}) {
+		t.Fatal(sel, problems, err)
+	}
+	if !reflect.DeepEqual(sel.Required, map[string][]assets.GUID{"a.scene": {a}, "b.scene": {b}}) {
+		t.Fatal(sel.Required)
+	}
+}
+
 func TestSubassetsAndPrefabOverrides(t *testing.T) {
 	root := t.TempDir()
 	model := assets.NewGUID()
