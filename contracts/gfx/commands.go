@@ -18,6 +18,7 @@ const (
 	OpDispatchIndirect
 	OpDrawIndirect
 	OpDrawIndexedIndirect
+	OpNativeCompute
 	NumOps
 )
 
@@ -39,6 +40,8 @@ func (o Op) String() string {
 		return "Draw"
 	case OpDrawIndexed:
 		return "DrawIndexed"
+	case OpNativeCompute:
+		return "NativeCompute"
 	case OpBeginCompute:
 		return "BeginCompute"
 	case OpDispatch:
@@ -153,15 +156,36 @@ type RenderPassDesc struct {
 	Width, Height uint32
 }
 
+// NativeCompute records a trusted provider outside a render or compute
+// pass. Handles are borrowed only while Record runs. Vulkan providers
+// receive the physical device, device, command buffer and VkImages in
+// GENERAL layout, in the order of Storage. Restore GENERAL before returning.
+// Do not end, submit or retain the command buffer, or reenter the device.
+type NativeCompute struct {
+	Backend Backend
+	Storage []TextureID
+	Record  func(physical, device, command uintptr, images []uintptr) error
+}
+
+// Native appends a device-specific compute job. An incompatible backend
+// rejects the command rather than running a substitute.
+func (l *CommandList) Native(pass NativeCompute) {
+	l.NativePasses = append(l.NativePasses, pass)
+	l.Cmds = append(l.Cmds, Command{Op: OpNativeCompute, Index: uint32(len(l.NativePasses) - 1)})
+}
+
 // CommandList is a reusable list of commands. Reset keeps the backing
 // arrays, so recording a frame of the same size again allocates nothing.
 type CommandList struct {
-	Passes []RenderPassDesc
-	Cmds   []Command
+	NativePasses []NativeCompute
+	Passes       []RenderPassDesc
+	Cmds         []Command
 }
 
 // Reset empties the list and keeps its capacity.
 func (l *CommandList) Reset() {
+	clear(l.NativePasses)
+	l.NativePasses = l.NativePasses[:0]
 	l.Passes = l.Passes[:0]
 	l.Cmds = l.Cmds[:0]
 }

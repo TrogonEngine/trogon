@@ -23,13 +23,14 @@ type MeshInstance struct {
 	Color mgl32.Vec4 `god3:"id=3,name=color,class=authored,min=0,colour"`
 }
 
-// SceneLight is a point or spot light at the entity's
-// world.global_transform. A spot light points down the entity's local -Z.
+// SceneLight is a point, spot or area light at the entity's
+// world.global_transform. A spot light points down the entity's local -Z,
+// and an area light faces it, its height along local +Y.
 //
 //god3:component name=gfx.light id=7 version=1
 type SceneLight struct {
-	// Type is 0 for a point light, 1 for a spot light (see [LightType]).
-	Type uint8 `god3:"id=1,name=type,class=authored,max=1,enum=point|spot"`
+	// Type is the [LightType]: point, spot, rectangle or disc.
+	Type uint8 `god3:"id=1,name=type,class=authored,max=3,enum=point|spot|rect|disc"`
 	// Color is linear RGB.
 	Color mgl32.Vec3 `god3:"id=2,name=color,class=authored,min=0,colour"`
 	// Intensity multiplies Color; light falls off with the inverse square.
@@ -41,6 +42,17 @@ type SceneLight struct {
 	Outer float32 `god3:"id=6,name=outer,class=authored,min=0,max=1.5707964,unit=rad"`
 	// Shadows asks for shadow maps: one for a spot, six for a point light.
 	Shadows bool `god3:"id=7,name=shadows,class=authored"`
+	// Width and Height are an area light's size: a disc's diameter is Width.
+	Width  float32 `god3:"id=8,name=width,class=authored,min=0,unit=m"`
+	Height float32 `god3:"id=9,name=height,class=authored,min=0,unit=m"`
+	// TwoSided makes an area light glow on its back too.
+	TwoSided bool `god3:"id=10,name=two_sided,class=authored"`
+	// Profile gives four angular brightness samples. Zero leaves the default distribution.
+	Profile mgl32.Vec4 `god3:"id=11,name=profile,class=authored,min=0,max=1"`
+	// Pattern is a spot light's 4 by 4 projection mask, row-major from top left.
+	Pattern uint32 `god3:"id=12,name=pattern,class=authored,min=0,max=65535"`
+	// Volumetric controls the strength of point or spot light scattering in fog.
+	Volumetric float32 `god3:"id=13,name=volumetric,class=authored,min=0,max=16"`
 }
 
 // DefaultMeshInstance is a new MeshInstance: no mesh, the default
@@ -48,9 +60,10 @@ type SceneLight struct {
 func DefaultMeshInstance() MeshInstance { return MeshInstance{Color: mgl32.Vec4{1, 1, 1, 1}} }
 
 // DefaultSceneLight is a new SceneLight: a white point light of
-// intensity 1 reaching 10 m, with a 20 to 30 degree cone if made a spot.
+// intensity 1 reaching 10 m, with a 20 to 30 degree cone if made a spot
+// and a 1 m square if made an area light.
 func DefaultSceneLight() SceneLight {
-	return SceneLight{Color: mgl32.Vec3{1, 1, 1}, Intensity: 1, Range: 10, Inner: 0.34906584, Outer: 0.5235988}
+	return SceneLight{Color: mgl32.Vec3{1, 1, 1}, Intensity: 1, Range: 10, Inner: 0.34906584, Outer: 0.5235988, Width: 1, Height: 1}
 }
 
 // Camera is the view of a scene: the entity's world.global_transform

@@ -93,8 +93,20 @@ type System struct {
 
 	// Exclusive marks a system that needs the whole world. It may touch
 	// anything, and it conflicts with every system in its stage that is
-	// exclusive or declares a component or a resource.
+	// exclusive or declares a component or a resource. It always runs
+	// alone (see Alone).
 	Exclusive bool
+
+	// Alone marks a system that must not run at the same time as any other
+	// system, such as one that changes the world's structure (spawns,
+	// destroys, adds or removes components) or touches state no
+	// declaration names. With parallel execution on (see
+	// [App.SetSystemWorkers]) it gets a batch of its own, at its place in
+	// the canonical order. Unlike Exclusive it conflicts with nothing at
+	// startup, so it adds no ordering requirement, and in serial execution
+	// it changes nothing. A system that declares no component, resource or
+	// event at all runs alone whatever this says.
+	Alone bool
 
 	// After names systems of the same stage that must run before this one;
 	// Before names systems of the same stage that must run after it. Every
@@ -138,6 +150,12 @@ func (s System) clone() System {
 //
 // A SystemCtx is valid only during the Run call it was passed to. Do not
 // retain it or pass it to another goroutine.
+//
+// With parallel execution on (see [App.SetSystemWorkers]), systems of one
+// batch run at the same time on different goroutines. The resource and
+// event accessors on SystemCtx stay safe then: they synchronize the
+// registries they look things up in. A system that reaches the App's or a
+// world's resources some other way must not add or remove one.
 type SystemCtx struct {
 	app     *App
 	name    string
@@ -147,6 +165,12 @@ type SystemCtx struct {
 	stage   Stage
 	checked bool
 	access  accessSet
+	// shared is true when the system runs in a parallel batch: lookups in
+	// the resource registry and the event bus then go through sched.mu.
+	shared bool
+	// evq caches the last event queue a shared system looked up. Queues
+	// are never removed from the bus, so an entry never goes stale.
+	evq any
 }
 
 // System returns the name of the running system.
@@ -199,6 +223,13 @@ func (c *SystemCtx) undeclared(key AccessKey, write bool) {
 // [App.Resource]. The system must declare T in ReadsRes or WritesRes.
 func (c *SystemCtx) Resource[T any]() (T, bool) {
 	c.CheckRead(AccessKey{Kind: AccessResource, Type: TypeID{typeKey[T]{}}})
+	if c.shared {
+		mu := &c.app.sched.mu
+		mu.RLock()
+		v, ok := c.app.Resource[T]()
+		mu.RUnlock()
+		return v, ok
+	}
 	return c.app.Resource[T]()
 }
 
@@ -206,21 +237,29 @@ func (c *SystemCtx) Resource[T any]() (T, bool) {
 // set, like [App.MustResource]. The system must declare T in ReadsRes or
 // WritesRes.
 func (c *SystemCtx) MustResource[T any]() T {
-	c.CheckRead(AccessKey{Kind: AccessResource, Type: TypeID{typeKey[T]{}}})
-	return c.app.MustResource[T]()
+	v, ok := c.Resource[T]()
+	if !ok {
+		panic(fmt.Sprintf("core: no resource of type %s", typeName[T]()))
+	}
+	return v
 }
 
 // HasResource reports whether a resource of type T is set, like
 // [App.HasResource]. The system must declare T in ReadsRes or WritesRes.
 func (c *SystemCtx) HasResource[T any]() bool {
-	c.CheckRead(AccessKey{Kind: AccessResource, Type: TypeID{typeKey[T]{}}})
-	return c.app.HasResource[T]()
+	_, ok := c.Resource[T]()
+	return ok
 }
 
 // SetResource stores v as the App's resource of type T, like
 // [App.SetResource]. The system must declare T in WritesRes.
 func (c *SystemCtx) SetResource[T any](v T) {
 	c.CheckWrite(AccessKey{Kind: AccessResource, Type: TypeID{typeKey[T]{}}})
+	if c.shared {
+		mu := &c.app.sched.mu
+		mu.Lock()
+		defer mu.Unlock()
+	}
 	c.app.SetResource[T](v)
 }
 
@@ -229,6 +268,11 @@ func (c *SystemCtx) SetResource[T any](v T) {
 // WritesRes.
 func (c *SystemCtx) RemoveResource[T any]() bool {
 	c.CheckWrite(AccessKey{Kind: AccessResource, Type: TypeID{typeKey[T]{}}})
+	if c.shared {
+		mu := &c.app.sched.mu
+		mu.Lock()
+		defer mu.Unlock()
+	}
 	return c.app.RemoveResource[T]()
 }
 
@@ -242,6 +286,9 @@ func (c *SystemCtx) RemoveResource[T any]() bool {
 // does (see [EventQueue.Emit]).
 func (c *SystemCtx) Emit[E any](ev E) bool {
 	c.CheckWrite(AccessKey{Kind: AccessEvent, Type: TypeID{typeKey[E]{}}})
+	if c.shared {
+		return sharedQueue[E](c, true).Emit(ev)
+	}
 	return c.app.frame.events.Emit(ev)
 }
 
@@ -259,7 +306,42 @@ func (c *SystemCtx) Emit[E any](ev E) bool {
 // in FixedUpdate.
 func (c *SystemCtx) Events[E any]() []E {
 	c.CheckRead(AccessKey{Kind: AccessEvent, Type: TypeID{typeKey[E]{}}})
+	if c.shared {
+		if q := sharedQueue[E](c, false); q != nil {
+			return q.Read()
+		}
+		return nil
+	}
 	return c.app.frame.events.Read[E]()
+}
+
+// sharedQueue returns E's queue on the simulation bus for a system in a
+// parallel batch, creating it if create is set, or nil. The bus's queue map
+// is read under sched.mu and written under its write lock. Two systems
+// that emit one event type never share a batch, so the queue itself needs
+// no lock: an emitter appends to its write buffer and consumers read its
+// read buffer.
+func sharedQueue[E any](c *SystemCtx, create bool) *EventQueue[E] {
+	if q, ok := c.evq.(*EventQueue[E]); ok {
+		return q
+	}
+	mu, bus := &c.app.sched.mu, &c.app.frame.events
+	mu.RLock()
+	b, ok := bus.queues[eventKey[E]{}]
+	mu.RUnlock()
+	var q *EventQueue[E]
+	switch {
+	case ok:
+		q = b.(*EventQueue[E])
+	case !create:
+		return nil
+	default:
+		mu.Lock()
+		q = bus.Queue[E]()
+		mu.Unlock()
+	}
+	c.evq = q
+	return q
 }
 
 // Time returns the reading of the clocks for this call: the tick being

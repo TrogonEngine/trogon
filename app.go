@@ -60,6 +60,7 @@ type App struct {
 	systems   []systemReg // as registered
 	sched     *schedule   // built by Start after the last Build
 	unchecked bool        // access checks are off
+	workers   int         // SetSystemWorkers; 0 and 1 run stages serially
 	building  string      // the plugin whose Build is running, during Start
 	observer  SystemObserver
 	scan      stackScan  // App.Do's check for a call from a system
@@ -140,6 +141,12 @@ func (a *App) Start() error {
 	// Before Init, so that goroutines a plugin starts in Init can use Do.
 	a.do = newAppDoQueue(a)
 	a.run.begin()
+	if err := a.startWorkers(); err != nil {
+		a.state = stateStopping
+		shutdownErr := a.unwind()
+		a.state = stateFailed
+		return errors.Join(err, shutdownErr)
+	}
 	for _, p := range a.order {
 		a.run.initing = p.ID()
 		err := p.Init(a)
@@ -194,7 +201,7 @@ func (a *App) Shutdown() error {
 		return nil
 	case stateRunning:
 		if a.sched.active.Load() && a.sim.callbacks == 0 {
-			a.sched.shutdown = true
+			a.sched.shutdown.Store(true)
 			return nil
 		}
 		if a.frame.updating || a.sim.callbacks != 0 {

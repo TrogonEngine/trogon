@@ -32,6 +32,30 @@ func (f TextureFormat) GFX() gfx.TextureFormat {
 		return gfx.FormatBC7RGBAUnorm
 	case TexBC7SRGB:
 		return gfx.FormatBC7RGBAUnormSRGB
+	case TexETC2RGB8:
+		return gfx.FormatETC2RGB8Unorm
+	case TexETC2RGB8SRGB:
+		return gfx.FormatETC2RGB8UnormSRGB
+	case TexETC2RGBA8:
+		return gfx.FormatETC2RGBA8Unorm
+	case TexETC2RGBA8SRGB:
+		return gfx.FormatETC2RGBA8UnormSRGB
+	case TexEACR11:
+		return gfx.FormatEACR11Unorm
+	case TexEACRG11:
+		return gfx.FormatEACRG11Unorm
+	case TexASTC4x4:
+		return gfx.FormatASTC4x4Unorm
+	case TexASTC4x4SRGB:
+		return gfx.FormatASTC4x4UnormSRGB
+	case TexASTC6x6:
+		return gfx.FormatASTC6x6Unorm
+	case TexASTC6x6SRGB:
+		return gfx.FormatASTC6x6UnormSRGB
+	case TexASTC8x8:
+		return gfx.FormatASTC8x8Unorm
+	case TexASTC8x8SRGB:
+		return gfx.FormatASTC8x8UnormSRGB
 	}
 	return gfx.FormatUndefined
 }
@@ -49,27 +73,58 @@ func (t *Texture) TextureData() gfx.TextureData {
 }
 
 // MeshData returns m as an upload for the renderer, LODs, meshlets and morph
-// targets included: [StandardLayout]
-// becomes gfx.MeshPosNormalUVTangent and position plus normal becomes
-// gfx.MeshPosNormal, both without reordering. Other layouts are an
-// [ErrUnsupported] error. Indices widen to 32 bits; submeshes are ranges of
-// the same index buffer.
+// targets included: [StandardLayout] becomes gfx.MeshPosNormalUVTangent
+// and position plus normal becomes gfx.MeshPosNormal, both without
+// reordering. [StandardLayout] with [AttrUV1] or [AttrColor] becomes
+// gfx.MeshPosNormalUVTangentUV1Color: a missing second UV set repeats the
+// first and a missing colour is opaque white. Other layouts are an
+// [ErrUnsupported] error. Indices widen to 32 bits; submeshes are ranges
+// of the same index buffer.
 func (m *Mesh) MeshData() (gfx.MeshData, error) {
 	var f gfx.MeshFormat
-	switch m.Layout {
-	case StandardLayout:
-		f = gfx.MeshPosNormalUVTangent
-	case AttrPosition | AttrNormal:
+	switch {
+	case m.Layout == AttrPosition|AttrNormal:
 		f = gfx.MeshPosNormal
+	case m.Layout == StandardLayout:
+		f = gfx.MeshPosNormalUVTangent
+	case m.Layout.Has(StandardLayout) && m.Layout&^(StandardLayout|AttrUV1|AttrColor) == 0:
+		f = gfx.MeshPosNormalUVTangentUV1Color
 	default:
 		return gfx.MeshData{}, fmt.Errorf("assets: mesh %q: vertex layout %#x has no renderer format: %w", m.Name, uint16(m.Layout), ErrUnsupported)
 	}
-	d := gfx.MeshData{Label: m.Name, Format: f, Vertices: make([]float32, len(m.Vertices)/4), Indices: meshIndices(m.Indices, m.IndexFormat)}
-	if nativeBlocks() {
+	le := binary.LittleEndian
+	per, stride := f.Floats(), int(m.Layout.Stride()/4)
+	n := len(m.Vertices) / 4 / stride
+	d := gfx.MeshData{Label: m.Name, Format: f, Vertices: make([]float32, n*per), Indices: meshIndices(m.Indices, m.IndexFormat)}
+	switch {
+	case per == stride && nativeBlocks():
+		// The baked vertices are the renderer's, in the same order.
 		copy(blockBytes(d.Vertices), m.Vertices)
-	} else {
+	case per == stride:
 		for i := range d.Vertices {
-			d.Vertices[i] = math.Float32frombits(binary.LittleEndian.Uint32(m.Vertices[4*i:]))
+			d.Vertices[i] = math.Float32frombits(le.Uint32(m.Vertices[4*i:]))
+		}
+	default:
+		// The standard attributes lead; UV1 and colour follow them in
+		// both, where present.
+		uv1, hasUV1 := m.Layout.Offset(AttrUV1)
+		col, hasCol := m.Layout.Offset(AttrColor)
+		f32 := func(b []byte, off uint32) float32 { return math.Float32frombits(le.Uint32(b[off:])) }
+		for v := range n {
+			src, dst := m.Vertices[4*v*stride:][:4*stride], d.Vertices[v*per:][:per]
+			for k := range gfx.MeshFullVertexFloats {
+				dst[k] = f32(src, uint32(4*k))
+			}
+			dst[12], dst[13] = dst[6], dst[7]
+			if hasUV1 {
+				dst[12], dst[13] = f32(src, uv1), f32(src, uv1+4)
+			}
+			dst[14], dst[15], dst[16], dst[17] = 1, 1, 1, 1
+			if hasCol {
+				for k := range 4 {
+					dst[14+k] = f32(src, col+uint32(4*k))
+				}
+			}
 		}
 	}
 	if len(m.Submeshes) > 1 {
@@ -123,6 +178,12 @@ func (m *Material) MaterialDesc(texture func(GUID) gfx.TextureID) gfx.MaterialDe
 			Scatter:     m.Scatter,
 			Clearcoat:   m.Clearcoat,
 			GlassIOR:    m.GlassIOR,
+			Thickness:   m.Thickness,
+			Absorption:  m.Absorption,
+			Wetness:     m.Wetness,
+			Anisotropy:  m.Anisotropy,
+			Sheen:       m.Sheen,
+			Subsurface:  m.Subsurface,
 		},
 	}
 	if d.Shader == ShaderPBR {
@@ -147,6 +208,12 @@ func (m *Material) MaterialDesc(texture func(GUID) gfx.TextureID) gfx.MaterialDe
 		Normal:            tex(SlotNormal),
 		Occlusion:         tex(SlotOcclusion),
 		Emissive:          tex(SlotEmissive),
+	}
+	// The slots are in the order of gfx.TextureSet's bits.
+	for s, t := range m.Textures {
+		if t.TexCoord == 1 && !t.Texture.IsZero() {
+			d.Textures.UV1 |= gfx.TexBaseColor << s
+		}
 	}
 	return d
 }

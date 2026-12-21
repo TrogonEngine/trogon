@@ -60,10 +60,25 @@ const (
 	// FeatureMultiDrawIndirect: an indirect draw command may draw several
 	// consecutive argument records ([CommandList.MultiDrawIndexedIndirect]).
 	FeatureMultiDrawIndirect
+	// FeatureTextureCompressionETC2: the ETC2 and EAC formats (mobile GPUs;
+	// every OpenGL ES 3.0 device).
+	FeatureTextureCompressionETC2
+	// FeatureTextureCompressionASTC: the LDR ASTC formats (mobile GPUs and
+	// Apple silicon).
+	FeatureTextureCompressionASTC
+	// FeatureNativeStorage enables Vulkan storage passes with linear
+	// compute derivatives and unformatted writes.
+	FeatureNativeStorage
+	// FeatureNativeStorageRead adds unformatted storage image reads.
+	FeatureNativeStorageRead
 )
 
 // Has reports whether every feature in f2 is in f.
 func (f Features) Has(f2 Features) bool { return f&f2 == f2 }
+
+// Samples reports whether a device with f can sample t as it is, without
+// decoding it on the CPU first.
+func (f Features) Samples(t TextureFormat) bool { return f.Has(t.Feature()) }
 
 // Limits are device limits. The fields match WebGPU's limits; sizes and
 // counts are all uint64 here so one clamping rule covers every field.

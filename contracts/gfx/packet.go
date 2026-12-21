@@ -21,28 +21,42 @@ const MeshVertexFloats = 6
 // renderer draws with.
 const MeshFullVertexFloats = 12
 
+// MeshExtraVertexFloats is the number of floats per vertex of a
+// [MeshPosNormalUVTangentUV1Color] mesh: the [MeshFullVertexFloats] of
+// the standard layout, then a second texture coordinate (2) and a linear
+// RGBA vertex colour (4).
+const MeshExtraVertexFloats = 18
+
 // MeshFormat is the vertex layout of [MeshData].
 type MeshFormat uint8
 
 // Mesh formats. A MeshPosNormal mesh is widened at upload with texture
 // coordinate 0 and a tangent perpendicular to the normal, so it draws
-// with untextured materials.
+// with untextured materials. A MeshPosNormalUVTangentUV1Color mesh adds a
+// second UV set, which [MaterialTextures.UV1] selects per texture, and a
+// vertex colour that multiplies the base colour (glTF TEXCOORD_1 and
+// COLOR_0); meshes without them keep the cheaper MeshPosNormalUVTangent.
 const (
 	MeshPosNormal MeshFormat = iota
 	MeshPosNormalUVTangent
+	MeshPosNormalUVTangentUV1Color
 )
 
 // Floats returns the floats per vertex of f.
 func (f MeshFormat) Floats() int {
-	if f == MeshPosNormalUVTangent {
+	switch f {
+	case MeshPosNormalUVTangent:
 		return MeshFullVertexFloats
+	case MeshPosNormalUVTangentUV1Color:
+		return MeshExtraVertexFloats
 	}
 	return MeshVertexFloats
 }
 
 // MeshData is an indexed triangle mesh with interleaved vertices. It is
 // what the renderer consumes; the baked mesh format of contracts/assets
-// converts to it without reordering when it is MeshPosNormalUVTangent.
+// converts to it without reordering when it is MeshPosNormalUVTangent or
+// MeshPosNormalUVTangentUV1Color with both extra attributes.
 type MeshData struct {
 	// Skin has one influence per vertex, or is empty for rigid geometry.
 	Skin     []Influence
@@ -123,6 +137,7 @@ type FramePacket struct {
 	Palettes    []Palette
 	Joints      []mgl32.Mat4 // named by Palettes
 	Billboards  []Billboard
+	GPUEmitters []GPUEmitter
 	Looks       []ParticleLook // named by Billboard.Look
 	Sun         DirectionalLight
 	Lights      []Light
@@ -141,6 +156,7 @@ func (p *FramePacket) Reset() {
 	p.Palettes = p.Palettes[:0]
 	p.Joints = p.Joints[:0]
 	p.Billboards = p.Billboards[:0]
+	p.GPUEmitters = p.GPUEmitters[:0]
 	p.Looks = p.Looks[:0]
 	p.Lights = p.Lights[:0]
 	p.Probes = p.Probes[:0]
@@ -172,6 +188,7 @@ const (
 // texture of Width by Height pixels, read back with [Renderer.ReadView].
 // An offscreen view of zero width or height is skipped, not an error.
 type View struct {
+	Optics        Optics
 	Width, Height uint32
 	Target        ViewTarget
 	X, Y          uint32     // top-left surface pixel for TargetPanel
@@ -187,6 +204,9 @@ type View struct {
 // supplies two orthogonal unit axes and uses uniform opacity. Its layer is
 // negated when seen from behind (the front normal is Right cross Up).
 type Billboard struct {
+	// MotionID is stable for the life of a particle. Zero disables tracking.
+	// IDs are independent of mesh motion IDs and shared by all views.
+	MotionID         uint64
 	Position, Center mgl32.Vec3
 	Right, Up        mgl32.Vec3
 	HalfSize         mgl32.Vec2
@@ -212,8 +232,8 @@ type ParticleLook struct {
 	Shader ParticleShader
 	// Params are the shader's own settings.
 	Params mgl32.Vec4
-	// Additive adds the colour to what is behind instead of covering it.
-	Additive bool
+	// Blend is how the colour is laid over what is behind.
+	Blend ParticleBlend
 	// Light is how much of the colour takes the scene's light, from 0 (all
 	// of it glows by itself) to 1.
 	Light float32
@@ -222,6 +242,57 @@ type ParticleLook struct {
 	Scatter float32
 	// Round bends the lit surface from a flat card (0) to a ball (1).
 	Round float32
+	// Texture, when not zero, is an image from [Renderer.UploadTexture]
+	// drawn over the quad. The built-in particle shows it, tinted by the
+	// billboard's colour, instead of its disc; a particle shader reads it
+	// as Particle.texel. A texture the renderer does not know draws as none
+	// (white in the 2D scene).
+	Texture TextureID
+	// Atlas cuts the texture into a grid of Atlas[0] columns by Atlas[1]
+	// rows of frames, numbered left to right from the top row. Zero is one.
+	Atlas [2]uint16
+	// Flipbook picks the frame of the atlas each particle shows.
+	Flipbook Flipbook
+	// Soft fades the particle out over this many metres in front of the
+	// scene behind it, so it meets the ground and walls without a hard
+	// line. Zero keeps the hard edge. The 2D scene ignores it.
+	Soft float32
+}
+
+// ParticleBlend is how a particle's colour is laid over what is behind it.
+type ParticleBlend uint8
+
+// Particle blends.
+const (
+	// ParticleAlpha covers what is behind by the colour's alpha.
+	ParticleAlpha ParticleBlend = iota
+	// ParticleAdditive adds the colour, times its alpha, to what is behind:
+	// fire and magic.
+	ParticleAdditive
+	// ParticlePremultiplied takes a colour already multiplied by its alpha:
+	// it covers what is behind by the alpha and adds the colour, so one
+	// texture can hold both glowing and covering parts.
+	ParticlePremultiplied
+)
+
+// Flipbook picks the frame of a look's atlas that a particle shows. The
+// zero Flipbook shows the first frame all its life.
+type Flipbook struct {
+	// Frames is how many frames play, from the first; zero is every frame
+	// of the atlas.
+	Frames uint16
+	// Rate plays the frames at this many per second of the particle's
+	// Seconds. Zero spreads them over its life instead, by its Age, when
+	// the atlas has more than one frame.
+	Rate float32
+	// Loop starts again after the last frame; otherwise the last frame
+	// stays. Without Rate the frames play once over the life either way.
+	Loop bool
+	// Blend cross-fades each frame into the next.
+	Blend bool
+	// Random starts each particle at a frame picked by its Seed, so a
+	// still atlas gives each particle one of its pictures.
+	Random bool
 }
 
 // ParticleShader identifies a particle shader by its name. It holds no
@@ -287,7 +358,7 @@ func (p *FramePacket) AddPalette(n int) (palette uint32, joints []mgl32.Mat4) {
 // Instance is one mesh drawn with a material, a model transform and a
 // colour. The renderer batches instances by (mesh, material).
 type Instance struct {
-	// MotionID identifies one moving opaque or masked part (including skin and morphs) across frames for temporal
+	// MotionID identifies one moving opaque, masked or glass part (including skin and morphs) across frames for temporal
 	// reconstruction. Use a distinct, stable nonzero value per visible part.
 	// Zero uses only camera motion. Assign a fresh ID after teleporting.
 	MotionID uint64
@@ -345,30 +416,64 @@ type LightType uint8
 const (
 	LightPoint LightType = iota
 	LightSpot
+	// LightRect is a rectangle of Width by Height metres that glows on
+	// its front side, the one Direction points to.
+	LightRect
+	// LightDisc is a disc of Width metres across that glows on its front
+	// side, the one Direction points to.
+	LightDisc
 )
 
-// Light is a point or spot light. A view shades with up to 8 of them
-// (forward; clustered lighting is later, decision 0006) and up to 4
-// shadowed spot lights; when a packet has more, the renderer picks by
-// brightness at the camera, deterministically and with hysteresis, and
-// counts the rest.
+// Light is a point, spot or area light. A view shades with up to
+// MaxLights of them (the renderer's own limit), each pixel with those of
+// its cluster (clustered forward lighting, decision 0006); a point or spot
+// light can cast shadows, up to the renderer's shadow slots. When a packet
+// has more lights, the renderer picks by brightness at the camera,
+// deterministically and with hysteresis, and counts the rest.
 type Light struct {
-	Type      LightType
-	Position  mgl32.Vec3
-	Direction mgl32.Vec3 // spot lights: where the cone points
+	Type     LightType
+	Position mgl32.Vec3 // an area light's centre
+	// Direction is where a spot light's cone points, and the way an area
+	// light's front side faces.
+	Direction mgl32.Vec3
 	Color     mgl32.Vec3 // linear RGB
-	Intensity float32    // multiplies Color; inverse-square falloff
-	Range     float32    // metres; light fades to 0 there
+	// Intensity multiplies Color; light falls off with the inverse square
+	// of the distance. An area light is as bright straight in front of it,
+	// far away, as a point light of the same intensity, and spreads that
+	// light over its area: the larger, the softer its highlights.
+	Intensity float32
+	// Range is in metres: the light fades to 0 there, measured from an
+	// area light's surface.
+	Range float32
 	// Spot cone half-angles in radians: full intensity inside Inner,
 	// none outside Outer.
 	Inner, Outer float32
 	// Shadows asks for a shadow map (§6 indoor lighting): one for a spot,
-	// six cube faces for a point light.
+	// six cube faces for a point light. An area light casts from its
+	// centre: one face over its front, and a second over its back when it
+	// is two-sided; its size softens the shadow and Radius is unused.
 	Shadows bool
 	// Radius is the light source's size in metres: its shadows soften
 	// with the distance from their caster. 0 means [DefaultLightRadius];
 	// below 0, shadows are hard.
 	Radius float32
+	// Width and Height are an area light's size in metres: a rectangle's
+	// sides along its right and Up axes, a disc's diameter (Width).
+	Width, Height float32
+	// Up is the direction of a rectangle's Height side, turned to lie in
+	// its plane; zero means world +Y (or +Z for a light facing up or down).
+	Up mgl32.Vec3
+	// TwoSided makes an area light glow on its back side too.
+	TwoSided bool
+	// Profile gives four relative gains sampled at equal cosine intervals
+	// from the light axis to the spot edge or the back of a point light.
+	// Each gain is clamped to [0,1]. All zero keeps the default distribution.
+	Profile mgl32.Vec4
+	// Pattern is a 4x4 spot projection. Bit zero is the top left, one
+	// transmits light. A zero mask disables the pattern.
+	Pattern uint32
+	// Volumetric scales local fog illumination. Zero disables scattering.
+	Volumetric float32
 }
 
 // ProbePlacement places a room probe ([Renderer.CreateProbe]) for this
@@ -453,6 +558,7 @@ type Daylight struct {
 
 // Environment is the scene's image-based lighting and exposure.
 type Environment struct {
+	Climate Climate
 	// HalfResolutionAtmosphere integrates fog and clouds at half the
 	// scene width and height, then reconstructs them using opaque depth.
 	HalfResolutionAtmosphere bool
