@@ -1,8 +1,6 @@
-# Get started with Trogon Characters
+# Character assembly and facial animation
 
-Assemble characters from interchangeable parts and play their faces: expressions, blinks, gaze and speech, all sampled at the audio cursor. It needs no renderer, audio device or asset loader. A plugin puts the characters in a game.
-
-[Documentation](https://trogonengine.github.io/docs/characters/) · [All modules](https://trogonengine.github.io/docs/#modules) · [Changelog](CHANGELOG.md)
+Choose compatible parts, then drive expressions, blinks, gaze and speech from the audio cursor. The [dialogue example](examples/dialogue/main.go) runs without a renderer or audio device.
 
 ## Install
 
@@ -12,13 +10,15 @@ go get github.com/trogonengine/characters@latest
 
 Needs Go 1.27 or later.
 
-## Try it
+## Sample a line of dialogue
+
+Run this [example](examples/dialogue/main.go) from the repository root with Go 1.27 or later.
 
 ```sh
 go run ./examples/dialogue
 ```
 
-The [dialogue example](examples/dialogue/main.go) samples a performance on a synthetic character.
+The example samples a blink, speech and gaze. Compare the two rows at 150 ms. Seeking back produces the same pose.
 
 ## Assemble a character
 
@@ -65,6 +65,6 @@ go test ./...
 
 ## Releases and license
 
-Trogon is before 1.0, so a release can change an API or a file format in place. Each module has its own [version](VERSION) and tag. The [SDK](https://github.com/TrogonEngine/trogon) tests updates before it adopts them. See the [release policy](https://github.com/TrogonEngine/trogon/blob/main/docs/versions.md).
+Trogon is before 1.0, so a release can change an API or a file format in place. Each module has its own [version](VERSION) and tag. The [SDK](https://trogonengine.github.io/docs/trogon/) tests updates before it adopts them. See the [release policy](https://trogonengine.github.io/docs/trogon/versions/).
 
 [MIT](LICENSE).

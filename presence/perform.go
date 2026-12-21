@@ -108,20 +108,25 @@ func (t *performer) tick(ctx *core.SystemCtx, w *core.World, s world.Store, rate
 	t.weights = world.View[gfx.MorphWeights, *gfx.MorphWeights]{}
 }
 
+type rosterEntry struct {
+	id     uuid.UUID
+	preset core.Text
+}
+
 // changed reports whether there are other characters than in the last tick,
 // or this is the first since the world was made or restored.
 func (c *Cast) changed(jobs []job) bool {
 	same := c.swept && c.epoch == c.w.Epoch() && len(jobs) == len(c.roster)
 	c.swept, c.epoch = true, c.w.Epoch()
 	for i := 0; same && i < len(jobs); i++ {
-		same = jobs[i].id == c.roster[i]
+		same = rosterEntry{jobs[i].id, jobs[i].ch.Preset} == c.roster[i]
 	}
 	if same {
 		return false
 	}
 	c.roster = c.roster[:0]
 	for i := range jobs {
-		c.roster = append(c.roster, jobs[i].id)
+		c.roster = append(c.roster, rosterEntry{jobs[i].id, jobs[i].ch.Preset})
 	}
 	return true
 }

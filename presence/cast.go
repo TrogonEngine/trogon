@@ -24,7 +24,7 @@ type Cast struct {
 
 	// What the simulation half saw in its last tick, to know when a piece
 	// may have lost its character. A restored world has another epoch.
-	roster []uuid.UUID
+	roster []rosterEntry
 	epoch  uint64
 	swept  bool
 	logged map[refusal]bool

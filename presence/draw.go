@@ -326,7 +326,9 @@ func (d *drawer) pose(p *gfx.FramePacket) {
 	}
 	for _, in := range d.parts {
 		if n := d.actors[in.actor].palette; n != 0 {
-			p.Instances[in.instance].Mesh, p.Instances[in.instance].Palette = in.mesh, n
+			part := &p.Instances[in.instance]
+			part.Mesh, part.Palette = in.mesh, n
+			part.TrackEntityMotion()
 		}
 	}
 	if len(d.cast) > 2*len(d.actors) {
