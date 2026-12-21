@@ -171,6 +171,17 @@ class Transaction(unittest.TestCase):
         self.assertEqual(self.remote(NEW), self.remote("main"))
         self.assertFalse(r.git("tag", "-l", "tools/lint/*"))
 
+    def test_mods_release(self):
+        repo = "TrogonEngine/mods"
+        r.release(repo, True)
+        self.publish.assert_not_called()
+        self.assertEqual(self.upsert.call_args.args[:2], (repo, "chore(release): " + NEW))
+        merged = self.merge_release()
+        r.release(repo, True)
+        self.assertEqual(self.remote(NEW), merged)
+        self.assertEqual(self.publish.call_args.args[:2], (repo, NEW))
+        self.assertFalse(r.git("tag", "-l", "tools/lint/*"))
+
     def test_version_must_follow_latest_tag(self):
         Path("VERSION").write_text("v0.1.0-alpha.5\n")
         Path("CHANGELOG.md").write_text(r.CHANGELOG + "## v0.1.0-alpha.5 - 2026-01-02\n\nx\n")
