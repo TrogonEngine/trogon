@@ -17,7 +17,7 @@ require (
 	github.com/trogonengine/core v0.1.0-alpha.5.0.20261221004258-fb33d063dbc2
 	github.com/trogonengine/gpu v0.0.0-20261220020929-53e27edc1659
 	github.com/trogonengine/mixer v0.1.0-alpha.5
-	github.com/trogonengine/physics v0.1.0-alpha.5.0.20261218140426-45c489469366
+	github.com/trogonengine/physics v0.1.0-alpha.6
 	github.com/trogonengine/procedural v0.1.0-alpha.4.0.20261218140422-664056d8e5e9
 	github.com/trogonengine/render v0.1.0-alpha.10.0.20261221005330-3d2103c06fdb
 	github.com/trogonengine/text v0.1.0-alpha.6.0.20261215195605-fd97099c0e03

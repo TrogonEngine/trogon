@@ -44,8 +44,8 @@ github.com/trogonengine/mixer v0.1.0-alpha.5 h1:uXr+bi4jC8+lr889soDUiqnnGu9pZrFV
 github.com/trogonengine/mixer v0.1.0-alpha.5/go.mod h1:58t1tMOWLjBm8+gbiuCX5M2ATVsTTmtHhMeYAHi/dzI=
 github.com/trogonengine/mods v0.0.0-20261218195027-a2f5d4f8fe70 h1:OEG/amxtD901ym9fUhvEXw7CTBi/XBffEDNNHWg1oTo=
 github.com/trogonengine/mods v0.0.0-20261218195027-a2f5d4f8fe70/go.mod h1:1abLsOxYV7Usm+6kz0svDF7xBaZWYOtHblc4ETqpl6Q=
-github.com/trogonengine/physics v0.1.0-alpha.5.0.20261218140426-45c489469366 h1:lY9z8YXlJooKIo9vYv5c91L62xjWFtdGsQuYsp7n31A=
-github.com/trogonengine/physics v0.1.0-alpha.5.0.20261218140426-45c489469366/go.mod h1:Hpuov8T9yEW9u8rR3Q8HM4JGtumC9ATjbwHGIg947rc=
+github.com/trogonengine/physics v0.1.0-alpha.6 h1:i8cIxk/SAQTxGR0PqLFS3/hy8zHBeEXxGlXz/9/u2wA=
+github.com/trogonengine/physics v0.1.0-alpha.6/go.mod h1:auCSlRsWxDnGs5xYXSTnfez1s774B+j6m1rqdRe/QAo=
 github.com/trogonengine/platform v0.56.1-0.20261220020022-2080bfcf204f h1:9amMaa/psj+HBct1stOXLAVgrV26BZ30l3KdmTS6zF0=
 github.com/trogonengine/platform v0.56.1-0.20261220020022-2080bfcf204f/go.mod h1:/sy+o2XnezusJ5whgIGhaW+6FJmDUlNoFjbuXRhRglo=
 github.com/trogonengine/procedural v0.1.0-alpha.4.0.20261218140422-664056d8e5e9 h1:EwX6lRzTwt07QZwUPvDmxWzDXjE5mAop60LKA8f35es=
