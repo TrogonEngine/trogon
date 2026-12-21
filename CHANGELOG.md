@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.1.0-alpha.7 - 2026-12-21
+## v0.1.0 - 2026-12-21
 
 ### Added
 
@@ -10,7 +10,7 @@
 
 - refactor: keep the texture decoders in contracts ([#55](https://github.com/TrogonEngine/core/pull/55))
 
-[Full comparison](https://github.com/TrogonEngine/core/compare/v0.1.0-alpha.6...v0.1.0-alpha.7)
+[Full comparison](https://github.com/TrogonEngine/core/compare/v0.1.0-alpha.6...v0.1.0)
 
 ## v0.1.0-alpha.6 - 2026-12-21
 
