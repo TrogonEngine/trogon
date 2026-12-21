@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -23,6 +24,7 @@ import (
 	"github.com/trogonengine/render/scenerender"
 	"github.com/trogonengine/render/testscene"
 	"github.com/trogonengine/trogon/cmd/newgame/template/game"
+	"github.com/trogonengine/trogon/trogontest"
 )
 
 func testBody(t *testing.T) manager.Options {
@@ -99,17 +101,17 @@ func TestSkinAfterExtraction(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		ok := false
-		for i := range 180 {
-			if err := app.Frame(time.Second/60 + 1); err != nil {
-				t.Fatal(err)
-			}
+		// Assets load and upload on other goroutines, so run frames until
+		// the player is drawn rather than a fixed number of them.
+		frames := 0
+		trogontest.FrameUntil(t, app, time.Second/60+1, fmt.Sprint("animated player, pass ", pass), func() bool {
+			frames++
 			if r.Err() != nil {
 				t.Fatal(r.Err())
 			}
 			pk, published := app.MustResource[*gfx.Packets]().Front()
-			if !published || len(pk.Palettes) != 1 || len(pk.Joints) != 1 || i < 10 {
-				continue
+			if !published || len(pk.Palettes) != 1 || len(pk.Joints) != 1 || frames <= 10 {
+				return false
 			}
 			for _, in := range pk.Instances {
 				if in.Entity != v.actor.id {
@@ -121,14 +123,12 @@ func TestSkinAfterExtraction(t *testing.T) {
 				if pass == 0 && pk.Joints[0][12] <= 0 || pass == 1 && pk.Joints[0][12] != 0 {
 					t.Fatal("motion not reflected in palette", pass, pk.Joints)
 				}
-				ok = true
+				return true
 			}
-			if ok {
-				break
-			}
-		}
-		if !ok || v.actor.warned {
-			t.Fatal("did not draw animated player", pass)
+			return false
+		})
+		if v.actor.warned {
+			t.Fatal("warned while drawing the animated player", pass)
 		}
 	}
 }
