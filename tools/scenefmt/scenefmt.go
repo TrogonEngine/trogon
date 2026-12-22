@@ -155,7 +155,10 @@ func Main(args []string, stdout, stderr io.Writer, extra ...world.ComponentType)
 }
 
 // collect expands the arguments into a sorted list of files: a file
-// argument as given, a directory into its files with one of exts.
+// argument as given, a directory into its files with one of exts. A file
+// reached by two spellings (room.scene and ./room.scene, or a relative and
+// an absolute path) is listed once, under its first spelling in sort order,
+// so it is not checked against itself as a second file.
 func collect(args, exts []string) ([]string, error) {
 	var files []string
 	for _, a := range args {
@@ -164,7 +167,7 @@ func collect(args, exts []string) ([]string, error) {
 			return nil, err
 		}
 		if !fi.IsDir() {
-			files = append(files, a)
+			files = append(files, filepath.Clean(a))
 			continue
 		}
 		err = filepath.WalkDir(a, func(p string, d fs.DirEntry, err error) error {
@@ -190,7 +193,18 @@ func collect(args, exts []string) ([]string, error) {
 		}
 	}
 	slices.Sort(files)
-	return slices.Compact(files), nil
+	seen := make(map[string]bool, len(files))
+	return slices.DeleteFunc(files, func(f string) bool {
+		key := f
+		if abs, err := filepath.Abs(f); err == nil {
+			key = abs
+		}
+		if seen[key] {
+			return true
+		}
+		seen[key] = true
+		return false
+	}), nil
 }
 
 // identity is an entity's or a prefab instance's identity across scene
