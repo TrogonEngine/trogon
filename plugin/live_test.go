@@ -235,3 +235,110 @@ func TestLiveReload(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A limit change that SetLimits accepted survives failures the limits did not
+// cause: a source that does not compile and a validator that refuses a reply.
+// The next good build runs with it.
+func TestLiveLimitsSurviveUnrelatedFailures(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("resident limits are enforced on Linux")
+	}
+	t.Setenv("GOWORK", "off")
+	t.Setenv("GOPROXY", "off")
+	dir := t.TempDir()
+	builds := t.TempDir()
+	t.Setenv("TMPDIR", builds)
+	write := func(file, data string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.mod", "module live.test/worker\n\ngo 1.23\n")
+	write("main.go", strings.NewReplacer("START", "", "RESTORE", "").Replace(livePeer))
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := plugin.Config{ID: "test.limits", Path: exe, Args: []string{"-test.run=^TestPeer$"}, Env: []string{"TROGON_TEST_PEER=echo", "GORACE=atexit_sleep_ms=0"}, Optional: true, MaxResidentBytes: 192 << 20}
+	live, err := plugin.NewLive(cfg, dir, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := core.NewApp(live)
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := app.Shutdown(); err != nil {
+			t.Error(err)
+		}
+	})
+	ctx := context.Background()
+	state := []byte("position")
+	// settle waits for the build started after since to finish.
+	settle := func(since time.Duration) plugin.LiveStatus {
+		t.Helper()
+		for deadline := time.Now().Add(60 * time.Second); ; {
+			s := live.Status()
+			if !s.Building && s.Build != since && (s.Ready || s.Problem != "") {
+				return s
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("no build finished: %+v", s)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	apply := func(want uint64) {
+		t.Helper()
+		if ok, err := live.Apply(ctx, state); !ok || err != nil {
+			t.Fatal(ok, err, live.Status())
+		}
+		if got := live.Status().MaxResidentBytes; got != want {
+			t.Fatalf("resident limit %d, want %d", got, want)
+		}
+	}
+	live.Rebuild()
+	settle(-1)
+	apply(192 << 20)
+
+	// The source stops compiling, then the limit changes, then it is fixed.
+	before := live.Status().Build
+	write("main.go", "package main\ninvalid")
+	if s := settle(before); !strings.Contains(s.Problem, "plugin build") {
+		t.Fatal(s)
+	}
+	before = live.Status().Build
+	if err := live.SetLimits(256<<20, 0); err != nil {
+		t.Fatal(err)
+	}
+	if s := settle(before); !strings.Contains(s.Problem, "plugin build") {
+		t.Fatal(s)
+	}
+	before = live.Status().Build
+	write("main.go", strings.NewReplacer("START", "", "RESTORE", "").Replace(livePeer))
+	if s := settle(before); !s.Ready {
+		t.Fatal(s)
+	}
+	apply(256 << 20)
+
+	// The validator refuses the candidate built with a new limit.
+	before = live.Status().Build
+	if err := live.SetLimits(128<<20, 0); err != nil {
+		t.Fatal(err)
+	}
+	if s := settle(before); !s.Ready {
+		t.Fatal(s)
+	}
+	bad := errors.New("unusable output")
+	if ok, err := live.ApplyChecked(ctx, state, func([]byte) error { return bad }); ok || !errors.Is(err, bad) {
+		t.Fatal(ok, err)
+	}
+	before = live.Status().Build
+	live.Rebuild()
+	if s := settle(before); !s.Ready {
+		t.Fatal(s)
+	}
+	apply(128 << 20)
+}
