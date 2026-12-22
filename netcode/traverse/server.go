@@ -216,6 +216,11 @@ func (s *Server) register(now time.Duration, from netip.AddrPort, b []byte) {
 	m := s.members[from]
 	if m != nil && (m.room != room || m.Key != key) {
 		s.leave(m) // another client at the address
+		if m.room != room {
+			// Its old room hears of it now, even if the new room is full;
+			// sweep no longer sees it.
+			defer s.announce(now, m.room)
+		}
 		m = nil
 	}
 	if m == nil {
