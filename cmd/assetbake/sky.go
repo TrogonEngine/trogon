@@ -93,5 +93,5 @@ func publishSky(dst string, data []byte) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	return os.Rename(tmp.Name(), dst)
+	return replaceFile(tmp.Name(), dst)
 }
