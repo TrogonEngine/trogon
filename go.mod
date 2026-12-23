@@ -6,6 +6,7 @@ toolchain go1.27.1
 
 require (
 	github.com/go-gl/mathgl v1.2.0
+	github.com/lib/pq v1.10.9
 	github.com/trogonengine/agents v0.1.2-0.20261223202938-49b511b4e852
 	github.com/trogonengine/animation v0.1.2-0.20261223184115-c80ddbf21acf
 	github.com/trogonengine/assets v0.2.1-0.20261223202641-61582e0170a2
