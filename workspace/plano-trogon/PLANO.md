@@ -1,241 +1,241 @@
-# Trogon Engine · Plano de engenharia e validação
+# Trogon Engine · Engineering and validation plan
 
-**17 de dezembro de 2026 · Revisão 3 · Proposta para decisão técnica**
+**17 December 2026 · Revision 3 · Proposal for technical decision**
 
-[Painel interativo](index.html) · [Catálogo com as 244 tarefas](CATALOGO.md) · [Matriz de origem](RASTREABILIDADE.md) · [CSV para planejamento](backlog.csv)
+[Interactive dashboard](index.html) · [Catalogue with all 244 tasks](CATALOGO.md) · [Source matrix](RASTREABILIDADE.md) · [CSV for planning](backlog.csv)
 
-## 1. Decisão recomendada
+## 1. Recommended decision
 
-**Começar por [E01](CATALOGO.md#e01).** Há três espaços de trabalho que resolvem combinações diferentes de módulos. Um teste bem-sucedido no ambiente experimental pode desaparecer ao instalar o SDK. O primeiro resultado útil é conseguir reconstruir a mesma versão fora da máquina de desenvolvimento. Em paralelo, preparar o percurso de Waterworks, os casos de edição e as máquinas de teste.
+**Start with [E01](CATALOGO.md#e01).** There are three workspaces that resolve different combinations of modules. A test that succeeds in the experimental environment can disappear when the SDK is installed. The first useful result is being able to rebuild the same version outside the development machine. In parallel, prepare the Waterworks route, the editing cases and the test machines.
 
-**Primeira entrega jogável proposta** — em Linux amd64, uma pessoa abre o Studio, altera o ambiente visual de uma sala, grava uma rota, testa o jogo, desfaz a edição e gera um pacote que outra pessoa consegue executar. O segundo projeto é um mapa 2D que permite repetir uma falha sem depender de Waterworks. Para cada exemplo, preservar o estado salvo, reproduzir o resultado e explicar divergências. Avaliar Windows, macOS, ARM64 e navegador em linhas separadas.
+**Proposed first playable delivery** — on Linux amd64, a person opens the Studio, changes the visual environment of a room, records a route, tests the game, undoes the edit and generates a package that someone else can run. The second project is a 2D map that makes it possible to repeat a failure without depending on Waterworks. For each example, preserve the saved state, reproduce the result and explain divergences. Assess Windows, macOS, ARM64 and browser in separate rows.
 
-**O que significa cobertura completa aqui.** A [fila do SDK](../m13-m16/trogon/docs/roadmap.md) tem **58 resultados e os 58 estão mapeados**. A matriz cobre também **82 pacotes históricos** de M3 a M7 e **38 linhas do calendário** associadas a 30 identificadores de dependências externas. Há sobreposição entre essas fontes. A cobertura diz quais perguntas têm um plano de verificação. Ela não mede a porcentagem de engine pronta, a situação de todos os repositórios remotos ou paridade integral com outra engine.
+**What complete coverage means here.** The [SDK queue](../m13-m16/trogon/docs/roadmap.md) has **58 results and all 58 are mapped**. The matrix also covers **82 historical packages** from M3 to M7 and **38 schedule rows** associated with 30 external dependency identifiers. These sources overlap. Coverage says which questions have a verification plan. It does not measure the percentage of the engine that is ready, the state of all the remote repositories or full parity with another engine.
 
-O nome M11 segue a [documentação local de renderização](../m11-m12/README.md). O termo “Electro” não identifica um marco distinto nas fontes usadas. A comparação com a Unreal orienta propostas de produto. Datas de entrega, equipe, orçamento e hardware disponível ainda não foram confirmados. Os marcos históricos M1 e M2 entram pelas pendências transferidas para etapas posteriores.
+The name M11 follows the [local rendering documentation](../m11-m12/README.md). The term “Electro” does not identify a distinct milestone in the sources used. The comparison with Unreal guides product proposals. Delivery dates, team, budget and available hardware have not been confirmed yet. The historical milestones M1 and M2 come in through the pending items transferred to later stages.
 
-| Situação de partida | Total | No M11 | Próxima decisão |
+| Starting status | Total | In M11 | Next decision |
 |---|---:|---:|---|
-| Validar | 73 | 13 | Reproduzir na versão candidata. Aceitar se passar ou abrir o defeito específico. |
-| Integrar | 38 | 4 | Conectar o que já existe e mostrar funcionando no consumidor final. |
-| Parcial | 57 | 21 | Completar o comportamento descrito e proteger o caminho já suportado. |
-| Proposta | 62 | 25 | Confirmar o caso de uso e selecionar uma primeira versão útil. |
-| Investigar | 14 | 6 | Fazer um experimento com limite de custo e decidir se vale continuar. |
-| **Total** | **244** | **69** | **30 áreas. Os 76 itens de proposta ou pesquisa podem ser recusados ou adiados.** |
+| Validate | 73 | 13 | Reproduce on the candidate version. Accept if it passes or open the specific defect. |
+| Integrate | 38 | 4 | Connect what already exists and show it working in the final consumer. |
+| Partial | 57 | 21 | Complete the described behaviour and protect the path already supported. |
+| Proposal | 62 | 25 | Confirm the use case and select a useful first version. |
+| Investigate | 14 | 6 | Run an experiment with a cost limit and decide whether it is worth continuing. |
+| **Total** | **244** | **69** | **30 areas. The 76 proposal or research items can be declined or postponed.** |
 
-Cada registro contém equipe sugerida, prioridade, porte, arquivo ou diretório inicial, evidência disponível, trabalho, critério de aceite, dependências e tarefas liberadas. Os prefixos R, A, W, E e B organizam os dados por origem. Use **Área** para descobrir tudo que pertence a um marco. M11 inclui R01–R66 e B25, B26 e B45.
+Each record contains suggested team, priority, size, initial file or directory, available evidence, work, acceptance criterion, dependencies and unblocked tasks. The prefixes R, A, W, E and B organise the data by source. Use **Area** to find everything that belongs to a milestone. M11 includes R01–R66 and B25, B26 and B45.
 
-## 2. O que já existe e o que ainda precisa ser provado
+## 2. What already exists and what still needs to be proven
 
-| Frente | Evidência local disponível | O que impede o encerramento |
+| Front | Local evidence available | What prevents closure |
 |---|---|---|
-| Integração | O [workspace da raiz](../go.work) usa cópias próprias. [M11–M12](../m11-m12/go.work) parte de editor ee48d05 e render 139ff36. [M13–M16](../m13-m16/go.work) reutiliza essas cópias e inclui o SDK b263ee3 com mudanças locais. | Guardar revisões, arquivos novos, diferenças e grafo de módulos. Verificar a versão que chega ao consumidor com o workspace desligado. E01–E06. |
-| Validação | O [relatório existente](../m13-m16/validation.json) registra 41 grupos com 134 ocorrências de testes exigidos no Linux amd64. Há repetição de nomes em contextos diferentes. O [relatório de compilação](../m13-m16/builds.json) lista sete alvos. | Reexecutar na mesma candidata que será distribuída. Um binário compilado pode falhar ao abrir janela, reproduzir áudio ou criar um dispositivo. |
-| M11 | Há [volumes](../m11-m12/render/docs/post-processing.md), [escala dinâmica](../m11-m12/render/docs/dynamic-resolution.md), [limites do adaptador](../m11-m12/render/docs/limits.md) e [sombreadores nativos Vulkan](../m11-m12/render/docs/native-shaders.md). Há imagens em lavapipe e RTX 3070 Ti. | Integrar cena, Studio e aplicação, medir em tela física e repetir comparações históricas. DX12 e Metal requerem seus próprios testes. |
-| M12 | O [mapa 2D](../m11-m12/editor/docs/2d.md) permite registrar e editar entradas. O relatório inclui plataformas de sentido único, polígonos convexos, corpos rígidos e repetição. | Isolar colisores 2D de 3D, editar contornos e camadas, ajustar movimento por personagem e localizar a primeira divergência. A06–A12. |
-| M13 | O [Studio experimental](../m13-m16/README.md) inclui rig, deslocamentos, importação de movimento, chaves, prévia de luz e fala. | Editar a hierarquia e os pesos, reimportar sem perder identidade, conferir GPU e medir diálogo na saída física. A13–A21 e B21. |
-| M14 | O [ensaio multijogador](../m13-m16/trogon/docs/multiplayer.md) usou dois processos locais e um convidado ARM64 emulado. Há 120 hashes confirmados iguais até o tick 480. | Repetir em dois computadores, limitar o histórico do anfitrião, comprovar reconexão e evitar eventos duplicados durante a correção. E14–E22 e B22–B24. |
-| M15 | A [integração AT-SPI](../m11-m12/editor/docs/accessibility.md) tem ensaio em barramento privado. As ações têm ativação separada. | Testar com Orca em sessão real, abrir modal, editar e cancelar pelo teclado e verificar a leitura do canvas. Tratar Windows e macOS separadamente. A38–A42. |
-| M16 | O [verificador](../m13-m16/check/main.go) exige aprovação explícita dos testes selecionados. | Guardar saída, versão e ambiente de cada alvo. Distinguir falha, teste ausente e ambiente indisponível. Fechar por plataforma com E35. |
+| Integration | The [root workspace](../go.work) uses its own copies. [M11–M12](../m11-m12/go.work) starts from editor ee48d05 and render 139ff36. [M13–M16](../m13-m16/go.work) reuses those copies and includes SDK b263ee3 with local changes. | Keep revisions, new files, differences and the module graph. Check the version that reaches the consumer with the workspace turned off. E01–E06. |
+| Validation | The [existing report](../m13-m16/validation.json) records 41 groups with 134 occurrences of required tests on Linux amd64. Names repeat in different contexts. The [build report](../m13-m16/builds.json) lists seven targets. | Rerun on the same candidate that will be distributed. A compiled binary can fail when opening a window, playing audio or creating a device. |
+| M11 | There are [volumes](../m11-m12/render/docs/post-processing.md), [dynamic scaling](../m11-m12/render/docs/dynamic-resolution.md), [adapter limits](../m11-m12/render/docs/limits.md) and [native Vulkan shaders](../m11-m12/render/docs/native-shaders.md). There are images on lavapipe and RTX 3070 Ti. | Integrate scene, Studio and application, measure on a physical display and repeat historical comparisons. DX12 and Metal require their own tests. |
+| M12 | The [2D map](../m11-m12/editor/docs/2d.md) allows inputs to be recorded and edited. The report includes one-way platforms, convex polygons, rigid bodies and replay. | Isolate 2D colliders from 3D, edit outlines and layers, adjust movement per character and locate the first divergence. A06–A12. |
+| M13 | The [experimental Studio](../m13-m16/README.md) includes rig, offsets, motion import, keys, light preview and speech. | Edit the hierarchy and the weights, reimport without losing identity, check the GPU and measure dialogue at the physical output. A13–A21 and B21. |
+| M14 | The [multiplayer trial](../m13-m16/trogon/docs/multiplayer.md) used two local processes and an emulated ARM64 guest. There are 120 confirmed equal hashes up to tick 480. | Repeat on two computers, limit the host's history, prove reconnection and avoid duplicate events during correction. E14–E22 and B22–B24. |
+| M15 | The [AT-SPI integration](../m11-m12/editor/docs/accessibility.md) has a trial on a private bus. Actions are enabled separately. | Test with Orca in a real session, open a modal, edit and cancel from the keyboard and check the reading of the canvas. Handle Windows and macOS separately. A38–A42. |
+| M16 | The [checker](../m13-m16/check/main.go) requires an explicit pass from the selected tests. | Keep output, version and environment for each target. Distinguish failure, missing test and unavailable environment. Close per platform with E35. |
 
-Os números acima vieram dos arquivos existentes. Pineford e worlds/life têm testes locais adicionais descritos na seção 3. A homologação integral do motor permanece pendente.
+The numbers above came from the existing files. Pineford and worlds/life have additional local tests described in section 3. Full qualification of the engine remains pending.
 
-## 3. Como executar em ordem
+## 3. How to carry it out in order
 
-### Critério de prioridade e estimativa
+### Priority criterion and estimation
 
-- **P0 · 7 tarefas.** E01, E02, E03, R01 e R02 são a base da recomendação. R08 impede certificar DX12 físico e R09 impede certificar Metal físico. Ambos podem andar em paralelo com Linux. Nenhum dos dois substitui os testes do aplicativo completo.
-- **P1 · 151 tarefas.** Confiabilidade e melhorias prioritárias dos fluxos escolhidos. O conjunto de P1 inclui trabalho para várias entregas. Definir a seleção da próxima versão antes de estimar prazo.
-- **P2 · 74 tarefas.** Extensões de produção ou alvos adicionais. Para prometer um desses recursos, promover os testes correspondentes a obrigatórios naquela versão.
-- **P3 · 12 tarefas.** Pesquisa e investimento de prazo maior. Interromper quando a alternativa existente atender ao caso ou o custo superar o limite definido.
+- **P0 · 7 tasks.** E01, E02, E03, R01 and R02 are the basis of the recommendation. R08 blocks certifying physical DX12 and R09 blocks certifying physical Metal. Both can proceed in parallel with Linux. Neither of the two replaces the tests of the complete application.
+- **P1 · 151 tasks.** Reliability and priority improvements to the chosen workflows. The P1 set includes work for several deliveries. Define the selection for the next version before estimating a deadline.
+- **P2 · 74 tasks.** Production extensions or additional targets. To promise one of these features, promote the corresponding tests to mandatory in that version.
+- **P3 · 12 tasks.** Research and longer-term investment. Stop when the existing alternative meets the case or the cost exceeds the defined limit.
 
-Os portes são relativos. **M** indica uma mudança delimitada ou ensaio reproduzível. **G** pede integração de sistemas ou matriz de execução. **X** pede decomposição e prova técnica antes de aceitar custo de produção. Há 104 M, 120 G e 20 X. Para um G, separar contrato, primeira execução, tratamento de falhas e prova de integração. Para um X, primeiro definir uma cena, uma alternativa simples e um critério de abandono. Medir a capacidade após dois ciclos por porte e por equipe. Dividir o volume selecionado pela vazão observada e somar as esperas de hardware na cadeia dependente. Publicar faixa de previsão, com data de revisão, quando houver esses dados.
+Sizes are relative. **M** indicates a bounded change or reproducible trial. **L** calls for systems integration or an execution matrix. **XL** calls for decomposition and technical proof before accepting production cost. There are 104 M, 120 L and 20 XL. For an L, separate contract, first run, failure handling and integration evidence. For an XL, first define a scene, a simple alternative and an abandonment criterion. Measure capacity after two cycles by size and by team. Divide the selected volume by the observed throughput and add the hardware waits in the dependent chain. Publish a forecast range, with a review date, when this data exists.
 
-### Primeiros dois ciclos propostos
+### First two proposed cycles
 
-| Frente | Ciclo inicial | Ciclo seguinte | Artefato que libera a próxima etapa |
+| Front | Initial cycle | Next cycle | Artefact that unblocks the next stage |
 |---|---|---|---|
-| Integração | E01, depois E02 em cópias limpas. Levantar diferenças de forks em B33. | E03, E04, E06 e E05 após W05. | Dois consumidores resolvem as versões pretendidas e conseguem reverter. |
-| Render | R01 após E01. Preparar R02, B25 e B26. Reservar as máquinas de R08 e R09. | Executar os pares de desempenho, R03 e R04. Corrigir o primeiro desvio confirmado. | Referência reproduzível, custo por sala e registro dos casos de imagem. |
-| Studio | B01, B03, A01 e A06. Preparar projeto mínimo 2D. | B02, B04, A12 e W04 conforme as dependências. | Cena salva intacta após interrupção, conflito e saída do jogo. Rota identifica o erro. |
-| Jogo e laboratório | W01, W02, W05 e W34. Preparar os casos M8 e M9. | W06 e W08 após W03. B07 e W40 depois de R01. | Outra pessoa reproduz a falha pela CLI e pelo editor. O passeio preserva os hashes. |
-| Plataforma e QA | Conferir disponibilidade de Linux físico, ARM64, Windows, Mac, áudio e leitor de tela. | E23, A38 e as provas nativas liberadas pela candidata. | Uma linha por combinação de versão, sistema, dispositivo, entrada e saída. |
+| Integration | E01, then E02 in clean copies. Survey fork differences in B33. | E03, E04, E06 and E05 after W05. | Two consumers resolve the intended versions and can roll back. |
+| Render | R01 after E01. Prepare R02, B25 and B26. Reserve the machines for R08 and R09. | Run the performance pairs, R03 and R04. Fix the first confirmed deviation. | Reproducible reference, cost per room and record of the image cases. |
+| Studio | B01, B03, A01 and A06. Prepare a minimal 2D project. | B02, B04, A12 and W04 according to the dependencies. | Saved scene intact after interruption, conflict and leaving the game. Route identifies the error. |
+| Game and lab | W01, W02, W05 and W34. Prepare the M8 and M9 cases. | W06 and W08 after W03. B07 and W40 after R01. | Another person reproduces the failure through the CLI and through the editor. The tour preserves the hashes. |
+| Platform and QA | Check availability of physical Linux, ARM64, Windows, Mac, audio and screen reader. | E23, A38 and the native evidence unblocked by the candidate. | One row per combination of version, system, device, input and output. |
 
-Os ciclos representam a ordem de puxar trabalho. Não há promessa de terminar todas as colunas em duas semanas. Para uma pessoa, seguir E01 → R01 → E02 → E03, intercalando R02 assim que houver monitor e ambiente controlado. Para várias pessoas, separar alterações de contratos compartilhados das mudanças de implementação. Cada revisão precisa de um responsável pela integração.
+The cycles represent the order in which work is pulled. There is no promise to finish every column in two weeks. For one person, follow E01 → R01 → E02 → E03, interleaving R02 as soon as a monitor and a controlled environment are available. For several people, separate changes to shared contracts from implementation changes. Each revision needs someone responsible for integration.
 
-### Ondas e critérios de passagem
+### Waves and passing criteria
 
-| Onda | Resultado demonstrável | Entrada e caminho de trabalho | Condição de saída |
+| Wave | Demonstrable result | Entry and work path | Exit condition |
 |---|---|---|---|
-| 0 · Base | Uma versão pode ser reconstruída. | E01–E06, B33 e R01. | Grafo de módulos e comandos reproduzidos em cópia limpa. Divergências classificadas. |
-| 1 · Confiança | Uma falha de jogo é localizada, corrigida e desfeita. | M3, M4 e M5. W01–W08, B01–B06, B38 e B40–B44. | Um segundo operador repete o primeiro erro. A cena não perde edições. O cancelamento não publica resultados. |
-| 2 · Beta focada | Studio e pacote Linux executam os exemplos 3D e 2D. | M11 de base, A06–A12 selecionados, E07–E12, E23 e M15 Linux. | Passar a lista de publicação da seção 8 para a configuração prometida. Demonstrar a rota 2D e os volumes editáveis. |
-| 3 · Mundo habitado | O mesmo mundo sustenta passeio, multidão e partida compartilhada. | B07–B24, W15–W29, W38, W40, R66 e E14–E20. | M8 preserva hashes, M9 tem revisão visual e de fala, M10 e M14 convergem entre máquinas. |
-| 4 · Produção de conteúdo | Artista cria personagem, material, tela, movimento e sequência sem editar o arquivo à mão. | A01–A05, A13–A37, W09–W14, B27–B36. Desenvolver por exemplo de ponta a ponta. | Um segundo projeto importa os recursos, edita, reproduz, empacota e reverte uma alteração. |
-| 5 · Escala e qualidade | Perfis gráficos e simulação adaptam o custo à cena. | R25–R65 selecionados, W18–W37, B37 e B49. | Comparação de imagem e custo aceita por perfil. Cada extensão opcional possui alternativa e limite de memória. |
-| 6 · Distribuição ampliada | Cada alvo tem uma versão instalável e um procedimento de recuperação. | E13, E21–E35, A40–A42, B39, B47 e B48 conforme o produto. | Decisão E35 por plataforma. Repetir a cada candidata, inclusive na onda 2. |
+| 0 · Base | A version can be rebuilt. | E01–E06, B33 and R01. | Module graph and commands reproduced in a clean copy. Divergences classified. |
+| 1 · Confidence | A game failure is located, fixed and undone. | M3, M4 and M5. W01–W08, B01–B06, B38 and B40–B44. | A second operator repeats the first error. The scene loses no edits. Cancelling does not publish results. |
+| 2 · Focused beta | Studio and Linux package run the 3D and 2D examples. | Base M11, selected A06–A12, E07–E12, E23 and M15 Linux. | Pass the release checklist in section 8 for the promised configuration. Demonstrate the 2D route and the editable volumes. |
+| 3 · Inhabited world | The same world supports a tour, a crowd and a shared match. | B07–B24, W15–W29, W38, W40, R66 and E14–E20. | M8 preserves hashes, M9 has visual and speech review, M10 and M14 converge between machines. |
+| 4 · Content production | An artist creates a character, material, screen, movement and sequence without editing the file by hand. | A01–A05, A13–A37, W09–W14, B27–B36. Develop by end-to-end example. | A second project imports the assets, edits, plays, packages and reverts a change. |
+| 5 · Scale and quality | Graphics profiles and simulation adapt cost to the scene. | Selected R25–R65, W18–W37, B37 and B49. | Image and cost comparison accepted per profile. Each optional extension has an alternative and a memory limit. |
+| 6 · Expanded distribution | Each target has an installable version and a recovery procedure. | E13, E21–E35, A40–A42, B39, B47 and B48 depending on the product. | E35 decision per platform. Repeat for each candidate, including in wave 2. |
 
-Os intervalos indicam famílias de tarefas e podem se sobrepor. A ordem técnica detalhada está nos campos **Depende de** e **Libera diretamente**. O nível do painel é a maior distância até uma tarefa sem pré-requisito registrado. Nível zero não garante que exista aparelho, orçamento ou responsável disponível.
+The ranges indicate task families and can overlap. The detailed technical order is in the **Depends on** and **Directly unblocks** fields. The dashboard level is the greatest distance to a task with no recorded prerequisite. Level zero does not guarantee that a device, budget or responsible person is available.
 
-### Vida no mundo como opção de projeto
+### Life in the world as a project option
 
-O [exemplo 3D Pineford](../village/README.md) usa a simulação de worlds/life. Execute `go run . -all` dentro de village para experimentar os quatro recursos. Todos começam desligados. O projeto pode ignorar o pacote inteiro. Não ativar essas opções só porque o jogo usa terrenos, personagens, a renderização M11 ou um nível de qualidade alto.
+The [Pineford 3D example](../village/README.md) uses the worlds/life simulation. Run `go run . -all` inside village to try the four features. All of them start turned off. The project can ignore the entire package. Do not enable these options just because the game uses terrain, characters, M11 rendering or a high quality level.
 
-| Escolha | Comportamento disponível no módulo | Integração pendente |
+| Choice | Behaviour available in the module | Pending integration |
 |---|---|---|
-| Rotinas | Turnos diários, destino de trabalho e descanso. Eventos podem interromper a rotina por prazo definido. | [L02](CATALOGO.md#l02), L04 e L05. Ligar percepção, animação e recursos disputados. |
-| Passeios | Viagens por estradas entre pontos alcançáveis, com uma pausa de 15 segundos. Funcionam mesmo sem horários. | [L03](CATALOGO.md#l03) e L07. Tratar bloqueios, desvio local e carregamento de regiões distantes. |
-| Pedidos dinâmicos | Um recado usa duas pessoas presentes no mundo. O destinatário pode mudar de lugar. Entrega e espera são registradas. | [L06](CATALOGO.md#l06). Acrescentar diário, recusa e outros tipos de objetivo. |
-| Objetos persistentes | A posição e a rotação de cada pilha no exterior sobrevivem a uma recarga. O objeto pode ser recolhido uma única vez. | [L08](CATALOGO.md#l08) a L11. Acrescentar colisão entre itens, interiores e permissões. |
+| Routines | Daily shifts, work destination and rest. Events can interrupt the routine for a defined period. | [L02](CATALOGO.md#l02), L04 and L05. Connect perception, animation and contested resources. |
+| Strolls | Trips along roads between reachable points, with a 15-second pause. They work even without schedules. | [L03](CATALOGO.md#l03) and L07. Handle blockages, local avoidance and loading of distant regions. |
+| Dynamic requests | An errand uses two people present in the world. The recipient can move elsewhere. Delivery and waiting are recorded. | [L06](CATALOGO.md#l06). Add a journal, refusal and other types of objective. |
+| Persistent objects | The position and rotation of each stack outdoors survive a reload. The object can be collected only once. | [L08](CATALOGO.md#l08) to L11. Add collision between items, interiors and permissions. |
 
-O teste de [L12](CATALOGO.md#l12) em dois processos recuperou a entrega e dois objetos. Apenas um objeto ficou no chão após a coleta. A janela abriu em Xvfb com Vulkan por software. O Studio e a execução em máquina física ainda precisam de validação. Esta linha de trabalho é independente do aceite do M11. Uma campanha criada com outras opções deve continuar disponível sem sobrescrever seus dados. Mudar opções durante uma partida existente ainda não é suportado.
+The [L12](CATALOGO.md#l12) test in two processes recovered the delivery and two objects. Only one object remained on the ground after collection. The window opened in Xvfb with software Vulkan. The Studio and running on a physical machine still need validation. This line of work is independent of M11 acceptance. A campaign created with other options must remain available without having its data overwritten. Changing options during an existing playthrough is not supported yet.
 
-## 4. M11 em profundidade
+## 4. M11 in depth
 
-**Recursos gráficos opcionais.** A proposta mantém a geometria virtualizada e a iluminação global dinâmica independentes e desligadas por padrão. Testar as quatro combinações. O perfil básico deve continuar usando os níveis de detalhe e as sondas existentes, sem reservar memória para as alternativas desligadas. As duas técnicas ainda são trabalho futuro.
+**Optional graphics features.** The proposal keeps virtualized geometry and dynamic global illumination independent and turned off by default. Test all four combinations. The basic profile must keep using the existing levels of detail and probes, without reserving memory for the alternatives that are turned off. Both techniques are still future work.
 
-**Primeiro objetivo de produto** — uma sala com dois volumes de cor editáveis, uma câmera de jogo e outra de prévia, texto em resolução nativa e medição que explique por que o quadro ficou lento. O artista deve conseguir mudar o ambiente e recuperar a cena anterior. O jogador precisa poder reduzir o custo sem perder a legibilidade da interface.
+**First product goal** — a room with two editable colour volumes, a game camera and a preview camera, text at native resolution and measurement that explains why the frame became slow. The artist must be able to change the environment and recover the previous scene. The player needs to be able to reduce the cost without losing interface legibility.
 
-| Sequência técnica | Implementação e ensaio | Decisão para avançar |
+| Technical sequence | Implementation and trial | Decision to move forward |
 |---|---|---|
-| [R01](CATALOGO.md#r01) → [R02](CATALOGO.md#r02) e R03–R05 | Congelar revisão, rota, resolução, monitor, versão do driver e preset. Relacionar entrada, tick, preparação, submissão, GPU e apresentação por identificador de quadro. | Onde a apresentação real não puder ser observada, declarar a última etapa medida. Nunca estimar latência física apenas pelo tempo da CPU. |
-| B25, B26 e R06–R15 | Isolar diferenças de imagem e ciclo de vida. Verificar propriedade do dispositivo, filas, limites e perda de superfície. Rodar as duas variantes de shader separadamente. | Manter o caminho portátil em DX12 e Metal até haver imagem equivalente, execução nativa e recuperação sem vazamento. |
-| R16–R20 e R64 | Medir compilação fria, antecipar variantes, controlar descarte, mips e alvos temporários. Ligar o tempo medido ao controlador por renderizador. | Alternar 100%, 75% e 50% de cada dimensão. UI e coordenadas do ponteiro permanecem na saída. Amostra inválida não pode induzir oscilação de escala. |
-| R21 → R22 → [R23](CATALOGO.md#r23) → R24 | Serializar forma, extensão, prioridade, transição e parâmetros do volume. Extrair por mundo e câmera. Editar alças, duplicar, cancelar, desfazer e reabrir. | Comparar [frio](../m11-m12/looks/cool.png), [neutro](../m11-m12/looks/neutral.png) e [quente](../m11-m12/looks/warm.png). Testar sobreposição, empate e câmera fora da região. |
-| R25–R28, R62 e R65 | Adicionar perfis reutilizáveis, tabela de cor, medição de exposição, captura por lente e saída HDR opcional. | Selecionar o espaço de cor de cada etapa. Medir em monitor compatível e exercitar monitor SDR, troca de tela e preferências de conforto. |
-| R29 → R30 → R31/R32 → R33 → [R34](CATALOGO.md#r34) | Reservar histórico por vista e gerar velocidades. Começar por geometria rígida, acrescentar pele e vegetação, resolver desoclusões e transparência e só então ampliar a resolução. R35 usa o mesmo movimento. | Mostrar recorte de cerca, cabelo, partículas e texto em movimento. Corte, teleporte e mudança de escala não reutilizam pixels inválidos. Comparar nitidez, rastros e custo com a opção simples. |
-| R36–R42 | Validar descarte atual antes de criar hierarquias, páginas e representação distante. Verificar limites de deformação com animações extremas e testar câmera rápida. | Não aceitar buracos na geometria. Orçamento de memória e fila de leitura devem continuar limitados quando a câmera cruza células em sequência. |
-| R43–R51, B45 | Referência de materiais, irradiância dinâmica, reflexos, personagens em raios, sombras estáveis e pesquisa de páginas. | Medir com cena imóvel, porta abrindo e luz em movimento. Mostrar vazamento, custo de atualização e efeito das capacidades opcionais. |
-| R52–R61, R63 e R66 | Névoa, ciclo solar, clima, água, cabelo, pele, decalques e partículas. Priorizar R55 e R59, que tratam limitações documentadas hoje. | Conservar uma cena de controle por efeito. Aprovar os detalhes em movimento e verificar uma multidão no perfil econômico. |
+| [R01](CATALOGO.md#r01) → [R02](CATALOGO.md#r02) and R03–R05 | Freeze revision, route, resolution, monitor, driver version and preset. Relate input, tick, preparation, submission, GPU and presentation by frame identifier. | Where actual presentation cannot be observed, declare the last stage measured. Never estimate physical latency from CPU time alone. |
+| B25, B26 and R06–R15 | Isolate image and lifecycle differences. Check device ownership, queues, limits and surface loss. Run the two shader variants separately. | Keep the portable path on DX12 and Metal until there is an equivalent image, native execution and leak-free recovery. |
+| R16–R20 and R64 | Measure cold compilation, prepare variants ahead of time, control eviction, mips and temporary targets. Connect the measured time to the per-renderer controller. | Switch between 100%, 75% and 50% of each dimension. UI and pointer coordinates stay at output resolution. An invalid sample must not induce scale oscillation. |
+| R21 → R22 → [R23](CATALOGO.md#r23) → R24 | Serialize the volume's shape, extent, priority, transition and parameters. Extract per world and camera. Edit handles, duplicate, cancel, undo and reopen. | Compare [cool](../m11-m12/looks/cool.png), [neutral](../m11-m12/looks/neutral.png) and [warm](../m11-m12/looks/warm.png). Test overlap, ties and a camera outside the region. |
+| R25–R28, R62 and R65 | Add reusable profiles, colour table, exposure metering, lens-aware capture and optional HDR output. | Select the colour space of each stage. Measure on a compatible monitor and exercise an SDR monitor, display switching and comfort preferences. |
+| R29 → R30 → R31/R32 → R33 → [R34](CATALOGO.md#r34) | Reserve history per view and generate velocities. Start with rigid geometry, add skinning and vegetation, resolve disocclusions and transparency and only then upscale the resolution. R35 uses the same motion. | Show a fence cutout, hair, particles and text in motion. Cuts, teleports and scale changes do not reuse invalid pixels. Compare sharpness, ghosting and cost with the simple option. |
+| R36–R42 | Validate current culling before creating hierarchies, pages and a distant representation. Check deformation limits with extreme animations and test a fast camera. | Do not accept holes in the geometry. Memory budget and read queue must remain bounded when the camera crosses cells in sequence. |
+| R43–R51, B45 | Material reference, dynamic irradiance, reflections, characters in rays, stable shadows and research into pages. | Measure with a still scene, a door opening and a moving light. Show leaking, update cost and the effect of the optional capabilities. |
+| R52–R61, R63 and R66 | Fog, solar cycle, weather, water, hair, skin, decals and particles. Prioritise R55 and R59, which address limitations documented today. | Keep one control scene per effect. Approve the details in motion and check a crowd on the economy profile. |
 
-### Protocolo de desempenho e imagem
+### Performance and image protocol
 
-1. **Fixar o experimento.** Compilar ambas as versões antes. Gravar processador, placa, memória, driver, modo de energia, monitor, taxa, sincronização, tamanho da janela, preset, cena, semente e comandos. Separar partida fria, execução aquecida e falta de recursos.
-2. **Executar pares comparáveis.** Adotar inicialmente o [método histórico](../migration/god3-final/docs/blueprint/13-roadmap.md) de 10 segundos de aquecimento e 30 segundos de rota para o teste de intervalo. Proponho seis pares alternando a ordem A/B e B/A por configuração. Informar os atrasos máximos mesmo quando outra atividade invalidar uma sessão. Repetir o par afetado.
-3. **Distinguir as métricas.** Relatar p50, p95, p99, p99,9 e máximo do intervalo exibido, além de custo CPU, GPU por passe, espera, ticks por quadro, bytes alocados, memória gráfica e contagem de chamadas. O p99 marca o ponto abaixo do qual se encontram cerca de 99% das amostras. 16,67 ms a 60 Hz e 33,33 ms a 30 Hz são orçamentos ilustrativos. Definir o alvo por perfil antes de medir.
-4. **Comparar com a referência correta.** Para a simulação, igualar ticks e comandos. Para imagem, igualar câmera, instante, exposição e resolução. Diferenciar comparações de pixels exatos, tolerância declarada e avaliação humana. Registrar hashes antigo e novo, justificativa e revisor antes de trocar uma referência.
-5. **Decidir.** Falha funcional, corrupção ou memória sem limite bloqueia a configuração. Se o ruído impedir a conclusão sobre velocidade, manter o resultado inconclusivo. Para uma mudança opcional, conservar a versão anterior até medir benefício e custo com o mesmo conteúdo.
+1. **Fix the experiment.** Build both versions beforehand. Record processor, graphics card, memory, driver, power mode, monitor, refresh rate, synchronisation, window size, preset, scene, seed and commands. Separate cold start, warm run and resource shortage.
+2. **Run comparable pairs.** Initially adopt the [historical method](../migration/god3-final/docs/blueprint/13-roadmap.md) of 10 seconds of warm-up and 30 seconds of route for the interval test. I propose six pairs alternating A/B and B/A order per configuration. Report the maximum delays even when other activity invalidates a session. Repeat the affected pair.
+3. **Distinguish the metrics.** Report p50, p95, p99, p99.9 and maximum of the displayed interval, as well as CPU cost, GPU per pass, waiting, ticks per frame, bytes allocated, graphics memory and call count. The p99 marks the point below which about 99% of the samples lie. 16.67 ms at 60 Hz and 33.33 ms at 30 Hz are illustrative budgets. Define the target per profile before measuring.
+4. **Compare with the correct reference.** For simulation, match ticks and commands. For images, match camera, instant, exposure and resolution. Differentiate exact pixel comparisons, declared tolerance and human assessment. Record old and new hashes, justification and reviewer before replacing a reference.
+5. **Decide.** Functional failure, corruption or unbounded memory blocks the configuration. If noise prevents a conclusion about speed, keep the result as inconclusive. For an optional change, keep the previous version until benefit and cost have been measured with the same content.
 
-| Medida existente | Como interpretar e repetir |
+| Existing measurement | How to interpret and repeat it |
 |---|---|
-| [Waterworks em Xvfb](../m11-m12/render/docs/native-shaders.md) · p99 mediano de 57,906 ms na base e 59,275 ms no M11, com uma execução em 239,838 ms | As séries têm condições de carga e contagens de ticks diferentes. Não atribuir a diferença ao novo renderizador sem R02. Comparar o estado no mesmo tick. |
-| [Corredor 6](../m11-m12/README.md) · 1.977 de 42.074 grupos de triângulos visíveis, descarte de 95,3% | Repetir R36 com o descarte desligado como referência. O mínimo de 70% pertence a esse caso específico e exige equivalência visual. |
-| [Quatro referências e ciclo Vulkan](../m13-m16/trogon/docs/upstream/README.md) | B25 compara 72, 79, 137 e 62 pixels históricos acima do erro 8 com o limite de 36. A última referência teve SSIM de 0,98352, abaixo de 0,990. B26 repete 32 criações para investigar a falha histórica na 19ª solicitação. |
-| [Multidão do M9](../m13-m16/trogon/docs/roadmap.md) · RTX 3070 Ti a 1080p, sem janela | Três séries de 250 quadros, p99 mediano de 7,12 ms na multidão e 6,55 ms no rosto. O heap da GPU relatado foi de 380 MiB. Identificar o que o contador inclui antes de comparar com VRAM total ou heap do processo. |
+| [Waterworks in Xvfb](../m11-m12/render/docs/native-shaders.md) · median p99 of 57.906 ms on the base and 59.275 ms on M11, with one run at 239.838 ms | The series have different load conditions and tick counts. Do not attribute the difference to the new renderer without R02. Compare the state at the same tick. |
+| [Corridor 6](../m11-m12/README.md) · 1,977 of 42,074 triangle clusters visible, 95.3% culled | Repeat R36 with culling turned off as the reference. The 70% minimum belongs to this specific case and requires visual equivalence. |
+| [Four references and Vulkan cycle](../m13-m16/trogon/docs/upstream/README.md) | B25 compares 72, 79, 137 and 62 historical pixels above error 8 with the limit of 36. The last reference had an SSIM of 0.98352, below 0.990. B26 repeats 32 creations to investigate the historical failure on the 19th request. |
+| [M9 crowd](../m13-m16/trogon/docs/roadmap.md) · RTX 3070 Ti at 1080p, windowless | Three series of 250 frames, median p99 of 7.12 ms in the crowd and 6.55 ms on the face. The reported GPU heap was 380 MiB. Identify what the counter includes before comparing it with total VRAM or the process heap. |
 
-## 5. Referências da Unreal e decisões para a Trogon
+## 5. Unreal references and decisions for Trogon
 
-Os links da primeira coluna apontam para referências funcionais da Epic. Geometria virtualizada e iluminação global dinâmica têm nomes descritivos e são propostas opcionais, desativadas por padrão e independentes entre si. As entregas propostas têm arquitetura e testes próprios. O plano não pressupõe compatibilidade de projetos, arquivos, interfaces ou implementação interna.
+The links in the first column point to Epic's functional references. Virtualized geometry and dynamic global illumination have descriptive names and are optional proposals, disabled by default and independent of each other. The proposed deliveries have their own architecture and tests. The plan does not assume compatibility of projects, files, interfaces or internal implementation.
 
-| Referência funcional | Primeira entrega útil na Trogon | Trabalho posterior e limite |
+| Functional reference | First useful delivery in Trogon | Later work and limit |
 |---|---|---|
-| [Efeitos de pós-processamento](https://dev.epicgames.com/documentation/en-us/unreal-engine/post-process-effects-in-unreal-engine) | R21–R24, editar no nível e conferir o resultado no jogo. | R25–R28, compartilhar perfis e calibrar cor e câmera. |
-| [Resolução dinâmica](https://dev.epicgames.com/documentation/en-us/unreal-engine/dynamic-resolution-in-unreal-engine) e [reconstrução temporal](https://dev.epicgames.com/documentation/en-us/unreal-engine/temporal-super-resolution-in-unreal-engine) | R04 e R20, controlar escala com custo observado. | R29–R34, tratar movimento, transparência e mudanças de histórico. Desativar se causar rastros que prejudiquem o jogo. |
-| Geometria virtualizada | R36–R38, testar grupos deformados e preparar níveis hierárquicos. | R39–R42, comparar páginas por demanda com LOD convencional em disco lento e memória limitada. |
-| Iluminação global dinâmica | R43–R46, atualizar luz indireta de uma sala e resolver falhas de reflexo. | R47–R48, comparar proxies e raios acelerados. Continuar oferecendo sondas e modo portátil. |
-| [Mapas virtuais de sombra](https://dev.epicgames.com/documentation/en-us/unreal-engine/virtual-shadow-maps-in-unreal-engine) | R49–R50, explicar seleção e estabilizar cascatas. | R51, medir páginas em distrito denso antes de substituir a abordagem simples. |
-| [World Partition](https://dev.epicgames.com/documentation/en-us/unreal-engine/world-partition-in-unreal-engine) | W16–W19, B07 e B08, controlar fontes de carregamento e preservar alterações por região. | W20, B34, B36 e R41, coordenadas distantes, colaboração, pincéis e detalhe distante. |
-| [Blueprints](https://dev.epicgames.com/documentation/en-us/unreal-engine/blueprints-visual-scripting-in-unreal-engine) | W11 e A04, desenhar a regra de uma porta e depurar sua execução por tick. | W10 e W14, recarga e habilidades. Garantir os mesmos eventos no jogo e na repetição. |
-| [Control Rig](https://dev.epicgames.com/documentation/en-us/unreal-engine/control-rig-in-unreal-engine) | A13–A16, editar hierarquia e conferir a deformação real. | A22–A26, estados, cinemática inversa e transferência de movimento. Não alterar o resultado físico só para corrigir a pose. |
-| [Sequencer e produção cinematográfica](https://dev.epicgames.com/documentation/en-us/unreal-engine/cinematics-and-movie-making-in-unreal-engine) | A27–A29, montar diálogo com cortes, legendas e retorno ao jogo. | A30 e R62, renderizar quadros e áudio com relógio controlado. |
-| [Niagara](https://dev.epicgames.com/documentation/en-us/unreal-engine/creating-visual-effects-in-niagara-for-unreal-engine) | A31–A33, compor emissores e suavizar contato. | A34 e R61, trilhas complexas, custo de GPU e interação com a lente. |
-| [Unreal Insights](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-insights-in-unreal-engine) | R03–R05 e E30, localizar uma travada em um quadro. | R64 e E29, cruzar ciclos de memória, GPU, coleta de lixo e trabalho assíncrono. |
+| [Post-processing effects](https://dev.epicgames.com/documentation/en-us/unreal-engine/post-process-effects-in-unreal-engine) | R21–R24, edit in the level and check the result in the game. | R25–R28, share profiles and calibrate colour and camera. |
+| [Dynamic resolution](https://dev.epicgames.com/documentation/en-us/unreal-engine/dynamic-resolution-in-unreal-engine) and [temporal reconstruction](https://dev.epicgames.com/documentation/en-us/unreal-engine/temporal-super-resolution-in-unreal-engine) | R04 and R20, control scale with observed cost. | R29–R34, handle motion, transparency and history changes. Disable if it causes ghosting that harms the game. |
+| Virtualized geometry | R36–R38, test deformed clusters and prepare hierarchical levels. | R39–R42, compare on-demand pages with conventional LOD on a slow disk and limited memory. |
+| Dynamic global illumination | R43–R46, update a room's indirect light and resolve reflection failures. | R47–R48, compare proxies and accelerated rays. Keep offering probes and portable mode. |
+| [Virtual shadow maps](https://dev.epicgames.com/documentation/en-us/unreal-engine/virtual-shadow-maps-in-unreal-engine) | R49–R50, explain selection and stabilise cascades. | R51, measure pages in a dense district before replacing the simple approach. |
+| [World Partition](https://dev.epicgames.com/documentation/en-us/unreal-engine/world-partition-in-unreal-engine) | W16–W19, B07 and B08, control loading sources and preserve changes per region. | W20, B34, B36 and R41, distant coordinates, collaboration, brushes and distant detail. |
+| [Blueprints](https://dev.epicgames.com/documentation/en-us/unreal-engine/blueprints-visual-scripting-in-unreal-engine) | W11 and A04, draw a door's rule and debug its execution tick by tick. | W10 and W14, hot reload and abilities. Guarantee the same events in the game and in the replay. |
+| [Control Rig](https://dev.epicgames.com/documentation/en-us/unreal-engine/control-rig-in-unreal-engine) | A13–A16, edit the hierarchy and check the actual deformation. | A22–A26, states, inverse kinematics and motion transfer. Do not change the physics result just to correct the pose. |
+| [Sequencer and cinematic production](https://dev.epicgames.com/documentation/en-us/unreal-engine/cinematics-and-movie-making-in-unreal-engine) | A27–A29, assemble dialogue with cuts, subtitles and a return to the game. | A30 and R62, render frames and audio with a controlled clock. |
+| [Niagara](https://dev.epicgames.com/documentation/en-us/unreal-engine/creating-visual-effects-in-niagara-for-unreal-engine) | A31–A33, compose emitters and soften contact. | A34 and R61, complex trails, GPU cost and interaction with the lens. |
+| [Unreal Insights](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-insights-in-unreal-engine) | R03–R05 and E30, locate a hitch in a frame. | R64 and E29, cross-reference memory cycles, GPU, garbage collection and asynchronous work. |
 
-Outros investimentos foram separados no catálogo. Incluem física de veículos e destruição, memória de IA, consultas espaciais, música adaptativa, mapas em camadas, tradução, extensões, atualizações diferenciais e servidor dedicado. Para avaliar um novo pedido, registrar o problema do criador ou jogador, um exemplo mínimo, a alternativa que já funciona e a mudança mensurável esperada. Plataformas móveis, consoles, XR, produção virtual e serviços comerciais não têm compromisso de entrega nesta revisão. Precisariam de alvo, caso de uso e matriz de testes próprios.
+Other investments were separated in the catalogue. They include vehicle physics and destruction, AI memory, spatial queries, adaptive music, layered maps, translation, extensions, differential updates and a dedicated server. To assess a new request, record the creator's or player's problem, a minimal example, the alternative that already works and the expected measurable change. Mobile platforms, consoles, XR, virtual production and commercial services have no delivery commitment in this revision. They would need their own target, use case and test matrix.
 
-## 6. Demonstrações que encerram cada fluxo
+## 6. Demonstrations that close each workflow
 
-| Fluxo | Sequência de aceitação | Falha que precisa ser detectada |
+| Workflow | Acceptance sequence | Failure that needs to be detected |
 |---|---|---|
-| Waterworks e laboratório | Rodar a sessão gravada, localizar o primeiro desvio e exportar um caso para outra cópia. No exemplo do fusível, mostrar a mudança no tick 529 antes da falha de objetivo no 729. | Falta de captura, semente diferente ou saída com dados privados. W01–W08 e W39. |
-| Studio e agentes | Interromper uma edição em duas salas, recuperar o histórico, comparar duas propostas e desfazer por autor. Percorrer 4–6 e verificar 7–8 com propostas locais. | Conflito silencioso, comando duplicado ou estado simulado gravado no documento. B01–B05, B40–B42 e W04. |
-| Terreno e interiores | Com a mesma semente, sair do centro, alcançar cada marco e restaurar na metade do passeio. Comparar janela, execução sem janela e restauração. Executar cem sementes para as estradas. | Fresta, degrau impossível, chave atrás da própria porta ou terreno reconstruído sem alteração. B07–B15 e W40. |
-| Personagem e multidão | Reimportar um preset, dirigir corpo, olhar e boca, caminhar sobre rampa, iniciar fala aos dez segundos e retomar movimento. Repetir para cem agentes. | Troca indevida de identidade, pernas atravessando piso, fala defasada ou queda visual repentina de detalhe. B18–B21, R66 e W38. |
-| Rede | Colocar amd64 e ARM64 físicos em rede. Fixar a definição de atraso no relatório, distinguindo ida e volta de atraso por sentido. Testar 100 ms e perda de 5%, desconexão, reentrada e atraso além da janela de histórico. | Primeiro tick divergente, efeito repetido, crescimento ilimitado de histórico ou cliente sem caminho de retorno. B22–B24 e E14–E20. |
-| M12 | Jogar o mapa lateral e o de vista superior, inserir um obstáculo só em 3D e repetir 15 sementes. Comparar escala inteira e fracionária, sobreposição e clique. Gravar, cancelar, salvar, reabrir e alterar uma entrada. | Colisor fantasma, posição diferente depois de recarregar ou erro mostrado apenas no fim da rota. A06–A12 e B15. |
-| UI e áudio | Desenhar vida e inventário, navegar com controle e teclado, testar textos longos em 16:9, 21:9 e 4:3. Ouvir uma fala, desconectar a saída física e registrar dez minutos de continuidade. | Foco perdido, ação duplicada, texto cortado, ausência de retomada ou perda de áudio sem diagnóstico. B16, B17, B29–B31 e W34–W38. |
-| Acessibilidade | Usar Orca para abrir cena, selecionar, editar um campo, cancelar uma janela modal e voltar à cena. Repetir no adaptador correspondente dos sistemas prometidos. | Controle sem nome, valor privado exposto, ação sem consentimento ou foco preso. A38–A42. |
-| Distribuição | Criar projeto em pasta limpa, converter ativos, empacotar, instalar, jogar, salvar e reverter uma atualização com o perfil preservado. | Dependência oculta de workspace, recurso antigo no cache, pacote inconsistente ou salvamento inacessível. E05, E07–E13, B39 e B48. |
+| Waterworks and lab | Run the recorded session, locate the first deviation and export a case to another copy. In the fuse example, show the change at tick 529 before the objective failure at 729. | Missing capture, different seed or output with private data. W01–W08 and W39. |
+| Studio and agents | Interrupt an edit in two rooms, recover the history, compare two proposals and undo by author. Go through 4–6 and check 7–8 with local proposals. | Silent conflict, duplicate command or simulated state written to the document. B01–B05, B40–B42 and W04. |
+| Terrain and interiors | With the same seed, leave the centre, reach each landmark and restore halfway through the tour. Compare windowed, windowless and restored runs. Run one hundred seeds for the roads. | Gap, impossible step, key behind its own door or terrain rebuilt without the change. B07–B15 and W40. |
+| Character and crowd | Reimport a preset, drive body, gaze and mouth, walk over a ramp, start speech at ten seconds and resume movement. Repeat for one hundred agents. | Improper identity swap, legs passing through the floor, out-of-sync speech or sudden visual drop in detail. B18–B21, R66 and W38. |
+| Network | Put physical amd64 and ARM64 machines on a network. Fix the definition of delay in the report, distinguishing round trip from one-way delay. Test 100 ms and 5% loss, disconnection, rejoining and delay beyond the history window. | First divergent tick, repeated effect, unbounded history growth or client with no way back. B22–B24 and E14–E20. |
+| M12 | Play the side-view and top-down maps, insert an obstacle only in 3D and repeat 15 seeds. Compare integer and fractional scale, overlap and click. Record, cancel, save, reopen and change an input. | Ghost collider, different position after reloading or error shown only at the end of the route. A06–A12 and B15. |
+| UI and audio | Draw health and inventory, navigate with controller and keyboard, test long text at 16:9, 21:9 and 4:3. Listen to a line of speech, disconnect the physical output and record ten minutes of continuity. | Lost focus, duplicate action, clipped text, failure to resume or audio loss without a diagnostic. B16, B17, B29–B31 and W34–W38. |
+| Accessibility | Use Orca to open a scene, select, edit a field, cancel a modal window and return to the scene. Repeat on the corresponding adapter of the promised systems. | Unnamed control, exposed private value, action without consent or trapped focus. A38–A42. |
+| Distribution | Create a project in a clean folder, convert assets, package, install, play, save and roll back an update with the profile preserved. | Hidden workspace dependency, stale asset in the cache, inconsistent package or inaccessible save. E05, E07–E13, B39 and B48. |
 
-## 7. Matriz de máquinas e comandos
+## 7. Machine matrix and commands
 
-Consultar a [matriz de plataformas do SDK](../m13-m16/trogon/docs/platforms.md) como referência inicial. Em cada célula indicar **compilado**, **executado em ambiente virtual**, **medido no alvo**, **falhou** ou **sem ensaio**, com link para o relatório da mesma revisão. Resultados de bibliotecas e testes do aplicativo devem permanecer separados.
+Consult the [SDK platform matrix](../m13-m16/trogon/docs/platforms.md) as an initial reference. In each cell indicate **compiled**, **run in a virtual environment**, **measured on target**, **failed** or **no trial**, with a link to the report for the same revision. Library results and application tests must remain separate.
 
-| Alvo | Condições necessárias para declarar suporte no plano |
+| Target | Conditions needed to declare support in the plan |
 |---|---|
-| Linux amd64 · software e lavapipe | Testes sem janela, alocação e imagens de controle. Registrar o adaptador selecionado. Xvfb serve ao teste funcional de janela. |
-| Linux amd64 · Vulkan físico | RTX como referência, ampliar para AMD e Intel com R10. X11, Wayland e XWayland em sessões distintas. Verificar início no GNOME, ponteiro a 150%, foco, apresentação, áudio e leitor de tela. |
-| Linux ARM64 físico | Rodar sem variável de emulação, comparar hashes com amd64 e testar uma conexão em rede. Declarar separadamente o suporte gráfico e de entrada. |
-| Windows amd64 e ARM64 | Um relatório por arquitetura. DX12 físico, inicialização limpa, DPI, teclado, áudio, instalação, recuperação de janela e controle assistivo quando oferecido. Identificar WARP separadamente. |
-| macOS Apple Silicon e Intel | Metal físico para o chip anunciado, dimensionamento, filas, liberação de recursos, áudio e distribuição. Uma execução virtual não certifica os dois chips. |
-| Web js/wasm | Abrir em navegador identificado, observar primeiro gesto e áudio, persistência, perda de foco, restauração e custo de carregamento. Manter explícitas as limitações do backend. |
+| Linux amd64 · software and lavapipe | Windowless tests, allocation and control images. Record the selected adapter. Xvfb serves for the functional window test. |
+| Linux amd64 · physical Vulkan | RTX as the reference, extend to AMD and Intel with R10. X11, Wayland and XWayland in separate sessions. Check startup on GNOME, pointer at 150%, focus, presentation, audio and screen reader. |
+| Physical Linux ARM64 | Run without the emulation variable, compare hashes with amd64 and test a network connection. Declare graphics and input support separately. |
+| Windows amd64 and ARM64 | One report per architecture. Physical DX12, clean startup, DPI, keyboard, audio, installation, window recovery and assistive control when offered. Identify WARP separately. |
+| macOS Apple Silicon and Intel | Physical Metal for the advertised chip, sizing, queues, resource release, audio and distribution. A virtual run does not certify both chips. |
+| Web js/wasm | Open in an identified browser, observe first gesture and audio, persistence, loss of focus, restoration and loading cost. Keep the backend limitations explicit. |
 
-### Receitas para executar durante a implementação
+### Recipes to run during implementation
 
-A partir da raiz, em cópia de trabalho preparada, utilizar os comandos abaixo como entradas para os ensaios. Eles não foram executados para gerar este plano. Consultar as [instruções de M11–M12](../m11-m12/README.md) e de [M13–M16](../m13-m16/README.md) para requisitos de sessão gráfica, Go e dispositivos.
+From the root, in a prepared working copy, use the commands below as entry points for the trials. They were not run to generate this plan. Consult the instructions for [M11–M12](../m11-m12/README.md) and for [M13–M16](../m13-m16/README.md) for graphical session, Go and device requirements.
 
 ```sh
-# Seleção de módulos com e sem o workspace
+# Module selection with and without the workspace
 (cd m13-m16/trogon && go env GOWORK && go list -m all)
 (cd m13-m16/trogon && GOWORK=off go list -m all)
 
-# Verificador integrado e compilação cruzada, em execuções separadas
+# Integrated checker and cross-compilation, in separate runs
 (cd m13-m16 && go test ./check)
 (cd m13-m16 && go run ./check)
 (cd m13-m16 && go run ./check -builds-only)
 
-# Vulkan, amostra de câmera e sobreposição 2D
+# Vulkan, camera sample and 2D overlay
 (cd m13-m16 && go run ./check -vulkan -matrix)
 (cd m11-m12/render && CGO_ENABLED=0 go run ./cmd/looks)
 (cd m11-m12/render && CGO_ENABLED=0 go test -count=1 -v ./scene2d)
 (cd m11-m12/render && CGO_ENABLED=0 go run ./cmd/scene2d -integer -3d)
 
-# Studio e exemplo da rede pública
+# Studio and public network example
 (cd m11-m12/editor && CGO_ENABLED=0 go run ./cmd/editor -scene scenes/platform.scene)
 (cd m13-m16 && CGO_ENABLED=0 go run ./trogon/examples/multiplayer)
 ```
 
-Em **m13-m16**, executar `go run ./check -dx12` no Windows, `go run ./check -metal` no macOS e `go run ./check -arm64 -udp` em ARM64 nativo com `TROGON_QEMU_AARCH64` ausente. O parâmetro `-udp` inicia processos locais. E15 exige ainda ligação real entre máquinas. O parâmetro `-atspi` requer o barramento privado e as [dependências de acessibilidade](../m11-m12/editor/docs/accessibility.md). Guardar saída padrão, erros, versão e código de saída separadamente. Uma prova obrigatória pulada continua pendente.
+In **m13-m16**, run `go run ./check -dx12` on Windows, `go run ./check -metal` on macOS and `go run ./check -arm64 -udp` on native ARM64 with `TROGON_QEMU_AARCH64` absent. The `-udp` parameter starts local processes. E15 also requires a real connection between machines. The `-atspi` parameter requires the private bus and the [accessibility dependencies](../m11-m12/editor/docs/accessibility.md). Keep standard output, errors, version and exit code separately. A skipped mandatory check remains pending.
 
-## 8. Regras para encerrar trabalho e publicar
+## 8. Rules for closing work and releasing
 
-### Registro mínimo de uma execução
+### Minimum record of a run
 
-| Campo | Conteúdo a anexar à tarefa |
+| Field | Content to attach to the task |
 |---|---|
-| Identidade | ID, resultado de origem, revisão por módulo, mudanças locais relevantes, responsável e revisor. |
-| Ambiente | Sistema, arquitetura, Go, placa, driver, tela, backend real, resolução, preset e condição física ou emulada. |
-| Preparação | Projeto, recurso e seu hash, semente, rota, comando, configuração e regra de sucesso definida antes do teste. |
-| Resultado | Valor esperado e observado, unidade, série bruta, imagem ou captura, primeiro quadro ou tick diferente, log sem dados privados. |
-| Controle | Caso negativo que deve falhar, teste da versão anterior, efeito de desativar a função e prova de que o caminho existente continua operacional. |
-| Decisão | Aceito, falhou, bloqueado, adiado ou descartado com motivo. Anexar próximo responsável, procedimento de reversão e condição para reabrir. |
+| Identity | ID, source result, revision per module, relevant local changes, person responsible and reviewer. |
+| Environment | System, architecture, Go, graphics card, driver, display, actual backend, resolution, preset and physical or emulated condition. |
+| Preparation | Project, asset and its hash, seed, route, command, configuration and success rule defined before the test. |
+| Result | Expected and observed value, unit, raw series, image or capture, first differing frame or tick, log without private data. |
+| Control | Negative case that must fail, test of the previous version, effect of disabling the feature and evidence that the existing path remains operational. |
+| Decision | Accepted, failed, blocked, postponed or discarded with reason. Attach next person responsible, rollback procedure and condition for reopening. |
 
-### Riscos que mudam a decisão
+### Risks that change the decision
 
-| Sinal de risco | Resposta operacional | Condição para liberar |
+| Risk signal | Operational response | Condition for release |
 |---|---|---|
-| Só funciona na cópia experimental | Repetir em módulo isolado e guardar o grafo efetivo. Revisar E01–E05. | Dois consumidores externos resolvem as versões corretas. |
-| Dados perdidos ao salvar, importar ou interromper | Suspender o fluxo afetado, reproduzir em cópia descartável e proteger o último documento válido. | B01–B04 passam após falhas induzidas e reinício. |
-| Desempenho muda entre execuções | Separar aquecimento, compilação, driver e espera de apresentação. Preservar todas as observações. | R02 e E29 com orçamento acordado, amostras comparáveis e explicação dos extremos. |
-| Imagem nova mascara defeito | Congelar a referência, comparar o primeiro passe divergente e pedir revisão visual. | B25 ou caso correspondente com hashes e parecer humano. |
-| Cliente diverge ou acumula memória | Localizar o primeiro estado diferente, limitar histórico e ensaiar retorno desde ponto de controle. | E16–E18 e B24 repetidos com falha intencional detectada. |
-| Hardware ou integração externa indisponível | Registrar alvo como sem prova e manter a alternativa já validada. | Evidência nativa ou retirada explícita da alegação de suporte. |
-| Solução avançada ultrapassa custo | Confinar o experimento a uma opção desligada por padrão e comparar com o método simples. | Ganho observável na cena de uso, custo dentro do perfil e reversão testada. |
+| Works only in the experimental copy | Repeat in an isolated module and keep the effective graph. Review E01–E05. | Two external consumers resolve the correct versions. |
+| Data lost when saving, importing or interrupting | Suspend the affected workflow, reproduce in a disposable copy and protect the last valid document. | B01–B04 pass after induced failures and restart. |
+| Performance changes between runs | Separate warm-up, compilation, driver and presentation wait. Preserve all observations. | R02 and E29 with an agreed budget, comparable samples and an explanation of the extremes. |
+| New image masks a defect | Freeze the reference, compare the first divergent pass and request visual review. | B25 or corresponding case with hashes and human assessment. |
+| Client diverges or accumulates memory | Locate the first differing state, limit history and trial a return from a checkpoint. | E16–E18 and B24 repeated with an intentional failure detected. |
+| Hardware or external integration unavailable | Record the target as having no evidence and keep the alternative already validated. | Native evidence or explicit withdrawal of the support claim. |
+| Advanced solution exceeds cost | Confine the experiment to an option turned off by default and compare it with the simple method. | Observable gain in the usage scene, cost within the profile and tested rollback. |
 
-### Lista de publicação por plataforma
+### Release checklist per platform
 
-- [ ] A candidata é reconstruível e cada dependência externa tem versão e procedência identificadas.
-- [ ] Os testes exigidos passam explicitamente. Os negativos detectam o defeito introduzido. As imagens alteradas foram revisadas.
-- [ ] Os exemplos selecionados abrem fora do repositório e os dados de usuário sobrevivem a interrupção e reversão.
-- [ ] A matriz tem evidência de dispositivo para cada alegação feita. Entrada, apresentação, áudio e acessibilidade estão discriminados.
-- [ ] O ensaio prolongado de E28 e os orçamentos de E29 têm resultados. A proposta recupera o mínimo histórico de dez mil passos por mundo sem janela e quatro horas em janela em cada configuração gráfica de referência.
-- [ ] Pacote, guia, revisão, notas de incompatibilidade e procedimento de retorno concordam. Conferir a [política de versões](../m13-m16/trogon/docs/versions.md).
-- [ ] O responsável de E35 registra decisão por alvo, com bloqueios e motivo de cada exclusão. Uma célula sem teste continua sem teste.
+- [ ] The candidate can be rebuilt and each external dependency has an identified version and provenance.
+- [ ] The required tests pass explicitly. The negative tests detect the introduced defect. The changed images have been reviewed.
+- [ ] The selected examples open outside the repository and user data survives interruption and rollback.
+- [ ] The matrix has device evidence for each claim made. Input, presentation, audio and accessibility are itemised.
+- [ ] The E28 extended trial and the E29 budgets have results. The proposal restores the historical minimum of ten thousand steps per world windowless and four hours windowed on each reference graphics configuration.
+- [ ] Package, guide, revision, incompatibility notes and rollback procedure agree. Check the [version policy](../m13-m16/trogon/docs/versions.md).
+- [ ] The person responsible for E35 records a decision per target, with blockers and the reason for each exclusion. A cell without a test remains without a test.
 
-## 9. Uso e manutenção
+## 9. Use and maintenance
 
-1. Abra o [painel](index.html) e selecione **Só M11** ou pesquise um ID como **M8-03**. Clique nas dependências para navegar. **Sem bloqueio registrado** considera somente as relações do plano e as evidências locais.
-2. O painel inicia sem marcações de execução. Ao registrar uma evidência, inclua revisão, ambiente, resultado e referência ao relatório. Os registros ficam no navegador e podem ser exportados e importados em JSON. Não há envio de dados, login ou sincronização. A contagem registra anotações e não concede aprovação automática.
-3. Para revisar a cobertura, abra a [matriz](RASTREABILIDADE.md). Um resultado pode exigir várias tarefas e uma tarefa pode atender a várias fontes. Uma extensão sugerida só entra na publicação por decisão explícita.
-4. A fonte das tarefas está em [dados](dados/). Os arquivos JSONL têm um objeto por linha. As tabelas de correspondência usam um ID de origem seguido dos IDs de trabalho e uma descrição. Depois de editar, rode `python3 plano-trogon/gerar.py` na raiz e `python3 plano-trogon/gerar.py --check` para verificar os artefatos. A geração requer Python 3.10 ou superior e markdown-it-py 4.0.0. A leitura dispensa instalação. Revisar manualmente os totais deste documento ao mudar o escopo.
-5. O catálogo e o CSV são gerados. O CSV usa UTF-8 e separador de ponto e vírgula. Os links para evidências do repositório pressupõem que a pasta do plano esteja na raiz da Trogon. O painel e os textos de planejamento são legíveis offline. As referências externas requerem internet.
+1. Open the [dashboard](index.html) and select **Só M11** (M11 only) or search for an ID such as **M8-03**. Click the dependencies to navigate. **Sem bloqueio registrado** (no recorded blocker) considers only the relationships in the plan and the local evidence.
+2. The dashboard starts with no execution marks. When recording evidence, include revision, environment, result and a reference to the report. The records stay in the browser and can be exported and imported as JSON. There is no data upload, login or synchronisation. The count records notes and does not grant automatic approval.
+3. To review coverage, open the [matrix](RASTREABILIDADE.md). A result can require several tasks and a task can serve several sources. A suggested extension enters the release only by explicit decision.
+4. The source of the tasks is in [data](dados/). The JSONL files have one object per line. The mapping tables use a source ID followed by the work IDs and a description. After editing, run `python3 plano-trogon/gerar.py` at the root and `python3 plano-trogon/gerar.py --check` to check the artefacts. Generation requires Python 3.10 or later and markdown-it-py 4.0.0. Reading requires no installation. Manually review the totals in this document when changing the scope.
+5. The catalogue and the CSV are generated. The CSV uses UTF-8 and a semicolon separator. The links to repository evidence assume that the plan folder is at the Trogon root. The dashboard and the planning texts are readable offline. External references require internet access.

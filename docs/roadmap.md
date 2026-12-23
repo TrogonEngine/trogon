@@ -10,7 +10,7 @@ This is a planning queue. A row describes an outcome to verify, including work t
 
 **New authoring tracks** · [Studio settings](#studio-settings) · [Procedural](#trogon-procedural) · [Worlds](#trogon-worlds) · [Game UI](#trogon-game-ui) · [Characters](#trogon-characters)
 
-[Design in Portuguese](authoring.pt-BR.md) · [Run the Worlds terrain example](https://github.com/TrogonEngine/worlds). The four modules run independently of the editor. The items below describe further work.
+[Authoring tools design](authoring.md) · [Run the Worlds terrain example](https://github.com/TrogonEngine/worlds). The four modules run independently of the editor. The items below describe further work.
 
 ## Now · M3 · Prove the first three rooms
 

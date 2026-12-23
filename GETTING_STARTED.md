@@ -117,7 +117,7 @@ bash packaging/plugins.sh matrix        # the module versions of this checkout
 - [Scene merge driver](docs/scene-merge.md) for Git
 - [Checking release assets](docs/asset-checks.md)
 - [Process plugins](plugin/README.md) in other languages
-- [Plano em português](docs/authoring.pt-BR.md)
+- [Authoring tools plan](docs/authoring.md)
 
 ## License
 
