@@ -10,6 +10,7 @@ import (
 	"github.com/trogonengine/core/contracts/gfx"
 	"github.com/trogonengine/core/contracts/world"
 	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/render"
 	"github.com/trogonengine/render/testscene"
 )
 
@@ -34,6 +35,7 @@ type viewport struct {
 	hideShadows             bool
 	fov                     float32
 	hideGrid, hideHighlight bool
+	outlines                []render.Outline // around the selection, by proxy
 	cubes                   []world.Entity
 	grid                    []world.Entity // hidden where there is ground
 	gridIDs                 map[uuid.UUID]bool
@@ -190,12 +192,6 @@ func (v *viewport) sync(s *session) error {
 			} else {
 				m.Color = n.mesh.Color
 			}
-			// The selection tints a mesh, whose own colours stay visible.
-			if !v.hideHighlight && i == s.selected {
-				m.Color = mgl32.Vec4{m.Color[0] * .35, m.Color[1], m.Color[2] * .7, m.Color[3]}
-			} else if !v.hideHighlight && marked[n.id] {
-				m.Color = mgl32.Vec4{m.Color[0] * .6, m.Color[1], m.Color[2] * .85, m.Color[3]}
-			}
 			continue
 		}
 		if n.holds {
@@ -214,6 +210,7 @@ func (v *viewport) sync(s *session) error {
 			m.Color = mgl32.Vec4{.04, .52, .36, 1}
 		}
 	}
+	v.outlineSelection(s, st, marked)
 	v.meshes.sweep()
 	*st.Get(v.light, gfx.SunComponentID).(*gfx.Sun) = sun
 	st.Get(v.light, world.TransformComponentID).(*world.Transform).Rotation = rotation

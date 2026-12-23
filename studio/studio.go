@@ -137,6 +137,7 @@ type studio struct {
 	rooms
 	game gameView
 	windowState
+	outlineErr            error // the first one, logged once
 	view                  viewport
 	mapLayer              mapLayer
 	machineLayer          machineGPU
@@ -221,7 +222,7 @@ func (e *studio) run(ctx context.Context) error {
 	if e.library, err = openLibrary(e.root, link.Tools(), e.log); err != nil {
 		return err
 	}
-	renderer := scenerender.New(scenerender.Config{World: "viewport", Surface: true, Panel: e.panel, OverrideViewport: e.machineViewport, ViewportLighting: e.viewportLighting, Log: e.log, OnPendingChanged: func() { e.upload = true }})
+	renderer := scenerender.New(scenerender.Config{World: "viewport", Surface: true, Panel: e.panel, OverrideViewport: e.overrideViewport, ViewportLighting: e.viewportLighting, Log: e.log, OnPendingChanged: func() { e.upload = true }})
 	if land, own := landPlugin(e.plugins, e.log); own {
 		e.land, e.plugins = land, append(e.plugins, land)
 	} else {

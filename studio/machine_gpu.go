@@ -262,6 +262,14 @@ func (e *studio) machineChanged(core.FrameTime) bool {
 	return v != g.preview || v != nil && (v.Tick != g.tick || e.char.mesh.camera != g.camera || e.char.mesh.lighting.settings() != g.lighting || e.painted == (image.Point{}))
 }
 
+// overrideViewport runs before each viewport frame. The selection belongs to
+// the scene, so an asset preview shows no outlines.
+func (e *studio) overrideViewport(r gfx.Renderer, p *gfx.FramePacket, panel image.Rectangle) bool {
+	preview := e.machineViewport(r, p, panel)
+	e.drawOutlines(r, preview)
+	return preview
+}
+
 func (e *studio) machineViewport(renderer gfx.Renderer, p *gfx.FramePacket, panel image.Rectangle) bool {
 	r, _ := renderer.(*render.Renderer)
 	if e.surfaceLayer.owner != r {

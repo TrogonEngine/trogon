@@ -21,6 +21,7 @@ import (
 // component pointer may become invalid on the very next structural edit.
 type node struct {
 	id      uuid.UUID
+	parent  uuid.UUID // zero for a root
 	name    string
 	local   mgl32.Vec3
 	pose    world.GlobalTransform
@@ -134,6 +135,9 @@ func (s *session) refresh(focus uuid.UUID) {
 			oneWay:  role == map2d.Solid && map2d.OneWay(st, e),
 			dynamic: role == map2d.Solid && map2d.GetBody(st, e).Dynamic,
 			piece:   piece, tint: s.layout.tint(piece), mesh: authoredMesh(st, e), land: landOf(st, e)})
+		if p, ok := st.Get(e, world.ParentComponentID).(*world.Parent); ok {
+			s.nodes[len(s.nodes)-1].parent = p.Entity
+		}
 		if lamp, ok := st.Get(e, gfx.SceneLightComponentID).(*gfx.SceneLight); ok {
 			value := *lamp
 			s.nodes[len(s.nodes)-1].light = &value

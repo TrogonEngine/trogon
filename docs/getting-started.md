@@ -225,6 +225,8 @@ Press **Ctrl+F** and type a term such as `zoom`. Use the arrows beside the resul
 | Studio updates | [Release checks, idle restarts and live reload](#manage-updates) |
 | Performance | Vertical sync, frame limit, preferred GPU, anti-aliasing and preview shadows. GPU selection depends on the hardware. |
 
+In the 3D view the selection highlight is a line around the object, which stays faintly visible behind other objects. In a multiple selection the current object has the brighter line. Objects keep their own colours. Boxes that stand for entities without a mesh also turn green.
+
 Most changes apply immediately. Startup and performance changes take effect on the next launch, except for preview shadows. Small windows reserve room for the viewport and adjust interface scale to keep the settings panel accessible.
 
 Studio saves personal preferences in `Trogon/Studio/settings.json` under the operating system's user configuration directory. If a change cannot be saved, the previous preferences stay active.
