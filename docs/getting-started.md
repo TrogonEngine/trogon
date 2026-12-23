@@ -76,7 +76,7 @@ go test ./...
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o mygame .
 ```
 
-The result is one file: the level is embedded. For Windows, run `CGO_ENABLED=0 GOOS=windows go build -trimpath -ldflags="-s -w -H=windowsgui" -o mygame.exe .`. Large assets belong in a `.pak` written by `cmd/assetbake`. Waterworks' [`cmd/release`](https://github.com/TrogonEngine/waterworks/tree/main/cmd/release) shows a reproducible Linux archive with a desktop entry and an icon.
+The result is one file: the level is embedded. For Windows, run `CGO_ENABLED=0 GOOS=windows go build -trimpath -ldflags="-s -w -H=windowsgui" -o mygame.exe .`. [Release a game](../packaging/README.md) builds archives and installers for both systems. Large assets belong in a `.pak` written by `cmd/assetbake`. Waterworks' [`cmd/release`](https://github.com/TrogonEngine/waterworks/tree/main/cmd/release) shows a reproducible Linux archive with a desktop entry and an icon.
 
 ## Try the mod manager
 

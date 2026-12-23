@@ -110,8 +110,12 @@ def metadata(path, name, target, profile):
                             if version and version != "(devel)" else {"local": True})
     with path.open("rb") as source:
         checksum = copy_digest(source)
-    return {"name": name, "target": target, "profile": profile, "go": info["GoVersion"],
-            "package": info["Path"], "dependencies": deps, "sha256": checksum}
+    manifest = {"name": name, "target": target, "profile": profile, "go": info["GoVersion"],
+                "package": info["Path"], "dependencies": deps, "sha256": checksum}
+    if "vcs.revision" in settings:
+        manifest["revision"] = settings["vcs.revision"]
+        manifest["modified"] = settings.get("vcs.modified") == "true"
+    return manifest
 
 
 def verify(archive, destination=None):
@@ -212,13 +216,17 @@ def repack(base, output, *, assets=None, content=None):
         publish(output, binary, manifest, files)
 
 
-def build(project, output, name, target, profile, assets=None, windowed=False, *, content=None):
+def build(project, output, name, target, profile, assets=None, windowed=False, *, content=None,
+          standalone=False):
+    """Compile project. A standalone build ignores any workspace and records the Git revision."""
     if profile not in PROFILES:
         raise ValueError("unknown build profile")
     files = select_files(output, assets, content)
     exe = executable(name, target)
     goos, arch = target.split("-")
-    env = dict(os.environ, CGO_ENABLED="0", GOOS=goos, GOARCH=arch, GOFLAGS="")
+    env = dict(os.environ, CGO_ENABLED="0", GOOS=goos, GOARCH=arch, GOAMD64="v1", GOFLAGS="")
+    if standalone:
+        env["GOWORK"] = "off"
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         binary = Path(tmp) / exe
         flags = [] if profile == "release" else ["-gcflags=all=-N -l"]
@@ -227,7 +235,8 @@ def build(project, output, name, target, profile, assets=None, windowed=False, *
             linker.append("-H=windowsgui")
         if linker:
             flags.append("-ldflags=" + " ".join(linker))
-        subprocess.run(["go", "build", "-mod=readonly", "-trimpath", "-buildvcs=false",
+        subprocess.run(["go", "build", "-mod=readonly", "-trimpath",
+                        "-buildvcs=" + ("true" if standalone else "false"),
                         "-tags=trogon_build_" + profile, *flags, "-o", binary.resolve(), "."],
                        cwd=project, env=env, check=True)
         manifest = metadata(binary, name, target, profile)
