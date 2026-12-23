@@ -58,3 +58,11 @@ Set `terrain.Config.Landscape` to an ordered slice of `worlds.Stroke`. The plugi
 - Sculpt adds a height offset with a softer edge. RoadSpline grades to the control heights and paints the path biome. RiverSpline cuts below the zero-height water surface.
 - PaintBiome changes the material classification. The texture baker blends adjacent biome colours. Plant paints assets on a regular grid with a positive spacing. An empty asset erases vegetation. Register the named prop in the plugin configuration.
 - The layer affects generated samples, collision and drawing. Strokes crossing a covered passage are rejected to preserve clearance. The compile limit is 4,194,304 brush sample visits. These are programmatic brushes.
+
+## Layered ground and tracks
+
+Set `cfg.Ground = terrain.CoastalGround()` before `terrain.New(cfg)` to enable eight starting layers. The biome layers are followed by mud, scree and snow. Extra layers use optional slope, altitude and moisture thresholds. The material baker generates albedo, height/roughness and normal maps for each patch. Density can be 4, 8, 16 or 32 texels per metre. Start with 8 and check texture memory before raising it.
+
+Use `Plugin.PaintGround` with `terrain.Paint` records. Each record specifies XZ endpoints, radius in metres, opacity in [0, 1] and a zero-based layer. Equal endpoints create a footprint. The old surface stays visible during regeneration. Save `Plugin.GroundStrokes()` with the scene and restore it as `cfg.Ground.Strokes` to reproduce tracks across sessions. Strokes change appearance only. The game owns persistence and how long to retain a track.
+
+For a prop with a UV/tangent vertex layout, `Map.BlendGround` returns a mesh with the base vertices tinted towards the local biome colour. Pass the world transform and the height of the blend in metres. This uses the base biome and the prop's vertex density. It does not change collision or sample live track colours.
