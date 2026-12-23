@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.1 - 2026-12-21
+
+### Fixed
+
+- fix(ci): reject version downgrades and start checks for generated PRs ([#26](https://github.com/TrogonEngine/worlds/pull/26))
+
+[Full comparison](https://github.com/TrogonEngine/worlds/compare/v0.1.0...v0.1.1)
+
 ## v0.1.0 - 2026-12-21
 
 ### Added
