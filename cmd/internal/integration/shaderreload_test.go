@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"math"
 	"os"
@@ -137,6 +138,13 @@ type shaderRig struct {
 	clock  time.Time
 }
 
+// sharedShaders are include files the renderer shares with its GI package,
+// relative to the shader directory.
+var sharedShaders = map[string]string{
+	"wind.wgsl":    "../dynamicgi/windfield/wind.wgsl",
+	"profile.wgsl": "../dynamicgi/photometry/profile.wgsl",
+}
+
 // newShaderRig writes the shader, its include and the renderer's include
 // files into an asset root, starts an App drawing a quad with a material
 // whose shader is bound to that file, on the software backend, and runs
@@ -156,6 +164,9 @@ func newShaderRig(t *testing.T) *shaderRig {
 		}
 		copied[f] = true
 		b, err := os.ReadFile(filepath.Join(shaders, f))
+		if errors.Is(err, fs.ErrNotExist) && sharedShaders[f] != "" {
+			b, err = os.ReadFile(filepath.Join(shaders, sharedShaders[f]))
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
