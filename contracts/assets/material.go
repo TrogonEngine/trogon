@@ -339,6 +339,13 @@ func EncodeMaterial(guid GUID, m *Material) []byte {
 		glass.f32(o.AbbeNumber)
 		c.Add(TagOf("GLAS"), glass.b)
 	}
+	if o.Film != 0 || o.FilmIOR != 0 || o.FilmThickness != 0 {
+		var film enc
+		film.f32(o.Film)
+		film.f32(o.FilmIOR)
+		film.f32(o.FilmThickness)
+		c.Add(TagOf("FILM"), film.b)
+	}
 	if m.Surface != nil {
 		raw, err := json.Marshal(m.Surface, json.Deterministic(true))
 		if err != nil {
@@ -439,6 +446,16 @@ func materialFromContainer(c *Container, lim Limits) (*Material, error) {
 		glass.end()
 		if glass.err != nil {
 			return nil, glass.err
+		}
+	}
+	if raw, ok := c.Chunk(TagOf("FILM")); ok {
+		film := dec{b: raw}
+		o.Film = film.f32()
+		o.FilmIOR = film.f32()
+		o.FilmThickness = film.f32()
+		film.end()
+		if film.err != nil {
+			return nil, film.err
 		}
 	}
 	if raw, ok := c.Chunk(TagOf("SURF")); ok {

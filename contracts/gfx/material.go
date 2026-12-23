@@ -39,6 +39,11 @@ type MaterialOptics struct {
 	PackedGlass        bool       `json:"packed_glass,omitempty"`        // metallic-roughness R transmission, A thickness
 	Strand             bool       `json:"strand,omitempty"`              // hair fibre, tangent points from root to tip
 	IrisDepth          float32    `json:"iris_depth,omitempty"`          // iris recess as a fraction of the iris diameter, [0,0.5]
+	// A film thin enough for light to interfere in, as on soap bubbles, oil
+	// and heated metal. Its colour changes with the angle and the thickness.
+	Film          float32 `json:"film,omitempty"`           // strength in [0,1], zero for no film
+	FilmIOR       float32 `json:"film_ior,omitempty"`       // [1,3], zero is 1.3
+	FilmThickness float32 `json:"film_thickness,omitempty"` // nanometres, [0,10000]
 }
 
 func (o MaterialOptics) valid() bool {
@@ -50,6 +55,7 @@ func (o MaterialOptics) valid() bool {
 	}
 	return unit(o.SheenRoughness) && unit(o.CoatRoughness) && unit(o.Transmission) &&
 		o.AbbeNumber >= 0 && o.AbbeNumber <= math.MaxFloat32 &&
+		unit(o.Film) && (o.FilmIOR == 0 || o.FilmIOR >= 1 && o.FilmIOR <= 3) && o.FilmThickness >= 0 && o.FilmThickness <= 10000 &&
 		o.IrisDepth >= 0 && o.IrisDepth <= 0.5 && !(o.Strand && o.IrisDepth != 0) &&
 		o.AnisotropyRotation >= -math.MaxFloat32 && o.AnisotropyRotation <= math.MaxFloat32
 }
