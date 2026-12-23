@@ -99,6 +99,9 @@ func (e *studio) click(x, y float32, ctrl bool) {
 func (e *studio) pointer(x, y float32) {
 	if pt, size, ok := e.logicalAt(x, y); ok {
 		e.hover(pt)
+		if e.drag == nil {
+			e.tileHover(pt)
+		}
 		if q := e.pendingPick; q != nil && !q.released {
 			q.last = pt
 			return
@@ -226,6 +229,10 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 	}
 	if e.design.on {
 		return // Empty space in the designer cannot select scene objects.
+	}
+	if e.flat && e.beginTiles(pt, size, ctrl) {
+		e.redraw()
+		return
 	}
 	if !ctrl && (e.flat && e.grabVertex(pt, size) || !e.flat && e.grabHandle(pt, size)) {
 		e.redraw()
@@ -649,6 +656,8 @@ func (e *studio) hints() [][2]string {
 		return [][2]string{{"H", "Show morphs"}, {"L", "Next line"}, {"F", "Face keys"}, {"K", "Body keys"}, {functionKey(e.options().PlayKey), "Audition"}}
 	case e.char.on:
 		return [][2]string{{"Tab", "Next slot"}, {"[ ]", "Swap part"}, {"M", "Next morph"}, {"− +", "Adjust"}, {"L", "Next line"}, {functionKey(e.options().PlayKey), "Audition"}, undo}
+	case e.flat && e.current().tiles && e.play == nil:
+		return [][2]string{{"Drag", "Paint"}, {"B E T G I", "Tools"}, {"Ctrl+Click", "Pick tile"}, {"F", "Frame"}, undo, {"V", "3D view"}}
 	case e.flat:
 		return [][2]string{{"Drag", "Move"}, {"Arrows", "Nudge"}, {"− +", "Zoom"}, {"Tab", "Next"}, {"F", "Frame"}, undo, {"V", "3D view"}}
 	}
@@ -759,6 +768,8 @@ func (n node) look(flat bool) (icon, label, note string, tint uint32) {
 	case authored:
 		label = n.name
 		switch {
+		case flat && n.tiles:
+			icon, note = "grid", "tiles"
 		case flat && n.dynamic:
 			icon, tint, note = "cube", bodyColor, "dynamic"
 		case flat && n.oneWay:
@@ -820,6 +831,7 @@ func (e *studio) paintScene(p painter) {
 				{action{icon: "tile", label: "Tile", key: "Ctrl+N"}, press(platform.KeyN, true)},
 				{action{icon: "flag", label: "Goal", key: "Ctrl+G", tint: theme.Good}, press(platform.KeyG, true)},
 				{action{icon: "person", label: "Player", key: "Ctrl+P", tint: theme.Orange}, press(platform.KeyP, true)},
+				{action{icon: "grid", label: "Tile map", key: "Ctrl+M"}, press(platform.KeyM, true)},
 			}
 		}
 	}
@@ -993,6 +1005,10 @@ func (e *studio) paintInspector(p painter, dock image.Rectangle) {
 				y += 76
 			}
 		}
+	}
+	if e.flat && n.tiles && n.key == "" {
+		e.paintTilePanel(p, dock, y)
+		return
 	}
 	if (e.flat || n.land != nil) && n.key == "" {
 		if e.flat && e.play == nil && e.layout == nil && e.conflict == nil {

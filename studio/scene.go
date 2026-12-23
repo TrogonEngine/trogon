@@ -13,6 +13,7 @@ import (
 	"github.com/trogonengine/editor/layout"
 	"github.com/trogonengine/editor/map2d"
 	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/editor/tilemap"
 	"github.com/trogonengine/worlds/terrain"
 )
 
@@ -35,6 +36,7 @@ type node struct {
 	mesh    gfx.MeshInstance
 	holds   bool             // it has no mesh, but an entity under it has
 	land    *terrain.Terrain // the generated ground it stands for
+	tiles   bool             // it holds a tile map
 }
 
 // kind tells scene entities from the graph preview's instances.
@@ -95,6 +97,7 @@ func (s *session) refresh(focus uuid.UUID) {
 	s.nodes = s.nodes[:0]
 	holds := map[uuid.UUID]bool{}
 	view := s.front().View()
+	maps := tilemap.IDs(s.scene.Document)
 	for i := range st.Len() {
 		e := st.At(i)
 		tr, ok := st.Get(e, world.TransformComponentID).(*world.Transform)
@@ -122,7 +125,8 @@ func (s *session) refresh(focus uuid.UUID) {
 		s.nodes = append(s.nodes, node{id: id, name: name, local: tr.Position, pose: global, box: box, role: role, shape: shape,
 			oneWay:  role == map2d.Solid && map2d.OneWay(st, e),
 			dynamic: role == map2d.Solid && map2d.GetBody(st, e).Dynamic,
-			piece:   piece, tint: s.layout.tint(piece), mesh: authoredMesh(st, e), land: landOf(st, e)})
+			piece:   piece, tint: s.layout.tint(piece), mesh: authoredMesh(st, e), land: landOf(st, e),
+			tiles: slices.Contains(maps, id)})
 		if s.nodes[len(s.nodes)-1].mesh.Mesh == (uuid.UUID{}) {
 			continue
 		}
