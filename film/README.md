@@ -1,6 +1,6 @@
 # Film sequences
 
-Use this SDK package to drive an offscreen perspective camera and render linear EXR files. Start with a populated frame packet, one view, a fixed scene revision and a Vulkan renderer with full-resolution scene targets. For reference work choose `render.AAOff` so the ray samples control their own pixel jitter. Prewarm the materials and built-ins before starting the job.
+Use this SDK package to drive an offscreen perspective camera and render linear EXR files. Start with a populated frame packet, one view, a fixed scene revision and full-resolution scene targets. The renderer needs a Vulkan, DX12 or Metal device with compute and storage buffer readback. For reference work choose `render.AAOff` so the ray samples control their own pixel jitter. Prewarm the materials and built-ins before starting the job.
 
 ```go
 shot := film.Sequence{
@@ -23,6 +23,10 @@ return shot.Run(ctx, renderer, packet, outputDir, film.Job{
 })
 ```
 
+Enable `Job.Spectral` for 16-band wavelength sampling. Use a multiple of 16 samples per subframe, such as 64. Enable `Job.ThinLens` to trace rays through the camera iris. The depth, normal, motion and object channels continue to use the centre ray. Both options participate in resume checks.
+
+For a closed glass mesh, set `AlphaBlend`, a positive `GlassIOR`, and `MaterialOptics.SolidGlass`. Set `MaterialOptics.AbbeNumber` to enable dispersion in spectral jobs. Zero keeps the index constant. Allow at least three bounces to see an emitter through both faces. The beauty channels include refracted light. Depth, normal, motion and ID describe the first opaque or masked surface. Update `SceneKey` when editing material optics.
+
 ## Tracks and playback
 
 Call `shot.Sample(packet, 12.5)` to seek directly to a fractional output frame. Each seek starts from the same packet. Keys have increasing nonnegative integer frame numbers. Values interpolate linearly, hold before a cut and hold after the final key. Camera cuts reset history. A camera aim also sets focus. A character animation system can provide the base pose.
@@ -32,6 +36,7 @@ Call `shot.Sample(packet, 12.5)` to seek directly to a fractional output frame. 
 | Camera, Aim | 0 | World XYZ |
 | Focal | 0 | Lens length in mm in X |
 | Actor | Instance index | Translation XYZ |
+| Joint | Index in `FramePacket.Joints` | Mesh-local translation XYZ, preserving rotation and scale |
 | Morph | Morph index | Weight in X |
 | Tint | Instance index | RGBA multiplier |
 | Lamp | Light index | XYZ and intensity |
@@ -46,10 +51,18 @@ Use a dedicated directory for each job. Change `SceneKey` when any scene input o
 
 ## Reading the image
 
-Each file uses uncompressed scanlines and 27 channels. Linear RGB sums Direct, Indirect and Emission. Raster holds the pre-tone-map real-time scene, including raster-only effects. Additional passes are Albedo, Roughness, Sun visibility, view depth Z in metres, world normal N, Motion and integer ID. ID zero is background. Other IDs are packet instance indices plus one. Motion points to the previous frame in pixels, with positive Y down. Use stable, unique MotionID values for moving rigid parts. Bone and morph deformation are excluded from the offline motion pass.
+Each file uses uncompressed scanlines and 27 channels. Linear RGB sums Direct, Indirect and Emission. Raster holds the pre-tone-map real-time scene, including raster-only effects. Additional passes are Albedo, Roughness, Sun visibility, view depth Z in metres, world normal N, Motion and integer ID. ID zero is background. Other IDs are packet instance indices plus one. Motion points to the previous frame in pixels, with positive Y down. Give each moving part a stable, unique `MotionID`. The motion pass projects the hit on the previous frame’s triangle using its morph weights, joint palette and model transform. Cuts and unmatched parts have zero motion.
 
 Lighting and Raster are averaged over the shutter interval. Geometric passes use the first subframe. The GPU integrator uses the scene's ray geometry and coverage tests, diffuse sampling and approximate glossy metal bounces. Transparent layers, particles and full raster shading can differ from the reference. Sampling is bounded to 1–1,024 samples, 1–12 bounces and 1–256 subframes. The [example test](sequence_test.go) renders a three-frame job and proves that a damaged frame is reproducible.
 
+Set `GOD3_GFX_BACKEND` to `vulkan`, `dx12` or `metal` and run the matching batch test on the target machine. Native ray queries are optional on Vulkan with `-tags trogon_rayquery`.
+
 ```sh
-GOD3_GFX_BACKEND=vulkan go test -count=1 -tags trogon_rayquery -v -run '^Test(Scrub|VulkanBatch)$' ./film
+GOD3_GFX_BACKEND=vulkan go test -count=1 -v -run '^Test(Scrub|VulkanBatch)$' ./film
+GOD3_GFX_BACKEND=metal go test -count=1 -v -run '^Test(Scrub|MetalBatch)$' ./film
+```
+
+```powershell
+$env:GOD3_GFX_BACKEND = "dx12"
+go test -count=1 -v -run '^Test(Scrub|DX12Batch)$' ./film
 ```

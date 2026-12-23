@@ -12,6 +12,12 @@ import zipfile
 
 TARGETS = ("linux-amd64", "windows-amd64", "darwin-arm64")
 PROFILES = ("debug", "release")
+# Shared by staging, archive verification, repacking and offline patching.
+# ZIP64 entry sizes are declared up front so large files stay streaming.
+MAX_ASSETS = 200_000
+MAX_ASSET_BYTES = 128 << 30
+MAX_MANIFEST_BYTES = 64 << 20
+MAX_EXE_BYTES = 512 << 20
 
 
 def executable(name, target):
@@ -68,8 +74,8 @@ def collect_assets(root):
 
 
 def check_file_limits(files):
-    if not files or len(files) > 50000 or sum(p.stat().st_size for p in files.values()) > 4 << 30:
-        raise ValueError("expected 1 to 50000 assets totaling at most 4 GiB")
+    if not files or len(files) > MAX_ASSETS or sum(p.stat().st_size for p in files.values()) > MAX_ASSET_BYTES:
+        raise ValueError(f"expected 1 to {MAX_ASSETS} assets totaling at most {MAX_ASSET_BYTES >> 30} GiB")
 
 
 def copy_digest(source, destination=None):
@@ -112,7 +118,7 @@ def verify(archive, destination=None):
     """Check all contents and optionally unpack into a fresh private stage."""
     with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(archive) as z:
         names = z.namelist()
-        if not 2 <= len(names) <= 50002 or names[-1] != "build.json" or z.getinfo("build.json").file_size > 16 << 20:
+        if not 2 <= len(names) <= MAX_ASSETS + 2 or names[-1] != "build.json" or z.getinfo("build.json").file_size > MAX_MANIFEST_BYTES:
             raise ValueError("unexpected archive layout")
         manifest = json.loads(z.read("build.json"))
         exe = executable(manifest["name"], manifest["target"])
@@ -120,7 +126,7 @@ def verify(archive, destination=None):
         if not isinstance(files, dict) or names != [exe, *sorted(files), "build.json"]:
             raise ValueError("unexpected archive entries")
         asset_names(files)
-        if z.getinfo(exe).file_size > 512 << 20 or sum(z.getinfo(n).file_size for n in files) > 4 << 30:
+        if z.getinfo(exe).file_size > MAX_EXE_BYTES or sum(z.getinfo(n).file_size for n in files) > MAX_ASSET_BYTES:
             raise ValueError("oversized archive")
         if any(i.orig_filename != i.filename or i.external_attr >> 16 !=
                (0o100755 if i.filename == exe else 0o100644) for i in z.infolist()):

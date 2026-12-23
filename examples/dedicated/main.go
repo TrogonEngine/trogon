@@ -4,6 +4,7 @@
 // -relay it relays for those who cannot reach each other.
 //
 //	dedicated -players players.txt -key server.key -listen :7777
+//	dedicated -players players.txt -listen 127.0.0.1:7777 -directory 127.0.0.1:8080
 //	dedicated -introducer-secret secret.key -issue-token lobby
 //
 // It prints "ready ADDRESS KEY" once it listens, and stops cleanly on SIGINT
@@ -14,6 +15,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"flag"
@@ -49,6 +51,22 @@ type tally struct {
 }
 
 func (*tally) ID() string { return "example.tally" }
+
+// The tick and last inputs are handled by rollback. The only other
+// state affecting this game's next tick is the accumulated tally.
+func (p *tally) snapshots(c *online.Config) {
+	c.SnapshotInterval = 60
+	c.SaveSnapshot = func() ([]byte, error) {
+		return binary.BigEndian.AppendUint64(nil, p.sum), nil
+	}
+	c.LoadSnapshot = func(data []byte) error {
+		if len(data) != 8 {
+			return errors.New("invalid tally snapshot")
+		}
+		p.sum = binary.BigEndian.Uint64(data)
+		return nil
+	}
+}
 
 func (p *tally) Build(app *core.App) error {
 	return app.AddSystem(core.FixedUpdate, core.System{Name: "tally", Run: func(*core.SystemCtx) {
@@ -100,6 +118,9 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	maxPlayers := flags.Int("max-players", 0, "players connected at once, 0 for all")
 	keyFile := flags.String("key", "server.key", "`file` with the server's identity; made if missing")
 	playersFile := flags.String("players", "", "`file` with the players' public keys in hexadecimal, one a line, in slot order")
+	saveFile := flags.String("save", "", "resume and save the match in this `file` every 60 confirmed ticks")
+	var listing listingFlags
+	listing.bind(flags)
 	secretFile := flags.String("introducer-secret", "", "`file` with the introducer's secret; made if missing. Introduces players too")
 	relay := flags.Bool("relay", false, "relay for players who cannot reach each other (with -introducer-secret)")
 	issue := flags.String("issue-token", "", "print a token for this `room` of the introducer, valid for a day, and stop")
@@ -138,14 +159,21 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	var game *tally
 	cfg := server.Config{
 		Listen: *listen, TickRate: *rate, MaxPlayers: *maxPlayers,
-		Key: key, Protocol: Protocol, Players: players,
+		Key: key, Protocol: Protocol, Players: players, SaveFile: *saveFile,
 		Game: func(slots int) (*core.App, *rollback.Session, error) {
-			app, s, _, err := NewGame(slots, 0)
+			app, s, p, err := NewGame(slots, 0)
+			game = p
 			return app, s, err
 		},
-		Online: func(c *online.Config) { c.Match = Match },
+		Online: func(c *online.Config) {
+			c.Match = Match
+			if *saveFile != "" {
+				game.snapshots(c)
+			}
+		},
 		Ready: func(a netip.AddrPort) {
 			fmt.Fprintln(out, "ready", a, key.Public())
 		},
@@ -156,7 +184,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			return traverse.NewServer(t, traverse.ServerConfig{Secret: secret, Relay: *relay})
 		}
 	}
-	return server.Run(ctx, cfg)
+	return listing.serve(ctx, cfg, out)
 }
 
 // readOrMake reads 32 bytes in hexadecimal from a file, or makes them and

@@ -23,6 +23,8 @@ type toy struct {
 	core.BasePlugin
 	s   *rollback.Session
 	sum uint64
+	// Optional diagnostic counts only confirmed inputs, never predictions.
+	confirmed func(player int, tick uint64)
 }
 
 func (*toy) ID() string { return "test.toy" }
@@ -30,7 +32,12 @@ func (*toy) ID() string { return "test.toy" }
 func (p *toy) Build(app *core.App) error {
 	return app.AddSystem(core.FixedUpdate, core.System{Name: "test.toy", Run: func(*core.SystemCtx) {
 		for i := range p.s.Players() {
-			for _, b := range p.s.Command(i) {
+			cmd := p.s.Command(i)
+			if p.confirmed != nil && len(cmd) != 0 {
+				tick := app.Clock().Tick()
+				p.s.OnConfirmed(func() { p.confirmed(i, tick) })
+			}
+			for _, b := range cmd {
 				p.sum = (p.sum^app.Clock().Tick())*131 + uint64(b) + uint64(i)
 			}
 		}

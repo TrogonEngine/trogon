@@ -19,7 +19,7 @@ def changes(before, after):
         raise ValueError("patch requires matching game, package, target and profile")
     exe = desktop.executable(before["name"], before["target"])
     old, new = before.get("assets", {}), after.get("assets", {})
-    if not isinstance(new, dict) or len(new) > 50000:
+    if not isinstance(new, dict) or len(new) > desktop.MAX_ASSETS:
         raise ValueError("invalid patch assets")
     desktop.asset_names(new)
     changed = [name for name in sorted(new) if name not in old or old[name] != new[name]]
@@ -52,7 +52,7 @@ def create(base, target, output):
 
 
 def read_manifest(archive, name):
-    if archive.getinfo(name).file_size > 16 << 20:
+    if archive.getinfo(name).file_size > desktop.MAX_MANIFEST_BYTES:
         raise ValueError("oversized patch manifest")
     manifest = json.loads(archive.read(name))
     if not isinstance(manifest, dict):
@@ -66,7 +66,7 @@ def apply(base, update, output):
         candidate = Path(tmp) / "game.zip"
         with zipfile.ZipFile(base) as original, zipfile.ZipFile(update) as delta:
             names = delta.namelist()
-            if not 2 <= len(names) <= 50003 or names[0] != "patch.json" or names[-1] != "build.json":
+            if not 2 <= len(names) <= desktop.MAX_ASSETS + 3 or names[0] != "patch.json" or names[-1] != "build.json":
                 raise ValueError("unexpected patch layout")
             manifest = read_manifest(delta, "patch.json")
             if manifest.get("base_sha256") != digest(base):
@@ -83,8 +83,8 @@ def apply(base, update, output):
             assets = sorted(after.get("assets", {}))
             supplied = set(names[1:])
             sources = {n: delta if n in supplied else original for n in [exe, *assets, "build.json"]}
-            if (sources[exe].getinfo(exe).file_size > 512 << 20 or
-                    sum(sources[n].getinfo(n).file_size for n in assets) > 4 << 30):
+            if (sources[exe].getinfo(exe).file_size > desktop.MAX_EXE_BYTES or
+                    sum(sources[n].getinfo(n).file_size for n in assets) > desktop.MAX_ASSET_BYTES):
                 raise ValueError("oversized patched archive")
             with zipfile.ZipFile(candidate, "x") as dest:
                 for name, source in sources.items():

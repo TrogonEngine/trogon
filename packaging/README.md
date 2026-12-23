@@ -27,7 +27,7 @@ The first command only verifies. The second starts the verified copy from an emp
 
 ### External assets
 
-Pass `--assets path/to/staged-content` to include a prepared directory as `assets/` beside the executable. The packager records a digest for every file. It copies every regular file in the tree, so stage only material intended for distribution. Hidden names, symlinks, names that collide on case-insensitive systems and paths unsafe on Windows are rejected. Place the archive outside the staged directory. The limit is 50,000 files totaling 4 GiB, with a 16 MiB manifest limit.
+Pass `--assets path/to/staged-content` to include a prepared directory as `assets/` beside the executable. The packager records a digest for every file. It copies every regular file in the tree, so stage only material intended for distribution. Hidden names, symlinks, names that collide on case-insensitive systems and paths unsafe on Windows are rejected. Place the archive outside the staged directory. The limit is 200,000 files totaling 128 GiB, with a 64 MiB manifest limit. Staging, verification and offline patches share the same limits. The archive uses ZIP64 for large entries and reads assets in 1 MiB chunks. Allow space for both the previous build and the replacement when applying a patch.
 
 ### Select content for a build
 
