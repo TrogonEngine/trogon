@@ -23,10 +23,10 @@ func testTexture(f assets.TextureFormat) *assets.Texture {
 	return t
 }
 
-// TestRoundTrip writes every format the engine has, plainly and with
-// ZLIB, and reads back the same texture.
+// TestRoundTrip writes every format with every supported scheme.
 func TestRoundTrip(t *testing.T) {
 	n := 0
+	schemes := []uint32{SupercompressionNone, SupercompressionZstandard, SupercompressionZLIB}
 	for f := assets.TexRGBA8; f.Valid(); f++ {
 		src := testTexture(f)
 		if f.BlockSize() == 6 {
@@ -34,7 +34,7 @@ func TestRoundTrip(t *testing.T) {
 			src.Width, src.Height = 24, 18
 			src.Mips = testTextureSized(f, 24, 18)
 		}
-		for _, sc := range []uint32{SupercompressionNone, SupercompressionZLIB} {
+		for _, sc := range schemes {
 			k, err := FromTexture(src)
 			if err != nil {
 				t.Fatalf("%s: %v", f, err)
@@ -47,6 +47,9 @@ func TestRoundTrip(t *testing.T) {
 			r, err := Read(b)
 			if err != nil {
 				t.Fatalf("%s scheme %d: %v", f, sc, err)
+			}
+			if r.Supercompression != sc || int(r.DFD[20]) != f.BlockBytes() {
+				t.Fatalf("%s scheme %d: got scheme %d, bytesPlane0 %d", f, sc, r.Supercompression, r.DFD[20])
 			}
 			got, err := r.Texture("t")
 			if err != nil {
@@ -73,8 +76,8 @@ func TestRoundTrip(t *testing.T) {
 			n++
 		}
 	}
-	if n != 2*20 {
-		t.Errorf("%d formats round-tripped", n/2)
+	if n != len(schemes)*20 {
+		t.Errorf("%d formats round-tripped", n/len(schemes))
 	}
 }
 
@@ -204,7 +207,8 @@ func TestReadErrors(t *testing.T) {
 	}{
 		{"truncated", func(b []byte) []byte { return b[:len(b)-1] }, assets.ErrCorrupt},
 		{"identifier", func(b []byte) []byte { b[1] = 'k'; return b }, assets.ErrCorrupt},
-		{"zstd", func(b []byte) []byte { le.PutUint32(b[44:], 2); return b }, assets.ErrUnsupported},
+		{"not zstd", func(b []byte) []byte { le.PutUint32(b[44:], 2); return b }, assets.ErrCorrupt},
+		{"reserved", func(b []byte) []byte { le.PutUint32(b[44:], 4); return b }, assets.ErrUnsupported},
 		{"basis", func(b []byte) []byte { le.PutUint32(b[44:], 1); return b }, assets.ErrUnsupported},
 		{"uastc", func(b []byte) []byte { le.PutUint32(b[12:], 0); return b }, assets.ErrUnsupported},
 		{"level size", func(b []byte) []byte { le.PutUint32(b[20:], 16); return b }, assets.ErrCorrupt},
@@ -230,5 +234,78 @@ func TestReadErrors(t *testing.T) {
 	f.Layers = 2
 	if _, err := f.Texture("x"); !errors.Is(err, assets.ErrUnsupported) {
 		t.Errorf("array: %v", err)
+	}
+}
+
+// Both frames were produced by piping the two handMade levels to zstd
+// 1.6.0 -cq. They carry a checksum and no frame content size. Level 0
+// starts at an unaligned offset after the smaller level's frame.
+func TestZstandardExternalFrames(t *testing.T) {
+	level1 := []byte{0x28, 0xb5, 0x2f, 0xfd, 0x04, 0x58, 0x45, 0, 0, 0x10, 1, 1, 1, 0, 0x32, 0xc0, 2, 6, 0x2f, 0x65, 0x28}
+	level0 := []byte{0x28, 0xb5, 0x2f, 0xfd, 0x04, 0x58, 0x45, 0, 0, 0x10, 0, 0, 1, 0, 0x93, 0, 0x16, 0x19, 0x2a, 0xb8, 0x47}
+	le := binary.LittleEndian
+	file := func(first, second []byte) []byte {
+		b := handMade()[:232]
+		le.PutUint32(b[44:], SupercompressionZstandard)
+		le.PutUint64(b[104:], uint64(len(b)))
+		le.PutUint64(b[112:], uint64(len(second)))
+		b = append(b, second...)
+		le.PutUint64(b[80:], uint64(len(b)))
+		le.PutUint64(b[88:], uint64(len(first)))
+		return append(b, first...)
+	}
+	f, err := Read(file(level0, level1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(f.Levels[0], make([]byte, 64)) || !bytes.Equal(f.Levels[1], bytes.Repeat([]byte{1}, 16)) {
+		t.Fatalf("unexpected levels %x", f.Levels)
+	}
+	crc := file(level0, level1)
+	crc[len(crc)-1] ^= 1
+	window := file(level0, level1)
+	window[232+5] = 0xff
+	overflow := file(level0, level1)
+	le.PutUint32(overflow[32:], 1<<31)
+	le.PutUint32(overflow[28:], 1<<29)
+	for name, b := range map[string][]byte{
+		"short output": file(level1, level1),
+		"long output":  file(level0, level0),
+		"truncated":    file(level0[:len(level0)-1], level1),
+		"checksum":     crc,
+		"window":       window,
+		"dimensions":   overflow,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := Read(b); !errors.Is(err, assets.ErrCorrupt) {
+				t.Fatalf("expected corrupt data, got %v", err)
+			}
+		})
+	}
+}
+
+func TestReadTextureLimits(t *testing.T) {
+	f := &File{Width: 32, Height: 32, TypeSize: 1, VkFormat: 37, Faces: 1,
+		Supercompression: SupercompressionZstandard, Levels: [][]byte{make([]byte, 4096), make([]byte, 1024)}}
+	b, err := f.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	lim := assets.DefaultLimits()
+	lim.MaxFileBytes = 5120
+	if _, err := ReadTexture("valid", b, lim); err != nil {
+		t.Fatal(err)
+	}
+	// Break the first frame. The dimensions and the *sum* of all the
+	// declared level sizes must be checked before the first decode.
+	b[binary.LittleEndian.Uint64(b[80:])] ^= 1
+	lim.MaxFileBytes--
+	if _, err := ReadTexture("over budget", b, lim); !errors.Is(err, assets.ErrLimit) {
+		t.Fatalf("mip chain budget: %v", err)
+	}
+	lim.MaxFileBytes++
+	lim.MaxTextureSize = 15
+	if _, err := ReadTexture("too wide", b, lim); !errors.Is(err, assets.ErrLimit) {
+		t.Fatalf("texture size: %v", err)
 	}
 }

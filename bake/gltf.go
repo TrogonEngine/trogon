@@ -27,9 +27,9 @@ import (
 // GLTFSettings are a glTF source's import settings, in its .meta "settings"
 // object.
 type GLTFSettings struct {
-	// Scale multiplies every position and translation; 0 means 1. glTF is
-	// in metres, as the engine is, so it is for sources authored at
-	// another scale.
+	// Scale multiplies positions, translations and light ranges. Zero
+	// means 1. glTF and the engine use metres. Set Scale for sources
+	// authored at another scale.
 	Scale float64 `json:"scale,omitempty"`
 	// Compression is the texture compression, as in
 	// [TextureSettings]: "auto" (the default), "none", "bc1", "bc7",
@@ -57,7 +57,7 @@ type GLTFImporter struct{}
 func (GLTFImporter) Name() string { return "gltf" }
 
 // Version implements [Importer]. Bump it whenever the output changes.
-func (GLTFImporter) Version() int { return 6 }
+func (GLTFImporter) Version() int { return 7 }
 
 // Extensions implements [Importer].
 func (GLTFImporter) Extensions() []string { return []string{".glb", ".gltf"} }
@@ -65,6 +65,7 @@ func (GLTFImporter) Extensions() []string { return []string{".glb", ".gltf"} }
 // gltfSupported are the extensions the importer reads, so a file may
 // require them.
 var gltfSupported = []string{
+	punctualLights,
 	"KHR_materials_clearcoat",
 	"KHR_materials_emissive_strength",
 	"KHR_materials_ior",
@@ -155,6 +156,7 @@ type gltfImport struct {
 	lim assets.Limits
 
 	influences map[int][]assets.Influence
+	nodeLights map[int]*assets.ModelLight // by glTF node, before scene selection
 	radii      map[assets.GUID]float64
 	morphs     map[int]morphInfo         // by glTF mesh
 	reach      map[assets.GUID][]float64 // by baked mesh, of each target
@@ -267,9 +269,28 @@ func (im *gltfImport) check() error {
 			}
 		}
 	}
+	lights, err := im.readLights()
+	if err != nil {
+		return err
+	}
+	if len(lights) > 0 {
+		im.nodeLights = make(map[int]*assets.ModelLight)
+	}
 	for i, n := range d.Nodes {
 		if n == nil {
 			return corrupt("node %d is null", i)
+		}
+		if ext, ok := n.Extensions[punctualLights]; ok {
+			var ref struct {
+				Light *int `json:"light"`
+			}
+			if err := readLightExtension(ext, &ref); err != nil || ref.Light == nil {
+				return corrupt("node %d has an invalid %s light reference", i, punctualLights)
+			}
+			if *ref.Light < 0 || *ref.Light >= len(lights) {
+				return corrupt("node %d uses light %d of %d", i, *ref.Light, len(lights))
+			}
+			im.nodeLights[i] = &lights[*ref.Light]
 		}
 		if n.Mesh != nil && (*n.Mesh < 0 || *n.Mesh >= len(d.Meshes)) {
 			return corrupt("node %d uses mesh %d of %d", i, *n.Mesh, len(d.Meshes))
@@ -1094,6 +1115,7 @@ func (im *gltfImport) model(meshes []assets.GUID) (*assets.Model, error) {
 		}
 	}
 	m := &assets.Model{Name: name}
+	var lightNameBytes int64
 	remap := make(map[int]uint32)
 	seen := make([]bool, len(d.Nodes))
 	var walk func(i int, parent int32) error
@@ -1110,6 +1132,15 @@ func (im *gltfImport) model(meshes []assets.GUID) (*assets.Model, error) {
 		}
 		n := d.Nodes[i]
 		mn := assets.ModelNode{Name: n.Name, Parent: parent}
+		if light := im.nodeLights[i]; light != nil {
+			// Each instance writes its name, even when many nodes refer
+			// to the same source light.
+			lightNameBytes += int64(len(light.Name))
+			if lightNameBytes > im.lim.MaxFileBytes {
+				return fmt.Errorf("%w: instantiated light names exceed %d bytes", assets.ErrLimit, im.lim.MaxFileBytes)
+			}
+			mn.Light = light
+		}
 		t, r, s := n.TranslationOrDefault(), n.RotationOrDefault(), n.ScaleOrDefault()
 		if mat := n.MatrixOrDefault(); mat != gltf.DefaultMatrix {
 			var tv, sv vec3

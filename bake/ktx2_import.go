@@ -50,16 +50,9 @@ func (KTX2Importer) Import(ctx context.Context, in *ImportContext) error {
 // target (see [KTX2Importer]). A two-channel file (BC5, EAC RG11) is a
 // normal map only when the settings say so.
 func ImportKTX2(name string, data []byte, s TextureSettings, lim assets.Limits) (*assets.Texture, []string, error) {
-	f, err := ktx2.Read(data)
+	t, err := ktx2.ReadTexture(name, data, lim)
 	if err != nil {
 		return nil, nil, err
-	}
-	t, err := f.Texture(name)
-	if err != nil {
-		return nil, nil, err
-	}
-	if t.Width > 2*lim.MaxTextureSize || t.Height > 2*lim.MaxTextureSize {
-		return nil, nil, fmt.Errorf("%w: %s is %dx%d", assets.ErrLimit, name, t.Width, t.Height)
 	}
 	if keep(t.Format, s) && len(t.Mips) <= lim.MaxMips && t.Width <= lim.MaxTextureSize && t.Height <= lim.MaxTextureSize {
 		if s.NormalMap && (t.Format == assets.TexBC5 || t.Format == assets.TexEACRG11) {
