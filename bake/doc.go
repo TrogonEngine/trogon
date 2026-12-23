@@ -154,17 +154,18 @@
 //	                                 and slots that differ warn. Its
 //	                                 texCoord picks the UV set
 //	KHR_materials_emissive_strength  multiplies Emissive
-//	KHR_materials_clearcoat          clearcoatFactor -> Clearcoat; roughness
-//	                                 and textures dropped with a warning
-//	KHR_materials_transmission       -> GlassIOR from KHR_materials_ior (1.5
-//	KHR_materials_ior                without it), and alpha mode blend;
-//	                                 partial transmission bakes as full,
-//	                                 with a warning
+//	KHR_materials_clearcoat          strength and roughness
+//	KHR_materials_transmission       partial or full glass transmission
+//	KHR_materials_ior                dielectric index of refraction
+//	KHR_materials_dispersion         Abbe number for spectral glass volumes
+//	KHR_materials_specular           dielectric reflectance scale and tint
+//	KHR_materials_unlit              unlit base colour and alpha
 //
-// Required KHR_draco_mesh_compression, EXT_meshopt_compression and
-// KHR_texture_basisu fail with an error naming the extension: there is no
-// decoder for them. The importer warns when dropping cameras, other scenes,
-// other KHR_materials_* extensions and unsupported optional extensions.
+// Indexed Draco triangles, meshopt views and Basis Universal images use
+// the embedded WebAssembly decoders with Node.js at bake time. Model
+// nodes retain perspective and orthographic cameras. Anisotropy, sheen
+// and volume use the scalar and absorption fields of the baked material.
+// Dropped layer details, other scenes and ignored extensions warn.
 // Remote URIs and unsupported required extensions fail.
 // TestGLTFSupportMatrix covers these cases.
 //

@@ -134,12 +134,12 @@ type uvTransform struct {
 	scale    [2]float64
 }
 
-var identityUV = uvTransform{scale: [2]float64{1, 1}}
+func identityUV() uvTransform { return uvTransform{scale: [2]float64{1, 1}} }
 
 // textureTransform parses the KHR_texture_transform of a texture binding.
 // texCoord is the UV set it overrides the binding's with, or -1.
 func textureTransform(ext gltf.Extensions) (t uvTransform, texCoord int, ok bool) {
-	t, texCoord = identityUV, -1
+	t, texCoord = identityUV(), -1
 	raw, has := ext["KHR_texture_transform"]
 	if !has {
 		return t, texCoord, true
@@ -163,7 +163,7 @@ func textureTransform(ext gltf.Extensions) (t uvTransform, texCoord int, ok bool
 	t.rotation = v.Rotation
 	for _, f := range []float64{t.offset[0], t.offset[1], t.rotation, t.scale[0], t.scale[1]} {
 		if math.IsNaN(f) || math.IsInf(f, 0) {
-			return identityUV, -1, false
+			return identityUV(), -1, false
 		}
 	}
 	if v.TexCoord != nil {
@@ -190,11 +190,11 @@ func (im *gltfImport) materialUV(mat int) [2]uvTransform {
 	if t, ok := im.uvByMaterial[mat]; ok {
 		return t
 	}
-	out := [2]uvTransform{identityUV, identityUV}
+	out := [2]uvTransform{identityUV(), identityUV()}
 	var from [2]string
 	m := im.doc.Materials[mat]
 	name := fmt.Sprintf("material %q", m.Name)
-	for _, b := range materialBindings(m) {
+	for _, b := range materialBindings(m, im.layers[mat]) {
 		if b.index == nil {
 			continue
 		}
@@ -227,7 +227,7 @@ type materialBinding struct {
 }
 
 // materialBindings lists the textures a material binds, in slot order.
-func materialBindings(m *gltf.Material) []materialBinding {
+func materialBindings(m *gltf.Material, layers layerMaps) []materialBinding {
 	var out []materialBinding
 	info := func(slot string, t *gltf.TextureInfo) {
 		if t != nil {
@@ -245,5 +245,8 @@ func materialBindings(m *gltf.Material) []materialBinding {
 		out = append(out, materialBinding{"occlusion", t.Index, t.TexCoord, t.Extensions})
 	}
 	info("emissive", m.EmissiveTexture)
+	for _, b := range layers {
+		info(b.name, b.info)
+	}
 	return out
 }

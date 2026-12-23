@@ -37,19 +37,7 @@ type Diagnostic struct {
 type requiredExtension string
 
 func (e requiredExtension) Error() string {
-	msg := fmt.Sprintf("%s: required extension %s is not supported", assets.ErrUnsupported, string(e))
-	if why, ok := compressionExtensions[string(e)]; ok {
-		msg += ": " + why
-	}
-	return msg
-}
-
-// compressionExtensions are required extensions whose data the importer
-// cannot decode, with what to do instead.
-var compressionExtensions = map[string]string{
-	"KHR_draco_mesh_compression": "the importer has no Draco decoder; export the meshes uncompressed",
-	"EXT_meshopt_compression":    "the importer has no meshopt decoder; export the meshes uncompressed or with a fallback buffer",
-	"KHR_texture_basisu":         "the importer has no Basis Universal decoder; export PNG or JPEG images",
+	return fmt.Sprintf("%s: required extension %s is not supported", assets.ErrUnsupported, string(e))
 }
 
 func (e requiredExtension) Unwrap() error { return assets.ErrUnsupported }
