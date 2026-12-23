@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.1.1 - 2026-12-23
+
+### Fixed
+
+- fix(headless): pass the VRAM budget and culling options in agent mode ([#91](https://github.com/TrogonEngine/trogon/pull/91))
+- fix(server): close the player sessions when the game ends Run early ([#90](https://github.com/TrogonEngine/trogon/pull/90))
+- fix(traverse): tell the old room when a client at its address moves rooms ([#89](https://github.com/TrogonEngine/trogon/pull/89))
+- fix(traverse): do not charge relayed datagrams to the control budget ([#88](https://github.com/TrogonEngine/trogon/pull/88))
+- fix(plugin): keep accepted limits when a build fails for another reason ([#87](https://github.com/TrogonEngine/trogon/pull/87))
+- fix(procmem): find the memory counters past the first buffer of status ([#86](https://github.com/TrogonEngine/trogon/pull/86))
+- fix(scenefmt): treat one file named by two spellings as one file ([#85](https://github.com/TrogonEngine/trogon/pull/85))
+- fix(sdkverify): read a go.mod given as a relative path with a directory ([#84](https://github.com/TrogonEngine/trogon/pull/84))
+- fix(ci): reject version downgrades and start checks for generated PRs ([#81](https://github.com/TrogonEngine/trogon/pull/81))
+
+### Dependencies
+
+- deps: pin standalone asset and graphics modules and review Zstandard notices ([#92](https://github.com/TrogonEngine/trogon/pull/92))
+
+### Changed
+
+- ci: support the Mods release lifecycle in the shared action ([#83](https://github.com/TrogonEngine/trogon/pull/83))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.0...v0.1.1)
+
 ## v0.1.0 - 2026-12-21
 
 ### Added
