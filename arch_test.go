@@ -207,6 +207,7 @@ func TestArchitectureRulesCatchViolations(t *testing.T) {
 		{"geometry uses incremental mesh uploads", archPackage{Path: m("plugins/render/geometrypages"), Imports: []string{m("plugins/render")}}, ""},
 		{"geometry cannot select a backend", archPackage{Path: m("plugins/render/geometrypages"), Imports: []string{m("plugins/render/wgpu")}}, "plugins never import other plugins"},
 		{"virtual textures decode blocks", archPackage{Path: m("plugins/render/virtualtexture"), Imports: []string{m("plugins/render/bc")}}, ""},
+		{"virtual textures decode neural blocks", archPackage{Path: m("plugins/render/virtualtexture"), Imports: []string{m("plugins/render/neuraltexture")}}, ""},
 		{"virtual textures cannot import renderer", archPackage{Path: m("plugins/render/virtualtexture"), Imports: []string{m("plugins/render")}}, "plugins never import other plugins"},
 		{"plugin imports contracts", archPackage{Path: m("plugins/render/wgpu"), Imports: []string{m("contracts/gfx"), m("core")}}, ""},
 		{"plugin's external test imports the plugin", archPackage{Path: m("plugins/render"), Imports: []string{m("plugins/render")}}, ""},
@@ -403,7 +404,7 @@ func streamingImport(rel, imp string) bool {
 	case "plugins/render/geometrypages":
 		return imp == renderer
 	case "plugins/render/virtualtexture":
-		return imp == renderer+"/bc"
+		return imp == renderer+"/bc" || imp == renderer+"/neuraltexture"
 	}
 	return false
 }

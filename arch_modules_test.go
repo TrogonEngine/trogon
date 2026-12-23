@@ -62,6 +62,10 @@ func architecturePath(p string) string {
 		{"github.com/trogonengine/effects/cmd/effectgen", "cmd/effectgen"},
 		{"github.com/trogonengine/render/cmd/scene2d", "cmd/scene2d"},
 		{"github.com/trogonengine/render/cmd/looks", "cmd/looks"},
+		{"github.com/trogonengine/render/cmd/neuraltex", "cmd/neuraltex"},
+		{"github.com/trogonengine/render/cmd/prism", "cmd/prism"},
+		{"github.com/trogonengine/render/cmd/qualify", "cmd/qualify"},
+		{"github.com/trogonengine/render/cmd/splats", "cmd/splats"},
 		{"github.com/trogonengine/render/dynamicgi/cmd/room", "cmd/room"},
 		{"github.com/trogonengine/render/virtualtexture/cmd/tiles", "cmd/tiles"},
 		{"github.com/trogonengine/render/scenerender", "plugins/scenerender"},
@@ -146,6 +150,8 @@ func TestEffectGeneratorLayer(t *testing.T) {
 func TestGraphicsDemoLayers(t *testing.T) {
 	const render = "github.com/trogonengine/render/"
 	for path, want := range map[string]string{
+		"cmd/splats":               "cmd/splats",
+		"cmd/splatsextra":          "plugins/render/cmd/splatsextra",
 		"dynamicgi/cmd/room":       "cmd/room",
 		"dynamicgi/cmd/roomextra":  "plugins/render/dynamicgi/cmd/roomextra",
 		"virtualtexture/cmd/tiles": "cmd/tiles",
