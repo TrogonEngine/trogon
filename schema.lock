@@ -688,7 +688,7 @@
       "package": "github.com/trogonengine/core/contracts/gfx",
       "go_type": "SceneFog",
       "version": 1,
-      "fingerprint": "21c163d8e8a301f2",
+      "fingerprint": "b0e28962b702c796",
       "fields": [
         {
           "id": 1,
@@ -724,6 +724,43 @@
         {
           "id": 6,
           "name": "sun",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "volumetric",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 8,
+          "name": "sun_shafts",
+          "kind": "vec3",
+          "class": "authored",
+          "colour": true
+        },
+        {
+          "id": 9,
+          "name": "sun_shaft_distance",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 10,
+          "name": "distance",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 11,
+          "name": "steps",
+          "kind": "uint",
+          "class": "authored"
+        },
+        {
+          "id": 12,
+          "name": "anisotropy",
           "kind": "float32",
           "class": "authored"
         }

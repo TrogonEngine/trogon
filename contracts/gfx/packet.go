@@ -107,7 +107,7 @@ type Meshlet struct {
 // MaxMeshLODs is the most LODs a mesh may have.
 const MaxMeshLODs = 7
 
-// IndexRange is a range of a mesh's indices: Count indices from First.
+// IndexRange selects Count consecutive items starting at First.
 type IndexRange struct{ First, Count uint32 }
 
 // FramePacket is everything the renderer needs for one frame. The
@@ -142,6 +142,7 @@ type FramePacket struct {
 	Palettes    []Palette
 	Joints      []mgl32.Mat4 // named by Palettes
 	Billboards  []Billboard
+	GaussianSH  []mgl32.Vec3 // spherical harmonic coefficients indexed by Billboard.GaussianSH
 	GPUEmitters []GPUEmitter
 	Looks       []ParticleLook // named by Billboard.Look
 	Sun         DirectionalLight
@@ -162,6 +163,7 @@ func (p *FramePacket) Reset() {
 	p.Palettes = p.Palettes[:0]
 	p.Joints = p.Joints[:0]
 	p.Billboards = p.Billboards[:0]
+	p.GaussianSH = p.GaussianSH[:0]
 	p.GPUEmitters = p.GPUEmitters[:0]
 	p.Looks = p.Looks[:0]
 	p.Lights = p.Lights[:0]
@@ -214,6 +216,9 @@ type Billboard struct {
 	// gives the first two standard deviations along Right and Up, and
 	// GaussianDepth the third along their cross product.
 	GaussianDepth float32
+	// GaussianSH names 1, 4, 9 or 16 RGB coefficients in FramePacket.GaussianSH.
+	// Zero count uses the billboard colour alone.
+	GaussianSH IndexRange
 	// MotionID is stable for the life of a particle. Zero disables tracking.
 	// IDs are independent of mesh motion IDs and shared by all views.
 	MotionID         uint64

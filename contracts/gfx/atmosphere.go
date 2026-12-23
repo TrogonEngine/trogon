@@ -99,7 +99,7 @@ type DecalStats struct {
 	Overflow int // left out because a view had more than [MaxDecals]
 }
 
-// SceneFog fills the world with [Fog]. Its Height is that of the entity's
+// SceneFog fills the world with height fog or volumetric fog at the height of the entity's
 // world.global_transform. A world has at most one.
 //
 //god3:component name=gfx.fog id=15 version=1
@@ -112,10 +112,22 @@ type SceneFog struct {
 	Falloff float32 `god3:"id=3,name=falloff,class=authored,min=0,unit=1/m"`
 	// Start is the distance from the camera that stays clear.
 	Start float32 `god3:"id=4,name=start,class=authored,min=0,unit=m"`
-	// MaxOpacity is the most the fog covers; 0 is 1.
+	// MaxOpacity caps coverage for basic height fog. Zero means 1.
 	MaxOpacity float32 `god3:"id=5,name=max_opacity,class=authored,min=0,max=1"`
 	// Sun is how much the fog glows towards the sun.
 	Sun float32 `god3:"id=6,name=sun,class=authored,min=0,max=1"`
+	// Volumetric integrates lighting through fog, including local lights and sun shafts.
+	Volumetric bool `god3:"id=7,name=volumetric,class=authored"`
+	// SunShafts adds linear RGB god rays in volumetric fog. Requires a shadow-casting sun.
+	SunShafts mgl32.Vec3 `god3:"id=8,name=sun_shafts,class=authored,min=0,colour"`
+	// SunShaftDistance fades out the rays by this depth. Zero uses the last shadow cascade.
+	SunShaftDistance float32 `god3:"id=9,name=sun_shaft_distance,class=authored,min=0,unit=m"`
+	// Distance limits volumetric integration. Zero uses 200 metres.
+	Distance float32 `god3:"id=10,name=distance,class=authored,min=0,unit=m"`
+	// Steps sets the volumetric sample count. Zero uses 12.
+	Steps uint8 `god3:"id=11,name=steps,class=authored,max=48"`
+	// Anisotropy controls directional scattering. Positive values favour looking towards the sun.
+	Anisotropy float32 `god3:"id=12,name=anisotropy,class=authored,min=-0.9,max=0.9"`
 }
 
 // DefaultSceneFog is a new SceneFog: a light grey haze that hides half of
