@@ -62,9 +62,9 @@ func (e *studio) gizmoKey(key platform.Key) bool {
 	return false
 }
 
-func (e *studio) paintTransformTools(p painter, dock image.Rectangle, y int) {
+func (e *studio) paintTransformTools(p painter, dock image.Rectangle, y int) int {
 	if !e.editable3D() || y+2*ctlH+41 > dock.Max.Y-pad {
-		return
+		return y
 	}
 	y = p.section(dock, y, "Transform", "G   T   S")
 	x, w := dock.Min.X+pad, dock.Dx()-2*pad
@@ -81,6 +81,7 @@ func (e *studio) paintTransformTools(p painter, dock image.Rectangle, y int) {
 		name = "Local · active"
 	}
 	p.button(image.Rect(x, y, x+w-2, y+ctlH), action{label: name, key: "L", off: !e.tools().DragToMove}, button{key: platform.KeyL, field: "transform/pivot", selected: e.localPivot})
+	return y + ctlH + 5
 }
 
 // A frame is fixed at pointer-down. Keep handles a constant size in logical

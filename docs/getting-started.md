@@ -144,6 +144,12 @@ Studio places point, spot and directional lights from `KHR_lights_punctual` with
 
 The [assets guide](https://github.com/TrogonEngine/assets#work-in-blender-and-other-programs) also covers Inkscape drawings, compressed audio and the Blender add-on for sending changes without saving.
 
+### Impostors
+
+An impostor is a flat picture that replaces a model far from the camera, so a large scene draws faster. In **3D**, select a model part and choose **Make impostor** in the inspector. Studio suggests a distance from the part's size. Change it with **−** and **+**. Move the camera beyond it to see the picture. Undo works, and **Remove impostor** brings the full mesh back at every distance.
+
+Each part with its own mesh needs its own impostor. Characters, morphing meshes and transparent materials always draw in full.
+
 ### Assets
 
 Click **Assets** in the title of the Hierarchy panel to list the project's files with small previews of textures, models, materials and screens. Studio draws the previews in the background and keeps them in `.engine/thumbs`, beside its other local state.

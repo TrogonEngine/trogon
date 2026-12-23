@@ -174,6 +174,18 @@ func (v *viewport) sync(s *session) error {
 				return err
 			}
 		}
+		if far := st.Has(proxy, gfx.SceneImpostorComponentID); far != (n.impostor > 0) {
+			if far {
+				if err := st.Remove(proxy, gfx.SceneImpostorComponentID); err != nil {
+					return err
+				}
+			} else if _, err := st.Add(proxy, gfx.SceneImpostorComponentID); err != nil {
+				return err
+			}
+		}
+		if n.impostor > 0 {
+			st.Get(proxy, gfx.SceneImpostorComponentID).(*gfx.SceneImpostor).Distance = n.impostor
+		}
 		tr := st.Get(proxy, world.TransformComponentID).(*world.Transform)
 		tr.Position, tr.Rotation, tr.Scale = n.pose.Position, n.pose.Rotation, n.pose.Scale.Mul(.5)
 		m := st.Get(v.cubes[i], gfx.MeshInstanceComponentID).(*gfx.MeshInstance)

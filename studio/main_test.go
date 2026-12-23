@@ -23,7 +23,7 @@ type previewTypes struct{ core.BasePlugin }
 func (previewTypes) ID() string                  { return "preview.types" }
 func (previewTypes) Requires() []core.Capability { return []core.Capability{world.Capability} }
 func (previewTypes) Build(a *core.App) error {
-	if err := world.Register(a, world.Define[gfx.MeshInstance](gfx.DefaultMeshInstance()), world.Define[gfx.Camera](gfx.DefaultCamera()), world.Define[gfx.Sun](gfx.DefaultSun())); err != nil {
+	if err := world.Register(a, world.Define[gfx.MeshInstance](gfx.DefaultMeshInstance()), world.Define[gfx.Camera](gfx.DefaultCamera()), world.Define[gfx.Sun](gfx.DefaultSun()), world.Define[gfx.SceneImpostor](gfx.DefaultSceneImpostor())); err != nil {
 		return err
 	}
 	return map2d.Plugin{}.Build(a) // Studio's map components

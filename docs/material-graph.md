@@ -15,6 +15,10 @@ Use **Triplanar** for world-aligned projection or **Relief** for parallax from t
 
 The cinematic camera preview cycles through five built-in lighting presets and Radiance `.hdr` files below the project's `assets` directory. The panorama must be 2:1. This selector changes preview lighting only. Camera files retain their camera and grading settings.
 
+## Thin film
+
+**Thin film** in the left panel adds the colours of soap, oil or heat-tinted metal, which change with the viewing angle. Set the strength, the film's thickness in nanometres and its index of refraction. Thickness changes the hue. A higher index gives stronger colours. A dark or metallic surface shows them best. Choose **Thin film** again to remove it.
+
 ## Paint props
 
 Select one mesh in the 3D scene, open **Fields** and enable **Paint props**. Choose a radius of 1.5, 3 or 6 metres. Click the ground to place a group of six props with varied scale and rotation. The brush copies the mesh, material and tint. It excludes scripts, child objects and physics. One undo removes one stamp. Choose **Stop painting** to resume normal selection.

@@ -20,25 +20,26 @@ import (
 // Only values cross from a document or play world to the window. A store
 // component pointer may become invalid on the very next structural edit.
 type node struct {
-	id      uuid.UUID
-	parent  uuid.UUID // zero for a root
-	name    string
-	local   mgl32.Vec3
-	pose    world.GlobalTransform
-	key     string // a preview instance's key; empty for scene entities
-	kind    kind
-	box     map2d.Box        // its rectangle on the XY plane, for the 2D view
-	shape   map2d.Silhouette // collider geometry relative to box centre
-	oneWay  bool
-	dynamic bool
-	role    map2d.Role    // what it is in a 2D map
-	piece   *layout.Piece // what it is in the scene's layout, if anything
-	tint    uint32        // a layout piece's colour; 0 for the default
-	mesh    gfx.MeshInstance
-	light   *gfx.SceneLight // detached copy, including intensity changes during Play
-	sun     *gfx.Sun
-	holds   bool             // it has no mesh, but an entity under it has
-	land    *terrain.Terrain // the generated ground it stands for
+	id       uuid.UUID
+	parent   uuid.UUID // zero for a root
+	name     string
+	local    mgl32.Vec3
+	pose     world.GlobalTransform
+	key      string // a preview instance's key; empty for scene entities
+	kind     kind
+	box      map2d.Box        // its rectangle on the XY plane, for the 2D view
+	shape    map2d.Silhouette // collider geometry relative to box centre
+	oneWay   bool
+	dynamic  bool
+	role     map2d.Role    // what it is in a 2D map
+	piece    *layout.Piece // what it is in the scene's layout, if anything
+	tint     uint32        // a layout piece's colour; 0 for the default
+	mesh     gfx.MeshInstance
+	light    *gfx.SceneLight // detached copy, including intensity changes during Play
+	sun      *gfx.Sun
+	impostor float32          // the distance of its gfx.impostor, or 0
+	holds    bool             // it has no mesh, but an entity under it has
+	land     *terrain.Terrain // the generated ground it stands for
 }
 
 // kind tells scene entities from the graph preview's instances.
@@ -141,6 +142,9 @@ func (s *session) refresh(focus uuid.UUID) {
 		if lamp, ok := st.Get(e, gfx.SceneLightComponentID).(*gfx.SceneLight); ok {
 			value := *lamp
 			s.nodes[len(s.nodes)-1].light = &value
+		}
+		if far, ok := st.Get(e, gfx.SceneImpostorComponentID).(*gfx.SceneImpostor); ok {
+			s.nodes[len(s.nodes)-1].impostor = far.Distance
 		}
 		if sun, ok := st.Get(e, gfx.SunComponentID).(*gfx.Sun); ok {
 			value := *sun

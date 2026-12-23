@@ -1091,5 +1091,6 @@ func (e *studio) paintInspector(p painter, dock image.Rectangle) {
 		y += ctlH + 10
 	}
 	frame(y + 8)
-	e.paintTransformTools(p, dock, y+ctlH+22)
+	y = e.paintTransformTools(p, dock, y+ctlH+22)
+	e.paintImpostor(p, dock, y, n)
 }

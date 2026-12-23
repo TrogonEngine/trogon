@@ -452,7 +452,11 @@ func (p painter) stepper(r image.Rectangle, axis, value string, tint uint32, pai
 			}
 			p.vline(cell.Min.X, r.Min.Y+1, r.Max.Y-1, theme.Seam)
 			p.icon([]string{"minus", "add"}[i], (cell.Min.X+cell.Max.X)/2, (cell.Min.Y+cell.Max.Y)/2, 12, fg)
-			b.name, b.value = stepName(axis, b.field, i), value
+			name := stepName(axis, b.field, i)
+			if axis == "" && b.name != "" {
+				name = stepLabel(b.name, i)
+			}
+			b.name, b.value = name, value
 			p.register(cell, b)
 		}
 	}
