@@ -258,12 +258,9 @@ func (w *Window) generate(ctx context.Context, todo []procedural.Cell, workers i
 
 func (w *Window) patch(ctx context.Context, c procedural.Cell) (*Patch, error) {
 	x0, z0, n := c.X*w.size-1, c.Z*w.size-1, w.size+3
-	p := &Patch{tile: tile{x0: x0, z0: z0, w: n, height: make([]int32, 0, n*n), biome: make([]Biome, 0, n*n)}}
 	r := procedural.Region{MinX: x0, MinZ: z0, MaxX: x0 + n, MaxZ: z0 + n}
-	err := w.terrain.walk(ctx, w.seed, r, w.stamps[c], func(_, _, h int32, b Biome) {
-		p.height, p.biome = append(p.height, h), append(p.biome, b)
-	})
-	return p, err
+	height, biome, err := w.terrain.samples(ctx, w.seed, r, w.stamps[c])
+	return &Patch{tile: tile{x0: x0, z0: z0, w: n, height: height, biome: biome}}, err
 }
 
 func compareCells(a, b procedural.Cell) int {
@@ -302,6 +299,9 @@ func (t *Terrain) Sample(seed uint64, c procedural.Cell) (heightCM int32, b Biom
 		return 0, 0, fmt.Errorf("sample %d,%d too close to the int32 limits", c.X, c.Z)
 	}
 	r := procedural.Region{MinX: c.X, MinZ: c.Z, MaxX: c.X + 1, MaxZ: c.Z + 1}
-	err = t.walk(context.Background(), seed, r, nil, func(_, _, h int32, g Biome) { heightCM, b = h, g })
-	return heightCM, b, err
+	height, biome, err := t.samples(context.Background(), seed, r, nil)
+	if err != nil {
+		return 0, 0, err
+	}
+	return height[0], biome[0], nil
 }

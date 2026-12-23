@@ -70,18 +70,24 @@ func (t *Terrain) ground() procedural.Op {
 				return out, nil
 			}
 			r := procedural.Region{MinX: a.Min[0], MinZ: a.Min[2], MaxX: a.Max[0], MaxZ: a.Max[2]}
-			out.Instances = make([]procedural.Instance, 0, int(r.MaxX-r.MinX)*int(r.MaxZ-r.MinZ))
-			err := t.walk(context.Background(), c.Seed, r, in[1].Instances, func(x, z, h int32, b Biome) {
-				out.Instances = append(out.Instances, procedural.Instance{Point: procedural.Point{X: x, Y: h, Z: z}, Asset: biomes[b]})
-			})
-			return out, err
+			height, biome, err := t.samples(context.Background(), c.Seed, r, in[1].Instances)
+			if err != nil {
+				return out, err
+			}
+			out.Instances = make([]procedural.Instance, 0, len(height))
+			w := int(r.MaxX - r.MinX)
+			for i, h := range height {
+				at := procedural.Point{X: r.MinX + int32(i%w), Y: h, Z: r.MinZ + int32(i/w)}
+				out.Instances = append(out.Instances, procedural.Instance{Point: at, Asset: biomes[biome[i]]})
+			}
+			return out, nil
 		},
 	}
 }
 
-// walk emits the height and biome of every sample of r, row by row, with
-// the stamps that lie on them.
-func (t *Terrain) walk(ctx context.Context, seed uint64, r procedural.Region, stamps []procedural.Instance, emit func(x, z, heightCM int32, b Biome)) error {
+// samples returns the height and biome of every sample of r, row by row,
+// with the stamps that lie on them.
+func (t *Terrain) samples(ctx context.Context, seed uint64, r procedural.Region, stamps []procedural.Instance) ([]int32, []Biome, error) {
 	w := int(r.MaxX - r.MinX)
 	// stamp[i] is one more than the index of the stamp on sample i.
 	var stamp []int32
@@ -101,35 +107,53 @@ func (t *Terrain) walk(ctx context.Context, seed uint64, r procedural.Region, st
 		elevation, moisture = append(elevation, v[0]), append(moisture, v[1])
 		return nil
 	}); err != nil {
-		return err
+		return nil, nil, err
 	}
+	n := w * int(r.MaxZ-r.MinZ)
+	height, biome := make([]int32, 0, n), make([]Biome, 0, n)
 	for z := r.MinZ; z < r.MaxZ; z++ {
-		for x := r.MinX; x < r.MaxX; x++ {
-			i, ax, az := int(z>>3-c.MinZ)*row+int(x>>3-c.MinX), int64(x&7), int64(z&7)
-			at := func(v []int64) int64 { return blend(v[i], v[i+1], v[i+row], v[i+row+1], ax, az) }
-			h, path := at(elevation), z == t.cfg.PathZ
-			if path {
-				h = t.cfg.PathHeightCM
-			}
-			if stamp != nil {
-				if k := stamp[int(z-r.MinZ)*w+int(x-r.MinX)]; k > 0 {
-					s := stamps[k-1]
-					h, path = int64(s.Y), path || s.Asset == biomes[Path]
+		onPath := z == t.cfg.PathZ
+		first, az := int(z>>3-c.MinZ)*row, int64(z&7)
+		for x := r.MinX; x < r.MaxX; {
+			// Along the row a blend changes by the same step at each metre of
+			// a lattice cell, and is exact until its division.
+			i := first + int(x>>3-c.MinX)
+			e, eStep := slope(elevation, i, row, int64(x&7), az)
+			m, mStep := slope(moisture, i, row, int64(x&7), az)
+			for end := min(int64(x|7)+1, int64(r.MaxX)); int64(x) < end; x, e, m = x+1, e+eStep, m+mStep {
+				h, path := e/64, onPath
+				if path {
+					h = t.cfg.PathHeightCM
 				}
-			}
-			if h != int64(int32(h)) {
-				return fmt.Errorf("height %d cm at %d,%d exceeds int32", h, x, z)
-			}
-			if t.paint != nil {
-				if paint, ok := t.paint[procedural.Cell{X: x, Z: z}]; ok {
-					emit(x, z, paint.HeightCM, paint.Biome)
-					continue
+				if stamp != nil {
+					if k := stamp[len(height)]; k > 0 {
+						s := stamps[k-1]
+						h, path = int64(s.Y), path || s.Asset == biomes[Path]
+					}
 				}
+				if h != int64(int32(h)) {
+					return nil, nil, fmt.Errorf("height %d cm at %d,%d exceeds int32", h, x, z)
+				}
+				if t.paint != nil {
+					if paint, ok := t.paint[procedural.Cell{X: x, Z: z}]; ok {
+						height, biome = append(height, paint.HeightCM), append(biome, paint.Biome)
+						continue
+					}
+				}
+				height, biome = append(height, int32(h)), append(biome, classify(h, m/64, path))
 			}
-			emit(x, z, int32(h), classify(h, at(moisture), path))
 		}
 	}
-	return nil
+	return height, biome, nil
+}
+
+// slope returns 64 times the blend of the lattice cell whose lowest corner
+// is v[i], in rows of row corners, at ax, az metres from that corner, and
+// how much it grows with each metre on X.
+func slope(v []int64, i, row int, ax, az int64) (at, step int64) {
+	low := v[i]*(8-az) + v[i+row]*az
+	high := v[i+1]*(8-az) + v[i+row+1]*az
+	return low*(8-ax) + high*ax, high - low
 }
 
 // Patches holds square terrain patches, one per procedural cell. A patch
