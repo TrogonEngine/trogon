@@ -8,6 +8,6 @@ import (
 
 // The simulation's part of core gives the same bits on every processor.
 func TestSimulation(t *testing.T) {
-	exacttest.Check(t, []string{"..", ".", "../vec", "../world", "../contracts/world", "../contracts/physics"},
+	exacttest.Check(t, []string{"..", ".", "../vec", "../world", "../gameplay", "../contracts/world", "../contracts/physics"},
 		"github.com/trogonengine/core/contracts/world.shearResidual") // a report
 }

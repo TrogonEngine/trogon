@@ -8,4 +8,4 @@ Add Core to a Go module with Go 1.27 or later.
 go get github.com/trogonengine/core@latest
 ```
 
-[Write a plugin](GETTING_STARTED.md#write-a-plugin) · [Simulate a falling crate](https://trogonengine.github.io/docs/tutorials/first-program/) · [Changelog](https://trogonengine.github.io/docs/changelogs/core/)
+[Write a plugin](GETTING_STARTED.md#write-a-plugin) · [Remap controls](GETTING_STARTED.md#remap-controls) · [Simulate a falling crate](https://trogonengine.github.io/docs/tutorials/first-program/) · [Changelog](https://trogonengine.github.io/docs/changelogs/core/)

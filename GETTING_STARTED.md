@@ -81,6 +81,90 @@ Run the [counter example](example_test.go) from this repository. It requests six
 GOWORK=off CGO_ENABLED=0 go test -run '^ExampleClock_RequestTicks$' -v .
 ```
 
+## Remap controls
+
+Pass the game's defaults to [`core.ParseActionMap`](actions.go). In this example the player can change either jump button independently. The pause key stays available even if the player tries to assign it to another action.
+
+```json
+{
+  "move_axes": [0, 1],
+  "move_response": {"dead_zone": 0.25, "curve": 0},
+  "contexts": [{
+    "name": "play", "enabled": true,
+    "bindings": [
+      {"action": "jump",  "device": "keyboard", "code": 44},
+      {"action": "jump",  "device": "gamepad",  "code": 0},
+      {"action": "use",   "device": "keyboard", "code": 8},
+      {"action": "pause", "device": "keyboard", "code": 41, "locked": true}
+    ]
+  }]
+}
+```
+
+Call `m.Step(app.Input().Snapshot(), capture)` once per fixed tick after the UI marks any input it consumed. Apply edits on the simulation goroutine between ticks. A held button must be released and pressed again to trigger a newly assigned action.
+
+1. Build the settings screen from `m.Bindings("play")`. Each row includes its current button, default button, lock state and ID. Slots count from zero for each action in a context, across devices. Keep the order of an action's slots stable when updating defaults.
+2. Call `m.Rebind(row.ID, button)`. If `errors.As` finds a `*core.BindingConflict`, the map is unchanged. For an unlocked conflict, offer to swap. On confirmation call `m.SwapBindings(row.ID, conflict.Existing.ID)`. Cancel needs no further action.
+3. Use `m.FirstBinding("", "jump", core.DeviceKeyboard)` for a prompt that follows active contexts and the player's edits.
+
+Run the [swap example](bindings_test.go) from the Core repository to see the jump and use keys trade places.
+
+```sh
+GOWORK=off go test -run '^ExampleActionMap_Rebind$' -v .
+```
+
+Adjust the stick with [`m.SetMoveResponse`](stick.go). A dead zone of 0.25 treats the inner quarter of the stick's travel as neutral in every direction. At 0.625 travel the remaining range is halfway covered, so a linear curve (0) gives 0.5 speed and a cubic curve (1) gives 0.125. Intermediate values blend the two. After a menu captures a held stick, it must return to the neutral circle before movement resumes.
+
+Save the JSON from [`m.MarshalProfile()`](bindings.go) in the player's settings. It contains only changes from the defaults. `m.LoadProfile(data)` replaces all overrides together and leaves the current settings intact on error. `m.ResetProfile()` restores the game's defaults without changing active contexts.
+
+## Build gameplay in Go
+
+Import `github.com/trogonengine/core/gameplay/code` to define a scene and exercise it without opening a window. The following test sends a signal from a button to a platform. The signal reaches the platform one tick later.
+
+```go
+func TestPlatform(t *testing.T) {
+    s := code.New("Platform")
+    button := s.Entity("Button").Do(code.If(code.Interact(), code.Send(1)))
+    platform := s.Entity("Platform").Do(code.If(code.Signal(1), code.Move(code.Y, 2)))
+
+    trip := s.Test("Raise")
+    trip.At(1).Interact(button).Pending(platform, 1)
+    trip.At(2).Position(platform, code.Y, 2)
+    if _, err := s.RunTests(); err != nil {
+        t.Fatal(err)
+    }
+}
+```
+
+`s.Build()` returns a new store for each simulation. Use `gameplay.Mermaid(st)` to inspect its graph. To highlight the second tick of the test above, import `gameplay` and `gameplay/scenario` from Core and continue inside the test.
+
+```go
+st, err := s.Build()
+if err != nil {
+    t.Fatal(err)
+}
+run, err := scenario.StartReplay(st, s.Tests()[0].Inputs, 2)
+if err != nil {
+    t.Fatal(err)
+}
+if err := run.Step(st); err != nil {
+    t.Fatal(err)
+}
+paths, err := run.StepTraced(st)
+if err != nil {
+    t.Fatal(err)
+}
+diagram, err := gameplay.MermaidTrace(st, paths)
+if err != nil {
+    t.Fatal(err)
+}
+t.Log(diagram)
+```
+
+Replay applies inputs before each tick and skips assertions. The runner reuses the path map. Copy a trace value before stepping again if you need to keep it.
+
+To load the scene into a game, capture a fresh store with `world.Capture(st, core.ScenePersist)` and call `world.Instantiate` with the play store and the same mask. Register `gameplay.Plugin{}` alongside the world plugin and register `gfx.SceneLight` if the scene uses lights. Check the error and skipped component count before stepping the game.
+
 ## Packages
 
 | Package | What it does |
@@ -88,6 +172,7 @@ GOWORK=off CGO_ENABLED=0 go test -run '^ExampleClock_RequestTicks$' -v .
 | [`core`](.) | App, plugins, stages, clock, input, events, tasks and commands |
 | [`world`](world) | The world plugin: entities, components, hierarchy and saves |
 | [`contracts`](contracts) | Types that modules share without importing each other: `world`, `physics`, `gfx`, `assets`, `audio`, `platform`, `ui`, `perf` and `agent` |
+| [`gameplay/code`](gameplay/code) | Go definitions for scenes, bounded gameplay programs and fixed-tick tests |
 | [`script`](script) | Coroutines that belong to an entity and run in spawn order |
 | [`exact`](exact) | Math for matching simulation results across processors |
 | [`vec`](vec) | Batch math for hot loops |

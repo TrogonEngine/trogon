@@ -1,6 +1,10 @@
 package gfx
 
-import "github.com/go-gl/mathgl/mgl32"
+import (
+	"math"
+
+	"github.com/go-gl/mathgl/mgl32"
+)
 
 // MaterialID names a material made with [Renderer.CreateMaterial]. 0 is the
 // default material.
@@ -19,10 +23,42 @@ const (
 	AlphaBlend            // straight alpha, per-view back-to-front order
 )
 
+// MaterialOptics holds optical parameters shared by the baker
+// and the lit pass. The zero value retains the default PBR appearance.
+type MaterialOptics struct {
+	UseDielectricF0    bool       `json:"use_dielectric_f0,omitempty"`
+	DielectricF0       mgl32.Vec3 `json:"dielectric_f0,omitempty"` // RGB reflectance at normal incidence
+	SheenTint          mgl32.Vec3 `json:"sheen_tint,omitempty"`    // normalized hue, zero follows base colour
+	SheenRoughness     float32    `json:"sheen_roughness,omitempty"`
+	CoatRoughness      float32    `json:"coat_roughness,omitempty"`
+	AnisotropyRotation float32    `json:"anisotropy_rotation,omitempty"` // radians about the normal
+	Transmission       float32    `json:"transmission,omitempty"`        // fraction for glass, zero uses full transmission
+	AbbeNumber         float32    `json:"abbe_number,omitempty"`         // Vd for spectral glass, zero disables dispersion
+	SolidGlass         bool       `json:"solid_glass,omitempty"`         // trace the exit face of a closed volume in reference captures
+	PackedCoat         bool       `json:"packed_coat,omitempty"`         // occlusion G coat, B coat roughness, A specular weight
+	PackedGlass        bool       `json:"packed_glass,omitempty"`        // metallic-roughness R transmission, A thickness
+	Strand             bool       `json:"strand,omitempty"`              // hair fibre, tangent points from root to tip
+	IrisDepth          float32    `json:"iris_depth,omitempty"`          // iris recess as a fraction of the iris diameter, [0,0.5]
+}
+
+func (o MaterialOptics) valid() bool {
+	unit := func(v float32) bool { return v >= 0 && v <= 1 }
+	for i := range 3 {
+		if !unit(o.DielectricF0[i]) || !unit(o.SheenTint[i]) {
+			return false
+		}
+	}
+	return unit(o.SheenRoughness) && unit(o.CoatRoughness) && unit(o.Transmission) &&
+		o.AbbeNumber >= 0 && o.AbbeNumber <= math.MaxFloat32 &&
+		o.IrisDepth >= 0 && o.IrisDepth <= 0.5 && !(o.Strand && o.IrisDepth != 0) &&
+		o.AnisotropyRotation >= -math.MaxFloat32 && o.AnisotropyRotation <= math.MaxFloat32
+}
+
 // MaterialParams are a material's parameters: what an instance of a
 // material asset may override (§6). They pack into the group-2 uniform
 // block, whose layout is generated from the WGSL.
 type MaterialParams struct {
+	Optics    MaterialOptics
 	BaseColor mgl32.Vec4 // linear RGBA; multiplies the base colour texture
 	Emissive  mgl32.Vec3 // linear RGB; multiplies the emissive texture
 	Metallic  float32
@@ -46,6 +82,9 @@ type MaterialParams struct {
 
 // ValidSurface checks the optical and layered parameters for both baked and runtime materials.
 func (p MaterialParams) ValidSurface() bool {
+	if (p.Optics.SolidGlass || p.Optics.AbbeNumber != 0) && !(p.GlassIOR >= 1 && p.GlassIOR <= 3) {
+		return false
+	}
 	if !(p.Thickness >= 0 && p.Thickness <= 1e6 && p.Wetness >= 0 && p.Wetness <= 1 &&
 		p.Anisotropy >= -1 && p.Anisotropy <= 1 && p.Sheen >= 0 && p.Sheen <= 1) {
 		return false
@@ -55,7 +94,7 @@ func (p MaterialParams) ValidSurface() bool {
 			return false
 		}
 	}
-	return true
+	return p.Optics.valid()
 }
 
 // MaterialTextures are a material's textures, by the handle
@@ -101,6 +140,7 @@ type WindBend struct{ Sway, Bend, Flutter float32 }
 // the built-in bind-group layouts; Features names its feature keys. The
 // renderer adds NORMAL_MAP when Normal is set and ALPHA_MASK for AlphaMask.
 type MaterialDesc struct {
+	Surface  *SurfaceGraph
 	Wind     WindBend
 	Label    string
 	Shader   string

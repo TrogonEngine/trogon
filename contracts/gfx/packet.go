@@ -107,7 +107,7 @@ type Meshlet struct {
 // MaxMeshLODs is the most LODs a mesh may have.
 const MaxMeshLODs = 7
 
-// IndexRange is a range of a mesh's indices: Count indices from First.
+// IndexRange selects Count consecutive items starting at First.
 type IndexRange struct{ First, Count uint32 }
 
 // FramePacket is everything the renderer needs for one frame. The
@@ -131,12 +131,18 @@ type FramePacket struct {
 	// Elapsed is the real time of the frame that filled the packet, in
 	// seconds. Auto exposure moves by it each time the packet is drawn; 0
 	// holds it still.
-	Elapsed     float32
-	Views       []View
-	Instances   []Instance
+	Elapsed   float32
+	Views     []View
+	Instances []Instance
+	// GIProxies replaces the visible geometry for automatic indirect
+	// lighting only. Supply rigid, low-cost meshes in packet coordinates.
+	// Lights, sun and the probe grid are shared with the visible scene.
+	// An empty list traces the original geometry including deformation.
+	GIProxies   []Instance
 	Palettes    []Palette
 	Joints      []mgl32.Mat4 // named by Palettes
 	Billboards  []Billboard
+	GaussianSH  []mgl32.Vec3 // spherical harmonic coefficients indexed by Billboard.GaussianSH
 	GPUEmitters []GPUEmitter
 	Looks       []ParticleLook // named by Billboard.Look
 	Sun         DirectionalLight
@@ -153,9 +159,11 @@ func (p *FramePacket) Reset() {
 	p.Frame, p.Tick, p.Alpha, p.Revision = 0, 0, 0, 0
 	p.Views = p.Views[:0]
 	p.Instances = p.Instances[:0]
+	p.GIProxies = p.GIProxies[:0]
 	p.Palettes = p.Palettes[:0]
 	p.Joints = p.Joints[:0]
 	p.Billboards = p.Billboards[:0]
+	p.GaussianSH = p.GaussianSH[:0]
 	p.GPUEmitters = p.GPUEmitters[:0]
 	p.Looks = p.Looks[:0]
 	p.Lights = p.Lights[:0]
@@ -204,6 +212,13 @@ type View struct {
 // supplies two orthogonal unit axes and uses uniform opacity. Its layer is
 // negated when seen from behind (the front normal is Right cross Up).
 type Billboard struct {
+	// GaussianDepth selects a 3D Gaussian when positive. HalfSize then
+	// gives the first two standard deviations along Right and Up, and
+	// GaussianDepth the third along their cross product.
+	GaussianDepth float32
+	// GaussianSH names 1, 4, 9 or 16 RGB coefficients in FramePacket.GaussianSH.
+	// Zero count uses the billboard colour alone.
+	GaussianSH IndexRange
 	// MotionID is stable for the life of a particle. Zero disables tracking.
 	// IDs are independent of mesh motion IDs and shared by all views.
 	MotionID         uint64
@@ -381,6 +396,8 @@ type Instance struct {
 	// Morphs are the weights of the mesh's morph targets; those not in it
 	// are 0.
 	Morphs MorphRange
+	// ReflectInWater opts this opaque or masked part into planar ocean captures.
+	ReflectInWater bool
 }
 
 // DirectionalLight is the sun.
@@ -431,8 +448,10 @@ const (
 // has more lights, the renderer picks by brightness at the camera,
 // deterministically and with hysteresis, and counts the rest.
 type Light struct {
-	Type     LightType
-	Position mgl32.Vec3 // an area light's centre
+	// Projector selects a high-resolution distribution in renderer settings (one-based).
+	Projector uint8
+	Type      LightType
+	Position  mgl32.Vec3 // an area light's centre
 	// Direction is where a spot light's cone points, and the way an area
 	// light's front side faces.
 	Direction mgl32.Vec3
@@ -498,6 +517,8 @@ type Sky struct {
 
 // AmbientOcclusion controls screen-space shading of nearby surfaces.
 type AmbientOcclusion struct {
+	// Horizon integrates paired depth horizons and steers diffuse lighting with the bent normal.
+	Horizon                bool
 	Radius, Strength, Bias float32
 	// ClampToEdge extends the last visible depth sample beyond the image.
 	// Use it in enclosed rooms where walls continue outside the viewport.
@@ -511,6 +532,9 @@ type VolumetricFog struct {
 	// SunShafts adds linear RGB scattering along sunlit segments inside
 	// the sun shadow cascades. Zero disables the extra directional light.
 	SunShafts mgl32.Vec3
+	// SunShaftDistance fades shafts out by this view depth in metres.
+	// Zero uses the last shadow cascade. The rest of the fog is unaffected.
+	SunShaftDistance float32
 	// GroundBounce approximates diffuse reflected light near the fog base.
 	GroundBounce          mgl32.Vec3
 	Density               float32    // extinction per world unit at and below BaseHeight
@@ -551,6 +575,10 @@ type CloudLayer struct {
 // Daylight adds a sun disc to a procedural sky and aerial perspective to
 // opaque geometry. Both are optional. Units are metres and radians.
 type Daylight struct {
+	// Night blends the procedural sky, sea and clouds into moonlight
+	// (0 to 1). At night the directional light supplies the moon.
+	Night           float32
+	StarAngle       float32 // rotation of the star field, in radians
 	SunRadius       float32 // angular radius, zero keeps the ordinary sky
 	Haze            float32 // extinction per metre, zero disables aerial perspective
 	Start, Distance float32 // clear foreground and optional full horizon fade
@@ -574,6 +602,12 @@ type Environment struct {
 	// zero. A zero sky means a uniform environment of the sun's colour
 	// times Sun.Ambient, and the view's clear colour as background.
 	Sky Sky
+	// SkyRefreshFrames limits procedural lighting updates during a
+	// continuous Daylight animation. The visible sky still changes every
+	// frame. Ignored when the cube itself is the visible background.
+	// With a value > 1, live probes keep their own RefreshFrames cadence.
+	// Leave zero for cuts, stills and the final frame of an animation.
+	SkyRefreshFrames uint32
 	// Intensity scales the environment's light. 0 means 1.
 	Intensity float32
 	// Exposure scales the HDR image before ACES tone mapping. 0 means 1.

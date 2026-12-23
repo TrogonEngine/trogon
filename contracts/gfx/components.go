@@ -40,7 +40,7 @@ type SceneLight struct {
 	// Inner and Outer are a spot light's cone half-angles.
 	Inner float32 `god3:"id=5,name=inner,class=authored,min=0,max=1.5707964,unit=rad"`
 	Outer float32 `god3:"id=6,name=outer,class=authored,min=0,max=1.5707964,unit=rad"`
-	// Shadows asks for shadow maps: one for a spot, six for a point light.
+	// Shadows requests one map for a spot, five for a wide spot or six for a point light.
 	Shadows bool `god3:"id=7,name=shadows,class=authored"`
 	// Width and Height are an area light's size: a disc's diameter is Width.
 	Width  float32 `god3:"id=8,name=width,class=authored,min=0,unit=m"`

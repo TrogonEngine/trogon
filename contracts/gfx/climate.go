@@ -6,7 +6,13 @@ import "github.com/go-gl/mathgl/mgl32"
 // medium. Coverage and Submerged are fractions, Absorption is per metre.
 type Climate struct {
 	Wetness, Snow, Puddles float32
-	Submerged, WaterLevel  float32
-	Absorption, Inscatter  mgl32.Vec3
-	Caustics, Seconds      float32
+	// PuddleReflections controls screen-space reflections in standing
+	// water on horizontal surfaces [0,1]. Zero uses only the environment.
+	PuddleReflections float32
+	// Rain is the current precipitation intensity [0,1]. It drives
+	// short-lived ripple normals separately from standing water.
+	Rain                  float32
+	Submerged, WaterLevel float32
+	Absorption, Inscatter mgl32.Vec3
+	Caustics, Seconds     float32
 }

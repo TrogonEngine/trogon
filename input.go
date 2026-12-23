@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"math"
 	"math/bits"
 	"sync"
 	"time"
@@ -361,7 +362,7 @@ func (ev InputEvent) valid() bool {
 	case InputPress, InputRelease:
 		return ev.Device < inputDeviceCount && ev.Code < InputCodes
 	case InputAxis:
-		return ev.Device == DeviceGamepad && ev.Code < GamepadAxes
+		return ev.Device == DeviceGamepad && ev.Code < GamepadAxes && !math.IsNaN(float64(ev.X))
 	case InputText:
 		return ev.Device == DeviceKeyboard && ev.X >= 0 && ev.X <= utf8.MaxRune && float32(rune(ev.X)) == ev.X && utf8.ValidRune(rune(ev.X))
 	case InputCompose:
@@ -383,9 +384,7 @@ func (ev InputEvent) coalesces(prev InputEvent) bool {
 	case InputPointer, InputMotion, InputScroll:
 		return true
 	case InputAxis:
-		// A neutral sample releases an axis blocked by UI capture. Preserve
-		// that edge even when replay assigns both sources the same tag.
-		return ev.Device == prev.Device && ev.Code == prev.Code && (prev.X != 0 || ev.X == 0)
+		return ev.Device == prev.Device && ev.Code == prev.Code
 	}
 	return false
 }
@@ -395,12 +394,14 @@ func (ev InputEvent) coalesces(prev InputEvent) bool {
 //
 // Consecutive pointer, motion, scroll and same-axis events from one source
 // coalesce: motion and scrolling add up, a position or axis value replaces
-// the previous one, except when moving an axis away from neutral.
+// the previous one. A run of same-axis events also retains the sample
+// closest to zero when it precedes the final sample. This preserves a
+// return to a configurable dead zone for both live input and replay.
 // An 8 kHz mouse therefore queues one event per tick,
 // not one per report.
 //
 // Push reports false and counts the event in [Input.Dropped] if ev is not
-// valid (an unknown kind, device or source, or a code out of range) or the
+// valid (an unknown kind, device or source, a code out of range or a NaN axis) or the
 // queue already holds [MaxQueuedInput] events.
 func (in *Input) Push(ev InputEvent) bool {
 	return in.PushAt(ev, time.Time{})
@@ -440,11 +441,25 @@ func (in *Input) PushAt(ev InputEvent, at time.Time) bool {
 	}
 	in.mu.Lock()
 	defer in.mu.Unlock()
-	if n := len(in.queue); n > 0 && ev.coalesces(in.queue[n-1].InputEvent) {
+	n := len(in.queue)
+	if n > 0 && ev.coalesces(in.queue[n-1].InputEvent) {
 		prev := &in.queue[n-1]
-		if prev.at.IsZero() || (!at.IsZero() && at.Before(prev.at)) {
-			prev.at = at
+		if ev.Kind == InputAxis {
+			// The other axis cannot change in this run, so the smallest
+			// absolute value is also the closest approach to stick centre.
+			if n > 1 && ev.coalesces(in.queue[n-2].InputEvent) {
+				first := &in.queue[n-2]
+				if math.Abs(float64(ev.X)) <= math.Abs(float64(first.X)) {
+					// The new minimum is also the latest sample.
+					first.keepEarliest(prev.at)
+					in.queue = in.queue[:n-1]
+					prev = first
+				}
+			} else if math.Abs(float64(ev.X)) > math.Abs(float64(prev.X)) {
+				return in.enqueue(ev, at)
+			}
 		}
+		prev.keepEarliest(at)
 		switch ev.Kind {
 		case InputMotion, InputScroll:
 			prev.X += ev.X
@@ -454,6 +469,16 @@ func (in *Input) PushAt(ev InputEvent, at time.Time) bool {
 		}
 		return true
 	}
+	return in.enqueue(ev, at)
+}
+
+func (q *queuedInput) keepEarliest(at time.Time) {
+	if q.at.IsZero() || (!at.IsZero() && at.Before(q.at)) {
+		q.at = at
+	}
+}
+
+func (in *Input) enqueue(ev InputEvent, at time.Time) bool {
 	if len(in.queue) >= MaxQueuedInput {
 		in.dropped++
 		return false
