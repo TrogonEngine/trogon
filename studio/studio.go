@@ -164,6 +164,7 @@ type studio struct {
 	status               string
 	failed               string // the status that reports the last error
 	events               []core.InputEvent
+	work                 frameWork // the steps the inputs system leaves for the safe point
 	pointerX, pointerY   float32
 	displayScale         float64         // host pixels per point at the last paint
 	painted              image.Point     // pixels of the last paint, zero when it is out of date
@@ -385,7 +386,7 @@ func (e *studio) Build(a *core.App) error {
 		events, ticks := e.events, e.ticks
 		e.events, e.ticks = e.events[:0], 0
 		post := func(fn func()) {
-			if err := a.Post(fn); err != nil {
+			if err := e.work.add(a.Post, fn); err != nil {
 				e.err = err
 				a.RequestQuit()
 			}
@@ -420,7 +421,7 @@ func (e *studio) Build(a *core.App) error {
 			post(e.redraw)
 		}
 		moved := false
-		for _, ev := range events {
+		for i, ev := range events {
 			if ev.Kind == core.InputPointer {
 				e.pointerX, e.pointerY = ev.X, ev.Y
 				moved = true
@@ -455,6 +456,9 @@ func (e *studio) Build(a *core.App) error {
 				post(func() { e.access.shift = false; e.access.returns = nil; e.leaveControls() })
 			}
 			if e.design.on && !e.panelOpen {
+				if passedOver(events, i) {
+					continue
+				}
 				x, y := e.pointerX, e.pointerY
 				post(func() {
 					if ev.Kind == core.InputPress && ev.Device == core.DeviceKeyboard && modifiers[ev.Code] == 0 &&
