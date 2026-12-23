@@ -158,6 +158,7 @@
 //	KHR_materials_transmission       partial or full glass transmission
 //	KHR_materials_ior                dielectric index of refraction
 //	KHR_materials_dispersion         Abbe number for spectral glass volumes
+//	KHR_materials_iridescence        thin film strength, IOR and maximum thickness
 //	KHR_materials_specular           dielectric reflectance scale and tint
 //	KHR_materials_unlit              unlit base colour and alpha
 //

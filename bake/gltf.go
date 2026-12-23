@@ -233,6 +233,7 @@ func (im *gltfImport) check() error {
 		"KHR_materials_sheen",
 		"KHR_materials_volume",
 		"KHR_materials_dispersion",
+		"KHR_materials_iridescence",
 		"KHR_materials_emissive_strength",
 		"KHR_materials_ior",
 		"KHR_materials_transmission",
