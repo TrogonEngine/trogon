@@ -245,8 +245,32 @@ func hasGateLine(gates string, fields ...string) bool {
 	return false
 }
 
-// walkModuleGoFiles calls fn for every .go file of the module, leaving out
-// testdata directories and nested modules (spikes/, tools/lint).
+func TestIteratorWalkUsesModuleSources(t *testing.T) {
+	root := t.TempDir()
+	for _, rel := range []string{"arena.go", "tools/vendor/acme/arena.go", "vendor/a/arena.go", "vendorized/owned.go"} {
+		file := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(file), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte("package example"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got []string
+	if err := walkModuleGoFiles(root, func(name string) error {
+		rel, err := filepath.Rel(root, name)
+		got = append(got, filepath.ToSlash(rel))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, []string{"arena.go", "vendorized/owned.go"}) {
+		t.Fatal(got)
+	}
+}
+
+// Scan each module's own Go sources. Vendored copies belong to their
+// original modules and would otherwise be counted again under each owner.
 func walkModuleGoFiles(root string, fn func(name string) error) error {
 	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -257,7 +281,7 @@ func walkModuleGoFiles(root string, fn func(name string) error) error {
 				return nil
 			}
 			base := path.Base(filepath.ToSlash(p))
-			if base == "testdata" || strings.HasPrefix(base, ".") || strings.HasPrefix(base, "_") {
+			if base == "vendor" || base == "testdata" || strings.HasPrefix(base, ".") || strings.HasPrefix(base, "_") {
 				return filepath.SkipDir
 			}
 			if _, err := os.Stat(filepath.Join(p, "go.mod")); err == nil {

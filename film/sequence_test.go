@@ -44,17 +44,22 @@ func TestScrub(t *testing.T) {
 		t.Fatal("scrub", err)
 	}
 }
-func TestVulkanBatch(t *testing.T) {
-	if testing.Short() || os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
-		t.Skip("Vulkan")
+
+func TestVulkanBatch(t *testing.T) { checkBatch(t, gfx.BackendVulkan) }
+func TestDX12Batch(t *testing.T)   { checkBatch(t, gfx.BackendDX12) }
+func TestMetalBatch(t *testing.T)  { checkBatch(t, gfx.BackendMetal) }
+
+func checkBatch(t *testing.T, backend gfx.Backend) {
+	if testing.Short() || os.Getenv("GOD3_GFX_BACKEND") != string(backend) {
+		t.Skipf("select GOD3_GFX_BACKEND=%s for film export", backend)
 	}
 	s, p := scene()
-	dev, err := wgpu.Open(wgpu.Config{Backend: gfx.BackendVulkan})
+	dev, err := wgpu.Open(wgpu.Config{Backend: backend, NoFallback: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer dev.Close()
-	r, err := render.New(dev, render.Config{NoBackgroundPrewarm: true, HardwareRayQueries: true, ShadowSize: 128, ProbeSize: 16, AntiAliasing: render.AAOff})
+	r, err := render.New(dev, render.Config{NoBackgroundPrewarm: true, HardwareRayQueries: backend == gfx.BackendVulkan, ShadowSize: 128, ProbeSize: 16, AntiAliasing: render.AAOff})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,4 +120,28 @@ func TestVulkanBatch(t *testing.T) {
 		t.Fatal("accepted incompatible batch")
 	}
 	t.Log("3 frames, two subframes each, reproduced damaged EXR", len(a))
+	job.First, job.Last, job.Samples = 1, 1, 16
+	job.Spectral, job.ThinLens = true, true
+	s.Lens.Iris = gfx.Iris{Blades: 5, Squeeze: 1.5}
+	dir = t.TempDir()
+	path = filepath.Join(dir, "00000001.exr")
+	run()
+	if b := read(); len(b) != len(a) || bytes.Equal(a, b) {
+		t.Fatal("spectral thin-lens EXR", len(b))
+	}
+}
+
+func TestJointAndMorphScrub(t *testing.T) {
+	s, p := scene()
+	_, j := p.AddPalette(1)
+	j[0] = mgl32.Scale3D(2, 1, 1)
+	p.Morphs = []gfx.MorphWeight{{Weight: .3}}
+	s.Tracks = append(s.Tracks, Track{Kind: Joint, Keys: []Key{{Frame: 0}, {Frame: 2, Value: mgl32.Vec4{2, 4, 6}}}}, Track{Kind: Morph, Keys: []Key{{Frame: 0}, {Frame: 2, Value: mgl32.Vec4{1}}}})
+	sample, _, err := s.Sample(p, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sample.Joints[0][0] != 2 || sample.Joints[0].Col(3) != (mgl32.Vec4{1, 2, 3, 1}) || sample.Morphs[0].Weight != .5 || p.Joints[0][12] != 0 || p.Morphs[0].Weight != .3 {
+		t.Fatal("seek mutated the base or lost deformation")
+	}
 }

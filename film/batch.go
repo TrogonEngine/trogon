@@ -15,6 +15,7 @@ import (
 )
 
 type Job struct {
+	Spectral, ThinLens                               bool
 	SceneKey                                         string // revision of the scene and all input assets
 	First, Last, Warmup, Subframes, Samples, Bounces int
 	Seed                                             uint32
@@ -31,6 +32,9 @@ type receipt struct {
 func (s Sequence) Run(ctx context.Context, r *render.Renderer, base *gfx.FramePacket, dir string, job Job) error {
 	if err := s.validate(base); err != nil {
 		return err
+	}
+	if job.Spectral && job.Samples%16 != 0 {
+		return fmt.Errorf("film: spectral rendering requires a multiple of 16 samples")
 	}
 	if r == nil || job.SceneKey == "" || job.First < 0 || job.Last < job.First || job.Last >= 1<<30 || job.Warmup < 0 || job.Warmup > 4096 || job.Subframes < 1 || job.Subframes > 256 || job.Samples < 1 || job.Samples > 1024 || job.Bounces < 1 || job.Bounces > 12 {
 		return fmt.Errorf("film: invalid batch")
@@ -88,7 +92,7 @@ func (s Sequence) Run(ctx context.Context, r *render.Renderer, base *gfx.FramePa
 			if err != nil {
 				return err
 			}
-			settings := render.ReferenceSettings{Previous: &prev, Samples: job.Samples, Bounces: job.Bounces, Seed: job.Seed + uint32(i)*12347 + uint32(j)*619, Raster: true}
+			settings := render.ReferenceSettings{Spectral: job.Spectral, ThinLens: job.ThinLens, Previous: &prev, Samples: job.Samples, Bounces: job.Bounces, Seed: job.Seed + uint32(i)*12347 + uint32(j)*619, Raster: true}
 			if i == 0 || p.Views[0].Lens.Cut {
 				settings.Previous = nil
 			}

@@ -49,7 +49,14 @@ func (g *Game) enableSnapshots() error {
 	if save == nil {
 		return nil
 	}
-	return g.cfg.Session.EnableSnapshots(uint64(len(g.history.slots)), func() ([]byte, error) {
+	interval := uint64(len(g.history.slots))
+	if n := g.cfg.SnapshotInterval; n != 0 {
+		if n > interval {
+			return fmt.Errorf("online: snapshot interval %d exceeds history of %d ticks", n, interval)
+		}
+		interval = n
+	}
+	return g.cfg.Session.EnableSnapshots(interval, func() ([]byte, error) {
 		data, err := save()
 		if len(data) > MaxSnapshotBytes {
 			return nil, fmt.Errorf("online: snapshot exceeds %d bytes", MaxSnapshotBytes)

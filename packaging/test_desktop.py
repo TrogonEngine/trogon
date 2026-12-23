@@ -10,6 +10,43 @@ import desktop
 
 
 class DesktopTests(unittest.TestCase):
+    def test_large_asset_budget(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "terrain"
+            with path.open("wb") as out:
+                out.truncate(5 << 30)
+            self.assertEqual(desktop.collect_assets(root), {"assets/terrain": path})
+            with patch.object(desktop, "MAX_ASSET_BYTES", (5 << 30) - 1):
+                with self.assertRaisesRegex(ValueError, "GiB"):
+                    desktop.collect_assets(root)
+
+    @patch.dict(os.environ, GOWORK="off")
+    def test_zip64_repack_and_patch(self):
+        import patch as updates
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "go.mod").write_text("module sample.org/zip64\n\ngo 1.27.1\n")
+            (root / "main.go").write_text("package main\nfunc main() {}\n")
+            assets = root / "content"
+            assets.mkdir()
+            base, new, delta, final = (root / f"{n}.zip" for n in ("base", "new", "delta", "final"))
+            desktop.build(root, base, "game", "linux-amd64", "release")
+            # Exercise large-entry headers without allocating a multi-GiB payload.
+            with patch.object(zipfile, "ZIP64_LIMIT", 4 << 20):
+                (assets / "terrain").write_bytes(b"x" * (5 << 20))
+                desktop.repack(base, new, assets=assets)
+                with zipfile.ZipFile(new) as archive:
+                    self.assertGreaterEqual(archive.getinfo("assets/terrain").extract_version, 45)
+                updates.create(base, new, delta)
+                updates.apply(base, delta, final)
+                self.assertEqual(updates.digest(new), updates.digest(final))
+                with patch.object(desktop, "MAX_ASSET_BYTES", 1 << 20):
+                    with self.assertRaises(ValueError):
+                        desktop.verify(new)
+                    with self.assertRaisesRegex(ValueError, "oversized"):
+                        updates.apply(base, delta, root / "rejected.zip")
+
     def test_names(self):
         self.assertEqual(desktop.executable("Race", "windows-amd64"), "Race.exe")
         for name in ["", "../run", "C:\\run", "nul", "con", "aux", "COM2", "-o", "a/b"]:

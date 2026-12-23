@@ -35,6 +35,8 @@ This check ran on Linux amd64 with QEMU 10.2.2 emulating arm64. Physical arm64 h
 | `github.com/trogonengine/trogon/netcode` | Authenticated connections, encrypted packets, UDP and seeded in-memory links |
 | `github.com/trogonengine/trogon/netcode/rollback` | Commands, prediction, checkpoints, replay and state hashes |
 | `github.com/trogonengine/trogon/netcode/online` | Host and guests, catch-up, reconnection and the app tick driver |
+| `github.com/trogonengine/trogon/netcode/lobby` | Open rooms, matchmaking, ready votes and slot assignment |
+| `github.com/trogonengine/trogon/netcode/directory` | Browse running games by match, region and free slots over HTTP |
 | `github.com/trogonengine/trogon/netcode/server` | A dedicated server: no window, GPU, audio or local player |
 | `github.com/trogonengine/trogon/netcode/traverse` | Address discovery, hole punching and a relay through your own introducer |
 
@@ -96,6 +98,12 @@ session.OnConfirmed(func() { recordFinish(tick, runner) })
 
 Keep callbacks short and independent of simulation state. A successful snapshot restore discards pending effects and does not play sounds from the skipped interval. Use `Replaying()` for presentation work that can tolerate incorrect predictions.
 
+## Find a game
+
+Use the [in-memory lobby directory](../netcode/lobby/README.md) in a host process to group players by region, player limits and `online.Match`. `List` returns open rooms and `Join` checks the selected room again under the same lock used for admission. For automatic matchmaking, call `FindOrCreate` with the authenticated player's public key. It selects the fullest eligible room, breaking ties by creation order.
+
+After everyone calls `SetReady`, the first member can call `Start` to take the roster. A dedicated server takes slot zero. Give `roster.Keys[1:]` to `server.Config.Players` and set `online.Config.Match` to `roster.Match`. For a player host, pass a zero server key to `Start`. In either case, players use the complete `roster.Keys` in `online.Config`.
+
 ## Run a dedicated server
 
 `server.Run` hosts a game without a window, GPU, audio or a player at the machine. The server holds slot 0 and never gives a command: the game reads an empty one for it, and the players are slots 1 and up. It decides the ticks, keeps the history and welcomes late or returning players like a player host.
@@ -117,7 +125,20 @@ CGO_ENABLED=0 go build ./examples/dedicated
 CGO_ENABLED=0 go test -count=1 -v ./examples/dedicated
 ```
 
-The binary is static and links no graphics or audio library. The server does not save the match: after a restart it is a new game, and players who were in the old one get `online.ErrOtherGame`.
+The binary is static and links no graphics or audio library. By default a restart creates a new game and returning players get `online.ErrOtherGame`. See [server snapshots](../netcode/server/README.md) to resume a saved match with the same roster.
+
+### Browse running games
+
+The dedicated example can publish a [read-only directory](../netcode/directory/README.md). Try a local game with these commands in separate terminals.
+
+```sh
+./dedicated -players players.txt -key server.key -listen 127.0.0.1:7777 -directory 127.0.0.1:8080 -name Tally -region local
+curl 'http://127.0.0.1:8080/servers?build=1&rules=1&content=1&region=local&open=1'
+```
+
+The first line still gives the UDP address and server key. With `-directory`, a second line gives the HTTP address. For a wildcard UDP bind, set `-advertise` to the address clients can reach. Port zero uses the actual UDP port. Put the HTTP endpoint behind HTTPS for remote clients.
+
+Clients can use `directory.Client.List` with their exact `online.Match`. Check the chosen server's public key against the lobby roster before passing the listed UDP address to `online.Config.Host`. A free slot still requires an authorized player key. The listing contains no player identities.
 
 ## Go on when the host leaves
 
@@ -142,7 +163,7 @@ CGO_ENABLED=0 go test -count=1 -v ./netcode/server
 
 ## Cross NATs
 
-Package `traverse` lets players behind home routers reach each other through an introducer you run. There is no third-party STUN or TURN server. The introducer can share the dedicated server's socket (`server.Config.Transport`, or `-introducer-secret` in the example), or run on its own.
+Package `traverse` lets players behind home routers reach each other through an introducer you run. The introducer uses its own protocol. For standard STUN and TURN, see [relay](../netcode/relay/README.md). The introducer can share the dedicated server's socket (`server.Config.Transport`, or `-introducer-secret` in the example), or run on its own.
 
 1. The operator keeps a secret of 16 bytes or more and issues a `traverse.Token` for a room, for instance with each invitation (`traverse.IssueToken`, or `dedicated -introducer-secret secret.key -issue-token lobby`).
 2. Each player wraps its socket: `traverse.NewClient(udp, traverse.ClientConfig{Server: introducer, Token: token, Key: myKey})` and gives the client to `netcode.NewEndpoint` as its transport.
@@ -157,11 +178,23 @@ The tests use `traverse.NAT`, an in-memory NAT. It drops unsolicited datagrams a
 CGO_ENABLED=0 go test -count=1 -v ./netcode/traverse
 ```
 
+### Multiple hosts and network checks
+
+Use [lobby.Cluster](../netcode/lobby/README.md#distribute-queues) for
+matchmaking across independent hosts. For shared seats and recovery
+after a game server restart, use [a SQL pool](../netcode/lobby/README.md#keep-rooms-available-across-server-restarts).
+If a server commits `Start` and loses the reply, another server can call
+`RecoverStart` with the original arguments within ten minutes. Save the
+roster once per pool and room ID before calling `ConfirmStart`.
+The server browser still lists
+running games separately. The [relay checks](../netcode/relay/README.md)
+exercise UDP, STUN and TURN on IPv4 and IPv6 with a local server. The optional live test accepts deployment endpoints.
+
 ### Not done yet
 
-- Tests between machines on real networks and home routers. Only loopback and the in-memory NAT are tested.
-- IPv6 and dual-stack paths. Addresses are carried as IPv6, but no IPv6 NAT or firewall is modelled.
+- Tests between machines on real networks and home routers. The default test suite uses loopback and the in-memory NAT.
+- Dual-stack NAT and firewall scenarios across separate networks.
 - Hairpinning behind one NAT, local addresses for players on one LAN, and port prediction for symmetric NATs.
-- Encryption and authentication of the control channel beyond tokens, standard STUN/TURN interoperability, and keeping the relay away from game traffic it could slow down.
-- A server browser, lobby or matchmaking, and saving a match on the server across restarts.
+- Encryption and authentication of the control channel beyond tokens and keeping the relay away from game traffic it could slow down.
+- Aggregating registrations from independent host processes. Remote browsers can read a directory, and trusted code in its process owns all registrations.
 - Faster detection of a crashed host than the endpoint's timeout, and keeping the commands players gave during a migration.

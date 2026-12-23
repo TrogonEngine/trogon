@@ -52,9 +52,9 @@ class ContentTests(unittest.TestCase):
 
     def test_combined_limit(self):
         large = Mock()
-        large.stat.return_value.st_size = 3 << 30
+        large.stat.return_value.st_size = 65 << 30
         with patch("desktop.collect_assets", return_value={"assets/file": large}):
-            with self.assertRaisesRegex(ValueError, "4 GiB"):
+            with self.assertRaisesRegex(ValueError, "128 GiB"):
                 content.collect(self.plan([{"path": "a"}, {"path": "b", "prefix": "more"}]))
 
     def test_invalid_fields(self):

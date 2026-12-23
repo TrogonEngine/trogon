@@ -41,12 +41,38 @@ func (s *Session) Snapshot() (Hash, []byte) {
 // affect later ticks. The driver resets the clock, events and command queue
 // before load. A failed load or hash check restores the prior local state.
 func (s *Session) RestoreSnapshot(ticks core.Ticks, h Hash, commands [][]byte, load func() error) error {
+	if s.host() {
+		return errors.New("rollback: invalid guest snapshot")
+	}
+	return s.restoreSnapshot(ticks.Rewind, h, commands, load)
+}
+
+// ResumeHost installs a confirmed snapshot on a newly created host before
+// the first frame. It starts a new prediction window. Commands after the
+// saved boundary, including any queued local inputs, are discarded.
+func (s *Session) ResumeHost(h Hash, commands [][]byte, data []byte, load func([]byte) error) error {
+	if !s.host() || s.Tick() != 0 || s.snapshots.write == nil || load == nil {
+		return errors.New("rollback: resuming requires a fresh host and a snapshot codec")
+	}
+	state := slices.Clone(data)
+	if err := s.restoreSnapshot(s.clock.Restore, h, commands, func() error { return load(data) }); err != nil {
+		return err
+	}
+	// A new guest may need the restored snapshot before the next capture.
+	s.snapshots.hash, s.snapshots.data = h, state
+	for i := uint64(1); i <= s.cfg.Delay; i++ {
+		s.learn(s.cfg.Local, h.Tick+i, nil)
+	}
+	return nil
+}
+
+func (s *Session) restoreSnapshot(rewind func(uint64), h Hash, commands [][]byte, load func() error) error {
 	if s.err != nil {
 		return s.err
 	}
-	if s.host() || load == nil || len(commands) != len(s.ring) || h.Tick <= s.Known() ||
+	if load == nil || len(commands) != len(s.ring) || h.Tick <= s.Known() ||
 		h.Tick%s.cfg.Every != 0 || h.Tick >= 1<<63 {
-		return errors.New("rollback: invalid guest snapshot")
+		return errors.New("rollback: invalid snapshot boundary or commands")
 	}
 	w, events, now := s.cfg.World, s.cfg.App.Events(), s.Tick()
 	before, err := w.CheckpointResources()
@@ -56,7 +82,7 @@ func (s *Session) RestoreSnapshot(ticks core.Ticks, h Hash, commands [][]byte, l
 	restoreEvents := events.Checkpoint()
 	w.Restarted()
 	events.Clear()
-	ticks.Rewind(h.Tick)
+	rewind(h.Tick)
 	err = load()
 	if err == nil && w.StateHash() != h.Hash {
 		err = fmt.Errorf("rollback: snapshot hash mismatch at tick %d", h.Tick)
@@ -65,7 +91,7 @@ func (s *Session) RestoreSnapshot(ticks core.Ticks, h Hash, commands [][]byte, l
 		err = s.save()
 	}
 	if err != nil {
-		ticks.Rewind(now)
+		rewind(now)
 		restoreEvents()
 		if restoreErr := w.RestoreResources(before); restoreErr != nil {
 			return s.fail(errors.Join(err, restoreErr))

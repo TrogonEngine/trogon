@@ -68,6 +68,9 @@ type Config struct {
 	// HistoryTicks bounds the host's command ring. Zero uses DefaultHistoryTicks.
 	// The minimum is netcode.CommandWindow and the maximum is 1<<20.
 	HistoryTicks int
+	// SnapshotInterval optionally captures more often than HistoryTicks.
+	// The session rounds it down to a multiple of the checkpoint interval.
+	SnapshotInterval uint64
 	// SaveSnapshot on the host and LoadSnapshot on each guest enable joins
 	// beyond the history window. Save is side-effect free and may run on
 	// predicted ticks. Load validates and restores all game state including

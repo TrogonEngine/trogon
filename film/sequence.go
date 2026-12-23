@@ -25,6 +25,7 @@ const (
 	Aim    Kind = "camera target"
 	Focal  Kind = "focal length"
 	Actor  Kind = "character translation"
+	Joint  Kind = "joint translation"
 	Morph  Kind = "facial weight"
 	Lamp   Kind = "light position and intensity"
 	Tint   Kind = "material tint"
@@ -81,6 +82,8 @@ func (s Sequence) validate(p *gfx.FramePacket) error {
 		case Camera, Aim, Focal:
 		case Actor, Tint:
 			bound = len(p.Instances)
+		case Joint:
+			bound = len(p.Joints)
 		case Morph:
 			bound = len(p.Morphs)
 		case Lamp:
@@ -124,6 +127,7 @@ func (s Sequence) Sample(base *gfx.FramePacket, at float64) (gfx.FramePacket, []
 	p.Instances = slices.Clone(base.Instances)
 	p.GPUEmitters = slices.Clone(base.GPUEmitters)
 	p.Morphs = slices.Clone(base.Morphs)
+	p.Joints = slices.Clone(base.Joints)
 	v := &p.Views[0]
 	v.Target = gfx.TargetOffscreen
 	v.Lens.Cut = false
@@ -167,6 +171,8 @@ func (s Sequence) Sample(base *gfx.FramePacket, at float64) (gfx.FramePacket, []
 		case Actor:
 			a := &p.Instances[j]
 			a.Transform[12], a.Transform[13], a.Transform[14] = value[0], value[1], value[2]
+		case Joint:
+			copy(p.Joints[j][12:15], value[:3])
 		case Morph:
 			p.Morphs[j].Weight = value[0]
 		case Lamp:

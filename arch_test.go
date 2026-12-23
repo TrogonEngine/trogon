@@ -165,6 +165,13 @@ func TestArchitectureRulesCatchViolations(t *testing.T) {
 		{"engine imports the reference game", archPackage{Path: m("editor"), Imports: []string{"github.com/trogonengine/waterworks/game/rooms"}}, "imports Waterworks"},
 		{"core imports stdlib", archPackage{Path: m("core"), Imports: []string{"errors", "fmt"}}, ""},
 		{"core imports own subpackage", archPackage{Path: m("core"), Imports: []string{m("core/vec")}}, ""},
+		{"kernel cannot import gameplay", archPackage{Path: m("core"), Imports: []string{m("game/gameplay")}}, "core/ may import only"},
+		{"graph uses contracts", archPackage{Path: m("game/gameplay"), Imports: []string{m("contracts/gfx"), m("core/exact")}}, ""},
+		{"graph cannot select a store", archPackage{Path: m("game/gameplay"), Imports: []string{m("plugins/world")}}, "gameplay may import only"},
+		{"scene tools instantiate the store", archPackage{Path: m("game/gameplay/code"), Imports: []string{m("plugins/world")}}, ""},
+		{"scene tools cannot select renderer", archPackage{Path: m("game/gameplay/code"), Imports: []string{m("plugins/render")}}, "gameplay may import only"},
+		{"backend fixture stays test-only", archPackage{Path: m("plugins/scenerender"), Imports: []string{m("testscene/testdevice")}}, "test fixture"},
+		{"shader checks stay test-only", archPackage{Path: m("plugins/render/dynamicgi"), Imports: []string{m("plugins/render/internal/shadertest")}}, "test fixture"},
 		{"core imports third party", archPackage{Path: m("core"), Imports: []string{mathglPath + "/mgl32"}},
 			"core/ may import only the standard library"},
 		{"core imports contracts", archPackage{Path: m("core/vec"), Imports: []string{m("contracts")}},
@@ -200,6 +207,7 @@ func TestArchitectureRulesCatchViolations(t *testing.T) {
 		{"geometry uses incremental mesh uploads", archPackage{Path: m("plugins/render/geometrypages"), Imports: []string{m("plugins/render")}}, ""},
 		{"geometry cannot select a backend", archPackage{Path: m("plugins/render/geometrypages"), Imports: []string{m("plugins/render/wgpu")}}, "plugins never import other plugins"},
 		{"virtual textures decode blocks", archPackage{Path: m("plugins/render/virtualtexture"), Imports: []string{m("plugins/render/bc")}}, ""},
+		{"virtual textures decode neural blocks", archPackage{Path: m("plugins/render/virtualtexture"), Imports: []string{m("plugins/render/neuraltexture")}}, ""},
 		{"virtual textures cannot import renderer", archPackage{Path: m("plugins/render/virtualtexture"), Imports: []string{m("plugins/render")}}, "plugins never import other plugins"},
 		{"plugin imports contracts", archPackage{Path: m("plugins/render/wgpu"), Imports: []string{m("contracts/gfx"), m("core")}}, ""},
 		{"plugin's external test imports the plugin", archPackage{Path: m("plugins/render"), Imports: []string{m("plugins/render")}}, ""},
@@ -327,6 +335,8 @@ func checkArchitecture(pkgs []archPackage) []string {
 				continue
 			}
 			switch {
+			case imp == modulePath+"/testscene/testdevice" || imp == modulePath+"/plugins/render/internal/shadertest":
+				out = append(out, p.Path+": imports test fixture "+imp+" outside its integration suite")
 			case rel == "internal/gpupolicy":
 				if imp != "github.com/gogpu/gputypes" {
 					out = append(out, p.Path+": imports "+imp+"; GPU feature policy may import only github.com/gogpu/gputypes")
@@ -342,6 +352,13 @@ func checkArchitecture(pkgs []archPackage) []string {
 			case under(rel, "core"):
 				if !isStdlib(imp) && !under(imp, modulePath+"/core") {
 					out = append(out, p.Path+": imports "+imp+"; core/ may import only the standard library")
+				}
+			case under(rel, "game/gameplay"):
+				// Only the scene authoring package constructs a concrete store.
+				if !isStdlib(imp) && !under(imp, mathglPath) && !under(imp, modulePath+"/core") &&
+					!under(imp, modulePath+"/contracts") && !under(imp, modulePath+"/game/gameplay") &&
+					!(rel == "game/gameplay/code" && imp == modulePath+"/plugins/world") {
+					out = append(out, p.Path+": imports "+imp+"; gameplay may import only core, contracts, mathgl and its own packages")
 				}
 			case under(rel, "game"):
 				if under(imp, "github.com/gogpu") || slices.ContainsFunc(graphicsForks, func(m string) bool { return under(imp, m) }) {
@@ -387,7 +404,7 @@ func streamingImport(rel, imp string) bool {
 	case "plugins/render/geometrypages":
 		return imp == renderer
 	case "plugins/render/virtualtexture":
-		return imp == renderer+"/bc"
+		return imp == renderer+"/bc" || imp == renderer+"/neuraltexture"
 	}
 	return false
 }
@@ -429,14 +446,18 @@ func integrationTestImport(pkg, imp string, external bool) bool {
 	switch pkg {
 	case "github.com/trogonengine/assets/link":
 		return external && imp == "github.com/trogonengine/assets/bake"
-	case "github.com/trogonengine/physics":
+	case "github.com/trogonengine/physics", "github.com/trogonengine/core/gameplay", "github.com/trogonengine/core/gameplay/scenario":
 		return external && imp == "github.com/trogonengine/core/world"
+	case "github.com/trogonengine/render":
+		return !external && imp == "github.com/trogonengine/render/internal/shadertest"
 	case "github.com/trogonengine/render/dynamicgi":
-		return !external && imp == "github.com/trogonengine/render/wgpu"
+		return !external && (imp == "github.com/trogonengine/render/wgpu" || imp == "github.com/trogonengine/render/internal/shadertest")
 	case "github.com/trogonengine/render/geometrypages":
 		return !external && (imp == "github.com/trogonengine/render/wgpu" || imp == "github.com/trogonengine/render/null")
 	case "github.com/trogonengine/render/scenerender":
-		return !external && imp == "github.com/trogonengine/render/null"
+		return !external && (imp == "github.com/trogonengine/render/null" || imp == "github.com/trogonengine/render/testscene/testdevice")
+	case "github.com/trogonengine/render/virtualtexture":
+		return !external && imp == "github.com/trogonengine/render/testscene/testdevice"
 	case "github.com/trogonengine/render/scene2d", "github.com/trogonengine/render/worldui":
 		return !external && (imp == "github.com/trogonengine/render" || imp == "github.com/trogonengine/render/wgpu")
 	}
@@ -454,6 +475,13 @@ func TestIntegrationTestImports(t *testing.T) {
 		{"physics", "core/world", true, true},
 		{"physics", "core/world", false, false},
 		{"physics", "render", true, false},
+		{"core/gameplay", "core/world", true, true},
+		{"core/gameplay", "core/world", false, false},
+		{"render/dynamicgi", "render/internal/shadertest", false, true},
+		{"render/dynamicgi", "render/internal/shadertest", true, false},
+		{"render/scenerender", "render/testscene/testdevice", false, true},
+		{"render/virtualtexture", "render/testscene/testdevice", false, true},
+		{"render/virtualtexture", "render/wgpu", false, false},
 		{"render/dynamicgi", "render/wgpu", false, true},
 		{"render/dynamicgi", "render/wgpu", true, false},
 		{"render/geometrypages", "render/null", false, true},

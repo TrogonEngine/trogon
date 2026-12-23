@@ -62,6 +62,10 @@ func architecturePath(p string) string {
 		{"github.com/trogonengine/effects/cmd/effectgen", "cmd/effectgen"},
 		{"github.com/trogonengine/render/cmd/scene2d", "cmd/scene2d"},
 		{"github.com/trogonengine/render/cmd/looks", "cmd/looks"},
+		{"github.com/trogonengine/render/cmd/neuraltex", "cmd/neuraltex"},
+		{"github.com/trogonengine/render/cmd/prism", "cmd/prism"},
+		{"github.com/trogonengine/render/cmd/qualify", "cmd/qualify"},
+		{"github.com/trogonengine/render/cmd/splats", "cmd/splats"},
 		{"github.com/trogonengine/render/dynamicgi/cmd/room", "cmd/room"},
 		{"github.com/trogonengine/render/virtualtexture/cmd/tiles", "cmd/tiles"},
 		{"github.com/trogonengine/render/scenerender", "plugins/scenerender"},
@@ -69,6 +73,8 @@ func architecturePath(p string) string {
 		{"github.com/trogonengine/agents/proposal", "editor/proposal"},
 		{"github.com/trogonengine/agents/agentapi", "plugins/agentapi"},
 		{"github.com/trogonengine/core/contracts", "contracts"},
+		// The graph runtime sits above the kernel and consumes its contracts.
+		{"github.com/trogonengine/core/gameplay", "game/gameplay"},
 		{"github.com/trogonengine/render/window", "plugins/window"},
 		{"github.com/trogonengine/core/world", "plugins/world"},
 		{"github.com/trogonengine/navigation", "plugins/nav"},
@@ -117,6 +123,17 @@ func TestModuleLayers(t *testing.T) {
 	}
 }
 
+func TestGameplayLayer(t *testing.T) {
+	for pkg, want := range map[string]string{
+		"gameplay": "game/gameplay", "gameplay/code": "game/gameplay/code",
+		"gameplayextra": "core/gameplayextra", "exact": "core/exact",
+	} {
+		if got := architecturePath("github.com/trogonengine/core/" + pkg); got != modulePath+"/"+want {
+			t.Errorf("%s mapped to %s, expected %s", pkg, got, want)
+		}
+	}
+}
+
 func TestEffectGeneratorLayer(t *testing.T) {
 	const effects = "github.com/trogonengine/effects"
 	for path, want := range map[string]string{
@@ -133,6 +150,8 @@ func TestEffectGeneratorLayer(t *testing.T) {
 func TestGraphicsDemoLayers(t *testing.T) {
 	const render = "github.com/trogonengine/render/"
 	for path, want := range map[string]string{
+		"cmd/splats":               "cmd/splats",
+		"cmd/splatsextra":          "plugins/render/cmd/splatsextra",
 		"dynamicgi/cmd/room":       "cmd/room",
 		"dynamicgi/cmd/roomextra":  "plugins/render/dynamicgi/cmd/roomextra",
 		"virtualtexture/cmd/tiles": "cmd/tiles",

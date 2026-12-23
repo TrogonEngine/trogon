@@ -1,8 +1,8 @@
-# Catálogo de entregas
+# Delivery catalogue
 
-[Plano](PLANO.md) · [Rastreabilidade](RASTREABILIDADE.md) · [Painel](index.html)
+[Plan](PLANO.md) · [Traceability](RASTREABILIDADE.md) · [Dashboard](index.html)
 
-Cada item é uma hipótese de trabalho ou uma verificação pendente. Os caminhos são pontos de partida no checkout. Conferir a versão efetiva do módulo com E01 antes de editar. A indicação de equipe é uma proposta. A coluna de origem associa atividades à fila local, sem transformar ideias novas em compromissos.
+Each item is a working hypothesis or a pending verification. The paths are starting points in the checkout. Check the effective module version with E01 before editing. The team shown is a suggestion. The references tie activities to the local queue without turning new ideas into commitments.
 
 - [M3](#area0) · 8
 - [M4](#area1) · 6
@@ -18,4286 +18,4286 @@ Cada item é uma hipótese de trabalho ou uma verificação pendente. Os caminho
 - [M14](#area11) · 7
 - [M15](#area12) · 5
 - [M16](#area13) · 7
-- [Animação](#area14) · 5
+- [Animation](#area14) · 5
 - [Assets](#area15) · 5
-- [Cinemática](#area16) · 4
-- [Física](#area17) · 6
+- [Cinematics](#area16) · 4
+- [Physics](#area17) · 6
 - [Gameplay](#area18) · 4
-- [IA](#area19) · 3
-- [Mundos](#area20) · 5
-- [Operação](#area21) · 1
-- [Plataformas](#area22) · 6
+- [AI](#area19) · 3
+- [Worlds](#area20) · 5
+- [Operations](#area21) · 1
+- [Platforms](#area22) · 6
 - [Procedural](#area23) · 6
 - [SDK](#area24) · 10
 - [Studio](#area25) · 9
 - [UI](#area26) · 7
 - [VFX](#area27) · 4
-- [Vida no mundo](#area28) · 12
-- [Áudio](#area29) · 3
+- [Life in the world](#area28) · 12
+- [Audio](#area29) · 3
 
 <a id="area0"></a>
 ## M3
 
 <a id="b06"></a>
-### B06 · Reconciliar o ensaio de 64 personagens com o limite de juntas
+### B06 · Reconcile the 64-character trial with the joint limit
 
-P1 · Validar · Porte M · animação + render
+P1 · Validate · Size M · animation + render
 
-**Ponto de partida**  M3-05 cita 64 personagens. O renderizador atual compartilha gfx.MaxFrameJoints entre paletas de tamanho variável.  
+**Starting point**  M3-05 cites 64 characters. The current renderer shares gfx.MaxFrameJoints among palettes of variable size.  
 [`m11-m12/render/README.md`](../m11-m12/render/README.md)
 
-**Trabalho**  Repetir 63, 64 e 65 personagens como regressão histórica. Construir também paletas cuja soma fique uma junta abaixo, no limite e uma acima do orçamento real.
+**Work**  Repeat 63, 64 and 65 characters as a historical regression. Also build palettes whose sum is one joint below, exactly at and one above the actual budget.
 
-**Aceite**  A capacidade real aceita a soma exata sem erro. O excesso gera JointOverflows e diagnóstico, sem deformar o vizinho. Anexar imagens por software e Vulkan para revisão e justificar diferenças do contrato antigo.
+**Acceptance**  The actual capacity accepts the exact sum without error. The excess generates JointOverflows and a diagnostic, without deforming the neighbour. Attach software and Vulkan images for review and justify differences from the old contract.
 
-**Depende de**  [R01](CATALOGO.md#r01)  
-**Libera diretamente**  [R66](CATALOGO.md#r66)  
-**Referências na matriz**  M3-05, M9-03, CHARACTERS-03, M3.6  
-[Abrir no painel](index.html#B06) · [Índice](#area0)
+**Depends on**  [R01](CATALOGO.md#r01)  
+**Directly unblocks**  [R66](CATALOGO.md#r66)  
+**Matrix references**  M3-05, M9-03, CHARACTERS-03, M3.6  
+[Open in the dashboard](index.html#B06) · [Index](#area0)
 
 <a id="b38"></a>
-### B38 · Observar um jogador novo nas três primeiras salas
+### B38 · Observe a new player in the first three rooms
 
-P1 · Validar · Porte M · design + QA
+P1 · Validate · Size M · design + QA
 
-**Ponto de partida**  O percurso automatizado conhece os objetivos. O plano original também exige a leitura de alguém que não desenvolveu o jogo.  
+**Starting point**  The automated route knows the objectives. The original plan also requires a reading by someone who did not develop the game.  
 [`waterworks`](../waterworks)
 
-**Trabalho**  Com uma cópia limpa, observar uma pessoa descobrir movimento, câmera e interação sem instrução verbal. Registrar tempo até cada objetivo, pedidos de ajuda e primeira tentativa sem sucesso, com consentimento.
+**Work**  With a clean copy, observe a person discovering movement, camera and interaction without verbal instruction. Record time to each objective, requests for help and the first unsuccessful attempt, with consent.
 
-**Aceite**  Anotar se completou cada sala sozinho e reproduzir o primeiro bloqueio com a rota registrada. Após corrigir pistas, repetir com outro participante sem antecipar a solução.
+**Acceptance**  Note whether the person completed each room alone and reproduce the first blocker with the recorded route. After fixing the cues, repeat with another participant without giving away the solution.
 
-**Depende de**  [W01](CATALOGO.md#w01)  
-**Libera diretamente**  [B39](CATALOGO.md#b39)  
-**Referências na matriz**  M3.20  
-[Abrir no painel](index.html#B38) · [Índice](#area0)
+**Depends on**  [W01](CATALOGO.md#w01)  
+**Directly unblocks**  [B39](CATALOGO.md#b39)  
+**Matrix references**  M3.20  
+[Open in the dashboard](index.html#B38) · [Index](#area0)
 
 <a id="b43"></a>
-### B43 · Restaurar um estado com trabalhos pendentes
+### B43 · Restore a state with pending jobs
 
-P1 · Validar · Porte G · core + scripting
+P1 · Validate · Size L · core + scripting
 
-**Ponto de partida**  Os acompanhamentos de M2 incluem estado de entrada, aleatoriedade, sensores, consultas de navegação e tarefas de script.  
+**Starting point**  The M2 follow-ups include input state, randomness, sensors, navigation queries and script tasks.  
 [`core`](../core)
 
-**Trabalho**  Gravar no instante de um gatilho com tecla pressionada, consulta de rota, tarefa suspensa e transição de sala. Variar o número de trabalhadores ao restaurar e comparar por sistema.
+**Work**  Save at the instant of a trigger with a key pressed, a route query, a suspended task and a room transition. Vary the number of workers when restoring and compare by system.
 
-**Aceite**  A trilha de eventos, a ordem de conclusão observável e os hashes por tick coincidem com a execução contínua. Trabalho cancelado não emite efeito tardio nem duplica um gatilho.
+**Acceptance**  The event trail, the observable completion order and the per-tick hashes match the continuous run. A cancelled job does not emit a late effect or duplicate a trigger.
 
-**Depende de**  [W01](CATALOGO.md#w01)  
-**Libera diretamente**  [B44](CATALOGO.md#b44)  
-**Referências na matriz**  M3.4, M3.11, M6.3  
-[Abrir no painel](index.html#B43) · [Índice](#area0)
+**Depends on**  [W01](CATALOGO.md#w01)  
+**Directly unblocks**  [B44](CATALOGO.md#b44)  
+**Matrix references**  M3.4, M3.11, M6.3  
+[Open in the dashboard](index.html#B43) · [Index](#area0)
 
 <a id="w01"></a>
-### W01 · Reproduzir a primeira divergência de Waterworks
+### W01 · Reproduce the first Waterworks divergence
 
-P1 · Validar · Porte M · waterworks
+P1 · Validate · Size M · waterworks
 
-**Ponto de partida**  Waterworks já registra partidas e compara a simulação. O roteiro M3 pede que outra pessoa consiga localizar a primeira diferença.  
+**Starting point**  Waterworks already records game sessions and compares the simulation. The M3 roadmap asks that another person be able to locate the first difference.  
 [`waterworks/game/session/replay.go`](../waterworks/game/session/replay.go)
 
-**Trabalho**  Preparar uma partida de referência e uma variante com uma alteração conhecida. Entregar comandos, versão do conteúdo e entradas a alguém que não preparou o caso.
+**Work**  Prepare a reference session and a variant with one known change. Hand over commands, content version and inputs to someone who did not prepare the case.
 
-**Aceite**  Em outra cópia limpa, a partida original passa e a variante aponta o mesmo primeiro tick divergente. Registrar o campo, o esperado e o obtido.
+**Acceptance**  In another clean copy, the original session passes and the variant points to the same first divergent tick. Record the field, the expected value and the actual value.
 
-**Depende de**  —  
-**Libera diretamente**  [B38](CATALOGO.md#b38) · [B43](CATALOGO.md#b43)  
-**Referências na matriz**  M3-01, U16, M3.2, M3.14, M3.15  
-[Abrir no painel](index.html#W01) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [B38](CATALOGO.md#b38) · [B43](CATALOGO.md#b43)  
+**Matrix references**  M3-01, U16, M3.2, M3.14, M3.15  
+[Open in the dashboard](index.html#W01) · [Index](#area0)
 
 <a id="w02"></a>
-### W02 · Isolar a semente que muda o contato físico
+### W02 · Isolate the seed that changes physical contact
 
-P1 · Validar · Porte M · physics + waterworks
+P1 · Validate · Size M · physics + waterworks
 
-**Ponto de partida**  Os testes de queda exercitam a sessão e o código de contato. Uma execução isolada pode esconder estado herdado da varredura.  
+**Starting point**  The drop tests exercise the session and the contact code. An isolated run can hide state inherited from the sweep.  
 [`waterworks/game/session/drop_test.go`](../waterworks/game/session/drop_test.go)
 
-**Trabalho**  Repetir a semente isolada, na varredura original, após as vizinhas e na ordem inversa. Em cada caso comparar primeiro contato, tick de falha e uso da recuperação alternativa.
+**Work**  Repeat the seed in isolation, in the original sweep, after its neighbours and in reverse order. In each case compare first contact, failure tick and use of the fallback recovery.
 
-**Aceite**  As quatro execuções concordam nesses três dados e no hash final ou produzem a menor sequência que reproduz a diferença.
+**Acceptance**  The four runs agree on these three values and on the final hash, or they produce the shortest sequence that reproduces the difference.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  M3-03, M3.15  
-[Abrir no painel](index.html#W02) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  M3-03, M3.15  
+[Open in the dashboard](index.html#W02) · [Index](#area0)
 
 <a id="w03"></a>
-### W03 · Reproduzir a bateria noturna de simulação
+### W03 · Reproduce the nightly simulation suite
 
-P1 · Validar · Porte M · trogon + playtest
+P1 · Validate · Size M · trogon + playtest
 
-**Ponto de partida**  Há cenários de sessão executáveis por teste. A prova de repetição da bateria em uma segunda cópia é uma entrega própria de M3.  
+**Starting point**  There are session scenarios that can be run as tests. Evidence that the suite repeats in a second copy is a separate M3 deliverable.  
 [`waterworks/game/session/scenario_runner_test.go`](../waterworks/game/session/scenario_runner_test.go)
 
-**Trabalho**  Registrar versões dos módulos, entradas, sementes, ordem, limites e comando da bateria. Repetir com diretório temporário vazio e sem reaproveitar resultados de teste.
+**Work**  Record module versions, inputs, seeds, order, limits and the suite command. Repeat with an empty temporary directory and without reusing test results.
 
-**Aceite**  Cada falha reaparece no mesmo cenário e tick. Antes de substituir uma imagem de referência, anexar ambos os hashes, o motivo e o nome de quem revisou a mudança.
+**Acceptance**  Each failure reappears in the same scenario and tick. Before replacing a reference image, attach both hashes, the reason and the name of the person who reviewed the change.
 
-**Depende de**  —  
-**Libera diretamente**  [W08](CATALOGO.md#w08)  
-**Referências na matriz**  M3-07, M3.22  
-[Abrir no painel](index.html#W03) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [W08](CATALOGO.md#w08)  
+**Matrix references**  M3-07, M3.22  
+[Open in the dashboard](index.html#W03) · [Index](#area0)
 
 <a id="w27"></a>
-### W27 · Revalidar a patrulha após fechar uma porta
+### W27 · Revalidate the patrol after closing a door
 
-P1 · Validar · Porte M · navigation
+P1 · Validate · Size M · navigation
 
-**Ponto de partida**  TestPatrolDoor já rejeita uma grade que continua aberta. Também existe cobertura de fechamento durante o cálculo de uma rota.  
+**Starting point**  TestPatrolDoor already rejects a grid that remains open. There is also coverage of closing during the calculation of a route.  
 [`waterworks/game/session/patrol_door_test.go`](../waterworks/game/session/patrol_door_test.go)
 
-**Trabalho**  Combinar o fechamento com restauração de checkpoint, troca de sala e conclusão tardia do cálculo. Registrar a região, o tick de invalidação e a nova rota com a revisão da grade.
+**Work**  Combine the closing with a checkpoint restore, a room change and late completion of the calculation. Record the region, the invalidation tick and the new route with the grid revision.
 
-**Aceite**  Em cada combinação, a patrulha para ou muda de caminho antes da porta. O controle que ignora a atualização é detectado e reabrir permite recalcular a passagem.
+**Acceptance**  In each combination, the patrol stops or changes path before the door. The control that ignores the update is detected, and reopening allows the passage to be recalculated.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  M3-06, M3.7  
-[Abrir no painel](index.html#W27) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  M3-06, M3.7  
+[Open in the dashboard](index.html#W27) · [Index](#area0)
 
 <a id="w34"></a>
-### W34 · Confirmar recuperação após troca de dispositivo de áudio
+### W34 · Confirm recovery after an audio device change
 
-P1 · Validar · Porte M · waterworks + mixer
+P1 · Validate · Size M · waterworks + mixer
 
-**Ponto de partida**  O Mixer selecionado pelo SDK consegue ajustar a taxa e preservar vozes. A continuidade de efeitos e a saída audível dependem também do dispositivo real.  
+**Starting point**  The Mixer selected by the SDK can adjust the rate and preserve voices. The continuity of effects and the audible output also depend on the real device.  
 [`mixer/output.go`](../mixer/output.go)
 
-**Trabalho**  Desconectar fisicamente a saída durante fala, música e reverberação. Testar taxas iguais e diferentes, registrando dispositivo, backend, taxa efetiva, duração do silêncio e interrupções por falta de amostras em dez minutos.
+**Work**  Physically disconnect the output during speech, music and reverb. Test equal and different rates, recording device, backend, effective rate, duration of silence and interruptions caused by sample underruns over ten minutes.
 
-**Aceite**  A reprodução volta sem reiniciar o jogo nem duplicar falas. Publicar a contagem de interrupções, o tempo até a volta do som e o destino das caudas dos efeitos. Separar resultados físicos dos virtuais.
+**Acceptance**  Playback returns without restarting the game or duplicating speech. Publish the interruption count, the time until sound returns and what happens to the effect tails. Separate physical results from virtual ones.
 
-**Depende de**  —  
-**Libera diretamente**  [W35](CATALOGO.md#w35)  
-**Referências na matriz**  M3-04, M3.8  
-[Abrir no painel](index.html#W34) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [W35](CATALOGO.md#w35)  
+**Matrix references**  M3-04, M3.8  
+[Open in the dashboard](index.html#W34) · [Index](#area0)
 
 
 <a id="area1"></a>
 ## M4
 
 <a id="b01"></a>
-### B01 · Conciliar edições concorrentes da mesma cena
+### B01 · Reconcile concurrent edits to the same scene
 
-P1 · Validar · Porte M · core + editor
+P1 · Validate · Size M · core + editor
 
-**Ponto de partida**  Há código de mesclagem de documentos, hierarquia e referências. O fluxo deve sobreviver a dois autores reais.  
+**Starting point**  Code exists to merge documents, hierarchy and references. The workflow must hold up with two real authors.  
 [`m11-m12/editor/document/merge.go`](../m11-m12/editor/document/merge.go)
 
-**Trabalho**  Partir de uma base comum e variar ordem, edição de campo, mudança de pai e exclusão. Separar operações independentes de conflitos e reaplicar apenas após escolha explícita.
+**Work**  Start from a common base and vary order, field edits, parent changes and deletion. Separate independent operations from conflicts and reapply only after an explicit choice.
 
-**Aceite**  As edições independentes produzem o mesmo documento em ambas as ordens. O conflito preserva base e dois candidatos, o arquivo salvo continua legível e cancelar não o modifica.
+**Acceptance**  Independent edits produce the same document in both orders. The conflict preserves the base and two candidates, the saved file remains readable and cancelling does not modify it.
 
-**Depende de**  —  
-**Libera diretamente**  [B02](CATALOGO.md#b02) · [B34](CATALOGO.md#b34) · [W39](CATALOGO.md#w39)  
-**Referências na matriz**  M4-01, LAB-04, M4a.3, M4a.12, M5.2, M5.6  
-[Abrir no painel](index.html#B01) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [B02](CATALOGO.md#b02) · [B34](CATALOGO.md#b34) · [W39](CATALOGO.md#w39)  
+**Matrix references**  M4-01, LAB-04, M4a.3, M4a.12, M5.2, M5.6  
+[Open in the dashboard](index.html#B01) · [Index](#area0)
 
 <a id="b02"></a>
-### B02 · Recuperar a sessão com várias salas e histórico
+### B02 · Recover the session with several rooms and history
 
-P1 · Validar · Porte M · editor
+P1 · Validate · Size M · editor
 
-**Ponto de partida**  Documento e área de trabalho têm rotinas de recuperação. Uma gravação interrompida pode envolver mais de uma sala.  
+**Starting point**  The document and the workspace have recovery routines. An interrupted write may involve more than one room.  
 [`m11-m12/editor/document/recovery.go`](../m11-m12/editor/document/recovery.go)
 
-**Trabalho**  Manter duas salas editadas sem salvar. Interromper uma cópia descartável antes e depois da escrita do diário. Mudar um dos arquivos externamente antes de reabrir.
+**Work**  Keep two edited rooms unsaved. Interrupt a disposable copy before and after the journal is written. Change one of the files externally before reopening.
 
-**Aceite**  O Studio recupera seleção, hierarquia e histórico da sala ativa. Desfazer em uma sala preserva a outra. Uma alteração concorrente exige escolha e mantém cópia recuperável.
+**Acceptance**  Studio recovers the selection, hierarchy and history of the active room. Undoing in one room preserves the other. A concurrent change requires a choice and keeps a recoverable copy.
 
-**Depende de**  [B01](CATALOGO.md#b01)  
-**Libera diretamente**  [B04](CATALOGO.md#b04)  
-**Referências na matriz**  M4-02, M4a.2, M4a.3, M4a.11, M4b.7  
-[Abrir no painel](index.html#B02) · [Índice](#area0)
+**Depends on**  [B01](CATALOGO.md#b01)  
+**Directly unblocks**  [B04](CATALOGO.md#b04)  
+**Matrix references**  M4-02, M4a.2, M4a.3, M4a.11, M4b.7  
+[Open in the dashboard](index.html#B02) · [Index](#area0)
 
 <a id="b03"></a>
-### B03 · Cancelar e refazer uma importação de material
+### B03 · Cancel and redo a material import
 
-P1 · Validar · Porte M · assets + editor
+P1 · Validate · Size M · assets + editor
 
-**Ponto de partida**  O navegador prevê recuperação. Importação interrompida também pode deixar prévias e referências desatualizadas.  
+**Starting point**  The browser provides for recovery. An interrupted import can also leave previews and references out of date.  
 [`m11-m12/editor/browser/recover.go`](../m11-m12/editor/browser/recover.go)
 
-**Trabalho**  Interromper a leitura, a conversão e a publicação em ensaios separados. Inspecionar dependentes, miniatura, arquivos temporários e identidade após reiniciar e repetir.
+**Work**  Interrupt reading, conversion and publication in separate trials. Inspect dependents, thumbnail, temporary files and identity after restarting and repeating.
 
-**Aceite**  Em cada ponto o material anterior funciona. A repetição resulta em um GUID estável, uma prévia correta e uma única árvore de dependências igual à de uma importação limpa.
+**Acceptance**  At each point the previous material works. Repeating the import results in a stable GUID, a correct preview and a single dependency tree equal to that of a clean import.
 
-**Depende de**  —  
-**Libera diretamente**  [B04](CATALOGO.md#b04) · [E08](CATALOGO.md#e08)  
-**Referências na matriz**  M4-03, M4b.6, M4b.10  
-[Abrir no painel](index.html#B03) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [B04](CATALOGO.md#b04) · [E08](CATALOGO.md#e08)  
+**Matrix references**  M4-03, M4b.6, M4b.10  
+[Open in the dashboard](index.html#B03) · [Index](#area0)
 
 <a id="b04"></a>
-### B04 · Isolar a prévia do estado editável
+### B04 · Isolate the preview from the editable state
 
-P1 · Validar · Porte M · editor + core
+P1 · Validate · Size M · editor + core
 
-**Ponto de partida**  Prévia e autoria usam a mesma cena como entrada. A simulação pode mudar transformações e criar entidades.  
+**Starting point**  Preview and authoring use the same scene as input. The simulation can change transforms and create entities.  
 [`m11-m12/editor/studio/preview_test.go`](../m11-m12/editor/studio/preview_test.go)
 
-**Trabalho**  Salvar o resumo do documento, alinhar um objeto à grade, iniciar a prévia, interagir e sair. Repetir por parada normal e erro do jogo, com inspeção de recursos e seleção.
+**Work**  Save the document digest, align an object to the grid, start the preview, interact and exit. Repeat with a normal stop and with a game error, inspecting resources and selection.
 
-**Aceite**  A cena editada volta ao resumo anterior ao Play. Nenhuma entidade temporária é salva. Uma única operação desfaz o alinhamento inicial.
+**Acceptance**  The edited scene returns to the digest it had before Play. No temporary entity is saved. A single operation undoes the initial alignment.
 
-**Depende de**  [B02](CATALOGO.md#b02) · [B03](CATALOGO.md#b03)  
-**Libera diretamente**  [B08](CATALOGO.md#b08) · [B10](CATALOGO.md#b10) · [B40](CATALOGO.md#b40) · [W04](CATALOGO.md#w04)  
-**Referências na matriz**  M4-04, M4b.5, M4b.12  
-[Abrir no painel](index.html#B04) · [Índice](#area0)
+**Depends on**  [B02](CATALOGO.md#b02) · [B03](CATALOGO.md#b03)  
+**Directly unblocks**  [B08](CATALOGO.md#b08) · [B10](CATALOGO.md#b10) · [B40](CATALOGO.md#b40) · [W04](CATALOGO.md#w04)  
+**Matrix references**  M4-04, M4b.5, M4b.12  
+[Open in the dashboard](index.html#B04) · [Index](#area0)
 
 <a id="b05"></a>
-### B05 · Testar composição de texto, atalhos e desfazer
+### B05 · Test text composition, shortcuts and undo
 
-P1 · Validar · Porte M · editor + plataforma
+P1 · Validate · Size M · editor + platform
 
-**Ponto de partida**  A lista de dependências separa composição no campo, protocolo da janela e rótulos de teclado.  
+**Starting point**  The dependency list separates in-field composition, window protocol and keyboard labels.  
 [`m13-m16/trogon/docs/blueprint/13-roadmap.md`](../m13-m16/trogon/docs/blueprint/13-roadmap.md)
 
-**Trabalho**  Executar acentos, tecla morta, seleção de candidato japonês, Esc e desfazer em campos de nome e valor. Variar layout durante a sessão em X11, Wayland e plataformas suportadas.
+**Work**  Exercise accents, a dead key, Japanese candidate selection, Esc and undo in name and value fields. Vary the layout during the session on X11, Wayland and supported platforms.
 
-**Aceite**  Registrar layout, método de entrada e backend. Composição não dispara comando de cena. Confirmar gera uma edição, cancelar restaura o texto e sair do campo devolve o atalho à cena.
+**Acceptance**  Record layout, input method and backend. Composition does not trigger a scene command. Confirming generates one edit, cancelling restores the text and leaving the field returns the shortcut to the scene.
 
-**Depende de**  —  
-**Libera diretamente**  [B29](CATALOGO.md#b29)  
-**Referências na matriz**  M4-06, U19, U19-editor, U14b, U7a, U7b, U19-labels, U7c, M4a.7  
-[Abrir no painel](index.html#B05) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [B29](CATALOGO.md#b29)  
+**Matrix references**  M4-06, U19, U19-editor, U14b, U7a, U7b, U19-labels, U7c, M4a.7  
+[Open in the dashboard](index.html#B05) · [Index](#area0)
 
 <a id="w04"></a>
-### W04 · Percorrer as salas 4 a 6 com salvamento e retorno
+### W04 · Play through rooms 4 to 6 with save and return
 
-P1 · Validar · Porte G · waterworks
+P1 · Validate · Size L · waterworks
 
-**Ponto de partida**  Há cobertura da integração de salas e testes específicos para transições. A campanha depende da continuidade entre as salas produzidas.  
+**Starting point**  There is coverage of room integration and there are specific tests for transitions. The campaign depends on continuity between the rooms produced.  
 [`waterworks/game/rooms/editor_integration_test.go`](../waterworks/game/rooms/editor_integration_test.go)
 
-**Trabalho**  Gerar as salas pelo editor, jogar pelo teclado desde a terceira sala e reiniciar em cada checkpoint. Voltar após descarregar a sala e comparar com a execução contínua.
+**Work**  Generate the rooms with the editor, play by keyboard from the third room onwards and restart at each checkpoint. Return after unloading the room and compare with the continuous run.
 
-**Aceite**  Cada saída chega ao destino correto. Itens, portas, objetivos e posição permanecem coerentes em todas as restaurações e o replay coincide com a execução sem janela até a última saída.
+**Acceptance**  Each exit leads to the correct destination. Items, doors, objectives and position remain consistent across all restores, and the replay matches the windowless run up to the last exit.
 
-**Depende de**  [B04](CATALOGO.md#b04)  
-**Libera diretamente**  —  
-**Referências na matriz**  M4-05, M4a.9, M4b.8  
-[Abrir no painel](index.html#W04) · [Índice](#area0)
+**Depends on**  [B04](CATALOGO.md#b04)  
+**Directly unblocks**  —  
+**Matrix references**  M4-05, M4a.9, M4b.8  
+[Open in the dashboard](index.html#W04) · [Index](#area0)
 
 
 <a id="area2"></a>
 ## M5
 
 <a id="b40"></a>
-### B40 · Construir e testar as salas 7 e 8 por comandos de agentes
+### B40 · Build and test rooms 7 and 8 through agent commands
 
-P1 · Validar · Porte G · agentes + waterworks
+P1 · Validate · Size L · agents + waterworks
 
-**Ponto de partida**  O pacote histórico M5.7 pede autoria em cena compartilhada. O fluxo reproduzível do laboratório permite controlar as entradas.  
+**Starting point**  The historical package M5.7 calls for authoring in a shared scene. The laboratory's reproducible workflow makes it possible to control the inputs.  
 [`m13-m16/trogon/docs/agent-guards.md`](../m13-m16/trogon/docs/agent-guards.md)
 
-**Trabalho**  Reproduzir localmente duas propostas gravadas para as salas, revisar o diff e aceitar por autor. Testar fronteiras de visibilidade, objetivo, retorno e desfazer. Não depender de chamadas pagas.
+**Work**  Replay locally two recorded proposals for the rooms, review the diff and accept by author. Test visibility boundaries, objective, return and undo. Do not depend on paid calls.
 
-**Aceite**  Somente comandos de autoria aprovados chegam ao documento. A rota entra na sala 8 sem lacuna de visibilidade. Uma proposta obsoleta não substitui a outra e a auditoria distingue os autores.
+**Acceptance**  Only approved authoring commands reach the document. The route enters room 8 without a visibility gap. An obsolete proposal does not replace the other and the audit distinguishes the authors.
 
-**Depende de**  [W39](CATALOGO.md#w39) · [B04](CATALOGO.md#b04)  
-**Libera diretamente**  —  
-**Referências na matriz**  M5.7  
-[Abrir no painel](index.html#B40) · [Índice](#area0)
+**Depends on**  [W39](CATALOGO.md#w39) · [B04](CATALOGO.md#b04)  
+**Directly unblocks**  —  
+**Matrix references**  M5.7  
+[Open in the dashboard](index.html#B40) · [Index](#area0)
 
 <a id="b41"></a>
-### B41 · Testar concorrência, reconexão e limites da API do editor
+### B41 · Test concurrency, reconnection and limits of the editor API
 
-P1 · Validar · Porte G · agentes + SDK
+P1 · Validate · Size L · agents + SDK
 
-**Ponto de partida**  O servidor e os processos auxiliares podem servir vários experimentos. Uma sessão interrompida não deve bloquear as demais.  
+**Starting point**  The server and the helper processes can serve several experiments. An interrupted session must not block the others.  
 [`m13-m16/trogon/headless`](../m13-m16/trogon/headless)
 
-**Trabalho**  Combinar um cliente leve e outro no limite, desconectar durante uma aplicação, reconectar com token antigo e cancelar um trabalho lento. Registrar fila, duração, bytes e instâncias restantes.
+**Work**  Combine one light client and another at the limit, disconnect during an apply, reconnect with an old token and cancel a slow job. Record queue, duration, bytes and remaining instances.
 
-**Aceite**  O cliente leve continua atendido dentro do limite publicado. A repetição não aplica duas vezes uma mudança. O token vencido é rejeitado e os recursos do cliente encerrado são recolhidos.
+**Acceptance**  The light client continues to be served within the published limit. Repetition does not apply a change twice. The expired token is rejected and the terminated client's resources are reclaimed.
 
-**Depende de**  [W05](CATALOGO.md#w05)  
-**Libera diretamente**  [B42](CATALOGO.md#b42)  
-**Referências na matriz**  M4b.5, M5.1, M5.5, M5.8, M5.9  
-[Abrir no painel](index.html#B41) · [Índice](#area0)
+**Depends on**  [W05](CATALOGO.md#w05)  
+**Directly unblocks**  [B42](CATALOGO.md#b42)  
+**Matrix references**  M4b.5, M5.1, M5.5, M5.8, M5.9  
+[Open in the dashboard](index.html#B41) · [Index](#area0)
 
 <a id="b42"></a>
-### B42 · Conferir ajuda, esquema e proteções da API
+### B42 · Check API help, schema and protections
 
-P1 · Validar · Porte M · SDK + agentes
+P1 · Validate · Size M · SDK + agents
 
-**Ponto de partida**  A lista de importações e as verificações de mudanças protegidas ajudam a detectar erros de agentes cooperativos.  
+**Starting point**  The import list and the protected-change checks help detect errors by cooperative agents.  
 [`m13-m16/trogon/docs/agent-guards.md`](../m13-m16/trogon/docs/agent-guards.md)
 
-**Trabalho**  Comparar o esquema de comandos, a referência e a resposta a argumentos válidos, inválidos e em reinício. Em cópia de teste, exercitar os casos negativos de arquivos protegidos e atualização indevida de expectativas.
+**Work**  Compare the command schema, the reference and the response to valid arguments, invalid arguments and arguments during a restart. In a test copy, exercise the negative cases of protected files and improper updating of expectations.
 
-**Aceite**  Cada método anunciado tem exemplo reproduzível e erro identificável. A checagem detecta alterações protegidas. Registrar a política efetiva da fila de integração separadamente dos testes locais.
+**Acceptance**  Each advertised method has a reproducible example and an identifiable error. The check detects protected changes. Record the effective merge queue policy separately from the local tests.
 
-**Depende de**  [B41](CATALOGO.md#b41)  
-**Libera diretamente**  —  
-**Referências na matriz**  M3.14, M3.21, M4a.1, M4a.13, M5.5, M5.10  
-[Abrir no painel](index.html#B42) · [Índice](#area0)
+**Depends on**  [B41](CATALOGO.md#b41)  
+**Directly unblocks**  —  
+**Matrix references**  M3.14, M3.21, M4a.1, M4a.13, M5.5, M5.10  
+[Open in the dashboard](index.html#B42) · [Index](#area0)
 
 <a id="w05"></a>
-### W05 · Demonstrar o laboratório em um segundo projeto
+### W05 · Demonstrate the lab in a second project
 
-P1 · Validar · Porte M · playtest
+P1 · Validate · Size M · playtest
 
-**Ponto de partida**  Lamps já usa a mesma Suite que Waterworks e documenta um caso aprovado e uma falha deliberada. O ponto a verificar é a integração das duas formas de executar o projeto.  
+**Starting point**  Lamps already uses the same Suite as Waterworks and documents one passing case and one deliberate failure. The point to verify is the integration of the two ways of running the project.  
 [`playtest/example/lamps`](../playtest/example/lamps)
 
-**Trabalho**  Executar porch e storm pela linha de comando e pelo laboratório do editor, com a mesma cena. Cancelar nova execução durante uma edição sem salvar e comparar o estado antes e depois.
+**Work**  Run porch and storm from the command line and from the editor lab, with the same scene. Cancel a new run during an unsaved edit and compare the state before and after.
 
-**Aceite**  Porch passa no passo 2 e tick 6. Storm falha no passo 5 e tick 45 pela luz da adega, com ação, semente e hash iguais nas duas interfaces. Cancelar deixa a cena intacta.
+**Acceptance**  Porch passes at step 2 and tick 6. Storm fails at step 5 and tick 45 because of the cellar light, with the same action, seed and hash in both interfaces. Cancelling leaves the scene intact.
 
-**Depende de**  —  
-**Libera diretamente**  [B13](CATALOGO.md#b13) · [B14](CATALOGO.md#b14) · [B41](CATALOGO.md#b41) · [E05](CATALOGO.md#e05) · [W06](CATALOGO.md#w06) · [W07](CATALOGO.md#w07)  
-**Referências na matriz**  LAB-01, M3.17  
-[Abrir no painel](index.html#W05) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [B13](CATALOGO.md#b13) · [B14](CATALOGO.md#b14) · [B41](CATALOGO.md#b41) · [E05](CATALOGO.md#e05) · [W06](CATALOGO.md#w06) · [W07](CATALOGO.md#w07)  
+**Matrix references**  LAB-01, M3.17  
+[Open in the dashboard](index.html#W05) · [Index](#area0)
 
 <a id="w06"></a>
-### W06 · Encontrar a primeira causa observável da falha
+### W06 · Find the first observable cause of the failure
 
-P1 · Parcial · Porte G · playtest
+P1 · Partial · Size L · playtest
 
-**Ponto de partida**  O laboratório distingue a falta do fusível no tick 529 da falha das bombas no 729. Observar só a expectativa final esconde a sequência intermediária.  
+**Starting point**  The lab distinguishes the missing fuse at tick 529 from the pump failure at 729. Observing only the final expectation hides the intermediate sequence.  
 [`m13-m16/trogon/docs/playtest-lab.md`](../m13-m16/trogon/docs/playtest-lab.md)
 
-**Trabalho**  Guardar uma janela limitada de entradas e campos observáveis. Retomar do checkpoint anterior à divergência e comparar a reprodução com a execução boa, identificando lacunas na gravação.
+**Work**  Keep a limited window of inputs and observable fields. Resume from the checkpoint before the divergence and compare the replay with the good run, identifying gaps in the recording.
 
-**Aceite**  O exemplo destaca o fusível 200 ticks antes da falha final. Restaurar apenas o fusível elimina a falha no caso de controle e uma gravação incompleta sinaliza incerteza.
+**Acceptance**  The example highlights the fuse 200 ticks before the final failure. Restoring only the fuse eliminates the failure in the control case, and an incomplete recording signals uncertainty.
 
-**Depende de**  [W05](CATALOGO.md#w05)  
-**Libera diretamente**  [W08](CATALOGO.md#w08)  
-**Referências na matriz**  LAB-02, M4a.10, M5.4  
-[Abrir no painel](index.html#W06) · [Índice](#area0)
+**Depends on**  [W05](CATALOGO.md#w05)  
+**Directly unblocks**  [W08](CATALOGO.md#w08)  
+**Matrix references**  LAB-02, M4a.10, M5.4  
+[Open in the dashboard](index.html#W06) · [Index](#area0)
 
 <a id="w07"></a>
-### W07 · Verificar sugestões de cenários de Codex e Claude Code
+### W07 · Verify scenario suggestions from Codex and Claude Code
 
-P1 · Integrar · Porte M · agents
+P1 · Integrate · Size M · agents
 
-**Ponto de partida**  O módulo valida o catálogo, exige expectativas e vincula a aprovação ao resumo do cenário. As duas integrações já têm respostas simuladas para testes locais.  
+**Starting point**  The module validates the catalog, requires expectations and ties approval to the scenario digest. Both integrations already have simulated responses for local tests.  
 [`agents/proposal/README.md`](../agents/proposal/README.md)
 
-**Trabalho**  Conferir a prévia de ambas as integrações com respostas gravadas. Após aprovação, executar o cenário contra o caso bom e a variante com defeito sem gravar a sugestão automaticamente.
+**Work**  Check the preview of both integrations with recorded responses. After approval, run the scenario against the good case and the defective variant without automatically saving the suggestion.
 
-**Aceite**  O cenário distingue os dois casos. Ações desconhecidas, execuções sem limite, expectativas vazias e resumo alterado são rejeitados. A automação não faz chamadas pagas.
+**Acceptance**  The scenario distinguishes the two cases. Unknown actions, unbounded runs, empty expectations and a changed digest are rejected. The automation makes no paid calls.
 
-**Depende de**  [W05](CATALOGO.md#w05)  
-**Libera diretamente**  [B11](CATALOGO.md#b11) · [W39](CATALOGO.md#w39)  
-**Referências na matriz**  LAB-03  
-[Abrir no painel](index.html#W07) · [Índice](#area0)
+**Depends on**  [W05](CATALOGO.md#w05)  
+**Directly unblocks**  [B11](CATALOGO.md#b11) · [W39](CATALOGO.md#w39)  
+**Matrix references**  LAB-03  
+[Open in the dashboard](index.html#W07) · [Index](#area0)
 
 <a id="w08"></a>
-### W08 · Exportar experimentos reproduzíveis para automação
+### W08 · Export reproducible experiments for automation
 
-P1 · Parcial · Porte M · playtest
+P1 · Partial · Size M · playtest
 
-**Ponto de partida**  Os experimentos já comparam estados ao inverter amostras. O roteiro do laboratório também pede a reprodução independente de um relatório.  
+**Starting point**  The experiments already compare states when samples are reversed. The lab roadmap also asks for a report to be reproduced independently.  
 [`playtest/experiment`](../playtest/experiment)
 
-**Trabalho**  Salvar a divergência, parâmetros, semente, ordem, versão da suíte, resumo dos dados e comando autônomo. Excluir caminhos locais, prompts, respostas do modelo e credenciais.
+**Work**  Save the divergence, parameters, seed, order, suite version, data digest and standalone command. Exclude local paths, prompts, model responses and credentials.
 
-**Aceite**  Em outra cópia do projeto, repetir a falha e a varredura da escada de 20 a 55 com três abordagens nas duas ordens. Conferir cada hash, detectar alteração dos dados e assegurar que os segredos de teste ficaram de fora.
+**Acceptance**  In another copy of the project, repeat the failure and the ladder sweep from 20 to 55 with three approaches in both orders. Check each hash, detect data changes and ensure that the test secrets were left out.
 
-**Depende de**  [W03](CATALOGO.md#w03) · [W06](CATALOGO.md#w06)  
-**Libera diretamente**  —  
-**Referências na matriz**  M3-07, LAB-05, M3.17, M5.4  
-[Abrir no painel](index.html#W08) · [Índice](#area0)
+**Depends on**  [W03](CATALOGO.md#w03) · [W06](CATALOGO.md#w06)  
+**Directly unblocks**  —  
+**Matrix references**  M3-07, LAB-05, M3.17, M5.4  
+[Open in the dashboard](index.html#W08) · [Index](#area0)
 
 <a id="w39"></a>
-### W39 · Revisar propostas simultâneas sobre uma cena alterada
+### W39 · Review simultaneous proposals on a changed scene
 
-P1 · Integrar · Porte G · agents + core
+P1 · Integrate · Size L · agents + core
 
-**Ponto de partida**  O fluxo de propostas pede confirmação da seleção e da revisão da cena antes da aplicação. Dois autores podem propor mudanças com base na mesma revisão.  
+**Starting point**  The proposal flow asks for confirmation of the selection and of the scene revision before applying. Two authors can propose changes based on the same revision.  
 [`agents/proposal/README.md`](../agents/proposal/README.md)
 
-**Trabalho**  Preparar duas propostas concorrentes e aplicar a primeira pelo histórico de comandos. Recalcular a comparação da segunda, associar cada operação ao autor e testar cancelamento e reversão individual.
+**Work**  Prepare two competing proposals and apply the first through the command history. Recalculate the comparison of the second, associate each operation with its author and test cancellation and individual reversal.
 
-**Aceite**  A segunda proposta vencida nunca sobrescreve a primeira. Cancelar preserva a cena e desfazer uma alteração independente de um autor mantém a do outro, com ambas as decisões registradas.
+**Acceptance**  The second, outdated proposal never overwrites the first. Cancelling preserves the scene, and undoing an independent change by one author keeps the other author's change, with both decisions recorded.
 
-**Depende de**  [B01](CATALOGO.md#b01) · [W07](CATALOGO.md#w07)  
-**Libera diretamente**  [B40](CATALOGO.md#b40)  
-**Referências na matriz**  LAB-04, M5.2, M5.3  
-[Abrir no painel](index.html#W39) · [Índice](#area0)
+**Depends on**  [B01](CATALOGO.md#b01) · [W07](CATALOGO.md#w07)  
+**Directly unblocks**  [B40](CATALOGO.md#b40)  
+**Matrix references**  LAB-04, M5.2, M5.3  
+[Open in the dashboard](index.html#W39) · [Index](#area0)
 
 
 <a id="area3"></a>
 ## M6
 
 <a id="b39"></a>
-### B39 · Executar a instalação e a segunda sessão de um jogador externo
+### B39 · Run the installation and second session of an external player
 
-P1 · Validar · Porte M · produto + QA
+P1 · Validate · Size M · product + QA
 
-**Ponto de partida**  A distribuição e a execução pelo desenvolvedor têm condições diferentes. O segundo teste histórico cobre o pacote destinado ao jogador.  
+**Starting point**  Distribution and execution by the developer have different conditions. The second historical test covers the package intended for the player.  
 [`m13-m16/trogon/packaging`](../m13-m16/trogon/packaging)
 
-**Trabalho**  Entregar o pacote em máquina limpa, observar instalação, início, configurações, salvamento e retorno após reiniciar. Anotar qualquer dependência implícita de ferramenta ou explicação.
+**Work**  Deliver the package on a clean machine, observe installation, startup, settings, save and return after restarting. Note any implicit dependency on a tool or explanation.
 
-**Aceite**  O participante abre o jogo sem o SDK, encontra o objetivo, retoma a partida e localiza o relatório de erro. Registrar obstáculos por severidade e repetir a etapa afetada.
+**Acceptance**  The participant opens the game without the SDK, finds the objective, resumes the match and locates the error report. Record obstacles by severity and repeat the affected stage.
 
-**Depende de**  [B38](CATALOGO.md#b38) · [E11](CATALOGO.md#e11)  
-**Libera diretamente**  —  
-**Referências na matriz**  M6.10  
-[Abrir no painel](index.html#B39) · [Índice](#area0)
+**Depends on**  [B38](CATALOGO.md#b38) · [E11](CATALOGO.md#e11)  
+**Directly unblocks**  —  
+**Matrix references**  M6.10  
+[Open in the dashboard](index.html#B39) · [Index](#area0)
 
 <a id="b47"></a>
-### B47 · Testar primeira execução e recuperação de configurações
+### B47 · Test first run and settings recovery
 
-P1 · Integrar · Porte M · gameplay + plataforma
+P1 · Integrate · Size M · gameplay + platform
 
-**Ponto de partida**  Menus, preferências, opções visuais e acessibilidade precisam sobreviver ao reinício e à mudança de monitor.  
+**Starting point**  Menus, preferences, visual options and accessibility need to survive a restart and a monitor change.  
 [`waterworks`](../waterworks)
 
-**Trabalho**  Em perfil vazio, configurar som, legendas, assistência visual, controle e vídeo. Simular arquivo inválido e modo de vídeo que não é confirmado pelo jogador. Abrir de novo com outra tela.
+**Work**  In an empty profile, configure sound, subtitles, visual assistance, controller and video. Simulate an invalid file and a video mode that is not confirmed by the player. Open again with another screen.
 
-**Aceite**  A expiração restaura o último modo legível. Valores incorretos são explicados e recuperados, sem apagar partidas. Navegar e confirmar continua possível por teclado e controle.
+**Acceptance**  Expiry restores the last readable mode. Incorrect values are explained and recovered, without deleting saved games. Navigating and confirming remains possible by keyboard and controller.
 
-**Depende de**  [B17](CATALOGO.md#b17) · [R65](CATALOGO.md#r65)  
-**Libera diretamente**  —  
-**Referências na matriz**  M3.18, M6.6, M6.9  
-[Abrir no painel](index.html#B47) · [Índice](#area0)
+**Depends on**  [B17](CATALOGO.md#b17) · [R65](CATALOGO.md#r65)  
+**Directly unblocks**  —  
+**Matrix references**  M3.18, M6.6, M6.9  
+[Open in the dashboard](index.html#B47) · [Index](#area0)
 
 <a id="e11"></a>
-### E11 · Gerar e abrir pacotes de jogo reproduzíveis
+### E11 · Generate and open reproducible game packages
 
-P1 · Validar · Porte M · assets + trogon
+P1 · Validate · Size M · assets + trogon
 
-**Ponto de partida**  TestBakePak cobre o caminho de geração de pacotes. A distribuição deve funcionar sem os diretórios originais e sem o cache da máquina de autoria.  
+**Starting point**  TestBakePak covers the package generation path. The distribution must work without the original directories and without the authoring machine's cache.  
 [`m13-m16/trogon/cmd/assetbake/pak_test.go`](../m13-m16/trogon/cmd/assetbake/pak_test.go)
 
-**Trabalho**  Gerar o pacote em duas raízes com ordem de criação distinta e comparar conteúdo, identificadores, metadados e bytes. Executar o jogo usando apenas o pacote e testar rejeição de um arquivo truncado.
+**Work**  Generate the package in two roots with different creation orders and compare content, identifiers, metadata and bytes. Run the game using only the package and test rejection of a truncated file.
 
-**Aceite**  Na mesma versão e alvo os hashes coincidem. A cena abre com todos os recursos no diretório isolado. O pacote truncado falha com causa identificável antes de substituir a última instalação válida.
+**Acceptance**  For the same version and target the hashes match. The scene opens with all its resources in the isolated directory. The truncated package fails with an identifiable cause before replacing the last valid installation.
 
-**Depende de**  [E03](CATALOGO.md#e03) · [E08](CATALOGO.md#e08) · [E10](CATALOGO.md#e10)  
-**Libera diretamente**  [B39](CATALOGO.md#b39) · [E13](CATALOGO.md#e13) · [E28](CATALOGO.md#e28) · [E33](CATALOGO.md#e33)  
-**Referências na matriz**  NEXT-04, M6.1, M6.2, M6.11  
-[Abrir no painel](index.html#E11) · [Índice](#area0)
+**Depends on**  [E03](CATALOGO.md#e03) · [E08](CATALOGO.md#e08) · [E10](CATALOGO.md#e10)  
+**Directly unblocks**  [B39](CATALOGO.md#b39) · [E13](CATALOGO.md#e13) · [E28](CATALOGO.md#e28) · [E33](CATALOGO.md#e33)  
+**Matrix references**  NEXT-04, M6.1, M6.2, M6.11  
+[Open in the dashboard](index.html#E11) · [Index](#area0)
 
 
 <a id="area4"></a>
 ## M7
 
 <a id="b48"></a>
-### B48 · Criar e distribuir um jogo mínimo a partir do modelo
+### B48 · Create and distribute a minimal game from the template
 
-P1 · Validar · Porte M · SDK + documentação
+P1 · Validate · Size M · SDK + documentation
 
-**Ponto de partida**  Há um gerador de projeto. O roteiro de instalação deve funcionar com a versão publicada em ambiente novo.  
+**Starting point**  A project generator exists. The installation script must work with the published version in a new environment.  
 [`m13-m16/trogon/cmd/newgame`](../m13-m16/trogon/cmd/newgame)
 
-**Trabalho**  Uma segunda pessoa segue o guia, cria projeto em caminho com espaços, adiciona um recurso, executa teste sem janela, abre o jogo e empacota. Registrar divergências de comandos ou dependências.
+**Work**  A second person follows the guide, creates a project in a path with spaces, adds a resource, runs a windowless test, opens the game and packages it. Record divergences in commands or dependencies.
 
-**Aceite**  O fluxo termina sem copiar um caminho do repositório de desenvolvimento. Cada comando do guia foi executado na versão documentada e a receita de atualização funciona no projeto criado.
+**Acceptance**  The workflow finishes without copying a path from the development repository. Each command in the guide was executed on the documented version and the upgrade recipe works on the created project.
 
-**Depende de**  [E12](CATALOGO.md#e12)  
-**Libera diretamente**  —  
-**Referências na matriz**  M7.6, M7.10  
-[Abrir no painel](index.html#B48) · [Índice](#area0)
+**Depends on**  [E12](CATALOGO.md#e12)  
+**Directly unblocks**  —  
+**Matrix references**  M7.6, M7.10  
+[Open in the dashboard](index.html#B48) · [Index](#area0)
 
 <a id="b49"></a>
-### B49 · Decidir a meta de desempenho em hardware portátil
+### B49 · Decide the performance target on portable hardware
 
-P1 · Validar · Porte M · render + plataforma
+P1 · Validate · Size M · render + platform
 
-**Ponto de partida**  O plano anterior menciona hardware portátil no aceite. Resultados de uma GPU de mesa não caracterizam consumo ou restrição térmica nesse alvo.  
+**Starting point**  The previous plan mentions portable hardware in its acceptance criteria. Results from a desktop GPU do not characterise power consumption or thermal constraints on that target.  
 [`migration/god3-final/docs/blueprint/13-roadmap.md`](../migration/god3-final/docs/blueprint/13-roadmap.md)
 
-**Trabalho**  Se o portátil entrar na matriz, executar a rota a frio e após aquecimento com perfil de energia registrado. Conferir controlador, escala de texto, suspensão, retomada e latência.
+**Work**  If the portable device enters the matrix, run the route cold and after warm-up with a recorded power profile. Check controller, text scale, suspend, resume and latency.
 
-**Aceite**  Anexar tempo de quadro, temperatura disponível e autonomia observada com duração da amostra. Se não houver aparelho ou meta aprovada, manter a linha explicitamente sem suporte medido.
+**Acceptance**  Attach frame time, available temperature and observed battery life with sample duration. If there is no device or approved target, keep the row explicitly without measured support.
 
-**Depende de**  [E29](CATALOGO.md#e29) · [R03](CATALOGO.md#r03)  
-**Libera diretamente**  —  
-**Referências na matriz**  M7.7  
-[Abrir no painel](index.html#B49) · [Índice](#area0)
+**Depends on**  [E29](CATALOGO.md#e29) · [R03](CATALOGO.md#r03)  
+**Directly unblocks**  —  
+**Matrix references**  M7.7  
+[Open in the dashboard](index.html#B49) · [Index](#area0)
 
 <a id="e28"></a>
-### E28 · Reexecutar o teste prolongado de Waterworks
+### E28 · Rerun the Waterworks soak test
 
-P1 · Validar · Porte G · waterworks + trogon
+P1 · Validate · Size L · waterworks + trogon
 
-**Ponto de partida**  O plano histórico M7.1 especifica várias sementes, ao menos 10 mil passos por mundo sem janela e quatro horas com janela em lavapipe e na GPU de referência. Um ensaio isolado de áudio não cobre o jogo completo.  
+**Starting point**  The historical plan M7.1 specifies several seeds, at least 10 thousand steps per world without a window and four hours with a window on lavapipe and on the reference GPU. An isolated audio trial does not cover the complete game.  
 [`migration/god3-final/docs/blueprint/13-roadmap.md`](../migration/god3-final/docs/blueprint/13-roadmap.md)
 
-**Trabalho**  Adaptar a rota à candidata e repetir abertura, troca de mundo, gravação, carregamento e encerramento. Medir goroutines, heap após coleta, memória gráfica e falhas por ciclo após aquecimento.
+**Work**  Adapt the route to the candidate and repeat opening, world change, saving, loading and shutdown. Measure goroutines, heap after collection, graphics memory and failures per cycle after warm-up.
 
-**Aceite**  Anexar séries temporais e resultados das três modalidades. Nenhuma goroutine da partida sobrevive ao encerramento. Memória estabiliza na faixa documentada para a rota ou o relatório identifica o primeiro ciclo de crescimento.
+**Acceptance**  Attach time series and results for the three modes. No goroutine from the match survives shutdown. Memory stabilises in the range documented for the route or the report identifies the first cycle of growth.
 
-**Depende de**  [E11](CATALOGO.md#e11)  
-**Libera diretamente**  [E29](CATALOGO.md#e29)  
-**Referências na matriz**  M7.1  
-[Abrir no painel](index.html#E28) · [Índice](#area0)
+**Depends on**  [E11](CATALOGO.md#e11)  
+**Directly unblocks**  [E29](CATALOGO.md#e29)  
+**Matrix references**  M7.1  
+[Open in the dashboard](index.html#E28) · [Index](#area0)
 
 <a id="e35"></a>
-### E35 · Decidir a publicação por plataforma com provas da candidata
+### E35 · Decide publication per platform with evidence from the candidate
 
-P1 · Validar · Porte M · trogon
+P1 · Validate · Size M · trogon
 
-**Ponto de partida**  Os módulos têm versões independentes e o SDK registra a combinação testada. O plano histórico admite recorte Linux enquanto as demais homologações seguem abertas. É preciso declarar o alcance efetivo de cada entrega.  
+**Starting point**  The modules have independent versions and the SDK records the tested combination. The historical plan allows a Linux-only scope while the other qualifications remain open. The actual reach of each delivery must be declared.  
 [`m13-m16/trogon/docs/versions.md`](../m13-m16/trogon/docs/versions.md)
 
-**Trabalho**  Reunir matriz, inventário, regressões, guias de uso e mudanças de API. Ensaiar em ambiente limpo um projeto gerado pelo modelo do SDK, com edição, recuperação, execução de cenário e empacotamento com e sem go.work. Exigir também as provas específicas das plataformas e funcionalidades anunciadas, como E23 para Linux e E15 para rede entre máquinas.
+**Work**  Gather the matrix, inventory, regressions, usage guides and API changes. Trial in a clean environment a project generated from the SDK template, with editing, recovery, scenario execution and packaging with and without go.work. Also require the evidence specific to the advertised platforms and features, such as E23 for Linux and E15 for networking between machines.
 
-**Aceite**  O relatório decide publicar ou reter por alvo e aponta a evidência ou o bloqueio correspondente. A amostra pública anterior compila ou cada quebra tem instrução testada de atualização. Artefatos e notas identificam a mesma revisão e excluem do suporte as combinações sem prova.
+**Acceptance**  The report decides to publish or withhold per target and points to the corresponding evidence or blocker. The previous public sample compiles or each break has a tested upgrade instruction. Artifacts and notes identify the same revision and exclude combinations without evidence from support.
 
-**Depende de**  [E05](CATALOGO.md#e05) · [E06](CATALOGO.md#e06) · [E27](CATALOGO.md#e27) · [E29](CATALOGO.md#e29) · [E30](CATALOGO.md#e30) · [E31](CATALOGO.md#e31) · [E33](CATALOGO.md#e33) · [R02](CATALOGO.md#r02) · [B25](CATALOGO.md#b25) · [B26](CATALOGO.md#b26) · [E23](CATALOGO.md#e23)  
-**Libera diretamente**  —  
-**Referências na matriz**  M7.8  
-[Abrir no painel](index.html#E35) · [Índice](#area0)
+**Depends on**  [E05](CATALOGO.md#e05) · [E06](CATALOGO.md#e06) · [E27](CATALOGO.md#e27) · [E29](CATALOGO.md#e29) · [E30](CATALOGO.md#e30) · [E31](CATALOGO.md#e31) · [E33](CATALOGO.md#e33) · [R02](CATALOGO.md#r02) · [B25](CATALOGO.md#b25) · [B26](CATALOGO.md#b26) · [E23](CATALOGO.md#e23)  
+**Directly unblocks**  —  
+**Matrix references**  M7.8  
+[Open in the dashboard](index.html#E35) · [Index](#area0)
 
 
 <a id="area5"></a>
 ## M8
 
 <a id="b07"></a>
-### B07 · Validar as costuras do terreno em movimento na RTX
+### B07 · Validate the seams of moving terrain on RTX
 
-P1 · Validar · Porte M · worlds + render
+P1 · Validate · Size M · worlds + render
 
-**Ponto de partida**  Os recortes de terreno e o passeio do SDK permitem variar o detalhe por distância.  
+**Starting point**  The terrain tiles and the SDK tour allow detail to vary by distance.  
 [`worlds/patches.go`](../worlds/patches.go)
 
-**Trabalho**  Percorrer uma borda em diagonal e alternar a distância de visão entre dois níveis. Comparar posições e normais dos vértices comuns, incluindo o caso de quatro vizinhos.
+**Work**  Traverse an edge diagonally and alternate the view distance between two levels. Compare positions and normals of the shared vertices, including the case of four neighbours.
 
-**Aceite**  A aresta coincide em ambas as direções, sem fresta visível ou quadro de chão ausente. Guardar captura lenta, chamadas de desenho, memória e tempos na RTX.
+**Acceptance**  The edge matches in both directions, with no visible gap or missing ground frame. Keep a slow capture, draw calls, memory and timings on RTX.
 
-**Depende de**  [R01](CATALOGO.md#r01)  
-**Libera diretamente**  [B08](CATALOGO.md#b08) · [W40](CATALOGO.md#w40)  
-**Referências na matriz**  M8-03, M8-06, WORLDS-01  
-[Abrir no painel](index.html#B07) · [Índice](#area0)
+**Depends on**  [R01](CATALOGO.md#r01)  
+**Directly unblocks**  [B08](CATALOGO.md#b08) · [W40](CATALOGO.md#w40)  
+**Matrix references**  M8-03, M8-06, WORLDS-01  
+[Open in the dashboard](index.html#B07) · [Index](#area0)
 
 <a id="b08"></a>
-### B08 · Provar a edição de terreno pelo inspetor
+### B08 · Prove terrain editing through the inspector
 
-P1 · Integrar · Porte M · editor + worlds
+P1 · Integrate · Size M · editor + worlds
 
-**Ponto de partida**  Há geração no editor e o mundo pode ser derivado a partir de parâmetros. A edição deve chegar à vista jogável.  
+**Starting point**  Generation exists in the editor and the world can be derived from parameters. The edit must reach the playable view.  
 [`m11-m12/editor/procgraph/generate.go`](../m11-m12/editor/procgraph/generate.go)
 
-**Trabalho**  Alterar semente e distância de visão separadamente. Cancelar uma regeneração longa, salvar a seguinte e abrir novamente com uma edição manual bloqueada.
+**Work**  Change seed and view distance separately. Cancel a long regeneration, save the next one and reopen with a locked manual edit.
 
-**Aceite**  A vista atualiza o terreno sem editar triângulos. Desfazer uma vez restaura os parâmetros e o resultado anterior. Recarga e cancelamento preservam a edição manual.
+**Acceptance**  The view updates the terrain without editing triangles. Undoing once restores the previous parameters and result. Reloading and cancelling preserve the manual edit.
 
-**Depende de**  [B07](CATALOGO.md#b07) · [B04](CATALOGO.md#b04)  
-**Libera diretamente**  [B36](CATALOGO.md#b36)  
-**Referências na matriz**  M8-05  
-[Abrir no painel](index.html#B08) · [Índice](#area0)
+**Depends on**  [B07](CATALOGO.md#b07) · [B04](CATALOGO.md#b04)  
+**Directly unblocks**  [B36](CATALOGO.md#b36)  
+**Matrix references**  M8-05  
+[Open in the dashboard](index.html#B08) · [Index](#area0)
 
 <a id="w17"></a>
-### W17 · Preservar alterações locais durante a regeneração
+### W17 · Preserve local changes during regeneration
 
-P1 · Integrar · Porte G · worlds
+P1 · Integrate · Size L · worlds
 
-**Ponto de partida**  O módulo de mundos possui alterações locais e o passeio usa terreno gerado. Uma estrada modificada pode invalidar um objeto posicionado antes da mudança.  
+**Starting point**  The worlds module has local changes and the tour uses generated terrain. A modified road can invalidate an object placed before the change.  
 [`worlds/patches.go`](../worlds/patches.go)
 
-**Trabalho**  Associar as alterações a IDs e revisões do gerador. Aplicar exclusões, deslocamentos e objetos extras ao reabrir células, registrando conflitos quando a origem desaparecer.
+**Work**  Associate changes with generator IDs and revisions. Apply deletions, displacements and extra objects when reopening cells, recording conflicts when the origin disappears.
 
-**Aceite**  Mover um marco e excluir uma árvore, sair da região e regressar. As duas mudanças persistem após reiniciar e uma origem removida produz um conflito identificável sem apagar a alteração.
+**Acceptance**  Move a landmark and delete a tree, leave the region and return. Both changes persist after a restart, and a removed origin produces an identifiable conflict without erasing the change.
 
-**Depende de**  [W16](CATALOGO.md#w16) · [B09](CATALOGO.md#b09)  
-**Libera diretamente**  [B36](CATALOGO.md#b36)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#W17) · [Índice](#area0)
+**Depends on**  [W16](CATALOGO.md#w16) · [B09](CATALOGO.md#b09)  
+**Directly unblocks**  [B36](CATALOGO.md#b36)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#W17) · [Index](#area0)
 
 <a id="w18"></a>
-### W18 · Gerenciar várias fontes de carregamento de mundo
+### W18 · Manage multiple world loading sources
 
-P1 · Parcial · Porte G · worlds
+P1 · Partial · Size L · worlds
 
-**Ponto de partida**  O passeio já percorre terreno carregado por região. Uma câmera remota ou uma missão ativa pode precisar de outra região simultaneamente.  
+**Starting point**  The tour already crosses terrain loaded by region. A remote camera or an active mission may need another region at the same time.  
 [`m13-m16/trogon/cmd/internal/tour/tour.go`](../m13-m16/trogon/cmd/internal/tour/tour.go)
 
-**Trabalho**  Unir pedidos por célula, dar prioridade ao caminho do jogador e manter referências independentes por solicitante. Medir filas, memória e custo de atualização com orçamento configurável.
+**Work**  Merge requests by cell, give priority to the player's path and keep independent references per requester. Measure queues, memory and update cost with a configurable budget.
 
-**Aceite**  Separar e reunir dois solicitantes, teleportar um deles e remover o outro durante a carga. Cada célula compartilhada é criada uma vez e o conjunto residente retorna ao limite após esvaziar a fila.
+**Acceptance**  Separate and reunite two requesters, teleport one of them and remove the other during loading. Each shared cell is created once, and the resident set returns to the limit after the queue empties.
 
-**Depende de**  —  
-**Libera diretamente**  [W19](CATALOGO.md#w19) · [W28](CATALOGO.md#w28)  
-**Referências na matriz**  M8-02  
-[Abrir no painel](index.html#W18) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [W19](CATALOGO.md#w19) · [W28](CATALOGO.md#w28)  
+**Matrix references**  M8-02  
+[Open in the dashboard](index.html#W18) · [Index](#area0)
 
 <a id="w19"></a>
-### W19 · Preservar entidades entre interiores e exterior
+### W19 · Preserve entities between interiors and exterior
 
-P1 · Integrar · Porte G · worlds
+P1 · Integrate · Size L · worlds
 
-**Ponto de partida**  Waterworks guarda o estado de salas ausentes por identidade. A geração de interiores e a residência do terreno têm ciclos de vida próprios.  
+**Starting point**  Waterworks keeps the state of absent rooms by identity. Interior generation and terrain residency have their own life cycles.  
 [`waterworks/game/session/residency.go`](../waterworks/game/session/residency.go)
 
-**Trabalho**  Transferir entidades por passagens com um único proprietário e salvar o estado das regiões inativas. Adiar a travessia até que o destino tenha chão, colisão e caminho carregados.
+**Work**  Transfer entities through passages with a single owner and save the state of inactive regions. Delay the crossing until the destination has its ground, collision and path loaded.
 
-**Aceite**  Levar um objeto através da porta, descarregar o exterior e restaurar em ambos os lados. O objeto existe uma única vez e a volta preserva a porta, o inventário e o destino.
+**Acceptance**  Carry an object through the door, unload the exterior and restore on both sides. The object exists exactly once, and the return preserves the door, the inventory and the destination.
 
-**Depende de**  [W18](CATALOGO.md#w18)  
-**Libera diretamente**  —  
-**Referências na matriz**  M3.11, M4a.9, M4a.15  
-[Abrir no painel](index.html#W19) · [Índice](#area0)
+**Depends on**  [W18](CATALOGO.md#w18)  
+**Directly unblocks**  —  
+**Matrix references**  M3.11, M4a.9, M4a.15  
+[Open in the dashboard](index.html#W19) · [Index](#area0)
 
 <a id="w20"></a>
-### W20 · Medir precisão a grande distância da origem
+### W20 · Measure precision at a great distance from the origin
 
-P2 · Investigar · Porte G · worlds
+P2 · Investigate · Size L · worlds
 
-**Ponto de partida**  O passeio faz comparações de estado. Essas comparações permitem investigar a precisão dos contatos quando se desloca toda a cena.  
+**Starting point**  The tour makes state comparisons. These comparisons make it possible to investigate contact precision when the whole scene is displaced.  
 [`m13-m16/trogon/cmd/internal/tour/exact_test.go`](../m13-m16/trogon/cmd/internal/tour/exact_test.go)
 
-**Trabalho**  Executar o mesmo trajeto perto da origem e a distâncias crescentes, inclusive negativas. Medir o primeiro desvio e experimentar coordenadas locais por célula se houver perda significativa.
+**Work**  Run the same path near the origin and at increasing distances, including negative ones. Measure the first deviation and experiment with local coordinates per cell if there is significant loss.
 
-**Aceite**  Publicar o maior deslocamento testado sem mudança no tick de contato ou na célula visitada. Se houver mudança de origem, comparar também a restauração durante a travessia.
+**Acceptance**  Publish the largest displacement tested without a change in the contact tick or in the visited cell. If the origin is shifted, also compare a restore during the crossing.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#W20) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#W20) · [Index](#area0)
 
 <a id="w28"></a>
-### W28 · Ligar caminhos em níveis sobrepostos e regiões parciais
+### W28 · Connect paths across overlapping levels and partial regions
 
-P1 · Parcial · Porte G · navigation
+P1 · Partial · Size L · navigation
 
-**Ponto de partida**  A navegação une grades e admite trajetos parciais. Uma ponte sobre uma estrada exige distinguir duas posições com as mesmas coordenadas horizontais.  
+**Starting point**  Navigation joins grids and accepts partial paths. A bridge over a road requires distinguishing two positions with the same horizontal coordinates.  
 [`navigation/stitch.go`](../navigation/stitch.go)
 
-**Trabalho**  Identificar os níveis por região e conexão, marcando custo, direção e altura transitável. Recalcular o trecho afetado ao mudar a residência ou bloquear uma passagem.
+**Work**  Identify levels by region and connection, marking cost, direction and walkable height. Recalculate the affected section when residency changes or a passage is blocked.
 
-**Aceite**  O agente sob a ponte só alcança o tabuleiro pelo acesso permitido. Descarregar o destino produz uma rota parcial segura e recarregá-lo completa o trajeto sem atravessar degraus proibidos.
+**Acceptance**  The agent under the bridge reaches the deck only through the permitted access. Unloading the destination produces a safe partial route, and reloading it completes the path without crossing forbidden steps.
 
-**Depende de**  [W18](CATALOGO.md#w18) · [W24](CATALOGO.md#w24)  
-**Libera diretamente**  —  
-**Referências na matriz**  M3.7  
-[Abrir no painel](index.html#W28) · [Índice](#area0)
+**Depends on**  [W18](CATALOGO.md#w18) · [W24](CATALOGO.md#w24)  
+**Directly unblocks**  —  
+**Matrix references**  M3.7  
+[Open in the dashboard](index.html#W28) · [Index](#area0)
 
 <a id="w40"></a>
-### W40 · Conferir o passeio do SDK com e sem janela
+### W40 · Check the SDK tour with and without a window
 
-P1 · Validar · Porte M · trogon + worlds
+P1 · Validate · Size M · trogon + worlds
 
-**Ponto de partida**  TestTour e TestTourSeeds já exercitam o terreno gerado sem janela. O comando de demonstração permite comparar o hash em execução visível.  
+**Starting point**  TestTour and TestTourSeeds already exercise the generated terrain without a window. The demo command allows the hash to be compared in a visible run.  
 [`m13-m16/trogon/cmd/internal/tour/tour_test.go`](../m13-m16/trogon/cmd/internal/tour/tour_test.go)
 
-**Trabalho**  Rodar o percurso com as mesmas sementes, variando a quantidade de trabalhadores. Restaurar no cruzamento de uma borda e comparar o resultado com o modo -tour -ci do programa de janela. Incluir um corpo rígido cruzando a costura e verificar que adicionar solo não reconstrói a fase.
+**Work**  Run the route with the same seeds, varying the number of workers. Restore while crossing a border and compare the result with the -tour -ci mode of the windowed program. Include a rigid body crossing the seam and verify that adding ground does not rebuild the level.
 
-**Aceite**  Cada marco é alcançado sem queda nem degrau acima da capacidade do agente. O hash final e o conjunto de regiões no mesmo tick coincidem entre execuções. Com o agente parado na mesma célula, não há reconstrução do solo.
+**Acceptance**  Each landmark is reached without a fall or a step above the agent's capability. The final hash and the set of regions at the same tick match between runs. With the agent standing still in the same cell, the ground is not rebuilt.
 
-**Depende de**  [B07](CATALOGO.md#b07)  
-**Libera diretamente**  [B19](CATALOGO.md#b19) · [B24](CATALOGO.md#b24) · [W29](CATALOGO.md#w29)  
-**Referências na matriz**  M8-01, M8-02, M8-04, M8-06  
-[Abrir no painel](index.html#W40) · [Índice](#area0)
+**Depends on**  [B07](CATALOGO.md#b07)  
+**Directly unblocks**  [B19](CATALOGO.md#b19) · [B24](CATALOGO.md#b24) · [W29](CATALOGO.md#w29)  
+**Matrix references**  M8-01, M8-02, M8-04, M8-06  
+[Open in the dashboard](index.html#W40) · [Index](#area0)
 
 
 <a id="area6"></a>
 ## M9
 
 <a id="b18"></a>
-### B18 · Reproduzir um personagem montado a partir de um preset
+### B18 · Reproduce a character assembled from a preset
 
-P1 · Validar · Porte M · characters + SDK
+P1 · Validate · Size M · characters + SDK
 
-**Ponto de partida**  A personagem tem partes, pose e expressões. É necessário conferir o caminho completo do componente até o quadro.  
+**Starting point**  The character has parts, pose and expressions. The complete path from the component to the frame needs to be checked.  
 [`characters/character.go`](../characters/character.go)
 
-**Trabalho**  Instanciar o mesmo preset duas vezes com expressões diferentes. Reproduzir e comparar os IDs das partes, juntas, pesos e posição do corpo depois de restaurar o estado.
+**Work**  Instantiate the same preset twice with different expressions. Replay and compare the IDs of parts, joints, weights and body position after restoring the state.
 
-**Aceite**  As duas instâncias mantêm poses independentes. Os mesmos ticks reproduzem os pesos de referência. Remover uma peça obrigatória produz erro explicável antes de desenhar.
+**Acceptance**  The two instances keep independent poses. The same ticks reproduce the reference weights. Removing a mandatory part produces an explainable error before drawing.
 
-**Depende de**  —  
-**Libera diretamente**  [A16](CATALOGO.md#a16) · [B19](CATALOGO.md#b19) · [B21](CATALOGO.md#b21) · [W26](CATALOGO.md#w26) · [W38](CATALOGO.md#w38) · [R66](CATALOGO.md#r66)  
-**Referências na matriz**  M9-01, CHARACTERS-02, M3.6  
-[Abrir no painel](index.html#B18) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [A16](CATALOGO.md#a16) · [B19](CATALOGO.md#b19) · [B21](CATALOGO.md#b21) · [W26](CATALOGO.md#w26) · [W38](CATALOGO.md#w38) · [R66](CATALOGO.md#r66)  
+**Matrix references**  M9-01, CHARACTERS-02, M3.6  
+[Open in the dashboard](index.html#B18) · [Index](#area0)
 
 <a id="b19"></a>
-### B19 · Medir pés e pelve em terreno irregular
+### B19 · Measure feet and pelvis on uneven terrain
 
-P1 · Validar · Porte M · animation + física
+P1 · Validate · Size M · animation + physics
 
-**Ponto de partida**  O passeio e a multidão fornecem piso e personagens para testar o apoio.  
+**Starting point**  The tour and the crowd provide ground and characters for testing foot support.  
 [`m13-m16/trogon/cmd/internal/crowd`](../m13-m16/trogon/cmd/internal/crowd)
 
-**Trabalho**  Medir por fase da passada o afastamento vertical e o deslizamento de cada pé em rampa, degrau e borda. Comparar hash do centro físico com ajuste visual ligado e desligado.
+**Work**  Measure, by stride phase, the vertical gap and sliding of each foot on a ramp, step and edge. Compare the hash of the physical centre with visual adjustment on and off.
 
-**Aceite**  A pelve acompanha a inclinação dentro dos limites do rig. O pé em apoio permanece dentro da tolerância definida no arquivo de teste. O ajuste não desloca o corpo simulado.
+**Acceptance**  The pelvis follows the slope within the rig's limits. The supporting foot stays within the tolerance defined in the test file. The adjustment does not move the simulated body.
 
-**Depende de**  [B18](CATALOGO.md#b18) · [W40](CATALOGO.md#w40)  
-**Libera diretamente**  [B20](CATALOGO.md#b20)  
-**Referências na matriz**  M9-02  
-[Abrir no painel](index.html#B19) · [Índice](#area0)
+**Depends on**  [B18](CATALOGO.md#b18) · [W40](CATALOGO.md#w40)  
+**Directly unblocks**  [B20](CATALOGO.md#b20)  
+**Matrix references**  M9-02  
+[Open in the dashboard](index.html#B19) · [Index](#area0)
 
 <a id="b20"></a>
-### B20 · Assinar a travessia de cem personagens
+### B20 · Sign off the crossing of one hundred characters
 
-P1 · Validar · Porte M · SDK + QA
+P1 · Validate · Size M · SDK + QA
 
-**Ponto de partida**  A demonstração reúne multidão, variações de aparência e uma fala. Há números de referência e ressalvas visuais.  
+**Starting point**  The demo combines a crowd, appearance variations and a line of speech. There are reference numbers and visual caveats.  
 [`m13-m16/trogon/cmd/internal/crowd`](../m13-m16/trogon/cmd/internal/crowd)
 
-**Trabalho**  Reproduzir o roteiro completo com cem pessoas e oito aparências. Registrar destino por agente, o início da fala aos dez segundos, oclusões, sobreposição de braços e alcance das sombras.
+**Work**  Reproduce the complete script with one hundred people and eight appearances. Record the destination per agent, the start of speech at ten seconds, occlusions, arm overlap and shadow range.
 
-**Aceite**  Todos chegam pela malha navegável. Revisor avalia fala, transições e conflitos em vídeo. Uma falha continua aberta com intervalo de quadros, versão e semente.
+**Acceptance**  Everyone arrives via the navigation mesh. A reviewer assesses speech, transitions and conflicts on video. A failure stays open with frame range, version and seed.
 
-**Depende de**  [B19](CATALOGO.md#b19) · [W29](CATALOGO.md#w29) · [R66](CATALOGO.md#r66) · [W38](CATALOGO.md#w38)  
-**Libera diretamente**  —  
-**Referências na matriz**  M9-04, M9-06  
-[Abrir no painel](index.html#B20) · [Índice](#area0)
+**Depends on**  [B19](CATALOGO.md#b19) · [W29](CATALOGO.md#w29) · [R66](CATALOGO.md#r66) · [W38](CATALOGO.md#w38)  
+**Directly unblocks**  —  
+**Matrix references**  M9-04, M9-06  
+[Open in the dashboard](index.html#B20) · [Index](#area0)
 
 <a id="w26"></a>
-### W26 · Integrar queda física à multidão em movimento
+### W26 · Integrate physical falls into the moving crowd
 
-P2 · Integrar · Porte G · physics
+P2 · Integrate · Size L · physics
 
-**Ponto de partida**  TestSomebodyFalls verifica a transição entre pose e corpo físico. A cena com cem pessoas acrescenta rotas, vizinhos e troca de região durante a queda.  
+**Starting point**  TestSomebodyFalls verifies the transition between pose and physical body. The scene with one hundred people adds routes, neighbours and region changes during the fall.  
 [`m13-m16/trogon/cmd/internal/crowd/fall_test.go`](../m13-m16/trogon/cmd/internal/crowd/fall_test.go)
 
-**Trabalho**  Acionar a queda em personagens identificados, suspender sua locomoção e recompor a rota quando recuperarem o apoio. Limitar corpos ativos e registrar o custo de quedas simultâneas.
+**Work**  Trigger the fall on identified characters, suspend their locomotion and rebuild the route when they regain their footing. Limit active bodies and record the cost of simultaneous falls.
 
-**Aceite**  Derrubar um personagem e depois um grupo entre os cem. Salvar durante a queda e conferir continuidade da posição, recuperação de cada rota e liberação dos corpos após o retorno.
+**Acceptance**  Knock down one character and then a group among the hundred. Save during the fall and check continuity of position, recovery of each route and release of the bodies after the return.
 
-**Depende de**  [B18](CATALOGO.md#b18)  
-**Libera diretamente**  —  
-**Referências na matriz**  M9-05  
-[Abrir no painel](index.html#W26) · [Índice](#area0)
+**Depends on**  [B18](CATALOGO.md#b18)  
+**Directly unblocks**  —  
+**Matrix references**  M9-05  
+[Open in the dashboard](index.html#W26) · [Index](#area0)
 
 <a id="w29"></a>
-### W29 · Resolver congestionamentos em passagens estreitas
+### W29 · Resolve congestion in narrow passages
 
-P1 · Parcial · Porte G · navigation
+P1 · Partial · Size L · navigation
 
-**Ponto de partida**  Na multidão, um pedestre bloqueado pode esperar e voltar. Isso mantém a cena em movimento, mas pode impedir a chegada ao objetivo.  
+**Starting point**  In the crowd, a blocked pedestrian can wait and turn back. This keeps the scene moving, but it can prevent arrival at the goal.  
 [`m13-m16/trogon/cmd/internal/crowd/crowd.go`](../m13-m16/trogon/cmd/internal/crowd/crowd.go)
 
-**Trabalho**  Distinguir impedimento temporário de rota impossível. Experimentar fila com prioridade por tempo de espera, passagem alternada e desvio local compatível com o raio do agente.
+**Work**  Distinguish a temporary obstruction from an impossible route. Experiment with a queue prioritised by waiting time, alternating passage and a local detour compatible with the agent's radius.
 
-**Aceite**  Cruzar fluxos opostos em uma passagem nas sementes 1, 7 e 42. Medir chegadas, colisões, retornos e espera máxima. Todos os agentes com passagem livre ao fim da fila devem chegar na mesma ordem a cada repetição.
+**Acceptance**  Cross opposing flows in a passage with seeds 1, 7 and 42. Measure arrivals, collisions, turn-backs and maximum wait. All agents with a clear passage at the end of the queue must arrive in the same order on each repetition.
 
-**Depende de**  [W40](CATALOGO.md#w40)  
-**Libera diretamente**  [B20](CATALOGO.md#b20)  
-**Referências na matriz**  M9-04  
-[Abrir no painel](index.html#W29) · [Índice](#area0)
+**Depends on**  [W40](CATALOGO.md#w40)  
+**Directly unblocks**  [B20](CATALOGO.md#b20)  
+**Matrix references**  M9-04  
+[Open in the dashboard](index.html#W29) · [Index](#area0)
 
 <a id="w33"></a>
-### W33 · Reduzir o custo da simulação de personagens distantes
+### W33 · Reduce the simulation cost of distant characters
 
-P2 · Investigar · Porte G · ai
+P2 · Investigate · Size L · ai
 
-**Ponto de partida**  A multidão oferece um cenário de cem personagens e medições de custo. Decisões de rota e percepção também consomem tempo fora do campo de visão.  
+**Starting point**  The crowd offers a scenario with one hundred characters and cost measurements. Route and perception decisions also consume time outside the field of view.  
 [`m13-m16/trogon/cmd/internal/crowd/bench_test.go`](../m13-m16/trogon/cmd/internal/crowd/bench_test.go)
 
-**Trabalho**  Medir custos por atividade e testar frequências por distância e importância. Manter eventos de missão e prazos em ticks, distribuindo consultas caras e restaurando o nível completo antes de uma interação.
+**Work**  Measure costs by activity and test frequencies by distance and importance. Keep mission events and deadlines in ticks, spreading out expensive queries and restoring the full level before an interaction.
 
-**Aceite**  Comparar a referência e a variante com as mesmas sementes. Publicar tempo p95 por atividade, chegadas, eventos perdidos e erro de posição nas transições, recusando a variante se perder eventos de missão.
+**Acceptance**  Compare the reference and the variant with the same seeds. Publish p95 time by activity, arrivals, lost events and position error at transitions, rejecting the variant if it loses mission events.
 
-**Depende de**  [R66](CATALOGO.md#r66)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#W33) · [Índice](#area0)
+**Depends on**  [R66](CATALOGO.md#r66)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#W33) · [Index](#area0)
 
 <a id="w38"></a>
-### W38 · Validar inteligibilidade e sincronismo da fala na cena
+### W38 · Validate speech intelligibility and synchronisation in the scene
 
-P1 · Parcial · Porte M · audio3d
+P1 · Partial · Size M · audio3d
 
-**Ponto de partida**  A multidão sincroniza a fala com ajustes de velocidade de até 3%. O roteiro relata 20 ms de desvio com quadros irregulares e dificuldade para distinguir algumas palavras.  
+**Starting point**  The crowd synchronises speech with speed adjustments of up to 3%. The roadmap reports 20 ms of deviation with irregular frames and difficulty in distinguishing some words.  
 [`m13-m16/trogon/cmd/internal/crowd/sound.go`](../m13-m16/trogon/cmd/internal/crowd/sound.go)
 
-**Trabalho**  Capturar a frase em ritmo regular e irregular, com pausas e retomadas. Comparar cada marcador de som à pose correspondente e pedir a ouvintes que transcrevam a fala sem legenda.
+**Work**  Capture the sentence at a regular and an irregular pace, with pauses and resumes. Compare each sound marker with the corresponding pose and ask listeners to transcribe the speech without subtitles.
 
-**Aceite**  Publicar o desvio máximo e p95 em milissegundos, as palavras confundidas e a gravação por condição. Corrigir deriva acumulada e repetir a transcrição dos trechos alterados.
+**Acceptance**  Publish the maximum and p95 deviation in milliseconds, the confused words and the recording for each condition. Correct accumulated drift and repeat the transcription of the changed sections.
 
-**Depende de**  [B18](CATALOGO.md#b18)  
-**Libera diretamente**  [B20](CATALOGO.md#b20)  
-**Referências na matriz**  M9-06, CHARACTERS-02  
-[Abrir no painel](index.html#W38) · [Índice](#area0)
+**Depends on**  [B18](CATALOGO.md#b18)  
+**Directly unblocks**  [B20](CATALOGO.md#b20)  
+**Matrix references**  M9-06, CHARACTERS-02  
+[Open in the dashboard](index.html#W38) · [Index](#area0)
 
 
 <a id="area7"></a>
 ## M10
 
 <a id="b22"></a>
-### B22 · Validar o transporte com falhas determinísticas
+### B22 · Validate the transport with deterministic failures
 
-P1 · Validar · Porte M · netcode + SDK
+P1 · Validate · Size M · netcode + SDK
 
-**Ponto de partida**  O demonstrador de rede e o ensaio UDP não cobrem sozinhos todas as classes de falha da fila original.  
+**Starting point**  The network demo and the UDP trial do not by themselves cover all the failure classes in the original queue.  
 [`m13-m16/trogon/cmd/internal/together`](../m13-m16/trogon/cmd/internal/together)
 
-**Trabalho**  Repetir atraso, perda, duplicação e troca de ordem com semente fixa. Verificar autenticação e confidencialidade no transporte Go, descarte de pacote inválido e limites de fila.
+**Work**  Repeat delay, loss, duplication and reordering with a fixed seed. Check authentication and confidentiality in the Go transport, invalid packet discarding and queue limits.
 
-**Aceite**  A mesma semente repete o padrão. Pacote alterado não aplica comando, não encerra o par e não excede os limites de alocação registrados. Guardar a captura sanitizada.
+**Acceptance**  The same seed repeats the pattern. An altered packet does not apply a command, does not terminate the peer and does not exceed the recorded allocation limits. Keep the sanitised capture.
 
-**Depende de**  [E02](CATALOGO.md#e02)  
-**Libera diretamente**  [B23](CATALOGO.md#b23) · [E15](CATALOGO.md#e15)  
-**Referências na matriz**  M10-02  
-[Abrir no painel](index.html#B22) · [Índice](#area0)
+**Depends on**  [E02](CATALOGO.md#e02)  
+**Directly unblocks**  [B23](CATALOGO.md#b23) · [E15](CATALOGO.md#e15)  
+**Matrix references**  M10-02  
+[Open in the dashboard](index.html#B22) · [Index](#area0)
 
 <a id="b23"></a>
-### B23 · Medir o custo de corrigir uma previsão errada
+### B23 · Measure the cost of correcting a wrong prediction
 
-P1 · Validar · Porte M · netcode + desempenho
+P1 · Validate · Size M · netcode + performance
 
-**Ponto de partida**  O modo de dois jogadores permite comparar comandos confirmados e estado previsto.  
+**Starting point**  The two-player mode allows comparison of confirmed commands and predicted state.  
 [`m13-m16/trogon/cmd/internal/together`](../m13-m16/trogon/cmd/internal/together)
 
-**Trabalho**  Introduzir mudança de direção atrasada, retomar o último estado confirmado e simular novamente. Medir custo por tick, número de passos dentro do quadro e correção visual.
+**Work**  Introduce a delayed change of direction, resume from the last confirmed state and simulate again. Measure cost per tick, number of steps within the frame and visual correction.
 
-**Aceite**  O estado corrigido coincide com a execução sem atraso. Informar quantos ticks cabem no orçamento escolhido e como o cliente recupera atrasos maiores sem repetir efeitos.
+**Acceptance**  The corrected state matches the run without delay. State how many ticks fit in the chosen budget and how the client recovers from longer delays without repeating effects.
 
-**Depende de**  [B22](CATALOGO.md#b22) · [E14](CATALOGO.md#e14)  
-**Libera diretamente**  [B24](CATALOGO.md#b24)  
-**Referências na matriz**  M10-03  
-[Abrir no painel](index.html#B23) · [Índice](#area0)
+**Depends on**  [B22](CATALOGO.md#b22) · [E14](CATALOGO.md#e14)  
+**Directly unblocks**  [B24](CATALOGO.md#b24)  
+**Matrix references**  M10-03  
+[Open in the dashboard](index.html#B23) · [Index](#area0)
 
 <a id="b24"></a>
-### B24 · Completar a partida com entrada tardia e retorno
+### B24 · Complete the match with late entry and return
 
-P1 · Validar · Porte M · SDK + rede
+P1 · Validate · Size M · SDK + network
 
-**Ponto de partida**  M10 combina o passeio de terreno com a sessão de dois jogadores. M14 amplia o ensaio de transporte e reconexão.  
+**Starting point**  M10 combines the terrain tour with the two-player session. M14 extends the transport and reconnection trial.  
 [`m13-m16/trogon/cmd/internal/together`](../m13-m16/trogon/cmd/internal/together)
 
-**Trabalho**  Entrar após a partida começar, sair durante a travessia de célula e retornar sob atraso e perda. Executar um segundo caso com divergência deliberada. Usar amd64 e ARM64 físicos, 100 ms de atraso e 5% de perda.
+**Work**  Join after the match starts, leave during a cell crossing and return under delay and loss. Run a second case with deliberate divergence. Use physical amd64 and ARM64, 100 ms of delay and 5% loss.
 
-**Aceite**  Anfitrião e cliente convergem no mesmo tick confirmado e visitam os marcos. O controle negativo informa primeiro tick e componente divergentes. Guardar logs dos dois lados.
+**Acceptance**  Host and client converge on the same confirmed tick and visit the landmarks. The negative control reports the first divergent tick and component. Keep logs from both sides.
 
-**Depende de**  [B23](CATALOGO.md#b23) · [E15](CATALOGO.md#e15) · [W40](CATALOGO.md#w40) · [E18](CATALOGO.md#e18)  
-**Libera diretamente**  —  
-**Referências na matriz**  M10-05  
-[Abrir no painel](index.html#B24) · [Índice](#area0)
+**Depends on**  [B23](CATALOGO.md#b23) · [E15](CATALOGO.md#e15) · [W40](CATALOGO.md#w40) · [E18](CATALOGO.md#e18)  
+**Directly unblocks**  —  
+**Matrix references**  M10-05  
+[Open in the dashboard](index.html#B24) · [Index](#area0)
 
 <a id="e14"></a>
-### E14 · Confirmar determinismo em ARM64 físico
+### E14 · Confirm determinism on physical ARM64
 
-P1 · Validar · Porte M · editor + trogon
+P1 · Validate · Size M · editor + trogon
 
-**Ponto de partida**  A CI prevê replay-arm64 em executor ARM para repositório público. O registro local inclui QEMU. A configuração do trabalho sozinha não confirma a execução nativa da candidata.  
+**Starting point**  CI provides for replay-arm64 on an ARM runner for a public repository. The local record includes QEMU. The job configuration alone does not confirm native execution of the candidate.  
 [`m13-m16/trogon/.github/workflows/ci.yml`](../m13-m16/trogon/.github/workflows/ci.yml)
 
-**Trabalho**  Repetir os replays gravados e as provas de física em amd64 e arm64 físicos com a mesma revisão, comandos e sementes. Publicar identificação da CPU, compilador, modo de execução e hashes intermediários.
+**Work**  Repeat the recorded replays and the physics evidence checks on physical amd64 and arm64 with the same revision, commands and seeds. Publish CPU identification, compiler, execution mode and intermediate hashes.
 
-**Aceite**  Os 1.200 passos da rota gravada e os 180 passos de TestPolygonBodyReplay concordam entre arquiteturas. Indicar o primeiro passo divergente em falha e manter emulação em coluna separada.
+**Acceptance**  The 1,200 steps of the recorded route and the 180 steps of TestPolygonBodyReplay agree across architectures. Indicate the first divergent step on failure and keep emulation in a separate column.
 
-**Depende de**  [E03](CATALOGO.md#e03)  
-**Libera diretamente**  [B23](CATALOGO.md#b23) · [E15](CATALOGO.md#e15)  
-**Referências na matriz**  M10-01, M7.4  
-[Abrir no painel](index.html#E14) · [Índice](#area0)
+**Depends on**  [E03](CATALOGO.md#e03)  
+**Directly unblocks**  [B23](CATALOGO.md#b23) · [E15](CATALOGO.md#e15)  
+**Matrix references**  M10-01, M7.4  
+[Open in the dashboard](index.html#E14) · [Index](#area0)
 
 <a id="e17"></a>
-### E17 · Separar efeitos confirmados de passos reprocessados
+### E17 · Separate confirmed effects from reprocessed steps
 
-P1 · Parcial · Porte G · trogon
+P1 · Partial · Size L · trogon
 
-**Ponto de partida**  Session.Replaying distingue reprocessamento da simulação. Consumidores ainda precisam decidir como tratar som, partículas, pontuação e gravações quando uma previsão muda.  
+**Starting point**  Session.Replaying distinguishes reprocessing of the simulation. Consumers still need to decide how to handle sound, particles, scoring and recordings when a prediction changes.  
 [`m13-m16/trogon/netcode/rollback/rollback.go`](../m13-m16/trogon/netcode/rollback/rollback.go)
 
-**Trabalho**  Criar exemplo com identidade de evento por passo e entidade, confirmação e cancelamento de efeitos previstos. Medir custo de restaurar o estado e repetir comandos sob atraso e rajadas de perda.
+**Work**  Create an example with event identity per step and entity, confirmation and cancellation of predicted effects. Measure the cost of restoring the state and repeating commands under delay and loss bursts.
 
-**Aceite**  O roteiro com correção de previsão produz a mesma pontuação e hash da execução sem previsão. Cada evento confirmado é gravado uma vez, o efeito invalidado é retirado e o relatório inclui duração máxima de reprocessamento.
+**Acceptance**  The script with prediction correction produces the same score and hash as the run without prediction. Each confirmed event is recorded once, the invalidated effect is withdrawn and the report includes the maximum reprocessing duration.
 
-**Depende de**  [E02](CATALOGO.md#e02)  
-**Libera diretamente**  —  
-**Referências na matriz**  M10-03  
-[Abrir no painel](index.html#E17) · [Índice](#area0)
+**Depends on**  [E02](CATALOGO.md#e02)  
+**Directly unblocks**  —  
+**Matrix references**  M10-03  
+[Open in the dashboard](index.html#E17) · [Index](#area0)
 
 
 <a id="area8"></a>
 ## M11
 
 <a id="b25"></a>
-### B25 · Reavaliar as quatro diferenças visuais na RTX
+### B25 · Reassess the four visual differences on RTX
 
-Regressões históricas · P1 · Validar · Porte M · render + QA
+Historical regressions · P1 · Validate · Size M · render + QA
 
-**Ponto de partida**  Há divergências históricas em m2-room-probe, m2-room-noprobe, m3-gi e m2-error-fixed. Os testes de novas funções não substituem essas quatro referências.  
+**Starting point**  There are historical divergences in m2-room-probe, m2-room-noprobe, m3-gi and m2-error-fixed. The tests of new functions do not replace these four references.  
 [`m13-m16/trogon/docs/upstream/README.md`](../m13-m16/trogon/docs/upstream/README.md)
 
-**Trabalho**  Executar cada grupo em processo novo na RTX e em lavapipe. Guardar imagem, diferença ampliada e comparação por passe. Investigar o primeiro passe divergente antes de qualquer troca de referência.
+**Work**  Run each group in a new process on RTX and on lavapipe. Keep the image, amplified difference and per-pass comparison. Investigate the first divergent pass before any reference change.
 
-**Aceite**  Aplicar os dois cortes históricos, no máximo 36 pixels com diferença acima de 8 e SSIM mínimo de 0,990. Manter cada desvio aberto até explicar e revisar a imagem.
+**Acceptance**  Apply the two historical thresholds, at most 36 pixels with a difference above 8 and a minimum SSIM of 0.990. Keep each deviation open until the image is explained and reviewed.
 
-**Depende de**  [R01](CATALOGO.md#r01)  
-**Libera diretamente**  [E35](CATALOGO.md#e35)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#B25) · [Índice](#area0)
+**Depends on**  [R01](CATALOGO.md#r01)  
+**Directly unblocks**  [E35](CATALOGO.md#e35)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#B25) · [Index](#area0)
 
 <a id="b26"></a>
-### B26 · Repetir ciclos de criação e liberação de instâncias Vulkan
+### B26 · Repeat creation and release cycles of Vulkan instances
 
-Regressões históricas · P1 · Validar · Porte M · GPU + plataforma
+Historical regressions · P1 · Validate · Size M · GPU + platform
 
-**Ponto de partida**  Com wgpu v0.35.6, a solicitação 19 de adaptador falhou na NVIDIA. O ensaio de referência concluiu 32 ciclos em lavapipe.  
+**Starting point**  With wgpu v0.35.6, adapter request 19 failed on NVIDIA. The reference trial completed 32 cycles on lavapipe.  
 [`m13-m16/trogon/docs/upstream/README.md`](../m13-m16/trogon/docs/upstream/README.md)
 
-**Trabalho**  Repetir 32 ciclos por processo com a versão fixada e com a candidata em ambos os adaptadores. Registrar retornos, memória, objetos vivos e fila final após destruir a janela.
+**Work**  Repeat 32 cycles per process with the pinned version and with the candidate on both adapters. Record return values, memory, live objects and the final queue after destroying the window.
 
-**Aceite**  Todos os ciclos devolvem adaptador válido sem crescimento persistente de objetos. Se ocorrer falha, guardar o primeiro índice e o caso mínimo, sem reiniciar para esconder a falha.
+**Acceptance**  All cycles return a valid adapter without persistent object growth. If a failure occurs, keep the first index and the minimal case, without restarting to hide the failure.
 
-**Depende de**  [R01](CATALOGO.md#r01)  
-**Libera diretamente**  [E35](CATALOGO.md#e35) · [R06](CATALOGO.md#r06)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#B26) · [Índice](#area0)
+**Depends on**  [R01](CATALOGO.md#r01)  
+**Directly unblocks**  [E35](CATALOGO.md#e35) · [R06](CATALOGO.md#r06)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#B26) · [Index](#area0)
 
 <a id="b45"></a>
-### B45 · Validar a conversão HDR para ambiente e a execução longa com pele
+### B45 · Validate HDR-to-environment conversion and the long run with skinning
 
-P1 · Validar · Porte M · render + assets
+P1 · Validate · Size M · render + assets
 
-**Ponto de partida**  O plano histórico pede um ambiente assado a partir de HDR e uma prova prolongada de material físico, incluindo malha animada.  
+**Starting point**  The historical plan calls for an environment baked from HDR and prolonged evidence for physical material, including an animated mesh.  
 [`migration/god3-final/docs/blueprint/13-roadmap.md`](../migration/god3-final/docs/blueprint/13-roadmap.md)
 
-**Trabalho**  Converter ambiente com direção e intensidade conhecidas. Comparar a sonda com o céu de controle e manter as cenas estática e animada por trinta minutos cada na GPU de referência.
+**Work**  Convert an environment with known direction and intensity. Compare the probe with the control sky and keep the static and animated scenes running for thirty minutes each on the reference GPU.
 
-**Aceite**  Pontos luminosos mantêm direção e faixa linear antes do mapeamento. Registrar evolução de memória, imagens no início e no fim e ausência de falha do dispositivo.
+**Acceptance**  Bright points keep their direction and linear range before tone mapping. Record memory evolution, images at the start and end and the absence of device failure.
 
-**Depende de**  [R43](CATALOGO.md#r43) · [E08](CATALOGO.md#e08)  
-**Libera diretamente**  —  
-**Referências na matriz**  M3.13, M3.16  
-[Abrir no painel](index.html#B45) · [Índice](#area0)
+**Depends on**  [R43](CATALOGO.md#r43) · [E08](CATALOGO.md#e08)  
+**Directly unblocks**  —  
+**Matrix references**  M3.13, M3.16  
+[Open in the dashboard](index.html#B45) · [Index](#area0)
 
 <a id="r01"></a>
-### R01 · Fixar a referência gráfica reproduzível
+### R01 · Establish the reproducible graphics reference
 
-Medição · P0 · Integrar · Porte M · render + SDK
+Measurement · P0 · Integrate · Size M · render + SDK
 
-**Ponto de partida**  A última comparação de Waterworks usou Xvfb antes dos ajustes finais. Um ensaio dividiu CPU com compilações.  
+**Starting point**  The last Waterworks comparison used Xvfb before the final adjustments. One trial shared the CPU with builds.  
 [`m11-m12/render/docs/native-shaders.md`](../m11-m12/render/docs/native-shaders.md)
 
-**Trabalho**  Identificar árvore, diferenças locais, módulos efetivos, cache, preset, resolução, MSAA, rota, energia, driver e monitor. Compilar as duas variantes antes de medir e gravar o manifesto.
+**Work**  Identify tree, local differences, effective modules, cache, preset, resolution, MSAA, route, power, driver and monitor. Build both variants before measuring and write the manifest.
 
-**Aceite**  Duas instalações repetem a mesma rota e a mesma configuração. Um campo ausente invalida a comparação, sem apagar o dado bruto.
+**Acceptance**  Two installations repeat the same route and the same configuration. A missing field invalidates the comparison without erasing the raw data.
 
-**Depende de**  [E01](CATALOGO.md#e01)  
-**Libera diretamente**  [B06](CATALOGO.md#b06) · [B07](CATALOGO.md#b07) · [B25](CATALOGO.md#b25) · [B26](CATALOGO.md#b26) · [R02](CATALOGO.md#r02) · [R03](CATALOGO.md#r03) · [R04](CATALOGO.md#r04) · [R06](CATALOGO.md#r06) · [R07](CATALOGO.md#r07) · [R08](CATALOGO.md#r08) · [R09](CATALOGO.md#r09) · [R10](CATALOGO.md#r10) · [R12](CATALOGO.md#r12) · [R14](CATALOGO.md#r14) · [R16](CATALOGO.md#r16) · [R17](CATALOGO.md#r17) · [R18](CATALOGO.md#r18) · [R21](CATALOGO.md#r21) · [R29](CATALOGO.md#r29) · [R36](CATALOGO.md#r36) · [R55](CATALOGO.md#r55) · [R59](CATALOGO.md#r59) · [R66](CATALOGO.md#r66)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R01) · [Índice](#area0)
+**Depends on**  [E01](CATALOGO.md#e01)  
+**Directly unblocks**  [B06](CATALOGO.md#b06) · [B07](CATALOGO.md#b07) · [B25](CATALOGO.md#b25) · [B26](CATALOGO.md#b26) · [R02](CATALOGO.md#r02) · [R03](CATALOGO.md#r03) · [R04](CATALOGO.md#r04) · [R06](CATALOGO.md#r06) · [R07](CATALOGO.md#r07) · [R08](CATALOGO.md#r08) · [R09](CATALOGO.md#r09) · [R10](CATALOGO.md#r10) · [R12](CATALOGO.md#r12) · [R14](CATALOGO.md#r14) · [R16](CATALOGO.md#r16) · [R17](CATALOGO.md#r17) · [R18](CATALOGO.md#r18) · [R21](CATALOGO.md#r21) · [R29](CATALOGO.md#r29) · [R36](CATALOGO.md#r36) · [R55](CATALOGO.md#r55) · [R59](CATALOGO.md#r59) · [R66](CATALOGO.md#r66)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R01) · [Index](#area0)
 
 <a id="r02"></a>
-### R02 · Medir a cauda de latência em tela física
+### R02 · Measure tail latency on a physical display
 
-Medição · P0 · Validar · Porte M · render + Waterworks
+Measurement · P0 · Validate · Size M · render + Waterworks
 
-**Ponto de partida**  As medianas antigas de intervalo p99 foram 57,906 e 59,275 ms. A diferença não prova ganho nem regressão sustentável.  
+**Starting point**  The old medians of the p99 interval were 57.906 and 59.275 ms. The difference proves neither a sustainable gain nor a sustainable regression.  
 [`m11-m12/render/docs/native-shaders.md`](../m11-m12/render/docs/native-shaders.md)
 
-**Trabalho**  Alternar referência e candidata em ordem AB e BA com aquecimento igual, sem compilação paralela. Gravar intervalos, tempo de CPU de desenho, memória, imagens e travadas por sala. Separar execução fria e quente.
+**Work**  Alternate reference and candidate in AB and BA order with equal warm-up and no parallel builds. Record intervals, CPU draw time, memory, images and stutters per room. Separate cold and warm runs.
 
-**Aceite**  Publicar seis pares propostos válidos, todos os valores atípicos e a mediana de cada grupo. Repetir sessões contaminadas, informar motivo e não misturar monitor e Xvfb.
+**Acceptance**  Publish six valid proposed pairs, all outliers and the median of each group. Repeat contaminated sessions, state the reason and do not mix monitor and Xvfb.
 
-**Depende de**  [R01](CATALOGO.md#r01)  
-**Libera diretamente**  [E35](CATALOGO.md#e35)  
-**Referências na matriz**  M3-02, M3.14, M7.7  
-[Abrir no painel](index.html#R02) · [Índice](#area0)
+**Depends on**  [R01](CATALOGO.md#r01)  
+**Directly unblocks**  [E35](CATALOGO.md#e35)  
+**Matrix references**  M3-02, M3.14, M7.7  
+[Open in the dashboard](index.html#R02) · [Index](#area0)
 
 <a id="r03"></a>
-### R03 · Medir do comando à apresentação
+### R03 · Measure from command to presentation
 
-Medição · P1 · Parcial · Porte G · platform + render
+Measurement · P1 · Partial · Size L · platform + render
 
-**Ponto de partida**  O intervalo de atualização só mede parte da experiência. O item M3-02 pede a cadeia completa nas três primeiras salas.  
+**Starting point**  The update interval measures only part of the experience. Item M3-02 asks for the complete chain in the first three rooms.  
 [`m11-m12/render/window/frame.go`](../m11-m12/render/window/frame.go)
 
-**Trabalho**  Correlacionar evento, tick, extração, fila, submissão e apresentação por ID. Distinguir registro de apresentação de emissão física de luz. Separar VSync e janela sem sincronização.
+**Work**  Correlate event, tick, extraction, queue, submission and presentation by ID. Distinguish the presentation record from the physical emission of light. Separate VSync and an unsynchronised window.
 
-**Aceite**  Por sala, obter p50, p95, p99, dispersão e ticks por quadro. Mostrar indisponível quando o backend não confirmar apresentação e nunca contar um quadro descartado como exibido.
+**Acceptance**  For each room, obtain p50, p95, p99, dispersion and ticks per frame. Show unavailable when the backend does not confirm presentation, and never count a dropped frame as displayed.
 
-**Depende de**  [R01](CATALOGO.md#r01)  
-**Libera diretamente**  [B49](CATALOGO.md#b49) · [R05](CATALOGO.md#r05)  
-**Referências na matriz**  M3-02, U21  
-[Abrir no painel](index.html#R03) · [Índice](#area0)
+**Depends on**  [R01](CATALOGO.md#r01)  
+**Directly unblocks**  [B49](CATALOGO.md#b49) · [R05](CATALOGO.md#r05)  
+**Matrix references**  M3-02, U21  
+[Open in the dashboard](index.html#R03) · [Index](#area0)
 
 <a id="r04"></a>
-### R04 · Atribuir custo de GPU por passe
+### R04 · Attribute GPU cost per pass
 
-Medição · P1 · Proposta · Porte G · gpu + render
+Measurement · P1 · Proposal · Size L · gpu + render
 
-**Ponto de partida**  O controlador de resolução espera uma duração externa. O tempo gasto enviando comandos não mede todo o trabalho da GPU.  
+**Starting point**  The resolution controller expects an external duration. The time spent sending commands does not measure all of the GPU's work.  
 [`m11-m12/render/passes.go`](../m11-m12/render/passes.go)
 
-**Trabalho**  Verificar suporte a consultas de tempo em cada backend, gravar pares por passe e consumir resultados atrasados em anel. Tratar relógio inválido, consultas perdidas e fila saturada.
+**Work**  Check support for time queries in each backend, record pairs per pass and consume delayed results in a ring. Handle an invalid clock, lost queries and a saturated queue.
 
-**Aceite**  Um passe pesado eleva seu próprio custo. A captura sem suporte não bloqueia a fila nem inventa valor. Registrar custo do instrumento desligado e ligado.
+**Acceptance**  A heavy pass raises its own cost. Capture without support neither blocks the queue nor invents a value. Record the cost of the instrumentation when off and on.
 
-**Depende de**  [R01](CATALOGO.md#r01)  
-**Libera diretamente**  [A34](CATALOGO.md#a34) · [R05](CATALOGO.md#r05) · [R20](CATALOGO.md#r20) · [R28](CATALOGO.md#r28) · [R40](CATALOGO.md#r40) · [R43](CATALOGO.md#r43) · [R46](CATALOGO.md#r46) · [R64](CATALOGO.md#r64)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R04) · [Índice](#area0)
+**Depends on**  [R01](CATALOGO.md#r01)  
+**Directly unblocks**  [A34](CATALOGO.md#a34) · [R05](CATALOGO.md#r05) · [R20](CATALOGO.md#r20) · [R28](CATALOGO.md#r28) · [R40](CATALOGO.md#r40) · [R43](CATALOGO.md#r43) · [R46](CATALOGO.md#r46) · [R64](CATALOGO.md#r64)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R04) · [Index](#area0)
 
 <a id="r05"></a>
-### R05 · Inspecionar uma travada do jogo até o passe
+### R05 · Inspect a game stutter down to the pass
 
-Medição · P1 · Proposta · Porte G · diagnostics + Studio
+Measurement · P1 · Proposal · Size L · diagnostics + Studio
 
-**Ponto de partida**  Há estatísticas e contadores separados. É preciso correlacionar o quadro ruim com as decisões que o antecederam.  
+**Starting point**  There are separate statistics and counters. The bad frame needs to be correlated with the decisions that preceded it.  
 [`m11-m12/render/render.go`](../m11-m12/render/render.go)
 
-**Trabalho**  Criar trilhas de CPU, GPU, carregamento, GC e apresentação. Exportar recorte com IDs do pacote, modo e tamanho interno sem caminhos privados. Permitir saltar ao primeiro evento anômalo.
+**Work**  Create tracks for CPU, GPU, loading, GC and presentation. Export an excerpt with packet IDs, mode and internal size without private paths. Allow jumping to the first anomalous event.
 
-**Aceite**  Injetar compilação lenta, pausa de simulação e saturação de GPU em ensaios separados. Um segundo desenvolvedor identifica as três causas a partir dos registros.
+**Acceptance**  Inject slow compilation, a simulation pause and GPU saturation in separate trials. A second developer identifies the three causes from the records.
 
-**Depende de**  [R03](CATALOGO.md#r03) · [R04](CATALOGO.md#r04)  
-**Libera diretamente**  —  
-**Referências na matriz**  M5.1  
-[Abrir no painel](index.html#R05) · [Índice](#area0)
+**Depends on**  [R03](CATALOGO.md#r03) · [R04](CATALOGO.md#r04)  
+**Directly unblocks**  —  
+**Matrix references**  M5.1  
+[Open in the dashboard](index.html#R05) · [Index](#area0)
 
 <a id="r06"></a>
-### R06 · Definir quem cria e quem libera o dispositivo da janela
+### R06 · Define who creates and who releases the window device
 
-Dispositivos · P1 · Investigar · Porte G · platform + gpu + render
+Devices · P1 · Investigate · Size L · platform + gpu + render
 
-**Ponto de partida**  Platform cria o dispositivo da janela. Render adota os recursos e verifica os limites concedidos. A API fixada não oferece fábrica pública para a troca direta.  
+**Starting point**  Platform creates the window device. Render adopts the resources and checks the granted limits. The pinned API offers no public factory for a direct swap.  
 [`m11-m12/render/window/window.go`](../m11-m12/render/window/window.go)
 
-**Trabalho**  Propor interface de criação com contrato de ciclo de vida, seleção do adaptador e thread. Prototipar em ramo isolado. Manter a adoção atual se o ganho não compensar a alteração de Platform.
+**Work**  Propose a creation interface with a contract for life cycle, adapter selection and thread. Prototype in an isolated branch. Keep the current adoption if the gain does not justify the change to Platform.
 
-**Aceite**  Demonstrar criação, falha parcial, destruição, fechamento duplo seguro e recuperação em janela e sem janela. Registrar decisão técnica e propriedade de cada recurso.
+**Acceptance**  Demonstrate creation, partial failure, destruction, safe double close and recovery with and without a window. Record the technical decision and the ownership of each resource.
 
-**Depende de**  [R01](CATALOGO.md#r01) · [B26](CATALOGO.md#b26)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R06) · [Índice](#area0)
+**Depends on**  [R01](CATALOGO.md#r01) · [B26](CATALOGO.md#b26)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R06) · [Index](#area0)
 
 <a id="r07"></a>
-### R07 · Provar paridade entre janela e execução sem janela
+### R07 · Prove parity between windowed and windowless runs
 
-Dispositivos · P1 · Validar · Porte M · render + platform
+Devices · P1 · Validate · Size M · render + platform
 
-**Ponto de partida**  O teste compara limites e recursos Vulkan. Xvfb e uma placa física medem aspectos diferentes.  
+**Starting point**  The test compares Vulkan limits and features. Xvfb and a physical card measure different aspects.  
 [`m13-m16/trogon/cmd/internal/integration/vulkan_linux_test.go`](../m13-m16/trogon/cmd/internal/integration/vulkan_linux_test.go)
 
-**Trabalho**  Rodar na mesma placa e driver, com e sem janela. Registrar IDs, limites, recursos opcionais, escala e modo de apresentação. Repetir após mover a janela e recriar a superfície.
+**Work**  Run on the same card and driver, with and without a window. Record IDs, limits, optional features, scale and presentation mode. Repeat after moving the window and recreating the surface.
 
-**Aceite**  TestVulkanWindowMatchesHeadless passa sem pular. Divergência de adaptador abre resultado inconclusivo. A restauração mantém o dispositivo válido e sem fallback silencioso.
+**Acceptance**  TestVulkanWindowMatchesHeadless passes without being skipped. An adapter mismatch yields an inconclusive result. The restore keeps the device valid and without a silent fallback.
 
-**Depende de**  [R01](CATALOGO.md#r01)  
-**Libera diretamente**  [R11](CATALOGO.md#r11) · [R27](CATALOGO.md#r27)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R07) · [Índice](#area0)
+**Depends on**  [R01](CATALOGO.md#r01)  
+**Directly unblocks**  [R11](CATALOGO.md#r11) · [R27](CATALOGO.md#r27)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R07) · [Index](#area0)
 
 <a id="r08"></a>
-### R08 · Certificar Direct3D 12 em Windows físico
+### R08 · Certify Direct3D 12 on physical Windows
 
-Dispositivos · P0 · Validar · Porte G · gpu + render
+Devices · P0 · Validate · Size L · gpu + render
 
-**Ponto de partida**  HLSL foi gerado. Esse resultado não demonstra aceitação pelo compilador de Windows nem igualdade de pixels no hardware.  
+**Starting point**  HLSL was generated. That result does not demonstrate acceptance by the Windows compiler or pixel equality on the hardware.  
 [`m11-m12/render/native_shader_test.go`](../m11-m12/render/native_shader_test.go)
 
-**Trabalho**  Executar a seleção explícita dx12, sem fallback, comparar WGSL e o caminho SPIR-V em WARP e placa física em relatórios separados. Exercitar compute, morfos, MSAA, perda e retorno do foco.
+**Work**  Run the explicit dx12 selection, without fallback, and compare WGSL and the SPIR-V path on WARP and a physical card in separate reports. Exercise compute, morphs, MSAA, and loss and return of focus.
 
-**Aceite**  TestDX12BuiltinParity e TestDX12CrossBitCount passam no adaptador declarado. Guardar imagens e erros da camada de depuração. WARP não encerra a tarefa física.
+**Acceptance**  TestDX12BuiltinParity and TestDX12CrossBitCount pass on the declared adapter. Keep images and debug layer errors. WARP does not close the physical task.
 
-**Depende de**  [R01](CATALOGO.md#r01)  
-**Libera diretamente**  [R13](CATALOGO.md#r13) · [R15](CATALOGO.md#r15)  
-**Referências na matriz**  M7.9  
-[Abrir no painel](index.html#R08) · [Índice](#area0)
+**Depends on**  [R01](CATALOGO.md#r01)  
+**Directly unblocks**  [R13](CATALOGO.md#r13) · [R15](CATALOGO.md#r15)  
+**Matrix references**  M7.9  
+[Open in the dashboard](index.html#R08) · [Index](#area0)
 
 <a id="r09"></a>
-### R09 · Certificar Metal em Mac físico
+### R09 · Certify Metal on a physical Mac
 
-Dispositivos · P0 · Validar · Porte G · gpu + render
+Devices · P0 · Validate · Size L · gpu + render
 
-**Ponto de partida**  Há histórico de vazamento e limites em dispositivos virtuais Apple. O estado atual em hardware real segue sem prova.  
+**Starting point**  There is a history of leaks and limits on virtual Apple devices. The current state on real hardware remains without evidence.  
 [`m13-m16/trogon/docs/upstream/1-metal-blockptr-leak.md`](../m13-m16/trogon/docs/upstream/1-metal-blockptr-leak.md)
 
-**Trabalho**  Rodar em Apple Silicon, confrontar o caminho padrão e o experimental. Medir memória após ciclos de criação, troca de tamanho, recarga e encerramento. Conferir vínculos visíveis a mais de um estágio.
+**Work**  Run on Apple Silicon and compare the default path with the experimental one. Measure memory after cycles of creation, resizing, reloading and shutdown. Check bindings visible to more than one stage.
 
-**Aceite**  TestMetalBuiltinParity e TestMetalCrossBitCount passam. A memória estabiliza após aquecimento, sem objetos vivos indevidos. Registrar versão do macOS, chip e instrumentos.
+**Acceptance**  TestMetalBuiltinParity and TestMetalCrossBitCount pass. Memory stabilises after warm-up, without objects improperly left alive. Record the macOS version, chip and instruments.
 
-**Depende de**  [R01](CATALOGO.md#r01)  
-**Libera diretamente**  [R13](CATALOGO.md#r13)  
-**Referências na matriz**  M7.9  
-[Abrir no painel](index.html#R09) · [Índice](#area0)
+**Depends on**  [R01](CATALOGO.md#r01)  
+**Directly unblocks**  [R13](CATALOGO.md#r13)  
+**Matrix references**  M7.9  
+[Open in the dashboard](index.html#R09) · [Index](#area0)
 
 <a id="r10"></a>
-### R10 · Expandir cobertura Vulkan além da RTX
+### R10 · Expand Vulkan coverage beyond RTX
 
-Dispositivos · P1 · Validar · Porte G · render + QA
+Devices · P1 · Validate · Size L · render + QA
 
-**Ponto de partida**  Há resultados locais em lavapipe e RTX 3070 Ti. Outros fornecedores precisam de evidência da revisão atual.  
+**Starting point**  There are local results on lavapipe and RTX 3070 Ti. Other vendors need evidence from the current revision.  
 [`m13-m16/trogon/docs/platforms.md`](../m13-m16/trogon/docs/platforms.md)
 
-**Trabalho**  Repetir raster, transparência, computação, multidraw, compressão de texturas e limites em Intel integrada e AMD. Gravar diferenças de capacidade e escolher o caminho reduzido quando necessário.
+**Work**  Repeat raster, transparency, compute, multidraw, texture compression and limits on integrated Intel and AMD. Record capability differences and choose the reduced path when necessary.
 
-**Aceite**  Cada célula publicada traz modelo, driver, sistema, recursos, imagens e resultado da rota. Nenhum teste pulado recebe selo de aprovação.
+**Acceptance**  Each published cell includes model, driver, system, features, images and route result. No skipped test receives a pass mark.
 
-**Depende de**  [R01](CATALOGO.md#r01)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R10) · [Índice](#area0)
+**Depends on**  [R01](CATALOGO.md#r01)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R10) · [Index](#area0)
 
 <a id="r11"></a>
-### R11 · Cobrir perda real de dispositivo e de superfície
+### R11 · Cover real device and surface loss
 
-Dispositivos · P1 · Parcial · Porte G · render + platform
+Devices · P1 · Partial · Size L · render + platform
 
-**Ponto de partida**  O plugin reconstrói o renderizador e preserva volumes de pós-processamento. O teste de recuperação injeta falhas.  
+**Starting point**  The plugin rebuilds the renderer and preserves post-processing volumes. The recovery test injects failures.  
 [`m11-m12/render/recover.go`](../m11-m12/render/recover.go)
 
-**Trabalho**  Estender ao retorno de suspensão, mudança de monitor, minimização e superfície inválida. Regerar recursos derivados, invalidar handles antigos e reconstruir o controlador de resolução.
+**Work**  Extend to resume from suspend, monitor change, minimisation and an invalid surface. Regenerate derived resources, invalidate old handles and rebuild the resolution controller.
 
-**Aceite**  Após recuperação o mundo tem o mesmo hash, materiais, aparência e HUD retornam. Duas tentativas consecutivas frustradas mostram a tela de erro sem laço infinito.
+**Acceptance**  After recovery the world has the same hash, and materials, look and HUD return. Two consecutive failed attempts show the error screen without an infinite loop.
 
-**Depende de**  [R07](CATALOGO.md#r07)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R11) · [Índice](#area0)
+**Depends on**  [R07](CATALOGO.md#r07)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R11) · [Index](#area0)
 
 <a id="r12"></a>
-### R12 · Verificar sincronização entre miniaturas e apresentação
+### R12 · Verify synchronisation between thumbnails and presentation
 
-Dispositivos · P1 · Validar · Porte M · render + gpu
+Devices · P1 · Validate · Size M · render + gpu
 
-**Ponto de partida**  O envio Vulkan fora da tela protege semáforos da imagem da janela. Há mais combinações de uso de superfície que um quadro trivial.  
+**Starting point**  Offscreen Vulkan submission protects the window image semaphores. There are more combinations of surface use than a trivial frame.  
 [`m11-m12/render/wgpu/swapchain.go`](../m11-m12/render/wgpu/swapchain.go)
 
-**Trabalho**  Alternar leitura de pixels, upload, miniatura, resolve MSAA, janela sem desenho, resize e apresentação na mesma fila. Ativar camadas de validação no laboratório.
+**Work**  Alternate pixel readback, upload, thumbnail, MSAA resolve, a window with no drawing, resize and presentation in the same queue. Enable validation layers in the lab.
 
-**Aceite**  Nenhuma espera infinita, apresentação dupla ou advertência de sincronização. Confirmar consumo do semáforo apenas pelo envio que usa a superfície.
+**Acceptance**  No infinite wait, double presentation or synchronisation warning. Confirm that the semaphore is consumed only by the submission that uses the surface.
 
-**Depende de**  [R01](CATALOGO.md#r01)  
-**Libera diretamente**  —  
-**Referências na matriz**  U1  
-[Abrir no painel](index.html#R12) · [Índice](#area0)
+**Depends on**  [R01](CATALOGO.md#r01)  
+**Directly unblocks**  —  
+**Matrix references**  U1  
+[Open in the dashboard](index.html#R12) · [Index](#area0)
 
 <a id="r13"></a>
-### R13 · Decidir a promoção do caminho SPIR-V nos outros backends
+### R13 · Decide on promoting the SPIR-V path in the other backends
 
-Shaders · P1 · Parcial · Porte M · render + shader
+Shaders · P1 · Partial · Size M · render + shader
 
-**Ponto de partida**  Os 62 módulos embutidos chegam aos escritores HLSL e MSL. Em DX12 e Metal a opção continua experimental. Projetos e recargas ficam em WGSL.  
+**Starting point**  The 62 built-in modules reach the HLSL and MSL writers. On DX12 and Metal the option remains experimental. Projects and reloads stay in WGSL.  
 [`m11-m12/render/internal/builtinshader/compile.go`](../m11-m12/render/internal/builtinshader/compile.go)
 
-**Trabalho**  Comparar compilação fria, número de variantes, tempo de primeira imagem e erros nativos por família de GPU. Definir ativação gradual por backend com opção de reversão.
+**Work**  Compare cold compilation, number of variants, time to first image and native errors by GPU family. Define gradual activation per backend with a rollback option.
 
-**Aceite**  Só trocar o padrão de um backend com imagens e custos aceitos nele. Uma recarga inválida mantém o último programa válido e explica arquivo e linha.
+**Acceptance**  Change a backend's default only with images and costs accepted on it. An invalid reload keeps the last valid program and explains the file and line.
 
-**Depende de**  [R08](CATALOGO.md#r08) · [R09](CATALOGO.md#r09)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R13) · [Índice](#area0)
+**Depends on**  [R08](CATALOGO.md#r08) · [R09](CATALOGO.md#r09)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R13) · [Index](#area0)
 
 <a id="r14"></a>
-### R14 · Remover a necessidade de reduzir OpBitCount localmente
+### R14 · Remove the need to lower OpBitCount locally
 
-Shaders · P2 · Parcial · Porte M · shader + render
+Shaders · P2 · Partial · Size M · shader + render
 
-**Ponto de partida**  A expansão por operações inteiras cobre o caso escalar u32 usado pelos morfos. Tipos com sinal ou vetores ainda usam a alternativa WGSL.  
+**Starting point**  The expansion into integer operations covers the scalar u32 case used by morphs. Signed types or vectors still use the WGSL alternative.  
 [`m11-m12/render/internal/builtinshader/bitcount.go`](../m11-m12/render/internal/builtinshader/bitcount.go)
 
-**Trabalho**  Adicionar suporte tipado ao leitor compartilhado, testar largura, sinal e vetores. Comparar módulos antes de escolher entre a regra local e a versão do leitor.
+**Work**  Add typed support to the shared reader and test width, sign and vectors. Compare modules before choosing between the local rule and the reader's version.
 
-**Aceite**  A matriz de tipos passa na leitura e nos dois escritores. Comparar as 65.600 entradas com referência de CPU e repetir os testes de morfos. Retirar a regra local só após atualizar as versões.
+**Acceptance**  The type matrix passes in reading and in both writers. Compare the 65,600 inputs with a CPU reference and repeat the morph tests. Remove the local rule only after updating the versions.
 
-**Depende de**  [R01](CATALOGO.md#r01)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R14) · [Índice](#area0)
+**Depends on**  [R01](CATALOGO.md#r01)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R14) · [Index](#area0)
 
 <a id="r15"></a>
-### R15 · Investigar a geração direta de DXIL
+### R15 · Investigate direct DXIL generation
 
-Shaders · P2 · Investigar · Porte X · shader + gpu
+Shaders · P2 · Investigate · Size XL · shader + gpu
 
-**Ponto de partida**  A opção GOGPU_DX12_DXIL é independente da tradução para HLSL. O estudo anterior falhou em iluminação e compute.  
+**Starting point**  The GOGPU_DX12_DXIL option is independent of the translation to HLSL. The previous study failed in lighting and compute.  
 [`m11-m12/render/docs/native-shaders.md`](../m11-m12/render/docs/native-shaders.md)
 
-**Trabalho**  Guardar exemplos mínimos de cada falha, distinguir erro de emissão, validação e criação de pipeline. Comparar com a rota HLSL e identificar quais casos justificam manter o experimento.
+**Work**  Keep minimal examples of each failure and distinguish emission, validation and pipeline creation errors. Compare with the HLSL route and identify which cases justify keeping the experiment.
 
-**Aceite**  Publicar a matriz por estágio e uma decisão. Liberar a opção para jogo apenas com o corpus aprovado e teste de imagem em Windows.
+**Acceptance**  Publish the matrix by stage and a decision. Release the option for game use only with the corpus passing and an image test on Windows.
 
-**Depende de**  [R08](CATALOGO.md#r08)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R15) · [Índice](#area0)
+**Depends on**  [R08](CATALOGO.md#r08)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R15) · [Index](#area0)
 
 <a id="r16"></a>
-### R16 · Persistir cache de pipelines com invalidação correta
+### R16 · Persist the pipeline cache with correct invalidation
 
-Shaders · P1 · Parcial · Porte G · gpu + render
+Shaders · P1 · Partial · Size L · gpu + render
 
-**Ponto de partida**  O compartilhamento atual evita recompilar fontes iguais dentro de um renderizador. Isso não garante reutilização após reiniciar o processo.  
+**Starting point**  The current sharing avoids recompiling identical sources within one renderer. This does not guarantee reuse after restarting the process.  
 [`m11-m12/render/builtin_modules.go`](../m11-m12/render/builtin_modules.go)
 
-**Trabalho**  Avaliar cache do driver e suporte a serialização. Chavear por adaptador, driver, compilador, fonte expandida, layout, formatos e amostragem. Escrever atomicamente e limitar tamanho.
+**Work**  Evaluate the driver cache and serialisation support. Key by adapter, driver, compiler, expanded source, layout, formats and sampling. Write atomically and limit the size.
 
-**Aceite**  Medir primeira cena fria e quente. Arquivo truncado, troca de driver e alteração de include recompilam sem fechar o jogo. Registrar acertos, descartes e tempo poupado.
+**Acceptance**  Measure the first scene cold and warm. A truncated file, a driver change and an include change recompile without closing the game. Record hits, discards and time saved.
 
-**Depende de**  [R01](CATALOGO.md#r01)  
-**Libera diretamente**  —  
-**Referências na matriz**  U23, M6.7  
-[Abrir no painel](index.html#R16) · [Índice](#area0)
+**Depends on**  [R01](CATALOGO.md#r01)  
+**Directly unblocks**  —  
+**Matrix references**  U23, M6.7  
+[Open in the dashboard](index.html#R16) · [Index](#area0)
 
 <a id="r17"></a>
-### R17 · Antecipar variantes antes da primeira aparição
+### R17 · Prepare variants before their first appearance
 
-Shaders · P1 · Parcial · Porte M · render + assets
+Shaders · P1 · Partial · Size M · render + assets
 
-**Ponto de partida**  PrewarmBuiltins cobre variantes padrão e pode incluir as de aparência. Materiais e efeitos opcionais dependem da configuração da cena.  
+**Starting point**  PrewarmBuiltins covers default variants and can include the look variants. Optional materials and effects depend on the scene configuration.  
 [`m11-m12/render/prewarm_test.go`](../m11-m12/render/prewarm_test.go)
 
-**Trabalho**  Capturar combinações usadas durante rotas, gerar manifesto por pacote e carregar por orçamento antes da próxima sala. Não pré-compilar o produto cartesiano de opções.
+**Work**  Capture combinations used during routes, generate a manifest per package and load within a budget before the next room. Do not precompile the Cartesian product of options.
 
-**Aceite**  Rota já aquecida não compila no quadro de entrada de uma sala. Variante inesperada aparece no relatório com origem e custo. A memória respeita o limite definido para o ensaio.
+**Acceptance**  An already warmed route does not compile in the frame that enters a room. An unexpected variant appears in the report with its origin and cost. Memory respects the limit defined for the trial.
 
-**Depende de**  [R01](CATALOGO.md#r01)  
-**Libera diretamente**  —  
-**Referências na matriz**  M6.7  
-[Abrir no painel](index.html#R17) · [Índice](#area0)
+**Depends on**  [R01](CATALOGO.md#r01)  
+**Directly unblocks**  —  
+**Matrix references**  M6.7  
+[Open in the dashboard](index.html#R17) · [Index](#area0)
 
 <a id="r18"></a>
-### R18 · Recolher recursos de cenas descarregadas
+### R18 · Reclaim resources from unloaded scenes
 
-Memória · P1 · Parcial · Porte G · scenerender + assets
+Memory · P1 · Partial · Size L · scenerender + assets
 
-**Ponto de partida**  O próprio extrator registra que uploads sem instância podem permanecer até o encerramento.  
+**Starting point**  The extractor itself notes that uploads without an instance can remain until shutdown.  
 [`m11-m12/render/scenerender/plugin.go`](../m11-m12/render/scenerender/plugin.go)
 
-**Trabalho**  Contabilizar referências de mundos, prefabs, prévias e pacotes ainda em voo. Liberar após confirmação da GPU, com tolerância curta para reentrada e cancelamento.
+**Work**  Count references from worlds, prefabs, previews and packets still in flight. Release after GPU confirmation, with a short tolerance for re-entry and cancellation.
 
-**Aceite**  Alternar duas salas e uma prévia por 100 ciclos propostos. Os recursos retornam ao patamar estável, sem usar ID liberado nem perder dados de uma vista ativa.
+**Acceptance**  Alternate two rooms and a preview for 100 proposed cycles. Resources return to the stable level, without using a released ID or losing data from an active view.
 
-**Depende de**  [R01](CATALOGO.md#r01)  
-**Libera diretamente**  [R19](CATALOGO.md#r19) · [R39](CATALOGO.md#r39)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R18) · [Índice](#area0)
+**Depends on**  [R01](CATALOGO.md#r01)  
+**Directly unblocks**  [R19](CATALOGO.md#r19) · [R39](CATALOGO.md#r39)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R18) · [Index](#area0)
 
 <a id="r19"></a>
-### R19 · Gerir residência de texturas e mips
+### R19 · Manage texture and mip residency
 
-Memória · P1 · Parcial · Porte G · render + assets
+Memory · P1 · Partial · Size L · render + assets
 
-**Ponto de partida**  O limite de VRAM já pode descartar mips altos durante upload. Falta planejar a volta do detalhe conforme uso.  
+**Starting point**  The VRAM limit can already discard high mips during upload. Planning the return of detail according to use is still missing.  
 [`m11-m12/render/render.go`](../m11-m12/render/render.go)
 
-**Trabalho**  Medir densidade projetada, pedir níveis gradualmente, priorizar vistas principais e manter mips mínimos. Controlar filas por bytes e evitar oscilação no limite.
+**Work**  Measure projected density, request levels gradually, prioritise main views and keep minimum mips. Control queues by bytes and avoid oscillation at the limit.
 
-**Aceite**  Aproximar, afastar e atravessar portal com orçamento apertado. A textura melhora quando há espaço, sem repetição de uploads em repouso. Registrar pico temporário e permanência.
+**Acceptance**  Move closer, move away and cross a portal with a tight budget. The texture improves when there is space, without repeated uploads at rest. Record temporary peak and residency.
 
-**Depende de**  [R18](CATALOGO.md#r18)  
-**Libera diretamente**  [R41](CATALOGO.md#r41) · [R42](CATALOGO.md#r42)  
-**Referências na matriz**  U22, U22-budget, M4b.8, M7.2  
-[Abrir no painel](index.html#R19) · [Índice](#area0)
+**Depends on**  [R18](CATALOGO.md#r18)  
+**Directly unblocks**  [R41](CATALOGO.md#r41) · [R42](CATALOGO.md#r42)  
+**Matrix references**  U22, U22-budget, M4b.8, M7.2  
+[Open in the dashboard](index.html#R19) · [Index](#area0)
 
 <a id="r20"></a>
-### R20 · Ligar resolução dinâmica à medição do aplicativo
+### R20 · Connect dynamic resolution to the application's measurement
 
-Memória · P1 · Parcial · Porte M · render + SDK
+Memory · P1 · Partial · Size M · render + SDK
 
-**Ponto de partida**  O controlador opera em 50%, 75% e 100% de cada dimensão. A aplicação ainda fornece o custo de quadro.  
+**Starting point**  The controller operates at 50%, 75% and 100% of each dimension. The application still supplies the frame cost.  
 [`m11-m12/render/dynamic_resolution.go`](../m11-m12/render/dynamic_resolution.go)
 
-**Trabalho**  Consumir amostra válida após leitura, excluir espera de apresentação e aquecimento. Disponibilizar orçamento e teto, indicar escala efetiva e restaurar modo manual ao desligar.
+**Work**  Consume a valid sample after readback, excluding presentation wait and warm-up. Provide a budget and a ceiling, indicate the effective scale and restore manual mode when turned off.
 
-**Aceite**  Induzir carga sustentada, pico único e recuperação. Só a primeira deve baixar qualidade de forma estável. A escala sobe conforme a política, sem mudar HUD, picking nem estado da simulação.
+**Acceptance**  Induce sustained load, a single spike and recovery. Only the first should lower quality stably. The scale rises according to the policy, without changing HUD, picking or simulation state.
 
-**Depende de**  [R04](CATALOGO.md#r04)  
-**Libera diretamente**  [R34](CATALOGO.md#r34) · [R65](CATALOGO.md#r65)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R20) · [Índice](#area0)
+**Depends on**  [R04](CATALOGO.md#r04)  
+**Directly unblocks**  [R34](CATALOGO.md#r34) · [R65](CATALOGO.md#r65)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R20) · [Index](#area0)
 
 <a id="r21"></a>
-### R21 · Dar aos volumes uma representação na cena
+### R21 · Give volumes a representation in the scene
 
-Pós-processamento · P1 · Integrar · Porte M · core + render
+Post-processing · P1 · Integrate · Size M · core + render
 
-**Ponto de partida**  SetPostProcess recebe uma aparência global e volumes em memória. A demonstração constrói tudo em Go.  
+**Starting point**  SetPostProcess receives a global look and volumes in memory. The demo builds everything in Go.  
 [`m11-m12/render/postprocess.go`](../m11-m12/render/postprocess.go)
 
-**Trabalho**  Registrar um componente de cena com GUID, forma, parâmetros, peso, prioridade e transição. Guardar a transformação no mundo e definir como tratar escala não uniforme e rotação de caixa. Manter schema_version 1.
+**Work**  Register a scene component with GUID, shape, parameters, weight, priority and transition. Store the transform in the world and define how to treat non-uniform scale and box rotation. Keep schema_version 1.
 
-**Aceite**  Caixa, esfera, volume desativado e parâmetros extremos salvam e reabrem. Forma ambígua, número não finito e propriedade fora do intervalo geram erro com a entidade e preservam o documento.
+**Acceptance**  A box, a sphere, a disabled volume and extreme parameters save and reopen. An ambiguous shape, a non-finite number and an out-of-range property generate an error naming the entity and preserve the document.
 
-**Depende de**  [R01](CATALOGO.md#r01)  
-**Libera diretamente**  [R22](CATALOGO.md#r22)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R21) · [Índice](#area0)
+**Depends on**  [R01](CATALOGO.md#r01)  
+**Directly unblocks**  [R22](CATALOGO.md#r22)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R21) · [Index](#area0)
 
 <a id="r22"></a>
-### R22 · Extrair volumes sem contaminar mundos e câmeras
+### R22 · Extract volumes without contaminating worlds and cameras
 
-Pós-processamento · P1 · Integrar · Porte G · scenerender + render
+Post-processing · P1 · Integrate · Size L · scenerender + render
 
-**Ponto de partida**  PostProcessAt amostra por posição, mas a lista configurada pertence ao renderizador. Studio, jogo e miniatura podem dividir o dispositivo.  
+**Starting point**  PostProcessAt samples by position, but the configured list belongs to the renderer. Studio, game and thumbnail can share the device.  
 [`m11-m12/render/scenerender/plugin.go`](../m11-m12/render/scenerender/plugin.go)
 
-**Trabalho**  Separar os conjuntos por mundo e vista no pacote extraído. Ordenar por prioridade e um desempate persistente. Copiar ao publicar, reaproveitar buffers quando a revisão não muda e tratar câmera sem volume.
+**Work**  Separate the sets by world and view in the extracted packet. Sort by priority and a persistent tie-break. Copy on publish, reuse buffers when the revision does not change and handle a camera without a volume.
 
-**Aceite**  Duas cenas sobrepostas em coordenadas idênticas mantêm tratamentos distintos. Reordenar entidades não altera a imagem. Remover um volume ou sair de Play limpa só o conjunto afetado.
+**Acceptance**  Two overlapping scenes at identical coordinates keep distinct treatments. Reordering entities does not change the image. Removing a volume or leaving Play clears only the affected set.
 
-**Depende de**  [R21](CATALOGO.md#r21)  
-**Libera diretamente**  [R23](CATALOGO.md#r23) · [R24](CATALOGO.md#r24) · [R62](CATALOGO.md#r62)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R22) · [Índice](#area0)
+**Depends on**  [R21](CATALOGO.md#r21)  
+**Directly unblocks**  [R23](CATALOGO.md#r23) · [R24](CATALOGO.md#r24) · [R62](CATALOGO.md#r62)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R22) · [Index](#area0)
 
 <a id="r23"></a>
-### R23 · Editar o volume diretamente no Studio
+### R23 · Edit the volume directly in Studio
 
-Pós-processamento · P1 · Proposta · Porte G · editor
+Post-processing · P1 · Proposal · Size L · editor
 
-**Ponto de partida**  A cena de demonstração troca cores em execução. Faltam ferramentas para o autor posicionar e revisar essas áreas.  
+**Starting point**  The demo scene changes colours at runtime. Tools for the author to position and review these areas are missing.  
 [`m11-m12/editor/studio/viewport.go`](../m11-m12/editor/studio/viewport.go)
 
-**Trabalho**  Criar comando de inclusão, contorno da área interna e zona de transição, alças de tamanho e campos numéricos. Mostrar câmeras afetadas, peso final e botão de comparação temporária. Integrar teclado, leitor de tela e diário.
+**Work**  Create an add command, an outline of the inner area and transition zone, size handles and numeric fields. Show affected cameras, final weight and a temporary comparison button. Integrate keyboard, screen reader and journal.
 
-**Aceite**  Criar sem código uma caixa fria e uma esfera quente. Arrastar continuamente resulta em um único desfazer. Comparar, salvar, fechar, reabrir e repetir a rota sem diferenças inesperadas.
+**Acceptance**  Create a cold box and a warm sphere without code. Continuous dragging results in a single undo. Compare, save, close, reopen and repeat the route without unexpected differences.
 
-**Depende de**  [R22](CATALOGO.md#r22) · [A01](CATALOGO.md#a01)  
-**Libera diretamente**  [R24](CATALOGO.md#r24) · [R25](CATALOGO.md#r25)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R23) · [Índice](#area0)
+**Depends on**  [R22](CATALOGO.md#r22) · [A01](CATALOGO.md#a01)  
+**Directly unblocks**  [R24](CATALOGO.md#r24) · [R25](CATALOGO.md#r25)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R23) · [Index](#area0)
 
 <a id="r24"></a>
-### R24 · Provar a transição em movimento e em captura
+### R24 · Prove the transition in motion and in capture
 
-Pós-processamento · P1 · Validar · Porte M · QA + render
+Post-processing · P1 · Validate · Size M · QA + render
 
-**Ponto de partida**  Há verificações de pixels, bordas, sobreposição, prewarm e restauração. Os três PNGs da demonstração usam grades fixas na mesma câmera.  
+**Starting point**  There are checks for pixels, borders, overlap, prewarm and restore. The three demo PNGs use fixed grids on the same camera.  
 [`m11-m12/render/postprocess_test.go`](../m11-m12/render/postprocess_test.go)
 
-**Trabalho**  Gravar percurso amostrado desde fora até dentro da região, incluindo canto da caixa, centro da esfera e empate. Repetir em software e Vulkan com FXAA e escala reduzida.
+**Work**  Record a sampled route from outside to inside the region, including the box corner, the sphere centre and a tie. Repeat in software and Vulkan with FXAA and reduced scale.
 
-**Aceite**  Comparar valores interpolados com referência independente para os pesos 0, 0,5 e 1. O percurso inverso coincide, o HUD não muda e desligar o efeito restaura os bytes de referência no mesmo dispositivo.
+**Acceptance**  Compare interpolated values with an independent reference for weights 0, 0.5 and 1. The reverse route matches, the HUD does not change and turning the effect off restores the reference bytes on the same device.
 
-**Depende de**  [R22](CATALOGO.md#r22) · [R23](CATALOGO.md#r23)  
-**Libera diretamente**  [R65](CATALOGO.md#r65)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R24) · [Índice](#area0)
+**Depends on**  [R22](CATALOGO.md#r22) · [R23](CATALOGO.md#r23)  
+**Directly unblocks**  [R65](CATALOGO.md#r65)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R24) · [Index](#area0)
 
 <a id="r25"></a>
-### R25 · Reutilizar perfis de cor e sobrescrever campos
+### R25 · Reuse colour profiles and override fields
 
-Pós-processamento · P2 · Proposta · Porte M · editor + assets
+Post-processing · P2 · Proposal · Size M · editor + assets
 
-**Ponto de partida**  Cada volume atual substitui a aparência completa segundo seu peso, inclusive parâmetros iguais a zero.  
+**Starting point**  Each current volume replaces the complete look according to its weight, including parameters equal to zero.  
 [`m11-m12/render/postprocess.go`](../m11-m12/render/postprocess.go)
 
-**Trabalho**  Introduzir perfil compartilhado por GUID com substituições explícitas por propriedade, prévia e comando para restaurar herança. Definir cor neutra e ciclo de edição de referências ausentes.
+**Work**  Introduce a profile shared by GUID with explicit per-property overrides, a preview and a command to restore inheritance. Define neutral colour and the editing cycle for missing references.
 
-**Aceite**  Dois ambientes compartilham contraste. Um substitui somente a saturação. Editar o perfil atualiza ambos sem desfazer a exceção, e remover o perfil mostra o diagnóstico correto.
+**Acceptance**  Two environments share contrast. One overrides only the saturation. Editing the profile updates both without undoing the exception, and removing the profile shows the correct diagnostic.
 
-**Depende de**  [R23](CATALOGO.md#r23)  
-**Libera diretamente**  [R26](CATALOGO.md#r26)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R25) · [Índice](#area0)
+**Depends on**  [R23](CATALOGO.md#r23)  
+**Directly unblocks**  [R26](CATALOGO.md#r26)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R25) · [Index](#area0)
 
 <a id="r26"></a>
-### R26 · Importar tabelas de transformação de cor
+### R26 · Import colour transform tables
 
-Pós-processamento · P2 · Proposta · Porte G · assets + render
+Post-processing · P2 · Proposal · Size L · assets + render
 
-**Ponto de partida**  A correção atual é paramétrica com faixas de luminância. Produções podem precisar de uma transformação preparada fora do motor.  
+**Starting point**  The current correction is parametric with luminance ranges. Productions may need a transform prepared outside the engine.  
 [`m11-m12/render/shaders/grade.wgsl`](../m11-m12/render/shaders/grade.wgsl)
 
-**Trabalho**  Definir domínio e espaço de cor, tamanho suportado e ordem dos eixos de uma LUT 3D. Validar na importação, prever textura achatada para backend limitado e ajustar intensidade.
+**Work**  Define the domain and colour space, supported size and axis order of a 3D LUT. Validate on import, provide for a flattened texture on limited backends and adjust intensity.
 
-**Aceite**  A tabela identidade preserva a rampa dentro da tolerância registrada. Uma tabela de troca de canais coincide com referência de CPU. Entrada malformada não substitui a última versão.
+**Acceptance**  The identity table preserves the ramp within the recorded tolerance. A channel-swap table matches a CPU reference. Malformed input does not replace the last version.
 
-**Depende de**  [R25](CATALOGO.md#r25)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R26) · [Índice](#area0)
+**Depends on**  [R25](CATALOGO.md#r25)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R26) · [Index](#area0)
 
 <a id="r27"></a>
-### R27 · Definir uma cadeia de saída HDR de ponta a ponta
+### R27 · Define an end-to-end HDR output chain
 
-Pós-processamento · P2 · Proposta · Porte X · platform + render
+Post-processing · P2 · Proposal · Size XL · platform + render
 
-**Ponto de partida**  Há alvo HDR interno e conversão para apresentação. Essa etapa não certifica saída HDR em um monitor.  
+**Starting point**  There is an internal HDR target and a conversion for presentation. This step does not certify HDR output on a monitor.  
 [`m11-m12/render/shaders/post.wgsl`](../m11-m12/render/shaders/post.wgsl)
 
-**Trabalho**  Negociar formato e espaço da superfície. Mapear luminância, branco da interface, metadados e retorno SDR por monitor. Tratar mudanças de tela e capturas separadamente.
+**Work**  Negotiate the surface format and space. Map luminance, interface white, metadata and SDR fallback per monitor. Handle display changes and captures separately.
 
-**Aceite**  Calibrar em monitor compatível, conferir padrões de preto e recorte, legibilidade e captura SDR. Ao voltar a monitor SDR, a cena não fica lavada nem a interface estoura.
+**Acceptance**  Calibrate on a compatible monitor and check black and clipping patterns, legibility and SDR capture. On returning to an SDR monitor, the scene is not washed out and the interface is not blown out.
 
-**Depende de**  [R07](CATALOGO.md#r07)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R27) · [Índice](#area0)
+**Depends on**  [R07](CATALOGO.md#r07)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R27) · [Index](#area0)
 
 <a id="r28"></a>
-### R28 · Estender exposição e câmera física
+### R28 · Extend exposure and the physical camera
 
-Pós-processamento · P2 · Parcial · Porte G · render + editor
+Post-processing · P2 · Partial · Size L · render + editor
 
-**Ponto de partida**  A lente já mede exposição em grade, suaviza a adaptação e usa foco e abertura. O modo Low retira profundidade de campo.  
+**Starting point**  The lens already meters exposure on a grid, smooths adaptation and uses focus and aperture. Low mode removes depth of field.  
 [`m11-m12/render/lens.go`](../m11-m12/render/lens.go)
 
-**Trabalho**  Avaliar histograma com percentis, máscara de medição, trava de exposição e transição após corte. Exibir foco e zona nítida no visor, preservando a opção atual em baixo custo.
+**Work**  Evaluate a histogram with percentiles, a metering mask, exposure lock and transition after a cut. Show focus and the sharp zone in the viewfinder, preserving the current option at low cost.
 
-**Aceite**  Entrar e sair de uma sala com janela brilhante. Medir adaptação sem oscilação e resposta a um único pixel intenso. A trava mantém EV e uma câmera não usa histórico de outra.
+**Acceptance**  Enter and leave a room with a bright window. Measure adaptation without oscillation and the response to a single intense pixel. The lock holds EV, and one camera does not use another's history.
 
-**Depende de**  [R04](CATALOGO.md#r04)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R28) · [Índice](#area0)
+**Depends on**  [R04](CATALOGO.md#r04)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R28) · [Index](#area0)
 
 <a id="r29"></a>
-### R29 · Identificar a história de cada vista
+### R29 · Identify the history of each view
 
-Temporal · P1 · Proposta · Porte G · render + core
+Temporal · P1 · Proposal · Size L · render + core
 
-**Ponto de partida**  A pirâmide de profundidade usa histórico de visibilidade. Ainda é preciso definir a identidade temporal da imagem de câmera.  
+**Starting point**  The depth pyramid uses visibility history. The temporal identity of the camera image still needs to be defined.  
 [`m11-m12/render/targets.go`](../m11-m12/render/targets.go)
 
-**Trabalho**  Introduzir ID estável por câmera e destino, matrizes anteriores sem jitter e razão de invalidação. Tratar corte, teleporte, troca de mundo, zoom brusco, resize e perda do dispositivo.
+**Work**  Introduce a stable ID per camera and target, previous matrices without jitter and an invalidation reason. Handle cut, teleport, world change, abrupt zoom, resize and device loss.
 
-**Aceite**  Trocar a ordem de duas vistas em quadros seguidos não cruza históricos. Pausar, voltar no tempo e trocar resolução não reutiliza dados inválidos. Registrar motivos de descarte.
+**Acceptance**  Swapping the order of two views in consecutive frames does not mix histories. Pausing, going back in time and changing resolution do not reuse invalid data. Record discard reasons.
 
-**Depende de**  [R01](CATALOGO.md#r01)  
-**Libera diretamente**  [A28](CATALOGO.md#a28) · [R30](CATALOGO.md#r30) · [R45](CATALOGO.md#r45) · [R46](CATALOGO.md#r46) · [R52](CATALOGO.md#r52) · [R62](CATALOGO.md#r62)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R29) · [Índice](#area0)
+**Depends on**  [R01](CATALOGO.md#r01)  
+**Directly unblocks**  [A28](CATALOGO.md#a28) · [R30](CATALOGO.md#r30) · [R45](CATALOGO.md#r45) · [R46](CATALOGO.md#r46) · [R52](CATALOGO.md#r52) · [R62](CATALOGO.md#r62)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R29) · [Index](#area0)
 
 <a id="r30"></a>
-### R30 · Gerar vetores de movimento de câmera e objetos rígidos
+### R30 · Generate motion vectors for the camera and rigid objects
 
-Temporal · P1 · Proposta · Porte G · render + core
+Temporal · P1 · Proposal · Size L · render + core
 
-**Ponto de partida**  A reconstrução precisa localizar onde um ponto visível estava no quadro anterior, inclusive quando o objeto se move com a câmera parada.  
+**Starting point**  Reconstruction needs to locate where a visible point was in the previous frame, including when the object moves with the camera still.  
 [`m11-m12/render/shaders/mesh.wgsl`](../m11-m12/render/shaders/mesh.wgsl)
 
-**Trabalho**  Definir convenção de sinal, unidade, profundidade reversa e escala interna. Guardar transformações anteriores por identidade de instância. Descrever fundo, objeto novo e superfície invisível.
+**Work**  Define conventions for sign, unit, reversed depth and internal scale. Store previous transforms by instance identity. Describe background, new object and invisible surface.
 
-**Aceite**  Cena estática dá vetor zero. Uma translação conhecida de oito pixels recupera direção e módulo. Movimento de câmera e movimento do objeto se cancelam no caso projetado. Exibir mapa de vetores.
+**Acceptance**  A static scene gives a zero vector. A known translation of eight pixels recovers direction and magnitude. Camera movement and object movement cancel out in the designed case. Display the vector map.
 
-**Depende de**  [R29](CATALOGO.md#r29)  
-**Libera diretamente**  [R31](CATALOGO.md#r31) · [R32](CATALOGO.md#r32)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R30) · [Índice](#area0)
+**Depends on**  [R29](CATALOGO.md#r29)  
+**Directly unblocks**  [R31](CATALOGO.md#r31) · [R32](CATALOGO.md#r32)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R30) · [Index](#area0)
 
 <a id="r31"></a>
-### R31 · Corrigir velocidade de pele, morfos e vegetação
+### R31 · Correct the velocity of skin, morphs and vegetation
 
-Temporal · P2 · Proposta · Porte G · render + animation
+Temporal · P2 · Proposal · Size L · render + animation
 
-**Ponto de partida**  O deslocamento de um vértice animado não se deduz da matriz rígida. Pele e morfos já são aplicados na geometria atual.  
+**Starting point**  The displacement of an animated vertex cannot be deduced from the rigid matrix. Skinning and morphs are already applied to the current geometry.  
 [`m11-m12/render/shaders/skin.wgsl`](../m11-m12/render/shaders/skin.wgsl)
 
-**Trabalho**  Preservar paletas e pesos anteriores com limite de memória. Reproduzir a mesma deformação do passe de cor. Marcar como inválidas trocas de topologia e instâncias sem estado anterior.
+**Work**  Preserve previous palettes and weights with a memory limit. Reproduce the same deformation as the colour pass. Mark topology changes and instances without previous state as invalid.
 
-**Aceite**  Com câmera fixa e personagem falando, lábios, punhos e tecido têm movimento local. A troca de LOD não lança vetores pela tela. Medir custo por personagem no close e na multidão.
+**Acceptance**  With a fixed camera and a talking character, lips, wrists and fabric have local motion. The LOD change does not throw vectors across the screen. Measure cost per character in the close-up and in the crowd.
 
-**Depende de**  [R30](CATALOGO.md#r30)  
-**Libera diretamente**  [R33](CATALOGO.md#r33) · [R35](CATALOGO.md#r35)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R31) · [Índice](#area0)
+**Depends on**  [R30](CATALOGO.md#r30)  
+**Directly unblocks**  [R33](CATALOGO.md#r33) · [R35](CATALOGO.md#r35)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R31) · [Index](#area0)
 
 <a id="r32"></a>
-### R32 · Implementar antisserrilhamento temporal em resolução nativa
+### R32 · Implement temporal antialiasing at native resolution
 
-Temporal · P2 · Proposta · Porte X · render
+Temporal · P2 · Proposal · Size XL · render
 
-**Ponto de partida**  A referência oferece FXAA e MSAA. Nenhum desses modos acumula amostras de cor de quadros anteriores.  
+**Starting point**  The reference offers FXAA and MSAA. Neither of these modes accumulates colour samples from previous frames.  
 [`m11-m12/render/antialias_test.go`](../m11-m12/render/antialias_test.go)
 
-**Trabalho**  Adicionar jitter determinístico, reprojeção por velocidade e rejeição por profundidade. Limitar o histórico pela vizinhança e excluir HUD. Usar resolução nativa primeiro e preservar o modo espacial como saída segura.
+**Work**  Add deterministic jitter, velocity reprojection and depth rejection. Clamp the history by the neighbourhood and exclude the HUD. Use native resolution first and preserve the spatial mode as a safe fallback.
 
-**Aceite**  Comparar sequências de grades finas, texto 3D e objeto cruzando uma porta com referência superamostrada. Quantificar cintilação e persistência após oclusão. O primeiro quadro depois de um corte não mostra a cena anterior.
+**Acceptance**  Compare sequences of fine grids, 3D text and an object crossing a doorway with a supersampled reference. Quantify flicker and persistence after occlusion. The first frame after a cut does not show the previous scene.
 
-**Depende de**  [R30](CATALOGO.md#r30)  
-**Libera diretamente**  [R33](CATALOGO.md#r33) · [R34](CATALOGO.md#r34)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R32) · [Índice](#area0)
+**Depends on**  [R30](CATALOGO.md#r30)  
+**Directly unblocks**  [R33](CATALOGO.md#r33) · [R34](CATALOGO.md#r34)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R32) · [Index](#area0)
 
 <a id="r33"></a>
-### R33 · Tratar pixels sem histórico confiável
+### R33 · Handle pixels without reliable history
 
-Temporal · P2 · Proposta · Porte G · render + effects
+Temporal · P2 · Proposal · Size L · render + effects
 
-**Ponto de partida**  Vidro, faíscas e superfícies emissivas podem mudar cor sem corresponder ao movimento da superfície opaca.  
+**Starting point**  Glass, sparks and emissive surfaces can change colour without corresponding to the motion of the opaque surface.  
 [`m11-m12/render/shaders/particle.wgsl`](../m11-m12/render/shaders/particle.wgsl)
 
-**Trabalho**  Produzir máscara de reatividade e confiança para partículas, reflexos, cabelo e iluminação variável. Combinar com rejeição por desoclusão e visualizar o peso aceito.
+**Work**  Produce a reactivity and confidence mask for particles, reflections, hair and variable lighting. Combine it with disocclusion rejection and visualise the accepted weight.
 
-**Aceite**  Uma faísca apagada não deixa trilha persistente. Uma face em movimento não perde detalhes na boca. Registrar comparação com a máscara ligada e desligada e custo de preenchimento.
+**Acceptance**  An extinguished spark leaves no persistent trail. A moving face does not lose detail in the mouth. Record a comparison with the mask on and off and the fill cost.
 
-**Depende de**  [R31](CATALOGO.md#r31) · [R32](CATALOGO.md#r32) · [A33](CATALOGO.md#a33)  
-**Libera diretamente**  [R34](CATALOGO.md#r34)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R33) · [Índice](#area0)
+**Depends on**  [R31](CATALOGO.md#r31) · [R32](CATALOGO.md#r32) · [A33](CATALOGO.md#a33)  
+**Directly unblocks**  [R34](CATALOGO.md#r34)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R33) · [Index](#area0)
 
 <a id="r34"></a>
-### R34 · Reconstruir a imagem na resolução de saída
+### R34 · Reconstruct the image at output resolution
 
-Temporal · P2 · Proposta · Porte X · render
+Temporal · P2 · Proposal · Size XL · render
 
-**Ponto de partida**  A resolução dinâmica atual varia a quantidade de pixels internos. A ampliação atual não reconstrói detalhes com amostras de quadros anteriores.  
+**Starting point**  The current dynamic resolution varies the number of internal pixels. The current upscaling does not reconstruct detail with samples from previous frames.  
 [`m11-m12/render/dynamic_resolution.go`](../m11-m12/render/dynamic_resolution.go)
 
-**Trabalho**  Separar histórico em resolução nativa do raster interno, adaptar jitter e filtros à escala e invalidar regiões sem amostra. Medir nitidez sem acentuar halos e manter UI nativa.
+**Work**  Separate the native-resolution history from the internal raster, adapt jitter and filters to the scale and invalidate regions without samples. Measure sharpness without accentuating halos and keep the UI native.
 
-**Aceite**  Executar transições 100→75→50→100% em panorâmica, corte e cena estática. Comparar qualidade, memória e tempo com escala espacial e quadro nativo. Sem histórico válido, retornar com segurança ao filtro espacial.
+**Acceptance**  Run 100→75→50→100% transitions in a pan, a cut and a static scene. Compare quality, memory and time with spatial scaling and a native frame. Without valid history, fall back safely to the spatial filter.
 
-**Depende de**  [R20](CATALOGO.md#r20) · [R32](CATALOGO.md#r32) · [R33](CATALOGO.md#r33)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R34) · [Índice](#area0)
+**Depends on**  [R20](CATALOGO.md#r20) · [R32](CATALOGO.md#r32) · [R33](CATALOGO.md#r33)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R34) · [Index](#area0)
 
 <a id="r35"></a>
-### R35 · Desfoque de movimento por velocidade
+### R35 · Velocity-based motion blur
 
-Temporal · P2 · Proposta · Porte G · render + câmera
+Temporal · P2 · Proposal · Size L · render + camera
 
-**Ponto de partida**  O efeito de foco segue distância. Desfoque por movimento exige trajetória e intervalo de exposição.  
+**Starting point**  The focus effect follows distance. Motion blur requires a trajectory and an exposure interval.  
 [`m11-m12/render/lens.go`](../m11-m12/render/lens.go)
 
-**Trabalho**  Configurar obturador, intensidade e teto de amostras. Rejeitar fundo atrás de primeiro plano por profundidade, manter HUD nítido e desativar durante pausa e corte.
+**Work**  Configure shutter, intensity and sample ceiling. Reject background behind foreground by depth, keep the HUD sharp and disable during pause and cut.
 
-**Aceite**  Objeto móvel borra apenas na direção do deslocamento. Um quadro parado ou obturador zero mantém a referência. Verificar em duas taxas de quadros e com a opção de acessibilidade desligando o efeito.
+**Acceptance**  A moving object blurs only in the direction of displacement. A still frame or a zero shutter keeps the reference. Verify at two frame rates and with the accessibility option turning the effect off.
 
-**Depende de**  [R31](CATALOGO.md#r31)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R35) · [Índice](#area0)
+**Depends on**  [R31](CATALOGO.md#r31)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R35) · [Index](#area0)
 
 <a id="r36"></a>
-### R36 · Medir descarte correto em cenas adversas
+### R36 · Measure correct culling in adverse scenes
 
-Geometria · P1 · Validar · Porte M · render + Waterworks
+Geometry · P1 · Validate · Size M · render + Waterworks
 
-**Ponto de partida**  No corredor 6 foram descartados 95,3% de 42.074 meshlets com pixels preservados. A meta desse caso é no mínimo 70%.  
+**Starting point**  In corridor 6, 95.3% of 42,074 meshlets were culled with pixels preserved. The target for this case is at least 70%.  
 [`m11-m12/render/lod_test.go`](../m11-m12/render/lod_test.go)
 
-**Trabalho**  Repetir na revisão candidata com percurso lateral, giro rápido, abertura de portas, câmera muito próxima e múltiplas vistas. Separar descarte por frustum, face e oclusão.
+**Work**  Repeat on the candidate revision with a lateral route, fast turn, opening doors, a very close camera and multiple views. Separate culling by frustum, face and occlusion.
 
-**Aceite**  No caso oficial comparar cada pixel com oclusão desligada e registrar o limiar. Nas variações não sumir geometria visível. Publicar contagens e verificar caminho sem multidraw.
+**Acceptance**  In the official case, compare each pixel with occlusion turned off and record the threshold. In the variations, no visible geometry disappears. Publish counts and verify the path without multidraw.
 
-**Depende de**  [R01](CATALOGO.md#r01)  
-**Libera diretamente**  [R37](CATALOGO.md#r37) · [R38](CATALOGO.md#r38) · [R41](CATALOGO.md#r41)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R36) · [Índice](#area0)
+**Depends on**  [R01](CATALOGO.md#r01)  
+**Directly unblocks**  [R37](CATALOGO.md#r37) · [R38](CATALOGO.md#r38) · [R41](CATALOGO.md#r41)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R36) · [Index](#area0)
 
 <a id="r37"></a>
-### R37 · Descartar partes deformadas sem cortar o personagem
+### R37 · Cull deformed parts without cutting the character
 
-Geometria · P2 · Parcial · Porte G · render + animation
+Geometry · P2 · Partial · Size L · render + animation
 
-**Ponto de partida**  Malhas com pele ou morfos usam limites expandidos e podem ser desenhadas inteiras. Isso protege o resultado com mais trabalho de GPU.  
+**Starting point**  Meshes with skinning or morphs use expanded bounds and may be drawn whole. This protects the result at the price of more GPU work.  
 [`m11-m12/render/morph.go`](../m11-m12/render/morph.go)
 
-**Trabalho**  Calcular envelopes conservadores por grupo de vértices e lista de articulações. Reavaliar limites de pesos extremos, poses negativas e LOD. Voltar ao desenho inteiro na dúvida.
+**Work**  Calculate conservative envelopes per vertex group and joint list. Re-evaluate bounds for extreme weights, negative poses and LOD. Fall back to drawing the whole mesh when in doubt.
 
-**Aceite**  Varrer poses extremas contra desenho sem descarte, inclusive sombra e seleção. Nenhum pixel ou extremidade desaparece e a economia de triângulos supera o custo do cálculo na cena alvo.
+**Acceptance**  Sweep extreme poses against drawing without culling, including shadow and selection. No pixel or extremity disappears, and the triangle savings exceed the cost of the calculation in the target scene.
 
-**Depende de**  [R36](CATALOGO.md#r36)  
-**Libera diretamente**  [R47](CATALOGO.md#r47)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R37) · [Índice](#area0)
+**Depends on**  [R36](CATALOGO.md#r36)  
+**Directly unblocks**  [R47](CATALOGO.md#r47)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R37) · [Index](#area0)
 
 <a id="r38"></a>
-### R38 · Gerar hierarquias de grupos de triângulos no bake
+### R38 · Generate triangle cluster hierarchies in the bake
 
-Geometria · P2 · Proposta · Porte X · assets + render
+Geometry · P2 · Proposal · Size XL · assets + render
 
-**Ponto de partida**  Já há níveis de detalhe e meshlets. O próximo passo é uma representação que permita refinar só partes necessárias da malha.  
+**Starting point**  There are already levels of detail and meshlets. The next step is a representation that allows only the necessary parts of the mesh to be refined.  
 [`m11-m12/render/lod.go`](../m11-m12/render/lod.go)
 
-**Trabalho**  Agrupar triângulos espacialmente, calcular erro geométrico, simplificar preservando fronteiras e materiais e gerar páginas pequenas com pais de reserva. Começar por malhas rígidas.
+**Work**  Group triangles spatially, calculate geometric error, simplify while preserving borders and materials, and generate small pages with fallback parents. Start with rigid meshes.
 
-**Aceite**  O mesmo arquivo gera a mesma hierarquia em duas árvores limpas. Validar erros, fronteiras e material por grupo. A representação mais grosseira sozinha desenha o objeto inteiro.
+**Acceptance**  The same file generates the same hierarchy in two clean trees. Validate errors, borders and material per cluster. The coarsest representation alone draws the whole object.
 
-**Depende de**  [R36](CATALOGO.md#r36)  
-**Libera diretamente**  [R39](CATALOGO.md#r39)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R38) · [Índice](#area0)
+**Depends on**  [R36](CATALOGO.md#r36)  
+**Directly unblocks**  [R39](CATALOGO.md#r39)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R38) · [Index](#area0)
 
 <a id="r39"></a>
-### R39 · Carregar páginas de geometria sob orçamento
+### R39 · Load geometry pages within a budget
 
-Geometria · P2 · Proposta · Porte X · assets + render
+Geometry · P2 · Proposal · Size XL · assets + render
 
-**Ponto de partida**  LODs e visibilidade resolvem o que desenhar. A residência parcial precisa de seu próprio ciclo de pedidos, cancelamento e liberação.  
+**Starting point**  LODs and visibility resolve what to draw. Partial residency needs its own cycle of requests, cancellation and release.  
 [`m11-m12/render/scenerender/uploads.go`](../m11-m12/render/scenerender/uploads.go)
 
-**Trabalho**  Usar fila por importância projetada, manter pais até filhos completos, cancelar pedidos antigos e reciclar somente após liberação da GPU. Definir uma cota de memória temporária.
+**Work**  Use a queue by projected importance, keep parents until children are complete, cancel old requests and recycle only after GPU release. Define a temporary memory quota.
 
-**Aceite**  Com cache menor que o conjunto de dados, teleportar e voltar sem buracos nem estouro. Medir latência até o detalhe, pico de memória e páginas descartadas sem uso.
+**Acceptance**  With a cache smaller than the data set, teleport and return without holes or overflow. Measure latency until detail arrives, peak memory and pages discarded without use.
 
-**Depende de**  [R18](CATALOGO.md#r18) · [R38](CATALOGO.md#r38)  
-**Libera diretamente**  [R40](CATALOGO.md#r40) · [R51](CATALOGO.md#r51)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R39) · [Índice](#area0)
+**Depends on**  [R18](CATALOGO.md#r18) · [R38](CATALOGO.md#r38)  
+**Directly unblocks**  [R40](CATALOGO.md#r40) · [R51](CATALOGO.md#r51)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R39) · [Index](#area0)
 
 <a id="r40"></a>
-### R40 · Selecionar detalhe virtual por erro em tela
+### R40 · Select virtual detail by screen-space error
 
-Geometria · P3 · Proposta · Porte X · render + gpu
+Geometry · P3 · Proposal · Size XL · render + gpu
 
-**Ponto de partida**  Há um caminho de compute para descarte. Uma hierarquia paginada requer escolher um conjunto coerente de nós a cada vista.  
+**Starting point**  There is a compute path for culling. A paged hierarchy requires choosing a consistent set of nodes for each view.  
 [`m11-m12/render/shaders/cull.wgsl`](../m11-m12/render/shaders/cull.wgsl)
 
-**Trabalho**  Percorrer a hierarquia por erro projetado, emitir comandos indiretos e realimentar faltas de página. Respeitar capacidade de buffers e usar seleção convencional em adaptadores limitados.
+**Work**  Traverse the hierarchy by projected error, emit indirect commands and feed back page misses. Respect buffer capacity and use conventional selection on limited adapters.
 
-**Aceite**  Variação contínua de distância sem fendas nem duplicação de pais e filhos. Comparar silhueta e custo com LOD convencional. Manter a opção desligada onde for mais cara.
+**Acceptance**  Continuous distance variation without cracks or duplication of parents and children. Compare silhouette and cost with conventional LOD. Keep the option off where it is more expensive.
 
-**Depende de**  [R39](CATALOGO.md#r39) · [R04](CATALOGO.md#r04)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R40) · [Índice](#area0)
+**Depends on**  [R39](CATALOGO.md#r39) · [R04](CATALOGO.md#r04)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R40) · [Index](#area0)
 
 <a id="r41"></a>
-### R41 · Reduzir custo de distritos distantes e folhagem
+### R41 · Reduce the cost of distant districts and foliage
 
-Geometria · P2 · Proposta · Porte G · worlds + render
+Geometry · P2 · Proposal · Size L · worlds + render
 
-**Ponto de partida**  O custo em um mundo aberto também depende de objetos pequenos, transparência mascarada e chamadas por material.  
+**Starting point**  The cost in an open world also depends on small objects, masked transparency and calls per material.  
 [`m11-m12/render/lod.go`](../m11-m12/render/lod.go)
 
-**Trabalho**  Criar representações agregadas por célula e instâncias agrupadas. Se o conteúdo mudar, invalidar só os agregados afetados. Separar desenho distante das colisões de jogo.
+**Work**  Create aggregate representations per cell and grouped instances. If the content changes, invalidate only the affected aggregates. Separate distant drawing from game collisions.
 
-**Aceite**  Percorrer limite de célula nos dois sentidos. Ausência de objetos duplicados, contagem de desenhos reduzida na vista distante, colisão e hashes inalterados.
+**Acceptance**  Cross a cell boundary in both directions. No duplicate objects, a reduced draw count in the distant view, and collision and hashes unchanged.
 
-**Depende de**  [R19](CATALOGO.md#r19) · [R36](CATALOGO.md#r36)  
-**Libera diretamente**  [R42](CATALOGO.md#r42)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R41) · [Índice](#area0)
+**Depends on**  [R19](CATALOGO.md#r19) · [R36](CATALOGO.md#r36)  
+**Directly unblocks**  [R42](CATALOGO.md#r42)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R41) · [Index](#area0)
 
 <a id="r42"></a>
-### R42 · Avaliar texturas virtuais de terreno
+### R42 · Evaluate virtual terrain textures
 
-Geometria · P3 · Proposta · Porte X · assets + worlds + render
+Geometry · P3 · Proposal · Size XL · assets + worlds + render
 
-**Ponto de partida**  Mipmaps reduzem resolução do recurso inteiro. Terrenos extensos podem justificar uma residência espacial mais fina.  
+**Starting point**  Mipmaps reduce the resolution of the whole resource. Extensive terrains may justify finer spatial residency.  
 [`m11-m12/render/shaders/material.wgsl`](../m11-m12/render/shaders/material.wgsl)
 
-**Trabalho**  Testar paginação por mosaico com margem para filtragem, página superior sempre residente, retorno de demanda e cache por formato. Comparar com atlas e streaming de mips.
+**Work**  Test tile-based paging with a margin for filtering, an always-resident top page, demand feedback and a cache per format. Compare with an atlas and mip streaming.
 
-**Aceite**  Registrar memória, falhas, preenchimento e qualidade em voo rápido. Verificar costuras em fronteiras de bioma. Descartar a proposta se o custo não superar a solução simples.
+**Acceptance**  Record memory, misses, fill and quality in fast flight. Check seams at biome borders. Discard the proposal if its cost does not improve on the simple solution.
 
-**Depende de**  [R19](CATALOGO.md#r19) · [R41](CATALOGO.md#r41)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R42) · [Índice](#area0)
+**Depends on**  [R19](CATALOGO.md#r19) · [R41](CATALOGO.md#r41)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R42) · [Index](#area0)
 
 <a id="r43"></a>
-### R43 · Construir uma galeria de referência para luz e materiais
+### R43 · Build a reference gallery for light and materials
 
-Iluminação · P1 · Validar · Porte M · render + arte
+Lighting · P1 · Validate · Size M · render + art
 
-**Ponto de partida**  A iluminação avalia materiais com fontes diretas e ambiente. Um quadro agradável não isola erros de energia ou escala.  
+**Starting point**  Lighting evaluates materials with direct sources and environment. A pleasing frame does not isolate errors of energy or scale.  
 [`m11-m12/render/shaders/pbr.wgsl`](../m11-m12/render/shaders/pbr.wgsl)
 
-**Trabalho**  Montar esfera de rugosidade variável, caixa difusa com parede vermelha, metal, vidro e exterior. Congelar exposição e separar irradiância, especular, sombra e composição.
+**Work**  Set up a sphere of varying roughness, a diffuse box with a red wall, metal, glass and an exterior. Freeze exposure and separate irradiance, specular, shadow and composition.
 
-**Aceite**  Guardar valores lineares em pontos fixos, imagens com legenda, modelo analítico simples e tempo por passe. Dobrar a fonte direta dobra sua contribuição linear antes do mapeamento de tons.
+**Acceptance**  Keep linear values at fixed points, captioned images, a simple analytic model and time per pass. Doubling the direct source doubles its linear contribution before tone mapping.
 
-**Depende de**  [R04](CATALOGO.md#r04)  
-**Libera diretamente**  [B45](CATALOGO.md#b45) · [R44](CATALOGO.md#r44) · [R47](CATALOGO.md#r47) · [R48](CATALOGO.md#r48) · [R49](CATALOGO.md#r49) · [R52](CATALOGO.md#r52) · [R53](CATALOGO.md#r53) · [R56](CATALOGO.md#r56) · [R57](CATALOGO.md#r57) · [R58](CATALOGO.md#r58) · [R61](CATALOGO.md#r61) · [R63](CATALOGO.md#r63)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R43) · [Índice](#area0)
+**Depends on**  [R04](CATALOGO.md#r04)  
+**Directly unblocks**  [B45](CATALOGO.md#b45) · [R44](CATALOGO.md#r44) · [R47](CATALOGO.md#r47) · [R48](CATALOGO.md#r48) · [R49](CATALOGO.md#r49) · [R52](CATALOGO.md#r52) · [R53](CATALOGO.md#r53) · [R56](CATALOGO.md#r56) · [R57](CATALOGO.md#r57) · [R58](CATALOGO.md#r58) · [R61](CATALOGO.md#r61) · [R63](CATALOGO.md#r63)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R43) · [Index](#area0)
 
 <a id="r44"></a>
-### R44 · Atualizar irradiância ao mover luzes e portas
+### R44 · Update irradiance when lights and doors move
 
-Iluminação · P2 · Parcial · Porte G · render + mundos
+Lighting · P2 · Partial · Size L · render + worlds
 
-**Ponto de partida**  O renderizador envia um volume de irradiância versionado à GPU. A versão permite reutilizar o dado estático.  
+**Starting point**  The renderer sends a versioned irradiance volume to the GPU. The version allows the static data to be reused.  
 [`m11-m12/render/gi.go`](../m11-m12/render/gi.go)
 
-**Trabalho**  Marcar regiões afetadas por alterações de geometria, materiais emissivos ou luz. Escalonar a atualização de sondas por importância, com teto de trabalho e visualização de idade.
+**Work**  Mark regions affected by changes to geometry, emissive materials or light. Stagger probe updates by importance, with a work ceiling and an age visualisation.
 
-**Aceite**  Abrir uma porta ilumina a sala vizinha. Fechá-la elimina a luz indireta dentro do prazo configurado. Câmera parada e cena imóvel deixam de atualizar sondas.
+**Acceptance**  Opening a door lights the neighbouring room. Closing it removes the indirect light within the configured time. A still camera and a motionless scene stop updating probes.
 
-**Depende de**  [R43](CATALOGO.md#r43)  
-**Libera diretamente**  [R45](CATALOGO.md#r45)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R44) · [Índice](#area0)
+**Depends on**  [R43](CATALOGO.md#r43)  
+**Directly unblocks**  [R45](CATALOGO.md#r45)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R44) · [Index](#area0)
 
 <a id="r45"></a>
-### R45 · Conter vazamento de luz indireta e estabilizar transições
+### R45 · Contain indirect light leaking and stabilise transitions
 
-Iluminação · P2 · Proposta · Porte G · render
+Lighting · P2 · Proposal · Size L · render
 
-**Ponto de partida**  O volume inicial é a referência para comparar a solução dinâmica proposta.  
+**Starting point**  The initial volume is the reference for comparing the proposed dynamic solution.  
 [`m11-m12/render/shaders/lit.wgsl`](../m11-m12/render/shaders/lit.wgsl)
 
-**Trabalho**  Ponderar sondas por visibilidade, distância, normal e confiança. Realocar amostras dentro de paredes. Invalidar o histórico em teleporte, troca de nível ou corte.
+**Work**  Weight probes by visibility, distance, normal and confidence. Relocate samples inside walls. Invalidate the history on teleport, level change or cut.
 
-**Aceite**  Em duas caixas separadas medir luminância na face escura, ruído no tempo e atraso após acender a luz. A solução reduz o vazamento frente à interpolação simples sem apagar a abertura.
+**Acceptance**  In two separate boxes, measure luminance on the dark face, noise over time and delay after turning on the light. The solution reduces leaking compared with simple interpolation without erasing the opening.
 
-**Depende de**  [R44](CATALOGO.md#r44) · [R29](CATALOGO.md#r29)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R45) · [Índice](#area0)
+**Depends on**  [R44](CATALOGO.md#r44) · [R29](CATALOGO.md#r29)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R45) · [Index](#area0)
 
 <a id="r46"></a>
-### R46 · Combinar reflexos em tela, sondas e traçado
+### R46 · Combine screen-space reflections, probes and tracing
 
-Iluminação · P2 · Proposta · Porte G · render
+Lighting · P2 · Proposal · Size L · render
 
-**Ponto de partida**  Há mapas de ambiente e um caminho computacional de raios. Uma superfície pode refletir conteúdo fora da tela.  
+**Starting point**  There are environment maps and a compute ray path. A surface can reflect content outside the screen.  
 [`m11-m12/render/env.go`](../m11-m12/render/env.go)
 
-**Trabalho**  Traçar na profundidade hierárquica, calcular confiança por espessura, rugosidade e borda. Resolver falhas com sonda local ou raio segundo o perfil. Exibir a origem por pixel.
+**Work**  Trace in the hierarchical depth and calculate confidence by thickness, roughness and edge. Resolve misses with a local probe or a ray according to the profile. Display the origin per pixel.
 
-**Aceite**  Mover uma coluna para fora do enquadramento não zera seu reflexo de forma abrupta. Registrar erro na borda, cobertura de cada fonte e custo contra o espelho de controle.
+**Acceptance**  Moving a column out of frame does not abruptly zero its reflection. Record the error at the edge, the coverage of each source and the cost against the control mirror.
 
-**Depende de**  [R04](CATALOGO.md#r04) · [R29](CATALOGO.md#r29)  
-**Libera diretamente**  [R48](CATALOGO.md#r48) · [R60](CATALOGO.md#r60) · [R63](CATALOGO.md#r63)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R46) · [Índice](#area0)
+**Depends on**  [R04](CATALOGO.md#r04) · [R29](CATALOGO.md#r29)  
+**Directly unblocks**  [R48](CATALOGO.md#r48) · [R60](CATALOGO.md#r60) · [R63](CATALOGO.md#r63)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R46) · [Index](#area0)
 
 <a id="r47"></a>
-### R47 · Incluir personagens deformados nos raios
+### R47 · Include deformed characters in the rays
 
-Iluminação · P2 · Parcial · Porte G · render + animação
+Lighting · P2 · Partial · Size L · render + animation
 
-**Ponto de partida**  O traçado por computação ignora instâncias com pele ou morfos.  
+**Starting point**  Compute tracing ignores instances with skinning or morphs.  
 [`m11-m12/render/raytrace.go`](../m11-m12/render/raytrace.go)
 
-**Trabalho**  Comparar proxy articulado, atualização dos limites da árvore e reconstrução parcial a partir de vértices deformados. Estimar o custo por personagem próximo e expor quedas de qualidade.
+**Work**  Compare an articulated proxy, updating the tree bounds and partial rebuilding from deformed vertices. Estimate the cost per nearby character and expose quality drops.
 
-**Aceite**  Uma mão animada oclui a luz e surge no espelho na pose correta. O modo econômico indica quantos objetos usaram proxy. O cenário rígido mantém seu resultado.
+**Acceptance**  An animated hand occludes the light and appears in the mirror in the correct pose. The economy mode indicates how many objects used a proxy. The rigid scenario keeps its result.
 
-**Depende de**  [R37](CATALOGO.md#r37) · [R43](CATALOGO.md#r43)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R47) · [Índice](#area0)
+**Depends on**  [R37](CATALOGO.md#r37) · [R43](CATALOGO.md#r43)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R47) · [Index](#area0)
 
 <a id="r48"></a>
-### R48 · Avaliar consultas de raios em hardware
+### R48 · Evaluate hardware ray queries
 
-Iluminação · P3 · Investigar · Porte X · GPU + render
+Lighting · P3 · Investigate · Size XL · GPU + render
 
-**Ponto de partida**  O caminho por computação usa árvores de aceleração em dois níveis e oferece uma referência portátil.  
+**Starting point**  The compute path uses two-level acceleration trees and offers a portable reference.  
 [`m11-m12/render/raytrace.go`](../m11-m12/render/raytrace.go)
 
-**Trabalho**  Medir disponibilidade na biblioteca GPU, custo de construção e atualização, compactação e suporte por adaptador. Isolar a extensão em uma opção detectada em execução.
+**Work**  Measure availability in the GPU library, build and update cost, compaction and support per adapter. Isolate the extension behind an option detected at runtime.
 
-**Aceite**  Comparar acertos de um conjunto de raios congelado, tempo total e memória em duas classes de GPU. Sem a capacidade, a mesma cena abre com o traçado portátil. Arquivar a decisão se o ganho não compensar.
+**Acceptance**  Compare hits from a frozen set of rays, total time and memory on two GPU classes. Without the capability, the same scene opens with portable tracing. Archive the decision if the gain is not worthwhile.
 
-**Depende de**  [R43](CATALOGO.md#r43) · [R46](CATALOGO.md#r46)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R48) · [Índice](#area0)
+**Depends on**  [R43](CATALOGO.md#r43) · [R46](CATALOGO.md#r46)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R48) · [Index](#area0)
 
 <a id="r49"></a>
-### R49 · Tornar previsível a saturação de luzes e sombras
+### R49 · Make light and shadow saturation predictable
 
-Iluminação · P1 · Parcial · Porte M · render
+Lighting · P1 · Partial · Size M · render
 
-**Ponto de partida**  A seleção limita luzes e reserva mais faces para uma fonte pontual do que para um foco.  
+**Starting point**  The selection limits lights and reserves more faces for a point source than for a spotlight.  
 [`m11-m12/render/lights.go`](../m11-m12/render/lights.go)
 
-**Trabalho**  Expor contagens por região, seleção, motivo da exclusão e faces ocupadas. Aplicar desempate estável e testar uma zona de transição para luzes próximas do corte.
+**Work**  Expose counts per region, selection, exclusion reason and occupied faces. Apply a stable tie-break and test a transition zone for lights near the cutoff.
 
-**Aceite**  Testar limite menos um, limite e limite mais um. Permutar entradas preserva a seleção equivalente. Uma câmera parada não alterna sombras entre fontes empatadas.
+**Acceptance**  Test limit minus one, limit and limit plus one. Permuting inputs preserves the equivalent selection. A still camera does not alternate shadows between tied sources.
 
-**Depende de**  [R43](CATALOGO.md#r43)  
-**Libera diretamente**  [R50](CATALOGO.md#r50)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R49) · [Índice](#area0)
+**Depends on**  [R43](CATALOGO.md#r43)  
+**Directly unblocks**  [R50](CATALOGO.md#r50)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R49) · [Index](#area0)
 
 <a id="r50"></a>
-### R50 · Estabilizar sombras em movimento e a longa distância
+### R50 · Stabilise shadows in motion and at long distance
 
-Iluminação · P2 · Parcial · Porte G · render
+Lighting · P2 · Partial · Size L · render
 
-**Ponto de partida**  Há cascatas solares, ajuste de viés e sombras locais. O alcance e o custo afetam a multidão.  
+**Starting point**  There are sun cascades, bias adjustment and local shadows. Range and cost affect the crowd.  
 [`m11-m12/render/shaders/shadow.wgsl`](../m11-m12/render/shaders/shadow.wgsl)
 
-**Trabalho**  Ajustar projeção à grade de texels, mesclar a fronteira, calibrar viés por inclinação e permitir filtro por perfil. Produzir sobreposição de cascatas e resolução efetiva.
+**Work**  Snap the projection to the texel grid, blend the border, calibrate bias by slope and allow a filter per profile. Produce an overlay of cascades and effective resolution.
 
-**Aceite**  Percorrer uma rampa com cerca fina e pés em contato. Medir deslocamento, cintilação e perda de contato no limite de cada cascata, com o mesmo orçamento de mapas.
+**Acceptance**  Traverse a ramp with a thin fence and feet in contact. Measure displacement, flicker and loss of contact at the limit of each cascade, with the same map budget.
 
-**Depende de**  [R49](CATALOGO.md#r49)  
-**Libera diretamente**  [R51](CATALOGO.md#r51)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R50) · [Índice](#area0)
+**Depends on**  [R49](CATALOGO.md#r49)  
+**Directly unblocks**  [R51](CATALOGO.md#r51)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R50) · [Index](#area0)
 
 <a id="r51"></a>
-### R51 · Prototipar sombras paginadas por demanda
+### R51 · Prototype on-demand paged shadows
 
-Iluminação · P3 · Investigar · Porte X · render + GPU
+Lighting · P3 · Investigate · Size XL · render + GPU
 
-**Ponto de partida**  O caminho atual distribui mapas finitos. A necessidade de páginas deve ser medida em um distrito denso.  
+**Starting point**  The current path distributes a finite number of maps. The need for pages must be measured in a dense district.  
 [`m11-m12/render/lights.go`](../m11-m12/render/lights.go)
 
-**Trabalho**  Projetar demanda a partir da profundidade, alocar páginas com limite fixo, invalidar por objeto e luz. Manter uma representação grosseira quando houver falta de páginas.
+**Work**  Project demand from depth, allocate pages with a fixed limit, and invalidate by object and light. Keep a coarse representation when pages run short.
 
-**Aceite**  Em cena parada, a segunda captura reutiliza páginas. Mover um oclusor invalida a região correta. Sob pressão nenhuma área fica sem sombra por falha de alocação. Comparar com R50.
+**Acceptance**  In a still scene, the second capture reuses pages. Moving an occluder invalidates the correct region. Under pressure, no area is left without shadow because of an allocation failure. Compare with R50.
 
-**Depende de**  [R50](CATALOGO.md#r50) · [R39](CATALOGO.md#r39)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R51) · [Índice](#area0)
+**Depends on**  [R50](CATALOGO.md#r50) · [R39](CATALOGO.md#r39)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R51) · [Index](#area0)
 
 <a id="r52"></a>
-### R52 · Espalhar luz em neblina volumétrica local
+### R52 · Scatter light in local volumetric fog
 
-Atmosfera · P2 · Proposta · Porte G · render + arte
+Atmosphere · P2 · Proposal · Size L · render + art
 
-**Ponto de partida**  A névoa atual depende da altura e considera o sol. O primeiro componente do mundo prevalece.  
+**Starting point**  The current fog depends on height and considers the sun. The first component in the world prevails.  
 [`m11-m12/render/shaders/fog.wgsl`](../m11-m12/render/shaders/fog.wgsl)
 
-**Trabalho**  Acumular densidade local em uma grade de câmera, integrar espalhamento de luzes com sombras, compor em profundidade e limitar histórico nas desoclusões.
+**Work**  Accumulate local density in a camera grid, integrate scattering from lights with shadows, composite in depth and limit history at disocclusions.
 
-**Aceite**  Uma lanterna atravessa a névoa apenas na sala definida. Parede interrompe o feixe e o corte de câmera limpa o rastro. Perfil básico reproduz a névoa atual.
+**Acceptance**  A flashlight shines through the fog only in the defined room. A wall interrupts the beam, and the camera cut clears the trail. The basic profile reproduces the current fog.
 
-**Depende de**  [R29](CATALOGO.md#r29) · [R43](CATALOGO.md#r43)  
-**Libera diretamente**  [R54](CATALOGO.md#r54)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R52) · [Índice](#area0)
+**Depends on**  [R29](CATALOGO.md#r29) · [R43](CATALOGO.md#r43)  
+**Directly unblocks**  [R54](CATALOGO.md#r54)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R52) · [Index](#area0)
 
 <a id="r53"></a>
-### R53 · Sincronizar céu, exposição e ciclo solar
+### R53 · Synchronise sky, exposure and solar cycle
 
-Atmosfera · P2 · Proposta · Porte G · render + mundos
+Atmosphere · P2 · Proposal · Size L · render + worlds
 
-**Ponto de partida**  O céu é desenhado separadamente. Uma alteração de hora precisa também chegar à iluminação e às sondas.  
+**Starting point**  The sky is drawn separately. A change of time also needs to reach the lighting and the probes.  
 [`m11-m12/render/shaders/sky.wgsl`](../m11-m12/render/shaders/sky.wgsl)
 
-**Trabalho**  Definir hora da simulação, direção solar, turbidez e atualização amortizada dos mapas de ambiente. Gravar amanhecer, meio-dia e crepúsculo com o mesmo relógio.
+**Work**  Define simulation time, sun direction, turbidity and amortised updating of the environment maps. Record dawn, noon and dusk with the same clock.
 
-**Aceite**  Restaurar um horário recupera a direção, a sombra e o céu correspondentes. A passagem pela meia-noite é contínua e pausar a simulação não move o sol.
+**Acceptance**  Restoring a time of day recovers the corresponding direction, shadow and sky. Passing through midnight is continuous, and pausing the simulation does not move the sun.
 
-**Depende de**  [R43](CATALOGO.md#r43)  
-**Libera diretamente**  [R54](CATALOGO.md#r54)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R53) · [Índice](#area0)
+**Depends on**  [R43](CATALOGO.md#r43)  
+**Directly unblocks**  [R54](CATALOGO.md#r54)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R53) · [Index](#area0)
 
 <a id="r54"></a>
-### R54 · Experimentar nuvens com sombra e clima regional
+### R54 · Experiment with clouds with shadow and regional weather
 
-Atmosfera · P3 · Investigar · Porte X · render + arte
+Atmosphere · P3 · Investigate · Size XL · render + art
 
-**Ponto de partida**  A etapa parte do céu e da névoa. O custo de volumes de grande extensão precisa ser demonstrado.  
+**Starting point**  This stage starts from the sky and the fog. The cost of very large volumes needs to be demonstrated.  
 [`m11-m12/render/shaders/sky.wgsl`](../m11-m12/render/shaders/sky.wgsl)
 
-**Trabalho**  Comparar camadas texturizadas com marcha de raios em resolução reduzida. Derivar vento e cobertura de um campo comum sem alterar a simulação pelo tempo de quadro.
+**Work**  Compare textured layers with ray marching at reduced resolution. Derive wind and coverage from a common field without letting frame time change the simulation.
 
-**Aceite**  Duas rotas com a mesma hora e semente encontram a mesma frente. Medir ruído no horizonte, atraso da sombra, VRAM e custo no pior enquadramento. Preservar céu simples.
+**Acceptance**  Two routes with the same time and seed meet the same weather front. Measure noise at the horizon, shadow delay, VRAM and cost in the worst framing. Preserve the simple sky.
 
-**Depende de**  [R52](CATALOGO.md#r52) · [R53](CATALOGO.md#r53)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R54) · [Índice](#area0)
+**Depends on**  [R52](CATALOGO.md#r52) · [R53](CATALOGO.md#r53)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R54) · [Index](#area0)
 
 <a id="r55"></a>
-### R55 · Aplicar morfos a materiais com shader próprio
+### R55 · Apply morphs to materials with their own shader
 
-Materiais · P1 · Parcial · Porte G · render + materiais
+Materials · P1 · Partial · Size L · render + materials
 
-**Ponto de partida**  O caminho padrão deforma antes da pele. O material personalizado desenha a forma de base.  
+**Starting point**  The default path deforms before skinning. The custom material draws the base shape.  
 [`m11-m12/render/morph.go`](../m11-m12/render/morph.go)
 
-**Trabalho**  Compartilhar o contrato de vértices entre programas padrão e personalizados. Validar os atributos e sinalizar incompatibilidade antes de trocar o pipeline.
+**Work**  Share the vertex contract between default and custom programs. Validate the attributes and signal incompatibility before swapping the pipeline.
 
-**Aceite**  Comparar silhueta, seleção, profundidade, sombra e sonda em pesos negativo, zero e positivo. Um shader inválido mantém a última versão funcional.
+**Acceptance**  Compare silhouette, selection, depth, shadow and probe at negative, zero and positive weights. An invalid shader keeps the last working version.
 
-**Depende de**  [R01](CATALOGO.md#r01)  
-**Libera diretamente**  [R57](CATALOGO.md#r57)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R55) · [Índice](#area0)
+**Depends on**  [R01](CATALOGO.md#r01)  
+**Directly unblocks**  [R57](CATALOGO.md#r57)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R55) · [Index](#area0)
 
 <a id="r56"></a>
-### R56 · Oferecer camadas de material com limites de custo
+### R56 · Offer material layers with cost limits
 
-Materiais · P2 · Proposta · Porte G · render + editor
+Materials · P2 · Proposal · Size L · render + editor
 
-**Ponto de partida**  A avaliação de materiais serve de base ao grafo de autoria. A composição de várias camadas multiplica variantes.  
+**Starting point**  Material evaluation serves as the basis for the authoring graph. Composing several layers multiplies variants.  
 [`m11-m12/render/shaders/material.wgsl`](../m11-m12/render/shaders/material.wgsl)
 
-**Trabalho**  Definir entradas tipadas para base, normal, verniz e máscara. Compartilhar amostras, eliminar ramos constantes e mostrar o custo estimado antes de compilar.
+**Work**  Define typed inputs for base, normal, clear coat and mask. Share samples, eliminate constant branches and show the estimated cost before compiling.
 
-**Aceite**  Reabrir uma superfície de pintura molhada preserva o resultado no Studio e no jogo. Uma camada de peso zero gera a imagem de controle. Excesso de recursos aponta o nó.
+**Acceptance**  Reopening a wet paint surface preserves the result in Studio and in the game. A layer with zero weight generates the control image. Excess resources point to the node.
 
-**Depende de**  [R43](CATALOGO.md#r43) · [A03](CATALOGO.md#a03)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R56) · [Índice](#area0)
+**Depends on**  [R43](CATALOGO.md#r43) · [A03](CATALOGO.md#a03)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R56) · [Index](#area0)
 
 <a id="r57"></a>
-### R57 · Diferenciar pele, olhos, cabelo e tecido por distância
+### R57 · Differentiate skin, eyes, hair and fabric by distance
 
-Materiais · P2 · Proposta · Porte G · render + personagens
+Materials · P2 · Proposal · Size L · render + characters
 
-**Ponto de partida**  O ensaio de multidão e os morfos dão uma referência de pose. A qualidade do material precisa de avaliação separada.  
+**Starting point**  The crowd trial and the morphs provide a pose reference. Material quality needs separate evaluation.  
 [`m11-m12/render/shaders/pbr.wgsl`](../m11-m12/render/shaders/pbr.wgsl)
 
-**Trabalho**  Experimentar difusão de pele em tela, reflexo de córnea, anisotropia de mechas e brilho de tecido. Prever representação simplificada e transição por tamanho projetado.
+**Work**  Experiment with screen-space skin diffusion, corneal reflection, hair strand anisotropy and fabric sheen. Provide for a simplified representation and a transition by projected size.
 
-**Aceite**  Revisor compara perfil, contraluz e giro sob três luzes. Registrar custo de um rosto e cem figuras. Silhueta do cabelo continua coerente durante a troca.
+**Acceptance**  A reviewer compares profile, backlight and turn under three lights. Record the cost of one face and of one hundred figures. The hair silhouette remains consistent during the switch.
 
-**Depende de**  [R43](CATALOGO.md#r43) · [R55](CATALOGO.md#r55)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R57) · [Índice](#area0)
+**Depends on**  [R43](CATALOGO.md#r43) · [R55](CATALOGO.md#r55)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R57) · [Index](#area0)
 
 <a id="r58"></a>
-### R58 · Ordenar translucência e resolver refração
+### R58 · Order translucency and resolve refraction
 
-Materiais · P2 · Parcial · Porte G · render
+Materials · P2 · Partial · Size L · render
 
-**Ponto de partida**  Partículas aditivas, transparências e superfícies opacas precisam se combinar em uma ordem definida.  
+**Starting point**  Additive particles, transparencies and opaque surfaces need to combine in a defined order.  
 [`m11-m12/render/passes.go`](../m11-m12/render/passes.go)
 
-**Trabalho**  Separar transmissão de cor aditiva. Comparar ordenação por objeto com acumulação ponderada, limitar deslocamento nas bordas e preservar profundidade dos opacos.
+**Work**  Separate transmission from additive colour. Compare per-object sorting with weighted accumulation, limit displacement at the edges and preserve the depth of opaque surfaces.
 
-**Aceite**  Vidros cruzados, água e fumaça não desaparecem ao trocar a ordem de criação. Fundo não vaza sobre um oclusor. Registrar erro frente à composição ordenada conhecida.
+**Acceptance**  Crossed panes of glass, water and smoke do not disappear when the creation order changes. The background does not leak over an occluder. Record the error against the known sorted composition.
 
-**Depende de**  [R43](CATALOGO.md#r43)  
-**Libera diretamente**  [R60](CATALOGO.md#r60)  
-**Referências na matriz**  M3.12  
-[Abrir no painel](index.html#R58) · [Índice](#area0)
+**Depends on**  [R43](CATALOGO.md#r43)  
+**Directly unblocks**  [R60](CATALOGO.md#r60)  
+**Matrix references**  M3.12  
+[Open in the dashboard](index.html#R58) · [Index](#area0)
 
 <a id="r59"></a>
-### R59 · Escolher receptores e canais de decalques
+### R59 · Choose decal receivers and channels
 
-Materiais · P1 · Parcial · Porte M · render + editor
+Materials · P1 · Partial · Size M · render + editor
 
-**Ponto de partida**  Uma projeção atinge qualquer superfície na caixa, inclusive o personagem que passa.  
+**Starting point**  A projection hits any surface in the box, including a passing character.  
 [`m11-m12/render/shaders/decal.wgsl`](../m11-m12/render/shaders/decal.wgsl)
 
-**Trabalho**  Adicionar máscara de receptor, canais de cor, normal e rugosidade, prioridade e visualização do limite por vista. Preservar o comportamento de cenas antigas no mesmo formato.
+**Work**  Add a receiver mask, colour, normal and roughness channels, priority and a visualisation of the limit per view. Preserve the behaviour of old scenes in the same format.
 
-**Aceite**  Uma marca de piso ignora o pé e altera somente o canal escolhido. Sobreposição e excesso de decalques têm ordem estável, contagem e aviso no Studio.
+**Acceptance**  A floor mark ignores the foot and changes only the chosen channel. Overlapping and excess decals have a stable order, a count and a warning in Studio.
 
-**Depende de**  [R01](CATALOGO.md#r01)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R59) · [Índice](#area0)
+**Depends on**  [R01](CATALOGO.md#r01)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R59) · [Index](#area0)
 
 <a id="r60"></a>
-### R60 · Desenhar água com profundidade e margem coerente
+### R60 · Draw water with consistent depth and banks
 
-Materiais · P2 · Proposta · Porte G · render + mundos
+Materials · P2 · Proposal · Size L · render + worlds
 
-**Ponto de partida**  Um curso gerado precisa de uma representação que encontre a margem e acompanhe os níveis de detalhe.  
+**Starting point**  A generated watercourse needs a representation that meets the bank and follows the levels of detail.  
 [`m11-m12/render/shaders/lit.wgsl`](../m11-m12/render/shaders/lit.wgsl)
 
-**Trabalho**  Gerar faixa de superfície, direção de fluxo e distância à borda. Ligar absorção, reflexo, espuma e plano submerso à altura compartilhada com o mundo.
+**Work**  Generate a surface strip, flow direction and distance to the edge. Connect absorption, reflection, foam and the submerged plane to the height shared with the world.
 
-**Aceite**  Cruzar duas células mostra fluxo contínuo. Atravessar o plano de água altera a visibilidade sem buraco no horizonte. O perfil básico funciona sem reflexos em tela.
+**Acceptance**  Crossing two cells shows continuous flow. Passing through the water plane changes visibility without a hole at the horizon. The basic profile works without screen-space reflections.
 
-**Depende de**  [R46](CATALOGO.md#r46) · [R58](CATALOGO.md#r58) · [W21](CATALOGO.md#w21)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R60) · [Índice](#area0)
+**Depends on**  [R46](CATALOGO.md#r46) · [R58](CATALOGO.md#r58) · [W21](CATALOGO.md#w21)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R60) · [Index](#area0)
 
 <a id="r61"></a>
-### R61 · Integrar partículas à profundidade de campo e sombras
+### R61 · Integrate particles with depth of field and shadows
 
-Efeitos · P2 · Parcial · Porte G · render + VFX
+Effects · P2 · Partial · Size L · render + VFX
 
-**Ponto de partida**  Billboards não projetam sombra e a lente usa a distância da superfície atrás deles.  
+**Starting point**  Billboards do not cast shadows, and the lens uses the distance of the surface behind them.  
 [`m11-m12/render/shaders/particle.wgsl`](../m11-m12/render/shaders/particle.wgsl)
 
-**Trabalho**  Após a suavização de contato, experimentar profundidade ponderada por opacidade e sombra simplificada para emissores densos. Ignorar faíscas aditivas quando pertinente.
+**Work**  After contact softening, experiment with opacity-weighted depth and a simplified shadow for dense emitters. Ignore additive sparks where appropriate.
 
-**Aceite**  Com foco alternando entre fumaça e fundo, a camada correta perde nitidez. Repetir em perfil baixo sem profundidade de campo. Medir custo para um e vários emissores.
+**Acceptance**  With focus alternating between smoke and background, the correct layer loses sharpness. Repeat on the low profile without depth of field. Measure the cost for one and for several emitters.
 
-**Depende de**  [A33](CATALOGO.md#a33) · [R43](CATALOGO.md#r43)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R61) · [Índice](#area0)
+**Depends on**  [A33](CATALOGO.md#a33) · [R43](CATALOGO.md#r43)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R61) · [Index](#area0)
 
 <a id="r62"></a>
-### R62 · Definir a lente e a resolução das capturas secundárias
+### R62 · Define the lens and resolution of secondary captures
 
-Captura · P2 · Parcial · Porte M · render + câmera
+Capture · P2 · Partial · Size M · render + camera
 
-**Ponto de partida**  Capturas recebem névoa e decalques, mas omitem a lente. Uma sonda de luz e uma câmera de filme têm usos diferentes.  
+**Starting point**  Captures receive fog and decals but omit the lens. A light probe and a film camera have different uses.  
 [`m11-m12/render/README.md`](../m11-m12/render/README.md)
 
-**Trabalho**  Separar captura radiométrica de captura final. Optar por lente, perfil e histórico próprios ao gravar uma câmera de jogo e manter sondas lineares.
+**Work**  Separate radiometric capture from final capture. Opt for a dedicated lens, profile and history when recording a game camera, and keep probes linear.
 
-**Aceite**  Uma câmera secundária exporta a mesma composição final da vista equivalente. Sondas não recebem granulação ou vinheta. Capturar não altera a exposição da tela principal.
+**Acceptance**  A secondary camera exports the same final composition as the equivalent view. Probes receive no grain or vignette. Capturing does not change the exposure of the main screen.
 
-**Depende de**  [R22](CATALOGO.md#r22) · [R29](CATALOGO.md#r29)  
-**Libera diretamente**  [A30](CATALOGO.md#a30)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R62) · [Índice](#area0)
+**Depends on**  [R22](CATALOGO.md#r22) · [R29](CATALOGO.md#r29)  
+**Directly unblocks**  [A30](CATALOGO.md#a30)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R62) · [Index](#area0)
 
 <a id="r63"></a>
-### R63 · Construir uma referência offline para avaliar qualidade
+### R63 · Build an offline reference to evaluate quality
 
-Captura · P3 · Investigar · Porte X · render + ferramentas
+Capture · P3 · Investigate · Size XL · render + tools
 
-**Ponto de partida**  A referência analítica cobre materiais simples. Transporte indireto complexo pede uma referência adicional.  
+**Starting point**  The analytic reference covers simple materials. Complex indirect transport calls for an additional reference.  
 [`m11-m12/render/raytrace.go`](../m11-m12/render/raytrace.go)
 
-**Trabalho**  Avaliar integrador progressivo de pequena escala ou exportação da cena para um integrador de referência. Fixar semente, amostras, unidades e espaço linear.
+**Work**  Evaluate a small-scale progressive integrator or exporting the scene to a reference integrator. Fix seed, samples, units and linear space.
 
-**Aceite**  O erro converge em caixa difusa e espelho conhecidos. O relatório mostra diferença por região, desvio estatístico e custo. Nenhuma dependência nova é exigida no jogo.
+**Acceptance**  The error converges on a known diffuse box and mirror. The report shows the difference by region, statistical deviation and cost. No new dependency is required in the game.
 
-**Depende de**  [R43](CATALOGO.md#r43) · [R46](CATALOGO.md#r46)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R63) · [Índice](#area0)
+**Depends on**  [R43](CATALOGO.md#r43) · [R46](CATALOGO.md#r46)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R63) · [Index](#area0)
 
 <a id="r64"></a>
-### R64 · Inspecionar dependências e memória transitória de passes
+### R64 · Inspect pass dependencies and transient memory
 
-Diagnóstico · P1 · Parcial · Porte G · render + ferramentas
+Diagnostics · P1 · Partial · Size L · render + tools
 
-**Ponto de partida**  Os alvos dependem de tamanho e configuração. Efeitos avançados acrescentam leituras e vidas úteis sobrepostas.  
+**Starting point**  Targets depend on size and configuration. Advanced effects add reads and overlapping lifetimes.  
 [`m11-m12/render/targets.go`](../m11-m12/render/targets.go)
 
-**Trabalho**  Declarar leituras, escritas, formato, tamanho e duração por passe. Detectar leitura antes de escrita, ciclos e sobreposição insegura. Só depois testar reúso de memória.
+**Work**  Declare reads, writes, format, size and duration per pass. Detect read before write, cycles and unsafe overlap. Only then test memory reuse.
 
-**Aceite**  Exportar uma linha do tempo de recursos com pico previsto e medido. Um grafo inválido aponta os dois passes envolvidos. O reúso conserva pixels em redimensionamento e captura.
+**Acceptance**  Export a resource timeline with predicted and measured peak. An invalid graph points to the two passes involved. Reuse preserves pixels on resize and capture.
 
-**Depende de**  [R04](CATALOGO.md#r04)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#R64) · [Índice](#area0)
+**Depends on**  [R04](CATALOGO.md#r04)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#R64) · [Index](#area0)
 
 <a id="r65"></a>
-### R65 · Entregar perfis de qualidade explicáveis ao jogador
+### R65 · Deliver explainable quality profiles to the player
 
-Diagnóstico · P1 · Integrar · Porte M · render + UI
+Diagnostics · P1 · Integrate · Size M · render + UI
 
-**Ponto de partida**  A resolução interna varia e alguns efeitos já dependem do preset. Falta reunir os controles em uma política testada no aplicativo.  
+**Starting point**  The internal resolution varies and some effects already depend on the preset. The controls still need to be brought together in a policy tested in the application.  
 [`m11-m12/render/docs/dynamic-resolution.md`](../m11-m12/render/docs/dynamic-resolution.md)
 
-**Trabalho**  Combinar perfis, capacidades reais e preferências de nitidez, grão, flashes e movimento. Mostrar o valor efetivo e o motivo de cada redução, com restauração de valores padrão.
+**Work**  Combine profiles, actual capabilities and preferences for sharpness, grain, flashes and motion. Show the effective value and the reason for each reduction, with restoration of default values.
 
-**Aceite**  Salvar e reabrir o perfil em adaptador mais fraco produz uma configuração válida, texto nítido e efeitos de conforto preservados. A UI continua utilizável com renderização interna mínima.
+**Acceptance**  Saving and reopening the profile on a weaker adapter produces a valid configuration, sharp text and preserved comfort effects. The UI remains usable with minimum internal rendering.
 
-**Depende de**  [R20](CATALOGO.md#r20) · [R24](CATALOGO.md#r24)  
-**Libera diretamente**  [B47](CATALOGO.md#b47)  
-**Referências na matriz**  M3.13  
-[Abrir no painel](index.html#R65) · [Índice](#area0)
+**Depends on**  [R20](CATALOGO.md#r20) · [R24](CATALOGO.md#r24)  
+**Directly unblocks**  [B47](CATALOGO.md#b47)  
+**Matrix references**  M3.13  
+[Open in the dashboard](index.html#R65) · [Index](#area0)
 
 <a id="r66"></a>
-### R66 · Repetir o ensaio visual da multidão e registrar VRAM
+### R66 · Repeat the visual crowd trial and record VRAM
 
-Personagens · P1 · Validar · Porte M · render + QA
+Characters · P1 · Validate · Size M · render + QA
 
-**Ponto de partida**  O ensaio existente registra tempos e 380 MiB de heap da GPU nas duas cenas. Rever transições em vídeo e conferir o uso total de memória gráfica.  
+**Starting point**  The existing trial records times and 380 MiB of GPU heap in both scenes. Review transitions on video and check total graphics memory use.  
 [`m13-m16/trogon/cmd/internal/crowd`](../m13-m16/trogon/cmd/internal/crowd)
 
-**Trabalho**  Capturar rota idêntica com um rosto e com cem pessoas, mudar distância lentamente, gravar juntas, atualização, triângulos, sombras e memória gráfica por patamar.
+**Work**  Capture an identical route with one face and with one hundred people, change distance slowly, and record joints, update, triangles, shadows and graphics memory per level.
 
-**Aceite**  Publicar tempos, heap do processo, heap da GPU e VRAM total com a definição de cada contador. Revisor assina a comparação de olhos, braços, pés e sombras ou abre regressão com quadro e distância exatos.
+**Acceptance**  Publish times, process heap, GPU heap and total VRAM with the definition of each counter. A reviewer signs off the comparison of eyes, arms, feet and shadows or opens a regression with the exact frame and distance.
 
-**Depende de**  [R01](CATALOGO.md#r01) · [B06](CATALOGO.md#b06) · [B18](CATALOGO.md#b18)  
-**Libera diretamente**  [B20](CATALOGO.md#b20) · [W33](CATALOGO.md#w33)  
-**Referências na matriz**  M9-03, CHARACTERS-03, U22, U22-budget  
-[Abrir no painel](index.html#R66) · [Índice](#area0)
+**Depends on**  [R01](CATALOGO.md#r01) · [B06](CATALOGO.md#b06) · [B18](CATALOGO.md#b18)  
+**Directly unblocks**  [B20](CATALOGO.md#b20) · [W33](CATALOGO.md#w33)  
+**Matrix references**  M9-03, CHARACTERS-03, U22, U22-budget  
+[Open in the dashboard](index.html#R66) · [Index](#area0)
 
 
 <a id="area9"></a>
 ## M12
 
 <a id="a06"></a>
-### A06 · Isolar as projeções 2D e 3D na leitura do mapa
+### A06 · Isolate the 2D and 3D projections when reading the map
 
-P1 · Parcial · Porte M · editor
+P1 · Partial · Size M · editor
 
-**Ponto de partida**  O Studio filtra as peças pela projeção, mas map2d.Read percorre a cena inteira. Em uma sala gerada, caixas 3D podem virar obstáculos extras no plano XY.  
+**Starting point**  Studio filters parts by projection, but map2d.Read walks the entire scene. In a generated room, 3D boxes can become extra obstacles in the XY plane.  
 [`m11-m12/editor/docs/layout.md`](../m11-m12/editor/docs/layout.md)
 
-**Trabalho**  Centralizar a seleção de peças por projeção no leitor e usá-la no inspetor, na cópia de jogo e na execução sem janela. Manter a rota vista de cima separada da rota lateral com gravidade.
+**Work**  Centralize the selection of parts by projection in the reader and use it in the inspector, in the game copy and in the headless run. Keep the top-down route separate from the side-view route with gravity.
 
-**Aceite**  Nas 15 sementes do conjunto de salas, comparar a lista de obstáculos e as paradas da rota com cada projeção isolada. Inserir um obstáculo só em 3D não altera o resultado 2D.
+**Acceptance**  On the 15 seeds of the room set, compare the obstacle list and the route stops with each projection isolated. Inserting an obstacle only in 3D does not change the 2D result.
 
-**Depende de**  —  
-**Libera diretamente**  [A09](CATALOGO.md#a09) · [A12](CATALOGO.md#a12) · [B15](CATALOGO.md#b15)  
-**Referências na matriz**  NEXT-02  
-[Abrir no painel](index.html#A06) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [A09](CATALOGO.md#a09) · [A12](CATALOGO.md#a12) · [B15](CATALOGO.md#b15)  
+**Matrix references**  NEXT-02  
+[Open in the dashboard](index.html#A06) · [Index](#area0)
 
 <a id="a07"></a>
-### A07 · Converter contornos complexos em colisores editáveis
+### A07 · Convert complex outlines into editable colliders
 
-P2 · Parcial · Porte G · editor + physics
+P2 · Partial · Size L · editor + physics
 
-**Ponto de partida**  O componente aceita polígonos convexos de três a oito vértices. A leitura do mapa ignora colisores de malha e uma peça côncava precisa de representação adicional.  
+**Starting point**  The component accepts convex polygons with three to eight vertices. The map reader ignores mesh colliders, and a concave part needs an additional representation.  
 [`m11-m12/editor/map2d/polygon.go`](../m11-m12/editor/map2d/polygon.go)
 
-**Trabalho**  Oferecer conversão explícita de contorno simples em partes convexas, com prévia, correspondência estável entre partes e origem e diagnóstico de auto-interseção. Evitar colisões internas duplicadas entre partes do mesmo corpo.
+**Work**  Offer explicit conversion of a simple outline into convex parts, with a preview, a stable mapping between the parts and their source, and self-intersection diagnostics. Avoid duplicated internal collisions between parts of the same body.
 
-**Aceite**  Uma peça em L deixa livre o canto vazio. O jogador passa pela união sem ressalto e uma carga dinâmica conserva a massa total. Salvar e repetir produz a mesma decomposição e o mesmo resultado.
+**Acceptance**  An L-shaped part leaves the empty corner free. The player passes over the seam without a bump and a dynamic load conserves the total mass. Saving and repeating produces the same decomposition and the same result.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#A07) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#A07) · [Index](#area0)
 
 <a id="a08"></a>
-### A08 · Editar vértices diretamente no mapa
+### A08 · Edit vertices directly on the map
 
-P1 · Parcial · Porte M · editor
+P1 · Partial · Size M · editor
 
-**Ponto de partida**  Há marcadores e controle numérico do vértice ativo. O fluxo documentado altera X e Y com botões e valida cada edição.  
+**Starting point**  There are markers and a numeric control for the active vertex. The documented workflow changes X and Y with buttons and validates each edit.  
 [`m11-m12/editor/studio/polygon.go`](../m11-m12/editor/studio/polygon.go)
 
-**Trabalho**  Permitir agarrar um vértice, converter a coordenada do ponteiro para o espaço local e mostrar a forma provisória com encaixe na grade. Destacar a aresta inválida antes de recusar um contorno.
+**Work**  Allow grabbing a vertex, convert the pointer coordinate to local space and show the provisional shape with grid snapping. Highlight the invalid edge before rejecting an outline.
 
-**Aceite**  Arrastar em peça rotacionada, espelhada e ampliada. O vértice fica sob o ponteiro dentro de um pixel lógico. Forma côncava e cancelamento mantêm o documento intacto. Um gesto válido gera uma etapa de histórico.
+**Acceptance**  Drag on a rotated, mirrored and enlarged part. The vertex stays under the pointer to within one logical pixel. A concave shape and a cancellation both leave the document intact. A valid gesture creates one history step.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  NEXT-03  
-[Abrir no painel](index.html#A08) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  NEXT-03  
+[Open in the dashboard](index.html#A08) · [Index](#area0)
 
 <a id="a09"></a>
-### A09 · Pintar mapas em camadas com paleta de blocos
+### A09 · Paint layered maps with a tile palette
 
-P1 · Proposta · Porte G · editor + render
+P1 · Proposal · Size L · editor + render
 
-**Ponto de partida**  A camada do mapa envia formas coloridas à passagem 2D. A autoria de blocos no Studio concentra-se em entidades com colisores individuais.  
+**Starting point**  The map layer sends colored shapes to the 2D pass. Tile authoring in Studio centers on entities with individual colliders.  
 [`m11-m12/editor/studio/flat_gpu.go`](../m11-m12/editor/studio/flat_gpu.go)
 
-**Trabalho**  Adicionar paleta de atlas, células por camada, pincel, preenchimento, borracha e seleção retangular. Separar arte e colisão, atualizar apenas regiões sujas e registrar uma pincelada inteira no histórico.
+**Work**  Add an atlas palette, cells per layer, a brush, fill, an eraser and rectangular selection. Separate art from collision, update only dirty regions and record a whole brush stroke in the history.
 
-**Aceite**  Pintar uma faixa atravessando quatro regiões, ocultar a arte e comparar a colisão. Desfazer e refazer uma vez deve reproduzir o mapa inclusive em coordenadas negativas. Medir regiões atualizadas, memória e desenhos.
+**Acceptance**  Paint a strip across four regions, hide the art and compare the collision. Undoing and redoing once must reproduce the map, including at negative coordinates. Measure updated regions, memory and draws.
 
-**Depende de**  [A06](CATALOGO.md#a06)  
-**Libera diretamente**  [B15](CATALOGO.md#b15)  
-**Referências na matriz**  NEXT-03  
-[Abrir no painel](index.html#A09) · [Índice](#area0)
+**Depends on**  [A06](CATALOGO.md#a06)  
+**Directly unblocks**  [B15](CATALOGO.md#b15)  
+**Matrix references**  NEXT-03  
+[Open in the dashboard](index.html#A09) · [Index](#area0)
 
 <a id="a10"></a>
-### A10 · Definir parâmetros de movimento por personagem
+### A10 · Define movement parameters per character
 
-P1 · Parcial · Porte M · editor + physics
+P1 · Partial · Size M · editor + physics
 
-**Ponto de partida**  Velocidade, impulso de salto e gravidade usam valores fixos no percurso. A gravação e a reprodução já compartilham o passo de 60 Hz.  
+**Starting point**  Speed, jump impulse and gravity use fixed values in the route. Recording and replay already share the 60 Hz step.  
 [`m11-m12/editor/map2d/route.go`](../m11-m12/editor/map2d/route.go)
 
-**Trabalho**  Expor um perfil com unidades e limites no inspetor. Consumir os mesmos parâmetros na gravação, no jogo e no teste sem janela. Registrar no relatório qual perfil originou a rota.
+**Work**  Expose a profile with units and limits in the inspector. Consume the same parameters in recording, in the game and in the headless test. Record in the report which profile produced the route.
 
-**Aceite**  Com o perfil inicial, repetir os hashes de referência. Aumentar só o impulso muda a altura e o tempo no ar em ambas as execuções. Desfazer volta ao hash anterior. Recusar números não finitos.
+**Acceptance**  With the initial profile, reproduce the reference hashes. Increasing only the impulse changes the height and the air time in both runs. Undo returns to the previous hash. Reject non-finite numbers.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#A10) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#A10) · [Index](#area0)
 
 <a id="a11"></a>
-### A11 · Investigar suporte a dois jogadores no mesmo mapa
+### A11 · Investigate support for two players on the same map
 
-P2 · Investigar · Porte G · editor + physics
+P2 · Investigate · Size L · editor + physics
 
-**Ponto de partida**  A simulação de mapa acompanha um jogador e uma sequência de entradas. A física de caixas e os objetivos já possuem regras de término.  
+**Starting point**  The map simulation tracks one player and one input sequence. Box physics and objectives already have completion rules.  
 [`m11-m12/editor/docs/2d.md`](../m11-m12/editor/docs/2d.md)
 
-**Trabalho**  Prototipar vínculos de controle por identidade estável, política de colisão entre jogadores e vitória individual ou conjunta. Gravar canais de entrada independentes e definir a ordem de aplicação no mesmo passo.
+**Work**  Prototype control bindings by stable identity, a collision policy between players, and individual or joint victory. Record independent input channels and define the order in which they are applied within the same step.
 
-**Aceite**  Dois jogadores empurram a mesma caixa em sentidos opostos. Inverter a ordem de criação não muda o resultado. Repetir com controle desconectado, um jogador caído e chegada simultânea.
+**Acceptance**  Two players push the same box in opposite directions. Reversing the creation order does not change the result. Repeat with a disconnected controller, a fallen player and a simultaneous arrival.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#A11) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#A11) · [Index](#area0)
 
 <a id="a12"></a>
-### A12 · Diagnosticar a primeira divergência de uma rota
+### A12 · Diagnose the first divergence of a route
 
-P1 · Parcial · Porte M · editor + playtest
+P1 · Partial · Size M · editor + playtest
 
-**Ponto de partida**  O painel edita trechos de entrada e mostra o fim da rota com posição e resumo do hash. Esses dados finais não mostram onde duas tentativas começaram a divergir.  
+**Starting point**  The panel edits input segments and shows the end of the route with the position and hash digest. This final data does not show where two attempts began to diverge.  
 [`m11-m12/editor/studio/route.go`](../m11-m12/editor/studio/route.go)
 
-**Trabalho**  Guardar pontos de controle opcionais e permitir comparar duas rotas por passo. Mostrar posição, velocidade, contatos, entrada e identidade do primeiro corpo diferente. Manter o registro detalhado fora da via normal de jogo.
+**Work**  Store optional checkpoints and allow two routes to be compared step by step. Show position, velocity, contacts, input and the identity of the first differing body. Keep the detailed log out of the normal game path.
 
-**Aceite**  Alterar um único trecho da rota de empurrar a caixa. A comparação identifica o primeiro passo divergente observado na simulação completa. Voltar até ele não toca no mapa salvo.
+**Acceptance**  Change a single segment of the box-pushing route. The comparison identifies the first divergent step observed in the full simulation. Going back to it does not touch the saved map.
 
-**Depende de**  [A06](CATALOGO.md#a06)  
-**Libera diretamente**  —  
-**Referências na matriz**  NEXT-02, NEXT-03  
-[Abrir no painel](index.html#A12) · [Índice](#area0)
+**Depends on**  [A06](CATALOGO.md#a06)  
+**Directly unblocks**  —  
+**Matrix references**  NEXT-02, NEXT-03  
+[Open in the dashboard](index.html#A12) · [Index](#area0)
 
 
 <a id="area10"></a>
 ## M13
 
 <a id="a13"></a>
-### A13 · Editar a hierarquia e a pose de repouso do esqueleto
+### A13 · Edit the skeleton hierarchy and rest pose
 
-P1 · Parcial · Porte G · personagens + editor
+P1 · Partial · Size L · characters + editor
 
-**Ponto de partida**  A ferramenta de rig altera o deslocamento local e a rotação dos ossos e edita a ordem dos encaixes. A hierarquia vem do arquivo importado.  
+**Starting point**  The rig tool changes the local offset and rotation of bones and edits the order of the sockets. The hierarchy comes from the imported file.  
 [`m11-m12/editor/docs/characters.md`](../m11-m12/editor/docs/characters.md)
 
-**Trabalho**  Guardar mudanças de nome, pai e pose de repouso como operações do projeto. Atualizar as matrizes de ligação e exibir os encaixes e canais afetados. Oferecer a opção de manter a transformação global ao trocar de pai.
+**Work**  Store changes to name, parent and rest pose as project operations. Update the bind matrices and display the affected sockets and channels. Offer the option of keeping the global transform when changing parents.
 
-**Aceite**  Reatribuir um osso com acessório e clipe ativos. No modo de preservação, conferir a posição de repouso de todos os vértices com tolerância definida no teste. Um ciclo é recusado. Desfazer recupera a hierarquia e o arquivo glTF continua idêntico.
+**Acceptance**  Reparent a bone with an accessory and a clip active. In preservation mode, check the rest position of every vertex with a tolerance defined in the test. A cycle is rejected. Undo recovers the hierarchy and the glTF file remains identical.
 
-**Depende de**  —  
-**Libera diretamente**  [A14](CATALOGO.md#a14)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#A13) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [A14](CATALOGO.md#a14)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#A13) · [Index](#area0)
 
 <a id="a14"></a>
-### A14 · Pintar e normalizar pesos de deformação
+### A14 · Paint and normalize deformation weights
 
-P2 · Proposta · Porte G · personagens + editor
+P2 · Proposal · Size L · characters + editor
 
-**Ponto de partida**  A prévia aplica até quatro influências por vértice. Os pesos chegam com a malha e a inspeção do esqueleto não resolve uma dobra ruim no cotovelo.  
+**Starting point**  The preview applies up to four influences per vertex. The weights arrive with the mesh, and inspecting the skeleton does not fix a bad bend at the elbow.  
 [`m11-m12/editor/docs/character-preview.md`](../m11-m12/editor/docs/character-preview.md)
 
-**Trabalho**  Colorir os vértices pela influência selecionada e oferecer pincel com raio, intensidade, suavização e bloqueio de ossos. Salvar as diferenças por malha e detectar mudança de topologia na reimportação.
+**Work**  Color the vertices by the selected influence and offer a brush with radius, strength, smoothing and bone locking. Save the differences per mesh and detect a topology change on reimport.
 
-**Aceite**  Pintar uma dobra e reproduzir três poses. Pesos permanecem finitos, não negativos e com soma entre 0,99999 e 1,00001. Respeitar ossos bloqueados ou explicar o conflito. Reabrir conserva o resultado.
+**Acceptance**  Paint a bend and play back three poses. Weights remain finite and non-negative, with a sum between 0.99999 and 1.00001. Respect locked bones or explain the conflict. Reopening preserves the result.
 
-**Depende de**  [A13](CATALOGO.md#a13)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#A14) · [Índice](#area0)
+**Depends on**  [A13](CATALOGO.md#a13)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#A14) · [Index](#area0)
 
 <a id="a15"></a>
-### A15 · Resolver referências ao reimportar um personagem
+### A15 · Resolve references when reimporting a character
 
-P1 · Parcial · Porte M · personagens + assets
+P1 · Partial · Size M · characters + assets
 
-**Ponto de partida**  O importador recebe o estado anterior e verifica peças e alvos de expressão ausentes. Renomear o nó de origem pode quebrar uma identidade baseada no arquivo e no nó.  
+**Starting point**  The importer receives the previous state and checks for missing parts and expression targets. Renaming the source node can break an identity based on the file and the node.  
 [`characters/import.go`](../characters/import.go)
 
-**Trabalho**  Exibir um comparativo de peças, ossos, alvos faciais e clipes afetados. Permitir mapear o item antigo para um substituto compatível, simular o conjunto completo e confirmar tudo em uma gravação.
+**Work**  Display a comparison of the affected parts, bones, facial targets and clips. Allow mapping the old item to a compatible replacement, simulating the complete set and confirming everything in a single write.
 
-**Aceite**  Renomear uma peça e retirar um alvo usado na fala. O relatório indica os dois pontos antes de gravar. Cancelar preserva o personagem e seus arquivos. Confirmar o remapeamento mantém a fala e os encaixes após reabrir.
+**Acceptance**  Rename a part and remove a target used in speech. The report indicates both points before writing. Canceling preserves the character and its files. Confirming the remapping keeps the speech and the sockets after reopening.
 
-**Depende de**  —  
-**Libera diretamente**  [B21](CATALOGO.md#b21)  
-**Referências na matriz**  CHARACTERS-01, M3.5  
-[Abrir no painel](index.html#A15) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [B21](CATALOGO.md#b21)  
+**Matrix references**  CHARACTERS-01, M3.5  
+[Open in the dashboard](index.html#A15) · [Index](#area0)
 
 <a id="a16"></a>
-### A16 · Conferir a deformação da prévia no renderizador de jogo
+### A16 · Check the preview deformation in the game renderer
 
-P1 · Integrar · Porte G · personagens + render
+P1 · Integrate · Size L · characters + render
 
-**Ponto de partida**  A prévia do personagem desenha na CPU e aceita parte das propriedades de material. Texturas de cor e deformação funcionam com limites próprios de complexidade.  
+**Starting point**  The character preview draws on the CPU and accepts some of the material properties. Color textures and deformation work with their own complexity limits.  
 [`m11-m12/editor/studio/character_mesh.go`](../m11-m12/editor/studio/character_mesh.go)
 
-**Trabalho**  Usar os buffers, a paleta de ossos, as expressões e os materiais do jogo em uma segunda via de prévia. Conservar a via de CPU como referência. Indicar propriedades ignoradas e qual via desenhou o quadro.
+**Work**  Use the game's buffers, bone palette, expressions and materials in a second preview path. Keep the CPU path as a reference. Indicate ignored properties and which path drew the frame.
 
-**Aceite**  Capturar repouso, passo, sorriso e transparência com a mesma câmera e luz em ambas as vias. Conferir posições deformadas e silhueta com tolerâncias registradas. Comparar os materiais completos com a cena de jogo. Forçar falha da GPU preserva a inspeção.
+**Acceptance**  Capture rest, step, smile and transparency with the same camera and light in both paths. Check deformed positions and the silhouette with recorded tolerances. Compare the complete materials with the game scene. Forcing a GPU failure preserves inspection.
 
-**Depende de**  [B18](CATALOGO.md#b18)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#A16) · [Índice](#area0)
+**Depends on**  [B18](CATALOGO.md#b18)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#A16) · [Index](#area0)
 
 <a id="a17"></a>
-### A17 · Orbitar a malha e explicar falhas da prévia
+### A17 · Orbit the mesh and explain preview failures
 
-P1 · Parcial · Porte M · editor
+P1 · Partial · Size M · editor
 
-**Ponto de partida**  A prévia frontal pode voltar ao esquema de ossos quando uma peça excede o orçamento ou tem dados incompatíveis. Há limites distintos de vértices, triângulos, deltas e camadas transparentes.  
+**Starting point**  The front preview can fall back to the bone diagram when a part exceeds the budget or has incompatible data. There are separate limits for vertices, triangles, deltas and transparent layers.  
 [`m11-m12/editor/docs/character-preview.md`](../m11-m12/editor/docs/character-preview.md)
 
-**Trabalho**  Adicionar órbita, distância e foco no osso ou peça. Expor a causa da troca para o esquema, o recurso de origem e a contagem observada contra o limite. Separar câmera de inspeção de pose salva.
+**Work**  Add orbit, distance and focus on a bone or part. Expose the cause of the switch to the diagram, the source asset and the observed count against the limit. Separate the inspection camera from the saved pose.
 
-**Aceite**  Examinar costas e perfil, recuperar a vista frontal e conferir que o personagem não mudou. Testar imediatamente abaixo, no limite e acima de cada orçamento. Exibir o motivo correto com a seleção preservada.
+**Acceptance**  Examine the back and profile, return to the front view and check that the character has not changed. Test immediately below, at and above the limit of each budget. Display the correct reason with the selection preserved.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#A17) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#A17) · [Index](#area0)
 
 <a id="a18"></a>
-### A18 · Criar e corrigir canais de rotação dos clipes
+### A18 · Create and correct clip rotation channels
 
-P1 · Parcial · Porte G · animação + editor
+P1 · Partial · Size L · animation + editor
 
-**Ponto de partida**  A edição direta cobre chaves de posição e escala em canais existentes. As rotações podem ser ajustadas por uma camada de pose, mas o canal original usa quatérnios.  
+**Starting point**  Direct editing covers position and scale keys in existing channels. Rotations can be adjusted through a pose layer, but the original channel uses quaternions.  
 [`m11-m12/editor/docs/clip-edit.md`](../m11-m12/editor/docs/clip-edit.md)
 
-**Trabalho**  Criar canais ausentes a partir da pose de repouso. Oferecer edição de rotação em graus com armazenamento normalizado e continuidade entre quatérnios equivalentes. Mostrar o efeito da camada aditiva separadamente.
+**Work**  Create missing channels from the rest pose. Offer rotation editing in degrees with normalized storage and continuity between equivalent quaternions. Show the effect of the additive layer separately.
 
-**Aceite**  Interpolar de 179 para menos 179 graus pelo arco curto. Alternar a camada aditiva não altera as chaves de origem. Salvar e reabrir preserva os tempos e as poses amostradas. Recusar uma rotação de norma zero.
+**Acceptance**  Interpolate from 179 to minus 179 degrees along the short arc. Toggling the additive layer does not change the source keys. Saving and reopening preserves the times and the sampled poses. Reject a rotation with zero norm.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#A18) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#A18) · [Index](#area0)
 
 <a id="a19"></a>
-### A19 · Importar curvas cúbicas e pesos animados do glTF
+### A19 · Import cubic curves and animated weights from glTF
 
-P2 · Parcial · Porte G · animação + assets
+P2 · Partial · Size L · animation + assets
 
-**Ponto de partida**  O importador lê canais de translação, rotação e escala com interpolação LINEAR ou STEP. Curvas CUBICSPLINE e animação dos pesos de expressão ficam fora do recorte.  
+**Starting point**  The importer reads translation, rotation and scale channels with LINEAR or STEP interpolation. CUBICSPLINE curves and animation of expression weights are out of scope.  
 [`m11-m12/editor/character/clip_import.go`](../m11-m12/editor/character/clip_import.go)
 
-**Trabalho**  Decidir entre preservar tangentes e amostrar curvas com erro limitado. Tratar intervalos desiguais, normalização de rotação e ordem dos alvos de cada malha. Aplicar os limites de tamanho antes de alocar as amostras.
+**Work**  Decide between preserving tangents and sampling curves with bounded error. Handle uneven intervals, rotation normalization and the order of each mesh's targets. Apply the size limits before allocating the samples.
 
-**Aceite**  Comparar uma curva de referência no início, no fim e em pontos intermediários de dois intervalos desiguais. Conferir pesos de dois alvos simultâneos. Arquivos truncados e contagens incompatíveis falham sem alterar o clipe anterior.
+**Acceptance**  Compare a reference curve at the start, at the end and at intermediate points of two uneven intervals. Check the weights of two simultaneous targets. Truncated files and incompatible counts fail without changing the previous clip.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  M3.5  
-[Abrir no painel](index.html#A19) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  M3.5  
+[Open in the dashboard](index.html#A19) · [Index](#area0)
 
 <a id="a20"></a>
-### A20 · Sincronizar gestos faciais a marcações de fala
+### A20 · Synchronize facial gestures with speech markers
 
-P2 · Proposta · Porte G · personagens + áudio
+P2 · Proposal · Size L · characters + audio
 
-**Ponto de partida**  A ferramenta permite ajustar visemas, olhar, piscadas e expressões com duração. O cursor da fala oferece um ponto comum para ajustar a boca ao diálogo.  
+**Starting point**  The tool allows adjusting visemes, gaze, blinks and expressions with a duration. The speech cursor offers a common point for fitting the mouth to the dialogue.  
 [`m11-m12/editor/studio/face.go`](../m11-m12/editor/studio/face.go)
 
-**Trabalho**  Importar marcações temporais de fonemas e associá-las aos visemas disponíveis em cada personagem. Mostrar a forma de onda, permitir correção de início e duração e preservar ajustes manuais ao trocar a gravação.
+**Work**  Import phoneme time markers and associate them with the visemes available on each character. Show the waveform, allow correction of start and duration, and preserve manual adjustments when the recording is replaced.
 
-**Aceite**  Uma fala com pausa, fonema desconhecido e piscada sobreposta mantém silêncio na pausa e aponta o trecho sem correspondência. Reimportar não duplica as chaves nem apaga correções. Comparar o rosto antes e após buscar o mesmo instante. Ao buscar e pausar, o erro da articulação labial em relação à fala não pode exceder um quadro de animação.
+**Acceptance**  A speech line with a pause, an unknown phoneme and an overlapping blink keeps silence during the pause and points out the segment with no match. Reimporting neither duplicates the keys nor erases corrections. Compare the face before and after seeking to the same instant. When seeking and pausing, the lip articulation error relative to the speech cannot exceed one animation frame.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  CHARACTERS-02  
-[Abrir no painel](index.html#A20) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  CHARACTERS-02  
+[Open in the dashboard](index.html#A20) · [Index](#area0)
 
 <a id="a21"></a>
-### A21 · Medir a sincronia da prévia de voz do Studio em uma saída física
+### A21 · Measure the synchronization of Studio's voice preview on a physical output
 
-P1 · Validar · Porte M · áudio + QA
+P1 · Validate · Size M · audio + QA
 
-**Ponto de partida**  O Studio decodifica voz em Ogg Vorbis e acompanha o cursor da fala. O ensaio com saída virtual do PipeWire deixa em aberto a latência de uma saída física.  
+**Starting point**  Studio decodes voice in Ogg Vorbis and follows the speech cursor. The trial with a PipeWire virtual output leaves the latency of a physical output open.  
 [`m11-m12/editor/studio/voice.go`](../m11-m12/editor/studio/voice.go)
 
-**Trabalho**  Preparar uma fala sintética com impulsos e mudanças visíveis de boca. Medir atraso inicial, deriva, pausa, busca, troca de saída e interrupção do dispositivo. Registrar equipamento, taxa de amostragem e tamanho do buffer.
+**Work**  Prepare a synthetic speech line with impulses and visible mouth changes. Measure initial delay, drift, pause, seek, output switching and device interruption. Record the equipment, sample rate and buffer size.
 
-**Aceite**  Anexar medições em 44,1 e 48 kHz com duração, erro máximo e percentil 95. Após pausa e busca, nenhuma fala anterior volta a tocar. Comparar o erro ao orçamento audiovisual definido para a máquina antes de aprovar.
+**Acceptance**  Attach measurements at 44.1 and 48 kHz with duration, maximum error and 95th percentile. After a pause and a seek, no earlier speech plays again. Compare the error with the audiovisual budget defined for the machine before approving.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  CHARACTERS-02, CHARACTERS-04  
-[Abrir no painel](index.html#A21) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  CHARACTERS-02, CHARACTERS-04  
+[Open in the dashboard](index.html#A21) · [Index](#area0)
 
 <a id="b21"></a>
-### B21 · Reabrir um preset e desfazer a troca de peça
+### B21 · Reopen a preset and undo a part swap
 
-P1 · Validar · Porte M · editor + characters
+P1 · Validate · Size M · editor + characters
 
-**Ponto de partida**  O Studio possui autoria de personagens. É preciso proteger a identidade dos recursos de origem ao editar uma variante.  
+**Starting point**  Studio has character authoring. The identity of the source resources must be protected when editing a variant.  
 [`m11-m12/editor/character`](../m11-m12/editor/character)
 
-**Trabalho**  Salvar um preset, reabrir, escutar diálogo, trocar a cabeça e desfazer. Importar em projeto limpo com uma pose de ligação incompatível e um encaixe ausente.
+**Work**  Save a preset, reopen it, listen to dialogue, swap the head and undo. Import into a clean project with an incompatible bind pose and a missing socket.
 
-**Aceite**  Os hashes dos recursos originais ficam iguais. Pose, morfos e referências do preset voltam após desfazer. As duas incompatibilidades indicam arquivo, peça e articulação.
+**Acceptance**  The hashes of the original resources stay the same. The preset's pose, morphs and references return after undo. Both incompatibilities indicate file, part and joint.
 
-**Depende de**  [B18](CATALOGO.md#b18) · [A15](CATALOGO.md#a15)  
-**Libera diretamente**  —  
-**Referências na matriz**  CHARACTERS-01, CHARACTERS-04  
-[Abrir no painel](index.html#B21) · [Índice](#area0)
+**Depends on**  [B18](CATALOGO.md#b18) · [A15](CATALOGO.md#a15)  
+**Directly unblocks**  —  
+**Matrix references**  CHARACTERS-01, CHARACTERS-04  
+[Open in the dashboard](index.html#B21) · [Index](#area0)
 
 
 <a id="area11"></a>
 ## M14
 
 <a id="e15"></a>
-### E15 · Provar a reconexão UDP entre duas máquinas
+### E15 · Prove UDP reconnection between two machines
 
-P1 · Validar · Porte M · trogon
+P1 · Validate · Size M · trogon
 
-**Ponto de partida**  TestUDPProcesses usa dois processos em 127.0.0.1. A variante ARM emulada exercita outra arquitetura no mesmo computador. A rota de rede entre hosts físicos continua pendente.  
+**Starting point**  TestUDPProcesses uses two processes on 127.0.0.1. The emulated ARM variant exercises another architecture on the same computer. The network route between physical hosts is still pending.  
 [`m13-m16/trogon/examples/multiplayer/process_test.go`](../m13-m16/trogon/examples/multiplayer/process_test.go)
 
-**Trabalho**  Permitir endereço remoto configurável no ensaio e executar com anfitrião amd64 e convidado arm64 físicos. Reproduzir 50 ms por sentido, 5% de perdas e corte de 2,5 s. Guardar o histórico dos dois lados sem registrar convites.
+**Work**  Allow a configurable remote address in the trial and run with a physical amd64 host and a physical arm64 guest. Reproduce 50 ms each way, 5% loss and a 2.5 s cut. Keep the history of both sides without recording invites.
 
-**Aceite**  Ambos detectam a queda e reconectam. O convidado volta a se mover no anfitrião e os 120 hashes confirmados dos passos 4 a 480 coincidem dentro de cada sessão. Os horários reais podem mudar o resultado entre sessões.
+**Acceptance**  Both detect the drop and reconnect. The guest moves again on the host and the 120 confirmed hashes from steps 4 to 480 match within each session. Real timings may change the result between sessions.
 
-**Depende de**  [E14](CATALOGO.md#e14) · [B22](CATALOGO.md#b22)  
-**Libera diretamente**  [B24](CATALOGO.md#b24) · [E21](CATALOGO.md#e21)  
-**Referências na matriz**  M10-04, M10-05  
-[Abrir no painel](index.html#E15) · [Índice](#area0)
+**Depends on**  [E14](CATALOGO.md#e14) · [B22](CATALOGO.md#b22)  
+**Directly unblocks**  [B24](CATALOGO.md#b24) · [E21](CATALOGO.md#e21)  
+**Matrix references**  M10-04, M10-05  
+[Open in the dashboard](index.html#E15) · [Index](#area0)
 
 <a id="e16"></a>
-### E16 · Limitar o histórico mantido pelo anfitrião
+### E16 · Limit the history kept by the host
 
-P1 · Parcial · Porte G · trogon
+P1 · Partial · Size L · trogon
 
-**Ponto de partida**  O anfitrião mantém comandos e índices por passo para recuperar convidados. Essa estratégia aumenta a retenção conforme a partida avança.  
+**Starting point**  The host keeps commands and per-step indexes to recover guests. This strategy increases retention as the match progresses.  
 [`m13-m16/trogon/netcode/online/online.go`](../m13-m16/trogon/netcode/online/online.go)
 
-**Trabalho**  Definir janela de retenção e pontos de restauração completos, seguidos dos comandos recentes. Tratar explicitamente o convidado que pede uma faixa expirada e conservar o estado necessário às confirmações ainda em trânsito.
+**Work**  Define a retention window and complete restore points, followed by the recent commands. Explicitly handle the guest that requests an expired range and keep the state needed for confirmations still in transit.
 
-**Aceite**  Executar várias rotações da janela e medir bytes retidos. Um convidado tardio e outro desconectado além da janela alcançam o mesmo hash confirmado do anfitrião, sem crescimento proporcional à duração total.
+**Acceptance**  Run several window rotations and measure retained bytes. A late guest and another disconnected beyond the window reach the same confirmed hash as the host, without growth proportional to the total duration.
 
-**Depende de**  [E02](CATALOGO.md#e02)  
-**Libera diretamente**  [E19](CATALOGO.md#e19) · [E22](CATALOGO.md#e22)  
-**Referências na matriz**  M10-04  
-[Abrir no painel](index.html#E16) · [Índice](#area0)
+**Depends on**  [E02](CATALOGO.md#e02)  
+**Directly unblocks**  [E19](CATALOGO.md#e19) · [E22](CATALOGO.md#e22)  
+**Matrix references**  M10-04  
+[Open in the dashboard](index.html#E16) · [Index](#area0)
 
 <a id="e18"></a>
-### E18 · Produzir um caso reproduzível na primeira divergência
+### E18 · Produce a reproducible case at the first divergence
 
-P1 · Parcial · Porte M · trogon
+P1 · Partial · Size M · trogon
 
-**Ponto de partida**  Os testes provocam divergência e trocas de sessão. O erro identifica a diferença de estado, mas a equipe precisa reproduzir a sequência que a causou.  
+**Starting point**  The tests provoke divergence and session changes. The error identifies the state difference, but the team needs to reproduce the sequence that caused it.  
 [`m13-m16/trogon/netcode/online/online_test.go`](../m13-m16/trogon/netcode/online/online_test.go)
 
-**Trabalho**  Anexar à diferença de hashes um registro limitado com versão da simulação, semente, ponto de restauração e sequência de comandos autorizada para diagnóstico. Oferecer reprodução local sem sockets.
+**Work**  Attach to the hash difference a bounded record with simulation version, seed, restore point and a command sequence authorised for diagnosis. Offer local replay without sockets.
 
-**Aceite**  Induzir uma mutação controlada, exportar e reproduzir em outro processo. O primeiro passo divergente e os hashes correspondem ao ensaio e o arquivo não contém chaves, convites ou endereços de pares.
+**Acceptance**  Induce a controlled mutation, export it and replay it in another process. The first divergent step and the hashes match the trial and the file contains no keys, invites or peer addresses.
 
-**Depende de**  [E02](CATALOGO.md#e02)  
-**Libera diretamente**  [B24](CATALOGO.md#b24)  
-**Referências na matriz**  M10-01, M10-04  
-[Abrir no painel](index.html#E18) · [Índice](#area0)
+**Depends on**  [E02](CATALOGO.md#e02)  
+**Directly unblocks**  [B24](CATALOGO.md#b24)  
+**Matrix references**  M10-01, M10-04  
+[Open in the dashboard](index.html#E18) · [Index](#area0)
 
 <a id="e19"></a>
-### E19 · Medir capacidade por quantidade de jogadores
+### E19 · Measure capacity by number of players
 
-P2 · Investigar · Porte G · trogon
+P2 · Investigate · Size L · trogon
 
-**Ponto de partida**  O protocolo define limites de datagrama, comandos e transferência de estado por par. A capacidade para um jogo depende também do tamanho dos comandos agregados e da frequência de envio.  
+**Starting point**  The protocol defines limits for datagrams, commands and state transfer per peer. Capacity for a game also depends on the size of the aggregated commands and the send frequency.  
 [`m13-m16/trogon/netcode/doc.go`](../m13-m16/trogon/netcode/doc.go)
 
-**Trabalho**  Variar jogadores, tamanho de comando até online.MaxCommand, latência, perda e transferência concorrente de pontos de restauração. Medir bytes por jogador, memória, atraso de confirmação e tempo de recuperação.
+**Work**  Vary players, command size up to online.MaxCommand, latency, loss and concurrent transfer of restore points. Measure bytes per player, memory, confirmation delay and recovery time.
 
-**Aceite**  Publicar a maior configuração aprovada por cenário com critérios de orçamento explícitos. O primeiro comando acima do limite falha de modo previsível e o tráfego de recuperação não impede o progresso dos demais jogadores.
+**Acceptance**  Publish the largest approved configuration per scenario with explicit budget criteria. The first command above the limit fails predictably and recovery traffic does not prevent the other players from progressing.
 
-**Depende de**  [E16](CATALOGO.md#e16)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#E19) · [Índice](#area0)
+**Depends on**  [E16](CATALOGO.md#e16)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#E19) · [Index](#area0)
 
 <a id="e20"></a>
-### E20 · Validar compatibilidade da partida e autorização de entrada
+### E20 · Validate match compatibility and entry authorisation
 
-P1 · Parcial · Porte M · trogon
+P1 · Partial · Size M · trogon
 
-**Ponto de partida**  A conexão usa identidade do par e convite. Config.Protocol distingue protocolos, mas o jogo define quais versões de código, regras e conteúdo podem compartilhar a partida.  
+**Starting point**  The connection uses peer identity and an invite. Config.Protocol distinguishes protocols, but the game defines which versions of code, rules and content can share the match.  
 [`m13-m16/trogon/docs/multiplayer.md`](../m13-m16/trogon/docs/multiplayer.md)
 
-**Trabalho**  Documentar e exemplificar a negociação de versão e hash de regras e mapa antes do primeiro comando. Associar a autorização a uma vaga e oferecer revogação pelo anfitrião com motivo legível para o convidado.
+**Work**  Document and give an example of negotiating the version and the hash of rules and map before the first command. Tie the authorisation to a slot and offer revocation by the host with a reason the guest can read.
 
-**Aceite**  Uma versão permitida entra e reconecta. Mapa divergente, vaga revogada e convite de outra partida falham antes de aplicar comandos, sem alterar o estado dos jogadores ativos nem expor segredos no log.
+**Acceptance**  A permitted version joins and reconnects. A divergent map, a revoked slot and an invite from another match fail before applying commands, without changing the state of active players or exposing secrets in the log.
 
-**Depende de**  [E02](CATALOGO.md#e02)  
-**Libera diretamente**  [E21](CATALOGO.md#e21) · [E22](CATALOGO.md#e22)  
-**Referências na matriz**  M10-02  
-[Abrir no painel](index.html#E20) · [Índice](#area0)
+**Depends on**  [E02](CATALOGO.md#e02)  
+**Directly unblocks**  [E21](CATALOGO.md#e21) · [E22](CATALOGO.md#e22)  
+**Matrix references**  M10-02  
+[Open in the dashboard](index.html#E20) · [Index](#area0)
 
 <a id="e21"></a>
-### E21 · Avaliar descoberta de partidas e retransmissão de tráfego
+### E21 · Assess match discovery and traffic relaying
 
-P3 · Proposta · Porte X · trogon
+P3 · Proposal · Size XL · trogon
 
-**Ponto de partida**  A interface de transporte admite diferentes meios de entrega. O pacote documenta que não descobre endereços, não atravessa NAT e não oferece retransmissor.  
+**Starting point**  The transport interface admits different means of delivery. The package documents that it does not discover addresses, does not traverse NAT and does not offer a relay.  
 [`m13-m16/trogon/netcode/transport.go`](../m13-m16/trogon/netcode/transport.go)
 
-**Trabalho**  Separar o diretório opcional de sessões do transporte. Comparar convite direto, intermediação de conexão e retransmissão com uma rede que bloqueie entrada direta. Medir custo, atraso e disponibilidade.
+**Work**  Separate the optional session directory from the transport. Compare direct invite, connection brokering and relaying with a network that blocks direct inbound traffic. Measure cost, delay and availability.
 
-**Aceite**  Uma partida local continua funcionando sem serviço. O protótipo identifica a rota usada, trata indisponibilidade com prazo limitado e mantém igualdade de hashes entre pares quando existe rota válida.
+**Acceptance**  A local match keeps working without a service. The prototype identifies the route used, handles unavailability with a bounded timeout and maintains equal hashes between peers when a valid route exists.
 
-**Depende de**  [E15](CATALOGO.md#e15) · [E20](CATALOGO.md#e20)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#E21) · [Índice](#area0)
+**Depends on**  [E15](CATALOGO.md#e15) · [E20](CATALOGO.md#e20)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#E21) · [Index](#area0)
 
 <a id="e22"></a>
-### E22 · Ensaiar servidor dedicado e reinício de partida
+### E22 · Trial a dedicated server and match restart
 
-P2 · Proposta · Porte G · trogon
+P2 · Proposal · Size L · trogon
 
-**Ponto de partida**  O modelo de anfitrião e convidados já trata entrada, saída e outra partida. Operar um processo dedicado exige definir ciclo de vida e continuidade após reinício.  
+**Starting point**  The host and guests model already handles joining, leaving and another match. Operating a dedicated process requires defining the life cycle and continuity after a restart.  
 [`m13-m16/trogon/netcode/online/online.go`](../m13-m16/trogon/netcode/online/online.go)
 
-**Trabalho**  Extrair exemplo sem janela com configuração de sessão, sinal de prontidão, parada ordenada e política explícita de recuperação. Separar retomada válida de uma nova partida com identidade diferente.
+**Work**  Extract a windowless example with session configuration, a readiness signal, orderly shutdown and an explicit recovery policy. Separate a valid resumption from a new match with a different identity.
 
-**Aceite**  Inicializar sem GPU, admitir dois clientes, interromper e reiniciar o anfitrião. A retomada válida preserva o último estado confirmado. Uma sessão nova rejeita comandos e convites antigos com erro compreensível.
+**Acceptance**  Start without a GPU, admit two clients, interrupt and restart the host. A valid resumption preserves the last confirmed state. A new session rejects old commands and invites with an understandable error.
 
-**Depende de**  [E16](CATALOGO.md#e16) · [E20](CATALOGO.md#e20)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#E22) · [Índice](#area0)
+**Depends on**  [E16](CATALOGO.md#e16) · [E20](CATALOGO.md#e20)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#E22) · [Index](#area0)
 
 
 <a id="area12"></a>
 ## M15
 
 <a id="a38"></a>
-### A38 · Validar o Studio com Orca em uma sessão real
+### A38 · Validate Studio with Orca in a real session
 
-P1 · Validar · Porte M · acessibilidade + QA
+P1 · Validate · Size M · accessibility + QA
 
-**Ponto de partida**  A ponte AT-SPI opcional oferece leitura e, com opção separada, ativação. Os testes em barramento privado verificam o protocolo e um cliente nativo sem precisar de um leitor de tela.  
+**Starting point**  The optional AT-SPI bridge offers reading and, with a separate option, activation. The tests on a private bus verify the protocol and a native client without needing a screen reader.  
 [`m11-m12/editor/docs/accessibility.md`](../m11-m12/editor/docs/accessibility.md)
 
-**Trabalho**  Executar um roteiro com Orca em sessão gráfica real. Registrar versão, ambiente, comando, foco esperado e fala observada ao abrir projeto, selecionar entidade, editar e cancelar. Repetir com ações externas ligadas e desligadas.
+**Work**  Run a script with Orca in a real graphical session. Record the version, environment, command, expected focus and observed speech when opening a project, selecting an entity, editing and canceling. Repeat with external actions on and off.
 
-**Aceite**  Completar o roteiro sem mouse. O leitor anuncia nome, papel, estado e mudança de foco sem duplicações persistentes. Com leitura apenas, nenhuma invocação altera o documento. Desconectar o barramento deixa o Studio operável.
+**Acceptance**  Complete the script without a mouse. The reader announces name, role, state and focus change without persistent duplicates. With reading only, no invocation changes the document. Disconnecting the bus leaves Studio operable.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  U18  
-[Abrir no painel](index.html#A38) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  U18  
+[Open in the dashboard](index.html#A38) · [Index](#area0)
 
 <a id="a39"></a>
-### A39 · Navegar na cena e na tela desenhada por uma árvore acessível
+### A39 · Navigate the scene and the drawn screen through an accessible tree
 
-P1 · Parcial · Porte G · editor + acessibilidade
+P1 · Partial · Size L · editor + accessibility
 
-**Ponto de partida**  O instantâneo contém os controles visíveis da tela incorporada em modo de leitura. O desenho livre e os objetos da vista 3D ficam fora do recorte. Os caminhos podem mudar após reordenar controles.  
+**Starting point**  The snapshot contains the visible controls of the embedded screen in read mode. Free drawing and the objects in the 3D view are out of scope. Paths can change after controls are reordered.  
 [`m11-m12/editor/studio/designer_accessibility.go`](../m11-m12/editor/studio/designer_accessibility.go)
 
-**Trabalho**  Oferecer uma representação hierárquica de entidades e elementos desenhados, com nome, tipo, posição e relação de parentesco. Preservar uma identidade estável na mudança de ordem e permitir sincronizar seleção por teclado. Manter dados de campos privados fora da árvore.
+**Work**  Offer a hierarchical representation of entities and drawn elements, with name, type, position and parent-child relationship. Preserve a stable identity when the order changes and allow the selection to be synchronized by keyboard. Keep data from private fields out of the tree.
 
-**Aceite**  Reordenar dois elementos de mesmo nome e conservar o foco na mesma identidade. Selecionar uma entidade pelo teclado realça o objeto correspondente. Excluir a seleção move o foco para um vizinho anunciado. Nenhum valor privado aparece nos eventos.
+**Acceptance**  Reorder two elements with the same name and keep focus on the same identity. Selecting an entity by keyboard highlights the corresponding object. Deleting the selection moves focus to an announced neighbor. No private value appears in the events.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  U6, U18, M4a.6, M4a.14  
-[Abrir no painel](index.html#A39) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  U6, U18, M4a.6, M4a.14  
+[Open in the dashboard](index.html#A39) · [Index](#area0)
 
 <a id="a40"></a>
-### A40 · Conectar os controles do Studio ao UI Automation do Windows
+### A40 · Connect Studio's controls to Windows UI Automation
 
-P2 · Proposta · Porte G · plataforma Windows
+P2 · Proposal · Size L · Windows platform
 
-**Ponto de partida**  Fora do Linux, a opção AT-SPI informa que está indisponível. O Studio fornece instantâneos de controles independentes da ponte do sistema.  
+**Starting point**  Outside Linux, the AT-SPI option reports that it is unavailable. Studio provides control snapshots that are independent of the system bridge.  
 [`m11-m12/editor/internal/atspi/other.go`](../m11-m12/editor/internal/atspi/other.go)
 
-**Trabalho**  Criar adaptador nativo para nome, papel, foco, área, valor, seleção e eventos de mudança. Aplicar a escala da janela e separar leitura de acionamento. Encaminhar ações pela fila existente e invalidar objetos ao mudar de documento.
+**Work**  Create a native adapter for name, role, focus, area, value, selection and change events. Apply the window scale and separate reading from activation. Route actions through the existing queue and invalidate objects when the document changes.
 
-**Aceite**  Verificar no Windows com Narrador e um cliente de automação. Percorrer lista, caixa de seleção e diálogo em duas escalas de tela. Um controle removido não aceita comandos e um modal não expõe o painel atrás dele.
+**Acceptance**  Verify on Windows with Narrator and an automation client. Go through a list, a checkbox and a dialog at two screen scales. A removed control does not accept commands and a modal does not expose the panel behind it.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  U18  
-[Abrir no painel](index.html#A40) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  U18  
+[Open in the dashboard](index.html#A40) · [Index](#area0)
 
 <a id="a41"></a>
-### A41 · Expor o Studio ao VoiceOver no macOS
+### A41 · Expose Studio to VoiceOver on macOS
 
-P2 · Proposta · Porte G · plataforma macOS
+P2 · Proposal · Size L · macOS platform
 
-**Ponto de partida**  O Studio publica controles em ordem de teclado com identidade, limites lógicos e estados. A apresentação ao leitor de tela depende de um adaptador do sistema operacional.  
+**Starting point**  Studio publishes controls in keyboard order with identity, logical bounds and states. Presentation to the screen reader depends on an operating system adapter.  
 [`m11-m12/editor/studio/accessibility.go`](../m11-m12/editor/studio/accessibility.go)
 
-**Trabalho**  Implementar a tradução para os elementos nativos de acessibilidade, incluindo foco, ações permitidas e conversão de coordenadas entre janela e tela. Coalescer eventos repetidos sem bloquear a atualização da interface.
+**Work**  Implement the translation to native accessibility elements, including focus, permitted actions and coordinate conversion between window and screen. Coalesce repeated events without blocking interface updates.
 
-**Aceite**  Usar VoiceOver para abrir ajustes, trocar um valor e voltar à cena. Conferir posições em tela Retina e ao mover a janela. Uma atualização visual sem mudança semântica não repete o anúncio e fechar a janela remove os elementos.
+**Acceptance**  Use VoiceOver to open settings, change a value and return to the scene. Check positions on a Retina display and when moving the window. A visual update with no semantic change does not repeat the announcement, and closing the window removes the elements.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  U18  
-[Abrir no painel](index.html#A41) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  U18  
+[Open in the dashboard](index.html#A41) · [Index](#area0)
 
 <a id="a42"></a>
-### A42 · Testar foco, privacidade e cancelamento de ações assistivas
+### A42 · Test focus, privacy and cancellation of assistive actions
 
-P1 · Validar · Porte M · acessibilidade + QA
+P1 · Validate · Size M · accessibility + QA
 
-**Ponto de partida**  O Studio confere a revisão antes de aceitar uma ativação e dá prioridade à entrada local. Campos do designer ocultam conteúdo, texto de exemplo e comprimento de senha. A ponte pode expor outros valores exibidos pelo editor.  
+**Starting point**  Studio checks the revision before accepting an activation and gives priority to local input. Designer fields hide content, sample text and password length. The bridge can expose other values displayed by the editor.  
 [`m11-m12/editor/docs/accessibility.md`](../m11-m12/editor/docs/accessibility.md)
 
-**Trabalho**  Criar uma matriz de regressão por tipo de campo e permissão da ponte. Combinar diálogos, arraste, atraso, identificador duplicado, janela inativa e troca de projeto. Examinar instantâneos e eventos usando apenas dados sintéticos.
+**Work**  Create a regression matrix by field type and bridge permission. Combine dialogs, dragging, delay, duplicate identifiers, an inactive window and a project switch. Examine snapshots and events using only synthetic data.
 
-**Aceite**  Uma ação expirada após 750 ms, ambígua ou de revisão anterior não altera nem salva o documento. Abrir um modal retira os controles do fundo e fechar restaura o foco esperado. Buscar os marcadores sintéticos protegidos nos eventos deve retornar zero ocorrências.
+**Acceptance**  An action that has expired after 750 ms, is ambiguous or comes from an earlier revision neither changes nor saves the document. Opening a modal removes the background controls and closing it restores the expected focus. Searching the events for the protected synthetic markers must return zero occurrences.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#A42) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#A42) · [Index](#area0)
 
 
 <a id="area13"></a>
 ## M16
 
 <a id="e01"></a>
-### E01 · Fixar a base de integração dos três espaços de trabalho
+### E01 · Pin the integration base of the three workspaces
 
-P0 · Integrar · Porte M · editor + render + trogon
+P0 · Integrate · Size M · editor + render + trogon
 
-**Ponto de partida**  A raiz usa editor-src, render e trogon. m11-m12 usa cópias próprias do editor e render. m13-m16 aponta para essas duas cópias, check e outro trogon. Há alterações locais além dos commits.  
+**Starting point**  The root uses editor-src, render and trogon. m11-m12 uses its own copies of editor and render. m13-m16 points to those two copies, check and another trogon. There are local changes beyond the commits.  
 [`go.work`](../go.work)
 
-**Trabalho**  Registrar por diretório o módulo, versão de Go, revisão, diferenças locais e arquivos novos relevantes. Gerar um inventário verificável com hashes, incluindo o grafo resolvido com o go.work de cada árvore e com GOWORK=off.
+**Work**  Record for each directory the module, Go version, revision, local differences and relevant new files. Generate a verifiable inventory with hashes, including the graph resolved with each tree's go.work and with GOWORK=off.
 
-**Aceite**  Reproduzir a seleção de módulos em uma cópia isolada. Toda divergência entre raízes deve apontar para uma revisão, mudança local ou artefato classificado, sem descartar arquivos do usuário.
+**Acceptance**  Reproduce the module selection in an isolated copy. Every divergence between roots must point to a revision, local change or classified artifact, without discarding user files.
 
-**Depende de**  —  
-**Libera diretamente**  [B33](CATALOGO.md#b33) · [E02](CATALOGO.md#e02) · [E07](CATALOGO.md#e07) · [R01](CATALOGO.md#r01)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#E01) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [B33](CATALOGO.md#b33) · [E02](CATALOGO.md#e02) · [E07](CATALOGO.md#e07) · [R01](CATALOGO.md#r01)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#E01) · [Index](#area0)
 
 <a id="e02"></a>
-### E02 · Integrar as mudanças locais nos módulos de destino
+### E02 · Integrate the local changes into the destination modules
 
-P0 · Integrar · Porte G · editor + render + trogon
+P0 · Integrate · Size L · editor + render + trogon
 
-**Ponto de partida**  As revisões de editor, render e trogon usadas no conjunto M13–M16 avançaram separadamente das cópias da raiz. Uma execução nesse conjunto só atesta aquela combinação.  
+**Starting point**  The editor, render and trogon revisions used in the M13–M16 set advanced separately from the root copies. A run on that set attests only to that combination.  
 [`m13-m16/go.work`](../m13-m16/go.work)
 
-**Trabalho**  Comparar os ancestrais de cada repositório e separar mudanças por recurso e dependência. Integrar em ramos limpos nos módulos canônicos, preservando o trabalho local e distinguindo editor-src do executável editor. Registrar conflitos e escolhas de API.
+**Work**  Compare the ancestors of each repository and separate changes by feature and dependency. Integrate on clean branches in the canonical modules, preserving local work and distinguishing editor-src from the editor executable. Record conflicts and API choices.
 
-**Aceite**  Cada mudança inventariada tem destino ou justificativa de exclusão. Em um checkout limpo o conjunto integrado compila e roda as provas selecionadas sem apontar para m11-m12 nem m13-m16.
+**Acceptance**  Each inventoried change has a destination or a justification for exclusion. In a clean checkout the integrated set compiles and runs the selected evidence checks without pointing to m11-m12 or m13-m16.
 
-**Depende de**  [E01](CATALOGO.md#e01)  
-**Libera diretamente**  [B22](CATALOGO.md#b22) · [E03](CATALOGO.md#e03) · [E04](CATALOGO.md#e04) · [E16](CATALOGO.md#e16) · [E17](CATALOGO.md#e17) · [E18](CATALOGO.md#e18) · [E20](CATALOGO.md#e20) · [E23](CATALOGO.md#e23) · [E30](CATALOGO.md#e30)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#E02) · [Índice](#area0)
+**Depends on**  [E01](CATALOGO.md#e01)  
+**Directly unblocks**  [B22](CATALOGO.md#b22) · [E03](CATALOGO.md#e03) · [E04](CATALOGO.md#e04) · [E16](CATALOGO.md#e16) · [E17](CATALOGO.md#e17) · [E18](CATALOGO.md#e18) · [E20](CATALOGO.md#e20) · [E23](CATALOGO.md#e23) · [E30](CATALOGO.md#e30)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#E02) · [Index](#area0)
 
 <a id="e04"></a>
-### E04 · Repetir a validação por módulo isolado e em conjunto
+### E04 · Repeat validation per isolated module and as a set
 
-P1 · Validar · Porte M · trogon
+P1 · Validate · Size M · trogon
 
-**Ponto de partida**  O script do SDK cobre testes curtos com detector de corrida, variantes de agentapi, análise estática e geração. A composição local pode ocultar regressões de um módulo isolado.  
+**Starting point**  The SDK script covers short tests with the race detector, agentapi variants, static analysis and generation. The local composition can hide regressions in an isolated module.  
 [`m13-m16/trogon/tools/check.sh`](../m13-m16/trogon/tools/check.sh)
 
-**Trabalho**  Registrar os comandos próprios de cada repositório. Executar as suítes isoladas e integradas, separar testes longos dos curtos e identificar dependências de GPU, sessão gráfica e dispositivo de áudio.
+**Work**  Record each repository's own commands. Run the isolated and integrated suites, separate long tests from short ones and identify dependencies on GPU, graphical session and audio device.
 
-**Aceite**  Os relatórios identificam revisão, tags, máquina, comandos, testes omitidos e duração. Regenerar arquivos não produz diferenças e qualquer falha em um módulo obrigatório interrompe a promoção.
+**Acceptance**  The reports identify revision, tags, machine, commands, skipped tests and duration. Regenerating files produces no differences and any failure in a mandatory module stops the promotion.
 
-**Depende de**  [E02](CATALOGO.md#e02)  
-**Libera diretamente**  [E06](CATALOGO.md#e06)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#E04) · [Índice](#area0)
+**Depends on**  [E02](CATALOGO.md#e02)  
+**Directly unblocks**  [E06](CATALOGO.md#e06)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#E04) · [Index](#area0)
 
 <a id="e06"></a>
-### E06 · Tornar os relatórios da validação conjunta reproduzíveis em CI
+### E06 · Make the joint validation reports reproducible in CI
 
-P1 · Integrar · Porte G · trogon
+P1 · Integrate · Size L · trogon
 
-**Ponto de partida**  validation.json registra 134 execuções, com repetições, em 41 grupos. O executor local inclui ambientes especiais como Mesa, AT-SPI e emulação ARM64. A CI do SDK tem escopo próprio.  
+**Starting point**  validation.json records 134 runs, including repetitions, in 41 groups. The local runner includes special environments such as Mesa, AT-SPI and ARM64 emulation. The SDK's CI has its own scope.  
 [`m13-m16/check/main.go`](../m13-m16/check/main.go)
 
-**Trabalho**  Versionar o executor junto às referências dos módulos. Dividir a execução por ambiente, publicar resultados e distinguir sucesso, falha, omissão e indisponibilidade. Bloquear o uso de relatórios de outra revisão.
+**Work**  Version the runner together with the module references. Split the run by environment, publish results and distinguish success, failure, omission and unavailability. Block the use of reports from another revision.
 
-**Aceite**  Uma mudança no hash da árvore invalida a evidência anterior. Remover um executor obrigatório ou provocar falha em uma variante impede o resultado verde e identifica exatamente o grupo afetado.
+**Acceptance**  A change in the tree hash invalidates the previous evidence. Removing a mandatory runner or causing a failure in a variant prevents a green result and identifies exactly the affected group.
 
-**Depende de**  [E03](CATALOGO.md#e03) · [E04](CATALOGO.md#e04)  
-**Libera diretamente**  [E27](CATALOGO.md#e27) · [E31](CATALOGO.md#e31) · [E35](CATALOGO.md#e35)  
-**Referências na matriz**  M3.22  
-[Abrir no painel](index.html#E06) · [Índice](#area0)
+**Depends on**  [E03](CATALOGO.md#e03) · [E04](CATALOGO.md#e04)  
+**Directly unblocks**  [E27](CATALOGO.md#e27) · [E31](CATALOGO.md#e31) · [E35](CATALOGO.md#e35)  
+**Matrix references**  M3.22  
+[Open in the dashboard](index.html#E06) · [Index](#area0)
 
 <a id="e29"></a>
-### E29 · Atribuir custos de CPU e memória e verificar PGO
+### E29 · Attribute CPU and memory costs and check PGO
 
-P1 · Validar · Porte G · trogon + waterworks
+P1 · Validate · Size L · trogon + waterworks
 
-**Ponto de partida**  Existem provas de alocação por quadro e por passo de física. O custo do jogo completo depende também da coleta de lixo, filas de trabalho e quantidade de núcleos disponíveis.  
+**Starting point**  There is allocation evidence per frame and per physics step. The cost of the complete game also depends on garbage collection, work queues and the number of available cores.  
 [`m13-m16/trogon/cmd/internal/integration/allocbudget_test.go`](../m13-m16/trogon/cmd/internal/integration/allocbudget_test.go)
 
-**Trabalho**  Medir rota fria e aquecida com um núcleo e com a configuração de referência. Registrar bytes por subsistema, pausas, atrasos de entrada e percentis de duração de quadro. Gerar perfil para otimização guiada por perfil e comparar com a compilação comum em rota independente.
+**Work**  Measure the cold and warmed-up route with one core and with the reference configuration. Record bytes per subsystem, pauses, input delays and frame duration percentiles. Generate a profile for profile-guided optimisation and compare with the ordinary build on an independent route.
 
-**Aceite**  Publicar p50, p95, p99, máximos e comparação com os orçamentos definidos. Identificar revisão e origem do perfil. Só adotar a otimização se o ganho se repetir, sem regressão de hashes nem violação de orçamento.
+**Acceptance**  Publish p50, p95, p99, maximums and a comparison with the defined budgets. Identify the revision and source of the profile. Adopt the optimisation only if the gain repeats, with no hash regression or budget violation.
 
-**Depende de**  [E28](CATALOGO.md#e28)  
-**Libera diretamente**  [B49](CATALOGO.md#b49) · [E35](CATALOGO.md#e35)  
-**Referências na matriz**  U5, U5-fix, M7.2, M7.3  
-[Abrir no painel](index.html#E29) · [Índice](#area0)
+**Depends on**  [E28](CATALOGO.md#e28)  
+**Directly unblocks**  [B49](CATALOGO.md#b49) · [E35](CATALOGO.md#e35)  
+**Matrix references**  U5, U5-fix, M7.2, M7.3  
+[Open in the dashboard](index.html#E29) · [Index](#area0)
 
 <a id="e30"></a>
-### E30 · Unificar os relatórios de falha, travamento e quadro lento
+### E30 · Unify crash, hang and slow frame reports
 
-P1 · Integrar · Porte M · diagnostics
+P1 · Integrate · Size M · diagnostics
 
-**Ponto de partida**  O plugin registra histórico de quadros, atrasos, travamentos e falhas. A revisão, o conjunto de módulos e o contexto da reprodução precisam acompanhar as medições para investigar a candidata distribuída.  
+**Starting point**  The plugin records a history of frames, delays, hangs and crashes. The revision, the module set and the reproduction context need to accompany the measurements in order to investigate the distributed candidate.  
 [`diagnostics/README.md`](../diagnostics/README.md)
 
-**Trabalho**  Vincular o histórico circular ao identificador de compilação, cena, backend e última operação concluída. Limitar o volume, remover dados privados e fornecer exportação local que funcione sem conexão.
+**Work**  Link the circular history to the build identifier, scene, backend and last completed operation. Limit the volume, remove private data and provide local export that works offline.
 
-**Aceite**  Provocar separadamente uma falha, um travamento e um quadro lento. Cada relatório identifica a categoria e a última operação. Diretório sem permissão não gera falhas em cascata e a exportação omite segredos e caminhos pessoais.
+**Acceptance**  Provoke a crash, a hang and a slow frame separately. Each report identifies the category and the last operation. A directory without permission does not generate cascading failures and the export omits secrets and personal paths.
 
-**Depende de**  [E02](CATALOGO.md#e02)  
-**Libera diretamente**  [E34](CATALOGO.md#e34) · [E35](CATALOGO.md#e35)  
-**Referências na matriz**  M6.2  
-[Abrir no painel](index.html#E30) · [Índice](#area0)
+**Depends on**  [E02](CATALOGO.md#e02)  
+**Directly unblocks**  [E34](CATALOGO.md#e34) · [E35](CATALOGO.md#e35)  
+**Matrix references**  M6.2  
+[Open in the dashboard](index.html#E30) · [Index](#area0)
 
 <a id="e31"></a>
-### E31 · Conservar casos mínimos de falhas em entradas variáveis
+### E31 · Keep minimal cases of failures on variable inputs
 
-P1 · Parcial · Porte M · trogon
+P1 · Partial · Size M · trogon
 
-**Ponto de partida**  O módulo de rede já possui testes de fuzzing. O pipeline também interpreta conteúdo externo em cenas, recursos e pacotes de distribuição.  
+**Starting point**  The network module already has fuzzing tests. The pipeline also interprets external content in scenes, resources and distribution packages.  
 [`m13-m16/trogon/netcode/fuzz_test.go`](../m13-m16/trogon/netcode/fuzz_test.go)
 
-**Trabalho**  Inventariar os alvos existentes nas revisões escolhidas e completar a cobertura dos leitores críticos. Executar o corpus conhecido por mudança e campanhas mais longas em tarefa agendada com memória e tempo delimitados.
+**Work**  Inventory the existing targets in the chosen revisions and complete coverage of the critical readers. Run the known corpus on each change and longer campaigns in a scheduled job with bounded memory and time.
 
-**Aceite**  Truncamentos, tamanhos inválidos e sequências incompletas retornam erros controlados. Uma falha introduzida no ambiente de teste gera caso mínimo reproduzível que volta a rodar na verificação comum.
+**Acceptance**  Truncations, invalid sizes and incomplete sequences return controlled errors. A failure introduced in the test environment generates a reproducible minimal case that runs again in the ordinary check.
 
-**Depende de**  [E06](CATALOGO.md#e06)  
-**Libera diretamente**  [E35](CATALOGO.md#e35)  
-**Referências na matriz**  M7.4  
-[Abrir no painel](index.html#E31) · [Índice](#area0)
+**Depends on**  [E06](CATALOGO.md#e06)  
+**Directly unblocks**  [E35](CATALOGO.md#e35)  
+**Matrix references**  M7.4  
+[Open in the dashboard](index.html#E31) · [Index](#area0)
 
 
 <a id="area14"></a>
-## Animação
+## Animation
 
 <a id="a22"></a>
-### A22 · Desenhar e depurar estados de animação
+### A22 · Draw and debug animation states
 
-P1 · Proposta · Porte G · animação + editor
+P1 · Proposal · Size L · animation + editor
 
-**Ponto de partida**  O relógio alterna clipes e controla transições por passos. Só o destino emite marcadores durante uma troca. A aplicação escolhe o índice de clipe a cada avanço.  
+**Starting point**  The clock switches between clips and controls transitions by steps. Only the destination emits markers during a switch. The application chooses the clip index on each advance.  
 [`animation/clock.go`](../animation/clock.go)
 
-**Trabalho**  Definir estados, condições tipadas, prioridades, tempo mínimo e regras de interrupção. Mostrar o estado, o tempo e a condição que venceu no Studio. Salvar o estado da máquina junto ao relógio.
+**Work**  Define states, typed conditions, priorities, minimum time and interruption rules. Show the state, the time and the condition that won in Studio. Save the state of the machine together with the clock.
 
-**Aceite**  Testar repouso, corrida, salto e aterrissagem com duas condições válidas no mesmo passo. Restaurar no meio da transição reproduz os mesmos estados e marcadores. Apontar estados inacessíveis e recusar ciclos instantâneos.
+**Acceptance**  Test idle, run, jump and landing with two valid conditions in the same step. Restoring in the middle of the transition reproduces the same states and markers. Point out unreachable states and reject instantaneous cycles.
 
-**Depende de**  —  
-**Libera diretamente**  [A23](CATALOGO.md#a23) · [A26](CATALOGO.md#a26)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#A22) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [A23](CATALOGO.md#a23) · [A26](CATALOGO.md#a26)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#A22) · [Index](#area0)
 
 <a id="a23"></a>
-### A23 · Misturar locomoção por direção e ações por região do corpo
+### A23 · Blend locomotion by direction and actions by body region
 
-P2 · Proposta · Porte G · animação
+P2 · Proposal · Size L · animation
 
-**Ponto de partida**  A avaliação esquelética combina as poses que o relógio seleciona e gera matrizes para pele e acessórios. Combinar corrida, deslocamento lateral e mira exige controlar os ossos afetados.  
+**Starting point**  Skeletal evaluation combines the poses that the clock selects and generates matrices for skin and accessories. Combining running, strafing and aiming requires control over the affected bones.  
 [`animation/pose.go`](../animation/pose.go)
 
-**Trabalho**  Definir amostras por velocidade e direção, calcular pesos contínuos e sincronizar a fase das passadas. Permitir máscara por ramo do esqueleto e camada aditiva de tronco. Escolher uma fonte única para os eventos do pé.
+**Work**  Define samples by speed and direction, compute continuous weights and synchronize the stride phase. Allow a mask per skeleton branch and an additive torso layer. Choose a single source for foot events.
 
-**Aceite**  Percorrer as bordas e o centro da região de mistura e exibir os pesos. A soma permanece unitária dentro da tolerância numérica. Ativar a mira preserva a pose das pernas e cada contato de pé emite um único evento.
+**Acceptance**  Traverse the edges and the center of the blend region and display the weights. The sum remains one within numerical tolerance. Activating aiming preserves the leg pose and each foot contact emits a single event.
 
-**Depende de**  [A22](CATALOGO.md#a22)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#A23) · [Índice](#area0)
+**Depends on**  [A22](CATALOGO.md#a22)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#A23) · [Index](#area0)
 
 <a id="a24"></a>
-### A24 · Generalizar o apoio dos pés com cinemática inversa
+### A24 · Generalize foot planting with inverse kinematics
 
-P2 · Integrar · Porte G · animação + física
+P2 · Integrate · Size L · animation + physics
 
-**Ponto de partida**  O protótipo de multidão mantém o pé apoiado em uma posição do mundo durante parte da passada. Esse comportamento está ligado à representação do caminhante daquela demonstração.  
+**Starting point**  The crowd prototype keeps the foot planted at a world position during part of the stride. This behavior is tied to the representation of the walker in that demo.  
 [`m13-m16/trogon/cmd/internal/crowd/walk.go`](../m13-m16/trogon/cmd/internal/crowd/walk.go)
 
-**Trabalho**  Adaptar a ideia para cadeias configuráveis de quadril, joelho e tornozelo em esqueletos importados. Expor direção de dobra, extensão máxima, ajuste de bacia e transição para a pose sem apoio.
+**Work**  Adapt the idea to configurable hip, knee and ankle chains in imported skeletons. Expose bend direction, maximum extension, pelvis adjustment and the transition to the unsupported pose.
 
-**Aceite**  Comparar o deslocamento do pé durante o contato antes e depois da correção em rampa e degrau. Medir em duas proporções corporais. Alvo além do alcance conserva o comprimento dos ossos e não inverte o joelho.
+**Acceptance**  Compare foot displacement during contact before and after the correction on a ramp and a step. Measure with two body proportions. A target beyond reach preserves bone length and does not invert the knee.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  M9-02  
-[Abrir no painel](index.html#A24) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  M9-02  
+[Open in the dashboard](index.html#A24) · [Index](#area0)
 
 <a id="a25"></a>
-### A25 · Transferir movimento entre esqueletos de proporções diferentes
+### A25 · Transfer motion between skeletons with different proportions
 
-P2 · Proposta · Porte X · animação + personagens
+P2 · Proposal · Size XL · animation + characters
 
-**Ponto de partida**  A montagem de um rig associa trilhas ao esqueleto importado. Duas malhas podem usar convenções de nome, eixos de repouso e comprimentos de membros diferentes.  
+**Starting point**  Assembling a rig associates tracks with the imported skeleton. Two meshes can use different naming conventions, rest axes and limb lengths.  
 [`animation/model.go`](../animation/model.go)
 
-**Trabalho**  Definir perfis de cadeias de origem e destino. Alinhar poses de referência e corrigir escala da raiz e orientação dos membros. Exibir simultaneamente as duas poses e o erro dos contatos antes de gerar o clipe.
+**Work**  Define profiles for source and destination chains. Align reference poses and correct the root scale and limb orientation. Display both poses and the contact error simultaneously before generating the clip.
 
-**Aceite**  Transferir uma caminhada e uma interação de mão entre dois esqueletos com nomes diferentes. Medir deriva dos pés e erro da mão contra pontos marcados. Um osso obrigatório ausente impede a gravação e identifica a cadeia.
+**Acceptance**  Transfer a walk and a hand interaction between two skeletons with different names. Measure foot drift and hand error against marked points. A missing required bone prevents writing and identifies the chain.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#A25) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#A25) · [Index](#area0)
 
 <a id="a26"></a>
-### A26 · Integrar o deslocamento da raiz à colisão do personagem
+### A26 · Integrate root motion with character collision
 
-P2 · Proposta · Porte G · animação + física
+P2 · Proposal · Size L · animation + physics
 
-**Ponto de partida**  O módulo avalia poses e acessórios e expõe eventos por passo. Um clipe que avança a raiz precisa de uma regra para decidir quanto desse percurso o corpo físico percorre.  
+**Starting point**  The module evaluates poses and accessories and exposes events per step. A clip that advances the root needs a rule to decide how much of that travel the physical body covers.  
 [`animation/README.md`](../animation/README.md)
 
-**Trabalho**  Extrair deslocamento e rotação por passo, inclusive ao cruzar o fim do ciclo. Resolver a proposta no controlador físico e remover da pose a parcela aplicada. Permitir voltar ao movimento controlado pela entrada.
+**Work**  Extract displacement and rotation per step, including when crossing the end of the cycle. Resolve the proposal in the physics controller and remove the applied portion from the pose. Allow returning to input-controlled movement.
 
-**Aceite**  Em espaço livre, dois ciclos percorrem duas vezes a distância de um ciclo. Uma parede impede a travessia. Buscar e restaurar no meio da ação não duplica o deslocamento nem o evento de término.
+**Acceptance**  In free space, two cycles cover twice the distance of one cycle. A wall prevents passage. Seeking and restoring in the middle of the action duplicates neither the displacement nor the end event.
 
-**Depende de**  [A22](CATALOGO.md#a22)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#A26) · [Índice](#area0)
+**Depends on**  [A22](CATALOGO.md#a22)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#A26) · [Index](#area0)
 
 
 <a id="area15"></a>
 ## Assets
 
 <a id="e07"></a>
-### E07 · Validar identidade e referências antes de empacotar
+### E07 · Validate identity and references before packaging
 
-P1 · Parcial · Porte M · assets
+P1 · Partial · Size M · assets
 
-**Ponto de partida**  O fluxo local usa identificadores em arquivos .meta e oferece bake.Check e Baker.Problems. A revisão efetivamente consumida precisa ser confrontada com essa base.  
+**Starting point**  The local workflow uses identifiers in .meta files and offers bake.Check and Baker.Problems. The revision actually consumed needs to be checked against that base.  
 [`assets/README.md`](../assets/README.md)
 
-**Trabalho**  Executar validação somente leitura antes da distribuição. Relacionar identificadores duplicados, referências ausentes, metadados órfãos e colisões de caixa aos arquivos e cenas dependentes.
+**Work**  Run read-only validation before distribution. Link duplicate identifiers, missing references, orphaned metadata and case collisions to the dependent files and scenes.
 
-**Aceite**  Mover um recurso com seu .meta preserva as referências. Um corpus com duplicata, órfão, colisão de caixa e referência quebrada produz diagnósticos por arquivo sem alterar o projeto.
+**Acceptance**  Moving a resource with its .meta preserves the references. A corpus with a duplicate, orphan, case collision and broken reference produces per-file diagnostics without changing the project.
 
-**Depende de**  [E01](CATALOGO.md#e01)  
-**Libera diretamente**  [B34](CATALOGO.md#b34) · [E08](CATALOGO.md#e08) · [E09](CATALOGO.md#e09) · [E10](CATALOGO.md#e10)  
-**Referências na matriz**  M3.21, M4a.13, M4b.10  
-[Abrir no painel](index.html#E07) · [Índice](#area0)
+**Depends on**  [E01](CATALOGO.md#e01)  
+**Directly unblocks**  [B34](CATALOGO.md#b34) · [E08](CATALOGO.md#e08) · [E09](CATALOGO.md#e09) · [E10](CATALOGO.md#e10)  
+**Matrix references**  M3.21, M4a.13, M4b.10  
+[Open in the dashboard](index.html#E07) · [Index](#area0)
 
 <a id="e08"></a>
-### E08 · Provar a invalidação do cache de conversão
+### E08 · Prove conversion cache invalidation
 
-P1 · Validar · Porte G · assets
+P1 · Validate · Size L · assets
 
-**Ponto de partida**  O cache mantém um manifesto e objetos .g3b identificados por hash. É preciso medir a equivalência entre conversão incremental e reconstrução limpa.  
+**Starting point**  The cache keeps a manifest and .g3b objects identified by hash. The equivalence between incremental conversion and a clean rebuild needs to be measured.  
 [`assets/bake/cache.go`](../assets/bake/cache.go)
 
-**Trabalho**  Rastrear dependências de origem, importador, opções e alvo. Ensaiar interrupção durante a escrita, entrada removida e objeto corrompido. Publicar o manifesto só depois de conferir os objetos.
+**Work**  Track dependencies on source, importer, options and target. Trial an interruption during writing, a removed input and a corrupted object. Publish the manifest only after checking the objects.
 
-**Aceite**  Uma alteração de textura reconverte os dependentes necessários e preserva os demais. Após cada falha induzida, a recuperação gera o mesmo conjunto de hashes da conversão limpa.
+**Acceptance**  A texture change reconverts the necessary dependents and preserves the others. After each induced failure, recovery generates the same set of hashes as the clean conversion.
 
-**Depende de**  [E07](CATALOGO.md#e07) · [B03](CATALOGO.md#b03)  
-**Libera diretamente**  [B45](CATALOGO.md#b45) · [E11](CATALOGO.md#e11)  
-**Referências na matriz**  NEXT-04, M6.1, M6.11  
-[Abrir no painel](index.html#E08) · [Índice](#area0)
+**Depends on**  [E07](CATALOGO.md#e07) · [B03](CATALOGO.md#b03)  
+**Directly unblocks**  [B45](CATALOGO.md#b45) · [E11](CATALOGO.md#e11)  
+**Matrix references**  NEXT-04, M6.1, M6.11  
+[Open in the dashboard](index.html#E08) · [Index](#area0)
 
 <a id="e09"></a>
-### E09 · Garantir recarga consistente em lotes de recursos
+### E09 · Ensure consistent reloading in resource batches
 
-P1 · Parcial · Porte G · assets
+P1 · Partial · Size L · assets
 
-**Ponto de partida**  Há cobertura de recarga e de esgotamento do observador de arquivos. A troca simultânea de recursos interdependentes exige verificar o que o jogo vê em cada quadro.  
+**Starting point**  There is coverage of reloading and of file watcher exhaustion. Simultaneous replacement of interdependent resources requires checking what the game sees in each frame.  
 [`assets/hotreload_test.go`](../assets/hotreload_test.go)
 
-**Trabalho**  Agrupar mudanças dependentes, validar a nova versão antes da troca e conservar a última versão válida em erro. Reexaminar o diretório após perda de eventos e liberar recursos antigos depois do último uso.
+**Work**  Group dependent changes, validate the new version before the swap and keep the last valid version on error. Rescan the directory after event loss and release old resources after their last use.
 
-**Aceite**  Salvar material e textura em sequência, corromper um deles e corrigir. Nenhum quadro combina versões incompatíveis. Após cancelar a observação, repetir o ciclo sem crescimento de observadores ativos.
+**Acceptance**  Save material and texture in sequence, corrupt one of them and fix it. No frame combines incompatible versions. After cancelling the watch, repeat the cycle without growth in active watchers.
 
-**Depende de**  [E07](CATALOGO.md#e07)  
-**Libera diretamente**  —  
-**Referências na matriz**  M4b.6  
-[Abrir no painel](index.html#E09) · [Índice](#area0)
+**Depends on**  [E07](CATALOGO.md#e07)  
+**Directly unblocks**  —  
+**Matrix references**  M4b.6  
+[Open in the dashboard](index.html#E09) · [Index](#area0)
 
 <a id="e10"></a>
-### E10 · Definir diagnósticos de importação por perfil de entrega
+### E10 · Define import diagnostics per delivery profile
 
-P1 · Parcial · Porte M · assets
+P1 · Partial · Size M · assets
 
-**Ponto de partida**  O importador emite avisos sobre extensões glTF opcionais. O assetbake do SDK também trata medição de volume de áudio. Um aviso pode representar perda de conteúdo relevante para o projeto.  
+**Starting point**  The importer issues warnings about optional glTF extensions. The SDK's assetbake also handles audio loudness measurement. A warning may represent loss of content relevant to the project.  
 [`assets/bake/gltf_warn_test.go`](../assets/bake/gltf_warn_test.go)
 
-**Trabalho**  Classificar limitações por importador e permitir que o projeto eleve avisos escolhidos a erros. Incluir arquivo, elemento, motivo, ação sugerida e valores medidos de áudio no relatório.
+**Work**  Classify limitations by importer and allow the project to promote chosen warnings to errors. Include file, element, reason, suggested action and measured audio values in the report.
 
-**Aceite**  Um glTF com extensão opcional ignorada é diagnosticado. Uma extensão obrigatória incompatível bloqueia o pacote. Testar áudio abaixo, dentro e acima da tolerância declarada e reproduzir o relatório em CI.
+**Acceptance**  A glTF with an ignored optional extension is diagnosed. An incompatible mandatory extension blocks the package. Test audio below, within and above the declared tolerance and reproduce the report in CI.
 
-**Depende de**  [E07](CATALOGO.md#e07)  
-**Libera diretamente**  [E11](CATALOGO.md#e11)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#E10) · [Índice](#area0)
+**Depends on**  [E07](CATALOGO.md#e07)  
+**Directly unblocks**  [E11](CATALOGO.md#e11)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#E10) · [Index](#area0)
 
 <a id="e13"></a>
-### E13 · Planejar atualizações diferenciais com recuperação
+### E13 · Plan differential updates with recovery
 
-P2 · Proposta · Porte G · assets
+P2 · Proposal · Size L · assets
 
-**Ponto de partida**  A camada de arquivos virtuais dá acesso ao conteúdo empacotado. A entrega de diferenças entre versões exige definir identidade da base, remoção de arquivos e recuperação.  
+**Starting point**  The virtual file layer gives access to packaged content. Delivering differences between versions requires defining the base identity, file removal and recovery.  
 [`assets/bake/vfs/vfs.go`](../assets/bake/vfs/vfs.go)
 
-**Trabalho**  Prototipar manifesto de blocos com hashes, versão de origem e destino, espaço necessário e objetos removidos. Montar primeiro em área temporária e trocar a versão ativa após validação.
+**Work**  Prototype a block manifest with hashes, source and destination versions, required space and removed objects. Assemble in a temporary area first and switch the active version after validation.
 
-**Aceite**  Aplicar a atualização e comparar o destino ao pacote completo. Interromper no meio, simular disco cheio e base divergente. A versão anterior continua legível em cada falha.
+**Acceptance**  Apply the update and compare the destination with the complete package. Interrupt midway, simulate a full disk and a divergent base. The previous version remains readable after each failure.
 
-**Depende de**  [E11](CATALOGO.md#e11)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#E13) · [Índice](#area0)
+**Depends on**  [E11](CATALOGO.md#e11)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#E13) · [Index](#area0)
 
 
 <a id="area16"></a>
-## Cinemática
+## Cinematics
 
 <a id="a27"></a>
-### A27 · Montar uma sequência com várias entidades e trilhas
+### A27 · Assemble a sequence with several entities and tracks
 
-P2 · Proposta · Porte X · editor + animação
+P2 · Proposal · Size XL · editor + animation
 
-**Ponto de partida**  O editor de pose depende de uma fala selecionada e usa uma cópia isolada para a prévia. O cursor de edição fica preservado ao interromper a reprodução.  
+**Starting point**  The pose editor depends on a selected speech line and uses an isolated copy for the preview. The editing cursor is preserved when playback is interrupted.  
 [`m11-m12/editor/studio/pose.go`](../m11-m12/editor/studio/pose.go)
 
-**Trabalho**  Criar um documento de sequência com taxa de quadros racional, intervalos, vínculos estáveis de entidades e trilhas de transformação, clipe e evento. Separar a avaliação de um instante do disparo de eventos durante o avanço.
+**Work**  Create a sequence document with a rational frame rate, intervals, stable entity bindings, and transform, clip and event tracks. Separate the evaluation of an instant from the firing of events during advance.
 
-**Aceite**  Montar uma cena com duas personagens e um objeto. Avaliar o mesmo quadro por reprodução, salto e retorno produz as mesmas poses. Arrastar o cursor não dispara ações de jogo. Sair sem gravar restaura a cena.
+**Acceptance**  Assemble a scene with two characters and an object. Evaluating the same frame by playback, by jumping and by going back produces the same poses. Dragging the cursor does not trigger game actions. Leaving without writing restores the scene.
 
-**Depende de**  —  
-**Libera diretamente**  [A28](CATALOGO.md#a28) · [A29](CATALOGO.md#a29) · [A30](CATALOGO.md#a30)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#A27) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [A28](CATALOGO.md#a28) · [A29](CATALOGO.md#a29) · [A30](CATALOGO.md#a30)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#A27) · [Index](#area0)
 
 <a id="a28"></a>
-### A28 · Dirigir cortes e movimentos de câmera
+### A28 · Direct camera cuts and movements
 
-P2 · Proposta · Porte G · editor + render
+P2 · Proposal · Size L · editor + render
 
-**Ponto de partida**  O Studio possui câmera para inspecionar a cena. Em uma sequência, a câmera escolhida em cada trecho deve ser independente da navegação do artista.  
+**Starting point**  Studio has a camera for inspecting the scene. In a sequence, the camera chosen for each segment must be independent of the artist's navigation.  
 [`m11-m12/editor/studio/viewport.go`](../m11-m12/editor/studio/viewport.go)
 
-**Trabalho**  Vincular câmeras a intervalos e animar posição, orientação e ângulo de visão. Oferecer corte seco, transição de duração definida, alvo móvel e moldura do enquadramento final. Invalidar históricos temporais em cortes.
+**Work**  Bind cameras to intervals and animate position, orientation and field of view. Offer a hard cut, a transition of defined duration, a moving target and a frame guide for the final framing. Invalidate temporal histories at cuts.
 
-**Aceite**  Produzir dois cortes e uma transição. Conferir câmera ativa no quadro anterior, no exato início e no seguinte a cada troca. A primeira imagem após o corte não contém resíduo do plano anterior. Fechar devolve a câmera de edição.
+**Acceptance**  Produce two cuts and one transition. Check the active camera on the previous frame, at the exact start and on the next frame at each switch. The first image after the cut contains no residue of the previous shot. Closing returns the editing camera.
 
-**Depende de**  [A27](CATALOGO.md#a27) · [R29](CATALOGO.md#r29)  
-**Libera diretamente**  [A30](CATALOGO.md#a30)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#A28) · [Índice](#area0)
+**Depends on**  [A27](CATALOGO.md#a27) · [R29](CATALOGO.md#r29)  
+**Directly unblocks**  [A30](CATALOGO.md#a30)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#A28) · [Index](#area0)
 
 <a id="a29"></a>
-### A29 · Coordenar falas, legendas e retorno ao jogo
+### A29 · Coordinate speech, subtitles and the return to the game
 
-P2 · Integrar · Porte G · editor + áudio
+P2 · Integrate · Size L · editor + audio
 
-**Ponto de partida**  O editor trata falas de personagens e suas gravações. Uma cena com duas vozes precisa coordenar os intervalos de reprodução e o controle do jogador ao terminar.  
+**Starting point**  The editor handles character speech lines and their recordings. A scene with two voices needs to coordinate the playback intervals and player control when it ends.  
 [`m11-m12/editor/studio/dialogue.go`](../m11-m12/editor/studio/dialogue.go)
 
-**Trabalho**  Vincular voz, texto por idioma e marcações de rosto ao tempo da cena. Definir pausa, busca, sobreposição, avanço para o final e devolução dos controles. Indicar quais ações são obrigatórias ao pular o trecho.
+**Work**  Bind voice, text per language and face markers to scene time. Define pause, seek, overlap, skipping to the end and the return of controls. Indicate which actions are mandatory when the segment is skipped.
 
-**Aceite**  Reproduzir duas falas sobrepostas em dois idiomas. Buscar dentro de uma fala começa no ponto certo. Pular durante a segunda interrompe ambas as vozes, remove legendas e entrega o controle uma vez. Eventos obrigatórios não se repetem.
+**Acceptance**  Play two overlapping speech lines in two languages. Seeking inside a speech line starts at the right point. Skipping during the second one stops both voices, removes subtitles and hands over control once. Mandatory events are not repeated.
 
-**Depende de**  [A27](CATALOGO.md#a27)  
-**Libera diretamente**  [A30](CATALOGO.md#a30)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#A29) · [Índice](#area0)
+**Depends on**  [A27](CATALOGO.md#a27)  
+**Directly unblocks**  [A30](CATALOGO.md#a30)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#A29) · [Index](#area0)
 
 <a id="a30"></a>
-### A30 · Exportar sequências quadro a quadro com áudio
+### A30 · Export sequences frame by frame with audio
 
-P3 · Proposta · Porte G · render + ferramentas
+P3 · Proposal · Size L · render + tools
 
-**Ponto de partida**  O teste de captura grava as vistas do Studio em PNG. A área 3D mostra a cor de fundo porque é transparente nessa captura. A exportação precisa obter o quadro renderizado e sincronizá-lo ao áudio.  
+**Starting point**  The capture test writes Studio's views to PNG. The 3D area shows the background color because it is transparent in that capture. The export needs to obtain the rendered frame and synchronize it with the audio.  
 [`m11-m12/editor/studio/capture_test.go`](../m11-m12/editor/studio/capture_test.go)
 
-**Trabalho**  Criar fila de trabalhos com resolução, intervalo, taxa de quadros e destino. Gerar imagens numeradas e áudio sem compressão, com manifesto de entradas e falhas. Controlar o aquecimento dos efeitos temporais ao retomar.
+**Work**  Create a job queue with resolution, interval, frame rate and destination. Generate numbered images and uncompressed audio, with a manifest of inputs and failures. Control the warm-up of temporal effects when resuming.
 
-**Aceite**  Exportar dez segundos a 24 e 30 quadros por segundo. Conferir 240 e 300 imagens e 480 mil amostras por canal a 48 kHz. Interromper e retomar sem lacunas, duplicatas ou arquivos incompletos marcados como prontos.
+**Acceptance**  Export ten seconds at 24 and 30 frames per second. Check for 240 and 300 images and 480,000 samples per channel at 48 kHz. Interrupt and resume without gaps, duplicates or incomplete files marked as ready.
 
-**Depende de**  [A27](CATALOGO.md#a27) · [A28](CATALOGO.md#a28) · [A29](CATALOGO.md#a29) · [R62](CATALOGO.md#r62)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#A30) · [Índice](#area0)
+**Depends on**  [A27](CATALOGO.md#a27) · [A28](CATALOGO.md#a28) · [A29](CATALOGO.md#a29) · [R62](CATALOGO.md#r62)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#A30) · [Index](#area0)
 
 
 <a id="area17"></a>
-## Física
+## Physics
 
 <a id="b37"></a>
-### B37 · Avaliar destruição localizada e custo dos fragmentos
+### B37 · Assess localised destruction and fragment cost
 
-P3 · Investigar · Porte X · física + gameplay
+P3 · Investigate · Size XL · physics + gameplay
 
-**Ponto de partida**  Corpos e juntas permitem começar com peças pré-fraturadas. Uma solução completa requer limites explícitos por plataforma.  
+**Starting point**  Bodies and joints make it possible to start with pre-fractured pieces. A complete solution requires explicit limits per platform.  
 [`physics`](../physics)
 
-**Trabalho**  Criar um muro com ligações rompíveis, separar fragmentos relevantes de detritos visuais, limitar a quantidade ativa e recompor a partir de um estado salvo. Medir custo de colisão e do tráfego de eventos.
+**Work**  Create a wall with breakable connections, separate relevant fragments from visual debris, limit the active count and rebuild from a saved state. Measure the cost of collision and of event traffic.
 
-**Aceite**  Um impacto abre a mesma passagem ao repetir a entrada. Restaurar conserva as peças relevantes. Duplicar detritos não muda o resultado do jogo. Aprovar a expansão apenas se couber nos limites medidos.
+**Acceptance**  An impact opens the same passage when the input is repeated. Restoring preserves the relevant pieces. Duplicating debris does not change the game outcome. Approve the expansion only if it fits within the measured limits.
 
-**Depende de**  [W23](CATALOGO.md#w23)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#B37) · [Índice](#area0)
+**Depends on**  [W23](CATALOGO.md#w23)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#B37) · [Index](#area0)
 
 <a id="b44"></a>
-### B44 · Verificar empurradores, sensores e personagens filhos
+### B44 · Check pushers, sensors and child characters
 
-P1 · Validar · Porte M · physics + gameplay
+P1 · Validate · Size M · physics + gameplay
 
-**Ponto de partida**  A lista histórica liga colisores cinemáticos, sobreposições e hierarquia. A versão resolvida do módulo pode mudar a cobertura.  
+**Starting point**  The historical list links kinematic colliders, overlaps and hierarchy. The resolved version of the module may change the coverage.  
 [`physics`](../physics)
 
-**Trabalho**  Mover uma plataforma sob um personagem com pai transformado, um corpo dinâmico e uma caixa de gatilho. Salvar enquanto há contato, restaurar e inverter o movimento.
+**Work**  Move a platform under a character with a transformed parent, a dynamic body and a trigger box. Save while there is contact, restore and reverse the movement.
 
-**Aceite**  Cada tipo de corpo produz uma entrada e uma saída por contato. Não há teleporte, perda do deslocamento herdado nem evento duplicado depois da restauração.
+**Acceptance**  Each body type produces one enter and one exit per contact. There is no teleportation, loss of inherited displacement or duplicate event after restoration.
 
-**Depende de**  [B43](CATALOGO.md#b43)  
-**Libera diretamente**  —  
-**Referências na matriz**  M3.3  
-[Abrir no painel](index.html#B44) · [Índice](#area0)
+**Depends on**  [B43](CATALOGO.md#b43)  
+**Directly unblocks**  —  
+**Matrix references**  M3.3  
+[Open in the dashboard](index.html#B44) · [Index](#area0)
 
 <a id="w22"></a>
-### W22 · Medir atravessamento de colisores finos em 3D
+### W22 · Measure tunnelling through thin colliders in 3D
 
-P1 · Investigar · Porte G · physics
+P1 · Investigate · Size L · physics
 
-**Ponto de partida**  A composição com o editor seleciona physics v0.1.0-alpha.5. O comportamento de objetos rápidos precisa ser medido nessa versão para evitar conclusões baseadas apenas na árvore local.  
+**Starting point**  The composition with the editor selects physics v0.1.0-alpha.5. The behaviour of fast objects needs to be measured in that version to avoid conclusions based only on the local tree.  
 [`m11-m12/editor/go.mod`](../m11-m12/editor/go.mod)
 
-**Trabalho**  Variar a razão entre deslocamento por tick e espessura de parede para esfera, cápsula e caixa. Se houver perda de contato, avaliar varredura até o primeiro impacto e limites de subpassos.
+**Work**  Vary the ratio between displacement per tick and wall thickness for a sphere, a capsule and a box. If contact is lost, evaluate a sweep to the first impact and substep limits.
 
-**Aceite**  Registrar a primeira velocidade problemática por forma e o custo por corpo. Para a faixa declarada, nenhum objeto cruza a barreira sem contato e o replay mantém a ordem dos impactos.
+**Acceptance**  Record the first problematic speed per shape and the cost per body. For the declared range, no object crosses the barrier without contact, and the replay keeps the order of impacts.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  M3.3  
-[Abrir no painel](index.html#W22) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  M3.3  
+[Open in the dashboard](index.html#W22) · [Index](#area0)
 
 <a id="w23"></a>
-### W23 · Controlar repouso, rolamento e estabilidade de juntas
+### W23 · Control rest, rolling and joint stability
 
-P2 · Parcial · Porte G · physics
+P2 · Partial · Size L · physics
 
-**Ponto de partida**  A versão selecionada tem corpos, atrito e juntas. Esferas rolando e correntes sob carga exigem medições de dissipação e alongamento próprias.  
+**Starting point**  The selected version has bodies, friction and joints. Rolling spheres and chains under load require their own measurements of dissipation and stretch.  
 [`m11-m12/editor/go.mod`](../m11-m12/editor/go.mod)
 
-**Trabalho**  Criar ensaios de esfera em plano e rampa, pilha e corrente de dez elos. Comparar resistência ao rolamento configurável e iterações do solucionador, preservando o comportamento anterior por padrão.
+**Work**  Create trials of a sphere on a plane and a ramp, a stack and a ten-link chain. Compare configurable rolling resistance and solver iterations, preserving the previous behaviour by default.
 
-**Aceite**  Publicar energia, tempo até repouso, alongamento máximo e custo por configuração. O repouso se mantém sem impulsos externos e restaurar no meio preserva os resultados.
+**Acceptance**  Publish energy, time to rest, maximum stretch and cost per configuration. Rest is maintained without external impulses, and restoring midway preserves the results.
 
-**Depende de**  —  
-**Libera diretamente**  [B37](CATALOGO.md#b37)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#W23) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [B37](CATALOGO.md#b37)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#W23) · [Index](#area0)
 
 <a id="w24"></a>
-### W24 · Tratar cavernas e pontes sobre terreno sólido
+### W24 · Handle caves and bridges over solid terrain
 
-P1 · Integrar · Porte G · physics
+P1 · Integrate · Size L · physics
 
-**Ponto de partida**  O terreno por altura representa solo maciço abaixo da superfície. Uma passagem subterrânea precisa de uma abertura e de colisores que distingam teto e piso.  
+**Starting point**  Height-based terrain represents solid ground below the surface. An underground passage needs an opening and colliders that distinguish ceiling from floor.  
 [`m13-m16/trogon/cmd/internal/tour/tour.go`](../m13-m16/trogon/cmd/internal/tour/tour.go)
 
-**Trabalho**  Definir onde retirar a superfície contínua e inserir geometria local de colisão. Sincronizar a troca com o carregamento da célula e com as consultas de chão.
+**Work**  Define where to remove the continuous surface and insert local collision geometry. Synchronise the swap with cell loading and with ground queries.
 
-**Aceite**  Percorrer o teto da caverna, seu interior e uma ponte em dois sentidos. Cada consulta identifica a superfície esperada e o personagem não é expulso para o nível superior após recarga.
+**Acceptance**  Traverse the roof of the cave, its interior and a bridge in both directions. Each query identifies the expected surface, and the character is not pushed out to the upper level after a reload.
 
-**Depende de**  —  
-**Libera diretamente**  [W28](CATALOGO.md#w28)  
-**Referências na matriz**  M8-01  
-[Abrir no painel](index.html#W24) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [W28](CATALOGO.md#w28)  
+**Matrix references**  M8-01  
+[Open in the dashboard](index.html#W24) · [Index](#area0)
 
 <a id="w25"></a>
-### W25 · Prototipar veículos com suspensão e contato por roda
+### W25 · Prototype vehicles with suspension and per-wheel contact
 
-P3 · Proposta · Porte X · physics
+P3 · Proposal · Size XL · physics
 
-**Ponto de partida**  Os testes de estrada fornecem trajetos para avaliar extensão da física. O comportamento de um veículo exige distinguir contato, suspensão e aderência de cada roda.  
+**Starting point**  The road tests provide paths for evaluating a physics extension. Vehicle behaviour requires distinguishing the contact, suspension and grip of each wheel.  
 [`worlds/roadtest`](../worlds/roadtest)
 
-**Trabalho**  Montar um veículo de referência com direção, freio, torque e suspensão regulável. Registrar forças por roda e testar transições entre solo, ponte e rampa.
+**Work**  Build a reference vehicle with steering, brakes, torque and adjustable suspension. Record forces per wheel and test transitions between ground, bridge and ramp.
 
-**Aceite**  Comparar frenagem em duas aderências, partida em rampa, perda de contato e retorno ao solo. A mesma sequência de entradas repete distância de parada e contatos dentro da tolerância documentada.
+**Acceptance**  Compare braking at two grip levels, starting on a ramp, loss of contact and return to the ground. The same input sequence repeats stopping distance and contacts within the documented tolerance.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#W25) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#W25) · [Index](#area0)
 
 
 <a id="area18"></a>
 ## Gameplay
 
 <a id="b31"></a>
-### B31 · Remapear controles por ação, dispositivo e contexto
+### B31 · Remap controls by action, device and context
 
-P1 · Proposta · Porte G · input + gameplay
+P1 · Proposal · Size L · input + gameplay
 
-**Ponto de partida**  Menu e jogo já consomem entrada. Um perfil editável precisa conciliar ações simultâneas e preferências de acessibilidade.  
+**Starting point**  Menu and game already consume input. An editable profile needs to reconcile simultaneous actions and accessibility preferences.  
 [`gameui/input.go`](../gameui/input.go)
 
-**Trabalho**  Separar dispositivo físico e ação lógica. Definir zonas mortas, curvas, alternância ou retenção, prioridade do menu e tratamento de conflito. Recarregar o perfil após reconexão.
+**Work**  Separate physical device and logical action. Define dead zones, curves, toggle or hold, menu priority and conflict handling. Reload the profile after reconnection.
 
-**Aceite**  Alternar teclado e controle atualiza as dicas. Um conflito pode ser cancelado sem perder o perfil, sempre existe uma forma de voltar e a rota lógica reproduz o mesmo resultado.
+**Acceptance**  Switching between keyboard and controller updates the hints. A conflict can be cancelled without losing the profile, there is always a way to go back and the logical route reproduces the same result.
 
-**Depende de**  [B17](CATALOGO.md#b17)  
-**Libera diretamente**  —  
-**Referências na matriz**  U19, U19-editor, U19-labels, M3.2, M6.5  
-[Abrir no painel](index.html#B31) · [Índice](#area0)
+**Depends on**  [B17](CATALOGO.md#b17)  
+**Directly unblocks**  —  
+**Matrix references**  U19, U19-editor, U19-labels, M3.2, M6.5  
+[Open in the dashboard](index.html#B31) · [Index](#area0)
 
 <a id="w12"></a>
-### W12 · Versionar o progresso salvo entre revisões do jogo
+### W12 · Version saved progress across game revisions
 
-P1 · Proposta · Porte G · gameplay
+P1 · Proposal · Size L · gameplay
 
-**Ponto de partida**  A sessão tem checkpoints de simulação. Evoluir o conteúdo exige decidir como tratar campos antigos e entidades removidas do progresso persistente.  
+**Starting point**  The session has simulation checkpoints. Evolving the content requires deciding how to treat old fields and removed entities in persistent progress.  
 [`waterworks/game/session/checkpoint.go`](../waterworks/game/session/checkpoint.go)
 
-**Trabalho**  Definir um registro de progresso com versão, IDs estáveis e migrações testáveis. Separar informações permanentes do estado transitório e manter uma cópia recuperável na gravação.
+**Work**  Define a progress record with a version, stable IDs and testable migrations. Separate permanent information from transient state and keep a recoverable copy when writing.
 
-**Aceite**  Carregar um save anterior após renomear um item e remover uma sala. Confirmar o destino definido na migração, recusar versão futura e recuperar o último save íntegro após escrita interrompida.
+**Acceptance**  Load an earlier save after renaming an item and removing a room. Confirm the destination defined in the migration, refuse a future version and recover the last intact save after an interrupted write.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  M6.3  
-[Abrir no painel](index.html#W12) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  M6.3  
+[Open in the dashboard](index.html#W12) · [Index](#area0)
 
 <a id="w13"></a>
-### W13 · Extrair interações e objetivos reutilizáveis
+### W13 · Extract reusable interactions and objectives
 
-P1 · Proposta · Porte G · gameplay
+P1 · Proposal · Size L · gameplay
 
-**Ponto de partida**  Waterworks liga ações a objetos e ao estado da sessão. Outro projeto precisa conseguir definir condições, resultados e cancelamento sem depender dessas salas.  
+**Starting point**  Waterworks connects actions to objects and to the session state. Another project needs to be able to define conditions, results and cancellation without depending on these rooms.  
 [`waterworks/game/session/controller.go`](../waterworks/game/session/controller.go)
 
-**Trabalho**  Criar operações para obter item, consumir, ativar e avançar objetivo com pré-condições explícitas. Tratar duas ativações no mesmo tick e interrupção por saída da área.
+**Work**  Create operations to obtain an item, consume, activate and advance an objective with explicit preconditions. Handle two activations in the same tick and interruption by leaving the area.
 
-**Aceite**  Recriar a sequência fusível e bomba e uma variante de chave e porta em outro mapa. Cada item é consumido no máximo uma vez e restaurar no meio preserva o objetivo.
+**Acceptance**  Recreate the fuse and pump sequence and a key and door variant in another map. Each item is consumed at most once, and restoring midway preserves the objective.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#W13) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#W13) · [Index](#area0)
 
 <a id="w14"></a>
-### W14 · Modelar habilidades, atributos e efeitos temporários
+### W14 · Model abilities, attributes and temporary effects
 
-P2 · Proposta · Porte G · gameplay
+P2 · Proposal · Size L · gameplay
 
-**Ponto de partida**  O núcleo oferece ações de entrada. Habilidades precisam de regras próprias de custo, duração, bloqueio e combinação de efeitos.  
+**Starting point**  The core offers input actions. Abilities need their own rules for cost, duration, blocking and combination of effects.  
 [`core/actions.go`](../core/actions.go)
 
-**Trabalho**  Implementar definições por dados com atributos, etiquetas de estado, recarga em ticks e efeitos acumuláveis ou exclusivos. Definir ordem de expiração, interrupção e reembolso.
+**Work**  Implement data-driven definitions with attributes, state tags, cooldown in ticks and stackable or exclusive effects. Define the order of expiry, interruption and refund.
 
-**Aceite**  Testar uma corrida que consome energia, um atordoamento que a interrompe e dois bônus simultâneos. O replay e o checkpoint no meio do efeito reproduzem os mesmos valores por tick.
+**Acceptance**  Test a sprint that consumes energy, a stun that interrupts it and two simultaneous bonuses. The replay and the checkpoint in the middle of the effect reproduce the same values per tick.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#W14) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#W14) · [Index](#area0)
 
 
 <a id="area19"></a>
-## IA
+## AI
 
 <a id="w30"></a>
-### W30 · Reutilizar percepção e memória de estímulos
+### W30 · Reuse perception and stimulus memory
 
-P2 · Proposta · Porte G · ai
+P2 · Proposal · Size L · ai
 
-**Ponto de partida**  A sessão testa diálogo condicionado à visibilidade e também possui distrações. São cenários concretos para extrair um modelo de percepção reutilizável.  
+**Starting point**  The session tests dialogue conditioned on visibility and also has distractions. These are concrete scenarios for extracting a reusable perception model.  
 [`waterworks/game/session/dialogue_test.go`](../waterworks/game/session/dialogue_test.go)
 
-**Trabalho**  Representar fonte, sentido, posição percebida, intensidade e validade em ticks. Aplicar alcance, visão obstruída e prioridade entre ruídos e alvos, com explicação do descarte.
+**Work**  Represent source, sense, perceived position, intensity and validity in ticks. Apply range, obstructed vision and priority between noises and targets, with an explanation for each discard.
 
-**Aceite**  Uma porta fechada corta a visão e o som segue a atenuação definida. A distração expira no tick esperado e restaurar a memória reproduz a escolha entre duas fontes.
+**Acceptance**  A closed door cuts off vision and sound follows the defined attenuation. The distraction expires at the expected tick, and restoring the memory reproduces the choice between two sources.
 
-**Depende de**  —  
-**Libera diretamente**  [W31](CATALOGO.md#w31)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#W30) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [W31](CATALOGO.md#w31)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#W30) · [Index](#area0)
 
 <a id="w31"></a>
-### W31 · Compor comportamentos com interrupções rastreáveis
+### W31 · Compose behaviours with traceable interruptions
 
-P2 · Proposta · Porte G · ai
+P2 · Proposal · Size L · ai
 
-**Ponto de partida**  A patrulha coordena destinos e movimento por código do jogo. Um comportamento configurável precisa explicar por que uma tarefa começou ou foi interrompida.  
+**Starting point**  The patrol coordinates destinations and movement through game code. A configurable behaviour needs to explain why a task started or was interrupted.  
 [`waterworks/game/session/patrol.go`](../waterworks/game/session/patrol.go)
 
-**Trabalho**  Modelar estados de patrulha, investigação e retorno com memória tipada e condições de transição. Cancelar solicitações de caminho antigas e registrar a regra que venceu em cada tick.
+**Work**  Model patrol, investigation and return states with typed memory and transition conditions. Cancel old path requests and record the rule that won at each tick.
 
-**Aceite**  Durante uma investigação, fechar a passagem e emitir outro estímulo. A resposta antiga é descartada, o agente retoma a patrulha e a sequência de transições permanece igual no replay.
+**Acceptance**  During an investigation, close the passage and emit another stimulus. The old response is discarded, the agent resumes the patrol and the sequence of transitions remains the same in the replay.
 
-**Depende de**  [W30](CATALOGO.md#w30)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#W31) · [Índice](#area0)
+**Depends on**  [W30](CATALOGO.md#w30)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#W31) · [Index](#area0)
 
 <a id="w32"></a>
-### W32 · Selecionar posições por consultas espaciais pontuadas
+### W32 · Select positions with scored spatial queries
 
-P2 · Proposta · Porte G · ai
+P2 · Proposal · Size L · ai
 
-**Ponto de partida**  A grade fornece transitabilidade e consulta de caminho. Escolher uma posição de cobertura exige comparar vários candidatos válidos.  
+**Starting point**  The grid provides walkability and path queries. Choosing a cover position requires comparing several valid candidates.  
 [`navigation/grid.go`](../navigation/grid.go)
 
-**Trabalho**  Gerar pontos próximos, filtrar por alcance, visibilidade e acesso, pontuar distância e custo de trajeto. Definir desempate estável e registrar a contribuição de cada critério.
+**Work**  Generate nearby points, filter by range, visibility and access, and score distance and path cost. Define a stable tie-break and record the contribution of each criterion.
 
-**Aceite**  Em um mapa com duas coberturas equivalentes, inverter a ordem de enumeração conserva a escolha. Bloquear a primeira seleciona a segunda e bloquear ambas devolve ausência de posição válida.
+**Acceptance**  In a map with two equivalent cover positions, reversing the enumeration order keeps the choice. Blocking the first selects the second, and blocking both returns no valid position.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#W32) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#W32) · [Index](#area0)
 
 
 <a id="area20"></a>
-## Mundos
+## Worlds
 
 <a id="b12"></a>
-### B12 · Provar que terrenos e biomas vêm do grafo
+### B12 · Prove that terrain and biomes come from the graph
 
-P1 · Validar · Porte M · worlds + procedural
+P1 · Validate · Size M · worlds + procedural
 
-**Ponto de partida**  Há geração de alturas e recortes. A relação com as saídas tipadas deve ser rastreável até a fronteira.  
+**Starting point**  Height generation and tiles exist. The relationship with the typed outputs must be traceable up to the boundary.  
 [`worlds/terrain.go`](../worlds/terrain.go)
 
-**Trabalho**  Ligar os campos de altura, umidade e cobertura a uma semente comum. Comparar geração por região, por vizinho e em lote, incluindo transição entre biomas.
+**Work**  Connect the height, moisture and cover fields to a common seed. Compare generation by region, by neighbour and in batch, including a transition between biomes.
 
-**Aceite**  Células vizinhas concordam em altura e normal. O mapa de cobertura mantém continuidade e mudar uma regra local identifica precisamente as células afetadas.
+**Acceptance**  Neighbouring cells agree in height and normal. The cover map maintains continuity and changing a local rule precisely identifies the affected cells.
 
-**Depende de**  [B09](CATALOGO.md#b09) · [W16](CATALOGO.md#w16)  
-**Libera diretamente**  [B13](CATALOGO.md#b13)  
-**Referências na matriz**  WORLDS-01  
-[Abrir no painel](index.html#B12) · [Índice](#area0)
+**Depends on**  [B09](CATALOGO.md#b09) · [W16](CATALOGO.md#w16)  
+**Directly unblocks**  [B13](CATALOGO.md#b13)  
+**Matrix references**  WORLDS-01  
+[Open in the dashboard](index.html#B12) · [Index](#area0)
 
 <a id="b13"></a>
-### B13 · Validar estradas e marcos em cem sementes
+### B13 · Validate roads and landmarks across one hundred seeds
 
-P1 · Validar · Porte M · worlds + navegação
+P1 · Validate · Size M · worlds + navigation
 
-**Ponto de partida**  Há gerador de estradas e ensaios de rota. A conectividade precisa chegar ao agente com suas restrições reais.  
+**Starting point**  A road generator and route trials exist. Connectivity needs to reach the agent with its actual constraints.  
 [`worlds/roads.go`](../worlds/roads.go)
 
-**Trabalho**  Fixar cem sementes no relatório. Percorrer do ponto central a cada destino obrigatório com o mesmo raio e degrau do agente. Introduzir uma encosta intransponível de controle.
+**Work**  Fix one hundred seeds in the report. Travel from the central point to each mandatory destination with the same agent radius and step height. Introduce an impassable slope as a control.
 
-**Aceite**  Cada destino das cem sementes é alcançável ou o caso fica aberto com semente, célula bloqueada e regra. O caso negativo acusa a subida impossível sem teletransportar o agente.
+**Acceptance**  Each destination of the one hundred seeds is reachable, or the case stays open with seed, blocked cell and rule. The negative case reports the impossible climb without teleporting the agent.
 
-**Depende de**  [B12](CATALOGO.md#b12) · [W05](CATALOGO.md#w05)  
-**Libera diretamente**  —  
-**Referências na matriz**  M8-04, WORLDS-02  
-[Abrir no painel](index.html#B13) · [Índice](#area0)
+**Depends on**  [B12](CATALOGO.md#b12) · [W05](CATALOGO.md#w05)  
+**Directly unblocks**  —  
+**Matrix references**  M8-04, WORLDS-02  
+[Open in the dashboard](index.html#B13) · [Index](#area0)
 
 <a id="b14"></a>
-### B14 · Impedir a publicação de um interior sem solução
+### B14 · Prevent publication of an interior with no solution
 
-P1 · Validar · Porte M · worlds + gameplay
+P1 · Validate · Size M · worlds + gameplay
 
-**Ponto de partida**  O módulo de interiores contém um solucionador. A validade depende de chaves, portas e objetivo.  
+**Starting point**  The interiors module contains a solver. Validity depends on keys, doors and objective.  
 [`worlds/solve.go`](../worlds/solve.go)
 
-**Trabalho**  Gerar o trajeto inicial, simular inventário e ordem de portas e tentar colocar a chave atrás da própria fechadura. Conferir a solução no jogo.
+**Work**  Generate the initial path, simulate inventory and door order and try to place the key behind its own lock. Check the solution in the game.
 
-**Aceite**  O percurso válido chega ao objetivo a partir da entrada. O inválido identifica chave e porta, rejeita a publicação e mantém a última sala jogável.
+**Acceptance**  The valid route reaches the objective from the entrance. The invalid one identifies key and door, rejects publication and keeps the last playable room.
 
-**Depende de**  [B09](CATALOGO.md#b09) · [W05](CATALOGO.md#w05)  
-**Libera diretamente**  [B15](CATALOGO.md#b15)  
-**Referências na matriz**  WORLDS-03  
-[Abrir no painel](index.html#B14) · [Índice](#area0)
+**Depends on**  [B09](CATALOGO.md#b09) · [W05](CATALOGO.md#w05)  
+**Directly unblocks**  [B15](CATALOGO.md#b15)  
+**Matrix references**  WORLDS-03  
+[Open in the dashboard](index.html#B14) · [Index](#area0)
 
 <a id="b15"></a>
-### B15 · Jogar o mesmo desenho em duas e três dimensões
+### B15 · Play the same layout in two and three dimensions
 
-P1 · Integrar · Porte G · editor + worlds
+P1 · Integrate · Size L · editor + worlds
 
-**Ponto de partida**  Existe uma representação de layout e há duas projeções. A equivalência deve ser definida em marcos lógicos.  
+**Starting point**  A layout representation exists and there are two projections. Equivalence must be defined in logical landmarks.  
 [`procedural/layout.go`](../procedural/layout.go)
 
-**Trabalho**  Mapear IDs de sala, ligação e objetivo para colisores de cada projeção. Gravar a rota, travar uma sala e regenerar suas vizinhas.
+**Work**  Map room, connection and objective IDs to colliders in each projection. Record the route, lock a room and regenerate its neighbours.
 
-**Aceite**  As duas execuções visitam os mesmos marcos na mesma ordem e terminam no mesmo estado lógico. A sala travada e suas saídas permanecem válidas.
+**Acceptance**  Both runs visit the same landmarks in the same order and end in the same logical state. The locked room and its exits remain valid.
 
-**Depende de**  [B14](CATALOGO.md#b14) · [B10](CATALOGO.md#b10) · [A06](CATALOGO.md#a06) · [A09](CATALOGO.md#a09)  
-**Libera diretamente**  —  
-**Referências na matriz**  WORLDS-04  
-[Abrir no painel](index.html#B15) · [Índice](#area0)
+**Depends on**  [B14](CATALOGO.md#b14) · [B10](CATALOGO.md#b10) · [A06](CATALOGO.md#a06) · [A09](CATALOGO.md#a09)  
+**Directly unblocks**  —  
+**Matrix references**  WORLDS-04  
+[Open in the dashboard](index.html#B15) · [Index](#area0)
 
 <a id="b36"></a>
-### B36 · Esculpir o terreno e pintar vegetação em camadas
+### B36 · Sculpt the terrain and paint vegetation in layers
 
-P2 · Proposta · Porte G · editor + worlds
+P2 · Proposal · Size L · editor + worlds
 
-**Ponto de partida**  Campos de altura e biomas dão uma base gerada. A intervenção manual deve sobreviver a nova semente.  
+**Starting point**  Height fields and biomes give a generated base. Manual intervention must survive a new seed.  
 [`worlds/terrain.go`](../worlds/terrain.go)
 
-**Trabalho**  Guardar pinceladas separadas da geração, com intensidade, suavização e máscara de exclusão. Atualizar colisão, navegação e distribuição de vegetação apenas nas regiões afetadas.
+**Work**  Store brush strokes separately from generation, with intensity, smoothing and an exclusion mask. Update collision, navigation and vegetation distribution only in the affected regions.
 
-**Aceite**  Uma trilha pintada cruza uma costura sem degrau ou árvore no caminho. Trocar a semente preserva a intervenção e desfazer restaura geometria e navegação anteriores.
+**Acceptance**  A painted trail crosses a seam without a step or a tree in the way. Changing the seed preserves the intervention, and undo restores the previous geometry and navigation.
 
-**Depende de**  [B08](CATALOGO.md#b08) · [W17](CATALOGO.md#w17)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#B36) · [Índice](#area0)
+**Depends on**  [B08](CATALOGO.md#b08) · [W17](CATALOGO.md#w17)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#B36) · [Index](#area0)
 
 
 <a id="area21"></a>
-## Operação
+## Operations
 
 <a id="e34"></a>
-### E34 · Ensaiar implantação gradual e retorno à versão anterior
+### E34 · Trial a gradual rollout and return to the previous version
 
-P3 · Proposta · Porte G · trogon
+P3 · Proposal · Size L · trogon
 
-**Ponto de partida**  A ativação local das ferramentas é um ponto de partida. Uma distribuição contínua de jogos precisa definir quem recebe a versão, como reconhecer regressões e como preservar os dados do jogador.  
+**Starting point**  Local activation of the tools is a starting point. Continuous distribution of games needs to define who receives the version, how to recognise regressions and how to preserve player data.  
 [`m13-m16/trogon/packaging/sdk-tools.sh`](../m13-m16/trogon/packaging/sdk-tools.sh)
 
-**Trabalho**  Criar ambiente de ensaio com grupo piloto, versão estável e critérios de interrupção. Usar métricas agregadas opcionais de inicialização, falhas e reconexão. Verificar compatibilidade de dados antes de reverter e manter cópia recuperável.
+**Work**  Create a trial environment with a pilot group, a stable version and stopping criteria. Use optional aggregated metrics for startup, crashes and reconnection. Check data compatibility before rolling back and keep a recoverable copy.
 
-**Aceite**  Simular aumento de falhas, interromper a promoção e restaurar a versão estável no grupo piloto. O restante permanece inalterado. Usuários sem coleta habilitada continuam jogando e os arquivos de progresso permanecem recuperáveis.
+**Acceptance**  Simulate an increase in crashes, stop the promotion and restore the stable version in the pilot group. The rest remain unchanged. Users without collection enabled keep playing and the progress files remain recoverable.
 
-**Depende de**  [E30](CATALOGO.md#e30) · [E33](CATALOGO.md#e33)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#E34) · [Índice](#area0)
+**Depends on**  [E30](CATALOGO.md#e30) · [E33](CATALOGO.md#e33)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#E34) · [Index](#area0)
 
 
 <a id="area22"></a>
-## Plataformas
+## Platforms
 
 <a id="b32"></a>
-### B32 · Testar monitor, apresentação e captura de ponteiro
+### B32 · Test monitor, presentation and pointer capture
 
-P1 · Validar · Porte M · plataforma + render
+P1 · Validate · Size M · platform + render
 
-**Ponto de partida**  O suporte por janela varia. O calendário distingue identificação da tela, modos de apresentação e bloqueio do ponteiro.  
+**Starting point**  Support varies by window. The schedule distinguishes screen identification, presentation modes and pointer lock.  
 [`m13-m16/trogon/docs/platforms.md`](../m13-m16/trogon/docs/platforms.md)
 
-**Trabalho**  Trocar monitor em janela e em tela cheia, recusar captura, alternar foco e pedir um modo indisponível. Registrar taxa, escala, área útil e modo realmente usado.
+**Work**  Change monitor in windowed and full-screen modes, refuse capture, toggle focus and request an unavailable mode. Record refresh rate, scale, usable area and the mode actually used.
 
-**Aceite**  A janela volta à área visível ao remover a tela. Perder foco solta o ponteiro. O modo alternativo é indicado e o relatório de latência registra o monitor correto.
+**Acceptance**  The window returns to the visible area when the screen is removed. Losing focus releases the pointer. The fallback mode is indicated and the latency report records the correct monitor.
 
-**Depende de**  [E23](CATALOGO.md#e23)  
-**Libera diretamente**  —  
-**Referências na matriz**  U24, U20-restore, U20, U21, M3.2, M4a.16, M6.8  
-[Abrir no painel](index.html#B32) · [Índice](#area0)
+**Depends on**  [E23](CATALOGO.md#e23)  
+**Directly unblocks**  —  
+**Matrix references**  U24, U20-restore, U20, U21, M3.2, M4a.16, M6.8  
+[Open in the dashboard](index.html#B32) · [Index](#area0)
 
 <a id="e23"></a>
-### E23 · Revalidar Linux em X11, Wayland e XWayland
+### E23 · Revalidate Linux on X11, Wayland and XWayland
 
-P1 · Validar · Porte M · trogon + upstream
+P1 · Validate · Size M · trogon + upstream
 
-**Ponto de partida**  Há relatos históricos de movimento espúrio com ponteiro capturado e escala de 150%, além de observações sobre inicialização em XWayland. É preciso repetir os casos na revisão integrada.  
+**Starting point**  There are historical reports of spurious movement with a captured pointer and 150% scale, as well as observations about startup on XWayland. The cases need to be repeated on the integrated revision.  
 [`m13-m16/trogon/docs/upstream/x11-scaled-lock.md`](../m13-m16/trogon/docs/upstream/x11-scaled-lock.md)
 
-**Trabalho**  Registrar compositor, escala, driver e backend efetivo. Medir início a frio, captura do mouse parado, troca de monitor, perda e retorno de foco e composição de texto com método de entrada. Verificar também o executável nas distribuições e runtimes Linux declarados, incluindo sobreposição de jogo quando suportada.
+**Work**  Record compositor, scale, driver and effective backend. Measure cold start, capture of a stationary mouse, monitor change, loss and return of focus and text composition with an input method. Also check the executable on the declared Linux distributions and runtimes, including the game overlay when supported.
 
-**Aceite**  Em 100% e 150% de escala, o cursor parado não move a câmera, a captura é liberada ao sair, o texto é confirmado uma única vez e a primeira imagem aparece dentro do prazo registrado pelo ensaio.
+**Acceptance**  At 100% and 150% scale, the stationary cursor does not move the camera, capture is released on exit, the text is confirmed only once and the first image appears within the deadline recorded by the trial.
 
-**Depende de**  [E02](CATALOGO.md#e02)  
-**Libera diretamente**  [B32](CATALOGO.md#b32) · [E27](CATALOGO.md#e27) · [E35](CATALOGO.md#e35)  
-**Referências na matriz**  U7b, U7c  
-[Abrir no painel](index.html#E23) · [Índice](#area0)
+**Depends on**  [E02](CATALOGO.md#e02)  
+**Directly unblocks**  [B32](CATALOGO.md#b32) · [E27](CATALOGO.md#e27) · [E35](CATALOGO.md#e35)  
+**Matrix references**  U7b, U7c  
+[Open in the dashboard](index.html#E23) · [Index](#area0)
 
 <a id="e24"></a>
-### E24 · Executar a distribuição Windows em instalação limpa
+### E24 · Run the Windows distribution on a clean installation
 
-P2 · Validar · Porte G · trogon
+P2 · Validate · Size L · trogon
 
-**Ponto de partida**  O SDK fornece uma ferramenta para o manifesto do Windows e a matriz registra compilação cruzada. Manifesto e compilação não exercitam dispositivos nem instalação nativa.  
+**Starting point**  The SDK provides a tool for the Windows manifest and the matrix records cross-compilation. Manifest and compilation do not exercise devices or native installation.  
 [`m13-m16/trogon/tools/winmanifest`](../m13-m16/trogon/tools/winmanifest)
 
-**Trabalho**  Quando a plataforma entrar no escopo de homologação, verificar o manifesto incorporado e abrir uma amostra empacotada em cada arquitetura Windows anunciada. Testar caminho com Unicode, DPI por monitor, troca de dispositivo de áudio, controle, suspensão e retorno.
+**Work**  When the platform enters the qualification scope, check the embedded manifest and open a packaged sample on each advertised Windows architecture. Test a path with Unicode, per-monitor DPI, audio device change, controller, suspend and resume.
 
-**Aceite**  Sem Go nem checkout, o jogo inicia com usuário comum, carrega a cena, salva dados em área gravável e retorna da suspensão sem duplicar comandos. Anexar evidência de áudio, foco e DPI por arquitetura testada.
+**Acceptance**  With neither Go nor a checkout, the game starts under a standard user, loads the scene, saves data in a writable area and returns from suspend without duplicating commands. Attach evidence of audio, focus and DPI per tested architecture.
 
-**Depende de**  [E03](CATALOGO.md#e03)  
-**Libera diretamente**  —  
-**Referências na matriz**  M7.9  
-[Abrir no painel](index.html#E24) · [Índice](#area0)
+**Depends on**  [E03](CATALOGO.md#e03)  
+**Directly unblocks**  —  
+**Matrix references**  M7.9  
+[Open in the dashboard](index.html#E24) · [Index](#area0)
 
 <a id="e25"></a>
-### E25 · Validar o aplicativo macOS fora da máquina de desenvolvimento
+### E25 · Validate the macOS application outside the development machine
 
-P2 · Validar · Porte G · trogon
+P2 · Validate · Size L · trogon
 
-**Ponto de partida**  A ferramenta macapp prepara a estrutura do aplicativo. O pacote precisa ser exercitado nas arquiteturas macOS declaradas e pelo canal de distribuição escolhido.  
+**Starting point**  The macapp tool prepares the application structure. The package needs to be exercised on the declared macOS architectures and through the chosen distribution channel.  
 [`m13-m16/trogon/tools/macapp`](../m13-m16/trogon/tools/macapp)
 
-**Trabalho**  Quando a plataforma entrar no escopo de homologação, conferir Info.plist, caminhos de recursos, identidade do aplicativo e permissões de escrita. Verificar assinatura e avaliação do sistema quando o canal as exigir. Ensaiar abertura pelo Finder, tela cheia, áudio e reativação.
+**Work**  When the platform enters the qualification scope, check Info.plist, resource paths, application identity and write permissions. Check signing and system assessment when the channel requires them. Trial opening from Finder, full screen, audio and reactivation.
 
-**Aceite**  Em cada arquitetura testada, uma conta limpa abre a cópia distribuída sem depender do diretório corrente, muda de monitor, retoma o som e encerra sem processo residual. Registrar restrições específicas do canal.
+**Acceptance**  On each tested architecture, a clean account opens the distributed copy without depending on the current directory, changes monitor, resumes sound and exits without a residual process. Record channel-specific restrictions.
 
-**Depende de**  [E03](CATALOGO.md#e03)  
-**Libera diretamente**  —  
-**Referências na matriz**  M7.9  
-[Abrir no painel](index.html#E25) · [Índice](#area0)
+**Depends on**  [E03](CATALOGO.md#e03)  
+**Directly unblocks**  —  
+**Matrix references**  M7.9  
+[Open in the dashboard](index.html#E25) · [Index](#area0)
 
 <a id="e26"></a>
-### E26 · Verificar o jogo WebAssembly no navegador
+### E26 · Check the WebAssembly game in the browser
 
-P2 · Validar · Porte G · trogon
+P2 · Validate · Size L · trogon
 
-**Ponto de partida**  O arquivo de compilações inclui js/wasm. A compilação cobre o binário e deixa em aberto o carregamento no navegador e as restrições de APIs da Web.  
+**Starting point**  The builds file includes js/wasm. Compilation covers the binary and leaves open loading in the browser and the restrictions of Web APIs.  
 [`m13-m16/builds.json`](../m13-m16/builds.json)
 
-**Trabalho**  Preparar página com o carregador compatível com a versão de Go, recursos servidos por HTTP e indicação de progresso. Ensaiar ativação de áudio, captura do ponteiro, troca de aba, limites de armazenamento e ausência de UDP direto.
+**Work**  Prepare a page with the loader compatible with the Go version, resources served over HTTP and a progress indicator. Trial audio activation, pointer capture, tab switching, storage limits and the absence of direct UDP.
 
-**Aceite**  Em cada navegador anunciado, carregar a cena com cache frio e quente e retomar após ocultar a aba. Simular recurso ausente e permissão negada. A página mostra falha recuperável e identifica recursos indisponíveis.
+**Acceptance**  In each advertised browser, load the scene with cold and warm cache and resume after hiding the tab. Simulate a missing resource and a denied permission. The page shows a recoverable failure and identifies unavailable features.
 
-**Depende de**  [E03](CATALOGO.md#e03)  
-**Libera diretamente**  —  
-**Referências na matriz**  M7.5  
-[Abrir no painel](index.html#E26) · [Índice](#area0)
+**Depends on**  [E03](CATALOGO.md#e03)  
+**Directly unblocks**  —  
+**Matrix references**  M7.5  
+[Open in the dashboard](index.html#E26) · [Index](#area0)
 
 <a id="e27"></a>
-### E27 · Manter uma matriz de suporte por recurso e ambiente
+### E27 · Maintain a support matrix by feature and environment
 
-P1 · Integrar · Porte M · trogon
+P1 · Integrate · Size M · trogon
 
-**Ponto de partida**  A tabela distingue compilação, CI, informação de origem e medição. Os sete alvos compilados não têm necessariamente a mesma cobertura de execução.  
+**Starting point**  The table distinguishes compilation, CI, source information and measurement. The seven compiled targets do not necessarily have the same execution coverage.  
 [`m13-m16/trogon/docs/platforms.md`](../m13-m16/trogon/docs/platforms.md)
 
-**Trabalho**  Gerar uma linha por alvo e colunas para janela, GPU, áudio, controle, rede, editor e ferramentas. Ligar cada afirmação à revisão e ao ensaio nativo, emulado ou cruzado correspondente. Registrar alternativas e limitações.
+**Work**  Generate one row per target and columns for window, GPU, audio, controller, network, editor and tools. Link each claim to the revision and to the corresponding native, emulated or cross trial. Record alternatives and limitations.
 
-**Aceite**  Todos os alvos dos builds aparecem, inclusive os sem hardware disponível. Apenas resultados na revisão escolhida promovem um recurso a testado. Uma prova ausente ou desatualizada aparece explicitamente como pendência.
+**Acceptance**  All build targets appear, including those with no hardware available. Only results on the chosen revision promote a feature to tested. Missing or outdated evidence appears explicitly as pending.
 
-**Depende de**  [E06](CATALOGO.md#e06) · [E23](CATALOGO.md#e23)  
-**Libera diretamente**  [E35](CATALOGO.md#e35)  
-**Referências na matriz**  NEXT-07, M7.8  
-[Abrir no painel](index.html#E27) · [Índice](#area0)
+**Depends on**  [E06](CATALOGO.md#e06) · [E23](CATALOGO.md#e23)  
+**Directly unblocks**  [E35](CATALOGO.md#e35)  
+**Matrix references**  NEXT-07, M7.8  
+[Open in the dashboard](index.html#E27) · [Index](#area0)
 
 
 <a id="area23"></a>
 ## Procedural
 
 <a id="b09"></a>
-### B09 · Reutilizar nós tipados entre floresta e cenário interno
+### B09 · Reuse typed nodes between a forest and an indoor setting
 
-P1 · Validar · Porte M · procedural
+P1 · Validate · Size M · procedural
 
-**Ponto de partida**  O código contém validação de grafo. A abrangência deve ser demonstrada por saídas espaciais diferentes.  
+**Starting point**  The code contains graph validation. Its breadth must be demonstrated by different spatial outputs.  
 [`procedural/graph.go`](../procedural/graph.go)
 
-**Trabalho**  Compartilhar amostragem e filtros entre distribuição de árvores e colocação de objetos numa sala. Injetar uma conexão incompatível e um ciclo em subgrafo.
+**Work**  Share sampling and filters between tree distribution and object placement in a room. Inject an incompatible connection and a cycle in a subgraph.
 
-**Aceite**  Os dois grafos válidos repetem as saídas a cada semente. Os inválidos identificam nós e portas antes da execução e não publicam fragmentos.
+**Acceptance**  The two valid graphs repeat their outputs for each seed. The invalid ones identify nodes and ports before execution and do not publish fragments.
 
-**Depende de**  —  
-**Libera diretamente**  [B10](CATALOGO.md#b10) · [B12](CATALOGO.md#b12) · [B14](CATALOGO.md#b14) · [W16](CATALOGO.md#w16) · [W17](CATALOGO.md#w17)  
-**Referências na matriz**  PROCEDURAL-01  
-[Abrir no painel](index.html#B09) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [B10](CATALOGO.md#b10) · [B12](CATALOGO.md#b12) · [B14](CATALOGO.md#b14) · [W16](CATALOGO.md#w16) · [W17](CATALOGO.md#w17)  
+**Matrix references**  PROCEDURAL-01  
+[Open in the dashboard](index.html#B09) · [Index](#area0)
 
 <a id="b10"></a>
-### B10 · Inspecionar, executar e aplicar um ramo no Studio
+### B10 · Inspect, run and apply a branch in Studio
 
-P1 · Integrar · Porte G · editor + procedural
+P1 · Integrate · Size L · editor + procedural
 
-**Ponto de partida**  A edição e a validação do grafo têm código próprio. A entrega inclui o percurso com viewport e desfazer.  
+**Starting point**  Graph editing and graph validation have their own code. The deliverable includes the route with viewport and undo.  
 [`m11-m12/editor/procgraph/check.go`](../m11-m12/editor/procgraph/check.go)
 
-**Trabalho**  Navegar do erro até a ligação, destacar saídas da célula, refazer apenas o ramo e comparar com a versão anterior. Aplicar a prévia como uma transação única.
+**Work**  Navigate from the error to the connection, highlight the cell's outputs, redo only the branch and compare it with the previous version. Apply the preview as a single transaction.
 
-**Aceite**  Uma ligação inválida é selecionável, ramos alheios não são recalculados e uma instância bloqueada permanece igual. Desfazer reverte a geração inteira.
+**Acceptance**  An invalid connection is selectable, unrelated branches are not recalculated and a locked instance remains the same. Undo reverts the entire generation.
 
-**Depende de**  [B09](CATALOGO.md#b09) · [B04](CATALOGO.md#b04)  
-**Libera diretamente**  [B11](CATALOGO.md#b11) · [B15](CATALOGO.md#b15)  
-**Referências na matriz**  PROCEDURAL-03  
-[Abrir no painel](index.html#B10) · [Índice](#area0)
+**Depends on**  [B09](CATALOGO.md#b09) · [B04](CATALOGO.md#b04)  
+**Directly unblocks**  [B11](CATALOGO.md#b11) · [B15](CATALOGO.md#b15)  
+**Matrix references**  PROCEDURAL-03  
+[Open in the dashboard](index.html#B10) · [Index](#area0)
 
 <a id="b11"></a>
-### B11 · Comparar uma proposta procedural sem alterar a cena
+### B11 · Compare a procedural proposal without changing the scene
 
-P1 · Integrar · Porte M · agentes + editor
+P1 · Integrate · Size M · agents + editor
 
-**Ponto de partida**  Mudanças de grafo e sugestões do laboratório têm fluxos distintos.  
+**Starting point**  Graph changes and laboratory suggestions have separate workflows.  
 [`m11-m12/editor/procgraph/edits.go`](../m11-m12/editor/procgraph/edits.go)
 
-**Trabalho**  Executar a proposta em cópia isolada para sementes fixas. Mostrar alterações por célula e por regra. Verificar versão de origem e intervalos antes da aplicação.
+**Work**  Run the proposal in an isolated copy for fixed seeds. Show changes by cell and by rule. Check source version and ranges before applying.
 
-**Aceite**  Casos locais recusam proposta antiga ou fora da faixa. Cancelar preserva os dois hashes originais. Aceitar registra o autor e permite desfazer em uma operação.
+**Acceptance**  Local cases reject an old or out-of-range proposal. Cancelling preserves both original hashes. Accepting records the author and allows undo in one operation.
 
-**Depende de**  [B10](CATALOGO.md#b10) · [W16](CATALOGO.md#w16) · [W07](CATALOGO.md#w07)  
-**Libera diretamente**  —  
-**Referências na matriz**  PROCEDURAL-04  
-[Abrir no painel](index.html#B11) · [Índice](#area0)
+**Depends on**  [B10](CATALOGO.md#b10) · [W16](CATALOGO.md#w16) · [W07](CATALOGO.md#w07)  
+**Directly unblocks**  —  
+**Matrix references**  PROCEDURAL-04  
+[Open in the dashboard](index.html#B11) · [Index](#area0)
 
 <a id="w15"></a>
-### W15 · Rastrear a origem de cada instância gerada
+### W15 · Trace the origin of each generated instance
 
-P1 · Parcial · Porte M · procedural
+P1 · Partial · Size M · procedural
 
-**Ponto de partida**  O grafo já tipa as ligações e controla a avaliação. Para investigar uma instância deslocada interessa saber quais entradas e operações a produziram.  
+**Starting point**  The graph already types the connections and controls evaluation. To investigate a displaced instance, it is useful to know which inputs and operations produced it.  
 [`procedural/graph.go`](../procedural/graph.go)
 
-**Trabalho**  Adicionar rastreamento opcional por ID de saída, nó, semente, célula e entradas. Permitir reproduzir apenas o trecho relevante e limitar a memória reservada para o histórico.
+**Work**  Add optional tracing by output ID, node, seed, cell and inputs. Allow only the relevant section to be reproduced and limit the memory reserved for the history.
 
-**Aceite**  Ao deslocar uma entrada, identificar a primeira operação que mudou a posição. Os hashes das saídas coincidem com o rastreamento ligado e desligado.
+**Acceptance**  When an input is displaced, identify the first operation that changed the position. The output hashes match with tracing on and off.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  PROCEDURAL-03  
-[Abrir no painel](index.html#W15) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  PROCEDURAL-03  
+[Open in the dashboard](index.html#W15) · [Index](#area0)
 
 <a id="w16"></a>
-### W16 · Conferir reconstrução incremental nas bordas
+### W16 · Check incremental rebuilding at the borders
 
-P1 · Validar · Porte M · procedural
+P1 · Validate · Size M · procedural
 
-**Ponto de partida**  O gerador trata alcance das alterações e cancelamento por células. Alterações na fronteira podem afetar mais de uma vizinha.  
+**Starting point**  The generator handles the reach of changes and cancellation by cell. Changes at the border can affect more than one neighbour.  
 [`procedural/cells.go`](../procedural/cells.go)
 
-**Trabalho**  Comparar geração completa e incremental para edições no centro, na aresta e no canto. Cancelar durante uma atualização e repetir em outra ordem de células.
+**Work**  Compare full and incremental generation for edits at the centre, the edge and the corner. Cancel during an update and repeat in another cell order.
 
-**Aceite**  Os conjuntos ordenados de IDs, transformações e limites são iguais para cada semente. O cancelamento conserva a última versão válida e células fora do alcance permanecem intactas.
+**Acceptance**  The ordered sets of IDs, transforms and bounds are equal for each seed. Cancellation keeps the last valid version, and cells out of reach remain intact.
 
-**Depende de**  [B09](CATALOGO.md#b09)  
-**Libera diretamente**  [B11](CATALOGO.md#b11) · [B12](CATALOGO.md#b12) · [W17](CATALOGO.md#w17)  
-**Referências na matriz**  PROCEDURAL-02  
-[Abrir no painel](index.html#W16) · [Índice](#area0)
+**Depends on**  [B09](CATALOGO.md#b09)  
+**Directly unblocks**  [B11](CATALOGO.md#b11) · [B12](CATALOGO.md#b12) · [W17](CATALOGO.md#w17)  
+**Matrix references**  PROCEDURAL-02  
+[Open in the dashboard](index.html#W16) · [Index](#area0)
 
 <a id="w21"></a>
-### W21 · Gerar cursos de água e travessias coerentes
+### W21 · Generate consistent watercourses and crossings
 
-P2 · Proposta · Porte G · worlds
+P2 · Proposal · Size L · worlds
 
-**Ponto de partida**  A geração de estradas considera água e declive. Redes de drenagem e travessias exigem coordenar as alturas e rotas em células vizinhas.  
+**Starting point**  Road generation considers water and slope. Drainage networks and crossings require coordinating heights and routes in neighbouring cells.  
 [`worlds/roads.go`](../worlds/roads.go)
 
-**Trabalho**  Derivar canais e bacias da elevação, reservar margens e permitir pontes ou desvios segundo as restrições da rota. Explicar falhas com semente e trecho afetado.
+**Work**  Derive channels and basins from the elevation, reserve banks and allow bridges or detours according to the route constraints. Explain failures with the seed and the affected section.
 
-**Aceite**  Em mapas com vale, ilha e planalto, verificar continuidade nas bordas e ausência de trechos que sobem contra o fluxo definido. Cada destino fica acessível ou recebe uma justificativa reproduzível.
+**Acceptance**  In maps with a valley, an island and a plateau, verify continuity at the borders and the absence of sections that climb against the defined flow. Each destination is reachable or receives a reproducible justification.
 
-**Depende de**  —  
-**Libera diretamente**  [R60](CATALOGO.md#r60)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#W21) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [R60](CATALOGO.md#r60)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#W21) · [Index](#area0)
 
 
 <a id="area24"></a>
 ## SDK
 
 <a id="b33"></a>
-### B33 · Auditar cada correção mantida em fork
+### B33 · Audit each fix kept in a fork
 
-P1 · Integrar · Porte M · SDK + mantenedores
+P1 · Integrate · Size M · SDK + maintainers
 
-**Ponto de partida**  A agenda separa itens planejados, enviados, adiados, mantidos localmente e concluídos. Uma mudança aceita pode ainda não existir na versão fixada.  
+**Starting point**  The schedule separates items that are planned, submitted, postponed, kept locally and completed. An accepted change may not yet exist in the pinned version.  
 [`m13-m16/trogon/docs/upstream/README.md`](../m13-m16/trogon/docs/upstream/README.md)
 
-**Trabalho**  Para cada linha da matriz, registrar revisão, reprodução mínima e comportamento com e sem o ajuste. Conferir também diferenças de UI, GoGPU, wgpu e texto que não têm uma nova versão publicada.
+**Work**  For each row of the matrix, record the revision, minimal reproduction and behaviour with and without the adjustment. Also check differences in UI, GoGPU, wgpu and text that do not have a new published version.
 
-**Aceite**  Cada ajuste tem responsável e condição objetiva de retirada. Só remover em uma cópia de teste após reproduzir a solução na versão escolhida e passar os dois consumidores. Nenhuma publicação automática.
+**Acceptance**  Each adjustment has an owner and an objective condition for removal. Remove only in a test copy after reproducing the solution in the chosen version and passing both consumers. No automatic publication.
 
-**Depende de**  [E01](CATALOGO.md#e01)  
-**Libera diretamente**  —  
-**Referências na matriz**  M3.1, M3.23  
-[Abrir no painel](index.html#B33) · [Índice](#area0)
+**Depends on**  [E01](CATALOGO.md#e01)  
+**Directly unblocks**  —  
+**Matrix references**  M3.1, M3.23  
+[Open in the dashboard](index.html#B33) · [Index](#area0)
 
 <a id="b35"></a>
-### B35 · Versionar e distribuir extensões de projeto
+### B35 · Version and distribute project extensions
 
-P2 · Proposta · Porte G · SDK + editor
+P2 · Proposal · Size L · SDK + editor
 
-**Ponto de partida**  O editor já expõe extensão. O plano amplia a distribuição e a compatibilidade em projetos distintos.  
+**Starting point**  The editor already exposes extension. The plan broadens distribution and compatibility across different projects.  
 [`m11-m12/editor/extension/extension.go`](../m11-m12/editor/extension/extension.go)
 
-**Trabalho**  Definir manifesto, dependências, versão de API, alvos, comandos e recursos. Resolver ordem, rejeitar ciclos e oferecer inicialização com extensões opcionais desativadas.
+**Work**  Define manifest, dependencies, API version, targets, commands and resources. Resolve order, reject cycles and offer startup with optional extensions disabled.
 
-**Aceite**  Instalar o exemplo em dois projetos limpos, atualizar e reverter. Versão incompatível indica o intervalo aceito antes de iniciar e desativar conserva dados do projeto.
+**Acceptance**  Install the example in two clean projects, update and roll back. An incompatible version indicates the accepted range before starting, and disabling preserves project data.
 
-**Depende de**  [E05](CATALOGO.md#e05)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#B35) · [Índice](#area0)
+**Depends on**  [E05](CATALOGO.md#e05)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#B35) · [Index](#area0)
 
 <a id="e03"></a>
-### E03 · Fixar dependências publicáveis do SDK
+### E03 · Pin publishable SDK dependencies
 
-P0 · Integrar · Porte M · trogon
+P0 · Integrate · Size M · trogon
 
-**Ponto de partida**  As pseudoversões de editor e render em go.mod diferem dos diretórios usados por go.work. Um consumidor externo resolve as versões publicadas.  
+**Starting point**  The editor and render pseudo-versions in go.mod differ from the directories used by go.work. An external consumer resolves the published versions.  
 [`m13-m16/trogon/go.mod`](../m13-m16/trogon/go.mod)
 
-**Trabalho**  Disponibilizar primeiro as revisões de dependências e atualizar go.mod, go.sum e a tabela de versões do SDK. Revisar alterações transitivas e eliminar dependência de caminhos locais.
+**Work**  Make the dependency revisions available first and update go.mod, go.sum and the SDK version table. Review transitive changes and eliminate dependence on local paths.
 
-**Aceite**  Com cache limpo e GOWORK=off, go mod verify e go list -m all confirmam as revisões escolhidas. Uma segunda execução de go mod tidy deixa a árvore intacta.
+**Acceptance**  With a clean cache and GOWORK=off, go mod verify and go list -m all confirm the chosen revisions. A second run of go mod tidy leaves the tree intact.
 
-**Depende de**  [E02](CATALOGO.md#e02)  
-**Libera diretamente**  [E05](CATALOGO.md#e05) · [E06](CATALOGO.md#e06) · [E11](CATALOGO.md#e11) · [E12](CATALOGO.md#e12) · [E14](CATALOGO.md#e14) · [E24](CATALOGO.md#e24) · [E25](CATALOGO.md#e25) · [E26](CATALOGO.md#e26) · [E32](CATALOGO.md#e32)  
-**Referências na matriz**  U0, M3.1  
-[Abrir no painel](index.html#E03) · [Índice](#area0)
+**Depends on**  [E02](CATALOGO.md#e02)  
+**Directly unblocks**  [E05](CATALOGO.md#e05) · [E06](CATALOGO.md#e06) · [E11](CATALOGO.md#e11) · [E12](CATALOGO.md#e12) · [E14](CATALOGO.md#e14) · [E24](CATALOGO.md#e24) · [E25](CATALOGO.md#e25) · [E26](CATALOGO.md#e26) · [E32](CATALOGO.md#e32)  
+**Matrix references**  U0, M3.1  
+[Open in the dashboard](index.html#E03) · [Index](#area0)
 
 <a id="e05"></a>
-### E05 · Ensaiar a atualização e a reversão em projetos consumidores
+### E05 · Trial the upgrade and rollback in consumer projects
 
-P1 · Validar · Porte M · trogon
+P1 · Validate · Size M · trogon
 
-**Ponto de partida**  O sdkverify exercita Waterworks e Playtest com a dependência original, a candidata e a reversão. A ferramenta registra saídas e resultados de execução.  
+**Starting point**  sdkverify exercises Waterworks and Playtest with the original dependency, the candidate and the rollback. The tool records outputs and run results.  
 [`m13-m16/trogon/tools/sdkverify`](../m13-m16/trogon/tools/sdkverify)
 
-**Trabalho**  Rodar a sequência para a versão candidata em diretórios descartáveis de consumidor. Anexar os diffs de dependências e explicar alterações de comportamento ou hashes previstas para a versão.
+**Work**  Run the sequence for the candidate version in disposable consumer directories. Attach the dependency diffs and explain behaviour or hash changes expected for the version.
 
-**Aceite**  Os dois projetos compilam e executam nas três etapas. A reversão restaura as dependências e os resultados iniciais. Uma versão propositalmente indisponível gera falha identificável.
+**Acceptance**  Both projects compile and run in all three stages. The rollback restores the initial dependencies and results. A deliberately unavailable version generates an identifiable failure.
 
-**Depende de**  [E03](CATALOGO.md#e03) · [W05](CATALOGO.md#w05)  
-**Libera diretamente**  [B35](CATALOGO.md#b35) · [E12](CATALOGO.md#e12) · [E35](CATALOGO.md#e35)  
-**Referências na matriz**  NEXT-05, M7.10  
-[Abrir no painel](index.html#E05) · [Índice](#area0)
+**Depends on**  [E03](CATALOGO.md#e03) · [W05](CATALOGO.md#w05)  
+**Directly unblocks**  [B35](CATALOGO.md#b35) · [E12](CATALOGO.md#e12) · [E35](CATALOGO.md#e35)  
+**Matrix references**  NEXT-05, M7.10  
+[Open in the dashboard](index.html#E05) · [Index](#area0)
 
 <a id="e12"></a>
-### E12 · Distribuir as ferramentas do SDK em ambiente limpo
+### E12 · Distribute the SDK tools in a clean environment
 
-P1 · Integrar · Porte M · trogon
+P1 · Integrate · Size M · trogon
 
-**Ponto de partida**  O empacotamento das ferramentas cobre Linux amd64 e há ensaio em contêiner sem rede, Go ou Git. Esse resultado é separado do pacote do jogo.  
+**Starting point**  The tools packaging covers Linux amd64 and there is a trial in a container without network, Go or Git. That result is separate from the game package.  
 [`m13-m16/trogon/packaging/clean-machine.sh`](../m13-m16/trogon/packaging/clean-machine.sh)
 
-**Trabalho**  Ligar a prova ao processo de lançamento. Verificar assetbake, scenefmt, toolcheck, versions.json, arquivo exportado, importação e reversão com usuário sem privilégios.
+**Work**  Connect the evidence to the release process. Check assetbake, scenefmt, toolcheck, versions.json, exported file, import and rollback with an unprivileged user.
 
-**Aceite**  Construir duas vezes da mesma revisão, comparar os arquivos distribuídos e executar o conjunto em contêiner limpo. Corromper um arquivo deve impedir ativação e manter utilizável a instalação anterior.
+**Acceptance**  Build twice from the same revision, compare the distributed files and run the set in a clean container. Corrupting a file must prevent activation and keep the previous installation usable.
 
-**Depende de**  [E03](CATALOGO.md#e03) · [E05](CATALOGO.md#e05)  
-**Libera diretamente**  [B48](CATALOGO.md#b48) · [E33](CATALOGO.md#e33)  
-**Referências na matriz**  NEXT-06  
-[Abrir no painel](index.html#E12) · [Índice](#area0)
+**Depends on**  [E03](CATALOGO.md#e03) · [E05](CATALOGO.md#e05)  
+**Directly unblocks**  [B48](CATALOGO.md#b48) · [E33](CATALOGO.md#e33)  
+**Matrix references**  NEXT-06  
+[Open in the dashboard](index.html#E12) · [Index](#area0)
 
 <a id="e32"></a>
-### E32 · Separar alertas de dependências das atualizações aprovadas
+### E32 · Separate dependency alerts from approved updates
 
-P2 · Integrar · Porte M · trogon
+P2 · Integrate · Size M · trogon
 
-**Ponto de partida**  O canário semanal testa dependências e versões candidatas de Go em cópia temporária. Ele pode encerrar com sucesso mesmo ao registrar regressões. O atualizador de plugins tem política própria para versões elegíveis.  
+**Starting point**  The weekly canary tests dependencies and candidate Go versions in a temporary copy. It can exit successfully even when it records regressions. The plugin updater has its own policy for eligible versions.  
 [`m13-m16/trogon/tools/canary/main.go`](../m13-m16/trogon/tools/canary/main.go)
 
-**Trabalho**  Interpretar o relatório de cada etapa, classificar incompatibilidade de API, falha de download, alteração em fork e regressão de testes. Encaminhar a atualização escolhida ao fluxo de revisão e de verificação dos consumidores.
+**Work**  Interpret the report of each stage, classify API incompatibility, download failure, fork change and test regression. Route the chosen update to the review workflow and the consumer verification workflow.
 
-**Aceite**  Uma dependência incompatível produz alerta com módulo, versão e primeira prova afetada mesmo quando o canário sai com código zero. A execução consultiva deixa go.mod e go.sum intactos e a CI da candidata permanece independente.
+**Acceptance**  An incompatible dependency produces an alert with the module, version and first affected evidence check even when the canary exits with code zero. The advisory run leaves go.mod and go.sum intact and the candidate's CI remains independent.
 
-**Depende de**  [E03](CATALOGO.md#e03)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#E32) · [Índice](#area0)
+**Depends on**  [E03](CATALOGO.md#e03)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#E32) · [Index](#area0)
 
 <a id="e33"></a>
-### E33 · Rastrear a procedência do pacote distribuído
+### E33 · Trace the provenance of the distributed package
 
-P1 · Parcial · Porte M · trogon
+P1 · Partial · Size M · trogon
 
-**Ponto de partida**  O pacote de ferramentas inclui verificações de versão e integridade. Jogo, ferramentas, bibliotecas, forks e conteúdo artístico exigem uma relação verificável entre os itens entregues e as origens usadas.  
+**Starting point**  The tools package includes version and integrity checks. Game, tools, libraries, forks and artistic content require a verifiable relationship between the delivered items and the sources used.  
 [`m13-m16/trogon/packaging/README.md`](../m13-m16/trogon/packaging/README.md)
 
-**Trabalho**  Gerar inventário de componentes e ativos com versão, origem, hashes, avisos de licença e atribuição disponíveis. Vincular o manifesto à revisão e ao mecanismo de autenticidade escolhido para cada canal. Separar integridade local de confirmação de autoria.
+**Work**  Generate an inventory of components and assets with version, source, hashes, licence notices and attribution where available. Link the manifest to the revision and to the authenticity mechanism chosen for each channel. Separate local integrity from confirmation of authorship.
 
-**Aceite**  Rastrear um binário e um recurso até a origem registrada. Sinalizar itens sem informação de distribuição. Uma substituição do pacote e do arquivo de hashes é detectada por uma referência de confiança independente no canal que a exigir.
+**Acceptance**  Trace a binary and a resource to the recorded source. Flag items without distribution information. Replacement of both the package and the hash file is detected by an independent trust reference on the channel that requires it.
 
-**Depende de**  [E11](CATALOGO.md#e11) · [E12](CATALOGO.md#e12)  
-**Libera diretamente**  [E34](CATALOGO.md#e34) · [E35](CATALOGO.md#e35)  
-**Referências na matriz**  M3.21, M6.2  
-[Abrir no painel](index.html#E33) · [Índice](#area0)
+**Depends on**  [E11](CATALOGO.md#e11) · [E12](CATALOGO.md#e12)  
+**Directly unblocks**  [E34](CATALOGO.md#e34) · [E35](CATALOGO.md#e35)  
+**Matrix references**  M3.21, M6.2  
+[Open in the dashboard](index.html#E33) · [Index](#area0)
 
 <a id="w09"></a>
-### W09 · Comparar extensões Go, Rust e C++ no mesmo cenário
+### W09 · Compare Go, Rust and C++ extensions in the same scenario
 
-P1 · Validar · Porte M · sdk
+P1 · Validate · Size M · sdk
 
-**Ponto de partida**  Os exemplos de extensão por processo resolvem o mesmo fluxo. Os testes podem pular uma linguagem sem compilador disponível.  
+**Starting point**  The process-based extension examples solve the same flow. The tests can skip a language when no compiler is available.  
 [`m13-m16/trogon/plugin/README.md`](../m13-m16/trogon/plugin/README.md)
 
-**Trabalho**  Rodar a mesma entrada nos três executáveis, guardar a sequência de respostas e simular encerramento durante uma chamada. Distinguir linguagem indisponível de teste aprovado.
+**Work**  Run the same input in the three executables, keep the sequence of responses and simulate termination during a call. Distinguish an unavailable language from a passed test.
 
-**Aceite**  Em 13 ticks, cada exemplo reproduz um agente isolado, um campo construído e 12 reutilizações. A interrupção libera o processo e impede aplicar resposta parcial.
+**Acceptance**  In 13 ticks, each example reproduces one isolated agent, one built field and 12 reuses. The interruption releases the process and prevents a partial response from being applied.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#W09) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#W09) · [Index](#area0)
 
 <a id="w10"></a>
-### W10 · Recarregar lógica sem corromper tarefas suspensas
+### W10 · Reload logic without corrupting suspended tasks
 
-P2 · Investigar · Porte G · core
+P2 · Investigate · Size L · core
 
-**Ponto de partida**  A execução de scripts associa tarefas ao proprietário e fixa a ordem por tick. Uma tarefa suspensa contém estado que pode depender da versão antiga.  
+**Starting point**  Script execution associates tasks with their owner and fixes the order per tick. A suspended task contains state that may depend on the old version.  
 [`core/script/script.go`](../core/script/script.go)
 
-**Trabalho**  Definir os pontos em que se pode trocar a lógica. Testar recriação de tarefas a partir de estado declarado e recusar trocas sem migração quando houver execução em curso.
+**Work**  Define the points at which logic can be swapped. Test recreating tasks from declared state and refuse swaps without a migration when there is execution in progress.
 
-**Aceite**  Trocar a lógica durante uma espera, remover o proprietário e restaurar o estado em casos separados. Nenhum evento dispara duas vezes e uma troca incompatível mantém a versão anterior executável.
+**Acceptance**  Swap the logic during a wait, remove the owner and restore the state in separate cases. No event fires twice, and an incompatible swap keeps the previous version executable.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  M3.4  
-[Abrir no painel](index.html#W10) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  M3.4  
+[Open in the dashboard](index.html#W10) · [Index](#area0)
 
 <a id="w11"></a>
-### W11 · Compilar lógica visual para execução determinística
+### W11 · Compile visual logic for deterministic execution
 
-P2 · Proposta · Porte X · scripting
+P2 · Proposal · Size XL · scripting
 
-**Ponto de partida**  O driver fornece a base temporal da execução. Para criar regras por grafo é preciso definir tipos, fluxo e limites da linguagem.  
+**Starting point**  The driver provides the time base for execution. Creating rules with a graph requires defining the types, flow and limits of the language.  
 [`core/script/driver.go`](../core/script/driver.go)
 
-**Trabalho**  Começar por eventos, condições, valores, ações e espera. Compilar para instruções versionadas com identificação do nó, limite de passos e diagnóstico de ciclos sem espera.
+**Work**  Start with events, conditions, values, actions and wait. Compile to versioned instructions with node identification, a step limit and diagnostics for cycles without a wait.
 
-**Aceite**  Reproduzir uma porta com temporizador por código e por grafo. Ambos geram a mesma sequência de ações e um ciclo inválido aponta o nó antes de iniciar a partida.
+**Acceptance**  Reproduce a door with a timer in code and in a graph. Both generate the same sequence of actions, and an invalid cycle points to the node before the game session starts.
 
-**Depende de**  —  
-**Libera diretamente**  [A04](CATALOGO.md#a04)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#W11) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [A04](CATALOGO.md#a04)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#W11) · [Index](#area0)
 
 
 <a id="area25"></a>
 ## Studio
 
 <a id="a01"></a>
-### A01 · Manipular posição, rotação e escala no espaço 3D
+### A01 · Manipulate position, rotation and scale in 3D space
 
-P1 · Parcial · Porte G · editor
+P1 · Partial · Size L · editor
 
-**Ponto de partida**  O arraste move o marcador em um plano e só grava ao soltar. Uma seleção pode conter várias entidades, mas o gesto guarda um único identificador.  
+**Starting point**  Dragging moves the marker in one plane and only writes on release. A selection can contain several entities, but the gesture stores a single identifier.  
 [`m11-m12/editor/studio/drag.go`](../m11-m12/editor/studio/drag.go)
 
-**Trabalho**  Desenhar alças de eixo e de plano, anéis de rotação e escala uniforme. Oferecer pivô local ou global e converter o resultado para o espaço do pai sem transformar o filho duas vezes.
+**Work**  Draw axis and plane handles, rotation rings and uniform scale. Offer a local or global pivot and convert the result to the parent's space without transforming the child twice.
 
-**Aceite**  Mover pai e filho selecionados sob escala não uniforme. O filho recebe o deslocamento uma vez, Esc cancela o gesto e desfazer restaura ambos em uma etapa. Testar câmera ortográfica e perspectiva quando disponíveis.
+**Acceptance**  Move a selected parent and child under non-uniform scale. The child receives the displacement once, Esc cancels the gesture and undo restores both in one step. Test orthographic and perspective cameras when available.
 
-**Depende de**  —  
-**Libera diretamente**  [R23](CATALOGO.md#r23)  
-**Referências na matriz**  M4a.15, M4b.2  
-[Abrir no painel](index.html#A01) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [R23](CATALOGO.md#r23)  
+**Matrix references**  M4a.15, M4b.2  
+[Open in the dashboard](index.html#A01) · [Index](#area0)
 
 <a id="a02"></a>
-### A02 · Comparar e aplicar alterações de prefabs
+### A02 · Compare and apply prefab changes
 
-P1 · Integrar · Porte G · editor
+P1 · Integrate · Size L · editor
 
-**Ponto de partida**  O documento expande instâncias aninhadas e mantém referências à base e aos campos tocados. O artista precisa entender o efeito de mudar a origem sobre as outras cópias.  
+**Starting point**  The document expands nested instances and keeps references to the base and to the touched fields. The artist needs to understand the effect that changing the source has on the other copies.  
 [`m11-m12/editor/document/prefab.go`](../m11-m12/editor/document/prefab.go)
 
-**Trabalho**  Mostrar base, valor local e valor resolvido por propriedade. Permitir reverter um campo, promover uma mudança à base e revisar a lista de instâncias afetadas antes de gravar.
+**Work**  Show the base, local value and resolved value for each property. Allow reverting a field, promoting a change to the base and reviewing the list of affected instances before writing.
 
-**Aceite**  Criar três instâncias, uma aninhada e uma com exceção local. Promover a cor de uma, preservar a exceção da outra e desfazer após reabrir. Fonte ausente gera diagnóstico sem apagar a instância.
+**Acceptance**  Create three instances, one nested and one with a local exception. Promote the color of one, preserve the exception of the other and undo after reopening. A missing source produces a diagnostic without deleting the instance.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  M4a.1, M4b.4  
-[Abrir no painel](index.html#A02) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  M4a.1, M4b.4  
+[Open in the dashboard](index.html#A02) · [Index](#area0)
 
 <a id="a03"></a>
-### A03 · Editar materiais em um grafo com prévia
+### A03 · Edit materials in a graph with a preview
 
-P2 · Proposta · Porte X · editor + render
+P2 · Proposal · Size XL · editor + render
 
-**Ponto de partida**  O editor gerencia materiais por GUID e separa cor linear de cor exibida. O mecanismo já aceita programas de material e recarga de shaders.  
+**Starting point**  The editor manages materials by GUID and separates linear color from displayed color. The engine already accepts material programs and shader reloading.  
 [`m11-m12/editor/material/document.go`](../m11-m12/editor/material/document.go)
 
-**Trabalho**  Criar nós tipados para textura, UV, parâmetro, mistura e saídas PBR. Gerar o programa e uma tabela que associe erros do compilador aos nós. Conservar a última versão válida em execução.
+**Work**  Create typed nodes for texture, UV, parameter, blend and PBR outputs. Generate the program and a table that maps compiler errors to nodes. Keep the last valid version running.
 
-**Aceite**  Comparar uma esfera com o material atual e a versão equivalente do grafo. Ciclo, textura ausente e conexão de tipos incompatíveis apontam a origem. Desfazer restaura a aparência sem reiniciar.
+**Acceptance**  Compare a sphere using the current material with the equivalent graph version. A cycle, a missing texture and a connection between incompatible types each point to their origin. Undo restores the appearance without a restart.
 
-**Depende de**  —  
-**Libera diretamente**  [R56](CATALOGO.md#r56)  
-**Referências na matriz**  M4b.11  
-[Abrir no painel](index.html#A03) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [R56](CATALOGO.md#r56)  
+**Matrix references**  M4b.11  
+[Open in the dashboard](index.html#A03) · [Index](#area0)
 
 <a id="a04"></a>
-### A04 · Desenhar grafos de lógica e depurar conexões no Studio
+### A04 · Draw logic graphs and debug connections in Studio
 
-P2 · Proposta · Porte G · editor
+P2 · Proposal · Size L · editor
 
-**Ponto de partida**  As ferramentas ao vivo do Studio executam operações delimitadas sobre a seleção. Isso atende a comandos do editor, enquanto um jogo exige eventos, estado e execução em cada passo.  
+**Starting point**  Studio's live tools run bounded operations on the selection. This serves editor commands, whereas a game requires events, state and execution at every step.  
 [`m11-m12/editor/README.md`](../m11-m12/editor/README.md)
 
-**Trabalho**  Criar uma biblioteca pesquisável de nós, conexões tipadas, comentários e agrupamentos. Manter posições e pontos de parada separados da lógica compilada. Associar o rastro de execução do jogo a cada nó e porta para inspecionar valores a cada passo.
+**Work**  Create a searchable library of nodes, typed connections, comments and groupings. Keep positions and breakpoints separate from the compiled logic. Associate the game's execution trace with each node and port so that values can be inspected at every step.
 
-**Aceite**  Criar uma alavanca ligada a duas lâmpadas. Alterar apenas a posição dos nós e comparar os dados executáveis antes e depois. Pausar na segunda conexão exibe o estado da primeira lâmpada. Clicar no diagnóstico de uma porta inválida seleciona o nó responsável.
+**Acceptance**  Create a lever connected to two lamps. Change only the position of the nodes and compare the executable data before and after. Pausing at the second connection shows the state of the first lamp. Clicking the diagnostic of an invalid port selects the responsible node.
 
-**Depende de**  [W11](CATALOGO.md#w11)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#A04) · [Índice](#area0)
+**Depends on**  [W11](CATALOGO.md#w11)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#A04) · [Index](#area0)
 
 <a id="a05"></a>
-### A05 · Inspecionar dependências antes de mover recursos
+### A05 · Inspect dependencies before moving assets
 
-P1 · Integrar · Porte M · editor + assets
+P1 · Integrate · Size M · editor + assets
 
-**Ponto de partida**  O navegador indexa caminhos, importadores e GUIDs sem executar uma importação que altere o projeto. Materiais, peças de personagem e cenas podem apontar para o mesmo arquivo por meios diferentes.  
+**Starting point**  The browser indexes paths, importers and GUIDs without running an import that would change the project. Materials, character parts and scenes can point to the same file by different means.  
 [`m11-m12/editor/browser/browser.go`](../m11-m12/editor/browser/browser.go)
 
-**Trabalho**  Montar índices direto e inverso incluindo referências por caminho. Exibir recursos órfãos, consumidores e referências quebradas. Preparar uma prévia da movimentação com arquivos e vínculos afetados.
+**Work**  Build forward and reverse indexes that include references by path. Display orphaned assets, consumers and broken references. Prepare a preview of the move with the affected files and links.
 
-**Aceite**  Mover uma textura usada por dois materiais e uma peça usada por dois personagens. Reconstruir em pasta limpa e comparar os vínculos. Interromper antes da confirmação não modifica arquivos.
+**Acceptance**  Move a texture used by two materials and a part used by two characters. Rebuild in a clean folder and compare the links. Interrupting before confirmation does not modify any files.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  M4b.3  
-[Abrir no painel](index.html#A05) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  M4b.3  
+[Open in the dashboard](index.html#A05) · [Index](#area0)
 
 <a id="b27"></a>
-### B27 · Restaurar painéis, encaixe e densidade entre monitores
+### B27 · Restore panels, docking and density across monitors
 
-P1 · Integrar · Porte M · editor + ui
+P1 · Integrate · Size M · editor + ui
 
-**Ponto de partida**  O Studio organiza painéis. O calendário distingue redimensionamento, persistência e encaixe por arraste.  
+**Starting point**  Studio organises panels. The schedule distinguishes resizing, persistence and drag docking.  
 [`m11-m12/editor/layout/layout.go`](../m11-m12/editor/layout/layout.go)
 
-**Trabalho**  Mover divisórias, trocar painéis, salvar a disposição e desconectar o monitor de maior escala. Simular arquivo de layout inválido e recuperar o padrão.
+**Work**  Move dividers, swap panels, save the arrangement and disconnect the monitor with the highest scale. Simulate an invalid layout file and recover the default.
 
-**Aceite**  Nenhum painel necessário fica inacessível. Conteúdo e cursor coincidem a 100%, 150% e 200%. Reabrir preserva a disposição válida e oferece restauração em uma ação.
+**Acceptance**  No necessary panel becomes inaccessible. Content and cursor match at 100%, 150% and 200%. Reopening preserves the valid arrangement and offers restoration in one action.
 
-**Depende de**  —  
-**Libera diretamente**  [B46](CATALOGO.md#b46)  
-**Referências na matriz**  U3, U11a, U20-restore, U11b, U20, U11c, M4a.4, M4a.16, M4b.7  
-[Abrir no painel](index.html#B27) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [B46](CATALOGO.md#b46)  
+**Matrix references**  U3, U11a, U20-restore, U11b, U20, U11c, M4a.4, M4a.16, M4b.7  
+[Open in the dashboard](index.html#B27) · [Index](#area0)
 
 <a id="b28"></a>
-### B28 · Consolidar edição numérica, cor, arraste e comandos
+### B28 · Consolidate numeric editing, colour, dragging and commands
 
-P1 · Parcial · Porte M · editor + ui
+P1 · Partial · Size M · editor + ui
 
-**Ponto de partida**  O inspetor e os controles dependem de eventos de início, atualização, confirmação e cancelamento.  
+**Starting point**  The inspector and the controls depend on start, update, confirm and cancel events.  
 [`m11-m12/editor/inspector`](../m11-m12/editor/inspector)
 
-**Trabalho**  Aplicar o mesmo contrato a um campo numérico, uma amostra de cor e uma referência arrastada. Verificar teclado, menu, Esc e perda de foco durante a prévia.
+**Work**  Apply the same contract to a numeric field, a colour swatch and a dragged reference. Check keyboard, menu, Esc and loss of focus during the preview.
 
-**Aceite**  Cem eventos de arraste geram uma edição desfeita de uma vez. Esc produz zero alterações e um recurso de tipo incorreto deixa o valor anterior. Menu e atalho têm o mesmo efeito.
+**Acceptance**  One hundred drag events generate one edit that is undone at once. Esc produces zero changes and a resource of the wrong type leaves the previous value. Menu and shortcut have the same effect.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  U14a, U13a, U13b, U15, U13c, M4a.7, M4b.3, M4b.11  
-[Abrir no painel](index.html#B28) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  U14a, U13a, U13b, U15, U13c, M4a.7, M4b.3, M4b.11  
+[Open in the dashboard](index.html#B28) · [Index](#area0)
 
 <a id="b34"></a>
-### B34 · Revisar alterações de recursos e cenas por autor
+### B34 · Review resource and scene changes by author
 
-P2 · Proposta · Porte G · editor + ferramentas
+P2 · Proposal · Size L · editor + tools
 
-**Ponto de partida**  A resolução de conflitos tem suporte local. Equipes também precisam entender o impacto antes de salvar em conjunto.  
+**Starting point**  Conflict resolution has local support. Teams also need to understand the impact before saving together.  
 [`m11-m12/editor/document/git_conflict.go`](../m11-m12/editor/document/git_conflict.go)
 
-**Trabalho**  Exibir mudanças semânticas de entidades, prévias de ativos, origem e dependentes. Consultar o estado do provedor e bloquear edição concorrente de binário quando houver reserva explícita.
+**Work**  Display semantic entity changes, asset previews, source and dependents. Query the provider's state and block concurrent editing of a binary when there is an explicit reservation.
 
-**Aceite**  Dois autores alteram cenas independentes sem bloqueio indevido. Um binário reservado é sinalizado e o modo desconectado não perde o trabalho nem publica alterações.
+**Acceptance**  Two authors change independent scenes without undue blocking. A reserved binary is flagged and disconnected mode neither loses work nor publishes changes.
 
-**Depende de**  [E07](CATALOGO.md#e07) · [B01](CATALOGO.md#b01)  
-**Libera diretamente**  —  
-**Referências na matriz**  M5.6  
-[Abrir no painel](index.html#B34) · [Índice](#area0)
+**Depends on**  [E07](CATALOGO.md#e07) · [B01](CATALOGO.md#b01)  
+**Directly unblocks**  —  
+**Matrix references**  M5.6  
+[Open in the dashboard](index.html#B34) · [Index](#area0)
 
 <a id="b46"></a>
-### B46 · Verificar seleção, suspensão e retomada do viewport
+### B46 · Check viewport selection, suspension and resumption
 
-P1 · Validar · Porte M · editor + render
+P1 · Validate · Size M · editor + render
 
-**Ponto de partida**  O viewport serve para selecionar e inspecionar a cena. O pacote histórico inclui renderização sob demanda.  
+**Starting point**  The viewport is used to select and inspect the scene. The historical package includes on-demand rendering.  
 [`m11-m12/editor/studio`](../m11-m12/editor/studio)
 
-**Trabalho**  Sobrepor entidades a profundidades distintas e mover a câmera com escala fracionária. Deixar a janela imóvel, retomar por evento, redimensionar e medir o primeiro quadro.
+**Work**  Overlap entities at different depths and move the camera with fractional scale. Leave the window idle, resume on an event, resize and measure the first frame.
 
-**Aceite**  A leitura de ID escolhe o objeto visível sob o cursor. A decoração não altera a seleção. Em repouso não há redesenho contínuo sem motivo e o primeiro evento volta a apresentar.
+**Acceptance**  ID readback picks the visible object under the cursor. Decoration does not change the selection. At rest there is no continuous redrawing without reason and the first event presents again.
 
-**Depende de**  [B27](CATALOGO.md#b27)  
-**Libera diretamente**  —  
-**Referências na matriz**  M4a.5, M4a.6, M4a.8, M4b.1, M4b.9  
-[Abrir no painel](index.html#B46) · [Índice](#area0)
+**Depends on**  [B27](CATALOGO.md#b27)  
+**Directly unblocks**  —  
+**Matrix references**  M4a.5, M4a.6, M4a.8, M4b.1, M4b.9  
+[Open in the dashboard](index.html#B46) · [Index](#area0)
 
 
 <a id="area26"></a>
 ## UI
 
 <a id="a35"></a>
-### A35 · Ligar a prévia das telas aos dados e ações do jogo
+### A35 · Connect the screen preview to game data and actions
 
-P1 · Integrar · Porte G · UI + editor
+P1 · Integrate · Size L · UI + editor
 
-**Ponto de partida**  O Studio edita arquivos .screen do pacote ui/screen e usa valores de exemplo para nomes definidos pelo programa. O pacote gameui possui seu próprio compilador de componentes e vínculos.  
+**Starting point**  Studio edits .screen files from the ui/screen package and uses sample values for names defined by the program. The gameui package has its own compiler for components and bindings.  
 [`m11-m12/editor/docs/screens.md`](../m11-m12/editor/docs/screens.md)
 
-**Trabalho**  Definir quais controles e dados são compartilháveis entre os dois caminhos. Oferecer dados de teste tipados e registro de ações na prévia, sem executar comandos externos. Identificar propriedades sem equivalente antes de exportar. Montar também um inventário por arraste sem escrever código.
+**Work**  Define which controls and data can be shared between the two paths. Offer typed test data and an action log in the preview, without running external commands. Identify properties with no equivalent before exporting. Also build a drag-and-drop inventory without writing code.
 
-**Aceite**  Montar um medidor de vida e menu de pausa com dados conhecidos. Comparar os valores, ações e foco da prévia com os do jogo. Renomear um vínculo deve identificar o controle afetado e impedir uma tradução silenciosa.
+**Acceptance**  Build a health meter and a pause menu with known data. Compare the preview's values, actions and focus with those of the game. Renaming a binding must identify the affected control and prevent a silent translation.
 
-**Depende de**  [B16](CATALOGO.md#b16)  
-**Libera diretamente**  [B17](CATALOGO.md#b17)  
-**Referências na matriz**  GAMEUI-02  
-[Abrir no painel](index.html#A35) · [Índice](#area0)
+**Depends on**  [B16](CATALOGO.md#b16)  
+**Directly unblocks**  [B17](CATALOGO.md#b17)  
+**Matrix references**  GAMEUI-02  
+[Open in the dashboard](index.html#A35) · [Index](#area0)
 
 <a id="a36"></a>
-### A36 · Verificar navegação e legibilidade em combinações de tela
+### A36 · Verify navigation and legibility across screen combinations
 
-P1 · Integrar · Porte M · UI + QA
+P1 · Integrate · Size M · UI + QA
 
-**Ponto de partida**  O roteador restaura foco, consome entradas e permite reduzir o movimento. O Studio já testa o encaixe das telas em três proporções e em uma língua artificial expandida.  
+**Starting point**  The router restores focus, consumes input and allows motion to be reduced. Studio already tests how screens fit in three aspect ratios and in one expanded artificial language.  
 [`gameui/router.go`](../gameui/router.go)
 
-**Trabalho**  Construir testes de percurso por teclado e controle, escala de texto, contraste de estados e movimento reduzido. Listar itens sem caminho de foco ou com rótulo cortado e anexar uma captura por falha. Distinguir os dois sistemas de telas no relatório.
+**Work**  Build tests for keyboard and controller traversal, text scale, state contrast and reduced motion. List items with no focus path or with a clipped label and attach one capture per failure. Distinguish the two screen systems in the report.
 
-**Aceite**  Em 4 por 3, 16 por 9 e 21 por 9, abrir pausa, entrar nas opções e voltar com textos expandidos. O foco retorna ao item anterior e a tecla de confirmação não alcança o jogo. Uma falha de contraste intencional identifica o par de cores.
+**Acceptance**  At 4 by 3, 16 by 9 and 21 by 9, open pause, enter the options and go back with expanded text. Focus returns to the previous item and the confirm key does not reach the game. An intentional contrast failure identifies the color pair.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  GAMEUI-02, GAMEUI-03, U12, U12-pad, M6.9  
-[Abrir no painel](index.html#A36) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  GAMEUI-02, GAMEUI-03, U12, U12-pad, M6.9  
+[Open in the dashboard](index.html#A36) · [Index](#area0)
 
 <a id="a37"></a>
-### A37 · Inspecionar painéis interativos dentro da cena 3D
+### A37 · Inspect interactive panels inside the 3D scene
 
-P2 · Integrar · Porte M · UI + render
+P2 · Integrate · Size M · UI + render
 
-**Ponto de partida**  A passagem desenha painéis após o mapeamento de tons e confronta cada pixel com a profundidade da cena. A implementação já permite sondar um ponto de tela.  
+**Starting point**  The pass draws panels after tone mapping and checks each pixel against the scene depth. The implementation already allows a screen point to be probed.  
 [`m11-m12/render/worldui/pass.go`](../m11-m12/render/worldui/pass.go)
 
-**Trabalho**  Exibir no Studio a área de cada painel e o caminho entre pixel, coordenada local e controle. Distinguir painel ocluído, controle desabilitado e disputa de entrada entre dois painéis em vistas distintas.
+**Work**  Display in Studio the area of each panel and the path between pixel, local coordinate and control. Distinguish an occluded panel, a disabled control and an input dispute between two panels in different views.
 
-**Aceite**  Colocar dois painéis atrás de uma coluna e testar a área exposta e a oculta. O clique atinge apenas o painel visível mais próximo. Repetir em duas vistas com escalas diferentes e conferir o identificador retornado.
+**Acceptance**  Place two panels behind a column and test the exposed area and the hidden one. The click reaches only the nearest visible panel. Repeat in two views with different scales and check the returned identifier.
 
-**Depende de**  [B16](CATALOGO.md#b16)  
-**Libera diretamente**  —  
-**Referências na matriz**  GAMEUI-04  
-[Abrir no painel](index.html#A37) · [Índice](#area0)
+**Depends on**  [B16](CATALOGO.md#b16)  
+**Directly unblocks**  —  
+**Matrix references**  GAMEUI-04  
+[Open in the dashboard](index.html#A37) · [Index](#area0)
 
 <a id="b16"></a>
-### B16 · Montar HUD e pausa sem módulos do Studio
+### B16 · Assemble HUD and pause without Studio modules
 
-P1 · Validar · Porte M · gameui
+P1 · Validate · Size M · gameui
 
-**Ponto de partida**  O módulo de UI do jogo expõe componentes e navegação. A distribuição deve manter a independência da ferramenta.  
+**Starting point**  The game UI module exposes components and navigation. The distribution must stay independent of the tool.  
 [`gameui/component.go`](../gameui/component.go)
 
-**Trabalho**  Criar um aplicativo mínimo sem janela com HUD e menu, validar caminhos de dados e ciclos entre componentes. Reordenar itens sem trocar suas identidades.
+**Work**  Create a minimal windowless application with HUD and menu, validate data paths and cycles between components. Reorder items without changing their identities.
 
-**Aceite**  IDs estáveis preservam foco e estado. O aplicativo compila sem dependência do editor. Ligações inexistentes e referências circulares falham com localização antes do primeiro quadro.
+**Acceptance**  Stable IDs preserve focus and state. The application compiles without depending on the editor. Nonexistent bindings and circular references fail with a location before the first frame.
 
-**Depende de**  —  
-**Libera diretamente**  [A35](CATALOGO.md#a35) · [A37](CATALOGO.md#a37) · [B17](CATALOGO.md#b17)  
-**Referências na matriz**  GAMEUI-01, M3.10  
-[Abrir no painel](index.html#B16) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [A35](CATALOGO.md#a35) · [A37](CATALOGO.md#a37) · [B17](CATALOGO.md#b17)  
+**Matrix references**  GAMEUI-01, M3.10  
+[Open in the dashboard](index.html#B16) · [Index](#area0)
 
 <a id="b17"></a>
-### B17 · Provar foco e consumo de ações durante animações
+### B17 · Prove focus and action consumption during animations
 
-P1 · Validar · Porte M · gameui + input
+P1 · Validate · Size M · gameui + input
 
-**Ponto de partida**  Há um roteador e navegação. Uma confirmação no encerramento do menu pode chegar também ao jogo.  
+**Starting point**  A router and navigation exist. A confirmation while the menu is closing may also reach the game.  
 [`gameui/router.go`](../gameui/router.go)
 
-**Trabalho**  Abrir e fechar pausa com teclado e controle enquanto a transição está em curso. Desconectar o controle e trocar o widget selecionado durante a animação.
+**Work**  Open and close pause with keyboard and controller while the transition is in progress. Disconnect the controller and change the selected widget during the animation.
 
-**Aceite**  O foco retorna ao controle válido mais próximo. Um comando dispara uma ação. O botão usado para continuar não causa salto ou ataque no primeiro tick do jogo.
+**Acceptance**  Focus returns to the nearest valid control. One command triggers one action. The button used to continue does not cause a jump or attack on the first game tick.
 
-**Depende de**  [B16](CATALOGO.md#b16) · [A35](CATALOGO.md#a35)  
-**Libera diretamente**  [B31](CATALOGO.md#b31) · [B47](CATALOGO.md#b47)  
-**Referências na matriz**  GAMEUI-03, U2, U12, U16, U12-pad, M3.10  
-[Abrir no painel](index.html#B17) · [Índice](#area0)
+**Depends on**  [B16](CATALOGO.md#b16) · [A35](CATALOGO.md#a35)  
+**Directly unblocks**  [B31](CATALOGO.md#b31) · [B47](CATALOGO.md#b47)  
+**Matrix references**  GAMEUI-03, U2, U12, U16, U12-pad, M3.10  
+[Open in the dashboard](index.html#B17) · [Index](#area0)
 
 <a id="b29"></a>
-### B29 · Validar métricas, escrita bidirecional e fontes de reserva
+### B29 · Validate metrics, bidirectional writing and fallback fonts
 
-P1 · Parcial · Porte G · texto + ui
+P1 · Partial · Size L · text + ui
 
-**Ponto de partida**  O calendário registra correção de seleção do cursor e ressalvas de movimento visual para texto bidirecional.  
+**Starting point**  The schedule records a fix to cursor selection and caveats about visual movement for bidirectional text.  
 [`m13-m16/trogon/docs/upstream/README.md`](../m13-m16/trogon/docs/upstream/README.md)
 
-**Trabalho**  Testar árabe com dígitos, português acentuado, emoji composto e japonês. Compartilhar métricas entre medição, quebra e desenho. Verificar movimento, deleção e seleção por agrupamento visual.
+**Work**  Test Arabic with digits, accented Portuguese, composite emoji and Japanese. Share metrics among measurement, line breaking and drawing. Check movement, deletion and selection by visual cluster.
 
-**Aceite**  Texto não corta glifos nem divide combinações. Cursor e seleção coincidem em escalas fracionárias. Capturar custos de layout quente e demonstrar reaproveitamento de fontes.
+**Acceptance**  Text does not clip glyphs or split combinations. Cursor and selection match at fractional scales. Capture warm layout costs and demonstrate font reuse.
 
-**Depende de**  [B05](CATALOGO.md#b05)  
-**Libera diretamente**  [B30](CATALOGO.md#b30)  
-**Referências na matriz**  M4-06, U8, U5, U9, U10, U10-editor, U10-game, U5-fix, M3.9, M4a.16, M6.4  
-[Abrir no painel](index.html#B29) · [Índice](#area0)
+**Depends on**  [B05](CATALOGO.md#b05)  
+**Directly unblocks**  [B30](CATALOGO.md#b30)  
+**Matrix references**  M4-06, U8, U5, U9, U10, U10-editor, U10-game, U5-fix, M3.9, M4a.16, M6.4  
+[Open in the dashboard](index.html#B29) · [Index](#area0)
 
 <a id="b30"></a>
-### B30 · Localizar um jogo sem reconstruir suas cenas
+### B30 · Localise a game without rebuilding its scenes
 
-P2 · Proposta · Porte G · UI + ferramentas
+P2 · Proposal · Size L · UI + tools
 
-**Ponto de partida**  As telas e o texto fornecem os pontos de consumo. A entrega proposta inclui todo o ciclo de tradução.  
+**Starting point**  The screens and the text provide the points of consumption. The proposed deliverable includes the whole translation cycle.  
 [`gameui/gameui.go`](../gameui/gameui.go)
 
-**Trabalho**  Extrair chaves estáveis, contexto, variáveis e plurais. Importar catálogos, detectar argumentos ausentes e criar idioma de teste expandido. Trocar idioma em execução com reserva por chave.
+**Work**  Extract stable keys, context, variables and plurals. Import catalogues, detect missing arguments and create an expanded test language. Switch language at runtime with per-key fallback.
 
-**Aceite**  Português, idioma da direita para a esquerda e texto expandido mantêm valores, foco e navegação. Uma tradução inválida aponta chave e variável sem deixar a tela vazia.
+**Acceptance**  Portuguese, a right-to-left language and expanded text keep values, focus and navigation. An invalid translation points to the key and variable without leaving the screen empty.
 
-**Depende de**  [B29](CATALOGO.md#b29)  
-**Libera diretamente**  —  
-**Referências na matriz**  U10, U10-editor, U10-game, M3.19, M6.4  
-[Abrir no painel](index.html#B30) · [Índice](#area0)
+**Depends on**  [B29](CATALOGO.md#b29)  
+**Directly unblocks**  —  
+**Matrix references**  U10, U10-editor, U10-game, M3.19, M6.4  
+[Open in the dashboard](index.html#B30) · [Index](#area0)
 
 
 <a id="area27"></a>
 ## VFX
 
 <a id="a31"></a>
-### A31 · Montar efeitos com emissores reutilizáveis
+### A31 · Assemble effects with reusable emitters
 
-P2 · Proposta · Porte G · editor + VFX
+P2 · Proposal · Size L · editor + VFX
 
-**Ponto de partida**  O emissor de CPU gera partículas orientadas para a câmera a partir do passo, do identificador e das propriedades de movimento e aparência. A duração e o tamanho interpolado têm regras fixas.  
+**Starting point**  The CPU emitter generates camera-facing particles from the step, the identifier and the motion and appearance properties. The duration and the interpolated size have fixed rules.  
 [`effects/emitter.go`](../effects/emitter.go)
 
-**Trabalho**  Criar um recurso editável com emissão contínua ou em rajadas, formas de origem, intervalos, curvas de tamanho e opacidade e material por emissor. Mostrar reprodução, pausa e busca em uma cena de teste. Conservar o formato simples como predefinição.
+**Work**  Create an editable asset with continuous or burst emission, source shapes, intervals, size and opacity curves, and a material per emitter. Show playback, pause and seek in a test scene. Keep the simple format as a preset.
 
-**Aceite**  Reproduzir o exemplo de vapor com os mesmos valores da API. Combinar uma rajada e fumaça contínua. Na mesma semente e instante, salvar e reabrir gera as mesmas posições, idades e contagens.
+**Acceptance**  Reproduce the steam example with the same values as the API. Combine a burst and continuous smoke. With the same seed and instant, saving and reopening generates the same positions, ages and counts.
 
-**Depende de**  —  
-**Libera diretamente**  [A32](CATALOGO.md#a32) · [A34](CATALOGO.md#a34)  
-**Referências na matriz**  M3.12  
-[Abrir no painel](index.html#A31) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [A32](CATALOGO.md#a32) · [A34](CATALOGO.md#a34)  
+**Matrix references**  M3.12  
+[Open in the dashboard](index.html#A31) · [Index](#area0)
 
 <a id="a32"></a>
-### A32 · Desenhar rastros e faixas ao longo de uma trajetória
+### A32 · Draw trails and ribbons along a trajectory
 
-P2 · Proposta · Porte G · VFX + render
+P2 · Proposal · Size L · VFX + render
 
-**Ponto de partida**  A passagem atual prepara quadriláteros independentes com mistura aditiva ou por transparência. Um rastro de espada ou de projétil precisa conectar pontos de amostras sucessivas.  
+**Starting point**  The current pass prepares independent quads with additive or transparency blending. A sword or projectile trail needs to connect points from successive samples.  
 [`m11-m12/render/billboard.go`](../m11-m12/render/billboard.go)
 
-**Trabalho**  Adicionar um caminho de desenho para faixas com largura e cor por idade, distância mínima entre amostras e textura ao longo do percurso. Quebrar o trecho em teletransportes e limitar o histórico por efeito.
+**Work**  Add a drawing path for ribbons with width and color by age, a minimum distance between samples and texture along the path. Break the segment at teleports and limit the history per effect.
 
-**Aceite**  Desenhar uma curva, uma parada e um teletransporte. O rastro não cria ponte entre os extremos do salto e desaparece ao expirar. Girar a câmera ao longo do eixo da faixa não gera valores inválidos.
+**Acceptance**  Draw a curve, a stop and a teleport. The trail does not create a bridge between the endpoints of the jump and disappears when it expires. Rotating the camera along the ribbon's axis does not generate invalid values.
 
-**Depende de**  [A31](CATALOGO.md#a31)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#A32) · [Índice](#area0)
+**Depends on**  [A31](CATALOGO.md#a31)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#A32) · [Index](#area0)
 
 <a id="a33"></a>
-### A33 · Suavizar a interseção de partículas com a cena
+### A33 · Soften the intersection of particles with the scene
 
-P2 · Parcial · Porte M · render
+P2 · Partial · Size M · render
 
-**Ponto de partida**  As partículas podem receber luz e neblina. A geometria opaca limita a visibilidade, mas a profundidade própria da partícula não é escrita para os efeitos posteriores.  
+**Starting point**  Particles can receive light and fog. Opaque geometry limits visibility, but the particle's own depth is not written for later effects.  
 [`m11-m12/render/README.md`](../m11-m12/render/README.md)
 
-**Trabalho**  Ler a profundidade opaca e calcular a distância até o fragmento em unidades da cena. Expor a distância de suavização por material. Manter a opção desligada para sprites que precisam de bordas nítidas.
+**Work**  Read the opaque depth and compute the distance to the fragment in scene units. Expose the softening distance per material. Keep the option off for sprites that need sharp edges.
 
-**Aceite**  Cruzar uma parede com uma nuvem de fumaça. Medir a redução gradual da opacidade na faixa configurada e confirmar que o efeito não atravessa a parede. Com distância zero, recuperar a imagem anterior.
+**Acceptance**  Pass a smoke cloud through a wall. Measure the gradual reduction of opacity in the configured range and confirm that the effect does not go through the wall. With zero distance, recover the previous image.
 
-**Depende de**  —  
-**Libera diretamente**  [R33](CATALOGO.md#r33) · [R61](CATALOGO.md#r61)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#A33) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [R33](CATALOGO.md#r33) · [R61](CATALOGO.md#r61)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#A33) · [Index](#area0)
 
 <a id="a34"></a>
-### A34 · Medir a viabilidade de simulação em GPU
+### A34 · Measure the feasibility of GPU simulation
 
-P3 · Investigar · Porte X · VFX + render
+P3 · Investigate · Size XL · VFX + render
 
-**Ponto de partida**  A CPU calcula todas as partículas a cada amostragem e adiciona uma entrada por partícula ao pacote do quadro. Esse caminho permite repetir a amostragem sem uma GPU.  
+**Starting point**  The CPU computes all particles at each sampling and adds one entry per particle to the frame packet. This path allows the sampling to be repeated without a GPU.  
 [`effects/README.md`](../effects/README.md)
 
-**Trabalho**  Prototipar atualização, descarte e contagem em buffers da GPU sem leitura de volta a cada quadro. Comparar com a CPU em cenas idênticas. Separar efeitos puramente visuais de qualquer evento que altere a simulação.
+**Work**  Prototype updating, culling and counting in GPU buffers without a readback every frame. Compare with the CPU in identical scenes. Separate purely visual effects from any event that changes the simulation.
 
-**Aceite**  Registrar tempo de CPU, GPU, memória e tráfego de dados em três volumes de emissão e duas resoluções. Publicar o ponto de equilíbrio ou recomendar manter a CPU. Desligar a nova via preserva o estado de jogo e a reprodução.
+**Acceptance**  Record CPU time, GPU time, memory and data traffic at three emission volumes and two resolutions. Publish the break-even point or recommend keeping the CPU. Turning off the new path preserves the game state and replay.
 
-**Depende de**  [A31](CATALOGO.md#a31) · [R04](CATALOGO.md#r04)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#A34) · [Índice](#area0)
+**Depends on**  [A31](CATALOGO.md#a31) · [R04](CATALOGO.md#r04)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#A34) · [Index](#area0)
 
 
 <a id="area28"></a>
-## Vida no mundo
+## Life in the world
 
 <a id="l01"></a>
-### L01 · Escolher recursos por campanha sem alterar jogos existentes
+### L01 · Choose features per campaign without changing existing games
 
-Opcional · P1 · Integrar · Porte M · SDK + editor
+Optional · P1 · Integrate · Size M · SDK + editor
 
-**Ponto de partida**  O exemplo nativo Pineford oferece quatro opções independentes na linha de comando, desligadas por padrão. As 16 combinações passaram no teste de estado e recarga. O Studio ainda não expõe essas opções.  
+**Starting point**  The native Pineford example offers four independent command-line options, off by default. All 16 combinations passed the state and reload test. Studio does not expose these options yet.  
 [`village/main.go`](../village/main.go)
 
-**Trabalho**  Mostrar rotinas, passeios, pedidos e objetos persistentes como escolhas independentes. O jogo sem opções deve continuar pelo caminho original. Identificar a seleção no salvamento e preservar o arquivo se ela for incompatível.
+**Work**  Show routines, strolls, requests and persistent objects as independent choices. A game without options must continue along the original path. Identify the selection in the save and preserve the file if the selection is incompatible.
 
-**Aceite**  Testar as 16 combinações no jogo integrado. Tudo desligado preserva a rota, o pacote de dados e o custo de referência. Ativar apenas objetos dispensa personagens e relógio de IA.
+**Acceptance**  Test all 16 combinations in the integrated game. With everything off, the route, the data package and the reference cost are preserved. Enabling only objects requires neither characters nor an AI clock.
 
-**Depende de**  —  
-**Libera diretamente**  [L02](CATALOGO.md#l02) · [L03](CATALOGO.md#l03) · [L06](CATALOGO.md#l06) · [L07](CATALOGO.md#l07) · [L08](CATALOGO.md#l08) · [L11](CATALOGO.md#l11)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#L01) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  [L02](CATALOGO.md#l02) · [L03](CATALOGO.md#l03) · [L06](CATALOGO.md#l06) · [L07](CATALOGO.md#l07) · [L08](CATALOGO.md#l08) · [L11](CATALOGO.md#l11)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#L01) · [Index](#area0)
 
 <a id="l02"></a>
-### L02 · Dar uma rotina diária a cada morador
+### L02 · Give each resident a daily routine
 
-Opcional · P1 · Integrar · Porte G · IA + editor
+Optional · P1 · Integrate · Size L · AI + editor
 
-**Ponto de partida**  Pineford exibe quatro moradores. Nia e Tom têm turnos de trabalho, pausa e descanso. O jogo começa às oito e permite esperar quatro horas. O exemplo usa rotinas escritas em Go.  
+**Starting point**  Pineford displays four residents. Nia and Tom have work shifts, a break and rest. The game starts at eight o'clock and allows waiting four hours. The example uses routines written in Go.  
 [`village/game.go`](../village/game.go)
 
-**Trabalho**  Editar horários, local de trabalho, descanso e tempo livre. Associar o ID do morador ao personagem visível e ao relógio do jogo. Mostrar a diferença entre viajar para o trabalho e já estar trabalhando.
+**Work**  Edit schedules, workplace, rest and free time. Associate the resident's ID with the visible character and the game clock. Show the difference between traveling to work and already being at work.
 
-**Aceite**  Seguir um morador por dois dias. Ele sai de casa, chega ao trabalho, descansa e volta. O início de uma animação de trabalho depende da chegada. Uma escala inválida aponta o horário ou destino.
+**Acceptance**  Follow a resident for two days. They leave home, arrive at work, rest and return. The start of a work animation depends on arrival. An invalid schedule points to the time or destination.
 
-**Depende de**  [L01](CATALOGO.md#l01)  
-**Libera diretamente**  [L04](CATALOGO.md#l04) · [L05](CATALOGO.md#l05) · [L12](CATALOGO.md#l12)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#L02) · [Índice](#area0)
+**Depends on**  [L01](CATALOGO.md#l01)  
+**Directly unblocks**  [L04](CATALOGO.md#l04) · [L05](CATALOGO.md#l05) · [L12](CATALOGO.md#l12)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#L02) · [Index](#area0)
 
 <a id="l03"></a>
-### L03 · Permitir passeios autônomos entre pontos de interesse
+### L03 · Allow autonomous strolls between points of interest
 
-Opcional · P1 · Parcial · Porte G · IA + navegação
+Optional · P1 · Partial · Size L · AI + navigation
 
-**Ponto de partida**  O exemplo já interpola o movimento entre células e mostra os personagens na vila. O percurso depende da semente e da visita. Os agentes ainda não negociam passagem entre si.  
+**Starting point**  The example already interpolates movement between cells and shows the characters in the village. The route depends on the seed and the visit. Agents do not yet negotiate passage with each other.  
 [`village/view.go`](../village/view.go)
 
-**Trabalho**  Aplicar raio permitido, preferências, custos, portas fechadas e desvio local. Permitir passeios sem agenda e agenda sem passeios.
+**Work**  Apply the permitted radius, preferences, costs, closed doors and local avoidance. Allow strolls without a schedule and a schedule without strolls.
 
-**Aceite**  Observar um morador livre visitar locais diferentes, contornar uma passagem bloqueada ou aguardar se todos os caminhos fecharem. Nenhum salto de posição ou colisão atravessada. Repetir com uma semente fixa.
+**Acceptance**  Observe a free resident visit different places, go around a blocked passage or wait if all paths close. No position jumps and no passing through collisions. Repeat with a fixed seed.
 
-**Depende de**  [L01](CATALOGO.md#l01)  
-**Libera diretamente**  [L12](CATALOGO.md#l12)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#L03) · [Índice](#area0)
+**Depends on**  [L01](CATALOGO.md#l01)  
+**Directly unblocks**  [L12](CATALOGO.md#l12)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#L03) · [Index](#area0)
 
 <a id="l04"></a>
-### L04 · Interromper e retomar atividades em resposta a eventos
+### L04 · Interrupt and resume activities in response to events
 
-Opcional · P1 · Parcial · Porte G · IA + gameplay
+Optional · P1 · Partial · Size L · AI + gameplay
 
-**Ponto de partida**  A tecla B faz moradores com rotinas procurarem abrigo por 90 segundos. Um evento pode passar de um turno para outro. O alarme é global e ainda não considera a percepção individual.  
+**Starting point**  The B key makes residents with routines seek shelter for 90 seconds. An event can carry over from one shift to another. The alarm is global and does not yet consider individual perception.  
 [`village/game.go`](../village/game.go)
 
-**Trabalho**  Ligar perigo, pedido de socorro e conversa aos sentidos do personagem. Dar precedência à fuga, expirar estímulos, reservar vagas em abrigo e invalidar uma atividade cujo alvo deixou de existir.
+**Work**  Connect danger, calls for help and conversation to the character's senses. Give precedence to fleeing, expire stimuli, reserve shelter places and invalidate an activity whose target no longer exists.
 
-**Aceite**  Acionar um alarme no fim do expediente. Só quem o percebe procura abrigo. Quando acabar, cada morador segue o turno atual. Salvar durante o alarme e repetir sem duplicar a reação.
+**Acceptance**  Trigger an alarm at the end of the working day. Only those who perceive it seek shelter. When it ends, each resident follows the current shift. Save during the alarm and repeat without duplicating the reaction.
 
-**Depende de**  [L02](CATALOGO.md#l02)  
-**Libera diretamente**  [L12](CATALOGO.md#l12)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#L04) · [Índice](#area0)
+**Depends on**  [L02](CATALOGO.md#l02)  
+**Directly unblocks**  [L12](CATALOGO.md#l12)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#L04) · [Index](#area0)
 
 <a id="l05"></a>
-### L05 · Compartilhar recursos e oportunidades entre moradores
+### L05 · Share resources and opportunities among residents
 
-Opcional · P2 · Proposta · Porte G · IA + gameplay
+Optional · P2 · Proposal · Size L · AI + gameplay
 
-**Ponto de partida**  A agenda tem destinos, mas não decide quem usa uma bancada, uma cama ou uma cadeira já ocupada.  
+**Starting point**  The schedule has destinations but does not decide who uses a workbench, a bed or a chair that is already occupied.  
 [`worlds/life/life.go`](../worlds/life/life.go)
 
-**Trabalho**  Declarar posições de uso, capacidade e prazo das reservas. Pontuar escolhas por necessidade, preferência e caminhada. Liberar a vaga se o morador desistir, desaparecer ou for interrompido.
+**Work**  Declare usage positions, capacity and reservation deadlines. Score choices by need, preference and walking distance. Release the place if the resident gives up, disappears or is interrupted.
 
-**Aceite**  Com dois trabalhadores e uma bancada, apenas um a utiliza. O outro espera ou encontra alternativa. O salvamento no meio da disputa mantém o mesmo vencedor e permite reutilizar a vaga.
+**Acceptance**  With two workers and one workbench, only one uses it. The other waits or finds an alternative. A save in the middle of the dispute keeps the same winner and allows the place to be reused.
 
-**Depende de**  [L02](CATALOGO.md#l02)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#L05) · [Índice](#area0)
+**Depends on**  [L02](CATALOGO.md#l02)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#L05) · [Index](#area0)
 
 <a id="l06"></a>
-### L06 · Gerar pedidos com base em quem está no mundo
+### L06 · Generate requests based on who is in the world
 
-Opcional · P1 · Parcial · Porte G · gameplay + missões
+Optional · P1 · Partial · Size L · gameplay + quests
 
-**Ponto de partida**  Em Pineford, E solicita ou entrega uma carta. O mapa mostra a posição do destinatário e o jogo concede uma moeda na entrega. O teste de reinício verifica a persistência do pedido e da recompensa.  
+**Starting point**  In Pineford, E requests or delivers a letter. The map shows the recipient's position and the game grants one coin on delivery. The restart test verifies that the request and the reward persist.  
 [`village/game.go`](../village/game.go)
 
-**Trabalho**  Separar oferta, aceite e recusa, guardar o diálogo no diário e permitir desistência. Acrescentar modelos de busca e ajuda com pré-condições, locais elegíveis, alternativas e tempo de espera. Usar os registros do jogo se os demais recursos estiverem desligados.
+**Work**  Separate offer, acceptance and refusal, store the dialogue in the journal and allow withdrawal. Add fetch and help templates with preconditions, eligible locations, alternatives and waiting time. Use the game's records if the other features are off.
 
-**Aceite**  Gerar uma entrega com moradores parados e outra com passeios. Exigir presença no endereço atual do destinatário, persistir a aceitação, premiar uma vez e impedir repetição no mesmo dia. Sem candidato, explicar o motivo.
+**Acceptance**  Generate one delivery with stationary residents and another with strolls. Require presence at the recipient's current address, persist the acceptance, reward once and prevent repetition on the same day. With no candidate, explain the reason.
 
-**Depende de**  [L01](CATALOGO.md#l01)  
-**Libera diretamente**  [L12](CATALOGO.md#l12)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#L06) · [Índice](#area0)
+**Depends on**  [L01](CATALOGO.md#l01)  
+**Directly unblocks**  [L12](CATALOGO.md#l12)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#L06) · [Index](#area0)
 
 <a id="l07"></a>
-### L07 · Simular moradores fora da região visível
+### L07 · Simulate residents outside the visible region
 
-Opcional · P1 · Integrar · Porte G · mundos + IA
+Optional · P1 · Integrate · Size L · worlds + AI
 
-**Ponto de partida**  Advance salta períodos ociosos e avança trechos inteiros de rota até a próxima decisão. Um teste atravessa meia-noite, alarme e troca de turno. O resultado coincide com o avanço de segundo em segundo.  
+**Starting point**  Advance skips idle periods and advances whole route segments up to the next decision. A test crosses midnight, an alarm and a shift change. The result matches advancing second by second.  
 [`worlds/life/life.go`](../worlds/life/life.go)
 
-**Trabalho**  Integrar o registro ao carregamento real de terrenos e interiores. Medir o custo de procura de caminhos ao avançar dias e preservar as decisões nas transições de região.
+**Work**  Integrate the record with the actual loading of terrains and interiors. Measure the pathfinding cost when advancing days and preserve decisions across region transitions.
 
-**Aceite**  Viajar para longe, dormir e regressar. Comparar com execução contínua em passos curtos. Mesmos destinos, pedidos e prazos, sem duplicar moradores. Registrar custo para 100 e 1.000 pessoas.
+**Acceptance**  Travel far away, sleep and return. Compare with continuous execution in short steps. Same destinations, requests and deadlines, with no duplicated residents. Record the cost for 100 and 1,000 people.
 
-**Depende de**  [L01](CATALOGO.md#l01)  
-**Libera diretamente**  [L12](CATALOGO.md#l12)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#L07) · [Índice](#area0)
+**Depends on**  [L01](CATALOGO.md#l01)  
+**Directly unblocks**  [L12](CATALOGO.md#l12)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#L07) · [Index](#area0)
 
 <a id="l08"></a>
-### L08 · Manter no chão cada objeto largado
+### L08 · Keep every dropped object on the ground
 
-Opcional · P1 · Parcial · Porte G · gameplay + física
+Optional · P1 · Partial · Size L · gameplay + physics
 
-**Ponto de partida**  Pineford permite largar uma lanterna e um martelo. A queda usa uma trajetória vertical calculada até o solo. É possível salvar durante a queda e recuperar a mesma imagem. Não há empilhamento físico nem interior.  
+**Starting point**  Pineford allows a lantern and a hammer to be dropped. The fall uses a vertical trajectory computed down to the ground. It is possible to save during the fall and recover the same image. There is no physical stacking and no interior.  
 [`village/view.go`](../village/view.go)
 
-**Trabalho**  Ligar inventário real, lançamento e repouso físico. Registrar a pose final na região correta. Acrescentar espaços internos distintos, escala, modificadores e objetos em movimento ao salvar. Evitar IDs ligados ao tempo de vida de uma cena.
+**Work**  Connect the real inventory, throwing and physical rest. Record the final pose in the correct region. Add distinct interior spaces, scale, modifiers and objects in motion when saving. Avoid IDs tied to the lifetime of a scene.
 
-**Aceite**  Largar duas peças do mesmo tipo em superfícies diferentes. Sair, passar vários dias, reiniciar e comparar ID, estado e pose. Recolher uma deixa apenas a outra. Nenhum limite de tempo remove objetos do jogador.
+**Acceptance**  Drop two items of the same type on different surfaces. Leave, let several days pass, restart and compare ID, state and pose. Picking up one leaves only the other. No time limit removes the player's objects.
 
-**Depende de**  [L01](CATALOGO.md#l01)  
-**Libera diretamente**  [L09](CATALOGO.md#l09) · [L10](CATALOGO.md#l10)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#L08) · [Índice](#area0)
+**Depends on**  [L01](CATALOGO.md#l01)  
+**Directly unblocks**  [L09](CATALOGO.md#l09) · [L10](CATALOGO.md#l10)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#L08) · [Index](#area0)
 
 <a id="l09"></a>
-### L09 · Restaurar cada objeto uma vez ao voltar à região
+### L09 · Restore each object once when returning to the region
 
-Opcional · P1 · Integrar · Porte G · mundos + salvamento
+Optional · P1 · Integrate · Size L · worlds + saves
 
-**Ponto de partida**  O exemplo desenha apenas os objetos na vizinhança. TestRestart sai dessa região, retoma uma gravação em outro processo, volta e recolhe uma das duas ferramentas. Não há duplicação.  
+**Starting point**  The example draws only the objects in the vicinity. TestRestart leaves that region, resumes a save in another process, returns and picks up one of the two tools. There is no duplication.  
 [`village/game_test.go`](../village/game_test.go)
 
-**Trabalho**  Usar o ID persistente para criar ou atualizar uma única entidade. Guardar alterações em objetos vindos do cenário para que a geração original não os recoloque no chão. Reconciliar fronteiras, recarga e transferência para contêiner.
+**Work**  Use the persistent ID to create or update a single entity. Store changes to objects that came from the scenery so that the original generation does not put them back on the ground. Reconcile boundaries, reloading and transfer to a container.
 
-**Aceite**  Retirar um objeto original da mesa, largá-lo na região vizinha, cruzar dez vezes a fronteira e reabrir a campanha. Nunca reaparece na mesa. O item existe uma vez no destino ou no inventário.
+**Acceptance**  Take an original object from the table, drop it in the neighboring region, cross the boundary ten times and reopen the campaign. It never reappears on the table. The item exists once, at the destination or in the inventory.
 
-**Depende de**  [L08](CATALOGO.md#l08)  
-**Libera diretamente**  [L12](CATALOGO.md#l12)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#L09) · [Índice](#area0)
+**Depends on**  [L08](CATALOGO.md#l08)  
+**Directly unblocks**  [L12](CATALOGO.md#l12)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#L09) · [Index](#area0)
 
 <a id="l10"></a>
-### L10 · Definir quem pode pegar, guardar ou reivindicar objetos
+### L10 · Define who can pick up, store or claim objects
 
-Opcional · P2 · Proposta · Porte G · gameplay + IA
+Optional · P2 · Proposal · Size L · gameplay + AI
 
-**Ponto de partida**  A posse física é separada da propriedade. A biblioteca não escolhe permissões, punições nem a reação de terceiros.  
+**Starting point**  Physical possession is separate from ownership. The library does not choose permissions, punishments or the reaction of third parties.  
 [`worlds/life/items.go`](../worlds/life/items.go)
 
-**Trabalho**  Deixar o jogo autorizar ou proibir a coleta por terceiros. Excluir itens protegidos ou de missão da limpeza e da coleta automática. Separar objetos abandonados explicitamente de objetos deixados temporariamente.
+**Work**  Let the game authorize or forbid collection by third parties. Exclude protected or quest items from cleanup and automatic collection. Separate explicitly abandoned objects from objects left temporarily.
 
-**Aceite**  Sem autorização, um morador passa por uma ferramenta do jogador e ela permanece onde estava. Com autorização explícita, uma única pessoa recolhe a ferramenta. Reabrir mostra o portador e proprietário corretos.
+**Acceptance**  Without authorization, a resident walks past a player's tool and it stays where it was. With explicit authorization, a single person picks up the tool. Reopening shows the correct carrier and owner.
 
-**Depende de**  [L08](CATALOGO.md#l08)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#L10) · [Índice](#area0)
+**Depends on**  [L08](CATALOGO.md#l08)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#L10) · [Index](#area0)
 
 <a id="l11"></a>
-### L11 · Verificar o salvamento completo no jogo distribuído
+### L11 · Verify the complete save in the distributed game
 
-Opcional · P1 · Validar · Porte M · QA + SDK
+Optional · P1 · Validate · Size M · QA + SDK
 
-**Ponto de partida**  Pineford grava o estado do jogador, a posição dos personagens, o inventário, os pedidos e as recompensas em um arquivo temporário antes da troca. Os testes recusam arquivo truncado, outra semente ou opções incompatíveis.  
+**Starting point**  Pineford writes the player's state, character positions, the inventory, requests and rewards to a temporary file before the swap. The tests reject a truncated file, a different seed or incompatible options.  
 [`village/save.go`](../village/save.go)
 
-**Trabalho**  Gravar a seção opcional junto com a partida numa única operação recuperável. Incluir relógio, pedidos, inventário e entidades. Simular escrita interrompida e troca da semente. Não alterar a última cópia válida.
+**Work**  Write the optional section together with the game in a single recoverable operation. Include the clock, requests, inventory and entities. Simulate an interrupted write and a seed change. Do not alter the last valid copy.
 
-**Aceite**  Encerrar o programa e abrir em outro processo. Comparar posição, IDs, pedidos e objetos. Uma falha de leitura deixa a partida corrente intacta. Verificar também uma campanha com apenas objetos ativados.
+**Acceptance**  Close the program and open it in another process. Compare position, IDs, requests and objects. A read failure leaves the current game intact. Also verify a campaign with only objects enabled.
 
-**Depende de**  [L01](CATALOGO.md#l01)  
-**Libera diretamente**  [L12](CATALOGO.md#l12)  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#L11) · [Índice](#area0)
+**Depends on**  [L01](CATALOGO.md#l01)  
+**Directly unblocks**  [L12](CATALOGO.md#l12)  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#L11) · [Index](#area0)
 
 <a id="l12"></a>
-### L12 · Provar uma viagem completa com eventos e objetos
+### L12 · Prove a complete journey with events and objects
 
-Opcional · P1 · Validar · Porte M · QA + gameplay
+Optional · P1 · Validate · Size M · QA + gameplay
 
-**Ponto de partida**  Um teste em dois processos já combina alarme, espera, saída da região, entrega e coleta. O exemplo iniciou em Xvfb e o teste de imagem com Vulkan por software confirmou igualdade de pixels ao restaurar o jogo. Falta validar em hardware físico e em uma partida com áudio.  
+**Starting point**  A two-process test already combines an alarm, waiting, leaving the region, delivery and collection. The example started in Xvfb, and the image test with software Vulkan confirmed pixel equality when restoring the game. Validation on physical hardware and in a game session with audio is still missing.  
 [`village/game_test.go`](../village/game_test.go)
 
-**Trabalho**  Em uma vila original, acompanhar uma entrega, provocar um alarme, largar duas ferramentas e atravessar uma fronteira. Salvar, fechar, reabrir e procurar o destinatário no novo local. Repetir com cada opção desligada separadamente.
+**Work**  In an original village, follow a delivery, trigger an alarm, drop two tools and cross a boundary. Save, close, reopen and look for the recipient at the new location. Repeat with each option turned off separately.
 
-**Aceite**  Concluir a entrega uma vez e verificar os dois objetos. Recolher um, voltar depois de nova viagem e encontrar só o outro. Desligar qualquer recurso preserva os comportamentos contratados pelos recursos restantes.
+**Acceptance**  Complete the delivery once and verify both objects. Pick up one, return after another journey and find only the other. Turning off any feature preserves the behaviors contracted by the remaining features.
 
-**Depende de**  [L02](CATALOGO.md#l02) · [L03](CATALOGO.md#l03) · [L04](CATALOGO.md#l04) · [L06](CATALOGO.md#l06) · [L07](CATALOGO.md#l07) · [L09](CATALOGO.md#l09) · [L11](CATALOGO.md#l11)  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#L12) · [Índice](#area0)
+**Depends on**  [L02](CATALOGO.md#l02) · [L03](CATALOGO.md#l03) · [L04](CATALOGO.md#l04) · [L06](CATALOGO.md#l06) · [L07](CATALOGO.md#l07) · [L09](CATALOGO.md#l09) · [L11](CATALOGO.md#l11)  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#L12) · [Index](#area0)
 
 
 <a id="area29"></a>
-## Áudio
+## Audio
 
 <a id="w35"></a>
-### W35 · Medir continuidade espacial de fontes em movimento
+### W35 · Measure spatial continuity of moving sources
 
-P1 · Validar · Porte M · audio3d
+P1 · Validate · Size M · audio3d
 
-**Ponto de partida**  O módulo já testa passagens de fontes e efeito Doppler. A escuta contínua depende também da movimentação do ouvinte e dos limites entre blocos.  
+**Starting point**  The module already tests source passes and the Doppler effect. Continuous listening also depends on listener movement and on the boundaries between blocks.  
 [`audio3d/flyby_test.go`](../audio3d/flyby_test.go)
 
-**Trabalho**  Simular na CPU aproximação, repouso, afastamento, passagem lateral, rotação do ouvinte e teleporte marcado como descontinuidade. Variar o tamanho do bloco e comparar ganho, frequência e posição percebida.
+**Work**  On the CPU, simulate approach, rest, departure, lateral pass, listener rotation and a teleport marked as a discontinuity. Vary the block size and compare gain, frequency and perceived position.
 
-**Aceite**  A frequência segue o sentido previsto antes e depois da passagem. Publicar o maior salto entre blocos, verificar ausência de valores inválidos e confirmar por escuta a direção do movimento.
+**Acceptance**  The frequency follows the predicted direction before and after the pass. Publish the largest jump between blocks, verify the absence of invalid values and confirm the direction of movement by listening.
 
-**Depende de**  [W34](CATALOGO.md#w34)  
-**Libera diretamente**  —  
-**Referências na matriz**  NEXT-01  
-[Abrir no painel](index.html#W35) · [Índice](#area0)
+**Depends on**  [W34](CATALOGO.md#w34)  
+**Directly unblocks**  —  
+**Matrix references**  NEXT-01  
+[Open in the dashboard](index.html#W35) · [Index](#area0)
 
 <a id="w36"></a>
-### W36 · Combinar salas, obstrução e reverberação nas passagens
+### W36 · Combine rooms, obstruction and reverb in passages
 
-P2 · Integrar · Porte G · audio3d
+P2 · Integrate · Size L · audio3d
 
-**Ponto de partida**  Waterworks organiza as fontes do ambiente e a pilha de áudio possui geometria, salas e efeitos. A transição entre recintos reúne esses mecanismos.  
+**Starting point**  Waterworks organises the ambient sources, and the audio stack has geometry, rooms and effects. The transition between enclosed spaces brings these mechanisms together.  
 [`waterworks/game/sound/scene.go`](../waterworks/game/sound/scene.go)
 
-**Trabalho**  Vincular aberturas ao estado das portas, suavizar ganho direto e envio à reverberação e invalidar os trajetos ao descarregar uma sala. Manter o cálculo de geometria fora da rotina de saída de áudio.
+**Work**  Link openings to door state, smooth the direct gain and the reverb send, and invalidate paths when a room is unloaded. Keep the geometry calculation outside the audio output routine.
 
-**Aceite**  Gravar a mesma bomba com porta aberta, fechada e durante a travessia. Verificar a ordem esperada dos ganhos, ausência de vozes órfãs e nenhuma alocação na mistura após aquecimento.
+**Acceptance**  Record the same pump with the door open, closed and during the crossing. Verify the expected order of the gains, the absence of orphaned voices and no allocation in the mix after warm-up.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  M3.8  
-[Abrir no painel](index.html#W36) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  M3.8  
+[Open in the dashboard](index.html#W36) · [Index](#area0)
 
 <a id="w37"></a>
-### W37 · Criar música adaptativa e eventos de som por dados
+### W37 · Create adaptive music and data-driven sound events
 
-P2 · Proposta · Porte G · mixer
+P2 · Proposal · Size L · mixer
 
-**Ponto de partida**  O jogo já define eventos sonoros e o Mixer oferece barramentos e efeitos. Uma partitura interativa precisa agendar mudanças no tempo musical.  
+**Starting point**  The game already defines sound events and the Mixer offers buses and effects. An interactive score needs to schedule changes in musical time.  
 [`waterworks/game/sound/cues.go`](../waterworks/game/sound/cues.go)
 
-**Trabalho**  Definir camadas, andamento, compassos, transições e limites de vozes em um recurso validado. Compilar as mudanças antes da mistura e permitir que o estado das bombas controle a intensidade.
+**Work**  Define layers, tempo, bars, transitions and voice limits in a validated resource. Compile the changes before mixing and allow the state of the pumps to control the intensity.
 
-**Aceite**  Disparar o mesmo evento em três pontos de um compasso. A camada entra no limite configurado com o mesmo índice de amostra para tamanhos de bloco diferentes e respeita o limite de vozes.
+**Acceptance**  Trigger the same event at three points in a bar. The layer enters at the configured boundary with the same sample index for different block sizes and respects the voice limit.
 
-**Depende de**  —  
-**Libera diretamente**  —  
-**Referências na matriz**  Extensão do plano  
-[Abrir no painel](index.html#W37) · [Índice](#area0)
+**Depends on**  —  
+**Directly unblocks**  —  
+**Matrix references**  Plan extension  
+[Open in the dashboard](index.html#W37) · [Index](#area0)

@@ -61,6 +61,13 @@ type Config struct {
 	// HistoryTicks, snapshots and OnHash. The session, endpoint, keys and
 	// local player are set.
 	Online func(*online.Config)
+	// SaveFile enables automatic restarts from confirmed snapshots. Set
+	// SaveSnapshot and LoadSnapshot in Online. A missing file starts a new
+	// match. An incompatible or unreadable file stops startup before Ready.
+	SaveFile string
+	// Listing optionally advertises this game in a shared directory. Run
+	// registers before Ready and withdraws the entry when it returns.
+	Listing *Listing
 	// Transport, if not nil, wraps the socket, for instance to share it with
 	// an introducer.
 	Transport func(netcode.Transport) (netcode.Transport, error)
@@ -126,10 +133,31 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
+	var saved uint64
+	if cfg.SaveFile != "" {
+		if game.SaveSnapshot == nil || game.LoadSnapshot == nil {
+			return errors.New("server: SaveFile requires SaveSnapshot and LoadSnapshot")
+		}
+		saved, err = resume(cfg.SaveFile, cfg.Protocol, rate, game, g)
+		if err != nil {
+			return fmt.Errorf("server: resume match: %w", err)
+		}
+		if saved != 0 {
+			logf("server: resumed match at tick %d", saved)
+		}
+	}
 	start := time.Now()
 	now := func() time.Duration { return time.Since(start) }
 	if err := app.SetTickDriver(g.Driver(now, func() []byte { return nil })); err != nil {
 		return err
+	}
+	var advert *advertisement
+	if cfg.Listing != nil {
+		advert, err = cfg.Listing.register(udp.Addr(), keys[0], game.Match, cmp.Or(cfg.MaxPlayers, len(cfg.Players)))
+		if err != nil {
+			return fmt.Errorf("server: list game: %w", err)
+		}
+		defer advert.close()
 	}
 	if cfg.Ready != nil {
 		cfg.Ready(udp.Addr())
@@ -141,6 +169,7 @@ func Run(ctx context.Context, cfg Config) error {
 	defer timer.Stop()
 	done := 0
 	connected := make([]bool, len(keys))
+	players := 0
 	for {
 		select {
 		case <-ctx.Done():
@@ -163,10 +192,30 @@ func Run(ctx context.Context, cfg Config) error {
 		if err != nil {
 			return err
 		}
+		if cfg.SaveFile != "" {
+			if snapshot, ok := g.HostSnapshotAfter(saved); ok {
+				if err := saveMatch(cfg.SaveFile, cfg.Protocol, rate, game, snapshot); err != nil {
+					return fmt.Errorf("server: save match at tick %d: %w", snapshot.Boundary.Tick, err)
+				}
+				saved = snapshot.Boundary.Tick
+				logf("server: saved match at tick %d", saved)
+			}
+		}
 		for p := 1; p < len(keys); p++ {
 			if c := g.Connected(p); c != connected[p] {
 				connected[p] = c
+				if c {
+					players++
+				} else {
+					players--
+				}
 				logf("server: player %d connected: %v", p, c)
+			}
+		}
+		if advert != nil {
+			if err := advert.refresh(now(), players); err != nil {
+				// A directory outage must not disconnect active players.
+				logf("server: refresh listing: %v", err)
 			}
 		}
 	}

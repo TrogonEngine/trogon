@@ -6,23 +6,23 @@ toolchain go1.27.1
 
 require (
 	github.com/go-gl/mathgl v1.2.0
-	github.com/trogonengine/agents v0.1.0
-	github.com/trogonengine/animation v0.1.0
-	github.com/trogonengine/assets v0.1.1-0.20261223095948-b3e1d11d50e7
-	github.com/trogonengine/characters v0.1.0
-	github.com/trogonengine/core v0.1.1-0.20261223095440-a16379ddc4f1
+	github.com/trogonengine/agents v0.1.2-0.20261223202938-49b511b4e852
+	github.com/trogonengine/animation v0.1.2-0.20261223184115-c80ddbf21acf
+	github.com/trogonengine/assets v0.2.1-0.20261223202641-61582e0170a2
+	github.com/trogonengine/characters v0.1.2-0.20261223184116-1bb1c731f8f1
+	github.com/trogonengine/core v0.2.2-0.20261223202418-4eff05723e50
 	github.com/trogonengine/diagnostics v0.1.0
-	github.com/trogonengine/editor v0.1.0
-	github.com/trogonengine/effects v0.1.0
+	github.com/trogonengine/editor v0.1.2-0.20261223220517-d97db662dd98
+	github.com/trogonengine/effects v0.1.1
 	github.com/trogonengine/mixer v0.1.0
 	github.com/trogonengine/mods v0.1.0
 	github.com/trogonengine/navigation v0.1.0
-	github.com/trogonengine/physics v0.1.0
+	github.com/trogonengine/physics v0.1.2-0.20261223211435-a459f16d464c
 	github.com/trogonengine/playtest v0.1.0
 	github.com/trogonengine/procedural v0.1.0
-	github.com/trogonengine/render v0.1.1-0.20261223100228-e72a9723e5d7
+	github.com/trogonengine/render v0.1.2-0.20261223211135-4c053dc0c07a
 	github.com/trogonengine/text v0.1.1
-	github.com/trogonengine/worlds v0.1.0
+	github.com/trogonengine/worlds v0.1.2-0.20261223211445-5d0d84a1d4a1
 	golang.org/x/image v0.45.0
 	golang.org/x/mod v0.38.0
 	golang.org/x/sys v0.47.0
@@ -43,8 +43,8 @@ require (
 	github.com/trogonengine/audio3d v0.1.0 // indirect
 	github.com/trogonengine/canvas v0.1.1 // indirect
 	github.com/trogonengine/goffi v0.6.9-0.20261221175308-7685795abdbd // indirect
-	github.com/trogonengine/gpu v0.1.1-0.20261223095712-ebc6c55357b7 // indirect
-	github.com/trogonengine/platform v0.56.1-0.20261223095440-53e38b30383c // indirect
+	github.com/trogonengine/gpu v0.1.1-0.20261223184117-47b38ca6b6dd // indirect
+	github.com/trogonengine/platform v0.56.1-0.20261223210712-bee069182afb // indirect
 	github.com/trogonengine/shader v0.22.9-0.20261221153513-71211c0b575c // indirect
 	github.com/trogonengine/ui v0.0.0-20261221184452-d39a9c2061fd // indirect
 	github.com/trogonengine/ui/style v0.0.0-20261221184452-d39a9c2061fd // indirect
