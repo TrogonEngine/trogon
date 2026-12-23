@@ -208,6 +208,7 @@ func sceneTypes() (*cw.Types, error) {
 		cw.Define(gfx.DefaultCamera()), cw.Define(gfx.DefaultSun()),
 		cw.Define(gfx.DefaultSceneFog()), cw.Define(gfx.DefaultSceneDecal()),
 		cw.Define(gfx.DefaultSceneLens()), cw.Define(gfx.DefaultMorphWeights()),
+		cw.Define(gfx.DefaultSceneImpostor()),
 		cw.Define(physics.DefaultCollider()), cw.Define(physics.DefaultCharacterBody()),
 		cw.Define(physics.DefaultRigidBody()), cw.Define(physics.DefaultJoint()),
 	) {
