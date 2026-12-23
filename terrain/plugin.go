@@ -76,6 +76,7 @@ type Prop struct {
 
 // Config is what the terrains of an App share. Start from [DefaultConfig].
 type Config struct {
+	Ground Ground // optional layered PBR terrain
 	// World names the world to draw, as scenerender's Config.World. Empty
 	// draws the first live world.
 	World string
@@ -151,7 +152,7 @@ func (c *Config) check() error {
 		}
 		return nil
 	}
-	errs := []error{share("variation", c.Variation), share("roughness", c.Roughness), share("water roughness", c.WaterRoughness)}
+	errs := []error{c.Ground.check(), share("variation", c.Variation), share("roughness", c.Roughness), share("water roughness", c.WaterRoughness)}
 	for i, v := range append(slices.Clone(c.Colors[:]), c.WaterColor) {
 		name := "water surface"
 		if i < len(c.Colors) {
@@ -207,6 +208,8 @@ func New(cfg Config) *Plugin {
 	if cfg.Log == nil {
 		cfg.Log = slog.Default()
 	}
+	cfg.Ground.Layers = slices.Clone(cfg.Ground.Layers)
+	cfg.Ground.Strokes = slices.Clone(cfg.Ground.Strokes)
 	cfg.Edits = slices.Clone(cfg.Edits)
 	cfg.Landscape = slices.Clone(cfg.Landscape)
 	for i := range cfg.Landscape {

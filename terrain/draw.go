@@ -36,10 +36,13 @@ import (
 // goroutines, and a later frame uploads what it made, if the patches still
 // want it. A frame never waits for a job.
 type drawer struct {
-	cfg   *Config
-	app   *core.App
-	pool  *core.Pool
-	tasks *core.TaskGroup // runs the jobs; nil runs them in the frame
+	paintMu sync.Mutex
+	tracks  []Paint
+	applied int
+	cfg     *Config
+	app     *core.App
+	pool    *core.Pool
+	tasks   *core.TaskGroup // runs the jobs; nil runs them in the frame
 
 	r       gfx.Renderer // what the uploads are on
 	w       *core.World  // the world drawn in the last frame extracted
@@ -85,6 +88,7 @@ type surface struct {
 }
 
 type tile struct {
+	detail   [2]gfx.TextureID
 	cell     procedural.Cell
 	wanted   bool  // in aim
 	want     shape // when wanted
@@ -97,15 +101,16 @@ type tile struct {
 
 // ready reports whether the mesh t should have is uploaded.
 func (t *tile) ready() bool {
-	return t.new.mesh != 0 || t.now.mesh != 0 && t.now.shape == t.want
+	return (t.painted || t.mat == 0) && (t.new.mesh != 0 || t.now.mesh != 0 && t.now.shape == t.want)
 }
 
 // upload is what the workers make of a patch.
 type upload struct {
-	mesh  gfx.MeshData
-	tex   *gfx.TextureData // nil if the tile is painted
-	water bool
-	err   error
+	detail [2]*gfx.TextureData
+	mesh   gfx.MeshData
+	tex    *gfx.TextureData // nil if the tile is painted
+	water  bool
+	err    error
 
 	// Buffers kept from job to job. The renderer copies the mesh.
 	verts []worlds.Vertex
@@ -118,6 +123,7 @@ type upload struct {
 // window, and builds their meshes and textures. Until done is closed only
 // the job uses it, then only the drawer.
 type job struct {
+	tracks []Paint
 	done   chan struct{}
 	cancel context.CancelFunc
 	land   *land.Land
@@ -197,6 +203,7 @@ func (d *drawer) run(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	if err != nil {
 		d.stuck = true
 	}
+	d.paintTiles()
 	d.follow(eye, m.from.ViewDistance)
 	if err == nil {
 		if err = d.upload(m.stream.window); err != nil {
@@ -214,7 +221,7 @@ func (d *drawer) run(ctx *core.SystemCtx, w *core.World, s world.Store) {
 
 // changed is the change source (see gfx.Packets.Extract).
 func (d *drawer) changed(core.FrameTime) bool {
-	if d.w == nil || !d.w.Alive() || d.w.Epoch() != d.epoch || d.busy() {
+	if d.pendingPaint() || d.w == nil || !d.w.Alive() || d.w.Epoch() != d.epoch || d.busy() {
 		return true
 	}
 	if s, ok := world.StoreOf(d.w); !ok || s.Changes() != d.changes {
@@ -427,6 +434,9 @@ func (d *drawer) start(shared *worlds.Window) error {
 		}
 	}
 	d.spare = nil
+	d.paintMu.Lock()
+	j.tracks = d.tracks[:d.applied:d.applied]
+	d.paintMu.Unlock()
 	j.land, j.ix, j.err = d.land, d.ix, nil
 	j.tiles, j.cells, j.want, j.paint = j.tiles[:0], j.cells[:0], j.want[:0], j.paint[:0]
 	for i := d.next; i < len(d.aim) && len(j.tiles) < d.cfg.Uploads; i++ {
@@ -503,6 +513,7 @@ func (d *drawer) recycle(j *job) {
 	for i := range j.made {
 		u := &j.made[i]
 		u.mesh, u.tex, u.err = gfx.MeshData{}, nil, nil
+		u.detail = [2]*gfx.TextureData{}
 	}
 	j.window, j.land, j.ix, j.cancel = nil, nil, nil, nil
 	d.spare = j
@@ -574,7 +585,21 @@ func (d *drawer) make(j *job, i int) {
 		return
 	}
 	p, _ := j.window.Patch(c)
-	u.tex = d.cfg.groundTexture(p, c, size, j.land.Spec.Seed)
+	if len(d.cfg.Ground.Layers) > 0 {
+		g := d.cfg.Ground
+		g.Strokes = nil
+		for _, strokes := range [][]Paint{d.cfg.Ground.Strokes, j.tracks} {
+			for _, s := range strokes {
+				if s.touches(c, size) {
+					g.Strokes = append(g.Strokes, s)
+				}
+			}
+		}
+		maps := g.maps(p, c, size, j.land.Spec.Seed)
+		u.tex, u.detail[0], u.detail[1] = maps[0], maps[1], maps[2]
+	} else {
+		u.tex = d.cfg.groundTexture(p, c, size, j.land.Spec.Seed)
+	}
 	for z := range size + 1 {
 		for x := range size + 1 {
 			_, b := p.At(c.X*size+x, c.Z*size+z)
@@ -585,6 +610,17 @@ func (d *drawer) make(j *job, i int) {
 
 // send uploads what make made.
 func (d *drawer) send(t *tile, u *upload) (err error) {
+	if !t.painted && t.mat != 0 {
+		fresh := tile{want: t.want}
+		if err = d.send(&fresh, u); err != nil {
+			d.free(&fresh)
+			return err
+		}
+		old := tile{new: t.new, tex: t.tex, detail: t.detail, mat: t.mat}
+		t.mat, t.tex, t.detail, t.new, t.painted = fresh.mat, fresh.tex, fresh.detail, fresh.new, true
+		d.free(&old)
+		return nil
+	}
 	if u.err != nil {
 		return u.err
 	}
@@ -599,9 +635,21 @@ func (d *drawer) send(t *tile, u *upload) (err error) {
 				return err
 			}
 		}
+		rough := d.cfg.Roughness
+		for i, data := range u.detail {
+			if data == nil {
+				continue
+			}
+			rough = 1
+			if t.detail[i] == 0 {
+				if t.detail[i], err = d.r.UploadTexture(data); err != nil {
+					return err
+				}
+			}
+		}
 		if t.mat, err = d.r.CreateMaterial(&gfx.MaterialDesc{Label: "terrain",
-			Params:   gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: d.cfg.Roughness},
-			Textures: gfx.MaterialTextures{BaseColor: t.tex}}); err != nil {
+			Params:   gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: rough},
+			Textures: gfx.MaterialTextures{BaseColor: t.tex, MetallicRoughness: t.detail[0], Normal: t.detail[1]}}); err != nil {
 			return err
 		}
 		t.painted, t.water = true, u.water
@@ -657,6 +705,12 @@ func (d *drawer) free(t *tile) {
 	}
 	if t.mat != 0 {
 		_ = d.r.DestroyMaterial(t.mat)
+	}
+	for i, id := range t.detail {
+		if id != 0 {
+			_ = d.r.DestroyTexture(id)
+			t.detail[i] = 0
+		}
 	}
 	if t.tex != 0 {
 		_ = d.r.DestroyTexture(t.tex)
