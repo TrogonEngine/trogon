@@ -228,6 +228,42 @@ func TestPunch(t *testing.T) {
 	}
 }
 
+// Relayed game traffic, at the rate a session sends, is held to the relay's
+// byte budget only. It leaves the control budget for the registrations and
+// introductions the member still has to send: here A introduces itself to a
+// newcomer while it relays to B.
+func TestRelaySparesControl(t *testing.T) {
+	l := newLab(t, true)
+	a, b := l.client(l.nat(true).Host(), l.token(roomA)), l.client(l.nat(true).Host(), l.token(roomA))
+	l.run(time.Second, a, b)
+	if !l.send(a, b, 5*time.Second) {
+		t.Fatal("no relay")
+	}
+	pa, _ := b.c.Peer(a.key)
+	pb, _ := a.c.Peer(b.key)
+	before := l.server.Stats()
+	var c *peer
+	for i := range 600 { // 6 s at 100 datagrams a second each way
+		if i == 300 {
+			c = l.client(l.nat(false).Host(), l.token(roomA))
+		}
+		_ = a.c.Send(l.now, pb, make([]byte, 100))
+		_ = b.c.Send(l.now, pa, make([]byte, 100))
+		if c == nil {
+			l.run(10*time.Millisecond, a, b)
+			continue
+		}
+		if pc, ok := a.c.Peer(c.key); i >= 400 && ok {
+			_ = a.c.Send(l.now, pc, []byte{7}) // the first introduces the newcomer
+		}
+		l.run(10*time.Millisecond, a, b, c)
+	}
+	after := l.server.Stats()
+	if after.Throttled != before.Throttled || after.Relayed-before.Relayed < 1000 || after.Registered != before.Registered+1 {
+		t.Errorf("before %+v, after %+v", before, after)
+	}
+}
+
 func TestRelayLimits(t *testing.T) {
 	l := newLab(t, true)
 	a, b := l.client(l.nat(true).Host(), l.token(roomA)), l.client(l.nat(true).Host(), l.token(roomA))
