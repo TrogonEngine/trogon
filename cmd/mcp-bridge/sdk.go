@@ -1,0 +1,75 @@
+package main
+
+import "strings"
+
+// These are source entry points, never operations granted by the host.
+// Keep the package and symbol separate so clients can look up the exact
+// signature from the checkout with go doc.
+type recipe struct {
+	Feature string `json:"feature"`
+	Package string `json:"package"`
+	Symbol  string `json:"symbol"`
+	Build   string `json:"build"`
+}
+
+// Clients may see only initialize until they decide whether to use a
+// server. Generate the menu from the same entries returned by search.
+func sdkMenu() string {
+	titles := make([]string, len(sdk))
+	for i, r := range sdk {
+		titles[i] = r.Feature
+	}
+	return "\nGo SDK topics (source changes)\n" + strings.Join(titles, " · ")
+}
+
+func (r recipe) lookup() string {
+	path := "github.com/trogonengine/" + r.Package
+	if r.Symbol != "" {
+		path += "." + r.Symbol
+	}
+	return "go doc " + path
+}
+
+var sdk = []recipe{
+	{"New game starter project and playable prototype", "core", "App", "From the SDK checkout run go run ./cmd/newgame -module example.com/mygame ../mygame inside trogon. It generates a level, game rules, a window and a play test."},
+	{"Desktop release, package and export", "trogon/cmd/window", "", "For playable games run python3 packaging/desktop.py build cmd/window demo.zip --name demo --target linux-amd64 --profile release inside trogon. See trogon/packaging/README.md for Windows and macOS."},
+	{"God rays, sun shafts and volumetric fog", "core/contracts/gfx", "VolumetricFog", "Set Environment.Fog.Density above zero, enable Sun.Shadows and set Fog.SunShafts to linear RGB. SunShaftDistance controls reach. See harbor/game/daylight.go."},
+	{"Sun, weather and day night timelapse", "render/environment", "Illuminate", "Pass a frame packet, local hour and clearing fraction. Weather.Apply also sets cloud cover, mist and exposure for a preset."},
+	{"Ocean, water reflections and waves", "render", "Ocean", "Create once with Renderer.NewOcean. Append an OceanFrame with Seconds, Bed, Waterline and Wakes. Sample HeightAt after Append. Close on teardown."},
+	{"Boats, floating bodies and buoyancy", "physics/marine", "Waterplane", "Use Pose with Ocean.HeightAt for pitch and roll. Catenary samples hanging ropes by arc length. See harbor/game/skiff.go."},
+	{"Cloth, sails and wind", "physics/cloth", "Solver", "Pin sail edges and advance the constrained mesh on fixed ticks. Bind the solved points to skinning joints. See harbor/game/cloth.go."},
+	{"Trees, foliage and wind animation", "core/contracts/gfx", "WindBend", "Set MaterialDesc.Wind, animate Environment.Wind.Seconds and supply wind velocity. Keep trunk roots fixed. See harbor/game/wind.go."},
+	{"Lights, shadows and lamps", "core/contracts/gfx", "Light", "Append point, spot or rectangular lights to FramePacket.Lights. Pair a fixture with an emissive surface. Set Shadows on the lights that need occlusion."},
+	{"Dynamic GI and indirect lighting", "render", "GIConfig", "Enable Config.DynamicGI and budget probe updates. Supply simplified FramePacket.GIProxies or enable AutoProxies."},
+	{"Physically based materials and textures", "core/contracts/gfx", "MaterialDesc", "Set Params, Textures and an optional Surface graph. Use Renderer.CreateMaterial and assign the returned ID to instances."},
+	{"Post processing, bloom and color grading", "render", "PostProcess", "Call Renderer.SetPostProcess to tune contrast, saturation and sharpening. FramePacket.Environment controls bloom and exposure."},
+	{"Rain, wet streets and puddles", "render", "RainField", "Set Environment.Climate and append seeded drops with a surface height callback. See harbor/game/scene.go."},
+	{"Procedural mesh, pipes and ropes", "render/surfaces", "Tube", "Build a path in metres, set Radius and Sides and call AppendTo with mesh data before upload."},
+	{"2D sprites and lighting", "render/scene2d", "Scene", "Prepare a camera and sprite list for the 2D pass. See render/scene2d for lighting and grading options."},
+	{"Particles, smoke and VFX", "effects", "System", "Drive emitters from the simulation clock. Use a seeded effect for deterministic replay."},
+	{"2D and 3D physics and collisions", "physics", "Plugin", "Register physics with the app. Use physics/flat for 2D and physics/rigid for 3D bodies."},
+	{"Terrain, roads and procedural worlds", "worlds", "Terrain", "Start from a seeded Config. Use worlds/terrain for streaming and painting ground around a moving focus."},
+	{"Procedural placement and scatter", "procedural", "Graph", "Build a seeded field graph. Evaluate placements by cell and rebuild regions affected by edits."},
+	{"Navigation, pathfinding and crowds", "navigation", "Mesh", "Use MeshQuery for navigation mesh paths or Grid for cells. Add links for doors and disconnected rooms."},
+	{"Skeletal animation, motion blending and IK", "animation", "Rig", "Bind tracks to a rig. Use layers for blending and foot placement for grounding. See animation/retarget for transferring motion."},
+	{"Characters, face and dialogue", "characters", "Performance", "Combine speech, blinks and gaze with the character rig. See characters/presence for runtime behaviour."},
+	{"Input, game loop and plugins", "core", "App", "Register plugins with core.NewApp, bind input and run simulation on fixed ticks. See harbor/game/run.go."},
+	{"Gameplay graphs and triggers", "core/gameplay", "Graph", "Define nodes and channels and step the graph with simulation ticks. See harbor/game/groups.go."},
+	{"Game UI, HUD and menus", "gameui", "Screen", "Lay out widgets in a viewport. Use the same layout for rendering and routing pointer or keyboard events."},
+	{"Spatial audio, sound and music", "audio3d", "Renderer", "Position voices relative to the listener. Use audio3d/binaural for headphones and mixer for output."},
+	{"Assets, loading and hot reload", "assets", "Registry", "Resolve stable asset IDs from a source. Use a Watcher during development and PakSource for packaged assets."},
+	{"Testing, replay and regression", "playtest", "Bundle", "Record inputs and a reproducible scenario. Run it headless and compare the first divergent tick."},
+	{"Camera tracks and cinematic sequences", "trogon/film", "Sequence", "Use tracks and time keys to prepare a shot. See render/environment for interpolating camera positions and rotations."},
+	{"Project decals, dirt and surface wear", "core/contracts/gfx", "Decal", "Place a decal volume over receiving geometry. Use SceneDecal for the authored scene component."},
+	{"Texture streaming and residency", "render/virtualtexture", "Cache", "Configure the virtual texture cache, budget resident pages and inspect cache statistics."},
+	{"Geometry streaming and LOD", "render/geometrypages", "Stream", "Build an archive of geometry pages and stream the hierarchy within a memory budget."},
+	{"2D physics, platformers and triggers", "physics/flat", "Space", "Create a flat space for colliders, characters and joints. Process contact events on the simulation tick."},
+	{"Vehicles, cars and suspension", "physics/rigid", "Vehicle", "Combine a chassis body with wheels, controls and wheel contacts. See physics/rigid for anti-roll support."},
+	{"Multiplayer lobby, matchmaking and game discovery", "trogon/netcode/lobby", "Queue", "Group players and assemble a roster. Use trogon/netcode/directory for server listings. See trogon/docs/multiplayer.md."},
+	{"Networking, dedicated servers and saves", "trogon/netcode/server", "Config", "Use the dedicated server configuration for a hosted match. See trogon/netcode/server/README.md for persistence."},
+	{"Scripts, scheduling and gameplay logic", "core/script", "Scheduler", "Use a scheduler with a script driver to run gameplay logic in a fixed simulation step."},
+	{"Diagnostics, frame times and performance", "diagnostics", "Plugin", "Register diagnostics with the app and use HitchReport to investigate long frames."},
+	{"Localization and translated strings", "text", "Catalog", "Use the text catalog for localized messages. See text/README.md for language selection."},
+	{"Music mixing and sound output", "mixer", "Mixer", "Mix audio streams and route them to an output. Inspect OutputStats for device feedback."},
+	{"Live plugins and reload", "trogon/plugin", "Live", "Manage plugin processes through a live instance. See trogon/plugin for its configuration and status."},
+}

@@ -64,20 +64,27 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	agentID := fs.String("agent", os.Getenv("GOD3_AGENT_ID"), "agent ID")
 	tokenFile := fs.String("token-file", os.Getenv("GOD3_AGENT_TOKEN_FILE"), "file holding the agent's token (0600)")
 	timeout := fs.Duration("timeout", 2*time.Minute, "longest wait for one engine call")
+	sdkOnly := fs.Bool("sdk-only", false, "serve the Go feature catalog without loading credentials or connecting to an engine")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if *socket == "" || *agentID == "" || *tokenFile == "" {
-		return errors.New("-socket, -agent and -token-file are required")
-	}
-	token, err := readToken(*tokenFile, *agentID)
-	if err != nil {
-		return err
+	e := &engine{sdkOnly: *sdkOnly}
+	if *sdkOnly {
+		e.methods = []agent.MethodInfo{{Name: agent.MethodHelpGuide, Doc: "How to use the offline Go SDK feature catalog."}}
+	} else {
+		if *socket == "" || *agentID == "" || *tokenFile == "" {
+			return errors.New("-socket, -agent and -token-file are required")
+		}
+		token, err := readToken(*tokenFile, *agentID)
+		if err != nil {
+			return err
+		}
+		e.socket, e.agentID, e.token, e.timeout = *socket, *agentID, token, *timeout
 	}
 	b := &bridge{
-		eng: &engine{socket: *socket, agentID: *agentID, token: token, timeout: *timeout},
+		eng: e,
 		out: bufio.NewWriter(stdout),
-		log: newLogger(stderr, token),
+		log: newLogger(stderr, e.token),
 	}
 	defer b.eng.shutdown()
 	sc := bufio.NewScanner(stdin)
@@ -185,7 +192,9 @@ func (b *bridge) handle(line []byte) error {
 		return b.reply(rpcResponse{ID: m.ID, Result: struct{}{}})
 	case "tools/list":
 		b.listed = b.eng.refreshCatalog()
-		return b.reply(rpcResponse{ID: m.ID, Result: map[string]any{"tools": tools(b.listed)}})
+		list := tools(b.listed)
+		addPreview(list, b.liveRecipes(b.listed))
+		return b.reply(rpcResponse{ID: m.ID, Result: map[string]any{"tools": list}})
 	case "tools/call":
 		res, rerr := b.callTool(m.Params)
 		reply := rpcResponse{ID: m.ID, Error: rerr}
@@ -236,11 +245,15 @@ func (b *bridge) initialize(params json.RawMessage) any {
 	if slices.Contains(protocolVersions(), p.ProtocolVersion) {
 		version = p.ProtocolVersion
 	}
+	intro := discoveryIntro + " Use help op guide for session scopes and limits. Use world op list when available. Supply world only for world-specific operations. A ? marks optional arguments."
+	if b.eng != nil && b.eng.sdkOnly {
+		intro = sdkIntro
+	}
 	return map[string]any{
 		"protocolVersion": version,
 		"capabilities":    map[string]any{"tools": map[string]any{"listChanged": true}},
 		"serverInfo":      map[string]any{"name": "trogon-mcp-bridge", "version": agent.APIVersion},
-		"instructions":    "Trogon engine. Start with help op guide for session scopes and limits. Use world op list to find worlds. Supply world only for world-specific operations. A ? marks optional arguments.",
+		"instructions":    intro + sdkMenu(),
 	}
 }
 
@@ -287,6 +300,7 @@ func tools(methods []agent.MethodInfo) []tool {
 		}
 		t.Description += m.Op() + ": " + m.Doc + addInputs(props, m.Name)
 	}
+	addDiscovery(out, methods)
 	return out
 }
 
@@ -317,14 +331,43 @@ func (b *bridge) callTool(params json.RawMessage) (*toolResult, *rpcError) {
 	}
 	delete(p.Arguments, "op")
 	method := p.Name + "." + op
+	if p.Name == "cmd" && op == "preview" {
+		methods := b.eng.refreshCatalog()
+		if !listed(methods, previewMethod) {
+			return b.preview(methods, p.Arguments)
+		}
+	}
+	if p.Name == "help" && op == "features" {
+		methods := b.eng.refreshCatalog()
+		if localDiscovery(methods) {
+			return b.features(methods, p.Arguments)
+		}
+		if !listed(methods, "help.features") {
+			return nil, &rpcError{Code: agent.CodeInvalidParams, Message: "help.features unavailable in this session"}
+		}
+	}
 	if p.Name == "" || strings.Contains(p.Name, ".") || !b.eng.hasMethod(method) {
 		return nil, &rpcError{Code: agent.CodeInvalidParams, Message: fmt.Sprintf("unknown tool %q with op %q; see tools/list", p.Name, op)}
 	}
 	args, _ := json.Marshal(p.Arguments)
+	result, failure := b.forward(method, args)
+	if failure != nil {
+		return failure, nil
+	}
+	switch method {
+	case agent.MethodViewportCapture:
+		return captureResult(result), nil
+	case agent.MethodHelpGuide:
+		result = b.clientGuide(result)
+	}
+	return &toolResult{Content: []content{{Type: "text", Text: string(result)}}}, nil
+}
+
+func (b *bridge) forward(method string, args json.RawMessage) (json.RawMessage, *toolResult) {
 	result, aerr, err := b.eng.call(method, args)
 	if err != nil {
 		b.log.Warn("mcp-bridge: engine connection failed", "err", err)
-		return errorResult(core.CodeRestarting, "the engine is not reachable ("+err.Error()+"); the next call reconnects", 1000, nil), nil
+		return nil, errorResult(core.CodeRestarting, "the engine is not reachable ("+err.Error()+"); the next call reconnects", 1000, nil)
 	}
 	if aerr != nil {
 		code, retry, details := core.CodeInternal, int64(0), []string(nil)
@@ -338,15 +381,9 @@ func (b *bridge) callTool(params json.RawMessage) (*toolResult, *rpcError) {
 		} else if method != agent.MethodHelpGuide && (code == core.CodeDenied || aerr.Code == agent.CodeMethodNotFound) {
 			b.eng.refreshCatalog()
 		}
-		return errorResult(code, aerr.Message, retry, details), nil
+		return nil, errorResult(code, aerr.Message, retry, details)
 	}
-	switch method {
-	case agent.MethodViewportCapture:
-		return captureResult(result), nil
-	case agent.MethodHelpGuide:
-		result = b.eng.clientGuide(result)
-	}
-	return &toolResult{Content: []content{{Type: "text", Text: string(result)}}}, nil
+	return result, nil
 }
 
 func errorResult(code core.ErrorCode, msg string, retry int64, details []string) *toolResult {
@@ -379,6 +416,7 @@ func captureResult(result json.RawMessage) *toolResult {
 // engine is the connection to the engine's agent API, opened on first use
 // and again after it breaks.
 type engine struct {
+	sdkOnly                bool
 	socket, agentID, token string
 	timeout                time.Duration
 
@@ -392,6 +430,9 @@ type engine struct {
 // Check the host once before rejecting it. A removed method cannot be
 // resurrected by the offline fallback.
 func (e *engine) hasMethod(name string) bool {
+	if e.sdkOnly {
+		return listed(e.methods, name)
+	}
 	if !bridged(name) {
 		return false
 	}
@@ -409,8 +450,9 @@ func (e *engine) hasMethod(name string) bool {
 }
 
 // Keep the MCP guide consistent with tools/list. Only rewrite its method
-// list so additional guide fields from newer hosts survive the round trip.
-func (e *engine) clientGuide(raw json.RawMessage) json.RawMessage {
+// list and discovery hints so additional host fields survive the round trip.
+func (b *bridge) clientGuide(raw json.RawMessage) json.RawMessage {
+	e := b.eng
 	var fields map[string]json.RawMessage
 	var lines []agent.MethodLine
 	if json.Unmarshal(raw, &fields) != nil || json.Unmarshal(fields["methods"], &lines) != nil {
@@ -422,6 +464,19 @@ func (e *engine) clientGuide(raw json.RawMessage) json.RawMessage {
 	lines = slices.DeleteFunc(lines, func(line agent.MethodLine) bool {
 		return !bridged(line.Name)
 	})
+	if localDiscovery(e.methods) {
+		lines = append(lines, agent.MethodLine{Name: "help.features", Doc: featureHint})
+		if recipes := b.liveRecipes(e.methods); len(recipes) > 0 {
+			lines = append(lines, agent.MethodLine{Name: previewMethod, Doc: previewHint(recipes)})
+		}
+		if _, ok := fields["discovery"]; !ok {
+			intro := discoveryIntro
+			if e.sdkOnly {
+				intro = sdkIntro
+			}
+			fields["discovery"], _ = json.Marshal(intro)
+		}
+	}
 	fields["methods"], _ = json.Marshal(lines)
 	out, _ := json.Marshal(fields)
 	return out
@@ -430,6 +485,9 @@ func (e *engine) clientGuide(raw json.RawMessage) json.RawMessage {
 // refreshCatalog asks for current operations and permissions. Never
 // replay a tool call on a broken socket, only the read-only guide request.
 func (e *engine) refreshCatalog() []agent.MethodInfo {
+	if e.sdkOnly {
+		return e.methods
+	}
 	connected := e.conn != nil
 	raw, aerr, err := e.call(agent.MethodHelpGuide, json.RawMessage("{}"))
 	if connected && err != nil {
@@ -527,6 +585,13 @@ func (e *engine) connect() (*agent.Error, error) {
 // retried here, because only the agent knows whether it is safe to repeat
 // (it is, with an idempotency key).
 func (e *engine) call(method string, params json.RawMessage) (json.RawMessage, *agent.Error, error) {
+	if e.sdkOnly {
+		if method != agent.MethodHelpGuide {
+			return nil, nil, errors.New("SDK catalog only")
+		}
+		raw, _ := json.Marshal(agent.GuideResult{Text: sdkIntro, Methods: []agent.MethodLine{{Name: agent.MethodHelpGuide, Doc: e.methods[0].Doc}}})
+		return raw, nil, nil
+	}
 	if e.conn == nil {
 		if aerr, err := e.connect(); err != nil || aerr != nil {
 			return nil, aerr, err

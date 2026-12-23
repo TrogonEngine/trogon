@@ -126,7 +126,7 @@ type testEngine struct {
 	tokens string
 }
 
-func startEngine(t *testing.T, device core.Plugin) *testEngine {
+func startEngine(t *testing.T, device core.Plugin, schemas ...core.ComponentSchema) *testEngine {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "g3b") // short: socket paths are limited to ~100 bytes
 	if err != nil {
@@ -142,6 +142,11 @@ func startEngine(t *testing.T, device core.Plugin) *testEngine {
 	room := &roomPlugin{}
 	e.api = agentapi.NewPlugin(agentapi.Config{SocketPath: e.socket, TokenFile: e.tokens, StepOnly: true, Scene: room.scene, Farm: waitFarm()})
 	e.app = core.NewApp(device, render.NewPlugin(render.Config{}), room, e.api)
+	for _, schema := range schemas {
+		if err := e.app.Schemas().Register(schema); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := e.app.SetFrameConfig(core.FrameConfig{MaxTicksPerFrame: 100}); err != nil {
 		t.Fatal(err)
 	}
