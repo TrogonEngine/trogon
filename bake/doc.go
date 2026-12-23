@@ -26,9 +26,9 @@
 //	                              for sRGB, BC7 / BC5 (normal maps) by
 //	                              default (decision 0003 option A); ASTC
 //	                              4x4 / EAC RG11 on a mobile target
-//	ktx2      .ktx2            -> Texture: levels kept when the target
-//	                              samples their format, else decoded and
-//	                              baked as a .png would be
+//	ktx2      .ktx2            -> Texture: plain, Zstandard and ZLIB.
+//	                              Keep levels the target samples, else
+//	                              decode and bake as a .png.
 //	wgsl      .wgsl            -> Shader: #include expanded once per
 //	                              file, with a line map for errors
 //	material  .material        -> Material, from a JSON file
@@ -141,6 +141,8 @@
 //
 // Extensions read, which a file may also require:
 //
+//	KHR_lights_punctual             point, spot and directional lights on
+//	                                 model nodes, with or without meshes
 //	KHR_mesh_quantization            integer and normalised positions,
 //	                                 normals, tangents, UVs and morph
 //	                                 target deltas, decoded to floats
@@ -152,18 +154,18 @@
 //	                                 and slots that differ warn. Its
 //	                                 texCoord picks the UV set
 //	KHR_materials_emissive_strength  multiplies Emissive
-//	KHR_materials_clearcoat          clearcoatFactor -> Clearcoat; roughness
-//	                                 and textures dropped with a warning
-//	KHR_materials_transmission       -> GlassIOR from KHR_materials_ior (1.5
-//	KHR_materials_ior                without it), and alpha mode blend;
-//	                                 partial transmission bakes as full,
-//	                                 with a warning
+//	KHR_materials_clearcoat          strength and roughness
+//	KHR_materials_transmission       partial or full glass transmission
+//	KHR_materials_ior                dielectric index of refraction
+//	KHR_materials_dispersion         Abbe number for spectral glass volumes
+//	KHR_materials_specular           dielectric reflectance scale and tint
+//	KHR_materials_unlit              unlit base colour and alpha
 //
-// Required KHR_draco_mesh_compression, EXT_meshopt_compression and
-// KHR_texture_basisu fail with an error naming the extension: there is no
-// decoder for them. The importer warns when dropping cameras and
-// KHR_lights_punctual lights (the model format has neither), other scenes,
-// other KHR_materials_* extensions and unsupported optional extensions.
+// Indexed Draco triangles, meshopt views and Basis Universal images use
+// the embedded WebAssembly decoders with Node.js at bake time. Model
+// nodes retain perspective and orthographic cameras. Anisotropy, sheen
+// and volume use the scalar and absorption fields of the baked material.
+// Dropped layer details, other scenes and ignored extensions warn.
 // Remote URIs and unsupported required extensions fail.
 // TestGLTFSupportMatrix covers these cases.
 //
@@ -185,8 +187,8 @@
 //
 // glTF and the engine agree (§3): right-handed, +Y up, -Z forward,
 // metres, counter-clockwise front faces, UV origin at the top left. The
-// "scale" setting multiplies positions and node translations for sources
-// authored at another scale.
+// "scale" setting multiplies positions, node translations and explicit light
+// ranges for sources authored at another scale.
 //
 // # Hostile glTF files
 //

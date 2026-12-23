@@ -1,6 +1,7 @@
 package bake
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"image/color"
@@ -222,14 +223,22 @@ func TestImportKTX2(t *testing.T) {
 	}
 }
 
-// TestKTX2Importer bakes a .ktx2 file through the baker.
+// TestKTX2Importer bakes a Zstandard .ktx2 file through the baker.
 func TestKTX2Importer(t *testing.T) {
 	root := t.TempDir()
 	etc, err := texcodec.Encode(assets.TexETC2RGBA8SRGB.GFX(), mobileImage(16, 16, true), 16, 16)
 	if err != nil {
 		t.Fatal(err)
 	}
-	file := writeKTX2(t, &assets.Texture{Format: assets.TexETC2RGBA8SRGB, Width: 16, Height: 16, Mips: [][]byte{etc}})
+	f, err := ktx2.FromTexture(&assets.Texture{Format: assets.TexETC2RGBA8SRGB, Width: 16, Height: 16, Mips: [][]byte{etc}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Supercompression = ktx2.SupercompressionZstandard
+	file, err := f.Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(root, "t.ktx2"), file, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -250,8 +259,12 @@ func TestKTX2Importer(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if tx := a.(*assets.Texture); tx.Format != want || !strings.HasSuffix(tx.Name, "t.ktx2") {
+		tx := a.(*assets.Texture)
+		if tx.Format != want || !strings.HasSuffix(tx.Name, "t.ktx2") {
 			t.Errorf("target %q: %s %q, want %s", target, tx.Format, tx.Name, want)
+		}
+		if target == "android" && !bytes.Equal(tx.Mips[0], etc) {
+			t.Error("the mobile bake changed the original ETC2 blocks")
 		}
 		_ = b.Close()
 	}

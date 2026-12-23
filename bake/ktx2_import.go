@@ -2,6 +2,7 @@ package bake
 
 import (
 	"context"
+	"encoding/binary"
 	"fmt"
 
 	"github.com/trogonengine/assets/bake/bc"
@@ -23,7 +24,7 @@ type KTX2Importer struct{}
 func (KTX2Importer) Name() string { return "ktx2" }
 
 // Version implements [Importer]. Bump it whenever the output changes.
-func (KTX2Importer) Version() int { return 1 }
+func (KTX2Importer) Version() int { return 2 }
 
 // Extensions implements [Importer].
 func (KTX2Importer) Extensions() []string { return []string{".ktx2"} }
@@ -35,7 +36,7 @@ func (KTX2Importer) Import(ctx context.Context, in *ImportContext) error {
 		return err
 	}
 	s.Target = in.Target
-	t, warn, err := ImportKTX2(in.Path, in.Source, s, in.Limits)
+	t, warn, err := importKTX2(ctx, in.Path, in.Source, s, in.Limits)
 	for _, m := range warn {
 		in.warnings = append(in.warnings, Warning{Code: TextureSettingsWarning, Element: "texture", Reason: m, Action: "Review the KTX2 file's format and the compression settings in the sidecar."})
 	}
@@ -50,16 +51,27 @@ func (KTX2Importer) Import(ctx context.Context, in *ImportContext) error {
 // target (see [KTX2Importer]). A two-channel file (BC5, EAC RG11) is a
 // normal map only when the settings say so.
 func ImportKTX2(name string, data []byte, s TextureSettings, lim assets.Limits) (*assets.Texture, []string, error) {
-	f, err := ktx2.Read(data)
+	return importKTX2(context.Background(), name, data, s, lim)
+}
+
+func importKTX2(ctx context.Context, name string, data []byte, s TextureSettings, lim assets.Limits) (*assets.Texture, []string, error) {
+	if isBasis(data) {
+		rgba, w, h, err := decodeBasis(ctx, data, lim)
+		if err != nil {
+			return nil, nil, err
+		}
+		off := uint64(binary.LittleEndian.Uint32(data[48:]))
+		if off+14 >= uint64(len(data)) {
+			return nil, nil, corrupt("invalid Basis data format descriptor")
+		}
+		if s.ColorSpace == "" && data[off+14] == 1 {
+			s.ColorSpace = "linear"
+		}
+		return BakeTexture(name, rgba, w, h, s, lim)
+	}
+	t, err := ktx2.ReadTexture(name, data, lim)
 	if err != nil {
 		return nil, nil, err
-	}
-	t, err := f.Texture(name)
-	if err != nil {
-		return nil, nil, err
-	}
-	if t.Width > 2*lim.MaxTextureSize || t.Height > 2*lim.MaxTextureSize {
-		return nil, nil, fmt.Errorf("%w: %s is %dx%d", assets.ErrLimit, name, t.Width, t.Height)
 	}
 	if keep(t.Format, s) && len(t.Mips) <= lim.MaxMips && t.Width <= lim.MaxTextureSize && t.Height <= lim.MaxTextureSize {
 		if s.NormalMap && (t.Format == assets.TexBC5 || t.Format == assets.TexEACRG11) {

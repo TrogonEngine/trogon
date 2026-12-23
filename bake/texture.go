@@ -76,7 +76,7 @@ func (TextureImporter) Version() int { return 2 }
 
 // Extensions implements [Importer].
 func (TextureImporter) Extensions() []string {
-	return []string{".png", ".jpg", ".jpeg", ".psd", ".psb", ".kra", ".ora", ".aseprite", ".ase"}
+	return []string{".png", ".jpg", ".jpeg", ".basis", ".psd", ".psb", ".kra", ".ora", ".aseprite", ".ase"}
 }
 
 // Import implements [Importer].
@@ -86,7 +86,7 @@ func (TextureImporter) Import(ctx context.Context, in *ImportContext) error {
 		return err
 	}
 	s.Target = in.Target
-	rgba, w, h, err := DecodeImage(in.Source, in.Limits)
+	rgba, w, h, err := decodeImage(ctx, in.Source, in.Limits)
 	if err != nil {
 		return err
 	}
@@ -101,10 +101,20 @@ func (TextureImporter) Import(ctx context.Context, in *ImportContext) error {
 	return nil
 }
 
-// DecodeImage decodes a PNG, JPEG, Photoshop, Krita, OpenRaster or Aseprite
+// DecodeImage decodes a PNG, JPEG, Photoshop, Krita, OpenRaster, Aseprite or Basis
 // image into tightly packed, non-premultiplied RGBA8. It checks the
 // dimensions against the limits before decoding the pixels (§15.15).
 func DecodeImage(data []byte, lim assets.Limits) (rgba []byte, w, h int, err error) {
+	return decodeImage(context.Background(), data, lim)
+}
+
+func decodeImage(ctx context.Context, data []byte, lim assets.Limits) (rgba []byte, w, h int, err error) {
+	if bytes.HasPrefix(data, []byte("sB")) {
+		return decodeBasisFile(ctx, data, lim)
+	}
+	if isBasis(data) {
+		return decodeBasis(ctx, data, lim)
+	}
 	decode := paintFormat(data)
 	if decode == nil {
 		decode = decodeStandard

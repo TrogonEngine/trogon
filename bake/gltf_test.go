@@ -445,8 +445,8 @@ func TestImportRejectsHostileFiles(t *testing.T) {
 			d["accessors"].([]any)[0].(map[string]any)["count"] = 400
 		}), assets.ErrCorrupt, "too short"},
 		{"required extension", quad(t, 4, func(d map[string]any) {
-			d["extensionsRequired"] = []string{"KHR_draco_mesh_compression"}
-		}), assets.ErrUnsupported, "KHR_draco_mesh_compression"},
+			d["extensionsRequired"] = []string{"EXT_unknown_compression"}
+		}), assets.ErrUnsupported, "EXT_unknown_compression"},
 		{"bad mesh index", quad(t, 4, func(d map[string]any) {
 			d["nodes"] = []any{map[string]any{"mesh": 7}}
 		}), assets.ErrCorrupt, "mesh 7"},
@@ -488,6 +488,7 @@ func TestImportRejectsHostileFiles(t *testing.T) {
 
 func FuzzGLTFImport(f *testing.F) {
 	f.Add(glbtest.Cube())
+	f.Add([]byte(pointLightGLTF))
 	f.Add(quad(f, 4, nil))
 	f.Add(quad(f, 6, nil))
 	f.Add(face(f, animate("CUBICSPLINE", scalars(0, 2), scalars(0, 0, 0, 1, 4, 0, -2, 0, 1, 1, 0, 0))))

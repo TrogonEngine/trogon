@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"maps"
 	"math"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,9 +28,9 @@ import (
 // GLTFSettings are a glTF source's import settings, in its .meta "settings"
 // object.
 type GLTFSettings struct {
-	// Scale multiplies every position and translation; 0 means 1. glTF is
-	// in metres, as the engine is, so it is for sources authored at
-	// another scale.
+	// Scale multiplies positions, translations and light ranges. Zero
+	// means 1. glTF and the engine use metres. Set Scale for sources
+	// authored at another scale.
 	Scale float64 `json:"scale,omitempty"`
 	// Compression is the texture compression, as in
 	// [TextureSettings]: "auto" (the default), "none", "bc1", "bc7",
@@ -57,21 +58,10 @@ type GLTFImporter struct{}
 func (GLTFImporter) Name() string { return "gltf" }
 
 // Version implements [Importer]. Bump it whenever the output changes.
-func (GLTFImporter) Version() int { return 6 }
+func (GLTFImporter) Version() int { return 9 }
 
 // Extensions implements [Importer].
 func (GLTFImporter) Extensions() []string { return []string{".glb", ".gltf"} }
-
-// gltfSupported are the extensions the importer reads, so a file may
-// require them.
-var gltfSupported = []string{
-	"KHR_materials_clearcoat",
-	"KHR_materials_emissive_strength",
-	"KHR_materials_ior",
-	"KHR_materials_transmission",
-	"KHR_mesh_quantization",
-	"KHR_texture_transform",
-}
 
 // Import implements [Importer].
 func (GLTFImporter) Import(ctx context.Context, in *ImportContext) error {
@@ -89,7 +79,7 @@ func (GLTFImporter) Import(ctx context.Context, in *ImportContext) error {
 		return fmt.Errorf("%w: %s is %d bytes", assets.ErrLimit, in.Path, len(in.Source))
 	}
 	doc := new(gltf.Document)
-	if err := gltf.NewDecoderFS(bytes.NewReader(in.Source), gltfFS{in}).Decode(doc); err != nil {
+	if err := decodeGLTF(in, doc); err != nil {
 		if bytes.HasPrefix(in.Source, []byte("version https://git-lfs")) {
 			return fmt.Errorf("%w: %s is a Git LFS pointer, not glTF data; run git lfs pull", assets.ErrUnsupported, in.Path)
 		}
@@ -101,6 +91,9 @@ func (GLTFImporter) Import(ctx context.Context, in *ImportContext) error {
 	}
 	im := &gltfImport{ctx: ctx, in: in, doc: doc, s: s, lim: in.Limits, texSeen: map[texKey]bool{}}
 	if err := im.check(); err != nil {
+		return fmt.Errorf("%s: %w", in.Path, err)
+	}
+	if err := im.decompress(); err != nil {
 		return fmt.Errorf("%s: %w", in.Path, err)
 	}
 	if err := im.run(); err != nil {
@@ -154,18 +147,22 @@ type gltfImport struct {
 	s   GLTFSettings
 	lim assets.Limits
 
-	influences map[int][]assets.Influence
-	radii      map[assets.GUID]float64
-	morphs     map[int]morphInfo         // by glTF mesh
-	reach      map[assets.GUID][]float64 // by baked mesh, of each target
-	deltas     int                       // vertices moved by morph targets so far
-	keys       int
-	textures   []texKey // in first-use order
-	texSeen    map[texKey]bool
-	defMat     bool // the default material is used
-	vertices   int  // vertices read so far, in all primitives
-	indices    int  // indices read so far
-	warned     map[string]bool
+	influences  map[int][]assets.Influence
+	cameras     []assets.ModelCamera
+	nodeLights  map[int]*assets.ModelLight // by glTF node, before scene selection
+	radii       map[assets.GUID]float64
+	morphs      map[int]morphInfo         // by glTF mesh
+	reach       map[assets.GUID][]float64 // by baked mesh, of each target
+	deltas      int                       // vertices moved by morph targets so far
+	keys        int
+	layers      []layerMaps
+	textures    []texKey // in first-use order
+	texSeen     map[texKey]bool
+	basisImages map[int]bool // KHR_texture_basisu requires a Basis KTX2 container
+	defMat      bool         // the default material is used
+	vertices    int          // vertices read so far, in all primitives
+	indices     int          // indices read so far
+	warned      map[string]bool
 	// uvByMaterial caches materialUV.
 	uvByMaterial map[int][2]uvTransform
 	// The part of each mesh's, material's and image's sub-asset name after
@@ -227,6 +224,22 @@ func corrupt(format string, args ...any) error {
 // check validates what the gltfImport relies on before it reads or
 // allocates anything sized by the file (§15.15).
 func (im *gltfImport) check() error {
+	gltfSupported := []string{
+		punctualLights, dracoExt, meshoptExt, basisExt,
+		"KHR_materials_clearcoat",
+		"KHR_materials_specular",
+		"KHR_materials_unlit",
+		"KHR_materials_anisotropy",
+		"KHR_materials_sheen",
+		"KHR_materials_volume",
+		"KHR_materials_dispersion",
+		"KHR_materials_emissive_strength",
+		"KHR_materials_ior",
+		"KHR_materials_transmission",
+		"KHR_mesh_quantization",
+		"KHR_texture_transform",
+	}
+
 	d := im.doc
 	for _, e := range d.ExtensionsRequired {
 		if !slices.Contains(gltfSupported, e) {
@@ -244,7 +257,7 @@ func (im *gltfImport) check() error {
 		n    int
 	}{
 		{"skins", len(d.Skins)}, {"animations", len(d.Animations)}, {"accessors", len(d.Accessors)}, {"bufferViews", len(d.BufferViews)}, {"buffers", len(d.Buffers)},
-		{"images", len(d.Images)}, {"materials", len(d.Materials)}, {"meshes", len(d.Meshes)},
+		{"cameras", len(d.Cameras)}, {"images", len(d.Images)}, {"materials", len(d.Materials)}, {"meshes", len(d.Meshes)},
 		{"nodes", len(d.Nodes)}, {"samplers", len(d.Samplers)}, {"scenes", len(d.Scenes)}, {"textures", len(d.Textures)},
 	} {
 		if c.n > limit {
@@ -267,9 +280,34 @@ func (im *gltfImport) check() error {
 			}
 		}
 	}
+	if err := im.readCameras(); err != nil {
+		return err
+	}
+	lights, err := im.readLights()
+	if err != nil {
+		return err
+	}
+	if len(lights) > 0 {
+		im.nodeLights = make(map[int]*assets.ModelLight)
+	}
 	for i, n := range d.Nodes {
 		if n == nil {
 			return corrupt("node %d is null", i)
+		}
+		if n.Camera != nil && (*n.Camera < 0 || *n.Camera >= len(im.cameras)) {
+			return corrupt("node %d uses camera %d of %d", i, *n.Camera, len(im.cameras))
+		}
+		if ext, ok := n.Extensions[punctualLights]; ok {
+			var ref struct {
+				Light *int `json:"light"`
+			}
+			if err := readLightExtension(ext, &ref); err != nil || ref.Light == nil {
+				return corrupt("node %d has an invalid %s light reference", i, punctualLights)
+			}
+			if *ref.Light < 0 || *ref.Light >= len(lights) {
+				return corrupt("node %d uses light %d of %d", i, *ref.Light, len(lights))
+			}
+			im.nodeLights[i] = &lights[*ref.Light]
 		}
 		if n.Mesh != nil && (*n.Mesh < 0 || *n.Mesh >= len(d.Meshes)) {
 			return corrupt("node %d uses mesh %d of %d", i, *n.Mesh, len(d.Meshes))
@@ -280,9 +318,32 @@ func (im *gltfImport) check() error {
 			}
 		}
 	}
+	basisOptional := !slices.Contains(d.ExtensionsRequired, basisExt)
+	var missingNode bool
 	for i, t := range d.Textures {
 		if t == nil {
 			return corrupt("texture %d is null", i)
+		}
+		if ext, ok := t.Extensions[basisExt]; ok {
+			var ref struct {
+				Source *int `json:"source"`
+			}
+			if readLightExtension(ext, &ref) != nil || ref.Source == nil || *ref.Source < 0 || *ref.Source >= len(d.Images) || d.Images[*ref.Source] == nil {
+				return corrupt("invalid Basis source on texture %d", i)
+			}
+			if im.basisImages == nil {
+				im.basisImages = make(map[int]bool)
+				if basisOptional {
+					_, err := exec.LookPath("node")
+					missingNode = err != nil
+				}
+			}
+			if missingNode && t.Source != nil {
+				im.warn(basisExt, "%s unavailable, using core fallback", basisExt)
+			} else {
+				t.Source = ref.Source
+				im.basisImages[*t.Source] = true
+			}
 		}
 		if t.Source != nil && (*t.Source < 0 || *t.Source >= len(d.Images) || d.Images[*t.Source] == nil) {
 			return corrupt("texture %d uses image %d of %d", i, *t.Source, len(d.Images))
@@ -291,9 +352,13 @@ func (im *gltfImport) check() error {
 			return corrupt("texture %d uses sampler %d of %d", i, *t.Sampler, len(d.Samplers))
 		}
 	}
+	im.layers = make([]layerMaps, len(d.Materials))
 	for i, m := range d.Materials {
 		if m == nil {
 			return corrupt("material %d is null", i)
+		}
+		if err := im.layers[i].read(m); err != nil {
+			return fmt.Errorf("material %d: %w", i, err)
 		}
 	}
 	return im.checkNodeTree()
@@ -374,14 +439,14 @@ func (im *gltfImport) checkView(v, off, count, elem int) error {
 		return corrupt("buffer view %d uses buffer %d of %d", v, bv.Buffer, len(d.Buffers))
 	}
 	if elem <= 0 || off < 0 || bv.ByteOffset < 0 || bv.ByteLength < 0 || bv.ByteStride < 0 ||
-		int64(bv.ByteOffset)+int64(bv.ByteLength) > int64(len(d.Buffers[bv.Buffer].Data)) {
+		bv.ByteOffset > len(d.Buffers[bv.Buffer].Data)-bv.ByteLength {
 		return corrupt("buffer view %d lies outside its buffer", v)
 	}
 	if count == 0 {
 		return nil
 	}
 	stride := cmp.Or(bv.ByteStride, elem)
-	if int64(off)+int64(stride)*int64(count-1)+int64(elem) > int64(bv.ByteLength) {
+	if off > bv.ByteLength || elem > bv.ByteLength-off || count-1 > (bv.ByteLength-off-elem)/stride {
 		return corrupt("buffer view %d is %d bytes, too short for %d elements", v, bv.ByteLength, count)
 	}
 	return nil
@@ -417,7 +482,7 @@ func (im *gltfImport) run() error {
 		}
 	}
 	for i, m := range im.doc.Materials {
-		mat, err := im.material(m)
+		mat, err := im.material(i, m)
 		if err != nil {
 			return fmt.Errorf("material %d: %w", i, err)
 		}
@@ -441,9 +506,7 @@ func (im *gltfImport) run() error {
 		return err
 	}
 	im.in.Emit("", model)
-	if len(im.doc.Cameras) > 0 {
-		im.warn("cameras", "%d cameras not baked: cameras belong to scenes", len(im.doc.Cameras))
-	}
+
 	return nil
 }
 
@@ -652,7 +715,7 @@ func (im *gltfImport) primitive(mesh string, j int, p *gltf.Primitive) ([]vertex
 		return nil, nil, nil, fmt.Errorf("%w: %d indices (limit %d)", assets.ErrLimit, len(idx), im.lim.MaxIndices)
 	}
 
-	xf := [2]uvTransform{identityUV, identityUV}
+	xf := [2]uvTransform{identityUV(), identityUV()}
 	if p.Material != nil {
 		xf = im.materialUV(*p.Material)
 	}
@@ -662,7 +725,7 @@ func (im *gltfImport) primitive(mesh string, j int, p *gltf.Primitive) ([]vertex
 			return nil, nil, nil, err
 		}
 		for i, uv := range uvs {
-			if xf[0] != identityUV {
+			if xf[0] != identityUV() {
 				uv = xf[0].apply(uv)
 			}
 			verts[i].uv = uv
@@ -674,7 +737,7 @@ func (im *gltfImport) primitive(mesh string, j int, p *gltf.Primitive) ([]vertex
 			return nil, nil, nil, err
 		}
 		for i, uv := range uvs {
-			if xf[1] != identityUV {
+			if xf[1] != identityUV() {
 				uv = xf[1].apply(uv)
 			}
 			verts[i].uv1 = uv
@@ -876,9 +939,19 @@ func orthonormalize(verts []vertex) {
 }
 
 // material converts a glTF material, recording the images it needs.
-func (im *gltfImport) material(m *gltf.Material) (*assets.Material, error) {
+func (im *gltfImport) material(index int, m *gltf.Material) (*assets.Material, error) {
 	out := assets.DefaultMaterial()
 	out.Name = m.Name
+	out.DoubleSided = m.DoubleSided
+	switch m.AlphaMode {
+	case gltf.AlphaMask:
+		out.AlphaMode = assets.AlphaMask
+	case gltf.AlphaBlend:
+		out.AlphaMode = assets.AlphaBlend
+	}
+	out.AlphaCutoff = float32(m.AlphaCutoffOrDefault())
+	_, unlit := m.Extensions["KHR_materials_unlit"]
+	var mr *gltf.TextureInfo
 	if pbr := m.PBRMetallicRoughness; pbr != nil {
 		bc := pbr.BaseColorFactorOrDefault()
 		out.BaseColor = [4]float32{float32(bc[0]), float32(bc[1]), float32(bc[2]), float32(bc[3])}
@@ -887,9 +960,15 @@ func (im *gltfImport) material(m *gltf.Material) (*assets.Material, error) {
 		if err := im.bind(&out, assets.SlotBaseColor, pbr.BaseColorTexture, texSRGB); err != nil {
 			return nil, err
 		}
-		if err := im.bind(&out, assets.SlotMetallicRoughness, pbr.MetallicRoughnessTexture, texLinear); err != nil {
-			return nil, err
-		}
+		mr = pbr.MetallicRoughnessTexture
+	}
+	if unlit {
+		out.Features = append(out.DerivedFeatures(), assets.FeatureUnlit)
+		slices.Sort(out.Features)
+		return &out, out.Validate()
+	}
+	if err := im.bindLinear(index, &out, assets.SlotMetallicRoughness, mr); err != nil {
+		return nil, err
 	}
 	if t := m.NormalTexture; t != nil && t.Index != nil {
 		out.NormalScale = float32(t.ScaleOrDefault())
@@ -897,11 +976,13 @@ func (im *gltfImport) material(m *gltf.Material) (*assets.Material, error) {
 			return nil, err
 		}
 	}
+	var ao *gltf.TextureInfo
 	if t := m.OcclusionTexture; t != nil && t.Index != nil {
 		out.OcclusionStrength = float32(t.StrengthOrDefault())
-		if err := im.bind(&out, assets.SlotOcclusion, &gltf.TextureInfo{Index: *t.Index, TexCoord: t.TexCoord, Extensions: t.Extensions}, texLinear); err != nil {
-			return nil, err
-		}
+		ao = &gltf.TextureInfo{Index: *t.Index, TexCoord: t.TexCoord, Extensions: t.Extensions}
+	}
+	if err := im.bindLinear(index, &out, assets.SlotOcclusion, ao); err != nil {
+		return nil, err
 	}
 	strength := 1.0
 	if raw, ok := m.Extensions["KHR_materials_emissive_strength"]; ok {
@@ -920,26 +1001,38 @@ func (im *gltfImport) material(m *gltf.Material) (*assets.Material, error) {
 	if err := im.bind(&out, assets.SlotEmissive, m.EmissiveTexture, texSRGB); err != nil {
 		return nil, err
 	}
-	switch m.AlphaMode {
-	case gltf.AlphaMask:
-		out.AlphaMode = assets.AlphaMask
-	case gltf.AlphaBlend:
-		out.AlphaMode = assets.AlphaBlend
+	if err := im.materialExtensions(m, &out); err != nil {
+		return nil, err
 	}
-	out.AlphaCutoff = float32(m.AlphaCutoffOrDefault())
-	im.materialExtensions(m, &out)
-	out.DoubleSided = m.DoubleSided
 	out.Features = out.DerivedFeatures()
 	return &out, out.Validate()
 }
 
 // bind binds texture info to a material slot.
 func (im *gltfImport) bind(m *assets.Material, slot assets.TextureSlot, ti *gltf.TextureInfo, class texClass) error {
+	ref, image, err := im.textureRef(m, slot, ti)
+	if err != nil || image < 0 {
+		return err
+	}
+	im.queueTexture(m, slot, ref, texKey{image: image, class: class})
+	return nil
+}
+
+func (im *gltfImport) queueTexture(m *assets.Material, slot assets.TextureSlot, ref assets.TextureRef, k texKey) {
+	if !im.texSeen[k] {
+		im.texSeen[k] = true
+		im.textures = append(im.textures, k)
+	}
+	ref.Texture = im.in.GUIDOf(assets.KindTexture, im.imageName(k))
+	m.Textures[slot] = ref
+}
+
+func (im *gltfImport) textureRef(m *assets.Material, slot assets.TextureSlot, ti *gltf.TextureInfo) (assets.TextureRef, int, error) {
 	if ti == nil {
-		return nil
+		return assets.TextureRef{}, -1, nil
 	}
 	if ti.Index < 0 || ti.Index >= len(im.doc.Textures) {
-		return corrupt("%s uses texture %d of %d", slot, ti.Index, len(im.doc.Textures))
+		return assets.TextureRef{}, -1, corrupt("%s uses texture %d of %d", slot, ti.Index, len(im.doc.Textures))
 	}
 	for _, name := range slices.Sorted(maps.Keys(ti.Extensions)) {
 		if name != "KHR_texture_transform" { // baked into the UVs: materialUV
@@ -949,7 +1042,7 @@ func (im *gltfImport) bind(m *assets.Material, slot assets.TextureSlot, ti *gltf
 	tex := im.doc.Textures[ti.Index]
 	if tex.Source == nil {
 		im.warn(fmt.Sprintf("material %q %s", m.Name, slot), "material %q %s: texture %d has no image it can use; left unbound", m.Name, slot, ti.Index)
-		return nil
+		return assets.TextureRef{}, -1, nil
 	}
 	set := ti.TexCoord
 	if _, over, _ := textureTransform(ti.Extensions); over >= 0 {
@@ -959,17 +1052,11 @@ func (im *gltfImport) bind(m *assets.Material, slot assets.TextureSlot, ti *gltf
 		im.warn(fmt.Sprintf("material %q %s", m.Name, slot), "material %q %s: uses TEXCOORD_%d; baked meshes carry TEXCOORD_0 and TEXCOORD_1 only, so it samples with TEXCOORD_0", m.Name, slot, set)
 		set = 0
 	}
-	k := texKey{image: *tex.Source, class: class}
-	if !im.texSeen[k] {
-		im.texSeen[k] = true
-		im.textures = append(im.textures, k)
-	}
-	ref := assets.TextureRef{Texture: im.in.GUIDOf(assets.KindTexture, im.imageName(k)), TexCoord: uint8(set)}
+	ref := assets.TextureRef{TexCoord: uint8(set)}
 	if tex.Sampler != nil {
 		ref.Sampler = gltfSampler(im.doc.Samplers[*tex.Sampler])
 	}
-	m.Textures[slot] = ref
-	return nil
+	return ref, *tex.Source, nil
 }
 
 func (im *gltfImport) imageName(k texKey) string {
@@ -1005,13 +1092,9 @@ func gltfSampler(s *gltf.Sampler) assets.Sampler {
 // texture bakes one image for one use.
 func (im *gltfImport) texture(k texKey) error {
 	img := im.doc.Images[k.image]
-	data, err := im.imageData(img)
+	rgba, w, h, err := im.decodeImage(k.image)
 	if err != nil {
-		return fmt.Errorf("image %d: %w", k.image, err)
-	}
-	rgba, w, h, err := DecodeImage(data, im.lim)
-	if err != nil {
-		return fmt.Errorf("image %d (%s): %w", k.image, cmp.Or(img.Name, img.URI, img.MimeType), err)
+		return err
 	}
 	s := TextureSettings{Compression: im.s.Compression, MaxSize: im.s.MaxTextureSize, Target: im.in.Target}
 	switch k.class {
@@ -1033,6 +1116,22 @@ func (im *gltfImport) texture(k texKey) error {
 	}
 	im.in.Emit(im.imageName(k), t)
 	return nil
+}
+
+func (im *gltfImport) decodeImage(index int) ([]byte, int, int, error) {
+	img := im.doc.Images[index]
+	data, err := im.imageData(img)
+	if err != nil {
+		return nil, 0, 0, fmt.Errorf("image %d: %w", index, err)
+	}
+	if im.basisImages[index] && !isBasis(data) {
+		return nil, 0, 0, corrupt("image %d: %s requires Basis KTX2", index, basisExt)
+	}
+	rgba, w, h, err := decodeImage(im.ctx, data, im.lim)
+	if err != nil {
+		return nil, 0, 0, fmt.Errorf("image %d (%s): %w", index, cmp.Or(img.Name, img.URI, img.MimeType), err)
+	}
+	return rgba, w, h, nil
 }
 
 // imageData returns an image's encoded bytes: from a buffer view, a data
@@ -1094,6 +1193,7 @@ func (im *gltfImport) model(meshes []assets.GUID) (*assets.Model, error) {
 		}
 	}
 	m := &assets.Model{Name: name}
+	var instanceNameBytes int64
 	remap := make(map[int]uint32)
 	seen := make([]bool, len(d.Nodes))
 	var walk func(i int, parent int32) error
@@ -1110,6 +1210,23 @@ func (im *gltfImport) model(meshes []assets.GUID) (*assets.Model, error) {
 		}
 		n := d.Nodes[i]
 		mn := assets.ModelNode{Name: n.Name, Parent: parent}
+		if n.Camera != nil {
+			camera := im.cameras[*n.Camera]
+			instanceNameBytes += int64(len(camera.Name))
+			if instanceNameBytes > im.lim.MaxFileBytes {
+				return fmt.Errorf("%w: instantiated camera names", assets.ErrLimit)
+			}
+			mn.Camera = &camera
+		}
+		if light := im.nodeLights[i]; light != nil {
+			// Each instance writes its name, even when many nodes refer
+			// to the same source light.
+			instanceNameBytes += int64(len(light.Name))
+			if instanceNameBytes > im.lim.MaxFileBytes {
+				return fmt.Errorf("%w: instantiated light names exceed %d bytes", assets.ErrLimit, im.lim.MaxFileBytes)
+			}
+			mn.Light = light
+		}
 		t, r, s := n.TranslationOrDefault(), n.RotationOrDefault(), n.ScaleOrDefault()
 		if mat := n.MatrixOrDefault(); mat != gltf.DefaultMatrix {
 			var tv, sv vec3

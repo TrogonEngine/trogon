@@ -116,6 +116,7 @@ scripting, the F1 menu and recovery.
 | --- | --- |
 | `.png`, `.jpg`, `.jpeg` | Textures with mips and block compression where supported |
 | `.psd`, `.psb`, `.kra`, `.ora`, `.aseprite`, `.ase` | The same, from the picture with all visible layers. Neither Photoshop, Krita nor Aseprite is needed. Aseprite animation frames lie side by side |
+| `.ktx2` | 2D textures with plain, Zstandard or ZLIB mip levels |
 | `.glb`, `.gltf` | Models, meshes, materials, skins, animations and morph targets |
 | `.material` | Materials, from JSON |
 | `.wgsl` | Shaders, with `#include` |
@@ -123,6 +124,30 @@ scripting, the F1 menu and recovery.
 | `.hdr` | A prefiltered sky from a Radiance environment map |
 
 To write a release `.pak`, prefilter a sky or check loudness from the command line, use the SDK's [assetbake](https://github.com/TrogonEngine/trogon/tree/main/cmd/assetbake).
+
+### KTX 2.0 textures
+
+With compression set to `auto`, the importer keeps the original mip data
+when the target can sample it. For example, an Android bake can preserve
+ETC2 blocks while a desktop bake can convert the same texture to BC7.
+The importer checks the source size, dimensions and total decoded mip
+bytes before decompressing a level. For Basis Universal, the baker transcodes the top level to
+RGBA8 and regenerates mips for the target. It accepts single 2D `.basis`
+files and KTX2 with ETC1S or UASTC.
+
+To write a Zstandard file, use [bake/ktx2](bake/ktx2) with a baked texture.
+Each level is an independent frame. The descriptor retains the original
+texture format and block size as specified by
+[KTX 2.0](https://github.khronos.org/KTX-Specification/ktxspec.v2.html#_dfd_for_supercompressed_data).
+
+```go
+file, err := ktx2.FromTexture(texture)
+if err != nil {
+    return nil, err
+}
+file.Supercompression = ktx2.SupercompressionZstandard
+return file.Encode()
+```
 
 ## Work in Blender and other programs
 
@@ -176,15 +201,54 @@ when it drops a non-zero weight.
 
 | Extension | What the import does |
 | --- | --- |
+| [`KHR_lights_punctual`](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_lights_punctual) | Keeps point, spot and directional lights on their model nodes, including nodes with no mesh |
 | `KHR_mesh_quantization` | Reads integer and normalised attributes as floats |
 | `KHR_texture_transform` | Applies the offset, rotation and scale to the mesh's UVs. Within one UV set of a material the first texture decides; others that differ warn |
 | `KHR_materials_emissive_strength` | Multiplies the emissive colour |
-| `KHR_materials_clearcoat` | Sets the clearcoat strength; coat roughness and textures are dropped with a warning |
-| `KHR_materials_transmission`, `KHR_materials_ior` | Make the material blended glass with that index of refraction (1.5 by default). Partial transmission bakes as full, with a warning |
-| `KHR_draco_mesh_compression`, `EXT_meshopt_compression`, `KHR_texture_basisu` | Fail when required: export uncompressed meshes and PNG or JPEG images |
+| `KHR_materials_clearcoat` | Uses clearcoat strength and roughness factors and their maps |
+| `KHR_materials_transmission`, `KHR_materials_ior` | Uses transmission factor and map and the index of refraction (1.5 by default) for blended glass |
+| `KHR_draco_mesh_compression` | Decodes indexed triangle primitives by attribute ID |
+| `EXT_meshopt_compression` | Decodes attributes, triangle indices and index sequences, including octahedral, quaternion and exponential filters |
+| `KHR_texture_basisu` | Transcodes the referenced KTX2 image before target compression |
+| `KHR_materials_anisotropy` | Preserves strength and rotation relative to the mesh tangent |
+| `KHR_materials_sheen` | Preserves linear RGB tint, strength and roughness |
+| `KHR_materials_unlit` | Uses the built-in unlit pass with base colour, alpha mode and sidedness |
+| `KHR_materials_specular`, `KHR_materials_ior` | Computes RGB reflectance at normal incidence for dielectrics and applies the specular weight map |
+| `KHR_materials_volume` | Converts thickness and attenuation distance to metres, samples thickness and computes per-channel absorption |
 
-Cameras, `KHR_lights_punctual` lights and other `KHR_materials_*` extensions
-are dropped with a warning; the model format has no place for them yet.
+Compressed imports use the [bundled WebAssembly decoders](bake/codecs/README.md)
+with `node` on the baker's PATH. The tests use Node.js 22. No npm install
+or network connection is needed. The game reads ordinary baked assets.
+
+Perspective and orthographic cameras live on `ModelNode.Camera`. To obtain
+the reverse-Z projection, call `camera.Projection(viewportAspect)`. A missing
+perspective far plane is infinite. The import scale applies to clip distances
+and orthographic half-extents. Select a camera and apply the node's world
+pose in the game.
+
+Light rigs can be imported on their own. Each light inherits its node's
+position and rotation. Spot and directional lights shine along local −Z.
+The `scale` import setting converts explicit light ranges to metres. Node
+scale leaves the range and intensity unchanged. The model stores intensity
+in candela for point and spot lights and lux for directional lights.
+
+Rebake existing materials and glTF sources after the material layout change.
+The importer packs scalar maps in linear space before mip generation.
+
+| Texture | R | G | B | A |
+| --- | --- | --- | --- | --- |
+| Occlusion with `packed_coat` | Occlusion | Clearcoat | Coat roughness | Specular weight |
+| Metallic-roughness with `packed_glass` | Transmission | Roughness | Metallic | Thickness |
+
+Use the same UV set, transform, sampler and dimensions for maps in each
+row. Missing channels default to white. The importer skips maps whose UV
+set or sampler conflicts with the slot, with a warning. A single pixel
+fills the whole image. Other size mismatches use nearest-neighbour
+resampling and produce a warning. Only one transform can be baked per UV
+set. The first bound texture on that set determines it.
+
+Separate coat normals, specular colour maps, sheen maps and anisotropy
+maps still produce warnings. Alpha-masked materials keep their cutout.
 
 ## Morph targets
 

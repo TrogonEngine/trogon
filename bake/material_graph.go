@@ -6,12 +6,12 @@ import (
 	"slices"
 
 	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/core/contracts/gfx"
 )
 
 // MaterialGraph is a directed acyclic graph of scalar parameters and
 // functions. Connections use one-based node numbers. An unconnected
-// surface input keeps the authored value. Only the active instance is
-// baked, so the renderer needs no graph interpreter or extra shader.
+// surface input keeps the authored value. Only the active instance is baked. Spatial inputs compile into the PBR fragment shader.
 type MaterialGraph struct {
 	Nodes     []MaterialNode     `json:"nodes"`
 	Outputs   map[string]int     `json:"outputs"`
@@ -50,7 +50,8 @@ func (g MaterialGraph) Clone() MaterialGraph {
 	return g
 }
 
-// MaterialChannels supplies the same socket names to Studio and the baker.
+// MaterialChannels lists outputs that can be folded into material fields.
+// Weather exposure lives in the surface shader even for a constant mask.
 func MaterialChannels(m *assets.Material) map[string]*float32 {
 	c := map[string]*float32{"opacity": &m.BaseColor[3], "metallic": &m.Metallic, "roughness": &m.Roughness, "clearcoat": &m.Clearcoat, "wetness": &m.Wetness, "anisotropy": &m.Anisotropy, "sheen": &m.Sheen, "thickness": &m.Thickness, "ior": &m.GlassIOR}
 	for i, s := range []string{"red", "green", "blue"} {
@@ -63,20 +64,7 @@ func MaterialChannels(m *assets.Material) map[string]*float32 {
 	return c
 }
 
-func MaterialArity(fn string) int {
-	switch fn {
-	case "parameter":
-		return 0
-	case "invert", "square", "smoothstep":
-		return 1
-	case "multiply", "add", "min", "max":
-		return 2
-	case "mix":
-		return 3
-	}
-	return -1
-}
-
+func MaterialArity(fn string) int { return gfx.PixelArity(fn) }
 func (g *MaterialGraph) evaluate(instance int) ([]float32, error) {
 	if len(g.Nodes) > 128 || len(g.Instances) > 64 || instance < 0 || instance > len(g.Instances) {
 		return nil, fmt.Errorf("invalid material graph size or instance")
@@ -134,6 +122,16 @@ func (g *MaterialGraph) evaluate(instance int) ([]float32, error) {
 					x = v
 				}
 			}
+		case "subtract":
+			x = a - b
+		case "abs":
+			x = float32(math.Abs(float64(a)))
+		case "fract":
+			x = a - float32(math.Floor(float64(a)))
+		case "sin":
+			x = float32(math.Sin(float64(a)))
+		case "height_mix":
+			x = a + (b-a)*min(1, max(0, t+(b-a)*.5))
 		case "invert":
 			x = 1 - a
 		case "square":
@@ -171,11 +169,74 @@ func (g *MaterialGraph) apply(m *assets.Material) error {
 	if err != nil {
 		return err
 	}
+	// Topologically order reachable spatial branches, folding constants.
+	remap := make([]int, len(vals))
+	constants := make([]int, len(vals))
+	var nodes []gfx.PixelNode
+	constant := func(id int) int {
+		if constants[id-1] == 0 {
+			nodes = append(nodes, gfx.PixelNode{Op: "parameter", Value: vals[id-1]})
+			constants[id-1] = len(nodes)
+		}
+		return constants[id-1]
+	}
+	var emit func(int) int
+	emit = func(id int) int {
+		if remap[id-1] != 0 {
+			return remap[id-1]
+		}
+		n := g.Nodes[id-1]
+		pixel := len(n.Inputs) == 0 && n.Function != "parameter" || n.Function == "noise"
+		for _, src := range n.Inputs {
+			if emit(src) > 0 {
+				pixel = true
+			}
+		}
+		if !pixel {
+			remap[id-1] = -1
+			return -1
+		}
+		out := gfx.PixelNode{Op: n.Function}
+		for _, src := range n.Inputs {
+			j := remap[src-1]
+			if j < 0 {
+				j = constant(src)
+			}
+			out.Inputs = append(out.Inputs, j)
+		}
+		nodes = append(nodes, out)
+		remap[id-1] = len(nodes)
+		return len(nodes)
+	}
 	slots := MaterialChannels(m)
-	for name, id := range g.Outputs {
+	names := make([]string, 0, len(g.Outputs))
+	for name := range g.Outputs {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		id := g.Outputs[name]
 		dst := slots[name]
-		if dst == nil || id < 1 || id > len(vals) {
+		if (dst == nil && name != "weather_exposure") || id < 1 || id > len(vals) {
 			return fmt.Errorf("invalid surface connection %q", name)
+		}
+		j := emit(id)
+		if j < 0 && name == "weather_exposure" {
+			if vals[id-1] < 0 || vals[id-1] > 1 {
+				return fmt.Errorf("%s must be between zero and one", name)
+			}
+			j = constant(id)
+		}
+		if j > 0 {
+			if m.Surface == nil {
+				m.Surface = new(gfx.SurfaceGraph)
+			}
+			if m.Surface.Outputs == nil {
+				m.Surface.Outputs = map[string]int{}
+			}
+			m.Surface.Nodes = nodes
+			m.Surface.Outputs[name] = j
+			continue
 		}
 		x := vals[id-1]
 		switch name {

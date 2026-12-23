@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/core/contracts/gfx"
 )
 
 // MaterialSchemaVersion is the schema_version of .material files this
@@ -28,28 +29,30 @@ const MaterialSchemaVersion = 1
 //	  }
 //	}
 type MaterialFile struct {
-	Graph             *MaterialGraph `json:"graph,omitempty"`
-	SchemaVersion     int            `json:"schema_version"`
-	Name              string         `json:"name,omitempty"`
-	Shader            string         `json:"shader,omitempty"`
-	Features          []string       `json:"features,omitempty"` // extra feature keys
-	BaseColor         *[4]float32    `json:"base_color,omitempty"`
-	Metallic          *float32       `json:"metallic,omitempty"`
-	Roughness         *float32       `json:"roughness,omitempty"`
-	Emissive          *[3]float32    `json:"emissive,omitempty"`
-	NormalScale       *float32       `json:"normal_scale,omitempty"`
-	OcclusionStrength *float32       `json:"occlusion_strength,omitempty"`
-	AlphaMode         string         `json:"alpha_mode,omitempty"` // opaque, mask, blend
-	AlphaCutoff       *float32       `json:"alpha_cutoff,omitempty"`
-	Scatter           *[3]float32    `json:"scatter,omitempty"`
-	Clearcoat         *float32       `json:"clearcoat,omitempty"`
-	GlassIOR          *float32       `json:"glass_ior,omitempty"`
-	Thickness         *float32       `json:"thickness,omitempty"`
-	Absorption        *[3]float32    `json:"absorption,omitempty"`
-	Wetness           *float32       `json:"wetness,omitempty"`
-	Anisotropy        *float32       `json:"anisotropy,omitempty"`
-	Sheen             *float32       `json:"sheen,omitempty"`
-	Subsurface        *[3]float32    `json:"subsurface,omitempty"`
+	Optics            gfx.MaterialOptics `json:"optics,omitempty"`
+	Surface           *gfx.SurfaceGraph  `json:"surface,omitempty"`
+	Graph             *MaterialGraph     `json:"graph,omitempty"`
+	SchemaVersion     int                `json:"schema_version"`
+	Name              string             `json:"name,omitempty"`
+	Shader            string             `json:"shader,omitempty"`
+	Features          []string           `json:"features,omitempty"` // extra feature keys
+	BaseColor         *[4]float32        `json:"base_color,omitempty"`
+	Metallic          *float32           `json:"metallic,omitempty"`
+	Roughness         *float32           `json:"roughness,omitempty"`
+	Emissive          *[3]float32        `json:"emissive,omitempty"`
+	NormalScale       *float32           `json:"normal_scale,omitempty"`
+	OcclusionStrength *float32           `json:"occlusion_strength,omitempty"`
+	AlphaMode         string             `json:"alpha_mode,omitempty"` // opaque, mask, blend
+	AlphaCutoff       *float32           `json:"alpha_cutoff,omitempty"`
+	Scatter           *[3]float32        `json:"scatter,omitempty"`
+	Clearcoat         *float32           `json:"clearcoat,omitempty"`
+	GlassIOR          *float32           `json:"glass_ior,omitempty"`
+	Thickness         *float32           `json:"thickness,omitempty"`
+	Absorption        *[3]float32        `json:"absorption,omitempty"`
+	Wetness           *float32           `json:"wetness,omitempty"`
+	Anisotropy        *float32           `json:"anisotropy,omitempty"`
+	Sheen             *float32           `json:"sheen,omitempty"`
+	Subsurface        *[3]float32        `json:"subsurface,omitempty"`
 
 	DoubleSided bool                       `json:"double_sided,omitempty"`
 	Textures    map[string]MaterialTexture `json:"textures,omitempty"` // by slot name
@@ -103,6 +106,13 @@ func (f *MaterialFile) Material() (*assets.Material, error) {
 	}
 	m := assets.DefaultMaterial()
 	m.Name = f.Name
+	if f.Surface != nil {
+		s := *f.Surface
+		if len(s.Nodes)+len(s.Outputs) > 0 && f.Graph != nil {
+			return nil, fmt.Errorf("provide only one surface graph")
+		}
+		m.Surface = &s
+	}
 	if f.Shader != "" {
 		m.Shader = f.Shader
 	}
@@ -125,6 +135,7 @@ func (f *MaterialFile) Material() (*assets.Material, error) {
 	if f.Scatter != nil {
 		m.Scatter = *f.Scatter
 	}
+	m.Optics = f.Optics
 	set(&m.Clearcoat, f.Clearcoat)
 	set(&m.GlassIOR, f.GlassIOR)
 	set(&m.Thickness, f.Thickness)
@@ -194,7 +205,7 @@ type MaterialImporter struct{}
 func (MaterialImporter) Name() string { return "material" }
 
 // Version implements [Importer].
-func (MaterialImporter) Version() int { return 1 }
+func (MaterialImporter) Version() int { return 2 }
 
 // Extensions implements [Importer].
 func (MaterialImporter) Extensions() []string { return []string{".material"} }
