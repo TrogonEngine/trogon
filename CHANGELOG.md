@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.1 - 2026-12-21
+
+### Fixed
+
+- fix(ci): reject version downgrades and start checks for generated PRs ([#31](https://github.com/TrogonEngine/agents/pull/31))
+
+[Full comparison](https://github.com/TrogonEngine/agents/compare/v0.1.0...v0.1.1)
+
 ## v0.1.0 - 2026-12-21
 
 ### Dependencies
