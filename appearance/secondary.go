@@ -4,10 +4,11 @@ package appearance
 
 import (
 	"fmt"
-	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/gfx"
 	"math"
 	"slices"
+
+	"github.com/go-gl/mathgl/mgl32"
+	"github.com/trogonengine/core/contracts/gfx"
 )
 
 type vec = mgl32.Vec3
@@ -41,11 +42,18 @@ type Collider struct {
 	Radius float32
 }
 
+// Capsule follows a bone in the rig's local coordinates.
+type Capsule struct {
+	A, B   vec
+	Radius float32
+}
+
 // Forces is sampled once per tick. Include attachment inertia in Acceleration.
 type Forces struct {
 	Acceleration, Wind vec
 	Drag, Stiffness    float32
 	Colliders          []Collider
+	Capsules           []Capsule
 }
 type Motion struct {
 	rig               *Rig
@@ -56,7 +64,7 @@ func (r *Rig) Bind() *Motion { return &Motion{r, slices.Clone(r.rest), slices.Cl
 func (m *Motion) Reset()     { copy(m.current, m.rig.rest); copy(m.previous, m.rig.rest) }
 
 // Advance integrates 60 Hz Verlet steps, projects edge constraints and
-// resolves spheres around the head or body. Anchors follow the attachment.
+// resolves spheres and capsules around the head or body. Anchors follow the attachment.
 func (m *Motion) Advance(steps int, f Forces) error {
 	if steps < 0 || steps > 240 || !bounded(f.Acceleration) || !bounded(f.Wind) || !(f.Drag >= 0 && f.Drag <= 1 && f.Stiffness >= 0 && f.Stiffness <= 1) {
 		return fmt.Errorf("appearance: invalid time or forces")
@@ -64,6 +72,11 @@ func (m *Motion) Advance(steps int, f Forces) error {
 	for _, c := range f.Colliders {
 		if !(c.Radius > 0 && c.Radius < 1000) || !bounded(c.Center) {
 			return fmt.Errorf("appearance: invalid collider")
+		}
+	}
+	for _, c := range f.Capsules {
+		if !bounded(c.A) || !bounded(c.B) || !(c.Radius > 0 && c.Radius < 1000) {
+			return fmt.Errorf("appearance: invalid capsule")
 		}
 	}
 	r := m.rig
@@ -98,23 +111,42 @@ func (m *Motion) Advance(steps int, f Forces) error {
 				}
 			}
 			for _, c := range f.Colliders {
-				for i, v := range m.current {
-					if r.pinned[i] {
-						continue
-					}
-					d := v.Sub(c.Center)
-					if d.LenSqr() >= c.Radius*c.Radius {
-						continue
-					}
-					if d.LenSqr() < 1e-12 {
-						d = vec{0, 0, 1}
-					}
-					m.current[i] = c.Center.Add(d.Normalize().Mul(c.Radius))
-				}
+				m.resolve(Capsule{c.Center, c.Center, c.Radius})
+			}
+			for _, c := range f.Capsules {
+				m.resolve(c)
 			}
 		}
 	}
 	return nil
+}
+
+func (m *Motion) resolve(c Capsule) {
+	axis := c.B.Sub(c.A)
+	for i, v := range m.current {
+		if m.rig.pinned[i] {
+			continue
+		}
+		center := c.A
+		if axis.LenSqr() > 1e-12 {
+			center = center.Add(axis.Mul(min(1, max(0, v.Sub(c.A).Dot(axis)/axis.LenSqr()))))
+		}
+		d := v.Sub(center)
+		if d.LenSqr() >= c.Radius*c.Radius {
+			continue
+		}
+		if d.LenSqr() < 1e-12 {
+			d = vec{0, 0, 1}
+			if axis.LenSqr() > 1e-12 {
+				n := axis.Normalize()
+				if n[2] > .9 || n[2] < -.9 {
+					d = vec{1, 0, 0}
+				}
+				d = d.Sub(n.Mul(n.Dot(d)))
+			}
+		}
+		m.current[i] = center.Add(d.Normalize().Mul(c.Radius))
+	}
 }
 
 // Palette submits only joint deltas. The renderer skins the resident mesh.

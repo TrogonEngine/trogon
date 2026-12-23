@@ -3,11 +3,12 @@ package appearance
 import (
 	"bufio"
 	"fmt"
-	"github.com/trogonengine/core/contracts/gfx"
 	"io"
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/trogonengine/core/contracts/gfx"
 )
 
 type Fibre string
@@ -23,6 +24,7 @@ const (
 type Groom struct {
 	Rig          Rig
 	Tubes, Cards gfx.MeshData
+	Material     gfx.MaterialDesc // shared by both levels
 }
 
 func ImportGroom(src io.Reader, kind Fibre, radius float32) (*Groom, error) {
@@ -30,6 +32,7 @@ func ImportGroom(src io.Reader, kind Fibre, radius float32) (*Groom, error) {
 		return nil, fmt.Errorf("appearance: invalid groom style")
 	}
 	g := &Groom{Tubes: gfx.MeshData{Label: string(kind), Format: gfx.MeshPosNormalUVTangent}, Cards: gfx.MeshData{Label: string(kind) + " cards", Format: gfx.MeshPosNormalUVTangent}}
+	g.Material = strandMaterial(kind)
 	var points []vec
 	scan := bufio.NewScanner(src)
 	for line := 1; scan.Scan(); line++ {
@@ -132,20 +135,38 @@ func (g *Groom) build(first int, radius float32) {
 	}
 }
 
+func strandMaterial(kind Fibre) gfx.MaterialDesc {
+	p := gfx.MaterialParams{BaseColor: vec{.085, .036, .017}.Vec4(1), Roughness: .36}
+	p.Optics.Strand = true
+	p.Optics.UseDielectricF0 = true
+	p.Optics.DielectricF0 = vec{.0465, .0465, .0465}
+	return gfx.MaterialDesc{Label: string(kind), Params: p, DoubleSided: true}
+}
+
 // FacialMaterials gives independent, editable linear-space starting points.
 func FacialMaterials() map[string]gfx.MaterialDesc {
 	makeMat := func(label string, color vec, roughness, coat float32, scatter vec) gfx.MaterialDesc {
 		return gfx.MaterialDesc{Label: label, Params: gfx.MaterialParams{BaseColor: color.Vec4(1), Roughness: roughness, Clearcoat: coat, Subsurface: scatter}}
 	}
-	hair := makeMat("hair", vec{.085, .036, .017}, .36, 0, vec{})
-	hair.DoubleSided = true
-	hair.Params.Anisotropy = .74
-	hair.Params.Sheen = .25
+	skin := makeMat("skin", vec{.52, .25, .15}, .52, .08, vec{.0035, .0014, .00065})
+	skin.Params.Thickness = .008
+	iris := makeMat("iris", vec{.028, .072, .042}, .44, .04, vec{})
+	iris.Params.Optics.IrisDepth = .18
+	iris.Params.Optics.UseDielectricF0 = true
+	iris.Params.Optics.DielectricF0 = vec{.006, .006, .006}
+	cornea := makeMat("cornea", vec{1, 1, 1}, .035, 1, vec{})
+	cornea.Alpha = gfx.AlphaBlend
+	cornea.Params.BaseColor[3] = .7
+	cornea.Params.GlassIOR = 1.376
+	cornea.Params.Thickness = .00055
+	cornea.Params.Optics.Transmission = .94
+	cornea.NoCastShadows = true
 	return map[string]gfx.MaterialDesc{
-		"skin":  makeMat("skin", vec{.52, .25, .15}, .52, .08, vec{.0035, .0014, .00065}),
-		"eye":   makeMat("eye", vec{.68, .73, .69}, .14, 1, vec{.00035, .00024, .00016}),
-		"iris":  makeMat("iris", vec{.028, .072, .042}, .2, .9, vec{}),
-		"teeth": makeMat("teeth", vec{.8, .73, .59}, .29, .4, vec{.0006, .00045, .00025}),
-		"hair":  hair,
+		"cornea": cornea,
+		"skin":   skin,
+		"eye":    makeMat("eye", vec{.68, .73, .69}, .14, 1, vec{.00035, .00024, .00016}),
+		"iris":   iris,
+		"teeth":  makeMat("teeth", vec{.8, .73, .59}, .29, .4, vec{.0006, .00045, .00025}),
+		"hair":   strandMaterial(Hair),
 	}
 }
