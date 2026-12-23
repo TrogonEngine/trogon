@@ -8,10 +8,8 @@ github.com/klauspost/compress v1.20.0 h1:a3C1ke2ohxFymNlb2HWAHjDeKCI90scRskErZkR
 github.com/klauspost/compress v1.20.0/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
 github.com/qmuntal/gltf v0.29.0 h1:YfyKBpPfPJu862AhVokWKGUPD21aeUsN0DpGfkCG7+o=
 github.com/qmuntal/gltf v0.29.0/go.mod h1:YoXZOt0Nc0kIfSKOLZIRoV4FycdC+GzE+3JgiAGYoMs=
-github.com/trogonengine/core v0.1.1-0.20261223095440-a16379ddc4f1 h1:xFPXgvM29wZkAxm+f9Sb1MG56OnddsvnNli1T0+qVRo=
-github.com/trogonengine/core v0.1.1-0.20261223095440-a16379ddc4f1/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
-github.com/trogonengine/core v0.2.2-0.20261223184221-cc6a6f427404 h1:GRoO81rcRz5H+8f6up1pUpjj3LDfFUnAM7NwqhxB4Ko=
-github.com/trogonengine/core v0.2.2-0.20261223184221-cc6a6f427404/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
+github.com/trogonengine/core v0.2.2-0.20261223202418-4eff05723e50 h1:AAs8XS+C9NyP3805Jed6/WicvxiceySdYQCAqfj8wlg=
+github.com/trogonengine/core v0.2.2-0.20261223202418-4eff05723e50/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
 github.com/trogonengine/mods v0.1.0 h1:eCpUjY11qPlCBsM69IZHUrp3+GyflTwqWHwitFks0No=
 github.com/trogonengine/mods v0.1.0/go.mod h1:dpyvZUqSnfnfIWhAlnt2bbIe5j0SWK4eKfaUO+ZSx4o=
 golang.org/x/sys v0.47.0 h1:o7XGOvZQCADBQQ4Y7VNq2dRWQR7JmOUW8Kxx4ZsNgWs=
