@@ -166,3 +166,39 @@ func TestBridgeReadOnlyRefreshAndShutdown(t *testing.T) {
 		t.Fatalf("revocation: %d notifications, catalog %s", c.toolChanges, list)
 	}
 }
+
+func TestBridgeDiscoversProjectFeatures(t *testing.T) {
+	if runtime.GOOS == "js" || runtime.GOOS == "wasip1" {
+		t.Skip("no local sockets")
+	}
+	e := startEngine(t, null.NewPlugin(null.Config{}))
+	c := startBridge(t, e)
+	c.send("initialize", map[string]any{"protocolVersion": "2025-06-18"}, false)
+	c.send("notifications/initialized", nil, true)
+	c.send("tools/list", nil, false)
+	var catalog discovery
+	c.ok("help", "features", nil, &catalog)
+	if catalog.Status != "live" || catalog.SchemaStatus != "live" || !slices.Contains(catalog.Components, "room.transform") || len(catalog.SDK) != len(sdk) || !slices.Contains(catalog.Tools["cmd"], "batch") {
+		t.Fatal(catalog)
+	}
+	var fields discovery
+	c.ok("help", "features", map[string]any{"query": "position", "kind": "component"}, &fields)
+	if len(fields.Results) != 1 || fields.Results[0].Name != "room.transform" || fields.Results[0].Fields["position"] == nil {
+		t.Fatal(fields)
+	}
+	var edit discovery
+	c.ok("help", "features", map[string]any{"query": "cmd.batch", "kind": "tool"}, &edit)
+	if len(edit.Results) == 0 || edit.Results[0].Example == nil {
+		t.Fatal(edit)
+	}
+	e.api.SetReadOnly(true)
+	var restricted discovery
+	c.ok("help", "features", nil, &restricted)
+	if _, ok := restricted.Tools["cmd"]; ok {
+		t.Fatal("advertised writes in read-only mode")
+	}
+	c.send("ping", nil, false)
+	if c.toolChanges != 1 {
+		t.Fatal("expected change notification", c.toolChanges)
+	}
+}
