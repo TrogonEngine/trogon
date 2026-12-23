@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.1 - 2026-12-23
+
+### Fixed
+
+- fix(ci): reject version downgrades and start checks for generated PRs ([#69](https://github.com/TrogonEngine/editor/pull/69))
+
+### Changed
+
+- Paint tile maps in Studio ([#68](https://github.com/TrogonEngine/editor/pull/68))
+
+[Full comparison](https://github.com/TrogonEngine/editor/compare/v0.1.0...v0.1.1)
+
 ## v0.1.0 - 2026-12-21
 
 ### Added
