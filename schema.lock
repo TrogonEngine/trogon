@@ -1075,6 +1075,22 @@
           "class": "runtime"
         }
       ]
+    },
+    {
+      "id": 20,
+      "name": "gfx.impostor",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneImpostor",
+      "version": 1,
+      "fingerprint": "6baddd4a9b59e158",
+      "fields": [
+        {
+          "id": 1,
+          "name": "distance",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
     }
   ]
 }
