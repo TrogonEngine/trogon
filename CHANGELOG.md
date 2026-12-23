@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.1 - 2026-12-21
+
+### Fixed
+
+- fix(ci): reject version downgrades and start checks for generated PRs ([#21](https://github.com/TrogonEngine/characters/pull/21))
+
+[Full comparison](https://github.com/TrogonEngine/characters/compare/v0.1.0...v0.1.1)
+
 ## v0.1.0 - 2026-12-21
 
 ### Added
