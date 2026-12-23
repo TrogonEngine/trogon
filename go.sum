@@ -38,8 +38,8 @@ github.com/trogonengine/characters v0.1.2-0.20261223184116-1bb1c731f8f1 h1:FrjFc
 github.com/trogonengine/characters v0.1.2-0.20261223184116-1bb1c731f8f1/go.mod h1:o8lmlLJHKrMf2mAvmwkbBMa1TYEmRObU7pkMpI+GyjE=
 github.com/trogonengine/core v0.2.2-0.20261223202418-4eff05723e50 h1:AAs8XS+C9NyP3805Jed6/WicvxiceySdYQCAqfj8wlg=
 github.com/trogonengine/core v0.2.2-0.20261223202418-4eff05723e50/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
-github.com/trogonengine/effects v0.1.2-0.20261223184116-9ea304003772 h1:qNXkWP8Zrk0pqiT2CsUqHL82gOwNAOqNN4n0ybddQrw=
-github.com/trogonengine/effects v0.1.2-0.20261223184116-9ea304003772/go.mod h1:QCOt0Rc78REackKju8DpepGiNC8wnsZSA7qzU3F0IRU=
+github.com/trogonengine/effects v0.1.1 h1:eNivJjj6TRMB6Q4PFWhuInPIfBbjiCjns8um1dvMvIE=
+github.com/trogonengine/effects v0.1.1/go.mod h1:QCOt0Rc78REackKju8DpepGiNC8wnsZSA7qzU3F0IRU=
 github.com/trogonengine/goffi v0.6.9-0.20261221175308-7685795abdbd h1:JEQxgVIynmbGD+X9r30Idfjib6EsV29bOLdJusc9CqM=
 github.com/trogonengine/goffi v0.6.9-0.20261221175308-7685795abdbd/go.mod h1:AsD9egBMHyxyw3kzhBr1BKsmd+fgwitZ7tapj+pN/UM=
 github.com/trogonengine/gpu v0.1.1-0.20261223184117-47b38ca6b6dd h1:0JOtIwpwRsTdz5ZXGIl3j1W6kkVxh9S8uaGHDfGHiFw=

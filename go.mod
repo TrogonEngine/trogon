@@ -15,7 +15,7 @@ require (
 	github.com/trogonengine/canvas v0.1.0
 	github.com/trogonengine/characters v0.1.2-0.20261223184116-1bb1c731f8f1
 	github.com/trogonengine/core v0.2.2-0.20261223202418-4eff05723e50
-	github.com/trogonengine/effects v0.1.2-0.20261223184116-9ea304003772
+	github.com/trogonengine/effects v0.1.1
 	github.com/trogonengine/gpu v0.1.1-0.20261223184117-47b38ca6b6dd
 	github.com/trogonengine/mixer v0.1.0
 	github.com/trogonengine/physics v0.1.2-0.20261223211435-a459f16d464c
