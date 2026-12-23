@@ -31,6 +31,12 @@ type slot struct {
 	acc *access      // for views; see Resolve
 }
 
+// slotTable is every slot, in the order of the store's types once synced.
+type slotTable struct {
+	slots []slot
+	index [256]int16 // by Ark ID: the index in slots, -1 for a type not in it
+}
+
 // access is one component type resolved for a view: world.Accessor.
 type access struct {
 	s   *Store
@@ -96,9 +102,9 @@ type Store struct {
 	ids   *ecs.Map[stableID]
 	revs  *ecs.Map[revision]
 
-	// slots is in ascending component ID. A sync replaces the slice and
+	// slots is in ascending component ID. A sync replaces the table and
 	// never changes one in place, so a reader needs no lock.
-	slots  atomic.Pointer[[]slot]
+	slots  atomic.Pointer[slotTable]
 	slotMu sync.Mutex // serializes syncs
 	// scratch holds the Ark IDs of a query while it is made (see query).
 	scratch   []ecs.ID
@@ -153,7 +159,7 @@ func (s *Store) syncSlots() {
 	s.slotMu.Lock()
 	defer s.slotMu.Unlock()
 	slots := s.loadSlots()
-	if len(slots) == s.types.Len() {
+	if s.slots.Load() != nil && len(slots) == s.types.Len() {
 		return
 	}
 	slots = slices.Clone(slots)
@@ -167,13 +173,20 @@ func (s *Store) syncSlots() {
 		sl.acc = &access{s: s, id: sl.id, typ: sl.typ}
 		slots = slices.Insert(slots, j, sl)
 	}
-	s.slots.Store(&slots)
+	t := &slotTable{slots: slots}
+	for i := range t.index {
+		t.index[i] = -1
+	}
+	for j := range slots {
+		t.index[slots[j].id.Index()] = int16(j)
+	}
+	s.slots.Store(t)
 }
 
 // loadSlots returns the current slot list.
 func (s *Store) loadSlots() []slot {
-	if p := s.slots.Load(); p != nil {
-		return *p
+	if t := s.slots.Load(); t != nil {
+		return t.slots
 	}
 	return nil
 }
@@ -191,9 +204,18 @@ func (s *Store) Resolve(c core.ComponentID) world.Accessor {
 func (s *Store) slot(c core.ComponentID) *slot {
 	for range 2 {
 		slots := s.loadSlots()
-		j, found := slices.BinarySearchFunc(slots, c, func(sl slot, id core.ComponentID) int { return cmp.Compare(sl.ct.ID(), id) })
-		if found {
-			return &slots[j]
+		// Not slices.BinarySearchFunc, which copies a slot a step.
+		lo, hi := 0, len(slots)
+		for lo < hi {
+			mid := int(uint(lo+hi) >> 1)
+			if slots[mid].ct.ID() < c {
+				lo = mid + 1
+			} else {
+				hi = mid
+			}
+		}
+		if lo < len(slots) && slots[lo].ct.ID() == c {
+			return &slots[lo]
 		}
 		if _, ok := s.types.ByID(c); !ok {
 			return nil
@@ -320,6 +342,26 @@ func (s *Store) Len() int {
 func (s *Store) At(i int) world.Entity {
 	s.settle()
 	return handle(s.sorted[i].e)
+}
+
+// List implements world.Lister. It does not allocate once every type is
+// registered with Ark.
+func (s *Store) List(i int) (world.Entity, uuid.UUID, world.TypeSet) {
+	s.settle()
+	t := s.slots.Load()
+	if len(t.slots) != s.types.Len() {
+		s.syncSlots() // the slots must be in the order of the types
+		t = s.slots.Load()
+	}
+	en := s.sorted[i]
+	var has world.TypeSet
+	ids := s.w.Unsafe().IDs(en.e)
+	for k := range ids.Len() {
+		if j := t.index[ids.Get(k).Index()]; j >= 0 {
+			has.Add(int(j))
+		}
+	}
+	return handle(en.e), en.id, has
 }
 
 // settle brings sorted up to date with the spawns and destroys since the

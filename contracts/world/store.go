@@ -1,6 +1,7 @@
 package world
 
 import (
+	"math/bits"
 	"uuid"
 
 	"github.com/trogonengine/core"
@@ -214,6 +215,25 @@ type Resolver interface {
 	Resolve(c core.ComponentID) Accessor
 }
 
+// TypeSet is a set of component types: bit j%64 of word j/64 stands for the
+// j-th type of a store's [Types].
+type TypeSet [4]uint64
+
+// Add adds the j-th type, which must be below [MaxTypeSet].
+func (t *TypeSet) Add(j int) { t[j>>6] |= 1 << (j & 63) }
+
+// MaxTypeSet is the number of types a [TypeSet] has room for.
+const MaxTypeSet = len(TypeSet{}) * 64
+
+// Lister is implemented by a [Store] that knows which components an entity
+// has without being asked about every type: hashing, saving and capturing
+// use it, since a game registers many types and an entity has few of them.
+type Lister interface {
+	// List returns the i-th live entity in ascending stable-ID order, as
+	// [Store.At] does, its stable ID and the types of its components.
+	List(i int) (Entity, uuid.UUID, TypeSet)
+}
+
 // View is typed access to one component type in one store, built by [Read]
 // or [Write] once per system run. Its methods do not allocate.
 //
@@ -263,15 +283,12 @@ func HashStore(s Store, h *core.StateHasher) {
 	n := s.Len()
 	h.Uint64(uint64(n))
 	types := s.Types()
-	rd := newComponentReader(s)
+	rd := newComponentReader(s, core.HashedClasses)
 	for i := range n {
-		e := s.At(i)
-		h.UUID(s.ID(e))
-		for j := range types.Len() {
+		e, id := rd.entity(i)
+		h.UUID(id)
+		for j := rd.next(0); j < types.Len(); j = rd.next(j + 1) {
 			ct := types.At(j)
-			if !ct.Stored(core.HashedClasses) {
-				continue
-			}
 			if p := rd.get(e, j, ct); p != nil {
 				ct.HashState(p, h)
 			}
@@ -279,18 +296,32 @@ func HashStore(s Store, h *core.StateHasher) {
 	}
 }
 
-// componentReader reads a store's components like Store.Get, type by type
-// in the order of its Types, through accessors resolved once when the
-// store is a [Resolver]: what hashing, saving and capturing do for every
-// entity.
+// componentReader reads the components of a store that a use with a class
+// mask stores, like Store.Get, type by type in the order of its Types: what
+// hashing, saving and capturing do for every entity. It goes through
+// accessors resolved once when the store is a [Resolver], and only over the
+// types an entity has when it is a [Lister].
 type componentReader struct {
-	s   Store
-	acc [64]Accessor // by index in s.Types(); the rest through s.Get
-	n   int
+	s      Store
+	types  *Types
+	mask   core.ClassMask
+	acc    [64]Accessor // by index in s.Types(); the rest through s.Get
+	n      int
+	lister Lister  // nil: try every type
+	stored TypeSet // the types mask stores, with a lister
+	has    TypeSet // of those, the current entity's
 }
 
-func newComponentReader(s Store) componentReader {
-	d := componentReader{s: s}
+func newComponentReader(s Store, mask core.ClassMask) componentReader {
+	d := componentReader{s: s, types: s.Types(), mask: mask}
+	if l, ok := s.(Lister); ok && d.types.Len() <= MaxTypeSet {
+		d.lister = l
+		for j := range d.types.Len() {
+			if d.types.At(j).Stored(mask) {
+				d.stored.Add(j)
+			}
+		}
+	}
 	if r, ok := s.(Resolver); ok {
 		types := s.Types()
 		d.n = min(types.Len(), len(d.acc))
@@ -299,6 +330,55 @@ func newComponentReader(s Store) componentReader {
 		}
 	}
 	return d
+}
+
+// entity makes the i-th entity in stable-ID order the current one.
+func (d *componentReader) entity(i int) (Entity, uuid.UUID) {
+	if d.lister == nil {
+		e := d.s.At(i)
+		return e, d.s.ID(e)
+	}
+	e, id, has := d.lister.List(i)
+	for w := range has {
+		d.has[w] = has[w] & d.stored[w]
+	}
+	return e, id
+}
+
+// next returns the index of the first stored type from the j-th on that the
+// current entity may have, or the number of types.
+func (d *componentReader) next(j int) int {
+	n := d.types.Len()
+	if d.lister == nil {
+		for j < n && !d.types.At(j).Stored(d.mask) {
+			j++
+		}
+		return j
+	}
+	for w := j >> 6; w < len(d.has); w++ {
+		if rest := d.has[w] >> (j & 63); rest != 0 {
+			return j + bits.TrailingZeros64(rest)
+		}
+		j = (w + 1) << 6
+	}
+	return n
+}
+
+// count returns how many stored components e, the current entity, has.
+func (d *componentReader) count(e Entity) int {
+	count := 0
+	if d.lister != nil {
+		for _, w := range d.has {
+			count += bits.OnesCount64(w)
+		}
+		return count
+	}
+	for j := d.next(0); j < d.types.Len(); j = d.next(j + 1) {
+		if d.s.Has(e, d.types.At(j).ID()) {
+			count++
+		}
+	}
+	return count
 }
 
 // get returns e's component of ct, the j-th of the store's types.

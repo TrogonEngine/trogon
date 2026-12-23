@@ -93,15 +93,12 @@ const ErrScene core.Error = "world: bad scene"
 func Capture(s Store, m core.ClassMask) *Scene {
 	sc := &Scene{Entities: make([]SceneEntity, 0, s.Len())}
 	types := s.Types()
-	rd := newComponentReader(s)
+	rd := newComponentReader(s, m)
 	for i := range s.Len() {
-		e := s.At(i)
-		se := SceneEntity{ID: s.ID(e)}
-		for j := range types.Len() {
+		e, id := rd.entity(i)
+		se := SceneEntity{ID: id}
+		for j := rd.next(0); j < types.Len(); j = rd.next(j + 1) {
 			ct := types.At(j)
-			if !Stored(ct, m) {
-				continue
-			}
 			p := rd.get(e, j, ct)
 			if p == nil {
 				continue

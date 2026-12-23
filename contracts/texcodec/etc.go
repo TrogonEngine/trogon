@@ -1,6 +1,12 @@
 package texcodec
 
-import "encoding/binary"
+import (
+	"encoding/binary"
+	"math"
+)
+
+// noFit is an error that every real fit beats, with room to add to it.
+const noFit = math.MaxInt / 2
 
 // ETC2 and EAC, as the Khronos Data Format Specification (section
 // "ETC2 compressed texture image formats") defines them. A block is
@@ -125,7 +131,7 @@ func decodeETC2RGB(b []byte, px [][4]byte) {
 // decodes closest among the candidates of each mode.
 func encodeETC2RGB(dst []byte, px [][4]byte) {
 	var best [8]byte
-	bestErr := 1 << 62
+	bestErr := noFit
 	try := func(b [8]byte, err int) {
 		if err < bestErr {
 			best, bestErr = b, err
@@ -235,7 +241,7 @@ func fitSub(px [][4]byte, texels *[8]int, bits int, lo, hi rgb) subChoice {
 		}
 		return q
 	}
-	best := subChoice{err: 1 << 62}
+	best := subChoice{err: noFit}
 	try := func(q rgb, t int) int {
 		err, idx, msum := evalSub(px, texels, expandBase(q, bits), t, best.err)
 		if err < best.err {
@@ -270,7 +276,7 @@ func etcIndexBits(lo *uint32, i, k int) {
 // etc1Block fits the individual and differential modes with both flips.
 func etc1Block(px [][4]byte) ([8]byte, int) {
 	var best [8]byte
-	bestErr := 1 << 62
+	bestErr := noFit
 	full4, full5 := rgb{15, 15, 15}, rgb{31, 31, 31}
 	for flip := range 2 {
 		subs := &subTexels[flip]
@@ -381,14 +387,14 @@ func blockError(b []byte, px [][4]byte) int {
 func thBlock(px [][4]byte) ([8]byte, int) {
 	var cl [2]rgb
 	if !twoClusters(px, &cl) {
-		return [8]byte{}, 1 << 62
+		return [8]byte{}, noFit
 	}
 	var q [2]rgb
 	for k := range 2 {
 		q[k] = rgb{quantize(cl[k][0], 4), quantize(cl[k][1], 4), quantize(cl[k][2], 4)}
 	}
 	var best [8]byte
-	bestErr := 1 << 62
+	bestErr := noFit
 	ext := func(c rgb) rgb { return rgb{c[0]<<4 | c[0], c[1]<<4 | c[1], c[2]<<4 | c[2]} }
 	// T mode: one cluster is a single colour, the other a centre ± d.
 	for single := range 2 {
@@ -480,7 +486,7 @@ func twoClusters(px [][4]byte, cl *[2]rgb) bool {
 	// weighted by every channel's range.
 	axis := rgb{hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]}
 	proj := func(p [4]byte) int { return axis[0]*int(p[0]) + axis[1]*int(p[1]) + axis[2]*int(p[2]) }
-	minP, maxP := 1<<62, -1
+	minP, maxP := noFit, -1
 	for _, p := range px[:16] {
 		v := proj(p)
 		if v < minP {
@@ -550,7 +556,7 @@ func eacFit(dst []byte, target *[16]int, value func(base, mul, mod int) int, ste
 	for _, t := range target {
 		lo, hi = min(lo, t), max(hi, t)
 	}
-	bestErr := 1 << 62
+	bestErr := noFit
 	var best uint64
 	for ti := range eacModifiers {
 		tab := &eacModifiers[ti]
