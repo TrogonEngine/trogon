@@ -4,13 +4,22 @@ inputs:
   token:
     description: Repository token with contents write and pull requests write
     required: true
+outputs:
+  head:
+    description: Generated PR commit, empty when no PR was created or refreshed
+    value: ${{ steps.publish.outputs.head }}
 runs:
   using: composite
   steps:
     - name: Open the release PR or tag the merged release
+      id: publish
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}
       run: |
         gh auth setup-git
         python3 -I "$GITHUB_ACTION_PATH/release.py" --publish
+        head=$(git rev-parse HEAD)
+        if [[ "$head" != "$GITHUB_SHA" ]]; then
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+        fi

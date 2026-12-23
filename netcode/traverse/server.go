@@ -160,8 +160,10 @@ func (s *Server) handle(now time.Duration, from netip.AddrPort, b []byte) {
 			return
 		}
 	} else {
-		limit := s.limits[from]
-		if !limit.take(now, 1, float64(s.cfg.Rate), float64(s.cfg.Rate)) && b[0] != ctlRelay {
+		// Relayed datagrams have their own budget, of bytes, in relay; they
+		// must not use up the control budget the member's registrations and
+		// introductions need.
+		if b[0] != ctlRelay && !s.limits[from].take(now, 1, float64(s.cfg.Rate), float64(s.cfg.Rate)) {
 			s.stats.Throttled++
 			return
 		}
@@ -216,6 +218,11 @@ func (s *Server) register(now time.Duration, from netip.AddrPort, b []byte) {
 	m := s.members[from]
 	if m != nil && (m.room != room || m.Key != key) {
 		s.leave(m) // another client at the address
+		if m.room != room {
+			// Its old room hears of it now, even if the new room is full;
+			// sweep no longer sees it.
+			defer s.announce(now, m.room)
+		}
 		m = nil
 	}
 	if m == nil {

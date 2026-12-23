@@ -43,6 +43,25 @@ func TestCheckGood(t *testing.T) {
 	}
 }
 
+// A file named twice, by different spellings, is one file: its identities
+// do not repeat in "another" file with the same scene key.
+func TestCheckSameFileTwice(t *testing.T) {
+	abs, err := filepath.Abs("testdata/good/room.scene")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"testdata/good/room.scene", "./testdata/good/room.scene"},
+		{"testdata/good/room.scene", abs},
+		{"testdata/good/nometa.prefab", "testdata/good/../good/nometa.prefab"},
+		{"testdata/good", "./testdata/good/room.scene"},
+	} {
+		if code, out := scenefmt(t, append([]string{"-check"}, args...)...); code != 0 || out != "" {
+			t.Errorf("%v: exit %d:\n%s", args, code, out)
+		}
+	}
+}
+
 func TestCheckFails(t *testing.T) {
 	for _, tc := range []struct {
 		args []string

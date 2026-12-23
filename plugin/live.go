@@ -202,12 +202,24 @@ func (l *Live) Status() LiveStatus {
 	return l.status
 }
 
-// Called with mu held. A rejected limit must not poison future source edits.
-func (l *Live) reject(err error) {
-	l.cfg.MaxResidentBytes = l.status.MaxResidentBytes
-	l.cfg.MaxMemoryBytes = l.status.MaxMemoryBytes
+// Called with mu held. A rejected limit must not poison future source edits,
+// so a candidate that failed while running under the staged limits takes them
+// back to the accepted worker's. A failure the limits cannot have caused (the
+// source does not compile, the validator refused a reply, the caller gave up)
+// keeps them, so the next good build still runs with what SetLimits accepted.
+func (l *Live) reject(err error, ran bool) {
+	if ran {
+		l.cfg.MaxResidentBytes = l.status.MaxResidentBytes
+		l.cfg.MaxMemoryBytes = l.status.MaxMemoryBytes
+	}
 	l.status.Problem = err.Error()
 }
+
+// errCompile marks a failure of go build, before any worker runs.
+type errCompile struct{ err error }
+
+func (e errCompile) Error() string { return e.err.Error() }
+func (e errCompile) Unwrap() error { return e.err }
 
 func (l *Live) problem(err error) {
 	l.mu.Lock()
@@ -270,6 +282,7 @@ func (l *Live) ApplyChecked(ctx context.Context, request []byte, validate func([
 	retire := p.next
 	defer func() { p.retire <- retire }()
 	reply, err := p.next.Call(ctx, l.restore, request)
+	ran := err != nil && ctx.Err() == nil // the worker itself failed the call
 	if err == nil {
 		err = validate(reply)
 	}
@@ -280,7 +293,7 @@ func (l *Live) ApplyChecked(ctx context.Context, request []byte, validate func([
 	}
 	if err != nil || p.revision != l.revision {
 		if err != nil && p.revision == l.revision {
-			l.reject(err)
+			l.reject(err, ran)
 		}
 		return false, err
 	}
@@ -334,7 +347,7 @@ func (l *Live) buildLoop(ctx context.Context) {
 		l.status.Building = false
 		if err != nil || rev != l.revision || ctx.Err() != nil {
 			if err != nil && rev == l.revision {
-				l.reject(err)
+				l.reject(err, !errors.As(err, new(errCompile)) && ctx.Err() == nil)
 			}
 			l.mu.Unlock()
 			if next != nil {
@@ -399,7 +412,7 @@ func (l *Live) build(ctx context.Context, cfg Config) (*instance, error) {
 	cmd.Stderr = &log
 	if err := cmd.Run(); err != nil {
 		os.RemoveAll(dir)
-		return nil, fmt.Errorf("plugin build: %w: %s", err, strings.TrimSpace(string(log)))
+		return nil, errCompile{fmt.Errorf("plugin build: %w: %s", err, strings.TrimSpace(string(log)))}
 	}
 	if err := ctx.Err(); err != nil {
 		os.RemoveAll(dir)

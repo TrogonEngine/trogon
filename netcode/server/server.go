@@ -78,7 +78,7 @@ type Config struct {
 }
 
 // Run serves until ctx is done, then tells the players and returns nil. An
-// error of the game ends it early.
+// error of the game ends it early, and the players are told then too.
 func Run(ctx context.Context, cfg Config) error {
 	rate := cmp.Or(cfg.TickRate, DefaultTickRate)
 	switch {
@@ -115,6 +115,10 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
+	// Closing the sessions tells the players at once, however Run ends:
+	// nobody waits for a timeout, and with a Migration they choose a new
+	// host. The socket closes after this.
+	defer end.Close()
 	app, session, err := cfg.Game(len(keys))
 	if err != nil {
 		return err
@@ -169,10 +173,7 @@ func Run(ctx context.Context, cfg Config) error {
 	for {
 		select {
 		case <-ctx.Done():
-			// Closing a session tells the player at once: nobody waits for a
-			// timeout, and with a Migration they choose a new host.
 			logf("server: shutting down")
-			end.Close()
 			return nil
 		case <-timer.C:
 		}

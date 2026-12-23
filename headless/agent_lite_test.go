@@ -10,6 +10,7 @@ import (
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/gfx"
 	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/render"
 	"github.com/trogonengine/render/testscene"
 )
 
@@ -73,6 +74,34 @@ func TestAgentLiteFlags(t *testing.T) {
 	} {
 		if err := Run(tc.args); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%v: %v", tc.args, err)
+		}
+	}
+}
+
+// Agent mode passes the renderer options RenderScene passes; lite mode keeps
+// its own small budgets unless -vram-mib is given.
+func TestAgentRenderOptions(t *testing.T) {
+	o := Options{VRAMBudget: 256 << 20, NoOcclusion: true, ShadowSize: 512}
+	for _, tc := range []struct {
+		cfg    agentHostConfig
+		budget uint64
+		shadow uint32
+		noOcc  bool
+	}{
+		{agentHostConfig{}, 256 << 20, 512, true},
+		{agentHostConfig{Lite: true, FPS: 1}, 256 << 20, 128, true},
+	} {
+		var rc *render.Config
+		for _, p := range agentPlugins(o, tc.cfg, nil) {
+			if r, ok := p.(*render.Plugin); ok {
+				rc = &r.Config
+			}
+		}
+		if rc == nil {
+			t.Fatalf("%+v: no renderer", tc.cfg)
+		}
+		if rc.VRAMBudget != tc.budget || rc.ShadowSize != tc.shadow || rc.NoOcclusionCulling != tc.noOcc {
+			t.Errorf("%+v: budget %d, shadows %d, no occlusion %v", tc.cfg, rc.VRAMBudget, rc.ShadowSize, rc.NoOcclusionCulling)
 		}
 	}
 }
