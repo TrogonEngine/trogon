@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "entities": [
+    {
+      "id": "3b0a52c4-1f0e-4b58-9a77-6d1f6cf8e2a1",
+      "components": {
+        "world.name": {
+          "text": "Marker"
+        },
+        "world.transform": {
+          "position": [1, 0, 0]
+        }
+      }
+    }
+  ]
+}

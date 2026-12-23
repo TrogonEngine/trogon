@@ -1,0 +1,484 @@
+{
+  "faces": {
+    "1": {
+      "brows": 0.25,
+      "smile": 0.85
+    },
+    "2": {
+      "brows": 1,
+      "viseme.oh": 0.45
+    },
+    "3": {
+      "blink": 0.35,
+      "viseme.mm": 0.8
+    }
+  },
+  "group": "main",
+  "id": "ana",
+  "library": "parts",
+  "lines": [
+    {
+      "audio": "audio/ana-hello.ogg",
+      "body": [
+        {
+          "joint": "head",
+          "keys": [
+            {
+              "at_ns": 0,
+              "pitch": 0,
+              "roll": 0,
+              "yaw": 0
+            },
+            {
+              "at_ns": 843000000,
+              "pitch": -0.05,
+              "roll": 0.03,
+              "yaw": 0.08
+            },
+            {
+              "at_ns": 1854000000,
+              "pitch": 0.04,
+              "roll": -0.02,
+              "yaw": -0.06
+            },
+            {
+              "at_ns": 2697000000,
+              "pitch": -0.04,
+              "roll": 0.04,
+              "yaw": 0.03
+            },
+            {
+              "at_ns": 3372104000,
+              "pitch": 0,
+              "roll": 0,
+              "yaw": 0
+            }
+          ]
+        }
+      ],
+      "fps": 30,
+      "id": "ana-hello",
+      "length_ns": 3372104000,
+      "script": {
+        "blink": {
+          "close_ns": 70000000,
+          "morph": "blink",
+          "open_ns": 130000000,
+          "starts_ns": [
+            1011000000,
+            2765000000
+          ]
+        },
+        "expression": [
+          {
+            "keys": [
+              {
+                "at_ns": 0,
+                "value": 0.1
+              },
+              {
+                "at_ns": 674000000,
+                "value": 0.4
+              },
+              {
+                "at_ns": 2529000000,
+                "value": 0.2
+              },
+              {
+                "at_ns": 3203000000,
+                "value": 0.55
+              }
+            ],
+            "morph": "smile"
+          },
+          {
+            "keys": [
+              {
+                "at_ns": 0,
+                "value": 0
+              },
+              {
+                "at_ns": 404000000,
+                "value": 0.7
+              },
+              {
+                "at_ns": 1180000000,
+                "value": 0.1
+              },
+              {
+                "at_ns": 2023000000,
+                "value": 0.5
+              },
+              {
+                "at_ns": 2697000000,
+                "value": 0
+              }
+            ],
+            "morph": "brows"
+          }
+        ],
+        "gaze": {
+          "eyes": {
+            "pitch": 0,
+            "yaw": 0
+          },
+          "head": {
+            "pitch": 0,
+            "yaw": 0
+          }
+        },
+        "speech": {
+          "blend_ns": 60000000,
+          "cues": [
+            {
+              "at_ns": 232000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 298000000,
+              "viseme": "viseme.aa",
+              "weight": 0.9
+            },
+            {
+              "at_ns": 603000000
+            },
+            {
+              "at_ns": 769000000,
+              "viseme": "viseme.aa",
+              "weight": 0.9
+            },
+            {
+              "at_ns": 867000000,
+              "viseme": "viseme.mm",
+              "weight": 1
+            },
+            {
+              "at_ns": 960000000,
+              "viseme": "viseme.aa",
+              "weight": 0.9
+            },
+            {
+              "at_ns": 1102000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 1166000000,
+              "viseme": "viseme.aa",
+              "weight": 0.45
+            },
+            {
+              "at_ns": 1548000000
+            },
+            {
+              "at_ns": 1638000000,
+              "viseme": "viseme.oh",
+              "weight": 0.85
+            },
+            {
+              "at_ns": 1728000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 1984000000,
+              "viseme": "viseme.aa",
+              "weight": 0.45
+            },
+            {
+              "at_ns": 2052000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 2129000000,
+              "viseme": "viseme.ee",
+              "weight": 0.75
+            },
+            {
+              "at_ns": 2262000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 2327000000,
+              "viseme": "viseme.aa",
+              "weight": 0.9
+            },
+            {
+              "at_ns": 2556000000,
+              "viseme": "viseme.oo",
+              "weight": 0.9
+            },
+            {
+              "at_ns": 2678000000,
+              "viseme": "viseme.oh",
+              "weight": 0.85
+            },
+            {
+              "at_ns": 2889000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 3042000000
+            }
+          ],
+          "mouth": [
+            "smile"
+          ]
+        }
+      },
+      "text": "Hi, I'm Ana. Want to see how I walk?"
+    },
+    {
+      "audio": "audio/ana-ready.ogg",
+      "body": [
+        {
+          "joint": "head",
+          "keys": [
+            {
+              "at_ns": 0,
+              "pitch": 0,
+              "roll": 0,
+              "yaw": 0
+            },
+            {
+              "at_ns": 625000000,
+              "pitch": -0.05,
+              "roll": 0.03,
+              "yaw": 0.08
+            },
+            {
+              "at_ns": 1376000000,
+              "pitch": 0.04,
+              "roll": -0.02,
+              "yaw": -0.06
+            },
+            {
+              "at_ns": 2002000000,
+              "pitch": -0.04,
+              "roll": 0.04,
+              "yaw": 0.03
+            },
+            {
+              "at_ns": 2503313000,
+              "pitch": 0,
+              "roll": 0,
+              "yaw": 0
+            }
+          ]
+        }
+      ],
+      "fps": 30,
+      "id": "ana-ready",
+      "length_ns": 2503313000,
+      "script": {
+        "blink": {
+          "close_ns": 70000000,
+          "morph": "blink",
+          "open_ns": 130000000,
+          "starts_ns": [
+            750000000,
+            2052000000
+          ]
+        },
+        "expression": [
+          {
+            "keys": [
+              {
+                "at_ns": 0,
+                "value": 0.1
+              },
+              {
+                "at_ns": 500000000,
+                "value": 0.4
+              },
+              {
+                "at_ns": 1877000000,
+                "value": 0.2
+              },
+              {
+                "at_ns": 2378000000,
+                "value": 0.55
+              }
+            ],
+            "morph": "smile"
+          },
+          {
+            "keys": [
+              {
+                "at_ns": 0,
+                "value": 0
+              },
+              {
+                "at_ns": 300000000,
+                "value": 0.7
+              },
+              {
+                "at_ns": 876000000,
+                "value": 0.1
+              },
+              {
+                "at_ns": 1501000000,
+                "value": 0.5
+              },
+              {
+                "at_ns": 2002000000,
+                "value": 0
+              }
+            ],
+            "morph": "brows"
+          }
+        ],
+        "gaze": {
+          "eyes": {
+            "pitch": 0,
+            "yaw": 0
+          },
+          "head": {
+            "pitch": 0,
+            "yaw": 0
+          }
+        },
+        "speech": {
+          "blend_ns": 60000000,
+          "cues": [
+            {
+              "at_ns": 220000000,
+              "viseme": "viseme.oo",
+              "weight": 0.4
+            },
+            {
+              "at_ns": 301000000,
+              "viseme": "viseme.ee",
+              "weight": 0.75
+            },
+            {
+              "at_ns": 379000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 507000000,
+              "viseme": "viseme.oo",
+              "weight": 0.9
+            },
+            {
+              "at_ns": 623000000,
+              "viseme": "viseme.ee",
+              "weight": 0.75
+            },
+            {
+              "at_ns": 751000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 901000000,
+              "viseme": "viseme.oo",
+              "weight": 0.9
+            },
+            {
+              "at_ns": 1087000000
+            },
+            {
+              "at_ns": 1402000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 1489000000,
+              "viseme": "viseme.ee",
+              "weight": 0.75
+            },
+            {
+              "at_ns": 1620000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 1808000000,
+              "viseme": "viseme.oh",
+              "weight": 0.85
+            },
+            {
+              "at_ns": 2078000000
+            }
+          ],
+          "mouth": [
+            "smile"
+          ]
+        }
+      },
+      "text": "Ready when you are. Let's go!"
+    }
+  ],
+  "looks": [
+    {
+      "colors": {
+        "Eyeball": "#8fdcf2",
+        "Iris": "#59d6ff"
+      },
+      "group": "Eyes",
+      "name": "Full color"
+    },
+    {
+      "colors": {
+        "Eyeball": "#f1dfb6",
+        "Iris": "#c89a4a"
+      },
+      "group": "Eyes",
+      "name": "Ivory"
+    },
+    {
+      "colors": {
+        "Top": "#2f6f7a",
+        "Trim": "#e8e4da",
+        "Trousers": "#3a3a40"
+      },
+      "group": "Outfit",
+      "name": "Harbor"
+    },
+    {
+      "colors": {
+        "Top": "#7a3b5c",
+        "Trim": "#e6c7d2",
+        "Trousers": "#2c2a3a"
+      },
+      "group": "Outfit",
+      "name": "Evening"
+    }
+  ],
+  "parts": [
+    "parts/ana.glb#Body",
+    "parts/ana.glb#Head",
+    "parts/ana.glb#Eyes",
+    "parts/ana.glb#Hair"
+  ],
+  "rig": {
+    "bind_pose": "",
+    "id": "person",
+    "slots": [
+      {
+        "id": "body"
+      },
+      {
+        "attach": "head",
+        "id": "head"
+      },
+      {
+        "id": "eyes"
+      },
+      {
+        "attach": "head",
+        "id": "hair",
+        "optional": true
+      }
+    ]
+  },
+  "schema_version": 1,
+  "title": "Ana",
+  "version": 1
+}

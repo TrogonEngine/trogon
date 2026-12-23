@@ -333,6 +333,10 @@ func (e *studio) selectIssue() {
 
 // viewRect is the viewport, narrowed by the graph panel when one shows.
 func (e *studio) viewRect(size image.Point) image.Rectangle {
+	if e.stageOn() {
+		_, view, _, _ := e.char.stage.rects(size)
+		return view
+	}
 	l, rw := e.dockWidths(size)
 	r := image.Rect(l+1, topH+1, size.X-rw-1, size.Y-footH-1)
 	if e.graph != nil || e.layout != nil || e.char.on {
