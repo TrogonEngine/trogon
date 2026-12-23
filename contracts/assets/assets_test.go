@@ -147,6 +147,11 @@ func TestContainerLimits(t *testing.T) {
 	if _, err := assets.DecodeContainer(assets.EncodeMesh(assets.NewGUID(), testMesh()), small); !errors.Is(err, assets.ErrLimit) {
 		t.Errorf("chunk limit: %v", err)
 	}
+	huge := assets.EncodeMesh(assets.NewGUID(), testMesh())
+	binary.LittleEndian.PutUint32(huge[12:], math.MaxUint32) // negative in a 32-bit int
+	if _, err := assets.DecodeContainer(huge, lim); !errors.Is(err, assets.ErrLimit) {
+		t.Errorf("four billion chunks: %v", err)
+	}
 	small = lim
 	small.MaxVertices = 2
 	if _, _, err := assets.DecodeMesh(assets.EncodeMesh(assets.NewGUID(), testMesh()), small); !errors.Is(err, assets.ErrLimit) {

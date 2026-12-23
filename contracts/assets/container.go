@@ -168,14 +168,15 @@ func DecodeContainer(b []byte, lim Limits) (*Container, error) {
 			return nil, fmt.Errorf("%w: reserved header bytes are not zero", ErrCorrupt)
 		}
 	}
-	n := int(le.Uint32(b[12:]))
-	if n > lim.MaxChunks {
-		return nil, fmt.Errorf("%w: %d chunks (limit %d)", ErrLimit, n, lim.MaxChunks)
+	chunks := le.Uint32(b[12:])
+	if int64(chunks) > int64(lim.MaxChunks) {
+		return nil, fmt.Errorf("%w: %d chunks (limit %d)", ErrLimit, chunks, lim.MaxChunks)
 	}
-	tableEnd := headerSize + tableEntrySize*n
-	if tableEnd > len(b) {
+	if headerSize+tableEntrySize*int64(chunks) > int64(len(b)) {
 		return nil, fmt.Errorf("%w: chunk table runs past the end", ErrCorrupt)
 	}
+	n := int(chunks)
+	tableEnd := headerSize + tableEntrySize*n
 	if got, want := headerCRC(b[:tableEnd]), le.Uint32(b[headerCRCOffset:]); got != want {
 		return nil, fmt.Errorf("%w: header checksum %08x, want %08x", ErrCorrupt, got, want)
 	}
