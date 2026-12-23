@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.2.1 - 2026-12-23
+
+### Changed
+
+- Test fixed-tick jobs directly ([#58](https://github.com/TrogonEngine/core/pull/58))
+- Add font and paragraph text contracts ([#60](https://github.com/TrogonEngine/core/pull/60))
+
+[Full comparison](https://github.com/TrogonEngine/core/compare/v0.2.0...v0.2.1)
+
 ## v0.2.0 - 2026-12-23
 
 ### Added
