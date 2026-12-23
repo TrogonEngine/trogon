@@ -120,14 +120,17 @@ func (d *dec) guid() GUID {
 // count reads a uint32 count and checks it against limit and against the
 // bytes left, given each item takes at least minSize bytes.
 func (d *dec) count(what string, limit, minSize int) int {
-	n := int(d.u32())
+	u := d.u32()
 	if d.err != nil {
 		return 0
 	}
-	if n > limit {
-		d.err = fmt.Errorf("%w: %d %s (limit %d)", ErrLimit, n, what, limit)
+	// Compared before the conversion: a large count is negative in a 32-bit
+	// int.
+	if int64(u) > int64(limit) {
+		d.err = fmt.Errorf("%w: %d %s (limit %d)", ErrLimit, u, what, limit)
 		return 0
 	}
+	n := int(u)
 	if minSize > 0 && n > (len(d.b)-d.off)/minSize {
 		d.fail("%d %s do not fit in %d bytes", n, what, len(d.b)-d.off)
 		return 0
