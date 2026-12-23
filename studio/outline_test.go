@@ -3,6 +3,7 @@ package studio
 import (
 	"slices"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -115,9 +116,20 @@ func TestSelectionKeepsColour(t *testing.T) {
 	draw := func(preview bool) (n int, mid [4]byte) {
 		t.Helper()
 		e.drawOutlines(r, preview)
-		p.Frame++
-		if err := r.Render(p); err != nil {
-			t.Fatal(err)
+		start := time.Now()
+		for {
+			p.Frame++
+			p.Revision++
+			if err := r.Render(p); err != nil {
+				t.Fatal(err)
+			}
+			if !r.Settled(p.Revision).Incomplete {
+				break
+			}
+			if time.Since(start) > time.Minute {
+				t.Fatal("the outline never appears")
+			}
+			time.Sleep(time.Millisecond) // its shaders build in the background
 		}
 		pix := make([]byte, 96*64*4)
 		if err := r.ReadView(0, pix); err != nil {
