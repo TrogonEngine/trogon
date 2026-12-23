@@ -155,7 +155,7 @@ func (SceneLight) Schema() core.ComponentSchema {
 			{ID: 4, Name: "range", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Range is where the light fades to zero."},
 			{ID: 5, Name: "inner", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1.5707964, HasMax: true, Unit: "rad", Doc: "Inner and Outer are a spot light's cone half-angles."},
 			{ID: 6, Name: "outer", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1.5707964, HasMax: true, Unit: "rad"},
-			{ID: 7, Name: "shadows", Kind: core.KindBool, Class: core.Authored, Doc: "Shadows asks for shadow maps: one for a spot, six for a point light."},
+			{ID: 7, Name: "shadows", Kind: core.KindBool, Class: core.Authored, Doc: "Shadows requests one map for a spot, five for a wide spot or six for a point light."},
 			{ID: 8, Name: "width", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Width and Height are an area light's size: a disc's diameter is Width."},
 			{ID: 9, Name: "height", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m"},
 			{ID: 10, Name: "two_sided", Kind: core.KindBool, Class: core.Authored, Doc: "TwoSided makes an area light glow on its back too."},

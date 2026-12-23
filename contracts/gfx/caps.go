@@ -15,6 +15,16 @@ const (
 	BackendGLES     Backend = "gles"
 )
 
+// DesktopCompute selects the native backends with storage buffers, workgroup
+// barriers and indirect commands. Each pass also checks its own device limits.
+func (backend Backend) DesktopCompute() bool {
+	switch backend {
+	case BackendVulkan, BackendDX12, BackendMetal:
+		return true
+	}
+	return false
+}
+
 // DeviceType says what kind of adapter a device runs on.
 type DeviceType uint8
 

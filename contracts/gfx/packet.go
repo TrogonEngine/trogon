@@ -210,6 +210,10 @@ type View struct {
 // supplies two orthogonal unit axes and uses uniform opacity. Its layer is
 // negated when seen from behind (the front normal is Right cross Up).
 type Billboard struct {
+	// GaussianDepth selects a 3D Gaussian when positive. HalfSize then
+	// gives the first two standard deviations along Right and Up, and
+	// GaussianDepth the third along their cross product.
+	GaussianDepth float32
 	// MotionID is stable for the life of a particle. Zero disables tracking.
 	// IDs are independent of mesh motion IDs and shared by all views.
 	MotionID         uint64
@@ -523,6 +527,9 @@ type VolumetricFog struct {
 	// SunShafts adds linear RGB scattering along sunlit segments inside
 	// the sun shadow cascades. Zero disables the extra directional light.
 	SunShafts mgl32.Vec3
+	// SunShaftDistance fades shafts out by this view depth in metres.
+	// Zero uses the last shadow cascade. The rest of the fog is unaffected.
+	SunShaftDistance float32
 	// GroundBounce approximates diffuse reflected light near the fog base.
 	GroundBounce          mgl32.Vec3
 	Density               float32    // extinction per world unit at and below BaseHeight

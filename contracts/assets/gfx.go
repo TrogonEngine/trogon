@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/trogonengine/core/contracts/gfx"
 )
@@ -169,6 +170,7 @@ func (m *Material) MaterialDesc(texture func(GUID) gfx.TextureID) gfx.MaterialDe
 		Shader:      m.Shader,
 		DoubleSided: m.DoubleSided,
 		Params: gfx.MaterialParams{
+			Optics:      m.Optics,
 			BaseColor:   m.BaseColor,
 			Emissive:    m.Emissive,
 			Metallic:    m.Metallic,
@@ -189,6 +191,9 @@ func (m *Material) MaterialDesc(texture func(GUID) gfx.TextureID) gfx.MaterialDe
 	}
 	if d.Shader == ShaderPBR {
 		d.Shader = ""
+		if slices.Contains(m.Features, FeatureUnlit) {
+			d.Features = []string{FeatureUnlit}
+		}
 	} else {
 		d.Features = m.Features
 	}

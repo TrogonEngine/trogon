@@ -154,6 +154,8 @@ const (
 	FormatASTC8x8Unorm
 	FormatASTC8x8UnormSRGB
 	FormatR32Float
+	FormatRGB10A2Unorm // packed R10 G10 B10 A2, HDR10 when used as a display output
+	FormatRG16Float
 	NumTextureFormats
 )
 
@@ -167,6 +169,10 @@ func (f TextureFormat) String() string {
 		return "bgra8unorm"
 	case FormatBGRA8UnormSRGB:
 		return "bgra8unorm-srgb"
+	case FormatRGB10A2Unorm:
+		return "rgb10a2unorm"
+	case FormatRG16Float:
+		return "rg16float"
 	case FormatR32Float:
 		return "r32float"
 	case FormatRGBA16Float:
@@ -265,7 +271,7 @@ func (f TextureFormat) IsSRGB() bool {
 // meaningful for readback (Depth24Plus, compressed formats).
 func (f TextureFormat) BytesPerPixel() int {
 	switch f {
-	case FormatRGBA8Unorm, FormatRGBA8UnormSRGB, FormatBGRA8Unorm, FormatBGRA8UnormSRGB, FormatDepth32Float, FormatR32Float:
+	case FormatRGBA8Unorm, FormatRGBA8UnormSRGB, FormatBGRA8Unorm, FormatBGRA8UnormSRGB, FormatDepth32Float, FormatR32Float, FormatRGB10A2Unorm, FormatRG16Float:
 		return 4
 	case FormatRGBA16Float:
 		return 8

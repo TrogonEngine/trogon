@@ -194,8 +194,17 @@ func (l *SceneLens) Lens() Lens {
 		DefocusPixels: l.DefocusPixels, SamplePairs: l.SamplePairs, Contrast: l.Contrast, Vibrance: l.Vibrance}
 }
 
+// Iris controls depth-of-field highlights. Zero gives a round pupil.
+// Blades is 0 or 3–16. Rotation is in radians, Squeeze is the horizontal
+// stretch (0 means 1). Roundness and CatEye range from 0 to 1.
+type Iris struct {
+	Blades                               int
+	Rotation, Roundness, Squeeze, CatEye float32
+}
+
 // Optics specifies a per-view film gate and color transform.
 type Optics struct {
+	Iris Iris
 	// Optional filmback height (metres), manual gain, centre metering
 	// strength, radial distortion and glare. Zero values preserve defaults.
 	SensorHeight, Gain, Meter, Distortion, Glare float32
