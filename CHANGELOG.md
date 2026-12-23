@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.2.0 - 2026-12-23
+
+### Added
+
+- feat: share model lights and renderer contracts with standalone consumers ([#61](https://github.com/TrogonEngine/core/pull/61))
+
+### Fixed
+
+- fix(ci): reject version downgrades and start checks for generated PRs ([#59](https://github.com/TrogonEngine/core/pull/59))
+
+### Changed
+
+- Add hull and compound collider shapes ([#56](https://github.com/TrogonEngine/core/pull/56))
+
+[Full comparison](https://github.com/TrogonEngine/core/compare/v0.1.0...v0.2.0)
+
 ## v0.1.0 - 2026-12-21
 
 ### Added
