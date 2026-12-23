@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"runtime"
 	"slices"
@@ -142,10 +143,10 @@ func TestPoolChunkingIsFixed(t *testing.T) {
 	serial := realPool(t, 1)
 	for _, tc := range []struct{ n, size int }{
 		{1, 1}, {7, 1}, {7, 3}, {8, 4}, {9, 4}, {100, 7}, {100, 100}, {100, 101},
-		{1000, 1}, {1023, 64}, {1024, 64}, {1025, 64}, {5, 1 << 62},
+		{1000, 1}, {1023, 64}, {1024, 64}, {1025, 64}, {5, math.MaxInt / 2},
 	} {
 		chunks := core.ChunkCount(tc.n, tc.size)
-		if want := (tc.n + tc.size - 1) / tc.size; tc.size < 1<<32 && chunks != want {
+		if want := (tc.n + tc.size - 1) / tc.size; int64(tc.size) < 1<<32 && chunks != want {
 			t.Fatalf("ChunkCount(%d, %d) = %d, want %d", tc.n, tc.size, chunks, want)
 		}
 		for _, p := range []*core.Pool{serial, parallel} {

@@ -206,7 +206,7 @@ func (e *astcEncoder) encode(dst []byte, px [][4]byte) {
 		chans = []int{0, 1, 2, 3}
 	}
 	e0, e1 := principalEnds(px[:n], chans)
-	best := astcFit{err: 1 << 62}
+	best := astcFit{err: noFit}
 	for _, c := range e.configs {
 		if c.cq[len(chans)] < 0 {
 			continue
