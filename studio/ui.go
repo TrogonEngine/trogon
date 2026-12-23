@@ -103,6 +103,10 @@ func (e *studio) pointer(x, y float32) {
 		if e.drag == nil {
 			e.tileHover(pt)
 		}
+		if st := e.char.stage; st != nil && st.drag != nil {
+			st.dragTo(e, pt)
+			return
+		}
 		if q := e.pendingPick; q != nil && !q.released {
 			q.last = pt
 			return
@@ -226,6 +230,9 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 		return
 	}
 	if e.char.on {
+		if e.stageOn() {
+			e.pressStage(pt)
+		}
 		return
 	}
 	if e.design.on {
@@ -387,7 +394,7 @@ func (e *studio) paintAt(size, out image.Point) {
 		return
 	}
 	view := e.viewRect(size)
-	if !e.machineLayer.active && (e.design.on || e.char.on || (e.flat && e.mapLayer.pass == nil)) {
+	if !e.machineLayer.active && !e.figures.active && (e.design.on || e.char.on || (e.flat && e.mapLayer.pass == nil)) {
 		p.fill(image.Rectangle{Max: size}, theme.Edge)
 	} else {
 		// The scene shows through the viewport, so nothing may be drawn there.
@@ -699,6 +706,8 @@ func (e *studio) hints() [][2]string {
 		return [][2]string{{"Q E", "Orbit"}, {"W S", "Tilt"}, {"− +", "Zoom"}, {"0", "Reset"}, {"O", "Morphs"}}
 	case e.char.on && e.char.showLight:
 		return [][2]string{{"H", "Show morphs"}, {"L", "Next line"}, {"F", "Face keys"}, {"K", "Body keys"}, {functionKey(e.options().PlayKey), "Audition"}}
+	case e.stageOn():
+		return stageHints
 	case e.char.on:
 		return [][2]string{{"Tab", "Next slot"}, {"[ ]", "Swap part"}, {"M", "Next morph"}, {"− +", "Adjust"}, {"L", "Next line"}, {functionKey(e.options().PlayKey), "Audition"}, undo}
 	case e.flat && e.current().tiles && e.play == nil:

@@ -79,6 +79,9 @@ func (e *studio) restore(r *Resume) {
 	if c := &e.char; c.ed != nil {
 		c.on = r.Character && !e.design.on
 		c.slot, c.morph, c.line = r.Slot, r.Morph, r.Line
+		if c.on && c.stage != nil {
+			e.enterStage()
+		}
 	}
 }
 

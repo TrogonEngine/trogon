@@ -1,0 +1,332 @@
+{
+  "faces": {
+    "1": {
+      "brows": 0.25,
+      "smile": 0.85
+    },
+    "2": {
+      "brows": 1,
+      "viseme.oh": 0.45
+    },
+    "3": {
+      "blink": 0.35,
+      "viseme.mm": 0.8
+    }
+  },
+  "group": "main",
+  "id": "elza",
+  "library": "parts",
+  "lines": [
+    {
+      "audio": "audio/elza-hello.ogg",
+      "body": [
+        {
+          "joint": "head",
+          "keys": [
+            {
+              "at_ns": 0,
+              "pitch": 0,
+              "roll": 0,
+              "yaw": 0
+            },
+            {
+              "at_ns": 1025000000,
+              "pitch": -0.05,
+              "roll": 0.03,
+              "yaw": 0.08
+            },
+            {
+              "at_ns": 2255000000,
+              "pitch": 0.04,
+              "roll": -0.02,
+              "yaw": -0.06
+            },
+            {
+              "at_ns": 3280000000,
+              "pitch": -0.04,
+              "roll": 0.04,
+              "yaw": 0.03
+            },
+            {
+              "at_ns": 4100000000,
+              "pitch": 0,
+              "roll": 0,
+              "yaw": 0
+            }
+          ]
+        }
+      ],
+      "fps": 30,
+      "id": "elza-hello",
+      "length_ns": 4100000000,
+      "script": {
+        "blink": {
+          "close_ns": 70000000,
+          "morph": "blink",
+          "open_ns": 130000000,
+          "starts_ns": [
+            1230000000,
+            3362000000
+          ]
+        },
+        "expression": [
+          {
+            "keys": [
+              {
+                "at_ns": 0,
+                "value": 0.1
+              },
+              {
+                "at_ns": 820000000,
+                "value": 0.4
+              },
+              {
+                "at_ns": 3075000000,
+                "value": 0.2
+              },
+              {
+                "at_ns": 3895000000,
+                "value": 0.55
+              }
+            ],
+            "morph": "smile"
+          },
+          {
+            "keys": [
+              {
+                "at_ns": 0,
+                "value": 0
+              },
+              {
+                "at_ns": 492000000,
+                "value": 0.7
+              },
+              {
+                "at_ns": 1435000000,
+                "value": 0.1
+              },
+              {
+                "at_ns": 2460000000,
+                "value": 0.5
+              },
+              {
+                "at_ns": 3280000000,
+                "value": 0
+              }
+            ],
+            "morph": "brows"
+          }
+        ],
+        "gaze": {
+          "eyes": {
+            "pitch": 0,
+            "yaw": 0
+          },
+          "head": {
+            "pitch": 0,
+            "yaw": 0
+          }
+        },
+        "speech": {
+          "blend_ns": 60000000,
+          "cues": [
+            {
+              "at_ns": 220000000,
+              "viseme": "viseme.mm",
+              "weight": 1
+            },
+            {
+              "at_ns": 292000000,
+              "viseme": "viseme.aa",
+              "weight": 0.9
+            },
+            {
+              "at_ns": 377000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 478000000,
+              "viseme": "viseme.ee",
+              "weight": 0.75
+            },
+            {
+              "at_ns": 624000000,
+              "viseme": "viseme.mm",
+              "weight": 1
+            },
+            {
+              "at_ns": 725000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 838000000,
+              "viseme": "viseme.ee",
+              "weight": 0.75
+            },
+            {
+              "at_ns": 1224000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 1294000000,
+              "viseme": "viseme.aa",
+              "weight": 0.45
+            },
+            {
+              "at_ns": 1386000000
+            },
+            {
+              "at_ns": 1795000000,
+              "viseme": "viseme.aa",
+              "weight": 0.9
+            },
+            {
+              "at_ns": 1898000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 1971000000,
+              "viseme": "viseme.aa",
+              "weight": 0.9
+            },
+            {
+              "at_ns": 2055000000,
+              "viseme": "viseme.ff",
+              "weight": 0.9
+            },
+            {
+              "at_ns": 2131000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 2215000000,
+              "viseme": "viseme.ee",
+              "weight": 0.75
+            },
+            {
+              "at_ns": 2372000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 2552000000,
+              "viseme": "viseme.oh",
+              "weight": 0.85
+            },
+            {
+              "at_ns": 2737000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 2858000000,
+              "viseme": "viseme.ff",
+              "weight": 0.9
+            },
+            {
+              "at_ns": 2935000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 3060000000,
+              "viseme": "viseme.oo",
+              "weight": 0.9
+            },
+            {
+              "at_ns": 3316000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 3412000000
+            },
+            {
+              "at_ns": 3583000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 3670000000
+            }
+          ],
+          "mouth": [
+            "smile"
+          ]
+        }
+      },
+      "text": "My name is Elza. I have seen a lot of studios."
+    }
+  ],
+  "looks": [
+    {
+      "colors": {
+        "Eyeball": "#8fdcf2",
+        "Iris": "#59d6ff"
+      },
+      "group": "Eyes",
+      "name": "Full color"
+    },
+    {
+      "colors": {
+        "Eyeball": "#f1dfb6",
+        "Iris": "#c89a4a"
+      },
+      "group": "Eyes",
+      "name": "Ivory"
+    },
+    {
+      "colors": {
+        "Top": "#2f5d50",
+        "Trim": "#e4dcc4",
+        "Trousers": "#3a3440"
+      },
+      "group": "Outfit",
+      "name": "Harbor"
+    },
+    {
+      "colors": {
+        "Top": "#8c3a44",
+        "Trim": "#f0d8c8",
+        "Trousers": "#4a4048"
+      },
+      "group": "Outfit",
+      "name": "Evening"
+    }
+  ],
+  "parts": [
+    "parts/elza.glb#Body",
+    "parts/elza.glb#Head",
+    "parts/elza.glb#Eyes",
+    "parts/elza.glb#Hair"
+  ],
+  "rig": {
+    "bind_pose": "",
+    "id": "person",
+    "slots": [
+      {
+        "id": "body"
+      },
+      {
+        "attach": "head",
+        "id": "head"
+      },
+      {
+        "id": "eyes"
+      },
+      {
+        "attach": "head",
+        "id": "hair",
+        "optional": true
+      }
+    ]
+  },
+  "schema_version": 1,
+  "title": "Elza",
+  "version": 1
+}

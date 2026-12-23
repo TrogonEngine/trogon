@@ -6,7 +6,7 @@ Run Studio from the editor repository.
 CGO_ENABLED=0 go run ./cmd/editor -project character/testdata -scene level.scene -character mesh.character
 ```
 
-Press **C** to see Beacon, the sample robot. **M** chooses a morph and **−/+** changes its weight. Try **blink** or **smile**, then undo with **Ctrl+Z**. Press **F5** to audition the greeting, **Space** to pause, **Left/Right** to step one authored frame and **Home** to rewind. The mouth, brows, head and hips follow the same cursor. The bind pose sets the framing once, so the camera stays still as joints move.
+Press **C** to see Beacon, the sample robot, on the [stage](character-studio.md), then **E** to build. **M** chooses a morph and **−/+** changes its weight. Try **blink** or **smile**, then undo with **Ctrl+Z**. Press **F5** to audition the greeting, **Space** to pause, **Left/Right** to step one authored frame and **Home** to rewind. The mouth, brows, head and hips follow the same cursor. The bind pose sets the framing once, so the camera stays still as joints move.
 
 Press **R** to [adjust the base pose and rig slots](characters.md#edit-the-rig). Select a joint on the model and adjust its position or rotation across all lines. Choose [Edit skeleton](characters.md#edit-the-skeleton) to rename or reparent joints and change their rest transforms.
 
@@ -48,15 +48,15 @@ Studio loads only the mesh nodes selected by the [character preset](characters.m
 
 Embed a PNG or JPEG as a base64 data URI or a buffer view. Set `pbrMetallicRoughness.baseColorTexture` and supply the matching `TEXCOORD_n` attribute on the primitive. The default set is `TEXCOORD_0`. UVs start at the upper left and can use floats or normalized unsigned bytes or shorts.
 
-Studio multiplies the texture by the base color factor in linear color space. Each sampler axis can repeat, mirror or clamp to the edge. The preview uses nearest or bilinear filtering at the original image resolution, including for mipmap filters.
+Studio multiplies the texture by the base color factor in linear color space. Each sampler axis can repeat, mirror or clamp to the edge. The software preview honors them. The engine repeats textures and filters them with mipmaps.
 
 For cutouts such as eyelashes, use `alphaMode: "MASK"`. Pixels whose combined alpha falls below `alphaCutoff` (default 0.5) leave the geometry behind them visible.
 
-For translucent surfaces such as tinted glasses, use `alphaMode: "BLEND"`. Studio multiplies the base color factor’s alpha by the texture’s alpha. Without a texture, only the factor sets opacity. Opaque surfaces and solid portions of masks block layers behind them. Studio sorts the remaining translucent layers at each pixel and composites them back to front in linear color space. Equal depths follow the original drawing order.
+For translucent surfaces such as tinted glasses, use `alphaMode: "BLEND"`. Studio multiplies the base color factor’s alpha by the texture’s alpha. Without a texture, only the factor sets opacity. Opaque surfaces and solid portions of masks block layers behind them. The engine sorts translucent parts from back to front.
 
 ## Limits
 
-The preview shades both sides of each triangle on the CPU with a depth buffer and an orthographic camera facing the front by default. It displays the resulting image in the Studio viewport. Texture transforms, additional material maps, game lighting and shadows are outside this preview.
+The engine draws the preview on the GPU with an orthographic camera facing the front by default. It shows both sides of each triangle, vertex colors, and normal, metallic-roughness, occlusion and emissive maps that use the same coordinates as the base color. A part can use up to 128 joints and 16 active morphs. Texture transforms and shadows are outside this view; the [stage](character-studio.md) has shadows. Without a renderer, such as in tests, a software preview shows base colors only.
 
 A **Schematic preview** warning identifies the source and cause when available. For example, `mesh/guide.gltf: Chassis: triangles 500400 / 500000` means adding that primitive would exceed the shared triangle limit by 400. Reduce geometry in the source export or change a part. A frame that exceeds a drawing limit can recover after zooming out, rotating, advancing the pose or resizing the panel. Preview failures leave the slot selection intact.
 

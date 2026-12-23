@@ -4,6 +4,7 @@ A `.character` preset is a reusable digital human. Package [character](../charac
 
 | Field | Holds |
 | --- | --- |
+| `title`, `group`, `version`, `looks` | How the [Character Studio](character-studio.md#preset-fields) lists and recolors the character |
 | `rig` | Rig ID, the shared bind pose and the slots. A slot's `attach` is its attachment choice: the joint its parts must be skinned to or nested under. An optional slot can stay empty, such as `glasses` |
 | `skeleton` | Ordered project edits to skin joint names, parents and rest transforms. Every worn part uses the same edits. |
 | `joint_offsets` | Optional corrections to the base pose, keyed by skin joint name. Translation uses parent-space glTF units. Yaw, pitch and roll use radians. |
@@ -17,7 +18,7 @@ A `.character` preset is a reusable digital human. Package [character](../charac
 
 ## In Studio
 
-Run `go run ./cmd/editor -project character/testdata -scene level.scene -character mesh.character`, then press C.
+Run `go run ./cmd/editor -project character/testdata -scene level.scene -character mesh.character`, then press C to open the [stage](character-studio.md) and E to build.
 
 - Tab or Up/Down selects a slot. `[` and `]` try the previous or next library part for it, and clicking a part in the list tries that one. Del empties an optional slot. Each swap is one undo step. A morph weight that only the old part had is dropped in the same step and named in the status line. A refused part leaves the preset unchanged and shows the diagnostic. The next press moves past it.
 - M selects a morph and −/+ (or the inspector's buttons) changes its value by 0.05, one undo step each.

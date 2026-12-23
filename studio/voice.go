@@ -90,10 +90,15 @@ func (t *speechTrack) render(out []float32) {
 }
 
 func (c *characterView) startSpeech(root string, device audio.Device) {
-	if c.aud.Line().Audio == "" {
-		return
+	if c.aud.Line().Audio != "" {
+		c.voice = openSpeech(root, c.aud.Line(), device)
 	}
-	track, err := readSpeech(root, c.aud.Line())
+}
+
+// openSpeech plays a line's audio, paused until it is told where. A failure
+// leaves a silent track that says why.
+func openSpeech(root string, line character.Line, device audio.Device) *speechTrack {
+	track, err := readSpeech(root, line)
 	if err == nil && device == nil {
 		err = errors.New("no audio backend")
 	}
@@ -104,11 +109,10 @@ func (c *characterView) startSpeech(root string, device audio.Device) {
 		}
 	}
 	if err != nil {
-		c.voice = &speechTrack{note: fmt.Sprintf("Silent (%v)", err)}
-		return
+		return &speechTrack{note: fmt.Sprintf("Silent (%v)", err)}
 	}
 	track.device = device
-	c.voice = track
+	return track
 }
 
 func (c *characterView) syncSpeech(seek bool) {
@@ -121,11 +125,16 @@ func (c *characterView) syncSpeech(seek bool) {
 		c.voice = &speechTrack{note: "Silent (device lost)"}
 		return
 	}
-	if c.aud.Paused() || c.aud.Done() {
+	t.follow(c.aud.Cursor(), !c.aud.Paused() && !c.aud.Done(), seek)
+}
+
+// follow keeps the audio at the performance's cursor.
+func (t *speechTrack) follow(cursor time.Duration, playing, seek bool) {
+	if !playing {
 		t.frame.Store(-1)
 		return
 	}
-	at := int64(min(c.aud.Cursor(), time.Hour)) * t.rate / int64(time.Second)
+	at := int64(min(cursor, time.Hour)) * t.rate / int64(time.Second)
 	now := t.frame.Load()
 	// Leave room for the native output queue. Correct a stall on the next update.
 	if seek || now < 0 || now-at > t.rate/5 || at-now > t.rate/5 {
