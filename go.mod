@@ -15,8 +15,8 @@ require (
 	github.com/trogonengine/characters v0.1.2-0.20261223184116-1bb1c731f8f1
 	github.com/trogonengine/core v0.2.2-0.20261223202418-4eff05723e50
 	github.com/trogonengine/diagnostics v0.1.0
-	github.com/trogonengine/editor v0.1.2-0.20261223211644-f90c3214cf60
-	github.com/trogonengine/effects v0.1.2-0.20261223184116-9ea304003772
+	github.com/trogonengine/editor v0.1.2-0.20261223220517-d97db662dd98
+	github.com/trogonengine/effects v0.1.1
 	github.com/trogonengine/mixer v0.1.0
 	github.com/trogonengine/mods v0.1.0
 	github.com/trogonengine/navigation v0.1.0
