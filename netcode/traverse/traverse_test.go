@@ -110,6 +110,27 @@ func TestRegister(t *testing.T) {
 	}
 }
 
+// A client at an address that registers for another room leaves the first,
+// and its members hear of it at once.
+func TestRegisterAnotherRoom(t *testing.T) {
+	l := newLab(t, false)
+	host := l.nat(false).Host()
+	a, b := l.client(host, l.token(roomA)), l.client(l.nat(false).Host(), l.token(roomA))
+	l.run(time.Second, a, b)
+	if len(b.c.Members()) != 1 {
+		t.Fatalf("b sees %d members", len(b.c.Members()))
+	}
+	// Another client on the same socket, so at the same address, for room B.
+	other := l.client(host, l.token(roomB))
+	l.run(time.Second, b, other)
+	if _, ok := other.c.Public(); !ok || l.server.Members() != 2 {
+		t.Fatalf("not registered: %d members", l.server.Members())
+	}
+	if _, ok := b.c.Peer(a.key); ok || len(b.c.Members()) != 0 {
+		t.Errorf("b still sees %d members of room A", len(b.c.Members()))
+	}
+}
+
 func TestTokens(t *testing.T) {
 	l := newLab(t, true)
 	forged, _ := traverse.IssueToken([]byte("another secret of sixteen bytes"), roomA, wall.Add(time.Hour))
