@@ -136,13 +136,21 @@ func (l *Layer) applyMorphs(dst []float32) {
 	}
 	var v voices
 	l.Graph.voices(l.State, &v)
+	done, fade := l.Graph.Settling(l.State)
+	if l.Inertia != nil {
+		l.Inertia.fitMorphs(len(dst))
+	}
 	for i := range dst {
 		m := &l.Graph.rig.Morphs[i]
 		w := l.Mask.at(m.Joint, l.Weight)
 		if !(w > 0) {
 			continue
 		}
-		switch s := l.Graph.morph(&v, i); {
+		s := l.Graph.morph(&v, i)
+		if l.Inertia != nil {
+			s = l.Inertia.Morphs[i].settle(s, done, fade)
+		}
+		switch {
 		case l.Reference != nil:
 			dst[i] += float32(float32(s-m.Weight) * w)
 		case w >= 1:

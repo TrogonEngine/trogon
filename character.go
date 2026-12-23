@@ -11,13 +11,16 @@ import (
 
 // Layer plays a graph over the pose below it. With a Reference the layer adds
 // its difference from that pose. Without one it replaces. A graph that has
-// not advanced yet contributes nothing.
+// not advanced yet contributes nothing. With an Inertia the graph's
+// inertialized transitions settle, in the joints and morphs that the layer
+// samples, before the layer blends.
 type Layer struct {
 	Graph     *Graph
 	State     *GraphState
 	Weight    float32
 	Mask      Mask
 	Reference Pose
+	Inertia   *Inertia
 }
 
 func (l *Layer) Validate(r *Rig) error {
@@ -41,6 +44,11 @@ func (l *Layer) Validate(r *Rig) error {
 			return fmt.Errorf("layer reference joint %d is invalid", i)
 		}
 	}
+	if l.Inertia != nil {
+		if err := l.Inertia.Validate(r); err != nil {
+			return err
+		}
+	}
 	return l.Graph.Check(l.State)
 }
 
@@ -51,12 +59,19 @@ func (l *Layer) Apply(dst Pose) {
 	}
 	var v voices
 	l.Graph.voices(l.State, &v)
+	done, fade := l.Graph.Settling(l.State)
+	if l.Inertia != nil {
+		l.Inertia.fit(len(dst))
+	}
 	for i := range dst {
 		w := l.Mask.at(i, l.Weight)
 		if !(w > 0) {
 			continue
 		}
 		s := l.Graph.local(&v, i)
+		if l.Inertia != nil {
+			s = l.Inertia.Joints[i].settle(s, done, fade)
+		}
 		if l.Reference != nil {
 			dst[i] = add(dst[i], difference(s, l.Reference[i]), w)
 		} else {
@@ -66,7 +81,8 @@ func (l *Layer) Apply(dst Pose) {
 }
 
 // Character is everything one pose needs. Layers start from the bind pose and
-// apply in order, then the solvers do. Skin is optional, and so is Morphs (see
+// apply in order, then the solvers do. With an [Inertia] on a layer, evaluate
+// the character once a tick, every tick, hidden or not. Skin is optional, and so is Morphs (see
 // [Rig.NewMorphs]), which the layers write and then Overrides in order.
 type Character struct {
 	Rig         *Rig
