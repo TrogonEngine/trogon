@@ -10,6 +10,7 @@ import (
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/gfx"
 	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/core/gameplay"
 	"github.com/trogonengine/editor/layout"
 	"github.com/trogonengine/editor/map2d"
 	"github.com/trogonengine/editor/project"
@@ -34,6 +35,8 @@ type node struct {
 	piece   *layout.Piece // what it is in the scene's layout, if anything
 	tint    uint32        // a layout piece's colour; 0 for the default
 	mesh    gfx.MeshInstance
+	light   *gfx.SceneLight // detached copy, including intensity changes during Play
+	sun     *gfx.Sun
 	holds   bool             // it has no mesh, but an entity under it has
 	land    *terrain.Terrain // the generated ground it stands for
 	tiles   bool             // it holds a tile map
@@ -63,8 +66,10 @@ type session struct {
 	// group holds a multiple selection in the order it was picked. It is
 	// empty while only the current node is selected.
 	group []uuid.UUID
-	// script is the running copy's behaviour each tick. Studio has no
-	// gameplay of its own, so only tests set it.
+	logic logicPanel
+	// Keep the comparison while the test copy follows other signal links.
+	reviewReturn *logicPanel
+	// script optionally runs before the scene's gameplay graphs.
 	script project.Step
 	// route walks the 2D map's route on the running copy when Play starts
 	// in the 2D view and the map has a player. It stays after Stop with
@@ -91,6 +96,12 @@ func (s *session) store() world.Store {
 }
 
 func (s *session) refresh(focus uuid.UUID) {
+	if s.play == nil && s.reviewReturn != nil {
+		if s.reviewReturn.doc == s.scene.Document {
+			s.logic, focus, s.group = *s.reviewReturn, s.reviewReturn.id, nil
+		}
+		s.reviewReturn = nil
+	}
 	s.loadLayout()
 	st := s.store()
 	st.Propagate()
@@ -127,7 +138,16 @@ func (s *session) refresh(focus uuid.UUID) {
 			dynamic: role == map2d.Solid && map2d.GetBody(st, e).Dynamic,
 			piece:   piece, tint: s.layout.tint(piece), mesh: authoredMesh(st, e), land: landOf(st, e),
 			tiles: slices.Contains(maps, id)})
-		if s.nodes[len(s.nodes)-1].mesh.Mesh == (uuid.UUID{}) {
+		if lamp, ok := st.Get(e, gfx.SceneLightComponentID).(*gfx.SceneLight); ok {
+			value := *lamp
+			s.nodes[len(s.nodes)-1].light = &value
+		}
+		if sun, ok := st.Get(e, gfx.SunComponentID).(*gfx.Sun); ok {
+			value := *sun
+			s.nodes[len(s.nodes)-1].sun = &value
+		}
+		leaf := &s.nodes[len(s.nodes)-1]
+		if leaf.mesh.Mesh == (uuid.UUID{}) && leaf.light == nil && leaf.sun == nil {
 			continue
 		}
 		for range st.Len() { // not more, should the parents form a loop
@@ -209,6 +229,8 @@ func (s *session) current() node {
 }
 
 func (s *session) toggle() error {
+	s.logic.paused = false
+	s.logic.wire = 0
 	if s.play == nil {
 		step := s.script
 		if step == nil && s.route != nil {
@@ -222,6 +244,9 @@ func (s *session) toggle() error {
 			return err
 		}
 		s.play = p
+		if _, ok := p.Store().Types().ByID(gameplay.GraphComponentID); ok {
+			p.Graphs = new(gameplay.Runner)
+		}
 		return nil
 	}
 	p := s.play

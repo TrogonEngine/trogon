@@ -7,6 +7,7 @@ import (
 
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/core/gameplay"
 )
 
 // Step is one tick of a preview's behaviour. It may change the running
@@ -20,7 +21,10 @@ type Preview struct {
 	World   *core.World // nil once stopped
 	Tick    uint64      // ticks completed
 	Failure error       // why the preview ended on its own, if it did
-	step    Step
+	// Graphs is optional for hosts driving the simulation manually.
+	// Leave nil when gameplay.Plugin already runs the world's fixed ticks.
+	Graphs *gameplay.Runner
+	step   Step
 }
 
 // StartPreview forks the scene with Play. step may be nil for a copy that
@@ -63,6 +67,11 @@ func (p *Preview) Step() (err error) {
 	st := p.Store()
 	if p.step != nil {
 		if err := p.step(st, tick); err != nil {
+			return fmt.Errorf("preview tick %d: %w", tick, err)
+		}
+	}
+	if p.Graphs != nil {
+		if err := p.Graphs.Step(st, tick); err != nil {
 			return fmt.Errorf("preview tick %d: %w", tick, err)
 		}
 	}

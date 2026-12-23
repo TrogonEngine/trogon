@@ -87,6 +87,11 @@ func assembledAudition(asm *Assembly, p *Preset, line string) (*Audition, error)
 	if !ok {
 		return nil, fmt.Errorf("no line %q", line)
 	}
+	return performLine(asm, p, l)
+}
+
+// performLine keeps l, which the caller must not change afterwards.
+func performLine(asm *Assembly, p *Preset, l Line) (*Audition, error) {
 	perf, err := asm.perform(l)
 	if err != nil {
 		return nil, err

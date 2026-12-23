@@ -1,0 +1,85 @@
+{
+  "faces": {
+    "1": {
+      "brows": 0.25,
+      "smile": 0.85
+    },
+    "2": {
+      "brows": 1,
+      "viseme.oh": 0.45
+    },
+    "3": {
+      "blink": 0.35,
+      "viseme.mm": 0.8
+    }
+  },
+  "group": "minor",
+  "id": "hana",
+  "library": "parts",
+  "looks": [
+    {
+      "colors": {
+        "Eyeball": "#8fdcf2",
+        "Iris": "#59d6ff"
+      },
+      "group": "Eyes",
+      "name": "Full color"
+    },
+    {
+      "colors": {
+        "Eyeball": "#f1dfb6",
+        "Iris": "#c89a4a"
+      },
+      "group": "Eyes",
+      "name": "Ivory"
+    },
+    {
+      "colors": {
+        "Top": "#2f6f7a",
+        "Trim": "#e8e4da",
+        "Trousers": "#3a3a40"
+      },
+      "group": "Outfit",
+      "name": "Harbor"
+    },
+    {
+      "colors": {
+        "Top": "#d8a0a8",
+        "Trim": "#f4ecd8",
+        "Trousers": "#2c2a3a"
+      },
+      "group": "Outfit",
+      "name": "Evening"
+    }
+  ],
+  "parts": [
+    "parts/hana.glb#Body",
+    "parts/hana.glb#Head",
+    "parts/hana.glb#Eyes",
+    "parts/hana.glb#Hair"
+  ],
+  "rig": {
+    "bind_pose": "",
+    "id": "person",
+    "slots": [
+      {
+        "id": "body"
+      },
+      {
+        "attach": "head",
+        "id": "head"
+      },
+      {
+        "id": "eyes"
+      },
+      {
+        "attach": "head",
+        "id": "hair",
+        "optional": true
+      }
+    ]
+  },
+  "schema_version": 1,
+  "title": "Hana",
+  "version": 1
+}

@@ -166,6 +166,9 @@ func (d *Document) sparse(sc *world.Scene, types *world.Types) {
 // swap takes the entities gone out of the world, puts come in and applies
 // batch, all or nothing. The batch's changes are left in d.changes.
 func (d *Document) swap(gone, come *world.Scene, batch *core.Batch) error {
+	if d.preview {
+		return ErrPreview
+	}
 	st, _ := world.StoreOf(d.w)
 	leaving := make(map[uuid.UUID]bool, len(gone.Entities))
 	for _, e := range gone.Entities {

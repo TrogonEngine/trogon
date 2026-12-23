@@ -9,15 +9,19 @@ import (
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/platform"
 	"github.com/trogonengine/editor/internal/gamepreview"
+	"github.com/trogonengine/editor/project"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 
 type gameView struct {
+	export                       func(context.Context, []byte) (string, error)
+	exporting                    bool
+	snapshot                     func(*core.World, project.Settings) ([]byte, error)
 	captured                     map[platform.Key]bool
 	workers                      workerPanel
 	heldCtrl, heldShift, clicked bool
 	limit                        uint64
-	dir                          string
+	dir, watch                   string
 	host, stopping               *gamepreview.Host
 	frame                        *image.RGBA
 	version                      int
@@ -39,7 +43,20 @@ func (e *studio) startGame() {
 		e.fail(errors.New("previous preview is still stopping"))
 		return
 	}
-	h, err := gamepreview.Start(context.Background(), gamepreview.Config{Dir: e.game.dir, Project: e.root, Scene: e.path, MaxMemoryBytes: e.game.limit}, e.panel(e.win.FramebufferSize()).Size())
+	cfg := gamepreview.Config{Dir: e.game.dir, WatchDir: e.game.watch, Project: e.root, Scene: e.path, MaxMemoryBytes: e.game.limit}
+	if e.game.snapshot != nil {
+		if e.shared == nil || e.scene == nil {
+			e.fail(errors.New("Play needs a project and an active scene"))
+			return
+		}
+		snapshot, err := e.game.snapshot(e.scene.Document.World(), e.shared.Values)
+		if err != nil {
+			e.fail(err)
+			return
+		}
+		cfg.Snapshot = snapshot
+	}
+	h, err := gamepreview.Start(context.Background(), cfg, e.panel(e.win.FramebufferSize()).Size())
 	if err != nil {
 		e.fail(err)
 		return

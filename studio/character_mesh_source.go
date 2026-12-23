@@ -46,14 +46,32 @@ type meshPart struct {
 	joints       [][4]uint16
 	weights      [][4]float32
 	skin         []meshJoint
+	look         meshLook
+	normals      [][3]float32 // from the file, or empty
+	colors       [][4]float32 // linear vertex colours, or empty
+}
+
+// meshLook is what the engine needs of a glTF material and the software
+// preview has no use for.
+type meshLook struct {
+	name                string
+	color               [4]float32 // linear
+	emissive            [3]float32
+	metallic, roughness float32
+	cutoff              float32      // of a masked material
+	uv                  [][2]float32 // the first set, for maps without a base texture
+	normalScale         float32
+	normal, metalRough  *image.NRGBA
+	occlusion, glow     *image.NRGBA
 }
 type meshJoint struct {
 	node            int
 	inverse, matrix mgl32.Mat4
 }
 type meshMorph struct {
-	name  string
-	delta [][3]float32
+	name   string
+	delta  [][3]float32
+	normal [][3]float32 // from the file, or empty
 }
 
 // Embedded buffers only. The assembly also checked the hierarchy, rig,
@@ -162,7 +180,7 @@ func (b *meshBudget) source(d *gltf.Document, file string, parts []characters.Pa
 				return nil, fmt.Errorf("%s: invalid mesh", name)
 			}
 			for _, primitive := range d.Meshes[*n.Mesh].Primitives {
-				p := meshPart{source: part.ID, slot: part.Slot, node: i, color: partTint(part.ID), skin: skin}
+				p := meshPart{source: part.ID, slot: part.Slot, node: i, color: partTint(part.ID), skin: skin, look: tintLook(part.ID)}
 				if err := b.primitive(d, primitive, part.Morphs, &p); err != nil {
 					return nil, fmt.Errorf("%s: %w", name, err)
 				}
@@ -240,6 +258,7 @@ func (b *meshBudget) primitive(d *gltf.Document, pr *gltf.Primitive, names []str
 		if err := b.material(d, pr, d.Materials[i], p); err != nil {
 			return err
 		}
+		b.maps(d, pr, d.Materials[i], p)
 	}
 	for j, target := range pr.Targets {
 		id, ok := target[gltf.POSITION]
@@ -257,7 +276,17 @@ func (b *meshBudget) primitive(d *gltf.Document, pr *gltf.Primitive, names []str
 		if err != nil {
 			return err
 		}
-		p.targets = append(p.targets, meshMorph{names[j], v})
+		m := meshMorph{name: names[j], delta: v}
+		if m.normal, err = meshVectors(d, target, gltf.NORMAL, n); err != nil {
+			return err
+		}
+		p.targets = append(p.targets, m)
+	}
+	if p.normals, err = meshVectors(d, pr.Attributes, gltf.NORMAL, n); err != nil {
+		return err
+	}
+	if p.colors, err = meshColors(d, pr.Attributes, n); err != nil {
+		return err
 	}
 	if len(p.skin) == 0 {
 		return nil
@@ -297,4 +326,40 @@ func (b *meshBudget) primitive(d *gltf.Document, pr *gltf.Primitive, names []str
 		}
 	}
 	return nil
+}
+
+// meshVectors reads an optional vector attribute of n vertices.
+func meshVectors(d *gltf.Document, attrs gltf.PrimitiveAttributes, name string, n int) ([][3]float32, error) {
+	id, ok := attrs[name]
+	if !ok {
+		return nil, nil
+	}
+	a, err := meshAccessor(d, id, n)
+	if err != nil || a.Count != n {
+		return nil, fmt.Errorf("invalid %s count", name)
+	}
+	return modeler.ReadNormal(d, a, nil)
+}
+
+// meshColors reads the vertex colours, which glTF stores linear.
+func meshColors(d *gltf.Document, attrs gltf.PrimitiveAttributes, n int) ([][4]float32, error) {
+	id, ok := attrs[gltf.COLOR_0]
+	if !ok {
+		return nil, nil
+	}
+	a, err := meshAccessor(d, id, n)
+	if err != nil || a.Count != n {
+		return nil, errors.New("invalid vertex color count")
+	}
+	raw, err := modeler.ReadColor64(d, a, nil)
+	if err != nil {
+		return nil, err
+	}
+	out := make([][4]float32, n)
+	for i, c := range raw {
+		for k, v := range c {
+			out[i][k] = float32(v) / 65535
+		}
+	}
+	return out, nil
 }

@@ -29,6 +29,8 @@ type viewport struct {
 	w                       *core.World
 	camera                  world.Entity
 	light                   world.Entity
+	stageSun                gfx.Sun
+	stageRotation           mgl32.Quat
 	hideShadows             bool
 	fov                     float32
 	hideGrid, hideHighlight bool
@@ -137,7 +139,13 @@ func (v *viewport) sync(s *session) error {
 		}
 		v.cubes = v.cubes[:i]
 	}
+	sun, rotation := v.stageSun, v.stageRotation
+	sun.Shadows = !v.hideShadows
 	for i, n := range s.nodes {
+		if n.sun != nil {
+			sun, rotation = *n.sun, n.pose.Rotation
+			sun.Shadows = sun.Shadows && !v.hideShadows
+		}
 		if i == len(v.cubes) {
 			e, err := cube(st, vec{}, vec{1, 1, 1}, mgl32.Vec4{})
 			if err != nil {
@@ -145,7 +153,26 @@ func (v *viewport) sync(s *session) error {
 			}
 			v.cubes = append(v.cubes, e)
 		}
-		tr := st.Get(v.cubes[i], world.TransformComponentID).(*world.Transform)
+		// A proxy slot may now represent a different entity after an edit.
+		// Change its components before borrowing the transform and mesh.
+		proxy := v.cubes[i]
+		lamp, _ := st.Get(proxy, gfx.SceneLightComponentID).(*gfx.SceneLight)
+		if n.light != nil {
+			if lamp == nil {
+				c, err := st.Add(proxy, gfx.SceneLightComponentID)
+				if err != nil {
+					return err
+				}
+				lamp = c.(*gfx.SceneLight)
+			}
+			*lamp = *n.light
+			lamp.Shadows = lamp.Shadows && !v.hideShadows
+		} else if lamp != nil {
+			if err := st.Remove(proxy, gfx.SceneLightComponentID); err != nil {
+				return err
+			}
+		}
+		tr := st.Get(proxy, world.TransformComponentID).(*world.Transform)
 		tr.Position, tr.Rotation, tr.Scale = n.pose.Position, n.pose.Rotation, n.pose.Scale.Mul(.5)
 		m := st.Get(v.cubes[i], gfx.MeshInstanceComponentID).(*gfx.MeshInstance)
 		m.Color = [...]mgl32.Vec4{{.22, .24, .27, 1}, {.14, .22, .15, 1}, {.62, .34, .06, 1}, {.60, .12, .09, 1}}[n.kind]
@@ -188,7 +215,8 @@ func (v *viewport) sync(s *session) error {
 		}
 	}
 	v.meshes.sweep()
-	st.Get(v.light, gfx.SunComponentID).(*gfx.Sun).Shadows = !v.hideShadows
+	*st.Get(v.light, gfx.SunComponentID).(*gfx.Sun) = sun
+	st.Get(v.light, world.TransformComponentID).(*world.Transform).Rotation = rotation
 	st.Get(v.camera, gfx.CameraComponentID).(*gfx.Camera).FovY = v.angle()
 	cam := st.Get(v.camera, world.TransformComponentID).(*world.Transform)
 	cam.Rotation = v.rotation()

@@ -3,6 +3,7 @@
 package gamepreview
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"image"
@@ -45,6 +46,8 @@ func (s Status) String() string {
 }
 
 type Config struct {
+	Snapshot            []byte // optional project data passed to the preview process
+	WatchDir            string // optional source tree to monitor instead of just the main package
 	Dir, Project, Scene string
 	MaxMemoryBytes      uint64
 }
@@ -88,7 +91,7 @@ func Start(parent context.Context, cfg Config, size image.Point) (*Host, error) 
 	cfg.Dir = abs
 	h := &Host{cfg: cfg, size: size, cancel: cancel, changed: make(chan struct{}, 1), status: Status{Building: true}}
 	h.tasks = core.NewTaskGroup(ctx, "studio.preview", nil)
-	watcher := assets.NewWatcher(abs, assets.WatchConfig{Quiet: 80 * time.Millisecond}, func(_ context.Context, paths []string) {
+	watcher := assets.NewWatcher(cmp.Or(cfg.WatchDir, abs), assets.WatchConfig{Quiet: 80 * time.Millisecond}, func(_ context.Context, paths []string) {
 		for _, path := range paths {
 			switch filepath.Ext(path) {
 			case ".go", ".mod", ".sum", ".s", ".c", ".h", ".cpp", ".syso":

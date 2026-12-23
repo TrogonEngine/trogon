@@ -93,7 +93,7 @@ func TestMeshCharacter(t *testing.T) {
 func TestMeshPose(t *testing.T) {
 	// A morph moves x from 1 to 2. The left joint moves the point up
 	// four units with 25 percent influence, then the parent moves both.
-	part := meshPart{base: [][3]float32{{1, 0, 0}}, posed: make([]vec, 1), targets: []meshMorph{{"smile", [][3]float32{{2, 0, 0}}}},
+	part := meshPart{base: [][3]float32{{1, 0, 0}}, posed: make([]vec, 1), targets: []meshMorph{{"smile", [][3]float32{{2, 0, 0}}, nil}},
 		joints: [][4]uint16{{0, 1}}, weights: [][4]float32{{.25, .75}},
 		skin: []meshJoint{{node: 1, inverse: mgl32.Translate3D(0, -1, 0)}, {node: 0, inverse: mgl32.Ident4()}}}
 	src := &meshSource{nodes: []meshNode{{parent: -1, bind: mgl32.Translate3D(3, 0, 0)}, {parent: 0, bind: mgl32.Translate3D(0, 5, 0)}}, order: []int{0, 1}, parts: []meshPart{part}}

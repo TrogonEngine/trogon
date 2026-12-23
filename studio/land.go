@@ -197,3 +197,24 @@ func landOf(st world.Store, e world.Entity) *terrain.Terrain {
 func (v *viewport) eye() vec {
 	return v.above(v.rotation().Rotate(mgl32.Vec3{0, 0, v.distance}).Add(v.focus), 1)
 }
+
+// Apply the layout and vegetation together without changing the terrain
+// seed, streaming distances, collision layers or other components.
+func (e *studio) landLayout(roads bool, landmarks, spacing int64) {
+	n := e.current()
+	if n.land == nil || e.play != nil || e.conflict != nil || e.layout != nil || n.key != "" {
+		return
+	}
+	set := func(field core.FieldID, value core.Value) core.Command {
+		return core.SetField(n.id, terrain.TerrainComponentID, field, value)
+	}
+	if err := e.scene.Document.Edit("Terrain layout", set(6, core.BoolValue(roads)), set(7, core.IntValue(landmarks)), set(8, core.IntValue(spacing))); err != nil {
+		e.fail(err)
+		return
+	}
+	e.refresh(n.id)
+	e.remember()
+	if err := e.view.sync(&e.session); err != nil {
+		e.fail(err)
+	}
+}

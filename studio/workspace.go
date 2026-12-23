@@ -94,6 +94,9 @@ func (e *studio) startView() {
 		if e.char.ed != nil {
 			e.char.on = true
 			e.status = "Character    /    " + e.char.ed.Path()
+			if e.char.stage != nil {
+				e.enterStage()
+			}
 		}
 	}
 }
@@ -127,7 +130,22 @@ func (e *studio) zoom(in bool) {
 }
 
 func (e *studio) scrollView(pt image.Point, dy float32) {
-	if e.assetPanel != nil || e.panelOpen || e.design.on || e.char.on || e.drag != nil || dy == 0 || !e.tools().WheelZoom || !pt.In(e.viewRect(e.size)) {
+	if e.stageOn() && e.accessScope() == "" && e.closing == nil && dy != 0 {
+		e.scrollStage(pt, dy)
+		return
+	}
+	if e.assetPanel != nil || e.panelOpen || e.design.on || e.char.on || e.drag != nil || dy == 0 || !pt.In(e.viewRect(e.size)) {
+		return
+	}
+	if e.logicCanvas() {
+		if dy > 0 {
+			e.selectLogicStep(-1)
+		} else {
+			e.selectLogicStep(1)
+		}
+		return
+	}
+	if !e.tools().WheelZoom {
 		return
 	}
 	e.zoom((dy > 0) != e.tools().ReverseWheel)
@@ -189,6 +207,7 @@ func (e *studio) lostFocus() {
 	if e.char.pose != nil {
 		e.char.pose.scrubbing = false
 	}
+	e.releaseStage()
 	e.ctrl = false
 	e.cancelDrag()
 	if e.options().SaveOnBlur && !e.closePending() && e.closing == nil && !e.panelOpen && e.play == nil && e.design.live == nil && e.conflict == nil {

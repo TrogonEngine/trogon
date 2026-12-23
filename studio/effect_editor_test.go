@@ -22,6 +22,11 @@ func TestEffectsPanel(t *testing.T) {
 	click("preview/source")
 	click("preview/tick+")
 	click("preview/key+")
+	click("preview/lifetime+")
+	click("preview/lift-")
+	click("preview/gravity-")
+	click("preview/trail+")
+	click("preview/depth")
 	click("preview/close")
 	if e.previewDoc == nil || !e.unsaved() {
 		t.Fatal("lost edit")

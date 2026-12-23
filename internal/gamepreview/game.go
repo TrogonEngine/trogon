@@ -61,6 +61,12 @@ func launch(ctx context.Context, cfg Config, size image.Point) (*game, *image.RG
 		path += ".exe"
 	}
 	start := time.Now()
+	stage := filepath.Join(dir, "snapshot.json")
+	if cfg.Snapshot != nil {
+		if err := os.WriteFile(stage, cfg.Snapshot, 0600); err != nil {
+			return nil, nil, status, err
+		}
+	}
 	build := exec.CommandContext(ctx, "go", "build", "-buildvcs=false", "-mod=readonly", "-o", path, ".")
 	build.Dir = cfg.Dir
 	var output logBuffer
@@ -77,6 +83,9 @@ func launch(ctx context.Context, cfg Config, size image.Point) (*game, *image.RG
 	}
 	cmd.Dir = cfg.Project
 	cmd.Env = append(cmd.Environ(), "TROGON_SCENE="+cfg.Scene)
+	if cfg.Snapshot != nil {
+		cmd.Env = append(cmd.Env, "TROGON_SNAPSHOT="+stage)
+	}
 	cmd.Stderr = &g.log
 	cmd.WaitDelay = time.Second
 	if g.in, err = cmd.StdinPipe(); err != nil {
@@ -90,7 +99,15 @@ func launch(ctx context.Context, cfg Config, size image.Point) (*game, *image.RG
 		return nil, nil, status, err
 	}
 	g.cmd = cmd
-	first, workers, err := g.frame(size, nil, nil, framepipe.Command{})
+	// A scene can spend its first request compiling shaders and uploading
+	// materials. Cancelling Play must interrupt that request immediately.
+	cancelFirst := context.AfterFunc(ctx, func() { cmd.Process.Kill() })
+	startup := 3 * time.Second
+	if cfg.Snapshot != nil {
+		startup = 5 * time.Minute
+	}
+	first, workers, err := g.request(size, nil, nil, framepipe.Command{}, startup)
+	cancelFirst()
 	status.Workers = workers
 	if err != nil {
 		g.close()
@@ -104,9 +121,13 @@ func launch(ctx context.Context, cfg Config, size image.Point) (*game, *image.RG
 func (g *game) diagnostic(stage string, err error) error { return g.log.message(stage, err) }
 
 func (g *game) frame(size image.Point, events []core.InputEvent, buf *image.RGBA, command framepipe.Command) (*image.RGBA, []control.Status, error) {
+	return g.request(size, events, buf, command, 3*time.Second)
+}
+
+func (g *game) request(size image.Point, events []core.InputEvent, buf *image.RGBA, command framepipe.Command, timeout time.Duration) (*image.RGBA, []control.Status, error) {
 	g.seq++
 	done := make(chan struct{})
-	timer := time.AfterFunc(3*time.Second, func() {
+	timer := time.AfterFunc(timeout, func() {
 		defer close(done)
 		g.cmd.Process.Kill()
 		g.in.Close()

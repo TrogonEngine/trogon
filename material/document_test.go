@@ -57,6 +57,11 @@ func TestMaterialDocument(t *testing.T) {
 		}
 	}
 	check(doc.SetTexture(assets.SlotBaseColor, paths[0]))
+	previews, err := doc.PreviewTextures()
+	check(err)
+	if len(previews) != 1 || previews[tex].Width != 2 {
+		t.Fatal("missing preview map")
+	}
 	hdr := [3]float32{3.8124, .1234567, 2}
 	check(doc.SetEmission(hdr))
 	doc.Undo()

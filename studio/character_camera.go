@@ -55,6 +55,59 @@ func (m *characterMesh) pivot() vec {
 	return m.center
 }
 
+// meshTarget is where a slot is in the bind pose and the joint it follows.
+type meshTarget struct {
+	source         *meshSource
+	bone           meshJoint
+	center, extent vec
+}
+
+// fitTargets measures the slots while the parts are in the bind pose, so that
+// the engine's view can follow one without skinning it again.
+func (m *characterMesh) fitTargets() {
+	m.targets = map[string]meshTarget{}
+	for _, s := range m.sources {
+		for _, p := range s.parts {
+			names := []string{p.slot}
+			if !p.hidden && (strings.EqualFold(p.slot, "head") || strings.EqualFold(p.slot, "face")) {
+				names = append(names, "")
+			}
+			for _, name := range names {
+				if _, ok := m.targets[name]; ok {
+					continue
+				}
+				t := meshTarget{source: s, bone: meshJoint{node: p.node, inverse: s.nodes[p.node].world.Inv()}}
+				if len(p.skin) > 0 {
+					sum := map[uint16]float32{}
+					best := p.joints[0][0]
+					for i, ws := range p.weights {
+						for k, w := range ws {
+							j := p.joints[i][k]
+							if sum[j] += w; sum[j] > sum[best] {
+								best = j
+							}
+						}
+					}
+					t.bone = p.skin[best]
+				}
+				t.center, t.extent = m.focusBounds(name, name == "")
+				m.targets[name] = t
+			}
+		}
+	}
+}
+
+// posedPivot is pivot for a skeleton placed without its vertices.
+func (m *characterMesh) posedPivot() vec {
+	c := m.camera
+	if c.joint == "" && (c.slot != "" || c.portrait) {
+		if t, ok := m.targets[c.slot]; ok {
+			return t.source.nodes[t.bone.node].world.Mul4(t.bone.inverse).Mul4x1(t.center.Vec4(1)).Vec3()
+		}
+	}
+	return m.pivot()
+}
+
 // Follow the worn head and face together. Fit once in the bind pose so
 // talking, blinking and turning the head cannot pump the portrait zoom.
 func (m *characterMesh) focusBounds(slot string, portrait bool) (vec, vec) {
