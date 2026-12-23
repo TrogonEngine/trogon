@@ -25,6 +25,8 @@ type Fog struct {
 // Lens is how a view's image is exposed and focused. The zero value changes
 // nothing.
 type Lens struct {
+	// SkinDiffusion enables a depth-aware gather for opaque subsurface materials.
+	SkinDiffusion bool
 	// MotionBlur is the shutter-open fraction of one rendered frame, 0–1.
 	// Motion is reconstructed from the camera and opaque scene depth.
 	MotionBlur float32
@@ -70,6 +72,8 @@ type Lens struct {
 // Decal projects a material onto the opaque surfaces inside a box. The
 // projector looks down the box's local -Z; the texture's top is local +Y.
 type Decal struct {
+	// Region selects an atlas rectangle (u, v, width, height) in the pre-lighting pass. Zero selects the full texture.
+	Region mgl32.Vec4
 	// Transform maps the unit cube around the origin to the box in the world.
 	Transform mgl32.Mat4
 	// Material gives the surface. Its alpha times Color's alpha is the
@@ -150,6 +154,7 @@ func DefaultSceneDecal() SceneDecal {
 //
 //god3:component name=gfx.lens id=18 version=1
 type SceneLens struct {
+	SkinDiffusion bool `god3:"id=17,name=skin_diffusion,class=authored"`
 	// AutoExposure scales the image to a middle grey average. The factor
 	// stays between 2^MinEV and 2^MaxEV, and follows a brighter scene at
 	// SpeedUp and a darker one at SpeedDown.
@@ -183,7 +188,7 @@ func DefaultSceneLens() SceneLens {
 
 // Lens returns the settings as a view takes them.
 func (l *SceneLens) Lens() Lens {
-	return Lens{AutoExposure: l.AutoExposure, MinEV: l.MinEV, MaxEV: l.MaxEV, SpeedUp: l.SpeedUp, SpeedDown: l.SpeedDown,
+	return Lens{SkinDiffusion: l.SkinDiffusion, AutoExposure: l.AutoExposure, MinEV: l.MinEV, MaxEV: l.MaxEV, SpeedUp: l.SpeedUp, SpeedDown: l.SpeedDown,
 		Vignette: l.Vignette, Grain: l.Grain, FStop: l.FStop, FocusDistance: l.FocusDistance,
 		MotionBlur: l.MotionBlur, MaxMotionPixels: l.MaxMotionPixels, MotionStart: l.MotionStart,
 		DefocusPixels: l.DefocusPixels, SamplePairs: l.SamplePairs, Contrast: l.Contrast, Vibrance: l.Vibrance}

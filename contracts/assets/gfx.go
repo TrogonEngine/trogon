@@ -164,6 +164,7 @@ func meshIndices(src []byte, format IndexFormat) []uint32 {
 // keys from the bound maps and alpha; another shader gets m's keys.
 func (m *Material) MaterialDesc(texture func(GUID) gfx.TextureID) gfx.MaterialDesc {
 	d := gfx.MaterialDesc{
+		Surface:     m.Surface,
 		Label:       m.Name,
 		Shader:      m.Shader,
 		DoubleSided: m.DoubleSided,

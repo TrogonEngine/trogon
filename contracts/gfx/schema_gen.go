@@ -1199,6 +1199,7 @@ func (SceneLens) Schema() core.ComponentSchema {
 			{ID: 14, Name: "sample_pairs", Kind: core.KindUint, Class: core.Authored, Min: 0, HasMin: true, Max: 8, HasMax: true},
 			{ID: 15, Name: "contrast", Kind: core.KindFloat32, Class: core.Authored, Min: -1, HasMin: true, Max: 1, HasMax: true},
 			{ID: 16, Name: "vibrance", Kind: core.KindFloat32, Class: core.Authored, Min: -1, HasMin: true, Max: 1, HasMax: true},
+			{ID: 17, Name: "skin_diffusion", Kind: core.KindBool, Class: core.Authored},
 		},
 	}
 }
@@ -1239,6 +1240,8 @@ func (c *SceneLens) GetField(id core.FieldID) (core.Value, bool) {
 		return core.Float32Value(c.Contrast), true
 	case 16:
 		return core.Float32Value(c.Vibrance), true
+	case 17:
+		return core.BoolValue(c.SkinDiffusion), true
 	}
 	return core.Value{}, false
 }
@@ -1347,6 +1350,12 @@ func (c *SceneLens) SetField(id core.FieldID, v core.Value) error {
 		}
 		c.Vibrance = v.Float32()
 		return nil
+	case 17:
+		if v.Kind() != core.KindBool {
+			return core.KindMismatch("gfx.lens", id, core.KindBool, v)
+		}
+		c.SkinDiffusion = v.Bool()
+		return nil
 	}
 	return core.UnknownField("gfx.lens", id)
 }
@@ -1372,6 +1381,7 @@ func (c *SceneLens) HashState(h *core.StateHasher) {
 	h.Value(core.UintValue(uint64(c.SamplePairs)))
 	h.Value(core.Float32Value(c.Contrast))
 	h.Value(core.Float32Value(c.Vibrance))
+	h.Value(core.BoolValue(c.SkinDiffusion))
 }
 
 // AppendState appends the fields of SceneLens whose class is in classes to dst,
@@ -1426,6 +1436,9 @@ func (c *SceneLens) AppendState(dst []byte, classes core.ClassMask) []byte {
 	if classes.Has(core.Authored) {
 		dst = core.AppendField(dst, 16, core.Float32Value(c.Vibrance))
 	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 17, core.BoolValue(c.SkinDiffusion))
+	}
 	return dst
 }
 
@@ -1439,7 +1452,7 @@ func (c *SceneLens) DecodeState(src []byte, classes core.ClassMask) error {
 	for d.Next() {
 		var class core.PersistenceClass
 		switch d.Field() {
-		case 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16:
+		case 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17:
 			class = core.Authored
 		default:
 			continue

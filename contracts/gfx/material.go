@@ -101,6 +101,7 @@ type WindBend struct{ Sway, Bend, Flutter float32 }
 // the built-in bind-group layouts; Features names its feature keys. The
 // renderer adds NORMAL_MAP when Normal is set and ALPHA_MASK for AlphaMask.
 type MaterialDesc struct {
+	Surface  *SurfaceGraph
 	Wind     WindBend
 	Label    string
 	Shader   string

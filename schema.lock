@@ -891,7 +891,7 @@
       "package": "github.com/trogonengine/core/contracts/gfx",
       "go_type": "SceneLens",
       "version": 1,
-      "fingerprint": "e356f08d8966ec80",
+      "fingerprint": "81c0b8fb80c6d1a0",
       "fields": [
         {
           "id": 1,
@@ -987,6 +987,12 @@
           "id": 16,
           "name": "vibrance",
           "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 17,
+          "name": "skin_diffusion",
+          "kind": "bool",
           "class": "authored"
         }
       ]
