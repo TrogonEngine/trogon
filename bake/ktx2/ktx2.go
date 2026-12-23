@@ -1,12 +1,9 @@
 // Package ktx2 reads and writes KTX 2.0 texture containers (Khronos, KTX
 // File Format Specification 2.0) for 2D textures and their mip chains.
 //
-// It reads levels stored plainly or with ZLIB supercompression (scheme 3)
-// and writes them plainly or with ZLIB. Zstandard (scheme 2) needs a
-// decoder the module does not carry, and Basis Universal (scheme 1, and
-// UASTC data) a transcoder: both are [assets.ErrUnsupported] errors. The
-// data format descriptor written is the basic descriptor the KTX 2.0
-// specification requires for each format.
+// Levels may be stored plainly, with Zstandard (scheme 2) or with ZLIB
+// (scheme 3). Basis Universal data, including UASTC inside a Zstandard
+// frame, requires a transcoder and returns [assets.ErrUnsupported].
 //
 // [File.Texture] and [FromTexture] convert to and from the engine's baked
 // texture for the formats both know: RGBA8, BC1/4/5/7, ETC2, EAC and ASTC
@@ -21,6 +18,7 @@ import (
 	"io"
 	"slices"
 
+	"github.com/klauspost/compress/zstd"
 	"github.com/trogonengine/core/contracts/assets"
 )
 
@@ -53,8 +51,7 @@ type File struct {
 	Levels    [][]byte
 }
 
-// MaxBytes bounds the plain size of one level the reader accepts: it
-// stops a small ZLIB stream from claiming gigabytes.
+// MaxBytes bounds the total size of the decoded levels.
 const MaxBytes = 1 << 30
 
 const headerBytes = 12 + 9*4 + 4*4 + 2*8 // identifier, header, index
@@ -65,6 +62,20 @@ func corrupt(format string, args ...any) error {
 
 // Read decodes a KTX 2.0 file. The levels are copies; nothing aliases b.
 func Read(b []byte) (*File, error) {
+	return read(b, nil)
+}
+
+// ReadTexture checks the baker's source limits before inflating any
+// level. It accepts a source up to twice the target size for resampling.
+func ReadTexture(name string, b []byte, lim assets.Limits) (*assets.Texture, error) {
+	f, err := read(b, &lim)
+	if err != nil {
+		return nil, err
+	}
+	return f.Texture(name)
+}
+
+func read(b []byte, lim *assets.Limits) (*File, error) {
 	if len(b) < headerBytes || !bytes.Equal(b[:12], Identifier[:]) {
 		return nil, corrupt("not a KTX 2.0 file")
 	}
@@ -87,14 +98,18 @@ func Read(b []byte) (*File, error) {
 	case f.Supercompression == SupercompressionBasisLZ || f.VkFormat == 0:
 		return nil, fmt.Errorf("%w: ktx2: Basis Universal data (supercompression %d, vkFormat %d) needs a transcoder",
 			assets.ErrUnsupported, f.Supercompression, f.VkFormat)
-	case f.Supercompression == SupercompressionZstandard:
-		return nil, fmt.Errorf("%w: ktx2: Zstandard supercompression", assets.ErrUnsupported)
-	case f.Supercompression != SupercompressionNone && f.Supercompression != SupercompressionZLIB:
+	case f.Supercompression != SupercompressionNone && f.Supercompression != SupercompressionZstandard && f.Supercompression != SupercompressionZLIB:
 		return nil, fmt.Errorf("%w: ktx2: supercompression scheme %d", assets.ErrUnsupported, f.Supercompression)
 	}
-	if u32(40) == 0 {
-		// levelCount 0 asks the loader to generate mips; the file has one.
-		levels = 1
+	remaining := uint64(MaxBytes)
+	if lim != nil {
+		if int64(len(b)) > lim.MaxFileBytes || uint64(max(f.Width, f.Height)) > 2*uint64(lim.MaxTextureSize) {
+			return nil, fmt.Errorf("%w: ktx2: %dx%d, %d source bytes", assets.ErrLimit, f.Width, f.Height, len(b))
+		}
+		remaining = min(remaining, uint64(lim.MaxFileBytes))
+		if _, err := f.textureFormat(); err != nil {
+			return nil, err
+		}
 	}
 	span := func(off, n uint64, what string) ([]byte, error) {
 		if off > uint64(len(b)) || n > uint64(len(b))-off {
@@ -130,40 +145,71 @@ func Read(b []byte) (*File, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Check every index entry and the total output budget before reserving
+	// storage. In particular a tiny file can point many entries at one frame.
 	for i := range int(levels) {
 		e := index[24*i:]
 		off, n, plain := le.Uint64(e), le.Uint64(e[8:]), le.Uint64(e[16:])
-		data, err := span(off, n, fmt.Sprintf("level %d", i))
-		if err != nil {
+		if _, err := span(off, n, fmt.Sprintf("level %d", i)); err != nil {
 			return nil, err
 		}
-		if plain > MaxBytes {
+		if n == 0 || plain == 0 || plain > MaxBytes {
 			return nil, corrupt("level %d is %d bytes", i, plain)
 		}
 		if want, ok := f.levelBytes(i); ok && plain != want {
 			return nil, corrupt("level %d holds %d bytes, want %d", i, plain, want)
 		}
-		if f.Supercompression == SupercompressionNone {
-			if n != plain {
-				return nil, corrupt("level %d: byteLength %d, uncompressedByteLength %d", i, n, plain)
-			}
-			f.Levels = append(f.Levels, slices.Clone(data))
-			continue
+		if plain > remaining {
+			return nil, fmt.Errorf("%w: ktx2: decoded mip chain exceeds byte budget at level %d", assets.ErrLimit, i)
 		}
-		zr, err := zlib.NewReader(bytes.NewReader(data))
+		remaining -= plain
+		if f.Supercompression == SupercompressionNone && n != plain {
+			return nil, corrupt("level %d: byteLength %d, uncompressedByteLength %d", i, n, plain)
+		}
+	}
+	var decoder *zstd.Decoder
+	if f.Supercompression == SupercompressionZstandard {
+		decoder, err = zstd.NewReader(nil, zstd.WithDecoderConcurrency(1),
+			zstd.WithDecoderMaxMemory(MaxBytes), zstd.WithDecodeAllCapLimit(true))
+		if err != nil {
+			return nil, err
+		}
+		defer decoder.Close()
+	}
+	for i := range int(levels) {
+		e := index[24*i:]
+		off, n, plain := le.Uint64(e), le.Uint64(e[8:]), le.Uint64(e[16:])
+		data := b[off : off+n]
+		var out []byte
+		switch f.Supercompression {
+		case SupercompressionNone:
+			out = slices.Clone(data)
+		case SupercompressionZstandard:
+			// Enforce the index's exact output capacity even for frames
+			// whose Zstandard headers omit the content size.
+			out, err = decoder.DecodeAll(data, make([]byte, 0, plain))
+		case SupercompressionZLIB:
+			out, err = inflate(data, plain)
+		}
 		if err != nil {
 			return nil, corrupt("level %d: %v", i, err)
 		}
-		out := make([]byte, plain)
-		if _, err := io.ReadFull(zr, out); err != nil {
-			return nil, corrupt("level %d: %v", i, err)
-		}
-		if n, _ := zr.Read(make([]byte, 1)); n != 0 {
-			return nil, corrupt("level %d inflates past %d bytes", i, plain)
+		if uint64(len(out)) != plain {
+			return nil, corrupt("level %d decoded to %d bytes, want %d", i, len(out), plain)
 		}
 		f.Levels = append(f.Levels, out)
 	}
 	return f, nil
+}
+
+func inflate(data []byte, plain uint64) ([]byte, error) {
+	zr, err := zlib.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	defer zr.Close()
+	// Read through the checksum, stopping at the first excess byte.
+	return io.ReadAll(io.LimitReader(zr, int64(plain)+1))
 }
 
 // levelBytes returns the plain size of level i, when the format is known.
@@ -174,7 +220,18 @@ func (f *File) levelBytes(i int) (uint64, bool) {
 	}
 	w, h := max(f.Width>>i, 1), max(max(f.Height, 1)>>i, 1)
 	d := max(max(f.Depth, 1)>>i, 1)
-	return uint64(vf.tex.MipBytes(w, h)) * uint64(d) * uint64(max(f.Layers, 1)) * uint64(f.Faces), true
+	block := uint64(vf.tex.BlockSize())
+	size := uint64(vf.tex.BlockBytes())
+	for _, factor := range [...]uint64{
+		(uint64(w) + block - 1) / block, (uint64(h) + block - 1) / block,
+		uint64(d), uint64(max(f.Layers, 1)), uint64(f.Faces),
+	} {
+		if factor > MaxBytes/size {
+			return MaxBytes + 1, true
+		}
+		size *= factor
+	}
+	return size, true
 }
 
 func parseKVD(b []byte) (map[string][]byte, error) {
@@ -198,29 +255,38 @@ func parseKVD(b []byte) (map[string][]byte, error) {
 	return kv, nil
 }
 
-// Encode returns the file's bytes: the levels stored plainly, or with
-// ZLIB when Supercompression says so. A nil DFD is generated from the
-// format ([BasicDFD]).
+// Encode stores the levels plainly or compresses each one independently
+// with Zstandard or ZLIB. A nil DFD is generated from the format ([BasicDFD]).
 func (f *File) Encode() ([]byte, error) {
 	if len(f.Levels) == 0 || len(f.Levels) > 32 {
 		return nil, fmt.Errorf("ktx2: %d levels", len(f.Levels))
 	}
-	zlibbed := false
+	var encoder *zstd.Encoder
 	switch f.Supercompression {
-	case SupercompressionNone:
-	case SupercompressionZLIB:
-		zlibbed = true
+	case SupercompressionNone, SupercompressionZLIB:
+	case SupercompressionZstandard:
+		var err error
+		encoder, err = zstd.NewWriter(nil, zstd.WithEncoderConcurrency(1))
+		if err != nil {
+			return nil, err
+		}
+		defer encoder.Close()
 	default:
 		return nil, fmt.Errorf("%w: ktx2: writing supercompression %d", assets.ErrUnsupported, f.Supercompression)
 	}
 	dfd := f.DFD
 	if dfd == nil {
 		var err error
-		if dfd, err = BasicDFD(f.VkFormat, zlibbed); err != nil {
+		if dfd, err = BasicDFD(f.VkFormat, f.Supercompression != SupercompressionNone); err != nil {
 			return nil, err
 		}
 	}
+	remaining := MaxBytes
 	for i, l := range f.Levels {
+		if len(l) == 0 || len(l) > remaining {
+			return nil, fmt.Errorf("ktx2: invalid level %d size %d, %d bytes remaining", i, len(l), remaining)
+		}
+		remaining -= len(l)
 		if want, ok := f.levelBytes(i); ok && uint64(len(l)) != want {
 			return nil, fmt.Errorf("ktx2: level %d has %d bytes, want %d", i, len(l), want)
 		}
@@ -259,7 +325,7 @@ func (f *File) Encode() ([]byte, error) {
 	// Levels go smallest first, each aligned to its block size and 4
 	// (lcm), or unaligned when supercompressed.
 	align := 1
-	if !zlibbed {
+	if f.Supercompression == SupercompressionNone {
 		align = 4
 		if vf, ok := formats[f.VkFormat]; ok {
 			align = lcm4(vf.tex.BlockBytes())
@@ -267,7 +333,10 @@ func (f *File) Encode() ([]byte, error) {
 	}
 	for i := n - 1; i >= 0; i-- {
 		data := f.Levels[i]
-		if zlibbed {
+		switch f.Supercompression {
+		case SupercompressionZstandard:
+			data = encoder.EncodeAll(data, nil)
+		case SupercompressionZLIB:
 			var z bytes.Buffer
 			zw, _ := zlib.NewWriterLevel(&z, zlib.BestCompression)
 			_, _ = zw.Write(data)
@@ -316,21 +385,29 @@ func FromTexture(t *assets.Texture) (*File, error) {
 // [assets.ErrUnsupported] error for a format the engine has no texture
 // format for, a cube map, an array or a 3D texture.
 func (f *File) Texture(name string) (*assets.Texture, error) {
-	vf, ok := formats[f.VkFormat]
-	switch {
-	case !ok:
-		return nil, fmt.Errorf("%w: ktx2: vkFormat %d", assets.ErrUnsupported, f.VkFormat)
-	case f.Faces != 1 || f.Layers > 1 || f.Depth > 1:
-		return nil, fmt.Errorf("%w: ktx2: %d faces, %d layers, depth %d: only 2D textures import", assets.ErrUnsupported, f.Faces, f.Layers, f.Depth)
+	format, err := f.textureFormat()
+	if err != nil {
+		return nil, err
 	}
 	d, err := ParseDFD(f.DFD)
 	if err != nil {
 		return nil, err
 	}
-	if d.Transfer == TransferSRGB != vf.tex.SRGB() {
+	if d.Transfer == TransferSRGB != format.SRGB() {
 		return nil, corrupt("vkFormat %d with transfer function %d", f.VkFormat, d.Transfer)
 	}
-	return &assets.Texture{Name: name, Format: vf.tex, Width: f.Width, Height: max(f.Height, 1), Mips: f.Levels}, nil
+	return &assets.Texture{Name: name, Format: format, Width: f.Width, Height: max(f.Height, 1), Mips: f.Levels}, nil
+}
+
+func (f *File) textureFormat() (assets.TextureFormat, error) {
+	vf, ok := formats[f.VkFormat]
+	switch {
+	case !ok:
+		return 0, fmt.Errorf("%w: ktx2: vkFormat %d", assets.ErrUnsupported, f.VkFormat)
+	case f.Faces != 1 || f.Layers > 1 || f.Depth > 1:
+		return 0, fmt.Errorf("%w: ktx2: %d faces, %d layers, depth %d: only 2D textures import", assets.ErrUnsupported, f.Faces, f.Layers, f.Depth)
+	}
+	return vf.tex, nil
 }
 
 // VkFormatOf returns the VkFormat of a texture format.

@@ -116,6 +116,7 @@ scripting, the F1 menu and recovery.
 | --- | --- |
 | `.png`, `.jpg`, `.jpeg` | Textures with mips and block compression where supported |
 | `.psd`, `.psb`, `.kra`, `.ora`, `.aseprite`, `.ase` | The same, from the picture with all visible layers. Neither Photoshop, Krita nor Aseprite is needed. Aseprite animation frames lie side by side |
+| `.ktx2` | 2D textures with plain, Zstandard or ZLIB mip levels |
 | `.glb`, `.gltf` | Models, meshes, materials, skins, animations and morph targets |
 | `.material` | Materials, from JSON |
 | `.wgsl` | Shaders, with `#include` |
@@ -123,6 +124,29 @@ scripting, the F1 menu and recovery.
 | `.hdr` | A prefiltered sky from a Radiance environment map |
 
 To write a release `.pak`, prefilter a sky or check loudness from the command line, use the SDK's [assetbake](https://github.com/TrogonEngine/trogon/tree/main/cmd/assetbake).
+
+### KTX 2.0 textures
+
+With compression set to `auto`, the importer keeps the original mip data
+when the target can sample it. For example, an Android bake can preserve
+ETC2 blocks while a desktop bake can convert the same texture to BC7.
+The importer checks the source size, dimensions and total decoded mip
+bytes before decompressing a level. Basis Universal and UASTC still need
+an external transcoder.
+
+To write a Zstandard file, use [bake/ktx2](bake/ktx2) with a baked texture.
+Each level is an independent frame. The descriptor retains the original
+texture format and block size as specified by
+[KTX 2.0](https://github.khronos.org/KTX-Specification/ktxspec.v2.html#_dfd_for_supercompressed_data).
+
+```go
+file, err := ktx2.FromTexture(texture)
+if err != nil {
+    return nil, err
+}
+file.Supercompression = ktx2.SupercompressionZstandard
+return file.Encode()
+```
 
 ## Work in Blender and other programs
 
@@ -176,6 +200,7 @@ when it drops a non-zero weight.
 
 | Extension | What the import does |
 | --- | --- |
+| [`KHR_lights_punctual`](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_lights_punctual) | Keeps point, spot and directional lights on their model nodes, including nodes with no mesh |
 | `KHR_mesh_quantization` | Reads integer and normalised attributes as floats |
 | `KHR_texture_transform` | Applies the offset, rotation and scale to the mesh's UVs. Within one UV set of a material the first texture decides; others that differ warn |
 | `KHR_materials_emissive_strength` | Multiplies the emissive colour |
@@ -183,8 +208,13 @@ when it drops a non-zero weight.
 | `KHR_materials_transmission`, `KHR_materials_ior` | Make the material blended glass with that index of refraction (1.5 by default). Partial transmission bakes as full, with a warning |
 | `KHR_draco_mesh_compression`, `EXT_meshopt_compression`, `KHR_texture_basisu` | Fail when required: export uncompressed meshes and PNG or JPEG images |
 
-Cameras, `KHR_lights_punctual` lights and other `KHR_materials_*` extensions
-are dropped with a warning; the model format has no place for them yet.
+Light rigs can be imported on their own. Each light inherits its node's
+position and rotation. Spot and directional lights shine along local −Z.
+The `scale` import setting converts explicit light ranges to metres. Node
+scale leaves the range and intensity unchanged. The model stores intensity
+in candela for point and spot lights and lux for directional lights.
+
+The importer warns when it drops cameras and other `KHR_materials_*` extensions.
 
 ## Morph targets
 

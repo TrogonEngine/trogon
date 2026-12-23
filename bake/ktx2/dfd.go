@@ -89,9 +89,9 @@ var formats = map[uint32]vkFormat{
 }
 
 // BasicDFD returns the data format descriptor (dfdTotalSize included) the
-// KTX 2.0 specification requires for vkFormat. A supercompressed file
-// leaves bytesPlane0 0.
-func BasicDFD(vk uint32, supercompressed bool) ([]byte, error) {
+// KTX 2.0 specification requires for vkFormat. Supercompression preserves
+// the original block size, including bytesPlane0 (KTX 2.0 §3.10.3.1).
+func BasicDFD(vk uint32, _ bool) ([]byte, error) {
 	vf, ok := formats[vk]
 	if !ok {
 		return nil, fmt.Errorf("%w: ktx2: no descriptor for vkFormat %d", assets.ErrUnsupported, vk)
@@ -100,9 +100,7 @@ func BasicDFD(vk uint32, supercompressed bool) ([]byte, error) {
 	if vf.tex.SRGB() {
 		d.Transfer = TransferSRGB
 	}
-	if !supercompressed {
-		d.BytesPlane[0] = uint8(vf.tex.BlockBytes())
-	}
+	d.BytesPlane[0] = uint8(vf.tex.BlockBytes())
 	if vf.tex.Compressed() {
 		n := uint8(vf.tex.BlockSize() - 1)
 		d.BlockDim = [4]uint8{n, n, 0, 0}

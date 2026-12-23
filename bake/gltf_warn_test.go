@@ -87,10 +87,6 @@ func TestGLTFSupportMatrix(t *testing.T) {
 				map[string]any{"KHR_texture_transform": map[string]any{"scale": []float64{2, 2}}}
 			m["emissiveTexture"] = map[string]any{"index": 0}
 		}), `material "Checker" emissive: its KHR_texture_transform differs from that of base_color on TEXCOORD_0; the UVs take the base_color one`},
-		{"Lights", cubeWith(t, func(d map[string]any) {
-			d["extensionsUsed"] = []string{"KHR_lights_punctual"}
-			d["extensions"] = map[string]any{"KHR_lights_punctual": map[string]any{"lights": []any{map[string]any{"type": "point"}}}}
-		}), "extension KHR_lights_punctual is not supported; ignored"},
 	}
 	// Optional extensions the importer does not support are ignored with
 	// a warning.
