@@ -38,25 +38,25 @@ func cos(x float32) float32 { return float32(math.Cos(float64(x))) }
 func centers(seconds float64) (c controls) {
 	for i, d := range ridges {
 		edge := float64(d.width) * 1.8
-		c[i] = float32(math.Mod(float64(d.start)+edge+seconds*float64(d.speed), 2*edge) - edge)
+		c[i] = float32(math.Mod(float64(d.start)+edge+float64(seconds*float64(d.speed)), 2*edge) - edge)
 	}
 	return
 }
 
 func (d ridge) wrap(dx float32) float32 {
 	period := 3.6 * d.width
-	return dx - period*float32(math.Floor(float64(dx/period+.5)))
+	return dx - float32(period*float32(math.Floor(float64(dx/period+.5))))
 }
 
 // crest returns the lateral displacement and its derivative along Z.
 // The travelling bend completes four cycles per repeat distance. Its
 // phase and tangent match across the periodic boundary.
 func (d ridge) crest(v, center float32) (float32, float32) {
-	x := v*(d.lean+d.bow*v) + d.curl*sin(5*v)
-	dx := d.lean + 2*d.bow*v + 5*d.curl*cos(5*v)
-	phase := 8*v - (8*math.Pi/3.6)*center/d.width
-	x += .036 * sin(phase)
-	dx += .288 * cos(phase)
+	x := float32(v*(d.lean+float32(d.bow*v))) + float32(d.curl*sin(5*v))
+	dx := d.lean + float32(2*d.bow*v) + float32(5*d.curl*cos(5*v))
+	phase := float32(8*v) - (8*math.Pi/3.6)*center/d.width
+	x += float32(.036 * sin(phase))
+	dx += float32(.288 * cos(phase))
 	return d.width * x, d.width * dx / d.depth
 }
 
@@ -64,7 +64,7 @@ func (d ridge) crest(v, center float32) (float32, float32) {
 // face. Taper both ends and return height and negative X/Z derivatives.
 func (d ridge) sample(x, z, center float32) vec {
 	v := (z - d.z) / d.depth
-	taper := 1 - v*v
+	taper := 1 - float32(v*v)
 	if taper <= 0 {
 		return vec{}
 	}
@@ -78,11 +78,11 @@ func (d ridge) sample(x, z, center float32) vec {
 	if u*u >= 1 {
 		return vec{}
 	}
-	q := float32(math.Sqrt(float64(u*u + .0001)))
+	q := float32(math.Sqrt(float64(float32(u*u) + .0001)))
 	a := max(0, 1-q)
-	f := a * a * (1 + .8*q)
-	g := 1.2 * d.height * taper * taper * a * (1 + 2*q) * u / (w * q)
-	return vec{d.height * taper * taper * f, g, 4*d.height*v*taper*f/d.depth - g*slope}
+	f := a * a * (1 + float32(.8*q))
+	g := 1.2 * d.height * taper * taper * a * (1 + float32(2*q)) * u / (w * q)
+	return vec{d.height * taper * taper * f, g, 4*d.height*v*taper*f/d.depth - float32(g*slope)}
 }
 
 func vertex(_ uint32, p, n vec, c controls) (vec, vec) {
@@ -137,11 +137,11 @@ fn deform_vertex(i:u32, p:vec3<f32>, n:vec3<f32>, c:vec4<f32>)->DeformedVertex{
 
 // Curved, asymmetric ridges, with a sharper brink than the basin.
 func bed(x, z float32) float32 {
-	u := .57*z + .17*x + .68*sin(.37*x-.13*z) + .2*sin(.59*x+.35*z)
-	v := sin(u + .46*sin(u))
-	h := .11*v + .24*sin(.22*x-.17*z) + .13*sin(.4*x+.09*z)
+	u := float32(.57*z) + float32(.17*x) + float32(.68*sin(float32(.37*x)-float32(.13*z))) + float32(.2*sin(float32(.59*x)+float32(.35*z)))
+	v := sin(u + float32(.46*sin(u)))
+	h := float32(.11*v) + float32(.24*sin(float32(.22*x)-float32(.17*z))) + float32(.13*sin(float32(.4*x)+float32(.09*z)))
 	far := min(1, max(0, (-z-17)/33))
-	return h + far*(2.5+2.9*sin(.18*z-.076*x+1.7*sin(.108*x))+.78*sin(.41*x+.25*z))
+	return h + float32(far*(2.5+float32(2.9*sin(float32(.18*z)-float32(.076*x)+float32(1.7*sin(.108*x))))+float32(.78*sin(float32(.41*x)+float32(.25*z)))))
 }
 
 func surface(x, z float32, c controls) float32 {

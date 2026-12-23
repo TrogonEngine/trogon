@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/trogonengine/core"
 	"github.com/trogonengine/trogon/netcode/directory"
 	"github.com/trogonengine/trogon/netcode/server"
 )
@@ -66,16 +67,25 @@ func (f listingFlags) serve(ctx context.Context, cfg server.Config, out io.Write
 		Handler: games, ReadHeaderTimeout: 5 * time.Second,
 		WriteTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second,
 	}
-	webDone := make(chan error, 1)
-	go func() {
-		err := web.Serve(ln)
-		if errors.Is(err, http.ErrServerClosed) {
-			err = nil
+	tasks := core.NewTaskGroup(ctx, "dedicated", nil)
+	start := func(name string, run func() error) <-chan error {
+		done := make(chan error, 1)
+		if err := tasks.Go(name, func(context.Context) error {
+			defer close(done) // a panic must not leave the loop below waiting
+			done <- run()
+			return nil
+		}); err != nil {
+			done <- err
 		}
-		webDone <- err
-	}()
-	gameDone := make(chan error, 1)
-	go func() { gameDone <- server.Run(ctx, cfg) }()
+		return done
+	}
+	webDone := start("directory", func() error {
+		if err := web.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
+	})
+	gameDone := start("game", func() error { return server.Run(ctx, cfg) })
 	last := time.Now()
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
@@ -86,9 +96,9 @@ func (f listingFlags) serve(ctx context.Context, cfg server.Config, out io.Write
 			last = now
 		case err := <-webDone:
 			cancel()
-			return errors.Join(err, web.Close(), <-gameDone)
+			return errors.Join(err, web.Close(), <-gameDone, tasks.Shutdown(0))
 		case err := <-gameDone:
-			return errors.Join(err, web.Close(), <-webDone)
+			return errors.Join(err, web.Close(), <-webDone, tasks.Shutdown(0))
 		}
 	}
 }

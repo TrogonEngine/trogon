@@ -46,7 +46,7 @@ func (w *wind) reset(storm bool) {
 // leave in the same burst and carry their source density downwind.
 func (w *wind) gust(x, z float32) float32 {
 	travel := float32(w.travel)
-	return .5 + .3*sin(.52*x+.92*z-1.8*travel) + .2*cos(.88*x-.54*z-2.63*travel)
+	return .5 + float32(.3*sin(float32(.52*x)+float32(.92*z)-float32(1.8*travel))) + float32(.2*cos(float32(.88*x)-float32(.54*z)-float32(2.63*travel)))
 }
 
 func (w *wind) launch(i int, c controls) {
@@ -55,20 +55,20 @@ func (w *wind) launch(i int, c controls) {
 	d := ridges[k]
 	v := (random() - .5) * 1.45
 	bend, _ := d.crest(v, c[k])
-	x, z := c[k]+bend+(random()-.73)*d.width*.18, d.z+v*d.depth
+	x, z := c[k]+bend+float32((random()-.73)*d.width*.18), d.z+float32(v*d.depth)
 	// Follow the nearest copy of this launch point across a crest wrap.
 	x = d.wrap(x)
 	if i%5 == 0 {
-		x, z = random()*17-9, 5-random()*16
+		x, z = float32(random()*17)-9, 5-float32(random()*16)
 	}
 	y := surface(x, z, c)
-	g := grain{p: vec{x, y + .035, z}, v: vec{1.3 + random()*2, .55 + random()*1.97, (random() - .5) * 1.3}, life: .7 + random()*.85, size: .005 + random()*.012}
+	g := grain{p: vec{x, y + .035, z}, v: vec{1.3 + float32(random()*2), .55 + float32(random()*1.97), (random() - .5) * 1.3}, life: .7 + float32(random()*.85), size: .005 + float32(random()*.012)}
 	g.exposure = w.gust(x, z)
-	g.v[1] *= .58 + .79*g.exposure
+	g.v[1] *= .58 + float32(.79*g.exposure)
 	if i >= grains {
-		g.v[1] = .06 + random()*.28 + .36*g.exposure
-		g.size = .35 + .64*random()
-		g.life = .62 + random()*.91
+		g.v[1] = .06 + float32(random()*.28) + float32(.36*g.exposure)
+		g.size = .35 + float32(.64*random())
+		g.life = .62 + float32(random()*.91)
 	}
 	w.sand[i] = g
 }
@@ -76,11 +76,11 @@ func (w *wind) launch(i int, c controls) {
 func (w *wind) advance() {
 	w.tick++
 	t := float32(w.tick) * dt
-	target := 1 + .32*sin(1.31*t) + .13*sin(2.9*t)
+	target := 1 + float32(.32*sin(1.31*t)) + float32(.13*sin(2.9*t))
 	if w.storm {
 		target += 1.2
 	}
-	w.force += (target - w.force) * .067
+	w.force += float32((target - w.force) * .067)
 	w.travel += float64(w.force) / core.DefaultTickRate
 	c := centers(w.travel)
 	for i := range w.sand {
@@ -97,11 +97,11 @@ func (w *wind) advance() {
 		// collision loses energy, the second deposits the grain.
 		fine := i >= grains
 		local := w.gust(g.p[0], g.p[2])
-		gust := w.force * (2.63 + 2.12*local)
-		g.v[0] += (gust - g.v[0]) * (dt * 1.9)
+		gust := w.force * (2.63 + float32(2.12*local))
+		g.v[0] += float32((gust - g.v[0]) * (dt * 1.9))
 		if fine {
-			g.v[1] += dt * (.86*(local-.55) - .53*g.v[1])
-			g.v[2] += dt * (.65*cos(.88*g.p[0]+g.p[2]-1.84*t) - .66*g.v[2])
+			g.v[1] += float32(dt * (float32(.86*(local-.55)) - float32(.53*g.v[1])))
+			g.v[2] += float32(dt * (float32(.65*cos(float32(.88*g.p[0])+g.p[2]-float32(1.84*t))) - float32(.66*g.v[2])))
 		} else {
 			g.v[1] -= 9.81 * dt
 		}

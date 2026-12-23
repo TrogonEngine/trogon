@@ -15,9 +15,11 @@ import (
 type player struct {
 	core.BasePlugin
 	*scene
-	err   error
-	demo  bool
-	start uint64
+	err    error
+	demo   bool
+	start  uint64
+	due    int // ticks to advance before the next frame
+	breach bool
 }
 
 func (*player) ID() string { return "spillway" }
@@ -38,8 +40,11 @@ func (p *player) Init(app *core.App) error {
 }
 
 func (p *player) Build(app *core.App) error {
-	if err := app.AddSystem(core.FixedUpdate, core.System{Name: "spillway.advance", Alone: true,
-		ReadsRes: core.Types(core.T[*core.InputSnapshot]()), WritesRes: core.Types(core.T[gfx.Renderer]()),
+	// The fixed tick only reads the controls. The scene steps the renderer's
+	// water, plants and smoke, so it advances with the frame, not as
+	// simulation state.
+	if err := app.AddSystem(core.FixedUpdate, core.System{Name: "spillway.controls", Alone: true,
+		ReadsRes: core.Types(core.T[*core.InputSnapshot]()),
 		Run: func(ctx *core.SystemCtx) {
 			if p.err != nil {
 				return
@@ -49,8 +54,8 @@ func (p *player) Build(app *core.App) error {
 				app.RequestQuit()
 				return
 			}
-			if in.Pressed(core.DeviceKeyboard, uint16(platform.KeySpace)) || p.demo && p.sim.tick-p.start == 60 {
-				p.err = p.sim.launch()
+			if in.Pressed(core.DeviceKeyboard, uint16(platform.KeySpace)) {
+				p.breach = true
 			}
 			if in.Pressed(core.DeviceKeyboard, uint16(platform.KeyY)) {
 				p.year += .25
@@ -61,8 +66,21 @@ func (p *player) Build(app *core.App) error {
 			if in.Down(core.DeviceKeyboard, uint16(platform.KeyRight)) {
 				p.yaw = min(.53, p.yaw+.012)
 			}
-			if p.err == nil {
-				p.err = p.advance()
+			p.due++
+		}}); err != nil {
+		return err
+	}
+	if err := app.AddSystem(core.Update, core.System{Name: "spillway.advance", Alone: true,
+		WritesRes: core.Types(core.T[gfx.Renderer]()),
+		Run: func(*core.SystemCtx) {
+			for ; p.due > 0 && p.err == nil; p.due-- {
+				if p.breach || p.demo && p.sim.tick-p.start == 60 {
+					p.breach = false
+					p.err = p.sim.launch()
+				}
+				if p.err == nil {
+					p.err = p.advance()
+				}
 			}
 			if p.err != nil || p.demo && p.sim.tick-p.start >= 180 {
 				app.RequestQuit()

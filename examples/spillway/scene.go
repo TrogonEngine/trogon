@@ -17,11 +17,11 @@ func (s *scene) advance() error {
 		return nil
 	}
 	t := float64(s.sim.tick)
-	step := render.SmokeStep{Min: brazier.Add(vec{-1.2, -.35, -1.2}), Width: 2.4, Seconds: 2 * dt, Wind: vec{1.35 + .45*float32(math.Sin(.17*t)), 0, .12}}
+	step := render.SmokeStep{Min: brazier.Add(vec{-1.2, -.35, -1.2}), Width: 2.4, Seconds: 2 * dt, Wind: vec{1.35 + float32(.45*float32(math.Sin(.17*t))), 0, .12}}
 	if !s.sim.out {
 		for i := -1; i <= 1; i++ {
-			p := brazier.Add(vec{float32(i) * .105, .22, .047 * float32(math.Sin(float64(s.sim.tick)*.28+float64(i)))})
-			heat := float32(17 + 8*math.Cos(t*.29+float64(i)*1.34))
+			p := brazier.Add(vec{float32(i) * .105, .22, .047 * float32(math.Sin(float64(float64(s.sim.tick)*.28)+float64(i)))})
+			heat := float32(17 + float64(8*math.Cos(float64(t*.29)+float64(float64(i)*1.34))))
 			step.Sources = append(step.Sources, render.SmokeSource{Position: p, Radius: .198, Density: 6, Heat: heat, Updraft: 1.2})
 		}
 	}

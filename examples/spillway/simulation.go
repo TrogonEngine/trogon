@@ -230,7 +230,7 @@ func (s *simulation) fracture() error {
 	for j := range 4 {
 		for i := range 5 {
 			ids = append(ids, id(byte(20+len(ids))))
-			seeds = append(seeds, vec{(float32(i) - 2 + .6*(random.Float32()-.5)) * .47, (float32(j) - 1.5 + .6*(random.Float32()-.5)) * .5, .08 * (random.Float32() - .5)})
+			seeds = append(seeds, vec{(float32(i) - 2 + float32(.6*(random.Float32()-.5))) * .47, (float32(j) - 1.5 + float32(.6*(random.Float32()-.5))) * .5, .08 * (random.Float32() - .5)})
 		}
 	}
 	d, err := rigid.ShatterMesh(s.store, s.gate, s.gateMesh, s.space.Contacts(), 35, 960, ids, seeds, s.tick)
@@ -246,7 +246,7 @@ func (s *simulation) fracture() error {
 	// determine the motion after the initial separation.
 	for _, p := range d.Pieces {
 		pos := p.Transform.Position
-		push := vec{pos[0] * .55, .45 * pos[1], 1.8 - .6*mgl32.Abs(pos[0])}
+		push := vec{pos[0] * .55, .45 * pos[1], 1.8 - float32(.6*mgl32.Abs(pos[0]))}
 		if err = s.space.ApplyImpulse(p.ID, push.Mul(p.Motion.Mass), pos.Add(vec{.04, .05, 0})); err != nil {
 			return err
 		}
