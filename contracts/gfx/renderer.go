@@ -148,7 +148,7 @@ type LightStats struct {
 	Overflow int // lights left out because a view had more than 256
 	// Shadowed counts point and spot lights drawn with shadow maps;
 	// ShadowOverflow those that asked for them past a view's 12 slots (a
-	// spot takes one, a point light six).
+	// spot takes one, a wide spot five, a point light six).
 	Shadowed       int
 	ShadowOverflow int
 	// ClusterOverflow counts light-cluster entries left out because a

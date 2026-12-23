@@ -3,6 +3,8 @@ package gfx
 import (
 	"reflect"
 	"testing"
+
+	"github.com/go-gl/mathgl/mgl32"
 )
 
 // Every field of a scene lens reaches the view.
@@ -37,9 +39,13 @@ func TestSceneLens(t *testing.T) {
 }
 
 func TestPacketResetKeepsCapacity(t *testing.T) {
-	p := FramePacket{Elapsed: 1, Fog: Fog{Density: 1}, Decals: make([]Decal, 3, 8)}
+	p := FramePacket{
+		Elapsed: 1, Fog: Fog{Density: 1}, Decals: make([]Decal, 3, 8),
+		GaussianSH: make([]mgl32.Vec3, 4, 16),
+	}
 	p.Reset()
-	if p.Elapsed != 0 || p.Fog != (Fog{}) || len(p.Decals) != 0 || cap(p.Decals) != 8 {
+	if p.Elapsed != 0 || p.Fog != (Fog{}) || len(p.Decals) != 0 || cap(p.Decals) != 8 ||
+		len(p.GaussianSH) != 0 || cap(p.GaussianSH) != 16 {
 		t.Errorf("after reset: %+v", p)
 	}
 }

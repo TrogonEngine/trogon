@@ -155,7 +155,7 @@ func (SceneLight) Schema() core.ComponentSchema {
 			{ID: 4, Name: "range", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Range is where the light fades to zero."},
 			{ID: 5, Name: "inner", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1.5707964, HasMax: true, Unit: "rad", Doc: "Inner and Outer are a spot light's cone half-angles."},
 			{ID: 6, Name: "outer", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1.5707964, HasMax: true, Unit: "rad"},
-			{ID: 7, Name: "shadows", Kind: core.KindBool, Class: core.Authored, Doc: "Shadows asks for shadow maps: one for a spot, six for a point light."},
+			{ID: 7, Name: "shadows", Kind: core.KindBool, Class: core.Authored, Doc: "Shadows requests one map for a spot, five for a wide spot or six for a point light."},
 			{ID: 8, Name: "width", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Width and Height are an area light's size: a disc's diameter is Width."},
 			{ID: 9, Name: "height", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m"},
 			{ID: 10, Name: "two_sided", Kind: core.KindBool, Class: core.Authored, Doc: "TwoSided makes an area light glow on its back too."},
@@ -614,14 +614,20 @@ func (c *Sun) DecodeState(src []byte, classes core.ClassMask) error {
 func (SceneFog) Schema() core.ComponentSchema {
 	return core.ComponentSchema{
 		ID: 15, Name: "gfx.fog", Version: 1,
-		Doc: "SceneFog fills the world with [Fog]. Its Height is that of the entity's world.global_transform. A world has at most one.",
+		Doc: "SceneFog fills the world with height fog or volumetric fog at the height of the entity's world.global_transform. A world has at most one.",
 		Fields: []core.FieldSchema{
 			{ID: 1, Name: "color", Kind: core.KindVec3, Class: core.Authored, Min: 0, HasMin: true, Doc: "Color is linear RGB radiance.", Colour: true},
 			{ID: 2, Name: "density", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "1/m", Doc: "Density is the extinction per metre at the entity's height."},
 			{ID: 3, Name: "falloff", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "1/m", Doc: "Falloff is how fast the fog thins with height; 0 is uniform fog."},
 			{ID: 4, Name: "start", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Start is the distance from the camera that stays clear."},
-			{ID: 5, Name: "max_opacity", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1, HasMax: true, Doc: "MaxOpacity is the most the fog covers; 0 is 1."},
+			{ID: 5, Name: "max_opacity", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1, HasMax: true, Doc: "MaxOpacity caps coverage for basic height fog. Zero means 1."},
 			{ID: 6, Name: "sun", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1, HasMax: true, Doc: "Sun is how much the fog glows towards the sun."},
+			{ID: 7, Name: "volumetric", Kind: core.KindBool, Class: core.Authored, Doc: "Volumetric integrates lighting through fog, including local lights and sun shafts."},
+			{ID: 8, Name: "sun_shafts", Kind: core.KindVec3, Class: core.Authored, Min: 0, HasMin: true, Doc: "SunShafts adds linear RGB god rays in volumetric fog. Requires a shadow-casting sun.", Colour: true},
+			{ID: 9, Name: "sun_shaft_distance", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "SunShaftDistance fades out the rays by this depth. Zero uses the last shadow cascade."},
+			{ID: 10, Name: "distance", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Distance limits volumetric integration. Zero uses 200 metres."},
+			{ID: 11, Name: "steps", Kind: core.KindUint, Class: core.Authored, Max: 48, HasMax: true, Doc: "Steps sets the volumetric sample count. Zero uses 12."},
+			{ID: 12, Name: "anisotropy", Kind: core.KindFloat32, Class: core.Authored, Min: -0.9, HasMin: true, Max: 0.9, HasMax: true, Doc: "Anisotropy controls directional scattering. Positive values favour looking towards the sun."},
 		},
 	}
 }
@@ -642,6 +648,18 @@ func (c *SceneFog) GetField(id core.FieldID) (core.Value, bool) {
 		return core.Float32Value(c.MaxOpacity), true
 	case 6:
 		return core.Float32Value(c.Sun), true
+	case 7:
+		return core.BoolValue(c.Volumetric), true
+	case 8:
+		return core.Vec3Value([3]float32(c.SunShafts)), true
+	case 9:
+		return core.Float32Value(c.SunShaftDistance), true
+	case 10:
+		return core.Float32Value(c.Distance), true
+	case 11:
+		return core.UintValue(uint64(c.Steps)), true
+	case 12:
+		return core.Float32Value(c.Anisotropy), true
 	}
 	return core.Value{}, false
 }
@@ -686,6 +704,46 @@ func (c *SceneFog) SetField(id core.FieldID, v core.Value) error {
 		}
 		c.Sun = v.Float32()
 		return nil
+	case 7:
+		if v.Kind() != core.KindBool {
+			return core.KindMismatch("gfx.fog", id, core.KindBool, v)
+		}
+		c.Volumetric = v.Bool()
+		return nil
+	case 8:
+		if v.Kind() != core.KindVec3 {
+			return core.KindMismatch("gfx.fog", id, core.KindVec3, v)
+		}
+		c.SunShafts = mgl32.Vec3(v.Vec3())
+		return nil
+	case 9:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.fog", id, core.KindFloat32, v)
+		}
+		c.SunShaftDistance = v.Float32()
+		return nil
+	case 10:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.fog", id, core.KindFloat32, v)
+		}
+		c.Distance = v.Float32()
+		return nil
+	case 11:
+		if v.Kind() != core.KindUint {
+			return core.KindMismatch("gfx.fog", id, core.KindUint, v)
+		}
+		n := v.Uint()
+		if n > 255 {
+			return core.IntOverflow("gfx.fog", id, v)
+		}
+		c.Steps = uint8(n)
+		return nil
+	case 12:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.fog", id, core.KindFloat32, v)
+		}
+		c.Anisotropy = v.Float32()
+		return nil
 	}
 	return core.UnknownField("gfx.fog", id)
 }
@@ -701,6 +759,12 @@ func (c *SceneFog) HashState(h *core.StateHasher) {
 	h.Value(core.Float32Value(c.Start))
 	h.Value(core.Float32Value(c.MaxOpacity))
 	h.Value(core.Float32Value(c.Sun))
+	h.Value(core.BoolValue(c.Volumetric))
+	h.Value(core.Vec3Value([3]float32(c.SunShafts)))
+	h.Value(core.Float32Value(c.SunShaftDistance))
+	h.Value(core.Float32Value(c.Distance))
+	h.Value(core.UintValue(uint64(c.Steps)))
+	h.Value(core.Float32Value(c.Anisotropy))
 }
 
 // AppendState appends the fields of SceneFog whose class is in classes to dst,
@@ -725,6 +789,24 @@ func (c *SceneFog) AppendState(dst []byte, classes core.ClassMask) []byte {
 	if classes.Has(core.Authored) {
 		dst = core.AppendField(dst, 6, core.Float32Value(c.Sun))
 	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 7, core.BoolValue(c.Volumetric))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 8, core.Vec3Value([3]float32(c.SunShafts)))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 9, core.Float32Value(c.SunShaftDistance))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 10, core.Float32Value(c.Distance))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 11, core.UintValue(uint64(c.Steps)))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 12, core.Float32Value(c.Anisotropy))
+	}
 	return dst
 }
 
@@ -738,7 +820,7 @@ func (c *SceneFog) DecodeState(src []byte, classes core.ClassMask) error {
 	for d.Next() {
 		var class core.PersistenceClass
 		switch d.Field() {
-		case 1, 2, 3, 4, 5, 6:
+		case 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12:
 			class = core.Authored
 		default:
 			continue

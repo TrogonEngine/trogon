@@ -124,9 +124,9 @@ const (
 // RigidBody makes its entity's [Collider] a dynamic body: the physics step
 // moves it by gravity, contacts, its velocity and the forces gameplay
 // applies through [Space], and writes the entity's position and rotation.
-// The collider is a box, a sphere or a capsule of uniform density, so its
-// centre is the centre of mass. A mesh collider, a trigger, a character and
-// a value out of range are refused; see [Space].Refused.
+// A box, sphere or capsule has uniform density. A compound uses the
+// volume-weighted centre of its parts. [Space].Refused reports mesh
+// colliders, triggers, characters and out-of-range values.
 //
 // Against a static or kinematic collider or a character the body's own
 // Friction and Restitution count (a character has no friction). Between two

@@ -1,11 +1,8 @@
 package core
 
 import (
-	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
-	"io"
-	"math"
 	"math/bits"
 
 	"github.com/trogonengine/core/exact"
@@ -37,37 +34,36 @@ func (c *InputCapture) Consume(d InputDevice, code uint16) {
 	}
 }
 
-type physicalButton struct {
-	device InputDevice
-	code   uint16
-}
-
 type actionContext struct {
 	name    string
 	enabled bool
 	modal   bool
-	buttons map[physicalButton]Action
-	order   []physicalButton // configuration order, independent of map iteration
+	buttons map[InputButton]Action
+	order   []ActionBinding // configuration order, independent of map iteration
 }
 
 // ActionMap belongs to one simulation. Its context order is highest
 // priority first. Physical buttons retain their owner until release.
 type ActionMap struct {
-	contexts []actionContext
-	actions  map[string]Action
-	held     [inputDeviceCount]inputBits
-	owners   [inputDeviceCount][InputCodes]Action
-	counts   [64]uint16
-	down     Action
-	blurred  bool
-	axes     [GamepadAxes]float32
-	blocked  [GamepadAxes]bool
-	moveAxes [2]int
+	contexts        []actionContext
+	actions         map[string]Action
+	held            [inputDeviceCount]inputBits
+	owners          [inputDeviceCount][InputCodes]Action
+	counts          [64]uint16
+	down            Action
+	blurred         bool
+	axes            [GamepadAxes]float32
+	moveAxes        [2]int
+	moveBlocked     bool
+	response        StickResponse
+	defaultResponse StickResponse
 }
 
-// ParseActionMap compiles a JSON configuration (see game/input/actions.json).
+// ParseActionMap compiles a JSON configuration. Each binding can set
+// "locked" to keep its physical button reserved within its context.
 // Button codes are physical. The four move.* buttons contribute to MoveX/Y.
-// Optional gamepad axes are right-positive and down-positive.
+// Optional gamepad axes are right-positive and down-positive. The
+// move_response settings apply only to this pair of axes.
 func ParseActionMap(data []byte) (*ActionMap, error) {
 	var cfg struct {
 		Contexts []struct {
@@ -75,19 +71,18 @@ func ParseActionMap(data []byte) (*ActionMap, error) {
 			Enabled  bool   `json:"enabled"`
 			Modal    bool   `json:"modal"`
 			Bindings []struct {
-				Device string  `json:"device"`
-				Code   *uint16 `json:"code"`
-				Action string  `json:"action"`
+				buttonConfig
+				Action string `json:"action"`
+				Locked bool   `json:"locked"`
 			} `json:"bindings"`
 		} `json:"contexts"`
-		MoveAxes []int `json:"move_axes"`
+		MoveAxes     []int          `json:"move_axes"`
+		MoveResponse *StickResponse `json:"move_response"`
 	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&cfg); err != nil {
+	if err := json.Unmarshal(data, &cfg, json.RejectUnknownMembers(true)); err != nil {
 		return nil, fmt.Errorf("action map: %w", err)
 	}
-	if dec.Decode(new(any)) != io.EOF || len(cfg.Contexts) == 0 {
+	if len(cfg.Contexts) == 0 {
 		return nil, fmt.Errorf("action map: expected one configuration with contexts")
 	}
 	m := &ActionMap{actions: make(map[string]Action), moveAxes: [2]int{-1, -1}}
@@ -97,31 +92,30 @@ func ParseActionMap(data []byte) (*ActionMap, error) {
 		}
 		copy(m.moveAxes[:], a)
 	}
+	if cfg.MoveResponse != nil {
+		if err := m.SetMoveResponse(*cfg.MoveResponse); err != nil {
+			return nil, err
+		}
+		m.defaultResponse = m.response
+	}
 	names := make(map[string]bool)
 	for _, ctx := range cfg.Contexts {
 		if ctx.Name == "" || names[ctx.Name] {
 			return nil, fmt.Errorf("action map: missing or duplicate context %q", ctx.Name)
 		}
 		names[ctx.Name] = true
-		c := actionContext{name: ctx.Name, enabled: ctx.Enabled, modal: ctx.Modal, buttons: make(map[physicalButton]Action)}
+		c := actionContext{name: ctx.Name, enabled: ctx.Enabled, modal: ctx.Modal, buttons: make(map[InputButton]Action, len(ctx.Bindings))}
+		var slots [64]int
 		for _, b := range ctx.Bindings {
-			var d InputDevice
-			switch b.Device {
-			case "keyboard":
-				d = DeviceKeyboard
-			case "mouse":
-				d = DeviceMouse
-			case "gamepad":
-				d = DeviceGamepad
-			default:
-				return nil, fmt.Errorf("action map: unknown device %q", b.Device)
+			key, err := b.button()
+			if err != nil {
+				return nil, fmt.Errorf("action map: %q: %w", ctx.Name, err)
 			}
-			if b.Code == nil || *b.Code >= InputCodes || b.Action == "" {
+			if b.Action == "" {
 				return nil, fmt.Errorf("action map: invalid binding in %q", ctx.Name)
 			}
-			key := physicalButton{d, *b.Code}
 			if c.buttons[key] != 0 {
-				return nil, fmt.Errorf("action map: duplicate %s button %d in %q", d, *b.Code, ctx.Name)
+				return nil, fmt.Errorf("action map: duplicate %s button %d in %q", key.Device, key.Code, ctx.Name)
 			}
 			if m.actions[b.Action] == 0 {
 				if len(m.actions) == 64 {
@@ -129,8 +123,12 @@ func ParseActionMap(data []byte) (*ActionMap, error) {
 				}
 				m.actions[b.Action] = 1 << len(m.actions)
 			}
-			c.buttons[key] = m.actions[b.Action]
-			c.order = append(c.order, key)
+			a := m.actions[b.Action]
+			c.buttons[key] = a
+			i := bits.TrailingZeros64(uint64(a))
+			id := BindingID{Context: ctx.Name, Action: b.Action, Slot: slots[i]}
+			slots[i]++
+			c.order = append(c.order, ActionBinding{ID: id, Default: key, Button: key, Locked: b.Locked})
 		}
 		m.contexts = append(m.contexts, c)
 	}
@@ -154,9 +152,10 @@ func (m *ActionMap) FirstBinding(context, action string, device InputDevice) (ui
 		if context != "" && c.name != context || context == "" && !c.enabled {
 			continue
 		}
-		for _, key := range c.order {
-			if key.device == device && c.buttons[key] == a && (context != "" || m.route(device, key.code, &InputCapture{}) == a) {
-				return key.code, true
+		for i := range c.order {
+			b := &c.order[i]
+			if b.Button.Device == device && b.ID.Action == action && (context != "" || m.route(device, b.Button.Code, &InputCapture{}) == a) {
+				return b.Button.Code, true
 			}
 		}
 		if context != "" || c.modal {
@@ -185,7 +184,7 @@ func (m *ActionMap) route(d InputDevice, code uint16, capture *InputCapture) Act
 	}
 	for _, c := range m.contexts {
 		if c.enabled {
-			if a := c.buttons[physicalButton{d, code}]; a != 0 || c.modal {
+			if a := c.buttons[InputButton{d, code}]; a != 0 || c.modal {
 				return a
 			}
 		}
@@ -233,13 +232,6 @@ func (m *ActionMap) Step(in *InputSnapshot, capture InputCapture) ActionSnapshot
 			break
 		}
 	}
-	if capture.Gamepad || modal {
-		for i, v := range m.axes {
-			if v != 0 {
-				m.blocked[i] = true
-			}
-		}
-	}
 	for _, ev := range in.Events() {
 		d, code := ev.Device, ev.Code
 		switch ev.Kind {
@@ -262,10 +254,14 @@ func (m *ActionMap) Step(in *InputSnapshot, capture InputCapture) ActionSnapshot
 			}
 			m.owners = [inputDeviceCount][InputCodes]Action{}
 			m.counts = [64]uint16{}
-			for i := range m.blocked {
-				m.blocked[i] = m.blurred && (m.blocked[i] || m.axes[i] != 0)
+			// Keep the last physical stick position across focus changes so
+			// resetting the snapshot cannot look like returning to centre.
+			if ev.Kind == InputReset {
+				m.axes = [GamepadAxes]float32{}
+				m.moveBlocked = false
+			} else {
+				m.moveBlocked = true
 			}
-			m.axes = [GamepadAxes]float32{}
 		case InputPress:
 			if m.held[d].has(code) {
 				continue
@@ -286,14 +282,14 @@ func (m *ActionMap) Step(in *InputSnapshot, capture InputCapture) ActionSnapshot
 			m.held[d].clear(code)
 			m.release(d, code, &s)
 		case InputAxis:
-			if math.IsNaN(float64(ev.X)) {
-				continue
-			}
 			m.axes[code] = min(max(ev.X, -1), 1)
-			if ev.X == 0 {
-				m.blocked[code] = false
-			} else if m.blurred || capture.Gamepad || modal {
-				m.blocked[code] = true
+			if m.blurred {
+				m.moveBlocked = true
+			} else if m.moveBlocked && m.moveAxes[0] >= 0 {
+				// A return to centre followed by a fresh push may occur
+				// within one tick. Respect that edge before the final sample.
+				x, y := m.moveAxes[0], m.moveAxes[1]
+				m.moveBlocked = !m.response.neutral(m.axes[x], m.axes[y])
 			}
 		case InputMotion:
 			if !m.blurred && !capture.Mouse && !modal {
@@ -316,12 +312,16 @@ func (m *ActionMap) Step(in *InputSnapshot, capture InputCapture) ActionSnapshot
 		s.MoveY--
 	}
 	x, y := m.moveAxes[0], m.moveAxes[1]
-	if x >= 0 && !m.blurred && !capture.Gamepad && !modal {
-		if !m.blocked[x] {
-			s.MoveX += m.axes[x]
-		}
-		if !m.blocked[y] {
-			s.MoveY -= m.axes[y]
+	if x >= 0 {
+		// Capture the entire stick until it returns to the neutral circle.
+		dx, dy := m.response.apply(m.axes[x], m.axes[y])
+		if dx == 0 && dy == 0 {
+			m.moveBlocked = false
+		} else if m.blurred || capture.Gamepad || modal {
+			m.moveBlocked = true
+		} else if !m.moveBlocked {
+			s.MoveX += dx
+			s.MoveY -= dy
 		}
 	}
 	if length := exact.Hypot(float64(s.MoveX), float64(s.MoveY)); length > 1 {

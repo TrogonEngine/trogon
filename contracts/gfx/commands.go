@@ -160,6 +160,7 @@ type RenderPassDesc struct {
 // pass. Handles are borrowed only while Record runs. Vulkan providers
 // receive the physical device, device, command buffer and VkImages in
 // GENERAL layout, in the order of Storage. Restore GENERAL before returning.
+// Metal providers receive zero, MTLDevice, MTLCommandBuffer and MTLTextures.
 // Do not end, submit or retain the command buffer, or reenter the device.
 type NativeCompute struct {
 	Backend Backend

@@ -115,6 +115,7 @@ type TextureRef struct {
 //
 // Colours are linear. Emissive is in linear units and may exceed 1.
 type Material struct {
+	Optics  gfx.MaterialOptics
 	Surface *gfx.SurfaceGraph
 	Name    string
 	Shader  string // ShaderPBR unless authored otherwise
@@ -165,6 +166,7 @@ const (
 	FeatureAlphaMask   = "ALPHA_MASK"
 	FeatureAlphaBlend  = "ALPHA_BLEND"
 	FeatureDoubleSided = "DOUBLE_SIDED"
+	FeatureUnlit       = "UNLIT"
 )
 
 // DerivedFeatures returns the feature keys that follow from m's bound
@@ -208,12 +210,17 @@ func (m *Material) Validate() error {
 	if m.AlphaMode >= numAlphaModes {
 		return bad("alpha mode %d", m.AlphaMode)
 	}
+	if m.Optics.Strand || m.Optics.IrisDepth != 0 {
+		if m.Shader != ShaderPBR || m.GlassIOR != 0 || slices.Contains(m.Features, FeatureUnlit) {
+			return bad("strand and iris optics require lit PBR without glass")
+		}
+	}
 	for _, strength := range m.Scatter {
 		if !(strength >= 0 && strength <= 1) {
 			return bad("scatter must be in [0,1]")
 		}
 	}
-	if !(gfx.MaterialParams{Thickness: m.Thickness,
+	if !(gfx.MaterialParams{Thickness: m.Thickness, GlassIOR: m.GlassIOR, Optics: m.Optics,
 		Absorption: m.Absorption,
 		Wetness:    m.Wetness,
 		Anisotropy: m.Anisotropy,
@@ -292,6 +299,20 @@ func EncodeMaterial(guid GUID, m *Material) []byte {
 		e.f32(v)
 	}
 
+	o := m.Optics
+	e.bool(o.UseDielectricF0)
+	for _, v := range o.DielectricF0 {
+		e.f32(v)
+	}
+	for _, v := range o.SheenTint {
+		e.f32(v)
+	}
+	e.f32(o.SheenRoughness)
+	e.f32(o.CoatRoughness)
+	e.f32(o.AnisotropyRotation)
+	e.f32(o.Transmission)
+	e.bool(o.PackedCoat)
+	e.bool(o.PackedGlass)
 	e.bool(m.DoubleSided)
 	e.u8(uint8(NumTextureSlots))
 	for _, t := range m.Textures {
@@ -306,6 +327,18 @@ func EncodeMaterial(guid GUID, m *Material) []byte {
 	}
 	c := &Container{Kind: KindMaterial, FormatVersion: MaterialFormatVersion, GUID: guid}
 	c.Add(ChunkMaterial, e.b)
+	if o.Strand || o.IrisDepth > 0 {
+		var layers enc
+		layers.bool(o.Strand)
+		layers.f32(o.IrisDepth)
+		c.Add(TagOf("CHAR"), layers.b)
+	}
+	if o.SolidGlass || o.AbbeNumber != 0 {
+		var glass enc
+		glass.bool(o.SolidGlass)
+		glass.f32(o.AbbeNumber)
+		c.Add(TagOf("GLAS"), glass.b)
+	}
 	if m.Surface != nil {
 		raw, err := json.Marshal(m.Surface, json.Deterministic(true))
 		if err != nil {
@@ -362,6 +395,20 @@ func materialFromContainer(c *Container, lim Limits) (*Material, error) {
 	for i := range m.Subsurface {
 		m.Subsurface[i] = d.f32()
 	}
+	o := &m.Optics
+	o.UseDielectricF0 = d.bool()
+	for i := range o.DielectricF0 {
+		o.DielectricF0[i] = d.f32()
+	}
+	for i := range o.SheenTint {
+		o.SheenTint[i] = d.f32()
+	}
+	o.SheenRoughness = d.f32()
+	o.CoatRoughness = d.f32()
+	o.AnisotropyRotation = d.f32()
+	o.Transmission = d.f32()
+	o.PackedCoat = d.bool()
+	o.PackedGlass = d.bool()
 	m.DoubleSided = d.bool()
 	if slots := d.u8(); d.err == nil && slots != uint8(NumTextureSlots) {
 		d.fail("%d texture slots, want %d", slots, NumTextureSlots)
@@ -375,6 +422,24 @@ func materialFromContainer(c *Container, lim Limits) (*Material, error) {
 	d.end()
 	if d.err != nil {
 		return nil, d.err
+	}
+	if raw, ok := c.Chunk(TagOf("CHAR")); ok {
+		layers := dec{b: raw}
+		o.Strand = layers.bool()
+		o.IrisDepth = layers.f32()
+		layers.end()
+		if layers.err != nil {
+			return nil, layers.err
+		}
+	}
+	if raw, ok := c.Chunk(TagOf("GLAS")); ok {
+		glass := dec{b: raw}
+		o.SolidGlass = glass.bool()
+		o.AbbeNumber = glass.f32()
+		glass.end()
+		if glass.err != nil {
+			return nil, glass.err
+		}
 	}
 	if raw, ok := c.Chunk(TagOf("SURF")); ok {
 		if len(raw) > 65536 {
