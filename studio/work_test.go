@@ -1,6 +1,9 @@
 package studio
 
 import (
+	"bytes"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -51,5 +54,22 @@ func TestPassedOver(t *testing.T) {
 		if passedOver(events, i) != want {
 			t.Errorf("event %d: %v", i, !want)
 		}
+	}
+}
+
+func TestSlowStepIsNamed(t *testing.T) {
+	var out bytes.Buffer
+	w := frameWork{log: slog.New(slog.NewTextHandler(&out, nil))}
+	q := core.NewDoQueue(8)
+	slow := func() { time.Sleep(slowStep) }
+	for range 3 {
+		if err := w.add(q.Post, slow); err != nil {
+			t.Fatal(err)
+		}
+		_ = w.add(q.Post, func() {})
+		q.Drain(0)
+	}
+	if s := out.String(); strings.Count(s, "slow step") != 1 || !strings.Contains(s, "at=work_test.go:") {
+		t.Fatalf("log: %q", s)
 	}
 }

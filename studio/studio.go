@@ -382,6 +382,7 @@ func (e *studio) Build(a *core.App) error {
 	if err := registerPlayerSettings(a); err != nil {
 		return err
 	}
+	e.work.log = e.log
 	if err := a.AddSystem(core.Update, core.System{Name: "editor.inputs", Run: func(*core.SystemCtx) {
 		events, ticks := e.events, e.ticks
 		e.events, e.ticks = e.events[:0], 0
