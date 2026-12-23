@@ -26,8 +26,8 @@ github.com/trogonengine/canvas v0.1.0 h1:PAR6or6YN6WDq8fzCh1ThWWulNseZ8b5MieKlgX
 github.com/trogonengine/canvas v0.1.0/go.mod h1:OQXWmv6GOM8EhVq7pcKvUsBi0cP0QEa5lft1uta/W60=
 github.com/trogonengine/characters v0.1.0 h1:rqjcKTN/GHq3y4vTI9YnTjnIVwTvbI5afwt9dCsuu2c=
 github.com/trogonengine/characters v0.1.0/go.mod h1:rTE78LfSn/Vb8m+CTnuOb4y2CL4XUqkoBkq7Nnxkk/o=
-github.com/trogonengine/core v0.1.0 h1:/lVF1AF9KjJr+El9odaqbbGS5jHoR2mft2VJkeN5QdE=
-github.com/trogonengine/core v0.1.0/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
+github.com/trogonengine/core v0.2.2-0.20261223202418-4eff05723e50 h1:AAs8XS+C9NyP3805Jed6/WicvxiceySdYQCAqfj8wlg=
+github.com/trogonengine/core v0.2.2-0.20261223202418-4eff05723e50/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
 github.com/trogonengine/editor v0.1.0 h1:xP8c4puVuO/jnOnoidjTnE5HVESjlxbDGtHQHQ5mC34=
 github.com/trogonengine/editor v0.1.0/go.mod h1:fiiCmOkWsJww4kWwIau7lCNv81S2ui3t5k07yOGeVtk=
 github.com/trogonengine/goffi v0.6.9-0.20261221175308-7685795abdbd h1:JEQxgVIynmbGD+X9r30Idfjib6EsV29bOLdJusc9CqM=
