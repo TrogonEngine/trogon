@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.2.0 - 2026-12-23
+
+### Added
+
+- feat: bake punctual lights, surface graphs and Zstandard KTX2 textures ([#27](https://github.com/TrogonEngine/assets/pull/27))
+
+### Fixed
+
+- fix(ci): reject version downgrades and start checks for generated PRs ([#25](https://github.com/TrogonEngine/assets/pull/25))
+
+[Full comparison](https://github.com/TrogonEngine/assets/compare/v0.1.0...v0.2.0)
+
 ## v0.1.0 - 2026-12-21
 
 ### Added
