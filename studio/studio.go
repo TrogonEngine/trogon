@@ -139,6 +139,7 @@ type studio struct {
 	windowState
 	view                  viewport
 	mapLayer              mapLayer
+	tiles                 tilePanel
 	machineLayer          machineGPU
 	previewDoc            *previewDocument
 	cameraLayer           cameraLayer
@@ -787,6 +788,10 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 			return
 		}
 	}
+	if !ctrl && e.drag == nil && e.tileKey(key) {
+		e.redraw()
+		return
+	}
 	switch {
 	case e.conflict != nil:
 		e.choose(key, ctrl)
@@ -880,6 +885,9 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 	case ctrl && key == platform.KeyP && e.flat:
 		id, err = e.addPiece(map2d.Player)
 		e.status = "Added player"
+	case ctrl && key == platform.KeyM && e.flat:
+		id, err = e.addTileMap()
+		e.status = "Added tile map    /    Drag over it to paint"
 	case ctrl && key == platform.KeyN:
 		id, err = e.add(func(p vec) vec { return e.view.above(p, .5) })
 		e.status = "Added marker"
