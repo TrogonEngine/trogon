@@ -467,11 +467,15 @@ const (
 // SamplerDesc describes a sampler. A sampler with a Compare function is a
 // comparison sampler, for shadow maps.
 type SamplerDesc struct {
-	Label     string
-	Filter    FilterMode // magnification and minification
-	MipFilter FilterMode
-	Address   AddressMode
-	Compare   CompareFunction // CompareUndefined: not a comparison sampler
+	// Anisotropy requests up to 16 samples for oblique surfaces with linear
+	// minification, magnification and mip filtering. Zero or one disables it.
+	// Devices without support keep ordinary filtering.
+	Anisotropy uint16
+	Label      string
+	Filter     FilterMode // magnification and minification
+	MipFilter  FilterMode
+	Address    AddressMode
+	Compare    CompareFunction // CompareUndefined: not a comparison sampler
 }
 
 // ShaderDesc is one WGSL module.

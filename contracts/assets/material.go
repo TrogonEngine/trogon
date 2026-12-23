@@ -1,6 +1,7 @@
 package assets
 
 import (
+	"encoding/json/v2"
 	"fmt"
 	"slices"
 	"strings"
@@ -114,8 +115,9 @@ type TextureRef struct {
 //
 // Colours are linear. Emissive is in linear units and may exceed 1.
 type Material struct {
-	Name   string
-	Shader string // ShaderPBR unless authored otherwise
+	Surface *gfx.SurfaceGraph
+	Name    string
+	Shader  string // ShaderPBR unless authored otherwise
 	// Features are the shader feature keys, sorted and unique. Bake fills
 	// them with [Material.DerivedFeatures] plus any authored extras.
 	Features          []string
@@ -193,6 +195,12 @@ func (m *Material) DerivedFeatures() []string {
 func (m *Material) Validate() error {
 	bad := func(format string, args ...any) error {
 		return fmt.Errorf("%w: material %q: %s", ErrCorrupt, m.Name, fmt.Sprintf(format, args...))
+	}
+	if err := m.Surface.Validate(); err != nil {
+		return bad("%v", err)
+	}
+	if m.Surface != nil && m.Shader != ShaderPBR {
+		return bad("pixel graph requires PBR")
 	}
 	if m.Shader == "" {
 		return bad("no shader")
@@ -298,6 +306,13 @@ func EncodeMaterial(guid GUID, m *Material) []byte {
 	}
 	c := &Container{Kind: KindMaterial, FormatVersion: MaterialFormatVersion, GUID: guid}
 	c.Add(ChunkMaterial, e.b)
+	if m.Surface != nil {
+		raw, err := json.Marshal(m.Surface, json.Deterministic(true))
+		if err != nil {
+			return nil
+		}
+		c.Add(TagOf("SURF"), raw)
+	}
 	return c.Encode()
 }
 
@@ -360,6 +375,15 @@ func materialFromContainer(c *Container, lim Limits) (*Material, error) {
 	d.end()
 	if d.err != nil {
 		return nil, d.err
+	}
+	if raw, ok := c.Chunk(TagOf("SURF")); ok {
+		if len(raw) > 65536 {
+			return nil, fmt.Errorf("%w: oversized surface", ErrCorrupt)
+		}
+		m.Surface = new(gfx.SurfaceGraph)
+		if err := json.Unmarshal(raw, m.Surface, json.RejectUnknownMembers(true)); err != nil {
+			return nil, fmt.Errorf("%w: surface: %v", ErrCorrupt, err)
+		}
 	}
 	if err := m.Validate(); err != nil {
 		return nil, err
