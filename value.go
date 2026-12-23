@@ -289,21 +289,25 @@ func (v Value) numbers(fn func(float64) bool) bool {
 // use this form, so values that differ only in those bits hash and encode
 // alike.
 func (v Value) canonical() Value {
-	if v.kind == KindFloat64 {
+	// The lanes a kind does not have are cleared.
+	switch v.kind {
+	case KindFloat32:
+		v.a, v.b = uint64(canonical32(uint32(v.a))), 0
+	case KindFloat64:
 		v.a = canonical64(v.a)
-		return v
+	case KindVec2:
+		v.a, v.b = canonicalLanes(v.a), 0
+	case KindVec3:
+		v.a, v.b = canonicalLanes(v.a), uint64(canonical32(uint32(v.b)))
+	case KindVec4, KindQuat:
+		v.a, v.b = canonicalLanes(v.a), canonicalLanes(v.b)
 	}
-	n := v.kind.float32Lanes()
-	if n == 0 {
-		return v
-	}
-	var lanes [4]uint32
-	for i := range n {
-		lanes[i] = canonical32(math.Float32bits(v.lane(i)))
-	}
-	v.a = uint64(lanes[0]) | uint64(lanes[1])<<32
-	v.b = uint64(lanes[2]) | uint64(lanes[3])<<32
 	return v
+}
+
+// canonicalLanes is canonical32 on both float32 lanes of w.
+func canonicalLanes(w uint64) uint64 {
+	return uint64(canonical32(uint32(w))) | uint64(canonical32(uint32(w>>32)))<<32
 }
 
 const (

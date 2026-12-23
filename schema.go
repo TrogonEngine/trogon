@@ -186,11 +186,21 @@ func (s *ComponentSchema) Fingerprint() uint64 {
 
 // Field returns the field with the given ID.
 func (s *ComponentSchema) Field(id FieldID) (*FieldSchema, bool) {
-	i, ok := slices.BinarySearchFunc(s.Fields, id, func(f FieldSchema, id FieldID) int { return cmp.Compare(f.ID, id) })
-	if !ok {
+	// Not slices.BinarySearchFunc: it copies a whole FieldSchema a step, and
+	// a restore looks up every field of every component.
+	lo, hi := 0, len(s.Fields)
+	for lo < hi {
+		mid := int(uint(lo+hi) >> 1)
+		if s.Fields[mid].ID < id {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
+	}
+	if lo == len(s.Fields) || s.Fields[lo].ID != id {
 		return nil, false
 	}
-	return &s.Fields[i], true
+	return &s.Fields[lo], true
 }
 
 func fnvByte(h uint64, b byte) uint64 { return (h ^ uint64(b)) * fnvPrime64 }

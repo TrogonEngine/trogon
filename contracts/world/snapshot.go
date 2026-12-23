@@ -68,25 +68,13 @@ func AppendWorld(dst []byte, s Store, m core.ClassMask) []byte {
 	n := s.Len()
 	dst = binary.AppendUvarint(dst, uint64(n))
 	types := s.Types()
-	rd := newComponentReader(s)
+	rd := newComponentReader(s, m)
 	for i := range n {
-		e := s.At(i)
-		id := s.ID(e)
+		e, id := rd.entity(i)
 		dst = append(dst, id[:]...)
-		// Count first, then write: two passes over the types, no scratch.
-		count := 0
-		for j := range types.Len() {
+		dst = binary.AppendUvarint(dst, uint64(rd.count(e)))
+		for j := rd.next(0); j < types.Len(); j = rd.next(j + 1) {
 			ct := types.At(j)
-			if Stored(ct, m) && s.Has(e, ct.ID()) {
-				count++
-			}
-		}
-		dst = binary.AppendUvarint(dst, uint64(count))
-		for j := range types.Len() {
-			ct := types.At(j)
-			if !Stored(ct, m) {
-				continue
-			}
 			p := rd.get(e, j, ct)
 			if p == nil {
 				continue
