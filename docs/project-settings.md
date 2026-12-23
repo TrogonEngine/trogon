@@ -78,7 +78,7 @@ Choose **Inherit** or click the undo arrow to remove an override. The row shows 
 | Occlusion culling | On by default | Skips meshlets hidden behind other geometry. |
 | Background warmup | On by default | Prepares built-in pipelines before first use. |
 | Local lights per view (`local_lights`) | Renderer default (256), 256, 512 or 1,024 | Limits the number of point and spot lights selected for each view with either CPU or GPU clustering. |
-| GPU light clustering (`gpu_clusters`) | Off by default | Uses Vulkan compute to group local lights in perspective views when a frame contains at least 64 local lights. Other views and unsupported devices use the CPU. |
+| GPU light clustering (`gpu_clusters`) | Off by default | Groups local lights on supported Vulkan, DX12 and Metal GPUs in perspective views with at least 64 local lights. Other views and unsupported devices use the CPU. |
 | Virtual shadows (`virtual_shadows`) | Off by default | Shares shadow pages among point and spot lights. Sun shadows stay unchanged. |
 | GPU instance culling (`gpu_instances`) | Off by default | Keeps large opaque batches on the GPU and draws visible instances with indirect commands. |
 | GPU shadow culling (`gpu_shadow_culling`) | Off by default | Filters batches of at least 256 casters per shadow map on supported devices. |
@@ -109,7 +109,7 @@ The page stores its three switches under `render.features` as `hardware_ray_quer
 | Probes per frame (`probe_budget`) | Powers of two from 1 to 4096, default 32 | A larger budget refreshes lighting faster and increases work per frame. |
 | Specular transport (`specular`) | Off by default | Include reflected and refracted light in indirect diffuse lighting with at least two bounces. |
 
-Turning **Dynamic GI** off keeps the other five settings in `render.gi`. The renderer updates probes on Vulkan with built-in lighting. The **Low** renderer preset suspends updates even when GI is on. Choosing **Low** for the probe grid only changes its density.
+Turning **Dynamic GI** off keeps the other five settings in `render.gi`. With built-in lighting, the renderer updates probes on supported Vulkan, DX12 and Metal GPUs. The **Low** renderer preset suspends updates even when GI is on. Choosing **Low** for the probe grid only changes its density.
 
 Studio retains mesh, material and texture sources so you can enable GI after loading a scene. A game offering the same toggle should set `render.Config.RetainGISources` before creating the renderer and call `Renderer.SetDynamicGI` between frames.
 

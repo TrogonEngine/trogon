@@ -29,6 +29,9 @@ type Profile struct {
 // PreviewSettings affects only Studio's 3D preview world. Zero selects the built-in
 // look for each field. None of these values are authored scene components.
 type PreviewSettings struct {
+	Outdoor int `json:"outdoor_look,omitempty"`
+	Weather int `json:"weather,omitempty"`
+
 	Backdrop       int  `json:"backdrop,omitempty"`
 	SunColor       int  `json:"sun_color,omitempty"`
 	SunDirection   int  `json:"sun_direction,omitempty"`
@@ -42,7 +45,7 @@ type PreviewSettings struct {
 }
 
 func (p PreviewSettings) validate() error {
-	if p.Backdrop < 0 || p.Backdrop > 4 || p.SunColor < 0 || p.SunColor > 3 || p.SunDirection < 0 || p.SunDirection > 4 || p.Ambient < 0 || p.Ambient > 100 || p.ShadowDistance < 0 || p.ShadowDistance > 500 {
+	if p.Outdoor < 0 || p.Outdoor > 5 || p.Weather < 0 || p.Weather > 3 || p.Backdrop < 0 || p.Backdrop > 4 || p.SunColor < 0 || p.SunColor > 3 || p.SunDirection < 0 || p.SunDirection > 4 || p.Ambient < 0 || p.Ambient > 100 || p.ShadowDistance < 0 || p.ShadowDistance > 500 {
 		return errors.New("invalid Studio preview lighting")
 	}
 	if p.Elevation < 0 || p.Elevation > 89 || p.Heading < 0 || p.Heading > 360 || p.Near < 0 || p.Near > 50 || p.GridSpacing != 0 && (p.GridSpacing < 5 || p.GridSpacing > 1000) {

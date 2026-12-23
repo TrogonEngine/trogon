@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"uuid"
 
 	"github.com/trogonengine/assets"
 	"github.com/trogonengine/assets/link"
@@ -21,6 +22,7 @@ import (
 	"github.com/trogonengine/core/contracts/gfx"
 	"github.com/trogonengine/core/contracts/platform"
 	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/core/gameplay"
 	store "github.com/trogonengine/core/world"
 	"github.com/trogonengine/editor/document"
 	"github.com/trogonengine/editor/extension"
@@ -36,6 +38,12 @@ import (
 
 // Config names what Studio opens and the plugins to add to its own.
 type Config struct {
+	// GameExport runs outside the UI thread with the same snapshot as Play.
+	// Return the published package path for the status line.
+	GameExport func(context.Context, []byte) (string, error)
+	// GameSnapshot prepares a private, immutable copy of the current edit for
+	// the Go preview process, including any edits that have not yet been saved.
+	GameSnapshot          func(*core.World, project.Settings) ([]byte, error)
 	PreviewMaxMemoryBytes uint64 // optional Linux address space ceiling for each preview executable
 	// Accessibility receives an owned snapshot on the UI thread after
 	// each overlay repaint. A slow adapter should queue it and return.
@@ -47,6 +55,7 @@ type Config struct {
 	UserSettingsDir string
 	Project         string // project directory
 	Preview         string // trusted Go main package directory for separate-process scene Play
+	PreviewWatch    string // optional source tree for rebuilding a preview with shared packages
 	Scenes          string // scenes relative to Project, separated by commas
 	Screen          string // screen file relative to Project, created when saved; empty for none
 	// PlayScreen supplies trusted game bindings when starting UI Design
@@ -79,7 +88,9 @@ type Config struct {
 // goroutine after runtime.LockOSThread.
 func Run(ctx context.Context, cfg Config) error {
 	e := &studio{root: cfg.Project, path: cfg.Scenes, screenPath: cfg.Screen, charPath: cfg.Character, recover: cfg.Recover, plugins: cfg.Plugins, updateReady: cfg.UpdateReady}
-	e.game.dir = cfg.Preview
+	e.game.dir, e.game.watch = cfg.Preview, cfg.PreviewWatch
+	e.game.snapshot = cfg.GameSnapshot
+	e.game.export = cfg.GameExport
 	e.design.start = cfg.PlayScreen
 	e.game.limit = cfg.PreviewMaxMemoryBytes
 	e.access.publish = cfg.Accessibility
@@ -118,6 +129,7 @@ func Run(ctx context.Context, cfg Config) error {
 }
 
 type studio struct {
+	program    *codePreview
 	lastOutput image.Point // framebuffer size of the last layout, even when invalidated
 	prefab     prefabPanel
 	core.BasePlugin
@@ -146,49 +158,51 @@ type studio struct {
 	resume                *Resume
 	liveState
 	preferences
-	updateReady        <-chan string
-	updateVersion      string
-	status             string
-	failed             string // the status that reports the last error
-	events             []core.InputEvent
-	pointerX, pointerY float32
-	displayScale       float64         // host pixels per point at the last paint
-	painted            image.Point     // pixels of the last paint, zero when it is out of date
-	layer              *image.RGBA     // the paint, without a gpu
-	gpu                *gpuUI          // draws the paint in the window's frame, nil for layer
-	changed            image.Rectangle // redrawn inside the layer since it was shown
-	size               image.Point     // the overlay in logical points
-	mouse              image.Point     // the pointer, in logical points
-	labels             labels
-	buttons            []button
-	access             accessibility
-	drag               *drag
-	pendingPick        *pixelPick
-	componentFields    bool
-	sourceTop          int
-	handles            gizmoMode
-	localPivot         bool
-	land               *terrain.Plugin
-	landDrawn          uint64 // land's uploads when the window last drew
-	recording          *recording
-	compare            routeComparison
-	holdIndex          int // selected input hold in the 2D inspector
-	fieldTop           int // first row of the 2D inspector's page
-	fieldPage          int // rows visible below the route inspector
-	ticks              int // simulation ticks since the last preview step
-	commands           *extension.Registry
-	assetPanel         *assetPanel
-	dropped            []string // files dropped on the window, waiting to be imported
-	commandPage        int      // first extension in the hierarchy menu
-	modules            []module.Page
-	library            *library // the project's assets; nil in tests
-	plugins            []core.Plugin
-	optional           []core.Plugin
-	required           []core.Plugin
-	graphics           graphicsControl
-	frameReport        frameReport
-	log                *slog.Logger
-	err                error
+	updateReady          <-chan string
+	updateVersion        string
+	status               string
+	failed               string // the status that reports the last error
+	events               []core.InputEvent
+	pointerX, pointerY   float32
+	displayScale         float64         // host pixels per point at the last paint
+	painted              image.Point     // pixels of the last paint, zero when it is out of date
+	layer                *image.RGBA     // the paint, without a gpu
+	gpu                  *gpuUI          // draws the paint in the window's frame, nil for layer
+	changed              image.Rectangle // redrawn inside the layer since it was shown
+	size                 image.Point     // the overlay in logical points
+	mouse                image.Point     // the pointer, in logical points
+	labels               labels
+	buttons              []button
+	access               accessibility
+	drag                 *drag
+	pendingPick          *pixelPick
+	componentFields      bool
+	propBrush            uuid.UUID
+	brushSize, brushMode int
+	sourceTop            int
+	handles              gizmoMode
+	localPivot           bool
+	land                 *terrain.Plugin
+	landDrawn            uint64 // land's uploads when the window last drew
+	recording            *recording
+	compare              routeComparison
+	holdIndex            int // selected input hold in the 2D inspector
+	fieldTop             int // first row of the 2D inspector's page
+	fieldPage            int // rows visible below the route inspector
+	ticks                int // simulation ticks since the last preview step
+	commands             *extension.Registry
+	assetPanel           *assetPanel
+	dropped              []string // files dropped on the window, waiting to be imported
+	commandPage          int      // first extension in the hierarchy menu
+	modules              []module.Page
+	library              *library // the project's assets; nil in tests
+	plugins              []core.Plugin
+	optional             []core.Plugin
+	required             []core.Plugin
+	graphics             graphicsControl
+	frameReport          frameReport
+	log                  *slog.Logger
+	err                  error
 }
 
 func (e *studio) run(ctx context.Context) error {
@@ -207,7 +221,7 @@ func (e *studio) run(ctx context.Context) error {
 	if e.library, err = openLibrary(e.root, link.Tools(), e.log); err != nil {
 		return err
 	}
-	renderer := scenerender.New(scenerender.Config{World: "viewport", Surface: true, Panel: e.panel, OverrideViewport: e.machineViewport, Log: e.log, OnPendingChanged: func() { e.upload = true }})
+	renderer := scenerender.New(scenerender.Config{World: "viewport", Surface: true, Panel: e.panel, OverrideViewport: e.machineViewport, ViewportLighting: e.viewportLighting, Log: e.log, OnPendingChanged: func() { e.upload = true }})
 	if land, own := landPlugin(e.plugins, e.log); own {
 		e.land, e.plugins = land, append(e.plugins, land)
 	} else {
@@ -302,7 +316,7 @@ func (e *studio) Init(a *core.App) error {
 	}
 	// Tests call Init themselves, outside the App's plugin Init, and keep
 	// writing on the UI thread.
-	if e.win != nil {
+	if e.win != nil && e.program == nil {
 		g, err := a.NewTaskGroup("studio.writers", nil)
 		if err != nil {
 			return err
@@ -325,6 +339,11 @@ func (e *studio) Init(a *core.App) error {
 		return err
 	}
 	e.commands = extension.Commands(a)
+	if e.game.export != nil {
+		if err := e.registerExport(a); err != nil {
+			return err
+		}
+	}
 	e.modules = extension.Settings(a).List()
 	if err := e.view.init(a); err != nil {
 		return err
@@ -355,6 +374,9 @@ func (e *studio) Init(a *core.App) error {
 }
 
 func (e *studio) Build(a *core.App) error {
+	if err := gameplay.Register(a); err != nil {
+		return err
+	}
 	if err := registerPlayerSettings(a); err != nil {
 		return err
 	}
@@ -384,6 +406,7 @@ func (e *studio) Build(a *core.App) error {
 			e.pollLive()
 			e.pollGame()
 			e.pollRouteComparison()
+			e.pollGameplayChecks()
 			e.pollAssetPanel()
 			if e.win != nil {
 				for _, d := range e.win.TakeFileDrops() {
@@ -516,7 +539,9 @@ func (e *studio) Build(a *core.App) error {
 		post(func() {
 			if e.finishClose() {
 				a.RequestQuit()
+				return
 			}
+			e.pollCode()
 		})
 		if e.restart != nil || e.prefs != nil {
 			hadInput := len(events) > 0 || accessInput
@@ -730,6 +755,22 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		e.redraw()
 		return
 	}
+	if e.logic.checks != nil && e.logicOpen() && (key == platform.KeyEscape || key == keyPlay) {
+		e.closeGameplayChecks()
+		if key == platform.KeyEscape {
+			return
+		}
+	}
+	if !ctrl && e.drag == nil && e.logicCanvas() {
+		switch key {
+		case platform.KeyUp, platform.KeyLeft:
+			e.selectLogicStep(-1)
+			return
+		case platform.KeyDown, platform.KeyRight:
+			e.selectLogicStep(1)
+			return
+		}
+	}
 	if key == keyPlay && e.game.dir != "" && e.play == nil && e.drag == nil && e.conflict == nil {
 		e.startGame()
 		return
@@ -805,6 +846,7 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 	case ctrl && e.play != nil:
 		err = errors.New("stop Play before editing the document")
 	case ctrl && key == platform.KeyI && e.canShowFields():
+		e.propBrush = uuid.UUID{}
 		e.componentFields = !e.componentFields
 		e.sourceTop = 0
 		e.status = "Inspector"
@@ -934,6 +976,17 @@ func (e *studio) advance(ticks int) {
 	if e.play == nil || ticks == 0 {
 		return
 	}
+	if e.logic.paused && e.logicOpen() {
+		return
+	}
+	if r := e.play.Graphs; r != nil {
+		r.Watch = e.current().id
+		if !e.logicOpen() {
+			r.Traces = nil
+		} else if r.Traces == nil {
+			r.Traces = make(map[uuid.UUID]gameplay.Trace)
+		}
+	}
 	rec := e.recording
 	if rec != nil {
 		ticks = min(ticks, len(rec.samples))
@@ -976,7 +1029,7 @@ func (e *studio) advance(ticks int) {
 		e.char.syncSpeech(false)
 		e.status = e.auditionStatus()
 	}
-	if e.script != nil || e.route != nil || e.walk != nil || e.char.aud != nil {
+	if e.script != nil || e.route != nil || e.walk != nil || e.char.aud != nil || e.play.Graphs != nil && e.play.Graphs.Count > 0 {
 		e.refresh(e.current().id)
 		e.redraw()
 	}

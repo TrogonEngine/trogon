@@ -127,7 +127,18 @@ func (e *studio) zoom(in bool) {
 }
 
 func (e *studio) scrollView(pt image.Point, dy float32) {
-	if e.assetPanel != nil || e.panelOpen || e.design.on || e.char.on || e.drag != nil || dy == 0 || !e.tools().WheelZoom || !pt.In(e.viewRect(e.size)) {
+	if e.assetPanel != nil || e.panelOpen || e.design.on || e.char.on || e.drag != nil || dy == 0 || !pt.In(e.viewRect(e.size)) {
+		return
+	}
+	if e.logicCanvas() {
+		if dy > 0 {
+			e.selectLogicStep(-1)
+		} else {
+			e.selectLogicStep(1)
+		}
+		return
+	}
+	if !e.tools().WheelZoom {
 		return
 	}
 	e.zoom((dy > 0) != e.tools().ReverseWheel)

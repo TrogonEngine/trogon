@@ -82,6 +82,9 @@ func (d *Document) insertRecord(r record) (bool, error) {
 }
 
 func (d *Document) applyEntities(r record) error {
+	if d.preview {
+		return ErrPreview
+	}
 	if len(r.Replaced) > 0 || len(r.Changes) > 0 {
 		return d.applyReplace(r)
 	}

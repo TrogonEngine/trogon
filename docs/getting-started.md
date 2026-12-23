@@ -96,6 +96,12 @@ Press **F5** to start a copy of the active scene. Editor preferences for nudging
 
 Press **F5** again to stop. Stopping or a failure in the copy discards the preview. The scene, its journal and the recovery session stay as they were.
 
+### Gameplay graphs
+
+[Start with Go](gameplay.md#start-with-go) to define the scene, actions and checks together. Run `CGO_ENABLED=0 go run ./cmd/editor -code ./examples/golift` to explore the signal map and see it update when you save [lift.go](../examples/golift/lift.go). The `-code` option executes Go, so use it only with trusted packages.
+
+For a file-backed scene, select a marker and open **Inspector → Gameplay**. [Build an interactive lift](gameplay.md), connect nodes, and step through a running copy. To keep a graph edit, make it outside Play and press **Ctrl+S**.
+
 ### Screens
 
 Choose **UI Design** or press **U**. Select a widget on the canvas, in **Structure**, or in the inspector's **Named widgets** list. Press **Ctrl+S** before switching to another screen.
@@ -129,10 +135,12 @@ Studio writes the [character preset](characters.md) and leaves the source parts 
 
 ### Models from Blender
 
-1. Put a `.blend`, `.fbx`, `.obj`, `.usd` or `.glb` file in the project's `assets` folder.
-2. Click the model under **Models** to add it to the scene. Studio runs your local Blender in the background.
+1. Put a `.blend`, `.fbx`, `.obj`, `.usd`, `.gltf` or `.glb` file in the project's `assets` folder.
+2. Click the model under **Models** to add it to the scene. Studio imports glTF directly and runs your local Blender for files that need conversion.
 3. Save in Blender. Studio updates the shape and materials wherever the model is used. To pick up new part positions, add the model again.
 4. Commit each asset with the `.meta` file beside it. That file keeps the asset's stable ID.
+
+Studio places point, spot and directional lights from `KHR_lights_punctual` with their parent transforms, including rigs with no mesh. Point and spot lights with no range use a radius based on brightness. The scene can contain one directional light. It takes the place of the preview sun until you remove it. Studio declines the entire placement if it would add a second sun. Undo removes the model and its lights together.
 
 The [assets guide](https://github.com/TrogonEngine/assets#work-in-blender-and-other-programs) also covers Inkscape drawings, compressed audio and the Blender add-on for sending changes without saving.
 

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"path"
 	"slices"
 	"strings"
 	"uuid"
@@ -14,29 +15,43 @@ import (
 	"github.com/trogonengine/core/contracts/gfx"
 	"github.com/trogonengine/editor/material"
 	"github.com/trogonengine/render"
+	"github.com/trogonengine/render/surfaces"
 	"github.com/trogonengine/render/testscene"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 
 type surfaceEditor struct {
 	doc                             *material.Document
+	textures                        []string
+	binding                         assets.TextureSlot
+	choice                          int
+	model                           *gfx.MeshData
+	frame                           mgl32.Mat4
+	useModel                        bool
+	report                          string
 	selected, slot, function, first int
 	angle                           float32
+	weather                         int
 	revision                        uint64
 	message                         string
 }
 type surfaceGPU struct {
-	owner    *render.Renderer
-	editor   *surfaceEditor
-	revision uint64
-	mesh     gfx.MeshID
-	mat      gfx.MaterialID
+	showingModel bool
+	owner        *render.Renderer
+	editor       *surfaceEditor
+	revision     uint64
+	mesh         gfx.MeshID
+	mat          gfx.MaterialID
+	maps         map[assets.GUID]gfx.TextureID
 }
 
 func (g *surfaceGPU) release() {
 	if g.owner != nil {
 		if g.mat != 0 {
 			_ = g.owner.DestroyMaterial(g.mat)
+		}
+		for _, id := range g.maps {
+			_ = g.owner.DestroyTexture(id)
 		}
 		if g.mesh != 0 {
 			_ = g.owner.DestroyMesh(g.mesh)
@@ -50,9 +65,27 @@ func (g *surfaceGPU) draw(r *render.Renderer, u *surfaceEditor, p *gfx.FramePack
 		return false
 	}
 	var err error
+	if g.mesh != 0 && (g.showingModel != u.useModel || g.editor != nil && g.editor != u) {
+		g.release()
+	}
 	if g.mesh == 0 {
 		g.owner = r
-		g.mesh, err = r.CreateMesh(testscene.SphereMesh(48, 72))
+		g.showingModel = u.useModel
+		sphere := testscene.SphereMesh(48, 72)
+		sphere.Format = gfx.MeshPosNormalUVTangent
+		vertices := sphere.Vertices
+		sphere.Vertices = nil
+		for i := 0; i < len(vertices); i += 6 {
+			j := i / 6
+			u, v := float32(j%73)/72, float32(j/73)/48
+			sin, cos := math.Sincos(float64(u) * 2 * math.Pi)
+			sphere.Vertices = append(sphere.Vertices, vertices[i:i+6]...)
+			sphere.Vertices = append(sphere.Vertices, u, v, -float32(sin), 0, float32(cos), 1)
+		}
+		if u.useModel {
+			sphere = u.model
+		}
+		g.mesh, err = r.CreateMesh(sphere)
 		if err != nil {
 			u.message = err.Error()
 			return false
@@ -60,22 +93,72 @@ func (g *surfaceGPU) draw(r *render.Renderer, u *surfaceEditor, p *gfx.FramePack
 	}
 	if g.editor != u || g.revision != u.revision {
 		m := u.doc.Values()
-		d := m.MaterialDesc(nil)
+		maps := g.maps
+		deps := m.Dependencies()
+		reload := g.editor != u || len(maps) != len(deps)
+		for _, id := range deps {
+			if maps[id] == 0 {
+				reload = true
+			}
+		}
+		if reload {
+			textures, err := u.doc.PreviewTextures()
+			if err != nil {
+				u.message = err.Error()
+				return false
+			}
+			maps = map[assets.GUID]gfx.TextureID{}
+			for guid, data := range textures {
+				id, err := r.UploadTexture(&data)
+				if err != nil {
+					for _, id := range maps {
+						_ = r.DestroyTexture(id)
+					}
+					u.message = err.Error()
+					return false
+				}
+				maps[guid] = id
+			}
+		}
+		d := m.MaterialDesc(func(id assets.GUID) gfx.TextureID { return maps[id] })
 		next, err := r.CreateMaterial(&d)
 		if err != nil {
+			if reload {
+				for _, id := range maps {
+					_ = r.DestroyTexture(id)
+				}
+			}
 			u.message = err.Error()
 			return false
 		}
 		if g.mat != 0 {
 			_ = r.DestroyMaterial(g.mat)
 		}
+		if reload {
+			for _, id := range g.maps {
+				_ = r.DestroyTexture(id)
+			}
+			g.maps = maps
+		}
 		g.editor, g.revision, g.mat = u, u.revision, next
 	}
 	aspect := float32(panel.Dx()) / float32(panel.Dy())
 	p.Views = append(p.Views, gfx.View{Target: gfx.TargetPanel, X: uint32(panel.Min.X), Y: uint32(panel.Min.Y), Width: uint32(panel.Dx()), Height: uint32(panel.Dy()), View: mgl32.Translate3D(0, 0, -3.1/min(1, aspect)), Proj: gfx.PerspectiveReverseZ(.89, aspect, .1)})
-	p.Instances = append(p.Instances, gfx.Instance{Mesh: g.mesh, Material: g.mat, Transform: mgl32.Ident4(), Color: mgl32.Vec4{1, 1, 1, 1}})
+	transform, parts := mgl32.Ident4(), 1
+	if u.useModel {
+		transform, parts = u.frame, max(1, len(u.model.Submeshes))
+	}
+	for i := range parts {
+		p.Instances = append(p.Instances, gfx.Instance{Mesh: g.mesh, Submesh: uint32(i), Material: g.mat, Transform: transform, Color: mgl32.Vec4{1, 1, 1, 1}})
+	}
 	p.Sun = gfx.DirectionalLight{Direction: mgl32.HomogRotate3DY(u.angle).Mul4x1(mgl32.Vec4{-.5, -.5, -1, 0}).Vec3().Normalize(), Color: vec{1, .95, .87}}
 	p.Environment = gfx.Environment{Exposure: 1, NoBloom: true, NoContactShadows: true, NoAO: true, Sky: gfx.Sky{Zenith: vec{.45, .53, .65}, Horizon: vec{.25, .27, .3}, Ground: vec{.035, .03, .025}}}
+	switch u.weather {
+	case 1:
+		p.Environment.Climate = gfx.Climate{Wetness: 1, Puddles: .79, Rain: 1, Seconds: float32(p.Tick%245760) / 60}
+	case 2:
+		p.Environment.Climate = gfx.Climate{Snow: 1}
+	}
 	return true
 }
 
@@ -89,7 +172,33 @@ func (e *studio) openSurface(id uuid.UUID) {
 		e.status = "Select a PBR .material source"
 		return
 	}
-	e.surfaceEditor = &surfaceEditor{doc: doc, revision: 1}
+	u := &surfaceEditor{doc: doc, revision: 1}
+	u.textures, err = doc.Textures()
+	if err != nil {
+		u.message = err.Error()
+	}
+	if n := e.current(); n.mesh.Material == id {
+		m := &e.view.meshes
+		if state := m.get(n.mesh.Mesh); state.ok && state.half.Len() > 0 {
+			if source, ok := m.reg.Mesh(state.h); ok {
+				model, err := source.MeshData()
+				if err == nil {
+					// Preview the selected mesh in bind pose outside the live scene.
+					model.Skin = nil
+					model.Morphs = nil
+					u.model, u.useModel = &model, true
+					k := 1.1 / state.half.Len()
+					c := state.center
+					u.frame = mgl32.Scale3D(k, k, k).Mul4(mgl32.Translate3D(-c[0], -c[1], -c[2]))
+					u.report = "Selected mesh · No UVs"
+					if report, err := surfaces.Inspect(&model, false, 1024, 1024); err == nil {
+						u.report = fmt.Sprintf("Selected mesh · %.0f texels/m at 1K · %d collapsed UVs · %d invalid normals", report.TexelsPerMetre, report.CollapsedUV, report.InvalidNormals)
+					}
+				}
+			}
+		}
+	}
+	e.surfaceEditor = u
 	e.buttons = nil
 	e.painted = image.Point{}
 }
@@ -116,8 +225,25 @@ func (u *surfaceEditor) result(err error) {
 	u.revision++
 }
 
-var surfaceSlots = []string{"red", "green", "blue", "roughness", "metallic", "clearcoat", "wetness", "anisotropy", "sheen", "opacity", "ior", "thickness", "absorption.red", "absorption.green", "absorption.blue", "subsurface.red", "subsurface.green", "subsurface.blue", "glow.red", "glow.green", "glow.blue", "scatter.red", "scatter.green", "scatter.blue"}
-var surfaceFunctions = []string{"parameter", "invert", "multiply", "mix", "add", "min", "max", "smoothstep", "square"}
+var surfaceSlots = []string{"red", "green", "blue", "roughness", "metallic", "clearcoat", "wetness", "weather_exposure", "anisotropy", "sheen", "opacity", "ior", "thickness", "absorption.red", "absorption.green", "absorption.blue", "subsurface.red", "subsurface.green", "subsurface.blue", "glow.red", "glow.green", "glow.blue", "scatter.red", "scatter.green", "scatter.blue"}
+var surfaceFunctions = []string{"parameter", "invert", "multiply", "mix", "add", "min", "max", "smoothstep", "square", "u", "v", "height", "roughness_map", "metallic_map", "ao", "base_r", "base_g", "base_b", "world_x", "world_y", "world_z", "slope", "facing", "noise", "height_mix", "fract", "sin", "abs", "subtract", "vertex_r", "vertex_g", "vertex_b", "normal_x", "normal_y", "mask_g", "mask_b", "mask_a"}
+
+func surfaceSlotValue(m assets.Material, slot string) (float32, string) {
+	value := float32(1)
+	if slot != "weather_exposure" {
+		value = *bake.MaterialChannels(&m)[slot]
+	}
+	if s := m.Surface; s != nil {
+		if id := s.Outputs[slot]; id > 0 && id <= len(s.Nodes) {
+			n := s.Nodes[id-1]
+			if n.Op != "parameter" {
+				return value, "Per pixel"
+			}
+			value = n.Value
+		}
+	}
+	return value, fmt.Sprintf("%.4g", value)
+}
 
 // Present each node with its upstream sockets and expose its output as
 // a source for any number of surface channels or subsequent functions.
@@ -126,7 +252,11 @@ func (e *studio) paintSurface(p painter) {
 	g := u.doc.Graph()
 	m := u.doc.Values()
 	slot := surfaceSlots[u.slot]
-	value := *bake.MaterialChannels(&m)[slot]
+	value, display := surfaceSlotValue(m, slot)
+	label := slot
+	if slot == "weather_exposure" {
+		label = "Weather exposure"
+	}
 	view := e.viewRect(p.size)
 	left, right := image.Rect(0, view.Min.Y, view.Min.X, view.Max.Y), image.Rect(view.Max.X, view.Min.Y, p.size.X, view.Max.Y)
 	top := image.Rect(0, 0, p.size.X, view.Min.Y)
@@ -151,7 +281,10 @@ func (e *studio) paintSurface(p painter) {
 	}
 	footer := image.Rect(0, view.Max.Y, p.size.X, p.size.Y)
 	p.fill(footer, theme.Edge)
-	note := "Live PBR sphere   ·   Parameter preview without texture maps"
+	note := "Live PBR preview · Source textures up to 1024 px"
+	if u.useModel {
+		note = u.report
+	}
 	if u.message != "" {
 		note = u.message
 	}
@@ -182,6 +315,18 @@ func (e *studio) paintSurface(p painter) {
 		u.selected = len(g.Nodes) - 1
 	})
 	y += next
+	if u.model != nil {
+		act(row(left, y), "model", map[bool]string{true: "Preview sphere", false: "Preview selection"}[u.useModel], false, false, func() { u.useModel = !u.useModel; u.revision++ })
+		y += next
+	}
+	if len(u.textures) > 0 {
+		a, b = halves(row(left, y))
+		act(a, "binding", u.binding.String(), false, false, func() { u.binding = (u.binding + 1) % assets.NumTextureSlots })
+		act(b, "assign", "Assign", false, false, func() { u.result(u.doc.SetTexture(u.binding, u.textures[u.choice])) })
+		y += next
+		act(row(left, y), "texture", path.Base(u.textures[u.choice])+" ›", false, false, func() { u.choice = (u.choice + 1) % len(u.textures) })
+		y += next
+	}
 	u.selected = min(max(0, len(g.Nodes)-1), u.selected)
 	count := max(1, (left.Max.Y-y-pad-next)/next)
 	u.first = min(max(0, len(g.Nodes)-count), max(0, u.first))
@@ -207,7 +352,7 @@ func (e *studio) paintSurface(p painter) {
 		instance = g.Instances[g.Active-1].Name
 	}
 	y = p.panel(right, "Surface", instance) + pad
-	act(row(right, y), "slot", fmt.Sprintf("%s   %.4g  ›", slot, value), false, false, func() { u.slot = (u.slot + 1) % len(surfaceSlots) })
+	act(row(right, y), "slot", fmt.Sprintf("%s   %s  ›", label, display), false, false, func() { u.slot = (u.slot + 1) % len(surfaceSlots) })
 	y += next
 	a, b = halves(row(right, y))
 	act(a, "connect", "Connect", len(g.Nodes) == 0, true, func() { g.Outputs[slot] = u.selected + 1; u.result(u.doc.SetGraph(g)) })
@@ -281,7 +426,57 @@ func (e *studio) paintSurface(p painter) {
 		u.result(u.doc.SetGraph(g))
 	})
 	y += next
-	act(row(right, y), "rotate", "Rotate light", false, false, func() { u.angle += math.Pi / 6; u.revision++ })
+	a, b = halves(row(right, y))
+	act(a, "rotate", "Rotate light", false, false, func() { u.angle += math.Pi / 6; u.revision++ })
+	weather := [...]string{"Dry", "Rain", "Snow"}
+	act(b, "weather", weather[u.weather]+"  ›", false, u.weather != 0, func() { u.weather = (u.weather + 1) % len(weather); u.revision++ })
+	y += next
+	var style gfx.SurfaceGraph
+	if m.Surface != nil {
+		style = *m.Surface
+		style.Nodes = nil
+		style.Outputs = nil
+	}
+	a, b = halves(row(right, y))
+	act(a, "tri", "Triplanar", false, style.Triplanar, func() { style.Triplanar = !style.Triplanar; style.Parallax = 0; u.result(u.doc.SetSurface(&style)) })
+	act(b, "tile", "Break tiling", false, style.Stochastic, func() { style.Stochastic = !style.Stochastic; u.result(u.doc.SetSurface(&style)) })
+	y += next
+	a, b = halves(row(right, y))
+	act(a, "depth", "Relief", style.Triplanar, style.Parallax > 0, func() {
+		if style.Parallax > 0 {
+			style.Parallax = 0
+		} else {
+			style.Parallax = .04
+		}
+		u.result(u.doc.SetSurface(&style))
+	})
+	act(b, "detail", "Detail", false, style.Detail > 0, func() {
+		if style.Detail > 0 {
+			style.Detail = 0
+		} else {
+			style.Detail = .35
+		}
+		u.result(u.doc.SetSurface(&style))
+	})
+	y += next
+	a, b = halves(row(right, y))
+	act(a, "toon", "Toon", false, style.ToonSteps > 0, func() {
+		if style.ToonSteps > 0 {
+			style.ToonSteps = 0
+			style.Outline = 0
+		} else {
+			style.ToonSteps = 5
+			style.Outline = .24
+		}
+		u.result(u.doc.SetSurface(&style))
+	})
+	act(b, "scale", fmt.Sprintf("Scale %g×", max(style.UVScale, 1)), false, false, func() {
+		style.UVScale = max(1, style.UVScale) * 2
+		if style.UVScale > 16 {
+			style.UVScale = 1
+		}
+		u.result(u.doc.SetSurface(&style))
+	})
 }
 
 func (u *surfaceEditor) remove(g bake.MaterialGraph) {

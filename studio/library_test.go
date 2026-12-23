@@ -81,7 +81,7 @@ func libraryStudio(t *testing.T, files map[string][]byte) (*studio, *core.App) {
 	var err error
 	s.library, err = openLibrary(s.root, []link.Tool{copier{}}, log)
 	must(err)
-	a := core.NewApp(store.New(), previewTypes{}, assets.NewPlugin(assets.Config{Source: s.library, Watch: true, Log: log}), opening{s: s})
+	a := core.NewApp(store.New(), previewTypes{}, logicTypes{}, assets.NewPlugin(assets.Config{Source: s.library, Watch: true, Log: log}), opening{s: s})
 	must(a.Start())
 	t.Cleanup(func() {
 		if err := a.Shutdown(); err != nil {

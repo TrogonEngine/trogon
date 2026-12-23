@@ -4,11 +4,14 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"path"
 	"slices"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/core/contracts/gfx"
+	env "github.com/trogonengine/core/contracts/gfx/ibl"
 	"github.com/trogonengine/render"
+	"github.com/trogonengine/render/surfaces"
 	"github.com/trogonengine/render/testscene"
 	theme "github.com/trogonengine/ui/style/studio"
 )
@@ -51,6 +54,14 @@ func (e *studio) openCamera() {
 	}
 	sel, channel, k := 0, 0, 8
 	track := true
+	looks := surfaces.LightingPresets()
+	skies, err := panoramas(e.root)
+	if err != nil {
+		d.message = err.Error()
+	}
+	var sky *env.Map
+	var look int
+	loaded := -1
 	d.encode = func() ([]byte, error) { return file.Save() }
 	d.step = func(n int) { eye[0] += float32(n) * .25; d.redraw = true }
 	d.draw = func(r *render.Renderer, p *gfx.FramePacket, panel image.Rectangle) error {
@@ -81,12 +92,38 @@ func (e *studio) openCamera() {
 		}
 		p.Sun = gfx.DirectionalLight{Direction: vec{.5, -.65, -1}.Normalize(), Color: vec{2, 1.9, 1.8}, Ambient: .1}
 		p.Environment = gfx.Environment{Exposure: 1, NoAO: true}
+		if look > 0 && look <= len(looks) {
+			p.Sun, p.Environment = looks[look-1].Sun, looks[look-1].Environment
+		} else if look > len(looks) {
+			if loaded != look || sky == nil || sky.Size != r.EnvironmentSize() {
+				var err error
+				sky, err = bakeSky(e.root, skies[look-len(looks)-1], r.EnvironmentSize())
+				if err != nil {
+					return err
+				}
+				loaded = look
+			}
+			p.Sun = gfx.DirectionalLight{}
+			p.Environment.IBL = sky
+		}
 		return nil
 	}
 	d.paint = func(p *previewPanel) {
 		step := func(side bool, key, name string, x *float32, n, lo, hi float32) {
 			p.stepper(side, key, fmt.Sprintf("%s %.2f", name, *x), true, func(i int) { *x = min(hi, max(lo, *x+float32(i)*n)) })
 		}
+		label := "Studio"
+		if look > 0 && look <= len(looks) {
+			label = looks[look-1].Name
+		} else if look > len(looks) {
+			label = path.Base(skies[look-len(looks)-1])
+		}
+		p.stepper(false, "sky", "Preview · "+label, false, func(n int) {
+			total := 1 + len(looks) + len(skies)
+			look = (look + n + total) % total
+			d.redraw = true
+			d.message = ""
+		})
 		v := &file.Volumes[sel]
 		p.stepper(false, "select", fmt.Sprintf("Volume %d / %d", sel+1, len(file.Volumes)), false, func(n int) { sel = (sel + n + len(file.Volumes)) % len(file.Volumes) })
 		p.act(p.row(false), "add", "Add at camera", true, func() { add(); sel = len(file.Volumes) - 1 })

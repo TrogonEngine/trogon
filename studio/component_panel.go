@@ -151,6 +151,24 @@ func (e *studio) paintComponents(p painter, sources, dock image.Rectangle) {
 		p.button(image.Rect(x0, y, x1, y+ctlH), action{label: "Material graph"}, button{field: "component/graph", do: func() { e.openSurface(id) }})
 		y += ctlH + 4
 	}
+	if len(ids) == 1 && n.mesh.Mesh != (uuid.UUID{}) && y+ctlH <= dock.Max.Y {
+		active := e.propBrush == n.id
+		p.button(image.Rect(x0, y, x1-72, y+ctlH), action{label: map[bool]string{true: "Stop painting", false: "Paint props"}[active], primary: active}, button{field: "component/brush", do: func() {
+			e.propBrush = n.id
+			e.status = "Click the ground to paint a patch · Ctrl+Z undoes a stamp"
+			if active {
+				e.propBrush = uuid.UUID{}
+				e.status = "Prop brush off"
+			}
+		}})
+		p.button(image.Rect(x1-68, y, x1, y+ctlH), action{label: []string{"1.5 m", "3 m", "6 m"}[e.brushSize]}, button{field: "component/brush-radius", do: func() { e.brushSize = (e.brushSize + 1) % 3 }})
+		y += ctlH + 4
+		if active && y+ctlH <= dock.Max.Y {
+			mode := brushModes[e.brushMode]
+			p.button(image.Rect(x0, y, x1, y+ctlH), action{label: fmt.Sprintf("%s · %.2f m gap", mode.name, mode.spacing)}, button{field: "component/brush-mode", do: func() { e.brushMode = (e.brushMode + 1) % len(brushModes) }})
+			y += ctlH + 4
+		}
+	}
 	if y+44 <= dock.Max.Y {
 		p.paragraph(x0, x1, y+8, "Drag a value to adjust it. Click to type, then press Enter.", theme.Quiet, 3)
 	}

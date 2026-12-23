@@ -18,6 +18,9 @@ type lightRecord struct {
 // SetLights attaches a default light or detaches the current light on
 // every selected entity. Undo and recovery share one structural record.
 func (d *Document) SetLights(ids []uuid.UUID, present bool) error {
+	if d.preview {
+		return ErrPreview
+	}
 	st, _ := world.StoreOf(d.w)
 	r := record{Label: "Add light", Remove: !present}
 	if !present {

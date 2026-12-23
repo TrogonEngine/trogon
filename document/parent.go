@@ -75,6 +75,9 @@ func (d *Document) Reparent(ids []uuid.UUID, parent uuid.UUID) ([]world.Warning,
 }
 
 func (d *Document) applyFields(label string, cmd []core.Command, parents []parentChange) error {
+	if d.preview {
+		return ErrPreview
+	}
 	if len(parents) == 0 {
 		return d.apply(label, cmd)
 	}

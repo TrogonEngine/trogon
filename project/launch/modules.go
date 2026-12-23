@@ -36,7 +36,7 @@ func RendererPages() []module.Page {
 			toggle("occlusion", "Occlusion culling", "Skip meshlets hidden by other geometry.", true),
 			toggle("prewarm", "Background warmup", "Prepare shaders before first use.", true),
 			number("local_lights", "Local lights per view", "Limit point and spot lights for both CPU and GPU clustering.", "", "Renderer default (256)", 256, 512, 1024),
-			toggle("gpu_clusters", "GPU light clustering", "Group 64 or more local lights on Vulkan GPUs. Uses 182–242 KiB extra per view.", false),
+			toggle("gpu_clusters", "GPU light clustering", "Group 64 or more local lights on supported Vulkan, DX12 and Metal GPUs. Uses 182–242 KiB extra per view.", false),
 			toggle("virtual_shadows", "Virtual shadows", "Cache sun shadows by quadrant and share shadow pages among local lights. Detail can decrease when many lights cast shadows.", false),
 			toggle("gpu_instances", "GPU instance culling", "Keep large opaque batches on the GPU and draw only visible instances.", false),
 			toggle("gpu_shadow_culling", "GPU shadow culling", "Filter large batches of shadow casters on the GPU.", false),

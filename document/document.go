@@ -27,6 +27,7 @@ var (
 
 // Document is used on the app thread between frames.
 type Document struct {
+	preview          bool
 	root             string
 	files            *prefabFiles
 	prefabWrites     map[uuid.UUID]sceneWrite
@@ -193,6 +194,9 @@ func (d *Document) apply(label string, cmd []core.Command) error {
 }
 
 func (d *Document) applyCommands(batch *core.Batch) error {
+	if d.preview {
+		return ErrPreview
+	}
 	_, err := d.w.Commands().Apply(batch)
 	if err == nil {
 		st, _ := world.StoreOf(d.w)

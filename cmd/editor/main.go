@@ -82,7 +82,14 @@ func run() error {
 	flag.StringVar(&cfg.Screen, "screen", "screens/hud.screen", "screen file relative to project, such as ui/settings.screen, created when saved; empty for none")
 	flag.StringVar(&cfg.Character, "character", "", "character preset relative to project, such as guide.character; empty for none")
 	flag.BoolVar(&cfg.Recover, "recover", false, "reopen the last session and replay unsaved edits from the project journals")
+	codeDir := flag.String("code", "", "build and watch a trusted Go package exporting Scene() *code.Scene")
 	flag.Parse()
+	if *codeDir != "" {
+		if flag.NFlag() != 1 || flag.NArg() != 0 || resume != nil {
+			return fmt.Errorf("usage: editor -code DIR")
+		}
+		return studio.WatchCode(context.Background(), *codeDir)
+	}
 	if *configReport {
 		if *check || *update || *showVersion || resume != nil || *reimport != "" || *assetLinks || *moveAsset != "" || *confirmMove != "" || flag.NArg() != 0 {
 			return fmt.Errorf("usage: editor -project DIR -config-report [-profile NAME] [-target OS] [-device-profiles FILE [-detect-device | -device-kind KIND -vram-mib N]] [-set page/field=value]")

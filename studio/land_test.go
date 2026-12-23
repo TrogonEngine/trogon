@@ -107,6 +107,14 @@ func TestTerrain(t *testing.T) {
 		t.Fatal("undo", s.current().land, s.status)
 	}
 
+	pressField(t, s, "land/open", 0)
+	if l := s.current().land; l.Roads || l.PropSpacing != 0 || l.Landmarks != 1 {
+		t.Fatalf("open layout %+v: %s", l, s.status)
+	}
+	s.execute(platform.KeyZ, true)
+	if *s.current().land != terrain.DefaultTerrain() {
+		t.Fatal("layout was not one undo step")
+	}
 	// Distances move by a patch, patches double.
 	pressField(t, s, "worlds.terrain/view_distance", 1)
 	pressField(t, s, "worlds.terrain/patch_size", -1)

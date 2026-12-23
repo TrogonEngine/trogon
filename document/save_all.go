@@ -144,6 +144,9 @@ func prepareSave(docs []*Document, checkClean bool, decisions map[*Document]Reso
 	}
 	p := &SavePlan{decisions: decisions, checkClean: checkClean, background: background}
 	for _, d := range docs {
+		if d.preview {
+			continue
+		}
 		s := &plannedSave{
 			d: d, name: d.w.Name(), dirty: d.Dirty(), relinked: d.relinked, moves: len(d.pendingMoves) > 0,
 			revision: d.Revision(), current: d.current, base: d.base, journal: d.journal.position(),

@@ -342,9 +342,29 @@ func (e *studio) addModel(scene *project.Scene, name string, m *contract.Model, 
 	case e.scene != scene:
 		return errors.New("the scene changed before the model was ready")
 	}
+	// Check before opening the undo record. The private viewport sun lives
+	// in a separate world and does not count against the scene's limit.
+	hasSun := false
+	for _, n := range m.Nodes {
+		if n.Light == nil || n.Light.Kind != contract.ModelLightDirectional {
+			continue
+		}
+		if hasSun {
+			return fmt.Errorf("%s contains multiple directional lights, but a scene allows one sun", name)
+		}
+		hasSun = true
+	}
+	if hasSun {
+		st := e.store()
+		for i := range st.Len() {
+			if st.Has(st.At(i), gfx.SunComponentID) {
+				return fmt.Errorf("cannot add %s because the scene already has a sun", name)
+			}
+		}
+	}
 	entities := modelEntities(name, m, at)
 	if len(entities) == 0 {
-		return fmt.Errorf("%s holds no meshes", name)
+		return fmt.Errorf("%s holds no meshes or lights", name)
 	}
 	if err := scene.Document.Replace("Add "+name, nil, entities); err != nil {
 		return err
@@ -363,7 +383,7 @@ func modelEntities(name string, m *contract.Model, at mgl32.Vec3) []world.SceneE
 	used := make([]bool, len(m.Nodes))
 	n := 0
 	for i, node := range slices.Backward(m.Nodes) { // parents come first
-		if used[i] = used[i] || !node.Mesh.IsZero(); used[i] {
+		if used[i] = used[i] || !node.Mesh.IsZero() || node.Light != nil; used[i] {
 			n++
 			if node.Parent >= 0 {
 				used[node.Parent] = true
@@ -392,6 +412,9 @@ func modelEntities(name string, m *contract.Model, at mgl32.Vec3) []world.SceneE
 			continue
 		}
 		pos, label := node.Translation, node.Name
+		if node.Light != nil && label == "" {
+			label = node.Light.Name
+		}
 		if n == 1 {
 			pos, label = at, name
 		}
@@ -407,9 +430,37 @@ func modelEntities(name string, m *contract.Model, at mgl32.Vec3) []world.SceneE
 		if !node.Mesh.IsZero() {
 			ent.Components = append(ent.Components, world.SceneComponent{Name: "gfx.mesh_instance", Fields: []world.SceneField{{ID: 1, Value: core.UUIDValue(uuid.UUID(node.Mesh))}}})
 		}
+		if node.Light != nil {
+			ent.Components = append(ent.Components, modelLight(*node.Light))
+		}
 		out = append(out, ent)
 	}
 	return out
+}
+
+func modelLight(l contract.ModelLight) world.SceneComponent {
+	if l.Kind == contract.ModelLightDirectional {
+		// The scene sun stores intensity in RGB. Imported lights add no
+		// ambient term of their own.
+		return world.SceneComponent{Name: "gfx.sun", Fields: []world.SceneField{
+			{ID: 1, Value: core.Vec3Value(vec(l.Color).Mul(l.Intensity))},
+			{ID: 2, Value: core.Float32Value(0)},
+		}}
+	}
+	kind := gfx.LightPoint
+	if l.Kind == contract.ModelLightSpot {
+		kind = gfx.LightSpot
+	}
+	c := world.SceneComponent{Name: "gfx.light", Fields: []world.SceneField{
+		{ID: 1, Value: core.UintValue(uint64(kind))},
+		{ID: 2, Value: core.Vec3Value(l.Color)},
+		{ID: 3, Value: core.Float32Value(l.Intensity)},
+		{ID: 4, Value: core.Float32Value(l.Range)},
+	}}
+	if kind == gfx.LightSpot {
+		c.Fields = append(c.Fields, world.SceneField{ID: 5, Value: core.Float32Value(l.Inner)}, world.SceneField{ID: 6, Value: core.Float32Value(l.Outer)})
+	}
+	return c
 }
 
 // meshes follows the project's meshes that the viewport shows: their size,

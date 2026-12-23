@@ -136,4 +136,43 @@ func TestVulkanMaterialPreview(t *testing.T) {
 	if int(b)-int(a) < 15 || c != a {
 		t.Fatal("stale GPU preview")
 	}
+	click("weather")
+	wet := sample()
+	click("weather")
+	sample()
+	click("weather")
+	if wet == a || sample() != a {
+		t.Fatal("weather preview did not change and restore the material", wet, a)
+	}
+}
+
+func TestSurfaceWeather(t *testing.T) {
+	e, click, id := surfacePanel(t)
+	u := e.surfaceEditor
+	for i := 1; i <= 3; i++ {
+		click("weather")
+		if u.weather != i%3 || u.doc.Dirty() {
+			t.Fatal("preview altered document")
+		}
+	}
+	click("add")
+	for range surfaceSlots {
+		if surfaceSlots[u.slot] == "weather_exposure" {
+			break
+		}
+		click("slot")
+	}
+	click("connect")
+	if v, _ := surfaceSlotValue(u.doc.Values(), "weather_exposure"); v != .25 {
+		t.Fatal("missing mask", u.message)
+	}
+	click("save")
+	click("close")
+	e.openSurface(id)
+	if e.surfaceEditor == nil {
+		t.Fatal(e.status)
+	}
+	if v, _ := surfaceSlotValue(e.surfaceEditor.doc.Values(), "weather_exposure"); v != .25 {
+		t.Fatal("lost shelter setting")
+	}
 }

@@ -2,12 +2,13 @@ package studio
 
 import (
 	"fmt"
+	"image"
+	"slices"
+
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/core/contracts/gfx"
 	"github.com/trogonengine/effects"
 	"github.com/trogonengine/render"
-	"image"
-	"slices"
 )
 
 func (e *studio) openEffects() {
@@ -74,6 +75,17 @@ func (e *studio) openEffects() {
 		p.act(p.row(false), "rewind", "Rewind", false, func() { tick = 0 })
 		p.heading(true, t.Name+" template")
 		s := &t.Source
+		p.heading(false, "Particle motion")
+		p.stepper(false, "lifetime", fmt.Sprintf("Life %.2f s", float32(s.Lifetime)/60), true, func(n int) { s.Lifetime = uint32(max(1, min(1<<24, int(s.Lifetime)+6*n))) })
+		p.stepper(false, "lift", fmt.Sprintf("Lift %.1f m/s", s.Velocity[1]), true, func(n int) { s.Velocity[1] += float32(n) * .25 })
+		p.stepper(false, "gravity", fmt.Sprintf("Accel Y %.1f", s.Acceleration[1]), true, func(n int) { s.Acceleration[1] += float32(n) * .5 })
+		if s.Mesh == 0 {
+			p.stepper(false, "trail", fmt.Sprintf("Trail %.0f ms", s.TrailSeconds*1000), true, func(n int) { s.TrailSeconds = max(0, s.TrailSeconds+float32(n)*.01) })
+		}
+		p.act(p.row(false), "depth", "Depth collision · "+map[bool]string{true: "On", false: "Off"}[s.DepthCollision], true, func() { s.DepthCollision = !s.DepthCollision })
+		if s.DepthCollision {
+			p.stepper(false, "bounce", fmt.Sprintf("Bounce %.0f%%", 100*s.Restitution), true, func(n int) { s.Restitution = min(1, max(0, s.Restitution+.05*float32(n))) })
+		}
 		p.stepper(true, "count", fmt.Sprintf("Count %d", s.Count), true, func(n int) { s.Count = uint32(min(256, max(1, int(s.Count)+n*8))) })
 		p.stepper(true, "distance", fmt.Sprintf("Range %.0f m", s.Distance), true, func(n int) { s.Distance = max(0, s.Distance+float32(n)*2) })
 		p.stepper(true, "weight", fmt.Sprintf("Budget %.0f%%", s.Significance*100), true, func(n int) { s.Significance = max(.05, min(1, s.Significance+.05*float32(n))) })

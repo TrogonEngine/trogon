@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"uuid"
 
 	"github.com/trogonengine/core/contracts/platform"
 	"github.com/trogonengine/editor/extension"
@@ -227,6 +228,16 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 	if e.design.on {
 		return // Empty space in the designer cannot select scene objects.
 	}
+	if e.logicCanvas() && pt.In(e.viewRect(size)) {
+		return
+	}
+	if !ctrl && e.componentFields && e.canShowFields() && e.propBrush != (uuid.UUID{}) && e.propBrush == e.current().id && pt.In(e.viewRect(size)) {
+		if err := e.stampProps(e.viewRect(size), pt); err != nil {
+			e.fail(err)
+		}
+		e.redraw()
+		return
+	}
 	if !ctrl && (e.flat && e.grabVertex(pt, size) || !e.flat && e.grabHandle(pt, size)) {
 		e.redraw()
 		return
@@ -279,7 +290,24 @@ func (e *studio) activateControl(b button, ctrl bool) {
 	case b.extend != nil:
 		e.extend(*b.extend)
 	default:
+		keepGraph := !ctrl && e.logicCanvas()
+		if c := e.logic.checks; keepGraph && c != nil && c.replay != nil && e.selectReplayGraph(c.replay, b.index) {
+			e.redraw()
+			return
+		}
+		if r := e.logic.review; keepGraph && e.play == nil && r != nil {
+			if index := r.index(e.nodes[b.index].id); index >= 0 {
+				e.selectReviewTarget(r, index)
+				e.redraw()
+				return
+			}
+		}
 		e.pick(b.index, ctrl)
+		if keepGraph && e.current().id != e.logic.id && e.logicAvailable() {
+			if _, ok := e.logicGraph(); ok {
+				e.logic = logicPanel{id: e.current().id, doc: e.scene.Document, paused: e.logic.paused}
+			}
+		}
 		if !ctrl {
 			e.focusPicked()
 		}
@@ -535,7 +563,7 @@ func (e *studio) paintTop(p painter) {
 		}
 	}
 	x, x1 := pad+38, group.Min.X-16
-	if e.play == nil && e.design.live == nil {
+	if e.play == nil && e.design.live == nil && e.program == nil {
 		if e.apply != nil {
 			r := image.Rect(x1-36, mid-18, x1, mid+18)
 			if p.over(r) {
@@ -584,6 +612,9 @@ func (e *studio) paintTop(p painter) {
 		r := image.Rect(edge-108, mid-17, edge, mid+17)
 		p.button(r, action{icon: "stop", label: "Stop", key: functionKey(e.options().PlayKey), primary: true}, press(keyPlay, false))
 		mode := "Playing a copy"
+		if e.program != nil && e.program.pending != nil {
+			mode = "Reload on Stop"
+		}
 		if e.game.host != nil {
 			mode = "Go preview · Esc to stop"
 		}
@@ -592,6 +623,10 @@ func (e *studio) paintTop(p painter) {
 	}
 	r := image.Rect(edge-playWidth, mid-17, edge, mid+17)
 	p.button(r, action{icon: "play", label: playLabel, key: playKey, primary: true}, press(keyPlay, false))
+	if e.program != nil {
+		e.paintCodeStatus(p, group.Max.X+8, r.Min.X-12, mid)
+		return
+	}
 	save := image.Rect(r.Min.X-12-saveWidth, r.Min.Y, r.Min.X-12, r.Max.Y)
 	p.button(save, action{icon: "save", label: saveLabel, off: !dirty && !e.unsaved()}, press(platform.KeyS, true))
 	for i, a := range []struct {
@@ -621,8 +656,18 @@ func (e *studio) hints() [][2]string {
 	if e.access.focus != "" {
 		return [][2]string{{"Tab", "Next control"}, {"Shift+Tab", "Previous"}, {"Enter", "Activate"}, {"Esc", "Leave controls"}}
 	}
+	if e.program != nil && e.logicCanvas() {
+		if e.logic.mapView {
+			return [][2]string{{"↑ ↓", "Browse signals"}, {"Wheel", "Browse signals"}}
+		}
+		return [][2]string{{"↑ ↓", "Select step"}, {"Wheel", "Browse graph"}}
+	}
 	undo := [2]string{"Ctrl+Z", "Undo"}
 	switch {
+	case e.logicCanvas() && e.logic.mapView:
+		return [][2]string{{"↑ ↓", "Browse signals"}, {"Wheel", "Browse signals"}, undo}
+	case e.logicCanvas():
+		return [][2]string{{"↑ ↓", "Select step"}, {"Wheel", "Browse graph"}, undo}
 	case e.recording != nil:
 		return [][2]string{{"Left Right", "Move"}, {"Space", "Jump"}, {"Down", "Drop"}, {"Esc", "Discard"}}
 	case e.design.live != nil:
@@ -662,6 +707,12 @@ func (e *studio) paintFoot(p painter) {
 	y := h - footH
 	p.fill(image.Rect(0, y, w, h), theme.Coal)
 	x := pad
+	if e.program != nil && e.program.problem != nil {
+		p.icon("warning", x+7, y+footH/2, 14, theme.Danger)
+		msg := strings.Join(strings.Fields(e.program.problem.Error()), " ")
+		p.text(image.Rect(x+22, y, w-pad, h), msg, theme.Small, theme.Bright, false)
+		return
+	}
 	if e.status != "" {
 		icon, tint := "", uint32(0)
 		switch {
@@ -793,10 +844,12 @@ func (n node) look(flat bool) (icon, label, note string, tint uint32) {
 // paintScene draws the hierarchy, inspector and graph panel of a scene.
 func (e *studio) paintScene(p painter) {
 	dock, mid, side := e.docks(p.size)
-	if e.flat {
-		e.paintFlat(p)
-	} else {
-		e.paintGizmo(p)
+	if !e.logicCanvas() {
+		if e.flat {
+			e.paintFlat(p)
+		} else {
+			e.paintGizmo(p)
+		}
 	}
 
 	if e.componentFields {
@@ -810,7 +863,7 @@ func (e *studio) paintScene(p painter) {
 		button
 	}
 	var adds []command
-	if e.play == nil {
+	if e.play == nil && e.program == nil {
 		adds = []command{{action{icon: "add", label: "Marker", key: "Ctrl+N"}, press(platform.KeyN, true)}}
 		if !e.flat && e.canAddLand() {
 			adds = append(adds, command{action{icon: "grid", label: "Terrain"}, button{field: "add/terrain", do: e.addLand}})
@@ -932,6 +985,10 @@ func (e *studio) paintInspector(p painter, dock image.Rectangle) {
 		e.paintComparison(p, dock)
 		return
 	}
+	if e.logicOpen() {
+		e.paintLogic(p, dock)
+		return
+	}
 	note := ""
 	if n := len(e.group); n > 1 {
 		note = fmt.Sprintf("%d selected", n)
@@ -959,7 +1016,14 @@ func (e *studio) paintInspector(p painter, dock image.Rectangle) {
 	if n.key != "" {
 		ident = n.key
 	}
-	p.text(image.Rect(x0, y+40, x1, y+58), ident, theme.Caption, theme.Quiet, false)
+	idEnd := x1
+	if e.logicAvailable() {
+		idEnd = x1 - 85
+		p.button(image.Rect(x1-82, y+36, x1, y+62), action{label: "Gameplay"}, button{field: "gameplay/open", do: func() {
+			e.logic = logicPanel{id: e.current().id, doc: e.scene.Document}
+		}})
+	}
+	p.text(image.Rect(x0, y+40, idEnd, y+58), ident, theme.Caption, theme.Quiet, false)
 	y += 68
 	if next, shown := e.paintPrefab(p, dock, y); shown {
 		return
@@ -986,6 +1050,12 @@ func (e *studio) paintInspector(p painter, dock image.Rectangle) {
 		p.button(image.Rect(x0, y, x1, y+ctlH), action{icon: "selection", label: "Frame in view", key: "F"}, press(platform.KeyF, false))
 	}
 	if n.land != nil && !e.flat {
+		if e.play == nil && e.layout == nil && e.conflict == nil && n.key == "" && y+3*ctlH < dock.Max.Y {
+			mid := (x0 + x1) / 2
+			p.button(image.Rect(x0, y, mid-2, y+ctlH), action{label: "Woodland"}, button{field: "land/woodland", do: func() { e.landLayout(true, 3, 2) }})
+			p.button(image.Rect(mid+2, y, x1, y+ctlH), action{label: "Open land"}, button{field: "land/open", do: func() { e.landLayout(false, 1, 0) }})
+			y += ctlH + 4
+		}
 		if m, ok := e.view.terrain(); ok {
 			if err := m.Err(); err != nil {
 				p.icon("warning", x0+7, y+9, 14, theme.Danger)

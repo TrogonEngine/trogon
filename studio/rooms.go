@@ -50,6 +50,9 @@ func (e *studio) openRooms(a *core.App) error {
 		return err
 	}
 	e.root = root
+	if e.program != nil {
+		return e.openCode(a)
+	}
 	names := strings.Split(e.path, ",")
 	state := project.Session{SchemaVersion: 1, Open: names, Active: names[0]}
 	restored := false
@@ -137,6 +140,10 @@ func (e *studio) navigate(redo bool) (uuid.UUID, error) {
 
 // save asks for explicit choices when scene edits conflict.
 func (e *studio) save() {
+	if e.program != nil {
+		e.status = document.ErrPreview.Error()
+		return
+	}
 	err := e.saveAll(false)
 	if c, ok := errors.AsType[*document.Conflict](err); ok {
 		e.design.on, e.char.on = false, false
@@ -287,7 +294,7 @@ func (e *studio) choose(key platform.Key, ctrl bool) {
 // status line reports it. Save, close, Discard and a restart for an update
 // wait for both.
 func (e *studio) checkpoint() error {
-	if e.play != nil {
+	if e.play != nil || e.program != nil {
 		return nil
 	}
 	dirty := e.checkpointed || e.prefs != nil && e.prefs.RestoreSession
@@ -304,6 +311,9 @@ func (e *studio) checkpoint() error {
 
 // writeSession writes the session now, on the caller's goroutine.
 func (e *studio) writeSession() error {
+	if e.program != nil {
+		return nil
+	}
 	if err := e.sessions.write(e.root, e.key(), e.sessionState()); err != nil {
 		return err
 	}
