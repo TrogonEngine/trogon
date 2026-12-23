@@ -215,3 +215,23 @@ func TestFirstCommand(t *testing.T) {
 		t.Error("room for commands the peer has")
 	}
 }
+
+// TestSentCount repeats one command more often than its slot can count: it
+// must never look like one that was sent only once.
+func TestSentCount(t *testing.T) {
+	var s commandSender
+	if err := s.queue(0, []byte{1}); err != nil {
+		t.Fatal(err)
+	}
+	room := s.first()
+	for i := range 600 {
+		now := time.Duration(i)
+		if len(s.append(nil, room, now)) != room {
+			t.Fatalf("send %d: the command was not written", i+1)
+		}
+		// The times allow a second send now, and no later one.
+		if got, want := s.overdue(now, 0), i == 0; got != want {
+			t.Fatalf("after %d sends: overdue = %v, want %v", i+1, got, want)
+		}
+	}
+}
