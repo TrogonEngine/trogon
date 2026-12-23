@@ -123,6 +123,7 @@ func (e *studio) release() {
 		q.released = true
 		return
 	}
+	e.releaseStage()
 	if e.char.pose != nil {
 		e.char.pose.scrubbing = false
 	}

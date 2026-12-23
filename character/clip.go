@@ -50,6 +50,7 @@ func (c *BodyClip) Duration() time.Duration {
 }
 
 type clipPlayer struct {
+	loop  time.Duration // the clip starts again after this long, 0 for never
 	rig   anim.Rig
 	pose  anim.Pose
 	index map[string]int
@@ -138,6 +139,9 @@ func (c *BodyClip) compile(joints []string) (*clipPlayer, error) {
 func (p *clipPlayer) sample(at time.Duration) {
 	if p == nil {
 		return
+	}
+	if p.loop > 0 {
+		at %= p.loop
 	}
 	t := uint64(min(at, 10*time.Minute)) * TickRate * anim.One
 	p.rig.SampleClip(p.pose, 0, (t+uint64(time.Second)/2)/uint64(time.Second))

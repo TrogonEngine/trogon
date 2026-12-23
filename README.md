@@ -14,4 +14,6 @@ Select the marker in **Hierarchy** and press an arrow key to move it. Press **Ct
 
 In **Checks**, click the ruler to inspect a tick between assertions. You can also [trace the same Go code](docs/gameplay.md#trace-a-go-scene) from a terminal and print the active path as a Mermaid graph.
 
+[Watch characters move](docs/character-studio.md) in the Character Studio. The [sample cast](examples/cast/README.md) has six people with walks, idles and spoken lines.
+
 [Preview your first scene](https://trogonengine.github.io/docs/tutorials/studio/) · [Design a game screen](https://trogonengine.github.io/docs/editor/screens/) · [Open your project](docs/getting-started.md#open-your-project)

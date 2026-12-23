@@ -88,6 +88,7 @@ type Config struct {
 // goroutine after runtime.LockOSThread.
 func Run(ctx context.Context, cfg Config) error {
 	e := &studio{root: cfg.Project, path: cfg.Scenes, screenPath: cfg.Screen, charPath: cfg.Character, recover: cfg.Recover, plugins: cfg.Plugins, updateReady: cfg.UpdateReady}
+	e.staged = true
 	e.game.dir, e.game.watch = cfg.Preview, cfg.PreviewWatch
 	e.game.snapshot = cfg.GameSnapshot
 	e.game.export = cfg.GameExport
@@ -141,6 +142,8 @@ type studio struct {
 	mapLayer              mapLayer
 	tiles                 tilePanel
 	machineLayer          machineGPU
+	figures               figureLayer
+	staged                bool // the character view opens on the stage
 	previewDoc            *previewDocument
 	cameraLayer           cameraLayer
 	previewVisible        bool
@@ -585,6 +588,9 @@ func (e *studio) Build(a *core.App) error {
 			return
 		}
 		e.readPick(a, ctx, image.Pt(w, h))
+		if r != nil {
+			e.readFigure(r)
+		}
 		if err := e.present(image.Pt(w, h)); err != nil {
 			e.err = err
 			a.RequestQuit()
@@ -625,13 +631,14 @@ func (e *studio) Shutdown(*core.App) error {
 	saveErr := e.endSave()
 	playErr := e.design.stopPlay()
 	e.machineLayer.release()
+	e.figures.release()
 	e.surfaceLayer.release()
 	e.mapLayer.close()
 	if e.gpu != nil {
 		e.gpu.close()
 		e.gpu = nil
 	}
-	return errors.Join(saveErr, playErr, e.char.closeSpeech(), e.game.close())
+	return errors.Join(saveErr, playErr, e.char.closeSpeech(), e.closeStage(), e.game.close())
 }
 
 var (
@@ -839,6 +846,9 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		default:
 			e.char.on, e.drag = true, nil
 			e.status = "Character    /    " + e.char.ed.Path()
+			if e.char.stage != nil {
+				e.enterStage()
+			}
 		}
 	case key == keyFlat:
 		e.flat, e.drag = !e.flat, nil
@@ -974,6 +984,10 @@ func (e *studio) extend(c extension.Command) {
 // advance steps the running copy by the simulation ticks of a frame. A
 // failure ends Play and reports it; the authored scene is as it was.
 func (e *studio) advance(ticks int) {
+	if ticks > 0 && e.stageOn() {
+		e.char.stage.tick(e, ticks)
+		return
+	}
 	if v := e.char.machine; v != nil && v.running && ticks > 0 {
 		for range ticks {
 			v.step()
