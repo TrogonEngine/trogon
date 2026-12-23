@@ -26,6 +26,12 @@ import (
 	"github.com/trogonengine/core"
 )
 
+// Pontoon describes a buoyancy sample in body-local metres.
+type Pontoon struct {
+	Center         mgl32.Vec3
+	Height, Volume float32 // full height in metres and displaced cubic metres
+}
+
 // Capability is what the physics plugin provides.
 const Capability core.Capability = "physics"
 

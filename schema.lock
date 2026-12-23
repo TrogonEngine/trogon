@@ -688,7 +688,7 @@
       "package": "github.com/trogonengine/core/contracts/gfx",
       "go_type": "SceneFog",
       "version": 1,
-      "fingerprint": "21c163d8e8a301f2",
+      "fingerprint": "b0e28962b702c796",
       "fields": [
         {
           "id": 1,
@@ -724,6 +724,43 @@
         {
           "id": 6,
           "name": "sun",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "volumetric",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 8,
+          "name": "sun_shafts",
+          "kind": "vec3",
+          "class": "authored",
+          "colour": true
+        },
+        {
+          "id": 9,
+          "name": "sun_shaft_distance",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 10,
+          "name": "distance",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 11,
+          "name": "steps",
+          "kind": "uint",
+          "class": "authored"
+        },
+        {
+          "id": 12,
+          "name": "anisotropy",
           "kind": "float32",
           "class": "authored"
         }
@@ -891,7 +928,7 @@
       "package": "github.com/trogonengine/core/contracts/gfx",
       "go_type": "SceneLens",
       "version": 1,
-      "fingerprint": "e356f08d8966ec80",
+      "fingerprint": "81c0b8fb80c6d1a0",
       "fields": [
         {
           "id": 1,
@@ -988,6 +1025,54 @@
           "name": "vibrance",
           "kind": "float32",
           "class": "authored"
+        },
+        {
+          "id": 17,
+          "name": "skin_diffusion",
+          "kind": "bool",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "name": "gameplay.graph",
+      "package": "github.com/trogonengine/core/gameplay",
+      "go_type": "Graph",
+      "version": 1,
+      "fingerprint": "e2bf584f99c7ef52",
+      "fields": [
+        {
+          "id": 1,
+          "name": "rules",
+          "kind": "array",
+          "class": "authored",
+          "element": "text",
+          "max_items": 32
+        },
+        {
+          "id": 2,
+          "name": "started",
+          "kind": "bool",
+          "class": "runtime"
+        },
+        {
+          "id": 3,
+          "name": "flag",
+          "kind": "bool",
+          "class": "runtime"
+        },
+        {
+          "id": 4,
+          "name": "pulse",
+          "kind": "bool",
+          "class": "runtime"
+        },
+        {
+          "id": 5,
+          "name": "pending",
+          "kind": "uint",
+          "class": "runtime"
         }
       ]
     }

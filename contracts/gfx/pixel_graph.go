@@ -1,0 +1,78 @@
+package gfx
+
+import (
+	"errors"
+	"math"
+)
+
+// SurfaceGraph is an optional, statically compiled extension of the PBR pass.
+// UVScale is repeats per metre for triplanar projection, otherwise per UV.
+// Parallax uses height in the red channel of the metallic/roughness map.
+// The weather_exposure output masks rain, wetness, puddles and snow.
+// Zero shelters a texel without suppressing authored material wetness.
+type SurfaceGraph struct {
+	DirectionalLightmap bool           `json:"directional_lightmap,omitempty"`
+	UVScale             float32        `json:"uv_scale,omitempty"`
+	Triplanar           bool           `json:"triplanar,omitempty"`
+	Stochastic          bool           `json:"stochastic,omitempty"`
+	Parallax            float32        `json:"parallax,omitempty"`
+	Detail              float32        `json:"detail,omitempty"`
+	ToonSteps           int            `json:"toon_steps,omitempty"`
+	Outline             float32        `json:"outline,omitempty"`
+	Nodes               []PixelNode    `json:"nodes,omitempty"`
+	Outputs             map[string]int `json:"outputs,omitempty"`
+}
+
+// PixelNode inputs are one-based and always precede the consumer.
+type PixelNode struct {
+	Op     string
+	Value  float32
+	Inputs []int
+}
+
+func PixelArity(op string) int {
+	switch op {
+	case "parameter", "u", "v", "world_x", "world_y", "world_z", "slope", "facing", "base_r", "base_g", "base_b", "height", "roughness_map", "metallic_map", "ao", "normal_x", "normal_y", "vertex_r", "vertex_g", "vertex_b", "mask_g", "mask_b", "mask_a":
+		return 0
+	case "invert", "square", "smoothstep", "fract", "sin", "abs":
+		return 1
+	case "multiply", "add", "min", "max", "subtract", "noise":
+		return 2
+	case "mix", "height_mix":
+		return 3
+	}
+	return -1
+}
+
+func (s *SurfaceGraph) Validate() error {
+	if s == nil {
+		return nil
+	}
+	if s.DirectionalLightmap && (s.Triplanar || s.Stochastic || s.Parallax > 0 || s.UVScale > 0 && s.UVScale != 1) {
+		return errors.New("lightmaps require unmodified UVs")
+	}
+	if !(s.UVScale >= 0 && s.UVScale <= 10000 && s.Detail >= 0 && s.Detail <= 2 && s.Parallax >= 0 && s.Parallax <= .2 && s.Outline >= 0 && s.Outline <= 1) || s.ToonSteps < 0 || s.ToonSteps > 64 || len(s.Nodes) > 128 || s.Triplanar && s.Parallax > 0 {
+		return errors.New("invalid surface projection or shading settings")
+	}
+	for i, n := range s.Nodes {
+		if PixelArity(n.Op) != len(n.Inputs) || !(n.Value >= -math.MaxFloat32 && n.Value <= math.MaxFloat32) {
+			return errors.New("invalid pixel operation")
+		}
+		for _, v := range n.Inputs {
+			if v < 1 || v > i {
+				return errors.New("invalid pixel graph dependency")
+			}
+		}
+	}
+	for k, v := range s.Outputs {
+		if v < 1 || v > len(s.Nodes) {
+			return errors.New("invalid pixel graph output")
+		}
+		switch k {
+		case "red", "green", "blue", "metallic", "roughness", "weather_exposure", "wetness", "clearcoat", "sheen", "anisotropy", "glow.red", "glow.green", "glow.blue":
+		default:
+			return errors.New("unsupported per-pixel output: " + k)
+		}
+	}
+	return nil
+}

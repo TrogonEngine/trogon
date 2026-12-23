@@ -12,7 +12,7 @@ const ModelFormatVersion = 1
 var ChunkModelNodes = TagOf("NODE")
 
 // ModelNode is one node of a [Model]: a transform relative to its parent,
-// and optionally a mesh with one material per submesh.
+// an optional camera, an optional light, and an optional mesh with one material per submesh.
 type ModelNode struct {
 	Name        string
 	Parent      int32 // index of the parent node, or -1 for a root
@@ -22,6 +22,8 @@ type ModelNode struct {
 	Mesh        GUID        // zero: no mesh
 	Materials   []GUID      // one per submesh of Mesh; zero entries use the mesh's default
 	Morphs      []NodeMorph // the morph targets of Mesh, in its order
+	Camera      *ModelCamera
+	Light       *ModelLight // nil if the node emits no light
 }
 
 // Model is a node hierarchy baked from an imported scene, such as the
@@ -59,11 +61,21 @@ func (m *Model) Dependencies() []GUID {
 	return out
 }
 
-// Validate checks parent order.
+// Validate checks parent order, lights, morphs and motion.
 func (m *Model) Validate() error {
 	for i, n := range m.Nodes {
 		if n.Parent < -1 || int(n.Parent) >= i {
 			return fmt.Errorf("%w: model %q node %d has parent %d", ErrCorrupt, m.Name, i, n.Parent)
+		}
+		if n.Camera != nil {
+			if err := n.Camera.Validate(); err != nil {
+				return fmt.Errorf("model %q node %d: %w", m.Name, i, err)
+			}
+		}
+		if n.Light != nil {
+			if err := n.Light.Validate(); err != nil {
+				return fmt.Errorf("model %q node %d: %w", m.Name, i, err)
+			}
 		}
 	}
 	if err := m.validateMorphs(); err != nil {
@@ -97,6 +109,12 @@ func EncodeModel(guid GUID, m *Model) []byte {
 	}
 	c := &Container{Kind: KindModel, FormatVersion: ModelFormatVersion, GUID: guid}
 	c.Add(ChunkModelNodes, e.b)
+	if cameras := m.encodeCameras(); len(cameras) > 0 {
+		c.Add(ChunkModelCameras, cameras)
+	}
+	if lights := m.encodeLights(); len(lights) > 0 {
+		c.Add(ChunkModelLights, lights)
+	}
 	if len(m.Bindings)+len(m.Animations) > 0 {
 		c.Add(ChunkMotion, m.encodeMotion())
 	}
@@ -150,6 +168,16 @@ func modelFromContainer(c *Container, lim Limits) (*Model, error) {
 	d.end()
 	if d.err != nil {
 		return nil, d.err
+	}
+	if raw, ok := c.Chunk(ChunkModelCameras); ok {
+		if err := m.decodeCameras(raw, lim); err != nil {
+			return nil, fmt.Errorf("model %q: %w", m.Name, err)
+		}
+	}
+	if raw, ok := c.Chunk(ChunkModelLights); ok {
+		if err := m.decodeLights(raw, lim); err != nil {
+			return nil, fmt.Errorf("model %q: %w", m.Name, err)
+		}
 	}
 	if raw, ok := c.Chunk(ChunkMotion); ok {
 		if err := m.decodeMotion(raw, lim); err != nil {

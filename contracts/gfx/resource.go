@@ -154,6 +154,8 @@ const (
 	FormatASTC8x8Unorm
 	FormatASTC8x8UnormSRGB
 	FormatR32Float
+	FormatRGB10A2Unorm // packed R10 G10 B10 A2, HDR10 when used as a display output
+	FormatRG16Float
 	NumTextureFormats
 )
 
@@ -167,6 +169,10 @@ func (f TextureFormat) String() string {
 		return "bgra8unorm"
 	case FormatBGRA8UnormSRGB:
 		return "bgra8unorm-srgb"
+	case FormatRGB10A2Unorm:
+		return "rgb10a2unorm"
+	case FormatRG16Float:
+		return "rg16float"
 	case FormatR32Float:
 		return "r32float"
 	case FormatRGBA16Float:
@@ -265,7 +271,7 @@ func (f TextureFormat) IsSRGB() bool {
 // meaningful for readback (Depth24Plus, compressed formats).
 func (f TextureFormat) BytesPerPixel() int {
 	switch f {
-	case FormatRGBA8Unorm, FormatRGBA8UnormSRGB, FormatBGRA8Unorm, FormatBGRA8UnormSRGB, FormatDepth32Float, FormatR32Float:
+	case FormatRGBA8Unorm, FormatRGBA8UnormSRGB, FormatBGRA8Unorm, FormatBGRA8UnormSRGB, FormatDepth32Float, FormatR32Float, FormatRGB10A2Unorm, FormatRG16Float:
 		return 4
 	case FormatRGBA16Float:
 		return 8
@@ -467,11 +473,15 @@ const (
 // SamplerDesc describes a sampler. A sampler with a Compare function is a
 // comparison sampler, for shadow maps.
 type SamplerDesc struct {
-	Label     string
-	Filter    FilterMode // magnification and minification
-	MipFilter FilterMode
-	Address   AddressMode
-	Compare   CompareFunction // CompareUndefined: not a comparison sampler
+	// Anisotropy requests up to 16 samples for oblique surfaces with linear
+	// minification, magnification and mip filtering. Zero or one disables it.
+	// Devices without support keep ordinary filtering.
+	Anisotropy uint16
+	Label      string
+	Filter     FilterMode // magnification and minification
+	MipFilter  FilterMode
+	Address    AddressMode
+	Compare    CompareFunction // CompareUndefined: not a comparison sampler
 }
 
 // ShaderDesc is one WGSL module.
