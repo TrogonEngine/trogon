@@ -322,7 +322,7 @@
           "name": "shape",
           "kind": "uint",
           "class": "authored",
-          "enum": "box|sphere|capsule|mesh"
+          "enum": "box|sphere|capsule|mesh|hull|compound"
         },
         {
           "id": 2,

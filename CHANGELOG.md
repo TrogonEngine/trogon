@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.2.1 - 2026-12-23
+
+### Changed
+
+- Test fixed-tick jobs directly ([#58](https://github.com/TrogonEngine/core/pull/58))
+- Add font and paragraph text contracts ([#60](https://github.com/TrogonEngine/core/pull/60))
+
+[Full comparison](https://github.com/TrogonEngine/core/compare/v0.2.0...v0.2.1)
+
+## v0.2.0 - 2026-12-23
+
+### Added
+
+- feat: share model lights and renderer contracts with standalone consumers ([#61](https://github.com/TrogonEngine/core/pull/61))
+
+### Fixed
+
+- fix(ci): reject version downgrades and start checks for generated PRs ([#59](https://github.com/TrogonEngine/core/pull/59))
+
+### Changed
+
+- Add hull and compound collider shapes ([#56](https://github.com/TrogonEngine/core/pull/56))
+
+[Full comparison](https://github.com/TrogonEngine/core/compare/v0.1.0...v0.2.0)
+
 ## v0.1.0 - 2026-12-21
 
 ### Added

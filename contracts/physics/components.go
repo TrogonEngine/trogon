@@ -17,6 +17,15 @@ const (
 	// and double-sided. It may be static or kinematic. A mesh trigger
 	// reports what touches its triangles: it is a surface with no inside.
 	ShapeMesh
+	// ShapeHull is the convex hull of the vertices of the mesh asset Mesh,
+	// scaled per axis: a solid that may be a rigid body. Near-duplicate
+	// vertices are welded and the hull keeps at most 32 of them.
+	ShapeHull
+	// ShapeCompound is the mesh asset Mesh as a few convex hulls, one per
+	// group of triangles that share vertices, at most 16, the smallest
+	// merged first. It may be a rigid body: a concave mesh made of convex
+	// parts keeps its shape, a single concave part becomes its hull.
+	ShapeCompound
 )
 
 // Collider motions.
@@ -37,7 +46,7 @@ const (
 //
 //god3:component name=physics.collider id=10 version=1
 type Collider struct {
-	Shape uint8 `god3:"id=1,name=shape,class=authored,max=3,enum=box|sphere|capsule|mesh"`
+	Shape uint8 `god3:"id=1,name=shape,class=authored,max=5,enum=box|sphere|capsule|mesh|hull|compound"`
 	// Center offsets the shape in the entity's local space.
 	Center      mgl32.Vec3 `god3:"id=2,name=center,class=authored,unit=m"`
 	HalfExtents mgl32.Vec3 `god3:"id=3,name=half_extents,class=authored,min=0,unit=m"`
@@ -55,8 +64,9 @@ type Collider struct {
 	// and rigid bodies it reports; for a rigid body, the layers that block
 	// it. Two rigid bodies collide when each is on the other's mask.
 	Mask uint32 `god3:"id=9,name=mask,class=authored,flags=@layers"`
-	// Mesh is the GUID of the mesh asset of a ShapeMesh collider: usually
-	// the one its gfx.mesh_instance draws, or a simpler collision mesh.
+	// Mesh is the GUID of the mesh asset of a ShapeMesh, ShapeHull or
+	// ShapeCompound collider: usually the one its gfx.mesh_instance draws,
+	// or a simpler collision mesh.
 	Mesh uuid.UUID `god3:"id=10,name=mesh,class=authored,ref=asset:mesh"`
 }
 
