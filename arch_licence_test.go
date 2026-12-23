@@ -39,6 +39,11 @@ var allowedLicences = []string{"Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "IS
 // licenceFileRE matches the names of licence files at a module's root.
 var licenceFileRE = regexp.MustCompile(`(?i)^(licen[cs]e|copying)([-._].*)?$`)
 
+// A single LICENSE can give different terms for specific paths. In
+// klauspost/compress a dashed rule followed by Files: starts each notice.
+// Consecutive Files: lines can share a notice and must stay together.
+var licenceSectionRE = regexp.MustCompile(`(?m)^-{5,}[ \t]*\r?\n(?:[ \t]*\r?\n)*Files:[ \t]+`)
+
 func TestLicences(t *testing.T) {
 	mods := buildModules(t)
 	if len(mods) == 0 {
@@ -145,6 +150,35 @@ func TestLicenceRulesCatchViolations(t *testing.T) {
 	}
 }
 
+func TestLicenceSections(t *testing.T) {
+	const base = "Redistribution and use in source and binary forms. Neither the name of the authors nor the names of its contributors."
+	const notices = base + "\n-----\n\nFiles: http/*\nApache License\nVersion 2.0\n" +
+		"-----\r\nFiles: a/*\r\nFiles: b/*\r\nPermission is hereby granted, free of charge, to any person\n" +
+		"-----\nFiles: extra/*\n" + base
+	for _, tc := range []struct{ extra, want string }{
+		{"", "Apache-2.0,BSD-3-Clause,MIT"},
+		{"All rights reserved.", "Apache-2.0,BSD-3-Clause,MIT,unknown"},
+		{"GNU GENERAL PUBLIC LICENSE", "Apache-2.0,BSD-3-Clause,GPL,MIT"},
+	} {
+		dir := t.TempDir()
+		text := notices
+		if tc.extra != "" {
+			text += "\n-----\nFiles: other/*\n" + tc.extra
+		}
+		if err := os.WriteFile(filepath.Join(dir, "LICENSE"), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		got, err := moduleLicences(dir)
+		if err != nil || got != tc.want {
+			t.Fatalf("moduleLicences = %q, %v, want %q", got, err, tc.want)
+		}
+		record := map[string]string{"example.org/mixed": got}
+		if violations := checkLicences(record, record); (len(violations) != 0) != (tc.extra != "") {
+			t.Fatalf("unexpected licence verdict for %q: %v", got, violations)
+		}
+	}
+}
+
 // checkLicences compares the licences found with the record.
 func checkLicences(got, recorded map[string]string) []string {
 	var out []string
@@ -187,7 +221,9 @@ func moduleLicences(dir string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		ids = append(ids, classifyLicence(string(data)))
+		for _, section := range licenceSectionRE.Split(string(data), -1) {
+			ids = append(ids, classifyLicence(section))
+		}
 	}
 	if len(ids) == 0 {
 		return "", errors.New("no licence file at the module root")
@@ -275,7 +311,7 @@ const licenceHeader = `# Licences of every module the engine module's packages d
 # of the seven cross-build targets, checked by TestLicences
 # (arch_licence_test.go). Blueprint: section 1, "Dependency Policy", item 5.
 # One module per line: <module path> <licence IDs, comma-separated>. Several
-# IDs mean several licence files (dual licensing). Rewrite it with
+# IDs cover all licence files and separate file notices. Rewrite it with
 #
 #   go test . -run TestLicences -write-licences
 #

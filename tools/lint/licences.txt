@@ -2,7 +2,7 @@
 # of the seven cross-build targets, checked by TestLicences
 # (arch_licence_test.go). Blueprint: section 1, "Dependency Policy", item 5.
 # One module per line: <module path> <licence IDs, comma-separated>. Several
-# IDs mean several licence files (dual licensing). Rewrite it with
+# IDs cover all licence files and separate file notices. Rewrite it with
 #
 #   go test . -run TestLicences -write-licences
 #
@@ -16,6 +16,7 @@ github.com/godbus/dbus/v5 BSD-2-Clause
 github.com/gogpu/gpucontext MIT
 github.com/gogpu/gputypes MIT
 github.com/jfreymuth/oggvorbis MIT
+github.com/klauspost/compress Apache-2.0,BSD-3-Clause,MIT
 github.com/mlange-42/ark Apache-2.0,MIT
 github.com/qmuntal/gltf BSD-2-Clause
 github.com/trogonengine/audio MIT
