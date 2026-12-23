@@ -51,9 +51,12 @@ type modFile struct {
 	Replace []fork
 }
 
-// readModFile parses a go.mod file with the go command.
+// readModFile parses a go.mod file with the go command. The command runs in
+// the file's own directory, so it names the file by its base name: a
+// relative path such as next/go.mod would otherwise be looked up a second
+// time under that directory.
 func readModFile(ctx context.Context, r *runner, file string) (*modFile, error) {
-	out, err := r.output(ctx, filepath.Dir(file), "go", "mod", "edit", "-json", file)
+	out, err := r.output(ctx, filepath.Dir(file), "go", "mod", "edit", "-json", filepath.Base(file))
 	if err != nil {
 		return nil, err
 	}

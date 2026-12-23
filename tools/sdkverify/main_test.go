@@ -521,3 +521,23 @@ func jsonOf(t *testing.T, rep *report) string {
 	}
 	return string(b)
 }
+
+// A go.mod named by a relative path with a directory in it is read from
+// that directory, not from the directory twice over.
+func TestReadModFileRelativePath(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "next"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "next", "go.mod"), []byte("module example.com/next\n\ngo 1.22\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	m, err := readModFile(context.Background(), &runner{}, filepath.Join("next", "go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Module.Path != "example.com/next" {
+		t.Errorf("module %q", m.Module.Path)
+	}
+}
