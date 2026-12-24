@@ -158,6 +158,8 @@ type FramePacket struct {
 	Moon DirectionalLight
 	// Capsules shade the ambient light around characters.
 	Capsules []Capsule
+	// Portals are the mirrors and the openings to other places.
+	Portals []Portal
 }
 
 // Reset empties the packet and keeps its capacity.
@@ -179,6 +181,7 @@ func (p *FramePacket) Reset() {
 	p.Elapsed, p.Fog, p.Decals = 0, Fog{}, p.Decals[:0]
 	p.Morphs = p.Morphs[:0]
 	p.Capsules = p.Capsules[:0]
+	p.Portals = p.Portals[:0]
 }
 
 // ViewTarget says where a view is drawn.
@@ -197,6 +200,12 @@ const (
 	// into the surface at X,Y. It owns the surface for this frame:
 	// pixels outside the panel are cleared before the UI overlay.
 	TargetPanel
+	// TargetTexture draws into the view's Texture, made by [ViewTextures],
+	// before the views with other targets, which then show this frame's
+	// picture. In the view itself, and in the TargetTexture views drawn
+	// before it, the texture holds the picture of the frame before: a camera
+	// may look at its own screen.
+	TargetTexture
 )
 
 // View is one camera rendering into a target: by default its own offscreen
@@ -211,6 +220,19 @@ type View struct {
 	Proj          mgl32.Mat4 // view to clip; use PerspectiveReverseZ
 	Clear         Color
 	Lens          Lens
+	// Texture is what a TargetTexture view draws into. Width and Height 0
+	// are the texture's size; another size is scaled to fit it.
+	Texture TextureID
+	// Interval is the least time in seconds between two pictures of a
+	// TargetTexture view, by the packets' Elapsed. 0 draws every frame.
+	Interval float32
+	// WhenSeen leaves a TargetTexture view out of the frames in which no
+	// instance with a material that uses Texture is in another view.
+	WhenSeen bool
+	// Clip is a world plane (normal, offset). When it is not zero, only what
+	// has dot(normal, position) + offset >= 0 is drawn, exactly to the
+	// pixel. The camera must be on the other side. Do not put it in Proj.
+	Clip mgl32.Vec4
 }
 
 // Billboard is a transparent quad in world units. Zero axes give a soft

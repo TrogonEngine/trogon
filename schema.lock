@@ -1173,6 +1173,178 @@
           "class": "authored"
         }
       ]
+    },
+    {
+      "id": 25,
+      "name": "gfx.portal",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "ScenePortal",
+      "version": 1,
+      "fingerprint": "909e251a150435b5",
+      "fields": [
+        {
+          "id": 1,
+          "name": "width",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "height",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "exit",
+          "kind": "uuid",
+          "class": "authored",
+          "reference": "entity"
+        },
+        {
+          "id": 4,
+          "name": "round",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "tint",
+          "kind": "vec3",
+          "class": "authored",
+          "colour": true
+        },
+        {
+          "id": 6,
+          "name": "roughness",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "fresnel",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 8,
+          "name": "fallback",
+          "kind": "vec3",
+          "class": "authored",
+          "colour": true
+        },
+        {
+          "id": 9,
+          "name": "depth",
+          "kind": "uint",
+          "class": "authored"
+        },
+        {
+          "id": 10,
+          "name": "resolution",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 11,
+          "name": "range",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "name": "gfx.screen",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneScreen",
+      "version": 1,
+      "fingerprint": "65966f6c5d1197c2",
+      "fields": [
+        {
+          "id": 1,
+          "name": "camera",
+          "kind": "uuid",
+          "class": "authored",
+          "reference": "entity"
+        },
+        {
+          "id": 2,
+          "name": "width",
+          "kind": "uint",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "height",
+          "kind": "uint",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "interval",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "brightness",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "name": "gfx.video",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneVideo",
+      "version": 1,
+      "fingerprint": "8649e1064fac9244",
+      "fields": [
+        {
+          "id": 1,
+          "name": "video",
+          "kind": "uuid",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "playing",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "loop",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "speed",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "start",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "brightness",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "image",
+          "kind": "uint",
+          "class": "authored"
+        }
+      ]
     }
   ]
 }

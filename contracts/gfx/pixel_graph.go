@@ -10,6 +10,9 @@ import (
 // Parallax uses height in the red channel of the metallic/roughness map.
 // The weather_exposure output masks rain, wetness, puddles and snow.
 // Zero shelters a texel without suppressing authored material wetness.
+// The film and film_thickness outputs vary the thin film of
+// [MaterialOptics]; the thickness is in nanometres. The glints output, from
+// 0 to 1, says where [Glints] show.
 type SurfaceGraph struct {
 	DirectionalLightmap bool           `json:"directional_lightmap,omitempty"`
 	UVScale             float32        `json:"uv_scale,omitempty"`
@@ -21,9 +24,23 @@ type SurfaceGraph struct {
 	Outline             float32        `json:"outline,omitempty"`
 	Nodes               []PixelNode    `json:"nodes,omitempty"`
 	Outputs             map[string]int `json:"outputs,omitempty"`
+	Glints              *Glints        `json:"glints,omitempty"`
+	Interior            *Interior      `json:"interior,omitempty"`
+	// Displacement moves the surface along its normal, with its outline and
+	// its shadows. It is the distance, in the mesh's units, between height 0
+	// and height 1 of the red channel of the metallic/roughness map. The
+	// height Midlevel stays in place. Renderers without it draw the mesh as
+	// it is.
+	Displacement float32 `json:"displacement,omitempty"`
+	Midlevel     float32 `json:"midlevel,omitempty"`
 }
 
 // PixelNode inputs are one-based and always precede the consumer.
+//
+// The leaves surface_x, surface_y and surface_z are the direction the
+// surface faces in the world, without the normal map. A division by zero
+// gives zero. The base of a power is at least a millionth. A step is 1 where
+// its second input reaches the first.
 type PixelNode struct {
 	Op     string
 	Value  float32
@@ -32,11 +49,11 @@ type PixelNode struct {
 
 func PixelArity(op string) int {
 	switch op {
-	case "parameter", "u", "v", "world_x", "world_y", "world_z", "slope", "facing", "base_r", "base_g", "base_b", "height", "roughness_map", "metallic_map", "ao", "normal_x", "normal_y", "vertex_r", "vertex_g", "vertex_b", "mask_g", "mask_b", "mask_a":
+	case "parameter", "u", "v", "world_x", "world_y", "world_z", "slope", "facing", "base_r", "base_g", "base_b", "height", "roughness_map", "metallic_map", "ao", "normal_x", "normal_y", "vertex_r", "vertex_g", "vertex_b", "mask_g", "mask_b", "mask_a", "surface_x", "surface_y", "surface_z":
 		return 0
 	case "invert", "square", "smoothstep", "fract", "sin", "abs":
 		return 1
-	case "multiply", "add", "min", "max", "subtract", "noise":
+	case "multiply", "add", "min", "max", "subtract", "noise", "divide", "power", "step":
 		return 2
 	case "mix", "height_mix":
 		return 3
@@ -54,6 +71,18 @@ func (s *SurfaceGraph) Validate() error {
 	if !(s.UVScale >= 0 && s.UVScale <= 10000 && s.Detail >= 0 && s.Detail <= 2 && s.Parallax >= 0 && s.Parallax <= .2 && s.Outline >= 0 && s.Outline <= 1) || s.ToonSteps < 0 || s.ToonSteps > 64 || len(s.Nodes) > 128 || s.Triplanar && s.Parallax > 0 {
 		return errors.New("invalid surface projection or shading settings")
 	}
+	if err := errors.Join(s.Glints.validate(), s.Interior.validate()); err != nil {
+		return err
+	}
+	if !(s.Displacement >= 0 && s.Displacement <= 1000 && s.Midlevel >= 0 && s.Midlevel <= 1) {
+		return errors.New("a displacement must be from 0 to 1000 with a midlevel from 0 to 1")
+	}
+	if s.Displacement > 0 && (s.Triplanar || s.Stochastic || s.Parallax > 0 || s.Interior != nil) {
+		return errors.New("a displacement requires plain UVs and replaces parallax")
+	}
+	if s.Interior != nil && (s.Triplanar || s.Stochastic || s.Parallax > 0) {
+		return errors.New("an interior requires plain UVs")
+	}
 	for i, n := range s.Nodes {
 		if PixelArity(n.Op) != len(n.Inputs) || !(n.Value >= -math.MaxFloat32 && n.Value <= math.MaxFloat32) {
 			return errors.New("invalid pixel operation")
@@ -69,7 +98,11 @@ func (s *SurfaceGraph) Validate() error {
 			return errors.New("invalid pixel graph output")
 		}
 		switch k {
-		case "red", "green", "blue", "metallic", "roughness", "weather_exposure", "wetness", "clearcoat", "sheen", "anisotropy", "glow.red", "glow.green", "glow.blue":
+		case "red", "green", "blue", "metallic", "roughness", "weather_exposure", "wetness", "clearcoat", "sheen", "anisotropy", "glow.red", "glow.green", "glow.blue", "film", "film_thickness":
+		case "glints":
+			if s.Glints == nil {
+				return errors.New("a glints output without glints")
+			}
 		default:
 			return errors.New("unsupported per-pixel output: " + k)
 		}
