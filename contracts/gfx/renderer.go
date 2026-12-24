@@ -111,6 +111,8 @@ type PipelineKey struct {
 	// lighting: light channels, tube lights, light images and a second
 	// directional light. The renderer sets it in frames that need it.
 	Lighting uint8
+	// ShadingRate is [PipelineDesc].ShadingRate. The renderer sets it.
+	ShadingRate bool
 }
 
 // PipelineStats are the pipeline cache's counters.

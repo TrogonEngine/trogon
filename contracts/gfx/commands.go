@@ -19,6 +19,7 @@ const (
 	OpDrawIndirect
 	OpDrawIndexedIndirect
 	OpNativeCompute
+	OpSetShadingRate
 	NumOps
 )
 
@@ -42,6 +43,8 @@ func (o Op) String() string {
 		return "DrawIndexed"
 	case OpNativeCompute:
 		return "NativeCompute"
+	case OpSetShadingRate:
+		return "SetShadingRate"
 	case OpBeginCompute:
 		return "BeginCompute"
 	case OpDispatch:
@@ -76,6 +79,7 @@ const (
 //	SetIndexBuffer   ID = BufferID, Offset, Format
 //	Draw             Count = vertices, Instances, First = first vertex, FirstInstance
 //	DrawIndexed      Count = indices, Instances, First = first index, BaseVertex, FirstInstance
+//	SetShadingRate   Index = ShadingRate (needs FeatureVariableRateShading)
 //	BeginCompute     (a compute pass; EndPass ends it)
 //	Dispatch         Count, Instances, First = workgroups in x, y, z
 //	DispatchIndirect ID = BufferID, Offset: three uint32 workgroup counts
@@ -154,6 +158,10 @@ type RenderPassDesc struct {
 	HasDepth      bool
 	Depth         DepthAttachment
 	Width, Height uint32
+	// ShadingRate, when not zero, is a texture with a [ShadingRate] for each
+	// tile of the attachments ([ShadingRateDevice]). It covers all of them, and
+	// the pipelines of the pass have [PipelineDesc].ShadingRate.
+	ShadingRate TextureID
 }
 
 // NativeCompute records a trusted provider outside a render or compute

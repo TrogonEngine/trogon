@@ -87,6 +87,9 @@ const (
 	// FeatureAsyncCompute: the device is an [AsyncDevice] with a second
 	// queue, which runs compute work beside the drawing.
 	FeatureAsyncCompute
+	// FeatureVariableRateShading: the device is a [ShadingRateDevice], and the
+	// fragment shader can run once for a block of pixels.
+	FeatureVariableRateShading
 )
 
 // Has reports whether every feature in f2 is in f.

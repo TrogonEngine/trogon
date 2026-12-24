@@ -177,6 +177,11 @@ type MaterialDesc struct {
 	DoubleSided bool
 	// NormalXY reconstructs positive Z from two-channel normal data in every view.
 	NormalXY bool
+	// ShadingRate colours blocks of pixels at once wherever the material shows,
+	// on a device with [FeatureVariableRateShading]. It saves time on large
+	// smooth surfaces. The outline of the object stays sharp, but what an alpha
+	// mask cuts out does not.
+	ShadingRate ShadingRate
 }
 
 // TextureData is a texture to upload: a 2D image with its mip chain, as
