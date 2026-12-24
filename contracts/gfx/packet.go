@@ -156,6 +156,8 @@ type FramePacket struct {
 	// second sun. Its Ambient is not used, and it does not light clouds or
 	// fog. When both have shadows, the sun's ShadowDistance holds for both.
 	Moon DirectionalLight
+	// Capsules shade the ambient light around characters.
+	Capsules []Capsule
 }
 
 // Reset empties the packet and keeps its capacity.
@@ -176,6 +178,7 @@ func (p *FramePacket) Reset() {
 	p.Environment = Environment{}
 	p.Elapsed, p.Fog, p.Decals = 0, Fog{}, p.Decals[:0]
 	p.Morphs = p.Morphs[:0]
+	p.Capsules = p.Capsules[:0]
 }
 
 // ViewTarget says where a view is drawn.

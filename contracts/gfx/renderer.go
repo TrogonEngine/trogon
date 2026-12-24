@@ -221,6 +221,7 @@ type RenderStats struct {
 	// CulledCasters counts instances left out of a shadow map because
 	// their bounds are outside its view, all frames and maps.
 	CulledCasters uint64
+	Capsules      CapsuleStats
 }
 
 // Settle says whether the renderer has finished everything a revision of
