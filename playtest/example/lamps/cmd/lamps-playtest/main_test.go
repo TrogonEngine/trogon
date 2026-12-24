@@ -239,12 +239,12 @@ func TestSecondCheckoutReproduces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Mismatch != storm || b.Scenario.Path != "example/lamps/testdata/scenarios/storm.json" ||
-		b.Inputs[0].Path != "example/lamps/testdata/scene.json" {
+	if b.Mismatch != storm || b.Scenario.Path != "playtest/example/lamps/testdata/scenarios/storm.json" ||
+		b.Inputs[0].Path != "playtest/example/lamps/testdata/scene.json" {
 		t.Fatalf("%+v", b)
 	}
 
-	second := filepath.Join(t.TempDir(), "another", "developer", "playtest")
+	second := filepath.Join(t.TempDir(), "another", "developer", "trogon")
 	checkout(t, root, second)
 	if err := os.WriteFile(filepath.Join(second, "storm.regression.json"), data, 0o644); err != nil {
 		t.Fatal(err)

@@ -25,9 +25,9 @@ import (
 )
 
 const (
-	module   = "github.com/trogonengine/trogon/editor"
-	command  = module + "/cmd/studio"
-	releases = "https://api.github.com/repos/TrogonEngine/editor/releases?per_page=100"
+	module   = "github.com/trogonengine/trogon"
+	command  = module + "/editor/cmd/studio"
+	releases = "https://api.github.com/repos/TrogonEngine/trogon/releases?per_page=100"
 )
 
 var releaseTag = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[1-9][0-9]*)?$`)

@@ -20,7 +20,6 @@ github.com/klauspost/compress Apache-2.0,BSD-3-Clause,MIT
 github.com/mlange-42/ark Apache-2.0,MIT
 github.com/qmuntal/gltf BSD-2-Clause
 github.com/trogonengine/audio MIT
-github.com/trogonengine/trogon/audio3d MIT
 github.com/trogonengine/canvas MIT
 github.com/trogonengine/goffi MIT
 github.com/trogonengine/gpu MIT

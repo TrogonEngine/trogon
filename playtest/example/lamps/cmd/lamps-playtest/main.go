@@ -114,7 +114,7 @@ func run(ctx context.Context, args []string, out, diagnostics io.Writer) error {
 			Inputs:     []playtest.File{{Name: "scene", Path: *scene, Data: data}},
 			Suggestion: origin,
 			// The base name keeps local directories out of the bundle.
-			Replay: "GOWORK=off CGO_ENABLED=0 go run ./example/lamps/cmd/lamps-playtest -replay " + filepath.Base(*export)}
+			Replay: "GOWORK=off CGO_ENABLED=0 go run ./playtest/example/lamps/cmd/lamps-playtest -replay " + filepath.Base(*export)}
 		if err := writeBundle(*export, run, playtest.ExportOptions{Conversation: *conversation}); err != nil {
 			return err
 		}

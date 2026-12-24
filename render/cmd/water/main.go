@@ -1,3 +1,5 @@
+//go:build !(js && wasm)
+
 // Command water draws one small set per water and volume feature, without and
 // with it, side by side as a PNG:
 //

@@ -79,7 +79,7 @@ func fixture(t *testing.T, tag string) string {
 	f, err := os.Create(filepath.Join(base, tag+".zip"))
 	must(err)
 	z := zip.NewWriter(f)
-	for name, data := range map[string]string{"go.mod": mod, "cmd/studio/main.go": "package main\nfunc main() {}\n"} {
+	for name, data := range map[string]string{"go.mod": mod, "editor/cmd/studio/main.go": "package main\nfunc main() {}\n"} {
 		w, err := z.Create(module + "@" + tag + "/" + name)
 		must(err)
 		_, err = w.Write([]byte(data))

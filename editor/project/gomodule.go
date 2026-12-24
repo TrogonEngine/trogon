@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	editorModule = "github.com/trogonengine/trogon/editor"
+	engineModule = "github.com/trogonengine/trogon"
 	goVersion    = "1.27.0"
 )
 
@@ -36,7 +36,7 @@ func WriteModule(dir string) error {
 	checkout := engineCheckout()
 	if checkout == "" {
 		if v := engineVersion(); v != "" {
-			mod += "\nrequire " + editorModule + " " + v + "\n"
+			mod += "\nrequire " + engineModule + " " + v + "\n"
 		}
 		return createFile(root, "go.mod", []byte(mod))
 	}
@@ -61,36 +61,36 @@ func WriteModule(dir string) error {
 	return createFile(root, ".gitignore", []byte("/go.work\n/go.work.sum\n"))
 }
 
-// engineVersion is the released version of this program's editor module.
+// engineVersion is the released version of the engine in this program.
 func engineVersion() string {
 	info, ok := debug.ReadBuildInfo()
 	if !ok {
 		return ""
 	}
-	if info.Main.Path == editorModule {
+	if info.Main.Path == engineModule {
 		if info.Main.Sum != "" && semver.IsValid(info.Main.Version) {
 			return info.Main.Version
 		}
 		return ""
 	}
 	for _, d := range info.Deps {
-		if d.Path == editorModule && d.Replace == nil && semver.IsValid(d.Version) {
+		if d.Path == engineModule && d.Replace == nil && semver.IsValid(d.Version) {
 			return d.Version
 		}
 	}
 	return ""
 }
 
-// engineCheckout is the folder of the editor module this program was built
+// engineCheckout is the folder of the engine this program was built
 // from, if it is a checkout that is still there.
 func engineCheckout() string {
 	_, file, _, ok := runtime.Caller(0)
 	if !ok || !filepath.IsAbs(file) || strings.Contains(filepath.ToSlash(file), "@v") {
 		return "" // built with -trimpath, or from the module cache
 	}
-	dir := filepath.Dir(filepath.Dir(file))
+	dir := filepath.Dir(filepath.Dir(filepath.Dir(file)))
 	data, err := os.ReadFile(filepath.Join(dir, "go.mod"))
-	if err != nil || modfile.ModulePath(data) != editorModule {
+	if err != nil || modfile.ModulePath(data) != engineModule {
 		return ""
 	}
 	return dir

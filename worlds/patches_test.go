@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"reflect"
 	"slices"
 	"testing"
-	"unsafe"
 
 	"github.com/trogonengine/trogon/procedural"
 )
@@ -419,10 +419,10 @@ func Example_patchCosts() {
 	if _, err := p.Update(context.Background(), 0); err != nil {
 		panic(err)
 	}
-	fmt.Printf("vertex %d B, index 2 B\n", unsafe.Sizeof(Vertex{}))
+	fmt.Printf("vertex %d B, index 2 B\n", reflect.TypeFor[Vertex]().Size())
 	for lod := range p.Levels() {
 		m, _ := p.Mesh(procedural.Cell{}, lod, Seams{lod, lod, lod, lod})
-		vb := len(m.Vertices) * int(unsafe.Sizeof(Vertex{}))
+		vb := len(m.Vertices) * int(reflect.TypeFor[Vertex]().Size())
 		fmt.Printf("level %d: %4d vertices %5d B, %4d triangles %5d B\n", lod, len(m.Vertices), vb, len(m.Indices)/3, 2*len(m.Indices))
 	}
 	m, _ := p.Mesh(procedural.Cell{}, 0, Seams{1, 1, 1, 1})

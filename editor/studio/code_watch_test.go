@@ -17,14 +17,14 @@ import (
 )
 
 // Exercise the same worker, atomic saves and UI handoff used by -code.
-// Only the scene and Core are available to the child process.
+// Only the scene and the engine are available to the child process.
 func TestGameplayCodeWatch(t *testing.T) {
 	dir := t.TempDir()
-	coreDir, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/trogonengine/trogon/core").Output()
+	engineDir, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/trogonengine/trogon").Output()
 	logicCheck(t, err)
 	work := filepath.Join(dir, "go.work")
 	logicCheck(t, os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.test/lift\n\ngo 1.27.0\n"), 0600))
-	logicCheck(t, os.WriteFile(work, fmt.Appendf(nil, "go 1.27.1\nuse .\nuse %q\n", strings.TrimSpace(string(coreDir))), 0600))
+	logicCheck(t, os.WriteFile(work, fmt.Appendf(nil, "go 1.27.1\nuse .\nuse %q\n", strings.TrimSpace(string(engineDir))), 0600))
 	t.Setenv("GOWORK", work)
 	input, err := os.ReadFile("../examples/golift/lift.go")
 	logicCheck(t, err)

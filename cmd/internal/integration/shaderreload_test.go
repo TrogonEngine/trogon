@@ -438,14 +438,13 @@ func medianDur(d []time.Duration) time.Duration {
 	return s[len(s)/2]
 }
 
-// renderShaders returns the render module's shader directory, wherever the
-// build takes the module from: the workspace's checkout or the module cache.
+// renderShaders returns the renderer's shader directory.
 func renderShaders(t *testing.T) string {
 	t.Helper()
-	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/trogonengine/trogon/render").Output()
+	out, err := exec.Command("go", "list", "-f", "{{.Dir}}", "github.com/trogonengine/trogon/render").Output()
 	dir := strings.TrimSpace(string(out))
 	if err != nil || dir == "" {
-		t.Fatalf("locating the render module: %v %s", err, out)
+		t.Fatalf("locating the renderer: %v %s", err, out)
 	}
 	return filepath.Join(dir, "shaders")
 }

@@ -1,10 +1,9 @@
 package trogon_test
 
-// Each external module has a single architectural place in the SDK.
-// Map nested imports before the module root so contracts, tools and
+// Each engine folder has a single architectural place in the SDK.
+// Map nested imports before the folder's root so contracts, tools and
 // platform adapters keep their original dependency and ownership rules.
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -24,24 +23,6 @@ var components = []string{
 	"github.com/trogonengine/trogon/playtest",
 	"github.com/trogonengine/trogon/editor",
 	"github.com/trogonengine/trogon/agents",
-}
-
-// These first-party libraries share the SDK's licence policy. Keep the
-// list exact so third-party forks in the same organization are audited.
-var libraries = []string{
-	"github.com/trogonengine/trogon/mods",
-	"github.com/trogonengine/trogon/characters",
-	"github.com/trogonengine/trogon/gameui",
-	"github.com/trogonengine/trogon/procedural",
-	"github.com/trogonengine/trogon/worlds",
-}
-
-func sdkPackages() []string {
-	paths := []string{"./..."}
-	for _, m := range components {
-		paths = append(paths, m+"/...")
-	}
-	return paths
 }
 
 func architecturePath(p string) string {
@@ -110,19 +91,6 @@ func architecturePath(p string) string {
 		}
 	}
 	return p
-}
-
-func sdkRoots(t *testing.T) map[string]string {
-	t.Helper()
-	roots := map[string]string{modulePath: "."}
-	for _, m := range components {
-		dir := strings.TrimSpace(string(goCommand(t, nil, "list", "-m", "-f", "{{.Dir}}", m)))
-		if !filepath.IsAbs(dir) {
-			t.Fatalf("cannot locate %s, got %q", m, dir)
-		}
-		roots[m] = dir
-	}
-	return roots
 }
 
 func TestModuleLayers(t *testing.T) {

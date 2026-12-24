@@ -86,9 +86,9 @@ func inspect(z *zip.Reader, prefix string) (source, error) {
 			return source{}, fmt.Errorf("unexpected module entry %q", file.Name)
 		}
 		switch name {
-		case "VERSION", "CHANGELOG.md":
+		case "VERSION", "CHANGELOG.md", "editor/CHANGELOG.md":
 			continue
-		case "studio/live.json":
+		case "editor/studio/live.json":
 			if file.UncompressedSize64 > MaxLiveSize {
 				return source{}, errors.New("oversized Studio settings")
 			}

@@ -111,7 +111,7 @@ func buildIdentity() (version, buildID, level string) {
 	if !ok {
 		return "", "", ""
 	}
-	const module = "github.com/trogonengine/trogon/core"
+	const module = "github.com/trogonengine/trogon"
 	if bi.Main.Path == module {
 		version = bi.Main.Version
 	}
