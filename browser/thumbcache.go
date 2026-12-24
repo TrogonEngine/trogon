@@ -28,7 +28,7 @@ const ThumbDir = ".engine/thumbs"
 
 // thumbVersion changes whenever previews are drawn differently, as an
 // importer's version does for its bakes.
-const thumbVersion = 1
+const thumbVersion = 2
 
 // ErrNoPreview is the error of a source that has no picture, such as a
 // sound or a scene. Show its kind instead.

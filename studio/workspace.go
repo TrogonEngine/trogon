@@ -128,10 +128,10 @@ func (e *studio) zoom(in bool) {
 }
 
 func (e *studio) scrollView(pt image.Point, dy float32) {
-	if e.scrollTree(pt, dy) || e.scrollParts(pt, dy) {
+	if e.scrollTree(pt, dy) || e.scrollParts(pt, dy) || e.scrollAssets(pt, dy) {
 		return
 	}
-	if e.assetPanel != nil || e.panelOpen || e.design.on || e.char.on || e.drag != nil || e.menu != nil || dy == 0 || !pt.In(e.viewRect(e.size)) {
+	if e.panelOpen || e.design.on || e.char.on || e.drag != nil || e.menu != nil || dy == 0 || !pt.In(e.viewRect(e.size)) {
 		return
 	}
 	if e.logicCanvas() {
@@ -154,9 +154,6 @@ func (e *studio) scrollView(pt image.Point, dy float32) {
 // carry the action, so rebinding Play cannot affect the toolbar.
 func (e *studio) functionShortcut(code platform.Key) {
 	e.closeMenu()
-	if e.assetPanel != nil {
-		return
-	}
 	if e.compare.run != nil {
 		return
 	}

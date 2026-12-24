@@ -23,7 +23,7 @@ var partTips = map[string]string{
 	"gfx.mesh_instance":    "Draws a model at this object's place.",
 	"gfx.light":            "Lights the scene from this object: a lamp, a spot or a glowing panel.",
 	"gfx.sun":              "Light from very far away, in the direction this object points. A scene has one sun.",
-	"gfx.camera":           "A view of the scene from this object.",
+	"gfx.camera":           "A view of the scene from this object. A game shows the first camera it finds, so this one can replace the game's own.",
 	"gfx.lens":             "Camera effects such as focus, exposure and motion blur.",
 	"gfx.fog":              "Fills the scene with fog. A scene has one fog.",
 	"gfx.decal":            "Projects a material onto the surfaces in a box, such as dirt or a sign.",

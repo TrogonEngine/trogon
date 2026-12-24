@@ -164,7 +164,7 @@ func interruptStudio(t *testing.T, mode string) {
 		must(os.Rename(path+".away", path))
 		r.execute(platform.KeyS, true)
 		saved := read("b.scene")
-		if r.conflict != nil || !bytes.Contains(saved, []byte("[9, 0, 0]")) || !bytes.Contains(saved, []byte("Marker 2")) ||
+		if r.conflict != nil || !bytes.Contains(saved, []byte("[9, 0, 0]")) || !bytes.Contains(saved, []byte("Empty 2")) ||
 			!bytes.Equal(read("a.scene"), final.scenes[0]) || slices.ContainsFunc(r.open, func(s *project.Scene) bool { return s.Document.Dirty() }) {
 			t.Fatalf("choice did not save both scenes: %s\n%s", r.status, saved)
 		}

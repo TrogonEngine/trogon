@@ -19,6 +19,7 @@ type drag struct {
 	dock      *dockDrag
 	tree      *treeDrag
 	bar       *barDrag
+	asset     *assetDrag // a file on its way from the assets panel
 	transform *transformDrag
 	vertex    *vertexDrag // non-nil when a polygon handle owns this gesture
 	id        uuid.UUID
@@ -81,6 +82,10 @@ func (e *studio) dragTo(pt, size image.Point) {
 	}
 	if d.bar != nil {
 		e.dragBar(d.bar, pt)
+		return
+	}
+	if d.asset != nil {
+		e.moveAssetDrag(d.asset, pt)
 		return
 	}
 	if e.press.still(pt) {
@@ -171,6 +176,10 @@ func (e *studio) release() {
 		e.painted = image.Point{}
 		return
 	}
+	if d.asset != nil {
+		e.dropAsset(d.asset)
+		return
+	}
 	if d.tree != nil {
 		e.dropTree(d.tree)
 		return
@@ -192,9 +201,9 @@ func (e *studio) release() {
 		err = e.releaseVertex(d)
 	} else if d.to != d.from {
 		err = e.place(d.id, d.to)
-		e.status = fmt.Sprintf("Moved marker    /    X %.2f   Z %.2f", d.to[0], d.to[2])
+		e.status = fmt.Sprintf("Moved    /    X %.2f   Z %.2f", d.to[0], d.to[2])
 		if e.flat {
-			e.status = fmt.Sprintf("Moved marker    /    X %.2f   Y %.2f", d.to[0], d.to[1])
+			e.status = fmt.Sprintf("Moved    /    X %.2f   Y %.2f", d.to[0], d.to[1])
 		}
 	}
 	if err != nil {

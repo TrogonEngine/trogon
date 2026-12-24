@@ -239,7 +239,7 @@ func (g *machineGPU) draw(p *gfx.FramePacket, panel image.Rectangle, cam meshCam
 }
 
 func (e *studio) machineSource() *character.Playback {
-	if e.char.on && e.char.machine != nil && !e.panelOpen && !e.design.on && e.assetPanel == nil && e.closing == nil {
+	if e.char.on && e.char.machine != nil && !e.panelOpen && !e.design.on && e.closing == nil {
 		return e.char.machine.preview
 	}
 	return nil

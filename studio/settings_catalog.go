@@ -108,7 +108,7 @@ func (s *Settings) sections() []settingsSection {
 			toggleOption("reverse-wheel", "Reverse wheel", "Reverse the direction of wheel zoom.", &s.ReverseWheel).when(s.WheelZoom),
 		}},
 		{"Editing", "grid-snap", []setting{
-			toggleOption("snap", "Snap to grid", "Align dragged markers and newly added map pieces.", &s.GridSnap),
+			toggleOption("snap", "Snap to grid", "Align dragged objects and newly added map pieces.", &s.GridSnap),
 			numberOption("snap-step", "Snap spacing", "Use the move step or a separate snapping distance.", &s.SnapCM, []int{0, 1, 5, 10, 25, 50, 100, 200}, units(" cm", "Move step")).when(s.GridSnap),
 			numberOption("move", "Move step", "Set the arrow key and inspector distance.", &s.MoveCM, distances, units(" cm", "")),
 			toggleOption("drag", "Drag to move", "Turn off to select objects without moving them.", &s.DragToMove),

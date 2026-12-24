@@ -19,7 +19,7 @@ func menuPress(t *testing.T, s *studio, label string) {
 	t.Helper()
 	s.paint(testSize)
 	for _, b := range s.buttons {
-		if b.field == "menu/"+label {
+		if b.field == "menu/"+label || b.field == "menu/item/"+label {
 			s.hit(center(b.bounds), testSize, false)
 			return
 		}
@@ -191,14 +191,13 @@ func TestAddMenu(t *testing.T) {
 	if s.menu == nil || s.menu.title != "Add here" {
 		t.Fatal("no menu on empty space", s.menu)
 	}
-	s.execute(platform.KeyDown, false)
-	s.execute(platform.KeyDown, false)
+	s.execute(platform.KeyDown, false) // the first is chosen already
 	s.execute(platform.KeyEnter, false)
 	n := s.current()
 	if n.name != "Sphere" || s.what(n) != "Sphere" || n.pose.Position != (vec{s.snap(want[0]), 0, s.snap(want[2])}) || n.size != (vec{.5, .5, .5}) {
 		t.Fatal("sphere", n, want, s.status)
 	}
-	for _, label := range []string{"Cube", "Cube", "Floor", "Point light", "Spot light", "Sun", "Empty marker"} {
+	for _, label := range []string{"Cube", "Cube", "Floor", "Point light", "Spot light", "Sun", "Camera", "Empty"} {
 		before := len(s.nodes)
 		addObject(t, s, label)
 		if len(s.nodes) != before+1 || !strings.HasPrefix(s.current().name, label) || s.what(s.current()) != label {

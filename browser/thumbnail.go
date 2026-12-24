@@ -3,19 +3,18 @@ package browser
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image"
-	"image/color"
-	"math"
 	"os"
-
-	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/assets/bake"
 	"github.com/trogonengine/core/contracts/assets"
 )
 
-const Size = 48
+// Size is the width and height of a preview, enough for a sharp picture on a
+// screen with two pixels for each point.
+const Size = 96
 
 // Thumbnail uses the actual importer to validate the source and its settings.
 // Rasterization is CPU-only and runs on the browser worker.
@@ -53,88 +52,19 @@ func thumbnail(ctx context.Context, root *os.Root, item Item, index []Item, data
 			if err != nil {
 				return nil, err
 			}
-			b := src.Bounds()
-			for y := range Size {
-				for x := range Size {
-					dst.Set(x, y, src.At(b.Min.X+x*b.Dx()/Size, b.Min.Y+y*b.Dy()/Size))
-				}
+			return fit(src), nil
+		case o.Kind == assets.KindModel, o.Kind == assets.KindMesh:
+			parts, err := modelParts(outputs)
+			if errors.Is(err, errNoMesh) {
+				return nil, ErrNoPreview
 			}
-			return dst, nil
-		case o.Kind == assets.KindMesh:
-			_, mesh, err := assets.DecodeMesh(o.Data, lim)
 			if err != nil {
 				return nil, err
 			}
-			if err := project(ctx, dst, mesh); err != nil {
-				return nil, err
-			}
-			return dst, nil
+			return dst, drawParts(ctx, dst, parts)
 		}
 	}
 	return nil, fmt.Errorf("no preview for %s", item.Path)
-}
-
-func project(ctx context.Context, dst *image.RGBA, m *assets.Mesh) error {
-	// Orthographic three-quarter view, framed from the projected bounds.
-	rot := mgl32.HomogRotate3DX(.34).Mul4(mgl32.HomogRotate3DY(-.55))
-	pos := func(i int) mgl32.Vec3 {
-		p := rot.Mul4x1(mgl32.Vec3(m.Position(i)).Vec4(1)).Vec3()
-		p[1] = -p[1]
-		return p
-	}
-	if m.VertexCount == 0 {
-		return fmt.Errorf("empty mesh")
-	}
-	lo, hi := pos(0), pos(0)
-	for i := range int(m.VertexCount) {
-		v := pos(i)
-		for k := range 2 {
-			lo[k] = min(lo[k], v[k])
-			hi[k] = max(hi[k], v[k])
-		}
-	}
-	center := lo.Add(hi).Mul(.5)
-	scale := float32(Size-4) / max(hi[0]-lo[0], hi[1]-lo[1], 1e-8)
-	vertex := func(i int) mgl32.Vec3 {
-		return pos(int(m.Index(i))).Sub(center).Mul(scale).Add(mgl32.Vec3{Size / 2, Size / 2, 0})
-	}
-	var depth [Size * Size]float32
-	for i := range depth {
-		depth[i] = -math.MaxFloat32
-	}
-	edge := func(a, b, p mgl32.Vec3) float32 { return (b[0]-a[0])*(p[1]-a[1]) - (b[1]-a[1])*(p[0]-a[0]) }
-	for i := 0; i+2 < m.IndexCount(); i += 3 {
-		if i%768 == 0 && ctx.Err() != nil {
-			return ctx.Err()
-		}
-		a, b, c := vertex(i), vertex(i+1), vertex(i+2)
-		area := edge(a, b, c)
-		if mgl32.Abs(area) < 1e-6 {
-			continue
-		}
-		n := b.Sub(a).Cross(c.Sub(a)).Normalize()
-		if n[2] < 0 {
-			n = n.Mul(-1)
-		}
-		light := max(float32(0), n.Dot(mgl32.Vec3{-.4, -.7, .55}))
-		col := color.RGBA{byte(61 + 133*light), byte(96 + 135*light), byte(117 + 131*light), 255}
-		for y := max(0, int(min(a[1], b[1], c[1]))); y <= min(Size-1, int(max(a[1], b[1], c[1]))); y++ {
-			for x := max(0, int(min(a[0], b[0], c[0]))); x <= min(Size-1, int(max(a[0], b[0], c[0]))); x++ {
-				p := mgl32.Vec3{float32(x) + .5, float32(y) + .5, 0}
-				u, v := edge(b, c, p)/area, edge(c, a, p)/area
-				w := 1 - u - v
-				if min(u, v, w) < -1e-5 {
-					continue
-				}
-				z := u*a[2] + v*b[2] + w*c[2]
-				if z > depth[y*Size+x] {
-					depth[y*Size+x] = z
-					dst.SetRGBA(x, y, col)
-				}
-			}
-		}
-	}
-	return nil
 }
 
 func checkedImporter(root *os.Root, item Item) (bake.Importer, *bake.Meta, error) {

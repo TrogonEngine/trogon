@@ -246,7 +246,7 @@ func (e *studio) toAsset(path string) func() {
 		}
 		e.openAssetPanel()
 		if ui := e.assetPanel; ui != nil {
-			ui.file, ui.reveal = path, true
+			ui.show(path)
 		}
 	}
 }
