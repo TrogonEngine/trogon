@@ -226,6 +226,7 @@ type RenderStats struct {
 	// Displacement counts the surfaces moved by a height map.
 	Displacement DisplacementStats
 	Volumes      VolumeStats
+	Liquids      LiquidStats
 }
 
 // DisplacementStats describes the latest frame's displaced instances

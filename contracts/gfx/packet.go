@@ -162,6 +162,8 @@ type FramePacket struct {
 	Portals []Portal
 	// Volumes are the smoke, fire and clouds with a shape of their own.
 	Volumes []Volume
+	// Liquids are the simulated liquids to draw.
+	Liquids []Liquid
 }
 
 // Reset empties the packet and keeps its capacity.
@@ -185,6 +187,7 @@ func (p *FramePacket) Reset() {
 	p.Capsules = p.Capsules[:0]
 	p.Portals = p.Portals[:0]
 	p.Volumes = p.Volumes[:0]
+	p.Liquids = p.Liquids[:0]
 }
 
 // ViewTarget says where a view is drawn.
