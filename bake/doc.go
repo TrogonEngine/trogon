@@ -33,9 +33,14 @@
 //	                              file, with a line map for errors
 //	material  .material        -> Material, from a JSON file
 //	                              ([MaterialFile], schema_version 1)
+//	materialx .mtlx            -> Materials, Textures: the maths between
+//	                              images baked, the rest a surface graph
+//	                              ([MaterialXSettings])
 //	wav       .wav             -> PCM blob with optional loop_start and loop_end
 //	                              in source frames (exclusive end)
 //	ogg       .ogg             -> Vorbis stream with the same loop units
+//	vdb       .vdb             -> gfx.VolumeClip of smoke, fire or a cloud
+//	cube      .cube            -> gfx.ColorTable, a colour look
 //	hdr       .hdr             -> Prefiltered Radiance sky blob
 //	gltf      .glb .gltf       -> Model, Meshes, Materials, Textures
 //	                              (see "glTF import" below)
@@ -158,6 +163,7 @@
 //	KHR_materials_transmission       partial or full glass transmission
 //	KHR_materials_ior                dielectric index of refraction
 //	KHR_materials_dispersion         Abbe number for spectral glass volumes
+//	KHR_materials_iridescence        thin film strength, IOR and thickness, with maps
 //	KHR_materials_specular           dielectric reflectance scale and tint
 //	KHR_materials_unlit              unlit base colour and alpha
 //

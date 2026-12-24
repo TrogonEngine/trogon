@@ -58,7 +58,7 @@ type GLTFImporter struct{}
 func (GLTFImporter) Name() string { return "gltf" }
 
 // Version implements [Importer]. Bump it whenever the output changes.
-func (GLTFImporter) Version() int { return 9 }
+func (GLTFImporter) Version() int { return 10 }
 
 // Extensions implements [Importer].
 func (GLTFImporter) Extensions() []string { return []string{".glb", ".gltf"} }
@@ -233,6 +233,7 @@ func (im *gltfImport) check() error {
 		"KHR_materials_sheen",
 		"KHR_materials_volume",
 		"KHR_materials_dispersion",
+		"KHR_materials_iridescence",
 		"KHR_materials_emissive_strength",
 		"KHR_materials_ior",
 		"KHR_materials_transmission",

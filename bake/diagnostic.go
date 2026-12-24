@@ -23,6 +23,9 @@ const (
 	GLTFLoss               = "gltf.loss"
 	TextureSettingsWarning = "texture.settings"
 	ImporterWarning        = "importer.warning"
+	MaterialXFile          = "materialx.file"  // a file that is missing or cannot be read
+	MaterialXNode          = "materialx.node"  // a node that is dropped or simplified
+	MaterialXInput         = "materialx.input" // an input that is dropped or simplified
 )
 
 // Diagnostic describes an import failure or a warning on a baked source.

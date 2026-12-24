@@ -118,9 +118,13 @@ scripting, the F1 menu and recovery.
 | `.psd`, `.psb`, `.kra`, `.ora`, `.aseprite`, `.ase` | The same, from the picture with all visible layers. Neither Photoshop, Krita nor Aseprite is needed. Aseprite animation frames lie side by side |
 | `.ktx2` | 2D textures with plain, Zstandard or ZLIB mip levels |
 | `.glb`, `.gltf` | Models, meshes, materials, skins, animations and morph targets |
+| `.abc` | One mesh that plays the motion of an [Alembic cache](#alembic-caches) |
 | `.material` | Materials, from JSON |
+| `.mtlx` | Materials and their textures, from [MaterialX](#materialx-support) |
 | `.wgsl` | Shaders, with `#include` |
 | `.wav`, `.ogg` | Resident PCM clips or streaming Ogg Vorbis, with optional loop points in source frames and an exclusive end |
+| `.vdb` | Smoke, fire and clouds, one frame or a sequence, as a [volume clip](#openvdb-volumes) |
+| `.cube` | A 1D or 3D [colour table](#colour-tables) for camera looks |
 | `.hdr` | A prefiltered sky from a Radiance environment map |
 
 To write a release `.pak`, prefilter a sky or check loudness from the command line, use the SDK's [assetbake](https://github.com/TrogonEngine/trogon/tree/main/cmd/assetbake).
@@ -149,6 +153,38 @@ file.Supercompression = ktx2.SupercompressionZstandard
 return file.Encode()
 ```
 
+### OpenVDB volumes
+
+A `.vdb` file from Houdini, EmberGen, Blender or another program becomes a `gfx.VolumeClip`: smoke, fire or a cloud that the renderer lights and shadows. The asset registry loads it as a blob, and `gfx.OpenVolumeClip` opens that. A scene shows it with the `gfx.volume` component; see the render module's `docs/volumes.md`.
+
+Import a sequence through its first file. Its `.meta` settings say how many files to read:
+
+```json
+"settings": {"frames": 48, "fps": 24, "up": "z"}
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `frames` | Files to read, counted on from the number at the end of the name: `fire_0001.vdb`, `fire_0002.vdb`. Write 0 in the later files to leave them out by themselves. 1 by default |
+| `fps` | Frames in a second, 24 by default |
+| `up` | The axis that points up in the file: `y` by default, `z` for Blender |
+| `scale` | Multiplies lengths |
+| `density`, `temperature`, `emission` | Names of the grids. Without them the importer takes the usual ones, such as `density`, `temperature` and `flame` |
+| `max_side` | Most cells along the longest side, 256 by default. A finer grid is averaged |
+| `precision` | Bits of density to keep, 6 to 16, 10 by default |
+
+The importer reads float grids (`Tree_float_5_4_3`, also stored as half floats) in fog volumes, without compression or with zip and active mask compression, from OpenVDB 3 or later. It refuses these with a message:
+
+- **Blosc** compression, which many programs use by default. Choose zip or none on export. In Blender it is the cache's **Compression Volumes** setting.
+- Level sets. Convert them to fog volumes first.
+- Vector grids, double precision, instanced grids and frustum transforms. Other grids in the file, such as velocity, do no harm.
+
+### Colour tables
+
+A `.cube` file from DaVinci Resolve, Photoshop or another grading program becomes a `gfx.ColorTable`. The asset registry loads it as a blob, and `gfx.OpenColorTable` opens that. A scene uses it with the `gfx.post_volume` component. See the render module's `docs/camera-looks.md` for the colour space that it must be made for.
+
+One setting, `max_side`, limits how fine a cube is, 65 by default. A larger one is resampled to that, which no display shows.
+
 ## Work in Blender and other programs
 
 `assetlink` converts the files of other programs into sources from the table
@@ -160,7 +196,7 @@ go run github.com/trogonengine/assets/cmd/assetlink assets
 
 | Source | Program | Result |
 | --- | --- | --- |
-| `.blend`, `.fbx`, `.obj`, `.stl`, `.ply`, `.abc`, `.usd`, `.usda`, `.usdc`, `.usdz` | [Blender](https://www.blender.org/) | `crate.blend.glb` beside `crate.blend` |
+| `.blend`, `.fbx`, `.obj`, `.stl`, `.ply`, `.usd`, `.usda`, `.usdc`, `.usdz` | [Blender](https://www.blender.org/) | `crate.blend.glb` beside `crate.blend` |
 | `.svg` | [Inkscape](https://inkscape.org/) | `.png` |
 | `.mp3`, `.flac`, `.m4a`, `.opus`, `.aif`, `.aiff` | [FFmpeg](https://ffmpeg.org/) | `.wav` |
 
@@ -191,6 +227,62 @@ programs to run, so use only one you trust:
 
 From Go, package [`link`](link/link.go) does the same.
 
+## MaterialX support
+
+A `.mtlx` file bakes to one material for each `surfacematerial`, with its
+textures. The file's GUID stands for the first one, or for the one that the
+setting `material` names. The surface can be `standard_surface`,
+`open_pbr_surface`, `gltf_pbr` or `UsdPreviewSurface`.
+
+The importer works out the node graph in three steps:
+
+1. Constants become factors.
+2. Whatever depends only on images and repeats with them becomes a texture. An
+   image that needs no maths arrives texel by texel. A graph of 20 nodes
+   between two images costs the game nothing.
+3. Positions, directions, noise and vertex colours stay in the shader, as a
+   surface graph. Images that it mixes go to free texture channels.
+
+All textures of a material share one tiling, one set of UVs and one edge mode.
+Images with other tilings are repeated within the texture, if one tiling is a
+multiple of the other.
+
+| In the document | In the engine |
+| --- | --- |
+| Base colour, metalness, roughness, normal, emission, opacity | The same. An image with hard edges for the opacity cuts holes, any other blends |
+| Specular weight, colour and index of refraction | Reflectance at normal incidence. The weight can be an image |
+| Coat, sheen or fuzz, anisotropy, thin film | The same. Weights can be images |
+| Transmission, its colour and depth | Blended glass with absorption. The format gives no thickness, so solid glass gets 5 cm |
+| Subsurface colour and radius | Base colour and scattering distances in metres |
+| `displacement` with a height | [Displacement](https://github.com/TrogonEngine/render/blob/main/docs/materials.md#displacement) |
+| Colour spaces | sRGB, Rec. 709, Display P3, Adobe RGB and ACEScg, converted to linear Rec. 709 |
+| `nodegraph`, `nodedef`, `xi:include`, `fileprefix` | Followed |
+
+These nodes work: images (`image`, `tiledimage`, the glTF and USD ones),
+`place2d`, arithmetic, `mix` and the blend modes, `remap`, `range`,
+`smoothstep`, colour correction, conditions, channel nodes, ramps,
+`checkerboard`, `normalmap`, `bump` and `heighttonormal`.
+
+What is dropped or simplified gives a warning that names the node:
+
+- `noise2d`, `noise3d` and the fractal nodes use the engine's own pattern, of
+  the same size and strength. Other patterns, `blur`, hue shifts and
+  projections from three sides are left out.
+- A layered surface built from BSDF nodes is an error. Use one of the four
+  surfaces above.
+- OpenEXR and UDIM images are not read. Their default value is used.
+- The engine has one normal map. A normal of the coat is left out.
+- A surface graph has room for 128 nodes and up to ten image channels.
+
+| Setting | Meaning |
+| --- | --- |
+| `material` | The `surfacematerial` that the file's GUID stands for |
+| `compression`, `max_texture_size` | As for textures |
+| `displacement_scale` | Multiplies the relief, 1 by default. Many libraries write a depth of one unit, which is far too deep: try 0.05. With 0 there is no relief |
+| `emission_scale` | Multiplies the light, 1 by default. OpenPBR counts in nits |
+
+To see a document, run `go run ./examples/materialx file.mtlx` in the SDK.
+
 ## glTF support
 
 Meshes keep a second UV set (`TEXCOORD_1`) and vertex colours (`COLOR_0`), and
@@ -212,6 +304,7 @@ when it drops a non-zero weight.
 | `KHR_texture_basisu` | Transcodes the referenced KTX2 image before target compression |
 | `KHR_materials_anisotropy` | Preserves strength and rotation relative to the mesh tangent |
 | `KHR_materials_sheen` | Preserves linear RGB tint, strength and roughness |
+| `KHR_materials_iridescence` | Uses thin film strength, index of refraction and thickness, with their textures. Beside clearcoat or specular textures, the film's are ignored with a warning |
 | `KHR_materials_unlit` | Uses the built-in unlit pass with base colour, alpha mode and sidedness |
 | `KHR_materials_specular`, `KHR_materials_ior` | Computes RGB reflectance at normal incidence for dielectrics and applies the specular weight map |
 | `KHR_materials_volume` | Converts thickness and attenuation distance to metres, samples thickness and computes per-channel absorption |
@@ -260,6 +353,19 @@ component is within 1/65534 of that delta. LODs and meshlets stay as they are
 for the base shape. [Format](https://github.com/TrogonEngine/core/blob/main/contracts/assets/morph.go).
 
 By default, a mesh with a single submesh and at least 2,048 triangles gets meshlets and a level-of-detail chain. Set `"no_lod": true` in the source's `.meta` settings to disable both. See the [LOD test](bake/gltf_lod_test.go) and the [morph tests](bake/morph_test.go).
+
+## Alembic caches
+
+A `.abc` file from Blender, Maya or Houdini becomes one mesh that plays its motion: cloth, soft bodies, destruction or anything else that moves without a skeleton. The importer reads polygon meshes with their transforms, normals and first set of texture coordinates, places all objects and joins them. Settings go in the `.meta` file:
+
+```json
+{"scale": 0.01, "rate": 15, "clips": [{"name": "open", "start": 0, "end": 1.5}, {"name": "idle", "start": 1.5, "end": 4, "loop": true}],
+ "materials": {"sail": "0191a5f0-7c00-7000-8000-000000000001"}}
+```
+
+Play it with the `gfx.clip_play` component beside `gfx.mesh_instance`, or from Go as in the renderer's [guide to baked motion](https://github.com/TrogonEngine/render/blob/main/docs/ground.md). The steps are blended when they are drawn, so a lower `rate` often looks the same and saves memory: a vertex takes 12 bytes a step. `materials` names mesh objects, the transforms right above them, or face sets. A mesh with one material gets levels of detail, made from the first step.
+
+The faces must stay the same through the whole file: export fluids and other meshes that change their faces in another way. Files in the old HDF5 container are refused. Subdivision surfaces are drawn as their cage. Cameras, curves, points, vertex colours and velocities are left out, and motion blur uses the steps instead.
 
 ## Test
 

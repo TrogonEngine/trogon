@@ -8,7 +8,7 @@
 // them. With a [bake.Baker] watching the folder, saving in the program
 // changes the running game.
 //
-// [Blender] converts .blend, .fbx, .obj, .usd, .stl, .ply and .abc files,
+// [Blender] converts .blend, .fbx, .obj, .usd, .stl and .ply files,
 // [Inkscape] .svg and [FFmpeg] compressed audio. [Command] adds any other
 // program. Krita, Photoshop and Aseprite files need no link: package bake
 // reads them.

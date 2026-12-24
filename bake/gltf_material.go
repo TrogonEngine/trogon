@@ -10,7 +10,29 @@ import (
 	"github.com/qmuntal/gltf"
 
 	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/core/contracts/gfx"
 )
+
+// The nodes of filmGraph that hold the film's factors.
+const (
+	filmStrength = 2
+	filmThinnest = 5
+	filmThickest = 6
+)
+
+// filmGraph varies a thin film by the green and the blue channel of the
+// occlusion texture.
+func filmGraph(strength, thickness bool) *gfx.SurfaceGraph {
+	g := &gfx.SurfaceGraph{Nodes: []gfx.PixelNode{{Op: "mask_g"}, {Op: "parameter"}, {Op: "multiply", Inputs: []int{1, 2}},
+		{Op: "mask_b"}, {Op: "parameter"}, {Op: "parameter"}, {Op: "mix", Inputs: []int{5, 6, 4}}}, Outputs: map[string]int{}}
+	if strength {
+		g.Outputs["film"] = 3
+	}
+	if thickness {
+		g.Outputs["film_thickness"] = 7
+	}
+	return g
+}
 
 // materialExtensions keeps the constants supported by the layered lit
 // shader. bindLinear packs compatible scalar maps into the linear textures.
@@ -171,11 +193,41 @@ func (im *gltfImport) materialExtensions(m *gltf.Material, out *assets.Material)
 			im.warn(name, "%s: KHR_materials_dispersion needs a transmissive volume", name)
 		}
 	}
+	film := struct {
+		Factor           float64          `json:"iridescenceFactor"`
+		IOR              float64          `json:"iridescenceIor"`
+		Thinnest         float64          `json:"iridescenceThicknessMinimum"`
+		Thickness        float64          `json:"iridescenceThicknessMaximum"`
+		Texture          *json.RawMessage `json:"iridescenceTexture"`
+		ThicknessTexture *json.RawMessage `json:"iridescenceThicknessTexture"`
+	}{IOR: 1.3, Thinnest: 100, Thickness: 400}
+	if read("KHR_materials_iridescence", &film) && film.Factor != 0 {
+		if film.Factor < 0 || film.Factor > 1 || film.IOR < 1 || film.Thickness < 0 || film.Thinnest < 0 {
+			return corrupt("invalid iridescence factors")
+		}
+		// Without a thickness texture, glTF uses the maximum everywhere.
+		out.Optics.Film = float32(film.Factor)
+		out.Optics.FilmIOR = float32(min(film.IOR, 3))
+		out.Optics.FilmThickness = float32(min(film.Thickness, 10000))
+		if film.IOR > 3 || film.Thickness > 10000 {
+			im.warn(name, "%s: iridescence clamped to an IOR of %v and %v nm", name, out.Optics.FilmIOR, out.Optics.FilmThickness)
+		}
+		if g := out.Surface; g != nil {
+			g.Nodes[filmStrength-1].Value = out.Optics.Film
+			g.Nodes[filmThinnest-1].Value = float32(min(film.Thinnest, 10000))
+			g.Nodes[filmThickest-1].Value = out.Optics.FilmThickness
+		} else if film.Texture != nil || film.ThicknessTexture != nil {
+			im.report(MaterialExtension, name, "Bake the coat and the specular weight into factors, or use the occlusion map's UV set and sampler.",
+				"%s: iridescence textures ignored: the material's other maps leave them no room", name)
+		}
+	} else {
+		out.Surface = nil // a map of a film that is off
+	}
 	for _, ext := range slices.Sorted(maps.Keys(m.Extensions)) {
 		switch {
 		case ext == "KHR_materials_anisotropy", ext == "KHR_materials_sheen", ext == "KHR_materials_volume":
 		case ext == "KHR_materials_emissive_strength", ext == "KHR_materials_clearcoat", ext == "KHR_materials_transmission":
-		case ext == "KHR_materials_ior", ext == "KHR_materials_specular", ext == "KHR_materials_dispersion":
+		case ext == "KHR_materials_ior", ext == "KHR_materials_specular", ext == "KHR_materials_dispersion", ext == "KHR_materials_iridescence":
 		default:
 			im.report(MaterialExtension, name, "Bake the effect into core material channels.", "%s: extension %s ignored", name, ext)
 		}
