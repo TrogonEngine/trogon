@@ -398,6 +398,10 @@ type Instance struct {
 	Morphs MorphRange
 	// ReflectInWater opts this opaque or masked part into planar ocean captures.
 	ReflectInWater bool
+	// Channels are the light channels the instance is in, one per bit. A
+	// light reaches it, and it casts that light's shadows, when the two
+	// share a channel. Zero is every channel.
+	Channels uint8
 }
 
 // DirectionalLight is the sun.
@@ -416,6 +420,9 @@ type DirectionalLight struct {
 	// the distance from their caster by this much. 0 means
 	// [DefaultSunAngle]; below 0, shadows are hard.
 	Angle float32
+	// Channels are the light channels it lights ([Instance.Channels]).
+	// Zero is every channel.
+	Channels uint8
 }
 
 // DefaultSunAngle is the sun's angular diameter seen from the Earth,
@@ -493,6 +500,9 @@ type Light struct {
 	Pattern uint32
 	// Volumetric scales local fog illumination. Zero disables scattering.
 	Volumetric float32
+	// Channels are the light channels it lights ([Instance.Channels]).
+	// Zero is every channel.
+	Channels uint8
 }
 
 // ProbePlacement places a room probe ([Renderer.CreateProbe]) for this

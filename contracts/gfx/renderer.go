@@ -107,6 +107,10 @@ type PipelineKey struct {
 	Depth        DepthState
 	ColorFormat  TextureFormat
 	SampleCount  uint8 // 0 means 1
+	// Lighting 1 adds what few scenes use to a program with the built-in
+	// lighting: light channels, tube lights, light images and a second
+	// directional light. The renderer sets it in frames that need it.
+	Lighting uint8
 }
 
 // PipelineStats are the pipeline cache's counters.

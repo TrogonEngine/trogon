@@ -130,7 +130,7 @@
       "package": "github.com/trogonengine/core/contracts/gfx",
       "go_type": "MeshInstance",
       "version": 1,
-      "fingerprint": "121f0bb0c9bd880c",
+      "fingerprint": "6a2de76db12c4790",
       "fields": [
         {
           "id": 1,
@@ -152,6 +152,12 @@
           "kind": "vec4",
           "class": "authored",
           "colour": true
+        },
+        {
+          "id": 4,
+          "name": "channels",
+          "kind": "uint",
+          "class": "authored"
         }
       ]
     },
@@ -161,7 +167,7 @@
       "package": "github.com/trogonengine/core/contracts/gfx",
       "go_type": "SceneLight",
       "version": 1,
-      "fingerprint": "b34e94bcaedda1c5",
+      "fingerprint": "e4a576753cc08b76",
       "fields": [
         {
           "id": 1,
@@ -248,6 +254,12 @@
           "name": "temperature",
           "kind": "float32",
           "class": "authored"
+        },
+        {
+          "id": 15,
+          "name": "channels",
+          "kind": "uint",
+          "class": "authored"
         }
       ]
     },
@@ -286,7 +298,7 @@
       "package": "github.com/trogonengine/core/contracts/gfx",
       "go_type": "Sun",
       "version": 1,
-      "fingerprint": "afe2fb1791e81af4",
+      "fingerprint": "d8bee8a8cd71ff6e",
       "fields": [
         {
           "id": 1,
@@ -317,6 +329,12 @@
           "id": 5,
           "name": "temperature",
           "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "channels",
+          "kind": "uint",
           "class": "authored"
         }
       ]

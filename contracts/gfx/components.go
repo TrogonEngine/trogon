@@ -21,6 +21,9 @@ type MeshInstance struct {
 	Material uuid.UUID `god3:"id=2,name=material,class=authored,ref=asset:material"`
 	// Color is linear RGBA and multiplies the material's base colour.
 	Color mgl32.Vec4 `god3:"id=3,name=color,class=authored,min=0,colour"`
+	// Channels are the light channels it is in, one per bit: a light
+	// reaches it when the two share one. 0 is every channel.
+	Channels uint8 `god3:"id=4,name=channels,class=authored"`
 }
 
 // SceneLight is a point, spot or area light at the entity's
@@ -56,6 +59,9 @@ type SceneLight struct {
 	// Temperature tints Color by a colour temperature ([KelvinRGB]) without
 	// changing the brightness; 0 leaves Color alone.
 	Temperature float32 `god3:"id=14,name=temperature,class=authored,min=0,max=25000,unit=K"`
+	// Channels are the light channels it lights, one per bit; 0 is every
+	// channel. See [MeshInstance.Channels].
+	Channels uint8 `god3:"id=15,name=channels,class=authored"`
 }
 
 // DefaultMeshInstance is a new MeshInstance: no mesh, the default
@@ -100,6 +106,9 @@ type Sun struct {
 	// Temperature tints Color by a colour temperature ([KelvinRGB]) without
 	// changing the brightness; 0 leaves Color alone.
 	Temperature float32 `god3:"id=5,name=temperature,class=authored,min=0,max=25000,unit=K"`
+	// Channels are the light channels it lights, one per bit; 0 is every
+	// channel. See [MeshInstance.Channels].
+	Channels uint8 `god3:"id=6,name=channels,class=authored"`
 }
 
 // DefaultCamera is a new Camera: 45 degrees, near plane at 0.1 m, black.
