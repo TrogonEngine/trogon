@@ -179,8 +179,26 @@ func publish(name string, f *render.ReferenceFrame, rec receipt) error {
 	if err = errors.Join(err, meta.Sync(), meta.Close()); err != nil {
 		return err
 	}
-	if err = os.Rename(meta.Name(), name+".json"); err != nil {
+	if err = replaceFile(meta.Name(), name+".json"); err != nil {
 		return err
 	}
-	return os.Rename(file.Name(), name)
+	return replaceFile(file.Name(), name)
+}
+
+// replaceFile renames the closed temporary file tmp to dst. os.CreateTemp
+// makes files that only their owner can read, so the output takes the mode
+// of the file it replaces, or 0644 if it is new.
+func replaceFile(tmp, dst string) error {
+	perm := os.FileMode(0o644)
+	info, err := os.Stat(dst)
+	switch {
+	case err == nil:
+		perm = info.Mode().Perm()
+	case !errors.Is(err, os.ErrNotExist):
+		return err
+	}
+	if err := os.Chmod(tmp, perm); err != nil {
+		return err
+	}
+	return os.Rename(tmp, dst)
 }
