@@ -37,7 +37,7 @@ func setup(g game) error {
 	}
 	dir := filepath.Join(local, "Programs", g.Name)
 	shortcut := filepath.Join(programs, g.Title+".lnk")
-	if _, err := os.Lstat(dir); err == nil {
+	if installed(dir) {
 		if dialog(g.Title, "Remove this build from "+dir+" and remove its Start menu shortcut? Modified files will be kept.", 0x124) {
 			if err := g.remove(dir, shortcut); err != nil {
 				return err
@@ -45,10 +45,14 @@ func setup(g game) error {
 			dialog(g.Title, "Removal complete. Any modified or additional files remain in place.", 0x40)
 		}
 		return nil
+	}
+	question := "Install to " + dir + " for this user and add a Start menu shortcut? Keep this setup file to uninstall."
+	if _, err := os.Lstat(dir); err == nil {
+		question += " The folder already exists. Its files are kept, and any in the way of the game's own get a name ending in .old."
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if !dialog(g.Title, "Install to "+dir+" for this user and add a Start menu shortcut? Keep this setup file to uninstall.", 0x124) {
+	if !dialog(g.Title, question, 0x124) {
 		return nil
 	}
 	err = g.install(dir, shortcut, func(path string) error {

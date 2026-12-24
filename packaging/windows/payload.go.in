@@ -9,9 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 )
 
 //go:embed payload.zip
@@ -87,6 +89,78 @@ func (g game) unpack(dir string) error {
 	return nil
 }
 
+// installed reports whether dir holds an installation. A folder without the
+// receipt holds what an uninstall kept, or something else.
+func installed(dir string) bool {
+	_, err := os.Lstat(filepath.Join(dir, marker))
+	return err == nil
+}
+
+// moveAside renames what is at path to a free name ending in .old.
+func moveAside(path string) (string, error) {
+	old := path + ".old"
+	for i := 2; ; i++ {
+		if _, err := os.Lstat(old); errors.Is(err, os.ErrNotExist) {
+			return old, os.Rename(path, old)
+		} else if err != nil {
+			return "", err
+		}
+		old = fmt.Sprintf("%s.old%d", path, i)
+	}
+}
+
+// merge moves the staged installation into an existing folder and keeps all
+// that is there. What is in the way of a file or folder of the game gets a
+// name ending in .old. undo puts everything back, also after an error.
+func (g game) merge(stage, dir string) (undo func() error, err error) {
+	var steps []func() error
+	undo = func() error {
+		var errs []error
+		for _, step := range slices.Backward(steps) {
+			errs = append(errs, step())
+		}
+		return errors.Join(errs...)
+	}
+	names := slices.Sorted(maps.Keys(g.Files))
+	for _, n := range append(names, marker) { // the receipt last
+		name, err := filepath.Localize(n)
+		if err != nil {
+			return undo, err
+		}
+		path := dir
+		parts := strings.Split(name, string(filepath.Separator))
+		for i, part := range parts {
+			path = filepath.Join(path, part)
+			last := i == len(parts)-1
+			st, err := os.Lstat(path)
+			if err == nil && !last && st.IsDir() {
+				continue
+			}
+			if err == nil {
+				from := path
+				old, err := moveAside(from)
+				if err != nil {
+					return undo, err
+				}
+				steps = append(steps, func() error { return os.Rename(old, from) })
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return undo, err
+			}
+			if last {
+				err = os.Rename(filepath.Join(stage, name), path)
+			} else {
+				err = os.Mkdir(path, 0700)
+			}
+			if err != nil {
+				return undo, err
+			}
+			made := path
+			steps = append(steps, func() error { return os.Remove(made) })
+		}
+	}
+	return undo, nil
+}
+
 func (g game) install(dir, shortcut string, create func(string) error) error {
 	if err := os.MkdirAll(filepath.Dir(dir), 0700); err != nil {
 		return err
@@ -115,14 +189,26 @@ func (g game) install(dir, shortcut string, create func(string) error) error {
 	if err = os.WriteFile(filepath.Join(tmp, marker), []byte(receipt), 0600); err != nil {
 		return err
 	}
-	if _, err = os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
-		return errors.New("installation folder already exists")
+	if _, err = os.Lstat(shortcut); !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("the Start menu already has a shortcut with this name, move or delete it first: %s", shortcut)
 	}
-	if err = os.Rename(tmp, dir); err != nil {
+	undo := func() error { return g.remove(dir, "") }
+	st, err := os.Lstat(dir)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		err = os.Rename(tmp, dir)
+	case err == nil && st.IsDir() && !installed(dir):
+		if undo, err = g.merge(tmp, dir); err != nil {
+			err = errors.Join(err, undo())
+		}
+	case err == nil:
+		err = errors.New("installation folder already exists")
+	}
+	if err != nil {
 		return err
 	}
 	if err = writeFile(shortcut, bytes.NewReader(data), sum); err != nil {
-		return errors.Join(err, g.remove(dir, ""))
+		return errors.Join(err, undo())
 	}
 	return nil
 }

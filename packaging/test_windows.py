@@ -52,7 +52,7 @@ class WindowsTests(unittest.TestCase):
 # shortcut creation needs a Windows COM session, so substitute link bytes.
 LIFECYCLE = """
 package main
-import ("os"; "path/filepath"; "testing"; "errors")
+import ("maps"; "os"; "path/filepath"; "testing"; "errors")
 func TestLifecycle(t *testing.T) {
     g,err:=readGame()
     if err!=nil || g.Name!="demo"{t.Fatal(err,g)}
@@ -84,5 +84,72 @@ func TestLifecycle(t *testing.T) {
         if b,err:=os.ReadFile(f);err!=nil||string(b)!="user"{t.Fatal(f,err)}
     }
     if err:=g.remove(dir,link);err==nil{t.Fatal("uninstalled unowned directory")}
+}
+
+// tree lists the files under root with their contents.
+func tree(t *testing.T,root string)map[string]string{
+    t.Helper()
+    files:=map[string]string{}
+    err:=filepath.WalkDir(root,func(p string,d os.DirEntry,err error)error{
+        if err!=nil||d.IsDir(){return err}
+        b,err:=os.ReadFile(p)
+        name,_:=filepath.Rel(root,p)
+        files[filepath.ToSlash(name)]=string(b)
+        return err
+    })
+    if err!=nil{t.Fatal(err)}
+    return files
+}
+
+// Install again over what an uninstall kept.
+func TestReinstall(t *testing.T){
+    g,err:=readGame()
+    if err!=nil{t.Fatal(err)}
+    root:=t.TempDir()
+    dir:=filepath.Join(root,"demo")
+    link:=filepath.Join(root,"demo.lnk")
+    makeLink:=func(p string)error{return os.WriteFile(p,[]byte("link"),0600)}
+    put:=func(name,text string){
+        t.Helper()
+        p:=filepath.Join(dir,filepath.FromSlash(name))
+        if err:=errors.Join(os.MkdirAll(filepath.Dir(p),0700),os.WriteFile(p,[]byte(text),0600));err!=nil{t.Fatal(err)}
+    }
+    if err:=g.install(dir,link,makeLink);err!=nil{t.Fatal(err)}
+    fresh:=tree(t,dir)
+    put("mods/mine/mod.json","mod")
+    put("assets/level","edited")
+    if err:=g.remove(dir,link);err!=nil{t.Fatal(err)}
+    kept:=tree(t,root)
+    if len(kept)!=2||installed(dir){t.Fatal("after the uninstall",kept)}
+
+    // A failure leaves the folder as it was.
+    if err:=makeLink(link);err!=nil{t.Fatal(err)}
+    if err:=g.install(dir,link,makeLink);err==nil{t.Fatal("overwrote shortcut")}
+    if err:=os.Remove(link);err!=nil{t.Fatal(err)}
+    if got:=tree(t,root);!maps.Equal(got,kept){t.Fatal("refused install left",got)}
+    if err:=g.install(dir,filepath.Join(root,"missing","demo.lnk"),makeLink);err==nil{t.Fatal("no shortcut folder")}
+    if got:=tree(t,root);!maps.Equal(got,kept){t.Fatal("failed install left",got)}
+
+    // The mod stays, and the edited file makes way for the game's.
+    want:=maps.Clone(fresh)
+    want["mods/mine/mod.json"]="mod"
+    want["assets/level.old"]="edited"
+    if err:=g.install(dir,link,makeLink);err!=nil{t.Fatal(err)}
+    if got:=tree(t,dir);!maps.Equal(got,want)||!installed(dir){t.Fatal("installed",got)}
+
+    // Again, with a file where the game has a folder and the reverse.
+    if err:=g.remove(dir,link);err!=nil{t.Fatal(err)}
+    if err:=os.Rename(filepath.Join(dir,"assets"),filepath.Join(dir,"assets.old"));err!=nil{t.Fatal(err)}
+    put("assets","a file")
+    put("demo.exe/note","a folder")
+    delete(want,"assets/level.old")
+    want["assets.old/level.old"]="edited"
+    want["assets.old2"]="a file"
+    want["demo.exe.old/note"]="a folder"
+    if err:=g.install(dir,link,makeLink);err!=nil{t.Fatal(err)}
+    if got:=tree(t,dir);!maps.Equal(got,want){t.Fatal("installed",got)}
+    if err:=g.remove(dir,link);err!=nil{t.Fatal(err)}
+    for name:=range fresh{delete(want,name)}
+    if got:=tree(t,dir);!maps.Equal(got,want){t.Fatal("after the uninstall",got)}
 }
 """
