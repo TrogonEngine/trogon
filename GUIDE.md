@@ -102,6 +102,27 @@ cut. Palette supplies joint translations for GPU skinning. These lightweight
 constraints do not model fibre self-collision. Pose.Apply submits facial
 controls and paired correction products in the mesh's morph target order.
 
+`Fuzz` grows peach fuzz on a face: hairs of a millimetre or two that catch
+light from behind as a soft rim. Regions and a map set where it is thick,
+short or absent.
+
+```go
+fuzz, desc, err := appearance.Fuzz(face, appearance.FuzzStyle{
+    Regions: []appearance.FuzzRegion{
+        {Center: lips, Radius: .026, Density: 0, Length: 1},
+        {Center: cheek, Radius: .05, Density: 1.6, Length: 1.3},
+    },
+})
+```
+
+Create the mesh and the material with the renderer, and draw the fuzz with
+the transform, palette and morph weights of the face. It copies the joints
+and morph targets of the skin under each hair. A hair is thinner than a pixel,
+so the renderer draws it about a pixel wide and as much fainter. Farther away
+fewer hairs stand for the rest, and where a pixel covers 8 mm there are none.
+The mesh has at most 250,000 hairs of six vertices. The
+[fuzz example](examples/fuzz/main.go) grows it on a baked mesh file.
+
 Use Crowd.Append with a Wardrobe of local prototypes and keep the Crowd
 value on the actor. Its animation callback refreshes every 1, 2 or 4 ticks
 with hysteresis at 160 and 32 projected pixels per metre. The bind callback
