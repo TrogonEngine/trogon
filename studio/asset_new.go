@@ -23,6 +23,7 @@ func (e *studio) newMenu(at image.Point) {
 		{action{icon: "assets", label: "Folder"}, func() { e.askNewAsset("folder", "") }},
 		{action{icon: assetKinds[materialKind].icon, label: "Material"}, func() { e.askNewAsset("material", ".material") }},
 		{action{icon: assetKinds[sceneKind].icon, label: "Scene"}, func() { e.askNewAsset("scene", ".scene") }},
+		{action{icon: assetKinds[screenKind].icon, label: "Screen"}, func() { e.askNewScreen(e.assetPanel.dir) }},
 	})
 }
 

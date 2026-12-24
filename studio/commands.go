@@ -165,18 +165,8 @@ func newCommandTable() []command {
 		{id: "tool.pivot", label: "World or local axes", group: "Tools", key: k(platform.KeyL), where: in3D, off: poses},
 
 		{id: "view.flat", label: "2D or 3D view", group: "View", key: k(keyFlat), where: inScene},
-		{id: "view.screen", label: "UI Design", group: "View", key: k(keyCanvas), where: inScene | inDesign, off: func(e *studio) error {
-			if e.design.s == nil {
-				return errNoScreen
-			}
-			return nil
-		}},
-		{id: "view.character", label: "Character view", group: "View", key: k(keyCharacter), where: inScene | inCharacter, off: func(e *studio) error {
-			if e.char.ed == nil {
-				return errNoCharacter
-			}
-			return nil
-		}},
+		{id: "view.screen", label: "UI Design", group: "View", key: k(keyCanvas), where: inScene | inDesign},
+		{id: "view.character", label: "Character view", group: "View", key: k(keyCharacter), where: inScene | inCharacter},
 		{id: "view.frame", label: "Frame the selection", group: "View", key: k(platform.KeyF), where: inScene, off: picked},
 		{id: "view.all", label: "Frame everything", group: "View", key: k(keyFrameAll), where: inScene},
 		{id: "view.all.alt", label: "Frame everything, second key", group: "View", key: shift(platform.KeyF), where: inScene},

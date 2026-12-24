@@ -571,18 +571,10 @@ func (e *studio) paintTop(p painter) {
 		r := image.Rect(next, group.Min.Y+inset, next+width, group.Max.Y-inset)
 		next = r.Max.X + gap
 		fg, tint, on := uint32(theme.Quiet), uint32(theme.Quiet), e.viewIndex() == i
-		var reason error
-		if i == 2 && e.design.s == nil {
-			reason = errNoScreen
-		} else if i == 3 && e.char.ed == nil {
-			reason = errNoCharacter
-		}
 		switch {
 		case on:
 			p.box(r, 5, theme.Raised, theme.Bevel)
 			fg, tint = theme.Bright, theme.Jade
-		case reason != nil:
-			fg, tint = 0x5f666d, 0x5f666d
 		case p.over(r):
 			fg, tint = theme.Bright, theme.Bright
 		}
@@ -594,7 +586,7 @@ func (e *studio) paintTop(p painter) {
 		x := r.Min.X + (r.Dx()-tw-20)/2
 		p.icon(v.icon, x+7, mid, 14, tint)
 		p.text(image.Rect(x+20, r.Min.Y, r.Max.X, r.Max.Y), label, theme.Small, fg, on)
-		p.register(r, button{name: v.name + " view", role: "tab", shortcut: v.key, selected: on, disabled: reason != nil, unavailable: reason, field: "view/" + v.name, do: func() { e.show(i) }})
+		p.register(r, button{name: v.name + " view", role: "tab", shortcut: v.key, selected: on, field: "view/" + v.name, do: func() { e.show(i) }})
 	}
 
 	name, dirty := e.title()

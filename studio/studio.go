@@ -737,11 +737,6 @@ func (e *studio) Shutdown(*core.App) error {
 	return errors.Join(saveErr, playErr, e.char.closeSpeech(), e.game.close(), e.flow.close())
 }
 
-var (
-	errNoScreen    = errors.New("no screen is open. Choose one in Project settings, Maps & startup, then open the project again")
-	errNoCharacter = errors.New("no character is open. Choose one in Project settings, Maps & startup, then open the project again")
-)
-
 func (e *studio) execute(key platform.Key, ctrl bool) {
 	if e.closing != nil || e.quitApproved {
 		e.closeKey(key)
@@ -888,6 +883,9 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 			return
 		}
 	}
+	if e.viewNeedsFile(key, ctrl) {
+		return
+	}
 	if key == keyPlay && e.game.dir != "" && e.play == nil && e.drag == nil && e.conflict == nil {
 		e.startGame()
 		return
@@ -941,8 +939,6 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		}
 	case key == keyCanvas:
 		switch {
-		case e.design.s == nil:
-			err = errNoScreen
 		case e.play != nil:
 			err = errors.New("stop Play before opening the screen")
 		default:
@@ -950,8 +946,6 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		}
 	case key == keyCharacter:
 		switch {
-		case e.char.ed == nil:
-			err = errNoCharacter
 		case e.play != nil:
 			err = errors.New("stop Play before opening the character")
 		default:

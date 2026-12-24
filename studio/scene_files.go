@@ -66,9 +66,12 @@ func (e *studio) openFiles() {
 					e.fail(err)
 				}
 				e.redraw()
-			}}
+			}, side: &popupItem{action{icon: "group", label: "Duplicate"}, func() { e.closeSheet(); e.duplicateScene(name) }}}
 			if row.note == "." {
 				row.note = ""
+			}
+			if e.startsHere(name) {
+				row.note = strings.TrimPrefix(row.note+"  ·  the game starts here", "  ·  ")
 			}
 			i := slices.IndexFunc(e.open, func(s *project.Scene) bool { return s.Path == name })
 			if i < 0 {
