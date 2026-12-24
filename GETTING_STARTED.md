@@ -97,7 +97,7 @@ Write a plugin in Go with `core.Plugin` and compile it into the game. The [platf
 
 ```sh
 GOWORK=off bash tools/check.sh -short   # integration checks
-bash packaging/plugins.sh matrix        # the module versions of this checkout
+(cd tools/lint && go run ./cmd/sdkmatrix)  # the fork versions of this checkout
 ```
 
 [Working with the modules](docs/modules.md) sets up a workspace with all of them. Read [CONTRIBUTING](CONTRIBUTING.md) and the [release policy](docs/versions.md) before you send a change.

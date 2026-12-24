@@ -25,7 +25,7 @@ first=$(stage "$store")
 [[ ! -e $store/current ]]
 use "$first"
 [[ ! -e $store/previous ]]
-bash packaging/plugins.sh matrix | cmp - "$store/current/versions.json"
+(cd tools/lint && go run ./cmd/sdkmatrix) | cmp - "$store/current/versions.json"
 for tool in assetbake scenefmt toolcheck; do
   [[ -x $store/current/$tool ]]
   grep -Fq "github.com/trogonengine/trogon/cmd/$tool" "$store/current/build-info.txt"

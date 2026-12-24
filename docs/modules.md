@@ -47,7 +47,7 @@ The following Bash commands clone the SDK, components and example game into a fr
 )
 ```
 
-Update dependencies before consumers. For example, test Core before Render, then test the editor against the selected Assets and Render revisions. The optional Agents API uses the editor's asset browser. Check the SDK and Waterworks last. The [dependency check](../tools/lint/cmd/depcheck/main.go) lists which direct dependencies count as one coordinated SDK update. Procedural, Worlds and Characters are part of that group. Game UI, Audio3D and the audio fork are separate dependency decisions.
+Update dependencies before consumers. For example, test Core before Render, then test the editor against the selected Assets and Render revisions. The optional Agents API uses the editor's asset browser. Check the SDK and Waterworks last. The [dependency check](../tools/lint/cmd/depcheck/main.go) allows one direct dependency upgrade per change. In a game, a fork may move together with the SDK when the new SDK requires that version of it.
 
 If your game imports UI directly, upgrade the SDK, renderer and UI together only when the new renderer and UI versions exactly match the SDK's `go.mod`. This keeps the GPU event interface consistent across both modules. Download the SDK first with `GOWORK=off go mod download github.com/trogonengine/trogon`. The dependency check reads the cached manifest offline. If the manifest is missing or the versions differ, it counts the UI upgrade separately.
 

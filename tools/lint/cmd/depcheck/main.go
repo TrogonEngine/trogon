@@ -9,7 +9,9 @@
 //     change: be added, removed or move to another version;
 //   - changes to indirect requirements that come with it are allowed, as
 //     go get moves them along; with no direct change, at most one indirect
-//     requirement may change.
+//     requirement may change;
+//   - a fork moves with the SDK when the new SDK requires that version of
+//     it, and dropping a requirement of ours is not an upgrade.
 //
 // Usage, anywhere in the repository:
 //
@@ -175,42 +177,36 @@ func toolchain(f *modfile.File) string {
 }
 
 const (
-	sdkPath    = "github.com/trogonengine/trogon"
-	renderPath = "github.com/trogonengine/trogon/render"
-	uiPath     = "github.com/trogonengine/ui"
+	org     = "github.com/trogonengine/"
+	sdkPath = org + "trogon"
 )
 
-// A UI consumer and the renderer must agree on the GPU event interface.
-// Count a UI upgrade with the SDK only when the upgraded SDK pins both
-// new versions exactly. An independent fork update still needs its own PR.
-func matchesSDK(changes []change, load func(string) []byte) bool {
-	var sdk, render, ui string
+// withSDK reports which forks move with the SDK: those now at the version
+// the new SDK requires. A game and the engine must agree on them, so they
+// belong to one change.
+func withSDK(changes []change, load func(version string) []byte) map[string]bool {
+	i := slices.IndexFunc(changes, func(c change) bool { return c.Path == sdkPath })
+	if i < 0 {
+		return nil
+	}
+	sdk := changes[i]
+	if sdk.Indirect || sdk.Old == "" || semver.Compare(sdk.New, sdk.Old) <= 0 {
+		return nil
+	}
+	m, err := modfile.Parse("go.mod", load(sdk.New), nil)
+	if err != nil || m.Module == nil || m.Module.Mod.Path != sdkPath || len(m.Replace) != 0 {
+		return nil
+	}
+	out := map[string]bool{}
 	for _, c := range changes {
-		if c.Indirect || c.Old == "" || semver.Compare(c.New, c.Old) <= 0 {
+		if !strings.HasPrefix(c.Path, org) || c.Path == sdkPath || semver.Compare(c.New, c.Old) <= 0 {
 			continue
 		}
-		switch c.Path {
-		case sdkPath:
-			sdk = c.New
-		case renderPath:
-			render = c.New
-		case uiPath:
-			ui = c.New
-		}
-	}
-	if sdk == "" || render == "" || ui == "" {
-		return false
-	}
-	m, err := modfile.Parse("go.mod", load(sdk), nil)
-	if err != nil || m.Module == nil || m.Module.Mod.Path != sdkPath || len(m.Replace) != 0 {
-		return false
-	}
-	pinned := func(path, version string) bool {
-		return slices.ContainsFunc(m.Require, func(r *modfile.Require) bool {
-			return r.Mod.Path == path && r.Mod.Version == version
+		out[c.Path] = slices.ContainsFunc(m.Require, func(r *modfile.Require) bool {
+			return r.Mod.Path == c.Path && r.Mod.Version == c.New
 		})
 	}
-	return pinned(renderPath, render) && pinned(uiPath, ui)
+	return out
 }
 
 // Check only the module already downloaded for the build. A cache miss
@@ -232,25 +228,10 @@ func cachedSDK(version string) []byte {
 // verdict returns why changes break the one-upgrade rule, or "".
 func verdict(changes []change) string {
 	var direct, indirect []string
-	// A checkout upgrading the Trogon SDK also pins its matching components.
-	// Count this set as one direct SDK change. Forks and third-party modules
-	// still count separately, even when hosted by the same organization.
-	sdk := false
-	uiPinned := matchesSDK(changes, cachedSDK)
+	moved := withSDK(changes, cachedSDK)
 	for _, c := range changes {
-		if uiPinned && c.Path == uiPath {
+		if moved[c.Path] || c.New == "" && strings.HasPrefix(c.Path, org) {
 			continue
-		}
-		if !c.Indirect {
-			switch c.Path {
-			case sdkPath, "github.com/trogonengine/trogon/core", "github.com/trogonengine/trogon/physics", "github.com/trogonengine/trogon/navigation", "github.com/trogonengine/trogon/animation", "github.com/trogonengine/trogon/assets", renderPath, "github.com/trogonengine/trogon/playtest", "github.com/trogonengine/trogon/editor", "github.com/trogonengine/trogon/agents",
-				"github.com/trogonengine/trogon/mixer", "github.com/trogonengine/trogon/diagnostics", "github.com/trogonengine/trogon/effects", "github.com/trogonengine/trogon/text",
-				"github.com/trogonengine/trogon/procedural", "github.com/trogonengine/trogon/worlds", "github.com/trogonengine/trogon/characters", "github.com/trogonengine/trogon/mods":
-				if sdk {
-					continue
-				}
-				sdk = true
-			}
 		}
 		if c.Indirect {
 			indirect = append(indirect, c.Path)

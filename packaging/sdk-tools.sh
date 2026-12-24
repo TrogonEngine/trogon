@@ -104,7 +104,7 @@ export GOOS=linux GOARCH=amd64 GOAMD64=v1
 [[ $(go env GOVERSION) == "$(awk '$1=="toolchain" {print $2}' go.mod)" ]] || die "use the Go toolchain in go.mod"
 out="$tmp/package"
 mkdir "$out"
-bash packaging/plugins.sh matrix > "$out/versions.json"
+(cd tools/lint && go run ./cmd/sdkmatrix) > "$out/versions.json"
 go build -mod=readonly -trimpath -buildvcs=true -o "$out/" ./cmd/assetbake ./cmd/scenefmt ./cmd/toolcheck
 (cd "$out" && for tool in assetbake scenefmt toolcheck; do go version -m "$tool"; done) > "$out/build-info.txt"
 checksums "$out" > "$out/SHA256SUMS"

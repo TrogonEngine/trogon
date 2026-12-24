@@ -111,56 +111,62 @@ func TestAgainstThisRepository(t *testing.T) {
 	}
 }
 
-func TestSDKModulesMoveTogether(t *testing.T) {
-	revisions := []change{{Path: "github.com/trogonengine/trogon"}, {Path: "github.com/trogonengine/trogon/core"}, {Path: "github.com/trogonengine/trogon/assets"}}
-	for _, name := range []string{"github.com/trogonengine/trogon/mixer", "github.com/trogonengine/trogon/diagnostics", "github.com/trogonengine/trogon/effects", "github.com/trogonengine/trogon/text", "github.com/trogonengine/trogon/procedural", "github.com/trogonengine/trogon/worlds", "github.com/trogonengine/trogon/characters", "github.com/trogonengine/trogon/mods"} {
-		revisions = append(revisions, change{Path: name})
-	}
-	if msg := verdict(revisions); msg != "" {
+func TestForksCountSeparately(t *testing.T) {
+	sdk := change{Path: sdkPath, New: "v0.2.0"}
+	if msg := verdict([]change{sdk}); msg != "" {
 		t.Fatal(msg)
 	}
-	for _, path := range []string{"github.com/trogonengine/trogon/audio3d", "github.com/trogonengine/corex", "github.com/trogonengine/mods-extra", "github.com/trogonengine/ui", "github.com/gogpu/gogpu", "go"} {
-		if verdict(append(revisions, change{Path: path})) == "" {
-			t.Errorf("unrelated dependency grouped into SDK: %s", path)
+	for _, path := range []string{"github.com/trogonengine/ui", "github.com/trogonengine/gpu", "github.com/gogpu/gogpu", "go"} {
+		if verdict([]change{sdk, {Path: path, New: "v0.2.0"}}) == "" {
+			t.Errorf("counted %s with the SDK", path)
 		}
 	}
 }
 
-func TestUIFollowsOnlyThePinnedSDKMatrix(t *testing.T) {
-	const matrix = `module github.com/trogonengine/trogon
-require github.com/trogonengine/trogon/render v0.2.0
+func TestDroppingOurModules(t *testing.T) {
+	drop := []change{{Path: org + "core", Old: "v0.1.0"}, {Path: org + "render", Old: "v0.1.0"}}
+	if msg := verdict(drop); msg != "" {
+		t.Fatal(msg)
+	}
+	if verdict(append(drop, change{Path: "a.example/x", Old: "v1.0.0"}, change{Path: "b.example/y", Old: "v1.0.0"})) == "" {
+		t.Error("two foreign requirements dropped in one change")
+	}
+}
+
+func TestForksFollowTheSDK(t *testing.T) {
+	const mod = `module github.com/trogonengine/trogon
+require github.com/trogonengine/gpu v0.2.0
 require github.com/trogonengine/ui v0.3.0 // indirect
 `
 	group := []change{
 		{Path: sdkPath, Old: "v0.1.0", New: "v0.2.0"},
-		{Path: renderPath, Old: "v0.1.0", New: "v0.2.0"},
-		{Path: uiPath, Old: "v0.1.0", New: "v0.3.0"},
+		{Path: org + "gpu", Old: "v0.1.0", New: "v0.2.0"},
+		{Path: org + "ui", Old: "v0.1.0", New: "v0.3.0"},
 	}
 	for _, tt := range []struct {
 		name    string
 		changes []change
 		mod     string
-		want    bool
+		ui, gpu bool
 	}{
-		{"aligned", group, matrix, true},
-		{"missing SDK", group[1:], matrix, false},
-		{"unchanged render", []change{group[0], group[2]}, matrix, false},
-		{"cache miss", group, "", false},
-		{"bad manifest", group, "require (", false},
-		{"different module", group, strings.Replace(matrix, sdkPath, "example.com/game", 1), false},
-		{"different renderer", group, strings.Replace(matrix, "v0.2.0", "v0.2.1", 1), false},
-		{"different UI", group, strings.Replace(matrix, "v0.3.0", "v0.3.1", 1), false},
-		{"replacement", group, matrix + "replace github.com/trogonengine/ui => ../ui", false},
+		{"aligned", group, mod, true, true},
+		{"no SDK change", group[1:], mod, false, false},
+		{"SDK downgrade", []change{{Path: sdkPath, Old: "v0.3.0", New: "v0.2.0"}, group[1], group[2]}, mod, false, false},
+		{"cache miss", group, "", false, false},
+		{"bad manifest", group, "require (", false, false},
+		{"different module", group, strings.Replace(mod, sdkPath, "example.com/game", 1), false, false},
+		{"different UI", group, strings.Replace(mod, "v0.3.0", "v0.3.1", 1), false, true},
+		{"replacement", group, mod + "replace github.com/trogonengine/ui => ../ui", false, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			got := matchesSDK(tt.changes, func(v string) []byte {
+			got := withSDK(tt.changes, func(v string) []byte {
 				if v != "v0.2.0" {
 					t.Fatalf("looked up SDK %s", v)
 				}
 				return []byte(tt.mod)
 			})
-			if got != tt.want {
-				t.Fatalf("matchesSDK = %t, want %t", got, tt.want)
+			if got[org+"ui"] != tt.ui || got[org+"gpu"] != tt.gpu {
+				t.Fatalf("withSDK = %v, want ui %t and gpu %t", got, tt.ui, tt.gpu)
 			}
 		})
 	}

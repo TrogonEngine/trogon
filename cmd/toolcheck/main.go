@@ -62,7 +62,7 @@ var (
 	hexPattern      = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 )
 
-// matrix holds the fields of `packaging/plugins.sh matrix` that the check
+// matrix holds the fields of tools/lint/cmd/sdkmatrix that the check
 // reads.
 type matrix struct {
 	SDK       string `json:"sdk"`

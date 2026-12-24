@@ -1,37 +1,20 @@
-# Independent plugin versions
+# Versions and releases
 
-The SDK tests a set of exact pins in [go.mod](../go.mod). Every Trogon module has independent SemVer tags: the Mixer, Diagnostics, Effects and Text plugins, and Agents, Animation, Assets, Core, Editor, Navigation, Physics, Playtest and Render. One plugin can ship a new build while the others stay on their current versions. The SDK's own [VERSION](../VERSION) names its release line. The Git tag identifies the published commit. Later changes on main never modify that tag.
+The engine is one Go module, `github.com/trogonengine/trogon`, with one version. [VERSION](../VERSION) names its release line and the Git tag identifies the published commit. Later changes on main never modify that tag. The [forks](modules.md#fork-dependencies) keep their own repositories and tags, and [go.mod](../go.mod) requires an exact version of each.
 
 ```sh
-bash packaging/plugins.sh matrix
-bash packaging/plugins.sh check
+(cd tools/lint && go run ./cmd/sdkmatrix)
 ```
 
-The JSON matrix lists the SDK version, Go toolchain and Trogon module pins. The tool bundle carries the same matrix alongside its Git build information, and its `toolcheck` verifies that every tool was built from those pins (see [Linux SDK tools](../packaging/README.md#provenance)). In a game, run `GOWORK=off go list -m all` to see the actual module graph. Import [forks](modules.md#fork-dependencies) by their `github.com/trogonengine/...` paths. Go resolves them through ordinary requirements.
+This prints the SDK version, the Go toolchain and the fork versions as JSON. The tool bundle carries the same matrix alongside its Git build information, and its `toolcheck` verifies that every tool was built from those versions (see [Linux SDK tools](../packaging/README.md#provenance)). In a game, run `GOWORK=off go list -m all` to see the actual module graph.
 
-## Update policy
+## Update a fork
 
-[Update plugin versions](../.github/workflows/plugins.yml) checks the four plugins and the SDK's other release pins daily at 06:23 UTC. A module pinned to a pseudo-version stays put until someone pins a release. Run it manually with **Apply** off to preview a change. Scheduled runs and manual runs with **Apply** on can open a dependency PR. It can take time for a new tag to appear on the Go proxy.
-
-| Current pin | Eligible automatic changes |
-| --- | --- |
-| `v0.1.0-alpha.1` | Later alphas for 0.1.0 or the final 0.1.0 release |
-| `v0.3.2` | Later stable patches in 0.3 |
-| `v1.2.3` | Later stable minor or patch releases within v1 |
-
-The resolver skips pseudo-versions, downgrades, excluded versions, other prerelease channels and new major versions. The Go module path must match the major version. New requirements, indirect upgrades, toolchain changes and fork changes need a separate review. Plugins cannot replace the SDK's pins. A failed check leaves main unchanged.
-
-The updater tries all eligible releases together first. This lets related modules move together. If the resulting dependency graph violates the pin policy, breaks the build or fails the SDK architecture test, the updater tries each proposed pin in module path order. Each successful trial becomes the starting point for the next. Look for `Selected` and `Deferred` in the log. For example, a Core update that breaks the pinned Physics interface can wait while Navigation advances.
-
-A failed download, dependency resolution error or checksum failure stops the run. No files change when every candidate is deferred. The next run retries deferred modules. A group that needs to move together can still require a separate PR if another conflict blocks the full batch.
-
-The read-only job tests the final selection, cross-builds and packages the SDK. A separate job resolves the versions again on the original SDK commit. It accepts only the same patch to `go.mod` and `go.sum`, and opens or refreshes the `deps/plugin-versions` PR only while main is still at that base. Merging that PR runs CI on main, which then opens the release PR. Game checkouts and Waterworks stay untouched.
-
-To inspect a proposed update locally, start with a clean checkout.
+Update one fork per pull request. `tools/check.sh` compares go.mod with main and refuses more.
 
 ```sh
-bash packaging/plugins.sh update
-git diff -- go.mod go.sum
+GOWORK=off go get github.com/trogonengine/ui@<version>
+GOWORK=off go mod tidy
 GOWORK=off bash tools/check.sh -short
 ```
 
@@ -48,7 +31,7 @@ Without `-from`, it applies every pin and fork of the candidate. With `-from`, i
 
 ## Automatic releases
 
-Each repository releases independently. A green main CI runs the [release action](../.github/actions/release) in a fresh checkout. The plugins pin that action to an SDK commit. Pull request builds and tag builds cannot publish. This follows [Release Drafter](https://github.com/release-drafter/release-drafter)'s PR categories and version rules, with a tracked changelog and a Git transaction for Go tags.
+A green main CI runs the [release action](../.github/actions/release) in a fresh checkout. Pull request builds and tag builds cannot publish. This follows [Release Drafter](https://github.com/release-drafter/release-drafter)'s PR categories and version rules, with a tracked changelog and a Git transaction for Go tags.
 
 The action matches merged PRs against first-parent commits since the previous tag. Use a clear PR title. Add labels or use a conventional title to choose the section. A plain PR title still appears under Changed. Use `skip-changelog` or `skip-release` to omit an internal PR. Direct pushes qualify only with `feat:`, `fix:`, `perf:`, `revert:`, `deps:` or `chore(deps):` prefixes. Scopes and a breaking `!` are supported. An empty selection leaves the version alone.
 
@@ -58,7 +41,7 @@ The action matches merged PRs against first-parent commits since the previous ta
 | Added | `feature`, `enhancement`, `semver:minor` | Minor |
 | Fixed, Performance, Dependencies or Changed | `bug`, `performance`, `dependencies`, `semver:patch` | Patch |
 
-The highest impact wins. During alpha, beta or rc, only the numeric suffix advances. For example, Mixer can go from `v0.1.0-alpha.1` to `v0.1.0-alpha.2` while Text stays on alpha.1. Promotion to another channel or stable requires an explicit release decision. Keep VERSION, the first changelog entry and the matching tags together for manual promotions.
+The highest impact wins. During alpha, beta or rc, only the numeric suffix advances. Promotion to another channel or stable requires an explicit release decision. Keep VERSION, the first changelog entry and the matching tags together for manual promotions.
 
 Changes reach `main` through pull requests. After tests pass, the bot updates
 `VERSION` and `CHANGELOG.md` on `release/next` and opens or refreshes a
@@ -107,9 +90,7 @@ GITHUB_REPOSITORY=TrogonEngine/trogon python3 -I .github/actions/release/release
 python3 -B -m unittest discover -s .github/actions/release
 ```
 
-For a plugin, run the same script by absolute path from the plugin checkout and set GITHUB_REPOSITORY to its name, for example `TrogonEngine/text`.
-
-If GitHub Releases was unavailable after the push, dispatch **CI** on current main. It repairs the missing release from the changelog before processing new changes. Verify the resulting tag from a clean consumer with `GOWORK=off go mod download -json github.com/trogonengine/mixer@v0.1.0-alpha.1`, substituting your module and version.
+If GitHub Releases was unavailable after the push, dispatch **CI** on current main. It repairs the missing release from the changelog before processing new changes. Verify the resulting tag from a clean consumer with `GOWORK=off go mod download -json github.com/trogonengine/trogon@v0.3.0`, substituting your version.
 
 To undo a bad SDK update, revert the pin change, add a Go `exclude` for that version, tidy and run the suite. Publish a fresh correction and keep existing tags immutable.
 
