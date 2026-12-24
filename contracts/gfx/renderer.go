@@ -225,6 +225,7 @@ type RenderStats struct {
 	Portals       PortalStats
 	// Displacement counts the surfaces moved by a height map.
 	Displacement DisplacementStats
+	Volumes      VolumeStats
 }
 
 // DisplacementStats describes the latest frame's displaced instances

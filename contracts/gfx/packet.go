@@ -160,6 +160,8 @@ type FramePacket struct {
 	Capsules []Capsule
 	// Portals are the mirrors and the openings to other places.
 	Portals []Portal
+	// Volumes are the smoke, fire and clouds with a shape of their own.
+	Volumes []Volume
 }
 
 // Reset empties the packet and keeps its capacity.
@@ -182,6 +184,7 @@ func (p *FramePacket) Reset() {
 	p.Morphs = p.Morphs[:0]
 	p.Capsules = p.Capsules[:0]
 	p.Portals = p.Portals[:0]
+	p.Volumes = p.Volumes[:0]
 }
 
 // ViewTarget says where a view is drawn.
