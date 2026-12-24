@@ -44,6 +44,8 @@ const (
 var (
 	solidLine     = debugdraw.Style{Color: mgl32.Vec4{.06, .75, .30, 1}, Width: 1.5, Hidden: .25}
 	triggerLine   = debugdraw.Style{Color: mgl32.Vec4{.95, .50, .03, 1}, Width: 1.5, Hidden: .25}
+	shapeLine     = debugdraw.Style{Color: mgl32.Vec4{1, .55, .08, 1}, Width: 1.5, Hidden: .2}
+	meshLine      = debugdraw.Style{Color: mgl32.Vec4{.42, .52, .55, 1}, Width: 1, Hidden: 0}
 	characterLine = debugdraw.Style{Color: mgl32.Vec4{.10, .45, 1, 1}, Width: 1.5, Hidden: .25}
 )
 
@@ -67,7 +69,8 @@ func (e *studio) prepareColliders(r *render.Renderer) {
 	if c.owner != r { // also after the graphics device was lost
 		c.owner, c.pass, c.broken, c.shown = r, nil, false, false
 	}
-	show := c.on && !c.broken && !e.flat && !e.design.on && !e.char.on && e.previewDoc == nil && e.surfaceEditor == nil && e.game.host == nil && e.scene != nil
+	shapes := e.shownShapes()
+	show := (c.on || len(shapes) > 0 || e.view.shade == shadeLines) && !c.broken && !e.flat && !e.design.on && !e.char.on && e.previewDoc == nil && e.surfaceEditor == nil && e.game.host == nil && e.scene != nil
 	if !show {
 		if c.shown {
 			c.pass.Clear()
@@ -89,6 +92,21 @@ func (e *studio) prepareColliders(r *render.Renderer) {
 	}
 	c.pass.Clear()
 	c.shown, c.drawn = true, e.view.generation
+	if e.view.shade == shadeLines {
+		e.meshLines(func(a, b vec) {
+			if c.pass.Lines() < maxSceneLines {
+				c.pass.Line(a, b, meshLine)
+			}
+		})
+	}
+	for _, n := range shapes {
+		for _, l := range e.viewLines(n) {
+			c.pass.Line(l[0], l[1], shapeLine)
+		}
+	}
+	if !c.on {
+		return
+	}
 	st := e.store()
 	for i := range st.Len() {
 		obj := st.At(i)
@@ -143,10 +161,7 @@ func (e *studio) drawCollider(c *physics.Collider, pose world.GlobalTransform) {
 		if !state.ok {
 			return // it comes, or the problems list says why not
 		}
-		edges := e.colliders.edges(meshShape{c.Mesh, state.revision, c.Shape}, func() *contract.Mesh {
-			mesh, _ := e.view.meshes.reg.Mesh(state.h)
-			return mesh
-		})
+		edges := e.shapeEdges(c.Mesh, state, c.Shape)
 		if edges == nil || pass.Lines()+len(edges) > maxSceneLines {
 			half := state.half
 			for i := range half {
@@ -160,6 +175,18 @@ func (e *studio) drawCollider(c *physics.Collider, pose world.GlobalTransform) {
 			pass.Line(at(s[0].Add(c.Center)), at(s[1].Add(c.Center)), line)
 		}
 	}
+}
+
+// shapeEdges are the lines of a mesh as a collider of the given shape.
+func (e *studio) shapeEdges(id uuid.UUID, state *meshState, shape uint8) [][2]mgl32.Vec3 {
+	return e.colliders.edges(meshShape{id, state.revision, shape}, func() *contract.Mesh {
+		mesh, _ := e.view.meshes.reg.Mesh(state.h)
+		return mesh
+	})
+}
+
+func (e *studio) meshEdges(id uuid.UUID, state *meshState) [][2]mgl32.Vec3 {
+	return e.shapeEdges(id, state, physics.ShapeMesh)
 }
 
 // edges are the lines of a mesh collider, or nil if it has too many or makes

@@ -265,6 +265,8 @@ type action struct {
 	tint             uint32 // the icon's colour; 0 for the label's
 	primary          bool
 	off              bool // shown, but not available
+	mark             bool // a tick stands for the icon: this is on
+	rule             bool // in a menu, a line above starts a new group
 }
 
 func press(k platform.Key, ctrl bool) button { return button{key: k, ctrl: ctrl} }
@@ -333,6 +335,9 @@ func (p painter) content(r image.Rectangle, a action, c uint32, bold bool) {
 	a.key = p.e.keyText(a.key)
 	if a.key != "" && p.e.options().ButtonKeys {
 		x1 = p.keycap(x1+2, mid, a.key, quiet, rim) - 6
+	}
+	if a.mark {
+		a.icon, tint = "check", theme.Jade
 	}
 	if a.icon != "" {
 		p.icon(a.icon, x+7, mid, 15, tint)

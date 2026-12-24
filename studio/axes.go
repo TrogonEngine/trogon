@@ -113,14 +113,22 @@ func (e *studio) paintAxes(p painter) {
 		p.register(b, button{name: s.name + " view", field: "axes/" + s.name, do: func() { e.lookFrom(n.side) }})
 	}
 
-	y := mid.Y + axesReach + axesBall + 6
-	name := "Perspective"
-	state := "on"
+	state, tip := "on", "Perspective is on\nFar things look smaller. Click to turn it off."
 	if e.view.ortho {
-		name, state = "Flat", "off"
+		state, tip = "off", "Perspective is off\nThings keep their size at any distance. Click to turn it on."
 	}
-	// The label says what the picture is now; the name stays the same.
-	p.button(image.Rect(left, y, left+axesWidth, y+26), action{label: name, key: "O"}, button{name: "Perspective", value: state, selected: !e.view.ortho, field: "axes/perspective", do: e.toggleOrtho})
+	// In a corner that no end of an axis reaches, so that it is always free.
+	b := ball(mid.Add(image.Pt(46, 46)))
+	ink, face, icon := uint32(theme.Soft), uint32(theme.Rail), "cube"
+	if e.view.ortho {
+		icon = "tile"
+	}
+	if p.over(b) {
+		ink, face = theme.Edge, theme.Bright
+	}
+	p.box(b, 5, face, theme.Bevel)
+	p.icon(icon, b.Min.X+axesBall, b.Min.Y+axesBall, 13, ink)
+	p.register(b, button{name: "Perspective", value: state, selected: !e.view.ortho, shortcut: "O", field: "axes/perspective", tip: tip, do: e.toggleOrtho})
 }
 
 // beside returns the largest part of b to one side of o.

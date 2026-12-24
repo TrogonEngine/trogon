@@ -74,7 +74,7 @@ func (e *studio) assetsRect(size image.Point) image.Rectangle {
 	}
 	r := image.Rect(0, size.Y-footH-h, size.X, size.Y-footH)
 	if !e.design.on {
-		v := e.viewRect(size)
+		v := e.wholeView(size)
 		r.Min.X, r.Max.X = v.Min.X, v.Max.X
 	}
 	return r

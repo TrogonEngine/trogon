@@ -37,7 +37,7 @@ func TestViewTools(t *testing.T) {
 				tools = append(tools, b)
 			}
 		}
-		if len(tools) != 5 {
+		if len(tools) != 7 {
 			t.Fatal(size, len(tools), "tools")
 		}
 		for _, a := range tools {

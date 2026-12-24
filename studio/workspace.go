@@ -44,6 +44,9 @@ func (e *studio) displaySize(w, h int, scale float64) image.Point {
 }
 
 func (e *studio) dockWidths(size image.Point) (int, int) {
+	if e.bareView() {
+		return 0, 0
+	}
 	opts := e.options()
 	if d := e.dockDrag(); d != nil && !d.swap {
 		d.setWidth(&opts, d.width)
@@ -115,7 +118,12 @@ func (e *studio) orbit(dir float32) {
 	if opts.ReverseOrbit {
 		dir = -dir
 	}
-	e.view.yaw += dir * .25 * float32(opts.OrbitPercent) / 100
+	turn := func() { e.view.yaw += dir * .25 * float32(opts.OrbitPercent) / 100 }
+	if at, ok := e.orbitPivot(e.size); ok {
+		e.view.around(at, turn)
+		return
+	}
+	turn()
 }
 
 func (e *studio) zoom(in bool) {
@@ -244,7 +252,11 @@ var palettes = []map[uint32]uint32{
 var accents = [][2]uint32{{}, {theme.Jade, theme.Selected}, {0x75c8ff, 0x1d394d}, {0xffc25e, 0x493822}, {0xc3a8ff, 0x3b3054}, {0xff99b8, 0x4b2a3c}}
 
 func (e *studio) studioColor(c uint32) uint32 {
-	if s := e.prefs; s != nil {
+	return e.colourOf(e.prefs, c)
+}
+
+func (e *studio) colourOf(s *Settings, c uint32) uint32 {
+	if s != nil {
 		if s.Accent != 0 {
 			switch c {
 			case theme.Jade:

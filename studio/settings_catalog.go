@@ -14,6 +14,7 @@ type setting struct {
 	choices         []int
 	format          func(int) string
 	disabled        bool
+	pictures        bool // choose from pictures of the values
 	control         *projectControl
 }
 
@@ -37,6 +38,8 @@ func namedOption(id, label, help string, value *int, names ...string) setting {
 	}
 	return numberOption(id, label, help, value, ids, func(i int) string { return names[i] })
 }
+
+func (row setting) seen() setting { row.pictures = true; return row }
 
 func (row setting) when(enabled bool) setting { row.disabled = !enabled; return row }
 
@@ -71,8 +74,8 @@ func (s *Settings) sections() []settingsSection {
 	size := units(" px", "Auto")
 	return []settingsSection{
 		{"Appearance", "light", []setting{
-			namedOption("theme", "Studio theme", "Set the color of Studio panels and controls.", &s.Theme, "Studio", "Midnight", "Graphite", "Contrast"),
-			namedOption("accent", "Accent color", "Highlight selected rows, switches and icons.", &s.Accent, "Theme", "Jade", "Sky", "Amber", "Lilac", "Rose"),
+			namedOption("theme", "Studio theme", "Set the colour of Studio panels and controls.", &s.Theme, "Studio", "Midnight", "Graphite", "Contrast").seen(),
+			namedOption("accent", "Accent colour", "Highlight selected rows, switches and icons.", &s.Accent, "Theme", "Jade", "Sky", "Amber", "Lilac", "Rose").seen(),
 			numberOption("scale", "Interface scale", "Fit the controls to the available window space.", &s.ScalePercent, []int{80, 90, 100, 110, 125, 140, 150, 175, 200}, units("%", "")),
 			toggleOption("hints", "Shortcut hints", "Show helpful keys in the status bar.", &s.ShortcutHints),
 			toggleOption("button-keys", "Button shortcuts", "Show key labels on buttons and menu items.", &s.ButtonKeys),
@@ -96,12 +99,13 @@ func (s *Settings) sections() []settingsSection {
 			toggleOption("grid3d", "3D floor grid", "Show a reference floor in scenes without terrain.", &s.Grid3D),
 			toggleOption("grid2d", "2D grid", "Show metre lines behind the map.", &s.Grid2D),
 			toggleOption("axes", "2D axes", "Draw the horizontal and vertical origin lines.", &s.Axes2D),
-			toggleOption("axes3d", "3D view buttons", "Show the View menu, the tools, the axes and the icons of lights, cameras and empties over the 3D view.", &s.Axes3D),
+			toggleOption("axes3d", "3D view buttons", "Show the View menu, tools, axes and object icons over the 3D view.", &s.Axes3D),
 			toggleOption("highlight", "Selection highlight", "Outline selected objects and tiles.", &s.Highlight),
 			numberOption("fov", "3D field of view", "Set the vertical angle of the editor camera.", &s.FieldOfView, []int{0, 30, 40, 45, 55, 60, 70, 75, 80, 90, 100}, units("°", "Default")),
 		}},
 		{"Navigation", "camera", []setting{
 			numberOption("orbit", "Orbit speed", "Set how fast the right mouse button, Q and E turn the 3D view.", &s.OrbitPercent, speeds, units("%", "")),
+			toggleOption("orbit-selection", "Turn around the selection", "Keep the selected object in place while the view turns.", &s.OrbitSelection),
 			toggleOption("reverse-orbit", "Reverse orbit", "Swap the directions of the right mouse button, Q and E.", &s.ReverseOrbit),
 			numberOption("zoom", "Zoom step", "Set the zoom increment for the wheel and − / + keys.", &s.ZoomPercent, []int{5, 10, 15, 20, 25, 30, 40, 50}, units("%", "")),
 			toggleOption("wheel", "Mouse wheel zoom", "Scroll over the 2D or 3D viewport to zoom.", &s.WheelZoom),
@@ -110,9 +114,10 @@ func (s *Settings) sections() []settingsSection {
 		{"Editing", "grid-snap", []setting{
 			toggleOption("snap", "Snap to grid", "Align dragged objects and newly added map pieces.", &s.GridSnap),
 			numberOption("snap-step", "Snap spacing", "Use the move step or a separate snapping distance.", &s.SnapCM, []int{0, 1, 5, 10, 25, 50, 100, 200}, units(" cm", "Move step")).when(s.GridSnap),
+			numberOption("snap-turn", "Snap angle", "Set how far a turn goes at once.", &s.TurnDegrees, turnSteps, units("°", "")).when(s.GridSnap),
 			numberOption("move", "Move step", "Set the arrow key and inspector distance.", &s.MoveCM, distances, units(" cm", "")),
 			toggleOption("drag", "Drag to move", "Turn off to select objects without moving them.", &s.DragToMove),
-			toggleOption("focus", "Focus selection", "Center the view when selecting a row or pressing Tab.", &s.FocusSelection),
+			toggleOption("focus", "Focus selection", "Centre the view when selecting a row or pressing Tab.", &s.FocusSelection),
 		}},
 		{"Shortcuts", "button", []setting{
 			numberOption("play-key", "Play or stop", "Run a preview, screen or audition in Studio.", &s.PlayKey, keys[1:], functionKey),

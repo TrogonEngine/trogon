@@ -1,6 +1,7 @@
 package studio
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"image"
@@ -218,7 +219,7 @@ func (e *studio) closeScene(name string) {
 	e.showSheet(&sheet{name: "close", title: "Save " + path.Base(name) + " before closing it?", rows: func(string) []sheetRow {
 		return []sheetRow{
 			{icon: "save", label: "Save and close", do: finish(func() error { return document.SaveResolved([]*document.Document{s.Document}, nil) })},
-			{icon: "close", label: "Discard the changes and close", do: finish(func() error { return document.DiscardChanges(s.Document) })},
+			{icon: "close", label: "Discard " + cmp.Or(strings.Trim(changeCount(s.Document), " ()"), "the changes") + " and close", do: finish(func() error { return document.DiscardChanges(s.Document) })},
 			{icon: "undo", label: "Keep it open", do: e.closeSheet},
 		}
 	}})
@@ -293,6 +294,7 @@ func (e *studio) tabsHeight() int {
 }
 
 func (e *studio) paintSceneTabs(p painter) {
+	e.tabPlaces = e.tabPlaces[:0]
 	if e.tabsHeight() == 0 {
 		return
 	}
@@ -357,7 +359,9 @@ func (e *studio) paintSceneTabs(p painter) {
 		}
 		p.vline(x+w-1, top+8, bottom-8, theme.Seam)
 		p.register(c, button{name: "Close " + name, field: "tab/close/" + s.Path, disabled: off, do: func() { e.closeScene(s.Path) }})
-		p.register(tab, button{role: "tab", name: name, value: value, selected: i == active, disabled: off, field: "tab/" + s.Path, do: func() { e.showScene(s.Path) }})
+		p.register(tab, button{role: "tab", name: name, value: value, selected: i == active, disabled: off, field: "tab/" + s.Path, tip: s.Path + "\nDrag it to change the order. Right-click for more.",
+			begin: func(pt image.Point) { e.drag = &drag{tab: &tabDrag{scene: s, from: pt}} }, do: func() { e.showScene(s.Path) }})
+		e.tabPlaces = append(e.tabPlaces, tabPlace{s, tab})
 		x += w
 	}
 	if e.options().ShortcutHints {

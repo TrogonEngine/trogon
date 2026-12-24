@@ -169,6 +169,14 @@ func (e *studio) saveOnClose() error {
 	return e.saveAll(true)
 }
 
+// changeCount says how much of d would be lost, such as " (3 changes)".
+func changeCount(d *document.Document) string {
+	if n := d.Changes(); n > 0 {
+		return " (" + plural(n, "change") + ")"
+	}
+	return ""
+}
+
 func (e *studio) pendingFiles() string {
 	var files []string
 	if d := e.previewDoc; d != nil && d.dirty {
@@ -179,19 +187,19 @@ func (e *studio) pendingFiles() string {
 	}
 	for _, s := range e.open {
 		if s.Document.Dirty() {
-			files = append(files, s.Path)
+			files = append(files, s.Path+changeCount(s.Document))
 		}
 	}
 	if s := e.design.s; s != nil {
 		if s.Edited() && s.Text() != s.SavedText() {
-			files = append(files, s.Path())
+			files = append(files, s.Path()+changeCount(s.JournalDocument()))
 		}
 		if look, dirty := s.LookDraft(); dirty {
 			files = append(files, look.Name)
 		}
 	}
 	if c := e.char.ed; c != nil && c.Dirty() {
-		files = append(files, c.Path())
+		files = append(files, c.Path()+changeCount(c.JournalDocument()))
 	}
 	if e.projectChanged() {
 		files = append(files, "Project settings")
@@ -202,7 +210,7 @@ func (e *studio) pendingFiles() string {
 func (e *studio) paintClose(p painter) {
 	p.fill(image.Rectangle{Max: p.size}, theme.Edge)
 	e.paintWindowControls(p, topH)
-	width, height := 544, 212
+	width, height := 544, 229
 	if e.closing.failure != "" {
 		height += 76
 	}
@@ -211,10 +219,10 @@ func (e *studio) paintClose(p painter) {
 	p.box(image.Rect(x, y, x+width, y+height), 12, theme.Rail, theme.Bevel)
 	p.icon("trogon-logo", left+13, y+38, 26, 0)
 	p.text(image.Rect(left+38, y+20, right, y+56), "Save changes before closing Studio?", theme.Title, theme.Bright, true)
-	p.paragraph(left, right, y+68, e.pendingFiles(), theme.Soft, 2)
-	p.text(image.Rect(left, y+104, right, y+130), "Discard closes Studio without saving your remaining changes.", theme.Small, theme.Quiet, false)
+	p.paragraph(left, right, y+68, e.pendingFiles(), theme.Soft, 3)
+	p.text(image.Rect(left, y+121, right, y+147), "Discard closes Studio without saving your remaining changes.", theme.Small, theme.Quiet, false)
 	if msg := e.closing.failure; msg != "" {
-		p.paragraph(left, right, y+138, "Studio stayed open. "+msg, theme.Danger, 4)
+		p.paragraph(left, right, y+155, "Studio stayed open. "+msg, theme.Danger, 4)
 	}
 	p.hline(left, right, bottom-54, theme.Seam)
 	p.button(image.Rect(left, bottom-36, left+96, bottom), action{icon: "close", label: "Discard", tint: theme.Danger}, button{field: "close/discard", do: func() { e.confirmClose(true) }})

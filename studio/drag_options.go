@@ -11,9 +11,11 @@ import (
 
 // Snapping has these steps for turns and scales. Moves use the grid.
 const (
-	turnStep  = math.Pi / 12
 	scaleStep = .1
 )
+
+// turnStep is how far a turn goes at once while snapping is on, in radians.
+func (e *studio) turnStep() float64 { return float64(max(1, e.options().TurnDegrees)) * math.Pi / 180 }
 
 // snapping reports whether the current drag lands on steps. Ctrl turns the
 // setting around for as long as it is held.

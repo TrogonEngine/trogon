@@ -265,7 +265,7 @@ func TestDragCancel(t *testing.T) {
 		s.hit(at, size, false)
 		s.dragTo(screenOf(&s.view, r, vec{3, 0, 2}), size)
 		if s.drag == nil || s.current().local != (vec{3, 0, 2}) {
-			t.Fatal("drag", s.current().local)
+			t.Fatal("drag", s.current().local, s.drag, s.status, s.view.yaw, s.view.focus)
 		}
 		end()
 		if s.drag != nil || s.scene.Document.Dirty() || s.current().local != (vec{1, 0, 0}) {

@@ -53,8 +53,8 @@ func TestStudioSettingsCatalog(t *testing.T) {
 		}
 	}
 	// The changed shortcuts have a list of their own, and the Studio menu
-	// has the tour.
-	if len(fields)+2 != reflect.TypeOf(opts).NumField() {
+	// has the tour. The menu of the snapping steps has the corners.
+	if len(fields)+3 != reflect.TypeOf(opts).NumField() {
 		t.Fatal("preference missing from panel")
 	}
 	opts.SaveKey = opts.PlayKey
@@ -97,9 +97,8 @@ func TestStudioSettingsSearchAndReset(t *testing.T) {
 		}
 	}
 	click("light")
-	click("theme/add")
-	click("accent/add")
-	click("accent/add")
+	click("theme/1")
+	click("accent/2")
 	if e.studioColor(theme.Jade) != accents[2][0] || e.studioColor(theme.Rail) != palettes[1][theme.Rail] {
 		t.Fatal("colors did not update")
 	}

@@ -49,7 +49,7 @@ func rightWidth(size image.Point) int { return max(236, min(280, size.X/5)) }
 // The tool panel stays next to the viewport. mid is the panel of a
 // graph, layout, screen or character, and empty without one.
 func (e *studio) docks(size image.Point) (leftDock, mid, rightDock image.Rectangle) {
-	v := e.viewRect(size)
+	v := e.wholeView(size)
 	bottom := size.Y - footH - 1
 	v.Max.Y = bottom - e.outputHeight(size) // the assets panel only takes room from the view
 	leftDock = image.Rect(0, v.Min.Y, v.Min.X-1, bottom)
@@ -117,6 +117,8 @@ func (e *studio) pointer(x, y float32) {
 			e.lookTo(pt, size)
 			return
 		}
+		e.hoverView(pt)
+		e.rulerMove(pt)
 		e.press.still(pt)
 		e.liftRow(pt)
 		if e.drag == nil {
@@ -148,6 +150,10 @@ func (e *studio) hit(pt, size image.Point, ctrl bool) {
 func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 	e.pendingPick, e.look, e.press.down = nil, nil, false
 	if e.hitSheet(pt) || e.hitMenu(pt) || e.clickNumber(pt) {
+		return
+	}
+	if d := e.typedTransform(); d != nil && d.typing() {
+		e.finishTyped(d) // a click accepts, like Enter
 		return
 	}
 	if g := e.componentGesture(); g != nil {
@@ -257,6 +263,9 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 			e.fail(err)
 		}
 		e.redraw()
+		return
+	}
+	if e.rulerClick(pt) {
 		return
 	}
 	e.pressView(pt, pixel, ctrl)
@@ -412,7 +421,7 @@ func (e *studio) paintAt(size, out image.Point) {
 		e.paintSettings(p)
 		return
 	}
-	view := e.viewRect(size)
+	view := e.wholeView(size)
 	if !e.machineLayer.active && (e.design.on || e.char.on || (e.flat && e.mapLayer.pass == nil)) {
 		p.fill(image.Rectangle{Max: size}, theme.Edge)
 	} else {
@@ -737,6 +746,7 @@ func (e *studio) hints() [][2]string {
 // paintFoot draws the status on the left and as many of the view's keys as
 // fit on the right.
 func (e *studio) paintFoot(p painter) {
+	e.settleStatus()
 	w, h := p.size.X, p.size.Y
 	y := h - footH
 	p.fill(image.Rect(0, y, w, h), theme.Coal)
@@ -880,6 +890,8 @@ func (e *studio) paintScene(p painter) {
 			e.paintBadges(p)
 			e.paintGizmo(p)
 			e.paintAxes(p)
+			e.paintRuler(p)
+			e.paintCornerSnap(p)
 			e.paintViewMenu(p)
 			e.paintViewTools(p)
 			e.paintStats(p)
@@ -887,6 +899,12 @@ func (e *studio) paintScene(p painter) {
 			e.paintAssetDrag(p)
 		}
 		e.paintBox(p)
+		e.paintDragNote(p)
+		e.paintQuarters(p)
+	}
+	if e.bareView() {
+		e.paintSidePanel(p, mid)
+		return
 	}
 
 	if e.componentFields {
@@ -988,6 +1006,11 @@ func (e *studio) paintScene(p painter) {
 	e.paintTree(p, dock, listTop, bottom)
 
 	e.paintInspector(p, side)
+	e.paintSidePanel(p, mid)
+}
+
+// paintSidePanel draws the panel of a room layout or a graph.
+func (e *studio) paintSidePanel(p painter, mid image.Rectangle) {
 	switch {
 	case mid.Empty():
 	case e.layout != nil:

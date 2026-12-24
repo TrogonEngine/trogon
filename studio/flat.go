@@ -263,7 +263,7 @@ func (e *studio) addPiece(role map2d.Role) (uuid.UUID, error) {
 	for occupied[mgl32.Vec2{p[0], p[1]}] {
 		p[0]++
 	}
-	name := fmt.Sprintf("Tile %d", len(e.nodes)+1)
+	name := e.freeName("Tile")
 	var c world.SceneComponent
 	switch role {
 	case map2d.Player:

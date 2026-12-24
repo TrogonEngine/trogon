@@ -19,9 +19,11 @@ type drag struct {
 	dock      *dockDrag
 	tree      *treeDrag
 	bar       *barDrag
+	tab       *tabDrag
 	asset     *assetDrag // a file on its way from the assets panel
 	transform *transformDrag
 	vertex    *vertexDrag // non-nil when a polygon handle owns this gesture
+	note      string      // beside the pointer: how far
 	id        uuid.UUID
 	from      vec // local position when picked
 	pose      vec // world position when picked
@@ -84,6 +86,10 @@ func (e *studio) dragTo(pt, size image.Point) {
 		e.dragBar(d.bar, pt)
 		return
 	}
+	if d.tab != nil {
+		e.moveTab(d.tab, pt)
+		return
+	}
 	if d.asset != nil {
 		e.moveAssetDrag(d.asset, pt)
 		return
@@ -122,7 +128,7 @@ func (e *studio) dragTo(pt, size image.Point) {
 	if to == d.to {
 		return
 	}
-	d.to = to
+	d.to, d.note = to, plane
 	for i := range e.nodes {
 		if n := &e.nodes[i]; n.id == d.id {
 			n.local = to
@@ -172,6 +178,10 @@ func (e *studio) release() {
 		return
 	}
 	e.drag = nil
+	if d.tab != nil {
+		e.endTab(d.tab)
+		return
+	}
 	if d.bar != nil {
 		e.painted = image.Point{}
 		return

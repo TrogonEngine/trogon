@@ -38,7 +38,9 @@ type viewport struct {
 	hideShadows             bool
 	fov                     float32
 	hideGrid, hideHighlight bool
-	showBadges              bool             // icons stand for what a game does not draw
+	showBadges              bool // icons stand for what a game does not draw
+	shade                   shading
+	hover                   uuid.UUID        // what a click would select
 	outlines                []render.Outline // around the selection, by proxy
 	cubes                   []world.Entity
 	grid                    []world.Entity // hidden where there is ground
@@ -213,6 +215,7 @@ func (v *viewport) sync(s *session) error {
 			if own.ok {
 				tr.Scale = n.pose.Scale
 				*m = n.mesh
+				v.plain(m)
 			} else {
 				m.Color = n.mesh.Color
 			}
@@ -240,6 +243,7 @@ func (v *viewport) sync(s *session) error {
 	v.outlineSelection(s, st, marked)
 	v.standGrid(st)
 	v.meshes.sweep()
+	v.plainSun(&sun)
 	*st.Get(v.light, gfx.SunComponentID).(*gfx.Sun) = sun
 	st.Get(v.light, world.TransformComponentID).(*world.Transform).Rotation = rotation
 	st.Get(v.camera, gfx.CameraComponentID).(*gfx.Camera).FovY = v.angle()
@@ -277,40 +281,13 @@ func (v *viewport) pick(nodes []node, r image.Rectangle, pt image.Point, skip ..
 	if !pt.In(r) {
 		return -1
 	}
-	eye, dir := v.ray(r, pt)
-	clip := v.clip()
-	// The camera clips along its forward axis, not the length of an
-	// oblique ray through the edge of the viewport.
-	clip /= dir.Dot(v.rotation().Rotate(vec{0, 0, -1}))
+	eye, dir, clip := v.rayFrom(r, pt)
 	best, hit := float32(math.MaxFloat32), -1
 	for i, n := range nodes {
 		if n.land != nil || n.guarded() || slices.Contains(skip, n.id) {
 			continue
 		}
-		q := n.pose.Rotation.Conjugate()
-		d, p := q.Rotate(dir), q.Rotate(eye.Sub(n.pose.Position))
-		near, far := clip, best
-		center, size := vec{}, vec{.5, .5, .5}
-		if s := v.meshes.loaded[n.mesh.Mesh]; s != nil && s.ok {
-			center, size = s.center, s.half
-		} else if n.small() {
-			size = vec{groupSize, groupSize, groupSize}.Mul(.5)
-			n.pose.Scale = vec{1, 1, 1}
-		}
-		for axis := range 3 {
-			half := float32(math.Abs(float64(n.pose.Scale[axis]))) * size[axis]
-			p[axis] -= center[axis] * n.pose.Scale[axis]
-			if d[axis] == 0 {
-				if p[axis] < -half || p[axis] > half {
-					far = -1
-					break
-				}
-				continue
-			}
-			a, b := (-half-p[axis])/d[axis], (half-p[axis])/d[axis]
-			near, far = max(near, min(a, b)), min(far, max(a, b))
-		}
-		if near <= far && near < best {
+		if near, ok := v.boxHit(n, eye, dir, clip, best); ok && near < best {
 			best, hit = near, i
 		}
 	}

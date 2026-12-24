@@ -51,8 +51,12 @@ func TestLookWithMouse(t *testing.T) {
 		t.Fatal("a click turned the view")
 	}
 	s.lookTo(from.Add(image.Pt(100, 40)), testSize)
-	if s.view.yaw >= before.yaw || s.view.pitch <= defaultPitch || s.view.focus != before.focus {
+	if s.view.yaw >= before.yaw || s.view.pitch <= defaultPitch {
 		t.Fatal("right-drag must turn the view", s.view.yaw, s.view.pitch)
+	}
+	// The selected object keeps its place in the picture.
+	if a, b := screenOf(&before, s.viewRect(testSize), s.current().pose.Position), screenOf(&s.view, s.viewRect(testSize), s.current().pose.Position); !near(a, b) {
+		t.Fatal("the view did not turn around the selection", a, b)
 	}
 	s.lookTo(from.Add(image.Pt(100, 5000)), testSize)
 	if s.view.pitch != steepest {
@@ -194,7 +198,7 @@ func TestAddMenu(t *testing.T) {
 	s.execute(platform.KeyDown, false) // the first is chosen already
 	s.execute(platform.KeyEnter, false)
 	n := s.current()
-	if n.name != "Sphere" || s.what(n) != "Sphere" || n.pose.Position != (vec{s.snap(want[0]), 0, s.snap(want[2])}) || n.size != (vec{.5, .5, .5}) {
+	if n.name != "Sphere" || s.what(n) != "Sphere" || n.pose.Position != (vec{s.snap(want[0]), .5, s.snap(want[2])}) || n.size != (vec{.5, .5, .5}) {
 		t.Fatal("sphere", n, want, s.status)
 	}
 	for _, label := range []string{"Cube", "Cube", "Floor", "Point light", "Spot light", "Sun", "Camera", "Empty"} {

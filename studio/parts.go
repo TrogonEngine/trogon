@@ -312,6 +312,7 @@ func (e *studio) transformRows(dock image.Rectangle) []partRow {
 	for row := range 3 {
 		rows = append(rows, partRow{laneRowH, func(p painter, r image.Rectangle) { e.paintLane(p, r, r.Min.Y, row) }})
 	}
+	rows = append(rows, e.sizeRows()...)
 	return append(rows, partRow{6, func(painter, image.Rectangle) {}})
 }
 

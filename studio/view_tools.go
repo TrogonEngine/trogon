@@ -18,7 +18,7 @@ func (e *studio) paintViewTools(p painter) {
 	if !e.options().Axes3D || !e.canLook() || e.play != nil || e.conflict != nil || r.Dx() < 240 || r.Dy() < 200 {
 		return
 	}
-	const cell, high, wide = 32, 26, 5*32 + 8
+	const cell, high, more, wide = 32, 26, 18, 6*32 + 18 + 8
 	x, y := r.Min.X+16, r.Min.Y+16
 	switch {
 	case !e.canMenu():
@@ -76,6 +76,15 @@ func (e *studio) paintViewTools(p painter) {
 			s.GridSnap = !e.options().GridSnap
 			e.change(s)
 		}})
+	at := image.Rect(x, y, x+more, y+high)
+	ink := uint32(theme.Quiet)
+	if p.over(at) {
+		ink = theme.Bright
+	}
+	p.icon("chevron-down", (at.Min.X+at.Max.X)/2, y+high/2, 11, ink)
+	p.register(at, button{name: "Snapping steps", disabled: e.apply == nil, field: "transform/snap/menu", tip: "Snapping steps\nChoose how far a move or a turn goes at once.", do: func() { e.snapMenu(image.Pt(at.Min.X, at.Max.Y+4)) }})
+	x += more
+	tool("ruler", e.ruler.on, button{name: "Ruler", shortcut: key("tool.ruler"), field: "transform/ruler", tip: "Ruler\nClick two points to measure between them.", do: e.toggleRuler})
 }
 
 // badge is the picture that stands in the 3D view for an object that a game

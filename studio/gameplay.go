@@ -258,7 +258,7 @@ func (e *studio) paintLogic(p painter, dock image.Rectangle) {
 	}
 	edit := func(nodes []gameplay.Node) { apply(func() error { return e.setLogic(nodes, false) }) }
 	if !present && e.program != nil {
-		p.paragraph(x, z, y, "This entity has no behavior. Add steps with Entity.Do in the Go source.", theme.Soft, 4)
+		p.paragraph(x, z, y, "This entity has no behaviour. Add steps with Entity.Do in the Go source.", theme.Soft, 4)
 		return
 	}
 	if !present {

@@ -5,6 +5,7 @@ import (
 	"image"
 	"math"
 	"slices"
+	"time"
 	"uuid"
 
 	"github.com/trogonengine/editor/document"
@@ -24,6 +25,7 @@ type viewPress struct {
 	down, moved, ctrl, handle bool
 	at, pixel                 image.Point
 	trail                     pickTrail
+	since                     time.Time // of a press that holds still
 }
 
 // A pickTrail lists the objects that clicks at one place have reached, the
@@ -369,6 +371,21 @@ func (v *viewport) solid(n *node) solidBox {
 		b.arms[k] = n.pose.Rotation.Rotate(arm)
 	}
 	return b
+}
+
+// points are the corners of the box and the middles of its edges.
+func (b solidBox) points() []vec {
+	out := make([]vec, 0, 20)
+	for x := -1; x <= 1; x++ {
+		for y := -1; y <= 1; y++ {
+			for z := -1; z <= 1; z++ {
+				if x*x+y*y+z*z >= 2 {
+					out = append(out, b.mid.Add(b.arms[0].Mul(float32(x))).Add(b.arms[1].Mul(float32(y))).Add(b.arms[2].Mul(float32(z))))
+				}
+			}
+		}
+	}
+	return out
 }
 
 func (b solidBox) contains(p vec) bool {

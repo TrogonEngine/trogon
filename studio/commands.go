@@ -1,6 +1,7 @@
 package studio
 
 import (
+	"cmp"
 	"errors"
 	"image"
 	"slices"
@@ -94,6 +95,7 @@ func newCommandTable() []command {
 		{id: "scene.new", label: "New scene", group: "File", key: both(platform.KeyN), where: everywhere, run: (*studio).askNewScene, off: (*studio).canSwitchScene},
 		{id: "scene.open", label: "Open scene", group: "File", key: ctrl(platform.KeyO), where: everywhere, run: (*studio).openFiles, off: (*studio).canSwitchScene},
 		{id: "scene.close", label: "Close scene", group: "File", key: ctrl(platform.KeyW), where: inScene, run: func(e *studio) { e.closeScene(e.scene.Path) }, off: (*studio).canCloseScene},
+		{id: "scene.close.others", label: "Close all other scenes", group: "File", where: inScene, run: func(e *studio) { e.closeOthers(e.scene) }, off: (*studio).hasOtherScene},
 		{id: "scene.next", label: "Next scene", group: "File", key: ctrl(platform.KeyTab), where: inScene, off: (*studio).hasOtherScene},
 		{id: "scene.previous", label: "Previous scene", group: "File", key: both(platform.KeyTab), where: inScene, run: (*studio).previousScene, off: (*studio).hasOtherScene},
 		{id: "design.next", label: "Next screen", group: "File", key: ctrl(platform.KeyTab), where: inDesign},
@@ -164,6 +166,11 @@ func newCommandTable() []command {
 		{id: "tool.scale", label: "Scale handles", group: "Tools", key: k(platform.KeyS), where: in3D, off: poses},
 		{id: "tool.pivot", label: "World or local axes", group: "Tools", key: k(platform.KeyL), where: in3D, off: poses},
 
+		{id: "tool.x", label: "Change along X by a number", group: "Tools", key: k(platform.KeyX), where: in3D, run: func(e *studio) { e.typeAxis(0) }, off: poses},
+		{id: "tool.y", label: "Change along Y by a number", group: "Tools", key: k(platform.KeyY), where: in3D, run: func(e *studio) { e.typeAxis(1) }, off: poses},
+		{id: "tool.z", label: "Change along Z by a number", group: "Tools", key: k(platform.KeyZ), where: in3D, run: func(e *studio) { e.typeAxis(2) }, off: poses},
+		{id: "tool.ruler", label: "Ruler", group: "Tools", key: k(platform.KeyM), where: in3D, run: (*studio).toggleRuler, off: (*studio).canMeasure},
+
 		{id: "view.flat", label: "2D or 3D view", group: "View", key: k(keyFlat), where: inScene},
 		{id: "view.screen", label: "UI Design", group: "View", key: k(keyCanvas), where: inScene | inDesign, off: func(e *studio) error {
 			if e.design.s == nil {
@@ -191,6 +198,23 @@ func newCommandTable() []command {
 			}
 			return nil
 		}},
+		{id: "view.alone", label: "Show only the selection, or everything", group: "View", key: shift(platform.KeyH), where: inScene, run: (*studio).isolate, off: func(e *studio) error {
+			if len(e.alone) > 0 {
+				return nil
+			}
+			return cmp.Or(stopped(e), picked(e))
+		}},
+		{id: "view.bare", label: "Hide or show the panels", group: "View", key: shift(platform.KeySpace), where: inScene, run: (*studio).toggleBare},
+		{id: "view.four", label: "One or four views", group: "View", where: in3D, run: (*studio).toggleQuarters, off: func(e *studio) error {
+			if e.graph != nil || e.layout != nil {
+				return errors.New("not in scenes with a graph or a room layout")
+			}
+			return nil
+		}},
+		{id: "view.shade.lit", label: "Show the scene as in the game", group: "View", where: in3D, run: func(e *studio) { e.setShading(shadeLit) }},
+		{id: "view.shade.plain", label: "Show plain colours", group: "View", where: in3D, run: func(e *studio) { e.setShading(shadePlain) }},
+		{id: "view.shade.lines", label: "Show the lines of the meshes", group: "View", where: in3D, run: func(e *studio) { e.setShading(shadeLines) }},
+		{id: "view.picture", label: "Save a picture of the view", group: "View", where: in3D, run: (*studio).savePicture, off: captures},
 		{id: "view.camera", label: "Camera", group: "View", where: in3D, run: (*studio).openCamera, off: captures},
 		{id: "view.effects", label: "Effects", group: "View", where: in3D, run: (*studio).openEffects, off: captures},
 		{id: "view.passes", label: "GPU passes", group: "View", where: in3D, run: (*studio).captureFrame, off: captures},

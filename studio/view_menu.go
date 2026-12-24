@@ -21,20 +21,41 @@ func (e *studio) paintViewMenu(p painter) {
 	p.button(at, action{icon: "eye", label: "View"}, button{name: "View menu", field: "view/menu", do: e.openViewMenu})
 }
 
+// openViewMenu says what is on with a tick, and keeps what belongs together
+// in groups: what shows, where from, how much of it, and the tools for it.
 func (e *studio) openViewMenu() {
 	list := e.commandList()
-	at := e.viewCorner()
 	var items []popupItem
-	for _, it := range [][2]string{
-		{"view.camera", "camera"}, {"view.effects", "light"}, {"view.passes", "meter"}, {"view.colliders", "selection"}, {"view.stats", "meter"},
-		{"view.all", "selection"}, {"view.frame", "selection"}, {"view.ortho", "cube"}, {"view.saved", "panel"}, {"view.flat", "tile"},
-	} {
-		c := findCommand(list, it[0])
-		if !e.applies(c) {
-			continue
+	add := func(id, icon, label string, on, rule bool) {
+		c := findCommand(list, id)
+		if c == nil || !e.applies(c) {
+			return
 		}
 		// The menu paints a shipped key as the one the user chose for it.
-		items = append(items, popupItem{action{icon: it[1], label: c.label, key: c.key.String(), off: e.whyOff(c) != nil}, func() { e.runCommand(c) }})
+		items = append(items, popupItem{action{icon: icon, label: label, key: c.key.String(), off: e.whyOff(c) != nil, mark: on, rule: rule}, func() { e.runCommand(c) }})
 	}
-	e.showMenu("View", at, items)
+	grid := e.options().Grid3D
+	items = append(items, popupItem{action{icon: "grid", label: "Grid", mark: grid, off: e.apply == nil}, func() {
+		s := e.personal()
+		s.Grid3D = !grid
+		e.change(s)
+	}})
+	add("view.colliders", "selection", "Colliders", e.colliders.on, false)
+	add("view.stats", "meter", "Frame time", e.stats.on, false)
+	for i, id := range []string{"view.shade.lit", "view.shade.plain", "view.shade.lines"} {
+		add(id, []string{"shaded-lit", "light", "grid"}[i], shadeNames[i], e.view.shade == shading(i), i == 0)
+	}
+	add("view.ortho", "cube", "Perspective", !e.view.ortho, true)
+	add("view.frame", "selection", "Frame the selection", false, false)
+	add("view.all", "selection", "Frame everything", false, false)
+	add("view.saved", "panel", "Saved views", false, false)
+	add("tool.ruler", "ruler", "Ruler", e.ruler.on, true)
+	add("view.alone", "eye", "Only the selection", len(e.alone) > 0, false)
+	add("view.four", "tile", "Four views", e.quarters.on, false)
+	add("view.bare", "panel", "Hide the panels", e.show3D.bare, false)
+	add("view.camera", "camera", "Camera", false, true)
+	add("view.effects", "light", "Effects", false, false)
+	add("view.picture", "import-asset", "Save a picture", false, false)
+	add("view.passes", "meter", "GPU passes", false, false)
+	e.showMenu("View", e.viewCorner(), items)
 }

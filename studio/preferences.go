@@ -64,6 +64,9 @@ type Settings struct {
 	SaveSeconds    int  `json:"save_seconds"`
 	RestoreSession bool `json:"restore_session"`
 	GridSnap       bool `json:"grid_snap"`
+	TurnDegrees    int  `json:"turn_degrees"`
+	SnapObjects    bool `json:"snap_objects"` // corners land on those of other objects
+	OrbitSelection bool `json:"orbit_selection"`
 	MoveCM         int  `json:"move_cm"`
 	OrbitPercent   int  `json:"orbit_percent"`
 	ShortcutHints  bool `json:"shortcut_hints"`
@@ -75,6 +78,7 @@ type Settings struct {
 
 var checkMinutes = []int{15, 30, 60, 120, 360, 720, 1440}
 var intervals = []int{15, 30, 60, 120, 300, 600, 900, 1800}
+var turnSteps = []int{1, 5, 10, 15, 30, 45, 90}
 var distances = []int{1, 5, 10, 25, 50, 100}
 var speeds = []int{25, 50, 75, 100, 125, 150, 200}
 
@@ -107,6 +111,8 @@ func DefaultSettings() Settings {
 		SaveSeconds:    300,
 		RestoreSession: true,
 		GridSnap:       true,
+		TurnDegrees:    15,
+		OrbitSelection: true,
 		MoveCM:         25,
 		OrbitPercent:   100,
 		ShortcutHints:  true,

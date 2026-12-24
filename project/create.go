@@ -30,7 +30,7 @@ const (
           "text": "Floor"
         },
         "world.transform": {
-          "position": [0, -0.5, 0],
+          "position": [0, 0, 0],
           "scale": [5, 1, 5]
         },
         "gfx.mesh_instance": {
@@ -61,7 +61,7 @@ const (
           "text": "Cube"
         },
         "world.transform": {
-          "position": [0, 0, 0],
+          "position": [0, 0.5, 0],
           "scale": [0.5, 0.5, 0.5]
         },
         "gfx.mesh_instance": {

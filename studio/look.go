@@ -71,7 +71,12 @@ func (e *studio) lookTo(pt, size image.Point) {
 		if d.fly.on {
 			turn = e.view.turnHead
 		}
-		turn(-float32(by.X)*k, float32(by.Y)*k)
+		dx, dy := -float32(by.X)*k, float32(by.Y)*k
+		if at, ok := e.orbitPivot(size); ok && !d.fly.on {
+			e.view.around(at, func() { turn(dx, dy) })
+		} else {
+			turn(dx, dy)
+		}
 	}
 	e.redraw()
 }
@@ -105,7 +110,7 @@ func (e *studio) endLook(pt, size, pixel image.Point, code platform.Key) {
 
 // rowMenu opens the menu of the hierarchy row at pt.
 func (e *studio) rowMenu(pt image.Point) {
-	if e.assetMenuAt(pt) {
+	if e.menuOnTab(pt) || e.assetMenuAt(pt) {
 		return
 	}
 	if !e.canMenu() || e.componentFields {

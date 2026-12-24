@@ -40,6 +40,7 @@ func TestNewSceneAndTabs(t *testing.T) {
 	}
 
 	clickField(t, e, "tab/marker.scene")
+	e.release()
 	if e.scene.Path != "marker.scene" {
 		t.Fatal("tab")
 	}
@@ -68,7 +69,7 @@ func TestNewSceneAndTabs(t *testing.T) {
 	e.execute(platform.KeyN, true)
 	e.closeScene("marker.scene")
 	e.paint(testSize)
-	clickField(t, e, "sheet/close/Discard the changes and close")
+	clickField(t, e, "sheet/close/Discard 1 change and close")
 	if err := e.openScene("marker.scene"); err != nil || len(e.nodes) != n+1 || e.scene.Document.Dirty() {
 		t.Fatal("discard", err, len(e.nodes))
 	}

@@ -243,7 +243,7 @@ func TestFavoritesFiltersAndReset(t *testing.T) {
 	click("project/player-height/add")
 	click("settings/settings")
 	click("project/favorite/module/render.memory/frames")
-	click("project/filter/favorites")
+	click("project/filter/favourites")
 	if got := ids(); !slices.Equal(got, []string{"player-width", "module/render.memory/frames"}) {
 		t.Fatal(got)
 	}
@@ -262,7 +262,7 @@ func TestFavoritesFiltersAndReset(t *testing.T) {
 	b, click := projectPanel(t)
 	b.userDir = e.userDir
 	click("project")
-	click("project/filter/favorites")
+	click("project/filter/favourites")
 	b.execute(platform.KeyF, true)
 	for _, r := range "width" {
 		b.searchText(r)

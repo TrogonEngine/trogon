@@ -113,7 +113,7 @@ func (e *studio) openProjectPanel() {
 	}
 	d.reload(e.root)
 	if err := e.loadFavorites(); err != nil && !d.failed {
-		d.info("Cannot read favorites. "+err.Error(), true)
+		d.info("Cannot read favourites. "+err.Error(), true)
 	}
 }
 

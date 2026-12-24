@@ -170,7 +170,7 @@ func (e *studio) openCamera() {
 		}
 		p.act(p.row(true), "auto", map[bool]string{true: "Automatic exposure", false: "Manual exposure"}[f.Auto], true, func() { f.Auto = !f.Auto })
 		if f.Auto {
-			step(true, "meter", "Center", &f.Meter, .1, 0, 1)
+			step(true, "meter", "Centre", &f.Meter, .1, 0, 1)
 		}
 		step(true, "distort", "Distortion", &f.Distortion, .05, -.5, .5)
 		step(true, "glare", "Glare", &f.Glare, .1, 0, 2)

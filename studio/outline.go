@@ -21,7 +21,7 @@ var (
 // without a mesh is outlined together with the parts under it.
 func (v *viewport) outlineSelection(s *session, st world.Store, marked map[uuid.UUID]bool) {
 	v.outlines = v.outlines[:0]
-	if v.hideHighlight || s.selected < 0 || s.selected >= len(s.nodes) {
+	if v.hideHighlight {
 		return
 	}
 	var parts map[uuid.UUID][]int // node indexes by parent
@@ -50,6 +50,14 @@ func (v *viewport) outlineSelection(s *session, st world.Store, marked map[uuid.
 		if len(line.Entities) > 0 {
 			v.outlines = append(v.outlines, line)
 		}
+	}
+	for i := range s.nodes {
+		if v.hover == s.nodes[i].id && v.hover != (uuid.UUID{}) && s.play == nil && i != s.selected && !marked[v.hover] {
+			add(i, hoverLine)
+		}
+	}
+	if s.selected < 0 || s.selected >= len(s.nodes) {
+		return
 	}
 	// Later outlines win where a part is selected along with its parent.
 	for i, n := range s.nodes {

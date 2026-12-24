@@ -52,9 +52,9 @@ func previewSections(s *project.PreviewSettings) []settingsSection {
 	}
 	return []settingsSection{
 		{"Stage lighting", "light", []setting{
-			named("outdoor", "Outdoor lighting", "Override the manual sky, sun color and direction in this viewport.", &s.Outdoor, looks...),
-			named("backdrop", "Background", "Clear color behind the scene.", &s.Backdrop, "Graphite", "Slate", "Sky", "Paper", "Black"),
-			named("sun-color", "Sun color", "Tint the directional light.", &s.SunColor, "Studio", "Neutral", "Warm", "Cool"),
+			named("outdoor", "Outdoor lighting", "Override the manual sky, sun colour and direction in this viewport.", &s.Outdoor, looks...),
+			named("backdrop", "Background", "Colour behind the scene.", &s.Backdrop, "Graphite", "Slate", "Sky", "Paper", "Black"),
+			named("sun-color", "Sun colour", "Tint the directional light.", &s.SunColor, "Studio", "Neutral", "Warm", "Cool"),
 			named("sun-direction", "Sun direction", "Choose the side the light comes from.", &s.SunDirection, "Studio", "Left", "Right", "Front", "Back"),
 			playerNumber("ambient", "Ambient light", "Fill shadowed surfaces.", &s.Ambient, 0, []int{0, 5, 10, 20, 35, 50, 65, 80, 100}, units("%", "Default · 55%")),
 			playerNumber("shadow-distance", "Shadow distance", "Range when preview shadows are on.", &s.ShadowDistance, 0, []int{0, 5, 10, 20, 50, 75, 100, 200, 500}, units(" m", "Default · 35 m")),
@@ -65,7 +65,7 @@ func previewSections(s *project.PreviewSettings) []settingsSection {
 			playerNumber("heading", "Opening heading", "Set the starting horizontal angle.", &s.Heading, 0, []int{0, 45, 90, 135, 180, 225, 270, 315, 360}, units("°", "Studio")),
 			playerNumber("near", "Near clip plane", "Hide geometry closer to the camera.", &s.Near, 0, []int{0, 1, 2, 10, 15, 20, 25, 50}, units(" cm", "Default · 5 cm")),
 			playerNumber("grid-spacing", "3D grid spacing", "Visual guide only. Snapping is separate.", &s.GridSpacing, 0, []int{0, 5, 10, 25, 50, 200, 500, 1000}, units(" cm", "Default · 1 m")),
-			projectChoice("grid-axes", "3D axes", "Color the origin lines on the floor.", []string{"On", "Off"}, axes, func(i int) { s.HideAxes = i == 1 }),
+			projectChoice("grid-axes", "3D axes", "Colour the origin lines on the floor.", []string{"On", "Off"}, axes, func(i int) { s.HideAxes = i == 1 }),
 		}},
 	}
 }
@@ -139,7 +139,7 @@ func (v *viewport) preview(s project.PreviewSettings, resetYaw bool) error {
 		t.Position, t.Scale = pos, scale
 		st.Get(entity, gfx.MeshInstanceComponentID).(*gfx.MeshInstance).Color = color
 	}
-	floor(0, vec{0, -.531, 0}, vec{half, .025, half}, mgl32.Vec4{.036, .040, .044, 1})
+	floor(0, vec{0, floorLevel - .031, 0}, vec{half, .025, half}, mgl32.Vec4{.036, .040, .044, 1})
 	// The lines end 2 and 3 mm under floorLevel: a floor that lies there must
 	// cover them, and the ones along X cover the ones along Z.
 	for i := -gridRadius; i <= gridRadius; i++ {
@@ -150,8 +150,8 @@ func (v *viewport) preview(s project.PreviewSettings, resetYaw bool) error {
 		}
 		j := 1 + 2*(i+gridRadius)
 		x := float32(i) * spacing
-		floor(j, vec{x, -.506, 0}, vec{thickness, .003, half}, a)
-		floor(j+1, vec{0, -.505, x}, vec{half, .003, thickness}, b)
+		floor(j, vec{x, floorLevel - .006, 0}, vec{thickness, .003, half}, a)
+		floor(j+1, vec{0, floorLevel - .005, x}, vec{half, .003, thickness}, b)
 	}
 	v.keepFloor(st)
 	st.Touch()

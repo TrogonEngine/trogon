@@ -75,6 +75,8 @@ type session struct {
 	group []uuid.UUID
 	logic logicPanel
 	held  bool // Play is paused
+	// alone holds the objects that are shown without the rest.
+	alone map[uuid.UUID]bool
 	// byHand holds the fields that the user changed in the running copy.
 	byHand map[core.FieldRef]bool
 	// Keep the comparison while the test copy follows other signal links.

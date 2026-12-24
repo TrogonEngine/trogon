@@ -212,6 +212,13 @@ type studio struct {
 	tips                 tips
 	numbers              numberFields
 	tour                 tour
+	show3D               viewShow
+	quarters             quarters
+	tabPlaces            []tabPlace
+	picture              viewPicture
+	pictures             string // where pictures go; empty for the usual folder
+	ruler                ruler
+	spoke                statusMark
 	browse               func(address string) error // opens the manual; nil for the browser
 	parts                partList
 	press                viewPress
@@ -298,8 +305,9 @@ func (e *studio) run(ctx context.Context) error {
 // the text that is typed, not only the keys.
 func (e *studio) windowConfig(log *slog.Logger) window.Config {
 	opts := e.options()
+	width, height := e.openSize()
 	return window.Config{
-		Title: e.windowTitle(), Width: opts.WindowWidth, Height: opts.WindowHeight, Logger: log, TextInput: true,
+		Title: e.windowTitle(), Width: width, Height: height, Logger: log, TextInput: true,
 		OnCloseRequest: e.deferClose,
 		NoVSync:        !opts.VSync, LowPower: opts.LowPower, MaxFPS: opts.MaxFPS,
 		NeedsDraw: e.needsDraw, RedrawOnChange: true,
@@ -401,6 +409,9 @@ func (e *studio) Init(a *core.App) error {
 	e.recallCamera()
 	e.startView()
 	e.restore(e.resume)
+	if e.win != nil && e.program == nil {
+		e.openDesktop()
+	}
 	if e.live != nil {
 		e.initLive()
 	}
@@ -454,6 +465,7 @@ func (e *studio) Build(a *core.App) error {
 		post(func() {
 			e.stepDesign(time.Now())
 			e.stepFly(time.Now())
+			e.stepPress(time.Now())
 			e.stepTip(time.Now(), slices.ContainsFunc(events, func(ev core.InputEvent) bool { return ev.Kind == core.InputPress }))
 			e.stepTour()
 			e.pollUpdate()
@@ -582,7 +594,7 @@ func (e *studio) Build(a *core.App) error {
 			}
 			if ev.Kind == core.InputText {
 				post(func() {
-					if e.fieldText(rune(ev.X)) {
+					if e.dragRune(rune(ev.X)) || e.fieldText(rune(ev.X)) {
 						return
 					}
 					if e.treeText(rune(ev.X)) || e.outputText(rune(ev.X)) {
@@ -664,6 +676,8 @@ func (e *studio) Build(a *core.App) error {
 		r, _ := renderer.(*render.Renderer)
 		e.prepareView(r, image.Pt(w, h))
 		e.shootCamera(r, ctx.MustResource[*gfx.Packets]())
+		e.shootQuarters(r, ctx.MustResource[*gfx.Packets]())
+		e.shootPicture(r, ctx.MustResource[*gfx.Packets]())
 		if d := e.frameReport.inspect; d != nil && d.queued && r != nil {
 			packet, _ := ctx.MustResource[*gfx.Packets]().Front()
 			d.capture(r, packet)
@@ -724,6 +738,9 @@ func (e *studio) present(out image.Point) error {
 func (e *studio) Shutdown(*core.App) error {
 	saveErr := e.endSave()
 	e.leaveCameras(true)
+	if err := e.keepDesktop(); err != nil {
+		e.log.Warn("studio: the size of the window is not kept", "err", err)
+	}
 	playErr := e.design.stopPlay()
 	e.machineLayer.release()
 	e.surfaceLayer.release()
@@ -892,6 +909,9 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 	}
 	id := e.current().id
 	var err error
+	if !ctrl && e.dragKey(key) {
+		return
+	}
 	if e.drag != nil {
 		// Any key ends a drag without an edit; Esc does nothing else.
 		e.drag = nil
@@ -901,8 +921,11 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 			e.redraw()
 			return
 		}
+		e.refresh(id) // the key works on what the scene holds, not on the preview
 	}
 	switch {
+	case e.conflict == nil && key == platform.KeyEscape && e.rulerShown():
+		e.toggleRuler()
 	case e.conflict != nil:
 		e.choose(key, ctrl)
 		id = e.current().id

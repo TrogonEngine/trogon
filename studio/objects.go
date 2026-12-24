@@ -34,9 +34,9 @@ var shapes = []struct {
 
 var roleNames = map[map2d.Role]string{map2d.Solid: "Tile", map2d.Goal: "Goal", map2d.Player: "Player", map2d.Unsupported: "Unsupported collider"}
 
-// floorLevel is the top of the viewport's grid. An object of 1 m at the
-// origin stands on it.
-const floorLevel = -.5
+// floorLevel is the top of the viewport's grid: height 0, so that Y of an
+// object tells how high it is.
+const floorLevel = 0
 
 // openMenu shows what can be done with node i, or with the place at pt if i
 // is negative.

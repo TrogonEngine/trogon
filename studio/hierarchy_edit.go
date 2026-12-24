@@ -41,6 +41,7 @@ func (s *session) guard() {
 	for i := range s.nodes {
 		s.nodes[i].parenting = parents[s.nodes[i].id]
 	}
+	defer s.setApart()
 	if !hides && !locks {
 		return
 	}

@@ -144,6 +144,9 @@ func (e *studio) paintMenu(p painter) {
 	y += 35
 	for i, it := range m.items {
 		row := image.Rect(x+4, y, x+w-4, y+popupRow)
+		if it.rule {
+			p.hline(x+1, x+w-1, y-1, theme.Seam)
+		}
 		if it.off {
 			p.content(row, it.action, 0x5f666d, false)
 			p.register(row, button{name: it.label, role: "menuitem", field: "menu/" + it.label, disabled: true})
@@ -151,7 +154,7 @@ func (e *studio) paintMenu(p painter) {
 			if i == m.index {
 				p.box(row, 4, theme.Selected, theme.Selected)
 			}
-			p.item(row, it.action, button{role: "menuitem", field: "menu/" + it.label, do: func() { e.runMenu(i) }})
+			p.item(row, it.action, button{role: "menuitem", field: "menu/" + it.label, selected: it.mark, do: func() { e.runMenu(i) }})
 		}
 		y += popupRow
 	}
