@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "god3:schema/components",
+  "title": "god3 components",
+  "x-god3-schema-hash": "ae66479be0594f0f",
+  "$defs": {
+    "test.body": {
+      "type": "object",
+      "description": "A test body.",
+      "x-god3-id": 1,
+      "x-god3-version": 1,
+      "additionalProperties": false,
+      "properties": {
+        "collision": {
+          "type": "boolean",
+          "x-god3-id": 5,
+          "x-god3-kind": "bool",
+          "x-god3-class": "authored"
+        },
+        "health": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "x-god3-id": 2,
+          "x-god3-kind": "float32",
+          "x-god3-class": "runtime"
+        },
+        "label_color": {
+          "type": "integer",
+          "minimum": 0,
+          "x-god3-id": 3,
+          "x-god3-kind": "uint",
+          "x-god3-class": "editor"
+        },
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "x-god3-id": 1,
+          "x-god3-kind": "vec3",
+          "x-god3-class": "authored",
+          "x-god3-unit": "m"
+        },
+        "world_x": {
+          "type": "number",
+          "readOnly": true,
+          "x-god3-id": 4,
+          "x-god3-kind": "float32",
+          "x-god3-class": "derived"
+        }
+      }
+    },
+    "test.marker": {
+      "type": "object",
+      "x-god3-id": 9,
+      "x-god3-version": 2,
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": -3,
+          "x-god3-id": 3,
+          "x-god3-kind": "int",
+          "x-god3-class": "runtime"
+        },
+        "rotation": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "x-god3-id": 2,
+          "x-god3-kind": "quat",
+          "x-god3-class": "authored"
+        },
+        "target": {
+          "type": "string",
+          "format": "uuid",
+          "x-god3-id": 1,
+          "x-god3-kind": "uuid",
+          "x-god3-class": "authored"
+        }
+      }
+    }
+  }
+}

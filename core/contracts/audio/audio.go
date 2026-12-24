@@ -1,0 +1,112 @@
+// Package audio defines device-independent playback commands. All positions
+// are in metres. Clips are immutable after publication to the audio thread.
+package audio
+
+type Format struct{ Rate, Channels int }
+
+// Device owns one callback stream. Close stops callbacks before returning.
+// A failed device signals Lost. Reconfigure replaces the output format
+// between callbacks.
+type Device interface {
+	Start(Format, func([]float32)) error
+	Reconfigure(Format) error
+	Lost() bool
+	Close() error
+}
+type Bus uint8
+
+const (
+	Master Bus = iota
+	Music
+	SFX
+	Voice
+	UI
+	Buses
+)
+
+// Stream is consumed by one voice. Next must never block or allocate.
+// It produces a stereo pair at the device rate, or done after draining.
+type Stream interface {
+	Next(rate int) (left, right float32, done bool)
+}
+
+type Clip struct {
+	Stream Stream // mutually exclusive with PCM and loop points
+	PCM    []float32
+	Format
+	LoopStart, LoopEnd int // half-open frame offsets, zero end disables looping
+}
+type Pose struct {
+	Position [3]float32
+	// Velocity is in metres per second, for the Doppler shift of Spatial
+	// sounds. A zero Velocity lets the mixer derive one from the Position
+	// and Tick of successive commands about the same sound or listener.
+	Velocity [3]float32
+	Room     uint8
+	Yaw      float32
+}
+type Sound struct {
+	Near, Far float32 // Reference distance and optional cutoff, in metres.
+	Clip      *Clip
+	Pose      Pose
+	Gain      float32
+	Bus       Bus
+	Priority  int
+	Spatial   bool
+
+	// Speed scales the playback rate and pitch, from 1/16 to 16. Zero means 1
+	// and a negative value is invalid. A Stream is asked for a rate scaled by 1/Speed.
+	Speed float32
+	// Send is the level fed to a room's reverb, 0 to 1. A Spatial sound
+	// uses the room of its Pose and any other sound the listener's room.
+	Send float32
+	// FadeIn and FadeOut are in seconds, up to 60. The zero value keeps
+	// the mixer's own short ramp. A fading sound competes for a voice with
+	// the level it has at the moment.
+	FadeIn, FadeOut float32
+	// NoDoppler keeps the pitch of a Spatial sound from following its
+	// motion and the listener's, for music or voices placed in the world.
+	NoDoppler bool
+}
+
+// Doppler sets how motion bends the pitch of Spatial sounds.
+type Doppler struct {
+	// Factor scales every shift, from 0 to 4: 0 turns Doppler off and 1 is
+	// physical. A mixer starts at 1.
+	Factor float32
+	// TickRate is the number of Command ticks per second, from 1 to 10000,
+	// for velocities derived from positions. Zero means 60.
+	TickRate float32
+}
+type Kind uint8
+
+// Each command reads the fields listed beside it, plus Kind and Tick.
+const (
+	Play       Kind = iota // ID, Sound
+	Stop                   // ID, and Sound.FadeOut to override the one given to Play
+	Move                   // ID, and Pose, Gain, Speed and Send of Sound
+	Listener               // Sound.Pose
+	Levels                 // Gains
+	Door                   // From, To, Closed
+	Pause                  // Paused
+	SetChain               // Bus, Chain: replaces every effect of the bus
+	SetReverb              // Room, Reverb
+	SetDoppler             // Doppler
+)
+
+type Command struct {
+	Tick     uint64
+	Kind     Kind
+	ID       uint32
+	Sound    Sound
+	Gains    [Buses]float32
+	From, To uint8
+	Closed   bool
+	Paused   bool
+	Bus      Bus
+	Chain    Chain
+	Room     uint8
+	Reverb   Reverb
+	Doppler  Doppler
+}
+type Output interface{ Submit(Command) bool }

@@ -1,0 +1,146 @@
+package core_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"testing"
+
+	"github.com/trogonengine/core"
+)
+
+// Secrets of the shapes the redactor knows, made up for the test.
+const (
+	hexKey   = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+	b64Key   = "q8Zr1Vb0Xk3Lw9Pm2Nd7Fh4Tj6Gc5Ys0Ua8Rb1Qe2W"
+	b64Std   = "mQ3+v9Zk/2Lp8Rw4Tz7Xb1Nc6Yd0Fh5Gj3Ks9Lm2Pq=="
+	jwt      = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4ifQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
+	agentTok = "token-aaaaaaaaaaaaaaaa" // agentapi accepts any string of 16 or more
+	base32   = "TJ4ZQ7XK2M5WBR3HN6YVCDP2EA"
+)
+
+func TestRedact(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"auth with Bearer " + b64Key + " failed", "auth with Bearer [REDACTED] failed"},
+		{"basic Zm9vOmJhcjEyMw==", "basic [REDACTED]"},
+		{"token=" + agentTok + "&x=1", "token=[REDACTED]&x=1"},
+		{`{"agent_id":"a","token":"` + agentTok + `"}`, `{"agent_id":"a","token":"[REDACTED]"}`},
+		{`"api_key": "hunter2hunter2"`, `"api_key": "[REDACTED]"`},
+		{"Authorization: Bearer " + b64Key, "Authorization: [REDACTED]"},
+		{"X-Session-Token: abc123, next", "X-Session-Token: [REDACTED], next"},
+		{"password = 'swordfish' ok", "password = '[REDACTED]' ok"},
+		{"key " + hexKey + ".", "key [REDACTED]."},
+		{"key " + b64Key, "key [REDACTED]"},
+		{"key " + b64Std + " end", "key [REDACTED] end"},
+		{"jwt " + jwt, "jwt [REDACTED].[REDACTED].[REDACTED]"},
+		{"a/token=" + agentTok, "a/token=[REDACTED]"},
+
+		// Not secrets.
+		{"agentapi: token file /run/god3/tokens.json has mode 0644", ""},
+		{"entity 123e4567-e89b-12d3-a456-426614174000 asset 0193a3c4-7d1e-7c3b-9f2a-1b2c3d4e5f60", ""},
+		{"state hash 9f86d081884c7d65 at tick 1200", ""},
+		{"assets/Textures/Brick2048/AlbedoRoughnessMetallic2", ""},
+		{"TestGoldenShadowsMovingCameraSoftwareBackend", ""},
+		{"author=alice label=room1", ""},
+		{"tokens left: 3", ""},
+	}
+	for _, c := range cases {
+		want := c.want
+		if want == "" {
+			want = c.in
+		}
+		if got := core.Redact(c.in); got != want {
+			t.Errorf("Redact(%q)\n got %q\nwant %q", c.in, got, want)
+		}
+	}
+	// A secret of no known shape is masked when it is named.
+	if got := core.Redact("session "+base32+" opened", base32); got != "session [REDACTED] opened" {
+		t.Errorf("named secret: %q", got)
+	}
+	if got := core.Redact("short " + base32); got != "short "+base32 {
+		t.Errorf("a 26-character base32 string is not long enough to look like a secret: %q", got)
+	}
+	if got := core.Redact("pin 1234", "1234"); got != "pin 1234" {
+		t.Errorf("a named secret under 8 bytes is ignored: %q", got)
+	}
+}
+
+// tokenRecord is a struct with a secret field, as agentapi.Token is.
+type tokenRecord struct {
+	AgentID string
+	Token   string
+}
+
+type secretValuer struct{}
+
+func (secretValuer) LogValue() slog.Value { return slog.StringValue("Bearer " + b64Key) }
+
+func TestRedactHandler(t *testing.T) {
+	var buf bytes.Buffer
+	log := slog.New(core.NewRedactHandler(slog.NewJSONHandler(&buf, nil), agentTok, base32))
+
+	log.Info("session.open token="+agentTok, "agent", "a")
+	log.Info("attrs",
+		"token", "anything at all",
+		"session_token", base32,
+		"tokens", 5, // a count, not a secret
+		"note", "sent Bearer "+b64Key,
+		"err", fmt.Errorf("dial: %w", errors.New("bad token "+agentTok)),
+		"tok", tokenRecord{AgentID: "a", Token: agentTok},
+		"raw", []byte("key "+hexKey),
+		"valuer", secretValuer{},
+		slog.Group("req",
+			slog.String("path", "/v1/session"),
+			slog.Group("headers", slog.String("Authorization", "Basic Zm9vOmJhcjEyMw=="), slog.String("Accept", "*/*")),
+			slog.Group("credentials", slog.String("user", "alice"), slog.Int("uid", 1000)),
+			slog.String("body", `{"token":"`+agentTok+`"}`)),
+	)
+	log.With("api_key", "k-1234567890", "build", "dev").WithGroup("secret").Info("grouped", "value", "plain words")
+	log.WithGroup("outer").With(slog.Group("inner", slog.String("password", "swordfish"))).Info("nested with",
+		"id", "123e4567-e89b-12d3-a456-426614174000")
+
+	out := buf.String()
+	for _, s := range []string{agentTok, base32, b64Key, hexKey, "anything at all", "Zm9vOmJhcjEyMw", "k-1234567890",
+		"plain words", "swordfish", "alice"} {
+		if strings.Contains(out, s) {
+			t.Errorf("%q reached the log:\n%s", s, out)
+		}
+	}
+	for _, s := range []string{`"tokens":5`, `"path":"/v1/session"`, `"Accept":"*/*"`, `"uid":1000`, `"build":"dev"`,
+		`"agent":"a"`, `"id":"123e4567-e89b-12d3-a456-426614174000"`, `"msg":"session.open token=[REDACTED]"`,
+		`"note":"sent Bearer [REDACTED]"`, `"err":"dial: bad token [REDACTED]"`, `"valuer":"Bearer [REDACTED]"`,
+		`"tok":"{AgentID:a Token:[REDACTED]}"`, `"raw":"key [REDACTED]"`} {
+		if !strings.Contains(out, s) {
+			t.Errorf("the log lacks %s:\n%s", s, out)
+		}
+	}
+
+	// Enabled is the wrapped handler's.
+	h := core.NewRedactHandler(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	if h.Enabled(context.Background(), slog.LevelInfo) || !h.Enabled(context.Background(), slog.LevelError) {
+		t.Error("Enabled does not follow the wrapped handler")
+	}
+}
+
+// FuzzRedact: Redact never panics, and a named secret of letters and
+// digits never survives it.
+func FuzzRedact(f *testing.F) {
+	for _, s := range []string{"token=" + agentTok, "Authorization: Bearer " + b64Key, jwt, hexKey, b64Std, "a=b", "", "=", "token:", "Bearer "} {
+		f.Add(s, "s3cr3tv4lue")
+	}
+	f.Fuzz(func(t *testing.T, s, secret string) {
+		out := core.Redact(s+secret+s, secret)
+		alnum := len(secret) >= 8
+		for _, c := range secret {
+			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9') {
+				alnum = false
+			}
+		}
+		if alnum && strings.Contains(out, secret) {
+			t.Fatalf("Redact(%q, %q) = %q keeps the secret", s+secret+s, secret, out)
+		}
+	})
+}
