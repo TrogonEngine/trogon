@@ -26,6 +26,8 @@ type CloudTexel struct {
 
 // CloudMap paints clouds over the world. X goes with the world's X and Y
 // with its Z. Fill Texels or use Paint, and raise Version after each change.
+// Do not change a map while a packet that uses it is being rendered. A game
+// that renders on another thread paints a second map and swaps the two.
 type CloudMap struct {
 	Width, Height int
 	// Texels are four bytes each: coverage, type, height and rain.
@@ -123,7 +125,8 @@ func wrapInt(i, n int) int { return ((i % n) + n) % n }
 // light the clouds, and they shade the world below. With a map set the
 // frame's CloudLayer is not drawn.
 type CloudCover struct {
-	Map *CloudMap // nil for none
+	// Map is nil for none. It must not change while a packet uses it.
+	Map *CloudMap
 	// Center is the world's X and Z in the middle of the map, and Size is
 	// how many metres the map covers. 0 is 32000.
 	Center, Size mgl32.Vec2
