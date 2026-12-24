@@ -283,3 +283,26 @@ func TestGLTFCoatTextureTransform(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestGLTFThinFilm(t *testing.T) {
+	const doc = `{"asset":{"version":"2.0"},"nodes":[{}],"extensionsRequired":["KHR_materials_iridescence"],"materials":[
+		{"extensions":{"KHR_materials_iridescence":{"iridescenceFactor":0.8,"iridescenceIor":1.45,"iridescenceThicknessMaximum":520}}},
+		{"extensions":{"KHR_materials_iridescence":{"iridescenceFactor":1}}},
+		{"extensions":{"KHR_materials_iridescence":{}}}]}`
+	in, err := importBytes(t, "film.gltf", []byte(doc), nil)
+	if err != nil || len(in.Warnings()) != 0 {
+		t.Fatal(err, in.Warnings())
+	}
+	out := decoded(t, in)
+	for i, want := range [][3]float32{{.8, 1.45, 520}, {1, 1.3, 400}, {}} {
+		o := out[fmt.Sprintf("material/%d", i)].(*assets.Material).Optics
+		if [3]float32{o.Film, o.FilmIOR, o.FilmThickness} != want {
+			t.Error(i, o)
+		}
+	}
+	for from, to := range map[string]string{"0.8": "1.8", "1.45": "0.5", "520": "-1"} {
+		if _, err := importBytes(t, "bad.gltf", []byte(strings.Replace(doc, from, to, 1)), nil); !errors.Is(err, assets.ErrCorrupt) {
+			t.Error(from, err)
+		}
+	}
+}

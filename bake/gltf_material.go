@@ -171,11 +171,33 @@ func (im *gltfImport) materialExtensions(m *gltf.Material, out *assets.Material)
 			im.warn(name, "%s: KHR_materials_dispersion needs a transmissive volume", name)
 		}
 	}
+	film := struct {
+		Factor           float64          `json:"iridescenceFactor"`
+		IOR              float64          `json:"iridescenceIor"`
+		Thickness        float64          `json:"iridescenceThicknessMaximum"`
+		Texture          *json.RawMessage `json:"iridescenceTexture"`
+		ThicknessTexture *json.RawMessage `json:"iridescenceThicknessTexture"`
+	}{IOR: 1.3, Thickness: 400}
+	if read("KHR_materials_iridescence", &film) && film.Factor != 0 {
+		if film.Factor < 0 || film.Factor > 1 || film.IOR < 1 || film.Thickness < 0 {
+			return corrupt("invalid iridescence factors")
+		}
+		// Without a thickness texture, glTF uses the maximum everywhere.
+		out.Optics.Film = float32(film.Factor)
+		out.Optics.FilmIOR = float32(min(film.IOR, 3))
+		out.Optics.FilmThickness = float32(min(film.Thickness, 10000))
+		if film.IOR > 3 || film.Thickness > 10000 {
+			im.warn(name, "%s: iridescence clamped to an IOR of %v and %v nm", name, out.Optics.FilmIOR, out.Optics.FilmThickness)
+		}
+		if film.Texture != nil || film.ThicknessTexture != nil {
+			im.warn(name, "%s: iridescence textures ignored", name)
+		}
+	}
 	for _, ext := range slices.Sorted(maps.Keys(m.Extensions)) {
 		switch {
 		case ext == "KHR_materials_anisotropy", ext == "KHR_materials_sheen", ext == "KHR_materials_volume":
 		case ext == "KHR_materials_emissive_strength", ext == "KHR_materials_clearcoat", ext == "KHR_materials_transmission":
-		case ext == "KHR_materials_ior", ext == "KHR_materials_specular", ext == "KHR_materials_dispersion":
+		case ext == "KHR_materials_ior", ext == "KHR_materials_specular", ext == "KHR_materials_dispersion", ext == "KHR_materials_iridescence":
 		default:
 			im.report(MaterialExtension, name, "Bake the effect into core material channels.", "%s: extension %s ignored", name, ext)
 		}
