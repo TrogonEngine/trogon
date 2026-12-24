@@ -91,9 +91,9 @@ func (e *studio) openTheme() {
 	}
 	e.showSheet(&sheet{name: "theme", title: "Colours and text styles", note: "For all screens of the project. A change is saved at once",
 		foot: []popupItem{
+			{action{label: "Done", key: "Esc"}, e.closeSheet},
 			{action{icon: "add", label: "Add a colour"}, func() { e.askThemeName(false) }},
-			{action{icon: "add", label: "Add a text style"}, func() { e.askThemeName(true) }},
-			{action{label: "Done", key: "Esc"}, e.closeSheet}},
+			{action{icon: "add", label: "Add a text style"}, func() { e.askThemeName(true) }}},
 		rows: func(string) []sheetRow {
 			t, err := e.theme()
 			if err != nil {

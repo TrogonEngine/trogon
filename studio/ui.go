@@ -717,6 +717,8 @@ func (e *studio) hints() [][2]string {
 		return [][2]string{{"↑ ↓", "Select step"}, {"Wheel", "Browse graph"}, undo}
 	case e.recording != nil:
 		return [][2]string{{"Left Right", "Move"}, {"Space", "Jump"}, {"Down", "Drop"}, {"Esc", "Discard"}}
+	case e.playing.over != nil && e.playing.over.ui.Top() != "":
+		return [][2]string{{"Arrows", "Next control"}, {"Enter", "Press"}, {"Esc", "Close the screen"}, {functionKey(e.options().PlayKey), "Stop"}}
 	case e.design.live != nil:
 		return [][2]string{{"Arrows", "Next control"}, {"Enter", "Press"}, {"Esc", "Back"}, {functionKey(e.options().PlayKey), "Stop"}}
 	case e.design.on:

@@ -93,6 +93,7 @@ func (e *studio) chooseAction(now string, at image.Point, set func(string)) {
 		}
 		return listItem{icon: "text", label: text, note: "Your program", do: func() { set(text) }}, true
 	}
+	l.index = max(0, slices.IndexFunc(l.items, func(it listItem) bool { return it.on }))
 	e.showBody("When clicked", at, l)
 }
 
@@ -178,6 +179,8 @@ func (e *studio) chooseNamed(now string, at image.Point, set func(string)) {
 		}
 		return listItem{label: text, swatch: true, ink: inkOf(c), do: func() { set(text) }}, true
 	}
+	l.index = max(0, slices.IndexFunc(l.items, func(it listItem) bool { return it.on }))
+	l.top = max(0, l.index-listRows+1)
 	e.showBody("Colour", at, l)
 }
 

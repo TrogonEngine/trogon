@@ -16,7 +16,6 @@ import (
 	"github.com/trogonengine/editor/internal/gamepad"
 	"github.com/trogonengine/editor/project"
 	"github.com/trogonengine/ui/screen"
-	theme "github.com/trogonengine/ui/style/studio"
 )
 
 // overScreens are the screens that stand over a scene in Play, as the player
@@ -267,7 +266,4 @@ func (e *studio) paintOver(p painter) {
 		return
 	}
 	p.picture(r, o.img)
-	if name := o.ui.Top(); name != "" {
-		p.put(image.Rect(r.Min.X, r.Max.Y-24, r.Max.X-10, r.Max.Y-4), "Esc closes "+name, theme.Caption, theme.Quiet, false, alignRight)
-	}
 }

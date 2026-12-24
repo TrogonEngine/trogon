@@ -201,7 +201,7 @@ func (e *studio) playBegan() {
 // whyStill says why nothing will move in the running copy, or nothing if
 // something can.
 func (e *studio) whyStill() string {
-	if e.script != nil || e.route != nil || e.walk != nil || e.program != nil || e.char.on || e.design.on {
+	if e.playing.over != nil || e.script != nil || e.route != nil || e.walk != nil || e.program != nil || e.char.on || e.design.on {
 		return ""
 	}
 	st, body := e.play.Store(), false
