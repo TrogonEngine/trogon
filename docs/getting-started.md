@@ -46,7 +46,7 @@ Run Studio from `mygame`. The `-C` flag changes directories for this command
 only, so the test and build commands below still run in your game.
 
 ```sh
-go -C ../editor run ./cmd/editor -project ../mygame -scene scenes/level.scene
+go -C ../editor run ./cmd/studio -project ../mygame -scene scenes/level.scene
 ```
 
 Select an entity with Tab or a click, change its position in the inspector, press F5 to try it, then Ctrl+S. Studio previews the scene. To play with your own rules, close Studio and return to the game directory.
