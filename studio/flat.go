@@ -64,6 +64,9 @@ func sprite(n node) scene2d.Sprite {
 	if n.tint != 0 {
 		c = n.tint
 	}
+	if n.role == map2d.Marker && n.badge() != "" {
+		c = 0x3d4752 // its icon stands out on it
+	}
 	if n.piece != nil && n.piece.Role == layout.Room {
 		layer = -1 // a room's checkpoint lies under its walls and items
 	}

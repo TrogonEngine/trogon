@@ -54,7 +54,7 @@ func TestAssetPanelFiles(t *testing.T) {
 	}
 	thumb("parts/body.gltf")
 	// Once all are there, the panel asks for no more frames.
-	for limit := time.Now().Add(20 * time.Second); (len(ui.want) > 0 || ui.thumbsDone != nil) && time.Now().Before(limit); time.Sleep(time.Millisecond) {
+	for limit := time.Now().Add(20 * time.Second); (len(ui.want) > 0 || ui.thumbsDone != nil || ui.done != nil) && time.Now().Before(limit); time.Sleep(time.Millisecond) {
 		s.pollAssetPanel()
 		s.paint(s.size)
 	}

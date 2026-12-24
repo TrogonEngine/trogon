@@ -871,6 +871,7 @@ func (e *studio) paintScene(p painter) {
 	if !e.logicCanvas() {
 		if e.flat {
 			e.paintFlat(p)
+			e.paintFlatBadges(p)
 		} else {
 			e.paintBadges(p)
 			e.paintGizmo(p)

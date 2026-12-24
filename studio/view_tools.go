@@ -7,6 +7,7 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
+	"github.com/trogonengine/editor/map2d"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 
@@ -80,7 +81,7 @@ func (e *studio) paintViewTools(p painter) {
 // badge is the picture that stands in the 3D view for an object that a game
 // does not draw: a light, a camera or an empty. It is never part of the game.
 func (n *node) badge() string {
-	if n.kind != authored || n.key != "" || n.mesh.Mesh != (uuid.UUID{}) || n.mesh.Color != (mgl32.Vec4{}) || n.land != nil || n.piece != nil || n.tint != 0 || n.role != 0 {
+	if n.kind != authored || n.key != "" || n.mesh.Mesh != (uuid.UUID{}) || n.mesh.Color != (mgl32.Vec4{}) || n.land != nil || n.piece != nil || n.tint != 0 || n.role != map2d.Marker {
 		return ""
 	}
 	switch {
@@ -164,6 +165,23 @@ func (e *studio) paintBadges(p painter) {
 		}
 		p.box(r, badgeSize/2, fill, edge)
 		p.icon(n.badge(), b.at.X, b.at.Y, 15, ink)
+	}
+}
+
+// paintFlatBadges marks the lights, cameras and empties of the 2D view.
+func (e *studio) paintFlatBadges(p painter) {
+	vp := e.viewRect(p.size)
+	s := e.flatScene(vp)
+	for i := range e.nodes {
+		n := &e.nodes[i]
+		if n.hidden || n.role != map2d.Marker || n.dynamic || n.badge() == "" {
+			continue
+		}
+		r := s.Camera.Pixels(s.Sprites[i].Rect)
+		if size := min(22, r.Dx()-6, r.Dy()-6); size >= 10 && r.In(vp) {
+			at := center(r)
+			p.icon(n.badge(), at.X, at.Y, size, theme.Bright)
+		}
 	}
 }
 
