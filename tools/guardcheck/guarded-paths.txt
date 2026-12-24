@@ -8,8 +8,11 @@
 # a slash is anchored at the root: * matches within one path element, **
 # matches any number of elements, and a trailing / means the whole directory.
 
-# Tools: the check script, the lints and their allowlists, this list.
+# Tools: the check script, the lints and their allowlists, this list, and
+# the generators of the engine folders.
 tools/
+core/tools/
+render/tools/
 
 # CI configuration and code owners.
 .github/

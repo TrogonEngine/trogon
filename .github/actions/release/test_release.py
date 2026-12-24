@@ -164,23 +164,11 @@ class Transaction(unittest.TestCase):
         self.assertEqual(self.upsert.call_count, 2)
         self.assertEqual(self.remote("main"), merged)
 
-    def test_plugin(self):
-        r.release("TrogonEngine/text", True)
-        self.merge_release()
-        r.release("TrogonEngine/text", True)
-        self.assertEqual(self.remote(NEW), self.remote("main"))
-        self.assertFalse(r.git("tag", "-l", "tools/lint/*"))
-
-    def test_mods_release(self):
-        repo = "TrogonEngine/mods"
-        r.release(repo, True)
-        self.publish.assert_not_called()
-        self.assertEqual(self.upsert.call_args.args[:2], (repo, "chore(release): " + NEW))
-        merged = self.merge_release()
-        r.release(repo, True)
-        self.assertEqual(self.remote(NEW), merged)
-        self.assertEqual(self.publish.call_args.args[:2], (repo, NEW))
-        self.assertFalse(r.git("tag", "-l", "tools/lint/*"))
+    def test_other_repositories_are_refused(self):
+        for repo in ["TrogonEngine/text", "TrogonEngine/trogonx", "other/trogon"]:
+            with self.assertRaises(ValueError):
+                r.release(repo, True)
+        self.upsert.assert_not_called()
 
     def test_version_must_follow_latest_tag(self):
         Path("VERSION").write_text("v0.1.0-alpha.5\n")

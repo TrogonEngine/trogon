@@ -333,6 +333,9 @@ func TestEmbeddedGuardList(t *testing.T) {
 	}
 	for p, want := range map[string]bool{
 		"tools/check.sh":                     true,
+		"core/tools/schemagen/main.go":       true,
+		"render/tools/check-vulkan.sh":       true,
+		"core/toolset.go":                    false,
 		"tools/lint/licences.txt":            true,
 		"tools/lint/scopelint/allow.txt":     true,
 		"tools/guardcheck/guarded-paths.txt": true,

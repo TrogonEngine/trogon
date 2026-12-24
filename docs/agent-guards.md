@@ -79,7 +79,7 @@ as the agent's.
 The [guard list](../tools/guardcheck/guarded-paths.txt) applies to every
 repository that runs the check. It covers the following paths.
 
-- `tools/`
+- `tools/`, `core/tools/` and `render/tools/`
 - `.github/` and other CI configuration
 - the lint allowlist and baseline files `licences.txt`, `bce.txt`,
   `benchgates.txt` and `allow.txt`, wherever they are
