@@ -81,6 +81,78 @@
 - Icons for lights, cameras and empty objects in the 3D and 2D views. Click one to select the object
 - **Ctrl+Z** brings back an asset that was just deleted
 - Type any number beside a **−** and a **+** button, also as a sum such as `1.5*2`. **Enter** applies it as one undo step, and a number out of range says what the field accepts
+- **Make it solid** and **Make it fall** in the right-click menu give objects a collider and a body that fit. Play in Studio simulates 3D physics
+- **Add object → Player** in 3D: walk with **W A S D**, jump with **Space**, look around with the right mouse button. **Tab** frees the view
+- **Replace with** puts another model or prefab in the place of the selected objects
+- **Repeat the last action** with **Shift+R**
+- **Duplicate in a row or grid**, with number, distance and direction
+- Paste only the position, rotation or scale of the copied object
+- Rename several objects at once with **F2**. They get numbers
+- **Select all with the same** mesh, material or component, and named selections
+- Drag a light, a camera or a shape from the Add list into the view
+- Copy objects from one Studio window and paste them in another
+- The order of objects changes by dragging between rows of the hierarchy. A double-click on a row goes to the object
+- The hierarchy has colour marks, prefabs in blue, a warning on rows with a problem, and buttons to fold and unfold everything
+- Studio in Portuguese, under **Language** in the settings. Searches find the Portuguese words too
+- The inspector shows the size of an object in metres. A new size changes the scale
+- A drag shows how far it went beside the pointer. X, Y or Z starts a change along one axis; type a number, such as `X`, `2`, `Enter`
+- The object under the pointer has an outline. A long press lists everything under the pointer
+- The menu beside the snapping button sets the distance and the angle, and snaps corners and edges to other objects
+- The ruler (`M`) measures between two points
+- The view turns around the selected object. A setting turns this off
+- Four views show the scene from the top, the front and the right. Work in the main view; click in the others to select
+- The View menu has groups and a tick for what is on. New in it: plain colours, lines, only the selection, hide the panels, ruler, save a picture
+- Point lights show their range, spot lights their cone and cameras their frame while selected
+- The Perspective button is a small button beside the axes
+- The settings leave the 3D scene in sight. Themes and accent colours are pictures
+- Studio remembers the window size, the maximised state and the open panels of each project. The desktop still chooses the place of the window
+- Drag scene tabs to change their order. Right-click a tab to close all others
+- The question before closing says how many changes each file has
+- The status line follows the selection
+- A refused action says why near the pointer, not only in the status line
+- Project settings has a **Go program** that Play builds and runs. Studio asks once per project folder whether you trust it, and never builds or runs it when a project opens
+- **Build game** makes a folder with a game for Windows, Linux or macOS, shows the progress and opens the folder
+- **New project** offers four starts: empty, 3D first person, 2D platformer and menu only. A card shows the next step
+- The start page has three example projects. Studio copies them to a folder you choose
+- New package `starter`: a game program for Studio projects in one line, `starter.Main()`
+- **New screen** in UI Design and in the assets panel. A click on a screen or a character in the assets panel opens it. The UI Design and Character tabs offer a list of files
+- **Save scene as**, **Duplicate scene** and **Start the game here**
+- **New Go component** writes a component and its rule and opens the file
+- Play says why nothing moves, hides the icons and the grid, fills the window, runs in slow motion, starts again with one key and shows chosen values
+- **Fix** buttons for a body without a collider, several cameras or suns, and links to objects that are gone
+- Make a prefab from the selected objects: right-click them and choose **Make a prefab**
+- Drag a prefab from the assets into the 3D view to place a copy of it
+- The inspector shows only the values that do something: a point light has no angles, a sphere no width
+- Search for a value in the inspector with the magnifier at its top
+- Keep a component on top of the inspector, from its **⋯** menu. The most used ones come first by themselves
+- Change values during Play in the normal inspector. **Keep changes** offers them afterwards
+- Lock the inspector to an object with the lock at its top, and select others meanwhile
+- Go to the object that a value points to, with the arrow beside it
+- Choose an object, a mesh or a material by pointing at it: click the pointer beside the value, then an object in the view or in the hierarchy. Esc cancels
+- Pictures in the lists of meshes and materials
+- Keep the proportions of a scale: with the lock beside **Scale**, one number changes all three
+- The last eight colours in the colour picker, and a button that takes a colour from the 3D view
+- Values of a prefab's copy that differ from the prefab are bold, with an arrow that takes them back
+- Notes on objects. They are saved in the scene and the finished game does not load them
+- Select several files in the assets panel with **Ctrl** or **Shift** and move, delete or place them together. Either all files move or none, and Studio names the file that stands in the way
+- Drag files onto a folder, onto the folder list or onto a part of the path to move them. Scenes and materials that use them keep working
+- **Ctrl+Z** takes back a move, a delete or a change of import settings right after it
+- The assets panel shows the folders of the project at the left. In a narrow panel they are folded until you open them
+- The assets panel shows small pictures, large pictures or a list with kind, size and date. Click a column to sort. Studio remembers it for you
+- Play a sound from its tile in the assets panel. Click again to stop
+- **Preview** turns a model on all sides before you place it
+- **Import settings** changes how a picture, model, sky or sound is imported, and imports it again
+- Technical files are hidden in the assets panel. **Show technical files** brings them back
+- File names use two lines in the assets panel. The tip shows the whole path
+- Mark files as favourites and find the last ones you used. Both lists are yours and are not saved in the project
+- UI Design: choose the picture of an image from small previews. A picture from elsewhere in the project is copied beside the screen
+- UI Design: choose what a button does from a list: open a screen, go back, start a scene, go on or quit
+- UI Design: name colours and text styles with **Colours and texts** and change them once for all screens
+- UI Design: turn selected widgets into a part that other screens can use, with **Make a reusable part**
+- UI Design: lock and hide widgets in **Structure**
+- UI Design: see a button as it looks at rest, under the pointer, pressed, with the focus and turned off
+- UI Design: play a screen with the keyboard, the mouse or, on Linux, a gamepad. Marks show where the focus goes next, and buttons open other screens
+- UI Design: **Play over the scene** runs the open scene under the screen, as the player sees it
 
 ### Changed
 
@@ -105,6 +177,10 @@
 - **Details** is now **Asset sources and prop brush**, in the **⋯** menu of the inspector. **Gameplay graph** is there too
 - Lights, cameras and empty objects have the full inspector in the 2D view, with angles in degrees
 - New objects go to the end of the hierarchy, in the order you add them
+- The grid lies at height 0, and a new object stands on it
+- The 2D inspector and Play use the same number boxes, switches and lists as the 3D inspector
+- The interface uses British spelling
+- The first tile is called "Tile"
 
 ### Fixed
 
@@ -113,6 +189,8 @@
 - A copy of "Cube 2" is called "Cube 3", not "Cube 2 2"
 - UI Design: a new empty container has a size you can see and drop into
 - UI Design: a new widget in a Stack looks for a place without text
+- **Put on surface below** finds flat floors
+- A file moved to a folder that comes earlier in the alphabet was reported as a copy and could not be placed until Studio was opened again
 
 ## v0.1.0 - 2026-12-21
 

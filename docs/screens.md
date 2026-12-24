@@ -2,10 +2,26 @@
 
 Choose **UI Design** or press **U** to edit menus, HUDs and other game screens. Each tab represents a `.screen` file in your project.
 
+- [Build a menu with several screens](#build-a-menu-with-several-screens)
 - [Try a menu and reorder its entries](#lists-for-game-screens)
 - [Build a list or grid](#build-a-list)
 - [Test display sizes](#auto-layout-and-dpi) or [position widgets relative to one another](#relative-layout-and-spacing)
 - [Open your own screen](#open-a-screen-from-the-command-line) or [check translations and save](#check-and-save)
+
+## Build a menu with several screens
+
+1. Drag **Main menu** from **Ready-made menus** onto an empty screen, or start with your own buttons.
+2. Select a button. Click the arrow beside **When clicked** and choose what it does: open a screen, go back, start a scene, go on playing or quit. You can also type a name that your game knows, such as `shop.buy`.
+3. Select an image and click the arrow beside **Picture** to choose from small previews. A picture from outside the folder of the screen is copied beside it.
+4. Press **F5**. Move with the arrow keys, the mouse or, on Linux, a gamepad. Marks show where the focus goes next. Buttons open the other screens, and **Esc** goes back.
+
+**Play over the scene** runs the open scene under the screen, as the player sees it. It runs in Studio, without your Go program.
+
+**Colours and texts** holds the named colours and text styles of the project. A screen uses the name, so a change shows in all screens. These changes are saved at once, and **Ctrl+Z** does not take them back.
+
+Select widgets, right-click and choose **Make a reusable part** to use them in other screens. The part is in **Add → Screens of the folder**, and a change in it shows everywhere.
+
+Point at a row in **Structure** to hide a widget or lock it while you edit. **How it looks** in the inspector shows a button at rest, under the pointer, pressed, with the focus and turned off.
 
 ## Lists for game screens
 

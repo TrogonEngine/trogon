@@ -28,6 +28,16 @@ CGO_ENABLED=0 go run ./cmd/editor -project examples/minimal
 | Configure Studio | [Install and update](#install-studio-with-automatic-updates) · [Personal settings](#settings) · [Project settings](#project-settings) |
 | Get changes back | [Undo and save](#save-your-work) · [Recover a session](#recover) |
 
+## Start a project
+
+Click **New project** on the start page and choose what to start with. **3D first person** also has a small Go program in `game/`, which **Build game** uses. **Examples** copies a finished project to a folder of yours, so you can change it freely. The card in the corner names the next step: add a player, press Play, build the game.
+
+An installed Studio writes a `go.mod` that asks for its own engine version. Run `go mod tidy` in the project once before the first build.
+
+### Build the game
+
+Choose **Build game** at the foot of the Studio menu. Pick the system and a folder outside the project. The build runs in the background, and **Open folder** shows the result. A project needs a Go program for this. The build for macOS is a plain program without a signature.
+
 ## Open your project
 
 ### Install Studio with automatic updates
@@ -91,6 +101,9 @@ The top bar switches views. The status bar shows shortcuts for the active view w
 | Show all of the selected object | **F** |
 | Show everything | **Home** or **Shift+F** |
 | Turn perspective on or off in 3D | **O** |
+| Show only the selection, or everything again | **Shift+H** |
+| Hide or show all panels | **Shift+Space** |
+| Measure between two points | **M** |
 | Look from one side | Click an end of the axes. Click it again for the opposite side. |
 | Select an object | Click or **Tab** |
 | Select the object behind | Click the same place again |
@@ -100,14 +113,18 @@ The top bar switches views. The status bar shows shortcuts for the active view w
 | Select a range of rows | **Shift+click** in the hierarchy |
 | Select nothing | Click empty space |
 | Find objects in the hierarchy | **Ctrl+F** |
-| Add an object | **Add object** under the hierarchy, **Shift+A**, or right-click the place where you want it |
+| Add an object | The **+** beside the search of the hierarchy, **Shift+A**, or right-click the place where you want it |
 | Show or hide the assets panel | **Ctrl+Shift+A** |
+| Rename one or several objects | **F2** |
+| Repeat the last action | **Shift+R** |
+| Go to an object from its row | Double-click the row |
 | Rename, duplicate or delete an object | Right-click it in the view or the hierarchy. **Ctrl+D** duplicates and **Del** deletes. |
 | Copy, cut or paste objects | **Ctrl+C**, **Ctrl+X** or **Ctrl+V**. A paste goes under the pointer. |
 | Group or ungroup | **Ctrl+G** or **Ctrl+Shift+G**. In 2D, **Ctrl+G** adds a goal, so use **Group** in the right-click menu. |
 | Move, rotate or scale with handles | **G**, **R** or **S**, then drag a handle. In a scene with a procedural graph, Rotate is **T** because **R** re-runs the graph. |
 | Move freely or snap to the grid | Drag the object. Release to commit one undo step or press **Esc** to cancel. |
 | Move a copy | Drag a handle or the object with **Alt** or **Shift**. Some Linux desktops move the window with **Alt**. |
+| Move, turn or scale by a number | **X**, **Y** or **Z**, then type it, such as `X`, `2`, **Enter** |
 | Turn snapping off or on for one drag | Hold **Ctrl** during the drag |
 | Put an object on the surface below | **End** |
 | Align or space objects | Select several, right-click one, then choose **Align and space** |
@@ -115,17 +132,20 @@ The top bar switches views. The status bar shows shortcuts for the active view w
 | Change a value | Click a number in the inspector and type it, or a sum such as `1.5*2`. **Tab** goes to the next one and **Shift+Tab** back. Drag a number to change it. |
 | Add an empty object in 3D | **Ctrl+N** |
 | New or open scene | **Ctrl+Shift+N** or **Ctrl+O** |
+| Save the scene under another name | **Ctrl+Shift+S** |
 | Close the scene | **Ctrl+W** |
 | Next or previous scene, or screen in UI Design | **Ctrl+Tab** or **Ctrl+Shift+Tab** |
 | Find a command | **Ctrl+Shift+P** |
 | See and change all shortcuts | **?** |
 | Undo history | **Ctrl+Shift+H** |
 | Play or stop | **F5** |
+| Start Play again from the beginning | **Ctrl+Shift+R** |
 | Pause Play or go on | **Space** |
 | Step one frame while Play is paused | **.** |
 | Open or close the problems or the log | **Ctrl+Shift+M** or **Ctrl+Shift+J** |
 | Select more widgets in UI Design | **Ctrl+click** or drag a box |
 | Edit a text in UI Design | Double-click or **Enter** |
+| Select more files, or all files up to one, in the assets panel | **Ctrl+click** or **Shift+click** |
 | Undo or redo | **Ctrl+Z** or **Ctrl+Y** |
 | Save all open views | **Ctrl+S** |
 | Open personal settings or Project settings | **Ctrl+,** or **Ctrl+.** |
@@ -172,6 +192,12 @@ The buttons beside **View** choose the handles: move, rotate or scale. The globe
 
 Lights, cameras and empty objects have no shape of their own, so Studio shows an icon where they stand. Click an icon to select the object. Your game does not show the icons. **3D view buttons** in the settings turns off the icons, the tools and the axes together.
 
+### More ways to see the scene
+
+The **View** menu has a tick beside what is on. **Four views** shows the scene from the top, the front and the right at the same time: work in the main view and click in the others to select. You can also draw plain colours or only the lines of the meshes, hide everything but the selection, and save a picture without the editor's marks.
+
+The menu beside the snapping button sets the distance and the angle of a step. **Snap to corners of objects** joins corners and edges. The ruler (**M**) measures between two points that you click.
+
 ### Saved views
 
 Click **View**, then **Saved views**, or right-click empty space, to save the camera position with a name, go to one or delete one. Each scene keeps up to 12. Studio also remembers where you left the camera in each scene. These positions are yours: they are in `.engine/cameras` in the project folder, next to the recovery journal, and never in the scene file. Keep `.engine/` out of Git.
@@ -188,6 +214,14 @@ Drag a row onto another one to make it a child of that object. While you drag, a
 
 Point at a row to see its eye and its lock. The eye hides the object, with everything under it, in the editor only: games still show it. The lock protects an object from clicks in the view, moves and deletion. You can still select it in the hierarchy. Both marks are saved in the scene and do not reach the finished game. Objects of a prefab, and objects that a graph places, cannot be locked. You can hide them until you close Studio.
 
+Drag a row between two others to change the order. **Colour mark** in the right-click menu makes a row easy to find.
+
+**Make it solid** gives the selected objects a collider that fits their mesh. **Make it fall** adds a body too. Add a **Player** and press **F5** to walk through the scene with **W A S D**.
+
+To use objects again, select them, right-click and choose **Make a prefab**. Studio saves them as a `.prefab` file and puts a copy of it in their place. Drag the file from **Assets** into the view to place more. In a copy, the values you change are bold; the arrow beside a value takes it back to the prefab. Links, meshes and materials, and which components there are, change only in the prefab itself.
+
+Write what others should know about an object under **Note** at the end of the inspector. The note is saved in the scene. The finished game does not load it.
+
 **Group** puts the selected objects under a new empty parent. **Ungroup** removes that parent and keeps the objects where they are. It works only on an object that has nothing but a name and a place, and that no other object refers to.
 
 A paste goes under the pointer, or to the middle of the view when the pointer is elsewhere. Objects keep their height over the ground. To copy to another scene, press **Ctrl+C**, switch with **Ctrl+Tab** and press **Ctrl+V**.
@@ -202,11 +236,23 @@ Select an object. The inspector shows its position, rotation and scale, and belo
 
 Rest the pointer on a name or a field to read what it does. Select several objects to change them together: Studio shows the components that all of them have, and **Mixed** where their values differ. Each change is one undo step.
 
+Click the magnifier at the top of the inspector and type part of a name to see only the values that match. **Esc** closes the search. Click the lock to keep the inspector on its object while you select others.
+
+Values that do nothing with the current settings are hidden. Choose another **Type** for a light, for example, to see its angles or its size. **⋯ → Keep on top** moves a component to the top until you close Studio.
+
+A value that points to an object, a mesh or a material has a pointer button. Click it, then click an object in the view or in the hierarchy. The arrow beside it goes to the object it points to.
+
+### Write a component
+
+**Add component → New Go component** makes `components/<name>/` in the project and opens the file. Give the component to your program with `starter.Main(<name>.New())`. After a change of its fields, run `go generate ./...`. Studio cannot show it in the Inspector, because Studio was built without it.
+
 ### Play
 
-Press **F5** to start a copy of the active scene. Editor preferences for nudging, snapping and navigation do not affect the copy. You can move objects during Play. Stop before using Ctrl commands.
+Press **F5** to start a copy of the active scene. Editor preferences for nudging, snapping and navigation do not affect the copy. The inspector works during Play and changes the running copy. Stop before using Ctrl commands.
 
 Press **F5** again to stop. The scene, its journal and the recovery session stay as they were, unless you choose to keep changes.
+
+The buttons beside **Play** change the speed (full, half, quarter) and hide the panels. **Ctrl+Shift+R** starts again. **View → Icons and grid in Play** brings the editor's marks back. **Watch values** in the command search shows up to eight values of the scene while it runs.
 
 In the Go preview the running game has the keyboard. Pause it with the button in the top bar. While it is paused, **Space** and **.** work too.
 
@@ -234,7 +280,7 @@ For a file-backed scene, select a marker and open **Inspector → Gameplay**. [B
 
 ### Screens
 
-Choose **UI Design** or press **U**. Drag **Text**, **Button** or a ready-made menu from **Add** onto the canvas. Double-click a text to change it, and right-click a widget for more. Select a widget on the canvas, in **Structure**, or in the inspector's **Named widgets** list. Press **Ctrl+S** before switching to another screen.
+Choose **UI Design** or press **U**. Drag **Text**, **Button** or a ready-made menu from **Add** onto the canvas. Double-click a text to change it, and right-click a widget for more. Select a widget on the canvas, in **Structure**, or in the inspector's **Named widgets** list. Press **Ctrl+S** before switching to another screen. [Screens](screens.md#build-a-menu-with-several-screens) explains pictures, actions, shared colours and reusable parts.
 
 | Example tab | Try it |
 | --- | --- |
@@ -245,7 +291,7 @@ Choose **UI Design** or press **U**. Drag **Text**, **Button** or a ready-made m
 
 ### 2D maps
 
-From the repository root, run `editor -scene scenes/platform.scene` and press **V**. The 2D view shows the XY plane. Add a tile with **Ctrl+N**, a goal with **Ctrl+G** or a player with **Ctrl+P**. Edit the collider or character fields with the inspector's **−/+** buttons.
+From the repository root, run `editor -scene scenes/platform.scene` and press **V**. The 2D view shows the XY plane. Add a tile with **Ctrl+N**, a goal with **Ctrl+G** or a player with **Ctrl+P**. Edit the collider or character fields in the inspector: click a number to type it, or drag it.
 
 Press **F5** to run a fixed route. The same map produces the same result after save, reload, undo or redo. See [2D maps](2d.md) for the route and current physics limits.
 
@@ -284,11 +330,21 @@ Each part with its own mesh needs its own impostor. Characters, morphing meshes 
 
 Click **Assets** in the title of the Hierarchy panel, or press **Ctrl+Shift+A**, to open the assets panel under the view. It stays open in 3D, 2D and UI Design, and steps aside during Play. Click a folder to open it, and click a part of the path to go back. Type in **Search assets** to find files in the whole project, or choose **All kinds** to show only models, materials, scenes, files that nothing uses or files with broken links. Studio draws the pictures in the background and keeps them in `.engine/thumbs`.
 
+The folders of the project are at the left of the panel. The button beside the path shows or folds them. The button left of **All kinds** changes the view: small pictures, large pictures or a list with kind, size and date. In the list, click a column to sort by it and click again to turn the order around. Studio hides technical files, such as the project settings and the data files of models. **Show technical files** in the same menu shows them.
+
+Click a file with **Ctrl** held to add it to the selection, or with **Shift** held to select all files up to it. Drag the files onto a folder, onto the list of folders or onto a part of the path to move them, or choose **Move to a folder** in the menu. Everything that uses them keeps working. If one file cannot move, none does. Files of `assets/` stay in `assets/`. **Place** puts several models side by side, as one undo step.
+
+Select a model and click **Preview** to look at it from all sides. Drag to turn it and use the wheel to come closer. Click the play mark on a sound to hear it, and click again to stop. Long sounds play their first three minutes.
+
+**Import settings** shows how a file is imported: colours or data, compression and size of a picture, scale and pictures of a model, sharpness of reflections of an `.hdr` sky, and the loop of a sound. **Import again** applies them. The settings are saved in the `.meta` file beside the source, so everyone on the project gets them.
+
+Right-click a file and choose **Add to favourites**. **Favourites** and **Recent** are above the folders. They belong to you and are not saved in the project.
+
 Drag a model into the 3D view to place it. The green box shows where it will stand. **Place** puts it into the middle of the view. Select a material and click **Apply** to put it on the selected objects, or drag it onto an object. If that object is part of the selection, the whole selection gets the material. Each of these is one undo step. A scene can only use files in `assets/`.
 
 **Import** copies files into the open folder. You can also drop files from your desktop on the window. If you drop models on the 3D view, they are imported and placed there. Files that could not be imported stay listed with the reason until you click **Dismiss**.
 
-**New** makes a folder, a material or a scene in the open folder. It never writes over a file. Right-click a file, or click **⋯**, to duplicate, rename, move or delete it. Studio lists what uses a file before it deletes it, and refuses while something does. A deleted file goes to the project's trash, and **Ctrl+Z** brings it back if you edited nothing since. **Undo delete** in the same menu brings it back.
+**New** makes a folder, a material or a scene in the open folder. It never writes over a file. Right-click a file, or click **⋯**, to duplicate, rename, move or delete it. Studio lists what uses a file before it deletes it, and refuses while something does. A deleted file goes to the project's trash, and **Ctrl+Z** brings it back if you edited nothing since. **Undo delete** in the same menu does the same. Moves and import settings are undone the same way.
 
 ### Cameras
 
@@ -296,7 +352,7 @@ Choose **Add object → Camera** to add a camera that sees what you see now. Whi
 
 ### Terrain
 
-Choose **Terrain** under the hierarchy. Generated ground replaces the grid, and new objects and models land on the surface. Adjust the seed, view distance and other settings with the inspector's **−/+** buttons. Each change is one undo step. The inspector explains incompatible settings.
+Choose **Add object → Terrain**. Generated ground replaces the grid, and new objects and models land on the surface. Adjust the seed, view distance and other settings with the inspector's **−/+** buttons. Each change is one undo step. The inspector explains incompatible settings.
 
 The scene stores the generation settings. Use the [terrain plugin](https://github.com/TrogonEngine/worlds) in a game to reproduce the same surface, or supply your own plugin to Studio for custom colors and trees.
 
@@ -357,7 +413,7 @@ Press **Ctrl+F** and type a term such as `zoom`. Use the arrows beside the resul
 
 | Section | Controls |
 | --- | --- |
-| Appearance | Studio, Midnight, Graphite or Contrast theme, accent color, 80–200% interface scale, status hints and button shortcuts |
+| Appearance | Language (English or Portuguese), Studio, Midnight, Graphite or Contrast theme, accent colour, 80–200% interface scale, status hints and button shortcuts |
 | Workspace | Hierarchy and inspector widths, project-relative paths, models and extension commands |
 | Startup | Opening view, window dimensions, initial 3D camera distance and project folder in the title. Studio falls back to 3D if a view needs a file you haven't opened. |
 | Viewport | Floor, 2D grid and axes, selection highlight and editor camera field of view |
@@ -369,6 +425,8 @@ Press **Ctrl+F** and type a term such as `zoom`. Use the arrows beside the resul
 | Performance | Vertical sync, frame limit, preferred GPU, anti-aliasing and preview shadows. GPU selection depends on the hardware. |
 
 In the 3D view the selection highlight is a line around the object, which stays faintly visible behind other objects. In a multiple selection the current object has the brighter line. Objects keep their own colours. Boxes that stand for entities without a mesh also turn green.
+
+In **UI Design**, the names and tips of widgets stay in English in every language. So do messages of Go and of the graphics driver.
 
 Most changes apply immediately. Startup and performance changes take effect on the next launch, except for preview shadows. Small windows reserve room for the viewport and adjust interface scale to keep the settings panel accessible.
 
