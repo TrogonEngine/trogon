@@ -179,7 +179,7 @@ func (e *studio) paintFlatBadges(p painter) {
 		}
 		r := s.Camera.Pixels(s.Sprites[i].Rect)
 		if size := min(22, r.Dx()-6, r.Dy()-6); size >= 10 && r.In(vp) {
-			at := center(r)
+			at := r.Min.Add(r.Size().Div(2))
 			p.icon(n.badge(), at.X, at.Y, size, theme.Bright)
 		}
 	}
