@@ -11,8 +11,7 @@ import (
 //
 //god3:component name=gfx.volume id=35 version=1
 type SceneVolume struct {
-	// Volume names the clip. The game says what each name stands for
-	// (scenerender.Config.Volume).
+	// Volume is the GUID of the baked file.
 	Volume uuid.UUID `god3:"id=1,name=volume,class=authored"`
 	// Playing moves a sequence with the game's time.
 	Playing bool `god3:"id=2,name=playing,class=authored"`
