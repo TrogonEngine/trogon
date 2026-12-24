@@ -23,3 +23,4 @@ github.com/trogonengine/trogon/text/shape sharedEmoji system emoji font parsed o
 github.com/trogonengine/trogon/text/shape renders locked raster cache bounded to 16 MiB across all shapers
 github.com/trogonengine/trogon/text/shape DefaultFonts synchronized process default registry for callers without a custom font set
 github.com/trogonengine/trogon/text/shape std synchronized default shaper for the package Layout function
+github.com/trogonengine/trogon/text/shape drawnGlyphs locked cache of drawn glyphs, bounded in bytes across all shapers
