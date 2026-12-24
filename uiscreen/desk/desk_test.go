@@ -396,9 +396,9 @@ func TestEditTextInPlace(t *testing.T) {
 		t.Error("Esc keeps what was typed")
 	}
 
-	// A translated text says where it is.
+	// Without a way to change the language file it says where the text is.
 	twice("one")
-	if b.Typing() || !strings.Contains(b.says, "locale/en.json") || b.ed.Text() != was {
+	if b.Typing() || !strings.Contains(b.ed.Message(), "locale/en.json") || b.ed.Text() != was {
 		t.Fatal("a translated text: ", b.Typing(), b.says)
 	}
 	b.menu[0].Do()

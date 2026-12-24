@@ -351,9 +351,9 @@ func (e *studio) designKey(key platform.Key, ctrl bool) bool {
 		d.s.Refresh()
 		e.status = "Language    /    " + d.locales[d.locale].Name
 	case ctrl && key == platform.KeyZ:
-		d.s.Undo()
+		d.desk.Undo()
 	case ctrl && key == platform.KeyY:
-		d.s.Redo()
+		d.desk.Redo()
 	default:
 		return false
 	}

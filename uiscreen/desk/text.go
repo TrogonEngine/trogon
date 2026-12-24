@@ -21,6 +21,7 @@ type edit struct {
 	was     string
 	take    func(string) error
 	focused bool
+	about   string // where the text goes, if not into this screen
 }
 
 var errName = errors.New("not a name")
@@ -40,8 +41,8 @@ func (d *Desk) typeable(n *screen.Node) bool {
 }
 
 // EditText puts a field on the selected widget to edit its text. A text that
-// comes from a language file or from the game is not in this screen, and so
-// the desk says where it is and offers to put a fixed one in its place.
+// comes from a language file is changed there. One that comes from the game is
+// not in a file, and so the desk says so and offers a fixed one in its place.
 func (d *Desk) EditText() {
 	n := d.ed.Selected()
 	if !d.typeable(n) || d.compare.on {
@@ -49,14 +50,7 @@ func (d *Desk) EditText() {
 		return
 	}
 	if v := d.value(n, "textKey"); v.Kind != screen.NoValue {
-		file := ""
-		if d.cfg.Catalogue != nil {
-			file = d.cfg.Catalogue()
-		}
-		if file == "" {
-			file = "a language file"
-		}
-		d.elsewhere(n, "This text comes from "+file, "Text “"+v.Text+"” comes from "+file+". Change it there, for every language.")
+		d.editTranslation(n, v.Text)
 		return
 	}
 	if v := d.value(n, "text"); v.Kind == screen.Name {
@@ -75,24 +69,14 @@ func (d *Desk) elsewhere(n *screen.Node, title, say string) {
 	if d.cfg.Menu == nil {
 		return
 	}
-	shown := d.textOf(n)
-	if d.value(n, "textKey").Kind == screen.NoValue {
-		shown = "Text"
+	shown := "Text"
+	if d.value(n, "textKey").Kind != screen.NoValue {
+		shown = d.textOf(n)
 	}
 	r := d.stage.shown(d.ed.Rect(n))
 	at := geometry.Pt(r.Min.X, r.Max.Y+4).Sub(d.stage.Bounds().Min).Add(d.stage.ScreenOrigin())
 	d.cfg.Menu(title, at, []Command{
-		{Label: "Use a fixed text here instead", Icon: "text", Do: func() {
-			if d.edit("", func(_ *screen.File, all []*screen.Node) []*screen.Node {
-				for _, p := range []string{"textKey", "format", "decimals"} {
-					d.put(all[0], p, screen.Value{})
-				}
-				d.put(all[0], "text", screen.StringValue(shown))
-				return all
-			}) == nil {
-				d.EditText()
-			}
-		}},
+		d.fixText(n, shown),
 		{Label: "Keep it", Do: func() {}},
 	})
 }

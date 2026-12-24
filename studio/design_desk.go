@@ -46,6 +46,8 @@ func (e *studio) newDesk(t *material3.Theme) *desk.Desk {
 			}
 			return path.Join(uiscreen.LocaleDir, name+".json")
 		},
+		Message:    func(file, key string) (uiscreen.Message, error) { return uiscreen.ReadMessage(e.root, file, key) },
+		SetMessage: e.setMessage,
 	})
 	return d.desk
 }

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/trogonengine/editor/uiscreen"
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/primitives"
@@ -38,6 +39,11 @@ type Config struct {
 	Clip *[]string
 	// Catalogue is the file that translated texts come from now.
 	Catalogue func() string
+	// Message reads a text of such a file, and SetMessage changes it, shows
+	// the new one and says what was done, see uiscreen.WriteMessage. Without them translated texts
+	// cannot be edited.
+	Message    func(file, key string) (uiscreen.Message, error)
+	SetMessage func(done, file, key string, was, now uiscreen.Message) error
 }
 
 // Desk is the whole view. Make one with New.
@@ -62,8 +68,9 @@ type Desk struct {
 	stale bool // the panels wait for the next frame
 
 	effectForms map[string]bool
-	notes       []string // comments for the next new widget
-	steps       int      // names steps of undo that belong together
+	notes       []string               // comments for the next new widget
+	steps       int                    // names steps of undo that belong together
+	marks       map[string]translation // see mark
 }
 
 // New makes the view of an editor.
