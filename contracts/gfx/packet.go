@@ -80,6 +80,10 @@ type MeshData struct {
 	// Morphs are the shapes instances can be blended towards with
 	// [Instance.Morphs].
 	Morphs []MorphTarget
+	// Baked is a motion of all vertices, played with [Instance.Play]. It
+	// excludes Skin and Morphs. Vertices is the shape of an instance that
+	// plays nothing.
+	Baked *BakedMotion
 }
 
 // MeshLOD is a simplified version of a mesh: triangles over its vertices,
@@ -163,6 +167,10 @@ type FramePacket struct {
 	FogVolumes []FogVolume
 	// Strikes are the strokes of lightning. The first MaxStrikes are drawn.
 	Strikes []Strike
+	// Plays are what instances of meshes with a [BakedMotion] do, named by
+	// [Instance.Play], and PlaySeconds the time they follow.
+	Plays       []ClipPlay
+	PlaySeconds float64
 }
 
 // Reset empties the packet and keeps its capacity.
@@ -187,6 +195,7 @@ func (p *FramePacket) Reset() {
 	p.Portals = p.Portals[:0]
 	p.FogVolumes = p.FogVolumes[:0]
 	p.Strikes = p.Strikes[:0]
+	p.Plays, p.PlaySeconds = p.Plays[:0], 0
 }
 
 // ViewTarget says where a view is drawn.
@@ -436,6 +445,9 @@ type Instance struct {
 	// light reaches it, and it casts that light's shadows, when the two
 	// share a channel. Zero is every channel.
 	Channels uint8
+	// Play is the one-based index in [FramePacket.Plays] of what a mesh with
+	// a [BakedMotion] does. Zero leaves it still.
+	Play uint32
 }
 
 // DirectionalLight is the sun.
