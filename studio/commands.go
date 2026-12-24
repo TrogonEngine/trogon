@@ -136,7 +136,8 @@ func newCommandTable() []command {
 			return nil
 		}},
 
-		{id: "add.marker", label: "Add a marker", group: "Add", key: ctrl(platform.KeyN), where: in3D, off: edits},
+		{id: "add.open", label: "Add an object", group: "Add", key: shift(platform.KeyA), where: inScene, run: (*studio).addByKey, off: edits},
+		{id: "add.marker", label: "Add an empty", group: "Add", key: ctrl(platform.KeyN), where: in3D, off: edits},
 		{id: "add.tile", label: "Add a tile", group: "Add", key: ctrl(platform.KeyN), where: in2D, off: edits},
 		{id: "add.goal", label: "Add a goal", group: "Add", key: ctrl(platform.KeyG), where: in2D, off: edits},
 		{id: "add.player", label: "Add a player", group: "Add", key: ctrl(platform.KeyP), where: in2D, off: edits},
@@ -192,6 +193,8 @@ func newCommandTable() []command {
 		{id: "view.stats", label: "Show or hide frame time", group: "View", where: in3D, run: (*studio).toggleStats},
 		{id: "view.problems", label: "Problems", group: "View", key: both(platform.KeyM), where: everywhere, run: func(e *studio) { e.openOutput(problemsTab) }},
 		{id: "view.log", label: "Log", group: "View", key: both(platform.KeyJ), where: inScene, run: func(e *studio) { e.openOutput(logTab) }},
+
+		{id: "view.assets", label: "Assets panel", group: "View", key: both(platform.KeyA), where: inScene | inDesign, run: (*studio).toggleAssets, off: stopped},
 
 		{id: "play.toggle", label: "Play or stop", group: "Play", where: everywhere, run: func(e *studio) { e.execute(keyPlay, false) }, fn: func(s *Settings) *int { return &s.PlayKey }},
 		{id: "play.pause", label: "Pause or go on", group: "Play", key: k(platform.KeySpace), where: inScene, run: (*studio).togglePause, off: (*studio).canPause},
@@ -432,7 +435,7 @@ func (e *studio) keyText(label string) string {
 // open over the view, no text has the focus and no gesture runs.
 func (e *studio) keysFree(ctrl bool) bool {
 	if e.accessScope() != "" || e.closing != nil || e.quitApproved || e.conflict != nil || e.recording != nil || e.game.host != nil ||
-		e.previewDoc != nil || e.surfaceEditor != nil || e.frameReport.open || e.tree.typing || e.out.typing || e.componentGesture() != nil || e.drag != nil || e.look != nil ||
+		e.previewDoc != nil || e.surfaceEditor != nil || e.frameReport.open || e.tree.typing || e.out.typing || e.assetTyping() || e.componentGesture() != nil || e.drag != nil || e.look != nil ||
 		e.panelOpen {
 		return false
 	}

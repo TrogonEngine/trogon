@@ -50,7 +50,7 @@ type tool struct {
 // one undo step. Loading a project never runs a shell or a plugin binary.
 func (t tool) run(c extension.Context) error {
 	if len(c.Selection) == 0 {
-		return errors.New("select a marker first")
+		return errors.New("select an object first")
 	}
 	st, ok := world.StoreOf(c.Document.World())
 	if !ok {

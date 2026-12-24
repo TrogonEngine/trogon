@@ -48,7 +48,7 @@ func (e *studio) openMenu(i int, pt image.Point) {
 		if e.clip != nil {
 			items = append(e.clipItems(pt, false), items...)
 		}
-		e.showMenu("Add here", pt, items)
+		e.showAdd("Add here", pt, items)
 		return
 	}
 	if !e.marked(e.nodes[i].id) {
@@ -91,7 +91,7 @@ func (e *studio) openMenu(i int, pt image.Point) {
 }
 
 // addMenu opens the list of new objects next to its button.
-func (e *studio) addMenu(at image.Point) { e.showMenu("Add to the scene", at, e.addItems(nil)) }
+func (e *studio) addMenu(at image.Point) { e.showAdd("Add to the scene", at, e.addItems(nil)) }
 
 // addItems lists the objects Studio can add. They go to the place under at,
 // or without one to a free place in the middle of the view.
@@ -156,12 +156,12 @@ func (e *studio) addItems(at *image.Point) []popupItem {
 		return []world.SceneComponent{placed(p, one, slant), {Name: "gfx.sun", Fields: []world.SceneField{{ID: 3, Value: core.BoolValue(true)}}}}
 	})
 	sun.off = e.hasSun()
-	marker := add("selection", "Empty marker", .5, func(p vec) []world.SceneComponent {
+	marker := add("selection", "Empty", .5, func(p vec) []world.SceneComponent {
 		return []world.SceneComponent{placed(p, one, ahead)}
 	})
 	marker.key = "Ctrl+N"
 	land := popupItem{action{icon: "grid", label: "Terrain", off: !e.canAddLand()}, e.addLand}
-	return append(items, sun, marker, land)
+	return append(items, sun, e.cameraItem(at), marker, land)
 }
 
 func (e *studio) added(id uuid.UUID, name string, err error) {

@@ -33,4 +33,4 @@ Every generated piece carries `map2d.projection`. The `space` flag selects XZ wh
 ## Not yet
 
 - Rooms are boxes. They have no worlds module prefabs or meshes.
-- Studio's 3D markers draw each box to size but do not hide triggers.
+- Studio's 3D view draws each box to size but does not hide triggers.

@@ -95,7 +95,8 @@ The top bar switches views. The status bar shows shortcuts for the active view w
 | Select a range of rows | **Shift+click** in the hierarchy |
 | Select nothing | Click empty space |
 | Find objects in the hierarchy | **Ctrl+F** |
-| Add an object | **Add object** under the hierarchy, or right-click the place where you want it |
+| Add an object | **Add object** under the hierarchy, **Shift+A**, or right-click the place where you want it |
+| Show or hide the assets panel | **Ctrl+Shift+A** |
 | Rename, duplicate or delete an object | Right-click it in the view or the hierarchy. **Ctrl+D** duplicates and **Del** deletes. |
 | Copy, cut or paste objects | **Ctrl+C**, **Ctrl+X** or **Ctrl+V**. A paste goes under the pointer. |
 | Group or ungroup | **Ctrl+G** or **Ctrl+Shift+G**. In 2D, **Ctrl+G** adds a goal, so use **Group** in the right-click menu. |
@@ -107,7 +108,7 @@ The top bar switches views. The status bar shows shortcuts for the active view w
 | Align or space objects | Select several, right-click one, then choose **Align and space** |
 | Move one step | Arrow keys or **Page Up/Down** |
 | Change a value | Click a number in the inspector and type it, or a sum such as `1.5*2`. **Tab** goes to the next one and **Shift+Tab** back. Drag a number to change it. |
-| Add an empty marker in 3D | **Ctrl+N** |
+| Add an empty object in 3D | **Ctrl+N** |
 | New or open scene | **Ctrl+Shift+N** or **Ctrl+O** |
 | Close the scene | **Ctrl+W** |
 | Next or previous scene, or screen in UI Design | **Ctrl+Tab** or **Ctrl+Shift+Tab** |
@@ -115,6 +116,11 @@ The top bar switches views. The status bar shows shortcuts for the active view w
 | See and change all shortcuts | **?** |
 | Undo history | **Ctrl+Shift+H** |
 | Play or stop | **F5** |
+| Pause Play or go on | **Space** |
+| Step one frame while Play is paused | **.** |
+| Open or close the problems or the log | **Ctrl+Shift+M** or **Ctrl+Shift+J** |
+| Select more widgets in UI Design | **Ctrl+click** or drag a box |
+| Edit a text in UI Design | Double-click or **Enter** |
 | Undo or redo | **Ctrl+Z** or **Ctrl+Y** |
 | Save all open views | **Ctrl+S** |
 | Open personal settings or Project settings | **Ctrl+,** or **Ctrl+.** |
@@ -157,7 +163,25 @@ Rest the pointer on a name or a field to read what it does. Select several objec
 
 Press **F5** to start a copy of the active scene. Editor preferences for nudging, snapping and navigation do not affect the copy. You can move objects during Play. Stop before using Ctrl commands.
 
-Press **F5** again to stop. Stopping or a failure in the copy discards the preview. The scene, its journal and the recovery session stay as they were.
+Press **F5** again to stop. The scene, its journal and the recovery session stay as they were, unless you choose to keep changes.
+
+In the Go preview the running game has the keyboard. Pause it with the button in the top bar. While it is paused, **Space** and **.** work too.
+
+#### Problems and log
+
+The two buttons at the left of the status bar open a panel below the view. **Problems** lists missing assets, references to objects that are gone, rules that do not work, assets that did not convert, and errors of the Go build or a crash of the game. Click a row to select the object, open the asset or open the Go file. A row goes away when its cause is fixed. Errors that happened, such as a failed save, have a button to dismiss them. Only the scene in front is checked. **Log** keeps the last 5000 lines. It follows new lines until you scroll up. In a small window, the graph panel hides while this panel is open.
+
+#### Keep changes from Play
+
+Play works on a copy, and Stop throws it away. If something changed, a button in the status bar offers to keep it. The list has what you changed (already chosen), what the game changed, and new and removed objects. **Keep** puts the chosen ones into the scene as one undo step. Lists inside a component, components that the game added, and changes in the Go preview cannot be kept.
+
+#### Play from this view
+
+The arrow beside Play has **Play from this view**. The first player starts where the view stands; without a player, the first camera does. In the 2D view the player starts in the middle of the view. The scene itself does not change. A room layout always starts at its own player.
+
+#### Colliders and frame time
+
+**Show or hide colliders** in the View menu draws them as lines: green blocks, orange is a trigger, blue is a character. A mesh with more than 6000 edges shows as a box. **Show or hide frame time** shows the time per frame, the CPU time and the draw calls. Studio only draws when something changes, so a view that does not move says "still".
 
 ### Gameplay graphs
 
@@ -167,7 +191,7 @@ For a file-backed scene, select a marker and open **Inspector → Gameplay**. [B
 
 ### Screens
 
-Choose **UI Design** or press **U**. Select a widget on the canvas, in **Structure**, or in the inspector's **Named widgets** list. Press **Ctrl+S** before switching to another screen.
+Choose **UI Design** or press **U**. Drag **Text**, **Button** or a ready-made menu from **Add** onto the canvas. Double-click a text to change it, and right-click a widget for more. Select a widget on the canvas, in **Structure**, or in the inspector's **Named widgets** list. Press **Ctrl+S** before switching to another screen.
 
 | Example tab | Try it |
 | --- | --- |
@@ -215,16 +239,21 @@ Each part with its own mesh needs its own impostor. Characters, morphing meshes 
 
 ### Assets
 
-Click **Assets** in the title of the Hierarchy panel to list the project's files with small previews of textures, models, materials and screens. Studio draws the previews in the background and keeps them in `.engine/thumbs`, beside its other local state.
+Click **Assets** in the title of the Hierarchy panel, or press **Ctrl+Shift+A**, to open the assets panel under the view. It stays open in 3D, 2D and UI Design, and steps aside during Play. Click a folder to open it, and click a part of the path to go back. Type in **Search assets** to find files in the whole project, or choose **All kinds** to show only models, materials, scenes, files that nothing uses or files with broken links. Studio draws the pictures in the background and keeps them in `.engine/thumbs`.
 
-- **Import** copies files from elsewhere on your computer into `assets` (or the folder of the selected asset) and gives each one a `.meta` file. Type the paths or paste files copied in your file manager. A glTF brings its buffers and images along.
-- **Duplicate** copies the selected asset under a new name with a new ID. A copied scene or prefab gets new entity IDs.
-- **Delete** moves the selected asset and its `.meta` file to a `.trash-…` folder in the project. **Undo delete** or **Ctrl+Z** puts it back with the same ID. Studio refuses while another file uses the asset, and asks you to save your edits first.
-- Type a new path and choose **Review** to move an asset. Studio lists the files whose links it updates before anything moves.
+Drag a model into the 3D view to place it. The green box shows where it will stand. **Place** puts it into the middle of the view. Select a material and click **Apply** to put it on the selected objects, or drag it onto an object. If that object is part of the selection, the whole selection gets the material. Each of these is one undo step. A scene can only use files in `assets/`.
+
+**Import** copies files into the open folder. You can also drop files from your desktop on the window. If you drop models on the 3D view, they are imported and placed there. Files that could not be imported stay listed with the reason until you click **Dismiss**.
+
+**New** makes a folder, a material or a scene in the open folder. It never writes over a file. Right-click a file, or click **⋯**, to duplicate, rename, move or delete it. Studio lists what uses a file before it deletes it, and refuses while something does. A deleted file goes to the project's trash. **Undo delete** in the same menu brings it back.
+
+### Cameras
+
+Choose **Add object → Camera** to add a camera that sees what you see now. While it is selected, a small picture shows its view. Click the picture to look through it. A game shows the first camera it finds. A camera in the scene can therefore take the place of the one that the game makes itself. If the game has its own camera, delete the one in the scene or have the game choose its camera in the `Camera` field of `scenerender.Config`.
 
 ### Terrain
 
-Choose **Terrain** under the hierarchy. Generated ground replaces the grid, and new markers and models land on the surface. Adjust the seed, view distance and other settings with the inspector's **−/+** buttons. Each change is one undo step. The inspector explains incompatible settings.
+Choose **Terrain** under the hierarchy. Generated ground replaces the grid, and new objects and models land on the surface. Adjust the seed, view distance and other settings with the inspector's **−/+** buttons. Each change is one undo step. The inspector explains incompatible settings.
 
 The scene stores the generation settings. Use the [terrain plugin](https://github.com/TrogonEngine/worlds) in a game to reproduce the same surface, or supply your own plugin to Studio for custom colors and trees.
 
@@ -234,7 +263,7 @@ From the repository root, run `editor -scene scenes/grove.scene` to inspect a [p
 
 - Click a node or press `[` or `]` to select one. Click an invalid edge to select its receiving node.
 - Press **R** to reread the graph and regenerate dependent content. This leaves the scene unchanged.
-- Move a generated instance like a marker to keep its position. If the graph stops producing it, press **Del** on the orphan to release the edit.
+- Move a generated instance like any object to keep its position. If the graph stops producing it, press **Del** on the orphan to release the edit.
 - Stop Play and press **Ctrl+B** to bake the preview into the scene as one undo step.
 
 For an [interior layout](layout.md), press **Ctrl+R** to add rooms or regenerate them with the next seed. Each regeneration is one undo step. Press **Ctrl+L** to lock the selected room's entities before regenerating. The 3D and 2D views share the rooms, keys and objective. **F5** follows the solver's route.

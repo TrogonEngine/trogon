@@ -22,7 +22,7 @@ type lookDrag struct {
 // canLook reports whether a scene view is in front, with nothing over it.
 func (e *studio) canLook() bool {
 	return !e.panelOpen && e.sheet == nil && !e.design.on && !e.char.on && e.game.host == nil && e.closing == nil && !e.quitApproved &&
-		e.previewDoc == nil && e.surfaceEditor == nil && !e.frameReport.open && e.assetPanel == nil &&
+		e.previewDoc == nil && e.surfaceEditor == nil && !e.frameReport.open &&
 		e.char.draft == nil && e.compare.run == nil && !e.logicCanvas()
 }
 
@@ -101,6 +101,9 @@ func (e *studio) endLook(pt, size, pixel image.Point, code platform.Key) {
 
 // rowMenu opens the menu of the hierarchy row at pt.
 func (e *studio) rowMenu(pt image.Point) {
+	if e.assetMenuAt(pt) {
+		return
+	}
 	if !e.canMenu() || e.componentFields {
 		return
 	}
@@ -210,10 +213,10 @@ func (v *viewport) bounds(n *node) (lo, hi vec) {
 	return b.mid.Sub(reach), b.mid.Add(reach)
 }
 
-// small reports whether a small box stands for n in the viewport: a light, or
-// a group whose parts are drawn themselves.
+// small reports whether a small box stands for n in the viewport: a light, a
+// camera or a group whose parts are drawn themselves.
 func (n *node) small() bool {
-	return n.holds || n.mesh.Mesh == (uuid.UUID{}) && (n.light != nil || n.sun != nil)
+	return n.holds || n.mesh.Mesh == (uuid.UUID{}) && (n.light != nil || n.sun != nil || n.camera)
 }
 
 // what says in words what kind of thing n is.
@@ -249,5 +252,5 @@ func (e *studio) what(n node) string {
 	if role := roleNames[n.role]; e.flat && role != "" {
 		return role
 	}
-	return "Empty marker"
+	return "Empty"
 }

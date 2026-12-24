@@ -490,7 +490,7 @@ func (e *studio) paintDesign(p painter) {
 		scale = p.scale()
 	}
 	d.s.SetDisplayScale(float32(scale))
-	area := image.Rect(0, topH, p.size.X, p.size.Y-footH)
+	area := image.Rect(0, topH, p.size.X, p.size.Y-footH-e.assetsHeight(p.size))
 	p.fill(area, theme.Edge)
 	s := d.shown()
 	if d.live == nil {

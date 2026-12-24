@@ -58,7 +58,7 @@ const (
 
 // outputShown reports whether the panel is open in the view that is in front.
 func (e *studio) outputShown() bool {
-	return e.out.tab != noOutput && !e.design.on && !e.char.on && e.previewDoc == nil && e.surfaceEditor == nil && !e.frameReport.open && e.assetPanel == nil
+	return e.out.tab != noOutput && !e.design.on && !e.char.on && e.previewDoc == nil && e.surfaceEditor == nil && !e.frameReport.open && !e.assetsShown()
 }
 
 func (e *studio) outputHeight(size image.Point) int {
@@ -100,7 +100,12 @@ func (e *studio) openOutput(tab outputTab) {
 		}
 		return
 	}
-	if o.tab == tab {
+	if e.assetsShown() {
+		if e.closeAssets(); e.assetPanel != nil { // both lie under the view
+			e.fail(errors.New("wait until the files are moved"))
+			return
+		}
+	} else if o.tab == tab {
 		tab = noOutput
 	}
 	o.tab, o.typing, o.wheel, o.scrolled = tab, false, 0, false
