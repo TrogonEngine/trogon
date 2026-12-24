@@ -21,6 +21,18 @@ resolve the published SDK and its checksums, then `GOWORK=off go test ./...`.
 A local SDK may contain features the published version lacks. Review changes
 to `go.mod` and `go.sum` before committing them.
 
+## Release for Linux and Windows
+
+Edit `release.json`, commit the game and run this from the SDK checkout.
+
+```sh
+python3 -B packaging/game.py build /path/to/this/project /path/to/new-directory --version v0.1.0
+```
+
+It writes a ZIP for each system, a `.deb` and a Windows installer. The
+[release guide](https://github.com/TrogonEngine/trogon/blob/main/packaging/README.md)
+explains the settings.
+
 ## Mods
 
 The game can ship as one executable. It reads an optional `mods/` folder

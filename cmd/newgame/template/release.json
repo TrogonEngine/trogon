@@ -1,0 +1,8 @@
+{
+  "name": "mygame",
+  "title": "My Game",
+  "maintainer": "Your Name <you@example.com>",
+  "check": [
+    "-h"
+  ]
+}

@@ -1,3 +1,38 @@
+# Release a game for Linux and Windows
+
+Put a `release.json` at the root of the game's Git repository.
+
+```json
+{
+  "name": "mygame",
+  "title": "My Game",
+  "maintainer": "Your Name <you@example.com>",
+  "icon": "icon.png",
+  "check": ["-h"]
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `name` | File name of the program and the Debian package. Keep it after the first release |
+| `title` | Name in the menus |
+| `maintainer` | Contact in the Debian package. It is public |
+| `icon` | Optional PNG of 256 × 256 pixels |
+| `package` | Optional directory of the Go main package. The default is the root |
+| `assets`, `content` | Optional external files, as in [External assets](#external-assets) and [Select content for a build](#select-content-for-a-build) |
+| `check` | Optional arguments that make the game exit with status 0 without opening a window |
+
+Commit the game, then build on Linux with Git, `dpkg-deb`, Python 3.11 and the pinned Go toolchain. Run this from the SDK checkout.
+
+```sh
+python3 -B packaging/game.py build ../mygame ../mygame-dist --version v0.1.0
+python3 -B packaging/game.py check ../mygame ../mygame-dist
+```
+
+The new directory holds a ZIP for each system, a `.deb`, a Windows `setup.exe` and `SHA256SUMS`. The Windows program carries the icon and DPI settings. The build uses the committed files and the published modules in `go.mod`, without any `go.work`. It stops on uncommitted changes or local module replacements. Pass `--allow-modified` to try out uncommitted changes. `check` verifies the files and starts the archive for the current system.
+
+The files are unsigned, so Windows SmartScreen warns on first start. See [Desktop installers and launchers](#desktop-installers-and-launchers) for signing.
+
 # Desktop game archives
 
 Run from the SDK checkout with Python 3.11 or newer and the Go toolchain pinned in [go.mod](../go.mod). Supply the directory of a Go main package. Choose an existing output directory and a new archive name.
