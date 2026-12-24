@@ -1,0 +1,163 @@
+<?xml version="1.0"?>
+<!-- Six materials that need no images. Each shows another part of the import. -->
+<materialx version="1.39" colorspace="lin_rec709">
+
+  <!-- Factors only: a metallic base under a clear coat. -->
+  <standard_surface name="lacquer" type="surfaceshader">
+    <input name="base" type="float" value="1"/>
+    <input name="base_color" type="color3" value="0.72, 0.13, 0.10" colorspace="srgb_texture"/>
+    <input name="metalness" type="float" value="0.7"/>
+    <input name="specular_roughness" type="float" value="0.42"/>
+    <input name="coat" type="float" value="1"/>
+    <input name="coat_roughness" type="float" value="0.04"/>
+  </standard_surface>
+  <surfacematerial name="Lacquer" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="lacquer"/>
+  </surfacematerial>
+
+  <!-- A pattern that repeats becomes textures. -->
+  <nodegraph name="inlay">
+    <checkerboard name="pattern" type="color3">
+      <input name="color1" type="color3" value="0.90, 0.86, 0.78" colorspace="srgb_texture"/>
+      <input name="color2" type="color3" value="0.10, 0.22, 0.30" colorspace="srgb_texture"/>
+      <input name="uvtiling" type="vector2" value="4, 4"/>
+    </checkerboard>
+    <checkerboard name="mask" type="color3">
+      <input name="color1" type="color3" value="1, 1, 1"/>
+      <input name="color2" type="color3" value="0, 0, 0"/>
+      <input name="uvtiling" type="vector2" value="4, 4"/>
+    </checkerboard>
+    <extract name="light" type="float">
+      <input name="in" type="color3" nodename="mask"/>
+    </extract>
+    <mix name="gloss" type="float">
+      <input name="fg" type="float" value="0.5"/>
+      <input name="bg" type="float" value="0.12"/>
+      <input name="mix" type="float" nodename="light"/>
+    </mix>
+    <output name="color" type="color3" nodename="pattern"/>
+    <output name="roughness" type="float" nodename="gloss"/>
+  </nodegraph>
+  <gltf_pbr name="inlay_surface" type="surfaceshader">
+    <input name="base_color" type="color3" nodegraph="inlay" output="color"/>
+    <input name="roughness" type="float" nodegraph="inlay" output="roughness"/>
+    <input name="metallic" type="float" value="0"/>
+  </gltf_pbr>
+  <surfacematerial name="Inlay" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="inlay_surface"/>
+  </surfacematerial>
+
+  <!-- Snow lies where the surface faces up. This stays in the shader. -->
+  <nodegraph name="snowfall">
+    <normal name="direction" type="vector3">
+      <input name="space" type="string" value="world"/>
+    </normal>
+    <extract name="up" type="float">
+      <input name="in" type="vector3" nodename="direction"/>
+      <input name="index" type="integer" value="1"/>
+    </extract>
+    <position name="place" type="vector3">
+      <input name="space" type="string" value="world"/>
+    </position>
+    <multiply name="fine" type="vector3">
+      <input name="in1" type="vector3" nodename="place"/>
+      <input name="in2" type="float" value="14"/>
+    </multiply>
+    <fractal3d name="drift" type="float">
+      <input name="position" type="vector3" nodename="fine"/>
+      <input name="amplitude" type="float" value="0.22"/>
+    </fractal3d>
+    <add name="edge" type="float">
+      <input name="in1" type="float" nodename="up"/>
+      <input name="in2" type="float" nodename="drift"/>
+    </add>
+    <smoothstep name="snow" type="float">
+      <input name="in" type="float" nodename="edge"/>
+      <input name="low" type="float" value="0.32"/>
+      <input name="high" type="float" value="0.42"/>
+    </smoothstep>
+    <mix name="stone" type="color3">
+      <input name="fg" type="color3" value="0.20, 0.17, 0.14"/>
+      <input name="bg" type="color3" value="0.07, 0.065, 0.06"/>
+      <input name="mix" type="float" nodename="drift_unit"/>
+    </mix>
+    <remap name="drift_unit" type="float">
+      <input name="in" type="float" nodename="drift"/>
+      <input name="inlow" type="float" value="-0.22"/>
+      <input name="inhigh" type="float" value="0.22"/>
+    </remap>
+    <mix name="tint" type="color3">
+      <input name="fg" type="color3" value="0.86, 0.89, 0.93"/>
+      <input name="bg" type="color3" nodename="stone"/>
+      <input name="mix" type="float" nodename="snow"/>
+    </mix>
+    <mix name="shine" type="float">
+      <input name="fg" type="float" value="0.62"/>
+      <input name="bg" type="float" value="0.8"/>
+      <input name="mix" type="float" nodename="snow"/>
+    </mix>
+    <output name="color" type="color3" nodename="tint"/>
+    <output name="roughness" type="float" nodename="shine"/>
+  </nodegraph>
+  <open_pbr_surface name="snow_surface" type="surfaceshader">
+    <input name="base_color" type="color3" nodegraph="snowfall" output="color"/>
+    <input name="specular_roughness" type="float" nodegraph="snowfall" output="roughness"/>
+  </open_pbr_surface>
+  <surfacematerial name="Snow" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="snow_surface"/>
+  </surfacematerial>
+
+  <!-- A film on metal whose thickness changes with the height. -->
+  <nodegraph name="heat">
+    <position name="place" type="vector3">
+      <input name="space" type="string" value="world"/>
+    </position>
+    <extract name="height" type="float">
+      <input name="in" type="vector3" nodename="place"/>
+      <input name="index" type="integer" value="1"/>
+    </extract>
+    <remap name="thickness" type="float">
+      <input name="in" type="float" nodename="height"/>
+      <input name="inlow" type="float" value="0"/>
+      <input name="inhigh" type="float" value="1"/>
+      <input name="outlow" type="float" value="0.22"/>
+      <input name="outhigh" type="float" value="0.62"/>
+    </remap>
+    <output name="thickness_out" type="float" nodename="thickness"/>
+  </nodegraph>
+  <open_pbr_surface name="heated" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.56, 0.55, 0.53"/>
+    <input name="base_metalness" type="float" value="1"/>
+    <input name="specular_roughness" type="float" value="0.24"/>
+    <input name="thin_film_weight" type="float" value="1"/>
+    <input name="thin_film_thickness" type="float" nodegraph="heat" output="thickness_out"/>
+    <input name="thin_film_ior" type="float" value="1.9"/>
+  </open_pbr_surface>
+  <surfacematerial name="HeatedSteel" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="heated"/>
+  </surfacematerial>
+
+  <standard_surface name="velvet" type="surfaceshader">
+    <input name="base" type="float" value="1"/>
+    <input name="base_color" type="color3" value="0.09, 0.02, 0.10"/>
+    <input name="specular" type="float" value="0.2"/>
+    <input name="specular_roughness" type="float" value="0.9"/>
+    <input name="sheen" type="float" value="1"/>
+    <input name="sheen_color" type="color3" value="0.85, 0.45, 0.80"/>
+    <input name="sheen_roughness" type="float" value="0.35"/>
+  </standard_surface>
+  <surfacematerial name="Velvet" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="velvet"/>
+  </surfacematerial>
+
+  <!-- Glass that is green after 10 cm. -->
+  <standard_surface name="glass" type="surfaceshader">
+    <input name="specular_roughness" type="float" value="0.02"/>
+    <input name="transmission" type="float" value="1"/>
+    <input name="transmission_color" type="color3" value="0.35, 0.80, 0.55"/>
+    <input name="transmission_depth" type="float" value="0.1"/>
+  </standard_surface>
+  <surfacematerial name="Glass" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="glass"/>
+  </surfacematerial>
+</materialx>

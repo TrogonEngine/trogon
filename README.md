@@ -25,6 +25,7 @@ Open `cubes.png` and [compare it with the reference image](https://trogonengine.
 - [Run the SDK demos](GETTING_STARTED.md) for terrain, crowds and multiplayer. For Pine Crossing, use the [pinned integration workspace](workspace/README.md).
 - [Break the gate in Spillway](examples/spillway/README.md) to see a storm, a flood, floating debris and GPU fire in the local engine workspace.
 - [Glide over Dunes](examples/dunes/README.md) to follow gusts across sweeping sand ridges and through shafts of sunlight.
+- [Look at MaterialX materials](examples/materialx/README.md) from your own files before they go into a game.
 - [Work on the engine](https://trogonengine.github.io/docs/trogon/modules/) and read the [contribution guide](CONTRIBUTING.md).
 
 Before 1.0, APIs and file formats can change between releases. Check the [version policy](https://trogonengine.github.io/docs/trogon/versions/) before upgrading.
