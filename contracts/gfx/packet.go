@@ -670,6 +670,8 @@ type Environment struct {
 	// [MaterialOptics.AbbeNumber] into colours. Off, that number only
 	// affects spectral reference captures.
 	GlassDispersion bool
+	// Air draws a physically based atmosphere in place of Sky.
+	Air Air
 }
 
 // IrradianceVolume is baked diffuse light: a grid of Res probes spread
