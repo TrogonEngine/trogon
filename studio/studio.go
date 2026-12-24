@@ -451,7 +451,7 @@ func (e *studio) Build(a *core.App) error {
 		// The running copy steps between frames, where a failure may
 		// destroy it.
 		if ticks > 0 {
-			post(func() { e.advance(ticks) })
+			post(func() { e.advance(e.slowed(ticks)) })
 		}
 		post(func() {
 			e.stepDesign(time.Now())
@@ -1182,6 +1182,7 @@ var directions = [3][2]platform.Key{{platform.KeyLeft, platform.KeyRight}, {plat
 
 func (e *studio) redraw() {
 	e.painted = image.Point{}
+	e.view.hidePlayIcons = e.bare()
 	if err := e.view.sync(&e.session); err != nil {
 		e.err = err
 		e.view.w.App().RequestQuit()

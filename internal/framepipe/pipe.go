@@ -66,8 +66,9 @@ func Request(in io.Writer, out io.Reader, seq uint32, size image.Point, events [
 	return img, rows, err
 }
 
-// Serve lends a packed image to draw for the duration of each call.
-func Serve(in io.Reader, out io.Writer, draw func(*image.RGBA, []core.InputEvent) error, workers ...control.Worker) error {
+// Serve lends a packed image to draw for the duration of each call. The game's
+// time is slow times slower than that of the clock.
+func Serve(in io.Reader, out io.Writer, draw func(img *image.RGBA, events []core.InputEvent, slow int) error, workers ...control.Worker) error {
 	registry, err := register(workers)
 	if err != nil {
 		return err
@@ -105,7 +106,7 @@ func Serve(in io.Reader, out io.Writer, draw func(*image.RGBA, []core.InputEvent
 			return err
 		}
 		img = buffer(img, size)
-		if err := draw(img, events); err != nil {
+		if err := draw(img, events, max(1, registry.slow)); err != nil {
 			return err
 		}
 		if err := binary.Write(out, order, h); err != nil {

@@ -209,7 +209,7 @@ func (e *studio) tourTarget(size image.Point) image.Rectangle {
 }
 
 func (e *studio) tourShown() bool {
-	return e.tour.on && !e.design.on && !e.char.on && e.game.host == nil && e.compare.run == nil && e.recording == nil && !e.logicCanvas()
+	return e.tour.on && e.play == nil && !e.design.on && !e.char.on && e.game.host == nil && e.compare.run == nil && e.recording == nil && !e.logicCanvas()
 }
 
 // paintTour draws the card in the lower right corner of the view, away from

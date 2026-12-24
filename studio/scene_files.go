@@ -289,7 +289,7 @@ func lastTabs(root string, s project.Session, fallback project.Session) project.
 
 // tabsHeight is the room the scene tabs take. One scene needs none.
 func (e *studio) tabsHeight() int {
-	if len(e.open) < 2 || e.design.on || e.char.on || e.previewDoc != nil || e.surfaceEditor != nil || e.frameReport.open {
+	if e.fullPlay() || len(e.open) < 2 || e.design.on || e.char.on || e.previewDoc != nil || e.surfaceEditor != nil || e.frameReport.open {
 		return 0
 	}
 	return sceneTabsH

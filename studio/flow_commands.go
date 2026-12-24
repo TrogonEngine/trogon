@@ -5,11 +5,11 @@ import "github.com/trogonengine/core/contracts/platform"
 // flowCommands are the commands on the way from a new project to a finished
 // game. None of them has a key of its own unless the row says so.
 func flowCommands() []command {
-	return []command{
+	return append(playViewCommands(), []command{
 		{id: "scene.saveas", label: "Save scene as", group: "File", key: chord{key: platform.KeyS, ctrl: true, shift: true}, where: inScene, run: (*studio).askSaveAs, off: (*studio).canCopyScene},
 		{id: "scene.duplicate", label: "Duplicate scene", group: "File", where: inScene, run: func(e *studio) { e.duplicateScene(e.scene.Path) }, off: (*studio).canCopyScene},
 		{id: "scene.start", label: "Start the game here", group: "File", where: inScene, run: func(e *studio) { e.startHere(e.scene.Path) }, off: (*studio).canStartHere},
 		{id: "design.new", label: "New screen", group: "File", where: everywhere, run: func(e *studio) { e.askNewScreen(e.screenFolder()) }, off: (*studio).canNewScreen},
 		{id: "game.build", label: "Build game", group: "File", where: everywhere, run: (*studio).openBuild, off: (*studio).canBuildGame},
-	}
+	}...)
 }

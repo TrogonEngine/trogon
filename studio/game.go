@@ -77,6 +77,7 @@ func (e *studio) startGame() {
 	e.leaveControls()
 	e.ctrl = false
 	e.game.host = h
+	h.Slow(playSpeeds[e.playing.slow].part)
 	e.held = false
 	e.status = "Building Go preview…"
 }
@@ -105,6 +106,7 @@ func (e *studio) pollGame() {
 		g.stopping = nil
 	}
 	if g.host == nil {
+		e.playAgain()
 		return
 	}
 	status, img := g.host.Poll(e.panel(e.win.FramebufferSize()).Size(), g.frame)

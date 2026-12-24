@@ -27,7 +27,7 @@ func (e *studio) openViewMenu() {
 	var items []popupItem
 	for _, it := range [][2]string{
 		{"view.camera", "camera"}, {"view.effects", "light"}, {"view.passes", "meter"}, {"view.colliders", "selection"}, {"view.stats", "meter"},
-		{"view.all", "selection"}, {"view.frame", "selection"}, {"view.ortho", "cube"}, {"view.saved", "panel"}, {"view.flat", "tile"},
+		{"view.all", "selection"}, {"view.frame", "selection"}, {"view.ortho", "cube"}, {"view.saved", "panel"}, {"view.flat", "tile"}, {"view.playicons", "eye"},
 	} {
 		c := findCommand(list, it[0])
 		if !e.applies(c) {

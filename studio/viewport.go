@@ -38,6 +38,7 @@ type viewport struct {
 	hideShadows             bool
 	fov                     float32
 	hideGrid, hideHighlight bool
+	hidePlayIcons           bool             // Play shows only what the game draws
 	showBadges              bool             // icons stand for what a game does not draw
 	outlines                []render.Outline // around the selection, by proxy
 	cubes                   []world.Entity
@@ -239,6 +240,7 @@ func (v *viewport) sync(s *session) error {
 	}
 	v.outlineSelection(s, st, marked)
 	v.standGrid(st)
+	v.clean(s, st)
 	v.meshes.sweep()
 	*st.Get(v.light, gfx.SunComponentID).(*gfx.Sun) = sun
 	st.Get(v.light, world.TransformComponentID).(*world.Transform).Rotation = rotation

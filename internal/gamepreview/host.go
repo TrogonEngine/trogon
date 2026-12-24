@@ -74,6 +74,7 @@ type Host struct {
 	latest  *image.RGBA
 	paused  bool
 	steps   int // frames to run although paused
+	slow    int // the game's time is this many times slower; 0 and 1 are full speed
 }
 
 // Start watches a trusted Go main package tree. The project is the game's
@@ -154,6 +155,13 @@ func (h *Host) Step() {
 	if h.paused {
 		h.steps++
 	}
+}
+
+// Slow makes the game's clock run at one part of full speed.
+func (h *Host) Slow(part int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.slow = part
 }
 
 func (h *Host) Stop()        { h.cancel() }
@@ -303,6 +311,9 @@ func (h *Host) frames(ctx context.Context, g *game) error {
 		events, h.pending = h.pending, events[:0]
 		command := h.command
 		h.command = framepipe.Command{}
+		if slow := max(1, h.slow); command.Slot == 0 && slow != max(1, g.slow) {
+			g.slow, command = slow, framepipe.Command{Action: framepipe.SetSpeed, Resident: uint64(slow)}
+		}
 		h.mu.Unlock()
 		if buf == nil {
 			select {

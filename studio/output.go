@@ -58,7 +58,7 @@ const (
 
 // outputShown reports whether the panel is open in the view that is in front.
 func (e *studio) outputShown() bool {
-	return e.out.tab != noOutput && !e.design.on && !e.char.on && e.previewDoc == nil && e.surfaceEditor == nil && !e.frameReport.open && !e.assetsShown()
+	return e.out.tab != noOutput && !e.fullPlay() && !e.design.on && !e.char.on && e.previewDoc == nil && e.surfaceEditor == nil && !e.frameReport.open && !e.assetsShown()
 }
 
 func (e *studio) outputHeight(size image.Point) int {
@@ -130,6 +130,8 @@ func (e *studio) problemSheet() {
 			}}
 			if p.event {
 				row.side = &popupItem{action{icon: "close", label: "Dismiss"}, func() { e.dismiss(p.key) }}
+			} else if p.fix != nil && e.canFix() == nil {
+				row.side = &popupItem{action{icon: "check", label: "Fix"}, func() { e.closeSheet(); p.fix() }}
 			}
 			rows = append(rows, row)
 		}
@@ -271,6 +273,7 @@ func (e *studio) paintProblems(p painter, list []problem) {
 			x1 -= 24
 			p.iconButton(image.Rect(x1, r.Min.Y, x1+22, r.Max.Y), "close", 12, button{name: "Dismiss " + it.text, field: id + "/dismiss", do: func() { e.dismiss(it.key) }})
 		}
+		x1 = e.paintFix(p, r, x1, it)
 		x := r.Min.X + 6
 		p.icon("warning", x+7, mid, 13, tint)
 		x += 22
@@ -586,6 +589,9 @@ func (e *studio) studioInput(ev core.InputEvent, x, y float32) bool {
 	}
 	if int(ev.Code) == int(platform.KeyF1)+e.options().PlayKey-1 {
 		return false
+	}
+	if e.restartKey(ev.Code) {
+		return true
 	}
 	if e.out.typing && e.outputKey(ev.Code, g.heldCtrl) {
 		return keep()

@@ -118,7 +118,7 @@ func (e *studio) paintFlat(p painter) {
 	}
 	p.fill(vp, 0x1f2225)
 	c := e.camera2D(vp)
-	if e.options().Grid2D {
+	if e.options().Grid2D && !e.bare() {
 		lo, hi := e.plane(vp, vp.Min), e.plane(vp, vp.Max)
 		// Metre lines, every fifth one stronger, then the axes on top. Far out,
 		// where metre lines would crowd, only the strong ones stay.
@@ -139,7 +139,7 @@ func (e *studio) paintFlat(p painter) {
 			}
 		}
 	}
-	if e.options().Axes2D {
+	if e.options().Axes2D && !e.bare() {
 		origin := c.Pixels(scene2d.Rect{}).Min
 		if origin.X >= vp.Min.X && origin.X < vp.Max.X {
 			p.vline(origin.X, vp.Min.Y, vp.Max.Y, 0x4f7a4a)

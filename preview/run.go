@@ -34,12 +34,12 @@ func Run(app *core.App, draw func(*image.RGBA) error, workers ...control.Worker)
 	const frame = time.Second / 60
 	last := time.Now().Add(-frame)
 	idle := last // since when the game waits for a request
-	err = framepipe.Serve(os.Stdin, os.Stdout, func(img *image.RGBA, events []core.InputEvent) error {
+	err = framepipe.Serve(os.Stdin, os.Stdout, func(img *image.RGBA, events []core.InputEvent, slow int) error {
 		for _, ev := range events {
 			app.Input().Push(ev)
 		}
 		now := time.Now()
-		dt := now.Sub(last)
+		dt := now.Sub(last) / time.Duration(slow)
 		if now.Sub(idle) > pausedFor {
 			dt = frame // Studio held the game: that time did not pass in it
 		}

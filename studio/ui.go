@@ -434,7 +434,9 @@ func (e *studio) paintAt(size, out image.Point) {
 		if e.game.host != nil {
 			e.paintGame(p, view)
 			_, _, inspector := e.docks(p.size)
-			e.paintWorkers(p, inspector)
+			if !e.fullPlay() {
+				e.paintWorkers(p, inspector)
+			}
 		}
 	}
 	if e.play != nil || e.game.host != nil {
@@ -447,6 +449,7 @@ func (e *studio) paintAt(size, out image.Point) {
 	e.paintAssets(p)
 	e.paintEmptyView(p)
 	e.paintTour(p)
+	e.paintPlayCards(p)
 	if e.char.machine != nil {
 		e.buttons = slices.DeleteFunc(e.buttons, func(b button) bool { return !strings.HasPrefix(b.field, "machine/") })
 	}
@@ -616,8 +619,8 @@ func (e *studio) paintTop(p painter) {
 		return
 	}
 	if e.game.host != nil || e.play != nil || e.design.live != nil {
-		r := image.Rect(edge-108, mid-17, edge, mid+17)
-		p.button(r, action{icon: "stop", label: "Stop", key: functionKey(e.options().PlayKey), primary: true}, press(keyPlay, false))
+		r, stop := e.stopButton(w, edge, mid)
+		p.button(r, stop, button{name: "Stop", key: keyPlay})
 		mode := "Playing a copy"
 		if e.program != nil && e.program.pending != nil {
 			mode = "Reload on Stop"
@@ -628,7 +631,7 @@ func (e *studio) paintTop(p painter) {
 		if e.held {
 			mode = "Paused"
 		}
-		p.put(image.Rect(group.Max.X+8, 0, e.paintPlayButtons(p, r)-12, topH), mode, theme.Small, theme.Orange, true, alignRight)
+		p.put(image.Rect(group.Max.X+8, 0, e.paintPlayButtons(p, r)-12, topH), p.playMode(mode, group.Max.X+8, r.Min.X), theme.Small, theme.Orange, true, alignRight)
 		return
 	}
 	r := e.paintPlayMore(p, image.Rect(edge-playWidth, mid-17, edge, mid+17))
@@ -867,11 +870,15 @@ func (e *studio) paintScene(p painter) {
 	if !e.logicCanvas() {
 		if e.flat {
 			e.paintFlat(p)
-			e.paintFlatBadges(p)
+			if !e.bare() {
+				e.paintFlatBadges(p)
+			}
 		} else {
-			e.paintBadges(p)
-			e.paintGizmo(p)
-			e.paintAxes(p)
+			if !e.bare() {
+				e.paintBadges(p)
+				e.paintGizmo(p)
+				e.paintAxes(p)
+			}
 			e.paintViewMenu(p)
 			e.paintViewTools(p)
 			e.paintStats(p)
@@ -879,6 +886,9 @@ func (e *studio) paintScene(p painter) {
 			e.paintAssetDrag(p)
 		}
 		e.paintBox(p)
+	}
+	if e.fullPlay() {
+		return
 	}
 
 	if e.componentFields {

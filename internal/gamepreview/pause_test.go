@@ -97,6 +97,14 @@ func TestPauseLiveGame(t *testing.T) {
 	if n2 <= n || n2-n > f2-f+15 {
 		t.Fatal("caught up with the pause", n2-n, f2-f)
 	}
+	// Slow motion gives the game a part of the time that passes.
+	h.Slow(4)
+	n3, _ := poll(100 * time.Millisecond)
+	start := time.Now()
+	n4, _ := poll(time.Second)
+	if most := int(time.Since(start).Seconds()*60)/4 + 4; n4 <= n3 || n4-n3 > most {
+		t.Fatal("quarter speed", n4-n3, most)
+	}
 	if !strings.Contains(log.String(), "hello from the game") {
 		t.Fatal("the log lost the game's output", log.String())
 	}
