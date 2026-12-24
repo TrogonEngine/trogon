@@ -1345,6 +1345,84 @@
           "class": "authored"
         }
       ]
+    },
+    {
+      "id": 35,
+      "name": "gfx.volume",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneVolume",
+      "version": 1,
+      "fingerprint": "ff6b74248d5a70c3",
+      "fields": [
+        {
+          "id": 1,
+          "name": "volume",
+          "kind": "uuid",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "playing",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "loop",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "speed",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "start",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "density",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "albedo",
+          "kind": "vec3",
+          "class": "authored",
+          "colour": true
+        },
+        {
+          "id": 8,
+          "name": "anisotropy",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 9,
+          "name": "emission",
+          "kind": "vec3",
+          "class": "authored",
+          "colour": true
+        },
+        {
+          "id": 10,
+          "name": "kelvin",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 11,
+          "name": "glow",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
     }
   ]
 }
