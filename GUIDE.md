@@ -119,6 +119,7 @@ scripting, the F1 menu and recovery.
 | `.ktx2` | 2D textures with plain, Zstandard or ZLIB mip levels |
 | `.glb`, `.gltf` | Models, meshes, materials, skins, animations and morph targets |
 | `.material` | Materials, from JSON |
+| `.mtlx` | Materials and their textures, from [MaterialX](#materialx-support) |
 | `.wgsl` | Shaders, with `#include` |
 | `.wav`, `.ogg` | Resident PCM clips or streaming Ogg Vorbis, with optional loop points in source frames and an exclusive end |
 | `.hdr` | A prefiltered sky from a Radiance environment map |
@@ -190,6 +191,62 @@ programs to run, so use only one you trust:
 ```
 
 From Go, package [`link`](link/link.go) does the same.
+
+## MaterialX support
+
+A `.mtlx` file bakes to one material for each `surfacematerial`, with its
+textures. The file's GUID stands for the first one, or for the one that the
+setting `material` names. The surface can be `standard_surface`,
+`open_pbr_surface`, `gltf_pbr` or `UsdPreviewSurface`.
+
+The importer works out the node graph in three steps:
+
+1. Constants become factors.
+2. Whatever depends only on images and repeats with them becomes a texture. An
+   image that needs no maths arrives texel by texel. A graph of 20 nodes
+   between two images costs the game nothing.
+3. Positions, directions, noise and vertex colours stay in the shader, as a
+   surface graph. Images that it mixes go to free texture channels.
+
+All textures of a material share one tiling, one set of UVs and one edge mode.
+Images with other tilings are repeated within the texture, if one tiling is a
+multiple of the other.
+
+| In the document | In the engine |
+| --- | --- |
+| Base colour, metalness, roughness, normal, emission, opacity | The same. An image with hard edges for the opacity cuts holes, any other blends |
+| Specular weight, colour and index of refraction | Reflectance at normal incidence. The weight can be an image |
+| Coat, sheen or fuzz, anisotropy, thin film | The same. Weights can be images |
+| Transmission, its colour and depth | Blended glass with absorption. The format gives no thickness, so solid glass gets 5 cm |
+| Subsurface colour and radius | Base colour and scattering distances in metres |
+| `displacement` with a height | [Displacement](https://github.com/TrogonEngine/render/blob/main/docs/materials.md#displacement) |
+| Colour spaces | sRGB, Rec. 709, Display P3, Adobe RGB and ACEScg, converted to linear Rec. 709 |
+| `nodegraph`, `nodedef`, `xi:include`, `fileprefix` | Followed |
+
+These nodes work: images (`image`, `tiledimage`, the glTF and USD ones),
+`place2d`, arithmetic, `mix` and the blend modes, `remap`, `range`,
+`smoothstep`, colour correction, conditions, channel nodes, ramps,
+`checkerboard`, `normalmap`, `bump` and `heighttonormal`.
+
+What is dropped or simplified gives a warning that names the node:
+
+- `noise2d`, `noise3d` and the fractal nodes use the engine's own pattern, of
+  the same size and strength. Other patterns, `blur`, hue shifts and
+  projections from three sides are left out.
+- A layered surface built from BSDF nodes is an error. Use one of the four
+  surfaces above.
+- OpenEXR and UDIM images are not read. Their default value is used.
+- The engine has one normal map. A normal of the coat is left out.
+- A surface graph has room for 128 nodes and up to ten image channels.
+
+| Setting | Meaning |
+| --- | --- |
+| `material` | The `surfacematerial` that the file's GUID stands for |
+| `compression`, `max_texture_size` | As for textures |
+| `displacement_scale` | Multiplies the relief, 1 by default. Many libraries write a depth of one unit, which is far too deep: try 0.05. With 0 there is no relief |
+| `emission_scale` | Multiplies the light, 1 by default. OpenPBR counts in nits |
+
+To see a document, run `go run ./examples/materialx file.mtlx` in the SDK.
 
 ## glTF support
 

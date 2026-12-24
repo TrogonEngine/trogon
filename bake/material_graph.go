@@ -149,6 +149,16 @@ func (g *MaterialGraph) evaluate(instance int) ([]float32, error) {
 			x = max(a, b)
 		case "mix":
 			x = a + (b-a)*t
+		case "divide":
+			if b != 0 {
+				x = a / b
+			}
+		case "power":
+			x = float32(math.Pow(float64(max(a, 1e-6)), float64(b)))
+		case "step":
+			if b >= a {
+				x = 1
+			}
 		}
 		if !(x >= -math.MaxFloat32 && x <= math.MaxFloat32) {
 			return 0, fmt.Errorf("nonfinite material node %q", n.Name)

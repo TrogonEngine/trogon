@@ -33,6 +33,9 @@
 //	                              file, with a line map for errors
 //	material  .material        -> Material, from a JSON file
 //	                              ([MaterialFile], schema_version 1)
+//	materialx .mtlx            -> Materials, Textures: the maths between
+//	                              images baked, the rest a surface graph
+//	                              ([MaterialXSettings])
 //	wav       .wav             -> PCM blob with optional loop_start and loop_end
 //	                              in source frames (exclusive end)
 //	ogg       .ogg             -> Vorbis stream with the same loop units
