@@ -509,6 +509,11 @@ type Light struct {
 	// Channels are the light channels it lights ([Instance.Channels]).
 	// Zero is every channel.
 	Channels uint8
+	// Image is one plus the index of a picture given to the renderer
+	// (render.Config.LightImages), which tints the light: a spot throws it
+	// over its cone like a slide, a point light all around, and a rectangle
+	// or disc shows it on its face. Zero is none.
+	Image uint8
 }
 
 // ProbePlacement places a room probe ([Renderer.CreateProbe]) for this

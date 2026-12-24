@@ -63,6 +63,12 @@ type SceneLight struct {
 	// Channels are the light channels it lights, one per bit; 0 is every
 	// channel. See [MeshInstance.Channels].
 	Channels uint8 `god3:"id=15,name=channels,class=authored"`
+	// Image is the picture it sends out, counted from 1 in the renderer's
+	// LightImages; 0 is none. See [Light.Image].
+	Image uint8 `god3:"id=16,name=image,class=authored,max=63"`
+	// Projector is its scalar distribution, counted from 1 in the
+	// renderer's Projectors; 0 is none.
+	Projector uint8 `god3:"id=17,name=projector,class=authored,max=64"`
 }
 
 // DefaultMeshInstance is a new MeshInstance: no mesh, the default

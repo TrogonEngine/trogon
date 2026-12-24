@@ -167,7 +167,7 @@
       "package": "github.com/trogonengine/core/contracts/gfx",
       "go_type": "SceneLight",
       "version": 1,
-      "fingerprint": "e4a576753cc08b76",
+      "fingerprint": "836ec012e58a75c4",
       "fields": [
         {
           "id": 1,
@@ -258,6 +258,18 @@
         {
           "id": 15,
           "name": "channels",
+          "kind": "uint",
+          "class": "authored"
+        },
+        {
+          "id": 16,
+          "name": "image",
+          "kind": "uint",
+          "class": "authored"
+        },
+        {
+          "id": 17,
+          "name": "projector",
           "kind": "uint",
           "class": "authored"
         }
