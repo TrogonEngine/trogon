@@ -457,6 +457,7 @@ func (e *studio) setRow(id uuid.UUID, r fieldRow, v core.Value) error {
 		if err := ct.SetField(c, f.Schema.ID, v); err != nil {
 			return err
 		}
+		e.notePlay(id, f.Component, f.Schema.ID)
 		st.Touch()
 		return nil
 	}

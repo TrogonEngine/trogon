@@ -50,9 +50,10 @@ func rightWidth(size image.Point) int { return max(236, min(280, size.X/5)) }
 // graph, layout, screen or character, and empty without one.
 func (e *studio) docks(size image.Point) (leftDock, mid, rightDock image.Rectangle) {
 	v := e.viewRect(size)
-	leftDock = image.Rect(0, v.Min.Y, v.Min.X-1, v.Max.Y)
+	bottom := v.Max.Y + e.outputHeight(size)
+	leftDock = image.Rect(0, v.Min.Y, v.Min.X-1, bottom)
 	_, rw := e.dockWidths(size)
-	rightDock = image.Rect(size.X-rw, v.Min.Y, size.X, v.Max.Y)
+	rightDock = image.Rect(size.X-rw, v.Min.Y, size.X, bottom)
 	if v.Max.X+1 < rightDock.Min.X {
 		mid = image.Rect(v.Max.X+1, v.Min.Y, rightDock.Min.X-1, v.Max.Y)
 	}
@@ -160,7 +161,7 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 	}
 	e.access.returns = nil
 	e.leaveControls()
-	e.tree.typing, e.tree.press = false, nil
+	e.tree.typing, e.tree.press, e.out.typing = false, nil, false
 	if d := e.frameReport.inspect; d != nil && pt.In(d.bounds) && e.closing == nil {
 		d.selectPixel(pt)
 		e.painted = image.Point{}
@@ -444,6 +445,7 @@ func (e *studio) paintAt(size, out image.Point) {
 	}
 	e.paintTop(p)
 	e.paintFoot(p)
+	e.paintOutput(p)
 	e.paintSceneTabs(p)
 	if e.char.machine != nil {
 		e.buttons = slices.DeleteFunc(e.buttons, func(b button) bool { return !strings.HasPrefix(b.field, "machine/") })
@@ -455,7 +457,7 @@ func (e *studio) paintAt(size, out image.Point) {
 		e.buttons = slices.DeleteFunc(e.buttons, func(b button) bool { return !strings.HasPrefix(b.field, "compare/") })
 	}
 	if e.game.host != nil {
-		e.buttons = slices.DeleteFunc(e.buttons, func(b button) bool { return b.key != keyPlay && !strings.HasPrefix(b.field, "worker/") })
+		e.buttons = slices.DeleteFunc(e.buttons, func(b button) bool { return !overGame(b) })
 	}
 	if e.gpu != nil && (e.char.draft != nil || e.menu != nil || e.sheet != nil || e.tips.shown) {
 		e.gpu.top = len(e.gpu.ops)
@@ -542,14 +544,15 @@ func (e *studio) paintTop(p painter) {
 	playWidth, saveWidth := 108, 82
 	playKey, playLabel, saveLabel := functionKey(e.options().PlayKey), "Play", "Save"
 	if e.game.dir != "" && !e.design.on && !e.char.on {
-		playLabel = "Run Go"
+		playLabel, playWidth = "Run Go", 128
 	}
 	if w < 1160 {
 		playWidth, saveWidth, playKey, saveLabel = 80, 38, "", ""
 	}
 	if w < 1030 {
-		playWidth, playLabel = 38, ""
+		playWidth, playLabel = 30, ""
 	}
+	playWidth += playMoreW + 1
 	// The view switch keeps the middle; the title and commands take the sides.
 	// Give the longer view names space even at the minimum window width.
 	cell := min(100, 88+max(0, w-960)/8)
@@ -628,12 +631,15 @@ func (e *studio) paintTop(p painter) {
 			mode = "Reload on Stop"
 		}
 		if e.game.host != nil {
-			mode = "Go preview · Esc to stop"
+			mode = "Go preview"
 		}
-		p.put(image.Rect(group.Max.X+8, 0, r.Min.X-12, topH), mode, theme.Small, theme.Orange, true, alignRight)
+		if e.held {
+			mode = "Paused"
+		}
+		p.put(image.Rect(group.Max.X+8, 0, e.paintPlayButtons(p, r)-12, topH), mode, theme.Small, theme.Orange, true, alignRight)
 		return
 	}
-	r := image.Rect(edge-playWidth, mid-17, edge, mid+17)
+	r := e.paintPlayMore(p, image.Rect(edge-playWidth, mid-17, edge, mid+17))
 	p.button(r, action{icon: "play", label: playLabel, key: playKey, primary: true}, press(keyPlay, false))
 	if e.program != nil {
 		e.paintCodeStatus(p, group.Max.X+8, r.Min.X-12, mid)
@@ -715,7 +721,7 @@ func (e *studio) hints() [][2]string {
 		return [][2]string{{"Up Down", "Choose"}, {"Enter", "Run"}, {"Esc", "Close"}}
 	}
 	if e.play != nil {
-		return [][2]string{{"Right-drag", "Turn"}, {"Middle-drag", "Pan"}, {"Wheel", "Zoom"}, {"F", "Frame"}}
+		return [][2]string{{"Space", "Pause / go on"}, {"Right-drag", "Turn"}, {"Middle-drag", "Pan"}, {"Wheel", "Zoom"}, {"F", "Frame"}}
 	}
 	return [][2]string{{"Right-drag", "Turn"}, {"Middle-drag", "Pan"}, {"Wheel", "Zoom"}, {"Right+WASD", "Fly"}, {"Right-click", "Menu"}, {"F", "Frame"}, {"Del", "Delete"}, {"Ctrl+D", "Duplicate"}, undo}
 }
@@ -726,14 +732,14 @@ func (e *studio) paintFoot(p painter) {
 	w, h := p.size.X, p.size.Y
 	y := h - footH
 	p.fill(image.Rect(0, y, w, h), theme.Coal)
-	x := pad
+	x := e.paintNotice(p, e.paintOutputButtons(p, y), y)
 	if e.program != nil && e.program.problem != nil {
 		p.icon("warning", x+7, y+footH/2, 14, theme.Danger)
 		msg := strings.Join(strings.Fields(e.program.problem.Error()), " ")
 		p.text(image.Rect(x+22, y, w-pad, h), msg, theme.Small, theme.Bright, false)
 		return
 	}
-	if e.status != "" {
+	if e.status != "" && !e.noticed() {
 		icon, tint := "", uint32(0)
 		switch {
 		case e.conflict != nil:
@@ -766,6 +772,7 @@ func (e *studio) paintFoot(p painter) {
 			x = p.text(image.Rect(x, y, limit, h), strings.Join(strings.Fields(part), " "), theme.Small, c, false)
 		}
 	}
+	x = e.paintKeep(p, x, y)
 	type hint struct{ key, what string }
 	var fit []hint
 	edge := w - pad
@@ -786,9 +793,9 @@ func (e *studio) paintFoot(p painter) {
 	}
 	hints := append(e.helpHints(), e.hints()...)
 	if e.game.host != nil {
-		hints = [][2]string{{"Save Go source", "Rebuild"}, {"Esc", "Stop"}}
-		if len(e.game.workers.rows) > 0 {
-			hints = append([][2]string{{"Ctrl+Enter", "Controls"}}, hints...)
+		hints = [][2]string{{"Ctrl+Enter", "Controls"}, {"Save Go source", "Rebuild"}, {"Esc", "Stop"}}
+		if e.held {
+			hints = append([][2]string{{"Space", "Go on"}, {".", "Step"}}, hints...)
 		}
 	} else if !e.access.browsing && e.access.focus == "" && e.conflict == nil && e.recording == nil && e.design.live == nil {
 		if e.menu == nil {
@@ -864,6 +871,7 @@ func (e *studio) paintScene(p painter) {
 			e.paintGizmo(p)
 			e.paintAxes(p)
 			e.paintViewMenu(p)
+			e.paintStats(p)
 		}
 		e.paintBox(p)
 	}

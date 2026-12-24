@@ -20,6 +20,7 @@ import (
 type codePreview struct {
 	*code.Program
 	watch    *codewatch.Watch
+	dir      string // the watched source
 	pending  *code.Program
 	building bool
 	problem  error
@@ -44,7 +45,7 @@ func WatchCode(ctx context.Context, dir string) (err error) {
 			if u.Err != nil {
 				return u.Err
 			}
-			return runCode(ctx, &codePreview{Program: u.Program, watch: w})
+			return runCode(ctx, &codePreview{Program: u.Program, watch: w, dir: dir})
 		}
 	}
 }

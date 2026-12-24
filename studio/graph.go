@@ -335,9 +335,10 @@ func (e *studio) selectIssue() {
 func (e *studio) viewRect(size image.Point) image.Rectangle {
 	l, rw := e.dockWidths(size)
 	r := image.Rect(l+1, topH+e.tabsHeight()+1, size.X-rw-1, size.Y-footH-1)
-	if e.graph != nil || e.layout != nil || e.char.on {
+	if (e.graph != nil || e.layout != nil) && !e.outputHidesGraph(size) || e.char.on {
 		r.Max.X -= graphWidth
 	}
+	r.Max.Y -= e.outputHeight(size)
 	return r
 }
 

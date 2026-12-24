@@ -154,6 +154,10 @@ type studio struct {
 	session
 	rooms
 	game gameView
+	playState
+	out       output
+	colliders colliderView
+	stats     frameStats
 	windowState
 	outlineErr            error // the first one, logged once
 	view                  viewport
@@ -247,7 +251,7 @@ func (e *studio) run(ctx context.Context) error {
 			}
 		}
 	}
-	e.log = slog.New(core.NewRedactHandler(slog.NewTextHandler(os.Stderr, nil)))
+	e.log = slog.New(core.NewRedactHandler(e.out.log.handler(slog.NewTextHandler(os.Stderr, nil))))
 	e.win = window.New(e.windowConfig(e.log))
 	var err error
 	if e.library, err = openLibrary(e.root, link.Tools(), e.log); err != nil {
@@ -447,6 +451,7 @@ func (e *studio) Build(a *core.App) error {
 			e.pollUpdate()
 			e.pollLive()
 			e.pollGame()
+			e.pollOutput(time.Now())
 			e.pollRouteComparison()
 			e.pollGameplayChecks()
 			e.pollAssetPanel()
@@ -538,7 +543,9 @@ func (e *studio) Build(a *core.App) error {
 				x, y := e.pointerX, e.pointerY
 				post(func() {
 					if pt, _, ok := e.logicalAt(x, y); ok {
-						e.scrollView(pt, ev.Y)
+						if !e.scrollOutput(pt, ev.Y) {
+							e.scrollView(pt, ev.Y)
+						}
 					}
 				})
 				continue
@@ -570,7 +577,7 @@ func (e *studio) Build(a *core.App) error {
 					if e.fieldText(rune(ev.X)) {
 						return
 					}
-					if e.treeText(rune(ev.X)) {
+					if e.treeText(rune(ev.X)) || e.outputText(rune(ev.X)) {
 						return
 					}
 					if e.assetPanel != nil {
@@ -648,7 +655,7 @@ func (e *studio) Build(a *core.App) error {
 		}
 		renderer, _ := ctx.Resource[gfx.Renderer]()
 		r, _ := renderer.(*render.Renderer)
-		e.prepareMap(r, image.Pt(w, h))
+		e.prepareView(r, image.Pt(w, h))
 		if d := e.frameReport.inspect; d != nil && d.queued && r != nil {
 			packet, _ := ctx.MustResource[*gfx.Packets]().Front()
 			d.capture(r, packet)
@@ -669,6 +676,7 @@ func (e *studio) Build(a *core.App) error {
 			return
 		}
 		e.readPick(a, ctx, image.Pt(w, h))
+		e.endStats(time.Now())
 		if err := e.present(image.Pt(w, h)); err != nil {
 			e.err = err
 			a.RequestQuit()
@@ -730,7 +738,7 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		return
 	}
 	e.pendingPick, e.press.down = nil, false
-	if e.fieldKey(key, ctrl) || e.treeKey(key, ctrl) {
+	if e.fieldKey(key, ctrl) || e.treeKey(key, ctrl) || e.outputKey(key, ctrl) {
 		return
 	}
 	if e.dockDrag() != nil {
@@ -908,8 +916,12 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		if err != nil {
 			break
 		}
-		err = e.toggle()
+		changes := e.comparePlay()
+		if err = errors.Join(e.toggle(), e.arrived()); err != nil {
+			break
+		}
 		e.status = "Stopped    /    Play changes discarded"
+		defer e.playToggled(changes)
 		switch {
 		case e.play != nil:
 			e.status = "Playing a copy    /    Changes are temporary"
@@ -1088,7 +1100,7 @@ func (e *studio) advance(ticks int) {
 	if e.play == nil || ticks == 0 {
 		return
 	}
-	if e.logic.paused && e.logicOpen() {
+	if e.held || e.logic.paused && e.logicOpen() {
 		return
 	}
 	if r := e.play.Graphs; r != nil {
@@ -1116,6 +1128,7 @@ func (e *studio) advance(ticks int) {
 			cause, _, _ := strings.Cut(err.Error(), "\n")
 			e.status = "Play failed    /    " + cause + "    /    Play changes discarded"
 			e.failed = e.status
+			e.playFailed(err)
 			e.refresh(e.current().id)
 			e.remember()
 			e.redraw()
@@ -1148,7 +1161,7 @@ func (e *studio) advance(ticks int) {
 }
 
 // fail shows an error in the status line.
-func (e *studio) fail(err error) { e.status = err.Error(); e.failed = e.status }
+func (e *studio) fail(err error) { e.status = err.Error(); e.failed = e.status; e.note(err) }
 
 func (e *studio) remember() {
 	if err := e.checkpoint(); err != nil {

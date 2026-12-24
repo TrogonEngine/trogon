@@ -285,9 +285,10 @@ func (e *studio) openAssets(a *core.App) error {
 			e.library.items, e.library.sourceNames = cards, names
 			e.library.models = models
 			e.library.page = min(e.library.page, max(0, len(models)-1)/modelRows*modelRows)
+			e.out.reports++
 			switch {
 			case err != nil:
-				e.fail(err)
+				e.assetsFailed(err)
 			case note != "" && e.play == nil:
 				e.status = note
 			}
