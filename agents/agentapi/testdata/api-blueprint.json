@@ -1,0 +1,94 @@
+{
+  "source": "god3 docs/blueprint/10-agent-api.md, the method table",
+  "rows": [
+    {"category": "Introspection", "built_in": "M2", "methods": [
+      {"name": "schema.components", "scope": "read", "example": {}},
+      {"name": "schema.commands", "scope": "read", "example": {}}
+    ]},
+    {"category": "Query", "built_in": "M2", "methods": [
+      {"name": "world.tree", "scope": "read", "example": {"world": "edit:room1", "limit": 10}},
+      {"name": "world.list", "scope": "read", "example": {}},
+      {"name": "world.diagnostics", "scope": "read", "example": {"world": "edit:room1"}},
+      {"name": "logs.tail", "scope": "read", "example": {"level": "warn"}}
+    ]},
+    {"category": "Query", "built_in": "M5.1", "methods": [
+      {"name": "entity.get", "scope": "read", "example": {"world": "edit:room1", "entity": "00000000-0000-7000-8000-0000000000a1", "components": ["world.transform"]}},
+      {"name": "entity.find", "scope": "read", "example": {"world": "edit:room1", "name": "lamp", "with": ["gfx.light"], "bounds": {"min": [-4, 0, -3], "max": [4, 3, 3]}, "components": ["world.transform"], "limit": 20}},
+      {"name": "perf.stats", "scope": "read", "example": {"frames": 60}}
+    ]},
+    {"category": "Change tracking", "built_in": "M2", "methods": [
+      {"name": "world.revision", "scope": "read", "example": {"world": "edit:room1"}},
+      {"name": "world.diff", "scope": "read", "example": {"world": "edit:room1", "since": 0}}
+    ]},
+    {"category": "Transactions", "built_in": "M2", "methods": [
+      {"name": "cmd.batch", "scope": "edit:<doc> or sim", "example": {"world": "edit:room1", "label": "lamp", "dry_run": true, "commands": [{"op": "spawn", "entity": "00000000-0000-7000-8000-000000000001", "name": "lamp"}]}}
+    ]},
+    {"category": "Documents", "built_in": "M5.1", "methods": [
+      {"name": "doc.save", "scope": "edit:<doc> or sim", "example": {"world": "edit:room1", "hash": "0000000000000000000000000000000000000000000000000000000000000000"}},
+      {"name": "scene.reload", "scope": "edit:<doc> or sim", "example": {"world": "edit:room1", "hash": "0000000000000000000000000000000000000000000000000000000000000000"}},
+      {"name": "assets.reload", "scope": "files", "example": {"assets": ["00000000-0000-7000-8000-0000000000a1"]}}
+    ]},
+    {"category": "Assets", "built_in": "M4b.10", "methods": [
+      {"name": "assets.list", "scope": "files", "example": {"prefix": "meshes/", "limit": 20}},
+      {"name": "assets.move", "scope": "files", "example": {"asset": "00000000-0000-7000-8000-0000000000a1", "to": "meshes/b.glb"}},
+      {"name": "assets.delete", "scope": "files", "example": {"asset": "00000000-0000-7000-8000-0000000000a1"}},
+      {"name": "assets.duplicate", "scope": "files", "example": {"asset": "00000000-0000-7000-8000-0000000000a1", "to": "meshes/copy.glb"}}
+    ]},
+    {"category": "Grounded vision", "built_in": "M2", "methods": [
+      {"name": "viewport.capture", "scope": "capture", "example": {"world": "edit:room1", "width": 32, "height": 18, "with_ids": true}},
+      {"name": "viewport.describe", "scope": "read", "example": {"world": "edit:room1"}}
+    ]},
+    {"category": "Simulation", "built_in": "M2", "methods": [
+      {"name": "sim.reset", "scope": "sim", "example": {"world": "ws:play"}},
+      {"name": "sim.step", "scope": "sim", "example": {"world": "ws:play", "ticks": 2}},
+      {"name": "sim.run_until", "scope": "sim", "example": {"world": "ws:play", "max_ticks": 2}},
+      {"name": "sim.inject_input", "scope": "sim", "example": {"world": "ws:play", "events": [{"kind": "press", "code": 4}]}},
+      {"name": "sim.query", "scope": "sim", "example": {"world": "ws:play"}},
+      {"name": "sim.snapshot", "scope": "sim", "example": {"world": "ws:play"}},
+      {"name": "sim.restore", "scope": "sim", "example": {"world": "ws:play", "snapshot": "none"}},
+      {"name": "sim.state_hash", "scope": "sim", "example": {"world": "ws:play"}}
+    ]},
+    {"category": "Scenarios", "built_in": "M5.4", "methods": [
+      {"name": "test.save", "scope": "files", "example": {"name": "refgame.r7.walk120", "scenario": {}}},
+      {"name": "test.run", "scope": "read", "example": {"names": ["refgame.r7.walk120"]}}
+    ]},
+    {"category": "Workspaces", "built_in": "M2", "methods": [
+      {"name": "world.create", "scope": "edit:<doc> or sim", "example": {"world": "ws:play", "seed": 3}},
+      {"name": "world.destroy", "scope": "edit:<doc> or sim", "example": {"world": "ws:none"}}
+    ]},
+    {"category": "Workspaces", "built_in": "M5.2", "methods": [
+      {"name": "workspace.fork", "scope": "edit:<doc> or sim", "example": {"world": "edit:room1", "workspace": "ws:fork"}},
+      {"name": "workspace.merge", "scope": "edit:<doc> or sim", "example": {"world": "ws:fork", "idempotency_key": "m1"}},
+      {"name": "workspace.diff", "scope": "read", "example": {"world": "ws:fork"}},
+      {"name": "workspace.discard", "scope": "edit:<doc> or sim", "example": {"world": "ws:fork"}}
+    ]},
+    {"category": "Jobs", "built_in": "M5.1", "methods": [
+      {"name": "job.status", "scope": "read", "example": {"job": "job-1"}},
+      {"name": "job.cancel", "scope": "read", "example": {"job": "job-1"}}
+    ]},
+    {"category": "Sessions", "built_in": "M2", "methods": [
+      {"name": "session.open", "scope": "open", "example": {"agent_id": "a", "token": "<token>", "api_version": "<version>"}},
+      {"name": "session.close", "scope": "session", "example": {}},
+      {"name": "session.list", "scope": "read", "example": {}}
+    ]},
+    {"category": "Sessions", "built_in": "M5.8", "methods": [
+      {"name": "session.resume", "scope": "open", "example": {"agent_id": "a", "token": "<token>", "resume": "none"}}
+    ]},
+    {"category": "History", "built_in": "M5.3", "methods": [
+      {"name": "history.undo", "scope": "edit:<doc> or sim", "example": {"world": "edit:room1", "revision": 1}},
+      {"name": "history.revert_session", "scope": "edit:<doc> or sim", "example": {"world": "edit:room1", "session": 1}}
+    ]},
+    {"category": "Farm and diagnostics", "built_in": "M5.5", "methods": [
+      {"name": "sim.farm", "scope": "read", "example": {"name": "slice", "seeds": [1, 2, 3, 4], "workers": 2}}
+    ]},
+    {"category": "Farm and diagnostics", "built_in": "M5.1", "methods": [
+      {"name": "perf.hitch", "scope": "read", "example": {"trace": true, "offset": 0}}
+    ]}
+  ],
+  "outside_table": [
+    {"name": "help.guide", "scope": "open", "why": "the entry point every session starts from (§10, 'Small tool surface'); not a row of the table", "example": {}},
+    {"name": "selection.get", "scope": "read", "why": "shared selection with the human, added after the blueprint", "example": {"world": "edit:room1"}},
+    {"name": "selection.set", "scope": "read", "why": "shared selection with the human, added after the blueprint", "example": {"world": "edit:room1", "at": [160, 90], "width": 320, "height": 180}},
+    {"name": "selection.transform", "scope": "edit:<doc> or sim", "why": "shared selection with the human, added after the blueprint", "example": {"world": "edit:room1", "translate": [0, 1, 0], "scale": [2, 2, 2], "idempotency_key": "k1"}}
+  ]
+}

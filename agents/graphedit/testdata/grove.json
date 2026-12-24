@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "cell": 32,
+  "region": {"min": [-64, 0, -64], "max": [64, 1, 64]},
+  "nodes": [
+    {"id": "area", "bounds": {"min": [-64, 0, -64], "max": [64, 1, 64]}},
+    {"id": "spacing", "scalar": 8},
+    {"id": "keep", "scalar": 700},
+    {"id": "clearing", "bounds": {"min": [-16, 0, -16], "max": [16, 1, 16]}},
+    {"id": "rock_spacing", "scalar": 24},
+    {"id": "grid", "op": "scatter", "inputs": ["area", "spacing"]},
+    {"id": "thinned", "op": "thin", "inputs": ["grid", "keep"]},
+    {"id": "open", "op": "exclude", "inputs": ["thinned", "clearing"]},
+    {"id": "forest", "op": "place:pine", "inputs": ["open"]},
+    {"id": "stones", "op": "scatter", "inputs": ["area", "rock_spacing"]},
+    {"id": "rocks", "op": "place:rock", "inputs": ["stones"]}
+  ],
+  "outputs": ["forest", "rocks"]
+}

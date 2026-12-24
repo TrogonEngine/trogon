@@ -1,0 +1,1 @@
+{"title":"Porch switches off","rationale":"The porch starts lit, so one toggle must leave it dark.","scenario":{"seed":3,"steps":[{"action":"wait","ticks":5,"expect":{"predicate":"lit","target":"porch"}},{"action":"toggle","target":"porch","expect":{"predicate":"dark","target":"porch"}},{"action":"flicker"}]}}
