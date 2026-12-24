@@ -683,6 +683,8 @@ type Environment struct {
 	CloudCover CloudCover
 	// Optics adds rainbows and ice halos.
 	Optics SkyOptics
+	// Aurora adds northern lights.
+	Aurora Aurora
 }
 
 // IrradianceVolume is baked diffuse light: a grid of Res probes spread
