@@ -140,6 +140,9 @@ func (g *Game) welcome(player int, q *guest) {
 	for tick := from; tick <= last; tick++ {
 		out = append(out, g.history.at(tick)...)
 	}
+	for i := range q.margins {
+		q.margins[i] = marginMax // no reason to hurry or wait yet
+	}
 	q.next = last + 1
 	q.out = out
 }

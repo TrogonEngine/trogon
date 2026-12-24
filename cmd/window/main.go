@@ -23,6 +23,11 @@
 //	window -seconds 10  quit after 10 seconds
 //	window -ci          run a scripted check and print evidence: resize,
 //	                    a renderer rebuild, minimize and restore, then quit
+//	window -vram-mib 256
+//	                    draw within a 256 MiB VRAM budget, to see how a
+//	                    game behaves on a small card (with any mode above);
+//	                    -no-occlusion turns occlusion culling off, as in
+//	                    headless
 //
 // Use it to check by hand what CI cannot: drag the window between monitors
 // of different DPI, minimize it from the title bar, resize it by dragging.
@@ -76,6 +81,10 @@ func init() { runtime.LockOSThread() }
 func main() {
 	aa := render.AAAuto
 	renderflags.AntiAliasing(flag.CommandLine, &aa)
+	var vram uint64
+	renderflags.VRAMBudget(flag.CommandLine, &vram)
+	var noOcc bool
+	renderflags.NoOcclusion(flag.CommandLine, &noOcc)
 	seconds := flag.Float64("seconds", 0, "quit after this many seconds (0: run until closed)")
 	ci := flag.Bool("ci", false, "run the scripted check and print evidence")
 	play := flag.Bool("walk", false, "walk a character round the scene: WASD, Space, Shift, mouse")
@@ -153,7 +162,7 @@ func main() {
 		wc.Blocklist = []gfx.DriverRule{{Adapter: *block, Reason: "blocked with -block"}}
 	}
 	win := window.New(wc)
-	rp := render.NewPlugin(render.Config{Logger: log, AntiAliasing: aa})
+	rp := render.NewPlugin(render.Config{Logger: log, AntiAliasing: aa, VRAMBudget: vram, NoOcclusionCulling: noOcc})
 	src := assets.NewMemSource()
 	baked := tour.Assets()
 	var people *person.People

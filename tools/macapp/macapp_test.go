@@ -82,6 +82,32 @@ func TestBundle(t *testing.T) {
 	}
 }
 
+// A bundle that cannot be built leaves the one before it alone.
+func TestFailureKeepsBundle(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "game")
+	if err := os.WriteFile(bin, []byte("first"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "dist")
+	args := []string{"-id", "com.example.game", "-name", "Game", "-o", out}
+	if err := run(append(args, "-bin", bin)); err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(dir, "missing")
+	for _, bad := range [][]string{{"-bin", missing}, {"-bin", dir}, {"-bin", bin, "-icon", missing}} {
+		if err := run(append(args, bad...)); err == nil {
+			t.Errorf("run(%q) succeeded", bad)
+		}
+		if b, err := os.ReadFile(filepath.Join(out, "Game.app", "Contents", "MacOS", "game")); err != nil || string(b) != "first" {
+			t.Fatalf("after run(%q) the old bundle holds %q, %v", bad, b, err)
+		}
+	}
+	if files, err := os.ReadDir(out); err != nil || len(files) != 1 {
+		t.Errorf("the output directory holds %v, %v", files, err)
+	}
+}
+
 func TestBundleRejectsBadInput(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "game")
 	os.WriteFile(bin, nil, 0o755)

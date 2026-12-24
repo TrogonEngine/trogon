@@ -154,7 +154,7 @@ type guest struct {
 	out      []byte // for the bulk channel
 	next     uint64 // the tick to send next, 0 until accepted
 	rejected bool   // only send the rejection on this connection
-	newest   uint64 // the last tick that came
+	newest   uint64 // the last tick that came, 0 before the first
 	margins  [marginWindow]int8
 
 	// Of a guest that waits for this one to become the host.
@@ -432,8 +432,10 @@ func (g *Game) send(q *guest) {
 		return
 	}
 	now := g.cfg.Session.Tick()
-	copy(q.margins[1:], q.margins[:])
-	q.margins[0] = int8(max(-marginZero, min(marginZero-1, int64(q.newest)-int64(now))))
+	if q.newest > 0 { // else its commands are still on their way
+		copy(q.margins[1:], q.margins[:])
+		q.margins[0] = int8(max(-marginZero, min(marginZero-1, int64(q.newest)-int64(now))))
+	}
 	low := q.margins[0]
 	for _, m := range q.margins {
 		low = min(low, m)

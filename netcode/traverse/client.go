@@ -17,7 +17,7 @@ const (
 	DefaultPunchTimeout = 2 * time.Second
 	DefaultRefresh      = 10 * time.Second
 
-	retry      = 500 * time.Millisecond // between registrations that went unanswered
+	retry      = 500 * time.Millisecond // between requests to the server that went unanswered
 	probeEvery = 100 * time.Millisecond
 )
 
@@ -62,6 +62,8 @@ type route struct {
 	state Route
 	since time.Duration
 	probe time.Duration // when the last probe went out
+	asks  bool          // whether this client asked for the introduction
+	asked time.Duration // when it last did
 }
 
 // Client is a transport through which a session reaches the members of its
@@ -131,7 +133,7 @@ func (c *Client) Route(to netip.AddrPort) Route {
 	return Unknown
 }
 
-// Poll registers, renews and probes. Send and Receive call it; a client that
+// Poll registers, renews, asks for introductions and probes. Send and Receive call it; a client that
 // does neither for a while calls it itself.
 func (c *Client) Poll(now time.Duration) {
 	if wait := c.cfg.Refresh; !c.registered && now-c.asked >= retry || c.registered && now-c.asked >= wait {
@@ -149,6 +151,10 @@ func (c *Client) Poll(now time.Duration) {
 		if now-r.since >= c.cfg.PunchTimeout {
 			r.state = Relayed
 			continue
+		}
+		if m, ok := c.member(a); ok && r.asks && now-r.asked >= retry {
+			r.asked = now
+			_ = c.inner.Send(now, c.cfg.Server, binary.BigEndian.AppendUint32(append(c.out[:0], ctlIntroduce), m.id))
 		}
 		if now-r.probe >= probeEvery {
 			r.probe = now
@@ -196,9 +202,8 @@ func (c *Client) Send(now time.Duration, to netip.AddrPort, b []byte) error {
 	r := c.routes[to]
 	if r == nil {
 		r = c.punch(now, m)
-		out := binary.BigEndian.AppendUint32(append(c.out[:0], ctlIntroduce), m.id)
-		_ = c.inner.Send(now, c.cfg.Server, out)
-		c.Poll(now) // the first probe
+		r.asks, r.asked = true, now-retry
+		c.Poll(now) // asks for the introduction, and sends the first probe
 	}
 	if r.state == Relayed {
 		if len(b) > netcode.MTU {

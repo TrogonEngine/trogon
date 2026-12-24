@@ -1,5 +1,53 @@
 # Changelog
 
+## v0.3.0 - 2026-12-24
+
+### Added
+
+- feat(packaging): release games for Linux and Windows ([#96](https://github.com/TrogonEngine/trogon/pull/96))
+- feat(lobby): list open rooms through a Cluster ([#101](https://github.com/TrogonEngine/trogon/pull/101))
+- feat(window): take -vram-mib and -no-occlusion from renderflags ([#94](https://github.com/TrogonEngine/trogon/pull/94))
+
+### Fixed
+
+- fix(macapp): keep the old bundle when the new one fails ([#109](https://github.com/TrogonEngine/trogon/pull/109))
+- fix(packaging): install over files an uninstall kept ([#116](https://github.com/TrogonEngine/trogon/pull/116))
+- fix(newgame): save to disks without hard links ([#115](https://github.com/TrogonEngine/trogon/pull/115))
+- fix(traverse): repeat a lost request for an introduction ([#114](https://github.com/TrogonEngine/trogon/pull/114))
+- fix(online): pace a guest only once its commands arrive ([#113](https://github.com/TrogonEngine/trogon/pull/113))
+- fix(traverse): resend the member list on each renewal ([#112](https://github.com/TrogonEngine/trogon/pull/112))
+- fix(dedicated): refuse room names over 16 bytes ([#111](https://github.com/TrogonEngine/trogon/pull/111))
+- fix(packaging): accept ordinary punctuation in game titles ([#110](https://github.com/TrogonEngine/trogon/pull/110))
+- fix(packaging): leave removed files out of a trial build ([#106](https://github.com/TrogonEngine/trogon/pull/106))
+- fix(packaging): treat brackets in content patterns as plain text ([#105](https://github.com/TrogonEngine/trogon/pull/105))
+- fix(newgame): check the save folder at launch ([#104](https://github.com/TrogonEngine/trogon/pull/104))
+- fix(film): let other users read the frames and receipts ([#103](https://github.com/TrogonEngine/trogon/pull/103))
+
+### Dependencies
+
+- chore(deps): update compatible Trogon plugin versions ([#93](https://github.com/TrogonEngine/trogon/pull/93))
+
+### Changed
+
+- docs: start Studio with cmd/studio ([#117](https://github.com/TrogonEngine/trogon/pull/117))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.2.0...v0.3.0)
+
+## v0.2.0 - 2026-12-24
+
+### Added
+
+- feat(packaging): release games for Linux and Windows ([#100](https://github.com/TrogonEngine/trogon/pull/100))
+- feat(netcode): lobbies, server directory, relay and match resume ([#95](https://github.com/TrogonEngine/trogon/pull/95))
+
+### Fixed
+
+- fix(headless): draw the indirect light room without steps or blotches ([#102](https://github.com/TrogonEngine/trogon/pull/102))
+- fix(assetbake): let other users read the pak and sky files ([#97](https://github.com/TrogonEngine/trogon/pull/97))
+- fix(netcode): keep the send count of a command at 255 ([#98](https://github.com/TrogonEngine/trogon/pull/98))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.1...v0.2.0)
+
 ## v0.1.1 - 2026-12-23
 
 ### Fixed

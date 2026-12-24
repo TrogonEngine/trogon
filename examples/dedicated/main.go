@@ -123,7 +123,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	listing.bind(flags)
 	secretFile := flags.String("introducer-secret", "", "`file` with the introducer's secret; made if missing. Introduces players too")
 	relay := flags.Bool("relay", false, "relay for players who cannot reach each other (with -introducer-secret)")
-	issue := flags.String("issue-token", "", "print a token for this `room` of the introducer, valid for a day, and stop")
+	issue := flags.String("issue-token", "", "print a token for this `room` of the introducer, a name of at most 16 bytes, valid for a day, and stop")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -139,6 +139,9 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			return errors.New("-issue-token needs -introducer-secret")
 		}
 		var room traverse.Room
+		if len(*issue) > len(room) {
+			return fmt.Errorf("the room name %q has %d bytes, the most is %d", *issue, len(*issue), len(room))
+		}
 		copy(room[:], *issue)
 		tok, err := traverse.IssueToken(secret, room, time.Now().Add(24*time.Hour))
 		if err != nil {

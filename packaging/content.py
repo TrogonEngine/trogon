@@ -38,6 +38,8 @@ def _patterns(values):
 
 
 def _matches(parts, pattern):
+    # Only * and ? are special. fnmatch would also read [1] as a character set.
+    pattern = [component.replace("[", "[[]") for component in pattern]
     # Track reachable offsets so repeated ** never require backtracking.
     offsets = {0}
     for component in pattern:

@@ -78,8 +78,16 @@ type operation struct {
 	Ready          bool
 }
 
+// Replies hold member keys. One room fits in maxReply, while a list can hold
+// every open room of a queue.
+const (
+	maxReply = 128 << 10
+	maxList  = 16 << 20
+)
+
 type reply struct {
 	Room   Room
+	Rooms  []Room
 	Roster Roster
 	Error  string
 }
@@ -93,6 +101,9 @@ func (d *Directory) apply(op operation) (r reply, err error) {
 		return
 	case "create":
 		r.Room, err = d.Create(op.Player, op.Queue)
+		return
+	case "list":
+		r.Rooms = d.List(op.Queue)
 		return
 	}
 	room, err := d.Room(op.ID)
@@ -169,9 +180,16 @@ func (c *Cluster) call(ctx context.Context, op operation) (reply, error) {
 	if resp.StatusCode != http.StatusOK {
 		return out, fmt.Errorf("lobby: peer %q returned %s", owner, resp.Status)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 128<<10))
+	limit := maxReply
+	if op.Op == "list" {
+		limit = maxList
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
 	if err != nil {
 		return out, err
+	}
+	if len(data) > limit {
+		return out, fmt.Errorf("lobby: reply of peer %q exceeds %d bytes", owner, limit)
 	}
 	if err = json.Unmarshal(data, &out); err != nil {
 		return reply{}, err
@@ -196,6 +214,14 @@ func (c *Cluster) FindOrCreate(ctx context.Context, p netcode.PublicKey, q Queue
 func (c *Cluster) Create(ctx context.Context, p netcode.PublicKey, q Queue) (Room, error) {
 	r, err := c.call(ctx, operation{Op: "create", Player: p, Queue: q})
 	return r.Room, err
+}
+
+// List returns open rooms for q in the same order as FindOrCreate. An
+// unreachable owner or database is an error, never an empty list. Do not
+// expose members' public keys to an anonymous browser.
+func (c *Cluster) List(ctx context.Context, q Queue) ([]Room, error) {
+	r, err := c.call(ctx, operation{Op: "list", Queue: q})
+	return r.Rooms, err
 }
 
 // Join takes a seat in the selected room after checking the entire queue.

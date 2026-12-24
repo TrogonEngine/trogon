@@ -225,7 +225,10 @@ func (s *Server) register(now time.Duration, from netip.AddrPort, b []byte) {
 		}
 		m = nil
 	}
-	if m == nil {
+	if m != nil {
+		// The last list may have been lost.
+		defer s.list(now, room, m)
+	} else {
 		members := s.rooms[room]
 		if i := slices.IndexFunc(members, func(o *member) bool { return o.Key == key }); i >= 0 {
 			s.leave(members[i]) // the same client from a new address
@@ -254,12 +257,17 @@ func (s *Server) register(now time.Duration, from netip.AddrPort, b []byte) {
 
 // announce sends the room's members to each of them.
 func (s *Server) announce(now time.Duration, room Room) {
+	s.list(now, room, s.rooms[room]...)
+}
+
+// list sends the room's members to some of them.
+func (s *Server) list(now time.Duration, room Room, to ...*member) {
 	members := s.rooms[room]
 	out := append(s.out[:0], ctlMembers, byte(len(members)))
 	for _, m := range members {
 		out = m.appendTo(out)
 	}
-	for _, m := range members {
+	for _, m := range to {
 		_ = s.inner.Send(now, m.Addr, out)
 	}
 }
