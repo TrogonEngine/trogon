@@ -46,6 +46,30 @@
 - A list of all shortcuts on **?**, where you can change each one
 - An undo history. Click a step to go back or forward to it
 - Names and shortcuts of icon buttons when the pointer rests on them or the keyboard is on them
+- UI Design: drag widgets from **Add** onto the canvas. A line and a label show where a dragged widget will land, inside a container or beside it
+- UI Design: guides and distances while you drag, and an orange warning when text would cover other text
+- UI Design: select several widgets with **Ctrl+click** or a box, and change, move or delete them together in one undo step
+- UI Design: double-click a text to edit it on the canvas. For a translated text Studio names the language file
+- UI Design: right-click menu to rename, copy, paste, duplicate, delete, put in a row or column, and bring forward or back
+- UI Design: **Compare sizes** shows phone, tablet and desktop side by side and marks what does not fit
+- UI Design: ready-made main, pause, settings and inventory menus made of normal widgets
+- A problems list shows what is wrong in the open scene, in the assets and in Go code. Click a row to go there. The status bar shows the count
+- A log panel shows the output of the game, of the Go build and of Studio, with a level filter, search, copy and clear
+- Errors stay in the status bar until you dismiss them or fix the cause
+- Play can pause and step one frame, also in the Go preview
+- After Stop you can keep changes that were made during Play. Studio lists them, and the ones you choose become one undo step
+- Play can start from the current view: the arrow beside Play has the choice
+- The View menu can show colliders as lines, and the frame time with the draw calls
+- The assets are a panel under the 3D, 2D and UI Design views. It stays open while you work. Drag its upper edge to change its height
+- The assets panel shows folders and pictures of models, materials and images. Search by name, or show one kind of file
+- Drag a model from the assets panel into the 3D view. A box shows where it will stand: on the floor, on the ground or against the object under the pointer
+- Files dropped from the desktop onto the 3D view are imported and placed there
+- **Apply** puts a material on the selected objects. You can also drag it onto an object
+- Make folders, materials and scenes from the assets panel. Studio never writes over a file
+- Before you delete a file, Studio lists the scenes, prefabs and assets that use it
+- An import shows its progress. Files that fail are listed with the reason until you dismiss the list
+- **Add object** has a **Camera**. While a camera is selected, a small picture shows what it sees. Click the picture to look through the camera
+- Type in the **Add object** menu to search it
 
 ### Changed
 
@@ -62,10 +86,15 @@
 - Without `-scene`, a project opens with the scenes that were open last
 - The folder in the top bar opens scenes. The gear opens Project settings. Studio settings are in the menu beside it
 - Camera, Effects and GPU passes moved from the status bar to the **View** menu at the top of the 3D view
+- UI Design: **Text**, **Button** and **Image** are first in the **Add** list
+- UI Design: the inspector uses everyday names, such as "Space between", and hides less used properties behind **Show more**. Files keep their words
+- New objects without parts are called "Empty" and no longer "Marker"
 
 ### Fixed
 
 - Rolling the wheel away from you zooms in. It was the wrong way round
+- UI Design: a new empty container has a size you can see and drop into
+- UI Design: a new widget in a Stack looks for a place without text
 
 ## v0.1.0 - 2026-12-21
 
