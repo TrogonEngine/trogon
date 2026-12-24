@@ -177,6 +177,8 @@ type FramePacket struct {
 	TrailStamps []TrailStamp
 	// Grass bends plants away from what moves through them.
 	Grass GrassField
+	// GrassPushers are the things that move through them.
+	GrassPushers []GrassPusher
 	// HairVolumes are the places where hair shades itself.
 	HairVolumes []HairVolume
 }
@@ -205,7 +207,7 @@ func (p *FramePacket) Reset() {
 	p.Strikes = p.Strikes[:0]
 	p.Plays, p.PlaySeconds = p.Plays[:0], 0
 	p.Trails, p.TrailStamps = TrailField{}, p.TrailStamps[:0]
-	p.Grass = GrassField{Pushers: p.Grass.Pushers[:0]}
+	p.Grass, p.GrassPushers = GrassField{}, p.GrassPushers[:0]
 	p.HairVolumes = p.HairVolumes[:0]
 }
 

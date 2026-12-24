@@ -22,7 +22,6 @@ type GrassField struct {
 	// Recovery is the time in seconds in which trodden plants stand up
 	// again. 0 is 1.5.
 	Recovery float32
-	Pushers  []GrassPusher
 }
 
 // GrassPusher is something that parts the plants: a leg, a wheel, a rolling
