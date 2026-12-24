@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"math"
 	"time"
 )
 
@@ -234,7 +235,10 @@ func (s *commandSender) append(b []byte, free int, now time.Duration) []byte {
 		} else {
 			free -= need
 		}
-		slot.at, slot.sent = now, min(slot.sent+1, 255)
+		slot.at = now
+		if slot.sent < math.MaxUint8 {
+			slot.sent++
+		}
 		b = binary.BigEndian.AppendUint16(append(b, uint8(tick-s.base)), slot.size)
 		b = append(b, s.store.bytes(slot)...)
 		count++

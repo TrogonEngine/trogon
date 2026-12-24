@@ -193,10 +193,28 @@ func publishPak(tmp *os.File, dst string) (int, int64, error) {
 	if err != nil {
 		return 0, 0, fmt.Errorf("written pak does not verify: %w", err)
 	}
-	if err := os.Rename(tmp.Name(), dst); err != nil {
+	if err := replaceFile(tmp.Name(), dst); err != nil {
 		return 0, 0, err
 	}
 	return r.Len(), st.Size(), nil
+}
+
+// replaceFile renames the closed temporary file tmp to dst. os.CreateTemp
+// makes files that only their owner can read, so the output takes the mode
+// of the file it replaces, or 0644 if it is new.
+func replaceFile(tmp, dst string) error {
+	perm := os.FileMode(0o644)
+	info, err := os.Stat(dst)
+	switch {
+	case err == nil:
+		perm = info.Mode().Perm()
+	case !errors.Is(err, os.ErrNotExist):
+		return err
+	}
+	if err := os.Chmod(tmp, perm); err != nil {
+		return err
+	}
+	return os.Rename(tmp, dst)
 }
 
 // Match the default engine, scene renderer and physics component schemas.
