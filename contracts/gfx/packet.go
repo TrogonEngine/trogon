@@ -159,6 +159,8 @@ type FramePacket struct {
 	Capsules []Capsule
 	// FogVolumes are patches of fog. A view draws up to MaxFogVolumes.
 	FogVolumes []FogVolume
+	// Strikes are the strokes of lightning. The first MaxStrikes are drawn.
+	Strikes []Strike
 }
 
 // Reset empties the packet and keeps its capacity.
@@ -181,6 +183,7 @@ func (p *FramePacket) Reset() {
 	p.Morphs = p.Morphs[:0]
 	p.Capsules = p.Capsules[:0]
 	p.FogVolumes = p.FogVolumes[:0]
+	p.Strikes = p.Strikes[:0]
 }
 
 // ViewTarget says where a view is drawn.
