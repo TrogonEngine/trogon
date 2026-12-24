@@ -181,8 +181,8 @@ CGO_ENABLED=0 go test -count=1 -v ./netcode/traverse
 ### Multiple hosts and network checks
 
 Use [lobby.Cluster](../netcode/lobby/README.md#distribute-queues) for
-matchmaking across independent hosts. For shared seats and recovery
-after a game server restart, use [a SQL pool](../netcode/lobby/README.md#keep-rooms-available-across-server-restarts).
+matchmaking and a room browser across independent hosts. For shared seats
+and recovery after a game server restart, use [a SQL pool](../netcode/lobby/README.md#keep-rooms-available-across-server-restarts).
 If a server commits `Start` and loses the reply, another server can call
 `RecoverStart` with the original arguments within ten minutes. Save the
 roster once per pool and room ID before calling `ConfirmStart`.
