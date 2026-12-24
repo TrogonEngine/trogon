@@ -16,8 +16,8 @@
 //
 // Info.plist marks the app NSHighResolutionCapable, so Retina displays get
 // full-resolution surfaces, and names NSApplication as its principal
-// class. An existing bundle at the same path is replaced. Signing is a
-// separate step (codesign).
+// class. An existing bundle at the same path is replaced once the new one is
+// complete. Signing is a separate step (codesign).
 package main
 
 import (
@@ -100,11 +100,17 @@ func makeBundle(c bundleConfig) (string, error) {
 	if err := c.validate(); err != nil {
 		return "", err
 	}
-	app := filepath.Join(c.OutDir, c.Name+".app")
-	if err := os.RemoveAll(app); err != nil {
+	if err := os.MkdirAll(c.OutDir, 0o755); err != nil {
 		return "", err
 	}
-	contents := filepath.Join(app, "Contents")
+	// Build beside the bundle, so a failure leaves an existing one alone.
+	tmp, err := os.MkdirTemp(c.OutDir, ".macapp-*")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(tmp)
+	built := filepath.Join(tmp, c.Name+".app")
+	contents := filepath.Join(built, "Contents")
 	for _, d := range []string{"MacOS", "Resources"} {
 		if err := os.MkdirAll(filepath.Join(contents, d), 0o755); err != nil {
 			return "", err
@@ -128,7 +134,11 @@ func makeBundle(c bundleConfig) (string, error) {
 			return "", err
 		}
 	}
-	return app, nil
+	app := filepath.Join(c.OutDir, c.Name+".app")
+	if err := os.RemoveAll(app); err != nil {
+		return "", err
+	}
+	return app, os.Rename(built, app)
 }
 
 func copyFile(src, dst string, mode os.FileMode) error {
