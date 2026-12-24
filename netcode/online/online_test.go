@@ -260,6 +260,37 @@ func TestJoinLeaveReturn(t *testing.T) {
 	}
 }
 
+// A latecomer that has caught up plays on. Until its first command arrives,
+// the host cannot tell whether it is late, and must not hurry it: the guest
+// would run far ahead and then stand still.
+func TestLatecomerKeepsMoving(t *testing.T) {
+	for _, delay := range []time.Duration{0, 20 * time.Millisecond, 50 * time.Millisecond, 100 * time.Millisecond} {
+		t.Run(delay.String(), func(t *testing.T) {
+			b := newTable(t, 2, netcode.Link{Delay: delay})
+			host := b.start(0)
+			b.must(10 * time.Second)
+			one := b.start(1)
+			playing, still, most := false, 0, 0
+			for range 600 {
+				was := one.s.Tick()
+				b.must(time.Second / 60)
+				playing = playing || one.g.Connected(0) && one.g.Behind() == 0 && was > 0
+				if still++; !playing || one.s.Tick() > was {
+					still = 0
+				}
+				most = max(most, still)
+			}
+			if !playing || !host.g.Connected(1) {
+				t.Fatal("the latecomer does not play")
+			}
+			t.Logf("stood still for %d frames; host %+v", most, host.s.Stats())
+			if most > 6 {
+				t.Errorf("the latecomer stood still for %d frames", most)
+			}
+		})
+	}
+}
+
 // A latecomer catches up at most CatchUp ticks a frame, however many ticks
 // the frame has due.
 func TestCatchUpPerFrame(t *testing.T) {
