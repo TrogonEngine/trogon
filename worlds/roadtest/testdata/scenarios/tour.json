@@ -1,0 +1,11 @@
+{
+  "seed": 4,
+  "steps": [
+    {"action": "walk", "target": "landmark/0", "expect": {"predicate": "at", "target": "landmark/0"}},
+    {"action": "walk", "target": "landmark/1", "expect": {"predicate": "at", "target": "landmark/1"}},
+    {"action": "walk", "target": "landmark/2", "expect": {"predicate": "at", "target": "landmark/2"}},
+    {"action": "walk", "target": "landmark/3", "expect": {"predicate": "at", "target": "landmark/3"}},
+    {"action": "walk", "target": "landmark/4", "expect": {"predicate": "at", "target": "landmark/4"}},
+    {"action": "walk", "target": "hub", "expect": {"predicate": "at", "target": "hub"}}
+  ]
+}

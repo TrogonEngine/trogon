@@ -1,0 +1,98 @@
+{
+  "lock_version": 1,
+  "components": [
+    {
+      "id": 100,
+      "name": "worlds.terrain",
+      "package": "github.com/trogonengine/worlds/terrain",
+      "go_type": "Terrain",
+      "version": 1,
+      "fingerprint": "0270b690a8e75664",
+      "fields": [
+        {
+          "id": 1,
+          "name": "seed",
+          "kind": "uint",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "patch_size",
+          "kind": "int",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "view_distance",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "physics_distance",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "layer",
+          "kind": "uint",
+          "class": "authored",
+          "flags": "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|layer_9|layer_10|layer_11|layer_12|layer_13|layer_14|layer_15|layer_16|layer_17|layer_18|layer_19|layer_20|layer_21|layer_22|layer_23|layer_24|layer_25|layer_26|layer_27|layer_28|layer_29|layer_30|layer_31|layer_32"
+        },
+        {
+          "id": 6,
+          "name": "roads",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "landmarks",
+          "kind": "int",
+          "class": "authored"
+        },
+        {
+          "id": 8,
+          "name": "prop_spacing",
+          "kind": "int",
+          "class": "authored"
+        },
+        {
+          "id": 9,
+          "name": "path_z",
+          "kind": "int",
+          "class": "authored"
+        },
+        {
+          "id": 10,
+          "name": "path_height",
+          "kind": "int",
+          "class": "authored"
+        },
+        {
+          "id": 11,
+          "name": "props",
+          "kind": "uint",
+          "class": "runtime"
+        }
+      ]
+    },
+    {
+      "id": 101,
+      "name": "worlds.terrain_focus",
+      "package": "github.com/trogonengine/worlds/terrain",
+      "go_type": "Focus",
+      "version": 1,
+      "fingerprint": "6f9687e3d615b81a",
+      "fields": [
+        {
+          "id": 1,
+          "name": "active",
+          "kind": "bool",
+          "class": "authored"
+        }
+      ]
+    }
+  ]
+}
