@@ -1,140 +1,81 @@
 package studio
 
 import (
-	"errors"
 	"image"
-	"image/png"
-	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core"
-	store "github.com/trogonengine/core/world"
+	"github.com/trogonengine/core/contracts/platform"
 	"github.com/trogonengine/editor/browser"
+	"github.com/trogonengine/editor/material"
 )
 
 func TestAssetPanelFiles(t *testing.T) {
-	must := func(err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	a := core.NewApp(store.New(), previewTypes{})
-	must(a.Start())
-	defer func() { must(a.Shutdown()) }()
-	s := &studio{root: t.TempDir(), path: "level.scene"}
-	must(os.CopyFS(s.root, os.DirFS("../character/testdata")))
-	must(os.Mkdir(filepath.Join(s.root, "assets"), 0o755))
-	must(s.Init(a))
-	group := core.NewTaskGroup(t.Context(), "studio.library", nil)
-	defer func() { must(group.Shutdown(5 * time.Second)) }()
-	s.library = &library{group: group}
-	size := image.Pt(1280, 800)
-	find := func(field string) (button, bool) {
-		s.paint(size)
-		for _, b := range s.buttons {
-			if b.field == "assets/"+field {
-				return b, true
-			}
-		}
-		return button{}, false
-	}
-	click := func(field string) {
-		t.Helper()
-		b, ok := find(field)
-		if !ok || b.disabled || !b.bounds.In(image.Rectangle{Max: size}) {
-			t.Fatal("cannot press", field, ok, b.bounds, s.assetPanel.note)
-		}
-		s.hit(center(b.bounds), size, false)
-	}
-	wait := func() {
-		t.Helper()
-		limit := time.Now().Add(20 * time.Second)
-		for s.assetPanel.done != nil && time.Now().Before(limit) {
-			s.pollAssetPanel()
-			time.Sleep(time.Millisecond)
-		}
-		if s.assetPanel.done != nil || s.assetPanel.problem {
-			t.Fatal(s.assetPanel.note)
-		}
-	}
-	exists := func(name string) bool {
-		_, err := os.Stat(filepath.Join(s.root, name))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			t.Fatal(err)
-		}
-		return err == nil
-	}
-	capture := func(name string) {
-		s.paint(size)
-		if out := os.Getenv("TROGON_LINKS_OUT"); out != "" {
-			f, err := os.Create(filepath.Join(out, name+".png"))
-			must(err)
-			must(png.Encode(f, s.layer))
-			must(f.Close())
-		}
-	}
-	click("open")
-	wait()
+	s := newAssetStudio(t)
+	s.click("assets/open")
+	s.wait()
 	ui := s.assetPanel
 
-	// Previews are drawn on a worker: the frame that asks only sees a
+	// Pictures are drawn on a worker: the frame that asks only sees a
 	// placeholder, and a later one the picture.
-	s.paint(size)
-	first := ui.file
-	if !strings.HasSuffix(first, ".gltf") || len(ui.want) == 0 {
-		t.Fatal(first, ui.want)
+	ui.show("parts/body.gltf")
+	s.paint(s.size)
+	if len(ui.want) == 0 {
+		t.Fatal("nothing wants a picture")
 	}
+	first := ui.want[0]
 	s.pollAssetPanel()
 	if th := ui.thumbs[first]; th == nil || !th.pending || th.img != nil {
-		t.Fatal("the preview was not left to a worker", th)
+		t.Fatal("the picture was not left to a worker", th)
 	}
 	thumb := func(name string) *image.RGBA {
 		t.Helper()
-		limit := time.Now().Add(20 * time.Second)
-		for time.Now().Before(limit) {
-			s.paint(size)
+		ui.show(name)
+		for limit := time.Now().Add(20 * time.Second); time.Now().Before(limit); time.Sleep(time.Millisecond) {
+			s.paint(s.size)
 			s.pollAssetPanel()
-			if th := ui.thumbs[name]; th != nil && th.img != nil && !th.pending && !th.stale {
+			th := ui.thumbs[name]
+			if th == nil || th.pending || th.stale {
+				continue
+			}
+			if th.none {
+				t.Fatal("no picture of ", name)
+			}
+			if th.img != nil {
 				return th.img
 			}
-			if th := ui.thumbs[name]; th != nil && th.none && !th.pending {
-				t.Fatal("no preview for", name)
-			}
-			time.Sleep(time.Millisecond)
 		}
-		t.Fatal("no preview for", name)
+		t.Fatal("no picture of ", name)
 		return nil
 	}
-	// A model with meshes draws; an animation-only one shows its kind.
-	for limit := time.Now().Add(20 * time.Second); ui.thumbs[first].pending && time.Now().Before(limit); time.Sleep(time.Millisecond) {
+	thumb("parts/body.gltf")
+	// Once all are there, the panel asks for no more frames.
+	s.paint(s.size)
+	for limit := time.Now().Add(20 * time.Second); (len(ui.want) > 0 || ui.thumbsDone != nil || ui.done != nil) && time.Now().Before(limit); time.Sleep(time.Millisecond) {
+		s.pollAssetPanel()
+		s.paint(s.size)
+	}
+	done := s.painted
+	for range 5 {
 		s.pollAssetPanel()
 	}
-	if th := ui.thumbs[first]; th.pending || th.img == nil && !th.none {
-		t.Fatal("the first preview did not finish", th)
+	if s.painted != done || done == (image.Point{}) {
+		t.Fatal("the panel goes on drawing", ui.want)
 	}
-	ui.selectFile("parts/body.gltf")
-	thumb("parts/body.gltf")
 
 	// Import a texture and a model from outside the project.
-	click("import")
-	if !ui.importing || ui.into != "assets" {
-		t.Fatal(ui.importing, ui.into)
-	}
-	files, err := filepath.Abs("../browser/testdata/import")
-	must(err)
-	for _, r := range filepath.Join(files, "checker.png") + string(filepath.ListSeparator) + filepath.Join(files, "tri.gltf") {
-		s.assetText(r)
-	}
-	capture("import")
-	click("import-start")
-	wait()
-	if ui.importing || ui.file != "assets/tri.gltf" || !exists("assets/checker.png.meta") || !exists("assets/tri.gltf.meta") || !exists("assets/buffers/tri.bin") {
-		t.Fatal(ui.note, ui.file)
+	ui.open("assets")
+	s.click("assets/import")
+	dir, err := filepath.Abs("../browser/testdata/import")
+	s.must(err)
+	s.sheetEnter(filepath.Join(dir, "checker.png") + string(filepath.ListSeparator) + filepath.Join(dir, "tri.gltf"))
+	s.wait()
+	if ui.problem || ui.report != nil || ui.file != "assets/tri.gltf" || !s.exists("assets/checker.png.meta") || !s.exists("assets/tri.gltf.meta") || !s.exists("assets/buffers/tri.bin") {
+		t.Fatal(ui.note, ui.file, ui.report)
 	}
 	if img := thumb("assets/tri.gltf"); img.Bounds().Dx() != browser.Size {
 		t.Fatal(img.Bounds())
@@ -143,49 +84,164 @@ func TestAssetPanelFiles(t *testing.T) {
 	if !ok || tex.ID.IsZero() {
 		t.Fatal(tex)
 	}
-	thumb("assets/checker.png")
+	thumb(tex.Path)
 
 	// Duplicate: a new GUID beside the original.
-	ui.selectFile(tex.Path)
-	click("duplicate")
-	wait()
+	s.click("assets/more")
+	s.click("menu/Duplicate")
+	s.wait()
 	cp, ok := ui.item("assets/checker copy.png")
 	if ui.file != cp.Path || !ok || cp.ID.IsZero() || cp.ID == tex.ID || cp.Importer != tex.Importer {
 		t.Fatal(ui.file, cp, ui.note)
 	}
 	thumb(cp.Path)
-	capture("previews")
+	s.capture("previews")
 
-	// A part a preset uses stays.
-	ui.selectFile("parts/hair_a.gltf")
-	click("delete")
-	if !ui.problem || !strings.Contains(ui.note, "Used by") || !exists("parts/hair_a.gltf") || ui.done != nil {
-		t.Fatal(ui.note)
+	// A part that presets use stays, and they are named.
+	ui.show("parts/hair_a.gltf")
+	s.click("assets/more")
+	s.click("menu/Delete")
+	s.wait()
+	if s.sheet == nil || !strings.Contains(s.sheet.title, "in use") || !s.exists("parts/hair_a.gltf") {
+		t.Fatal(ui.note, s.sheet)
 	}
+	var users []string
+	for _, r := range s.sheet.rows("") {
+		if r.do != nil {
+			t.Fatal("a file in use can be deleted")
+		}
+		if !r.heading {
+			users = append(users, r.label)
+		}
+	}
+	if !slices.Equal(users, []string{"friend.character", "guide.character"}) {
+		t.Fatal(users)
+	}
+	s.capture("in-use")
+	s.closeSheet()
 
-	// The copy goes to the trash, and Undo brings it back.
-	ui.selectFile(cp.Path)
-	click("delete")
-	wait()
-	if exists(cp.Path) || len(ui.trash) != 1 || ui.file == cp.Path {
-		t.Fatal(ui.note, ui.trash)
+	// The copy goes to the trash after a question, and Undo brings it back.
+	ui.show(cp.Path)
+	s.askDelete()
+	s.wait()
+	if !s.exists(cp.Path) {
+		t.Fatal("deleted without a question")
 	}
-	if !strings.HasPrefix(ui.trash[0].Path, ".trash-") || !exists(ui.trash[0].Path) || !exists(ui.trash[0].Path+".meta") {
-		t.Fatal(ui.trash)
+	s.sheetRow("Move it to the trash")
+	s.wait()
+	if s.exists(cp.Path) || len(s.fileSteps) != 1 || len(s.fileSteps[0].trashed) != 1 || ui.file == cp.Path {
+		t.Fatal(ui.note, s.fileSteps)
 	}
-	capture("trash")
-	click("undo")
-	wait()
+	if gone := s.fileSteps[0].trashed[0].Path; !strings.HasPrefix(gone, ".trash-") || !s.exists(gone) || !s.exists(gone+".meta") {
+		t.Fatal(gone)
+	}
+	s.execute(platform.KeyZ, true) // nothing was edited since the deletion
+	s.wait()
 	back, ok := ui.item(cp.Path)
-	if !ok || back != cp || ui.file != cp.Path || len(ui.trash) != 0 {
+	if !ok || back != cp || ui.file != cp.Path || len(s.fileSteps) != 0 {
 		t.Fatal(back, ui.note)
 	}
-	if _, ok := find("undo"); ok {
-		t.Fatal("undo after the last restore")
-	}
-	click("close")
+	s.click("assets/close")
 	if s.assetPanel != nil || s.scene.Document.Dirty() {
 		t.Fatal("asset panel did not close cleanly")
+	}
+}
+
+func TestNewAssets(t *testing.T) {
+	s := newAssetStudio(t)
+	s.toggleAssets()
+	s.wait()
+	ui := s.assetPanel
+	make := func(what, name string) {
+		t.Helper()
+		s.click("assets/new")
+		s.click("menu/" + what)
+		s.sheetEnter(name)
+	}
+	refused := func(why string) {
+		t.Helper()
+		if s.sheet == nil || !strings.Contains(s.sheet.problem, why) {
+			t.Fatal("not refused: ", s.sheet, ui.note)
+		}
+		s.closeSheet()
+	}
+	make("Folder", "Props")
+	s.wait()
+	if ui.dir != "assets/Props" || !s.exists("assets/Props") {
+		t.Fatal(ui.dir, ui.note)
+	}
+	make("Material", "gold")
+	s.wait()
+	it, ok := ui.item("assets/Props/gold.material")
+	if !ok || it.ID.IsZero() || ui.file != it.Path || ui.problem {
+		t.Fatal(it, ui.note)
+	}
+	if _, err := material.Open(s.root, it.ID); err != nil {
+		t.Fatal("the material cannot be read", err)
+	}
+	data := string(s.read(it.Path))
+	make("Material", "GOLD.material")
+	refused("exists")
+	make("Scene", "cave")
+	s.wait()
+	if !s.exists("assets/Props/cave.scene") || ui.file != "assets/Props/cave.scene" {
+		t.Fatal(ui.file, ui.note)
+	}
+	make("Scene", "Cave")
+	refused("exists")
+	ui.open("assets")
+	make("Folder", "props")
+	refused("exists")
+	make("Folder", "../out")
+	refused("")
+	if string(s.read(it.Path)) != data {
+		t.Fatal("a refused name changed a file")
+	}
+}
+
+// What was not imported stays in sight until it is dismissed.
+func TestImportProblems(t *testing.T) {
+	s := newAssetStudio(t)
+	s.toggleAssets()
+	s.wait()
+	ui := s.assetPanel
+	dir := t.TempDir()
+	good, err := filepath.Abs("../browser/testdata/import/checker.png")
+	s.must(err)
+	broken := filepath.Join(dir, "broken.glb")
+	s.must(os.WriteFile(broken, []byte("no model"), 0o600))
+	s.importFiles([]string{filepath.Join(dir, "gone.png"), good, broken}, nil)
+	s.wait()
+	if ui.report == nil || len(ui.report.failed) != 2 || ui.report.total != 3 || !s.exists("assets/checker.png") {
+		t.Fatal(ui.report, ui.note)
+	}
+	if f := ui.report.failed; f[0].name != "gone.png" || !strings.Contains(f[0].why, "no such file") || f[1].name != "broken.glb" || f[1].why == "" {
+		t.Fatal(f)
+	}
+	for _, size := range []image.Point{{X: 1280, Y: 800}, {X: 960, Y: 600}} {
+		s.size = size
+		s.capture("problems-" + strings.TrimSpace(size.String()))
+		for _, field := range []string{"assets/dismiss", "assets/failed"} {
+			if b, ok := s.button(field); !ok || !b.bounds.In(s.assetsRect(size)) {
+				t.Fatal(size, field, b.bounds)
+			}
+		}
+	}
+	// Other work, and closing nothing, keeps it.
+	ui.open(".")
+	s.assetOp("Reading…", nil)
+	s.wait()
+	if ui.report == nil {
+		t.Fatal("the report went away by itself")
+	}
+	s.click("assets/failed")
+	if s.sheet == nil || len(s.sheet.rows("")) != 2 {
+		t.Fatal(s.sheet)
+	}
+	s.closeSheet()
+	s.click("assets/dismiss")
+	if ui.report != nil || s.has("assets/dismiss") {
+		t.Fatal("still there")
 	}
 }
 
@@ -201,25 +257,10 @@ func TestImportPaths(t *testing.T) {
 // TestDropImport: files dropped on the window open the asset panel and
 // are imported once its scan is done.
 func TestDropImport(t *testing.T) {
-	must := func(err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	a := core.NewApp(store.New(), previewTypes{})
-	must(a.Start())
-	defer func() { must(a.Shutdown()) }()
-	s := &studio{root: t.TempDir(), path: "level.scene"}
-	must(os.CopyFS(s.root, os.DirFS("../character/testdata")))
-	must(s.Init(a))
-	group := core.NewTaskGroup(t.Context(), "studio.library", nil)
-	defer func() { must(group.Shutdown(5 * time.Second)) }()
-	s.library = &library{group: group}
+	s := newAssetStudio(t)
 	src, err := filepath.Abs("../browser/testdata/import/checker.png")
-	must(err)
-
-	s.dropped = []string{src}
+	s.must(err)
+	s.dropFiles([]string{src}, image.Pt(2, 2), true)
 	s.importDropped()
 	if s.assetPanel == nil {
 		t.Fatal("a drop did not open the asset panel")
@@ -230,19 +271,18 @@ func TestDropImport(t *testing.T) {
 		s.importDropped()
 		time.Sleep(time.Millisecond)
 	}
-	if len(s.dropped) > 0 || s.assetPanel.done != nil || s.assetPanel.problem {
+	if len(s.dropped) > 0 || s.assetPanel.done != nil || s.assetPanel.problem || !s.exists("assets/checker.png.meta") {
 		t.Fatal("drop not imported:", s.assetPanel.note)
-	}
-	if _, err := os.Stat(filepath.Join(s.root, "checker.png.meta")); err != nil {
-		t.Fatal("dropped texture not imported:", err, s.assetPanel.note)
 	}
 
 	// While the panel cannot open (here a viewport drag), the drop is refused, not kept for later.
 	s.closeAssets()
 	s.drag = &drag{}
-	s.dropped = []string{src}
+	s.dropFiles([]string{src}, image.Pt(2, 2), true)
 	s.importDropped()
 	if s.assetPanel != nil || s.dropped != nil {
 		t.Fatal("a drop during a drag was kept or opened the panel")
 	}
+	s.drag = nil
+	s.execute(platform.KeyEscape, false)
 }

@@ -22,6 +22,8 @@ type pixelPick struct {
 	panel                         image.Rectangle
 	out, size, pixel, start, last image.Point
 	ctrl, released, submitted     bool
+	menu                          bool        // open the menu of what is there
+	skip                          []uuid.UUID // objects that clicks here reached before, which grid leaves out
 }
 
 func (e *studio) queuePick(pixel, pt, size image.Point, ctrl bool) {
@@ -31,7 +33,7 @@ func (e *studio) queuePick(pixel, pt, size image.Point, ctrl bool) {
 	if !pixel.In(panel) || e.scene == nil || e.drag != nil {
 		return
 	}
-	e.pendingPick = &pixelPick{scene: e.scene, play: e.play, revision: e.scene.Document.Revision(), generation: e.view.generation, grid: e.view.gridIDs,
+	e.pendingPick = &pixelPick{scene: e.scene, play: e.play, revision: e.scene.Document.Revision(), generation: e.view.generation, grid: e.clickThrough(),
 		panel: panel, out: out, size: size, pixel: pixel, start: pt, last: pt, ctrl: ctrl}
 }
 
@@ -115,7 +117,7 @@ func (e *studio) applyPick(q *pixelPick, id uuid.UUID, supported bool, err error
 	if !supported {
 		// Only hosts without ID readback use oriented boxes. A background
 		// pixel on a capable host must never fall through to a proxy box.
-		index = e.view.pick(e.nodes, e.viewRect(q.size), q.start)
+		index = e.view.pick(e.nodes, e.viewRect(q.size), q.start, q.skip...)
 	} else if id != (uuid.UUID{}) {
 		st, _ := world.StoreOf(e.view.w)
 		for i, proxy := range e.view.cubes {
@@ -125,8 +127,13 @@ func (e *studio) applyPick(q *pixelPick, id uuid.UUID, supported bool, err error
 			}
 		}
 	}
-	if index < 0 {
-		return // background, grid or another non-editable draw
+	if q.menu {
+		e.openMenu(index, q.start)
+		return
+	}
+	if len(q.skip) > 0 {
+		e.pickNext(index)
+		return
 	}
 	e.selectAt(index, q.start, q.size, q.ctrl)
 	if e.drag != nil {

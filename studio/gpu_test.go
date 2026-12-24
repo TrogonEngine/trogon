@@ -70,6 +70,10 @@ func eachView(t *testing.T, check func(t *testing.T, s *studio, open bool)) {
 		t.Fatal(char.status)
 	}
 	for _, v := range append(hudViews(t), view{"Graph", graph, true}, view{"Character", char, false}) {
+		// The handles of the selection and the axes are drawn over the scene.
+		opts := v.s.options()
+		opts.DragToMove, opts.Axes3D = false, false
+		v.s.prefs = &opts
 		t.Run(v.name, func(t *testing.T) { check(t, v.s, v.open) })
 	}
 }
@@ -472,6 +476,7 @@ func TestGPUFrameDocked(t *testing.T) {
 }
 
 func testGPUFrameScaled(t *testing.T, opts Settings) {
+	opts.DragToMove, opts.Axes3D = false, false // keep the handles and axes off the scene
 	host := hardwareGPU(t)
 	g, err := newGPU(host)
 	if err != nil {

@@ -31,6 +31,7 @@ func requestAction(t *testing.T, e *studio, s AccessibilitySnapshot, id string) 
 func TestAccessibilityActions(t *testing.T) {
 	e := openForUpdate(t, sampleProject(t), nil)
 	e.access.actions = new(AccessibilityActions)
+	e.execute(keyFlat, false) // the 2D view lists what it can add
 	s := accessSnapshot(t, e)
 	var add, save string
 	for i, c := range s.Controls {

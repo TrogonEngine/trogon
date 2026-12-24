@@ -6,6 +6,8 @@ import (
 	"math"
 	"slices"
 
+	"github.com/go-gl/mathgl/mgl32"
+	"github.com/go-gl/mathgl/mgl64"
 	"github.com/trogonengine/editor/character"
 	theme "github.com/trogonengine/ui/style/studio"
 )
@@ -54,6 +56,23 @@ func restAngles(n character.RigNode) ([3]float64, bool) {
 	return [3]float64{yaw * 180 / math.Pi, pitch * 180 / math.Pi, roll * 180 / math.Pi}, true
 }
 
+// restMatrix is the turn that restAngles reads.
+func restMatrix(a [3]float64) mgl32.Mat4 {
+	m := mgl64.HomogRotate3DY(mgl64.DegToRad(a[0])).Mul4(mgl64.HomogRotate3DX(-mgl64.DegToRad(a[1]))).Mul4(mgl64.HomogRotate3DZ(mgl64.DegToRad(a[2])))
+	var out mgl32.Mat4
+	for i, v := range m {
+		out[i] = float32(v)
+	}
+	return out
+}
+
+// restTurn is the turn that takes a joint from one set of rest angles to
+// another. A rest edit turns the joint from where it is.
+func restTurn(from, to [3]float64) character.JointOffset {
+	a, _ := restAngles(character.RigNode{Bind: restMatrix(from).Transpose().Mul4(restMatrix(to))})
+	return character.JointOffset{Yaw: float32(mgl64.DegToRad(a[0])), Pitch: float32(mgl64.DegToRad(a[1])), Roll: float32(mgl64.DegToRad(a[2]))}
+}
+
 func (e *studio) paintHierarchy(p painter, left, mid, right image.Rectangle) {
 	v, ed := e.char.rig, e.char.ed
 	h := v.hierarchy
@@ -86,7 +105,7 @@ func (e *studio) paintHierarchy(p painter, left, mid, right image.Rectangle) {
 	x, z := mid.Min.X+pad, mid.Max.X-pad
 	room = max(1, (mid.Max.Y-y-ctlH-2*pad)/rowH)
 	if len(h.uses) == 0 {
-		p.paragraph(x, z, y, "No slots or tracks reference this joint.", theme.Quiet, 3)
+		p.paragraph(x, z, y, "Nothing uses this joint. You can change it freely.", theme.Quiet, 3)
 	}
 	first = h.page * room
 	if first >= len(h.uses) {
@@ -153,7 +172,30 @@ func (e *studio) paintHierarchy(p painter, left, mid, right image.Rectangle) {
 				e.rigChange(ed.AdjustRest(j, delta))
 			}}
 		}
-		p.stepper(image.Rect(x+52, y, z, y+ctlH), "", value, 0, &pair)
+		at := image.Rect(x+52, y, z, y+ctlH)
+		if i >= 3 && !rotationOK { // a skewed joint has no such angle
+			p.stepper(at, "", value, 0, &pair)
+			y += ctlH + 4
+			continue
+		}
+		typed := number{now: float64(node.Bind[12+i%3]), lo: -endless, hi: endless, set: func(v float64) error {
+			var delta character.JointOffset
+			if i < 3 {
+				delta.Translation[i] = float32(v - float64(node.Bind[12+i]))
+			} else {
+				to := angles
+				to[i-3] = v
+				delta = restTurn(angles, to)
+			}
+			return e.rigTyped(ed.AdjustRest(j, delta))
+		}}
+		if i >= 3 {
+			typed.now, typed.unit = angles[i-3], "°"
+		}
+		if label == "Pitch" {
+			typed.lo, typed.hi = -90, 90
+		}
+		p.stepNumber(at, "", value, 0, &pair, typed)
 		y += ctlH + 4
 	}
 	p.paragraph(x, z, y+4, "Rest edits rebind the skin. Rigid parts follow the joint.", theme.Quiet, 3)

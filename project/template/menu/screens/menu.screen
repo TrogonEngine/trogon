@@ -1,0 +1,17 @@
+// The first screen of the game. Choose what each button does in the inspector.
+Stack {
+    width: fill
+    height: fill
+    background: "#0f1b24"
+
+    Column {
+        id: menu
+        anchor: center
+        width: 280
+        gap: 12
+        Text { id: title; text: "My game"; style: title; size: 36; bold: true }
+        Button { id: start; text: "Start"; action: game.play; width: fill }
+        Button { id: options; text: "Options"; action: open.options; width: fill }
+        Button { id: quit; text: "Quit"; action: game.quit; width: fill }
+    }
+}

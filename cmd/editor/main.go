@@ -159,6 +159,17 @@ func run() error {
 		}
 		return err
 	}
+	// Without a word about what to open, Studio asks. The window still needs
+	// a project to stand on, so it gets an empty one that goes away again.
+	cleanUp := func() {}
+	if asksForProject(flag.CommandLine, resume != nil) {
+		done, err := startPage(&cfg)
+		if err != nil {
+			return err
+		}
+		cleanUp = done
+		defer done()
+	}
 	if err := loadProject(&cfg); err != nil {
 		return err
 	}
@@ -166,9 +177,11 @@ func run() error {
 	feeds := bg.configure(prefs)
 	cfg.UpdateReady, cfg.Live, cfg.ApplySettings = feeds.Ready, feeds.Live, bg.save
 	h := handoff{cache: cache, current: version}
-	if bg.installed {
+	if bg.installed && !cfg.StartPage {
 		cfg.PrepareRestart = h.prepare
 	}
+	var chosen string
+	cfg.OpenProject = func(dir string) { chosen = dir }
 	stopAccess := func() {}
 	if *actions {
 		cfg.AccessibilityActions = new(studio.AccessibilityActions)
@@ -182,6 +195,10 @@ func run() error {
 	bg.workers.Wait()
 	if err != nil && resume != nil && !resume.Opened {
 		err = errors.Join(errOpening, err)
+	}
+	if err == nil && chosen != "" {
+		cleanUp()
+		return openProject(chosen, flag.CommandLine)
 	}
 	return h.finish(err)
 }

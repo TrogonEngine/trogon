@@ -1,6 +1,6 @@
 # Material graph in Studio
 
-Select a mesh with a PBR `.material` asset, open **Fields** and choose **Material graph**. Studio previews the selected mesh in bind pose when it is loaded, with a sphere as a fallback. Use **Preview sphere** or **Preview selection** to switch. The footer reports UV and normal issues and estimates density at 1024 px. Source texture previews are uncompressed and capped at 1024 px. Use the texture slot and file buttons, then **Assign** to edit a binding.
+Select a mesh with a PBR `.material` asset, click **⋯** in the Inspector, open **Asset sources and prop brush** and choose **Material graph**. Studio previews the selected mesh in bind pose when it is loaded, with a sphere as a fallback. Use **Preview sphere** or **Preview selection** to switch. The footer reports UV and normal issues and estimates density at 1024 px. Source texture previews are uncompressed and capped at 1024 px. Use the texture slot and file buttons, then **Assign** to edit a binding.
 
 1. Click the surface channel to cycle to the one you want to edit. **Add** a parameter. Its starting value comes from that channel. Adjust the value and click **Connect**.
 2. Choose a function in the left panel and add it. Its inputs initially use the selected node. Cycle an input to change its source. The editor skips cycles. Connect the function output to as many channels or function inputs as needed.
@@ -15,9 +15,13 @@ Use **Triplanar** for world-aligned projection or **Relief** for parallax from t
 
 The cinematic camera preview cycles through five built-in lighting presets and Radiance `.hdr` files below the project's `assets` directory. The panorama must be 2:1. This selector changes preview lighting only. Camera files retain their camera and grading settings.
 
+## Thin film
+
+**Thin film** in the left panel adds the colours of soap, oil or heat-tinted metal, which change with the viewing angle. Set the strength, the film's thickness in nanometres and its index of refraction. Thickness changes the hue. A higher index gives stronger colours. A dark or metallic surface shows them best. Choose **Thin film** again to remove it.
+
 ## Paint props
 
-Select one mesh in the 3D scene, open **Fields** and enable **Paint props**. Choose a radius of 1.5, 3 or 6 metres. Click the ground to place a group of six props with varied scale and rotation. The brush copies the mesh, material and tint. It excludes scripts, child objects and physics. One undo removes one stamp. Choose **Stop painting** to resume normal selection.
+Select one mesh in the 3D scene, click **⋯** in the Inspector, open **Asset sources and prop brush** and enable **Paint props**. Choose a radius of 1.5, 3 or 6 metres. Click the ground to place a group of six props with varied scale and rotation. The brush copies the mesh, material and tint. It excludes scripts, child objects and physics. One undo removes one stamp. Choose **Stop painting** to resume normal selection.
 
 ## Install the starter materials
 

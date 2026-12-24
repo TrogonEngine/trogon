@@ -182,14 +182,14 @@ func (e *studio) paintStageBar(p painter, r image.Rectangle) {
 	place(34, action{icon: "help"}, "stage/help", st.help, func() { st.help = !st.help })
 	place(34, action{icon: "expand"}, "stage/focus viewport", false, func() { st.focus = true })
 	place(34, action{icon: "side-panel"}, "stage/side panel", !st.hidePanel, func() { st.hidePanel = !st.hidePanel })
-	place(size(82), action{icon: "settings", label: label("Build")}, "stage/build", false, e.openBuild)
+	place(size(82), action{icon: "settings", label: label("Build")}, "stage/build", false, e.buildCharacter)
 	place(size(116), action{icon: "cube", label: label("Export GLB")}, "stage/export", false, e.exportCharacter)
 	place(size(108), action{icon: "camera", label: label("Save PNG")}, "stage/photograph", st.shot, func() { st.photograph(e) })
 	note := path.Base(filepathSlash(e.root))
 	if note == "." || note == "/" {
 		note = "Project"
 	}
-	p.put(image.Rect(tabs.Max.X+14, r.Min.Y, right-8, r.Max.Y), note+"  /  "+e.here().Name, theme.Small, theme.Quiet, false, alignLeft)
+	p.put(image.Rect(tabs.Max.X+14, r.Min.Y, right-8, r.Max.Y), note+"  /  "+e.onStage().Name, theme.Small, theme.Quiet, false, alignLeft)
 }
 
 func filepathSlash(s string) string { return strings.ReplaceAll(s, "\\", "/") }
@@ -229,7 +229,7 @@ func (e *studio) paintStageOverlays(p painter, v image.Rectangle) {
 
 	if mate := st.partner(e); mate != nil && e.figures.active {
 		m := &e.char.mesh
-		here := e.here()
+		here := e.onStage()
 		names := [2]string{here.Name, mate.Preset.Name()}
 		if st.pair == pairVersions {
 			names = [2]string{fmt.Sprintf("A   V%d", here.Version), fmt.Sprintf("B   V%d", max(1, mate.Preset.Version))}
@@ -533,7 +533,7 @@ func (st *stage) setTab(i int) { st.tab, st.scroll = i, 0 }
 
 func (e *studio) paintRoster(c *column) {
 	st := e.char.stage
-	here := e.here()
+	here := e.onStage()
 	cards := st.cards(st.group)
 	c.label("Characters", fmt.Sprintf("%d", len(cards)))
 	for i := 0; i < len(cards); i += 2 {
@@ -615,7 +615,7 @@ func (e *studio) paintRoster(c *column) {
 			st.picking = !st.picking
 		}},
 		choice{label: "Pose", field: "stage/pose", off: len(e.char.ed.Preset().Lines) == 0, do: func() {
-			e.openBuild()
+			e.buildCharacter()
 			if err := e.editPose(false); err != nil {
 				e.fail(err)
 			}
@@ -830,7 +830,7 @@ func (e *studio) paintSpeech(c *column, full bool) {
 	if r, ok := c.next(30, 8); ok {
 		c.button(r, action{icon: "text", label: "Edit line"}, button{field: "stage/edit line", do: func() {
 			e.char.line = slices.IndexFunc(pre.Lines, func(o character.Line) bool { return o.ID == l.ID })
-			e.openBuild()
+			e.buildCharacter()
 			e.beginDialogue(false)
 		}})
 	}

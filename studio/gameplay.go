@@ -5,6 +5,7 @@ import (
 	"image"
 	"math"
 	"slices"
+	"strings"
 	"uuid"
 
 	"github.com/trogonengine/core"
@@ -53,7 +54,7 @@ func (e *studio) logicOpen() bool {
 }
 
 func (e *studio) logicAvailable() bool {
-	if e.scene == nil || e.scene.Document == nil || len(e.nodes) == 0 || e.current().key != "" || len(e.group) > 1 || e.layout != nil || e.conflict != nil || e.recording != nil || e.game.host != nil {
+	if e.scene == nil || e.scene.Document == nil || e.none() || e.current().key != "" || len(e.group) > 1 || e.layout != nil || e.conflict != nil || e.recording != nil || e.game.host != nil {
 		return false
 	}
 	_, ok := e.store().Types().ByID(gameplay.GraphComponentID)
@@ -231,28 +232,33 @@ func (e *studio) paintLogic(p painter, dock image.Rectangle) {
 	y += 27
 	// A callback belongs to this graph revision only. A queued click must
 	// never patch a different entity or an authored graph after Stop.
-	apply := func(fn func() error) {
+	change := func(fn func() error) error {
 		if e.scene.Document != doc || e.current().id != id || e.play != play {
-			return
+			return nil
 		}
 		old, ok := e.logicGraph()
 		if present != ok || old.Nodes != g.Nodes {
-			return
+			return nil
 		}
 		err := fn()
 		e.refresh(id)
 		if err != nil {
-			e.fail(err)
-			return
+			return err
 		}
 		e.status = "Gameplay graph updated"
 		if live {
 			e.status = "Play copy only    /    Stop discards graph changes"
 		}
+		return nil
+	}
+	apply := func(fn func() error) {
+		if err := change(fn); err != nil {
+			e.fail(err)
+		}
 	}
 	edit := func(nodes []gameplay.Node) { apply(func() error { return e.setLogic(nodes, false) }) }
 	if !present && e.program != nil {
-		p.paragraph(x, z, y, "This entity has no behavior. Add steps with Entity.Do in the Go source.", theme.Soft, 4)
+		p.paragraph(x, z, y, "This entity has no behaviour. Add steps with Entity.Do in the Go source.", theme.Soft, 4)
 		return
 	}
 	if !present {
@@ -336,7 +342,7 @@ func (e *studio) paintLogic(p painter, dock image.Rectangle) {
 				e.fail(err)
 				return
 			}
-			ui.paused = true
+			ui.paused, e.held = true, true
 			e.refresh(id)
 			e.status = "Play paused    /    Step once or resume"
 		})
@@ -371,12 +377,13 @@ func (e *studio) paintLogic(p painter, dock image.Rectangle) {
 		if ui.paused {
 			label = "Resume"
 		}
-		btn(image.Rect(x, y, mid-2, y+ctlH), "pause", label, false, func() { ui.paused = !ui.paused })
+		btn(image.Rect(x, y, mid-2, y+ctlH), "pause", label, false, func() { ui.paused = !ui.paused; e.held = ui.paused })
 		btn(image.Rect(mid+2, y, z, y+ctlH), "step", "Step", !ui.paused, func() {
 			if e.play == play && ui.paused {
-				ui.paused = false
+				ui.paused, e.held = false, false
 				e.advance(1)
 				ui.paused = e.play != nil
+				e.held = ui.paused
 			}
 		})
 		y += ctlH + 6
@@ -411,7 +418,7 @@ func (e *studio) paintLogic(p painter, dock image.Rectangle) {
 		return
 	}
 	node := nodes[i]
-	param := func(key, label string, fn func(*gameplay.Node, int)) {
+	param := func(key, label string, fn func(*gameplay.Node, int), typed ...number) {
 		var pair [2]button
 		for k, dir := range []int{-1, 1} {
 			pair[k] = button{field: "gameplay/" + key, step: dir, do: func() {
@@ -420,8 +427,19 @@ func (e *studio) paintLogic(p painter, dock image.Rectangle) {
 				edit(next)
 			}}
 		}
-		p.stepper(image.Rect(x, y, z, y+ctlH), "", label, theme.Soft, &pair)
+		if at := image.Rect(x, y, z, y+ctlH); len(typed) > 0 {
+			p.stepNumber(at, "", label, theme.Soft, &pair, typed[0])
+		} else {
+			p.stepper(at, "", label, theme.Soft, &pair)
+		}
 		y += ctlH + 3
+	}
+	set := func(put func(*gameplay.Node, float64)) func(float64) error {
+		return func(v float64) error {
+			next := slices.Clone(nodes)
+			put(&next[i], v)
+			return change(func() error { return e.setLogic(next, false) })
+		}
 	}
 	obj, _ := e.store().Lookup(id)
 	hasLight := e.store().Has(obj, gfx.SceneLightComponentID)
@@ -446,7 +464,7 @@ func (e *studio) paintLogic(p painter, dock image.Rectangle) {
 	if node.HasChannel() {
 		param("channel", fmt.Sprintf("Channel  %d", node.Channel), func(n *gameplay.Node, dir int) {
 			n.Channel = (n.Channel-1+dir+gameplay.MaxChannels)%gameplay.MaxChannels + 1
-		})
+		}, number{label: "Channel", now: float64(node.Channel), lo: 1, hi: gameplay.MaxChannels, whole: true, set: set(func(n *gameplay.Node, v float64) { n.Channel = int(v) })})
 	}
 	if node.HasValue() {
 		label, unit, step := "Value", " m", float32(.05)
@@ -462,6 +480,16 @@ func (e *studio) paintLogic(p painter, dock image.Rectangle) {
 		case gameplay.Light:
 			unit, step = "", 1
 		}
+		typed := number{label: label, unit: strings.TrimSpace(unit), now: float64(node.Value), lo: -endless, hi: endless, whole: node.Op == gameplay.Every,
+			set: set(func(n *gameplay.Node, v float64) { n.Value = float32(v) })}
+		switch node.Op {
+		case gameplay.Every:
+			typed.lo = 1
+		case gameplay.Scale:
+			typed.lo = .05
+		case gameplay.Light:
+			typed.lo = 0
+		}
 		param("value", fmt.Sprintf("%s  %g%s", label, node.Value, unit), func(n *gameplay.Node, dir int) {
 			n.Value = float32(math.Round(float64(n.Value+step*float32(dir))*1000) / 1000)
 			if n.Op == gameplay.Every {
@@ -473,12 +501,12 @@ func (e *studio) paintLogic(p painter, dock image.Rectangle) {
 			if n.Op == gameplay.Light {
 				n.Value = max(0, n.Value)
 			}
-		})
+		}, typed)
 	}
 	if node.Op == gameplay.Approach {
 		param("speed", fmt.Sprintf("Speed  %g m/tick", node.Speed), func(n *gameplay.Node, dir int) {
 			n.Speed = max(.01, float32(math.Round(float64(n.Speed)*100+float64(dir))/100))
-		})
+		}, number{label: "Speed", unit: "m/tick", now: float64(node.Speed), lo: .01, hi: endless, set: set(func(n *gameplay.Node, v float64) { n.Speed = float32(v) })})
 	}
 	link := func(old, dir int) int {
 		if i == len(nodes)-1 {

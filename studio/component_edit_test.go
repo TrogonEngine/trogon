@@ -37,7 +37,8 @@ func fieldStudio(t *testing.T) (*studio, *core.App) {
 	e.pick(i, false)
 	e.redraw()
 	e.paint(testSize)
-	e.hit(fieldPoint(t, e, "component/open"), testSize, false)
+	pressField(t, e, "inspector/more", 0)
+	menuPress(t, e, "Asset sources and prop brush")
 	e.paint(testSize)
 	if !e.componentFields {
 		t.Fatal(e.status)

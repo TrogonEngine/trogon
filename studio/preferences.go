@@ -18,6 +18,7 @@ type Settings struct {
 	SaveOnBlur     bool `json:"save_on_blur"`
 	SaveBeforePlay bool `json:"save_before_play"`
 	Theme          int  `json:"theme"`
+	Language       int  `json:"language"`
 	Accent         int  `json:"accent"`
 	ScalePercent   int  `json:"scale_percent"`
 	ButtonKeys     bool `json:"button_keys"`
@@ -43,6 +44,7 @@ type Settings struct {
 	Grid3D         bool `json:"grid_3d"`
 	Grid2D         bool `json:"grid_2d"`
 	Axes2D         bool `json:"axes_2d"`
+	Axes3D         bool `json:"axes_3d"`
 	Highlight      bool `json:"highlight"`
 	FieldOfView    int  `json:"field_of_view"`
 	ReverseOrbit   bool `json:"reverse_orbit"`
@@ -63,13 +65,21 @@ type Settings struct {
 	SaveSeconds    int  `json:"save_seconds"`
 	RestoreSession bool `json:"restore_session"`
 	GridSnap       bool `json:"grid_snap"`
+	TurnDegrees    int  `json:"turn_degrees"`
+	SnapObjects    bool `json:"snap_objects"` // corners land on those of other objects
+	OrbitSelection bool `json:"orbit_selection"`
 	MoveCM         int  `json:"move_cm"`
 	OrbitPercent   int  `json:"orbit_percent"`
 	ShortcutHints  bool `json:"shortcut_hints"`
+	TourDone       bool `json:"tour_done"` // the first steps were seen or closed
+	// Shortcuts holds the keys that differ from Studio's own, as text so
+	// that settings stay comparable. See parseShortcuts.
+	Shortcuts string `json:"shortcuts,omitempty"`
 }
 
 var checkMinutes = []int{15, 30, 60, 120, 360, 720, 1440}
 var intervals = []int{15, 30, 60, 120, 300, 600, 900, 1800}
+var turnSteps = []int{1, 5, 10, 15, 30, 45, 90}
 var distances = []int{1, 5, 10, 25, 50, 100}
 var speeds = []int{25, 50, 75, 100, 125, 150, 200}
 
@@ -88,8 +98,10 @@ func DefaultSettings() Settings {
 		Grid3D:         true,
 		Grid2D:         true,
 		Axes2D:         true,
+		Axes3D:         true,
 		Highlight:      true,
 		ZoomPercent:    20,
+		WheelZoom:      true,
 		PlayKey:        5,
 		AutoUpdate:     true,
 		CheckMinutes:   60,
@@ -100,6 +112,8 @@ func DefaultSettings() Settings {
 		SaveSeconds:    300,
 		RestoreSession: true,
 		GridSnap:       true,
+		TurnDegrees:    15,
+		OrbitSelection: true,
 		MoveCM:         25,
 		OrbitPercent:   100,
 		ShortcutHints:  true,
@@ -232,6 +246,9 @@ func (e *studio) change(s Settings) {
 		e.prefsMessage = "Saved. This change takes effect next time Studio opens."
 	}
 	e.prefs = &s
+	if s.Language != old.Language {
+		e.speakDesk()
+	}
 	if e.shared != nil {
 		_ = e.configureProject(e.shared.Values)
 	}

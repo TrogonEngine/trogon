@@ -21,6 +21,7 @@ type painter struct {
 	dst  target
 	size image.Point // logical
 	out  image.Point // the overlay's pixels
+	raw  bool        // text is not translated; see lang.go
 }
 
 const (
@@ -75,6 +76,9 @@ func (p painter) box(r image.Rectangle, radius int, fill, border uint32) {
 }
 
 func (p painter) icon(name string, x, y, size int, c uint32) {
+	if name == noIcon {
+		return
+	}
 	p.dst.icon(name, toPixels(image.Pt(x, y), p.size, p.out), max(1, int(math.Round(float64(size)*p.scale()))), p.tint(c))
 }
 
@@ -168,6 +172,7 @@ func (l *labels) get(k labelKey) label {
 
 // width is a label's advance in logical pixels.
 func (p painter) width(s string, size int, bold bool) int {
+	s = p.say(s)
 	k := p.scale()
 	return int(math.Ceil(p.e.labels.width(s, float64(size)*k, bold) / k))
 }
@@ -187,6 +192,7 @@ func (p painter) put(r image.Rectangle, s string, size int, c uint32, bold bool,
 	if s == "" || r.Empty() {
 		return r.Min.X
 	}
+	s = p.say(s)
 	k, b := p.scale(), p.px(r)
 	px := float64(size) * k
 	s = p.e.labels.fit(s, px, bold, b.Dx())
@@ -215,6 +221,8 @@ func (p painter) text(r image.Rectangle, s string, size int, c uint32, bold bool
 // returns the y below them.
 func (p painter) paragraph(x0, x1, y int, s string, c uint32, lines int) int {
 	const step = 17
+	s = p.say(s)
+	p = p.own()
 	line := ""
 	flush := func() {
 		if line != "" && lines > 0 {
@@ -262,13 +270,15 @@ type action struct {
 	tint             uint32 // the icon's colour; 0 for the label's
 	primary          bool
 	off              bool // shown, but not available
+	mark             bool // a tick stands for the icon: this is on
+	rule             bool // in a menu, a line above starts a new group
 }
 
 func press(k platform.Key, ctrl bool) button { return button{key: k, ctrl: ctrl} }
 
 func (p painter) register(r image.Rectangle, b button) {
-	b.bounds = r
-	p.e.buttons = append(p.e.buttons, b)
+	b.bounds, b.shortcut = r, p.e.keyText(b.shortcut)
+	p.e.buttons = append(p.e.buttons, p.e.explain(b))
 }
 
 // button draws a framed button and registers it.
@@ -327,8 +337,12 @@ func (p painter) content(r image.Rectangle, a action, c uint32, bold bool) {
 		return
 	}
 	x, x1 := r.Min.X+10, r.Max.X-10
+	a.key = p.e.keyText(a.key)
 	if a.key != "" && p.e.options().ButtonKeys {
 		x1 = p.keycap(x1+2, mid, a.key, quiet, rim) - 6
+	}
+	if a.mark {
+		a.icon, tint = "check", theme.Jade
 	}
 	if a.icon != "" {
 		p.icon(a.icon, x+7, mid, 15, tint)
@@ -342,7 +356,8 @@ func (p painter) panel(r image.Rectangle, title, note string) int {
 	p.fill(r, theme.Rail)
 	p.hline(r.Min.X, r.Max.X, r.Min.Y+headH-1, theme.Seam)
 	x := p.text(image.Rect(r.Min.X+pad, r.Min.Y, r.Max.X-pad, r.Min.Y+headH), title, theme.Body, theme.Bright, true)
-	p.put(image.Rect(x+10, r.Min.Y, r.Max.X-pad, r.Min.Y+headH), note, theme.Small, theme.Quiet, false, alignRight)
+	x = p.help(x+4, r.Min.Y+headH/2, title)
+	p.put(image.Rect(x+6, r.Min.Y, r.Max.X-pad, r.Min.Y+headH), note, theme.Small, theme.Quiet, false, alignRight)
 	return r.Min.Y + headH
 }
 
@@ -435,7 +450,7 @@ func (p painter) well(r image.Rectangle, focus bool) image.Rectangle {
 // stepper draws a value with - and + as one control and registers the two
 // buttons, which minus and plus describe. A nil pair shows the value alone.
 func (p painter) stepper(r image.Rectangle, axis, value string, tint uint32, pair *[2]button) {
-	in := p.well(r, false)
+	in := p.well(r, p.e.numbers.frames(r))
 	if axis != "" {
 		p.text(image.Rect(in.Min.X, r.Min.Y, in.Min.X+12, r.Max.Y), axis, theme.Small, tint, true)
 		in.Min.X += 20
@@ -452,7 +467,11 @@ func (p painter) stepper(r image.Rectangle, axis, value string, tint uint32, pai
 			}
 			p.vline(cell.Min.X, r.Min.Y+1, r.Max.Y-1, theme.Seam)
 			p.icon([]string{"minus", "add"}[i], (cell.Min.X+cell.Max.X)/2, (cell.Min.Y+cell.Max.Y)/2, 12, fg)
-			b.name, b.value = stepName(axis, b.field, i), value
+			name := stepName(axis, b.field, i)
+			if axis == "" && b.name != "" {
+				name = stepLabel(b.name, i)
+			}
+			b.name, b.value = name, value
 			p.register(cell, b)
 		}
 	}

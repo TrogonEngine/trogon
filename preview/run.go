@@ -13,6 +13,10 @@ import (
 	"github.com/trogonengine/editor/preview/control"
 )
 
+// pausedFor is a wait that only a pause makes: Studio asks for the next
+// frame as soon as it has one.
+const pausedFor = time.Second / 10
+
 // Run starts app, feeds it input and elapsed time, draws into the borrowed
 // viewport after each frame, and shuts down on EOF. Reserve stdout for
 // frames and log to stderr. Draw must fill the image and must not retain it.
@@ -27,14 +31,20 @@ func Run(app *core.App, draw func(*image.RGBA) error, workers ...control.Worker)
 	}
 	defer func() { err = errors.Join(err, app.Shutdown()) }()
 	quit := errors.New("preview quit")
-	last := time.Now().Add(-time.Second / 60)
-	err = framepipe.Serve(os.Stdin, os.Stdout, func(img *image.RGBA, events []core.InputEvent) error {
+	const frame = time.Second / 60
+	last := time.Now().Add(-frame)
+	idle := last // since when the game waits for a request
+	err = framepipe.Serve(os.Stdin, os.Stdout, func(img *image.RGBA, events []core.InputEvent, slow int) error {
 		for _, ev := range events {
 			app.Input().Push(ev)
 		}
 		now := time.Now()
-		dt := now.Sub(last)
+		dt := now.Sub(last) / time.Duration(slow)
+		if now.Sub(idle) > pausedFor {
+			dt = frame // Studio held the game: that time did not pass in it
+		}
 		last = now
+		defer func() { idle = time.Now() }()
 		if err := app.Frame(dt); err != nil {
 			return err
 		}

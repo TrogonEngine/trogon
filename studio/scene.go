@@ -9,6 +9,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/core/contracts/physics"
 	"github.com/trogonengine/core/contracts/world"
 	"github.com/trogonengine/core/gameplay"
 	"github.com/trogonengine/editor/layout"
@@ -21,25 +22,37 @@ import (
 // Only values cross from a document or play world to the window. A store
 // component pointer may become invalid on the very next structural edit.
 type node struct {
-	id      uuid.UUID
-	name    string
-	local   mgl32.Vec3
-	pose    world.GlobalTransform
-	key     string // a preview instance's key; empty for scene entities
-	kind    kind
-	box     map2d.Box        // its rectangle on the XY plane, for the 2D view
-	shape   map2d.Silhouette // collider geometry relative to box centre
-	oneWay  bool
-	dynamic bool
-	role    map2d.Role    // what it is in a 2D map
-	piece   *layout.Piece // what it is in the scene's layout, if anything
-	tint    uint32        // a layout piece's colour; 0 for the default
-	mesh    gfx.MeshInstance
-	light   *gfx.SceneLight // detached copy, including intensity changes during Play
-	sun     *gfx.Sun
-	holds   bool             // it has no mesh, but an entity under it has
-	land    *terrain.Terrain // the generated ground it stands for
-	tiles   bool             // it holds a tile map
+	id       uuid.UUID
+	parent   uuid.UUID // zero for a root
+	name     string
+	local    mgl32.Vec3
+	turn     mgl32.Quat // local rotation and scale, of scene entities only
+	size     mgl32.Vec3
+	pose     world.GlobalTransform
+	key      string // a preview instance's key; empty for scene entities
+	kind     kind
+	box      map2d.Box        // its rectangle on the XY plane, for the 2D view
+	shape    map2d.Silhouette // collider geometry relative to box centre
+	oneWay   bool
+	dynamic  bool
+	role     map2d.Role    // what it is in a 2D map
+	piece    *layout.Piece // what it is in the scene's layout, if anything
+	tint     uint32        // a layout piece's colour; 0 for the default
+	mesh     gfx.MeshInstance
+	light    *gfx.SceneLight // detached copy, including intensity changes during Play
+	sun      *gfx.Sun
+	impostor float32          // the distance of its gfx.impostor, or 0
+	holds    bool             // it has no mesh, but an entity under it has
+	land     *terrain.Terrain // the generated ground it stands for
+	camera   bool
+	// Marks of the hierarchy: of the object itself, and with those of what
+	// it is under. See guard.
+	ownHide, ownLock, hidden, locked bool
+	parenting                        bool  // something is under it
+	walker                           bool  // somebody to walk with in 3D
+	prefab                           bool  // it comes from a prefab
+	label                            uint8 // its colour mark, 0 for none
+	tiles                            bool  // it holds a tile map
 }
 
 // kind tells scene entities from the graph preview's instances.
@@ -67,10 +80,17 @@ type session struct {
 	// empty while only the current node is selected.
 	group []uuid.UUID
 	logic logicPanel
+	held  bool // Play is paused
+	// alone holds the objects that are shown without the rest.
+	alone map[uuid.UUID]bool
+	// byHand holds the fields that the user changed in the running copy.
+	byHand map[core.FieldRef]bool
 	// Keep the comparison while the test copy follows other signal links.
 	reviewReturn *logicPanel
 	// script optionally runs before the scene's gameplay graphs.
 	script project.Step
+	// simulate returns the step of a 3D scene with bodies, or nil.
+	simulate func() project.Step
 	// route walks the 2D map's route on the running copy when Play starts
 	// in the 2D view and the map has a player. It stays after Stop with
 	// the result of the last run.
@@ -81,7 +101,8 @@ type session struct {
 	// layout is the scene's layout, if any. The 2D view shows its 2D
 	// projection and the 3D view its 3D one.
 	layout *layoutState
-	flat   bool // the 2D view
+	flat   bool               // the 2D view
+	veiled map[uuid.UUID]bool // hidden without a mark in the scene, see hideObjects
 	// graph is the procedural graph attached to the scene, if any. Its
 	// preview instances follow the scene's entities in nodes, outside Play.
 	graph *graphPanel
@@ -117,7 +138,7 @@ func (s *session) refresh(focus uuid.UUID) {
 		}
 		id := st.ID(e)
 		piece := s.layout.piece(id)
-		name := id.String()[:8]
+		name := id.String()[28:]
 		if n, ok := st.Get(e, world.NameComponentID).(*world.Name); ok && n.Text.String() != "" {
 			name = n.Text.String()
 		}
@@ -133,14 +154,23 @@ func (s *session) refresh(focus uuid.UUID) {
 			global, _ = world.WorldTransform(st, e)
 		}
 		box, role, shape := map2d.ProjectAt(st, e, global)
-		s.nodes = append(s.nodes, node{id: id, name: name, local: tr.Position, pose: global, box: box, role: role, shape: shape,
+		s.nodes = append(s.nodes, node{id: id, name: name, local: tr.Position, turn: tr.Rotation, size: tr.Scale, pose: global, box: box, role: role, shape: shape,
 			oneWay:  role == map2d.Solid && map2d.OneWay(st, e),
 			dynamic: role == map2d.Solid && map2d.GetBody(st, e).Dynamic,
 			piece:   piece, tint: s.layout.tint(piece), mesh: authoredMesh(st, e), land: landOf(st, e),
 			tiles: slices.Contains(maps, id)})
+		s.nodes[len(s.nodes)-1].marks(st, e, s.play != nil)
+		s.nodes[len(s.nodes)-1].walker = st.Has(e, physics.CharacterBodyComponentID)
+		s.nodes[len(s.nodes)-1].prefab = s.scene.Document.IsInstance(id)
+		if p, ok := st.Get(e, world.ParentComponentID).(*world.Parent); ok {
+			s.nodes[len(s.nodes)-1].parent = p.Entity
+		}
 		if lamp, ok := st.Get(e, gfx.SceneLightComponentID).(*gfx.SceneLight); ok {
 			value := *lamp
 			s.nodes[len(s.nodes)-1].light = &value
+		}
+		if far, ok := st.Get(e, gfx.SceneImpostorComponentID).(*gfx.SceneImpostor); ok {
+			s.nodes[len(s.nodes)-1].impostor = far.Distance
 		}
 		if sun, ok := st.Get(e, gfx.SunComponentID).(*gfx.Sun); ok {
 			value := *sun
@@ -175,7 +205,10 @@ func (s *session) refresh(focus uuid.UUID) {
 			s.nodes = append(s.nodes, n)
 		}
 	}
-	s.selected = max(0, min(s.selected, len(s.nodes)-1))
+	s.guard()
+	if s.selected >= 0 { // or nothing is selected
+		s.selected = max(0, min(s.selected, len(s.nodes)-1))
+	}
 	// An undo, a play copy or a scene switch can remove a grouped entity,
 	// and a command can move the current node out of the group.
 	if len(s.group) > 0 {
@@ -213,7 +246,7 @@ func (s *session) selection() []uuid.UUID {
 	if len(s.group) > 0 {
 		return slices.Clone(s.group)
 	}
-	if len(s.nodes) == 0 {
+	if s.none() {
 		return nil
 	}
 	return []uuid.UUID{s.current().id}
@@ -222,14 +255,14 @@ func (s *session) selection() []uuid.UUID {
 func (s *session) marked(id uuid.UUID) bool { return slices.Contains(s.group, id) }
 
 func (s *session) current() node {
-	if len(s.nodes) == 0 {
+	if s.none() {
 		return node{}
 	}
 	return s.nodes[s.selected]
 }
 
 func (s *session) toggle() error {
-	s.logic.paused = false
+	s.logic.paused, s.held = false, false
 	s.logic.wire = 0
 	if s.play == nil {
 		step := s.script
@@ -239,11 +272,14 @@ func (s *session) toggle() error {
 		if step == nil && s.walk != nil {
 			step = s.walk.Step
 		}
+		if step == nil && s.simulate != nil {
+			step = s.simulate()
+		}
 		p, err := s.scene.StartPreview(step)
 		if err != nil {
 			return err
 		}
-		s.play = p
+		s.play, s.byHand = p, nil
 		if _, ok := p.Store().Types().ByID(gameplay.GraphComponentID); ok {
 			p.Graphs = new(gameplay.Runner)
 		}
@@ -255,8 +291,8 @@ func (s *session) toggle() error {
 }
 
 func (s *session) move(axis int, delta float32) error {
-	if len(s.nodes) == 0 {
-		return errors.New("select a marker first")
+	if s.none() {
+		return errors.New("select an object first")
 	}
 	n := s.current()
 	if n.land != nil {
@@ -276,13 +312,18 @@ func (s *session) place(id uuid.UUID, local mgl32.Vec3) error {
 			return errors.New("missing play entity")
 		}
 		st.Get(obj, world.TransformComponentID).(*world.Transform).Position = local
+		s.notePlay(id, world.TransformComponentID, 1)
 		st.Touch()
 		return nil
 	}
-	if n, ok := s.find(id); ok && n.key != "" {
+	n, ok := s.find(id)
+	if ok && n.locked {
+		return fmt.Errorf("%s is locked", n.name)
+	}
+	if ok && n.key != "" {
 		return s.graph.handEdit(s.scene.Document, n.key, local)
 	}
-	return s.scene.Document.Edit("Move marker", core.SetField(id, world.TransformComponentID, 1, core.Vec3Value(local)))
+	return s.scene.Document.Edit("Move object", core.SetField(id, world.TransformComponentID, 1, core.Vec3Value(local)))
 }
 
 func (s *session) find(id uuid.UUID) (node, bool) {
@@ -294,7 +335,7 @@ func (s *session) find(id uuid.UUID) (node, bool) {
 	return node{}, false
 }
 
-// add spawns a marker at the first free place along X, put on the ground by
+// add spawns an empty object at the first free place along X, put on the ground by
 // rest.
 func (s *session) add(rest func(mgl32.Vec3) mgl32.Vec3) (uuid.UUID, error) {
 	occupied := make(map[mgl32.Vec3]bool, len(s.nodes))
@@ -305,8 +346,8 @@ func (s *session) add(rest func(mgl32.Vec3) mgl32.Vec3) (uuid.UUID, error) {
 	for i := 1; occupied[p]; i++ {
 		p = rest(mgl32.Vec3{float32(i) * 1.5})
 	}
-	name := fmt.Sprintf("Marker %d", len(s.nodes)+1)
-	return s.scene.Document.Spawn("Add marker", []world.SceneComponent{
+	name := fmt.Sprintf("Empty %d", len(s.nodes)+1)
+	return s.scene.Document.Spawn("Add empty", []world.SceneComponent{
 		{Name: "world.name", Fields: []world.SceneField{{ID: 1, Value: core.TextValue(core.MustText(name))}}},
 		{Name: "world.transform", Fields: []world.SceneField{{ID: 1, Value: core.Vec3Value(p)}}},
 	})

@@ -13,10 +13,18 @@ import (
 // one edit, so one undo returns the marker to exactly where it was
 // picked, never to a position in between.
 type drag struct {
+	slide     func(image.Point) // a slider of a view setting, which is no edit
 	field     *fieldGesture
+	box       *boxDrag
 	dock      *dockDrag
+	tree      *treeDrag
+	bar       *barDrag
+	tab       *tabDrag
+	add       *addDrag
+	asset     *assetDrag // a file on its way from the assets panel
 	transform *transformDrag
 	vertex    *vertexDrag // non-nil when a polygon handle owns this gesture
+	note      string      // beside the pointer: how far
 	tiles     *tileStroke // non-nil while a tile tool paints the map id
 	id        uuid.UUID
 	from      vec // local position when picked
@@ -26,7 +34,7 @@ type drag struct {
 }
 
 func (e *studio) snap(v float32) float32 {
-	if !e.tools().GridSnap {
+	if !e.snapping() {
 		return v
 	}
 	step := e.gridSize()
@@ -35,13 +43,13 @@ func (e *studio) snap(v float32) float32 {
 
 // grab starts a drag of the selected marker from pt in the viewport.
 func (e *studio) grab(pt, size image.Point) {
-	if len(e.nodes) == 0 || !e.tools().DragToMove || e.conflict != nil || e.current().land != nil {
+	if e.none() || !e.tools().DragToMove || e.conflict != nil || e.current().land != nil || e.current().locked {
 		return
 	}
 	n := e.current()
 	if e.editable3D() {
 		g := gizmoFrame{pivot: n.pose.Position, axes: [3]vec{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, viewport: e.viewRect(size)}
-		e.beginTransform(g, transformHandle{planeHandle, 1}, pt)
+		e.beginTransform(g, transformHandle{planeHandle, e.view.dragPlane()}, pt)
 		return
 	}
 	anchor, ok := e.view.ground(e.viewRect(size), pt, n.pose.Position[1])
@@ -59,12 +67,44 @@ func (e *studio) dragTo(pt, size image.Point) {
 	if d == nil {
 		return
 	}
+	if d.slide != nil {
+		d.slide(pt)
+		e.redraw()
+		return
+	}
 	if d.field != nil {
 		e.moveField(d.field, pt, size)
 		return
 	}
 	if d.dock != nil {
 		e.moveDock(pt, size)
+		return
+	}
+	if d.tree != nil {
+		e.dragTree(d.tree, pt)
+		return
+	}
+	if d.bar != nil {
+		e.dragBar(d.bar, pt)
+		return
+	}
+	if d.add != nil {
+		e.moveAdd(d.add, pt)
+		return
+	}
+	if d.tab != nil {
+		e.moveTab(d.tab, pt)
+		return
+	}
+	if d.asset != nil {
+		e.moveAssetDrag(d.asset, pt)
+		return
+	}
+	if e.press.still(pt) {
+		return
+	}
+	if d.box != nil {
+		e.dragBox(d.box, pt, size)
 		return
 	}
 	if d.transform != nil {
@@ -98,7 +138,7 @@ func (e *studio) dragTo(pt, size image.Point) {
 	if to == d.to {
 		return
 	}
-	d.to = to
+	d.to, d.note = to, plane
 	for i := range e.nodes {
 		if n := &e.nodes[i]; n.id == d.id {
 			n.local = to
@@ -109,7 +149,7 @@ func (e *studio) dragTo(pt, size image.Point) {
 		}
 	}
 	note := "Free move"
-	if e.tools().GridSnap {
+	if e.snapping() {
 		note = fmt.Sprintf("Snap %.2f m", e.gridSize())
 	}
 	e.status = fmt.Sprintf("Moving    /    %s    /    %s    /    Esc cancels", plane, note)
@@ -127,8 +167,17 @@ func (e *studio) release() {
 	if e.char.pose != nil {
 		e.char.pose.scrubbing = false
 	}
+	if e.endClick() {
+		return
+	}
+	e.releaseRow()
 	d := e.drag
 	if d == nil {
+		return
+	}
+	if d.slide != nil {
+		e.drag = nil
+		e.redraw()
 		return
 	}
 	if d.field != nil {
@@ -140,10 +189,36 @@ func (e *studio) release() {
 		return
 	}
 	e.drag = nil
+	if d.add != nil {
+		e.dropAdd(d.add)
+		return
+	}
+	if d.tab != nil {
+		e.endTab(d.tab)
+		return
+	}
+	if d.bar != nil {
+		e.painted = image.Point{}
+		return
+	}
+	if d.asset != nil {
+		e.dropAsset(d.asset)
+		return
+	}
+	if d.tree != nil {
+		e.dropTree(d.tree)
+		return
+	}
+	if d.box != nil {
+		e.releaseBox(d.box)
+		return
+	}
 	var err error
 	if x := d.transform; x != nil {
 		err = x.err
-		if err == nil {
+		if err == nil && x.left {
+			d.id, err = e.releaseCopy(x.edit, d.id)
+		} else if err == nil {
 			err = x.edit.commit(e, x.handle.String())
 			e.status = x.handle.String()
 		}
@@ -153,9 +228,9 @@ func (e *studio) release() {
 		err = e.endStroke(d.tiles)
 	} else if d.to != d.from {
 		err = e.place(d.id, d.to)
-		e.status = fmt.Sprintf("Moved marker    /    X %.2f   Z %.2f", d.to[0], d.to[2])
+		e.status = fmt.Sprintf("Moved    /    X %.2f   Z %.2f", d.to[0], d.to[2])
 		if e.flat {
-			e.status = fmt.Sprintf("Moved marker    /    X %.2f   Y %.2f", d.to[0], d.to[1])
+			e.status = fmt.Sprintf("Moved    /    X %.2f   Y %.2f", d.to[0], d.to[1])
 		}
 	}
 	if err != nil {

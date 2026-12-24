@@ -32,6 +32,8 @@ func (d *projectDraft) revertField(id string, src project.Settings, old, current
 	switch id {
 	case "game-scene":
 		d.values.GameScene = src.GameScene
+	case "game-program":
+		d.values.GameProgram = src.GameProgram
 	case "scenes":
 		d.values.Startup.Scenes = slices.Clone(src.Startup.Scenes)
 	case "screen-path":

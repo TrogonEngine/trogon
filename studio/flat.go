@@ -64,6 +64,9 @@ func sprite(n node) scene2d.Sprite {
 	if n.tint != 0 {
 		c = n.tint
 	}
+	if n.role == map2d.Marker && n.badge() != "" {
+		c = 0x3d4752 // its icon stands out on it
+	}
 	if n.piece != nil && n.piece.Role == layout.Room {
 		layer = -1 // a room's checkpoint lies under its walls and items
 	}
@@ -90,7 +93,7 @@ func (e *studio) pickFlat(vp image.Rectangle, pt image.Point) int {
 	for k := len(order) - 1; k >= 0; k-- {
 		i := order[k]
 		rect := s.Sprites[i].Rect
-		if !pt.In(s.Camera.Pixels(rect)) {
+		if e.nodes[i].guarded() || !pt.In(s.Camera.Pixels(rect)) {
 			continue
 		}
 		shape := e.nodes[i].shape
@@ -115,7 +118,7 @@ func (e *studio) paintFlat(p painter) {
 	}
 	p.fill(vp, 0x1f2225)
 	c := e.camera2D(vp)
-	if e.options().Grid2D {
+	if e.options().Grid2D && !e.bare() {
 		lo, hi := e.plane(vp, vp.Min), e.plane(vp, vp.Max)
 		// Metre lines, every fifth one stronger, then the axes on top. Far out,
 		// where metre lines would crowd, only the strong ones stay.
@@ -136,7 +139,7 @@ func (e *studio) paintFlat(p painter) {
 			}
 		}
 	}
-	if e.options().Axes2D {
+	if e.options().Axes2D && !e.bare() {
 		origin := c.Pixels(scene2d.Rect{}).Min
 		if origin.X >= vp.Min.X && origin.X < vp.Max.X {
 			p.vline(origin.X, vp.Min.Y, vp.Max.Y, 0x4f7a4a)
@@ -148,6 +151,9 @@ func (e *studio) paintFlat(p painter) {
 	e.paintTileMaps(p, vp)
 	s := e.flatScene(vp)
 	for _, i := range s.Order() {
+		if e.nodes[i].hidden {
+			continue
+		}
 		q := s.Sprites[i]
 		bounds := c.Pixels(q.Rect)
 		r := bounds.Intersect(vp)
@@ -189,11 +195,11 @@ func (e *studio) paintFlat(p painter) {
 	}
 	clipped := func(r image.Rectangle, col uint32) { p.fill(r.Intersect(vp), col) }
 	for i, n := range e.nodes {
-		if i != e.selected && e.marked(n.id) {
+		if i != e.selected && e.marked(n.id) && !n.hidden {
 			outline(clipped, c.Pixels(s.Sprites[i].Rect), 0x2f8f7a, 2)
 		}
 	}
-	if len(e.nodes) > 0 {
+	if !e.none() && !e.current().hidden {
 		// A dark line inside the jade one keeps it visible on any colour.
 		r := c.Pixels(s.Sprites[e.selected].Rect)
 		outline(clipped, r.Inset(1), theme.Edge, 2)
@@ -259,7 +265,7 @@ func (e *studio) addPiece(role map2d.Role) (uuid.UUID, error) {
 	for occupied[mgl32.Vec2{p[0], p[1]}] {
 		p[0]++
 	}
-	name := fmt.Sprintf("Tile %d", len(e.nodes)+1)
+	name := e.freeName("Tile")
 	var c world.SceneComponent
 	switch role {
 	case map2d.Player:
@@ -295,7 +301,7 @@ type fieldRow struct {
 // flags and switches. Rotations, Z lanes, names and references stay in
 // the 3D inspector.
 func (e *studio) rows() []fieldRow {
-	if len(e.nodes) == 0 {
+	if e.none() {
 		return nil
 	}
 	st := e.store()
@@ -338,6 +344,9 @@ func (e *studio) rows() []fieldRow {
 		}
 		if n.dynamic && f.Component == physics.ColliderComponentID && (f.Schema.Name == "motion" || f.Schema.Name == "trigger") {
 			continue // A dynamic body must remain solid and non-kinematic.
+		}
+		if !e.counts(ct, &f.Schema) {
+			continue
 		}
 		if f.Component != last {
 			out = append(out, fieldRow{heading: ct.Name()})
@@ -423,6 +432,22 @@ func (e *studio) nudge(id uuid.UUID, r fieldRow, dir int) error {
 	if err != nil || v == old {
 		return err
 	}
+	return e.setRow(id, r, v)
+}
+
+// setRow stores a value of the 2D inspector, stepped or typed.
+func (e *studio) setRow(id uuid.UUID, r fieldRow, v core.Value) error {
+	f := r.f
+	if n, _ := e.find(id); n.locked && f.Component == world.TransformComponentID {
+		return fmt.Errorf("%s is locked", n.name)
+	}
+	st := e.store()
+	obj, ok := st.Lookup(id)
+	if !ok {
+		return errors.New("missing entity")
+	}
+	ct, _ := st.Types().ByID(f.Component)
+	c := st.Get(obj, f.Component)
 	if f.Component == map2d.BodyComponentID {
 		if e.play != nil || e.conflict != nil || e.layout != nil {
 			return errors.New("stop Play and select an authored tile to edit its body")
@@ -440,6 +465,7 @@ func (e *studio) nudge(id uuid.UUID, r fieldRow, dir int) error {
 		if err := ct.SetField(c, f.Schema.ID, v); err != nil {
 			return err
 		}
+		e.notePlay(id, f.Component, f.Schema.ID)
 		st.Touch()
 		return nil
 	}
@@ -468,12 +494,8 @@ func (e *studio) paintFields(p painter, dock image.Rectangle, y, bottom int) {
 	id := e.current().id
 	for _, r := range rows[e.fieldTop:min(len(rows), e.fieldTop+fits)] {
 		if r.heading != "" {
-			owner, name, ok := strings.Cut(r.heading, ".")
-			if !ok {
-				owner, name = "", r.heading
-			}
 			p.hline(dock.Min.X, dock.Max.X, y, theme.Seam)
-			p.heading(dock, y+6, humanize(name), owner)
+			p.heading(dock, y+6, partName(r.heading), partOwner(r.heading))
 			y += step
 			continue
 		}
@@ -490,7 +512,7 @@ func (e *studio) paintFields(p painter, dock image.Rectangle, y, bottom int) {
 				e.remember()
 			}}
 		}
-		p.stepper(image.Rect(split, y, x1, y+ctlH), "", tidy(r.value()), 0, &pair)
+		e.paintRow(p, image.Rect(split, y, x1, y+ctlH), id, r, &pair)
 		y += step
 	}
 	p.scroll(dock.Max.X, top, bottom, e.fieldTop, fits, len(rows))

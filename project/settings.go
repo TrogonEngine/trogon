@@ -37,6 +37,7 @@ type Settings struct {
 	Version         string                     `json:"version,omitempty"`
 	AppID           string                     `json:"app_id,omitempty"`
 	GameScene       string                     `json:"game_scene,omitempty"`
+	GameProgram     string                     `json:"game_program,omitempty"` // folder of the Go main package, "." for the project's own
 	Window          Window                     `json:"window"`
 	Rendering       Rendering                  `json:"rendering"`
 	Startup         Startup                    `json:"startup"`
@@ -231,6 +232,15 @@ func (s Settings) paths(root *os.Root) error {
 	}
 	if s.GameScene != "" {
 		if err := check(s.GameScene, ".scene"); err != nil {
+			return err
+		}
+	}
+	if s.GameProgram != "" {
+		err := validProgram(s.GameProgram)
+		if err == nil && root != nil {
+			err = checkProgram(root, s.GameProgram)
+		}
+		if err != nil {
 			return err
 		}
 	}

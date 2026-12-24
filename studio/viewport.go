@@ -3,6 +3,7 @@ package studio
 import (
 	"image"
 	"math"
+	"slices"
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -10,12 +11,14 @@ import (
 	"github.com/trogonengine/core/contracts/gfx"
 	"github.com/trogonengine/core/contracts/world"
 	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/render"
 	"github.com/trogonengine/render/testscene"
 )
 
 const (
-	verticalFOV = .88
-	groupSize   = .15 // of the box that stands for a model with several parts
+	verticalFOV  = .88
+	defaultPitch = .48
+	groupSize    = .15 // of the box that stands for a light or a model with several parts
 )
 
 type vec = mgl32.Vec3
@@ -25,6 +28,7 @@ var cubeMesh = uuid.UUID(testscene.MeshGUID(testscene.ShapeCube))
 // The preview world owns the camera, lighting, grid and one proxy per
 // transform: its mesh, or a unit cube. None of these become authored scene components.
 type viewport struct {
+	lens
 	generation              uint64 // increments when the proxy mapping or camera is synchronized
 	w                       *core.World
 	camera                  world.Entity
@@ -34,6 +38,11 @@ type viewport struct {
 	hideShadows             bool
 	fov                     float32
 	hideGrid, hideHighlight bool
+	hidePlayIcons           bool // Play shows only what the game draws
+	showBadges              bool // icons stand for what a game does not draw
+	shade                   shading
+	hover                   uuid.UUID        // what a click would select
+	outlines                []render.Outline // around the selection, by proxy
 	cubes                   []world.Entity
 	grid                    []world.Entity // hidden where there is ground
 	gridIDs                 map[uuid.UUID]bool
@@ -42,6 +51,7 @@ type viewport struct {
 	focus                   vec
 	distance, yaw           float32
 	pitch, near             float32
+	elevation               int // the project's setting that pitch came from
 }
 
 func spawn(st world.Store, t world.Transform, kind core.ComponentID) (world.Entity, any, error) {
@@ -93,6 +103,11 @@ func (v *viewport) init(a *core.App) error {
 	return v.preview(project.PreviewSettings{}, true)
 }
 
+func (v *viewport) store() world.Store {
+	st, _ := world.StoreOf(v.w)
+	return st
+}
+
 func (v *viewport) angle() float32 {
 	if v.fov == 0 {
 		return verticalFOV
@@ -103,13 +118,14 @@ func (v *viewport) angle() float32 {
 func (v *viewport) configure(opts Settings) {
 	v.fov = float32(opts.FieldOfView) * math.Pi / 180
 	v.hideGrid, v.hideHighlight = !opts.Grid3D, !opts.Highlight
+	v.showBadges = opts.Axes3D
 	v.hideShadows = !opts.PreviewShadows
 }
 
 func (v *viewport) rotation() mgl32.Quat {
 	pitch := v.pitch
 	if pitch == 0 {
-		pitch = .48
+		pitch = defaultPitch
 	}
 	return mgl32.QuatRotate(v.yaw, vec{0, 1, 0}).Mul(mgl32.QuatRotate(-pitch, vec{1, 0, 0}))
 }
@@ -142,6 +158,7 @@ func (v *viewport) sync(s *session) error {
 	sun, rotation := v.stageSun, v.stageRotation
 	sun.Shadows = !v.hideShadows
 	for i, n := range s.nodes {
+		n.veil()
 		if n.sun != nil {
 			sun, rotation = *n.sun, n.pose.Rotation
 			sun.Shadows = sun.Shadows && !v.hideShadows
@@ -172,12 +189,24 @@ func (v *viewport) sync(s *session) error {
 				return err
 			}
 		}
+		if far := st.Has(proxy, gfx.SceneImpostorComponentID); far != (n.impostor > 0) {
+			if far {
+				if err := st.Remove(proxy, gfx.SceneImpostorComponentID); err != nil {
+					return err
+				}
+			} else if _, err := st.Add(proxy, gfx.SceneImpostorComponentID); err != nil {
+				return err
+			}
+		}
+		if n.impostor > 0 {
+			st.Get(proxy, gfx.SceneImpostorComponentID).(*gfx.SceneImpostor).Distance = n.impostor
+		}
 		tr := st.Get(proxy, world.TransformComponentID).(*world.Transform)
 		tr.Position, tr.Rotation, tr.Scale = n.pose.Position, n.pose.Rotation, n.pose.Scale.Mul(.5)
 		m := st.Get(v.cubes[i], gfx.MeshInstanceComponentID).(*gfx.MeshInstance)
 		m.Color = [...]mgl32.Vec4{{.22, .24, .27, 1}, {.14, .22, .15, 1}, {.62, .34, .06, 1}, {.60, .12, .09, 1}}[n.kind]
 		m.Mesh, m.Material = cubeMesh, uuid.UUID{}
-		if n.land != nil {
+		if n.land != nil || n.hidden {
 			m.Mesh = uuid.UUID{} // the ground is drawn, not a box for it
 			continue
 		}
@@ -187,18 +216,13 @@ func (v *viewport) sync(s *session) error {
 			if own.ok {
 				tr.Scale = n.pose.Scale
 				*m = n.mesh
+				v.plain(m)
 			} else {
 				m.Color = n.mesh.Color
 			}
-			// The selection tints a mesh, whose own colours stay visible.
-			if !v.hideHighlight && i == s.selected {
-				m.Color = mgl32.Vec4{m.Color[0] * .35, m.Color[1], m.Color[2] * .7, m.Color[3]}
-			} else if !v.hideHighlight && marked[n.id] {
-				m.Color = mgl32.Vec4{m.Color[0] * .6, m.Color[1], m.Color[2] * .85, m.Color[3]}
-			}
 			continue
 		}
-		if n.holds {
+		if n.small() {
 			tr.Scale = vec{groupSize, groupSize, groupSize}.Mul(.5)
 		}
 		if n.tint != 0 {
@@ -213,21 +237,29 @@ func (v *viewport) sync(s *session) error {
 		if !v.hideHighlight && i == s.selected {
 			m.Color = mgl32.Vec4{.04, .52, .36, 1}
 		}
+		if v.showBadges && (n.holds || n.badge() != "") {
+			m.Mesh = uuid.UUID{} // see paintBadges; a group shows its parts
+		}
 	}
+	v.outlineSelection(s, st, marked)
+	v.standGrid(st)
+	v.clean(s, st)
 	v.meshes.sweep()
+	v.plainSun(&sun)
 	*st.Get(v.light, gfx.SunComponentID).(*gfx.Sun) = sun
 	st.Get(v.light, world.TransformComponentID).(*world.Transform).Rotation = rotation
 	st.Get(v.camera, gfx.CameraComponentID).(*gfx.Camera).FovY = v.angle()
 	cam := st.Get(v.camera, world.TransformComponentID).(*world.Transform)
 	cam.Rotation = v.rotation()
-	cam.Position = v.eye()
+	cam.Position = v.stand()
 	st.Touch()
 	return nil
 }
 
 // ray returns the camera position and the direction through pt.
 func (v *viewport) ray(r image.Rectangle, pt image.Point) (eye, dir vec) {
-	k := float32(math.Tan(float64(v.angle())/2)) / float32(r.Dy())
+	angle, _ := v.optics()
+	k := float32(math.Tan(float64(angle)/2)) / float32(r.Dy())
 	dir = v.rotation().Rotate(vec{float32(2*pt.X-r.Min.X-r.Max.X) * k, float32(r.Min.Y+r.Max.Y-2*pt.Y) * k, -1})
 	return v.eye(), dir
 }
@@ -247,47 +279,17 @@ func (v *viewport) ground(r image.Rectangle, pt image.Point, y float32) (vec, bo
 }
 
 // Pick the nearest proxy by intersecting its oriented box in local space.
-func (v *viewport) pick(nodes []node, r image.Rectangle, pt image.Point) int {
+func (v *viewport) pick(nodes []node, r image.Rectangle, pt image.Point, skip ...uuid.UUID) int {
 	if !pt.In(r) {
 		return -1
 	}
-	eye, dir := v.ray(r, pt)
-	clip := v.near
-	if clip == 0 {
-		clip = .05
-	}
-	// The camera clips along its forward axis, not the length of an
-	// oblique ray through the edge of the viewport.
-	clip /= dir.Dot(v.rotation().Rotate(vec{0, 0, -1}))
+	eye, dir, clip := v.rayFrom(r, pt)
 	best, hit := float32(math.MaxFloat32), -1
 	for i, n := range nodes {
-		if n.land != nil {
+		if n.land != nil || n.guarded() || slices.Contains(skip, n.id) {
 			continue
 		}
-		q := n.pose.Rotation.Conjugate()
-		d, p := q.Rotate(dir), q.Rotate(eye.Sub(n.pose.Position))
-		near, far := clip, best
-		center, size := vec{}, vec{.5, .5, .5}
-		if s := v.meshes.loaded[n.mesh.Mesh]; s != nil && s.ok {
-			center, size = s.center, s.half
-		} else if n.holds {
-			size = vec{groupSize, groupSize, groupSize}.Mul(.5)
-			n.pose.Scale = vec{1, 1, 1}
-		}
-		for axis := range 3 {
-			half := float32(math.Abs(float64(n.pose.Scale[axis]))) * size[axis]
-			p[axis] -= center[axis] * n.pose.Scale[axis]
-			if d[axis] == 0 {
-				if p[axis] < -half || p[axis] > half {
-					far = -1
-					break
-				}
-				continue
-			}
-			a, b := (-half-p[axis])/d[axis], (half-p[axis])/d[axis]
-			near, far = max(near, min(a, b)), min(far, max(a, b))
-		}
-		if near <= far && near < best {
+		if near, ok := v.boxHit(n, eye, dir, clip, best); ok && near < best {
 			best, hit = near, i
 		}
 	}

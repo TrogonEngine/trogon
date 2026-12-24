@@ -30,6 +30,7 @@ func accessSnapshot(t *testing.T, e *studio) AccessibilitySnapshot {
 
 func TestAccessControls(t *testing.T) {
 	e := openForUpdate(t, sampleProject(t), nil)
+	e.execute(keyFlat, false) // the 2D view lists what it can add
 	s := accessSnapshot(t, e)
 	var enabled []string
 	var save, marker AccessibleControl
@@ -49,8 +50,8 @@ func TestAccessControls(t *testing.T) {
 	}
 	status := e.status
 	e.hit(center(save.Bounds), s.Size, false)
-	if e.status != status {
-		t.Fatal("disabled Save invoked")
+	if e.status == status || e.status != "Everything is saved." {
+		t.Fatal("disabled Save must only say why", e.status)
 	}
 	e.execute(platform.KeyEnter, true)
 	if e.access.focus != enabled[0] {

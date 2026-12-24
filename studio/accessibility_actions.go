@@ -67,7 +67,7 @@ func (e *studio) actionableControl(revision uint64, id string) (button, bool) {
 	if v := e.char.pose; v != nil && v.scrubbing {
 		return button{}, false
 	}
-	if e.access.inactive || revision != e.access.revision || e.painted.X == 0 || e.drag != nil || e.design.button || e.conflict != nil {
+	if e.access.inactive || revision != e.access.revision || e.painted.X == 0 || e.drag != nil || e.numbers.edit != nil || e.design.button || e.conflict != nil {
 		return button{}, false
 	}
 	if e.win != nil {

@@ -62,7 +62,7 @@ func (d *Document) applyReplace(r record) error {
 			return &world.Scene{}, nil
 		}
 		sc, err := world.ParseScene(data, st.Types(), world.SceneMigrations())
-		if err == nil && (len(sc.Entities) == 0 || len(sc.Instances) > 0) {
+		if err == nil && (len(sc.Entities)+len(sc.Instances) == 0) {
 			err = fmt.Errorf("invalid replace record")
 		}
 		return sc, err

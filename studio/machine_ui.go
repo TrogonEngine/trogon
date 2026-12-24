@@ -36,6 +36,25 @@ func (m *machinePanel) adjust(id, value string, change func(int)) {
 	m.stepper(m.rowBox(), "", value, 0, &pair)
 }
 
+// number is adjust with a value that can be typed.
+func (m *machinePanel) number(id, value string, change func(int), n number) {
+	var pair [2]button
+	for k, d := range []int{-1, 1} {
+		pair[k] = button{field: "machine/" + id, step: d, do: func() { change(d) }}
+	}
+	m.stepNumber(m.rowBox(), "", value, 0, &pair, n)
+}
+
+func (m *machinePanel) editNumber(id, value string, change func(int), n number) {
+	put := n.set
+	n.set = func(v float64) error {
+		err := put(v)
+		m.changed()
+		return err
+	}
+	m.number(id, value, func(d int) { change(d); m.changed() }, n)
+}
+
 func (m *machinePanel) edit(id, value string, change func(int)) {
 	m.adjust(id, value, func(d int) { change(d); m.changed() })
 }
@@ -188,16 +207,24 @@ func (m *machinePanel) edges() {
 		from = "Any"
 	}
 	m.adjust("transition", fmt.Sprintf("#%d  %s to %s", v.edge+1, from, t.To), func(d int) { v.edge, v.guard = (v.edge+n+d)%n, 0 })
-	m.edit("priority", fmt.Sprintf("Order   %d of %d", v.edge+1, n), func(d int) {
+	m.editNumber("priority", fmt.Sprintf("Order   %d of %d", v.edge+1, n), func(d int) {
 		i := (v.edge + n + d) % n
 		v.Transitions[i], v.Transitions[v.edge] = v.Transitions[v.edge], v.Transitions[i]
 		v.edge = i
-	})
+	}, number{name: "Order", label: "Order", now: float64(v.edge + 1), lo: 1, hi: float64(n), whole: true, set: func(x float64) error {
+		edge := v.Transitions[v.edge]
+		v.Transitions = slices.Delete(v.Transitions, v.edge, v.edge+1)
+		v.edge = int(x) - 1
+		v.Transitions = slices.Insert(v.Transitions, v.edge, edge)
+		return nil
+	}})
 	names := v.names(false)
 	m.edit("from", "From   "+from, func(d int) { t.From = graphNext(append([]string{""}, names...), t.From, d) })
 	m.edit("to", "To   "+t.To, func(d int) { t.To = graphNext(names, t.To, d) })
-	m.edit("exit", fmt.Sprintf("Min ticks   %d", t.Exit), func(d int) { t.Exit = uint16(min(65535, max(0, int(t.Exit)+d))) })
-	m.edit("fade", fmt.Sprintf("Fade ticks   %d", t.Fade), func(d int) { t.Fade = uint16(min(65535, max(0, int(t.Fade)+d))) })
+	m.editNumber("exit", fmt.Sprintf("Min ticks   %d", t.Exit), func(d int) { t.Exit = uint16(min(65535, max(0, int(t.Exit)+d))) },
+		number{name: "Min ticks", label: "Min ticks", now: float64(t.Exit), hi: 65535, whole: true, set: func(x float64) error { t.Exit = uint16(x); return nil }})
+	m.editNumber("fade", fmt.Sprintf("Fade ticks   %d", t.Fade), func(d int) { t.Fade = uint16(min(65535, max(0, int(t.Fade)+d))) },
+		number{name: "Fade ticks", label: "Fade ticks", now: float64(t.Fade), hi: 65535, whole: true, set: func(x float64) error { t.Fade = uint16(x); return nil }})
 	rule := string(t.Interrupt)
 	if rule == "" {
 		rule = "target"
@@ -227,7 +254,8 @@ func (m *machinePanel) edges() {
 	switch v.Parameters[i].Kind {
 	case anim.FloatParam:
 		m.edit("operator", "Test   "+string(c.Op), func(d int) { c.Op = graphNext([]anim.Op{anim.Above, anim.Below}, c.Op, d) })
-		m.edit("threshold", fmt.Sprintf("Value   %g", c.Value), func(d int) { c.Value = graphFloat(c.Value, d) })
+		m.editNumber("threshold", fmt.Sprintf("Value   %g", c.Value), func(d int) { c.Value = graphFloat(c.Value, d) },
+			number{name: "Value", label: "Value", now: float64(c.Value), lo: -endless, hi: endless, set: storeNumber(&c.Value)})
 	case anim.BoolParam:
 		m.edit("operator", "Test   "+string(c.Op), func(d int) { c.Op = graphNext([]anim.Op{anim.Set, anim.Unset}, c.Op, d) })
 	}
@@ -264,14 +292,12 @@ func (m *machinePanel) inputs() {
 				}
 			}
 		})
-		if p.Kind != anim.TriggerParam {
-			m.edit("default", fmt.Sprintf("Initial   %g", p.Value), func(d int) {
-				if p.Kind == anim.BoolParam {
-					p.Value = float32(max(0, d))
-				} else {
-					p.Value = graphFloat(p.Value, d)
-				}
-			})
+		switch p.Kind {
+		case anim.BoolParam:
+			m.edit("default", fmt.Sprintf("Initial   %g", p.Value), func(d int) { p.Value = float32(max(0, d)) })
+		case anim.FloatParam:
+			m.editNumber("default", fmt.Sprintf("Initial   %g", p.Value), func(d int) { p.Value = graphFloat(p.Value, d) },
+				number{name: "Initial", label: "Initial", now: float64(p.Value), lo: -endless, hi: endless, set: storeNumber(&p.Value)})
 		}
 		m.actions(graphAction{"rename-input", "Rename input", false, func() { m.e.machineName(true) }})
 	}
@@ -295,7 +321,18 @@ func (m *machinePanel) inputs() {
 		first := v.input / room * room
 		for i := first; i < min(first+room, n); i++ {
 			p := v.Parameters[i]
-			m.adjust(fmt.Sprintf("value/%d", i), p.Name+"   "+v.liveInput(p, 0), func(d int) { v.liveInput(p, d) })
+			id, value, step := fmt.Sprintf("value/%d", i), p.Name+"   "+v.liveInput(p, 0), func(d int) { v.liveInput(p, d) }
+			if p.Kind != anim.FloatParam {
+				m.adjust(id, value, step)
+				continue
+			}
+			f, _ := v.preview.Graph.Float(p.Name)
+			m.number(id, value, step, number{name: p.Name, label: p.Name, now: float64(v.preview.State.Floats[f]), lo: -endless, hi: endless, set: func(x float64) error {
+				if r := v.preview; r != nil {
+					r.State.SetFloat(f, float32(x))
+				}
+				return nil
+			}})
 		}
 	}
 	m.y = end - 144

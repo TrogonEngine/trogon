@@ -1,6 +1,7 @@
 package studio
 
 import (
+	"errors"
 	"fmt"
 	"image"
 	"math"
@@ -125,11 +126,24 @@ func (e *studio) adjustLength(key platform.Key) error {
 	case platform.Key0:
 		value = 100
 	}
-	if err := c.ed.SetBoneLength(j, value); err != nil {
+	return e.setLength(value)
+}
+
+func (e *studio) setLength(value float64) error {
+	j := e.char.rig.joint
+	if err := e.char.ed.SetBoneLength(j, value); err != nil {
 		return err
 	}
 	e.status = fmt.Sprintf("%s length    /    %.1f%%    /    0 resets length", j, value)
 	return nil
+}
+
+// rigTyped is rigChange for a typed number, whose field shows the error.
+func (e *studio) rigTyped(err error) error {
+	if err == nil {
+		e.rigChange(nil)
+	}
+	return err
 }
 
 func (e *studio) rigChange(err error) bool {
@@ -185,7 +199,7 @@ func (e *studio) paintRig(p painter, left, mid, right image.Rectangle) {
 			}
 		}})
 	} else {
-		p.paragraph(x, z, y, "No additional slots found in the part library.", theme.Quiet, 3)
+		p.paragraph(x, z, y, "The parts of this project have no more slots.", theme.Quiet, 3)
 	}
 
 	y = p.panel(mid, "Slot", s.ID) + 8
@@ -235,7 +249,7 @@ func (e *studio) paintJointPanel(p painter, r image.Rectangle) {
 	y := p.panel(r, "Skeleton", fmt.Sprint(len(joints))) + 6
 	x, z := r.Min.X+pad, r.Max.X-pad
 	if len(joints) == 0 {
-		p.paragraph(x, z, y, "No named skin joints.", theme.Quiet, 2)
+		p.paragraph(x, z, y, "No named joints. Name the bones of the model and import it again.", theme.Quiet, 2)
 		return
 	}
 	length, adjustable := ed.Assembly().BoneLength(v.joint)
@@ -266,15 +280,33 @@ func (e *studio) paintJointPanel(p painter, r image.Rectangle) {
 				}
 			}}
 		}
-		p.stepper(image.Rect(x+52, y, z, y+ctlH), "", fmt.Sprintf("%.1f%%", length), 0, &pair)
+		p.stepNumber(image.Rect(x+52, y, z, y+ctlH), "", fmt.Sprintf("%.1f%%", length), 0, &pair, number{unit: "%", now: length, lo: -endless, hi: endless, set: func(v float64) error {
+			if v <= 0 {
+				return errors.New("Type a number above 0")
+			}
+			return e.setLength(v)
+		}})
 		y += ctlH + 4
 	}
 	for i, label := range []string{"Yaw", "Pitch", "Roll", "X", "Y", "Z"} {
 		var value string
+		typed := number{lo: -endless, hi: endless}
 		if i < 3 {
-			value = fmt.Sprintf("%+.1f°", []float32{o.Yaw, o.Pitch, o.Roll}[i]*180/math.Pi)
+			angle := []float32{o.Yaw, o.Pitch, o.Roll}[i] * 180 / math.Pi
+			value = fmt.Sprintf("%+.1f°", angle)
+			typed.now, typed.unit = float64(angle), "°"
 		} else {
 			value = fmt.Sprintf("%+.2f", o.Translation[i-3])
+			typed.now = float64(o.Translation[i-3])
+		}
+		typed.set = func(v float64) error {
+			next := o
+			if i < 3 {
+				*[...]*float32{&next.Yaw, &next.Pitch, &next.Roll}[i] = float32(v * math.Pi / 180)
+			} else {
+				next.Translation[i-3] = float32(v)
+			}
+			return e.rigTyped(ed.SetJointOffset(j, next))
 		}
 		p.text(image.Rect(x, y, x+50, y+ctlH), label, theme.Small, theme.Soft, false)
 		var pair [2]button
@@ -290,7 +322,7 @@ func (e *studio) paintJointPanel(p painter, r image.Rectangle) {
 				e.rigChange(ed.SetJointOffset(j, next))
 			}}
 		}
-		p.stepper(image.Rect(x+52, y, z, y+ctlH), "", value, 0, &pair)
+		p.stepNumber(image.Rect(x+52, y, z, y+ctlH), "", value, 0, &pair, typed)
 		y += ctlH + 4
 	}
 	p.button(image.Rect(x, y, z, y+ctlH), action{label: "Reset joint", off: o == (character.JointOffset{})}, button{field: "rig/reset", do: func() { e.rigChange(ed.SetJointOffset(j, character.JointOffset{})) }})

@@ -86,6 +86,17 @@ func (d *Document) PreviewTextures() (map[assets.GUID]gfx.TextureData, error) {
 	return result, nil
 }
 
+// SetFilm sets the thin film over the surface: its strength, its index of
+// refraction and its thickness in nanometres. No strength removes it.
+func (d *Document) SetFilm(strength, ior, thickness float32) error {
+	f := d.history[d.cursor]
+	if strength == 0 {
+		ior, thickness = 0, 0
+	}
+	f.Optics.Film, f.Optics.FilmIOR, f.Optics.FilmThickness = strength, ior, thickness
+	return d.edit("Thin film", f)
+}
+
 func (d *Document) SetSurface(s *gfx.SurfaceGraph) error {
 	f := d.history[d.cursor]
 	f.Surface = s

@@ -15,7 +15,11 @@ type transformDrag struct {
 	start          image.Point
 	normal, anchor vec
 	edgeOn         bool
+	copy, left     bool // Alt or Shift makes a copy; left once the originals have their place
 	err            error
+	keys           bool   // started from the keyboard, so the pointer does not move it
+	text           string // the typed number
+	corners        *cornerSnap
 }
 
 // intersect maps the pointer back onto the original constraint plane.
@@ -36,12 +40,8 @@ func (e *studio) beginTransform(frame gizmoFrame, h transformHandle, pt image.Po
 		e.fail(err)
 		return
 	}
-	d := &transformDrag{frame: frame, handle: h, start: pt, edit: edit, normal: frame.axes[h.axis]}
-	towardEye := e.view.eye().Sub(frame.pivot).Normalize()
-	if h.kind == axisHandle {
-		d.normal = towardEye.Sub(d.normal.Mul(towardEye.Dot(d.normal))).Normalize()
-	}
-	d.edgeOn = h.kind == ringHandle && math.Abs(float64(towardEye.Dot(d.normal))) < .12
+	d := &transformDrag{frame: frame, handle: h, start: pt, edit: edit, copy: e.alt || e.access.shift, normal: frame.axes[h.axis]}
+	e.aim(d)
 	if h.kind != uniformHandle && !d.edgeOn {
 		var ok bool
 		d.anchor, ok = d.intersect(&e.view, pt)
@@ -51,6 +51,15 @@ func (e *studio) beginTransform(frame gizmoFrame, h transformHandle, pt image.Po
 		}
 	}
 	e.drag = &drag{id: e.current().id, transform: d}
+}
+
+// aim finds the plane on which the pointer of a drag moves.
+func (e *studio) aim(d *transformDrag) {
+	towardEye := e.view.eye().Sub(d.frame.pivot).Normalize()
+	if d.handle.kind == axisHandle || d.handle.kind == stretchHandle {
+		d.normal = towardEye.Sub(d.normal.Mul(towardEye.Dot(d.normal))).Normalize()
+	}
+	d.edgeOn = d.handle.kind == ringHandle && math.Abs(float64(towardEye.Dot(d.normal))) < .12
 }
 
 func (e *studio) dragTransform(d *transformDrag, pt, size image.Point) {
@@ -64,7 +73,32 @@ func (e *studio) dragTransform(d *transformDrag, pt, size image.Point) {
 	var delta vec
 	q, scale := mgl32.QuatIdent(), float32(1)
 	label := h.String()
-	if pt != d.start {
+	if d.copy {
+		if !d.left {
+			if err := e.leaveOriginals(d); err != nil {
+				e.cancelDrag()
+				e.fail(err)
+				return
+			}
+		}
+		label = "Copy    /    " + label
+	}
+	typed := d.typing()
+	var typedErr error
+	if typed {
+		var v float32
+		v, typedErr = d.typedValue()
+		switch h.kind {
+		case axisHandle:
+			delta = g.axes[h.axis].Mul(v)
+		case ringHandle:
+			q = mgl32.QuatRotate(mgl32.DegToRad(v), g.axes[h.axis])
+		default:
+			scale = v
+		}
+		label += "    /    " + d.text
+	}
+	if pt != d.start && !typed {
 		var at vec
 		if h.kind != uniformHandle && !d.edgeOn {
 			var ok bool
@@ -83,13 +117,40 @@ func (e *studio) dragTransform(d *transformDrag, pt, size image.Point) {
 					continue
 				}
 				diff := at.Sub(d.anchor).Dot(a)
-				if e.tools().GridSnap {
+				if e.snapping() {
 					base := g.pivot.Dot(a)
 					diff = e.snap(base+diff) - base
 				}
 				delta = delta.Add(a.Mul(diff))
 			}
+			if e.options().SnapObjects != e.ctrl {
+				raw := vec{}
+				for i, a := range g.axes {
+					if (i == h.axis) == (h.kind == axisHandle) {
+						raw = raw.Add(a.Mul(at.Sub(d.anchor).Dot(a)))
+					}
+				}
+				if d.corners == nil {
+					d.corners = e.newCornerSnap(d.edit)
+				}
+				raw = d.corners.pull(g, raw, func(by vec) vec {
+					if along := g.axes[h.axis].Mul(by.Dot(g.axes[h.axis])); h.kind == axisHandle {
+						return along
+					} else {
+						return by.Sub(along)
+					}
+				})
+				if d.corners.on {
+					delta = raw
+				}
+			} else if d.corners != nil {
+				d.corners.on = false
+			}
 			label += fmt.Sprintf("    /    Δ %.2f, %.2f, %.2f m", delta[0], delta[1], delta[2])
+			e.drag.note = fmt.Sprintf("%.2f, %.2f, %.2f m", delta[0], delta[1], delta[2])
+			if h.kind == axisHandle {
+				e.drag.note = fmt.Sprintf("%.2f m", delta.Dot(g.axes[h.axis]))
+			}
 		case ringHandle:
 			var angle float64
 			if d.edgeOn {
@@ -102,19 +163,48 @@ func (e *studio) dragTransform(d *transformDrag, pt, size image.Point) {
 				a, b := d.anchor.Sub(g.pivot), at.Sub(g.pivot)
 				angle = math.Atan2(float64(d.normal.Dot(a.Cross(b))), float64(a.Dot(b)))
 			}
+			if e.snapping() {
+				angle = math.Round(angle/e.turnStep()) * e.turnStep()
+			}
 			q = mgl32.QuatRotate(float32(angle), d.normal)
-			label += fmt.Sprintf("    /    %.1f°", angle*180/math.Pi)
+			e.drag.note = fmt.Sprintf("%.1f°", angle*180/math.Pi)
+			label += "    /    " + e.drag.note
+		case stretchHandle:
+			a := g.axes[h.axis]
+			scale = max(.01, at.Sub(g.pivot).Dot(a)/d.anchor.Sub(g.pivot).Dot(a))
+			if e.snapping() {
+				scale = snapFactor(scale)
+			}
+			e.drag.note = fmt.Sprintf("%.2f×", scale)
+			label += "    /    " + e.drag.note
 		case uniformHandle:
 			p := pt.Sub(d.start)
 			scale = float32(math.Exp2(max(-10, min(10, float64(p.X-p.Y)/104))))
+			if e.snapping() {
+				scale = snapFactor(scale)
+			}
+			e.drag.note = fmt.Sprintf("%.2f×", scale)
 			label += fmt.Sprintf("    /    %.3f×", scale)
 		}
 	}
-	d.err = d.edit.preview(e.nodes, g.pivot, delta, q, scale)
-	if d.err != nil {
-		e.status = d.err.Error()
+	if h.kind == stretchHandle {
+		d.err = d.edit.stretch(e.nodes, g, h.axis, scale)
 	} else {
-		e.status = label + "    /    Esc cancels"
+		d.err = d.edit.preview(e.nodes, g.pivot, delta, q, scale)
+	}
+	if d.err == nil {
+		d.err = typedErr
+	}
+	if typed {
+		e.drag.note = d.typedNote()
+	}
+	switch {
+	case d.err != nil:
+		e.status = d.err.Error()
+	case typed:
+		e.status = label + "    /    Enter applies    /    Esc cancels"
+	default:
+		e.status = label + e.snapHint() + "    /    Esc cancels"
 	}
 	e.redraw()
 }

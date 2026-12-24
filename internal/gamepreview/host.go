@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -50,6 +51,9 @@ type Config struct {
 	WatchDir            string // optional source tree to monitor instead of just the main package
 	Dir, Project, Scene string
 	MaxMemoryBytes      uint64
+	// BuildLog and GameLog optionally receive all that the Go tool and the
+	// game write to stderr, from other goroutines.
+	BuildLog, GameLog io.Writer
 }
 
 type Host struct {
@@ -68,6 +72,9 @@ type Host struct {
 	command framepipe.Command
 	sending bool
 	latest  *image.RGBA
+	paused  bool
+	steps   int // frames to run although paused
+	slow    int // the game's time is this many times slower; 0 and 1 are full speed
 }
 
 // Start watches a trusted Go main package tree. The project is the game's
@@ -132,6 +139,31 @@ func (h *Host) Rebuild() {
 	default:
 	}
 }
+
+// Pause holds the game still. It gets no time, because it only moves on when
+// a frame is asked for; preview.Run leaves the wait out of the game's clock.
+func (h *Host) Pause(on bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.paused, h.steps = on, 0
+}
+
+// Step lets a paused game run for one frame.
+func (h *Host) Step() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.paused {
+		h.steps++
+	}
+}
+
+// Slow makes the game's clock run at one part of full speed.
+func (h *Host) Slow(part int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.slow = part
+}
+
 func (h *Host) Stop()        { h.cancel() }
 func (h *Host) Close() error { h.Stop(); return h.tasks.Shutdown(6 * time.Second) }
 func (h *Host) Done() bool   { return len(h.tasks.Running()) == 0 }
@@ -255,6 +287,7 @@ func (h *Host) frames(ctx context.Context, g *game) error {
 	defer ticker.Stop()
 	var buf *image.RGBA
 	var events []core.InputEvent
+	var drawn image.Point
 	for {
 		select {
 		case <-ctx.Done():
@@ -269,9 +302,18 @@ func (h *Host) frames(ctx context.Context, g *game) error {
 			return nil
 		}
 		size := h.size
+		// Only a frame can give the picture a new size or reach a worker.
+		if h.paused && h.steps == 0 && size == drawn && h.command.Slot == 0 {
+			h.mu.Unlock()
+			continue
+		}
+		h.steps, drawn = max(0, h.steps-1), size
 		events, h.pending = h.pending, events[:0]
 		command := h.command
 		h.command = framepipe.Command{}
+		if slow := max(1, h.slow); command.Slot == 0 && slow != max(1, g.slow) {
+			g.slow, command = slow, framepipe.Command{Action: framepipe.SetSpeed, Resident: uint64(slow)}
+		}
 		h.mu.Unlock()
 		if buf == nil {
 			select {

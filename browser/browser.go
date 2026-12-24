@@ -170,7 +170,13 @@ func WalkOrder(a, b string) int {
 	}
 }
 
-func decode(ctx context.Context, root *os.Root, imp bake.Importer, name string, m *bake.Meta, data []byte) (outputs []bake.Output, err error) {
+func decode(ctx context.Context, root *os.Root, imp bake.Importer, name string, m *bake.Meta, data []byte) ([]bake.Output, error) {
+	outputs, _, err := decodeWarn(ctx, root, imp, name, m, data)
+	return outputs, err
+}
+
+// decodeWarn is decode that also returns what the importer warns of.
+func decodeWarn(ctx context.Context, root *os.Root, imp bake.Importer, name string, m *bake.Meta, data []byte) (outputs []bake.Output, warnings []string, err error) {
 	defer func() {
 		if v := recover(); v != nil {
 			outputs = nil
@@ -178,11 +184,11 @@ func decode(ctx context.Context, root *os.Root, imp bake.Importer, name string, 
 		}
 	}()
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	lim := assets.DefaultLimits()
 	if int64(len(data)) > lim.MaxFileBytes {
-		return nil, fmt.Errorf("%s exceeds import limit", name)
+		return nil, nil, fmt.Errorf("%s exceeds import limit", name)
 	}
 	in := bake.NewImportContext(name, m.GUID, data, m.Settings, lim, func(p string) ([]byte, error) {
 		if !valid(p) {
@@ -191,12 +197,12 @@ func decode(ctx context.Context, root *os.Root, imp bake.Importer, name string, 
 		return read(root, p, lim.MaxFileBytes)
 	})
 	if err := imp.Import(ctx, in); err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
+		return nil, nil, fmt.Errorf("%s: %w", name, err)
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return in.Outputs(), nil
+	return in.Outputs(), in.Warnings(), nil
 }
 
 // Import validates the complete source before publishing its GUID. A reader

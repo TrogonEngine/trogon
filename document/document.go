@@ -117,12 +117,13 @@ func OpenWithPrefabs(app *core.App, root, name string, recovery Recovery, src wo
 		if err != nil {
 			return nil, err
 		}
-		if len(scene.Instances) > 0 {
+		if replay := recovery.Replay || recovery.Safe; len(scene.Instances) > 0 || replay {
+			// A journal may hold the step that placed the first prefab.
 			d.files, err = d.readPrefabs()
 			if err != nil {
 				return nil, err
 			}
-			if (recovery.Replay || recovery.Safe) && recovery.From == "" {
+			if replay && recovery.From == "" {
 				if err := d.restorePrefabBases(); err != nil {
 					return nil, err
 				}

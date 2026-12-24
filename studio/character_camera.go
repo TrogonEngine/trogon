@@ -15,12 +15,13 @@ import (
 // Orthographic inspection. Distance is in quarter stops from the original
 // framing. The pivot can follow an animated joint or the worn part in a slot.
 type meshCamera struct {
-	yaw, pitch, distance int
-	joint, slot          string
-	portrait             bool
+	yaw, pitch  int
+	distance    float64 // a typed one may lie between two stops
+	joint, slot string
+	portrait    bool
 }
 
-func (c meshCamera) factor() float32 { return float32(math.Exp2(float64(c.distance) / 4)) }
+func (c meshCamera) factor() float32 { return float32(math.Exp2(c.distance / 4)) }
 
 type meshProjection struct {
 	pivot    vec
@@ -156,7 +157,7 @@ func (m *characterMesh) projection(w, h float32) meshProjection {
 
 func (cam *meshCamera) orbit(d int) { cam.yaw = (cam.yaw + 360 + d*15) % 360 }
 func (cam *meshCamera) tilt(d int)  { cam.pitch = max(-90, min(90, cam.pitch+d*10)) }
-func (cam *meshCamera) move(d int)  { cam.distance = max(-12, min(8, cam.distance+d)) }
+func (cam *meshCamera) move(d int)  { cam.distance = max(-12, min(8, cam.distance+float64(d))) }
 
 func (c *characterView) cameraKey(key platform.Key) bool {
 	if key == platform.KeyO {
@@ -198,19 +199,26 @@ func (e *studio) paintCamera(p painter, dock image.Rectangle) {
 	cam := &c.mesh.camera
 	x, z := dock.Min.X+pad, dock.Max.X-pad
 	y := p.panel(dock, "Camera", "Preview only") + 10
-	row := func(label, field, value string, step func(int)) {
+	row := func(label, field, value string, step func(int), n *number) {
 		split := x + 72
 		p.text(image.Rect(x, y, split, y+ctlH), label, theme.Small, theme.Soft, false)
 		var pair [2]button
 		for i, d := range []int{-1, 1} {
 			pair[i] = button{field: "camera/" + field, step: d, do: func() { step(d) }}
 		}
-		p.stepper(image.Rect(split, y, z, y+ctlH), "", value, 0, &pair)
+		if at := image.Rect(split, y, z, y+ctlH); n != nil {
+			p.stepNumber(at, "", value, 0, &pair, *n)
+		} else {
+			p.stepper(at, "", value, 0, &pair)
+		}
 		y += ctlH + 5
 	}
-	row("Yaw", "yaw", fmt.Sprintf("%d°", cam.yaw), cam.orbit)
-	row("Pitch", "pitch", fmt.Sprintf("%+d°", cam.pitch), cam.tilt)
-	row("Distance", "distance", fmt.Sprintf("%.0f%%", 100*cam.factor()), cam.move)
+	row("Yaw", "yaw", fmt.Sprintf("%d°", cam.yaw), cam.orbit, &number{unit: "°", now: float64(cam.yaw), lo: -endless, hi: endless, whole: true,
+		set: func(v float64) error { cam.yaw = (int(math.Mod(v, 360)) + 360) % 360; return nil }})
+	row("Pitch", "pitch", fmt.Sprintf("%+d°", cam.pitch), cam.tilt, &number{unit: "°", now: float64(cam.pitch), lo: -90, hi: 90, whole: true,
+		set: func(v float64) error { cam.pitch = int(v); return nil }})
+	row("Distance", "distance", fmt.Sprintf("%.0f%%", 100*cam.factor()), cam.move, &number{unit: "%", now: float64(100 * cam.factor()), lo: 12.5, hi: 400,
+		set: func(v float64) error { cam.distance = max(-12, min(8, 4*math.Log2(v/100))); return nil }})
 	mid := (x + z) / 2
 	for i, angle := range []int{90, 180} {
 		a, b := x, mid-2
@@ -235,7 +243,7 @@ func (e *studio) paintCamera(p painter, dock image.Rectangle) {
 		if !slices.Contains(joints, c.cameraJoint) {
 			c.cameraJoint = joints[0]
 		}
-		row("Joint", "joint", c.cameraJoint, func(d int) { c.cameraJoint = joints[(slices.Index(joints, c.cameraJoint)+d+len(joints))%len(joints)] })
+		row("Joint", "joint", c.cameraJoint, func(d int) { c.cameraJoint = joints[(slices.Index(joints, c.cameraJoint)+d+len(joints))%len(joints)] }, nil)
 		active := cam.joint == c.cameraJoint
 		p.button(image.Rect(x, y, z, y+ctlH), action{label: "Focus joint", primary: active}, button{field: "camera/focus", selected: active, do: func() { cam.joint, cam.slot, cam.portrait = c.cameraJoint, "", false }})
 		y += ctlH + 5

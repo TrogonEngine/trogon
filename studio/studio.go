@@ -82,6 +82,16 @@ type Config struct {
 	PrepareRestart  PrepareRestart
 	Resume          *Resume // restore view state alongside journal recovery
 	Live            <-chan LiveChange
+	// OpenProject receives the folder that was chosen in place of this
+	// project, once Run has closed the window. Without it Studio offers no
+	// other project.
+	OpenProject func(dir string)
+	// StartPage opens with the list of projects only. Project is then a
+	// folder nobody works in.
+	StartPage bool
+	// KeepScenes opens the scenes that were open last time, even if they
+	// are not the ones in Scenes. Set it when nobody asked for a scene.
+	KeepScenes bool
 }
 
 // Run opens the window and returns when it closes. Call it from the main
@@ -126,18 +136,35 @@ func Run(ctx context.Context, cfg Config) error {
 	if e.resume != nil {
 		e.recover = true
 	}
-	return e.run(ctx)
+	e.openOther, e.start, e.keepTabs = cfg.OpenProject, cfg.StartPage, cfg.KeepScenes
+	if err := e.noteProject(); err != nil {
+		fmt.Fprintln(os.Stderr, "Recent projects:", err)
+	}
+	e.setProgram()
+	err := e.run(ctx)
+	if err == nil && e.next != "" && e.openOther != nil {
+		e.openOther(e.next)
+	}
+	return err
 }
 
 type studio struct {
 	program    *codePreview
 	lastOutput image.Point // framebuffer size of the last layout, even when invalidated
 	prefab     prefabPanel
+	asking     *pointing // what the next click in the view chooses
 	core.BasePlugin
 	session
+	common commonState
+	sim    *sim3D // the 3D physics of Play, while it runs
 	rooms
 	game gameView
+	playState
+	out       output
+	colliders colliderView
+	stats     frameStats
 	windowState
+	outlineErr            error // the first one, logged once
 	view                  viewport
 	mapLayer              mapLayer
 	tiles                 tilePanel
@@ -162,11 +189,13 @@ type studio struct {
 	resume                *Resume
 	liveState
 	preferences
+	filesState
 	updateReady          <-chan string
 	updateVersion        string
 	status               string
 	failed               string // the status that reports the last error
 	events               []core.InputEvent
+	work                 frameWork // the steps the inputs system leaves for the safe point
 	pointerX, pointerY   float32
 	displayScale         float64         // host pixels per point at the last paint
 	painted              image.Point     // pixels of the last paint, zero when it is out of date
@@ -184,6 +213,28 @@ type studio struct {
 	propBrush            uuid.UUID
 	brushSize, brushMode int
 	sourceTop            int
+	look                 *lookDrag
+	landed               uint8 // keys of a finished flight that are still down
+	memory               viewMemory
+	menu                 *popup
+	tips                 tips
+	numbers              numberFields
+	tour                 tour
+	show3D               viewShow
+	quarters             quarters
+	refusal              refusalNote
+	tabPlaces            []tabPlace
+	picture              viewPicture
+	pictures             string // where pictures go; empty for the usual folder
+	ruler                ruler
+	spoke                statusMark
+	flow                 flowState
+	browse               func(address string) error // opens the manual; nil for the browser
+	parts                partList
+	press                viewPress
+	clip                 *objectClip               // what Ctrl+C copied
+	alt                  bool                      // held
+	angles               map[uuid.UUID]typedAngles // of rotations typed in the inspector
 	handles              gizmoMode
 	localPivot           bool
 	land                 *terrain.Plugin
@@ -196,6 +247,7 @@ type studio struct {
 	ticks                int // simulation ticks since the last preview step
 	commands             *extension.Registry
 	assetPanel           *assetPanel
+	tree                 treeState
 	dropped              []string // files dropped on the window, waiting to be imported
 	commandPage          int      // first extension in the hierarchy menu
 	modules              []module.Page
@@ -207,6 +259,9 @@ type studio struct {
 	frameReport          frameReport
 	log                  *slog.Logger
 	err                  error
+
+	assetDock
+	shot cameraShot // what the selected camera sees
 }
 
 func (e *studio) run(ctx context.Context) error {
@@ -219,13 +274,13 @@ func (e *studio) run(ctx context.Context) error {
 			}
 		}
 	}
-	e.log = slog.New(core.NewRedactHandler(slog.NewTextHandler(os.Stderr, nil)))
+	e.log = slog.New(core.NewRedactHandler(e.out.log.handler(slog.NewTextHandler(os.Stderr, nil))))
 	e.win = window.New(e.windowConfig(e.log))
 	var err error
 	if e.library, err = openLibrary(e.root, link.Tools(), e.log); err != nil {
 		return err
 	}
-	renderer := scenerender.New(scenerender.Config{World: "viewport", Surface: true, Panel: e.panel, OverrideViewport: e.machineViewport, ViewportLighting: e.viewportLighting, Log: e.log, OnPendingChanged: func() { e.upload = true }})
+	renderer := scenerender.New(scenerender.Config{World: "viewport", Surface: true, Panel: e.panel, OverrideViewport: e.overrideViewport, ViewportLighting: e.viewportLighting, Log: e.log, OnPendingChanged: func() { e.upload = true }})
 	if land, own := landPlugin(e.plugins, e.log); own {
 		e.land, e.plugins = land, append(e.plugins, land)
 	} else {
@@ -260,8 +315,9 @@ func (e *studio) run(ctx context.Context) error {
 // the text that is typed, not only the keys.
 func (e *studio) windowConfig(log *slog.Logger) window.Config {
 	opts := e.options()
+	width, height := e.openSize()
 	return window.Config{
-		Title: e.windowTitle(), Width: opts.WindowWidth, Height: opts.WindowHeight, Logger: log, TextInput: true,
+		Title: e.windowTitle(), Width: width, Height: height, Logger: log, TextInput: true,
 		OnCloseRequest: e.deferClose,
 		NoVSync:        !opts.VSync, LowPower: opts.LowPower, MaxFPS: opts.MaxFPS,
 		NeedsDraw: e.needsDraw, RedrawOnChange: true,
@@ -290,6 +346,7 @@ func smooth(r *render.Renderer, mode int) error {
 }
 
 func (e *studio) Init(a *core.App) error {
+	e.simulate = e.simulation
 	if pk, ok := a.Resource[*gfx.Packets](); ok {
 		pk.AddChangeSource(e.machineChanged)
 	}
@@ -360,8 +417,12 @@ func (e *studio) Init(a *core.App) error {
 			return err
 		}
 	}
+	e.recallCamera()
 	e.startView()
 	e.restore(e.resume)
+	if e.win != nil && e.program == nil {
+		e.openDesktop()
+	}
 	if e.live != nil {
 		e.initLive()
 	}
@@ -374,6 +435,11 @@ func (e *studio) Init(a *core.App) error {
 	if e.resume != nil {
 		e.resume.Opened = true
 	}
+	if e.start {
+		e.openProjects()
+	}
+	e.welcome()
+	e.greet()
 	return nil
 }
 
@@ -381,14 +447,18 @@ func (e *studio) Build(a *core.App) error {
 	if err := gameplay.Register(a); err != nil {
 		return err
 	}
+	if err := registerParts(a); err != nil {
+		return err
+	}
 	if err := registerPlayerSettings(a); err != nil {
 		return err
 	}
+	e.work.log = e.log
 	if err := a.AddSystem(core.Update, core.System{Name: "editor.inputs", Run: func(*core.SystemCtx) {
 		events, ticks := e.events, e.ticks
 		e.events, e.ticks = e.events[:0], 0
 		post := func(fn func()) {
-			if err := a.Post(fn); err != nil {
+			if err := e.work.add(a.Post, fn); err != nil {
 				e.err = err
 				a.RequestQuit()
 			}
@@ -402,28 +472,38 @@ func (e *studio) Build(a *core.App) error {
 		// The running copy steps between frames, where a failure may
 		// destroy it.
 		if ticks > 0 {
-			post(func() { e.advance(ticks) })
+			post(func() { e.advance(e.slowed(ticks)) })
 		}
 		post(func() {
 			e.stepDesign(time.Now())
+			e.stepOver(time.Now())
+			if m := e.menu; m != nil {
+				if b, ok := m.body.(*picturePicker); ok {
+					b.poll(e)
+				}
+			}
+			e.stepFly(time.Now())
+			e.endSim()
+			e.stepPress(time.Now())
+			e.stepRefusal(time.Now())
+			e.stepTip(time.Now(), slices.ContainsFunc(events, func(ev core.InputEvent) bool { return ev.Kind == core.InputPress }))
+			e.stepTour()
 			e.pollUpdate()
 			e.pollLive()
 			e.pollGame()
+			e.pollOutput(time.Now())
 			e.pollRouteComparison()
 			e.pollGameplayChecks()
 			e.pollAssetPanel()
-			if e.win != nil {
-				for _, d := range e.win.TakeFileDrops() {
-					e.dropped = append(e.dropped, d.Paths...)
-				}
-			}
+			e.takeDrops()
 			e.importDropped()
 		})
 		if e.view.meshes.poll() {
 			post(e.redraw)
 		}
 		moved := false
-		for _, ev := range events {
+		for i, ev := range events {
+			post := e.numberFirst(post, ev)
 			if ev.Kind == core.InputPointer {
 				e.pointerX, e.pointerY = ev.X, ev.Y
 				moved = true
@@ -437,6 +517,12 @@ func (e *studio) Build(a *core.App) error {
 			if e.game.host != nil {
 				x, y := e.pointerX, e.pointerY
 				post(func() { e.gameInput(ev, x, y) })
+				moved = false
+				continue
+			}
+			if e.sheet != nil {
+				x, y := e.pointerX, e.pointerY
+				post(func() { e.sheetInput(ev, x, y) })
 				moved = false
 				continue
 			}
@@ -455,11 +541,22 @@ func (e *studio) Build(a *core.App) error {
 			}
 			blur := ev.Kind == core.InputFocus && ev.X == 0
 			if blur || ev.Kind == core.InputReset {
-				post(func() { e.access.shift = false; e.access.returns = nil; e.leaveControls() })
+				post(func() {
+					if e.sim != nil {
+						e.sim.keys = 0
+					}
+				})
+				post(func() { e.access.shift, e.alt = false, false; e.access.returns = nil; e.leaveControls() })
 			}
 			if e.design.on && !e.panelOpen {
+				if passedOver(events, i) {
+					continue
+				}
 				x, y := e.pointerX, e.pointerY
 				post(func() {
+					if e.assetInput(ev, x, y) {
+						return
+					}
 					if ev.Kind == core.InputPress && ev.Device == core.DeviceKeyboard && modifiers[ev.Code] == 0 &&
 						e.design.on && !e.panelOpen && e.controlKey(ev.Code, e.design.mods.IsCtrl(), e.design.mods.IsShift()) {
 						return
@@ -470,11 +567,20 @@ func (e *studio) Build(a *core.App) error {
 					if ev.Kind == core.InputPress && ev.Device == core.DeviceMouse {
 						e.leaveControls()
 					}
+					if ev.Kind == core.InputText && e.typedKey(rune(ev.X)) || ev.Kind == core.InputPress && ev.Device == core.DeviceKeyboard && modifiers[ev.Code] == 0 && e.pressKey(ev.Code, false) {
+						return
+					}
 					e.designInput(ev, x, y)
 				})
 				if blur {
 					post(e.lostFocus)
 				}
+				moved = false
+				continue
+			}
+			if e.overTakes(ev) {
+				x, y := e.pointerX, e.pointerY
+				post(func() { e.overInput(ev, x, y) })
 				moved = false
 				continue
 			}
@@ -488,7 +594,9 @@ func (e *studio) Build(a *core.App) error {
 				x, y := e.pointerX, e.pointerY
 				post(func() {
 					if pt, _, ok := e.logicalAt(x, y); ok {
-						e.scrollView(pt, ev.Y)
+						if !e.scrollOutput(pt, ev.Y) {
+							e.scrollView(pt, ev.Y)
+						}
 					}
 				})
 				continue
@@ -498,13 +606,35 @@ func (e *studio) Build(a *core.App) error {
 				post(func() { e.pointer(x, y); e.release() })
 				moved = false
 			}
+			if ev.Device == core.DeviceMouse && (ev.Code == platform.MouseRight || ev.Code == platform.MouseMiddle) && (ev.Kind == core.InputPress || ev.Kind == core.InputRelease) {
+				x, y := e.pointerX, e.pointerY
+				post(func() {
+					pt, size, ok := e.logicalAt(x, y)
+					switch {
+					case !ok:
+						e.look = nil
+					case ev.Kind == core.InputPress:
+						e.beginLook(pt, size, ev.Code)
+					default:
+						e.pointer(x, y)
+						e.endLook(pt, size, image.Pt(int(x), int(y)), ev.Code)
+					}
+				})
+				moved = false
+				continue
+			}
 			if ev.Kind == core.InputText {
 				post(func() {
-					if e.fieldText(rune(ev.X)) {
+					if e.dragRune(rune(ev.X)) || e.fieldText(rune(ev.X)) {
 						return
 					}
-					if e.assetPanel != nil {
-						e.assetText(rune(ev.X))
+					if e.treeText(rune(ev.X)) || e.outputText(rune(ev.X)) {
+						return
+					}
+					if e.assetText(rune(ev.X)) {
+						return
+					}
+					if e.typedKey(rune(ev.X)) {
 						return
 					}
 					e.dialogueText(rune(ev.X))
@@ -520,7 +650,18 @@ func (e *studio) Build(a *core.App) error {
 			}
 			if ev.Device == core.DeviceKeyboard && (ev.Code == platform.KeyLeftControl || ev.Code == platform.KeyRightControl) {
 				e.ctrl = ev.Kind == core.InputPress
+				post(e.redrag)
 				continue
+			}
+			if ev.Device == core.DeviceKeyboard && (ev.Code == platform.KeyLeftAlt || ev.Code == platform.KeyRightAlt) {
+				post(func() { e.alt = ev.Kind == core.InputPress })
+				continue
+			}
+			if ev.Kind == core.InputRelease && ev.Device == core.DeviceKeyboard && flyKeys[ev.Code] != 0 {
+				post(func() { e.flyRelease(ev.Code) })
+			}
+			if ev.Kind == core.InputRelease && ev.Device == core.DeviceKeyboard && walkKeys[ev.Code] != 0 {
+				post(func() { e.walkRelease(ev.Code) })
 			}
 			if ev.Kind != core.InputPress || ev.Device != core.DeviceKeyboard && (ev.Device != core.DeviceMouse || ev.Code != platform.MouseLeft) {
 				continue
@@ -530,7 +671,7 @@ func (e *studio) Build(a *core.App) error {
 			post(func() {
 				if ev.Device == core.DeviceMouse {
 					e.click(x, y, ctrl)
-				} else {
+				} else if !e.walkKey(ev.Code, ctrl) && !e.pressKey(ev.Code, ctrl) {
 					e.execute(ev.Code, ctrl)
 				}
 			})
@@ -567,7 +708,11 @@ func (e *studio) Build(a *core.App) error {
 		}
 		renderer, _ := ctx.Resource[gfx.Renderer]()
 		r, _ := renderer.(*render.Renderer)
-		e.prepareMap(r, image.Pt(w, h))
+		e.prepareView(r, image.Pt(w, h))
+		e.shootCamera(r, ctx.MustResource[*gfx.Packets]())
+		e.shootQuarters(r, ctx.MustResource[*gfx.Packets]())
+		e.shootPicture(r, ctx.MustResource[*gfx.Packets]())
+		e.readColour(a, r, ctx.MustResource[*gfx.Packets](), image.Pt(w, h))
 		if d := e.frameReport.inspect; d != nil && d.queued && r != nil {
 			packet, _ := ctx.MustResource[*gfx.Packets]().Front()
 			d.capture(r, packet)
@@ -588,6 +733,7 @@ func (e *studio) Build(a *core.App) error {
 			return
 		}
 		e.readPick(a, ctx, image.Pt(w, h))
+		e.endStats(time.Now())
 		if r != nil {
 			e.readFigure(r)
 		}
@@ -629,6 +775,10 @@ func (e *studio) present(out image.Point) error {
 // Shutdown runs once the GPU is idle, before its device closes.
 func (e *studio) Shutdown(*core.App) error {
 	saveErr := e.endSave()
+	e.leaveCameras(true)
+	if err := e.keepDesktop(); err != nil {
+		e.log.Warn("studio: the size of the window is not kept", "err", err)
+	}
 	playErr := e.design.stopPlay()
 	e.machineLayer.release()
 	e.figures.release()
@@ -638,21 +788,20 @@ func (e *studio) Shutdown(*core.App) error {
 		e.gpu.close()
 		e.gpu = nil
 	}
-	return errors.Join(saveErr, playErr, e.char.closeSpeech(), e.closeStage(), e.game.close())
+	return errors.Join(saveErr, playErr, e.char.closeSpeech(), e.stopSound(), e.closeStage(), e.game.close(), e.flow.close())
 }
 
-var (
-	errNoScreen    = errors.New("no screen: pass -screen screens/name.screen")
-	errNoCharacter = errors.New("no character: pass -character name.character")
-)
-
 func (e *studio) execute(key platform.Key, ctrl bool) {
+	e.act()
 	if e.closing != nil || e.quitApproved {
 		e.closeKey(key)
 		return
 	}
-	e.pendingPick = nil
-	if e.fieldKey(key, ctrl) {
+	if e.numberKey(key, ctrl) {
+		return
+	}
+	e.pendingPick, e.press.down = nil, false
+	if e.fieldKey(key, ctrl) || e.treeKey(key, ctrl) || e.outputKey(key, ctrl) || e.assetKey(key, ctrl) {
 		return
 	}
 	if e.dockDrag() != nil {
@@ -670,6 +819,20 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 	if e.char.draft != nil {
 		e.leaveControls()
 		e.dialogueKey(key, ctrl)
+		return
+	}
+	if e.flyKey(key, ctrl) {
+		return
+	}
+	e.look = nil
+	if e.sheet != nil {
+		e.sheetKey(key, ctrl)
+		return
+	}
+	if e.menu != nil {
+		if !e.bodyKey(key, ctrl) {
+			e.menuKey(key)
+		}
 		return
 	}
 	if e.controlKey(key, ctrl, e.access.shift) {
@@ -725,10 +888,6 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		e.redraw()
 		return
 	}
-	if e.assetPanel != nil {
-		e.assetKey(key, ctrl)
-		return
-	}
 	if e.compare.run != nil {
 		e.comparisonKey(key)
 		return
@@ -779,30 +938,41 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 			return
 		}
 	}
-	if key == keyPlay && e.game.dir != "" && e.play == nil && e.drag == nil && e.conflict == nil {
+	if e.viewNeedsFile(key, ctrl) {
+		return
+	}
+	if key == keyPlay && e.game.dir != "" && e.playing.over == nil && e.play == nil && e.drag == nil && e.conflict == nil {
 		e.startGame()
 		return
 	}
 	id := e.current().id
 	var err error
+	if !ctrl && e.dragKey(key) {
+		return
+	}
 	if e.drag != nil {
 		// Any key ends a drag without an edit; Esc does nothing else.
 		e.drag = nil
 		if key == platform.KeyEscape {
-			e.status = "Move cancelled"
+			e.status = "Cancelled"
 			e.refresh(id)
 			e.redraw()
 			return
 		}
+		e.refresh(id) // the key works on what the scene holds, not on the preview
 	}
-	if !ctrl && e.drag == nil && e.tileKey(key) {
+	if !ctrl && !e.access.shift && e.drag == nil && e.tileKey(key) {
 		e.redraw()
 		return
 	}
 	switch {
+	case e.conflict == nil && key == platform.KeyEscape && e.rulerShown():
+		e.toggleRuler()
 	case e.conflict != nil:
 		e.choose(key, ctrl)
 		id = e.current().id
+	case ctrl && (key == platform.KeyC || key == platform.KeyX || key == platform.KeyV):
+		id, err = e.clipboardKey(key)
 	case key == keyPlay || key == platform.KeyEscape && e.play != nil:
 		if e.play == nil {
 			e.route = nil
@@ -818,8 +988,12 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		if err != nil {
 			break
 		}
-		err = e.toggle()
+		changes := e.comparePlay()
+		if err = errors.Join(e.toggle(), e.arrived()); err != nil {
+			break
+		}
 		e.status = "Stopped    /    Play changes discarded"
+		defer e.playToggled(changes)
 		switch {
 		case e.play != nil:
 			e.status = "Playing a copy    /    Changes are temporary"
@@ -830,8 +1004,6 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		}
 	case key == keyCanvas:
 		switch {
-		case e.design.s == nil:
-			err = errNoScreen
 		case e.play != nil:
 			err = errors.New("stop Play before opening the screen")
 		default:
@@ -839,8 +1011,6 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		}
 	case key == keyCharacter:
 		switch {
-		case e.char.ed == nil:
-			err = errNoCharacter
 		case e.play != nil:
 			err = errors.New("stop Play before opening the character")
 		default:
@@ -851,16 +1021,19 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 			}
 		}
 	case key == keyFlat:
+		e.keepCamera()
 		e.flat, e.drag = !e.flat, nil
 		e.status = "3D view"
 		e.refresh(id) // a layout shows one projection per view
 		if e.flat {
 			e.frameMap(e.layerSize())
 			e.status = "2D view    /    XY plane, Y up"
+		} else {
+			e.recallCamera()
 		}
 	case ctrl && e.play != nil:
 		err = errors.New("stop Play before editing the document")
-	case ctrl && key == platform.KeyI && e.canShowFields():
+	case ctrl && key == platform.KeyI && e.canOpenFields():
 		e.propBrush = uuid.UUID{}
 		e.componentFields = !e.componentFields
 		e.sourceTop = 0
@@ -874,6 +1047,9 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 	case ctrl && key == platform.KeyS:
 		e.save()
 		id = e.current().id
+	case ctrl && key == platform.KeyZ && e.filesLast():
+		e.undoFiles()
+		return
 	case ctrl && key == platform.KeyZ:
 		id, err = e.navigate(false)
 		e.status = "Undo    /    " + e.scene.Path
@@ -889,7 +1065,9 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 	case ctrl && key == platform.KeyN && e.flat:
 		id, err = e.addPiece(map2d.Solid)
 		e.status = "Added tile"
-	case ctrl && key == platform.KeyG && e.flat:
+	case ctrl && key == platform.KeyG && (!e.flat || e.access.shift):
+		id, err = e.groupKey()
+	case ctrl && key == platform.KeyG:
 		id, err = e.addPiece(map2d.Goal)
 		e.status = "Added goal"
 	case ctrl && key == platform.KeyP && e.flat:
@@ -900,11 +1078,14 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		e.status = "Added tile map    /    Drag over it to paint"
 	case ctrl && key == platform.KeyN:
 		id, err = e.add(func(p vec) vec { return e.view.above(p, .5) })
-		e.status = "Added marker"
+		e.status = "Added empty"
 	case ctrl && key == platform.KeyB:
 		id, err = e.bake()
+	case ctrl && key == platform.KeyD:
+		id, err = e.duplicateObjects()
 	case ctrl:
 		return
+	case !ctrl && e.viewKey(key):
 	case !ctrl && e.gizmoKey(key):
 	case key == platform.KeyR:
 		err = e.rerun()
@@ -912,14 +1093,16 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		e.pickNode(-1)
 	case key == platform.KeyRightBracket:
 		e.pickNode(1)
-	case key == platform.KeyDelete:
+	case key == platform.KeyDelete && (e.current().key != "" || e.play != nil):
 		err = e.releaseEdit()
+	case key == platform.KeyDelete:
+		id, err = e.deleteObjects()
 	case key == platform.KeyTab && len(e.nodes) > 0:
-		id = e.nodes[(e.selected+1)%len(e.nodes)].id
-	case key == platform.KeyF && e.current().land != nil && !e.flat:
-		e.view.frameLand()
+		id = e.nextRow()
 	case key == platform.KeyF:
-		e.view.focus = e.current().pose.Position
+		e.frame()
+	case key == keyDrop && !e.flat:
+		err = e.dropObjects()
 	case e.flat && key == platform.KeyPageUp:
 		e.fieldTop -= max(1, min(6, e.fieldPage))
 	case e.flat && key == platform.KeyPageDown:
@@ -998,7 +1181,7 @@ func (e *studio) advance(ticks int) {
 	if e.play == nil || ticks == 0 {
 		return
 	}
-	if e.logic.paused && e.logicOpen() {
+	if e.held || e.logic.paused && e.logicOpen() {
 		return
 	}
 	if r := e.play.Graphs; r != nil {
@@ -1026,6 +1209,7 @@ func (e *studio) advance(ticks int) {
 			cause, _, _ := strings.Cut(err.Error(), "\n")
 			e.status = "Play failed    /    " + cause + "    /    Play changes discarded"
 			e.failed = e.status
+			e.playFailed(err)
 			e.refresh(e.current().id)
 			e.remember()
 			e.redraw()
@@ -1051,14 +1235,20 @@ func (e *studio) advance(ticks int) {
 		e.char.syncSpeech(false)
 		e.status = e.auditionStatus()
 	}
-	if e.script != nil || e.route != nil || e.walk != nil || e.char.aud != nil || e.play.Graphs != nil && e.play.Graphs.Count > 0 {
+	e.follow()
+	if e.sim != nil || e.script != nil || e.route != nil || e.walk != nil || e.char.aud != nil || e.play.Graphs != nil && e.play.Graphs.Count > 0 {
 		e.refresh(e.current().id)
 		e.redraw()
 	}
 }
 
 // fail shows an error in the status line.
-func (e *studio) fail(err error) { e.status = err.Error(); e.failed = e.status }
+func (e *studio) fail(err error) {
+	e.status = err.Error()
+	e.failed = e.status
+	e.note(err)
+	e.refuse(err)
+}
 
 func (e *studio) remember() {
 	if err := e.checkpoint(); err != nil {
@@ -1073,6 +1263,7 @@ var directions = [3][2]platform.Key{{platform.KeyLeft, platform.KeyRight}, {plat
 
 func (e *studio) redraw() {
 	e.painted = image.Point{}
+	e.view.hidePlayIcons = e.bare()
 	if err := e.view.sync(&e.session); err != nil {
 		e.err = err
 		e.view.w.App().RequestQuit()

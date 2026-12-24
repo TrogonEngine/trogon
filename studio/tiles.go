@@ -226,9 +226,9 @@ func (e *studio) tilesets() []browser.Item {
 	return t.textures
 }
 
-// sheet reads the tileset image of s once. A missing or unreadable image
+// tileset reads the tileset image of s once. A missing or unreadable image
 // draws the map in colours and says why in the inspector.
-func (e *studio) sheet(id assets.GUID) *tileSheet {
+func (e *studio) tileset(id assets.GUID) *tileSheet {
 	if id.IsZero() {
 		return nil
 	}
@@ -279,7 +279,7 @@ func readTileset(dir, name string) (*image.RGBA, error) {
 // palette returns the tiles a map can paint: the cells of its tileset
 // image, or the plain colours without one.
 func (e *studio) palette(m *tilemap.Map) (*tileSheet, []image.Rectangle) {
-	s := e.sheet(m.Sheet.Texture)
+	s := e.tileset(m.Sheet.Texture)
 	if s == nil || s.img == nil {
 		return s, nil
 	}

@@ -258,10 +258,14 @@ func (e *studio) nudgeMorph(dir float64) error {
 		return errors.New("no morphs")
 	}
 	w := ws[min(e.char.morph, len(ws)-1)]
-	if err := e.char.ed.SetWeight(w.Morph, w.Value+dir*weightStep); err != nil {
+	return e.setMorph(w.Morph, w.Value+dir*weightStep)
+}
+
+func (e *studio) setMorph(morph string, v float64) error {
+	if err := e.char.ed.SetWeight(morph, v); err != nil {
 		return err
 	}
-	e.status = fmt.Sprintf("%s    /    %.2f", w.Morph, e.char.ed.Preset().Weights[w.Morph])
+	e.status = fmt.Sprintf("%s    /    %.2f", morph, e.char.ed.Preset().Weights[morph])
 	return nil
 }
 
@@ -555,7 +559,10 @@ func (e *studio) paintMorphs(p painter, dock image.Rectangle, slot string) {
 				}}
 			}
 		}
-		p.stepper(image.Rect(split, y, x1, y+rowH-2), "", fmt.Sprintf("%.2f", wt.Value), 0, pair)
+		p.stepNumber(image.Rect(split, y, x1, y+rowH-2), "", fmt.Sprintf("%.2f", wt.Value), 0, pair, number{now: wt.Value, hi: 1, set: func(v float64) error {
+			c.morph = i
+			return e.setMorph(wt.Morph, v)
+		}})
 		y += rowH + 4
 	}
 }
@@ -612,6 +619,9 @@ func (e *studio) paintDialogue(p painter, dock image.Rectangle) {
 	}
 	if e.play == nil && len(pre.Lines) > 0 {
 		p.button(image.Rect(x0, dock.Max.Y-pad-ctlH, x1, dock.Max.Y-pad), action{icon: "play", label: "Audition line", key: functionKey(e.options().PlayKey)}, press(keyPlay, false))
+	}
+	if len(pre.Lines) == 0 {
+		y = p.paragraph(x0, x1, y+8, "No lines yet. Press New line and type what the character says.", theme.Quiet, 4)
 	}
 	y += 12
 	if a := c.aud; a != nil {

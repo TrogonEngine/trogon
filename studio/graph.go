@@ -333,15 +333,31 @@ func (e *studio) selectIssue() {
 
 // viewRect is the viewport, narrowed by the graph panel when one shows.
 func (e *studio) viewRect(size image.Point) image.Rectangle {
+	if r := e.wholeView(size); !e.quartersShown() {
+		return r
+	} else {
+		return quarterOf(r)
+	}
+}
+
+// wholeView is the room between the panels.
+func (e *studio) wholeView(size image.Point) image.Rectangle {
 	if e.stageOn() {
 		_, view, _, _ := e.char.stage.rects(size)
 		return view
 	}
+	if e.fullPlay() {
+		return image.Rect(0, topH+1, size.X, size.Y-footH-1)
+	}
+	if e.settingsBeside() {
+		return image.Rect(0, 0, size.X-besideWidth-28, size.Y)
+	}
 	l, rw := e.dockWidths(size)
-	r := image.Rect(l+1, topH+1, size.X-rw-1, size.Y-footH-1)
-	if e.graph != nil || e.layout != nil || e.char.on {
+	r := image.Rect(l+1, topH+e.tabsHeight()+1, size.X-rw-1, size.Y-footH-1-e.assetsHeight(size))
+	if (e.graph != nil || e.layout != nil) && !e.outputHidesGraph(size) || e.char.on {
 		r.Max.X -= graphWidth
 	}
+	r.Max.Y -= e.outputHeight(size)
 	return r
 }
 

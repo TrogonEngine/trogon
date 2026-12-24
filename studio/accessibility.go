@@ -31,6 +31,8 @@ type AccessibleControl struct {
 	ID, Role, Name, Value, Shortcut string
 	Bounds                          image.Rectangle
 	Disabled, Selected, Focused     bool
+	// Description says what the control does, as its tooltip shows it.
+	Description string
 	// ReadOnly controls describe local widgets and accept no remote actions.
 	ReadOnly bool
 }
@@ -97,7 +99,7 @@ func (e *studio) controlOrder() {
 		}
 	}
 	slices.SortStableFunc(a.order, func(i, j int) int {
-		x, y := e.buttons[i].bounds, e.buttons[j].bounds
+		x, y := e.treeOrder(e.buttons[i]), e.treeOrder(e.buttons[j])
 		return cmp.Or(cmp.Compare(x.Min.Y+x.Max.Y, y.Min.Y+y.Max.Y), cmp.Compare(x.Min.X, y.Min.X))
 	})
 }
@@ -187,6 +189,7 @@ func (e *studio) controlKey(key platform.Key, ctrl, shift bool) bool {
 	switch {
 	case key == platform.KeyEscape:
 		e.leaveControls()
+	case (key == platform.KeyUp || key == platform.KeyTab && shift) && (e.rollFocus(-1) || e.assetFocus(-1)), (key == platform.KeyDown || key == platform.KeyTab) && !shift && (e.rollFocus(1) || e.assetFocus(1)):
 	case key == platform.KeyUp || key == platform.KeyLeft || key == platform.KeyTab && shift:
 		e.moveFocus(at, -1)
 	case key == platform.KeyDown || key == platform.KeyRight || key == platform.KeyTab:
@@ -198,6 +201,7 @@ func (e *studio) controlKey(key platform.Key, ctrl, shift bool) bool {
 			return true
 		}
 		e.invokeControl(e.buttons[e.access.order[at]], e.access.focus)
+	case e.markKey(key):
 	}
 	// Other unmodified keys, especially Delete, must not edit the
 	// underlying scene while focus belongs to a control.
@@ -206,6 +210,10 @@ func (e *studio) controlKey(key platform.Key, ctrl, shift bool) bool {
 
 func (e *studio) accessScope() string {
 	switch {
+	case e.sheet != nil:
+		return "sheet"
+	case e.menu != nil:
+		return "menu"
 	case e.char.draft != nil:
 		return "dialogue"
 	case e.panelOpen:
@@ -216,8 +224,6 @@ func (e *studio) accessScope() string {
 		return "reimport"
 	case e.compare.run != nil:
 		return "comparison"
-	case e.assetPanel != nil:
-		return "assets"
 	}
 	return ""
 }
@@ -267,8 +273,8 @@ func (e *studio) publishAccess(size image.Point) {
 	s := AccessibilitySnapshot{Revision: a.revision, Size: size, Status: e.status}
 	var designer bool
 	switch {
-	case e.assetPanel != nil:
-		s.Title, s.Status = "Assets", e.assetPanel.note
+	case e.sheet != nil:
+		s.Title, s.Status = e.sheet.title, e.sheet.problem
 	case e.panelOpen && e.draft != nil:
 		s.Title, s.Status = "Project settings", e.draft.message
 	case e.panelOpen:
@@ -311,6 +317,9 @@ func (e *studio) publishAccess(size image.Point) {
 			s.Status = strings.TrimSpace(s.Status + "  Schematic preview / " + err.Error())
 		}
 	}
+	if e.assetsShown() && e.sheet == nil && e.assetPanel.note != "" {
+		s.Status = strings.TrimSpace(e.assetPanel.note + "  " + s.Status)
+	}
 	s.Controls = make([]AccessibleControl, 0, len(a.order))
 	for _, i := range a.order {
 		b := e.buttons[i]
@@ -322,7 +331,11 @@ func (e *studio) publishAccess(size image.Point) {
 		if role == "textbox" || role == "searchbox" {
 			b.value = ""
 		}
-		s.Controls = append(s.Controls, AccessibleControl{ID: id, Name: b.name, Role: role, Value: b.value, Shortcut: b.shortcut, Bounds: b.bounds, Disabled: b.disabled, Selected: b.selected, Focused: !a.inactive && (id == a.focus || b.editing)})
+		name := b.name
+		if (b.role != "listitem" || b.field != "") && !strings.HasPrefix(b.field, "tab/") {
+			name = e.say(name) // the others are names that the user gave
+		}
+		s.Controls = append(s.Controls, AccessibleControl{ID: id, Name: name, Role: role, Value: e.say(b.value), Shortcut: b.shortcut, Bounds: b.bounds, Disabled: b.disabled, Selected: b.selected, Description: e.say(b.tip), Focused: !a.inactive && (id == a.focus || b.editing)})
 	}
 	if designer {
 		e.appendDesignerAccess(&s)
@@ -330,6 +343,7 @@ func (e *studio) publishAccess(size image.Point) {
 	if e.canBrowse() {
 		s.Objects = e.objectTree()
 	}
+	s.Title, s.Status = e.say(s.Title), e.say(s.Status)
 	a.publish(s)
 }
 

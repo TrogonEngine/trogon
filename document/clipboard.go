@@ -54,7 +54,7 @@ func (d *Document) Paste(c Clipboard) (map[uuid.UUID]uuid.UUID, error) {
 	if err != nil {
 		return nil, err
 	}
-	ids, err := sc.RemintChecked(uuid.NewV4, nil)
+	ids, err := sc.RemintChecked(uuid.NewV7, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +93,10 @@ func (d *Document) applyEntities(r record) error {
 	if err != nil {
 		return err
 	}
-	if len(sc.Entities) == 0 || len(sc.Instances) > 0 {
+	if len(sc.Instances) > 0 {
+		return d.applyReplace(r)
+	}
+	if len(sc.Entities) == 0 {
 		return fmt.Errorf("invalid paste record")
 	}
 	ids := make(map[uuid.UUID]bool, len(sc.Entities))

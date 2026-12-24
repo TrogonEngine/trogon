@@ -138,7 +138,7 @@ func (e *studio) paintClips(p painter, dock image.Rectangle) {
 			y = p.pair(x, z, y, "Up / Down", fmt.Sprintf("%d of %d", list.index+1, n), theme.Soft)
 		}
 	} else {
-		y = p.paragraph(x, z, y+12, "Add a self-contained glTF or GLB file to animations/ and reopen this list.", theme.Soft, 5)
+		y = p.paragraph(x, z, y+12, "No clips yet. Put a glTF or GLB file with its data inside into the animations folder, then open this list again.", theme.Soft, 5)
 	}
 	if list.warning != "" {
 		p.paragraph(x, z, y+8, list.warning, theme.Danger, 4)

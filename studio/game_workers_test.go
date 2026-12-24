@@ -28,7 +28,7 @@ func TestGameWorkerPanel(t *testing.T) {
 			e.paintAt(size, size.Mul(3).Div(2))
 			_, _, dock := e.docks(size)
 			for i, b := range e.buttons {
-				if b.key == keyPlay {
+				if b.key == keyPlay || !strings.HasPrefix(b.field, "worker/") && overGame(b) {
 					continue
 				}
 				if !strings.HasPrefix(b.field, "worker/") || !b.bounds.In(dock) || b.bounds.Empty() {

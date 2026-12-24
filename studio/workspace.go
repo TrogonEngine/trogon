@@ -44,6 +44,9 @@ func (e *studio) displaySize(w, h int, scale float64) image.Point {
 }
 
 func (e *studio) dockWidths(size image.Point) (int, int) {
+	if e.bareView() {
+		return 0, 0
+	}
 	opts := e.options()
 	if d := e.dockDrag(); d != nil && !d.swap {
 		d.setWidth(&opts, d.width)
@@ -85,6 +88,7 @@ func (e *studio) startView() {
 		e.flat = true
 		e.refresh(e.current().id)
 		e.frameMap(e.layerSize())
+		e.recallCamera()
 		e.status = "2D view    /    XY plane, Y up"
 	case 2:
 		if e.design.s != nil {
@@ -102,7 +106,7 @@ func (e *studio) startView() {
 }
 
 func (e *studio) focusPicked() {
-	if !e.tools().FocusSelection || len(e.nodes) == 0 {
+	if !e.tools().FocusSelection || e.none() {
 		return
 	}
 	if !e.flat && e.current().land != nil {
@@ -117,7 +121,12 @@ func (e *studio) orbit(dir float32) {
 	if opts.ReverseOrbit {
 		dir = -dir
 	}
-	e.view.yaw += dir * .25 * float32(opts.OrbitPercent) / 100
+	turn := func() { e.view.yaw += dir * .25 * float32(opts.OrbitPercent) / 100 }
+	if at, ok := e.orbitPivot(e.size); ok {
+		e.view.around(at, turn)
+		return
+	}
+	turn()
 }
 
 func (e *studio) zoom(in bool) {
@@ -125,7 +134,7 @@ func (e *studio) zoom(in bool) {
 	if in {
 		e.view.distance = max(1, e.view.distance/factor)
 	} else {
-		e.view.distance = min(100, e.view.distance*factor)
+		e.view.distance = min(max(100, e.view.distance), e.view.distance*factor)
 	}
 }
 
@@ -134,7 +143,10 @@ func (e *studio) scrollView(pt image.Point, dy float32) {
 		e.scrollStage(pt, dy)
 		return
 	}
-	if e.assetPanel != nil || e.panelOpen || e.design.on || e.char.on || e.drag != nil || dy == 0 || !pt.In(e.viewRect(e.size)) {
+	if e.scrollTree(pt, dy) || e.scrollParts(pt, dy) || e.scrollAssets(pt, dy) {
+		return
+	}
+	if e.panelOpen || e.design.on || e.char.on || e.drag != nil || e.menu != nil || dy == 0 || !pt.In(e.viewRect(e.size)) {
 		return
 	}
 	if e.logicCanvas() {
@@ -148,16 +160,15 @@ func (e *studio) scrollView(pt image.Point, dy float32) {
 	if !e.tools().WheelZoom {
 		return
 	}
-	e.zoom((dy > 0) != e.tools().ReverseWheel)
+	// The wheel counts down the page: away from the user is negative.
+	e.zoomAt(pt, (dy < 0) != e.tools().ReverseWheel)
 	e.redraw()
 }
 
 // Physical function keys map onto regular Studio actions. Clicks already
 // carry the action, so rebinding Play cannot affect the toolbar.
 func (e *studio) functionShortcut(code platform.Key) {
-	if e.assetPanel != nil {
-		return
-	}
+	e.closeMenu()
 	if e.compare.run != nil {
 		return
 	}
@@ -171,6 +182,9 @@ func (e *studio) functionShortcut(code platform.Key) {
 		return
 	}
 	if e.panelOpen {
+		return
+	}
+	if own := n == s.PlayKey || n == s.SaveKey || n == s.UndoKey || n == s.RedoKey; !own && e.pressKey(code, e.ctrl) {
 		return
 	}
 	switch n {
@@ -208,20 +222,28 @@ func (e *studio) lostFocus() {
 		e.char.pose.scrubbing = false
 	}
 	e.releaseStage()
-	e.ctrl = false
+	e.ctrl, e.alt = false, false
 	e.cancelDrag()
+	e.closeMenu()
+	e.leaveCameras(false)
 	if e.options().SaveOnBlur && !e.closePending() && e.closing == nil && !e.panelOpen && e.play == nil && e.design.live == nil && e.conflict == nil {
 		e.savePending("Save on focus loss")
 	}
 }
 
 func (e *studio) cancelDrag() {
-	e.pendingPick = nil
+	e.pendingPick, e.look, e.press.down, e.landed, e.tree.press = nil, nil, false, 0, nil
 	if e.dockDrag() != nil {
 		e.stopDock(false)
 		return
 	}
 	if e.drag != nil {
+		if g := e.drag.field; g != nil {
+			for id, was := range g.angles {
+				e.angles[id] = was
+			}
+			e.restorePlay(g)
+		}
 		e.drag = nil
 		e.refresh(e.current().id)
 		e.redraw()
@@ -239,7 +261,11 @@ var palettes = []map[uint32]uint32{
 var accents = [][2]uint32{{}, {theme.Jade, theme.Selected}, {0x75c8ff, 0x1d394d}, {0xffc25e, 0x493822}, {0xc3a8ff, 0x3b3054}, {0xff99b8, 0x4b2a3c}}
 
 func (e *studio) studioColor(c uint32) uint32 {
-	if s := e.prefs; s != nil {
+	return e.colourOf(e.prefs, c)
+}
+
+func (e *studio) colourOf(s *Settings, c uint32) uint32 {
+	if s != nil {
 		if s.Accent != 0 {
 			switch c {
 			case theme.Jade:

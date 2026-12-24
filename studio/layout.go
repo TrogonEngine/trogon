@@ -191,7 +191,7 @@ func (e *studio) roomOf(n node) (layout.Cell, error) {
 
 // lockRoom is Ctrl+L: it locks or unlocks the selected entity's room.
 func (e *studio) lockRoom() error {
-	if len(e.nodes) == 0 {
+	if e.none() {
 		return errors.New("select an entity in a room of the layout")
 	}
 	c, err := e.roomOf(e.current())
@@ -245,17 +245,26 @@ func (e *studio) paintLayout(p painter, dock image.Rectangle) {
 	}
 	l := st.l
 	type param struct {
-		name  string
-		value int64
-		set   func(c *layout.Config, seed *uint64, v int64)
+		name   string
+		value  int64
+		lo, hi float64 // of a typed value, those of layout.Config
+		set    func(c *layout.Config, seed *uint64, v int64)
 	}
 	params := []param{
-		{"Seed", int64(l.Seed), func(_ *layout.Config, seed *uint64, v int64) { *seed = uint64(max(v, 0)) }},
-		{"Width", int64(st.cfg.Width), func(c *layout.Config, _ *uint64, v int64) { c.Width = int32(v) }},
-		{"Depth", int64(st.cfg.Depth), func(c *layout.Config, _ *uint64, v int64) { c.Depth = int32(v) }},
-		{"Room size", int64(st.cfg.RoomSize), func(c *layout.Config, _ *uint64, v int64) { c.RoomSize = int32(v) }},
-		{"Locks", int64(st.cfg.Locks), func(c *layout.Config, _ *uint64, v int64) { c.Locks = int(v) }},
-		{"Loops", int64(st.cfg.Loops), func(c *layout.Config, _ *uint64, v int64) { c.Loops = int(v) }},
+		{"Seed", int64(l.Seed), 0, endless, func(_ *layout.Config, seed *uint64, v int64) { *seed = uint64(max(v, 0)) }},
+		{"Width", int64(st.cfg.Width), 1, 16, func(c *layout.Config, _ *uint64, v int64) { c.Width = int32(v) }},
+		{"Depth", int64(st.cfg.Depth), 1, 16, func(c *layout.Config, _ *uint64, v int64) { c.Depth = int32(v) }},
+		{"Room size", int64(st.cfg.RoomSize), 4, 32, func(c *layout.Config, _ *uint64, v int64) { c.RoomSize = int32(v) }},
+		{"Locks", int64(st.cfg.Locks), 0, 8, func(c *layout.Config, _ *uint64, v int64) { c.Locks = int(v) }},
+		{"Loops", int64(st.cfg.Loops), 0, 64, func(c *layout.Config, _ *uint64, v int64) { c.Loops = int(v) }},
+	}
+	set := func(pr param, v int64) error {
+		cfg, seed := st.cfg, l.Seed
+		pr.set(&cfg, &seed, v)
+		err := e.regenerate(seed, cfg, 1)
+		e.refresh(e.current().id)
+		e.remember()
+		return err
 	}
 	y += 10
 	for _, pr := range params {
@@ -264,18 +273,24 @@ func (e *studio) paintLayout(p painter, dock image.Rectangle) {
 			pair = new([2]button)
 			for i, dir := range []int64{-1, 1} {
 				pair[i] = button{field: "layout/" + pr.name, step: int(dir), do: func() {
-					cfg, seed := st.cfg, l.Seed
-					pr.set(&cfg, &seed, pr.value+dir)
-					if err := e.regenerate(seed, cfg, 1); err != nil {
+					if err := set(pr, pr.value+dir); err != nil {
 						e.fail(err)
 					}
-					e.refresh(e.current().id)
-					e.remember()
 				}}
 			}
 		}
 		p.text(image.Rect(x0, y, x0+84, y+26), pr.name, theme.Small, theme.Quiet, false)
-		p.stepper(image.Rect(x0+88, y, x1, y+26), "", fmt.Sprint(pr.value), 0, pair)
+		p.stepNumber(image.Rect(x0+88, y, x1, y+26), "", fmt.Sprint(pr.value), 0, pair, number{now: float64(pr.value), lo: pr.lo, hi: pr.hi, whole: true, set: func(v float64) error {
+			old := st.cfg
+			err := set(pr, int64(v))
+			if err != nil && e.layout != nil && e.layout.cfg != old {
+				// The panel keeps the value for Ctrl+R and says why there is
+				// no layout for it yet.
+				e.fail(err)
+				return nil
+			}
+			return err
+		}})
 		y += 31
 	}
 

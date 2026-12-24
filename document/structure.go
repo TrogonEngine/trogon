@@ -189,12 +189,26 @@ func (d *Document) swap(gone, come *world.Scene, batch *core.Batch) error {
 			}
 		}
 	}
+	prefabs, err := d.planInstances(gone.Instances, come.Instances, leaving)
+	if err != nil {
+		return err
+	}
+	source := come
+	back := func() {}
+	if prefabs != nil {
+		// Members of prefab instances leave and come with the rest.
+		members := world.Capture(st, core.ScenePersist)
+		members.Entities = slices.DeleteFunc(members.Entities, func(e world.SceneEntity) bool { return !slices.Contains(prefabs.out, e.ID) })
+		gone = &world.Scene{Entities: slices.Concat(gone.Entities, members.Entities)}
+		come = &world.Scene{Entities: slices.Concat(come.Entities, prefabs.in)}
+	}
 	target := st.(core.CommandTarget)
 	revisions := make([]uint64, len(gone.Entities))
 	for i, e := range gone.Entities {
 		revisions[i], _ = target.EntityRevision(e.ID)
 	}
 	rollback := func(err error) error {
+		back()
 		d.destroy(come)
 		if _, undo := world.Instantiate(st, gone, core.ScenePersist); undo != nil {
 			return errors.Join(err, undo)
@@ -208,18 +222,24 @@ func (d *Document) swap(gone, come *world.Scene, batch *core.Batch) error {
 	if _, err := world.Instantiate(st, come, core.ScenePersist); err != nil {
 		return rollback(err)
 	}
+	if prefabs != nil {
+		back = d.useInstances(prefabs)
+		if err := d.stampInstances(prefabs.in, batch); err != nil {
+			return rollback(err)
+		}
+	}
 	d.changes = nil
-	if err := d.applyStamped(come, batch); err != nil {
+	if err := d.applyStamped(source, batch); err != nil {
 		return rollback(err)
 	}
-	for id, scene := range come.Links {
+	for id, scene := range source.Links {
 		if d.links == nil {
 			d.links = map[uuid.UUID]uuid.UUID{}
 		}
 		d.links[id] = scene
 	}
 	d.original.Entities = slices.DeleteFunc(d.original.Entities, func(e world.SceneEntity) bool { return leaving[e.ID] })
-	d.original.Entities = append(d.original.Entities, come.Entities...)
+	d.original.Entities = append(d.original.Entities, source.Entities...)
 	d.original.Sort()
 	for _, e := range gone.Entities {
 		d.rowChanged(e.ID)

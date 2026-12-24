@@ -110,12 +110,12 @@ func (e *studio) settingsKey(key platform.Key, ctrl bool) {
 	e.painted = image.Point{}
 }
 
-func matchingSettings(sections []settingsSection, q string) []setting {
+func (e *studio) matchingSettings(sections []settingsSection, q string) []setting {
 	var rows []setting
-	q = strings.ToLower(strings.TrimSpace(q))
+	q = plainText(strings.TrimSpace(q))
 	for _, page := range sections {
 		for _, row := range page.rows {
-			if strings.Contains(strings.ToLower(page.title+" "+row.label+" "+row.help), q) {
+			if strings.Contains(plainText(e.both(page.title)+" "+e.both(row.label)+" "+e.both(row.help)), q) {
 				rows = append(rows, row)
 			}
 		}
@@ -129,18 +129,27 @@ func (e *studio) paintSettings(p painter) {
 	heading, icon := "Studio settings", "settings"
 	if e.draft != nil {
 		pages = e.draft.sections(e)
-		heading, icon = "Project settings", "assets"
+		heading, icon = "Project settings", "settings"
 	}
-	p.fill(image.Rectangle{Max: p.size}, theme.Edge)
+	beside := e.settingsBeside()
+	if beside {
+		p.fill(image.Rect(e.viewRect(p.size).Max.X, 0, p.size.X, p.size.Y), theme.Edge)
+	} else {
+		p.fill(image.Rectangle{Max: p.size}, theme.Edge)
+	}
 	// Keep the five rows of a settings page visible at 960 × 600. On
 	// larger displays share the extra height between rows in both columns.
 	room := min(4, max(0, (p.size.Y-600)/32))
 	pitch := 72 + 4*room
 	width, height := min(952, p.size.X-80), 548+settingsRows*(pitch-72)
 	x, y := (p.size.X-width)/2, (p.size.Y-height)/2
+	if beside {
+		width = besideWidth
+		x = p.size.X - width - 16
+	}
 	e.paintWindowControls(p, min(topH, y))
 	right, bottom, split := x+width, y+height, x+222
-	inset := min(32, 26+(width-872)/8)
+	inset := max(18, min(32, 26+(width-872)/8))
 	left, edge := split+inset, right-inset
 	p.box(image.Rect(x, y, right, bottom), 12, theme.Rail, theme.Bevel)
 	p.vline(split, y+1, bottom-1, theme.Seam)
@@ -150,6 +159,7 @@ func (e *studio) paintSettings(p painter) {
 	}
 	p.icon(icon, x+31, y+mid, 20, theme.Jade)
 	p.text(image.Rect(x+52, y, split-8, y+2*mid), heading, 17, theme.Bright, true)
+	p.help(split-26, y+mid, heading)
 	firstModule := slices.IndexFunc(pages, isModule)
 	for i, page := range pages {
 		if firstModule >= 0 && i > firstModule {
@@ -230,7 +240,7 @@ func (e *studio) paintSettings(p painter) {
 		}
 		if len(matches) > settingsRows {
 			px, py := left+170, y
-			if projectSearch {
+			if projectSearch || beside {
 				px, py = edge-120, y+55
 			}
 			p.put(image.Rect(px+29, py+14, px+90, py+54), fmt.Sprintf("%d / %d", e.resultPage+1, (len(matches)+settingsRows-1)/settingsRows), theme.Small, theme.Soft, true, alignMid)
@@ -255,6 +265,7 @@ func (e *studio) paintSettings(p painter) {
 			e.change(opts)
 		}})
 	}
+	e.paintShortcutsLink(p, title, image.Rect(edge-266, y+75, edge-136, y+103))
 	p.text(image.Rect(left, y, left+167, y+68), title, 17, theme.Bright, true)
 	search := image.Rect(edge-292, y+16, edge-40, y+52)
 	line, fg := uint32(theme.Bevel), uint32(theme.Quiet)
@@ -292,7 +303,7 @@ func (e *studio) paintSettings(p painter) {
 	} else if e.query != "" || e.filtered() {
 		notice = "Choose a section or press Esc to clear the search."
 		if e.filtered() {
-			notice = "Star a row to keep it in your personal favorites."
+			notice = "Star a row to keep it in your personal favourites."
 		}
 		if e.draft != nil && e.draft.platform != "" {
 			notice = "Module target · " + targetLabel(e.draft.platform)
@@ -341,7 +352,11 @@ func (e *studio) paintSettings(p painter) {
 	if e.draft == nil && page.icon == "panel" && e.query == "" {
 		noticeEnd = edge - 282
 	}
-	p.text(image.Rect(left, y+70, noticeEnd, y+108), notice, theme.Small, theme.Quiet, false)
+	if p.width(notice, theme.Small, false) > noticeEnd-left {
+		p.paragraph(left, noticeEnd, y+72, notice, theme.Quiet, 2)
+	} else {
+		p.text(image.Rect(left, y+70, noticeEnd, y+108), notice, theme.Small, theme.Quiet, false)
+	}
 	p.hline(left, edge, y+116, theme.Seam)
 	rowHeight := pitch
 	if len(rows) > 5 {
@@ -385,8 +400,8 @@ func (e *studio) paintSettings(p painter) {
 	} else if message == "" {
 		message, tint = "Changes are saved automatically for this user.", theme.Quiet
 	}
-	p.paragraph(left, edge-288, bottom-52, message, tint, 2)
-	p.button(image.Rect(edge-272, bottom-52, edge-100, bottom-20), action{label: "Project settings", icon: "assets"}, button{field: "settings/project", do: e.openProjectPanel})
+	p.paragraph(left, edge-288, bottom-60, message, tint, 3)
+	p.button(image.Rect(edge-272, bottom-52, edge-100, bottom-20), action{label: "Project settings", icon: "settings"}, button{field: "settings/project", do: e.openProjectPanel})
 	p.button(image.Rect(edge-88, bottom-52, edge, bottom-20), action{label: "Done", primary: true}, button{field: "settings/done", do: e.toggleSettings})
 }
 
@@ -395,11 +410,27 @@ func (e *studio) paintSetting(p painter, opts *Settings, row setting, left, edge
 	if row.disabled {
 		c = theme.Quiet
 	}
-	end := p.text(image.Rect(left, cy-23, edge-176, cy), row.label, theme.Body, c, true)
-	if e.scoped != nil && e.shared.Values.Studio[row.id] != nil {
-		p.text(image.Rect(end+12, cy-23, edge-176, cy), "Project override", theme.Caption, theme.Jade, true)
+	text := edge - 176
+	if row.pictures {
+		text = edge - len(row.choices)*(pictureW+4) - 8
 	}
-	p.text(image.Rect(left, cy, edge-176, cy+23), row.help, theme.Small, theme.Quiet, false)
+	top, long := cy-23, p.width(row.help, theme.Small, false) > text-left
+	if long {
+		top = cy - 29
+	}
+	end := p.text(image.Rect(left, top, text, top+23), row.label, theme.Body, c, true)
+	if e.scoped != nil && e.shared.Values.Studio[row.id] != nil {
+		p.text(image.Rect(end+12, top, text, top+23), "Project override", theme.Caption, theme.Jade, true)
+	}
+	if long {
+		p.paragraph(left, text, top+22, row.help, theme.Quiet, 2)
+	} else {
+		p.text(image.Rect(left, cy, text, cy+23), row.help, theme.Small, theme.Quiet, false)
+	}
+	if row.pictures {
+		e.paintPictures(p, opts, row, edge, cy)
+		return
+	}
 	if row.flag != nil {
 		r := image.Rect(left, cy-25, edge, cy+25)
 		p.switchControl(r, button{name: row.label, selected: *row.flag, disabled: row.disabled, field: "settings/" + row.id, do: func() { *row.flag = !*row.flag; e.change(*opts) }})
@@ -429,4 +460,55 @@ func (e *studio) paintSetting(p painter, opts *Settings, row setting, left, edge
 		}
 		p.icon(icon, b.Min.X+16, cy, 14, tint)
 	}
+}
+
+const pictureW, pictureH = 34, 34
+
+// paintPictures shows what each value looks like: a small Studio for a theme
+// and a dot for an accent.
+func (e *studio) paintPictures(p painter, opts *Settings, row setting, edge, cy int) {
+	x := edge - len(row.choices)*(pictureW+4) + 4
+	for i, value := range row.choices {
+		r := image.Rect(x+i*(pictureW+4), cy-pictureH/2, x+i*(pictureW+4)+pictureW, cy+pictureH/2)
+		look := *opts
+		on := *row.number == value
+		if row.id == "theme" {
+			look.Theme = value
+		} else {
+			look.Accent = value
+		}
+		// Its own colours, not those of the theme in use.
+		fill := func(r image.Rectangle, c uint32) { p.dst.fill(p.px(r), e.colourOf(&look, c)) }
+		line := uint32(theme.Bevel)
+		if on {
+			line = theme.Jade
+		} else if p.over(r) {
+			line = theme.Bright
+		}
+		p.fill(r, line)
+		in := r.Inset(2)
+		fill(in, theme.Edge)
+		if row.id == "theme" {
+			fill(image.Rect(in.Min.X, in.Min.Y, in.Max.X, in.Min.Y+6), theme.Rail)
+			fill(image.Rect(in.Min.X, in.Min.Y+7, in.Min.X+11, in.Max.Y), theme.Steel)
+			fill(image.Rect(in.Min.X+2, in.Min.Y+11, in.Min.X+9, in.Min.Y+13), theme.Quiet)
+			fill(image.Rect(in.Min.X+2, in.Min.Y+16, in.Min.X+9, in.Min.Y+18), theme.Jade)
+			fill(image.Rect(in.Min.X+2, in.Min.Y+21, in.Min.X+9, in.Min.Y+23), theme.Quiet)
+			fill(image.Rect(in.Min.X+16, in.Min.Y+12, in.Min.X+26, in.Min.Y+22), theme.Raised)
+		} else {
+			fill(in.Inset(5), theme.Jade)
+			fill(image.Rect(in.Min.X, in.Max.Y-3, in.Max.X, in.Max.Y), theme.Selected)
+		}
+		p.register(r, button{role: "radio", name: row.label + ", " + row.format(value), selected: on, field: fmt.Sprintf("settings/%s/%d", row.id, value), tip: row.format(value),
+			do: func() { *row.number = value; e.change(*opts) }})
+	}
+}
+
+// besideWidth is the width of the settings while the scene shows beside them.
+const besideWidth = 712
+
+// settingsBeside reports whether the settings leave room for the scene, so
+// that you see what an option of the view does.
+func (e *studio) settingsBeside() bool {
+	return e.panelOpen && e.draft == nil && !e.flat && !e.design.on && !e.char.on && e.game.host == nil
 }

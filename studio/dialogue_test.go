@@ -62,7 +62,7 @@ func TestDialogueEdit(t *testing.T) {
 	a.key(platform.KeyA, true, 1)
 	c.draft.insert("audio/greet.ogg")
 	a.key(platform.KeyTab, false, 1)
-	c.draft.insert("2.5s")
+	c.draft.insert("5/2") // a sum of seconds
 	s.functionShortcut(platform.KeyF1 + 4)
 	if s.play != nil {
 		t.Fatal("audition started while typing")

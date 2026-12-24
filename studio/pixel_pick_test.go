@@ -158,9 +158,18 @@ func TestPixelPickInvalidation(t *testing.T) {
 	if e.view.pick(e.nodes, e.viewRect(testSize), center(e.viewRect(testSize))) == 3 {
 		t.Fatal("need a different box hit")
 	}
-	check(queuedCenter(t, e, false), uuid.UUID{}, nil)
-	check(queuedCenter(t, e, false), st.ID(e.view.grid[0]), nil)
-	check(queuedCenter(t, e, false), uuid.NewV4(), nil)
+	// A press on what is no object starts a box, which Esc leaves without a trace.
+	for _, id := range []uuid.UUID{{}, st.ID(e.view.grid[0]), uuid.NewV4()} {
+		e.applyPick(queuedCenter(t, e, false), id, true, nil)
+		if e.drag == nil || e.drag.box == nil {
+			t.Fatal("no box on empty space")
+		}
+		e.execute(platform.KeyEscape, false)
+		e.release()
+		if e.selected != 3 || e.drag != nil {
+			t.Fatal("cancelled box", e.selected)
+		}
+	}
 	q := queuedCenter(t, e, false)
 	q.revision++
 	check(q, proxy, nil)

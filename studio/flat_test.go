@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -59,22 +60,31 @@ func (a author) pick(x, y float32) {
 	a.drag([2]float32{x, y}, [2]float32{x, y})
 }
 
-// nudge clicks a field's - (dir -1) or + (dir 1) in the 2D inspector,
-// paging it with PgDn until the field shows.
+// nudge drags a number of the 2D inspector by one step of the grid down (dir
+// -1) or up (dir 1), or clicks a switch or the
+// - and + of a step, paging with PgDn until it shows.
 func (a author) nudge(field string, dir, times int) {
 	a.t.Helper()
 	for range times {
 		a.s.fieldTop = 0
 		a.s.paint(a.size)
 		for page := 0; ; page++ {
-			i := -1
-			for j, b := range a.s.buttons {
-				if b.field == field && b.step == dir {
-					i = j
-				}
+			i := slices.IndexFunc(a.s.buttons, func(b button) bool {
+				return b.field == field && (b.step == dir || b.role == "combobox" || b.role == "switch" && b.selected == (dir < 0))
+			})
+			if i < 0 {
+				i = slices.IndexFunc(a.s.buttons, func(b button) bool { return b.field == field+"/value" })
+			}
+			if i >= 0 && a.s.buttons[i].role == "combobox" {
+				a.s.hit(center(a.s.buttons[i].bounds), a.size, false)
+				a.s.runMenu(dir + slices.IndexFunc(a.s.menu.items, func(it popupItem) bool { return it.icon == "check" }))
+				break
 			}
 			if i >= 0 {
-				a.s.hit(a.s.buttons[i].bounds.Min.Add(image.Pt(4, 4)), a.size, false)
+				at := center(a.s.buttons[i].bounds)
+				a.s.hit(at, a.size, false)
+				a.s.dragTo(at.Add(image.Pt(8*dir, 0)), a.size)
+				a.s.release()
 				break
 			}
 			if page == 8 {

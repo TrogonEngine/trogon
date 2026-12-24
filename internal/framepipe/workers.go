@@ -17,10 +17,13 @@ const (
 	maxReport         = 192 << 10
 	Rebuild    uint32 = 1
 	Limits     uint32 = 2
+	SetSpeed   uint32 = 3
+	maxSlow           = 16
 )
 
 // Commands are scoped to a particular process and accepted generation.
-// Slot is one based. The all-zero command is an ordinary frame.
+// Slot is one based. The all-zero command is an ordinary frame. SetSpeed has
+// no slot: Resident is how many parts of a second make one of the game's.
 type Command struct {
 	Slot, Action, PID             uint32
 	Generation, Resident, Virtual uint64
@@ -110,6 +113,7 @@ type registry struct {
 	workers  []control.Worker
 	rows     []control.Status
 	problems []string
+	slow     int // see SetSpeed
 }
 
 func register(workers []control.Worker) (*registry, error) {
@@ -131,6 +135,10 @@ func register(workers []control.Worker) (*registry, error) {
 
 func (r *registry) execute(c Command) error {
 	if c == (Command{}) {
+		return nil
+	}
+	if c.Slot == 0 && c.Action == SetSpeed && c.Resident >= 1 && c.Resident <= maxSlow {
+		r.slow = int(c.Resident)
 		return nil
 	}
 	if c.Slot == 0 || c.Slot > uint32(len(r.workers)) {

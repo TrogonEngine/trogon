@@ -109,12 +109,15 @@ func (e *studio) paintScreenTabs(p painter) {
 	p.icon("assets", pad+8, mid, 16, theme.Soft)
 	p.text(image.Rect(pad+26, top, 108, bottom), "Screens", theme.Small, theme.Bright, true)
 	r := image.Rect(110, top+5, 142, bottom-5)
+	p.help(146, mid, "Screens")
 	if p.over(r) {
 		p.box(r, 4, theme.Raised, theme.Bevel)
 	}
 	p.icon("refresh", 126, mid, 14, theme.Soft)
 	p.register(r, button{name: "Refresh screens", field: "screen/refresh", do: e.refreshScreens})
-	x := 156
+	wide := max(0, p.width("New", theme.Body, false)-p.own().width("New", theme.Body, false)) // in another language
+	p.button(image.Rect(172, top+5, 246+wide, bottom-5), action{icon: "add", label: "New"}, button{name: "New screen", field: "screen/new", tip: "Make a screen in " + folderName(e.screenFolder()), do: func() { e.askNewScreen(e.screenFolder()) }})
+	x := 254 + wide
 	end := p.size.X - 154
 	n := len(d.files)
 	active := slices.Index(d.files, filepath.ToSlash(d.s.Path()))
@@ -143,7 +146,7 @@ func (e *studio) paintScreenTabs(p painter) {
 			fg = theme.Bright
 		}
 		p.icon("screen", x+22, mid, 14, icon)
-		p.text(image.Rect(x+38, top, x+w-14, bottom), name, theme.Small, fg, i == active)
+		p.own().text(image.Rect(x+38, top, x+w-14, bottom), name, theme.Small, fg, i == active)
 		p.register(tab, button{role: "tab", name: name, selected: i == active, field: "screen/" + file, do: func() { e.chooseScreen(file) }})
 		x += w
 	}

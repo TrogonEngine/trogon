@@ -226,7 +226,7 @@ Axes are `x`, `y` and `z`. Channels run from 1 to 32. A line can use up to 256 b
 
 ## Inspect a rule in Studio
 
-Select an entity in **Hierarchy** and choose **Gameplay** in the Inspector. The graph opens in the center, with the authored lines on the right. Select a rule to find its first operation or select an operation to see its source. Arrow keys and the wheel browse the graph. **Scene** and **Graph** switch the center view without losing a paused tick. **Back** closes the Inspector tool.
+Select an entity in **Hierarchy** and choose **Gameplay** in the Inspector. For an entity without a graph, click **⋯** at the top of the Inspector and choose **Gameplay graph**. The graph opens in the center, with the authored lines on the right. Select a rule to find its first operation or select an operation to see its source. Arrow keys and the wheel browse the graph. **Scene** and **Graph** switch the center view without losing a paused tick. **Back** closes the Inspector tool.
 
 **Test graph** starts a paused local copy that includes unsaved edits. Use **Step** to follow the highlighted path, **Resume** to run continuously and **F5** to stop. Edits made in Play are discarded. Outside Play, use **Ctrl+S** to save and **Ctrl+Z** to undo. For projects with a custom Go preview, F5 launches the project preview while **Test graph** uses Studio's local copy.
 
@@ -251,7 +251,7 @@ Use **Test signal** on a receiver during Play to queue just that input on the se
 
 Select **Edit steps** to adjust a program visually. This rewrites the equivalent text rules on the next edit and may normalize whitespace and label names. Select **Rules** to return to the source view.
 
-Select a node by its title. Use **Add** to append an action. If the selected node's first output is empty, it connects to that action. Select an operation, axis and value using **−** and **+** in the Inspector.
+Select a node by its title. Use **Add** to append an action. If the selected node's first output is empty, it connects to that action. Select an operation, axis and value using **−** and **+** in the Inspector. You can also click a value, speed or channel and type it, for example as `1.5*2`.
 
 Click **Yes**, **No** or **Next**, then the title of a later node to draw a connection. Clicking the same output twice disconnects it. You can also choose a target number in the Inspector. **End** finishes the current tick. **Delete** removes the selected node and redirects incoming links to its first output.
 

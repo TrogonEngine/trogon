@@ -2,10 +2,26 @@
 
 Choose **UI Design** or press **U** to edit menus, HUDs and other game screens. Each tab represents a `.screen` file in your project.
 
+- [Build a menu with several screens](#build-a-menu-with-several-screens)
 - [Try a menu and reorder its entries](#lists-for-game-screens)
 - [Build a list or grid](#build-a-list)
 - [Test display sizes](#auto-layout-and-dpi) or [position widgets relative to one another](#relative-layout-and-spacing)
 - [Open your own screen](#open-a-screen-from-the-command-line) or [check translations and save](#check-and-save)
+
+## Build a menu with several screens
+
+1. Drag **Main menu** from **Ready-made menus** onto an empty screen, or start with your own buttons.
+2. Select a button. Click the arrow beside **When clicked** and choose what it does: open a screen, go back, start a scene, go on playing or quit. You can also type a name that your game knows, such as `shop.buy`.
+3. Select an image and click the arrow beside **Picture** to choose from small previews. A picture from outside the folder of the screen is copied beside it.
+4. Press **F5**. Move with the arrow keys, the mouse or, on Linux, a gamepad. Marks show where the focus goes next. Buttons open the other screens, and **Esc** goes back.
+
+**Play over the scene** runs the open scene under the screen, as the player sees it. It runs in Studio, without your Go program.
+
+**Colours and texts** holds the named colours and text styles of the project. A screen uses the name, so a change shows in all screens. These changes are saved at once, and **Ctrl+Z** does not take them back.
+
+Select widgets, right-click and choose **Make a reusable part** to use them in other screens. The part is in **Add → Screens of the folder**, and a change in it shows everywhere.
+
+Point at a row in **Structure** to hide a widget or lock it while you edit. **How it looks** in the inspector shows a button at rest, under the pointer, pressed, with the focus and turned off.
 
 ## Lists for game screens
 
@@ -39,8 +55,8 @@ Select a container and choose **Add → Lists**.
 
 | Widget | Choose it for | Layout |
 | --- | --- | --- |
-| **ListView** | One choice in a scrolling column, such as a destination or save slot | Set `rowHeight`. Toggle `divider` for lines between rows. |
-| **GridView** | One choice in a grid of tiles, such as supplies | Set `cellWidth`, `cellHeight` and `gap`. The column count follows the available width. |
+| **ListView** | One choice in a scrolling column, such as a destination or save slot | Set **Row height**. Toggle **Divider** for lines between rows. |
+| **GridView** | One choice in a grid of tiles, such as supplies | Set **Cell width**, **Cell height** and **Gap**. The column count follows the available width. |
 | **List** | Repeated game records with their own controls, such as quests with buttons | Bind the collection and design one child as its template. |
 
 For **ListView** or **GridView**, set the following properties in the inspector.
@@ -112,10 +128,10 @@ Select a container, then open **Add**.
 
 | Layout | Behavior |
 | --- | --- |
-| **Auto layout → AutoGrid** | Fit equal columns to the available width. Set `minCellWidth`, `gap` and `padding`. Use `maxColumns` to limit the count. |
+| **Auto layout → AutoGrid** | Fit equal columns to the available width. Set **Column width**, **Gap** and **Space inside**. Use **Most columns** to limit the count. |
 | **Auto layout → Wrap** | Keep each child's width and start a new line when the next item would overflow. Try it for labels or action buttons. |
 | **Layout → Grid** | Use a fixed number of columns. |
-| **Lists → List** | For repeated records, set `minCellWidth` on a vertical list. Use `columns` to limit the count. |
+| **Lists → List** | For repeated records, set **Column width** on a vertical list. Use **Columns** to limit the count. |
 
 ## Relative layout and spacing
 
@@ -124,11 +140,11 @@ Open **waypoint.screen** in the example project. In **Structure**, select **name
 ![Moon Bay waypoint with the title selected and its relative placement settings visible](images/relative.png)
 
 1. Choose **Add → Auto layout → Relative**. Set the container's size and give each reference widget an `id`.
-2. Select the child you want to position. In **Relative placement**, choose a sibling for `xTarget` or `yTarget`. Each axis can use a different sibling.
-3. Set `xAlign` to place the child to the left or right of its target, or align left edges, centers or right edges. Use `yAlign` for above, below, top, center or bottom.
-4. Set the parent's `gap` for separation. Use `x` and `y` for individual offsets. An axis with no target or a hidden target uses the parent anchor. Studio flags unknown IDs and circular links on the same axis.
+2. Select the child you want to position. In **Position beside others**, choose a sibling for **Beside** or **Above or below**. Each axis can use a different sibling.
+3. Set **Side** to place the child to the left or right of its target, or align left edges, centers or right edges. Use **Position** for above, below, top, center or bottom.
+4. Set the parent's **Gap** for separation. Use **X** and **Y** for individual offsets. An axis with no target or a hidden target uses the parent anchor. Studio flags unknown IDs and circular links on the same axis.
 
-In **Spacing**, use `margin` for space outside the widget and `padding` for space inside. Enter values in layout points, then press **Ctrl+S**.
+In **Spacing**, use **Space outside** (`margin`) and **Space inside** (`padding`). Enter values in layout points, then press **Ctrl+S**.
 
 | Value | Meaning |
 | --- | --- |
@@ -137,6 +153,10 @@ In **Spacing**, use `margin` for space outside the widget and `padding` for spac
 | `4, 8, 12, 16` | Left, top, right and bottom, in that order |
 
 Fixed sizes include padding. Margins add to the space a fixed widget occupies. Widgets set to fill share the available space including their margins. `SafeArea.margin` uses a fraction of the screen.
+
+## Make and open screens in Studio
+
+Click **UI Design** in a project without an open screen to choose one from a list, or to make one with **New screen**. **New** beside the screen tabs and **New** in the assets panel do the same. Click a `.screen` file in the assets panel to open it.
 
 ## Open a screen from the command line
 
@@ -162,7 +182,29 @@ editor -project . -screen ui/settings.screen
 
 If the file is missing, Studio shows a template. It creates the file when you edit and save it or explicitly save the open screen. Studio previews names such as `mail.notify` and `mail.save` with placeholders. Your game supplies the values and actions.
 
+## Add widgets
+
+**Add** starts with **Text**, **Button** and **Image**. Click an item to add it to the selected container, or drag it onto the canvas. An Image needs a PNG or JPEG file in the folder of the screen.
+
+While you drag, Studio shows where the widget will land:
+
+- A line and a label such as "In Column, before Row" mark a place between other widgets. Aim at the edge of a container to land beside it, and at its middle to land inside.
+- A tinted container places widgets freely. Pink lines appear when edges or centers line up, with the distances to the nearest widgets.
+- Orange marks text that would cover other text.
+
+Hold **Ctrl** while you drag a free widget to turn lining up off and to keep it in its container, also over another one.
+
+**Ready-made menus** adds a main menu, pause menu, settings or inventory made of normal widgets. Change the texts, and put your game's names in place of the sample actions and values.
+
 ## Edit widgets and switch screens
+
+The inspector shows the properties that people use most and those that have a value. Click **Show more** for the others. Point at a name to see what it does and its name in the file.
+
+Double-click a text to edit it on the canvas. **Enter** keeps the change and **Esc** drops it. A text from a language file such as `locale/en.json` is shared by all screens, so Studio tells you the file. It offers to put a fixed text in this screen instead.
+
+Select several widgets with **Ctrl+click**, or drag a box from an empty part of the canvas. The inspector then shows what they have in common, and one change goes to all of them.
+
+Right-click a widget for a menu to rename, copy, paste, duplicate or delete it, put it in a row or column, or bring it forward or back.
 
 Use **Structure** to select unnamed children. Its header shows the widget count and controls to expand or collapse branches. Selecting a named widget reveals its row even inside a collapsed branch.
 
@@ -171,6 +213,10 @@ Press **Ctrl+S** before switching tabs. Each screen opens with a fresh undo hist
 | Action | Shortcut |
 | --- | --- |
 | Select a widget or move up to its container | Click or **Esc** |
+| Select more widgets | **Ctrl+click**, or drag a box on an empty part. Hold **Shift** to add a box to the selection. |
+| Select all widgets in the container | **Ctrl+A** |
+| Edit a text on the canvas, also a translated one | Double-click or **Enter** |
+| Open the menu of a widget | Right-click or the **Menu** key |
 | Resize a widget | Drag a corner or edge |
 | Move in a Stack or reorder among siblings | Arrow keys. Hold **Shift** for 10-point moves in a Stack. |
 | Duplicate or delete | **Ctrl+D** or **Del** |
@@ -182,11 +228,17 @@ Press **Ctrl+S** before switching tabs. Each screen opens with a fresh undo hist
 | Next language | **Ctrl+L** |
 | Return to the scene | **U** when outside a text field |
 
+## Compare sizes
+
+Click **Compare sizes** in the toolbar to see the screen on a phone, a tablet and a desktop side by side. What does not fit has an orange frame. Click a widget to select it and change it in the inspector. Double-click a screen to edit at that size.
+
 ## Check and save
 
 The line below the canvas reports file errors and widgets that do not fit. Studio preserves comments and property order.
 
 - **Check translations.** Set `textKey` on the widget and add `locale/en.json` to the project. **Ctrl+L** cycles through English, a test translation with brackets and about 40% longer text, then your other languages.
+- **Edit translations.** Double-click a translated text, or press **Edit text in de.json** in the inspector. A label names the language file that takes the text: the one of the language that shows, or `en.json` for the test translation. **Enter** writes it to that file at once, and every screen with the same key shows it. If the file does not have the key yet, it is added. Everything else in the file stays as it is. Keep placeholders such as `{name}`: Studio refuses a text without them. Texts with plural forms are changed in the file itself.
+- **Undo translations.** **Ctrl+Z** and **Ctrl+Y** also cover these edits, in order with those of the screen. The undo steps end when you open another screen, and the language file keeps its text. If another program has changed the same text, its version stays.
 - **Check sizes.** Save with **Ctrl+S** in UI Design. Studio checks the preview size plus 16:9, 21:9 and 4:3 in every language. The status line names the first widget that does not fit.
 - **Recover edits.** After a pause in input, Studio records edits in `.engine/journal`. Session restore replays unsaved edits by default. If restore is off, [reopen with `-recover`](getting-started.md#recover).
 - **Resolve a disk change.** The first **Ctrl+S** warns if another editor changed the file. Check the other version before pressing **Ctrl+S** again to replace it. Autosave never confirms replacement.

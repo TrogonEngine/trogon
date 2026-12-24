@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"image"
-	"strings"
 
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/platform"
@@ -39,17 +38,31 @@ func (g *gameView) close() error {
 
 func (e *studio) startGame() {
 	e.painted = image.Point{}
+	from := e.from
+	if !e.mayRun(func() {
+		e.from = from
+		e.startGame()
+		e.from = nil
+	}) {
+		return
+	}
 	if e.game.stopping != nil {
 		e.fail(errors.New("previous preview is still stopping"))
 		return
 	}
-	cfg := gamepreview.Config{Dir: e.game.dir, WatchDir: e.game.watch, Project: e.root, Scene: e.path, MaxMemoryBytes: e.game.limit}
+	cfg := gamepreview.Config{BuildLog: e.out.log.writer("Build"), GameLog: e.out.log.writer("Game"), Dir: e.game.dir, WatchDir: e.game.watch, Project: e.root, Scene: e.path, MaxMemoryBytes: e.game.limit}
 	if e.game.snapshot != nil {
 		if e.shared == nil || e.scene == nil {
 			e.fail(errors.New("Play needs a project and an active scene"))
 			return
 		}
-		snapshot, err := e.game.snapshot(e.scene.Document.World(), e.shared.Values)
+		w, done, err := e.gameWorld()
+		if err != nil {
+			e.fail(err)
+			return
+		}
+		defer done()
+		snapshot, err := e.game.snapshot(w, e.shared.Values)
 		if err != nil {
 			e.fail(err)
 			return
@@ -64,6 +77,8 @@ func (e *studio) startGame() {
 	e.leaveControls()
 	e.ctrl = false
 	e.game.host = h
+	h.Slow(playSpeeds[e.playing.slow].part)
+	e.held = false
 	e.status = "Building Go preview…"
 }
 
@@ -72,6 +87,7 @@ func (e *studio) stopGame() {
 	e.game.stopping = e.game.host
 	e.game.host = nil
 	e.game.frame = nil
+	e.held = false
 	e.game.workers = workerPanel{}
 	e.game.captured = nil
 	e.game.heldCtrl, e.game.heldShift, e.game.clicked = false, false, false
@@ -90,16 +106,18 @@ func (e *studio) pollGame() {
 		g.stopping = nil
 	}
 	if g.host == nil {
+		e.playAgain()
 		return
 	}
 	status, img := g.host.Poll(e.panel(e.win.FramebufferSize()).Size(), g.frame)
 	g.workers.sync(status)
+	e.noteGame(status)
 	if img != nil {
 		g.frame = img
 		g.version++
 		e.painted = image.Point{}
 	}
-	if msg := status.String(); msg != e.status {
+	if msg := e.gameStatus(status); msg != e.status {
 		e.status = msg
 		if status.Problem != "" {
 			e.failed = msg
@@ -127,7 +145,7 @@ func (e *studio) workerKey(key platform.Key) bool {
 				b := e.buttons[e.access.order[at]]
 				if b.key == keyPlay {
 					e.stopGame()
-				} else if strings.HasPrefix(b.field, "worker/") && b.do != nil {
+				} else if overGame(b) && b.do != nil {
 					b.do()
 					e.painted = image.Point{}
 				}
@@ -150,6 +168,9 @@ func (e *studio) gameInput(ev core.InputEvent, x, y float32) {
 		g.heldCtrl, g.heldShift, g.clicked = false, false, false
 		g.captured = nil
 		e.leaveControls()
+	}
+	if e.studioInput(ev, x, y) {
+		return
 	}
 	panel := e.panel(e.win.FramebufferSize())
 	if ev.Kind == core.InputPointer {
@@ -184,7 +205,7 @@ func (e *studio) gameInput(ev core.InputEvent, x, y float32) {
 			case platform.KeyLeftShift, platform.KeyRightShift:
 				g.heldShift = true
 			}
-			if len(g.workers.rows) > 0 && e.workerKey(ev.Code) {
+			if (len(g.workers.rows) > 0 || e.access.focus != "" || g.heldCtrl && ev.Code == platform.KeyEnter) && e.workerKey(ev.Code) {
 				if g.host != nil {
 					if g.captured == nil {
 						g.captured = make(map[platform.Key]bool)
@@ -202,7 +223,7 @@ func (e *studio) gameInput(ev core.InputEvent, x, y float32) {
 			if !image.Pt(int(x), int(y)).In(panel) {
 				if pt, _, ok := e.logicalAt(x, y); ok && ev.Code == platform.MouseLeft {
 					for _, b := range e.buttons {
-						if pt.In(b.bounds) && strings.HasPrefix(b.field, "worker/") {
+						if pt.In(b.bounds) && b.key != keyPlay && overGame(b) {
 							g.clicked = true
 							if !b.disabled && b.do != nil {
 								b.do()

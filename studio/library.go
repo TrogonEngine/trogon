@@ -109,7 +109,7 @@ func (l *library) Changed(ctx context.Context, paths []string) ([]contract.GUID,
 			paths = append(paths, r.Output) // so it shows without another round
 		}
 	}
-	ids, err := l.baker.Changed(ctx, paths)
+	ids, err := l.baker.Changed(ctx, l.goneFirst(paths))
 	l.importMu.Unlock()
 	note := converted(done)
 	if note == "" && len(ids) > 0 {
@@ -284,10 +284,12 @@ func (e *studio) openAssets(a *core.App) error {
 		if err := a.Post(func() {
 			e.library.items, e.library.sourceNames = cards, names
 			e.library.models = models
+			e.assetsChanged()
 			e.library.page = min(e.library.page, max(0, len(models)-1)/modelRows*modelRows)
+			e.out.reports++
 			switch {
 			case err != nil:
-				e.fail(err)
+				e.assetsFailed(err)
 			case note != "" && e.play == nil:
 				e.status = note
 			}
@@ -394,7 +396,7 @@ func modelEntities(name string, m *contract.Model, at mgl32.Vec3) []world.SceneE
 		return nil
 	}
 	entity := func(name string, pos, scale [3]float32, rot [4]float32) world.SceneEntity {
-		out := world.SceneEntity{ID: uuid.NewV4(), Components: []world.SceneComponent{{Name: "world.transform", Fields: []world.SceneField{
+		out := world.SceneEntity{ID: uuid.NewV7(), Components: []world.SceneComponent{{Name: "world.transform", Fields: []world.SceneField{
 			{ID: 1, Value: core.Vec3Value(pos)}, {ID: 2, Value: core.QuatValue(rot)}, {ID: 3, Value: core.Vec3Value(scale)},
 		}}}}
 		if t, err := core.NewText(name); err == nil && name != "" {

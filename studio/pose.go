@@ -246,17 +246,21 @@ func (e *studio) poseKey(k platform.Key, ctrl bool) error {
 	return nil
 }
 
-func (e *studio) changePose(action string, dir int) error {
+func (e *studio) changePose(action string, dir int) error { return e.changePoseTo(action, dir, nil) }
+
+// changePoseTo takes a step, or puts the number of the action at a typed value,
+// in the unit that its row shows.
+func (e *studio) changePoseTo(action string, dir int, to *float64) error {
 	c := &e.char
 	v := c.pose
 	if v == nil || e.play != nil {
 		return nil
 	}
 	if v.expression != nil {
-		return e.changeFace(action, dir)
+		return e.changeFace(action, dir, to)
 	}
 	if v.tracks[v.track].motionChannel() {
-		return e.changeClipPose(action, dir)
+		return e.changeClipPose(action, dir, to)
 	}
 	line, joint := v.sample.Line().ID, v.name()
 	k := v.rotation()
@@ -272,14 +276,19 @@ func (e *studio) changePose(action string, dir int) error {
 		}
 		err = c.ed.MoveJointKey(line, joint, k.At, at)
 	default:
-		delta := float64(dir) * math.Pi / 36
+		turn := func(angle *float64) {
+			*angle += float64(dir) * math.Pi / 36
+			if to != nil {
+				*angle = *to * math.Pi / 180
+			}
+		}
 		switch action {
 		case "yaw":
-			k.Yaw += delta
+			turn(&k.Yaw)
 		case "pitch":
-			k.Pitch += delta
+			turn(&k.Pitch)
 		case "roll":
-			k.Roll += delta
+			turn(&k.Roll)
 		case "add":
 		default:
 			return fmt.Errorf("unknown key operation")
@@ -389,7 +398,7 @@ func (e *studio) paintPose(p painter, left, mid, right image.Rectangle) {
 	u := pos(at)
 	p.box(image.Rect(u-1, y+7, u+2, y+26), 1, theme.Orange, theme.Orange)
 	y += 36
-	row := func(field, label, value string) {
+	row := func(field, label, value string, typed ...number) {
 		split := x + 67
 		p.text(image.Rect(x, y, split-4, y+ctlH), label, theme.Small, theme.Soft, false)
 		var pair [2]button
@@ -404,10 +413,21 @@ func (e *studio) paintPose(p painter, left, mid, right image.Rectangle) {
 				}
 			}}
 		}
-		p.stepper(image.Rect(split, y, z, y+ctlH), "", value, 0, &pair)
+		if at := image.Rect(split, y, z, y+ctlH); len(typed) > 0 {
+			n := typed[0]
+			if n.set == nil {
+				n.set = func(v float64) error { return e.changePoseTo(field, 0, &v) }
+			}
+			p.stepNumber(at, "", value, 0, &pair, n)
+		} else {
+			p.stepper(at, "", value, 0, &pair)
+		}
 		y += ctlH + 4
 	}
-	row("frame", "Frame", fmt.Sprintf("%d   ·   %d fps", nearestFrame(at, line.FPS), line.FPS))
+	row("frame", "Frame", fmt.Sprintf("%d   ·   %d fps", nearestFrame(at, line.FPS), line.FPS), number{
+		// Between two frames, typing the nearest one still goes there.
+		now: at.Seconds() * float64(line.FPS), hi: float64(nearestFrame(line.Length, line.FPS)), whole: true,
+		set: func(x float64) error { v.sample.Seek(frameTime(line, int64(x))); return nil }})
 	state := "Between keys"
 	if len(keys) == 0 {
 		state = "No keys"
@@ -435,10 +455,13 @@ func (e *studio) paintPose(p painter, left, mid, right image.Rectangle) {
 		help = v.clipRows(row)
 	} else {
 		k := v.rotation()
-		degrees := func(f float64) string { return fmt.Sprintf("%+.1f°", f*180/math.Pi) }
-		row("yaw", "Yaw", degrees(k.Yaw))
-		row("pitch", "Pitch", degrees(k.Pitch))
-		row("roll", "Roll", degrees(k.Roll))
+		degrees := func(field, label string, f float64) {
+			f *= 180 / math.Pi
+			row(field, label, fmt.Sprintf("%+.1f°", f), number{unit: "°", now: f, lo: -endless, hi: endless})
+		}
+		degrees("yaw", "Yaw", k.Yaw)
+		degrees("pitch", "Pitch", k.Pitch)
+		degrees("roll", "Roll", k.Roll)
 	}
 	y += 5
 	m := (x + z) / 2

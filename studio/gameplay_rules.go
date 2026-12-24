@@ -16,7 +16,7 @@ func (e *studio) paintRules(p painter, dock image.Rectangle, y int, g gameplay.G
 	ui := &e.logic
 	x, z := dock.Min.X+pad, dock.Max.X-pad
 	if len(ui.nodes) == 0 {
-		p.paragraph(x, z, y, "No rules yet. Use Edit steps to add an operation.", theme.Soft, 3)
+		p.paragraph(x, z, y, "No rules yet. Press Edit steps, choose a step and press Add.", theme.Soft, 3)
 		return
 	}
 	current := ui.line[ui.selected]

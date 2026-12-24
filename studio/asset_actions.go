@@ -1,6 +1,7 @@
 package studio
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,58 +11,25 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/trogonengine/core/contracts/world"
 	"github.com/trogonengine/editor/browser"
 	"github.com/trogonengine/editor/project"
-	theme "github.com/trogonengine/ui/style/studio"
 )
 
-// assetOp runs a file operation of the asset panel off the app thread,
-// serialized with the converter and file watcher, and then scans the
-// project again, also after a partial failure. work may report its
-// progress with step, which the panel shows on the next frame.
-func (e *studio) assetOp(note string, work func(ctx context.Context, root *os.Root, res *assetResult, step func(string)) error) {
-	ui := e.assetPanel
-	if ui == nil || ui.done != nil || e.library == nil || e.library.group == nil {
-		return
+// assetFile is where the project file name lies on this computer.
+func (e *studio) assetFile(name string) string {
+	return filepath.Join(e.root, filepath.FromSlash(name))
+}
+
+// folderName is how a sentence calls the folder dir.
+func folderName(dir string) string {
+	if dir == "." {
+		return "the project folder"
 	}
-	ui.note, ui.problem, ui.editing = note, false, false
-	ui.step.Store(nil)
-	done := make(chan assetResult, 1)
-	ui.done = done
-	e.buttons = nil
-	e.painted = image.Point{}
-	dir, lib := e.root, e.library
-	ctx, cancel := context.WithCancel(lib.group.Context())
-	ui.cancel = cancel
-	step := func(s string) { ui.step.Store(&s) }
-	err := lib.group.Go("assets", func(_ context.Context) error {
-		defer cancel()
-		res := assetResult{partial: true}
-		defer func() { done <- res }()
-		lib.importMu.Lock()
-		defer lib.importMu.Unlock()
-		root, err := os.OpenRoot(dir)
-		if err != nil {
-			res.err = err
-			return nil
-		}
-		defer root.Close()
-		err = work(ctx, root, &res, step)
-		index, scan := browser.Inspect(ctx, root)
-		if scan == nil {
-			res.index = index
-		}
-		res.err = errors.Join(err, scan)
-		return nil
-	})
-	if err != nil {
-		cancel()
-		ui.cancel, ui.done = nil, nil
-		ui.problem, ui.note = true, err.Error()
-	}
+	return dir + "/"
 }
 
 // assetOpen reports whether Studio has the file name open, so that a
@@ -72,36 +40,6 @@ func (e *studio) assetOpen(name string) bool {
 		open = open || name == sc.Path
 	}
 	return open
-}
-
-func (ui *assetPanel) item(name string) (browser.Item, bool) {
-	if ui.index != nil {
-		for _, it := range ui.index.Items {
-			if it.Path == name {
-				return it, true
-			}
-		}
-	}
-	return browser.Item{}, false
-}
-
-// beginImport shows the import form. Files go to the folder of the
-// selected asset under assets/, else to assets/ where the project has one.
-func (e *studio) beginImport() {
-	ui := e.assetPanel
-	ui.importing, ui.editing, ui.replace, ui.problem = true, true, false, false
-	ui.into = path.Dir(ui.file)
-	if !strings.HasPrefix(ui.file, "assets/") {
-		ui.into = "."
-		if info, err := os.Stat(filepath.Join(e.root, "assets")); err == nil && info.IsDir() {
-			ui.into = "assets"
-		} else if ui.file != "" {
-			ui.into = path.Dir(ui.file)
-		}
-	}
-	ui.note = ""
-	e.buttons = nil
-	e.painted = image.Point{}
 }
 
 // importPaths reads pasted text: paths, or file:// URLs as file managers
@@ -123,68 +61,119 @@ func importPaths(text string) []string {
 	return out
 }
 
-// importDropped imports the files dropped on the window: it opens the
-// asset panel and waits for it to be idle. Where the panel cannot open
-// (play mode, a drag in the viewport) the drop is refused.
-func (e *studio) importDropped() {
-	if len(e.dropped) == 0 {
-		return
-	}
-	if e.assetPanel == nil {
-		e.openAssetPanel()
-		if e.assetPanel == nil {
-			if e.log != nil {
-				e.log.Warn("studio: files dropped while the asset panel cannot open; not imported", "files", len(e.dropped))
-			}
-			e.dropped = nil
-			return
-		}
-	}
-	if e.assetPanel.done != nil {
-		return // a scan or another operation is running
-	}
-	paths := e.dropped
-	e.dropped = nil
-	e.importFiles(paths)
+// An importReport is what became of the files of one import. The failures
+// stay in the panel until they are dismissed.
+type importReport struct {
+	total  int
+	failed []importFail
+	done   []browser.Item
 }
 
-// importFiles copies files from outside the project into the import
-// folder and imports them, each on its own: one failure leaves the others.
-func (e *studio) importFiles(paths []string) {
+type importFail struct{ name, why string }
+
+// askImport asks for files by their paths.
+func (e *studio) askImport() {
+	ui := e.assetPanel
+	if ui == nil || ui.done != nil {
+		return
+	}
+	e.showSheet(&sheet{name: "import", title: "Import files", note: "Copies them into " + folderName(ui.dir) + ". You can also drop files on the window", ask: "Paste files, or type their paths", done: "Import",
+		paste: func(text string) string { return strings.Join(importPaths(text), string(filepath.ListSeparator)) },
+		foot:  []popupItem{{action{label: "Cancel", key: "Esc"}, e.closeSheet}},
+		enter: func(text string) error {
+			files := importPaths(text)
+			if len(files) == 0 {
+				return errors.New("type the path of a file")
+			}
+			e.closeSheet()
+			e.importFiles(files, nil)
+			return nil
+		}})
+}
+
+// importFiles copies files from outside the project into the open folder and
+// imports them, each on its own: one failure leaves the others. With a spot,
+// what can stand in the scene goes there afterwards.
+func (e *studio) importFiles(paths []string, at *spot) {
 	ui := e.assetPanel
 	if ui == nil || len(paths) == 0 {
 		return
 	}
-	dir := ui.into
-	if dir == "" {
-		dir = "."
+	dir := ui.dir
+	if at != nil && dir != "assets" && !strings.HasPrefix(dir, "assets/") {
+		dir = "assets" // a scene can use nothing from elsewhere
 	}
-	e.assetOp(fmt.Sprintf("Importing %d files…", len(paths)), func(ctx context.Context, root *os.Root, res *assetResult, step func(string)) error {
-		var errs []error
-		n := 0
+	e.assetOp(fmt.Sprintf("Importing %s…", files(len(paths))), func(ctx context.Context, root *os.Root, res *assetResult, step func(assetStep)) error {
+		rep := &importReport{total: len(paths)}
 		for i, src := range paths {
-			step(fmt.Sprintf("Importing %d of %d: %s", i+1, len(paths), filepath.Base(src)))
+			step(assetStep{fmt.Sprintf("Importing %d of %d: %s", i+1, len(paths), filepath.Base(src)), i, len(paths)})
 			it, err := browser.ImportFile(ctx, root, dir, src)
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			if err != nil {
-				errs = append(errs, err)
-				if ctx.Err() != nil {
-					break
-				}
+				rep.failed = append(rep.failed, importFail{filepath.Base(src), importProblem(err, src)})
 				continue
 			}
+			rep.done = append(rep.done, it)
 			res.selected = it.Path
-			n++
 		}
-		switch n {
-		case 0:
-		case 1:
+		switch n := len(rep.done); {
+		case n == 1:
 			res.note = "Imported " + res.selected
-		default:
-			res.note = fmt.Sprintf("Imported %d files into %s", n, dir)
+		case n > 1:
+			res.note = fmt.Sprintf("Imported %s into %s", files(n), folderName(dir))
 		}
-		res.imported = n > 0
-		return errors.Join(errs...)
+		if len(rep.failed) > 0 {
+			res.report = rep
+		}
+		if at != nil && len(rep.done) > 0 {
+			res.then = func() { e.placeImported(rep.done, *at) }
+		}
+		return nil
 	})
+}
+
+func files(n int) string {
+	if n == 1 {
+		return "1 file"
+	}
+	return fmt.Sprintf("%d files", n)
+}
+
+// importProblem says why src was not imported. The name is shown beside it.
+func importProblem(err error, src string) string {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		if missing, ok := errors.AsType[*fs.PathError](err); ok && filepath.Base(missing.Path) != filepath.Base(src) {
+			return "It needs " + filepath.Base(missing.Path) + ", which is not beside it"
+		}
+		return "There is no such file"
+	case errors.Is(err, fs.ErrPermission):
+		return "Studio may not read this file"
+	}
+	text := err.Error()
+	for {
+		rest, ok := strings.CutPrefix(text, filepath.Base(src)+": ")
+		if !ok {
+			return sentence(errorText(text))
+		}
+		text = rest
+	}
+}
+
+// showImportProblems lists every file that failed, with the whole reason.
+func (e *studio) showImportProblems() {
+	ui := e.assetPanel
+	if ui == nil || ui.report == nil {
+		return
+	}
+	var rows []sheetRow
+	for i, f := range ui.report.failed {
+		rows = append(rows, sheetRow{id: fmt.Sprint(i), icon: "warning", label: f.name, note: f.why})
+	}
+	e.showSheet(&sheet{name: "failed", title: "Not imported", note: "The other files are in the project", rows: func(string) []sheetRow { return rows },
+		foot: []popupItem{{action{label: "Close", key: "Esc", primary: true}, e.closeSheet}}})
 }
 
 // duplicateAsset copies the selected asset beside itself with a new GUID.
@@ -200,7 +189,7 @@ func (e *studio) duplicateAsset() {
 			types = st.Types()
 		}
 	}
-	e.assetOp("Duplicating "+item.Path+"…", func(ctx context.Context, root *os.Root, res *assetResult, _ func(string)) error {
+	e.assetOp("Duplicating "+item.Path+"…", func(ctx context.Context, root *os.Root, res *assetResult, _ func(assetStep)) error {
 		cp, err := browser.Duplicate(ctx, root, item, types)
 		if err != nil {
 			return err
@@ -210,233 +199,224 @@ func (e *studio) duplicateAsset() {
 	})
 }
 
-// deleteAsset moves the selected asset to the project's trash. It refuses
-// while another file uses it or Studio has unsaved edits, which could use
-// it without the files saying so yet.
-func (e *studio) deleteAsset() {
+// askMove asks for a new path, and then shows what the move changes.
+func (e *studio) askMove() {
+	ui := e.assetPanel
+	from := ui.file
+	if _, ok := ui.item(from); !ok || ui.done != nil {
+		return
+	}
+	e.showSheet(&sheet{name: "move", title: "Rename or move " + path.Base(from), note: "The folder must exist. Everything that uses the file keeps working", ask: "New path in the project", text: from, done: "Continue",
+		foot: []popupItem{{action{label: "Cancel", key: "Esc"}, e.closeSheet}},
+		enter: func(to string) error {
+			if to = path.Clean(filepath.ToSlash(to)); to == from || to == "." {
+				return errors.New("type a new path")
+			}
+			if path.Ext(to) == "" {
+				to += path.Ext(from)
+			}
+			if _, err := os.Lstat(e.assetFile(to)); err == nil {
+				return fmt.Errorf("%s exists already", to)
+			}
+			e.closeSheet()
+			e.reviewMove(from, to)
+			return nil
+		}})
+}
+
+func (e *studio) reviewMove(from, to string) {
+	e.assetOp("Checking what uses "+path.Base(from)+"…", func(ctx context.Context, root *os.Root, res *assetResult, _ func(assetStep)) error {
+		plan, err := browser.ReviewMove(ctx, root, from, to)
+		if err != nil {
+			return err
+		}
+		res.then = func() { e.confirmMove(plan) }
+		return nil
+	})
+}
+
+func (e *studio) confirmMove(plan browser.MovePlan) {
+	note := "No other file has to change"
+	if n := len(plan.Rewrites); n > 0 {
+		note = "Studio corrects the path in " + files(n)
+	}
+	e.showSheet(&sheet{name: "confirm", title: "Move " + path.Base(plan.From) + " to " + plan.To + "?", note: note, rows: func(string) []sheetRow {
+		var rows []sheetRow
+		for _, file := range plan.Rewrites {
+			rows = append(rows, sheetRow{icon: assetKinds[kindOf(file)].icon, label: file, note: "path changes"})
+		}
+		return append([]sheetRow{{icon: "check", label: "Move it", do: func() { e.closeSheet(); e.moveAsset(plan) }}, {icon: "undo", label: "Leave it where it is", do: e.closeSheet}}, rows...)
+	}})
+}
+
+func (e *studio) moveAsset(plan browser.MovePlan) {
+	ui := e.assetPanel
+	if ui == nil || ui.done != nil {
+		return
+	}
+	if e.unsaved() {
+		ui.say("Save your changes before moving files", true)
+		return
+	}
+	for _, name := range append(slices.Clone(plan.Rewrites), plan.From) {
+		if e.inUse(name) {
+			ui.say("Close "+name+" before moving this file", true)
+			return
+		}
+	}
+	lib := e.library
+	e.assetOp("Moving "+plan.From+"…", func(ctx context.Context, root *os.Root, res *assetResult, _ func(assetStep)) error {
+		if err := browser.ConfirmMove(ctx, root, plan.From, plan.To, plan.Token); err != nil {
+			return err
+		}
+		if lib.baker != nil {
+			lib.tell(ctx, "Moved "+plan.To, nil, nil) // a move can take a folder
+		}
+		res.moved = []browser.Moved{{From: plan.From, To: plan.To}}
+		res.selected, res.note = plan.To, "Moved to "+plan.To+". Ctrl+Z brings it back"
+		return nil
+	})
+	ui.commit = ui.done != nil
+}
+
+// assetUsers lists the files that use the asset, by what they are.
+func (ui *assetPanel) assetUsers(name string) []sheetRow {
+	places := map[string]int{}
+	for _, l := range ui.index.Consumers[name] {
+		places[l.From]++
+	}
+	var users []string
+	for file := range places {
+		users = append(users, file)
+	}
+	group := func(file string) assetKind {
+		if k := kindOf(file); k == sceneKind || k == prefabKind {
+			return k
+		}
+		return everyKind // the last group
+	}
+	slices.SortFunc(users, func(a, b string) int {
+		x, y := group(a), group(b)
+		if (x == everyKind) != (y == everyKind) {
+			return cmp.Compare(y, x)
+		}
+		return cmp.Or(cmp.Compare(x, y), strings.Compare(a, b))
+	})
+	var rows []sheetRow
+	for i, file := range users {
+		if i == 0 || group(file) != group(users[i-1]) {
+			title := "Assets"
+			if k := group(file); k != everyKind {
+				title = assetKinds[k].name
+			}
+			rows = append(rows, sheetRow{heading: true, label: title})
+		}
+		note := "in one place"
+		if n := places[file]; n > 1 {
+			note = fmt.Sprintf("in %d places", n)
+		}
+		rows = append(rows, sheetRow{icon: assetKinds[kindOf(file)].icon, label: file, note: note, id: file})
+	}
+	return rows
+}
+
+// showLinks says what uses the selected asset and what it uses, from the
+// files as they are now.
+func (e *studio) showLinks() {
 	ui := e.assetPanel
 	item, ok := ui.item(ui.file)
-	switch {
-	case !ok:
+	if !ok {
 		return
-	case len(ui.index.Consumers[item.Path]) > 0:
-		users := ui.index.Consumers[item.Path]
-		ui.problem = true
-		ui.note = fmt.Sprintf("Used by %s", users[0].From)
-		if len(users) > 1 {
-			ui.note += fmt.Sprintf(" and %d more", len(users)-1)
+	}
+	e.assetOp("Checking what uses "+path.Base(item.Path)+"…", func(_ context.Context, _ *os.Root, res *assetResult, _ func(assetStep)) error {
+		res.then = func() {
+			goes := func(rows []sheetRow) []sheetRow {
+				for i := range rows {
+					if file := rows[i].id; file != "" {
+						rows[i].do = func() { e.closeSheet(); ui.show(file); e.painted = image.Point{} }
+					}
+				}
+				return rows
+			}
+			rows := goes(ui.assetUsers(item.Path))
+			note := "Only what is saved counts. Choose a file to find it in the panel"
+			if len(rows) == 0 {
+				rows = []sheetRow{{icon: "check", label: "No scene, prefab or asset uses it"}}
+			}
+			seen := map[string]bool{}
+			var uses []sheetRow
+			for _, l := range ui.index.Direct[item.Path] {
+				switch {
+				case l.Target == "" && !seen[l.GUID.String()]:
+					seen[l.GUID.String()] = true
+					uses = append(uses, sheetRow{icon: "warning", label: "A missing file", note: l.GUID.String()})
+				case l.Target != "" && !seen[l.Target]:
+					seen[l.Target] = true
+					uses = append(uses, sheetRow{icon: assetKinds[kindOf(l.Target)].icon, label: l.Target, id: l.Target})
+				}
+			}
+			if len(uses) > 0 {
+				rows = append(append(rows, sheetRow{heading: true, label: "It uses"}), goes(uses)...)
+			}
+			e.showSheet(&sheet{name: "links", title: "What uses " + path.Base(item.Path), note: note, rows: func(string) []sheetRow { return rows }})
 		}
-		ui.note += ". Remove those links before deleting."
+		return nil
+	})
+}
+
+// askDelete lists what uses the selected asset. Only an unused one can go,
+// and it goes to the trash of the project.
+func (e *studio) askDelete() {
+	ui := e.assetPanel
+	if ui.many() {
+		e.askDeleteMany()
+		e.painted = image.Point{}
+		return
+	}
+	item, ok := ui.item(ui.file)
+	switch {
+	case !ok || ui.done != nil:
+		return
 	case e.unsaved():
-		ui.problem, ui.note = true, "Save edits before deleting assets."
+		// The edits could use the file without any file saying so yet.
+		ui.say("Save your changes before deleting files", true)
 	case e.assetOpen(item.Path):
-		ui.problem, ui.note = true, "Close "+item.Path+" before deleting it."
+		ui.say("Close "+item.Path+" before deleting it", true)
 	default:
-		e.assetOp("Moving "+item.Path+" to the trash…", func(ctx context.Context, root *os.Root, res *assetResult, _ func(string)) error {
-			index, err := browser.Inspect(ctx, root)
-			if err != nil {
-				return err
-			}
-			t, err := browser.Trash(ctx, root, item, index)
-			if err != nil {
-				return err
-			}
-			res.trashed = &t
-			res.note = "Moved " + item.Path + " to the trash. Undo puts it back."
+		e.assetOp("Checking what uses "+path.Base(item.Path)+"…", func(_ context.Context, _ *os.Root, res *assetResult, _ func(assetStep)) error {
+			res.then = func() { e.confirmDelete(item) }
 			return nil
 		})
 	}
 	e.painted = image.Point{}
 }
 
-// undoDelete restores the last asset the panel moved to the trash.
-func (e *studio) undoDelete() {
+func (e *studio) confirmDelete(item browser.Item) {
 	ui := e.assetPanel
-	if len(ui.trash) == 0 {
+	base := path.Base(item.Path)
+	if err := ui.index.Complete(); err != nil {
+		ui.say("Studio could not read every file, so it cannot tell what uses "+base+". "+sentence(err), true)
 		return
 	}
-	t := ui.trash[len(ui.trash)-1]
-	e.assetOp("Restoring "+t.Item.Path+"…", func(_ context.Context, root *os.Root, res *assetResult, _ func(string)) error {
-		if _, err := browser.Restore(root, t); err != nil {
-			return err
-		}
-		res.restored, res.selected, res.note = true, t.Item.Path, "Restored "+t.Item.Path
-		return nil
-	})
-}
-
-// assetThumb is the preview of one file: the last picture drawn, and the
-// sizes the panel showed it at.
-type assetThumb struct {
-	img                  *image.RGBA
-	sized                map[image.Point]*image.RGBA
-	pending, stale, none bool
-}
-
-type thumbResult struct {
-	file string
-	gen  int // of the index the preview was asked for
-	img  *image.RGBA
-	err  error
-}
-
-// pollThumbs takes the previews that arrived and starts drawing the ones
-// the last paint wanted. Drawing runs on the library's workers; until a
-// preview arrives the panel shows a placeholder.
-func (e *studio) pollThumbs() {
-	ui := e.assetPanel
-	changed := false
-drain:
-	for ui.thumbsDone != nil {
-		select {
-		case r, ok := <-ui.thumbsDone:
-			changed = true
-			if !ok {
-				ui.thumbsDone, ui.thumbsStop = nil, nil
-				for _, t := range ui.thumbs {
-					if t.pending { // a stopped batch
-						t.pending, t.none = false, t.img == nil
-					}
-				}
-				break drain
+	if users := ui.assetUsers(item.Path); len(users) > 0 {
+		n := 0
+		for _, u := range users {
+			if !u.heading {
+				n++
 			}
-			t := ui.thumbs[r.file]
-			t.pending, t.stale = false, r.gen != ui.gen
-			switch {
-			case r.err == nil:
-				t.img, t.sized, t.none = r.img, nil, false
-			case errors.Is(r.err, browser.ErrNoPreview), errors.Is(r.err, fs.ErrNotExist):
-				t.none = true
-			default: // a source that no longer draws shows no old picture
-				t.img, t.sized, t.none = nil, nil, true
-			}
-		default:
-			break drain
 		}
-	}
-	if changed {
-		e.painted = image.Point{}
-	}
-	if ui.thumbsDone != nil || len(ui.want) == 0 || ui.index == nil || e.library == nil || e.library.group == nil {
+		verb := "use"
+		if n == 1 {
+			verb = "uses"
+		}
+		e.showSheet(&sheet{name: "used", title: base + " is in use", note: fmt.Sprintf("%s %s it. Take it out there first, then delete it", files(n), verb), rows: func(string) []sheetRow { return users },
+			foot: []popupItem{{action{label: "Close", key: "Esc", primary: true}, e.closeSheet}}})
 		return
 	}
-	var items []browser.Item
-	for _, name := range ui.want {
-		it, ok := ui.item(name)
-		if !ok {
-			continue
+	e.showSheet(&sheet{name: "delete", title: "Delete " + base + "?", note: "No scene, prefab or asset uses it. Code of the game still could", rows: func(string) []sheetRow {
+		return []sheetRow{
+			{icon: "trash", label: "Move it to the trash", do: func() { e.closeSheet(); e.deleteAssets([]browser.Item{item}) }},
+			{icon: "undo", label: "Keep it", do: e.closeSheet},
 		}
-		t := ui.thumbs[name]
-		if t == nil {
-			t = &assetThumb{}
-			ui.thumbs[name] = t
-		}
-		t.pending = true
-		items = append(items, it)
-	}
-	ui.want = ui.want[:0]
-	if len(items) == 0 {
-		return
-	}
-	ch := make(chan thumbResult, len(items))
-	ctx, cancel := context.WithCancel(e.library.group.Context())
-	dir, index, gen := e.root, ui.index, ui.gen
-	if err := e.library.group.Go("thumbnails", func(context.Context) error {
-		defer close(ch)
-		defer cancel()
-		root, err := os.OpenRoot(dir)
-		if err != nil {
-			return nil
-		}
-		defer root.Close()
-		for _, it := range items {
-			if ctx.Err() != nil {
-				return nil
-			}
-			img, _, err := browser.Preview(ctx, root, it, index)
-			ch <- thumbResult{it.Path, gen, img, err}
-		}
-		return nil
-	}); err != nil {
-		cancel()
-		for _, it := range items {
-			ui.thumbs[it.Path].pending = false
-			ui.thumbs[it.Path].none = true
-		}
-		return
-	}
-	ui.thumbsDone, ui.thumbsStop = ch, cancel
-}
-
-// paintThumb shows the preview of file in r, a placeholder while it is
-// drawn, or an icon of its kind where there is no picture.
-func (e *studio) paintThumb(p painter, r image.Rectangle, file string) {
-	ui := e.assetPanel
-	t := ui.thumbs[file]
-	can := browser.Previewable(file)
-	if can && (t == nil || t.stale && !t.pending) {
-		ui.want = append(ui.want, file)
-	}
-	if t != nil && t.img != nil {
-		size := p.px(r).Size()
-		img := t.sized[size]
-		if img == nil {
-			img = scaleImage(t.img, size)
-			if t.sized == nil {
-				t.sized = map[image.Point]*image.RGBA{}
-			}
-			t.sized[size] = img
-		}
-		p.box(r, 3, theme.Edge, theme.Edge)
-		p.picture(r, img)
-		return
-	}
-	p.box(r, 3, theme.Edge, theme.Seam)
-	if can && (t == nil || !t.none) {
-		return // drawing
-	}
-	icon := "assets"
-	switch strings.ToLower(path.Ext(file)) {
-	case ".character":
-		icon = "person"
-	case ".scene", ".prefab", ".glb", ".gltf":
-		icon = "cube"
-	case ".screen":
-		icon = "screen"
-	case ".wav", ".ogg":
-		icon = "speech"
-	}
-	p.icon(icon, (r.Min.X+r.Max.X)/2, (r.Min.Y+r.Max.Y)/2, r.Dy()*3/5, theme.Quiet)
-}
-
-// scaleImage gives src at size: each pixel averages the ones it covers,
-// or repeats the nearest when larger.
-func scaleImage(src *image.RGBA, size image.Point) *image.RGBA {
-	dst := image.NewRGBA(image.Rectangle{Max: size})
-	b := src.Rect
-	if b.Empty() || size.X <= 0 || size.Y <= 0 {
-		return dst
-	}
-	for y := range size.Y {
-		y0 := b.Min.Y + y*b.Dy()/size.Y
-		y1 := max(y0+1, b.Min.Y+(y+1)*b.Dy()/size.Y)
-		for x := range size.X {
-			x0 := b.Min.X + x*b.Dx()/size.X
-			x1 := max(x0+1, b.Min.X+(x+1)*b.Dx()/size.X)
-			var sum [4]int
-			for sy := y0; sy < y1; sy++ {
-				for sx := x0; sx < x1; sx++ {
-					o := src.PixOffset(sx, sy)
-					for k := range 4 {
-						sum[k] += int(src.Pix[o+k])
-					}
-				}
-			}
-			n, o := (x1-x0)*(y1-y0), dst.PixOffset(x, y)
-			for k := range 4 {
-				dst.Pix[o+k] = byte(sum[k] / n)
-			}
-		}
-	}
-	return dst
+	}})
 }

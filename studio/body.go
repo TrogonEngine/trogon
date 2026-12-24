@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 
+	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/physics"
 	"github.com/trogonengine/core/contracts/world"
 	"github.com/trogonengine/editor/map2d"
@@ -63,20 +64,25 @@ func (r fieldRow) label() string {
 	if r.f.Component == map2d.BodyComponentID {
 		switch r.name() {
 		case "mass":
-			return "Mass (kg)"
+			return "Mass"
 		case "velocity_x":
-			return "X (m/s)"
+			return "Speed X"
 		case "velocity_y":
-			return "Y (m/s)"
+			return "Speed Y"
 		case "restitution":
 			return "Bounce"
 		case "fixed_rotation":
 			return "Lock spin"
 		case "angular_velocity":
-			return "Spin (rad/s)"
+			return "Spin"
 		}
 	}
-	return humanize(r.name())
+	name := fieldLabel(r.component, &r.f.Schema)
+	switch r.f.Schema.Kind {
+	case core.KindVec2, core.KindVec3, core.KindVec4:
+		name += " " + "XYZW"[r.f.Lane:r.f.Lane+1]
+	}
+	return name
 }
 
 // A running body belongs to the simulation. The authored initial velocity

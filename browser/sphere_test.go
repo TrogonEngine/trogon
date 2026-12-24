@@ -33,10 +33,10 @@ func TestMaterialSphere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c := before.RGBAAt(13, 13); c.R < 150 || c.R > 190 || c.A != 255 {
+	if c := before.RGBAAt(Size*13/48, Size*13/48); c.R < 150 || c.R > 190 || c.A != 255 {
 		t.Fatalf("red quadrant: %v", c)
 	}
-	for _, p := range []image.Point{{1, 1}, {34, 13}, {13, 34}, {34, 34}} {
+	for _, p := range []image.Point{{1, 1}, {Size * 34 / 48, Size * 13 / 48}, {Size * 13 / 48, Size * 34 / 48}, {Size * 34 / 48, Size * 34 / 48}} {
 		if before.RGBAAt(p.X, p.Y).A != 0 {
 			t.Fatalf("expected transparent pixel at %v", p)
 		}

@@ -145,10 +145,9 @@ func TestModelsFromTheAssetsFolder(t *testing.T) {
 		t.Fatalf("placed %+v", n)
 	}
 	// The viewport shows the mesh itself once it is loaded.
-	box := uuid.UUID(testscene.MeshGUID(testscene.ShapeCube))
 	until(t, s, a, "mesh in the view", func() bool { return s.mesh(at).Mesh == n.mesh.Mesh })
-	if s.mesh(marker).Mesh != box {
-		t.Error("the marker lost its box")
+	if s.mesh(marker).Mesh != (uuid.UUID{}) || s.nodes[marker].badge() == "" {
+		t.Error("the marker needs an icon, not a box")
 	}
 	s.view.focus, s.view.distance = n.pose.Position, 12
 	s.redraw()

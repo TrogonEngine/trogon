@@ -94,7 +94,14 @@ func TestMoveLinks(t *testing.T) {
 		expect(db, map[uuid.UUID]uuid.UUID{k: guid["a"], x: guid["c"]})
 	}
 	moved()
+	// The two halves of a move are one step of the history.
+	if undo, redo, err := Steps([]*Document{da, db}, 10); err != nil || len(undo) != 1 || len(redo) != 0 {
+		t.Fatal(undo, redo, err)
+	}
 	must(t, Navigate([]*Document{da, db}, false))
+	if undo, redo, err := Steps([]*Document{da, db}, 10); err != nil || len(undo) != 0 || len(redo) != 1 {
+		t.Fatal(undo, redo, err)
+	}
 	if !bytes.Equal(snap(da), origA) || !bytes.Equal(snap(db), origB) {
 		t.Fatalf("undo:\n%s\n%s", snap(da), snap(db))
 	}

@@ -21,7 +21,8 @@ func TestGPUReport(t *testing.T) {
 	}
 	defer r.Close()
 	e.graphics = r
-	click("gpu/capture")
+	click("view/menu")
+	click("menu/GPU passes")
 	if !e.frameReport.waiting {
 		t.Fatal("not armed")
 	}
@@ -49,7 +50,8 @@ func TestGPUReport(t *testing.T) {
 	if v.open || r.BeginStreamingProfile("test") != nil {
 		t.Fatal("capture not cancelled")
 	}
-	click("gpu/capture")
+	click("view/menu")
+	click("menu/GPU passes")
 	if err := e.bindGraphics(nil); err != nil || v.open || r.BeginStreamingProfile("test") != nil {
 		t.Fatal("stale capture after recovery", err)
 	}

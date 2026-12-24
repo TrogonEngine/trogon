@@ -140,16 +140,16 @@ func TestStageRoster(t *testing.T) {
 	}
 	a.press("stage/compare")
 	a.press("stage/cast/characters/bento.character")
-	if m := st.partner(e); st.pair != pairCompare || m.Preset.ID != "bento" || e.here().ID != "ana" {
+	if m := st.partner(e); st.pair != pairCompare || m.Preset.ID != "bento" || e.onStage().ID != "ana" {
 		t.Fatal("compare")
 	}
 	a.press("stage/cast/characters/elza.character")
-	if e.here().ID != "elza" || e.charPath != "characters/elza.character" || e.char.stage != st || !e.stageOn() {
+	if e.onStage().ID != "elza" || e.charPath != "characters/elza.character" || e.char.stage != st || !e.stageOn() {
 		t.Fatal("the card did not open", e.status)
 	}
 	a.press("stage/group/minor")
 	a.press("stage/cast/characters/gil.character")
-	if e.here().ID != "gil" {
+	if e.onStage().ID != "gil" {
 		t.Fatal(e.status)
 	}
 	after := digests(t, e.root)
@@ -163,7 +163,7 @@ func TestStageRoster(t *testing.T) {
 	}
 	a.press("stage/group/main")
 	a.press("stage/cast/characters/ana.character")
-	if e.here().ID != "gil" || !e.char.ed.Dirty() {
+	if e.onStage().ID != "gil" || !e.char.ed.Dirty() {
 		t.Fatal("unsaved changes were left behind")
 	}
 }
@@ -171,6 +171,12 @@ func TestStageRoster(t *testing.T) {
 func TestStageBuildAndBack(t *testing.T) {
 	a := openStage(t, "characters/ana.character")
 	st := a.s.char.stage
+	if v := a.s.viewRect(a.size); v != a.s.wholeView(a.size) || v.Min.X != 0 {
+		t.Fatal("the picture and the hole for it differ", v, a.s.wholeView(a.size))
+	}
+	if c := findCommand(a.s.commandList(), "character.rig"); a.s.applies(c) || a.s.whyOff(c) == nil {
+		t.Fatal("the stage offers commands that change the character")
+	}
 	a.press("stage/build")
 	if a.s.stageOn() || !a.s.char.on {
 		t.Fatal("build")

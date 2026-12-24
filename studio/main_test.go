@@ -23,7 +23,7 @@ type previewTypes struct{ core.BasePlugin }
 func (previewTypes) ID() string                  { return "preview.types" }
 func (previewTypes) Requires() []core.Capability { return []core.Capability{world.Capability} }
 func (previewTypes) Build(a *core.App) error {
-	if err := world.Register(a, world.Define[gfx.MeshInstance](gfx.DefaultMeshInstance()), world.Define[gfx.Camera](gfx.DefaultCamera()), world.Define[gfx.Sun](gfx.DefaultSun())); err != nil {
+	if err := world.Register(a, world.Define[gfx.MeshInstance](gfx.DefaultMeshInstance()), world.Define[gfx.Camera](gfx.DefaultCamera()), world.Define[gfx.Sun](gfx.DefaultSun()), world.Define[gfx.SceneImpostor](gfx.DefaultSceneImpostor())); err != nil {
 		return err
 	}
 	return map2d.Plugin{}.Build(a) // Studio's map components
@@ -48,16 +48,11 @@ func TestStandaloneEditor(t *testing.T) {
 	must(s.Init(a))
 	size := logical(1920, 1200, 1.5)
 	s.paint(size)
-	if size != image.Pt(1280, 800) || s.layer.RGBAAt(640, 400).A != 0 {
+	if size != image.Pt(1280, 800) || s.layer.RGBAAt(s.viewRect(size).Min.X+10, topH+10).A != 0 {
 		t.Fatal("viewport must remain transparent")
 	}
 	marker := s.current().id
-	for _, b := range s.buttons {
-		if b.key == platform.KeyRight {
-			s.hit(center(b.bounds), size, false) // the inspector's X +
-			break
-		}
-	}
+	s.execute(platform.KeyRight, false)
 	if s.current().local[0] != 1.25 || !s.scene.Document.Dirty() {
 		t.Fatal(s.current(), s.status)
 	}
@@ -71,7 +66,11 @@ func TestStandaloneEditor(t *testing.T) {
 		t.Fatal("add", s.nodes, s.status)
 	}
 	s.paint(size)
-	s.hit(center(viewportRect(size)), size, false)
+	for _, b := range s.badges(size) {
+		if s.nodes[b.index].id == marker {
+			s.hit(b.at, size, false)
+		}
+	}
 	if s.current().id != marker {
 		t.Fatal("viewport selection")
 	}

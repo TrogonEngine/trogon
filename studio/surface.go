@@ -299,11 +299,20 @@ func (c *chrome) Draw(ctx widget.Context, canvas widget.Canvas) {
 }
 
 // split returns the operations before the screen view's picture, the picture
-// and the ones after it.
-func split(ops []op) (under []op, shot op, over []op) {
+// and the ones after it. Without a picture those from top on, if it is not 0,
+// come last: a layer draws its text over all of its boxes, so what covers the
+// panels needs a layer of its own.
+func split(ops []op, top int) (under []op, shot op, over []op) {
 	i := slices.IndexFunc(ops, isImage)
 	if i < 0 {
+		if top > 0 {
+			return ops[:top], op{}, ops[top:]
+		}
 		return ops, op{}, nil
+	}
+	if top > i {
+		// The bars stand beside the picture, and a menu covers both.
+		return slices.Concat(ops[:i], ops[i+1:top]), ops[i], ops[top:]
 	}
 	return ops[:i], ops[i], ops[i+1:]
 }

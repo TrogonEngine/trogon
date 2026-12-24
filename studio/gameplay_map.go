@@ -110,7 +110,7 @@ func (e *studio) paintSignalMap(p painter, area image.Rectangle, right *int) {
 	e.collectSignals()
 	m := &e.logic.route
 	if len(m.channels) == 0 {
-		p.put(area, "No signal connections in this view", theme.Body, theme.Soft, false, alignMid)
+		p.put(area, "No signals here yet. One graph sends, another waits.", theme.Body, theme.Soft, false, alignMid)
 		return
 	}
 	// Shrink long programs into a summary before paginating busy channels.

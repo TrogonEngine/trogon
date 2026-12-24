@@ -121,8 +121,8 @@ func (e *studio) stageOn() bool {
 
 func (st *stage) changed() { st.revision++ }
 
-// here is the roster entry of the open preset.
-func (e *studio) here() character.Entry {
+// onStage is the roster entry of the open preset.
+func (e *studio) onStage() character.Entry {
 	name := filepath.ToSlash(e.char.ed.Path())
 	for _, en := range e.char.stage.roster {
 		if en.Path == name {
@@ -140,7 +140,7 @@ func (e *studio) enterStage() {
 	if st.roster, err = character.Roster(e.root); err != nil {
 		e.fail(err)
 	}
-	st.group = e.here().Group
+	st.group = e.onStage().Group
 	clear(st.casts)
 	clear(st.failed)
 	st.meshes = nil
@@ -192,7 +192,7 @@ func (st *stage) sync(e *studio) {
 	if _, ok := ed.Preset().Line(st.line); !ok {
 		st.line = ""
 	}
-	delete(st.thumbs, e.here().Path)
+	delete(st.thumbs, e.onStage().Path)
 	st.perform(e, false)
 	if !st.framed {
 		st.framed = true
@@ -665,12 +665,12 @@ func (e *studio) stageKey(key platform.Key, ctrl bool) error {
 	case platform.KeySlash:
 		st.help = !st.help
 	case platform.KeyE:
-		e.openBuild()
+		e.buildCharacter()
 	}
 	return nil
 }
 
-func (e *studio) openBuild() {
+func (e *studio) buildCharacter() {
 	st := e.char.stage
 	st.closeVoice()
 	st.build = true
@@ -714,8 +714,8 @@ func freshPath(root, dir, stem, ext string) (string, error) {
 	return "", fmt.Errorf("%s has too many files called %s", dir, clean)
 }
 
-// writeNew creates a file. It never replaces one.
-func writeNew(root, name string, write func(*os.File) error) (err error) {
+// createNew creates a file. It never replaces one.
+func createNew(root, name string, write func(*os.File) error) (err error) {
 	f, err := os.OpenFile(filepath.Join(root, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return err
@@ -753,7 +753,7 @@ func (st *stage) photograph(e *studio) {
 			opaque(img)
 			name, err := freshPath(e.root, "captures", stem, ".png")
 			if err == nil {
-				err = writeNew(e.root, name, func(f *os.File) error { return png.Encode(f, img) })
+				err = createNew(e.root, name, func(f *os.File) error { return png.Encode(f, img) })
 			}
 			_ = app.Post(func() {
 				e.status = "Saved picture    /    " + name
@@ -786,7 +786,7 @@ func (e *studio) exportCharacter() {
 	name, err := freshPath(e.root, "exports", cast.Preset.ID, ".glb")
 	var report character.ExportReport
 	if err == nil {
-		err = writeNew(e.root, name, func(f *os.File) (err error) {
+		err = createNew(e.root, name, func(f *os.File) (err error) {
 			report, err = cast.Export(f, character.ExportOptions{Colors: st.colors(cast)})
 			return err
 		})

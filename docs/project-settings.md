@@ -1,6 +1,6 @@
 # Project settings
 
-Use **Ctrl+.** in Studio to set up one project. The **folder beside the gear** opens the same panel. Studio keeps a draft until you choose **Apply** or press **Ctrl+S** inside the panel. The shared file is `trogon.project.json` in the project root. It can be checked into source control.
+Use **Ctrl+.** in Studio to set up one project. The **gear** in the top bar opens the same panel. Studio keeps a draft until you choose **Apply** or press **Ctrl+S** inside the panel. The shared file is `trogon.project.json` in the project root. It can be checked into source control.
 
 ## Lighting, device profiles and audio
 
@@ -15,6 +15,14 @@ Use **Ctrl+.** in Studio to set up one project. The **folder beside the gear** o
 3. Under **Maps & startup**, click **Studio maps**. Type part of the path to filter the list, then click a scene. To save several tabs as a set, first open them together with `-scene scenes/a.scene,scenes/b.scene` and select the multi-scene entry. Choose **None** for a project that opens without a screen.
 4. Select **Editing** and choose a snap distance. Each Studio override starts at **Inherit** and shows your current personal value. Click the undo arrow beside an override to restore inheritance. **Reset section** resets every setting in the current section.
 5. Choose **Apply**. The next time you open the project without explicit file flags, Studio uses the new startup files.
+
+## Choose the program that Play runs
+
+**Maps & startup → Go program** names the folder of the Go main package that Play builds and runs. Choose **None** to play the scene inside Studio. The list shows the main packages of the project.
+
+A program is code that came with the project, so opening a project never builds or runs it. The first time you press **Play** or **Build game**, Studio names the program and asks whether you trust it. Your answer counts for this project folder and this program. Studio keeps it in `trusted-programs.json` beside your personal `settings.json`, never in the project. The `-preview` flag names a program too, wins over this setting and counts as trust.
+
+## Search and leave
 
 **Ctrl+F** searches across sections. Click the middle of a choice to search its values. The arrow buttons beside the page count move through longer lists. **Esc** leaves a choice list or cancels the current text edit. **Cancel** closes the panel without writing the draft.
 
@@ -52,7 +60,7 @@ A missing profile name stops a normal launch. Explicit file flags still win over
 
 ## Adjust the 3D preview
 
-**Stage lighting** controls the background, sun color and direction, ambient fill and shadow distance. Turn on **Performance → Preview shadows** for shadows. **Camera & floor** controls elevation, opening heading, near clipping, grid spacing and colored axes. The heading changes on a new launch or when you edit it. Other adjustments preserve your current orbit.
+**Stage lighting** controls the background, sun color and direction, ambient fill and shadow distance. Turn on **Performance → Preview shadows** for shadows. **Camera & floor** controls elevation, opening heading, near clipping, grid spacing and colored axes. The heading applies to a scene you open for the first time and when you edit it. After that, Studio returns to where you left the camera. Other adjustments preserve your current orbit.
 
 These controls affect the Studio preview only. A finer floor grid leaves snapping unchanged. Use **Editing → Snap spacing** to change movement. The floor is hidden on terrain and when **Viewport → 3D floor grid** is off.
 

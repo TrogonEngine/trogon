@@ -38,8 +38,13 @@ type previewPlayer struct {
 // PlayData loads fresh signals for one play session. With no adjacent
 // preview file, retain the designer's placeholders. Never invoke game code.
 func (s *Session) PlayData(record func(string)) (screen.Data, bool, error) {
+	return s.PlayDataOf(s.name, record)
+}
+
+// PlayDataOf is PlayData for another screen file of the project.
+func (s *Session) PlayDataOf(file string, record func(string)) (screen.Data, bool, error) {
 	o := s.Options()
-	name := strings.TrimSuffix(s.name, screen.Ext) + ".preview.json"
+	name := strings.TrimSuffix(file, screen.Ext) + ".preview.json"
 	root, err := os.OpenRoot(s.root)
 	if err != nil {
 		return screen.Data{}, false, err

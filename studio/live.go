@@ -50,7 +50,7 @@ type tool struct {
 // one undo step. Loading a project never runs a shell or a plugin binary.
 func (t tool) run(c extension.Context) error {
 	if len(c.Selection) == 0 {
-		return errors.New("select a marker first")
+		return errors.New("select an object first")
 	}
 	st, ok := world.StoreOf(c.Document.World())
 	if !ok {
@@ -103,7 +103,7 @@ func compileLive(data []byte, base *extension.Registry) (*extension.Registry, ma
 		token, ok := palette[key]
 		value, err := strconv.ParseUint(strings.TrimPrefix(hex, "#"), 16, 24)
 		if !ok || err != nil || len(hex) != 7 || hex[0] != '#' {
-			return nil, nil, fmt.Errorf("invalid Studio color %q", key)
+			return nil, nil, fmt.Errorf("invalid Studio colour %q", key)
 		}
 		colors[token] = uint32(value)
 	}

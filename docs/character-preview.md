@@ -6,7 +6,7 @@ Run Studio from the editor repository.
 CGO_ENABLED=0 go run ./cmd/editor -project character/testdata -scene level.scene -character mesh.character
 ```
 
-Press **C** to see Beacon, the sample robot, on the [stage](character-studio.md), then **E** to build. **M** chooses a morph and **−/+** changes its weight. Try **blink** or **smile**, then undo with **Ctrl+Z**. Press **F5** to audition the greeting, **Space** to pause, **Left/Right** to step one authored frame and **Home** to rewind. The mouth, brows, head and hips follow the same cursor. The bind pose sets the framing once, so the camera stays still as joints move.
+Press **C** to see Beacon, the sample robot, on the [stage](character-studio.md), then **E** to build. **M** chooses a morph and **−/+** changes its weight. A click on the weight lets you type it, and the same works for every number in the Character view. Try **blink** or **smile**, then undo with **Ctrl+Z**. Press **F5** to audition the greeting, **Space** to pause, **Left/Right** to step one authored frame and **Home** to rewind. The mouth, brows, head and hips follow the same cursor. The bind pose sets the framing once, so the camera stays still as joints move.
 
 Press **R** to [adjust the base pose and rig slots](characters.md#edit-the-rig). Select a joint on the model and adjust its position or rotation across all lines. Choose [Edit skeleton](characters.md#edit-the-skeleton) to rename or reparent joints and change their rest transforms.
 

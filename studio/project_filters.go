@@ -60,7 +60,7 @@ func (e *studio) loadFavorites() error {
 	}
 	var ids []string
 	if err = json.Unmarshal(data, &ids); err != nil || ids == nil {
-		return errors.New("invalid Studio favorites file")
+		return errors.New("invalid Studio favourites file")
 	}
 	e.starred = ids
 	return nil
@@ -87,7 +87,7 @@ func (e *studio) toggleFavorite(id string) error {
 			return err
 		}
 		if len(data) >= maxPresetBytes {
-			return errors.New("favorites list exceeds 64 KiB")
+			return errors.New("favourites list exceeds 64 KiB")
 		}
 		if err = core.WriteFileAtomic(filepath.Join(e.userDir, "project-favorites.json"), append(data, '\n')); err != nil {
 			return err
@@ -109,7 +109,7 @@ func (c *projectControl) modified() bool {
 }
 
 func (e *studio) projectMatches(pages []settingsSection) []setting {
-	rows := matchingSettings(pages, e.query)
+	rows := e.matchingSettings(pages, e.query)
 	if !e.filtered() {
 		return rows
 	}
@@ -131,9 +131,9 @@ func (e *studio) paintFavorite(p painter, row setting, left, cy int) {
 		color = theme.Jade
 	}
 	p.icon("favorite", left+8, cy, 16, color)
-	p.register(box, button{name: "Favorite " + row.label, selected: starred, field: "project/favorite/" + row.id, do: func() {
+	p.register(box, button{name: "Favourite " + row.label, selected: starred, field: "project/favorite/" + row.id, do: func() {
 		if err := e.toggleFavorite(row.id); err != nil {
-			e.draft.info("Cannot save favorite. "+err.Error(), true)
+			e.draft.info("Cannot save favourite. "+err.Error(), true)
 			return
 		}
 		e.draft.info("", false)
@@ -148,6 +148,6 @@ func (e *studio) paintFilters(p painter, left, y int) {
 			e.resultPage = 0
 		}})
 	}
-	toggle("", "favorite", "favorites", 166, 34, &d.favorites)
+	toggle("", "favorite", "favourites", 166, 34, &d.favorites)
 	toggle("Modified", "", "modified", 206, 90, &d.modified)
 }

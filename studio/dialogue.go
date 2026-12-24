@@ -18,7 +18,8 @@ import (
 // performance tracks when the author changes its caption or recording.
 type dialogueDraft struct {
 	rename       func(string) error
-	label        string
+	label, note  string
+	heading      string // instead of Rename and the label
 	joint        string // nonempty for the rig's single-field rename dialog
 	index        int
 	values       [5]string
@@ -28,6 +29,9 @@ type dialogueDraft struct {
 }
 
 func (d *dialogueDraft) title() string {
+	if d.heading != "" {
+		return d.heading
+	}
 	if d.rename != nil {
 		return "Rename " + d.label
 	}
@@ -208,10 +212,10 @@ func (e *studio) applyDialogue() {
 			return fmt.Errorf("Use a project-relative audio path.")
 		}
 		var err error
-		if l.Length, err = time.ParseDuration(d.values[3]); err != nil || l.Length <= 0 {
+		if l.Length, err = typedDuration(d.values[3]); err != nil || l.Length <= 0 {
 			return fmt.Errorf("Enter a positive duration such as 1.5s.")
 		}
-		if l.FPS, err = strconv.Atoi(d.values[4]); err != nil {
+		if l.FPS, err = typedWhole(d.values[4]); err != nil {
 			return fmt.Errorf("Frames per second must be an integer.")
 		}
 		if p.Machine != nil && p.Lines[index].ID != "" && p.Lines[index].ID != l.ID {
@@ -274,7 +278,11 @@ func (e *studio) paintDialogueDraft(p painter) {
 	if d.problem != "" {
 		p.paragraph(x, z, y+2, d.problem, theme.Danger, 2)
 	} else if d.rename != nil {
-		p.text(image.Rect(x, y, z, y+26), "References in the graph will follow this name.", theme.Small, theme.Quiet, false)
+		note := d.note
+		if note == "" {
+			note = "References in the graph will follow this name."
+		}
+		p.text(image.Rect(x, y, z, y+26), note, theme.Small, theme.Quiet, false)
 	} else if d.joint != "" {
 		p.text(image.Rect(x, y, z, y+26), "Updates slots and motion tracks in this character.", theme.Small, theme.Quiet, false)
 	} else {

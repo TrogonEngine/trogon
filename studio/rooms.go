@@ -58,7 +58,10 @@ func (e *studio) openRooms(a *core.App) error {
 	restored := false
 	if e.recover || e.prefs != nil && e.prefs.RestoreSession {
 		s, err := project.ReadSession(e.root, e.key())
-		if err == nil && (e.recover || strings.Join(s.Open, ",") == e.path) {
+		if err == nil && (e.recover || e.keepTabs || strings.Join(s.Open, ",") == e.path) {
+			if !e.recover {
+				s = lastTabs(e.root, s, state)
+			}
 			state, restored = s, true
 		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
@@ -75,7 +78,7 @@ func (e *studio) openRooms(a *core.App) error {
 		e.picked[name] = r.Selected
 	}
 	e.activate(state.Active)
-	e.status = "Transform preview    /    Cubes mark entity positions"
+	e.status = "Ready    /    Click an object to select it"
 	if restored {
 		e.status = "Restored session    /    " + state.Active
 	}
@@ -99,9 +102,15 @@ func (e *studio) activate(name string) {
 			if e.scene != nil && len(e.nodes) > 0 {
 				e.picked[e.scene.Path] = e.current().id
 			}
+			id, known := e.picked[name]
+			e.keepCamera()
 			e.scene, e.selected = s, 0
+			if known && id == (uuid.UUID{}) {
+				e.selectNone()
+			}
 			e.graph = e.graphFor(s.Document, s.Path)
 			e.refresh(e.picked[name])
+			e.recallCamera()
 			return
 		}
 	}
@@ -151,7 +160,7 @@ func (e *studio) save() {
 		return
 	}
 	if err != nil {
-		e.fail(err)
+		e.saveFailed(err)
 	}
 }
 
@@ -192,7 +201,7 @@ func (e *studio) saveViews(automatic, scenesSaved bool) error {
 	if draft || scenesSaved && e.unsaved() {
 		return errors.New("finish the open draft before saving")
 	}
-	e.status = "Saved    /    " + e.path
+	e.status = "Saved    /    " + e.openNames()
 	if !automatic && e.design.on {
 		e.checkDesign()
 	} else if e.char.on {
