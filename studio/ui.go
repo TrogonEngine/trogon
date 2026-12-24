@@ -687,7 +687,7 @@ func (e *studio) hints() [][2]string {
 	case e.design.live != nil:
 		return [][2]string{{functionKey(e.options().PlayKey), "Stop"}}
 	case e.design.on:
-		return [][2]string{{"Drag item", "Reorder"}, {"Shift+drag", "Move widget"}, {"Arrows", "Move or reorder"}, {"Esc", "Container"}, {"Del", "Delete"}, {"Ctrl+L", "Language"}, undo, {"U", "3D view"}}
+		return [][2]string{{"Double-click", "Edit text"}, {"Right-click", "Menu"}, {"Ctrl+click", "Select more"}, {"Arrows", "Move or reorder"}, {"Esc", "Container"}, {"Ctrl+L", "Language"}, undo, {"U", "3D view"}}
 	case e.char.machine != nil:
 		return [][2]string{{"Space", "Play / pause"}, {"Right", "Step"}, {"Home", "Restart"}, {"Esc", "Cancel"}}
 	case e.char.reimport != nil:

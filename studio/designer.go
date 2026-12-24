@@ -15,12 +15,12 @@ import (
 	"github.com/trogonengine/core/contracts/platform"
 	"github.com/trogonengine/editor/document"
 	"github.com/trogonengine/editor/uiscreen"
+	"github.com/trogonengine/editor/uiscreen/desk"
 	"github.com/trogonengine/ui/app"
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/offscreen"
 	"github.com/trogonengine/ui/screen"
-	"github.com/trogonengine/ui/screen/designer"
 	"github.com/trogonengine/ui/screen/game"
 	theme "github.com/trogonengine/ui/style/studio"
 	"github.com/trogonengine/ui/theme/material3"
@@ -72,6 +72,9 @@ type design struct {
 
 	locales []uiscreen.Locale
 	locale  int // the one that shows
+
+	desk *desk.Desk // the widgets of editor
+	clip []string   // copied widgets, for every screen
 }
 
 // surface is a window of widgets in a part of Studio's window.
@@ -202,8 +205,7 @@ func (e *studio) enterScreen() {
 	d.on, e.drag = true, nil
 	if d.editor == nil {
 		t := studioTheme()
-		w := designer.New(d.s.Editor, designer.Style{Look: screen.MaterialLook(t)}, nil)
-		w.Canvas().OnSave = func() { e.save(); e.redraw() }
+		w := e.newDesk(t)
 		w.Watch(500 * time.Millisecond)
 		d.editor = newSurface(w, host{e: e}, t)
 	}
@@ -306,6 +308,9 @@ func (e *studio) checkDesign() {
 // designKey runs Studio's own keys and reports whether key is one.
 func (e *studio) designKey(key platform.Key, ctrl bool) bool {
 	d := &e.design
+	if e.deskKey(key, ctrl) {
+		return false
+	}
 	var err error
 	switch {
 	case ctrl && key == platform.KeyPeriod:
@@ -368,7 +373,7 @@ func (e *studio) designInput(ev core.InputEvent, x, y float32) {
 }
 
 func (e *studio) designEvent(ev core.InputEvent, pt image.Point) {
-	if e.panelOpen || !e.design.on {
+	if e.panelOpen || !e.design.on || e.deskInput(ev, pt) {
 		return
 	}
 	d := &e.design
@@ -464,7 +469,7 @@ func (e *studio) stepDesign(now time.Time) {
 	if dirty := d.s.Dirty(); dirty != d.dirty {
 		e.painted = image.Point{} // a dot marks changes that are not saved
 	}
-	if s := d.shown(); e.painted != (image.Point{}) && s.Changed() {
+	if s := d.shown(); e.painted != (image.Point{}) && e.menu == nil && s.Changed() {
 		at := s.draw(painter{e: e, dst: e.target(), size: e.size, out: e.painted})
 		e.changed, e.upload = e.changed.Union(at), true
 		if e.access.publish != nil {
