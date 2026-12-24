@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/qmuntal/gltf"
 
 	"github.com/trogonengine/core/contracts/assets"
 )
+
+const iridescence = "KHR_materials_iridescence"
 
 // Each linear PBR map has spare channels. Pack scalar layers with the
 // original data before mip generation so they share filtering and UVs.
@@ -17,6 +20,7 @@ type layerBinding struct {
 	info     *gltf.TextureInfo
 	slot     assets.TextureSlot
 	src, dst int
+	film     bool // a thin film's map, which a surface graph reads
 }
 type layerMaps []layerBinding
 
@@ -32,6 +36,8 @@ func (maps *layerMaps) read(m *gltf.Material) error {
 		{"KHR_materials_clearcoat", "clearcoatTexture", assets.SlotOcclusion, 0, 1},
 		{"KHR_materials_clearcoat", "clearcoatRoughnessTexture", assets.SlotOcclusion, 1, 2},
 		{"KHR_materials_specular", "specularTexture", assets.SlotOcclusion, 3, 3},
+		{iridescence, "iridescenceTexture", assets.SlotOcclusion, 0, 1},
+		{iridescence, "iridescenceThicknessTexture", assets.SlotOcclusion, 1, 2},
 		{"KHR_materials_transmission", "transmissionTexture", assets.SlotMetallicRoughness, 0, 0},
 		{"KHR_materials_volume", "thicknessTexture", assets.SlotMetallicRoughness, 1, 3},
 	} {
@@ -47,7 +53,13 @@ func (maps *layerMaps) read(m *gltf.Material) error {
 		if json.Unmarshal(fields[spec.field], &ti) != nil {
 			return corrupt("invalid %s", spec.field)
 		}
-		*maps = append(*maps, layerBinding{spec.field, &ti, spec.slot, spec.src, spec.dst})
+		*maps = append(*maps, layerBinding{spec.field, &ti, spec.slot, spec.src, spec.dst, spec.ext == iridescence})
+	}
+	// The film takes the same channels as the coat and the specular weight.
+	// Those are more common, so they go first.
+	coated := slices.ContainsFunc(*maps, func(b layerBinding) bool { return b.slot == assets.SlotOcclusion && !b.film })
+	if coated {
+		*maps = slices.DeleteFunc(*maps, func(b layerBinding) bool { return b.film })
 	}
 	return nil
 }
@@ -66,6 +78,7 @@ func (im *gltfImport) bindLinear(index int, m *assets.Material, slot assets.Text
 	}
 	type channel struct{ image, src, dst int }
 	var channels []channel
+	var film [4]bool // by channel
 	name := fmt.Sprintf("material %q", m.Name)
 	for _, layer := range layers {
 		if layer.slot != slot {
@@ -86,6 +99,7 @@ func (im *gltfImport) bindLinear(index int, m *assets.Material, slot assets.Text
 			continue
 		}
 		channels = append(channels, channel{img, layer.src, layer.dst})
+		film[layer.dst] = layer.film
 	}
 	if len(channels) == 0 {
 		if baseImage >= 0 {
@@ -158,7 +172,9 @@ func (im *gltfImport) bindLinear(index int, m *assets.Material, slot assets.Text
 	}
 	ref.Texture = im.in.Emit(key, texture)
 	m.Textures[slot] = ref
-	if slot == assets.SlotOcclusion {
+	if film != ([4]bool{}) {
+		m.Surface = filmGraph(film[1], film[2])
+	} else if slot == assets.SlotOcclusion {
 		m.Optics.PackedCoat = true
 	} else {
 		m.Optics.PackedGlass = true

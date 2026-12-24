@@ -306,3 +306,35 @@ func TestGLTFThinFilm(t *testing.T) {
 		}
 	}
 }
+
+// The film's maps lie beside the occlusion, and a surface graph reads them.
+func TestGLTFFilmTextures(t *testing.T) {
+	const doc = `{"asset":{"version":"2.0"},"nodes":[{}],
+	"images":[{"uri":"ao.png"},{"uri":"film.png"}],"textures":[{"source":0},{"source":1}],
+	"materials":[{"occlusionTexture":{"index":0},"extensions":{"KHR_materials_iridescence":{"iridescenceFactor":0.5,"iridescenceThicknessMinimum":150,"iridescenceThicknessMaximum":600,
+			"iridescenceTexture":{"index":1},"iridescenceThicknessTexture":{"index":1}}}},
+		{"extensions":{"KHR_materials_iridescence":{"iridescenceFactor":1,"iridescenceThicknessTexture":{"index":1}}}},
+		{"extensions":{"KHR_materials_iridescence":{"iridescenceThicknessTexture":{"index":1}}}}]}`
+	files := map[string][]byte{"ao.png": encodePNG(t, []byte{10, 20, 30, 255}, 1, 1), "film.png": encodePNG(t, []byte{40, 50, 60, 255}, 1, 1)}
+	in, err := importBytes(t, "film.gltf", []byte(doc), files)
+	if err != nil || strings.Contains(fmt.Sprint(in.Warnings()), "iridescence") {
+		t.Fatal(err, in.Warnings())
+	}
+	out := decoded(t, in)
+	m := out["material/0"].(*assets.Material)
+	if m.Surface == nil || m.Optics.PackedCoat || len(m.Surface.Outputs) != 2 {
+		t.Fatalf("material %+v, surface %+v", m.Optics, m.Surface)
+	}
+	if v := [3]float32{m.Surface.Nodes[1].Value, m.Surface.Nodes[4].Value, m.Surface.Nodes[5].Value}; v != [3]float32{.5, 150, 600} {
+		t.Errorf("film factors %v", v)
+	}
+	if px := out["layers/0/occlusion"].(*assets.Texture); px.Width != 1 || m.Textures[assets.SlotOcclusion].Texture != in.GUIDOf(assets.KindTexture, "layers/0/occlusion") {
+		t.Errorf("texture %+v", m.Textures[assets.SlotOcclusion])
+	}
+	if s := out["material/1"].(*assets.Material).Surface; s == nil || len(s.Outputs) != 1 || s.Outputs["film_thickness"] == 0 || s.Nodes[4].Value != 100 {
+		t.Errorf("a thickness alone gives %+v", s)
+	}
+	if s := out["material/2"].(*assets.Material).Surface; s != nil {
+		t.Errorf("a film that is off gives %+v", s)
+	}
+}

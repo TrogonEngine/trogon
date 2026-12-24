@@ -66,7 +66,8 @@ func TestGLTFSupportMatrix(t *testing.T) {
 			at(d, "materials", 0)["extensions"] = map[string]any{"KHR_materials_diffuse_transmission": map[string]any{"diffuseTransmissionFactor": 1}}
 		}), `material "Checker": extension KHR_materials_diffuse_transmission ignored`},
 		{"Iridescence map", cubeWith(t, func(d map[string]any) {
-			at(d, "materials", 0)["extensions"] = map[string]any{"KHR_materials_iridescence": map[string]any{"iridescenceFactor": 1, "iridescenceThicknessTexture": map[string]any{"index": 0}}}
+			at(d, "materials", 0)["extensions"] = map[string]any{"KHR_materials_clearcoat": map[string]any{"clearcoatFactor": 1, "clearcoatTexture": map[string]any{"index": 0}},
+				"KHR_materials_iridescence": map[string]any{"iridescenceFactor": 1, "iridescenceThicknessTexture": map[string]any{"index": 0}}}
 		}), `material "Checker": iridescence textures ignored`},
 		{"Clearcoat normal map", cubeWith(t, func(d map[string]any) {
 			at(d, "materials", 0)["extensions"] = map[string]any{"KHR_materials_clearcoat": map[string]any{"clearcoatFactor": 1, "clearcoatNormalTexture": map[string]any{"index": 0}}}

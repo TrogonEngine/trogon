@@ -212,7 +212,7 @@ when it drops a non-zero weight.
 | `KHR_texture_basisu` | Transcodes the referenced KTX2 image before target compression |
 | `KHR_materials_anisotropy` | Preserves strength and rotation relative to the mesh tangent |
 | `KHR_materials_sheen` | Preserves linear RGB tint, strength and roughness |
-| `KHR_materials_iridescence` | Uses thin film strength, index of refraction and maximum thickness. Its textures are ignored with a warning |
+| `KHR_materials_iridescence` | Uses thin film strength, index of refraction and thickness, with their textures. Beside clearcoat or specular textures, the film's are ignored with a warning |
 | `KHR_materials_unlit` | Uses the built-in unlit pass with base colour, alpha mode and sidedness |
 | `KHR_materials_specular`, `KHR_materials_ior` | Computes RGB reflectance at normal incidence for dielectrics and applies the specular weight map |
 | `KHR_materials_volume` | Converts thickness and attenuation distance to metres, samples thickness and computes per-channel absorption |
