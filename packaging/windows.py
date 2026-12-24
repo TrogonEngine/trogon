@@ -27,10 +27,18 @@ def sign(path, certificate):
     subprocess.run([tool, "verify", "/pa", path], check=True)
 
 
+def check_title(title):
+    """The title names the Start menu shortcut, so it follows the rules for Windows file names."""
+    if len(title) > 76 or "/" in title or title != title.strip() or title.endswith("."):
+        raise ValueError(f"invalid display title {title!r}")
+    try:
+        desktop.asset_names(["assets/" + title + ".lnk"])
+    except ValueError as err:
+        raise ValueError(f"invalid display title {title!r}") from err
+
+
 def prepare(archive, stage, title, icon, certificate=None):
-    if not re.fullmatch(r"[\w][\w .()-]{0,75}", title) or title.endswith((" ", ".")):
-        raise ValueError("invalid display title")
-    desktop.asset_names(["assets/" + title + ".lnk"])
+    check_title(title)
     files = stage / "files"
     manifest = desktop.verify(archive, files)
     if manifest["target"] != "windows-amd64":

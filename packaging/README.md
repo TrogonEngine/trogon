@@ -15,7 +15,7 @@ Put a `release.json` at the root of the game's Git repository.
 | Field | Meaning |
 | --- | --- |
 | `name` | File name of the program and the Debian package. Keep it after the first release |
-| `title` | Name in the menus |
+| `title` | Name in the menus, at most 76 characters. It is also a Windows file name, so it cannot contain `< > : " / \ \| ? *` or end with a period |
 | `maintainer` | Contact in the Debian package. It is public |
 | `icon` | Optional PNG of 256 × 256 pixels |
 | `package` | Optional directory of the Go main package. The default is the root |

@@ -41,6 +41,7 @@ def load(game, generated=None):
             config[key] = path
     config.setdefault("icon", SDK / "packaging/icon.png")
     desktop.executable(config["name"], "windows-amd64")
+    windows.check_title(config["title"])
     return config
 
 
