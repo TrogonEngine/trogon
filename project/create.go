@@ -113,7 +113,7 @@ func CreateScene(root, name string) error {
 	}
 	parts := []string{starterFloor, starterCube, starterSun}
 	for i, part := range parts {
-		parts[i] = fmt.Sprintf(part, uuid.New())
+		parts[i] = fmt.Sprintf(part, uuid.NewV7())
 	}
 	data := "{\n  \"schema_version\": 1,\n  \"entities\": [\n" + strings.Join(parts, ",\n") + "\n  ]\n}\n"
 	if _, err := dir.Lstat(name); err == nil {

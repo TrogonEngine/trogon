@@ -396,7 +396,7 @@ func modelEntities(name string, m *contract.Model, at mgl32.Vec3) []world.SceneE
 		return nil
 	}
 	entity := func(name string, pos, scale [3]float32, rot [4]float32) world.SceneEntity {
-		out := world.SceneEntity{ID: uuid.NewV4(), Components: []world.SceneComponent{{Name: "world.transform", Fields: []world.SceneField{
+		out := world.SceneEntity{ID: uuid.NewV7(), Components: []world.SceneComponent{{Name: "world.transform", Fields: []world.SceneField{
 			{ID: 1, Value: core.Vec3Value(pos)}, {ID: 2, Value: core.QuatValue(rot)}, {ID: 3, Value: core.Vec3Value(scale)},
 		}}}}
 		if t, err := core.NewText(name); err == nil && name != "" {

@@ -238,7 +238,7 @@ func TestAxesWidget(t *testing.T) {
 				}
 			}
 		}
-		if found != 8 {
+		if found != 7 {
 			t.Fatal(size, found, "controls")
 		}
 	}
@@ -519,7 +519,7 @@ func TestSavedViews(t *testing.T) {
 	press := func(label string) {
 		t.Helper()
 		if s.menu == nil {
-			pressField(t, s, "axes/views", 0)
+			s.savedViews(image.Pt(400, 200))
 		}
 		menuPress(t, s, label)
 	}

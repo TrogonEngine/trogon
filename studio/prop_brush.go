@@ -79,7 +79,7 @@ func (e *studio) stampProps(rect image.Rectangle, pt image.Point) error {
 				p[1] += float32(math.Abs(float64(dy)))*state.half[k] - dy*state.center[k]
 			}
 		}
-		entities = append(entities, world.SceneEntity{ID: uuid.NewV4(), Components: []world.SceneComponent{
+		entities = append(entities, world.SceneEntity{ID: uuid.NewV7(), Components: []world.SceneComponent{
 			{Name: "world.transform", Fields: []world.SceneField{
 				{ID: 1, Value: core.Vec3Value(p)}, {ID: 2, Value: core.QuatValue(rot.V.Vec4(rot.W))}, {ID: 3, Value: core.Vec3Value(scale)},
 			}},

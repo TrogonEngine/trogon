@@ -357,7 +357,7 @@ func storeName(st world.Store, obj world.Entity) string {
 	if n, ok := st.Get(obj, world.NameComponentID).(*world.Name); ok && n.Text.String() != "" {
 		return n.Text.String()
 	}
-	return st.ID(obj).String()[:8]
+	return st.ID(obj).String()[28:]
 }
 
 func fieldTitle(ct *world.ComponentType, f core.FieldSchema) string {

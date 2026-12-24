@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 
+	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/physics"
 	"github.com/trogonengine/core/contracts/world"
 	"github.com/trogonengine/editor/map2d"
@@ -76,7 +77,12 @@ func (r fieldRow) label() string {
 			return "Spin (rad/s)"
 		}
 	}
-	return humanize(r.name())
+	name := fieldLabel(r.component, &r.f.Schema)
+	switch r.f.Schema.Kind {
+	case core.KindVec2, core.KindVec3, core.KindVec4:
+		name += " " + "XYZW"[r.f.Lane:r.f.Lane+1]
+	}
+	return name
 }
 
 // A running body belongs to the simulation. The authored initial velocity

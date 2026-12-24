@@ -279,7 +279,7 @@ func (e *studio) partMenu(ct *world.ComponentType, at image.Point) {
 		{action{icon: "import-asset", label: "Copy", off: off || ct.Name() == "gameplay.graph"}, func() { e.copyPart(ct) }},
 		{action{icon: "add", label: paste, off: off || e.canPastePart() != nil}, e.pastePart},
 		{action{icon: "undo", label: "Reset all", off: off || ct.Name() == "gameplay.graph" || ct.ID() == gfx.SceneImpostorComponentID}, func() { e.resetPart(ct) }},
-		{action{icon: "minus", label: "Remove", off: off || ct.ID() == world.TransformComponentID}, func() { e.removePart(ct) }},
+		{action{icon: "trash", label: "Remove", off: off || ct.ID() == world.TransformComponentID}, func() { e.removePart(ct) }},
 	})
 }
 
@@ -334,7 +334,7 @@ func (e *studio) referenceText(f *core.FieldSchema, id uuid.UUID) string {
 			return name
 		}
 	}
-	return "ID " + id.String()[:8]
+	return "ID " + id.String()[28:]
 }
 
 // referenceMenu lists what a reference can point to.

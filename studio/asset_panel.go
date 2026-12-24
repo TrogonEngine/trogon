@@ -13,6 +13,7 @@ import (
 
 	"github.com/trogonengine/assets/bake"
 	"github.com/trogonengine/editor/browser"
+	"github.com/trogonengine/editor/project"
 )
 
 // The asset panel shows the files of the project under the view. It is no
@@ -41,6 +42,10 @@ type assetPanel struct {
 	commit bool // it cannot be stopped half-way
 
 	trash []browser.Trashed // deletions to undo, the last one last
+	// The state of the scene at the last deletion: Ctrl+Z brings the file
+	// back as long as nothing was edited since.
+	trashScene    *project.Scene
+	trashRevision uint64
 
 	thumbs     map[string]*assetThumb
 	gen        int              // counts the scans, to tell old previews
@@ -390,6 +395,7 @@ func (e *studio) assetsDone(res assetResult) {
 	}
 	if res.trashed != nil {
 		ui.trash = append(ui.trash, *res.trashed)
+		ui.trashScene, ui.trashRevision = e.scene, e.scene.Document.Revision()
 	}
 	if res.restored {
 		ui.trash = ui.trash[:len(ui.trash)-1]

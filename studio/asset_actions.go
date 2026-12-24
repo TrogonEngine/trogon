@@ -409,7 +409,7 @@ func (e *studio) confirmDelete(item browser.Item) {
 	}
 	e.showSheet(&sheet{name: "delete", title: "Delete " + base + "?", note: "No scene, prefab or asset uses it. Code of the game still could", rows: func(string) []sheetRow {
 		return []sheetRow{
-			{icon: "minus", label: "Move it to the trash", do: func() { e.closeSheet(); e.deleteAsset(item) }},
+			{icon: "trash", label: "Move it to the trash", do: func() { e.closeSheet(); e.deleteAsset(item) }},
 			{icon: "undo", label: "Keep it", do: e.closeSheet},
 		}
 	}})
@@ -426,9 +426,15 @@ func (e *studio) deleteAsset(item browser.Item) {
 			return err
 		}
 		res.trashed = &t
-		res.note = "Moved " + item.Path + " to the trash. Undo delete brings it back"
+		res.note = "Moved " + item.Path + " to the trash. Ctrl+Z brings it back"
 		return nil
 	})
+}
+
+// deletedLast reports whether the last thing done was to delete an asset.
+func (e *studio) deletedLast() bool {
+	ui := e.assetPanel
+	return ui != nil && len(ui.trash) > 0 && ui.trashScene == e.scene && ui.trashRevision == e.scene.Document.Revision()
 }
 
 // undoDelete restores the last asset the panel moved to the trash.

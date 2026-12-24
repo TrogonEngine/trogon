@@ -54,7 +54,7 @@ func (d *Document) Paste(c Clipboard) (map[uuid.UUID]uuid.UUID, error) {
 	if err != nil {
 		return nil, err
 	}
-	ids, err := sc.RemintChecked(uuid.NewV4, nil)
+	ids, err := sc.RemintChecked(uuid.NewV7, nil)
 	if err != nil {
 		return nil, err
 	}

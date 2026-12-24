@@ -64,7 +64,7 @@ func (d *Document) KeepPlay(play world.Store, c PlayChanges) (map[uuid.UUID]uuid
 		sc := world.Capture(play, core.BakedPersist)
 		sc.Entities = slices.DeleteFunc(sc.Entities, func(e world.SceneEntity) bool { return !wanted[e.ID] })
 		var err error
-		if ids, err = sc.RemintChecked(uuid.NewV4, nil); err != nil {
+		if ids, err = sc.RemintChecked(uuid.NewV7, nil); err != nil {
 			return nil, err
 		}
 		come = sc.Entities

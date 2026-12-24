@@ -91,7 +91,7 @@ func (e *studio) leaveOriginals(d *transformDrag) error {
 	}
 	ids := make(map[uuid.UUID]uuid.UUID, len(d.edit.order))
 	for _, p := range d.edit.order {
-		ids[p.id] = uuid.NewV4()
+		ids[p.id] = uuid.NewV7()
 	}
 	for _, n := range e.nodes {
 		if id, ok := ids[n.id]; ok {
@@ -129,7 +129,7 @@ func (e *studio) releaseCopy(t *transformEdit, id uuid.UUID) (uuid.UUID, error) 
 		return id, err
 	}
 	sc := world.Scene{Entities: entities}
-	fresh, err := sc.RemintChecked(uuid.NewV4, nil)
+	fresh, err := sc.RemintChecked(uuid.NewV7, nil)
 	if err != nil {
 		return id, err
 	}

@@ -66,7 +66,11 @@ func TestStandaloneEditor(t *testing.T) {
 		t.Fatal("add", s.nodes, s.status)
 	}
 	s.paint(size)
-	s.hit(center(viewportRect(size)).Sub(image.Pt(0, 30)), size, false) // clear of the other one's handles
+	for _, b := range s.badges(size) {
+		if s.nodes[b.index].id == marker {
+			s.hit(b.at, size, false)
+		}
+	}
 	if s.current().id != marker {
 		t.Fatal("viewport selection")
 	}

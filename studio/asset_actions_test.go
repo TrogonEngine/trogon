@@ -134,8 +134,7 @@ func TestAssetPanelFiles(t *testing.T) {
 	if !strings.HasPrefix(ui.trash[0].Path, ".trash-") || !s.exists(ui.trash[0].Path) || !s.exists(ui.trash[0].Path+".meta") {
 		t.Fatal(ui.trash)
 	}
-	s.click("assets/more")
-	s.click("menu/Undo delete")
+	s.execute(platform.KeyZ, true) // nothing was edited since the deletion
 	s.wait()
 	back, ok := ui.item(cp.Path)
 	if !ok || back != cp || ui.file != cp.Path || len(ui.trash) != 0 {

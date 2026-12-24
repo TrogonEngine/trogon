@@ -486,12 +486,8 @@ func (e *studio) paintFields(p painter, dock image.Rectangle, y, bottom int) {
 	id := e.current().id
 	for _, r := range rows[e.fieldTop:min(len(rows), e.fieldTop+fits)] {
 		if r.heading != "" {
-			owner, name, ok := strings.Cut(r.heading, ".")
-			if !ok {
-				owner, name = "", r.heading
-			}
 			p.hline(dock.Min.X, dock.Max.X, y, theme.Seam)
-			p.heading(dock, y+6, humanize(name), owner)
+			p.heading(dock, y+6, partName(r.heading), partOwner(r.heading))
 			y += step
 			continue
 		}

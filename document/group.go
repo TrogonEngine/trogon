@@ -69,7 +69,7 @@ func (d *Document) Group(name string, ids []uuid.UUID) (uuid.UUID, error) {
 		middle[i] = float32(math.Round(float64(v)*64) / 64)
 	}
 
-	group := world.SceneEntity{ID: uuid.NewV4(), Components: []world.SceneComponent{
+	group := world.SceneEntity{ID: uuid.NewV7(), Components: []world.SceneComponent{
 		{Name: "world.name", Fields: []world.SceneField{{ID: 1, Value: core.TextValue(text)}}},
 		{Name: "world.transform", Fields: []world.SceneField{{ID: 1, Value: core.Vec3Value(middle)}}},
 	}}

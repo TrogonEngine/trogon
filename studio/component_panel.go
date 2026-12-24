@@ -112,7 +112,7 @@ func (e *studio) paintComponents(p painter, sources, dock image.Rectangle) {
 	y = p.section(dock, y+4, "References", "Drop here")
 	for f, id := range meshReferences(n.mesh) {
 		field := meshSlot + componentField(f)
-		value := id.String()[:8]
+		value := id.String()[28:]
 		if id == (uuid.UUID{}) {
 			value = "Default"
 		}

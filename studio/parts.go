@@ -10,9 +10,9 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/platform"
 	"github.com/trogonengine/core/contracts/world"
 	"github.com/trogonengine/editor/inspector"
+	"github.com/trogonengine/editor/map2d"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 
@@ -216,9 +216,16 @@ func (e *studio) scrollParts(pt image.Point, dy float32) bool {
 	return true
 }
 
+// flatParts reports whether an object in the 2D view is one that the map
+// rules do not know, such as a light: it gets the inspector of the 3D view.
+func (e *studio) flatParts() bool {
+	return e.flat && !e.none() && e.current().role == map2d.Marker && !e.current().dynamic && e.current().key == "" && e.current().land == nil &&
+		e.play == nil && e.layout == nil && e.conflict == nil && !e.scene.Document.IsInstance(e.current().id)
+}
+
 // partsShown reports whether the last paint drew the list.
 func (e *studio) partsShown() bool {
-	return e.canShowFields() && !e.componentFields && !e.logicOpen() && e.canLook()
+	return (e.canShowFields() || e.flatParts()) && !e.componentFields && !e.logicOpen() && e.canLook()
 }
 
 func (e *studio) rollParts(by int) bool {
@@ -305,31 +312,7 @@ func (e *studio) transformRows(dock image.Rectangle) []partRow {
 	for row := range 3 {
 		rows = append(rows, partRow{laneRowH, func(p painter, r image.Rectangle) { e.paintLane(p, r, r.Min.Y, row) }})
 	}
-	return append(rows, partRow{2*ctlH + 14, e.paintTools})
-}
-
-// paintTools draws the handles, what they turn about, and Frame.
-func (e *studio) paintTools(p painter, r image.Rectangle) {
-	x, w, y := r.Min.X+pad, r.Dx()-2*pad, r.Min.Y+4
-	off := !e.tools().DragToMove
-	about := []string{"Drag the arrows to move along an axis.", "Drag the rings to turn.", "Drag the boxes to change the size."}
-	for mode := moveHandles; mode <= scaleHandle; mode++ {
-		tool, i := handleTools[mode], int(mode)
-		cell := image.Rect(x+(w+4)*i/3, y, x+(w+4)*(i+1)/3-4, y+ctlH)
-		p.button(cell, action{label: tool.name, primary: e.handles == mode, off: off},
-			button{key: e.toolKey(mode), selected: e.handles == mode, field: "transform/" + tool.name, tip: tool.name + "\n" + about[i]})
-	}
-	y += ctlH + 4
-	name, tip := "World", "Handles along the axes of the world, in the middle of the selection."
-	if e.localPivot {
-		name, tip = "Local", "Handles along the object's own axes, at the object picked last."
-	}
-	mid := x + w/2
-	p.button(image.Rect(x, y, mid-2, y+ctlH), action{label: name, key: "L", off: off},
-		button{key: platform.KeyL, field: "transform/pivot", selected: e.localPivot, tip: name + " handles\n" + tip})
-	b := press(platform.KeyF, false)
-	b.name, b.tip = "Frame in view", "Frame in view\nMoves the camera until the selection fills the view."
-	p.button(image.Rect(mid+2, y, x+w, y+ctlH), action{label: "Frame", key: "F"}, b)
+	return append(rows, partRow{6, func(painter, image.Rectangle) {}})
 }
 
 // sectionRows are the heading of a component and, unless it is folded, its

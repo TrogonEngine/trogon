@@ -267,6 +267,8 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 	}
 	if e.flat {
 		e.selectAt(e.pickFlat(e.viewRect(size), pt), pt, size, ctrl)
+	} else if i := e.badgeAt(pt, size); i >= 0 {
+		e.selectAt(i, pt, size, ctrl)
 	} else if e.win != nil {
 		e.queuePick(pixel, pt, size, ctrl)
 	} else {
@@ -694,7 +696,7 @@ func (e *studio) hints() [][2]string {
 	case e.design.live != nil:
 		return [][2]string{{functionKey(e.options().PlayKey), "Stop"}}
 	case e.design.on:
-		return [][2]string{{"Double-click", "Edit text"}, {"Right-click", "Menu"}, {"Ctrl+click", "Select more"}, {"Arrows", "Move or reorder"}, {"Esc", "Container"}, {"Ctrl+L", "Language"}, undo, {"U", "3D view"}}
+		return [][2]string{{"Double-click", "Edit text"}, {"Right-click", "Menu"}, {"Ctrl+click", "Select more"}, {"Arrows", "Move or reorder"}, {"Ctrl+L", "Language"}}
 	case e.char.machine != nil:
 		return [][2]string{{"Space", "Play / pause"}, {"Right", "Step"}, {"Home", "Restart"}, {"Esc", "Cancel"}}
 	case e.char.reimport != nil:
@@ -716,7 +718,7 @@ func (e *studio) hints() [][2]string {
 	case e.char.on:
 		return [][2]string{{"Tab", "Next slot"}, {"[ ]", "Swap part"}, {"M", "Next morph"}, {"− +", "Adjust"}, {"L", "Next line"}, {functionKey(e.options().PlayKey), "Audition"}, undo}
 	case e.flat:
-		return [][2]string{{"Drag", "Move"}, {"Right-drag", "Pan"}, {"Wheel", "Zoom"}, {"Right-click", "Menu"}, {"Arrows", "Nudge"}, {"F", "Frame"}, undo, {"V", "3D view"}}
+		return [][2]string{{"Drag", "Move"}, {"Right-drag", "Pan"}, {"Wheel", "Zoom"}, {"Right-click", "Menu"}, {"F", "Frame"}}
 	}
 	if e.menu != nil {
 		return [][2]string{{"Up Down", "Choose"}, {"Enter", "Run"}, {"Esc", "Close"}}
@@ -724,7 +726,8 @@ func (e *studio) hints() [][2]string {
 	if e.play != nil {
 		return [][2]string{{"Space", "Pause / go on"}, {"Right-drag", "Turn"}, {"Middle-drag", "Pan"}, {"Wheel", "Zoom"}, {"F", "Frame"}}
 	}
-	return [][2]string{{"Right-drag", "Turn"}, {"Middle-drag", "Pan"}, {"Wheel", "Zoom"}, {"Right+WASD", "Fly"}, {"Right-click", "Menu"}, {"F", "Frame"}, {"Del", "Delete"}, {"Ctrl+D", "Duplicate"}, undo}
+	// The list behind ? has the rest.
+	return [][2]string{{"Right-drag", "Turn"}, {"Middle-drag", "Pan"}, {"Wheel", "Zoom"}, {"Right-click", "Menu"}, {"F", "Frame"}}
 }
 
 // paintFoot draws the status on the left and as many of the view's keys as
@@ -869,9 +872,11 @@ func (e *studio) paintScene(p painter) {
 		if e.flat {
 			e.paintFlat(p)
 		} else {
+			e.paintBadges(p)
 			e.paintGizmo(p)
 			e.paintAxes(p)
 			e.paintViewMenu(p)
+			e.paintViewTools(p)
 			e.paintStats(p)
 			e.paintCameraShot(p)
 			e.paintAssetDrag(p)
@@ -1008,8 +1013,9 @@ func (e *studio) paintInspector(p painter, dock image.Rectangle) {
 		note = ""
 	}
 	y := p.panel(dock, title, note)
-	if showFields {
-		p.button(image.Rect(dock.Max.X-86, dock.Min.Y+5, dock.Max.X-8, dock.Min.Y+headH-5), action{label: "Details"}, button{key: platform.KeyI, ctrl: true, field: "component/open"})
+	if !e.none() && (showFields || e.logicAvailable()) {
+		at := image.Rect(dock.Max.X-36, dock.Min.Y+7, dock.Max.X-8, dock.Min.Y+headH-7)
+		p.iconButton(at, "more-options", 16, button{name: "More for this object", field: "inspector/more", do: func() { e.moreMenu(image.Pt(at.Min.X, at.Max.Y+2)) }})
 	}
 	x0, x1 := dock.Min.X+pad, dock.Max.X-pad
 	if e.none() {
@@ -1021,11 +1027,9 @@ func (e *studio) paintInspector(p painter, dock image.Rectangle) {
 	_, name, _, _ := n.look(e.flat)
 	e.paintName(p, image.Rect(x0, y+14, x1, y+38), name)
 	idEnd := x1
-	if e.logicAvailable() {
+	if _, has := e.logicGraph(); has && e.logicAvailable() {
 		idEnd = x1 - 105
-		p.button(image.Rect(x1-100, y+36, x1, y+62), action{label: "Gameplay"}, button{field: "gameplay/open", do: func() {
-			e.logic = logicPanel{id: e.current().id, doc: e.scene.Document}
-		}})
+		p.button(image.Rect(x1-100, y+36, x1, y+62), action{label: "Gameplay"}, button{field: "gameplay/open", do: e.openLogic})
 	}
 	p.text(image.Rect(x0, y+40, idEnd, y+58), e.what(n), theme.Small, theme.Quiet, false)
 	y += 68
@@ -1084,6 +1088,10 @@ func (e *studio) paintInspector(p painter, dock image.Rectangle) {
 				y = e.paintBody(p, dock, y, n)
 			}
 		}
+		if e.flatParts() {
+			e.paintParts(p, dock, y)
+			return
+		}
 		e.paintFields(p, dock, y, dock.Max.Y-ctlH-2*pad)
 		frame(dock.Max.Y - ctlH - pad)
 		return
@@ -1099,6 +1107,5 @@ func (e *studio) paintInspector(p painter, dock image.Rectangle) {
 		y += ctlH + 10
 	}
 	frame(y + 8)
-	y = e.paintTransformTools(p, dock, y+ctlH+22)
-	e.paintImpostor(p, dock, y, n)
+	e.paintImpostor(p, dock, y+ctlH+22, n)
 }

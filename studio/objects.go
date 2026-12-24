@@ -73,15 +73,15 @@ func (e *studio) openMenu(i int, pt image.Point) {
 	}
 	fixed := e.canEditObjects() != nil
 	items = append(items,
-		popupItem{action{icon: "settings", label: "Rename", off: fixed || len(ids) > 1}, e.beginRename},
-		popupItem{action{icon: "add", label: "Duplicate", key: "Ctrl+D", off: fixed}, func() { e.execute(platform.KeyD, true) }})
+		popupItem{action{icon: "text", label: "Rename", off: fixed || len(ids) > 1}, e.beginRename},
+		popupItem{action{icon: "copy", label: "Duplicate", key: "Ctrl+D", off: fixed}, func() { e.execute(platform.KeyD, true) }})
 	items = append(items, e.clipItems(pt, true)...)
 	items = append(items, e.arrangeItems(pt)...)
 	items = append(items, e.treeItems()...)
 	items = append(items,
-		popupItem{action{icon: "minus", label: "Delete", key: "Del", off: fixed || e.deletable() != nil}, func() { e.execute(platform.KeyDelete, false) }})
+		popupItem{action{icon: "trash", label: "Delete", key: "Del", off: fixed || e.deletable() != nil}, func() { e.execute(platform.KeyDelete, false) }})
 	if e.win != nil {
-		items = append(items, popupItem{action{icon: "import-asset", label: "Copy ID"}, func() {
+		items = append(items, popupItem{action{icon: "copy", label: "Copy ID"}, func() {
 			e.status = "Copied ID    /    " + n.id.String()
 			if err := e.win.ClipboardWrite(n.id.String()); err != nil {
 				e.fail(err)
@@ -328,7 +328,7 @@ func (e *studio) duplicateObjects() (uuid.UUID, error) {
 	}
 	step := e.besides(picked)
 	sc := world.Scene{Entities: entities}
-	fresh, err := sc.RemintChecked(uuid.NewV4, nil)
+	fresh, err := sc.RemintChecked(uuid.NewV7, nil)
 	if err != nil {
 		return id, err
 	}

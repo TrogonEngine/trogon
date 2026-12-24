@@ -978,6 +978,9 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 	case ctrl && key == platform.KeyS:
 		e.save()
 		id = e.current().id
+	case ctrl && key == platform.KeyZ && e.deletedLast():
+		e.undoDelete()
+		return
 	case ctrl && key == platform.KeyZ:
 		id, err = e.navigate(false)
 		e.status = "Undo    /    " + e.scene.Path

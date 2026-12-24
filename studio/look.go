@@ -91,6 +91,10 @@ func (e *studio) endLook(pt, size, pixel image.Point, code platform.Key) {
 	case e.flat:
 		e.openMenu(e.pickFlat(e.viewRect(size), pt), pt)
 	case e.win != nil:
+		if i := e.badgeAt(pt, size); i >= 0 {
+			e.openMenu(i, pt)
+			return
+		}
 		if e.queuePick(pixel, pt, size, false); e.pendingPick != nil {
 			e.pendingPick.menu = true
 		}
@@ -214,9 +218,9 @@ func (v *viewport) bounds(n *node) (lo, hi vec) {
 }
 
 // small reports whether a small box stands for n in the viewport: a light, a
-// camera or a group whose parts are drawn themselves.
+// camera, an empty or a group whose parts are drawn themselves.
 func (n *node) small() bool {
-	return n.holds || n.mesh.Mesh == (uuid.UUID{}) && (n.light != nil || n.sun != nil || n.camera)
+	return n.holds || n.badge() != ""
 }
 
 // what says in words what kind of thing n is.

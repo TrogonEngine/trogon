@@ -94,6 +94,11 @@ func logicClick(t *testing.T, e *studio) func(string, int) {
 			e.hit(center(b.bounds), size, false)
 			return
 		}
+		if key == "open" { // an object without a graph
+			pressField(t, e, "inspector/more", 0)
+			menuPress(t, e, "Gameplay graph")
+			return
+		}
 		t.Fatal("missing control", key, e.status)
 	}
 }

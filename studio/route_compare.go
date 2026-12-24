@@ -171,7 +171,7 @@ func (e *studio) paintComparison(p painter, dock image.Rectangle) {
 			break
 		}
 	}
-	line(id.String()[:8]+"    "+name, theme.Bright)
+	line(id.String()[28:]+"    "+name, theme.Bright)
 	show := func(title string, s map2d.Sample, col uint32) {
 		y += 6
 		if s.Ended {

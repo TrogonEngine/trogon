@@ -95,13 +95,14 @@ func TestExtensionCommands(t *testing.T) {
 	// Ctrl+click builds the selection in click order.
 	click(rows[2], false)
 	click(rows[0], true)
-	want := []uuid.UUID{s.nodes[2].id, s.nodes[0].id}
-	if !slices.Equal(s.selection(), want) || s.selected != 0 {
+	first, last, rest := rows[0].index, rows[2].index, rows[1].index
+	want := []uuid.UUID{s.nodes[last].id, s.nodes[first].id}
+	if !slices.Equal(s.selection(), want) || s.selected != first {
 		t.Fatal("selection", s.selection(), s.selected)
 	}
 	height := func(i int) float32 { return s.nodes[i].local[1] }
 	click(tools[0], false)
-	if !slices.Equal(tool.got, want) || height(0) != 2 || height(1) != 0 || height(2) != 2 || s.status != "Lift    /    2 selected" {
+	if !slices.Equal(tool.got, want) || height(first) != 2 || height(rest) != 0 || height(last) != 2 || s.status != "Lift    /    2 selected" {
 		t.Fatal("lift", tool.got, s.nodes, s.status)
 	}
 	if !slices.Equal(s.selection(), want) {
@@ -109,11 +110,11 @@ func TestExtensionCommands(t *testing.T) {
 	}
 	// The command's edit is one step of the normal undo.
 	s.execute(platform.KeyZ, true)
-	if height(0) != 0 || height(2) != 0 || len(s.nodes) != 3 {
+	if height(first) != 0 || height(last) != 0 || len(s.nodes) != 3 {
 		t.Fatal("undo", s.nodes, s.status)
 	}
 	s.execute(platform.KeyY, true)
-	if height(0) != 2 || height(2) != 2 {
+	if height(first) != 2 || height(last) != 2 {
 		t.Fatal("redo", s.nodes, s.status)
 	}
 
@@ -123,24 +124,24 @@ func TestExtensionCommands(t *testing.T) {
 		t.Fatal(s.status)
 	}
 
-	if !slices.Equal(s.selection(), want) || height(0) != 2 || height(2) != 2 {
+	if !slices.Equal(s.selection(), want) || height(first) != 2 || height(last) != 2 {
 		t.Fatal("a refused command changed the selection or scene", s.selection(), s.nodes)
 	}
 
 	// Ctrl+click on a picked row removes it; a plain click starts over.
 	click(rows[0], true)
-	if got := s.selection(); len(got) != 1 || got[0] != want[0] || s.selected != 2 {
+	if got := s.selection(); len(got) != 1 || got[0] != want[0] || s.selected != last {
 		t.Fatal("deselect", got, s.selected)
 	}
 	click(rows[1], false)
-	if got := s.selection(); len(got) != 1 || got[0] != s.nodes[1].id {
+	if got := s.selection(); len(got) != 1 || got[0] != s.nodes[rest].id {
 		t.Fatal("single selection", got)
 	}
 
 	// Play edits a disposable copy, so commands are hidden and refused.
 	s.execute(keyPlay, false)
 	s.extend(*tools[0].extend)
-	if s.play == nil || s.status != "stop Play before editing the document" || height(1) != 0 {
+	if s.play == nil || s.status != "stop Play before editing the document" || height(rest) != 0 {
 		t.Fatal("ran during play", s.status)
 	}
 	s.paint(size)

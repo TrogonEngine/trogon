@@ -127,7 +127,7 @@ func (s *session) refresh(focus uuid.UUID) {
 		}
 		id := st.ID(e)
 		piece := s.layout.piece(id)
-		name := id.String()[:8]
+		name := id.String()[28:]
 		if n, ok := st.Get(e, world.NameComponentID).(*world.Name); ok && n.Text.String() != "" {
 			name = n.Text.String()
 		}

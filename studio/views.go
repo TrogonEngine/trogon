@@ -185,10 +185,10 @@ func (e *studio) savedViews(at image.Point) {
 			e.setCamera(s.Camera)
 			e.status = "View    /    " + s.Name
 		}})
-		remove = append(remove, popupItem{action{icon: "minus", label: s.Name}, func() { e.deleteView(s.Name) }})
+		remove = append(remove, popupItem{action{icon: "trash", label: s.Name}, func() { e.deleteView(s.Name) }})
 	}
 	if len(remove) > 0 {
-		items = append(items, popupItem{action{icon: "minus", label: "Delete a view"}, func() { e.showMenu("Delete which view?", at, remove) }})
+		items = append(items, popupItem{action{icon: "trash", label: "Delete a view"}, func() { e.showMenu("Delete which view?", at, remove) }})
 	}
 	e.showMenu("Saved views", at, items)
 }

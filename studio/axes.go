@@ -121,9 +121,6 @@ func (e *studio) paintAxes(p painter) {
 	}
 	// The label says what the picture is now; the name stays the same.
 	p.button(image.Rect(left, y, left+axesWidth, y+26), action{label: name, key: "O"}, button{name: "Perspective", value: state, selected: !e.view.ortho, field: "axes/perspective", do: e.toggleOrtho})
-	y += 30
-	at := image.Pt(left, y+28)
-	p.button(image.Rect(left, y, left+axesWidth, y+26), action{label: "Saved views", off: !e.canMenu()}, button{field: "axes/views", do: func() { e.savedViews(at) }})
 }
 
 // beside returns the largest part of b to one side of o.

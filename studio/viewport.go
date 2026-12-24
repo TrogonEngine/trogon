@@ -38,6 +38,7 @@ type viewport struct {
 	hideShadows             bool
 	fov                     float32
 	hideGrid, hideHighlight bool
+	showBadges              bool             // icons stand for what a game does not draw
 	outlines                []render.Outline // around the selection, by proxy
 	cubes                   []world.Entity
 	grid                    []world.Entity // hidden where there is ground
@@ -114,6 +115,7 @@ func (v *viewport) angle() float32 {
 func (v *viewport) configure(opts Settings) {
 	v.fov = float32(opts.FieldOfView) * math.Pi / 180
 	v.hideGrid, v.hideHighlight = !opts.Grid3D, !opts.Highlight
+	v.showBadges = opts.Axes3D
 	v.hideShadows = !opts.PreviewShadows
 }
 
@@ -230,6 +232,9 @@ func (v *viewport) sync(s *session) error {
 		}
 		if !v.hideHighlight && i == s.selected {
 			m.Color = mgl32.Vec4{.04, .52, .36, 1}
+		}
+		if v.showBadges && (n.holds || n.badge() != "") {
+			m.Mesh = uuid.UUID{} // see paintBadges; a group shows its parts
 		}
 	}
 	v.outlineSelection(s, st, marked)

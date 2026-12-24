@@ -155,7 +155,7 @@ func (d *Document) preconditions(pre []core.Precondition) error {
 func (d *Document) spawnBatch(b Batch, req *receipt) error {
 	sc := &world.Scene{}
 	for _, components := range b.Spawns {
-		id := uuid.NewV4()
+		id := uuid.NewV7()
 		req.Minted = append(req.Minted, id)
 		sc.Entities = append(sc.Entities, cloneEntity(world.SceneEntity{ID: id, Components: components}))
 	}

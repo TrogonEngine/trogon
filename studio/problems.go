@@ -498,7 +498,7 @@ func (e *studio) sceneProblems() []problem {
 		if n, ok := st.Get(obj, world.NameComponentID).(*world.Name); ok && n.Text.String() != "" {
 			return n.Text.String()
 		}
-		return id.String()[:8]
+		return id.String()[28:]
 	}
 	for i := range st.Len() {
 		if len(list) >= maxProblems {

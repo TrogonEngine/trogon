@@ -35,7 +35,7 @@ func (d *Document) SpawnAll(label string, entities [][]world.SceneComponent) ([]
 		for j := range cs {
 			cs[j].Fields = slices.Clone(cs[j].Fields)
 		}
-		ids[i] = uuid.NewV4()
+		ids[i] = uuid.NewV7()
 		sc.Entities = append(sc.Entities, world.SceneEntity{ID: ids[i], Components: cs})
 	}
 	data, err := world.MarshalScene(sc, st.Types())

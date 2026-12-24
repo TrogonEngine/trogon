@@ -196,7 +196,7 @@ func (e *studio) pasteObjects(at *image.Point) (uuid.UUID, error) {
 	}
 	step := e.pasteStep(c, at)
 	sc := world.Scene{Entities: c.entities}
-	fresh, err := sc.RemintChecked(uuid.NewV4, nil)
+	fresh, err := sc.RemintChecked(uuid.NewV7, nil)
 	if err != nil {
 		return id, err
 	}
@@ -330,7 +330,7 @@ func (e *studio) clipItems(at image.Point, objects bool) []popupItem {
 	if objects {
 		off := e.canEditObjects() != nil
 		items = append(items,
-			popupItem{action{icon: "scene-file", label: "Copy", key: "Ctrl+C", off: off}, run(func() (uuid.UUID, error) { return e.clipboardKey(platform.KeyC) })},
+			popupItem{action{icon: "copy", label: "Copy", key: "Ctrl+C", off: off}, run(func() (uuid.UUID, error) { return e.clipboardKey(platform.KeyC) })},
 			popupItem{action{icon: "minus", label: "Cut", key: "Ctrl+X", off: off}, run(e.cutObjects)})
 	}
 	return append(items, popupItem{action{icon: "import-asset", label: "Paste here", key: "Ctrl+V", off: e.clip == nil}, run(func() (uuid.UUID, error) { return e.pasteObjects(&at) })})

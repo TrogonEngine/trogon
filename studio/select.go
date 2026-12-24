@@ -107,6 +107,12 @@ func (e *studio) endClick() bool {
 // pickUnder finds what is at pt behind the objects in skip, if any, once the
 // button is up.
 func (e *studio) pickUnder(pt, pixel image.Point, ctrl bool, skip []uuid.UUID) {
+	if len(skip) == 0 {
+		if i := e.badgeAt(pt, e.size); i >= 0 {
+			e.selectAt(i, pt, e.size, ctrl)
+			return
+		}
+	}
 	if e.win == nil {
 		if i := e.view.pick(e.nodes, e.viewRect(e.size), pt, skip...); len(skip) > 0 {
 			e.pickNext(i)

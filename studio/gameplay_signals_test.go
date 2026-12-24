@@ -293,7 +293,7 @@ func TestGameplayGraphCanvas(t *testing.T) {
 	click("test", 0)
 	click("view", 0)
 	e.paint(size)
-	if e.logicCanvas() || !e.logic.paused || e.layer.RGBAAt(center(view).X, center(view).Y).A != 0 {
+	if e.logicCanvas() || !e.logic.paused || e.layer.RGBAAt(center(view).X+70, center(view).Y+70).A != 0 { // clear of the icon in the middle
 		t.Fatal("did not return to live viewport")
 	}
 	click("view", 0)

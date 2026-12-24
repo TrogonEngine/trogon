@@ -1,6 +1,7 @@
 package studio
 
 import (
+	"cmp"
 	"fmt"
 	"image"
 	"slices"
@@ -570,12 +571,29 @@ func (e *studio) treeCount() string {
 	return fmt.Sprint(len(e.nodes))
 }
 
+// timedID is 1 for an ID that begins with the time it was made at.
+func timedID(id uuid.UUID) int {
+	if id[6]>>4 == 7 {
+		return 1
+	}
+	return 0
+}
+
 // sortSiblings applies the order that a scene may give to the children of an
 // object. Those without one stay in the order of their IDs.
 func (e *studio) sortSiblings(children map[int][]int) {
 	st := e.store()
 	for p, list := range children {
 		if p < 0 {
+			// The IDs that Studio makes begin with the time, so that new objects
+			// come last. Those of older scenes are random and stay before them.
+			slices.SortStableFunc(list, func(a, b int) int {
+				x, y := e.nodes[a].id, e.nodes[b].id
+				if timed := cmp.Compare(timedID(x), timedID(y)); timed != 0 {
+					return timed
+				}
+				return x.Compare(y)
+			})
 			continue
 		}
 		keys := make(map[int]string)
