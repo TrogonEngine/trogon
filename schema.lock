@@ -1713,6 +1713,365 @@
           "class": "authored"
         }
       ]
+    },
+    {
+      "id": 50,
+      "name": "gfx.post_volume",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "ScenePostVolume",
+      "version": 1,
+      "fingerprint": "2bdf1b4aa5f04505",
+      "fields": [
+        {
+          "id": 1,
+          "name": "size",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "radius",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "blend",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "weight",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "priority",
+          "kind": "int",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "exposure",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "warmth",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 8,
+          "name": "tint",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 9,
+          "name": "saturation",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 10,
+          "name": "contrast",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 11,
+          "name": "shadows",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 12,
+          "name": "midtones",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 13,
+          "name": "highlights",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 14,
+          "name": "sharpen",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 15,
+          "name": "aberration",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 16,
+          "name": "table",
+          "kind": "uuid",
+          "class": "authored"
+        },
+        {
+          "id": 17,
+          "name": "table_weight",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 18,
+          "name": "flare",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 19,
+          "name": "flare_threshold",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 20,
+          "name": "flare_ghosts",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 21,
+          "name": "flare_halo",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 22,
+          "name": "flare_burst",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 23,
+          "name": "flare_size",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 24,
+          "name": "flare_color",
+          "kind": "vec3",
+          "class": "authored",
+          "colour": true
+        },
+        {
+          "id": 25,
+          "name": "halation",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 26,
+          "name": "halation_radius",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 27,
+          "name": "halation_color",
+          "kind": "vec3",
+          "class": "authored",
+          "colour": true
+        },
+        {
+          "id": 28,
+          "name": "lift_shadows",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 29,
+          "name": "lower_highlights",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 30,
+          "name": "detail",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 31,
+          "name": "painterly",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 32,
+          "name": "stroke_size",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 33,
+          "name": "stroke_stretch",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 34,
+          "name": "ink",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 35,
+          "name": "ink_width",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 36,
+          "name": "ink_creases",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 37,
+          "name": "ink_color",
+          "kind": "vec3",
+          "class": "authored",
+          "colour": true
+        },
+        {
+          "id": 38,
+          "name": "ink_fade",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 39,
+          "name": "hatching",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 40,
+          "name": "hatch_spacing",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 41,
+          "name": "paper",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 42,
+          "name": "pixels",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 43,
+          "name": "pixel_size",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 44,
+          "name": "pixel_levels",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 45,
+          "name": "pixel_dither",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 46,
+          "name": "halftone",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 47,
+          "name": "dot_size",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 48,
+          "name": "dot_angle",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 49,
+          "name": "dot_mono",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 51,
+      "name": "gfx.heat_haze",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneHeatHaze",
+      "version": 1,
+      "fingerprint": "f476ee63f3c4f13b",
+      "fields": [
+        {
+          "id": 1,
+          "name": "shape",
+          "kind": "uint",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "size",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "strength",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "ripple",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "flow",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "edge",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "falloff",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
     }
   ]
 }
