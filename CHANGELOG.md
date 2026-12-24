@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.2.0 - 2026-12-24
+
+### Added
+
+- feat(packaging): release games for Linux and Windows ([#100](https://github.com/TrogonEngine/trogon/pull/100))
+- feat(netcode): lobbies, server directory, relay and match resume ([#95](https://github.com/TrogonEngine/trogon/pull/95))
+
+### Fixed
+
+- fix(headless): draw the indirect light room without steps or blotches ([#102](https://github.com/TrogonEngine/trogon/pull/102))
+- fix(assetbake): let other users read the pak and sky files ([#97](https://github.com/TrogonEngine/trogon/pull/97))
+- fix(netcode): keep the send count of a command at 255 ([#98](https://github.com/TrogonEngine/trogon/pull/98))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.1.1...v0.2.0)
+
 ## v0.1.1 - 2026-12-23
 
 ### Fixed
