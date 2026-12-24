@@ -73,6 +73,10 @@ Development builds and programs that embed `studio.Run` do not update automatica
 
 ## Work in the editor
 
+The first time you open a scene, a card in the lower right corner of the 3D view shows you around in five steps. Each step ends when you do what it asks. **Skip step** goes on, the cross closes the tour. **Show the tour** in the Studio menu (**...**) starts it again.
+
+A control that is grey says why: rest the pointer on it, or click it. The **?** beside the name of a panel opens the page of this manual about it in your browser. Studio opens an address only when you click.
+
 ### Keys
 
 The top bar switches views. The status bar shows shortcuts for the active view when hints are enabled. These are the defaults.
@@ -125,6 +129,34 @@ The top bar switches views. The status bar shows shortcuts for the active view w
 | Undo or redo | **Ctrl+Z** or **Ctrl+Y** |
 | Save all open views | **Ctrl+S** |
 | Open personal settings or Project settings | **Ctrl+,** or **Ctrl+.** |
+
+### Shortcuts like Blender or Unity
+
+Choose **Presets** in the list of shortcuts (**?**) to use the keys you know:
+
+| Command | Studio | Blender | Unity |
+| --- | --- | --- | --- |
+| Move, turn, scale handles | G, R, S | G, R, S | W, E, R |
+| World or local axes | L | , | X |
+| Duplicate | Ctrl+D | Shift+D | Ctrl+D |
+| Delete | Del | X | Del |
+| Select all | Ctrl+A | A | Ctrl+A |
+| Frame the selection | F | . | F |
+| Frame everything | Home | Home | A |
+| Perspective on or off | O | 5 | O |
+| 2D or 3D view | V | V | 2 |
+| Turn the view left, right | Q, E | Q, E | Shift+Q, Shift+E |
+| Find a command | Ctrl+Shift+P | F3 | Ctrl+K |
+| Undo history | Ctrl+Shift+H | Ctrl+Alt+Z | Ctrl+U |
+| Redo | Ctrl+Y | Ctrl+Shift+Z | Ctrl+Y |
+| New scene | Ctrl+Shift+N | Ctrl+N | Ctrl+N |
+| Add an empty, a tile or a line | Ctrl+N | Ctrl+Shift+N | Ctrl+Shift+N |
+| Add a player in 2D | Ctrl+P | Ctrl+P | Alt+P |
+| Play or stop | F5 | F5 | Ctrl+P or F5 |
+| Pause | Space | Space | Ctrl+Shift+P |
+| Step one frame | . | Shift+Right | Ctrl+Alt+P |
+| Log | Ctrl+Shift+J | Ctrl+Shift+J | Ctrl+Shift+C |
+| Run the graph again, turn handles in graph scenes | R, T | T, R | T, E |
 
 Press **?** for the list of all shortcuts. Choose a row, then press the new key. If another command has that key, Studio names it. Press the key again to take it. **Backspace** leaves the command without a key. **Reset all** brings the first keys back. The keys are stored with your Studio settings and work in every project.
 

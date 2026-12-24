@@ -47,6 +47,12 @@
 - A list of all shortcuts on **?**, where you can change each one
 - An undo history. Click a step to go back or forward to it
 - Names and shortcuts of icon buttons when the pointer rests on them or the keyboard is on them
+- A new scene starts with a floor, a cube and the sun, like a new project. The floor is darker, so the sun no longer turns it white
+- A tour of five steps greets new users: turn the view, add an object, move it, change a value, press Play. Each step ends when you do it. Skip a step, close the tour, or start it again with **Show the tour** in the Studio menu
+- Empty panels and an empty scene say what to do next
+- A button, tab or menu row that is off says why, in its tip and in the status bar when you click it
+- **Shortcut presets** give Studio the keys of Blender or Unity. You can still change each key
+- Every panel has a **?** that opens its manual page in the browser. **Open the manual** is in the Studio menu
 - UI Design: drag widgets from **Add** onto the canvas. A line and a label show where a dragged widget will land, inside a container or beside it
 - UI Design: guides and distances while you drag, and an orange warning when text would cover other text
 - UI Design: select several widgets with **Ctrl+click** or a box, and change, move or delete them together in one undo step
@@ -94,6 +100,8 @@
 ### Fixed
 
 - Rolling the wheel away from you zooms in. It was the wrong way round
+- Thin lines no longer show through a floor at the height of the grid
+- A copy of "Cube 2" is called "Cube 3", not "Cube 2 2"
 - UI Design: a new empty container has a size you can see and drop into
 - UI Design: a new widget in a Stack looks for a place without text
 
