@@ -234,6 +234,7 @@ func (e *studio) cancelDrag() {
 			for id, was := range g.angles {
 				e.angles[id] = was
 			}
+			e.restorePlay(g)
 		}
 		e.drag = nil
 		e.refresh(e.current().id)

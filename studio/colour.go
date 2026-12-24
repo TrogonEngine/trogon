@@ -113,7 +113,9 @@ type colourBox struct {
 	last  core.Value // what at was made from; another value replaces it
 	focus int        // of the keyboard: the area, brightness, alpha
 	hex   lineEdit
-	typed bool // the hex field is being typed in
+	typed bool   // the hex field is being typed in
+	first string // the colour at the start, and the one kept last
+	kept  string
 	img   *image.RGBA
 	parts [3]image.Rectangle
 }
@@ -139,6 +141,7 @@ func (e *studio) paintSwatch(p painter, r image.Rectangle, ct *world.ComponentTy
 			return
 		}
 		e.showBody(name, image.Pt(r.Max.X-colourWidth-20, r.Max.Y+2), &colourBox{of: key, f: *f})
+		e.valuesMenu()
 	}})
 }
 
@@ -150,7 +153,7 @@ func (c *colourBox) value(e *studio) (core.Value, bool) {
 	if err != nil {
 		return core.Value{}, false
 	}
-	id := e.current().id
+	id := e.subject().id
 	v := t.old[id]
 	if g := e.componentGesture(); g != nil && g.part != nil && g.part.key == c.of {
 		v = g.part.now[id]
@@ -221,7 +224,7 @@ func (c *colourBox) drag(e *studio, part int, pt image.Point) {
 		t.slide = func(pt image.Point) error {
 			c.aim(part, pt)
 			err := e.try(t, c.change(part))
-			if v, bad := t.item(t.now[e.current().id]); bad == nil && t.key.item == 0 {
+			if v, bad := t.item(t.now[e.subject().id]); bad == nil && t.key.item == 0 {
 				c.last = v
 				rgb := colourOf(v)
 				c.hex = startLine(hexOf(rgb[0], rgb[1], rgb[2]))
@@ -345,9 +348,10 @@ func (c *colourBox) paint(e *studio, p painter, m *popup) {
 		return
 	}
 	c.sync(v)
+	c.remember(e, v)
 	const high, strip = 150, 18
 	hasAlpha := c.f.Kind == core.KindVec4
-	r := p.sheet(m, image.Pt(colourWidth, high+10+ctlH+22))
+	r := p.sheet(m, image.Pt(colourWidth, high+10+ctlH+22+28))
 	area := image.Rect(r.Min.X, r.Min.Y, r.Max.X-strip-10, r.Min.Y+high)
 	if hasAlpha {
 		area.Max.X -= strip + 10
@@ -409,4 +413,5 @@ func (c *colourBox) paint(e *studio, p painter, m *popup) {
 		note = fmt.Sprintf("%s times brighter than white", shortNumber(float64(strength(col[0], col[1], col[2]))))
 	}
 	p.text(image.Rect(r.Min.X, y+ctlH+3, r.Max.X, y+ctlH+21), note, theme.Caption, theme.Quiet, false)
+	c.paintRecent(e, p, image.Rect(r.Min.X, y+ctlH+26, r.Max.X, y+ctlH+48))
 }

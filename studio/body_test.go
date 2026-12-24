@@ -49,10 +49,10 @@ func TestBodyInspector(t *testing.T) {
 		a.nudge("map2d.body/restitution", 1, 1)
 		a.nudge("map2d.body/angular_velocity", -1, 1)
 		a.nudge("map2d.body/fixed_rotation", 1, 1)
-		want.Mass = 11
-		want.VelocityX, want.VelocityY = -.25, .25
-		want.Friction, want.Restitution = .55, .05
-		want.AngularVelocity, want.FixedRotation = -.25, true
+		want.Mass = 10.8
+		want.VelocityX, want.VelocityY = -.08, .08
+		want.Friction, want.Restitution = .58, .04
+		want.AngularVelocity, want.FixedRotation = -.08, true
 		if got := selectedBody(t, a); got != want {
 			t.Fatal("edited body", got, want, a.s.status)
 		}

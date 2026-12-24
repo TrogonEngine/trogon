@@ -170,6 +170,7 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 	e.access.returns = nil
 	e.leaveControls()
 	e.tree.typing, e.tree.press, e.out.typing = false, nil, false
+	e.parts.search.typing = false
 	if e.assetPanel != nil {
 		e.assetPanel.typing = false
 	}
@@ -259,7 +260,7 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 	if e.logicCanvas() && pt.In(e.viewRect(size)) {
 		return
 	}
-	if !ctrl && e.componentFields && e.canShowFields() && e.propBrush != (uuid.UUID{}) && e.propBrush == e.current().id && pt.In(e.viewRect(size)) {
+	if !ctrl && e.componentFields && e.canOpenFields() && e.propBrush != (uuid.UUID{}) && e.propBrush == e.current().id && pt.In(e.viewRect(size)) {
 		if err := e.stampProps(e.viewRect(size), pt); err != nil {
 			e.fail(err)
 		}
@@ -269,8 +270,13 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 	if e.rulerClick(pt) {
 		return
 	}
-	e.pressView(pt, pixel, ctrl)
-	if e.flat && !ctrl && e.grabVertex(pt, size) || !e.flat && e.grabHandle(pt, size) {
+	if e.pointColour(pixel) {
+		return
+	}
+	if e.points() == nil {
+		e.pressView(pt, pixel, ctrl)
+	}
+	if e.points() == nil && (e.flat && !ctrl && e.grabVertex(pt, size) || !e.flat && e.grabHandle(pt, size)) {
 		e.press.handle = true
 		e.redraw()
 		return
@@ -287,6 +293,9 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 }
 
 func (e *studio) selectAt(i int, pt, size image.Point, ctrl bool) {
+	if e.pointNode(i) {
+		return
+	}
 	if i < 0 {
 		e.beginBox(pt, size, ctrl)
 	} else {
@@ -376,7 +385,7 @@ func (e *studio) paintAt(size, out image.Point) {
 	if g := e.componentGesture(); g != nil && (size != g.size || out != g.out || !e.fieldCurrent(g)) {
 		e.cancelDrag()
 	}
-	if e.componentFields && !e.canShowFields() {
+	if e.componentFields && !e.canOpenFields() {
 		e.componentFields = false
 	}
 	if d := e.dockDrag(); d != nil && (size != d.size || d.out != out) {
@@ -692,6 +701,8 @@ func (e *studio) hints() [][2]string {
 	}
 	undo := [2]string{"Ctrl+Z", "Undo"}
 	switch {
+	case e.points() != nil:
+		return [][2]string{{"Click", "Choose"}, {"Esc", "Cancel"}}
 	case e.assetTyping():
 		return [][2]string{{"Enter", "Select the first"}, {"Esc", "Clear"}}
 	case e.assetDrag() != nil:
@@ -1036,27 +1047,32 @@ func (e *studio) paintInspector(p painter, dock image.Rectangle) {
 		return
 	}
 	note := ""
-	if n := len(e.group); n > 1 {
+	if n := len(e.subjects()); n > 1 {
 		note = fmt.Sprintf("%d selected", n)
 	}
 	title := "Inspector"
 	showFields := e.canShowFields()
 	if showFields && note != "" {
-		title = fmt.Sprintf("Inspector (%d)", len(e.group))
+		title = fmt.Sprintf("Inspector (%d)", len(e.subjects()))
 		note = ""
 	}
 	y := p.panel(dock, title, note)
+	n := e.subject()
+	tools := dock.Max.X - 8
 	if !e.none() && (showFields || e.logicAvailable()) {
+		tools -= 28
 		at := image.Rect(dock.Max.X-36, dock.Min.Y+7, dock.Max.X-8, dock.Min.Y+headH-7)
 		p.iconButton(at, "more-options", 16, button{name: "More for this object", field: "inspector/more", do: func() { e.moreMenu(image.Pt(at.Min.X, at.Max.Y+2)) }})
 	}
+	if showFields || e.flatParts() {
+		e.paintInspectorTools(p, dock, tools)
+	}
 	x0, x1 := dock.Min.X+pad, dock.Max.X-pad
-	if e.none() {
+	if n.id == (uuid.UUID{}) {
 		p.text(image.Rect(x0, y+14, x1, y+36), "Nothing selected", theme.Body, theme.Soft, true)
 		p.paragraph(x0, x1, y+40, "Select a row in the hierarchy or click something in the view.", theme.Quiet, 3)
 		return
 	}
-	n := e.current()
 	_, name, _, _ := n.look(e.flat)
 	e.paintName(p, image.Rect(x0, y+14, x1, y+38), name)
 	idEnd := x1
@@ -1105,6 +1121,10 @@ func (e *studio) paintInspector(p painter, dock image.Rectangle) {
 			}
 		}
 	}
+	if e.goneInPlay() {
+		p.paragraph(x0, x1, y, "The running game has removed this object. Stop Play to see it again", theme.Quiet, 3)
+		return
+	}
 	if (e.flat || n.land != nil) && n.key == "" {
 		if e.flat && e.play == nil && e.layout == nil && e.conflict == nil {
 			switch n.role {
@@ -1133,12 +1153,11 @@ func (e *studio) paintInspector(p painter, dock image.Rectangle) {
 		e.paintParts(p, dock, y)
 		return
 	}
-	y = p.section(dock, y, "Position", fmt.Sprintf("Local, %.2f m steps", e.stepSize()))
+	y = p.section(dock, y, "Position", "metres")
 	for axis, c := range []uint32{theme.AxisX, theme.AxisY, theme.AxisZ} {
-		pair := [2]button{press(directions[axis][0], false), press(directions[axis][1], false)}
-		p.stepNumber(image.Rect(x0, y, x1, y+ctlH), "XYZ"[axis:axis+1], fmt.Sprintf("%.2f", n.local[axis]), c, &pair, e.positionNumber(n, axis))
-		y += ctlH + 10
+		p.axisNumber(image.Rect(x0+(x1-x0+4)*axis/3, y, x0+(x1-x0+4)*(axis+1)/3-4, y+ctlH-2), "XYZ"[axis:axis+1], c, e.positionNumber(n, axis))
 	}
+	y += ctlH + 4
 	frame(y + 8)
 	e.paintImpostor(p, dock, y+ctlH+22, n)
 }

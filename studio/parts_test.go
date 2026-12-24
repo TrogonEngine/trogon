@@ -139,7 +139,8 @@ func light(t *testing.T, s *studio, id int) *gfx.SceneLight {
 func TestPartsFromSchemas(t *testing.T) {
 	s := partStudio(t)
 	selectObjects(t, s, 4)
-	// Every authored or editor field shows, and none that only the engine writes.
+	// Every authored or editor field that does something now shows, and none
+	// that only the engine writes.
 	for _, ct := range s.sharedParts() {
 		for _, f := range ct.Schema().Fields {
 			id := "part/" + ct.Name() + "/" + f.Name
@@ -151,7 +152,7 @@ func TestPartsFromSchemas(t *testing.T) {
 					return b.field == id || strings.HasPrefix(b.field, id+".") || b.field == id+"/add"
 				})
 			}
-			if found != f.Class.Revisioned() {
+			if found != (f.Class.Revisioned() && s.counts(ct, &f)) {
 				t.Errorf("%s: shown %v, class %v", id, found, f.Class)
 			}
 		}

@@ -17,6 +17,8 @@ type popup struct {
 	items []popupItem
 	index int       // the row the keyboard is on, or -1
 	body  popupBody // shown instead of items, if there is one
+	// values marks a list of the inspector, which also opens during Play.
+	values bool
 }
 
 type popupItem struct {
@@ -115,7 +117,7 @@ func (e *studio) paintMenu(p painter) {
 	if m == nil {
 		return
 	}
-	if m.size != p.size || !e.deskMenu() && !e.isAssetMenu(m) && (!e.canLook() || !e.canMenu()) {
+	if m.size != p.size || !e.deskMenu() && !e.isAssetMenu(m) && (!e.canLook() || !e.canMenu() && !e.staysInPlay(m)) {
 		e.menu = nil
 		return
 	}

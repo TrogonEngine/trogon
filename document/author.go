@@ -263,6 +263,9 @@ func (d *Document) revert(targets []applied, by string, redo bool, label string)
 				if err != nil {
 					return err
 				}
+				if len(sc.Instances) > 0 {
+					return core.Codef(core.CodeConflict, "%q can only be undone in order", t.Label)
+				}
 				for k := range sc.Entities {
 					e := &sc.Entities[k]
 					m[e.ID], whole[e.ID] = e, nil

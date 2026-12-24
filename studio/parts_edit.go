@@ -22,6 +22,7 @@ import (
 const (
 	partField componentField = -1
 	nameField componentField = -2
+	noteField componentField = -3
 )
 
 // partKey names one number, switch or text of a component. item counts from
@@ -49,12 +50,10 @@ type partEdit struct {
 
 // partsBlocked says why no component can be edited now.
 func (e *studio) partsBlocked() error {
-	switch n := e.current(); {
-	case e.scene == nil || e.none():
+	switch n := e.subject(); {
+	case e.scene == nil || n.id == (uuid.UUID{}):
 		return errors.New("select an object first")
-	case e.play != nil:
-		return errors.New("stop Play before editing the document")
-	case e.program != nil:
+	case e.program != nil && e.play == nil:
 		return errors.New("this scene comes from code")
 	case n.key != "":
 		return errors.New("the graph places this object: change the graph instead")
@@ -79,7 +78,7 @@ func (e *studio) newPartEdit(key partKey) (*partEdit, error) {
 	if !ok {
 		return nil, errors.New("unknown field")
 	}
-	t := &partEdit{key: key, ct: ct, whole: *fs, ids: e.selection(), old: map[uuid.UUID]core.Value{}, now: map[uuid.UUID]core.Value{}}
+	t := &partEdit{key: key, ct: ct, whole: *fs, ids: e.subjects(), old: map[uuid.UUID]core.Value{}, now: map[uuid.UUID]core.Value{}}
 	t.f = inspector.Field{Component: key.comp, Schema: *fs, Lane: key.lane}
 	if key.item > 0 {
 		t.f.Schema = fs.ElementSchema()
@@ -92,6 +91,9 @@ func (e *studio) newPartEdit(key partKey) (*partEdit, error) {
 		c := st.Get(obj, key.comp)
 		if c == nil {
 			return nil, errors.New("the selected objects do not all have this component")
+		}
+		if _, _, _, fixed := e.backValue(id, ct, fs, core.Value{}); fixed {
+			return nil, errPrefabLink
 		}
 		v, _ := ct.GetField(c, key.field)
 		t.old[id], t.now[id] = v, v
@@ -106,9 +108,6 @@ func (e *studio) editableObject(id uuid.UUID) (world.Entity, error) {
 	n, found := e.find(id)
 	if !ok || !found || n.key != "" {
 		return obj, errors.New("select scene objects only")
-	}
-	if e.scene.Document.IsInstance(id) {
-		return obj, errors.New("this object belongs to a prefab")
 	}
 	if n.locked { // itself, or something above it
 		return obj, errors.New("the selection contains a locked object")
@@ -183,7 +182,10 @@ func (t *partEdit) change(fn func(core.Value) (core.Value, error)) error {
 // checks what would be stored for good by trying.
 func (e *studio) try(t *partEdit, fn func(core.Value) (core.Value, error)) error {
 	t.last = fn
-	if t.key.item > 0 || t.row != nil {
+	if t.row != nil {
+		return t.change(fn)
+	}
+	if t.key.item > 0 {
 		for _, old := range t.old {
 			v, err := t.item(old)
 			if err == nil {
@@ -197,6 +199,12 @@ func (e *studio) try(t *partEdit, fn func(core.Value) (core.Value, error)) error
 	}
 	if err := t.change(fn); err != nil {
 		return err
+	}
+	if g := e.componentGesture(); e.play != nil && (g == nil || !g.typing) {
+		// The running copy takes a drag as it goes. Typing waits for Enter.
+		if err := e.setFields("", t.commands()...); err != nil {
+			return err
+		}
 	}
 	for i := range e.nodes {
 		n := &e.nodes[i]
@@ -223,6 +231,17 @@ func (e *studio) try(t *partEdit, fn func(core.Value) (core.Value, error)) error
 	return nil
 }
 
+// commands set the values that changed.
+func (t *partEdit) commands() []core.Command {
+	var cmds []core.Command
+	for _, id := range t.ids {
+		if t.now[id] != t.old[id] {
+			cmds = append(cmds, core.SetField(id, t.key.comp, t.key.field, t.now[id]))
+		}
+	}
+	return cmds
+}
+
 // commitPart writes the changed values as one undo step.
 func (e *studio) commitPart(t *partEdit, label string) {
 	var err error
@@ -233,14 +252,8 @@ func (e *studio) commitPart(t *partEdit, label string) {
 			}
 		}
 	} else {
-		var cmds []core.Command
-		for _, id := range t.ids {
-			if t.now[id] != t.old[id] {
-				cmds = append(cmds, core.SetField(id, t.key.comp, t.key.field, t.now[id]))
-			}
-		}
-		if len(cmds) > 0 {
-			err = e.scene.Document.Edit(label, cmds...)
+		if cmds := t.commands(); len(cmds) > 0 {
+			err = e.setFields(label, cmds...)
 		}
 	}
 	e.partsDone(label, err)
@@ -250,8 +263,11 @@ func (e *studio) commitPart(t *partEdit, label string) {
 func (e *studio) partsDone(label string, err error) {
 	e.drag = nil
 	e.status = label
-	if n := len(e.group); n > 1 {
+	if n := len(e.subjects()); n > 1 {
 		e.status = fmt.Sprintf("%s    /    %d objects", label, n)
+	}
+	if e.play != nil {
+		e.status += "    /    Only in the running copy"
 	}
 	if err != nil {
 		e.fail(err)
@@ -293,10 +309,10 @@ func (e *studio) beginPart(key partKey, pt image.Point, keyboard bool, set func(
 	if set != nil {
 		set(t)
 	}
-	g := &fieldGesture{scene: e.scene, ids: t.ids, revision: e.scene.Document.Revision(), field: partField, part: t,
+	g := &fieldGesture{scene: e.scene, ids: e.subjects(), revision: e.scene.Document.Revision(), field: partField, part: t, play: e.play, byHand: e.handBefore(),
 		start: pt, size: e.size, out: e.lastOutput}
 	e.leaveControls()
-	e.drag = &drag{id: e.current().id, field: g}
+	e.drag = &drag{id: e.subject().id, field: g}
 	e.painted = image.Point{}
 	switch {
 	case t.slide != nil:
@@ -313,7 +329,7 @@ func (e *studio) startTyping(g *fieldGesture) {
 	g.line = startLine(e.fieldStart(g))
 	e.painted = image.Point{}
 	e.status = "Type a value or a sum    /    Enter applies    /    Esc cancels"
-	if g.field == nameField || g.part != nil && g.part.words() {
+	if g.words() {
 		e.status = "Type    /    Enter applies    /    Esc cancels"
 	}
 }
@@ -321,7 +337,7 @@ func (e *studio) startTyping(g *fieldGesture) {
 // fieldStart is the text of a field before typing, or nothing when the
 // selected objects differ.
 func (e *studio) fieldStart(g *fieldGesture) string {
-	n := e.current()
+	n := e.subject()
 	same := func(text func(node) string) string {
 		s := text(n)
 		for _, id := range g.ids {
@@ -334,6 +350,8 @@ func (e *studio) fieldStart(g *fieldGesture) string {
 	switch f := g.field; {
 	case f == nameField:
 		return n.name
+	case f == noteField:
+		return e.noteOf(n.id)
 	case f == partField:
 		s, first := "", true
 		for _, id := range g.part.ids {
@@ -360,13 +378,21 @@ func (e *studio) fieldStart(g *fieldGesture) string {
 
 // typed reports whether there is something to apply.
 func (g *fieldGesture) typed() bool {
-	return g.line.touched && (g.line.text != "" || g.part != nil && g.part.words())
+	return g.line.touched && (g.line.text != "" || g.field == noteField || g.part != nil && g.part.words())
+}
+
+// words reports whether the gesture types text and no number.
+func (g *fieldGesture) words() bool {
+	return g.field == nameField || g.field == noteField || g.part != nil && g.part.words()
 }
 
 // limit is how much text a field takes.
 func (g *fieldGesture) limit() int {
 	if g.field == nameField {
 		return 200
+	}
+	if g.field == noteField {
+		return noteMax
 	}
 	if g.part != nil && g.part.words() {
 		return 2000
@@ -378,6 +404,9 @@ func (g *fieldGesture) limit() int {
 func (e *studio) previewPart(g *fieldGesture) error {
 	t := g.part
 	e.painted = image.Point{}
+	if !g.typing && t.row != nil {
+		return e.try(t, e.rowDrag(t, g.dx))
+	}
 	if !g.typing {
 		return e.try(t, func(old core.Value) (core.Value, error) { return partDrag(&t.f, old, g.dx) })
 	}
@@ -394,6 +423,11 @@ func (e *studio) commitGesture(g *fieldGesture, ref uuid.UUID) {
 		if err != nil {
 			e.partsDone("Rename", err)
 		}
+		return
+	}
+	if g.field == noteField {
+		e.drag = nil
+		e.setNote(g.line.text)
 		return
 	}
 	t := g.part

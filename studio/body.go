@@ -64,17 +64,17 @@ func (r fieldRow) label() string {
 	if r.f.Component == map2d.BodyComponentID {
 		switch r.name() {
 		case "mass":
-			return "Mass (kg)"
+			return "Mass"
 		case "velocity_x":
-			return "X (m/s)"
+			return "Speed X"
 		case "velocity_y":
-			return "Y (m/s)"
+			return "Speed Y"
 		case "restitution":
 			return "Bounce"
 		case "fixed_rotation":
 			return "Lock spin"
 		case "angular_velocity":
-			return "Spin (rad/s)"
+			return "Spin"
 		}
 	}
 	name := fieldLabel(r.component, &r.f.Schema)

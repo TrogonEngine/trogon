@@ -28,7 +28,7 @@ var brushModes = []struct {
 // a reference for appearance only. A prop never inherits scripts or physics.
 func (e *studio) stampProps(rect image.Rectangle, pt image.Point) error {
 	n := e.current()
-	if !e.canShowFields() || !e.componentFields || n.mesh.Mesh == (uuid.UUID{}) || e.propBrush != n.id {
+	if !e.canOpenFields() || !e.componentFields || n.mesh.Mesh == (uuid.UUID{}) || e.propBrush != n.id {
 		return fmt.Errorf("select a mesh to paint")
 	}
 	ground, hasGround := e.view.terrain()

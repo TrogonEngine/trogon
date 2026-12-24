@@ -203,7 +203,7 @@ func (e *studio) moreMenu(at image.Point) {
 	if e.logicAvailable() {
 		items = append(items, popupItem{action{icon: "git-branch", label: "Gameplay graph"}, e.openLogic})
 	}
-	if e.canShowFields() {
+	if e.canOpenFields() {
 		c := findCommand(e.commandList(), "edit.fields")
 		items = append(items, popupItem{action{icon: "panel", label: "Asset sources and prop brush", key: c.key.String()}, func() { e.runCommand(c) }})
 	}

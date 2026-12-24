@@ -353,11 +353,12 @@ func projectFolders(ctx context.Context, root *os.Root) ([]string, error) {
 }
 
 func (e *studio) pollAssetPanel() {
+	e.pollPictures()
 	ui := e.assetPanel
 	if ui == nil {
 		return
 	}
-	e.pollThumbs()
+	e.pollThumbs(ui)
 	if ui.done == nil {
 		if ui.outdated && e.assetsShown() {
 			e.assetOp("", nil)

@@ -48,6 +48,8 @@ var fieldNames = [...]string{"Position X", "Position Y", "Position Z", "Rotation
 // the preview nodes change before commit. Store pointers cannot survive edits.
 type fieldGesture struct {
 	scene                         *project.Scene
+	play                          *project.Preview // whose values change, or nil
+	byHand                        map[core.FieldRef]bool
 	revision                      uint64
 	ids                           []uuid.UUID
 	size, out, start              image.Point
@@ -70,11 +72,6 @@ func (e *studio) componentGesture() *fieldGesture {
 	return e.drag.field
 }
 
-func (e *studio) canShowFields() bool {
-	return e.editable3D() && e.layout == nil && e.compare.run == nil &&
-		!e.panelOpen && e.game.host == nil && e.scene != nil && !e.scene.Document.IsInstance(e.current().id)
-}
-
 func (e *studio) fieldCurrent(g *fieldGesture) bool {
 	if e.win != nil {
 		w, h := e.win.FramebufferSize()
@@ -82,31 +79,31 @@ func (e *studio) fieldCurrent(g *fieldGesture) bool {
 			return false
 		}
 	}
-	open := e.componentFields || g.field < swatch
+	open := e.canOpenFields() && e.componentFields || g.field < swatch
 	if g.field < 0 {
 		open = e.partsBlocked() == nil
 	} else {
 		open = open && e.canShowFields()
 	}
-	return e.componentGesture() == g && open && !e.access.inactive &&
-		e.scene == g.scene && g.revision == e.scene.Document.Revision() && slices.Equal(g.ids, e.selection())
+	return e.componentGesture() == g && open && !e.access.inactive && e.play == g.play &&
+		e.scene == g.scene && g.revision == e.scene.Document.Revision() && slices.Equal(g.ids, e.subjects())
 }
 
 func (e *studio) beginField(f componentField, pt image.Point, item browser.Item, keyboard bool) {
-	if !e.componentFields && f >= swatch || !e.canShowFields() || e.drag != nil {
+	if f >= swatch && !(e.componentFields && e.canOpenFields()) || !e.canShowFields() || e.drag != nil {
 		return
 	}
 	e.painted = image.Point{}
-	g := &fieldGesture{scene: e.scene, ids: e.selection(), revision: e.scene.Document.Revision(), field: f,
+	g := &fieldGesture{scene: e.scene, ids: e.subjects(), revision: e.scene.Document.Revision(), field: f, play: e.play, byHand: e.handBefore(),
 		start: pt, size: e.size, out: e.lastOutput, item: item}
 	st := e.store()
 	for _, id := range g.ids {
 		obj, ok := st.Lookup(id)
-		if !ok || e.scene.Document.IsInstance(id) {
+		if !ok || f >= swatch && e.scene.Document.IsInstance(id) {
 			e.fail(fmt.Errorf("Select authored objects outside prefab instances"))
 			return
 		}
-		if info, ok := st.Get(obj, world.EditorInfoComponentID).(*world.EditorInfo); ok && info.Locked {
+		if info, ok := st.Get(obj, world.EditorInfoComponentID).(*world.EditorInfo); ok && info.Locked && e.play == nil {
 			e.fail(fmt.Errorf("Selection contains a locked object"))
 			return
 		}
@@ -126,7 +123,7 @@ func (e *studio) beginField(f componentField, pt image.Point, item browser.Item,
 		}
 	}
 	if f < swatch {
-		t, err := e.transformSelection()
+		t, err := e.transformObjects(g.ids)
 		if err != nil {
 			e.fail(err)
 			return
@@ -134,7 +131,7 @@ func (e *studio) beginField(f componentField, pt image.Point, item browser.Item,
 		g.transform = t
 	}
 	e.leaveControls()
-	e.drag = &drag{id: e.current().id, field: g}
+	e.drag = &drag{id: e.subject().id, field: g}
 	if f >= meshSlot {
 		e.status = "Drop " + item.Path + " on " + fieldNames[f]
 		if keyboard {
@@ -151,7 +148,7 @@ func (e *studio) moveField(g *fieldGesture, pt, size image.Point) {
 		e.cancelDrag()
 		return
 	}
-	if g.loading || g.typing || g.field == nameField || g.part != nil && g.part.slide == nil && g.part.words() {
+	if g.loading || g.typing || g.field < partField || g.part != nil && g.part.slide == nil && g.part.words() {
 		return
 	}
 	if g.part != nil && g.part.slide != nil {
@@ -194,7 +191,7 @@ func (e *studio) previewField(g *fieldGesture, delta float32) (err error) {
 			}
 		}()
 	}
-	if g.field == nameField {
+	if g.field < partField {
 		e.painted = image.Point{}
 		return nil
 	}
@@ -227,6 +224,11 @@ func (e *studio) previewField(g *fieldGesture, delta float32) (err error) {
 			r := &t.roots[i]
 			r.to = r.from
 			if err := e.setLane(g, r, number, delta); err != nil {
+				return err
+			}
+		}
+		if e.play != nil && !g.typing {
+			if err := t.commit(e, ""); err != nil {
 				return err
 			}
 		}
@@ -263,14 +265,14 @@ func (e *studio) previewField(g *fieldGesture, delta float32) (err error) {
 }
 
 func (e *studio) fieldText(r rune) bool {
-	if e.bodyText(r) {
+	if e.bodyText(r) || e.partSearchText(r) {
 		return true
 	}
 	g := e.componentGesture()
 	if g == nil {
 		return false
 	}
-	words := g.field == nameField || g.part != nil && g.part.words()
+	words := g.words()
 	if g.typing && e.fieldCurrent(g) && r >= ' ' && (r < 127 || words) {
 		if g.err = g.line.insert(string(r), g.limit()); g.err != nil {
 			e.fail(g.err)
@@ -283,7 +285,7 @@ func (e *studio) fieldText(r rune) bool {
 }
 
 func (e *studio) fieldKey(key platform.Key, ctrl bool) bool {
-	if e.slideKey(key) {
+	if e.pointKey(key) || e.partSearchKey(key, ctrl) || e.slideKey(key) {
 		return true
 	}
 	g := e.componentGesture()
@@ -360,6 +362,10 @@ func (e *studio) commitField(g *fieldGesture, ref uuid.UUID) {
 	if !e.fieldCurrent(g) {
 		return
 	}
+	if err := e.freshen(g); err != nil {
+		e.partsDone("", err)
+		return
+	}
 	if g.field < 0 {
 		e.commitGesture(g, ref)
 		return
@@ -401,14 +407,7 @@ func (e *studio) commitField(g *fieldGesture, ref uuid.UUID) {
 			err = g.scene.Document.Edit(label, cmds...)
 		}
 	}
-	e.drag = nil
-	e.status = label
-	if err != nil {
-		e.fail(err)
-	}
-	e.refresh(e.current().id)
-	e.remember()
-	e.redraw()
+	e.partsDone(label, err)
 }
 
 func (e *studio) bakeField(g *fieldGesture) {

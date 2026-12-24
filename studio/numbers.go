@@ -181,6 +181,20 @@ func (p painter) numberField(r image.Rectangle, value string, n number) {
 	p.typeNumber(r, in, value, typing, n)
 }
 
+// axisNumber is a numberField with the letter of its axis in front, as the
+// inspector shows vectors.
+func (p painter) axisNumber(r image.Rectangle, axis string, tint uint32, n number) {
+	typing := p.typesNumber(r, r, &n)
+	p.well(r, p.e.numbers.frames(r))
+	p.text(image.Rect(r.Min.X+7, r.Min.Y, r.Min.X+19, r.Max.Y), axis, theme.Small, tint, true)
+	in := image.Rect(r.Min.X+20, r.Min.Y, r.Max.X-4, r.Max.Y)
+	value := shortNumber(n.now)
+	if !typing {
+		p.text(in, value, theme.Small, theme.Bright, false)
+	}
+	p.typeNumber(r, in, value, typing, n)
+}
+
 // typesNumber reports whether n is being typed, and brings the field up to
 // date with this paint.
 func (p painter) typesNumber(frame, box image.Rectangle, n *number) bool {

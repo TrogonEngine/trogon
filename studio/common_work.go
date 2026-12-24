@@ -17,6 +17,8 @@ import (
 	"github.com/trogonengine/core/contracts/physics"
 	"github.com/trogonengine/core/contracts/platform"
 	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/editor/browser"
+	"github.com/trogonengine/editor/document"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 
@@ -374,6 +376,18 @@ func (e *studio) replaceMenu(at image.Point) {
 			}})
 		}
 	}
+	if e.library != nil {
+		for _, it := range e.library.items {
+			if kindOf(it.Path) == prefabKind {
+				name := prefabFileName(it.Path)
+				l.items = append(l.items, listItem{icon: assetKinds[prefabKind].icon, label: name, note: "Prefab", do: func() {
+					do := func() { e.replaceWithPrefab(it) }
+					e.repeatable("Replace with "+name, do)
+					do()
+				}})
+			}
+		}
+	}
 	e.showBody("Replace "+count(len(e.selection()))+" with", at, l)
 }
 
@@ -423,6 +437,46 @@ func (e *studio) replaceWithModel(file string) {
 	}); err != nil {
 		e.fail(err)
 	}
+}
+
+// replaceWithPrefab puts a copy of a prefab where each object stood.
+func (e *studio) replaceWithPrefab(item browser.Item) {
+	if err := e.canReplace(); err != nil {
+		e.fail(err)
+		return
+	}
+	m, _, err := e.readPrefab(item)
+	ids := e.topmost(e.selection())
+	var first uuid.UUID
+	if err == nil && (m.prefab.sun || m.prefab.land) {
+		err = fmt.Errorf("%s has the sun or the terrain of a scene: drag it in instead", m.name)
+	}
+	if err == nil {
+		gone, _, _, _ := e.withParts(ids)
+		in := make([]world.Instance, len(ids))
+		for i, id := range ids {
+			n, _ := e.find(id)
+			in[i] = world.Instance{ID: uuid.NewV7(), Prefab: m.prefab.id, Parent: n.parent}
+			for root, own := range m.prefab.roots {
+				document.SetOverride(&in[i], root, "world.transform", "position", core.Vec3Value(n.local.Add(n.turn.Rotate(own))))
+				if len(m.prefab.roots) == 1 {
+					document.SetOverride(&in[i], root, "world.transform", "rotation", core.QuatValue(n.turn.V.Vec4(n.turn.W)))
+				}
+			}
+		}
+		err = e.scene.Document.ReplaceWithInstances("Replace with "+m.name, gone, in)
+		if err == nil {
+			for _, id := range e.scene.Document.InstanceMembers(in[0].ID) {
+				if e.isPrefabRoot(id) {
+					first = id
+				}
+			}
+		}
+	}
+	if err != nil {
+		first = e.current().id
+	}
+	e.edited(first, err, "Replaced "+count(len(ids))+" with "+m.name)
 }
 
 // replaceWith puts what fresh makes in the places of ids. The new objects

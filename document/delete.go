@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"uuid"
 
 	"github.com/trogonengine/core"
@@ -30,13 +31,20 @@ func (d *Document) DeleteLeaf(id uuid.UUID) error {
 // entity's fields: while something else refers to one of them, in any scene
 // of the project, it changes nothing and fails.
 func (d *Document) Delete(ids []uuid.UUID) (int, error) {
-	plan, err := d.planDelete(ids)
+	plan, err := d.planTaking(ids)
+	if err != nil {
+		return 0, err
+	}
+	own, instances, err := d.wholeInstances(plan)
 	if err != nil {
 		return 0, err
 	}
 	label := "Delete entity"
 	if len(plan) > 1 {
 		label = fmt.Sprintf("Delete %d entities", len(plan))
+	}
+	if len(instances) > 0 {
+		return len(plan), d.exchange(label, own, instances, nil, nil)
 	}
 	return len(plan), d.delete(plan, label)
 }
@@ -100,6 +108,15 @@ func (d *Document) references() (index *world.RefIndex, owner uuid.UUID, err err
 // planDelete lists ids and their descendants. Include unloaded scenes and
 // unsaved edits in the reference checks.
 func (d *Document) planDelete(ids []uuid.UUID) ([]uuid.UUID, error) {
+	out, err := d.planTaking(ids)
+	if err == nil && slices.ContainsFunc(out, d.IsInstance) {
+		return nil, fmt.Errorf("select authored entities of this scene")
+	}
+	return out, err
+}
+
+// planTaking is planDelete with members of prefab instances allowed.
+func (d *Document) planTaking(ids []uuid.UUID) ([]uuid.UUID, error) {
 	if len(ids) == 0 {
 		return nil, fmt.Errorf("select an authored project entity")
 	}
@@ -115,7 +132,7 @@ func (d *Document) planDelete(ids []uuid.UUID) ([]uuid.UUID, error) {
 	var out []uuid.UUID
 	for _, target := range plan.Entities {
 		obj, ok := st.Lookup(target.ID)
-		if !ok || owner == (uuid.UUID{}) || target.Scene != owner || d.IsInstance(target.ID) {
+		if !ok || owner == (uuid.UUID{}) || target.Scene != owner {
 			return nil, fmt.Errorf("select authored entities of this scene")
 		}
 		if info, ok := st.Get(obj, world.EditorInfoComponentID).(*world.EditorInfo); ok && info.Locked {
