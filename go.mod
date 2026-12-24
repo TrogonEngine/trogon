@@ -13,17 +13,17 @@ require (
 	github.com/trogonengine/animation v0.1.2-0.20261223194657-edfbc567fe56
 	github.com/trogonengine/assets v0.2.1-0.20261224150631-a6947bfcf40c
 	github.com/trogonengine/characters v0.1.2-0.20261224150636-cc755654c1b6
-	github.com/trogonengine/core v0.2.2-0.20261224150054-c0ee9e9974ec
+	github.com/trogonengine/core v0.2.2-0.20261224172819-5657b4c71f4a
 	github.com/trogonengine/diagnostics v0.1.1
 	github.com/trogonengine/editor v0.1.2-0.20261223220517-d97db662dd98
-	github.com/trogonengine/effects v0.1.1
+	github.com/trogonengine/effects v0.2.0
 	github.com/trogonengine/mixer v0.1.1
 	github.com/trogonengine/mods v0.1.0
 	github.com/trogonengine/navigation v0.1.1
 	github.com/trogonengine/physics v0.1.2-0.20261223223617-f83d2f17c5eb
 	github.com/trogonengine/playtest v0.1.1
 	github.com/trogonengine/procedural v0.1.0
-	github.com/trogonengine/render v0.1.2-0.20261224150638-45e503e00068
+	github.com/trogonengine/render v0.1.2-0.20261224182407-113990325ea1
 	github.com/trogonengine/text v0.1.2
 	github.com/trogonengine/worlds v0.1.2-0.20261223233704-78c3ae45572e
 	golang.org/x/image v0.45.0
@@ -54,12 +54,12 @@ require (
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/trogonengine/audio v0.1.1-0.20261221181543-feb5eafed152 // indirect
 	github.com/trogonengine/audio3d v0.1.0 // indirect
-	github.com/trogonengine/canvas v0.1.1 // indirect
+	github.com/trogonengine/canvas v0.1.2-0.20261224125631-afc80b66bdf4 // indirect
 	github.com/trogonengine/goffi v0.6.9-0.20261221175308-7685795abdbd // indirect
-	github.com/trogonengine/gpu v0.1.1-0.20261223184117-47b38ca6b6dd // indirect
-	github.com/trogonengine/platform v0.56.1-0.20261223210712-bee069182afb // indirect
-	github.com/trogonengine/shader v0.22.9-0.20261221153513-71211c0b575c // indirect
-	github.com/trogonengine/ui v0.0.0-20261221184452-d39a9c2061fd // indirect
+	github.com/trogonengine/gpu v0.1.1-0.20261224175106-2813c181e3c5 // indirect
+	github.com/trogonengine/platform v0.56.1-0.20261224125420-cab86b5d3ad8 // indirect
+	github.com/trogonengine/shader v0.22.9-0.20261224174124-dcedd688f208 // indirect
+	github.com/trogonengine/ui v0.0.0-20261224181037-f2d3c7070044 // indirect
 	github.com/trogonengine/ui/style v0.0.0-20261221184452-d39a9c2061fd // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect
 	golang.org/x/crypto v0.48.0 // indirect

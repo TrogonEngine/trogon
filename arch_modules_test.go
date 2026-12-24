@@ -62,6 +62,7 @@ func architecturePath(p string) string {
 		{"github.com/trogonengine/effects/cmd/effectgen", "cmd/effectgen"},
 		{"github.com/trogonengine/render/cmd/scene2d", "cmd/scene2d"},
 		{"github.com/trogonengine/render/cmd/camera", "cmd/camera"},
+		{"github.com/trogonengine/render/cmd/devicefeatures", "cmd/devicefeatures"},
 		{"github.com/trogonengine/render/cmd/ground", "cmd/ground"},
 		{"github.com/trogonengine/render/cmd/lights", "cmd/lights"},
 		{"github.com/trogonengine/render/cmd/looks", "cmd/looks"},
