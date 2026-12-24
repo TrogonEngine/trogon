@@ -223,6 +223,18 @@ type RenderStats struct {
 	CulledCasters uint64
 	Capsules      CapsuleStats
 	Portals       PortalStats
+	// Displacement counts the surfaces moved by a height map.
+	Displacement DisplacementStats
+}
+
+// DisplacementStats describes the latest frame's displaced instances
+// ([SurfaceGraph.Displacement]).
+type DisplacementStats struct {
+	Instances int    // drawn with displaced geometry
+	Waiting   int    // drawn flat until their mesh is prepared
+	Flat      int    // drawn flat because the relief is under half a pixel or not supported
+	Triangles uint64 // of all displaced instances
+	Updates   int    // instances whose geometry was made again in this frame
 }
 
 // Settle says whether the renderer has finished everything a revision of

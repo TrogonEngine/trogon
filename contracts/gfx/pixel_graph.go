@@ -26,6 +26,13 @@ type SurfaceGraph struct {
 	Outputs             map[string]int `json:"outputs,omitempty"`
 	Glints              *Glints        `json:"glints,omitempty"`
 	Interior            *Interior      `json:"interior,omitempty"`
+	// Displacement moves the surface along its normal, with its outline and
+	// its shadows. It is the distance, in the mesh's units, between height 0
+	// and height 1 of the red channel of the metallic/roughness map. The
+	// height Midlevel stays in place. Renderers without it draw the mesh as
+	// it is.
+	Displacement float32 `json:"displacement,omitempty"`
+	Midlevel     float32 `json:"midlevel,omitempty"`
 }
 
 // PixelNode inputs are one-based and always precede the consumer.
@@ -61,6 +68,12 @@ func (s *SurfaceGraph) Validate() error {
 	}
 	if err := errors.Join(s.Glints.validate(), s.Interior.validate()); err != nil {
 		return err
+	}
+	if !(s.Displacement >= 0 && s.Displacement <= 1000 && s.Midlevel >= 0 && s.Midlevel <= 1) {
+		return errors.New("a displacement must be from 0 to 1000 with a midlevel from 0 to 1")
+	}
+	if s.Displacement > 0 && (s.Triplanar || s.Stochastic || s.Parallax > 0 || s.Interior != nil) {
+		return errors.New("a displacement requires plain UVs and replaces parallax")
 	}
 	if s.Interior != nil && (s.Triplanar || s.Stochastic || s.Parallax > 0) {
 		return errors.New("an interior requires plain UVs")
