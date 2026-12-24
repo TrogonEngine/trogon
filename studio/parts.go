@@ -527,14 +527,22 @@ func (e *studio) paintValue(p painter, r image.Rectangle, ct *world.ComponentTyp
 	}
 	below := image.Pt(r.Min.X, r.Max.Y+2)
 	// choose draws a value that is picked from a list.
+	var fixed error // why the value cannot change here
+	if f.Reference != "" {
+		fixed = e.linkFixed(ct, whole)
+	}
 	choose := func(text string, do func()) {
 		in := p.well(r, false)
 		p.icon("chevron-down", in.Max.X-5, (r.Min.Y+r.Max.Y)/2, 10, theme.Quiet)
 		if mixed {
 			text = "Mixed"
 		}
-		p.text(image.Rect(in.Min.X, in.Min.Y, in.Max.X-14, in.Max.Y), text, theme.Small, theme.Bright, false)
-		p.register(r, button{name: name, role: "combobox", field: id, value: text, tip: tip, do: func() {
+		ink := uint32(theme.Bright)
+		if fixed != nil {
+			ink = theme.Quiet
+		}
+		p.text(image.Rect(in.Min.X, in.Min.Y, in.Max.X-14, in.Max.Y), text, theme.Small, ink, false)
+		p.register(r, button{name: name, role: "combobox", field: id, value: text, tip: tip, disabled: fixed != nil, unavailable: fixed, do: func() {
 			if err := e.partsBlocked(); err != nil {
 				e.fail(err)
 				return
@@ -580,7 +588,7 @@ func (e *studio) paintValue(p painter, r image.Rectangle, ct *world.ComponentTyp
 		if g := e.componentGesture(); g != nil && g.part != nil && g.loading && g.part.key == key {
 			text = "Loading"
 		}
-		r = e.referenceButtons(p, r, name, id, f, key, v.UUID())
+		r = e.referenceButtons(p, r, name, id, f, key, v.UUID(), fixed == nil)
 		choose(text, func() { e.referenceMenu(name, below, f, key, v.UUID()) })
 	default:
 		e.paintNumber(p, r, ct, whole, f, v, mixed, key, "", 0)

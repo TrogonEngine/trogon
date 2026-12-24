@@ -315,11 +315,20 @@ func TestShapePictures(t *testing.T) {
 			t.Error("no picture of", shape.name)
 		}
 	}
-	selectObjects(t, s, 1)
-	pressPart(t, s, "part/gfx.mesh_instance/mesh")
-	s.paint(testSize)
-	if s.menu == nil {
-		t.Fatal(s.status)
+
+	// Files get their pictures too, without the assets panel.
+	s, a := libraryStudio(t, map[string][]byte{"gold.material": []byte(testMaterial)})
+	until(t, s, a, "files", func() bool { return len(s.library.items) > 0 })
+	addCube(t, s, vec{4, 0, 2})
+	pressPart(t, s, "part/gfx.mesh_instance/material")
+	until(t, s, a, "picture", func() bool {
+		s.paint(testSize)
+		s.pollAssetPanel()
+		pic := s.parts.pictures.thumbs["assets/gold.material"]
+		return pic != nil && pic.img != nil
+	})
+	if s.assetsShown() {
+		t.Error("the list opened the assets panel")
 	}
 }
 
@@ -444,15 +453,13 @@ func TestPrefabOverrides(t *testing.T) {
 		t.Fatal(s.status)
 	}
 	// Links and components are the prefab's.
-	pressPart(t, s, "part/gfx.mesh_instance/mesh")
-	list := s.menu
-	if list != nil {
-		s.menu.body.(*listBox).items[1].do()
+	if b := partAt(t, s, "part/gfx.mesh_instance/mesh"); !b.disabled || !strings.Contains(b.tip, "comes from the prefab") || hasPart(s, b.field+"/point") {
+		t.Fatalf("a link of a prefab looks open: %+v", b)
 	}
+	s.setPart(partKey{comp: gfx.MeshInstanceComponentID, field: 1}, "", func(core.Value) (core.Value, error) { return core.UUIDValue(shapes[1].mesh), nil })
 	if s.current().mesh.Mesh != (uuid.UUID{}) || s.status != s.failed {
 		t.Fatal("a link changed", s.status)
 	}
-	s.closeMenu()
 	if b := partAt(t, s, "part/add"); !b.disabled || !strings.Contains(b.tip, "prefab") {
 		t.Fatal("a prefab's object can get components", b.tip)
 	}

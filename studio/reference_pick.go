@@ -36,6 +36,7 @@ type pointing struct {
 	colour bool
 	pixel  image.Point
 	asked  bool
+	read   bool // the answer is on its way
 	tries  int
 }
 
@@ -134,15 +135,30 @@ func (e *studio) pointColour(pixel image.Point) bool {
 	return true
 }
 
+// colourDue asks for frames until the colour that was clicked is read.
+func (e *studio) colourDue() bool { return e.pointAt != nil && e.pointAt.asked && !e.pointAt.read }
+
 // readColour draws the view once more without the grid and reads the pixel
 // that was clicked. It runs before the view itself is drawn.
-func (e *studio) readColour(r *render.Renderer, pk *gfx.Packets, out image.Point) {
+func (e *studio) readColour(a *core.App, r *render.Renderer, pk *gfx.Packets, out image.Point) {
 	t := e.pointAt
-	if t == nil || !t.asked {
+	if t == nil || !t.asked || t.read {
 		return
+	}
+	// The scene changes at a safe point, not while a frame is drawn.
+	done := func(fn func()) {
+		t.read = true
+		if err := a.Post(func() {
+			if e.pointAt == t {
+				fn()
+			}
+		}); err != nil {
+			e.log.Warn("studio: a colour was lost", "err", err)
+		}
 	}
 	src, ok := pk.Front()
 	if r == nil || !ok || src == nil || len(src.Views) != 1 {
+		done(func() { e.stopPointing("Cancelled") })
 		return
 	}
 	panel := e.panel(out.X, out.Y)
@@ -150,7 +166,7 @@ func (e *studio) readColour(r *render.Renderer, pk *gfx.Packets, out image.Point
 	p, v := *src, src.Views[0]
 	size := image.Pt(int(v.Width), int(v.Height))
 	if !at.In(image.Rectangle{Max: size}) {
-		e.stopPointing("Cancelled")
+		done(func() { e.stopPointing("Cancelled") })
 		return
 	}
 	v.Target, v.X, v.Y = gfx.TargetOffscreen, 0, 0
@@ -161,18 +177,19 @@ func (e *studio) readColour(r *render.Renderer, pk *gfx.Packets, out image.Point
 	if err == nil {
 		s := r.Settled(0)
 		if t.tries++; (s.Incomplete || s.PendingPipelines > 0) && t.tries < shotTries {
-			e.painted = image.Point{} // ask again with the next frame
-			return
+			return // the next frame tries again, see colourDue
 		}
 		err = r.ReadView(0, img.Pix)
 	}
 	if err != nil {
-		e.stopPointing("")
-		e.fail(err)
+		done(func() {
+			e.stopPointing("")
+			e.fail(err)
+		})
 		return
 	}
 	o := img.PixOffset(at.X, at.Y)
-	e.takeColour([3]uint8(img.Pix[o : o+3]))
+	done(func() { e.takeColour([3]uint8(img.Pix[o : o+3])) })
 }
 
 // takeColour gives the colour on the screen to the value that waits for it.
@@ -189,7 +206,7 @@ func (e *studio) takeColour(c [3]uint8) {
 
 // referenceButtons draws the small buttons after a reference and returns the
 // room that is left for its name.
-func (e *studio) referenceButtons(p painter, r image.Rectangle, name, field string, f *core.FieldSchema, key partKey, now uuid.UUID) image.Rectangle {
+func (e *studio) referenceButtons(p painter, r image.Rectangle, name, field string, f *core.FieldSchema, key partKey, now uuid.UUID, change bool) image.Rectangle {
 	const w = 22
 	button1 := func(icon string, on bool, b button) {
 		at := image.Rect(r.Max.X-w, r.Min.Y+3, r.Max.X, r.Max.Y-3)
@@ -205,7 +222,7 @@ func (e *studio) referenceButtons(p painter, r image.Rectangle, name, field stri
 			button1("chevron-right", false, button{name: "Go to " + label, field: field + "/open", tip: "Go to " + label + "\nSelects the object that this points to.", do: func() { e.openObject(now) }})
 		}
 	}
-	if f.Reference != "entity" && f.Reference != "asset:mesh" && f.Reference != "asset:material" {
+	if !change || f.Reference != "entity" && f.Reference != "asset:mesh" && f.Reference != "asset:material" {
 		return r
 	}
 	t := e.points()

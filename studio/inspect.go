@@ -206,6 +206,16 @@ func (e *studio) backValue(id uuid.UUID, ct *world.ComponentType, f *core.FieldS
 
 var errPrefabLink = errors.New("this comes from the prefab: change the prefab itself")
 
+// linkFixed says why a link of the shown objects cannot change in this scene.
+func (e *studio) linkFixed(ct *world.ComponentType, f *core.FieldSchema) error {
+	for _, id := range e.subjects() {
+		if _, _, _, fixed := e.backValue(id, ct, f, core.Value{}); fixed {
+			return errPrefabLink
+		}
+	}
+	return nil
+}
+
 // goBack puts a field of every object back to its prefab or its default.
 func (e *studio) goBack(ct *world.ComponentType, label string, fields ...core.FieldID) {
 	defaults := ct.New()

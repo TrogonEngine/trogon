@@ -212,8 +212,10 @@ func (l *listBox) paint(e *studio, p painter, m *popup) {
 		p.row(row, entryRow{icon: icon, label: it.label, note: it.note, tint: tint, selected: i == l.index},
 			button{field: "menu/item/" + it.label, disabled: it.off, do: func() { l.index = i; l.run(e, it) }})
 		b := &e.buttons[len(e.buttons)-1]
-		if !it.on {
-			e.paintListPicture(p, image.Rect(row.Min.X+4, row.Min.Y+2, row.Min.X+28, row.Max.Y-2), it)
+		if pic := image.Rect(row.Min.X+4, row.Min.Y+2, row.Min.X+28, row.Max.Y-2); e.paintListPicture(p, pic, it) && it.on {
+			at := image.Rect(pic.Max.X-10, pic.Max.Y-10, pic.Max.X+2, pic.Max.Y+2)
+			p.box(at, 6, theme.Jade, theme.Edge)
+			p.icon("check", (at.Min.X+at.Max.X)/2, (at.Min.Y+at.Max.Y)/2, 8, theme.Coal)
 		}
 		b.role, b.selected = "menuitem", it.on
 		y += popupRow

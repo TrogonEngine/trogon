@@ -665,7 +665,7 @@ func (e *studio) Build(a *core.App) error {
 		r, _ := renderer.(*render.Renderer)
 		e.prepareView(r, image.Pt(w, h))
 		e.shootCamera(r, ctx.MustResource[*gfx.Packets]())
-		e.readColour(r, ctx.MustResource[*gfx.Packets](), image.Pt(w, h))
+		e.readColour(a, r, ctx.MustResource[*gfx.Packets](), image.Pt(w, h))
 		if d := e.frameReport.inspect; d != nil && d.queued && r != nil {
 			packet, _ := ctx.MustResource[*gfx.Packets]().Front()
 			d.capture(r, packet)

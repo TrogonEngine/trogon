@@ -360,7 +360,7 @@ func (e *studio) referenceMenu(name string, at image.Point, f *core.FieldSchema,
 		want := map[componentField]string{meshSlot: "gltf", materialSlot: "material"}[slot]
 		for _, it := range e.library.items {
 			if it.Importer == want {
-				l.items = append(l.items, listItem{icon: noIcon, file: it.Path, label: it.Path, on: e.library.sourceNames[now] == it.Path && now != (uuid.UUID{}),
+				l.items = append(l.items, listItem{icon: noIcon, file: "assets/" + it.Path, label: it.Path, on: e.library.sourceNames[now] == it.Path && now != (uuid.UUID{}),
 					do: func() { e.pickAsset(key, slot, it) }})
 			}
 		}
