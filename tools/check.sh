@@ -129,14 +129,13 @@ static() {
 	# checked in one run, so the duplicate check spans them all; testdata/
 	# holds deliberately bad fixtures and the templates of Studio's new
 	# projects have placeholders for the UUIDs, so both are left out.
+	# Studio's examples use components scenefmt does not know, so it would
+	# lay them out differently. The editor's own tests check those.
 	step scenefmt
 	local scenes
-	mapfile -d '' scenes < <(git ls-files -z -co --exclude-standard -- '*.scene' '*.prefab' ':(exclude,glob)**/testdata/**' ':(exclude)editor/project/template')
-	if [ ${#scenes[@]} -gt 0 ]; then
-		go run ./cmd/scenefmt -check "${scenes[@]}" || bad scenefmt
-	else
-		echo "no scene files"
-	fi
+	mapfile -d '' scenes < <(git ls-files -z -co --exclude-standard -- '*.scene' '*.prefab' ':(exclude,glob)**/testdata/**' ':(exclude)editor/project/template' ':(exclude)editor/examples')
+	scenes+=(editor/examples/minimal/scenes/marker.scene)
+	go run ./cmd/scenefmt -check "${scenes[@]}" || bad scenefmt
 
 	# Check the demo's sidecars and all repository paths for collisions.
 	step assetcheck

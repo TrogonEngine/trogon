@@ -4,78 +4,94 @@
     {
       "id": "115398b1-6ec8-4b53-97e0-9b1649d6c2f5",
       "components": {
-        "physics.collider": {
-          "half_extents": [
-            5,
-            0.25,
-            0.5
-          ],
-          "shape": 0,
-          "trigger": false
-        },
         "world.name": {
           "text": "Ground"
         },
         "world.transform": {
-          "position": [0, -0.25, 0]
+          "position": [
+            0,
+            -0.25,
+            0
+          ]
+        },
+        "physics.collider": {
+          "shape": 0,
+          "half_extents": [
+            5.0,
+            0.25,
+            0.5
+          ],
+          "trigger": false
         }
       }
     },
     {
       "id": "1b27daf7-0d51-4703-b9f3-611b2cf3c42b",
       "components": {
-        "physics.character": {
-          "height": 0.25,
-          "radius": 0.25
-        },
         "world.name": {
           "text": "Player"
         },
         "world.transform": {
-          "position": [0, 0, 0]
+          "position": [
+            0,
+            0,
+            0
+          ]
+        },
+        "physics.character": {
+          "radius": 0.25,
+          "height": 0.25
         }
       }
     },
     {
       "id": "24c28ba1-9536-4b37-93f3-59cc1e856e46",
       "components": {
-        "map2d.platform": {
-          "one_way": true
+        "world.name": {
+          "text": "Ledge"
+        },
+        "world.transform": {
+          "position": [
+            1,
+            1.125,
+            0
+          ]
         },
         "physics.collider": {
+          "shape": 0,
           "half_extents": [
             2.5,
             0.125,
             0.5
           ],
-          "shape": 0,
           "trigger": false
         },
-        "world.name": {
-          "text": "Ledge"
-        },
-        "world.transform": {
-          "position": [1, 1.125, 0]
+        "map2d.platform": {
+          "one_way": true
         }
       }
     },
     {
       "id": "8621672b-a3f0-46e8-814e-238aaf57ef10",
       "components": {
+        "world.name": {
+          "text": "Goal"
+        },
+        "world.transform": {
+          "position": [
+            2,
+            0.25,
+            0
+          ]
+        },
         "physics.collider": {
+          "shape": 0,
           "half_extents": [
             0.3,
             0.25,
             0.5
           ],
-          "shape": 0,
           "trigger": true
-        },
-        "world.name": {
-          "text": "Goal"
-        },
-        "world.transform": {
-          "position": [2, 0.25, 0]
         }
       }
     },

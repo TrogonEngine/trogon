@@ -1,6 +1,6 @@
 # Lift controls
 
-[Run this scene in Studio](../../docs/gameplay.md#connect-a-switch-to-a-lift-and-a-lamp) or edit [the rules](lift.scene). Regenerate the flowchart from the `editor` folder with `go run ./cmd/logic graph examples/signals/lift.scene`.
+[Run this scene in Studio](../../docs/gameplay.md#connect-a-switch-to-a-lift-and-a-lamp) or edit [the rules](lift.scene). Regenerate the flowchart from the Studio repository with `go run ./cmd/logic graph examples/signals/lift.scene`.
 
 Try the [three-entity proposal](../../docs/gameplay.md#change-several-graphs-together) to move the whole circuit to channel 2 and trace it in Studio or from the command line.
 
