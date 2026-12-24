@@ -123,6 +123,7 @@ scripting, the F1 menu and recovery.
 | `.wgsl` | Shaders, with `#include` |
 | `.wav`, `.ogg` | Resident PCM clips or streaming Ogg Vorbis, with optional loop points in source frames and an exclusive end |
 | `.vdb` | Smoke, fire and clouds, one frame or a sequence, as a [volume clip](#openvdb-volumes) |
+| `.cube` | A 1D or 3D [colour table](#colour-tables) for camera looks |
 | `.hdr` | A prefiltered sky from a Radiance environment map |
 
 To write a release `.pak`, prefilter a sky or check loudness from the command line, use the SDK's [assetbake](https://github.com/TrogonEngine/trogon/tree/main/cmd/assetbake).
@@ -176,6 +177,12 @@ The importer reads float grids (`Tree_float_5_4_3`, also stored as half floats) 
 - **Blosc** compression, which many programs use by default. Choose zip or none on export. In Blender it is the cache's **Compression Volumes** setting.
 - Level sets. Convert them to fog volumes first.
 - Vector grids, double precision, instanced grids and frustum transforms. Other grids in the file, such as velocity, do no harm.
+
+### Colour tables
+
+A `.cube` file from DaVinci Resolve, Photoshop or another grading program becomes a `gfx.ColorTable`. The asset registry loads it as a blob, and `gfx.OpenColorTable` opens that. A scene uses it with the `gfx.post_volume` component. See the render module's `docs/camera-looks.md` for the colour space that it must be made for.
+
+One setting, `max_side`, limits how fine a cube is, 65 by default. A larger one is resampled to that, which no display shows.
 
 ## Work in Blender and other programs
 

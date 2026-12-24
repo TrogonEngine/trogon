@@ -209,7 +209,7 @@ func (RawImporter) Import(_ context.Context, in *ImportContext) error {
 
 // DefaultImporters returns the importers of this package: textures, WGSL
 // shaders, materials, MaterialX documents, glTF models, HDR skies, WAV clips,
-// Ogg Vorbis streams and OpenVDB volumes.
+// Ogg Vorbis streams, OpenVDB volumes and .cube colour tables.
 func DefaultImporters() []Importer {
-	return []Importer{TextureImporter{}, KTX2Importer{}, ShaderImporter{}, MaterialImporter{}, MaterialXImporter{}, GLTFImporter{}, HDRImporter{}, WAVImporter{}, OggImporter{}, VDBImporter{}}
+	return []Importer{TextureImporter{}, KTX2Importer{}, ShaderImporter{}, MaterialImporter{}, MaterialXImporter{}, GLTFImporter{}, HDRImporter{}, WAVImporter{}, OggImporter{}, VDBImporter{}, CubeImporter{}}
 }
