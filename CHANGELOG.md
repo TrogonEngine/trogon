@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.0 - 2026-12-23
+
+### Added
+
+- feat(studio): gameplay editing, prop brushes, sky presets and game export ([#71](https://github.com/TrogonEngine/editor/pull/71))
+
+[Full comparison](https://github.com/TrogonEngine/editor/compare/v0.1.1...v0.2.0)
+
 ## v0.1.1 - 2026-12-23
 
 ### Fixed
