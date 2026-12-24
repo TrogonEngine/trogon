@@ -21,7 +21,7 @@ type Scene func(app *core.App, r *render.Renderer, w, h uint32) (*gfx.FramePacke
 
 // sceneNames lists the scenes in the order -scene help shows them.
 func sceneNames() []string {
-	return []string{"cubes", "world", "pbr", "shadows", "room", "room-noprobe", "textures", "textures-rgba8", "error", "lighting", "lighting-rt", "gi", "gi-off", "clusters", "clusters-off", "walls", "walls-off", "walls-nolod", "walls-light"}
+	return []string{"cubes", "world", "pbr", "shadows", "room", "room-noprobe", "textures", "textures-rgba8", "error", "lighting", "lighting-rt", "lighting-paths", "gi", "gi-off", "clusters", "clusters-off", "walls", "walls-off", "walls-nolod", "walls-light"}
 }
 
 // sceneByName returns a scene. "cubes" is the M1 test scene and "world"
@@ -80,6 +80,15 @@ func sceneByName(name string) (Scene, error) {
 			p, err := lightingScene(app, r, w, h)
 			if p != nil {
 				p.Environment.RayTracing = true
+			}
+			return p, err
+		}, nil
+	case "lighting-paths": // every light traced per pixel
+		return func(app *core.App, r *render.Renderer, w, h uint32) (*gfx.FramePacket, error) {
+			p, err := lightingScene(app, r, w, h)
+			if p != nil {
+				p.Environment.RayTracing = true
+				p.Environment.LightTracing.Mode = gfx.TracedFull
 			}
 			return p, err
 		}, nil
