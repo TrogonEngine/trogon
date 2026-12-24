@@ -74,11 +74,11 @@ func (s *Settings) sections() []settingsSection {
 	size := units(" px", "Auto")
 	return []settingsSection{
 		{"Appearance", "light", []setting{
+			namedOption("language", "Language", "Set the language of Studio. UI Design keeps some English.", &s.Language, languageNames...),
 			namedOption("theme", "Studio theme", "Set the colour of Studio panels and controls.", &s.Theme, "Studio", "Midnight", "Graphite", "Contrast").seen(),
 			namedOption("accent", "Accent colour", "Highlight selected rows, switches and icons.", &s.Accent, "Theme", "Jade", "Sky", "Amber", "Lilac", "Rose").seen(),
 			numberOption("scale", "Interface scale", "Fit the controls to the available window space.", &s.ScalePercent, []int{80, 90, 100, 110, 125, 140, 150, 175, 200}, units("%", "")),
 			toggleOption("hints", "Shortcut hints", "Show helpful keys in the status bar.", &s.ShortcutHints),
-			toggleOption("button-keys", "Button shortcuts", "Show key labels on buttons and menu items.", &s.ButtonKeys),
 		}},
 		{"Workspace", "panel", []setting{
 			dockOption("hierarchy", "Hierarchy width", &s.HierarchyWidth, 0, minHierarchy, 240, 280, 320, maxHierarchy),
@@ -125,6 +125,7 @@ func (s *Settings) sections() []settingsSection {
 			numberOption("undo-key", "Undo", "Add a function key alongside Ctrl+Z.", &s.UndoKey, keys, functionKey),
 			numberOption("redo-key", "Redo", "Add a function key alongside Ctrl+Y.", &s.RedoKey, keys, functionKey),
 			numberOption("settings-key", "Studio settings", "Add a function key alongside Ctrl+comma.", &s.SettingsKey, keys, functionKey),
+			toggleOption("button-keys", "Button shortcuts", "Show key labels on buttons and menu items.", &s.ButtonKeys),
 		}},
 		{"Saving & recovery", "save", []setting{
 			toggleOption("autosave", "Autosave", "Save changes across all open views after a pause.", &s.Autosave),

@@ -421,7 +421,7 @@ func (e *studio) paintSheet(p painter) {
 			for len(v) > 1 && p.width(string(v), theme.Body, false) > in.Dx()-6 {
 				v = v[1:]
 			}
-			end := p.text(in, string(v), theme.Body, theme.Bright, false)
+			end := p.own().text(in, string(v), theme.Body, theme.Bright, false)
 			p.vline(end+2, y+9, y+25, theme.Bright)
 		}
 		role := "searchbox"

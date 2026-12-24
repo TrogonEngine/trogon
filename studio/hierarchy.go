@@ -348,7 +348,7 @@ func (e *studio) paintTreeRow(p painter, r image.Rectangle, row treeRow) {
 	if room := image.Rect(x+name+10, r.Min.Y, end, r.Max.Y); room.Dx() >= 24 {
 		p.put(room, note, theme.Small, noteTint, false, alignRight)
 	}
-	p.text(image.Rect(x, r.Min.Y, end, r.Max.Y), label, theme.Body, fg, bold)
+	p.own().text(image.Rect(x, r.Min.Y, end, r.Max.Y), label, theme.Body, fg, bold)
 	p.register(body, button{index: row.index, name: label, value: note, role: "listitem", selected: selected || marked})
 }
 

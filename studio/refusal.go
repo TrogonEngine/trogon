@@ -58,6 +58,7 @@ func (e *studio) paintRefusal(p painter) {
 	if len(lines) > 5 {
 		lines = append(lines[:4], strings.Join(lines[4:], " "))
 	}
+	p = p.own()
 	w := 0
 	for _, l := range lines {
 		w = max(w, min(refusalWide, p.width(l, theme.Small, false)))

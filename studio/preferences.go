@@ -18,6 +18,7 @@ type Settings struct {
 	SaveOnBlur     bool `json:"save_on_blur"`
 	SaveBeforePlay bool `json:"save_before_play"`
 	Theme          int  `json:"theme"`
+	Language       int  `json:"language"`
 	Accent         int  `json:"accent"`
 	ScalePercent   int  `json:"scale_percent"`
 	ButtonKeys     bool `json:"button_keys"`

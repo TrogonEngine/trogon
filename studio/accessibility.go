@@ -330,7 +330,11 @@ func (e *studio) publishAccess(size image.Point) {
 		if role == "textbox" || role == "searchbox" {
 			b.value = ""
 		}
-		s.Controls = append(s.Controls, AccessibleControl{ID: id, Name: b.name, Role: role, Value: b.value, Shortcut: b.shortcut, Bounds: b.bounds, Disabled: b.disabled, Selected: b.selected, Description: b.tip, Focused: !a.inactive && (id == a.focus || b.editing)})
+		name := b.name
+		if (b.role != "listitem" || b.field != "") && !strings.HasPrefix(b.field, "tab/") {
+			name = e.say(name) // the others are names that the user gave
+		}
+		s.Controls = append(s.Controls, AccessibleControl{ID: id, Name: name, Role: role, Value: e.say(b.value), Shortcut: b.shortcut, Bounds: b.bounds, Disabled: b.disabled, Selected: b.selected, Description: e.say(b.tip), Focused: !a.inactive && (id == a.focus || b.editing)})
 	}
 	if designer {
 		e.appendDesignerAccess(&s)
@@ -338,6 +342,7 @@ func (e *studio) publishAccess(size image.Point) {
 	if e.canBrowse() {
 		s.Objects = e.objectTree()
 	}
+	s.Title, s.Status = e.say(s.Title), e.say(s.Status)
 	a.publish(s)
 }
 

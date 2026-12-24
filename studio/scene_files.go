@@ -346,7 +346,7 @@ func (e *studio) paintSceneTabs(p painter) {
 			value = "not saved"
 			textEnd -= 12
 		}
-		at := p.text(image.Rect(x+32, top, textEnd, bottom), name, theme.Small, fg, i == active)
+		at := p.own().text(image.Rect(x+32, top, textEnd, bottom), name, theme.Small, fg, i == active)
 		if dirty {
 			p.box(image.Rect(at+6, mid-3, at+12, mid+3), 3, theme.Warn, theme.Warn)
 		}

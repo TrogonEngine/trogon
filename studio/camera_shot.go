@@ -101,7 +101,7 @@ func (e *studio) paintCameraShot(p painter) {
 	box := image.Rect(r.Min.X+12, r.Max.Y-12-head-h-foot, r.Min.X+12+w+8, r.Max.Y-12)
 	p.box(box, 6, theme.Rail, theme.Bevel)
 	p.icon("camera", box.Min.X+15, box.Min.Y+head/2, 14, theme.Soft)
-	p.text(image.Rect(box.Min.X+27, box.Min.Y, box.Max.X-6, box.Min.Y+head), n.name, theme.Small, theme.Bright, true)
+	p.own().text(image.Rect(box.Min.X+27, box.Min.Y, box.Max.X-6, box.Min.Y+head), n.name, theme.Small, theme.Bright, true)
 	pic := image.Rect(box.Min.X+4, box.Min.Y+head, box.Min.X+4+w, box.Min.Y+head+h)
 	p.fill(pic, theme.Coal)
 	note := "This camera can take the place of the one the game makes itself."

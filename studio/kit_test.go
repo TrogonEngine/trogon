@@ -207,6 +207,9 @@ func TestSettingsSpacing(t *testing.T) {
 	for _, key := range []platform.Key{platform.KeyComma, platform.KeyPeriod} {
 		s.execute(key, true)
 		previous := 0
+		if s.draft == nil {
+			s.page = 7 // Saving & recovery: two switches among five rows
+		}
 		for _, size := range []image.Point{{960, 600}, {1088, 664}, {1280, 800}} {
 			s.paint(size)
 			fields := map[string]image.Rectangle{}
@@ -227,7 +230,7 @@ func TestSettingsSpacing(t *testing.T) {
 				}
 				continue
 			}
-			gap := fields["settings/button-keys"].Min.Y - fields["settings/hints"].Max.Y
+			gap := fields["settings/save-play"].Min.Y - fields["settings/save-blur"].Max.Y
 			if gap <= previous || gap < 20 {
 				t.Errorf("%v: only %d points between switches", size, gap)
 			}

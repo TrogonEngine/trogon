@@ -144,7 +144,7 @@ func (e *studio) paintScreenTabs(p painter) {
 			fg = theme.Bright
 		}
 		p.icon("screen", x+22, mid, 14, icon)
-		p.text(image.Rect(x+38, top, x+w-14, bottom), name, theme.Small, fg, i == active)
+		p.own().text(image.Rect(x+38, top, x+w-14, bottom), name, theme.Small, fg, i == active)
 		p.register(tab, button{role: "tab", name: name, selected: i == active, field: "screen/" + file, do: func() { e.chooseScreen(file) }})
 		x += w
 	}

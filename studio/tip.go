@@ -113,6 +113,8 @@ func (t *tips) hide(e *studio) {
 // wrap breaks s into lines of at most width points.
 func (p painter) wrap(s string, width int) []string {
 	var lines []string
+	s = p.say(s)
+	p = p.own()
 	for _, part := range strings.Split(s, "\n") {
 		line := ""
 		for _, w := range strings.Fields(part) {
@@ -144,7 +146,7 @@ func (e *studio) paintTip(p painter) {
 	lines := p.wrap(body, tipWidth-2*margin)
 	w, h := p.width(title, theme.Small, true), step*len(lines)+2*margin-4
 	for _, l := range lines {
-		w = max(w, p.width(l, theme.Small, false))
+		w = max(w, p.own().width(l, theme.Small, false))
 	}
 	if title != "" {
 		h += step + 2
@@ -174,6 +176,7 @@ func (e *studio) paintTip(p painter) {
 		p.text(image.Rect(x, y, end, y+step), title, theme.Small, theme.Bright, true)
 		y += step + 2
 	}
+	p = p.own()
 	for _, l := range lines {
 		p.text(image.Rect(x, y, end, y+step), l, theme.Small, theme.Soft, false)
 		y += step

@@ -398,7 +398,7 @@ func (c *colourBox) paint(e *studio, p painter, m *popup) {
 	if c.typed {
 		p.line(in, &c.hex)
 	} else {
-		p.text(in, c.hex.text, theme.Small, theme.Bright, false)
+		p.own().text(in, c.hex.text, theme.Small, theme.Bright, false)
 	}
 	p.register(field, button{name: "Hex colour", role: "textbox", field: "menu/colour/hex", value: c.hex.text, editing: c.typed, do: func() { c.typed, c.hex.all = true, true }})
 	if hasAlpha {

@@ -86,7 +86,7 @@ func (e *studio) paintName(p painter, r image.Rectangle, name string) {
 		}
 		p.register(at, button{name: "Name", role: "textbox", field: "object/name", value: name, tip: "Click to rename.", do: e.beginName})
 	}
-	p.text(image.Rect(r.Min.X, r.Min.Y-4, r.Max.X, r.Max.Y-3), name, theme.Title, theme.Bright, true)
+	p.own().text(image.Rect(r.Min.X, r.Min.Y-4, r.Max.X, r.Max.Y-3), name, theme.Title, theme.Bright, true)
 }
 
 // paintRow draws a value of the 2D inspector with its steps. A click on the

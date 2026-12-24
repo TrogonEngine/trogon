@@ -239,7 +239,7 @@ func (e *studio) paintLogFind(p painter, r image.Rectangle) {
 	case o.typing:
 		p.line(in, &o.find)
 	case o.find.text != "":
-		p.text(in, o.find.text, theme.Small, theme.Bright, false)
+		p.own().text(in, o.find.text, theme.Small, theme.Bright, false)
 	default:
 		p.text(in, "Find in the log", theme.Small, theme.Quiet, false)
 	}
@@ -327,11 +327,11 @@ func (e *studio) paintLog(p painter, lines []logLine) {
 			p.text(image.Rect(x, r.Min.Y, x+62, r.Max.Y), l.at.Format("15:04:05"), theme.Small, theme.Quiet, false)
 			x += 66
 		}
-		p.text(image.Rect(x, r.Min.Y, x+46, r.Max.Y), l.from, theme.Small, theme.Quiet, false)
+		p.own().text(image.Rect(x, r.Min.Y, x+46, r.Max.Y), l.from, theme.Small, theme.Quiet, false)
 		x += 50
 		room := image.Rect(x, r.Min.Y, r.Max.X-6, r.Max.Y)
 		text := strings.ReplaceAll(l.text, "\t", "    ")
-		p.text(room, text, theme.Small, ink, false)
+		p.own().text(room, text, theme.Small, ink, false)
 		tip := ""
 		if p.width(text, theme.Small, false) > room.Dx() {
 			tip = l.text[:min(len(l.text), 600)]

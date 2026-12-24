@@ -541,12 +541,12 @@ func (e *studio) paintTop(p painter) {
 	p.fill(image.Rect(0, 0, w, topH), theme.Rail)
 	p.icon("trogon-logo", pad+14, mid, 28, 0)
 	if e.char.machine != nil {
-		p.text(image.Rect(50, 0, w/2, topH), e.char.ed.Path(), theme.Body, theme.Bright, true)
+		p.own().text(image.Rect(50, 0, w/2, topH), e.char.ed.Path(), theme.Body, theme.Bright, true)
 		p.put(image.Rect(w/2, 0, w-pad, topH), "Animation graph", theme.Body, theme.Jade, true, alignRight)
 		return
 	}
 	if e.char.reimport != nil {
-		p.text(image.Rect(50, 0, w/2, topH), e.char.ed.Path(), theme.Body, theme.Bright, true)
+		p.own().text(image.Rect(50, 0, w/2, topH), e.char.ed.Path(), theme.Body, theme.Bright, true)
 		p.put(image.Rect(w/2, 0, w-pad, topH), "Review reimport", theme.Body, theme.Jade, true, alignRight)
 		return
 	}
@@ -624,7 +624,7 @@ func (e *studio) paintTop(p painter) {
 	if dirty {
 		x1 -= 14
 	}
-	x = p.text(image.Rect(x, 0, x1, topH), name, theme.Body, theme.Bright, true)
+	x = p.own().text(image.Rect(x, 0, x1, topH), name, theme.Body, theme.Bright, true)
 	if dirty {
 		p.box(image.Rect(x+7, mid-3, x+13, mid+3), 3, theme.Warn, theme.Warn)
 	}

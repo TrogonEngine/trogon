@@ -21,6 +21,7 @@ type painter struct {
 	dst  target
 	size image.Point // logical
 	out  image.Point // the overlay's pixels
+	raw  bool        // text is not translated; see lang.go
 }
 
 const (
@@ -171,6 +172,7 @@ func (l *labels) get(k labelKey) label {
 
 // width is a label's advance in logical pixels.
 func (p painter) width(s string, size int, bold bool) int {
+	s = p.say(s)
 	k := p.scale()
 	return int(math.Ceil(p.e.labels.width(s, float64(size)*k, bold) / k))
 }
@@ -190,6 +192,7 @@ func (p painter) put(r image.Rectangle, s string, size int, c uint32, bold bool,
 	if s == "" || r.Empty() {
 		return r.Min.X
 	}
+	s = p.say(s)
 	k, b := p.scale(), p.px(r)
 	px := float64(size) * k
 	s = p.e.labels.fit(s, px, bold, b.Dx())
@@ -218,6 +221,8 @@ func (p painter) text(r image.Rectangle, s string, size int, c uint32, bold bool
 // returns the y below them.
 func (p painter) paragraph(x0, x1, y int, s string, c uint32, lines int) int {
 	const step = 17
+	s = p.say(s)
+	p = p.own()
 	line := ""
 	flush := func() {
 		if line != "" && lines > 0 {

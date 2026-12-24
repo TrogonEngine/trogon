@@ -183,7 +183,7 @@ func (e *studio) paintAssetBar(p painter, r image.Rectangle) {
 	case ui.typing:
 		p.line(in, &ui.search)
 	case ui.search.text != "":
-		p.text(in, ui.search.text, theme.Small, theme.Bright, false)
+		p.own().text(in, ui.search.text, theme.Small, theme.Bright, false)
 	default:
 		p.text(in, "Search assets", theme.Small, theme.Quiet, false)
 	}
@@ -248,7 +248,7 @@ func (e *studio) paintAssetPath(p painter, r image.Rectangle, found int) {
 		if last || p.over(at) {
 			ink = theme.Bright
 		}
-		p.text(at, c.label, theme.Small, ink, last)
+		p.own().text(at, c.label, theme.Small, ink, last)
 		p.register(at, button{name: "Open " + folderName(c.dir), field: "assets/crumb/" + c.dir, selected: last, do: func() { ui.open(c.dir) }})
 		if !last {
 			p.icon("chevron-right", at.Max.X+6, (r.Min.Y+r.Max.Y)/2, 10, theme.Quiet)
@@ -351,7 +351,7 @@ func (e *studio) paintAssetTile(p painter, r image.Rectangle, a assetEntry, i in
 		// Beside the picture, since pictures are drawn over everything else.
 		p.icon("warning", pic.Min.X-7, r.Min.Y+11, 12, theme.Danger)
 	}
-	p.put(image.Rect(r.Min.X+3, pic.Max.Y+1, r.Max.X-3, r.Max.Y), name, theme.Small, fg, false, alignMid)
+	p.own().put(image.Rect(r.Min.X+3, pic.Max.Y+1, r.Max.X-3, r.Max.Y), name, theme.Small, fg, false, alignMid)
 	b := button{name: name, role: "listitem", selected: picked, tip: a.path, field: fmt.Sprintf("assets/file/%s", a.path)}
 	if a.broken != "" {
 		b.tip, b.value = a.path+"\n"+sentence(errorText(a.broken)), "broken link"
@@ -449,7 +449,7 @@ func (e *studio) paintAssetFoot(p painter, r image.Rectangle) {
 		p.text(text, ui.note, theme.Small, ink, false)
 		p.tip(text, ui.note)
 	case ui.file != "":
-		p.text(text, ui.file, theme.Small, theme.Bright, false)
+		p.own().text(text, ui.file, theme.Small, theme.Bright, false)
 		p.tip(text, ui.file)
 	default:
 		p.text(text, "Select a file, or drag a model into the 3D view", theme.Small, theme.Quiet, false)
