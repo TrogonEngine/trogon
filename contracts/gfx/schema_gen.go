@@ -580,7 +580,7 @@ func (c *Camera) DecodeState(src []byte, classes core.ClassMask) error {
 func (Sun) Schema() core.ComponentSchema {
 	return core.ComponentSchema{
 		ID: 9, Name: "gfx.sun", Version: 1,
-		Doc: "Sun is the scene's directional light, shining down the entity's local -Z. A world has at most one.",
+		Doc: "Sun is the scene's directional light, shining down the entity's local -Z. A world has at most one, and one more with Moon set.",
 		Fields: []core.FieldSchema{
 			{ID: 1, Name: "color", Kind: core.KindVec3, Class: core.Authored, Min: 0, HasMin: true, Doc: "Color is linear RGB radiance; it may exceed 1.", Colour: true},
 			{ID: 2, Name: "ambient", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Doc: "Ambient is the environment's brightness without a sky: a uniform"},
@@ -588,6 +588,7 @@ func (Sun) Schema() core.ComponentSchema {
 			{ID: 4, Name: "shadow_distance", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "ShadowDistance is how far from the camera shadows reach; 0 is 40 m."},
 			{ID: 5, Name: "temperature", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 25000, HasMax: true, Unit: "K", Doc: "Temperature tints Color by a colour temperature ([KelvinRGB]) without"},
 			{ID: 6, Name: "channels", Kind: core.KindUint, Class: core.Authored, Doc: "Channels are the light channels it lights, one per bit; 0 is every"},
+			{ID: 7, Name: "moon", Kind: core.KindBool, Class: core.Authored, Doc: "Moon makes it the world's second directional light, for a moon beside"},
 		},
 	}
 }
@@ -608,6 +609,8 @@ func (c *Sun) GetField(id core.FieldID) (core.Value, bool) {
 		return core.Float32Value(c.Temperature), true
 	case 6:
 		return core.UintValue(uint64(c.Channels)), true
+	case 7:
+		return core.BoolValue(c.Moon), true
 	}
 	return core.Value{}, false
 }
@@ -656,6 +659,12 @@ func (c *Sun) SetField(id core.FieldID, v core.Value) error {
 		}
 		c.Channels = uint8(n)
 		return nil
+	case 7:
+		if v.Kind() != core.KindBool {
+			return core.KindMismatch("gfx.sun", id, core.KindBool, v)
+		}
+		c.Moon = v.Bool()
+		return nil
 	}
 	return core.UnknownField("gfx.sun", id)
 }
@@ -671,6 +680,7 @@ func (c *Sun) HashState(h *core.StateHasher) {
 	h.Value(core.Float32Value(c.ShadowDistance))
 	h.Value(core.Float32Value(c.Temperature))
 	h.Value(core.UintValue(uint64(c.Channels)))
+	h.Value(core.BoolValue(c.Moon))
 }
 
 // AppendState appends the fields of Sun whose class is in classes to dst,
@@ -695,6 +705,9 @@ func (c *Sun) AppendState(dst []byte, classes core.ClassMask) []byte {
 	if classes.Has(core.Authored) {
 		dst = core.AppendField(dst, 6, core.UintValue(uint64(c.Channels)))
 	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 7, core.BoolValue(c.Moon))
+	}
 	return dst
 }
 
@@ -708,7 +721,7 @@ func (c *Sun) DecodeState(src []byte, classes core.ClassMask) error {
 	for d.Next() {
 		var class core.PersistenceClass
 		switch d.Field() {
-		case 1, 2, 3, 4, 5, 6:
+		case 1, 2, 3, 4, 5, 6, 7:
 			class = core.Authored
 		default:
 			continue

@@ -152,6 +152,10 @@ type FramePacket struct {
 	Fog         Fog
 	Decals      []Decal
 	Morphs      []MorphWeight // named by Instance.Morphs
+	// Moon is a second directional light: the moon beside the sun, or a
+	// second sun. Its Ambient is not used, and it does not light clouds or
+	// fog. When both have shadows, the sun's ShadowDistance holds for both.
+	Moon DirectionalLight
 }
 
 // Reset empties the packet and keeps its capacity.
@@ -168,7 +172,7 @@ func (p *FramePacket) Reset() {
 	p.Looks = p.Looks[:0]
 	p.Lights = p.Lights[:0]
 	p.Probes = p.Probes[:0]
-	p.Sun = DirectionalLight{}
+	p.Sun, p.Moon = DirectionalLight{}, DirectionalLight{}
 	p.Environment = Environment{}
 	p.Elapsed, p.Fog, p.Decals = 0, Fog{}, p.Decals[:0]
 	p.Morphs = p.Morphs[:0]

@@ -310,7 +310,7 @@
       "package": "github.com/trogonengine/core/contracts/gfx",
       "go_type": "Sun",
       "version": 1,
-      "fingerprint": "d8bee8a8cd71ff6e",
+      "fingerprint": "73f7f35f27f8409e",
       "fields": [
         {
           "id": 1,
@@ -347,6 +347,12 @@
           "id": 6,
           "name": "channels",
           "kind": "uint",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "moon",
+          "kind": "bool",
           "class": "authored"
         }
       ]

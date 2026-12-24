@@ -97,7 +97,7 @@ type Camera struct {
 }
 
 // Sun is the scene's directional light, shining down the entity's local
-// -Z. A world has at most one.
+// -Z. A world has at most one, and one more with Moon set.
 //
 //god3:component name=gfx.sun id=9 version=1
 type Sun struct {
@@ -116,6 +116,10 @@ type Sun struct {
 	// Channels are the light channels it lights, one per bit; 0 is every
 	// channel. See [MeshInstance.Channels].
 	Channels uint8 `god3:"id=6,name=channels,class=authored"`
+	// Moon makes it the world's second directional light, for a moon beside
+	// the sun or a second sun. Its Ambient is not used, and its shadows
+	// reach as far as the sun's when both have shadows.
+	Moon bool `god3:"id=7,name=moon,class=authored"`
 }
 
 // DefaultCamera is a new Camera: 45 degrees, near plane at 0.1 m, black.
