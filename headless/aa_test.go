@@ -89,3 +89,23 @@ func TestSupersampledCapture(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// -vram-mib and -no-occlusion come from renderflags and reach Options.
+func TestMemoryFlags(t *testing.T) {
+	var got Options
+	cmd := Command{AddFlags: func(*flag.FlagSet) func(*Options) (bool, error) {
+		return func(o *Options) (bool, error) {
+			got = *o
+			return true, nil
+		}
+	}}
+	if err := cmd.Run([]string{"-vram-mib=256", "-no-occlusion"}); err != nil {
+		t.Fatal(err)
+	}
+	if got.VRAMBudget != 256<<20 || !got.NoOcclusion {
+		t.Fatalf("budget %d, no occlusion %v", got.VRAMBudget, got.NoOcclusion)
+	}
+	if err := Run([]string{"-vram-mib=1048577"}); err == nil || !strings.Contains(err.Error(), "invalid VRAM budget") {
+		t.Fatalf("budget over the limit returned %v", err)
+	}
+}

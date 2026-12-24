@@ -165,7 +165,7 @@ CGO_ENABLED=0 go test -count=1 -v ./netcode/server
 
 Package `traverse` lets players behind home routers reach each other through an introducer you run. The introducer uses its own protocol. For standard STUN and TURN, see [relay](../netcode/relay/README.md). The introducer can share the dedicated server's socket (`server.Config.Transport`, or `-introducer-secret` in the example), or run on its own.
 
-1. The operator keeps a secret of 16 bytes or more and issues a `traverse.Token` for a room, for instance with each invitation (`traverse.IssueToken`, or `dedicated -introducer-secret secret.key -issue-token lobby`).
+1. The operator keeps a secret of 16 bytes or more and issues a `traverse.Token` for a room, for instance with each invitation (`traverse.IssueToken`, or `dedicated -introducer-secret secret.key -issue-token lobby`). A room name has at most 16 bytes.
 2. Each player wraps its socket: `traverse.NewClient(udp, traverse.ClientConfig{Server: introducer, Token: token, Key: myKey})` and gives the client to `netcode.NewEndpoint` as its transport.
 3. Once registered, `Client.Public` is the address the player's NAT shows. `Client.Peer(key)` is where to dial another member of the room, also for `online.Config.Host` and `Migration.Address`.
 4. The first datagram to a member asks the introducer to introduce both. Both send probes to each other's public address. When a probe or datagram arrives directly, the route is `Direct`. After `PunchTimeout` (2 s) without one, datagrams go through the introducer's relay. The relay is only available when the server enables it with `ServerConfig.Relay`. `Client.Route` tells which path is in use.
@@ -181,8 +181,8 @@ CGO_ENABLED=0 go test -count=1 -v ./netcode/traverse
 ### Multiple hosts and network checks
 
 Use [lobby.Cluster](../netcode/lobby/README.md#distribute-queues) for
-matchmaking across independent hosts. For shared seats and recovery
-after a game server restart, use [a SQL pool](../netcode/lobby/README.md#keep-rooms-available-across-server-restarts).
+matchmaking and a room browser across independent hosts. For shared seats
+and recovery after a game server restart, use [a SQL pool](../netcode/lobby/README.md#keep-rooms-available-across-server-restarts).
 If a server commits `Start` and loses the reply, another server can call
 `RecoverStart` with the original arguments within ten minutes. Save the
 roster once per pool and room ID before calling `ConfirmStart`.

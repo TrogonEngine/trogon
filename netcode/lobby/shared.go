@@ -132,7 +132,7 @@ func (s *sharedDirectory) call(ctx context.Context, op operation) (reply, error)
 		}
 		expired := d.Advance(now.Sub(updated))
 		result, opErr := d.apply(op)
-		if expired == 0 && (opErr != nil || op.Op == "room") {
+		if expired == 0 && (opErr != nil || op.Op == "room" || op.Op == "list") {
 			return result, opErr
 		}
 		raw, err := d.encodeSnapshot(now)

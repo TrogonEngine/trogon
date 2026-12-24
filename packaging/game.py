@@ -41,6 +41,7 @@ def load(game, generated=None):
             config[key] = path
     config.setdefault("icon", SDK / "packaging/icon.png")
     desktop.executable(config["name"], "windows-amd64")
+    windows.check_title(config["title"])
     return config
 
 
@@ -74,10 +75,11 @@ def snapshot(game, destination, allow_modified):
     dirty = git("status", "--porcelain")
     if dirty and not allow_modified:
         raise ValueError("commit the game's changes before a release build:\n" + dirty)
-    git("clone", "-q", "--shared", game, destination)
+    git("clone", "-q", "--shared", *(["--no-checkout"] if dirty else []), game, destination)
     if dirty:
+        # Start without files, so those the game removed or renamed stay out.
+        git("reset", "-q", cwd=destination)
         for name in filter(None, git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")):
-            (destination / name).unlink(missing_ok=True)
             if (game / name).is_file():
                 (destination / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(game / name, destination / name)

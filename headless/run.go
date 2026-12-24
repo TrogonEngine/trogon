@@ -41,8 +41,10 @@ func (cmd Command) Run(args []string) error {
 	debug := fs.Bool("debug", false, "turn on the backend's validation")
 	frames := fs.Int("frames", 0, "draw this many more frames back to back once settled and report their mean time")
 	cpuProfile := fs.String("cpuprofile", "", "write a CPU profile of the -frames frames to this file")
-	noOcc := fs.Bool("no-occlusion", false, "turn off occlusion culling (frustum and cone culling stay)")
-	budget := fs.Uint("vram-mib", 0, "VRAM budget in MiB (zero uses the device limit)")
+	var noOcc bool
+	renderflags.NoOcclusion(fs, &noOcc)
+	var budget uint64
+	renderflags.VRAMBudget(fs, &budget)
 	workers := fs.Int("system-workers", 0, "systems run at the same time: 0 for $"+trogon.SystemWorkersEnv+" or one per spare core, 1 for one after another (to debug)")
 	names := append(sceneNames(), slices.Sorted(maps.Keys(cmd.Scenes))...)
 	sceneName := fs.String("scene", "cubes", "scene: "+strings.Join(names, ", "))
@@ -63,8 +65,8 @@ func (cmd Command) Run(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	o := Options{VRAMBudget: uint64(*budget) << 20, Build: cmd.Scenes[*sceneName], Backend: gfx.Backend(*backend), Width: *width, Height: *height,
-		AntiAliasing: aa, Debug: *debug, Scene: *sceneName, Frames: *frames, NoOcclusion: *noOcc, SystemWorkers: *workers}
+	o := Options{VRAMBudget: budget, Build: cmd.Scenes[*sceneName], Backend: gfx.Backend(*backend), Width: *width, Height: *height,
+		AntiAliasing: aa, Debug: *debug, Scene: *sceneName, Frames: *frames, NoOcclusion: noOcc, SystemWorkers: *workers}
 	if supersample {
 		// A still has a fixed output size. Avoid rounding both doubled
 		// dimensions up to a resize bucket before allocating the targets.
@@ -85,9 +87,6 @@ func (cmd Command) Run(args []string) error {
 	// Secrets are masked before anything is written (blueprint §15.9);
 	// the agent host adds its tokens to what its own plugin masks.
 	log := slog.New(core.NewRedactHandler(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})))
-	if *budget > 1<<20 {
-		return fmt.Errorf("invalid VRAM budget")
-	}
 	o.Logger = log
 	if agentHost.enabled() {
 		return agentHost.serve(o)

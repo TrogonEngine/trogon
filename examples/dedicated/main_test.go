@@ -157,4 +157,13 @@ func TestIssueToken(t *testing.T) {
 	if run(context.Background(), []string{"-issue-token", "lobby"}, &out) == nil {
 		t.Error("a token without secret")
 	}
+	// A room's name has 16 bytes. Cut short, two rooms would share a token.
+	out.Reset()
+	if run(context.Background(), []string{"-introducer-secret", secret, "-issue-token", "friday-friends-1"}, &out) != nil {
+		t.Error("no token for a room of 16 bytes")
+	}
+	out.Reset()
+	if err := run(context.Background(), []string{"-introducer-secret", secret, "-issue-token", "friday-friends-10"}, &out); err == nil || out.Len() > 0 {
+		t.Errorf("a room of 17 bytes: %v, token %q", err, out.String())
+	}
 }

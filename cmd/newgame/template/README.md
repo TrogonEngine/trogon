@@ -9,7 +9,7 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o mygame .   # one file to gi
 ```
 
 - `game/` holds the rules. It never sees the window, so a test plays the same game.
-- `scenes/level.scene` is the level. Edit it in Studio, from a checkout of the [editor](https://github.com/TrogonEngine/editor): `go run ./cmd/editor -project /path/to/this/project -scene scenes/level.scene`.
+- `scenes/level.scene` is the level. Edit it in Studio, from a checkout of the [editor](https://github.com/TrogonEngine/editor): `go run ./cmd/studio -project /path/to/this/project -scene scenes/level.scene`.
 - `view.go` and `main.go` draw it.
 
 `go.mod` records the SDK version and the module paths of its dependencies.
@@ -31,7 +31,7 @@ python3 -B packaging/game.py build /path/to/this/project /path/to/new-directory 
 
 It writes a ZIP for each system, a `.deb` and a Windows installer. The
 [release guide](https://github.com/TrogonEngine/trogon/blob/main/packaging/README.md)
-explains the settings.
+also has a GitHub workflow that publishes them when you push a tag.
 
 ## Mods
 
@@ -235,7 +235,8 @@ to create a different trade, perk or spell.
 - `appearance` selects the player's body mesh, color and attachments.
   `motion` drives both rigid attachments and weighted character meshes.
 - Run with the same `-save river.json` after a clean exit to continue.
-  Use a writable folder and a separate save for each loadout. Invalid
+  Use a separate save for each loadout. The game does not start if the
+  folder of the save is missing or not writable. Invalid
   saves, content mismatches and files modified during play are rejected.
   The demo writes on normal shutdown. Without `-save`, progress lasts
   for one session. See [the restart test](game/runes_test.go).

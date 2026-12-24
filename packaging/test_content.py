@@ -38,6 +38,16 @@ class ContentTests(unittest.TestCase):
         root = {"path": "a", "include": ["*.screen", "HUD/*"], "exclude": ["d?bug.*"]}
         self.assertEqual(list(content.collect(self.plan([root]))), ["assets/menu.screen"])
 
+    def test_literal_brackets(self):
+        for name in ["old[1]/a.png", "old1/a.png", "old[!2]/a.png"]:
+            path = self.base / "a" / name
+            path.parent.mkdir()
+            path.write_text(name)
+        root = {"path": "a", "include": ["old*/*"], "exclude": ["old[1]/**"]}
+        self.assertEqual(list(content.collect(self.plan([root]))), ["assets/old1/a.png", "assets/old[!2]/a.png"])
+        root = {"path": "a", "include": ["old[?2]/*.png"]}
+        self.assertEqual(list(content.collect(self.plan([root]))), ["assets/old[!2]/a.png"])
+
     def test_required_after_filtering(self):
         for name in ["menu.screen", "other", "ui/menu.screen", "ui/HUD/main.screen", "../escape"]:
             with self.subTest(name=name), self.assertRaises(ValueError):
