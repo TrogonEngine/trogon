@@ -77,6 +77,9 @@
 - An import shows its progress. Files that fail are listed with the reason until you dismiss the list
 - **Add object** has a **Camera**. While a camera is selected, a small picture shows what it sees. Click the picture to look through the camera
 - Type in the **Add object** menu to search it
+- UI Design: double-click a translated text, or press **Enter**, to edit it on the canvas. The text goes to the language file that shows, such as `locale/de.json`, and a label names that file. Undo and redo cover these edits
+- Icons for lights, cameras and empty objects in the 3D and 2D views. Click one to select the object
+- **Ctrl+Z** brings back an asset that was just deleted
 
 ### Changed
 
@@ -96,6 +99,11 @@
 - UI Design: **Text**, **Button** and **Image** are first in the **Add** list
 - UI Design: the inspector uses everyday names, such as "Space between", and hides less used properties behind **Show more**. Files keep their words
 - New objects without parts are called "Empty" and no longer "Marker"
+- The buttons for move, rotate, scale, axes and snapping are in the 3D view, beside **View**, and no longer in the inspector
+- Saved views open from the **View** menu. The status bar shows fewer hints
+- **Details** is now **Asset sources and prop brush**, in the **⋯** menu of the inspector. **Gameplay graph** is there too
+- Lights, cameras and empty objects have the full inspector in the 2D view, with angles in degrees
+- New objects go to the end of the hierarchy, in the order you add them
 
 ### Fixed
 

@@ -49,7 +49,7 @@ func (e *studio) paintComponents(p painter, sources, dock image.Rectangle) {
 		items = l.items
 	}
 	e.paintFieldSources(p, sources, items, hasMesh)
-	y := p.panel(dock, "Details", "")
+	y := p.panel(dock, "Asset sources", "")
 	p.button(image.Rect(dock.Max.X-80, dock.Min.Y+5, dock.Max.X-8, dock.Min.Y+headH-5), action{label: "Back"}, button{field: "component/back", key: platform.KeyI, ctrl: true})
 	x0, x1 := dock.Min.X+pad, dock.Max.X-pad
 	title := n.name
@@ -177,7 +177,7 @@ func (e *studio) paintFieldSources(p painter, dock image.Rectangle, items []brow
 		p.paragraph(x0, x1, y+12, text, theme.Quiet, 5)
 		return
 	}
-	y = p.paragraph(x0, x1, y+10, "Drag a source onto a reference in Details.", theme.Quiet, 3) + 10
+	y = p.paragraph(x0, x1, y+10, "Drag a source onto a mesh or material field.", theme.Quiet, 3) + 10
 	count := max(1, (dock.Max.Y-y-ctlH-2*pad)/rowH)
 	start := min(e.sourceTop, max(0, len(items)-count))
 	end := min(len(items), start+count)

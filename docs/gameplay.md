@@ -226,7 +226,7 @@ Axes are `x`, `y` and `z`. Channels run from 1 to 32. A line can use up to 256 b
 
 ## Inspect a rule in Studio
 
-Select an entity in **Hierarchy** and choose **Gameplay** in the Inspector. The graph opens in the center, with the authored lines on the right. Select a rule to find its first operation or select an operation to see its source. Arrow keys and the wheel browse the graph. **Scene** and **Graph** switch the center view without losing a paused tick. **Back** closes the Inspector tool.
+Select an entity in **Hierarchy** and choose **Gameplay** in the Inspector. For an entity without a graph, click **⋯** at the top of the Inspector and choose **Gameplay graph**. The graph opens in the center, with the authored lines on the right. Select a rule to find its first operation or select an operation to see its source. Arrow keys and the wheel browse the graph. **Scene** and **Graph** switch the center view without losing a paused tick. **Back** closes the Inspector tool.
 
 **Test graph** starts a paused local copy that includes unsaved edits. Use **Step** to follow the highlighted path, **Resume** to run continuously and **F5** to stop. Edits made in Play are discarded. Outside Play, use **Ctrl+S** to save and **Ctrl+Z** to undo. For projects with a custom Go preview, F5 launches the project preview while **Test graph** uses Studio's local copy.
 

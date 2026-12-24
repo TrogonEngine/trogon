@@ -166,9 +166,15 @@ The axes in the top right corner of the 3D view turn with it. Click an end to lo
 
 Press **O** to turn perspective off. Things then keep their size at any distance, which helps to line them up. From the front, back, left or right the grid stands upright behind the scene, and dragging an object moves it up, down and sideways. The sun casts no shadows while perspective is off. Press **O** again to go back.
 
+### Tools and icons in the 3D view
+
+The buttons beside **View** choose the handles: move, rotate or scale. The globe switches between the axes of the world and those of the object, and the grid turns snapping on or off. They have the keys **G**, **R**, **S** and **L**.
+
+Lights, cameras and empty objects have no shape of their own, so Studio shows an icon where they stand. Click an icon to select the object. Your game does not show the icons. **3D view buttons** in the settings turns off the icons, the tools and the axes together.
+
 ### Saved views
 
-Click **Saved views** under the axes, or right-click empty space, to save the camera position with a name, go to one or delete one. Each scene keeps up to 12. Studio also remembers where you left the camera in each scene. These positions are yours: they are in `.engine/cameras` in the project folder, next to the recovery journal, and never in the scene file. Keep `.engine/` out of Git.
+Click **View**, then **Saved views**, or right-click empty space, to save the camera position with a name, go to one or delete one. Each scene keeps up to 12. Studio also remembers where you left the camera in each scene. These positions are yours: they are in `.engine/cameras` in the project folder, next to the recovery journal, and never in the scene file. Keep `.engine/` out of Git.
 
 ### Objects
 
@@ -278,7 +284,7 @@ Drag a model into the 3D view to place it. The green box shows where it will sta
 
 **Import** copies files into the open folder. You can also drop files from your desktop on the window. If you drop models on the 3D view, they are imported and placed there. Files that could not be imported stay listed with the reason until you click **Dismiss**.
 
-**New** makes a folder, a material or a scene in the open folder. It never writes over a file. Right-click a file, or click **⋯**, to duplicate, rename, move or delete it. Studio lists what uses a file before it deletes it, and refuses while something does. A deleted file goes to the project's trash. **Undo delete** in the same menu brings it back.
+**New** makes a folder, a material or a scene in the open folder. It never writes over a file. Right-click a file, or click **⋯**, to duplicate, rename, move or delete it. Studio lists what uses a file before it deletes it, and refuses while something does. A deleted file goes to the project's trash, and **Ctrl+Z** brings it back if you edited nothing since. **Undo delete** in the same menu brings it back.
 
 ### Cameras
 
