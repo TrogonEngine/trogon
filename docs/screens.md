@@ -138,6 +138,10 @@ In **Spacing**, use **Space outside** (`margin`) and **Space inside** (`padding`
 
 Fixed sizes include padding. Margins add to the space a fixed widget occupies. Widgets set to fill share the available space including their margins. `SafeArea.margin` uses a fraction of the screen.
 
+## Make and open screens in Studio
+
+Click **UI Design** in a project without an open screen to choose one from a list, or to make one with **New screen**. **New** beside the screen tabs and **New** in the assets panel do the same. Click a `.screen` file in the assets panel to open it.
+
 ## Open a screen from the command line
 
 Create `ui/settings.screen` inside a Studio project that already has a scene. For a small form, use this example.

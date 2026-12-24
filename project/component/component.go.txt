@@ -1,0 +1,59 @@
+// Package @pkg@ holds a component of the game and the rule that uses it.
+package @pkg@
+
+import (
+	"github.com/go-gl/mathgl/mgl32"
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/world"
+)
+
+// The command below writes schema_gen.go. Run "go generate ./..." after each
+// change of the fields.
+//go:generate go run github.com/trogonengine/core/tools/schemagen -lock schema.lock
+
+// firstGameID is where the component IDs of a game begin. It must be the same
+// in all components of the game.
+const firstGameID core.ComponentID = 1_000_000
+
+// @Type@ turns an object. Replace this with what your game needs.
+//
+//god3:component name=game.@name@ id=@id@ version=1
+type @Type@ struct {
+	Speed float32 `god3:"id=1,name=speed,class=authored,min=-50,max=50,unit=rad/s"`
+}
+
+// New returns the plugin that adds the component and its rule to the game:
+//
+//	starter.Main(@pkg@.New())
+func New() core.Plugin { return plugin{} }
+
+type plugin struct{ core.BasePlugin }
+
+func (plugin) ID() string                  { return "game.@name@" }
+func (plugin) Requires() []core.Capability { return []core.Capability{world.Capability} }
+
+func (plugin) Build(a *core.App) error {
+	if err := world.RegisterGame(a, firstGameID, world.Define[@Type@](@Type@{Speed: 1})); err != nil {
+		return err
+	}
+	return a.MustResource[world.Systems]().AddSystem(core.FixedUpdate, world.System{
+		Decl: core.System{
+			Name:   "game.@name@",
+			Before: []string{"world.propagate"},
+			Reads:  core.Types(core.T[@Type@]()),
+			Writes: core.Types(core.T[world.Transform]()),
+		},
+		Run: tick,
+	})
+}
+
+// tick runs 60 times a second.
+func tick(ctx *core.SystemCtx, _ *core.World, st world.Store) {
+	transforms := world.Write[world.Transform](ctx, st)
+	st.Each([]core.ComponentID{@Type@ComponentID, world.TransformComponentID}, func(e world.Entity) bool {
+		c := st.Get(e, @Type@ComponentID).(*@Type@)
+		t := transforms.Get(e)
+		t.Rotation = mgl32.QuatRotate(c.Speed/60, mgl32.Vec3{0, 1, 0}).Mul(t.Rotation).Normalize()
+		return true
+	})
+}
