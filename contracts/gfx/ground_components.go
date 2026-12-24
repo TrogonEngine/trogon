@@ -163,3 +163,15 @@ type SceneGrassPusher struct {
 
 // DefaultSceneGrassPusher is a new SceneGrassPusher: a leg.
 func DefaultSceneGrassPusher() SceneGrassPusher { return SceneGrassPusher{Radius: .15, Strength: 1} }
+
+// SceneHairVolume lets the hair around the entity shade itself. Put it on the
+// head bone. Only materials with strand_shadow use it. See [HairVolume].
+//
+//god3:component name=gfx.hair_volume id=47 version=1
+type SceneHairVolume struct {
+	// Radius is half the side of the cube, which must hold all the hair.
+	Radius float32 `god3:"id=1,name=radius,class=authored,min=0.01,max=20,unit=m"`
+}
+
+// DefaultSceneHairVolume is a new SceneHairVolume: a head with short hair.
+func DefaultSceneHairVolume() SceneHairVolume { return SceneHairVolume{Radius: .2} }

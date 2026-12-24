@@ -44,6 +44,10 @@ type MaterialOptics struct {
 	Film          float32 `json:"film,omitempty"`           // strength in [0,1], zero for no film
 	FilmIOR       float32 `json:"film_ior,omitempty"`       // [1,3], zero is 1.3
 	FilmThickness float32 `json:"film_thickness,omitempty"` // nanometres, [0,10000]
+	// StrandShadow lets strands shade each other inside a [HairVolume], with
+	// light that takes on their colour on the way. 1 counts the hair that is
+	// drawn. Guides that stand for more hairs need more: up to 1000.
+	StrandShadow float32 `json:"strand_shadow,omitempty"`
 }
 
 func (o MaterialOptics) valid() bool {
@@ -56,6 +60,7 @@ func (o MaterialOptics) valid() bool {
 	return unit(o.SheenRoughness) && unit(o.CoatRoughness) && unit(o.Transmission) &&
 		o.AbbeNumber >= 0 && o.AbbeNumber <= math.MaxFloat32 &&
 		unit(o.Film) && (o.FilmIOR == 0 || o.FilmIOR >= 1 && o.FilmIOR <= 3) && o.FilmThickness >= 0 && o.FilmThickness <= 10000 &&
+		o.StrandShadow >= 0 && o.StrandShadow <= 1000 && !(o.StrandShadow > 0 && !o.Strand) &&
 		o.IrisDepth >= 0 && o.IrisDepth <= 0.5 && !(o.Strand && o.IrisDepth != 0) &&
 		o.AnisotropyRotation >= -math.MaxFloat32 && o.AnisotropyRotation <= math.MaxFloat32
 }

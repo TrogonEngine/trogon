@@ -34,6 +34,7 @@ const (
 	SceneTrackSourceComponentID   core.ComponentID = 44
 	SceneGrassComponentID         core.ComponentID = 45
 	SceneGrassPusherComponentID   core.ComponentID = 46
+	SceneHairVolumeComponentID    core.ComponentID = 47
 )
 
 // RegisterSchemas registers the schema of every component in this package
@@ -65,6 +66,7 @@ func RegisterSchemas(r *core.SchemaRegistry) error {
 		SceneTrackSource{}.Schema(),
 		SceneGrass{}.Schema(),
 		SceneGrassPusher{}.Schema(),
+		SceneHairVolume{}.Schema(),
 	} {
 		if err := r.Register(s); err != nil {
 			return err
@@ -4215,6 +4217,84 @@ func (c *SceneGrassPusher) DecodeState(src []byte, classes core.ClassMask) error
 		}
 		if class == core.Derived || !classes.Has(class) {
 			return core.ClassNotStored("gfx.grass_pusher", d.Field(), class)
+		}
+		if err := c.SetField(d.Field(), d.Value()); err != nil {
+			return err
+		}
+	}
+	return d.Err()
+}
+
+// Schema returns the schema of SceneHairVolume.
+func (SceneHairVolume) Schema() core.ComponentSchema {
+	return core.ComponentSchema{
+		ID: 47, Name: "gfx.hair_volume", Version: 1,
+		Doc: "SceneHairVolume lets the hair around the entity shade itself. Put it on the head bone. Only materials with strand_shadow use it. See [HairVolume].",
+		Fields: []core.FieldSchema{
+			{ID: 1, Name: "radius", Kind: core.KindFloat32, Class: core.Authored, Min: 0.01, HasMin: true, Max: 20, HasMax: true, Unit: "m", Doc: "Radius is half the side of the cube, which must hold all the hair."},
+		},
+	}
+}
+
+// GetField returns the value of the field with the given ID, and false
+// if SceneHairVolume has no such field.
+func (c *SceneHairVolume) GetField(id core.FieldID) (core.Value, bool) {
+	switch id {
+	case 1:
+		return core.Float32Value(c.Radius), true
+	}
+	return core.Value{}, false
+}
+
+// SetField sets the field with the given ID. It fails if SceneHairVolume has no such
+// field, if v is of another kind, or if v does not fit the Go field.
+func (c *SceneHairVolume) SetField(id core.FieldID, v core.Value) error {
+	switch id {
+	case 1:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.hair_volume", id, core.KindFloat32, v)
+		}
+		c.Radius = v.Float32()
+		return nil
+	}
+	return core.UnknownField("gfx.hair_volume", id)
+}
+
+// HashState feeds the authored and runtime fields of SceneHairVolume to h in field ID
+// order, after the component ID. Editor and derived fields are not
+// simulation state and are left out.
+func (c *SceneHairVolume) HashState(h *core.StateHasher) {
+	h.Uint32(47)
+	h.Value(core.Float32Value(c.Radius))
+}
+
+// AppendState appends the fields of SceneHairVolume whose class is in classes to dst,
+// in the binary field encoding (see core.AppendField). Derived fields are
+// never written.
+func (c *SceneHairVolume) AppendState(dst []byte, classes core.ClassMask) []byte {
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 1, core.Float32Value(c.Radius))
+	}
+	return dst
+}
+
+// DecodeState sets the fields held in src, written by AppendState. A field
+// whose class is not in classes, or a derived field, is an error wrapping
+// core.ErrPersistClass: data for one use never carries another use's
+// fields. Unknown field IDs, such as retired fields in old data, are
+// skipped. Fields not in src keep their values.
+func (c *SceneHairVolume) DecodeState(src []byte, classes core.ClassMask) error {
+	d := core.NewFieldDecoder(src)
+	for d.Next() {
+		var class core.PersistenceClass
+		switch d.Field() {
+		case 1:
+			class = core.Authored
+		default:
+			continue
+		}
+		if class == core.Derived || !classes.Has(class) {
+			return core.ClassNotStored("gfx.hair_volume", d.Field(), class)
 		}
 		if err := c.SetField(d.Field(), d.Value()); err != nil {
 			return err

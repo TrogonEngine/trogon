@@ -177,6 +177,8 @@ type FramePacket struct {
 	TrailStamps []TrailStamp
 	// Grass bends plants away from what moves through them.
 	Grass GrassField
+	// HairVolumes are the places where hair shades itself.
+	HairVolumes []HairVolume
 }
 
 // Reset empties the packet and keeps its capacity.
@@ -204,6 +206,7 @@ func (p *FramePacket) Reset() {
 	p.Plays, p.PlaySeconds = p.Plays[:0], 0
 	p.Trails, p.TrailStamps = TrailField{}, p.TrailStamps[:0]
 	p.Grass = GrassField{Pushers: p.Grass.Pushers[:0]}
+	p.HairVolumes = p.HairVolumes[:0]
 }
 
 // ViewTarget says where a view is drawn.

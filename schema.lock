@@ -1945,6 +1945,22 @@
           "class": "authored"
         }
       ]
+    },
+    {
+      "id": 47,
+      "name": "gfx.hair_volume",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneHairVolume",
+      "version": 1,
+      "fingerprint": "d7b7217c5c1cc367",
+      "fields": [
+        {
+          "id": 1,
+          "name": "radius",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
     }
   ]
 }

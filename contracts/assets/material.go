@@ -337,6 +337,7 @@ func EncodeMaterial(guid GUID, m *Material) []byte {
 		var layers enc
 		layers.bool(o.Strand)
 		layers.f32(o.IrisDepth)
+		layers.f32(o.StrandShadow)
 		c.Add(TagOf("CHAR"), layers.b)
 	}
 	if o.SolidGlass || o.AbbeNumber != 0 {
@@ -447,6 +448,7 @@ func materialFromContainer(c *Container, lim Limits) (*Material, error) {
 		layers := dec{b: raw}
 		o.Strand = layers.bool()
 		o.IrisDepth = layers.f32()
+		o.StrandShadow = layers.f32()
 		layers.end()
 		if layers.err != nil {
 			return nil, layers.err
