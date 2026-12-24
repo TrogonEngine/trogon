@@ -1,0 +1,14 @@
+github.com/go-gl/mathgl v1.2.0 h1:v2eOj/y1B2afDxF6URV1qCYmo1KW08lAMtTbOn3KXCY=
+github.com/go-gl/mathgl v1.2.0/go.mod h1:pf9+b5J3LFP7iZ4XXaVzZrCle0Q/vNpB/vDe5+3ulRE=
+github.com/go-test/deep v1.0.1 h1:UQhStjbkDClarlmv0am7OXXO4/GaPdCGiUiMTvi28sg=
+github.com/go-test/deep v1.0.1/go.mod h1:wGDj63lr65AM2AQyKZd/NYHGb0R+1RLqB8NKt3aSFNA=
+github.com/mlange-42/ark v0.8.3 h1:vgmV4EiwqYbW9adiO576zapzW/O0BhkuUT2IXlqJ43s=
+github.com/mlange-42/ark v0.8.3/go.mod h1:gkS9cuklENPTmSjL2z4DcJgJsIVqF1yNwFlx48Hz/Sw=
+github.com/qmuntal/gltf v0.29.0 h1:YfyKBpPfPJu862AhVokWKGUPD21aeUsN0DpGfkCG7+o=
+github.com/qmuntal/gltf v0.29.0/go.mod h1:YoXZOt0Nc0kIfSKOLZIRoV4FycdC+GzE+3JgiAGYoMs=
+github.com/trogonengine/animation v0.1.2-0.20261223194657-edfbc567fe56 h1:jTwvFiQioKE6SlvYmT58G3axXJcTjzJ61YXDv9oj2sM=
+github.com/trogonengine/animation v0.1.2-0.20261223194657-edfbc567fe56/go.mod h1:/4TLkEad0ETCk6zIiYlXbndcq/JH+Xyl10boPjVBY6U=
+github.com/trogonengine/core v0.2.2-0.20261224150054-c0ee9e9974ec h1:u0DVv6Yfce6Xa/q78RI/DLM7Trp+9Uk3u2O2JEWubvw=
+github.com/trogonengine/core v0.2.2-0.20261224150054-c0ee9e9974ec/go.mod h1:Xgz3teBFtGNYmsa78iYSgMdW5IkV7LLkfNw5L4nKEBY=
+github.com/trogonengine/physics v0.1.2-0.20261223223617-f83d2f17c5eb h1:Ynyh2O/AtXek0KUFkUWVYfB2V3beaG5r+WWy8D4pk1A=
+github.com/trogonengine/physics v0.1.2-0.20261223223617-f83d2f17c5eb/go.mod h1:akyi7UF3iH+idPKGC3zSPHxh7KjhvhKdw4e7J8CgfAA=

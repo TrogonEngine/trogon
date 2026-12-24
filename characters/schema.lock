@@ -1,0 +1,129 @@
+{
+  "lock_version": 1,
+  "components": [
+    {
+      "id": 110,
+      "name": "characters.character",
+      "package": "github.com/trogonengine/characters/presence",
+      "go_type": "Character",
+      "version": 1,
+      "fingerprint": "3c6f0bf4512edd52",
+      "fields": [
+        {
+          "id": 1,
+          "name": "preset",
+          "kind": "text",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "script",
+          "kind": "text",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "playing",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "loop",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "cursor",
+          "kind": "uint",
+          "class": "runtime"
+        },
+        {
+          "id": 6,
+          "name": "current",
+          "kind": "text",
+          "class": "runtime"
+        },
+        {
+          "id": 7,
+          "name": "eyes",
+          "kind": "vec2",
+          "class": "runtime"
+        },
+        {
+          "id": 8,
+          "name": "head",
+          "kind": "vec2",
+          "class": "runtime"
+        },
+        {
+          "id": 9,
+          "name": "built",
+          "kind": "uint",
+          "class": "runtime"
+        },
+        {
+          "id": 10,
+          "name": "speed",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 11,
+          "name": "motion",
+          "kind": "text",
+          "class": "authored"
+        },
+        {
+          "id": 12,
+          "name": "stride",
+          "kind": "uint",
+          "class": "runtime"
+        },
+        {
+          "id": 13,
+          "name": "moved",
+          "kind": "uint",
+          "class": "runtime"
+        },
+        {
+          "id": 14,
+          "name": "moving",
+          "kind": "text",
+          "class": "runtime"
+        }
+      ]
+    },
+    {
+      "id": 111,
+      "name": "characters.piece",
+      "package": "github.com/trogonengine/characters/presence",
+      "go_type": "Piece",
+      "version": 1,
+      "fingerprint": "97c6f3053d290787",
+      "fields": [
+        {
+          "id": 1,
+          "name": "character",
+          "kind": "uuid",
+          "class": "runtime",
+          "reference": "entity"
+        },
+        {
+          "id": 2,
+          "name": "kind",
+          "kind": "uint",
+          "class": "runtime",
+          "enum": "part|joint"
+        },
+        {
+          "id": 3,
+          "name": "name",
+          "kind": "text",
+          "class": "runtime"
+        }
+      ]
+    }
+  ]
+}
