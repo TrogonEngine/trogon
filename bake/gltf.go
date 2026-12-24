@@ -58,7 +58,7 @@ type GLTFImporter struct{}
 func (GLTFImporter) Name() string { return "gltf" }
 
 // Version implements [Importer]. Bump it whenever the output changes.
-func (GLTFImporter) Version() int { return 9 }
+func (GLTFImporter) Version() int { return 10 }
 
 // Extensions implements [Importer].
 func (GLTFImporter) Extensions() []string { return []string{".glb", ".gltf"} }
