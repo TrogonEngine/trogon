@@ -676,6 +676,8 @@ type Environment struct {
 	Air Air
 	// FogVolumes sets how the packet's fog volumes are drawn.
 	FogVolumes FogVolumeSettings
+	// CloudCover draws painted clouds in place of the Clouds.
+	CloudCover CloudCover
 }
 
 // IrradianceVolume is baked diffuse light: a grid of Res probes spread
