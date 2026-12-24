@@ -450,6 +450,7 @@ func (e *studio) paintAt(size, out image.Point) {
 	e.paintEmptyView(p)
 	e.paintTour(p)
 	e.paintPlayCards(p)
+	e.paintNextStep(p)
 	if e.char.machine != nil {
 		e.buttons = slices.DeleteFunc(e.buttons, func(b button) bool { return !strings.HasPrefix(b.field, "machine/") })
 	}

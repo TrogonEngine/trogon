@@ -99,7 +99,7 @@ func (s *Scene) Play() (*core.World, error) {
 		return nil, errors.New("scene is closed")
 	}
 	app := edit.App()
-	play, err := app.CreateWorld(core.WorldConfig{Name: "play:" + s.GUID.String(), Mode: core.WorldPlay})
+	play, err := app.CreateWorld(core.WorldConfig{Name: PlayWorld(s.GUID), Mode: core.WorldPlay})
 	if err != nil {
 		return nil, err
 	}

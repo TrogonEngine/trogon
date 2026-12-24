@@ -15,6 +15,8 @@ type flowState struct {
 	dir     string            // the project's own program, as setProgram left it in game.dir
 	trusted map[string]string // answers that could not be stored, for this window only
 	build   gameBuild
+	start   string // the template of the next new project
+	next    nextStep
 }
 
 // The project can name a Go program that Play runs. It is code that came with

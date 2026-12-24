@@ -148,12 +148,22 @@ func createFile(dir *os.Root, name string, data []byte) error {
 	return nil
 }
 
+// newFolder reports whether dir can hold a new project.
+func newFolder(dir string) error {
+	files, err := os.ReadDir(dir)
+	if err == nil && len(files) > 0 {
+		return fmt.Errorf("the folder %s is not empty", filepath.Base(dir))
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
 // Create makes a small project in dir, which must be new or empty: its
 // settings, an assets folder and one scene to start from.
 func Create(dir, name string) error {
-	if files, err := os.ReadDir(dir); err == nil && len(files) > 0 {
-		return fmt.Errorf("the folder %s is not empty", filepath.Base(dir))
-	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := newFolder(dir); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "assets"), 0o755); err != nil {

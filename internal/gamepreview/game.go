@@ -109,7 +109,7 @@ func launch(ctx context.Context, cfg Config, size image.Point) (*game, *image.RG
 	// A scene can spend its first request compiling shaders and uploading
 	// materials. Cancelling Play must interrupt that request immediately.
 	cancelFirst := context.AfterFunc(ctx, func() { cmd.Process.Kill() })
-	startup := 3 * time.Second
+	startup := 30 * time.Second // the first run of a game compiles its shaders
 	if cfg.Snapshot != nil {
 		startup = 5 * time.Minute
 	}

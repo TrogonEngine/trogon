@@ -138,7 +138,8 @@ func (e *studio) openProjects() {
 		s.ask = "Find a project"
 	}
 	s.foot = []popupItem{
-		{action{icon: "add", label: "New project", primary: e.start}, func() { e.askNewProject(e.projectFolder()) }},
+		{action{icon: "add", label: "New project", primary: e.start}, func() { e.askTemplate(e.projectFolder()) }},
+		{action{icon: "cube", label: "Examples"}, e.askExample},
 		{action{icon: "assets", label: "Open folder"}, func() { e.browseFolders(e.projectFolder(), false) }},
 	}
 	s.rows = func(query string) []sheetRow {
@@ -161,7 +162,7 @@ func (e *studio) openProjects() {
 			rows = append(rows, row)
 		}
 		if len(list) == 0 {
-			rows = append(rows, sheetRow{heading: true, label: "No projects yet. Make a new one, or open a folder that has one."})
+			rows = append(rows, sheetRow{heading: true, label: "No projects yet. Make a new one, try an example, or open a folder that has one."})
 		}
 		return rows
 	}
@@ -245,10 +246,10 @@ func (e *studio) browseFolders(dir string, create bool) {
 }
 
 func (e *studio) askNewProject(dir string) {
-	e.showSheet(&sheet{name: "newproject", title: "New project", note: "Makes a folder with this name in " + shortPath(dir), ask: "Name of the project", done: "Create", back: e.openProjects,
+	e.showSheet(&sheet{name: "newproject", title: "New project", note: e.template().Name + ". Makes a folder with this name in " + shortPath(dir), ask: "Name of the project", done: "Create", back: func() { e.askTemplate(dir) },
 		foot: []popupItem{
 			{action{icon: "assets", label: "Other folder"}, func() { e.browseFolders(dir, true) }},
-			{action{label: "Back", key: "Esc"}, e.openProjects},
+			{action{label: "Back", key: "Esc"}, func() { e.askTemplate(dir) }},
 		},
 		enter: func(name string) error {
 			if name == "" {
@@ -258,10 +259,10 @@ func (e *studio) askNewProject(dir string) {
 				return errors.New("use letters, digits, spaces, - and _ in the name")
 			}
 			path := filepath.Join(dir, name)
-			if err := project.Create(path, name); err != nil {
+			if err := project.CreateFrom(path, name, e.template().ID); err != nil {
 				return err
 			}
-			e.chooseProject(path)
+			e.openNew(path, e.template().ID)
 			return nil
 		}})
 }

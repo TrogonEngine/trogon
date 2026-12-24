@@ -418,6 +418,7 @@ func (e *studio) Init(a *core.App) error {
 	if e.start {
 		e.openProjects()
 	}
+	e.welcome()
 	e.greet()
 	return nil
 }
