@@ -33,6 +33,9 @@ type SurfaceGraph struct {
 	// it is.
 	Displacement float32 `json:"displacement,omitempty"`
 	Midlevel     float32 `json:"midlevel,omitempty"`
+	// Trail shows footprints and wheel tracks. The leaves track, from 0 to
+	// 1, and track_height, in metres, say where they are.
+	Trail *TrailSurface `json:"trail,omitempty"`
 }
 
 // PixelNode inputs are one-based and always precede the consumer.
@@ -49,7 +52,7 @@ type PixelNode struct {
 
 func PixelArity(op string) int {
 	switch op {
-	case "parameter", "u", "v", "world_x", "world_y", "world_z", "slope", "facing", "base_r", "base_g", "base_b", "height", "roughness_map", "metallic_map", "ao", "normal_x", "normal_y", "vertex_r", "vertex_g", "vertex_b", "mask_g", "mask_b", "mask_a", "surface_x", "surface_y", "surface_z":
+	case "parameter", "u", "v", "world_x", "world_y", "world_z", "slope", "facing", "base_r", "base_g", "base_b", "height", "roughness_map", "metallic_map", "ao", "normal_x", "normal_y", "vertex_r", "vertex_g", "vertex_b", "mask_g", "mask_b", "mask_a", "surface_x", "surface_y", "surface_z", "track", "track_height":
 		return 0
 	case "invert", "square", "smoothstep", "fract", "sin", "abs":
 		return 1
@@ -71,7 +74,7 @@ func (s *SurfaceGraph) Validate() error {
 	if !(s.UVScale >= 0 && s.UVScale <= 10000 && s.Detail >= 0 && s.Detail <= 2 && s.Parallax >= 0 && s.Parallax <= .2 && s.Outline >= 0 && s.Outline <= 1) || s.ToonSteps < 0 || s.ToonSteps > 64 || len(s.Nodes) > 128 || s.Triplanar && s.Parallax > 0 {
 		return errors.New("invalid surface projection or shading settings")
 	}
-	if err := errors.Join(s.Glints.validate(), s.Interior.validate()); err != nil {
+	if err := errors.Join(s.Glints.validate(), s.Interior.validate(), s.Trail.validate()); err != nil {
 		return err
 	}
 	if !(s.Displacement >= 0 && s.Displacement <= 1000 && s.Midlevel >= 0 && s.Midlevel <= 1) {
@@ -80,12 +83,18 @@ func (s *SurfaceGraph) Validate() error {
 	if s.Displacement > 0 && (s.Triplanar || s.Stochastic || s.Parallax > 0 || s.Interior != nil) {
 		return errors.New("a displacement requires plain UVs and replaces parallax")
 	}
+	if s.Interior != nil && s.Trail != nil {
+		return errors.New("a facade cannot hold tracks")
+	}
 	if s.Interior != nil && (s.Triplanar || s.Stochastic || s.Parallax > 0) {
 		return errors.New("an interior requires plain UVs")
 	}
 	for i, n := range s.Nodes {
 		if PixelArity(n.Op) != len(n.Inputs) || !(n.Value >= -math.MaxFloat32 && n.Value <= math.MaxFloat32) {
 			return errors.New("invalid pixel operation")
+		}
+		if s.Trail == nil && (n.Op == "track" || n.Op == "track_height") {
+			return errors.New("a track leaf without a trail")
 		}
 		for _, v := range n.Inputs {
 			if v < 1 || v > i {

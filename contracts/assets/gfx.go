@@ -136,6 +136,7 @@ func (m *Mesh) MeshData() (gfx.MeshData, error) {
 	}
 	d.Meshlets = m.Meshlets
 	d.Morphs = m.gfxMorphs()
+	d.Baked = m.Baked
 	for _, l := range m.LODs {
 		idx := meshIndices(l.Indices, m.IndexFormat)
 		d.LODs = append(d.LODs, gfx.MeshLOD{Indices: idx, Error: l.Error, Meshlets: l.Meshlets})
@@ -166,6 +167,7 @@ func meshIndices(src []byte, format IndexFormat) []uint32 {
 func (m *Material) MaterialDesc(texture func(GUID) gfx.TextureID) gfx.MaterialDesc {
 	d := gfx.MaterialDesc{
 		Surface:     m.Surface,
+		Wind:        m.Wind,
 		Label:       m.Name,
 		Shader:      m.Shader,
 		DoubleSided: m.DoubleSided,
