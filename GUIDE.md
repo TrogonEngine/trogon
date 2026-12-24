@@ -118,6 +118,7 @@ scripting, the F1 menu and recovery.
 | `.psd`, `.psb`, `.kra`, `.ora`, `.aseprite`, `.ase` | The same, from the picture with all visible layers. Neither Photoshop, Krita nor Aseprite is needed. Aseprite animation frames lie side by side |
 | `.ktx2` | 2D textures with plain, Zstandard or ZLIB mip levels |
 | `.glb`, `.gltf` | Models, meshes, materials, skins, animations and morph targets |
+| `.abc` | One mesh that plays the motion of an [Alembic cache](#alembic-caches) |
 | `.material` | Materials, from JSON |
 | `.mtlx` | Materials and their textures, from [MaterialX](#materialx-support) |
 | `.wgsl` | Shaders, with `#include` |
@@ -161,7 +162,7 @@ go run github.com/trogonengine/assets/cmd/assetlink assets
 
 | Source | Program | Result |
 | --- | --- | --- |
-| `.blend`, `.fbx`, `.obj`, `.stl`, `.ply`, `.abc`, `.usd`, `.usda`, `.usdc`, `.usdz` | [Blender](https://www.blender.org/) | `crate.blend.glb` beside `crate.blend` |
+| `.blend`, `.fbx`, `.obj`, `.stl`, `.ply`, `.usd`, `.usda`, `.usdc`, `.usdz` | [Blender](https://www.blender.org/) | `crate.blend.glb` beside `crate.blend` |
 | `.svg` | [Inkscape](https://inkscape.org/) | `.png` |
 | `.mp3`, `.flac`, `.m4a`, `.opus`, `.aif`, `.aiff` | [FFmpeg](https://ffmpeg.org/) | `.wav` |
 
@@ -318,6 +319,19 @@ component is within 1/65534 of that delta. LODs and meshlets stay as they are
 for the base shape. [Format](https://github.com/TrogonEngine/core/blob/main/contracts/assets/morph.go).
 
 By default, a mesh with a single submesh and at least 2,048 triangles gets meshlets and a level-of-detail chain. Set `"no_lod": true` in the source's `.meta` settings to disable both. See the [LOD test](bake/gltf_lod_test.go) and the [morph tests](bake/morph_test.go).
+
+## Alembic caches
+
+A `.abc` file from Blender, Maya or Houdini becomes one mesh that plays its motion: cloth, soft bodies, destruction or anything else that moves without a skeleton. The importer reads polygon meshes with their transforms, normals and first set of texture coordinates, places all objects and joins them. Settings go in the `.meta` file:
+
+```json
+{"scale": 0.01, "rate": 15, "clips": [{"name": "open", "start": 0, "end": 1.5}, {"name": "idle", "start": 1.5, "end": 4, "loop": true}],
+ "materials": {"sail": "0191a5f0-7c00-7000-8000-000000000001"}}
+```
+
+Play it with the `gfx.clip_play` component beside `gfx.mesh_instance`, or from Go as in the renderer's [guide to baked motion](https://github.com/TrogonEngine/render/blob/main/docs/ground.md). The steps are blended when they are drawn, so a lower `rate` often looks the same and saves memory: a vertex takes 12 bytes a step. `materials` names mesh objects, the transforms right above them, or face sets. A mesh with one material gets levels of detail, made from the first step.
+
+The faces must stay the same through the whole file: export fluids and other meshes that change their faces in another way. Files in the old HDF5 container are refused. Subdivision surfaces are drawn as their cage. Cameras, curves, points, vertex colours and velocities are left out, and motion blur uses the steps instead.
 
 ## Test
 
