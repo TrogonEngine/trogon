@@ -113,7 +113,7 @@ func (e *studio) paintMenu(p painter) {
 	if m == nil {
 		return
 	}
-	if m.size != p.size || !e.canLook() || !e.canMenu() {
+	if m.size != p.size || !e.deskMenu() && (!e.canLook() || !e.canMenu()) {
 		e.menu = nil
 		return
 	}

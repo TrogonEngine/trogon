@@ -310,5 +310,9 @@ func split(ops []op, top int) (under []op, shot op, over []op) {
 		}
 		return ops, op{}, nil
 	}
+	if top > i {
+		// The bars stand beside the picture, and a menu covers both.
+		return slices.Concat(ops[:i], ops[i+1:top]), ops[i], ops[top:]
+	}
 	return ops[:i], ops[i], ops[i+1:]
 }
