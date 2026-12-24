@@ -137,7 +137,7 @@ func (e *studio) paintPlayMore(p painter, r image.Rectangle) image.Rectangle {
 func (e *studio) playMenu(at image.Point) {
 	list := e.commandList()
 	var items []popupItem
-	for _, it := range [][2]string{{"play.toggle", "play"}, {"play.view", "camera"}, {"play.keep", "check"}} {
+	for _, it := range [][2]string{{"play.toggle", "play"}, {"play.view", "camera"}, {"play.keep", "check"}, {"game.build", "screen"}} {
 		c := findCommand(list, it[0])
 		label := c.label
 		if c.id == "play.toggle" {

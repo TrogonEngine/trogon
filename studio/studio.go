@@ -139,6 +139,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if err := e.noteProject(); err != nil {
 		fmt.Fprintln(os.Stderr, "Recent projects:", err)
 	}
+	e.setProgram()
 	err := e.run(ctx)
 	if err == nil && e.next != "" && e.openOther != nil {
 		e.openOther(e.next)
@@ -212,6 +213,7 @@ type studio struct {
 	tips                 tips
 	numbers              numberFields
 	tour                 tour
+	flow                 flowState
 	browse               func(address string) error // opens the manual; nil for the browser
 	parts                partList
 	press                viewPress
@@ -732,7 +734,7 @@ func (e *studio) Shutdown(*core.App) error {
 		e.gpu.close()
 		e.gpu = nil
 	}
-	return errors.Join(saveErr, playErr, e.char.closeSpeech(), e.game.close())
+	return errors.Join(saveErr, playErr, e.char.closeSpeech(), e.game.close(), e.flow.close())
 }
 
 var (

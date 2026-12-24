@@ -235,6 +235,7 @@ func newCommandTable() []command {
 		{id: "character.face", label: "Face keys", group: "Character", key: k(platform.KeyF), where: inCharacter},
 		{id: "character.clips", label: "Motion clips", group: "Character", key: k(platform.KeyI), where: inCharacter},
 	}
+	out = append(out, flowCommands()...)
 	for i := range platform.Key(3) {
 		n := string(rune('1' + i))
 		out = append(out, command{id: "character.face" + n, label: "Apply face " + n, group: "Character", key: k(platform.Key1 + i), where: inCharacter},

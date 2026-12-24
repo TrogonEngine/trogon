@@ -84,6 +84,7 @@ type projectDraft struct {
 	file      *project.FileSettings
 	values    project.Settings
 	paths     map[string][]string
+	programs  []string
 	locales   []string
 	message   string
 	failed    bool
@@ -148,6 +149,9 @@ func (d *projectDraft) reload(root string) {
 		}
 	}
 	if err == nil {
+		d.programs, err = project.Programs(root)
+	}
+	if err == nil {
 		var all []uiscreen.Locale
 		all, err = uiscreen.Locales(os.DirFS(filepath.Join(root, uiscreen.LocaleDir)))
 		for _, l := range all {
@@ -190,6 +194,7 @@ func (e *studio) applyProject() {
 	}
 	headingChanged := s.Preview.Heading != oldHeading
 	e.shared = d.file
+	e.setProgram()
 	e.scoped = nil
 	if len(s.Studio) > 0 {
 		e.scoped = &opts
@@ -285,6 +290,7 @@ func (d *projectDraft) startup(e *studio) settingsSection {
 	}
 	return settingsSection{"Maps & startup", "assets", []setting{
 		projectPath("game-scene", "Game map", "Initial scene for game hosts.", "None", d.paths[".scene"], &d.values.GameScene),
+		d.programSetting(),
 		projectChoice("scenes", "Studio maps", "Choose a scene or the open set.", labels, selected, func(i int) {
 			s.Scenes = nil
 			if i > 0 {
