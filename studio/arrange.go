@@ -137,7 +137,7 @@ func (e *studio) surfaceUnder(b span, skip func(uuid.UUID) bool) (y float32, nam
 	}
 	for i := range e.nodes {
 		n := &e.nodes[i]
-		if n.land != nil || n.mesh.Mesh == (uuid.UUID{}) || skip(n.id) {
+		if n.land != nil || n.hidden || n.mesh.Mesh == (uuid.UUID{}) || skip(n.id) {
 			continue
 		}
 		lo, hi := e.view.bounds(n)

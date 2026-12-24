@@ -202,6 +202,7 @@ type studio struct {
 	ticks                int // simulation ticks since the last preview step
 	commands             *extension.Registry
 	assetPanel           *assetPanel
+	tree                 treeState
 	dropped              []string // files dropped on the window, waiting to be imported
 	commandPage          int      // first extension in the hierarchy menu
 	modules              []module.Page
@@ -532,6 +533,9 @@ func (e *studio) Build(a *core.App) error {
 					if e.fieldText(rune(ev.X)) {
 						return
 					}
+					if e.treeText(rune(ev.X)) {
+						return
+					}
 					if e.assetPanel != nil {
 						e.assetText(rune(ev.X))
 						return
@@ -686,7 +690,7 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		return
 	}
 	e.pendingPick, e.press.down = nil, false
-	if e.fieldKey(key, ctrl) {
+	if e.fieldKey(key, ctrl) || e.treeKey(key, ctrl) {
 		return
 	}
 	if e.dockDrag() != nil {
@@ -929,7 +933,9 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 	case ctrl && key == platform.KeyN && e.flat:
 		id, err = e.addPiece(map2d.Solid)
 		e.status = "Added tile"
-	case ctrl && key == platform.KeyG && e.flat:
+	case ctrl && key == platform.KeyG && (!e.flat || e.access.shift):
+		id, err = e.groupKey()
+	case ctrl && key == platform.KeyG:
 		id, err = e.addPiece(map2d.Goal)
 		e.status = "Added goal"
 	case ctrl && key == platform.KeyP && e.flat:
@@ -957,7 +963,7 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 	case key == platform.KeyDelete:
 		id, err = e.deleteObjects()
 	case key == platform.KeyTab && len(e.nodes) > 0:
-		id = e.nodes[(e.selected+1)%len(e.nodes)].id
+		id = e.nextRow()
 	case key == platform.KeyF:
 		e.frame()
 	case key == keyDrop && !e.flat:

@@ -76,8 +76,9 @@ func (e *studio) openMenu(i int, pt image.Point) {
 		popupItem{action{icon: "add", label: "Duplicate", key: "Ctrl+D", off: fixed}, func() { e.execute(platform.KeyD, true) }})
 	items = append(items, e.clipItems(pt, true)...)
 	items = append(items, e.arrangeItems(pt)...)
+	items = append(items, e.treeItems()...)
 	items = append(items,
-		popupItem{action{icon: "minus", label: "Delete", key: "Del", off: fixed}, func() { e.execute(platform.KeyDelete, false) }})
+		popupItem{action{icon: "minus", label: "Delete", key: "Del", off: fixed || e.deletable() != nil}, func() { e.execute(platform.KeyDelete, false) }})
 	if e.win != nil {
 		items = append(items, popupItem{action{icon: "import-asset", label: "Copy ID"}, func() {
 			e.status = "Copied ID    /    " + n.id.String()
@@ -286,6 +287,9 @@ func (e *studio) deleteObjects() (uuid.UUID, error) {
 	if err := e.canEditObjects(); err != nil {
 		return id, err
 	}
+	if err := e.deletable(); err != nil {
+		return id, err
+	}
 	name := e.current().name
 	at := e.selected
 	count, err := e.scene.Document.Delete(e.selection())
@@ -327,6 +331,7 @@ func (e *studio) duplicateObjects() (uuid.UUID, error) {
 	if err != nil {
 		return id, err
 	}
+	unguard(sc.Entities)
 	freeName := e.freeNames()
 	for i := range sc.Entities {
 		old := ids[slices.IndexFunc(ids, func(id uuid.UUID) bool { return fresh[id] == sc.Entities[i].ID })]

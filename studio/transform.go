@@ -44,12 +44,12 @@ func (e *studio) transformSelection() (*transformEdit, error) {
 		if !ok || n.key != "" || n.land != nil {
 			return nil, fmt.Errorf("select editable scene objects together")
 		}
+		if n.locked {
+			return nil, fmt.Errorf("%s is locked", n.name)
+		}
 		obj, ok := st.Lookup(id)
 		if !ok || !st.Has(obj, world.TransformComponentID) {
 			return nil, fmt.Errorf("missing selection transform")
-		}
-		if info, ok := st.Get(obj, world.EditorInfoComponentID).(*world.EditorInfo); ok && info.Locked {
-			return nil, fmt.Errorf("%s is locked", n.name)
 		}
 		selected[id] = true
 	}

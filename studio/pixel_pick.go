@@ -33,7 +33,7 @@ func (e *studio) queuePick(pixel, pt, size image.Point, ctrl bool) {
 	if !pixel.In(panel) || e.scene == nil || e.drag != nil {
 		return
 	}
-	e.pendingPick = &pixelPick{scene: e.scene, play: e.play, revision: e.scene.Document.Revision(), generation: e.view.generation, grid: e.view.gridIDs,
+	e.pendingPick = &pixelPick{scene: e.scene, play: e.play, revision: e.scene.Document.Revision(), generation: e.view.generation, grid: e.clickThrough(),
 		panel: panel, out: out, size: size, pixel: pixel, start: pt, last: pt, ctrl: ctrl}
 }
 

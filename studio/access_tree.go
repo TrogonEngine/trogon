@@ -56,6 +56,7 @@ func (e *studio) sceneOrder() ([]int, []int) {
 		}
 		children[p] = append(children[p], i)
 	}
+	e.sortSiblings(children)
 	var order []int
 	parents := make([]int, len(e.nodes))
 	seen := make([]bool, len(e.nodes))
@@ -174,6 +175,8 @@ func (e *studio) browseKey(key platform.Key, shift bool) {
 		n := e.current()
 		if n.kind != authored || n.land != nil || n.piece != nil || e.graph != nil || len(order) < 2 {
 			e.status = "Select a removable entity and keep one scene object"
+		} else if err := e.deletable(); err != nil {
+			e.fail(err)
 		} else if err := e.scene.Document.DeleteLeaf(n.id); err != nil {
 			e.fail(err)
 		} else {

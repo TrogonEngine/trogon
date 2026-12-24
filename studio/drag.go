@@ -16,6 +16,8 @@ type drag struct {
 	field     *fieldGesture
 	box       *boxDrag
 	dock      *dockDrag
+	tree      *treeDrag
+	bar       *barDrag
 	transform *transformDrag
 	vertex    *vertexDrag // non-nil when a polygon handle owns this gesture
 	id        uuid.UUID
@@ -35,7 +37,7 @@ func (e *studio) snap(v float32) float32 {
 
 // grab starts a drag of the selected marker from pt in the viewport.
 func (e *studio) grab(pt, size image.Point) {
-	if e.none() || !e.tools().DragToMove || e.conflict != nil || e.current().land != nil {
+	if e.none() || !e.tools().DragToMove || e.conflict != nil || e.current().land != nil || e.current().locked {
 		return
 	}
 	n := e.current()
@@ -65,6 +67,14 @@ func (e *studio) dragTo(pt, size image.Point) {
 	}
 	if d.dock != nil {
 		e.moveDock(pt, size)
+		return
+	}
+	if d.tree != nil {
+		e.dragTree(d.tree, pt)
+		return
+	}
+	if d.bar != nil {
+		e.dragBar(d.bar, pt)
 		return
 	}
 	if e.press.still(pt) {
@@ -132,6 +142,7 @@ func (e *studio) release() {
 	if e.endClick() {
 		return
 	}
+	e.releaseRow()
 	d := e.drag
 	if d == nil {
 		return
@@ -145,6 +156,14 @@ func (e *studio) release() {
 		return
 	}
 	e.drag = nil
+	if d.bar != nil {
+		e.painted = image.Point{}
+		return
+	}
+	if d.tree != nil {
+		e.dropTree(d.tree)
+		return
+	}
 	if d.box != nil {
 		e.releaseBox(d.box)
 		return

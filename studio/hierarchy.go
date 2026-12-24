@@ -1,0 +1,612 @@
+package studio
+
+import (
+	"fmt"
+	"image"
+	"slices"
+	"strings"
+	"unicode"
+	"uuid"
+
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/platform"
+	"github.com/trogonengine/core/contracts/world"
+	theme "github.com/trogonengine/ui/style/studio"
+)
+
+const keyFind = platform.KeyF // with Ctrl
+
+const (
+	findH      = 28 // the search field
+	indentStep = 12 // of each level below the first
+	foldW      = 18 // the arrow of a parent
+	markW      = 20 // the eye, and the lock
+	wheelRows  = 3  // for each notch of the wheel
+	barW       = 8  // the strip that holds the scroll bar
+)
+
+// treeState is the hierarchy panel: what is folded, how far it is scrolled
+// and what it is filtered by. None of it belongs to the scene.
+type treeState struct {
+	folded map[uuid.UUID]bool
+	top    int     // the first row that shows
+	wheel  float32 // part of a row that a fine wheel has turned
+	query  string
+	typing bool // the search field has the keyboard
+
+	seen   uuid.UUID // the current object at the last paint
+	reveal bool      // bring it into sight even if it is the same one
+	anchor uuid.UUID // where a range starts
+
+	press *rowPress
+	// The last paint: the list, its rows and how many fit.
+	area  image.Rectangle
+	hits  []rowHit
+	shown int
+	total int
+}
+
+type rowHit struct {
+	bounds image.Rectangle
+	id     uuid.UUID
+}
+
+// A treeRow is a row of the panel. faint marks a parent that shows only
+// because the search found something under it.
+type treeRow struct {
+	index, depth        int
+	parent, open, faint bool
+}
+
+// treeShown reports whether the hierarchy is in front and takes input.
+func (e *studio) treeShown() bool {
+	return e.scene != nil && !e.design.on && !e.char.on && !e.componentFields && e.previewDoc == nil && e.surfaceEditor == nil &&
+		!e.frameReport.open && e.closing == nil && !e.quitApproved && e.game.host == nil && e.recording == nil && e.accessScope() == ""
+}
+
+// treeRows lists the rows from the first to the last, also those that are
+// scrolled out of sight. A search opens every parent of what it finds.
+func (e *studio) treeRows() []treeRow {
+	order, parents := e.sceneOrder()
+	depth, holds := make([]int, len(e.nodes)), make([]bool, len(e.nodes))
+	for _, i := range order {
+		if p := parents[i]; p >= 0 {
+			depth[i], holds[p] = depth[p]+1, true
+		}
+	}
+	rows := make([]treeRow, 0, len(order))
+	if found := e.finder(); found != nil {
+		hit, keep := make([]bool, len(e.nodes)), make([]bool, len(e.nodes))
+		for _, i := range slices.Backward(order) { // children come after their parent
+			hit[i] = found(i)
+			keep[i] = keep[i] || hit[i]
+			if p := parents[i]; keep[i] && p >= 0 {
+				keep[p] = true
+			}
+		}
+		for _, i := range order {
+			if keep[i] {
+				rows = append(rows, treeRow{index: i, depth: depth[i], open: true, faint: !hit[i]})
+			}
+		}
+		return rows
+	}
+	closed := -1 // the depth of the folded parent that hides what follows
+	for _, i := range order {
+		if closed >= 0 && depth[i] > closed {
+			continue
+		}
+		closed = -1
+		folded := holds[i] && e.tree.folded[e.nodes[i].id]
+		if folded {
+			closed = depth[i]
+		}
+		rows = append(rows, treeRow{index: i, depth: depth[i], parent: holds[i], open: !folded})
+	}
+	return rows
+}
+
+// plainWords writes a component's name the way people type it.
+var plainWords = strings.NewReplacer("_", " ", ".", " ")
+
+// finder returns the test of the search field, or nil while it is empty. It
+// matches the name of an object, what it is, and its components.
+func (e *studio) finder() func(int) bool {
+	query := strings.ToLower(strings.TrimSpace(e.tree.query))
+	if query == "" {
+		return nil
+	}
+	st, word := e.store(), plainWords.Replace(query)
+	var kinds []core.ComponentID
+	for i := range st.Types().Len() {
+		ct := st.Types().At(i)
+		switch ct.ID() {
+		case world.TransformComponentID, world.ParentComponentID, world.GlobalTransformComponentID, world.EditorInfoComponentID,
+			world.NameComponentID, world.SiblingOrderComponentID:
+			continue // nearly every object has these
+		}
+		if strings.Contains(plainWords.Replace(strings.ToLower(ct.Name())), word) {
+			kinds = append(kinds, ct.ID())
+		}
+	}
+	return func(i int) bool {
+		n := e.nodes[i]
+		if strings.Contains(strings.ToLower(n.name), query) || strings.Contains(strings.ToLower(e.what(n)), query) {
+			return true
+		}
+		obj, ok := st.Lookup(n.id)
+		return ok && slices.ContainsFunc(kinds, func(c core.ComponentID) bool { return st.Has(obj, c) })
+	}
+}
+
+// showCurrent unfolds the parents of the current object once it changes, so
+// that a click in the view finds its row. It reports whether to scroll there.
+func (e *studio) showCurrent() bool {
+	t := &e.tree
+	id := e.current().id
+	if id == t.seen && !t.reveal {
+		return false
+	}
+	if id != t.seen {
+		t.anchor = id
+	}
+	t.seen, t.reveal = id, false
+	if e.none() {
+		return false
+	}
+	n := e.current()
+	for range e.nodes { // not more, should the parents form a loop
+		up := e.holder(n)
+		if up == (uuid.UUID{}) {
+			break
+		}
+		delete(t.folded, up)
+		var ok bool
+		if n, ok = e.find(up); !ok {
+			break
+		}
+	}
+	return true
+}
+
+// holder is the parent of n in the hierarchy.
+func (s *session) holder(n node) uuid.UUID {
+	if n.kind != authored && s.graph != nil {
+		return s.graph.host
+	}
+	return n.parent
+}
+
+// paintFind draws the search field under the title at y. It returns the y
+// where the list starts.
+func (e *studio) paintFind(p painter, dock image.Rectangle, y int) int {
+	t := &e.tree
+	r := image.Rect(dock.Min.X+rowInset, y+6, dock.Max.X-rowInset, y+6+findH)
+	p.well(r, t.typing)
+	mid := (r.Min.Y + r.Max.Y) / 2
+	p.icon("search", r.Min.X+14, mid, 13, theme.Quiet)
+	in := image.Rect(r.Min.X+27, r.Min.Y, r.Max.X-8, r.Max.Y)
+	if t.query != "" {
+		clear := image.Rect(r.Max.X-24, r.Min.Y, r.Max.X, r.Max.Y)
+		tint := uint32(theme.Quiet)
+		if p.over(clear) {
+			tint = theme.Bright
+		}
+		p.icon("close", clear.Min.X+12, mid, 12, tint)
+		p.register(clear, button{name: "Clear search", field: "tree/clear", do: e.clearFind})
+		r.Max.X, in.Max.X = clear.Min.X, clear.Min.X-2
+	}
+	label, ink := t.query, uint32(theme.Bright)
+	if t.typing {
+		label += "|"
+		for r := []rune(label); len(r) > 1 && p.width(label, theme.Small, false) > in.Dx(); label = string(r) {
+			r = r[1:] // the end is what the user types
+		}
+	} else if label == "" {
+		label, ink = "Find by name or type", theme.Quiet
+	}
+	p.text(in, label, theme.Small, ink, false)
+	p.register(r, button{name: "Find objects", role: "searchbox", value: t.query, editing: t.typing, shortcut: "Ctrl+F", field: "tree/find", do: e.beginFind})
+	return r.Max.Y + 6
+}
+
+// paintTree draws the list between top and bottom.
+func (e *studio) paintTree(p painter, dock image.Rectangle, top, bottom int) {
+	t := &e.tree
+	scroll := e.showCurrent()
+	rows := e.treeRows()
+	area := image.Rect(dock.Min.X, top, dock.Max.X, max(top, bottom-8))
+	t.area, t.hits = area, t.hits[:0]
+	d := e.treeDrag()
+	if d != nil { // the last row makes room for the way to the top level
+		area.Max.Y = max(top+rowH, area.Max.Y-rowH)
+	}
+	t.shown, t.total = max(1, area.Dy()/rowH), len(rows)
+	if scroll {
+		if at := slices.IndexFunc(rows, func(r treeRow) bool { return r.index == e.selected }); at >= 0 {
+			t.top = max(at-t.shown+1, min(t.top, at))
+		}
+	}
+	t.top = max(0, min(t.top, t.total-t.shown))
+	for i, row := range rows[t.top:min(t.total, t.top+t.shown)] {
+		y := top + rowH*i
+		e.paintTreeRow(p, image.Rect(dock.Min.X+rowInset, y, dock.Max.X-rowInset, y+rowH-2), row)
+	}
+	e.paintTreeBar(p, area)
+	if d != nil {
+		e.paintTreeDrag(p, d)
+	}
+	if t.total > 0 || d != nil {
+		return
+	}
+	title, what := "Nothing here yet", "Choose Add object, or right-click the view where you want it."
+	if e.flat {
+		what = "Add a tile to start the map, then a player and a goal."
+	}
+	if len(e.nodes) > 0 {
+		title, what = "Nothing found", "Try part of a name, or a type such as light, camera or mesh."
+	}
+	p.text(image.Rect(dock.Min.X+pad, top+4, dock.Max.X-pad, top+26), title, theme.Body, theme.Soft, true)
+	p.paragraph(dock.Min.X+pad, dock.Max.X-pad, top+28, what, theme.Quiet, min(3, (bottom-top-28)/17))
+}
+
+func (e *studio) paintTreeRow(p painter, r image.Rectangle, row treeRow) {
+	n := e.nodes[row.index]
+	id, over := n.id, p.over(r)
+	selected, marked := row.index == e.selected, e.marked(id)
+	e.tree.hits = append(e.tree.hits, rowHit{r, id})
+	icon, label, note, tint := n.look(e.flat)
+	noteTint := tint
+	fg, bold := uint32(theme.Soft), false
+	switch {
+	case selected:
+		p.box(r, 4, theme.Selected, theme.Selected)
+		fg, bold = theme.Bright, true
+	case marked:
+		p.box(r, 4, 0x1d2d2b, 0x1d2d2b)
+		fg = theme.Bright
+	case over:
+		p.box(r, 4, theme.Steel, theme.Steel)
+	}
+	switch {
+	case (n.hidden || row.faint) && !selected:
+		const faint = 0x5f666d
+		fg, tint, noteTint = faint, faint, faint
+	case tint == 0 && (selected || marked):
+		tint = theme.Jade
+	case tint == 0:
+		tint = theme.Quiet
+	}
+	if noteTint == 0 {
+		noteTint = theme.Quiet
+		if selected {
+			noteTint = theme.Soft
+		}
+	}
+
+	mid := (r.Min.Y + r.Max.Y) / 2
+	// Deep levels stop moving right, so that a narrow panel keeps the names.
+	x := r.Min.X + min(indentStep*row.depth, r.Dx()/3)
+	body := r
+	if row.parent {
+		fold := image.Rect(r.Min.X, r.Min.Y, x+foldW, r.Max.Y)
+		body.Min.X = fold.Max.X
+		arrow, verb := "chevron-down", "Fold "
+		if !row.open {
+			arrow, verb = "chevron-right", "Unfold "
+		}
+		ink := uint32(theme.Quiet)
+		if p.over(fold) {
+			ink = theme.Bright
+		}
+		p.icon(arrow, x+foldW/2, mid, 12, ink)
+		p.register(fold, button{name: verb + label, field: "tree/fold/" + id.String(), do: func() { e.fold(id, row.open) }})
+	}
+	x += foldW
+
+	end := r.Max.X - 8
+	if e.canMenu() {
+		end = r.Max.X - 2
+		clear := true
+		mark := func(what, on, off string, set, own bool, do func()) {
+			cell := image.Rect(body.Max.X-markW, r.Min.Y, body.Max.X, r.Max.Y)
+			body.Max.X = cell.Min.X
+			field := "tree/" + strings.ToLower(what) + "/" + id.String()
+			// Rows stay calm: the marks show where one is set, and on the row
+			// that the pointer or the keyboard is on.
+			if set || over || e.access.focus == field {
+				glyph, ink := off, uint32(theme.Quiet)
+				if set {
+					glyph = on
+					if own {
+						ink = theme.Soft
+					}
+				}
+				if p.over(cell) {
+					ink = theme.Bright
+				}
+				p.icon(glyph, (cell.Min.X+cell.Max.X)/2, mid, 13, ink)
+				end, clear = cell.Min.X, false
+			}
+			name := what + " " + label
+			if set {
+				name = map[string]string{"Hide": "Show ", "Lock": "Unlock "}[what] + label
+			}
+			p.register(cell, button{name: name, field: field, selected: set, do: do})
+		}
+		mark("Lock", "lock", "lock-open", n.locked, n.ownLock, func() { e.lockObjects(id, !n.locked) })
+		mark("Hide", "eye-off", "eye", n.hidden, n.ownHide, func() { e.hideObjects(id, !n.hidden) })
+		if clear {
+			end = r.Max.X - 8
+		}
+	}
+	p.icon(icon, x+8, mid, 14, tint)
+	x += 22
+	// The name may take the row; the note gives way first.
+	name := min(p.width(label, theme.Body, bold), end-x)
+	if room := image.Rect(x+name+10, r.Min.Y, end, r.Max.Y); room.Dx() >= 24 {
+		p.put(room, note, theme.Small, noteTint, false, alignRight)
+	}
+	p.text(image.Rect(x, r.Min.Y, end, r.Max.Y), label, theme.Body, fg, bold)
+	p.register(body, button{index: row.index, name: label, value: note, role: "listitem", selected: selected || marked})
+}
+
+// paintTreeBar draws the scroll bar of the list. Drag it, or press it to
+// turn a page.
+func (e *studio) paintTreeBar(p painter, area image.Rectangle) {
+	t := &e.tree
+	if t.total <= t.shown || area.Dy() < 24 {
+		return
+	}
+	strip := image.Rect(area.Max.X-rowInset+1, area.Min.Y, area.Max.X-rowInset+1+barW-2, area.Max.Y)
+	y, h := t.thumb(area)
+	ink := uint32(theme.Bevel)
+	if d := e.treeBar(); d != nil || p.over(strip) {
+		ink = theme.Quiet
+	}
+	p.box(image.Rect(strip.Min.X+1, y, strip.Max.X-1, y+h), 2, ink, ink)
+	p.register(strip, button{name: "Scroll the hierarchy", role: "scrollbar", field: "tree/scroll",
+		value: fmt.Sprintf("%d to %d of %d", t.top+1, min(t.total, t.top+t.shown), t.total),
+		begin: func(pt image.Point) {
+			grip := pt.Y - y
+			if grip < 0 || grip >= h {
+				grip = h / 2 // the bar jumps under the pointer
+			}
+			e.drag = &drag{id: e.current().id, bar: &barDrag{area: area, grip: grip}}
+			e.dragBar(e.drag.bar, pt)
+		},
+		do: func() {
+			if t.top += t.shown; t.top >= t.total {
+				t.top = 0
+			}
+		}})
+}
+
+// thumb is the place and the height of the bar in area.
+func (t *treeState) thumb(area image.Rectangle) (y, h int) {
+	h = max(20, area.Dy()*t.shown/t.total)
+	return area.Min.Y + (area.Dy()-h)*t.top/max(1, t.total-t.shown), h
+}
+
+type barDrag struct {
+	area image.Rectangle
+	grip int // of the pointer, from the top of the bar
+}
+
+func (e *studio) treeBar() *barDrag {
+	if e.drag == nil {
+		return nil
+	}
+	return e.drag.bar
+}
+
+func (e *studio) dragBar(d *barDrag, pt image.Point) {
+	t := &e.tree
+	if t.total <= t.shown {
+		return
+	}
+	_, h := t.thumb(d.area)
+	room := max(1, d.area.Dy()-h)
+	at := max(0, min(room, pt.Y-d.grip-d.area.Min.Y))
+	e.scrollTo((at*(t.total-t.shown) + room/2) / room)
+}
+
+func (e *studio) scrollTo(top int) {
+	t := &e.tree
+	if top = max(0, min(top, t.total-t.shown)); top != t.top {
+		t.top = top
+		e.painted = image.Point{}
+	}
+}
+
+// scrollTree takes a turn of the wheel over the panel.
+func (e *studio) scrollTree(pt image.Point, dy float32) bool {
+	t := &e.tree
+	if !pt.In(t.area) || !e.treeShown() || e.drag != nil && e.drag.tree == nil {
+		return false
+	}
+	t.wheel += dy * wheelRows // the wheel counts down the page
+	rows := int(t.wheel)
+	t.wheel -= float32(rows)
+	e.scrollTo(t.top + rows)
+	return true
+}
+
+func (e *studio) fold(id uuid.UUID, on bool) {
+	t := &e.tree
+	if t.folded == nil {
+		t.folded = map[uuid.UUID]bool{}
+	}
+	if on {
+		t.folded[id] = true
+	} else {
+		delete(t.folded, id)
+	}
+	e.painted = image.Point{}
+}
+
+// nextRow is the object of the row after the current one.
+func (e *studio) nextRow() uuid.UUID {
+	rows := e.treeRows()
+	if len(rows) == 0 {
+		return e.current().id
+	}
+	at := slices.IndexFunc(rows, func(r treeRow) bool { return r.index == e.selected })
+	return e.nodes[rows[(at+1)%len(rows)].index].id
+}
+
+func (e *studio) beginFind() {
+	if !e.treeShown() {
+		return
+	}
+	e.leaveControls()
+	e.tree.typing = true
+	e.painted = image.Point{}
+}
+
+func (e *studio) clearFind() {
+	e.tree.query, e.tree.typing, e.tree.reveal = "", false, true
+	e.painted = image.Point{}
+}
+
+// treeText takes a character for the search field.
+func (e *studio) treeText(r rune) bool {
+	t := &e.tree
+	if !t.typing || !e.treeShown() {
+		return false
+	}
+	if unicode.IsPrint(r) && len([]rune(t.query)) < 64 {
+		t.query += string(r)
+		t.top = 0
+		e.painted = image.Point{}
+	}
+	return true
+}
+
+// treeKey keeps the keys of the search field from the shortcuts of the
+// scene. Only Play and Save still work.
+func (e *studio) treeKey(key platform.Key, ctrl bool) bool {
+	t := &e.tree
+	t.press = nil
+	if !e.treeShown() {
+		t.typing = false
+	}
+	if !t.typing {
+		if ctrl && key == keyFind && e.treeShown() && e.drag == nil && e.conflict == nil {
+			e.beginFind()
+			return true
+		}
+		return false
+	}
+	switch {
+	case key == keyPlay || e.conflict != nil:
+		t.typing = false
+		e.painted = image.Point{}
+		return false
+	case ctrl && key == platform.KeyS:
+		return false
+	case ctrl && key == platform.KeyBackspace:
+		t.query = ""
+	case key == platform.KeyBackspace && t.query != "":
+		r := []rune(t.query)
+		t.query = string(r[:len(r)-1])
+	case key == platform.KeyEscape:
+		e.clearFind()
+	case key == platform.KeyEnter || key == platform.KeyNumpadEnter || key == platform.KeyTab:
+		t.typing = false
+		if t.query != "" && !e.foundCurrent() {
+			e.stepFound(1)
+		}
+	case key == platform.KeyDown:
+		e.stepFound(1)
+	case key == platform.KeyUp:
+		e.stepFound(-1)
+	}
+	e.painted = image.Point{}
+	return true
+}
+
+func (e *studio) foundCurrent() bool {
+	return slices.ContainsFunc(e.treeRows(), func(r treeRow) bool { return r.index == e.selected && !r.faint })
+}
+
+// stepFound selects the next or the previous object that the search found.
+func (e *studio) stepFound(step int) {
+	rows := slices.DeleteFunc(e.treeRows(), func(r treeRow) bool { return r.faint })
+	if len(rows) == 0 {
+		return
+	}
+	at := slices.IndexFunc(rows, func(r treeRow) bool { return r.index == e.selected })
+	if at < 0 && step < 0 {
+		at = 0
+	}
+	i := rows[(at+step+len(rows))%len(rows)].index
+	e.pick(i, false)
+	e.tree.anchor = e.nodes[i].id
+	e.focusPicked()
+	e.remember()
+	e.redraw()
+}
+
+// treeTitle is the panel's title where a button takes the room of a note.
+func (e *studio) treeTitle() string {
+	if found, _, some := strings.Cut(e.treeCount(), " of "); some {
+		return "Found  " + found
+	}
+	return "Hierarchy  " + fmt.Sprint(len(e.nodes))
+}
+
+// treeCount is how many objects the scene has, or the search found.
+func (e *studio) treeCount() string {
+	if found := e.finder(); found != nil {
+		n := 0
+		for i := range e.nodes {
+			if found(i) {
+				n++
+			}
+		}
+		return fmt.Sprintf("%d of %d", n, len(e.nodes))
+	}
+	return fmt.Sprint(len(e.nodes))
+}
+
+// sortSiblings applies the order that a scene may give to the children of an
+// object. Those without one stay in the order of their IDs.
+func (e *studio) sortSiblings(children map[int][]int) {
+	st := e.store()
+	for p, list := range children {
+		if p < 0 {
+			continue
+		}
+		keys := make(map[int]string)
+		ordered := false
+		for _, i := range list {
+			var key *world.SiblingOrder
+			if obj, ok := st.Lookup(e.nodes[i].id); ok {
+				key, _ = st.Get(obj, world.SiblingOrderComponentID).(*world.SiblingOrder)
+			}
+			ordered = ordered || key != nil && key.Key != 0
+			keys[i] = world.SiblingKey(e.nodes[i].id, key)
+		}
+		if ordered {
+			slices.SortStableFunc(list, func(a, b int) int { return strings.Compare(keys[a], keys[b]) })
+		}
+	}
+}
+
+// treeIcon tells apart what the objects of a scene are.
+func (n *node) treeIcon() string {
+	switch {
+	case n.land != nil:
+		return "terrain"
+	case n.light != nil || n.sun != nil:
+		return "light"
+	case n.camera:
+		return "camera"
+	case n.mesh.Mesh != (uuid.UUID{}):
+		return "cube"
+	case n.parenting || n.holds:
+		return "group"
+	}
+	return "selection"
+}

@@ -41,7 +41,7 @@ func (v *viewport) land(s *session) error {
 	st, _ := world.StoreOf(v.w)
 	seen := make(map[uuid.UUID]bool)
 	for _, n := range s.nodes {
-		if n.land == nil {
+		if n.land == nil || n.hidden {
 			continue
 		}
 		seen[n.id] = true

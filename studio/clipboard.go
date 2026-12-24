@@ -194,6 +194,7 @@ func (e *studio) pasteObjects(at *image.Point) (uuid.UUID, error) {
 	if err != nil {
 		return id, err
 	}
+	unguard(sc.Entities)
 	st, name := e.store(), e.freeNames()
 	for _, r := range c.roots {
 		pose := r.pose

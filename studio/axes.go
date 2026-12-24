@@ -175,6 +175,9 @@ func (e *studio) frameAll() {
 	lo, hi := vec{math.MaxFloat32, math.MaxFloat32, math.MaxFloat32}, vec{-math.MaxFloat32, -math.MaxFloat32, -math.MaxFloat32}
 	found, land := false, false
 	for i := range e.nodes {
+		if e.nodes[i].hidden {
+			continue
+		}
 		if e.nodes[i].land != nil {
 			land = true
 			continue

@@ -45,38 +45,37 @@ func (d *Document) delete(ids []uuid.UUID, label string) error {
 	return d.restructure(nil, ids, &core.Batch{Label: label, Author: core.Author{Kind: core.AuthorEditor}}, record{Label: label})
 }
 
-// planDelete lists ids and their descendants. Include unloaded scenes and
-// unsaved edits in the reference checks.
-func (d *Document) planDelete(ids []uuid.UUID) ([]uuid.UUID, error) {
-	if len(ids) == 0 || d.root == "" {
-		return nil, fmt.Errorf("select an authored project entity")
+// references indexes the project, with the scenes that are not loaded and
+// with unsaved edits. owner is the index's key of this scene, or zero.
+func (d *Document) references() (index *world.RefIndex, owner uuid.UUID, err error) {
+	if d.root == "" {
+		return nil, owner, fmt.Errorf("select an authored project entity")
 	}
 	f, err := d.readPrefabs()
 	if err != nil {
-		return nil, err
+		return nil, owner, err
 	}
 	open := map[string]*Document{}
 	for _, peer := range d.projectDocuments() {
 		if err := peer.checkSources(f); err != nil {
-			return nil, err
+			return nil, owner, err
 		}
 		path, err := filepath.Abs(peer.path)
 		if err != nil {
-			return nil, err
+			return nil, owner, err
 		}
 		open[path] = peer
 	}
-	index := world.NewRefIndex()
+	index = world.NewRefIndex()
 	root, err := os.OpenRoot(d.root)
 	if err != nil {
-		return nil, err
+		return nil, owner, err
 	}
 	defer root.Close()
-	var owner uuid.UUID
 	for i, name := range f.scenes {
 		data, err := root.ReadFile(name)
 		if err != nil {
-			return nil, err
+			return nil, owner, err
 		}
 		// The index is local to this check. Distinct keys also cover files
 		// without sidecars. References use the entities' stable UUIDs.
@@ -84,7 +83,7 @@ func (d *Document) planDelete(ids []uuid.UUID) ([]uuid.UUID, error) {
 		binary.BigEndian.PutUint64(key[8:], uint64(i+1))
 		if peer := open[filepath.Join(d.root, name)]; peer != nil {
 			if sha256.Sum256(data) != peer.base {
-				return nil, fmt.Errorf("%s: %w", name, ErrExternal)
+				return nil, owner, fmt.Errorf("%s: %w", name, ErrExternal)
 			}
 			store, _ := world.StoreOf(peer.w)
 			index.SetScene(key, world.Capture(store, core.ScenePersist), f.types)
@@ -92,8 +91,21 @@ func (d *Document) planDelete(ids []uuid.UUID) ([]uuid.UUID, error) {
 				owner = key
 			}
 		} else if err := index.IndexFile(key, data, f.types, world.SceneMigrations(), f.source); err != nil {
-			return nil, fmt.Errorf("%s: %w", name, err)
+			return nil, owner, fmt.Errorf("%s: %w", name, err)
 		}
+	}
+	return index, owner, nil
+}
+
+// planDelete lists ids and their descendants. Include unloaded scenes and
+// unsaved edits in the reference checks.
+func (d *Document) planDelete(ids []uuid.UUID) ([]uuid.UUID, error) {
+	if len(ids) == 0 {
+		return nil, fmt.Errorf("select an authored project entity")
+	}
+	index, owner, err := d.references()
+	if err != nil {
+		return nil, err
 	}
 	plan, err := index.PlanDelete(ids, world.RefsFail)
 	if err != nil {

@@ -108,6 +108,9 @@ func (e *studio) gizmoFrame(size image.Point) (gizmoFrame, bool) {
 		return gizmoFrame{}, false
 	}
 	n := e.current()
+	if n.guarded() {
+		return gizmoFrame{}, false
+	}
 	angle, _ := e.view.optics()
 	g := gizmoFrame{pivot: n.pose.Position, axes: [3]vec{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, eye: e.view.eye(),
 		inverse: e.view.rotation().Conjugate(), viewport: vp,

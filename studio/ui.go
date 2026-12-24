@@ -114,6 +114,7 @@ func (e *studio) pointer(x, y float32) {
 			return
 		}
 		e.press.still(pt)
+		e.liftRow(pt)
 		if e.drag == nil {
 			return
 		}
@@ -157,6 +158,7 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 	}
 	e.access.returns = nil
 	e.leaveControls()
+	e.tree.typing, e.tree.press = false, nil
 	if d := e.frameReport.inspect; d != nil && pt.In(d.bounds) && e.closing == nil {
 		d.selectPixel(pt)
 		e.painted = image.Point{}
@@ -234,6 +236,9 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 			b.begin(pt)
 			return
 		}
+		if e.pressRow(b, pt, ctrl) {
+			return
+		}
 		e.activateControl(b, ctrl)
 		return
 	}
@@ -272,6 +277,7 @@ func (e *studio) selectAt(i int, pt, size image.Point, ctrl bool) {
 	if i < 0 {
 		e.beginBox(pt, size, ctrl)
 	} else {
+		e.tree.reveal = true
 		if !ctrl && e.follows(pt) {
 			i = e.selected // a click goes behind it on release, a drag moves it
 		}
@@ -690,6 +696,8 @@ func (e *studio) hints() [][2]string {
 	}
 	undo := [2]string{"Ctrl+Z", "Undo"}
 	switch {
+	case e.tree.typing:
+		return [][2]string{{"Up Down", "Choose"}, {"Enter", "Done"}, {"Esc", "Clear"}}
 	case e.logicCanvas() && e.logic.mapView:
 		return [][2]string{{"↑ ↓", "Browse signals"}, {"Wheel", "Browse signals"}, undo}
 	case e.logicCanvas():
@@ -842,10 +850,7 @@ func (n node) look(flat bool) (icon, label, note string, tint uint32) {
 	icon, label = "cube", strings.TrimLeft(n.name, "~*! ")
 	switch n.kind {
 	case authored:
-		label = n.name
-		if !flat && (n.light != nil || n.sun != nil) {
-			icon = "light"
-		}
+		icon, label = n.treeIcon(), n.name
 		switch {
 		case flat && n.dynamic:
 			icon, tint, note = "cube", bodyColor, "dynamic"
@@ -932,11 +937,12 @@ func (e *studio) paintScene(p painter) {
 	// extension commands share the smallest window.
 	var listTop int
 	if e.library != nil && e.library.group != nil && !e.flat && e.play == nil && e.conflict == nil && e.game.host == nil {
-		listTop = p.panel(dock, fmt.Sprintf("Hierarchy  %d", len(e.nodes)), "") + 10
+		listTop = p.panel(dock, e.treeTitle(), "")
 		p.button(image.Rect(dock.Max.X-86, dock.Min.Y+5, dock.Max.X-8, dock.Min.Y+headH-5), action{label: "Assets"}, button{field: "assets/open", do: e.openAssetPanel})
 	} else {
-		listTop = p.panel(dock, "Hierarchy", fmt.Sprint(len(e.nodes))) + 10
+		listTop = p.panel(dock, "Hierarchy", e.treeCount())
 	}
+	listTop = e.paintFind(p, dock, listTop)
 	bottom := dock.Max.Y
 	const groupSpace = 36 + 12 // heading and bottom padding
 	const compactRow = 24
@@ -986,25 +992,7 @@ func (e *studio) paintScene(p painter) {
 	group("Models", models)
 	group("Add", adds)
 
-	nrows := max(1, (bottom-listTop-8)/rowH)
-	start := max(0, e.selected) / nrows * nrows
-	for i := start; i < min(len(e.nodes), start+nrows); i++ {
-		n := e.nodes[i]
-		y := listTop + rowH*(i-start)
-		it := entryRow{selected: i == e.selected, marked: e.marked(n.id)}
-		it.icon, it.label, it.note, it.tint = n.look(e.flat)
-		it.noteTint = it.tint
-		p.row(image.Rect(dock.Min.X+rowInset, y, dock.Max.X-rowInset, y+rowH-2), it, button{index: i})
-	}
-	p.scroll(dock.Max.X, listTop, bottom-8, start, nrows, len(e.nodes))
-	if len(e.nodes) == 0 {
-		what := "Choose Add object, or right-click the view where you want it."
-		if e.flat {
-			what = "Add a tile to start the map, then a player and a goal."
-		}
-		p.text(image.Rect(dock.Min.X+pad, listTop+4, dock.Max.X-pad, listTop+26), "Nothing here yet", theme.Body, theme.Soft, true)
-		p.paragraph(dock.Min.X+pad, dock.Max.X-pad, listTop+28, what, theme.Quiet, min(3, (bottom-listTop-28)/17))
-	}
+	e.paintTree(p, dock, listTop, bottom)
 
 	e.paintInspector(p, side)
 	switch {
