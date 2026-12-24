@@ -110,6 +110,48 @@ func TestRegister(t *testing.T) {
 	}
 }
 
+// lossy loses the datagrams a transport sends for which drop returns true.
+type lossy struct {
+	netcode.Transport
+	drop func(to netip.AddrPort, b []byte) bool
+}
+
+func (l lossy) Send(now time.Duration, to netip.AddrPort, b []byte) error {
+	if l.drop(to, b) {
+		return nil
+	}
+	return l.Transport.Send(now, to, b)
+}
+
+// A client that lost the list of members gets it with its next renewal.
+func TestLostMemberList(t *testing.T) {
+	l := newLab(t, false)
+	lost := 0
+	server, err := traverse.NewServer(lossy{l.net.Port(serverAddr), func(_ netip.AddrPort, b []byte) bool {
+		if l.now < time.Second && b[0] == 0xa3 { // the list of members
+			lost++
+			return true
+		}
+		return false
+	}}, traverse.ServerConfig{Secret: secret, Wall: func() time.Time { return wall }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.server = server
+	a, b := l.client(l.nat(false).Host(), l.token(roomA)), l.client(l.nat(false).Host(), l.token(roomA))
+	l.run(time.Second, a, b)
+	if _, ok := a.c.Public(); !ok || lost == 0 || len(a.c.Members()) != 0 {
+		t.Fatalf("registered %v, lost %d lists, a sees %d members", ok, lost, len(a.c.Members()))
+	}
+	l.run(traverse.DefaultRefresh, a, b)
+	if _, ok := a.c.Peer(b.key); !ok {
+		t.Error("a does not find b")
+	}
+	if _, ok := b.c.Peer(a.key); !ok {
+		t.Error("b does not find a")
+	}
+}
+
 // A client at an address that registers for another room leaves the first,
 // and its members hear of it at once.
 func TestRegisterAnotherRoom(t *testing.T) {
