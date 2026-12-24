@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.0 - 2026-12-24
+
+### Added
+
+- feat(uiscreen): edit looks in the screen view ([#77](https://github.com/TrogonEngine/editor/pull/77))
+- feat(studio): make Studio easier to use, with prefabs, templates, Build game and Portuguese ([#73](https://github.com/TrogonEngine/editor/pull/73))
+
+### Changed
+
+- build: pin core main and the graphics round of render ([#76](https://github.com/TrogonEngine/editor/pull/76))
+- refactor: rename cmd/editor to cmd/studio ([#74](https://github.com/TrogonEngine/editor/pull/74))
+
+[Full comparison](https://github.com/TrogonEngine/editor/compare/v0.2.0...v0.3.0)
+
 ## v0.2.0 - 2026-12-23
 
 ### Added
