@@ -199,7 +199,14 @@ func (e *studio) paintWorkers(p painter, dock image.Rectangle) {
 			if field.value == &m.vm && m.vm == 0 {
 				value = "Inherited"
 			}
-			p.stepper(image.Rect(x, y, z, y+ctlH), "", value, theme.Soft, pair)
+			p.stepNumber(image.Rect(x, y, z, y+ctlH), "", value, theme.Soft, pair, number{name: field.label, unit: "MiB",
+				now: float64(*field.value) / workerMiB, hi: math.MaxInt64/workerMiB - 1, set: func(v float64) error {
+					if i := m.selected; i >= len(m.rows) || m.rows[i].ID != s.ID || m.rows[i].Generation != s.Generation {
+						return nil
+					}
+					*field.value, m.notice = uint64(math.Round(v*workerMiB)), ""
+					return nil
+				}})
 			y += ctlH + 6
 		}
 	} else {

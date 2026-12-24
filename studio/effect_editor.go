@@ -3,6 +3,7 @@ package studio
 import (
 	"fmt"
 	"image"
+	"math"
 	"slices"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -55,7 +56,8 @@ func (e *studio) openEffects() {
 			c.Event = g.Emitters[0].Name
 		})
 		p.act(p.row(false), "source", "Emit "+t.Name, true, func() { c.Template = (c.Template + 1) % len(g.Emitters) })
-		p.stepper(false, "delay", fmt.Sprintf("Delay %d", c.Delay), true, func(n int) { c.Delay = uint32(max(0, min(1<<24, int(c.Delay)+5*n))) })
+		p.number(false, "delay", fmt.Sprintf("Delay %d", c.Delay), true, func(n int) { c.Delay = uint32(max(0, min(1<<24, int(c.Delay)+5*n))) },
+			number{name: "Delay", label: "Delay", now: float64(c.Delay), hi: 1 << 24, whole: true, set: func(v float64) error { c.Delay = uint32(v); return nil }})
 		if len(g.Clips) < 256 {
 			p.act(p.row(false), "copy", "Add linked emitter", true, func() {
 				x := *c
@@ -71,24 +73,33 @@ func (e *studio) openEffects() {
 			p.act(p.row(false), "remove", "Remove link", true, func() { g.Clips = slices.Delete(g.Clips, clip, clip+1); clip = min(clip, len(g.Clips)-1) })
 		}
 		p.heading(false, "Timeline   ·   60 Hz")
-		p.stepper(false, "tick", fmt.Sprintf("Tick %d", tick), false, func(n int) { d.step(n * 10) })
+		p.number(false, "tick", fmt.Sprintf("Tick %d", tick), false, func(n int) { d.step(n * 10) },
+			number{name: "Tick", label: "Tick", now: float64(tick), hi: 1 << 24, whole: true, set: func(v float64) error { tick = int(v); return nil }})
 		p.act(p.row(false), "rewind", "Rewind", false, func() { tick = 0 })
 		p.heading(true, t.Name+" template")
 		s := &t.Source
 		p.heading(false, "Particle motion")
-		p.stepper(false, "lifetime", fmt.Sprintf("Life %.2f s", float32(s.Lifetime)/60), true, func(n int) { s.Lifetime = uint32(max(1, min(1<<24, int(s.Lifetime)+6*n))) })
-		p.stepper(false, "lift", fmt.Sprintf("Lift %.1f m/s", s.Velocity[1]), true, func(n int) { s.Velocity[1] += float32(n) * .25 })
-		p.stepper(false, "gravity", fmt.Sprintf("Accel Y %.1f", s.Acceleration[1]), true, func(n int) { s.Acceleration[1] += float32(n) * .5 })
+		p.number(false, "lifetime", fmt.Sprintf("Life %.2f s", float32(s.Lifetime)/60), true, func(n int) { s.Lifetime = uint32(max(1, min(1<<24, int(s.Lifetime)+6*n))) },
+			number{name: "Life", label: "Life", unit: "s", now: float64(s.Lifetime) / 60, lo: 1. / 60, hi: (1 << 24) / 60., set: func(v float64) error { s.Lifetime = uint32(math.Round(v * 60)); return nil }})
+		p.number(false, "lift", fmt.Sprintf("Lift %.1f m/s", s.Velocity[1]), true, func(n int) { s.Velocity[1] += float32(n) * .25 },
+			number{name: "Lift", label: "Lift", unit: "m/s", now: float64(s.Velocity[1]), lo: -endless, hi: endless, set: storeNumber(&s.Velocity[1])})
+		p.number(false, "gravity", fmt.Sprintf("Accel Y %.1f", s.Acceleration[1]), true, func(n int) { s.Acceleration[1] += float32(n) * .5 },
+			number{name: "Accel Y", label: "Accel Y", now: float64(s.Acceleration[1]), lo: -endless, hi: endless, set: storeNumber(&s.Acceleration[1])})
 		if s.Mesh == 0 {
-			p.stepper(false, "trail", fmt.Sprintf("Trail %.0f ms", s.TrailSeconds*1000), true, func(n int) { s.TrailSeconds = max(0, s.TrailSeconds+float32(n)*.01) })
+			p.number(false, "trail", fmt.Sprintf("Trail %.0f ms", s.TrailSeconds*1000), true, func(n int) { s.TrailSeconds = max(0, s.TrailSeconds+float32(n)*.01) },
+				number{name: "Trail", label: "Trail", unit: "ms", now: float64(s.TrailSeconds * 1000), hi: endless, set: func(v float64) error { s.TrailSeconds = float32(v / 1000); return nil }})
 		}
 		p.act(p.row(false), "depth", "Depth collision · "+map[bool]string{true: "On", false: "Off"}[s.DepthCollision], true, func() { s.DepthCollision = !s.DepthCollision })
 		if s.DepthCollision {
-			p.stepper(false, "bounce", fmt.Sprintf("Bounce %.0f%%", 100*s.Restitution), true, func(n int) { s.Restitution = min(1, max(0, s.Restitution+.05*float32(n))) })
+			p.number(false, "bounce", fmt.Sprintf("Bounce %.0f%%", 100*s.Restitution), true, func(n int) { s.Restitution = min(1, max(0, s.Restitution+.05*float32(n))) },
+				number{name: "Bounce", label: "Bounce", unit: "%", now: float64(100 * s.Restitution), hi: 100, set: func(v float64) error { s.Restitution = float32(v / 100); return nil }})
 		}
-		p.stepper(true, "count", fmt.Sprintf("Count %d", s.Count), true, func(n int) { s.Count = uint32(min(256, max(1, int(s.Count)+n*8))) })
-		p.stepper(true, "distance", fmt.Sprintf("Range %.0f m", s.Distance), true, func(n int) { s.Distance = max(0, s.Distance+float32(n)*2) })
-		p.stepper(true, "weight", fmt.Sprintf("Budget %.0f%%", s.Significance*100), true, func(n int) { s.Significance = max(.05, min(1, s.Significance+.05*float32(n))) })
+		p.number(true, "count", fmt.Sprintf("Count %d", s.Count), true, func(n int) { s.Count = uint32(min(256, max(1, int(s.Count)+n*8))) },
+			number{name: "Count", label: "Count", now: float64(s.Count), lo: 1, hi: 256, whole: true, set: func(v float64) error { s.Count = uint32(v); return nil }})
+		p.number(true, "distance", fmt.Sprintf("Range %.0f m", s.Distance), true, func(n int) { s.Distance = max(0, s.Distance+float32(n)*2) },
+			number{name: "Range", label: "Range", unit: "m", now: float64(s.Distance), hi: endless, set: storeNumber(&s.Distance)})
+		p.number(true, "weight", fmt.Sprintf("Budget %.0f%%", s.Significance*100), true, func(n int) { s.Significance = max(.05, min(1, s.Significance+.05*float32(n))) },
+			number{name: "Budget", label: "Budget", unit: "%", now: float64(s.Significance * 100), lo: 5, hi: 100, set: func(v float64) error { s.Significance = float32(v / 100); return nil }})
 		p.heading(true, "Clip envelope")
 		curve := []*[]effects.Key{&c.Size, &c.Opacity, &c.Speed}[channel]
 		p.act(p.row(true), "channel", []string{"Size", "Opacity", "Speed"}[channel], false, func() { channel = (channel + 1) % 3 })
@@ -98,14 +109,16 @@ func (e *studio) openEffects() {
 		if found {
 			value = (*curve)[i].Value
 		}
-		p.stepper(true, "key", fmt.Sprintf("Key %d  ×%.2f", at, value), true, func(n int) {
-			k := effects.Key{Tick: at, Value: max(0, min(1024, value+float32(n)*.1))}
+		setKey := func(v float32) {
+			k := effects.Key{Tick: at, Value: max(0, min(1024, v))}
 			if found {
 				(*curve)[i] = k
 			} else {
 				*curve = slices.Insert(*curve, i, k)
 			}
-		})
+		}
+		p.number(true, "key", fmt.Sprintf("Key %d  ×%.2f", at, value), true, func(n int) { setKey(value + float32(n)*.1) },
+			number{name: fmt.Sprintf("Key %d", at), label: fmt.Sprintf("Key %d  ×", at), now: float64(value), hi: 1024, set: func(v float64) error { setKey(float32(v)); return nil }})
 		if found {
 			p.act(p.row(true), "delete", "Remove key", true, func() { *curve = slices.Delete(*curve, i, i+1) })
 		}

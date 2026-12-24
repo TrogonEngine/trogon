@@ -71,14 +71,20 @@ func (e *studio) setImpostor(id uuid.UUID, on bool) {
 }
 
 func (e *studio) moveImpostor(id uuid.UUID, d float32) {
+	if err := e.setImpostorDistance(id, d); err != nil {
+		e.fail(err)
+	}
+}
+
+func (e *studio) setImpostorDistance(id uuid.UUID, d float32) error {
 	if !e.editsImpostor(id) {
-		return
+		return nil
 	}
 	if err := e.scene.Document.Edit("Set impostor distance", core.SetField(id, gfx.SceneImpostorComponentID, 1, core.Float32Value(d))); err != nil {
-		e.fail(err)
-		return
+		return err
 	}
 	e.impostorEdited(id, "Impostor distance")
+	return nil
 }
 
 func (e *studio) impostorEdited(id uuid.UUID, label string) {
@@ -108,9 +114,10 @@ func (e *studio) paintImpostor(p painter, dock image.Rectangle, y int, n node) {
 	if row.Max.Y+4+ctlH > dock.Max.Y {
 		return
 	}
-	p.stepper(row, "", fmt.Sprintf("Impostor > %g m", n.impostor), theme.Soft, &[2]button{
+	p.stepNumber(row, "", fmt.Sprintf("Impostor > %g m", n.impostor), theme.Soft, &[2]button{
 		{name: "impostor distance", field: "impostor/nearer", do: func() { e.moveImpostor(n.id, impostorStep(n.impostor, false)) }},
 		{name: "impostor distance", field: "impostor/farther", do: func() { e.moveImpostor(n.id, impostorStep(n.impostor, true)) }},
-	})
+	}, number{field: "impostor/distance", label: "Impostor >", unit: "m", now: float64(n.impostor), lo: 5, hi: endless,
+		set: func(v float64) error { return e.setImpostorDistance(n.id, float32(v)) }})
 	p.button(row.Add(image.Pt(0, ctlH+4)), action{label: "Remove impostor"}, button{field: "impostor/remove", do: func() { e.setImpostor(n.id, false) }})
 }

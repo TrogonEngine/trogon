@@ -147,7 +147,7 @@ func (e *studio) hit(pt, size image.Point, ctrl bool) {
 
 func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 	e.pendingPick, e.look, e.press.down = nil, nil, false
-	if e.hitSheet(pt) || e.hitMenu(pt) {
+	if e.hitSheet(pt) || e.hitMenu(pt) || e.clickNumber(pt) {
 		return
 	}
 	if g := e.componentGesture(); g != nil {
@@ -384,6 +384,7 @@ func (e *studio) paintAt(size, out image.Point) {
 	e.labels.begin()
 	p := painter{e: e, dst: e.target(), size: size, out: out}
 	defer e.paintAccess(p)
+	defer e.paintNumbers(p)()
 	if e.mapLayer.pass != nil && !e.mapVisible() {
 		e.mapLayer.pass.Set(nil)
 	}
@@ -663,6 +664,9 @@ func (e *studio) paintTop(p painter) {
 
 // hints are the keys of the view in front, the most useful first.
 func (e *studio) hints() [][2]string {
+	if e.numbers.edit != nil {
+		return numberHints
+	}
 	if e.access.browsing {
 		keys := [][2]string{{"Tab", "Next object"}, {"Shift+Tab", "Previous"}, {"Esc", "Leave tree"}}
 		if e.design.on {
@@ -1104,7 +1108,7 @@ func (e *studio) paintInspector(p painter, dock image.Rectangle) {
 	y = p.section(dock, y, "Position", fmt.Sprintf("Local, %.2f m steps", e.stepSize()))
 	for axis, c := range []uint32{theme.AxisX, theme.AxisY, theme.AxisZ} {
 		pair := [2]button{press(directions[axis][0], false), press(directions[axis][1], false)}
-		p.stepper(image.Rect(x0, y, x1, y+ctlH), "XYZ"[axis:axis+1], fmt.Sprintf("%.2f", n.local[axis]), c, &pair)
+		p.stepNumber(image.Rect(x0, y, x1, y+ctlH), "XYZ"[axis:axis+1], fmt.Sprintf("%.2f", n.local[axis]), c, &pair, e.positionNumber(n, axis))
 		y += ctlH + 10
 	}
 	frame(y + 8)

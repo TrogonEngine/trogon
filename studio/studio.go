@@ -210,6 +210,7 @@ type studio struct {
 	memory               viewMemory
 	menu                 *popup
 	tips                 tips
+	numbers              numberFields
 	tour                 tour
 	browse               func(address string) error // opens the manual; nil for the browser
 	parts                partList
@@ -470,6 +471,7 @@ func (e *studio) Build(a *core.App) error {
 		}
 		moved := false
 		for i, ev := range events {
+			post := e.numberFirst(post, ev)
 			if ev.Kind == core.InputPointer {
 				e.pointerX, e.pointerY = ev.X, ev.Y
 				moved = true
@@ -741,6 +743,9 @@ var (
 func (e *studio) execute(key platform.Key, ctrl bool) {
 	if e.closing != nil || e.quitApproved {
 		e.closeKey(key)
+		return
+	}
+	if e.numberKey(key, ctrl) {
 		return
 	}
 	e.pendingPick, e.press.down = nil, false

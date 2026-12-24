@@ -440,7 +440,7 @@ func (e *studio) keyText(label string) string {
 // open over the view, no text has the focus and no gesture runs.
 func (e *studio) keysFree(ctrl bool) bool {
 	if e.accessScope() != "" || e.closing != nil || e.quitApproved || e.conflict != nil || e.recording != nil || e.game.host != nil ||
-		e.previewDoc != nil || e.surfaceEditor != nil || e.frameReport.open || e.tree.typing || e.out.typing || e.assetTyping() || e.componentGesture() != nil || e.drag != nil || e.look != nil ||
+		e.previewDoc != nil || e.surfaceEditor != nil || e.frameReport.open || e.tree.typing || e.out.typing || e.numbers.edit != nil || e.assetTyping() || e.componentGesture() != nil || e.drag != nil || e.look != nil ||
 		e.panelOpen {
 		return false
 	}

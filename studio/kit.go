@@ -440,7 +440,7 @@ func (p painter) well(r image.Rectangle, focus bool) image.Rectangle {
 // stepper draws a value with - and + as one control and registers the two
 // buttons, which minus and plus describe. A nil pair shows the value alone.
 func (p painter) stepper(r image.Rectangle, axis, value string, tint uint32, pair *[2]button) {
-	in := p.well(r, false)
+	in := p.well(r, p.e.numbers.frames(r))
 	if axis != "" {
 		p.text(image.Rect(in.Min.X, r.Min.Y, in.Min.X+12, r.Max.Y), axis, theme.Small, tint, true)
 		in.Min.X += 20

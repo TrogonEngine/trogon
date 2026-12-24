@@ -13,48 +13,57 @@ import (
 // Hold selection is UI state. Only changing an input, duration or list
 // records a document edit. Always read the latest route before a change.
 func (e *studio) editRoute(field string, dir int) {
+	if err := e.changeRoute(field, dir, nil); err != nil {
+		e.fail(err)
+	}
+}
+
+// changeRoute takes a step, or sets the ticks of a hold to a typed value.
+func (e *studio) changeRoute(field string, dir int, to *float64) error {
 	if !e.flat || e.play != nil || e.conflict != nil || e.current().role != map2d.Player {
-		return
+		return nil
 	}
 	d := e.scene.Document
 	r, err := map2d.ReadRoute(d)
 	if err != nil {
-		e.fail(err)
-		return
+		return err
 	}
 	at := min(e.holdIndex, len(r)-1)
 	next := at
 	switch field {
 	case "hold":
 		e.holdIndex = (at + dir + len(r)) % len(r)
-		return
+		return nil
 	case "ticks":
 		r[at].Ticks += dir
+		if to != nil {
+			r[at].Ticks = int(*to)
+		}
 	case "input":
 		i := slices.Index(routeInputs, r[at].Input)
 		r[at].Input = routeInputs[(i+dir+len(routeInputs))%len(routeInputs)]
 	case "insert":
 		if len(r) >= map2d.MaxHolds {
-			return
+			return nil
 		}
 		next++
 		r = slices.Insert(r, next, map2d.Hold{Ticks: 60})
 	case "remove":
 		if len(r) == 1 {
-			return
+			return nil
 		}
 		r = slices.Delete(r, at, at+1)
 		next = min(at, len(r)-1)
 	default:
-		return
+		return nil
 	}
 	if err := map2d.SetRoute(d, r); err != nil {
-		e.fail(err)
-		return
+		return err
 	}
 	e.holdIndex = next
 	e.status = fmt.Sprintf("Edited route    /    %d ticks", r.Len())
 	e.remember()
+	return nil
 }
 
 var routeInputs = []map2d.Input{
@@ -82,16 +91,21 @@ func (e *studio) paintRoute(p painter, dock image.Rectangle, y int) int {
 	makeButton := func(field string, dir int) button {
 		return button{field: "route/" + field, step: dir, do: func() { e.editRoute(field, dir) }}
 	}
-	row := func(field, label, value string) {
+	row := func(field, label, value string, typed ...number) {
 		x := x0 + (x1-x0)/3
 		p.text(image.Rect(x0, y, x, y+ctlH), label, theme.Small, theme.Quiet, false)
 		pair := [2]button{makeButton(field, -1), makeButton(field, 1)}
-		p.stepper(image.Rect(x, y, x1, y+ctlH), "", value, 0, &pair)
+		if at := image.Rect(x, y, x1, y+ctlH); len(typed) > 0 {
+			p.stepNumber(at, "", value, 0, &pair, typed[0])
+		} else {
+			p.stepper(at, "", value, 0, &pair)
+		}
 		y += ctlH + 3
 	}
 	row("hold", "Hold", fmt.Sprintf("%d of %d", e.holdIndex+1, len(r)))
 	row("input", "Input", routeNames[h.Input])
-	row("ticks", "Ticks", strconv.Itoa(h.Ticks))
+	row("ticks", "Ticks", strconv.Itoa(h.Ticks), number{now: float64(h.Ticks), lo: 1, hi: float64(map2d.MaxTicks - int(r.Len()) + h.Ticks), whole: true,
+		set: func(v float64) error { return e.changeRoute("ticks", 0, &v) }})
 	mid := (x0 + x1) / 2
 	p.button(image.Rect(x0, y, mid-2, y+ctlH), action{label: "Insert hold", off: len(r) == map2d.MaxHolds}, makeButton("insert", 1))
 	p.button(image.Rect(mid+2, y, x1, y+ctlH), action{label: "Remove", off: len(r) == 1}, makeButton("remove", -1))

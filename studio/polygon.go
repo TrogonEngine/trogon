@@ -1,6 +1,7 @@
 package studio
 
 import (
+	"errors"
 	"fmt"
 	"image"
 	"slices"
@@ -53,22 +54,29 @@ func splitEdge(poly *map2d.Polygon, at int, step float32) error {
 }
 
 func (e *studio) editPolygon(id uuid.UUID, field string, dir int) {
+	if err := e.changePolygon(id, field, dir, nil); err != nil {
+		e.fail(err)
+	}
+}
+
+// changePolygon takes a step, or puts a corner's X or Y at a typed value.
+func (e *studio) changePolygon(id uuid.UUID, field string, dir int, to *float64) error {
 	if !e.flat || e.play != nil || e.conflict != nil || e.layout != nil || e.current().id != id {
-		return
+		return nil
 	}
 	st := e.store()
 	obj, ok := st.Lookup(id)
 	if !ok {
-		return
+		return nil
 	}
 	c, ok := st.Get(obj, physics.ColliderComponentID).(*physics.Collider)
 	if !ok || c.Shape != physics.ShapeBox {
-		return
+		return nil
 	}
 	poly := map2d.GetPolygon(st, obj)
 	points := poly.Vertices()
 	if field != "enabled" && (!poly.Enabled || len(points) < 3 && field != "reset") {
-		return
+		return nil
 	}
 	at := e.vertex.at(id, len(points))
 	var err error
@@ -78,23 +86,26 @@ func (e *studio) editPolygon(id uuid.UUID, field string, dir int) {
 		at = 0
 	case "vertex":
 		e.vertex = vertexSelection{id, (at + dir + len(points)) % len(points)}
-		return
+		return nil
 	case "x", "y":
 		axis := 0
 		if field == "y" {
 			axis = 1
 		}
 		points[at][axis] += float32(dir) * e.stepSize()
+		if to != nil {
+			points[at][axis] = float32(*to)
+		}
 		err = poly.SetVertices(points)
 	case "insert":
 		if len(points) >= map2d.MaxVertices {
-			return
+			return nil
 		}
 		err = splitEdge(&poly, at, e.stepSize())
 		at++
 	case "remove":
 		if len(points) <= 3 {
-			return
+			return nil
 		}
 		err = poly.SetVertices(slices.Delete(points, at, at+1))
 		at = min(at, int(poly.Count)-1)
@@ -103,14 +114,16 @@ func (e *studio) editPolygon(id uuid.UUID, field string, dir int) {
 		poly.Enabled = true
 		at = 0
 	default:
-		return
+		return nil
+	}
+	if err != nil && to != nil {
+		return errors.New("The polygon must stay convex, with its corners in the same order")
 	}
 	if err == nil {
 		err = map2d.SetPolygon(e.scene.Document, id, poly)
 	}
 	if err != nil {
-		e.fail(err)
-		return
+		return err
 	}
 	e.vertex = vertexSelection{id, at}
 	e.status = "Box collider"
@@ -119,6 +132,7 @@ func (e *studio) editPolygon(id uuid.UUID, field string, dir int) {
 	}
 	e.refresh(id)
 	e.remember()
+	return nil
 }
 
 func (e *studio) paintPolygon(p painter, dock image.Rectangle, y int, n node) int {
@@ -151,16 +165,22 @@ func (e *studio) paintPolygon(p painter, dock image.Rectangle, y int, n node) in
 		return y + ctlH + 6
 	}
 	at := e.vertex.at(n.id, len(points))
-	row := func(field, label, value string) {
+	row := func(field, label, value string, typed ...number) {
 		x := x0 + (x1-x0)/3
 		p.text(image.Rect(x0, y, x, y+ctlH), label, theme.Small, theme.Quiet, false)
 		pair := [2]button{control(field, -1), control(field, 1)}
-		p.stepper(image.Rect(x, y, x1, y+ctlH), "", value, 0, &pair)
+		if at := image.Rect(x, y, x1, y+ctlH); len(typed) > 0 {
+			p.stepNumber(at, "", value, 0, &pair, typed[0])
+		} else {
+			p.stepper(at, "", value, 0, &pair)
+		}
 		y += ctlH + 3
 	}
 	row("vertex", "Vertex", fmt.Sprintf("%d of %d", at+1, len(points)))
-	row("x", "X (m)", tidy(fmt.Sprintf("%g", points[at][0])))
-	row("y", "Y (m)", tidy(fmt.Sprintf("%g", points[at][1])))
+	for axis, field := range []string{"x", "y"} {
+		row(field, "XY"[axis:axis+1]+" (m)", tidy(fmt.Sprintf("%g", points[at][axis])), number{unit: "m", now: float64(points[at][axis]), lo: -endless, hi: endless,
+			set: func(v float64) error { return e.changePolygon(n.id, field, 0, &v) }})
+	}
 	w := (x1 - x0) / 3
 	p.button(image.Rect(x0, y, x0+w-3, y+ctlH), action{label: "Insert", off: len(points) == map2d.MaxVertices}, control("insert", 1))
 	p.button(image.Rect(x0+w, y, x1-w, y+ctlH), action{label: "Remove", off: len(points) == 3}, control("remove", -1))

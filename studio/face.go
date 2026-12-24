@@ -1,6 +1,7 @@
 package studio
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -165,10 +166,15 @@ func editTimed[T any](items *[]T, times []time.Duration, at, to time.Duration, a
 	return nil
 }
 
-func (v *poseEditor) editFace(s *characters.Script, action string, dir int, to time.Duration) error {
+func (v *poseEditor) editFace(s *characters.Script, action string, dir int, to time.Duration, typed *float64) error {
 	tr := v.tracks[v.track]
 	at := v.sample.Cursor()
-	step := func(w float64) float64 { return max(0, min(1, w+float64(dir)*weightStep)) }
+	step := func(w float64) float64 {
+		if typed != nil {
+			return *typed
+		}
+		return max(0, min(1, w+float64(dir)*weightStep))
+	}
 	switch tr.kind {
 	case speechTrackKind:
 		k := v.cue()
@@ -195,6 +201,11 @@ func (v *poseEditor) editFace(s *characters.Script, action string, dir int, to t
 				return fmt.Errorf("speech blend too long")
 			}
 			s.Speech.Blend = max(0, s.Speech.Blend+time.Duration(dir)*10*time.Millisecond)
+			if typed != nil {
+				var err error
+				s.Speech.Blend, err = typedMillis(*typed)
+				return err
+			}
 			return nil
 		}
 		return editTimed(&s.Speech.Cues, tr.times, at, to, action, k)
@@ -216,6 +227,12 @@ func (v *poseEditor) editFace(s *characters.Script, action string, dir int, to t
 				return fmt.Errorf("blink duration too long")
 			}
 			*d = max(time.Millisecond, *d+time.Duration(dir)*10*time.Millisecond)
+			if typed != nil {
+				var err error
+				if *d, err = typedMillis(*typed); err != nil {
+					return err
+				}
+			}
 			if b.Open > math.MaxInt64-b.Close {
 				return fmt.Errorf("blink duration too long")
 			}
@@ -233,6 +250,9 @@ func (v *poseEditor) editFace(s *characters.Script, action string, dir int, to t
 		for i, field := range []string{"x", "y", "z"} {
 			if field == action {
 				k.Target[i] += float64(dir) * .1
+				if typed != nil {
+					k.Target[i] = *typed
+				}
 			}
 		}
 		return editTimed(&s.Gaze.Looks, tr.times, at, to, action, k)
@@ -258,7 +278,15 @@ func (v *poseEditor) editFace(s *characters.Script, action string, dir int, to t
 	return fmt.Errorf("unknown face track")
 }
 
-func (e *studio) changeFace(action string, dir int) error {
+// typedMillis reads the unit that the durations of a face are typed in.
+func typedMillis(v float64) (time.Duration, error) {
+	if v > math.MaxInt64/4/float64(time.Millisecond) {
+		return 0, errors.New("This duration is too long")
+	}
+	return time.Duration(math.Round(v * float64(time.Millisecond))), nil
+}
+
+func (e *studio) changeFace(action string, dir int, typed *float64) error {
 	c := &e.char
 	v := c.pose
 	line := v.sample.Line().ID
@@ -273,7 +301,7 @@ func (e *studio) changeFace(action string, dir int) error {
 		if c.line >= len(p.Lines) || p.Lines[c.line].ID != line {
 			return fmt.Errorf("line changed")
 		}
-		return v.editFace(&p.Lines[c.line].Script, action, dir, at)
+		return v.editFace(&p.Lines[c.line].Script, action, dir, at, typed)
 	})
 	if err != nil {
 		return err
@@ -282,28 +310,31 @@ func (e *studio) changeFace(action string, dir int) error {
 	return e.loadPose(line, v.tracks[v.track], at)
 }
 
-func (v *poseEditor) faceRows(row func(string, string, string)) string {
+func (v *poseEditor) faceRows(row func(string, string, string, ...number)) string {
+	millis := func(d time.Duration, lo float64) number {
+		return number{unit: "ms", now: float64(d) / float64(time.Millisecond), lo: lo, hi: endless}
+	}
 	switch v.tracks[v.track].kind {
 	case speechTrackKind:
 		k := v.cue()
 		row("viseme", "Viseme", orElse(strings.TrimPrefix(k.Viseme, "viseme."), "Rest"))
-		row("weight", "Weight", fmt.Sprintf("%.2f", k.Weight))
-		row("blend", "Blend", v.sample.Line().Script.Speech.Blend.String())
+		row("weight", "Weight", fmt.Sprintf("%.2f", k.Weight), number{now: k.Weight, hi: 1})
+		row("blend", "Blend", v.sample.Line().Script.Speech.Blend.String(), millis(v.sample.Line().Script.Speech.Blend, 0))
 		return "Select Rest to release the mouth. Blend applies to all speech cues."
 	case blinkTrack:
 		b := v.blink()
 		row("morph", "Morph", b.Morph)
-		row("close", "Close", b.Close.String())
-		row("open", "Open", b.Open.String())
+		row("close", "Close", b.Close.String(), millis(b.Close, 1))
+		row("open", "Open", b.Open.String(), millis(b.Open, 1))
 		return "Add a key to start a blink. The morph and durations apply to every blink."
 	case gazeTrack:
 		k := v.look()
 		for i, axis := range []string{"x", "y", "z"} {
-			row(axis, "Target "+strings.ToUpper(axis), fmt.Sprintf("%+.2f", k.Target[i]))
+			row(axis, "Target "+strings.ToUpper(axis), fmt.Sprintf("%+.2f", k.Target[i]), number{now: k.Target[i], lo: -endless, hi: endless})
 		}
 		return "Aim relative to the head. The eyes turn first, then the head follows."
 	default:
-		row("weight", "Weight", fmt.Sprintf("%.2f", v.expressionValue()))
+		row("weight", "Weight", fmt.Sprintf("%.2f", v.expressionValue()), number{now: v.expressionValue(), hi: 1})
 		return "The preview combines this expression with speech and blinks. Each step changes the expression by 0.05."
 	}
 }

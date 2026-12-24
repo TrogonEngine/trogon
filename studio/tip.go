@@ -45,7 +45,7 @@ func (e *studio) tipTarget() tipArea {
 	if e.menu != nil {
 		return e.menuTip()
 	}
-	if e.sheet != nil || e.closing != nil || e.game.host != nil || e.char.draft != nil || e.drag != nil || e.look != nil || e.access.inactive || e.painted.X == 0 {
+	if e.sheet != nil || e.closing != nil || e.game.host != nil || e.char.draft != nil || e.drag != nil || e.numbers.edit != nil || e.look != nil || e.access.inactive || e.painted.X == 0 {
 		return tipArea{}
 	}
 	if e.access.focus != "" {
