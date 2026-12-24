@@ -36,6 +36,11 @@ type SurfaceGraph struct {
 }
 
 // PixelNode inputs are one-based and always precede the consumer.
+//
+// The leaves surface_x, surface_y and surface_z are the direction the
+// surface faces in the world, without the normal map. A division by zero
+// gives zero. The base of a power is at least a millionth. A step is 1 where
+// its second input reaches the first.
 type PixelNode struct {
 	Op     string
 	Value  float32
@@ -44,11 +49,11 @@ type PixelNode struct {
 
 func PixelArity(op string) int {
 	switch op {
-	case "parameter", "u", "v", "world_x", "world_y", "world_z", "slope", "facing", "base_r", "base_g", "base_b", "height", "roughness_map", "metallic_map", "ao", "normal_x", "normal_y", "vertex_r", "vertex_g", "vertex_b", "mask_g", "mask_b", "mask_a":
+	case "parameter", "u", "v", "world_x", "world_y", "world_z", "slope", "facing", "base_r", "base_g", "base_b", "height", "roughness_map", "metallic_map", "ao", "normal_x", "normal_y", "vertex_r", "vertex_g", "vertex_b", "mask_g", "mask_b", "mask_a", "surface_x", "surface_y", "surface_z":
 		return 0
 	case "invert", "square", "smoothstep", "fract", "sin", "abs":
 		return 1
-	case "multiply", "add", "min", "max", "subtract", "noise":
+	case "multiply", "add", "min", "max", "subtract", "noise", "divide", "power", "step":
 		return 2
 	case "mix", "height_mix":
 		return 3
