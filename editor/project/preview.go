@@ -1,0 +1,91 @@
+package project
+
+import (
+	"errors"
+	"fmt"
+	"runtime/debug"
+
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/core/gameplay"
+)
+
+// Step is one tick of a preview's behaviour. It may change the running
+// copy freely; tick counts from 1.
+type Step func(st world.Store, tick uint64) error
+
+// Preview is a running copy of a scene: the world [Scene.Play] forks and
+// the behaviour that steps it. It never writes the document, its journal
+// or an editor session, so Stop or a failure leaves the scene as authored.
+type Preview struct {
+	World   *core.World // nil once stopped
+	Tick    uint64      // ticks completed
+	Failure error       // why the preview ended on its own, if it did
+	// Graphs is optional for hosts driving the simulation manually.
+	// Leave nil when gameplay.Plugin already runs the world's fixed ticks.
+	Graphs *gameplay.Runner
+	step   Step
+}
+
+// StartPreview forks the scene with Play. step may be nil for a copy that
+// only propagates transforms.
+func (s *Scene) StartPreview(step Step) (*Preview, error) {
+	w, err := s.Play()
+	if err != nil {
+		return nil, err
+	}
+	return &Preview{World: w, step: step}, nil
+}
+
+// Store returns the running copy's entities.
+func (p *Preview) Store() world.Store {
+	st, _ := world.StoreOf(p.World)
+	return st
+}
+
+// Step advances the copy by one tick. A step that returns an error or
+// panics ends the preview: the copy is destroyed, Failure holds the cause
+// with any panic's stack, and Step returns it. Like Stop, Step must run
+// between frames, never from a system.
+func (p *Preview) Step() (err error) {
+	if p.Failure != nil {
+		return p.Failure
+	}
+	if p.World == nil || !p.World.Alive() {
+		return errors.New("preview stopped")
+	}
+	tick := p.Tick + 1
+	defer func() {
+		if v := recover(); v != nil {
+			err = fmt.Errorf("preview tick %d: panic: %v\n%s", tick, v, debug.Stack())
+		}
+		if err != nil {
+			p.Failure = err
+			err = errors.Join(err, p.Stop())
+		}
+	}()
+	st := p.Store()
+	if p.step != nil {
+		if err := p.step(st, tick); err != nil {
+			return fmt.Errorf("preview tick %d: %w", tick, err)
+		}
+	}
+	if p.Graphs != nil {
+		if err := p.Graphs.Step(st, tick); err != nil {
+			return fmt.Errorf("preview tick %d: %w", tick, err)
+		}
+	}
+	st.Propagate()
+	p.Tick = tick
+	return nil
+}
+
+// Stop destroys the running copy. Calling it again does nothing.
+func (p *Preview) Stop() error {
+	w := p.World
+	p.World = nil
+	if w == nil || !w.Alive() {
+		return nil
+	}
+	return w.App().DestroyWorld(w)
+}

@@ -1,0 +1,258 @@
+package browser
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/json/v2"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/trogonengine/assets/bake"
+	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/editor/character"
+	projectcfg "github.com/trogonengine/editor/project"
+)
+
+// Binding identifies a single consumer field. A zero GUID denotes a path.
+// For a missing GUID, Target is empty. Paths here are project-relative.
+type Binding struct {
+	From, Field, Target string
+	GUID                assets.GUID
+	Node                string `json:",omitempty"`
+	span                pathSpan
+}
+
+// Dependencies indexes one read-only project snapshot. Orphans have no
+// known incoming reference. A game may still load them from code.
+type Dependencies struct {
+	Items             []Item
+	Direct, Consumers map[string][]Binding
+	Orphans           []string
+	Broken            []bake.Problem
+	files             map[string]bool
+	hashes            map[string][32]byte
+	incomplete        error
+}
+
+func linkOrder(a, b Binding) int {
+	return cmp.Or(strings.Compare(a.From, b.From), strings.Compare(a.Field, b.Field), strings.Compare(a.Target, b.Target), bytes.Compare(a.GUID[:], b.GUID[:]))
+}
+
+func sourceDoc(name string) bool {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".material", ".scene", ".prefab", ".character", ".gltf", ".glb", ".wgsl":
+		return true
+	}
+	return name == projectcfg.SettingsFile
+}
+
+// Inspect takes the project root (including assets, scenes and character
+// libraries). Unlike opening a baker, this never creates sidecars or caches.
+func Inspect(ctx context.Context, root *os.Root) (*Dependencies, error) {
+	list, err := ListContext(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	g := &Dependencies{Direct: map[string][]Binding{}, Consumers: map[string][]Binding{}, files: map[string]bool{}, hashes: map[string][32]byte{}}
+	owners := map[assets.GUID]string{}
+	byPath := map[string]Item{}
+	for _, item := range list {
+		owners[item.ID] = item.Path
+		byPath[item.Path] = item
+	}
+	types, err := bake.SceneReferenceTypes()
+	if err != nil {
+		return nil, err
+	}
+	var links []Binding
+	problem := func(name, msg string) { g.Broken = append(g.Broken, bake.Problem{Path: name, Msg: msg}) }
+	unreadable := func(name string, err error) {
+		problem(name, err.Error())
+		if g.incomplete == nil {
+			g.incomplete = fmt.Errorf("cannot inspect %s: %w", name, err)
+		}
+	}
+	count := 0
+	err = fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		count++
+		if count > 100000 {
+			return fmt.Errorf("too many files")
+		}
+		if name != "." && strings.HasPrefix(d.Name(), ".") {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		g.files[name] = true
+		if source, side := strings.CutSuffix(name, bake.MetaExt); side {
+			if _, ok := byPath[source]; !ok {
+				problem(name, "missing source "+source)
+			}
+			return nil
+		}
+		if !valid(name) {
+			return nil
+		}
+		item, tracked := byPath[name]
+		if !tracked {
+			if !sourceDoc(name) && importer(name) == nil && path.Ext(name) != ".bin" && path.Ext(name) != ".screen" {
+				return nil
+			}
+			item.Path = name
+		}
+		g.Items = append(g.Items, item)
+		if !sourceDoc(name) {
+			return nil
+		}
+		data, err := read(root, name, assets.DefaultLimits().MaxFileBytes)
+		if err != nil {
+			unreadable(name, err)
+			return nil
+		}
+		g.hashes[name] = sha256.Sum256(data)
+		var refs []bake.AssetReference
+		switch strings.ToLower(path.Ext(name)) {
+		case ".scene", ".prefab":
+			refs, err = bake.SceneReferences(types, data)
+		case ".material":
+			refs, err = bake.MaterialReferences(data)
+		default:
+			var paths []Binding
+			paths, err = pathLinks(name, data)
+			links = append(links, paths...)
+		}
+		if err != nil {
+			unreadable(name, err)
+			return nil
+		}
+		for _, ref := range refs {
+			links = append(links, Binding{From: name, Field: ref.Field, GUID: ref.GUID})
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	// A scene can use a glTF mesh/material GUID with no sidecar of its
+	// own. Dry-import only if a reference still needs an owner.
+	if slices.ContainsFunc(links, func(l Binding) bool { return !l.GUID.IsZero() && owners[l.GUID] == "" }) {
+		for _, m := range list {
+			if !character.IsSource(m.Path) {
+				continue
+			}
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			data, err := read(root, m.Path, assets.DefaultLimits().MaxFileBytes)
+			if err != nil {
+				return nil, err
+			}
+			side, err := meta(root, m.Path)
+			if err != nil {
+				return nil, err
+			}
+			dir, rel := root, m.Path
+			if assetRoot(rel) == "assets" {
+				dir, err = root.OpenRoot("assets")
+				if err != nil {
+					return nil, err
+				}
+				rel = strings.TrimPrefix(rel, "assets/")
+			}
+			sub, err := decode(ctx, dir, bake.GLTFImporter{}, rel, side, data)
+			if dir != root {
+				dir.Close()
+			}
+			if err != nil {
+				unreadable(m.Path, err)
+				continue
+			}
+			for _, out := range sub {
+				if old := owners[out.GUID]; old != "" && old != m.Path {
+					return nil, fmt.Errorf("duplicate asset %s in %s and %s", out.GUID, old, m.Path)
+				}
+				owners[out.GUID] = m.Path
+			}
+		}
+	}
+	slices.SortFunc(links, linkOrder)
+	nodes := map[string]map[string]bool{}
+	for _, l := range links {
+		if !l.GUID.IsZero() {
+			l.Target = owners[l.GUID]
+		}
+		g.Direct[l.From] = append(g.Direct[l.From], l)
+		if l.Target == "" {
+			problem(l.From, l.Field+": missing asset "+l.GUID.String())
+			continue
+		}
+		if !g.files[l.Target] {
+			problem(l.From, l.Field+": missing file "+l.Target)
+		} else if l.Node != "" {
+			if nodes[l.Target] == nil {
+				names, err := modelNodes(root, l.Target)
+				if err != nil {
+					unreadable(l.Target, err)
+				}
+				nodes[l.Target] = names
+			}
+			if !nodes[l.Target][l.Node] {
+				problem(l.From, l.Field+": missing part "+l.Target+"#"+l.Node)
+			}
+		}
+		g.Consumers[l.Target] = append(g.Consumers[l.Target], l)
+	}
+	for _, item := range g.Items {
+		if len(g.Consumers[item.Path]) == 0 && item.Path != projectcfg.SettingsFile {
+			g.Orphans = append(g.Orphans, item.Path)
+		}
+	}
+	return g, ctx.Err()
+}
+
+// Character presets name mesh nodes, so a present file can still contain
+// a broken part reference. No mesh buffers need to be imported to check it.
+func modelNodes(root *os.Root, name string) (map[string]bool, error) {
+	data, err := read(root, name, assets.DefaultLimits().MaxFileBytes)
+	if err != nil {
+		return nil, err
+	}
+	if strings.EqualFold(path.Ext(name), ".glb") {
+		data, err = glbJSON(data)
+		if err != nil {
+			return nil, err
+		}
+	}
+	var model struct {
+		Nodes []struct {
+			Name string `json:"name"`
+			Mesh *int   `json:"mesh"`
+		} `json:"nodes"`
+	}
+	if err := json.Unmarshal(data, &model); err != nil {
+		return nil, err
+	}
+	names := map[string]bool{}
+	for _, n := range model.Nodes {
+		if n.Mesh != nil {
+			names[n.Name] = true
+		}
+	}
+	return names, nil
+}

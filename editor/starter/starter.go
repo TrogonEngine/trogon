@@ -1,0 +1,271 @@
+// Package starter is a ready program for projects made in Studio. It opens
+// the project's first scene, simulates it and draws it, in a window of its own
+// or inside Studio's Play. A game can start with nothing else:
+//
+//	func main() { starter.Main() }
+//
+// and give Main plugins with rules of its own as it grows.
+package starter
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"image"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"runtime"
+	"time"
+
+	"github.com/trogonengine/assets"
+	"github.com/trogonengine/assets/bake"
+	"github.com/trogonengine/core"
+	contract "github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/core/contracts/world"
+	store "github.com/trogonengine/core/world"
+	"github.com/trogonengine/editor/document"
+	"github.com/trogonengine/editor/gameui"
+	"github.com/trogonengine/editor/map2d"
+	"github.com/trogonengine/editor/preview"
+	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/physics"
+	"github.com/trogonengine/render"
+	"github.com/trogonengine/render/scenerender"
+	"github.com/trogonengine/render/testscene"
+	"github.com/trogonengine/render/wgpu"
+	"github.com/trogonengine/render/window"
+)
+
+func init() { runtime.LockOSThread() } // the window belongs to the main thread
+
+// Main runs the game and ends the process when it fails. It takes the project
+// from the working folder, or from beside the program in a finished build.
+func Main(rules ...core.Plugin) {
+	dir := flag.String("project", "", "folder of the project (default: here, or beside the program)")
+	flag.Parse()
+	root, err := find(*dir)
+	if err == nil {
+		err = run(root, rules)
+	}
+	if err != nil {
+		slog.Error("the game stopped", "error", err)
+		if !inStudio() {
+			_ = window.ShowError("The game stopped", err.Error())
+		}
+		os.Exit(1)
+	}
+}
+
+// inStudio reports whether Studio's Play started this program: it names the
+// scene and reads the pictures from the standard output.
+func inStudio() bool { return os.Getenv("TROGON_SCENE") != "" }
+
+func find(dir string) (string, error) {
+	if dir != "" {
+		return filepath.Abs(dir)
+	}
+	var places []string
+	if here, err := os.Getwd(); err == nil {
+		places = append(places, here)
+	}
+	if self, err := os.Executable(); err == nil {
+		places = append(places, filepath.Dir(self))
+	}
+	for _, p := range places {
+		if info, err := os.Lstat(filepath.Join(p, project.SettingsFile)); err == nil && info.Mode().IsRegular() {
+			return p, nil
+		}
+	}
+	return "", fmt.Errorf("no %s here or beside the program", project.SettingsFile)
+}
+
+// firstScene is where the game starts.
+func firstScene(root string, s project.Settings) (string, error) {
+	if name := cmp.Or(os.Getenv("TROGON_SCENE"), s.GameScene); name != "" {
+		return name, nil
+	}
+	if len(s.Startup.Scenes) > 0 {
+		return s.Startup.Scenes[0], nil
+	}
+	ready, _, err := project.SceneFiles(root)
+	if err == nil && len(ready) == 0 {
+		err = errors.New("the project has no scene")
+	}
+	if err != nil {
+		return "", err
+	}
+	return ready[0], nil
+}
+
+func run(root string, rules []core.Plugin) error {
+	f, err := project.ReadSettings(root)
+	if err != nil {
+		return err
+	}
+	scene, err := firstScene(root, f.Values)
+	if err != nil {
+		return err
+	}
+	guid, err := project.SceneGUID(root, scene)
+	if err != nil {
+		return err
+	}
+	files, err := openFiles(root)
+	if err != nil {
+		return err
+	}
+	defer files.close()
+	s := f.Values
+	name := cmp.Or(s.Name, "Game")
+	g := &game{root: root, scene: scene, first: scene}
+	if s.Startup.Screen != nil {
+		g.startup = *s.Startup.Screen
+	}
+	plugins := []core.Plugin{store.New(), types{}, assets.NewPlugin(assets.Config{Source: files}), physics.New()}
+	view := scenerender.Config{World: project.PlayWorld(guid), Surface: true}
+	if inStudio() {
+		view.Surface = false // Studio asks for each picture; see picture
+		g.view = scenerender.New(view)
+		plugins = append(plugins, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{}), g.view, g)
+		app := core.NewApp(append(plugins, rules...)...)
+		return preview.Run(app, func(img *image.RGBA) error { return g.picture(app, img) })
+	}
+	win := window.New(window.Config{Title: name, Width: s.Window.Width, Height: s.Window.Height, Fixed: !s.Window.Resizable, NoVSync: !s.Window.VSync, MaxFPS: s.Window.MaxFPS})
+	g.lock, g.win, g.view = win.SetPointerLocked, win, scenerender.New(view)
+	plugins = append([]core.Plugin{win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{})}, append(plugins, g.view, g)...)
+	return win.Drive(context.Background(), core.NewApp(append(plugins, rules...)...))
+}
+
+// types are the components of 2D maps that the physics plugin does not know.
+type types struct{ core.BasePlugin }
+
+func (types) ID() string                  { return "starter.types" }
+func (types) Requires() []core.Capability { return []core.Capability{world.Capability} }
+func (types) Build(a *core.App) error     { return map2d.RegisterOwn(a) }
+
+// game plays one scene.
+type game struct {
+	core.BasePlugin
+	root, scene string
+	world       *core.World
+	lock        func(bool)
+	walk        walker
+
+	first   string // the scene that the game starts with
+	startup string // the screen that opens first
+	ui      *gameui.UI
+	last    time.Time
+	win     *window.Plugin
+	view    *scenerender.Plugin
+}
+
+func (*game) ID() string                  { return "starter.game" }
+func (*game) Requires() []core.Capability { return []core.Capability{world.Capability} }
+
+func (g *game) Build(a *core.App) error {
+	if err := a.AddSystem(core.PreUpdate, core.System{Name: "starter.input", ReadsRes: core.Types(core.T[*core.InputSnapshot]()), Run: g.input}); err != nil {
+		return err
+	}
+	if g.win != nil {
+		if err := g.addOverlay(a, g.win); err != nil {
+			return err
+		}
+	}
+	return g.walk.build(a, g)
+}
+
+func (g *game) Init(a *core.App) error {
+	s, err := project.Open(a, g.root, g.scene, document.Recovery{})
+	if err != nil {
+		return err
+	}
+	if g.world, err = s.Play(); err != nil {
+		return errors.Join(err, s.Document.Close())
+	}
+	if err := s.Document.Close(); err != nil {
+		return err
+	}
+	if err := g.openScreens(a, g.startup); err != nil {
+		return fmt.Errorf("screens: %w", err)
+	}
+	return nil
+}
+
+// picture draws the last frame at the size of Studio's view.
+func (g *game) picture(a *core.App, img *image.RGBA) error {
+	packets, ok := a.Resource[*gfx.Packets]()
+	if !ok {
+		return errors.New("nothing draws")
+	}
+	src, ok := packets.Front()
+	if !ok || src == nil {
+		return nil
+	}
+	st, _ := world.StoreOf(g.world)
+	w, h := img.Rect.Dx(), img.Rect.Dy()
+	v, ok := camera(st, float32(w)/float32(h))
+	if !ok {
+		return errors.New("the scene has no camera: add one in Studio")
+	}
+	v.Target, v.Width, v.Height = gfx.TargetOffscreen, uint32(w), uint32(h)
+	p := *src
+	p.Views = []gfx.View{v}
+	r := a.MustResource[gfx.Renderer]()
+	if err := r.Render(&p); err != nil {
+		return err
+	}
+	if err := r.(*render.Renderer).ReadView(0, img.Pix); err != nil {
+		return err
+	}
+	g.overlay(img)
+	return nil
+}
+
+// files are the engine's own shapes and the assets of the project.
+type files struct {
+	*assets.MemSource
+	baker *bake.Baker
+}
+
+func openFiles(root string) (*files, error) {
+	f := &files{MemSource: assets.NewMemSource()}
+	for _, b := range testscene.Assets() {
+		if err := f.Put(b); err != nil {
+			return nil, err
+		}
+	}
+	dir := filepath.Join(root, "assets")
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return f, nil
+	}
+	// The cache belongs to the person who plays: the game's own folder may
+	// be read-only.
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return nil, err
+	}
+	f.baker, err = bake.Open(bake.Config{Root: dir, CacheDir: filepath.Join(cache, "trogon-starter")})
+	if err != nil {
+		return nil, fmt.Errorf("assets: %w", err)
+	}
+	return f, nil
+}
+
+// Open implements assets.Source.
+func (f *files) Open(ctx context.Context, id contract.GUID) ([]byte, error) {
+	b, err := f.MemSource.Open(ctx, id)
+	if err != nil && f.baker != nil {
+		return f.baker.Open(ctx, id)
+	}
+	return b, err
+}
+
+func (f *files) close() {
+	if f.baker != nil {
+		_ = f.baker.Close()
+	}
+}

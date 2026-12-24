@@ -1,0 +1,28 @@
+// The options of the game. Your program gives the sliders their meaning.
+Stack {
+    width: fill
+    height: fill
+    background: "#0f1b24"
+
+    Column {
+        id: options
+        anchor: center
+        width: 320
+        gap: 12
+        align: stretch
+        Text { id: title; text: "Options"; style: title }
+        Row {
+            gap: 12
+            align: center
+            Text { text: "Music"; width: 90 }
+            Slider { id: music; value: 0.7; width: fill }
+        }
+        Row {
+            gap: 12
+            align: center
+            Text { text: "Sounds"; width: 90 }
+            Slider { id: sounds; value: 0.8; width: fill }
+        }
+        Button { id: back; text: "Back"; action: back }
+    }
+}

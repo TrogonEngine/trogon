@@ -1,0 +1,223 @@
+// Resize the device or change DPI. Every card keeps the same layout rules.
+Column {
+    width: fill
+    height: fill
+    background: "#061b2a"
+    padding: 32
+    gap: 20
+    when width < 720 { padding: 16; gap: 12 }
+    when height < 400 { padding: 12; gap: 8 }
+
+    Wrap {
+        id: heading
+        gap: 14
+        width: fill
+        align: center
+        Text {
+            text: "Field guide"
+            size: 38
+            bold: true
+            color: "#fff4d8"
+            when width < 720 { size: 26 }
+        }
+        Row {
+            padding: [10, 5]
+            radius: 6
+            background: "#104859"
+            Text { text: "15 supplies"; color: "#69f5d6"; size: 14; bold: true }
+        }
+    }
+
+    Scroll {
+        width: fill
+        height: fill
+        AutoGrid {
+            id: gear
+            width: fill
+            minCellWidth: 204
+            maxColumns: 5
+            gap: 12
+            padding: 4
+            Column {
+                background: "#0e344b"
+                border: 1
+                borderColor: "#27536b"
+                radius: 10
+                padding: 14
+                gap: 5
+                align: center
+                Image { source: "expedition/map.png"; width: 58; height: 58; alt: "Map" }
+                Text { text: "Map"; bold: true; size: 17 }
+                Text { text: "Route planning"; size: 14; color: "#acd1db" }
+            }
+            Column {
+                background: "#0e344b"
+                border: 1
+                borderColor: "#27536b"
+                radius: 10
+                padding: 14
+                gap: 5
+                align: center
+                Image { source: "expedition/compass.png"; width: 58; height: 58; alt: "Compass" }
+                Text { text: "Compass"; bold: true; size: 17 }
+                Text { text: "Direction"; size: 14; color: "#acd1db" }
+            }
+            Column {
+                background: "#0e344b"
+                border: 1
+                borderColor: "#27536b"
+                radius: 10
+                padding: 14
+                gap: 5
+                align: center
+                Image { source: "expedition/rope.png"; width: 58; height: 58; alt: "Rope" }
+                Text { text: "Rope"; bold: true; size: 17 }
+                Text { text: "Climbing"; size: 14; color: "#acd1db" }
+            }
+            Column {
+                background: "#0e344b"
+                border: 1
+                borderColor: "#27536b"
+                radius: 10
+                padding: 14
+                gap: 5
+                align: center
+                Image { source: "expedition/boots.png"; width: 58; height: 58; alt: "Boots" }
+                Text { text: "Boots"; bold: true; size: 17 }
+                Text { text: "Foot protection"; size: 14; color: "#acd1db" }
+            }
+            Column {
+                background: "#0e344b"
+                border: 1
+                borderColor: "#27536b"
+                radius: 10
+                padding: 14
+                gap: 5
+                align: center
+                Image { source: "expedition/gloves.png"; width: 58; height: 58; alt: "Gloves" }
+                Text { text: "Gloves"; bold: true; size: 17 }
+                Text { text: "Grip"; size: 14; color: "#acd1db" }
+            }
+            Column {
+                background: "#0e344b"
+                border: 1
+                borderColor: "#27536b"
+                radius: 10
+                padding: 14
+                gap: 5
+                align: center
+                Image { source: "expedition/torch.png"; width: 58; height: 58; alt: "Torch" }
+                Text { text: "Torch"; bold: true; size: 17 }
+                Text { text: "Night travel"; size: 14; color: "#acd1db" }
+            }
+            Column {
+                background: "#0e344b"
+                border: 1
+                borderColor: "#27536b"
+                radius: 10
+                padding: 14
+                gap: 5
+                align: center
+                Image { source: "expedition/tent.png"; width: 58; height: 58; alt: "Tent" }
+                Text { text: "Tent"; bold: true; size: 17 }
+                Text { text: "Shelter"; size: 14; color: "#acd1db" }
+            }
+            Column {
+                background: "#0e344b"
+                border: 1
+                borderColor: "#27536b"
+                radius: 10
+                padding: 14
+                gap: 5
+                align: center
+                Image { source: "expedition/blanket.png"; width: 58; height: 58; alt: "Blanket" }
+                Text { text: "Blanket"; bold: true; size: 17 }
+                Text { text: "Warmth"; size: 14; color: "#acd1db" }
+            }
+            Column {
+                background: "#0e344b"
+                border: 1
+                borderColor: "#27536b"
+                radius: 10
+                padding: 14
+                gap: 5
+                align: center
+                Image { source: "expedition/flint.png"; width: 58; height: 58; alt: "Flint" }
+                Text { text: "Flint"; bold: true; size: 17 }
+                Text { text: "Fire starter"; size: 14; color: "#acd1db" }
+            }
+            Column {
+                background: "#0e344b"
+                border: 1
+                borderColor: "#27536b"
+                radius: 10
+                padding: 14
+                gap: 5
+                align: center
+                Image { source: "expedition/lantern.png"; width: 58; height: 58; alt: "Lantern" }
+                Text { text: "Lantern"; bold: true; size: 17 }
+                Text { text: "Camp light"; size: 14; color: "#acd1db" }
+            }
+            Column {
+                background: "#0e344b"
+                border: 1
+                borderColor: "#27536b"
+                radius: 10
+                padding: 14
+                gap: 5
+                align: center
+                Image { source: "expedition/candle.png"; width: 58; height: 58; alt: "Candle" }
+                Text { text: "Candle"; bold: true; size: 17 }
+                Text { text: "Backup light"; size: 14; color: "#acd1db" }
+            }
+            Column {
+                background: "#0e344b"
+                border: 1
+                borderColor: "#27536b"
+                radius: 10
+                padding: 14
+                gap: 5
+                align: center
+                Image { source: "expedition/water.png"; width: 58; height: 58; alt: "Water" }
+                Text { text: "Water"; bold: true; size: 17 }
+                Text { text: "Hydration"; size: 14; color: "#acd1db" }
+            }
+            Column {
+                background: "#0e344b"
+                border: 1
+                borderColor: "#27536b"
+                radius: 10
+                padding: 14
+                gap: 5
+                align: center
+                Image { source: "expedition/flask.png"; width: 58; height: 58; alt: "Flask" }
+                Text { text: "Flask"; bold: true; size: 17 }
+                Text { text: "Water storage"; size: 14; color: "#acd1db" }
+            }
+            Column {
+                background: "#0e344b"
+                border: 1
+                borderColor: "#27536b"
+                radius: 10
+                padding: 14
+                gap: 5
+                align: center
+                Image { source: "expedition/bread.png"; width: 58; height: 58; alt: "Bread" }
+                Text { text: "Bread"; bold: true; size: 17 }
+                Text { text: "Food"; size: 14; color: "#acd1db" }
+            }
+            Column {
+                background: "#0e344b"
+                border: 1
+                borderColor: "#27536b"
+                radius: 10
+                padding: 14
+                gap: 5
+                align: center
+                Image { source: "expedition/tea.png"; width: 58; height: 58; alt: "Tea" }
+                Text { text: "Tea"; bold: true; size: 17 }
+                Text { text: "Hot drink"; size: 14; color: "#acd1db" }
+            }
+        }
+    }
+}

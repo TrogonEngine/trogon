@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "entities": [
+    {
+      "id": "6a1d3c52-90b4-4f6e-8d21-5c7e9b0f4a13",
+      "components": {
+        "procedural.graph": {
+          "seed": 7,
+          "source": "graphs/grove.procgraph"
+        },
+        "world.name": {
+          "text": "Grove"
+        }
+      }
+    }
+  ]
+}

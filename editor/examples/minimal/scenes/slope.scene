@@ -1,0 +1,146 @@
+{
+  "schema_version": 1,
+  "entities": [
+    {
+      "id": "6b93555c-6f22-4432-9499-5e1bb0abb913",
+      "components": {
+        "map2d.route": {
+          "holds": [
+            {
+              "input": "right",
+              "ticks": 180
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "6f9b67ff-3724-4327-a69b-dc0012247a5d",
+      "components": {
+        "world.name": {
+          "text": "Ramp"
+        },
+        "world.transform": {
+          "position": [
+            3,
+            1,
+            0
+          ]
+        },
+        "physics.collider": {
+          "shape": 0,
+          "half_extents": [
+            2,
+            1,
+            0.5
+          ],
+          "trigger": false
+        },
+        "map2d.polygon": {
+          "enabled": true,
+          "count": 3,
+          "p0": [
+            -2,
+            -1
+          ],
+          "p1": [
+            2,
+            -1
+          ],
+          "p2": [
+            2,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "id": "886daf26-b024-43fa-9bbe-35342dfcb44c",
+      "components": {
+        "world.name": {
+          "text": "Player"
+        },
+        "world.transform": {
+          "position": [
+            0,
+            0,
+            0
+          ]
+        },
+        "physics.character": {}
+      }
+    },
+    {
+      "id": "a6f88a4a-a962-4f82-83bd-588eb5c3af93",
+      "components": {
+        "world.name": {
+          "text": "Goal"
+        },
+        "world.transform": {
+          "position": [
+            6.5,
+            2.5,
+            0
+          ]
+        },
+        "physics.collider": {
+          "shape": 0,
+          "half_extents": [
+            0.25,
+            0.5,
+            0.5
+          ],
+          "trigger": true
+        }
+      }
+    },
+    {
+      "id": "ad431205-f347-475e-8706-3fd75e0e7281",
+      "components": {
+        "world.name": {
+          "text": "Landing"
+        },
+        "world.transform": {
+          "position": [
+            7,
+            1.75,
+            0
+          ]
+        },
+        "physics.collider": {
+          "shape": 0,
+          "half_extents": [
+            2,
+            0.25,
+            0.5
+          ],
+          "trigger": false
+        }
+      }
+    },
+    {
+      "id": "b4fbf2d7-4122-4c4b-91d0-4461dae9f0b5",
+      "components": {
+        "world.name": {
+          "text": "Start"
+        },
+        "world.transform": {
+          "position": [
+            -0.5,
+            -0.25,
+            0
+          ]
+        },
+        "physics.collider": {
+          "shape": 0,
+          "half_extents": [
+            1.5,
+            0.25,
+            0.5
+          ],
+          "trigger": false
+        }
+      }
+    }
+  ]
+}

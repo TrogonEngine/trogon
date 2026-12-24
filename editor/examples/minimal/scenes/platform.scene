@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "entities": [
+    {
+      "id": "1d9f76f6-6c90-49c7-af1f-07020b4b7d20",
+      "components": {
+        "physics.collider": {
+          "half_extents": [
+            2.5,
+            0.5,
+            0.5
+          ],
+          "shape": 0,
+          "trigger": false
+        },
+        "world.name": {
+          "text": "Floor A"
+        },
+        "world.transform": {
+          "position": [1.5, -0.5, 0]
+        }
+      }
+    },
+    {
+      "id": "3916fab4-c05d-449e-afbd-a83996bf0849",
+      "components": {
+        "physics.character": {},
+        "world.name": {
+          "text": "Player"
+        },
+        "world.transform": {
+          "position": [0, 0, 0]
+        }
+      }
+    },
+    {
+      "id": "821bb47b-1cf7-4b2c-8863-e4630d04a04f",
+      "components": {
+        "physics.collider": {
+          "half_extents": [
+            0.5,
+            1,
+            0.5
+          ],
+          "shape": 0,
+          "trigger": true
+        },
+        "world.name": {
+          "text": "Goal"
+        },
+        "world.transform": {
+          "position": [10, 1, 0]
+        }
+      }
+    },
+    {
+      "id": "d06f7fb5-3726-43fe-891e-f97c436d4b54",
+      "components": {
+        "physics.collider": {
+          "half_extents": [
+            3,
+            0.5,
+            0.5
+          ],
+          "shape": 0,
+          "trigger": false
+        },
+        "world.name": {
+          "text": "Floor B"
+        },
+        "world.transform": {
+          "position": [8, -0.5, 0]
+        }
+      }
+    },
+    {
+      "id": "d653062a-08e7-475b-8a20-14806ef99f65",
+      "components": {
+        "physics.collider": {
+          "half_extents": [
+            0.5,
+            0.75,
+            0.5
+          ],
+          "shape": 0,
+          "trigger": false
+        },
+        "world.name": {
+          "text": "Wall"
+        },
+        "world.transform": {
+          "position": [7, 0.75, 0]
+        }
+      }
+    }
+  ]
+}

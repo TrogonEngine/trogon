@@ -1,0 +1,122 @@
+// Package framepipe transports one requested frame at a time. Only the host
+// chooses allocation sizes. Stdout from an unrelated executable fails closed.
+package framepipe
+
+import (
+	"encoding/binary"
+	"errors"
+	"image"
+	"io"
+
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/editor/preview/control"
+)
+
+const MaxEvents = 1024
+const frameMagic = 0x31464754 // TGF1
+
+var ErrFrame = errors.New("invalid Go preview frame")
+
+type header struct {
+	Magic, Sequence, Width, Height, Count uint32
+}
+
+func Valid(size image.Point) bool {
+	return size.X > 0 && size.Y > 0 && size.X <= 4096 && size.Y <= 4096 && size.X*size.Y <= 4096*2160
+}
+
+func buffer(img *image.RGBA, size image.Point) *image.RGBA {
+	if img == nil || img.Rect.Size() != size {
+		return image.NewRGBA(image.Rectangle{Max: size})
+	}
+	return img
+}
+
+// Request sends inputs and receives a complete matching RGBA8 reply.
+func Request(in io.Writer, out io.Reader, seq uint32, size image.Point, events []core.InputEvent, img *image.RGBA, command Command) (*image.RGBA, []control.Status, error) {
+	if !Valid(size) || len(events) > MaxEvents {
+		return nil, nil, ErrFrame
+	}
+	h := header{frameMagic, seq, uint32(size.X), uint32(size.Y), uint32(len(events))}
+	order := binary.LittleEndian
+	if err := binary.Write(in, order, h); err != nil {
+		return nil, nil, err
+	}
+	if err := binary.Write(in, order, command); err != nil {
+		return nil, nil, err
+	}
+	if len(events) > 0 {
+		if err := binary.Write(in, order, events); err != nil {
+			return nil, nil, err
+		}
+	}
+	var response header
+	if err := binary.Read(out, order, &response); err != nil {
+		return nil, nil, err
+	}
+	if response != h {
+		return nil, nil, ErrFrame
+	}
+	rows, err := readReport(out)
+	if err != nil {
+		return nil, nil, err
+	}
+	img = buffer(img, size)
+	_, err = io.ReadFull(out, img.Pix)
+	return img, rows, err
+}
+
+// Serve lends a packed image to draw for the duration of each call. The game's
+// time is slow times slower than that of the clock.
+func Serve(in io.Reader, out io.Writer, draw func(img *image.RGBA, events []core.InputEvent, slow int) error, workers ...control.Worker) error {
+	registry, err := register(workers)
+	if err != nil {
+		return err
+	}
+	var img *image.RGBA
+	var events []core.InputEvent
+	order := binary.LittleEndian
+	for seq := uint32(1); ; seq++ {
+		var h header
+		err := binary.Read(in, order, &h)
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		size := image.Pt(int(h.Width), int(h.Height))
+		if h.Magic != frameMagic || h.Sequence != seq || !Valid(size) || h.Count > MaxEvents {
+			return ErrFrame
+		}
+		var cmd Command
+		if err := binary.Read(in, order, &cmd); err != nil {
+			return err
+		}
+		if int(h.Count) > cap(events) {
+			events = make([]core.InputEvent, h.Count)
+		}
+		events = events[:h.Count]
+		if h.Count > 0 {
+			if err := binary.Read(in, order, events); err != nil {
+				return err
+			}
+		}
+		if err := registry.execute(cmd); err != nil {
+			return err
+		}
+		img = buffer(img, size)
+		if err := draw(img, events, max(1, registry.slow)); err != nil {
+			return err
+		}
+		if err := binary.Write(out, order, h); err != nil {
+			return err
+		}
+		if err := writeReport(out, registry.report()); err != nil {
+			return err
+		}
+		if _, err := out.Write(img.Pix); err != nil {
+			return err
+		}
+	}
+}

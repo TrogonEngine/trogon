@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "entities": [
+    {
+      "id": "1c55a97f-56f0-4f21-9537-e0cd9bf13fa9",
+      "components": {
+        "world.name": {
+          "text": "Post C"
+        },
+        "world.transform": {
+          "position": [1.5, 0, 2]
+        }
+      }
+    },
+    {
+      "id": "325bb583-3a3d-402e-8732-46c255f2b327",
+      "components": {
+        "world.name": {
+          "text": "Post B"
+        },
+        "world.transform": {
+          "position": [1, 0, 0.5]
+        }
+      }
+    },
+    {
+      "id": "76583772-bce1-40bc-9b73-27d32f67c7d1",
+      "components": {
+        "world.name": {
+          "text": "Post D"
+        },
+        "world.transform": {
+          "position": [5, 0, 1]
+        }
+      }
+    },
+    {
+      "id": "a8e46191-cb98-4b20-840b-3d1b6d4f5ba7",
+      "components": {
+        "world.name": {
+          "text": "Post E"
+        },
+        "world.transform": {
+          "position": [8, 0, 4]
+        }
+      }
+    },
+    {
+      "id": "e9f748e7-0ba9-4abd-becb-f3834598f755",
+      "components": {
+        "world.name": {
+          "text": "Post A"
+        },
+        "world.transform": {
+          "position": [0, 0, 0]
+        }
+      }
+    }
+  ]
+}

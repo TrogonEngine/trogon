@@ -1,0 +1,284 @@
+{
+  "schema_version": 1,
+  "id": "beacon",
+  "rig": {
+    "id": "beacon",
+    "bind_pose": "gltf-bind:98d3bf1c4cd105470d50bc5aa24e1348",
+    "slots": [
+      {
+        "id": "body"
+      },
+      {
+        "id": "head",
+        "attach": "head"
+      },
+      {
+        "id": "face",
+        "attach": "head"
+      }
+    ]
+  },
+  "library": "mesh",
+  "parts": [
+    "mesh/guide.gltf#Chassis",
+    "mesh/guide.gltf#Helmet",
+    "mesh/guide.gltf#Display"
+  ],
+  "weights": {
+    "smile": 0.2
+  },
+  "lines": [
+    {
+      "id": "greet",
+      "text": "Hello there, welcome aboard.",
+      "audio": "audio/greet.ogg",
+      "fps": 30,
+      "length_ns": 1500000000,
+      "script": {
+        "expression": [
+          {
+            "morph": "brow_up",
+            "keys": [
+              {
+                "at_ns": 0,
+                "value": 0
+              },
+              {
+                "at_ns": 400000000,
+                "value": 0.6
+              },
+              {
+                "at_ns": 1200000000,
+                "value": 0.1
+              }
+            ]
+          },
+          {
+            "morph": "smile",
+            "keys": [
+              {
+                "at_ns": 0,
+                "value": 0.2
+              },
+              {
+                "at_ns": 1000000000,
+                "value": 0.7
+              }
+            ]
+          }
+        ],
+        "speech": {
+          "cues": [
+            {
+              "at_ns": 100000000,
+              "viseme": "viseme.aa",
+              "weight": 1
+            },
+            {
+              "at_ns": 250000000,
+              "viseme": "viseme.mm",
+              "weight": 0.9
+            },
+            {
+              "at_ns": 380000000,
+              "viseme": "viseme.oh",
+              "weight": 0.8
+            },
+            {
+              "at_ns": 520000000
+            },
+            {
+              "at_ns": 700000000,
+              "viseme": "viseme.aa",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 860000000,
+              "viseme": "viseme.oh",
+              "weight": 1
+            },
+            {
+              "at_ns": 1000000000,
+              "viseme": "viseme.mm",
+              "weight": 0.6
+            },
+            {
+              "at_ns": 1150000000
+            }
+          ],
+          "blend_ns": 40000000,
+          "mouth": [
+            "smile"
+          ]
+        },
+        "blink": {
+          "morph": "blink",
+          "starts_ns": [
+            300000000,
+            1100000000
+          ],
+          "close_ns": 60000000,
+          "open_ns": 100000000
+        },
+        "gaze": {
+          "looks": [
+            {
+              "at_ns": 0,
+              "target": [
+                0,
+                0,
+                1
+              ]
+            },
+            {
+              "at_ns": 600000000,
+              "target": [
+                1.5,
+                0.2,
+                1
+              ]
+            },
+            {
+              "at_ns": 1300000000,
+              "target": [
+                -0.4,
+                0,
+                1
+              ]
+            }
+          ],
+          "eyes": {
+            "yaw": 0.5,
+            "pitch": 0.35
+          },
+          "head": {
+            "yaw": 1,
+            "pitch": 0.5
+          }
+        }
+      },
+      "body": [
+        {
+          "joint": "head",
+          "keys": [
+            {
+              "at_ns": 0,
+              "yaw": 0,
+              "pitch": 0,
+              "roll": 0
+            },
+            {
+              "at_ns": 500000000,
+              "yaw": 0.1,
+              "pitch": -0.05,
+              "roll": 0
+            },
+            {
+              "at_ns": 1200000000,
+              "yaw": -0.05,
+              "pitch": 0.05,
+              "roll": 0
+            }
+          ]
+        },
+        {
+          "joint": "hips",
+          "keys": [
+            {
+              "at_ns": 0,
+              "yaw": 0,
+              "pitch": 0,
+              "roll": 0
+            },
+            {
+              "at_ns": 1500000000,
+              "yaw": 0.05,
+              "pitch": 0,
+              "roll": 0.02
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "farewell",
+      "text": "Safe travels.",
+      "fps": 24,
+      "length_ns": 900000000,
+      "script": {
+        "speech": {
+          "cues": [
+            {
+              "at_ns": 80000000,
+              "viseme": "viseme.aa",
+              "weight": 0.8
+            },
+            {
+              "at_ns": 300000000,
+              "viseme": "viseme.oh",
+              "weight": 0.9
+            },
+            {
+              "at_ns": 560000000
+            }
+          ],
+          "blend_ns": 30000000
+        },
+        "blink": {},
+        "gaze": {
+          "looks": [
+            {
+              "at_ns": 0,
+              "target": [
+                0,
+                0,
+                1
+              ]
+            },
+            {
+              "at_ns": 600000000,
+              "target": [
+                -0.8,
+                0.1,
+                1
+              ]
+            }
+          ],
+          "eyes": {
+            "yaw": 0.5,
+            "pitch": 0.35
+          },
+          "head": {
+            "yaw": 1,
+            "pitch": 0.5
+          }
+        }
+      },
+      "body": [
+        {
+          "joint": "head",
+          "keys": [
+            {
+              "at_ns": 0,
+              "yaw": 0,
+              "pitch": 0,
+              "roll": 0
+            },
+            {
+              "at_ns": 450000000,
+              "yaw": 0,
+              "pitch": 0.15,
+              "roll": 0
+            },
+            {
+              "at_ns": 900000000,
+              "yaw": 0,
+              "pitch": 0,
+              "roll": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
