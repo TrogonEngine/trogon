@@ -267,7 +267,7 @@ type action struct {
 func press(k platform.Key, ctrl bool) button { return button{key: k, ctrl: ctrl} }
 
 func (p painter) register(r image.Rectangle, b button) {
-	b.bounds = r
+	b.bounds, b.shortcut = r, p.e.keyText(b.shortcut)
 	p.e.buttons = append(p.e.buttons, b)
 }
 
@@ -327,6 +327,7 @@ func (p painter) content(r image.Rectangle, a action, c uint32, bold bool) {
 		return
 	}
 	x, x1 := r.Min.X+10, r.Max.X-10
+	a.key = p.e.keyText(a.key)
 	if a.key != "" && p.e.options().ButtonKeys {
 		x1 = p.keycap(x1+2, mid, a.key, quiet, rim) - 6
 	}

@@ -21,7 +21,7 @@ type lookDrag struct {
 
 // canLook reports whether a scene view is in front, with nothing over it.
 func (e *studio) canLook() bool {
-	return !e.panelOpen && !e.design.on && !e.char.on && e.game.host == nil && e.closing == nil && !e.quitApproved &&
+	return !e.panelOpen && e.sheet == nil && !e.design.on && !e.char.on && e.game.host == nil && e.closing == nil && !e.quitApproved &&
 		e.previewDoc == nil && e.surfaceEditor == nil && !e.frameReport.open && e.assetPanel == nil &&
 		e.char.draft == nil && e.compare.run == nil && !e.logicCanvas()
 }

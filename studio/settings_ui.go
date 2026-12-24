@@ -129,7 +129,7 @@ func (e *studio) paintSettings(p painter) {
 	heading, icon := "Studio settings", "settings"
 	if e.draft != nil {
 		pages = e.draft.sections(e)
-		heading, icon = "Project settings", "assets"
+		heading, icon = "Project settings", "settings"
 	}
 	p.fill(image.Rectangle{Max: p.size}, theme.Edge)
 	// Keep the five rows of a settings page visible at 960 × 600. On
@@ -255,6 +255,7 @@ func (e *studio) paintSettings(p painter) {
 			e.change(opts)
 		}})
 	}
+	e.paintShortcutsLink(p, title, image.Rect(edge-266, y+75, edge-136, y+103))
 	p.text(image.Rect(left, y, left+167, y+68), title, 17, theme.Bright, true)
 	search := image.Rect(edge-292, y+16, edge-40, y+52)
 	line, fg := uint32(theme.Bevel), uint32(theme.Quiet)
@@ -386,7 +387,7 @@ func (e *studio) paintSettings(p painter) {
 		message, tint = "Changes are saved automatically for this user.", theme.Quiet
 	}
 	p.paragraph(left, edge-288, bottom-52, message, tint, 2)
-	p.button(image.Rect(edge-272, bottom-52, edge-100, bottom-20), action{label: "Project settings", icon: "assets"}, button{field: "settings/project", do: e.openProjectPanel})
+	p.button(image.Rect(edge-272, bottom-52, edge-100, bottom-20), action{label: "Project settings", icon: "settings"}, button{field: "settings/project", do: e.openProjectPanel})
 	p.button(image.Rect(edge-88, bottom-52, edge, bottom-20), action{label: "Done", primary: true}, button{field: "settings/done", do: e.toggleSettings})
 }
 

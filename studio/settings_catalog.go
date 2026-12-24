@@ -96,7 +96,7 @@ func (s *Settings) sections() []settingsSection {
 			toggleOption("grid3d", "3D floor grid", "Show a reference floor in scenes without terrain.", &s.Grid3D),
 			toggleOption("grid2d", "2D grid", "Show metre lines behind the map.", &s.Grid2D),
 			toggleOption("axes", "2D axes", "Draw the horizontal and vertical origin lines.", &s.Axes2D),
-			toggleOption("axes3d", "3D view buttons", "Show the axes, perspective and saved views in the corner of the 3D view.", &s.Axes3D),
+			toggleOption("axes3d", "3D view buttons", "Show the View menu, axes and saved views over the 3D view.", &s.Axes3D),
 			toggleOption("highlight", "Selection highlight", "Outline selected objects and tiles.", &s.Highlight),
 			numberOption("fov", "3D field of view", "Set the vertical angle of the editor camera.", &s.FieldOfView, []int{0, 30, 40, 45, 55, 60, 70, 75, 80, 90, 100}, units("°", "Default")),
 		}},
@@ -163,7 +163,7 @@ func (s Settings) validate() error {
 		}
 		seen[key] = true
 	}
-	return nil
+	return s.validateShortcuts()
 }
 
 func (s Settings) functionKeys() [5]int {
@@ -173,6 +173,9 @@ func (s Settings) functionKeys() [5]int {
 func (s *Settings) resetSection(index int) {
 	defaults := DefaultSettings()
 	from := defaults.sections()[index]
+	if from.title == "Shortcuts" {
+		s.Shortcuts = ""
+	}
 	for i, row := range s.sections()[index].rows {
 		if row.number != nil {
 			*row.number = *from.rows[i].number

@@ -1,6 +1,6 @@
 # Project settings
 
-Use **Ctrl+.** in Studio to set up one project. The **folder beside the gear** opens the same panel. Studio keeps a draft until you choose **Apply** or press **Ctrl+S** inside the panel. The shared file is `trogon.project.json` in the project root. It can be checked into source control.
+Use **Ctrl+.** in Studio to set up one project. The **gear** in the top bar opens the same panel. Studio keeps a draft until you choose **Apply** or press **Ctrl+S** inside the panel. The shared file is `trogon.project.json` in the project root. It can be checked into source control.
 
 ## Lighting, device profiles and audio
 

@@ -58,7 +58,10 @@ func (e *studio) openRooms(a *core.App) error {
 	restored := false
 	if e.recover || e.prefs != nil && e.prefs.RestoreSession {
 		s, err := project.ReadSession(e.root, e.key())
-		if err == nil && (e.recover || strings.Join(s.Open, ",") == e.path) {
+		if err == nil && (e.recover || e.keepTabs || strings.Join(s.Open, ",") == e.path) {
+			if !e.recover {
+				s = lastTabs(e.root, s, state)
+			}
 			state, restored = s, true
 		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
@@ -198,7 +201,7 @@ func (e *studio) saveViews(automatic, scenesSaved bool) error {
 	if draft || scenesSaved && e.unsaved() {
 		return errors.New("finish the open draft before saving")
 	}
-	e.status = "Saved    /    " + e.path
+	e.status = "Saved    /    " + e.openNames()
 	if !automatic && e.design.on {
 		e.checkDesign()
 	} else if e.char.on {

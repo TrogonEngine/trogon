@@ -73,7 +73,7 @@ func (e *studio) paintTransformTools(p painter, dock image.Rectangle, y int) int
 	if e.graph != nil {
 		keys = "G   T   S"
 	}
-	y = p.section(dock, y, "Handles", keys)
+	y = p.section(dock, y, "Handles", e.keyText(keys))
 	x, w := dock.Min.X+pad, dock.Dx()-2*pad
 	for mode := moveHandles; mode <= scaleHandle; mode++ {
 		tool := handleTools[mode]

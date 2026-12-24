@@ -441,7 +441,7 @@ const journalAfter = 300 * time.Millisecond
 // and draws what has changed.
 func (e *studio) stepDesign(now time.Time) {
 	d := &e.design
-	if !d.on || e.panelOpen || e.closing != nil {
+	if !d.on || e.panelOpen || e.closing != nil || e.sheet != nil {
 		return
 	}
 	if p := d.game; p != nil && p.Update != nil {
