@@ -681,6 +681,8 @@ type Environment struct {
 	FogVolumes FogVolumeSettings
 	// CloudCover draws painted clouds in place of the Clouds.
 	CloudCover CloudCover
+	// Optics adds rainbows and ice halos.
+	Optics SkyOptics
 }
 
 // IrradianceVolume is baked diffuse light: a grid of Res probes spread
