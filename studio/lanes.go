@@ -8,6 +8,8 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/world"
 	"github.com/trogonengine/editor/browser"
 	"github.com/trogonengine/editor/inspector"
 	theme "github.com/trogonengine/ui/style/studio"
@@ -95,50 +97,78 @@ func laneNumber(v float32) string {
 // paintLanes draws position, rotation and scale of the selection, three
 // numbers a row. Drag a number to change it, or click it to type.
 func (e *studio) paintLanes(p painter, dock image.Rectangle, y int) int {
-	n, g := e.current(), e.componentGesture()
-	lanes := func(n node) [swatch]float32 {
-		a := e.degrees(n.id, n.turn)
-		return [swatch]float32{n.local[0], n.local[1], n.local[2], a[0], a[1], a[2], n.size[0], n.size[1], n.size[2]}
+	p.hline(dock.Min.X, dock.Max.X, y, theme.Seam)
+	y += 6
+	for row := range 3 {
+		y = e.paintLane(p, dock, y, row)
 	}
-	values := lanes(n)
+	return y + 4
+}
+
+const laneRowH = 18 + ctlH + 2
+
+// resetLane puts the position, the rotation or the scale back to none.
+func (e *studio) resetLane(row int) {
+	v, _ := new(world.IdentityTransform()).GetField(core.FieldID(row + 1))
+	e.setPart(partKey{comp: world.TransformComponentID, field: core.FieldID(row + 1)}, "Reset "+[]string{"position", "rotation", "scale"}[row],
+		func(core.Value) (core.Value, error) { return v, nil })
+}
+
+// laneValues are the numbers of a node's transform.
+func (e *studio) laneValues(n node) [swatch]float32 {
+	a := e.degrees(n.id, n.turn)
+	return [swatch]float32{n.local[0], n.local[1], n.local[2], a[0], a[1], a[2], n.size[0], n.size[1], n.size[2]}
+}
+
+// paintLane draws the position, the rotation or the scale.
+func (e *studio) paintLane(p painter, dock image.Rectangle, y, row int) int {
+	n, g := e.current(), e.componentGesture()
+	values := e.laneValues(n)
 	var mixed [swatch]bool
 	for _, id := range e.group {
 		if other, ok := e.find(id); ok {
-			for f, v := range lanes(other) {
+			for f, v := range e.laneValues(other) {
 				mixed[f] = mixed[f] || laneNumber(v) != laneNumber(values[f])
 			}
 		}
 	}
 	x0, x1 := dock.Min.X+pad, dock.Max.X-pad
-	p.hline(dock.Min.X, dock.Max.X, y, theme.Seam)
-	y += 6
-	for row, title := range []string{"Position", "Rotation", "Scale"} {
-		at := p.text(image.Rect(x0, y, x1, y+18), title, theme.Small, theme.Soft, true)
-		p.put(image.Rect(at+8, y, x1, y+18), []string{"metres", "degrees", "times"}[row], theme.Caption, theme.Quiet, false, alignRight)
-		y += 18
-		for lane, tint := range []uint32{theme.AxisX, theme.AxisY, theme.AxisZ} {
-			f := componentField(row*3 + lane)
-			r := image.Rect(x0+(x1-x0+4)*lane/3, y, x0+(x1-x0+4)*(lane+1)/3-4, y+ctlH-2)
-			typing := g != nil && g.field == f && g.typing
-			value := laneNumber(values[f])
-			if mixed[f] {
-				value = "Mixed"
-			}
-			if typing {
-				value = g.text + "|"
-			}
-			p.well(r, g != nil && g.field == f)
-			p.text(image.Rect(r.Min.X+7, r.Min.Y, r.Min.X+19, r.Max.Y), "XYZ"[lane:lane+1], theme.Small, tint, true)
-			in := image.Rect(r.Min.X+20, r.Min.Y, r.Max.X-4, r.Max.Y)
-			for typing && len(value) > 1 && p.width(value, theme.Small, false) > in.Dx() {
-				value = value[1:]
-			}
-			p.text(in, value, theme.Small, theme.Bright, false)
-			p.register(r, button{name: fieldNames[f], role: "textbox", field: slotID(f), value: value, editing: typing,
-				begin: func(pt image.Point) { e.beginField(f, pt, browser.Item{}, false) },
-				do:    func() { e.beginField(f, image.Point{}, browser.Item{}, true) }})
+	f0 := componentField(row * 3)
+	title := []string{"Position", "Rotation", "Scale"}[row]
+	at := p.text(image.Rect(x0, y, x1, y+18), title, theme.Small, theme.Soft, true)
+	rest := float32(row / 2) // the scale's is 1
+	for lane := range componentField(3) {
+		if (laneNumber(values[f0+lane]) != laneNumber(rest) || mixed[f0+lane]) && e.partsBlocked() == nil {
+			at += 4
+			p.reset(image.Rect(at, y, at+18, y+18), title, button{field: "lane/reset/" + title, do: func() { e.resetLane(row) }})
+			at += 18
+			break
 		}
-		y += ctlH + 2
 	}
-	return y + 4
+	p.put(image.Rect(at+8, y, x1, y+18), []string{"metres", "degrees", "times"}[row], theme.Caption, theme.Quiet, false, alignRight)
+	tip := fieldTip("world.transform", &world.Transform{}.Schema().Fields[row])
+	p.tip(image.Rect(x0, y, x1, y+18), tip)
+	y += 18
+	for lane, tint := range []uint32{theme.AxisX, theme.AxisY, theme.AxisZ} {
+		f := f0 + componentField(lane)
+		r := image.Rect(x0+(x1-x0+4)*lane/3, y, x0+(x1-x0+4)*(lane+1)/3-4, y+ctlH-2)
+		typing := g != nil && g.field == f && g.typing
+		value := laneNumber(values[f])
+		if mixed[f] {
+			value = "Mixed"
+		}
+		p.well(r, g != nil && g.field == f)
+		p.text(image.Rect(r.Min.X+7, r.Min.Y, r.Min.X+19, r.Max.Y), "XYZ"[lane:lane+1], theme.Small, tint, true)
+		in := image.Rect(r.Min.X+20, r.Min.Y, r.Max.X-4, r.Max.Y)
+		if typing {
+			value = g.line.shown()
+			p.line(in, &g.line)
+		} else {
+			p.text(in, value, theme.Small, theme.Bright, false)
+		}
+		p.register(r, button{name: fieldNames[f], role: "textbox", field: slotID(f), value: value, editing: typing, tip: tip,
+			begin: func(pt image.Point) { e.beginField(f, pt, browser.Item{}, false) },
+			do:    func() { e.beginField(f, image.Point{}, browser.Item{}, true) }})
+	}
+	return y + ctlH + 2
 }

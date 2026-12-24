@@ -411,38 +411,7 @@ func (e *studio) beginRename() {
 	d := &dialogueDraft{label: strings.ToLower(e.what(n)), note: "Shown in the hierarchy. Links to this object stay."}
 	d.values[0] = n.name
 	d.rename = func(name string) error {
-		if name == "" {
-			return errors.New("Type a name.")
-		}
-		text, err := core.NewText(name)
-		if err != nil {
-			return err
-		}
-		if e.scene.Document != doc {
-			return errors.New("The scene changed. Close this and try again.")
-		}
-		st := e.store()
-		obj, ok := st.Lookup(n.id)
-		if !ok {
-			return errors.New("The object is gone.")
-		}
-		if st.Has(obj, world.NameComponentID) {
-			err = doc.Edit("Rename", core.SetField(n.id, world.NameComponentID, 1, core.TextValue(text)))
-		} else {
-			var es []world.SceneEntity
-			if es, err = doc.Capture([]uuid.UUID{n.id}); err == nil {
-				es[0].Components = append(es[0].Components, world.SceneComponent{Name: "world.name", Fields: []world.SceneField{{ID: 1, Value: core.TextValue(text)}}})
-				err = doc.Replace("Rename", []uuid.UUID{n.id}, es)
-			}
-		}
-		if err != nil {
-			return err
-		}
-		e.status = "Renamed    /    " + name
-		e.refresh(n.id)
-		e.remember()
-		e.redraw()
-		return nil
+		return e.renameObject(doc, n.id, name)
 	}
 	d.focus(0)
 	e.char.draft = d

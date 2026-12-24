@@ -64,7 +64,7 @@ func (e *studio) paintComponents(p painter, sources, dock image.Rectangle) {
 			value = "Mixed"
 		}
 		if active && g.typing {
-			value = g.text + "|"
+			value = g.line.shown()
 		}
 		in := p.well(r, active)
 		if f == swatch {
@@ -75,11 +75,10 @@ func (e *studio) paintComponents(p painter, sources, dock image.Rectangle) {
 			in.Min.X += 22
 		}
 		if active && g.typing {
-			for len(value) > 1 && p.width(value, theme.Small, false) > in.Dx() {
-				value = value[1:]
-			}
+			p.line(in, &g.line)
+		} else {
+			p.text(in, value, theme.Small, theme.Bright, false)
 		}
-		p.text(in, value, theme.Small, theme.Bright, false)
 		p.register(r, button{name: fieldNames[f], field: slotID(f), value: value, editing: active && g.typing,
 			begin: func(pt image.Point) { e.beginField(f, pt, browser.Item{}, false) },
 			do:    func() { e.beginField(f, image.Point{}, browser.Item{}, true) }})

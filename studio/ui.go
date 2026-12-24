@@ -31,6 +31,8 @@ type button struct {
 	do                          func()             // a panel action, when key is 0
 	field                       string             // the 2D inspector's component/field.lane, for do
 	step                        int                // its direction, -1 or 1
+	tip                         string             // what it does; see tip.go
+	slide                       func(dir int)      // the left and right keys of a slider
 	extend                      *extension.Command // a plugin command, run on the selection
 }
 
@@ -147,7 +149,7 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 	}
 	if g := e.componentGesture(); g != nil {
 		// A click elsewhere accepts what was typed, like Enter.
-		if g.typing && g.text != "" && g.err == nil && e.fieldCurrent(g) {
+		if g.typing && g.typed() && g.err == nil && e.fieldCurrent(g) {
 			e.commitField(g, uuid.UUID{})
 			e.paintAt(size, e.lastOutput)
 		}
@@ -371,6 +373,7 @@ func (e *studio) paintAt(size, out image.Point) {
 		e.layer = image.NewRGBA(image.Rectangle{Max: out})
 	}
 	e.buttons = e.buttons[:0]
+	e.tips.areas = e.tips.areas[:0]
 	e.labels.begin()
 	p := painter{e: e, dst: e.target(), size: size, out: out}
 	defer e.paintAccess(p)
@@ -442,13 +445,14 @@ func (e *studio) paintAt(size, out image.Point) {
 	if e.game.host != nil {
 		e.buttons = slices.DeleteFunc(e.buttons, func(b button) bool { return b.key != keyPlay && !strings.HasPrefix(b.field, "worker/") })
 	}
-	if e.gpu != nil && (e.char.draft != nil || e.menu != nil) {
+	if e.gpu != nil && (e.char.draft != nil || e.menu != nil || e.tips.shown) {
 		e.gpu.top = len(e.gpu.ops)
 	}
 	if e.char.draft != nil {
 		e.paintDialogueDraft(p)
 	}
 	e.paintMenu(p)
+	e.paintTip(p)
 }
 
 // title is the open file, and whether it has unsaved edits.
@@ -1048,7 +1052,7 @@ func (e *studio) paintInspector(p painter, dock image.Rectangle) {
 	}
 	n := e.current()
 	_, name, _, _ := n.look(e.flat)
-	p.text(image.Rect(x0, y+14, x1, y+38), name, theme.Title, theme.Bright, true)
+	e.paintName(p, image.Rect(x0, y+14, x1, y+38), name)
 	idEnd := x1
 	if e.logicAvailable() {
 		idEnd = x1 - 105
@@ -1118,10 +1122,7 @@ func (e *studio) paintInspector(p painter, dock image.Rectangle) {
 		return
 	}
 	if showFields {
-		y = e.paintLanes(p, dock, y)
-		frame(y)
-		y = e.paintTransformTools(p, dock, y+ctlH+10)
-		e.paintImpostor(p, dock, y, n)
+		e.paintParts(p, dock, y)
 		return
 	}
 	y = p.section(dock, y, "Position", fmt.Sprintf("Local, %.2f m steps", e.stepSize()))

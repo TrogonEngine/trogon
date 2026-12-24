@@ -75,6 +75,9 @@ func (p painter) box(r image.Rectangle, radius int, fill, border uint32) {
 }
 
 func (p painter) icon(name string, x, y, size int, c uint32) {
+	if name == noIcon {
+		return
+	}
 	p.dst.icon(name, toPixels(image.Pt(x, y), p.size, p.out), max(1, int(math.Round(float64(size)*p.scale()))), p.tint(c))
 }
 

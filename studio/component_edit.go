@@ -56,7 +56,9 @@ type fieldGesture struct {
 	colors                        map[uuid.UUID]mgl32.Vec4
 	angles                        map[uuid.UUID]typedAngles // before the gesture
 	item                          browser.Item
-	text                          string
+	line                          lineEdit
+	part                          *partEdit // for partField
+	dx                            int       // how far the pointer went
 	moved, typing, hover, loading bool
 	err                           error
 }
@@ -80,7 +82,13 @@ func (e *studio) fieldCurrent(g *fieldGesture) bool {
 			return false
 		}
 	}
-	return e.componentGesture() == g && (e.componentFields || g.field < swatch) && e.canShowFields() && !e.access.inactive &&
+	open := e.componentFields || g.field < swatch
+	if g.field < 0 {
+		open = e.partsBlocked() == nil
+	} else {
+		open = open && e.canShowFields()
+	}
+	return e.componentGesture() == g && open && !e.access.inactive &&
 		e.scene == g.scene && g.revision == e.scene.Document.Revision() && slices.Equal(g.ids, e.selection())
 }
 
@@ -134,8 +142,7 @@ func (e *studio) beginField(f componentField, pt image.Point, item browser.Item,
 			e.releaseField(g)
 		}
 	} else if keyboard {
-		g.typing = true
-		e.status = "Type a value    /    Enter applies    /    Esc cancels"
+		e.startTyping(g)
 	}
 }
 
@@ -144,7 +151,11 @@ func (e *studio) moveField(g *fieldGesture, pt, size image.Point) {
 		e.cancelDrag()
 		return
 	}
-	if g.loading || g.typing {
+	if g.loading || g.typing || g.field == nameField || g.part != nil && g.part.slide == nil && g.part.words() {
+		return
+	}
+	if g.part != nil && g.part.slide != nil {
+		g.err = g.part.slide(pt)
 		return
 	}
 	if g.field >= meshSlot {
@@ -167,7 +178,7 @@ func (e *studio) moveField(g *fieldGesture, pt, size image.Point) {
 	if !g.moved && dx > -3 && dx < 3 {
 		return
 	}
-	g.moved = true
+	g.moved, g.dx = true, dx
 	g.err = e.previewField(g, float32(dx)/100)
 }
 
@@ -183,13 +194,20 @@ func (e *studio) previewField(g *fieldGesture, delta float32) (err error) {
 			}
 		}()
 	}
+	if g.field == nameField {
+		e.painted = image.Point{}
+		return nil
+	}
+	if g.part != nil {
+		return e.previewPart(g)
+	}
 	e.painted = image.Point{}
 	var number float32
 	var rgb [3]float32
 	if g.typing {
 		if g.field == swatch {
 			var ok bool
-			rgb, ok = material.ParseHex(g.text)
+			rgb, ok = material.ParseHex(g.line.text)
 			if !ok {
 				return fmt.Errorf("Enter six hex digits, for example #F0A050")
 			}
@@ -198,7 +216,7 @@ func (e *studio) previewField(g *fieldGesture, delta float32) (err error) {
 			if g.field < swatch {
 				lo = -math.MaxFloat32
 			}
-			number, err = inspector.Number(g.text, lo, math.MaxFloat32, "")
+			number, err = inspector.Number(g.line.text, lo, math.MaxFloat32, "")
 			if err != nil {
 				return err
 			}
@@ -245,24 +263,29 @@ func (e *studio) previewField(g *fieldGesture, delta float32) (err error) {
 }
 
 func (e *studio) fieldText(r rune) bool {
+	if e.bodyText(r) {
+		return true
+	}
 	g := e.componentGesture()
 	if g == nil {
 		return false
 	}
-	if g.typing && e.fieldCurrent(g) && r >= ' ' && r < 127 {
-		if len(g.text) >= inspector.MaxInput {
-			g.err = fmt.Errorf("Input exceeds %d characters", inspector.MaxInput)
+	words := g.field == nameField || g.part != nil && g.part.words()
+	if g.typing && e.fieldCurrent(g) && r >= ' ' && (r < 127 || words) {
+		if g.err = g.line.insert(string(r), g.limit()); g.err != nil {
 			e.fail(g.err)
 			e.painted = image.Point{}
 			return true
 		}
-		g.text += string(r)
 		g.err = e.previewField(g, 0)
 	}
 	return true
 }
 
 func (e *studio) fieldKey(key platform.Key, ctrl bool) bool {
+	if e.slideKey(key) {
+		return true
+	}
 	g := e.componentGesture()
 	if g == nil {
 		return false
@@ -272,20 +295,26 @@ func (e *studio) fieldKey(key platform.Key, ctrl bool) bool {
 		e.status = "Field edit cancelled"
 		return true
 	}
-	if !g.typing || ctrl {
+	if !g.typing {
 		return true
 	}
 	switch key {
-	case platform.KeyBackspace:
-		if g.text != "" {
-			g.text = g.text[:len(g.text)-1]
+	default:
+		was := g.line.text
+		if _, err := e.lineKey(&g.line, key, ctrl, g.limit()); err != nil {
+			e.fail(err)
+		}
+		if g.line.text != was {
 			g.err = e.previewField(g, 0)
 		}
+		e.painted = image.Point{}
 	case platform.KeyEnter, platform.KeyNumpadEnter, platform.KeyTab:
-		if key == platform.KeyTab && g.field < swatch {
+		if key == platform.KeyTab && g.part != nil {
+			defer e.nextPart(g)
+		} else if key == platform.KeyTab && g.field >= 0 && g.field < swatch {
 			defer e.nextLane(g)
 		}
-		if g.text == "" {
+		if !g.typed() {
 			e.cancelDrag()
 			e.status = "Inspector"
 		} else if g.err != nil {
@@ -321,9 +350,7 @@ func (e *studio) releaseField(g *fieldGesture) {
 		return
 	}
 	if !g.moved {
-		g.typing = true
-		e.painted = image.Point{}
-		e.status = "Type a value    /    Enter applies    /    Esc cancels"
+		e.startTyping(g)
 		return
 	}
 	e.commitField(g, uuid.UUID{})
@@ -331,6 +358,10 @@ func (e *studio) releaseField(g *fieldGesture) {
 
 func (e *studio) commitField(g *fieldGesture, ref uuid.UUID) {
 	if !e.fieldCurrent(g) {
+		return
+	}
+	if g.field < 0 {
+		e.commitGesture(g, ref)
 		return
 	}
 	label := "Set " + fieldNames[g.field]
@@ -381,13 +412,16 @@ func (e *studio) commitField(g *fieldGesture, ref uuid.UUID) {
 }
 
 func (e *studio) bakeField(g *fieldGesture) {
-	lib := e.library
+	lib, slot := e.library, g.field
+	if g.part != nil {
+		slot = g.part.slot
+	}
 	g.loading = true
 	e.status = "Checking " + g.item.Path + "    /    Esc cancels"
 	e.painted = image.Point{}
 	post := e.view.w.App().Post
 	err := lib.group.Go("inspector reference", func(ctx context.Context) error {
-		ref, err := lib.fieldReference(ctx, g.item, g.field)
+		ref, err := lib.fieldReference(ctx, g.item, slot)
 		return post(func() {
 			if e.componentGesture() != g {
 				return

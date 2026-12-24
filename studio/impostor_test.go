@@ -36,14 +36,17 @@ func TestImpostorControls(t *testing.T) {
 	size := image.Pt(960, 600)
 	click := func(field string) {
 		t.Helper()
-		e.paint(size)
-		for _, b := range e.buttons {
-			if b.field == field {
-				if !b.bounds.In(e.layer.Rect) {
-					t.Fatal("control out of bounds", b.field, b.bounds)
+		e.parts.top = 0
+		for more := true; more; more = e.rollParts(1) {
+			e.paint(size)
+			for _, b := range e.buttons {
+				if b.field == field {
+					if !b.bounds.In(e.layer.Rect) {
+						t.Fatal("control out of bounds", b.field, b.bounds)
+					}
+					e.hit(center(b.bounds), size, false)
+					return
 				}
-				e.hit(center(b.bounds), size, false)
-				return
 			}
 		}
 		t.Fatal("missing control", field)

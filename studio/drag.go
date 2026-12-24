@@ -13,6 +13,7 @@ import (
 // one edit, so one undo returns the marker to exactly where it was
 // picked, never to a position in between.
 type drag struct {
+	slide     func(image.Point) // a slider of a view setting, which is no edit
 	field     *fieldGesture
 	box       *boxDrag
 	dock      *dockDrag
@@ -57,6 +58,11 @@ func (e *studio) grab(pt, size image.Point) {
 func (e *studio) dragTo(pt, size image.Point) {
 	d := e.drag
 	if d == nil {
+		return
+	}
+	if d.slide != nil {
+		d.slide(pt)
+		e.redraw()
 		return
 	}
 	if d.field != nil {
@@ -134,6 +140,11 @@ func (e *studio) release() {
 	}
 	d := e.drag
 	if d == nil {
+		return
+	}
+	if d.slide != nil {
+		e.drag = nil
+		e.redraw()
 		return
 	}
 	if d.field != nil {

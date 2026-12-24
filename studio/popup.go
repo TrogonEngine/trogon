@@ -15,7 +15,8 @@ type popup struct {
 	at    image.Point
 	size  image.Point // of the window; a resize closes the menu
 	items []popupItem
-	index int // the row the keyboard is on, or -1
+	index int       // the row the keyboard is on, or -1
+	body  popupBody // shown instead of items, if there is one
 }
 
 type popupItem struct {
@@ -91,11 +92,17 @@ func (e *studio) hitMenu(pt image.Point) bool {
 	}
 	for _, b := range e.buttons {
 		if pt.In(b.bounds) && strings.HasPrefix(b.field, "menu/") {
-			if !b.disabled {
+			if b.begin != nil {
+				b.begin(pt)
+			} else if !b.disabled {
 				b.do()
 			}
+			e.painted = image.Point{}
 			return true
 		}
+	}
+	if m := e.menu; m.body != nil {
+		m.body.leave(e)
 	}
 	e.closeMenu()
 	return true
@@ -111,6 +118,10 @@ func (e *studio) paintMenu(p painter) {
 		return
 	}
 	e.buttons = e.buttons[:0]
+	if m.body != nil {
+		m.body.paint(e, p, m)
+		return
+	}
 	w := p.width(m.title, theme.Small, true) + 20
 	for _, it := range m.items {
 		row := p.width(it.label, theme.Body, false) + 56

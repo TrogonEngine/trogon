@@ -31,6 +31,8 @@ type AccessibleControl struct {
 	ID, Role, Name, Value, Shortcut string
 	Bounds                          image.Rectangle
 	Disabled, Selected, Focused     bool
+	// Description says what the control does, as its tooltip shows it.
+	Description string
 	// ReadOnly controls describe local widgets and accept no remote actions.
 	ReadOnly bool
 }
@@ -187,6 +189,7 @@ func (e *studio) controlKey(key platform.Key, ctrl, shift bool) bool {
 	switch {
 	case key == platform.KeyEscape:
 		e.leaveControls()
+	case (key == platform.KeyUp || key == platform.KeyTab && shift) && e.rollFocus(-1), (key == platform.KeyDown || key == platform.KeyTab) && !shift && e.rollFocus(1):
 	case key == platform.KeyUp || key == platform.KeyLeft || key == platform.KeyTab && shift:
 		e.moveFocus(at, -1)
 	case key == platform.KeyDown || key == platform.KeyRight || key == platform.KeyTab:
@@ -324,7 +327,7 @@ func (e *studio) publishAccess(size image.Point) {
 		if role == "textbox" || role == "searchbox" {
 			b.value = ""
 		}
-		s.Controls = append(s.Controls, AccessibleControl{ID: id, Name: b.name, Role: role, Value: b.value, Shortcut: b.shortcut, Bounds: b.bounds, Disabled: b.disabled, Selected: b.selected, Focused: !a.inactive && (id == a.focus || b.editing)})
+		s.Controls = append(s.Controls, AccessibleControl{ID: id, Name: b.name, Role: role, Value: b.value, Shortcut: b.shortcut, Bounds: b.bounds, Disabled: b.disabled, Selected: b.selected, Description: b.tip, Focused: !a.inactive && (id == a.focus || b.editing)})
 	}
 	if designer {
 		e.appendDesignerAccess(&s)
