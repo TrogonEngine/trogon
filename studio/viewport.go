@@ -27,6 +27,7 @@ var cubeMesh = uuid.UUID(testscene.MeshGUID(testscene.ShapeCube))
 // The preview world owns the camera, lighting, grid and one proxy per
 // transform: its mesh, or a unit cube. None of these become authored scene components.
 type viewport struct {
+	lens
 	generation              uint64 // increments when the proxy mapping or camera is synchronized
 	w                       *core.World
 	camera                  world.Entity
@@ -225,20 +226,22 @@ func (v *viewport) sync(s *session) error {
 		}
 	}
 	v.outlineSelection(s, st, marked)
+	v.standGrid(st)
 	v.meshes.sweep()
 	*st.Get(v.light, gfx.SunComponentID).(*gfx.Sun) = sun
 	st.Get(v.light, world.TransformComponentID).(*world.Transform).Rotation = rotation
 	st.Get(v.camera, gfx.CameraComponentID).(*gfx.Camera).FovY = v.angle()
 	cam := st.Get(v.camera, world.TransformComponentID).(*world.Transform)
 	cam.Rotation = v.rotation()
-	cam.Position = v.eye()
+	cam.Position = v.stand()
 	st.Touch()
 	return nil
 }
 
 // ray returns the camera position and the direction through pt.
 func (v *viewport) ray(r image.Rectangle, pt image.Point) (eye, dir vec) {
-	k := float32(math.Tan(float64(v.angle())/2)) / float32(r.Dy())
+	angle, _ := v.optics()
+	k := float32(math.Tan(float64(angle)/2)) / float32(r.Dy())
 	dir = v.rotation().Rotate(vec{float32(2*pt.X-r.Min.X-r.Max.X) * k, float32(r.Min.Y+r.Max.Y-2*pt.Y) * k, -1})
 	return v.eye(), dir
 }
@@ -263,10 +266,7 @@ func (v *viewport) pick(nodes []node, r image.Rectangle, pt image.Point) int {
 		return -1
 	}
 	eye, dir := v.ray(r, pt)
-	clip := v.near
-	if clip == 0 {
-		clip = .05
-	}
+	clip := v.clip()
 	// The camera clips along its forward axis, not the length of an
 	// oblique ray through the edge of the viewport.
 	clip /= dir.Dot(v.rotation().Rotate(vec{0, 0, -1}))

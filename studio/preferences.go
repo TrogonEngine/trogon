@@ -43,6 +43,7 @@ type Settings struct {
 	Grid3D         bool `json:"grid_3d"`
 	Grid2D         bool `json:"grid_2d"`
 	Axes2D         bool `json:"axes_2d"`
+	Axes3D         bool `json:"axes_3d"`
 	Highlight      bool `json:"highlight"`
 	FieldOfView    int  `json:"field_of_view"`
 	ReverseOrbit   bool `json:"reverse_orbit"`
@@ -88,8 +89,10 @@ func DefaultSettings() Settings {
 		Grid3D:         true,
 		Grid2D:         true,
 		Axes2D:         true,
+		Axes3D:         true,
 		Highlight:      true,
 		ZoomPercent:    20,
+		WheelZoom:      true,
 		PlayKey:        5,
 		AutoUpdate:     true,
 		CheckMinutes:   60,

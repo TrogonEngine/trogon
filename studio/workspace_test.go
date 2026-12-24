@@ -195,7 +195,7 @@ func TestStudioWorkspaceAndPreview(t *testing.T) {
 	if e.view.distance != 12 {
 		t.Fatal("zoomed outside viewport")
 	}
-	e.scrollView(center(vp), 1)
+	e.scrollView(center(vp), -1)
 	if e.view.distance != 8 {
 		t.Fatal("zoom step", e.view.distance)
 	}

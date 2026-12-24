@@ -99,9 +99,11 @@ func (e *studio) activate(name string) {
 			if e.scene != nil && len(e.nodes) > 0 {
 				e.picked[e.scene.Path] = e.current().id
 			}
+			e.keepCamera()
 			e.scene, e.selected = s, 0
 			e.graph = e.graphFor(s.Document, s.Path)
 			e.refresh(e.picked[name])
+			e.recallCamera()
 			return
 		}
 	}

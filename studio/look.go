@@ -16,6 +16,7 @@ type lookDrag struct {
 	button      platform.Key
 	pan, moved  bool
 	start, last image.Point
+	fly         flight
 }
 
 // canLook reports whether a scene view is in front, with nothing over it.
@@ -66,7 +67,11 @@ func (e *studio) lookTo(pt, size image.Point) {
 		if opts.ReverseOrbit {
 			k = -k
 		}
-		e.view.turn(-float32(by.X)*k, float32(by.Y)*k)
+		turn := e.view.turn
+		if d.fly.on {
+			turn = e.view.turnHead
+		}
+		turn(-float32(by.X)*k, float32(by.Y)*k)
 	}
 	e.redraw()
 }
@@ -78,7 +83,7 @@ func (e *studio) endLook(pt, size, pixel image.Point, code platform.Key) {
 	if d == nil || d.button != code {
 		return
 	}
-	e.look = nil
+	e.endFlight()
 	if d.moved || code != platform.MouseRight || !e.canLook() || !e.canMenu() {
 		return
 	}
@@ -107,8 +112,8 @@ func (e *studio) rowMenu(pt image.Point) {
 	}
 }
 
-// Keep the camera short of straight up and down, where its heading is lost.
-const steepest = 1.5
+// The camera turns no farther than straight down and straight up.
+const steepest = math.Pi / 2
 
 // turn orbits the view by angles in radians.
 func (v *viewport) turn(yaw, pitch float32) {

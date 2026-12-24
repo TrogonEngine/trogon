@@ -267,6 +267,7 @@ func (e *studio) machineChanged(core.FrameTime) bool {
 func (e *studio) overrideViewport(r gfx.Renderer, p *gfx.FramePacket, panel image.Rectangle) bool {
 	preview := e.machineViewport(r, p, panel)
 	e.drawOutlines(r, preview)
+	e.view.covered = preview
 	return preview
 }
 

@@ -201,7 +201,7 @@ func TestProjectControlCatalog(t *testing.T) {
 			t.Fatalf("reset %s: %#v", sec.title, d.values)
 		}
 	}
-	if len(seen) != 61 || !seen["outdoor"] || !seen["weather"] {
+	if len(seen) != 62 || !seen["outdoor"] || !seen["weather"] {
 		t.Fatal("unexpected settings count", len(seen))
 	}
 	for id, value := range map[string]string{"update": "false", "save-time": "15", "autosave": "true", "live": "true", "settings-key": "1", "theme": "1", "snap": "null", "move": "-1", "paths": "123"} {

@@ -193,8 +193,16 @@ func landOf(st world.Store, e world.Entity) *terrain.Terrain {
 	return nil
 }
 
-// eye returns where the camera stands, over any ground in between.
+// eye returns where the picture is seen from.
 func (v *viewport) eye() vec {
+	if v.ortho {
+		return v.farEye()
+	}
+	return v.stand()
+}
+
+// stand returns where the camera stands, over any ground in between.
+func (v *viewport) stand() vec {
 	return v.above(v.rotation().Rotate(mgl32.Vec3{0, 0, v.distance}).Add(v.focus), 1)
 }
 

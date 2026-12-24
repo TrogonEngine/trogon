@@ -85,6 +85,7 @@ func (e *studio) startView() {
 		e.flat = true
 		e.refresh(e.current().id)
 		e.frameMap(e.layerSize())
+		e.recallCamera()
 		e.status = "2D view    /    XY plane, Y up"
 	case 2:
 		if e.design.s != nil {
@@ -122,7 +123,7 @@ func (e *studio) zoom(in bool) {
 	if in {
 		e.view.distance = max(1, e.view.distance/factor)
 	} else {
-		e.view.distance = min(100, e.view.distance*factor)
+		e.view.distance = min(max(100, e.view.distance), e.view.distance*factor)
 	}
 }
 
@@ -141,7 +142,8 @@ func (e *studio) scrollView(pt image.Point, dy float32) {
 	if !e.tools().WheelZoom {
 		return
 	}
-	e.zoom((dy > 0) != e.tools().ReverseWheel)
+	// The wheel counts down the page: away from the user is negative.
+	e.zoomAt(pt, (dy < 0) != e.tools().ReverseWheel)
 	e.redraw()
 }
 
@@ -204,13 +206,14 @@ func (e *studio) lostFocus() {
 	e.ctrl = false
 	e.cancelDrag()
 	e.closeMenu()
+	e.leaveCameras(false)
 	if e.options().SaveOnBlur && !e.closePending() && e.closing == nil && !e.panelOpen && e.play == nil && e.design.live == nil && e.conflict == nil {
 		e.savePending("Save on focus loss")
 	}
 }
 
 func (e *studio) cancelDrag() {
-	e.pendingPick, e.look = nil, nil
+	e.pendingPick, e.look, e.landed = nil, nil, 0
 	if e.dockDrag() != nil {
 		e.stopDock(false)
 		return

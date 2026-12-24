@@ -16,6 +16,7 @@ type Resume struct {
 	Scenes, Screen, CharacterPath       string
 	Focus                               vec
 	Distance, Yaw, Pitch                float32
+	Ortho                               bool
 	Group                               []uuid.UUID
 	Flat, Designer, Character           bool
 	Slot, Morph, Line, Locale, FieldTop int
@@ -29,12 +30,13 @@ type PrepareRestart func(version string, state Resume) error
 
 func (e *studio) snapshot() (Resume, error) {
 	e.waitSave()
+	e.leaveCameras(true)
 	for _, sc := range e.open {
 		if err := sc.Document.RetryJournal(); err != nil {
 			return Resume{}, err
 		}
 	}
-	r := Resume{Scenes: e.path, Screen: e.screenPath, CharacterPath: e.charPath, Focus: e.view.focus, Distance: e.view.distance, Yaw: e.view.yaw, Pitch: e.view.pitch,
+	r := Resume{Scenes: e.path, Screen: e.screenPath, CharacterPath: e.charPath, Focus: e.view.focus, Distance: e.view.distance, Yaw: e.view.yaw, Pitch: e.view.pitch, Ortho: e.view.ortho,
 		Group: e.group, Flat: e.flat, Designer: e.design.on, Character: e.char.on,
 		Slot: e.char.slot, Morph: e.char.morph, Line: e.char.line, Locale: e.design.locale, FieldTop: e.fieldTop}
 	if s := e.design.s; s != nil {
@@ -66,6 +68,7 @@ func (e *studio) restore(r *Resume) {
 	e.refresh(e.current().id)
 	if r.Distance > 0 {
 		e.view.focus, e.view.distance, e.view.yaw = r.Focus, r.Distance, r.Yaw
+		e.view.ortho = r.Ortho
 		if r.Pitch != 0 {
 			e.view.pitch = r.Pitch
 		}

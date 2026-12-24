@@ -183,6 +183,8 @@ type studio struct {
 	brushSize, brushMode int
 	sourceTop            int
 	look                 *lookDrag
+	landed               uint8 // keys of a finished flight that are still down
+	memory               viewMemory
 	menu                 *popup
 	angles               map[uuid.UUID]typedAngles // of rotations typed in the inspector
 	handles              gizmoMode
@@ -361,6 +363,7 @@ func (e *studio) Init(a *core.App) error {
 			return err
 		}
 	}
+	e.recallCamera()
 	e.startView()
 	e.restore(e.resume)
 	if e.live != nil {
@@ -408,6 +411,7 @@ func (e *studio) Build(a *core.App) error {
 		}
 		post(func() {
 			e.stepDesign(time.Now())
+			e.stepFly(time.Now())
 			e.pollUpdate()
 			e.pollLive()
 			e.pollGame()
@@ -544,6 +548,9 @@ func (e *studio) Build(a *core.App) error {
 				e.ctrl = ev.Kind == core.InputPress
 				continue
 			}
+			if ev.Kind == core.InputRelease && ev.Device == core.DeviceKeyboard && flyKeys[ev.Code] != 0 {
+				post(func() { e.flyRelease(ev.Code) })
+			}
 			if ev.Kind != core.InputPress || ev.Device != core.DeviceKeyboard && (ev.Device != core.DeviceMouse || ev.Code != platform.MouseLeft) {
 				continue
 			}
@@ -648,6 +655,7 @@ func (e *studio) present(out image.Point) error {
 // Shutdown runs once the GPU is idle, before its device closes.
 func (e *studio) Shutdown(*core.App) error {
 	saveErr := e.endSave()
+	e.leaveCameras(true)
 	playErr := e.design.stopPlay()
 	e.machineLayer.release()
 	e.surfaceLayer.release()
@@ -688,6 +696,9 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 	if e.char.draft != nil {
 		e.leaveControls()
 		e.dialogueKey(key, ctrl)
+		return
+	}
+	if e.flyKey(key, ctrl) {
 		return
 	}
 	e.look = nil
@@ -867,12 +878,15 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 			e.status = "Character    /    " + e.char.ed.Path()
 		}
 	case key == keyFlat:
+		e.keepCamera()
 		e.flat, e.drag = !e.flat, nil
 		e.status = "3D view"
 		e.refresh(id) // a layout shows one projection per view
 		if e.flat {
 			e.frameMap(e.layerSize())
 			e.status = "2D view    /    XY plane, Y up"
+		} else {
+			e.recallCamera()
 		}
 	case ctrl && e.play != nil:
 		err = errors.New("stop Play before editing the document")
@@ -920,6 +934,7 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		id, err = e.duplicateObjects()
 	case ctrl:
 		return
+	case !ctrl && e.viewKey(key):
 	case !ctrl && e.gizmoKey(key):
 	case key == platform.KeyR:
 		err = e.rerun()
