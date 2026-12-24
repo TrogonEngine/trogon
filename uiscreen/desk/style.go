@@ -14,7 +14,51 @@ import (
 )
 
 // style draws the desk's own controls like those of the stock designer.
-type style struct{ look *screen.Look }
+type style struct {
+	look *screen.Look
+	say  func(string) string
+}
+
+// t puts a text of the desk into the user's language.
+func (s style) t(text string) string {
+	if s.say == nil {
+		return text
+	}
+	return s.say(text)
+}
+
+// spoken draws a part of the stock designer in the user's language.
+type spoken struct {
+	*primitives.BoxWidget
+	s    style
+	only string // or all texts
+}
+
+func newSpoken(s style, w widget.Widget, only string) widget.Widget {
+	if s.say == nil {
+		return w
+	}
+	all := &spoken{BoxWidget: primitives.VBox(w).CrossAlign(primitives.CrossAxisStretch), s: s, only: only}
+	all.SetSelf(all)
+	return all
+}
+
+func (w *spoken) Draw(ctx widget.Context, canvas widget.Canvas) {
+	w.BoxWidget.Draw(ctx, spokenCanvas{Canvas: canvas, s: w.s, only: w.only})
+}
+
+type spokenCanvas struct {
+	widget.Canvas
+	s    style
+	only string // or all texts
+}
+
+func (c spokenCanvas) DrawText(text string, bounds geometry.Rect, size float32, color widget.Color, bold bool, align widget.TextAlign) {
+	if c.only == "" || c.only == text {
+		text = c.s.t(text)
+	}
+	c.Canvas.DrawText(text, bounds, size, color, bold, align)
+}
 
 const (
 	rowHeight  = 30
@@ -33,7 +77,7 @@ func (s style) accent() widget.Color {
 }
 
 func (s style) text(text string, size float32) *primitives.TextWidget {
-	return primitives.Text(text).FontSize(size).Color(s.color("onSurface"))
+	return primitives.Text(s.t(text)).FontSize(size).Color(s.color("onSurface"))
 }
 
 func (s style) heading(text string) widget.Widget {
@@ -51,7 +95,7 @@ func (s style) tip(w widget.Widget, text string, at popover.Placement) widget.Wi
 	if text == "" {
 		return w
 	}
-	return popover.NewTooltip(popover.TriggerWidget(w), popover.TooltipText(text), popover.PlacementOpt(at), popover.PainterOpt(tipPainter{s: s}),
+	return popover.NewTooltip(popover.TriggerWidget(w), popover.TooltipText(s.t(text)), popover.PlacementOpt(at), popover.PainterOpt(tipPainter{s: s}),
 		popover.MaxWidth(240), popover.Gap(6), popover.Delay(450*time.Millisecond))
 }
 
@@ -123,7 +167,7 @@ func (p buttonPainter) PaintButton(canvas widget.Canvas, st button.PaintState) {
 	if st.Disabled {
 		color = on.WithAlpha(.25)
 	}
-	canvas.DrawText(st.Text, b, rowFont, color, false, widget.TextAlignCenter)
+	canvas.DrawText(p.s.t(st.Text), b, rowFont, color, false, widget.TextAlignCenter)
 }
 
 // buttonsOf finds the buttons in a part of the stock designer by name.
@@ -172,6 +216,7 @@ func (p *fieldPainter) PaintTextField(canvas widget.Canvas, st *textfield.PaintS
 	if p.mixed {
 		c.Placeholder = mixed
 	}
+	c.Placeholder = p.s.t(c.Placeholder)
 	p.DefaultPainter.PaintTextField(canvas, &c)
 	if c.Focused && c.DisplayText == "" {
 		canvas.DrawText(c.Placeholder, c.ContentRect, p.TextFieldFontSize(), on.WithAlpha(.25), false, widget.TextAlignLeft)
@@ -202,12 +247,12 @@ func (p choicePainter) PaintTrigger(canvas widget.Canvas, st *dropdown.TriggerPa
 	canvas.DrawLine(geometry.Pt(x-4, y-2), geometry.Pt(x, y+2), on.WithAlpha(.6), 1.5)
 	canvas.DrawLine(geometry.Pt(x, y+2), geometry.Pt(x+4, y-2), on.WithAlpha(.6), 1.5)
 	fg := on
-	if st.IsPlaceholder || st.SelectedText == unset {
+	if st.IsPlaceholder || st.SelectedText == p.s.t(unset) {
 		fg = on.WithAlpha(.35)
 	}
 	text := geometry.Rect{Min: geometry.Pt(b.Min.X+8, b.Min.Y), Max: geometry.Pt(b.Max.X-22, b.Max.Y)}
 	canvas.PushClip(text)
-	canvas.DrawText(st.SelectedText, text, rowFont, fg, false, widget.TextAlignLeft)
+	canvas.DrawText(p.s.t(st.SelectedText), text, rowFont, fg, false, widget.TextAlignLeft)
 	canvas.PopClip()
 }
 

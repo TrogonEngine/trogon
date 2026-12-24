@@ -246,6 +246,9 @@ func (e *studio) change(s Settings) {
 		e.prefsMessage = "Saved. This change takes effect next time Studio opens."
 	}
 	e.prefs = &s
+	if s.Language != old.Language {
+		e.speakDesk()
+	}
 	if e.shared != nil {
 		_ = e.configureProject(e.shared.Values)
 	}

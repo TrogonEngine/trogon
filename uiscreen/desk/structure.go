@@ -192,7 +192,7 @@ func newStructure(d *Desk, look designer.Style) *structure {
 	look.Tree = &rowPainter{Painter: material3.TreeViewPainter{Theme: t}, s: s, ink: on, active: d.s.accent()}
 	outline := designer.NewOutline(d.ed, look)
 	s.tree = firstTree(outline)
-	s.BoxWidget = primitives.VBox(primitives.Expanded(outline)).CrossAlign(primitives.CrossAxisStretch)
+	s.BoxWidget = primitives.VBox(primitives.Expanded(newSpoken(d.s, primitives.Expanded(outline), "Structure"))).CrossAlign(primitives.CrossAxisStretch)
 	s.SetSelf(s)
 	return s
 }
@@ -330,6 +330,7 @@ func (p *rowPainter) PaintLabel(c widget.Canvas, s treeview.LabelState) {
 		return
 	}
 	kind, name, named := strings.Cut(s.Text, "  ")
+	kind = p.s.d.s.t(kind)
 	if !named || name == "" {
 		name = kind
 	} else if space := c.MeasureText(kind, 11, false) + 10; b.Width()-space > 46 {

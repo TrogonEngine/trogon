@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Studio's texts are English in the source. Another language is a table from
@@ -138,7 +140,12 @@ func (l *language) look(s string) string {
 	return to
 }
 
-func (l *language) compose(s string) (string, bool) {
+func (l *language) compose(s string) (string, bool) { return l.try(s, true) }
+
+func (l *language) try(s string, again bool) (string, bool) {
+	if to, ok := l.exact[s]; ok {
+		return to, true
+	}
 	if strings.IndexFunc(s, func(r rune) bool { return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' }) < 0 {
 		return s, true
 	}
@@ -176,18 +183,41 @@ func (l *language) compose(s string) (string, bool) {
 			return to + ".", true
 		}
 	}
+	// A refusal starts small in the table and large on the screen.
+	// The name of a component is large in a list and small in a sentence.
+	from, back := unicode.ToLower, unicode.ToUpper
+	r, n := utf8.DecodeRuneInString(s)
+	if unicode.IsLower(r) {
+		from, back = back, from
+	}
+	if again && unicode.IsLetter(r) {
+		if to, ok := l.exact[string(from(r))+s[n:]]; ok {
+			first, n := utf8.DecodeRuneInString(to)
+			return string(back(first)) + to[n:], true
+		}
+	}
+	if again && unicode.IsUpper(r) {
+		if to, ok := l.try(string(from(r))+s[n:], false); ok {
+			first, n := utf8.DecodeRuneInString(to)
+			return string(back(first)) + to[n:], true
+		}
+	}
 	return s, false
 }
 
 // missing notes what no table has, for the person who writes one: set
 // TROGON_STUDIO_MISSING to the path of a file.
-var missing = func(string) {}
+var (
+	missing    = func(string) {}
+	collecting bool
+)
 
 func init() {
 	path := os.Getenv("TROGON_STUDIO_MISSING")
 	if path == "" {
 		return
 	}
+	collecting = true
 	seen := map[string]bool{}
 	missing = func(s string) {
 		if seen[s] {
@@ -202,13 +232,39 @@ func init() {
 }
 
 // say translates a text of Studio.
-func (e *studio) say(s string) string { return languages[e.options().Language]().say(s) }
+func (e *studio) say(s string) string {
+	if collecting { // also while Studio is in English, as it is in tests
+		languages[langPortuguese]().say(s)
+	}
+	return languages[e.options().Language]().say(s)
+}
+
+// both is a text of Studio to search in: as it is and as it is painted.
+func (e *studio) both(s string) string {
+	if to := e.say(s); to != s {
+		return s + " " + to
+	}
+	return s
+}
+
+var withoutAccents = strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "é", "e", "ê", "e", "í", "i",
+	"ó", "o", "ô", "o", "õ", "o", "ú", "u", "ü", "u", "ç", "c")
+
+// plainText makes a text ready to compare with what was typed: neither the
+// case nor an accent matters.
+func plainText(s string) string { return withoutAccents.Replace(strings.ToLower(s)) }
 
 func (p painter) say(s string) string {
 	if p.raw {
 		return s
 	}
 	return p.e.say(s)
+}
+
+// named is own when it is true that a text is a name.
+func (p painter) named(own bool) painter {
+	p.raw = p.raw || own
+	return p
 }
 
 // own paints what the user wrote: names, paths and typed text.

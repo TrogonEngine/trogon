@@ -52,7 +52,7 @@ func newPalette(d *Desk, look designer.Style) *palette {
 	p.list = primitives.VBox().Gap(4).PaddingXY(8, 0).PaddingBottom(8).CrossAlign(primitives.CrossAxisStretch)
 	field := primitives.Sized(textfield.New(
 		textfield.PainterOpt(&fieldPainter{s: d.s}), textfield.InputTypeOpt(textfield.TypeSearch), textfield.ValueSignal(p.query),
-		textfield.Placeholder("Search"), textfield.A11yLabel("Search in what can be added"),
+		textfield.Placeholder(d.s.t("Search")), textfield.A11yLabel("Search in what can be added"),
 		textfield.OnChange(func(string) { p.fill() }),
 		textfield.OnSubmit(func(string) {
 			if found := p.found(); len(found) > 0 && p.query.Get() != "" {
@@ -167,8 +167,8 @@ func (p *palette) found() []designer.Item {
 		return p.items
 	}
 	rank := func(it designer.Item) int {
-		name := strings.ToLower(it.Name)
-		all := strings.ToLower(it.Name + " " + it.Doc + " " + groupOf(it) + " " + it.Tags)
+		name := strings.ToLower(p.d.s.t(it.Name))
+		all := strings.ToLower(it.Name + " " + p.d.s.t(it.Name) + " " + p.d.s.t(groupOf(it)) + " " + it.Doc + " " + groupOf(it) + " " + it.Tags)
 		for _, w := range strings.Fields(query) {
 			if !strings.Contains(all, w) {
 				return -1
@@ -261,7 +261,7 @@ func (p itemPainter) PaintButton(canvas widget.Canvas, st button.PaintState) {
 		p.page(canvas, b)
 	}
 	canvas.PushClip(b)
-	canvas.DrawText(name, geometry.Rect{Min: geometry.Pt(b.Min.X+iconRoom, b.Min.Y), Max: b.Max}, rowFont, on.WithAlpha(.92), false, widget.TextAlignLeft)
+	canvas.DrawText(p.s.t(name), geometry.Rect{Min: geometry.Pt(b.Min.X+iconRoom, b.Min.Y), Max: b.Max}, rowFont, on.WithAlpha(.92), false, widget.TextAlignLeft)
 	canvas.PopClip()
 }
 

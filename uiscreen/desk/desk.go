@@ -31,6 +31,9 @@ type Command struct {
 // Config connects a desk to its program.
 type Config struct {
 	Look *screen.Look // of the panels
+	// Say puts a text of the desk into the language of its program. Names that
+	// the user gave are not passed to it.
+	Say  func(string) string
 	Save func()
 	// Menu shows commands at a point of the desk's window.
 	Menu func(title string, at geometry.Point, items []Command)
@@ -88,7 +91,7 @@ func New(ed *designer.Editor, cfg Config) *Desk {
 		cfg.Clip = new([]string)
 	}
 	look := designer.Style{Look: cfg.Look}
-	d := &Desk{Designer: designer.New(ed, look, nil), ed: ed, cfg: cfg, s: style{cfg.Look}, effectForms: map[string]bool{}}
+	d := &Desk{Designer: designer.New(ed, look, nil), ed: ed, cfg: cfg, s: style{cfg.Look, cfg.Say}, effectForms: map[string]bool{}}
 	d.Canvas().OnSave = cfg.Save
 	d.stage = newStage(d)
 	d.palette = newPalette(d, look)
@@ -112,7 +115,7 @@ func New(ed *designer.Editor, cfg Config) *Desk {
 	d.ClearChildren()
 	d.AddChild(bar(newToolbar(d, look)))
 	d.AddChild(primitives.Expanded(d.middle))
-	d.AddChild(bar(designer.NewStatus(ed, look)))
+	d.AddChild(bar(newSpoken(d.s, designer.NewStatus(ed, look), "")))
 	d.SetSelf(d)
 
 	d.file, d.main, d.stale = ed.File(), d.selectedPath(), true

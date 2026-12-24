@@ -74,7 +74,7 @@ func (s *Settings) sections() []settingsSection {
 	size := units(" px", "Auto")
 	return []settingsSection{
 		{"Appearance", "light", []setting{
-			namedOption("language", "Language", "Set the language of Studio. UI Design keeps some English.", &s.Language, languageNames...),
+			namedOption("language", "Language", "Set the language of Studio. In UI Design, names and tips of widgets stay English.", &s.Language, languageNames...),
 			namedOption("theme", "Studio theme", "Set the colour of Studio panels and controls.", &s.Theme, "Studio", "Midnight", "Graphite", "Contrast").seen(),
 			namedOption("accent", "Accent colour", "Highlight selected rows, switches and icons.", &s.Accent, "Theme", "Jade", "Sky", "Amber", "Lilac", "Rose").seen(),
 			numberOption("scale", "Interface scale", "Fit the controls to the available window space.", &s.ScalePercent, []int{80, 90, 100, 110, 125, 140, 150, 175, 200}, units("%", "")),

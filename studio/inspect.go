@@ -279,11 +279,11 @@ func (e *studio) partWords() []string {
 	if !e.parts.search.open {
 		return nil
 	}
-	return strings.Fields(strings.ToLower(e.parts.search.line.text))
+	return strings.Fields(plainText(e.parts.search.line.text))
 }
 
 func allWords(want []string, texts ...string) bool {
-	have := strings.ToLower(strings.Join(texts, " "))
+	have := plainText(strings.Join(texts, " "))
 	return !slices.ContainsFunc(want, func(w string) bool { return !strings.Contains(have, w) })
 }
 
@@ -291,7 +291,7 @@ func allWords(want []string, texts ...string) bool {
 // component finds all of its fields.
 func (e *studio) found(component string, f *core.FieldSchema) bool {
 	want := e.partWords()
-	return len(want) == 0 || allWords(want, partName(component), component, fieldLabel(component, f), f.Name)
+	return len(want) == 0 || allWords(want, e.both(partName(component)), component, e.both(fieldLabel(component, f)), f.Name)
 }
 
 // partSearchKey has every key while the search field is typed in.
@@ -379,12 +379,12 @@ func (e *studio) inspectorRows(dock image.Rectangle) []partRow {
 	}
 	for _, ct := range e.sharedParts() {
 		section := e.sectionRows(ct)
-		if len(want) > 0 && len(section) < 2 && !allWords(want, partName(ct.Name()), ct.Name()) {
+		if len(want) > 0 && len(section) < 2 && !allWords(want, e.both(partName(ct.Name())), ct.Name()) {
 			continue
 		}
 		rows = append(rows, section...)
 	}
-	if len(want) == 0 || allWords(want, "note") {
+	if len(want) == 0 || allWords(want, e.both("Note")) {
 		rows = append(rows, e.noteRows(dock)...)
 	}
 	if len(rows) == 0 {

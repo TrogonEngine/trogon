@@ -137,7 +137,7 @@ func (c *compare) Draw(_ widget.Context, canvas widget.Canvas) {
 	on := c.d.s.color("onSurface")
 	height := min((b.Width()-float32(len(shapes)+1)*previewGap)/sum, b.Height()-previewHead-previewFoot-2*previewGap)
 	if height < 40 {
-		canvas.DrawText("Make the window larger to compare sizes", b, 13, on, false, widget.TextAlignCenter)
+		canvas.DrawText(c.d.s.t("Make the window larger to compare sizes"), b, 13, on, false, widget.TextAlignCenter)
 		return
 	}
 	x := b.Min.X + (b.Width()-sum*height-float32(len(shapes)-1)*previewGap)/2
@@ -155,7 +155,7 @@ func (c *compare) Draw(_ widget.Context, canvas widget.Canvas) {
 		if canvas.MeasureText(title, rowFont, false) > head.Width() {
 			title = shape.name
 		}
-		canvas.DrawText(title, head, rowFont, on, false, widget.TextAlignCenter)
+		canvas.DrawText(c.d.s.t(title), head, rowFont, on, false, widget.TextAlignCenter)
 		if v.picture == nil {
 			canvas.StrokeRect(v.at, warn, 1)
 			continue
@@ -178,10 +178,10 @@ func (c *compare) Draw(_ widget.Context, canvas widget.Canvas) {
 		} else if n > 1 {
 			say, color = fmt.Sprintf("%d do not fit", n), warn
 		}
-		canvas.DrawText(say, geometry.NewRect(head.Min.X, v.at.Max.Y+4, head.Width(), 18), 11, color, false, widget.TextAlignCenter)
+		canvas.DrawText(c.d.s.t(say), geometry.NewRect(head.Min.X, v.at.Max.Y+4, head.Width(), 18), 11, color, false, widget.TextAlignCenter)
 	}
 	foot := geometry.NewRect(b.Min.X, b.Max.Y-30, b.Width(), 20)
-	canvas.DrawText("Click a widget to select it and change it on the right. Double-click a screen to edit at that size.", foot, rowFont, on.WithAlpha(.7), false, widget.TextAlignCenter)
+	canvas.DrawText(c.d.s.t("Click a widget to select it and change it on the right. Double-click a screen to edit at that size."), foot, rowFont, on.WithAlpha(.7), false, widget.TextAlignCenter)
 }
 
 func (v *preview) shown(r geometry.Rect) geometry.Rect {

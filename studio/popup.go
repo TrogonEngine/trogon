@@ -11,6 +11,7 @@ import (
 // A popup is the menu under the pointer. While it is open every other
 // control is out of reach: a press outside only closes it.
 type popup struct {
+	raw   bool // the title is a name that the user gave
 	title string
 	at    image.Point
 	size  image.Point // of the window; a resize closes the menu
@@ -126,7 +127,7 @@ func (e *studio) paintMenu(p painter) {
 		m.body.paint(e, p, m)
 		return
 	}
-	w := p.width(m.title, theme.Small, true) + 20
+	w := p.named(m.raw).width(m.title, theme.Small, true) + 20
 	for _, it := range m.items {
 		row := p.width(it.label, theme.Body, false) + 56
 		if it.key != "" {
@@ -141,7 +142,7 @@ func (e *studio) paintMenu(p painter) {
 	r := image.Rect(x, y, x+w, y+h)
 	p.box(r.Inset(-1), 7, theme.Edge, theme.Edge)
 	p.box(r, 6, theme.Rail, theme.Bevel)
-	p.text(image.Rect(x+12, y+4, x+w-8, y+30), m.title, theme.Small, theme.Quiet, true)
+	p.named(m.raw).text(image.Rect(x+12, y+4, x+w-8, y+30), m.title, theme.Small, theme.Quiet, true)
 	p.hline(x+1, x+w-1, y+31, theme.Seam)
 	y += 35
 	for i, it := range m.items {

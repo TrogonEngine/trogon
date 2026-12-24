@@ -110,12 +110,12 @@ func (e *studio) settingsKey(key platform.Key, ctrl bool) {
 	e.painted = image.Point{}
 }
 
-func matchingSettings(sections []settingsSection, q string) []setting {
+func (e *studio) matchingSettings(sections []settingsSection, q string) []setting {
 	var rows []setting
-	q = strings.ToLower(strings.TrimSpace(q))
+	q = plainText(strings.TrimSpace(q))
 	for _, page := range sections {
 		for _, row := range page.rows {
-			if strings.Contains(strings.ToLower(page.title+" "+row.label+" "+row.help), q) {
+			if strings.Contains(plainText(e.both(page.title)+" "+e.both(row.label)+" "+e.both(row.help)), q) {
 				rows = append(rows, row)
 			}
 		}

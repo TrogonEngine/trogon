@@ -21,6 +21,7 @@ func (e *studio) newDesk(t *material3.Theme) *desk.Desk {
 	d := &e.design
 	d.desk = desk.New(d.s.Editor, desk.Config{
 		Look: screen.MaterialLook(t),
+		Say:  e.say,
 		Save: func() { e.save(); e.redraw() },
 		Clip: &d.clip,
 		Menu: func(title string, at geometry.Point, all []desk.Command) {

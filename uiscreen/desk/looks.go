@@ -53,11 +53,11 @@ func (l *looks) Draw(_ widget.Context, c widget.Canvas) {
 	l.update(cell)
 	for i, x := range l.drawn {
 		at := geometry.NewRect(b.Min.X+float32(i%2)*(cell+lookGap), b.Min.Y+float32(i/2)*(lookLabel+lookHeight+lookGap), cell, lookLabel)
-		c.DrawText(x.name, at, 11, on.WithAlpha(.7), false, widget.TextAlignLeft)
+		c.DrawText(l.d.s.t(x.name), at, 11, on.WithAlpha(.7), false, widget.TextAlignLeft)
 		frame := geometry.NewRect(at.Min.X, at.Max.Y, cell, lookHeight)
 		c.DrawRoundRect(frame, widget.Hex(0x15181D), 4)
 		if x.img == nil {
-			c.DrawText("Cannot be drawn", frame, 11, on.WithAlpha(.5), false, widget.TextAlignCenter)
+			c.DrawText(l.d.s.t("Cannot be drawn"), frame, 11, on.WithAlpha(.5), false, widget.TextAlignCenter)
 			continue
 		}
 		size := x.img.Rect.Size()

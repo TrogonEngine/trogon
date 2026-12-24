@@ -560,7 +560,7 @@ func (s *stage) drawGesture(canvas widget.Canvas, g *gesture, hi widget.Color) {
 
 // chip says something beside the pointer, inside the stage.
 func (s *stage) chip(canvas widget.Canvas, at geometry.Point, text string, color widget.Color) {
-	b := s.Bounds()
+	b, text := s.Bounds(), s.d.s.t(text)
 	w := canvas.MeasureText(text, 12, false) + 16
 	x := max(b.Min.X+4, min(at.X+14, b.Max.X-w-4))
 	y := at.Y + 18

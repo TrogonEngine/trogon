@@ -114,7 +114,7 @@ var plainWords = strings.NewReplacer("_", " ", ".", " ")
 // finder returns the test of the search field, or nil while it is empty. It
 // matches the name of an object, what it is, and its components.
 func (e *studio) finder() func(int) bool {
-	query := strings.ToLower(strings.TrimSpace(e.tree.query))
+	query := plainText(strings.TrimSpace(e.tree.query))
 	if query == "" {
 		return nil
 	}
@@ -127,13 +127,13 @@ func (e *studio) finder() func(int) bool {
 			world.NameComponentID, world.SiblingOrderComponentID:
 			continue // nearly every object has these
 		}
-		if strings.Contains(plainWords.Replace(strings.ToLower(ct.Name())), word) {
+		if strings.Contains(plainWords.Replace(plainText(ct.Name()+" "+e.say(partName(ct.Name())))), word) {
 			kinds = append(kinds, ct.ID())
 		}
 	}
 	return func(i int) bool {
 		n := e.nodes[i]
-		if strings.Contains(strings.ToLower(n.name), query) || strings.Contains(strings.ToLower(e.what(n)), query) {
+		if strings.Contains(plainText(n.name), query) || strings.Contains(plainText(e.both(e.what(n))), query) {
 			return true
 		}
 		obj, ok := st.Lookup(n.id)

@@ -22,6 +22,9 @@ type popupBody interface {
 
 func (e *studio) showBody(title string, at image.Point, body popupBody) {
 	e.showMenu(title, at, nil)
+	if l, ok := body.(*listBox); ok {
+		l.say = e.say
+	}
 	e.menu.body = body
 }
 
@@ -55,7 +58,7 @@ func (p painter) sheet(m *popup, size image.Point) image.Rectangle {
 	r := image.Rect(x, y, x+w, y+h)
 	p.box(r.Inset(-1), 7, theme.Edge, theme.Edge)
 	p.box(r, 6, theme.Rail, theme.Bevel)
-	p.text(image.Rect(x+12, y+4, x+w-8, y+30), m.title, theme.Small, theme.Quiet, true)
+	p.named(m.raw).text(image.Rect(x+12, y+4, x+w-8, y+30), m.title, theme.Small, theme.Quiet, true)
 	p.hline(x+1, x+w-1, y+31, theme.Seam)
 	return image.Rect(x+10, y+head+4, x+w-10, y+h-8)
 }
@@ -73,6 +76,7 @@ type listBox struct {
 	stay  bool // a row is a switch and leaves the list open
 	index int
 	top   int
+	say   func(string) string // the language of the rows
 }
 
 type listItem struct {
@@ -94,10 +98,14 @@ const listRows = 14
 const noIcon = " "
 
 func (l *listBox) matches() []int {
-	want := strings.Fields(strings.ToLower(l.search.text))
+	want := strings.Fields(plainText(l.search.text))
 	var out []int
 	for i, it := range l.items {
-		have := strings.ToLower(it.label + " " + it.note + " " + it.words)
+		have := it.label + " " + it.note + " " + it.words
+		if l.say != nil {
+			have += " " + l.say(it.label) + " " + l.say(it.note)
+		}
+		have = plainText(have)
 		if !slices.ContainsFunc(want, func(w string) bool { return !strings.Contains(have, w) }) {
 			out = append(out, i)
 		}

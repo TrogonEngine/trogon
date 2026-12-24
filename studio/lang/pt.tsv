@@ -1,2 +1,3253 @@
-# English	Portuguese, one text a line. See lang.go.
+# English	Portuguese, one text a line. See lang.go. Lines with a mark go from the longest to the shortest,
+# because the first that fits is used.
+#RRGGBB, or the name of a colour	#RRGGBB ou o nome de uma cor
+2D axes	Eixos 2D
+2D body	Corpo 2D
+2D grid	Grade 2D
+2D maps, a grove and game screens	Mapas 2D, um bosque e telas de jogo
+2D movement	Movimento 2D
+2D or 3D view	Vista 2D ou 3D
+2D platform	Plataforma 2D
+2D platformer	Plataforma 2D
+2D polygon	Polígono 2D
+2D projection	Projeção 2D
+2D view	Vista 2D
+3D axes	Eixos 3D
+3D field of view	Campo de visão 3D
+3D first person	Primeira pessoa 3D
+3D floor grid	Grade do piso 3D
+3D grid spacing	Espaço da grade 3D
+3D preview	Prévia 3D
+3D projection	Projeção 3D
+3D view	Vista 3D
+3D view buttons	Botões da vista 3D
+A box from its middle to each side.	Uma caixa, do meio até cada lado.
+A build is a folder with a program that others can start without Studio.	O resultado é uma pasta com um programa que outras pessoas abrem sem o Studio.
+A capsule that walks, climbs steps and slides along walls.	Uma cápsula que anda, sobe degraus e desliza nas paredes.
+A change here goes to all of them.	Uma mudança aqui vale para todos.
+A component of your own, with a rule that runs in the game	Um componente seu, com uma regra que roda no jogo
+A denser grid follows finer changes in lighting.	Uma grade mais densa segue mudanças menores da luz.
+A floor, a cube and the sun	Um piso, um cubo e o sol
+A gameplay graph cannot be copied	Um grafo de jogo não pode ser copiado
+A graph needs one step	Um grafo precisa de um passo
+A grid of items with a Use button.	Uma grade de itens com um botão Usar.
+A larger budget reacts faster to lighting changes.	Um orçamento maior reage mais rápido às mudanças da luz.
+A larger picture is halved until it fits	Uma imagem maior é reduzida à metade até caber
+A missing file	Um arquivo que falta
+A player walks, looks and jumps. The scene needs one to be a game.	Um jogador anda, olha e pula. A cena precisa de um para ser um jogo.
+A player who walks, looks and jumps	Um jogador que anda, olha e pula
+A point shines all around, a spot in a cone, a rectangle or disc from a glowing area.	Pontual brilha em volta, foco em um cone, retângulo ou disco a partir de uma área acesa.
+A route needs one step	Uma rota precisa de um passo
+A screen with a title and buttons	Uma tela com título e botões
+A shape needs three corners	Uma forma precisa de três cantos
+A title with Play, Settings and Quit. Change the texts and actions as you like.	Um título com Jogar, Configurações e Sair. Mude os textos e ações como quiser.
+A unique joint name is required to edit the skeleton.	É preciso um nome único de junta para editar o esqueleto.
+A view of the scene from this object. A game shows the first camera it finds, so this one can replace the game's own.	Uma vista da cena a partir deste objeto. O jogo mostra a primeira câmera que encontra, então esta pode substituir a dele.
+Above	Acima
+Above it	Acima dele
+Above or below	Acima ou abaixo de
+Acceleration	Aceleração
+Accent colour	Cor de destaque
+Accepts	Aceita
+Actions stay in this preview	As ações ficam só nesta prévia
+Activate	Ativar
+Actual	Obtido
+Adaptive instance culling	Descarte adaptável de instâncias
+Add	Adicionar
+Add a colour	Adicionar uma cor
+Add a goal	Adicionar uma chegada
+Add a key at the current time to start this track.	Adicione uma chave no tempo atual para começar esta trilha.
+Add a key to start a blink. The morph and durations apply to every blink.	Adicione uma chave para começar uma piscada. O morph e as durações valem para todas.
+Add a player	Adicionar um jogador
+Add a player first	Adicione antes um jogador
+Add a player or a camera first	Adicione antes um jogador ou uma câmera
+Add a player to walk with	Adicionar um jogador para andar
+Add a player, a body or a gameplay graph. Your game program can move things too: choose it in Project settings.	Adicione um jogador, um corpo ou um grafo de jogo. O programa do seu jogo também pode mover coisas: escolha-o nas ajustes do projeto.
+Add a text style	Adicionar um estilo de texto
+Add a tile	Adicionar um bloco
+Add a tile to start the map, then a player and a goal.	Adicione um bloco para começar o mapa, depois um jogador e uma chegada.
+Add an empty	Adicionar um vazio
+Add an object	Adicionar um objeto
+Add an object. Drag a row of the list into the view to say where.	Adiciona um objeto. Arraste uma linha da lista até a vista para dizer onde.
+Add at camera	Adicionar na câmera
+Add cameras	Adicionar câmeras
+Add component	Adicionar componente
+Add empty	Adicionar vazio
+Add fog	Adicionar névoa
+Add here	Adicionar aqui
+Add key	Adicionar chave
+Add linked emitter	Adicionar emissor ligado
+Add mesh	Adicionar malha
+Add object	Adicionar objeto
+Add rigid body	Adicionar corpo rígido
+Add rotation	Adicionar rotação
+Add scale	Adicionar escala
+Add slot	Adicionar encaixe
+Add to favourites	Adicionar aos favoritos
+Add to points	Adicionar aos pontos
+Add to the scene	Adicionar à cena
+Add translation	Adicionar translação
+Added	Adicionado
+Added rotation from rest	Rotação adicionada a partir do repouso
+Added scale from rest	Escala adicionada a partir do repouso
+Added translation from rest	Translação adicionada a partir do repouso
+Adds an item at the end of the list.	Adiciona um item no fim da lista.
+Adjust	Ajustar
+Affected	Afetados
+Aim relative to the head. The eyes turn first, then the head follows.	Mira a partir da cabeça. Os olhos giram antes e a cabeça acompanha.
+Align	Alinhar
+Align and space	Alinhar e espaçar
+Align bottoms on Y	Alinhar bases em Y
+Align dragged objects and newly added map pieces.	Alinha os objetos arrastados e as peças novas do mapa.
+Align tops on Y	Alinhar topos em Y
+All	Tudo
+All changes saved	Tudo salvo
+All kinds	Todos os tipos
+All lights in the cluster	Todas as luzes do grupo
+All lines, warnings and errors, or only errors.	Todas as linhas, avisos e erros, ou só erros.
+All platforms	Todas as plataformas
+All setups · Restart Studio to apply.	Todas as configurações · Reinicie o Studio para aplicar.
+All shortcuts	Todos os atalhos
+All sizes	Todos os tamanhos
+Allow players to resize the window.	Permite que o jogador mude o tamanho da janela.
+Allow the Studio preview light to cast shadows.	Permite que a luz de prévia do Studio projete sombras.
+Alpha	Alfa
+Alt+drag	Alt+arrastar
+Amber	Âmbar
+Ambient	Ambiente
+Ambient light	Luz ambiente
+Ambiguous	Ambíguo
+An effect stays with its widget	Um efeito fica com o seu widget
+Anchor	Âncora
+Angular damping	Amortecimento do giro
+Animation	Animação
+Animation graph	Grafo de animação
+Animation graph applied	Grafo de animação aplicado
+Anti-aliasing	Suavização de bordas
+Any	Qualquer
+Aperture	Abertura
+Appearance	Aparência
+Application ID	ID do aplicativo
+Applies to Studio across all your projects.	Vale para o Studio em todos os seus projetos.
+Applies to all dialogue lines.	Vale para todas as linhas de diálogo.
+Apply	Aplicar
+Apply Studio theme and tool changes without restarting.	Aplica mudanças de tema e ferramentas do Studio sem reiniciar.
+Apply all	Aplicar tudo
+Apply and save	Aplicar e salvar
+Apply face	Aplicar rosto
+Apply gameplay proposal	Aplicar proposta de jogo
+Apply rebuilds only this plugin.	Aplicar recompila só este plugin.
+Apply saves changes to the project file. Cancel discards the draft.	Aplicar grava as mudanças no arquivo do projeto. Cancelar descarta o rascunho.
+Apply saves this preset, including pending edits. Model and clip files stay unchanged.	Aplicar salva esta predefinição, com as edições pendentes. Os arquivos de modelo e clipe não mudam.
+Arrows	Setas
+As large as it is	No tamanho real
+As normal text	Como texto normal
+Asleep	Dormindo
+Asset sources	Fontes de arquivos
+Asset sources and prop brush	Fontes de arquivos e pincel de objetos
+Assets	Arquivos
+Assets panel	Painel de arquivos
+Assign	Atribuir
+Assigned function keys are skipped automatically.	Teclas de função já usadas são puladas.
+Assignment cancelled	Atribuição cancelada
+At the end	No fim
+At the start	No início
+Attachment	Fixação
+Audio	Áudio
+Audio file	Arquivo de áudio
+Audio mixer	Mixer de áudio
+Audition	Ouvir
+Audition discarded	Audição descartada
+Audition line	Ouvir a linha
+Auto	Automático
+Auto layout	Disposição automática
+Automatic	Automático
+Automatic exposure	Exposição automática
+Automatic updates	Atualizações automáticas
+Autosave	Salvamento automático
+Available	Disponível
+Awake	Acordado
+Axis	Eixo
+Axis   X	Eixo   X
+Axis   Y	Eixo   Y
+Back	Voltar
+Back to first line	Voltar à primeira linha
+Back to inspector	Voltar ao inspetor
+Back to its usual place	De volta ao lugar normal
+Back to rig	Voltar ao esqueleto
+Back to route	Voltar à rota
+Back to route editing	Voltar a editar a rota
+Back to the prefab	Voltar ao prefab
+Back view	Vista de trás
+Background	Fundo
+Background warmup	Preparo em segundo plano
+Backspace	Backspace
+Bake	Fixar
+Bake into scene	Fixar na cena
+Bake the graph into the scene	Fixar o grafo na cena
+Baked selection	Seleção fixada
+Ball	Bola
+Base	Base
+Base pose	Pose base
+Basics	Básico
+Below it	Abaixo dele
+Beside	Ao lado de
+Best available	O melhor disponível
+Between keys	Entre chaves
+Bevel	Chanfro
+Black	Preto
+Blend	Mistura
+Blink	Piscada
+Blinks	Piscadas
+Blue	Azul
+Blur limit	Limite do desfoque
+Blurs what moves fast.	Desfoca o que se move rápido.
+Body	Corpo
+Body clip	Clipe do corpo
+Body keys	Chaves do corpo
+Body layer off	Camada do corpo desligada
+Body layer on	Camada do corpo ligada
+Body rotation	Rotação do corpo
+Body tracks	Trilhas do corpo
+Bold	Negrito
+Border	Borda
+Border color	Cor da borda
+Border width	Largura da borda
+Both sides	Os dois lados
+Both ways	Nos dois sentidos
+Bottom	Base
+Bottom left	Embaixo à esquerda
+Bottom right	Embaixo à direita
+Bottom view	Vista de baixo
+Bounce	Quique
+Bounces	Quiques
+Bound the number of lights evaluated on each surface, particle and decal.	Limita quantas luzes contam em cada superfície, partícula e adesivo.
+Box	Caixa
+Box collider	Colisor de caixa
+Branch	Ramo
+Break force	Força de ruptura
+Break tiling	Quebrar a repetição
+Break torque	Torque de ruptura
+Brightness	Brilho
+Bring forward	Trazer para a frente
+Broken links	Ligações quebradas
+Brow up	Sobrancelha erguida
+Brown	Marrom
+Browse graph	Percorrer o grafo
+Browse signals	Percorrer os sinais
+Budget	Orçamento
+Build	Compilar
+Build + start	Compilar e iniciar
+Build again	Compilar de novo
+Build failed	A compilação falhou
+Build failed, the last one goes on	A compilação falhou, a anterior continua
+Build game	Gerar jogo
+Build stopped	Compilação interrompida
+Build your game	Gerar o seu jogo
+Building Go preview…	Compilando a prévia do Go…
+Building…	Compilando…
+Built in	Incluído
+Button	Botão
+Button shortcuts	Atalhos nos botões
+Buttons and other controls keep the colours they are drawn with	Botões e outros controles mantêm as cores próprias
+CPU ms	ms de CPU
+Cache sun shadows by quadrant and share shadow pages among local lights. Detail can decrease when many lights cast shadows.	Guarda as sombras do sol por quadrante e divide as páginas entre as luzes locais. O detalhe pode cair quando muitas luzes projetam sombras.
+Camera	Câmera
+Camera & floor	Câmera e piso
+Camera distance	Distância da câmera
+Camera effects such as focus, exposure and motion blur.	Efeitos de câmera, como foco, exposição e desfoque de movimento.
+Camera elevation	Elevação da câmera
+Camera lens	Lente da câmera
+Cameras	Câmeras
+Can lower the Rendering budget.	Pode baixar o orçamento de renderização.
+Can sleep	Pode dormir
+Cancel	Cancelar
+Cancel, close or leave	Cancelar, fechar ou sair
+Cancelled	Cancelado
+Cannot be drawn	Não pode ser desenhado
+Cannot load settings.	Não foi possível carregar as configurações.
+Cannot read favourites.	Não foi possível ler os favoritos.
+Cannot save favourite.	Não foi possível salvar o favorito.
+Cap frames drawn by Studio to reduce GPU usage.	Limita os quadros do Studio para usar menos a GPU.
+Cap the frame rate.	Limita os quadros por segundo.
+Capsule	Cápsula
+Capture	Capturar
+Capture maps, player settings and your Studio setup. Project identity stays shared.	Guarda mapas, configurações do jogador e a sua configuração do Studio. A identidade do projeto continua a mesma.
+Casts shadows	Projeta sombras
+Ceiling	Teto
+Center	Centro
+Centre	Centro
+Centre offsets the shape in the entity's local space. In metres.	O centro desloca a forma no espaço do próprio objeto. Em metros.
+Centre the view when selecting a row or pressing Tab.	Centraliza a vista ao escolher uma linha ou apertar Tab.
+Change a value	Mudar um valor
+Change how the material looks	Mudar a aparência do material
+Change parent	Mudar o pai
+Change size	Mudar o tamanho
+Changed	Alterado
+Changed the order	Ordem alterada
+Changes affect every profile.	As mudanças afetam todos os perfis.
+Changes are saved automatically for this user.	As mudanças são salvas sozinhas para este usuário.
+Changes are temporary	As mudanças são temporárias
+Changes for	Muda em
+Changes saved	Mudanças salvas
+Changing one number of the scale then changes all three.	Mudar um número da escala muda os três.
+Channel	Canal
+Character	Personagem
+Character body	Corpo do personagem
+Character preset	Predefinição do personagem
+Character preview	Prévia do personagem
+Character view	Vista de personagem
+Characters	Personagens
+Check Studio settings	Veja as configurações do Studio
+Check current	Verificar o atual
+Check for Studio releases and prepare them.	Procura versões novas do Studio e as prepara.
+Check interval	Intervalo de verificação
+Check on launch and repeat while Studio is open.	Verifica ao abrir e repete enquanto o Studio está aberto.
+Check proposed	Verificar o proposto
+Check the graph	Verificar o grafo
+Checkbox	Caixa de seleção
+Checked	Marcado
+Checkpoint	Ponto de controle
+Checks	Verificações
+Checks closed	Verificações fechadas
+Choose	Escolher
+Choose + above, or right-click the view where you want it.	Escolha + acima ou clique com o botão direito na vista, no lugar desejado.
+Choose GPU visibility for large batches when many objects are offscreen. GPU instance culling forces it on.	Usa a visibilidade da GPU em lotes grandes quando há muitos objetos fora da tela. O descarte de instâncias na GPU sempre a liga.
+Choose Inherit in Project settings	Escolha Herdar nas ajustes do projeto
+Choose a colour	Escolher uma cor
+Choose a file first	Escolha antes um arquivo
+Choose a file to preview its changes.	Escolha um arquivo para ver as mudanças.
+Choose a graph for this entity. Pair a signal switch with a lift or light on the same channel.	Escolha um grafo para este objeto. Junte um interruptor com um elevador ou luz no mesmo canal.
+Choose a picture	Escolher uma imagem
+Choose a program	Escolher um programa
+Choose a row to change its key	Escolha uma linha para mudar a tecla
+Choose a scene or the open set.	Escolha uma cena ou as que estão abertas.
+Choose a section or press Esc to clear the search.	Escolha uma seção ou aperte Esc para limpar a busca.
+Choose a value to return to the project draft.	Escolha um valor para voltar ao rascunho do projeto.
+Choose all	Escolher tudo
+Choose another joint first	Escolha antes outra junta
+Choose another parent first	Escolha antes outro pai
+Choose clip	Escolher clipe
+Choose how far a move or a turn goes at once.	Define o tamanho de cada passo ao mover ou girar.
+Choose it as the style of a text	Escolha-o como estilo de um texto
+Choose none	Escolher nenhum
+Choose one, or type its number, such as #FFC83D. Two more digits make it see-through	Escolha uma ou digite o número, como #FFC83D. Mais dois dígitos a deixam transparente
+Choose replacement	Escolher substituto
+Choose replacements, then simulate to check the whole character.	Escolha os substitutos e simule para verificar o personagem inteiro.
+Choose the program in Project settings	Escolha o programa nas ajustes do projeto
+Choose the side the light comes from.	Escolha de que lado vem a luz.
+Choose what it does	Escolher o que ele faz
+Choose what to start with	Escolha por onde começar
+Chosen entry	Entrada escolhida
+Cinematic camera	Câmera de cinema
+Clear	Limpar
+Clear a filter or choose a section to see more settings.	Limpe um filtro ou escolha uma seção para ver mais configurações.
+Clear checkpoint	Limpar ponto de controle
+Clear search	Limpar busca
+Clear the link	Limpar a ligação
+Clear the log	Limpar o registro
+Clear the search of values	Limpar a busca de valores
+Click	Clique
+Click Add object on the left, or press Shift+A.	Clique em Adicionar objeto à esquerda ou aperte Shift+A.
+Click Add object on the left, or press Shift+A. Then choose Cube.	Clique em Adicionar objeto à esquerda ou aperte Shift+A. Depois escolha Cubo.
+Click a widget to select it and change it on the right. Double-click a screen to edit at that size.	Clique em um widget para selecioná-lo e mudá-lo à direita. Clique duplo em uma tela para editar naquele tamanho.
+Click again for what is behind it	Clique de novo para pegar o que está atrás
+Click an object first. Its values show on the right.	Clique antes em um objeto. Os valores aparecem à direita.
+Click an object to select it	Clique em um objeto para selecioná-lo
+Click an object to select it. Click the name to look from here.	Clique em um objeto para selecionar. Clique no nome para olhar daqui.
+Click an object to take its mesh	Clique em um objeto para pegar a malha dele
+Click the ground to paint a patch · Ctrl+Z undoes a stamp	Clique no chão para pintar · Ctrl+Z desfaz
+Click the lock to let it go	Clique no cadeado para soltar
+Click to change it.	Clique para mudar.
+Click to look through this camera	Clique para olhar por esta câmera
+Click to rename.	Clique para renomear.
+Click to switch it on or off.	Clique para ligar ou desligar.
+Click to type.	Clique para digitar.
+Click to write a note about this object.	Clique para escrever uma nota sobre este objeto.
+Click two points to measure between them.	Clique em dois pontos para medir a distância.
+Click two points. Esc ends	Clique em dois pontos. Esc termina
+Clip	Clipe
+Clip envelope	Envelope do clipe
+Clip rotation	Rotação do clipe
+Clips	Clipes
+Close	Fechar
+Close all other scenes	Fechar todas as outras cenas
+Close all others	Fechar todas as outras
+Close scene	Fechar cena
+Close settings	Fechar configurações
+Close the assets panel	Fechar o painel de arquivos
+Close the panel	Fechar o painel
+Close the screen	Fechar a tela
+Close window	Fechar janela
+Closer	Mais perto
+Closes all screens	Fecha todas as telas
+Closes this screen	Fecha esta tela
+Clothing	Roupa
+Code of the game could still load these files	O código do jogo ainda pode carregar estes arquivos
+Collide	Colidir
+Collider	Colisor
+Collider parts	Partes do colisor
+Colliders	Colisores
+Colliders are hidden	Colisores ocultos
+Colliders are shown	Colisores visíveis
+Color	Cor
+Colour	Cor
+Colour behind the scene.	Cor atrás da cena.
+Colour mark	Marca de cor
+Colour the origin lines on the floor.	Colore as linhas de origem no piso.
+Colours	Cores
+Colours and text styles	Cores e estilos de texto
+Colours and texts	Cores e textos
+Column	Coluna
+Column width	Largura da coluna
+Commands	Comandos
+Company	Empresa
+Compare	Comparar
+Compare profile	Comparar perfil
+Compare sizes	Comparar tamanhos
+Comparing routes	Comparando rotas
+Component	Componente
+Components	Componentes
+Compression	Compressão
+Condense	Condensar
+Condition	Condição
+Conditions	Condições
+Confirm	Confirmar
+Confirm delete	Confirmar exclusão
+Confirm load	Confirmar carga
+Confirm replace	Confirmar substituição
+Connect	Conectar
+Continue	Continuar
+Contrast	Contraste
+Controls	Controles
+Controls run game actions	Os controles executam ações do jogo
+Convex polygon	Polígono convexo
+Cool	Fria
+Copied beside the screen when you choose it	Será copiada para junto da tela
+Copied light	Luz copiada
+Copied the picture beside the screen	Imagem copiada para junto da tela
+Copy	Copiar
+Copy ID	Copiar ID
+Copy JSON	Copiar JSON
+Copy a widget first	Copie antes um widget
+Copy an object first	Copie antes um objeto
+Copy files into the open folder. You can also drop them on the window.	Copia arquivos para a pasta aberta. Você também pode soltá-los na janela.
+Copy the line that is selected, or all that shows here.	Copia a linha selecionada ou tudo que aparece aqui.
+Copy, paste, reset or remove transform.	Copiar, colar, redefinir ou remover a transformação.
+Could not save layout	Não foi possível salvar a disposição
+Count	Quantidade
+Counted in samples from the start of the sound	Contado em amostras desde o início do som
+Create	Criar
+Created	Criado
+Ctrl turns snapping off	Ctrl desliga o encaixe
+Ctrl turns snapping on	Ctrl liga o encaixe
+Ctrl+S to save	Ctrl+S salva
+Ctrl+V pastes, also in another scene or window	Ctrl+V cola, também em outra cena ou janela
+Ctrl+Z brings it back	Ctrl+Z traz de volta
+Ctrl+Z brings them back	Ctrl+Z traz de volta
+Ctrl+Z puts them back	Ctrl+Z volta tudo
+Ctrl+Z takes them away	Ctrl+Z desfaz
+Ctrl+Z to undo	Ctrl+Z desfaz
+Ctrl+Z undoes it	Ctrl+Z desfaz
+Ctrl+click	Ctrl+clique
+Cube	Cubo
+Current	Atual
+Custom	Personalizado
+Cut	Recortar
+Damp	Úmido
+Dark grey	Cinza-escuro
+Data	Dados
+Date	Data
+Decimals	Casas decimais
+Decrease the morph	Diminuir o morph
+Default	Padrão
+Default maps	Mapas padrão
+Default ·	Padrão ·
+Deferred deletion	Exclusão adiada
+Delay	Atraso
+Delete	Excluir
+Delete a name	Excluir um nome
+Delete a view	Excluir uma vista
+Delete volume	Excluir volume
+Delete which name?	Excluir qual nome?
+Delete which view?	Excluir qual vista?
+Depth	Profundidade
+Depth collision	Colisão por profundidade
+Depth collision · Off	Colisão por profundidade · Desligada
+Depth collision · On	Colisão por profundidade · Ligada
+Description	Descrição
+Desktop	Computador
+Detail	Detalhe
+Details	Detalhes
+Device limit	Limite do dispositivo
+Dialogue	Diálogo
+Dialogue edited	Diálogo editado
+Differs from file	Diferente do arquivo
+Direct signal	Sinal direto
+Direction	Direção
+Disabled	Inativo
+Disc	Disco
+Disc light	Luz de disco
+Discard	Descartar
+Discard all	Descartar tudo
+Discard closes Studio without saving your remaining changes.	Descartar fecha o Studio sem salvar o que falta.
+Disconnect	Desconectar
+Dismiss	Dispensar
+Dismiss all	Dispensar tudo
+Dismiss the error	Dispensar o erro
+Dispatch	Despacho
+Display	Tela
+Dissolve	Dissolver
+Distance	Distância
+Distortion	Distorção
+Distribute	Distribuir
+Do not run it	Não executar
+Do you trust this project's program?	Você confia no programa deste projeto?
+Done	Pronto
+Door	Porta
+Double-click	Clique duplo
+Down	Para baixo
+Down to drop while recording	Baixo desce ao gravar
+Downward	Para baixo
+Draft	Rascunho
+Drag	Arraste
+Drag a copy	Arrastar uma cópia
+Drag a handle	Arraste uma alça
+Drag a scene panel title to swap sides.	Arraste o título de um painel para trocar de lado.
+Drag a source onto a mesh or material field.	Arraste uma fonte até um campo de malha ou material.
+Drag a value to adjust it. Click to type, then press Enter.	Arraste um valor para ajustar. Clique para digitar e aperte Enter.
+Drag it	Arraste
+Drag it from the assets to place more	Arraste dos arquivos para colocar mais
+Drag it into place	Arraste até o lugar
+Drag it to change the order. Right-click for more.	Arraste para mudar a ordem. Botão direito para mais.
+Drag it, or type its position	Arraste ou digite a posição
+Drag the arrows to move along an axis.	Arraste as setas para mover em um eixo.
+Drag the boxes to change the size.	Arraste as caixas para mudar o tamanho.
+Drag the divider in a scene to resize this panel.	Arraste a divisão na cena para mudar a largura do painel.
+Drag the object, or pull one of its coloured arrows.	Arraste o objeto ou puxe uma das setas coloridas.
+Drag the rings to turn.	Arraste os anéis para girar.
+Drag them into place	Arraste até o lugar
+Drag to adjust, click to type	Arraste para ajustar, clique para digitar
+Drag to change the height	Arraste para mudar a altura
+Drag to move	Arrastar para mover
+Drag to move is off. Turn it on in the settings, under Editing.	Arrastar para mover está desligado. Ligue nas configurações, em Edição.
+Drag to turn, and use the wheel to come closer	Arraste para girar e use a roda para aproximar
+Drag to turn, wheel to come closer	Arraste para girar, roda para aproximar
+Drag with the right button to turn away	Arraste com o botão direito para olhar para outro lado
+Drag without the grid	Arrastar sem a grade
+Drag, or type six hex digits	Arraste ou digite seis dígitos hexadecimais
+Draw calls	Chamadas de desenho
+Draw the horizontal and vertical origin lines.	Desenha as linhas de origem horizontal e vertical.
+Drawing…	Desenhando…
+Draws	Desenhos
+Draws a flat picture instead of the mesh when it is far away, which is faster.	De longe, desenha uma imagem plana no lugar da malha, o que é mais rápido.
+Draws a model at this object's place.	Desenha um modelo no lugar deste objeto.
+Drop	Solte
+Drop files here, or choose Import or New.	Solte arquivos aqui ou escolha Importar ou Novo.
+Drop here	Solte aqui
+Drop it on another object	Solte em outro objeto
+Drop it on the screen	Solte na tela
+Drop on a folder to move	Solte em uma pasta para mover
+Dropdown	Lista suspensa
+Dry  ›	Seco  ›
+Duplicate	Duplicar
+Duplicate in a grid	Duplicar em grade
+Duplicate in a row or grid	Duplicar em linha ou grade
+Duplicate scene	Duplicar cena
+Duplicated	Duplicado
+Duration	Duração
+Dynamic	Dinâmico
+Dynamic GI	Iluminação global dinâmica
+Dynamic body	Corpo dinâmico
+Earlier	Antes
+Echo	Eco
+Edit	Editar
+Edit a hold, then choose Compare	Edite um trecho e escolha Comparar
+Edit changes how it looks	Editar muda a aparência
+Edit dialogue	Editar diálogo
+Edit gameplay graph	Editar grafo de jogo
+Edit line	Editar linha
+Edit rig	Editar esqueleto
+Edit rotation	Editar rotação
+Edit scale	Editar escala
+Edit skeleton	Editar esqueleto
+Edit steps	Editar passos
+Edit text	Editar texto
+Edit the Go source and run it again to update	Edite o código Go e execute de novo para atualizar
+Edit the line	Editar a linha
+Edit translation	Editar translação
+Edit values in the inspector	Editar valores no inspetor
+Edited	Editado
+Edited movement	Movimento editado
+Edited route	Rota editada
+Editing	Edição
+Edits are not recorded, Studio tries again.	As edições não estão sendo gravadas; o Studio tenta de novo.
+Edits not recorded, retrying	Edições não gravadas, tentando de novo
+Effects	Efeitos
+Emission	Emissão
+Empty	Vazio
+Enabled	Ativo
+End	Fim
+End of rule	Fim da regra
+End the tour	Encerrar a visita
+End with …	Terminar com …
+Ended	Terminou
+Engine default	Padrão da engine
+Enter	Enter
+Enter a name above, choose Save copy, then Apply.	Digite um nome acima, escolha Salvar cópia e depois Aplicar.
+Enter a unique name.	Digite um nome único.
+Enter applies	Enter aplica
+Enter six hex digits, for example #F0A050	Digite seis dígitos hexadecimais, por exemplo #F0A050
+Entries	Entradas
+Environment	Ambiente
+Errors	Erros
+Esc	Esc
+Esc always cancels	Esc sempre cancela
+Esc cancels	Esc cancela
+Esc to close	Esc fecha
+Esc to return	Esc volta
+Even space	Espaço igual
+Event links	Ligações de eventos
+Every object needs its transform	Todo objeto precisa da sua transformação
+Everything fits	Tudo cabe
+Everything in view	Tudo à vista
+Everything is saved.	Tudo está salvo.
+Everything is shown again	Tudo está visível de novo
+Everything that uses the files keeps working. Files of assets/ stay in there	Tudo que usa os arquivos continua funcionando. Arquivos de assets/ ficam lá
+Example projects	Projetos de exemplo
+Examples	Exemplos
+Executed	Executado
+Expected	Esperado
+Export	Exportar
+Export group	Exportar grupo
+Export one group from the current draft. Identity and personal settings stay private.	Exporta um grupo do rascunho atual. Identidade e configurações pessoais ficam privadas.
+Export preset	Exportar predefinição
+Export standalone game	Exportar jogo completo
+Exposure	Exposição
+Expression	Expressão
+Expressions	Expressões
+Extensions	Extensões
+Extensions list	Lista de extensões
+External	Externo
+Extrude	Extrusão
+Eyes	Olhos
+Face	Rosto
+Face keys	Chaves do rosto
+Face tracks	Trilhas do rosto
+Fade ticks	Ticks de transição
+Failed	Falhou
+Fall limit	Limite de queda
+Far things look smaller	O que está longe parece menor
+Far things look smaller. Click to turn it off.	O que está longe parece menor. Clique para desligar.
+Farther away	Mais longe
+Favorites	Favoritos
+Favourites	Favoritos
+Field edit cancelled	Edição do campo cancelada
+File	Arquivo
+File paths	Caminhos de arquivo
+Files that you place, open or play show up here.	Arquivos que você coloca, abre ou toca aparecem aqui.
+Fill	Preencher
+Fill and crop	Preencher e cortar
+Fill shadowed surfaces.	Clareia as superfícies na sombra.
+Fills the scene with fog. A scene has one fog.	Enche a cena de névoa. Uma cena tem uma só névoa.
+Film grain over the picture.	Granulado de filme sobre a imagem.
+Filter	Filtrar
+Filter large batches of shadow casters on the GPU.	Filtra na GPU os lotes grandes que projetam sombras.
+Find	Localizar
+Find a change	Buscar uma mudança
+Find a character	Buscar um personagem
+Find a command	Buscar um comando
+Find a folder	Buscar uma pasta
+Find a folder here	Buscar uma pasta aqui
+Find a problem	Buscar um problema
+Find a project	Buscar um projeto
+Find a scene	Buscar uma cena
+Find a screen	Buscar uma tela
+Find a shortcut	Buscar um atalho
+Find a value	Buscar um valor
+Find by name or type	Buscar por nome ou tipo
+Find in the hierarchy	Buscar na hierarquia
+Find in the log	Buscar no registro
+Find objects	Buscar objetos
+First	Primeiro
+First body	Primeiro corpo
+First change	Primeira mudança
+First invalid edge	Primeira aresta inválida
+First tick	Primeiro tick
+Fit	Ajustar
+Fit the controls to the available window space.	Ajusta os controles ao espaço da janela.
+Fits in every language	Cabe em todos os idiomas
+Fix	Corrigir
+Fix the graph first	Corrija antes o grafo
+Fix the problem above first	Corrija antes o problema acima
+Fixed	Fixo
+Flag	Marcação
+Flag off	Marcação desligada
+Flag on	Marcação ligada
+Flag on?	Marcação ligada?
+Flip flag	Inverter marcação
+Floor	Piso
+Focus	Focar
+Focus joint	Focar na junta
+Focus m	Foco m
+Focus selection	Focar na seleção
+Fog	Névoa
+Fold everything	Recolher tudo
+Fold or unfold the whole hierarchy	Recolher ou abrir toda a hierarquia
+Folder	Pasta
+Folder for the new project	Pasta do novo projeto
+Folders	Pastas
+Following	Seguindo
+For all screens of the project. A change is saved at once	Para todas as telas do projeto. Cada mudança é salva na hora
+For any widget but the screen itself.	Para qualquer widget, menos a própria tela.
+For example, com.example.game.	Por exemplo, com.exemplo.jogo.
+For one selected container with widgets in it.	Para um grupo selecionado com widgets dentro.
+For one widget with another after it.	Para um widget com outro depois dele.
+For one widget with another before it.	Para um widget com outro antes dele.
+For the selected widgets.	Para os widgets selecionados.
+For which system?	Para qual sistema?
+Found	Encontrado
+Four views	Quatro vistas
+Frame	Quadro
+Frame everything	Enquadrar tudo
+Frame everything, second key	Enquadrar tudo, segunda tecla
+Frame finalization	Fim do quadro
+Frame in view	Enquadrar na vista
+Frame limit	Limite de quadros
+Frame preparation	Preparo do quadro
+Frame the selection	Enquadrar a seleção
+Frame time	Tempo de quadro
+Frame time is off	Tempo de quadro desligado
+Frame time is on	Tempo de quadro ligado
+Frames in flight	Quadros em andamento
+Frames per second	Quadros por segundo
+Frames per second must be an integer.	Quadros por segundo precisa ser um número inteiro.
+Free move	Movimento livre
+Friction	Atrito
+From	De
+Front	Frente
+Front view	Vista da frente
+Full, half or quarter speed.	Velocidade normal, metade ou um quarto.
+G moves, R turns, S scales	G move, R gira, S muda o tamanho
+GI probes	Sondas de GI
+GPU effects	Efeitos da GPU
+GPU effects require Vulkan	Os efeitos da GPU precisam do Vulkan
+GPU instance culling	Descarte de instâncias na GPU
+GPU light clustering	Agrupamento de luzes na GPU
+GPU ms	ms de GPU
+GPU passes	Passos da GPU
+GPU resources	Recursos da GPU
+GPU shadow culling	Descarte de sombras na GPU
+GPU shadow updates	Atualização de sombras na GPU
+GPU timing unavailable	Sem tempos da GPU
+Game	Jogo
+Game built	Jogo gerado
+Game map	Mapa do jogo
+Game stopped	O jogo parou
+Game update failed	A atualização do jogo falhou
+Gameplay	Jogabilidade
+Gameplay graph	Grafo de jogo
+Gameplay graph updated	Grafo de jogo atualizado
+Gameplay graphs that talk to each other	Grafos de jogo que conversam entre si
+Games still show it	Os jogos ainda o mostram
+Gap	Espaço
+Gaze	Olhar
+General	Geral
+Generation	Geração
+Geometry streaming	Carga gradual de geometria
+Give back to the graph	Devolver ao grafo
+Give it to objects in your Go code.	Dê a objetos no seu código Go.
+Gives the object something new, such as a light or a collider.	Dá algo novo ao objeto, como uma luz ou um colisor.
+Glare	Clarão
+Glasses	Óculos
+Global illumination	Iluminação global
+Glow in fog	Brilho na névoa
+Go back	Voltar
+Go back to the hierarchy and select a mesh.	Volte à hierarquia e selecione uma malha.
+Go code	Código Go
+Go is building. Wait a moment	O Go está compilando. Espere um pouco
+Go on	Continuar
+Go on playing	Continuar o jogo
+Go preview	Prévia do Go
+Go preview stopped	Prévia do Go parada
+Go program	Programa Go
+Go reload failed	A recarga do Go falhou
+Go reloaded	Go recarregado
+Go to a key first. Keys cannot pass each other or leave the line.	Vá antes a uma chave. Chaves não podem trocar de ordem nem sair da linha.
+Go to a key first. The last key of a clip stays.	Vá antes a uma chave. A última chave do clipe fica.
+Goal	Chegada
+Goes into assets/. The scene then uses the prefab, and you can place more of them	Vai para assets/. A cena passa a usar o prefab, e você pode colocar mais deles
+Goes into screens/. It starts empty	Vai para screens/. Começa vazia
+Goes into the project folder. It starts with a floor and the sun	Vai para a pasta do projeto. Começa com um piso e o sol
+Gone	Sumiu
+Graph	Grafo
+Graph draft discarded	Rascunho do grafo descartado
+Graph instance	Instância de grafo
+Graph not run	O grafo não foi executado
+Graph valid	Grafo válido
+Graphite	Grafite
+Gravity	Gravidade
+Gravity scale	Escala da gravidade
+Green	Verde
+Grey	Cinza
+Grid	Grade
+Ground	Chão
+Group	Agrupar
+Guide rail	Trilho-guia
+Hair	Cabelo
+Hair volume	Volume do cabelo
+Half size	Metade do tamanho
+Hardware ray queries	Raios pela placa de vídeo
+Has edits that are not saved	Tem edições não salvas
+Has mesh	Tem malha
+Has the focus	Com o foco
+Head	Cabeça
+Height	Altura
+Height of the assets panel	Altura do painel de arquivos
+Height scale	Escala da altura
+Help	Ajuda
+Hex colour	Cor hexadecimal
+Hidden during Play	Oculto durante o jogo
+Hidden in the editor	Oculto no editor
+Hide	Ocultar
+Hide geometry closer to the camera.	Oculta a geometria mais perto da câmera que isto.
+Hide or show the panels	Ocultar ou mostrar os painéis
+Hide the panels	Ocultar os painéis
+Hierarchy	Hierarquia
+Hierarchy width	Largura da hierarquia
+High	Alto
+Higher lift	Elevador mais alto
+Highest	Máximo
+Highlight selected rows, switches and icons.	Destaca linhas, interruptores e ícones selecionados.
+Hinge	Dobradiça
+Hint	Dica
+Hips	Quadril
+Hits	Acertos
+Hold	Manter
+Hold limit reached	Limite de trechos atingido
+Hold the right mouse button in the view and drag. Q and E turn it too.	Segure o botão direito do mouse na vista e arraste. Q e E também giram.
+Home	Início
+How bright the light is. It gets weaker with distance.	O brilho da luz. Fica mais fraca com a distância.
+How far each shape of the mesh is blended in.	Quanto de cada forma da malha é misturado.
+How far the light reaches.	Até onde a luz chega.
+How fast the picture gets used to brighter light.	Quão rápido a imagem se acostuma com mais luz.
+How fast the picture gets used to darker light.	Quão rápido a imagem se acostuma com menos luz.
+How heavy the object is.	O peso do objeto.
+How it looks	Aparência
+How the file is imported	Como o arquivo é importado
+How the object is turned around each axis.	Quanto o objeto gira em cada eixo.
+How the object is turned around each axis. In degrees.	Quanto o objeto gira em cada eixo. Em graus.
+How the picture is kept on the graphics card	Como a imagem fica na placa de vídeo
+How the surface looks. None uses the material of the model.	A aparência da superfície. Nenhum usa o material do modelo.
+How to make one	Como criar um
+Hue and saturation	Matiz e saturação
+I trust it, run it	Confio, executar
+Icon	Ícone
+Icons and tools in Play	Ícones e ferramentas ao jogar
+Idle	Parado
+Idle time	Tempo parado
+Image	Imagem
+Images	Imagens
+Import	Importar
+Import a clip with I in Character.	Importe um clipe com I em Personagem.
+Import again	Importar de novo
+Import files	Importar arquivos
+Import settings	Configurações de importação
+Imported motion	Movimento importado
+Impostor distance	Distância do impostor
+Impulse	Impulso
+In the 2D view, players and bodies move only in your game program. Choose the program in Project settings.	Na vista 2D, jogadores e corpos só se movem no programa do seu jogo. Escolha o programa nas ajustes do projeto.
+In the center	No centro
+Include reflections and refraction with two or more bounces.	Inclui reflexos e refração com dois ou mais quiques.
+Include the project folder in the desktop title.	Mostra a pasta do projeto no título da janela.
+Index	Índice
+Info	Informação
+Inherit	Herdar
+Inherit follows your personal Studio settings.	Herdar segue as suas configurações pessoais do Studio.
+Inherited	Herdado
+Inherits	Herda
+Initial	Inicial
+Initial client height.	Altura inicial da janela.
+Initial client width.	Largura inicial da janela.
+Initial preview language.	Idioma inicial da prévia.
+Initial scene for game hosts.	Cena inicial do jogo.
+Initial signal	Sinal inicial
+Inner angle	Ângulo interno
+Input	Entrada
+Inputs	Entradas
+Insert	Inserir
+Insert hold	Inserir trecho
+Inspect mesh	Inspecionar malha
+Inspect pixels	Inspecionar pixels
+Inspector	Inspetor
+Inspector on the left	Inspetor à esquerda
+Inspector width	Largura do inspetor
+Instance	Instância
+Instances	Instâncias
+Intensity	Intensidade
+Interact	Interagir
+Interactive lift	Elevador interativo
+Interactive light	Luz interativa
+Interface scale	Escala da interface
+Interrupt	Interromper
+Interrupt   never	Interromper   nunca
+Interrupt   source	Interromper   origem
+Interrupt   target	Interromper   alvo
+Invalid	Inválido
+Inventory	Inventário
+It belongs to a prefab	Pertence a um prefab
+It changed again since	Mudou de novo desde então
+It falls in Play	Cai ao jogar
+It has a body but no collider, so it touches nothing.	Tem corpo mas não tem colisor, então não toca em nada.
+It is code that came with the project. It can do all that you can do on this computer. Run it only if you wrote it, or know who did.	É um código que veio com o projeto. Ele pode fazer tudo o que você pode neste computador. Execute só se você o escreveu ou conhece quem escreveu.
+It is the first one here already	Já é o primeiro aqui
+It is the last one here already	Já é o último aqui
+It keeps its place	Mantém o lugar
+It uses	Ele usa
+Italic	Itálico
+Its buttons work, without the program behind it	Os botões funcionam, sem o programa por trás
+Joint	Junta
+Joint name	Nome da junta
+Joints	Juntas
+Jump	Pulo
+Jump height	Altura do pulo
+Keep	Manter
+Keep changes from Play	Manter mudanças feitas ao jogar
+Keep current	Manter o atual
+Keep embedded clip	Manter o clipe incluído
+Keep it	Manter
+Keep it open	Deixar aberto
+Keep large opaque batches on the GPU and draw only visible instances.	Mantém lotes opacos grandes na GPU e desenha só o que aparece.
+Keep on top	Manter no topo
+Keep one	Manter um
+Keep one key on each imported channel	Mantenha uma chave em cada canal importado
+Keep or discard the route	Mantenha ou descarte a rota
+Keep proportions	Manter proporções
+Keep the selected object in place while the view turns.	Mantém o objeto selecionado no lugar enquanto a vista gira.
+Keep them	Manter
+Keep world pose	Manter a pose no mundo
+Keeps this object here while you select others.	Mantém este objeto aqui enquanto você seleciona outros.
+Kept open	Deixado aberto
+Key	Tecla
+Key light	Luz principal
+Keyboard only	Só com o teclado
+Keyframes	Quadros-chave
+Keys	Teclas
+Kind	Tipo
+Kinematic	Cinemático
+Lamp	Lâmpada
+Landing	Pouso
+Language	Idioma
+Large	Grande
+Large meshes get versions with fewer triangles	Malhas grandes ganham versões com menos triângulos
+Large pictures	Imagens grandes
+Larger pictures of the model are halved until they fit	Imagens maiores do modelo são reduzidas à metade até caber
+Largest picture	Maior imagem
+Largest size	Maior tamanho
+Last	Último
+Last run	Última execução
+Later	Depois
+Layer	Camada
+Layers	Camadas
+Layout	Disposição
+Layout not regenerated	A disposição não foi gerada de novo
+Layout piece	Peça da disposição
+Layout saved	Disposição salva
+Layout unchanged	Disposição sem alteração
+Least height	Altura mínima
+Least size	Tamanho mínimo
+Least width	Largura mínima
+Leave controls	Sair dos controles
+Leave it where it is	Deixar onde está
+Leave tree	Sair da árvore
+Left	Esquerda
+Left Right	Esquerda Direita
+Left and Right to step	Esquerda e Direita mudam de passo
+Left and right arrows step through the preview	As setas esquerda e direita percorrem a prévia
+Left and right arrows step through the preview    ·    Unsaved edits	As setas esquerda e direita percorrem a prévia    ·    Edições não salvas
+Left and right to move, Space to jump, Down to drop	Esquerda e direita movem, Espaço pula, Baixo desce
+Left of it	À esquerda dele
+Left view	Vista da esquerda
+Length	Comprimento
+Lens mm	Lente mm
+Less	Menos
+Let go	Soltar
+Lets a character fall like a doll.	Deixa um personagem cair como um boneco.
+Lets the object fall, roll and be pushed. It needs a collider.	Deixa o objeto cair, rolar e ser empurrado. Precisa de um colisor.
+Letters, digits and dots, such as shop.buy	Letras, dígitos e pontos, como loja.comprar
+Library slots	Encaixes da biblioteca
+Lift	Elevador
+Light	Luz
+Light from very far away, in the direction this object points. A scene has one sun.	Luz de muito longe, na direção em que o objeto aponta. Uma cena tem um só sol.
+Light grey	Cinza-claro
+Light intensity	Intensidade da luz
+Light or morphs	Luz ou morphs
+Light stays on top of every object	A luz continua sobre todos os objetos
+Lighting	Iluminação
+Lights	Luzes
+Lights the scene from this object: a lamp, a spot or a glowing panel.	Ilumina a cena a partir deste objeto: uma lâmpada, um foco ou um painel aceso.
+Lilac	Lilás
+Limit frames queued on the GPU.	Limita os quadros na fila da GPU.
+Limit point and spot lights for both CPU and GPU clustering.	Limita as luzes pontuais e de foco no agrupamento da CPU e da GPU.
+Limit surface hits along each lighting path.	Limita os toques em superfícies em cada caminho da luz.
+Limit texture detail under load.	Reduz o detalhe das texturas quando pesa.
+Limited	Limitado
+Line	Linha
+Line ID	ID da linha
+Line done	Linha pronta
+Line up	Alinhar
+Linear damping	Amortecimento linear
+Lines	Linhas
+Links	Ligações
+List	Lista
+Lists	Listas
+Lit, as in the game	Iluminada, como no jogo
+Live Go	Go ao vivo
+Live MiB	MiB em uso
+Live plugins	Plugins ao vivo
+Live reload	Recarga ao vivo
+Live values	Valores ao vivo
+Load detail progressively on large meshes.	Carrega aos poucos o detalhe das malhas grandes.
+Load into draft	Carregar no rascunho
+Loading…	Carregando…
+Local	Local
+Local axes	Eixos locais
+Local lights per pixel	Luzes locais por pixel
+Local lights per view	Luzes locais por vista
+Local position	Posição local
+Lock	Bloquear
+Lock or unlock the room	Bloquear ou desbloquear a sala
+Lock the inspector	Prender o inspetor
+Locked	Bloqueado
+Locked rooms	Salas bloqueadas
+Locks	Bloqueios
+Log	Registro
+Look	Aparência
+Look at the model from all sides	Ver o modelo de todos os lados
+Loop	Repetir
+Loop ends before	Repetição termina antes de
+Loop starts at	Repetição começa em
+Loops	Repetições
+Low	Baixo
+Low below	Baixo abaixo de
+Low color	Cor de baixo
+Lower	Descer
+Lower the morph, or zoom out	Diminuir o morph ou afastar
+Lowest	Mínimo
+Main menu	Menu principal
+Make	Criar
+Make a folder, a material or a scene here	Cria uma pasta, um material ou uma cena aqui
+Make a prefab	Criar um prefab
+Make a reusable part	Criar uma parte reutilizável
+Make impostor	Criar impostor
+Make it fall	Fazer cair
+Make it solid	Tornar sólido
+Make prefab	Criar prefab
+Make solid	Tornar sólido
+Make the next room layout	Gerar a próxima disposição de salas
+Make the window larger to compare sizes	Aumente a janela para comparar tamanhos
+Makes a folder with a game that runs without Studio	Cria uma pasta com um jogo que roda sem o Studio
+Makes pale colours stronger, or weaker below zero.	Deixa cores fracas mais fortes, ou mais fracas abaixo de zero.
+Manual	Manual
+Manual exposure	Exposição manual
+Manual focus	Foco manual
+Maps & startup	Mapas e início
+Mark removed	Marca removida
+Marker	Marcador
+Mask	Máscara
+Mass	Massa
+Master	Principal
+Match the Studio window to the display refresh rate.	Acompanha a taxa de atualização da tela.
+Material	Material
+Material graph	Grafo de material
+Materials	Materiais
+Max exposure	Exposição máxima
+Max slope	Inclinação máxima
+Maximize window	Maximizar janela
+Maximum variants per shader.	Máximo de variantes por shader.
+Medium	Médio
+Memory	Memória
+Memory ceiling	Limite de memória
+Memory limits require Linux.	Limites de memória precisam do Linux.
+Menu	Menu
+Menu only	Só o menu
+Mesh	Malha
+Meshes	Malhas
+Metallic	Metálico
+Middle	Meio
+Middle-drag	Arrastar com o do meio
+Midnight	Meia-noite
+Min exposure	Exposição mínima
+Min ticks	Ticks mínimos
+Minimize window	Minimizar janela
+Missing	Faltando
+Missing object	Objeto que falta
+Mix overlapping glass, hair and smoke in one HDR buffer. Explicit layer ordering takes priority.	Mistura vidro, cabelo e fumaça sobrepostos em um só buffer HDR. A ordem explícita de camadas tem prioridade.
+Mix this many sounds at once. Higher priorities take precedence.	Quantos sons tocam ao mesmo tempo. Os de maior prioridade vêm primeiro.
+Mix to one or two output channels.	Mistura para um ou dois canais de saída.
+Mixed	Misto
+Model	Modelo
+Models	Modelos
+Models list	Lista de modelos
+Modified	Alterado
+Module	Módulo
+Module settings	Configurações do módulo
+Modules	Módulos
+Modules use the selected platform.	Os módulos usam a plataforma escolhida.
+Mono	Mono
+More	Mais
+More for the selected file	Mais para o arquivo selecionado
+More for this object	Mais para este objeto
+More or less difference between dark and bright.	Mais ou menos diferença entre escuro e claro.
+More rays reduce noise and cost more per probe.	Mais raios reduzem o ruído e custam mais por sonda.
+Morph	Morph
+Morphs	Morphs
+Most columns	Máximo de colunas
+Most height	Altura máxima
+Most letters	Máximo de letras
+Most lines	Máximo de linhas
+Most width	Largura máxima
+Motion	Movimento
+Motion clip	Clipe de movimento
+Motion clips	Clipes de movimento
+Mouse	Mouse
+Mouse wheel zoom	Zoom com a roda do mouse
+Move	Mover
+Move back	Mover para trás
+Move by	Mover
+Move down	Mover para baixo
+Move down in 2D	Mover para baixo em 2D
+Move earlier	Mover para antes
+Move forward	Mover para a frente
+Move generated	Mover o gerado
+Move handles	Alças de mover
+Move it	Mover
+Move it to the trash	Mover para a lixeira
+Move later	Mover para depois
+Move left	Mover para a esquerda
+Move object	Mover objeto
+Move on a timer	Mover por tempo
+Move or reorder	Mover ou reordenar
+Move right	Mover para a direita
+Move speed	Velocidade ao andar
+Move step	Passo de movimento
+Move the files to another folder	Mover os arquivos para outra pasta
+Move the files to the trash of the project	Mover os arquivos para a lixeira do projeto
+Move them to the trash	Mover para a lixeira
+Move this tile to the top level of the hierarchy first	Mova antes este bloco para o nível de cima da hierarquia
+Move to a folder	Mover para uma pasta
+Move to the top level	Mover para o nível de cima
+Move to the trash	Mover para a lixeira
+Move toward	Mover na direção
+Move up	Mover para cima
+Move up in 2D	Mover para cima em 2D
+Move, or select with a box	Mover ou selecionar com uma caixa
+Moved	Movido
+Moved by hand	Movido à mão
+Moved the tab	Aba movida
+Moved to the trash	Movido para a lixeira
+Movement gravity	Gravidade do movimento
+Movement jump speed	Velocidade do pulo
+Movement max fall	Queda máxima
+Movement profile	Perfil de movimento
+Movement speed	Velocidade do movimento
+My Game	Meu jogo
+Name	Nome
+Name a copy of the current draft.	Dê um nome à cópia do rascunho atual.
+Name of the folder	Nome da pasta
+Name of the material	Nome do material
+Name of the prefab	Nome do prefab
+Name of the project	Nome do projeto
+Name of the scene	Nome da cena
+Name of the screen	Nome da tela
+Name this selection	Dar nome a esta seleção
+Name your first colour	Dê nome à sua primeira cor
+Name your first text style	Dê nome ao seu primeiro estilo de texto
+Name, such as Health	Nome, como Saude
+Name, such as HealthBar	Nome, como BarraDeVida
+Name, such as damage	Nome, como dano
+Name, such as gold	Nome, como ouro
+Named selections	Seleções com nome
+Navigation	Navegação
+Near clip plane	Plano de corte próximo
+Neutral	Neutro
+New	Novo
+New Go component	Novo componente Go
+New colour	Nova cor
+New dialogue	Novo diálogo
+New file or folder	Novo arquivo ou pasta
+New line	Nova linha
+New lines	Novas linhas
+New name of the scene	Novo nome da cena
+New named colour	Nova cor com nome
+New objects	Objetos novos
+New path in the project	Novo caminho no projeto
+New profile	Novo perfil
+New project	Novo projeto
+New scene	Nova cena
+New screen	Nova tela
+New text style	Novo estilo de texto
+Next	Próximo
+Next  → end	Próximo  → fim
+Next control	Próximo controle
+Next failure	Próxima falha
+Next graph node	Próximo nó do grafo
+Next inspector rows	Próximas linhas do inspetor
+Next key	Próxima chave
+Next language	Próximo idioma
+Next line	Próxima linha
+Next morph	Próximo morph
+Next motion track	Próxima trilha de movimento
+Next number	Próximo número
+Next object	Próximo objeto
+Next operation	Próxima operação
+Next part	Próxima parte
+Next results	Próximos resultados
+Next scene	Próxima cena
+Next screen	Próxima tela
+Next signal page	Próxima página de sinais
+Next slot	Próximo encaixe
+Next tick	Próximo tick
+Next: add a player	Próximo passo: adicione um jogador
+Next: build your game	Próximo passo: gere o seu jogo
+Next: press Play	Próximo passo: aperte Jogar
+No	Não
+No clip selected	Nenhum clipe selecionado
+No clips yet. Put a glTF or GLB file with its data inside into the animations folder, then open this list again.	Nenhum clipe ainda. Ponha um arquivo glTF ou GLB com os dados dentro na pasta de animações e abra esta lista de novo.
+No colour by that name	Nenhuma cor com esse nome
+No component with this name	Nenhum componente com este nome
+No copy	Sem cópia
+No extra cap	Sem limite extra
+No favourites yet	Nenhum favorito ainda
+No key	Sem tecla
+No keys	Sem chaves
+No line has these words. Try fewer, or press Esc to show all lines.	Nenhuma linha tem estas palavras. Tente menos ou aperte Esc para ver todas.
+No lines of this kind. Press the button at the top right to show all.	Nenhuma linha deste tipo. Aperte o botão no alto à direita para ver todas.
+No lines yet. Press New line and type what the character says.	Nenhuma linha ainda. Aperte Nova linha e digite o que o personagem diz.
+No longer a favourite	Não é mais favorito
+No mark	Sem marca
+No matches found	Nada encontrado
+No named joints. Name the bones of the model and import it again.	Nenhuma junta com nome. Dê nome aos ossos do modelo e importe de novo.
+No other file has to change	Nenhum outro arquivo precisa mudar
+No other file uses them. Code of the game still could	Nenhum outro arquivo os usa. O código do jogo ainda pode usar
+No other profiles yet	Nenhum outro perfil ainda
+No picture by that name	Nenhuma imagem com esse nome
+No problems found. Broken files and failed scripts show here, with a button to go to them.	Nenhum problema. Arquivos quebrados e scripts com falha aparecem aqui, com um botão para ir até eles.
+No procedural graph in this scene	Esta cena não tem grafo
+No projects yet. Make a new one, try an example, or open a folder that has one.	Nenhum projeto ainda. Crie um, abra um exemplo ou uma pasta que já tenha um.
+No receiver	Sem receptor
+No references to review	Nenhuma referência para revisar
+No rule	Sem regra
+No rules yet. Press Edit steps, choose a step and press Add.	Nenhuma regra ainda. Aperte Editar passos, escolha um passo e aperte Adicionar.
+No saved presets. Export a group here or paste JSON from another project.	Nenhuma predefinição salva. Exporte um grupo aqui ou cole o JSON de outro projeto.
+No scene, prefab or asset uses it	Nenhuma cena, prefab ou arquivo o usa
+No scene, prefab or asset uses it. Code of the game still could	Nenhuma cena, prefab ou arquivo o usa. O código do jogo ainda pode usar
+No sender	Sem emissor
+No signals here yet. One graph sends, another waits.	Nenhum sinal aqui ainda. Um grafo envia, outro espera.
+No state change	Sem troca de estado
+No unsaved changes	Nada a salvar
+No value with this name	Nenhum valor com este nome
+No viewport passes were recorded.	Nenhum passo da vista foi gravado.
+No visible match	Nenhum par visível
+No visible match. Add a signal lift or light on this channel.	Nenhum par visível. Adicione um elevador ou luz de sinal neste canal.
+No visible match. Add a signal switch on this channel.	Nenhum par visível. Adicione um interruptor de sinal neste canal.
+No · end	Não · fim
+Nodes	Nós
+None	Nenhum
+None. A locked room keeps its entities when the layout regenerates.	Nenhuma. Uma sala bloqueada mantém os objetos quando a disposição é gerada de novo.
+Normal	Normal
+Normal map	Mapa de normais
+Normals	Normais
+Not assembled	Não montado
+Not generated	Não gerado
+Not imported	Não importado
+Not in UI Design yet. Ctrl+Z still works there	Ainda não vale em Telas. Ctrl+Z funciona lá
+Not regenerated	Não foi gerada de novo
+Not sampled	Sem medida
+Not signed: macOS asks before it opens	Sem assinatura: o macOS pergunta antes de abrir
+Not used	Sem uso
+Not used anywhere	Sem uso
+Not watching it any more	Não está mais sendo observado
+Note	Nota
+Note is a text about an object for the people who build the scene.	A nota é um texto sobre o objeto para quem monta a cena.
+Nothing	Nada
+Nothing added	Nada adicionado
+Nothing by that name	Nada com esse nome
+Nothing found	Nada encontrado
+Nothing found. Try a shorter word.	Nada encontrado. Tente uma palavra mais curta.
+Nothing found. Try another word, or only a part of it.	Nada encontrado. Tente outra palavra ou só uma parte.
+Nothing here	Nada aqui
+Nothing here fits. Import a file that has this part, or keep the reference.	Nada aqui serve. Importe um arquivo com esta parte ou mantenha a referência.
+Nothing here yet	Nada aqui ainda
+Nothing here yet. Press Play: what the game prints shows here.	Nada aqui ainda. Aperte Jogar: o que o jogo imprime aparece aqui.
+Nothing is behind it	Não há nada atrás
+Nothing is connected here	Nada está conectado aqui
+Nothing moved	Nada se moveu
+Nothing moves here	Nada se move aqui
+Nothing moves in this scene	Nada se move nesta cena
+Nothing selected	Nada selecionado
+Nothing to redo	Nada a refazer
+Nothing to remove, or a transition uses this input.	Nada a remover, ou uma transição usa esta entrada.
+Nothing to set.	Nada para definir.
+Nothing to undo	Nada a desfazer
+Nothing uses this joint. You can change it freely.	Nada usa esta junta. Você pode mudá-la à vontade.
+Nothing with this name	Nada com este nome
+Number	Número
+Object	Objeto
+Objects	Objetos
+Objects keep their place in the scene	Os objetos mantêm o lugar na cena
+Objects made once and used many times	Objetos feitos uma vez e usados muitas vezes
+Objects move in steps. Hold Ctrl during a drag for the opposite.	Os objetos se movem em passos. Segure Ctrl ao arrastar para o contrário.
+Occlusion culling	Descarte do que está escondido
+Off	Desligado
+Off ↔ On	Desligado ↔ Ligado
+Offset	Deslocamento
+Older steps	Passos mais antigos
+On	Ligado
+On Enter	Ao apertar Enter
+On interaction	Ao interagir
+On key	Na chave
+On signal	Ao receber sinal
+On start	Ao iniciar
+On the right, click a number or a colour and set a new one.	À direita, clique em um número ou cor e defina outro.
+On timer	Por tempo
+One folder up	Uma pasta acima
+One or four views	Uma ou quatro vistas
+One step in the undo history.	Um passo no histórico.
+One view	Uma vista
+One-way platform	Plataforma de sentido único
+Only a graph that starts with Interact has this	Só um grafo que começa com Interagir tem isto
+Only an object with a mesh can wear a material	Só um objeto com malha aceita um material
+Only in the running copy	Só na cópia em execução
+Only shadow changes apply immediately. Reopen for the rest.	Só as mudanças de sombra valem na hora. Reabra para o resto.
+Only technical files here	Só há arquivos técnicos aqui
+Only text	Só texto
+Only the selection	Só a seleção
+Only the selection is shown	Só a seleção está visível
+Only what is saved counts. Choose a file to find it in the panel	Só conta o que está salvo. Escolha um arquivo para achá-lo no painel
+Only you see saved views. They are not part of the scene.	Só você vê as vistas salvas. Elas não fazem parte da cena.
+Only you see these names. A name that is there is replaced.	Só você vê estes nomes. Um nome que já existe é trocado.
+Opacity	Opacidade
+Open	Abrir
+Open a character	Abrir um personagem
+Open a character for editing.	Abre um personagem para editar.
+Open a project you worked on, or start a new one	Abra um projeto recente ou comece um novo
+Open a screen	Abrir uma tela
+Open another project	Abrir outro projeto
+Open folder	Abrir pasta
+Open manual	Abrir manual
+Open scene	Abrir cena
+Open settings	Abrir configurações
+Open shows it in the 3D view	Abrir mostra na vista 3D
+Open the file	Abrir o arquivo
+Open the folder	Abrir a pasta
+Open the graph	Abrir o grafo
+Open the manual	Abrir o manual
+Open the manual page about this in the browser	Abrir no navegador a página do manual sobre isto
+Opening heading	Direção inicial
+Opening view	Vista inicial
+Optional	Opcional
+Orange	Laranja
+Orbit	Orbitar
+Orbit speed	Velocidade da órbita
+Order	Ordem
+Order-independent transparency	Transparência sem depender da ordem
+Orphans	Órfãos
+Other	Outros
+Other anchor	Outra âncora
+Other files	Outros arquivos
+Other folder	Outra pasta
+Outdoor lighting	Luz externa
+Outer angle	Ângulo externo
+Outline selected objects and tiles.	Contorna os objetos e blocos selecionados.
+Output	Saída
+Output layout	Canais de saída
+Override	Substituir
+Override the manual sky, sun colour and direction in this viewport.	Substitui o céu, a cor e a direção do sol nesta vista.
+Own size	Tamanho próprio
+PID / generation	PID / geração
+Pace frames to the display.	Segue o ritmo da tela.
+Pages	Páginas
+Paint props	Pintar objetos
+Pan	Deslocar
+Panel width set by project	Largura do painel definida pelo projeto
+Panels are back	Os painéis voltaram
+Panels are put away	Os painéis estão recolhidos
+Paper	Papel
+Parent	Pai
+Part	Parte
+Particle motion	Movimento das partículas
+Parts	Partes
+Passed	Passou
+Paste	Colar
+Paste files, or type their paths	Cole arquivos ou digite os caminhos
+Paste here	Colar aqui
+Paste it from the menu of a component	Cole pelo menu de um componente
+Paste light	Colar luz
+Paste only the position	Colar só a posição
+Paste only the rotation	Colar só a rotação
+Paste only the scale	Colar só a escala
+Patch size	Tamanho do trecho
+Path height	Altura do caminho
+Pattern	Padrão
+Pause	Pausar
+Pause / go on	Pausar / continuar
+Pause menu	Menu de pausa
+Pause or go on	Pausar ou continuar
+Paused	Pausado
+Peak	Pico
+Pending	Pendente
+Performance	Desempenho
+Perspective	Perspectiva
+Perspective is off	Perspectiva desligada
+Perspective is on	Perspectiva ligada
+Perspective off	Perspectiva desligada
+Perspective on or off	Ligar ou desligar a perspectiva
+Phone	Celular
+Phone, tablet and desktop side by side.	Celular, tablet e computador lado a lado.
+Physics	Física
+Physics distance	Distância da física
+Pick the keys you know. You can still change each one.	Escolha as teclas que você já conhece. Ainda dá para mudar cada uma.
+Picture	Imagem
+Pictures	Imagens
+Pictures or a list, the order, and what shows	Imagens ou lista, a ordem e o que aparece
+Pin a route first, then change it and compare	Fixe antes uma rota, depois mude e compare
+Pin route	Fixar rota
+Pink	Rosa
+Pitch	Inclinação
+Pivot at active object	Pivô no objeto ativo
+Place	Colocar
+Placed by the graph	Colocado pelo grafo
+Plain colours	Cores simples
+Play	Jogar
+Play / pause	Tocar / pausar
+Play changes discarded	Mudanças feitas ao jogar descartadas
+Play copy only	Só na cópia em jogo
+Play failed	O jogo falhou
+Play from the start	Jogar do início
+Play from this view	Jogar a partir desta vista
+Play hides the icons and the grid	O jogo oculta os ícones e a grade
+Play in the whole window	Jogar na janela toda
+Play leaves the panels open	O jogo deixa os painéis abertos
+Play needs a project and an active scene	Jogar precisa de um projeto e uma cena ativa
+Play once	Tocar uma vez
+Play or stop	Jogar ou parar
+Play over the scene	Jogar sobre a cena
+Play paused	Jogo pausado
+Play route	Jogar a rota
+Play runs a copy of the scene. Stop brings everything back as it was.	Jogar usa uma cópia da cena. Parar traz tudo de volta como estava.
+Play shows the icons and the grid	O jogo mostra os ícones e a grade
+Play shows the value in the corner	O jogo mostra o valor no canto
+Play shows them in the corner of the view.	O jogo mostra os valores no canto da vista.
+Play takes the whole window	O jogo ocupa a janela toda
+Play the sound	Tocar o som
+Play to test gravity and collisions	Jogue para testar gravidade e colisões
+Play worked on a copy. Choose what goes into the scene.	O jogo usou uma cópia. Escolha o que vai para a cena.
+Play: Preview stopped	Jogo: prévia parada
+Player	Jogador
+Player camera	Câmera do jogador
+Player defaults for games that read project settings.	Padrões do jogador para jogos que leem as ajustes do projeto.
+Player input	Entrada do jogador
+Player launch	Abertura do jogo
+Player quality	Qualidade no jogo
+Player window	Janela do jogo
+Players	Jogadores
+Playing	Jogando
+Playing a copy	Jogando em uma cópia
+Playing the screen	Jogando a tela
+Playing with game data	Jogando com dados do jogo
+Playing with sample data	Jogando com dados de exemplo
+Plugins	Plugins
+Point	Ponto
+Point at it	Apontar para ele
+Point light	Luz pontual
+Pointed at	Com o ponteiro
+Points	Pontos
+Polygon	Polígono
+Portrait	Retrato
+Pose	Pose
+Position	Posição
+Position beside others	Posição junto a outros
+Positions	Posições
+Prefab	Prefab
+Prefab properties	Propriedades do prefab
+Prefabs	Prefabs
+Prefer low-power GPU	Preferir a GPU econômica
+Prepare shaders before first use.	Prepara os shaders antes do primeiro uso.
+Preset	Predefinição
+Preset JSON copied to the clipboard.	JSON da predefinição copiado.
+Preset in draft. Apply saves the project.	Predefinição no rascunho. Aplicar salva o projeto.
+Preset name	Nome da predefinição
+Presets	Predefinições
+Presets folder	Pasta de predefinições
+Press	Pressionar
+Press ? to see them all	Aperte ? para ver todos
+Press Esc to close the motion clips first	Aperte antes Esc para fechar os clipes de movimento
+Press Play	Aperte Jogar
+Press Play and walk with W A S D	Aperte Jogar e ande com W A S D
+Press Play at the top, or F5. It runs a copy, so your scene stays as it is.	Aperte Jogar no alto, ou F5. Ele usa uma cópia, então a sua cena fica como está.
+Press Shift+A or right-click here to add an object	Aperte Shift+A ou clique aqui com o botão direito para adicionar um objeto
+Pressed	Pressionado
+Preview	Prévia
+Preview camera	Câmera da prévia
+Preview clipboard	Ver a área de transferência
+Preview import	Ver a importação
+Preview lighting	Iluminação da prévia
+Preview on copy	Prévia em uma cópia
+Preview only	Só prévia
+Preview only. Use in draft to review before saving.	Só prévia. Use no rascunho para revisar antes de salvar.
+Preview selection	Prévia na seleção
+Preview shadows	Sombras da prévia
+Preview sphere	Esfera da prévia
+Preview stopped · save Go source to retry	Prévia parada · salve o código Go para tentar de novo
+Preview the response of scene materials to water or snow.	Mostra como os materiais da cena reagem a água ou neve.
+Previous	Anterior
+Previous graph node	Nó anterior do grafo
+Previous inspector rows	Linhas anteriores do inspetor
+Previous key	Chave anterior
+Previous operation	Operação anterior
+Previous part	Parte anterior
+Previous results	Resultados anteriores
+Previous scene	Cena anterior
+Previous screen	Tela anterior
+Previous signal page	Página de sinais anterior
+Previous slot	Encaixe anterior
+Previous tick	Tick anterior
+Priority	Prioridade
+Private	Privado
+Probe grid	Grade de sondas
+Probe resolution	Resolução das sondas
+Probes per frame	Sondas por quadro
+Problems	Problemas
+Process	Processo
+Profile	Perfil
+Profile in draft. Choose Apply to save.	Perfil no rascunho. Escolha Aplicar para salvar.
+Profiles	Perfis
+Progress	Progresso
+Project	Projeto
+Project folder	Pasta do projeto
+Project in window title	Projeto no título da janela
+Project name	Nome do projeto
+Project override	Definido pelo projeto
+Project profiles	Perfis do projeto
+Project saved. Restart Studio to apply plugin changes.	Projeto salvo. Reinicie o Studio para aplicar as mudanças de plugins.
+Project settings	Ajustes do projeto
+Project settings saved	Ajustes do projeto salvas
+Project version	Versão do projeto
+Project ·	Projeto ·
+Projects	Projetos
+Projects a material onto the surfaces in a box, such as dirt or a sign.	Projeta um material nas superfícies de uma caixa, como sujeira ou uma placa.
+Promote	Promover
+Prop brush off	Pincel de objetos desligado
+Prop spacing	Espaço entre objetos
+Properties	Propriedades
+Proposal changed. Cancel and review again	A proposta mudou. Cancele e revise de novo
+Proposed	Proposto
+Publisher or team name.	Nome da empresa ou equipe.
+Purple	Roxo
+Put in a column	Pôr em coluna
+Put in a row	Pôr em linha
+Put on surface below	Apoiar na superfície abaixo
+Put on the surface below	Apoiar na superfície abaixo
+Put the material on the selected objects. You can also drag it onto one.	Aplica o material aos objetos selecionados. Você também pode arrastá-lo até um.
+Put the model into the middle of the 3D view	Coloca o modelo no meio da vista 3D
+Put the model into the middle of the 3D view. You can also drag it there.	Coloca o modelo no meio da vista 3D. Você também pode arrastá-lo.
+Put the models side by side into the 3D view. You can also drag them there.	Coloca os modelos lado a lado na vista 3D. Você também pode arrastá-los.
+Put the prefab into the middle of the 3D view. You can also drag it there.	Coloca o prefab no meio da vista 3D. Você também pode arrastá-lo.
+Quality	Qualidade
+Queued	Na fila
+Quick tour	Visita rápida
+Quit the game	Sair do jogo
+R re-runs it	R executa de novo
+Radius	Raio
+Ragdoll	Boneco de pano
+Rain	Chuva
+Rain  ›	Chuva  ›
+Raise	Subir
+Raise the morph, or zoom in	Aumentar o morph ou aproximar
+Ramp	Rampa
+Range	Alcance
+Range when preview shadows are on.	Alcance com as sombras da prévia ligadas.
+Ray tracing and streaming	Traçado de raios e carga gradual
+Rays per probe	Raios por sonda
+Re-run branch	Executar o ramo de novo
+Read the project again	Ler o projeto de novo
+Reading the model…	Lendo o modelo…
+Reading the project…	Lendo o projeto…
+Ready	Pronto
+Ready-made menus	Menus prontos
+Rebuild	Recompilar
+Rebuild and start	Recompilar e iniciar
+Rebuild plugin	Recompilar plugin
+Received	Recebido
+Receiver	Receptor
+Receivers	Receptores
+Recent	Recentes
+Record	Gravar
+Record route	Gravar rota
+Recording	Gravando
+Recording discarded	Gravação descartada
+Recording paused	Gravação pausada
+Recovery file	Arquivo de recuperação
+Rectangle	Retângulo
+Rectangle light	Luz retangular
+Red	Vermelho
+Redo	Refazer
+Reference	Referência
+Reference values use prefab-local IDs and are read-only.	Referências usam IDs do próprio prefab e são só leitura.
+References	Referências
+References in the graph will follow this name.	As referências no grafo acompanham este nome.
+Refresh screens	Atualizar telas
+Regenerate	Gerar de novo
+Regeneration keeps its entities as they are	Gerar de novo mantém os objetos dela como estão
+Regeneration replaces it	Gerar de novo a substitui
+Reimport	Reimportar
+Reimport cancelled	Reimportação cancelada
+Relative	Relativo
+Release hand edit	Soltar edição manual
+Released hand edit	Edição manual solta
+Relief	Relevo
+Reload	Recarregar
+Reload Go scene	Recarregar a cena Go
+Remove	Remover
+Remove empty slot	Remover encaixe vazio
+Remove from points	Remover dos pontos
+Remove gameplay graph	Remover grafo de jogo
+Remove graph	Remover grafo
+Remove impostor	Remover impostor
+Remove key	Remover chave
+Remove link	Remover ligação
+Remove node	Remover nó
+Remove note	Remover nota
+Remove rigid body	Remover corpo rígido
+Removed	Removido
+Removed from draft. Choose Apply to save.	Removido do rascunho. Escolha Aplicar para salvar.
+Removed objects	Objetos removidos
+Rename	Renomear
+Rename input	Renomear entrada
+Rename it from its menu	Renomeie pelo menu
+Rename joint	Renomear junta
+Rename or move	Renomear ou mover
+Rename parameter	Renomear parâmetro
+Rename state	Renomear estado
+Renamed	Renomeado
+Renamed joint	Junta renomeada
+Renderer default	Padrão do renderizador
+Rendering	Renderização
+Reopen the active scene, selections and journaled edits.	Reabre a cena ativa, as seleções e as edições guardadas.
+Reorder	Reordenar
+Repeat the last action	Repetir a última ação
+Replace	Substituir
+Replace base	Substituir a base
+Replace the selection with	Substituir a seleção por
+Replace with	Substituir por
+Replacement	Substituto
+Request the integrated adapter when available.	Pede a placa integrada quando houver.
+Require skin only	Exigir só a pele
+Required	Obrigatório
+Requires Dynamic GI	Precisa da iluminação global dinâmica
+Rerun	Executar de novo
+Reset	Redefinir
+Reset all	Redefinir tudo
+Reset all settings	Redefinir tudo
+Reset colour	Redefinir cor
+Reset joint	Redefinir junta
+Reset layout	Redefinir disposição
+Reset light	Redefinir luz
+Reset scale	Redefinir escala
+Reset section	Redefinir seção
+Reset to defaults	Voltar ao padrão
+Resident	Residente
+Resident budget	Orçamento residente
+Resizable	Redimensionável
+Resolution scale	Escala da resolução
+Resolve scene conflict	Resolver conflito da cena
+Resolve the conflict first	Resolva antes o conflito
+Resolved	Resolvido
+Rest	Repouso
+Rest edits rebind the skin. Rigid parts follow the joint.	Editar o repouso refaz a ligação da pele. Partes rígidas seguem a junta.
+Rest pose	Pose de repouso
+Restart	Reiniciar
+Restart Play	Reiniciar o jogo
+Restart when idle	Reiniciar quando parado
+Restitution	Quique
+Restore	Restaurar
+Restore session	Restaurar sessão
+Resume	Continuar
+Resume, Settings and Main menu, for when the game is paused.	Continuar, Configurações e Menu principal, para quando o jogo está pausado.
+Reuse static views	Reaproveitar vistas paradas
+Reverse orbit	Inverter a órbita
+Reverse the direction of wheel zoom.	Inverte a direção do zoom da roda.
+Reverse wheel	Inverter a roda
+Revert	Reverter
+Revert to prefab	Voltar ao prefab
+Reverted	Revertido
+Review	Revisar
+Review changes	Revisar mudanças
+Review character references	Revisar referências do personagem
+Review closed	Revisão fechada
+Review reimport	Revisar reimportação
+Review what Play changed	Rever o que mudou ao jogar
+Reviewing proposal	Revisando a proposta
+Rewind	Rebobinar
+Rig	Esqueleto
+Rig length	Comprimento do esqueleto
+Rig slots	Encaixes do esqueleto
+Rig updated	Esqueleto atualizado
+Right	Direita
+Right button + W A S D Q E	Botão direito + W A S D Q E
+Right of it	À direita dele
+Right view	Vista da direita
+Right-click	Botão direito
+Right-click a file and choose Add to favourites.	Clique com o botão direito em um arquivo e escolha Adicionar aos favoritos.
+Right-drag	Arrastar com o direito
+Rigid body	Corpo rígido
+Rigid body needs collider: remove rigid body first	O corpo rígido precisa do colisor: remova antes o corpo rígido
+Roads	Estradas
+Roll	Rolagem
+Room piece	Peça de sala
+Room size	Tamanho da sala
+Rooms and graphs	Salas e grafos
+Root	Raiz
+Rose	Rosa
+Rotate	Girar
+Rotate each tick	Girar a cada tick
+Rotate light	Girar a luz
+Rotation	Rotação
+Rotation keys	Chaves de rotação
+Rotations	Rotações
+Roughness	Aspereza
+Round corners	Cantos redondos
+Round render targets up to this step.	Arredonda os alvos de renderização para cima até este passo.
+Round trip	Ida e volta
+Route	Rota
+Route comparison	Comparação de rotas
+Routes	Rotas
+Routes differ	As rotas são diferentes
+Row	Linha
+Rule	Regra
+Rule review	Revisão de regras
+Ruler	Régua
+Ruler is put away	A régua foi recolhida
+Rules	Regras
+Run	Executar
+Run Go	Executar Go
+Run a preview, screen or audition in Studio.	Executa uma prévia, tela ou audição no Studio.
+Run speed	Velocidade da corrida
+Run the graph again	Executar o grafo de novo
+Run what is chosen	Executar o escolhido
+Running	Em execução
+Running gameplay checks	Executando verificações do jogo
+Same bottom edge	Mesma borda de baixo
+Same center	Mesmo centro
+Same left edge	Mesma borda esquerda
+Same line	Mesma linha
+Same material	Mesmo material
+Same mesh	Mesma malha
+Same right edge	Mesma borda direita
+Same route in 2D and 3D	Mesma rota em 2D e 3D
+Same size	Mesmo tamanho
+Same top edge	Mesma borda de cima
+Sample rate	Taxa de amostragem
 Save	Salvar
+Save Go source	Salvar código Go
+Save a picture	Salvar uma imagem
+Save a picture of the view	Salvar uma imagem da vista
+Save a source file to reload	Salve um arquivo de código para recarregar
+Save all	Salvar tudo
+Save and close	Salvar e fechar
+Save before Play	Salvar antes de jogar
+Save changes across all open views after a pause.	Salva as mudanças de todas as vistas depois de uma pausa.
+Save changes before closing Studio?	Salvar as mudanças antes de fechar o Studio?
+Save copy	Salvar cópia
+Save interval	Intervalo para salvar
+Save its Go source to reload.	Salve o código Go para recarregar.
+Save on focus loss	Salvar ao trocar de janela
+Save or discard changes before closing.	Salve ou descarte as mudanças antes de fechar.
+Save or discard the material edits before closing.	Salve ou descarte as edições do material antes de fechar.
+Save pending edits when switching away from Studio.	Salva o que falta quando você sai do Studio.
+Save scene as	Salvar cena como
+Save the current screen with Ctrl+S before switching	Salve a tela atual com Ctrl+S antes de trocar
+Save this view	Salvar esta vista
+Save your changes before deleting files	Salve as mudanças antes de excluir arquivos
+Save your changes before moving files	Salve as mudanças antes de mover arquivos
+Saved	Salvo
+Saved presets	Predefinições salvas
+Saved profiles	Perfis salvos
+Saved view	Vista salva
+Saved views	Vistas salvas
+Saved. This change takes effect next time Studio opens.	Salvo. Esta mudança vale na próxima vez que o Studio abrir.
+Saving & recovery	Salvar e recuperar
+Saving…	Salvando…
+Scale	Escala
+Scale handles	Alças de tamanho
+Scale keys	Chaves de escala
+Scale scene passes only.	Muda só a resolução da cena.
+Scene	Cena
+Scene controls in viewport and player	Controles da cena na vista e no jogo
+Scene rules	Regras da cena
+Scene unchanged	Cena sem alteração
+Scenes	Cenas
+Schematic	Esquemático
+Schematic preview	Prévia esquemática
+Schematic preview. Joint offsets need a mesh to display.	Prévia esquemática. Os deslocamentos das juntas precisam de uma malha.
+Screen	Tela
+Screen language	Idioma da tela
+Screen preview	Prévia da tela
+Screen view	Vista da tela
+Screens	Telas
+Screens of the folder	Telas da pasta
+Screens use the name, so you can change the colour later in one place	As telas usam o nome, então você pode mudar a cor depois em um só lugar
+Screens use the name, so you can change the style later in one place	As telas usam o nome, então você pode mudar o estilo depois em um só lugar
+Scripts	Scripts
+Scroll	Rolagem
+Scroll over the 2D or 3D viewport to zoom.	Role sobre a vista 2D ou 3D para o zoom.
+Scroll the hierarchy	Rolar a hierarquia
+Search	Buscar
+Search assets	Buscar arquivos
+Search box	Campo de busca
+Search components	Buscar componentes
+Search or type #RRGGBB	Busque ou digite #RRGGBB
+Search or type a name	Busque ou digite um nome
+Search settings	Buscar configurações
+Search settings     Ctrl+F	Buscar configurações     Ctrl+F
+Search, or paste an ID	Busque ou cole um ID
+See what uses it	Ver quem usa
+See what uses this file and what it uses	Ver quem usa este arquivo e o que ele usa
+Seed	Semente
+Select	Selecionar
+Select Rest to release the mouth. Blend applies to all speech cues.	Escolha Repouso para soltar a boca. A mistura vale para toda a fala.
+Select a file, or drag a model or a prefab into the 3D view	Selecione um arquivo ou arraste um modelo ou prefab até a vista 3D
+Select a leaf in this scene	Selecione um item desta cena
+Select a mesh to edit its colour and asset references.	Selecione uma malha para editar a cor e as referências.
+Select a row in the hierarchy or click something in the view.	Selecione uma linha da hierarquia ou clique em algo na vista.
+Select a snapshot to compare or load.	Selecione uma cópia para comparar ou carregar.
+Select a track and step to a frame	Selecione uma trilha e vá até um quadro
+Select all	Selecionar tudo
+Select all files here	Selecionar todos os arquivos daqui
+Select all with	Selecionar todos com
+Select all with the same	Selecionar todos com o mesmo
+Select another graph in the hierarchy to inspect it at this tick.	Selecione outro grafo na hierarquia para vê-lo neste tick.
+Select changed sun and local shadow maps or pages on Vulkan. Enables GPU shadow culling.	Escolhe os mapas de sombra que mudaram, no Vulkan. Liga o descarte de sombras na GPU.
+Select it here in the hierarchy	Selecionar aqui na hierarquia
+Select more	Selecionar mais
+Select step	Selecionar passo
+Select the next object	Selecionar o próximo objeto
+Selected	Selecionado
+Selection contains a locked object	A seleção tem um objeto bloqueado
+Selection highlight	Destaque da seleção
+Selects the object that this points to.	Seleciona o objeto para onde isto aponta.
+Send	Enviar
+Send back	Enviar para trás
+Send signal	Enviar sinal
+Sender	Emissor
+Senders	Emissores
+Sent	Enviado
+Session not recorded	Sessão não gravada
+Set	Definir
+Set entry	Definir entrada
+Set folder	Definir pasta
+Set how far a turn goes at once.	Define quanto gira de cada vez.
+Set how fast the right mouse button, Q and E turn the 3D view.	Define a velocidade do botão direito, Q e E ao girar a vista 3D.
+Set the arrow key and inspector distance.	Define a distância das setas e do inspetor.
+Set the colour of Studio panels and controls.	Define a cor dos painéis e controles do Studio.
+Set the initial height of the Studio window.	Define a altura inicial da janela do Studio.
+Set the initial width of the Studio window.	Define a largura inicial da janela do Studio.
+Set the language of Studio. In UI Design, names and tips of widgets stay English.	Define o idioma do Studio. Em Telas, nomes e dicas de widgets ficam em inglês.
+Set the output sample rate for the mixer.	Define a taxa de amostragem da saída do mixer.
+Set the starting distance in the 3D editor.	Define a distância inicial no editor 3D.
+Set the starting horizontal angle.	Define o ângulo horizontal inicial.
+Set the vertical angle of the editor camera.	Define o ângulo vertical da câmera do editor.
+Set the zoom increment for the wheel and − / + keys.	Define o passo do zoom para a roda e as teclas − / +.
+Set this for all platforms.	Defina isto para todas as plataformas.
+Setting	Configuração
+Settings	Configurações
+Settings menu	Menu de configurações
+Settings presets	Predefinições de configurações
+Shader variants	Variantes de shader
+Shadow	Sombra
+Shadow distance	Distância das sombras
+Shadow resolution	Resolução das sombras
+Shadows	Sombras
+Shape	Forma
+Share of space	Parte do espaço
+Shared project information. Apply to save your changes.	Informações do projeto. Aplicar salva as mudanças.
+Sharpness of reflections	Nitidez dos reflexos
+Shift+D duplicates, X deletes, F3 searches commands	Shift+D duplica, X exclui, F3 busca comandos
+Shift+Space brings them back	Shift+Espaço traz de volta
+Shift+drag	Shift+arrastar
+Shirt	Camisa
+Shortcut hints	Dicas de atalhos
+Shortcut presets	Conjuntos de atalhos
+Shortcuts	Atalhos
+Shortcuts like Blender or Unity	Atalhos como no Blender ou Unity
+Show	Mostrar
+Show a reference floor in scenes without terrain.	Mostra um piso de referência em cenas sem terreno.
+Show all of it	Mostrar tudo
+Show available models below the hierarchy.	Mostra os modelos abaixo da hierarquia.
+Show extension commands below the hierarchy.	Mostra os comandos de extensões abaixo da hierarquia.
+Show folders at the left	Mostrar pastas à esquerda
+Show helpful keys in the status bar.	Mostra teclas úteis na barra de estado.
+Show key labels on buttons and menu items.	Mostra as teclas nos botões e menus.
+Show less	Mostrar menos
+Show metre lines behind the map.	Mostra linhas de metro atrás do mapa.
+Show only the selection, or everything	Mostrar só a seleção ou tudo
+Show or hide colliders	Mostrar ou ocultar colisores
+Show or hide frame time	Mostrar ou ocultar o tempo de quadro
+Show plain colours	Mostrar cores simples
+Show project-relative paths in the top bar.	Mostra os caminhos do projeto na barra de cima.
+Show technical files	Mostrar arquivos técnicos
+Show the View menu, tools, axes and object icons over the 3D view.	Mostra o menu Exibir, as ferramentas, os eixos e os ícones sobre a vista 3D.
+Show the lines of the meshes	Mostrar as linhas das malhas
+Show the log	Mostrar o registro
+Show the scene as in the game	Mostrar a cena como no jogo
+Show the tour	Mostrar a visita
+Shown	Visível
+Shown in the hierarchy. Links to this object stay.	Aparece na hierarquia. As ligações a este objeto continuam.
+Shows a character and plays its face and motion.	Mostra um personagem e anima o rosto e o corpo.
+Shows only the values and components with this name.	Mostra só os valores e componentes com este nome.
+Shows what is selected again.	Volta a mostrar o que está selecionado.
+Side	Lado
+Side by side	Lado a lado
+Signal	Sinal
+Signal lift	Elevador de sinal
+Signal light	Luz de sinal
+Signal map	Mapa de sinais
+Signal switch	Interruptor de sinal
+Signals	Sinais
+Simpler when far away	Mais simples de longe
+Simulate	Simular
+Size	Tamanho
+Size and place	Tamanho e lugar
+Size of each reflection cube face.	Tamanho de cada face do cubo de reflexo.
+Size of each shadow map.	Tamanho de cada mapa de sombra.
+Skeleton	Esqueleto
+Skin	Pele
+Skin only	Só a pele
+Skinned to the rig	Preso ao esqueleto
+Skip meshlets hidden by other geometry.	Pula a geometria escondida por outra.
+Skip step	Pular passo
+Skip unchanged frames after lighting and temporal effects settle.	Pula quadros iguais quando a luz e os efeitos se estabilizam.
+Skipped	Pulado
+Sky	Céu
+Slate	Ardósia
+Sleeping	Dormindo
+Slide the view	Deslizar a vista
+Slider	Controle deslizante
+Slot	Encaixe
+Slot order	Ordem dos encaixes
+Slots	Encaixes
+Slow motion	Câmera lenta
+Slow motion: full, half or quarter speed	Câmera lenta: normal, metade ou um quarto
+Slows down movement, like air.	Freia o movimento, como o ar.
+Slows down turning, like air.	Freia o giro, como o ar.
+Small	Pequeno
+Small pictures	Imagens pequenas
+Smaller copies	Cópias menores
+Smile	Sorriso
+Smooth	Suave
+Smooth edges	Bordas suaves
+Smooth edges in the Studio viewport.	Suaviza as bordas na vista do Studio.
+Smooth edges in the player.	Suaviza as bordas no jogo.
+Snap angle	Ângulo de encaixe
+Snap length	Comprimento de encaixe
+Snap spacing	Espaço de encaixe
+Snap to corners of objects	Encaixar nos cantos dos objetos
+Snap to grid	Encaixar na grade
+Snap to steps	Encaixar em passos
+Snapping	Encaixe
+Snapping is off	Encaixe desligado
+Snapping is on	Encaixe ligado
+Snapping steps	Passos do encaixe
+Snow	Neve
+Snow  ›	Neve  ›
+Soft	Suave
+Solid	Sólido
+Solid tile	Bloco sólido
+Some of the files are in use	Alguns arquivos estão em uso
+Something else moves this tile	Outra coisa move este bloco
+Something new	Algo novo
+Sort by date	Ordenar por data
+Sort by kind	Ordenar por tipo
+Sort by name	Ordenar por nome
+Sort by size	Ordenar por tamanho
+Sound	Som
+Sound sliders, options and a quality choice.	Controles de som, opções e escolha de qualidade.
+Sounds	Sons
+Source	Origem
+Source edit	Edição do código
+Source missing	Falta a origem
+Source updated	Código atualizado
+Space	Espaço
+Space around	Espaço em volta
+Space between	Espaço entre
+Space inside	Espaço interno
+Space outside	Espaço externo
+Spacing	Espaçamento
+Spatial	Espacial
+Specular transport	Transporte especular
+Speech	Fala
+Speed	Velocidade
+Sphere	Esfera
+Spin	Giro
+Split sun shadows by distance.	Divide as sombras do sol por distância.
+Spot	Foco
+Spot light	Luz de foco
+Spot lights: full brightness inside this angle, measured from the middle.	Luz de foco: brilho total dentro deste ângulo, a partir do meio.
+Spot lights: no light outside this angle, measured from the middle.	Luz de foco: nenhuma luz fora deste ângulo, a partir do meio.
+Spread	Espalhar
+Stack	Pilha
+Stage lighting	Iluminação do palco
+Star a row to keep it in your personal favourites.	Marque a estrela para guardar nos seus favoritos.
+Start	Iniciar
+Start from one node	Começar com um nó
+Start the game	Começar o jogo
+Start the game here	Começar o jogo aqui
+Start the timer with the first unsaved change.	Conta o tempo desde a primeira mudança não salva.
+Starting	Iniciando
+Starting again…	Começando de novo…
+Starting…	Iniciando…
+Startup	Início
+Startup changes apply on next open	Mudanças de início valem na próxima abertura
+State	Estado
+States	Estados
+Static	Estático
+Static never moves. Kinematic is moved by code and pushes others.	Estático nunca se move. Cinemático é movido por código e empurra os outros.
+Step	Passo
+Step a frame	Avançar um quadro
+Step height	Altura do degrau
+Step moves one frame	Passo avança um quadro
+Step once or resume	Avance um passo ou continue
+Step one frame	Avançar um quadro
+Step or resume	Avance ou continue
+Stereo	Estéreo
+Stick to	Prender em
+Stop	Parar
+Stop Play before editing the document	Pare o jogo antes de editar
+Stop Play to add a graph.	Pare o jogo para adicionar um grafo.
+Stop discards graph changes	Parar descarta as mudanças do grafo
+Stop painting	Parar de pintar
+Stop the audition before editing the character	Pare a audição antes de editar o personagem
+Stop the audition before leaving the character	Pare a audição antes de sair do personagem
+Stop the sound	Parar o som
+Stop to return to review	Pare para voltar à revisão
+Stop watching	Parar de observar
+Stopped	Parado
+Store face	Guardar rosto
+Stored	Guardado
+Stream tiles of large base color maps.	Carrega aos poucos os mapas de cor grandes.
+Strength	Força
+Stretch	Esticar
+Structure	Estrutura
+Studio always saves before an automatic restart.	O Studio sempre salva antes de reiniciar sozinho.
+Studio could not read every file, so it cannot tell what uses these.	O Studio não conseguiu ler todos os arquivos, então não sabe quem usa estes.
+Studio defaults apply on next open. Explicit flags win.	Os padrões do Studio valem na próxima abertura. Opções da linha de comando vencem.
+Studio makes a copy that is yours to change	O Studio cria uma cópia para você mudar
+Studio maps	Mapas do Studio
+Studio may not read this file	O Studio não tem permissão para ler este arquivo
+Studio menu	Menu do Studio
+Studio preview only. Changes take effect on Apply.	Só prévia do Studio. As mudanças valem ao aplicar.
+Studio remembers this for the folder	O Studio lembra disto para a pasta
+Studio restart	Reinício do Studio
+Studio screen	Tela do Studio
+Studio settings	Ajustes do Studio
+Studio stayed open.	O Studio continuou aberto.
+Studio theme	Tema do Studio
+Studio updates	Atualizações do Studio
+Studio's Add component does not list it, because Studio was built without it.	Adicionar componente não o mostra, porque o Studio foi compilado sem ele.
+Style	Estilo
+Such as damage or shopTitle	Como dano ou tituloLoja
+Such as gold or enemyRed	Como ouro ou vermelhoInimigo
+Sun	Sol
+Sun cascades	Cascatas do sol
+Sun colour	Cor do sol
+Sun direction	Direção do sol
+Surface	Superfície
+Surface weather	Clima nas superfícies
+Swap part	Trocar parte
+Swap refused	Troca recusada
+Swap the directions of the right mouse button, Q and E.	Troca as direções do botão direito, Q e E.
+Swap the hierarchy and inspector in 2D and 3D.	Troca a hierarquia e o inspetor de lado em 2D e 3D.
+Switch	Interruptor
+Switch and lift	Interruptor e elevador
+Switch to the 3D view to put it into the scene	Vá para a vista 3D para colocá-lo na cena
+Tab moves between fields. Audio is an optional project Ogg Vorbis file.	Tab passa entre os campos. O áudio é um arquivo Ogg Vorbis opcional do projeto.
+Tab takes the player again	Tab retoma o jogador
+Tablet	Tablet
+Take a colour from the view	Pegar uma cor da vista
+Take away the errors that happened. What is still wrong stays.	Tira os erros que já passaram. O que ainda está errado fica.
+Take out of favourites	Tirar dos favoritos
+Take the part out of this slot first.	Tire antes a parte deste encaixe.
+Take them out there first. Nothing was deleted	Tire de lá antes. Nada foi excluído
+Take-off	Decolagem
+Takes it from the object that you click next, in the view or in the hierarchy.	Pega do próximo objeto em que você clicar, na vista ou na hierarquia.
+Taking a picture…	Tirando uma imagem…
+Target	Alvo
+Target Windows · Changes affect every profile.	Alvo Windows · As mudanças afetam todos os perfis.
+Teal	Verde-azulado
+Temporal	Temporal
+Terrain	Terreno
+Terrain layout	Disposição do terreno
+Test	Teste
+Test   above	Teste   acima
+Test   set	Teste   marcado
+Test   unset	Teste   desmarcado
+Test copy	Cópia de teste
+Test graph	Testar grafo
+Test results	Resultados do teste
+Test signal	Testar sinal
+Test the proposal in Play. Stop to return here.	Teste a proposta jogando. Pare para voltar aqui.
+Testing proposal	Testando a proposta
+Text	Texto
+Text and media	Texto e mídia
+Text around it	Texto em volta
+Text field	Campo de texto
+Text style	Estilo de texto
+Text styles	Estilos de texto
+Texture	Textura
+Textures	Texturas
+That name is in use. Choose another name.	Esse nome está em uso. Escolha outro.
+That was it	Era isso
+The 2D map cannot use this collider.	O mapa 2D não pode usar este colisor.
+The 3D view or the 2D view or UI Design	A vista 3D, a vista 2D ou Telas
+The Go main package that Play builds and runs.	O pacote Go principal que Jogar compila e executa.
+The Studio menu shows it again	O menu do Studio mostra de novo
+The brightest exposure that auto exposure may choose.	A exposição mais clara que o modo automático pode escolher.
+The character has a problem. Fix it first.	O personagem tem um problema. Corrija antes.
+The clip follows the line clock. Applying it preserves dialogue and body keys.	O clipe segue o relógio da linha. Aplicá-lo mantém o diálogo e as chaves do corpo.
+The colour of the light.	A cor da luz.
+The darkest exposure that auto exposure may choose.	A exposição mais escura que o modo automático pode escolher.
+The first build for a system takes a few minutes. You can close this and go on.	A primeira vez para um sistema leva alguns minutos. Você pode fechar isto e continuar.
+The first scene	A primeira cena
+The folder must exist. Everything that uses the file keeps working	A pasta precisa existir. Tudo que usa o arquivo continua funcionando
+The form of the collider.	A forma do colisor.
+The game may show this one instead of its own	O jogo pode mostrar esta em vez da própria
+The game shows only the first camera it finds	O jogo mostra só a primeira câmera que encontra
+The game starts here	O jogo começa aqui
+The game was not built.	O jogo não foi gerado.
+The graph starts here already.	O grafo já começa aqui.
+The handles follow the axes of the world. Click to use the object's own.	As alças seguem os eixos do mundo. Clique para usar os do objeto.
+The handles follow the object's own axes. Click to use the world's.	As alças seguem os eixos do objeto. Clique para usar os do mundo.
+The handles follow the object's own axes. Click to use those of the world.	As alças seguem os eixos do objeto. Clique para usar os do mundo.
+The height of a rectangle light.	A altura de uma luz retangular.
+The inspector follows the selection again	O inspetor voltou a seguir a seleção
+The keys Studio comes with	As teclas que vêm com o Studio
+The log is empty	O registro está vazio
+The manual opens in your browser	O manual abre no seu navegador
+The map already has a player	O mapa já tem um jogador
+The menu left of All kinds can show them.	O menu à esquerda de Todos os tipos pode mostrá-los.
+The mesh is missing.	Falta a malha.
+The model to draw.	O modelo a desenhar.
+The object did not move	O objeto não se moveu
+The objects stay	Os objetos ficam
+The other files are in the project	Os outros arquivos estão no projeto
+The panel is too narrow for the folders	O painel é estreito demais para as pastas
+The parts of this project have no more slots.	As partes deste projeto não têm mais encaixes.
+The picture holds	A imagem guarda
+The picture holds the slopes of a surface	A imagem guarda as inclinações de uma superfície
+The picture needs the graphics card	A imagem precisa da placa de vídeo
+The plugin is busy, or the value cannot be used	O plugin está ocupado ou o valor não serve
+The polygon must stay convex, with its corners in the same order	O polígono precisa continuar convexo, com os cantos na mesma ordem
+The preview has no head to look at yet	A prévia ainda não tem uma cabeça para ver
+The project folder	A pasta do projeto
+The project has no PNG or JPEG pictures yet. Drop one on the window to add it	O projeto ainda não tem imagens PNG ou JPEG. Solte uma na janela para adicionar
+The project has no files of this kind	O projeto não tem arquivos deste tipo
+The radius of a sphere or a capsule.	O raio de uma esfera ou cápsula.
+The rules do not work.	As regras não funcionam.
+The running game has removed this object. Stop Play to see it again	O jogo removeu este objeto. Pare o jogo para vê-lo de novo
+The scene has a sun already	A cena já tem um sol
+The scene has a terrain already	A cena já tem um terreno
+The scene runs, and this screen is on top as the player sees it.	A cena roda com esta tela por cima, como o jogador vê.
+The screen needs this one	A tela precisa deste
+The selection contains a locked object	A seleção tem um objeto bloqueado
+The settings file cannot be read. Repair it, then open this page again	O arquivo de configurações não pode ser lido. Conserte-o e abra esta página de novo
+The shape that other things bump into.	A forma em que as outras coisas batem.
+The view is free	A vista está livre
+The width of a rectangle light, or across a disc.	A largura de uma luz retangular ou o diâmetro de um disco.
+Theme	Tema
+Theme colour	Cor do tema
+Then choose Cube.	Depois escolha Cubo.
+Then click an object in the view or in the hierarchy.	Depois clique em um objeto na vista ou na hierarquia.
+Then click the spot that has it.	Depois clique no ponto que a tem.
+There are no changes	Não há mudanças
+There are no errors to dismiss	Não há erros para dispensar
+There are no lines to copy	Não há linhas para copiar
+There is a key here already.	Já existe uma chave aqui.
+There is a view with this name already.	Já existe uma vista com este nome.
+There is no checkpoint yet.	Ainda não há ponto de controle.
+There is no room for more favourites. Take some out first	Não cabem mais favoritos. Tire alguns antes
+There is no room for more names. Delete one first	Não cabem mais nomes. Exclua um antes
+There is no room for more views. Delete one first	Não cabem mais vistas. Exclua uma antes
+There is no such file	Este arquivo não existe
+There is no transition to remove	Não há transição para remover
+There is nothing to remove	Não há nada para remover
+There is nothing to see in this model	Não há nada para ver neste modelo
+There is nothing to select	Não há nada para selecionar
+These are the defaults already.	Estes já são os padrões.
+These defaults apply the next time Studio opens.	Estes padrões valem na próxima vez que o Studio abrir.
+These objects cannot be moved	Estes objetos não podem ser movidos
+These widgets stand in order. Drag them to another place.	Estes widgets ficam em ordem. Arraste para outro lugar.
+They are already there	Já estão lá
+They are kept beside the file, for everyone who works on the project	Ficam junto do arquivo, para todos que trabalham no projeto
+They fall in Play	Caem ao jogar
+They get a number each, in the order of the hierarchy.	Cada um recebe um número, na ordem da hierarquia.
+They keep the picture calm when it is far away	Deixam a imagem estável de longe
+Things keep their size at any distance	As coisas mantêm o tamanho a qualquer distância
+Things keep their size at any distance. Click to turn it on.	As coisas mantêm o tamanho a qualquer distância. Clique para ligar.
+This Studio cannot store settings	Este Studio não pode guardar configurações
+This Studio opens one project	Este Studio abre um só projeto
+This Studio was built without it	Este Studio foi compilado sem isto
+This Studio was built without terrain	Este Studio foi compilado sem terreno
+This camera can take the place of the one the game makes itself.	Esta câmera pode ocupar o lugar da que o próprio jogo cria.
+This comes from the prefab: change the prefab itself	Isto vem do prefab: mude o próprio prefab
+This command cannot have a key	Este comando não pode ter tecla
+This component has no defaults to go back to	Este componente não tem padrões para restaurar
+This duration is too long	Esta duração é longa demais
+This entity has no behaviour. Add steps with Entity.Do in the Go source.	Este objeto não tem comportamento. Adicione passos com Entity.Do no código Go.
+This folder has no scene that Studio can open	Esta pasta não tem cena que o Studio possa abrir
+This folder is empty	Esta pasta está vazia
+This folder is missing	Esta pasta não existe mais
+This graph cannot be opened here	Este grafo não pode ser aberto aqui
+This graph has all the steps it can have	Este grafo já tem todos os passos que pode ter
+This graph is the same as in the prefab	Este grafo é igual ao do prefab
+This is the first one.	Este é o primeiro.
+This is the highest value	Este é o maior valor
+This is the last one.	Este é o último.
+This is the lowest value	Este é o menor valor
+This is the whole screen: select a widget in it	Esta é a tela inteira: selecione um widget dentro dela
+This joint has its first values.	Esta junta está com os valores iniciais.
+This key is after the end of the line	Esta chave está depois do fim da linha
+This kind of file has no import settings	Este tipo de arquivo não tem configurações de importação
+This material has all the instances it can have	Este material já tem todas as instâncias que pode ter
+This member has no inherited properties.	Este membro não tem propriedades herdadas.
+This number is too big	Este número é grande demais
+This preset has the values you use now	Esta predefinição já tem os valores que você usa
+This preset matches your draft	Esta predefinição é igual ao seu rascunho
+This profile matches your draft	Este perfil é igual ao seu rascunho
+This program	Este programa
+This project has no Go program yet, and a game needs one.	Este projeto ainda não tem um programa Go, e um jogo precisa de um.
+This project has no characters yet.	Este projeto ainda não tem personagens.
+This project has no screens yet.	Este projeto ainda não tem telas.
+This route has all the steps it can have	Esta rota já tem todos os passos que pode ter
+This scene has no graph	Esta cena não tem grafo
+This scene is empty	Esta cena está vazia
+This shape has all the corners it can have	Esta forma já tem todos os cantos que pode ter
+This slot is empty. Give it a part first	Este encaixe está vazio. Dê antes uma parte a ele
+This slot needs only the skin already.	Este encaixe já precisa só da pele.
+This text comes from a language file	Este texto vem de um arquivo de idioma
+This text comes from the game	Este texto vem do jogo
+This tour is about the 3D view. Choose 3D at the top to go on.	Esta visita é sobre a vista 3D. Escolha 3D no alto para continuar.
+This value comes from the master already	Este valor já vem do principal
+This widget has no text to edit here.	Este widget não tem texto para editar aqui.
+This works in the 3D view	Isto funciona na vista 3D
+Tick	Tick
+Ticks	Ticks
+Ties the object to another one, like a hinge or a rope.	Prende o objeto a outro, como uma dobradiça ou corda.
+Tile	Bloco
+Tiles, a player and a goal	Blocos, um jogador e uma chegada
+Tiling	Repetição
+Tilt	Inclinação
+Tilt the camera down toward the scene.	Inclina a câmera para baixo, em direção à cena.
+Time	Tempo
+Tint the directional light.	Muda a cor da luz direcional.
+Tints the material. White leaves it as it is.	Tinge o material. Branco deixa como está.
+To	Para
+Toggle	Alternar
+Tools	Ferramentas
+Top	Topo
+Top left	Em cima à esquerda
+Top right	Em cima à direita
+Top view	Vista de cima
+Tour closed	Visita fechada
+Track	Trilha
+Tracks	Trilhas
+Trail	Rastro
+Transform	Transformação
+Transform menu	Menu da transformação
+Transitions	Transições
+Translation	Translação
+Translation keys	Chaves de translação
+Travel	Percurso
+Trigger	Gatilho
+Trogon Studio	Trogon Studio
+Trogon Studio original demonstration model	Modelo de demonstração do Trogon Studio
+Try a shorter search or choose a section.	Tente uma busca mais curta ou escolha uma seção.
+Try again	Tentar de novo
+Try part of a name, or a type such as light, camera or mesh.	Tente parte de um nome ou um tipo, como luz, câmera ou malha.
+Try part of a name, or show all kinds.	Tente parte de um nome ou mostre todos os tipos.
+Turn	Girar
+Turn around the selection	Girar em volta da seleção
+Turn by	Girar
+Turn handles	Alças de girar
+Turn handles, in graph scenes	Alças de girar, em cenas com grafo
+Turn off Dynamic body first	Desligue antes Corpo dinâmico
+Turn off One-way platform first	Desligue antes Plataforma de sentido único
+Turn off to apply compiled changes at next launch.	Desligue para aplicar mudanças compiladas só na próxima abertura.
+Turn off to select objects without moving them.	Desligue para selecionar objetos sem movê-los.
+Turn the 3D view	Girar a vista 3D
+Turn the model	Girar o modelo
+Turn the view	Girar a vista
+Turn the view left	Girar a vista para a esquerda
+Turn the view right	Girar a vista para a direita
+Turned off	Desligado
+Type	Tipo
+Type   bool	Tipo   sim/não
+Type   float	Tipo   número
+Type a distance in metres	Digite uma distância em metros
+Type a name	Digite um nome
+Type a number	Digite um número
+Type a value or a sum	Digite um valor ou uma conta
+Type a whole number	Digite um número inteiro
+Type six digits, for example #FFC83D	Digite seis dígitos, por exemplo #FFC83D
+Type to filter, then select a value. Esc goes back.	Digite para filtrar e escolha um valor. Esc volta.
+Type what you want to do	Digite o que você quer fazer
+UI Design	Telas
+Unavailable	Indisponível
+Unchanged	Sem alteração
+Under the pointer	Sob o ponteiro
+Undo	Desfazer
+Undo history	Histórico de alterações
+Unfold everything	Abrir tudo
+Ungroup	Desagrupar
+Unlimited	Sem limite
+Unlock	Desbloquear
+Unlocked	Desbloqueado
+Unmatched	Sem par
+Unsaved edits	Edições não salvas
+Unset	Desmarcado
+Unsupported collider	Colisor sem suporte
+Unwrap what is in it	Tirar do grupo o que está dentro
+Up	Para cima
+Up / Down	Cima / Baixo
+Up Down	Cima Baixo
+Up and Down to choose, F5 to preview, Enter to apply	Cima e Baixo escolhem, F5 mostra, Enter aplica
+Update indirect lighting from scene meshes and lights.	Atualiza a luz indireta a partir das malhas e luzes da cena.
+Update source	Origem das atualizações
+Updated	Atualizado
+Updates slots and motion tracks in this character.	Atualiza encaixes e trilhas deste personagem.
+Usable	Utilizável
+Use 3D if the requested file is unavailable.	Usa 3D se o arquivo pedido não existir.
+Use a fixed text here instead	Usar um texto fixo aqui
+Use a new name for each export.	Use um nome novo a cada exportação.
+Use a project-relative audio path.	Use um caminho de áudio dentro do projeto.
+Use in draft	Usar no rascunho
+Use letters, digits and _ in a name, and start with a letter.	Use letras, dígitos e _ no nome, começando com uma letra.
+Use native traversal when available, with compute fallback.	Usa os raios da placa quando há, ou cálculo na GPU.
+Use the move step or a separate snapping distance.	Usa o passo de movimento ou uma distância própria de encaixe.
+Use this folder	Usar esta pasta
+Used by	Usado por
+Used once	Usado uma vez
+Value	Valor
+Values	Valores
+Velocity	Velocidade
+Vertex	Vértice
+Vertical sync	Sincronia vertical
+Video memory budget	Orçamento de memória de vídeo
+View	Ver
+View / pass	Vista / passo
+View angle	Ângulo da vista
+View distance	Distância da vista
+View menu	Menu Exibir
+Viewport	Visualização
+Viewport GPU passes	Passos da GPU na vista
+Viewport and player	Vista e jogo
+Virtual ceiling	Teto virtual
+Virtual shadows	Sombras virtuais
+Virtual textures	Texturas virtuais
+Viseme	Visema
+Visible	Visível
+Visual guide only. Snapping is separate.	Só um guia visual. O encaixe é separado.
+Voice limit	Limite de vozes
+W A S D walks, Space jumps, right-drag looks, Tab lets go	W A S D anda, Espaço pula, botão direito olha, Tab solta
+W, E and R choose the handles, Ctrl+P plays	W, E e R escolhem as alças, Ctrl+P joga
+Wait	Esperar
+Wait for a successful save before starting a preview.	Espera salvar antes de começar uma prévia.
+Wait for old GPU resources above this limit.	Espera recursos antigos da GPU acima deste limite.
+Wait ms	ms de espera
+Wait until the files are ready	Espere os arquivos ficarem prontos
+Wait until the import is done	Espere a importação terminar
+Wait until the picture is ready	Espere a imagem ficar pronta
+Waiting for first frame…	Esperando o primeiro quadro…
+Waiting for the next viewport frame…	Esperando o próximo quadro da vista…
+Walk	Andar
+Walk through the controls	Percorrer os controles
+Walk through the objects	Percorrer os objetos
+Wall	Parede
+Warm	Quente
+Warmth	Calor
+Warnings	Avisos
+Watch values	Observar valores
+Watch values in Play	Observar valores ao jogar
+Watched values	Valores observados
+Watching	Observando
+Watching Go	Observando o Go
+Ways to play	Formas de jogar
+Weather exposure	Exposição ao clima
+Weight	Peso
+Wetness	Umidade
+What it lands on must be solid too	O lugar onde cai também precisa ser sólido
+What they land on must be solid too	O lugar onde caem também precisa ser sólido
+Wheel	Roda
+When changed	Ao mudar
+When clicked	Ao clicar
+Where the object is, how it is turned and how large it is.	Onde o objeto está, como está girado e o tamanho dele.
+Where the object is. For a child, from its parent.	Onde o objeto está. Um filho conta a partir do pai.
+Where the object is. For a child, from its parent. In metres.	Onde o objeto está. Um filho conta a partir do pai. Em metros.
+Where to?	Para onde?
+Whether things cast shadows in this light. Shadows cost time to draw.	Se as coisas projetam sombras nesta luz. Sombras pesam no desenho.
+White	Branco
+Whole character	Personagem inteiro
+Width	Largura
+Window	Janela
+Window height	Altura da janela
+Window title and player name.	Título da janela e nome do jogo.
+Window width	Largura da janela
+Work in the one with the tools, click in the others to select	Trabalhe na vista com as ferramentas e clique nas outras para selecionar
+Workspace	Área de trabalho
+World	Mundo
+World axes	Eixos do mundo
+World or local axes	Eixos do mundo ou locais
+Worlds	Mundos
+Wrap	Quebra
+Write a note	Escrever uma nota
+Write note	Escrever nota
+X velocity	Velocidade X
+Y velocity	Velocidade Y
+Yaw	Direção
+Yellow	Amarelo
+Yes	Sim
+Yes · end	Sim · fim
+You can start it again from the Studio menu.	Você pode começá-la de novo no menu do Studio.
+You changed	Você mudou
+You know the basics now. Press ? to see every shortcut. The ? beside a panel's name opens its manual page.	Você já sabe o básico. Aperte ? para ver todos os atalhos. O ? ao lado do nome de um painel abre a página do manual.
+Your code	Seu código
+Your component is ready	Seu componente está pronto
+Your last colours show here	Suas últimas cores aparecem aqui
+Your own colours and text styles, for all screens of the project.	Suas próprias cores e estilos de texto, para todas as telas do projeto.
+Your own colours come first	Suas próprias cores vêm primeiro
+Your program	Seu programa
+Your program gets	Seu programa recebe
+Your project's version label.	A versão do seu projeto.
+Zoom	Zoom
+Zoom in	Aproximar
+Zoom out	Afastar
+Zoom step	Passo do zoom
+a package is already being built	um pacote já está sendo gerado
+a recording cannot pause	uma gravação não pode pausar
+a recording runs at full speed	uma gravação roda na velocidade normal
+a room layout starts at its own player	uma disposição de salas começa no próprio jogador
+a row of the hierarchy	uma linha da hierarquia
+a save in the background failed	um salvamento em segundo plano falhou
+a scene has one sun	uma cena tem um só sol
+a scene has one sun: leave it out of the prefab	uma cena tem um só sol: deixe-o fora do prefab
+a scene has one terrain	uma cena tem um só terreno
+a scene has one terrain: leave it out of the prefab	uma cena tem um só terreno: deixe-o fora do prefab
+add a player first	adicione antes um jogador
+add a player or a camera first	adicione antes um jogador ou uma câmera
+after	depois
+aim at the ground	aponte para o chão
+align	alinhar
+all outputs	todas as saídas
+an object cannot point to itself: click another one	um objeto não pode apontar para si mesmo: clique em outro
+angular velocity	velocidade do giro
+answer the question in the status bar first	responda antes à pergunta na barra de estado
+area	área
+axis	eixo
+best for each device	o melhor para cada aparelho
+bounces	quiques
+bounds	limites
+box	caixa
+broken link	ligação quebrada
+by	por
+camera	câmera
+cannot audition	não foi possível ouvir
+clipboard unavailable	a área de transferência não está disponível
+close what is open first	feche antes o que está aberto
+close what is open first, then press Play again	feche antes o que está aberto e aperte Jogar de novo
+colour	cor
+component	componente
+copy a component first	copie antes um componente
+copy an object first	copie antes um objeto
+count	quantidade
+crate	caixote
+cube	cubo
+date	data
+degrees	graus
+do something first, such as adding an object	faça algo antes, como adicionar um objeto
+document changed on disk	o arquivo mudou no disco
+drop	soltar
+drop it inside the view	solte dentro da vista
+drop it on a folder, or into the view	solte em uma pasta ou na vista
+drop it on an object	solte em um objeto
+drop it on another object	solte em outro objeto
+duplicate	duplicar
+duplicate prefabs and other objects one after the other	duplique prefabs e outros objetos separadamente
+edited	editado
+else	senão
+empty	vazio
+entity	objeto
+error	erro
+every object needs its transform	todo objeto precisa da sua transformação
+exact, but large	exato, mas grande
+expected one Studio settings object	esperava um objeto de configurações do Studio
+false	falso
+file changed on disk. Reload before applying	o arquivo mudou no disco. Recarregue antes de aplicar
+files that were not imported	arquivos que não foram importados
+finish editing the look before switching screens	termine de editar a aparência antes de trocar de tela
+finish editing the look first	termine antes de editar a aparência
+finish in the Character view first	termine antes em Personagem
+finish reviewing the import in Project settings before saving	termine de revisar a importação nas ajustes do projeto antes de salvar
+finish the open draft before saving	termine o rascunho aberto antes de salvar
+finish the recording first	termine antes a gravação
+finish what is open first	termine antes o que está aberto
+first	primeiro
+fix the screen first	corrija antes a tela
+floor	piso
+full speed	velocidade normal
+game stopped	o jogo parou
+game update failed	a atualização do jogo falhou
+go to the screen or the scene first	vá antes para a tela ou a cena
+goal	chegada
+good, computers	bom, computadores
+good, phones	bom, celulares
+hair	cabelo
+half size	metade do tamanho
+half speed	metade da velocidade
+head	cabeça
+here now	aqui agora
+hips	quadril
+idle	parado
+in one place	em um lugar
+in the whole project	no projeto todo
+info	informação
+inner angle	ângulo interno
+invalid project settings JSON	o JSON das ajustes do projeto é inválido
+its .meta file is missing	falta o arquivo .meta
+its key	a tecla dele
+kg	kg
+kind	tipo
+layout not regenerated	a disposição não foi gerada de novo
+light	luz
+lock spin	travar giro
+macOS, Apple chip	macOS, chip Apple
+main package	pacote principal
+make a change first	faça antes uma mudança
+manual page.	página do manual.
+marker	marcador
+menu	menu
+metres	metros
+metres a second	metros por segundo
+more	mais
+moved	movido
+name	nome
+needs the 3D view	precisa da vista 3D
+needs the 3D view, drawn by the GPU, outside Play	precisa da vista 3D, desenhada pela GPU, fora do jogo
+no morphs	sem morphs
+no procedural graph in this scene	esta cena não tem grafo
+no speakers	sem alto-falantes
+no suitable ground under brush	não há chão adequado sob o pincel
+no user settings directory	não há pasta de configurações do usuário
+none	nenhum
+not a Go file	não é um arquivo Go
+not a whole number	não é um número inteiro
+not in UI Design yet. Ctrl+Z still works there	ainda não vale em Telas. Ctrl+Z funciona lá
+not in scenes with a graph	não vale em cenas com grafo
+not in scenes with a graph or a room layout	não vale em cenas com grafo ou disposição de salas
+not played	sem jogar
+not saved	não salvo
+nothing is there: click an object, or press Esc	não há nada ali: clique em um objeto ou aperte Esc
+nothing to bake: the preview is empty	nada a fixar: a prévia está vazia
+nothing to undo	nada a desfazer
+object	objeto
+on a copy	em uma cópia
+one	um
+one channel, computers	um canal, computadores
+one channel, phones	um canal, celulares
+one-way	sentido único
+only an object with a mesh can wear a material	só um objeto com malha aceita um material
+only for scenes	só para cenas
+only one scene is open	só uma cena está aberta
+open	abrir
+open a project first	abra antes um projeto
+open a scene first	abra antes uma cena
+open a screen first	abra antes uma tela
+open the 3D view to put it into the scene	abra a vista 3D para colocá-lo na cena
+open the 3D view to put them into the scene	abra a vista 3D para colocá-los na cena
+options	opções
+outer angle	ângulo externo
+pause first	pause antes
+player	jogador
+point at the floor or at an object	aponte para o piso ou para um objeto
+point light	luz pontual
+polygon	polígono
+preset already exists. Choose another name	a predefinição já existe. Escolha outro nome
+press Esc to finish in the Character view first	aperte antes Esc para terminar em Personagem
+press Play first	aperte antes Jogar
+previous preview is still stopping	a prévia anterior ainda está parando
+primary	principal
+primary button	botão principal
+quarter speed	um quarto da velocidade
+read only	só leitura
+required	obrigatório
+rest	repouso
+run	corrida
+save the current screen with Ctrl+S before switching	salve a tela atual com Ctrl+S antes de trocar
+save the current screen with Ctrl+S first	salve antes a tela atual com Ctrl+S
+second	segundo
+secondary	secundário
+select a clip first	selecione antes um clipe
+select a group first	selecione antes um grupo
+select a key first	selecione antes uma chave
+select a mesh to paint	selecione uma malha para pintar
+select an entity in a room of the layout	selecione um objeto em uma sala da disposição
+select an object first	selecione antes um objeto
+select an object you can edit first	selecione antes um objeto que possa editar
+select an object you can move first	selecione antes um objeto que possa mover
+select one object of the prefab	selecione um objeto do prefab
+select scene objects in the 3D view	selecione objetos da cena na vista 3D
+select scene objects only	selecione só objetos da cena
+select something with a mesh first	selecione antes algo com malha
+select three objects or more	selecione três objetos ou mais
+select two objects or more	selecione dois objetos ou mais
+send	enviar
+settings	configurações
+size	tamanho
+small, computers	pequeno, computadores
+small, phones	pequeno, celulares
+smaller, phones	menor, celulares
+smallest, phones	o menor, celulares
+smile	sorriso
+spacing	espaçamento
+speed	velocidade
+sphere	esfera
+spot light	luz de foco
+spread	espalhar
+still	parado
+stop Play and select an authored tile to edit its body	pare o jogo e selecione um bloco para editar o corpo
+stop Play before baking	pare o jogo antes de fixar
+stop Play before editing the document	pare o jogo antes de editar
+stop Play before editing the scene	pare o jogo antes de editar a cena
+stop Play before leaving the screen	pare o jogo antes de sair da tela
+stop Play before opening the character	pare o jogo antes de abrir o personagem
+stop Play before opening the screen	pare o jogo antes de abrir a tela
+stop Play before re-running the graph	pare o jogo antes de executar o grafo de novo
+stop Play before regenerating the layout	pare o jogo antes de gerar a disposição de novo
+stop Play first	pare antes o jogo
+stop Play to add or remove components	pare o jogo para adicionar ou remover componentes
+stop the audition before editing the character	pare a audição antes de editar o personagem
+stop the audition before leaving the character	pare a audição antes de sair do personagem
+success	sucesso
+such as roughness	como a aspereza
+sun	sol
+swap refused	troca recusada
+switch to the 3D view to put it into the scene	vá para a vista 3D para colocá-lo na cena
+terrain covers the whole world: change its seed instead of moving it	o terreno cobre o mundo todo: mude a semente em vez de movê-lo
+text style	estilo de texto
+that key has no name here. Try another one	essa tecla não tem nome aqui. Tente outra
+that object is not in this view	esse objeto não está nesta vista
+the 2D view	a vista 2D
+the 2D view shows no lit colours: go to the 3D view first	a vista 2D não mostra cores iluminadas: vá antes para a vista 3D
+the 3D view	a vista 3D
+the Character view	Personagem
+the assets folder is new. Open the project again to use it	a pasta de arquivos é nova. Abra o projeto de novo para usá-la
+the assets panel needs an open project, outside Play	o painel de arquivos precisa de um projeto aberto, fora do jogo
+the clipboard holds no objects that this Studio can read	a área de transferência não tem objetos que este Studio possa ler
+the copy stays in this window	a cópia fica nesta janela
+the file holds no sound	o arquivo não tem som
+the files are here already	os arquivos já estão aqui
+the files were not imported. Stop Play or finish what is open, then drop them again	os arquivos não foram importados. Pare o jogo ou termine o que está aberto e solte-os de novo
+the game starts here	o jogo começa aqui
+the game took this object away	o jogo tirou este objeto
+the graph places this object: change the graph instead	o grafo coloca este objeto: mude o grafo
+the graph places this object: choose one of the scene	o grafo coloca este objeto: escolha um da cena
+the graph places this object: nothing can go under it	o grafo coloca este objeto: nada pode ficar dentro dele
+the grid	a grade
+the last Play changed nothing	o último jogo não mudou nada
+the last scene stays open	a última cena continua aberta
+the lists of the selected objects differ	as listas dos objetos selecionados são diferentes
+the log shows in the 3D and the 2D view	o registro aparece nas vistas 3D e 2D
+the look of the assets panel is not kept.	a aparência do painel de arquivos não foi guardada.
+the map already has a player	o mapa já tem um jogador
+the object is gone	o objeto não existe mais
+the object is not in sight: press F first	o objeto não está à vista: aperte F antes
+the picture is too large to show	a imagem é grande demais para mostrar
+the player cannot stand there	o jogador não cabe ali
+the player has no place	o jogador não tem lugar
+the player is not in the scene	o jogador não está na cena
+the project folder	a pasta do projeto
+the project has no scene to start	o projeto não tem cena para começar
+the room layout owns this object	a disposição de salas controla este objeto
+the room layout owns this object: nothing can go under it	a disposição de salas controla este objeto: nada pode ficar dentro dele
+the same material	o mesmo material
+the same mesh	a mesma malha
+the scene changed before the model was ready	a cena mudou antes de o modelo ficar pronto
+the scene changed. Close this and try again	a cena mudou. Feche isto e tente de novo
+the scene has a player already	a cena já tem um jogador
+the scene is empty	a cena está vazia
+the selected objects do not all have this component	nem todos os objetos selecionados têm este componente
+the selection contains a locked object	a seleção tem um objeto bloqueado
+the sound output is gone	a saída de som sumiu
+the terrain	o terreno
+the terrain stays at the top level	o terreno fica no nível de cima
+then	então
+there are too many favourite files	há arquivos favoritos demais
+there can be only one of it	só pode haver um
+these are too many objects at once	são objetos demais de uma vez
+these objects hold each other	estes objetos dependem um do outro
+this Studio cannot store settings	este Studio não pode guardar configurações
+this Studio opens one project	este Studio abre um só projeto
+this comes from the prefab: change the prefab itself	isto vem do prefab: mude o próprio prefab
+this computer has no sound output for Studio	este computador não tem saída de som para o Studio
+this is a project already	isto já é um projeto
+this material was never imported	este material nunca foi importado
+this needs the graphics card	isto precisa da placa de vídeo
+this object belongs to a prefab	este objeto pertence a um prefab
+this object belongs to a prefab: change the prefab itself	este objeto pertence a um prefab: mude o próprio prefab
+this object belongs to a prefab: nothing can go under it	este objeto pertence a um prefab: nada pode ficar dentro dele
+this object draws nothing: click one with a mesh	este objeto não desenha nada: clique em um com malha
+this object has no mesh and no components to look for	este objeto não tem malha nem componentes para procurar
+this object holds the scene's graph	este objeto guarda o grafo da cena
+this object is a prefab already	este objeto já é um prefab
+this object is gone	este objeto não existe mais
+this player is for the 3D view	este jogador é da vista 3D
+this project has no assets	este projeto não tem arquivos
+this scene comes from code	esta cena vem do código
+this scene does not know the component	esta cena não conhece o componente
+this scene has no graph	esta cena não tem grafo
+tile	bloco
+times	vezes
+times a second	vezes por segundo
+too much for the clipboard	é demais para a área de transferência
+true	verdadeiro
+turn off Dynamic body before choosing a mesh collider	desligue Corpo dinâmico antes de escolher um colisor de malha
+two	dois
+two channels, computers	dois canais, computadores
+two channels, phones	dois canais, celulares
+type a name	digite um nome
+type a new path	digite um caminho novo
+type a number	digite um número
+type a number without a fraction	digite um número sem fração
+type the path of a file	digite o caminho de um arquivo
+undo to reach them	desfaça para chegar a eles
+unlock every room before changing the room size	desbloqueie todas as salas antes de mudar o tamanho delas
+up:	subida:
+updates when idle	atualiza quando parado
+use letters, digits, spaces, - and _ in the name	use letras, dígitos, espaços, - e _ no nome
+wait until the files are moved	espere os arquivos serem movidos
+what you see	o que se vê
+when	quando
+whole graph	grafo inteiro
+your favourite files cannot be read.	seus arquivos favoritos não podem ser lidos.
+your game program runs on its own, so Studio cannot read its values	o programa do jogo roda sozinho, então o Studio não pode ler os valores dele
+The preview combines this expression with speech and blinks. Each step changes the expression by %d	A prévia junta esta expressão com fala e piscadas. Cada passo muda a expressão em %d
+Group %d or more local lights on supported Vulkan, DX1%d and Metal GPUs. Uses %d–%d KiB extra per view.	Agrupa %d ou mais luzes locais em GPUs Vulkan, DX1%d e Metal compatíveis. Usa %d–%d KiB a mais por vista.
+Each step turns the joint by %d°. Adjusting a pose adds a key at the current time.	Cada passo gira a junta %d°. Ajustar uma pose grava uma chave no tempo atual.
+Page %d of %d   ·   Pages show resident / missing / evicted. A dash means no timing.	Página %d de %d   ·   Páginas: residentes / faltando / retiradas. Um traço indica que não há tempo.
+Each step changes the clip by %d°. Toggle the body layer to compare the result.	Cada passo muda o clipe em %d°. Ligue e desligue a camada do corpo para comparar.
+Move the joint by %d cm in parent space. Each step sets a key at the cursor.	Move a junta %d cm no espaço do pai. Cada passo grava uma chave no cursor.
+Change the bind scale multiplier by %d Each step sets a key at the cursor.	Muda o multiplicador de escala em %d Cada passo grava uma chave no cursor.
+Press the new key for “%w”. Backspace takes its key away, Esc cancels	Aperte a nova tecla para “%w”. Backspace tira a tecla, Esc cancela
+Test or apply all %d graphs together. Undo restores them in one step.	Teste ou aplique os %d grafos juntos. Desfazer volta todos de uma vez.
+Other screens in %s can use it. A change in it shows in all of them	Outras telas em %s podem usá-la. Uma mudança nela aparece em todas
+How bright the light is. It gets weaker with distance. At least %d	O brilho da luz. Fica mais fraca com a distância. No mínimo %d
+How much it bounces: %d not at all, %d back to where it fell from.	Quanto quica: %d nada, %d volta até a altura de onde caiu.
+Studio could not read every file, so it cannot tell what uses %s	O Studio não conseguiu ler todos os arquivos, então não sabe quem usa %s
+GPU timing unavailable · Encode %d ms · Shadows %d drawn, %d reused	Sem tempos da GPU · Preparo %d ms · Sombras: %d desenhadas, %d reaproveitadas
+This replaces the keys you changed (%d). Press %s again to do it	Isto troca as teclas que você mudou (%d). Aperte %s de novo para confirmar
+%s has the sun or the terrain of a scene: drag it in instead	%s tem o sol ou o terreno de uma cena: arraste-o
+%d cameras are here. The game shows the first one it finds.	Há %d câmeras aqui. O jogo mostra a primeira que encontra.
+Goes into the project folder. %s stays as you saved it last	Vai para a pasta do projeto. %s fica como você salvou por último
+A box from its middle to each side. In metres. At least %d	Uma caixa, do meio até cada lado. Em metros. No mínimo %d
+Copies them into %s. You can also drop files on the window	Copia para %s. Você também pode soltar arquivos na janela
+a scene can only use files in assets/. Move %s there first	uma cena só usa arquivos de assets/. Mova %s para lá antes
+There are %d cameras. The game uses only the first one, %s.	Há %d câmeras. O jogo usa só a primeira, %s.
+This node needs another one first. A graph holds up to %d	Este nó precisa antes de outro. Um grafo aceita até %d
+%d file uses it. Take it out there first, then delete it	%d arquivo o usa. Tire de lá antes e depois exclua
+%d files use it. Take it out there first, then delete it	%d arquivos o usam. Tire de lá antes e depois exclua
+%s is stretched, so turning it may bend what is under it	%s está esticado, então girá-lo pode deformar o que está dentro
+%s: finish the active edit or resolve the conflict first	%s: termine a edição ou resolva antes o conflito
+use %d–%d letters, numbers, spaces, hyphens or underscores	use %d–%d letras, números, espaços, hifens ou sublinhados
+Click an object for %s, in the view or in the hierarchy	Clique em um objeto para %s, na vista ou na hierarquia
+How large it is along each axis. %d is its own size.	O tamanho em cada eixo. %d é o tamanho próprio.
+Moved %d files to the trash. Ctrl+Z brings them back	%d arquivos movidos para a lixeira. Ctrl+Z traz de volta
+The sound output did not open. Is a speaker on? (%w)	A saída de som não abriu. Há um alto-falante ligado? (%w)
+Spot lights: a mask of %d by %d squares, as a number.	Luz de foco: uma máscara de %d por %d quadrados, como número.
+Watch up to %d values. Take one off the list first.	Observe até %d valores. Tire um da lista antes.
+How far the light reaches. In metres. At least %d	Até onde a luz chega. Em metros. No mínimo %d
+view distance %d m is not within %d to %d m, %d patches	a distância da vista de %d m não está entre %d e %d m, %d trechos
+%s cannot go into the scene. Drop it on a folder	%s não pode ir para a cena. Solte em uma pasta
+Goes into %s. It starts with a floor and the sun	Vai para %s. Começa com um piso e o sol
+%d Add %s to the plugins of your game's program.	%d Adicione %s aos plugins do programa do jogo.
+Live PBR preview · Source textures up to %d px	Prévia PBR ao vivo · Texturas de até %d px
+Move the camera beyond %d m to see the picture	Leve a câmera além de %d m para ver a imagem
+Goes into %s. It starts as a plain light grey	Vai para %s. Começa em cinza-claro liso
+Moved %s to the trash. Ctrl+Z brings it back	%s movido para a lixeira. Ctrl+Z traz de volta
+a duration is more than %d and at most a day	uma duração é maior que %d e de no máximo um dia
+a sound with %d channels does not play here	um som com %d canais não toca aqui
+Click to type a value or a sum such as %d*%d	Clique para digitar um valor ou uma conta como %d*%d
+Button %s has no room for all of its text	O botão %s não tem espaço para todo o texto
+%d Write what it holds and what it does.	%d Escreva o que ele guarda e o que faz.
+Play has %s. Give Play another key first	Jogar usa %s. Dê antes outra tecla a Jogar
+Puts %w back to the value of the prefab.	Volta ao valor do prefab: %w.
+Replace the current draft setup with %s?	Trocar o rascunho atual por %s?
+%d After a change of its fields, run: %s	%d Depois de mudar os campos, execute: %s
+%d object now stops players and bodies	%d objeto agora barra jogadores e corpos
+%d objects now stop players and bodies	%d objetos agora barram jogadores e corpos
+Enter a positive duration such as %ds.	Digite uma duração positiva, como %ds.
+Painted %d props · Click to paint more	%d objetos pintados · Clique para pintar mais
+cannot add %s: a scene has one terrain	não foi possível adicionar %s: uma cena tem um só terreno
+%d in all, with the one that is there	%d no total, com o que já existe
+%w. Makes a folder with this name in %s	%w. Cria uma pasta com este nome em %s
+locked with %s: unlock that one first	bloqueado junto com %s: desbloqueie-o antes
+%s always walks through the controls	%s sempre percorre os controles
+%s points to an object that is gone.	%s aponta para um objeto que não existe mais.
+Store a face here first with Ctrl+%d	Guarde antes um rosto aqui com Ctrl+%d
+Studio corrects the path in %d files	O Studio corrige o caminho em %d arquivos
+the browser did not open. Go to %s: %w	o navegador não abriu. Vá para %s: %w
+“%w” has %s. Press it again to take it	“%w” usa %s. Aperte de novo para tomá-la
+It needs %s, which is not beside it	Precisa de %s, que não está ao lado
+Moved %s to %s. Ctrl+Z brings it back	%s movido para %s. Ctrl+Z desfaz
+Studio corrects the path in %d file	O Studio corrige o caminho em %d arquivo
+hidden with %s: show that one first	oculto junto com %s: mostre-o antes
+%d with changes that are not saved	%d com mudanças não salvas
+The import settings of %s are back	As configurações de importação de %s voltaram
+Type a number or a sum such as %d*%d	Digite um número ou uma conta como %d*%d
+cannot add %s: a scene has one sun	não foi possível adicionar %s: uma cena tem um só sol
+the settings stay as they were. %w	as configurações ficaram como estavam. %w
+%d makes the model twice as large	%d deixa o modelo duas vezes maior
+%s has no mesh to give it a shape	%s não tem malha para dar uma forma
+Add a function key alongside %s.	Usa também uma tecla de função, além de %s.
+Applied face %d · Ctrl+Z to undo	Rosto %d aplicado · Ctrl+Z desfaz
+Copy, paste, reset or remove %w.	Copiar, colar, redefinir ou remover: %w.
+Saved %s in your presets folder.	%s salvo na sua pasta de predefinições.
+This text has plural forms in %s	Este texto tem formas de plural em %s
+%s now stops players and bodies	%s agora barra jogadores e corpos
+%s stays on top of every object	%s continua sobre todos os objetos
+Save %s before moving this file	Salve %s antes de mover este arquivo
+Stored face %d · Ctrl+Z to undo	Rosto %d guardado · Ctrl+Z desfaz
+Type a whole number from %d to %d	Digite um número inteiro de %d a %d
+%d parts and %d lines assembled.	%d partes e %d linhas montadas.
+Click an object to take its %w	Clique em um objeto para pegar: %w
+Screen no longer available: %s	A tela não existe mais: %s
+The program does not build: %s	O programa não compila: %s
+this list holds up to %d items	esta lista aceita até %d itens
+%d files in the whole project	%d arquivos no projeto todo
+%s is back in its usual place	%s voltou ao lugar normal
+From %d to %d. Normal text has %d	De %d a %d. O texto normal tem %d
+Goes into %s. It starts empty	Vai para %s. Começa vazia
+Replace the saved copy of %s?	Trocar a cópia salva de %s?
+Running checks  ·  Tick %d / %d	Verificando  ·  Tick %d / %d
+Studio settings unchanged: %w	Ajustes do Studio sem alteração: %w
+the picture was not saved: %w	a imagem não foi salva: %w
+use an application ID like %s	use um ID de aplicativo como %s
+%d differences   /   Default	%d diferenças   /   Padrão
+%d file in the whole project	%d arquivo no projeto todo
+%d times brighter than white	%d vezes mais claro que o branco
+%s holds no meshes or lights	%s não tem malhas nem luzes
+Discard %d changes and close	Descartar %d mudanças e fechar
+Puts %w back to its default.	Volta ao padrão: %w.
+%d difference   /   Default	%d diferença   /   Padrão
+Change along %s by a number	Mudar em %s por um número
+Could not save settings. %w	Não foi possível salvar as configurações. %w
+Discard %d change and close	Descartar %d mudança e fechar
+%s is inside what you drag	%s está dentro do que você arrasta
+Keep %d changes from Play?	Manter %d mudanças feitas ao jogar?
+Missing part for slot "%s"	Falta a parte do encaixe "%s"
+Moving %d of %d to the trash	Movendo %d de %d para a lixeira
+Plays the first %d minutes	Toca os primeiros %d minutos
+Save %s before closing it?	Salvar %s antes de fechar?
+Save %s before deleting it	Salve %s antes de excluir
+Studio update deferred: %w	Atualização do Studio adiada: %w
+missing part for slot "%s"	falta a parte do encaixe "%s"
+the objects of %s are gone	os objetos de %s não existem mais
+%d Give it to your game: %s	%d Entregue ao seu jogo: %s
+%d of %d files not imported	%d de %d arquivos não importados
+Cannot play the sound. %w	Não foi possível tocar o som. %w
+Keep %d change from Play?	Manter %d mudança feita ao jogar?
+Kept %d changes from Play	%d mudanças feitas ao jogar foram mantidas
+Loaded %s into the draft.	%s carregado no rascunho.
+Pasted the position of %s	Posição de %s colada
+Remove %s from the draft?	Remover %s do rascunho?
+Replaced %d objects with %s	%d objetos substituídos por %s
+The inspector stays on %s	O inspetor fica em %s
+Type a number from %d to %d	Digite um número de %d a %d
+there is nothing under %s	não há nada embaixo de %s
+%d changes   /   Default	%d mudanças   /   Padrão
+%s is the shortcut of “%w”	%s é o atalho de “%w”
+%s needs %s: remove %s first	%s precisa de %s: remova antes %s
+Cannot load settings. %w	Não foi possível carregar as configurações. %w
+Created %s and opened it	%s criado e aberto
+First state change at %d	Primeira troca de estado em %d
+Kept %d change from Play	%d mudança feita ao jogar foi mantida
+Move %s to the top level	Mover %s para o nível de cima
+Remove from the list: %s	Remover da lista: %s
+Replaying  ·  Tick %d / %d	Repetindo  ·  Tick %d / %d
+Use up to %d characters.	Use até %d caracteres.
+Weather exposure   %d  ›	Exposição ao clima   %d  ›
+%d change   /   Default	%d mudança   /   Padrão
+%d plays the sound once	%d toca o som uma vez
+Asleep   Rad %d   Spin %d	Dormindo   Raio %d   Giro %d
+Effective budget %d MiB	Orçamento efetivo %d MiB
+First change at tick %d	Primeira mudança no tick %d
+Imported %d files into %s	%d arquivos importados para %s
+Put %s here in the list	Pôr %s aqui na lista
+The text style %s uses %s	O estilo de texto %s usa %s
+Unavailable modules: %s	Módulos indisponíveis: %s
+reached, %d checkpoints	chegou, %d pontos de controle
+stopped, %d checkpoints	parou, %d pontos de controle
+Align high sides on %s	Alinhar lados altos em %s
+Awake   Rad %d   Spin %d	Acordado   Raio %d   Giro %d
+Route ended at tick %d	A rota acabou no tick %d
+Studio stayed open. %w	O Studio continuou aberto. %w
+Type a number above %d	Digite um número acima de %d
+Your game is ready: %s	Seu jogo está pronto: %s
+type a number above %d	digite um número acima de %d
+%d objects in the box	%d objetos na caixa
+%s is no longer there	%s não está mais lá
+Align low sides on %s	Alinhar lados baixos em %s
+Import settings of %s	Configurações de importação de %s
+Renderer default (%d)	Padrão do renderizador (%d)
+Route fell at tick %d	A rota caiu no tick %d
+Route goal at tick %d	A rota chegou no tick %d
+The %w did not load. %w	Não carregou: %w. %w
+The game starts in %s	O jogo começa em %s
+expected %d to %d holds	esperava de %d a %d trechos
+%d locked rooms kept	%d salas bloqueadas mantidas
+%d object in the box	%d objeto na caixa
+Timeline   ·   %d Hz	Linha do tempo   ·   %d Hz
+%d of %s not imported	%d de %s não importados
+%d of them are gone	%d deles não existem mais
+%d widgets selected	%d widgets selecionados
+%s is already there	%s já está lá
+%s was not imported	%s não foi importado
+Align centres on %s	Alinhar centros em %s
+Autosave paused: %w	Salvamento automático pausado: %w
+Make a prefab of %s	Criar um prefab de %s
+Make a screen in %s	Criar uma tela em %s
+More text  ·  %d / %d	Mais texto  ·  %d / %d
+Moved %d files back	%d arquivos movidos de volta
+Play copy · tick %d	Cópia em jogo · tick %d
+Search results (%d)	Resultados (%d)
+Selected %d objects	%d objetos selecionados
+no parts for %s in %s	nenhuma parte para %s em %s
+%s changed on disk	%s mudou no disco
+%s does not open: %w	%s não abre: %w
+Converted %d files	%d arquivos convertidos
+Deleted %d objects	%d objetos excluídos
+Importing %d of %d: %s	Importando %d de %d: %s
+Looking through %s	Olhando por %s
+Module target · %s	Alvo do módulo · %s
+Put %d objects in %s	%d objetos colocados em %s
+Put %s on %d objects	%s aplicado a %d objetos
+Quick tour  %d of %d	Visita rápida  %d de %d
+Return to check %d	Voltar à verificação %d
+Scale cannot be %d	A escala não pode ser %d
+Selected %d object	%d objeto selecionado
+Simulated %d ticks	%d ticks simulados
+Source changed: %s	Origem mudou: %s
+Space evenly on %s	Espaçar por igual em %s
+The %w is missing.	Falta: %w.
+a scene has one %w	uma cena só tem um: %w
+%d files selected	%d arquivos selecionados
+%d to %d and A to F	%d a %d e A a F
+%s exists already	%s já existe
+%s holds no scene	%s não tem cena
+%s needs a %s field	%s precisa de um campo %s
+Accent colour, %w	Cor de destaque, %w
+At most %d in all	No máximo %d no total
+Copied %d objects	%d objetos copiados
+Distance along %s	Distância em %s
+GPU pipeline · %d	Etapas da GPU · %d
+Move %d files to %s	Mover %d arquivos para %s
+Put %s on %d object	%s aplicado a %d objeto
+Recorded %d ticks	%d ticks gravados
+Requires Voice %d	Precisa da voz %d
+Align %d objects	Alinhar %d objetos
+Default uses %s.	O padrão usa %s.
+Delete %d files?	Excluir %d arquivos?
+Duplicated as %s	Duplicado como %s
+In the file: %s.	No arquivo: %s.
+Moving %d files…	Movendo %d arquivos…
+Named %d objects	%d objetos com nome
+Save to write %s	Salve para gravar %s
+Studio theme, %w	Tema do Studio, %w
+Swap refused: %w	Troca recusada: %w
+%d does not fit	%d não cabe
+%d ticks at %d Hz	%d ticks a %d Hz
+Added %d models	%d modelos adicionados
+Building for %s	Compilando para %s
+Duplicating %s…	Duplicando %s…
+Edit text in %s	Editar texto em %s
+Edited %s at %d s	%s editado em %d s
+Fade ticks   %d	Ticks de transição   %d
+Keep %d changes	Manter %d mudanças
+Moving %d file…	Movendo %d arquivo…
+Number along %s	Quantidade em %s
+Pinned %d ticks	%d ticks fixados
+Play runs at %w	O jogo roda em: %w
+Property %d of %d	Propriedade %d de %d
+Type %d or more	Digite %d ou mais
+Type %s or less	Digite %s ou menos
+Value  %d ticks	Valor  %d ticks
+%d checkpoints	%d pontos de controle
+%s is used by %s	%s é usado por %s
+Attached to %s	Preso a %s
+Auditioning %s	Ouvindo %s
+Every %d ticks	A cada %d ticks
+Go program: %s	Programa Go: %s
+In %s, before %s	Em %s, antes de %s
+Inspector (%d)	Inspetor (%d)
+Keep %d change	Manter %d mudança
+Layout seed %d	Semente da disposição %d
+Locked room %d	Sala bloqueada %d
+Min ticks   %d	Ticks mínimos   %d
+Name of the %w	Nome: %w
+Not used    %s	Sem uso    %s
+Order   %d of %d	Ordem   %d de %d
+Remove from %w	Remover de: %w
+Unfavourite %w	Tirar dos favoritos: %w
+%d do not fit	%d não cabem
+%d registered	%d registrados
+%s, not saved	%s, não salvo
+Already in %s	Já está em %s
+Already on %s	Já está em %s
+Apply face %d	Aplicar rosto %d
+Distortion %d	Distorção %d
+Filtered (%d)	Filtrados (%d)
+Folder for %s	Pasta para %s
+Hierarchy  %d	Hierarquia  %d
+Importing %s…	Importando %s…
+In %s, after %s	Em %s, depois de %s
+Move by %d cm	Mover %d cm
+Put %s under %s	Pôr %s dentro de %s
+Route tick %d	Rota no tick %d
+Shortcuts: %w	Atalhos: %w
+Store face %d	Guardar rosto %d
+Structure  %d	Estrutura  %d
+Text style %s	Estilo de texto %s
+Used %d times	Usado %d vezes
+Vertex %d of %d	Vértice %d de %d
+save %s first	salve antes %s
+%d triangles	%d triângulos
+%s is in use	%s está em uso
+%s is locked	%s está bloqueado
+Added %s to %s	%s adicionado a %s
+At least %s.	No mínimo %s.
+Change %d / %d	Mudança %d / %d
+Converted %s	Convertido: %s
+Default · %w	Padrão · %w
+Favourite %w	Favoritar: %w
+From %s to %s.	De %s a %s.
+Goes into %s	Vai para %s
+Half size %s	Metade do tamanho %s
+Importing %s	Importando %s
+Inherit · %w	Herdar · %w
+Initial   %d	Inicial   %d
+Mesh from %s	Malha de %s
+Move %s to %s?	Mover %s para %s?
+Objective %d	Objetivo %d
+Parts for %w	Partes para: %w
+Preview · %w	Prévia · %w
+Problems  %d	Problemas  %d
+Profile · %s	Perfil · %s
+Project · %w	Projeto · %w
+Redone in %s	Refeito em %s
+Repeated: %w	Repetido: %w
+Restoring %s	Restaurando %s
+Show %d more	Mostrar mais %d
+Strength %d%	Força %d%
+Target  %d m	Alvo  %d m
+Undone in %s	Desfeito em %s
+Ungrouped %s	Desagrupado: %s
+Volume %d / %d	Volume %d / %d
+What uses %s	Quem usa %s
+Windows · %w	Windows · %w
+in %d places	em %d lugares
+%d selected	%d selecionados
+%d triangle	%d triângulo
+%s is empty	%s está vazio
+Add %w here	Adicionar aqui: %w
+Aperture %d	Abertura %d
+At most %s.	No máximo %s.
+Channel  %d	Canal  %d
+Check %d / %d	Verificação %d / %d
+Checking %s	Verificando %s
+Contacts %d	Contatos %d
+Creating %s	Criando %s
+Decrease %w	Diminuir: %w
+Drop %s on %w	Solte %s em %w
+Exported %s	Exportado: %s
+False  → %w	Falso  → %w
+Imported %s	Importado: %s
+Increase %w	Aumentar: %w
+Point at %w	Apontar para: %w
+Position %s	Posição %s
+Priority %d	Prioridade %d
+Problem: %w	Problema: %w
+Restored %s	Restaurado: %s
+Rotation %s	Rotação %s
+Saved in %s	Salvo em %s
+Selected %s	Selecionado: %s
+Trail %d ms	Rastro %d ms
+Turn by %d°	Girar %d°
+Value  %d m	Valor  %d m
+Velocity %s	Velocidade %s
+and %d more	e mais %d
+velocity %s	velocidade %s
+%d at %d fps	%d a %d fps
+%d changes	%d mudanças
+%d objects	%d objetos
+%d s of %d s	%d s de %d s
+%d to %d of %d	%d a %d de %d
+%s   Floor	%s   Piso
+%s changed	%s mudou
+Applied %s	Aplicado: %s
+At tick %d	No tick %d
+Bounce %d%	Quique %d%
+Budget %d%	Orçamento %d%
+Channel %d	Canal %d
+Clip %d / %d	Clipe %d / %d
+Confirm %w	Confirmar: %w
+Created %s	Criado: %s
+Deleted %w	Excluído: %w
+Film %d nm	Filme %d nm
+Input   %s	Entrada   %s
+Lens mm %d	Lente mm %d
+Light · %d	Luz · %d
+Linux · %w	Linux · %w
+Loading %s	Carregando %s
+Moving %s…	Movendo %s…
+Playing %s	Jogando %s
+Range %d m	Alcance %d m
+Replace %d	Substituir %d
+Save %s as	Salvar %s como
+Sort by %w	Ordenar por %w
+Sound · %d	Som · %d
+Step %d / %d	Passo %d / %d
+Tick %d / %d	Tick %d / %d
+True  → %w	Verdadeiro  → %w
+Value   %d	Valor   %d
+Variant %d	Variante %d
+only in %w	só em %w
+%d change	%d mudança
+%d checks	%d verificações
+%d failed	%d falharam
+%d models	%d modelos
+%d object	%d objeto
+%d passed	%d passaram
+%d pixels	%d pixels
+%d points	%d pontos
+%d scenes	%d cenas
+%w   ·   %w	%w   ·   %w
+Add to %w	Adicionar a: %w
+Alpha %d%	Alfa %d%
+Camera %d	Câmera %d
+Centre %s	Centro %s
+Change %w	Mudar: %w
+Close: %w	Fechar: %w
+Closed %s	Fechado: %s
+Colour %s	Cor %s
+Copied %s	Copiado: %s
+Copied %w	Copiado: %w
+Covers %s	Cobre %s
+Edited %w	Editado: %w
+From   %w	De   %w
+Inside %s	Dentro de %s
+Life %d s	Vida %d s
+Marked %w	Marcado: %w
+Moving %s	Movendo %s
+New in %s	Novo em %s
+Opened %s	Aberto: %s
+Output %d	Saída %d
+Part / %s	Parte / %s
+Pasted %s	Colado: %s
+Paused %s	%s pausado
+Placed %s	Colocado: %s
+Put on %s	Posto sobre %s
+Radius %d	Raio %d
+Remove %w	Remover: %w
+Scale %d×	Escala %d×
+Select %s	Selecionar %s
+Snap %d m	Encaixe %d m
+Speed: %w	Velocidade: %w
+Target %s	Alvo %s
+Turned %w	Girado: %w
+Unfold %s	Abrir %s
+Unlink %d	Desligar %d
+Unlock %s	Desbloquear %s
+Vertex %d	Vértice %d
+Warmth %d	Calor %d
+Weight %d	Peso %d
+open %s: %w	abrir %s: %w
+%d edits	%d edições
+%d files	%d arquivos
+%d holds	%d trechos
+%d items	%d itens
+%d steps	%d passos
+Added %w	Adicionado: %w
+Blend %d	Mistura %d
+Clear %w	Limpar: %w
+Count %d	Quantidade %d
+Delay %d	Atraso %d
+Frame %d	Quadro %d
+Glare %d	Clarão %d
+Go to %d	Ir para %d
+Go to %s	Ir para %s
+Help: %w	Ajuda: %w
+Index %d	Índice %d
+Input %d	Entrada %d
+Layer %d	Camada %d
+Less: %w	Menos: %w
+More: %w	Mais: %w
+Morph %s	Morph %s
+Moved %w	Movido: %w
+Named %s	Nome dado: %s
+Paste %w	Colar: %w
+Place %s	Colocar %s
+Reset %w	Redefinir: %w
+Route %s	Rota %s
+Saved %s	Salvo: %s
+Scale %s	Escala %s
+Show: %w	Mostrar: %w
+Speed %s	Velocidade %s
+Start %s	Iniciar %s
+Store %d	Guardar %d
+View: %w	Ver: %w
+Voice %d	Voz %d
+%d file	%d arquivo
+%d item	%d item
+%d keys	%d chaves
+%d step	%d passo
+%d uses	%d usos
+%d–%d of %d	%d–%d de %d
+%s  ·  %w	%s  ·  %w
+%w  /  %w	%w  /  %w
+%w menu	Menu: %w
+Emit %s	Emitir %s
+Face %d	Rosto %d
+Fix: %w	Corrigir: %w
+Fold %s	Recolher %s
+Hide %s	Ocultar %s
+Kept %s	Mantido: %s
+Key %d %d	Tecla %d %d
+Line %d	Linha %d
+Lock %s	Bloquear %s
+Made %s	Criado: %s
+Open %s	Abrir %s
+Room %d	Sala %d
+Rule %d	Regra %d
+Show %s	Mostrar %s
+Step %d	Passo %d
+Tick %d	Tick %d
+To   %w	Para   %w
+View %d	Vista %d
+tick %d	tick %d
+%d key	%d chave
+%d of %d	%d de %d
+%d sec	%d s
+Set %w	Definido: %w
+Use %s	Usar %s
+add %w	adicionar: %w
+use %s	use %s
+%d · %s	%d · %s
+%w: %w	%w: %w

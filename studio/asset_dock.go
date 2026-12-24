@@ -267,7 +267,7 @@ func (e *studio) paintAssetPath(p painter, r image.Rectangle, found int) {
 		if last || p.over(at) {
 			ink = theme.Bright
 		}
-		p.own().text(at, c.label, theme.Small, ink, last)
+		p.named(i > 0).text(at, c.label, theme.Small, ink, last)
 		if e.dropsOn(c.dir) {
 			outline(p.fill, at.Inset(-2), theme.Jade, 1)
 		}

@@ -69,6 +69,7 @@ func (e *studio) openMenu(i int, pt image.Point) {
 			items = append(items, popupItem{action{icon: "undo", label: "Give back to the graph", key: "Del"}, func() { e.execute(platform.KeyDelete, false) }})
 		}
 		e.showMenu(title, pt, items)
+		e.menu.raw = len(ids) < 2
 		return
 	}
 	fixed := e.editObjects(true) != nil
@@ -91,6 +92,7 @@ func (e *studio) openMenu(i int, pt image.Point) {
 		popupItem{action{icon: "trash", label: "Delete", key: "Del", off: fixed || e.deletable() != nil}, func() { e.execute(platform.KeyDelete, false) }})
 	items = append(items, popupItem{action{icon: "more-options", label: "More", rule: true}, func() { e.moreObjectMenu(pt) }})
 	e.showMenu(title, pt, items)
+	e.menu.raw = len(ids) < 2
 }
 
 // addMenu opens the list of new objects next to its button.

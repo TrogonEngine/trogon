@@ -16,14 +16,14 @@ func TestLanguages(t *testing.T) {
 	if err == nil {
 		t.Fatal("marks in another order must be refused")
 	}
-	l, err = readLanguage("# note\nSave\tSalvar\nCube\tCubo\ncube\tcubo\nAdded %w\tAdicionado: %w\nSelected %s\tSelecionado: %s\n%d objects\t%d objetos\nMoved %s by %d m\tMoveu %s por %d m\n")
+	l, err = readLanguage("# note\nSave\tSalvar\nCube\tCubo\ncube\tcubo\nAdded %w\tAdicionado: %w\nSelected %s\tSelecionado: %s\n%d objects\t%d objetos\nMoved %s by %d m\tMoveu %s por %d m\nmany words\tmuitas palavras\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for from, want := range map[string]string{
 		"Save": "Salvar", "Save.": "Salvar.", "Added cube": "Adicionado: cubo", "Selected Cube": "Selecionado: Cube",
 		"3 objects    /    Save": "3 objetos    /    Salvar", "many objects": "many objects", "Save\nCube": "Salvar\nCubo",
-		"Moved Big Box by -1.5 m": "Moveu Big Box por -1.5 m", "Unknown words": "Unknown words", "12.5": "12.5",
+		"Moved Big Box by -1.5 m": "Moveu Big Box por -1.5 m", "Unknown words": "Unknown words", "Many words": "Muitas palavras", "12.5": "12.5",
 	} {
 		if got := l.say(from); got != want {
 			t.Errorf("%q: %q, want %q", from, got, want)
@@ -61,4 +61,41 @@ func TestPortugueseStudio(t *testing.T) {
 	if strings.TrimSpace(portuguese) == "" {
 		t.Fatal("empty")
 	}
+}
+
+func TestSearchInPortuguese(t *testing.T) {
+	s := hierarchyStudio(t)
+	o := s.options()
+	o.Language = langPortuguese
+	s.prefs = &o
+	l := &listBox{items: []listItem{{label: "Camera"}, {label: "Cube"}, {label: "Point light"}}}
+	s.showBody("Add", testSize.Div(2), l)
+	for query, want := range map[string]string{"camera": "Camera", "CÂM": "Camera", "cubo": "Cube", "luz pon": "Point light", "point": "Point light"} {
+		l.search.text = query
+		if rows := l.rows(); len(rows) != 1 || rows[0].label != want {
+			t.Errorf("%q finds %v", query, rows)
+		}
+	}
+	if !matches("salvar cena", s.both("Save scene as")) {
+		t.Error("the command is not found")
+	}
+	if rows := s.matchingSettings(o.sections(), "idioma"); len(rows) != 1 {
+		t.Error("the language setting", len(rows))
+	}
+}
+
+// The language changes while a screen is open, and the panels of UI Design
+// follow without losing the screen.
+func TestDeskSpeaksPortuguese(t *testing.T) {
+	a, _ := designSettings(t)
+	s := a.s
+	was, file := s.design.editor, s.design.s
+	o := s.options()
+	o.Language = langPortuguese
+	s.apply = func(Settings) (Feeds, error) { return Feeds{}, nil }
+	s.change(o)
+	if s.design.editor == was || s.design.editor == nil || s.design.s != file || !s.design.on {
+		t.Fatal("the view is not made again")
+	}
+	s.paint(testSize)
 }

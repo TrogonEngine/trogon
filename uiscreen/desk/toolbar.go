@@ -31,7 +31,7 @@ func newToolbar(d *Desk, look designer.Style) widget.Widget {
 	tool := func(name, need string, do func() error, can func() bool) widget.Widget {
 		b := button.New(button.Text(name), button.OnClick(func() { _ = do() }), // Message has the error
 			button.PainterOpt(buttonPainter{s: d.s, from: icons[name], icon: true}), button.DisabledFn(func() bool { return d.inLook() || !can() }))
-		return primitives.Sized(d.s.tip(b, name+". "+need, popover.Bottom), primitives.Fixed(rowHeight), primitives.Fixed(rowHeight))
+		return primitives.Sized(d.s.tip(b, d.s.t(name)+". "+d.s.t(need), popover.Bottom), primitives.Fixed(rowHeight), primitives.Fixed(rowHeight))
 	}
 	some := func() bool { return d.main != nil }
 	inside := func() bool { return len(d.main) > 0 }

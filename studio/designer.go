@@ -224,6 +224,20 @@ func (e *studio) enterScreen() {
 	e.status = "Screen    /    " + d.s.Path()
 }
 
+// speakDesk makes the view again in the language of Studio.
+func (e *studio) speakDesk() {
+	d := &e.design
+	if d.editor == nil {
+		return
+	}
+	d.desk.Commit()
+	d.editor.Close()
+	d.editor = nil
+	if d.on {
+		e.enterScreen()
+	}
+}
+
 // playFiles keeps the live screen on the current draft while allowing forms
 // and images to resolve from their usual project directories.
 type playFiles struct {

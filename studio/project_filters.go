@@ -109,7 +109,7 @@ func (c *projectControl) modified() bool {
 }
 
 func (e *studio) projectMatches(pages []settingsSection) []setting {
-	rows := matchingSettings(pages, e.query)
+	rows := e.matchingSettings(pages, e.query)
 	if !e.filtered() {
 		return rows
 	}

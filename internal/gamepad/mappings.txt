@@ -1,6 +1,6 @@
 # Gamepad mappings, in the line format of SDL's game controller database.
 #
-# Origin: original work for the Trogon engine, written from the event codes in
+# Origin: original work for The Waterworks, written from the event codes in
 # the Linux kernel's Documentation/input/gamepad.rst and its xpad,
 # hid-playstation and hid-nintendo drivers.
 # Licence: the licence of this repository. No line is copied from

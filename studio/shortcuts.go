@@ -12,8 +12,8 @@ import (
 
 // matches reports whether every word of the query is in the text.
 func matches(query, text string) bool {
-	text = strings.ToLower(text)
-	for word := range strings.FieldsSeq(strings.ToLower(query)) {
+	text = plainText(text)
+	for word := range strings.FieldsSeq(plainText(query)) {
 		if !strings.Contains(text, word) {
 			return false
 		}
@@ -28,7 +28,7 @@ func (e *studio) openCommands() {
 		var on, off []sheetRow
 		for i := range list {
 			c := &list[i]
-			if !matches(query, c.label+" "+c.group) || c.id == "help.commands" || c.id == "view.all.alt" {
+			if !matches(query, e.both(c.label)+" "+e.both(c.group)) || c.id == "help.commands" || c.id == "view.all.alt" {
 				continue
 			}
 			row := sheetRow{id: c.id, label: c.label, note: c.group, key: e.keyLabel(c), do: func() {
@@ -131,7 +131,7 @@ func (e *studio) openShortcuts() {
 		for i := range list {
 			c := &list[i]
 			key := e.keyLabel(c)
-			if !matches(query, c.label+" "+c.group+" "+key) {
+			if !matches(query, e.both(c.label)+" "+e.both(c.group)+" "+key) {
 				continue
 			}
 			row := sheetRow{id: c.id, label: c.label, key: key, do: func() { change(c) }}
@@ -152,7 +152,7 @@ func (e *studio) openShortcuts() {
 		}
 		for _, g := range fixedKeys {
 			for _, k := range g.rows {
-				if matches(query, k[0]+" "+k[1]+" "+g.group) {
+				if matches(query, e.both(k[0])+" "+e.both(k[1])+" "+e.both(g.group)) {
 					add(g.group, sheetRow{label: k[1], key: k[0], dim: true})
 				}
 			}

@@ -295,7 +295,7 @@ const nameWidth = 98
 // row makes the name and the control of a property.
 func (s style) row(d *Desk, p screen.Prop, def screen.Value) (widget.Widget, func(v screen.Value, mixed, some bool)) {
 	name := s.text(nameOf(p.Name), rowFont).MaxLines(1).Ellipsis()
-	about := strings.TrimSpace(p.Doc + " In the file: " + p.Name + ".")
+	about := strings.TrimSpace(s.t(p.Doc) + " " + s.t("In the file: "+p.Name+"."))
 	label := primitives.Sized(s.tip(name, about, popover.Bottom), primitives.Fixed(nameWidth), primitives.Hug())
 	var words []string
 	look := d.ed.Options().Look
@@ -344,9 +344,9 @@ func (s style) row(d *Desk, p screen.Prop, def screen.Value) (widget.Widget, fun
 }
 
 func (s style) choice(d *Desk, p screen.Prop, words []string) (widget.Widget, func(screen.Value, bool)) {
-	items := []dropdown.ItemDef{{Value: unset}}
+	items := []dropdown.ItemDef{{Value: unset, Label: s.t(unset)}}
 	for _, w := range words {
-		label := choiceOf(p.Name, w)
+		label := s.t(choiceOf(p.Name, w))
 		if p.Name == "xTarget" || p.Name == "yTarget" {
 			label = w // a name that the user gave
 		}
