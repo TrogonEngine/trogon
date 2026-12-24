@@ -133,6 +133,7 @@ func newCommandTable() []command {
 		{id: "edit.find", label: "Find in the hierarchy", group: "Edit", key: ctrl(keyFind), where: inScene},
 		{id: "edit.group", label: "Group", group: "Edit", key: ctrl(platform.KeyG), where: in3D, off: objects},
 		{id: "edit.ungroup", label: "Ungroup", group: "Edit", key: both(platform.KeyG), where: inScene, off: objects},
+		{id: "edit.prefab", label: "Make a prefab", group: "Edit", where: inScene, run: (*studio).askPrefab, off: (*studio).canMakePrefab},
 		{id: "edit.drop", label: "Put on the surface below", group: "Edit", key: k(keyDrop), where: in3D, off: objects},
 		{id: "edit.fields", label: "Edit values in the inspector", group: "Edit", key: ctrl(platform.KeyI), where: inScene, off: func(e *studio) error {
 			if !e.canShowFields() {

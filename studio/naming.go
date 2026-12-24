@@ -52,7 +52,7 @@ func (e *studio) renameObject(doc *document.Document, id uuid.UUID, name string)
 
 // canName reports whether a click on the name in the inspector renames.
 func (e *studio) canName() bool {
-	return len(e.group) < 2 && e.partsBlocked() == nil && e.canEditObjects() == nil
+	return len(e.group) < 2 && e.partsBlocked() == nil && e.editObjects(true) == nil
 }
 
 // beginName types over the name at the top of the inspector.
@@ -61,7 +61,7 @@ func (e *studio) beginName() {
 		return
 	}
 	if !e.canName() {
-		e.fail(e.canEditObjects())
+		e.fail(e.editObjects(true))
 		return
 	}
 	g := &fieldGesture{scene: e.scene, ids: e.selection(), revision: e.scene.Document.Revision(), field: nameField, size: e.size, out: e.lastOutput}

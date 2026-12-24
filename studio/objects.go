@@ -71,13 +71,14 @@ func (e *studio) openMenu(i int, pt image.Point) {
 		e.showMenu(title, pt, items)
 		return
 	}
-	fixed := e.canEditObjects() != nil
+	fixed := e.editObjects(true) != nil
 	items = append(items,
 		popupItem{action{icon: "text", label: "Rename", off: fixed || len(ids) > 1}, e.beginRename},
 		popupItem{action{icon: "copy", label: "Duplicate", key: "Ctrl+D", off: fixed}, func() { e.execute(platform.KeyD, true) }})
 	items = append(items, e.clipItems(pt, true)...)
 	items = append(items, e.arrangeItems(pt)...)
 	items = append(items, e.treeItems()...)
+	items = append(items, e.prefabItems()...)
 	items = append(items,
 		popupItem{action{icon: "trash", label: "Delete", key: "Del", off: fixed || e.deletable() != nil}, func() { e.execute(platform.KeyDelete, false) }})
 	if e.win != nil {
@@ -255,7 +256,11 @@ func (e *studio) floorAt(r image.Rectangle, pt image.Point) (vec, bool) {
 }
 
 // canEditObjects says why the selection cannot be renamed, copied or deleted.
-func (e *studio) canEditObjects() error {
+func (e *studio) canEditObjects() error { return e.editObjects(false) }
+
+// editObjects is canEditObjects, and with prefabs it also allows a prefab
+// that is selected as a whole.
+func (e *studio) editObjects(prefabs bool) error {
 	ids := e.selection()
 	switch {
 	case len(ids) == 0:
@@ -274,7 +279,7 @@ func (e *studio) canEditObjects() error {
 			return errors.New("the room layout owns this object")
 		case e.graph != nil && id == e.graph.host:
 			return errors.New("this object holds the scene's graph")
-		case e.scene.Document.IsInstance(id):
+		case e.scene.Document.IsInstance(id) && !(prefabs && e.isPrefabRoot(id)):
 			return errors.New("this object belongs to a prefab")
 		}
 	}
@@ -285,7 +290,7 @@ func (e *studio) canEditObjects() error {
 // step, and selects what is next in the hierarchy.
 func (e *studio) deleteObjects() (uuid.UUID, error) {
 	id := e.current().id
-	if err := e.canEditObjects(); err != nil {
+	if err := e.editObjects(true); err != nil {
 		return id, err
 	}
 	if err := e.deletable(); err != nil {
@@ -311,6 +316,9 @@ func (e *studio) deleteObjects() (uuid.UUID, error) {
 // undo step. The copies stand beside the originals and become the selection.
 func (e *studio) duplicateObjects() (uuid.UUID, error) {
 	id := e.current().id
+	if e.anyPrefab(e.selection()) {
+		return e.duplicatePrefabs()
+	}
 	if err := e.canEditObjects(); err != nil {
 		return id, err
 	}
@@ -409,7 +417,7 @@ func (e *studio) besides(ids []uuid.UUID) vec {
 
 // beginRename asks for a name of the selected object.
 func (e *studio) beginRename() {
-	if err := e.canEditObjects(); err != nil {
+	if err := e.editObjects(true); err != nil {
 		e.fail(err)
 		return
 	}

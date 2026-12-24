@@ -386,6 +386,8 @@ func (e *studio) mainAction() (label, tip string, do func()) {
 	switch kindOf(e.assetPanel.file) {
 	case modelKind:
 		return "Place", "Put the model into the middle of the 3D view. You can also drag it there.", e.placeSelected
+	case prefabKind:
+		return "Place", "Put the prefab into the middle of the 3D view. You can also drag it there.", e.placeSelectedPrefab
 	case materialKind:
 		return "Apply", "Put the material on the selected objects. You can also drag it onto one.", e.applySelected
 	case sceneKind:
@@ -452,7 +454,7 @@ func (e *studio) paintAssetFoot(p painter, r image.Rectangle) {
 		p.text(text, ui.file, theme.Small, theme.Bright, false)
 		p.tip(text, ui.file)
 	default:
-		p.text(text, "Select a file, or drag a model into the 3D view", theme.Small, theme.Quiet, false)
+		p.text(text, "Select a file, or drag a model or a prefab into the 3D view", theme.Small, theme.Quiet, false)
 	}
 }
 

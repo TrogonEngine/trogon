@@ -138,6 +138,7 @@ func (e *studio) seat(s spot, lo, hi vec) vec {
 type loadedModel struct {
 	name   string
 	model  *contract.Model
+	prefab *prefabToPlace // instead of a model
 	lo, hi vec
 }
 
@@ -268,6 +269,9 @@ func (e *studio) addModels(s spot, models []loadedModel) error {
 		return errors.New("stop Play before editing the document")
 	case e.scene != s.scene:
 		return errors.New("the scene changed before the model was ready")
+	}
+	if models[0].prefab != nil {
+		return e.addPrefab(s, models[0])
 	}
 	suns := 0
 	if e.hasSun() {
@@ -489,7 +493,7 @@ func (e *studio) moveAssetDrag(d *assetDrag, pt image.Point) {
 	if far := pt.Sub(d.from); !d.moved && far.X*far.X+far.Y*far.Y < 5*5 {
 		return
 	}
-	if d.kind != modelKind && d.kind != materialKind {
+	if d.kind != modelKind && d.kind != materialKind && d.kind != prefabKind {
 		return // nothing in a view takes it
 	}
 	if !d.moved {
@@ -497,7 +501,10 @@ func (e *studio) moveAssetDrag(d *assetDrag, pt image.Point) {
 		e.loadDragged(d)
 	}
 	name := strings.TrimSuffix(path.Base(d.file), path.Ext(d.file))
-	_, d.why = e.inScene(d.file)
+	d.why = nil
+	if d.kind != prefabKind { // the scene reads a prefab from any folder
+		_, d.why = e.inScene(d.file)
+	}
 	if d.why == nil {
 		d.why = d.broken
 	}
@@ -541,6 +548,15 @@ func (e *studio) dropTargets(object uuid.UUID) []uuid.UUID {
 }
 
 func (e *studio) loadDragged(d *assetDrag) {
+	if d.kind == prefabKind {
+		e.loadPrefab(d.item, func(m loadedModel, err error) {
+			if d.broken = err; err == nil {
+				d.model = &m
+			}
+			e.painted = image.Point{}
+		})
+		return
+	}
 	name, err := e.inScene(d.file)
 	if err != nil || d.kind != modelKind {
 		return
@@ -579,6 +595,8 @@ func (e *studio) dropAsset(d *assetDrag) {
 		if err := e.addModels(d.to, []loadedModel{*d.model}); err != nil {
 			e.fail(err)
 		}
+	case d.kind == prefabKind:
+		e.placePrefab(d.item, d.to)
 	default:
 		e.placeModels([]string{d.file}, d.to)
 	}

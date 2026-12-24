@@ -270,9 +270,9 @@ func (e *studio) whyMenu(label string) string {
 	edit, part := because(e.canEditObjects()), because(e.partsBlocked())
 	switch label {
 	case "Rename":
-		return firstOf(edit, "Select one object to rename it")
+		return firstOf(because(e.editObjects(true)), "Select one object to rename it")
 	case "Delete":
-		return firstOf(edit, because(e.deletable()))
+		return firstOf(because(e.editObjects(true)), because(e.deletable()))
 	case "Group":
 		return firstOf(edit, because(e.lockedAmong(e.selection())))
 	case "Move to the top level":
