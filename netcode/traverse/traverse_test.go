@@ -291,6 +291,46 @@ func TestPunch(t *testing.T) {
 	}
 }
 
+// losing loses the first datagrams of one kind that a transport sends.
+type losing struct {
+	netcode.Transport
+	kind byte
+	left int
+}
+
+func (l *losing) Send(now time.Duration, to netip.AddrPort, b []byte) error {
+	if l.left > 0 && b[0] == l.kind {
+		l.left--
+		return nil
+	}
+	return l.Transport.Send(now, to, b)
+}
+
+// A lost request for an introduction is repeated: two players behind cone
+// NATs still reach each other directly, although only one of them asks.
+func TestLostIntroduction(t *testing.T) {
+	for _, relay := range []bool{false, true} {
+		l := newLab(t, relay)
+		link := &losing{l.nat(false).Host(), 0xa4, 1}
+		a, b := l.client(link, l.token(roomA)), l.client(l.nat(false).Host(), l.token(roomA))
+		l.run(time.Second, a, b)
+		pb, ok := a.c.Peer(b.key)
+		if !ok {
+			t.Fatal("a does not find b")
+		}
+		for range 60 { // 3 s, longer than PunchTimeout
+			_ = a.c.Send(l.now, pb, []byte{1})
+			l.run(50*time.Millisecond, a, b)
+		}
+		if link.left != 0 {
+			t.Fatal("no request was lost")
+		}
+		if r := a.c.Route(pb); r != traverse.Direct || len(b.got) == 0 {
+			t.Errorf("relay %v: route %v, %d datagrams arrived", relay, r, len(b.got))
+		}
+	}
+}
+
 // Relayed game traffic, at the rate a session sends, is held to the relay's
 // byte budget only. It leaves the control budget for the registrations and
 // introductions the member still has to send: here A introduces itself to a
