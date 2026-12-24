@@ -8,7 +8,7 @@ import (
 	"slices"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // Hierarchy owns compact, immutable meshes in CPU memory. Pages and meshes

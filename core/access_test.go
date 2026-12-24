@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 func componentKey(id core.TypeID) core.AccessKey {

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/editor/document"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/editor/document"
 )
 
 type tool struct {

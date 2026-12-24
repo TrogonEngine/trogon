@@ -6,9 +6,9 @@ import (
 	"slices"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/editor/map2d"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/map2d"
 )
 
 // The route's movement: one axis at a time at Speed, 60 ticks a second.

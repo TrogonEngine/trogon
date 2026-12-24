@@ -6,7 +6,7 @@ import (
 	"os"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 var clipFile = flag.String("clip", "", "a gfx.VolumeClip for scene 04-volumes, such as a baked .vdb; a fireball by default")

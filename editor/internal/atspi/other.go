@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/trogonengine/editor/studio"
+	"github.com/trogonengine/trogon/editor/studio"
 )
 
 func Start(_ *studio.Config) func() {

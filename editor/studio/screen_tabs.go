@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 

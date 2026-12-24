@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/mods/records"
+	"github.com/trogonengine/trogon/mods/records"
 )
 
 func quest(t *testing.T, needs string) *records.Catalog {

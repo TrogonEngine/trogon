@@ -2,7 +2,7 @@ package ui
 
 import (
 	"fmt"
-	"github.com/trogonengine/core/contracts/ui"
+	"github.com/trogonengine/trogon/core/contracts/ui"
 	"github.com/trogonengine/ui/primitives"
 	"github.com/trogonengine/ui/widget"
 	"image"

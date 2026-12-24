@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 type Side string

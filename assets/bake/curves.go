@@ -8,7 +8,7 @@ import (
 	"github.com/qmuntal/gltf"
 	"github.com/qmuntal/gltf/modeler"
 
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // keyTimes reads a sampler's key times, in seconds: at least one, in order and

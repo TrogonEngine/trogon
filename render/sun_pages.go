@@ -1,6 +1,6 @@
 package render
 
-import "github.com/trogonengine/core/contracts/gfx"
+import "github.com/trogonengine/trogon/core/contracts/gfx"
 
 // Directional maps keep their sampling coordinates, filtering and depth
 // precision. A caster uses a cropped frustum, then the vertex shader maps

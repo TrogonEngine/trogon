@@ -18,11 +18,11 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/exact"
-	"github.com/trogonengine/physics/flat"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/exact"
+	"github.com/trogonengine/trogon/physics/flat"
 )
 
 // Plugin registers the physics components a map is authored with, for an

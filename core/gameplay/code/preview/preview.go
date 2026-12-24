@@ -8,11 +8,11 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/gameplay"
-	"github.com/trogonengine/core/gameplay/code"
-	"github.com/trogonengine/core/gameplay/scenario"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/gameplay"
+	"github.com/trogonengine/trogon/core/gameplay/code"
+	"github.com/trogonengine/trogon/core/gameplay/scenario"
 )
 
 type packet struct {

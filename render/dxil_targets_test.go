@@ -6,10 +6,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/trogonengine/render/internal/shadertest"
 	"github.com/trogonengine/shader/backend"
 	"github.com/trogonengine/shader/dxil"
 	"github.com/trogonengine/shader/wgsl"
+	"github.com/trogonengine/trogon/render/internal/shadertest"
 )
 
 // The optional direct DXIL path bypasses the HLSL writer. Check the

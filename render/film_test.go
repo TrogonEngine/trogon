@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/video"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/video"
 )
 
 // A film moves with the game's clock on a surface, and in the light that

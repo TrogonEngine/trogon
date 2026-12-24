@@ -8,9 +8,9 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/trogonengine/navigation"
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/navigation"
 	"github.com/trogonengine/trogon/plugin"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 const (

@@ -3,7 +3,7 @@ package goscene
 import (
 	"testing"
 
-	"github.com/trogonengine/core/gameplay"
+	"github.com/trogonengine/trogon/core/gameplay"
 )
 
 func TestBuildExample(t *testing.T) {

@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // named makes joints without turns from names and places: "name<parent".

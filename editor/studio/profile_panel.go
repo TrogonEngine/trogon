@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/project"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 

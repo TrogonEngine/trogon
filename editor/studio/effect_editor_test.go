@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/wgpu"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/wgpu"
 )
 
 func TestEffectsPanel(t *testing.T) {

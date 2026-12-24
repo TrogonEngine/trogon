@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // The passes of lens flare and halation (look_light.wgsl, lens_flare.wgsl).

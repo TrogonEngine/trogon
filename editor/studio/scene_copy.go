@@ -10,9 +10,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/editor/browser"
-	"github.com/trogonengine/editor/document"
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/editor/browser"
+	"github.com/trogonengine/trogon/editor/document"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 func (e *studio) canCopyScene() error {

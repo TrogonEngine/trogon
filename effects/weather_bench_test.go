@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/effects"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/effects"
 )
 
 // storm is a preset with enough particles for heavy weather, over hills.

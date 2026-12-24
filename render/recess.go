@@ -5,7 +5,7 @@ import (
 	"math"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // RecessedDisplay projects a single front-on image onto the five inside

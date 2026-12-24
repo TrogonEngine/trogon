@@ -18,7 +18,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // Component is the scene component that holds a map.

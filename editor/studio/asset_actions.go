@@ -14,9 +14,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/editor/browser"
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/browser"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 // assetFile is where the project file name lies on this computer.

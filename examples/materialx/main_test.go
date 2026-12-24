@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // The document takes each of the three ways: factors, textures and a graph

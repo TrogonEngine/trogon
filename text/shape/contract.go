@@ -4,7 +4,7 @@ import (
 	"image"
 	"image/color"
 
-	"github.com/trogonengine/core/contracts/ui"
+	"github.com/trogonengine/trogon/core/contracts/ui"
 )
 
 // Fonts is the registry of contracts/ui: a game can register its fonts

@@ -12,9 +12,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/mods/manager"
-	"github.com/trogonengine/mods/records"
-	"github.com/trogonengine/mods/scripting"
+	"github.com/trogonengine/trogon/mods/manager"
+	"github.com/trogonengine/trogon/mods/records"
+	"github.com/trogonengine/trogon/mods/scripting"
 )
 
 // Handler applies a committed request to game-owned state. Close over the

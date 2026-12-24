@@ -4,7 +4,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/trogonengine/editor/project/module"
+	"github.com/trogonengine/trogon/editor/project/module"
 )
 
 // ModuleLayers supplies the current setup followed by the optional target

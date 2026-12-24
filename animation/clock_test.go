@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/animation"
+	"github.com/trogonengine/trogon/animation"
 )
 
 func rates(t *testing.T, check func(*testing.T, uint32)) {

@@ -4,7 +4,7 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/ui"
+	"github.com/trogonengine/trogon/core/contracts/ui"
 )
 
 func TestFieldSwatch(t *testing.T) {

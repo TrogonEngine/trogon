@@ -112,14 +112,14 @@ func TestAgainstThisRepository(t *testing.T) {
 }
 
 func TestSDKModulesMoveTogether(t *testing.T) {
-	revisions := []change{{Path: "github.com/trogonengine/trogon"}, {Path: "github.com/trogonengine/core"}, {Path: "github.com/trogonengine/assets"}}
-	for _, name := range []string{"github.com/trogonengine/mixer", "github.com/trogonengine/diagnostics", "github.com/trogonengine/effects", "github.com/trogonengine/text", "github.com/trogonengine/procedural", "github.com/trogonengine/worlds", "github.com/trogonengine/characters", "github.com/trogonengine/mods"} {
+	revisions := []change{{Path: "github.com/trogonengine/trogon"}, {Path: "github.com/trogonengine/trogon/core"}, {Path: "github.com/trogonengine/trogon/assets"}}
+	for _, name := range []string{"github.com/trogonengine/trogon/mixer", "github.com/trogonengine/trogon/diagnostics", "github.com/trogonengine/trogon/effects", "github.com/trogonengine/trogon/text", "github.com/trogonengine/trogon/procedural", "github.com/trogonengine/trogon/worlds", "github.com/trogonengine/trogon/characters", "github.com/trogonengine/trogon/mods"} {
 		revisions = append(revisions, change{Path: name})
 	}
 	if msg := verdict(revisions); msg != "" {
 		t.Fatal(msg)
 	}
-	for _, path := range []string{"github.com/trogonengine/audio3d", "github.com/trogonengine/corex", "github.com/trogonengine/mods-extra", "github.com/trogonengine/ui", "github.com/gogpu/gogpu", "go"} {
+	for _, path := range []string{"github.com/trogonengine/trogon/audio3d", "github.com/trogonengine/corex", "github.com/trogonengine/mods-extra", "github.com/trogonengine/ui", "github.com/gogpu/gogpu", "go"} {
 		if verdict(append(revisions, change{Path: path})) == "" {
 			t.Errorf("unrelated dependency grouped into SDK: %s", path)
 		}
@@ -128,7 +128,7 @@ func TestSDKModulesMoveTogether(t *testing.T) {
 
 func TestUIFollowsOnlyThePinnedSDKMatrix(t *testing.T) {
 	const matrix = `module github.com/trogonengine/trogon
-require github.com/trogonengine/render v0.2.0
+require github.com/trogonengine/trogon/render v0.2.0
 require github.com/trogonengine/ui v0.3.0 // indirect
 `
 	group := []change{

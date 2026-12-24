@@ -2,7 +2,7 @@ package testscene
 
 import (
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // PrismMesh is a closed glass wedge with a flat front at z=0 and back

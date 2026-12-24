@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // chain returns plugins p0 <- p1 <- ... <- p(n-1), each requiring the

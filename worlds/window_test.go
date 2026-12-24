@@ -9,7 +9,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 func newWindow(t testing.TB, seed uint64, size int32) *Window {

@@ -6,7 +6,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/trogonengine/mods/records"
+	"github.com/trogonengine/trogon/mods/records"
 )
 
 // Reference identifies a single typed link from one record field to another

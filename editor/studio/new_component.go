@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 // Studio knows the component types it was built with. A component of the game

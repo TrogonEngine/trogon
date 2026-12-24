@@ -8,8 +8,8 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/navigation"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/navigation"
 )
 
 type cell = nav.Cell

@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/animation"
+	"github.com/trogonengine/trogon/animation"
 )
 
 // inertial turns every transition of a spec into an inertialized one.

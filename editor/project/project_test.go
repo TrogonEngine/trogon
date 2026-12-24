@@ -8,13 +8,13 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/world"
-	store "github.com/trogonengine/core/world"
-	"github.com/trogonengine/editor/document"
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/editor/document"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 const entity = "c2bee319-23be-4199-8f17-83a345f70ae1"

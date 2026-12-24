@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	. "github.com/trogonengine/procedural"
+	. "github.com/trogonengine/trogon/procedural"
 )
 
 func run(t *testing.T, l Layout, seed uint64) []Value {

@@ -22,10 +22,10 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/agents/agentapi"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/agent"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/agents/agentapi"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // fakeRenderer is the part of gfx.Renderer a capture uses. It paints

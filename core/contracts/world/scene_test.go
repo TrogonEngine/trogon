@@ -11,9 +11,9 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/contracts/world/worldtest"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
 )
 
 func id(n int) uuid.UUID { return worldtest.ID(n) }

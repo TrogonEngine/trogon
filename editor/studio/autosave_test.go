@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/editor/document"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/document"
 )
 
 // heldAutosave is a Studio whose autosave writes in the background, as in

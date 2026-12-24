@@ -5,8 +5,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/editor/merge"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/editor/merge"
 )
 
 // InspectAddedMeta compares two added sidecars without saving or resolving

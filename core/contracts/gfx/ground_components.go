@@ -3,7 +3,7 @@ package gfx
 import (
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // SceneClipPlay plays the baked motion ([BakedMotion]) of the

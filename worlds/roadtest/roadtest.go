@@ -16,9 +16,9 @@ import (
 	"io"
 	"strings"
 
-	"github.com/trogonengine/playtest"
-	"github.com/trogonengine/procedural"
-	"github.com/trogonengine/worlds"
+	"github.com/trogonengine/trogon/playtest"
+	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/worlds"
 )
 
 // Step is one scenario input with an optional expectation afterwards.

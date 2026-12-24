@@ -4,8 +4,8 @@ import (
 	"image"
 	"math"
 
-	"github.com/trogonengine/editor/map2d"
-	"github.com/trogonengine/render/scene2d"
+	"github.com/trogonengine/trogon/editor/map2d"
+	"github.com/trogonengine/trogon/render/scene2d"
 )
 
 // tilePixels is the silhouette in logical pixels. Take the centre from

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core/vec"
+	"github.com/trogonengine/trogon/core/vec"
 )
 
 // batchLengths are the batch sizes every kernel is tested at: empty, one,

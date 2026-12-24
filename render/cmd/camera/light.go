@@ -1,8 +1,8 @@
 package main
 
 import (
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render"
 )
 
 var flareShots = []shot{

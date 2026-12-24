@@ -2,10 +2,10 @@ package studio
 
 import (
 	"bytes"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/core/contracts/world"
-	store "github.com/trogonengine/core/world"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	store "github.com/trogonengine/trogon/core/world"
 	"image"
 	"image/png"
 	"os"

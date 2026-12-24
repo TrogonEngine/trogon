@@ -6,10 +6,10 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
-	store "github.com/trogonengine/core/world"
-	"github.com/trogonengine/physics/flat"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/physics/flat"
 )
 
 // Motion is the state after a tick. The player's position is at its feet.

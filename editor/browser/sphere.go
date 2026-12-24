@@ -10,9 +10,9 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/editor/material"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/editor/material"
 )
 
 // Sample the authored image, avoiding a full BC compression pass per slot.

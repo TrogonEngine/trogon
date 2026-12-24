@@ -9,7 +9,7 @@ import (
 	"math/bits"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // LightImage is a picture that a light sends out ([gfx.Light.Image]): the

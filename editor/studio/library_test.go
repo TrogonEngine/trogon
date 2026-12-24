@@ -13,16 +13,16 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/assets"
-	"github.com/trogonengine/assets/bake/glbtest"
-	"github.com/trogonengine/assets/link"
-	"github.com/trogonengine/core"
-	contract "github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/core/contracts/world"
-	store "github.com/trogonengine/core/world"
-	"github.com/trogonengine/render/testscene"
+	"github.com/trogonengine/trogon/assets"
+	"github.com/trogonengine/trogon/assets/bake/glbtest"
+	"github.com/trogonengine/trogon/assets/link"
+	"github.com/trogonengine/trogon/core"
+	contract "github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/render/testscene"
 )
 
 var testSize = image.Pt(1280, 800)

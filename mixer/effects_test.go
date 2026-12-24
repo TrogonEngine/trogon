@@ -7,7 +7,7 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	a "github.com/trogonengine/core/contracts/audio"
+	a "github.com/trogonengine/trogon/core/contracts/audio"
 )
 
 // newInsert runs one effect by itself, already faded in.

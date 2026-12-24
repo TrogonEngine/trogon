@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // EyeMeshes look along local +Z. Attach all three parts to the eye

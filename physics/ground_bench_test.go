@@ -7,8 +7,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // BenchmarkGround runs on hills of 1 m cells, in 64 grounds of 33 x 33

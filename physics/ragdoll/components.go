@@ -6,10 +6,10 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
-//go:generate go run github.com/trogonengine/core/tools/schemagen
+//go:generate go run github.com/trogonengine/trogon/core/tools/schemagen
 
 // The states of a [Ragdoll].
 const (

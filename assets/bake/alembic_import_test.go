@@ -11,10 +11,10 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/assets/bake/alembic/abctest"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/assets/bake/alembic/abctest"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 func importABC(t testing.TB, b []byte, settings string) (*assets.Mesh, []string, error) {

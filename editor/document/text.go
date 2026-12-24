@@ -3,7 +3,7 @@ package document
 import (
 	"encoding/json"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // TextJournal journals a screen file of package ui/screen, which is text and

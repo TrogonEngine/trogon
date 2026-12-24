@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"testing"
 
-	nav "github.com/trogonengine/navigation"
+	nav "github.com/trogonengine/trogon/navigation"
 )
 
 // Rooms with staggered walls force a real search around obstacles.

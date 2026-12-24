@@ -9,8 +9,8 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // ColourLane represents the sRGB picker above the precise linear channels.

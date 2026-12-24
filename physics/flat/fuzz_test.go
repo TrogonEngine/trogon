@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/physics"
 )
 
 // randomShape returns a valid solid shape about size big.

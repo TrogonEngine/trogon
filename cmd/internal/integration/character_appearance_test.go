@@ -6,10 +6,10 @@ import (
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/characters/appearance"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/testscene"
+	"github.com/trogonengine/trogon/characters/appearance"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/testscene"
 )
 
 func TestVulkanCharacterTravel(t *testing.T) {

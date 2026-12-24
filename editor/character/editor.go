@@ -10,9 +10,9 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/trogonengine/characters"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/editor/document"
+	"github.com/trogonengine/trogon/characters"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/editor/document"
 )
 
 // Editor is an open preset. Every edit is one undo step, written to the

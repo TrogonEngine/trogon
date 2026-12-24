@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/trogonengine/editor/uiscreen"
+	"github.com/trogonengine/trogon/editor/uiscreen"
 )
 
 // setMessage changes a text in a language file for UI Design. The languages

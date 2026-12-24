@@ -3,7 +3,7 @@ package crowd_test
 import (
 	"testing"
 
-	"github.com/trogonengine/core/exact/exacttest"
+	"github.com/trogonengine/trogon/core/exact/exacttest"
 )
 
 // The crowd ends with the same state hash on every processor.

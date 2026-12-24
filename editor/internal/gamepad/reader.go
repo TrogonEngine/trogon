@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // Reader reads pads for a part of a program that wants them only for a

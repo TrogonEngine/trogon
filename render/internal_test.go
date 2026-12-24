@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 func res(id uint64) gfx.Resource { return gfx.Resource{Kind: gfx.KindBuffer, ID: id} }

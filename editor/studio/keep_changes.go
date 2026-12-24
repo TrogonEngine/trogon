@@ -10,11 +10,11 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/editor/document"
-	"github.com/trogonengine/editor/inspector"
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/document"
+	"github.com/trogonengine/trogon/editor/inspector"
+	"github.com/trogonengine/trogon/editor/project"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 

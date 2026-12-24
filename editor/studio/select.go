@@ -8,7 +8,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/editor/document"
+	"github.com/trogonengine/trogon/editor/document"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 

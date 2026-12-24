@@ -23,7 +23,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 // Component is the opaque scene component that attaches a graph.

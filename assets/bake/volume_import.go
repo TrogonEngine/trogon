@@ -7,9 +7,9 @@ import (
 	"path"
 	"strconv"
 
-	"github.com/trogonengine/assets/bake/vdb"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/assets/bake/vdb"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // VDBImporter bakes OpenVDB files into a [gfx.VolumeClip] in a blob: smoke,

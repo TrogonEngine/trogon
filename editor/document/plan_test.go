@@ -6,8 +6,8 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world/worldtest"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
 )
 
 type fakeRevisions map[uuid.UUID]uint64

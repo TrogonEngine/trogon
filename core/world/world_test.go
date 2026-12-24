@@ -9,11 +9,11 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core"
-	cw "github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/contracts/world/worldtest"
-	"github.com/trogonengine/core/tools/schemagen/schemalock"
-	"github.com/trogonengine/core/world"
+	"github.com/trogonengine/trogon/core"
+	cw "github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
+	"github.com/trogonengine/trogon/core/tools/schemagen/schemalock"
+	"github.com/trogonengine/trogon/core/world"
 )
 
 // TestConformance runs the contracts/world conformance suite against the

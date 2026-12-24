@@ -7,7 +7,7 @@ import (
 	"image"
 	"math"
 
-	"github.com/trogonengine/gameui"
+	"github.com/trogonengine/trogon/gameui"
 	"github.com/trogonengine/ui/style"
 	"github.com/trogonengine/ui/style/studio"
 )

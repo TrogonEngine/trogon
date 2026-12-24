@@ -4,9 +4,9 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/trogonengine/core"
-	cw "github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/contracts/world/worldtest"
+	"github.com/trogonengine/trogon/core"
+	cw "github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
 )
 
 // BenchmarkFlushChurn runs one tick of entity churn in a 10k-entity world,

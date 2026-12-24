@@ -3,8 +3,8 @@ package render
 import (
 	"fmt"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/dynamicgi"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/dynamicgi"
 )
 
 // UpdateSceneGI traces up to budget mesh probes into the lit passes' own

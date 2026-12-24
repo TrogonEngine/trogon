@@ -7,8 +7,8 @@ import (
 	"slices"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/physics"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/physics"
 )
 
 // Height fields are kept apart from the BVH. Only optional finite decks

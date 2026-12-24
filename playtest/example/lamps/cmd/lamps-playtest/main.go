@@ -19,8 +19,8 @@ import (
 	"os/signal"
 	"path/filepath"
 
-	"github.com/trogonengine/playtest"
-	"github.com/trogonengine/playtest/example/lamps"
+	"github.com/trogonengine/trogon/playtest"
+	"github.com/trogonengine/trogon/playtest/example/lamps"
 )
 
 func main() {

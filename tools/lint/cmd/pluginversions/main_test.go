@@ -21,19 +21,19 @@ go 1.27
 toolchain go1.27.1
 
 require (
-	github.com/trogonengine/mixer v0.1.0-alpha.1
-	github.com/trogonengine/diagnostics v0.1.0
-	github.com/trogonengine/effects v1.1.0
-	github.com/trogonengine/text v0.1.0-beta.3
-	github.com/trogonengine/core v0.0.0-20261213010916-26ec47ad9a0d // indirect
+	github.com/trogonengine/trogon/mixer v0.1.0-alpha.1
+	github.com/trogonengine/trogon/diagnostics v0.1.0
+	github.com/trogonengine/trogon/effects v1.1.0
+	github.com/trogonengine/trogon/text v0.1.0-beta.3
+	github.com/trogonengine/trogon/core v0.0.0-20261213010916-26ec47ad9a0d // indirect
 	github.com/gogpu/audio v0.1.0 // indirect
 )
 
 replace github.com/gogpu/audio v0.1.0 => github.com/trogonengine/audio v0.1.1-0.20261213010211-7a941c2696e0
 
-exclude github.com/trogonengine/diagnostics v0.1.3
+exclude github.com/trogonengine/trogon/diagnostics v0.1.3
 
-tool github.com/trogonengine/effects/cmd/demo
+tool github.com/trogonengine/trogon/effects/cmd/demo
 `
 
 const sdkVersion = "v0.1.0-alpha.1"

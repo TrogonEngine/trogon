@@ -11,7 +11,7 @@ import (
 	"github.com/qmuntal/gltf"
 	"github.com/qmuntal/gltf/modeler"
 
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // weights reads a primitive's skin influences. A vertex keeps at most four

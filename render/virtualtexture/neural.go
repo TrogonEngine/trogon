@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"image"
 
-	"github.com/trogonengine/render/neuraltexture"
+	"github.com/trogonengine/trogon/render/neuraltexture"
 )
 
 // FromNeuralTexture borrows a compressed square sRGB chain for the lifetime

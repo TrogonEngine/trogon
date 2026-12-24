@@ -10,9 +10,9 @@ import (
 	_ "image/png"  // registers the PNG decoder for image.Decode
 	"strings"
 
-	"github.com/trogonengine/assets/bake/bc"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/texcodec"
+	"github.com/trogonengine/trogon/assets/bake/bc"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/texcodec"
 )
 
 // TextureSettings are the import settings of a texture, in its .meta

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trogonengine/characters"
-	"github.com/trogonengine/editor/character"
+	"github.com/trogonengine/trogon/characters"
+	"github.com/trogonengine/trogon/editor/character"
 )
 
 type trackKind string

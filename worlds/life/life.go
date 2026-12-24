@@ -13,9 +13,9 @@ import (
 	"hash/fnv"
 	"slices"
 
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/procedural"
-	"github.com/trogonengine/worlds"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/worlds"
 )
 
 // Options is per campaign. Its zero value enables nothing.

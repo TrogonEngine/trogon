@@ -7,7 +7,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // Plan tokens guard large destructive batches (blueprint §10). A dry run

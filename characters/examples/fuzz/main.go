@@ -17,9 +17,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trogonengine/characters/appearance"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/characters/appearance"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 func main() {

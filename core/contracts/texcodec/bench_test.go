@@ -3,7 +3,7 @@ package texcodec
 import (
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // BenchmarkEncode measures encoder speed on a 256x256 image (the bird

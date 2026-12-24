@@ -3,13 +3,13 @@ package @pkg@
 
 import (
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // The command below writes schema_gen.go. Run "go generate ./..." after each
 // change of the fields.
-//go:generate go run github.com/trogonengine/core/tools/schemagen -lock schema.lock
+//go:generate go run github.com/trogonengine/trogon/core/tools/schemagen -lock schema.lock
 
 // firstGameID is where the component IDs of a game begin. It must be the same
 // in all components of the game.

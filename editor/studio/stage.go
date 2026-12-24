@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/editor/character"
-	"github.com/trogonengine/editor/document"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/character"
+	"github.com/trogonengine/trogon/editor/document"
 )
 
 // The stage is the front of the character view: it shows a character of the

@@ -5,8 +5,8 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/mods/rigs"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/mods/rigs"
 )
 
 func TestLoadSkinChecksWinningBytes(t *testing.T) {

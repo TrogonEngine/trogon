@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // triangle is a file with one mesh of one triangle, its node and a material

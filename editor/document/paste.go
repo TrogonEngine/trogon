@@ -4,7 +4,7 @@ import (
 	"errors"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // Insert adds entities captured from src, which may be this document, as one

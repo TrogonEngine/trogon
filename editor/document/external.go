@@ -8,9 +8,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/editor/checkout"
-	"github.com/trogonengine/editor/merge"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/editor/checkout"
+	"github.com/trogonengine/trogon/editor/merge"
 )
 
 // Source is an immutable snapshot for a background file monitor.

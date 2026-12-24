@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 func stickAxis(code uint16, value float32) core.InputEvent {

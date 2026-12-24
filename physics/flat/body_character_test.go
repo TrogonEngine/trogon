@@ -3,7 +3,7 @@ package flat
 import (
 	"testing"
 
-	"github.com/trogonengine/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/physics"
 )
 
 // A character pushes a crate at its own speed, as long as its Push beats

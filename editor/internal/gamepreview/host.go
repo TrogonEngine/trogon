@@ -15,10 +15,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/trogonengine/assets"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/editor/internal/framepipe"
-	"github.com/trogonengine/editor/preview/control"
+	"github.com/trogonengine/trogon/assets"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/editor/internal/framepipe"
+	"github.com/trogonengine/trogon/editor/preview/control"
 )
 
 type Status struct {

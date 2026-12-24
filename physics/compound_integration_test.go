@@ -4,10 +4,10 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/core/contracts/world"
-	plugin "github.com/trogonengine/physics"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	plugin "github.com/trogonengine/trogon/physics"
 )
 
 func TestCompoundSceneReload(t *testing.T) {

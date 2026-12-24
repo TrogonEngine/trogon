@@ -3,7 +3,7 @@ package render
 import (
 	"errors"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 func refractionKey() gfx.PipelineKey { return fullscreenKey(refractionShader, 0, hdrFormat) }

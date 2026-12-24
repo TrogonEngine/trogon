@@ -5,8 +5,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/trogonengine/text"
-	"github.com/trogonengine/text/shape"
+	"github.com/trogonengine/trogon/text"
+	"github.com/trogonengine/trogon/text/shape"
 )
 
 // A localized label can mix an RTL translation with a Latin player name.

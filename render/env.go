@@ -5,9 +5,9 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
 )
 
 // probe is a room probe (decision 0017, option A): a cube captured from a

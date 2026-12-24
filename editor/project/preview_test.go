@@ -11,10 +11,10 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/editor/document"
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/document"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 // files reads every file under dir, such as a project's journals.

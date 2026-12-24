@@ -3,9 +3,9 @@ package wgpu
 import (
 	"fmt"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
 	gw "github.com/trogonengine/gpu"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // WriteTextureRegion updates a rectangle of the first layer and base mip of

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/trogonengine/core/contracts/audio"
+	"github.com/trogonengine/trogon/core/contracts/audio"
 )
 
 type biquad struct {

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	nav "github.com/trogonengine/navigation"
+	nav "github.com/trogonengine/trogon/navigation"
 )
 
 const (

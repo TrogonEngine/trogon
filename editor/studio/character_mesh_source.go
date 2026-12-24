@@ -13,8 +13,8 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/qmuntal/gltf"
 	"github.com/qmuntal/gltf/modeler"
-	"github.com/trogonengine/characters"
-	"github.com/trogonengine/editor/character"
+	"github.com/trogonengine/trogon/characters"
+	"github.com/trogonengine/trogon/editor/character"
 )
 
 // A source keeps the whole joint hierarchy, including non-joint parents.

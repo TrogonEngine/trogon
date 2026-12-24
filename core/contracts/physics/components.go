@@ -6,7 +6,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 )
 
-//go:generate go run github.com/trogonengine/core/tools/schemagen
+//go:generate go run github.com/trogonengine/trogon/core/tools/schemagen
 
 // Collider shapes.
 const (

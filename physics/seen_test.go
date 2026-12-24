@@ -6,7 +6,7 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // The permutation kept from the last step sorts like a sort, whatever the

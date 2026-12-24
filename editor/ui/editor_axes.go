@@ -5,7 +5,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/trogonengine/core/contracts/ui"
+	"github.com/trogonengine/trogon/core/contracts/ui"
 	"github.com/trogonengine/ui/style/studio"
 )
 

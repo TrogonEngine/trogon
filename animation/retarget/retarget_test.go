@@ -7,8 +7,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/animation"
-	"github.com/trogonengine/animation/retarget"
+	"github.com/trogonengine/trogon/animation"
+	"github.com/trogonengine/trogon/animation/retarget"
 )
 
 // limbs lists bones whose direction in the target must equal the source's.

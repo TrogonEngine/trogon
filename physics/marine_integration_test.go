@@ -3,9 +3,9 @@ package physics_test
 import (
 	"testing"
 
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/physics/marine"
-	"github.com/trogonengine/physics/rigid"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/physics/marine"
+	"github.com/trogonengine/trogon/physics/rigid"
 )
 
 func TestRigidHullAndRipples(t *testing.T) {

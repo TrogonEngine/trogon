@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/mods/loot"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/mods/loot"
 )
 
 // Pointers distinguish a legitimate zero value from missing or null state.

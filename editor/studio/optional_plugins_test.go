@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 type pluginChoice struct {

@@ -4,8 +4,8 @@ import (
 	"math"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/dynamicgi/windfield"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/dynamicgi/windfield"
 )
 
 // fillCamera starts with a cleared frame. A zero density skips the march

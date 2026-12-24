@@ -9,11 +9,11 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/core/contracts/world"
-	store "github.com/trogonengine/core/world"
-	"github.com/trogonengine/editor/extension"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/editor/extension"
 )
 
 // lift is a plugin tool: it raises every selected entity in one edit.

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 //go:embed tiles.wgsl

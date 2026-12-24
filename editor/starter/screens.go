@@ -10,13 +10,13 @@ import (
 	"path"
 	"time"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/editor/document"
-	"github.com/trogonengine/editor/gameui"
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/window"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/editor/document"
+	"github.com/trogonengine/trogon/editor/gameui"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/window"
 	"github.com/trogonengine/ui/screen"
 )
 

@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 // Issue is the first problem [Check] finds. For an edge, From is the node

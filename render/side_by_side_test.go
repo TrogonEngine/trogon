@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // sideBySide lets a slow test run along with others when it draws in software,

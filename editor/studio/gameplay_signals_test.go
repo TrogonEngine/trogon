@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/gameplay"
-	store "github.com/trogonengine/core/world"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/gameplay"
+	store "github.com/trogonengine/trogon/core/world"
 )
 
 func signalPanel(t *testing.T, e *studio, name string) {

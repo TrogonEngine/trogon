@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trogonengine/editor/browser"
+	"github.com/trogonengine/trogon/editor/browser"
 )
 
 func TestReimportCommand(t *testing.T) {

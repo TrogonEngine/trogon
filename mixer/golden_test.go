@@ -7,7 +7,7 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	a "github.com/trogonengine/core/contracts/audio"
+	a "github.com/trogonengine/trogon/core/contracts/audio"
 )
 
 // fused reports a build whose compiler contracts x*y+z (arm64, GOAMD64=v3).

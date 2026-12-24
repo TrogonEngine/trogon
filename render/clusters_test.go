@@ -11,8 +11,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/dynamicgi/photometry"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/dynamicgi/photometry"
 )
 
 // clusterAt is the shader's cluster_of: the cluster of a pixel at a view

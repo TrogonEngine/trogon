@@ -1,8 +1,8 @@
 package gamepreview
 
 import (
-	"github.com/trogonengine/editor/internal/framepipe"
-	"github.com/trogonengine/editor/preview/control"
+	"github.com/trogonengine/trogon/editor/internal/framepipe"
+	"github.com/trogonengine/trogon/editor/preview/control"
 	"testing"
 )
 

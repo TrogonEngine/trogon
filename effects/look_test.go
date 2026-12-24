@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/effects"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/effects"
 )
 
 func texturedEffect() effects.Effect {

@@ -4,11 +4,11 @@ import (
 	"image"
 	"time"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/geometrypages"
-	"github.com/trogonengine/render/virtualtexture"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/geometrypages"
+	"github.com/trogonengine/trogon/render/virtualtexture"
 )
 
 type streamedMesh struct {

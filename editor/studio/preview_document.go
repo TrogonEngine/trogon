@@ -7,9 +7,9 @@ import (
 	"image"
 	"os"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 

@@ -445,22 +445,22 @@ type listedPackage struct {
 // and files excluded by build tags always follow the regular plugin rules.
 func integrationTestImport(pkg, imp string, external bool) bool {
 	switch pkg {
-	case "github.com/trogonengine/assets/link":
-		return external && imp == "github.com/trogonengine/assets/bake"
-	case "github.com/trogonengine/physics", "github.com/trogonengine/core/gameplay", "github.com/trogonengine/core/gameplay/scenario":
-		return external && imp == "github.com/trogonengine/core/world"
-	case "github.com/trogonengine/render":
-		return !external && imp == "github.com/trogonengine/render/internal/shadertest"
-	case "github.com/trogonengine/render/dynamicgi":
-		return !external && (imp == "github.com/trogonengine/render/wgpu" || imp == "github.com/trogonengine/render/internal/shadertest")
-	case "github.com/trogonengine/render/geometrypages":
-		return !external && (imp == "github.com/trogonengine/render/wgpu" || imp == "github.com/trogonengine/render/null")
-	case "github.com/trogonengine/render/scenerender":
-		return !external && (imp == "github.com/trogonengine/render/null" || imp == "github.com/trogonengine/render/testscene/testdevice")
-	case "github.com/trogonengine/render/virtualtexture":
-		return !external && imp == "github.com/trogonengine/render/testscene/testdevice"
-	case "github.com/trogonengine/render/scene2d", "github.com/trogonengine/render/worldui":
-		return !external && (imp == "github.com/trogonengine/render" || imp == "github.com/trogonengine/render/wgpu")
+	case "github.com/trogonengine/trogon/assets/link":
+		return external && imp == "github.com/trogonengine/trogon/assets/bake"
+	case "github.com/trogonengine/trogon/physics", "github.com/trogonengine/trogon/core/gameplay", "github.com/trogonengine/trogon/core/gameplay/scenario":
+		return external && imp == "github.com/trogonengine/trogon/core/world"
+	case "github.com/trogonengine/trogon/render":
+		return !external && imp == "github.com/trogonengine/trogon/render/internal/shadertest"
+	case "github.com/trogonengine/trogon/render/dynamicgi":
+		return !external && (imp == "github.com/trogonengine/trogon/render/wgpu" || imp == "github.com/trogonengine/trogon/render/internal/shadertest")
+	case "github.com/trogonengine/trogon/render/geometrypages":
+		return !external && (imp == "github.com/trogonengine/trogon/render/wgpu" || imp == "github.com/trogonengine/trogon/render/null")
+	case "github.com/trogonengine/trogon/render/scenerender":
+		return !external && (imp == "github.com/trogonengine/trogon/render/null" || imp == "github.com/trogonengine/trogon/render/testscene/testdevice")
+	case "github.com/trogonengine/trogon/render/virtualtexture":
+		return !external && imp == "github.com/trogonengine/trogon/render/testscene/testdevice"
+	case "github.com/trogonengine/trogon/render/scene2d", "github.com/trogonengine/trogon/render/worldui":
+		return !external && (imp == "github.com/trogonengine/trogon/render" || imp == "github.com/trogonengine/trogon/render/wgpu")
 	}
 	return false
 }
@@ -549,8 +549,8 @@ func loadModulePackages(t *testing.T) []archPackage {
 		// The external null-device suite is a mixer integration test. Check
 		// its imports at the mixer root. Implementation files, internal
 		// tests and excluded files keep the stricter device boundary.
-		if lp.ImportPath == "github.com/trogonengine/mixer/null" {
-			suite := archPackage{Path: architecturePath("github.com/trogonengine/mixer")}
+		if lp.ImportPath == "github.com/trogonengine/trogon/mixer/null" {
+			suite := archPackage{Path: architecturePath("github.com/trogonengine/trogon/mixer")}
 			for _, path := range lp.XTestImports {
 				suite.Imports = append(suite.Imports, architecturePath(path))
 			}

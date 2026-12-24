@@ -3,7 +3,7 @@
 package terrain
 
 import (
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // Component IDs, from the //god3:component lines.

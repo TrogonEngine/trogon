@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/trogonengine/characters"
+	"github.com/trogonengine/trogon/characters"
 	"github.com/trogonengine/trogon/cmd/internal/crowd/person"
 )
 

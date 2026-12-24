@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/qmuntal/gltf"
-	"github.com/trogonengine/characters"
+	"github.com/trogonengine/trogon/characters"
 )
 
 // Assembly is a preset resolved against its sources: the rig with its

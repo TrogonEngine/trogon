@@ -20,7 +20,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // Rect is a rectangle in world units: its top-left corner and its size.

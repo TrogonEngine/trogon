@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/platform"
 )
 
 // The hierarchy lists new objects in the order they were added.

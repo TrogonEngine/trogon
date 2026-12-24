@@ -5,10 +5,10 @@ import (
 	"time"
 	"uuid"
 
-	assetsplugin "github.com/trogonengine/assets"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/world"
+	assetsplugin "github.com/trogonengine/trogon/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // TestVRAMAccountFollowsTheRenderer: the scene renderer reports the

@@ -12,10 +12,10 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/assets"
-	store "github.com/trogonengine/core/world"
-	"github.com/trogonengine/editor/document"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/editor/document"
 )
 
 // got returns v once t has checked err: got(f())(t).

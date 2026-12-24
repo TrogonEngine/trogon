@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // Keep values rather than component pointers. Structural changes can move

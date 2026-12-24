@@ -6,7 +6,7 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // Keys are the lowercase hexadecimal digits after the radix point of a

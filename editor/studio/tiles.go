@@ -15,12 +15,12 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/editor/browser"
-	"github.com/trogonengine/editor/document"
-	"github.com/trogonengine/editor/tilemap"
-	"github.com/trogonengine/render/scene2d"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/browser"
+	"github.com/trogonengine/trogon/editor/document"
+	"github.com/trogonengine/trogon/editor/tilemap"
+	"github.com/trogonengine/trogon/render/scene2d"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 

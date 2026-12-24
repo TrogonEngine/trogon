@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/characters"
+	"github.com/trogonengine/trogon/characters"
 )
 
 // JointOffset is a preset-wide correction to a joint. Translation is in

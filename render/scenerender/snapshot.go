@@ -1,9 +1,9 @@
 package scenerender
 
 import (
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // Own only the ranges appended by this extractor. Neither side of the

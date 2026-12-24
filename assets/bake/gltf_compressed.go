@@ -9,7 +9,7 @@ import (
 	"slices"
 
 	"github.com/qmuntal/gltf"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 const (

@@ -12,9 +12,9 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/mods/records"
-	"github.com/trogonengine/mods/scripting"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/mods/records"
+	"github.com/trogonengine/trogon/mods/scripting"
 )
 
 func gameDigest(o Options) ([32]byte, error) {

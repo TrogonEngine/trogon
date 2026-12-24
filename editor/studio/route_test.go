@@ -7,10 +7,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/platform"
-	store "github.com/trogonengine/core/world"
-	"github.com/trogonengine/editor/map2d"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/editor/map2d"
 )
 
 func platformMap(t *testing.T) string {

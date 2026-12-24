@@ -5,10 +5,10 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/editor/document"
-	"github.com/trogonengine/physics/flat"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/document"
+	"github.com/trogonengine/trogon/physics/flat"
 )
 
 // Body makes a solid root collider a movable object in a 2D run.

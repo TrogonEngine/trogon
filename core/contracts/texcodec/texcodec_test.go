@@ -13,7 +13,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // testImage is an RGBA8 image, rows packed.

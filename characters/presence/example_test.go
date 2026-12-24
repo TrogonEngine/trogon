@@ -5,11 +5,11 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/characters"
-	"github.com/trogonengine/characters/presence"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
-	worldplugin "github.com/trogonengine/core/world"
+	"github.com/trogonengine/trogon/characters"
+	"github.com/trogonengine/trogon/characters/presence"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	worldplugin "github.com/trogonengine/trogon/core/world"
 )
 
 // A game lists its characters once and puts one in the world by the name of

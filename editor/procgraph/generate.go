@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 // Instance is one generated placement. Key is stable across runs: the

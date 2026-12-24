@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/mods/actors"
-	"github.com/trogonengine/mods/records"
-	nav "github.com/trogonengine/navigation"
+	"github.com/trogonengine/trogon/mods/actors"
+	"github.com/trogonengine/trogon/mods/records"
+	nav "github.com/trogonengine/trogon/navigation"
 )
 
 func barrier(id string, x, y, z, endX, endZ float64) records.Record {

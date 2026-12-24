@@ -3,8 +3,8 @@ package render
 import (
 	"errors"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/virtualtexture"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/virtualtexture"
 )
 
 // GraphicsFeatures reports the requested settings. HardwareRayQueriesActive

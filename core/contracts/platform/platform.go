@@ -9,7 +9,7 @@
 // never through the window library.
 package platform
 
-import "github.com/trogonengine/core"
+import "github.com/trogonengine/trogon/core"
 
 // CapWindow is provided by a window plugin. The provider stores a [Window]
 // resource in Init.

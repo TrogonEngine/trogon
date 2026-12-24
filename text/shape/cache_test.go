@@ -10,7 +10,7 @@ import (
 	"testing"
 	"weak"
 
-	"github.com/trogonengine/text/fonts"
+	"github.com/trogonengine/trogon/text/fonts"
 )
 
 // cacheSamples are lines in every script the shaper falls back for.

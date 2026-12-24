@@ -7,12 +7,12 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/physics"
-	cw "github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/contracts/world/worldtest"
-	"github.com/trogonengine/core/world"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	cw "github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
+	"github.com/trogonengine/trogon/core/world"
 )
 
 // stat is a small game component, one type for each array type K, whose

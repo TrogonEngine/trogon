@@ -3,7 +3,7 @@ package scene2d
 import (
 	"math"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // lookTexture is the group of a texture the particles draw with.

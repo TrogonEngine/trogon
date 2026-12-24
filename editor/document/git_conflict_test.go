@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/editor/checkout"
-	"github.com/trogonengine/editor/merge"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/checkout"
+	"github.com/trogonengine/trogon/editor/merge"
 )
 
 func TestGitConflictReview(t *testing.T) {

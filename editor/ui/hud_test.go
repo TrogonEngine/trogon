@@ -7,7 +7,7 @@ import (
 	"image/draw"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/ui"
+	"github.com/trogonengine/trogon/core/contracts/ui"
 )
 
 var hudIconColor = color.RGBA{R: 238, G: 128, B: 60, A: 255}

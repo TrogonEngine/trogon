@@ -6,9 +6,9 @@ import (
 	"log"
 	"os"
 
-	"github.com/trogonengine/assets/pak"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/render/testscene"
+	"github.com/trogonengine/trogon/assets/pak"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/render/testscene"
 )
 
 func main() {

@@ -3,7 +3,7 @@ package vec_test
 import (
 	"testing"
 
-	"github.com/trogonengine/core/vec"
+	"github.com/trogonengine/trogon/core/vec"
 )
 
 var identity = vec.Mat4{

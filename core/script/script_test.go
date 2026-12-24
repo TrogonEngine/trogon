@@ -1,14 +1,14 @@
 package script_test
 
 import (
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 	"runtime"
 	"slices"
 	"testing"
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/core/script"
+	"github.com/trogonengine/trogon/core/script"
 )
 
 func TestScriptOrderAndCancellation(t *testing.T) {

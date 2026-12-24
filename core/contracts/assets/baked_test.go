@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 func TestBakedMeshRoundTrip(t *testing.T) {

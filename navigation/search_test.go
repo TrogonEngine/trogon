@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	nav "github.com/trogonengine/navigation"
+	nav "github.com/trogonengine/trogon/navigation"
 )
 
 func must[T any](v T, err error) T {

@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trogonengine/editor/merge"
+	"github.com/trogonengine/trogon/editor/merge"
 )
 
 func TestReplayExternalMerge(t *testing.T) {

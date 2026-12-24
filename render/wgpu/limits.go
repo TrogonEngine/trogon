@@ -6,8 +6,8 @@ import (
 	"github.com/gogpu/gputypes"
 	gw "github.com/trogonengine/gpu"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // A limit error identifies the pass or resource, the exact limit a caller

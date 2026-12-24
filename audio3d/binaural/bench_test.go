@@ -5,7 +5,7 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	"github.com/trogonengine/audio3d"
+	"github.com/trogonengine/trogon/audio3d"
 )
 
 // testBank returns responses of uneven length spread around the listener.

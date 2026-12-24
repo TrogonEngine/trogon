@@ -8,7 +8,7 @@ import (
 	"math/bits"
 
 	"github.com/go-gl/mathgl/mgl64"
-	env "github.com/trogonengine/core/contracts/gfx/ibl"
+	env "github.com/trogonengine/trogon/core/contracts/gfx/ibl"
 )
 
 type vec = mgl64.Vec3

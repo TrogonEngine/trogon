@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/agent"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/agent"
 )
 
 // Pause the start of an open while another goroutine revokes the token.

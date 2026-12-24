@@ -8,7 +8,7 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/physics"
 )
 
 func TestShapeErrors(t *testing.T) {

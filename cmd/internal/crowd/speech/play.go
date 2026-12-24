@@ -5,7 +5,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/trogonengine/core/contracts/audio"
+	"github.com/trogonengine/trogon/core/contracts/audio"
 )
 
 // Voice plays a line in time with a simulation. The simulation is the clock:

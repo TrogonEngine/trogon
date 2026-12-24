@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	nav "github.com/trogonengine/navigation"
+	nav "github.com/trogonengine/trogon/navigation"
 )
 
 func picture(g nav.Grid, w, h int) string {

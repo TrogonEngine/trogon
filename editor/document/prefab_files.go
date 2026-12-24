@@ -10,9 +10,9 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/editor/merge"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/merge"
 )
 
 // Resolve GUIDs from existing project sidecars. Opening or inspecting a

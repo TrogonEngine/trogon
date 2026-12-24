@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 // Check the actual application graph before saving a selection. Only plugins

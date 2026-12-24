@@ -8,7 +8,7 @@ import (
 	"math"
 
 	"github.com/jfreymuth/oggvorbis/vorbis"
-	a "github.com/trogonengine/core/contracts/audio"
+	a "github.com/trogonengine/trogon/core/contracts/audio"
 )
 
 // NewVorbisDecoder reads the headers of one bounded Ogg Vorbis asset.

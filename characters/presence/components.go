@@ -4,10 +4,10 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
-//go:generate go run github.com/trogonengine/core/tools/schemagen
+//go:generate go run github.com/trogonengine/trogon/core/tools/schemagen
 
 // Character puts a character of the plugin's catalog at an entity with a
 // transform, and plays its face and, if its rig has clips, its body.

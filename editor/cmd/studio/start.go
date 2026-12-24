@@ -5,8 +5,8 @@ import (
 	"os"
 	"os/exec"
 
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/editor/studio"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/editor/studio"
 )
 
 // Flags that say how Studio runs and not what it opens. They go along to the

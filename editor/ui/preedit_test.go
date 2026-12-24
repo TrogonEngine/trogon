@@ -5,7 +5,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/ui"
+	"github.com/trogonengine/trogon/core/contracts/ui"
 )
 
 // TestShapedFieldPreedit underlines an input method composition and hides

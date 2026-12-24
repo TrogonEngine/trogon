@@ -7,7 +7,7 @@ import (
 	"errors"
 	"math"
 
-	"github.com/trogonengine/audio3d"
+	"github.com/trogonengine/trogon/audio3d"
 )
 
 // Layout selects a speaker geometry. Angles in these presets are nominal;

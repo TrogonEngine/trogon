@@ -3,7 +3,7 @@ package core_test
 import (
 	"fmt"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 type counter struct {

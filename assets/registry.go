@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // loadKey identifies one load: the GUID and the source epoch of that GUID.

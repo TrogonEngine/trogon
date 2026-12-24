@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // Camera is where an editor view of a scene looks from. In the 2D view

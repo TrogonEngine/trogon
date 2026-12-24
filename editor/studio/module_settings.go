@@ -8,11 +8,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/editor/extension"
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/editor/project/launch"
-	"github.com/trogonengine/editor/project/module"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/editor/extension"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/editor/project/launch"
+	"github.com/trogonengine/trogon/editor/project/module"
 )
 
 // Studio registers the same renderer and audio descriptors a standalone game reads.

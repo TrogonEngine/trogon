@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trogonengine/editor/character"
-	projectcfg "github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/editor/character"
+	projectcfg "github.com/trogonengine/trogon/editor/project"
 )
 
 // Byte ranges refer to the original quoted token. Replacing only that

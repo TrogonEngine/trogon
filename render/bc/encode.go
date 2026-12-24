@@ -3,7 +3,7 @@ package bc
 import (
 	"fmt"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // Encode encodes w by h texels of tightly packed RGBA8 into format f

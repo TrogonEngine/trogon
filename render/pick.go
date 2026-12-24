@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 func programLayout(name string) []gfx.VertexBufferLayout {

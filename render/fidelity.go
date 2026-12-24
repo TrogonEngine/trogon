@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/trogonengine/core/contracts/gfx"
 	"github.com/trogonengine/gpu/fsr3"
 	"github.com/trogonengine/gpu/temporalsr"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 type fidelityProvider struct {

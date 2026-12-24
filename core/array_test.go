@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 func arrayOf(t testing.TB, kind core.ValueKind, values ...core.Value) core.Value {

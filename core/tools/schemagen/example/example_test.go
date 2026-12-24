@@ -13,9 +13,9 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/tools/schemagen/example"
-	"github.com/trogonengine/core/tools/schemagen/schemalock"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/tools/schemagen/example"
+	"github.com/trogonengine/trogon/core/tools/schemagen/schemalock"
 )
 
 var update = flag.Bool("update", false, "rewrite golden files")

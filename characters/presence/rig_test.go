@@ -13,12 +13,12 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/characters"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/world"
-	worldplugin "github.com/trogonengine/core/world"
+	"github.com/trogonengine/trogon/characters"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	worldplugin "github.com/trogonengine/trogon/core/world"
 )
 
 // The test catalog: a rig of four joints, two heads whose meshes order their

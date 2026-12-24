@@ -3,7 +3,7 @@ package render
 import (
 	"fmt"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // The ray programs meet every light at every hit, so their code for light

@@ -8,7 +8,7 @@ import (
 
 	ggtext "github.com/trogonengine/canvas/text"
 
-	"github.com/trogonengine/text/fonts"
+	"github.com/trogonengine/trogon/text/fonts"
 )
 
 func TestGraphemes(t *testing.T) {

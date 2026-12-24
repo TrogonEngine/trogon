@@ -3,8 +3,8 @@ package document
 import (
 	"errors"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/editor/internal/arraydiff"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/editor/internal/arraydiff"
 )
 
 // Keep one complete before image. This makes every record independently

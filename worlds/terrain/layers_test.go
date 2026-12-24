@@ -5,9 +5,9 @@ import (
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/procedural"
-	"github.com/trogonengine/worlds"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/worlds"
 )
 
 func TestGroundStrokes(t *testing.T) {

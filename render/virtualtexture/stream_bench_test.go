@@ -4,7 +4,7 @@ import (
 	"image"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // Count the payload submitted through the device API, excluding driver

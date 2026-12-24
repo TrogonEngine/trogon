@@ -5,8 +5,8 @@ import (
 	"context"
 	"os"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // AddedMeta handles two new sidecars at the same path. The caller supplies

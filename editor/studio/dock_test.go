@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 func dockEditor(t *testing.T) (*studio, string, *int) {

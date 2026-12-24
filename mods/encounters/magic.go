@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/mods/records"
+	"github.com/trogonengine/trogon/mods/records"
 )
 
 const (

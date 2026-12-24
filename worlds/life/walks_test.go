@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/procedural"
-	"github.com/trogonengine/worlds"
+	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/worlds"
 )
 
 func walkTown(t *testing.T) *Town {

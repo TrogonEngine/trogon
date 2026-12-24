@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/go-gl/mathgl/mgl32"
-	anim "github.com/trogonengine/animation"
+	anim "github.com/trogonengine/trogon/animation"
 )
 
 // Machine uses the engine's guards, priority order and interruption rules.

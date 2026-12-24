@@ -7,14 +7,14 @@ import (
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/core/contracts/world"
-	store "github.com/trogonengine/core/world"
-	"github.com/trogonengine/editor/document"
-	"github.com/trogonengine/editor/map2d"
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/editor/document"
+	"github.com/trogonengine/trogon/editor/map2d"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 // Use the real edit and play worlds without requiring a display in CI.

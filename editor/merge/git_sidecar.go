@@ -10,8 +10,8 @@ import (
 	"path"
 	"strings"
 
-	"github.com/trogonengine/assets/bake/vfs"
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/assets/bake/vfs"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 const (

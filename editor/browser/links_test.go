@@ -15,11 +15,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/assets/bake/glbtest"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/editor/character"
-	"github.com/trogonengine/editor/document"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/assets/bake/glbtest"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/editor/character"
+	"github.com/trogonengine/trogon/editor/document"
 )
 
 func linkOK(t *testing.T, err error) {

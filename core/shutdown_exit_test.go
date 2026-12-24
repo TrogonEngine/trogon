@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // releasePlugin says on stdout when its Shutdown releases what it holds.

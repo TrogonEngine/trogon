@@ -3,7 +3,7 @@ package render
 import (
 	"testing"
 
-	"github.com/trogonengine/render/null"
+	"github.com/trogonengine/trogon/render/null"
 )
 
 func TestStartupPresetAndPlayerOverride(t *testing.T) {

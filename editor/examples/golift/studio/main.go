@@ -6,8 +6,8 @@ import (
 	"log"
 	"runtime"
 
-	"github.com/trogonengine/editor/examples/golift"
-	"github.com/trogonengine/editor/studio"
+	"github.com/trogonengine/trogon/editor/examples/golift"
+	"github.com/trogonengine/trogon/editor/studio"
 )
 
 func main() {

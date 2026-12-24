@@ -6,7 +6,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 // 120 Hz ballistic integration, in centimetres. Keeping fractional position

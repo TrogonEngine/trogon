@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 // programStudio has a project that names a Go program. The program does not

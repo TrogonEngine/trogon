@@ -16,9 +16,9 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/null"
-	"github.com/trogonengine/render/testscene"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/null"
+	"github.com/trogonengine/trogon/render/testscene"
 )
 
 // ball is a sphere in the full vertex format with four targets: 0 pulls its

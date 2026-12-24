@@ -12,9 +12,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/assets/bake/vfs"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/assets/bake/vfs"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 func validSource(name string) bool {

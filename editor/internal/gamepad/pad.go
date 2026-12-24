@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // Thresholds. The stick dead zone is the only one a player can set.

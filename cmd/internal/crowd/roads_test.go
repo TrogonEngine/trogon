@@ -3,7 +3,7 @@ package crowd
 import (
 	"testing"
 
-	nav "github.com/trogonengine/navigation"
+	nav "github.com/trogonengine/trogon/navigation"
 )
 
 // Seed 326 sends the first walker to the near landmark eight times in a

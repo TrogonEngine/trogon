@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/platform"
 )
 
 func TestPoseEditor(t *testing.T) {

@@ -8,8 +8,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/assets/bake/meshopt"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/assets/bake/meshopt"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // shape is a mesh in the making: vertices with a place in a texture, bound

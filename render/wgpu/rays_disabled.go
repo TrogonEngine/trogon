@@ -3,8 +3,8 @@
 package wgpu
 
 import (
-	"github.com/trogonengine/core/contracts/gfx"
 	gw "github.com/trogonengine/gpu"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 func requestRayQueries(*gw.DeviceDescriptor, gfx.Backend, *gw.Adapter) {}

@@ -5,8 +5,8 @@ import (
 	"math"
 	"slices"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // MaterialGraph is a directed acyclic graph of scalar parameters and

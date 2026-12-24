@@ -5,11 +5,11 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/editor/project/launch"
-	"github.com/trogonengine/editor/project/module"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/null"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/editor/project/launch"
+	"github.com/trogonengine/trogon/editor/project/module"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/null"
 )
 
 type graphicsState struct {

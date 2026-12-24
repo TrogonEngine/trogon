@@ -4,8 +4,8 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/ui"
-	"github.com/trogonengine/text/fonts"
+	"github.com/trogonengine/trogon/core/contracts/ui"
+	"github.com/trogonengine/trogon/text/fonts"
 )
 
 func TestFontShaperIsTheShaper(t *testing.T) {

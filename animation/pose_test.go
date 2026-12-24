@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/animation"
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/animation"
+	"github.com/trogonengine/trogon/core"
 )
 
 func batch(tb testing.TB) (*core.Pool, []anim.Instance) {

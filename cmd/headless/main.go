@@ -21,7 +21,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/headless"
 )
 

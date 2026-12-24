@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	a "github.com/trogonengine/core/contracts/audio"
+	a "github.com/trogonengine/trogon/core/contracts/audio"
 )
 
 // scene drives a stereo mixer with one room, in seconds.

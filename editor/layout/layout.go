@@ -19,8 +19,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/trogonengine/procedural"
-	"github.com/trogonengine/worlds"
+	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/worlds"
 )
 
 // Component is the opaque scene component that holds a [Layout].

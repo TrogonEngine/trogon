@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"image"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/bc"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/bc"
 )
 
 // FromTexture pages a square baked base-color map. The cache borrows the mip

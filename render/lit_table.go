@@ -3,7 +3,7 @@ package render
 import (
 	"errors"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // extendTable gives the table of the lit pass more room at its end and

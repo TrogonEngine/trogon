@@ -6,9 +6,9 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/airlight"
-	"github.com/trogonengine/render/bc"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/airlight"
+	"github.com/trogonengine/trogon/render/bc"
 )
 
 // Painted clouds (gfx.CloudCover). Each view marches them at half its size,

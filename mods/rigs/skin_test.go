@@ -8,9 +8,9 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/mods/rigs"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/mods/rigs"
 )
 
 // A triangle extracted as two material ranges. Binding order is hand, root,

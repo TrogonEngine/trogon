@@ -3,7 +3,7 @@ package procedural_test
 import (
 	"testing"
 
-	. "github.com/trogonengine/procedural"
+	. "github.com/trogonengine/trogon/procedural"
 )
 
 // bigForest is forest over a kilometre with trees every four units.

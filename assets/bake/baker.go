@@ -16,8 +16,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/trogonengine/assets/bake/vfs"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/assets/bake/vfs"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // Config configures a [Baker].

@@ -5,8 +5,8 @@ package main
 import (
 	"io"
 
-	"github.com/trogonengine/mods/distribution"
-	"github.com/trogonengine/mods/manager"
+	"github.com/trogonengine/trogon/mods/distribution"
+	"github.com/trogonengine/trogon/mods/manager"
 )
 
 const extraCommands = "|keygen|sign|fetch"

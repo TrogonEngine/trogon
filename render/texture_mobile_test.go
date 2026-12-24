@@ -6,9 +6,9 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/texcodec"
-	"github.com/trogonengine/render/null"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/texcodec"
+	"github.com/trogonengine/trogon/render/null"
 )
 
 // mobilePattern is a w by h RGBA8 image of gradients, hard edges and a

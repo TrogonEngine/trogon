@@ -8,8 +8,8 @@ import (
 	"math"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/physics"
-	nav "github.com/trogonengine/navigation"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	nav "github.com/trogonengine/trogon/navigation"
 )
 
 // Triangles are the vertices and the triangle indices of a mesh asset, in

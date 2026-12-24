@@ -13,11 +13,11 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/gfx/ibl"
-	"github.com/trogonengine/render/bc"
-	"github.com/trogonengine/render/null"
-	"github.com/trogonengine/render/wgsl"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/render/bc"
+	"github.com/trogonengine/trogon/render/null"
+	"github.com/trogonengine/trogon/render/wgsl"
 )
 
 // gpu_gen.go is what tools/gpugen makes of shaders/ today: the Go structs

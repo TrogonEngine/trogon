@@ -1,8 +1,8 @@
 package render
 
 import (
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/neuraltexture"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/neuraltexture"
 )
 
 // UploadNeuralTexture decodes a neuraltexture.Compress payload before

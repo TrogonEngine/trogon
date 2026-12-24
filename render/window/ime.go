@@ -3,8 +3,8 @@ package window
 import (
 	"github.com/gogpu/gpucontext"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/platform"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/platform"
 )
 
 // bindIME pushes gogpu's input method events as [core.InputCompose] and

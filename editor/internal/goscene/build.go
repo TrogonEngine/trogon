@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trogonengine/core/gameplay/code"
-	"github.com/trogonengine/core/gameplay/code/preview"
+	"github.com/trogonengine/trogon/core/gameplay/code"
+	"github.com/trogonengine/trogon/core/gameplay/code/preview"
 )
 
 // Package initializers run before main can redirect stdout. Separate any
@@ -29,7 +29,7 @@ import (
 	"fmt"
 	"os"
 	game %q
-	"github.com/trogonengine/core/gameplay/code/preview"
+	"github.com/trogonengine/trogon/core/gameplay/code/preview"
 )
 
 func main() {

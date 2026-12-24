@@ -12,10 +12,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/editor/project/module"
-	"github.com/trogonengine/editor/uiscreen"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/editor/project/module"
+	"github.com/trogonengine/trogon/editor/uiscreen"
 )
 
 // The whitelist deliberately excludes user identity, updates, shortcuts,

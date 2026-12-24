@@ -6,7 +6,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/trogonengine/editor/ui"
+	"github.com/trogonengine/trogon/editor/ui"
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/style"

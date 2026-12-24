@@ -3,8 +3,8 @@ package scenerender
 import (
 	"encoding/binary"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 func (p *Plugin) drawGrass(e world.Entity) bool {

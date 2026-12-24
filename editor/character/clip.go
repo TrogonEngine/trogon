@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/go-gl/mathgl/mgl32"
-	anim "github.com/trogonengine/animation"
+	anim "github.com/trogonengine/trogon/animation"
 )
 
 // BodyClip embeds bind-relative motion in the preset. Playback never

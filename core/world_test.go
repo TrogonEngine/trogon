@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // TestWorldHooks checks the world factory: Create hooks run in plugin

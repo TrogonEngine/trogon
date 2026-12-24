@@ -1,6 +1,6 @@
 package character
 
-import anim "github.com/trogonengine/animation"
+import anim "github.com/trogonengine/trogon/animation"
 
 // MotionFrame returns the integer sample in the current state and the size
 // of its table, including the held end pose. A fade, a fractional playhead

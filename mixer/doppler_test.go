@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	a "github.com/trogonengine/core/contracts/audio"
+	a "github.com/trogonengine/trogon/core/contracts/audio"
 )
 
 // approaching plays a 441 Hz source 60 m in front of the listener.

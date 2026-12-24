@@ -7,7 +7,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/trogonengine/core/exact"
+	"github.com/trogonengine/trogon/core/exact"
 )
 
 // MeshConfig says how to bake a Mesh: where, how finely, and for what

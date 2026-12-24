@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/platform"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/platform"
 	uibutton "github.com/trogonengine/ui/core/button"
 	"github.com/trogonengine/ui/screen"
 )

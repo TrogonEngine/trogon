@@ -3,7 +3,7 @@ package render
 import (
 	"slices"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // A change at the end of the final opaque draw leaves all surviving

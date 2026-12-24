@@ -4,6 +4,6 @@
 // Add your own rules as plugins: starter.Main(&rules{}).
 package main
 
-import "github.com/trogonengine/editor/starter"
+import "github.com/trogonengine/trogon/editor/starter"
 
 func main() { starter.Main() }

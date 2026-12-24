@@ -12,8 +12,8 @@ import (
 	"math"
 	"os"
 
-	"github.com/trogonengine/assets/bake"
-	audio "github.com/trogonengine/mixer"
+	"github.com/trogonengine/trogon/assets/bake"
+	audio "github.com/trogonengine/trogon/mixer"
 )
 
 func main() {

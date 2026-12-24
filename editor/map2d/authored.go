@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/editor/document"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/document"
 )
 
 // RouteComponent is the scene's single route. Like a layout, it lives on

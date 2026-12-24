@@ -12,7 +12,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 func TestShaderDisk(t *testing.T) {

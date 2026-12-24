@@ -13,12 +13,12 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/debugdraw"
-	"github.com/trogonengine/render/null"
-	"github.com/trogonengine/render/testscene"
-	"github.com/trogonengine/render/wgpu"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/debugdraw"
+	"github.com/trogonengine/trogon/render/null"
+	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/wgpu"
 )
 
 const debugW, debugH = 96, 64

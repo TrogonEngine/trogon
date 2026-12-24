@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/trogonengine/core/contracts/audio"
-	"github.com/trogonengine/editor/project/launch"
+	"github.com/trogonengine/trogon/core/contracts/audio"
+	"github.com/trogonengine/trogon/editor/project/launch"
 )
 
 type audioReport struct {

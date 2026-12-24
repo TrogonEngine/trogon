@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // wire is a map as its component stores it. A layer's cells are runs:

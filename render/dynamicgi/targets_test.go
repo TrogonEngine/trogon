@@ -5,15 +5,15 @@ package dynamicgi
 import (
 	"testing"
 
-	"github.com/trogonengine/render/dynamicgi/photometry"
-	"github.com/trogonengine/render/dynamicgi/windfield"
-	"github.com/trogonengine/render/internal/shadertest"
 	"github.com/trogonengine/shader/backend"
 	"github.com/trogonengine/shader/dxil"
 	"github.com/trogonengine/shader/hlsl"
 	"github.com/trogonengine/shader/msl"
 	shaderValid "github.com/trogonengine/shader/valid"
 	"github.com/trogonengine/shader/wgsl"
+	"github.com/trogonengine/trogon/render/dynamicgi/photometry"
+	"github.com/trogonengine/trogon/render/dynamicgi/windfield"
+	"github.com/trogonengine/trogon/render/internal/shadertest"
 )
 
 // GI uses WGSL directly, including on the optional SPIR-V graphics path.

@@ -4,9 +4,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/mods/manager"
-	"github.com/trogonengine/mods/records"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/mods/manager"
+	"github.com/trogonengine/trogon/mods/records"
 )
 
 // CheckSkin checks the selected appearance against the proposed load order.

@@ -4,8 +4,8 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	"github.com/trogonengine/core"
-	nav "github.com/trogonengine/navigation"
+	"github.com/trogonengine/trogon/core"
+	nav "github.com/trogonengine/trogon/navigation"
 )
 
 func randomRects(r *rand.Rand, w, h, n, size int) []nav.Rect {

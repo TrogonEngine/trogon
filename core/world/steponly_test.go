@@ -3,8 +3,8 @@ package world_test
 import (
 	"testing"
 
-	"github.com/trogonengine/core"
-	cw "github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core"
+	cw "github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // TestStepOnlyWorldSkipsFreeTicks: a per-world FixedUpdate system runs on

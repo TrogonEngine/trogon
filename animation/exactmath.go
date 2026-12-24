@@ -5,7 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core/exact"
+	"github.com/trogonengine/trogon/core/exact"
 )
 
 // The chain solvers give the same bits on every processor. They work in

@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/editor/document"
+	"github.com/trogonengine/trogon/editor/document"
 )
 
 // historySteps is how many steps the undo history shows each way.

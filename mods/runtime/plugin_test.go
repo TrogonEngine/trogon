@@ -5,10 +5,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/mods/manager"
-	"github.com/trogonengine/mods/runtime"
-	"github.com/trogonengine/mods/scripting"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/mods/manager"
+	"github.com/trogonengine/trogon/mods/runtime"
+	"github.com/trogonengine/trogon/mods/scripting"
 )
 
 type game struct {

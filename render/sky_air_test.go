@@ -9,9 +9,9 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/airlight"
-	"github.com/trogonengine/render/testscene"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/airlight"
+	"github.com/trogonengine/trogon/render/testscene"
 )
 
 // airStage is a stage under a sun at an elevation in front of the camera.

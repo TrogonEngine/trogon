@@ -11,9 +11,9 @@ import (
 	"os"
 	"testing"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/assets/bake/glbtest"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/assets/bake/glbtest"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 func sidecar(t *testing.T, id assets.GUID, importer, settings string) []byte {

@@ -5,7 +5,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/trogonengine/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/platform"
 )
 
 // While the right button is held over the 3D view, these keys move it. The

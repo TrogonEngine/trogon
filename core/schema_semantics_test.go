@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 func flagNames(n int) string {

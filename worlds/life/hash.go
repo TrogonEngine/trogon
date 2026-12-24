@@ -1,8 +1,8 @@
 package life
 
 import (
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 // Hash mutable state in record order. The plugin hashes the immutable

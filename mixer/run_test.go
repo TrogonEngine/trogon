@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	a "github.com/trogonengine/core/contracts/audio"
+	a "github.com/trogonengine/trogon/core/contracts/audio"
 )
 
 func same(x, y float32) bool { return math.Float32bits(x) == math.Float32bits(y) }

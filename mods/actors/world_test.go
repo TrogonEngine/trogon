@@ -7,10 +7,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/mods/actors"
-	"github.com/trogonengine/mods/manager"
-	"github.com/trogonengine/mods/records"
-	nav "github.com/trogonengine/navigation"
+	"github.com/trogonengine/trogon/mods/actors"
+	"github.com/trogonengine/trogon/mods/manager"
+	"github.com/trogonengine/trogon/mods/records"
+	nav "github.com/trogonengine/trogon/navigation"
 )
 
 func tower(t *testing.T) (manager.Options, actors.World) {

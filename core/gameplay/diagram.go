@@ -6,7 +6,7 @@ import (
 	"unicode"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // Keep untrusted entity names out of Mermaid syntax and use generated IDs.

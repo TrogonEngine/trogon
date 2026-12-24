@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	a "github.com/trogonengine/core/contracts/audio"
+	a "github.com/trogonengine/trogon/core/contracts/audio"
 )
 
 // Output runs on a service task. Failed probes leave the mixer advancing

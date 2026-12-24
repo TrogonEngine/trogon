@@ -9,7 +9,7 @@ import (
 	"image/png"
 	"io"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // WriteHDR10PNG captures an offscreen RGB10A2 view as a full-range BT.2100

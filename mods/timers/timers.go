@@ -9,9 +9,9 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/mods/manager"
-	"github.com/trogonengine/mods/records"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/mods/manager"
+	"github.com/trogonengine/trogon/mods/records"
 )
 
 const (

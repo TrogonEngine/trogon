@@ -5,9 +5,9 @@ package launch
 import (
 	"runtime"
 
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/window"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/window"
 )
 
 // Config constructs the initial player window and renderer. Hosts may apply

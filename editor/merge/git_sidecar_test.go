@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/contracts/world/worldtest"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
 )
 
 func gitStage(t *testing.T, x, y, z int) []byte {

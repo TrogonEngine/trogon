@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // MaterialFormatVersion is the version of the baked material format.

@@ -16,8 +16,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/neuraltexture"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/neuraltexture"
 )
 
 func main() {

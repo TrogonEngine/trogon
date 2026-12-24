@@ -9,7 +9,7 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // Instance is a prefab instance in a scene: the prefab's GUID and what

@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/trogonengine/core/vec"
+	"github.com/trogonengine/trogon/core/vec"
 )
 
 // refLerp blends one transform by the kernel's documented formula.

@@ -3,7 +3,7 @@ package mixer
 import (
 	"fmt"
 
-	a "github.com/trogonengine/core/contracts/audio"
+	a "github.com/trogonengine/trogon/core/contracts/audio"
 )
 
 // kit carries the buffers a command needs from the producer to the callback,

@@ -3,7 +3,7 @@ package bake
 import (
 	"math"
 
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 func meshRadius(box assets.AABB) float64 {

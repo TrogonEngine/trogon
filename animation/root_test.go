@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/animation"
+	"github.com/trogonengine/trogon/animation"
 )
 
 func single(clip string, mode anim.RootMode) anim.GraphSpec {

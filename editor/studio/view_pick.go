@@ -9,7 +9,7 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/render"
+	"github.com/trogonengine/trogon/render"
 )
 
 // A pointer that moves must not wait: a mesh with more triangles than this is

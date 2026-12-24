@@ -7,9 +7,9 @@ import (
 	"encoding/binary"
 	"fmt"
 
-	"github.com/trogonengine/core/contracts/gfx"
 	naga "github.com/trogonengine/shader"
 	"github.com/trogonengine/shader/spirv"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // Compile returns SPIR-V words, or nil for the regular WGSL path. Only

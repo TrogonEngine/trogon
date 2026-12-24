@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // spec describes a plugin's declarations compactly for table tests.

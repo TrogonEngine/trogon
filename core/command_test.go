@@ -7,7 +7,7 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // The test component "test.body" and its fields, one per persistence class.

@@ -7,9 +7,9 @@ import (
 	"encoding/json"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/agent"
-	"github.com/trogonengine/editor/document"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/agent"
+	"github.com/trogonengine/trogon/editor/document"
 )
 
 // Plan tokens for large deletes (blueprint §10, M5.3). A cmd.batch that

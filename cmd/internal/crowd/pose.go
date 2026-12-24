@@ -6,13 +6,13 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/characters/presence"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/exact"
-	nav "github.com/trogonengine/navigation"
+	"github.com/trogonengine/trogon/characters/presence"
 	"github.com/trogonengine/trogon/cmd/internal/crowd/person"
-	"github.com/trogonengine/worlds/terrain"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/exact"
+	nav "github.com/trogonengine/trogon/navigation"
+	"github.com/trogonengine/trogon/worlds/terrain"
 )
 
 // joints remembers the entities of everybody's joints, which is only faster

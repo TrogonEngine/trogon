@@ -5,8 +5,8 @@ import (
 	"image"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/bc"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/bc"
 )
 
 func TestFromTextureBorders(t *testing.T) {

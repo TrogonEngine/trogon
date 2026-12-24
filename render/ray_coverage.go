@@ -5,8 +5,8 @@ import (
 	"math"
 	"slices"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/bc"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/bc"
 )
 
 // Keep only nontrivial alpha, independent of the lifetime of upload data.

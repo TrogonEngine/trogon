@@ -6,17 +6,17 @@ import (
 	"log/slog"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/mods/actors"
-	"github.com/trogonengine/mods/encounters"
-	"github.com/trogonengine/mods/placements"
-	"github.com/trogonengine/mods/poses"
-	"github.com/trogonengine/mods/quests"
-	"github.com/trogonengine/mods/records"
-	"github.com/trogonengine/mods/rigs"
-	"github.com/trogonengine/mods/skills"
-	"github.com/trogonengine/mods/timers"
-	nav "github.com/trogonengine/navigation"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/mods/actors"
+	"github.com/trogonengine/trogon/mods/encounters"
+	"github.com/trogonengine/trogon/mods/placements"
+	"github.com/trogonengine/trogon/mods/poses"
+	"github.com/trogonengine/trogon/mods/quests"
+	"github.com/trogonengine/trogon/mods/records"
+	"github.com/trogonengine/trogon/mods/rigs"
+	"github.com/trogonengine/trogon/mods/skills"
+	"github.com/trogonengine/trogon/mods/timers"
+	nav "github.com/trogonengine/trogon/navigation"
 )
 
 // Both floors use the same grid coordinates. Walking, door access, NPC

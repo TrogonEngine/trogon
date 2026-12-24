@@ -29,7 +29,7 @@ import (
 	"image"
 	"slices"
 
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // Component is the name of the scene component that holds a map.

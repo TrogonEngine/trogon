@@ -3,7 +3,7 @@
 package physics
 
 import (
-	"github.com/trogonengine/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/physics"
 	"slices"
 	"uuid"
 )

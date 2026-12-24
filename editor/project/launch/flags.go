@@ -6,8 +6,8 @@ import (
 	"os"
 	"runtime"
 
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/render"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/render"
 )
 
 // PlayerFlags provides the same launch settings to a game and Studio's

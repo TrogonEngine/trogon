@@ -13,11 +13,11 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/platform"
-	store "github.com/trogonengine/core/world"
-	"github.com/trogonengine/editor/layout"
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/editor/layout"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 // walkLayout plays the layout route of the view in front to its end on a

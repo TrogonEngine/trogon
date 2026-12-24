@@ -6,12 +6,12 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	contract "github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/core/contracts/world"
-	sim "github.com/trogonengine/physics"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/debugdraw"
+	contract "github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	sim "github.com/trogonengine/trogon/physics"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/debugdraw"
 )
 
 // colliderView draws what the physics feels over the 3D view. The 2D view

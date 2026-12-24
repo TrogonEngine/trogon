@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/editor/document"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/document"
 )
 
-//go:generate go run github.com/trogonengine/core/tools/schemagen -lock schema.lock
+//go:generate go run github.com/trogonengine/trogon/core/tools/schemagen -lock schema.lock
 
 // Platform adds side-view collision settings to a solid collider.
 //

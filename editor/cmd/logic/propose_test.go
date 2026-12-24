@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/editor/internal/rulechange"
+	"github.com/trogonengine/trogon/editor/internal/rulechange"
 )
 
 func TestProposeAndSimulate(t *testing.T) {

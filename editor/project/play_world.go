@@ -3,7 +3,7 @@ package project
 import (
 	"os"
 
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // PlayWorld is the name of the world that Play makes for a scene.

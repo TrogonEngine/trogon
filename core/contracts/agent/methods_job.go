@@ -3,7 +3,7 @@ package agent
 import (
 	"encoding/json"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // Jobs (blueprint §10 "Jobs", M5.1): a long operation asked to run as a

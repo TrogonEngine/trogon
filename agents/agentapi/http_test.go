@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/trogonengine/agents/agentapi"
-	"github.com/trogonengine/core/contracts/agent"
+	"github.com/trogonengine/trogon/agents/agentapi"
+	"github.com/trogonengine/trogon/core/contracts/agent"
 )
 
 // TestBrowserOriginRefused: the opt-in HTTP transport answers a local

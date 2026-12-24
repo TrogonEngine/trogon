@@ -2,7 +2,7 @@
 
 package render
 
-import "github.com/trogonengine/core/contracts/gfx"
+import "github.com/trogonengine/trogon/core/contracts/gfx"
 
 // A static headless build never loads a Vulkan provider.
 type fidelityProvider struct {

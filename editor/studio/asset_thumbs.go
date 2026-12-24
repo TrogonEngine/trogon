@@ -7,7 +7,7 @@ import (
 	"io/fs"
 	"os"
 
-	"github.com/trogonengine/editor/browser"
+	"github.com/trogonengine/trogon/editor/browser"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 

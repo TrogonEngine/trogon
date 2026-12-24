@@ -1,6 +1,6 @@
 package life
 
-import "github.com/trogonengine/procedural"
+import "github.com/trogonengine/trogon/procedural"
 
 // Walks within a town reuse the same immutable paths. Callers only consume
 // suffixes. Keep Town.Route independent so public callers can edit its result.

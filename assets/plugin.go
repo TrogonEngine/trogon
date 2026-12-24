@@ -6,9 +6,9 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/mods/runtime"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/mods/runtime"
 )
 
 // SystemApply is the PreUpdate system that swaps finished loads into

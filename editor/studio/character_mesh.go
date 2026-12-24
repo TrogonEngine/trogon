@@ -7,7 +7,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/trogonengine/editor/character"
+	"github.com/trogonengine/trogon/editor/character"
 )
 
 // Keep decoded parts, the bind-pose framing and raster storage across

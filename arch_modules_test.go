@@ -10,30 +10,30 @@ import (
 )
 
 var components = []string{
-	"github.com/trogonengine/mixer",
-	"github.com/trogonengine/diagnostics",
-	"github.com/trogonengine/effects",
-	"github.com/trogonengine/text",
+	"github.com/trogonengine/trogon/mixer",
+	"github.com/trogonengine/trogon/diagnostics",
+	"github.com/trogonengine/trogon/effects",
+	"github.com/trogonengine/trogon/text",
 
-	"github.com/trogonengine/core",
-	"github.com/trogonengine/physics",
-	"github.com/trogonengine/navigation",
-	"github.com/trogonengine/animation",
-	"github.com/trogonengine/assets",
-	"github.com/trogonengine/render",
-	"github.com/trogonengine/playtest",
-	"github.com/trogonengine/editor",
-	"github.com/trogonengine/agents",
+	"github.com/trogonengine/trogon/core",
+	"github.com/trogonengine/trogon/physics",
+	"github.com/trogonengine/trogon/navigation",
+	"github.com/trogonengine/trogon/animation",
+	"github.com/trogonengine/trogon/assets",
+	"github.com/trogonengine/trogon/render",
+	"github.com/trogonengine/trogon/playtest",
+	"github.com/trogonengine/trogon/editor",
+	"github.com/trogonengine/trogon/agents",
 }
 
 // These first-party libraries share the SDK's licence policy. Keep the
 // list exact so third-party forks in the same organization are audited.
 var libraries = []string{
-	"github.com/trogonengine/mods",
-	"github.com/trogonengine/characters",
-	"github.com/trogonengine/gameui",
-	"github.com/trogonengine/procedural",
-	"github.com/trogonengine/worlds",
+	"github.com/trogonengine/trogon/mods",
+	"github.com/trogonengine/trogon/characters",
+	"github.com/trogonengine/trogon/gameui",
+	"github.com/trogonengine/trogon/procedural",
+	"github.com/trogonengine/trogon/worlds",
 }
 
 func sdkPackages() []string {
@@ -48,62 +48,62 @@ func architecturePath(p string) string {
 	// These leaves share pure operations between render backends. Their
 	// descendants still follow the plugin rules.
 	for _, leaf := range []string{"gpupolicy", "gpulimits", "builtinshader"} {
-		if p == "github.com/trogonengine/render/internal/"+leaf {
+		if p == "github.com/trogonengine/trogon/render/internal/"+leaf {
 			return modulePath + "/internal/" + leaf
 		}
 	}
 	for _, entry := range []struct{ prefix, layer string }{
-		{"github.com/trogonengine/editor/examples/minimal", "examples/minimal"},
-		{"github.com/trogonengine/agents/cmd/mcp-bridge", "cmd/mcp-bridge"},
-		{"github.com/trogonengine/core/tools/schemagen", "tools/schemagen"},
-		{"github.com/trogonengine/render/tools/gpugen", "tools/gpugen"},
-		{"github.com/trogonengine/playtest/experiment", "editor/experiment"},
-		{"github.com/trogonengine/assets/cmd/assetlink", "cmd/assetlink"},
-		{"github.com/trogonengine/effects/cmd/effectgen", "cmd/effectgen"},
-		{"github.com/trogonengine/render/cmd/scene2d", "cmd/scene2d"},
-		{"github.com/trogonengine/render/cmd/camera", "cmd/camera"},
-		{"github.com/trogonengine/render/cmd/devicefeatures", "cmd/devicefeatures"},
-		{"github.com/trogonengine/render/cmd/ground", "cmd/ground"},
-		{"github.com/trogonengine/render/cmd/lights", "cmd/lights"},
-		{"github.com/trogonengine/render/cmd/looks", "cmd/looks"},
-		{"github.com/trogonengine/render/cmd/materials", "cmd/materials"},
-		{"github.com/trogonengine/render/cmd/rays", "cmd/rays"},
-		{"github.com/trogonengine/render/cmd/sky", "cmd/sky"},
-		{"github.com/trogonengine/render/cmd/water", "cmd/water"},
-		{"github.com/trogonengine/render/cmd/neuraltex", "cmd/neuraltex"},
-		{"github.com/trogonengine/render/cmd/prism", "cmd/prism"},
-		{"github.com/trogonengine/render/cmd/qualify", "cmd/qualify"},
-		{"github.com/trogonengine/render/cmd/splats", "cmd/splats"},
-		{"github.com/trogonengine/render/dynamicgi/cmd/room", "cmd/room"},
-		{"github.com/trogonengine/render/virtualtexture/cmd/tiles", "cmd/tiles"},
-		{"github.com/trogonengine/render/scenerender", "plugins/scenerender"},
-		{"github.com/trogonengine/render/testscene", "testscene"},
+		{"github.com/trogonengine/trogon/editor/examples/minimal", "examples/minimal"},
+		{"github.com/trogonengine/trogon/agents/cmd/mcp-bridge", "cmd/mcp-bridge"},
+		{"github.com/trogonengine/trogon/core/tools/schemagen", "tools/schemagen"},
+		{"github.com/trogonengine/trogon/render/tools/gpugen", "tools/gpugen"},
+		{"github.com/trogonengine/trogon/playtest/experiment", "editor/experiment"},
+		{"github.com/trogonengine/trogon/assets/cmd/assetlink", "cmd/assetlink"},
+		{"github.com/trogonengine/trogon/effects/cmd/effectgen", "cmd/effectgen"},
+		{"github.com/trogonengine/trogon/render/cmd/scene2d", "cmd/scene2d"},
+		{"github.com/trogonengine/trogon/render/cmd/camera", "cmd/camera"},
+		{"github.com/trogonengine/trogon/render/cmd/devicefeatures", "cmd/devicefeatures"},
+		{"github.com/trogonengine/trogon/render/cmd/ground", "cmd/ground"},
+		{"github.com/trogonengine/trogon/render/cmd/lights", "cmd/lights"},
+		{"github.com/trogonengine/trogon/render/cmd/looks", "cmd/looks"},
+		{"github.com/trogonengine/trogon/render/cmd/materials", "cmd/materials"},
+		{"github.com/trogonengine/trogon/render/cmd/rays", "cmd/rays"},
+		{"github.com/trogonengine/trogon/render/cmd/sky", "cmd/sky"},
+		{"github.com/trogonengine/trogon/render/cmd/water", "cmd/water"},
+		{"github.com/trogonengine/trogon/render/cmd/neuraltex", "cmd/neuraltex"},
+		{"github.com/trogonengine/trogon/render/cmd/prism", "cmd/prism"},
+		{"github.com/trogonengine/trogon/render/cmd/qualify", "cmd/qualify"},
+		{"github.com/trogonengine/trogon/render/cmd/splats", "cmd/splats"},
+		{"github.com/trogonengine/trogon/render/dynamicgi/cmd/room", "cmd/room"},
+		{"github.com/trogonengine/trogon/render/virtualtexture/cmd/tiles", "cmd/tiles"},
+		{"github.com/trogonengine/trogon/render/scenerender", "plugins/scenerender"},
+		{"github.com/trogonengine/trogon/render/testscene", "testscene"},
 		// Films are decoded without the renderer; scenes and tools both use them.
-		{"github.com/trogonengine/render/video", "video"},
-		{"github.com/trogonengine/agents/proposal", "editor/proposal"},
-		{"github.com/trogonengine/agents/agentapi", "plugins/agentapi"},
-		{"github.com/trogonengine/core/contracts", "contracts"},
+		{"github.com/trogonengine/trogon/render/video", "video"},
+		{"github.com/trogonengine/trogon/agents/proposal", "editor/proposal"},
+		{"github.com/trogonengine/trogon/agents/agentapi", "plugins/agentapi"},
+		{"github.com/trogonengine/trogon/core/contracts", "contracts"},
 		// The graph runtime sits above the kernel and consumes its contracts.
-		{"github.com/trogonengine/core/gameplay", "game/gameplay"},
-		{"github.com/trogonengine/render/window", "plugins/window"},
-		{"github.com/trogonengine/core/world", "plugins/world"},
-		{"github.com/trogonengine/navigation", "plugins/nav"},
-		{"github.com/trogonengine/animation", "plugins/anim"},
-		{"github.com/trogonengine/editor/ui", "plugins/ui"},
-		{"github.com/trogonengine/physics", "plugins/physics"},
-		{"github.com/trogonengine/assets", "plugins/assets"},
-		{"github.com/trogonengine/render", "plugins/render"},
-		{"github.com/trogonengine/editor/cmd", "cmd/studio"},
-		{"github.com/trogonengine/editor", "editor"},
-		{"github.com/trogonengine/core", "core"},
-		{"github.com/trogonengine/mixer", "plugins/audio"},
-		{"github.com/trogonengine/diagnostics", "plugins/diag"},
-		{"github.com/trogonengine/effects", "plugins/particles"},
-		{"github.com/trogonengine/text/fonts", "assets/fonts"},
-		{"github.com/trogonengine/text", "plugins/text"},
+		{"github.com/trogonengine/trogon/core/gameplay", "game/gameplay"},
+		{"github.com/trogonengine/trogon/render/window", "plugins/window"},
+		{"github.com/trogonengine/trogon/core/world", "plugins/world"},
+		{"github.com/trogonengine/trogon/navigation", "plugins/nav"},
+		{"github.com/trogonengine/trogon/animation", "plugins/anim"},
+		{"github.com/trogonengine/trogon/editor/ui", "plugins/ui"},
+		{"github.com/trogonengine/trogon/physics", "plugins/physics"},
+		{"github.com/trogonengine/trogon/assets", "plugins/assets"},
+		{"github.com/trogonengine/trogon/render", "plugins/render"},
+		{"github.com/trogonengine/trogon/editor/cmd", "cmd/studio"},
+		{"github.com/trogonengine/trogon/editor", "editor"},
+		{"github.com/trogonengine/trogon/core", "core"},
+		{"github.com/trogonengine/trogon/mixer", "plugins/audio"},
+		{"github.com/trogonengine/trogon/diagnostics", "plugins/diag"},
+		{"github.com/trogonengine/trogon/effects", "plugins/particles"},
+		{"github.com/trogonengine/trogon/text/fonts", "assets/fonts"},
+		{"github.com/trogonengine/trogon/text", "plugins/text"},
 
-		{"github.com/trogonengine/agents", "cmd/agents"},
-		{"github.com/trogonengine/playtest", "editor/playtest"},
+		{"github.com/trogonengine/trogon/agents", "cmd/agents"},
+		{"github.com/trogonengine/trogon/playtest", "editor/playtest"},
 	} {
 		if under(p, entry.prefix) {
 			return modulePath + "/" + entry.layer + strings.TrimPrefix(p, entry.prefix)
@@ -138,14 +138,14 @@ func TestGameplayLayer(t *testing.T) {
 		"gameplay": "game/gameplay", "gameplay/code": "game/gameplay/code",
 		"gameplayextra": "core/gameplayextra", "exact": "core/exact",
 	} {
-		if got := architecturePath("github.com/trogonengine/core/" + pkg); got != modulePath+"/"+want {
+		if got := architecturePath("github.com/trogonengine/trogon/core/" + pkg); got != modulePath+"/"+want {
 			t.Errorf("%s mapped to %s, expected %s", pkg, got, want)
 		}
 	}
 }
 
 func TestEffectGeneratorLayer(t *testing.T) {
-	const effects = "github.com/trogonengine/effects"
+	const effects = "github.com/trogonengine/trogon/effects"
 	for path, want := range map[string]string{
 		effects:                         "plugins/particles",
 		effects + "/cmd/effectgen":      "cmd/effectgen",
@@ -158,7 +158,7 @@ func TestEffectGeneratorLayer(t *testing.T) {
 }
 
 func TestGraphicsDemoLayers(t *testing.T) {
-	const render = "github.com/trogonengine/render/"
+	const render = "github.com/trogonengine/trogon/render/"
 	for path, want := range map[string]string{
 		"cmd/splats":               "cmd/splats",
 		"cmd/splatsextra":          "plugins/render/cmd/splatsextra",

@@ -5,8 +5,8 @@ package testdevice
 import (
 	"os"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/wgpu"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/wgpu"
 )
 
 // Open reads the test backend from the environment. Tests without an

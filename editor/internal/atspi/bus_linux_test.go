@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/godbus/dbus/v5"
-	"github.com/trogonengine/editor/studio"
+	"github.com/trogonengine/trogon/editor/studio"
 )
 
 func screen() studio.AccessibilitySnapshot {

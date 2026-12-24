@@ -9,8 +9,8 @@ import (
 
 	"github.com/qmuntal/gltf"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // The nodes of filmGraph that hold the film's factors.

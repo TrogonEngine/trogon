@@ -6,12 +6,12 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	anim "github.com/trogonengine/animation"
-	"github.com/trogonengine/characters/getup"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
-	worldplugin "github.com/trogonengine/core/world"
-	"github.com/trogonengine/physics/ragdoll"
+	anim "github.com/trogonengine/trogon/animation"
+	"github.com/trogonengine/trogon/characters/getup"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/physics/ragdoll"
 )
 
 const fade = 8

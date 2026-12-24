@@ -9,8 +9,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/core/exact"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/exact"
 )
 
 // Character is an upright box, capsule or circle that [Space.Step] moves.

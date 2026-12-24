@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/audio"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/audio"
 )
 
 // WAVImporter bakes resident sound effects. Loop settings are source frame

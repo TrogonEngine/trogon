@@ -29,10 +29,10 @@ import (
 	"github.com/gogpu/gputypes"
 	gw "github.com/trogonengine/gpu"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/internal/gpulimits"
-	"github.com/trogonengine/render/internal/gpupolicy"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/internal/gpulimits"
+	"github.com/trogonengine/trogon/render/internal/gpupolicy"
 )
 
 // Config selects the backend and options of a device.

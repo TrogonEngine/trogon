@@ -11,7 +11,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 const maxSavedViews = 12 // what fits in a menu of the smallest window

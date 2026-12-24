@@ -4,7 +4,7 @@
     {
       "id": 60001,
       "name": "worldtest.body",
-      "package": "github.com/trogonengine/core/contracts/world/worldtest",
+      "package": "github.com/trogonengine/trogon/core/contracts/world/worldtest",
       "go_type": "Body",
       "version": 1,
       "fingerprint": "e9b08eb5cffc5bbb",
@@ -62,7 +62,7 @@
     {
       "id": 60002,
       "name": "worldtest.marker",
-      "package": "github.com/trogonengine/core/contracts/world/worldtest",
+      "package": "github.com/trogonengine/trogon/core/contracts/world/worldtest",
       "go_type": "Marker",
       "version": 1,
       "fingerprint": "a620f49648368c36",

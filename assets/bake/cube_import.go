@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // CubeImporter bakes the .cube files of grading programs into a

@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/editor/internal/arraydiff"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/internal/arraydiff"
 )
 
 func (m *merger) override(path string, a [3]world.DocOverride) world.DocOverride {

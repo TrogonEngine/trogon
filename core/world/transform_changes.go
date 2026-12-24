@@ -3,7 +3,7 @@ package world
 import (
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // Only allocate the ring for stores with incremental readers. Any increment

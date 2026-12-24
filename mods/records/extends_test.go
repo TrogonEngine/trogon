@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/mods/records"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/mods/records"
 )
 
 func TestExtendsUsesPreviousSnapshot(t *testing.T) {

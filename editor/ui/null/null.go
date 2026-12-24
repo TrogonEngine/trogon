@@ -4,7 +4,7 @@ package null
 import (
 	"image"
 
-	"github.com/trogonengine/core/contracts/ui"
+	"github.com/trogonengine/trogon/core/contracts/ui"
 )
 
 type Host struct {

@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
 )
 
 // The fit of the area lights' LTC tables (Heitz, Dupuy, Hill and Neubelt,

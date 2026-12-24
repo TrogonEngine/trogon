@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/audio"
+	"github.com/trogonengine/trogon/core/contracts/audio"
 )
 
 func TestLoudnessDecoderBlocks(t *testing.T) {

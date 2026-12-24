@@ -3,9 +3,9 @@ package world_test
 import (
 	"testing"
 
-	"github.com/trogonengine/core"
-	cw "github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/world"
+	"github.com/trogonengine/trogon/core"
+	cw "github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/world"
 )
 
 func TestSimulationRegistry(t *testing.T) {

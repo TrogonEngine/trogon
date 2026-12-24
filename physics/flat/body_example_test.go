@@ -6,8 +6,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/physics/flat"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/physics/flat"
 )
 
 // A wrecking ball on a rope swings into a crate and knocks it off a ledge.

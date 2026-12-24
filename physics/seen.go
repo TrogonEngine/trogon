@@ -7,8 +7,8 @@ import (
 	"slices"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // What the collider pass made of each collider in the last step, so that

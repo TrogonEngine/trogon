@@ -10,9 +10,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/trogonengine/core/contracts/audio"
-	"github.com/trogonengine/editor/character"
-	"github.com/trogonengine/mixer"
+	"github.com/trogonengine/trogon/core/contracts/audio"
+	"github.com/trogonengine/trogon/editor/character"
+	"github.com/trogonengine/trogon/mixer"
 )
 
 // Decode once so pause and arbitrary seeks never need disk access in the

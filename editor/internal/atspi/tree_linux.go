@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/godbus/dbus/v5"
-	"github.com/trogonengine/editor/studio"
+	"github.com/trogonengine/trogon/editor/studio"
 )
 
 // Wire layouts from at-spi2-core's Accessible and Cache interfaces.

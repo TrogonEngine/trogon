@@ -18,8 +18,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/texcodec"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/texcodec"
 )
 
 // ErrUnsupportedMode is returned for a BC7 block in a mode other than 6.

@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/gogpu/gputypes"
-	"github.com/trogonengine/core/contracts/gfx"
 	gw "github.com/trogonengine/gpu"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 func TestRayQueryRequirements(t *testing.T) {

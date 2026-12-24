@@ -10,17 +10,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/core/gameplay/code"
-	"github.com/trogonengine/editor/examples/golift"
-	"github.com/trogonengine/editor/internal/codewatch"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/gameplay/code"
+	"github.com/trogonengine/trogon/editor/examples/golift"
+	"github.com/trogonengine/trogon/editor/internal/codewatch"
 )
 
 // Exercise the same worker, atomic saves and UI handoff used by -code.
 // Only the scene and Core are available to the child process.
 func TestGameplayCodeWatch(t *testing.T) {
 	dir := t.TempDir()
-	coreDir, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/trogonengine/core").Output()
+	coreDir, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/trogonengine/trogon/core").Output()
 	logicCheck(t, err)
 	work := filepath.Join(dir, "go.work")
 	logicCheck(t, os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.test/lift\n\ngo 1.27.0\n"), 0600))

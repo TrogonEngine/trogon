@@ -7,8 +7,8 @@ import (
 	"math"
 	"strings"
 
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/text/shape"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/text/shape"
 	"github.com/trogonengine/ui/style"
 	theme "github.com/trogonengine/ui/style/studio"
 )

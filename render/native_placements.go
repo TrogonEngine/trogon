@@ -3,7 +3,7 @@ package render
 import (
 	"slices"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // A patched scene keeps the same topology. The device receives just the

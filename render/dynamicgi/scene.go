@@ -7,8 +7,8 @@ import (
 	"slices"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/dynamicgi/windfield"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/dynamicgi/windfield"
 )
 
 // Sources retains the same immutable CPU assets passed to CreateMesh and

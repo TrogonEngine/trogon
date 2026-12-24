@@ -2,8 +2,8 @@
 // streams baked assets in by GUID, the VRAM account, and the file watcher
 // behind hot reload. It provides [assets.CapAssets] and stores the
 // [assets.Registry] and [assets.VRAM] resources. The formats are in
-// github.com/trogonengine/core/contracts/assets. The importers, .meta
-// files and bake cache live in github.com/trogonengine/assets/bake. Its
+// github.com/trogonengine/trogon/core/contracts/assets. The importers, .meta
+// files and bake cache live in github.com/trogonengine/trogon/assets/bake. Its
 // bc subpackage and core/contracts/texcodec let release builds decompress textures
 // on devices that lack BC, ETC2 or ASTC sampling. The importers stay out
 // of the binary.

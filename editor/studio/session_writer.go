@@ -6,8 +6,8 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 // sessionWriter writes the recovery session. Without a task group it

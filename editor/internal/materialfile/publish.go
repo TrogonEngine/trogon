@@ -9,7 +9,7 @@ import (
 	"os"
 	"runtime"
 
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // Publish stages beside name, then lets check revalidate the existing file.

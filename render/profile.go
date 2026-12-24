@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // PassSample records render-thread CPU time and recorded commands for one

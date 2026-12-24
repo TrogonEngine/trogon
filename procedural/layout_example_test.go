@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 // Spread is shared by the forest and the shelf: scatter, thin, then clear a zone.

@@ -11,7 +11,7 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/netcode/directory"
 	"github.com/trogonengine/trogon/netcode/server"
 )

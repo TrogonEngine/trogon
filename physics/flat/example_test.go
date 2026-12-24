@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/physics/flat"
+	"github.com/trogonengine/trogon/physics/flat"
 )
 
 // A character jumps from the ground up through a one-way platform, lands

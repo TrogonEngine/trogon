@@ -3,8 +3,8 @@ package render
 import (
 	"fmt"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
 )
 
 // EnvironmentSize returns the face width required by a baked IBL map.

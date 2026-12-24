@@ -8,7 +8,7 @@ import (
 	"image"
 	"io"
 
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // Paint programs' own files, read without the programs. Each is the picture

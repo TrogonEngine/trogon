@@ -14,7 +14,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // jobsFixture is a FixedJobs queue with an epoch and a set of live owners

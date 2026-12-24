@@ -5,7 +5,7 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/physics"
 )
 
 // A control that is off says why, and what turns it on: in its tip, in the

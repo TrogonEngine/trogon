@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/animation"
+	"github.com/trogonengine/trogon/animation"
 )
 
 func compass() anim.BlendSpace {

@@ -8,9 +8,9 @@ import (
 	"math"
 	"testing"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/assets/bake/glbtest"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/assets/bake/glbtest"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // gridGLB is a wavy n x n grid of quads: 2n² triangles in one primitive.

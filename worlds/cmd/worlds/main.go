@@ -12,8 +12,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/trogonengine/procedural"
-	"github.com/trogonengine/worlds"
+	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/worlds"
 )
 
 var symbols = map[string]byte{"water": '~', "grass": '.', "tree": 'T', "rock": '^', "path": '='}

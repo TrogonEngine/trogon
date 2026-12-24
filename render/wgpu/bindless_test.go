@@ -7,8 +7,8 @@ import (
 	"github.com/gogpu/gputypes"
 	gw "github.com/trogonengine/gpu"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/internal/gpupolicy"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/internal/gpupolicy"
 )
 
 // gpupolicy repeats feature bits it may not import.

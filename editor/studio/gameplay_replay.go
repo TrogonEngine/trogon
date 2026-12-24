@@ -8,11 +8,11 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/gameplay"
-	"github.com/trogonengine/core/gameplay/code"
-	"github.com/trogonengine/core/gameplay/scenario"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/gameplay"
+	"github.com/trogonengine/trogon/core/gameplay/code"
+	"github.com/trogonengine/trogon/core/gameplay/scenario"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 

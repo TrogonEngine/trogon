@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/render"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/render"
 )
 
 func TestViewportLooksPreserveAuthoredShadowSettings(t *testing.T) {

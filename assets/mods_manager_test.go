@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trogonengine/assets"
-	"github.com/trogonengine/assets/pak"
-	contract "github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/mods/manager"
+	"github.com/trogonengine/trogon/assets"
+	"github.com/trogonengine/trogon/assets/pak"
+	contract "github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/mods/manager"
 )
 
 func write(t *testing.T, path string, b []byte) {

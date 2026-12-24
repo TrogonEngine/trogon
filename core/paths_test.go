@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 func TestPathsTable(t *testing.T) {

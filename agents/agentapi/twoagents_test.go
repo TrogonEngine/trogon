@@ -9,11 +9,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/trogonengine/agents/agentapi"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/agent"
-	store "github.com/trogonengine/core/world"
-	"github.com/trogonengine/editor/document"
+	"github.com/trogonengine/trogon/agents/agentapi"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/agent"
+	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/editor/document"
 )
 
 // TestTwoAgentsTwoSubScenes (§13 M5 exit gate): two agents, each scoped to

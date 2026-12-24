@@ -12,8 +12,8 @@ import (
 
 	"github.com/qmuntal/gltf"
 	"github.com/qmuntal/gltf/modeler"
-	"github.com/trogonengine/characters"
-	"github.com/trogonengine/editor/character"
+	"github.com/trogonengine/trogon/characters"
+	"github.com/trogonengine/trogon/editor/character"
 )
 
 func checkMeshBoundary(t *testing.T, what string, limit int, check func(int) error) {

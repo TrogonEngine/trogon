@@ -3,7 +3,7 @@ package wgpu
 import (
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // A compute pass writes a draw's arguments and its colour; the render pass

@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/playtest/example/lamps"
+	"github.com/trogonengine/trogon/playtest/example/lamps"
 )
 
 const lampsScene = `{"lamps":{"cellar":false,"hall":false,"porch":true}}`

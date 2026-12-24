@@ -9,8 +9,8 @@ import (
 	"unicode/utf8"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // Batch describes one keyed undo step: either a list of new entities given

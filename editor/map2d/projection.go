@@ -1,6 +1,6 @@
 package map2d
 
-import "github.com/trogonengine/core/contracts/world"
+import "github.com/trogonengine/trogon/core/contracts/world"
 
 // Projection identifies a generated layout piece. Its presence distinguishes
 // a top-down XY piece from an ordinary, untagged side-view entity.

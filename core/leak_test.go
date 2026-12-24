@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // leakControlGroup labels the goroutines the leak gate leaks on purpose.

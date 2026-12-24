@@ -7,14 +7,14 @@ import (
 	"math"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	contract "github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/world"
-	store "github.com/trogonengine/core/world"
-	"github.com/trogonengine/editor/browser"
-	"github.com/trogonengine/editor/document"
-	"github.com/trogonengine/worlds/terrain"
+	"github.com/trogonengine/trogon/core"
+	contract "github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/editor/browser"
+	"github.com/trogonengine/trogon/editor/document"
+	"github.com/trogonengine/trogon/worlds/terrain"
 )
 
 // prefabToPlace is what the scene needs to know of a prefab before it stands

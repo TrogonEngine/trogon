@@ -11,13 +11,13 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/null"
-	"github.com/trogonengine/render/testscene/testdevice"
-	"github.com/trogonengine/render/virtualtexture"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/null"
+	"github.com/trogonengine/trogon/render/testscene/testdevice"
+	"github.com/trogonengine/trogon/render/virtualtexture"
 )
 
 type streamingAssets struct {

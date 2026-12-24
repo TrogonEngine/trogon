@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/wgpu"
-	"github.com/trogonengine/render/window"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/wgpu"
+	"github.com/trogonengine/trogon/render/window"
 )
 
 // Run with GOD3_GFX_BACKEND=vulkan under Xvfb or on a Vulkan desktop.

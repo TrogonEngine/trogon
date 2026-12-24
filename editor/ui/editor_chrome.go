@@ -11,8 +11,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/trogonengine/core/contracts/ui"
-	"github.com/trogonengine/text/shape"
+	"github.com/trogonengine/trogon/core/contracts/ui"
+	"github.com/trogonengine/trogon/text/shape"
 	"github.com/trogonengine/ui/style"
 	"github.com/trogonengine/ui/style/studio"
 )

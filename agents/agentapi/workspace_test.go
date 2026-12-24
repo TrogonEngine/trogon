@@ -10,12 +10,12 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/agents/agentapi"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/agent"
-	"github.com/trogonengine/core/contracts/world"
-	store "github.com/trogonengine/core/world"
-	"github.com/trogonengine/editor/document"
+	"github.com/trogonengine/trogon/agents/agentapi"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/editor/document"
 )
 
 const wsDoor = "605d5733-5305-8f06-ac0d-941349190ef3"

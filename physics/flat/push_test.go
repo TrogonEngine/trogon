@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/physics"
 )
 
 func move(t testing.TB, s *Space, n int, pos v2, rot float32) {

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"hash/maphash"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // A bounded dictionary for ordinary FramePacket producers. Hashes only

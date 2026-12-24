@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	assetsplugin "github.com/trogonengine/assets"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/render/testscene"
+	assetsplugin "github.com/trogonengine/trogon/assets"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/trogontest"
 )
 

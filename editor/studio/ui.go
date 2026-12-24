@@ -9,11 +9,11 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/editor/extension"
-	"github.com/trogonengine/editor/layout"
-	"github.com/trogonengine/editor/map2d"
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/extension"
+	"github.com/trogonengine/trogon/editor/layout"
+	"github.com/trogonengine/trogon/editor/map2d"
+	"github.com/trogonengine/trogon/editor/project"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 

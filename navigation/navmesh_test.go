@@ -8,7 +8,7 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	nav "github.com/trogonengine/navigation"
+	nav "github.com/trogonengine/trogon/navigation"
 )
 
 type vec = nav.Vec3

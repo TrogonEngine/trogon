@@ -12,9 +12,9 @@ import (
 	"path"
 	"strings"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // ReferenceSnapshot is an unsaved authored source. Disk and memory both

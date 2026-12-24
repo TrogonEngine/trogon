@@ -7,11 +7,11 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/null"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/null"
 )
 
 func TestPartitionDemandAndEviction(t *testing.T) {

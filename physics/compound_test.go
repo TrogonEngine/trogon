@@ -8,9 +8,9 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/core/contracts/world"
-	physicsplugin "github.com/trogonengine/physics"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	physicsplugin "github.com/trogonengine/trogon/physics"
 )
 
 func solidHull(t testing.TB, h vec3) *physicsplugin.ConvexHull {

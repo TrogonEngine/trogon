@@ -7,8 +7,8 @@ import (
 	"math"
 	"slices"
 
-	"github.com/trogonengine/core"
-	nav "github.com/trogonengine/navigation"
+	"github.com/trogonengine/trogon/core"
+	nav "github.com/trogonengine/trogon/navigation"
 )
 
 // Routes and fixed properties come from the catalog, never from the save.

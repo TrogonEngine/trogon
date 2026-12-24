@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"math/bits"
 
-	"github.com/trogonengine/core/exact"
+	"github.com/trogonengine/trogon/core/exact"
 )
 
 // Action is a single button bit local to a compiled ActionMap.

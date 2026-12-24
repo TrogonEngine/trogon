@@ -15,7 +15,7 @@ import (
 	"regexp"
 	"slices"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/ui/screen"
 	"github.com/trogonengine/ui/screen/game"
 	"github.com/trogonengine/ui/widget"

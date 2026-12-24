@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/trogonengine/editor/uiscreen"
+	"github.com/trogonengine/trogon/editor/uiscreen"
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/primitives"

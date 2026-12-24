@@ -9,7 +9,7 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 func arraySchema() core.ComponentSchema {

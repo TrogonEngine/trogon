@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/editor/browser"
+	"github.com/trogonengine/trogon/editor/browser"
 )
 
 // TestLibraryListsChangedPaths checks that updating the listing by the

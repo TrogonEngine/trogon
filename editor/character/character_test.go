@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/characters"
-	"github.com/trogonengine/core"
-	store "github.com/trogonengine/core/world"
-	"github.com/trogonengine/editor/document"
+	"github.com/trogonengine/trogon/characters"
+	"github.com/trogonengine/trogon/core"
+	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/editor/document"
 )
 
 func must(t *testing.T, err error) {

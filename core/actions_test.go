@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 func TestActionMapValidation(t *testing.T) {

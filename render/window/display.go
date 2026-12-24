@@ -11,8 +11,8 @@ import (
 	"github.com/gogpu/gpucontext"
 	gogpu "github.com/trogonengine/platform"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/platform"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/platform"
 )
 
 // Monitor is one connected display.

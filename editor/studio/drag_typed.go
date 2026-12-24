@@ -7,8 +7,8 @@ import (
 	"math"
 	"strings"
 
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/editor/inspector"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/inspector"
 )
 
 // typeAxis starts a change along an axis that is typed: G, X, 2, Enter. In

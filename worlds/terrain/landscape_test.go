@@ -3,8 +3,8 @@ package terrain
 import (
 	"testing"
 
-	"github.com/trogonengine/procedural"
-	"github.com/trogonengine/worlds"
+	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/worlds"
 )
 
 func TestLandscapeLayers(t *testing.T) {

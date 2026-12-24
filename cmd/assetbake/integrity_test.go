@@ -20,8 +20,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/assets/pak"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/assets/pak"
 )
 
 const childArgs = "ASSETBAKE_CHILD_ARGS"

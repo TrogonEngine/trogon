@@ -7,7 +7,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // The pose builder already emitted the exact triangle order used to fetch

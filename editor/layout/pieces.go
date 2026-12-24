@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/editor/map2d"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/map2d"
 )
 
 // Projection is one of a layout's two scenes in a scene.

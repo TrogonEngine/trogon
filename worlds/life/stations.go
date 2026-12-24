@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 // Station is a shared resource for scheduled activities. Each slot is one

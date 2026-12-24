@@ -15,11 +15,11 @@ import (
 
 	"github.com/gogpu/gpucontext"
 	"github.com/gogpu/gputypes"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/platform"
-	store "github.com/trogonengine/core/world"
 	wgpu "github.com/trogonengine/gpu"
-	"github.com/trogonengine/render/window"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/render/window"
 	"github.com/trogonengine/ui/offscreen"
 	"github.com/trogonengine/ui/widget"
 )

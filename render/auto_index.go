@@ -6,8 +6,8 @@ import (
 	"sync/atomic"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // The worker receives only owned data. It never looks up renderer handles

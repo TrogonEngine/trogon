@@ -18,16 +18,16 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	assetsplugin "github.com/trogonengine/assets"
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/world"
-	worldplugin "github.com/trogonengine/core/world"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/scenerender"
-	"github.com/trogonengine/render/wgpu"
+	assetsplugin "github.com/trogonengine/trogon/assets"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/scenerender"
+	"github.com/trogonengine/trogon/render/wgpu"
 )
 
 // Shader hot reload end to end, as a dev build runs it (§6, the M2 exit
@@ -442,7 +442,7 @@ func medianDur(d []time.Duration) time.Duration {
 // build takes the module from: the workspace's checkout or the module cache.
 func renderShaders(t *testing.T) string {
 	t.Helper()
-	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/trogonengine/render").Output()
+	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/trogonengine/trogon/render").Output()
 	dir := strings.TrimSpace(string(out))
 	if err != nil || dir == "" {
 		t.Fatalf("locating the render module: %v %s", err, out)

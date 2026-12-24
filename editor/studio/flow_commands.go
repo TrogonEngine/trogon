@@ -1,6 +1,6 @@
 package studio
 
-import "github.com/trogonengine/core/contracts/platform"
+import "github.com/trogonengine/trogon/core/contracts/platform"
 
 // flowCommands are the commands on the way from a new project to a finished
 // game. None of them has a key of its own unless the row says so.

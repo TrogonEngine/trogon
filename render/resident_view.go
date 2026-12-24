@@ -3,7 +3,7 @@ package render
 import (
 	"slices"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // A caller revision covers the bulk scene arrays. Keep the cheap, per-view

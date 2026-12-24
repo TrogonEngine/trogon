@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/mods/scripting"
+	"github.com/trogonengine/trogon/mods/scripting"
 )
 
 var numericAPI = scripting.API{"step": {"input": {ReadOnly: true}, "speed": {Min: 1, Max: 8}}}

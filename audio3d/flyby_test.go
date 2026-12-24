@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/trogonengine/audio3d"
+	"github.com/trogonengine/trogon/audio3d"
 )
 
 // A source passes a listener that walks forward at a fixed speed. The source

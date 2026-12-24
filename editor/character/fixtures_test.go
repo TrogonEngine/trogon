@@ -10,7 +10,7 @@ import (
 
 	"github.com/qmuntal/gltf"
 	"github.com/qmuntal/gltf/modeler"
-	"github.com/trogonengine/characters"
+	"github.com/trogonengine/trogon/characters"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata from the fixture builders")

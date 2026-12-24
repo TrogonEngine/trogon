@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trogonengine/characters"
+	"github.com/trogonengine/trogon/characters"
 )
 
 // Groups of the roster.

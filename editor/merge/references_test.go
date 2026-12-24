@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 func TestProjectReferences(t *testing.T) {

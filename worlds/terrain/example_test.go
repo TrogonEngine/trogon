@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
-	worldplugin "github.com/trogonengine/core/world"
-	"github.com/trogonengine/worlds"
-	"github.com/trogonengine/worlds/terrain"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/worlds"
+	"github.com/trogonengine/trogon/worlds/terrain"
 )
 
 // A game asks for a terrain with one component and puts its player at the

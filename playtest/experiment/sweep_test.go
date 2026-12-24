@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/playtest/experiment"
+	"github.com/trogonengine/trogon/playtest/experiment"
 )
 
 var errFixture = errors.New("fixture failed")

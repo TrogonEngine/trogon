@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // Meshes with a second UV set and vertex colours give the GI textures

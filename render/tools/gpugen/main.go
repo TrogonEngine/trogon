@@ -19,7 +19,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/trogonengine/render/wgsl"
+	"github.com/trogonengine/trogon/render/wgsl"
 )
 
 func main() {

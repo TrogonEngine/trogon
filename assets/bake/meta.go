@@ -8,8 +8,8 @@ import (
 	"io/fs"
 	"os"
 
-	"github.com/trogonengine/assets/bake/vfs"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/assets/bake/vfs"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // MetaSchemaVersion is the schema_version of .meta files this package

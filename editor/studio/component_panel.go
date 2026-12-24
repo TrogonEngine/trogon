@@ -7,10 +7,10 @@ import (
 	"strconv"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/editor/browser"
-	"github.com/trogonengine/editor/material"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/browser"
+	"github.com/trogonengine/trogon/editor/material"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 

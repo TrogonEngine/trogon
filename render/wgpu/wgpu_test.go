@@ -13,9 +13,9 @@ import (
 	"github.com/gogpu/gputypes"
 	gw "github.com/trogonengine/gpu"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/internal/gpulimits"
-	"github.com/trogonengine/render/internal/gpupolicy"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/internal/gpulimits"
+	"github.com/trogonengine/trogon/render/internal/gpupolicy"
 )
 
 // testBackend is the backend device tests run on: GOD3_GFX_BACKEND, or the

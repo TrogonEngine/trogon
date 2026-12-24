@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/platform"
 )
 
 // Call from an adapter goroutine and drain on the same thread as the UI.

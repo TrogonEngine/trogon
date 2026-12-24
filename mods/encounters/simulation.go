@@ -3,7 +3,7 @@ package encounters
 import (
 	"fmt"
 
-	"github.com/trogonengine/mods/manager"
+	"github.com/trogonengine/trogon/mods/manager"
 )
 
 const (

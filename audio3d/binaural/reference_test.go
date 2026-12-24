@@ -3,7 +3,7 @@ package binaural
 import (
 	"math"
 
-	"github.com/trogonengine/audio3d"
+	"github.com/trogonengine/trogon/audio3d"
 )
 
 // The types in this file are copies of the renderers as first released. They

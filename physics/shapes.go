@@ -5,7 +5,7 @@ package physics
 import (
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/physics"
 )
 
 // shape is a collider or character in world space: a box, a triangle of

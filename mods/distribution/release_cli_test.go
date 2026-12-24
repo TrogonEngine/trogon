@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/mods/distribution"
-	"github.com/trogonengine/mods/manager"
-	"github.com/trogonengine/mods/scripting"
+	"github.com/trogonengine/trogon/mods/distribution"
+	"github.com/trogonengine/trogon/mods/manager"
+	"github.com/trogonengine/trogon/mods/scripting"
 )
 
 const releaseCLIURL = "https://example.invalid/game.tmods"

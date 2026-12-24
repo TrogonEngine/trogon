@@ -1,8 +1,8 @@
 package scenerender
 
 import (
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // vramCategory maps the renderer's memory tags onto the asset VRAM

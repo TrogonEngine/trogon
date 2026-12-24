@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core/exact"
+	"github.com/trogonengine/trogon/core/exact"
 )
 
 // vec is a working vector. Inputs and results are float32; the solver

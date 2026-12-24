@@ -3,7 +3,7 @@ package bc
 import (
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 func TestAlphaPlane(t *testing.T) {

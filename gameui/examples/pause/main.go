@@ -7,7 +7,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/trogonengine/gameui"
+	"github.com/trogonengine/trogon/gameui"
 )
 
 func main() {

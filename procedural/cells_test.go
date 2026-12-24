@@ -14,7 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	. "github.com/trogonengine/procedural"
+	. "github.com/trogonengine/trogon/procedural"
 )
 
 // crowd keeps a point unless a lower-ranked neighbour lies within r on X

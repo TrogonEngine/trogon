@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/trogonengine/editor/browser"
+	"github.com/trogonengine/trogon/editor/browser"
 )
 
 func reimportMaterial(ctx context.Context, project, target, source string) error {

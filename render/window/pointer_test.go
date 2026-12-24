@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/gogpu/gpucontext"
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 type cursorStub struct {

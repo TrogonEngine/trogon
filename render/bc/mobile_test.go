@@ -5,8 +5,8 @@ import (
 	"image"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/texcodec"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/texcodec"
 )
 
 // Decode, SampleGrid and AlphaPlane take the ETC2, EAC and ASTC formats

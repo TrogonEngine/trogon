@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/editor/gameui"
-	"github.com/trogonengine/editor/uiscreen/desk"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/gameui"
+	"github.com/trogonengine/trogon/editor/uiscreen/desk"
 	"github.com/trogonengine/ui/screen"
 	"github.com/trogonengine/ui/widget"
 )

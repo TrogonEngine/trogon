@@ -10,7 +10,7 @@ import (
 	"github.com/trogonengine/ui/primitives"
 	"github.com/trogonengine/ui/widget"
 
-	"github.com/trogonengine/core/contracts/ui"
+	"github.com/trogonengine/trogon/core/contracts/ui"
 )
 
 // Hosts can opt into shaping independently. A nil shaper keeps toolkit text.

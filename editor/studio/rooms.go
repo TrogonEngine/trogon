@@ -10,11 +10,11 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/editor/document"
-	"github.com/trogonengine/editor/merge"
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/document"
+	"github.com/trogonengine/trogon/editor/merge"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 // rooms holds every open scene. The session's scene is the one in front.

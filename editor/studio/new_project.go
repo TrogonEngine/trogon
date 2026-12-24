@@ -9,10 +9,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/editor/examples"
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/editor/examples"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 func (e *studio) template() project.Template {

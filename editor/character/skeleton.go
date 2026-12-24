@@ -10,7 +10,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/qmuntal/gltf"
-	"github.com/trogonengine/characters"
+	"github.com/trogonengine/trogon/characters"
 )
 
 // JointEdit applies to the names in effect after the previous edit.

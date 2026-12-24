@@ -3,7 +3,7 @@ package surfaces
 import (
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 func TestSets(t *testing.T) {

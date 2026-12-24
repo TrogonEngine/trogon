@@ -10,7 +10,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // Importer turns one source file into baked assets. Every bake step is a

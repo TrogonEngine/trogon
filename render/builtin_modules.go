@@ -3,7 +3,7 @@ package render
 import (
 	"sync"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // A shader module includes all entry points. Different programs can use

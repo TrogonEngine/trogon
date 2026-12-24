@@ -9,10 +9,10 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/core/contracts/world/worldtest"
-	"github.com/trogonengine/editor/inspector"
-	"github.com/trogonengine/editor/map2d"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
+	"github.com/trogonengine/trogon/editor/inspector"
+	"github.com/trogonengine/trogon/editor/map2d"
 )
 
 func menuPress(t *testing.T, s *studio, label string) {

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // The native device writes just two timestamps. poll(true) discards the

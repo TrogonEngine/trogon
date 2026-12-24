@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // gradient returns a w by h RGBA8 test image with smooth gradients and an

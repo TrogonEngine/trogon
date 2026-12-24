@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // slowStep is a step the user feels.

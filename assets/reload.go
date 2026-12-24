@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // A failed group retains identities, never decoded candidate values. The

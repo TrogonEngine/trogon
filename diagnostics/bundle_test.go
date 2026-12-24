@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 const bundleChildEnv = "GOD3_DIAG_BUNDLE_CHILD"

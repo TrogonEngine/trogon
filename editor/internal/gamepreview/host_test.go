@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // Build in a disposable module, including with the published module cache
@@ -51,8 +51,8 @@ import (
  "image"
  "os"
  "strconv"
- "github.com/trogonengine/core"
- "github.com/trogonengine/editor/preview"
+ "github.com/trogonengine/trogon/core"
+ "github.com/trogonengine/trogon/editor/preview"
 )
 type game struct{core.BasePlugin}
 func(game)ID()string{return "test.game"}

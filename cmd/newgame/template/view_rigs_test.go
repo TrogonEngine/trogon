@@ -4,15 +4,15 @@ import (
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/world"
-	worldplugin "github.com/trogonengine/core/world"
-	"github.com/trogonengine/mods/manager"
-	"github.com/trogonengine/mods/placements"
-	"github.com/trogonengine/mods/records"
-	"github.com/trogonengine/mods/rigs"
-	"github.com/trogonengine/render/testscene"
 	"github.com/trogonengine/trogon/cmd/newgame/template/game"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/mods/manager"
+	"github.com/trogonengine/trogon/mods/placements"
+	"github.com/trogonengine/trogon/mods/records"
+	"github.com/trogonengine/trogon/mods/rigs"
+	"github.com/trogonengine/trogon/render/testscene"
 )
 
 func TestPlayerSocket(t *testing.T) {

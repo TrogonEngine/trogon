@@ -1,7 +1,7 @@
 package appearance
 
 import (
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"math"
 	"strings"
 	"testing"

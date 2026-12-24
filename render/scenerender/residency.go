@@ -3,8 +3,8 @@ package scenerender
 import (
 	"slices"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // Limit promotions to one level of one texture every eight viewport frames.

@@ -4,8 +4,8 @@ package runtime
 import (
 	"log/slog"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/mods/manager"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/mods/manager"
 )
 
 // PackProvider lets an asset plugin supply its decoder and allocation

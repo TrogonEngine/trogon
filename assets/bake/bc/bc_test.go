@@ -5,7 +5,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // testImage is a smooth colour gradient with a soft alpha ramp and a

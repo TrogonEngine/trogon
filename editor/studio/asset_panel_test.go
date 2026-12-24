@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/platform"
-	store "github.com/trogonengine/core/world"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	store "github.com/trogonengine/trogon/core/world"
 )
 
 // assetStudio is a Studio with the character project, whose files use each

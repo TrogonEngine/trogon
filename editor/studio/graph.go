@@ -13,12 +13,12 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/editor/document"
-	"github.com/trogonengine/editor/map2d"
-	"github.com/trogonengine/editor/procgraph"
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/document"
+	"github.com/trogonengine/trogon/editor/map2d"
+	"github.com/trogonengine/trogon/editor/procgraph"
+	"github.com/trogonengine/trogon/procedural"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 

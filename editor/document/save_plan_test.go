@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // writeWhileEditing prepares a save after move(1), then edits on this

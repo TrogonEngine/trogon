@@ -5,7 +5,7 @@ import (
 	"image"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // MeshPicture draws a mesh that has no file, such as a built-in shape, as

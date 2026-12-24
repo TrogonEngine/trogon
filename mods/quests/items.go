@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"slices"
 
-	"github.com/trogonengine/mods/records"
+	"github.com/trogonengine/trogon/mods/records"
 )
 
 // Stats are additive equipment bonuses capped at one million each, matching

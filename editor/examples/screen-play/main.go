@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 	"runtime"
 
-	"github.com/trogonengine/editor/studio"
-	"github.com/trogonengine/editor/uiscreen"
+	"github.com/trogonengine/trogon/editor/studio"
+	"github.com/trogonengine/trogon/editor/uiscreen"
 	"github.com/trogonengine/ui/screen"
 	"github.com/trogonengine/ui/screen/game"
 	"github.com/trogonengine/ui/state"

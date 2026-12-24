@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/agents/agentapi"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/agent"
+	"github.com/trogonengine/trogon/agents/agentapi"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/agent"
 )
 
 // jsonNames returns the JSON names of a struct type's fields.

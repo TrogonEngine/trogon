@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/map2d"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/contracts/world/worldtest"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/map2d"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
 )
 
 var sheet = map2d.Sheet{Texture: assets.MustParseGUID("7d3c1d0e-3b0a-4f43-9d55-0c6c5f0e2a11"), Tile: [2]int{16, 16}, Margin: 1, Spacing: 2}

@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/platform"
-	store "github.com/trogonengine/core/world"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/wgpu"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/wgpu"
 )
 
 // openStage opens a copy of the sample cast on the stage.

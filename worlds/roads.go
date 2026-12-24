@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 // Rules that an Unreachable reports as broken.

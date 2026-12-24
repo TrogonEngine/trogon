@@ -8,7 +8,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 func TestFrameBounds(t *testing.T) {

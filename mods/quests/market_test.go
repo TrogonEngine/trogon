@@ -6,10 +6,10 @@ import (
 	"math"
 	"testing"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/mods/manager"
-	"github.com/trogonengine/mods/quests"
-	"github.com/trogonengine/mods/records"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/mods/manager"
+	"github.com/trogonengine/trogon/mods/quests"
+	"github.com/trogonengine/trogon/mods/records"
 )
 
 const (

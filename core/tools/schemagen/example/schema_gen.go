@@ -4,7 +4,7 @@ package example
 
 import (
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // Component IDs, from the //god3:component lines.

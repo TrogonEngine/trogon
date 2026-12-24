@@ -1,7 +1,7 @@
 package records_test
 
 import (
-	"github.com/trogonengine/mods/records"
+	"github.com/trogonengine/trogon/mods/records"
 	"strings"
 	"testing"
 )

@@ -9,8 +9,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/trogonengine/mods/records"
-	"github.com/trogonengine/mods/scripting"
+	"github.com/trogonengine/trogon/mods/records"
+	"github.com/trogonengine/trogon/mods/scripting"
 )
 
 const maxBundleBytes = int64(8 << 30)

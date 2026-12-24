@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // Rewrite returns the new content of one project file. Returning data

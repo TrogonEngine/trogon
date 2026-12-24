@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // diff lists field-level changes between two canonical scenes: entity

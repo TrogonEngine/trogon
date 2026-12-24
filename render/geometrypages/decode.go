@@ -1,6 +1,6 @@
 package geometrypages
 
-import "github.com/trogonengine/core/contracts/gfx"
+import "github.com/trogonengine/trogon/core/contracts/gfx"
 
 type decodedPage struct {
 	index int

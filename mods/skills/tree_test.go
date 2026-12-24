@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/mods/manager"
-	"github.com/trogonengine/mods/records"
-	"github.com/trogonengine/mods/skills"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/mods/manager"
+	"github.com/trogonengine/trogon/mods/records"
+	"github.com/trogonengine/trogon/mods/skills"
 )
 
 func ok(t *testing.T, err error) {

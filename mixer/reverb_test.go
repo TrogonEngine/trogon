@@ -5,7 +5,7 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	a "github.com/trogonengine/core/contracts/audio"
+	a "github.com/trogonengine/trogon/core/contracts/audio"
 )
 
 var front = [][2]uint8{{0, 1}}

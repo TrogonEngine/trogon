@@ -33,14 +33,14 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/agents/agentapi"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/agent"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/null"
-	"github.com/trogonengine/render/testscene"
-	"github.com/trogonengine/render/wgpu"
+	"github.com/trogonengine/trogon/agents/agentapi"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/null"
+	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/wgpu"
 )
 
 // TestMain runs the bridge's main when the test binary is started as the

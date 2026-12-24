@@ -8,10 +8,10 @@ import (
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/neuraltexture"
-	"github.com/trogonengine/render/null"
-	"github.com/trogonengine/render/surfaces"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/neuraltexture"
+	"github.com/trogonengine/trogon/render/null"
+	"github.com/trogonengine/trogon/render/surfaces"
 )
 
 func TestResidentNeuralBudget(t *testing.T) {

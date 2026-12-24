@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // frameCall is one run of a system, with the clock reading it saw.

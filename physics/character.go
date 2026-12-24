@@ -5,8 +5,8 @@ package physics
 import (
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/core/exact"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/exact"
 )
 
 // mover moves one character body through the space.

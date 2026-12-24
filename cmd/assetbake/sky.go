@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/trogonengine/assets/bake/ibl"
+	"github.com/trogonengine/trogon/assets/bake/ibl"
 )
 
 // bakeSky also supports bootstrap builds without a full asset manifest.

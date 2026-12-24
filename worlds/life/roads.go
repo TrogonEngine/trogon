@@ -5,7 +5,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 func compareCell(a, b procedural.Cell) int {

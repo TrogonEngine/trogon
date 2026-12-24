@@ -3,10 +3,10 @@ package scenerender
 import (
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/virtualtexture"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/virtualtexture"
 )
 
 // A failed upload gets one immediate retry, then increasingly spaced retries.

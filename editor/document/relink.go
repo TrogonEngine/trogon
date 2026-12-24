@@ -4,7 +4,7 @@ import (
 	"maps"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // Relink brings the document's links table up to date with index: every

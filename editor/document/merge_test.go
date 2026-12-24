@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/trogonengine/editor/merge"
+	"github.com/trogonengine/trogon/editor/merge"
 )
 
 func TestExternalMergeBarrier(t *testing.T) {

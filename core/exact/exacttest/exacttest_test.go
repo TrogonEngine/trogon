@@ -31,5 +31,5 @@ func TestScan(t *testing.T) {
 }
 
 func TestExceptions(t *testing.T) {
-	Check(t, []string{"./testdata/bits"}, "github.com/trogonengine/core/exact/exacttest/testdata/bits.Bad")
+	Check(t, []string{"./testdata/bits"}, "github.com/trogonengine/trogon/core/exact/exacttest/testdata/bits.Bad")
 }

@@ -7,9 +7,9 @@ import (
 	"fmt"
 
 	"github.com/gogpu/gputypes"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
 	gw "github.com/trogonengine/gpu"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 var _ gfx.IncrementalRayQueryDevice = (*Device)(nil)

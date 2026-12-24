@@ -13,10 +13,10 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/editor/character"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/character"
 )
 
 // Complete reports why the index may miss links: a file it could not read.

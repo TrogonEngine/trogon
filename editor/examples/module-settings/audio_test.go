@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/editor/project/launch"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/editor/project/launch"
 )
 
 func TestAudioPriority(t *testing.T) {

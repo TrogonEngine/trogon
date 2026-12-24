@@ -7,8 +7,8 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/editor/document"
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/editor/document"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 func TestSessionRoundTrip(t *testing.T) {

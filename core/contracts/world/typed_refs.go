@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // checkFields preflights values before the first spawn in Instantiate. The

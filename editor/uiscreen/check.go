@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing/fstest"
 
-	"github.com/trogonengine/text"
+	"github.com/trogonengine/trogon/text"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/screen"
 	"github.com/trogonengine/ui/screen/designer"

@@ -4,15 +4,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/assets"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/world"
-	worldplugin "github.com/trogonengine/core/world"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/null"
-	"github.com/trogonengine/render/scenerender"
-	"github.com/trogonengine/render/testscene"
+	"github.com/trogonengine/trogon/assets"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	worldplugin "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/null"
+	"github.com/trogonengine/trogon/render/scenerender"
+	"github.com/trogonengine/trogon/render/testscene"
 )
 
 func TestOnDemand(t *testing.T) {

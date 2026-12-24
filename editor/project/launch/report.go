@@ -8,9 +8,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/editor/project/module"
-	"github.com/trogonengine/render"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/editor/project/module"
+	"github.com/trogonengine/trogon/render"
 )
 
 // Report describes the settings consumed by the renderer and mixer.

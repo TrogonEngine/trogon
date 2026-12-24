@@ -9,12 +9,12 @@ import (
 	"slices"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/mods/actors"
-	"github.com/trogonengine/mods/encounters"
-	"github.com/trogonengine/mods/loot"
-	"github.com/trogonengine/mods/quests"
-	"github.com/trogonengine/mods/records"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/mods/actors"
+	"github.com/trogonengine/trogon/mods/encounters"
+	"github.com/trogonengine/trogon/mods/loot"
+	"github.com/trogonengine/trogon/mods/quests"
+	"github.com/trogonengine/trogon/mods/records"
 )
 
 // Every actor in this game has one life. Combat persists deaths. Only

@@ -4,8 +4,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // ErrPreview indicates a write to an in-memory scene owned by a Go program.

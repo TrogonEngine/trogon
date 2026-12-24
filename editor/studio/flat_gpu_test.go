@@ -5,10 +5,10 @@ import (
 	"os"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/testscene"
-	"github.com/trogonengine/render/wgpu"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/wgpu"
 )
 
 // Compare the actual scene2d pipeline with the UI fallback, including

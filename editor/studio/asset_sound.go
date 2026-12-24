@@ -12,11 +12,11 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/audio"
-	"github.com/trogonengine/editor/browser"
-	"github.com/trogonengine/mixer"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/audio"
+	"github.com/trogonengine/trogon/editor/browser"
+	"github.com/trogonengine/trogon/mixer"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 

@@ -8,11 +8,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trogonengine/assets/pak"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/mods/manager"
-	modruntime "github.com/trogonengine/mods/runtime"
+	"github.com/trogonengine/trogon/assets/pak"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/mods/manager"
+	modruntime "github.com/trogonengine/trogon/mods/runtime"
 )
 
 func modEntry(id byte, value string) pak.Entry {

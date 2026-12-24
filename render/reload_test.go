@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/null"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/null"
 )
 
 // A background shader reload (§6 shader hot reload, §15.18) compiles on

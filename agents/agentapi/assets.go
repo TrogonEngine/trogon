@@ -13,9 +13,9 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/agent"
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // metaExt is the extension of an asset's sidecar ("rock.png.meta"), as

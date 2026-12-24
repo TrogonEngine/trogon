@@ -2,9 +2,9 @@ package main
 
 import (
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/dynamicgi"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/dynamicgi"
 )
 
 // A single sheet lets the camera, shadow rays and probes see the same

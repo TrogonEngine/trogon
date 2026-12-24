@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/editor/studio"
+	"github.com/trogonengine/trogon/editor/studio"
 )
 
 func TestWatchStudioSettings(t *testing.T) {

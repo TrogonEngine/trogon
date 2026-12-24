@@ -3,7 +3,7 @@ package render
 import (
 	"strings"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // The parts of a camera look ([gfx.PostProcess]) that need more than the frame

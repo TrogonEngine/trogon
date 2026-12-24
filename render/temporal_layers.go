@@ -3,7 +3,7 @@ package render
 import (
 	"sort"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // Two post-pass groups each supply a pair of layers to the merge and

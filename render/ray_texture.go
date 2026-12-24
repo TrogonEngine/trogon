@@ -1,6 +1,6 @@
 package render
 
-import "github.com/trogonengine/core/contracts/gfx"
+import "github.com/trogonengine/trogon/core/contracts/gfx"
 
 // A ray hit can sample any scene material, independent of the current
 // draw's bindings. Each distinct uploaded texture gets one filtered tile

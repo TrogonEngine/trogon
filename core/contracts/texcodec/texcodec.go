@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"sync"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // ErrInvalidBlock is returned by [Decode] for a block that is not a valid

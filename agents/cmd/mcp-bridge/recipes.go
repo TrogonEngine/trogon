@@ -7,8 +7,8 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/agent"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/agent"
 )
 
 const previewMethod = "cmd.preview"

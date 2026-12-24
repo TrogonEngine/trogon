@@ -5,8 +5,8 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/editor/project/module"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/editor/project/module"
 )
 
 // Settings returns the app's project page registry. Plugins register in

@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/editor/project/launch"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/editor/project/launch"
 )
 
 func TestPlayerFlags(t *testing.T) {

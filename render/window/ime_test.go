@@ -8,7 +8,7 @@ import (
 	"github.com/gogpu/gpucontext"
 	gogpu "github.com/trogonengine/platform"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 type imeEvents struct {

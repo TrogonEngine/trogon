@@ -9,7 +9,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/animation"
+	"github.com/trogonengine/trogon/animation"
 )
 
 func when(param string) []anim.Condition { return []anim.Condition{{Param: param, Op: anim.Set}} }

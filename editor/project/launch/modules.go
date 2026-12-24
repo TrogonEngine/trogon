@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/editor/project/module"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/window"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/editor/project/module"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/window"
 )
 
 // RendererPages is the schema shared by Studio and headless game hosts.

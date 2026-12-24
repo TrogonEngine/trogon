@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core"
-	store "github.com/trogonengine/core/world"
-	"github.com/trogonengine/editor/character"
+	"github.com/trogonengine/trogon/core"
+	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/editor/character"
 )
 
 func TestMeshCharacter(t *testing.T) {

@@ -3,8 +3,8 @@ package scenerender
 import (
 	"slices"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 type instanceTracker interface {

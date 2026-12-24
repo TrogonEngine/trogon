@@ -19,7 +19,7 @@ import (
 	"slices"
 
 	"github.com/klauspost/compress/zstd"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // Identifier is the 12 bytes a KTX 2.0 file starts with.

@@ -13,13 +13,13 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
-	store "github.com/trogonengine/core/world"
-	"github.com/trogonengine/editor/document"
-	"github.com/trogonengine/editor/extension"
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/editor/studio"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/editor/document"
+	"github.com/trogonengine/trogon/editor/extension"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/editor/studio"
 )
 
 const scenePath = "scenes/fence.scene"

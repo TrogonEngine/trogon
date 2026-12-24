@@ -4,7 +4,7 @@
     {
       "id": 1,
       "name": "world.transform",
-      "package": "github.com/trogonengine/core/contracts/world",
+      "package": "github.com/trogonengine/trogon/core/contracts/world",
       "go_type": "Transform",
       "version": 1,
       "fingerprint": "0d48fb96ca541617",
@@ -32,7 +32,7 @@
     {
       "id": 2,
       "name": "world.parent",
-      "package": "github.com/trogonengine/core/contracts/world",
+      "package": "github.com/trogonengine/trogon/core/contracts/world",
       "go_type": "Parent",
       "version": 1,
       "fingerprint": "784cb56b5f1611d0",
@@ -49,7 +49,7 @@
     {
       "id": 3,
       "name": "world.global_transform",
-      "package": "github.com/trogonengine/core/contracts/world",
+      "package": "github.com/trogonengine/trogon/core/contracts/world",
       "go_type": "GlobalTransform",
       "version": 1,
       "fingerprint": "cbf29ce484222325",
@@ -77,7 +77,7 @@
     {
       "id": 4,
       "name": "world.editor_info",
-      "package": "github.com/trogonengine/core/contracts/world",
+      "package": "github.com/trogonengine/trogon/core/contracts/world",
       "go_type": "EditorInfo",
       "version": 1,
       "fingerprint": "2e9e9b5744c59e5a",
@@ -111,7 +111,7 @@
     {
       "id": 5,
       "name": "world.name",
-      "package": "github.com/trogonengine/core/contracts/world",
+      "package": "github.com/trogonengine/trogon/core/contracts/world",
       "go_type": "Name",
       "version": 1,
       "fingerprint": "9fd26c832d8c4acf",
@@ -127,7 +127,7 @@
     {
       "id": 6,
       "name": "gfx.mesh_instance",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "MeshInstance",
       "version": 1,
       "fingerprint": "6a2de76db12c4790",
@@ -164,7 +164,7 @@
     {
       "id": 7,
       "name": "gfx.light",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "SceneLight",
       "version": 1,
       "fingerprint": "836ec012e58a75c4",
@@ -278,7 +278,7 @@
     {
       "id": 8,
       "name": "gfx.camera",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "Camera",
       "version": 1,
       "fingerprint": "aa6375caa2cace14",
@@ -307,7 +307,7 @@
     {
       "id": 9,
       "name": "gfx.sun",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "Sun",
       "version": 1,
       "fingerprint": "73f7f35f27f8409e",
@@ -360,7 +360,7 @@
     {
       "id": 10,
       "name": "physics.collider",
-      "package": "github.com/trogonengine/core/contracts/physics",
+      "package": "github.com/trogonengine/trogon/core/contracts/physics",
       "go_type": "Collider",
       "version": 1,
       "fingerprint": "30f54bd83e61928a",
@@ -435,7 +435,7 @@
     {
       "id": 11,
       "name": "physics.character",
-      "package": "github.com/trogonengine/core/contracts/physics",
+      "package": "github.com/trogonengine/trogon/core/contracts/physics",
       "go_type": "CharacterBody",
       "version": 1,
       "fingerprint": "980d82181f651e1b",
@@ -507,7 +507,7 @@
     {
       "id": 12,
       "name": "world.sibling_order",
-      "package": "github.com/trogonengine/core/contracts/world",
+      "package": "github.com/trogonengine/trogon/core/contracts/world",
       "go_type": "SiblingOrder",
       "version": 1,
       "fingerprint": "fa0e9587dfd7b387",
@@ -523,7 +523,7 @@
     {
       "id": 13,
       "name": "physics.body",
-      "package": "github.com/trogonengine/core/contracts/physics",
+      "package": "github.com/trogonengine/trogon/core/contracts/physics",
       "go_type": "RigidBody",
       "version": 1,
       "fingerprint": "80ce02366a7e1701",
@@ -600,7 +600,7 @@
     {
       "id": 14,
       "name": "physics.joint",
-      "package": "github.com/trogonengine/core/contracts/physics",
+      "package": "github.com/trogonengine/trogon/core/contracts/physics",
       "go_type": "Joint",
       "version": 1,
       "fingerprint": "05cb4a93070781c3",
@@ -733,7 +733,7 @@
     {
       "id": 15,
       "name": "gfx.fog",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "SceneFog",
       "version": 1,
       "fingerprint": "b0e28962b702c796",
@@ -817,7 +817,7 @@
     {
       "id": 16,
       "name": "gfx.decal",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "SceneDecal",
       "version": 1,
       "fingerprint": "a2b7ea4d3099610c",
@@ -859,7 +859,7 @@
     {
       "id": 17,
       "name": "gfx.morph_weights",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "MorphWeights",
       "version": 1,
       "fingerprint": "414fa1954a1ab583",
@@ -973,7 +973,7 @@
     {
       "id": 18,
       "name": "gfx.lens",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "SceneLens",
       "version": 1,
       "fingerprint": "81c0b8fb80c6d1a0",
@@ -1085,7 +1085,7 @@
     {
       "id": 19,
       "name": "gameplay.graph",
-      "package": "github.com/trogonengine/core/gameplay",
+      "package": "github.com/trogonengine/trogon/core/gameplay",
       "go_type": "Graph",
       "version": 1,
       "fingerprint": "e2bf584f99c7ef52",
@@ -1127,7 +1127,7 @@
     {
       "id": 20,
       "name": "gfx.impostor",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "SceneImpostor",
       "version": 1,
       "fingerprint": "6baddd4a9b59e158",
@@ -1143,7 +1143,7 @@
     {
       "id": 21,
       "name": "gfx.capsule_shadow",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "CapsuleShadow",
       "version": 1,
       "fingerprint": "a07deae42b806e13",
@@ -1177,7 +1177,7 @@
     {
       "id": 25,
       "name": "gfx.portal",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "ScenePortal",
       "version": 1,
       "fingerprint": "909e251a150435b5",
@@ -1256,7 +1256,7 @@
     {
       "id": 26,
       "name": "gfx.screen",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "SceneScreen",
       "version": 1,
       "fingerprint": "65966f6c5d1197c2",
@@ -1297,7 +1297,7 @@
     {
       "id": 27,
       "name": "gfx.video",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "SceneVideo",
       "version": 1,
       "fingerprint": "8649e1064fac9244",
@@ -1349,7 +1349,7 @@
     {
       "id": 30,
       "name": "gfx.fog_volume",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "SceneFogVolume",
       "version": 1,
       "fingerprint": "b6fe33ad943af5e2",
@@ -1414,7 +1414,7 @@
     {
       "id": 31,
       "name": "gfx.air",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "SceneAir",
       "version": 1,
       "fingerprint": "35b6f2d2fea18477",
@@ -1485,7 +1485,7 @@
     {
       "id": 32,
       "name": "gfx.aurora",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "SceneAurora",
       "version": 1,
       "fingerprint": "6068b81ddbb34978",
@@ -1534,7 +1534,7 @@
     {
       "id": 33,
       "name": "gfx.sky_optics",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "SceneSkyOptics",
       "version": 1,
       "fingerprint": "37a06fb1435c49ba",
@@ -1568,7 +1568,7 @@
     {
       "id": 34,
       "name": "gfx.clouds",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "SceneClouds",
       "version": 1,
       "fingerprint": "138db401414f387e",
@@ -1639,7 +1639,7 @@
     {
       "id": 35,
       "name": "gfx.volume",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "SceneVolume",
       "version": 1,
       "fingerprint": "ff6b74248d5a70c3",
@@ -1717,7 +1717,7 @@
     {
       "id": 40,
       "name": "gfx.clip_play",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "SceneClipPlay",
       "version": 1,
       "fingerprint": "4fcbd99e1061062b",
@@ -1769,7 +1769,7 @@
     {
       "id": 41,
       "name": "gfx.cloth",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "SceneCloth",
       "version": 1,
       "fingerprint": "369a4f2f2071ed9e",
@@ -1851,7 +1851,7 @@
     {
       "id": 42,
       "name": "gfx.cloth_collider",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "SceneClothCollider",
       "version": 1,
       "fingerprint": "b82168da3a9a3532",
@@ -1879,7 +1879,7 @@
     {
       "id": 43,
       "name": "gfx.tracks",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "SceneTracks",
       "version": 1,
       "fingerprint": "64d3275c059eb155",
@@ -1907,7 +1907,7 @@
     {
       "id": 44,
       "name": "gfx.track_source",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "SceneTrackSource",
       "version": 1,
       "fingerprint": "a6eac242e6c82647",
@@ -1965,7 +1965,7 @@
     {
       "id": 45,
       "name": "gfx.grass",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "SceneGrass",
       "version": 1,
       "fingerprint": "cd79868db6a6868f",
@@ -1999,7 +1999,7 @@
     {
       "id": 46,
       "name": "gfx.grass_pusher",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "SceneGrassPusher",
       "version": 1,
       "fingerprint": "064db832f3b00f05",
@@ -2027,7 +2027,7 @@
     {
       "id": 47,
       "name": "gfx.hair_volume",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "SceneHairVolume",
       "version": 1,
       "fingerprint": "d7b7217c5c1cc367",
@@ -2043,7 +2043,7 @@
     {
       "id": 50,
       "name": "gfx.post_volume",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "ScenePostVolume",
       "version": 1,
       "fingerprint": "2bdf1b4aa5f04505",
@@ -2350,7 +2350,7 @@
     {
       "id": 51,
       "name": "gfx.heat_haze",
-      "package": "github.com/trogonengine/core/contracts/gfx",
+      "package": "github.com/trogonengine/trogon/core/contracts/gfx",
       "go_type": "SceneHeatHaze",
       "version": 1,
       "fingerprint": "f476ee63f3c4f13b",

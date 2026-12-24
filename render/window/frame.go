@@ -42,7 +42,7 @@ type FrameTarget struct {
 // and DrawFrame returns nil, when the frame has no image: a minimized window,
 // a surface being recreated, or a scene that asked for the image in vain.
 //
-// [render.SystemDraw]: https://pkg.go.dev/github.com/trogonengine/render#SystemDraw
+// [render.SystemDraw]: https://pkg.go.dev/github.com/trogonengine/trogon/render#SystemDraw
 func (p *Plugin) DrawFrame(draw func(FrameTarget) error) error {
 	if p.dc == nil {
 		return errors.New("window: DrawFrame outside FrameDraw")

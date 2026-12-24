@@ -9,7 +9,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // A request queued against a world is dropped when the world is restored

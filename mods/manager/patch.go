@@ -10,8 +10,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/mods/records"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/mods/records"
 )
 
 // WritePatch creates an editable mod folder from the winning values of

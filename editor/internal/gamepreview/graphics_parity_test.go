@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trogonengine/editor/internal/framepipe"
+	"github.com/trogonengine/trogon/editor/internal/framepipe"
 )
 
 // Use Studio's actual build, child lifetime and frame transport. The room

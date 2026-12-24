@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/editor/extension"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/extension"
 )
 
 // The keys that the three key handlers take and the table leaves out, each

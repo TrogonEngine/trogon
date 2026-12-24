@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/trogonengine/core/vec"
+	"github.com/trogonengine/trogon/core/vec"
 )
 
 // The tests in this file guard the determinism rule of blueprint §3: scalar

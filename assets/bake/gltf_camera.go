@@ -3,7 +3,7 @@ package bake
 import (
 	"fmt"
 
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 func (im *gltfImport) readCameras() error {

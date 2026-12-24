@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/editor/internal/framepipe"
+	"github.com/trogonengine/trogon/editor/internal/framepipe"
 )
 
 // A snapshot belongs to the game. The editor passes its bytes through
@@ -20,8 +20,8 @@ func TestPreviewSnapshot(t *testing.T) {
 import (
     "image"
     "os"
-    "github.com/trogonengine/core"
-    "github.com/trogonengine/editor/preview"
+    "github.com/trogonengine/trogon/core"
+    "github.com/trogonengine/trogon/editor/preview"
 )
 func main() {
     b, err := os.ReadFile(os.Getenv("TROGON_SNAPSHOT"))

@@ -9,10 +9,10 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/assets/bake/glbtest"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/editor/browser"
+	"github.com/trogonengine/trogon/assets/bake/glbtest"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/browser"
 )
 
 const testMaterial = `{"schema_version": 1, "base_color": [1, 0.8, 0.2, 1]}`

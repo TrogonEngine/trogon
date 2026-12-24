@@ -5,7 +5,7 @@ import (
 	"image"
 	"slices"
 
-	"github.com/trogonengine/core/gameplay"
+	"github.com/trogonengine/trogon/core/gameplay"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 

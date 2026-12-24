@@ -6,8 +6,8 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/trogonengine/agents/internal/params"
-	"github.com/trogonengine/core/contracts/agent"
+	"github.com/trogonengine/trogon/agents/internal/params"
+	"github.com/trogonengine/trogon/core/contracts/agent"
 )
 
 // inputs supplies hints for methods this build knows. Only the host catalog

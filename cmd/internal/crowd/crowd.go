@@ -30,16 +30,16 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/characters"
-	"github.com/trogonengine/characters/presence"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/world"
-	nav "github.com/trogonengine/navigation"
+	"github.com/trogonengine/trogon/characters"
+	"github.com/trogonengine/trogon/characters/presence"
 	"github.com/trogonengine/trogon/cmd/internal/crowd/person"
 	"github.com/trogonengine/trogon/cmd/internal/crowd/speech"
 	"github.com/trogonengine/trogon/cmd/internal/tour"
-	"github.com/trogonengine/worlds/terrain"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	nav "github.com/trogonengine/trogon/navigation"
+	"github.com/trogonengine/trogon/worlds/terrain"
 )
 
 // WorldName is the play world the game creates and runs in.

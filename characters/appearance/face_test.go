@@ -3,7 +3,7 @@ package appearance
 import (
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 func TestFaceLayers(t *testing.T) {

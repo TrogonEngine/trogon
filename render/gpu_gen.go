@@ -5,8 +5,8 @@ package render
 import (
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/wgsl"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/wgsl"
 )
 
 var _ = mgl32.Vec4{} // used by some generated structs

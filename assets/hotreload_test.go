@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	passets "github.com/trogonengine/assets"
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/assets"
+	passets "github.com/trogonengine/trogon/assets"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // The M2 exit gates ask for shader and scene hot reload in under 200 ms.

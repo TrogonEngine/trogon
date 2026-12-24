@@ -16,10 +16,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/assets/bake/bc"
-	"github.com/trogonengine/assets/bake/glbtest"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/assets/bake/bc"
+	"github.com/trogonengine/trogon/assets/bake/glbtest"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 var testGUID = assets.MustParseGUID("0b5c3f6e-8a7d-4c1b-9e2f-3a4b5c6d7e8f")

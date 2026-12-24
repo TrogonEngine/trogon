@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/core/vec"
+	"github.com/trogonengine/trogon/core/vec"
 )
 
 // TestDispatchMatchesScalar compares each kernel's unsuffixed name with its

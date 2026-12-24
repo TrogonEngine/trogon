@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/editor/character"
-	"github.com/trogonengine/editor/internal/gamepreview"
-	"github.com/trogonengine/editor/map2d"
-	"github.com/trogonengine/editor/preview/control"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/character"
+	"github.com/trogonengine/trogon/editor/internal/gamepreview"
+	"github.com/trogonengine/trogon/editor/map2d"
+	"github.com/trogonengine/trogon/editor/preview/control"
 )
 
 // numberTyper clicks and types numbers in a window of the smallest size.

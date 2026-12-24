@@ -19,11 +19,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/editor/document"
-	"github.com/trogonengine/editor/internal/materialfile"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/editor/document"
+	"github.com/trogonengine/trogon/editor/internal/materialfile"
 )
 
 type Document struct {

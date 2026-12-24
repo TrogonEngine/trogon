@@ -13,10 +13,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/editor/character"
-	projectcfg "github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/editor/character"
+	projectcfg "github.com/trogonengine/trogon/editor/project"
 )
 
 // Binding identifies a single consumer field. A zero GUID denotes a path.

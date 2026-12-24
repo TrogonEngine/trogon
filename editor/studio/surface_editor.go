@@ -10,13 +10,13 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/editor/material"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/surfaces"
-	"github.com/trogonengine/render/testscene"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/editor/material"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/surfaces"
+	"github.com/trogonengine/trogon/render/testscene"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 

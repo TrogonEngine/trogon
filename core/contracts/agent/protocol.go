@@ -28,7 +28,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // APIVersion is the agent API version, MAJOR.MINOR.PATCH. Within one major

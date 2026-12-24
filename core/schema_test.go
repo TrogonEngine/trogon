@@ -15,7 +15,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 var update = flag.Bool("update", false, "rewrite golden files")

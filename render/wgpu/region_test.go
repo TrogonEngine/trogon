@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 func TestReadTextureMip(t *testing.T) {

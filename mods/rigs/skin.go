@@ -7,8 +7,8 @@ import (
 	"slices"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // Skin pairs a mesh's baked vertex weights with its mod rig. The vertex

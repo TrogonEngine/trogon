@@ -7,7 +7,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/trogonengine/editor/document"
+	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/ui/screen"
 	"github.com/trogonengine/ui/screen/game"
 )

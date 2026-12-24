@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trogonengine/editor/browser"
+	"github.com/trogonengine/trogon/editor/browser"
 )
 
 // An importField is one setting that the importer of a file reads from the

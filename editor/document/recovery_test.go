@@ -12,8 +12,8 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/trogonengine/core"
-	store "github.com/trogonengine/core/world"
+	"github.com/trogonengine/trogon/core"
+	store "github.com/trogonengine/trogon/core/world"
 )
 
 func TestEditorCrashRecovery(t *testing.T) {

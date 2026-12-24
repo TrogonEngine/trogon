@@ -6,9 +6,9 @@ import (
 	"math"
 	"uuid"
 
-	anim "github.com/trogonengine/animation"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
+	anim "github.com/trogonengine/trogon/animation"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // SystemAnimate is the FixedUpdate system that puts the joints of every

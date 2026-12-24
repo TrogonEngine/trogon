@@ -3,7 +3,7 @@ package physics_test
 import (
 	"testing"
 
-	"github.com/trogonengine/core/exact/exacttest"
+	"github.com/trogonengine/trogon/core/exact/exacttest"
 )
 
 // The same step gives the same bits on every processor.

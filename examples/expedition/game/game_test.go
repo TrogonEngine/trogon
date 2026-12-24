@@ -4,7 +4,7 @@ import (
 	"image"
 	"testing"
 
-	"github.com/trogonengine/navigation"
+	"github.com/trogonengine/trogon/navigation"
 	"github.com/trogonengine/trogon/plugin/trail"
 )
 

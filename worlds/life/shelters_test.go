@@ -4,10 +4,10 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/world"
-	"github.com/trogonengine/procedural"
-	"github.com/trogonengine/worlds/life"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/worlds/life"
 )
 
 func TestShelterAlertOffscreen(t *testing.T) {

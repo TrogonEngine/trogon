@@ -16,9 +16,9 @@ import (
 	"math"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/procedural"
-	"github.com/trogonengine/worlds"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/worlds"
 )
 
 // Limit is how far from the origin the terrain reaches on X and Z, in

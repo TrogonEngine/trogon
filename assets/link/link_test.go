@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/assets/link"
+	"github.com/trogonengine/trogon/assets/link"
 )
 
 var quiet = slog.New(slog.DiscardHandler)

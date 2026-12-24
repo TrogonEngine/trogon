@@ -11,8 +11,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/trogonengine/core"
 	"github.com/trogonengine/trogon"
+	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/plugin"
 )
 

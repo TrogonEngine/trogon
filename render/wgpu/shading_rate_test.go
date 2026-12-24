@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // A device without shading rates refuses all of it, and one with them knows

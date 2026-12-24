@@ -14,9 +14,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/editor/document"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/editor/document"
 )
 
 // A consuming asset reads the material by GUID. This exercises the real

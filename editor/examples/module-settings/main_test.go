@@ -4,8 +4,8 @@ import (
 	"flag"
 	"testing"
 
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/editor/project/launch"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/editor/project/launch"
 )
 
 func workload(t *testing.T, profile string, args ...string) report {

@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core/exact"
+	"github.com/trogonengine/trogon/core/exact"
 )
 
 func GoodSum(x, y, z float64) float64 { return float64(x*y) + z }

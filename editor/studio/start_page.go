@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 // maxRecent is how many projects Studio remembers.

@@ -1,9 +1,9 @@
 package launch_test
 
 import (
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/editor/project/launch"
-	"github.com/trogonengine/render"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/editor/project/launch"
+	"github.com/trogonengine/trogon/render"
 	"testing"
 )
 

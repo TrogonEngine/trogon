@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/core/gameplay"
+	"github.com/trogonengine/trogon/core/gameplay"
 )
 
 type Axis int

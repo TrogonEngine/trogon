@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/mods/manager"
+	"github.com/trogonengine/trogon/mods/manager"
 )
 
 func TestLiveRejectionsAndDisable(t *testing.T) {

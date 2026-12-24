@@ -7,7 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core/contracts/map2d"
+	"github.com/trogonengine/trogon/core/contracts/map2d"
 )
 
 // TileRect is a rectangle of cells of a tile map: its bottom left cell and

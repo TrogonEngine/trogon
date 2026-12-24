@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/playtest"
-	"github.com/trogonengine/procedural"
-	"github.com/trogonengine/worlds"
+	"github.com/trogonengine/trogon/playtest"
+	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/worlds"
 )
 
 func project(t *testing.T, edit func(*worlds.RoadConfig), workers int) Project {

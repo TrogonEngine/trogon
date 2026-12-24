@@ -14,16 +14,16 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/assets/bake/glbtest"
-	"github.com/trogonengine/core"
-	contract "github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/contracts/world/worldtest"
-	"github.com/trogonengine/editor/internal/gamepreview"
-	"github.com/trogonengine/render"
+	"github.com/trogonengine/trogon/assets/bake/glbtest"
+	"github.com/trogonengine/trogon/core"
+	contract "github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
+	"github.com/trogonengine/trogon/editor/internal/gamepreview"
+	"github.com/trogonengine/trogon/render"
 )
 
 func docBytes(t *testing.T, s *studio) []byte {

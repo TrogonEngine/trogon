@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 func addProfile(t *testing.T, st world.Store, m Movement) {

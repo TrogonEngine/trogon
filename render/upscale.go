@@ -2,7 +2,7 @@ package render
 
 import (
 	"fmt"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // Upscaler is independent of scene anti-aliasing. The zero value uses

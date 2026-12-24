@@ -52,10 +52,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/perf"
-	"github.com/trogonengine/core/script"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/perf"
+	"github.com/trogonengine/trogon/core/script"
 )
 
 // Defaults for [Config].

@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/trogonengine/mods/rigs"
+	"github.com/trogonengine/trogon/mods/rigs"
 )
 
 func playerOK(t *testing.T, err error) {

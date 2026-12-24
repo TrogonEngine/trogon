@@ -8,8 +8,8 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 func TestSessionWriter(t *testing.T) {

@@ -5,9 +5,9 @@ package wgpu
 import (
 	"fmt"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
 	gw "github.com/trogonengine/gpu"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // Resolve in the same submission as the compute writes. Mapping is polled

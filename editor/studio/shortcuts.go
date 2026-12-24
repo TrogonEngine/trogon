@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/platform"
 )
 
 // matches reports whether every word of the query is in the text.

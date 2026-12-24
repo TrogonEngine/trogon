@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/map2d"
+	"github.com/trogonengine/trogon/core/contracts/map2d"
 )
 
 // level returns a w by h map with one solid layer: ground whose height

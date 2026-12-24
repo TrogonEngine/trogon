@@ -25,7 +25,7 @@ const goodMatrix = `{
   "sdk": "v0.1.0-alpha.12",
   "go": "1.27",
   "toolchain": "go1.27.1",
-  "modules": [{"path": "github.com/trogonengine/core", "version": "v0.1.0-alpha.1", "indirect": false}],
+  "modules": [{"path": "github.com/trogonengine/trogon/core", "version": "v0.1.0-alpha.1", "indirect": false}],
   "replacements": [{"path": "github.com/gogpu/wgpu", "version": "v0.35.6",
     "fork": "github.com/trogonengine/gpu", "forkVersion": "v0.0.0-20261214042956-d54f58316b9b"}]
 }
@@ -41,7 +41,7 @@ func info(t *testing.T, tool string, edits ...string) *debug.BuildInfo {
 		"mod\tgithub.com/trogonengine/trogon\tv0.1.0-alpha.12\t",
 		"dep\tgithub.com/gogpu/wgpu\tv0.35.6\th1:a=",
 		"=>\tgithub.com/trogonengine/gpu\tv0.0.0-20261214042956-d54f58316b9b\th1:b=",
-		"dep\tgithub.com/trogonengine/core\tv0.1.0-alpha.1\th1:c=",
+		"dep\tgithub.com/trogonengine/trogon/core\tv0.1.0-alpha.1\th1:c=",
 		"build\t-buildmode=exe",
 		"build\t-compiler=gc",
 		"build\t-trimpath=true",
@@ -218,7 +218,7 @@ func TestRejectedBundles(t *testing.T) {
 		{"other pin", func(t *testing.T, b *bundle) {
 			b.infos["scenefmt"] = info(t, "scenefmt", "core\tv0.1.0-alpha.1", "core\tv0.1.0-alpha.2")
 			b.seal(t)
-		}, nil, "github.com/trogonengine/core v0.1.0-alpha.2, the matrix pins v0.1.0-alpha.1"},
+		}, nil, "github.com/trogonengine/trogon/core v0.1.0-alpha.2, the matrix pins v0.1.0-alpha.1"},
 		{"unlisted Trogon module", func(t *testing.T, b *bundle) {
 			b.infos["scenefmt"] = info(t, "scenefmt", "trogonengine/core", "trogonengine/extra")
 			b.seal(t)
@@ -238,11 +238,11 @@ func TestRejectedBundles(t *testing.T) {
 		{"unlisted replacement", func(t *testing.T, b *bundle) {
 			b.infos["scenefmt"] = info(t, "scenefmt", "\th1:c=\n", "\th1:c=\n=>\tgithub.com/example/core\tv1.0.0\th1:d=\n")
 			b.seal(t)
-		}, nil, "github.com/trogonengine/core is replaced by github.com/example/core, which the matrix does not list"},
+		}, nil, "github.com/trogonengine/trogon/core is replaced by github.com/example/core, which the matrix does not list"},
 		{"unverified module", func(t *testing.T, b *bundle) {
 			b.infos["scenefmt"] = info(t, "scenefmt", "\th1:c=", "\t")
 			b.seal(t)
-		}, nil, "github.com/trogonengine/core v0.1.0-alpha.1 has no module checksum"},
+		}, nil, "github.com/trogonengine/trogon/core v0.1.0-alpha.1 has no module checksum"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b := newBundle(t)

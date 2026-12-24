@@ -12,7 +12,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/contracts/agent"
 )
 
 // sessionPresence is one session's presence in one world, guarded by

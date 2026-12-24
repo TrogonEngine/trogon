@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/editor/material"
-	"github.com/trogonengine/render/surfaces"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/editor/material"
+	"github.com/trogonengine/trogon/render/surfaces"
 )
 
 func TestExport(t *testing.T) {

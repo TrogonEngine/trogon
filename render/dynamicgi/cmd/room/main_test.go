@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/wgpu"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/wgpu"
 )
 
 func openRoom(t *testing.T, options roomOptions, backend gfx.Backend) *wgpu.Device {

@@ -4,7 +4,7 @@
     {
       "id": 120,
       "name": "physics.ragdoll",
-      "package": "github.com/trogonengine/physics/ragdoll",
+      "package": "github.com/trogonengine/trogon/physics/ragdoll",
       "go_type": "Ragdoll",
       "version": 1,
       "fingerprint": "d4aa51464bc77ffa",
@@ -82,7 +82,7 @@
     {
       "id": 121,
       "name": "physics.ragdoll_joint",
-      "package": "github.com/trogonengine/physics/ragdoll",
+      "package": "github.com/trogonengine/trogon/physics/ragdoll",
       "go_type": "Link",
       "version": 1,
       "fingerprint": "21bdd4b2c7b8c09e",
@@ -128,7 +128,7 @@
     {
       "id": 122,
       "name": "physics.ragdoll_part",
-      "package": "github.com/trogonengine/physics/ragdoll",
+      "package": "github.com/trogonengine/trogon/physics/ragdoll",
       "go_type": "Part",
       "version": 1,
       "fingerprint": "0c1e8dc877943dcf",
@@ -145,7 +145,7 @@
     {
       "id": 123,
       "name": "physics.compound",
-      "package": "github.com/trogonengine/physics",
+      "package": "github.com/trogonengine/trogon/physics",
       "go_type": "CompoundShape",
       "version": 1,
       "fingerprint": "13933484d28ad806",

@@ -1,6 +1,6 @@
 package render
 
-import "github.com/trogonengine/core/contracts/gfx"
+import "github.com/trogonengine/trogon/core/contracts/gfx"
 
 // Allocate on first use, and keep each view's target until its size
 // bucket is retired. Live weather changes require no texture churn.

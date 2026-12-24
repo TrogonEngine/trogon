@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/gameplay"
-	"github.com/trogonengine/core/gameplay/code"
-	store "github.com/trogonengine/core/world"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/gameplay"
+	"github.com/trogonengine/trogon/core/gameplay/code"
+	store "github.com/trogonengine/trogon/core/world"
 )
 
 func TestNestedBranchesAndGuards(t *testing.T) {

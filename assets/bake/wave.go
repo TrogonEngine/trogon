@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/trogonengine/core/contracts/audio"
+	"github.com/trogonengine/trogon/core/contracts/audio"
 )
 
 // DecodeWAV imports interleaved mono/stereo RIFF PCM or IEEE float samples.

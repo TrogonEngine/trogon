@@ -3,8 +3,8 @@ package render
 import (
 	"fmt"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/neuraltexture"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/neuraltexture"
 )
 
 type neuralPipelines struct {

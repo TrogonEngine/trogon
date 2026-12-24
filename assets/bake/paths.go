@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/assets/bake/vfs"
+	"github.com/trogonengine/trogon/assets/bake/vfs"
 )
 
 // Paths under an asset root are exact-case and NFC on every OS and in the

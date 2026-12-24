@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trogonengine/editor/gameui"
+	"github.com/trogonengine/trogon/editor/gameui"
 	"github.com/trogonengine/ui/screen"
 )
 

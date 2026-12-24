@@ -6,7 +6,7 @@ import (
 	"math"
 	"testing"
 
-	env "github.com/trogonengine/core/contracts/gfx/ibl"
+	env "github.com/trogonengine/trogon/core/contracts/gfx/ibl"
 )
 
 const prefix = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n"

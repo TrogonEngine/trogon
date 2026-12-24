@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/editor/browser"
-	"github.com/trogonengine/editor/material"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/browser"
+	"github.com/trogonengine/trogon/editor/material"
 )
 
 func TestAssetPanelFiles(t *testing.T) {

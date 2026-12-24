@@ -4,7 +4,7 @@ import (
 	"math/bits"
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // DeriveID returns the stable ID of the n-th entity spawned without an ID

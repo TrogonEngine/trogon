@@ -6,8 +6,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core/contracts/physics"
-	physicsplugin "github.com/trogonengine/physics"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	physicsplugin "github.com/trogonengine/trogon/physics"
 )
 
 func TestCompoundMassProperties(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 	"runtime/debug"
 	"sync/atomic"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // shaderDisk only contains SPIR-V from the renderer's embedded programs.

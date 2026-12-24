@@ -1,6 +1,6 @@
 package gfx
 
-import "github.com/trogonengine/core"
+import "github.com/trogonengine/trogon/core"
 
 // Packets is the hand-off of frame packets from extraction to rendering:
 // two packets, one being filled and one being drawn (§5.2).

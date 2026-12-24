@@ -3,7 +3,7 @@ package render
 import (
 	"math"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // prepareDepthBatches joins consecutive opaque submeshes for depth-only

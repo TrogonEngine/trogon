@@ -9,10 +9,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/dynamicgi/photometry"
-	"github.com/trogonengine/render/dynamicgi/windfield"
-	"github.com/trogonengine/render/wgsl"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/dynamicgi/photometry"
+	"github.com/trogonengine/trogon/render/dynamicgi/windfield"
+	"github.com/trogonengine/trogon/render/wgsl"
 )
 
 // builtinShaders are the renderer's WGSL files. Programs and includable

@@ -5,7 +5,7 @@ import (
 	"slices"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // Spawn stores the complete entity as one journal step. As with Paste, a

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // level is a resource whose captures can be taken again.

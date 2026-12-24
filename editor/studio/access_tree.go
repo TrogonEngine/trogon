@@ -7,8 +7,8 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/ui/screen"
 )
 

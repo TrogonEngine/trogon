@@ -2,7 +2,7 @@ package scenerender
 
 import (
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // Retain only the rest bounds of vertices influenced by each joint and

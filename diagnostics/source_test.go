@@ -3,9 +3,9 @@ package diagnostics_test
 import (
 	"testing"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/perf"
-	"github.com/trogonengine/diagnostics"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/perf"
+	"github.com/trogonengine/trogon/diagnostics"
 )
 
 // A host can keep its own frame history after the diagnostics ring wraps.

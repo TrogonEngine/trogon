@@ -6,9 +6,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/mods/manager"
-	"github.com/trogonengine/mods/quests"
-	"github.com/trogonengine/mods/records"
+	"github.com/trogonengine/trogon/mods/manager"
+	"github.com/trogonengine/trogon/mods/quests"
+	"github.com/trogonengine/trogon/mods/records"
 )
 
 func check(t *testing.T, err error) {

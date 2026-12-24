@@ -4,7 +4,7 @@ package null
 
 import (
 	"errors"
-	"github.com/trogonengine/core/contracts/audio"
+	"github.com/trogonengine/trogon/core/contracts/audio"
 )
 
 type Device struct {

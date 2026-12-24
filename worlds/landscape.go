@@ -3,7 +3,7 @@ package worlds
 import (
 	"maps"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 // Stroke is one reversible landscape edit. X and Z are metres, Y is

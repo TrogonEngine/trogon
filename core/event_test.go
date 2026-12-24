@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // damageEvent and stepEvent are plain-value events, as the bus requires.

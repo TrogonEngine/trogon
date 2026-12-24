@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/assets/bake/glbtest"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/assets/bake/glbtest"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // glb collects accessors for a test file.

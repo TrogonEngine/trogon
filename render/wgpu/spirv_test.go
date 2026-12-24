@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/internal/builtinshader"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/internal/builtinshader"
 )
 
 func TestCompileSPIRV(t *testing.T) {

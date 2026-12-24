@@ -1,7 +1,7 @@
 package inspector
 
 import (
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 	"math"
 	"testing"
 )

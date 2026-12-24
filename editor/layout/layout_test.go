@@ -13,15 +13,15 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/core/contracts/world"
-	store "github.com/trogonengine/core/world"
-	"github.com/trogonengine/editor/document"
-	"github.com/trogonengine/editor/layout"
-	"github.com/trogonengine/editor/map2d"
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/worlds"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/editor/document"
+	"github.com/trogonengine/trogon/editor/layout"
+	"github.com/trogonengine/trogon/editor/map2d"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/worlds"
 )
 
 func must(t *testing.T, err error) {

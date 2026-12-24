@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/editor/document"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/document"
 )
 
 // Movement is an individual character's side-view controller profile.

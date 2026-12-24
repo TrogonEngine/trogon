@@ -6,14 +6,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core"
-	cp "github.com/trogonengine/core/contracts/physics"
-	cw "github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/world"
-	"github.com/trogonengine/physics"
-	"github.com/trogonengine/procedural"
-	"github.com/trogonengine/worlds"
-	"github.com/trogonengine/worlds/life"
+	"github.com/trogonengine/trogon/core"
+	cp "github.com/trogonengine/trogon/core/contracts/physics"
+	cw "github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/physics"
+	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/worlds"
+	"github.com/trogonengine/trogon/worlds/life"
 )
 
 // A fixed 8x8 window sees 64 objects as the rest of the campaign grows.

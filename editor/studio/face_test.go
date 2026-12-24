@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/editor/character"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/character"
 )
 
 func TestFaceSpeech(t *testing.T) {

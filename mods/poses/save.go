@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 type savedTrack struct {

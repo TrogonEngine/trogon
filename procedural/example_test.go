@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 func ExampleGraph_Walk() {

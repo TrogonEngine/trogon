@@ -5,8 +5,8 @@ import (
 	"slices"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // PlayChanges is what a user chose to keep of a running copy of the scene.

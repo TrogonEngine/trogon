@@ -9,7 +9,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/trogonengine/text/fonts"
+	"github.com/trogonengine/trogon/text/fonts"
 )
 
 // collection joins single fonts into a TrueType collection.

@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/physics"
 )
 
 // tiles is a row of n 1 m tiles from x on, with their tops at y.

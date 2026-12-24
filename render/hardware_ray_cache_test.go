@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/null"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/null"
 )
 
 // Two instances of one static part and two distinct poses of another mesh.

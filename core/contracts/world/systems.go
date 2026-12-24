@@ -1,6 +1,6 @@
 package world
 
-import "github.com/trogonengine/core"
+import "github.com/trogonengine/trogon/core"
 
 // System is a system that runs once per world (blueprint §7: systems are
 // per world). Register it with [Systems.AddSystem]; the world plugin turns

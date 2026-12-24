@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // decodeValue reads a JSON field value of the given kind: a boolean, an

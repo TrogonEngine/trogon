@@ -6,9 +6,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/audio3d"
-	"github.com/trogonengine/audio3d/binaural"
-	"github.com/trogonengine/audio3d/surround"
+	"github.com/trogonengine/trogon/audio3d"
+	"github.com/trogonengine/trogon/audio3d/binaural"
+	"github.com/trogonengine/trogon/audio3d/surround"
 )
 
 type monoPCM []float32

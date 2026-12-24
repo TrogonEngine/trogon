@@ -9,7 +9,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/physics"
 )
 
 func events(s *Space) string {

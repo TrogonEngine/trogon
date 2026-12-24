@@ -29,7 +29,7 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 const (

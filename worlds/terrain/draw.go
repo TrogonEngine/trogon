@@ -11,12 +11,12 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/procedural"
-	"github.com/trogonengine/worlds"
-	"github.com/trogonengine/worlds/terrain/internal/land"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/worlds"
+	"github.com/trogonengine/trogon/worlds/terrain/internal/land"
 )
 
 // drawer is the drawing half. It draws one world: the patches of shown,

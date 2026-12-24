@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/trogonengine/editor/map2d"
+	"github.com/trogonengine/trogon/editor/map2d"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 

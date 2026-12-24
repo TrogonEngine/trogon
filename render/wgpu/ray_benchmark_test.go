@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // BenchmarkRaySceneUpdate measures a completed scene replacement including

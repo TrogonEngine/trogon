@@ -9,8 +9,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // Human says which joints of a skeleton are whose, by their index, -1 for one

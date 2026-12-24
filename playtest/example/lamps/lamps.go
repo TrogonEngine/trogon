@@ -18,7 +18,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/playtest"
+	"github.com/trogonengine/trogon/playtest"
 )
 
 // Scene is the authored document: lamps by id and whether each starts lit.

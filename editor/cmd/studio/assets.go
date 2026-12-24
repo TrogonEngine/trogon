@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/trogonengine/editor/browser"
+	"github.com/trogonengine/trogon/editor/browser"
 )
 
 func assetCommand(ctx context.Context, out io.Writer, project, from, to, token string) error {

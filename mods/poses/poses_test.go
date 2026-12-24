@@ -10,13 +10,13 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/mods/manager"
-	"github.com/trogonengine/mods/placements"
-	"github.com/trogonengine/mods/poses"
-	"github.com/trogonengine/mods/records"
-	"github.com/trogonengine/mods/scripting"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/mods/manager"
+	"github.com/trogonengine/trogon/mods/placements"
+	"github.com/trogonengine/trogon/mods/poses"
+	"github.com/trogonengine/trogon/mods/records"
+	"github.com/trogonengine/trogon/mods/scripting"
 )
 
 const (

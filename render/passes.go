@@ -4,7 +4,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // passList keeps passes sorted by order; equal orders keep registration

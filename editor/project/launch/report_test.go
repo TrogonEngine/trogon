@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/editor/project/launch"
-	"github.com/trogonengine/editor/project/module"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/editor/project/launch"
+	"github.com/trogonengine/trogon/editor/project/module"
 )
 
 func TestReportMatchesHostAndOmitsUnknownPayloads(t *testing.T) {

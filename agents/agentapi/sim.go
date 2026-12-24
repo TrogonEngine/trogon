@@ -7,8 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/agent"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/agent"
 )
 
 // simWorld resolves the world of a sim.* call: a play world that this

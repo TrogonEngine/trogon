@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 const punctualLights = "KHR_lights_punctual"

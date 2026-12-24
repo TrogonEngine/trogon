@@ -6,8 +6,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/animation"
-	"github.com/trogonengine/animation/retarget"
+	"github.com/trogonengine/trogon/animation"
+	"github.com/trogonengine/trogon/animation/retarget"
 )
 
 // giant has longer legs than the source, split differently at the knee, so

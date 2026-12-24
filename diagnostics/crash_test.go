@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // crashChildEnv names the report directory when the test binary runs as

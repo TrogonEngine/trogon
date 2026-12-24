@@ -9,8 +9,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/trogonengine/editor/internal/studioupdate"
-	"github.com/trogonengine/editor/studio"
+	"github.com/trogonengine/trogon/editor/internal/studioupdate"
+	"github.com/trogonengine/trogon/editor/studio"
 )
 
 // Watch one optional project file. Reopen it to follow atomic saves and

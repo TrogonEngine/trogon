@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trogonengine/core"
-	modruntime "github.com/trogonengine/mods/runtime"
 	"github.com/trogonengine/trogon"
+	"github.com/trogonengine/trogon/core"
+	modruntime "github.com/trogonengine/trogon/mods/runtime"
 )
 
 // TestSaveFolder checks that a game that could not save its progress on

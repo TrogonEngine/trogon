@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/platform"
 	ubutton "github.com/trogonengine/ui/core/button"
 	"github.com/trogonengine/ui/core/gauge"
 	"github.com/trogonengine/ui/screen"

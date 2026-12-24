@@ -8,8 +8,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/trogonengine/assets/bake/alembic"
-	"github.com/trogonengine/assets/bake/alembic/abctest"
+	"github.com/trogonengine/trogon/assets/bake/alembic"
+	"github.com/trogonengine/trogon/assets/bake/alembic/abctest"
 )
 
 func TestSamples(t *testing.T) {

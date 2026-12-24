@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/trogonengine/animation"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/navigation"
-	"github.com/trogonengine/playtest"
 	"github.com/trogonengine/trogon"
+	"github.com/trogonengine/trogon/animation"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/navigation"
+	"github.com/trogonengine/trogon/playtest"
 )
 
 func TestSimulationHost(t *testing.T) {

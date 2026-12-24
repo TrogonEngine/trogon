@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
 )
 
 // ColorTable is a colour look made in a grading program: curves, then a cube

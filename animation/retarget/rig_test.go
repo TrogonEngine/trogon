@@ -7,8 +7,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/animation"
-	"github.com/trogonengine/animation/retarget"
+	"github.com/trogonengine/trogon/animation"
+	"github.com/trogonengine/trogon/animation/retarget"
 )
 
 // body describes a synthetic humanoid. All lengths are metres before unit.

@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/trogonengine/assets"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/editor/preview/control"
+	"github.com/trogonengine/trogon/assets"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/editor/preview/control"
 )
 
 // LiveStatus describes the last build. Generation counts accepted replacements.

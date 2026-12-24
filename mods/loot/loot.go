@@ -9,8 +9,8 @@ import (
 	"slices"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/mods/records"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/mods/records"
 )
 
 const (

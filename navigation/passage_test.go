@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	nav "github.com/trogonengine/navigation"
+	nav "github.com/trogonengine/trogon/navigation"
 )
 
 func passageGrid(n int) nav.Grid {

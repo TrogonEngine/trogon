@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/qmuntal/gltf"
-	"github.com/trogonengine/characters"
+	"github.com/trogonengine/trogon/characters"
 )
 
 // ReimportItem is a reference in the open preset, with replacement

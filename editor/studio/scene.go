@@ -7,16 +7,16 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/gameplay"
-	"github.com/trogonengine/editor/layout"
-	"github.com/trogonengine/editor/map2d"
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/editor/tilemap"
-	"github.com/trogonengine/worlds/terrain"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/gameplay"
+	"github.com/trogonengine/trogon/editor/layout"
+	"github.com/trogonengine/trogon/editor/map2d"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/editor/tilemap"
+	"github.com/trogonengine/trogon/worlds/terrain"
 )
 
 // Only values cross from a document or play world to the window. A store

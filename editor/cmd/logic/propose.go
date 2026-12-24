@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/editor/internal/rulechange"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/internal/rulechange"
 )
 
 func findGraph(graphs []graph, name string) (*graph, error) {

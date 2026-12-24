@@ -4,11 +4,11 @@ import (
 	"context"
 	"io"
 
-	"github.com/trogonengine/assets/pak"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/mods/manager"
-	"github.com/trogonengine/mods/runtime"
+	"github.com/trogonengine/trogon/assets/pak"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/mods/manager"
+	"github.com/trogonengine/trogon/mods/runtime"
 )
 
 // OpenModPack adapts the release pack reader to the independent mod manager.

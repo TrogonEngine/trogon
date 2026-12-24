@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	a "github.com/trogonengine/core/contracts/audio"
+	a "github.com/trogonengine/trogon/core/contracts/audio"
 )
 
 // fakeBrowser installs a Web Audio context that is always running and a

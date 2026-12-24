@@ -15,16 +15,16 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/assets"
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/assets/link"
-	"github.com/trogonengine/core"
-	contract "github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/editor/browser"
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/render/testscene"
+	"github.com/trogonengine/trogon/assets"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/assets/link"
+	"github.com/trogonengine/trogon/core"
+	contract "github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/browser"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/render/testscene"
 )
 
 // library serves what the viewport draws: Studio's own shapes, and the files

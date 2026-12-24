@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core/gameplay"
+	"github.com/trogonengine/trogon/core/gameplay"
 )
 
 func TestCompiledRules(t *testing.T) {

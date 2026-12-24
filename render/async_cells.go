@@ -5,7 +5,7 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // CellDecoder reads or generates CPU data in the background. The handles

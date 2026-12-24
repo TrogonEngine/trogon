@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trogonengine/editor/character"
+	"github.com/trogonengine/trogon/editor/character"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 

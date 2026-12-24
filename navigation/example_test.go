@@ -5,7 +5,7 @@ import (
 	"log"
 	"uuid"
 
-	nav "github.com/trogonengine/navigation"
+	nav "github.com/trogonengine/trogon/navigation"
 )
 
 // A guard wades through mud only if it must, and jumps off a ledge that

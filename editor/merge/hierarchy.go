@@ -7,7 +7,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 const parent = "world.parent"

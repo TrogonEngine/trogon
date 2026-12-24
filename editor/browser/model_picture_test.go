@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/trogonengine/assets/bake/glbtest"
+	"github.com/trogonengine/trogon/assets/bake/glbtest"
 )
 
 // twoPlates is a model with a red plate at the left and a green one at the

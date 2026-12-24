@@ -5,7 +5,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 // Player is reserved for the local player's inventory.

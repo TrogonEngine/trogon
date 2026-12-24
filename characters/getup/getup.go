@@ -25,7 +25,7 @@
 // the game's, to hash and to keep with checkpoints. A tick of Step allocates
 // nothing.
 //
-// [presence.Cast.Joints]: https://pkg.go.dev/github.com/trogonengine/characters/presence#Cast.Joints
+// [presence.Cast.Joints]: https://pkg.go.dev/github.com/trogonengine/trogon/characters/presence#Cast.Joints
 package getup
 
 import (
@@ -33,10 +33,10 @@ import (
 	"math"
 
 	"github.com/go-gl/mathgl/mgl32"
-	anim "github.com/trogonengine/animation"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/physics/ragdoll"
+	anim "github.com/trogonengine/trogon/animation"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/physics/ragdoll"
 )
 
 // Params are the parameters of a graph that a ragdoll moves.

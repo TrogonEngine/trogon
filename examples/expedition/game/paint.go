@@ -7,7 +7,7 @@ import (
 	"image/draw"
 	"math"
 
-	"github.com/trogonengine/navigation"
+	"github.com/trogonengine/trogon/navigation"
 	"github.com/trogonengine/trogon/plugin/trail"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/basicfont"

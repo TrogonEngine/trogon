@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/trogonengine/editor/internal/studioupdate"
-	"github.com/trogonengine/editor/studio"
+	"github.com/trogonengine/trogon/editor/internal/studioupdate"
+	"github.com/trogonengine/trogon/editor/studio"
 )
 
 const resumeArg = "--studio-handoff"

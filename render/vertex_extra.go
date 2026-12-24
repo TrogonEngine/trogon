@@ -1,6 +1,6 @@
 package render
 
-import "github.com/trogonengine/core/contracts/gfx"
+import "github.com/trogonengine/trogon/core/contracts/gfx"
 
 // Meshes with a second UV set and vertex colours
 // (gfx.MeshPosNormalUVTangentUV1Color) draw with each mesh program's

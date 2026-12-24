@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core"
 	gogpu "github.com/trogonengine/platform"
+	"github.com/trogonengine/trogon/core"
 )
 
 // TestSnapUnderCapAndVRR feeds the real clock frames that come 1 ms early or

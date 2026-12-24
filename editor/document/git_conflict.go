@@ -10,9 +10,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/editor/checkout"
-	"github.com/trogonengine/editor/merge"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/checkout"
+	"github.com/trogonengine/trogon/editor/merge"
 )
 
 // A missing companion is distinct from an empty, invalid one. Refuse

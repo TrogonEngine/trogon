@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/platform"
-	store "github.com/trogonengine/core/world"
-	"github.com/trogonengine/editor/examples"
-	"github.com/trogonengine/editor/map2d"
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/editor/examples"
+	"github.com/trogonengine/trogon/editor/map2d"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 // startStudio is the start page with an empty home folder.

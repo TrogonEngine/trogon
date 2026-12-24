@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/procedural"
-	"github.com/trogonengine/worlds/life"
+	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/worlds/life"
 )
 
 func TestRoadDetourAndRestore(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/editor/studio"
+	"github.com/trogonengine/trogon/editor/studio"
 )
 
 func TestAsksForProject(t *testing.T) {

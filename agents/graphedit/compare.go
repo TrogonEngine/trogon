@@ -12,7 +12,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 // Seeds are the fixed seeds a Bench compares on unless told otherwise.

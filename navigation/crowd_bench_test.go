@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	nav "github.com/trogonengine/navigation"
+	nav "github.com/trogonengine/trogon/navigation"
 )
 
 // plaza spreads n agents over a level with pillars, with so many cells of

@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/audio3d"
+	"github.com/trogonengine/trogon/audio3d"
 )
 
 func newHead(t *testing.T, rate int) *Headphones {

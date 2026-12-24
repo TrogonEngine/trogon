@@ -8,8 +8,8 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/contracts/world/worldtest"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
 )
 
 func linkTypes(t *testing.T) *world.Types {

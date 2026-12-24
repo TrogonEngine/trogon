@@ -9,7 +9,7 @@ import (
 // The suite's own components. Their IDs are recorded in this package's
 // schema.lock, not the engine's, and sit far above the engine's range so
 // they can share a registry with the engine components.
-//go:generate go run github.com/trogonengine/core/tools/schemagen -lock schema.lock
+//go:generate go run github.com/trogonengine/trogon/core/tools/schemagen -lock schema.lock
 
 // Body has one field of each persistence class and an entity reference.
 //

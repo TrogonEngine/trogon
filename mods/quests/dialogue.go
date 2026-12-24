@@ -5,7 +5,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/trogonengine/mods/records"
+	"github.com/trogonengine/trogon/mods/records"
 )
 
 // Dialogue is a detached snapshot of one NPC line and its available replies

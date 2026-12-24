@@ -5,11 +5,11 @@ package physics
 import (
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/physics"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/physics"
 )
 
-//go:generate go run github.com/trogonengine/core/tools/schemagen
+//go:generate go run github.com/trogonengine/trogon/core/tools/schemagen
 
 // CompoundShape stores the local parts of a solid, unit-scale box collider.
 // Counts partitions Points in part order. Positions and rotations are local

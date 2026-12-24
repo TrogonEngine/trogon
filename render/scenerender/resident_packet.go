@@ -3,7 +3,7 @@ package scenerender
 import (
 	"slices"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // The last extractor may reuse its own ranges when an old front comes

@@ -5,9 +5,9 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/render/video"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/render/video"
 )
 
 // filmEntry is the film of an entity's gfx.video. The player outlives the

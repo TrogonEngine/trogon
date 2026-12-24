@@ -7,10 +7,10 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/core/contracts/world"
-	physicsplugin "github.com/trogonengine/physics"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	physicsplugin "github.com/trogonengine/trogon/physics"
 )
 
 // meshOf builds a mesh asset of boxes, each from lo to hi, with the

@@ -5,7 +5,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 func quaternion(q [4]float32) mgl32.Quat { return mgl32.Quat{V: mgl32.Vec3{q[0], q[1], q[2]}, W: q[3]} }

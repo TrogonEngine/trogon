@@ -5,7 +5,7 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 func TestCopyPasteReferences(t *testing.T) {

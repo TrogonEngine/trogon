@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // These tests ask the kernel which thread a call runs on, which the portable

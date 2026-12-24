@@ -3,7 +3,7 @@ package render
 import (
 	"fmt"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // AntiAliasing selects one scene edge filter. The HUD is composited afterwards.

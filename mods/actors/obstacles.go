@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/trogonengine/mods/records"
-	nav "github.com/trogonengine/navigation"
+	"github.com/trogonengine/trogon/mods/records"
+	nav "github.com/trogonengine/trogon/navigation"
 )
 
 const (

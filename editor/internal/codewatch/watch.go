@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trogonengine/assets"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/gameplay/code"
-	"github.com/trogonengine/editor/internal/goscene"
+	"github.com/trogonengine/trogon/assets"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/gameplay/code"
+	"github.com/trogonengine/trogon/editor/internal/goscene"
 )
 
 // Update is either a build in progress, a complete program or a diagnostic.

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 const keyA, keyB, keyW = 0x04, 0x05, 0x1A // HID usage IDs

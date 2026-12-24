@@ -5,7 +5,7 @@ import (
 	"image"
 	"time"
 
-	"github.com/trogonengine/render"
+	"github.com/trogonengine/trogon/render"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 

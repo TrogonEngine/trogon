@@ -6,7 +6,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // ChunkMorphs holds the morph targets of a mesh, and a model's target names,

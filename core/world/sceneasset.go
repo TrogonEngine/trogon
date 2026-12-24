@@ -11,9 +11,9 @@ import (
 	"sync/atomic"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // Baked scenes (blueprint §7, §11): scene and prefab files are JSON for

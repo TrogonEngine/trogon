@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/effects"
+	"github.com/trogonengine/trogon/effects"
 )
 
 func TestRun(t *testing.T) {

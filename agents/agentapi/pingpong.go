@@ -13,7 +13,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/trogonengine/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/contracts/agent"
 )
 
 const (

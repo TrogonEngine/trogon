@@ -7,7 +7,7 @@ import (
 	"slices"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // A level manifest is authored by the game outside the ECS registry.

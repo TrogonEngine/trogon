@@ -1,6 +1,6 @@
 package render
 
-import "github.com/trogonengine/core/contracts/gfx"
+import "github.com/trogonengine/trogon/core/contracts/gfx"
 
 func opticalKey() gfx.PipelineKey {
 	k := fullscreenKey(opticalShader, 0, hdrFormat)

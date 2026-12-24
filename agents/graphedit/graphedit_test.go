@@ -18,7 +18,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 var update = flag.Bool("update", false, "rewrite the comparison goldens")

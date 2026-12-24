@@ -9,8 +9,8 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	nav "github.com/trogonengine/navigation"
+	"github.com/trogonengine/trogon/core"
+	nav "github.com/trogonengine/trogon/navigation"
 )
 
 const tick = 1. / 60

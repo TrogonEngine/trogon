@@ -1,7 +1,7 @@
 package render
 
 import (
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // Light channels, tube lights, light images and the second directional

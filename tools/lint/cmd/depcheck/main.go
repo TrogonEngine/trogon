@@ -176,7 +176,7 @@ func toolchain(f *modfile.File) string {
 
 const (
 	sdkPath    = "github.com/trogonengine/trogon"
-	renderPath = "github.com/trogonengine/render"
+	renderPath = "github.com/trogonengine/trogon/render"
 	uiPath     = "github.com/trogonengine/ui"
 )
 
@@ -243,9 +243,9 @@ func verdict(changes []change) string {
 		}
 		if !c.Indirect {
 			switch c.Path {
-			case sdkPath, "github.com/trogonengine/core", "github.com/trogonengine/physics", "github.com/trogonengine/navigation", "github.com/trogonengine/animation", "github.com/trogonengine/assets", renderPath, "github.com/trogonengine/playtest", "github.com/trogonengine/editor", "github.com/trogonengine/agents",
-				"github.com/trogonengine/mixer", "github.com/trogonengine/diagnostics", "github.com/trogonengine/effects", "github.com/trogonengine/text",
-				"github.com/trogonengine/procedural", "github.com/trogonengine/worlds", "github.com/trogonengine/characters", "github.com/trogonengine/mods":
+			case sdkPath, "github.com/trogonengine/trogon/core", "github.com/trogonengine/trogon/physics", "github.com/trogonengine/trogon/navigation", "github.com/trogonengine/trogon/animation", "github.com/trogonengine/trogon/assets", renderPath, "github.com/trogonengine/trogon/playtest", "github.com/trogonengine/trogon/editor", "github.com/trogonengine/trogon/agents",
+				"github.com/trogonengine/trogon/mixer", "github.com/trogonengine/trogon/diagnostics", "github.com/trogonengine/trogon/effects", "github.com/trogonengine/trogon/text",
+				"github.com/trogonengine/trogon/procedural", "github.com/trogonengine/trogon/worlds", "github.com/trogonengine/trogon/characters", "github.com/trogonengine/trogon/mods":
 				if sdk {
 					continue
 				}

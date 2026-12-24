@@ -5,8 +5,8 @@ import (
 	"image"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/testscene/testdevice"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/testscene/testdevice"
 )
 
 // Exercise the real copy path, including tightly packed multi-row table

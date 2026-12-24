@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/core/vec"
+	"github.com/trogonengine/trogon/core/vec"
 )
 
 // refCull is the straightforward culling reference: box by box, plane by

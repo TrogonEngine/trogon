@@ -2,7 +2,7 @@
 
 package main
 
-import "github.com/trogonengine/core/contracts/audio"
+import "github.com/trogonengine/trogon/core/contracts/audio"
 
 // speakers is nil where the mixer has no device, as in a browser.
 func speakers() audio.Device { return nil }

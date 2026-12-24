@@ -14,7 +14,7 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // cache is the content-addressed bake cache on disk:

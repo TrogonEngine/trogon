@@ -6,9 +6,9 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/worlds/terrain"
 	theme "github.com/trogonengine/ui/style/studio"
-	"github.com/trogonengine/worlds/terrain"
 )
 
 // The 2D inspector shows its values as the 3D one does: numbers that are

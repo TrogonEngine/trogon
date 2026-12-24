@@ -4,7 +4,7 @@
     {
       "id": 100,
       "name": "worlds.terrain",
-      "package": "github.com/trogonengine/worlds/terrain",
+      "package": "github.com/trogonengine/trogon/worlds/terrain",
       "go_type": "Terrain",
       "version": 1,
       "fingerprint": "0270b690a8e75664",
@@ -81,7 +81,7 @@
     {
       "id": 101,
       "name": "worlds.terrain_focus",
-      "package": "github.com/trogonengine/worlds/terrain",
+      "package": "github.com/trogonengine/trogon/worlds/terrain",
       "go_type": "Focus",
       "version": 1,
       "fingerprint": "6f9687e3d615b81a",

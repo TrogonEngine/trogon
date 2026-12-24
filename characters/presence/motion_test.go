@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
-	anim "github.com/trogonengine/animation"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/world"
+	anim "github.com/trogonengine/trogon/animation"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // The test clips, in ticks of 1/60 s, and the joint each turns.

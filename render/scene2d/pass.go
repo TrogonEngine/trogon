@@ -9,7 +9,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // ShaderName is the overlay's shader program.

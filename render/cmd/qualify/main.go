@@ -15,7 +15,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trogonengine/render/internal/physical"
+	"github.com/trogonengine/trogon/render/internal/physical"
 )
 
 var bundled, revision, testDigest string // set at build time by bundle.sh

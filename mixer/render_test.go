@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	a "github.com/trogonengine/core/contracts/audio"
+	a "github.com/trogonengine/trogon/core/contracts/audio"
 )
 
 var everything = []a.Command{

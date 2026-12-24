@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/physics/rigid"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/physics/rigid"
 )
 
 func car() rigid.Vehicle {

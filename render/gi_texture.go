@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/bc"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/bc"
 )
 
 // GITextureData prepares the highest supplied mip for dynamicgi.Sources.Textures.

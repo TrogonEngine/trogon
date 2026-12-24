@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"encoding/json/jsontext"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // arrayInput holds a checked command until it is applied. Neither the array

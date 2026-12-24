@@ -7,8 +7,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/trogonengine/assets/bake/ibl"
-	env "github.com/trogonengine/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/assets/bake/ibl"
+	env "github.com/trogonengine/trogon/core/contracts/gfx/ibl"
 )
 
 func panoramas(project string) ([]string, error) {

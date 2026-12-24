@@ -3,7 +3,7 @@ package document
 import (
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // PrefabRoot returns the root of the prefab instance id belongs to in this

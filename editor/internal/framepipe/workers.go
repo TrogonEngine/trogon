@@ -9,7 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/trogonengine/editor/preview/control"
+	"github.com/trogonengine/trogon/editor/preview/control"
 )
 
 const (

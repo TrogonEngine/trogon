@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core/contracts/audio"
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/editor/browser"
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/core/contracts/audio"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/browser"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 // pictureStudio has pictures in two folders and the panel open on the first.

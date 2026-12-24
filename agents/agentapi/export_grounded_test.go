@@ -5,7 +5,7 @@ package agentapi
 import (
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // PrefabRootForTest exposes the prefab-root lookup capture boxes use.

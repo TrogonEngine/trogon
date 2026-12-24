@@ -9,7 +9,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 // Biome is the ground layer of a terrain vertex.

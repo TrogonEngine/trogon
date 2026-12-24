@@ -9,7 +9,7 @@ import (
 	"unicode"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // isPrefabRoot reports whether id heads a prefab that stands in the scene.

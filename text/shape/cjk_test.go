@@ -13,7 +13,7 @@ import (
 	"github.com/go-text/typesetting/font"
 	ot "github.com/go-text/typesetting/font/opentype"
 
-	"github.com/trogonengine/text/fonts"
+	"github.com/trogonengine/trogon/text/fonts"
 )
 
 func TestIsCJK(t *testing.T) {

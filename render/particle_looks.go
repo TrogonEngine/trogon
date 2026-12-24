@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"math"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
 )
 
 // particleDepthShader copies the opaque scene's view distance for soft

@@ -1,6 +1,6 @@
 package gfx
 
-import "github.com/trogonengine/core"
+import "github.com/trogonengine/trogon/core"
 
 // SceneExtractor fills a frame packet from any world on demand: what a
 // capture of that world draws, when the frame loop draws another (or

@@ -9,7 +9,7 @@ import (
 	"image"
 	"math"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 const (

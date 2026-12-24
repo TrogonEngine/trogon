@@ -1,6 +1,6 @@
 package studio
 
-import "github.com/trogonengine/core"
+import "github.com/trogonengine/trogon/core"
 
 const (
 	noteComponentID core.ComponentID = 300

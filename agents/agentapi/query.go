@@ -11,8 +11,8 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/agent"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/agent"
 )
 
 // entityGet serves entity.get: one entity as world.tree returns it, with

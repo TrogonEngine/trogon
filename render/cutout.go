@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // PreserveAlphaCoverage adjusts the alpha of RGBA8 mip levels in place

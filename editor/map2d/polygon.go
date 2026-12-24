@@ -6,10 +6,10 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/editor/document"
-	"github.com/trogonengine/physics/flat"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/document"
+	"github.com/trogonengine/trogon/physics/flat"
 )
 
 // MaxVertices is the maximum number of corners of a map polygon.

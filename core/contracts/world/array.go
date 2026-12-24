@@ -9,7 +9,7 @@ import (
 	"iter"
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // ParseArrayItems validates a JSON array without interning values, allowing

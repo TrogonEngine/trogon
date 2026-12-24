@@ -4,7 +4,7 @@ import (
 	"image"
 	"slices"
 
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 // tabDrag moves the tab of a scene among the others.

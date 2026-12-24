@@ -5,7 +5,7 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // BenchmarkFixedJobs submits jobs jobs a tick, each due three ticks later,

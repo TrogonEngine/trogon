@@ -7,9 +7,9 @@ import (
 	"slices"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/exact"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/exact"
 )
 
 // body is one rigid body during a step. The space keeps the last step's

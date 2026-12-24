@@ -1,8 +1,8 @@
 package main
 
 import (
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render"
 )
 
 // basin is the inside of a stone trough that stands on the ground.

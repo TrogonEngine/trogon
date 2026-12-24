@@ -12,7 +12,7 @@ import (
 	"github.com/trogonengine/ui/primitives"
 	"github.com/trogonengine/ui/widget"
 
-	"github.com/trogonengine/core/contracts/ui"
+	"github.com/trogonengine/trogon/core/contracts/ui"
 )
 
 // TextWidget.Layout estimates width by rune count. Use the same canvas

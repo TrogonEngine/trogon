@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/trogonengine/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/contracts/agent"
 )
 
 // A request for the lamps within a room, with their transforms.

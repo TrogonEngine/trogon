@@ -5,7 +5,7 @@
 //
 // Run it with go generate from the package that defines components:
 //
-//	//go:generate go run github.com/trogonengine/core/tools/schemagen
+//	//go:generate go run github.com/trogonengine/trogon/core/tools/schemagen
 //
 // A component is a struct whose doc comment has a directive line, and each
 // of whose fields has a god3 tag:
@@ -70,8 +70,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/tools/schemagen/schemalock"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/tools/schemagen/schemalock"
 )
 
 func main() {

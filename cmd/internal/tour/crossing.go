@@ -5,13 +5,13 @@ import (
 	"math"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/core/contracts/world"
-	nav "github.com/trogonengine/navigation"
-	"github.com/trogonengine/procedural"
-	"github.com/trogonengine/worlds"
-	"github.com/trogonengine/worlds/terrain"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	nav "github.com/trogonengine/trogon/navigation"
+	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/worlds"
+	"github.com/trogonengine/trogon/worlds/terrain"
 )
 
 // CrossingTerrain provides two levels at the same XZ coordinates. The

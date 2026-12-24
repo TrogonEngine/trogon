@@ -10,12 +10,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/debugdraw"
-	"github.com/trogonengine/render/internal/builtinshader"
-	"github.com/trogonengine/render/internal/shadertest"
-	"github.com/trogonengine/render/null"
-	"github.com/trogonengine/render/virtualtexture"
 	"github.com/trogonengine/shader/backend"
 	"github.com/trogonengine/shader/hlsl"
 	"github.com/trogonengine/shader/ir"
@@ -23,6 +17,12 @@ import (
 	"github.com/trogonengine/shader/spirv"
 	"github.com/trogonengine/shader/valid"
 	"github.com/trogonengine/shader/wgsl"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/debugdraw"
+	"github.com/trogonengine/trogon/render/internal/builtinshader"
+	"github.com/trogonengine/trogon/render/internal/shadertest"
+	"github.com/trogonengine/trogon/render/null"
+	"github.com/trogonengine/trogon/render/virtualtexture"
 )
 
 // Enumerate the renderer's own registered programs, including lazy morph

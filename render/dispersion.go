@@ -1,6 +1,6 @@
 package render
 
-import "github.com/trogonengine/core/contracts/gfx"
+import "github.com/trogonengine/trogon/core/contracts/gfx"
 
 // dispersed is the pipeline of a transparent batch. Glass with an Abbe
 // number splits light while the packet asks for it, once that variant is

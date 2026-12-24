@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/gogpu/gputypes"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // FromLimits translates native GPU limits for both headless and windowed devices.

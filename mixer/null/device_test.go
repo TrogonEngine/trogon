@@ -3,9 +3,9 @@ package null_test
 import (
 	"testing"
 
-	"github.com/trogonengine/core/contracts/audio"
-	"github.com/trogonengine/mixer"
-	"github.com/trogonengine/mixer/null"
+	"github.com/trogonengine/trogon/core/contracts/audio"
+	"github.com/trogonengine/trogon/mixer"
+	"github.com/trogonengine/trogon/mixer/null"
 )
 
 // Exercise the device as an external game would, with an advance that

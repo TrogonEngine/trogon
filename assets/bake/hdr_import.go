@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/trogonengine/assets/bake/ibl"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/assets/bake/ibl"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // HDRImporter prefilters a Radiance environment into a sky blob. FaceSize

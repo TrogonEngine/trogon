@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/trogonengine/core/exact"
+	"github.com/trogonengine/trogon/core/exact"
 )
 
 // Vec3 is a place or a direction in the world, in metres. +Y is up.

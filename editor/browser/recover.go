@@ -11,8 +11,8 @@ import (
 	"path"
 	"strings"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // History belongs to one browser session. Keep the last content digest

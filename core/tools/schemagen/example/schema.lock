@@ -4,7 +4,7 @@
     {
       "id": 1,
       "name": "example.door",
-      "package": "github.com/trogonengine/core/tools/schemagen/example",
+      "package": "github.com/trogonengine/trogon/core/tools/schemagen/example",
       "go_type": "Door",
       "version": 1,
       "fingerprint": "e5dc28a3482186f2",
@@ -62,7 +62,7 @@
     {
       "id": 2,
       "name": "example.health",
-      "package": "github.com/trogonengine/core/tools/schemagen/example",
+      "package": "github.com/trogonengine/trogon/core/tools/schemagen/example",
       "go_type": "Health",
       "version": 1,
       "fingerprint": "6e90a0ba3ad7ad45",
@@ -96,7 +96,7 @@
     {
       "id": 3,
       "name": "example.sign",
-      "package": "github.com/trogonengine/core/tools/schemagen/example",
+      "package": "github.com/trogonengine/trogon/core/tools/schemagen/example",
       "go_type": "Sign",
       "version": 1,
       "fingerprint": "3dbbf25bdabd5bf8",

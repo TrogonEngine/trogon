@@ -3,7 +3,7 @@ package mixer
 import (
 	"math"
 
-	a "github.com/trogonengine/core/contracts/audio"
+	a "github.com/trogonengine/trogon/core/contracts/audio"
 )
 
 // insert runs one effect slot of a bus. A parameter change glides. A change

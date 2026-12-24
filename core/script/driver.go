@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // Driver hosts coroutine switches on one unlocked worker when a window

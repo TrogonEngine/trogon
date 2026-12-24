@@ -6,9 +6,9 @@ import (
 	"io"
 	"slices"
 
-	"github.com/trogonengine/core/gameplay"
-	"github.com/trogonengine/core/gameplay/scenario"
-	"github.com/trogonengine/editor/internal/goscene"
+	"github.com/trogonengine/trogon/core/gameplay"
+	"github.com/trogonengine/trogon/core/gameplay/scenario"
+	"github.com/trogonengine/trogon/editor/internal/goscene"
 )
 
 func quantity(n int, one, many string) string {

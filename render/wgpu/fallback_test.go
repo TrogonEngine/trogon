@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/internal/gpulimits"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/internal/gpulimits"
 )
 
 // TestOpenFallsBackToSoftware: with no backend chosen, a primary backend

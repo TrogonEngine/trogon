@@ -4,7 +4,7 @@ import (
 	"math/bits"
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // Entity is a runtime handle to an entity in one [Store]: a slot index and

@@ -9,14 +9,14 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core"
-	cp "github.com/trogonengine/core/contracts/physics"
-	cw "github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/world"
-	"github.com/trogonengine/physics"
-	"github.com/trogonengine/procedural"
-	"github.com/trogonengine/worlds/life"
-	"github.com/trogonengine/worlds/terrain"
+	"github.com/trogonengine/trogon/core"
+	cp "github.com/trogonengine/trogon/core/contracts/physics"
+	cw "github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/physics"
+	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/worlds/life"
+	"github.com/trogonengine/trogon/worlds/terrain"
 )
 
 func TestPassageRetry(t *testing.T) {

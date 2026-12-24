@@ -18,14 +18,14 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/core"
-	contract "github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/gameplay"
-	"github.com/trogonengine/editor/internal/gamepreview"
-	"github.com/trogonengine/editor/map2d"
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/core"
+	contract "github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/gameplay"
+	"github.com/trogonengine/trogon/editor/internal/gamepreview"
+	"github.com/trogonengine/trogon/editor/map2d"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 // A problem is something that is wrong until somebody does something about

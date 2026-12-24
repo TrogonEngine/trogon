@@ -5,7 +5,7 @@ package physics
 import (
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/physics"
 )
 
 // mark is where a shape touches a ground, the point given from soil.base.

@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"slices"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // writeResidentRecords compares complete, equally sized GPU records against

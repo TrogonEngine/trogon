@@ -4,8 +4,8 @@ import (
 	"errors"
 	"os"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 func (t *Town) clockRuns() bool {

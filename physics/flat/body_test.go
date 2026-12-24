@@ -7,7 +7,7 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/physics"
 )
 
 const g0 = 9.81

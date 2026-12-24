@@ -7,7 +7,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/trogonengine/text"
+	"github.com/trogonengine/trogon/text"
 )
 
 func TestLocPlurals(t *testing.T) {

@@ -4,7 +4,7 @@
     {
       "id": 200,
       "name": "map2d.platform",
-      "package": "github.com/trogonengine/editor/map2d",
+      "package": "github.com/trogonengine/trogon/editor/map2d",
       "go_type": "Platform",
       "version": 1,
       "fingerprint": "52f63412a04f0583",
@@ -20,7 +20,7 @@
     {
       "id": 201,
       "name": "map2d.body",
-      "package": "github.com/trogonengine/editor/map2d",
+      "package": "github.com/trogonengine/trogon/editor/map2d",
       "go_type": "Body",
       "version": 1,
       "fingerprint": "da6040734e541d98",
@@ -78,7 +78,7 @@
     {
       "id": 202,
       "name": "map2d.polygon",
-      "package": "github.com/trogonengine/editor/map2d",
+      "package": "github.com/trogonengine/trogon/editor/map2d",
       "go_type": "Polygon",
       "version": 1,
       "fingerprint": "f22a893919e35b18",
@@ -148,7 +148,7 @@
     {
       "id": 203,
       "name": "map2d.projection",
-      "package": "github.com/trogonengine/editor/map2d",
+      "package": "github.com/trogonengine/trogon/editor/map2d",
       "go_type": "Projection",
       "version": 1,
       "fingerprint": "b6c2084ed8bfa9c3",
@@ -164,7 +164,7 @@
     {
       "id": 204,
       "name": "map2d.movement",
-      "package": "github.com/trogonengine/editor/map2d",
+      "package": "github.com/trogonengine/trogon/editor/map2d",
       "go_type": "Movement",
       "version": 1,
       "fingerprint": "b53b943822d8b9c4",

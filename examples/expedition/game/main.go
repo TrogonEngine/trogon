@@ -11,10 +11,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/editor/preview"
-	"github.com/trogonengine/navigation"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/preview"
+	"github.com/trogonengine/trogon/navigation"
 	"github.com/trogonengine/trogon/plugin"
 	"github.com/trogonengine/trogon/plugin/trail"
 )

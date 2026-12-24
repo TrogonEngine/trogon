@@ -5,7 +5,7 @@ import (
 	"runtime/pprof"
 	"runtime/trace"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // Profiler label keys set on the frame goroutine while a system runs, so a

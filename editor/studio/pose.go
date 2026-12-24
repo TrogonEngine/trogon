@@ -8,9 +8,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/trogonengine/characters"
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/editor/character"
+	"github.com/trogonengine/trogon/characters"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/character"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 

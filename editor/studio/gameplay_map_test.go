@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/gameplay"
-	"github.com/trogonengine/editor/internal/rulechange"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/gameplay"
+	"github.com/trogonengine/trogon/editor/internal/rulechange"
 )
 
 func signalProposal(t *testing.T, e *studio) rulechange.Proposal {

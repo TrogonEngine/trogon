@@ -11,7 +11,7 @@ import (
 	"github.com/trogonengine/ui/primitives"
 	"github.com/trogonengine/ui/widget"
 
-	"github.com/trogonengine/core/contracts/ui"
+	"github.com/trogonengine/trogon/core/contracts/ui"
 )
 
 // fakeShaper lays out every rune as an 8 px cell. Its ink reaches 8 px

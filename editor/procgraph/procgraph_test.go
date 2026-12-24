@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 func grove(t *testing.T) *File {

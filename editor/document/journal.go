@@ -14,7 +14,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // Records are immutable, checksummed lines. Only offsets and unsynced

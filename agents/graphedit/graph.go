@@ -5,7 +5,7 @@
 //
 // A graph uses the field names of the editor's .procgraph files without
 // subgraphs or units: top-level nodes calling the scatter, thin, exclude
-// and place:ASSET ops of github.com/trogonengine/procedural, a cell size
+// and place:ASSET ops of github.com/trogonengine/trogon/procedural, a cell size
 // and a region.
 package graphedit
 
@@ -21,7 +21,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 // Limits on a graph file.

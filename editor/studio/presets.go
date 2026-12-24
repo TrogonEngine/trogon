@@ -15,9 +15,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/editor/project/module"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/editor/project/module"
 )
 
 // A preset replaces one explicitly named group in the open setup. It never

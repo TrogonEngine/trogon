@@ -1,6 +1,6 @@
 package render
 
-import "github.com/trogonengine/core/contracts/gfx"
+import "github.com/trogonengine/trogon/core/contracts/gfx"
 
 // A live mesh keeps its index topology. The simulation owns the packed
 // vertex data, which is immutable from a successful update to the next one.

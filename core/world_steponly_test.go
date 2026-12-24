@@ -3,7 +3,7 @@ package core_test
 import (
 	"testing"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // stepOnlyApp starts an App with the test schema and a step-only play

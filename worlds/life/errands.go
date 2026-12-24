@@ -4,7 +4,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 // Errand identifies an active or completed assignment. A nonempty ItemID

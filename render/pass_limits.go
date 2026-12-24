@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
 )
 
 // All passes share these resources, including captures and material

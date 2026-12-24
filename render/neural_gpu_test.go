@@ -6,10 +6,10 @@ import (
 	"os"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/neuraltexture"
-	"github.com/trogonengine/render/null"
-	"github.com/trogonengine/render/surfaces"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/neuraltexture"
+	"github.com/trogonengine/trogon/render/null"
+	"github.com/trogonengine/trogon/render/surfaces"
 )
 
 func neuralSource(t *testing.T, f gfx.TextureFormat) ([]byte, *gfx.TextureData) {

@@ -31,8 +31,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/agents/agentapi"
-	"github.com/trogonengine/core/contracts/agent"
+	"github.com/trogonengine/trogon/agents/agentapi"
+	"github.com/trogonengine/trogon/core/contracts/agent"
 )
 
 var updateReference = flag.Bool("update-reference", false, "rewrite docs/agent-api.md")

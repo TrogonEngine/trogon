@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // MaterialSchemaVersion is the schema_version of .material files this

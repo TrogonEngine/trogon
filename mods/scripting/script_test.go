@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/mods/scripting"
+	"github.com/trogonengine/trogon/mods/scripting"
 )
 
 func TestAtomicHandler(t *testing.T) {

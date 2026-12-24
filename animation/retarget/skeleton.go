@@ -15,8 +15,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/animation"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/animation"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // Skeleton is a rig's bind pose with joint names. Parents precede children.

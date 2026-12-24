@@ -1,7 +1,7 @@
 package render
 
 import (
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // With Config.AsyncCompute a liquid moves on the device's second queue, beside

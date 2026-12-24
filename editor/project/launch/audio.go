@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/trogonengine/core/contracts/audio"
-	"github.com/trogonengine/editor/project/module"
-	"github.com/trogonengine/mixer"
+	"github.com/trogonengine/trogon/core/contracts/audio"
+	"github.com/trogonengine/trogon/editor/project/module"
+	"github.com/trogonengine/trogon/mixer"
 )
 
 // AudioConfig describes the mixer's output format and active voice budget.

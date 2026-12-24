@@ -10,8 +10,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/editor/character"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/editor/character"
 )
 
 // A Turntable is a model that is drawn from any side, as [Preview] draws it.

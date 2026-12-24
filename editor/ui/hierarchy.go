@@ -9,7 +9,7 @@ import (
 	"github.com/trogonengine/ui/primitives"
 	"github.com/trogonengine/ui/widget"
 
-	"github.com/trogonengine/core/contracts/ui"
+	"github.com/trogonengine/trogon/core/contracts/ui"
 )
 
 // EditorPainter retains the fixed-size hierarchy font across wheel events.

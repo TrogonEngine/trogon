@@ -3,7 +3,7 @@ package skills
 import (
 	"fmt"
 
-	"github.com/trogonengine/mods/manager"
+	"github.com/trogonengine/trogon/mods/manager"
 )
 
 // Tree belongs to a single character on one simulation thread. Use a new

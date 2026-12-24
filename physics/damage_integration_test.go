@@ -6,9 +6,9 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/physics/rigid"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/physics/rigid"
 )
 
 // A tetrahedron with an oblique fourth face would lose material if

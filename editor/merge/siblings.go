@@ -8,7 +8,7 @@ import (
 	"slices"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 const siblingOrder = "world.sibling_order"

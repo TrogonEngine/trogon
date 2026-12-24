@@ -5,7 +5,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // Iris creates a front-facing linear colour map for an iris disk. Pupil is

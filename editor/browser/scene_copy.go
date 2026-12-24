@@ -7,8 +7,8 @@ import (
 	"os"
 	"path"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // CopyScene writes data, the content of the scene from, as the new scene to.

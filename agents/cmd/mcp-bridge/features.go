@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/trogonengine/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/contracts/agent"
 )
 
 const discoveryIntro = `Trogon game engine. Start with help {"op":"features"} to see session tools, live components, scene recipes and Go SDK features. Search by goal, e.g. help {"op":"features","query":"god rays"}. When listed, cmd.preview checks a recipe against a world without applying it. SDK entries require Go code. Discovery never changes the project.`

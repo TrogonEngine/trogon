@@ -3,7 +3,7 @@ package bake
 import (
 	"context"
 
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // Adapt returns an [Importer] that runs imp, an importer another plugin

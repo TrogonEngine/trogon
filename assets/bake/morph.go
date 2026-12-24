@@ -9,8 +9,8 @@ import (
 	"github.com/qmuntal/gltf"
 	"github.com/qmuntal/gltf/modeler"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // part is a triangle primitive as it went into a mesh.

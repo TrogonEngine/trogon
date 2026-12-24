@@ -5,10 +5,10 @@ import (
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/core/exact/exacttest"
-	nav "github.com/trogonengine/navigation"
-	"github.com/trogonengine/navigation/colliders"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/exact/exacttest"
+	nav "github.com/trogonengine/trogon/navigation"
+	"github.com/trogonengine/trogon/navigation/colliders"
 )
 
 func TestSameOnEveryProcessor(t *testing.T) { exacttest.Check(t, []string{"."}) }

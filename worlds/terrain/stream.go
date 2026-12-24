@@ -8,10 +8,10 @@ import (
 	"slices"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/procedural"
-	"github.com/trogonengine/worlds"
-	"github.com/trogonengine/worlds/terrain/internal/land"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/worlds"
+	"github.com/trogonengine/trogon/worlds/terrain/internal/land"
 )
 
 // StreamBudget bounds the samples retained by a Map and new background

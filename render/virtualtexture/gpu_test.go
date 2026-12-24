@@ -3,7 +3,7 @@ package virtualtexture
 import (
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 func TestPBRReservedSlots(t *testing.T) {

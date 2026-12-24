@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/mods/records"
-	"github.com/trogonengine/mods/scripting"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/mods/records"
+	"github.com/trogonengine/trogon/mods/scripting"
 )
 
 // Required dependencies must finish first and mount successfully. The

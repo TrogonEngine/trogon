@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // Slow steps must not pile up in the app's queue, which closes Studio when

@@ -10,9 +10,9 @@ import (
 	"slices"
 	"uuid"
 
-	"github.com/trogonengine/mods/manager"
-	"github.com/trogonengine/mods/placements"
-	"github.com/trogonengine/mods/records"
+	"github.com/trogonengine/trogon/mods/manager"
+	"github.com/trogonengine/trogon/mods/placements"
+	"github.com/trogonengine/trogon/mods/records"
 )
 
 const (

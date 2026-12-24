@@ -16,8 +16,8 @@ import (
  "fmt"
  "image"
  "os"
- "github.com/trogonengine/core"
- "github.com/trogonengine/editor/preview"
+ "github.com/trogonengine/trogon/core"
+ "github.com/trogonengine/trogon/editor/preview"
 )
 type game struct{core.BasePlugin; ticks,frames int}
 func(*game)ID()string{return "test.ticks"}

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/go-text/typesetting/font"
-	"github.com/trogonengine/text/fonts"
+	"github.com/trogonengine/trogon/text/fonts"
 )
 
 // Every script used by the default fallback chain must work offline.

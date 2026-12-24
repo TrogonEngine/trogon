@@ -11,7 +11,7 @@ import (
 
 	"github.com/trogonengine/audio"
 
-	a "github.com/trogonengine/core/contracts/audio"
+	a "github.com/trogonengine/trogon/core/contracts/audio"
 )
 
 type fake struct {

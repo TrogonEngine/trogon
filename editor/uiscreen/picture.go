@@ -6,7 +6,7 @@ import (
 	"math"
 	"path"
 
-	"github.com/trogonengine/core/contracts/ui"
+	"github.com/trogonengine/trogon/core/contracts/ui"
 	"github.com/trogonengine/ui/geometry"
 	"github.com/trogonengine/ui/offscreen"
 	"github.com/trogonengine/ui/screen"

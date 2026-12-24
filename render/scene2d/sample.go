@@ -3,9 +3,9 @@ package scene2d
 import (
 	"image/color"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/testscene"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/testscene"
 )
 
 // Sample is the NEXT-02 sample: a 40 by 24 unit 2D scene of overlapping

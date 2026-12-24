@@ -9,10 +9,10 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
-//go:generate go run github.com/trogonengine/core/tools/schemagen -lock schema.lock
+//go:generate go run github.com/trogonengine/trogon/core/tools/schemagen -lock schema.lock
 
 // DoorState is where a door is in its cycle.
 type DoorState uint8

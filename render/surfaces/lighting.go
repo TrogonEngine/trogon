@@ -1,6 +1,6 @@
 package surfaces
 
-import "github.com/trogonengine/core/contracts/gfx"
+import "github.com/trogonengine/trogon/core/contracts/gfx"
 
 // Lighting is a starting point for a look. The scene retains ownership of
 // local lights, probes, fog volumes and grading.

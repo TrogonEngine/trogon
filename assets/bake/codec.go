@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/trogonengine/assets/bake/ktx2"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/assets/bake/ktx2"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 //go:embed codecs/*.js codecs/*.cjs codecs/*.wasm

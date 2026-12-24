@@ -6,7 +6,7 @@ import (
 
 	"github.com/gogpu/gpucontext"
 
-	"github.com/trogonengine/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/platform"
 )
 
 // TestHIDKeys checks the mapping from gogpu's keys to HID usage IDs: known

@@ -44,12 +44,12 @@ import (
 	gogpu "github.com/trogonengine/platform"
 	gpuapi "github.com/trogonengine/platform/gpu/types"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/perf"
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/render/internal/gpulimits"
-	"github.com/trogonengine/render/internal/gpupolicy"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/perf"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/render/internal/gpulimits"
+	"github.com/trogonengine/trogon/render/internal/gpupolicy"
 )
 
 // Config configures the window.

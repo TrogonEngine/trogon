@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/trogonengine/editor/studio"
+	"github.com/trogonengine/trogon/editor/studio"
 )
 
 // Each generation gets fresh channels. Once settings change, a result

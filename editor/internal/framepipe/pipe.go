@@ -8,8 +8,8 @@ import (
 	"image"
 	"io"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/editor/preview/control"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/editor/preview/control"
 )
 
 const MaxEvents = 1024

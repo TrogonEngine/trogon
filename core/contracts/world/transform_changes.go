@@ -3,7 +3,7 @@ package world
 import (
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // TransformChanges is an optional Store capability for incremental readers

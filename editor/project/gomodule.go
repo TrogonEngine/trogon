@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	editorModule = "github.com/trogonengine/editor"
+	editorModule = "github.com/trogonengine/trogon/editor"
 	goVersion    = "1.27.0"
 )
 

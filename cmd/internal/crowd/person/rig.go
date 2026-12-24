@@ -9,10 +9,10 @@ package person
 import (
 	"github.com/go-gl/mathgl/mgl32"
 
-	anim "github.com/trogonengine/animation"
-	"github.com/trogonengine/characters"
-	"github.com/trogonengine/characters/presence"
-	"github.com/trogonengine/core/contracts/world"
+	anim "github.com/trogonengine/trogon/animation"
+	"github.com/trogonengine/trogon/characters"
+	"github.com/trogonengine/trogon/characters/presence"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // RigID names the rig in the catalog.

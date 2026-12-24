@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"image"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/texcodec"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/texcodec"
 )
 
 // SampleGrid decodes a Cartesian grid of texels from one square compressed

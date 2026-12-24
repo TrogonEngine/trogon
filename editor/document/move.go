@@ -5,7 +5,7 @@ import (
 	"slices"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // MoveTo transfers whole subtrees between edit worlds without minting IDs.

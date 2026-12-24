@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // MaterialXSettings are the "settings" of a .mtlx file's .meta.

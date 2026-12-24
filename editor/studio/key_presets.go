@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"image"
 
-	"github.com/trogonengine/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/platform"
 )
 
 // A keyPreset gives commands the keys that people know from another program.

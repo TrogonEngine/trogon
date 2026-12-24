@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trogonengine/characters"
+	"github.com/trogonengine/trogon/characters"
 )
 
 // Preset is the saved form of a character.

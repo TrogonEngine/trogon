@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/qmuntal/gltf"
-	"github.com/trogonengine/editor/character"
+	"github.com/trogonengine/trogon/editor/character"
 )
 
 func TestMeshLighting(t *testing.T) {

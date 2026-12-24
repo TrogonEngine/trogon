@@ -8,7 +8,7 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // OnRefs says what deleting an entity or an asset does to the references

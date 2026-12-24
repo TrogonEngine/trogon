@@ -9,9 +9,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/procedural"
-	"github.com/trogonengine/worlds"
-	"github.com/trogonengine/worlds/life"
+	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/worlds"
+	"github.com/trogonengine/trogon/worlds/life"
 )
 
 func check(t *testing.T, err error) {

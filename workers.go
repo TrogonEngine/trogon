@@ -4,7 +4,7 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // SystemWorkersEnv names the environment variable that sets how many

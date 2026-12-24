@@ -6,7 +6,7 @@ import (
 	"math"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/contracts/physics"
 )
 
 // The space shows every collider where it ends this step. Kinematic

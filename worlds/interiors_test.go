@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 func interiors(t testing.TB, c InteriorConfig) *Interiors {

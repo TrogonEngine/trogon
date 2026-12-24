@@ -3,7 +3,7 @@ package life
 import (
 	"fmt"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 // Destination identifies one side of a door. Building names the interior

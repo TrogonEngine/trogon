@@ -1,6 +1,6 @@
 package worldtest
 
-import "github.com/trogonengine/core"
+import "github.com/trogonengine/trogon/core"
 
 // ArraysComponentID identifies the opt-in, hand-coded array fixture.
 const ArraysComponentID core.ComponentID = 60003

@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/editor/character"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/character"
 )
 
 func TestSkeletonInspector(t *testing.T) {

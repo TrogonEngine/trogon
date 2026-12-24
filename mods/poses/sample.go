@@ -6,8 +6,8 @@ import (
 	"math"
 	"sort"
 
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/mods/placements"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/mods/placements"
 )
 
 // Sample evaluates the current pose relative to obj.Transform, which must

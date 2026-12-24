@@ -11,7 +11,7 @@ import (
 	"os"
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // Keep one immutable preimage for the active journal tail. It must reach

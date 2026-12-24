@@ -11,7 +11,7 @@ import (
 	gg "github.com/trogonengine/canvas"
 	_ "github.com/trogonengine/canvas/gpu" // the accelerator desktop.Renderer draws with
 	wgpu "github.com/trogonengine/gpu"
-	"github.com/trogonengine/render/window"
+	"github.com/trogonengine/trogon/render/window"
 	"github.com/trogonengine/ui/app"
 	"github.com/trogonengine/ui/desktop"
 	"github.com/trogonengine/ui/event"

@@ -3,7 +3,7 @@ package golift
 import (
 	"testing"
 
-	"github.com/trogonengine/core/gameplay"
+	"github.com/trogonengine/trogon/core/gameplay"
 )
 
 func TestLift(t *testing.T) {

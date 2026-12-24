@@ -3,7 +3,7 @@ package photometry
 import (
 	"math"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // SpotCone returns the inner and outer half-angles in radians. With no cone

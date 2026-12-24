@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/physics/marine"
+	"github.com/trogonengine/trogon/physics/marine"
 )
 
 func ExampleSailLoad() {

@@ -1,6 +1,6 @@
 package gfx
 
-import "github.com/trogonengine/core"
+import "github.com/trogonengine/trogon/core"
 
 // CapSurface is provided by a window plugin (plugins/window) that shows the
 // engine's frames in a window. The provider stores a [Surface] resource in

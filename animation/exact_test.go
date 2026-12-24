@@ -3,14 +3,14 @@ package anim_test
 import (
 	"testing"
 
-	"github.com/trogonengine/core/exact/exacttest"
+	"github.com/trogonengine/trogon/core/exact/exacttest"
 )
 
 // The chain solvers, clocks and graphs give the same bits on every
 // processor. The functions excepted here are not exact yet: they use mathgl
 // or the math package, whose results differ in the last bits.
 func TestSameOnEveryProcessor(t *testing.T) {
-	const a = "github.com/trogonengine/animation."
+	const a = "github.com/trogonengine/trogon/animation."
 	exacttest.Check(t, []string{"."},
 		a+"add", a+"arc", a+"blend", a+"carry", a+"difference", a+"limit", a+"perpendicular", a+"power", a+"rise", a+"side",
 		a+"(*Footing).", a+"FootPlacement.", a+"Limb.reach", a+"LookAt.", a+"Motion.", a+"(*rootTrack).", a+"(*Step).height",

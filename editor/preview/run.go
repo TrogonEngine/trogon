@@ -8,9 +8,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/editor/internal/framepipe"
-	"github.com/trogonengine/editor/preview/control"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/editor/internal/framepipe"
+	"github.com/trogonengine/trogon/editor/preview/control"
 )
 
 // pausedFor is a wait that only a pause makes: Studio asks for the next

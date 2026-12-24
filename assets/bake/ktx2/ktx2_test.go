@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 func testTexture(f assets.TextureFormat) *assets.Texture {

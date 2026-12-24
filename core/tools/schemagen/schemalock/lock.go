@@ -39,7 +39,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // Version is the version of the lock file format.

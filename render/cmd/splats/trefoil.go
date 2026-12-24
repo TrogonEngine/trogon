@@ -4,7 +4,7 @@ import (
 	"math"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/render"
+	"github.com/trogonengine/trogon/render"
 )
 
 func curve(t float64) vec {

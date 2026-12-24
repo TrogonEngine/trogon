@@ -1,6 +1,6 @@
 package render
 
-import "github.com/trogonengine/core/contracts/gfx"
+import "github.com/trogonengine/trogon/core/contracts/gfx"
 
 // deletionQueue frees GPU objects only after the GPU has finished every
 // submission that may use them (§6 deferred destruction).

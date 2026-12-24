@@ -6,7 +6,7 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 // Split, merge and teleport two independent owners while the queue is busy.

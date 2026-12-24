@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	contract "github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/mods/manager"
-	"github.com/trogonengine/mods/scripting"
+	contract "github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/mods/manager"
+	"github.com/trogonengine/trogon/mods/scripting"
 )
 
 var api = scripting.API{"tick": {"speed": {Min: 0, Max: 10}, "lit": {ReadOnly: true}}}

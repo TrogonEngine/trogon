@@ -12,10 +12,10 @@ import (
 	"slices"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/editor/checkout"
-	"github.com/trogonengine/editor/merge"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/checkout"
+	"github.com/trogonengine/trogon/editor/merge"
 )
 
 // Undo and redo reuse the original order. Crossing the same move twice

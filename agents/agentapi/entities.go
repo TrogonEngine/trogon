@@ -7,7 +7,7 @@ import (
 	"slices"
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // Entities is what the agent API needs from one world's entity storage:

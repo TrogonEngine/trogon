@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	nav "github.com/trogonengine/navigation"
+	nav "github.com/trogonengine/trogon/navigation"
 )
 
 // randomSolid is a solid of any shape, turned and placed anywhere around a

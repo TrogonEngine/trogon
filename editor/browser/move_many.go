@@ -9,7 +9,7 @@ import (
 	"path"
 	"slices"
 
-	"github.com/trogonengine/assets/bake/vfs"
+	"github.com/trogonengine/trogon/assets/bake/vfs"
 )
 
 // Moved is a file that got another path.

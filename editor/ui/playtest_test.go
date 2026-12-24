@@ -6,7 +6,7 @@ import (
 	"image"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/ui"
+	"github.com/trogonengine/trogon/core/contracts/ui"
 )
 
 func TestPlaytestLabLayout(t *testing.T) {

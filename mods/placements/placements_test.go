@@ -3,8 +3,8 @@ package placements_test
 import (
 	"testing"
 
-	"github.com/trogonengine/mods/placements"
-	"github.com/trogonengine/mods/records"
+	"github.com/trogonengine/trogon/mods/placements"
+	"github.com/trogonengine/trogon/mods/records"
 )
 
 func TestSharedModelAndCellPatch(t *testing.T) {

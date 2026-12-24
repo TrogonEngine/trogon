@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // TestReadBuffer writes a known pattern and reads back part of it; an

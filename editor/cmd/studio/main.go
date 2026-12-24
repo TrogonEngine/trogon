@@ -17,11 +17,11 @@ import (
 	"runtime/debug"
 	"time"
 
-	"github.com/trogonengine/editor/internal/atspi"
-	"github.com/trogonengine/editor/internal/studioupdate"
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/editor/project/launch"
-	"github.com/trogonengine/editor/studio"
+	"github.com/trogonengine/trogon/editor/internal/atspi"
+	"github.com/trogonengine/trogon/editor/internal/studioupdate"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/editor/project/launch"
+	"github.com/trogonengine/trogon/editor/studio"
 	"golang.org/x/mod/semver"
 )
 

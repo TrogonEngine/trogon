@@ -4,12 +4,12 @@ import (
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core"
-	cp "github.com/trogonengine/core/contracts/physics"
-	cw "github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/world"
-	"github.com/trogonengine/physics"
-	"github.com/trogonengine/worlds/life"
+	"github.com/trogonengine/trogon/core"
+	cp "github.com/trogonengine/trogon/core/contracts/physics"
+	cw "github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/physics"
+	"github.com/trogonengine/trogon/worlds/life"
 )
 
 func TestThrowLandsOnPhysicsSurface(t *testing.T) {

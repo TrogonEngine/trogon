@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/ui/event"
 )
 

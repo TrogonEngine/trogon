@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trogonengine/render/neuraltexture"
+	"github.com/trogonengine/trogon/render/neuraltexture"
 )
 
 func TestMipChain(t *testing.T) {

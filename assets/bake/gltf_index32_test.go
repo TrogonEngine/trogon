@@ -4,8 +4,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/trogonengine/assets/bake/glbtest"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/assets/bake/glbtest"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // TestImportPast16BitIndices bakes a mesh of more than 65,535 vertices

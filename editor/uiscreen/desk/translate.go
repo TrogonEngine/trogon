@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/editor/uiscreen"
+	"github.com/trogonengine/trogon/editor/uiscreen"
 	"github.com/trogonengine/ui/core/button"
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/geometry"

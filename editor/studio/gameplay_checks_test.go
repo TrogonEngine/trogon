@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/core/gameplay/scenario"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/gameplay/scenario"
 )
 
 func finishChecks(t *testing.T, e *studio) *graphChecks {

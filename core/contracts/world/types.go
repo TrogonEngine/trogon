@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // Fields is the method set tools/schemagen generates on a component's

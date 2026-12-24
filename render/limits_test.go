@@ -5,8 +5,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/null"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/null"
 )
 
 // Hard limits on the render side (§15.12 edge cases): textures larger than

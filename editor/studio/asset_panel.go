@@ -11,8 +11,8 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/editor/browser"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/editor/browser"
 )
 
 // The asset panel shows the files of the project under the view. It is no

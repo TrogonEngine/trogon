@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/editor/extension"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/editor/extension"
 )
 
 func (e *studio) registerExport(app *core.App) error {

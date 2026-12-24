@@ -18,7 +18,7 @@
 // See docs/blueprint/06-rendering.md.
 package gfx
 
-import "github.com/trogonengine/core"
+import "github.com/trogonengine/trogon/core"
 
 // Capabilities supplied by the render plugins.
 const (

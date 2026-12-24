@@ -3,7 +3,7 @@ package render
 import (
 	"errors"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // DecalChannels selects which parts of a projector's material contribute

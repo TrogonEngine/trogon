@@ -5,8 +5,8 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/animation"
-	"github.com/trogonengine/animation/retarget"
+	"github.com/trogonengine/trogon/animation"
+	"github.com/trogonengine/trogon/animation/retarget"
 )
 
 // legsOnly is a hips and two legs of the given length, named by pattern.

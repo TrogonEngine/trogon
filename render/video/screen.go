@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // Screen copies what a Player shows to a texture. Use Texture as the

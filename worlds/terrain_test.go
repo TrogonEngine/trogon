@@ -5,7 +5,7 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 func TestPartitionedGeneration(t *testing.T) {

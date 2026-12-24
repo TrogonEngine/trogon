@@ -7,9 +7,9 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/animation"
-	"github.com/trogonengine/animation/retarget"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/animation"
+	"github.com/trogonengine/trogon/animation/retarget"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 func TestDeterminism(t *testing.T) {

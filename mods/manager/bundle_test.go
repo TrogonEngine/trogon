@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/mods/manager"
+	"github.com/trogonengine/trogon/mods/manager"
 )
 
 func TestBundleAndSync(t *testing.T) {

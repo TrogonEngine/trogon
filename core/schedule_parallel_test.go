@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // startWorkers returns a started App with regs registered and the given

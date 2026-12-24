@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // giState is the uploaded irradiance volume ([gfx.IrradianceVolume]).

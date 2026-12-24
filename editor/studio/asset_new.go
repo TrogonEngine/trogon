@@ -12,9 +12,9 @@ import (
 	"path"
 	"strings"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/editor/browser"
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/editor/browser"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 // newMenu offers what the panel can make in the open folder.

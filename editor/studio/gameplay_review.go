@@ -10,10 +10,10 @@ import (
 	"unicode/utf8"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/gameplay"
-	"github.com/trogonengine/editor/internal/rulechange"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/gameplay"
+	"github.com/trogonengine/trogon/editor/internal/rulechange"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 

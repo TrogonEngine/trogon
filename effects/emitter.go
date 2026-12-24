@@ -5,7 +5,7 @@ package effects
 import (
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // Emitter describes a continuous source with a uniform initial spread,

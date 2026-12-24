@@ -192,7 +192,7 @@ const kinds = `
 import (
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 const sides = "front|back"
@@ -291,7 +291,7 @@ func TestSchemaLockGameNamespace(t *testing.T) {
 }
 
 func TestParseKindErrors(t *testing.T) {
-	head := "import (\n\t\"uuid\"\n\n\t\"github.com/trogonengine/core\"\n)\n\n//god3:component name=t.a id=1 version=1\ntype A struct {\n\t"
+	head := "import (\n\t\"uuid\"\n\n\t\"github.com/trogonengine/trogon/core\"\n)\n\n//god3:component name=t.a id=1 version=1\ntype A struct {\n\t"
 	cases := map[string]string{
 		"array without element":  "X core.Array `god3:\"id=1,name=x,class=authored,items=4\"`",
 		"array without items":    "X core.Array `god3:\"id=1,name=x,class=authored,element=vec3\"`",

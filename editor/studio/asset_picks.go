@@ -7,7 +7,7 @@ import (
 	"path"
 	"slices"
 
-	"github.com/trogonengine/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/platform"
 )
 
 // Several files of the panel can be selected. ui.file is the last one that

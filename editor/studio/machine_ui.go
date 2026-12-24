@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	anim "github.com/trogonengine/animation"
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/editor/character"
+	anim "github.com/trogonengine/trogon/animation"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/character"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 

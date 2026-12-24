@@ -13,9 +13,9 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/assets/link"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/assets/link"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // These tests run the real programs and skip where one is missing.

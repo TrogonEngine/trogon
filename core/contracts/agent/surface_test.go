@@ -35,7 +35,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/contracts/agent"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/api-surface.json (additive changes, or any change after a major version bump)")

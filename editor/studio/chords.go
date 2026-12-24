@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/platform"
 )
 
 // A chord is one key with the modifiers that are held. The zero chord is no

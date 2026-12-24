@@ -3,7 +3,7 @@ package core_test
 import (
 	"testing"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // TestClockRestore: Restore moves the tick counter, drops requested ticks

@@ -11,9 +11,9 @@ import (
 	"slices"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/mods/records"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/mods/records"
 )
 
 // Schema returns the definitions to merge into a game's content contract.

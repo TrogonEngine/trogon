@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trogonengine/editor/browser"
-	"github.com/trogonengine/editor/document"
+	"github.com/trogonengine/trogon/editor/browser"
+	"github.com/trogonengine/trogon/editor/document"
 )
 
 func TestAssetCommand(t *testing.T) {

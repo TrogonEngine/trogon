@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/jfreymuth/oggvorbis"
-	a "github.com/trogonengine/core/contracts/audio"
+	a "github.com/trogonengine/trogon/core/contracts/audio"
 )
 
 // Original synthetic tones. The mono fixture deliberately uses short pages:

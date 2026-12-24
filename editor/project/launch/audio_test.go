@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/audio"
-	"github.com/trogonengine/editor/project/module"
+	"github.com/trogonengine/trogon/core/contracts/audio"
+	"github.com/trogonengine/trogon/editor/project/module"
 )
 
 func TestAudioPage(t *testing.T) {

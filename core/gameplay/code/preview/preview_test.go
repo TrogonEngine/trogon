@@ -5,9 +5,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/trogonengine/core/gameplay"
-	"github.com/trogonengine/core/gameplay/code"
-	"github.com/trogonengine/core/gameplay/code/preview"
+	"github.com/trogonengine/trogon/core/gameplay"
+	"github.com/trogonengine/trogon/core/gameplay/code"
+	"github.com/trogonengine/trogon/core/gameplay/code/preview"
 )
 
 func TestRoundTrip(t *testing.T) {

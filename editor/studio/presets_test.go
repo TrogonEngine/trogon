@@ -12,10 +12,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/editor/project/launch"
-	"github.com/trogonengine/editor/project/module"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/editor/project/launch"
+	"github.com/trogonengine/trogon/editor/project/module"
 )
 
 func TestPresetCrossProjectReview(t *testing.T) {

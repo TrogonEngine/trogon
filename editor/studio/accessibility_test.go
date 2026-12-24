@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/platform"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 

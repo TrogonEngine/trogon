@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 func TestWorldEdits(t *testing.T) {

@@ -19,9 +19,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/agents/proposal"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/editor/merge"
+	"github.com/trogonengine/trogon/agents/proposal"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/merge"
 )
 
 // Entity IDs in testdata. Every fixture is base.scene with one edit.

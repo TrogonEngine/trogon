@@ -6,8 +6,8 @@ import (
 	"math"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/editor/character"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/editor/character"
 )
 
 // stageCamera orbits a point. Angles are in degrees: yaw 0 looks at the face

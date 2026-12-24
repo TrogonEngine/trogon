@@ -11,8 +11,8 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // References matches canonical GUIDs, including the subassets produced by

@@ -3,8 +3,8 @@ package launch
 import (
 	"errors"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/wgpu"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/wgpu"
 )
 
 // DeviceFromCaps derives the profile class for an adapter already selected

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core/gameplay/scenario"
+	"github.com/trogonengine/trogon/core/gameplay/scenario"
 )
 
 func TestAgentScenarioWorkflow(t *testing.T) {

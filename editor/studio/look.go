@@ -6,7 +6,7 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/platform"
 )
 
 // A lookDrag turns or slides the view while a mouse button other than the

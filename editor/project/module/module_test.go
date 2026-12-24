@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/trogonengine/editor/project/module"
+	"github.com/trogonengine/trogon/editor/project/module"
 )
 
 func example() module.Page {

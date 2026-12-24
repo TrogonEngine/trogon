@@ -6,12 +6,12 @@ import (
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
-	anim "github.com/trogonengine/animation"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/editor/character"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/null"
+	anim "github.com/trogonengine/trogon/animation"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/editor/character"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/null"
 )
 
 type machineDevice struct{ *null.Device }

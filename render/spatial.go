@@ -1,6 +1,6 @@
 package render
 
-import "github.com/trogonengine/core/contracts/gfx"
+import "github.com/trogonengine/trogon/core/contracts/gfx"
 
 // Spatial AA needs the finished scene on both sides of an edge. The
 // intermediate holds display-linear colour and perceptual luma, before HUD.

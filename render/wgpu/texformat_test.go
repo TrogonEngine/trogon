@@ -6,8 +6,8 @@ import (
 
 	"github.com/gogpu/gputypes"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/texcodec"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/texcodec"
 )
 
 // Every engine format has a library format with the same block shape and

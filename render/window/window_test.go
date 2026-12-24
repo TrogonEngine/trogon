@@ -8,11 +8,11 @@ import (
 	"time"
 
 	"github.com/gogpu/gputypes"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/platform"
 	gpuapi "github.com/trogonengine/platform/gpu/types"
-	"github.com/trogonengine/render/internal/gpupolicy"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/render/internal/gpupolicy"
 )
 
 // What the plugin reports before gogpu's loop runs: no device, no

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core/gameplay/code"
+	"github.com/trogonengine/trogon/core/gameplay/code"
 )
 
 func TestCoalesceDuringBuild(t *testing.T) {

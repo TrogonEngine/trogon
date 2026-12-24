@@ -3,7 +3,7 @@ package render
 import (
 	"slices"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // Names of the built-in shader programs. Their WGSL is in shaders/.

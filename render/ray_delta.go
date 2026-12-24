@@ -6,7 +6,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // RayInstancesVisited counts packet records inspected during the latest

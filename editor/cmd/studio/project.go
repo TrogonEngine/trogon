@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/editor/studio"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/editor/studio"
 )
 
 // Resolve each explicit flag independently, including an empty -screen.

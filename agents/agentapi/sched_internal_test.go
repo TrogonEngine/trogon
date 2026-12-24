@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // TestForkQuotaBeforeAllocating: a fork whose copy would pass the 512 MiB

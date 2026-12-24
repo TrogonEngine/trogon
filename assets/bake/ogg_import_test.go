@@ -6,8 +6,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/audio"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/audio"
 )
 
 func TestOggImporter(t *testing.T) {

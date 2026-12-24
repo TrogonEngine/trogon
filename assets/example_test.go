@@ -7,9 +7,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/trogonengine/assets"
-	"github.com/trogonengine/assets/bake"
-	contract "github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/assets"
+	"github.com/trogonengine/trogon/assets/bake"
+	contract "github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 func ExampleOpenDirSource() {

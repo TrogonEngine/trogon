@@ -3,8 +3,8 @@ package studio
 import (
 	"runtime"
 
-	"github.com/trogonengine/editor/project/launch"
-	"github.com/trogonengine/render"
+	"github.com/trogonengine/trogon/editor/project/launch"
+	"github.com/trogonengine/trogon/render"
 )
 
 type graphicsControl interface {

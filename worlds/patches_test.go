@@ -8,7 +8,7 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/trogonengine/procedural"
+	"github.com/trogonengine/trogon/procedural"
 )
 
 func generate(t testing.TB, seed uint64, size int32, r procedural.Region, workers int) *Patches {

@@ -16,9 +16,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/trogonengine/assets/bake/vfs"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/editor/project/module"
+	"github.com/trogonengine/trogon/assets/bake/vfs"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/editor/project/module"
 )
 
 const SettingsFile = "trogon.project.json"

@@ -1,7 +1,7 @@
 package core_test
 
 import (
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // journal records lifecycle calls in the order they happen.

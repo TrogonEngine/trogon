@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // watchState is the watchdog's view of the frame, updated on each check.

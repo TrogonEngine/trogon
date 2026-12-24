@@ -8,11 +8,11 @@ import (
 	"slices"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core/contracts/gfx"
-	env "github.com/trogonengine/core/contracts/gfx/ibl"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/surfaces"
-	"github.com/trogonengine/render/testscene"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	env "github.com/trogonengine/trogon/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/surfaces"
+	"github.com/trogonengine/trogon/render/testscene"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 

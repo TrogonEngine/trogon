@@ -5,10 +5,10 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	cw "github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/contracts/world/worldtest"
-	"github.com/trogonengine/core/world"
+	"github.com/trogonengine/trogon/core"
+	cw "github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
+	"github.com/trogonengine/trogon/core/world"
 )
 
 func TestTransformChanges(t *testing.T) {

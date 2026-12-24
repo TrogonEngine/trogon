@@ -8,11 +8,11 @@ import (
 	"time"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core"
-	cw "github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/core/world"
-	"github.com/trogonengine/procedural"
-	"github.com/trogonengine/worlds/life"
+	"github.com/trogonengine/trogon/core"
+	cw "github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/worlds/life"
 )
 
 func engine(t *testing.T, plugins ...core.Plugin) *core.App {

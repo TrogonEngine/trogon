@@ -3,8 +3,8 @@ package agent
 import (
 	"encoding/json"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/perf"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/perf"
 )
 
 // Performance (blueprint §10 "perf.stats" and "perf.hitch", M5.1): what

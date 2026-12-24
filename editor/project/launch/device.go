@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/trogonengine/editor/project"
-	"github.com/trogonengine/editor/project/module"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/window"
+	"github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/trogon/editor/project/module"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/window"
 )
 
 // Device contains host-supplied facts. Zero VRAM means unknown and never

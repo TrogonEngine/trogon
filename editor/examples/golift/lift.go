@@ -1,7 +1,7 @@
 // Package golift defines the entire lift scene and its tests in Go.
 package golift
 
-import "github.com/trogonengine/core/gameplay/code"
+import "github.com/trogonengine/trogon/core/gameplay/code"
 
 func Scene() *code.Scene {
 	const (

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 func TestProjectSettingsCheckedSave(t *testing.T) {

@@ -5,8 +5,8 @@ import (
 
 	gw "github.com/trogonengine/gpu"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 var _ gfx.AsyncDevice = (*Device)(nil)

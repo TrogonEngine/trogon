@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/editor/map2d"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/map2d"
 )
 
 func selectedBody(t *testing.T, a author) map2d.Body {

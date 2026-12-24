@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/audio"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/audio"
 )
 
 // OggImporter preserves Vorbis audio for streaming. Loop points use source

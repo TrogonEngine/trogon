@@ -6,7 +6,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/ui"
+	"github.com/trogonengine/trogon/core/contracts/ui"
 )
 
 func haloSquare(x0, y0, x1, y1 float32) [][2]float32 {

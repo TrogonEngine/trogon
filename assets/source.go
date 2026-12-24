@@ -8,15 +8,15 @@ import (
 	"os"
 	"sync"
 
-	"github.com/trogonengine/assets/bake/vfs"
-	"github.com/trogonengine/assets/pak"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/assets/bake/vfs"
+	"github.com/trogonengine/trogon/assets/pak"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // Source supplies baked asset bytes by GUID: the one runtime loader reads
 // every asset through it (§11). A release build reads a .pak
 // ([PakSource]) or a directory of baked files; a dev build reads through
-// the bake cache, baking on demand (github.com/trogonengine/assets/bake), so
+// the bake cache, baking on demand (github.com/trogonengine/trogon/assets/bake), so
 // dev and release load the same formats with the same code.
 //
 // Open is called from loader tasks, concurrently, and must honour ctx. It

@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing/fstest"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/text"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/text"
 )
 
 // Message is what a catalogue has for a key.

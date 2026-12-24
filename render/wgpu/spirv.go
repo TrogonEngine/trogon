@@ -6,9 +6,9 @@ import (
 	"crypto/sha256"
 	"fmt"
 
-	"github.com/trogonengine/core/contracts/gfx"
 	gw "github.com/trogonengine/gpu"
-	"github.com/trogonengine/render/internal/builtinshader"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/internal/builtinshader"
 )
 
 // BuiltinSPIRV reports whether the device accepts SPIR-V for eligible

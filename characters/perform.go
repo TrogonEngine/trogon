@@ -7,7 +7,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/trogonengine/core/exact"
+	"github.com/trogonengine/trogon/core/exact"
 )
 
 // Layer names a morph source in a performance.

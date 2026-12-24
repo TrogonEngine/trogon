@@ -13,7 +13,7 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // SceneVersion is the "schema_version" this build writes. A file with a

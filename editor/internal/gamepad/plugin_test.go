@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // TestDeadzoneRadial: 0.12 of the stick's travel gives 0 and 0.20 gives

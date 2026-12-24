@@ -8,10 +8,10 @@ import (
 	"errors"
 	"time"
 
-	request "github.com/trogonengine/agents/internal/params"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/agent"
-	"github.com/trogonengine/playtest"
+	request "github.com/trogonengine/trogon/agents/internal/params"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/agent"
+	"github.com/trogonengine/trogon/playtest"
 )
 
 // Farm lets sim.farm run one scenario over many seeds, each in its own

@@ -13,9 +13,9 @@ import (
 	"testing"
 
 	"github.com/qmuntal/gltf"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/platform"
-	store "github.com/trogonengine/core/world"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	store "github.com/trogonengine/trogon/core/world"
 )
 
 func TestMeshCamera(t *testing.T) {

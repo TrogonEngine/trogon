@@ -12,8 +12,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/agent"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/agent"
 )
 
 // conn is one client connection. It is served by one goroutine, one

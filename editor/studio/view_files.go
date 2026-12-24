@@ -8,12 +8,12 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/editor/character"
-	"github.com/trogonengine/editor/document"
-	"github.com/trogonengine/editor/gameui"
-	"github.com/trogonengine/editor/uiscreen"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/character"
+	"github.com/trogonengine/trogon/editor/document"
+	"github.com/trogonengine/trogon/editor/gameui"
+	"github.com/trogonengine/trogon/editor/uiscreen"
 	"github.com/trogonengine/ui/screen"
 	"github.com/trogonengine/ui/screen/game"
 )

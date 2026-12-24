@@ -16,12 +16,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/editor/checkout"
-	"github.com/trogonengine/editor/document"
-	"github.com/trogonengine/editor/internal/materialfile"
-	projectcfg "github.com/trogonengine/editor/project"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/editor/checkout"
+	"github.com/trogonengine/trogon/editor/document"
+	"github.com/trogonengine/trogon/editor/internal/materialfile"
+	projectcfg "github.com/trogonengine/trogon/editor/project"
 )
 
 // MovePlan contains all affected links, even those that keep their GUID.

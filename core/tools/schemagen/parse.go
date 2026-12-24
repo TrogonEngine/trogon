@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // directive marks a component struct in its doc comment.
@@ -547,10 +547,10 @@ func resolveType(f *field, e ast.Expr, kindTag string, sc *scope) error {
 			case "uuid.UUID":
 				f.base = "uuid.UUID"
 				return setKind(core.KindUUID)
-			case "github.com/trogonengine/core.Text":
+			case "github.com/trogonengine/trogon/core.Text":
 				f.base = "core.Text" // generated files import core as core
 				return setKind(core.KindText)
-			case "github.com/trogonengine/core.Array":
+			case "github.com/trogonengine/trogon/core.Array":
 				if kindTag != "" {
 					return fmt.Errorf("kind= does not apply to core.Array; use element=")
 				}

@@ -11,7 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/trogonengine/editor/project/module"
+	"github.com/trogonengine/trogon/editor/project/module"
 )
 
 // Profile captures the working setup. Project identity stays shared, and

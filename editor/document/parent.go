@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"uuid"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // A nil parent field and an absent parent component serialize differently.

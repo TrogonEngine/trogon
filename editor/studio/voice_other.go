@@ -2,6 +2,6 @@
 
 package studio
 
-import "github.com/trogonengine/core/contracts/audio"
+import "github.com/trogonengine/trogon/core/contracts/audio"
 
 func speechDevice() audio.Device { return nil }

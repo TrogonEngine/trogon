@@ -11,13 +11,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/platform"
-	store "github.com/trogonengine/core/world"
-	"github.com/trogonengine/editor/map2d"
-	"github.com/trogonengine/editor/tilemap"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	store "github.com/trogonengine/trogon/core/world"
+	"github.com/trogonengine/trogon/editor/map2d"
+	"github.com/trogonengine/trogon/editor/tilemap"
 )
 
 // tiles drives the tile tools the way a person does: tool keys, palette

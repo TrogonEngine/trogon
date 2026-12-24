@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/core"
-	nav "github.com/trogonengine/navigation"
+	"github.com/trogonengine/trogon/core"
+	nav "github.com/trogonengine/trogon/navigation"
 )
 
 // jostled is how far agents on a crowded road may reach into each other, in

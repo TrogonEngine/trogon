@@ -1,6 +1,6 @@
 package assets
 
-import "github.com/trogonengine/core"
+import "github.com/trogonengine/trogon/core"
 
 // Error is the type of this package's sentinel errors. Match them with
 // errors.Is; implementations wrap them with context.

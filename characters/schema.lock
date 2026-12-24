@@ -4,7 +4,7 @@
     {
       "id": 110,
       "name": "characters.character",
-      "package": "github.com/trogonengine/characters/presence",
+      "package": "github.com/trogonengine/trogon/characters/presence",
       "go_type": "Character",
       "version": 1,
       "fingerprint": "3c6f0bf4512edd52",
@@ -98,7 +98,7 @@
     {
       "id": 111,
       "name": "characters.piece",
-      "package": "github.com/trogonengine/characters/presence",
+      "package": "github.com/trogonengine/trogon/characters/presence",
       "go_type": "Piece",
       "version": 1,
       "fingerprint": "97c6f3053d290787",

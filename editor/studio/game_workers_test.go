@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/editor/internal/framepipe"
-	"github.com/trogonengine/editor/internal/gamepreview"
-	"github.com/trogonengine/editor/preview/control"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/editor/internal/framepipe"
+	"github.com/trogonengine/trogon/editor/internal/gamepreview"
+	"github.com/trogonengine/trogon/editor/preview/control"
 )
 
 func TestGameWorkerPanel(t *testing.T) {

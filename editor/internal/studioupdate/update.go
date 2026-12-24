@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	module   = "github.com/trogonengine/editor"
+	module   = "github.com/trogonengine/trogon/editor"
 	command  = module + "/cmd/studio"
 	releases = "https://api.github.com/repos/TrogonEngine/editor/releases?per_page=100"
 )

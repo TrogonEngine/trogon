@@ -6,8 +6,8 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/trogonengine/core/contracts/agent"
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 func TestVisibleMeshBounds(t *testing.T) {

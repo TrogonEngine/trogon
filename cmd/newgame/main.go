@@ -122,7 +122,7 @@ func create(root, dir, module string, workspace bool) error {
 			full, engine, strings.TrimSpace(string(version)))
 		// An integrated checkout can supply newer asset and mod plugins than the
 		// published pins. Keep local checkouts and avoid fetching their go.mod files.
-		cmd := exec.Command("go", "list", "-m", "-f", "{{if .Main}}{{.Path}} {{.Dir}}{{end}}", "github.com/trogonengine/assets", "github.com/trogonengine/mods")
+		cmd := exec.Command("go", "list", "-m", "-f", "{{if .Main}}{{.Path}} {{.Dir}}{{end}}", "github.com/trogonengine/trogon/assets", "github.com/trogonengine/trogon/mods")
 		cmd.Dir = full
 		local, err := cmd.Output()
 		if err != nil {

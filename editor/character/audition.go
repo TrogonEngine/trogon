@@ -7,7 +7,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/trogonengine/characters"
+	"github.com/trogonengine/trogon/characters"
 )
 
 // Pose is a body pose: one rotation per body track, in track order.

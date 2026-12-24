@@ -11,10 +11,10 @@ import (
 	"path"
 	"strings"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/editor/document"
-	"github.com/trogonengine/editor/internal/materialfile"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/editor/document"
+	"github.com/trogonengine/trogon/editor/internal/materialfile"
 )
 
 // ImportSettings is what the sidecar of a source tells its importer. Values

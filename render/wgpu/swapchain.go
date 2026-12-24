@@ -1,8 +1,8 @@
 package wgpu
 
 import (
-	"github.com/trogonengine/core/contracts/gfx"
 	gw "github.com/trogonengine/gpu"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // Only the submission that draws into the borrowed image may consume a

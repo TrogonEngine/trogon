@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // CapAssets is provided by the asset plugin (plugins/assets). The provider

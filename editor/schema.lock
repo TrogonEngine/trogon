@@ -4,7 +4,7 @@
     {
       "id": 1000,
       "name": "game.spin",
-      "package": "github.com/trogonengine/editor/zzgen",
+      "package": "github.com/trogonengine/trogon/editor/zzgen",
       "go_type": "Spin",
       "version": 1,
       "fingerprint": "a73d1bf781b5ac9c",

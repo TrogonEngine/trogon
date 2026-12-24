@@ -7,10 +7,10 @@ import (
 	"slices"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/bc"
-	"github.com/trogonengine/render/virtualtexture"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/bc"
+	"github.com/trogonengine/trogon/render/virtualtexture"
 )
 
 // material is a material's GPU side: its uniform and group-2 bind group,

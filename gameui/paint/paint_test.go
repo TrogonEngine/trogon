@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/gameui"
-	"github.com/trogonengine/gameui/paint"
+	"github.com/trogonengine/trogon/gameui"
+	"github.com/trogonengine/trogon/gameui/paint"
 	"github.com/trogonengine/ui/style"
 	"github.com/trogonengine/ui/style/studio"
 )

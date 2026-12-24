@@ -1,6 +1,6 @@
 package assets
 
-import "github.com/trogonengine/core/contracts/gfx"
+import "github.com/trogonengine/trogon/core/contracts/gfx"
 
 // Limits is the table every decoder and importer checks counts and sizes
 // against before it allocates (§15.15, rule W10). A hostile or corrupt file

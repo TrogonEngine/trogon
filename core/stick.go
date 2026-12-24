@@ -3,7 +3,7 @@ package core
 import (
 	"fmt"
 
-	"github.com/trogonengine/core/exact"
+	"github.com/trogonengine/trogon/core/exact"
 )
 
 // StickResponse shapes the length of the movement stick without changing

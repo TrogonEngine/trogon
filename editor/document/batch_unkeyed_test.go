@@ -3,7 +3,7 @@ package document
 import (
 	"testing"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // A batch without a key is a step like any other: attributed, replayed

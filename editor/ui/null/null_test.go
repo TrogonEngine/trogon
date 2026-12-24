@@ -3,7 +3,7 @@ package null
 import (
 	"testing"
 
-	"github.com/trogonengine/core/contracts/ui"
+	"github.com/trogonengine/trogon/core/contracts/ui"
 )
 
 func TestPacketCopy(t *testing.T) {

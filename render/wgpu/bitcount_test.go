@@ -8,10 +8,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/core/contracts/gfx"
 	gw "github.com/trogonengine/gpu"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 
-	"github.com/trogonengine/render/internal/builtinshader"
+	"github.com/trogonengine/trogon/render/internal/builtinshader"
 )
 
 // The two counts exercise a whole word and the offset to a sparse morph

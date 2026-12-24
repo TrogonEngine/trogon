@@ -3,7 +3,7 @@ package render
 import (
 	"math"
 
-	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // Each binding has a separate storage limit. Account for both new buffers
