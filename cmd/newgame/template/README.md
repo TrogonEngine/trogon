@@ -31,7 +31,7 @@ python3 -B packaging/game.py build /path/to/this/project /path/to/new-directory 
 
 It writes a ZIP for each system, a `.deb` and a Windows installer. The
 [release guide](https://github.com/TrogonEngine/trogon/blob/main/packaging/README.md)
-also has a GitHub workflow that publishes them when you push a tag.
+explains the settings.
 
 ## Mods
 
