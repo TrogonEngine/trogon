@@ -12,7 +12,6 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/assets/bake/alembic"
 	"github.com/trogonengine/assets/bake/alembic/abctest"
 	"github.com/trogonengine/core/contracts/assets"
 	"github.com/trogonengine/core/contracts/gfx"
@@ -37,13 +36,13 @@ func importABC(t testing.TB, b []byte, settings string) (*assets.Mesh, []string,
 
 func fvr(name string, extent int, vals []byte, indices ...int32) abctest.Prop {
 	meta := "geoScope=fvr;isGeomParam=true"
-	v := abctest.Prop{Name: name, Metadata: meta, Array: true, Type: alembic.Float32, Extent: extent, Samples: [][]byte{vals}}
+	v := abctest.Prop{Name: name, Metadata: meta, Array: true, Type: abctest.Float32, Extent: extent, Samples: [][]byte{vals}}
 	if len(indices) == 0 {
 		return v
 	}
 	v.Name = ".vals"
 	return abctest.Prop{Name: name, Metadata: meta, Children: []abctest.Prop{v,
-		{Name: ".indices", Array: true, Type: alembic.Uint32, Extent: 1, Samples: [][]byte{abctest.I32(indices...)}}}}
+		{Name: ".indices", Array: true, Type: abctest.Uint32, Extent: 1, Samples: [][]byte{abctest.I32(indices...)}}}}
 }
 
 // sheetFaces is a square in the XY plane that faces +Z, clockwise as in the file.
@@ -167,7 +166,7 @@ func TestAlembicNormals(t *testing.T) {
 func TestAlembicMaterials(t *testing.T) {
 	mesh := abctest.Mesh("m", 0, []int32{4, 4}, []int32{0, 3, 4, 1, 1, 4, 5, 2}, nil, abctest.F32(0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 1, 0, 1, 1, 0, 2, 1, 0))
 	mesh.Children = []abctest.Object{{Name: "gold", Metadata: "schema=AbcGeom_FaceSet_v1", Props: []abctest.Prop{{Name: ".faceset", Children: []abctest.Prop{
-		{Name: ".faces", Array: true, Type: alembic.Int32, Extent: 1, Samples: [][]byte{abctest.I32(1)}}}}}}}
+		{Name: ".faces", Array: true, Type: abctest.Int32, Extent: 1, Samples: [][]byte{abctest.I32(1)}}}}}}}
 	g := assets.MustParseGUID("0191a5f0-7c00-7000-8000-000000000001")
 	m, _, err := importABC(t, abctest.Write(nil, mesh), `{"materials":{"gold":"`+g.String()+`"}}`)
 	if err != nil {

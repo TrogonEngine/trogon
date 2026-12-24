@@ -14,10 +14,10 @@ import (
 
 func TestSamples(t *testing.T) {
 	v := func(x ...float32) []byte { return abctest.F32(x...) }
-	same := abctest.Prop{Name: "held", Type: alembic.Float32, Extent: 1, Sampling: 1,
+	same := abctest.Prop{Name: "held", Type: abctest.Float32, Extent: 1, Sampling: 1,
 		Samples: [][]byte{v(1), v(1), v(2), v(3), v(3), v(3)}}
-	still := abctest.Prop{Name: "still", Type: alembic.Float32, Extent: 1, Sampling: 1, Samples: [][]byte{v(5), v(5), v(5)}}
-	each := abctest.Prop{Name: "each", Array: true, Type: alembic.Float32, Extent: 2, Sampling: 2, Samples: [][]byte{v(1, 2), v(3, 4, 5, 6), nil}}
+	still := abctest.Prop{Name: "still", Type: abctest.Float32, Extent: 1, Sampling: 1, Samples: [][]byte{v(5), v(5), v(5)}}
+	each := abctest.Prop{Name: "each", Array: true, Type: abctest.Float32, Extent: 2, Sampling: 2, Samples: [][]byte{v(1, 2), v(3, 4, 5, 6), nil}}
 	b := abctest.Write([]abctest.Times{{Start: 1, Step: .5}, {Times: []float64{0, .1, 2}}},
 		abctest.Object{Name: "a", Metadata: "schema=X", Props: []abctest.Prop{{Name: "set", Children: []abctest.Prop{same, still, each}}}, Children: []abctest.Object{{Name: "b"}, {Name: "c"}}})
 	a, err := alembic.Open(b)

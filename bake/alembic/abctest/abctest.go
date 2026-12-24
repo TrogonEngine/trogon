@@ -1,20 +1,31 @@
 // Package abctest writes small Alembic files for tests, following the same
-// description of the format as package alembic.
+// description of the format as package
 package abctest
 
 import (
 	"bytes"
 	"encoding/binary"
 	"math"
+)
 
-	"github.com/trogonengine/assets/bake/alembic"
+// Type is the type of a property's numbers, as a file holds it.
+type Type uint8
+
+// The types that the tests write.
+const (
+	Bool    Type = 0
+	Uint8   Type = 1
+	Uint32  Type = 5
+	Int32   Type = 6
+	Float32 Type = 10
+	Float64 Type = 11
 )
 
 // Prop is a property. Without samples it is a set of others.
 type Prop struct {
 	Name, Metadata string
 	Array          bool
-	Type           alembic.Type
+	Type           Type
 	Extent         int
 	Sampling       int
 	Samples        [][]byte
@@ -190,9 +201,9 @@ func Write(times []Times, objects ...Object) []byte {
 // Mesh is a polygon mesh object with positions over time.
 func Mesh(name string, sampling int, counts, indices []int32, extra []Prop, positions ...[]byte) Object {
 	return Object{Name: name, Metadata: "schema=AbcGeom_PolyMesh_v1", Props: []Prop{{Name: ".geom", Metadata: "schema=AbcGeom_PolyMesh_v1", Children: append([]Prop{
-		{Name: "P", Metadata: "geoScope=vtx;interpretation=point", Array: true, Type: alembic.Float32, Extent: 3, Sampling: sampling, Samples: positions},
-		{Name: ".faceIndices", Array: true, Type: alembic.Int32, Extent: 1, Samples: [][]byte{I32(indices...)}},
-		{Name: ".faceCounts", Array: true, Type: alembic.Int32, Extent: 1, Samples: [][]byte{I32(counts...)}},
+		{Name: "P", Metadata: "geoScope=vtx;interpretation=point", Array: true, Type: Float32, Extent: 3, Sampling: sampling, Samples: positions},
+		{Name: ".faceIndices", Array: true, Type: Int32, Extent: 1, Samples: [][]byte{I32(indices...)}},
+		{Name: ".faceCounts", Array: true, Type: Int32, Extent: 1, Samples: [][]byte{I32(counts...)}},
 	}, extra...)}}}
 }
 
@@ -200,8 +211,8 @@ func Mesh(name string, sampling int, counts, indices []int32, extra []Prop, posi
 // its hint, as the file has them, and vals the numbers over time.
 func Xform(name string, sampling int, ops []byte, channels int, vals [][]byte, children ...Object) Object {
 	return Object{Name: name, Metadata: "schema=AbcGeom_Xform_v3", Children: children, Props: []Prop{{Name: ".xform", Metadata: "schema=AbcGeom_Xform_v3", Children: []Prop{
-		{Name: ".inherits", Type: alembic.Bool, Extent: 1, Samples: [][]byte{{1}}},
-		{Name: ".ops", Type: alembic.Uint8, Extent: len(ops), Samples: [][]byte{ops}},
-		{Name: ".vals", Type: alembic.Float64, Extent: channels, Sampling: sampling, Samples: vals},
+		{Name: ".inherits", Type: Bool, Extent: 1, Samples: [][]byte{{1}}},
+		{Name: ".ops", Type: Uint8, Extent: len(ops), Samples: [][]byte{ops}},
+		{Name: ".vals", Type: Float64, Extent: channels, Sampling: sampling, Samples: vals},
 	}}}}
 }
