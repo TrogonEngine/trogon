@@ -173,9 +173,12 @@ func (e *studio) dropModifiers() {
 	e.ctrl, e.access.shift, e.alt, e.design.mods = false, false, false, 0
 }
 
+// maxSheetText has room for a few long paths: Import takes a list of them.
+const maxSheetText = 4096
+
 func (e *studio) sheetText(r rune) {
 	s := e.sheet
-	if s == nil || s.mute || s.ask == "" || s.listen != nil || e.access.focus != "" || e.ctrl || e.design.mods.IsCtrl() || !unicode.IsPrint(r) || len([]rune(s.text)) >= 200 {
+	if s == nil || s.mute || s.ask == "" || s.listen != nil || e.access.focus != "" || e.ctrl || e.design.mods.IsCtrl() || !unicode.IsPrint(r) || len([]rune(s.text)) >= maxSheetText {
 		return
 	}
 	e.editSheet(s.text + string(r))
