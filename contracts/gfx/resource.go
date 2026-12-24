@@ -528,6 +528,10 @@ type BindingLayout struct {
 	Sample       SampleType
 	View         TextureDimension
 	Multisampled bool // textureLoad takes a sample index instead of a mip level
+	// Count, when it is not 0, makes a BindingTexture an array with room for
+	// that many textures, filled by BindGroupDesc.Arrays. It needs
+	// FeatureBindlessTextures.
+	Count uint32
 }
 
 // BindGroupLayoutDesc describes a bind-group layout. The engine's group
@@ -554,6 +558,16 @@ type BindGroupDesc struct {
 	Label   string
 	Layout  BindGroupLayoutID
 	Entries []BindGroupEntry
+	// Arrays fills each binding of the layout that has a Count. Entries
+	// leaves those bindings out.
+	Arrays []TextureArray
+}
+
+// TextureArray fills the array binding Binding with at least one texture. The
+// places after the last one repeat the first.
+type TextureArray struct {
+	Binding  uint32
+	Textures []TextureID
 }
 
 // VertexFormat is the format of one vertex attribute.

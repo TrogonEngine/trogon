@@ -81,6 +81,9 @@ const (
 	FeatureNativeStorage
 	// FeatureNativeStorageRead adds unformatted storage image reads.
 	FeatureNativeStorageRead
+	// FeatureBindlessTextures: a bind group may hold an array of textures
+	// ([BindingLayout].Count) that a shader indexes with any value.
+	FeatureBindlessTextures
 )
 
 // Has reports whether every feature in f2 is in f.
@@ -293,6 +296,9 @@ type Caps struct {
 	// alignments, higher) than the baseline because the adapter had less.
 	Clamped  []LimitChange
 	Features Features
+	// MaxBindlessTextures is how many textures the arrays of one bind-group
+	// layout may hold together, 0 without FeatureBindlessTextures.
+	MaxBindlessTextures uint32
 }
 
 // BelowBaseline lists the device's limits that are worse than the baseline.
