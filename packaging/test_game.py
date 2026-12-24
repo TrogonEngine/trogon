@@ -81,6 +81,22 @@ class GameTests(unittest.TestCase):
         game.snapshot(self.game, self.root / "copy", True)
         self.assertTrue((self.root / "copy/extra.go").is_file())
 
+    def test_removed_files(self):
+        for name in ("old.go", "gone.go", "data/level.txt"):
+            (self.game / name).parent.mkdir(exist_ok=True)
+            (self.game / name).write_text("package main\n\nfunc init() { missing() }\n")
+        self.commit()
+        self.git("mv", "old.go", "new.go")
+        self.git("rm", "-q", "gone.go")
+        self.git("rm", "-q", "data/level.txt")
+        (self.game / "new.go").write_text("package main\n")
+        (self.game / "data").write_text("now a file")
+        copy = self.root / "copy"
+        game.snapshot(self.game, copy, True)
+        self.assertEqual({p.name for p in copy.iterdir()},
+                         {".git", "go.mod", "main.go", "new.go", "data", game.CONFIG})
+        self.assertEqual((copy / "data").read_text(), "now a file")
+
     def test_local_modules(self):
         lib = self.game / "lib"
         lib.mkdir()
