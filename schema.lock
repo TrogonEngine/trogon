@@ -1797,6 +1797,92 @@
           "class": "authored"
         }
       ]
+    },
+    {
+      "id": 43,
+      "name": "gfx.tracks",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneTracks",
+      "version": 1,
+      "fingerprint": "64d3275c059eb155",
+      "fields": [
+        {
+          "id": 1,
+          "name": "size",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "fill",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "level",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 44,
+      "name": "gfx.track_source",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneTrackSource",
+      "version": 1,
+      "fingerprint": "a6eac242e6c82647",
+      "fields": [
+        {
+          "id": 1,
+          "name": "shape",
+          "kind": "text",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "width",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "length",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "depth",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "rim",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "wall",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "tread",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 8,
+          "name": "up",
+          "kind": "bool",
+          "class": "authored"
+        }
+      ]
     }
   ]
 }

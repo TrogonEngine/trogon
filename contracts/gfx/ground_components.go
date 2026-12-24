@@ -84,3 +84,48 @@ type SceneClothCollider struct {
 func DefaultSceneClothCollider() SceneClothCollider {
 	return SceneClothCollider{Radius: .25, Friction: .3}
 }
+
+// SceneTracks lets the ground around the camera keep the tracks of
+// gfx.track_source. Materials with a trail show them. A scene needs one.
+//
+//god3:component name=gfx.tracks id=43 version=1
+type SceneTracks struct {
+	// Size is the side of the square around the camera that is kept.
+	Size float32 `god3:"id=1,name=size,class=authored,min=1,max=1000,unit=m"`
+	// Fill is how many millimetres of snow or dust fall in a minute, and
+	// Level the share of the relief that the wind takes in a minute.
+	Fill  float32 `god3:"id=2,name=fill,class=authored,min=0"`
+	Level float32 `god3:"id=3,name=level,class=authored,min=0"`
+}
+
+// DefaultSceneTracks is a new SceneTracks: 25 m, and nothing fills them.
+func DefaultSceneTracks() SceneTracks { return SceneTracks{Size: 25} }
+
+// SceneTrackSource presses tracks where the entity touches the ground. The
+// entity's origin is the lowest point, on the ground as it is without
+// tracks: the sole of a foot, or the point under a wheel. Its forward axis
+// is -Z.
+//
+//god3:component name=gfx.track_source id=44 version=1
+type SceneTrackSource struct {
+	// Shape is round, box or foot. A foot prints where it comes to rest, and
+	// the others draw a line.
+	Shape core.Text `god3:"id=1,name=shape,class=authored"`
+	// Width and Length are the whole size. A round one has only a width.
+	Width  float32 `god3:"id=2,name=width,class=authored,min=0.01,max=40,unit=m"`
+	Length float32 `god3:"id=3,name=length,class=authored,min=0.01,max=40,unit=m"`
+	Depth  float32 `god3:"id=4,name=depth,class=authored,min=0.001,max=2,unit=m"`
+	// Rim is how high the ground rises beside the track.
+	Rim float32 `god3:"id=5,name=rim,class=authored,min=0,max=1,unit=m"`
+	// Wall is how steep the sides stand: 0.7 in sand, 1.5 in mud, 3 in snow.
+	Wall float32 `god3:"id=6,name=wall,class=authored,min=0,max=1000"`
+	// Tread is the distance between the lugs of a tyre, 0 for none.
+	Tread float32 `god3:"id=7,name=tread,class=authored,min=0,max=100,unit=m"`
+	// Up says that it is off the ground: a game sets it in a jump.
+	Up bool `god3:"id=8,name=up,class=authored"`
+}
+
+// DefaultSceneTrackSource is a new SceneTrackSource: a shoe in snow.
+func DefaultSceneTrackSource() SceneTrackSource {
+	return SceneTrackSource{Shape: core.MustText("foot"), Width: .11, Length: .3, Depth: .08, Rim: .015, Wall: 3}
+}

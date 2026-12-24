@@ -30,6 +30,8 @@ const (
 	SceneClipPlayComponentID      core.ComponentID = 40
 	SceneClothComponentID         core.ComponentID = 41
 	SceneClothColliderComponentID core.ComponentID = 42
+	SceneTracksComponentID        core.ComponentID = 43
+	SceneTrackSourceComponentID   core.ComponentID = 44
 )
 
 // RegisterSchemas registers the schema of every component in this package
@@ -57,6 +59,8 @@ func RegisterSchemas(r *core.SchemaRegistry) error {
 		SceneClipPlay{}.Schema(),
 		SceneCloth{}.Schema(),
 		SceneClothCollider{}.Schema(),
+		SceneTracks{}.Schema(),
+		SceneTrackSource{}.Schema(),
 	} {
 		if err := r.Register(s); err != nil {
 			return err
@@ -3713,6 +3717,279 @@ func (c *SceneClothCollider) DecodeState(src []byte, classes core.ClassMask) err
 		}
 		if class == core.Derived || !classes.Has(class) {
 			return core.ClassNotStored("gfx.cloth_collider", d.Field(), class)
+		}
+		if err := c.SetField(d.Field(), d.Value()); err != nil {
+			return err
+		}
+	}
+	return d.Err()
+}
+
+// Schema returns the schema of SceneTracks.
+func (SceneTracks) Schema() core.ComponentSchema {
+	return core.ComponentSchema{
+		ID: 43, Name: "gfx.tracks", Version: 1,
+		Doc: "SceneTracks lets the ground around the camera keep the tracks of gfx.track_source. Materials with a trail show them. A scene needs one.",
+		Fields: []core.FieldSchema{
+			{ID: 1, Name: "size", Kind: core.KindFloat32, Class: core.Authored, Min: 1, HasMin: true, Max: 1000, HasMax: true, Unit: "m", Doc: "Size is the side of the square around the camera that is kept."},
+			{ID: 2, Name: "fill", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Doc: "Fill is how many millimetres of snow or dust fall in a minute, and"},
+			{ID: 3, Name: "level", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true},
+		},
+	}
+}
+
+// GetField returns the value of the field with the given ID, and false
+// if SceneTracks has no such field.
+func (c *SceneTracks) GetField(id core.FieldID) (core.Value, bool) {
+	switch id {
+	case 1:
+		return core.Float32Value(c.Size), true
+	case 2:
+		return core.Float32Value(c.Fill), true
+	case 3:
+		return core.Float32Value(c.Level), true
+	}
+	return core.Value{}, false
+}
+
+// SetField sets the field with the given ID. It fails if SceneTracks has no such
+// field, if v is of another kind, or if v does not fit the Go field.
+func (c *SceneTracks) SetField(id core.FieldID, v core.Value) error {
+	switch id {
+	case 1:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.tracks", id, core.KindFloat32, v)
+		}
+		c.Size = v.Float32()
+		return nil
+	case 2:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.tracks", id, core.KindFloat32, v)
+		}
+		c.Fill = v.Float32()
+		return nil
+	case 3:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.tracks", id, core.KindFloat32, v)
+		}
+		c.Level = v.Float32()
+		return nil
+	}
+	return core.UnknownField("gfx.tracks", id)
+}
+
+// HashState feeds the authored and runtime fields of SceneTracks to h in field ID
+// order, after the component ID. Editor and derived fields are not
+// simulation state and are left out.
+func (c *SceneTracks) HashState(h *core.StateHasher) {
+	h.Uint32(43)
+	h.Value(core.Float32Value(c.Size))
+	h.Value(core.Float32Value(c.Fill))
+	h.Value(core.Float32Value(c.Level))
+}
+
+// AppendState appends the fields of SceneTracks whose class is in classes to dst,
+// in the binary field encoding (see core.AppendField). Derived fields are
+// never written.
+func (c *SceneTracks) AppendState(dst []byte, classes core.ClassMask) []byte {
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 1, core.Float32Value(c.Size))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 2, core.Float32Value(c.Fill))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 3, core.Float32Value(c.Level))
+	}
+	return dst
+}
+
+// DecodeState sets the fields held in src, written by AppendState. A field
+// whose class is not in classes, or a derived field, is an error wrapping
+// core.ErrPersistClass: data for one use never carries another use's
+// fields. Unknown field IDs, such as retired fields in old data, are
+// skipped. Fields not in src keep their values.
+func (c *SceneTracks) DecodeState(src []byte, classes core.ClassMask) error {
+	d := core.NewFieldDecoder(src)
+	for d.Next() {
+		var class core.PersistenceClass
+		switch d.Field() {
+		case 1, 2, 3:
+			class = core.Authored
+		default:
+			continue
+		}
+		if class == core.Derived || !classes.Has(class) {
+			return core.ClassNotStored("gfx.tracks", d.Field(), class)
+		}
+		if err := c.SetField(d.Field(), d.Value()); err != nil {
+			return err
+		}
+	}
+	return d.Err()
+}
+
+// Schema returns the schema of SceneTrackSource.
+func (SceneTrackSource) Schema() core.ComponentSchema {
+	return core.ComponentSchema{
+		ID: 44, Name: "gfx.track_source", Version: 1,
+		Doc: "SceneTrackSource presses tracks where the entity touches the ground. The entity's origin is the lowest point, on the ground as it is without tracks: the sole of a foot, or the point under a wheel. Its forward axis is -Z.",
+		Fields: []core.FieldSchema{
+			{ID: 1, Name: "shape", Kind: core.KindText, Class: core.Authored, Doc: "Shape is round, box or foot. A foot prints where it comes to rest, and"},
+			{ID: 2, Name: "width", Kind: core.KindFloat32, Class: core.Authored, Min: 0.01, HasMin: true, Max: 40, HasMax: true, Unit: "m", Doc: "Width and Length are the whole size. A round one has only a width."},
+			{ID: 3, Name: "length", Kind: core.KindFloat32, Class: core.Authored, Min: 0.01, HasMin: true, Max: 40, HasMax: true, Unit: "m"},
+			{ID: 4, Name: "depth", Kind: core.KindFloat32, Class: core.Authored, Min: 0.001, HasMin: true, Max: 2, HasMax: true, Unit: "m"},
+			{ID: 5, Name: "rim", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1, HasMax: true, Unit: "m", Doc: "Rim is how high the ground rises beside the track."},
+			{ID: 6, Name: "wall", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1000, HasMax: true, Doc: "Wall is how steep the sides stand: 0.7 in sand, 1.5 in mud, 3 in snow."},
+			{ID: 7, Name: "tread", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 100, HasMax: true, Unit: "m", Doc: "Tread is the distance between the lugs of a tyre, 0 for none."},
+			{ID: 8, Name: "up", Kind: core.KindBool, Class: core.Authored, Doc: "Up says that it is off the ground: a game sets it in a jump."},
+		},
+	}
+}
+
+// GetField returns the value of the field with the given ID, and false
+// if SceneTrackSource has no such field.
+func (c *SceneTrackSource) GetField(id core.FieldID) (core.Value, bool) {
+	switch id {
+	case 1:
+		return core.TextValue(c.Shape), true
+	case 2:
+		return core.Float32Value(c.Width), true
+	case 3:
+		return core.Float32Value(c.Length), true
+	case 4:
+		return core.Float32Value(c.Depth), true
+	case 5:
+		return core.Float32Value(c.Rim), true
+	case 6:
+		return core.Float32Value(c.Wall), true
+	case 7:
+		return core.Float32Value(c.Tread), true
+	case 8:
+		return core.BoolValue(c.Up), true
+	}
+	return core.Value{}, false
+}
+
+// SetField sets the field with the given ID. It fails if SceneTrackSource has no such
+// field, if v is of another kind, or if v does not fit the Go field.
+func (c *SceneTrackSource) SetField(id core.FieldID, v core.Value) error {
+	switch id {
+	case 1:
+		if v.Kind() != core.KindText {
+			return core.KindMismatch("gfx.track_source", id, core.KindText, v)
+		}
+		c.Shape = v.Text()
+		return nil
+	case 2:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.track_source", id, core.KindFloat32, v)
+		}
+		c.Width = v.Float32()
+		return nil
+	case 3:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.track_source", id, core.KindFloat32, v)
+		}
+		c.Length = v.Float32()
+		return nil
+	case 4:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.track_source", id, core.KindFloat32, v)
+		}
+		c.Depth = v.Float32()
+		return nil
+	case 5:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.track_source", id, core.KindFloat32, v)
+		}
+		c.Rim = v.Float32()
+		return nil
+	case 6:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.track_source", id, core.KindFloat32, v)
+		}
+		c.Wall = v.Float32()
+		return nil
+	case 7:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.track_source", id, core.KindFloat32, v)
+		}
+		c.Tread = v.Float32()
+		return nil
+	case 8:
+		if v.Kind() != core.KindBool {
+			return core.KindMismatch("gfx.track_source", id, core.KindBool, v)
+		}
+		c.Up = v.Bool()
+		return nil
+	}
+	return core.UnknownField("gfx.track_source", id)
+}
+
+// HashState feeds the authored and runtime fields of SceneTrackSource to h in field ID
+// order, after the component ID. Editor and derived fields are not
+// simulation state and are left out.
+func (c *SceneTrackSource) HashState(h *core.StateHasher) {
+	h.Uint32(44)
+	h.Value(core.TextValue(c.Shape))
+	h.Value(core.Float32Value(c.Width))
+	h.Value(core.Float32Value(c.Length))
+	h.Value(core.Float32Value(c.Depth))
+	h.Value(core.Float32Value(c.Rim))
+	h.Value(core.Float32Value(c.Wall))
+	h.Value(core.Float32Value(c.Tread))
+	h.Value(core.BoolValue(c.Up))
+}
+
+// AppendState appends the fields of SceneTrackSource whose class is in classes to dst,
+// in the binary field encoding (see core.AppendField). Derived fields are
+// never written.
+func (c *SceneTrackSource) AppendState(dst []byte, classes core.ClassMask) []byte {
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 1, core.TextValue(c.Shape))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 2, core.Float32Value(c.Width))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 3, core.Float32Value(c.Length))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 4, core.Float32Value(c.Depth))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 5, core.Float32Value(c.Rim))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 6, core.Float32Value(c.Wall))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 7, core.Float32Value(c.Tread))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 8, core.BoolValue(c.Up))
+	}
+	return dst
+}
+
+// DecodeState sets the fields held in src, written by AppendState. A field
+// whose class is not in classes, or a derived field, is an error wrapping
+// core.ErrPersistClass: data for one use never carries another use's
+// fields. Unknown field IDs, such as retired fields in old data, are
+// skipped. Fields not in src keep their values.
+func (c *SceneTrackSource) DecodeState(src []byte, classes core.ClassMask) error {
+	d := core.NewFieldDecoder(src)
+	for d.Next() {
+		var class core.PersistenceClass
+		switch d.Field() {
+		case 1, 2, 3, 4, 5, 6, 7, 8:
+			class = core.Authored
+		default:
+			continue
+		}
+		if class == core.Derived || !classes.Has(class) {
+			return core.ClassNotStored("gfx.track_source", d.Field(), class)
 		}
 		if err := c.SetField(d.Field(), d.Value()); err != nil {
 			return err
