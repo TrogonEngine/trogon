@@ -14,6 +14,7 @@ import (
 // picked, never to a position in between.
 type drag struct {
 	field     *fieldGesture
+	box       *boxDrag
 	dock      *dockDrag
 	transform *transformDrag
 	vertex    *vertexDrag // non-nil when a polygon handle owns this gesture
@@ -25,7 +26,7 @@ type drag struct {
 }
 
 func (e *studio) snap(v float32) float32 {
-	if !e.tools().GridSnap {
+	if !e.snapping() {
 		return v
 	}
 	step := e.gridSize()
@@ -34,7 +35,7 @@ func (e *studio) snap(v float32) float32 {
 
 // grab starts a drag of the selected marker from pt in the viewport.
 func (e *studio) grab(pt, size image.Point) {
-	if len(e.nodes) == 0 || !e.tools().DragToMove || e.conflict != nil || e.current().land != nil {
+	if e.none() || !e.tools().DragToMove || e.conflict != nil || e.current().land != nil {
 		return
 	}
 	n := e.current()
@@ -64,6 +65,13 @@ func (e *studio) dragTo(pt, size image.Point) {
 	}
 	if d.dock != nil {
 		e.moveDock(pt, size)
+		return
+	}
+	if e.press.still(pt) {
+		return
+	}
+	if d.box != nil {
+		e.dragBox(d.box, pt, size)
 		return
 	}
 	if d.transform != nil {
@@ -104,7 +112,7 @@ func (e *studio) dragTo(pt, size image.Point) {
 		}
 	}
 	note := "Free move"
-	if e.tools().GridSnap {
+	if e.snapping() {
 		note = fmt.Sprintf("Snap %.2f m", e.gridSize())
 	}
 	e.status = fmt.Sprintf("Moving    /    %s    /    %s    /    Esc cancels", plane, note)
@@ -121,6 +129,9 @@ func (e *studio) release() {
 	if e.char.pose != nil {
 		e.char.pose.scrubbing = false
 	}
+	if e.endClick() {
+		return
+	}
 	d := e.drag
 	if d == nil {
 		return
@@ -134,10 +145,16 @@ func (e *studio) release() {
 		return
 	}
 	e.drag = nil
+	if d.box != nil {
+		e.releaseBox(d.box)
+		return
+	}
 	var err error
 	if x := d.transform; x != nil {
 		err = x.err
-		if err == nil {
+		if err == nil && x.left {
+			d.id, err = e.releaseCopy(x.edit, d.id)
+		} else if err == nil {
 			err = x.edit.commit(e, x.handle.String())
 			e.status = x.handle.String()
 		}

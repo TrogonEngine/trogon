@@ -191,7 +191,7 @@ func (e *studio) paintFlat(p painter) {
 			outline(clipped, c.Pixels(s.Sprites[i].Rect), 0x2f8f7a, 2)
 		}
 	}
-	if len(e.nodes) > 0 {
+	if !e.none() {
 		// A dark line inside the jade one keeps it visible on any colour.
 		r := c.Pixels(s.Sprites[e.selected].Rect)
 		outline(clipped, r.Inset(1), theme.Edge, 2)
@@ -293,7 +293,7 @@ type fieldRow struct {
 // flags and switches. Rotations, Z lanes, names and references stay in
 // the 3D inspector.
 func (e *studio) rows() []fieldRow {
-	if len(e.nodes) == 0 {
+	if e.none() {
 		return nil
 	}
 	st := e.store()

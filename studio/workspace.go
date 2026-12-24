@@ -99,7 +99,7 @@ func (e *studio) startView() {
 }
 
 func (e *studio) focusPicked() {
-	if !e.tools().FocusSelection || len(e.nodes) == 0 {
+	if !e.tools().FocusSelection || e.none() {
 		return
 	}
 	if !e.flat && e.current().land != nil {
@@ -201,7 +201,7 @@ func (e *studio) lostFocus() {
 	if e.char.pose != nil {
 		e.char.pose.scrubbing = false
 	}
-	e.ctrl = false
+	e.ctrl, e.alt = false, false
 	e.cancelDrag()
 	e.closeMenu()
 	if e.options().SaveOnBlur && !e.closePending() && e.closing == nil && !e.panelOpen && e.play == nil && e.design.live == nil && e.conflict == nil {
@@ -210,7 +210,7 @@ func (e *studio) lostFocus() {
 }
 
 func (e *studio) cancelDrag() {
-	e.pendingPick, e.look = nil, nil
+	e.pendingPick, e.look, e.press.down = nil, nil, false
 	if e.dockDrag() != nil {
 		e.stopDock(false)
 		return

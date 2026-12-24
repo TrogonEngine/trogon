@@ -53,7 +53,7 @@ func (e *studio) logicOpen() bool {
 }
 
 func (e *studio) logicAvailable() bool {
-	if e.scene == nil || e.scene.Document == nil || len(e.nodes) == 0 || e.current().key != "" || len(e.group) > 1 || e.layout != nil || e.conflict != nil || e.recording != nil || e.game.host != nil {
+	if e.scene == nil || e.scene.Document == nil || e.none() || e.current().key != "" || len(e.group) > 1 || e.layout != nil || e.conflict != nil || e.recording != nil || e.game.host != nil {
 		return false
 	}
 	_, ok := e.store().Types().ByID(gameplay.GraphComponentID)

@@ -184,6 +184,9 @@ type studio struct {
 	sourceTop            int
 	look                 *lookDrag
 	menu                 *popup
+	press                viewPress
+	clip                 *objectClip               // what Ctrl+C copied
+	alt                  bool                      // held
 	angles               map[uuid.UUID]typedAngles // of rotations typed in the inspector
 	handles              gizmoMode
 	localPivot           bool
@@ -457,7 +460,7 @@ func (e *studio) Build(a *core.App) error {
 			}
 			blur := ev.Kind == core.InputFocus && ev.X == 0
 			if blur || ev.Kind == core.InputReset {
-				post(func() { e.access.shift = false; e.access.returns = nil; e.leaveControls() })
+				post(func() { e.access.shift, e.alt = false, false; e.access.returns = nil; e.leaveControls() })
 			}
 			if e.design.on && !e.panelOpen {
 				if passedOver(events, i) {
@@ -542,6 +545,11 @@ func (e *studio) Build(a *core.App) error {
 			}
 			if ev.Device == core.DeviceKeyboard && (ev.Code == platform.KeyLeftControl || ev.Code == platform.KeyRightControl) {
 				e.ctrl = ev.Kind == core.InputPress
+				post(e.redrag)
+				continue
+			}
+			if ev.Device == core.DeviceKeyboard && (ev.Code == platform.KeyLeftAlt || ev.Code == platform.KeyRightAlt) {
+				post(func() { e.alt = ev.Kind == core.InputPress })
 				continue
 			}
 			if ev.Kind != core.InputPress || ev.Device != core.DeviceKeyboard && (ev.Device != core.DeviceMouse || ev.Code != platform.MouseLeft) {
@@ -669,7 +677,7 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		e.closeKey(key)
 		return
 	}
-	e.pendingPick = nil
+	e.pendingPick, e.press.down = nil, false
 	if e.fieldKey(key, ctrl) {
 		return
 	}
@@ -812,7 +820,7 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		// Any key ends a drag without an edit; Esc does nothing else.
 		e.drag = nil
 		if key == platform.KeyEscape {
-			e.status = "Move cancelled"
+			e.status = "Cancelled"
 			e.refresh(id)
 			e.redraw()
 			return
@@ -822,6 +830,8 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 	case e.conflict != nil:
 		e.choose(key, ctrl)
 		id = e.current().id
+	case ctrl && (key == platform.KeyC || key == platform.KeyX || key == platform.KeyV):
+		id, err = e.clipboardKey(key)
 	case key == keyPlay || key == platform.KeyEscape && e.play != nil:
 		if e.play == nil {
 			e.route = nil
@@ -935,6 +945,8 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		id = e.nodes[(e.selected+1)%len(e.nodes)].id
 	case key == platform.KeyF:
 		e.frame()
+	case key == keyDrop && !e.flat:
+		err = e.dropObjects()
 	case e.flat && key == platform.KeyPageUp:
 		e.fieldTop -= max(1, min(6, e.fieldPage))
 	case e.flat && key == platform.KeyPageDown:

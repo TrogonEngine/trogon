@@ -15,6 +15,7 @@ type transformDrag struct {
 	start          image.Point
 	normal, anchor vec
 	edgeOn         bool
+	copy, left     bool // Alt or Shift makes a copy; left once the originals have their place
 	err            error
 }
 
@@ -36,9 +37,9 @@ func (e *studio) beginTransform(frame gizmoFrame, h transformHandle, pt image.Po
 		e.fail(err)
 		return
 	}
-	d := &transformDrag{frame: frame, handle: h, start: pt, edit: edit, normal: frame.axes[h.axis]}
+	d := &transformDrag{frame: frame, handle: h, start: pt, edit: edit, copy: e.alt || e.access.shift, normal: frame.axes[h.axis]}
 	towardEye := e.view.eye().Sub(frame.pivot).Normalize()
-	if h.kind == axisHandle {
+	if h.kind == axisHandle || h.kind == stretchHandle {
 		d.normal = towardEye.Sub(d.normal.Mul(towardEye.Dot(d.normal))).Normalize()
 	}
 	d.edgeOn = h.kind == ringHandle && math.Abs(float64(towardEye.Dot(d.normal))) < .12
@@ -64,6 +65,16 @@ func (e *studio) dragTransform(d *transformDrag, pt, size image.Point) {
 	var delta vec
 	q, scale := mgl32.QuatIdent(), float32(1)
 	label := h.String()
+	if d.copy {
+		if !d.left {
+			if err := e.leaveOriginals(d); err != nil {
+				e.cancelDrag()
+				e.fail(err)
+				return
+			}
+		}
+		label = "Copy    /    " + label
+	}
 	if pt != d.start {
 		var at vec
 		if h.kind != uniformHandle && !d.edgeOn {
@@ -83,7 +94,7 @@ func (e *studio) dragTransform(d *transformDrag, pt, size image.Point) {
 					continue
 				}
 				diff := at.Sub(d.anchor).Dot(a)
-				if e.tools().GridSnap {
+				if e.snapping() {
 					base := g.pivot.Dot(a)
 					diff = e.snap(base+diff) - base
 				}
@@ -102,19 +113,36 @@ func (e *studio) dragTransform(d *transformDrag, pt, size image.Point) {
 				a, b := d.anchor.Sub(g.pivot), at.Sub(g.pivot)
 				angle = math.Atan2(float64(d.normal.Dot(a.Cross(b))), float64(a.Dot(b)))
 			}
+			if e.snapping() {
+				angle = math.Round(angle/turnStep) * turnStep
+			}
 			q = mgl32.QuatRotate(float32(angle), d.normal)
 			label += fmt.Sprintf("    /    %.1f°", angle*180/math.Pi)
+		case stretchHandle:
+			a := g.axes[h.axis]
+			scale = max(.01, at.Sub(g.pivot).Dot(a)/d.anchor.Sub(g.pivot).Dot(a))
+			if e.snapping() {
+				scale = snapFactor(scale)
+			}
+			label += fmt.Sprintf("    /    %.2f×", scale)
 		case uniformHandle:
 			p := pt.Sub(d.start)
 			scale = float32(math.Exp2(max(-10, min(10, float64(p.X-p.Y)/104))))
+			if e.snapping() {
+				scale = snapFactor(scale)
+			}
 			label += fmt.Sprintf("    /    %.3f×", scale)
 		}
 	}
-	d.err = d.edit.preview(e.nodes, g.pivot, delta, q, scale)
+	if h.kind == stretchHandle {
+		d.err = d.edit.stretch(e.nodes, g, h.axis, scale)
+	} else {
+		d.err = d.edit.preview(e.nodes, g.pivot, delta, q, scale)
+	}
 	if d.err != nil {
 		e.status = d.err.Error()
 	} else {
-		e.status = label + "    /    Esc cancels"
+		e.status = label + e.snapHint() + "    /    Esc cancels"
 	}
 	e.redraw()
 }

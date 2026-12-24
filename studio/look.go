@@ -138,6 +138,9 @@ func (v *viewport) slide(by image.Point, r image.Rectangle, flat bool) {
 // frame looks at the selection from a distance that shows all of it.
 func (e *studio) frame() {
 	n := e.current()
+	if e.selected < 0 {
+		return // nothing is selected
+	}
 	if n.land != nil && !e.flat {
 		e.view.frameLand()
 		return
@@ -192,26 +195,14 @@ func (e *studio) at(id uuid.UUID) int {
 
 // bounds is the world box of what the viewport draws for n.
 func (v *viewport) bounds(n *node) (lo, hi vec) {
-	center, half, scale := vec{}, vec{.5, .5, .5}, n.pose.Scale
-	if s := v.meshes.loaded[n.mesh.Mesh]; s != nil && s.ok {
-		center, half = s.center, s.half
-	} else if n.small() {
-		half, scale = vec{groupSize, groupSize, groupSize}.Mul(.5), vec{1, 1, 1}
-	}
-	for k := range 3 {
-		center[k] *= scale[k]
-	}
-	mid := n.pose.Position.Add(n.pose.Rotation.Rotate(center))
+	b := v.solid(n)
 	var reach vec
-	for k := range 3 {
-		var axis vec
-		axis[k] = half[k] * scale[k]
-		axis = n.pose.Rotation.Rotate(axis)
+	for _, arm := range b.arms {
 		for j := range 3 {
-			reach[j] += float32(math.Abs(float64(axis[j])))
+			reach[j] += float32(math.Abs(float64(arm[j])))
 		}
 	}
-	return mid.Sub(reach), mid.Add(reach)
+	return b.mid.Sub(reach), b.mid.Add(reach)
 }
 
 // small reports whether a small box stands for n in the viewport: a light, or

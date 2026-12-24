@@ -280,6 +280,7 @@ func TestTransformFields(t *testing.T) {
 	s.release()
 	enter("2", platform.Key(0))
 	s.hit(center(s.viewRect(testSize)).Add(image.Pt(0, 150)), testSize, false) // elsewhere: accepts
+	s.release()
 	if n, _ := s.find(worldtest.ID(4)); n.size != (vec{1, 1, 2}) {
 		t.Fatal("typed scale", n.size, s.status)
 	}

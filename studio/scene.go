@@ -181,7 +181,9 @@ func (s *session) refresh(focus uuid.UUID) {
 			s.nodes = append(s.nodes, n)
 		}
 	}
-	s.selected = max(0, min(s.selected, len(s.nodes)-1))
+	if s.selected >= 0 { // or nothing is selected
+		s.selected = max(0, min(s.selected, len(s.nodes)-1))
+	}
 	// An undo, a play copy or a scene switch can remove a grouped entity,
 	// and a command can move the current node out of the group.
 	if len(s.group) > 0 {
@@ -219,7 +221,7 @@ func (s *session) selection() []uuid.UUID {
 	if len(s.group) > 0 {
 		return slices.Clone(s.group)
 	}
-	if len(s.nodes) == 0 {
+	if s.none() {
 		return nil
 	}
 	return []uuid.UUID{s.current().id}
@@ -228,7 +230,7 @@ func (s *session) selection() []uuid.UUID {
 func (s *session) marked(id uuid.UUID) bool { return slices.Contains(s.group, id) }
 
 func (s *session) current() node {
-	if len(s.nodes) == 0 {
+	if s.none() {
 		return node{}
 	}
 	return s.nodes[s.selected]
@@ -261,8 +263,8 @@ func (s *session) toggle() error {
 }
 
 func (s *session) move(axis int, delta float32) error {
-	if len(s.nodes) == 0 {
-		return errors.New("select a marker first")
+	if s.none() {
+		return errors.New("select an object first")
 	}
 	n := s.current()
 	if n.land != nil {

@@ -3,6 +3,7 @@ package studio
 import (
 	"image"
 	"math"
+	"slices"
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -95,6 +96,11 @@ func (v *viewport) init(a *core.App) error {
 	v.light = light
 	v.gridIDs = make(map[uuid.UUID]bool)
 	return v.preview(project.PreviewSettings{}, true)
+}
+
+func (v *viewport) store() world.Store {
+	st, _ := world.StoreOf(v.w)
+	return st
 }
 
 func (v *viewport) angle() float32 {
@@ -258,7 +264,7 @@ func (v *viewport) ground(r image.Rectangle, pt image.Point, y float32) (vec, bo
 }
 
 // Pick the nearest proxy by intersecting its oriented box in local space.
-func (v *viewport) pick(nodes []node, r image.Rectangle, pt image.Point) int {
+func (v *viewport) pick(nodes []node, r image.Rectangle, pt image.Point, skip ...uuid.UUID) int {
 	if !pt.In(r) {
 		return -1
 	}
@@ -272,7 +278,7 @@ func (v *viewport) pick(nodes []node, r image.Rectangle, pt image.Point) int {
 	clip /= dir.Dot(v.rotation().Rotate(vec{0, 0, -1}))
 	best, hit := float32(math.MaxFloat32), -1
 	for i, n := range nodes {
-		if n.land != nil {
+		if n.land != nil || slices.Contains(skip, n.id) {
 			continue
 		}
 		q := n.pose.Rotation.Conjugate()

@@ -191,7 +191,7 @@ func (e *studio) roomOf(n node) (layout.Cell, error) {
 
 // lockRoom is Ctrl+L: it locks or unlocks the selected entity's room.
 func (e *studio) lockRoom() error {
-	if len(e.nodes) == 0 {
+	if e.none() {
 		return errors.New("select an entity in a room of the layout")
 	}
 	c, err := e.roomOf(e.current())

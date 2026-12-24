@@ -39,7 +39,7 @@ func (e *studio) toolKey(mode gizmoMode) platform.Key {
 func (e *studio) editable3D() bool {
 	n := e.current()
 	return !e.flat && !e.char.on && !e.design.on && e.play == nil && e.conflict == nil &&
-		len(e.nodes) > 0 && n.key == "" && n.land == nil
+		!e.none() && n.key == "" && n.land == nil
 }
 
 func (e *studio) gizmoKey(key platform.Key) bool {
@@ -111,11 +111,12 @@ func (e *studio) gizmoFrame(size image.Point) (gizmoFrame, bool) {
 	g := gizmoFrame{pivot: n.pose.Position, axes: [3]vec{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, eye: e.view.eye(),
 		inverse: e.view.rotation().Conjugate(), viewport: vp,
 		focal: float32(vp.Dy()) / (2 * float32(math.Tan(float64(e.view.angle())/2)))}
-	if e.localPivot {
+	if e.localPivot || e.handles == scaleHandle { // a scale is always along the object's own axes
 		for i, a := range g.axes {
 			g.axes[i] = n.pose.Rotation.Rotate(a)
 		}
-	} else if len(e.group) > 1 {
+	}
+	if !e.localPivot && len(e.group) > 1 {
 		g.pivot = vec{}
 		for _, obj := range e.nodes {
 			if e.marked(obj.id) {
@@ -146,6 +147,7 @@ const (
 	planeHandle
 	ringHandle
 	uniformHandle
+	stretchHandle // scales along one axis of the object
 )
 
 type transformHandle struct {
@@ -162,7 +164,7 @@ func (g gizmoFrame) paths(mode gizmoMode) []handlePath {
 	var paths []handlePath
 	center := g.project(g.pivot)
 	if mode == scaleHandle {
-		return []handlePath{{transformHandle{uniformHandle, 0}, []image.Point{center, center.Add(image.Pt(52, -52))}}}
+		paths = append(paths, handlePath{transformHandle{uniformHandle, 0}, []image.Point{center, center}})
 	}
 	dir := g.eye.Sub(g.pivot).Normalize()
 	for i, n := range g.axes {
@@ -171,6 +173,10 @@ func (g gizmoFrame) paths(mode gizmoMode) []handlePath {
 			return g.project(g.pivot.Add(a.Mul(g.radius * x)).Add(b.Mul(g.radius * y)))
 		}
 		facing := math.Abs(float64(dir.Dot(n)))
+		if mode == scaleHandle && facing < .98 {
+			paths = append(paths, handlePath{transformHandle{stretchHandle, i}, []image.Point{
+				g.project(g.pivot.Add(n.Mul(g.radius * .11))), g.project(g.pivot.Add(n.Mul(g.radius)))}})
+		}
 		if mode == moveHandles {
 			if facing < .98 {
 				paths = append(paths, handlePath{transformHandle{axisHandle, i}, []image.Point{
@@ -194,7 +200,7 @@ func (g gizmoFrame) paths(mode gizmoMode) []handlePath {
 }
 
 func (path handlePath) distance(pt image.Point) float64 {
-	if path.kind == axisHandle || path.kind == uniformHandle {
+	if path.kind != planeHandle && path.kind != ringHandle {
 		q := path.points[1]
 		if pt.In(image.Rect(q.X-10, q.Y-10, q.X+11, q.Y+11)) {
 			return 0
@@ -269,7 +275,7 @@ func (e *studio) paintGizmo(p painter) {
 				strokeSegment(fill, g.viewport, path.points[i], q, width, color)
 			}
 		}
-		if path.kind == axisHandle || path.kind == uniformHandle {
+		if path.kind != planeHandle && path.kind != ringHandle {
 			q := path.points[1]
 			box := image.Rect(q.X-10, q.Y-10, q.X+11, q.Y+11)
 			if !box.In(g.viewport) {
@@ -293,6 +299,8 @@ func (h transformHandle) String() string {
 		return fmt.Sprintf("Move %c", "XYZ"[h.axis])
 	case planeHandle:
 		return "Move " + [3]string{"YZ", "XZ", "XY"}[h.axis]
+	case stretchHandle:
+		return fmt.Sprintf("Scale %c", "XYZ"[h.axis])
 	case ringHandle:
 		return fmt.Sprintf("Rotate %c", "XYZ"[h.axis])
 	default:

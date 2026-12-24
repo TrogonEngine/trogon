@@ -167,6 +167,9 @@ func (e *studio) browseKey(key platform.Key, shift bool) {
 	}
 	order, _ := e.sceneOrder()
 	at := slices.Index(order, e.selected)
+	if at < 0 && delta <= 0 {
+		at = 0 // nothing is selected: step to the last one, or stay at the first
+	}
 	if key == platform.KeyDelete {
 		n := e.current()
 		if n.kind != authored || n.land != nil || n.piece != nil || e.graph != nil || len(order) < 2 {

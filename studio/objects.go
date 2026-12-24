@@ -6,7 +6,6 @@ import (
 	"image"
 	"math"
 	"slices"
-	"strconv"
 	"strings"
 	"uuid"
 
@@ -45,7 +44,11 @@ func (e *studio) openMenu(i int, pt image.Point) {
 		return
 	}
 	if i < 0 {
-		e.showMenu("Add here", pt, e.addItems(&pt))
+		items := e.addItems(&pt)
+		if e.clip != nil {
+			items = append(e.clipItems(pt, false), items...)
+		}
+		e.showMenu("Add here", pt, items)
 		return
 	}
 	if !e.marked(e.nodes[i].id) {
@@ -70,7 +73,10 @@ func (e *studio) openMenu(i int, pt image.Point) {
 	fixed := e.canEditObjects() != nil
 	items = append(items,
 		popupItem{action{icon: "settings", label: "Rename", off: fixed || len(ids) > 1}, e.beginRename},
-		popupItem{action{icon: "add", label: "Duplicate", key: "Ctrl+D", off: fixed}, func() { e.execute(platform.KeyD, true) }},
+		popupItem{action{icon: "add", label: "Duplicate", key: "Ctrl+D", off: fixed}, func() { e.execute(platform.KeyD, true) }})
+	items = append(items, e.clipItems(pt, true)...)
+	items = append(items, e.arrangeItems(pt)...)
+	items = append(items,
 		popupItem{action{icon: "minus", label: "Delete", key: "Del", off: fixed}, func() { e.execute(platform.KeyDelete, false) }})
 	if e.win != nil {
 		items = append(items, popupItem{action{icon: "import-asset", label: "Copy ID"}, func() {
@@ -179,17 +185,7 @@ func (e *studio) hasSun() bool {
 }
 
 // freeName numbers a name that the scene already uses.
-func (e *studio) freeName(base string) string {
-	used := make(map[string]bool, len(e.nodes))
-	for _, n := range e.nodes {
-		used[n.name] = true
-	}
-	name := base
-	for i := 2; used[name]; i++ {
-		name = base + " " + strconv.Itoa(i)
-	}
-	return name
-}
+func (e *studio) freeName(base string) string { return e.freeNames()(base) }
 
 // placeFor is where a new object goes: lift above the floor under at, or
 // without at above the first free place from the middle of the view.
@@ -310,36 +306,13 @@ func (e *studio) duplicateObjects() (uuid.UUID, error) {
 	if err := e.canEditObjects(); err != nil {
 		return id, err
 	}
-	st := e.store()
 	picked := e.selection()
-	set := make(map[uuid.UUID]bool)
-	for _, id := range picked {
-		set[id] = true
-	}
-	// A child can come before its parent, so repeat until nothing is new.
-	for grew := true; grew; {
-		grew = false
-		for i := range st.Len() {
-			obj := st.At(i)
-			p, ok := st.Get(obj, world.ParentComponentID).(*world.Parent)
-			if ok && set[p.Entity] && !set[st.ID(obj)] {
-				set[st.ID(obj)], grew = true, true
-			}
-		}
-	}
-	var ids []uuid.UUID
-	for i := range st.Len() {
-		obj := st.At(i)
-		if !set[st.ID(obj)] {
-			continue
-		}
-		if st.Has(obj, gfx.SunComponentID) {
-			return id, errors.New("a scene has one sun")
-		}
-		if n, ok := e.find(st.ID(obj)); ok && n.land != nil {
-			return id, errors.New("a scene has one terrain")
-		}
-		ids = append(ids, st.ID(obj))
+	ids, set, sun, land := e.withParts(picked)
+	switch {
+	case sun:
+		return id, errors.New("a scene has one sun")
+	case land:
+		return id, errors.New("a scene has one terrain")
 	}
 	entities, err := e.scene.Document.Capture(ids)
 	if err != nil {
@@ -351,6 +324,7 @@ func (e *studio) duplicateObjects() (uuid.UUID, error) {
 	if err != nil {
 		return id, err
 	}
+	freeName := e.freeNames()
 	for i := range sc.Entities {
 		old := ids[slices.IndexFunc(ids, func(id uuid.UUID) bool { return fresh[id] == sc.Entities[i].ID })]
 		n, _ := e.find(old)
@@ -372,7 +346,7 @@ func (e *studio) duplicateObjects() (uuid.UUID, error) {
 		for j := range parts {
 			switch parts[j].Name {
 			case "world.name":
-				setFirst(&parts[j], core.TextValue(core.MustText(e.freeName(n.name))))
+				setFirst(&parts[j], core.TextValue(core.MustText(freeName(n.name))))
 			case "world.transform":
 				setFirst(&parts[j], core.Vec3Value(local))
 			}

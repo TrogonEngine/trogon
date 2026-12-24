@@ -113,6 +113,7 @@ func (e *studio) pointer(x, y float32) {
 			e.lookTo(pt, size)
 			return
 		}
+		e.press.still(pt)
 		if e.drag == nil {
 			return
 		}
@@ -140,7 +141,7 @@ func (e *studio) hit(pt, size image.Point, ctrl bool) {
 }
 
 func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
-	e.pendingPick, e.look = nil, nil
+	e.pendingPick, e.look, e.press.down = nil, nil, false
 	if e.hitMenu(pt) {
 		return
 	}
@@ -252,7 +253,9 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 		e.redraw()
 		return
 	}
-	if !ctrl && (e.flat && e.grabVertex(pt, size) || !e.flat && e.grabHandle(pt, size)) {
+	e.pressView(pt, pixel, ctrl)
+	if e.flat && !ctrl && e.grabVertex(pt, size) || !e.flat && e.grabHandle(pt, size) {
+		e.press.handle = true
 		e.redraw()
 		return
 	}
@@ -266,7 +269,12 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 }
 
 func (e *studio) selectAt(i int, pt, size image.Point, ctrl bool) {
-	if i >= 0 {
+	if i < 0 {
+		e.beginBox(pt, size, ctrl)
+	} else {
+		if !ctrl && e.follows(pt) {
+			i = e.selected // a click goes behind it on release, a drag moves it
+		}
 		if !ctrl && !e.flat && e.marked(e.nodes[i].id) && e.play == nil {
 			e.selected = i
 		} else {
@@ -879,6 +887,7 @@ func (e *studio) paintScene(p painter) {
 		} else {
 			e.paintGizmo(p)
 		}
+		e.paintBox(p)
 	}
 
 	if e.componentFields {
@@ -977,7 +986,7 @@ func (e *studio) paintScene(p painter) {
 	group("Add", adds)
 
 	nrows := max(1, (bottom-listTop-8)/rowH)
-	start := e.selected / nrows * nrows
+	start := max(0, e.selected) / nrows * nrows
 	for i := start; i < min(len(e.nodes), start+nrows); i++ {
 		n := e.nodes[i]
 		y := listTop + rowH*(i-start)
@@ -1031,7 +1040,7 @@ func (e *studio) paintInspector(p painter, dock image.Rectangle) {
 		p.button(image.Rect(dock.Max.X-86, dock.Min.Y+5, dock.Max.X-8, dock.Min.Y+headH-5), action{label: "Details"}, button{key: platform.KeyI, ctrl: true, field: "component/open"})
 	}
 	x0, x1 := dock.Min.X+pad, dock.Max.X-pad
-	if len(e.nodes) == 0 {
+	if e.none() {
 		p.text(image.Rect(x0, y+14, x1, y+36), "Nothing selected", theme.Body, theme.Soft, true)
 		p.paragraph(x0, x1, y+40, "Select a row in the hierarchy or click something in the view.", theme.Quiet, 3)
 		return
