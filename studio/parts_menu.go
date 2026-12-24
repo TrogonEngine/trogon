@@ -78,6 +78,7 @@ func (e *studio) addPartMenu(at image.Point) {
 			do: func() { e.addPart(ct) }})
 	}
 	slices.SortStableFunc(l.items, func(a, b listItem) int { return strings.Compare(a.label, b.label) })
+	l.items = append(l.items, listItem{icon: "add", label: "New Go component", note: "Your code", words: "code script own", do: e.askNewComponent})
 	e.showBody("Add component", at, l)
 }
 

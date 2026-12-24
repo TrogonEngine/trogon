@@ -199,13 +199,6 @@ func TestDisabledControlsSayWhy(t *testing.T) {
 	if seen == 0 {
 		t.Fatal("nothing is off")
 	}
-	for _, field := range []string{"view/Character", "view/Screen"} {
-		clickField(t, e, field)
-		if e.status != e.failed || !strings.Contains(e.status, "Project settings") || !e.tips.shown {
-			t.Error(field, e.status, e.tips.shown)
-		}
-		e.tips.hide(e)
-	}
 	if len(e.out.events) != 0 {
 		t.Error("a refusal is no problem of the project", e.out.events)
 	}

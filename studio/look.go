@@ -110,7 +110,7 @@ func (e *studio) endLook(pt, size, pixel image.Point, code platform.Key) {
 
 // rowMenu opens the menu of the hierarchy row at pt.
 func (e *studio) rowMenu(pt image.Point) {
-	if e.menuOnTab(pt) || e.assetMenuAt(pt) {
+	if e.assetMenuAt(pt) || e.menuOnTab(pt) {
 		return
 	}
 	if !e.canMenu() || e.componentFields {

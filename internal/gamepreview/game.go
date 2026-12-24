@@ -45,6 +45,7 @@ type game struct {
 	in      io.WriteCloser
 	out     io.ReadCloser
 	seq     uint32
+	slow    int // what the game was told last
 	log     logBuffer
 	stop    chan struct{}
 	recycle chan *image.RGBA

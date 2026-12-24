@@ -40,6 +40,8 @@ type problem struct {
 	open  func()      // goes to where it is; nil for nowhere
 	event bool        // it happened, so it can be dismissed
 	fixed func() bool // of an event; nil if Studio cannot tell
+	fix   func()      // what the Fix button does; nil without one
+	how   string      // the same in words
 }
 
 const (
@@ -458,7 +460,7 @@ func (e *studio) scanProblems() []problem {
 	if o.seen.issue != "" {
 		list = append(list, problem{key: "graph", where: "Graph", text: sentence(errorText(o.seen.issue)), open: e.selectIssue})
 	}
-	return append(list, e.sceneProblems()...)
+	return append(append(list, e.sceneProblems()...), e.commonProblems()...)
 }
 
 // reference is a field that holds the ID of an object or an asset.
@@ -533,6 +535,9 @@ func (e *studio) sceneProblems() []problem {
 				if r.asset == "" {
 					if _, ok := st.Lookup(target); !ok {
 						add(key, fmt.Sprintf("%s points to an object that is gone.", fieldTitle(r.ct, r.field)), false)
+						if r.field.Kind == core.KindUUID {
+							list[len(list)-1].how, list[len(list)-1].fix = "Clear the link", e.clearLink(id, r)
+						}
 					}
 				} else if err := e.assetError(target); err != nil {
 					text := fmt.Sprintf("The %s is missing.", strings.ReplaceAll(r.asset, "_", " "))

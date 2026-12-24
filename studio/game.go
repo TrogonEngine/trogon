@@ -38,6 +38,14 @@ func (g *gameView) close() error {
 
 func (e *studio) startGame() {
 	e.painted = image.Point{}
+	from := e.from
+	if !e.mayRun(func() {
+		e.from = from
+		e.startGame()
+		e.from = nil
+	}) {
+		return
+	}
 	if e.game.stopping != nil {
 		e.fail(errors.New("previous preview is still stopping"))
 		return
@@ -69,6 +77,7 @@ func (e *studio) startGame() {
 	e.leaveControls()
 	e.ctrl = false
 	e.game.host = h
+	h.Slow(playSpeeds[e.playing.slow].part)
 	e.held = false
 	e.status = "Building Go preview…"
 }
@@ -97,6 +106,7 @@ func (e *studio) pollGame() {
 		g.stopping = nil
 	}
 	if g.host == nil {
+		e.playAgain()
 		return
 	}
 	status, img := g.host.Poll(e.panel(e.win.FramebufferSize()).Size(), g.frame)

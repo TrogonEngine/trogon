@@ -1,0 +1,17 @@
+// The first screen of the game. Give each action a meaning in your program.
+Stack {
+    width: fill
+    height: fill
+    background: "#0f1b24"
+
+    Column {
+        id: menu
+        anchor: center
+        width: 280
+        gap: 12
+        Text { id: title; text: "My game"; style: title; size: 36; bold: true }
+        Button { id: start; text: "Start"; action: menu.start; width: fill }
+        Button { id: options; text: "Options"; action: menu.options; width: fill }
+        Button { id: quit; text: "Quit"; action: menu.quit; width: fill }
+    }
+}

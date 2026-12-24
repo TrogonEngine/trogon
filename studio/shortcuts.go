@@ -50,7 +50,7 @@ func (e *studio) openCommands() {
 // no room for a button of each.
 func (e *studio) openMainMenu() {
 	list := e.commandList()
-	e.showSheet(&sheet{name: "menu", title: "Studio menu", rows: func(string) []sheetRow {
+	e.showSheet(&sheet{name: "menu", title: "Studio menu", foot: e.menuFoot(), rows: func(string) []sheetRow {
 		var rows []sheetRow
 		for _, it := range [][2]string{
 			{"scene.new", "add"}, {"scene.open", "assets"}, {"project.open", "scene-file"}, {"file.save", "save"},

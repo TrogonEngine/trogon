@@ -104,7 +104,7 @@ func TestTabsMoveAndClose(t *testing.T) {
 	if !e.menuOnTab(center(e.tabPlaces[0].r)) || e.menu == nil {
 		t.Fatal("no menu")
 	}
-	e.runMenu(1)
+	e.runMenu(slices.IndexFunc(e.menu.items, func(it popupItem) bool { return it.label == "Close all others" }))
 	if len(e.open) != 1 || e.open[0] != b.scene {
 		t.Fatal("close all others", e.openNames())
 	}

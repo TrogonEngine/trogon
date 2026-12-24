@@ -53,6 +53,7 @@ func (e *studio) openViewMenu() {
 	add("view.alone", "eye", "Only the selection", len(e.alone) > 0, false)
 	add("view.four", "tile", "Four views", e.quarters.on, false)
 	add("view.bare", "panel", "Hide the panels", e.show3D.bare, false)
+	add("view.playicons", "eye", "Icons and tools in Play", !e.view.hidePlayIcons, false)
 	add("view.camera", "camera", "Camera", false, true)
 	add("view.effects", "light", "Effects", false, false)
 	add("view.picture", "import-asset", "Save a picture", false, false)

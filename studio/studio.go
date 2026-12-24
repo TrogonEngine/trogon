@@ -139,6 +139,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if err := e.noteProject(); err != nil {
 		fmt.Fprintln(os.Stderr, "Recent projects:", err)
 	}
+	e.setProgram()
 	err := e.run(ctx)
 	if err == nil && e.next != "" && e.openOther != nil {
 		e.openOther(e.next)
@@ -222,6 +223,7 @@ type studio struct {
 	pictures             string // where pictures go; empty for the usual folder
 	ruler                ruler
 	spoke                statusMark
+	flow                 flowState
 	browse               func(address string) error // opens the manual; nil for the browser
 	parts                partList
 	press                viewPress
@@ -431,6 +433,7 @@ func (e *studio) Init(a *core.App) error {
 	if e.start {
 		e.openProjects()
 	}
+	e.welcome()
 	e.greet()
 	return nil
 }
@@ -464,7 +467,7 @@ func (e *studio) Build(a *core.App) error {
 		// The running copy steps between frames, where a failure may
 		// destroy it.
 		if ticks > 0 {
-			post(func() { e.advance(ticks) })
+			post(func() { e.advance(e.slowed(ticks)) })
 		}
 		post(func() {
 			e.stepDesign(time.Now())
@@ -763,13 +766,8 @@ func (e *studio) Shutdown(*core.App) error {
 		e.gpu.close()
 		e.gpu = nil
 	}
-	return errors.Join(saveErr, playErr, e.char.closeSpeech(), e.game.close())
+	return errors.Join(saveErr, playErr, e.char.closeSpeech(), e.game.close(), e.flow.close())
 }
-
-var (
-	errNoScreen    = errors.New("no screen is open. Choose one in Project settings, Maps & startup, then open the project again")
-	errNoCharacter = errors.New("no character is open. Choose one in Project settings, Maps & startup, then open the project again")
-)
 
 func (e *studio) execute(key platform.Key, ctrl bool) {
 	e.act()
@@ -918,6 +916,9 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 			return
 		}
 	}
+	if e.viewNeedsFile(key, ctrl) {
+		return
+	}
 	if key == keyPlay && e.game.dir != "" && e.play == nil && e.drag == nil && e.conflict == nil {
 		e.startGame()
 		return
@@ -977,8 +978,6 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		}
 	case key == keyCanvas:
 		switch {
-		case e.design.s == nil:
-			err = errNoScreen
 		case e.play != nil:
 			err = errors.New("stop Play before opening the screen")
 		default:
@@ -986,8 +985,6 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		}
 	case key == keyCharacter:
 		switch {
-		case e.char.ed == nil:
-			err = errNoCharacter
 		case e.play != nil:
 			err = errors.New("stop Play before opening the character")
 		default:
@@ -1230,6 +1227,7 @@ var directions = [3][2]platform.Key{{platform.KeyLeft, platform.KeyRight}, {plat
 
 func (e *studio) redraw() {
 	e.painted = image.Point{}
+	e.view.hidePlayIcons = e.bare()
 	if err := e.view.sync(&e.session); err != nil {
 		e.err = err
 		e.view.w.App().RequestQuit()

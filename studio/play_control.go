@@ -116,7 +116,7 @@ func (e *studio) paintPlayButtons(p painter, stop image.Rectangle) int {
 		name, icon = "Go on", "play"
 	}
 	draw(icon, e.held, false, button{name: name, shortcut: key("Space"), field: "play/pause", do: e.togglePause})
-	return x
+	return e.paintPlayMode(p, stop, x)
 }
 
 // paintPlayMore draws the arrow at the end of the Play button, and returns
@@ -137,7 +137,7 @@ func (e *studio) paintPlayMore(p painter, r image.Rectangle) image.Rectangle {
 func (e *studio) playMenu(at image.Point) {
 	list := e.commandList()
 	var items []popupItem
-	for _, it := range [][2]string{{"play.toggle", "play"}, {"play.view", "camera"}, {"play.keep", "check"}} {
+	for _, it := range [][2]string{{"play.toggle", "play"}, {"play.view", "camera"}, {"play.keep", "check"}, {"play.watch", "eye"}, {"play.full", "selection"}, {"game.build", "screen"}} {
 		c := findCommand(list, it[0])
 		label := c.label
 		if c.id == "play.toggle" {
@@ -152,10 +152,13 @@ func (e *studio) playMenu(at image.Point) {
 type playState struct {
 	from *starter    // where Play starts, while it starts from the view
 	kept *playResult // what the last Play changed
+
+	playing playView
 }
 
 // playToggled follows a Play that started or stopped.
 func (e *studio) playToggled(changes *playResult) {
+	e.playBegan()
 	if e.play == nil {
 		e.dropKept()
 		e.kept = changes

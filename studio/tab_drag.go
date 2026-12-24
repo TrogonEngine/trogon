@@ -71,10 +71,14 @@ func (e *studio) closeOthers(s *project.Scene) {
 
 func (e *studio) tabMenu(s *project.Scene, pt image.Point) {
 	others := len(e.open) < 2 || e.canCloseScene() != nil
-	e.showMenu(s.Path, pt, []popupItem{
-		{action{label: "Close", icon: "close", off: e.canCloseScene() != nil}, func() { e.closeScene(s.Path) }},
-		{action{label: "Close all others", icon: "close", off: others}, func() { e.closeOthers(s) }},
-	})
+	items := append([]popupItem{{action{icon: "scene-file", label: "Show"}, func() { e.showScene(s.Path) }}}, e.sceneItems(s.Path)...)
+	if s == e.scene {
+		items = append(items, popupItem{action{icon: "save", label: "Save scene as", off: e.canCopyScene() != nil}, e.askSaveAs})
+	}
+	items = append(items,
+		popupItem{action{label: "Close", icon: "close", off: e.canCloseScene() != nil, rule: true}, func() { e.closeScene(s.Path) }},
+		popupItem{action{label: "Close all others", icon: "close", off: others}, func() { e.closeOthers(s) }})
+	e.showMenu(s.Path, pt, items)
 }
 
 // menuOnTab opens the menu of the tab under pt.

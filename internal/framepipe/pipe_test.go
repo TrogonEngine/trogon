@@ -17,7 +17,7 @@ func TestFrameBounds(t *testing.T) {
 		if err := binary.Write(&buf, binary.LittleEndian, h); err != nil {
 			t.Fatal(err)
 		}
-		err := Serve(&buf, io.Discard, func(*image.RGBA, []core.InputEvent) error { t.Fatal("drew malformed input"); return nil })
+		err := Serve(&buf, io.Discard, func(*image.RGBA, []core.InputEvent, int) error { t.Fatal("drew malformed input"); return nil })
 		if !errors.Is(err, ErrFrame) {
 			t.Fatal(h, err)
 		}

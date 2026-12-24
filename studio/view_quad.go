@@ -46,7 +46,7 @@ type quarterView struct {
 var quarterSides = [3]int{2, 4, 0}
 
 func (e *studio) quartersShown() bool {
-	return e.quarters.on && !e.panelOpen && !e.flat && !e.design.on && !e.char.on && e.game.host == nil && !e.logicCanvas() && e.graph == nil && e.layout == nil
+	return e.quarters.on && !e.fullPlay() && !e.panelOpen && !e.flat && !e.design.on && !e.char.on && e.game.host == nil && !e.logicCanvas() && e.graph == nil && e.layout == nil
 }
 
 func (e *studio) toggleQuarters() {

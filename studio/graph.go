@@ -342,6 +342,9 @@ func (e *studio) viewRect(size image.Point) image.Rectangle {
 
 // wholeView is the room between the panels.
 func (e *studio) wholeView(size image.Point) image.Rectangle {
+	if e.fullPlay() {
+		return image.Rect(0, topH+1, size.X, size.Y-footH-1)
+	}
 	if e.settingsBeside() {
 		return image.Rect(0, 0, size.X-besideWidth-28, size.Y)
 	}

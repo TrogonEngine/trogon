@@ -164,10 +164,11 @@ func TestViewSwitch(t *testing.T) {
 			t.Fatal("view", s.viewIndex(), "want", i, s.status)
 		}
 	}
-	click(3) // no character is open
-	if s.viewIndex() != 0 || s.status != s.failed || !strings.Contains(s.status, "no character") {
+	click(3) // no character is open, so Studio asks which one
+	if s.viewIndex() != 0 || s.sheet == nil || s.sheet.name != "viewfile" {
 		t.Fatal(s.viewIndex(), s.status)
 	}
+	s.closeSheet()
 	click(2)
 	s.execute(keyPlay, false)
 	click(0)

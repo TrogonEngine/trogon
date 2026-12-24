@@ -37,7 +37,7 @@ func TestWorkerCommands(t *testing.T) {
 	cmd := Command{Slot: 2, PID: 43, Generation: 5, Action: Limits, Resident: 32 << 20, Virtual: 1 << 30}
 	binary.Write(&request, binary.LittleEndian, h)
 	binary.Write(&request, binary.LittleEndian, cmd)
-	if err := Serve(&request, &reply, func(img *image.RGBA, ev []core.InputEvent) error {
+	if err := Serve(&request, &reply, func(img *image.RGBA, ev []core.InputEvent, _ int) error {
 		if len(ev) > 0 || second.row.ResidentLimit != cmd.Resident {
 			t.Fatal("wrong frame boundary")
 		}
@@ -61,6 +61,14 @@ func TestWorkerCommands(t *testing.T) {
 	} {
 		if err := reg.execute(bad); err != nil || reg.report()[0].Problem == "" {
 			t.Fatal(bad, err)
+		}
+	}
+	if err := reg.execute(Command{Action: SetSpeed, Resident: 4}); err != nil || reg.slow != 4 {
+		t.Fatal("slow motion", reg.slow, err)
+	}
+	for _, bad := range []Command{{Action: SetSpeed}, {Action: SetSpeed, Resident: maxSlow + 1}, {Action: Rebuild}} {
+		if err := reg.execute(bad); err == nil || reg.slow != 4 {
+			t.Fatal(bad)
 		}
 	}
 	first.row.Building = true

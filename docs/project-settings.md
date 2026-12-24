@@ -16,6 +16,14 @@ Use **Ctrl+.** in Studio to set up one project. The **gear** in the top bar open
 4. Select **Editing** and choose a snap distance. Each Studio override starts at **Inherit** and shows your current personal value. Click the undo arrow beside an override to restore inheritance. **Reset section** resets every setting in the current section.
 5. Choose **Apply**. The next time you open the project without explicit file flags, Studio uses the new startup files.
 
+## Choose the program that Play runs
+
+**Maps & startup → Go program** names the folder of the Go main package that Play builds and runs. Choose **None** to play the scene inside Studio. The list shows the main packages of the project.
+
+A program is code that came with the project, so opening a project never builds or runs it. The first time you press **Play** or **Build game**, Studio names the program and asks whether you trust it. Your answer counts for this project folder and this program. Studio keeps it in `trusted-programs.json` beside your personal `settings.json`, never in the project. The `-preview` flag names a program too, wins over this setting and counts as trust.
+
+## Search and leave
+
 **Ctrl+F** searches across sections. Click the middle of a choice to search its values. The arrow buttons beside the page count move through longer lists. **Esc** leaves a choice list or cancels the current text edit. **Cancel** closes the panel without writing the draft.
 
 ## Find changed settings

@@ -444,7 +444,9 @@ func (e *studio) paintAt(size, out image.Point) {
 		if e.game.host != nil {
 			e.paintGame(p, view)
 			_, _, inspector := e.docks(p.size)
-			e.paintWorkers(p, inspector)
+			if !e.fullPlay() {
+				e.paintWorkers(p, inspector)
+			}
 		}
 	}
 	if e.play != nil || e.game.host != nil {
@@ -457,6 +459,8 @@ func (e *studio) paintAt(size, out image.Point) {
 	e.paintAssets(p)
 	e.paintEmptyView(p)
 	e.paintTour(p)
+	e.paintPlayCards(p)
+	e.paintNextStep(p)
 	if e.char.machine != nil {
 		e.buttons = slices.DeleteFunc(e.buttons, func(b button) bool { return !strings.HasPrefix(b.field, "machine/") })
 	}
@@ -582,18 +586,10 @@ func (e *studio) paintTop(p painter) {
 		r := image.Rect(next, group.Min.Y+inset, next+width, group.Max.Y-inset)
 		next = r.Max.X + gap
 		fg, tint, on := uint32(theme.Quiet), uint32(theme.Quiet), e.viewIndex() == i
-		var reason error
-		if i == 2 && e.design.s == nil {
-			reason = errNoScreen
-		} else if i == 3 && e.char.ed == nil {
-			reason = errNoCharacter
-		}
 		switch {
 		case on:
 			p.box(r, 5, theme.Raised, theme.Bevel)
 			fg, tint = theme.Bright, theme.Jade
-		case reason != nil:
-			fg, tint = 0x5f666d, 0x5f666d
 		case p.over(r):
 			fg, tint = theme.Bright, theme.Bright
 		}
@@ -605,7 +601,7 @@ func (e *studio) paintTop(p painter) {
 		x := r.Min.X + (r.Dx()-tw-20)/2
 		p.icon(v.icon, x+7, mid, 14, tint)
 		p.text(image.Rect(x+20, r.Min.Y, r.Max.X, r.Max.Y), label, theme.Small, fg, on)
-		p.register(r, button{name: v.name + " view", role: "tab", shortcut: v.key, selected: on, disabled: reason != nil, unavailable: reason, field: "view/" + v.name, do: func() { e.show(i) }})
+		p.register(r, button{name: v.name + " view", role: "tab", shortcut: v.key, selected: on, field: "view/" + v.name, do: func() { e.show(i) }})
 	}
 
 	name, dirty := e.title()
@@ -635,8 +631,8 @@ func (e *studio) paintTop(p painter) {
 		return
 	}
 	if e.game.host != nil || e.play != nil || e.design.live != nil {
-		r := image.Rect(edge-108, mid-17, edge, mid+17)
-		p.button(r, action{icon: "stop", label: "Stop", key: functionKey(e.options().PlayKey), primary: true}, press(keyPlay, false))
+		r, stop := e.stopButton(w, edge, mid)
+		p.button(r, stop, button{name: "Stop", key: keyPlay})
 		mode := "Playing a copy"
 		if e.program != nil && e.program.pending != nil {
 			mode = "Reload on Stop"
@@ -647,7 +643,7 @@ func (e *studio) paintTop(p painter) {
 		if e.held {
 			mode = "Paused"
 		}
-		p.put(image.Rect(group.Max.X+8, 0, e.paintPlayButtons(p, r)-12, topH), mode, theme.Small, theme.Orange, true, alignRight)
+		p.put(image.Rect(group.Max.X+8, 0, e.paintPlayButtons(p, r)-12, topH), p.playMode(mode, group.Max.X+8, r.Min.X), theme.Small, theme.Orange, true, alignRight)
 		return
 	}
 	r := e.paintPlayMore(p, image.Rect(edge-playWidth, mid-17, edge, mid+17))
@@ -890,13 +886,17 @@ func (e *studio) paintScene(p painter) {
 	if !e.logicCanvas() {
 		if e.flat {
 			e.paintFlat(p)
-			e.paintFlatBadges(p)
+			if !e.bare() {
+				e.paintFlatBadges(p)
+			}
 		} else {
-			e.paintBadges(p)
-			e.paintGizmo(p)
-			e.paintAxes(p)
-			e.paintRuler(p)
-			e.paintCornerSnap(p)
+			if !e.bare() {
+				e.paintBadges(p)
+				e.paintGizmo(p)
+				e.paintAxes(p)
+				e.paintRuler(p)
+				e.paintCornerSnap(p)
+			}
 			e.paintViewMenu(p)
 			e.paintViewTools(p)
 			e.paintStats(p)
@@ -910,6 +910,9 @@ func (e *studio) paintScene(p painter) {
 	}
 	if e.bareView() {
 		e.paintSidePanel(p, mid)
+		return
+	}
+	if e.fullPlay() {
 		return
 	}
 

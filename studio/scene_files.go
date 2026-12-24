@@ -67,9 +67,12 @@ func (e *studio) openFiles() {
 					e.fail(err)
 				}
 				e.redraw()
-			}}
+			}, side: &popupItem{action{icon: "group", label: "Duplicate"}, func() { e.closeSheet(); e.duplicateScene(name) }}}
 			if row.note == "." {
 				row.note = ""
+			}
+			if e.startsHere(name) {
+				row.note = strings.TrimPrefix(row.note+"  ·  the game starts here", "  ·  ")
 			}
 			i := slices.IndexFunc(e.open, func(s *project.Scene) bool { return s.Path == name })
 			if i < 0 {
@@ -287,7 +290,7 @@ func lastTabs(root string, s project.Session, fallback project.Session) project.
 
 // tabsHeight is the room the scene tabs take. One scene needs none.
 func (e *studio) tabsHeight() int {
-	if len(e.open) < 2 || e.design.on || e.char.on || e.previewDoc != nil || e.surfaceEditor != nil || e.frameReport.open {
+	if e.fullPlay() || len(e.open) < 2 || e.design.on || e.char.on || e.previewDoc != nil || e.surfaceEditor != nil || e.frameReport.open {
 		return 0
 	}
 	return sceneTabsH

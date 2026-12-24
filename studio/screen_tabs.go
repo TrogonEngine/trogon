@@ -115,7 +115,8 @@ func (e *studio) paintScreenTabs(p painter) {
 	}
 	p.icon("refresh", 126, mid, 14, theme.Soft)
 	p.register(r, button{name: "Refresh screens", field: "screen/refresh", do: e.refreshScreens})
-	x := 174
+	p.button(image.Rect(172, top+5, 246, bottom-5), action{icon: "add", label: "New"}, button{name: "New screen", field: "screen/new", tip: "Make a screen in " + folderName(e.screenFolder()), do: func() { e.askNewScreen(e.screenFolder()) }})
+	x := 254
 	end := p.size.X - 154
 	n := len(d.files)
 	active := slices.Index(d.files, filepath.ToSlash(d.s.Path()))

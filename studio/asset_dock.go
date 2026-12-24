@@ -390,6 +390,10 @@ func (e *studio) mainAction() (label, tip string, do func()) {
 		return "Apply", "Put the material on the selected objects. You can also drag it onto one.", e.applySelected
 	case sceneKind:
 		return "Open", "Open the scene in the 3D view", func() { e.showScene(e.assetPanel.file) }
+	case screenKind:
+		return "Open", "Open the screen in the UI Design view", e.openViewFile
+	case characterKind:
+		return "Open", "Open the character in the Character view", e.openViewFile
 	}
 	return "", "", nil
 }
@@ -506,7 +510,11 @@ func (e *studio) fileMenu(at image.Point) {
 			add("settings", "Edit", busy, e.editMaterial)
 		}
 		add("hierarchy", "See what uses it", busy, e.showLinks)
-		add("group", "Duplicate", busy, e.duplicateAsset)
+		if kindOf(ui.file) == sceneKind {
+			items = append(items, e.sceneItems(ui.file)...)
+		} else {
+			add("group", "Duplicate", busy, e.duplicateAsset)
+		}
 		add("move-tool", "Rename or move", busy, e.askMove)
 		add("minus", "Delete", busy, e.askDelete)
 	}
