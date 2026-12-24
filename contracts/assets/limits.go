@@ -21,6 +21,7 @@ type Limits struct {
 	MaxShaderLines  int    // lines of one expanded shader
 	MaxIncludeDepth int    // nesting of WGSL includes
 	MaxGLTFElements int    // accessors, buffer views, images, materials, meshes ... of one glTF file each
+	MaxBakedWords   int    // words of the baked motion of one mesh
 }
 
 // DefaultLimits returns the engine's limits table. Meshes may use 32-bit
@@ -48,5 +49,6 @@ func DefaultLimits() Limits {
 		MaxShaderLines:  1 << 18,
 		MaxIncludeDepth: 32,
 		MaxGLTFElements: 1 << 16,
+		MaxBakedWords:   1 << 27,
 	}
 }

@@ -1635,6 +1635,58 @@
           "class": "authored"
         }
       ]
+    },
+    {
+      "id": 40,
+      "name": "gfx.clip_play",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneClipPlay",
+      "version": 1,
+      "fingerprint": "4fcbd99e1061062b",
+      "fields": [
+        {
+          "id": 1,
+          "name": "clip",
+          "kind": "text",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "speed",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "offset",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "next",
+          "kind": "text",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "blend",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "next_speed",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "next_offset",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
     }
   ]
 }
