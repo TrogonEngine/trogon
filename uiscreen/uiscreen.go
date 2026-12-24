@@ -22,9 +22,11 @@ type Session struct {
 
 	root, name string
 	journal    *document.TextJournal
-	recorded   string  // the text the journal has
-	template   string  // generated preview of an empty screen
-	warned     *string // a change on the disk that Save has reported
+	recorded   string          // the text the journal has
+	draft      *document.Draft // the look in it that was not saved
+	kept       *document.Draft // one that does not open, for another time
+	template   string          // generated preview of an empty screen
+	warned     *string         // a change on the disk that Save has reported
 }
 
 // ErrChanged means that somebody else has changed the file since it was
@@ -50,7 +52,7 @@ func Open(app *core.App, root, name string, o screen.Options, recovery document.
 	if err != nil {
 		return nil, err
 	}
-	text, err := j.Text()
+	text, draft, err := j.Text()
 	if err != nil {
 		return nil, errors.Join(err, j.Document().Close())
 	}
@@ -63,9 +65,13 @@ func Open(app *core.App, root, name string, o screen.Options, recovery document.
 		return nil, errors.Join(err, j.Document().Close())
 	}
 	ed.Saved(base)
-	s := &Session{Editor: ed, root: root, name: name, journal: j, recorded: text}
+	ed.WriteFile = designer.Folder(filepath.Dir(filepath.Join(root, name)))
+	s := &Session{Editor: ed, root: root, name: name, journal: j, recorded: text, draft: draft}
 	if strings.TrimSpace(text) == "" && !j.Document().Dirty() {
 		s.template = ed.Text()
+	}
+	if draft != nil && ed.ResumeLook(designer.LookDraft(*draft)) != nil { // the editor says why
+		s.kept = draft
 	}
 	return s, nil
 }
@@ -79,29 +85,69 @@ func (s *Session) Edited() bool {
 	return s.Dirty() && (s.template == "" || s.Text() != s.template || s.journal.Document().Dirty())
 }
 
-// Record writes the changes since the last call to the journal, as one step.
-// Call it when a change is complete, not for every move of a drag.
+// Record writes the changes since the last call to the journal, as one step: those
+// of the screen, and those of a look that is being changed. Call it when a change
+// is complete, not for every move of a drag.
 func (s *Session) Record() error {
-	if s.Text() == s.recorded || s.template != "" && !s.Edited() {
-		return nil
+	draft := s.kept
+	if d, ok := s.LookDraft(); ok {
+		now := document.Draft(d)
+		draft = &now
 	}
-	if err := s.journal.Edit("Edit "+filepath.Base(s.name), s.Text()); err != nil {
+	had := s.draft != nil
+	if err := s.record(draft); err != nil {
 		return err
 	}
-	s.recorded = s.Text()
+	if had && draft == nil && !s.Dirty() {
+		// The look was saved or given up, and there is nothing left to recover.
+		if err := s.journal.Save(s.Text(), s.unchanged); !errors.Is(err, ErrChanged) {
+			return err
+		}
+	}
 	return nil
 }
 
-// Save writes the file. See [ErrChanged].
-func (s *Session) Save() error { return s.save(true) }
+func (s *Session) record(draft *document.Draft) error {
+	same := (draft == nil) == (s.draft == nil) && (draft == nil || *draft == *s.draft)
+	if same && (s.Text() == s.recorded || s.template != "" && !s.Edited()) {
+		return nil
+	}
+	if err := s.journal.Edit("Edit "+filepath.Base(s.name), s.Text(), draft); err != nil {
+		return err
+	}
+	s.recorded, s.draft = s.Text(), draft
+	return nil
+}
 
-// SaveAutomatic never acknowledges a warning or uses a previous confirmation.
+// unchanged reports an error if the file does not hold the text.
+func (s *Session) unchanged() error {
+	data, err := os.ReadFile(filepath.Join(s.root, s.name))
+	if err == nil && string(data) != s.Text() {
+		err = ErrChanged
+	}
+	return err
+}
+
+// Save writes the look that is being changed, if there is one, and the file. See
+// [ErrChanged].
+func (s *Session) Save() error {
+	if err := s.WriteLook(); err != nil {
+		return err
+	}
+	return s.save(true)
+}
+
+// SaveAutomatic never acknowledges a warning or uses a previous confirmation. It
+// leaves a look that is being changed in the journal, and does not write it.
 func (s *Session) SaveAutomatic() error {
 	if !s.Edited() {
 		return nil
 	}
 	if err := s.Err(); err != nil {
 		return err
+	}
+	if _, look := s.LookDraft(); look && s.Text() == s.SavedText() {
+		return s.Record()
 	}
 	return s.save(false)
 }
@@ -126,7 +172,9 @@ func (s *Session) save(manual bool) error {
 	if manual {
 		s.template = ""
 	}
-	if err := s.Record(); err != nil {
+	// What is saved has no draft. One that is still open, or does not open, comes
+	// after it again.
+	if err := s.record(nil); err != nil {
 		return err
 	}
 	if err := s.journal.Save(text, func() error {
@@ -150,11 +198,11 @@ func (s *Session) save(manual bool) error {
 			return nil
 		})
 	}); err != nil {
-		return err
+		return errors.Join(err, s.Record())
 	}
 	s.warned, s.template = nil, ""
 	s.Saved(text)
-	return nil
+	return s.Record()
 }
 
 // Close closes the journal. Unsaved edits stay in it for recovery.
