@@ -56,6 +56,7 @@ type MaterialFile struct {
 
 	DoubleSided bool                       `json:"double_sided,omitempty"`
 	Textures    map[string]MaterialTexture `json:"textures,omitempty"` // by slot name
+	Wind        gfx.WindBend               `json:"wind,omitzero"`
 }
 
 // MaterialTexture binds a texture in a [MaterialFile].
@@ -150,6 +151,7 @@ func (f *MaterialFile) Material() (*assets.Material, error) {
 	}
 
 	m.DoubleSided = f.DoubleSided
+	m.Wind = f.Wind
 	switch f.AlphaMode {
 	case "", "opaque":
 		m.AlphaMode = assets.AlphaOpaque

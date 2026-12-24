@@ -40,7 +40,7 @@ func (*Blender) Name() string { return "blender" }
 
 // Extensions implements [Tool].
 func (*Blender) Extensions() []string {
-	return []string{".blend", ".fbx", ".obj", ".stl", ".ply", ".abc", ".usd", ".usda", ".usdc", ".usdz"}
+	return []string{".blend", ".fbx", ".obj", ".stl", ".ply", ".usd", ".usda", ".usdc", ".usdz"}
 }
 
 // Output implements [Tool].
