@@ -9,7 +9,9 @@ import (
 	"unicode"
 
 	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/audio"
 	"github.com/trogonengine/core/contracts/platform"
+	"github.com/trogonengine/editor/browser"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 
@@ -19,12 +21,13 @@ const (
 	assetBarH   = 36 // the search and the buttons
 	assetPathH  = 22 // where the files are
 	assetFootH  = 30 // the selected file
-	assetTileH  = 76
-	assetTileW  = 84
-	assetAuto   = 236
-	assetLeast  = 150
+	assetTileH  = 88
+	assetTileW  = 92
+	assetAuto   = 268 // two rows of tiles
+	assetLeast  = 180
 	assetViewH  = 160 // what always stays of the view
 	assetPic    = 48
+	assetPicL   = 96  // of a large picture
 	assetNarrow = 430 // below this width the buttons lose their labels
 )
 
@@ -35,6 +38,13 @@ type assetDock struct {
 	assetTall   int    // the height the user chose, or 0
 	assetSizing bool   // the drag that runs changes it
 	drop        assetDrop
+
+	assetKeep assetKeep
+	assetCtrl bool       // Ctrl was down at the last press
+	fileSteps []fileStep // changes of files to undo, the last one last
+	sound     *assetSound
+	soundOut  func() audio.Device // instead of the one of the computer
+	turning   *turnBox
 }
 
 type assetList struct {
@@ -106,8 +116,12 @@ func (e *studio) paintAssets(p painter) {
 	e.paintAssetEdge(p, r)
 	e.paintAssetBar(p, image.Rect(r.Min.X, r.Min.Y+3, r.Max.X, r.Min.Y+assetBarH))
 	list := ui.entries()
-	e.paintAssetPath(p, image.Rect(r.Min.X+10, r.Min.Y+assetBarH, r.Max.X-10, r.Min.Y+assetBarH+assetPathH), len(list))
 	foot := image.Rect(r.Min.X, r.Max.Y-assetFootH, r.Max.X, r.Max.Y)
+	if e.folderTreeShown() {
+		e.paintAssetTree(p, image.Rect(r.Min.X, r.Min.Y+assetBarH+2, r.Min.X+assetTreeW, foot.Min.Y))
+		r.Min.X += assetTreeW
+	}
+	e.paintAssetPath(p, image.Rect(r.Min.X+10, r.Min.Y+assetBarH, r.Max.X-10, r.Min.Y+assetBarH+assetPathH), len(list))
 	area := image.Rect(r.Min.X+8, r.Min.Y+assetBarH+assetPathH+2, r.Max.X-10, foot.Min.Y-2)
 	area.Min.Y = e.paintImportReport(p, area)
 	e.paintAssetTiles(p, area, list)
@@ -166,7 +180,11 @@ func (e *studio) paintAssetBar(p painter, r image.Rectangle) {
 	if ui.kind == everyKind {
 		label = "All kinds"
 	}
+	if r.Dx() < assetNarrow+110 {
+		label = "" // the search needs the room
+	}
 	put("kind", kind.icon, label, "Show: "+kind.name, "Show only one kind of file", ui.index == nil, func(at image.Point) { e.kindMenu(at) })
+	put("view", assetModes[e.assetKeep.Mode].icon, "", "View: "+assetModes[e.assetKeep.Mode].name, "Pictures or a list, the order, and what shows", false, func(at image.Point) { e.assetViewMenu(at) })
 
 	field := image.Rect(r.Min.X+8, y0, min(x, r.Min.X+8+300), y1)
 	p.well(field, ui.typing)
@@ -203,6 +221,7 @@ func (e *studio) clearAssetSearch() {
 // there. A search or a filter covers all folders instead.
 func (e *studio) paintAssetPath(p painter, r image.Rectangle, found int) {
 	ui := e.assetPanel
+	r.Min.X = e.paintTreeSwitch(p, r)
 	if ui.index == nil {
 		p.text(r, "Reading the project…", theme.Small, theme.Quiet, false)
 		return
@@ -249,6 +268,9 @@ func (e *studio) paintAssetPath(p painter, r image.Rectangle, found int) {
 			ink = theme.Bright
 		}
 		p.own().text(at, c.label, theme.Small, ink, last)
+		if e.dropsOn(c.dir) {
+			outline(p.fill, at.Inset(-2), theme.Jade, 1)
+		}
 		p.register(at, button{name: "Open " + folderName(c.dir), field: "assets/crumb/" + c.dir, selected: last, do: func() { ui.open(c.dir) }})
 		if !last {
 			p.icon("chevron-right", at.Max.X+6, (r.Min.Y+r.Max.Y)/2, 10, theme.Quiet)
@@ -297,8 +319,15 @@ func (e *studio) paintAssetTiles(p painter, area image.Rectangle, list []assetEn
 	ui := e.assetPanel
 	l := &ui.list
 	l.area = area
-	l.cols = max(1, area.Dx()/assetTileW)
-	l.rows = area.Dy() / assetTileH
+	tw, th, pic := e.tileSize(area.Dy())
+	lines := e.assetKeep.Mode == listMode
+	if lines && area.Dy() >= assetHeadH+assetListH {
+		e.paintAssetHead(p, image.Rect(area.Min.X, area.Min.Y, area.Max.X-4, area.Min.Y+assetHeadH))
+		area.Min.Y += assetHeadH
+		l.area, tw, th = area, area.Dx(), assetListH
+	}
+	l.cols = max(1, area.Dx()/tw)
+	l.rows = area.Dy() / th
 	l.total = (len(list) + l.cols - 1) / l.cols
 	if l.rows < 1 {
 		return // the report has the room
@@ -312,7 +341,14 @@ func (e *studio) paintAssetTiles(p painter, area image.Rectangle, list []assetEn
 	l.top = max(0, min(l.top, l.total-l.rows))
 	if len(list) == 0 && ui.index != nil {
 		title, what := "This folder is empty", "Drop files here, or choose Import or New."
-		if ui.searching() {
+		switch {
+		case ui.kind == favouriteKind && ui.search.text == "":
+			title, what = "No favourites yet", "Right-click a file and choose Add to favourites."
+		case ui.kind == recentKind && ui.search.text == "":
+			title, what = "Nothing here yet", "Files that you place, open or play show up here."
+		case !ui.searching() && slices.ContainsFunc(ui.index.Items, func(it browser.Item) bool { return path.Dir(it.Path) == ui.dir }):
+			title, what = "Only technical files here", "The menu left of All kinds can show them."
+		case ui.searching():
 			title, what = "Nothing found", "Try part of a name, or show all kinds."
 		}
 		p.text(image.Rect(area.Min.X+6, area.Min.Y+4, area.Max.X, area.Min.Y+26), title, theme.Body, theme.Soft, true)
@@ -321,38 +357,65 @@ func (e *studio) paintAssetTiles(p painter, area image.Rectangle, list []assetEn
 	}
 	w := area.Dx() / l.cols
 	for i := l.top * l.cols; i < min(len(list), (l.top+l.rows)*l.cols); i++ {
-		at := area.Min.Add(image.Pt(i%l.cols*w, (i/l.cols-l.top)*assetTileH))
-		e.paintAssetTile(p, image.Rectangle{Min: at, Max: at.Add(image.Pt(w-4, assetTileH-4))}, list[i], i)
+		at := area.Min.Add(image.Pt(i%l.cols*w, (i/l.cols-l.top)*th))
+		if lines {
+			e.paintAssetRow(p, image.Rectangle{Min: at, Max: at.Add(image.Pt(w-4, th-1))}, list[i], i)
+			continue
+		}
+		e.paintAssetTile(p, image.Rectangle{Min: at, Max: at.Add(image.Pt(w-4, th-4))}, list[i], i, pic)
 	}
 	p.scroll(area.Max.X+9, area.Min.Y, area.Max.Y, l.top, l.rows, l.total)
 }
 
-func (e *studio) paintAssetTile(p painter, r image.Rectangle, a assetEntry, i int) {
+func (e *studio) paintAssetTile(p painter, r image.Rectangle, a assetEntry, i, size int) {
 	ui := e.assetPanel
-	name := path.Base(a.path)
-	picked := a.path == ui.file && !a.folder
-	fg := uint32(theme.Soft)
-	switch {
-	case picked:
-		p.box(r, 4, theme.Selected, theme.Selected)
-		fg = theme.Bright
-	case p.over(r):
-		p.box(r, 4, theme.Steel, theme.Steel)
-		fg = theme.Bright
-	}
+	picked := !a.folder && ui.picked(a.path)
+	fg := e.paintAssetBack(p, r, a, picked)
 	mid := (r.Min.X + r.Max.X) / 2
-	pic := image.Rect(mid-assetPic/2, r.Min.Y+3, mid+assetPic/2, r.Min.Y+3+assetPic)
+	pic := image.Rect(mid-size/2, r.Min.Y+3, mid+size/2, r.Min.Y+3+size)
 	if a.folder {
-		p.icon("assets", mid, (pic.Min.Y+pic.Max.Y)/2, 34, theme.Soft)
+		p.icon("assets", mid, (pic.Min.Y+pic.Max.Y)/2, size*7/10, theme.Soft)
 	} else {
 		e.paintThumb(p, pic, a.path)
 	}
+	// Marks go beside the picture, since pictures are drawn over everything else.
 	if a.broken != "" {
-		// Beside the picture, since pictures are drawn over everything else.
-		p.icon("warning", pic.Min.X-7, r.Min.Y+11, 12, theme.Danger)
+		p.icon("warning", pic.Min.X-8, r.Min.Y+11, 12, theme.Danger)
 	}
-	p.own().put(image.Rect(r.Min.X+3, pic.Max.Y+1, r.Max.X-3, r.Max.Y), name, theme.Small, fg, false, alignMid)
-	b := button{name: name, role: "listitem", selected: picked, tip: a.path, field: fmt.Sprintf("assets/file/%s", a.path)}
+	if !a.folder && e.assetKeep.favourite([]string{a.path}) {
+		p.icon("favorite", pic.Max.X+8, r.Min.Y+11, 12, theme.Orange)
+	}
+	if kindOf(a.path) == soundKind && !a.folder {
+		e.paintPlayMark(p, image.Rect(pic.Max.X-22, pic.Max.Y-22, pic.Max.X+4, pic.Max.Y+4), a.path)
+	}
+	const step = 15
+	y := pic.Max.Y + 3
+	for _, line := range p.nameLines(path.Base(a.path), r.Dx()-6) {
+		p.own().put(image.Rect(r.Min.X+3, y, r.Max.X-3, y+step), line, theme.Small, fg, false, alignMid)
+		y += step
+	}
+	e.registerAsset(p, r, a, i, picked)
+}
+
+// paintAssetBack draws what lies behind a file, and returns the ink for its
+// name.
+func (e *studio) paintAssetBack(p painter, r image.Rectangle, a assetEntry, picked bool) uint32 {
+	switch {
+	case a.folder && e.dropsOn(a.path):
+		p.box(r, 4, theme.Steel, theme.Jade)
+	case picked:
+		p.box(r, 4, theme.Selected, theme.Selected)
+	case p.over(r):
+		p.box(r, 4, theme.Steel, theme.Steel)
+	default:
+		return theme.Soft
+	}
+	return theme.Bright
+}
+
+func (e *studio) registerAsset(p painter, r image.Rectangle, a assetEntry, i int, picked bool) {
+	ui := e.assetPanel
+	b := button{name: path.Base(a.path), role: "listitem", selected: picked, tip: a.path, field: fmt.Sprintf("assets/file/%s", a.path)}
 	if a.broken != "" {
 		b.tip, b.value = a.path+"\n"+sentence(errorText(a.broken)), "broken link"
 		b.field = fmt.Sprintf("assets/broken/%d/%s", i, a.path) // one file may have several
@@ -361,28 +424,38 @@ func (e *studio) paintAssetTile(p painter, r image.Rectangle, a assetEntry, i in
 		b.value, b.field = "folder", "assets/folder/"+a.path
 		b.do = func() { ui.open(a.path) }
 	} else {
-		b.do = func() {
-			if picked { // Enter on the selected tile does what its button does
-				e.useAsset()
-				return
-			}
-			ui.selectFile(a.path)
+		say := func() {
 			if a.broken != "" {
 				ui.say(sentence(errorText(a.broken)), true)
 			}
 		}
+		b.do = func() {
+			if picked && !e.assetShift() { // Enter on the selected tile does what its button does
+				e.useAsset()
+				return
+			}
+			e.assetCtrl = false
+			e.pressAsset(a.path)
+			say()
+		}
 		b.begin = func(pt image.Point) {
 			e.beginAsset(a.path, pt)
-			if a.broken != "" {
-				ui.say(sentence(errorText(a.broken)), true)
-			}
+			say()
 		}
 	}
 	p.register(r, b)
 }
 
+// isTile reports whether a button is a file or folder of the list.
+func isTile(b button) bool {
+	return b.role == "listitem" && strings.HasPrefix(b.field, "assets/")
+}
+
 // mainAction is what the button beside the selected file does.
 func (e *studio) mainAction() (label, tip string, do func()) {
+	if e.assetPanel.many() {
+		return e.manyAction()
+	}
 	switch kindOf(e.assetPanel.file) {
 	case modelKind:
 		return "Place", "Put the model into the middle of the 3D view. You can also drag it there.", e.placeSelected
@@ -405,6 +478,7 @@ func (e *studio) useAsset() {
 		return
 	}
 	if _, _, do := e.mainAction(); do != nil {
+		e.usedAsset(e.assetPanel.picks()...)
 		do()
 	}
 }
@@ -428,20 +502,34 @@ func (e *studio) paintAssetFoot(p painter, r image.Rectangle) {
 		return
 	}
 	busy := ui.done != nil && ui.note != ""
+	picks := ui.picks()
 	if _, ok := ui.item(ui.file); ok {
 		put := func(id, label, tip string, primary bool, do func()) {
 			w := p.width(label, theme.Body, true) + 26
+			if x1-w < x0+150 && !primary {
+				return // the name needs the room; the menu has it too
+			}
 			p.button(image.Rect(x1-w, r.Min.Y+3, x1, r.Max.Y-3), action{label: label, off: busy, primary: primary}, button{field: "assets/" + id, tip: tip, do: do})
 			x1 -= w + 6
 		}
 		if label, tip, do := e.mainAction(); do != nil {
-			put("use", label, tip, true, do)
+			put("use", label, tip, true, e.useAsset)
 		}
-		if kindOf(ui.file) == materialKind {
-			put("edit", "Edit", "Change how the material looks", false, e.editMaterial)
-		}
-		if r.Dx() >= 360 {
+		switch {
+		case len(picks) > 1:
+			put("move", "Move", "Move the files to another folder", false, e.moveSheet)
+			put("delete", "Delete", "Move the files to the trash of the project", false, e.askDelete)
+		default:
+			switch kindOf(ui.file) {
+			case materialKind:
+				put("edit", "Edit", "Change how the material looks", false, e.editMaterial)
+			case modelKind:
+				put("turn", "Preview", "Look at the model from all sides", false, e.openTurn)
+			}
 			put("links", "Links", "See what uses this file and what it uses", false, e.showLinks)
+			if e.hasImportSettings() {
+				put("settings", "Import settings", "How the file is imported", false, e.openImportSettings)
+			}
 		}
 	}
 	text := image.Rect(x0, r.Min.Y, x1-6, r.Max.Y)
@@ -454,6 +542,9 @@ func (e *studio) paintAssetFoot(p painter, r image.Rectangle) {
 		}
 		p.text(text, ui.note, theme.Small, ink, false)
 		p.tip(text, ui.note)
+	case len(picks) > 1:
+		p.text(text, files(len(picks))+" selected", theme.Small, theme.Bright, false)
+		p.own().tip(text, strings.Join(picks[:min(len(picks), 12)], "\n"))
 	case ui.file != "":
 		p.own().text(text, ui.file, theme.Small, theme.Bright, false)
 		p.tip(text, ui.file)
@@ -465,6 +556,7 @@ func (e *studio) paintAssetFoot(p painter, r image.Rectangle) {
 func (e *studio) editMaterial() {
 	ui := e.assetPanel
 	if item, ok := ui.item(ui.file); ok && !item.ID.IsZero() {
+		e.usedAsset(item.Path)
 		e.openSurface(item.ID.UUID())
 	}
 }
@@ -473,22 +565,34 @@ func (e *studio) kindMenu(at image.Point) {
 	ui := e.assetPanel
 	counts := make([]int, len(assetKinds))
 	for _, it := range ui.index.Items {
-		counts[kindOf(it.Path)]++
+		if !ui.hides(it.Path) {
+			counts[everyKind]++
+			counts[kindOf(it.Path)]++
+		}
 	}
-	counts[everyKind], counts[unusedKind], counts[brokenKind] = len(ui.index.Items), len(ui.index.Orphans), len(ui.index.Broken)
+	for _, f := range ui.index.Orphans {
+		if !ui.hides(f) {
+			counts[unusedKind]++
+		}
+	}
+	for _, f := range ui.keep.Favourites {
+		if _, ok := ui.item(f); ok {
+			counts[favouriteKind]++
+		}
+	}
+	for _, f := range ui.keep.Recent {
+		if _, ok := ui.item(f); ok {
+			counts[recentKind]++
+		}
+	}
+	counts[brokenKind] = len(ui.index.Broken)
 	var items []popupItem
 	for i, k := range assetKinds {
 		icon := k.icon
 		if assetKind(i) == ui.kind {
 			icon = "check"
 		}
-		items = append(items, popupItem{action{icon: icon, label: k.name, key: fmt.Sprint(counts[i]), off: counts[i] == 0 && assetKind(i) != ui.kind}, func() {
-			ui.kind, ui.list.top = assetKind(i), 0
-			ui.say("", false)
-			if ui.kind == unusedKind {
-				ui.say("Code of the game could still load these files", false)
-			}
-		}})
+		items = append(items, popupItem{action{icon: icon, label: k.name, key: fmt.Sprint(counts[i]), off: counts[i] == 0 && assetKind(i) != ui.kind}, func() { ui.showKind(assetKind(i)) }})
 	}
 	e.assetMenu("Show", at, items)
 }
@@ -503,28 +607,67 @@ func (e *studio) fileMenu(at image.Point) {
 	}
 	title := "Assets"
 	busy := ui.done != nil && ui.note != ""
+	picks := ui.picks()
 	if _, ok := ui.item(ui.file); ok {
 		title = path.Base(ui.file)
-		if label, _, do := e.mainAction(); do != nil {
-			add("play", label, busy, do)
+		if len(picks) > 1 {
+			title = files(len(picks))
 		}
-		if kindOf(ui.file) == materialKind {
+		if label, _, do := e.mainAction(); do != nil {
+			add("play", label, busy, e.useAsset)
+		}
+	}
+	favourite := func() {
+		label := "Add to favourites"
+		if e.assetKeep.favourite(picks) {
+			label = "Take out of favourites"
+		}
+		add("favorite", label, false, func() { e.toggleFavourites(picks) })
+	}
+	if _, ok := ui.item(ui.file); ok && len(picks) == 1 {
+		switch kindOf(ui.file) {
+		case materialKind:
 			add("settings", "Edit", busy, e.editMaterial)
+		case modelKind:
+			add("rotate-tool", "Preview", busy, e.openTurn)
+		case soundKind:
+			if e.sound != nil && e.sound.file == ui.file {
+				add("stop", "Stop the sound", false, func() { e.toggleSound(ui.file) })
+			} else {
+				add("speech", "Play the sound", false, func() { e.toggleSound(ui.file) })
+			}
+		}
+		if e.hasImportSettings() {
+			add("import-asset", "Import settings", busy, e.openImportSettings)
 		}
 		add("hierarchy", "See what uses it", busy, e.showLinks)
+		favourite()
 		if kindOf(ui.file) == sceneKind {
 			items = append(items, e.sceneItems(ui.file)...)
 		} else {
 			add("group", "Duplicate", busy, e.duplicateAsset)
 		}
 		add("move-tool", "Rename or move", busy, e.askMove)
+		add("assets", "Move to a folder", busy, e.moveSheet)
+		add("minus", "Delete", busy, e.askDelete)
+	} else if ok {
+		favourite()
+		add("assets", "Move to a folder", busy, e.moveSheet)
 		add("minus", "Delete", busy, e.askDelete)
 	}
-	if len(ui.trash) > 0 {
-		add("undo", "Undo delete", busy, e.undoDelete)
+	if n := len(e.fileSteps); n > 0 {
+		add("undo", "Undo "+e.fileSteps[n-1].what(), busy, e.undoFiles)
 	}
+	add("selection", "Select all files here", ui.index == nil, ui.markAll)
 	add("refresh", "Read the project again", busy, func() { e.assetOp("Reading the project…", nil) })
 	e.assetMenu(title, at, items)
+}
+
+// hasImportSettings reports whether the selected file can be imported in
+// other ways.
+func (e *studio) hasImportSettings() bool {
+	it, ok := e.assetPanel.item(e.assetPanel.file)
+	return ok && !it.ID.IsZero() && len(importFields(it)) > 0
 }
 
 // assetMenuAt opens the menu of the tile at pt with the right button. It
@@ -535,7 +678,9 @@ func (e *studio) assetMenuAt(pt image.Point) bool {
 	}
 	for _, b := range e.buttons {
 		if pt.In(b.bounds) && b.role == "listitem" && b.value != "folder" && strings.HasPrefix(b.field, "assets/") {
-			e.assetPanel.selectFile(b.tipPath())
+			if name := b.tipPath(); !e.assetPanel.picked(name) {
+				e.assetPanel.selectFile(name)
+			}
 			e.fileMenu(pt)
 			return true
 		}
@@ -612,8 +757,14 @@ func (e *studio) assetKey(key platform.Key, ctrl bool) bool {
 
 // scrollAssets takes a turn of the wheel over the panel.
 func (e *studio) scrollAssets(pt image.Point, dy float32) bool {
+	if e.turnWheel(dy) {
+		return true
+	}
 	if !e.overAssets(pt) || e.menu != nil || e.drag != nil {
 		return false
+	}
+	if e.scrollAssetTree(pt, dy) {
+		return true
 	}
 	l := &e.assetPanel.list
 	l.wheel += dy
@@ -667,11 +818,11 @@ func (e *studio) assetFocus(dir int) bool {
 // whose own widgets would get the event otherwise. A press on a button takes
 // the usual way.
 func (e *studio) assetInput(ev core.InputEvent, x, y float32) bool {
-	if !e.assetsShown() || e.menu != nil {
-		return false
-	}
 	pt, _, ok := e.logicalAt(x, y)
-	if !ok {
+	if ok && e.turnInput(ev, pt) {
+		return true
+	}
+	if !ok || !e.assetsShown() || e.menu != nil {
 		return false
 	}
 	press, mouse := ev.Kind == core.InputPress, ev.Device == core.DeviceMouse

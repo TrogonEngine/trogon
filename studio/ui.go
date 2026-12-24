@@ -149,6 +149,7 @@ func (e *studio) hit(pt, size image.Point, ctrl bool) {
 
 func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 	e.act()
+	e.assetCtrl = ctrl
 	e.pendingPick, e.look, e.press.down = nil, nil, false
 	if e.hitSheet(pt) || e.hitMenu(pt) || e.clickNumber(pt) {
 		return

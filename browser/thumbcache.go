@@ -201,20 +201,26 @@ func draw(ctx context.Context, root *os.Root, item Item, list []Item) (*image.RG
 		}
 		return fit(&image.NRGBA{Pix: pixels, Stride: 4 * w, Rect: image.Rect(0, 0, w, h)}), nil
 	}
-	m, err := meta(root, item.Path)
-	if errors.Is(err, fs.ErrNotExist) && item.ID.IsZero() {
-		// An untracked file: a GUID only for this drawing.
-		m, err = &bake.Meta{SchemaVersion: bake.MetaSchemaVersion, GUID: assets.NewGUID()}, nil
-		item.ID = m.GUID
-	}
-	if err != nil {
-		return nil, err
-	}
-	outputs, err := decode(ctx, root, imp, item.Path, m, data)
+	item, outputs, err := importOnce(ctx, root, item, data)
 	if err != nil {
 		return nil, err
 	}
 	return thumbnail(ctx, root, item, list, data, outputs)
+}
+
+// importOnce runs the importer of item over data. A file without a sidecar
+// gets a GUID for this one time.
+func importOnce(ctx context.Context, root *os.Root, item Item, data []byte) (Item, []bake.Output, error) {
+	m, err := meta(root, item.Path)
+	if errors.Is(err, fs.ErrNotExist) && item.ID.IsZero() {
+		m, err = &bake.Meta{SchemaVersion: bake.MetaSchemaVersion, GUID: assets.NewGUID()}, nil
+		item.ID = m.GUID
+	}
+	if err != nil {
+		return item, nil, err
+	}
+	outputs, err := decode(ctx, root, importer(item.Path), item.Path, m, data)
+	return item, outputs, err
 }
 
 // screenPicture draws a screen in a 16:9 window and fits it in the preview.

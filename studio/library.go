@@ -109,7 +109,7 @@ func (l *library) Changed(ctx context.Context, paths []string) ([]contract.GUID,
 			paths = append(paths, r.Output) // so it shows without another round
 		}
 	}
-	ids, err := l.baker.Changed(ctx, paths)
+	ids, err := l.baker.Changed(ctx, l.goneFirst(paths))
 	l.importMu.Unlock()
 	note := converted(done)
 	if note == "" && len(ids) > 0 {
