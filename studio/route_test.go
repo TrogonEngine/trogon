@@ -263,7 +263,7 @@ func TestRouteInspectorPages(t *testing.T) {
 		}
 	}
 	for _, r := range a.s.rows() {
-		if r.heading == "" && !seen[r.component+"/"+r.name()] {
+		if r.heading == "" && !seen[r.component+"/"+r.name()] && !seen[r.component+"/"+r.name()+"/value"] {
 			t.Errorf("skipped %s on smallest window", r.name())
 		}
 	}

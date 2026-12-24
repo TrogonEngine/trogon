@@ -26,7 +26,7 @@ type partClip struct {
 // registerParts makes the bodies and joints of the physics plugin known, as
 // the map plugin does for its colliders. Studio does not run them itself.
 func registerParts(a *core.App) error {
-	return world.Register(a, world.Define[physics.RigidBody](physics.DefaultRigidBody()), world.Define[physics.Joint](physics.DefaultJoint()))
+	return world.Register(a, world.Define[Note](Note{}), world.Define[physics.RigidBody](physics.DefaultRigidBody()), world.Define[physics.Joint](physics.DefaultJoint()))
 }
 
 // needs says which component works only beside another one. Adding the first
@@ -62,7 +62,7 @@ func (e *studio) sceneHas(id core.ComponentID) bool {
 
 // addPartMenu lists what the selection can still get.
 func (e *studio) addPartMenu(at image.Point) {
-	if err := e.partsBlocked(); err != nil {
+	if err := e.partsFixed(); err != nil {
 		e.fail(err)
 		return
 	}
@@ -84,13 +84,8 @@ func (e *studio) addPartMenu(at image.Point) {
 // changeParts rewrites the components of every selected object in one undo
 // step.
 func (e *studio) changeParts(label string, fn func(w entityEdit) error) {
-	ids := e.selection()
-	err := e.partsBlocked()
-	for _, id := range ids {
-		if err == nil {
-			_, err = e.editableObject(id)
-		}
-	}
+	ids := e.subjects()
+	err := e.partsFixed()
 	d := e.scene.Document
 	var entities []world.SceneEntity
 	if err == nil {
@@ -131,7 +126,7 @@ func (e *studio) newPart(name string) world.SceneComponent {
 	case "gfx.mesh_instance":
 		c.Fields = []world.SceneField{{ID: 1, Value: core.UUIDValue(shapes[0].mesh)}}
 	case "gfx.impostor":
-		n := e.current()
+		n := e.subject()
 		c.Fields = []world.SceneField{{ID: 1, Value: core.Float32Value(impostorAt(n, e.view.meshes.get(n.mesh.Mesh).half))}}
 	}
 	return c
@@ -139,6 +134,7 @@ func (e *studio) newPart(name string) world.SceneComponent {
 
 func (e *studio) addPart(ct *world.ComponentType) {
 	delete(e.parts.folded, ct.ID())
+	e.parts.search = partSearch{}
 	name := ct.Name()
 	e.changeParts("Add "+strings.ToLower(partName(name)), func(w entityEdit) error {
 		if need := needs[name]; need != "" && !w.has(need) {
@@ -157,7 +153,7 @@ func (e *studio) showPart(ct *world.ComponentType) {
 	rows := 5 // of the transform
 	for _, other := range e.sharedParts() {
 		if other.ID() == ct.ID() {
-			e.parts.shown, e.parts.top = e.selection(), rows
+			e.parts.shown, e.parts.top = e.subjects(), rows
 			return
 		}
 		rows += len(e.sectionRows(other))
@@ -180,21 +176,26 @@ func (e *studio) removePart(ct *world.ComponentType) {
 	})
 }
 
+// copyPart takes the values as they are now, also from a prefab's object or
+// the running copy.
 func (e *studio) copyPart(ct *world.ComponentType) {
-	entities, err := e.scene.Document.Capture([]uuid.UUID{e.current().id})
-	if err != nil {
-		e.fail(err)
+	st := e.store()
+	obj, _ := st.Lookup(e.subject().id)
+	from, defaults := st.Get(obj, ct.ID()), ct.New()
+	if from == nil {
+		e.fail(errors.New("select an object first"))
 		return
 	}
-	for _, c := range entities[0].Components {
-		if c.Name == ct.Name() {
-			c.Fields = slices.Clone(c.Fields)
-			e.parts.clip = &partClip{e.scene.Document, c}
-			e.status = "Copied " + strings.ToLower(partName(c.Name)) + "    /    Paste it from the menu of a component"
-			e.painted = image.Point{}
-			return
+	c := world.SceneComponent{Name: ct.Name()}
+	for _, f := range ct.Schema().Fields {
+		v, _ := ct.GetField(from, f.ID)
+		if standard, _ := ct.GetField(defaults, f.ID); f.Class.Revisioned() && v != standard {
+			c.Fields = append(c.Fields, world.SceneField{ID: f.ID, Value: v})
 		}
 	}
+	e.parts.clip = &partClip{e.scene.Document, c}
+	e.status = "Copied " + strings.ToLower(partName(c.Name)) + "    /    Paste it from the menu of a component"
+	e.painted = image.Point{}
 }
 
 // canPastePart says why the copied component cannot go on the selection.
@@ -209,8 +210,8 @@ func (e *studio) canPastePart() error {
 		return errors.New("this scene does not know the component")
 	}
 	if e.onlyOne(ct.ID()) {
-		obj, ok := st.Lookup(e.current().id)
-		if len(e.group) > 1 || e.sceneHas(ct.ID()) && !(ok && st.Has(obj, ct.ID())) {
+		obj, ok := st.Lookup(e.subject().id)
+		if len(e.subjects()) > 1 || e.sceneHas(ct.ID()) && !(ok && st.Has(obj, ct.ID())) {
 			return fmt.Errorf("a scene has one %s", strings.ToLower(partName(c.part.Name)))
 		}
 	}
@@ -242,45 +243,33 @@ func (e *studio) pastePart() {
 	})
 }
 
-// resetPart puts every field back to its default.
+// resetPart puts every field back to its prefab or its default.
 func (e *studio) resetPart(ct *world.ComponentType) {
-	defaults := ct.New()
-	var cmds []core.Command
-	err := e.partsBlocked()
-	for _, id := range e.selection() {
-		obj, bad := e.editableObject(id)
-		if err = errors.Join(err, bad); err != nil {
-			break
-		}
-		c := e.store().Get(obj, ct.ID())
-		for _, f := range ct.Schema().Fields {
-			want, _ := ct.GetField(defaults, f.ID)
-			if have, _ := ct.GetField(c, f.ID); f.Class.Revisioned() && have != want {
-				cmds = append(cmds, core.SetField(id, ct.ID(), f.ID, want))
-			}
-		}
-	}
-	label := "Reset " + strings.ToLower(partName(ct.Name()))
-	if err == nil && len(cmds) > 0 {
-		err = e.scene.Document.Edit(label, cmds...)
-	}
-	e.partsDone(label, err)
+	e.goBack(ct, "Reset "+strings.ToLower(partName(ct.Name())))
 }
 
 // partMenu is the menu of one component.
 func (e *studio) partMenu(ct *world.ComponentType, at image.Point) {
 	name := partName(ct.Name())
-	off := e.partsBlocked() != nil
-	paste := "Paste"
+	off, fixed := e.partsBlocked() != nil, e.partsFixed() != nil
+	paste, reset, top := "Paste", "Reset all", "Keep on top"
 	if c := e.parts.clip; c != nil {
 		paste = "Paste " + strings.ToLower(partName(c.part.Name))
 	}
+	if e.play == nil && e.anyPrefab(e.subjects()) {
+		reset = "Back to the prefab"
+	}
+	if slices.Contains(e.parts.first, ct.ID()) {
+		top = "Back to its usual place"
+	}
 	e.showMenu(name, at, []popupItem{
 		{action{icon: "import-asset", label: "Copy", off: off || ct.Name() == "gameplay.graph"}, func() { e.copyPart(ct) }},
-		{action{icon: "add", label: paste, off: off || e.canPastePart() != nil}, e.pastePart},
-		{action{icon: "undo", label: "Reset all", off: off || ct.Name() == "gameplay.graph" || ct.ID() == gfx.SceneImpostorComponentID}, func() { e.resetPart(ct) }},
-		{action{icon: "trash", label: "Remove", off: off || ct.ID() == world.TransformComponentID}, func() { e.removePart(ct) }},
+		{action{icon: "add", label: paste, off: fixed || e.canPastePart() != nil}, e.pastePart},
+		{action{icon: "undo", label: reset, off: off || ct.Name() == "gameplay.graph" || ct.ID() == gfx.SceneImpostorComponentID}, func() { e.resetPart(ct) }},
+		{action{icon: "selection", label: top, off: ct.ID() == world.TransformComponentID}, func() { e.keepOnTop(ct) }},
+		{action{icon: "trash", label: "Remove", off: fixed || ct.ID() == world.TransformComponentID}, func() { e.removePart(ct) }},
 	})
+	e.valuesMenu()
 }
 
 // flagMenu switches the flags of a field one by one and stays open.
@@ -291,7 +280,7 @@ func (e *studio) flagMenu(name string, at image.Point, f *core.FieldSchema, key 
 		l.items = l.items[:0]
 		var bits uint64
 		if t, err := e.newPartEdit(key); err == nil {
-			if v, err := t.item(t.old[e.current().id]); err == nil {
+			if v, err := t.item(t.old[e.subject().id]); err == nil {
 				bits = v.Uint()
 			}
 		}
@@ -361,16 +350,17 @@ func (e *studio) referenceMenu(name string, at image.Point, f *core.FieldSchema,
 	case "asset:mesh":
 		slot = meshSlot
 		for _, s := range shapes {
-			l.items = append(l.items, listItem{icon: "cube", label: s.name, note: "Built in", on: now == s.mesh, do: set(s.mesh)})
+			l.items = append(l.items, listItem{icon: noIcon, shape: s.mesh, label: s.name, note: "Built in", on: now == s.mesh, do: set(s.mesh)})
 		}
 	case "asset:material":
 		slot = materialSlot
 	}
 	if e.library != nil && e.library.baker != nil && slot != 0 {
+		e.readPictures()
 		want := map[componentField]string{meshSlot: "gltf", materialSlot: "material"}[slot]
 		for _, it := range e.library.items {
 			if it.Importer == want {
-				l.items = append(l.items, listItem{icon: "import-asset", label: it.Path, on: e.library.sourceNames[now] == it.Path && now != (uuid.UUID{}),
+				l.items = append(l.items, listItem{icon: noIcon, file: it.Path, label: it.Path, on: e.library.sourceNames[now] == it.Path && now != (uuid.UUID{}),
 					do: func() { e.pickAsset(key, slot, it) }})
 			}
 		}

@@ -8,6 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/editor/project"
 )
 
 // Only roots of the selection receive field commands. Descendants, including
@@ -29,6 +30,7 @@ type transformPreview struct {
 }
 
 type transformEdit struct {
+	play     *project.Preview // the running copy it changes, or nil for the scene
 	revision uint64
 	roots    []transformRoot
 	order    []transformPreview
@@ -36,10 +38,14 @@ type transformEdit struct {
 }
 
 func (e *studio) transformSelection() (*transformEdit, error) {
+	return e.transformObjects(e.selection())
+}
+
+func (e *studio) transformObjects(ids []uuid.UUID) (*transformEdit, error) {
 	st := e.store()
-	edit := &transformEdit{revision: e.scene.Document.Revision(), byID: make(map[uuid.UUID]int)}
+	edit := &transformEdit{revision: e.scene.Document.Revision(), play: e.play, byID: make(map[uuid.UUID]int)}
 	selected := make(map[uuid.UUID]bool)
-	for _, id := range e.selection() {
+	for _, id := range ids {
 		n, ok := e.find(id)
 		if !ok || n.key != "" || n.land != nil {
 			return nil, fmt.Errorf("select editable scene objects together")
@@ -190,7 +196,7 @@ func (t *transformEdit) show(nodes []node) {
 
 func (t *transformEdit) commit(e *studio, label string) error {
 	doc := e.scene.Document
-	if doc.Revision() != t.revision || e.play != nil || e.conflict != nil {
+	if doc.Revision() != t.revision || e.play != t.play || e.conflict != nil {
 		return fmt.Errorf("scene changed during transform")
 	}
 	var cmds []core.Command
@@ -206,5 +212,5 @@ func (t *transformEdit) commit(e *studio, label string) error {
 	if len(cmds) == 0 {
 		return nil
 	}
-	return doc.Edit(label, cmds...)
+	return e.setFields(label, cmds...)
 }

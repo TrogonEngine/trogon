@@ -38,7 +38,7 @@ func impostorStep(d float32, up bool) float32 {
 }
 
 func (e *studio) editsImpostor(id uuid.UUID) bool {
-	return e.play == nil && e.conflict == nil && e.current().id == id
+	return e.play == nil && e.conflict == nil && e.subject().id == id
 }
 
 // setImpostor adds the picture that stands in for the selected mesh from
@@ -54,7 +54,7 @@ func (e *studio) setImpostor(id uuid.UUID, on bool) {
 		e.fail(err)
 		return
 	}
-	n := e.current()
+	n := e.subject()
 	comps := slices.DeleteFunc(entities[0].Components, func(c world.SceneComponent) bool { return c.Name == ct.Name() })
 	label := "Remove impostor"
 	if on {

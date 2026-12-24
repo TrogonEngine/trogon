@@ -150,6 +150,7 @@ type studio struct {
 	program    *codePreview
 	lastOutput image.Point // framebuffer size of the last layout, even when invalidated
 	prefab     prefabPanel
+	pointAt    *pointing // what the next click in the view chooses
 	core.BasePlugin
 	session
 	rooms
@@ -664,6 +665,7 @@ func (e *studio) Build(a *core.App) error {
 		r, _ := renderer.(*render.Renderer)
 		e.prepareView(r, image.Pt(w, h))
 		e.shootCamera(r, ctx.MustResource[*gfx.Packets]())
+		e.readColour(r, ctx.MustResource[*gfx.Packets](), image.Pt(w, h))
 		if d := e.frameReport.inspect; d != nil && d.queued && r != nil {
 			packet, _ := ctx.MustResource[*gfx.Packets]().Front()
 			d.capture(r, packet)
@@ -969,7 +971,7 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		}
 	case ctrl && e.play != nil:
 		err = errors.New("stop Play before editing the document")
-	case ctrl && key == platform.KeyI && e.canShowFields():
+	case ctrl && key == platform.KeyI && e.canOpenFields():
 		e.propBrush = uuid.UUID{}
 		e.componentFields = !e.componentFields
 		e.sourceTop = 0

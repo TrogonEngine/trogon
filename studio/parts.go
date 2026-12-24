@@ -25,6 +25,14 @@ type partList struct {
 	r      image.Rectangle
 	shown  []uuid.UUID // whose components they are
 	clip   *partClip   // what Copy in a component's menu took
+	lock   inspectorLock
+	search partSearch
+	first  []core.ComponentID // what the user keeps on top
+	joined bool               // the three numbers of a scale change together
+
+	colours  [][3]float32 // the last ones that were chosen
+	pictures *assetPanel  // of the files in a list, see listThumbs
+	shapes   map[uuid.UUID]*image.RGBA
 }
 
 // partRow is one line of the list. Rows are never cut: one that does not fit
@@ -41,7 +49,7 @@ func quatOf(q [4]float32) mgl32.Quat { return mgl32.Quat{W: q[3], V: vec{q[0], q
 // hiddenPart names the components with a place of their own in Studio, or
 // that only the engine writes.
 func hiddenPart(name string) bool {
-	return strings.HasPrefix(name, "world.")
+	return strings.HasPrefix(name, "world.") || name == noteName
 }
 
 // editable reports whether a scene file holds any field of the component.
@@ -68,12 +76,13 @@ func (e *studio) sharedParts() []*world.ComponentType {
 		}
 		out = append(out, ct)
 	}
+	e.orderParts(out)
 	return out
 }
 
 func (e *studio) selectedObjects() []world.Entity {
 	var out []world.Entity
-	for _, id := range e.selection() {
+	for _, id := range e.subjects() {
 		obj, ok := e.store().Lookup(id)
 		if !ok {
 			return nil
@@ -88,7 +97,8 @@ type partState struct {
 	value    core.Value // of the object picked last
 	mixed    bool
 	lanes    [4]bool // which numbers of a vector differ
-	changed  bool    // from the default, on any object
+	changed  bool    // from the default, or on a prefab's object from the prefab, on any object
+	prefab   bool    // changed from the prefab
 	standard core.Value
 }
 
@@ -106,10 +116,12 @@ func (e *studio) partState(ct *world.ComponentType, f *core.FieldSchema, default
 		v, _ := ct.GetField(st.Get(obj, ct.ID()), f.ID)
 		return v
 	}
-	s.value = read(e.current().id)
-	for _, id := range e.selection() {
+	s.value = read(e.subject().id)
+	for _, id := range e.subjects() {
 		v := read(id)
-		s.changed = s.changed || v != s.standard
+		back, prefab, own, _ := e.backValue(id, ct, f, s.standard)
+		s.prefab = s.prefab || own
+		s.changed = s.changed || own || !prefab && v != back
 		if v == s.value {
 			continue
 		}
@@ -155,14 +167,12 @@ func partID(component string, f *core.FieldSchema, k partKey) string {
 // transform, then every component, in one list that scrolls.
 func (e *studio) paintParts(p painter, dock image.Rectangle, y int) {
 	l := &e.parts
-	ids := e.selection()
+	y = e.paintPartSearch(p, dock, y)
+	ids := e.subjects()
 	if !slices.Equal(l.shown, ids) {
 		l.shown, l.top = ids, 0
 	}
-	rows := e.transformRows(dock)
-	for _, ct := range e.sharedParts() {
-		rows = append(rows, e.sectionRows(ct)...)
-	}
+	rows := e.inspectorRows(dock)
 	add := image.Rect(dock.Min.X+pad, dock.Max.Y-pad/2-ctlH, dock.Max.X-pad, dock.Max.Y-pad/2)
 	l.r = image.Rect(dock.Min.X, y, dock.Max.X, add.Min.Y-8)
 	room, total := l.r.Dy(), 0
@@ -188,7 +198,8 @@ func (e *studio) paintParts(p painter, dock image.Rectangle, y int) {
 	}
 	p.scroll(dock.Max.X, l.r.Min.Y, l.r.Max.Y, above, min(all, room), all)
 	p.hline(dock.Min.X, dock.Max.X, l.r.Max.Y, theme.Seam)
-	p.button(add, action{icon: "add", label: "Add component"}, button{field: "part/add", tip: "Add component\nGives the object something new, such as a light or a collider.",
+	fixed := e.partsFixed()
+	p.button(add, action{icon: "add", label: "Add component", off: fixed != nil}, button{field: "part/add", unavailable: fixed, tip: "Add component\nGives the object something new, such as a light or a collider.",
 		do: func() { e.addPartMenu(add.Min) }})
 }
 
@@ -219,8 +230,8 @@ func (e *studio) scrollParts(pt image.Point, dy float32) bool {
 // flatParts reports whether an object in the 2D view is one that the map
 // rules do not know, such as a light: it gets the inspector of the 3D view.
 func (e *studio) flatParts() bool {
-	return e.flat && !e.none() && e.current().role == map2d.Marker && !e.current().dynamic && e.current().key == "" && e.current().land == nil &&
-		e.play == nil && e.layout == nil && e.conflict == nil && !e.scene.Document.IsInstance(e.current().id)
+	return e.flat && !e.none() && e.subject().role == map2d.Marker && !e.subject().dynamic && e.subject().key == "" && e.subject().land == nil &&
+		e.recording == nil && e.layout == nil && e.conflict == nil
 }
 
 // partsShown reports whether the last paint drew the list.
@@ -296,7 +307,9 @@ func (p painter) iconButton(r image.Rectangle, icon string, size int, b button) 
 // reset is the button beside a value that differs from its default.
 func (p painter) reset(r image.Rectangle, what string, b button) {
 	b.name = "Reset " + strings.ToLower(what)
-	b.tip = "Puts " + strings.ToLower(what) + " back to its default."
+	if b.tip == "" {
+		b.tip = "Puts " + strings.ToLower(what) + " back to its default."
+	}
 	p.iconButton(r, "undo", 11, b)
 }
 
@@ -319,7 +332,7 @@ func (e *studio) transformRows(dock image.Rectangle) []partRow {
 // fields.
 func (e *studio) sectionRows(ct *world.ComponentType) []partRow {
 	id, s := ct.ID(), ct.Schema()
-	open := !e.parts.folded[id]
+	open := !e.parts.folded[id] || len(e.partWords()) > 0
 	rows := []partRow{{38, func(p painter, r image.Rectangle) {
 		p.hline(r.Min.X, r.Max.X, r.Min.Y+3, theme.Seam)
 		head := image.Rect(r.Min.X+8, r.Min.Y+7, r.Max.X-pad-26, r.Max.Y-1)
@@ -345,28 +358,28 @@ func (e *studio) sectionRows(ct *world.ComponentType) []partRow {
 	if !open {
 		return rows
 	}
-	n := e.current()
-	if id == gfx.SceneImpostorComponentID && len(e.group) < 2 && n.mesh.Mesh != (uuid.UUID{}) {
+	n := e.subject()
+	if id == gfx.SceneImpostorComponentID && e.partsFixed() == nil && len(e.subjects()) < 2 && n.mesh.Mesh != (uuid.UUID{}) {
 		return append(rows, partRow{2*ctlH + 8, func(p painter, r image.Rectangle) { e.paintImpostor(p, r, r.Min.Y, n) }})
 	}
 	if s.Name == "gameplay.graph" {
 		return append(rows, partRow{ctlH + 6, func(p painter, r image.Rectangle) {
 			p.button(image.Rect(r.Min.X+pad, r.Min.Y, r.Max.X-pad, r.Min.Y+ctlH), action{label: "Open the graph", off: !e.logicAvailable()},
-				button{field: "part/" + s.Name + "/open", do: func() { e.logic = logicPanel{id: e.current().id, doc: e.scene.Document} }})
+				button{field: "part/" + s.Name + "/open", do: func() { e.logic = logicPanel{id: e.subject().id, doc: e.scene.Document} }})
 		}})
 	}
 	defaults := ct.New()
 	for i := range s.Fields {
-		if f := &s.Fields[i]; f.Class.Revisioned() {
+		if f := &s.Fields[i]; f.Class.Revisioned() && e.counts(ct, f) && e.found(s.Name, f) {
 			rows = append(rows, e.fieldRows(ct, f, e.partState(ct, f, defaults))...)
 		}
 	}
-	if len(rows) == 1 {
+	if len(rows) == 1 && len(e.partWords()) == 0 {
 		rows = append(rows, partRow{24, func(p painter, r image.Rectangle) {
 			p.text(image.Rect(r.Min.X+pad, r.Min.Y, r.Max.X-pad, r.Max.Y), "Nothing to set.", theme.Small, theme.Quiet, false)
 		}})
 	}
-	if id == gfx.MeshInstanceComponentID && len(e.group) < 2 && n.impostor == 0 && n.mesh.Mesh != (uuid.UUID{}) {
+	if id == gfx.MeshInstanceComponentID && e.partsFixed() == nil && len(e.subjects()) < 2 && n.impostor == 0 && n.mesh.Mesh != (uuid.UUID{}) {
 		if _, ok := e.store().Types().ByID(gfx.SceneImpostorComponentID); ok {
 			rows = append(rows, partRow{ctlH + 6, func(p painter, r image.Rectangle) { e.paintImpostor(p, r, r.Min.Y+2, n) }})
 		}
@@ -425,12 +438,17 @@ func (e *studio) fieldName(p painter, r image.Rectangle, ct *world.ComponentType
 	if s.changed {
 		text.Max.X -= 20
 	}
-	end := p.text(text, label, theme.Small, theme.Soft, false)
+	ink, tip := uint32(theme.Soft), ""
+	if s.prefab {
+		ink, tip = theme.Bright, "Puts "+strings.ToLower(label)+" back to the value of the prefab."
+		p.ownMark(image.Rect(r.Min.X-pad, r.Min.Y, r.Max.X, r.Max.Y))
+	}
+	end := p.text(text, label, theme.Small, ink, s.prefab)
 	if s.changed {
 		mid := (r.Min.Y + r.Max.Y) / 2
 		at := image.Rect(end+2, mid-9, end+20, mid+9)
-		p.reset(at, label, button{field: "part/" + ct.Name() + "/" + f.Name + "/reset", do: func() {
-			e.setPart(key, "Reset "+strings.ToLower(label), func(core.Value) (core.Value, error) { return s.standard, nil })
+		p.reset(at, label, button{field: "part/" + ct.Name() + "/" + f.Name + "/reset", tip: tip, do: func() {
+			e.goBack(ct, "Reset "+strings.ToLower(label), f.ID)
 		}})
 		end = at.Max.X
 	}
@@ -471,15 +489,11 @@ func (e *studio) paintNumber(p painter, r image.Rectangle, ct *world.ComponentTy
 		value = g.line.shown()
 		p.line(in, &g.line)
 	default:
-		if u := unitSign(f); axis == "" && u != "" && !mixed && p.width(value+" "+u, theme.Small, false) <= in.Dx() {
-			x := p.text(in, value, theme.Small, theme.Bright, false)
-			if u != "°" {
-				x += 3
-			}
-			p.text(image.Rect(x, in.Min.Y, in.Max.X, in.Max.Y), u, theme.Small, theme.Quiet, false)
-			break
+		u := unitSign(f)
+		if axis != "" || mixed {
+			u = ""
 		}
-		p.text(in, value, theme.Small, theme.Bright, false)
+		p.unitText(in, value, u)
 	}
 	name := fieldLabel(ct.Name(), whole)
 	if key.item > 0 {
@@ -491,6 +505,18 @@ func (e *studio) paintNumber(p painter, r image.Rectangle, ct *world.ComponentTy
 	p.register(r, button{name: name, role: "textbox", field: partID(ct.Name(), whole, key), value: value, editing: typing, tip: fieldTip(ct.Name(), whole),
 		begin: func(pt image.Point) { e.beginPart(key, pt, false, nil) },
 		do:    func() { e.beginPart(key, image.Point{}, true, nil) }})
+}
+
+// unitText writes a value with its unit, if both fit.
+func (p painter) unitText(r image.Rectangle, value, unit string) {
+	x := p.text(r, value, theme.Small, theme.Bright, false)
+	if unit == "" || p.width(value+" "+unit, theme.Small, false) > r.Dx() {
+		return
+	}
+	if unit != "°" {
+		x += 3
+	}
+	p.text(image.Rect(x, r.Min.Y, r.Max.X, r.Max.Y), unit, theme.Small, theme.Quiet, false)
 }
 
 // paintValue draws a value by its kind.
@@ -514,6 +540,7 @@ func (e *studio) paintValue(p painter, r image.Rectangle, ct *world.ComponentTyp
 				return
 			}
 			do()
+			e.valuesMenu()
 		}})
 	}
 	switch {
@@ -553,6 +580,7 @@ func (e *studio) paintValue(p painter, r image.Rectangle, ct *world.ComponentTyp
 		if g := e.componentGesture(); g != nil && g.part != nil && g.loading && g.part.key == key {
 			text = "Loading"
 		}
+		r = e.referenceButtons(p, r, name, id, f, key, v.UUID())
 		choose(text, func() { e.referenceMenu(name, below, f, key, v.UUID()) })
 	default:
 		e.paintNumber(p, r, ct, whole, f, v, mixed, key, "", 0)

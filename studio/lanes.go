@@ -5,6 +5,7 @@ import (
 	"image"
 	"math"
 	"strconv"
+	"strings"
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -60,6 +61,7 @@ func (e *studio) setLane(g *fieldGesture, r *transformRoot, number, delta float3
 		e.angles[r.id] = typedAngles{r.to.Rotation, angles}
 	default:
 		lane := f - scaleX
+		was := r.from.Scale[lane]
 		if g.typing {
 			if number == 0 {
 				return errors.New("Scale cannot be 0")
@@ -70,6 +72,17 @@ func (e *studio) setLane(g *fieldGesture, r *transformRoot, number, delta float3
 			number = min(-.01, number)
 		}
 		r.to.Scale[lane] = number
+		if e.parts.joined {
+			for i := range r.to.Scale {
+				switch {
+				case componentField(i) == lane:
+				case was == 0:
+					r.to.Scale[i] = number
+				default:
+					r.to.Scale[i] = r.from.Scale[i] * number / was
+				}
+			}
+		}
 	}
 	return nil
 }
@@ -107,11 +120,23 @@ func (e *studio) paintLanes(p painter, dock image.Rectangle, y int) int {
 
 const laneRowH = 18 + ctlH + 2
 
-// resetLane puts the position, the rotation or the scale back to none.
+// resetLane puts the position, the rotation or the scale back to none, or to
+// what the prefab has.
 func (e *studio) resetLane(row int) {
-	v, _ := new(world.IdentityTransform()).GetField(core.FieldID(row + 1))
-	e.setPart(partKey{comp: world.TransformComponentID, field: core.FieldID(row + 1)}, "Reset "+[]string{"position", "rotation", "scale"}[row],
-		func(core.Value) (core.Value, error) { return v, nil })
+	ct, _ := e.store().Types().ByID(world.TransformComponentID)
+	e.goBack(ct, "Reset "+[]string{"position", "rotation", "scale"}[row], core.FieldID(row+1))
+}
+
+// paintJoin draws the switch that keeps the proportions of a scale.
+func (e *studio) paintJoin(p painter, r image.Rectangle) int {
+	icon, tip := "lock-open", "Keep proportions\nChanging one number of the scale then changes all three."
+	if e.parts.joined {
+		icon, tip = "lock", "Keep proportions\nOne number changes all three. Click to change them one by one."
+		p.box(r, 4, theme.Selected, theme.Selected)
+	}
+	p.iconButton(r, icon, 11, button{name: "Keep proportions", role: "switch", selected: e.parts.joined, field: "lane/join", tip: tip,
+		do: func() { e.parts.joined = !e.parts.joined }})
+	return r.Max.X
 }
 
 // laneValues are the numbers of a node's transform.
@@ -122,10 +147,10 @@ func (e *studio) laneValues(n node) [swatch]float32 {
 
 // paintLane draws the position, the rotation or the scale.
 func (e *studio) paintLane(p painter, dock image.Rectangle, y, row int) int {
-	n, g := e.current(), e.componentGesture()
+	n, g := e.subject(), e.componentGesture()
 	values := e.laneValues(n)
 	var mixed [swatch]bool
-	for _, id := range e.group {
+	for _, id := range e.subjects() {
 		if other, ok := e.find(id); ok {
 			for f, v := range e.laneValues(other) {
 				mixed[f] = mixed[f] || laneNumber(v) != laneNumber(values[f])
@@ -135,15 +160,21 @@ func (e *studio) paintLane(p painter, dock image.Rectangle, y, row int) int {
 	x0, x1 := dock.Min.X+pad, dock.Max.X-pad
 	f0 := componentField(row * 3)
 	title := []string{"Position", "Rotation", "Scale"}[row]
-	at := p.text(image.Rect(x0, y, x1, y+18), title, theme.Small, theme.Soft, true)
-	rest := float32(row / 2) // the scale's is 1
-	for lane := range componentField(3) {
-		if (laneNumber(values[f0+lane]) != laneNumber(rest) || mixed[f0+lane]) && e.partsBlocked() == nil {
-			at += 4
-			p.reset(image.Rect(at, y, at+18, y+18), title, button{field: "lane/reset/" + title, do: func() { e.resetLane(row) }})
-			at += 18
-			break
-		}
+	ct, _ := e.store().Types().ByID(world.TransformComponentID)
+	state := e.partState(ct, &ct.Schema().Fields[row], ct.New())
+	ink, back := uint32(theme.Soft), ""
+	if state.prefab {
+		ink, back = theme.Bright, "Puts "+strings.ToLower(title)+" back to the value of the prefab."
+		p.ownMark(image.Rect(dock.Min.X, y, x1, y+18+ctlH))
+	}
+	at := p.text(image.Rect(x0, y, x1, y+18), title, theme.Small, ink, true)
+	if state.changed && e.partsBlocked() == nil {
+		at += 4
+		p.reset(image.Rect(at, y, at+18, y+18), title, button{field: "lane/reset/" + title, tip: back, do: func() { e.resetLane(row) }})
+		at += 18
+	}
+	if row == 2 {
+		at = e.paintJoin(p, image.Rect(at+4, y, at+22, y+18))
 	}
 	p.put(image.Rect(at+8, y, x1, y+18), []string{"metres", "degrees", "times"}[row], theme.Caption, theme.Quiet, false, alignRight)
 	tip := fieldTip("world.transform", &world.Transform{}.Schema().Fields[row])

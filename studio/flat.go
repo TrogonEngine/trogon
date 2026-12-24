@@ -343,6 +343,9 @@ func (e *studio) rows() []fieldRow {
 		if n.dynamic && f.Component == physics.ColliderComponentID && (f.Schema.Name == "motion" || f.Schema.Name == "trigger") {
 			continue // A dynamic body must remain solid and non-kinematic.
 		}
+		if !e.counts(ct, &f.Schema) {
+			continue
+		}
 		if f.Component != last {
 			out = append(out, fieldRow{heading: ct.Name()})
 			last = f.Component

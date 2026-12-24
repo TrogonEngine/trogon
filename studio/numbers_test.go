@@ -330,7 +330,7 @@ func TestNumberRouteAndPolygon(t *testing.T) {
 	}
 }
 
-// The inspector without fields, as in Play, still shows the position.
+// Play shows the position too, and changes only the copy.
 func TestNumberPosition(t *testing.T) {
 	e := exampleStudio(t)
 	n := numberTyper{t, e, image.Pt(960, 600)}
@@ -347,7 +347,15 @@ func TestNumberPosition(t *testing.T) {
 	if e.play == nil {
 		t.Fatal(e.status)
 	}
-	n.set("position/X", "-4")
+	for _, b := range e.buttons {
+		if b.field == slotID(positionX) {
+			e.hit(center(b.bounds), n.size, false)
+			e.release()
+			break
+		}
+	}
+	typeText(e, "-4")
+	e.execute(platform.KeyEnter, false)
 	if e.current().local[0] != -4 {
 		t.Fatal(e.current().local, e.status)
 	}

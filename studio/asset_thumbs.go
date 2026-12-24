@@ -29,8 +29,7 @@ type thumbResult struct {
 // pollThumbs takes the previews that arrived and starts drawing the ones
 // the last paint wanted. Drawing runs on the library's workers; until a
 // preview arrives the panel shows a placeholder.
-func (e *studio) pollThumbs() {
-	ui := e.assetPanel
+func (e *studio) pollThumbs(ui *assetPanel) {
 	changed := false
 drain:
 	for ui.thumbsDone != nil {
@@ -117,7 +116,10 @@ drain:
 // paintThumb shows the preview of file in r, a placeholder while it is
 // drawn, or an icon of its kind where there is no picture.
 func (e *studio) paintThumb(p painter, r image.Rectangle, file string) {
-	ui := e.assetPanel
+	e.paintThumbOf(p, r, e.assetPanel, file)
+}
+
+func (e *studio) paintThumbOf(p painter, r image.Rectangle, ui *assetPanel, file string) {
 	t := ui.thumbs[file]
 	can := browser.Previewable(file)
 	if can && (t == nil || t.stale && !t.pending) {

@@ -266,6 +266,9 @@ func (e *studio) pressRow(b button, pt image.Point, ctrl bool) bool {
 		b.index < 0 || b.index >= len(e.nodes) {
 		return false
 	}
+	if e.pointNode(b.index) {
+		return true
+	}
 	id := e.nodes[b.index].id
 	if e.access.shift {
 		e.pickRange(id, ctrl)

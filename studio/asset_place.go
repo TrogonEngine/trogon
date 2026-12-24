@@ -360,7 +360,7 @@ func (e *studio) materialTargets(ids []uuid.UUID) ([]uuid.UUID, error) {
 		}
 		seen[id] = true
 		if n.mesh.Mesh != (uuid.UUID{}) {
-			if _, err := e.editableObject(id); err != nil {
+			if _, err := e.ownObject(id); err != nil {
 				return err
 			}
 			out = append(out, id)

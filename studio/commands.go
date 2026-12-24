@@ -136,7 +136,7 @@ func newCommandTable() []command {
 		{id: "edit.prefab", label: "Make a prefab", group: "Edit", where: inScene, run: (*studio).askPrefab, off: (*studio).canMakePrefab},
 		{id: "edit.drop", label: "Put on the surface below", group: "Edit", key: k(keyDrop), where: in3D, off: objects},
 		{id: "edit.fields", label: "Edit values in the inspector", group: "Edit", key: ctrl(platform.KeyI), where: inScene, off: func(e *studio) error {
-			if !e.canShowFields() {
+			if !e.canOpenFields() {
 				return errors.New("select an object you can edit first")
 			}
 			return nil
@@ -441,7 +441,7 @@ func (e *studio) keyText(label string) string {
 // open over the view, no text has the focus and no gesture runs.
 func (e *studio) keysFree(ctrl bool) bool {
 	if e.accessScope() != "" || e.closing != nil || e.quitApproved || e.conflict != nil || e.recording != nil || e.game.host != nil ||
-		e.previewDoc != nil || e.surfaceEditor != nil || e.frameReport.open || e.tree.typing || e.out.typing || e.numbers.edit != nil || e.assetTyping() || e.componentGesture() != nil || e.drag != nil || e.look != nil ||
+		e.previewDoc != nil || e.surfaceEditor != nil || e.frameReport.open || e.tree.typing || e.parts.search.typing || e.out.typing || e.numbers.edit != nil || e.assetTyping() || e.componentGesture() != nil || e.drag != nil || e.look != nil ||
 		e.panelOpen {
 		return false
 	}
