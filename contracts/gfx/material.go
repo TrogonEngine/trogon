@@ -39,6 +39,15 @@ type MaterialOptics struct {
 	PackedGlass        bool       `json:"packed_glass,omitempty"`        // metallic-roughness R transmission, A thickness
 	Strand             bool       `json:"strand,omitempty"`              // hair fibre, tangent points from root to tip
 	IrisDepth          float32    `json:"iris_depth,omitempty"`          // iris recess as a fraction of the iris diameter, [0,0.5]
+	// A film thin enough for light to interfere in, as on soap bubbles, oil
+	// and heated metal. Its colour changes with the angle and the thickness.
+	Film          float32 `json:"film,omitempty"`           // strength in [0,1], zero for no film
+	FilmIOR       float32 `json:"film_ior,omitempty"`       // [1,3], zero is 1.3
+	FilmThickness float32 `json:"film_thickness,omitempty"` // nanometres, [0,10000]
+	// StrandShadow lets strands shade each other inside a [HairVolume], with
+	// light that takes on their colour on the way. 1 counts the hair that is
+	// drawn. Guides that stand for more hairs need more: up to 1000.
+	StrandShadow float32 `json:"strand_shadow,omitempty"`
 }
 
 func (o MaterialOptics) valid() bool {
@@ -50,6 +59,8 @@ func (o MaterialOptics) valid() bool {
 	}
 	return unit(o.SheenRoughness) && unit(o.CoatRoughness) && unit(o.Transmission) &&
 		o.AbbeNumber >= 0 && o.AbbeNumber <= math.MaxFloat32 &&
+		unit(o.Film) && (o.FilmIOR == 0 || o.FilmIOR >= 1 && o.FilmIOR <= 3) && o.FilmThickness >= 0 && o.FilmThickness <= 10000 &&
+		o.StrandShadow >= 0 && o.StrandShadow <= 1000 && !(o.StrandShadow > 0 && !o.Strand) &&
 		o.IrisDepth >= 0 && o.IrisDepth <= 0.5 && !(o.Strand && o.IrisDepth != 0) &&
 		o.AnisotropyRotation >= -math.MaxFloat32 && o.AnisotropyRotation <= math.MaxFloat32
 }
@@ -128,7 +139,17 @@ const (
 // WindBend gives the maximum displacements in metres. Sway moves the
 // whole mesh, Bend increases along local Y from 0 to 1, and Flutter
 // follows the leaf tip weight stored in UV.y.
-type WindBend struct{ Sway, Bend, Flutter float32 }
+//
+// Push lets the packet's [GrassField] bend the mesh along its local Y, which
+// must begin at the ground: how many radians a metre leans when it is pressed
+// flat. 3 to 5 suits grass that reaches to the knee. The part above one metre
+// moves along. A blade keeps its length.
+type WindBend struct {
+	Sway    float32 `json:"sway,omitempty"`
+	Bend    float32 `json:"bend,omitempty"`
+	Flutter float32 `json:"flutter,omitempty"`
+	Push    float32 `json:"push,omitempty"`
+}
 
 // MaterialDesc is a material as the renderer consumes it (§6): a shader,
 // its feature keys, parameter values and textures. A material asset

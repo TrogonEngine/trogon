@@ -179,6 +179,9 @@ type Mesh struct {
 	// Morphs are the shapes the mesh can be blended towards. Bounds, the
 	// submeshes' bounds and the meshlets are of the mesh without them.
 	Morphs []MorphTarget
+	// Baked is where the vertices are at each step of some clips, for
+	// crowds, props and caches of other programs. Bounds is of the rest pose.
+	Baked *gfx.BakedMotion
 }
 
 // MeshLOD is a simplified version of a mesh: indices (in the mesh's
@@ -235,6 +238,9 @@ func (m *Mesh) GPUBytes() int64 {
 			n += 6 * int64(len(d.Q))
 		}
 	}
+	if m.Baked != nil {
+		n += 4 * int64(len(m.Baked.Data))
+	}
 	return n
 }
 
@@ -275,6 +281,9 @@ func (m *Mesh) Validate(lim Limits) error {
 		}
 	}
 	if err := m.validateMorphs(lim); err != nil {
+		return err
+	}
+	if err := m.validateBaked(lim); err != nil {
 		return err
 	}
 	if len(m.LODs) == 0 && len(m.Meshlets) == 0 {
@@ -429,6 +438,9 @@ func EncodeMesh(guid GUID, m *Mesh) []byte {
 	if len(m.Morphs) > 0 {
 		c.Add(ChunkMorphs, m.encodeMorphs())
 	}
+	if m.Baked != nil {
+		c.Add(ChunkBaked, m.encodeBaked())
+	}
 	return c.Encode()
 }
 
@@ -524,6 +536,11 @@ func meshFromContainer(c *Container, lim Limits) (*Mesh, error) {
 	}
 	if b, ok := c.Chunk(ChunkMorphs); ok {
 		if err := m.decodeMorphs(b, lim); err != nil {
+			return nil, fmt.Errorf("mesh %q: %w", m.Name, err)
+		}
+	}
+	if b, ok := c.Chunk(ChunkBaked); ok {
+		if err := m.decodeBaked(b, lim); err != nil {
 			return nil, fmt.Errorf("mesh %q: %w", m.Name, err)
 		}
 	}

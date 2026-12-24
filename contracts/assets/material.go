@@ -141,6 +141,7 @@ type Material struct {
 	Subsurface        [3]float32
 	DoubleSided       bool
 	Textures          [NumTextureSlots]TextureRef
+	Wind              gfx.WindBend
 }
 
 // Kind returns [KindMaterial].
@@ -228,6 +229,11 @@ func (m *Material) Validate() error {
 		Subsurface: m.Subsurface,
 	}).ValidSurface() {
 		return bad("invalid surface parameters")
+	}
+	for _, v := range [...]float32{m.Wind.Sway, m.Wind.Bend, m.Wind.Flutter, m.Wind.Push} {
+		if !(v >= 0 && v <= 100) {
+			return bad("wind must be in [0,100]")
+		}
 	}
 	if !(m.Clearcoat >= 0 && m.Clearcoat <= 1) {
 		return bad("clearcoat must be in [0,1]")
@@ -331,6 +337,7 @@ func EncodeMaterial(guid GUID, m *Material) []byte {
 		var layers enc
 		layers.bool(o.Strand)
 		layers.f32(o.IrisDepth)
+		layers.f32(o.StrandShadow)
 		c.Add(TagOf("CHAR"), layers.b)
 	}
 	if o.SolidGlass || o.AbbeNumber != 0 {
@@ -338,6 +345,20 @@ func EncodeMaterial(guid GUID, m *Material) []byte {
 		glass.bool(o.SolidGlass)
 		glass.f32(o.AbbeNumber)
 		c.Add(TagOf("GLAS"), glass.b)
+	}
+	if o.Film != 0 || o.FilmIOR != 0 || o.FilmThickness != 0 {
+		var film enc
+		film.f32(o.Film)
+		film.f32(o.FilmIOR)
+		film.f32(o.FilmThickness)
+		c.Add(TagOf("FILM"), film.b)
+	}
+	if w := m.Wind; w != (gfx.WindBend{}) {
+		var wind enc
+		for _, v := range [...]float32{w.Sway, w.Bend, w.Flutter, w.Push} {
+			wind.f32(v)
+		}
+		c.Add(TagOf("WIND"), wind.b)
 	}
 	if m.Surface != nil {
 		raw, err := json.Marshal(m.Surface, json.Deterministic(true))
@@ -427,6 +448,7 @@ func materialFromContainer(c *Container, lim Limits) (*Material, error) {
 		layers := dec{b: raw}
 		o.Strand = layers.bool()
 		o.IrisDepth = layers.f32()
+		o.StrandShadow = layers.f32()
 		layers.end()
 		if layers.err != nil {
 			return nil, layers.err
@@ -439,6 +461,24 @@ func materialFromContainer(c *Container, lim Limits) (*Material, error) {
 		glass.end()
 		if glass.err != nil {
 			return nil, glass.err
+		}
+	}
+	if raw, ok := c.Chunk(TagOf("FILM")); ok {
+		film := dec{b: raw}
+		o.Film = film.f32()
+		o.FilmIOR = film.f32()
+		o.FilmThickness = film.f32()
+		film.end()
+		if film.err != nil {
+			return nil, film.err
+		}
+	}
+	if raw, ok := c.Chunk(TagOf("WIND")); ok {
+		wind := dec{b: raw}
+		m.Wind = gfx.WindBend{Sway: wind.f32(), Bend: wind.f32(), Flutter: wind.f32(), Push: wind.f32()}
+		wind.end()
+		if wind.err != nil {
+			return nil, wind.err
 		}
 	}
 	if raw, ok := c.Chunk(TagOf("SURF")); ok {

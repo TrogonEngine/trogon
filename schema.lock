@@ -130,7 +130,7 @@
       "package": "github.com/trogonengine/core/contracts/gfx",
       "go_type": "MeshInstance",
       "version": 1,
-      "fingerprint": "121f0bb0c9bd880c",
+      "fingerprint": "6a2de76db12c4790",
       "fields": [
         {
           "id": 1,
@@ -152,6 +152,12 @@
           "kind": "vec4",
           "class": "authored",
           "colour": true
+        },
+        {
+          "id": 4,
+          "name": "channels",
+          "kind": "uint",
+          "class": "authored"
         }
       ]
     },
@@ -161,14 +167,14 @@
       "package": "github.com/trogonengine/core/contracts/gfx",
       "go_type": "SceneLight",
       "version": 1,
-      "fingerprint": "f7b57d6e1cae4be9",
+      "fingerprint": "836ec012e58a75c4",
       "fields": [
         {
           "id": 1,
           "name": "type",
           "kind": "uint",
           "class": "authored",
-          "enum": "point|spot|rect|disc"
+          "enum": "point|spot|rect|disc|tube"
         },
         {
           "id": 2,
@@ -242,6 +248,30 @@
           "name": "volumetric",
           "kind": "float32",
           "class": "authored"
+        },
+        {
+          "id": 14,
+          "name": "temperature",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 15,
+          "name": "channels",
+          "kind": "uint",
+          "class": "authored"
+        },
+        {
+          "id": 16,
+          "name": "image",
+          "kind": "uint",
+          "class": "authored"
+        },
+        {
+          "id": 17,
+          "name": "projector",
+          "kind": "uint",
+          "class": "authored"
         }
       ]
     },
@@ -280,7 +310,7 @@
       "package": "github.com/trogonengine/core/contracts/gfx",
       "go_type": "Sun",
       "version": 1,
-      "fingerprint": "31a0cb7ba580ba51",
+      "fingerprint": "73f7f35f27f8409e",
       "fields": [
         {
           "id": 1,
@@ -305,6 +335,24 @@
           "id": 4,
           "name": "shadow_distance",
           "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "temperature",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "channels",
+          "kind": "uint",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "moon",
+          "kind": "bool",
           "class": "authored"
         }
       ]
@@ -1073,6 +1121,1281 @@
           "name": "pending",
           "kind": "uint",
           "class": "runtime"
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "name": "gfx.impostor",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneImpostor",
+      "version": 1,
+      "fingerprint": "6baddd4a9b59e158",
+      "fields": [
+        {
+          "id": 1,
+          "name": "distance",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "name": "gfx.capsule_shadow",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "CapsuleShadow",
+      "version": 1,
+      "fingerprint": "a07deae42b806e13",
+      "fields": [
+        {
+          "id": 1,
+          "name": "strength",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "scale",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "light",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "angle",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "name": "gfx.portal",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "ScenePortal",
+      "version": 1,
+      "fingerprint": "909e251a150435b5",
+      "fields": [
+        {
+          "id": 1,
+          "name": "width",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "height",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "exit",
+          "kind": "uuid",
+          "class": "authored",
+          "reference": "entity"
+        },
+        {
+          "id": 4,
+          "name": "round",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "tint",
+          "kind": "vec3",
+          "class": "authored",
+          "colour": true
+        },
+        {
+          "id": 6,
+          "name": "roughness",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "fresnel",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 8,
+          "name": "fallback",
+          "kind": "vec3",
+          "class": "authored",
+          "colour": true
+        },
+        {
+          "id": 9,
+          "name": "depth",
+          "kind": "uint",
+          "class": "authored"
+        },
+        {
+          "id": 10,
+          "name": "resolution",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 11,
+          "name": "range",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "name": "gfx.screen",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneScreen",
+      "version": 1,
+      "fingerprint": "65966f6c5d1197c2",
+      "fields": [
+        {
+          "id": 1,
+          "name": "camera",
+          "kind": "uuid",
+          "class": "authored",
+          "reference": "entity"
+        },
+        {
+          "id": 2,
+          "name": "width",
+          "kind": "uint",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "height",
+          "kind": "uint",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "interval",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "brightness",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 27,
+      "name": "gfx.video",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneVideo",
+      "version": 1,
+      "fingerprint": "8649e1064fac9244",
+      "fields": [
+        {
+          "id": 1,
+          "name": "video",
+          "kind": "uuid",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "playing",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "loop",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "speed",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "start",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "brightness",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "image",
+          "kind": "uint",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "name": "gfx.fog_volume",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneFogVolume",
+      "version": 1,
+      "fingerprint": "b6fe33ad943af5e2",
+      "fields": [
+        {
+          "id": 1,
+          "name": "shape",
+          "kind": "uint",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "size",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "color",
+          "kind": "vec3",
+          "class": "authored",
+          "colour": true
+        },
+        {
+          "id": 4,
+          "name": "density",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "edge",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "falloff",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "noise",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 8,
+          "name": "noise_size",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 9,
+          "name": "wind",
+          "kind": "vec3",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "name": "gfx.air",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneAir",
+      "version": 1,
+      "fingerprint": "35b6f2d2fea18477",
+      "fields": [
+        {
+          "id": 1,
+          "name": "density",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "haze",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "scale",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "round",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "radius",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "thickness",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "rayleigh",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 8,
+          "name": "ozone",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 9,
+          "name": "ground",
+          "kind": "vec3",
+          "class": "authored",
+          "colour": true
+        },
+        {
+          "id": 10,
+          "name": "sun_radius",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "name": "gfx.aurora",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneAurora",
+      "version": 1,
+      "fingerprint": "6068b81ddbb34978",
+      "fields": [
+        {
+          "id": 1,
+          "name": "strength",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "distance",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "color",
+          "kind": "vec3",
+          "class": "authored",
+          "colour": true
+        },
+        {
+          "id": 4,
+          "name": "crown",
+          "kind": "vec3",
+          "class": "authored",
+          "colour": true
+        },
+        {
+          "id": 5,
+          "name": "fringe",
+          "kind": "vec3",
+          "class": "authored",
+          "colour": true
+        },
+        {
+          "id": 6,
+          "name": "speed",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "name": "gfx.sky_optics",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneSkyOptics",
+      "version": 1,
+      "fingerprint": "37a06fb1435c49ba",
+      "fields": [
+        {
+          "id": 1,
+          "name": "rainbow",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "halo",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "rain",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "ice",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "name": "gfx.clouds",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneClouds",
+      "version": 1,
+      "fingerprint": "138db401414f387e",
+      "fields": [
+        {
+          "id": 1,
+          "name": "map",
+          "kind": "uuid",
+          "class": "authored",
+          "reference": "asset:texture"
+        },
+        {
+          "id": 2,
+          "name": "size",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "repeat",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "thickness",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "density",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "scale",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "wind",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 8,
+          "name": "churn",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 9,
+          "name": "shadow",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 10,
+          "name": "distance",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "name": "gfx.volume",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneVolume",
+      "version": 1,
+      "fingerprint": "ff6b74248d5a70c3",
+      "fields": [
+        {
+          "id": 1,
+          "name": "volume",
+          "kind": "uuid",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "playing",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "loop",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "speed",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "start",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "density",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "albedo",
+          "kind": "vec3",
+          "class": "authored",
+          "colour": true
+        },
+        {
+          "id": 8,
+          "name": "anisotropy",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 9,
+          "name": "emission",
+          "kind": "vec3",
+          "class": "authored",
+          "colour": true
+        },
+        {
+          "id": 10,
+          "name": "kelvin",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 11,
+          "name": "glow",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 40,
+      "name": "gfx.clip_play",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneClipPlay",
+      "version": 1,
+      "fingerprint": "4fcbd99e1061062b",
+      "fields": [
+        {
+          "id": 1,
+          "name": "clip",
+          "kind": "text",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "speed",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "offset",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "next",
+          "kind": "text",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "blend",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "next_speed",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "next_offset",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 41,
+      "name": "gfx.cloth",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneCloth",
+      "version": 1,
+      "fingerprint": "369a4f2f2071ed9e",
+      "fields": [
+        {
+          "id": 1,
+          "name": "pin_min",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "pin_max",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "weight",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "stretch",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "shear",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "bend",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "damping",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 8,
+          "name": "drag",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 9,
+          "name": "thickness",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 10,
+          "name": "self_collision",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 11,
+          "name": "wind",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 12,
+          "name": "gust",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 42,
+      "name": "gfx.cloth_collider",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneClothCollider",
+      "version": 1,
+      "fingerprint": "b82168da3a9a3532",
+      "fields": [
+        {
+          "id": 1,
+          "name": "half",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "radius",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "friction",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 43,
+      "name": "gfx.tracks",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneTracks",
+      "version": 1,
+      "fingerprint": "64d3275c059eb155",
+      "fields": [
+        {
+          "id": 1,
+          "name": "size",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "fill",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "level",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 44,
+      "name": "gfx.track_source",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneTrackSource",
+      "version": 1,
+      "fingerprint": "a6eac242e6c82647",
+      "fields": [
+        {
+          "id": 1,
+          "name": "shape",
+          "kind": "text",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "width",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "length",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "depth",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "rim",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "wall",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "tread",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 8,
+          "name": "up",
+          "kind": "bool",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 45,
+      "name": "gfx.grass",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneGrass",
+      "version": 1,
+      "fingerprint": "cd79868db6a6868f",
+      "fields": [
+        {
+          "id": 1,
+          "name": "size",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "swing",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "damping",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "recovery",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 46,
+      "name": "gfx.grass_pusher",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneGrassPusher",
+      "version": 1,
+      "fingerprint": "064db832f3b00f05",
+      "fields": [
+        {
+          "id": 1,
+          "name": "radius",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "strength",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "up",
+          "kind": "bool",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 47,
+      "name": "gfx.hair_volume",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneHairVolume",
+      "version": 1,
+      "fingerprint": "d7b7217c5c1cc367",
+      "fields": [
+        {
+          "id": 1,
+          "name": "radius",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 50,
+      "name": "gfx.post_volume",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "ScenePostVolume",
+      "version": 1,
+      "fingerprint": "2bdf1b4aa5f04505",
+      "fields": [
+        {
+          "id": 1,
+          "name": "size",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "radius",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "blend",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "weight",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "priority",
+          "kind": "int",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "exposure",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "warmth",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 8,
+          "name": "tint",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 9,
+          "name": "saturation",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 10,
+          "name": "contrast",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 11,
+          "name": "shadows",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 12,
+          "name": "midtones",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 13,
+          "name": "highlights",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 14,
+          "name": "sharpen",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 15,
+          "name": "aberration",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 16,
+          "name": "table",
+          "kind": "uuid",
+          "class": "authored"
+        },
+        {
+          "id": 17,
+          "name": "table_weight",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 18,
+          "name": "flare",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 19,
+          "name": "flare_threshold",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 20,
+          "name": "flare_ghosts",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 21,
+          "name": "flare_halo",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 22,
+          "name": "flare_burst",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 23,
+          "name": "flare_size",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 24,
+          "name": "flare_color",
+          "kind": "vec3",
+          "class": "authored",
+          "colour": true
+        },
+        {
+          "id": 25,
+          "name": "halation",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 26,
+          "name": "halation_radius",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 27,
+          "name": "halation_color",
+          "kind": "vec3",
+          "class": "authored",
+          "colour": true
+        },
+        {
+          "id": 28,
+          "name": "lift_shadows",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 29,
+          "name": "lower_highlights",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 30,
+          "name": "detail",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 31,
+          "name": "painterly",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 32,
+          "name": "stroke_size",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 33,
+          "name": "stroke_stretch",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 34,
+          "name": "ink",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 35,
+          "name": "ink_width",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 36,
+          "name": "ink_creases",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 37,
+          "name": "ink_color",
+          "kind": "vec3",
+          "class": "authored",
+          "colour": true
+        },
+        {
+          "id": 38,
+          "name": "ink_fade",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 39,
+          "name": "hatching",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 40,
+          "name": "hatch_spacing",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 41,
+          "name": "paper",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 42,
+          "name": "pixels",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 43,
+          "name": "pixel_size",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 44,
+          "name": "pixel_levels",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 45,
+          "name": "pixel_dither",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 46,
+          "name": "halftone",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 47,
+          "name": "dot_size",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 48,
+          "name": "dot_angle",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 49,
+          "name": "dot_mono",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 51,
+      "name": "gfx.heat_haze",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneHeatHaze",
+      "version": 1,
+      "fingerprint": "f476ee63f3c4f13b",
+      "fields": [
+        {
+          "id": 1,
+          "name": "shape",
+          "kind": "uint",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "size",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "strength",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "ripple",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "flow",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "edge",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "falloff",
+          "kind": "float32",
+          "class": "authored"
         }
       ]
     }

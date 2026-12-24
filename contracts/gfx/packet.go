@@ -80,6 +80,10 @@ type MeshData struct {
 	// Morphs are the shapes instances can be blended towards with
 	// [Instance.Morphs].
 	Morphs []MorphTarget
+	// Baked is a motion of all vertices, played with [Instance.Play]. It
+	// excludes Skin and Morphs. Vertices is the shape of an instance that
+	// plays nothing.
+	Baked *BakedMotion
 }
 
 // MeshLOD is a simplified version of a mesh: triangles over its vertices,
@@ -152,6 +156,40 @@ type FramePacket struct {
 	Fog         Fog
 	Decals      []Decal
 	Morphs      []MorphWeight // named by Instance.Morphs
+	// Moon is a second directional light: the moon beside the sun, or a
+	// second sun. Its Ambient is not used. When both have shadows, the sun's ShadowDistance holds for both.
+	Moon DirectionalLight
+	// Capsules shade the ambient light around characters.
+	Capsules []Capsule
+	// Portals are the mirrors and the openings to other places.
+	Portals []Portal
+	// FogVolumes are patches of fog. A view draws up to MaxFogVolumes.
+	FogVolumes []FogVolume
+	// Strikes are the strokes of lightning. The first MaxStrikes are drawn.
+	Strikes []Strike
+	// Volumes are the smoke, fire and clouds with a shape of their own.
+	Volumes []Volume
+	// Liquids are the simulated liquids to draw.
+	Liquids []Liquid
+	// PostVolumes blend looks into places, on top of the renderer's own.
+	// Higher priority blends last.
+	PostVolumes []PostProcessVolume
+	// HeatVolumes are patches of hot air. A view draws up to MaxHeatVolumes.
+	HeatVolumes []HeatVolume
+	// Plays are what instances of meshes with a [BakedMotion] do, named by
+	// [Instance.Play], and PlaySeconds the time they follow.
+	Plays       []ClipPlay
+	PlaySeconds float64
+	// Trails is the ground that keeps tracks, and TrailStamps what pressed
+	// them, by rising serial.
+	Trails      TrailField
+	TrailStamps []TrailStamp
+	// Grass bends plants away from what moves through them.
+	Grass GrassField
+	// GrassPushers are the things that move through them.
+	GrassPushers []GrassPusher
+	// HairVolumes are the places where hair shades itself.
+	HairVolumes []HairVolume
 }
 
 // Reset empties the packet and keeps its capacity.
@@ -168,10 +206,22 @@ func (p *FramePacket) Reset() {
 	p.Looks = p.Looks[:0]
 	p.Lights = p.Lights[:0]
 	p.Probes = p.Probes[:0]
-	p.Sun = DirectionalLight{}
+	p.Sun, p.Moon = DirectionalLight{}, DirectionalLight{}
 	p.Environment = Environment{}
 	p.Elapsed, p.Fog, p.Decals = 0, Fog{}, p.Decals[:0]
 	p.Morphs = p.Morphs[:0]
+	p.Capsules = p.Capsules[:0]
+	p.Portals = p.Portals[:0]
+	p.FogVolumes = p.FogVolumes[:0]
+	p.Strikes = p.Strikes[:0]
+	p.Volumes = p.Volumes[:0]
+	p.Liquids = p.Liquids[:0]
+	p.PostVolumes = p.PostVolumes[:0]
+	p.HeatVolumes = p.HeatVolumes[:0]
+	p.Plays, p.PlaySeconds = p.Plays[:0], 0
+	p.Trails, p.TrailStamps = TrailField{}, p.TrailStamps[:0]
+	p.Grass, p.GrassPushers = GrassField{}, p.GrassPushers[:0]
+	p.HairVolumes = p.HairVolumes[:0]
 }
 
 // ViewTarget says where a view is drawn.
@@ -190,6 +240,12 @@ const (
 	// into the surface at X,Y. It owns the surface for this frame:
 	// pixels outside the panel are cleared before the UI overlay.
 	TargetPanel
+	// TargetTexture draws into the view's Texture, made by [ViewTextures],
+	// before the views with other targets, which then show this frame's
+	// picture. In the view itself, and in the TargetTexture views drawn
+	// before it, the texture holds the picture of the frame before: a camera
+	// may look at its own screen.
+	TargetTexture
 )
 
 // View is one camera rendering into a target: by default its own offscreen
@@ -204,6 +260,19 @@ type View struct {
 	Proj          mgl32.Mat4 // view to clip; use PerspectiveReverseZ
 	Clear         Color
 	Lens          Lens
+	// Texture is what a TargetTexture view draws into. Width and Height 0
+	// are the texture's size; another size is scaled to fit it.
+	Texture TextureID
+	// Interval is the least time in seconds between two pictures of a
+	// TargetTexture view, by the packets' Elapsed. 0 draws every frame.
+	Interval float32
+	// WhenSeen leaves a TargetTexture view out of the frames in which no
+	// instance with a material that uses Texture is in another view.
+	WhenSeen bool
+	// Clip is a world plane (normal, offset). When it is not zero, only what
+	// has dot(normal, position) + offset >= 0 is drawn, exactly to the
+	// pixel. The camera must be on the other side. Do not put it in Proj.
+	Clip mgl32.Vec4
 }
 
 // Billboard is a transparent quad in world units. Zero axes give a soft
@@ -272,6 +341,10 @@ type ParticleLook struct {
 	// scene behind it, so it meets the ground and walls without a hard
 	// line. Zero keeps the hard edge. The 2D scene ignores it.
 	Soft float32
+	// Heat makes the air around the particle shimmer, times the opacity of
+	// its colour's alpha: 1 for the hot air over a fire. The particle itself
+	// is drawn too, unless Blend is ParticleUnseen. The 2D scene ignores it.
+	Heat float32
 }
 
 // ParticleBlend is how a particle's colour is laid over what is behind it.
@@ -288,6 +361,8 @@ const (
 	// it covers what is behind by the alpha and adds the colour, so one
 	// texture can hold both glowing and covering parts.
 	ParticlePremultiplied
+	// ParticleUnseen draws nothing but the Heat of the particle.
+	ParticleUnseen
 )
 
 // Flipbook picks the frame of a look's atlas that a particle shows. The
@@ -398,6 +473,13 @@ type Instance struct {
 	Morphs MorphRange
 	// ReflectInWater opts this opaque or masked part into planar ocean captures.
 	ReflectInWater bool
+	// Channels are the light channels the instance is in, one per bit. A
+	// light reaches it, and it casts that light's shadows, when the two
+	// share a channel. Zero is every channel.
+	Channels uint8
+	// Play is the one-based index in [FramePacket.Plays] of what a mesh with
+	// a [BakedMotion] does. Zero leaves it still.
+	Play uint32
 }
 
 // DirectionalLight is the sun.
@@ -416,6 +498,9 @@ type DirectionalLight struct {
 	// the distance from their caster by this much. 0 means
 	// [DefaultSunAngle]; below 0, shadows are hard.
 	Angle float32
+	// Channels are the light channels it lights ([Instance.Channels]).
+	// Zero is every channel.
+	Channels uint8
 }
 
 // DefaultSunAngle is the sun's angular diameter seen from the Earth,
@@ -439,6 +524,10 @@ const (
 	// LightDisc is a disc of Width metres across that glows on its front
 	// side, the one Direction points to.
 	LightDisc
+	// LightTube is a glowing tube with round ends, Width metres long and
+	// Height metres thick. It lies along the side that is a rectangle's
+	// Width, and glows all around.
+	LightTube
 )
 
 // Light is a point, spot or area light. A view shades with up to
@@ -470,14 +559,16 @@ type Light struct {
 	// Shadows asks for a shadow map (§6 indoor lighting): one for a spot,
 	// six cube faces for a point light. An area light casts from its
 	// centre: one face over its front, and a second over its back when it
-	// is two-sided; its size softens the shadow and Radius is unused.
+	// is two-sided; its size softens the shadow and Radius is unused. A
+	// tube light casts from its centre too, six faces like a point light.
 	Shadows bool
 	// Radius is the light source's size in metres: its shadows soften
 	// with the distance from their caster. 0 means [DefaultLightRadius];
 	// below 0, shadows are hard.
 	Radius float32
 	// Width and Height are an area light's size in metres: a rectangle's
-	// sides along its right and Up axes, a disc's diameter (Width).
+	// sides along its right and Up axes, a disc's diameter (Width), a
+	// tube's length and diameter.
 	Width, Height float32
 	// Up is the direction of a rectangle's Height side, turned to lie in
 	// its plane; zero means world +Y (or +Z for a light facing up or down).
@@ -493,6 +584,14 @@ type Light struct {
 	Pattern uint32
 	// Volumetric scales local fog illumination. Zero disables scattering.
 	Volumetric float32
+	// Channels are the light channels it lights ([Instance.Channels]).
+	// Zero is every channel.
+	Channels uint8
+	// Image is one plus the index of a picture given to the renderer
+	// (render.Config.LightImages), which tints the light: a spot throws it
+	// over its cone like a slide, a point light all around, and a rectangle
+	// or disc shows it on its face. Zero is none.
+	Image uint8
 }
 
 // ProbePlacement places a room probe ([Renderer.CreateProbe]) for this
@@ -634,6 +733,24 @@ type Environment struct {
 	// NoContactShadows turns off the short screen-space shadows that the
 	// sun casts where small details touch (in the ambient occlusion pass).
 	NoContactShadows bool
+	// LightTracing traces lighting per pixel in place of the raster lights.
+	LightTracing LightTracing
+	// Caustics adds light focused by glass and polished metal.
+	Caustics Caustics
+	// GlassDispersion spreads what is seen through glass with an
+	// [MaterialOptics.AbbeNumber] into colours. Off, that number only
+	// affects spectral reference captures.
+	GlassDispersion bool
+	// Air draws a physically based atmosphere in place of Sky.
+	Air Air
+	// FogVolumes sets how the packet's fog volumes are drawn.
+	FogVolumes FogVolumeSettings
+	// CloudCover draws painted clouds in place of the Clouds.
+	CloudCover CloudCover
+	// Optics adds rainbows and ice halos.
+	Optics SkyOptics
+	// Aurora adds northern lights.
+	Aurora Aurora
 }
 
 // IrradianceVolume is baked diffuse light: a grid of Res probes spread

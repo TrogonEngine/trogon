@@ -21,6 +21,9 @@ type MeshInstance struct {
 	Material uuid.UUID `god3:"id=2,name=material,class=authored,ref=asset:material"`
 	// Color is linear RGBA and multiplies the material's base colour.
 	Color mgl32.Vec4 `god3:"id=3,name=color,class=authored,min=0,colour"`
+	// Channels are the light channels it is in, one per bit: a light
+	// reaches it when the two share one. 0 is every channel.
+	Channels uint8 `god3:"id=4,name=channels,class=authored"`
 }
 
 // SceneLight is a point, spot or area light at the entity's
@@ -29,8 +32,8 @@ type MeshInstance struct {
 //
 //god3:component name=gfx.light id=7 version=1
 type SceneLight struct {
-	// Type is the [LightType]: point, spot, rectangle or disc.
-	Type uint8 `god3:"id=1,name=type,class=authored,max=3,enum=point|spot|rect|disc"`
+	// Type is the [LightType]: point, spot, rectangle, disc or tube.
+	Type uint8 `god3:"id=1,name=type,class=authored,max=4,enum=point|spot|rect|disc|tube"`
 	// Color is linear RGB.
 	Color mgl32.Vec3 `god3:"id=2,name=color,class=authored,min=0,colour"`
 	// Intensity multiplies Color; light falls off with the inverse square.
@@ -42,7 +45,8 @@ type SceneLight struct {
 	Outer float32 `god3:"id=6,name=outer,class=authored,min=0,max=1.5707964,unit=rad"`
 	// Shadows requests one map for a spot, five for a wide spot or six for a point light.
 	Shadows bool `god3:"id=7,name=shadows,class=authored"`
-	// Width and Height are an area light's size: a disc's diameter is Width.
+	// Width and Height are an area light's size: a disc's diameter is
+	// Width; a tube is Width long, along local X, and Height thick.
 	Width  float32 `god3:"id=8,name=width,class=authored,min=0,unit=m"`
 	Height float32 `god3:"id=9,name=height,class=authored,min=0,unit=m"`
 	// TwoSided makes an area light glow on its back too.
@@ -53,6 +57,18 @@ type SceneLight struct {
 	Pattern uint32 `god3:"id=12,name=pattern,class=authored,min=0,max=65535"`
 	// Volumetric controls the strength of point or spot light scattering in fog.
 	Volumetric float32 `god3:"id=13,name=volumetric,class=authored,min=0,max=16"`
+	// Temperature tints Color by a colour temperature ([KelvinRGB]) without
+	// changing the brightness; 0 leaves Color alone.
+	Temperature float32 `god3:"id=14,name=temperature,class=authored,min=0,max=25000,unit=K"`
+	// Channels are the light channels it lights, one per bit; 0 is every
+	// channel. See [MeshInstance.Channels].
+	Channels uint8 `god3:"id=15,name=channels,class=authored"`
+	// Image is the picture it sends out, counted from 1 in the renderer's
+	// LightImages; 0 is none. See [Light.Image].
+	Image uint8 `god3:"id=16,name=image,class=authored,max=63"`
+	// Projector is its scalar distribution, counted from 1 in the
+	// renderer's Projectors; 0 is none.
+	Projector uint8 `god3:"id=17,name=projector,class=authored,max=64"`
 }
 
 // DefaultMeshInstance is a new MeshInstance: no mesh, the default
@@ -81,7 +97,7 @@ type Camera struct {
 }
 
 // Sun is the scene's directional light, shining down the entity's local
-// -Z. A world has at most one.
+// -Z. A world has at most one, and one more with Moon set.
 //
 //god3:component name=gfx.sun id=9 version=1
 type Sun struct {
@@ -94,6 +110,16 @@ type Sun struct {
 	Shadows bool `god3:"id=3,name=shadows,class=authored"`
 	// ShadowDistance is how far from the camera shadows reach; 0 is 40 m.
 	ShadowDistance float32 `god3:"id=4,name=shadow_distance,class=authored,min=0,unit=m"`
+	// Temperature tints Color by a colour temperature ([KelvinRGB]) without
+	// changing the brightness; 0 leaves Color alone.
+	Temperature float32 `god3:"id=5,name=temperature,class=authored,min=0,max=25000,unit=K"`
+	// Channels are the light channels it lights, one per bit; 0 is every
+	// channel. See [MeshInstance.Channels].
+	Channels uint8 `god3:"id=6,name=channels,class=authored"`
+	// Moon makes it the world's second directional light, for a moon beside
+	// the sun or a second sun. Its Ambient is not used, and its shadows
+	// reach as far as the sun's when both have shadows.
+	Moon bool `god3:"id=7,name=moon,class=authored"`
 }
 
 // DefaultCamera is a new Camera: 45 degrees, near plane at 0.1 m, black.

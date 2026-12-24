@@ -107,6 +107,10 @@ type PipelineKey struct {
 	Depth        DepthState
 	ColorFormat  TextureFormat
 	SampleCount  uint8 // 0 means 1
+	// Lighting 1 adds what few scenes use to a program with the built-in
+	// lighting: light channels, tube lights, light images and a second
+	// directional light. The renderer sets it in frames that need it.
+	Lighting uint8
 }
 
 // PipelineStats are the pipeline cache's counters.
@@ -217,6 +221,23 @@ type RenderStats struct {
 	// CulledCasters counts instances left out of a shadow map because
 	// their bounds are outside its view, all frames and maps.
 	CulledCasters uint64
+	Capsules      CapsuleStats
+	Portals       PortalStats
+	FogVolumes    FogVolumeStats
+	// Displacement counts the surfaces moved by a height map.
+	Displacement DisplacementStats
+	Volumes      VolumeStats
+	Liquids      LiquidStats
+}
+
+// DisplacementStats describes the latest frame's displaced instances
+// ([SurfaceGraph.Displacement]).
+type DisplacementStats struct {
+	Instances int    // drawn with displaced geometry
+	Waiting   int    // drawn flat until their mesh is prepared
+	Flat      int    // drawn flat because the relief is under half a pixel or not supported
+	Triangles uint64 // of all displaced instances
+	Updates   int    // instances whose geometry was made again in this frame
 }
 
 // Settle says whether the renderer has finished everything a revision of

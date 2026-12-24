@@ -645,6 +645,7 @@ const (
 	BlendAlpha
 	BlendPremultiplied
 	BlendAdditive
+	BlendMultiply // the target times the output, alpha too
 )
 
 // DepthState is the depth part of a pipeline.
