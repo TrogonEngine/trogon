@@ -44,6 +44,14 @@ type Config struct {
 	// cannot be edited.
 	Message    func(file, key string) (uiscreen.Message, error)
 	SetMessage func(done, file, key string, was, now uiscreen.Message) error
+	// Pick shows what a property can be at a point of the desk's window.
+	Pick func(p Pick, at geometry.Point)
+	// Theme shows the project's own colours and text styles.
+	Theme func(at geometry.Point)
+	// Part asks for the name of a reusable part and gives it to Desk.MakePart.
+	Part func()
+	// Over plays the running scene with this screen over it.
+	Over func()
 }
 
 // Desk is the whole view. Make one with New.
@@ -57,6 +65,7 @@ type Desk struct {
 	palette   *palette
 	inspector *inspector
 	compare   *compare
+	structure *structure
 	middle    *primitives.BoxWidget
 	left      widget.Widget
 	right     widget.Widget
@@ -85,6 +94,7 @@ func New(ed *designer.Editor, cfg Config) *Desk {
 	d.palette = newPalette(d, look)
 	d.inspector = newInspector(d, look)
 	d.compare = newCompare(d)
+	d.structure = newStructure(d, look)
 
 	surface := d.s.color("surface")
 	side := func(width float32, parts ...widget.Widget) widget.Widget {
@@ -94,7 +104,7 @@ func New(ed *designer.Editor, cfg Config) *Desk {
 		return primitives.Sized(primitives.Box(w).Background(surface).CrossAlign(primitives.CrossAxisStretch), primitives.Fill(), primitives.Hug())
 	}
 	d.left = side(260, d.s.heading("Add"), primitives.Sized(d.palette, primitives.Fill(), primitives.Fill().Weight(1)),
-		primitives.Sized(designer.NewOutline(ed, look), primitives.Fill(), primitives.Fill().Weight(1)))
+		primitives.Sized(d.structure, primitives.Fill(), primitives.Fill().Weight(1)))
 	d.right = side(300, d.s.heading("Inspector"), primitives.Sized(d.inspector.root, primitives.Fill(), primitives.Fill()))
 	d.middle = primitives.HBox().Gap(1)
 	d.arrange()

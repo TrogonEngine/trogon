@@ -166,6 +166,22 @@ func (s *stage) press(ctx widget.Context, e *event.MouseEvent) {
 	whole := cursor == widget.CursorMove && e.Modifiers().IsShift()
 	g := &gesture{from: p, at: p, node: d.deepest(p, nil), ctrl: ctrl, more: ctrl || e.Modifiers().IsShift(), keep: d.selection()}
 	twice := s.doubled(e.GlobalPosition)
+	if d.passes(p, g.node) || d.main != nil && d.Locked(d.main) && cursor != widget.CursorDefault {
+		// The canvas knows no locks: choose here what is below one, and give
+		// it neither the press nor the handles of a locked widget.
+		ctx.RequestFocus(s.canvas)
+		switch {
+		case g.node == nil:
+			d.Select()
+		case g.more:
+			d.toggle(g.node)
+		case !slices.ContainsFunc(d.Paths(), func(q screen.Path) bool { return within(g.node, q) }):
+			d.Select(g.node)
+		}
+		s.start(ctx, g)
+		g.silent = true
+		return
+	}
 
 	if twice && !g.more && g.node != nil && !d.inLook() && d.typeable(d.ed.File().At(g.node)) {
 		// Also on a handle: those of a small text cover it.
@@ -268,6 +284,7 @@ func (s *stage) release(ctx widget.Context, e *event.MouseEvent) {
 		s.give(ctx, e)
 	case pressing:
 		switch {
+		case g.silent:
 		case g.ctrl:
 			if g.node != nil {
 				d.toggle(g.node)
@@ -356,6 +373,9 @@ func (s *stage) key(ctx widget.Context, e *event.KeyEvent) bool {
 			return true
 		}
 	case event.KeyLeft, event.KeyRight, event.KeyUp, event.KeyDown:
+		if d.main != nil && d.checkLocks() != nil {
+			return true
+		}
 		if many {
 			d.nudge(e)
 			return true
@@ -382,8 +402,8 @@ func (d *Desk) selectAll() {
 	}
 	var all []screen.Path
 	for i, kid := range f.At(in).Kids() {
-		if !d.isEffect(kid) {
-			all = append(all, append(in[:len(in):len(in)], i))
+		if p := append(in[:len(in):len(in)], i); !d.isEffect(kid) && !d.Locked(p) {
+			all = append(all, p)
 		}
 	}
 	if len(all) > 0 {

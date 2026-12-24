@@ -41,6 +41,9 @@ func (d *Desk) deepest(p geometry.Point, but []screen.Path) screen.Path {
 				return nil
 			}
 		}
+		if len(at) > 0 && d.ownLock(at) {
+			return nil // the pointer goes through it
+		}
 		kids := n.Kids()
 		for i := len(kids) - 1; i >= 0; i-- {
 			if d.isEffect(kids[i]) {

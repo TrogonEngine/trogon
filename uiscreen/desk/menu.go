@@ -69,6 +69,14 @@ func (d *Desk) ShowMenu(p geometry.Point) {
 	if parent, _ := d.ed.File().Parent(n); parent != nil && freeIn(parent.Type) {
 		later, sooner = "Bring forward", "Send back"
 	}
+	locked, hidden := d.ownLock(d.main), d.Hidden(d.main)
+	lock, hide, lockIcon, hideIcon := "Lock", "Hide", "lock", "eye-off"
+	if locked {
+		lock, lockIcon = "Unlock", "lock-open"
+	}
+	if hidden {
+		hide, hideIcon = "Show", "eye"
+	}
 	var items []Command
 	if d.typeable(n) && !many {
 		label := d.translated(n)
@@ -88,6 +96,9 @@ func (d *Desk) ShowMenu(p geometry.Point) {
 		Command{Label: "Delete", Icon: "minus", Key: "Del", Off: root, Do: do(d.Delete)},
 		Command{Label: "Put in a row", Icon: "group", Off: effect, Do: do(func() error { return d.Wrap("Row") })},
 		Command{Label: "Put in a column", Icon: "group", Off: effect, Do: do(func() error { return d.Wrap("Column") })},
+		Command{Label: "Make a reusable part", Icon: "group", Off: d.cfg.Part == nil || d.canPart() != nil, Do: d.cfg.Part},
+		Command{Label: lock, Icon: lockIcon, Off: root, Do: do(func() error { return d.SetLocked(d.Paths(), !locked) })},
+		Command{Label: hide, Icon: hideIcon, Off: root, Do: do(func() error { return d.SetHidden(d.Paths(), !hidden) })},
 		Command{Label: later, Off: !d.canShift(1), Do: do(func() error { return d.ed.Shift(1) })},
 		Command{Label: sooner, Off: !d.canShift(-1), Do: do(func() error { return d.ed.Shift(-1) })})
 	d.cfg.Menu(title, p, items)

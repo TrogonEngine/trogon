@@ -1,0 +1,144 @@
+package starter
+
+import (
+	"errors"
+	"image"
+	"image/draw"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path"
+	"time"
+
+	"github.com/trogonengine/core"
+	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/editor/document"
+	"github.com/trogonengine/editor/gameui"
+	"github.com/trogonengine/editor/project"
+	"github.com/trogonengine/render"
+	"github.com/trogonengine/render/window"
+	"github.com/trogonengine/ui/screen"
+)
+
+// The screens of the project stand over the scene. The startup screen of the
+// project settings opens first, hud.screen beside it is always there, and
+// Escape opens pause.screen.
+
+const hudScreen = "hud"
+
+// openScreens finds the screens of the project. One without screens has none.
+func (g *game) openScreens(a *core.App, startup string) error {
+	files := os.DirFS(g.root)
+	folder := "screens"
+	if startup != "" {
+		folder = path.Dir(startup)
+	}
+	names, err := fs.Glob(files, path.Join(folder, "*"+screen.Ext))
+	if err != nil || len(names) == 0 {
+		return err
+	}
+	scenes, _, err := project.SceneFiles(g.root)
+	if err != nil {
+		return err
+	}
+	u, err := gameui.New(gameui.Config{Files: files, Folder: folder, Scenes: scenes, Quit: a.RequestQuit, StartScene: func(name string) {
+		if name == "" {
+			name = g.first
+		}
+		a.Post(func() {
+			if err := g.change(a, name); err != nil {
+				slog.Error("the scene does not start", "scene", name, "error", err)
+			}
+		})
+	}})
+	if err != nil {
+		return err
+	}
+	g.ui = u
+	if _, err := fs.Stat(files, path.Join(folder, hudScreen+screen.Ext)); err == nil {
+		if err := u.Show(hudScreen); err != nil {
+			return err
+		}
+	}
+	if name := gameui.ScreenName(startup); startup != "" && name != hudScreen {
+		return u.Open(name)
+	}
+	return nil
+}
+
+// covered reports whether a screen has the input, and not the player.
+func (g *game) covered() bool { return g.ui != nil && g.ui.Top() != "" }
+
+func (g *game) input(ctx *core.SystemCtx) {
+	if g.ui == nil {
+		return
+	}
+	for _, ev := range ctx.MustResource[*core.InputSnapshot]().Events() {
+		g.ui.Input(ev)
+	}
+	now := time.Now()
+	if !g.last.IsZero() {
+		g.ui.Step(now.Sub(g.last))
+	}
+	g.last = now
+	if g.covered() && g.walk.lock && g.lock != nil {
+		g.walk.lock = false
+		g.lock(false) // the pointer is for the buttons
+	}
+}
+
+// change goes to another scene, between two frames.
+func (g *game) change(a *core.App, name string) error {
+	s, err := project.Open(a, g.root, name, document.Recovery{})
+	if err != nil {
+		return err
+	}
+	if old := g.world; old != nil {
+		g.world = nil
+		if err := a.DestroyWorld(old); err != nil {
+			return errors.Join(err, s.Document.Close())
+		}
+	}
+	guid := s.GUID
+	w, err := s.Play()
+	if err = errors.Join(err, s.Document.Close()); err != nil {
+		return err
+	}
+	g.world, g.scene, g.walk.set = w, name, false
+	if g.view != nil {
+		g.view.SetWorld(project.PlayWorld(guid))
+	}
+	return nil
+}
+
+// addOverlay draws the screens over the scene in the game's own window.
+func (g *game) addOverlay(a *core.App, win *window.Plugin) error {
+	return a.AddSystem(core.Render, core.System{Name: "starter.screens", After: []string{render.SystemDraw}, WritesRes: core.Types(core.T[gfx.Renderer]()), Run: func(*core.SystemCtx) {
+		if g.ui == nil {
+			return
+		}
+		w, h := win.FramebufferSize()
+		if w < 1 || h < 1 {
+			return
+		}
+		g.ui.Resize(w, h)
+		img, _ := g.ui.Image()
+		if img == nil {
+			return
+		}
+		if err := win.DrawOverlayRegion(img, g.ui.Damage()); err != nil {
+			slog.Error("the screens cannot be drawn", "error", err)
+		}
+	}})
+}
+
+// overlay puts the screens on a picture for Studio.
+func (g *game) overlay(img *image.RGBA) {
+	if g.ui == nil {
+		return
+	}
+	g.ui.Resize(img.Rect.Dx(), img.Rect.Dy())
+	if over, _ := g.ui.Image(); over != nil {
+		draw.Draw(img, img.Rect, over, image.Point{}, draw.Over)
+	}
+}

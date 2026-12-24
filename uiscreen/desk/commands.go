@@ -45,6 +45,9 @@ func (d *Desk) rename(p screen.Path, merge string, v screen.Value) error {
 
 // Delete removes the selected widgets.
 func (d *Desk) Delete() error {
+	if err := d.checkLocks(); err != nil {
+		return err
+	}
 	if len(d.also) == 0 {
 		return d.ed.Delete()
 	}

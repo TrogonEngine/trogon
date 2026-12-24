@@ -1,0 +1,10 @@
+// The game. It opens screens/menu.screen, and its Start button starts the
+// first scene of the project. hud.screen in the same folder is always over the
+// scene, and Escape opens pause.screen, if you make them.
+//
+// Add your own rules as plugins: starter.Main(&rules{}).
+package main
+
+import "github.com/trogonengine/editor/starter"
+
+func main() { starter.Main() }

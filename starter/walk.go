@@ -49,6 +49,9 @@ func (k *walker) tick(ctx *core.SystemCtx, w *core.World, st world.Store) {
 	if !ok {
 		return
 	}
+	if k.g.covered() {
+		in = new(core.InputSnapshot) // a screen has the keys
+	}
 	transforms := world.Write[world.Transform](ctx, st)
 	bodies := world.Write[physics.CharacterBody](ctx, st)
 	tr, body := transforms.Get(player), bodies.Get(player)

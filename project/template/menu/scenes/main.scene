@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "entities": [
+    {
+      "id": "@1@",
+      "components": {
+        "world.name": {
+          "text": "Floor"
+        },
+        "world.transform": {
+          "position": [0, 0, 0],
+          "scale": [5, 1, 5]
+        },
+        "gfx.mesh_instance": {
+          "mesh": "0193a000-0000-7000-8000-000000000003",
+          "color": [0.2, 0.21, 0.22, 1]
+        }
+      }
+    },
+    {
+      "id": "@2@",
+      "components": {
+        "world.name": {
+          "text": "Cube"
+        },
+        "world.transform": {
+          "position": [0, 0.5, 0],
+          "scale": [0.5, 0.5, 0.5]
+        },
+        "gfx.mesh_instance": {
+          "mesh": "0193a000-0000-7000-8000-000000000001",
+          "color": [0.7, 0.7, 0.7, 1]
+        }
+      }
+    },
+    {
+      "id": "@3@",
+      "components": {
+        "world.name": {
+          "text": "Camera"
+        },
+        "world.transform": {
+          "position": [0, 2.2, 5],
+          "rotation": [-0.1741081, 0, 0, 0.9847265]
+        },
+        "gfx.camera": {
+          "fov_y": 1,
+          "clear": [0.32, 0.5, 0.68, 1]
+        }
+      }
+    },
+    {
+      "id": "@4@",
+      "components": {
+        "world.name": {
+          "text": "Sun"
+        },
+        "world.transform": {
+          "position": [0, 4, 0],
+          "rotation": [-0.4777144, -0.1591048, -0.08897131, 0.8593767]
+        },
+        "gfx.sun": {
+          "shadows": true
+        }
+      }
+    }
+  ]
+}

@@ -71,7 +71,7 @@ Column {
     }
     Checkbox { id: fullscreen; text: "Full screen"; checked: true }
     Checkbox { id: captions; text: "Show captions"; checked: false }
-    Button { id: back; text: "Back"; action: menu.back }
+    Button { id: back; text: "Back"; action: back }
 }
 `},
 	{"Inventory", "A grid of items with a Use button.", `// Inventory. Bind items to a list of your game, such as {bag.names}.

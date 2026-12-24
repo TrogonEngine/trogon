@@ -270,6 +270,10 @@ func (i *inspector) build(nodes []*screen.Node, groups []group, hidden int) {
 			}
 		}
 	}
+	if len(nodes) == 1 && nodes[0].Type == "Button" {
+		i.rows.AddChild(s.section("How it looks"))
+		i.rows.AddChild(newLooks(d))
+	}
 	if hidden == 0 {
 		return
 	}
@@ -313,6 +317,9 @@ func (s style) row(d *Desk, p screen.Prop, def screen.Value) (widget.Widget, fun
 		control, showValue = s.field(d, p, def)
 	}
 	parts := []widget.Widget{label, primitives.Expanded(control)}
+	if kind := pickKind(p); kind != 0 && d.cfg.Pick != nil {
+		parts = append(parts, s.pickButton(d, p, kind))
+	}
 	var paint func(screen.Value)
 	if p.Kind == screen.KindColor || p.Kind == screen.KindColors {
 		w := &swatch{frame: s.color("onSurface")}

@@ -279,7 +279,18 @@ func (p itemPainter) page(canvas widget.Canvas, b geometry.Rect) {
 func (p *palette) add(it designer.Item, at *landing) {
 	d := p.d
 	if it.Text == "" {
-		d.ed.Say(noPicture)
+		if d.cfg.Pick == nil {
+			d.ed.Say(noPicture)
+			return
+		}
+		d.cfg.Pick(Pick{Kind: PickPicture, Prop: "source", Set: func(name string) error {
+			if name == "" {
+				return nil
+			}
+			n := &screen.Node{Type: "Image"}
+			n.Set("source", screen.StringValue(name))
+			return d.insert([]*screen.Node{n}, at, "add")
+		}}, p.ScreenOrigin())
 		return
 	}
 	if it.Effect {

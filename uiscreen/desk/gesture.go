@@ -20,14 +20,15 @@ const (
 
 // gesture is what the pointer does while its button is down.
 type gesture struct {
-	kind  gestureKind
-	from  geometry.Point // on the screen
-	at    geometry.Point
-	node  screen.Path   // under the press
-	keep  []screen.Path // what was selected before
-	ctrl  bool
-	more  bool // adds to what is selected
-	given bool // the stock canvas has the press too
+	kind   gestureKind
+	from   geometry.Point // on the screen
+	at     geometry.Point
+	node   screen.Path   // under the press
+	keep   []screen.Path // what was selected before
+	ctrl   bool
+	more   bool // adds to what is selected
+	given  bool // the stock canvas has the press too
+	silent bool // the press has chosen its widget already
 
 	// Of a move.
 	paths  []screen.Path // what moves, the pressed one first
@@ -55,6 +56,9 @@ func (d *Desk) beginMove(g *gesture) bool {
 	f := d.ed.File()
 	n := f.At(g.node)
 	if n == nil || d.isEffect(n) {
+		return false
+	}
+	if d.checkLocks() != nil {
 		return false
 	}
 	g.kind, g.merge = moving, d.step("drag")
@@ -336,6 +340,9 @@ func (d *Desk) enclosed(r geometry.Rect) []screen.Path {
 	var walk func(n *screen.Node, p screen.Path)
 	walk = func(n *screen.Node, p screen.Path) {
 		b := d.ed.Rect(n)
+		if len(p) > 0 && d.ownLock(p) {
+			return
+		}
 		if len(p) > 0 && !b.IsEmpty() && b.Min.X >= r.Min.X && b.Min.Y >= r.Min.Y && b.Max.X <= r.Max.X && b.Max.Y <= r.Max.Y {
 			all = append(all, p)
 			return
