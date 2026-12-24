@@ -68,11 +68,11 @@ func (e *studio) lookTo(pt, size image.Point) {
 			k = -k
 		}
 		turn := e.view.turn
-		if d.fly.on {
+		if d.fly.on || e.walking() {
 			turn = e.view.turnHead
 		}
 		dx, dy := -float32(by.X)*k, float32(by.Y)*k
-		if at, ok := e.orbitPivot(size); ok && !d.fly.on {
+		if at, ok := e.orbitPivot(size); ok && !d.fly.on && !e.walking() {
 			e.view.around(at, func() { turn(dx, dy) })
 		} else {
 			turn(dx, dy)
@@ -260,6 +260,9 @@ func (e *studio) what(n node) string {
 	}
 	if role := roleNames[n.role]; e.flat && role != "" {
 		return role
+	}
+	if n.walker {
+		return "Player"
 	}
 	return "Empty"
 }

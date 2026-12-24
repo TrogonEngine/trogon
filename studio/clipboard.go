@@ -26,6 +26,7 @@ type objectClip struct {
 	roots     []clipRoot
 	anchor    int // the root that goes to the pointer
 	sun, land bool
+	text      string // as the clipboard of the desktop has it
 }
 
 type clipRoot struct {
@@ -150,7 +151,8 @@ func (e *studio) copyObjects() error {
 		return err
 	}
 	e.clip = c
-	e.status = "Copied " + c.label() + "    /    Ctrl+V pastes, also in another scene"
+	e.shareClip(c)
+	e.status = "Copied " + c.label() + "    /    Ctrl+V pastes, also in another scene or window"
 	return nil
 }
 
@@ -166,7 +168,8 @@ func (e *studio) cutObjects() (uuid.UUID, error) {
 		return id, err
 	}
 	e.clip = c
-	e.status = "Cut " + c.label() + "    /    Ctrl+V pastes, also in another scene"
+	e.shareClip(c)
+	e.status = "Cut " + c.label() + "    /    Ctrl+V pastes, also in another scene or window"
 	return id, nil
 }
 
@@ -174,6 +177,7 @@ func (e *studio) cutObjects() (uuid.UUID, error) {
 // selects them. They go to the place under at. Without one they go under
 // the pointer, or to the middle of the view if the pointer is elsewhere.
 func (e *studio) pasteObjects(at *image.Point) (uuid.UUID, error) {
+	e.fetchClip()
 	id, c := e.current().id, e.clip
 	switch {
 	case e.play != nil:
@@ -333,5 +337,5 @@ func (e *studio) clipItems(at image.Point, objects bool) []popupItem {
 			popupItem{action{icon: "copy", label: "Copy", key: "Ctrl+C", off: off}, run(func() (uuid.UUID, error) { return e.clipboardKey(platform.KeyC) })},
 			popupItem{action{icon: "minus", label: "Cut", key: "Ctrl+X", off: off}, run(e.cutObjects)})
 	}
-	return append(items, popupItem{action{icon: "import-asset", label: "Paste here", key: "Ctrl+V", off: e.clip == nil}, run(func() (uuid.UUID, error) { return e.pasteObjects(&at) })})
+	return append(items, popupItem{action{icon: "import-asset", label: "Paste here", key: "Ctrl+V", off: e.clip == nil && e.win == nil}, run(func() (uuid.UUID, error) { return e.pasteObjects(&at) })})
 }

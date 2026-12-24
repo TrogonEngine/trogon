@@ -238,12 +238,12 @@ func TestMenuRowsSayWhy(t *testing.T) {
 	e.paint(testSize)
 	found := false
 	for _, b := range e.buttons {
-		if b.name != "Rename" {
+		if b.name != "Paste here" {
 			continue
 		}
 		found = true
 		e.hit(center(b.bounds), testSize, false)
-		if !b.disabled || e.menu == nil || !e.tips.shown || !strings.Contains(e.status, "one object") {
+		if !b.disabled || e.menu == nil || !e.tips.shown || !strings.Contains(e.status, "Copy an object") {
 			t.Fatal(b.disabled, e.menu == nil, e.tips.shown, e.status)
 		}
 		e.mouse = center(b.bounds)

@@ -73,26 +73,27 @@ func (e *studio) openMenu(i int, pt image.Point) {
 	}
 	fixed := e.canEditObjects() != nil
 	items = append(items,
-		popupItem{action{icon: "text", label: "Rename", off: fixed || len(ids) > 1}, e.beginRename},
-		popupItem{action{icon: "copy", label: "Duplicate", key: "Ctrl+D", off: fixed}, func() { e.execute(platform.KeyD, true) }})
+		popupItem{action{icon: "text", label: "Rename", key: "F2", off: fixed}, e.beginRename},
+		popupItem{action{icon: "copy", label: "Duplicate", key: "Ctrl+D", off: fixed}, func() { e.runByID("edit.duplicate") }})
 	items = append(items, e.clipItems(pt, true)...)
 	items = append(items, e.arrangeItems(pt)...)
+	if solid, falls := e.solidParts(); !e.flat && !fixed && !n.camera && n.light == nil && n.sun == nil {
+		if !solid && len(e.withMesh(ids)) > 0 {
+			items = append(items, popupItem{action{icon: "cube", label: "Make it solid"}, func() { e.runByID("object.solid") }})
+		}
+		if !falls && len(e.withMesh(ids)) > 0 {
+			items = append(items, popupItem{action{icon: "import-asset", label: "Make it fall"}, func() { e.runByID("object.fall") }})
+		}
+	}
 	items = append(items, e.treeItems()...)
 	items = append(items,
 		popupItem{action{icon: "trash", label: "Delete", key: "Del", off: fixed || e.deletable() != nil}, func() { e.execute(platform.KeyDelete, false) }})
-	if e.win != nil {
-		items = append(items, popupItem{action{icon: "copy", label: "Copy ID"}, func() {
-			e.status = "Copied ID    /    " + n.id.String()
-			if err := e.win.ClipboardWrite(n.id.String()); err != nil {
-				e.fail(err)
-			}
-		}})
-	}
+	items = append(items, popupItem{action{icon: "more-options", label: "More", rule: true}, func() { e.moreObjectMenu(pt) }})
 	e.showMenu(title, pt, items)
 }
 
 // addMenu opens the list of new objects next to its button.
-func (e *studio) addMenu(at image.Point) { e.showAdd("Add to the scene", at, e.addItems(nil)) }
+func (e *studio) addMenu(at image.Point) { e.showAdd(addTitle, at, e.addItems(nil)) }
 
 // addItems lists the objects Studio can add. They go to the place under at,
 // or without one to a free place in the middle of the view.
@@ -162,7 +163,7 @@ func (e *studio) addItems(at *image.Point) []popupItem {
 	})
 	marker.key = "Ctrl+N"
 	land := popupItem{action{icon: "grid", label: "Terrain", off: !e.canAddLand()}, e.addLand}
-	return append(items, sun, e.cameraItem(at), marker, land)
+	return append(items, sun, e.cameraItem(at), e.playerItem(at), marker, land)
 }
 
 func (e *studio) added(id uuid.UUID, name string, err error) {
@@ -411,6 +412,10 @@ func (e *studio) besides(ids []uuid.UUID) vec {
 func (e *studio) beginRename() {
 	if err := e.canEditObjects(); err != nil {
 		e.fail(err)
+		return
+	}
+	if len(e.selection()) > 1 {
+		e.renameSeveral()
 		return
 	}
 	doc, n := e.scene.Document, e.current()

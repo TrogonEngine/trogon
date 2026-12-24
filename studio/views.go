@@ -151,7 +151,7 @@ func (e *studio) storeCameras(wait bool) error {
 		if text := c.text(); c.broken == nil && text != c.written {
 			c.written = text
 			copied := c.Cameras
-			copied.Saved = slices.Clone(c.Saved)
+			copied.Saved, copied.Sets = slices.Clone(c.Saved), slices.Clone(c.Sets)
 			e.memory.writer.add(scene, copied)
 		}
 	}

@@ -9,6 +9,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/gfx"
+	"github.com/trogonengine/core/contracts/physics"
 	"github.com/trogonengine/core/contracts/world"
 	"github.com/trogonengine/core/gameplay"
 	"github.com/trogonengine/editor/layout"
@@ -46,7 +47,10 @@ type node struct {
 	// Marks of the hierarchy: of the object itself, and with those of what
 	// it is under. See guard.
 	ownHide, ownLock, hidden, locked bool
-	parenting                        bool // something is under it
+	parenting                        bool  // something is under it
+	walker                           bool  // somebody to walk with in 3D
+	prefab                           bool  // it comes from a prefab
+	label                            uint8 // its colour mark, 0 for none
 }
 
 // kind tells scene entities from the graph preview's instances.
@@ -83,6 +87,8 @@ type session struct {
 	reviewReturn *logicPanel
 	// script optionally runs before the scene's gameplay graphs.
 	script project.Step
+	// simulate returns the step of a 3D scene with bodies, or nil.
+	simulate func() project.Step
 	// route walks the 2D map's route on the running copy when Play starts
 	// in the 2D view and the map has a player. It stays after Stop with
 	// the result of the last run.
@@ -150,6 +156,8 @@ func (s *session) refresh(focus uuid.UUID) {
 			dynamic: role == map2d.Solid && map2d.GetBody(st, e).Dynamic,
 			piece:   piece, tint: s.layout.tint(piece), mesh: authoredMesh(st, e), land: landOf(st, e)})
 		s.nodes[len(s.nodes)-1].marks(st, e, s.play != nil)
+		s.nodes[len(s.nodes)-1].walker = st.Has(e, physics.CharacterBodyComponentID)
+		s.nodes[len(s.nodes)-1].prefab = s.scene.Document.IsInstance(id)
 		if p, ok := st.Get(e, world.ParentComponentID).(*world.Parent); ok {
 			s.nodes[len(s.nodes)-1].parent = p.Entity
 		}
@@ -259,6 +267,9 @@ func (s *session) toggle() error {
 		}
 		if step == nil && s.walk != nil {
 			step = s.walk.Step
+		}
+		if step == nil && s.simulate != nil {
+			step = s.simulate()
 		}
 		p, err := s.scene.StartPreview(step)
 		if err != nil {

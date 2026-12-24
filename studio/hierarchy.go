@@ -1,7 +1,6 @@
 package studio
 
 import (
-	"cmp"
 	"fmt"
 	"image"
 	"slices"
@@ -12,6 +11,7 @@ import (
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/platform"
 	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/editor/document"
 	theme "github.com/trogonengine/ui/style/studio"
 )
 
@@ -40,6 +40,7 @@ type treeState struct {
 	anchor uuid.UUID // where a range starts
 
 	press *rowPress
+	click rowClick // the last one, for a double click
 	// The last paint: the list, its rows and how many fit.
 	area  image.Rectangle
 	hits  []rowHit
@@ -183,6 +184,21 @@ func (s *session) holder(n node) uuid.UUID {
 func (e *studio) paintFind(p painter, dock image.Rectangle, y int) int {
 	t := &e.tree
 	r := image.Rect(dock.Min.X+rowInset, y+6, dock.Max.X-rowInset, y+6+findH)
+	if e.play == nil && e.program == nil && e.scene != nil {
+		at := image.Rect(r.Max.X-findH, r.Min.Y, r.Max.X, r.Max.Y)
+		p.box(at, 5, theme.Raised, theme.Bevel)
+		p.iconButton(at, "add", 15, button{name: "Add object", field: "add/open", shortcut: "Shift+A", tip: "Add an object. Drag a row of the list into the view to say where.", do: func() { e.addMenu(e.addCorner()) }})
+		r.Max.X = at.Min.X - 4
+	}
+	if e.foldable() {
+		at := image.Rect(r.Max.X-22, r.Min.Y, r.Max.X, r.Max.Y)
+		name, icon := "Fold everything", "chevron-down"
+		if e.foldedAll() {
+			name, icon = "Unfold everything", "chevron-right"
+		}
+		p.iconButton(at, icon, 13, button{name: name, field: "tree/foldall", tip: name + ".", do: e.foldAll})
+		r.Max.X = at.Min.X - 2
+	}
 	p.well(r, t.typing)
 	mid := (r.Min.Y + r.Max.Y) / 2
 	p.icon("search", r.Min.X+14, mid, 13, theme.Quiet)
@@ -229,9 +245,10 @@ func (e *studio) paintTree(p painter, dock image.Rectangle, top, bottom int) {
 		}
 	}
 	t.top = max(0, min(t.top, t.total-t.shown))
+	bad := e.troubled()
 	for i, row := range rows[t.top:min(t.total, t.top+t.shown)] {
 		y := top + rowH*i
-		e.paintTreeRow(p, image.Rect(dock.Min.X+rowInset, y, dock.Max.X-rowInset, y+rowH-2), row)
+		e.paintTreeRow(p, image.Rect(dock.Min.X+rowInset, y, dock.Max.X-rowInset, y+rowH-2), row, bad)
 	}
 	e.paintTreeBar(p, area)
 	if d != nil {
@@ -240,7 +257,7 @@ func (e *studio) paintTree(p painter, dock image.Rectangle, top, bottom int) {
 	if t.total > 0 || d != nil {
 		return
 	}
-	title, what := "Nothing here yet", "Choose Add object, or right-click the view where you want it."
+	title, what := "Nothing here yet", "Choose + above, or right-click the view where you want it."
 	if e.flat {
 		what = "Add a tile to start the map, then a player and a goal."
 	}
@@ -251,7 +268,28 @@ func (e *studio) paintTree(p painter, dock image.Rectangle, top, bottom int) {
 	p.paragraph(dock.Min.X+pad, dock.Max.X-pad, top+28, what, theme.Quiet, min(3, (bottom-top-28)/17))
 }
 
-func (e *studio) paintTreeRow(p painter, r image.Rectangle, row treeRow) {
+const prefabInk = 0x7fb4f0
+
+// troubled finds the objects with a problem, and the worst of each.
+func (e *studio) troubled() map[uuid.UUID]problem {
+	list := e.out.live
+	if len(list) == 0 {
+		return nil
+	}
+	out := make(map[uuid.UUID]problem)
+	for _, p := range list {
+		if len(p.key) < 37 || p.key[36] != '/' {
+			continue
+		}
+		id, err := uuid.Parse(p.key[:36])
+		if old, ok := out[id]; err == nil && (!ok || old.warn && !p.warn) {
+			out[id] = p
+		}
+	}
+	return out
+}
+
+func (e *studio) paintTreeRow(p painter, r image.Rectangle, row treeRow, troubled map[uuid.UUID]problem) {
 	n := e.nodes[row.index]
 	id, over := n.id, p.over(r)
 	selected, marked := row.index == e.selected, e.marked(id)
@@ -285,6 +323,18 @@ func (e *studio) paintTreeRow(p painter, r image.Rectangle, row treeRow) {
 		}
 	}
 
+	if ink := n.markInk(); ink != 0 {
+		p.box(image.Rect(r.Min.X, r.Min.Y+4, r.Min.X+3, r.Max.Y-4), 1, ink, ink)
+	}
+	if n.prefab && !n.hidden && !row.faint {
+		tint = prefabInk
+		if !selected {
+			fg = prefabInk
+		}
+		if note == "" {
+			note = "Prefab"
+		}
+	}
 	mid := (r.Min.Y + r.Max.Y) / 2
 	// Deep levels stop moving right, so that a narrow panel keeps the names.
 	x := r.Min.X + min(indentStep*row.depth, r.Dx()/3)
@@ -340,6 +390,17 @@ func (e *studio) paintTreeRow(p painter, r image.Rectangle, row treeRow) {
 		if clear {
 			end = r.Max.X - 8
 		}
+	}
+	if bad, ok := troubled[id]; ok {
+		cell := image.Rect(body.Max.X-18, r.Min.Y, body.Max.X, r.Max.Y)
+		ink := uint32(theme.Danger)
+		if bad.warn {
+			ink = theme.Orange
+		}
+		p.icon("warning", cell.Min.X+9, mid, 13, ink)
+		body.Max.X = cell.Min.X
+		p.register(cell, button{name: "Problem: " + label, value: bad.text, field: "tree/problem/" + id.String(), tip: bad.text, do: func() { e.openOutput(problemsTab) }})
+		end = cell.Min.X - 2
 	}
 	p.icon(icon, x+8, mid, 14, tint)
 	x += 22
@@ -443,6 +504,30 @@ func (e *studio) fold(id uuid.UUID, on bool) {
 	} else {
 		delete(t.folded, id)
 	}
+	e.painted = image.Point{}
+}
+
+// foldable reports whether anything in the list holds something.
+func (e *studio) foldable() bool {
+	return slices.ContainsFunc(e.nodes, func(n node) bool { return n.parenting })
+}
+
+func (e *studio) foldedAll() bool {
+	return !slices.ContainsFunc(e.nodes, func(n node) bool { return n.parenting && !e.tree.folded[n.id] })
+}
+
+// foldAll folds everything, or unfolds it if nothing is open.
+func (e *studio) foldAll() {
+	t, open := &e.tree, e.foldedAll()
+	t.folded = map[uuid.UUID]bool{}
+	if !open {
+		for _, n := range e.nodes {
+			if n.parenting {
+				t.folded[n.id] = true
+			}
+		}
+	}
+	t.top = 0
 	e.painted = image.Point{}
 }
 
@@ -571,40 +656,26 @@ func (e *studio) treeCount() string {
 	return fmt.Sprint(len(e.nodes))
 }
 
-// timedID is 1 for an ID that begins with the time it was made at.
-func timedID(id uuid.UUID) int {
-	if id[6]>>4 == 7 {
-		return 1
-	}
-	return 0
-}
-
-// sortSiblings applies the order that a scene may give to the children of an
-// object. Those without one stay in the order of their IDs.
+// sortSiblings applies the order that a scene may give to what stands under
+// the same object, or at the top level. New objects come last there.
 func (e *studio) sortSiblings(children map[int][]int) {
 	st := e.store()
-	for p, list := range children {
-		if p < 0 {
-			// The IDs that Studio makes begin with the time, so that new objects
-			// come last. Those of older scenes are random and stay before them.
-			slices.SortStableFunc(list, func(a, b int) int {
-				x, y := e.nodes[a].id, e.nodes[b].id
-				if timed := cmp.Compare(timedID(x), timedID(y)); timed != 0 {
-					return timed
-				}
-				return x.Compare(y)
-			})
-			continue
+	if e.play != nil && e.program == nil && e.scene != nil {
+		// Play leaves out what only Studio needs, such as this order.
+		if doc, ok := world.StoreOf(e.scene.Document.World()); ok {
+			st = doc
 		}
-		keys := make(map[int]string)
-		ordered := false
+	}
+	for p, list := range children {
+		keys := make(map[int]string, len(list))
+		ordered := p < 0
 		for _, i := range list {
 			var key *world.SiblingOrder
 			if obj, ok := st.Lookup(e.nodes[i].id); ok {
 				key, _ = st.Get(obj, world.SiblingOrderComponentID).(*world.SiblingOrder)
 			}
 			ordered = ordered || key != nil && key.Key != 0
-			keys[i] = world.SiblingKey(e.nodes[i].id, key)
+			keys[i] = document.OrderKey(e.nodes[i].id, key, p < 0)
 		}
 		if ordered {
 			slices.SortStableFunc(list, func(a, b int) int { return strings.Compare(keys[a], keys[b]) })
@@ -623,6 +694,8 @@ func (n *node) treeIcon() string {
 		return "camera"
 	case n.mesh.Mesh != (uuid.UUID{}):
 		return "cube"
+	case n.walker:
+		return "person"
 	case n.parenting || n.holds:
 		return "group"
 	}

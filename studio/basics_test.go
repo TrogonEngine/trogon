@@ -21,6 +21,7 @@ func menuPress(t *testing.T, s *studio, label string) {
 	for _, b := range s.buttons {
 		if b.field == "menu/"+label || b.field == "menu/item/"+label {
 			s.hit(center(b.bounds), testSize, false)
+			s.release()
 			return
 		}
 	}

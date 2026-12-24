@@ -152,6 +152,8 @@ type studio struct {
 	prefab     prefabPanel
 	core.BasePlugin
 	session
+	common commonState
+	sim    *sim3D // the 3D physics of Play, while it runs
 	rooms
 	game gameView
 	playState
@@ -337,6 +339,7 @@ func smooth(r *render.Renderer, mode int) error {
 }
 
 func (e *studio) Init(a *core.App) error {
+	e.simulate = e.simulation
 	if pk, ok := a.Resource[*gfx.Packets](); ok {
 		pk.AddChangeSource(e.machineChanged)
 	}
@@ -466,6 +469,7 @@ func (e *studio) Build(a *core.App) error {
 		post(func() {
 			e.stepDesign(time.Now())
 			e.stepFly(time.Now())
+			e.endSim()
 			e.stepPress(time.Now())
 			e.stepRefusal(time.Now())
 			e.stepTip(time.Now(), slices.ContainsFunc(events, func(ev core.InputEvent) bool { return ev.Kind == core.InputPress }))
@@ -523,6 +527,11 @@ func (e *studio) Build(a *core.App) error {
 			}
 			blur := ev.Kind == core.InputFocus && ev.X == 0
 			if blur || ev.Kind == core.InputReset {
+				post(func() {
+					if e.sim != nil {
+						e.sim.keys = 0
+					}
+				})
 				post(func() { e.access.shift, e.alt = false, false; e.access.returns = nil; e.leaveControls() })
 			}
 			if e.design.on && !e.panelOpen {
@@ -631,6 +640,9 @@ func (e *studio) Build(a *core.App) error {
 			if ev.Kind == core.InputRelease && ev.Device == core.DeviceKeyboard && flyKeys[ev.Code] != 0 {
 				post(func() { e.flyRelease(ev.Code) })
 			}
+			if ev.Kind == core.InputRelease && ev.Device == core.DeviceKeyboard && walkKeys[ev.Code] != 0 {
+				post(func() { e.walkRelease(ev.Code) })
+			}
 			if ev.Kind != core.InputPress || ev.Device != core.DeviceKeyboard && (ev.Device != core.DeviceMouse || ev.Code != platform.MouseLeft) {
 				continue
 			}
@@ -639,7 +651,7 @@ func (e *studio) Build(a *core.App) error {
 			post(func() {
 				if ev.Device == core.DeviceMouse {
 					e.click(x, y, ctrl)
-				} else if !e.pressKey(ev.Code, ctrl) {
+				} else if !e.walkKey(ev.Code, ctrl) && !e.pressKey(ev.Code, ctrl) {
 					e.execute(ev.Code, ctrl)
 				}
 			})
@@ -1190,7 +1202,8 @@ func (e *studio) advance(ticks int) {
 		e.char.syncSpeech(false)
 		e.status = e.auditionStatus()
 	}
-	if e.script != nil || e.route != nil || e.walk != nil || e.char.aud != nil || e.play.Graphs != nil && e.play.Graphs.Count > 0 {
+	e.follow()
+	if e.sim != nil || e.script != nil || e.route != nil || e.walk != nil || e.char.aud != nil || e.play.Graphs != nil && e.play.Graphs.Count > 0 {
 		e.refresh(e.current().id)
 		e.redraw()
 	}

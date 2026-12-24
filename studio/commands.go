@@ -133,6 +133,7 @@ func newCommandTable() []command {
 			return nil
 		}},
 		{id: "edit.find", label: "Find in the hierarchy", group: "Edit", key: ctrl(keyFind), where: inScene},
+		{id: "edit.rename", label: "Rename", group: "Edit", key: k(platform.KeyF1 + 1), where: inScene, run: (*studio).beginRename, off: objects},
 		{id: "edit.group", label: "Group", group: "Edit", key: ctrl(platform.KeyG), where: in3D, off: objects},
 		{id: "edit.ungroup", label: "Ungroup", group: "Edit", key: both(platform.KeyG), where: inScene, off: objects},
 		{id: "edit.drop", label: "Put on the surface below", group: "Edit", key: k(keyDrop), where: in3D, off: objects},
@@ -144,10 +145,27 @@ func newCommandTable() []command {
 		}},
 
 		{id: "add.open", label: "Add an object", group: "Add", key: shift(platform.KeyA), where: inScene, run: (*studio).addByKey, off: edits},
+		{id: "add.player3d", label: "Add a player to walk with", group: "Add", where: in3D, run: func(e *studio) {
+			id, err := e.addPlayer3D(nil)
+			e.edited(id, err, e.status)
+		}, off: edits},
 		{id: "add.marker", label: "Add an empty", group: "Add", key: ctrl(platform.KeyN), where: in3D, off: edits},
 		{id: "add.tile", label: "Add a tile", group: "Add", key: ctrl(platform.KeyN), where: in2D, off: edits},
 		{id: "add.goal", label: "Add a goal", group: "Add", key: ctrl(platform.KeyG), where: in2D, off: edits},
 		{id: "add.player", label: "Add a player", group: "Add", key: ctrl(platform.KeyP), where: in2D, off: edits},
+
+		{id: "object.solid", label: "Make it solid", group: "Objects", where: in3D, run: (*studio).makeSolid, off: objects},
+		{id: "object.fall", label: "Make it fall", group: "Objects", where: in3D, run: (*studio).makeFall, off: objects},
+		{id: "object.replace", label: "Replace the selection with", group: "Edit", where: in3D, run: func(e *studio) { e.replaceMenu(e.menuCorner()) }, off: objects},
+		{id: "object.array", label: "Duplicate in a row or grid", group: "Edit", where: in3D, run: func(e *studio) { e.arrayMenu(e.menuCorner()) }, off: objects},
+		{id: "object.repeat", label: "Repeat the last action", group: "Edit", key: shift(platform.KeyR), where: inScene, run: (*studio).repeatLast, off: (*studio).canRepeat},
+		{id: "object.position", label: "Paste only the position", group: "Objects", where: inScene, run: func(e *studio) { e.pastePose("position") }, off: objects},
+		{id: "object.rotation", label: "Paste only the rotation", group: "Objects", where: inScene, run: func(e *studio) { e.pastePose("rotation") }, off: objects},
+		{id: "object.size", label: "Paste only the scale", group: "Objects", where: inScene, run: func(e *studio) { e.pastePose("scale") }, off: objects},
+		{id: "select.same", label: "Select all with the same", group: "Edit", where: inScene, run: func(e *studio) { e.sameMenu(e.menuCorner()) }, off: picked},
+		{id: "select.sets", label: "Named selections", group: "Edit", where: inScene, run: func(e *studio) { e.setsMenu(e.menuCorner()) }, off: stopped},
+		{id: "object.colour", label: "Colour mark", group: "Edit", where: inScene, run: func(e *studio) { e.colourMenu(e.menuCorner()) }, off: objects},
+		{id: "tree.fold", label: "Fold or unfold the whole hierarchy", group: "View", where: inScene, run: (*studio).foldAll},
 
 		{id: "move.left", label: "Move left", group: "Move", key: k(platform.KeyLeft), where: inScene, off: picked},
 		{id: "move.right", label: "Move right", group: "Move", key: k(platform.KeyRight), where: inScene, off: picked},
@@ -355,6 +373,10 @@ func (e *studio) whyOff(c *command) error {
 func (e *studio) runCommand(c *command) {
 	switch {
 	case c.run == nil:
+		if repeats(c) {
+			key := c.key
+			e.repeatable(c.label, func() { e.pressDefault(key) })
+		}
 		e.pressDefault(c.key)
 		return
 	case c.off != nil:
@@ -364,8 +386,17 @@ func (e *studio) runCommand(c *command) {
 			return
 		}
 	}
+	if repeats(c) {
+		e.repeatable(c.label, func() { c.run(e) })
+	}
 	c.run(e)
 	e.painted = image.Point{}
+}
+
+func (e *studio) runByID(id string) {
+	if c := findCommand(e.commandList(), id); c != nil {
+		e.runCommand(c)
+	}
 }
 
 // pressDefault presses a key of the table, whatever the user holds down.
@@ -494,6 +525,9 @@ func (e *studio) pressKey(key platform.Key, ctrl bool) bool {
 	for i := range list {
 		if cmd := &list[i]; e.applies(cmd) && e.keyOf(cmd) == c {
 			if cmd.run == nil && cmd.key == c {
+				if repeats(cmd) {
+					e.repeatable(cmd.label, func() { e.execute(key, ctrl) })
+				}
 				return false
 			}
 			e.runCommand(cmd)

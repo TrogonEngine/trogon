@@ -163,6 +163,13 @@ func (e *studio) surfaceUnder(b span, skip func(uuid.UUID) bool) (y float32, nam
 // top is the highest point of the box over a rectangle of the ground, from
 // nine rays down.
 func (b solidBox) top(x0, x1, z0, z1 float32) (best float32, ok bool) {
+	for k, arm := range b.arms {
+		if arm == (vec{}) { // a flat mesh: a ray needs some thickness to meet
+			if side := b.arms[(k+1)%3].Cross(b.arms[(k+2)%3]); side != (vec{}) {
+				b.arms[k] = side.Normalize().Mul(1e-4)
+			}
+		}
+	}
 	for _, u := range []float32{.001, .5, .999} {
 		for _, w := range []float32{.001, .5, .999} {
 			from := vec{x0 + (x1-x0)*u, 0, z0 + (z1-z0)*w}.Sub(b.mid)

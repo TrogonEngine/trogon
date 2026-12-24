@@ -90,6 +90,9 @@ func (e *studio) paintViewTools(p painter) {
 // badge is the picture that stands in the 3D view for an object that a game
 // does not draw: a light, a camera or an empty. It is never part of the game.
 func (n *node) badge() string {
+	if n.walker && n.kind == authored && n.key == "" && n.mesh.Mesh == (uuid.UUID{}) {
+		return "person"
+	}
 	if n.kind != authored || n.key != "" || n.mesh.Mesh != (uuid.UUID{}) || n.mesh.Color != (mgl32.Vec4{}) || n.land != nil || n.piece != nil || n.tint != 0 || n.role != map2d.Marker {
 		return ""
 	}

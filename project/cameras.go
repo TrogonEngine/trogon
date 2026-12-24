@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"uuid"
 
 	"github.com/trogonengine/core"
 )
@@ -33,10 +34,17 @@ type SavedCamera struct {
 // Cameras is the state of an editor's views of one scene. It belongs to the
 // person, not to the scene, so it never goes into the scene file.
 type Cameras struct {
-	SchemaVersion int           `json:"schema_version"`
-	Scene         *Camera       `json:"scene,omitempty"` // the 3D view as it was left
-	Map           *Camera       `json:"map,omitempty"`   // the 2D view as it was left
-	Saved         []SavedCamera `json:"saved,omitempty"`
+	SchemaVersion int              `json:"schema_version"`
+	Scene         *Camera          `json:"scene,omitempty"` // the 3D view as it was left
+	Map           *Camera          `json:"map,omitempty"`   // the 2D view as it was left
+	Saved         []SavedCamera    `json:"saved,omitempty"`
+	Sets          []NamedSelection `json:"sets,omitempty"`
+}
+
+// NamedSelection is a group of objects that the user gave a name.
+type NamedSelection struct {
+	Name    string      `json:"name"`
+	Objects []uuid.UUID `json:"objects"`
 }
 
 func (c Camera) check() error {
@@ -60,6 +68,11 @@ func (c Cameras) check() error {
 			if err := cam.check(); err != nil {
 				return err
 			}
+		}
+	}
+	for _, s := range c.Sets {
+		if s.Name == "" || len(s.Objects) == 0 {
+			return errors.New("named selection without a name or objects")
 		}
 	}
 	for _, s := range c.Saved {

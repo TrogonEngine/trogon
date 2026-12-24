@@ -738,6 +738,9 @@ func (e *studio) hints() [][2]string {
 	if e.menu != nil {
 		return [][2]string{{"Up Down", "Choose"}, {"Enter", "Run"}, {"Esc", "Close"}}
 	}
+	if e.walking() {
+		return [][2]string{{"W A S D", "Walk"}, {"Space", "Jump"}, {"Right-drag", "Look"}, {"Tab", "Let go"}, {"Esc", "Stop"}}
+	}
 	if e.play != nil {
 		return [][2]string{{"Space", "Pause / go on"}, {"Right-drag", "Turn"}, {"Middle-drag", "Pan"}, {"Wheel", "Zoom"}, {"F", "Frame"}}
 	}
@@ -899,6 +902,7 @@ func (e *studio) paintScene(p painter) {
 			e.paintStats(p)
 			e.paintCameraShot(p)
 			e.paintAssetDrag(p)
+			e.paintAddDrag(p)
 		}
 		e.paintBox(p)
 		e.paintDragNote(p)
@@ -920,15 +924,11 @@ func (e *studio) paintScene(p painter) {
 		button
 	}
 	var adds []command
-	addAt := e.addCorner()
-	if e.play == nil && e.program == nil {
-		adds = []command{{action{icon: "add", label: "Add object"}, button{field: "add/open", do: func() { e.addMenu(addAt) }}}}
-		if e.flat {
-			adds = []command{
-				{action{icon: "tile", label: "Tile", key: "Ctrl+N"}, press(platform.KeyN, true)},
-				{action{icon: "flag", label: "Goal", key: "Ctrl+G", tint: theme.Good}, press(platform.KeyG, true)},
-				{action{icon: "person", label: "Player", key: "Ctrl+P", tint: theme.Orange}, press(platform.KeyP, true)},
-			}
+	if e.play == nil && e.program == nil && e.flat {
+		adds = []command{
+			{action{icon: "tile", label: "Tile", key: "Ctrl+N"}, press(platform.KeyN, true)},
+			{action{icon: "flag", label: "Goal", key: "Ctrl+G", tint: theme.Good}, press(platform.KeyG, true)},
+			{action{icon: "person", label: "Player", key: "Ctrl+P", tint: theme.Orange}, press(platform.KeyP, true)},
 		}
 	}
 	// The models of the assets folder, a page at a time.

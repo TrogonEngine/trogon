@@ -77,10 +77,11 @@ type listItem struct {
 	icon, label, note string
 	words             string // more to search in
 	on, off           bool
+	carry             bool // a drag takes it into the view
 	do                func()
 }
 
-const listRows = 10
+const listRows = 14
 
 // noIcon keeps the room of an icon free, so that the labels of a list with
 // check marks line up.
@@ -210,6 +211,12 @@ func (l *listBox) paint(e *studio, p painter, m *popup) {
 			button{field: "menu/item/" + it.label, disabled: it.off, do: func() { l.index = i; l.run(e, it) }})
 		b := &e.buttons[len(e.buttons)-1]
 		b.role, b.selected = "menuitem", it.on
+		if it.carry && !it.off {
+			b.begin = func(pt image.Point) {
+				l.index = i
+				e.drag = &drag{id: e.current().id, add: &addDrag{label: it.label, from: pt, at: pt, click: func() { l.run(e, it) }}}
+			}
+		}
 		y += popupRow
 	}
 	p.scroll(r.Max.X+6, field.Max.Y+8, r.Max.Y, l.top, fits, len(rows))

@@ -20,6 +20,7 @@ type drag struct {
 	tree      *treeDrag
 	bar       *barDrag
 	tab       *tabDrag
+	add       *addDrag
 	asset     *assetDrag // a file on its way from the assets panel
 	transform *transformDrag
 	vertex    *vertexDrag // non-nil when a polygon handle owns this gesture
@@ -84,6 +85,10 @@ func (e *studio) dragTo(pt, size image.Point) {
 	}
 	if d.bar != nil {
 		e.dragBar(d.bar, pt)
+		return
+	}
+	if d.add != nil {
+		e.moveAdd(d.add, pt)
 		return
 	}
 	if d.tab != nil {
@@ -178,6 +183,10 @@ func (e *studio) release() {
 		return
 	}
 	e.drag = nil
+	if d.add != nil {
+		e.dropAdd(d.add)
+		return
+	}
 	if d.tab != nil {
 		e.endTab(d.tab)
 		return

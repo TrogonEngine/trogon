@@ -270,7 +270,20 @@ func (e *studio) whyMenu(label string) string {
 	edit, part := because(e.canEditObjects()), because(e.partsBlocked())
 	switch label {
 	case "Rename":
-		return firstOf(edit, "Select one object to rename it")
+		return edit
+	case "Replace with", "Colour mark":
+		return firstOf(edit, because(e.deletable()))
+	case "Duplicate in a row or grid":
+		return firstOf(edit, "This works in the 3D view")
+	case "Paste only the position", "Paste only the rotation", "Paste only the scale":
+		return firstOf(edit, "Copy an object first")
+	case "Name this selection":
+		if e.none() {
+			return "Select an object first"
+		}
+		return "There is no room for more names. Delete one first"
+	case "Player":
+		return "The scene has a player already"
 	case "Delete":
 		return firstOf(edit, because(e.deletable()))
 	case "Group":

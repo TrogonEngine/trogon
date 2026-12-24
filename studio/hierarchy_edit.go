@@ -6,6 +6,7 @@ import (
 	"image"
 	"slices"
 	"strings"
+	"time"
 	"uuid"
 
 	"github.com/trogonengine/core"
@@ -18,7 +19,7 @@ import (
 func (n *node) marks(st world.Store, obj world.Entity, play bool) {
 	n.camera = st.Has(obj, gfx.CameraComponentID)
 	if info, ok := st.Get(obj, world.EditorInfoComponentID).(*world.EditorInfo); ok && !play {
-		n.ownHide, n.ownLock = info.Hidden, info.Locked
+		n.ownHide, n.ownLock, n.label = info.Hidden, info.Locked, info.Label
 	}
 }
 
@@ -223,6 +224,11 @@ func (e *studio) marksChanged(note string) {
 
 // setMark writes a flag of world.editor_info, as one undo step.
 func (e *studio) setMark(label string, ids []uuid.UUID, field core.FieldID, on bool) error {
+	return e.setInfo(label, ids, field, core.BoolValue(on))
+}
+
+// setInfo writes a field of world.editor_info, as one undo step.
+func (e *studio) setInfo(label string, ids []uuid.UUID, field core.FieldID, value core.Value) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -230,7 +236,7 @@ func (e *studio) setMark(label string, ids []uuid.UUID, field core.FieldID, on b
 	var cmds []core.Command
 	for _, id := range ids {
 		if obj, ok := st.Lookup(id); ok && st.Has(obj, world.EditorInfoComponentID) {
-			cmds = append(cmds, core.SetField(id, world.EditorInfoComponentID, field, core.BoolValue(on)))
+			cmds = append(cmds, core.SetField(id, world.EditorInfoComponentID, field, value))
 		}
 	}
 	if len(cmds) == len(ids) {
@@ -245,7 +251,7 @@ func (e *studio) setMark(label string, ids []uuid.UUID, field core.FieldID, on b
 		if !slices.ContainsFunc(*parts, func(c world.SceneComponent) bool { return c.Name == "world.editor_info" }) {
 			*parts = append(*parts, world.SceneComponent{Name: "world.editor_info"})
 		}
-		entityEdit{parts}.set("world.editor_info", field, core.BoolValue(on))
+		entityEdit{parts}.set("world.editor_info", field, value)
 	}
 	return doc.Replace(label, ids, entities)
 }
@@ -256,6 +262,12 @@ type rowPress struct {
 	id    uuid.UUID
 	at    image.Point
 	alone bool // select only this one on release
+	twice bool // go to it on release
+}
+
+type rowClick struct {
+	id uuid.UUID
+	at time.Time
 }
 
 // pressRow takes a press on a row. Shift selects from the last row that was
@@ -263,6 +275,8 @@ type rowPress struct {
 func (e *studio) pressRow(b button, pt image.Point, ctrl bool) bool {
 	t := &e.tree
 	t.press = nil
+	last := t.click
+	t.click = rowClick{}
 	if b.role != "listitem" || b.field != "" || b.do != nil || b.key != 0 || b.disabled || b.extend != nil || e.conflict != nil || !e.treeShown() || e.logicCanvas() ||
 		b.index < 0 || b.index >= len(e.nodes) {
 		return false
@@ -276,7 +290,12 @@ func (e *studio) pressRow(b button, pt image.Point, ctrl bool) bool {
 	if ctrl {
 		return false
 	}
-	t.press = &rowPress{id: id, at: pt, alone: e.marked(id)}
+	now := time.Now()
+	twice := last.id == id && now.Sub(last.at) < 400*time.Millisecond
+	if !twice {
+		t.click = rowClick{id, now}
+	}
+	t.press = &rowPress{id: id, at: pt, alone: e.marked(id), twice: twice}
 	return t.press.alone
 }
 
@@ -315,13 +334,21 @@ func (e *studio) pickRange(id uuid.UUID, add bool) {
 func (e *studio) releaseRow() {
 	p := e.tree.press
 	e.tree.press = nil
-	if p == nil || !p.alone || e.drag != nil {
+	if p == nil || e.drag != nil {
 		return
 	}
-	if i := e.at(p.id); i >= 0 {
+	i := e.at(p.id)
+	if i < 0 {
+		return
+	}
+	if p.alone {
 		e.pick(i, false)
 		e.focusPicked()
 		e.remember()
+		e.redraw()
+	}
+	if p.twice {
+		e.frame()
 		e.redraw()
 	}
 }
@@ -334,6 +361,10 @@ type treeDrag struct {
 	over  bool      // the pointer is on a place to drop
 	into  uuid.UUID // zero for the top level
 	err   error
+	// The rows go between two others, before this one, or last without it.
+	between bool
+	before  uuid.UUID
+	line    image.Rectangle // where that is, as painted last
 }
 
 func (e *studio) treeDrag() *treeDrag {
@@ -384,7 +415,7 @@ func (e *studio) topmost(ids []uuid.UUID) []uuid.UUID {
 
 func (e *studio) dragTree(d *treeDrag, pt image.Point) {
 	t := &e.tree
-	d.at, d.over, d.into, d.err = pt, false, uuid.UUID{}, nil
+	d.at, d.over, d.into, d.err, d.between, d.before = pt, false, uuid.UUID{}, nil, false, uuid.UUID{}
 	if pt.In(t.area) {
 		// Close to an end of the list, the list moves along.
 		switch {
@@ -397,6 +428,7 @@ func (e *studio) dragTree(d *treeDrag, pt image.Point) {
 		for _, h := range t.hits {
 			if pt.Y >= h.bounds.Min.Y && pt.Y < h.bounds.Min.Y+rowH {
 				d.into = h.id
+				e.dropBetween(d, h, pt)
 			}
 		}
 		d.err = e.canHang(d.ids, d.into)
@@ -406,6 +438,8 @@ func (e *studio) dragTree(d *treeDrag, pt image.Point) {
 		e.status = "Drop " + d.label + " on a row of the hierarchy    /    Esc cancels"
 	case d.err != nil:
 		e.status = strings.ToUpper(d.err.Error()[:1]) + d.err.Error()[1:]
+	case d.between:
+		e.status = "Put " + d.label + " here in the list    /    Esc cancels"
 	case d.into == (uuid.UUID{}):
 		e.status = "Move " + d.label + " to the top level    /    Esc cancels"
 	default:
@@ -413,6 +447,80 @@ func (e *studio) dragTree(d *treeDrag, pt image.Point) {
 		e.status = "Put " + d.label + " under " + n.name + "    /    Esc cancels"
 	}
 	e.painted = image.Point{}
+}
+
+// dropBetween turns a drop at the edge of a row into one before or after it.
+func (e *studio) dropBetween(d *treeDrag, h rowHit, pt image.Point) {
+	const edge = rowH / 4
+	low := pt.Y >= h.bounds.Min.Y+rowH-edge
+	if e.finder() != nil || !low && pt.Y >= h.bounds.Min.Y+edge {
+		return
+	}
+	n, ok := e.find(h.id)
+	if !ok || n.key != "" {
+		return
+	}
+	order, parents := e.sceneOrder()
+	at := e.at(h.id)
+	under := func(p int) (out []uuid.UUID) {
+		for _, i := range order {
+			if parents[i] == p && e.nodes[i].key == "" {
+				out = append(out, e.nodes[i].id)
+			}
+		}
+		return out
+	}
+	// The place after an open parent is before its first child.
+	up, before := parents[at], h.id
+	list := under(up)
+	if low {
+		if children := under(at); len(children) > 0 && !e.tree.folded[h.id] {
+			up, list, before = at, children, children[0]
+		} else {
+			before = uuid.UUID{}
+			if i := slices.Index(list, h.id); i+1 < len(list) {
+				before = list[i+1]
+			}
+		}
+	}
+	for slices.Contains(d.ids, before) {
+		i := slices.Index(list, before)
+		if before = (uuid.UUID{}); i+1 < len(list) {
+			before = list[i+1]
+		}
+	}
+	d.between, d.before, d.into = true, before, uuid.UUID{}
+	if up >= 0 {
+		d.into = e.nodes[up].id
+	}
+	depth := 0
+	for p := up; p >= 0 && depth < 64; p = parents[p] {
+		depth++
+	}
+	y := h.bounds.Min.Y - 2
+	if low {
+		y += rowH
+	}
+	d.line = image.Rect(h.bounds.Min.X+min(indentStep*depth, h.bounds.Dx()/3)+foldW, y, h.bounds.Max.X, y+2)
+}
+
+// placeRows puts the objects between two rows, as one undo step.
+func (e *studio) placeRows(ids []uuid.UUID, into, before uuid.UUID) error {
+	if err := e.canHang(ids, into); err != nil {
+		return err
+	}
+	warnings, err := e.scene.Document.Arrange(e.inOrder(ids), into, before)
+	if err != nil {
+		return err
+	}
+	e.status = "Changed the order    /    Objects keep their place in the scene"
+	if len(warnings) > 0 {
+		n, _ := e.find(into)
+		e.status = "Changed the order    /    " + n.name + " is stretched, so turning it may bend what is under it"
+	}
+	delete(e.tree.folded, into)
+	e.tree.reveal = true
+	return nil
 }
 
 // canHang says why the objects cannot go under the object into, or to the
@@ -508,7 +616,13 @@ func (e *studio) dropTree(d *treeDrag) {
 	case !d.over:
 		e.status = "Nothing moved"
 	default:
-		if err := e.hang(d.ids, d.into); err != nil {
+		var err error
+		if d.between {
+			err = e.placeRows(d.ids, d.into, d.before)
+		} else {
+			err = e.hang(d.ids, d.into)
+		}
+		if err != nil {
 			e.fail(err)
 		}
 	}
@@ -536,7 +650,9 @@ func (e *studio) paintTreeDrag(p painter, d *treeDrag) {
 				}
 			}
 		}
-		if !target.Empty() {
+		if d.between {
+			p.fill(d.line, ink)
+		} else if !target.Empty() {
 			outline(p.fill, target, ink, 2)
 		}
 	}

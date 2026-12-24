@@ -177,7 +177,7 @@ func (e *studio) functionShortcut(code platform.Key) {
 	if e.panelOpen {
 		return
 	}
-	if e.pressKey(code, e.ctrl) {
+	if own := n == s.PlayKey || n == s.SaveKey || n == s.UndoKey || n == s.RedoKey; !own && e.pressKey(code, e.ctrl) {
 		return
 	}
 	switch n {
