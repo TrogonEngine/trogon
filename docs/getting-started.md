@@ -92,6 +92,7 @@ The top bar switches views. The status bar shows shortcuts for the active view w
 | Select the object behind | Click the same place again |
 | Add or remove an object from the selection | **Ctrl+click** |
 | Select several objects | Drag a box from empty space. Hold **Ctrl** to add to the selection. |
+| Select all objects | **Ctrl+A** |
 | Select a range of rows | **Shift+click** in the hierarchy |
 | Select nothing | Click empty space |
 | Find objects in the hierarchy | **Ctrl+F** |

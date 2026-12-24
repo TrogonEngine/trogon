@@ -119,6 +119,7 @@ func newCommandTable() []command {
 		{id: "edit.paste", label: "Paste", group: "Edit", key: ctrl(platform.KeyV), where: inScene | inDesign},
 		{id: "edit.duplicate", label: "Duplicate", group: "Edit", key: ctrl(platform.KeyD), where: inScene | inDesign},
 		{id: "edit.delete", label: "Delete", group: "Edit", key: k(platform.KeyDelete), where: everywhere},
+		{id: "edit.all", label: "Select all", group: "Edit", key: ctrl(platform.KeyA), where: inScene, run: (*studio).selectAll, off: stopped},
 		{id: "edit.next", label: "Select the next object", group: "Edit", key: k(platform.KeyTab), where: inScene, off: func(e *studio) error {
 			if len(e.nodes) == 0 {
 				return errors.New("the scene is empty")
