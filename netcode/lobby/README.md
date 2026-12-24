@@ -114,6 +114,13 @@ directory for admission and ready votes. Keep the queue and room ID together
 for `Room`, `Heartbeat`, `SetReady`, `Leave` and `Start`. Advance the
 local directory on each host, even if it receives no local players.
 
+Any host can show a room browser with `cluster.List(ctx, queue)`. It asks
+the owner of that queue and returns the same rooms as `directory.List`: open
+seats only, fullest first, then oldest. Take a seat with
+`cluster.Join(ctx, queue, room.ID, playerKey)`. If the owner cannot be
+reached, `List` returns an error instead of an empty list. Call it once per
+queue to show several regions or modes.
+
 Membership is exclusive within an owner. A game requiring one seat across
 different owners must enforce that rule at its authenticated gateway.
 Drain rooms before changing the peer set. A failed owner makes its queues
@@ -148,6 +155,7 @@ revision in SQL and retry on contention. A player can hold one seat across
 all queues in the pool. Heartbeats extend the usual 30-second lease.
 Requests expire old seats even after a restart. A successful `Start`
 removes the room and stores the roster in the same transaction.
+`List` reads the pool on any server and leaves out expired seats.
 
 If the reply is lost, call
 `cluster.RecoverStart(ctx, queue, room.ID, owner, server)` on any server
