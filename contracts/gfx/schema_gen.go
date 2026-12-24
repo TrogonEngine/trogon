@@ -9,25 +9,27 @@ import (
 
 // Component IDs, from the //god3:component lines.
 const (
-	MeshInstanceComponentID   core.ComponentID = 6
-	SceneLightComponentID     core.ComponentID = 7
-	CameraComponentID         core.ComponentID = 8
-	SunComponentID            core.ComponentID = 9
-	SceneFogComponentID       core.ComponentID = 15
-	SceneDecalComponentID     core.ComponentID = 16
-	MorphWeightsComponentID   core.ComponentID = 17
-	SceneLensComponentID      core.ComponentID = 18
-	SceneImpostorComponentID  core.ComponentID = 20
-	CapsuleShadowComponentID  core.ComponentID = 21
-	ScenePortalComponentID    core.ComponentID = 25
-	SceneScreenComponentID    core.ComponentID = 26
-	SceneVideoComponentID     core.ComponentID = 27
-	SceneFogVolumeComponentID core.ComponentID = 30
-	SceneAirComponentID       core.ComponentID = 31
-	SceneAuroraComponentID    core.ComponentID = 32
-	SceneSkyOpticsComponentID core.ComponentID = 33
-	SceneCloudsComponentID    core.ComponentID = 34
-	SceneClipPlayComponentID  core.ComponentID = 40
+	MeshInstanceComponentID       core.ComponentID = 6
+	SceneLightComponentID         core.ComponentID = 7
+	CameraComponentID             core.ComponentID = 8
+	SunComponentID                core.ComponentID = 9
+	SceneFogComponentID           core.ComponentID = 15
+	SceneDecalComponentID         core.ComponentID = 16
+	MorphWeightsComponentID       core.ComponentID = 17
+	SceneLensComponentID          core.ComponentID = 18
+	SceneImpostorComponentID      core.ComponentID = 20
+	CapsuleShadowComponentID      core.ComponentID = 21
+	ScenePortalComponentID        core.ComponentID = 25
+	SceneScreenComponentID        core.ComponentID = 26
+	SceneVideoComponentID         core.ComponentID = 27
+	SceneFogVolumeComponentID     core.ComponentID = 30
+	SceneAirComponentID           core.ComponentID = 31
+	SceneAuroraComponentID        core.ComponentID = 32
+	SceneSkyOpticsComponentID     core.ComponentID = 33
+	SceneCloudsComponentID        core.ComponentID = 34
+	SceneClipPlayComponentID      core.ComponentID = 40
+	SceneClothComponentID         core.ComponentID = 41
+	SceneClothColliderComponentID core.ComponentID = 42
 )
 
 // RegisterSchemas registers the schema of every component in this package
@@ -53,6 +55,8 @@ func RegisterSchemas(r *core.SchemaRegistry) error {
 		SceneSkyOptics{}.Schema(),
 		SceneClouds{}.Schema(),
 		SceneClipPlay{}.Schema(),
+		SceneCloth{}.Schema(),
+		SceneClothCollider{}.Schema(),
 	} {
 		if err := r.Register(s); err != nil {
 			return err
@@ -3384,6 +3388,331 @@ func (c *SceneClipPlay) DecodeState(src []byte, classes core.ClassMask) error {
 		}
 		if class == core.Derived || !classes.Has(class) {
 			return core.ClassNotStored("gfx.clip_play", d.Field(), class)
+		}
+		if err := c.SetField(d.Field(), d.Value()); err != nil {
+			return err
+		}
+	}
+	return d.Err()
+}
+
+// Schema returns the schema of SceneCloth.
+func (SceneCloth) Schema() core.ComponentSchema {
+	return core.ComponentSchema{
+		ID: 41, Name: "gfx.cloth", Version: 1,
+		Doc: "SceneCloth makes the gfx.mesh_instance of the same entity a sheet of cloth. Its mesh is the sheet at rest, in metres: a grid of even cells without a skin or targets. The points of the mesh inside the pin box follow the entity, for example a child of a hand or of a pole. Without any the sheet falls from where the entity starts. Bodies with gfx.cloth_collider push it. A world that is edited shows it at rest.",
+		Fields: []core.FieldSchema{
+			{ID: 1, Name: "pin_min", Kind: core.KindVec3, Class: core.Authored, Unit: "m", Doc: "PinMin and PinMax are the corners of the pin box in the mesh's space."},
+			{ID: 2, Name: "pin_max", Kind: core.KindVec3, Class: core.Authored, Unit: "m"},
+			{ID: 3, Name: "weight", Kind: core.KindFloat32, Class: core.Authored, Min: 0.01, HasMin: true, Max: 20, HasMax: true, Doc: "Weight is in kg/m². Stretch and Shear are the stiffness along and"},
+			{ID: 4, Name: "stretch", Kind: core.KindFloat32, Class: core.Authored, Min: 1, HasMin: true},
+			{ID: 5, Name: "shear", Kind: core.KindFloat32, Class: core.Authored, Min: 0.1, HasMin: true},
+			{ID: 6, Name: "bend", Kind: core.KindFloat32, Class: core.Authored, Min: 1e-07, HasMin: true},
+			{ID: 7, Name: "damping", Kind: core.KindFloat32, Class: core.Authored, Min: 0.001, HasMin: true, Doc: "Damping is the share of the speed lost in a second, and Drag scales"},
+			{ID: 8, Name: "drag", Kind: core.KindFloat32, Class: core.Authored, Min: 0.001, HasMin: true},
+			{ID: 9, Name: "thickness", Kind: core.KindFloat32, Class: core.Authored, Min: 0.001, HasMin: true, Unit: "m"},
+			{ID: 10, Name: "self_collision", Kind: core.KindBool, Class: core.Authored, Doc: "SelfCollision keeps the folds apart, at about twice the cost."},
+			{ID: 11, Name: "wind", Kind: core.KindVec3, Class: core.Authored, Doc: "Wind is in metres per second, and Gust how unsteady it is."},
+			{ID: 12, Name: "gust", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 4, HasMax: true},
+		},
+	}
+}
+
+// GetField returns the value of the field with the given ID, and false
+// if SceneCloth has no such field.
+func (c *SceneCloth) GetField(id core.FieldID) (core.Value, bool) {
+	switch id {
+	case 1:
+		return core.Vec3Value([3]float32(c.PinMin)), true
+	case 2:
+		return core.Vec3Value([3]float32(c.PinMax)), true
+	case 3:
+		return core.Float32Value(c.Weight), true
+	case 4:
+		return core.Float32Value(c.Stretch), true
+	case 5:
+		return core.Float32Value(c.Shear), true
+	case 6:
+		return core.Float32Value(c.Bend), true
+	case 7:
+		return core.Float32Value(c.Damping), true
+	case 8:
+		return core.Float32Value(c.Drag), true
+	case 9:
+		return core.Float32Value(c.Thickness), true
+	case 10:
+		return core.BoolValue(c.SelfCollision), true
+	case 11:
+		return core.Vec3Value([3]float32(c.Wind)), true
+	case 12:
+		return core.Float32Value(c.Gust), true
+	}
+	return core.Value{}, false
+}
+
+// SetField sets the field with the given ID. It fails if SceneCloth has no such
+// field, if v is of another kind, or if v does not fit the Go field.
+func (c *SceneCloth) SetField(id core.FieldID, v core.Value) error {
+	switch id {
+	case 1:
+		if v.Kind() != core.KindVec3 {
+			return core.KindMismatch("gfx.cloth", id, core.KindVec3, v)
+		}
+		c.PinMin = mgl32.Vec3(v.Vec3())
+		return nil
+	case 2:
+		if v.Kind() != core.KindVec3 {
+			return core.KindMismatch("gfx.cloth", id, core.KindVec3, v)
+		}
+		c.PinMax = mgl32.Vec3(v.Vec3())
+		return nil
+	case 3:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.cloth", id, core.KindFloat32, v)
+		}
+		c.Weight = v.Float32()
+		return nil
+	case 4:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.cloth", id, core.KindFloat32, v)
+		}
+		c.Stretch = v.Float32()
+		return nil
+	case 5:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.cloth", id, core.KindFloat32, v)
+		}
+		c.Shear = v.Float32()
+		return nil
+	case 6:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.cloth", id, core.KindFloat32, v)
+		}
+		c.Bend = v.Float32()
+		return nil
+	case 7:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.cloth", id, core.KindFloat32, v)
+		}
+		c.Damping = v.Float32()
+		return nil
+	case 8:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.cloth", id, core.KindFloat32, v)
+		}
+		c.Drag = v.Float32()
+		return nil
+	case 9:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.cloth", id, core.KindFloat32, v)
+		}
+		c.Thickness = v.Float32()
+		return nil
+	case 10:
+		if v.Kind() != core.KindBool {
+			return core.KindMismatch("gfx.cloth", id, core.KindBool, v)
+		}
+		c.SelfCollision = v.Bool()
+		return nil
+	case 11:
+		if v.Kind() != core.KindVec3 {
+			return core.KindMismatch("gfx.cloth", id, core.KindVec3, v)
+		}
+		c.Wind = mgl32.Vec3(v.Vec3())
+		return nil
+	case 12:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.cloth", id, core.KindFloat32, v)
+		}
+		c.Gust = v.Float32()
+		return nil
+	}
+	return core.UnknownField("gfx.cloth", id)
+}
+
+// HashState feeds the authored and runtime fields of SceneCloth to h in field ID
+// order, after the component ID. Editor and derived fields are not
+// simulation state and are left out.
+func (c *SceneCloth) HashState(h *core.StateHasher) {
+	h.Uint32(41)
+	h.Value(core.Vec3Value([3]float32(c.PinMin)))
+	h.Value(core.Vec3Value([3]float32(c.PinMax)))
+	h.Value(core.Float32Value(c.Weight))
+	h.Value(core.Float32Value(c.Stretch))
+	h.Value(core.Float32Value(c.Shear))
+	h.Value(core.Float32Value(c.Bend))
+	h.Value(core.Float32Value(c.Damping))
+	h.Value(core.Float32Value(c.Drag))
+	h.Value(core.Float32Value(c.Thickness))
+	h.Value(core.BoolValue(c.SelfCollision))
+	h.Value(core.Vec3Value([3]float32(c.Wind)))
+	h.Value(core.Float32Value(c.Gust))
+}
+
+// AppendState appends the fields of SceneCloth whose class is in classes to dst,
+// in the binary field encoding (see core.AppendField). Derived fields are
+// never written.
+func (c *SceneCloth) AppendState(dst []byte, classes core.ClassMask) []byte {
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 1, core.Vec3Value([3]float32(c.PinMin)))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 2, core.Vec3Value([3]float32(c.PinMax)))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 3, core.Float32Value(c.Weight))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 4, core.Float32Value(c.Stretch))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 5, core.Float32Value(c.Shear))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 6, core.Float32Value(c.Bend))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 7, core.Float32Value(c.Damping))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 8, core.Float32Value(c.Drag))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 9, core.Float32Value(c.Thickness))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 10, core.BoolValue(c.SelfCollision))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 11, core.Vec3Value([3]float32(c.Wind)))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 12, core.Float32Value(c.Gust))
+	}
+	return dst
+}
+
+// DecodeState sets the fields held in src, written by AppendState. A field
+// whose class is not in classes, or a derived field, is an error wrapping
+// core.ErrPersistClass: data for one use never carries another use's
+// fields. Unknown field IDs, such as retired fields in old data, are
+// skipped. Fields not in src keep their values.
+func (c *SceneCloth) DecodeState(src []byte, classes core.ClassMask) error {
+	d := core.NewFieldDecoder(src)
+	for d.Next() {
+		var class core.PersistenceClass
+		switch d.Field() {
+		case 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12:
+			class = core.Authored
+		default:
+			continue
+		}
+		if class == core.Derived || !classes.Has(class) {
+			return core.ClassNotStored("gfx.cloth", d.Field(), class)
+		}
+		if err := c.SetField(d.Field(), d.Value()); err != nil {
+			return err
+		}
+	}
+	return d.Err()
+}
+
+// Schema returns the schema of SceneClothCollider.
+func (SceneClothCollider) Schema() core.ComponentSchema {
+	return core.ComponentSchema{
+		ID: 42, Name: "gfx.cloth_collider", Version: 1,
+		Doc: "SceneClothCollider is a body that cloth can not pass: a box with rounded edges at the entity. Without a half size it is a sphere, and with one half size a capsule along that axis. The entity's scale does not apply. The 32 bodies nearest to a cloth count.",
+		Fields: []core.FieldSchema{
+			{ID: 1, Name: "half", Kind: core.KindVec3, Class: core.Authored, Min: 0, HasMin: true, Unit: "m"},
+			{ID: 2, Name: "radius", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m"},
+			{ID: 3, Name: "friction", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 4, HasMax: true},
+		},
+	}
+}
+
+// GetField returns the value of the field with the given ID, and false
+// if SceneClothCollider has no such field.
+func (c *SceneClothCollider) GetField(id core.FieldID) (core.Value, bool) {
+	switch id {
+	case 1:
+		return core.Vec3Value([3]float32(c.Half)), true
+	case 2:
+		return core.Float32Value(c.Radius), true
+	case 3:
+		return core.Float32Value(c.Friction), true
+	}
+	return core.Value{}, false
+}
+
+// SetField sets the field with the given ID. It fails if SceneClothCollider has no such
+// field, if v is of another kind, or if v does not fit the Go field.
+func (c *SceneClothCollider) SetField(id core.FieldID, v core.Value) error {
+	switch id {
+	case 1:
+		if v.Kind() != core.KindVec3 {
+			return core.KindMismatch("gfx.cloth_collider", id, core.KindVec3, v)
+		}
+		c.Half = mgl32.Vec3(v.Vec3())
+		return nil
+	case 2:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.cloth_collider", id, core.KindFloat32, v)
+		}
+		c.Radius = v.Float32()
+		return nil
+	case 3:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.cloth_collider", id, core.KindFloat32, v)
+		}
+		c.Friction = v.Float32()
+		return nil
+	}
+	return core.UnknownField("gfx.cloth_collider", id)
+}
+
+// HashState feeds the authored and runtime fields of SceneClothCollider to h in field ID
+// order, after the component ID. Editor and derived fields are not
+// simulation state and are left out.
+func (c *SceneClothCollider) HashState(h *core.StateHasher) {
+	h.Uint32(42)
+	h.Value(core.Vec3Value([3]float32(c.Half)))
+	h.Value(core.Float32Value(c.Radius))
+	h.Value(core.Float32Value(c.Friction))
+}
+
+// AppendState appends the fields of SceneClothCollider whose class is in classes to dst,
+// in the binary field encoding (see core.AppendField). Derived fields are
+// never written.
+func (c *SceneClothCollider) AppendState(dst []byte, classes core.ClassMask) []byte {
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 1, core.Vec3Value([3]float32(c.Half)))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 2, core.Float32Value(c.Radius))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 3, core.Float32Value(c.Friction))
+	}
+	return dst
+}
+
+// DecodeState sets the fields held in src, written by AppendState. A field
+// whose class is not in classes, or a derived field, is an error wrapping
+// core.ErrPersistClass: data for one use never carries another use's
+// fields. Unknown field IDs, such as retired fields in old data, are
+// skipped. Fields not in src keep their values.
+func (c *SceneClothCollider) DecodeState(src []byte, classes core.ClassMask) error {
+	d := core.NewFieldDecoder(src)
+	for d.Next() {
+		var class core.PersistenceClass
+		switch d.Field() {
+		case 1, 2, 3:
+			class = core.Authored
+		default:
+			continue
+		}
+		if class == core.Derived || !classes.Has(class) {
+			return core.ClassNotStored("gfx.cloth_collider", d.Field(), class)
 		}
 		if err := c.SetField(d.Field(), d.Value()); err != nil {
 			return err

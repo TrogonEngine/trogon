@@ -1687,6 +1687,116 @@
           "class": "authored"
         }
       ]
+    },
+    {
+      "id": 41,
+      "name": "gfx.cloth",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneCloth",
+      "version": 1,
+      "fingerprint": "369a4f2f2071ed9e",
+      "fields": [
+        {
+          "id": 1,
+          "name": "pin_min",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "pin_max",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "weight",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "stretch",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "shear",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "bend",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "damping",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 8,
+          "name": "drag",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 9,
+          "name": "thickness",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 10,
+          "name": "self_collision",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 11,
+          "name": "wind",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 12,
+          "name": "gust",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 42,
+      "name": "gfx.cloth_collider",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneClothCollider",
+      "version": 1,
+      "fingerprint": "b82168da3a9a3532",
+      "fields": [
+        {
+          "id": 1,
+          "name": "half",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "radius",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "friction",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
     }
   ]
 }
