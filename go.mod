@@ -22,8 +22,8 @@ require (
 	github.com/trogonengine/procedural v0.1.0
 	github.com/trogonengine/render v0.1.2-0.20261223230845-e4cf12de2f32
 	github.com/trogonengine/text v0.1.1
-	github.com/trogonengine/ui v0.0.0-20261221184452-d39a9c2061fd
-	github.com/trogonengine/ui/style v0.0.0-20261221184452-d39a9c2061fd
+	github.com/trogonengine/ui v0.0.0-20261224003109-4bb281aba238
+	github.com/trogonengine/ui/style v0.0.0-20261224003109-4bb281aba238
 	github.com/trogonengine/worlds v0.1.2-0.20261223211445-5d0d84a1d4a1
 	golang.org/x/mod v0.38.0
 	golang.org/x/sys v0.47.0
