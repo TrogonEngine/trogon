@@ -26,6 +26,7 @@ type tipArea struct {
 	r    image.Rectangle
 	text string
 	keys string // the shortcut, after a tip of one line
+	side bool   // about a row of a menu: the tip stands beside it
 }
 
 const (
@@ -41,7 +42,10 @@ func (p painter) tip(r image.Rectangle, text string) {
 
 // tipTarget is what a tip could be about now. Focus goes before the pointer.
 func (e *studio) tipTarget() tipArea {
-	if e.menu != nil || e.sheet != nil || e.closing != nil || e.game.host != nil || e.char.draft != nil || e.drag != nil || e.look != nil || e.access.inactive || e.painted.X == 0 {
+	if e.menu != nil {
+		return e.menuTip()
+	}
+	if e.sheet != nil || e.closing != nil || e.game.host != nil || e.char.draft != nil || e.drag != nil || e.look != nil || e.access.inactive || e.painted.X == 0 {
 		return tipArea{}
 	}
 	if e.access.focus != "" {
@@ -129,7 +133,7 @@ func (p painter) wrap(s string, width int) []string {
 // paintTip draws the tip in the top layer, under its control or above it.
 func (e *studio) paintTip(p painter) {
 	t := &e.tips
-	if !t.shown || e.menu != nil || e.sheet != nil || e.char.draft != nil {
+	if !t.shown || (e.menu != nil) != t.at.side || e.sheet != nil || e.char.draft != nil {
 		return
 	}
 	const step, margin = 17, 10
@@ -152,6 +156,12 @@ func (e *studio) paintTip(p painter) {
 	r := image.Rect(0, 0, w, h).Add(image.Pt(t.at.r.Min.X, t.at.r.Max.Y+6))
 	if r.Max.Y > p.size.Y-4 {
 		r = r.Add(image.Pt(0, t.at.r.Min.Y-6-h-r.Min.Y))
+	}
+	if t.at.side {
+		r = image.Rect(0, 0, w, h).Add(image.Pt(t.at.r.Max.X+10, min(t.at.r.Min.Y, p.size.Y-4-h)))
+		if r.Max.X > p.size.X-4 {
+			r = r.Add(image.Pt(t.at.r.Min.X-10-r.Max.X, 0))
+		}
 	}
 	r = r.Add(image.Pt(max(4, min(r.Min.X, p.size.X-4-w))-r.Min.X, max(4, r.Min.Y)-r.Min.Y))
 	p.box(r.Inset(-1), 6, theme.Edge, theme.Edge)

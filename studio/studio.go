@@ -210,6 +210,8 @@ type studio struct {
 	memory               viewMemory
 	menu                 *popup
 	tips                 tips
+	tour                 tour
+	browse               func(address string) error // opens the manual; nil for the browser
 	parts                partList
 	press                viewPress
 	clip                 *objectClip               // what Ctrl+C copied
@@ -413,6 +415,7 @@ func (e *studio) Init(a *core.App) error {
 	if e.start {
 		e.openProjects()
 	}
+	e.greet()
 	return nil
 }
 
@@ -451,6 +454,7 @@ func (e *studio) Build(a *core.App) error {
 			e.stepDesign(time.Now())
 			e.stepFly(time.Now())
 			e.stepTip(time.Now(), slices.ContainsFunc(events, func(ev core.InputEvent) bool { return ev.Kind == core.InputPress }))
+			e.stepTour()
 			e.pollUpdate()
 			e.pollLive()
 			e.pollGame()
@@ -730,8 +734,8 @@ func (e *studio) Shutdown(*core.App) error {
 }
 
 var (
-	errNoScreen    = errors.New("no screen: pass -screen screens/name.screen")
-	errNoCharacter = errors.New("no character: pass -character name.character")
+	errNoScreen    = errors.New("no screen is open. Choose one in Project settings, Maps & startup, then open the project again")
+	errNoCharacter = errors.New("no character is open. Choose one in Project settings, Maps & startup, then open the project again")
 )
 
 func (e *studio) execute(key platform.Key, ctrl bool) {

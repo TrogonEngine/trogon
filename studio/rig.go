@@ -185,7 +185,7 @@ func (e *studio) paintRig(p painter, left, mid, right image.Rectangle) {
 			}
 		}})
 	} else {
-		p.paragraph(x, z, y, "No additional slots found in the part library.", theme.Quiet, 3)
+		p.paragraph(x, z, y, "The parts of this project have no more slots.", theme.Quiet, 3)
 	}
 
 	y = p.panel(mid, "Slot", s.ID) + 8
@@ -235,7 +235,7 @@ func (e *studio) paintJointPanel(p painter, r image.Rectangle) {
 	y := p.panel(r, "Skeleton", fmt.Sprint(len(joints))) + 6
 	x, z := r.Min.X+pad, r.Max.X-pad
 	if len(joints) == 0 {
-		p.paragraph(x, z, y, "No named skin joints.", theme.Quiet, 2)
+		p.paragraph(x, z, y, "No named joints. Name the bones of the model and import it again.", theme.Quiet, 2)
 		return
 	}
 	length, adjustable := ed.Assembly().BoneLength(v.joint)

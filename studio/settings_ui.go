@@ -150,6 +150,7 @@ func (e *studio) paintSettings(p painter) {
 	}
 	p.icon(icon, x+31, y+mid, 20, theme.Jade)
 	p.text(image.Rect(x+52, y, split-8, y+2*mid), heading, 17, theme.Bright, true)
+	p.help(split-26, y+mid, heading)
 	firstModule := slices.IndexFunc(pages, isModule)
 	for i, page := range pages {
 		if firstModule >= 0 && i > firstModule {

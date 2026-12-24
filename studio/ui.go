@@ -176,6 +176,9 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 			e.draft.input = nil
 		}
 		for _, b := range e.buttons {
+			if pt.In(b.bounds) && b.disabled && e.sayWhy(b) {
+				break
+			}
 			if pt.In(b.bounds) && b.do != nil && !b.disabled {
 				b.do()
 				e.painted = image.Point{}
@@ -226,7 +229,7 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 			continue
 		}
 		if b.unavailable != nil {
-			e.fail(b.unavailable)
+			e.sayWhy(b)
 			e.redraw()
 			return
 		}
@@ -439,6 +442,8 @@ func (e *studio) paintAt(size, out image.Point) {
 	e.paintOutput(p)
 	e.paintSceneTabs(p)
 	e.paintAssets(p)
+	e.paintEmptyView(p)
+	e.paintTour(p)
 	if e.char.machine != nil {
 		e.buttons = slices.DeleteFunc(e.buttons, func(b button) bool { return !strings.HasPrefix(b.field, "machine/") })
 	}

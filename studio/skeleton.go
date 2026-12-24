@@ -86,7 +86,7 @@ func (e *studio) paintHierarchy(p painter, left, mid, right image.Rectangle) {
 	x, z := mid.Min.X+pad, mid.Max.X-pad
 	room = max(1, (mid.Max.Y-y-ctlH-2*pad)/rowH)
 	if len(h.uses) == 0 {
-		p.paragraph(x, z, y, "No slots or tracks reference this joint.", theme.Quiet, 3)
+		p.paragraph(x, z, y, "Nothing uses this joint. You can change it freely.", theme.Quiet, 3)
 	}
 	first = h.page * room
 	if first >= len(h.uses) {

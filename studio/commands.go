@@ -111,6 +111,10 @@ func newCommandTable() []command {
 		{id: "help.commands", label: "Find a command", group: "Help", key: both(platform.KeyP), where: everywhere, run: (*studio).openCommands},
 		{id: "help.shortcuts", label: "All shortcuts", group: "Help", key: k(keyAsk), where: everywhere, run: (*studio).openShortcuts},
 
+		{id: "help.presets", label: "Shortcuts like Blender or Unity", group: "Help", where: everywhere, run: (*studio).openKeyPresets},
+		{id: "help.docs", label: "Open the manual", group: "Help", where: everywhere, run: func(e *studio) { e.openManual(manualStart) }},
+		{id: "help.tour", label: "Show the tour", group: "Help", where: everywhere, run: (*studio).startTour, off: (*studio).canTour},
+
 		{id: "edit.undo", label: "Undo", group: "Edit", key: ctrl(platform.KeyZ), where: everywhere, off: edits, fn: func(s *Settings) *int { return &s.UndoKey }},
 		{id: "edit.redo", label: "Redo", group: "Edit", key: ctrl(platform.KeyY), where: everywhere, off: edits, fn: func(s *Settings) *int { return &s.RedoKey }},
 		{id: "edit.history", label: "Undo history", group: "Edit", key: both(platform.KeyH), where: everywhere, run: (*studio).openHistory, off: (*studio).canShowHistory},

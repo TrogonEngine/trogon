@@ -109,12 +109,13 @@ func (e *studio) paintScreenTabs(p painter) {
 	p.icon("assets", pad+8, mid, 16, theme.Soft)
 	p.text(image.Rect(pad+26, top, 108, bottom), "Screens", theme.Small, theme.Bright, true)
 	r := image.Rect(110, top+5, 142, bottom-5)
+	p.help(146, mid, "Screens")
 	if p.over(r) {
 		p.box(r, 4, theme.Raised, theme.Bevel)
 	}
 	p.icon("refresh", 126, mid, 14, theme.Soft)
 	p.register(r, button{name: "Refresh screens", field: "screen/refresh", do: e.refreshScreens})
-	x := 156
+	x := 174
 	end := p.size.X - 154
 	n := len(d.files)
 	active := slices.Index(d.files, filepath.ToSlash(d.s.Path()))

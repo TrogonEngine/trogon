@@ -114,6 +114,7 @@ func (l *listBox) rows() []listItem {
 
 func (l *listBox) run(e *studio, it listItem) {
 	if it.off || it.do == nil {
+		e.sayWhyRow(it.label)
 		return
 	}
 	if !l.stay {

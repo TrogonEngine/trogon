@@ -67,6 +67,7 @@ type Settings struct {
 	MoveCM         int  `json:"move_cm"`
 	OrbitPercent   int  `json:"orbit_percent"`
 	ShortcutHints  bool `json:"shortcut_hints"`
+	TourDone       bool `json:"tour_done"` // the first steps were seen or closed
 	// Shortcuts holds the keys that differ from Studio's own, as text so
 	// that settings stay comparable. See parseShortcuts.
 	Shortcuts string `json:"shortcuts,omitempty"`

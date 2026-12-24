@@ -153,7 +153,9 @@ func (e *studio) paintPreview(dst painter) {
 		p.fill(r, theme.Edge)
 	}
 	top.Max.X -= 280
-	p.text(top.Inset(5), d.title+"   /   "+d.name, theme.Body, theme.Bright, true)
+	named := top.Inset(5)
+	named.Max.X -= helpSize + 6
+	p.help(p.text(named, d.title+"   /   "+d.name, theme.Body, theme.Bright, true)+6, (top.Min.Y+top.Max.Y)/2, d.title)
 	for i, a := range []struct {
 		key, title string
 		fn         func()

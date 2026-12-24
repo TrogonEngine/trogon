@@ -271,7 +271,7 @@ func press(k platform.Key, ctrl bool) button { return button{key: k, ctrl: ctrl}
 
 func (p painter) register(r image.Rectangle, b button) {
 	b.bounds, b.shortcut = r, p.e.keyText(b.shortcut)
-	p.e.buttons = append(p.e.buttons, b)
+	p.e.buttons = append(p.e.buttons, p.e.explain(b))
 }
 
 // button draws a framed button and registers it.
@@ -346,7 +346,8 @@ func (p painter) panel(r image.Rectangle, title, note string) int {
 	p.fill(r, theme.Rail)
 	p.hline(r.Min.X, r.Max.X, r.Min.Y+headH-1, theme.Seam)
 	x := p.text(image.Rect(r.Min.X+pad, r.Min.Y, r.Max.X-pad, r.Min.Y+headH), title, theme.Body, theme.Bright, true)
-	p.put(image.Rect(x+10, r.Min.Y, r.Max.X-pad, r.Min.Y+headH), note, theme.Small, theme.Quiet, false, alignRight)
+	x = p.help(x+4, r.Min.Y+headH/2, title)
+	p.put(image.Rect(x+6, r.Min.Y, r.Max.X-pad, r.Min.Y+headH), note, theme.Small, theme.Quiet, false, alignRight)
 	return r.Min.Y + headH
 }
 

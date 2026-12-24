@@ -157,6 +157,8 @@ func (e *studio) paintAssetBar(p painter, r image.Rectangle) {
 	}
 	put("close", "close", "", "Close the assets panel", "", false, func(image.Point) { e.closeAssets() })
 	put("more", "more-options", "", "More for the selected file", "", false, func(at image.Point) { e.fileMenu(at) })
+	p.help(x-helpSize, (y0+y1)/2, "Assets")
+	x -= helpSize + 6
 	put("import", "import-asset", "Import", "Import files", "Copy files into the open folder. You can also drop them on the window.", busy, func(image.Point) { e.askImport() })
 	put("new", "add", "New", "New file or folder", "Make a folder, a material or a scene here", busy, func(at image.Point) { e.newMenu(at) })
 	kind := assetKinds[ui.kind]

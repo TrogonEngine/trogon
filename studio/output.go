@@ -204,6 +204,7 @@ func (e *studio) paintOutput(p painter) {
 		end = b.Min.X - 2
 	}
 	tool("close", "Close the panel", "", false, func() { e.openOutput(o.tab) })
+	x = p.help(x+2, mid, map[outputTab]string{problemsTab: "Problems", logTab: "Log"}[o.tab])
 	o.area = image.Rect(r.Min.X, r.Min.Y+outputHead+2, r.Max.X, r.Max.Y-4)
 	o.shown = max(1, o.area.Dy()/outputRow)
 	if o.tab == problemsTab {
@@ -252,7 +253,7 @@ func (e *studio) paintProblems(p painter, list []problem) {
 	o := &e.out
 	o.top = max(0, min(o.top, len(list)-o.shown))
 	if len(list) == 0 {
-		p.text(image.Rect(o.area.Min.X+outputInside+4, o.area.Min.Y, o.area.Max.X, o.area.Min.Y+outputRow), "No problems found", theme.Small, theme.Quiet, false)
+		p.text(image.Rect(o.area.Min.X+outputInside+4, o.area.Min.Y, o.area.Max.X, o.area.Min.Y+outputRow), emptyProblems, theme.Small, theme.Quiet, false)
 		return
 	}
 	for i, it := range list[o.top:min(len(list), o.top+o.shown)] {
@@ -301,11 +302,7 @@ func (e *studio) outputLine(i int) image.Rectangle {
 func (e *studio) paintLog(p painter, lines []logLine) {
 	o := &e.out
 	if len(lines) == 0 {
-		text := "Nothing here yet"
-		if o.find.text != "" || o.level != logInfo {
-			text = "No lines match"
-		}
-		p.text(image.Rect(o.area.Min.X+outputInside+4, o.area.Min.Y, o.area.Max.X, o.area.Min.Y+outputRow), text, theme.Small, theme.Quiet, false)
+		p.text(image.Rect(o.area.Min.X+outputInside+4, o.area.Min.Y, o.area.Max.X, o.area.Min.Y+outputRow), o.emptyLog(), theme.Small, theme.Quiet, false)
 		return
 	}
 	top := e.logTop(lines)

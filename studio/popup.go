@@ -96,6 +96,8 @@ func (e *studio) hitMenu(pt image.Point) bool {
 				b.begin(pt)
 			} else if !b.disabled {
 				b.do()
+			} else {
+				e.sayWhy(b)
 			}
 			e.painted = image.Point{}
 			return true

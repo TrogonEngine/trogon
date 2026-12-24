@@ -139,7 +139,9 @@ func (v *viewport) preview(s project.PreviewSettings, resetYaw bool) error {
 		t.Position, t.Scale = pos, scale
 		st.Get(entity, gfx.MeshInstanceComponentID).(*gfx.MeshInstance).Color = color
 	}
-	floor(0, vec{0, -.53, 0}, vec{half, .025, half}, mgl32.Vec4{.036, .040, .044, 1})
+	floor(0, vec{0, -.531, 0}, vec{half, .025, half}, mgl32.Vec4{.036, .040, .044, 1})
+	// The lines end 2 and 3 mm under floorLevel: a floor that lies there must
+	// cover them, and the ones along X cover the ones along Z.
 	for i := -gridRadius; i <= gridRadius; i++ {
 		a := mgl32.Vec4{.12, .13, .14, 1}
 		b := a
@@ -148,8 +150,8 @@ func (v *viewport) preview(s project.PreviewSettings, resetYaw bool) error {
 		}
 		j := 1 + 2*(i+gridRadius)
 		x := float32(i) * spacing
-		floor(j, vec{x, -.504, 0}, vec{thickness, .003, half}, a)
-		floor(j+1, vec{0, -.503, x}, vec{half, .003, thickness}, b)
+		floor(j, vec{x, -.506, 0}, vec{thickness, .003, half}, a)
+		floor(j+1, vec{0, -.505, x}, vec{half, .003, thickness}, b)
 	}
 	v.keepFloor(st)
 	st.Touch()

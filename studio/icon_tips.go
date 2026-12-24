@@ -20,5 +20,5 @@ func (e *studio) buttonTip(b button) tipArea {
 	case keys == "" && b.key != 0 && keyNames[b.key] != "":
 		keys = e.keyText(chord{key: b.key, ctrl: b.ctrl}.String())
 	}
-	return tipArea{b.bounds, b.name, keys}
+	return tipArea{r: b.bounds, text: b.name, keys: keys}
 }

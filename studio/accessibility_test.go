@@ -50,8 +50,8 @@ func TestAccessControls(t *testing.T) {
 	}
 	status := e.status
 	e.hit(center(save.Bounds), s.Size, false)
-	if e.status != status {
-		t.Fatal("disabled Save invoked")
+	if e.status == status || e.status != "Everything is saved." {
+		t.Fatal("disabled Save must only say why", e.status)
 	}
 	e.execute(platform.KeyEnter, true)
 	if e.access.focus != enabled[0] {

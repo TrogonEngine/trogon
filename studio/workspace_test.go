@@ -52,8 +52,9 @@ func TestStudioSettingsCatalog(t *testing.T) {
 			t.Fatal("incomplete reset", section.title)
 		}
 	}
-	// The changed shortcuts have a list of their own.
-	if len(fields)+1 != reflect.TypeOf(opts).NumField() {
+	// The changed shortcuts have a list of their own, and the Studio menu
+	// has the tour.
+	if len(fields)+2 != reflect.TypeOf(opts).NumField() {
 		t.Fatal("preference missing from panel")
 	}
 	opts.SaveKey = opts.PlayKey

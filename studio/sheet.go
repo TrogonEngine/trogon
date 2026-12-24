@@ -320,6 +320,8 @@ func (e *studio) hitSheet(pt image.Point) bool {
 			if b.do != nil && !b.disabled {
 				b.do()
 				e.painted = image.Point{}
+			} else if b.disabled {
+				e.sayWhy(b)
 			}
 			return true
 		}
@@ -477,7 +479,7 @@ func (e *studio) paintSheetRows(p painter, area image.Rectangle) {
 	}
 	s.top = max(0, min(s.top, len(s.all)-s.shown))
 	if len(s.all) == 0 {
-		p.text(image.Rect(area.Min.X+10, area.Min.Y, area.Max.X, area.Min.Y+sheetRowH), "Nothing found", theme.Body, theme.Quiet, false)
+		p.text(image.Rect(area.Min.X+10, area.Min.Y, area.Max.X, area.Min.Y+sheetRowH), s.emptySheet(), theme.Body, theme.Quiet, false)
 		return
 	}
 	for i := s.top; i < min(len(s.all), s.top+s.shown); i++ {

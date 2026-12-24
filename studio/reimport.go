@@ -165,7 +165,7 @@ func (e *studio) paintReimport(p painter, left, mid, right image.Rectangle) {
 	if len(item.Choices) > 0 {
 		step(x, z, y, "replacement", value, v.choose)
 	} else {
-		p.paragraph(x, z, y, "No alternatives found", theme.Quiet, 2)
+		p.paragraph(x, z, y, "Nothing here fits. Import a file that has this part, or keep the reference.", theme.Quiet, 2)
 	}
 	if len(item.Choices) > 0 && p.width(value, theme.Small, false) > z-x-2*stepW-20 {
 		p.paragraph(x, z, y+ctlH+6, value, theme.Soft, 4)

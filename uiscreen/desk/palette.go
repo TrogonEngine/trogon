@@ -207,7 +207,7 @@ func (p *palette) fill() {
 		return g
 	}
 	if len(items) == 0 {
-		p.list.AddChild(primitives.Box(p.d.s.text("No matching widgets", rowFont).Color(p.d.s.color("onSurface").WithAlpha(.6))).PaddingXY(8, 12))
+		p.list.AddChild(primitives.Box(p.d.s.text("Nothing found. Try a shorter word.", rowFont).Color(p.d.s.color("onSurface").WithAlpha(.6))).PaddingXY(8, 12))
 		return
 	}
 	if p.query.Get() != "" {

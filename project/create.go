@@ -19,8 +19,9 @@ import (
 // FirstScene is the scene of a project made by Create.
 const FirstScene = "scenes/main.scene"
 
-// starter is a scene with something to see: a floor and the sun, and for a
-// new project a cube to move. The meshes are the engine's own.
+// A new scene has something to see and to move: a floor, a cube and the sun.
+// The meshes are the engine's own. The floor is dark, because the sun makes a
+// light one white.
 const (
 	starterFloor = `    {
       "id": "%s",
@@ -34,7 +35,7 @@ const (
         },
         "gfx.mesh_instance": {
           "mesh": "0193a000-0000-7000-8000-000000000003",
-          "color": [0.7, 0.7, 0.7, 1]
+          "color": [0.2, 0.21, 0.22, 1]
         }
       }
     }`
@@ -94,13 +95,9 @@ func SceneName(text, dir string) (string, error) {
 	return name, nil
 }
 
-// CreateScene writes a new scene with a floor and the sun, and its .meta
-// file. It never replaces a file.
+// CreateScene writes a new scene with a floor, a cube and the sun, and its
+// .meta file. It never replaces a file.
 func CreateScene(root, name string) error {
-	return createScene(root, name, starterFloor, starterSun)
-}
-
-func createScene(root, name string, parts ...string) error {
 	if path.Ext(name) != ".scene" || !filepath.IsLocal(name) {
 		return fmt.Errorf("invalid scene name %q", name)
 	}
@@ -114,6 +111,7 @@ func createScene(root, name string, parts ...string) error {
 	if err != nil {
 		return err
 	}
+	parts := []string{starterFloor, starterCube, starterSun}
 	for i, part := range parts {
 		parts[i] = fmt.Sprintf(part, uuid.New())
 	}
@@ -161,7 +159,7 @@ func Create(dir, name string) error {
 	if err := os.MkdirAll(filepath.Join(dir, "assets"), 0o755); err != nil {
 		return err
 	}
-	if err := createScene(dir, FirstScene, starterFloor, starterCube, starterSun); err != nil {
+	if err := CreateScene(dir, FirstScene); err != nil {
 		return err
 	}
 	f, err := ReadSettings(dir)

@@ -25,10 +25,11 @@ var shapes = []struct {
 	mesh uuid.UUID
 	size vec
 	lift float32 // of the centre over the floor
+	tone [4]float32
 }{
-	{"Cube", uuid.UUID(testscene.MeshGUID(testscene.ShapeCube)), vec{.5, .5, .5}, .5},
-	{"Sphere", uuid.UUID(testscene.MeshGUID(testscene.ShapeSphere)), vec{.5, .5, .5}, .5},
-	{"Floor", uuid.UUID(testscene.MeshGUID(testscene.ShapeFloor)), vec{5, 1, 5}, 0},
+	{"Cube", uuid.UUID(testscene.MeshGUID(testscene.ShapeCube)), vec{.5, .5, .5}, .5, [4]float32{.7, .7, .7, 1}},
+	{"Sphere", uuid.UUID(testscene.MeshGUID(testscene.ShapeSphere)), vec{.5, .5, .5}, .5, [4]float32{.7, .7, .7, 1}},
+	{"Floor", uuid.UUID(testscene.MeshGUID(testscene.ShapeFloor)), vec{5, 1, 5}, 0, [4]float32{.2, .21, .22, 1}}, // as in a new scene: a lighter one is white in the sun
 }
 
 var roleNames = map[map2d.Role]string{map2d.Solid: "Tile", map2d.Goal: "Goal", map2d.Player: "Player", map2d.Unsupported: "Unsupported collider"}
@@ -138,7 +139,7 @@ func (e *studio) addItems(at *image.Point) []popupItem {
 	for i, s := range shapes {
 		items = append(items, add([]string{"cube", "cube", "grid"}[i], s.name, s.lift, func(p vec) []world.SceneComponent {
 			return []world.SceneComponent{placed(p, s.size, ahead), {Name: "gfx.mesh_instance", Fields: []world.SceneField{
-				{ID: 1, Value: core.UUIDValue(s.mesh)}, {ID: 3, Value: core.Vec4Value([4]float32{.7, .7, .7, 1})}}}}
+				{ID: 1, Value: core.UUIDValue(s.mesh)}, {ID: 3, Value: core.Vec4Value(s.tone)}}}}
 		}))
 	}
 	light := func(name string, kind uint64, lift, strength float32, turn mgl32.Quat) popupItem {

@@ -114,7 +114,7 @@ func (e *studio) paintFrameReport(p painter) {
 		return
 	}
 	p.button(image.Rect(w-380, 14, w-250, 46), action{label: "Inspect pixels", off: v.waiting}, button{field: "gpu/inspect", do: func() { v.inspect = &pixelInspector{queued: true} }})
-	p.text(image.Rect(20, 8, w-388, 54), "Viewport GPU passes", 18, theme.Bright, true)
+	p.help(p.text(image.Rect(20, 8, w-420, 54), "Viewport GPU passes", 18, theme.Bright, true)+6, 31, "GPU passes")
 	p.button(image.Rect(w-237, 14, w-120, 46), action{label: "Capture", key: "R", primary: true, off: v.waiting}, button{field: "gpu/again", do: e.captureFrame})
 	p.button(image.Rect(w-108, 14, w-16, 46), action{label: "Close", key: "Esc"}, button{field: "gpu/close", do: e.closeFrameReport})
 	note := ""

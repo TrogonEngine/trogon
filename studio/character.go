@@ -588,6 +588,9 @@ func (e *studio) paintDialogue(p painter, dock image.Rectangle) {
 	if e.play == nil && len(pre.Lines) > 0 {
 		p.button(image.Rect(x0, dock.Max.Y-pad-ctlH, x1, dock.Max.Y-pad), action{icon: "play", label: "Audition line", key: functionKey(e.options().PlayKey)}, press(keyPlay, false))
 	}
+	if len(pre.Lines) == 0 {
+		y = p.paragraph(x0, x1, y+8, "No lines yet. Press New line and type what the character says.", theme.Quiet, 4)
+	}
 	y += 12
 	if a := c.aud; a != nil {
 		y = p.section(dock, y, "Audition", "on a copy")
