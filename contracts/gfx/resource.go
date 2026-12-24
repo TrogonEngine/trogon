@@ -408,6 +408,9 @@ type BufferDesc struct {
 	Size  uint64 // bytes; a multiple of 4
 	Usage BufferUsage
 	Tag   MemoryTag // what the memory is for, in VRAM accounting
+	// Async lets the second queue of an [AsyncDevice] use the buffer too.
+	// It needs [FeatureAsyncCompute].
+	Async bool
 }
 
 // TextureDesc describes a 2D texture, a 2D array or a cube (array).

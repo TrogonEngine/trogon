@@ -84,6 +84,9 @@ const (
 	// FeatureBindlessTextures: a bind group may hold an array of textures
 	// ([BindingLayout].Count) that a shader indexes with any value.
 	FeatureBindlessTextures
+	// FeatureAsyncCompute: the device is an [AsyncDevice] with a second
+	// queue, which runs compute work beside the drawing.
+	FeatureAsyncCompute
 )
 
 // Has reports whether every feature in f2 is in f.
