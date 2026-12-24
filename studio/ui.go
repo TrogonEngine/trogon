@@ -148,6 +148,7 @@ func (e *studio) hit(pt, size image.Point, ctrl bool) {
 }
 
 func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
+	e.act()
 	e.pendingPick, e.look, e.press.down = nil, nil, false
 	if e.hitSheet(pt) || e.hitMenu(pt) || e.clickNumber(pt) {
 		return
@@ -477,6 +478,7 @@ func (e *studio) paintAt(size, out image.Point) {
 	e.paintMenu(p)
 	e.paintSheet(p)
 	e.paintTip(p)
+	e.paintRefusal(p)
 }
 
 // title is the open file, and whether it has unsaved edits.

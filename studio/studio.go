@@ -214,6 +214,7 @@ type studio struct {
 	tour                 tour
 	show3D               viewShow
 	quarters             quarters
+	refusal              refusalNote
 	tabPlaces            []tabPlace
 	picture              viewPicture
 	pictures             string // where pictures go; empty for the usual folder
@@ -466,6 +467,7 @@ func (e *studio) Build(a *core.App) error {
 			e.stepDesign(time.Now())
 			e.stepFly(time.Now())
 			e.stepPress(time.Now())
+			e.stepRefusal(time.Now())
 			e.stepTip(time.Now(), slices.ContainsFunc(events, func(ev core.InputEvent) bool { return ev.Kind == core.InputPress }))
 			e.stepTour()
 			e.pollUpdate()
@@ -758,6 +760,7 @@ var (
 )
 
 func (e *studio) execute(key platform.Key, ctrl bool) {
+	e.act()
 	if e.closing != nil || e.quitApproved {
 		e.closeKey(key)
 		return
@@ -1194,7 +1197,12 @@ func (e *studio) advance(ticks int) {
 }
 
 // fail shows an error in the status line.
-func (e *studio) fail(err error) { e.status = err.Error(); e.failed = e.status; e.note(err) }
+func (e *studio) fail(err error) {
+	e.status = err.Error()
+	e.failed = e.status
+	e.note(err)
+	e.refuse(err)
+}
 
 func (e *studio) remember() {
 	if err := e.checkpoint(); err != nil {

@@ -482,6 +482,7 @@ func (e *studio) keysFree(ctrl bool) bool {
 // false when nothing about the key was changed: then the press goes on to
 // execute as it always did.
 func (e *studio) pressKey(key platform.Key, ctrl bool) bool {
+	e.act()
 	c := chord{key: key, ctrl: ctrl, shift: e.access.shift, alt: e.alt}
 	if e.design.on {
 		c.ctrl, c.shift, c.alt = e.design.mods.IsCtrl(), e.design.mods.IsShift(), e.design.mods&event.ModAlt != 0
