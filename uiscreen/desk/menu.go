@@ -2,6 +2,7 @@ package desk
 
 import (
 	"github.com/trogonengine/ui/geometry"
+	"github.com/trogonengine/ui/screen"
 )
 
 // Over reports whether a point of the window is on the canvas.
@@ -70,7 +71,14 @@ func (d *Desk) ShowMenu(p geometry.Point) {
 	}
 	var items []Command
 	if d.typeable(n) && !many {
-		items = append(items, Command{Label: "Edit text", Icon: "text", Key: "Enter", Do: d.EditText})
+		label := d.translated(n)
+		if label == "" {
+			label = "Edit text"
+		}
+		items = append(items, Command{Label: label, Icon: "text", Key: "Enter", Do: d.EditText})
+		if d.value(n, "textKey").Kind != screen.NoValue {
+			items = append(items, d.fixText(n, d.textOf(n)))
+		}
 	}
 	items = append(items,
 		Command{Label: "Rename", Off: many || effect, Do: d.EditName},

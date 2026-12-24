@@ -81,6 +81,8 @@ type buttonPainter struct {
 	from *button.Widget
 	icon bool // only the icon shows
 	on   func() bool
+	// framed makes a button without a picture look like one.
+	framed bool
 }
 
 func (buttonPainter) ButtonHeight(button.Size) float32 { return rowHeight }
@@ -103,6 +105,9 @@ func (p buttonPainter) PaintButton(canvas widget.Canvas, st button.PaintState) {
 		canvas.DrawRoundRect(b, on.WithAlpha(.16), 5)
 	case st.Hovered:
 		canvas.DrawRoundRect(b, on.WithAlpha(.09), 5)
+	}
+	if p.framed {
+		canvas.StrokeRoundRect(b.Expand(-.5), on.WithAlpha(.2), 5, 1)
 	}
 	if st.Focused && !st.Disabled {
 		canvas.StrokeRoundRect(b.Expand(-.75), p.s.accent(), 5, 1.5)

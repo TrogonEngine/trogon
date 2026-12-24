@@ -110,7 +110,7 @@ func (i *inspector) refresh() {
 		return
 	}
 	groups, hidden := i.groups(nodes)
-	key := fmt.Sprint(i.d.selection(), nodes[0].Type, i.more, hidden)
+	key := fmt.Sprint(i.d.selection(), nodes[0].Type, i.more, hidden, i.d.translated(nodes[0]))
 	for _, g := range groups {
 		for _, p := range g.props {
 			key += " " + p.Name + strings.Join(p.Choices, "/")
@@ -265,6 +265,9 @@ func (i *inspector) build(nodes []*screen.Node, groups []group, hidden int) {
 			w, show := s.row(d, p, def)
 			i.fields = append(i.fields, row{p, show})
 			i.rows.AddChild(w)
+			if label := d.translated(nodes[0]); p.Name == "textKey" && label != "" && len(nodes) == 1 {
+				i.rows.AddChild(d.translateButton(label))
+			}
 		}
 	}
 	if hidden == 0 {

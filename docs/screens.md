@@ -195,7 +195,7 @@ Press **Ctrl+S** before switching tabs. Each screen opens with a fresh undo hist
 | Select a widget or move up to its container | Click or **Esc** |
 | Select more widgets | **Ctrl+click**, or drag a box on an empty part. Hold **Shift** to add a box to the selection. |
 | Select all widgets in the container | **Ctrl+A** |
-| Edit a text on the canvas | Double-click or **Enter** |
+| Edit a text on the canvas, also a translated one | Double-click or **Enter** |
 | Open the menu of a widget | Right-click or the **Menu** key |
 | Resize a widget | Drag a corner or edge |
 | Move in a Stack or reorder among siblings | Arrow keys. Hold **Shift** for 10-point moves in a Stack. |
@@ -217,6 +217,8 @@ Click **Compare sizes** in the toolbar to see the screen on a phone, a tablet an
 The line below the canvas reports file errors and widgets that do not fit. Studio preserves comments and property order.
 
 - **Check translations.** Set `textKey` on the widget and add `locale/en.json` to the project. **Ctrl+L** cycles through English, a test translation with brackets and about 40% longer text, then your other languages.
+- **Edit translations.** Double-click a translated text, or press **Edit text in de.json** in the inspector. A label names the language file that takes the text: the one of the language that shows, or `en.json` for the test translation. **Enter** writes it to that file at once, and every screen with the same key shows it. If the file does not have the key yet, it is added. Everything else in the file stays as it is. Keep placeholders such as `{name}`: Studio refuses a text without them. Texts with plural forms are changed in the file itself.
+- **Undo translations.** **Ctrl+Z** and **Ctrl+Y** also cover these edits, in order with those of the screen. The undo steps end when you open another screen, and the language file keeps its text. If another program has changed the same text, its version stays.
 - **Check sizes.** Save with **Ctrl+S** in UI Design. Studio checks the preview size plus 16:9, 21:9 and 4:3 in every language. The status line names the first widget that does not fit.
 - **Recover edits.** After a pause in input, Studio records edits in `.engine/journal`. Session restore replays unsaved edits by default. If restore is off, [reopen with `-recover`](getting-started.md#recover).
 - **Resolve a disk change.** The first **Ctrl+S** warns if another editor changed the file. Check the other version before pressing **Ctrl+S** again to replace it. Autosave never confirms replacement.

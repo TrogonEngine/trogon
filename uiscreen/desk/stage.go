@@ -336,7 +336,7 @@ func (s *stage) key(ctx widget.Context, e *event.KeyEvent) bool {
 		case event.KeyA:
 			d.selectAll()
 		default:
-			return s.giveKey(ctx, e)
+			return d.historyKey(e) || s.giveKey(ctx, e)
 		}
 		return true
 	}
@@ -441,6 +441,9 @@ var (
 // Draw draws the canvas, and what goes on over it.
 func (s *stage) Draw(ctx widget.Context, canvas widget.Canvas) {
 	s.BoxWidget.Draw(ctx, canvas)
+	if s.edit != nil && s.edit.about != "" {
+		s.drawAbout(canvas, s.edit)
+	}
 	f := s.d.ed.File()
 	if f == nil || s.d.ed.Err() != nil || s.edit != nil {
 		return
