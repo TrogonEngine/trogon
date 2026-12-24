@@ -22,7 +22,8 @@ func giScene(bake bool) Scene {
 	return func(_ *core.App, r *render.Renderer, w, h uint32) (*gfx.FramePacket, error) {
 		sky := daySky()
 		p := &gfx.FramePacket{Frame: 1, Revision: 1, Sun: Sun(mgl32.Vec3{0.35, -1, 0.25}, 3, true),
-			Environment: gfx.Environment{Sky: sky, Intensity: 1}}
+			// The plain occlusion kernel draws steps along the corners.
+			Environment: gfx.Environment{Sky: sky, Intensity: 1, AO: gfx.AmbientOcclusion{Horizon: true}}}
 		p.Sun.ShadowDistance = 20
 
 		b := giBuilder{r: r, p: p}
@@ -153,7 +154,9 @@ func (b *giBuilder) bake(lo, hi mgl32.Vec3, res [3]int) (*gfx.IrradianceVolume, 
 			s.Emissive = append(s.Emissive, mat[1])
 		}
 	}
-	v, err := gi.Bake(s, lo, hi, res, gi.Options{Samples: 1024})
+	// The sun's patch is small and bright. With few rays per probe, their
+	// noise shows as blotches on the walls.
+	v, err := gi.Bake(s, lo, hi, res, gi.Options{Samples: 4096})
 	if err != nil {
 		return nil, err
 	}
