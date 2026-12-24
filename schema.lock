@@ -174,7 +174,7 @@
           "name": "type",
           "kind": "uint",
           "class": "authored",
-          "enum": "point|spot|rect|disc"
+          "enum": "point|spot|rect|disc|tube"
         },
         {
           "id": 2,

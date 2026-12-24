@@ -168,14 +168,14 @@ func (SceneLight) Schema() core.ComponentSchema {
 		ID: 7, Name: "gfx.light", Version: 1,
 		Doc: "SceneLight is a point, spot or area light at the entity's world.global_transform. A spot light points down the entity's local -Z, and an area light faces it, its height along local +Y.",
 		Fields: []core.FieldSchema{
-			{ID: 1, Name: "type", Kind: core.KindUint, Class: core.Authored, Max: 3, HasMax: true, Doc: "Type is the [LightType]: point, spot, rectangle or disc.", Enum: "point|spot|rect|disc"},
+			{ID: 1, Name: "type", Kind: core.KindUint, Class: core.Authored, Max: 4, HasMax: true, Doc: "Type is the [LightType]: point, spot, rectangle, disc or tube.", Enum: "point|spot|rect|disc|tube"},
 			{ID: 2, Name: "color", Kind: core.KindVec3, Class: core.Authored, Min: 0, HasMin: true, Doc: "Color is linear RGB.", Colour: true},
 			{ID: 3, Name: "intensity", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Doc: "Intensity multiplies Color; light falls off with the inverse square."},
 			{ID: 4, Name: "range", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Range is where the light fades to zero."},
 			{ID: 5, Name: "inner", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1.5707964, HasMax: true, Unit: "rad", Doc: "Inner and Outer are a spot light's cone half-angles."},
 			{ID: 6, Name: "outer", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1.5707964, HasMax: true, Unit: "rad"},
 			{ID: 7, Name: "shadows", Kind: core.KindBool, Class: core.Authored, Doc: "Shadows requests one map for a spot, five for a wide spot or six for a point light."},
-			{ID: 8, Name: "width", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Width and Height are an area light's size: a disc's diameter is Width."},
+			{ID: 8, Name: "width", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Width and Height are an area light's size: a disc's diameter is"},
 			{ID: 9, Name: "height", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m"},
 			{ID: 10, Name: "two_sided", Kind: core.KindBool, Class: core.Authored, Doc: "TwoSided makes an area light glow on its back too."},
 			{ID: 11, Name: "profile", Kind: core.KindVec4, Class: core.Authored, Min: 0, HasMin: true, Max: 1, HasMax: true, Doc: "Profile gives four angular brightness samples. Zero leaves the default distribution."},
@@ -233,7 +233,7 @@ func (c *SceneLight) SetField(id core.FieldID, v core.Value) error {
 		if v.Kind() != core.KindUint {
 			return core.KindMismatch("gfx.light", id, core.KindUint, v)
 		}
-		f := core.FieldSchema{ID: 1, Name: "type", Kind: core.KindUint, Class: core.Authored, Max: 3, HasMax: true, Enum: "point|spot|rect|disc"}
+		f := core.FieldSchema{ID: 1, Name: "type", Kind: core.KindUint, Class: core.Authored, Max: 4, HasMax: true, Enum: "point|spot|rect|disc|tube"}
 		if err := f.ValidateValue(v); err != nil {
 			return err
 		}

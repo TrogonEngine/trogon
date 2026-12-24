@@ -446,6 +446,10 @@ const (
 	// LightDisc is a disc of Width metres across that glows on its front
 	// side, the one Direction points to.
 	LightDisc
+	// LightTube is a glowing tube with round ends, Width metres long and
+	// Height metres thick. It lies along the side that is a rectangle's
+	// Width, and glows all around.
+	LightTube
 )
 
 // Light is a point, spot or area light. A view shades with up to
@@ -477,14 +481,16 @@ type Light struct {
 	// Shadows asks for a shadow map (§6 indoor lighting): one for a spot,
 	// six cube faces for a point light. An area light casts from its
 	// centre: one face over its front, and a second over its back when it
-	// is two-sided; its size softens the shadow and Radius is unused.
+	// is two-sided; its size softens the shadow and Radius is unused. A
+	// tube light casts from its centre too, six faces like a point light.
 	Shadows bool
 	// Radius is the light source's size in metres: its shadows soften
 	// with the distance from their caster. 0 means [DefaultLightRadius];
 	// below 0, shadows are hard.
 	Radius float32
 	// Width and Height are an area light's size in metres: a rectangle's
-	// sides along its right and Up axes, a disc's diameter (Width).
+	// sides along its right and Up axes, a disc's diameter (Width), a
+	// tube's length and diameter.
 	Width, Height float32
 	// Up is the direction of a rectangle's Height side, turned to lie in
 	// its plane; zero means world +Y (or +Z for a light facing up or down).

@@ -32,8 +32,8 @@ type MeshInstance struct {
 //
 //god3:component name=gfx.light id=7 version=1
 type SceneLight struct {
-	// Type is the [LightType]: point, spot, rectangle or disc.
-	Type uint8 `god3:"id=1,name=type,class=authored,max=3,enum=point|spot|rect|disc"`
+	// Type is the [LightType]: point, spot, rectangle, disc or tube.
+	Type uint8 `god3:"id=1,name=type,class=authored,max=4,enum=point|spot|rect|disc|tube"`
 	// Color is linear RGB.
 	Color mgl32.Vec3 `god3:"id=2,name=color,class=authored,min=0,colour"`
 	// Intensity multiplies Color; light falls off with the inverse square.
@@ -45,7 +45,8 @@ type SceneLight struct {
 	Outer float32 `god3:"id=6,name=outer,class=authored,min=0,max=1.5707964,unit=rad"`
 	// Shadows requests one map for a spot, five for a wide spot or six for a point light.
 	Shadows bool `god3:"id=7,name=shadows,class=authored"`
-	// Width and Height are an area light's size: a disc's diameter is Width.
+	// Width and Height are an area light's size: a disc's diameter is
+	// Width; a tube is Width long, along local X, and Height thick.
 	Width  float32 `god3:"id=8,name=width,class=authored,min=0,unit=m"`
 	Height float32 `god3:"id=9,name=height,class=authored,min=0,unit=m"`
 	// TwoSided makes an area light glow on its back too.
