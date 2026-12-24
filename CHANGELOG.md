@@ -8,12 +8,64 @@
 - Right-click menus on objects and on empty space, and one Add object menu with shapes, lights and terrain
 - Rename, duplicate and delete objects in 3D, with everything under them
 - Position, rotation and scale in the inspector, to type or drag
+- Fly through the 3D view: hold the right mouse button and use **W A S D**, **Q** and **E**
+- Axes in the corner of the 3D view, to look from the top, the front or any other side
+- A view without perspective, with **O**
+- Frame everything, with **Home** or **Shift+F**, or by right-clicking empty space
+- Studio remembers the camera of each scene
+- Saved views: keep camera positions of a scene and go back to them
+- Copy, cut and paste objects with everything under them, also between open scenes. Links inside the copy follow the copy
+- Drag a handle or an object with Alt or Shift to move a copy
+- Drag from empty space to select what the box touches. Ctrl adds. A click on empty space selects nothing
+- Click the same place again to reach the object behind
+- Scale one axis with the three scale handles, or all axes with the one in the middle
+- With snapping on, turns land on 15 degrees and scales on tenths. Hold Ctrl during a drag to turn snapping off, or on if it is off
+- Press End to put an object on the surface below it
+- Align several objects or space them evenly from the right-click menu
+- The hierarchy shows children under their parents. The arrow of a parent folds and unfolds it, and selecting a folded object in the view opens its parents
+- Drag rows onto another object to make them its children, or to **Move to the top level**. They keep their place in the world
+- Search the hierarchy by name, type or component with **Ctrl+F**
+- The hierarchy scrolls with the mouse wheel and a scroll bar, and follows what you select in the view. The pages are gone
+- Hide an object in the editor with the eye of its row, or protect it with the lock. Games still show hidden objects. A locked object cannot be clicked in the view, moved or deleted
+- **Shift**+click selects a range of rows in the hierarchy
+- Cameras, meshes, terrain, lights, groups and empty objects have their own icons in the hierarchy
+- Group the selected objects with **Ctrl+G** and ungroup them with **Ctrl+Shift+G**, or from the right-click menu
+- Every component of the selected object in the inspector, in one list that scrolls, with all fields editable
+- Add component, with a searchable list
+- Copy, paste, reset and remove a component from the menu on its section
+- A small button that puts a changed value back to its default
+- A colour picker with hue, saturation, brightness and alpha
+- Sliders for the strength, range and angles of a light, and for the preview light of a character
+- Tooltips that say what a field or a button does
+- Rename an object by clicking its name at the top of the inspector
+- Rigid bodies and joints can be added and edited in Studio
+- Make a new scene with **Ctrl+Shift+N** and open one with **Ctrl+O**, without leaving Studio
+- Tabs for the open scenes, with a mark on unsaved ones. Closing one asks to save, discard or keep it
+- A start page with your recent projects, **Open folder** and **New project**. It shows when Studio starts without a project
+- Find and run any command, also those of extensions, with **Ctrl+Shift+P**
+- A list of all shortcuts on **?**, where you can change each one
+- An undo history. Click a step to go back or forward to it
+- Names and shortcuts of icon buttons when the pointer rests on them or the keyboard is on them
 
 ### Changed
 
 - The move handles show as soon as something is selected, and **R** rotates
 - **F** frames the selected object at its size
 - The inspector's Fields button is called Details
+- A click that shakes by up to 3 points no longer moves an object
+- The mouse wheel zooms by default, towards the point under the pointer
+- Sums such as `1.5*2` work in every field where a number is typed, also in the 2D inspector and in the dialogue editor
+- A number field starts with its value selected; the arrow keys, Home, End and Ctrl+C, X and V work in it
+- Angles show in degrees in the 3D inspector
+- With several objects selected, the inspector shows the components they share and changes all of them in one step
+- `editor` without `-project` opens the start page and no longer the example project
+- Without `-scene`, a project opens with the scenes that were open last
+- The folder in the top bar opens scenes. The gear opens Project settings. Studio settings are in the menu beside it
+- Camera, Effects and GPU passes moved from the status bar to the **View** menu at the top of the 3D view
+
+### Fixed
+
+- Rolling the wheel away from you zooms in. It was the wrong way round
 
 ## v0.1.0 - 2026-12-21
 

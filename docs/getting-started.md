@@ -11,7 +11,7 @@ You need a desktop and Go 1.27 or later. Run these commands in a shell to open t
 ```sh
 git clone https://github.com/TrogonEngine/editor.git
 cd editor
-CGO_ENABLED=0 go run ./cmd/editor
+CGO_ENABLED=0 go run ./cmd/editor -project examples/minimal
 ```
 
 1. In **3D**, select the marker in **Hierarchy**. Press an arrow key to move it, then **Ctrl+Z** to put it back.
@@ -38,7 +38,9 @@ Install the standalone `editor` command once. It builds the current main revisio
 CGO_ENABLED=0 go install github.com/trogonengine/editor/cmd/editor@main
 ```
 
-Add the Go executable directory to your PATH if needed. Use `go env GOBIN` to find it. If that prints a blank line, use `$(go env GOPATH)/bin`. From the editor repository root, run `editor` to open the example. From any directory, pass your project's path.
+Add the Go executable directory to your PATH if needed. Use `go env GOBIN` to find it. If that prints a blank line, use `$(go env GOPATH)/bin`. Run `editor` to see the start page, or pass your project's path.
+
+The start page lists your recent projects. A project whose folder is gone stays in the list, marked as missing, until you remove it. **Open folder** finds a project on your disk. **New project** makes a folder with one small scene in it.
 
 ```sh
 editor -project /path/to/project
@@ -52,7 +54,7 @@ editor -project /path/to/project -scene scenes/a.scene,scenes/b.scene -screen ui
 
 | Flag | Effect |
 | --- | --- |
-| `-project` | Choose the project directory. The default is `examples/minimal` relative to your working directory. |
+| `-project` | Choose the project directory. Without it, Studio opens the start page. With `-scene`, it uses `examples/minimal` under your working directory. |
 | `-scene` | Open one or more scenes. Separate paths with commas. |
 | `-screen` | Open a [screen](screens.md). The fallback is `screens/hud.screen`. A missing file is created on save. Use `-screen=""` to disable UI Design. |
 | `-character` | Open a [character preset](characters.md). Use `-character=""` to disable the Character view. |
@@ -80,22 +82,76 @@ The top bar switches views. The status bar shows shortcuts for the active view w
 | Switch from 3D to 2D, UI Design or Character | **V**, **U** or **C**, respectively |
 | Turn the 3D view | Drag with the right mouse button, or **Q/E** |
 | Pan the view | Drag with the middle mouse button, or **Shift** and the right one. In 2D the right button pans too. |
-| Zoom | Mouse wheel or **+/−** |
+| Zoom | Mouse wheel, towards the pointer, or **+/−** |
+| Fly in 3D | Hold the right mouse button and use **W A S D**. **E** goes up, **Q** goes down, **Shift** goes faster. |
 | Show all of the selected object | **F** |
+| Show everything | **Home** or **Shift+F** |
+| Turn perspective on or off in 3D | **O** |
+| Look from one side | Click an end of the axes. Click it again for the opposite side. |
 | Select an object | Click or **Tab** |
+| Select the object behind | Click the same place again |
 | Add or remove an object from the selection | **Ctrl+click** |
+| Select several objects | Drag a box from empty space. Hold **Ctrl** to add to the selection. |
+| Select a range of rows | **Shift+click** in the hierarchy |
+| Select nothing | Click empty space |
+| Find objects in the hierarchy | **Ctrl+F** |
 | Add an object | **Add object** under the hierarchy, or right-click the place where you want it |
 | Rename, duplicate or delete an object | Right-click it in the view or the hierarchy. **Ctrl+D** duplicates and **Del** deletes. |
+| Copy, cut or paste objects | **Ctrl+C**, **Ctrl+X** or **Ctrl+V**. A paste goes under the pointer. |
+| Group or ungroup | **Ctrl+G** or **Ctrl+Shift+G**. In 2D, **Ctrl+G** adds a goal, so use **Group** in the right-click menu. |
 | Move, rotate or scale with handles | **G**, **R** or **S**, then drag a handle. In a scene with a procedural graph, Rotate is **T** because **R** re-runs the graph. |
 | Move freely or snap to the grid | Drag the object. Release to commit one undo step or press **Esc** to cancel. |
+| Move a copy | Drag a handle or the object with **Alt** or **Shift**. Some Linux desktops move the window with **Alt**. |
+| Turn snapping off or on for one drag | Hold **Ctrl** during the drag |
+| Put an object on the surface below | **End** |
+| Align or space objects | Select several, right-click one, then choose **Align and space** |
 | Move one step | Arrow keys or **Page Up/Down** |
-| Type a position, rotation or scale | Click a number in the inspector. **Tab** goes to the next one. Drag a number to change it. |
+| Change a value | Click a number in the inspector and type it, or a sum such as `1.5*2`. **Tab** goes to the next one and **Shift+Tab** back. Drag a number to change it. |
 | Add an empty marker in 3D | **Ctrl+N** |
-| Switch scenes, or screens in UI Design | **Ctrl+Tab** |
+| New or open scene | **Ctrl+Shift+N** or **Ctrl+O** |
+| Close the scene | **Ctrl+W** |
+| Next or previous scene, or screen in UI Design | **Ctrl+Tab** or **Ctrl+Shift+Tab** |
+| Find a command | **Ctrl+Shift+P** |
+| See and change all shortcuts | **?** |
+| Undo history | **Ctrl+Shift+H** |
 | Play or stop | **F5** |
 | Undo or redo | **Ctrl+Z** or **Ctrl+Y** |
 | Save all open views | **Ctrl+S** |
 | Open personal settings or Project settings | **Ctrl+,** or **Ctrl+.** |
+
+Press **?** for the list of all shortcuts. Choose a row, then press the new key. If another command has that key, Studio names it. Press the key again to take it. **Backspace** leaves the command without a key. **Reset all** brings the first keys back. The keys are stored with your Studio settings and work in every project.
+
+### Look around the scene
+
+The axes in the top right corner of the 3D view turn with it. Click an end to look from that side: X is right, Y is top and Z is front. The ends without a letter are the opposite sides. Click the end in front again to see the other side.
+
+Press **O** to turn perspective off. Things then keep their size at any distance, which helps to line them up. From the front, back, left or right the grid stands upright behind the scene, and dragging an object moves it up, down and sideways. The sun casts no shadows while perspective is off. Press **O** again to go back.
+
+### Saved views
+
+Click **Saved views** under the axes, or right-click empty space, to save the camera position with a name, go to one or delete one. Each scene keeps up to 12. Studio also remembers where you left the camera in each scene. These positions are yours: they are in `.engine/cameras` in the project folder, next to the recovery journal, and never in the scene file. Keep `.engine/` out of Git.
+
+### Objects
+
+The **Hierarchy** panel shows every object under its parent. Click the arrow of a parent to fold it. Type in the search field to list only the objects with that name, type or component, such as `light`. Their parents stay in the list, dimmed.
+
+Drag a row onto another one to make it a child of that object. While you drag, a green outline shows where the row will land. A red outline means it cannot go there, and the status bar says why. Drop it on **Move to the top level** to take it out of its parent. The object keeps its place in the world.
+
+Point at a row to see its eye and its lock. The eye hides the object, with everything under it, in the editor only: games still show it. The lock protects an object from clicks in the view, moves and deletion. You can still select it in the hierarchy. Both marks are saved in the scene and do not reach the finished game. Objects of a prefab, and objects that a graph places, cannot be locked. You can hide them until you close Studio.
+
+**Group** puts the selected objects under a new empty parent. **Ungroup** removes that parent and keeps the objects where they are. It works only on an object that has nothing but a name and a place, and that no other object refers to.
+
+A paste goes under the pointer, or to the middle of the view when the pointer is elsewhere. Objects keep their height over the ground. To copy to another scene, press **Ctrl+C**, switch with **Ctrl+Tab** and press **Ctrl+V**.
+
+**Snap to grid** in the settings also sets steps for turns (15 degrees) and scales (a tenth of the size at the start of the drag).
+
+**Put on surface below** measures the box around each mesh, not its exact shape. On a hill or in a room made of one mesh, check the result.
+
+### Components
+
+Select an object. The inspector shows its position, rotation and scale, and below them every component it has. Click the title of a component to fold it. Click **Add component** and type part of a name to give the object something new, such as a light or a collider. The **…** button on a component copies, pastes, resets or removes it. The small arrow next to a name puts that value back to its default.
+
+Rest the pointer on a name or a field to read what it does. Select several objects to change them together: Studio shows the components that all of them have, and **Mixed** where their values differ. Each change is one undo step.
 
 ### Play
 
@@ -186,6 +242,8 @@ For an [interior layout](layout.md), press **Ctrl+R** to add rooms or regenerate
 ## Save your work
 
 **Ctrl+S** saves edits across all open views, including inactive scenes, the screen, a separate look draft and the character preset. **Ctrl+Z** and **Ctrl+Y** undo and redo scene changes across open scenes. Inside the Project settings panel, **Ctrl+S** applies that panel's draft.
+
+Open **Undo history** in the Studio menu to see the steps of all open scenes. The marked step is where you are. Click another to go there. A new edit removes the steps that were undone. UI Design has its own undo and no list.
 
 In **Settings → Saving & recovery**, choose how often to save. The default is five minutes after the first unsaved change. Autosave waits for a pause in input and skips Play, auditions, gestures, open settings, unresolved conflicts and unfinished look drafts.
 
@@ -291,7 +349,7 @@ Up to four tools can each run 32 steps. A step moves the selection in local XYZ 
 
 ## Project settings
 
-Press **Ctrl+.** or click the **folder beside the gear**. You can also choose **Project settings** in your personal settings panel. Studio keeps changes as a draft until you apply them.
+Press **Ctrl+.** or click the **gear** in the top bar. You can also choose **Project settings** in your personal settings panel. Studio keeps changes as a draft until you apply them.
 
 1. Search with **Ctrl+F**. Click a choice to filter its values by name or use **−/+** to step through them. Star frequently used fields.
 2. Choose **Modified** to find changes and **Review** to revert individual fields. **Reload** replaces the draft with the last saved values.
