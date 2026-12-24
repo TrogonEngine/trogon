@@ -12,6 +12,7 @@ import (
 	"github.com/trogonengine/core/contracts/world"
 	"github.com/trogonengine/editor/character"
 	"github.com/trogonengine/editor/document"
+	"github.com/trogonengine/editor/gameui"
 	"github.com/trogonengine/editor/uiscreen"
 	"github.com/trogonengine/ui/screen"
 	"github.com/trogonengine/ui/screen/game"
@@ -258,7 +259,11 @@ func (e *studio) createScreen(name string) error {
 	} else if taken != "" {
 		return fmt.Errorf("%s exists already", taken)
 	}
-	return uiscreen.Create(e.root, name, screen.Options{Look: game.Look(), Files: game.Files(os.DirFS(filepath.Join(e.root, filepath.FromSlash(path.Dir(name)))))})
+	look, err := gameui.Look(os.DirFS(e.root))
+	if err != nil {
+		return err
+	}
+	return uiscreen.Create(e.root, name, screen.Options{Look: look, Files: game.Files(os.DirFS(filepath.Join(e.root, filepath.FromSlash(path.Dir(name)))))})
 }
 
 // The key of a view without a file asks for one.

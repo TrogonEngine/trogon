@@ -29,8 +29,8 @@ func (d *Desk) CheckPart(name string) error {
 // placeProps say where a widget stands, and so stay with the screen.
 var placeProps = append([]string{"anchor", "x", "y", "weight", "margin", "visible"}, linkNames...)
 
-// canPart reports why the selected widgets cannot become a part.
-func (d *Desk) canPart() error {
+// CanPart reports why the selected widgets cannot become a part.
+func (d *Desk) CanPart() error {
 	f := d.ed.File()
 	switch all := d.nodes(); {
 	case f == nil || len(all) == 0:
@@ -48,7 +48,7 @@ func (d *Desk) canPart() error {
 // MakePart moves the selected widgets into a part. write stores the text of
 // its file. The texts in it become values, which each copy can change.
 func (d *Desk) MakePart(name string, write func(text string) error) error {
-	if err := errors.Join(d.canPart(), d.CheckPart(name)); err != nil {
+	if err := errors.Join(d.CanPart(), d.CheckPart(name)); err != nil {
 		return err
 	}
 	text, _, err := d.part(name)

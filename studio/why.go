@@ -253,6 +253,10 @@ func (e *studio) whyMenu(label string) string {
 			return "Select one widget first"
 		case "Duplicate", "Delete":
 			return "The screen needs this one"
+		case "Lock", "Unlock", "Hide", "Show":
+			return "This is the whole screen: select a widget in it"
+		case "Make a reusable part":
+			return because(e.design.desk.CanPart())
 		case "Put in a row", "Put in a column":
 			return "An effect stays with its widget"
 		case "Bring forward", "Move later":

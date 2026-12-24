@@ -449,6 +449,7 @@ func (e *studio) paintAt(size, out image.Point) {
 		e.paintCharacter(p)
 	default:
 		e.paintScene(p)
+		e.paintOver(p)
 		e.paintDockGesture(p)
 		if e.game.host != nil {
 			e.paintGame(p, view)
@@ -716,7 +717,7 @@ func (e *studio) hints() [][2]string {
 	case e.recording != nil:
 		return [][2]string{{"Left Right", "Move"}, {"Space", "Jump"}, {"Down", "Drop"}, {"Esc", "Discard"}}
 	case e.design.live != nil:
-		return [][2]string{{functionKey(e.options().PlayKey), "Stop"}}
+		return [][2]string{{"Arrows", "Next control"}, {"Enter", "Press"}, {"Esc", "Back"}, {functionKey(e.options().PlayKey), "Stop"}}
 	case e.design.on:
 		return [][2]string{{"Double-click", "Edit text"}, {"Right-click", "Menu"}, {"Ctrl+click", "Select more"}, {"Arrows", "Move or reorder"}, {"Ctrl+L", "Language"}}
 	case e.char.machine != nil:

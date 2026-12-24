@@ -51,6 +51,8 @@ type sheetRow struct {
 	dim                    bool
 	do                     func()
 	side                   *popupItem // a small button at the end of the row
+	swatch                 bool       // ink stands for the icon
+	ink                    uint32
 }
 
 const (
@@ -508,7 +510,10 @@ func (e *studio) paintSheetRows(p painter, area image.Rectangle) {
 		if it.side != nil {
 			x1 -= 34
 		}
-		if it.icon != "" {
+		if it.swatch {
+			p.box(image.Rect(x-1, mid-8, x+15, mid+8), 3, it.ink, theme.Bevel)
+			x += 24
+		} else if it.icon != "" {
 			p.icon(it.icon, x+7, mid, 14, tint)
 			x += 24
 		}

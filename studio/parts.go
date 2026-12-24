@@ -223,7 +223,7 @@ func (e *studio) scrollParts(pt image.Point, dy float32) bool {
 		by = -1
 	}
 	if e.menu != nil {
-		l, ok := e.menu.body.(*listBox)
+		l, ok := e.menu.body.(interface{ scroll(by int) })
 		if ok {
 			l.scroll(3 * by)
 			e.painted = image.Point{}

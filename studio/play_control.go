@@ -160,6 +160,7 @@ type playState struct {
 func (e *studio) playToggled(changes *playResult) {
 	e.playBegan()
 	if e.play == nil {
+		e.closeOver()
 		e.dropKept()
 		e.kept = changes
 		return

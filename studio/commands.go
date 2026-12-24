@@ -238,6 +238,8 @@ func newCommandTable() []command {
 		{id: "play.pause", label: "Pause or go on", group: "Play", key: k(platform.KeySpace), where: inScene, run: (*studio).togglePause, off: (*studio).canPause},
 		{id: "play.step", label: "Step one frame", group: "Play", key: k(platform.KeyPeriod), where: inScene, run: (*studio).stepPlay, off: (*studio).canStep},
 		{id: "play.view", label: "Play from this view", group: "Play", where: inScene, run: (*studio).playHere, off: (*studio).canPlayHere},
+		{id: "play.over", label: "Play over the scene", group: "Play", where: everywhere, run: (*studio).playOver, off: (*studio).canPlayOver},
+		{id: "design.theme", label: "Colours and text styles", group: "File", where: inDesign, run: (*studio).openTheme},
 		{id: "play.keep", label: "Keep changes from Play", group: "Play", where: inScene, run: (*studio).changesSheet, off: (*studio).canKeepChanges},
 
 		{id: "layout.next", label: "Make the next room layout", group: "Rooms and graphs", key: ctrl(keyRegenerate), where: inScene, off: edits},

@@ -18,11 +18,12 @@ import (
 // playView is how Play looks and how fast it goes. It lasts until Studio
 // closes, so that each Play is like the one before.
 type playView struct {
-	icons bool // the editor's icons and grid stay in Play
-	full  bool // the panels make room for the game
-	slow  int  // one of playSpeeds
-	debt  int  // ticks that slow motion has not used yet
-	again bool // the Go game starts again once the old one is gone
+	over  *overScreens // the screens on top, with Play over the scene
+	icons bool         // the editor's icons and grid stay in Play
+	full  bool         // the panels make room for the game
+	slow  int          // one of playSpeeds
+	debt  int          // ticks that slow motion has not used yet
+	again bool         // the Go game starts again once the old one is gone
 	still string
 	watch []watched
 }

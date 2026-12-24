@@ -48,6 +48,10 @@ func (e *studio) newDesk(t *material3.Theme) *desk.Desk {
 		},
 		Message:    func(file, key string) (uiscreen.Message, error) { return uiscreen.ReadMessage(e.root, file, key) },
 		SetMessage: e.setMessage,
+		Pick:       func(k desk.Pick, at geometry.Point) { e.choosePick(k, d.editor.fromWidgets(at)) },
+		Theme:      func(geometry.Point) { e.openTheme() },
+		Part:       e.askPart,
+		Over:       e.playOver,
 	})
 	return d.desk
 }
@@ -89,9 +93,15 @@ func (e *studio) deskInput(ev core.InputEvent, pt image.Point) bool {
 			e.hitMenu(pt)
 			return true
 		case press && ev.Device == core.DeviceKeyboard && modifiers[ev.Code] == 0:
-			e.menuKey(ev.Code)
+			if !e.bodyKey(ev.Code, d.mods.IsCtrl()) {
+				e.menuKey(ev.Code)
+			}
 			return true
-		case ev.Kind == core.InputScroll, ev.Kind == core.InputText:
+		case ev.Kind == core.InputText:
+			e.bodyText(rune(ev.X))
+			return true
+		case ev.Kind == core.InputScroll:
+			e.scrollParts(pt, ev.Y)
 			return true
 		}
 		return false // a key or a button that goes up

@@ -472,6 +472,12 @@ func (e *studio) Build(a *core.App) error {
 		}
 		post(func() {
 			e.stepDesign(time.Now())
+			e.stepOver(time.Now())
+			if m := e.menu; m != nil {
+				if b, ok := m.body.(*picturePicker); ok {
+					b.poll(e)
+				}
+			}
 			e.stepFly(time.Now())
 			e.endSim()
 			e.stepPress(time.Now())
@@ -565,6 +571,12 @@ func (e *studio) Build(a *core.App) error {
 				if blur {
 					post(e.lostFocus)
 				}
+				moved = false
+				continue
+			}
+			if e.overTakes(ev) {
+				x, y := e.pointerX, e.pointerY
+				post(func() { e.overInput(ev, x, y) })
 				moved = false
 				continue
 			}
@@ -921,7 +933,7 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 	if e.viewNeedsFile(key, ctrl) {
 		return
 	}
-	if key == keyPlay && e.game.dir != "" && e.play == nil && e.drag == nil && e.conflict == nil {
+	if key == keyPlay && e.game.dir != "" && e.playing.over == nil && e.play == nil && e.drag == nil && e.conflict == nil {
 		e.startGame()
 		return
 	}

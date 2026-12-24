@@ -96,7 +96,7 @@ func (d *Desk) ShowMenu(p geometry.Point) {
 		Command{Label: "Delete", Icon: "minus", Key: "Del", Off: root, Do: do(d.Delete)},
 		Command{Label: "Put in a row", Icon: "group", Off: effect, Do: do(func() error { return d.Wrap("Row") })},
 		Command{Label: "Put in a column", Icon: "group", Off: effect, Do: do(func() error { return d.Wrap("Column") })},
-		Command{Label: "Make a reusable part", Icon: "group", Off: d.cfg.Part == nil || d.canPart() != nil, Do: d.cfg.Part},
+		Command{Label: "Make a reusable part", Icon: "group", Off: d.cfg.Part == nil || d.CanPart() != nil, Do: d.cfg.Part},
 		Command{Label: lock, Icon: lockIcon, Off: root, Do: do(func() error { return d.SetLocked(d.Paths(), !locked) })},
 		Command{Label: hide, Icon: hideIcon, Off: root, Do: do(func() error { return d.SetHidden(d.Paths(), !hidden) })},
 		Command{Label: later, Off: !d.canShift(1), Do: do(func() error { return d.ed.Shift(1) })},

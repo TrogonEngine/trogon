@@ -14,6 +14,8 @@ import (
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/platform"
 	"github.com/trogonengine/editor/document"
+	"github.com/trogonengine/editor/gameui"
+	"github.com/trogonengine/editor/internal/gamepad"
 	"github.com/trogonengine/editor/uiscreen"
 	"github.com/trogonengine/editor/uiscreen/desk"
 	"github.com/trogonengine/ui/app"
@@ -74,7 +76,13 @@ type design struct {
 	locale  int // the one that shows
 
 	desk *desk.Desk // the widgets of editor
-	clip []string   // copied widgets, for every screen
+
+	below []liveScreen // screens that the live one was opened from
+	name  string       // the file of the live one
+	then  []func()     // what its buttons asked for, once their event is over
+	aim   focusAim
+	pads  *gamepad.Reader
+	clip  []string // copied widgets, for every screen
 }
 
 // surface is a window of widgets in a part of Studio's window.
@@ -179,7 +187,11 @@ func (e *studio) openScreen(a *core.App) error {
 
 func (e *studio) loadScreen(a *core.App, name string) (*uiscreen.Session, error) {
 	d := &e.design
-	options := screen.Options{Look: game.Look(), Files: game.Files(os.DirFS(filepath.Join(e.root, filepath.Dir(name))))}
+	look, err := gameui.Look(os.DirFS(e.root))
+	if err != nil {
+		e.fail(err) // the screen still opens, with the look of the engine
+	}
+	options := screen.Options{Look: look, Files: game.Files(os.DirFS(filepath.Join(e.root, filepath.Dir(name))))}
 	if len(d.locales) > 0 {
 		options.Data.Text = func(key string) (string, bool) { return d.locales[d.locale].Text(key) }
 	}
@@ -219,78 +231,13 @@ type playFiles struct {
 	draft fstest.MapFS
 }
 
+func (p playFiles) read(name string) ([]byte, error) { return fs.ReadFile(p, name) }
+
 func (p playFiles) Open(name string) (fs.File, error) {
 	if _, ok := p.draft[name]; ok {
 		return p.draft.Open(name)
 	}
 	return p.FS.Open(name)
-}
-
-func (d *design) stopPlay() error {
-	if d.live == nil {
-		return nil
-	}
-	d.live.Close()
-	p := d.game
-	d.live, d.game = nil, nil
-	d.held, d.button = 0, false
-	d.editor.RequestRedraw()
-	return p.close()
-}
-
-// playDesign shows the screen with working controls, or stops it.
-func (e *studio) playDesign() error {
-	d := &e.design
-	if d.live != nil {
-		e.status = "Stopped"
-		return d.stopPlay()
-	}
-	o := d.s.Options()
-	if err := d.s.Err(); err != nil {
-		return fmt.Errorf("fix the screen before Play: %w", err)
-	}
-	// A view of its own: what happens in it does not change the editor's.
-	o.Files = playFiles{o.Files, fstest.MapFS{d.s.Name(): {Data: []byte(d.s.Text())}}}
-	var play *ScreenPlay
-	if d.start != nil {
-		var err error
-		play, err = d.start(filepath.ToSlash(d.s.Path()))
-		if err != nil {
-			return errors.Join(err, play.close())
-		}
-	}
-	status := "Playing the screen    /    Its controls work, without the program behind it"
-	if play != nil {
-		data := play.Data
-		data.Preview = false
-		if data.Text == nil {
-			data.Text = o.Data.Text
-		}
-		o.Data = data
-		status = "Playing with game data    /    Controls run game actions"
-	} else {
-		var count int
-		data, typed, err := d.s.PlayData(func(action string) {
-			count++
-			e.status = fmt.Sprintf("Preview %d    /    %s", count, action)
-			e.painted = image.Point{}
-		})
-		if err != nil {
-			return err
-		}
-		o.Data = data
-		if typed {
-			status = "Playing with sample data    /    Actions stay in this preview"
-		}
-	}
-	v := screen.Open(d.s.Name(), o)
-	if err := v.Err(); err != nil {
-		return errors.Join(err, play.close())
-	}
-	d.live = newSurface(v, host{e: e}, material3.NewDark(widget.Hex(0x6750A4)))
-	d.game, e.status = play, status
-	d.held, d.button = 0, false
-	return nil
 }
 
 // checkDesign tries the saved file in every language and at every window shape.
@@ -319,7 +266,9 @@ func (e *studio) designKey(key platform.Key, ctrl bool) bool {
 	case ctrl && key == platform.KeyComma:
 		e.toggleSettings()
 		return true
-	case key == keyPlay, key == platform.KeyEscape && d.live != nil:
+	case key == platform.KeyEscape && d.live != nil:
+		err = e.liveBack()
+	case key == keyPlay:
 		err = e.playDesign()
 	case key == keyCanvas && !ctrl && !d.shown().App.Window().TextInputFocused():
 		if d.live != nil {
@@ -377,8 +326,12 @@ func (e *studio) designEvent(ev core.InputEvent, pt image.Point) {
 		return
 	}
 	d := &e.design
+	defer e.runLive()
 	s := d.shown()
 	d.edited = time.Now()
+	if d.live != nil && (ev.Kind == core.InputPointer || ev.Kind == core.InputPress && ev.Device == core.DeviceMouse) {
+		d.aim.hide(e)
+	}
 	if ev.Kind == core.InputPointer {
 		e.hover(pt)
 	}
@@ -434,6 +387,9 @@ func (e *studio) designEvent(ev core.InputEvent, pt image.Point) {
 
 func (d *design) press(kind event.KeyEventType, key platform.Key) {
 	if k := designKeys[key]; k != event.KeyUnknown {
+		if d.live != nil && kind != event.KeyRelease {
+			d.aim.on = true
+		}
 		d.shown().HandleEvent(event.NewKeyEvent(kind, k, 0, d.mods))
 	}
 }
@@ -456,6 +412,8 @@ func (e *studio) stepDesign(now time.Time) {
 			return
 		}
 	}
+	e.stepPads()
+	defer e.runLive()
 	if d.held != 0 && now.After(d.repeat) {
 		d.repeat, d.edited = now.Add(35*time.Millisecond), now
 		d.press(event.KeyRepeat, d.held)
@@ -469,7 +427,12 @@ func (e *studio) stepDesign(now time.Time) {
 	if dirty := d.s.Dirty(); dirty != d.dirty {
 		e.painted = image.Point{} // a dot marks changes that are not saved
 	}
+	d.aim.follow(e)
 	if s := d.shown(); e.painted != (image.Point{}) && e.menu == nil && s.Changed() {
+		if d.live != nil && d.aim.on && e.gpu == nil {
+			e.painted = image.Point{} // the marks lie on the picture
+			return
+		}
 		at := s.draw(painter{e: e, dst: e.target(), size: e.size, out: e.painted})
 		e.changed, e.upload = e.changed.Union(at), true
 		if e.access.publish != nil {
@@ -507,6 +470,10 @@ func (e *studio) paintDesign(p painter) {
 	}
 	s.place(window, at, p.scale())
 	s.draw(p)
+	if d.live != nil {
+		d.aim.start(s)
+		d.aim.paint(p, s)
+	}
 }
 
 var modifiers = map[platform.Key]event.Modifiers{

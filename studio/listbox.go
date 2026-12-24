@@ -68,6 +68,7 @@ type listBox struct {
 	items  []listItem
 	// typed optionally makes a row out of what was typed.
 	typed func(string) (listItem, bool)
+	last  bool // what was typed comes after the matches
 	mute  bool // the text of the key that opened it is on its way
 	stay  bool // a row is a switch and leaves the list open
 	index int
@@ -82,6 +83,8 @@ type listItem struct {
 	do                func()
 	file              string    // whose picture stands for the icon
 	shape             uuid.UUID // or a built-in mesh
+	swatch            bool      // or the colour ink
+	ink               uint32
 }
 
 const listRows = 14
@@ -102,16 +105,18 @@ func (l *listBox) matches() []int {
 	return out
 }
 
-// rows are the items to show, with the one that was typed in front.
+// rows are the items to show, with the one that was typed in front, or last.
 func (l *listBox) rows() []listItem {
 	var out []listItem
-	if l.typed != nil {
-		if it, ok := l.typed(strings.TrimSpace(l.search.text)); ok {
-			out = append(out, it)
-		}
-	}
 	for _, i := range l.matches() {
 		out = append(out, l.items[i])
+	}
+	if l.typed != nil {
+		if it, ok := l.typed(strings.TrimSpace(l.search.text)); ok && l.last {
+			out = append(out, it)
+		} else if ok {
+			out = slices.Insert(out, 0, it)
+		}
 	}
 	return out
 }
@@ -206,6 +211,9 @@ func (l *listBox) paint(e *studio, p painter, m *popup) {
 		} else if icon == "" {
 			icon = noIcon
 		}
+		if it.swatch {
+			icon = noIcon
+		}
 		tint := uint32(0)
 		if it.on {
 			tint = theme.Jade
@@ -217,6 +225,10 @@ func (l *listBox) paint(e *studio, p painter, m *popup) {
 			at := image.Rect(pic.Max.X-10, pic.Max.Y-10, pic.Max.X+2, pic.Max.Y+2)
 			p.box(at, 6, theme.Jade, theme.Edge)
 			p.icon("check", (at.Min.X+at.Max.X)/2, (at.Min.Y+at.Max.Y)/2, 8, theme.Coal)
+		}
+		if it.swatch {
+			mid := (row.Min.Y + row.Max.Y) / 2
+			p.box(image.Rect(row.Min.X+7, mid-8, row.Min.X+23, mid+8), 3, it.ink, theme.Bevel)
 		}
 		b.role, b.selected = "menuitem", it.on
 		if it.carry && !it.off {
