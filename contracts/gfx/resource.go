@@ -156,6 +156,7 @@ const (
 	FormatR32Float
 	FormatRGB10A2Unorm // packed R10 G10 B10 A2, HDR10 when used as a display output
 	FormatRG16Float
+	FormatR8Uint // holds a [ShadingRate] per texel
 	NumTextureFormats
 )
 
@@ -183,6 +184,8 @@ func (f TextureFormat) String() string {
 		return "depth24plus"
 	case FormatR8Unorm:
 		return "r8unorm"
+	case FormatR8Uint:
+		return "r8uint"
 	case FormatBC1RGBAUnorm:
 		return "bc1-rgba-unorm"
 	case FormatBC1RGBAUnormSRGB:
@@ -275,7 +278,7 @@ func (f TextureFormat) BytesPerPixel() int {
 		return 4
 	case FormatRGBA16Float:
 		return 8
-	case FormatR8Unorm:
+	case FormatR8Unorm, FormatR8Uint:
 		return 1
 	}
 	return 0
@@ -378,6 +381,10 @@ const (
 	TextureCopyDst
 	TextureSampled
 	TextureStorage // unordered read/write by a GPU compute provider
+	// TextureShadingRate lets a pass read its shading rates from the texture
+	// ([RenderPassDesc].ShadingRate). It needs FormatR8Uint, one mip, layer and
+	// sample, and FeatureVariableRateShading.
+	TextureShadingRate
 )
 
 // TextureDimension is the shape of a texture as shaders sample it.
@@ -408,6 +415,9 @@ type BufferDesc struct {
 	Size  uint64 // bytes; a multiple of 4
 	Usage BufferUsage
 	Tag   MemoryTag // what the memory is for, in VRAM accounting
+	// Async lets the second queue of an [AsyncDevice] use the buffer too.
+	// It needs [FeatureAsyncCompute].
+	Async bool
 }
 
 // TextureDesc describes a 2D texture, a 2D array or a cube (array).
@@ -528,6 +538,10 @@ type BindingLayout struct {
 	Sample       SampleType
 	View         TextureDimension
 	Multisampled bool // textureLoad takes a sample index instead of a mip level
+	// Count, when it is not 0, makes a BindingTexture an array with room for
+	// that many textures, filled by BindGroupDesc.Arrays. It needs
+	// FeatureBindlessTextures.
+	Count uint32
 }
 
 // BindGroupLayoutDesc describes a bind-group layout. The engine's group
@@ -554,6 +568,16 @@ type BindGroupDesc struct {
 	Label   string
 	Layout  BindGroupLayoutID
 	Entries []BindGroupEntry
+	// Arrays fills each binding of the layout that has a Count. Entries
+	// leaves those bindings out.
+	Arrays []TextureArray
+}
+
+// TextureArray fills the array binding Binding with at least one texture. The
+// places after the last one repeat the first.
+type TextureArray struct {
+	Binding  uint32
+	Textures []TextureID
 }
 
 // VertexFormat is the format of one vertex attribute.
@@ -682,4 +706,7 @@ type PipelineDesc struct {
 	ColorFormat      TextureFormat // one colour target; FormatUndefined for none
 	Blend            BlendMode
 	SampleCount      uint32 // 0 means 1
+	// ShadingRate makes the pipeline for passes with a shading rate texture. It
+	// does not fit any other pass, nor does another pipeline fit these.
+	ShadingRate bool
 }
