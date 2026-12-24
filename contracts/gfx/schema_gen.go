@@ -164,6 +164,7 @@ func (SceneLight) Schema() core.ComponentSchema {
 			{ID: 11, Name: "profile", Kind: core.KindVec4, Class: core.Authored, Min: 0, HasMin: true, Max: 1, HasMax: true, Doc: "Profile gives four angular brightness samples. Zero leaves the default distribution."},
 			{ID: 12, Name: "pattern", Kind: core.KindUint, Class: core.Authored, Min: 0, HasMin: true, Max: 65535, HasMax: true, Doc: "Pattern is a spot light's 4 by 4 projection mask, row-major from top left."},
 			{ID: 13, Name: "volumetric", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 16, HasMax: true, Doc: "Volumetric controls the strength of point or spot light scattering in fog."},
+			{ID: 14, Name: "temperature", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 25000, HasMax: true, Unit: "K", Doc: "Temperature tints Color by a colour temperature ([KelvinRGB]) without"},
 		},
 	}
 }
@@ -198,6 +199,8 @@ func (c *SceneLight) GetField(id core.FieldID) (core.Value, bool) {
 		return core.UintValue(uint64(c.Pattern)), true
 	case 13:
 		return core.Float32Value(c.Volumetric), true
+	case 14:
+		return core.Float32Value(c.Temperature), true
 	}
 	return core.Value{}, false
 }
@@ -296,6 +299,12 @@ func (c *SceneLight) SetField(id core.FieldID, v core.Value) error {
 		}
 		c.Volumetric = v.Float32()
 		return nil
+	case 14:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.light", id, core.KindFloat32, v)
+		}
+		c.Temperature = v.Float32()
+		return nil
 	}
 	return core.UnknownField("gfx.light", id)
 }
@@ -318,6 +327,7 @@ func (c *SceneLight) HashState(h *core.StateHasher) {
 	h.Value(core.Vec4Value([4]float32(c.Profile)))
 	h.Value(core.UintValue(uint64(c.Pattern)))
 	h.Value(core.Float32Value(c.Volumetric))
+	h.Value(core.Float32Value(c.Temperature))
 }
 
 // AppendState appends the fields of SceneLight whose class is in classes to dst,
@@ -363,6 +373,9 @@ func (c *SceneLight) AppendState(dst []byte, classes core.ClassMask) []byte {
 	if classes.Has(core.Authored) {
 		dst = core.AppendField(dst, 13, core.Float32Value(c.Volumetric))
 	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 14, core.Float32Value(c.Temperature))
+	}
 	return dst
 }
 
@@ -376,7 +389,7 @@ func (c *SceneLight) DecodeState(src []byte, classes core.ClassMask) error {
 	for d.Next() {
 		var class core.PersistenceClass
 		switch d.Field() {
-		case 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13:
+		case 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14:
 			class = core.Authored
 		default:
 			continue
@@ -505,6 +518,7 @@ func (Sun) Schema() core.ComponentSchema {
 			{ID: 2, Name: "ambient", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Doc: "Ambient is the environment's brightness without a sky: a uniform"},
 			{ID: 3, Name: "shadows", Kind: core.KindBool, Class: core.Authored, Doc: "Shadows turns on cascaded shadow maps."},
 			{ID: 4, Name: "shadow_distance", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "ShadowDistance is how far from the camera shadows reach; 0 is 40 m."},
+			{ID: 5, Name: "temperature", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 25000, HasMax: true, Unit: "K", Doc: "Temperature tints Color by a colour temperature ([KelvinRGB]) without"},
 		},
 	}
 }
@@ -521,6 +535,8 @@ func (c *Sun) GetField(id core.FieldID) (core.Value, bool) {
 		return core.BoolValue(c.Shadows), true
 	case 4:
 		return core.Float32Value(c.ShadowDistance), true
+	case 5:
+		return core.Float32Value(c.Temperature), true
 	}
 	return core.Value{}, false
 }
@@ -553,6 +569,12 @@ func (c *Sun) SetField(id core.FieldID, v core.Value) error {
 		}
 		c.ShadowDistance = v.Float32()
 		return nil
+	case 5:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.sun", id, core.KindFloat32, v)
+		}
+		c.Temperature = v.Float32()
+		return nil
 	}
 	return core.UnknownField("gfx.sun", id)
 }
@@ -566,6 +588,7 @@ func (c *Sun) HashState(h *core.StateHasher) {
 	h.Value(core.Float32Value(c.Ambient))
 	h.Value(core.BoolValue(c.Shadows))
 	h.Value(core.Float32Value(c.ShadowDistance))
+	h.Value(core.Float32Value(c.Temperature))
 }
 
 // AppendState appends the fields of Sun whose class is in classes to dst,
@@ -584,6 +607,9 @@ func (c *Sun) AppendState(dst []byte, classes core.ClassMask) []byte {
 	if classes.Has(core.Authored) {
 		dst = core.AppendField(dst, 4, core.Float32Value(c.ShadowDistance))
 	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 5, core.Float32Value(c.Temperature))
+	}
 	return dst
 }
 
@@ -597,7 +623,7 @@ func (c *Sun) DecodeState(src []byte, classes core.ClassMask) error {
 	for d.Next() {
 		var class core.PersistenceClass
 		switch d.Field() {
-		case 1, 2, 3, 4:
+		case 1, 2, 3, 4, 5:
 			class = core.Authored
 		default:
 			continue

@@ -53,6 +53,9 @@ type SceneLight struct {
 	Pattern uint32 `god3:"id=12,name=pattern,class=authored,min=0,max=65535"`
 	// Volumetric controls the strength of point or spot light scattering in fog.
 	Volumetric float32 `god3:"id=13,name=volumetric,class=authored,min=0,max=16"`
+	// Temperature tints Color by a colour temperature ([KelvinRGB]) without
+	// changing the brightness; 0 leaves Color alone.
+	Temperature float32 `god3:"id=14,name=temperature,class=authored,min=0,max=25000,unit=K"`
 }
 
 // DefaultMeshInstance is a new MeshInstance: no mesh, the default
@@ -94,6 +97,9 @@ type Sun struct {
 	Shadows bool `god3:"id=3,name=shadows,class=authored"`
 	// ShadowDistance is how far from the camera shadows reach; 0 is 40 m.
 	ShadowDistance float32 `god3:"id=4,name=shadow_distance,class=authored,min=0,unit=m"`
+	// Temperature tints Color by a colour temperature ([KelvinRGB]) without
+	// changing the brightness; 0 leaves Color alone.
+	Temperature float32 `god3:"id=5,name=temperature,class=authored,min=0,max=25000,unit=K"`
 }
 
 // DefaultCamera is a new Camera: 45 degrees, near plane at 0.1 m, black.

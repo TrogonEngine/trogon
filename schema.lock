@@ -161,7 +161,7 @@
       "package": "github.com/trogonengine/core/contracts/gfx",
       "go_type": "SceneLight",
       "version": 1,
-      "fingerprint": "f7b57d6e1cae4be9",
+      "fingerprint": "b34e94bcaedda1c5",
       "fields": [
         {
           "id": 1,
@@ -242,6 +242,12 @@
           "name": "volumetric",
           "kind": "float32",
           "class": "authored"
+        },
+        {
+          "id": 14,
+          "name": "temperature",
+          "kind": "float32",
+          "class": "authored"
         }
       ]
     },
@@ -280,7 +286,7 @@
       "package": "github.com/trogonengine/core/contracts/gfx",
       "go_type": "Sun",
       "version": 1,
-      "fingerprint": "31a0cb7ba580ba51",
+      "fingerprint": "afe2fb1791e81af4",
       "fields": [
         {
           "id": 1,
@@ -304,6 +310,12 @@
         {
           "id": 4,
           "name": "shadow_distance",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "temperature",
           "kind": "float32",
           "class": "authored"
         }
