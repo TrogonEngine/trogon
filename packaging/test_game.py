@@ -111,7 +111,8 @@ class GameTests(unittest.TestCase):
 
     def test_config(self):
         for bad in ({"name": "demo"}, GAME | {"extra": 1}, GAME | {"icon": "../icon.png"},
-                    GAME | {"check": "-version"}, GAME | {"name": "con"}, GAME | {"package": "missing"}):
+                    GAME | {"check": "-version"}, GAME | {"name": "con"}, GAME | {"package": "missing"},
+                    GAME | {"title": "Demo: Part 2"}):
             self.write(bad)
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 game.load(self.game)

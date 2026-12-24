@@ -23,9 +23,15 @@ class WindowsTests(unittest.TestCase):
                                  ["signtool.exe", "verify", "/pa", "game.exe"])
 
     def test_invalid_title(self):
-        for bad in ["", "../Other", "Name.", "CON", "App: Game", "line\nbreak"]:
-            with self.subTest(bad=bad), self.assertRaises(ValueError):
+        for bad in ["", " ", " Game", "Game ", ".Game", "../Other", "Either/Or", "Name.", "CON", "App: Game",
+                    "Who?", "line\nbreak", "x" * 77]:
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "invalid display title"):
                 windows.prepare(None, None, bad, None)
+
+    def test_title(self):
+        for title in ["Dragon's Den", "Go! Go!", "Salt & Sail", "Now, Voyager", "¡Olé!", "Café #2 (demo)", "x" * 76]:
+            with self.subTest(title=title):
+                windows.check_title(title)
 
     @patch.dict(os.environ, GOWORK="off")
     def test_setup(self):
@@ -39,7 +45,7 @@ class WindowsTests(unittest.TestCase):
             desktop.build(p, archive, "demo", "windows-amd64", "release", assets=p / "data")
             exe = p / "demo-setup.exe"
             icon = windows.ROOT.parent / "docs/brand/trogon.ico"
-            windows.build(archive, exe, "Demo", icon)
+            windows.build(archive, exe, "Dragon's Den & Co!", icon)
             self.assertTrue(exe.read_bytes().startswith(b"MZ"))
             stage = p / "stage"
             stage.mkdir()
