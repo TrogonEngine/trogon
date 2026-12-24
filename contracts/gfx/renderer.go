@@ -222,6 +222,7 @@ type RenderStats struct {
 	// their bounds are outside its view, all frames and maps.
 	CulledCasters uint64
 	Capsules      CapsuleStats
+	FogVolumes    FogVolumeStats
 }
 
 // Settle says whether the renderer has finished everything a revision of

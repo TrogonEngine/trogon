@@ -153,11 +153,12 @@ type FramePacket struct {
 	Decals      []Decal
 	Morphs      []MorphWeight // named by Instance.Morphs
 	// Moon is a second directional light: the moon beside the sun, or a
-	// second sun. Its Ambient is not used, and it does not light clouds or
-	// fog. When both have shadows, the sun's ShadowDistance holds for both.
+	// second sun. Its Ambient is not used. When both have shadows, the sun's ShadowDistance holds for both.
 	Moon DirectionalLight
 	// Capsules shade the ambient light around characters.
 	Capsules []Capsule
+	// FogVolumes are patches of fog. A view draws up to MaxFogVolumes.
+	FogVolumes []FogVolume
 }
 
 // Reset empties the packet and keeps its capacity.
@@ -179,6 +180,7 @@ func (p *FramePacket) Reset() {
 	p.Elapsed, p.Fog, p.Decals = 0, Fog{}, p.Decals[:0]
 	p.Morphs = p.Morphs[:0]
 	p.Capsules = p.Capsules[:0]
+	p.FogVolumes = p.FogVolumes[:0]
 }
 
 // ViewTarget says where a view is drawn.
@@ -672,6 +674,8 @@ type Environment struct {
 	GlassDispersion bool
 	// Air draws a physically based atmosphere in place of Sky.
 	Air Air
+	// FogVolumes sets how the packet's fog volumes are drawn.
+	FogVolumes FogVolumeSettings
 }
 
 // IrradianceVolume is baked diffuse light: a grid of Res probes spread
