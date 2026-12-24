@@ -766,7 +766,7 @@ func (e *studio) Shutdown(*core.App) error {
 		e.gpu.close()
 		e.gpu = nil
 	}
-	return errors.Join(saveErr, playErr, e.char.closeSpeech(), e.game.close(), e.flow.close())
+	return errors.Join(saveErr, playErr, e.char.closeSpeech(), e.stopSound(), e.game.close(), e.flow.close())
 }
 
 func (e *studio) execute(key platform.Key, ctrl bool) {
@@ -1018,8 +1018,8 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 	case ctrl && key == platform.KeyS:
 		e.save()
 		id = e.current().id
-	case ctrl && key == platform.KeyZ && e.deletedLast():
-		e.undoDelete()
+	case ctrl && key == platform.KeyZ && e.filesLast():
+		e.undoFiles()
 		return
 	case ctrl && key == platform.KeyZ:
 		id, err = e.navigate(false)

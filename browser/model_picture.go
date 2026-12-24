@@ -113,10 +113,24 @@ func modelParts(outputs []bake.Output) ([]modelPart, error) {
 	return parts, nil
 }
 
+// threeQuarter is the side that a picture of a model shows.
+var threeQuarter = mgl32.HomogRotate3DX(.34).Mul4(mgl32.HomogRotate3DY(-.55))
+
 // drawParts shades the parts from a three-quarter view that shows all of
 // them, without perspective.
 func drawParts(ctx context.Context, dst *image.RGBA, parts []modelPart) error {
-	turn := mgl32.HomogRotate3DX(.34).Mul4(mgl32.HomogRotate3DY(-.55))
+	return drawView(ctx, dst, parts, threeQuarter, nil)
+}
+
+// A framing keeps the size and the middle of a model while it turns.
+type framing struct {
+	middle mgl32.Vec3 // of the model, before it turns
+	scale  float32    // pixels for a metre
+}
+
+// drawView shades the parts as they look after turn. Without a framing they
+// fill the picture.
+func drawView(ctx context.Context, dst *image.RGBA, parts []modelPart, turn mgl32.Mat4, frame *framing) error {
 	points := make([][]mgl32.Vec3, len(parts))
 	lo := mgl32.Vec3{math.MaxFloat32, math.MaxFloat32, math.MaxFloat32}
 	hi := lo.Mul(-1)
@@ -135,16 +149,22 @@ func drawParts(ctx context.Context, dst *image.RGBA, parts []modelPart) error {
 			}
 		}
 	}
+	w, h := dst.Rect.Dx(), dst.Rect.Dy()
 	center := lo.Add(hi).Mul(.5)
+	scale := float32(min(w, h)-4) / max(hi[0]-lo[0], hi[1]-lo[1], 1e-8)
+	if frame != nil {
+		center, scale = turn.Mul4x1(frame.middle.Vec4(1)).Vec3(), frame.scale
+		center[1] = -center[1]
+	}
 	center[2] = 0
-	scale := float32(Size-4) / max(hi[0]-lo[0], hi[1]-lo[1], 1e-8)
-	depth := make([]float32, Size*Size)
+	depth := make([]float32, w*h)
 	for i := range depth {
 		depth[i] = -math.MaxFloat32
 	}
+	half := mgl32.Vec3{float32(w) / 2, float32(h) / 2, 0}
 	for i, part := range parts {
 		for j := range points[i] {
-			points[i][j] = points[i][j].Sub(center).Mul(scale).Add(mgl32.Vec3{Size / 2, Size / 2, 0})
+			points[i][j] = points[i][j].Sub(center).Mul(scale).Add(half)
 		}
 		for s, sub := range part.mesh.Submeshes {
 			if err := drawTriangles(ctx, dst, depth, part.mesh, points[i], int(sub.FirstIndex), int(sub.IndexCount), part.tints[s]); err != nil {
@@ -156,6 +176,7 @@ func drawParts(ctx context.Context, dst *image.RGBA, parts []modelPart) error {
 }
 
 func drawTriangles(ctx context.Context, dst *image.RGBA, depth []float32, m *assets.Mesh, points []mgl32.Vec3, first, count int, tint mgl32.Vec3) error {
+	w, h := dst.Rect.Dx(), dst.Rect.Dy()
 	edge := func(a, b, p mgl32.Vec3) float32 { return (b[0]-a[0])*(p[1]-a[1]) - (b[1]-a[1])*(p[0]-a[0]) }
 	for i := first; i+2 < first+count; i += 3 {
 		if (i-first)%768 == 0 && ctx.Err() != nil {
@@ -173,16 +194,16 @@ func drawTriangles(ctx context.Context, dst *image.RGBA, depth []float32, m *ass
 		// The dark side stays light enough to read on the dark panel.
 		light := .16 + .74*max(float32(0), n.Dot(mgl32.Vec3{-.4, -.7, .55}))
 		col := color.RGBA{material.SRGB(tint[0] * light), material.SRGB(tint[1] * light), material.SRGB(tint[2] * light), 255}
-		for y := max(0, int(min(a[1], b[1], c[1]))); y <= min(Size-1, int(max(a[1], b[1], c[1]))); y++ {
-			for x := max(0, int(min(a[0], b[0], c[0]))); x <= min(Size-1, int(max(a[0], b[0], c[0]))); x++ {
+		for y := max(0, int(min(a[1], b[1], c[1]))); y <= min(h-1, int(max(a[1], b[1], c[1]))); y++ {
+			for x := max(0, int(min(a[0], b[0], c[0]))); x <= min(w-1, int(max(a[0], b[0], c[0]))); x++ {
 				p := mgl32.Vec3{float32(x) + .5, float32(y) + .5, 0}
 				u, v := edge(b, c, p)/area, edge(c, a, p)/area
-				w := 1 - u - v
-				if min(u, v, w) < -1e-5 {
+				t := 1 - u - v
+				if min(u, v, t) < -1e-5 {
 					continue
 				}
-				if z := u*a[2] + v*b[2] + w*c[2]; z > depth[y*Size+x] {
-					depth[y*Size+x] = z
+				if z := u*a[2] + v*b[2] + t*c[2]; z > depth[y*w+x] {
+					depth[y*w+x] = z
 					dst.SetRGBA(x, y, col)
 				}
 			}

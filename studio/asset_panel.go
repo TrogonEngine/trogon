@@ -13,7 +13,6 @@ import (
 
 	"github.com/trogonengine/assets/bake"
 	"github.com/trogonengine/editor/browser"
-	"github.com/trogonengine/editor/project"
 )
 
 // The asset panel shows the files of the project under the view. It is no
@@ -30,8 +29,10 @@ type assetPanel struct {
 	search lineEdit
 	typing bool // the search field has the keyboard
 
-	file    string // the selected one
-	note    string // what happened last
+	file    string   // the selected one
+	marked  []string // all selected files, when there are several; see picks
+	anchor  string   // where a selection with Shift begins
+	note    string   // what happened last
 	problem bool
 	report  *importReport
 
@@ -39,13 +40,12 @@ type assetPanel struct {
 	done   chan assetResult
 	cancel context.CancelFunc
 	step   atomic.Pointer[assetStep]
-	commit bool // it cannot be stopped half-way
+	commit bool   // it cannot be stopped half-way
+	soon   func() // starts when the job is done
 
-	trash []browser.Trashed // deletions to undo, the last one last
-	// The state of the scene at the last deletion: Ctrl+Z brings the file
-	// back as long as nothing was edited since.
-	trashScene    *project.Scene
-	trashRevision uint64
+	keep  *assetKeep // what this person likes
+	facts map[string]assetFact
+	tree  folderTree
 
 	thumbs     map[string]*assetThumb
 	gen        int              // counts the scans, to tell old previews
@@ -66,11 +66,16 @@ type assetStep struct {
 type assetResult struct {
 	index    *browser.Dependencies
 	folders  []string
+	facts    map[string]assetFact
 	err      error
 	note     string
-	selected string // the file to show
-	restored bool
-	trashed  *browser.Trashed
+	selected string   // the file to show
+	picks    []string // or several
+	restored bool     // it took the last step back
+	trashed  []browser.Trashed
+	left     []browser.Trashed // what could not come back
+	moved    []browser.Moved
+	settings *settingsStep
 	report   *importReport
 	then     func() // what goes on afterwards, on Studio's goroutine
 }
@@ -88,8 +93,10 @@ const (
 	screenKind
 	characterKind
 	otherKind
-	unusedKind // no file of the project uses it
-	brokenKind // it uses something that is not there
+	unusedKind    // no file of the project uses it
+	brokenKind    // it uses something that is not there
+	favouriteKind // of this person
+	recentKind    // that this person used last
 )
 
 var assetKinds = [...]struct{ name, icon string }{
@@ -105,6 +112,8 @@ var assetKinds = [...]struct{ name, icon string }{
 	otherKind:     {"Other files", "settings"},
 	unusedKind:    {"Not used anywhere", "minus"},
 	brokenKind:    {"Broken links", "warning"},
+	favouriteKind: {"Favourites", "favorite"},
+	recentKind:    {"Recent", "refresh"},
 }
 
 func kindOf(file string) assetKind {
@@ -153,14 +162,15 @@ func (ui *assetPanel) entries() []assetEntry {
 			}
 		}
 		for _, it := range ui.index.Items {
-			if path.Dir(it.Path) == ui.dir {
+			if path.Dir(it.Path) == ui.dir && !ui.hides(it.Path) {
 				out = append(out, assetEntry{path: it.Path})
 			}
 		}
+		ui.sortEntries(out)
 		return out
 	}
 	add := func(file, broken string) {
-		if matches(ui.search.text, file) {
+		if matches(ui.search.text, file) && (broken != "" || !ui.hides(file)) {
 			out = append(out, assetEntry{path: file, broken: broken})
 		}
 	}
@@ -173,6 +183,16 @@ func (ui *assetPanel) entries() []assetEntry {
 		for _, b := range ui.index.Broken {
 			add(b.Path, b.Msg)
 		}
+	case favouriteKind, recentKind:
+		names := ui.keep.Favourites
+		if ui.kind == recentKind {
+			names = ui.keep.Recent
+		}
+		for _, name := range names {
+			if _, ok := ui.item(name); ok {
+				add(name, "")
+			}
+		}
 	default:
 		for _, it := range ui.index.Items {
 			if ui.kind == everyKind || kindOf(it.Path) == ui.kind {
@@ -180,6 +200,7 @@ func (ui *assetPanel) entries() []assetEntry {
 			}
 		}
 	}
+	ui.sortEntries(out)
 	return out
 }
 
@@ -203,7 +224,7 @@ func (ui *assetPanel) item(name string) (browser.Item, bool) {
 func (ui *assetPanel) say(note string, problem bool) { ui.note, ui.problem = note, problem }
 
 func (ui *assetPanel) selectFile(name string) {
-	ui.file = name
+	ui.file, ui.marked, ui.anchor = name, nil, name
 	ui.say("", false)
 }
 
@@ -215,7 +236,8 @@ func (ui *assetPanel) show(file string) {
 }
 
 func (ui *assetPanel) open(dir string) {
-	ui.dir, ui.file, ui.list.top = dir, "", 0
+	ui.selectFile("")
+	ui.dir, ui.list.top = dir, 0
 	ui.kind, ui.search, ui.typing = everyKind, lineEdit{}, false
 	ui.say("", false)
 }
@@ -228,7 +250,8 @@ func (e *studio) openAssetPanel() {
 	if e.library == nil || e.library.group == nil {
 		return
 	}
-	e.assetPanel = &assetPanel{thumbs: map[string]*assetThumb{}, dir: e.assetDir, outdated: true}
+	e.loadAssetKeep()
+	e.assetPanel = &assetPanel{thumbs: map[string]*assetThumb{}, dir: e.assetDir, outdated: true, keep: &e.assetKeep}
 	if ui := e.assetPanel; ui.dir == "" {
 		ui.dir = "."
 		if info, err := os.Stat(e.assetFile("assets")); err == nil && info.IsDir() {
@@ -266,6 +289,9 @@ func (e *studio) closeAssets() {
 	}
 	e.assetDir = ui.dir
 	e.assetPanel = nil
+	if err := e.stopSound(); err != nil {
+		e.fail(err)
+	}
 	e.leaveControls()
 	e.buttons = nil
 	e.redraw()
@@ -321,6 +347,7 @@ func (e *studio) assetOp(note string, work func(ctx context.Context, root *os.Ro
 		if scan == nil {
 			res.index = index
 			res.folders, scan = projectFolders(ctx, root)
+			res.facts = assetFacts(ctx, root, index.Items)
 		}
 		res.err = errors.Join(err, scan)
 		return nil
@@ -353,12 +380,19 @@ func projectFolders(ctx context.Context, root *os.Root) ([]string, error) {
 }
 
 func (e *studio) pollAssetPanel() {
+	e.pollSound()
+	e.pollTurn()
 	ui := e.assetPanel
 	if ui == nil {
 		return
 	}
 	e.pollThumbs()
 	if ui.done == nil {
+		if do := ui.soon; do != nil {
+			ui.soon = nil
+			do()
+			return
+		}
 		if ui.outdated && e.assetsShown() {
 			e.assetOp("", nil)
 		}
@@ -385,26 +419,22 @@ func (e *studio) assetsDone(res assetResult) {
 		for _, t := range ui.thumbs {
 			t.stale = true
 		}
-		ui.index, ui.folders = res.index, res.folders
+		ui.index, ui.folders, ui.facts = res.index, res.folders, res.facts
 		for ui.dir != "." && !slices.Contains(ui.folders, ui.dir) {
 			ui.dir = path.Dir(ui.dir)
 		}
-		if _, ok := ui.item(ui.file); !ok {
-			ui.file = ""
-		}
+		ui.dropGone()
 	}
-	if res.trashed != nil {
-		ui.trash = append(ui.trash, *res.trashed)
-		ui.trashScene, ui.trashRevision = e.scene, e.scene.Document.Revision()
-	}
-	if res.restored {
-		ui.trash = ui.trash[:len(ui.trash)-1]
-	}
+	e.keepFileStep(res)
 	if res.report != nil {
 		ui.report = res.report
 	}
 	if res.selected != "" {
 		ui.show(res.selected)
+	}
+	if n := len(res.picks); n > 0 {
+		ui.show(res.picks[n-1])
+		ui.mark(res.picks)
 	}
 	switch {
 	case res.err != nil && !errors.Is(res.err, context.Canceled):

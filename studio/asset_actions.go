@@ -259,7 +259,7 @@ func (e *studio) moveAsset(plan browser.MovePlan) {
 		return
 	}
 	for _, name := range append(slices.Clone(plan.Rewrites), plan.From) {
-		if e.assetOpen(name) {
+		if e.inUse(name) {
 			ui.say("Close "+name+" before moving this file", true)
 			return
 		}
@@ -272,7 +272,8 @@ func (e *studio) moveAsset(plan browser.MovePlan) {
 		if lib.baker != nil {
 			lib.tell(ctx, "Moved "+plan.To, nil, nil) // a move can take a folder
 		}
-		res.selected, res.note = plan.To, "Moved to "+plan.To
+		res.moved = []browser.Moved{{From: plan.From, To: plan.To}}
+		res.selected, res.note = plan.To, "Moved to "+plan.To+". Ctrl+Z brings it back"
 		return nil
 	})
 	ui.commit = ui.done != nil
@@ -367,6 +368,11 @@ func (e *studio) showLinks() {
 // and it goes to the trash of the project.
 func (e *studio) askDelete() {
 	ui := e.assetPanel
+	if ui.many() {
+		e.askDeleteMany()
+		e.painted = image.Point{}
+		return
+	}
 	item, ok := ui.item(ui.file)
 	switch {
 	case !ok || ui.done != nil:
@@ -409,46 +415,8 @@ func (e *studio) confirmDelete(item browser.Item) {
 	}
 	e.showSheet(&sheet{name: "delete", title: "Delete " + base + "?", note: "No scene, prefab or asset uses it. Code of the game still could", rows: func(string) []sheetRow {
 		return []sheetRow{
-			{icon: "trash", label: "Move it to the trash", do: func() { e.closeSheet(); e.deleteAsset(item) }},
+			{icon: "trash", label: "Move it to the trash", do: func() { e.closeSheet(); e.deleteAssets([]browser.Item{item}) }},
 			{icon: "undo", label: "Keep it", do: e.closeSheet},
 		}
 	}})
-}
-
-func (e *studio) deleteAsset(item browser.Item) {
-	e.assetOp("Moving "+item.Path+" to the trash…", func(ctx context.Context, root *os.Root, res *assetResult, _ func(assetStep)) error {
-		index, err := browser.Inspect(ctx, root)
-		if err != nil {
-			return err
-		}
-		t, err := browser.Trash(ctx, root, item, index)
-		if err != nil {
-			return err
-		}
-		res.trashed = &t
-		res.note = "Moved " + item.Path + " to the trash. Ctrl+Z brings it back"
-		return nil
-	})
-}
-
-// deletedLast reports whether the last thing done was to delete an asset.
-func (e *studio) deletedLast() bool {
-	ui := e.assetPanel
-	return ui != nil && len(ui.trash) > 0 && ui.trashScene == e.scene && ui.trashRevision == e.scene.Document.Revision()
-}
-
-// undoDelete restores the last asset the panel moved to the trash.
-func (e *studio) undoDelete() {
-	ui := e.assetPanel
-	if len(ui.trash) == 0 {
-		return
-	}
-	t := ui.trash[len(ui.trash)-1]
-	e.assetOp("Restoring "+t.Item.Path+"…", func(_ context.Context, root *os.Root, res *assetResult, _ func(assetStep)) error {
-		if _, err := browser.Restore(root, t); err != nil {
-			return err
-		}
-		res.restored, res.selected, res.note = true, t.Item.Path, "Restored "+t.Item.Path
-		return nil
-	})
 }

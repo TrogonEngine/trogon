@@ -129,16 +129,16 @@ func TestAssetPanelFiles(t *testing.T) {
 	}
 	s.sheetRow("Move it to the trash")
 	s.wait()
-	if s.exists(cp.Path) || len(ui.trash) != 1 || ui.file == cp.Path {
-		t.Fatal(ui.note, ui.trash)
+	if s.exists(cp.Path) || len(s.fileSteps) != 1 || len(s.fileSteps[0].trashed) != 1 || ui.file == cp.Path {
+		t.Fatal(ui.note, s.fileSteps)
 	}
-	if !strings.HasPrefix(ui.trash[0].Path, ".trash-") || !s.exists(ui.trash[0].Path) || !s.exists(ui.trash[0].Path+".meta") {
-		t.Fatal(ui.trash)
+	if gone := s.fileSteps[0].trashed[0].Path; !strings.HasPrefix(gone, ".trash-") || !s.exists(gone) || !s.exists(gone+".meta") {
+		t.Fatal(gone)
 	}
 	s.execute(platform.KeyZ, true) // nothing was edited since the deletion
 	s.wait()
 	back, ok := ui.item(cp.Path)
-	if !ok || back != cp || ui.file != cp.Path || len(ui.trash) != 0 {
+	if !ok || back != cp || ui.file != cp.Path || len(s.fileSteps) != 0 {
 		t.Fatal(back, ui.note)
 	}
 	s.click("assets/close")

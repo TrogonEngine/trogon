@@ -459,6 +459,8 @@ func (e *studio) placeSelected() {
 // shows where it will stand.
 type assetDrag struct {
 	file   string
+	files  []string // all that go along
+	folder string   // of the panel, that would take them
 	item   browser.Item
 	kind   assetKind
 	from   image.Point
@@ -479,14 +481,19 @@ func (e *studio) assetDrag() *assetDrag {
 // beginAsset takes a press on a tile. Released at once it only selects it.
 func (e *studio) beginAsset(file string, pt image.Point) {
 	ui := e.assetPanel
-	ui.selectFile(file)
+	if !e.pressAsset(file) {
+		return
+	}
 	item, _ := ui.item(file)
-	e.drag = &drag{asset: &assetDrag{file: file, item: item, kind: kindOf(file), from: pt}}
+	e.drag = &drag{asset: &assetDrag{file: file, files: ui.picks(), item: item, kind: kindOf(file), from: pt}}
 	e.painted = image.Point{}
 }
 
 func (e *studio) moveAssetDrag(d *assetDrag, pt image.Point) {
 	if far := pt.Sub(d.from); !d.moved && far.X*far.X+far.Y*far.Y < 5*5 {
+		return
+	}
+	if e.dragInPanel(d, pt) {
 		return
 	}
 	if d.kind != modelKind && d.kind != materialKind {
@@ -516,6 +523,8 @@ func (e *studio) moveAssetDrag(d *assetDrag, pt image.Point) {
 		e.status = sentence(d.why) + "    /    Esc cancels"
 	case d.kind == materialKind:
 		e.status = "Put " + name + " on " + count(len(e.dropTargets(d.to.object))) + "    /    Esc cancels"
+	case len(d.models()) > 1:
+		e.status = fmt.Sprintf("Place %d models side by side    /    Esc cancels", len(d.models()))
 	default:
 		at := e.seat(d.to, d.box().lo, d.box().hi)
 		e.status = fmt.Sprintf("Place %s    /    X %.2f   Y %.2f   Z %.2f    /    Esc cancels", name, at[0], at[1], at[2])
@@ -563,6 +572,13 @@ func (e *studio) dropAsset(d *assetDrag) {
 	e.painted = image.Point{}
 	switch {
 	case !d.moved:
+		if len(d.files) > 1 { // a click on one of several selects it alone
+			e.assetPanel.selectFile(d.file)
+		}
+		return
+	case d.folder != "":
+		e.status = ""
+		e.moveInto(d.files, d.folder)
 		return
 	case d.why != nil:
 		if !e.overAssets(e.mouse) { // back in the panel is a change of mind
@@ -572,14 +588,20 @@ func (e *studio) dropAsset(d *assetDrag) {
 		}
 		return
 	case d.kind == materialKind:
+		e.usedAsset(d.file)
 		if err := e.applyMaterial(d.item, e.dropTargets(d.to.object)); err != nil {
 			e.fail(err)
 		}
+	case d.kind == modelKind && len(d.models()) > 1:
+		e.usedAsset(d.models()...)
+		e.placeModels(d.models(), d.to)
 	case d.model != nil:
+		e.usedAsset(d.file)
 		if err := e.addModels(d.to, []loadedModel{*d.model}); err != nil {
 			e.fail(err)
 		}
 	default:
+		e.usedAsset(d.file)
 		e.placeModels([]string{d.file}, d.to)
 	}
 	e.redraw()

@@ -99,7 +99,7 @@ func (e *studio) controlOrder() {
 		}
 	}
 	slices.SortStableFunc(a.order, func(i, j int) int {
-		x, y := e.buttons[i].bounds, e.buttons[j].bounds
+		x, y := e.treeOrder(e.buttons[i]), e.treeOrder(e.buttons[j])
 		return cmp.Or(cmp.Compare(x.Min.Y+x.Max.Y, y.Min.Y+y.Max.Y), cmp.Compare(x.Min.X, y.Min.X))
 	})
 }
@@ -201,6 +201,7 @@ func (e *studio) controlKey(key platform.Key, ctrl, shift bool) bool {
 			return true
 		}
 		e.invokeControl(e.buttons[e.access.order[at]], e.access.focus)
+	case e.markKey(key):
 	}
 	// Other unmodified keys, especially Delete, must not edit the
 	// underlying scene while focus belongs to a control.
