@@ -134,7 +134,12 @@ const (
 // WindBend gives the maximum displacements in metres. Sway moves the
 // whole mesh, Bend increases along local Y from 0 to 1, and Flutter
 // follows the leaf tip weight stored in UV.y.
-type WindBend struct{ Sway, Bend, Flutter float32 }
+//
+// Push lets the packet's [GrassField] bend the mesh along its local Y, which
+// must begin at the ground: how many radians a metre leans when it is pressed
+// flat. 3 to 5 suits grass that reaches to the knee. The part above one metre
+// moves along. A blade keeps its length.
+type WindBend struct{ Sway, Bend, Flutter, Push float32 }
 
 // MaterialDesc is a material as the renderer consumes it (§6): a shader,
 // its feature keys, parameter values and textures. A material asset

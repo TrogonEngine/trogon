@@ -175,6 +175,8 @@ type FramePacket struct {
 	// them, by rising serial.
 	Trails      TrailField
 	TrailStamps []TrailStamp
+	// Grass bends plants away from what moves through them.
+	Grass GrassField
 }
 
 // Reset empties the packet and keeps its capacity.
@@ -201,6 +203,7 @@ func (p *FramePacket) Reset() {
 	p.Strikes = p.Strikes[:0]
 	p.Plays, p.PlaySeconds = p.Plays[:0], 0
 	p.Trails, p.TrailStamps = TrailField{}, p.TrailStamps[:0]
+	p.Grass = GrassField{Pushers: p.Grass.Pushers[:0]}
 }
 
 // ViewTarget says where a view is drawn.
