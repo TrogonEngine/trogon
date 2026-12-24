@@ -29,11 +29,6 @@ func (e *studio) paintComponents(p painter, sources, dock image.Rectangle) {
 		if !ok || !found || !st.Has(obj, gfx.MeshInstanceComponentID) {
 			hasMesh = false
 		}
-		for i := range 3 {
-			if n.local[i] != other.local[i] {
-				mixed[i] = true
-			}
-		}
 		for i := range 4 {
 			if n.mesh.Color[i] != other.mesh.Color[i] {
 				mixed[int(redChannel)+i] = true
@@ -54,7 +49,7 @@ func (e *studio) paintComponents(p painter, sources, dock image.Rectangle) {
 		items = l.items
 	}
 	e.paintFieldSources(p, sources, items, hasMesh)
-	y := p.panel(dock, "Fields", "")
+	y := p.panel(dock, "Details", "")
 	p.button(image.Rect(dock.Max.X-80, dock.Min.Y+5, dock.Max.X-8, dock.Min.Y+headH-5), action{label: "Back"}, button{field: "component/back", key: platform.KeyI, ctrl: true})
 	x0, x1 := dock.Min.X+pad, dock.Max.X-pad
 	title := n.name
@@ -62,7 +57,7 @@ func (e *studio) paintComponents(p painter, sources, dock image.Rectangle) {
 		title = fmt.Sprintf("%d objects", len(ids))
 	}
 	p.text(image.Rect(x0, y+4, x1, y+32), title, theme.Body, theme.Bright, true)
-	y = p.section(dock, y+36, "Position", "Local · m")
+	y = e.paintLanes(p, dock, y+36)
 	draw := func(f componentField, r image.Rectangle, label, value string, tint uint32) {
 		active := g != nil && g.field == f
 		if mixed[f] {
@@ -90,10 +85,6 @@ func (e *studio) paintComponents(p painter, sources, dock image.Rectangle) {
 			do:    func() { e.beginField(f, image.Point{}, browser.Item{}, true) }})
 	}
 	number := func(v float32) string { return strconv.FormatFloat(float64(v), 'g', 6, 32) }
-	for i, tint := range []uint32{theme.AxisX, theme.AxisY, theme.AxisZ} {
-		draw(componentField(i), image.Rect(x0, y, x1, y+ctlH), "XYZ"[i:i+1], number(n.local[i]), tint)
-		y += ctlH + 4
-	}
 	if !hasMesh {
 		p.paragraph(x0, x1, y+14, "Select a mesh to edit its colour and asset references.", theme.Quiet, 4)
 		return
@@ -187,7 +178,7 @@ func (e *studio) paintFieldSources(p painter, dock image.Rectangle, items []brow
 		p.paragraph(x0, x1, y+12, text, theme.Quiet, 5)
 		return
 	}
-	y = p.paragraph(x0, x1, y+10, "Drag a source onto a reference in Fields.", theme.Quiet, 3) + 10
+	y = p.paragraph(x0, x1, y+10, "Drag a source onto a reference in Details.", theme.Quiet, 3) + 10
 	count := max(1, (dock.Max.Y-y-ctlH-2*pad)/rowH)
 	start := min(e.sourceTop, max(0, len(items)-count))
 	end := min(len(items), start+count)

@@ -107,6 +107,7 @@ func snappedPlay(t *testing.T, exit string) {
 	doc := s.scene.Document
 	picked, revision := snapshot(s), doc.Revision()
 	records, _, _ := doc.JournalStatus()
+	s.pick(s.at(marker), false) // the handles of the other one reach over it
 	s.hit(screenOf(&s.view, r, vec{1, 0, 0}), size, false)
 	if s.current().id != marker || s.drag == nil {
 		t.Fatal("did not pick the marker", s.current().name)

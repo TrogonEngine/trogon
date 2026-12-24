@@ -15,7 +15,7 @@ type Resume struct {
 	Opened                              bool `json:"-"` // set after successfully opening the project
 	Scenes, Screen, CharacterPath       string
 	Focus                               vec
-	Distance, Yaw                       float32
+	Distance, Yaw, Pitch                float32
 	Group                               []uuid.UUID
 	Flat, Designer, Character           bool
 	Slot, Morph, Line, Locale, FieldTop int
@@ -34,7 +34,7 @@ func (e *studio) snapshot() (Resume, error) {
 			return Resume{}, err
 		}
 	}
-	r := Resume{Scenes: e.path, Screen: e.screenPath, CharacterPath: e.charPath, Focus: e.view.focus, Distance: e.view.distance, Yaw: e.view.yaw,
+	r := Resume{Scenes: e.path, Screen: e.screenPath, CharacterPath: e.charPath, Focus: e.view.focus, Distance: e.view.distance, Yaw: e.view.yaw, Pitch: e.view.pitch,
 		Group: e.group, Flat: e.flat, Designer: e.design.on, Character: e.char.on,
 		Slot: e.char.slot, Morph: e.char.morph, Line: e.char.line, Locale: e.design.locale, FieldTop: e.fieldTop}
 	if s := e.design.s; s != nil {
@@ -66,6 +66,9 @@ func (e *studio) restore(r *Resume) {
 	e.refresh(e.current().id)
 	if r.Distance > 0 {
 		e.view.focus, e.view.distance, e.view.yaw = r.Focus, r.Distance, r.Yaw
+		if r.Pitch != 0 {
+			e.view.pitch = r.Pitch
+		}
 	}
 	if d := &e.design; d.s != nil {
 		d.locale = max(0, min(r.Locale, len(d.locales)-1))

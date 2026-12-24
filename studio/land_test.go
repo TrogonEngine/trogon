@@ -62,7 +62,7 @@ func TestTerrain(t *testing.T) {
 		t.Fatal("a scene without terrain shows ground, or no grid")
 	}
 
-	pressField(t, s, "add/terrain", 0)
+	addObject(t, s, "Terrain")
 	id := s.current().id
 	m, ok := s.view.terrain()
 	if !ok || s.current().land == nil || m.Err() != nil || hasGrid() {
@@ -83,12 +83,14 @@ func TestTerrain(t *testing.T) {
 		t.Fatal("redo did not restore the terrain", id)
 	}
 	s.pick(index, false)
+	pressField(t, s, "add/open", 0)
 	s.paint(testSize)
 	for _, b := range s.buttons {
-		if b.field == "add/terrain" {
+		if b.name == "Terrain" && !b.disabled {
 			t.Error("a second terrain is on offer")
 		}
 	}
+	s.execute(platform.KeyEscape, false)
 	profile := func() (out [64]float32) {
 		for i := range out {
 			out[i], _ = m.Height(float32(i*7-200), float32(i*5-100))

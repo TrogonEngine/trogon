@@ -30,6 +30,7 @@ func accessSnapshot(t *testing.T, e *studio) AccessibilitySnapshot {
 
 func TestAccessControls(t *testing.T) {
 	e := openForUpdate(t, sampleProject(t), nil)
+	e.execute(keyFlat, false) // the 2D view lists what it can add
 	s := accessSnapshot(t, e)
 	var enabled []string
 	var save, marker AccessibleControl

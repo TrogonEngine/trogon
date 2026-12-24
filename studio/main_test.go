@@ -48,16 +48,11 @@ func TestStandaloneEditor(t *testing.T) {
 	must(s.Init(a))
 	size := logical(1920, 1200, 1.5)
 	s.paint(size)
-	if size != image.Pt(1280, 800) || s.layer.RGBAAt(640, 400).A != 0 {
+	if size != image.Pt(1280, 800) || s.layer.RGBAAt(s.viewRect(size).Min.X+10, topH+10).A != 0 {
 		t.Fatal("viewport must remain transparent")
 	}
 	marker := s.current().id
-	for _, b := range s.buttons {
-		if b.key == platform.KeyRight {
-			s.hit(center(b.bounds), size, false) // the inspector's X +
-			break
-		}
-	}
+	s.execute(platform.KeyRight, false)
 	if s.current().local[0] != 1.25 || !s.scene.Document.Dirty() {
 		t.Fatal(s.current(), s.status)
 	}
@@ -71,7 +66,7 @@ func TestStandaloneEditor(t *testing.T) {
 		t.Fatal("add", s.nodes, s.status)
 	}
 	s.paint(size)
-	s.hit(center(viewportRect(size)), size, false)
+	s.hit(center(viewportRect(size)).Sub(image.Pt(0, 30)), size, false) // clear of the other one's handles
 	if s.current().id != marker {
 		t.Fatal("viewport selection")
 	}

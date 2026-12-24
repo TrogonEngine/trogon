@@ -127,7 +127,7 @@ func (e *studio) zoom(in bool) {
 }
 
 func (e *studio) scrollView(pt image.Point, dy float32) {
-	if e.assetPanel != nil || e.panelOpen || e.design.on || e.char.on || e.drag != nil || dy == 0 || !pt.In(e.viewRect(e.size)) {
+	if e.assetPanel != nil || e.panelOpen || e.design.on || e.char.on || e.drag != nil || e.menu != nil || dy == 0 || !pt.In(e.viewRect(e.size)) {
 		return
 	}
 	if e.logicCanvas() {
@@ -148,6 +148,7 @@ func (e *studio) scrollView(pt image.Point, dy float32) {
 // Physical function keys map onto regular Studio actions. Clicks already
 // carry the action, so rebinding Play cannot affect the toolbar.
 func (e *studio) functionShortcut(code platform.Key) {
+	e.closeMenu()
 	if e.assetPanel != nil {
 		return
 	}
@@ -202,18 +203,24 @@ func (e *studio) lostFocus() {
 	}
 	e.ctrl = false
 	e.cancelDrag()
+	e.closeMenu()
 	if e.options().SaveOnBlur && !e.closePending() && e.closing == nil && !e.panelOpen && e.play == nil && e.design.live == nil && e.conflict == nil {
 		e.savePending("Save on focus loss")
 	}
 }
 
 func (e *studio) cancelDrag() {
-	e.pendingPick = nil
+	e.pendingPick, e.look = nil, nil
 	if e.dockDrag() != nil {
 		e.stopDock(false)
 		return
 	}
 	if e.drag != nil {
+		if g := e.drag.field; g != nil {
+			for id, was := range g.angles {
+				e.angles[id] = was
+			}
+		}
 		e.drag = nil
 		e.refresh(e.current().id)
 		e.redraw()

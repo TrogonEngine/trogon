@@ -24,6 +24,8 @@ type node struct {
 	parent   uuid.UUID // zero for a root
 	name     string
 	local    mgl32.Vec3
+	turn     mgl32.Quat // local rotation and scale, of scene entities only
+	size     mgl32.Vec3
 	pose     world.GlobalTransform
 	key      string // a preview instance's key; empty for scene entities
 	kind     kind
@@ -132,7 +134,7 @@ func (s *session) refresh(focus uuid.UUID) {
 			global, _ = world.WorldTransform(st, e)
 		}
 		box, role, shape := map2d.ProjectAt(st, e, global)
-		s.nodes = append(s.nodes, node{id: id, name: name, local: tr.Position, pose: global, box: box, role: role, shape: shape,
+		s.nodes = append(s.nodes, node{id: id, name: name, local: tr.Position, turn: tr.Rotation, size: tr.Scale, pose: global, box: box, role: role, shape: shape,
 			oneWay:  role == map2d.Solid && map2d.OneWay(st, e),
 			dynamic: role == map2d.Solid && map2d.GetBody(st, e).Dynamic,
 			piece:   piece, tint: s.layout.tint(piece), mesh: authoredMesh(st, e), land: landOf(st, e)})

@@ -95,12 +95,14 @@ func TestDockPersistence(t *testing.T) {
 	reopened.paint(size)
 	_, _, inspector := reopened.docks(size)
 	for _, b := range reopened.buttons {
-		if b.key == platform.KeyRight {
+		if b.field == slotID(positionX) {
 			if !b.bounds.In(inspector) {
-				t.Fatal("misplaced inspector stepper")
+				t.Fatal("misplaced inspector field")
 			}
 			x := reopened.current().local[0]
 			reopened.hit(center(b.bounds), size, false)
+			reopened.dragTo(center(b.bounds).Add(image.Pt(50, 0)), size)
+			reopened.release()
 			if reopened.current().local[0] == x {
 				t.Fatal("inspector missed input")
 			}

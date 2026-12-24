@@ -77,9 +77,11 @@ func (v *viewport) preview(s project.PreviewSettings, resetYaw bool) error {
 		return nil
 	}
 	st, _ := world.StoreOf(v.w)
-	v.pitch = .48
-	if s.Elevation != 0 {
-		v.pitch = float32(s.Elevation) * math.Pi / 180
+	if resetYaw || s.Elevation != v.elevation {
+		v.pitch, v.elevation = defaultPitch, s.Elevation
+		if s.Elevation != 0 {
+			v.pitch = float32(s.Elevation) * math.Pi / 180
+		}
 	}
 	if resetYaw {
 		v.yaw = .56

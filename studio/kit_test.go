@@ -82,7 +82,7 @@ func TestScaledOverlay(t *testing.T) {
 	}
 	s.execute(keyCanvas, false)
 	s.paintAt(size, size.Mul(2))
-	if s.layer.RGBAAt(1280, 800).A != 0 {
+	if v := s.viewRect(size); s.layer.RGBAAt(2*v.Min.X+20, 2*v.Min.Y+20).A != 0 {
 		t.Fatal("viewport must remain transparent")
 	}
 }

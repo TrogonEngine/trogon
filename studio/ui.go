@@ -109,6 +109,10 @@ func (e *studio) pointer(x, y float32) {
 			e.redraw()
 			return
 		}
+		if e.look != nil {
+			e.lookTo(pt, size)
+			return
+		}
 		if e.drag == nil {
 			return
 		}
@@ -136,9 +140,19 @@ func (e *studio) hit(pt, size image.Point, ctrl bool) {
 }
 
 func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
-	e.pendingPick = nil
-	if e.componentGesture() != nil {
-		e.cancelDrag()
+	e.pendingPick, e.look = nil, nil
+	if e.hitMenu(pt) {
+		return
+	}
+	if g := e.componentGesture(); g != nil {
+		// A click elsewhere accepts what was typed, like Enter.
+		if g.typing && g.text != "" && g.err == nil && e.fieldCurrent(g) {
+			e.commitField(g, uuid.UUID{})
+			e.paintAt(size, e.lastOutput)
+		}
+		if e.componentGesture() != nil {
+			e.cancelDrag()
+		}
 	}
 	e.access.returns = nil
 	e.leaveControls()
@@ -344,7 +358,7 @@ func (e *studio) paintAt(size, out image.Point) {
 	e.size, e.painted, e.changed = size, out, image.Rectangle{}
 	e.lastOutput = out
 	if e.gpu != nil {
-		e.gpu.size, e.gpu.ops = out, e.gpu.ops[:0]
+		e.gpu.size, e.gpu.ops, e.gpu.top = out, e.gpu.ops[:0], 0
 	} else {
 		e.layer = image.NewRGBA(image.Rectangle{Max: out})
 	}
@@ -420,9 +434,13 @@ func (e *studio) paintAt(size, out image.Point) {
 	if e.game.host != nil {
 		e.buttons = slices.DeleteFunc(e.buttons, func(b button) bool { return b.key != keyPlay && !strings.HasPrefix(b.field, "worker/") })
 	}
+	if e.gpu != nil && (e.char.draft != nil || e.menu != nil) {
+		e.gpu.top = len(e.gpu.ops)
+	}
 	if e.char.draft != nil {
 		e.paintDialogueDraft(p)
 	}
+	e.paintMenu(p)
 }
 
 // title is the open file, and whether it has unsaved edits.
@@ -695,9 +713,15 @@ func (e *studio) hints() [][2]string {
 	case e.char.on:
 		return [][2]string{{"Tab", "Next slot"}, {"[ ]", "Swap part"}, {"M", "Next morph"}, {"− +", "Adjust"}, {"L", "Next line"}, {functionKey(e.options().PlayKey), "Audition"}, undo}
 	case e.flat:
-		return [][2]string{{"Drag", "Move"}, {"Arrows", "Nudge"}, {"− +", "Zoom"}, {"Tab", "Next"}, {"F", "Frame"}, undo, {"V", "3D view"}}
+		return [][2]string{{"Drag", "Move"}, {"Right-drag", "Pan"}, {"Wheel", "Zoom"}, {"Right-click", "Menu"}, {"Arrows", "Nudge"}, {"F", "Frame"}, undo, {"V", "3D view"}}
 	}
-	return [][2]string{{"Drag", "Move"}, {"Arrows", "Nudge X Z"}, {"PgUp PgDn", "Nudge Y"}, {"Q E", "Orbit"}, {"− +", "Zoom"}, {"Tab", "Next"}, {"Ctrl+Click", "Add to selection"}, undo}
+	if e.menu != nil {
+		return [][2]string{{"Up Down", "Choose"}, {"Enter", "Run"}, {"Esc", "Close"}}
+	}
+	if e.play != nil {
+		return [][2]string{{"Right-drag", "Turn"}, {"Middle-drag", "Pan"}, {"Wheel", "Zoom"}, {"F", "Frame"}}
+	}
+	return [][2]string{{"Right-drag", "Turn"}, {"Middle-drag", "Pan"}, {"Wheel", "Zoom"}, {"Right-click", "Menu"}, {"F", "Frame"}, {"Del", "Delete"}, {"Ctrl+D", "Duplicate"}, undo}
 }
 
 // paintFoot draws the status on the left and as many of the view's keys as
@@ -783,10 +807,12 @@ func (e *studio) paintFoot(p painter) {
 			hints = append([][2]string{{"Ctrl+Enter", "Controls"}}, hints...)
 		}
 	} else if !e.access.browsing && e.access.focus == "" && e.conflict == nil && e.recording == nil && e.design.live == nil {
-		if e.canBrowse() {
-			hints = append([][2]string{{"Ctrl+Shift+Enter", "Objects"}}, hints...)
+		if e.menu == nil {
+			hints = append(hints, [2]string{"Ctrl+Enter", "Controls"})
 		}
-		hints = append([][2]string{{"Ctrl+Enter", "Controls"}}, hints...)
+		if e.canBrowse() {
+			hints = append(hints, [2]string{"Ctrl+Shift+Enter", "Objects"})
+		}
 	}
 	for _, k := range hints {
 		need := max(18, p.width(k[0], theme.Caption, false)+10) + 6 + p.width(k[1], theme.Small, false) + 16
@@ -809,6 +835,9 @@ func (n node) look(flat bool) (icon, label, note string, tint uint32) {
 	switch n.kind {
 	case authored:
 		label = n.name
+		if !flat && (n.light != nil || n.sun != nil) {
+			icon = "light"
+		}
 		switch {
 		case flat && n.dynamic:
 			icon, tint, note = "cube", bodyColor, "dynamic"
@@ -863,11 +892,9 @@ func (e *studio) paintScene(p painter) {
 		button
 	}
 	var adds []command
+	addAt := image.Pt(dock.Max.X-24, dock.Max.Y-90) // where the menu of new objects opens
 	if e.play == nil && e.program == nil {
-		adds = []command{{action{icon: "add", label: "Marker", key: "Ctrl+N"}, press(platform.KeyN, true)}}
-		if !e.flat && e.canAddLand() {
-			adds = append(adds, command{action{icon: "grid", label: "Terrain"}, button{field: "add/terrain", do: e.addLand}})
-		}
+		adds = []command{{action{icon: "add", label: "Add object"}, button{field: "add/open", do: func() { e.addMenu(addAt) }}}}
 		if e.flat {
 			adds = []command{
 				{action{icon: "tile", label: "Tile", key: "Ctrl+N"}, press(platform.KeyN, true)},
@@ -961,7 +988,7 @@ func (e *studio) paintScene(p painter) {
 	}
 	p.scroll(dock.Max.X, listTop, bottom-8, start, nrows, len(e.nodes))
 	if len(e.nodes) == 0 {
-		what := "Add a marker to place something in the scene."
+		what := "Choose Add object, or right-click the view where you want it."
 		if e.flat {
 			what = "Add a tile to start the map, then a player and a goal."
 		}
@@ -1001,7 +1028,7 @@ func (e *studio) paintInspector(p painter, dock image.Rectangle) {
 	}
 	y := p.panel(dock, title, note)
 	if showFields {
-		p.button(image.Rect(dock.Max.X-86, dock.Min.Y+5, dock.Max.X-8, dock.Min.Y+headH-5), action{label: "Fields"}, button{key: platform.KeyI, ctrl: true, field: "component/open"})
+		p.button(image.Rect(dock.Max.X-86, dock.Min.Y+5, dock.Max.X-8, dock.Min.Y+headH-5), action{label: "Details"}, button{key: platform.KeyI, ctrl: true, field: "component/open"})
 	}
 	x0, x1 := dock.Min.X+pad, dock.Max.X-pad
 	if len(e.nodes) == 0 {
@@ -1012,18 +1039,14 @@ func (e *studio) paintInspector(p painter, dock image.Rectangle) {
 	n := e.current()
 	_, name, _, _ := n.look(e.flat)
 	p.text(image.Rect(x0, y+14, x1, y+38), name, theme.Title, theme.Bright, true)
-	ident := n.id.String()[:18]
-	if n.key != "" {
-		ident = n.key
-	}
 	idEnd := x1
 	if e.logicAvailable() {
-		idEnd = x1 - 85
-		p.button(image.Rect(x1-82, y+36, x1, y+62), action{label: "Gameplay"}, button{field: "gameplay/open", do: func() {
+		idEnd = x1 - 105
+		p.button(image.Rect(x1-100, y+36, x1, y+62), action{label: "Gameplay"}, button{field: "gameplay/open", do: func() {
 			e.logic = logicPanel{id: e.current().id, doc: e.scene.Document}
 		}})
 	}
-	p.text(image.Rect(x0, y+40, idEnd, y+58), ident, theme.Caption, theme.Quiet, false)
+	p.text(image.Rect(x0, y+40, idEnd, y+58), e.what(n), theme.Small, theme.Quiet, false)
 	y += 68
 	if next, shown := e.paintPrefab(p, dock, y); shown {
 		return
@@ -1082,6 +1105,13 @@ func (e *studio) paintInspector(p painter, dock image.Rectangle) {
 		}
 		e.paintFields(p, dock, y, dock.Max.Y-ctlH-2*pad)
 		frame(dock.Max.Y - ctlH - pad)
+		return
+	}
+	if showFields {
+		y = e.paintLanes(p, dock, y)
+		frame(y)
+		y = e.paintTransformTools(p, dock, y+ctlH+10)
+		e.paintImpostor(p, dock, y, n)
 		return
 	}
 	y = p.section(dock, y, "Position", fmt.Sprintf("Local, %.2f m steps", e.stepSize()))

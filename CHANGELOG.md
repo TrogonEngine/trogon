@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Turn the 3D view by dragging with the right mouse button and pan it with the middle one
+- Right-click menus on objects and on empty space, and one Add object menu with shapes, lights and terrain
+- Rename, duplicate and delete objects in 3D, with everything under them
+- Position, rotation and scale in the inspector, to type or drag
+
+### Changed
+
+- The move handles show as soon as something is selected, and **R** rotates
+- **F** frames the selected object at its size
+- The inspector's Fields button is called Details
+
 ## v0.1.0 - 2026-12-21
 
 ### Added

@@ -100,8 +100,8 @@ func (s *Settings) sections() []settingsSection {
 			numberOption("fov", "3D field of view", "Set the vertical angle of the editor camera.", &s.FieldOfView, []int{0, 30, 40, 45, 55, 60, 70, 75, 80, 90, 100}, units("°", "Default")),
 		}},
 		{"Navigation", "camera", []setting{
-			numberOption("orbit", "Orbit speed", "Set how far Q and E rotate the 3D view.", &s.OrbitPercent, speeds, units("%", "")),
-			toggleOption("reverse-orbit", "Reverse orbit", "Swap the directions of Q and E.", &s.ReverseOrbit),
+			numberOption("orbit", "Orbit speed", "Set how fast the right mouse button, Q and E turn the 3D view.", &s.OrbitPercent, speeds, units("%", "")),
+			toggleOption("reverse-orbit", "Reverse orbit", "Swap the directions of the right mouse button, Q and E.", &s.ReverseOrbit),
 			numberOption("zoom", "Zoom step", "Set the zoom increment for the wheel and − / + keys.", &s.ZoomPercent, []int{5, 10, 15, 20, 25, 30, 40, 50}, units("%", "")),
 			toggleOption("wheel", "Mouse wheel zoom", "Scroll over the 2D or 3D viewport to zoom.", &s.WheelZoom),
 			toggleOption("reverse-wheel", "Reverse wheel", "Reverse the direction of wheel zoom.", &s.ReverseWheel).when(s.WheelZoom),

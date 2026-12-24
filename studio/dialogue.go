@@ -18,7 +18,7 @@ import (
 // performance tracks when the author changes its caption or recording.
 type dialogueDraft struct {
 	rename       func(string) error
-	label        string
+	label, note  string
 	joint        string // nonempty for the rig's single-field rename dialog
 	index        int
 	values       [5]string
@@ -274,7 +274,11 @@ func (e *studio) paintDialogueDraft(p painter) {
 	if d.problem != "" {
 		p.paragraph(x, z, y+2, d.problem, theme.Danger, 2)
 	} else if d.rename != nil {
-		p.text(image.Rect(x, y, z, y+26), "References in the graph will follow this name.", theme.Small, theme.Quiet, false)
+		note := d.note
+		if note == "" {
+			note = "References in the graph will follow this name."
+		}
+		p.text(image.Rect(x, y, z, y+26), note, theme.Small, theme.Quiet, false)
 	} else if d.joint != "" {
 		p.text(image.Rect(x, y, z, y+26), "Updates slots and motion tracks in this character.", theme.Small, theme.Quiet, false)
 	} else {

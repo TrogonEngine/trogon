@@ -27,7 +27,13 @@ const (
 	positionX componentField = iota
 	positionY
 	positionZ
-	swatch
+	rotationX
+	rotationY
+	rotationZ
+	scaleX
+	scaleY
+	scaleZ
+	swatch // the first field of the mesh, after those of the transform
 	redChannel
 	greenChannel
 	blueChannel
@@ -36,7 +42,7 @@ const (
 	materialSlot
 )
 
-var fieldNames = [...]string{"Position X", "Position Y", "Position Z", "Colour", "Red", "Green", "Blue", "Alpha", "Mesh", "Material"}
+var fieldNames = [...]string{"Position X", "Position Y", "Position Z", "Rotation X", "Rotation Y", "Rotation Z", "Scale X", "Scale Y", "Scale Z", "Colour", "Red", "Green", "Blue", "Alpha", "Mesh", "Material"}
 
 // Keep a snapshot for the entire press, including any background bake. Only
 // the preview nodes change before commit. Store pointers cannot survive edits.
@@ -48,6 +54,7 @@ type fieldGesture struct {
 	field                         componentField
 	transform                     *transformEdit
 	colors                        map[uuid.UUID]mgl32.Vec4
+	angles                        map[uuid.UUID]typedAngles // before the gesture
 	item                          browser.Item
 	text                          string
 	moved, typing, hover, loading bool
@@ -73,12 +80,12 @@ func (e *studio) fieldCurrent(g *fieldGesture) bool {
 			return false
 		}
 	}
-	return e.componentGesture() == g && e.componentFields && e.canShowFields() && !e.access.inactive &&
+	return e.componentGesture() == g && (e.componentFields || g.field < swatch) && e.canShowFields() && !e.access.inactive &&
 		e.scene == g.scene && g.revision == e.scene.Document.Revision() && slices.Equal(g.ids, e.selection())
 }
 
 func (e *studio) beginField(f componentField, pt image.Point, item browser.Item, keyboard bool) {
-	if !e.componentFields || !e.canShowFields() || e.drag != nil {
+	if !e.componentFields && f >= swatch || !e.canShowFields() || e.drag != nil {
 		return
 	}
 	e.painted = image.Point{}
@@ -201,10 +208,8 @@ func (e *studio) previewField(g *fieldGesture, delta float32) (err error) {
 		for i := range t.roots {
 			r := &t.roots[i]
 			r.to = r.from
-			if g.typing {
-				r.to.Position[g.field] = number
-			} else {
-				r.to.Position[g.field] += delta
+			if err := e.setLane(g, r, number, delta); err != nil {
+				return err
 			}
 		}
 		t.show(e.nodes)
@@ -276,9 +281,13 @@ func (e *studio) fieldKey(key platform.Key, ctrl bool) bool {
 			g.text = g.text[:len(g.text)-1]
 			g.err = e.previewField(g, 0)
 		}
-	case platform.KeyEnter, platform.KeyNumpadEnter:
+	case platform.KeyEnter, platform.KeyNumpadEnter, platform.KeyTab:
+		if key == platform.KeyTab && g.field < swatch {
+			defer e.nextLane(g)
+		}
 		if g.text == "" {
 			e.cancelDrag()
+			e.status = "Inspector"
 		} else if g.err != nil {
 			e.fail(g.err)
 			e.painted = image.Point{}

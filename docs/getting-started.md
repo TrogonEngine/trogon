@@ -78,12 +78,19 @@ The top bar switches views. The status bar shows shortcuts for the active view w
 | Action | Shortcut |
 | --- | --- |
 | Switch from 3D to 2D, UI Design or Character | **V**, **U** or **C**, respectively |
-| Select a marker | Click or **Tab** |
-| Add or remove a marker from the selection | **Ctrl+click** |
-| Move freely or snap to the grid | Drag. Release to commit one undo step or press **Esc** to cancel. |
+| Turn the 3D view | Drag with the right mouse button, or **Q/E** |
+| Pan the view | Drag with the middle mouse button, or **Shift** and the right one. In 2D the right button pans too. |
+| Zoom | Mouse wheel or **+/−** |
+| Show all of the selected object | **F** |
+| Select an object | Click or **Tab** |
+| Add or remove an object from the selection | **Ctrl+click** |
+| Add an object | **Add object** under the hierarchy, or right-click the place where you want it |
+| Rename, duplicate or delete an object | Right-click it in the view or the hierarchy. **Ctrl+D** duplicates and **Del** deletes. |
+| Move, rotate or scale with handles | **G**, **R** or **S**, then drag a handle. In a scene with a procedural graph, Rotate is **T** because **R** re-runs the graph. |
+| Move freely or snap to the grid | Drag the object. Release to commit one undo step or press **Esc** to cancel. |
 | Move one step | Arrow keys or **Page Up/Down** |
-| Orbit or zoom | **Q/E** or **+/−** |
-| Add a marker in 3D | **Ctrl+N** |
+| Type a position, rotation or scale | Click a number in the inspector. **Tab** goes to the next one. Drag a number to change it. |
+| Add an empty marker in 3D | **Ctrl+N** |
 | Switch scenes, or screens in UI Design | **Ctrl+Tab** |
 | Play or stop | **F5** |
 | Undo or redo | **Ctrl+Z** or **Ctrl+Y** |

@@ -12,44 +12,71 @@ import (
 	"github.com/trogonengine/core/contracts/world"
 )
 
-// DeleteLeaf removes one unlocked authored entity in a single undo step.
-// Include unloaded scenes and unsaved edits in reference checks. A keyboard
-// delete never cascades to descendants or clears another entity's fields.
+// DeleteLeaf removes one unlocked authored entity in a single undo step. It
+// refuses an entity with descendants. See [Document.Delete].
 func (d *Document) DeleteLeaf(id uuid.UUID) error {
-	st, _ := world.StoreOf(d.w)
-	obj, ok := st.Lookup(id)
-	if !ok || d.IsInstance(id) || d.root == "" {
-		return fmt.Errorf("select an authored project entity")
+	plan, err := d.planDelete([]uuid.UUID{id})
+	if err != nil {
+		return err
 	}
-	if info, ok := st.Get(obj, world.EditorInfoComponentID).(*world.EditorInfo); ok && info.Locked {
-		return fmt.Errorf("entity is locked")
+	if len(plan) != 1 {
+		return fmt.Errorf("select a leaf in this scene")
+	}
+	return d.delete(plan, "Delete entity")
+}
+
+// Delete removes unlocked authored entities and everything under them in a
+// single undo step, and returns how many that were. It never clears another
+// entity's fields: while something else refers to one of them, in any scene
+// of the project, it changes nothing and fails.
+func (d *Document) Delete(ids []uuid.UUID) (int, error) {
+	plan, err := d.planDelete(ids)
+	if err != nil {
+		return 0, err
+	}
+	label := "Delete entity"
+	if len(plan) > 1 {
+		label = fmt.Sprintf("Delete %d entities", len(plan))
+	}
+	return len(plan), d.delete(plan, label)
+}
+
+func (d *Document) delete(ids []uuid.UUID, label string) error {
+	return d.restructure(nil, ids, &core.Batch{Label: label, Author: core.Author{Kind: core.AuthorEditor}}, record{Label: label})
+}
+
+// planDelete lists ids and their descendants. Include unloaded scenes and
+// unsaved edits in the reference checks.
+func (d *Document) planDelete(ids []uuid.UUID) ([]uuid.UUID, error) {
+	if len(ids) == 0 || d.root == "" {
+		return nil, fmt.Errorf("select an authored project entity")
 	}
 	f, err := d.readPrefabs()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	open := map[string]*Document{}
 	for _, peer := range d.projectDocuments() {
 		if err := peer.checkSources(f); err != nil {
-			return err
+			return nil, err
 		}
 		path, err := filepath.Abs(peer.path)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		open[path] = peer
 	}
 	index := world.NewRefIndex()
 	root, err := os.OpenRoot(d.root)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer root.Close()
 	var owner uuid.UUID
 	for i, name := range f.scenes {
 		data, err := root.ReadFile(name)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		// The index is local to this check. Distinct keys also cover files
 		// without sidecars. References use the entities' stable UUIDs.
@@ -57,7 +84,7 @@ func (d *Document) DeleteLeaf(id uuid.UUID) error {
 		binary.BigEndian.PutUint64(key[8:], uint64(i+1))
 		if peer := open[filepath.Join(d.root, name)]; peer != nil {
 			if sha256.Sum256(data) != peer.base {
-				return fmt.Errorf("%s: %w", name, ErrExternal)
+				return nil, fmt.Errorf("%s: %w", name, ErrExternal)
 			}
 			store, _ := world.StoreOf(peer.w)
 			index.SetScene(key, world.Capture(store, core.ScenePersist), f.types)
@@ -65,16 +92,27 @@ func (d *Document) DeleteLeaf(id uuid.UUID) error {
 				owner = key
 			}
 		} else if err := index.IndexFile(key, data, f.types, world.SceneMigrations(), f.source); err != nil {
-			return fmt.Errorf("%s: %w", name, err)
+			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 	}
-	plan, err := index.PlanDelete([]uuid.UUID{id}, world.RefsFail)
+	plan, err := index.PlanDelete(ids, world.RefsFail)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if owner == (uuid.UUID{}) || len(plan.Entities) != 1 || plan.Entities[0] != (world.EntityRef{Scene: owner, ID: id}) {
-		return fmt.Errorf("select a leaf in this scene")
+	st, _ := world.StoreOf(d.w)
+	var out []uuid.UUID
+	for _, target := range plan.Entities {
+		obj, ok := st.Lookup(target.ID)
+		if !ok || owner == (uuid.UUID{}) || target.Scene != owner || d.IsInstance(target.ID) {
+			return nil, fmt.Errorf("select authored entities of this scene")
+		}
+		if info, ok := st.Get(obj, world.EditorInfoComponentID).(*world.EditorInfo); ok && info.Locked {
+			return nil, fmt.Errorf("entity is locked")
+		}
+		out = append(out, target.ID)
 	}
-	const label = "Delete entity"
-	return d.restructure(nil, []uuid.UUID{id}, &core.Batch{Label: label, Author: core.Author{Kind: core.AuthorEditor}}, record{Label: label})
+	if len(out) == 0 || len(plan.Assets) > 0 {
+		return nil, fmt.Errorf("select an authored project entity")
+	}
+	return out, nil
 }

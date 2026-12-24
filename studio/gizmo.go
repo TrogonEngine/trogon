@@ -13,8 +13,7 @@ import (
 type gizmoMode int
 
 const (
-	noHandles gizmoMode = iota
-	moveHandles
+	moveHandles gizmoMode = iota // the tool that Studio starts with
 	turnHandles
 	scaleHandle
 )
@@ -24,8 +23,17 @@ var handleTools = [...]struct {
 	key  platform.Key
 }{
 	moveHandles: {"Move", platform.KeyG},
-	turnHandles: {"Rotate", platform.KeyT},
+	turnHandles: {"Rotate", platform.KeyR},
 	scaleHandle: {"Scale", platform.KeyS},
+}
+
+// toolKey is the key of a transform tool. A scene with a procedural graph
+// re-runs it with R, so there Rotate is on T.
+func (e *studio) toolKey(mode gizmoMode) platform.Key {
+	if mode == turnHandles && e.graph != nil {
+		return platform.KeyT
+	}
+	return handleTools[mode].key
 }
 
 func (e *studio) editable3D() bool {
@@ -48,14 +56,9 @@ func (e *studio) gizmoKey(key platform.Key) bool {
 		return true
 	}
 	for mode := moveHandles; mode <= scaleHandle; mode++ {
-		if key == handleTools[mode].key || key == platform.KeyEscape && e.handles != noHandles {
-			if e.handles == mode || key == platform.KeyEscape {
-				e.handles = noHandles
-				e.status = "Transform handles hidden"
-			} else {
-				e.handles = mode
-				e.status = handleTools[mode].name + "    /    Drag a handle    /    L changes pivot    /    Esc hides handles"
-			}
+		if key == e.toolKey(mode) {
+			e.handles = mode
+			e.status = handleTools[mode].name + "    /    Drag a handle    /    L changes pivot"
 			return true
 		}
 	}
@@ -66,14 +69,18 @@ func (e *studio) paintTransformTools(p painter, dock image.Rectangle, y int) int
 	if !e.editable3D() || y+2*ctlH+41 > dock.Max.Y-pad {
 		return y
 	}
-	y = p.section(dock, y, "Transform", "G   T   S")
+	keys := "G   R   S"
+	if e.graph != nil {
+		keys = "G   T   S"
+	}
+	y = p.section(dock, y, "Handles", keys)
 	x, w := dock.Min.X+pad, dock.Dx()-2*pad
 	for mode := moveHandles; mode <= scaleHandle; mode++ {
 		tool := handleTools[mode]
-		i := int(mode) - 1
+		i := int(mode)
 		r := image.Rect(x+w*i/3, y, x+w*(i+1)/3-2, y+ctlH)
 		active := e.handles == mode
-		p.button(r, action{label: tool.name, primary: active, off: !e.tools().DragToMove}, button{key: tool.key, selected: active, field: "transform/" + tool.name})
+		p.button(r, action{label: tool.name, primary: active, off: !e.tools().DragToMove}, button{key: e.toolKey(mode), selected: active, field: "transform/" + tool.name})
 	}
 	y += ctlH + 5
 	name := "World · centre"
@@ -97,7 +104,7 @@ type gizmoFrame struct {
 
 func (e *studio) gizmoFrame(size image.Point) (gizmoFrame, bool) {
 	vp := e.viewRect(size)
-	if !e.editable3D() || !e.tools().DragToMove || e.handles == noHandles || vp.Empty() {
+	if !e.editable3D() || !e.tools().DragToMove || vp.Empty() {
 		return gizmoFrame{}, false
 	}
 	n := e.current()
@@ -215,6 +222,10 @@ func (path handlePath) distance(pt image.Point) float64 {
 func (e *studio) grabHandle(pt, size image.Point) bool {
 	g, ok := e.gizmoFrame(size)
 	if !ok || !pt.In(g.viewport) {
+		return false
+	}
+	// The axes meet here. Leave the middle of the object for a free drag.
+	if c := pt.Sub(g.project(g.pivot)); e.handles == moveHandles && c.X*c.X+c.Y*c.Y < 9*9 {
 		return false
 	}
 	best := 7.0

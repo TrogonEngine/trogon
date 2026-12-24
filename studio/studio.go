@@ -182,6 +182,9 @@ type studio struct {
 	propBrush            uuid.UUID
 	brushSize, brushMode int
 	sourceTop            int
+	look                 *lookDrag
+	menu                 *popup
+	angles               map[uuid.UUID]typedAngles // of rotations typed in the inspector
 	handles              gizmoMode
 	localPivot           bool
 	land                 *terrain.Plugin
@@ -500,6 +503,23 @@ func (e *studio) Build(a *core.App) error {
 				post(func() { e.pointer(x, y); e.release() })
 				moved = false
 			}
+			if ev.Device == core.DeviceMouse && (ev.Code == platform.MouseRight || ev.Code == platform.MouseMiddle) && (ev.Kind == core.InputPress || ev.Kind == core.InputRelease) {
+				x, y := e.pointerX, e.pointerY
+				post(func() {
+					pt, size, ok := e.logicalAt(x, y)
+					switch {
+					case !ok:
+						e.look = nil
+					case ev.Kind == core.InputPress:
+						e.beginLook(pt, size, ev.Code)
+					default:
+						e.pointer(x, y)
+						e.endLook(pt, size, image.Pt(int(x), int(y)), ev.Code)
+					}
+				})
+				moved = false
+				continue
+			}
 			if ev.Kind == core.InputText {
 				post(func() {
 					if e.fieldText(rune(ev.X)) {
@@ -668,6 +688,11 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 	if e.char.draft != nil {
 		e.leaveControls()
 		e.dialogueKey(key, ctrl)
+		return
+	}
+	e.look = nil
+	if e.menu != nil {
+		e.menuKey(key)
 		return
 	}
 	if e.controlKey(key, ctrl, e.access.shift) {
@@ -891,6 +916,8 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		e.status = "Added marker"
 	case ctrl && key == platform.KeyB:
 		id, err = e.bake()
+	case ctrl && key == platform.KeyD:
+		id, err = e.duplicateObjects()
 	case ctrl:
 		return
 	case !ctrl && e.gizmoKey(key):
@@ -900,14 +927,14 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		e.pickNode(-1)
 	case key == platform.KeyRightBracket:
 		e.pickNode(1)
-	case key == platform.KeyDelete:
+	case key == platform.KeyDelete && (e.current().key != "" || e.play != nil):
 		err = e.releaseEdit()
+	case key == platform.KeyDelete:
+		id, err = e.deleteObjects()
 	case key == platform.KeyTab && len(e.nodes) > 0:
 		id = e.nodes[(e.selected+1)%len(e.nodes)].id
-	case key == platform.KeyF && e.current().land != nil && !e.flat:
-		e.view.frameLand()
 	case key == platform.KeyF:
-		e.view.focus = e.current().pose.Position
+		e.frame()
 	case e.flat && key == platform.KeyPageUp:
 		e.fieldTop -= max(1, min(6, e.fieldPage))
 	case e.flat && key == platform.KeyPageDown:

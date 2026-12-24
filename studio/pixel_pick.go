@@ -22,6 +22,7 @@ type pixelPick struct {
 	panel                         image.Rectangle
 	out, size, pixel, start, last image.Point
 	ctrl, released, submitted     bool
+	menu                          bool // open the menu of what is there
 }
 
 func (e *studio) queuePick(pixel, pt, size image.Point, ctrl bool) {
@@ -124,6 +125,10 @@ func (e *studio) applyPick(q *pixelPick, id uuid.UUID, supported bool, err error
 				break
 			}
 		}
+	}
+	if q.menu {
+		e.openMenu(index, q.start)
+		return
 	}
 	if index < 0 {
 		return // background, grid or another non-editable draw

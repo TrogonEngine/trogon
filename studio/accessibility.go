@@ -206,6 +206,8 @@ func (e *studio) controlKey(key platform.Key, ctrl, shift bool) bool {
 
 func (e *studio) accessScope() string {
 	switch {
+	case e.menu != nil:
+		return "menu"
 	case e.char.draft != nil:
 		return "dialogue"
 	case e.panelOpen:

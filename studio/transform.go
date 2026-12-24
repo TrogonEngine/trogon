@@ -183,7 +183,7 @@ func (t *transformEdit) show(nodes []node) {
 		n := &nodes[i]
 		if j, ok := t.byID[n.id]; ok && j >= 0 {
 			p := &t.order[j]
-			n.local, n.pose = p.local.Position, p.pose
+			n.local, n.turn, n.size, n.pose = p.local.Position, p.local.Rotation, p.local.Scale, p.pose
 		}
 	}
 }

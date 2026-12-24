@@ -15,8 +15,9 @@ import (
 )
 
 const (
-	verticalFOV = .88
-	groupSize   = .15 // of the box that stands for a model with several parts
+	verticalFOV  = .88
+	defaultPitch = .48
+	groupSize    = .15 // of the box that stands for a light or a model with several parts
 )
 
 type vec = mgl32.Vec3
@@ -44,6 +45,7 @@ type viewport struct {
 	focus                   vec
 	distance, yaw           float32
 	pitch, near             float32
+	elevation               int // the project's setting that pitch came from
 }
 
 func spawn(st world.Store, t world.Transform, kind core.ComponentID) (world.Entity, any, error) {
@@ -111,7 +113,7 @@ func (v *viewport) configure(opts Settings) {
 func (v *viewport) rotation() mgl32.Quat {
 	pitch := v.pitch
 	if pitch == 0 {
-		pitch = .48
+		pitch = defaultPitch
 	}
 	return mgl32.QuatRotate(v.yaw, vec{0, 1, 0}).Mul(mgl32.QuatRotate(-pitch, vec{1, 0, 0}))
 }
@@ -206,7 +208,7 @@ func (v *viewport) sync(s *session) error {
 			}
 			continue
 		}
-		if n.holds {
+		if n.small() {
 			tr.Scale = vec{groupSize, groupSize, groupSize}.Mul(.5)
 		}
 		if n.tint != 0 {
@@ -279,7 +281,7 @@ func (v *viewport) pick(nodes []node, r image.Rectangle, pt image.Point) int {
 		center, size := vec{}, vec{.5, .5, .5}
 		if s := v.meshes.loaded[n.mesh.Mesh]; s != nil && s.ok {
 			center, size = s.center, s.half
-		} else if n.holds {
+		} else if n.small() {
 			size = vec{groupSize, groupSize, groupSize}.Mul(.5)
 			n.pose.Scale = vec{1, 1, 1}
 		}

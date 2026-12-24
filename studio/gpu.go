@@ -75,6 +75,7 @@ func withAccelerator(draw func() error) error {
 type gpuUI struct {
 	recorder
 	size image.Point
+	top  int // where a menu or dialog over the panels starts in ops, or 0
 	app  *app.App
 	ui   *desktop.Renderer
 	root *chrome
@@ -121,7 +122,7 @@ func newGPU(host any) (*gpuUI, error) {
 // commit hands the recorded paint to the widgets. What is as it was keeps
 // its texture.
 func (g *gpuUI) commit() error {
-	under, shot, over := split(g.ops)
+	under, shot, over := split(g.ops, g.top)
 	if g.root.set(under) {
 		g.dirty(g.root)
 	}
