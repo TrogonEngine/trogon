@@ -5,7 +5,7 @@
 Open the [lift example](../examples/golift/lift.go) from the Studio repository. The six entities, their behavior and two tests all live in Go. Saving the source updates the graph in the same window.
 
 ```sh
-CGO_ENABLED=0 go run ./cmd/editor -code ./examples/golift
+CGO_ENABLED=0 go run ./cmd/studio -code ./examples/golift
 ```
 
 **Use `-code` only with packages you trust.** It builds and executes Go, including package initializers, under your account. Supply an importable package directory with an exported `func Scene() *code.Scene`. The package must resolve the local Core module. Studio starts a separate process to build a fresh world in memory. It creates no scene, proposal or test files in your project.
@@ -235,7 +235,7 @@ Select an entity in **Hierarchy** and choose **Gameplay** in the Inspector. For 
 Open the [signal example](../examples/signals/lift.scene) from the Studio repository.
 
 ```sh
-CGO_ENABLED=0 go run ./cmd/editor -project examples/signals -scene lift.scene -screen=
+CGO_ENABLED=0 go run ./cmd/studio -project examples/signals -scene lift.scene -screen=
 ```
 
 1. Select **Switch** in the hierarchy. Choose **Gameplay**, select **Send signal**, and click **Test graph**. The simulation starts paused.

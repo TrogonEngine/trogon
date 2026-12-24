@@ -3,7 +3,7 @@
 Run Studio from the editor repository.
 
 ```sh
-CGO_ENABLED=0 go run ./cmd/editor -project character/testdata -scene level.scene -character mesh.character
+CGO_ENABLED=0 go run ./cmd/studio -project character/testdata -scene level.scene -character mesh.character
 ```
 
 Press **C** to see Beacon, the sample robot, on the [stage](character-studio.md), then **E** to build. **M** chooses a morph and **−/+** changes its weight. A click on the weight lets you type it, and the same works for every number in the Character view. Try **blink** or **smile**, then undo with **Ctrl+Z**. Press **F5** to audition the greeting, **Space** to pause, **Left/Right** to step one authored frame and **Home** to rewind. The mouth, brows, head and hips follow the same cursor. The bind pose sets the framing once, so the camera stays still as joints move.

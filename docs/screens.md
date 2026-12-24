@@ -177,7 +177,7 @@ Column {
 Run the [installed editor](getting-started.md#install-studio-with-automatic-updates) from the project root, then press **U**.
 
 ```sh
-editor -project . -screen ui/settings.screen
+studio -project . -screen ui/settings.screen
 ```
 
 If the file is missing, Studio shows a template. It creates the file when you edit and save it or explicitly save the open screen. Studio previews names such as `mail.notify` and `mail.save` with placeholders. Your game supplies the values and actions.

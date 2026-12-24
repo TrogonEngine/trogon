@@ -10,7 +10,7 @@ Use **Ctrl+.** in Studio to set up one project. The **gear** in the top bar open
 
 ## Set up a project
 
-1. Open a project with `editor -project /path/to/project`. Add `-scene scenes/start.scene` to open a particular scene.
+1. Open a project with `studio -project /path/to/project`. Add `-scene scenes/start.scene` to open a particular scene.
 2. Under **General**, enter the project name and, optionally, the team, version label and application ID. Use a reverse-domain identifier such as `org.example.forest`. Enable **Project in window title** in Startup to display the name.
 3. Under **Maps & startup**, click **Studio maps**. Type part of the path to filter the list, then click a scene. To save several tabs as a set, first open them together with `-scene scenes/a.scene,scenes/b.scene` and select the multi-scene entry. Choose **None** for a project that opens without a screen.
 4. Select **Editing** and choose a snap distance. Each Studio override starts at **Inherit** and shows your current personal value. Click the undo arrow beside an override to restore inheritance. **Reset section** resets every setting in the current section.
@@ -51,7 +51,7 @@ Use a named profile for a recurring task such as level editing, presentation or 
 4. To edit the new profile directly, launch Studio with its name.
 
 ```sh
-editor -project /path/to/project -profile "Art review"
+studio -project /path/to/project -profile "Art review"
 ```
 
 The footer identifies the setup being edited. A named launch saves setup changes to that profile. Launch without `-profile` to edit the default setup. Other profiles stay available under **Profiles**. To copy a different setup into the open one, pick it and choose **Compare**, then go back and confirm **Load into draft**. You can still revert fields before Apply. **Replace** updates a saved copy from the current draft. **Delete** removes a copy. Each of these actions requires a second click, then Apply to write the file.
@@ -159,14 +159,14 @@ A missing provider leaves its JSON in place. Studio flags unavailable modules, r
 Run either command from the editor repository. Both print the same JSON without opening a window. The optional `-set` flag can be repeated. Values apply only to this invocation.
 
 ```sh
-go run ./cmd/editor -project examples/module-settings -profile Compact -target linux -config-report -set render.memory/ceiling_mib=32
+go run ./cmd/studio -project examples/module-settings -profile Compact -target linux -config-report -set render.memory/ceiling_mib=32
 go run ./examples/module-settings -profile Compact -target linux -config-report -set render.memory/ceiling_mib=32
 ```
 
 For example, preview the settings for a high-density grid with a budget of 16 probes per frame.
 
 ```sh
-go run ./cmd/editor -project examples/module-settings -target linux -config-report -set render.gi/enabled=true -set render.gi/quality=high -set render.gi/probe_budget=16
+go run ./cmd/studio -project examples/module-settings -target linux -config-report -set render.gi/enabled=true -set render.gi/quality=high -set render.gi/probe_budget=16
 ```
 
 The report lists each renderer and mixer field, the layer that supplied it, and whether it is enabled. The effective byte budget also respects any lower project limit. Zero leaves that limit to the device. The Studio memory ceiling row previews the same budget before you apply the draft. Unsupported provider and field IDs appear without their values. Keep credentials out of profile and field names.
@@ -176,7 +176,7 @@ The report lists each renderer and mixer field, the layer that supplied it, and 
 Pass a device catalog to the sample or Studio's report command. The host supplies the platform, device class and memory. These examples simulate a desktop with 512 MiB of video memory.
 
 ```sh
-go run ./cmd/editor -project examples/module-settings -config-report -target linux -device-profiles examples/module-settings/devices.json -device-kind desktop -vram-mib 512
+go run ./cmd/studio -project examples/module-settings -config-report -target linux -device-profiles examples/module-settings/devices.json -device-kind desktop -vram-mib 512
 go run ./examples/module-settings -target linux -device-profiles examples/module-settings/devices.json -device-kind desktop -vram-mib 512
 ```
 
@@ -191,7 +191,7 @@ Device settings apply after the project, named setup and target. Parents apply b
 Use `-detect-device` with a catalog on the host OS. Omit the simulated device flags. The probe briefly opens and closes the renderer's preferred headless adapter. An unavailable adapter selects the catalog fallback. A CPU Vulkan driver reports `cpu`, which selects `safe` in this example.
 
 ```sh
-go run ./cmd/editor -project examples/module-settings -config-report -device-profiles examples/module-settings/devices.json -detect-device
+go run ./cmd/studio -project examples/module-settings -config-report -device-profiles examples/module-settings/devices.json -detect-device
 go run ./examples/module-settings -device-profiles examples/module-settings/devices.json -detect-device
 ```
 

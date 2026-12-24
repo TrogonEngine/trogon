@@ -26,7 +26,7 @@ import (
 
 const (
 	module   = "github.com/trogonengine/editor"
-	command  = module + "/cmd/editor"
+	command  = module + "/cmd/studio"
 	releases = "https://api.github.com/repos/TrogonEngine/editor/releases?per_page=100"
 )
 
@@ -165,7 +165,7 @@ func Stage(ctx context.Context, cache, current, tag string) error {
 	if err := install(ctx, dir, tag); err != nil {
 		return err
 	}
-	return publish(cache, filepath.Join(dir, "editor"+suffix()), tag)
+	return publish(cache, filepath.Join(dir, "studio"+suffix()), tag)
 }
 
 func publish(cache, path, tag string) error {

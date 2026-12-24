@@ -3,7 +3,7 @@
 Six people for the [Character Studio](../../docs/character-studio.md). From the editor module root:
 
 ```sh
-CGO_ENABLED=0 go run ./cmd/editor -project examples/cast -character characters/ana.character
+CGO_ENABLED=0 go run ./cmd/studio -project examples/cast -character characters/ana.character
 ```
 
 Press **C** to open the stage.

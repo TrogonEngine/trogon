@@ -2,7 +2,7 @@
 
 ## Design a game screen
 
-From the editor module root, run `go run ./cmd/editor -project examples/minimal`. Choose **UI Design** or press **U** to open [Expedition](screens/lists.screen). Press **F5** to select a destination and a supply. Press **Esc** to stop, then use the **hud.screen** tab to see the HUD. The [screen guide](../../docs/screens.md) explains how to add lists and wire them to game data.
+From the editor module root, run `go run ./cmd/studio -project examples/minimal`. Choose **UI Design** or press **U** to open [Expedition](screens/lists.screen). Press **F5** to select a destination and a supply. Press **Esc** to stop, then use the **hud.screen** tab to see the HUD. The [screen guide](../../docs/screens.md) explains how to add lists and wire them to game data.
 
 Open [trail.screen](screens/trail.screen) for the Field guide. At 1280 × 720, change the DPI selector from 100% to 150% or 200% to watch the cards reflow. Select **gear** in the inspector to adjust the minimum cell width or maximum column count.
 

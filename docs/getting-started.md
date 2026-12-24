@@ -11,7 +11,7 @@ You need a desktop and Go 1.27 or later. Run these commands in a shell to open t
 ```sh
 git clone https://github.com/TrogonEngine/editor.git
 cd editor
-CGO_ENABLED=0 go run ./cmd/editor -project examples/minimal
+CGO_ENABLED=0 go run ./cmd/studio -project examples/minimal
 ```
 
 1. In **3D**, select the marker in **Hierarchy**. Press an arrow key to move it, then **Ctrl+Z** to put it back.
@@ -42,24 +42,24 @@ Choose **Build game** at the foot of the Studio menu. Pick the system and a fold
 
 ### Install Studio with automatic updates
 
-Install the standalone `editor` command once. It builds the current main revision. Keep Go on your PATH so Studio can build future releases. [Manage update timing and live reload](#manage-updates).
+Install the standalone `studio` command once. It builds the current main revision. Keep Go on your PATH so Studio can build future releases. [Manage update timing and live reload](#manage-updates).
 
 ```sh
-CGO_ENABLED=0 go install github.com/trogonengine/editor/cmd/editor@main
+CGO_ENABLED=0 go install github.com/trogonengine/editor/cmd/studio@main
 ```
 
-Add the Go executable directory to your PATH if needed. Use `go env GOBIN` to find it. If that prints a blank line, use `$(go env GOPATH)/bin`. Run `editor` to see the start page, or pass your project's path.
+Add the Go executable directory to your PATH if needed. Use `go env GOBIN` to find it. If that prints a blank line, use `$(go env GOPATH)/bin`. Run `studio` to see the start page, or pass your project's path.
 
 The start page lists your recent projects. A project whose folder is gone stays in the list, marked as missing, until you remove it. **Open folder** finds a project on your disk. **New project** makes a folder with one small scene in it.
 
 ```sh
-editor -project /path/to/project
+studio -project /path/to/project
 ```
 
 Studio reads the startup files in [Project settings](#project-settings). To choose different files for one launch, specify paths relative to the project root.
 
 ```sh
-editor -project /path/to/project -scene scenes/a.scene,scenes/b.scene -screen ui/menu.screen
+studio -project /path/to/project -scene scenes/a.scene,scenes/b.scene -screen ui/menu.screen
 ```
 
 | Flag | Effect |
@@ -73,10 +73,10 @@ editor -project /path/to/project -scene scenes/a.scene,scenes/b.scene -screen ui
 
 ### Run from source
 
-From the checkout in [Open the example project](#open-the-example-project), replace `editor` with `go run ./cmd/editor`. The same flags work in both builds.
+From the checkout in [Open the example project](#open-the-example-project), replace `studio` with `go run ./cmd/studio`. The same flags work in both builds.
 
 ```sh
-CGO_ENABLED=0 go run ./cmd/editor -project /path/to/project -scene scenes/a.scene,scenes/b.scene
+CGO_ENABLED=0 go run ./cmd/studio -project /path/to/project -scene scenes/a.scene,scenes/b.scene
 ```
 
 Development builds and programs that embed `studio.Run` do not update automatically.
@@ -274,7 +274,7 @@ The arrow beside Play has **Play from this view**. The first player starts where
 
 ### Gameplay graphs
 
-[Start with Go](gameplay.md#start-with-go) to define the scene, actions and checks together. Run `CGO_ENABLED=0 go run ./cmd/editor -code ./examples/golift` to explore the signal map and see it update when you save [lift.go](../examples/golift/lift.go). The `-code` option executes Go, so use it only with trusted packages.
+[Start with Go](gameplay.md#start-with-go) to define the scene, actions and checks together. Run `CGO_ENABLED=0 go run ./cmd/studio -code ./examples/golift` to explore the signal map and see it update when you save [lift.go](../examples/golift/lift.go). The `-code` option executes Go, so use it only with trusted packages.
 
 For a file-backed scene, select a marker and open **Inspector → Gameplay**. [Build an interactive lift](gameplay.md), connect nodes, and step through a running copy. To keep a graph edit, make it outside Play and press **Ctrl+S**.
 
@@ -291,7 +291,7 @@ Choose **UI Design** or press **U**. Drag **Text**, **Button** or a ready-made m
 
 ### 2D maps
 
-From the repository root, run `editor -scene scenes/platform.scene` and press **V**. The 2D view shows the XY plane. Add a tile with **Ctrl+N**, a goal with **Ctrl+G** or a player with **Ctrl+P**. Press **Ctrl+M** to add a [tile map](2d.md#tile-maps) and paint it from a tileset image. Edit the collider or character fields in the inspector: click a number to type it, or drag it.
+From the repository root, run `studio -scene scenes/platform.scene` and press **V**. The 2D view shows the XY plane. Add a tile with **Ctrl+N**, a goal with **Ctrl+G** or a player with **Ctrl+P**. Press **Ctrl+M** to add a [tile map](2d.md#tile-maps) and paint it from a tileset image. Edit the collider or character fields in the inspector: click a number to type it, or drag it.
 
 Press **F5** to run a fixed route. The same map produces the same result after save, reload, undo or redo. See [2D maps](2d.md) for the route and current physics limits.
 
@@ -300,7 +300,7 @@ Press **F5** to run a fixed route. The same map produces the same result after s
 Open the example from the repository root, then press **C**.
 
 ```sh
-editor -project character/testdata -scene level.scene -character guide.character
+studio -project character/testdata -scene level.scene -character guide.character
 ```
 
 - Select a slot and press `[` or `]` to swap a glTF part. Each swap is one undo step. Studio explains incompatible bind poses and missing attachments.
@@ -358,7 +358,7 @@ The scene stores the generation settings. Use the [terrain plugin](https://githu
 
 ### Generated content
 
-From the repository root, run `editor -scene scenes/grove.scene` to inspect a [procedural graph](../procgraph). The panel shows the graph's nodes and the first invalid edge, including the node IDs and pin types.
+From the repository root, run `studio -scene scenes/grove.scene` to inspect a [procedural graph](../procgraph). The panel shows the graph's nodes and the first invalid edge, including the node IDs and pin types.
 
 - Click a node or press `[` or `]` to select one. Click an invalid edge to select its receiving node.
 - Press **R** to reread the graph and regenerate dependent content. This leaves the scene unchanged.
@@ -394,7 +394,7 @@ Use the buttons at the top right to minimize, maximize, restore or close Studio.
 Reopen the same project and scene list to restore the active scene, selections and journaled edits. Studio writes the journals and the session in the background, about every 100 ms, so a crash can lose the last fraction of a second of edits and the latest selection change. If the disk refuses a write, Studio keeps the edits in memory, retries every second and says so in the status bar. Saving, closing and restarting for an update wait for every write. Choosing a different scene list with `-scene` normally takes precedence. To request the saved session even with automatic restore off, run this command with the original project path.
 
 ```sh
-editor -project /path/to/project -recover
+studio -project /path/to/project -recover
 ```
 
 If a file has also changed on disk, check which kind of file Studio reports.
@@ -452,9 +452,9 @@ Studio builds the published tag with the Go module proxy and checksum database. 
 
 | Command | Result |
 | --- | --- |
-| `editor -version` | Show which build would start, including a ready update. |
-| `editor -check-update` | Check published releases without installing anything. |
-| `editor -update` | Prepare an update now and exit. |
+| `studio -version` | Show which build would start, including a ready update. |
+| `studio -check-update` | Check published releases without installing anything. |
+| `studio -update` | Prepare an update now and exit. |
 
 ### Try live reload
 
@@ -496,7 +496,7 @@ Press **Ctrl+.** or click the **gear** in the top bar. You can also choose **Pro
 | Camera & floor | Elevation, initial heading, near clipping, grid spacing and 3D axes |
 | Studio overrides | Workspace, Startup, Viewport, Navigation, Editing and Performance. **Inherit** follows your personal preference. |
 
-Use [Profiles](project-settings.md#save-and-compare-setups) to save, compare or load named setups. Open one with `editor -project /path/to/project -profile "Art review"`. Changes apply to that profile while project identity stays shared. [Presets](project-settings.md#transfer-settings-between-projects) copy one group between projects.
+Use [Profiles](project-settings.md#save-and-compare-setups) to save, compare or load named setups. Open one with `studio -project /path/to/project -profile "Art review"`. Changes apply to that profile while project identity stays shared. [Presets](project-settings.md#transfer-settings-between-projects) copy one group between projects.
 
 Studio checks for disk changes before saving. The active scene stays open after **Apply**. Startup files change on the next normal launch. Automatic restarts wait for the panel to close. See [game integration](project-settings.md#read-player-defaults-in-go) to use the player defaults with `project/launch`.
 

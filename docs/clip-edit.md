@@ -7,7 +7,7 @@ Use [Body keys](characters.md#edit-body-keys) to adjust the translation, rotatio
 From the editor checkout, run Studio with the sample character.
 
 ```sh
-go run ./cmd/editor -project character/testdata -scene level.scene -character mesh.character
+go run ./cmd/studio -project character/testdata -scene level.scene -character mesh.character
 ```
 
 1. Press **C** to open Character and **I** to choose a clip. Select **Little hop** on the **greet** line and press **Enter** to apply it.

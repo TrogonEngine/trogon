@@ -13,7 +13,7 @@ func TestReleaseClassification(t *testing.T) {
 		w := zip.NewWriter(&b)
 		prefix := module + "@" + version + "/"
 		for name, text := range map[string]string{
-			"cmd/editor/main.go": code, "studio/live.json": theme,
+			"cmd/studio/main.go": code, "studio/live.json": theme,
 			"go.mod": dependency, "CHANGELOG.md": "notes for " + version, "VERSION": version,
 		} {
 			f, err := w.Create(prefix + name)
@@ -51,7 +51,7 @@ func TestReleaseClassification(t *testing.T) {
 			t.Fatal("applied only part of a compiled release")
 		}
 	}
-	delete(next.files, "cmd/editor/main.go")
+	delete(next.files, "cmd/studio/main.go")
 	if liveOnly(prev, next) != nil {
 		t.Fatal("source deletion treated as a live change")
 	}
