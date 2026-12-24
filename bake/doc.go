@@ -40,6 +40,7 @@
 //	                              in source frames (exclusive end)
 //	ogg       .ogg             -> Vorbis stream with the same loop units
 //	vdb       .vdb             -> gfx.VolumeClip of smoke, fire or a cloud
+//	cube      .cube            -> gfx.ColorTable, a colour look
 //	hdr       .hdr             -> Prefiltered Radiance sky blob
 //	gltf      .glb .gltf       -> Model, Meshes, Materials, Textures
 //	                              (see "glTF import" below)
