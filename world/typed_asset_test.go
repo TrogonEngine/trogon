@@ -100,7 +100,7 @@ func TestTypedSceneBakeFields(t *testing.T) {
 	for _, tc := range []struct {
 		light, flags int
 		problem      string
-	}{{4, 3, "enum"}, {1, 4, "flag"}} {
+	}{{200, 3, "enum"}, {1, 4, "flag"}} {
 		in := newInput(t, typedAssetJSON(guid(31).UUID(), guid(32).UUID(), tc.light, tc.flags), nil)
 		if err := imp.Import(t.Context(), in); !errors.Is(err, cw.ErrScene) || len(in.emitted) != 0 || !strings.Contains(err.Error(), tc.problem) {
 			t.Fatalf("baked invalid %s: %v", tc.problem, err)
@@ -127,7 +127,7 @@ func TestTypedBinaryFields(t *testing.T) {
 		{"nonfinite", "NaN", func(s cw.Store) {
 			s.Get(s.At(0), gfx.SceneLightComponentID).(*gfx.SceneLight).Range = float32(math.NaN())
 		}},
-		{"enum", "enum", func(s cw.Store) { s.Get(s.At(0), gfx.SceneLightComponentID).(*gfx.SceneLight).Type = 4 }},
+		{"enum", "enum", func(s cw.Store) { s.Get(s.At(0), gfx.SceneLightComponentID).(*gfx.SceneLight).Type = 200 }},
 		{"flags", "flag", func(s cw.Store) { s.Get(s.At(0), worldtest.MarkerComponentID).(*flagMarker).Kind = 4 }},
 	} {
 		s := loadJSON(t, types, src, nil)
