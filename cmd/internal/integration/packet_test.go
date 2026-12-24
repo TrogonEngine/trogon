@@ -11,10 +11,10 @@ import (
 // holds slices; nothing it lists may hold a pointer, so a packet can never
 // lead the renderer back into the simulation, and the garbage collector
 // has nothing to scan in its arrays. The exceptions are the baked
-// environment and irradiance, assets that do not change while any packet
-// uses them.
+// environment and irradiance and the map of the clouds, assets that do not
+// change while any packet uses them.
 func TestPacketPointerFree(t *testing.T) {
-	baked := map[string]bool{"Environment.IBL": true, "Environment.Irradiance": true}
+	baked := map[string]bool{"Environment.IBL": true, "Environment.Irradiance": true, "Environment.CloudCover.Map": true}
 	packet := reflect.TypeFor[gfx.FramePacket]()
 	for f := range packet.Fields() {
 		typ := f.Type
