@@ -241,6 +241,31 @@ func (e *studio) releaseBox(b *boxDrag) {
 	e.redraw()
 }
 
+// selectAll takes what a box around the whole scene would: not the ground, nor
+// what is hidden or locked. During a search it takes what the search found.
+func (e *studio) selectAll() {
+	found := e.finder()
+	var ids []uuid.UUID
+	for i := range e.nodes {
+		if n := &e.nodes[i]; n.land == nil && !n.guarded() && (found == nil || found(i)) {
+			ids = append(ids, n.id)
+		}
+	}
+	if len(ids) == 0 {
+		e.status = "There is nothing to select"
+		return
+	}
+	last := ids[len(ids)-1]
+	if id := e.current().id; !e.none() && slices.Contains(ids, id) {
+		last = id // the inspector stays on it
+	}
+	e.group = ids
+	e.refresh(last)
+	e.status = "Selected " + count(len(ids))
+	e.remember()
+	e.redraw()
+}
+
 func (e *studio) paintBox(p painter) {
 	if e.drag == nil || e.drag.box == nil || e.drag.box.start == e.drag.box.last {
 		return

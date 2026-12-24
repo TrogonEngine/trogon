@@ -7,6 +7,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"uuid"
 
 	"github.com/trogonengine/core"
@@ -77,15 +78,20 @@ func (e *studio) withParts(picked []uuid.UUID) (ids []uuid.UUID, set map[uuid.UU
 }
 
 // freeNames returns a function that numbers names the scene already uses,
-// and those it has handed out itself.
+// and those it has handed out itself. A copy of "Cube 2" is "Cube 3".
 func (e *studio) freeNames() func(string) string {
 	used := make(map[string]bool, len(e.nodes))
 	for _, n := range e.nodes {
 		used[n.name] = true
 	}
 	return func(base string) string {
-		name := base
-		for i := 2; used[name]; i++ {
+		name, i := base, 2
+		if at := strings.LastIndexByte(base, ' '); at > 0 && used[base] {
+			if n, err := strconv.Atoi(base[at+1:]); err == nil && n > 1 && n < 1_000_000 {
+				base, i = base[:at], n+1
+			}
+		}
+		for ; used[name]; i++ {
 			name = base + " " + strconv.Itoa(i)
 		}
 		used[name] = true

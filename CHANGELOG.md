@@ -17,6 +17,7 @@
 - Copy, cut and paste objects with everything under them, also between open scenes. Links inside the copy follow the copy
 - Drag a handle or an object with Alt or Shift to move a copy
 - Drag from empty space to select what the box touches. Ctrl adds. A click on empty space selects nothing
+- **Ctrl+A** selects every object that is not hidden or locked. During a search it selects what the search found
 - Click the same place again to reach the object behind
 - Scale one axis with the three scale handles, or all axes with the one in the middle
 - With snapping on, turns land on 15 degrees and scales on tenths. Hold Ctrl during a drag to turn snapping off, or on if it is off

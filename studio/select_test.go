@@ -750,3 +750,15 @@ func TestBoxSelectWithoutPerspective(t *testing.T) {
 		t.Fatal("selected", len(got), s.status)
 	}
 }
+
+func TestSelectAll(t *testing.T) {
+	h := vec{.5, .5, .5}
+	s := cubeStudio(t, cubeAt{at: vec{0, 0, 0}, half: h}, cubeAt{at: vec{3, 0, 0}, half: h}, cubeAt{at: vec{6, 0, 0}, half: h})
+	s.nodes[1].locked = true
+	locked := s.nodes[1].id
+	first := s.current().id
+	s.runCommand(findCommand(s.commandList(), "edit.all"))
+	if got := s.selection(); len(got) != 2 || slices.Contains(got, locked) || s.current().id != first {
+		t.Fatal("selected", got, "current", s.current().id, s.status)
+	}
+}
