@@ -31,6 +31,23 @@ python3 -B packaging/game.py check ../mygame ../mygame-dist
 
 The new directory holds a ZIP for each system, a `.deb`, a Windows `setup.exe` and `SHA256SUMS`. The Windows program carries the icon and DPI settings. The build uses the committed files and the published modules in `go.mod`, without any `go.work`. It stops on uncommitted changes or local module replacements. Pass `--allow-modified` to try out uncommitted changes. `check` verifies the files and starts the archive for the current system.
 
+To publish from GitHub, add this workflow to the game as `.github/workflows/release.yml`.
+
+```yaml
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  game:
+    uses: TrogonEngine/trogon/.github/workflows/game.yml@main
+```
+
+Push a tag such as `v0.1.0`. The [workflow](../.github/workflows/game.yml) builds the files, starts them on Linux and Windows, and attaches them to the GitHub release of the tag. Tags with a suffix, such as `v0.1.0-beta.1`, become pre-releases. Run it by hand to get the files as a build artifact without publishing.
+
 The files are unsigned, so Windows SmartScreen warns on first start. See [Desktop installers and launchers](#desktop-installers-and-launchers) for signing.
 
 # Desktop game archives
