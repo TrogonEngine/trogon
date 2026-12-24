@@ -13,7 +13,7 @@ require (
 	github.com/trogonengine/core v0.2.2-0.20261224150054-c0ee9e9974ec
 	github.com/trogonengine/diagnostics v0.1.0
 	github.com/trogonengine/editor v0.1.2-0.20261223220517-d97db662dd98
-	github.com/trogonengine/effects v0.1.2-0.20261224150634-67ff8befaecb
+	github.com/trogonengine/effects v0.1.1
 	github.com/trogonengine/mixer v0.1.0
 	github.com/trogonengine/mods v0.1.0
 	github.com/trogonengine/navigation v0.1.0
