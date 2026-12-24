@@ -223,6 +223,7 @@ type RenderStats struct {
 	CulledCasters uint64
 	Capsules      CapsuleStats
 	Portals       PortalStats
+	FogVolumes    FogVolumeStats
 	// Displacement counts the surfaces moved by a height map.
 	Displacement DisplacementStats
 }

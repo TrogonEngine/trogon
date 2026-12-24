@@ -153,13 +153,16 @@ type FramePacket struct {
 	Decals      []Decal
 	Morphs      []MorphWeight // named by Instance.Morphs
 	// Moon is a second directional light: the moon beside the sun, or a
-	// second sun. Its Ambient is not used, and it does not light clouds or
-	// fog. When both have shadows, the sun's ShadowDistance holds for both.
+	// second sun. Its Ambient is not used. When both have shadows, the sun's ShadowDistance holds for both.
 	Moon DirectionalLight
 	// Capsules shade the ambient light around characters.
 	Capsules []Capsule
 	// Portals are the mirrors and the openings to other places.
 	Portals []Portal
+	// FogVolumes are patches of fog. A view draws up to MaxFogVolumes.
+	FogVolumes []FogVolume
+	// Strikes are the strokes of lightning. The first MaxStrikes are drawn.
+	Strikes []Strike
 }
 
 // Reset empties the packet and keeps its capacity.
@@ -182,6 +185,8 @@ func (p *FramePacket) Reset() {
 	p.Morphs = p.Morphs[:0]
 	p.Capsules = p.Capsules[:0]
 	p.Portals = p.Portals[:0]
+	p.FogVolumes = p.FogVolumes[:0]
+	p.Strikes = p.Strikes[:0]
 }
 
 // ViewTarget says where a view is drawn.
@@ -692,6 +697,16 @@ type Environment struct {
 	// [MaterialOptics.AbbeNumber] into colours. Off, that number only
 	// affects spectral reference captures.
 	GlassDispersion bool
+	// Air draws a physically based atmosphere in place of Sky.
+	Air Air
+	// FogVolumes sets how the packet's fog volumes are drawn.
+	FogVolumes FogVolumeSettings
+	// CloudCover draws painted clouds in place of the Clouds.
+	CloudCover CloudCover
+	// Optics adds rainbows and ice halos.
+	Optics SkyOptics
+	// Aurora adds northern lights.
+	Aurora Aurora
 }
 
 // IrradianceVolume is baked diffuse light: a grid of Res probes spread
