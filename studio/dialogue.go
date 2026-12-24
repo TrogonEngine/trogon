@@ -212,10 +212,10 @@ func (e *studio) applyDialogue() {
 			return fmt.Errorf("Use a project-relative audio path.")
 		}
 		var err error
-		if l.Length, err = time.ParseDuration(d.values[3]); err != nil || l.Length <= 0 {
+		if l.Length, err = typedDuration(d.values[3]); err != nil || l.Length <= 0 {
 			return fmt.Errorf("Enter a positive duration such as 1.5s.")
 		}
-		if l.FPS, err = strconv.Atoi(d.values[4]); err != nil {
+		if l.FPS, err = typedWhole(d.values[4]); err != nil {
 			return fmt.Errorf("Frames per second must be an integer.")
 		}
 		if p.Machine != nil && p.Lines[index].ID != "" && p.Lines[index].ID != l.ID {

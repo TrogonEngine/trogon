@@ -35,9 +35,9 @@ func (e *studio) paintLight(p painter, dock image.Rectangle) {
 	m := (x + z) / 2
 	y := p.panel(dock, "Lighting", "Preview only") + 14
 	lightDirection(p, l, m, y+43)
-	y += 100
+	y += 94
 	y = p.section(dock, y, "Key light", "")
-	row := func(name, field, value string, change func(*meshLighting, float64)) {
+	row := func(name, field, value string, share float64, change func(*meshLighting, float64), slide func(*meshLighting, float64)) {
 		split := x + 76
 		p.text(image.Rect(x, y, split, y+ctlH), name, theme.Small, theme.Soft, false)
 		var pair [2]button
@@ -50,11 +50,22 @@ func (e *studio) paintLight(p painter, dock image.Rectangle) {
 			}}
 		}
 		p.stepper(image.Rect(split, y, z, y+ctlH), "", value, 0, &pair)
-		y += ctlH + 5
+		y += ctlH
+		e.paintViewSlider(p, image.Rect(x, y, z, y+16), share, button{name: name + " slider", field: "light/" + field + "/slider", value: value,
+			do: func() {}, slide: func(dir int) { pair[(dir+1)/2].do() }}, func(share float64) {
+			next := c.mesh.lighting.settings()
+			slide(&next, share)
+			next = next.settings()
+			c.mesh.lighting = &next
+		})
+		y += 16
 	}
-	row("Yaw", "yaw", fmt.Sprintf("%+.1f°", l.yaw), func(s *meshLighting, d float64) { s.yaw += d * 10 })
-	row("Pitch", "pitch", fmt.Sprintf("%+.1f°", l.pitch), func(s *meshLighting, d float64) { s.pitch += d * 5 })
-	row("Ambient", "ambient", fmt.Sprintf("%.0f%%", l.ambient*100), func(s *meshLighting, d float64) { s.ambient = math.Round(s.ambient*100+d*5) / 100 })
+	row("Yaw", "yaw", fmt.Sprintf("%+.1f°", l.yaw), (l.yaw+180)/360, func(s *meshLighting, d float64) { s.yaw += d * 10 },
+		func(s *meshLighting, at float64) { s.yaw = min(179, math.Round(at*360)-180) })
+	row("Pitch", "pitch", fmt.Sprintf("%+.1f°", l.pitch), (l.pitch+90)/180, func(s *meshLighting, d float64) { s.pitch += d * 5 },
+		func(s *meshLighting, at float64) { s.pitch = math.Round(at*180) - 90 })
+	row("Ambient", "ambient", fmt.Sprintf("%.0f%%", l.ambient*100), l.ambient, func(s *meshLighting, d float64) { s.ambient = math.Round(s.ambient*100+d*5) / 100 },
+		func(s *meshLighting, at float64) { s.ambient = math.Round(at*100) / 100 })
 	y = p.section(dock, y+6, "Presets", "")
 	for i, choice := range []struct {
 		name  string

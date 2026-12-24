@@ -186,6 +186,8 @@ type studio struct {
 	landed               uint8 // keys of a finished flight that are still down
 	memory               viewMemory
 	menu                 *popup
+	tips                 tips
+	parts                partList
 	press                viewPress
 	clip                 *objectClip               // what Ctrl+C copied
 	alt                  bool                      // held
@@ -389,6 +391,9 @@ func (e *studio) Build(a *core.App) error {
 	if err := gameplay.Register(a); err != nil {
 		return err
 	}
+	if err := registerParts(a); err != nil {
+		return err
+	}
 	if err := registerPlayerSettings(a); err != nil {
 		return err
 	}
@@ -416,6 +421,7 @@ func (e *studio) Build(a *core.App) error {
 		post(func() {
 			e.stepDesign(time.Now())
 			e.stepFly(time.Now())
+			e.stepTip(time.Now(), slices.ContainsFunc(events, func(ev core.InputEvent) bool { return ev.Kind == core.InputPress }))
 			e.pollUpdate()
 			e.pollLive()
 			e.pollGame()
@@ -715,7 +721,9 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 	}
 	e.look = nil
 	if e.menu != nil {
-		e.menuKey(key)
+		if !e.bodyKey(key, ctrl) {
+			e.menuKey(key)
+		}
 		return
 	}
 	if e.controlKey(key, ctrl, e.access.shift) {

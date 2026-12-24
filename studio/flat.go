@@ -424,9 +424,22 @@ func (e *studio) nudge(id uuid.UUID, r fieldRow, dir int) error {
 	if err != nil || v == old {
 		return err
 	}
+	return e.setRow(id, r, v)
+}
+
+// setRow stores a value of the 2D inspector, stepped or typed.
+func (e *studio) setRow(id uuid.UUID, r fieldRow, v core.Value) error {
+	f := r.f
 	if n, _ := e.find(id); n.locked && f.Component == world.TransformComponentID {
 		return fmt.Errorf("%s is locked", n.name)
 	}
+	st := e.store()
+	obj, ok := st.Lookup(id)
+	if !ok {
+		return errors.New("missing entity")
+	}
+	ct, _ := st.Types().ByID(f.Component)
+	c := st.Get(obj, f.Component)
 	if f.Component == map2d.BodyComponentID {
 		if e.play != nil || e.conflict != nil || e.layout != nil {
 			return errors.New("stop Play and select an authored tile to edit its body")
@@ -494,7 +507,7 @@ func (e *studio) paintFields(p painter, dock image.Rectangle, y, bottom int) {
 				e.remember()
 			}}
 		}
-		p.stepper(image.Rect(split, y, x1, y+ctlH), "", tidy(r.value()), 0, &pair)
+		e.paintRow(p, image.Rect(split, y, x1, y+ctlH), id, r, &pair)
 		y += step
 	}
 	p.scroll(dock.Max.X, top, bottom, e.fieldTop, fits, len(rows))

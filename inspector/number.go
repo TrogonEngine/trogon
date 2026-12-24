@@ -28,6 +28,11 @@ func number64(text string, lo, hi float64, unit string) (float64, error) {
 	return n, nil
 }
 
+// Float is Number without limits and with all the digits of a float64.
+func Float(text string) (float64, error) {
+	return number64(text, -math.MaxFloat64, math.MaxFloat64, "")
+}
+
 type parser struct{ rest string }
 
 func (p *parser) peek() byte {
