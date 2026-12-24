@@ -32,7 +32,8 @@ type sheet struct {
 	full    bool   // over the whole window
 	// listen takes the next key press with its modifiers.
 	listen func(chord)
-	mute   bool // the text of that key press must not reach the field
+	paste  func(string) string // makes one line of what the clipboard holds
+	mute   bool                // the text of that key press must not reach the field
 
 	index, top, shown int
 	placed            bool // index is where the user left it
@@ -226,6 +227,9 @@ func (e *studio) sheetKey(key platform.Key, ctrl bool) {
 		if ctrl && s.ask != "" && e.win != nil {
 			if text, err := e.win.ClipboardRead(); err == nil {
 				line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+				if s.paste != nil {
+					line = s.paste(text)
+				}
 				e.editSheet(s.text + strings.TrimSpace(line))
 			}
 		}

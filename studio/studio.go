@@ -235,6 +235,9 @@ type studio struct {
 	frameReport          frameReport
 	log                  *slog.Logger
 	err                  error
+
+	assetDock
+	shot cameraShot // what the selected camera sees
 }
 
 func (e *studio) run(ctx context.Context) error {
@@ -450,11 +453,7 @@ func (e *studio) Build(a *core.App) error {
 			e.pollRouteComparison()
 			e.pollGameplayChecks()
 			e.pollAssetPanel()
-			if e.win != nil {
-				for _, d := range e.win.TakeFileDrops() {
-					e.dropped = append(e.dropped, d.Paths...)
-				}
-			}
+			e.takeDrops()
 			e.importDropped()
 		})
 		if e.view.meshes.poll() {
@@ -507,6 +506,9 @@ func (e *studio) Build(a *core.App) error {
 				}
 				x, y := e.pointerX, e.pointerY
 				post(func() {
+					if e.assetInput(ev, x, y) {
+						return
+					}
 					if ev.Kind == core.InputPress && ev.Device == core.DeviceKeyboard && modifiers[ev.Code] == 0 &&
 						e.design.on && !e.panelOpen && e.controlKey(ev.Code, e.design.mods.IsCtrl(), e.design.mods.IsShift()) {
 						return
@@ -573,8 +575,7 @@ func (e *studio) Build(a *core.App) error {
 					if e.treeText(rune(ev.X)) {
 						return
 					}
-					if e.assetPanel != nil {
-						e.assetText(rune(ev.X))
+					if e.assetText(rune(ev.X)) {
 						return
 					}
 					if e.typedKey(rune(ev.X)) {
@@ -649,6 +650,7 @@ func (e *studio) Build(a *core.App) error {
 		renderer, _ := ctx.Resource[gfx.Renderer]()
 		r, _ := renderer.(*render.Renderer)
 		e.prepareMap(r, image.Pt(w, h))
+		e.shootCamera(r, ctx.MustResource[*gfx.Packets]())
 		if d := e.frameReport.inspect; d != nil && d.queued && r != nil {
 			packet, _ := ctx.MustResource[*gfx.Packets]().Front()
 			d.capture(r, packet)
@@ -730,7 +732,7 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		return
 	}
 	e.pendingPick, e.press.down = nil, false
-	if e.fieldKey(key, ctrl) || e.treeKey(key, ctrl) {
+	if e.fieldKey(key, ctrl) || e.treeKey(key, ctrl) || e.assetKey(key, ctrl) {
 		return
 	}
 	if e.dockDrag() != nil {
@@ -815,10 +817,6 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 	if e.char.reimport != nil {
 		e.reimportKey(key, ctrl)
 		e.redraw()
-		return
-	}
-	if e.assetPanel != nil {
-		e.assetKey(key, ctrl)
 		return
 	}
 	if e.compare.run != nil {
@@ -989,7 +987,7 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		e.status = "Added player"
 	case ctrl && key == platform.KeyN:
 		id, err = e.add(func(p vec) vec { return e.view.above(p, .5) })
-		e.status = "Added marker"
+		e.status = "Added empty"
 	case ctrl && key == platform.KeyB:
 		id, err = e.bake()
 	case ctrl && key == platform.KeyD:

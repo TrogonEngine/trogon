@@ -54,9 +54,12 @@ func (e *studio) openMainMenu() {
 		var rows []sheetRow
 		for _, it := range [][2]string{
 			{"scene.new", "add"}, {"scene.open", "assets"}, {"project.open", "scene-file"}, {"file.save", "save"},
-			{"edit.history", "undo"}, {"help.commands", "search"}, {"help.shortcuts", "button"}, {"project.settings", "settings"}, {"studio.settings", "settings"},
+			{"edit.history", "undo"}, {"view.assets", "cube"}, {"help.commands", "search"}, {"help.shortcuts", "button"}, {"project.settings", "settings"}, {"studio.settings", "settings"},
 		} {
 			c := findCommand(list, it[0])
+			if c.id == "view.assets" && !e.applies(c) {
+				continue // the character view has no room for it
+			}
 			row := sheetRow{id: c.id, icon: it[1], label: c.label, key: e.keyLabel(c), do: func() {
 				e.closeSheet()
 				e.runCommand(c)

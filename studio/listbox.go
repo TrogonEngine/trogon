@@ -67,6 +67,7 @@ type listBox struct {
 	items  []listItem
 	// typed optionally makes a row out of what was typed.
 	typed func(string) (listItem, bool)
+	mute  bool // the text of the key that opened it is on its way
 	stay  bool // a row is a switch and leaves the list open
 	index int
 	top   int
@@ -125,6 +126,9 @@ func (l *listBox) run(e *studio, it listItem) {
 func (l *listBox) leave(*studio) {}
 
 func (l *listBox) text(e *studio, r rune) {
+	if l.mute {
+		return
+	}
 	if err := l.search.insert(string(r), 60); err != nil {
 		e.fail(err)
 	}
@@ -132,6 +136,7 @@ func (l *listBox) text(e *studio, r rune) {
 }
 
 func (l *listBox) key(e *studio, key platform.Key, ctrl bool) {
+	l.mute = false
 	rows := l.rows()
 	step := 0
 	switch key {

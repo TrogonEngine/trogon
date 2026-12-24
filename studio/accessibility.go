@@ -189,7 +189,7 @@ func (e *studio) controlKey(key platform.Key, ctrl, shift bool) bool {
 	switch {
 	case key == platform.KeyEscape:
 		e.leaveControls()
-	case (key == platform.KeyUp || key == platform.KeyTab && shift) && e.rollFocus(-1), (key == platform.KeyDown || key == platform.KeyTab) && !shift && e.rollFocus(1):
+	case (key == platform.KeyUp || key == platform.KeyTab && shift) && (e.rollFocus(-1) || e.assetFocus(-1)), (key == platform.KeyDown || key == platform.KeyTab) && !shift && (e.rollFocus(1) || e.assetFocus(1)):
 	case key == platform.KeyUp || key == platform.KeyLeft || key == platform.KeyTab && shift:
 		e.moveFocus(at, -1)
 	case key == platform.KeyDown || key == platform.KeyRight || key == platform.KeyTab:
@@ -223,8 +223,6 @@ func (e *studio) accessScope() string {
 		return "reimport"
 	case e.compare.run != nil:
 		return "comparison"
-	case e.assetPanel != nil:
-		return "assets"
 	}
 	return ""
 }
@@ -276,8 +274,6 @@ func (e *studio) publishAccess(size image.Point) {
 	switch {
 	case e.sheet != nil:
 		s.Title, s.Status = e.sheet.title, e.sheet.problem
-	case e.assetPanel != nil:
-		s.Title, s.Status = "Assets", e.assetPanel.note
 	case e.panelOpen && e.draft != nil:
 		s.Title, s.Status = "Project settings", e.draft.message
 	case e.panelOpen:
@@ -319,6 +315,9 @@ func (e *studio) publishAccess(size image.Point) {
 		if err := mesh.problem(); err != nil {
 			s.Status = strings.TrimSpace(s.Status + "  Schematic preview / " + err.Error())
 		}
+	}
+	if e.assetsShown() && e.sheet == nil && e.assetPanel.note != "" {
+		s.Status = strings.TrimSpace(e.assetPanel.note + "  " + s.Status)
 	}
 	s.Controls = make([]AccessibleControl, 0, len(a.order))
 	for _, i := range a.order {

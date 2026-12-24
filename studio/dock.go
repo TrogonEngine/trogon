@@ -3,6 +3,7 @@ package studio
 import (
 	"fmt"
 	"image"
+	"time"
 
 	theme "github.com/trogonengine/ui/style/studio"
 )
@@ -44,6 +45,9 @@ func (e *studio) swapped() bool {
 // Wake the on-demand renderer even if a monitor change only affects scale.
 func (e *studio) needsDraw() bool {
 	e.bendFrame()
+	if e.shot.due(time.Now()) {
+		return true
+	}
 	if q := e.pendingPick; q != nil && !q.submitted {
 		return true
 	}
@@ -71,7 +75,7 @@ func overlayPoint(x, y float32, size, out image.Point) image.Point {
 
 func (e *studio) canDock() bool {
 	return e.apply != nil && !e.panelOpen && !e.char.on && !e.design.on && e.play == nil &&
-		e.assetPanel == nil && e.conflict == nil && e.game.host == nil && e.recording == nil && e.compare.run == nil
+		e.conflict == nil && e.game.host == nil && e.recording == nil && e.compare.run == nil
 }
 
 func divider(r image.Rectangle) image.Rectangle {

@@ -58,7 +58,7 @@ func (e *studio) partsBlocked() error {
 		return errors.New("this scene comes from code")
 	case n.key != "":
 		return errors.New("the graph places this object: change the graph instead")
-	case e.conflict != nil || e.recording != nil || e.layout != nil || e.assetPanel != nil || e.panelOpen || e.compare.run != nil ||
+	case e.conflict != nil || e.recording != nil || e.layout != nil || e.panelOpen || e.compare.run != nil ||
 		e.game.host != nil || e.char.on || e.design.on:
 		return errors.New("finish what is open first")
 	}

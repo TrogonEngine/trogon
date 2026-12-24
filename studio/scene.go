@@ -302,7 +302,7 @@ func (s *session) place(id uuid.UUID, local mgl32.Vec3) error {
 	if ok && n.key != "" {
 		return s.graph.handEdit(s.scene.Document, n.key, local)
 	}
-	return s.scene.Document.Edit("Move marker", core.SetField(id, world.TransformComponentID, 1, core.Vec3Value(local)))
+	return s.scene.Document.Edit("Move object", core.SetField(id, world.TransformComponentID, 1, core.Vec3Value(local)))
 }
 
 func (s *session) find(id uuid.UUID) (node, bool) {
@@ -314,7 +314,7 @@ func (s *session) find(id uuid.UUID) (node, bool) {
 	return node{}, false
 }
 
-// add spawns a marker at the first free place along X, put on the ground by
+// add spawns an empty object at the first free place along X, put on the ground by
 // rest.
 func (s *session) add(rest func(mgl32.Vec3) mgl32.Vec3) (uuid.UUID, error) {
 	occupied := make(map[mgl32.Vec3]bool, len(s.nodes))
@@ -325,8 +325,8 @@ func (s *session) add(rest func(mgl32.Vec3) mgl32.Vec3) (uuid.UUID, error) {
 	for i := 1; occupied[p]; i++ {
 		p = rest(mgl32.Vec3{float32(i) * 1.5})
 	}
-	name := fmt.Sprintf("Marker %d", len(s.nodes)+1)
-	return s.scene.Document.Spawn("Add marker", []world.SceneComponent{
+	name := fmt.Sprintf("Empty %d", len(s.nodes)+1)
+	return s.scene.Document.Spawn("Add empty", []world.SceneComponent{
 		{Name: "world.name", Fields: []world.SceneField{{ID: 1, Value: core.TextValue(core.MustText(name))}}},
 		{Name: "world.transform", Fields: []world.SceneField{{ID: 1, Value: core.Vec3Value(p)}}},
 	})

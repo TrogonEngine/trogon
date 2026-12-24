@@ -50,6 +50,7 @@ func rightWidth(size image.Point) int { return max(236, min(280, size.X/5)) }
 // graph, layout, screen or character, and empty without one.
 func (e *studio) docks(size image.Point) (leftDock, mid, rightDock image.Rectangle) {
 	v := e.viewRect(size)
+	v.Max.Y = size.Y - footH - 1 // the assets panel only takes room from the view
 	leftDock = image.Rect(0, v.Min.Y, v.Min.X-1, v.Max.Y)
 	_, rw := e.dockWidths(size)
 	rightDock = image.Rect(size.X-rw, v.Min.Y, size.X, v.Max.Y)
@@ -161,6 +162,9 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 	e.access.returns = nil
 	e.leaveControls()
 	e.tree.typing, e.tree.press = false, nil
+	if e.assetPanel != nil {
+		e.assetPanel.typing = false
+	}
 	if d := e.frameReport.inspect; d != nil && pt.In(d.bounds) && e.closing == nil {
 		d.selectPixel(pt)
 		e.painted = image.Point{}
@@ -213,15 +217,6 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 		}
 		return
 	}
-	if e.assetPanel != nil {
-		for _, b := range e.buttons {
-			if pt.In(b.bounds) && strings.HasPrefix(b.field, "assets/") {
-				e.activateControl(b, ctrl)
-				break
-			}
-		}
-		return
-	}
 	if !ctrl && e.beginDock(pt, size) {
 		return
 	}
@@ -244,7 +239,7 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 		e.activateControl(b, ctrl)
 		return
 	}
-	if e.char.on {
+	if e.char.on || e.overAssets(pt) {
 		return
 	}
 	if e.design.on {
@@ -406,10 +401,6 @@ func (e *studio) paintAt(size, out image.Point) {
 		e.paintFrameReport(p)
 		return
 	}
-	if e.assetPanel != nil {
-		e.paintAssetPanel(p)
-		return
-	}
 	if e.panelOpen {
 		e.paintSettings(p)
 		return
@@ -445,6 +436,7 @@ func (e *studio) paintAt(size, out image.Point) {
 	e.paintTop(p)
 	e.paintFoot(p)
 	e.paintSceneTabs(p)
+	e.paintAssets(p)
 	if e.char.machine != nil {
 		e.buttons = slices.DeleteFunc(e.buttons, func(b button) bool { return !strings.HasPrefix(b.field, "machine/") })
 	}
@@ -676,6 +668,10 @@ func (e *studio) hints() [][2]string {
 	}
 	undo := [2]string{"Ctrl+Z", "Undo"}
 	switch {
+	case e.assetTyping():
+		return [][2]string{{"Enter", "Select the first"}, {"Esc", "Clear"}}
+	case e.assetDrag() != nil:
+		return [][2]string{{"Esc", "Cancel"}}
 	case e.tree.typing:
 		return [][2]string{{"Up Down", "Choose"}, {"Enter", "Done"}, {"Esc", "Clear"}}
 	case e.logicCanvas() && e.logic.mapView:
@@ -864,6 +860,8 @@ func (e *studio) paintScene(p painter) {
 			e.paintGizmo(p)
 			e.paintAxes(p)
 			e.paintViewMenu(p)
+			e.paintCameraShot(p)
+			e.paintAssetDrag(p)
 		}
 		e.paintBox(p)
 	}
@@ -879,7 +877,7 @@ func (e *studio) paintScene(p painter) {
 		button
 	}
 	var adds []command
-	addAt := image.Pt(dock.Max.X-24, dock.Max.Y-90) // where the menu of new objects opens
+	addAt := e.addCorner()
 	if e.play == nil && e.program == nil {
 		adds = []command{{action{icon: "add", label: "Add object"}, button{field: "add/open", do: func() { e.addMenu(addAt) }}}}
 		if e.flat {
@@ -908,9 +906,9 @@ func (e *studio) paintScene(p painter) {
 	// Reserve one hierarchy row, even when a full model page and
 	// extension commands share the smallest window.
 	var listTop int
-	if e.library != nil && e.library.group != nil && !e.flat && e.play == nil && e.conflict == nil && e.game.host == nil {
+	if e.library != nil && e.library.group != nil && e.play == nil && e.conflict == nil && e.game.host == nil {
 		listTop = p.panel(dock, e.treeTitle(), "")
-		p.button(image.Rect(dock.Max.X-86, dock.Min.Y+5, dock.Max.X-8, dock.Min.Y+headH-5), action{label: "Assets"}, button{field: "assets/open", do: e.openAssetPanel})
+		p.button(image.Rect(dock.Max.X-86, dock.Min.Y+5, dock.Max.X-8, dock.Min.Y+headH-5), action{label: "Assets"}, button{field: "assets/open", selected: e.assetPanel != nil, tip: "Show or hide the files of the project", do: e.toggleAssets})
 	} else {
 		listTop = p.panel(dock, "Hierarchy", e.treeCount())
 	}

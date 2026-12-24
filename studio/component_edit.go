@@ -71,7 +71,7 @@ func (e *studio) componentGesture() *fieldGesture {
 }
 
 func (e *studio) canShowFields() bool {
-	return e.editable3D() && e.layout == nil && e.assetPanel == nil && e.compare.run == nil &&
+	return e.editable3D() && e.layout == nil && e.compare.run == nil &&
 		!e.panelOpen && e.game.host == nil && e.scene != nil && !e.scene.Document.IsInstance(e.current().id)
 }
 
