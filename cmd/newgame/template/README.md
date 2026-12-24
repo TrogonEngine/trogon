@@ -235,7 +235,8 @@ to create a different trade, perk or spell.
 - `appearance` selects the player's body mesh, color and attachments.
   `motion` drives both rigid attachments and weighted character meshes.
 - Run with the same `-save river.json` after a clean exit to continue.
-  Use a writable folder and a separate save for each loadout. Invalid
+  Use a separate save for each loadout. The game does not start if the
+  folder of the save is missing or not writable. Invalid
   saves, content mismatches and files modified during play are rejected.
   The demo writes on normal shutdown. Without `-save`, progress lasts
   for one session. See [the restart test](game/runes_test.go).

@@ -53,10 +53,24 @@ func readSlot(path string) ([]byte, error) {
 	return b, err
 }
 
+// createSlot makes the temporary file that becomes the save at path.
+func createSlot(path string) (*os.File, error) {
+	return os.CreateTemp(filepath.Dir(path), ".ferry-save-*")
+}
+
 // Called once during initialization, before starting the simulation.
 func (g *Game) loadSlot() error {
 	if g.Journal == nil {
 		return errors.New("-save requires the mod runtime")
+	}
+	// Shutdown writes a new file beside the save. Find out now whether it
+	// can, while the player has no progress to lose.
+	f, err := createSlot(g.SavePath)
+	if err != nil {
+		return fmt.Errorf("cannot save to %s: %w", g.SavePath, err)
+	}
+	if err := errors.Join(f.Close(), os.Remove(f.Name())); err != nil {
+		return err
 	}
 	data, err := readSlot(g.SavePath)
 	if errors.Is(err, os.ErrNotExist) {
@@ -109,7 +123,7 @@ func (g *Game) Shutdown(*core.App) error {
 	if len(data) > maxSlot || len(mods) > maxModSave {
 		return errors.New("save exceeds the slot budget")
 	}
-	f, err := os.CreateTemp(filepath.Dir(g.SavePath), ".ferry-save-*")
+	f, err := createSlot(g.SavePath)
 	if err != nil {
 		return err
 	}
