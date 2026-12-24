@@ -6,7 +6,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 )
 
-//go:generate go run github.com/trogonengine/trogon/core/tools/schemagen
+//go:generate go run github.com/trogonengine/trogon/core/tools/schemagen -lock ../../schema.lock
 
 // MeshInstance draws a mesh asset at the entity's world.global_transform.
 // The mesh and material are asset GUIDs; the scene renderer loads and

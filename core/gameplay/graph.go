@@ -10,7 +10,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
-//go:generate go run github.com/trogonengine/trogon/core/tools/schemagen
+//go:generate go run github.com/trogonengine/trogon/core/tools/schemagen -lock ../schema.lock
 
 // Graph stores the program in the scene, and its local state in saves,
 // snapshots and rollback. Edit the program with Encode and Decode. Raise

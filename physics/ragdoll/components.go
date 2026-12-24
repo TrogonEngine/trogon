@@ -9,7 +9,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 )
 
-//go:generate go run github.com/trogonengine/trogon/core/tools/schemagen
+//go:generate go run github.com/trogonengine/trogon/core/tools/schemagen -lock ../schema.lock
 
 // The states of a [Ragdoll].
 const (

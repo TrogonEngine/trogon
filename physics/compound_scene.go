@@ -9,7 +9,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/physics"
 )
 
-//go:generate go run github.com/trogonengine/trogon/core/tools/schemagen
+//go:generate go run github.com/trogonengine/trogon/core/tools/schemagen -lock schema.lock
 
 // CompoundShape stores the local parts of a solid, unit-scale box collider.
 // Counts partitions Points in part order. Positions and rotations are local

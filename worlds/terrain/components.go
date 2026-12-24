@@ -1,6 +1,6 @@
 package terrain
 
-//go:generate go run github.com/trogonengine/trogon/core/tools/schemagen
+//go:generate go run github.com/trogonengine/trogon/core/tools/schemagen -lock ../schema.lock
 
 // layers names the 32 collision layers, as in contracts/physics.
 const layers = "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|" +

@@ -7,7 +7,7 @@ import (
 	"github.com/trogonengine/trogon/core"
 )
 
-//go:generate go run github.com/trogonengine/trogon/core/tools/schemagen
+//go:generate go run github.com/trogonengine/trogon/core/tools/schemagen -lock ../../schema.lock
 
 // Transform is an entity's placement relative to its parent, or to the
 // world for an entity without one: a translation, a rotation and a
