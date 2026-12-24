@@ -31,15 +31,24 @@ func (b *meshBudget) material(d *gltf.Document, pr *gltf.Primitive, m *gltf.Mate
 	if m.AlphaMode == gltf.AlphaMask {
 		cutoff = float32(m.AlphaCutoffOrDefault())
 	}
+	p.look.name, p.look.cutoff = m.Name, cutoff
+	for i, v := range m.EmissiveFactor {
+		p.look.emissive[i] = float32(v)
+	}
 	mat := m.PBRMetallicRoughness
 	if mat == nil {
 		if p.unlit {
 			p.color = 0xffffff
+			p.look.color = [4]float32{1, 1, 1, 1}
 		}
 		p.hidden = cutoff > 1
 		return nil
 	}
 	f := mat.BaseColorFactorOrDefault()
+	for i, v := range f {
+		p.look.color[i] = float32(max(0, min(1, v)))
+	}
+	p.look.metallic, p.look.roughness = float32(mat.MetallicFactorOrDefault()), float32(mat.RoughnessFactorOrDefault())
 	rgb := func(x float64) uint32 {
 		x = max(0, min(1, x))
 		if p.unlit {
@@ -93,6 +102,52 @@ func (b *meshBudget) material(d *gltf.Document, pr *gltf.Primitive, m *gltf.Mate
 	}
 	p.texture = t
 	return nil
+}
+
+// maps reads the textures besides the base colour. They are detail: one that
+// cannot be read, or that uses other coordinates, is left out.
+func (b *meshBudget) maps(d *gltf.Document, pr *gltf.Primitive, m *gltf.Material, p *meshPart) {
+	set := 0
+	if pbr := m.PBRMetallicRoughness; pbr != nil && pbr.BaseColorTexture != nil && p.texture != nil {
+		set = pbr.BaseColorTexture.TexCoord
+	}
+	read := func(index, coords int) *image.NRGBA {
+		if coords != set || index < 0 || index >= len(d.Textures) || d.Textures[index] == nil {
+			return nil
+		}
+		src := d.Textures[index].Source
+		if src == nil || *src < 0 || *src >= len(d.Images) || d.Images[*src] == nil {
+			return nil
+		}
+		img, err := b.textureImage(d, d.Images[*src])
+		if err != nil {
+			return nil
+		}
+		return img
+	}
+	l := &p.look
+	if t := m.NormalTexture; t != nil && t.Index != nil {
+		l.normal, l.normalScale = read(*t.Index, t.TexCoord), float32(t.ScaleOrDefault())
+	}
+	if t := m.OcclusionTexture; t != nil && t.Index != nil {
+		l.occlusion = read(*t.Index, t.TexCoord)
+	}
+	if t := m.EmissiveTexture; t != nil {
+		if l.glow = read(t.Index, t.TexCoord); l.glow == nil {
+			l.emissive = [3]float32{}
+		}
+	}
+	if pbr := m.PBRMetallicRoughness; pbr != nil && pbr.MetallicRoughnessTexture != nil {
+		l.metalRough = read(pbr.MetallicRoughnessTexture.Index, pbr.MetallicRoughnessTexture.TexCoord)
+	}
+	if p.texture != nil || l.normal == nil && l.occlusion == nil && l.glow == nil && l.metalRough == nil {
+		return
+	}
+	if id, ok := pr.Attributes[gltf.TEXCOORD_0]; ok {
+		if a, err := meshAccessor(d, id, len(p.base)); err == nil && a.Count == len(p.base) {
+			l.uv, _ = modeler.ReadTextureCoord(d, a, nil)
+		}
+	}
 }
 
 // Never resolve an external URI. Charge compressed bytes and decoded pixels

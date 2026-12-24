@@ -106,7 +106,7 @@ func (e *studio) pickFlat(vp image.Rectangle, pt image.Point) int {
 			return i
 		}
 	}
-	return -1
+	return e.pickTileMap(e.plane(vp, pt))
 }
 
 func (e *studio) paintFlat(p painter) {
@@ -148,6 +148,7 @@ func (e *studio) paintFlat(p painter) {
 			p.hline(vp.Min.X, vp.Max.X, origin.Y, 0x8f4742)
 		}
 	}
+	e.paintTileMaps(p, vp)
 	s := e.flatScene(vp)
 	for _, i := range s.Order() {
 		if e.nodes[i].hidden {
@@ -171,6 +172,7 @@ func (e *studio) paintFlat(p painter) {
 			p.hline(r.Min.X, r.Max.X, r.Min.Y, up(q.Color.R)<<16|up(q.Color.G)<<8|up(q.Color.B))
 		}
 	}
+	e.paintTileCursor(p, vp)
 	if r := e.compare.run; r != nil && r.Done() {
 		f := r.Frames[e.compare.at]
 		marker := func(s map2d.Sample, radius int, col uint32) {

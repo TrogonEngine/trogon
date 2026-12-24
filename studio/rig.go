@@ -161,7 +161,7 @@ func (e *studio) paintRig(p painter, left, mid, right image.Rectangle) {
 	asm := ed.Assembly()
 	view := e.viewRect(p.size)
 	e.paintFigure(p, view)
-	if c.mesh.img != nil && len(c.mesh.sources) > 0 && c.mesh.problem() == nil {
+	if (c.mesh.img != nil || e.figures.active) && len(c.mesh.sources) > 0 && c.mesh.problem() == nil {
 		c.mesh.paintJoints(p, view, v)
 	}
 	if v.hierarchy != nil {

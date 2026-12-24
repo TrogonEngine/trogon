@@ -2,7 +2,7 @@
 
 Use Studio to edit 3D scenes, 2D maps, game screens and character presets. **Play** runs a copy so you can try changes without changing the original.
 
-[Documentation](https://trogonengine.github.io/docs/editor/) · [All modules](https://trogonengine.github.io/docs/modules/) · [Changelog](https://trogonengine.github.io/docs/changelogs/editor/)
+[Documentation](https://trogonengine.github.io/docs/editor/) · [All modules](https://trogonengine.github.io/docs/modules/) · [What is new](whats-new.md) · [Changelog](https://trogonengine.github.io/docs/changelogs/editor/)
 
 ## Open the example project
 
@@ -291,7 +291,7 @@ Choose **UI Design** or press **U**. Drag **Text**, **Button** or a ready-made m
 
 ### 2D maps
 
-From the repository root, run `editor -scene scenes/platform.scene` and press **V**. The 2D view shows the XY plane. Add a tile with **Ctrl+N**, a goal with **Ctrl+G** or a player with **Ctrl+P**. Edit the collider or character fields in the inspector: click a number to type it, or drag it.
+From the repository root, run `editor -scene scenes/platform.scene` and press **V**. The 2D view shows the XY plane. Add a tile with **Ctrl+N**, a goal with **Ctrl+G** or a player with **Ctrl+P**. Press **Ctrl+M** to add a [tile map](2d.md#tile-maps) and paint it from a tileset image. Edit the collider or character fields in the inspector: click a number to type it, or drag it.
 
 Press **F5** to run a fixed route. The same map produces the same result after save, reload, undo or redo. See [2D maps](2d.md) for the route and current physics limits.
 

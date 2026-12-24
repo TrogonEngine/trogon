@@ -25,6 +25,7 @@ type drag struct {
 	transform *transformDrag
 	vertex    *vertexDrag // non-nil when a polygon handle owns this gesture
 	note      string      // beside the pointer: how far
+	tiles     *tileStroke // non-nil while a tile tool paints the map id
 	id        uuid.UUID
 	from      vec // local position when picked
 	pose      vec // world position when picked
@@ -114,6 +115,10 @@ func (e *studio) dragTo(pt, size image.Point) {
 		e.dragVertex(d, pt, size)
 		return
 	}
+	if d.tiles != nil {
+		e.strokeTo(d.tiles, pt, size)
+		return
+	}
 	at, ok := e.view.ground(e.viewRect(size), pt, d.pose[1])
 	if e.flat {
 		at, ok = e.plane(e.viewRect(size), pt), true
@@ -158,6 +163,7 @@ func (e *studio) release() {
 		q.released = true
 		return
 	}
+	e.releaseStage()
 	if e.char.pose != nil {
 		e.char.pose.scrubbing = false
 	}
@@ -218,6 +224,8 @@ func (e *studio) release() {
 		}
 	} else if d.vertex != nil {
 		err = e.releaseVertex(d)
+	} else if d.tiles != nil {
+		err = e.endStroke(d.tiles)
 	} else if d.to != d.from {
 		err = e.place(d.id, d.to)
 		e.status = fmt.Sprintf("Moved    /    X %.2f   Z %.2f", d.to[0], d.to[2])

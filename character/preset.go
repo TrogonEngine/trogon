@@ -26,6 +26,16 @@ import (
 type Preset struct {
 	SchemaVersion int    `json:"schema_version"`
 	ID            string `json:"id"`
+	// Title is the name people see. Empty shows the ID.
+	Title string `json:"title,omitempty"`
+	// Group is where the roster lists the character: "main", the default,
+	// or "minor".
+	Group string `json:"group,omitempty"`
+	// Version tells apart presets of one ID that try different rigs, from 1.
+	Version int `json:"version,omitempty"`
+	// Looks are alternative colours of materials. The stage tries them on
+	// and an export bakes the chosen ones.
+	Looks []Look `json:"looks,omitempty"`
 	// Rig names the slots. A slot's Attach is the attachment choice: the
 	// joint its parts must be skinned to or nested under. An optional slot
 	// left empty, such as glasses, is an attachment not worn. BindPose is
@@ -102,6 +112,15 @@ func (p *Preset) check() error {
 		return errors.New("no id")
 	case p.Library != "" && !fs.ValidPath(p.Library):
 		return fmt.Errorf("library %q is not a project-relative folder", p.Library)
+	}
+	if p.Group != "" && p.Group != GroupMain && p.Group != GroupMinor {
+		return fmt.Errorf("group %q is not main or minor", p.Group)
+	}
+	if p.Version < 0 || p.Version > 99 {
+		return fmt.Errorf("version %d out of range", p.Version)
+	}
+	if err := checkLooks(p.Looks); err != nil {
+		return err
 	}
 	for _, index := range slices.Sorted(maps.Keys(p.Faces)) {
 		weights := p.Faces[index]

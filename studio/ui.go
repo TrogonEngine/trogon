@@ -104,6 +104,13 @@ func (e *studio) click(x, y float32, ctrl bool) {
 func (e *studio) pointer(x, y float32) {
 	if pt, size, ok := e.logicalAt(x, y); ok {
 		e.hover(pt)
+		if e.drag == nil {
+			e.tileHover(pt)
+		}
+		if st := e.char.stage; st != nil && st.drag != nil {
+			st.dragTo(e, pt)
+			return
+		}
 		if q := e.pendingPick; q != nil && !q.released {
 			q.last = pt
 			return
@@ -252,6 +259,10 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 		e.activateControl(b, ctrl)
 		return
 	}
+	if e.stageOn() {
+		e.pressStage(pt)
+		return
+	}
 	if e.char.on || e.overAssets(pt) {
 		return
 	}
@@ -272,6 +283,10 @@ func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 		return
 	}
 	if e.pointColour(pixel) {
+		return
+	}
+	if e.points() == nil && e.flat && e.beginTiles(pt, size, ctrl) {
+		e.redraw()
 		return
 	}
 	if e.points() == nil {
@@ -433,7 +448,7 @@ func (e *studio) paintAt(size, out image.Point) {
 		return
 	}
 	view := e.wholeView(size)
-	if !e.machineLayer.active && (e.design.on || e.char.on || (e.flat && e.mapLayer.pass == nil)) {
+	if !e.machineLayer.active && !e.figures.active && (e.design.on || e.char.on || (e.flat && e.mapLayer.pass == nil)) {
 		p.fill(image.Rectangle{Max: size}, theme.Edge)
 	} else {
 		// The scene shows through the viewport, so nothing may be drawn there.
@@ -741,8 +756,12 @@ func (e *studio) hints() [][2]string {
 		return [][2]string{{"Q E", "Orbit"}, {"W S", "Tilt"}, {"− +", "Zoom"}, {"0", "Reset"}, {"O", "Morphs"}}
 	case e.char.on && e.char.showLight:
 		return [][2]string{{"H", "Show morphs"}, {"L", "Next line"}, {"F", "Face keys"}, {"K", "Body keys"}, {functionKey(e.options().PlayKey), "Audition"}}
+	case e.stageOn():
+		return stageHints
 	case e.char.on:
 		return [][2]string{{"Tab", "Next slot"}, {"[ ]", "Swap part"}, {"M", "Next morph"}, {"− +", "Adjust"}, {"L", "Next line"}, {functionKey(e.options().PlayKey), "Audition"}, undo}
+	case e.flat && e.current().tiles && e.play == nil:
+		return [][2]string{{"Drag", "Paint"}, {"B E T G I", "Tools"}, {"Ctrl+Click", "Pick tile"}, {"F", "Frame"}, undo, {"V", "3D view"}}
 	case e.flat:
 		return [][2]string{{"Drag", "Move"}, {"Right-drag", "Pan"}, {"Wheel", "Zoom"}, {"Right-click", "Menu"}, {"F", "Frame"}}
 	}
@@ -864,6 +883,8 @@ func (n node) look(flat bool) (icon, label, note string, tint uint32) {
 	case authored:
 		icon, label = n.treeIcon(), n.name
 		switch {
+		case flat && n.tiles:
+			icon, note = "grid", "tiles"
 		case flat && n.dynamic:
 			icon, tint, note = "cube", bodyColor, "dynamic"
 		case flat && n.oneWay:
@@ -947,6 +968,7 @@ func (e *studio) paintScene(p painter) {
 			{action{icon: "tile", label: "Tile", key: "Ctrl+N"}, press(platform.KeyN, true)},
 			{action{icon: "flag", label: "Goal", key: "Ctrl+G", tint: theme.Good}, press(platform.KeyG, true)},
 			{action{icon: "person", label: "Player", key: "Ctrl+P", tint: theme.Orange}, press(platform.KeyP, true)},
+			{action{icon: "grid", label: "Tile map", key: "Ctrl+M"}, press(platform.KeyM, true)},
 		}
 	}
 	// The models of the assets folder, a page at a time.
@@ -1124,6 +1146,10 @@ func (e *studio) paintInspector(p painter, dock image.Rectangle) {
 				y += 76
 			}
 		}
+	}
+	if e.flat && n.tiles && n.key == "" {
+		e.paintTilePanel(p, dock, y)
+		return
 	}
 	if e.goneInPlay() {
 		p.paragraph(x0, x1, y, "The running game has removed this object. Stop Play to see it again", theme.Quiet, 3)

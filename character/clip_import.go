@@ -26,13 +26,16 @@ type ClipChoice struct {
 
 // Clips scans the project's animations directory and the worn parts.
 // Keep working choices visible when a different file is malformed.
-func (e *Editor) Clips() ([]ClipChoice, error) {
-	root, err := os.OpenRoot(e.root)
+func (e *Editor) Clips() ([]ClipChoice, error) { return e.Cast().Clips() }
+
+// Clips lists the motion a cast character can play, as [Editor.Clips] does.
+func (c *Cast) Clips() ([]ClipChoice, error) {
+	root, err := os.OpenRoot(c.root)
 	if err != nil {
 		return nil, err
 	}
 	defer root.Close()
-	files := e.preset.sources()
+	files := c.Preset.sources()
 	entries, err := fs.ReadDir(root.FS(), "animations")
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
@@ -246,10 +249,14 @@ func readMotionKeys(d *gltf.Document, node *gltf.Node, property gltf.TRSProperty
 	return keys, nil
 }
 
-func (e *Editor) loadChoice(choice *ClipChoice) (*BodyClip, error) {
+func (e *Editor) loadChoice(choice *ClipChoice) (*BodyClip, error) { return e.Cast().Clip(choice) }
+
+// Clip reads a chosen motion and maps it to the project's joint names. A nil
+// choice is no motion.
+func (c *Cast) Clip(choice *ClipChoice) (*BodyClip, error) {
 	var clip *BodyClip
 	if choice != nil {
-		root, err := os.OpenRoot(e.root)
+		root, err := os.OpenRoot(c.root)
 		if err != nil {
 			return nil, err
 		}
@@ -270,7 +277,7 @@ func (e *Editor) loadChoice(choice *ClipChoice) (*BodyClip, error) {
 	if clip != nil {
 		for i := range clip.Channels {
 			ch := &clip.Channels[i]
-			ch.Joint = e.preset.ProjectJoint(ch.Joint)
+			ch.Joint = c.Preset.ProjectJoint(ch.Joint)
 		}
 	}
 	return clip, nil

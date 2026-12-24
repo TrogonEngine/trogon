@@ -118,7 +118,10 @@ func (e *studio) addItems(at *image.Point) []popupItem {
 				e.added(id, name, err)
 			}})
 		}
-		return items
+		return append(items, popupItem{action{icon: "grid", label: "Tile map", key: "Ctrl+M"}, func() {
+			id, err := e.addTileMap()
+			e.added(id, "Tile map", err)
+		}})
 	}
 	add := func(icon, name string, lift float32, parts func(vec) []world.SceneComponent) popupItem {
 		return popupItem{action{icon: icon, label: name}, func() {

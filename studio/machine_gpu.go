@@ -259,6 +259,9 @@ func (e *studio) machineChanged(core.FrameTime) bool {
 		return true
 	}
 	v, g := e.machineSource(), &e.machineLayer
+	if !g.active && e.figureKey() != e.figures.key {
+		return true
+	}
 	return v != g.preview || v != nil && (v.Tick != g.tick || e.char.mesh.camera != g.camera || e.char.mesh.lighting.settings() != g.lighting || e.painted == (image.Point{}))
 }
 
@@ -308,7 +311,11 @@ func (e *studio) machineViewport(renderer gfx.Renderer, p *gfx.FramePacket, pane
 		bottom := e.viewRect(size).Max.Y - machineFooter
 		panel.Max.Y = min(panel.Max.Y, toPixels(image.Pt(0, bottom), size, image.Pt(w, h)).Y)
 	}
-	return e.renderMachinePreview(r, p, panel)
+	if e.renderMachinePreview(r, p, panel) {
+		e.figures.release()
+		return true
+	}
+	return e.renderFigures(r, p, panel)
 }
 
 func (e *studio) renderMachinePreview(r *render.Renderer, p *gfx.FramePacket, panel image.Rectangle) bool {

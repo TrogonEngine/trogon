@@ -98,6 +98,7 @@ type Config struct {
 // goroutine after runtime.LockOSThread.
 func Run(ctx context.Context, cfg Config) error {
 	e := &studio{root: cfg.Project, path: cfg.Scenes, screenPath: cfg.Screen, charPath: cfg.Character, recover: cfg.Recover, plugins: cfg.Plugins, updateReady: cfg.UpdateReady}
+	e.staged = true
 	e.game.dir, e.game.watch = cfg.Preview, cfg.PreviewWatch
 	e.game.snapshot = cfg.GameSnapshot
 	e.game.export = cfg.GameExport
@@ -166,7 +167,10 @@ type studio struct {
 	outlineErr            error // the first one, logged once
 	view                  viewport
 	mapLayer              mapLayer
+	tiles                 tilePanel
 	machineLayer          machineGPU
+	figures               figureLayer
+	staged                bool // the character view opens on the stage
 	previewDoc            *previewDocument
 	cameraLayer           cameraLayer
 	previewVisible        bool
@@ -730,6 +734,9 @@ func (e *studio) Build(a *core.App) error {
 		}
 		e.readPick(a, ctx, image.Pt(w, h))
 		e.endStats(time.Now())
+		if r != nil {
+			e.readFigure(r)
+		}
 		if err := e.present(image.Pt(w, h)); err != nil {
 			e.err = err
 			a.RequestQuit()
@@ -774,13 +781,14 @@ func (e *studio) Shutdown(*core.App) error {
 	}
 	playErr := e.design.stopPlay()
 	e.machineLayer.release()
+	e.figures.release()
 	e.surfaceLayer.release()
 	e.mapLayer.close()
 	if e.gpu != nil {
 		e.gpu.close()
 		e.gpu = nil
 	}
-	return errors.Join(saveErr, playErr, e.char.closeSpeech(), e.stopSound(), e.game.close(), e.flow.close())
+	return errors.Join(saveErr, playErr, e.char.closeSpeech(), e.stopSound(), e.closeStage(), e.game.close(), e.flow.close())
 }
 
 func (e *studio) execute(key platform.Key, ctrl bool) {
@@ -953,6 +961,10 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		}
 		e.refresh(id) // the key works on what the scene holds, not on the preview
 	}
+	if !ctrl && !e.access.shift && e.drag == nil && e.tileKey(key) {
+		e.redraw()
+		return
+	}
 	switch {
 	case e.conflict == nil && key == platform.KeyEscape && e.rulerShown():
 		e.toggleRuler()
@@ -1004,6 +1016,9 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		default:
 			e.char.on, e.drag = true, nil
 			e.status = "Character    /    " + e.char.ed.Path()
+			if e.char.stage != nil {
+				e.enterStage()
+			}
 		}
 	case key == keyFlat:
 		e.keepCamera()
@@ -1058,6 +1073,9 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 	case ctrl && key == platform.KeyP && e.flat:
 		id, err = e.addPiece(map2d.Player)
 		e.status = "Added player"
+	case ctrl && key == platform.KeyM && e.flat:
+		id, err = e.addTileMap()
+		e.status = "Added tile map    /    Drag over it to paint"
 	case ctrl && key == platform.KeyN:
 		id, err = e.add(func(p vec) vec { return e.view.above(p, .5) })
 		e.status = "Added empty"
@@ -1149,6 +1167,10 @@ func (e *studio) extend(c extension.Command) {
 // advance steps the running copy by the simulation ticks of a frame. A
 // failure ends Play and reports it; the authored scene is as it was.
 func (e *studio) advance(ticks int) {
+	if ticks > 0 && e.stageOn() {
+		e.char.stage.tick(e, ticks)
+		return
+	}
 	if v := e.char.machine; v != nil && v.running && ticks > 0 {
 		for range ticks {
 			v.step()

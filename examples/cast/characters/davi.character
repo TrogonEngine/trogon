@@ -1,0 +1,300 @@
+{
+  "faces": {
+    "1": {
+      "brows": 0.25,
+      "smile": 0.85
+    },
+    "2": {
+      "brows": 1,
+      "viseme.oh": 0.45
+    },
+    "3": {
+      "blink": 0.35,
+      "viseme.mm": 0.8
+    }
+  },
+  "group": "main",
+  "id": "davi",
+  "library": "parts",
+  "lines": [
+    {
+      "audio": "audio/davi-hello.ogg",
+      "body": [
+        {
+          "joint": "head",
+          "keys": [
+            {
+              "at_ns": 0,
+              "pitch": 0,
+              "roll": 0,
+              "yaw": 0
+            },
+            {
+              "at_ns": 840000000,
+              "pitch": -0.05,
+              "roll": 0.03,
+              "yaw": 0.08
+            },
+            {
+              "at_ns": 1848000000,
+              "pitch": 0.04,
+              "roll": -0.02,
+              "yaw": -0.06
+            },
+            {
+              "at_ns": 2688000000,
+              "pitch": -0.04,
+              "roll": 0.04,
+              "yaw": 0.03
+            },
+            {
+              "at_ns": 3360813000,
+              "pitch": 0,
+              "roll": 0,
+              "yaw": 0
+            }
+          ]
+        }
+      ],
+      "fps": 30,
+      "id": "davi-hello",
+      "length_ns": 3360813000,
+      "script": {
+        "blink": {
+          "close_ns": 70000000,
+          "morph": "blink",
+          "open_ns": 130000000,
+          "starts_ns": [
+            1008000000,
+            2755000000
+          ]
+        },
+        "expression": [
+          {
+            "keys": [
+              {
+                "at_ns": 0,
+                "value": 0.1
+              },
+              {
+                "at_ns": 672000000,
+                "value": 0.4
+              },
+              {
+                "at_ns": 2520000000,
+                "value": 0.2
+              },
+              {
+                "at_ns": 3192000000,
+                "value": 0.55
+              }
+            ],
+            "morph": "smile"
+          },
+          {
+            "keys": [
+              {
+                "at_ns": 0,
+                "value": 0
+              },
+              {
+                "at_ns": 403000000,
+                "value": 0.7
+              },
+              {
+                "at_ns": 1176000000,
+                "value": 0.1
+              },
+              {
+                "at_ns": 2016000000,
+                "value": 0.5
+              },
+              {
+                "at_ns": 2688000000,
+                "value": 0
+              }
+            ],
+            "morph": "brows"
+          }
+        ],
+        "gaze": {
+          "eyes": {
+            "pitch": 0,
+            "yaw": 0
+          },
+          "head": {
+            "pitch": 0,
+            "yaw": 0
+          }
+        },
+        "speech": {
+          "blend_ns": 60000000,
+          "cues": [
+            {
+              "at_ns": 231000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 296000000,
+              "viseme": "viseme.ee",
+              "weight": 0.75
+            },
+            {
+              "at_ns": 575000000
+            },
+            {
+              "at_ns": 732000000,
+              "viseme": "viseme.aa",
+              "weight": 0.9
+            },
+            {
+              "at_ns": 831000000,
+              "viseme": "viseme.mm",
+              "weight": 1
+            },
+            {
+              "at_ns": 948000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 1160000000,
+              "viseme": "viseme.ff",
+              "weight": 0.9
+            },
+            {
+              "at_ns": 1227000000,
+              "viseme": "viseme.ee",
+              "weight": 0.75
+            },
+            {
+              "at_ns": 1327000000
+            },
+            {
+              "at_ns": 1692000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 1764000000,
+              "viseme": "viseme.oo",
+              "weight": 0.4
+            },
+            {
+              "at_ns": 1959000000,
+              "viseme": "viseme.mm",
+              "weight": 1
+            },
+            {
+              "at_ns": 2067000000
+            },
+            {
+              "at_ns": 2207000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 2304000000,
+              "viseme": "viseme.aa",
+              "weight": 0.45
+            },
+            {
+              "at_ns": 2405000000,
+              "viseme": "viseme.mm",
+              "weight": 1
+            },
+            {
+              "at_ns": 2562000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 2649000000,
+              "viseme": "viseme.mm",
+              "weight": 1
+            },
+            {
+              "at_ns": 2883000000,
+              "viseme": "viseme.dd",
+              "weight": 0.7
+            },
+            {
+              "at_ns": 2971000000
+            }
+          ],
+          "mouth": [
+            "smile"
+          ]
+        }
+      },
+      "text": "Hey, I'm Davi. Try me at double speed."
+    }
+  ],
+  "looks": [
+    {
+      "colors": {
+        "Eyeball": "#8fdcf2",
+        "Iris": "#59d6ff"
+      },
+      "group": "Eyes",
+      "name": "Full color"
+    },
+    {
+      "colors": {
+        "Eyeball": "#f1dfb6",
+        "Iris": "#c89a4a"
+      },
+      "group": "Eyes",
+      "name": "Ivory"
+    },
+    {
+      "colors": {
+        "Top": "#d99a2b",
+        "Trim": "#2a2624",
+        "Trousers": "#2c3a5a"
+      },
+      "group": "Outfit",
+      "name": "Harbor"
+    },
+    {
+      "colors": {
+        "Top": "#38424f",
+        "Trim": "#86cf8f",
+        "Trousers": "#1f2329"
+      },
+      "group": "Outfit",
+      "name": "Evening"
+    }
+  ],
+  "parts": [
+    "parts/davi.glb#Body",
+    "parts/davi.glb#Head",
+    "parts/davi.glb#Eyes",
+    "parts/davi.glb#Hair"
+  ],
+  "rig": {
+    "bind_pose": "",
+    "id": "person",
+    "slots": [
+      {
+        "id": "body"
+      },
+      {
+        "attach": "head",
+        "id": "head"
+      },
+      {
+        "id": "eyes"
+      },
+      {
+        "attach": "head",
+        "id": "hair",
+        "optional": true
+      }
+    ]
+  },
+  "schema_version": 1,
+  "title": "Davi",
+  "version": 1
+}

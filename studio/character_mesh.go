@@ -28,6 +28,7 @@ type characterMesh struct {
 	version                int
 	aud                    *character.Audition
 	cursor                 time.Duration
+	targets                map[string]meshTarget // by slot, "" for the portrait
 }
 
 func (m *characterMesh) paint(root string, asm *character.Assembly, a *character.Audition, weights map[string]float64, p painter, r image.Rectangle) bool {
@@ -36,26 +37,7 @@ func (m *characterMesh) paint(root string, asm *character.Assembly, a *character
 	if m.panelErr = panelIssue(size); panel.Empty() || m.panelErr != nil {
 		return false
 	}
-	if m.assembly != asm {
-		*m = characterMesh{assembly: asm, lighting: m.lighting, camera: m.camera}
-		src, err := readCharacterMesh(root, asm)
-		if err != nil {
-			m.issue = err
-			return false
-		}
-		if len(src) == 0 {
-			m.issue = fmt.Errorf("no worn mesh parts")
-			return false
-		}
-		m.sources = src
-		if !m.pose(nil, nil, true) {
-			if m.issue == nil {
-				m.issue = fmt.Errorf("%s: empty front bounds", src[0].parts[0].source)
-			}
-			m.sources = nil
-		}
-	}
-	if len(m.sources) == 0 {
+	if !m.prepare(root, asm) {
 		return false
 	}
 	var cursor time.Duration
@@ -83,16 +65,37 @@ func (m *characterMesh) paint(root string, asm *character.Assembly, a *character
 	return true
 }
 
-// Apply named local-space displacements first. For a skinned primitive
-// the weighted joint matrices already produce world positions. Unskinned
-// attachments use their mesh node's full chain instead.
-func (m *characterMesh) pose(a *character.Audition, weights map[string]float64, fit bool) bool {
-	lo, hi := vec{1e8, 1e8, 1e8}, vec{-1e8, -1e8, -1e8}
+// prepare reads the parts of asm unless they are loaded, and fits them.
+func (m *characterMesh) prepare(root string, asm *character.Assembly) bool {
+	if m.assembly != asm {
+		*m = characterMesh{assembly: asm, lighting: m.lighting, camera: m.camera}
+		src, err := readCharacterMesh(root, asm)
+		if err != nil {
+			m.issue = err
+			return false
+		}
+		if len(src) == 0 {
+			m.issue = fmt.Errorf("no worn mesh parts")
+			return false
+		}
+		m.sources = src
+		if !m.pose(nil, nil, true) {
+			if m.issue == nil {
+				m.issue = fmt.Errorf("%s: empty front bounds", src[0].parts[0].source)
+			}
+			m.sources = nil
+		}
+	}
+	return len(m.sources) > 0
+}
+
+// poseNodes places the skeleton. With bind it stands in the bind pose.
+func (m *characterMesh) poseNodes(a *character.Audition, bind bool) {
 	for _, src := range m.sources {
 		for _, i := range src.order {
 			n := &src.nodes[i]
 			n.world = n.bind
-			if n.joint && !fit {
+			if n.joint && !bind {
 				if a != nil {
 					n.world = a.JointTransform(n.name, n.bind)
 				} else if m.assembly != nil {
@@ -105,6 +108,16 @@ func (m *characterMesh) pose(a *character.Audition, weights map[string]float64, 
 				n.world = src.nodes[n.parent].world.Mul4(n.world)
 			}
 		}
+	}
+}
+
+// Apply named local-space displacements first. For a skinned primitive
+// the weighted joint matrices already produce world positions. Unskinned
+// attachments use their mesh node's full chain instead.
+func (m *characterMesh) pose(a *character.Audition, weights map[string]float64, fit bool) bool {
+	lo, hi := vec{1e8, 1e8, 1e8}, vec{-1e8, -1e8, -1e8}
+	m.poseNodes(a, fit)
+	for _, src := range m.sources {
 		for _, part := range src.parts {
 			for j, bone := range part.skin {
 				part.skin[j].matrix = src.nodes[bone.node].world.Mul4(bone.inverse)
@@ -148,6 +161,7 @@ func (m *characterMesh) pose(a *character.Audition, weights map[string]float64, 
 	if fit {
 		m.center, m.extent = lo.Add(hi).Mul(.5), hi.Sub(lo)
 		_, m.portraitExtent = m.focusBounds("", true)
+		m.fitTargets()
 		if !m.canPortrait() && m.camera.portrait {
 			m.camera = meshCamera{}
 		}

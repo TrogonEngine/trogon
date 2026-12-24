@@ -264,5 +264,8 @@ func (e *studio) what(n node) string {
 	if n.walker {
 		return "Player"
 	}
+	if n.tiles {
+		return "Tile map"
+	}
 	return "Empty"
 }

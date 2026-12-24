@@ -153,6 +153,7 @@ func newCommandTable() []command {
 		{id: "add.marker", label: "Add an empty", group: "Add", key: ctrl(platform.KeyN), where: in3D, off: edits},
 		{id: "add.tile", label: "Add a tile", group: "Add", key: ctrl(platform.KeyN), where: in2D, off: edits},
 		{id: "add.goal", label: "Add a goal", group: "Add", key: ctrl(platform.KeyG), where: in2D, off: edits},
+		{id: "add.tilemap", label: "Add a tile map", group: "Add", key: ctrl(platform.KeyM), where: in2D, off: edits},
 		{id: "add.player", label: "Add a player", group: "Add", key: ctrl(platform.KeyP), where: in2D, off: edits},
 
 		{id: "object.solid", label: "Make it solid", group: "Objects", where: in3D, run: (*studio).makeSolid, off: objects},
@@ -341,8 +342,12 @@ func (e *studio) graphSign() int8 {
 }
 
 func (e *studio) applies(c *command) bool {
-	return c.where&e.here() != 0 && (c.graph == 0 || c.graph == e.graphSign())
+	return c.where&e.here() != 0 && (c.graph == 0 || c.graph == e.graphSign()) && !e.buildOnly(c)
 }
+
+// buildOnly reports whether c changes the character while the stage shows
+// it. The stage has keys of its own.
+func (e *studio) buildOnly(c *command) bool { return c.group == "Character" && e.stageOn() }
 
 // whyOff says why c cannot run now, or nil.
 func (e *studio) whyOff(c *command) error {
@@ -353,6 +358,8 @@ func (e *studio) whyOff(c *command) error {
 		return errors.New("stop Play first")
 	case c.where&e.here() == 0:
 		return errors.New("only in " + c.where.String())
+	case e.buildOnly(c):
+		return errors.New("press E to build the character first")
 	case c.graph > 0 && e.graph == nil:
 		return errors.New("this scene has no graph")
 	case c.graph < 0 && e.graph != nil:
@@ -514,6 +521,10 @@ func (e *studio) pressKey(key platform.Key, ctrl bool) bool {
 	}
 	if !e.keysFree(c.ctrl) {
 		return false
+	}
+	if e.flat && !e.design.on && !e.char.on && c == (chord{key: key}) && e.tileKey(key) {
+		e.redraw()
+		return true
 	}
 	list := e.commandList()
 	for i := range list {

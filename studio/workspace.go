@@ -98,6 +98,9 @@ func (e *studio) startView() {
 		if e.char.ed != nil {
 			e.char.on = true
 			e.status = "Character    /    " + e.char.ed.Path()
+			if e.char.stage != nil {
+				e.enterStage()
+			}
 		}
 	}
 }
@@ -136,6 +139,10 @@ func (e *studio) zoom(in bool) {
 }
 
 func (e *studio) scrollView(pt image.Point, dy float32) {
+	if e.stageOn() && e.accessScope() == "" && e.closing == nil && dy != 0 {
+		e.scrollStage(pt, dy)
+		return
+	}
 	if e.scrollTree(pt, dy) || e.scrollParts(pt, dy) || e.scrollAssets(pt, dy) {
 		return
 	}
@@ -214,6 +221,7 @@ func (e *studio) lostFocus() {
 	if e.char.pose != nil {
 		e.char.pose.scrubbing = false
 	}
+	e.releaseStage()
 	e.ctrl, e.alt = false, false
 	e.cancelDrag()
 	e.closeMenu()

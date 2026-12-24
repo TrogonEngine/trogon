@@ -65,6 +65,7 @@ Add a player to walk with	Adicionar um jogador para andar
 Add a player, a body or a gameplay graph. Your game program can move things too: choose it in Project settings.	Adicione um jogador, um corpo ou um grafo de jogo. O programa do seu jogo também pode mover coisas: escolha-o nas ajustes do projeto.
 Add a text style	Adicionar um estilo de texto
 Add a tile	Adicionar um bloco
+Add a tile map	Adicionar um mapa de blocos
 Add a tile to start the map, then a player and a goal.	Adicione um bloco para começar o mapa, depois um jogador e uma chegada.
 Add an empty	Adicionar um vazio
 Add an object	Adicionar um objeto
@@ -90,10 +91,12 @@ Add translation	Adicionar translação
 Added	Adicionado
 Added rotation from rest	Rotação adicionada a partir do repouso
 Added scale from rest	Escala adicionada a partir do repouso
+Added tile map	Mapa de blocos adicionado
 Added translation from rest	Translação adicionada a partir do repouso
 Adds an item at the end of the list.	Adiciona um item no fim da lista.
 Adjust	Ajustar
 Affected	Afetados
+Ahead	À frente
 Aim relative to the head. The eyes turn first, then the head follows.	Mira a partir da cabeça. Os olhos giram antes e a cabeça acompanha.
 Align	Alinhar
 Align and space	Alinhar e espaçar
@@ -174,10 +177,12 @@ Back	Voltar
 Back to first line	Voltar à primeira linha
 Back to inspector	Voltar ao inspetor
 Back to its usual place	De volta ao lugar normal
+Back to palette	Voltar à paleta
 Back to rig	Voltar ao esqueleto
 Back to route	Voltar à rota
 Back to route editing	Voltar a editar a rota
 Back to the prefab	Voltar ao prefab
+Back to the start	Voltar ao início
 Back view	Vista de trás
 Background	Fundo
 Background warmup	Preparo em segundo plano
@@ -209,6 +214,7 @@ Body layer off	Camada do corpo desligada
 Body layer on	Camada do corpo ligada
 Body rotation	Rotação do corpo
 Body tracks	Trilhas do corpo
+Body, face, legs	Corpo, rosto, pernas
 Bold	Negrito
 Border	Borda
 Border color	Cor da borda
@@ -244,6 +250,7 @@ Build failed, the last one goes on	A compilação falhou, a anterior continua
 Build game	Gerar jogo
 Build stopped	Compilação interrompida
 Build your game	Gerar o seu jogo
+Build: parts, rig, poses	Montar: peças, rig, poses
 Building Go preview…	Compilando a prévia do Go…
 Building…	Compilando…
 Built in	Incluído
@@ -266,6 +273,7 @@ Cancel, close or leave	Cancelar, fechar ou sair
 Cancelled	Cancelado
 Cannot be drawn	Não pode ser desenhado
 Cannot load settings.	Não foi possível carregar as configurações.
+Cannot open	Não abre
 Cannot read favourites.	Não foi possível ler os favoritos.
 Cannot save favourite.	Não foi possível salvar o favorito.
 Cap frames drawn by Studio to reduce GPU usage.	Limita os quadros do Studio para usar menos a GPU.
@@ -293,6 +301,7 @@ Changes saved	Mudanças salvas
 Changing one number of the scale then changes all three.	Mudar um número da escala muda os três.
 Channel	Canal
 Character	Personagem
+Character Studio	Estúdio de personagens
 Character body	Corpo do personagem
 Character preset	Predefinição do personagem
 Character preview	Prévia do personagem
@@ -405,6 +414,7 @@ Company	Empresa
 Compare	Comparar
 Compare profile	Comparar perfil
 Compare sizes	Comparar tamanhos
+Comparing	Comparando
 Comparing routes	Comparando rotas
 Component	Componente
 Components	Componentes
@@ -449,6 +459,7 @@ Ctrl+Z puts them back	Ctrl+Z volta tudo
 Ctrl+Z takes them away	Ctrl+Z desfaz
 Ctrl+Z to undo	Ctrl+Z desfaz
 Ctrl+Z undoes it	Ctrl+Z desfaz
+Ctrl+Z undoes the stroke	Ctrl+Z desfaz o traço
 Ctrl+click	Ctrl+clique
 Cube	Cubo
 Current	Atual
@@ -456,6 +467,7 @@ Custom	Personalizado
 Cut	Recortar
 Damp	Úmido
 Dark grey	Cinza-escuro
+Dark studio	Estúdio escuro
 Data	Dados
 Date	Data
 Decimals	Casas decimais
@@ -521,6 +533,7 @@ Drag it from the assets to place more	Arraste dos arquivos para colocar mais
 Drag it into place	Arraste até o lugar
 Drag it to change the order. Right-click for more.	Arraste para mudar a ordem. Botão direito para mais.
 Drag it, or type its position	Arraste ou digite a posição
+Drag over it to paint	Arraste sobre ele para pintar
 Drag the arrows to move along an axis.	Arraste as setas para mover em um eixo.
 Drag the boxes to change the size.	Arraste as caixas para mudar o tamanho.
 Drag the divider in a scene to resize this panel.	Arraste a divisão na cena para mudar a largura do painel.
@@ -600,6 +613,8 @@ Enter applies	Enter aplica
 Enter six hex digits, for example #F0A050	Digite seis dígitos hexadecimais, por exemplo #F0A050
 Entries	Entradas
 Environment	Ambiente
+Erase	Apagar
+Erase tiles	Apagar blocos
 Errors	Erros
 Esc	Esc
 Esc always cancels	Esc sempre cancela
@@ -619,6 +634,8 @@ Examples	Exemplos
 Executed	Executado
 Expected	Esperado
 Export	Exportar
+Export GLB	Exportar GLB
+Export GLB to exports/	Exportar GLB em exports/
 Export group	Exportar grupo
 Export one group from the current draft. Identity and personal settings stay private.	Exporta um grupo do rascunho atual. Identidade e configurações pessoais ficam privadas.
 Export preset	Exportar predefinição
@@ -640,6 +657,7 @@ Fall limit	Limite de queda
 Far things look smaller	O que está longe parece menor
 Far things look smaller. Click to turn it off.	O que está longe parece menor. Clique para desligar.
 Farther away	Mais longe
+Fast	Rápida
 Favorites	Favoritos
 Favourites	Favoritos
 Field edit cancelled	Edição do campo cancelada
@@ -648,6 +666,7 @@ File paths	Caminhos de arquivo
 Files that you place, open or play show up here.	Arquivos que você coloca, abre ou toca aparecem aqui.
 Fill	Preencher
 Fill and crop	Preencher e cortar
+Fill rectangle	Preencher retângulo
 Fill shadowed surfaces.	Clareia as superfícies na sombra.
 Fills the scene with fog. A scene has one fog.	Enche a cena de névoa. Uma cena tem uma só névoa.
 Film grain over the picture.	Granulado de filme sobre a imagem.
@@ -686,6 +705,7 @@ Flag off	Marcação desligada
 Flag on	Marcação ligada
 Flag on?	Marcação ligada?
 Flip flag	Inverter marcação
+Flood fill	Preencher área
 Floor	Piso
 Focus	Focar
 Focus joint	Focar na junta
@@ -722,11 +742,13 @@ Frame time is on	Tempo de quadro ligado
 Frames in flight	Quadros em andamento
 Frames per second	Quadros por segundo
 Frames per second must be an integer.	Quadros por segundo precisa ser um número inteiro.
+Framing	Enquadramento
 Free move	Movimento livre
 Friction	Atrito
 From	De
 Front	Frente
 Front view	Vista da frente
+Front, ¾, left, right, back	Frente, ¾, esquerda, direita, costas
 Full, half or quarter speed.	Velocidade normal, metade ou um quarto.
 G moves, R turns, S scales	G move, R gira, S muda o tamanho
 GI probes	Sondas de GI
@@ -752,6 +774,7 @@ Gameplay graphs that talk to each other	Grafos de jogo que conversam entre si
 Games still show it	Os jogos ainda o mostram
 Gap	Espaço
 Gaze	Olhar
+Gaze and reference	Olhar e referência
 General	Geral
 Generation	Geração
 Geometry streaming	Carga gradual de geometria
@@ -847,6 +870,7 @@ Icons and tools in Play	Ícones e ferramentas ao jogar
 Idle	Parado
 Idle time	Tempo parado
 Image	Imagem
+Image missing	Falta a imagem
 Images	Imagens
 Import	Importar
 Import a clip with I in Character.	Importe um clipe com I em Personagem.
@@ -935,6 +959,7 @@ Keyframes	Quadros-chave
 Keys	Teclas
 Kind	Tipo
 Kinematic	Cinemático
+Laid over the motion	Por cima do movimento
 Lamp	Lâmpada
 Landing	Pouso
 Language	Idioma
@@ -968,6 +993,7 @@ Left and right arrows step through the preview    ·    Unsaved edits	As setas e
 Left and right to move, Space to jump, Down to drop	Esquerda e direita movem, Espaço pula, Baixo desce
 Left of it	À esquerda dele
 Left view	Vista da esquerda
+Legs	Pernas
 Length	Comprimento
 Lens mm	Lente mm
 Less	Menos
@@ -1051,6 +1077,7 @@ Makes pale colours stronger, or weaker below zero.	Deixa cores fracas mais forte
 Manual	Manual
 Manual exposure	Exposição manual
 Manual focus	Foco manual
+Map	Mapa
 Maps & startup	Mapas e início
 Mark removed	Marca removida
 Marker	Marcador
@@ -1081,6 +1108,7 @@ Min exposure	Exposição mínima
 Min ticks	Ticks mínimos
 Minimize window	Minimizar janela
 Missing	Faltando
+Missing image	Falta a imagem
 Missing object	Objeto que falta
 Mix overlapping glass, hair and smoke in one HDR buffer. Explicit layer ordering takes priority.	Mistura vidro, cabelo e fumaça sobrepostos em um só buffer HDR. A ordem explícita de camadas tem prioridade.
 Mix this many sounds at once. Higher priorities take precedence.	Quantos sons tocam ao mesmo tempo. Os de maior prioridade vêm primeiro.
@@ -1110,8 +1138,10 @@ Most width	Largura máxima
 Motion	Movimento
 Motion clip	Clipe de movimento
 Motion clips	Clipes de movimento
+Motion under the voice	Movimento durante a voz
 Mouse	Mouse
 Mouse wheel zoom	Zoom com a roda do mouse
+Mouth	Boca
 Move	Mover
 Move back	Mover para trás
 Move by	Mover
@@ -1151,6 +1181,8 @@ Movement jump speed	Velocidade do pulo
 Movement max fall	Queda máxima
 Movement profile	Perfil de movimento
 Movement speed	Velocidade do movimento
+Moving	Em movimento
+Mute	Sem som
 My Game	Meu jogo
 Name	Nome
 Name a copy of the current draft.	Dê um nome à cópia do rascunho atual.
@@ -1212,6 +1244,7 @@ Next: add a player	Próximo passo: adicione um jogador
 Next: build your game	Próximo passo: gere o seu jogo
 Next: press Play	Próximo passo: aperte Jogar
 No	Não
+No cells changed	Nenhuma célula mudou
 No clip selected	Nenhum clipe selecionado
 No clips yet. Put a glTF or GLB file with its data inside into the animations folder, then open this list again.	Nenhum clipe ainda. Ponha um arquivo glTF ou GLB com os dados dentro na pasta de animações e abra esta lista de novo.
 No colour by that name	Nenhuma cor com esse nome
@@ -1227,6 +1260,7 @@ No lines yet. Press New line and type what the character says.	Nenhuma linha ain
 No longer a favourite	Não é mais favorito
 No mark	Sem marca
 No matches found	Nada encontrado
+No motion fits this skeleton. Put glTF clips in the project's animations folder.	Nenhum movimento serve neste esqueleto. Ponha clipes glTF na pasta animations do projeto.
 No named joints. Name the bones of the model and import it again.	Nenhuma junta com nome. Dê nome aos ossos do modelo e importe de novo.
 No other file has to change	Nenhum outro arquivo precisa mudar
 No other file uses them. Code of the game still could	Nenhum outro arquivo os usa. O código do jogo ainda pode usar
@@ -1292,6 +1326,7 @@ Nothing to set.	Nada para definir.
 Nothing to undo	Nada a desfazer
 Nothing uses this joint. You can change it freely.	Nada usa esta junta. Você pode mudá-la à vontade.
 Nothing with this name	Nada com este nome
+Now	Agora
 Number	Número
 Object	Objeto
 Objects	Objetos
@@ -1301,6 +1336,7 @@ Objects move in steps. Hold Ctrl during a drag for the opposite.	Os objetos se m
 Occlusion culling	Descarte do que está escondido
 Off	Desligado
 Off ↔ On	Desligado ↔ Ligado
+Off, a line uses the body motion it was authored with. Export writes every motion and line on its own.	Desligado, a fala usa o movimento de corpo com que foi criada. Exportar grava cada movimento e cada fala à parte.
 Offset	Deslocamento
 Older steps	Passos mais antigos
 On	Ligado
@@ -1352,6 +1388,7 @@ Orbit	Orbitar
 Orbit speed	Velocidade da órbita
 Order	Ordem
 Order-independent transparency	Transparência sem depender da ordem
+Original	Original
 Orphans	Órfãos
 Other	Outros
 Other anchor	Outra âncora
@@ -1368,7 +1405,10 @@ Own size	Tamanho próprio
 PID / generation	PID / geração
 Pace frames to the display.	Segue o ritmo da tela.
 Pages	Páginas
+Paint	Pintar
 Paint props	Pintar objetos
+Paint tiles	Pintar blocos
+Palette	Paleta
 Pan	Deslocar
 Panel width set by project	Largura do painel definida pelo projeto
 Panels are back	Os painéis voltaram
@@ -1407,7 +1447,11 @@ Phone	Celular
 Phone, tablet and desktop side by side.	Celular, tablet e computador lado a lado.
 Physics	Física
 Physics distance	Distância da física
+Pick	Pegar
+Pick a card	Escolha um cartão
+Pick a line to hear it and to follow its mouth shapes.	Escolha uma fala para ouvir e acompanhar os formatos da boca.
 Pick the keys you know. You can still change each one.	Escolha as teclas que você já conhece. Ainda dá para mudar cada uma.
+Pick tile	Pegar bloco
 Picture	Imagem
 Pictures	Imagens
 Pictures or a list, the order, and what shows	Imagens ou lista, a ordem e o que aparece
@@ -1431,6 +1475,7 @@ Play in the whole window	Jogar na janela toda
 Play leaves the panels open	O jogo deixa os painéis abertos
 Play needs a project and an active scene	Jogar precisa de um projeto e uma cena ativa
 Play once	Tocar uma vez
+Play or pause	Tocar ou pausar
 Play or stop	Jogar ou parar
 Play over the scene	Jogar sobre a cena
 Play paused	Jogo pausado
@@ -1441,6 +1486,7 @@ Play shows the value in the corner	O jogo mostra o valor no canto
 Play shows them in the corner of the view.	O jogo mostra os valores no canto da vista.
 Play takes the whole window	O jogo ocupa a janela toda
 Play the sound	Tocar o som
+Play these together	Tocar juntos
 Play to test gravity and collisions	Jogue para testar gravidade e colisões
 Play worked on a copy. Choose what goes into the scene.	O jogo usou uma cópia. Escolha o que vai para a cena.
 Play: Preview stopped	Jogo: prévia parada
@@ -1466,6 +1512,8 @@ Points	Pontos
 Polygon	Polígono
 Portrait	Retrato
 Pose	Pose
+Pose front	Pose de frente
+Pose profile	Pose de perfil
 Position	Posição
 Position beside others	Posição junto a outros
 Positions	Posições
@@ -1506,6 +1554,7 @@ Previous graph node	Nó anterior do grafo
 Previous inspector rows	Linhas anteriores do inspetor
 Previous key	Chave anterior
 Previous operation	Operação anterior
+Previous or next clip	Clipe anterior ou próximo
 Previous part	Parte anterior
 Previous results	Resultados anteriores
 Previous scene	Cena anterior
@@ -1594,6 +1643,7 @@ Rectangle light	Luz retangular
 Red	Vermelho
 Redo	Refazer
 Reference	Referência
+Reference pose	Pose de referência
 Reference values use prefab-local IDs and are read-only.	Referências usam IDs do próprio prefab e são só leitura.
 References	Referências
 References in the graph will follow this name.	As referências no grafo acompanham este nome.
@@ -1660,6 +1710,7 @@ Reset to defaults	Voltar ao padrão
 Resident	Residente
 Resident budget	Orçamento residente
 Resizable	Redimensionável
+Resize tile map	Redimensionar mapa de blocos
 Resolution scale	Escala da resolução
 Resolve scene conflict	Resolver conflito da cena
 Resolve the conflict first	Resolva antes o conflito
@@ -1751,6 +1802,8 @@ Same top edge	Mesma borda de cima
 Sample rate	Taxa de amostragem
 Save	Salvar
 Save Go source	Salvar código Go
+Save PNG	Salvar PNG
+Save PNG to captures/	Salvar PNG em captures/
 Save a picture	Salvar uma imagem
 Save a picture of the view	Salvar uma imagem da vista
 Save a source file to reload	Salve um arquivo de código para recarregar
@@ -1845,6 +1898,7 @@ Senders	Emissores
 Sent	Enviado
 Session not recorded	Sessão não gravada
 Set	Definir
+Set cell size	Definir tamanho da célula
 Set entry	Definir entrada
 Set folder	Definir pasta
 Set how far a turn goes at once.	Define quanto gira de cada vez.
@@ -1860,6 +1914,11 @@ Set the starting horizontal angle.	Define o ângulo horizontal inicial.
 Set the vertical angle of the editor camera.	Define o ângulo vertical da câmera do editor.
 Set the zoom increment for the wheel and − / + keys.	Define o passo do zoom para a roda e as teclas − / +.
 Set this for all platforms.	Defina isto para todas as plataformas.
+Set tile height	Definir altura do bloco
+Set tile spacing	Definir espaço entre blocos
+Set tile width	Definir largura do bloco
+Set tileset	Definir imagem de blocos
+Set tileset margin	Definir margem da imagem
 Setting	Configuração
 Settings	Configurações
 Settings menu	Menu de configurações
@@ -1909,12 +1968,16 @@ Shows only the values and components with this name.	Mostra só os valores e com
 Shows what is selected again.	Volta a mostrar o que está selecionado.
 Side	Lado
 Side by side	Lado a lado
+Side glance ‹	Olhar de lado ‹
+Side glance ›	Olhar de lado ›
+Side panel	Painel lateral
 Signal	Sinal
 Signal lift	Elevador de sinal
 Signal light	Luz de sinal
 Signal map	Mapa de sinais
 Signal switch	Interruptor de sinal
 Signals	Sinais
+Silent	Sem som
 Simpler when far away	Mais simples de longe
 Simulate	Simular
 Size	Tamanho
@@ -2025,6 +2088,7 @@ Stick to	Prender em
 Stop	Parar
 Stop Play before editing the document	Pare o jogo antes de editar
 Stop Play to add a graph.	Pare o jogo para adicionar um grafo.
+Stop Play to paint tiles.	Pare o Play para pintar blocos.
 Stop discards graph changes	Parar descarta as mudanças do grafo
 Stop painting	Parar de pintar
 Stop the audition before editing the character	Pare a audição antes de editar o personagem
@@ -2129,6 +2193,7 @@ The graph starts here already.	O grafo já começa aqui.
 The handles follow the axes of the world. Click to use the object's own.	As alças seguem os eixos do mundo. Clique para usar os do objeto.
 The handles follow the object's own axes. Click to use the world's.	As alças seguem os eixos do objeto. Clique para usar os do mundo.
 The handles follow the object's own axes. Click to use those of the world.	As alças seguem os eixos do objeto. Clique para usar os do mundo.
+The head and face have no expression controls. Store faces 1 to 3 in Build.	A cabeça e o rosto não têm controles de expressão. Guarde os rostos 1 a 3 em Montar.
 The height of a rectangle light.	A altura de uma luz retangular.
 The inspector follows the selection again	O inspetor voltou a seguir a seleção
 The keys Studio comes with	As teclas que vêm com o Studio
@@ -2199,6 +2264,7 @@ This Studio opens one project	Este Studio abre um só projeto
 This Studio was built without it	Este Studio foi compilado sem isto
 This Studio was built without terrain	Este Studio foi compilado sem terreno
 This camera can take the place of the one the game makes itself.	Esta câmera pode ocupar o lugar da que o próprio jogo cria.
+This character has no lines yet. Build adds them.	Este personagem ainda não tem falas. Use Montar para criar.
 This comes from the prefab: change the prefab itself	Isto vem do prefab: mude o próprio prefab
 This command cannot have a key	Este comando não pode ter tecla
 This component has no defaults to go back to	Este componente não tem padrões para restaurar
@@ -2244,11 +2310,15 @@ Tick	Tick
 Ticks	Ticks
 Ties the object to another one, like a hinge or a rope.	Prende o objeto a outro, como uma dobradiça ou corda.
 Tile	Bloco
+Tile map	Mapa de blocos
 Tiles, a player and a goal	Blocos, um jogador e uma chegada
+Tileset	Imagem de blocos
+Tileset and size	Imagem e tamanho
 Tiling	Repetição
 Tilt	Inclinação
 Tilt the camera down toward the scene.	Inclina a câmera para baixo, em direção à cena.
 Time	Tempo
+Timeline	Linha do tempo
 Tint the directional light.	Muda a cor da luz direcional.
 Tints the material. White leaves it as it is.	Tinge o material. Branco deixa como está.
 To	Para
@@ -2351,12 +2421,14 @@ View menu	Menu Exibir
 Viewport	Visualização
 Viewport GPU passes	Passos da GPU na vista
 Viewport and player	Vista e jogo
+Viewport only	Só a vista
 Virtual ceiling	Teto virtual
 Virtual shadows	Sombras virtuais
 Virtual textures	Texturas virtuais
 Viseme	Visema
 Visible	Visível
 Visual guide only. Snapping is separate.	Só um guia visual. O encaixe é separado.
+Voice	Voz
 Voice limit	Limite de vozes
 W A S D walks, Space jumps, right-drag looks, Tab lets go	W A S D anda, Espaço pula, botão direito olha, Tab solta
 W, E and R choose the handles, Ctrl+P plays	W, E e R escolhem as alças, Ctrl+P joga
@@ -2432,6 +2504,7 @@ Zoom	Zoom
 Zoom in	Aproximar
 Zoom out	Afastar
 Zoom step	Passo do zoom
+Zoom, reset	Zoom, redefinir
 a package is already being built	um pacote já está sendo gerado
 a recording cannot pause	uma gravação não pode pausar
 a recording runs at full speed	uma gravação roda na velocidade normal
@@ -2544,6 +2617,7 @@ needs the 3D view	precisa da vista 3D
 needs the 3D view, drawn by the GPU, outside Play	precisa da vista 3D, desenhada pela GPU, fora do jogo
 no morphs	sem morphs
 no procedural graph in this scene	esta cena não tem grafo
+no recording	sem gravação
 no speakers	sem alto-falantes
 no suitable ground under brush	não há chão adequado sob o pincel
 no user settings directory	não há pasta de configurações do usuário
@@ -2581,6 +2655,7 @@ point at the floor or at an object	aponte para o piso ou para um objeto
 point light	luz pontual
 polygon	polígono
 preset already exists. Choose another name	a predefinição já existe. Escolha outro nome
+press E to build the character first	aperte E para montar o personagem primeiro
 press Esc to finish in the Character view first	aperte antes Esc para terminar em Personagem
 press Play first	aperte antes Jogar
 previous preview is still stopping	a prévia anterior ainda está parando
@@ -2611,6 +2686,7 @@ select three objects or more	selecione três objetos ou mais
 select two objects or more	selecione dois objetos ou mais
 send	enviar
 settings	configurações
+silent at this speed	sem som nesta velocidade
 size	tamanho
 small, computers	pequeno, computadores
 small, phones	pequeno, celulares
@@ -3065,6 +3141,8 @@ Windows · %w	Windows · %w
 in %d places	em %d lugares
 %d selected	%d selecionados
 %d triangle	%d triângulo
+%d versions	%d versões
+%d × %d cells	%d × %d células
 %s is empty	%s está vazio
 Add %w here	Adicionar aqui: %w
 Aperture %d	Abertura %d
@@ -3132,6 +3210,7 @@ only in %w	só em %w
 %d change	%d mudança
 %d checks	%d verificações
 %d failed	%d falharam
+%d images	%d imagens
 %d models	%d modelos
 %d object	%d objeto
 %d passed	%d passaram
@@ -3184,6 +3263,7 @@ open %s: %w	abrir %s: %w
 %d holds	%d trechos
 %d items	%d itens
 %d steps	%d passos
+%d tiles	%d blocos
 Added %w	Adicionado: %w
 Blend %d	Mistura %d
 Clear %w	Limpar: %w
@@ -3245,6 +3325,7 @@ tick %d	tick %d
 %d key	%d chave
 %d of %d	%d de %d
 %d sec	%d s
+Set %d	Conjunto %d
 Set %w	Definido: %w
 Use %s	Usar %s
 add %w	adicionar: %w
