@@ -634,6 +634,14 @@ type Environment struct {
 	// NoContactShadows turns off the short screen-space shadows that the
 	// sun casts where small details touch (in the ambient occlusion pass).
 	NoContactShadows bool
+	// LightTracing traces lighting per pixel in place of the raster lights.
+	LightTracing LightTracing
+	// Caustics adds light focused by glass and polished metal.
+	Caustics Caustics
+	// GlassDispersion spreads what is seen through glass with an
+	// [MaterialOptics.AbbeNumber] into colours. Off, that number only
+	// affects spectral reference captures.
+	GlassDispersion bool
 }
 
 // IrradianceVolume is baked diffuse light: a grid of Res probes spread
