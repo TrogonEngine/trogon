@@ -38,7 +38,9 @@ func (e *studio) paintEmptyView(p painter) {
 	v := e.viewRect(p.size)
 	mid := (v.Min.Y + v.Max.Y) / 2
 	at := func(dy int) image.Rectangle { return image.Rect(v.Min.X+8, mid+dy, v.Max.X-8, mid+dy+22) }
+	line := "Press " + e.tourKeys("add.open") + " or right-click here to add an object"
+	w := min(v.Dx()-16, p.width(line, theme.Small, false)+32)
+	p.box(image.Rect((v.Min.X+v.Max.X-w)/2, mid-32, (v.Min.X+v.Max.X+w)/2, mid+30), 6, theme.Coal, theme.Seam)
 	p.put(at(-24), "This scene is empty", theme.Body, theme.Bright, true, alignMid)
-	key := e.tourKeys("add.open")
-	p.put(at(0), "Press "+key+" or right-click here to add an object", theme.Small, theme.Soft, false, alignMid)
+	p.put(at(0), line, theme.Small, theme.Soft, false, alignMid)
 }

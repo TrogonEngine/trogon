@@ -232,6 +232,9 @@ func (e *studio) paintTour(p painter) {
 		return
 	}
 	r := image.Rect(view.Max.X-12-w, view.Max.Y-12-h, view.Max.X-12, view.Max.Y-12)
+	if e.gpu != nil {
+		e.gpu.top = len(e.gpu.ops) // over the letters of the handles
+	}
 	p.box(r.Inset(-1), 8, theme.Edge, theme.Edge)
 	p.box(r, 7, theme.Rail, theme.Bevel)
 	x0, x1, y := r.Min.X+margin, r.Max.X-margin, r.Min.Y+7

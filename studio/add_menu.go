@@ -12,7 +12,7 @@ var addWords = map[string]string{
 func (e *studio) showAdd(title string, at image.Point, items []popupItem) {
 	l := &listBox{hint: "Search", none: "Nothing by that name"}
 	for _, it := range items {
-		l.items = append(l.items, listItem{icon: it.icon, label: it.label, note: it.key, words: addWords[it.label], off: it.off, do: func() {
+		l.items = append(l.items, listItem{icon: it.icon, label: it.label, note: e.keyText(it.key), words: addWords[it.label], off: it.off, do: func() {
 			it.do()
 			e.remember()
 		}})

@@ -23,11 +23,12 @@ var keyPresets = func() []keyPreset {
 	return []keyPreset{
 		{name: "Trogon Studio", note: "The keys Studio comes with"},
 		// G, R, S, Shift+A, Home and Space are the same in Blender and here.
-		{name: "Blender", note: "Shift+D duplicates, X deletes, . frames", keys: map[string]chord{
+		{name: "Blender", note: "Shift+D duplicates, X deletes, F3 searches commands", keys: map[string]chord{
 			"scene.new":       ctrl(platform.KeyN),
 			"add.marker":      both(platform.KeyN),
 			"add.tile":        both(platform.KeyN),
 			"character.line":  both(platform.KeyN),
+			"edit.all":        k(platform.KeyA),
 			"edit.duplicate":  shift(platform.KeyD),
 			"edit.delete":     k(platform.KeyX),
 			"edit.redo":       both(platform.KeyZ),

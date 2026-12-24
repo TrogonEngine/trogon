@@ -517,3 +517,18 @@ func TestEmptyPanelsSayWhatToDo(t *testing.T) {
 		t.Error(s)
 	}
 }
+
+func TestCharacterControlsSayWhy(t *testing.T) {
+	for _, tool := range []platform.Key{0, platform.KeyK, platform.KeyF, platform.KeyR, platform.KeyG, platform.KeyI, platform.KeyO} {
+		e := openCharacterForTest(t, "guide.character").s
+		if tool != 0 {
+			e.execute(tool, false)
+		}
+		e.paint(testSize)
+		for _, b := range e.buttons {
+			if b.disabled && b.role != "progressbar" && b.unavailable == nil {
+				t.Errorf("tool %s: %q (%s) does not say why it is off", chord{key: tool}, b.name, b.field)
+			}
+		}
+	}
+}

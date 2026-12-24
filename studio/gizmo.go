@@ -58,7 +58,7 @@ func (e *studio) gizmoKey(key platform.Key) bool {
 	for mode := moveHandles; mode <= scaleHandle; mode++ {
 		if key == e.toolKey(mode) {
 			e.handles = mode
-			e.status = handleTools[mode].name + "    /    Drag a handle    /    L changes pivot"
+			e.status = handleTools[mode].name + "    /    Drag a handle    /    " + e.keyText("L") + " changes pivot"
 			return true
 		}
 	}
