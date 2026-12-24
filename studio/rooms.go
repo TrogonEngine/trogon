@@ -160,7 +160,7 @@ func (e *studio) save() {
 		return
 	}
 	if err != nil {
-		e.fail(err)
+		e.saveFailed(err)
 	}
 }
 

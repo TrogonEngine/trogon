@@ -72,7 +72,7 @@ func (e *studio) showSheet(s *sheet) {
 	e.cancelDrag()
 	e.closeMenu()
 	e.leaveControls()
-	e.tree.typing = false
+	e.tree.typing, e.out.typing = false, false
 	e.design.held = 0
 	if s.rows == nil {
 		s.rows = func(string) []sheetRow { return nil }

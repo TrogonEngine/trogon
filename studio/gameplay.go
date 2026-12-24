@@ -336,7 +336,7 @@ func (e *studio) paintLogic(p painter, dock image.Rectangle) {
 				e.fail(err)
 				return
 			}
-			ui.paused = true
+			ui.paused, e.held = true, true
 			e.refresh(id)
 			e.status = "Play paused    /    Step once or resume"
 		})
@@ -371,12 +371,13 @@ func (e *studio) paintLogic(p painter, dock image.Rectangle) {
 		if ui.paused {
 			label = "Resume"
 		}
-		btn(image.Rect(x, y, mid-2, y+ctlH), "pause", label, false, func() { ui.paused = !ui.paused })
+		btn(image.Rect(x, y, mid-2, y+ctlH), "pause", label, false, func() { ui.paused = !ui.paused; e.held = ui.paused })
 		btn(image.Rect(mid+2, y, z, y+ctlH), "step", "Step", !ui.paused, func() {
 			if e.play == play && ui.paused {
-				ui.paused = false
+				ui.paused, e.held = false, false
 				e.advance(1)
 				ui.paused = e.play != nil
+				e.held = ui.paused
 			}
 		})
 		y += ctlH + 6

@@ -188,8 +188,16 @@ func newCommandTable() []command {
 		{id: "view.camera", label: "Camera", group: "View", where: in3D, run: (*studio).openCamera, off: captures},
 		{id: "view.effects", label: "Effects", group: "View", where: in3D, run: (*studio).openEffects, off: captures},
 		{id: "view.passes", label: "GPU passes", group: "View", where: in3D, run: (*studio).captureFrame, off: captures},
+		{id: "view.colliders", label: "Show or hide colliders", group: "View", where: in3D, run: (*studio).toggleColliders},
+		{id: "view.stats", label: "Show or hide frame time", group: "View", where: in3D, run: (*studio).toggleStats},
+		{id: "view.problems", label: "Problems", group: "View", key: both(platform.KeyM), where: everywhere, run: func(e *studio) { e.openOutput(problemsTab) }},
+		{id: "view.log", label: "Log", group: "View", key: both(platform.KeyJ), where: inScene, run: func(e *studio) { e.openOutput(logTab) }},
 
 		{id: "play.toggle", label: "Play or stop", group: "Play", where: everywhere, run: func(e *studio) { e.execute(keyPlay, false) }, fn: func(s *Settings) *int { return &s.PlayKey }},
+		{id: "play.pause", label: "Pause or go on", group: "Play", key: k(platform.KeySpace), where: inScene, run: (*studio).togglePause, off: (*studio).canPause},
+		{id: "play.step", label: "Step one frame", group: "Play", key: k(platform.KeyPeriod), where: inScene, run: (*studio).stepPlay, off: (*studio).canStep},
+		{id: "play.view", label: "Play from this view", group: "Play", where: inScene, run: (*studio).playHere, off: (*studio).canPlayHere},
+		{id: "play.keep", label: "Keep changes from Play", group: "Play", where: inScene, run: (*studio).changesSheet, off: (*studio).canKeepChanges},
 
 		{id: "layout.next", label: "Make the next room layout", group: "Rooms and graphs", key: ctrl(keyRegenerate), where: inScene, off: edits},
 		{id: "layout.lock", label: "Lock or unlock the room", group: "Rooms and graphs", key: ctrl(keyLockRoom), where: inScene, off: picked},
@@ -297,7 +305,7 @@ func (e *studio) whyOff(c *command) error {
 	switch {
 	case e.conflict != nil:
 		return errors.New("answer the question in the status bar first")
-	case e.game.host != nil && c.id != "play.toggle":
+	case e.game.host != nil && !strings.HasPrefix(c.id, "play."):
 		return errors.New("stop Play first")
 	case c.where&e.here() == 0:
 		return errors.New("only in " + c.where.String())
@@ -424,7 +432,7 @@ func (e *studio) keyText(label string) string {
 // open over the view, no text has the focus and no gesture runs.
 func (e *studio) keysFree(ctrl bool) bool {
 	if e.accessScope() != "" || e.closing != nil || e.quitApproved || e.conflict != nil || e.recording != nil || e.game.host != nil ||
-		e.previewDoc != nil || e.surfaceEditor != nil || e.frameReport.open || e.tree.typing || e.componentGesture() != nil || e.drag != nil || e.look != nil ||
+		e.previewDoc != nil || e.surfaceEditor != nil || e.frameReport.open || e.tree.typing || e.out.typing || e.componentGesture() != nil || e.drag != nil || e.look != nil ||
 		e.panelOpen {
 		return false
 	}

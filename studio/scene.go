@@ -74,6 +74,9 @@ type session struct {
 	// empty while only the current node is selected.
 	group []uuid.UUID
 	logic logicPanel
+	held  bool // Play is paused
+	// byHand holds the fields that the user changed in the running copy.
+	byHand map[core.FieldRef]bool
 	// Keep the comparison while the test copy follows other signal links.
 	reviewReturn *logicPanel
 	// script optionally runs before the scene's gameplay graphs.
@@ -245,7 +248,7 @@ func (s *session) current() node {
 }
 
 func (s *session) toggle() error {
-	s.logic.paused = false
+	s.logic.paused, s.held = false, false
 	s.logic.wire = 0
 	if s.play == nil {
 		step := s.script
@@ -259,7 +262,7 @@ func (s *session) toggle() error {
 		if err != nil {
 			return err
 		}
-		s.play = p
+		s.play, s.byHand = p, nil
 		if _, ok := p.Store().Types().ByID(gameplay.GraphComponentID); ok {
 			p.Graphs = new(gameplay.Runner)
 		}
@@ -292,6 +295,7 @@ func (s *session) place(id uuid.UUID, local mgl32.Vec3) error {
 			return errors.New("missing play entity")
 		}
 		st.Get(obj, world.TransformComponentID).(*world.Transform).Position = local
+		s.notePlay(id, world.TransformComponentID, 1)
 		st.Touch()
 		return nil
 	}

@@ -93,7 +93,7 @@ func (e *studio) acceptAutosave() {
 
 func (e *studio) autosaved(err error) {
 	if err != nil {
-		e.fail(fmt.Errorf("Autosave paused: %w", err))
+		e.saveFailed(fmt.Errorf("Autosave paused: %w", err))
 	} else if !e.unsaved() {
 		e.status = "All changes saved"
 	}
