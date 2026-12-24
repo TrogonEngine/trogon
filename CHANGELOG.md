@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.3.0 - 2026-12-24
+
+### Added
+
+- feat(gfx): contracts for texture arrays, async compute and shading rates ([#70](https://github.com/TrogonEngine/core/pull/70))
+- feat(gfx): describe the scenes of the graphics round ([#69](https://github.com/TrogonEngine/core/pull/69))
+- feat(map2d): add the tile map contract ([#68](https://github.com/TrogonEngine/core/pull/68))
+- feat(gfx): expose desktop compute and character material optics ([#63](https://github.com/TrogonEngine/core/pull/63))
+- feat: input actions, the gameplay runtime and wider render contracts ([#66](https://github.com/TrogonEngine/core/pull/66))
+
+### Fixed
+
+- fix(assets): check counts before converting them to int ([#65](https://github.com/TrogonEngine/core/pull/65))
+
+### Performance
+
+- perf: hash and save only the components an entity has ([#64](https://github.com/TrogonEngine/core/pull/64))
+
+[Full comparison](https://github.com/TrogonEngine/core/compare/v0.2.1...v0.3.0)
+
 ## v0.2.1 - 2026-12-23
 
 ### Changed
