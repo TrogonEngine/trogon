@@ -122,6 +122,7 @@ scripting, the F1 menu and recovery.
 | `.mtlx` | Materials and their textures, from [MaterialX](#materialx-support) |
 | `.wgsl` | Shaders, with `#include` |
 | `.wav`, `.ogg` | Resident PCM clips or streaming Ogg Vorbis, with optional loop points in source frames and an exclusive end |
+| `.vdb` | Smoke, fire and clouds, one frame or a sequence, as a [volume clip](#openvdb-volumes) |
 | `.hdr` | A prefiltered sky from a Radiance environment map |
 
 To write a release `.pak`, prefilter a sky or check loudness from the command line, use the SDK's [assetbake](https://github.com/TrogonEngine/trogon/tree/main/cmd/assetbake).
@@ -149,6 +150,32 @@ if err != nil {
 file.Supercompression = ktx2.SupercompressionZstandard
 return file.Encode()
 ```
+
+### OpenVDB volumes
+
+A `.vdb` file from Houdini, EmberGen, Blender or another program becomes a `gfx.VolumeClip`: smoke, fire or a cloud that the renderer lights and shadows. The asset registry loads it as a blob, and `gfx.OpenVolumeClip` opens that. A scene shows it with the `gfx.volume` component; see the render module's `docs/volumes.md`.
+
+Import a sequence through its first file. Its `.meta` settings say how many files to read:
+
+```json
+"settings": {"frames": 48, "fps": 24, "up": "z"}
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `frames` | Files to read, counted on from the number at the end of the name: `fire_0001.vdb`, `fire_0002.vdb`. Write 0 in the later files to leave them out by themselves. 1 by default |
+| `fps` | Frames in a second, 24 by default |
+| `up` | The axis that points up in the file: `y` by default, `z` for Blender |
+| `scale` | Multiplies lengths |
+| `density`, `temperature`, `emission` | Names of the grids. Without them the importer takes the usual ones, such as `density`, `temperature` and `flame` |
+| `max_side` | Most cells along the longest side, 256 by default. A finer grid is averaged |
+| `precision` | Bits of density to keep, 6 to 16, 10 by default |
+
+The importer reads float grids (`Tree_float_5_4_3`, also stored as half floats) in fog volumes, without compression or with zip and active mask compression, from OpenVDB 3 or later. It refuses these with a message:
+
+- **Blosc** compression, which many programs use by default. Choose zip or none on export. In Blender it is the cache's **Compression Volumes** setting.
+- Level sets. Convert them to fog volumes first.
+- Vector grids, double precision, instanced grids and frustum transforms. Other grids in the file, such as velocity, do no harm.
 
 ## Work in Blender and other programs
 

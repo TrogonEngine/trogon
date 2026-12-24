@@ -39,6 +39,7 @@
 //	wav       .wav             -> PCM blob with optional loop_start and loop_end
 //	                              in source frames (exclusive end)
 //	ogg       .ogg             -> Vorbis stream with the same loop units
+//	vdb       .vdb             -> gfx.VolumeClip of smoke, fire or a cloud
 //	hdr       .hdr             -> Prefiltered Radiance sky blob
 //	gltf      .glb .gltf       -> Model, Meshes, Materials, Textures
 //	                              (see "glTF import" below)
