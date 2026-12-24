@@ -121,7 +121,7 @@ func TestProjectProfileFlagsAndHandoff(t *testing.T) {
 	if err := f.Save(s); err != nil {
 		t.Fatal(err)
 	}
-	flags := flag.NewFlagSet("editor", flag.ContinueOnError)
+	flags := flag.NewFlagSet("studio", flag.ContinueOnError)
 	c := studio.Config{Project: root, Profile: "QA", Screen: "screens/hud.screen"}
 	flags.StringVar(&c.Scenes, "scene", "scenes/marker.scene", "")
 	if warnings := configureProject(&c, flags); len(warnings) != 0 || c.Scenes != "scenes/platform.scene" || c.Screen != "" || c.ProjectSettings.ProfileName() != "QA" {

@@ -5,7 +5,7 @@ The stage shows a project's characters as the engine draws them, and plays their
 ![The stage with Ana running](images/character-studio.png)
 
 ```sh
-CGO_ENABLED=0 go run ./cmd/editor -project examples/cast -character characters/ana.character
+CGO_ENABLED=0 go run ./cmd/studio -project examples/cast -character characters/ana.character
 ```
 
 Press **C**. The stage never edits a preset. Choose **Build** or press **E** to change parts, rig, poses and dialogue, and **Esc** to return.

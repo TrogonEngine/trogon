@@ -41,7 +41,7 @@ Text fields use generic names. Studio omits their contents, placeholders and pas
 Start Studio with the optional AT-SPI bridge from the editor repository.
 
 ```sh
-go run ./cmd/editor -atspi -project examples/minimal
+go run ./cmd/studio -atspi -project examples/minimal
 ```
 
 Enable a screen reader such as Orca in the desktop session. Press **Ctrl+Enter** in Studio and use Tab to move between the controls. Studio publishes the application, window and visible controls to the desktop accessibility bus. A screen reader can query names, roles, descriptions, shortcuts, checked and selected states, and follow focus changes. Studio publishes shortcuts through the AT-SPI `keyshortcuts` attribute. Keeping them out of the description prevents repeated announcements in Orca. The `-atspi` flag gives clients read-only access. Use Studio's keyboard controls for activation and text editing. The Linux adapter implements the [AT-SPI Accessible interface](https://github.com/GNOME/at-spi2-core/blob/main/xml/Accessible.xml) and publishes [object events](https://github.com/GNOME/at-spi2-core/blob/main/xml/Event.xml) for changes to the controls.
@@ -53,7 +53,7 @@ The bridge is off by default. When enabled, other clients on the accessibility b
 Use the separate action flag when you trust other clients on the accessibility bus. It enables the bridge and also lets clients invoke visible controls, including commands that edit or save a document.
 
 ```sh
-go run ./cmd/editor -atspi-actions -project examples/minimal
+go run ./cmd/studio -atspi-actions -project examples/minimal
 ```
 
 An enabled Studio control that allows activation exposes one default [AT-SPI action](https://github.com/GNOME/at-spi2-core/blob/main/xml/Action.xml), `activate`. Studio checks the current window, visible panel, control ID and repaint revision on its UI thread. Revisions are unique across Studio windows in the same process. It declines disabled, missing or ambiguous targets and requests made while the window is inactive or dragging. Local input takes priority. A pending request expires after 750 milliseconds. If the view changes before activation, find the control in the new view and try again. Activating a field focuses its editor. Enter text using the keyboard.

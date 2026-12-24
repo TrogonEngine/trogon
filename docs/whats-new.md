@@ -156,6 +156,7 @@ These are the changes since v0.2.0. The [changelog](../CHANGELOG.md) lists every
 
 ## Changed
 
+- The command is now `cmd/studio` instead of `cmd/editor`. An installed Studio cannot update itself over this change: [install it again](getting-started.md#install-studio-with-automatic-updates) once
 - The move handles show as soon as something is selected, and **R** rotates
 - **F** frames the selected object at its size
 - The inspector's Fields button is called Details
@@ -165,7 +166,7 @@ These are the changes since v0.2.0. The [changelog](../CHANGELOG.md) lists every
 - A number field starts with its value selected; the arrow keys, Home, End and Ctrl+C, X and V work in it
 - Angles show in degrees in the 3D inspector
 - With several objects selected, the inspector shows the components they share and changes all of them in one step
-- `editor` without `-project` opens the start page and no longer the example project
+- `studio` without `-project` opens the start page and no longer the example project
 - Without `-scene`, a project opens with the scenes that were open last
 - The folder in the top bar opens scenes. The gear opens Project settings. Studio settings are in the menu beside it
 - Camera, Effects and GPU passes moved from the status bar to the **View** menu at the top of the 3D view

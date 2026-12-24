@@ -14,7 +14,7 @@ func TestAsksForProject(t *testing.T) {
 		args []string
 		asks bool
 	}{{nil, true}, {[]string{"-atspi"}, true}, {[]string{"-project", "x"}, false}, {[]string{"-scene", "a.scene"}, false}, {[]string{"-atspi", "-recover"}, false}} {
-		f := flag.NewFlagSet("editor", flag.ContinueOnError)
+		f := flag.NewFlagSet("studio", flag.ContinueOnError)
 		f.Bool("atspi", false, "")
 		f.Bool("recover", false, "")
 		f.String("project", "", "")

@@ -1,5 +1,5 @@
-// Command editor opens independent scenes as transform markers.
-// Run from the editor repository with go run ./cmd/editor or specify
+// Command studio opens independent scenes as transform markers.
+// Run from the editor repository with go run ./cmd/studio or specify
 // -project /path/to/project -scene scenes/a.scene,scenes/b.scene.
 package main
 
@@ -86,13 +86,13 @@ func run() error {
 	flag.Parse()
 	if *codeDir != "" {
 		if flag.NFlag() != 1 || flag.NArg() != 0 || resume != nil {
-			return fmt.Errorf("usage: editor -code DIR")
+			return fmt.Errorf("usage: studio -code DIR")
 		}
 		return studio.WatchCode(context.Background(), *codeDir)
 	}
 	if *configReport {
 		if *check || *update || *showVersion || resume != nil || *reimport != "" || *assetLinks || *moveAsset != "" || *confirmMove != "" || flag.NArg() != 0 {
-			return fmt.Errorf("usage: editor -project DIR -config-report [-profile NAME] [-target OS] [-device-profiles FILE [-detect-device | -device-kind KIND -vram-mib N]] [-set page/field=value]")
+			return fmt.Errorf("usage: studio -project DIR -config-report [-profile NAME] [-target OS] [-device-profiles FILE [-detect-device | -device-kind KIND -vram-mib N]] [-set page/field=value]")
 		}
 		if *target == "" {
 			*target = runtime.GOOS
@@ -112,7 +112,7 @@ func run() error {
 	}
 	if *assetLinks || *moveAsset != "" || *confirmMove != "" {
 		if *check || *update || *showVersion || resume != nil || *reimport != "" || (*assetLinks && (*moveAsset != "" || *confirmMove != "" || flag.NArg() != 0)) || (!*assetLinks && (*moveAsset == "" || flag.NArg() != 1)) {
-			return fmt.Errorf("usage: editor -project DIR -asset-links or -move-asset FROM [-confirm-move TOKEN] TO")
+			return fmt.Errorf("usage: studio -project DIR -asset-links or -move-asset FROM [-confirm-move TOKEN] TO")
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
@@ -120,7 +120,7 @@ func run() error {
 	}
 	if *reimport != "" {
 		if *check || *update || *showVersion || resume != nil || flag.NArg() != 1 {
-			return fmt.Errorf("usage: editor -project DIR -reimport-material TARGET.material SOURCE")
+			return fmt.Errorf("usage: studio -project DIR -reimport-material TARGET.material SOURCE")
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
@@ -132,7 +132,7 @@ func run() error {
 	cache, cacheErr := studioupdate.Cache()
 	if installed && prefs.AutoUpdate && cacheErr == nil && resume == nil {
 		// Forward every argument, including the project and recovery flags.
-		// Only a failure to start is safe to retry in the original editor.
+		// Only a failure to start is safe to retry in the original Studio.
 		path, err := studioupdate.Ready(cache, version)
 		if path != "" {
 			cmd := exec.Command(path, os.Args[1:]...)
@@ -205,7 +205,7 @@ func run() error {
 
 func prepare(ctx context.Context, cache, version string, install bool) (string, error) {
 	if !semver.IsValid(version) {
-		return "", fmt.Errorf("this development build has no version to compare. Use the installed editor")
+		return "", fmt.Errorf("this development build has no version to compare. Use the installed Studio")
 	}
 	tag, err := studioupdate.Latest(ctx, version)
 	if err != nil {
