@@ -5,7 +5,7 @@ Import source files, bake them and load them by a stable ID. In development, a s
 ## Install
 
 ```sh
-go get github.com/trogonengine/assets@latest
+go get github.com/trogonengine/trogon@latest
 ```
 
 Needs Go 1.27 or later.
@@ -33,9 +33,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/trogonengine/assets"
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/assets"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/core"
 )
 
 func main() {
@@ -87,7 +87,7 @@ The baker records classified importer warnings with cached assets. Read Baker.Di
 
 ## Load a release build
 
-Choose a [source](source.go) for `assets.Config.Source`, leave watching off and keep the source open until the app shuts down. Pass `DefaultLimits()` from `github.com/trogonengine/core/contracts/assets` for standard size limits. The runtime can read these formats without linking the importers.
+Choose a [source](source.go) for `assets.Config.Source`, leave watching off and keep the source open until the app shuts down. Pass `DefaultLimits()` from `github.com/trogonengine/trogon/core/contracts/assets` for standard size limits. The runtime can read these formats without linking the importers.
 
 | Baked output | How to load it |
 | --- | --- |
@@ -191,7 +191,7 @@ One setting, `max_side`, limits how fine a cube is, 65 by default. A larger one 
 above, then watches the folder and converts again on every save:
 
 ```sh
-go run github.com/trogonengine/assets/cmd/assetlink assets
+go run github.com/trogonengine/trogon/assets/cmd/assetlink assets
 ```
 
 | Source | Program | Result |
@@ -254,7 +254,7 @@ multiple of the other.
 | Coat, sheen or fuzz, anisotropy, thin film | The same. Weights can be images |
 | Transmission, its colour and depth | Blended glass with absorption. The format gives no thickness, so solid glass gets 5 cm |
 | Subsurface colour and radius | Base colour and scattering distances in metres |
-| `displacement` with a height | [Displacement](https://github.com/TrogonEngine/render/blob/main/docs/materials.md#displacement) |
+| `displacement` with a height | [Displacement](https://github.com/TrogonEngine/trogon/blob/main/render/docs/materials.md#displacement) |
 | Colour spaces | sRGB, Rec. 709, Display P3, Adobe RGB and ACEScg, converted to linear Rec. 709 |
 | `nodegraph`, `nodedef`, `xi:include`, `fileprefix` | Followed |
 
@@ -350,7 +350,7 @@ The glTF importer keeps morph targets (blend shapes) with their names
 change positions, normals and tangents, and use sparse accessors. A mesh stores
 only the vertices that move, as 16-bit steps of the largest delta: each
 component is within 1/65534 of that delta. LODs and meshlets stay as they are
-for the base shape. [Format](https://github.com/TrogonEngine/core/blob/main/contracts/assets/morph.go).
+for the base shape. [Format](https://github.com/TrogonEngine/trogon/blob/main/core/contracts/assets/morph.go).
 
 By default, a mesh with a single submesh and at least 2,048 triangles gets meshlets and a level-of-detail chain. Set `"no_lod": true` in the source's `.meta` settings to disable both. See the [LOD test](bake/gltf_lod_test.go) and the [morph tests](bake/morph_test.go).
 
@@ -363,7 +363,7 @@ A `.abc` file from Blender, Maya or Houdini becomes one mesh that plays its moti
  "materials": {"sail": "0191a5f0-7c00-7000-8000-000000000001"}}
 ```
 
-Play it with the `gfx.clip_play` component beside `gfx.mesh_instance`, or from Go as in the renderer's [guide to baked motion](https://github.com/TrogonEngine/render/blob/main/docs/ground.md). The steps are blended when they are drawn, so a lower `rate` often looks the same and saves memory: a vertex takes 12 bytes a step. `materials` names mesh objects, the transforms right above them, or face sets. A mesh with one material gets levels of detail, made from the first step.
+Play it with the `gfx.clip_play` component beside `gfx.mesh_instance`, or from Go as in the renderer's [guide to baked motion](https://github.com/TrogonEngine/trogon/blob/main/render/docs/ground.md). The steps are blended when they are drawn, so a lower `rate` often looks the same and saves memory: a vertex takes 12 bytes a step. `materials` names mesh objects, the transforms right above them, or face sets. A mesh with one material gets levels of detail, made from the first step.
 
 The faces must stay the same through the whole file: export fluids and other meshes that change their faces in another way. Files in the old HDF5 container are refused. Subdivision surfaces are drawn as their cage. Cameras, curves, points, vertex colours and velocities are left out, and motion blur uses the steps instead.
 

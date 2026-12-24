@@ -7,7 +7,7 @@ The runtime under every other Trogon module: the app and its plugins, the fixed-
 ## Install
 
 ```sh
-go get github.com/trogonengine/core@latest
+go get github.com/trogonengine/trogon@latest
 ```
 
 Needs Go 1.27 or later.
@@ -22,8 +22,8 @@ package main
 import (
 	"fmt"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/world"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/world"
 )
 
 // Bell rings once a second of simulation time.
@@ -119,7 +119,7 @@ Save the JSON from [`m.MarshalProfile()`](bindings.go) in the player's settings.
 
 ## Build gameplay in Go
 
-Import `github.com/trogonengine/core/gameplay/code` to define a scene and exercise it without opening a window. The following test sends a signal from a button to a platform. The signal reaches the platform one tick later.
+Import `github.com/trogonengine/trogon/core/gameplay/code` to define a scene and exercise it without opening a window. The following test sends a signal from a button to a platform. The signal reaches the platform one tick later.
 
 ```go
 func TestPlatform(t *testing.T) {

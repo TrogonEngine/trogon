@@ -10,8 +10,7 @@ GOD3_GFX_BACKEND=vulkan go run ./examples/lightroom -scene "$out/room.pak" -capt
 ```
 
 To compare the same cameras in Studio, the SDK and a packaged Linux game,
-use sibling checkouts named `trogon`, `editor-src` and `render` in a Go
-workspace. The parity check needs Vulkan tools, Python 3, unzip and a Go
+run the parity check. It needs Vulkan tools, Python 3, unzip and a Go
 toolchain. It compares the packed assets and every captured PNG byte for byte.
 
 ```sh

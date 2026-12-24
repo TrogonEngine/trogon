@@ -10,7 +10,7 @@ Lay out HUDs and menus and route input to them, without a window. Drawing, point
 Use Go 1.27 or later. Run this command inside your Go module.
 
 ```sh
-go get github.com/trogonengine/gameui@latest
+go get github.com/trogonengine/trogon@latest
 ```
 
 ## Try it

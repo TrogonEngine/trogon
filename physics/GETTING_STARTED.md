@@ -1,11 +1,11 @@
 # Colliders, bodies and joints
 
-Collision queries, characters and rigid bodies in 3D, plus a separate 2D library. Other modules use it through the [physics contract](https://github.com/TrogonEngine/core/tree/main/contracts/physics) in Core.
+Collision queries, characters and rigid bodies in 3D, plus a separate 2D library. Other modules use it through the [physics contract](https://github.com/TrogonEngine/trogon/tree/main/core/contracts/physics) in Core.
 
 ## Install
 
 ```sh
-go get github.com/trogonengine/physics@latest
+go get github.com/trogonengine/trogon@latest
 ```
 
 Needs Go 1.27 or later.

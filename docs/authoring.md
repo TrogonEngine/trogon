@@ -1,6 +1,6 @@
 # Trogon · Authoring tools
 
-[Roadmap and issue drafts](roadmap.md) · [Repository split](repositories.md) · [Worlds example](https://github.com/TrogonEngine/worlds)
+[Roadmap and issue drafts](roadmap.md) · [Repository split](repositories.md) · [Worlds example](https://github.com/TrogonEngine/trogon/tree/main/worlds)
 
 **Trogon Studio** is the editor. Its code remains in `editor`. **Trogon Physics**, **Trogon Render** and **Trogon Agents** keep the names of their repositories.
 
@@ -10,10 +10,10 @@ The proposed integration demonstration is a village crossed by a road. The creat
 
 | Module | Runnable example at the module root |
 | --- | --- |
-| [Procedural](https://github.com/TrogonEngine/procedural) | `go test -run ExampleGraph_Walk` evaluates a graph with negative coordinates |
-| [Worlds](https://github.com/TrogonEngine/worlds) | `go run ./cmd/worlds -seed 42` generates a terrain with a reserved passage |
-| [Game UI](https://github.com/TrogonEngine/gameui) | `go run ./examples/pause` tests focus, keyboard and pointer in a windowless menu |
-| [Characters](https://github.com/TrogonEngine/characters) | `go run ./examples/dialogue` evaluates an expression and a viseme at different instants |
+| [Procedural](https://github.com/TrogonEngine/trogon/tree/main/procedural) | `go test -run ExampleGraph_Walk` evaluates a graph with negative coordinates |
+| [Worlds](https://github.com/TrogonEngine/trogon/tree/main/worlds) | `go run ./cmd/worlds -seed 42` generates a terrain with a reserved passage |
+| [Game UI](https://github.com/TrogonEngine/trogon/tree/main/gameui) | `go run ./examples/pause` tests focus, keyboard and pointer in a windowless menu |
+| [Characters](https://github.com/TrogonEngine/trogon/tree/main/characters) | `go run ./examples/dialogue` evaluates an expression and a viseme at different instants |
 
 The village is an integration goal. Visual editing, importing character models and generating complete worlds remain on the roadmap.
 
@@ -21,7 +21,7 @@ The village is an integration goal. Visual editing, importing character models a
 
 In Procedural, each node transforms data. Worlds connects these nodes to generate terrain, distribute objects and reserve paths. Another project will be able to use the same mechanism to distribute objects in interiors or vary the vegetation in an area drawn by hand.
 
-In the [prototype](https://github.com/TrogonEngine/procedural/blob/main/graph.go), each node has a stable name, ordered inputs and a function. The compiler validates the entire graph, rejects cycles and missing references and runs only what feeds the chosen outputs. A random sample depends on the seed, the node, the global coordinates and the channel. Changing the order in which cells are visited preserves the result. Renaming the identifier of a random node changes its sequence.
+In the [prototype](https://github.com/TrogonEngine/trogon/blob/main/procedural/graph.go), each node has a stable name, ordered inputs and a function. The compiler validates the entire graph, rejects cycles and missing references and runs only what feeds the chosen outputs. A random sample depends on the seed, the node, the global coordinates and the channel. Changing the order in which cells are visited preserves the result. Renaming the identifier of a random node changes its sequence.
 
 | Stage | What the creator will be able to do | How to verify |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ The editor will keep the graph as a document. The preview will be disposable. On
 | WORLDS-03 | Modular interiors, sockets, doors and objectives | The key ended up behind its own door. Reject the proposal before modifying the scene |
 | WORLDS-04 | Adapters for 2D tiles and 3D prefabs | A route no longer reaches the same objective in both projections |
 
-The [runnable example](https://github.com/TrogonEngine/worlds/blob/main/cmd/worlds/main.go) uses a straight strip reserved at Z = 0. It does not yet handle slopes, bridges, collisions, mesh routes or loading around the player.
+The [runnable example](https://github.com/TrogonEngine/trogon/blob/main/worlds/cmd/worlds/main.go) uses a straight strip reserved at Z = 0. It does not yet handle slopes, bridges, collisions, mesh routes or loading around the player.
 
 ## 3. Trogon Game UI · interfaces for games
 
@@ -56,7 +56,7 @@ In Game UI, the creator will be able to assemble a HUD over a running scene, sim
 | GAMEUI-03 | Timeline, transitions, focus, keyboard, controller and reduced motion | Closing the inventory returns focus to the game without triggering the confirm action again |
 | GAMEUI-04 | Interactive components on 3D surfaces and on screen | A terminal behind a wall receives no clicks. The same component works on the HUD |
 
-The [optional Game UI painter](https://github.com/TrogonEngine/gameui/tree/main/paint) uses the same frame that receives the clicks. It draws on an RGBA surface with the [shared Studio styles](https://github.com/TrogonEngine/ui/tree/main/style). The game chooses how to draw text and can register textures and CPU shaders. The visual designer and controls on 3D surfaces remain on the roadmap.
+The [optional Game UI painter](https://github.com/TrogonEngine/trogon/tree/main/gameui/paint) uses the same frame that receives the clicks. It draws on an RGBA surface with the [shared Studio styles](https://github.com/TrogonEngine/ui/tree/main/style). The game chooses how to draw text and can register textures and CPU shaders. The visual designer and controls on 3D surfaces remain on the roadmap.
 
 ## 4. Trogon Characters · character creation and animation
 

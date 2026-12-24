@@ -9,12 +9,12 @@ Translate messages, lay out mixed-direction text and keep the caret on grapheme 
 Use Go 1.27 or later. Run this command inside your Go module.
 
 ```sh
-go get github.com/trogonengine/text@latest
+go get github.com/trogonengine/trogon@latest
 ```
 
 ## Try it
 
-From the repository root, run the [selection test](layout_test.go). It inserts a Latin player name into an Arabic greeting and checks that the name stays selectable.
+From the `text` folder, run the [selection test](layout_test.go). It inserts a Latin player name into an Arabic greeting and checks that the name stays selectable.
 
 ```sh
 go test -v -run '^TestTranslatedLabelSelection$' .

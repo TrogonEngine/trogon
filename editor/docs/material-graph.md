@@ -7,7 +7,7 @@ Select a mesh with a PBR `.material` asset, click **⋯** in the Inspector, open
 3. Choose **New** to make a material instance. Adjusting a parameter now overrides it only for this instance. **Inherit master** removes the override. **Switch** cycles between the master and the instances.
 4. Save the active selection. The asset baker folds constants into material values and compiles spatial expressions into the PBR pixel shader. Only the selected variant ships in that asset. The source retains the graph and all overrides. Undo and redo work before saving.
 
-The scalar functions include mix, invert, square, smoothstep, min, max, multiply and add. The source supports 128 nodes and 64 variants. Colours use linear RGB. This panel works on the PBR source. The [browser editor](https://github.com/TrogonEngine/render/tree/main/docs/materialgraph) also exports custom unlit WGSL for separate shader registration.
+The scalar functions include mix, invert, square, smoothstep, min, max, multiply and add. The source supports 128 nodes and 64 variants. Colours use linear RGB. This panel works on the PBR source. The [browser editor](https://github.com/TrogonEngine/trogon/tree/main/render/docs/materialgraph) also exports custom unlit WGSL for separate shader registration.
 
 ## Projection and lighting
 

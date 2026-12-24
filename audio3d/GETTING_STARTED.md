@@ -10,7 +10,7 @@ Turn mono sounds into stereo, [headphone](https://trogonengine.github.io/docs/au
 Use Go 1.25 or later. Run this command inside your Go module.
 
 ```sh
-go get github.com/trogonengine/audio3d@latest
+go get github.com/trogonengine/trogon@latest
 ```
 
 ## Place a sound

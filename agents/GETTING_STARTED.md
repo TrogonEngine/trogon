@@ -7,7 +7,7 @@ Let Codex or Claude Code propose scene edits, explain playtest failures and sugg
 ## Install
 
 ```sh
-go get github.com/trogonengine/agents@latest
+go get github.com/trogonengine/trogon@latest
 ```
 
 Needs Go 1.27 or later.
@@ -71,7 +71,7 @@ The bridge asks the engine to dry-run the batch. Review `preview.diff`, then sen
 The API is left out of normal builds. Build the host with `-tags agentapi`, then point an MCP client at the bridge:
 
 ```sh
-go run github.com/trogonengine/agents/cmd/mcp-bridge@latest -socket /path/agent.sock -agent builder -token-file /path/builder.token
+go run github.com/trogonengine/trogon/agents/cmd/mcp-bridge@latest -socket /path/agent.sock -agent builder -token-file /path/builder.token
 ```
 
 When working from a checkout, run `go run ./cmd/mcp-bridge` from the agents module with the same flags. The `@latest` command uses a published module and skips local changes.

@@ -5,7 +5,7 @@ Start with the [feature queue](docs/roadmap.md) or [repository map](docs/reposit
 ## Triage a report
 
 1. Search [open issues across Trogon](https://github.com/issues?q=org%3ATrogonEngine+is%3Aissue+is%3Aopen) and the relevant upstream. Add evidence to an existing thread where possible.
-2. Choose one owner. A single-repository change needs one issue. For a cross-repository feature, track the user-visible result in the game or SDK and link independent module changes as children. Record which change blocks which. Keep the integration issue open until the consumer actually uses the fixed revisions.
+2. Choose one owner. A change inside this repository needs one issue. For a feature that also changes a fork or a game, track the user-visible result here and link the other changes as children. Record which change blocks which. Keep the integration issue open until the consumer actually uses the fixed revisions.
 3. Name an observable result. For example, “Keep the selected entity after undoing a prefab move” gives a reviewer an action and an expected outcome.
 4. State the smallest reproduction, expected and actual results, the affected revision and what would verify a fix. For playtests include the scenario, seed, first failing tick and hash when available. For hardware issues include the machine, OS, driver, display server and backend. Separate simulation, real hardware and human observations.
 5. Remove secrets, private project files, machine paths and prompts before sharing. Review generated reports and attachments yourself.

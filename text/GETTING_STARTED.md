@@ -5,7 +5,7 @@ Translate messages and lay out text in any direction: Latin, Arabic, Hebrew, Dev
 ## Install
 
 ```sh
-go get github.com/trogonengine/text@latest
+go get github.com/trogonengine/trogon@latest
 ```
 
 Needs Go 1.27 or later.
@@ -18,7 +18,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/trogonengine/text/shape"
+	"github.com/trogonengine/trogon/text/shape"
 )
 
 func main() {
@@ -47,7 +47,7 @@ img := p.Render(320, int(p.Height), 0, 0, color.White)
 
 ## Translate
 
-The root package reads JSON catalogs. Import `github.com/trogonengine/text/shape` for layout, fallback, selection and rendering.
+The root package reads JSON catalogs. Import `github.com/trogonengine/trogon/text/shape` for layout, fallback, selection and rendering.
 
 ## Fonts
 

@@ -5,7 +5,7 @@ Generate data from graphs of small functions. The same seed gives the same resul
 ## Install
 
 ```sh
-go get github.com/trogonengine/procedural@latest
+go get github.com/trogonengine/trogon@latest
 ```
 
 Needs Go 1.27 or later.
@@ -30,7 +30,7 @@ The graph evaluates `2*x + z` on a 2 × 2 grid. It visits cells in row order and
 
 This [example](example_test.go) computes `2*x + z`. A region includes its minimum and excludes its maximum. X increases within each row, then Z advances to the next row. The four heights are `-2, 0, -1, 1`.
 
-Use the following snippet inside a function taking `ctx context.Context` and returning `error`. Import `context`, `fmt` and `github.com/trogonengine/procedural`.
+Use the following snippet inside a function taking `ctx context.Context` and returning `error`. Import `context`, `fmt` and `github.com/trogonengine/trogon/procedural`.
 
 ```go
 g, err := procedural.Compile([]procedural.Node{

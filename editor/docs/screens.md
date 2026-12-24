@@ -253,12 +253,12 @@ For the complete widget and property reference, run `go run ./cmd/uiscreen docs`
 
 ### Package the HUD with external assets
 
-With the editor and SDK checkouts side by side, run these commands from the editor checkout. Use a fresh staging directory so the archive contains only the demo's project files.
+Run these commands from the `editor` folder of the checkout. Use a fresh staging directory so the archive contains only the demo's project files.
 
 ```sh
 mkdir hud-assets
 cp -R examples/minimal/screens examples/minimal/locale examples/minimal/scenes examples/minimal/graphs examples/minimal/trogon.project.json hud-assets/
-python3 ../trogon/packaging/desktop.py build examples/screen-play hud.zip --name screen-play --target linux-amd64 --assets hud-assets
+python3 ../packaging/desktop.py build examples/screen-play hud.zip --name screen-play --target linux-amd64 --assets hud-assets
 unzip hud.zip -d hud-demo
 ./hud-demo/screen-play
 ```

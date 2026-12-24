@@ -5,7 +5,7 @@ Play, blend and retarget skeletal animation, drive morph targets and solve IK. T
 ## Install
 
 ```sh
-go get github.com/trogonengine/animation@latest
+go get github.com/trogonengine/trogon@latest
 ```
 
 Needs Go 1.27 or later. The package name is `anim`.
@@ -30,7 +30,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/trogonengine/animation"
+	"github.com/trogonengine/trogon/animation"
 )
 
 func main() {

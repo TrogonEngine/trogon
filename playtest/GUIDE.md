@@ -7,7 +7,7 @@ Replay scenarios against your game and learn the first step, tick and state hash
 ## Install
 
 ```sh
-go get github.com/trogonengine/playtest@latest
+go get github.com/trogonengine/trogon@latest
 ```
 
 Needs Go 1.27 or later.
@@ -27,7 +27,7 @@ import (
 	"io"
 	"log"
 
-	"github.com/trogonengine/playtest"
+	"github.com/trogonengine/trogon/playtest"
 )
 
 type route struct{ Steps, Goal int }

@@ -75,7 +75,7 @@ References · [Virtual Shadow Maps](https://dev.epicgames.com/documentation/unre
 
 Reference · [Substrate materials](https://dev.epicgames.com/documentation/en-us/unreal-engine/overview-of-substrate-materials-in-unreal-engine)
 
-- [x] Bring the [material graph](https://github.com/TrogonEngine/editor/blob/main/docs/material-graph.md) into Studio with live engine shading, reusable functions, material instances and parameter overrides.
+- [x] Bring the [material graph](https://github.com/TrogonEngine/trogon/blob/main/editor/docs/material-graph.md) into Studio with live engine shading, reusable functions, material instances and parameter overrides.
 - [x] Support layered coatings, wetness, anisotropic metal, cloth sheen and physically based skin scattering.
 - [x] Refract visible scene geometry through glass and water using thickness, absorption and surface normals.
 - [x] Handle overlapping glass, hair and smoke with a bounded order-independent transparency technique.
@@ -125,7 +125,7 @@ Reference · [Hair rendering and simulation](https://dev.epicgames.com/documenta
 
 ### 12. Cameras, post-processing and HDR
 
-- [x] Author, save and blend [post-process volumes](https://github.com/TrogonEngine/render/blob/main/docs/post-processing.md) directly in Studio with visible boundaries and priorities.
+- [x] Author, save and blend [post-process volumes](https://github.com/TrogonEngine/trogon/blob/main/render/docs/post-processing.md) directly in Studio with visible boundaries and priorities.
 - [x] Expose filmback, focal length, aperture, shutter speed, ISO, focus tracking and exposure metering.
 - [x] Add cinematic depth of field, lens distortion, controlled glare, grading curves and LUT previews.
 - [x] Deliver HDR10 or scRGB through the display surface with calibrated paper white, peak brightness, UI luminance and SDR capture.
@@ -144,15 +144,15 @@ References · [Movie Render Pipeline](https://dev.epicgames.com/documentation/un
 - [x] Add viewport modes for lighting only, albedo, roughness, normals, depth, motion, overdraw, GI probes, shadows and residency.
 - [x] Let artists select a pixel or object and inspect its material, contributing lights, reflection source and LOD.
 - [ ] Run repeatable image and performance tests on Vulkan, DirectX 12 and Metal hardware. Record backend-specific feature support.
-- [x] Add [AMD FSR 3 upscaling and frame generation](https://github.com/TrogonEngine/render/blob/main/docs/animated-motion.md#amd-fsr-3-on-vulkan) on Linux Vulkan. Verify moving images, cuts, resize and GPU synchronization.
+- [x] Add [AMD FSR 3 upscaling and frame generation](https://github.com/TrogonEngine/trogon/blob/main/render/docs/animated-motion.md#amd-fsr-3-on-vulkan) on Linux Vulkan. Verify moving images, cuts, resize and GPU synchronization.
 - [x] Ship named quality presets with measured costs, explicit device requirements and a reproducible benchmark scene.
 
 ## Remaining acceptance checks
 
-Run the [native qualification tests](https://github.com/TrogonEngine/render/tree/main/cmd/qualify) on a Windows x64 device with DirectX 12 and an Apple silicon Mac with Metal. Record the adapter, driver, revision, image results and frame timings for each device.
+Run the [native qualification tests](https://github.com/TrogonEngine/trogon/tree/main/render/cmd/qualify) on a Windows x64 device with DirectX 12 and an Apple silicon Mac with Metal. Record the adapter, driver, revision, image results and frame timings for each device.
 
 ## Regression scenes
 
 Keep the [packed room](../examples/lightroom/README.md) and its four camera states in the suite. Compare Studio, the SDK and packaged playback on the same device. Separate regressions cover glass and smoke, GI leakage, temporal trails, idle rendering and the red ball in a mirror.
 
-See the [camera guide](https://github.com/TrogonEngine/render/blob/main/docs/post-processing.md), [SDK sequencing and EXR export](../film/README.md) and [Studio pixel inspector](https://github.com/TrogonEngine/editor/blob/main/docs/gpu-passes.md).
+See the [camera guide](https://github.com/TrogonEngine/trogon/blob/main/render/docs/post-processing.md), [SDK sequencing and EXR export](../film/README.md) and [Studio pixel inspector](https://github.com/TrogonEngine/trogon/blob/main/editor/docs/gpu-passes.md).

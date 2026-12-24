@@ -1,6 +1,6 @@
 # Layouts in 2D and 3D
 
-A layout is one logical interior from [worlds](https://github.com/TrogonEngine/worlds): rooms on a grid, doors, locked doors, keys, a spawn and an objective. The worlds solver proves the objective reachable. Package [layout](../layout) keeps the layout in a scene and projects it twice:
+A layout is one logical interior from [worlds](https://github.com/TrogonEngine/trogon/tree/main/worlds): rooms on a grid, doors, locked doors, keys, a spawn and an objective. The worlds solver proves the objective reachable. Package [layout](../layout) keeps the layout in a scene and projects it twice:
 
 | Projection | Plane | Pieces |
 | --- | --- | --- |

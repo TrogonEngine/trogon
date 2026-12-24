@@ -6,7 +6,7 @@ Create 2D and 3D particle effects that follow the simulation clock during playba
 
 ## Emit rising steam
 
-Run this [example](emitter_test.go) from the repository root with Go 1.27 or later.
+Run this [example](emitter_test.go) from the `effects` folder with Go 1.27 or later.
 
 ```sh
 go test -v -run '^ExampleEmitter_Append$' .

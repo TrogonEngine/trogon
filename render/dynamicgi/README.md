@@ -33,7 +33,7 @@ render pass. The separate probe dispatch runs before frame profiling.
 The memory counter covers tracked buffers and textures.
 
 The separate reflection and shadow ray option defaults to off. Use `-rays compute` for portable traversal
-or run this command from the render module in the engine workspace on
+or run this command from the `render` folder on
 a Vulkan device with ray queries.
 
 ```sh
@@ -454,5 +454,5 @@ updates. A new large change extends the sweep. Further visits up to
 simplified instances, and estimated triangle savings.
 
 Use `GOD3_GFX_BACKEND=vulkan go test -run 'TestGIProxy|TestGILightingBurst|TestVulkanGIProxyBurst' .`
-from the render module to check seams, moving instances, shared cutout
+from the `render` folder to check seams, moving instances, shared cutout
 materials, probe scheduling and explicit proxy precedence.

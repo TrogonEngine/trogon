@@ -237,7 +237,7 @@ go run ./cmd/neuraltex -in stone.tntc -out decoded.png
 go run ./cmd/neuraltex -in stone.tntc -mip 2 -out mip2.png
 ```
 
-Use `github.com/trogonengine/render/neuraltexture` during asset preparation.
+Use `github.com/trogonengine/trogon/render/neuraltexture` during asset preparation.
 `neuraltexture.Compress(tex)` accepts a `*gfx.TextureData` containing RGBA8
 Unorm or sRGB mips. It trains a lossy autoencoder per texture and returns
 a byte slice. Budget 532 bytes for the header and shared decoder plus 16 bytes

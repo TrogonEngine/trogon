@@ -5,7 +5,7 @@ Choose compatible parts, then drive expressions, blinks, gaze and speech from th
 ## Install
 
 ```sh
-go get github.com/trogonengine/characters@latest
+go get github.com/trogonengine/trogon@latest
 ```
 
 Needs Go 1.27 or later.

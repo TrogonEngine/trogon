@@ -15,11 +15,11 @@ The command runs the saved scene. `Lab` runs the open, possibly unsaved scene fo
 
 ## Regression bundles
 
-Run these commands from `example/lamps`. The first command writes the bundle to the module root and exits with status 1 because `storm` failed. The replay succeeds when it reproduces that failure.
+Run these commands from `playtest/example/lamps`. The first command writes the bundle to the repository root and exits with status 1 because `storm` failed. The replay succeeds when it reproduces that failure.
 
 ```sh
-(cd testdata && GOWORK=off go run ../cmd/lamps-playtest -export ../../../storm.regression.json)
-(cd ../.. && GOWORK=off go run ./example/lamps/cmd/lamps-playtest -replay storm.regression.json)
+(cd testdata && GOWORK=off go run ../cmd/lamps-playtest -export ../../../../storm.regression.json)
+(cd ../../.. && GOWORK=off go run ./playtest/example/lamps/cmd/lamps-playtest -replay storm.regression.json)
 ```
 
 `-export` writes the first failed case with its scenario, scene, seed, first mismatch and build. The same run writes the same bytes. Paths are relative to the module; credentials and home paths are removed. `-suggestion file.json` records the agent that wrote the scenario; its prompt and reply are kept only with `-include-conversation`, and never their credentials. A scenario or scene that contains a credential or a local path is not exported.

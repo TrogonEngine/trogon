@@ -1,6 +1,6 @@
 # Asset overrides
 
-The asset plugin uses [Trogon Mods](https://github.com/TrogonEngine/mods)
+The asset plugin uses [Trogon Mods](https://github.com/TrogonEngine/trogon/tree/main/mods)
 for discovery, load order and preferences. A game that registers only
 `assets.NewPlugin` gets automatic asset overrides from `mods/` beside the
 executable. Set `Config.ModsDir` to change that location.
@@ -11,9 +11,9 @@ and reads the shared manager during Init.
 
 ```go
 import (
-    "github.com/trogonengine/assets"
-    "github.com/trogonengine/mods/manager"
-    modruntime "github.com/trogonengine/mods/runtime"
+    "github.com/trogonengine/trogon/assets"
+    "github.com/trogonengine/trogon/mods/manager"
+    modruntime "github.com/trogonengine/trogon/mods/runtime"
 )
 ```
 

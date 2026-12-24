@@ -1,6 +1,6 @@
 # Optional world simulation
 
-Import `github.com/trogonengine/worlds/life` and pass `life.NewPlugin` to the engine. All four options default to false. With every option off, the plugin registers no hooks, systems, resources or hash sources.
+Import `github.com/trogonengine/trogon/worlds/life` and pass `life.NewPlugin` to the engine. All four options default to false. With every option off, the plugin registers no hooks, systems, resources or hash sources.
 
 | Option | What the engine runs |
 | --- | --- |

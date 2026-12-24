@@ -2,7 +2,7 @@
 
 Distribution is optional. Games that import the local mod manager alone
 can still install folders and unpack local bundles. Import
-`github.com/trogonengine/mods/distribution` to opt into signing and HTTPS
+`github.com/trogonengine/trogon/mods/distribution` to opt into signing and HTTPS
 downloads. The generated starter exposes the extra commands when built
 with `go build -tags moddownloads -o mygame .`.
 

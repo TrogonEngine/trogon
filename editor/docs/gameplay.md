@@ -61,12 +61,12 @@ To embed Studio with a prebuilt scene, the [standalone launcher](../examples/gol
 
 ### Define behavior and checks together
 
-Import `github.com/trogonengine/core/gameplay/code`. Regular Go constants, functions and loops can build and reuse steps. Inside `Do`, use `code.If` for a condition evaluated on each simulation tick. Both arms continue at the next step. `code.Require` ends the entity's tick when the condition fails.
+Import `github.com/trogonengine/trogon/core/gameplay/code`. Regular Go constants, functions and loops can build and reuse steps. Inside `Do`, use `code.If` for a condition evaluated on each simulation tick. Both arms continue at the next step. `code.Require` ends the entity's tick when the condition fails.
 
 ```go
 package door
 
-import "github.com/trogonengine/core/gameplay/code"
+import "github.com/trogonengine/trogon/core/gameplay/code"
 
 func Scene() *code.Scene {
     const channel = 2
@@ -275,7 +275,7 @@ Each graph controls its own transform, light and flag. Local state survives edit
 
 ## Run in a game
 
-For an ECS game include `gameplay.Plugin{}` from `github.com/trogonengine/core/gameplay` alongside the world plugin before loading scenes. It schedules the graphs before transform propagation. To send a pulse from a command or input system, call `gameplay.Trigger(st, id)` before that tick. A system writing the component should declare its access and order itself before `gameplay.run`.
+For an ECS game include `gameplay.Plugin{}` from `github.com/trogonengine/trogon/core/gameplay` alongside the world plugin before loading scenes. It schedules the graphs before transform propagation. To send a pulse from a command or input system, call `gameplay.Trigger(st, id)` before that tick. A system writing the component should declare its access and order itself before `gameplay.run`.
 
 For a manually stepped host, register the component with `gameplay.Register(app)` during Build and use a persistent `gameplay.Runner` before transform propagation. Choose one driver per world.
 
@@ -285,8 +285,8 @@ For games that own their transforms directly, keep one `gameplay.State` per enti
 
 To connect standalone graphs, assign the previous tick's channel mask to each `state.Signals` before calling `Step`. After each successful call, OR the resulting `state.Signals` into a separate mask that started at zero. Publish that mask after every instance has stepped. This keeps delivery independent of iteration order.
 
-Run the integration tests from the workspace root.
+Run the integration tests from the repository root.
 
 ```sh
-CGO_ENABLED=0 go test ./core/gameplay ./editor-src/studio -run 'Gameplay|Signal|Approach|StandaloneMatchesECS|PluginFixedTick|PulseBranch|InvalidGraph'
+CGO_ENABLED=0 go test ./core/gameplay ./editor/studio -run 'Gameplay|Signal|Approach|StandaloneMatchesECS|PluginFixedTick|PulseBranch|InvalidGraph'
 ```

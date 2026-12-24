@@ -89,7 +89,7 @@ Use the [lightweight MCP launcher](docs/agent-lite.md) to step a simulation from
 
 `go run ./cmd/newgame -module example.com/mygame ../mygame` creates a small game to change. [Make a game](docs/getting-started.md) goes on from there to editing, testing and packaging.
 
-To start from scratch, see [NewSimulation](trogon.go) and its [test](trogon_test.go), or pick individual [modules](docs/repositories.md).
+To start from scratch, see [NewSimulation](trogon.go) and its [test](trogon_test.go), or pick individual [packages](docs/repositories.md).
 
 Write a plugin in Go with `core.Plugin` and compile it into the game. The [platforms example](examples/platforms) moves entities on the fixed tick and renders the result. Use [process plugins](plugin/README.md) to call a separate Go, Rust, C++ or other executable instead. The three example plugins steer a crowd with a cached flow field and Trogon navigation checks every step.
 
@@ -100,14 +100,14 @@ GOWORK=off bash tools/check.sh -short   # integration checks
 (cd tools/lint && go run ./cmd/sdkmatrix)  # the fork versions of this checkout
 ```
 
-[Working with the modules](docs/modules.md) sets up a workspace with all of them. Read [CONTRIBUTING](CONTRIBUTING.md) and the [release policy](docs/versions.md) before you send a change.
+[Working with the engine folders](docs/modules.md) explains what to test and how to edit a fork next to the engine. Read [CONTRIBUTING](CONTRIBUTING.md) and the [release policy](docs/versions.md) before you send a change.
 
 ## Native GPU roadmap
 
 [platform](https://github.com/TrogonEngine/platform) handles windowing, input and presentation. [gpu](https://github.com/TrogonEngine/gpu) provides graphics and compute backends. The native API will target Vulkan first and keep WebGPU available for browsers.
 
 1. **Measure first.** Compare windowed and headless capabilities on the same adapter. Track draw counts and frame times in [Waterworks](https://trogonengine.github.io/docs/waterworks/).
-2. **Prototype on Vulkan.** Move window device creation from `platform` to `gpu` and expose memory and synchronization controls. Keep scene passes in [render](https://github.com/TrogonEngine/render) and compile WGSL to SPIR-V with [shader](https://github.com/TrogonEngine/shader).
+2. **Prototype on Vulkan.** Move window device creation from `platform` to `gpu` and expose memory and synchronization controls. Keep scene passes in [render](https://github.com/TrogonEngine/trogon/tree/main/render) and compile WGSL to SPIR-V with [shader](https://github.com/TrogonEngine/shader).
 3. **Verify and expand.** Verify that culling preserves every pixel. Compare draw counts and require no regression in p99 frame time on the same route. Then bring the API to Direct3D 12 and Metal. Keep software rendering and headless tests.
 
 ## Documentation

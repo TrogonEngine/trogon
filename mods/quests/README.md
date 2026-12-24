@@ -120,7 +120,7 @@ reachable reply.
 Install [The guard's forge](examples/forge/records.json) with
 [The signal light](testdata/port/records.json). The forge adds recipes,
 two weapons, a coat, a tonic and an alternative quest. Run the
-[example tests](items_test.go) with `go test ./quests` from the module root.
+[example tests](items_test.go) with `go test ./quests` from the `mods` folder.
 
 A gear item has a `slot` such as `hand` or `body`. Slot names use the
 manifest ID character and length rules. Optional `damage` and `armor`

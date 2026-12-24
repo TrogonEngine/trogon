@@ -1,6 +1,6 @@
 # Distribute tool as a plugin
 
-Run from the editor module root. The example copies the fence scene, adds a `Distribute` plugin to the app, and uses it to space the three middle posts evenly between the first and the last. It then tests undo and redo, saves and reopens the copy, and prints each post's position before and after.
+Run from the `editor` folder. The example copies the fence scene, adds a `Distribute` plugin to the app, and uses it to space the three middle posts evenly between the first and the last. It then tests undo and redo, saves and reopens the copy, and prints each post's position before and after.
 
 ```sh
 CGO_ENABLED=0 go run ./examples/distribute -project ./examples/distribute

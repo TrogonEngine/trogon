@@ -10,7 +10,7 @@ Mix game audio from PCM clips and Ogg Vorbis streams, with voice limits, buses, 
 Use Go 1.27 or later. Run this command inside your Go module.
 
 ```sh
-go get github.com/trogonengine/mixer@latest
+go get github.com/trogonengine/trogon@latest
 ```
 
 ## Try it
@@ -23,7 +23,7 @@ go test -v ./null -run '^TestOfflineLoopAcrossPartialCallbacks$'
 
 ## Playback
 
-Create a mixer with `mixer.New(format, voiceLimit)`. Send it the commands of `github.com/trogonengine/core/contracts/audio` from one goroutine, and call `Render` from one audio callback.
+Create a mixer with `mixer.New(format, voiceLimit)`. Send it the commands of `github.com/trogonengine/trogon/core/contracts/audio` from one goroutine, and call `Render` from one audio callback.
 
 For deterministic playback, pass `m.Render` to `null.Device.Start` and advance the device by an exact number of frames.
 

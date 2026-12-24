@@ -5,7 +5,7 @@ Particle effects for 3D and 2D, computed on the CPU. They follow the simulation 
 ## Install
 
 ```sh
-go get github.com/trogonengine/effects@latest
+go get github.com/trogonengine/trogon@latest
 ```
 
 Needs Go 1.27 or later.
@@ -20,8 +20,8 @@ package main
 import (
 	"fmt"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/effects"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/effects"
 )
 
 func main() {
@@ -119,7 +119,7 @@ go run ./cmd/effectgen -kind explosion -2d -seed 7 -set sources.sparks.speed=12 
 
 ## Light and shaders
 
-A source's [`Look`](look.go) says how much of the scene's light its particles take, how much passes through them and whether they are round. Its `Texture` names an image drawn over each particle; [`Play.Textures`](system.go) turns the name into the renderer's texture. `Atlas` and `Flipbook` animate the image's frames, `Blend` is `additive` or `premultiplied`, and `Soft` fades particles near the scene behind them. `Heat` makes the air around particles shimmer; with the blend `unseen` only that shows, for the air over a fire or behind an engine. Textures and flipbooks work in 2D and 3D. Depth fading and heat require a 3D scene. [`Glow`](glow.go) does the reverse: it is a light the effect casts on the scene. Both work in 3D and in the renderer's [2D scene](https://github.com/TrogonEngine/render/tree/main/scene2d).
+A source's [`Look`](look.go) says how much of the scene's light its particles take, how much passes through them and whether they are round. Its `Texture` names an image drawn over each particle; [`Play.Textures`](system.go) turns the name into the renderer's texture. `Atlas` and `Flipbook` animate the image's frames, `Blend` is `additive` or `premultiplied`, and `Soft` fades particles near the scene behind them. `Heat` makes the air around particles shimmer; with the blend `unseen` only that shows, for the air over a fire or behind an engine. Textures and flipbooks work in 2D and 3D. Depth fading and heat require a 3D scene. [`Glow`](glow.go) does the reverse: it is a light the effect casts on the scene. Both work in 3D and in the renderer's [2D scene](https://github.com/TrogonEngine/trogon/tree/main/render/scene2d).
 
 Give the renderer an effect's shaders before its first frame. Without them the particles are soft discs.
 
@@ -136,7 +136,7 @@ fn surface(p: Particle) -> Surface {
 }
 ```
 
-[particle.wgsl](https://github.com/TrogonEngine/render/blob/main/shaders/particle.wgsl) lists what a shader can read, return and call. `StockShader` returns the text of the nine that come with the module, to start from.
+[particle.wgsl](https://github.com/TrogonEngine/trogon/blob/main/render/shaders/particle.wgsl) lists what a shader can read, return and call. `StockShader` returns the text of the nine that come with the module, to start from.
 
 ## Change anything
 

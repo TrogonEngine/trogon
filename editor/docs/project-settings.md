@@ -239,9 +239,9 @@ func (p AudioPlugin) Build(app *core.App) error {
 }
 ```
 
-Import `github.com/trogonengine/editor/project/module` in the shared package. Only the Studio plugin needs `github.com/trogonengine/editor/extension`. Compose that plugin in `studio.Config.Plugins`. Register during **Build**, before Studio takes its snapshot in **Init**. Duplicate page IDs and invalid descriptors fail registration.
+Import `github.com/trogonengine/trogon/editor/project/module` in the shared package. Only the Studio plugin needs `github.com/trogonengine/trogon/editor/extension`. Compose that plugin in `studio.Config.Plugins`. Register during **Build**, before Studio takes its snapshot in **Init**. Duplicate page IDs and invalid descriptors fail registration.
 
-The game calls `audio.Resolve(file.Values.ModuleLayers(target, nil)...)`, checks the error and reads `fields["voices"].Value.(int)` when `fields["voices"].Enabled`. A host writing settings directly should call `file.Values.CheckModules(pages)` before `file.Save(file.Values)`. Studio performs this check for every registered provider, saved profile and platform before Apply. See the [renderer adapter](https://github.com/TrogonEngine/editor/blob/main/project/launch/modules.go) for a working consumer.
+The game calls `audio.Resolve(file.Values.ModuleLayers(target, nil)...)`, checks the error and reads `fields["voices"].Value.(int)` when `fields["voices"].Enabled`. A host writing settings directly should call `file.Values.CheckModules(pages)` before `file.Save(file.Values)`. Studio performs this check for every registered provider, saved profile and platform before Apply. See the [renderer adapter](https://github.com/TrogonEngine/trogon/blob/main/editor/project/launch/modules.go) for a working consumer.
 
 ## Which settings take effect?
 
@@ -286,10 +286,10 @@ Game hosts can read the project file before constructing the window and renderer
 package game
 
 import (
-    "github.com/trogonengine/editor/project"
-    "github.com/trogonengine/editor/project/launch"
-    "github.com/trogonengine/render"
-    "github.com/trogonengine/render/window"
+    "github.com/trogonengine/trogon/editor/project"
+    "github.com/trogonengine/trogon/editor/project/launch"
+    "github.com/trogonengine/trogon/render"
+    "github.com/trogonengine/trogon/render/window"
 )
 
 func defaults(root string) (string, window.Config, render.Config, error) {

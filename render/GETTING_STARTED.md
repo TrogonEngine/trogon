@@ -5,7 +5,7 @@ Draw 3D worlds and 2D sprites in a window or render them to an image. Both the G
 ## Install
 
 ```sh
-go get github.com/trogonengine/render@latest
+go get github.com/trogonengine/trogon@latest
 ```
 
 Needs Go 1.27 or later.
@@ -303,7 +303,7 @@ values headlessly and on screen.
 and cast shadows with `Height`, and catch light on their edges with `Bevel` and
 `Shine`. `Lighting` holds the ambient light, a sun and point lights in
 front of the scene. `Effects` places the particles and lights of an
-[effect](https://github.com/TrogonEngine/effects) between the sprites' layers.
+[effect](https://github.com/TrogonEngine/trogon/tree/main/effects) between the sprites' layers.
 A sprite with no `Light` keeps its exact colour.
 
 `Scene.TileMaps` draws tile maps (core's `map2d.Tilemap`, as Studio paints

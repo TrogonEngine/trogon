@@ -7,7 +7,7 @@ Find out why a frame was slow. This plugin times every frame, reports hitches, n
 ## Install
 
 ```sh
-go get github.com/trogonengine/diagnostics@latest
+go get github.com/trogonengine/trogon@latest
 ```
 
 Needs Go 1.27 or later.
@@ -23,9 +23,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/perf"
-	"github.com/trogonengine/diagnostics"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/perf"
+	"github.com/trogonengine/trogon/diagnostics"
 )
 
 func main() {

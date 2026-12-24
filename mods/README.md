@@ -1,6 +1,6 @@
 # Trogon Mods
 
-Build a mod manager into a game or run gameplay handlers in a headless simulation. The module has no dependency on the SDK, renderer or asset plugin. Use Go 1.27.1.
+Build a mod manager into a game or run gameplay handlers in a headless simulation. It does not depend on the renderer or the asset plugin. Use Go 1.27.1.
 
 [Author a data mod, patch another mod, or integrate the developer APIs](AUTHORING.md).
 
@@ -38,7 +38,7 @@ The generated game demonstrates an RPG. A different game can use only
 asset overrides, or supply its own record schema and script actions.
 Signing and downloads require an explicit import of [distribution](distribution).
 
-Import packages under `github.com/trogonengine/mods`. The examples alias
+Import packages under `github.com/trogonengine/trogon/mods`. The examples alias
 `runtime` as `modruntime` to distinguish it from Go’s runtime. Use the
 matching Trogon Assets checkout for pack support. The game passes
 `manager.Options{OpenPack: assets.OpenModPack}` to the CLI and menu.
@@ -56,7 +56,7 @@ no decoder is rejected as a unit.
   the mod plugin alone. A game plugin can declare `OptionalAfter` for
   `modruntime.CapMods` and get the resource during Init.
 - **Windowed controls.** Add `menu.New(win, options)` from
-  `github.com/trogonengine/mods/menu` to a windowed app with the render
+  `github.com/trogonengine/trogon/mods/menu` to a windowed app with the render
   plugin. The F1 overlay saves keyboard and mouse changes for the next launch.
   Provide the same options to the CLI via `options.Command(os.Stdout, args...)`,
   where args starts with `list`, `install`, `verify`, `enable`, `disable`, `order`,

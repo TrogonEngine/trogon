@@ -6,7 +6,7 @@ Simulate rigid bodies and characters, and query collisions in 2D and 3D.
 
 ## Walk up a slope
 
-Run this [example](example_ground_test.go) from the repository root with Go 1.27 or later.
+Run this [example](example_ground_test.go) from the `physics` folder with Go 1.27 or later.
 
 ```sh
 go test -v -run '^Example_terrain$' .

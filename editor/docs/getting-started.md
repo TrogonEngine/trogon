@@ -9,8 +9,8 @@ Use Studio to edit 3D scenes, 2D maps, game screens and character presets. **Pla
 You need a desktop and Go 1.27 or later. Run these commands in a shell to open the [minimal project](../examples/minimal) from source.
 
 ```sh
-git clone https://github.com/TrogonEngine/editor.git
-cd editor
+git clone https://github.com/TrogonEngine/trogon.git
+cd trogon/editor
 CGO_ENABLED=0 go run ./cmd/studio -project examples/minimal
 ```
 
@@ -45,7 +45,7 @@ Choose **Build game** at the foot of the Studio menu. Pick the system and a fold
 Install the standalone `studio` command once. It builds the current main revision. Keep Go on your PATH so Studio can build future releases. [Manage update timing and live reload](#manage-updates).
 
 ```sh
-CGO_ENABLED=0 go install github.com/trogonengine/editor/cmd/studio@main
+CGO_ENABLED=0 go install github.com/trogonengine/trogon/editor/cmd/studio@main
 ```
 
 Add the Go executable directory to your PATH if needed. Use `go env GOBIN` to find it. If that prints a blank line, use `$(go env GOPATH)/bin`. Run `studio` to see the start page, or pass your project's path.
@@ -318,7 +318,7 @@ Studio writes the [character preset](characters.md) and leaves the source parts 
 
 Studio places point, spot and directional lights from `KHR_lights_punctual` with their parent transforms, including rigs with no mesh. Point and spot lights with no range use a radius based on brightness. The scene can contain one directional light. It takes the place of the preview sun until you remove it. Studio declines the entire placement if it would add a second sun. Undo removes the model and its lights together.
 
-The [assets guide](https://github.com/TrogonEngine/assets#work-in-blender-and-other-programs) also covers Inkscape drawings, compressed audio and the Blender add-on for sending changes without saving.
+The [assets guide](https://github.com/TrogonEngine/trogon/tree/main/assets#work-in-blender-and-other-programs) also covers Inkscape drawings, compressed audio and the Blender add-on for sending changes without saving.
 
 ### Impostors
 
@@ -354,7 +354,7 @@ Choose **Add object → Camera** to add a camera that sees what you see now. Whi
 
 Choose **Add object → Terrain**. Generated ground replaces the grid, and new objects and models land on the surface. Adjust the seed, view distance and other settings with the inspector's **−/+** buttons. Each change is one undo step. The inspector explains incompatible settings.
 
-The scene stores the generation settings. Use the [terrain plugin](https://github.com/TrogonEngine/worlds) in a game to reproduce the same surface, or supply your own plugin to Studio for custom colors and trees.
+The scene stores the generation settings. Use the [terrain plugin](https://github.com/TrogonEngine/trogon/tree/main/worlds) in a game to reproduce the same surface, or supply your own plugin to Studio for custom colors and trees.
 
 ### Generated content
 

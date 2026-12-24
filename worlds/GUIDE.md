@@ -5,7 +5,7 @@ Generate terrain, roads and interiors from a seed. The same seed and coordinates
 ## Install
 
 ```sh
-go get github.com/trogonengine/worlds@latest
+go get github.com/trogonengine/trogon@latest
 ```
 
 Needs Go 1.27 or later.
@@ -30,7 +30,7 @@ The road preview covers 128 × 128 metres. Look for the hub (`@`), landmarks (`0
 
 ## Terrain
 
-Start with [`worlds.New(worlds.DefaultConfig())`](terrain.go). X and Z are in metres, heights in centimetres. A [`procedural.Region`](https://github.com/TrogonEngine/procedural) includes the minimum coordinates and excludes the maximum. For example, `MinX: -32, MaxX: 32` covers columns −32 through 31.
+Start with [`worlds.New(worlds.DefaultConfig())`](terrain.go). X and Z are in metres, heights in centimetres. A [`procedural.Region`](https://github.com/TrogonEngine/trogon/tree/main/procedural) includes the minimum coordinates and excludes the maximum. For example, `MinX: -32, MaxX: 32` covers columns −32 through 31.
 
 For **tiles**, `Terrain.Walk` emits one `Cell` per square metre. The default path follows Z = 0 at 80 cm. A `tree` material marks a placement. `TreePercent` controls how often trees appear on grass.
 
@@ -74,7 +74,7 @@ The [optional life plugin](life/README.md) adds NPC schedules, roaming, dynamic 
 
 ## In a game
 
-The [`terrain`](terrain) plugin puts the ground, roads and props in a running Trogon App. The [headless example](terrain/example_test.go) starts with a world and a terrain plugin. Import `github.com/trogonengine/core/world` as `worldplugin`.
+The [`terrain`](terrain) plugin puts the ground, roads and props in a running Trogon App. The [headless example](terrain/example_test.go) starts with a world and a terrain plugin. Import `github.com/trogonengine/trogon/core/world` as `worldplugin`.
 
 ```go
 cfg := terrain.DefaultConfig()

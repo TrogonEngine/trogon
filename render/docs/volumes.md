@@ -25,7 +25,7 @@ packet.Volumes = append(packet.Volumes, gfx.Volume{
 
 ## OpenVDB files and sequences
 
-The assets module bakes `.vdb` files, one or a numbered sequence, into a [clip](https://github.com/TrogonEngine/assets/blob/main/GUIDE.md#openvdb-volumes). In a scene, name its GUID in the `gfx.volume` component of any entity: it needs no mesh. The component plays the clip with the game's time, unpacks frames on a worker before they are due, and shares a frame between the entities that show it. The last frame stays while a worker is late.
+The assets module bakes `.vdb` files, one or a numbered sequence, into a [clip](https://github.com/TrogonEngine/trogon/blob/main/assets/GUIDE.md#openvdb-volumes). In a scene, name its GUID in the `gfx.volume` component of any entity: it needs no mesh. The component plays the clip with the game's time, unpacks frames on a worker before they are due, and shares a frame between the entities that show it. The last frame stays while a worker is late.
 
 Without a scene, open the clip yourself:
 

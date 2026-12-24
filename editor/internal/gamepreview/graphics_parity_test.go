@@ -12,8 +12,8 @@ import (
 	"github.com/trogonengine/trogon/editor/internal/framepipe"
 )
 
-// Use Studio's actual build, child lifetime and frame transport. The room
-// fixture belongs to the SDK workspace. Regular editor runs need no SDK.
+// Use Studio's actual build, child lifetime and frame transport on the
+// room of examples/lightroom.
 func TestLightRoomPreview(t *testing.T) {
 	root := os.Getenv("TROGON_LIGHTROOM_CAPTURE")
 	if root == "" {
@@ -22,7 +22,7 @@ func TestLightRoomPreview(t *testing.T) {
 	if !filepath.IsAbs(root) {
 		t.Fatal("capture directory must be absolute")
 	}
-	dir, err := filepath.Abs("../../../trogon/examples/lightroom")
+	dir, err := filepath.Abs("../../../examples/lightroom")
 	if err != nil {
 		t.Fatal(err)
 	}

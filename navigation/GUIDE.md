@@ -5,7 +5,7 @@ Find paths across grids and steer crowds along them. Areas can cost more, doors 
 ## Install
 
 ```sh
-go get github.com/trogonengine/navigation@latest
+go get github.com/trogonengine/trogon@latest
 ```
 
 Needs Go 1.27 or later. The package name is `nav`.
@@ -30,7 +30,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/trogonengine/navigation"
+	"github.com/trogonengine/trogon/navigation"
 )
 
 func main() {

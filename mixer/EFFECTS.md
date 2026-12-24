@@ -1,6 +1,6 @@
 # Bus effects and room reverb
 
-Create a mixer with `mixer.New(format, voiceLimit)`. The examples use `audio` from `github.com/trogonengine/core/contracts/audio`.
+Create a mixer with `mixer.New(format, voiceLimit)`. The examples use `audio` from `github.com/trogonengine/trogon/core/contracts/audio`.
 
 ## Configure a chain
 

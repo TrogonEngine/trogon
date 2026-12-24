@@ -55,8 +55,8 @@ known virtual drivers fail qualification.
 
 ## Offline bundles
 
-Use Go 1.27.1, Bash, zip and either sha256sum or shasum. The [standalone checkout](../../standalone/README.md)
-can be prepared with `bash standalone/prepare.sh` before disconnecting.
+Use Go 1.27.1, Bash, zip and either sha256sum or shasum. Run
+`GOWORK=off go mod download` before disconnecting, then these commands from the `render` folder.
 
 ```sh
 export GOWORK=off GOPROXY=off

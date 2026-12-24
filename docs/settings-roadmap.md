@@ -24,9 +24,9 @@ Use the [repository map](repositories.md) to choose the owner. Start with an ada
 
 ## 1. Common infrastructure
 
-[Studio PR #41](https://github.com/TrogonEngine/editor/pull/41) connects registration, storage and the [renderer adapter](https://github.com/TrogonEngine/editor/blob/main/project/launch/modules.go). The [Studio tests](https://github.com/TrogonEngine/editor/blob/main/studio/module_settings_test.go) remove the provider, save an unrelated change and restore the original ceiling. Project values, a named setup, target OS, optional device settings and launch arguments apply in that order after module defaults. Personal settings stay separate.
+[Studio PR #41](https://github.com/TrogonEngine/editor/pull/41) connects registration, storage and the [renderer adapter](https://github.com/TrogonEngine/trogon/blob/main/editor/project/launch/modules.go). The [Studio tests](https://github.com/TrogonEngine/trogon/blob/main/editor/studio/module_settings_test.go) remove the provider, save an unrelated change and restore the original ceiling. Project values, a named setup, target OS, optional device settings and launch arguments apply in that order after module defaults. Personal settings stay separate.
 
-Run the [headless example](https://github.com/TrogonEngine/editor/tree/main/examples/module-settings) from an editor checkout to reproduce S03.
+Run the [headless example](https://github.com/TrogonEngine/trogon/tree/main/editor/examples/module-settings) from an editor checkout to reproduce S03.
 
 ```sh
 go run ./examples/module-settings
@@ -40,13 +40,13 @@ go run ./examples/module-settings -profile Compact
 
 Both runs upload the same eight textures. These measurements exercise the renderer’s mip selection on the null device. Physical GPU performance and hardware tier selection remain separate work.
 
-For S04, open Project settings, star a field and try **Modified**. [Export one group](https://trogonengine.github.io/docs/editor/project-settings/#transfer-settings-between-projects) and preview it in another project. **Discard** keeps the old draft. **Use in draft** lets you revert individual changes before applying. The [preset tests](https://github.com/TrogonEngine/editor/blob/main/studio/presets_test.go) exercise validation, cancellation and reopening.
+For S04, open Project settings, star a field and try **Modified**. [Export one group](https://trogonengine.github.io/docs/editor/project-settings/#transfer-settings-between-projects) and preview it in another project. **Discard** keeps the old draft. **Use in draft** lets you revert individual changes before applying. The [preset tests](https://github.com/TrogonEngine/trogon/blob/main/editor/studio/presets_test.go) exercise validation, cancellation and reopening.
 
 See [workspace verification](#workspace-verification) for the current S05 and S06 coverage.
 
 | ID | Lead | Work | Acceptance test |
 | --- | --- | --- | --- |
-| S01 | editor | **Implemented** · Register settings alongside the existing [extension commands](https://github.com/TrogonEngine/editor/blob/main/extension/extension.go). Define stable module and field IDs, type, unit, range, labels, scope, default, dependencies and when a change takes effect. | Two independent plugins register pages in either order. Search, reset, keyboard navigation and Review work in both. Duplicate keys fail with the owning module named. |
+| S01 | editor | **Implemented** · Register settings alongside the existing [extension commands](https://github.com/TrogonEngine/trogon/blob/main/editor/extension/extension.go). Define stable module and field IDs, type, unit, range, labels, scope, default, dependencies and when a change takes effect. | Two independent plugins register pages in either order. Search, reset, keyboard navigation and Review work in both. Duplicate keys fail with the owning module named. |
 | S02 | editor | **Implemented** · Store module data under a dedicated namespace. Keep unknown module payloads opaque. Separate personal, shared, platform and transient values. | Open without one plugin, save a different field and restore the plugin. Its data survives. Invalid values and conflicting writes leave the prior state intact. |
 | S03 | render | **Implemented** · Build the first adapter around a real renderer option such as the texture budget. Let a host compose it without importing desktop UI into the runtime. | A minimal host receives the saved budget and reports an observable change in texture residency under load. Check headless loading separately. |
 | S04 | editor | **Implemented** · Show effective value and source, dependencies, modified-only filter, favorites, per-field reset, scoped import and export. | Preview an import from a second project. Reject incompatible paths, show exactly what changes, cancel without writes, then apply and reopen. |
@@ -125,7 +125,7 @@ Epic's [device profiles](https://dev.epicgames.com/documentation/unreal-engine/s
 
 ## Workspace verification
 
-The current editor checkout includes [renderer configuration reports](https://github.com/TrogonEngine/editor/blob/main/docs/project-settings.md#inspect-the-effective-renderer-configuration) for S05. The editor and sample accept the same profile, target and transient renderer flags. This covers configured renderer values before runtime device selection. Other providers still need adapters.
+The current editor checkout includes [renderer configuration reports](https://github.com/TrogonEngine/trogon/blob/main/editor/docs/project-settings.md#inspect-the-effective-renderer-configuration) for S05. The editor and sample accept the same profile, target and transient renderer flags. This covers configured renderer values before runtime device selection. Other providers still need adapters.
 
 S06 now allows embedded hosts to supply optional plugins. Studio checks capabilities before saving, indicates the restart requirement and preserves data when a plugin is disabled. The Distribute example supplies one optional command. A host with no optional providers has no plugin selector.
 

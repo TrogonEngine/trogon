@@ -9,16 +9,15 @@ Draw 2D and 3D scenes in Go, in a window or offscreen, using the GPU or software
 Use Go 1.27 or later. Run this command inside your Go module.
 
 ```sh
-go get github.com/trogonengine/render@latest
+go get github.com/trogonengine/trogon@latest
 ```
 
 Build the checkout with `GOWORK=off CGO_ENABLED=0 go build -mod=readonly ./...`.
-See the [standalone build](standalone/README.md) for offline preparation
-and the [physical GPU tests](cmd/qualify/README.md) for device checks.
+See the [physical GPU tests](cmd/qualify/README.md) for device checks.
 
 ## Try it
 
-From the repository root, run the [sprite demo](cmd/scene2d) and drag a tile over the 3D scene with the left mouse button.
+From the `render` folder, run the [sprite demo](cmd/scene2d) and drag a tile over the 3D scene with the left mouse button.
 
 ```sh
 go run ./cmd/scene2d -integer -3d

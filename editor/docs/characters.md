@@ -1,6 +1,6 @@
 # Digital humans
 
-A `.character` preset is a reusable digital human. Package [character](../character) reads it, assembles it with the [characters](https://github.com/TrogonEngine/characters) module and journals edits like scenes and screens. It reads part sources and never writes them.
+A `.character` preset is a reusable digital human. Package [character](../character) reads it, assembles it with the [characters](https://github.com/TrogonEngine/trogon/tree/main/characters) module and journals edits like scenes and screens. It reads part sources and never writes them.
 
 | Field | Holds |
 | --- | --- |
