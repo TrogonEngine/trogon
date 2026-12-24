@@ -36,7 +36,8 @@ func TestSettingsPanel(t *testing.T) {
 		}
 		t.Fatal("missing button", id)
 	}
-	click("settings")
+	click("menu")
+	click("sheet/menu/studio.settings")
 	e.execute(platform.KeyN, true)
 	e.hit(image.Pt(480, 300), size, false)
 	if !e.panelOpen || e.unsaved() || !e.busy() {

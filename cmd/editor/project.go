@@ -45,6 +45,7 @@ func configureProject(cfg *studio.Config, flags *flag.FlagSet) []error {
 			use("character", project.Startup{Character: startup.Character}, startup.Character, &cfg.Character)
 		}
 	}
+	cfg.KeepScenes = !explicit["scene"] && !cfg.StartPage
 	if r := cfg.Resume; r != nil && r.Scenes != "" {
 		cfg.Scenes, cfg.Screen, cfg.Character = r.Scenes, r.Screen, r.CharacterPath
 	} else if !explicit["scene"] && !cfg.Recover && cfg.Resume == nil && !strings.Contains(cfg.Scenes, ",") {

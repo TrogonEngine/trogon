@@ -1,0 +1,267 @@
+package studio
+
+import (
+	"fmt"
+	"image"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/trogonengine/core/contracts/platform"
+)
+
+// matches reports whether every word of the query is in the text.
+func matches(query, text string) bool {
+	text = strings.ToLower(text)
+	for word := range strings.FieldsSeq(strings.ToLower(query)) {
+		if !strings.Contains(text, word) {
+			return false
+		}
+	}
+	return true
+}
+
+// openCommands is the search over everything Studio can do.
+func (e *studio) openCommands() {
+	list := e.commandList()
+	e.showSheet(&sheet{name: "commands", title: "Commands", ask: "Type what you want to do", rows: func(query string) []sheetRow {
+		var on, off []sheetRow
+		for i := range list {
+			c := &list[i]
+			if !matches(query, c.label+" "+c.group) || c.id == "help.commands" || c.id == "view.all.alt" {
+				continue
+			}
+			row := sheetRow{id: c.id, label: c.label, note: c.group, key: e.keyLabel(c), do: func() {
+				e.closeSheet()
+				e.runCommand(c)
+			}}
+			if err := e.whyOff(c); err != nil {
+				row.off = err.Error()
+				off = append(off, row)
+			} else {
+				on = append(on, row)
+			}
+		}
+		return append(on, off...)
+	}})
+}
+
+// openMainMenu lists the commands about the whole project. The top bar has
+// no room for a button of each.
+func (e *studio) openMainMenu() {
+	list := e.commandList()
+	e.showSheet(&sheet{name: "menu", title: "Studio menu", rows: func(string) []sheetRow {
+		var rows []sheetRow
+		for _, it := range [][2]string{
+			{"scene.new", "add"}, {"scene.open", "assets"}, {"project.open", "scene-file"}, {"file.save", "save"},
+			{"edit.history", "undo"}, {"help.commands", "search"}, {"help.shortcuts", "button"}, {"project.settings", "settings"}, {"studio.settings", "settings"},
+		} {
+			c := findCommand(list, it[0])
+			row := sheetRow{id: c.id, icon: it[1], label: c.label, key: e.keyLabel(c), do: func() {
+				e.closeSheet()
+				e.runCommand(c)
+			}}
+			if err := e.whyOff(c); err != nil {
+				row.off = err.Error()
+			}
+			rows = append(rows, row)
+		}
+		return rows
+	}})
+}
+
+// openShortcuts lists every key. A press on a row changes its key.
+func (e *studio) openShortcuts() {
+	s := &sheet{name: "shortcuts", title: "Shortcuts", ask: "Find a shortcut"}
+	const hint = "Choose a row to change its key"
+	s.note = hint
+	list := e.commandList()
+	var take *command // who has the key that was pressed last
+	var wanted chord
+	stop := func() { s.listen, s.note, take = nil, hint, nil }
+	change := func(c *command) {
+		take = nil
+		s.problem = ""
+		s.note = "Press the new key for “" + c.label + "”. Backspace takes its key away, Esc cancels"
+		s.listen = func(key chord) {
+			s.problem = ""
+			if key.key == platform.KeyEscape {
+				stop()
+				return
+			}
+			if key == (chord{key: platform.KeyBackspace}) {
+				if s.problem = e.setShortcut(c, chord{}, nil); s.problem == "" {
+					stop()
+				}
+				return
+			}
+			if err := key.free(); err != nil {
+				s.problem = sentence(err)
+				return
+			}
+			other := e.keyHolder(list, c, key)
+			if other != nil && (take != other || wanted != key) {
+				if other.id == "play.toggle" {
+					s.problem = "Play has " + key.String() + ". Give Play another key first"
+					return
+				}
+				take, wanted = other, key
+				s.problem = fmt.Sprintf("“%s” has %s. Press it again to take it", other.label, key)
+				return
+			}
+			if s.problem = e.setShortcut(c, key, other); s.problem == "" {
+				stop()
+			}
+		}
+	}
+	s.rows = func(query string) []sheetRow {
+		var rows []sheetRow
+		group := ""
+		changed := e.changedKeys()
+		add := func(title string, row sheetRow) {
+			if title != group {
+				group = title
+				rows = append(rows, sheetRow{heading: true, label: title})
+			}
+			rows = append(rows, row)
+		}
+		for i := range list {
+			c := &list[i]
+			key := e.keyLabel(c)
+			if !matches(query, c.label+" "+c.group+" "+key) {
+				continue
+			}
+			row := sheetRow{id: c.id, label: c.label, key: key, do: func() { change(c) }}
+			if c.where != everywhere && c.where != inScene {
+				row.note = sentence(errorText(c.where.String()))
+			}
+			if key == "" {
+				row.note = "No key"
+			}
+			if e.apply == nil {
+				row.do = nil
+			}
+			if _, ok := changed[c.id]; ok {
+				row.mark = true
+				row.side = &popupItem{action{icon: "undo", label: "Reset"}, func() { stop(); s.problem = e.resetShortcut(list, c) }}
+			}
+			add(c.group, row)
+		}
+		for _, g := range fixedKeys {
+			for _, k := range g.rows {
+				if matches(query, k[0]+" "+k[1]+" "+g.group) {
+					add(g.group, sheetRow{label: k[1], key: k[0], dim: true})
+				}
+			}
+		}
+		s.foot = nil
+		if len(changed) > 0 {
+			s.foot = []popupItem{{action{icon: "undo", label: "Reset all"}, func() { stop(); s.problem = e.changeShortcuts("", nil) }}}
+		}
+		return rows
+	}
+	if e.apply == nil {
+		s.note = ""
+	}
+	e.showSheet(s)
+}
+
+// share reports whether a and b can meet in one view.
+func (c *command) shares(o *command) bool {
+	return c.where&o.where != 0 && c.graph*o.graph >= 0
+}
+
+// keyHolder is the command that key belongs to now, in a view where c works too.
+func (e *studio) keyHolder(list []command, c *command, key chord) *command {
+	s := e.personal()
+	for i := range list {
+		o := &list[i]
+		if o.id == c.id {
+			continue
+		}
+		if o.shares(c) && e.keyOf(o) == key || o.fn != nil && key.function() != 0 && *o.fn(&s) == key.function() {
+			return o
+		}
+	}
+	return nil
+}
+
+// setShortcut gives key to c and takes it from its holder. It returns what
+// went wrong, for the list to show.
+func (e *studio) setShortcut(c *command, key chord, holder *command) string {
+	if strings.ContainsAny(c.id, " |") {
+		return "This command cannot have a key"
+	}
+	keys := maps.Clone(e.changedKeys())
+	if keys == nil {
+		keys = map[string]chord{}
+	}
+	s := e.personal()
+	if holder != nil {
+		if holder.fn != nil && key.function() != 0 && *holder.fn(&s) == key.function() {
+			*holder.fn(&s) = 0
+		} else {
+			keys[holder.id] = chord{}
+		}
+	}
+	if n := key.function(); n > 0 && c.fn != nil {
+		*c.fn(&s) = n // the same setting as on the Shortcuts page
+		delete(keys, c.id)
+	} else {
+		keys[c.id] = key
+	}
+	if key.key == 0 && c.fn != nil && c.id != "play.toggle" {
+		*c.fn(&s) = 0
+	}
+	if key == c.key {
+		delete(keys, c.id)
+	}
+	return e.changeShortcuts(formatShortcuts(keys), &s)
+}
+
+// resetShortcut gives c its own key back. Whoever took that key loses it.
+func (e *studio) resetShortcut(list []command, c *command) string {
+	var holder *command
+	if c.key.key != 0 {
+		holder = e.keyHolder(list, c, c.key)
+	}
+	return e.setShortcut(c, c.key, holder)
+}
+
+func (e *studio) changeShortcuts(text string, s *Settings) string {
+	if s == nil {
+		all := e.personal()
+		s = &all
+	}
+	s.Shortcuts = text
+	e.change(*s)
+	e.painted = image.Point{}
+	if e.prefsFailed {
+		return e.prefsMessage
+	}
+	return ""
+}
+
+// validateShortcuts refuses a file with keys that Studio cannot read and a
+// function key with two meanings.
+func (s Settings) validateShortcuts() error {
+	keys, err := parseShortcuts(s.Shortcuts)
+	if err != nil {
+		return err
+	}
+	for id, key := range keys {
+		if n := key.function(); n > 0 && slices.Contains(s.functionKeysSet(), n) {
+			label := id
+			if c := findCommand(commandTable, id); c != nil {
+				label = c.label
+			}
+			return fmt.Errorf("F%d is the shortcut of “%s”", n, label)
+		}
+	}
+	return nil
+}
+
+func (s Settings) functionKeysSet() []int {
+	keys := s.functionKeys()
+	return slices.DeleteFunc(keys[:], func(n int) bool { return n == 0 })
+}

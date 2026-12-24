@@ -82,6 +82,16 @@ type Config struct {
 	PrepareRestart  PrepareRestart
 	Resume          *Resume // restore view state alongside journal recovery
 	Live            <-chan LiveChange
+	// OpenProject receives the folder that was chosen in place of this
+	// project, once Run has closed the window. Without it Studio offers no
+	// other project.
+	OpenProject func(dir string)
+	// StartPage opens with the list of projects only. Project is then a
+	// folder nobody works in.
+	StartPage bool
+	// KeepScenes opens the scenes that were open last time, even if they
+	// are not the ones in Scenes. Set it when nobody asked for a scene.
+	KeepScenes bool
 }
 
 // Run opens the window and returns when it closes. Call it from the main
@@ -125,7 +135,15 @@ func Run(ctx context.Context, cfg Config) error {
 	if e.resume != nil {
 		e.recover = true
 	}
-	return e.run(ctx)
+	e.openOther, e.start, e.keepTabs = cfg.OpenProject, cfg.StartPage, cfg.KeepScenes
+	if err := e.noteProject(); err != nil {
+		fmt.Fprintln(os.Stderr, "Recent projects:", err)
+	}
+	err := e.run(ctx)
+	if err == nil && e.next != "" && e.openOther != nil {
+		e.openOther(e.next)
+	}
+	return err
 }
 
 type studio struct {
@@ -159,6 +177,7 @@ type studio struct {
 	resume                *Resume
 	liveState
 	preferences
+	filesState
 	updateReady          <-chan string
 	updateVersion        string
 	status               string
@@ -384,6 +403,9 @@ func (e *studio) Init(a *core.App) error {
 	if e.resume != nil {
 		e.resume.Opened = true
 	}
+	if e.start {
+		e.openProjects()
+	}
 	return nil
 }
 
@@ -456,6 +478,12 @@ func (e *studio) Build(a *core.App) error {
 				moved = false
 				continue
 			}
+			if e.sheet != nil {
+				x, y := e.pointerX, e.pointerY
+				post(func() { e.sheetInput(ev, x, y) })
+				moved = false
+				continue
+			}
 			if ev.Device == core.DeviceKeyboard && ev.Code >= platform.KeyF1 && ev.Code <= platform.KeyF12 && (ev.Kind == core.InputPress || ev.Kind == core.InputRelease) {
 				if ev.Kind == core.InputPress {
 					post(func() { e.functionShortcut(ev.Code) })
@@ -488,6 +516,9 @@ func (e *studio) Build(a *core.App) error {
 					}
 					if ev.Kind == core.InputPress && ev.Device == core.DeviceMouse {
 						e.leaveControls()
+					}
+					if ev.Kind == core.InputText && e.typedKey(rune(ev.X)) || ev.Kind == core.InputPress && ev.Device == core.DeviceKeyboard && modifiers[ev.Code] == 0 && e.pressKey(ev.Code, false) {
+						return
 					}
 					e.designInput(ev, x, y)
 				})
@@ -546,6 +577,9 @@ func (e *studio) Build(a *core.App) error {
 						e.assetText(rune(ev.X))
 						return
 					}
+					if e.typedKey(rune(ev.X)) {
+						return
+					}
 					e.dialogueText(rune(ev.X))
 				})
 				continue
@@ -577,7 +611,7 @@ func (e *studio) Build(a *core.App) error {
 			post(func() {
 				if ev.Device == core.DeviceMouse {
 					e.click(x, y, ctrl)
-				} else {
+				} else if !e.pressKey(ev.Code, ctrl) {
 					e.execute(ev.Code, ctrl)
 				}
 			})
@@ -720,6 +754,10 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 		return
 	}
 	e.look = nil
+	if e.sheet != nil {
+		e.sheetKey(key, ctrl)
+		return
+	}
 	if e.menu != nil {
 		if !e.bodyKey(key, ctrl) {
 			e.menuKey(key)

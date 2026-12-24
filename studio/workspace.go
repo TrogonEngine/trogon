@@ -172,6 +172,9 @@ func (e *studio) functionShortcut(code platform.Key) {
 	if e.panelOpen {
 		return
 	}
+	if e.pressKey(code, e.ctrl) {
+		return
+	}
 	switch n {
 	case s.PlayKey:
 		e.execute(keyPlay, false)

@@ -67,6 +67,9 @@ type Settings struct {
 	MoveCM         int  `json:"move_cm"`
 	OrbitPercent   int  `json:"orbit_percent"`
 	ShortcutHints  bool `json:"shortcut_hints"`
+	// Shortcuts holds the keys that differ from Studio's own, as text so
+	// that settings stay comparable. See parseShortcuts.
+	Shortcuts string `json:"shortcuts,omitempty"`
 }
 
 var checkMinutes = []int{15, 30, 60, 120, 360, 720, 1440}

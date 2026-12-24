@@ -209,6 +209,8 @@ func (e *studio) controlKey(key platform.Key, ctrl, shift bool) bool {
 
 func (e *studio) accessScope() string {
 	switch {
+	case e.sheet != nil:
+		return "sheet"
 	case e.menu != nil:
 		return "menu"
 	case e.char.draft != nil:
@@ -272,6 +274,8 @@ func (e *studio) publishAccess(size image.Point) {
 	s := AccessibilitySnapshot{Revision: a.revision, Size: size, Status: e.status}
 	var designer bool
 	switch {
+	case e.sheet != nil:
+		s.Title, s.Status = e.sheet.title, e.sheet.problem
 	case e.assetPanel != nil:
 		s.Title, s.Status = "Assets", e.assetPanel.note
 	case e.panelOpen && e.draft != nil:

@@ -98,6 +98,7 @@ func (e *studio) closeKey(key platform.Key) {
 }
 
 func (e *studio) cancelClose() {
+	e.next = ""
 	e.closing, e.buttons, e.painted = nil, e.buttons[:0], image.Point{}
 }
 

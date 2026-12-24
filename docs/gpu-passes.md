@@ -1,6 +1,7 @@
 # Viewport GPU passes
 
-In the 3D scene editor, choose **GPU passes** in the footer. Studio captures
+In the 3D scene editor, open the **View** menu at the top of the view
+and choose **GPU passes**. Studio captures
 the next viewport frame. Use **Capture** or **R** for another sample,
 the arrow keys to change pages, and **Esc** to close. A capture waits for
 timestamp results once. Closing the report cancels any outstanding request.
@@ -23,7 +24,7 @@ memory excludes driver overhead. GPU timing requires timestamp query support.
 
 ## Inspect pixels
 
-Open a 3D scene with meshes and select **GPU passes** then **Inspect pixels**.
+Open a 3D scene with meshes, choose **GPU passes** in the **View** menu, then **Inspect pixels**.
 The Vulkan renderer traces a snapshot, scaled to fit 800 × 600. Click a pixel
 to read the object, entity, material handle, roughness, mesh memory, LOD and
 depth. Select **Resample** after a change to compare motion between captures.

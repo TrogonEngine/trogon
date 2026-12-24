@@ -25,6 +25,7 @@ type tips struct {
 type tipArea struct {
 	r    image.Rectangle
 	text string
+	keys string // the shortcut, after a tip of one line
 }
 
 const (
@@ -34,28 +35,28 @@ const (
 
 func (p painter) tip(r image.Rectangle, text string) {
 	if text != "" {
-		p.e.tips.areas = append(p.e.tips.areas, tipArea{r, text})
+		p.e.tips.areas = append(p.e.tips.areas, tipArea{r: r, text: text})
 	}
 }
 
 // tipTarget is what a tip could be about now. Focus goes before the pointer.
 func (e *studio) tipTarget() tipArea {
-	if e.menu != nil || e.char.draft != nil || e.drag != nil || e.look != nil || e.access.inactive || e.painted.X == 0 {
+	if e.menu != nil || e.sheet != nil || e.closing != nil || e.game.host != nil || e.char.draft != nil || e.drag != nil || e.look != nil || e.access.inactive || e.painted.X == 0 {
 		return tipArea{}
 	}
 	if e.access.focus != "" {
 		if at := e.focusedControl(); at >= 0 {
 			b := e.buttons[e.access.order[at]]
-			return tipArea{b.bounds, b.tip}
+			return e.buttonTip(b)
 		}
 		return tipArea{}
 	}
 	for _, b := range e.buttons {
 		if e.mouse.In(b.bounds) {
-			if b.tip == "" {
-				break // the place around it may have one
+			if a := e.buttonTip(b); a.text != "" {
+				return a
 			}
-			return tipArea{b.bounds, b.tip}
+			break // the place around it may have one
 		}
 	}
 	for _, a := range slices.Backward(e.tips.areas) {
@@ -128,7 +129,7 @@ func (p painter) wrap(s string, width int) []string {
 // paintTip draws the tip in the top layer, under its control or above it.
 func (e *studio) paintTip(p painter) {
 	t := &e.tips
-	if !t.shown || e.menu != nil || e.char.draft != nil {
+	if !t.shown || e.menu != nil || e.sheet != nil || e.char.draft != nil {
 		return
 	}
 	const step, margin = 17, 10
@@ -144,6 +145,9 @@ func (e *studio) paintTip(p painter) {
 	if title != "" {
 		h += step + 2
 	}
+	if t.at.keys != "" {
+		w += max(18, p.width(t.at.keys, theme.Caption, false)+10) + 10
+	}
 	w = min(tipWidth, w+2*margin+2)
 	r := image.Rect(0, 0, w, h).Add(image.Pt(t.at.r.Min.X, t.at.r.Max.Y+6))
 	if r.Max.Y > p.size.Y-4 {
@@ -153,6 +157,9 @@ func (e *studio) paintTip(p painter) {
 	p.box(r.Inset(-1), 6, theme.Edge, theme.Edge)
 	p.box(r, 5, theme.Raised, theme.Bevel)
 	x, y, end := r.Min.X+margin, r.Min.Y+margin-2, r.Max.X-margin+2
+	if t.at.keys != "" {
+		p.keycap(end, y+step/2, t.at.keys, theme.Soft, theme.Quiet)
+	}
 	if title != "" {
 		p.text(image.Rect(x, y, end, y+step), title, theme.Small, theme.Bright, true)
 		y += step + 2

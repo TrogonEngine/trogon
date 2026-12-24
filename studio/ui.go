@@ -145,7 +145,7 @@ func (e *studio) hit(pt, size image.Point, ctrl bool) {
 
 func (e *studio) hitPixel(pt, size image.Point, ctrl bool, pixel image.Point) {
 	e.pendingPick, e.look, e.press.down = nil, nil, false
-	if e.hitMenu(pt) {
+	if e.hitSheet(pt) || e.hitMenu(pt) {
 		return
 	}
 	if g := e.componentGesture(); g != nil {
@@ -390,6 +390,10 @@ func (e *studio) paintAt(size, out image.Point) {
 		e.paintClose(p)
 		return
 	}
+	if e.sheet != nil && e.sheet.full {
+		e.paintSheet(p)
+		return
+	}
 	if e.previewDoc != nil {
 		e.paintPreview(p)
 		return
@@ -421,6 +425,7 @@ func (e *studio) paintAt(size, out image.Point) {
 		p.fill(image.Rect(view.Max.X, view.Min.Y, size.X, view.Max.Y), theme.Edge)
 	}
 	switch {
+	case e.design.on && e.sheet != nil: // the picture would cover the sheet
 	case e.design.on:
 		e.paintDesign(p)
 	case e.char.on:
@@ -439,6 +444,7 @@ func (e *studio) paintAt(size, out image.Point) {
 	}
 	e.paintTop(p)
 	e.paintFoot(p)
+	e.paintSceneTabs(p)
 	if e.char.machine != nil {
 		e.buttons = slices.DeleteFunc(e.buttons, func(b button) bool { return !strings.HasPrefix(b.field, "machine/") })
 	}
@@ -451,13 +457,14 @@ func (e *studio) paintAt(size, out image.Point) {
 	if e.game.host != nil {
 		e.buttons = slices.DeleteFunc(e.buttons, func(b button) bool { return b.key != keyPlay && !strings.HasPrefix(b.field, "worker/") })
 	}
-	if e.gpu != nil && (e.char.draft != nil || e.menu != nil || e.tips.shown) {
+	if e.gpu != nil && (e.char.draft != nil || e.menu != nil || e.sheet != nil || e.tips.shown) {
 		e.gpu.top = len(e.gpu.ops)
 	}
 	if e.char.draft != nil {
 		e.paintDialogueDraft(p)
 	}
 	e.paintMenu(p)
+	e.paintSheet(p)
 	e.paintTip(p)
 }
 
@@ -599,38 +606,7 @@ func (e *studio) paintTop(p painter) {
 		}
 	}
 	x, x1 := pad+38, group.Min.X-16
-	if e.play == nil && e.design.live == nil && e.program == nil {
-		if e.apply != nil {
-			r := image.Rect(x1-36, mid-18, x1, mid+18)
-			if p.over(r) {
-				p.box(r, 6, theme.Raised, theme.Bevel)
-			}
-			p.icon("settings", x1-18, mid, 18, theme.Soft)
-			p.register(r, button{name: "Studio settings", shortcut: "Ctrl+,", field: "settings", do: e.toggleSettings})
-			x1 = r.Min.X - 8
-		}
-		r := image.Rect(x1-36, mid-18, x1, mid+18)
-		if p.over(r) {
-			p.box(r, 6, theme.Raised, theme.Bevel)
-		}
-		p.icon("assets", x1-18, mid, 18, theme.Soft)
-		p.register(r, button{name: "Project settings", shortcut: "Ctrl+.", field: "project", do: e.openProjectPanel})
-		x1 = r.Min.X - 8
-	}
-	if n := len(e.open); n > 1 && !e.design.on && !e.char.on {
-		note := fmt.Sprintf("%d of %d", slices.Index(e.open, e.scene)+1, n)
-		nw := p.width(note, theme.Small, false)
-		end := min(x1, x+p.width(name, theme.Body, true)+nw+36)
-		r := image.Rect(end-nw-16, mid-12, end, mid+12)
-		bg := uint32(theme.Steel)
-		if p.over(r) {
-			bg = theme.Raised
-		}
-		p.box(r, 5, bg, theme.Bevel)
-		p.put(r, note, theme.Small, theme.Soft, false, alignMid)
-		p.register(r, button{key: platform.KeyTab, ctrl: true, name: "Next scene", value: note, shortcut: "Ctrl+Tab"})
-		x1 = r.Min.X - 8
-	}
+	x1 = e.paintFileButtons(p, x1)
 	if dirty {
 		x1 -= 14
 	}
@@ -804,23 +780,11 @@ func (e *studio) paintFoot(p painter) {
 			edge = left - 16
 		}
 	}
-	if e.canCaptureFrame() && edge-x > 108 {
-		p.button(image.Rect(edge-98, y+2, edge, h-2), action{label: "GPU passes"}, button{field: "gpu/capture", do: e.captureFrame})
-		edge -= 110
-	}
-	if e.canCaptureFrame() && edge-x > 105 {
-		p.button(image.Rect(edge-98, y+2, edge, h-2), action{label: "Effects"}, button{field: "effects/open", do: e.openEffects})
-		edge -= 110
-	}
-	if e.canCaptureFrame() && edge-x > 102 {
-		p.button(image.Rect(edge-98, y+2, edge, h-2), action{label: "Camera"}, button{field: "camera/open", do: e.openCamera})
-		edge -= 110
-	}
 	room := edge - x - 24
 	if !e.options().ShortcutHints {
 		return
 	}
-	hints := e.hints()
+	hints := append(e.helpHints(), e.hints()...)
 	if e.game.host != nil {
 		hints = [][2]string{{"Save Go source", "Rebuild"}, {"Esc", "Stop"}}
 		if len(e.game.workers.rows) > 0 {
@@ -835,6 +799,9 @@ func (e *studio) paintFoot(p painter) {
 		}
 	}
 	for _, k := range hints {
+		if k[0] = e.keyText(k[0]); k[0] == "" {
+			continue
+		}
 		need := max(18, p.width(k[0], theme.Caption, false)+10) + 6 + p.width(k[1], theme.Small, false) + 16
 		if need > room {
 			break
@@ -896,6 +863,7 @@ func (e *studio) paintScene(p painter) {
 		} else {
 			e.paintGizmo(p)
 			e.paintAxes(p)
+			e.paintViewMenu(p)
 		}
 		e.paintBox(p)
 	}
