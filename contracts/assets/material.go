@@ -141,6 +141,7 @@ type Material struct {
 	Subsurface        [3]float32
 	DoubleSided       bool
 	Textures          [NumTextureSlots]TextureRef
+	Wind              gfx.WindBend
 }
 
 // Kind returns [KindMaterial].
@@ -228,6 +229,11 @@ func (m *Material) Validate() error {
 		Subsurface: m.Subsurface,
 	}).ValidSurface() {
 		return bad("invalid surface parameters")
+	}
+	for _, v := range [...]float32{m.Wind.Sway, m.Wind.Bend, m.Wind.Flutter, m.Wind.Push} {
+		if !(v >= 0 && v <= 100) {
+			return bad("wind must be in [0,100]")
+		}
 	}
 	if !(m.Clearcoat >= 0 && m.Clearcoat <= 1) {
 		return bad("clearcoat must be in [0,1]")
@@ -346,6 +352,13 @@ func EncodeMaterial(guid GUID, m *Material) []byte {
 		film.f32(o.FilmThickness)
 		c.Add(TagOf("FILM"), film.b)
 	}
+	if w := m.Wind; w != (gfx.WindBend{}) {
+		var wind enc
+		for _, v := range [...]float32{w.Sway, w.Bend, w.Flutter, w.Push} {
+			wind.f32(v)
+		}
+		c.Add(TagOf("WIND"), wind.b)
+	}
 	if m.Surface != nil {
 		raw, err := json.Marshal(m.Surface, json.Deterministic(true))
 		if err != nil {
@@ -456,6 +469,14 @@ func materialFromContainer(c *Container, lim Limits) (*Material, error) {
 		film.end()
 		if film.err != nil {
 			return nil, film.err
+		}
+	}
+	if raw, ok := c.Chunk(TagOf("WIND")); ok {
+		wind := dec{b: raw}
+		m.Wind = gfx.WindBend{Sway: wind.f32(), Bend: wind.f32(), Flutter: wind.f32(), Push: wind.f32()}
+		wind.end()
+		if wind.err != nil {
+			return nil, wind.err
 		}
 	}
 	if raw, ok := c.Chunk(TagOf("SURF")); ok {

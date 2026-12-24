@@ -129,3 +129,37 @@ type SceneTrackSource struct {
 func DefaultSceneTrackSource() SceneTrackSource {
 	return SceneTrackSource{Shape: core.MustText("foot"), Width: .11, Length: .3, Depth: .08, Rim: .015, Wall: 3}
 }
+
+// SceneGrass lets plants around the camera bend away from every
+// gfx.grass_pusher. Materials with [WindBend.Push] show it. A scene needs one.
+//
+//god3:component name=gfx.grass id=45 version=1
+type SceneGrass struct {
+	// Size is the side of the square around the camera that is kept.
+	Size float32 `god3:"id=1,name=size,class=authored,min=1,max=1000,unit=m"`
+	// Swing is how often a freed blade swings in a second, Damping how fast
+	// that dies down, from 0 to 1, and Recovery the seconds after which
+	// trodden plants stand again. 0 means the default.
+	Swing    float32 `god3:"id=2,name=swing,class=authored,min=0,max=100"`
+	Damping  float32 `god3:"id=3,name=damping,class=authored,min=0,max=1"`
+	Recovery float32 `god3:"id=4,name=recovery,class=authored,min=0,max=10000,unit=s"`
+}
+
+// DefaultSceneGrass is a new SceneGrass: 32 m, and a path stays for a while.
+func DefaultSceneGrass() SceneGrass {
+	return SceneGrass{Size: 32, Swing: 1.7, Damping: .22, Recovery: 4}
+}
+
+// SceneGrassPusher bends the plants around the entity. Put it on the shins
+// of a character, a wheel or a rolling stone.
+//
+//god3:component name=gfx.grass_pusher id=46 version=1
+type SceneGrassPusher struct {
+	Radius   float32 `god3:"id=1,name=radius,class=authored,min=0.01,max=100,unit=m"`
+	Strength float32 `god3:"id=2,name=strength,class=authored,min=0,max=1"`
+	// Up says that it is off the ground.
+	Up bool `god3:"id=3,name=up,class=authored"`
+}
+
+// DefaultSceneGrassPusher is a new SceneGrassPusher: a leg.
+func DefaultSceneGrassPusher() SceneGrassPusher { return SceneGrassPusher{Radius: .15, Strength: 1} }

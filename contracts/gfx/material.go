@@ -139,7 +139,12 @@ const (
 // must begin at the ground: how many radians a metre leans when it is pressed
 // flat. 3 to 5 suits grass that reaches to the knee. The part above one metre
 // moves along. A blade keeps its length.
-type WindBend struct{ Sway, Bend, Flutter, Push float32 }
+type WindBend struct {
+	Sway    float32 `json:"sway,omitempty"`
+	Bend    float32 `json:"bend,omitempty"`
+	Flutter float32 `json:"flutter,omitempty"`
+	Push    float32 `json:"push,omitempty"`
+}
 
 // MaterialDesc is a material as the renderer consumes it (§6): a shader,
 // its feature keys, parameter values and textures. A material asset

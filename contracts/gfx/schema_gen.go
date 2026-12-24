@@ -32,6 +32,8 @@ const (
 	SceneClothColliderComponentID core.ComponentID = 42
 	SceneTracksComponentID        core.ComponentID = 43
 	SceneTrackSourceComponentID   core.ComponentID = 44
+	SceneGrassComponentID         core.ComponentID = 45
+	SceneGrassPusherComponentID   core.ComponentID = 46
 )
 
 // RegisterSchemas registers the schema of every component in this package
@@ -61,6 +63,8 @@ func RegisterSchemas(r *core.SchemaRegistry) error {
 		SceneClothCollider{}.Schema(),
 		SceneTracks{}.Schema(),
 		SceneTrackSource{}.Schema(),
+		SceneGrass{}.Schema(),
+		SceneGrassPusher{}.Schema(),
 	} {
 		if err := r.Register(s); err != nil {
 			return err
@@ -3990,6 +3994,227 @@ func (c *SceneTrackSource) DecodeState(src []byte, classes core.ClassMask) error
 		}
 		if class == core.Derived || !classes.Has(class) {
 			return core.ClassNotStored("gfx.track_source", d.Field(), class)
+		}
+		if err := c.SetField(d.Field(), d.Value()); err != nil {
+			return err
+		}
+	}
+	return d.Err()
+}
+
+// Schema returns the schema of SceneGrass.
+func (SceneGrass) Schema() core.ComponentSchema {
+	return core.ComponentSchema{
+		ID: 45, Name: "gfx.grass", Version: 1,
+		Doc: "SceneGrass lets plants around the camera bend away from every gfx.grass_pusher. Materials with [WindBend.Push] show it. A scene needs one.",
+		Fields: []core.FieldSchema{
+			{ID: 1, Name: "size", Kind: core.KindFloat32, Class: core.Authored, Min: 1, HasMin: true, Max: 1000, HasMax: true, Unit: "m", Doc: "Size is the side of the square around the camera that is kept."},
+			{ID: 2, Name: "swing", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 100, HasMax: true, Doc: "Swing is how often a freed blade swings in a second, Damping how fast"},
+			{ID: 3, Name: "damping", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1, HasMax: true},
+			{ID: 4, Name: "recovery", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 10000, HasMax: true, Unit: "s"},
+		},
+	}
+}
+
+// GetField returns the value of the field with the given ID, and false
+// if SceneGrass has no such field.
+func (c *SceneGrass) GetField(id core.FieldID) (core.Value, bool) {
+	switch id {
+	case 1:
+		return core.Float32Value(c.Size), true
+	case 2:
+		return core.Float32Value(c.Swing), true
+	case 3:
+		return core.Float32Value(c.Damping), true
+	case 4:
+		return core.Float32Value(c.Recovery), true
+	}
+	return core.Value{}, false
+}
+
+// SetField sets the field with the given ID. It fails if SceneGrass has no such
+// field, if v is of another kind, or if v does not fit the Go field.
+func (c *SceneGrass) SetField(id core.FieldID, v core.Value) error {
+	switch id {
+	case 1:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.grass", id, core.KindFloat32, v)
+		}
+		c.Size = v.Float32()
+		return nil
+	case 2:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.grass", id, core.KindFloat32, v)
+		}
+		c.Swing = v.Float32()
+		return nil
+	case 3:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.grass", id, core.KindFloat32, v)
+		}
+		c.Damping = v.Float32()
+		return nil
+	case 4:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.grass", id, core.KindFloat32, v)
+		}
+		c.Recovery = v.Float32()
+		return nil
+	}
+	return core.UnknownField("gfx.grass", id)
+}
+
+// HashState feeds the authored and runtime fields of SceneGrass to h in field ID
+// order, after the component ID. Editor and derived fields are not
+// simulation state and are left out.
+func (c *SceneGrass) HashState(h *core.StateHasher) {
+	h.Uint32(45)
+	h.Value(core.Float32Value(c.Size))
+	h.Value(core.Float32Value(c.Swing))
+	h.Value(core.Float32Value(c.Damping))
+	h.Value(core.Float32Value(c.Recovery))
+}
+
+// AppendState appends the fields of SceneGrass whose class is in classes to dst,
+// in the binary field encoding (see core.AppendField). Derived fields are
+// never written.
+func (c *SceneGrass) AppendState(dst []byte, classes core.ClassMask) []byte {
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 1, core.Float32Value(c.Size))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 2, core.Float32Value(c.Swing))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 3, core.Float32Value(c.Damping))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 4, core.Float32Value(c.Recovery))
+	}
+	return dst
+}
+
+// DecodeState sets the fields held in src, written by AppendState. A field
+// whose class is not in classes, or a derived field, is an error wrapping
+// core.ErrPersistClass: data for one use never carries another use's
+// fields. Unknown field IDs, such as retired fields in old data, are
+// skipped. Fields not in src keep their values.
+func (c *SceneGrass) DecodeState(src []byte, classes core.ClassMask) error {
+	d := core.NewFieldDecoder(src)
+	for d.Next() {
+		var class core.PersistenceClass
+		switch d.Field() {
+		case 1, 2, 3, 4:
+			class = core.Authored
+		default:
+			continue
+		}
+		if class == core.Derived || !classes.Has(class) {
+			return core.ClassNotStored("gfx.grass", d.Field(), class)
+		}
+		if err := c.SetField(d.Field(), d.Value()); err != nil {
+			return err
+		}
+	}
+	return d.Err()
+}
+
+// Schema returns the schema of SceneGrassPusher.
+func (SceneGrassPusher) Schema() core.ComponentSchema {
+	return core.ComponentSchema{
+		ID: 46, Name: "gfx.grass_pusher", Version: 1,
+		Doc: "SceneGrassPusher bends the plants around the entity. Put it on the shins of a character, a wheel or a rolling stone.",
+		Fields: []core.FieldSchema{
+			{ID: 1, Name: "radius", Kind: core.KindFloat32, Class: core.Authored, Min: 0.01, HasMin: true, Max: 100, HasMax: true, Unit: "m"},
+			{ID: 2, Name: "strength", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1, HasMax: true},
+			{ID: 3, Name: "up", Kind: core.KindBool, Class: core.Authored, Doc: "Up says that it is off the ground."},
+		},
+	}
+}
+
+// GetField returns the value of the field with the given ID, and false
+// if SceneGrassPusher has no such field.
+func (c *SceneGrassPusher) GetField(id core.FieldID) (core.Value, bool) {
+	switch id {
+	case 1:
+		return core.Float32Value(c.Radius), true
+	case 2:
+		return core.Float32Value(c.Strength), true
+	case 3:
+		return core.BoolValue(c.Up), true
+	}
+	return core.Value{}, false
+}
+
+// SetField sets the field with the given ID. It fails if SceneGrassPusher has no such
+// field, if v is of another kind, or if v does not fit the Go field.
+func (c *SceneGrassPusher) SetField(id core.FieldID, v core.Value) error {
+	switch id {
+	case 1:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.grass_pusher", id, core.KindFloat32, v)
+		}
+		c.Radius = v.Float32()
+		return nil
+	case 2:
+		if v.Kind() != core.KindFloat32 {
+			return core.KindMismatch("gfx.grass_pusher", id, core.KindFloat32, v)
+		}
+		c.Strength = v.Float32()
+		return nil
+	case 3:
+		if v.Kind() != core.KindBool {
+			return core.KindMismatch("gfx.grass_pusher", id, core.KindBool, v)
+		}
+		c.Up = v.Bool()
+		return nil
+	}
+	return core.UnknownField("gfx.grass_pusher", id)
+}
+
+// HashState feeds the authored and runtime fields of SceneGrassPusher to h in field ID
+// order, after the component ID. Editor and derived fields are not
+// simulation state and are left out.
+func (c *SceneGrassPusher) HashState(h *core.StateHasher) {
+	h.Uint32(46)
+	h.Value(core.Float32Value(c.Radius))
+	h.Value(core.Float32Value(c.Strength))
+	h.Value(core.BoolValue(c.Up))
+}
+
+// AppendState appends the fields of SceneGrassPusher whose class is in classes to dst,
+// in the binary field encoding (see core.AppendField). Derived fields are
+// never written.
+func (c *SceneGrassPusher) AppendState(dst []byte, classes core.ClassMask) []byte {
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 1, core.Float32Value(c.Radius))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 2, core.Float32Value(c.Strength))
+	}
+	if classes.Has(core.Authored) {
+		dst = core.AppendField(dst, 3, core.BoolValue(c.Up))
+	}
+	return dst
+}
+
+// DecodeState sets the fields held in src, written by AppendState. A field
+// whose class is not in classes, or a derived field, is an error wrapping
+// core.ErrPersistClass: data for one use never carries another use's
+// fields. Unknown field IDs, such as retired fields in old data, are
+// skipped. Fields not in src keep their values.
+func (c *SceneGrassPusher) DecodeState(src []byte, classes core.ClassMask) error {
+	d := core.NewFieldDecoder(src)
+	for d.Next() {
+		var class core.PersistenceClass
+		switch d.Field() {
+		case 1, 2, 3:
+			class = core.Authored
+		default:
+			continue
+		}
+		if class == core.Derived || !classes.Has(class) {
+			return core.ClassNotStored("gfx.grass_pusher", d.Field(), class)
 		}
 		if err := c.SetField(d.Field(), d.Value()); err != nil {
 			return err

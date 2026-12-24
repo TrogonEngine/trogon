@@ -167,6 +167,7 @@ func meshIndices(src []byte, format IndexFormat) []uint32 {
 func (m *Material) MaterialDesc(texture func(GUID) gfx.TextureID) gfx.MaterialDesc {
 	d := gfx.MaterialDesc{
 		Surface:     m.Surface,
+		Wind:        m.Wind,
 		Label:       m.Name,
 		Shader:      m.Shader,
 		DoubleSided: m.DoubleSided,

@@ -1883,6 +1883,68 @@
           "class": "authored"
         }
       ]
+    },
+    {
+      "id": 45,
+      "name": "gfx.grass",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneGrass",
+      "version": 1,
+      "fingerprint": "cd79868db6a6868f",
+      "fields": [
+        {
+          "id": 1,
+          "name": "size",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "swing",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "damping",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "recovery",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 46,
+      "name": "gfx.grass_pusher",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneGrassPusher",
+      "version": 1,
+      "fingerprint": "064db832f3b00f05",
+      "fields": [
+        {
+          "id": 1,
+          "name": "radius",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "strength",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "up",
+          "kind": "bool",
+          "class": "authored"
+        }
+      ]
     }
   ]
 }
