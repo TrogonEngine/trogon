@@ -19,6 +19,7 @@ import (
 type dialogueDraft struct {
 	rename       func(string) error
 	label, note  string
+	heading      string // instead of Rename and the label
 	joint        string // nonempty for the rig's single-field rename dialog
 	index        int
 	values       [5]string
@@ -28,6 +29,9 @@ type dialogueDraft struct {
 }
 
 func (d *dialogueDraft) title() string {
+	if d.heading != "" {
+		return d.heading
+	}
 	if d.rename != nil {
 		return "Rename " + d.label
 	}

@@ -52,7 +52,7 @@ A missing profile name stops a normal launch. Explicit file flags still win over
 
 ## Adjust the 3D preview
 
-**Stage lighting** controls the background, sun color and direction, ambient fill and shadow distance. Turn on **Performance → Preview shadows** for shadows. **Camera & floor** controls elevation, opening heading, near clipping, grid spacing and colored axes. The heading changes on a new launch or when you edit it. Other adjustments preserve your current orbit.
+**Stage lighting** controls the background, sun color and direction, ambient fill and shadow distance. Turn on **Performance → Preview shadows** for shadows. **Camera & floor** controls elevation, opening heading, near clipping, grid spacing and colored axes. The heading applies to a scene you open for the first time and when you edit it. After that, Studio returns to where you left the camera. Other adjustments preserve your current orbit.
 
 These controls affect the Studio preview only. A finer floor grid leaves snapping unchanged. Use **Editing → Snap spacing** to change movement. The floor is hidden on terrain and when **Viewport → 3D floor grid** is off.
 

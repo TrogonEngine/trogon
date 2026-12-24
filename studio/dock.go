@@ -43,6 +43,7 @@ func (e *studio) swapped() bool {
 
 // Wake the on-demand renderer even if a monitor change only affects scale.
 func (e *studio) needsDraw() bool {
+	e.bendFrame()
 	if q := e.pendingPick; q != nil && !q.submitted {
 		return true
 	}

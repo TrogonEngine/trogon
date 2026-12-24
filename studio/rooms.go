@@ -100,12 +100,14 @@ func (e *studio) activate(name string) {
 				e.picked[e.scene.Path] = e.current().id
 			}
 			id, known := e.picked[name]
+			e.keepCamera()
 			e.scene, e.selected = s, 0
 			if known && id == (uuid.UUID{}) {
 				e.selectNone()
 			}
 			e.graph = e.graphFor(s.Document, s.Path)
 			e.refresh(e.picked[name])
+			e.recallCamera()
 			return
 		}
 	}

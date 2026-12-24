@@ -41,7 +41,7 @@ func (e *studio) grab(pt, size image.Point) {
 	n := e.current()
 	if e.editable3D() {
 		g := gizmoFrame{pivot: n.pose.Position, axes: [3]vec{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, viewport: e.viewRect(size)}
-		e.beginTransform(g, transformHandle{planeHandle, 1}, pt)
+		e.beginTransform(g, transformHandle{planeHandle, e.view.dragPlane()}, pt)
 		return
 	}
 	anchor, ok := e.view.ground(e.viewRect(size), pt, n.pose.Position[1])

@@ -736,3 +736,17 @@ func TestBoxSelectFlat(t *testing.T) {
 		t.Fatal("paste in 2D", n.local, s.status)
 	}
 }
+
+// The box follows the picture without perspective too.
+func TestBoxSelectWithoutPerspective(t *testing.T) {
+	half := vec{.5, .5, .5}
+	s := cubeStudio(t, cubeAt{at: vec{-3, 0, 0}, half: half}, cubeAt{half: half}, cubeAt{at: vec{3, 0, 0}, half: half})
+	s.toggleOrtho()
+	s.paint(testSize)
+	s.hit(at(s, vec{1.5, 1.5, 0}), testSize, false)
+	s.dragTo(at(s, vec{-2.7, .2, 0}), testSize)
+	s.release()
+	if got := s.selection(); len(got) != 2 || slices.Contains(got, uuid.UUID(worldtest.ID(3))) {
+		t.Fatal("selected", len(got), s.status)
+	}
+}

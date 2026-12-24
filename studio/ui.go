@@ -729,7 +729,7 @@ func (e *studio) hints() [][2]string {
 	if e.play != nil {
 		return [][2]string{{"Right-drag", "Turn"}, {"Middle-drag", "Pan"}, {"Wheel", "Zoom"}, {"F", "Frame"}}
 	}
-	return [][2]string{{"Right-drag", "Turn"}, {"Middle-drag", "Pan"}, {"Wheel", "Zoom"}, {"Right-click", "Menu"}, {"F", "Frame"}, {"Del", "Delete"}, {"Ctrl+D", "Duplicate"}, undo}
+	return [][2]string{{"Right-drag", "Turn"}, {"Middle-drag", "Pan"}, {"Wheel", "Zoom"}, {"Right+WASD", "Fly"}, {"Right-click", "Menu"}, {"F", "Frame"}, {"Del", "Delete"}, {"Ctrl+D", "Duplicate"}, undo}
 }
 
 // paintFoot draws the status on the left and as many of the view's keys as
@@ -886,6 +886,7 @@ func (e *studio) paintScene(p painter) {
 			e.paintFlat(p)
 		} else {
 			e.paintGizmo(p)
+			e.paintAxes(p)
 		}
 		e.paintBox(p)
 	}

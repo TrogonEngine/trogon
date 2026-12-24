@@ -151,6 +151,7 @@ func (v *viewport) preview(s project.PreviewSettings, resetYaw bool) error {
 		floor(j, vec{x, -.504, 0}, vec{thickness, .003, half}, a)
 		floor(j+1, vec{0, -.503, x}, vec{half, .003, thickness}, b)
 	}
+	v.keepFloor(st)
 	st.Touch()
 	return nil
 }

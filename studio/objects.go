@@ -44,7 +44,7 @@ func (e *studio) openMenu(i int, pt image.Point) {
 		return
 	}
 	if i < 0 {
-		items := e.addItems(&pt)
+		items := append(e.addItems(&pt), e.viewItems(pt)...)
 		if e.clip != nil {
 			items = append(e.clipItems(pt, false), items...)
 		}
@@ -229,11 +229,14 @@ func (e *studio) floorHeight(x, z float32) (float32, bool) {
 
 // floorAt finds the floor or the terrain under pt.
 func (e *studio) floorAt(r image.Rectangle, pt image.Point) (vec, bool) {
+	if p, ok := e.levelFloor(r, pt); ok {
+		return p, true
+	}
 	y := float32(floorLevel)
 	var at vec
 	for range 6 {
 		p, ok := e.view.ground(r, pt, y)
-		if !ok || p.Sub(e.view.eye()).Len() > 200 {
+		if !ok || e.view.sight(p) > 200 {
 			return vec{}, false
 		}
 		h, ok := e.floorHeight(p[0], p[2])

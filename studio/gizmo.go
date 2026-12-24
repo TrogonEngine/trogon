@@ -108,9 +108,10 @@ func (e *studio) gizmoFrame(size image.Point) (gizmoFrame, bool) {
 		return gizmoFrame{}, false
 	}
 	n := e.current()
+	angle, _ := e.view.optics()
 	g := gizmoFrame{pivot: n.pose.Position, axes: [3]vec{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, eye: e.view.eye(),
 		inverse: e.view.rotation().Conjugate(), viewport: vp,
-		focal: float32(vp.Dy()) / (2 * float32(math.Tan(float64(e.view.angle())/2)))}
+		focal: float32(vp.Dy()) / (2 * float32(math.Tan(float64(angle)/2)))}
 	if e.localPivot || e.handles == scaleHandle { // a scale is always along the object's own axes
 		for i, a := range g.axes {
 			g.axes[i] = n.pose.Rotation.Rotate(a)

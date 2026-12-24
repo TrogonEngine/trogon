@@ -264,7 +264,7 @@ func (e *studio) touches(r, area image.Rectangle) func(int) bool {
 	type plane struct{ at, in vec }
 	middle, ahead := v.ray(r, area.Min.Add(area.Max).Div(2))
 	forward := v.rotation().Rotate(vec{0, 0, -1})
-	sides := []plane{{middle.Add(forward.Mul(max(v.near, .05))), forward}}
+	sides := []plane{{middle.Add(forward.Mul(v.clip())), forward}}
 	for i, c := range corners {
 		eye, dir := v.ray(r, c)
 		eye2, dir2 := v.ray(r, corners[(i+1)%4])
