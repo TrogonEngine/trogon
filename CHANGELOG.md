@@ -80,6 +80,7 @@
 - UI Design: double-click a translated text, or press **Enter**, to edit it on the canvas. The text goes to the language file that shows, such as `locale/de.json`, and a label names that file. Undo and redo cover these edits
 - Icons for lights, cameras and empty objects in the 3D and 2D views. Click one to select the object
 - **Ctrl+Z** brings back an asset that was just deleted
+- Type any number beside a **−** and a **+** button, also as a sum such as `1.5*2`. **Enter** applies it as one undo step, and a number out of range says what the field accepts
 
 ### Changed
 

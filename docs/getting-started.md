@@ -176,6 +176,10 @@ Lights, cameras and empty objects have no shape of their own, so Studio shows an
 
 Click **View**, then **Saved views**, or right-click empty space, to save the camera position with a name, go to one or delete one. Each scene keeps up to 12. Studio also remembers where you left the camera in each scene. These positions are yours: they are in `.engine/cameras` in the project folder, next to the recovery journal, and never in the scene file. Keep `.engine/` out of Git.
 
+### Numbers
+
+Click any number beside a **−** and a **+** to type it. You can type a value, a value with the unit that is shown, or a sum such as `1.5*2`. **Enter** or a click elsewhere applies it as one undo step, **Tab** goes to the next number, and **Esc** cancels. When a number is out of range, the field stays open and says what it accepts.
+
 ### Objects
 
 The **Hierarchy** panel shows every object under its parent. Click the arrow of a parent to fold it. Type in the search field to list only the objects with that name, type or component, such as `light`. Their parents stay in the list, dimmed.
