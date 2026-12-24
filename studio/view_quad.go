@@ -304,7 +304,12 @@ func (e *studio) shootPicture(r *render.Renderer, pk *gfx.Packets) {
 		}
 	}
 	w.tries++
-	img, done, err := e.shoot(r, src, photo{view: lookFrom(&e.view, w.size), size: w.size, skip: skip, even: e.view.ortho})
+	var img *image.RGBA
+	var done bool
+	var err error
+	e.withoutHelp(r, func() {
+		img, done, err = e.shoot(r, src, photo{view: lookFrom(&e.view, w.size), size: w.size, skip: skip, even: e.view.ortho})
+	})
 	e.painted = image.Point{}
 	if err == nil && !done && w.tries < shotTries {
 		return

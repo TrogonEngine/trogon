@@ -92,13 +92,7 @@ func (e *studio) prepareColliders(r *render.Renderer) {
 	}
 	c.pass.Clear()
 	c.shown, c.drawn = true, e.view.generation
-	if e.view.shade == shadeLines {
-		e.meshLines(func(a, b vec) {
-			if c.pass.Lines() < maxSceneLines {
-				c.pass.Line(a, b, meshLine)
-			}
-		})
-	}
+	e.drawMeshLines()
 	for _, n := range shapes {
 		for _, l := range e.viewLines(n) {
 			c.pass.Line(l[0], l[1], shapeLine)
@@ -175,6 +169,34 @@ func (e *studio) drawCollider(c *physics.Collider, pose world.GlobalTransform) {
 			pass.Line(at(s[0].Add(c.Center)), at(s[1].Add(c.Center)), line)
 		}
 	}
+}
+
+func (e *studio) drawMeshLines() {
+	if e.view.shade != shadeLines {
+		return
+	}
+	pass := e.colliders.pass
+	e.meshLines(func(a, b vec) {
+		if pass.Lines() < maxSceneLines {
+			pass.Line(a, b, meshLine)
+		}
+	})
+}
+
+// withoutHelp runs draw while the renderer has no outlines, colliders or
+// shapes of lights, and brings them back.
+func (e *studio) withoutHelp(r *render.Renderer, draw func()) {
+	e.drawOutlines(r, true)
+	if c := &e.colliders; c.owner == r && c.pass != nil && c.shown {
+		c.pass.Clear()
+		e.drawMeshLines()
+		defer func() {
+			c.drawn = e.view.generation - 1 // out of date
+			e.prepareColliders(r)
+		}()
+	}
+	draw()
+	e.drawOutlines(r, false)
 }
 
 // shapeEdges are the lines of a mesh as a collider of the given shape.
