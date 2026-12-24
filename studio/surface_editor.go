@@ -216,6 +216,14 @@ func (e *studio) closeSurface(discard bool) {
 	e.buttons = nil
 	e.painted = image.Point{}
 }
+
+// typed is result for a typed number, whose field shows the error.
+func (u *surfaceEditor) typed(err error) error {
+	if err == nil {
+		u.result(nil)
+	}
+	return err
+}
 func (u *surfaceEditor) result(err error) {
 	u.message = ""
 	if err != nil {
@@ -371,7 +379,16 @@ func (e *studio) paintSurface(p painter) {
 					v = x
 				}
 			}
-			p.text(row(right, y), fmt.Sprintf("Value   %.5g", v), theme.Body, theme.Bright, true)
+			set := func(x float32) error {
+				if overrides != nil {
+					overrides[n.Name] = x
+				} else {
+					n.Value = x
+				}
+				return u.doc.SetGraph(g)
+			}
+			p.numberField(row(right, y), fmt.Sprintf("Value   %.5g", v), number{field: "surface/value", name: "Value", label: "Value", now: float64(v), lo: -endless, hi: endless,
+				set: func(x float64) error { return u.typed(set(float32(x))) }})
 			y += next
 			step := float32(.05)
 			if strings.HasPrefix(slot, "subsurface.") {
@@ -384,13 +401,7 @@ func (e *studio) paintSurface(p painter) {
 			for i, r := range []image.Rectangle{a, b} {
 				delta := step * float32(2*i-1)
 				act(r, fmt.Sprint("adjust/", i), fmt.Sprintf("%+.4g", delta), false, false, func() {
-					x := float32(math.Round(float64(v+delta)*1e6) / 1e6)
-					if overrides != nil {
-						overrides[n.Name] = x
-					} else {
-						n.Value = x
-					}
-					u.result(u.doc.SetGraph(g))
+					u.result(set(float32(math.Round(float64(v+delta)*1e6) / 1e6)))
 				})
 			}
 			y += next
@@ -506,9 +517,10 @@ func (u *surfaceEditor) paintFilm(p painter, dock image.Rectangle) image.Rectang
 	if !on {
 		return dock
 	}
-	step := func(key, name, value string, change func(sign float32)) {
-		p.stepper(row(), "", value, theme.Soft, &[2]button{
-			{name: name, field: "surface/" + key + "/0", do: func() { change(-1) }}, {name: name, field: "surface/" + key + "/1", do: func() { change(1) }}})
+	step := func(key, name, value string, change func(sign float32), n number) {
+		n.field = "surface/" + key
+		p.stepNumber(row(), "", value, theme.Soft, &[2]button{
+			{name: name, field: "surface/" + key + "/0", do: func() { change(-1) }}, {name: name, field: "surface/" + key + "/1", do: func() { change(1) }}}, n)
 	}
 	round := func(x float32) float32 { return float32(math.Round(float64(x)*100) / 100) }
 	ior := film.FilmIOR
@@ -517,13 +529,19 @@ func (u *surfaceEditor) paintFilm(p painter, dock image.Rectangle) image.Rectang
 	}
 	step("film-strength", "film strength", fmt.Sprintf("Strength %.0f%%", film.Film*100), func(sign float32) {
 		u.result(u.doc.SetFilm(round(min(1, max(.1, film.Film+sign*.1))), ior, film.FilmThickness))
-	})
+	}, number{label: "Strength", unit: "%", now: float64(film.Film * 100), lo: 10, hi: 100, set: func(v float64) error {
+		return u.typed(u.doc.SetFilm(float32(v/100), ior, film.FilmThickness))
+	}})
 	step("film-thickness", "film thickness", fmt.Sprintf("Film %.0f nm", film.FilmThickness), func(sign float32) {
 		u.result(u.doc.SetFilm(film.Film, ior, min(2000, max(0, film.FilmThickness+sign*25))))
-	})
+	}, number{label: "Film", unit: "nm", now: float64(film.FilmThickness), hi: 2000, set: func(v float64) error {
+		return u.typed(u.doc.SetFilm(film.Film, ior, float32(v)))
+	}})
 	step("film-ior", "film index of refraction", fmt.Sprintf("Index %.2f", ior), func(sign float32) {
 		u.result(u.doc.SetFilm(film.Film, round(min(3, max(1, ior+sign*.05))), film.FilmThickness))
-	})
+	}, number{label: "Index", now: float64(ior), lo: 1, hi: 3, set: func(v float64) error {
+		return u.typed(u.doc.SetFilm(film.Film, float32(v), film.FilmThickness))
+	}})
 	return dock
 }
 

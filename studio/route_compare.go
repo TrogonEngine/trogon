@@ -139,7 +139,8 @@ func (e *studio) paintComparison(p painter, dock image.Rectangle) {
 	}
 	f := r.Frames[c.at]
 	step := func(d int) button { return button{field: "compare/tick", step: d, do: func() { c.move(d) }} }
-	p.stepper(image.Rect(x, y, z, y+ctlH), "", fmt.Sprintf("Tick %d / %d", f.Tick, len(r.Frames)), 0, &[2]button{step(-1), step(1)})
+	p.stepNumber(image.Rect(x, y, z, y+ctlH), "", fmt.Sprintf("Tick %d / %d", f.Tick, len(r.Frames)), 0, &[2]button{step(-1), step(1)},
+		number{name: "Tick", label: "Tick", now: float64(c.at + 1), lo: 1, hi: float64(len(r.Frames)), whole: true, set: func(v float64) error { c.move(int(v) - 1 - c.at); return nil }})
 	y += ctlH + 4
 	jump := func(lo, hi int, field, label string, tick uint64) {
 		p.button(image.Rect(lo, y, hi, y+ctlH), action{label: label, off: tick == 0}, button{field: "compare/" + field, do: func() {

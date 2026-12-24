@@ -74,6 +74,15 @@ func TestPrefabInspector(t *testing.T) {
 	if s.prefabProperties(s.current().id)[0].value.Overridden {
 		t.Fatal("revert")
 	}
+	typer := numberTyper{t, s, size}
+	typer.set("prefab/"+red, ".25/2")
+	if s.current().mesh.Color[0] != .125 {
+		t.Fatal("typed", s.current().mesh.Color)
+	}
+	s.execute(platform.KeyZ, true)
+	if s.prefabProperties(s.current().id)[0].value.Overridden {
+		t.Fatal("typed number is not one undo step")
+	}
 	click(red, -1)
 	click("review", 0)
 	if s.prefab.plan == nil || len(s.prefab.plan.Instances) != 3 {

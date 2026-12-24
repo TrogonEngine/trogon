@@ -110,7 +110,8 @@ func (e *studio) openCamera() {
 	}
 	d.paint = func(p *previewPanel) {
 		step := func(side bool, key, name string, x *float32, n, lo, hi float32) {
-			p.stepper(side, key, fmt.Sprintf("%s %.2f", name, *x), true, func(i int) { *x = min(hi, max(lo, *x+float32(i)*n)) })
+			p.number(side, key, fmt.Sprintf("%s %.2f", name, *x), true, func(i int) { *x = min(hi, max(lo, *x+float32(i)*n)) },
+				number{name: name, label: name, now: float64(*x), lo: float64(lo), hi: float64(hi), set: storeNumber(x)})
 		}
 		label := "Studio"
 		if look > 0 && look <= len(looks) {
@@ -130,7 +131,8 @@ func (e *studio) openCamera() {
 		if len(file.Volumes) > 1 {
 			p.act(p.row(false), "remove", "Delete volume", true, func() { file.Volumes = slices.Delete(file.Volumes, sel, sel+1); sel = min(sel, len(file.Volumes)-1) })
 		}
-		p.stepper(false, "priority", fmt.Sprintf("Priority %d", v.Priority), true, func(i int) { v.Priority += i })
+		p.number(false, "priority", fmt.Sprintf("Priority %d", v.Priority), true, func(i int) { v.Priority += i },
+			number{name: "Priority", label: "Priority", now: float64(v.Priority), lo: -endless, hi: endless, whole: true, set: func(x float64) error { v.Priority = int(x); return nil }})
 		for j := range 3 {
 			step(false, fmt.Sprint("center", j), []string{"X", "Y", "Z"}[j], &v.Center[j], .25, -1e5, 1e5)
 		}
@@ -159,7 +161,8 @@ func (e *studio) openCamera() {
 		step(true, "height", "Gate H", &f.Height, 1, 1, 150)
 		step(true, "focal", "Lens mm", &f.Focal, 2, 4, 500)
 		step(true, "stop", "Aperture", &f.Aperture, .2, .4, 32)
-		p.stepper(true, "shutter", fmt.Sprintf("Shutter 1/%.0f", 1/f.Shutter), true, func(i int) { f.Shutter = 1 / max(1, 1/f.Shutter+float32(i)*4) })
+		p.number(true, "shutter", fmt.Sprintf("Shutter 1/%.0f", 1/f.Shutter), true, func(i int) { f.Shutter = 1 / max(1, 1/f.Shutter+float32(i)*4) },
+			number{name: "Shutter 1/", label: "Shutter 1/", now: float64(1 / f.Shutter), lo: 1, hi: endless, set: func(x float64) error { f.Shutter = 1 / float32(x); return nil }})
 		step(true, "iso", "ISO", &f.ISO, 50, 50, 51200)
 		p.act(p.row(true), "focus", map[bool]string{true: "Tracking red sphere", false: "Manual focus"}[track], false, func() { track = !track })
 		if !track {
@@ -180,7 +183,8 @@ func (e *studio) openCamera() {
 			}
 		})
 		if f.UseLUT {
-			p.stepper(true, "sample", fmt.Sprintf("Input %.3f", float32(k)/16), false, func(i int) { k = max(0, min(16, k+i)) })
+			p.number(true, "sample", fmt.Sprintf("Input %.3f", float32(k)/16), false, func(i int) { k = max(0, min(16, k+i)) },
+				number{name: "Input", label: "Input", now: float64(k) / 16, hi: 1, set: func(x float64) error { k = int(math.Round(x * 16)); return nil }})
 			step(true, "output", "Output", &f.LUT[k][channel], .05, 0, 1)
 		}
 		// A top-down view of the cross-fade regions, centred on the camera.

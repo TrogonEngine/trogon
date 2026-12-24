@@ -235,6 +235,13 @@ func TestLayoutIn2DAnd3D(t *testing.T) {
 	}
 
 	// Ctrl+R: the next seed that solves, one undo step.
+	typer := numberTyper{t, s, a.size}
+	typer.set("layout/Seed", "40+2")
+	if s.layout.l.Seed != 42 || !s.layout.l.IsLocked(room) {
+		t.Fatal("typed seed", s.layout.l.Seed, s.status)
+	}
+	typer.refuse("layout/Width", "17", "from 1 to 16")
+	a.key(platform.KeyZ, true, 1)
 	seed := s.layout.l.Seed
 	before := snapshotOf(t, s)
 	a.key(keyRegenerate, true, 1)

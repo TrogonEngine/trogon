@@ -91,7 +91,7 @@ func (e *studio) restore(r *Resume) {
 // Do not switch while a running copy, gesture or merge owns input. A look
 // draft is a separate file outside the screen's normal recovery journal.
 func (e *studio) busy() bool {
-	if e.sheet != nil || e.previewDoc != nil || e.surfaceEditor != nil || e.closing != nil || e.quitApproved || e.closePending() || e.assetsBusy() || e.compare.run != nil || e.game.host != nil || e.char.draft != nil || e.char.reimport != nil || e.char.machine != nil || e.panelOpen || e.play != nil || e.char.aud != nil || e.design.live != nil || e.drag != nil ||
+	if e.numbers.edit != nil || e.sheet != nil || e.previewDoc != nil || e.surfaceEditor != nil || e.closing != nil || e.quitApproved || e.closePending() || e.assetsBusy() || e.compare.run != nil || e.game.host != nil || e.char.draft != nil || e.char.reimport != nil || e.char.machine != nil || e.panelOpen || e.play != nil || e.char.aud != nil || e.design.live != nil || e.drag != nil ||
 		e.pendingPick != nil || e.design.button || e.design.held != 0 || e.ctrl || e.conflict != nil || len(e.decisions) > 0 || e.err != nil {
 		return true
 	}

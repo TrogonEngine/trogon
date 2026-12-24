@@ -59,7 +59,7 @@ func (v *poseEditor) lastClipKey() bool {
 	return v.tracks[v.track].motionChannel() && len(v.keys()) == 1
 }
 
-func (e *studio) changeClipPose(action string, dir int) error {
+func (e *studio) changeClipPose(action string, dir int, typed *float64) error {
 	c := &e.char
 	v := c.pose
 	line, tr := v.sample.Line(), v.tracks[v.track]
@@ -84,13 +84,19 @@ func (e *studio) changeClipPose(action string, dir int) error {
 	default:
 		if tr.kind == rotationTrack && action != "add" {
 			yaw, pitch, roll := k.RotationDegrees()
+			turn := func(old float64) float64 {
+				if typed != nil {
+					return *typed
+				}
+				return old + float64(dir)
+			}
 			switch action {
 			case "rotation/yaw":
-				yaw += float64(dir)
+				yaw = turn(yaw)
 			case "rotation/pitch":
-				pitch = max(-90, min(90, pitch+float64(dir)))
+				pitch = max(-90, min(90, turn(pitch)))
 			case "rotation/roll":
-				roll += float64(dir)
+				roll = turn(roll)
 			default:
 				return fmt.Errorf("unknown rotation operation %q", action)
 			}
@@ -100,14 +106,19 @@ func (e *studio) changeClipPose(action string, dir int) error {
 			if tr.kind == scaleTrack {
 				step = .05
 			}
-			delta := float32(dir) * step
+			put := func(axis int) {
+				k.Value[axis] += float32(dir) * step
+				if typed != nil {
+					k.Value[axis] = float32(*typed)
+				}
+			}
 			switch action {
 			case path + "/x":
-				k.Value[0] += delta
+				put(0)
 			case path + "/y":
-				k.Value[1] += delta
+				put(1)
 			case path + "/z":
-				k.Value[2] += delta
+				put(2)
 			case "add":
 			default:
 				return fmt.Errorf("unknown clip key operation %q", action)
@@ -123,24 +134,28 @@ func (e *studio) changeClipPose(action string, dir int) error {
 	return e.loadPose(line.ID, tr, at)
 }
 
-func (v *poseEditor) clipRows(row func(string, string, string)) string {
+func (v *poseEditor) clipRows(row func(string, string, string, ...number)) string {
 	tr := v.tracks[v.track]
 	k := v.clipKey()
 	if tr.kind == rotationTrack {
 		yaw, pitch, roll := k.RotationDegrees()
 		for i, name := range []string{"yaw", "pitch", "roll"} {
-			row("rotation/"+name, humanize(name), fmt.Sprintf("%+.1f°", []float64{yaw, pitch, roll}[i]))
+			n := number{unit: "°", now: []float64{yaw, pitch, roll}[i], lo: -endless, hi: endless}
+			if name == "pitch" {
+				n.lo, n.hi = -90, 90
+			}
+			row("rotation/"+name, humanize(name), fmt.Sprintf("%+.1f°", n.now), n)
 		}
 		return "Each step changes the clip by 1°. Toggle the body layer to compare the result."
 	}
-	format := "%+.3f m"
+	format, unit := "%+.3f m", "m"
 	help := "Move the joint by 1 cm in parent space. Each step sets a key at the cursor."
 	if tr.kind == scaleTrack {
-		format = "%.3f×"
+		format, unit = "%.3f×", "×"
 		help = "Change the bind scale multiplier by 0.05. Each step sets a key at the cursor."
 	}
 	for i, axis := range []string{"x", "y", "z"} {
-		row(string(tr.kind)+"/"+axis, humanize(axis), fmt.Sprintf(format, k.Value[i]))
+		row(string(tr.kind)+"/"+axis, humanize(axis), fmt.Sprintf(format, k.Value[i]), number{unit: unit, now: float64(k.Value[i]), lo: -endless, hi: endless})
 	}
 	return help
 }

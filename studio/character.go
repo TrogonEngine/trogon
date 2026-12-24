@@ -243,10 +243,14 @@ func (e *studio) nudgeMorph(dir float64) error {
 		return errors.New("no morphs")
 	}
 	w := ws[min(e.char.morph, len(ws)-1)]
-	if err := e.char.ed.SetWeight(w.Morph, w.Value+dir*weightStep); err != nil {
+	return e.setMorph(w.Morph, w.Value+dir*weightStep)
+}
+
+func (e *studio) setMorph(morph string, v float64) error {
+	if err := e.char.ed.SetWeight(morph, v); err != nil {
 		return err
 	}
-	e.status = fmt.Sprintf("%s    /    %.2f", w.Morph, e.char.ed.Preset().Weights[w.Morph])
+	e.status = fmt.Sprintf("%s    /    %.2f", morph, e.char.ed.Preset().Weights[morph])
 	return nil
 }
 
@@ -530,7 +534,10 @@ func (e *studio) paintMorphs(p painter, dock image.Rectangle, slot string) {
 				}}
 			}
 		}
-		p.stepper(image.Rect(split, y, x1, y+rowH-2), "", fmt.Sprintf("%.2f", wt.Value), 0, pair)
+		p.stepNumber(image.Rect(split, y, x1, y+rowH-2), "", fmt.Sprintf("%.2f", wt.Value), 0, pair, number{now: wt.Value, hi: 1, set: func(v float64) error {
+			c.morph = i
+			return e.setMorph(wt.Morph, v)
+		}})
 		y += rowH + 4
 	}
 }

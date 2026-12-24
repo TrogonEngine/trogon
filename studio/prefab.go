@@ -173,7 +173,12 @@ func (e *studio) paintPrefab(p painter, dock image.Rectangle, y int) (int, bool)
 					e.remember()
 				}}
 			}
-			p.stepper(image.Rect(x0, y, x1, y+ctlH), axis, tidy(f.Value), theme.Jade, &pair)
+			at := image.Rect(x0, y, x1, y+ctlH)
+			if n, ok := e.rowNumber(id, fieldRow{component: row.name, f: f}); ok {
+				p.stepNumber(at, axis, tidy(f.Value), theme.Jade, &pair, n)
+			} else {
+				p.stepper(at, axis, tidy(f.Value), theme.Jade, &pair)
+			}
 			y += ctlH + 4
 		}
 	}

@@ -121,15 +121,39 @@ func (p *previewPanel) row(right bool) image.Rectangle {
 func (p *previewPanel) act(r image.Rectangle, key, label string, edit bool, fn func()) {
 	p.button(r, action{label: label}, button{field: "preview/" + key, do: func() {
 		fn()
-		p.dirty = p.dirty || edit
-		p.redraw = true
-		if edit {
-			p.message = ""
-		}
-		p.e.painted = image.Point{}
+		p.changed(edit)
 	}})
 }
+
+// changed shows a change of the preview, which with edit is one of the file.
+func (p *previewPanel) changed(edit bool) {
+	p.dirty = p.dirty || edit
+	p.redraw = true
+	if edit {
+		p.message = ""
+	}
+	p.e.painted = image.Point{}
+}
 func (p *previewPanel) stepper(right bool, key, label string, edit bool, step func(int)) {
+	p.text(p.steps(right, key, edit, step), label, theme.Small, theme.Bright, true)
+}
+
+// number is a stepper whose value can be typed.
+func (p *previewPanel) number(right bool, key, label string, edit bool, step func(int), n number) {
+	r := p.steps(right, key, edit, step)
+	set := n.set
+	n.field, n.set = "preview/"+key, func(v float64) error {
+		if err := set(v); err != nil {
+			return err
+		}
+		p.changed(edit)
+		return nil
+	}
+	p.numberField(r, label, n)
+}
+
+// steps draws the two buttons of a row and returns the room between them.
+func (p *previewPanel) steps(right bool, key string, edit bool, step func(int)) image.Rectangle {
 	r := p.row(right)
 	a, b := r, r
 	a.Max.X = a.Min.X + 32
@@ -138,7 +162,7 @@ func (p *previewPanel) stepper(right bool, key, label string, edit bool, step fu
 	p.act(b, key+"+", "+", edit, func() { step(1) })
 	r.Min.X = a.Max.X + 4
 	r.Max.X = b.Min.X - 4
-	p.text(r, label, theme.Small, theme.Bright, true)
+	return r
 }
 func (p *previewPanel) heading(right bool, label string) {
 	p.text(p.row(right), label, theme.Body, theme.Orange, true)

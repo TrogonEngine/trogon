@@ -251,7 +251,7 @@ Use **Test signal** on a receiver during Play to queue just that input on the se
 
 Select **Edit steps** to adjust a program visually. This rewrites the equivalent text rules on the next edit and may normalize whitespace and label names. Select **Rules** to return to the source view.
 
-Select a node by its title. Use **Add** to append an action. If the selected node's first output is empty, it connects to that action. Select an operation, axis and value using **−** and **+** in the Inspector.
+Select a node by its title. Use **Add** to append an action. If the selected node's first output is empty, it connects to that action. Select an operation, axis and value using **−** and **+** in the Inspector. You can also click a value, speed or channel and type it, for example as `1.5*2`.
 
 Click **Yes**, **No** or **Next**, then the title of a later node to draw a connection. Clicking the same output twice disconnects it. You can also choose a target number in the Inspector. **End** finishes the current tick. **Delete** removes the selected node and redirects incoming links to its first output.
 
