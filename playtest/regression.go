@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,11 +19,12 @@ import (
 	"unicode/utf8"
 )
 
-//go:embed VERSION
-var version string
+// version names how this package replays a bundle. Change it when a bundle
+// recorded before may replay differently; engine releases leave it alone.
+const version = "v0.1.1"
 
-// Version is this module's release, as in its VERSION file.
-func Version() string { return strings.TrimSpace(version) }
+// Version is the replay version that a bundle must match.
+func Version() string { return version }
 
 // BundleFormat identifies a regression bundle.
 const BundleFormat = "trogon-playtest-regression"
