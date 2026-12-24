@@ -167,6 +167,11 @@ type FramePacket struct {
 	Volumes []Volume
 	// Liquids are the simulated liquids to draw.
 	Liquids []Liquid
+	// PostVolumes blend looks into places, on top of the renderer's own.
+	// Higher priority blends last.
+	PostVolumes []PostProcessVolume
+	// HeatVolumes are patches of hot air. A view draws up to MaxHeatVolumes.
+	HeatVolumes []HeatVolume
 }
 
 // Reset empties the packet and keeps its capacity.
@@ -193,6 +198,8 @@ func (p *FramePacket) Reset() {
 	p.Strikes = p.Strikes[:0]
 	p.Volumes = p.Volumes[:0]
 	p.Liquids = p.Liquids[:0]
+	p.PostVolumes = p.PostVolumes[:0]
+	p.HeatVolumes = p.HeatVolumes[:0]
 }
 
 // ViewTarget says where a view is drawn.
@@ -312,6 +319,10 @@ type ParticleLook struct {
 	// scene behind it, so it meets the ground and walls without a hard
 	// line. Zero keeps the hard edge. The 2D scene ignores it.
 	Soft float32
+	// Heat makes the air around the particle shimmer, times the opacity of
+	// its colour's alpha: 1 for the hot air over a fire. The particle itself
+	// is drawn too, unless Blend is ParticleUnseen. The 2D scene ignores it.
+	Heat float32
 }
 
 // ParticleBlend is how a particle's colour is laid over what is behind it.
@@ -328,6 +339,8 @@ const (
 	// it covers what is behind by the alpha and adds the colour, so one
 	// texture can hold both glowing and covering parts.
 	ParticlePremultiplied
+	// ParticleUnseen draws nothing but the Heat of the particle.
+	ParticleUnseen
 )
 
 // Flipbook picks the frame of a look's atlas that a particle shows. The
