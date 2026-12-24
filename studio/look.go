@@ -222,6 +222,8 @@ func (e *studio) what(n node) string {
 		return "Room piece"
 	case n.sun != nil:
 		return "Sun"
+	case n.camera:
+		return "Camera"
 	case n.light != nil:
 		return [...]string{"Point light", "Spot light", "Rectangle light", "Disc light"}[min(3, n.light.Type)]
 	case n.holds:

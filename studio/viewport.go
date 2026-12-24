@@ -152,6 +152,7 @@ func (v *viewport) sync(s *session) error {
 	sun, rotation := v.stageSun, v.stageRotation
 	sun.Shadows = !v.hideShadows
 	for i, n := range s.nodes {
+		n.veil()
 		if n.sun != nil {
 			sun, rotation = *n.sun, n.pose.Rotation
 			sun.Shadows = sun.Shadows && !v.hideShadows
@@ -199,7 +200,7 @@ func (v *viewport) sync(s *session) error {
 		m := st.Get(v.cubes[i], gfx.MeshInstanceComponentID).(*gfx.MeshInstance)
 		m.Color = [...]mgl32.Vec4{{.22, .24, .27, 1}, {.14, .22, .15, 1}, {.62, .34, .06, 1}, {.60, .12, .09, 1}}[n.kind]
 		m.Mesh, m.Material = cubeMesh, uuid.UUID{}
-		if n.land != nil {
+		if n.land != nil || n.hidden {
 			m.Mesh = uuid.UUID{} // the ground is drawn, not a box for it
 			continue
 		}
@@ -278,7 +279,7 @@ func (v *viewport) pick(nodes []node, r image.Rectangle, pt image.Point, skip ..
 	clip /= dir.Dot(v.rotation().Rotate(vec{0, 0, -1}))
 	best, hit := float32(math.MaxFloat32), -1
 	for i, n := range nodes {
-		if n.land != nil || slices.Contains(skip, n.id) {
+		if n.land != nil || n.guarded() || slices.Contains(skip, n.id) {
 			continue
 		}
 		q := n.pose.Rotation.Conjugate()

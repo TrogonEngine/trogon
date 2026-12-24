@@ -127,6 +127,9 @@ func (e *studio) zoom(in bool) {
 }
 
 func (e *studio) scrollView(pt image.Point, dy float32) {
+	if e.scrollTree(pt, dy) {
+		return
+	}
 	if e.assetPanel != nil || e.panelOpen || e.design.on || e.char.on || e.drag != nil || e.menu != nil || dy == 0 || !pt.In(e.viewRect(e.size)) {
 		return
 	}
@@ -210,7 +213,7 @@ func (e *studio) lostFocus() {
 }
 
 func (e *studio) cancelDrag() {
-	e.pendingPick, e.look, e.press.down = nil, nil, false
+	e.pendingPick, e.look, e.press.down, e.tree.press = nil, nil, false, nil
 	if e.dockDrag() != nil {
 		e.stopDock(false)
 		return

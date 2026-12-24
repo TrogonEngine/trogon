@@ -42,6 +42,11 @@ type node struct {
 	impostor float32          // the distance of its gfx.impostor, or 0
 	holds    bool             // it has no mesh, but an entity under it has
 	land     *terrain.Terrain // the generated ground it stands for
+	camera   bool
+	// Marks of the hierarchy: of the object itself, and with those of what
+	// it is under. See guard.
+	ownHide, ownLock, hidden, locked bool
+	parenting                        bool // something is under it
 }
 
 // kind tells scene entities from the graph preview's instances.
@@ -83,7 +88,8 @@ type session struct {
 	// layout is the scene's layout, if any. The 2D view shows its 2D
 	// projection and the 3D view its 3D one.
 	layout *layoutState
-	flat   bool // the 2D view
+	flat   bool               // the 2D view
+	veiled map[uuid.UUID]bool // hidden without a mark in the scene, see hideObjects
 	// graph is the procedural graph attached to the scene, if any. Its
 	// preview instances follow the scene's entities in nodes, outside Play.
 	graph *graphPanel
@@ -138,6 +144,7 @@ func (s *session) refresh(focus uuid.UUID) {
 			oneWay:  role == map2d.Solid && map2d.OneWay(st, e),
 			dynamic: role == map2d.Solid && map2d.GetBody(st, e).Dynamic,
 			piece:   piece, tint: s.layout.tint(piece), mesh: authoredMesh(st, e), land: landOf(st, e)})
+		s.nodes[len(s.nodes)-1].marks(st, e, s.play != nil)
 		if p, ok := st.Get(e, world.ParentComponentID).(*world.Parent); ok {
 			s.nodes[len(s.nodes)-1].parent = p.Entity
 		}
@@ -181,6 +188,7 @@ func (s *session) refresh(focus uuid.UUID) {
 			s.nodes = append(s.nodes, n)
 		}
 	}
+	s.guard()
 	if s.selected >= 0 { // or nothing is selected
 		s.selected = max(0, min(s.selected, len(s.nodes)-1))
 	}
@@ -287,7 +295,11 @@ func (s *session) place(id uuid.UUID, local mgl32.Vec3) error {
 		st.Touch()
 		return nil
 	}
-	if n, ok := s.find(id); ok && n.key != "" {
+	n, ok := s.find(id)
+	if ok && n.locked {
+		return fmt.Errorf("%s is locked", n.name)
+	}
+	if ok && n.key != "" {
 		return s.graph.handEdit(s.scene.Document, n.key, local)
 	}
 	return s.scene.Document.Edit("Move marker", core.SetField(id, world.TransformComponentID, 1, core.Vec3Value(local)))

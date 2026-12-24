@@ -30,7 +30,7 @@ func (t tilePixels) handle(i int) image.Point {
 // covered scanline, especially on a mirrored tile.
 func (e *studio) grabVertex(pt, size image.Point) bool {
 	n, vp := e.current(), e.viewRect(size)
-	if n.shape.Count < 3 || !pt.In(vp) || !e.options().Highlight || !e.tools().DragToMove ||
+	if n.guarded() || n.shape.Count < 3 || !pt.In(vp) || !e.options().Highlight || !e.tools().DragToMove ||
 		e.play != nil || e.conflict != nil || e.layout != nil {
 		return false
 	}

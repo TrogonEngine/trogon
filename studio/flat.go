@@ -90,7 +90,7 @@ func (e *studio) pickFlat(vp image.Rectangle, pt image.Point) int {
 	for k := len(order) - 1; k >= 0; k-- {
 		i := order[k]
 		rect := s.Sprites[i].Rect
-		if !pt.In(s.Camera.Pixels(rect)) {
+		if e.nodes[i].guarded() || !pt.In(s.Camera.Pixels(rect)) {
 			continue
 		}
 		shape := e.nodes[i].shape
@@ -147,6 +147,9 @@ func (e *studio) paintFlat(p painter) {
 	}
 	s := e.flatScene(vp)
 	for _, i := range s.Order() {
+		if e.nodes[i].hidden {
+			continue
+		}
 		q := s.Sprites[i]
 		bounds := c.Pixels(q.Rect)
 		r := bounds.Intersect(vp)
@@ -187,11 +190,11 @@ func (e *studio) paintFlat(p painter) {
 	}
 	clipped := func(r image.Rectangle, col uint32) { p.fill(r.Intersect(vp), col) }
 	for i, n := range e.nodes {
-		if i != e.selected && e.marked(n.id) {
+		if i != e.selected && e.marked(n.id) && !n.hidden {
 			outline(clipped, c.Pixels(s.Sprites[i].Rect), 0x2f8f7a, 2)
 		}
 	}
-	if !e.none() {
+	if !e.none() && !e.current().hidden {
 		// A dark line inside the jade one keeps it visible on any colour.
 		r := c.Pixels(s.Sprites[e.selected].Rect)
 		outline(clipped, r.Inset(1), theme.Edge, 2)
@@ -420,6 +423,9 @@ func (e *studio) nudge(id uuid.UUID, r fieldRow, dir int) error {
 	}
 	if err != nil || v == old {
 		return err
+	}
+	if n, _ := e.find(id); n.locked && f.Component == world.TransformComponentID {
+		return fmt.Errorf("%s is locked", n.name)
 	}
 	if f.Component == map2d.BodyComponentID {
 		if e.play != nil || e.conflict != nil || e.layout != nil {

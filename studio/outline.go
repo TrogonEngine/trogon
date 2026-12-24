@@ -43,7 +43,7 @@ func (v *viewport) outlineSelection(s *session, st world.Store, marked map[uuid.
 			}
 		}
 		for _, j := range seen {
-			if s.nodes[j].land == nil {
+			if s.nodes[j].land == nil && !s.nodes[j].hidden {
 				line.Entities = append(line.Entities, st.ID(v.cubes[j]))
 			}
 		}

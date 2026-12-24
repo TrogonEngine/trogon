@@ -702,7 +702,7 @@ func TestObjectMenusFit(t *testing.T) {
 		}
 	}
 	s.openMenu(0, image.Pt(700, 560))
-	fits(9)
+	fits(12)
 	i := slices.IndexFunc(s.menu.items, func(it popupItem) bool { return it.label == "Align and space" })
 	s.runMenu(i)
 	fits(12)

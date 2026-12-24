@@ -256,7 +256,7 @@ func (e *studio) paintBox(p painter) {
 func (e *studio) touches(r, area image.Rectangle) func(int) bool {
 	if e.flat {
 		c := e.camera2D(r)
-		return func(i int) bool { return c.Pixels(sprite(e.nodes[i]).Rect).Overlaps(area) }
+		return func(i int) bool { return !e.nodes[i].guarded() && c.Pixels(sprite(e.nodes[i]).Rect).Overlaps(area) }
 	}
 	v := &e.view
 	// The area sees a pyramid. Each side goes through the rays of two corners.
@@ -278,7 +278,7 @@ func (e *studio) touches(r, area image.Rectangle) func(int) bool {
 	// so large that a corner of the pyramid enters it.
 	return func(i int) bool {
 		n := &e.nodes[i]
-		if n.land != nil {
+		if n.land != nil || n.guarded() {
 			return false
 		}
 		b := v.solid(n)
