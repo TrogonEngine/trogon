@@ -163,6 +163,10 @@ type FramePacket struct {
 	FogVolumes []FogVolume
 	// Strikes are the strokes of lightning. The first MaxStrikes are drawn.
 	Strikes []Strike
+	// Volumes are the smoke, fire and clouds with a shape of their own.
+	Volumes []Volume
+	// Liquids are the simulated liquids to draw.
+	Liquids []Liquid
 }
 
 // Reset empties the packet and keeps its capacity.
@@ -187,6 +191,8 @@ func (p *FramePacket) Reset() {
 	p.Portals = p.Portals[:0]
 	p.FogVolumes = p.FogVolumes[:0]
 	p.Strikes = p.Strikes[:0]
+	p.Volumes = p.Volumes[:0]
+	p.Liquids = p.Liquids[:0]
 }
 
 // ViewTarget says where a view is drawn.

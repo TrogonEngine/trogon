@@ -226,6 +226,8 @@ type RenderStats struct {
 	FogVolumes    FogVolumeStats
 	// Displacement counts the surfaces moved by a height map.
 	Displacement DisplacementStats
+	Volumes      VolumeStats
+	Liquids      LiquidStats
 }
 
 // DisplacementStats describes the latest frame's displaced instances
