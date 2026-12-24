@@ -1293,6 +1293,58 @@
           "class": "authored"
         }
       ]
+    },
+    {
+      "id": 27,
+      "name": "gfx.video",
+      "package": "github.com/trogonengine/core/contracts/gfx",
+      "go_type": "SceneVideo",
+      "version": 1,
+      "fingerprint": "8649e1064fac9244",
+      "fields": [
+        {
+          "id": 1,
+          "name": "video",
+          "kind": "uuid",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "playing",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "loop",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "speed",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "start",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "brightness",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "image",
+          "kind": "uint",
+          "class": "authored"
+        }
+      ]
     }
   ]
 }
