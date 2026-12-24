@@ -303,9 +303,17 @@ func appendBaked(data []uint32, c *BakedClip, p, n, t mgl32.Vec3) []uint32 {
 	}
 	// The tangent is an angle from an axis that follows from the normal
 	// (Duff et al., "Building an Orthonormal Basis, Revisited", 2017).
+	// The angle runs around a diamond instead of a circle, which takes no
+	// trigonometry.
 	u, v := normalAxes(n)
-	turn := math.Atan2(float64(t.Dot(v)), float64(t.Dot(u))) / (2 * math.Pi)
-	angle := uint32(int32(math.Round(turn*65536))) & 0xffff
+	x64, y64 := dot64(t, u), dot64(t, v)
+	turn := 0.0
+	if size := math.Abs(x64) + math.Abs(y64); size > 0 {
+		if turn = 1 - x64/size; y64 < 0 {
+			turn = 3 + x64/size
+		}
+	}
+	angle := uint32(math.Round(turn*16384)) & 0xffff
 
 	sum := mgl32.Abs(n[0]) + mgl32.Abs(n[1]) + mgl32.Abs(n[2])
 	x, y := n[0]/sum, n[1]/sum
@@ -319,14 +327,21 @@ func appendBaked(data []uint32, c *BakedClip, p, n, t mgl32.Vec3) []uint32 {
 	return append(data, q[0]|q[1]<<16, q[2]|angle<<16, snorm(x)|snorm(y)<<16)
 }
 
-func normalAxes(n mgl32.Vec3) (u, v mgl32.Vec3) {
-	s := float32(1)
+// Conversions of the products keep some CPUs from fusing them with a sum, so
+// that a bake gives the same bytes everywhere.
+
+func dot64(a mgl32.Vec3, b [3]float64) float64 {
+	return float64(float64(a[0])*b[0]) + float64(float64(a[1])*b[1]) + float64(float64(a[2])*b[2])
+}
+
+func normalAxes(n mgl32.Vec3) (u, v [3]float64) {
+	x, y, s := float64(n[0]), float64(n[1]), 1.0
 	if n[2] < 0 {
 		s = -1
 	}
-	a := -1 / (s + n[2])
-	b := n[0] * n[1] * a
-	return mgl32.Vec3{1 + s*n[0]*n[0]*a, s * b, -s * n[0]}, mgl32.Vec3{b, s + n[1]*n[1]*a, -n[1]}
+	a := -1 / (s + float64(n[2]))
+	b := float64(float64(x*y) * a)
+	return [3]float64{1 + float64(float64(float64(x*x)*a)*s), s * b, -s * x}, [3]float64{b, s + float64(float64(y*y)*a), -y}
 }
 
 func unitOr(v, or mgl32.Vec3) mgl32.Vec3 {

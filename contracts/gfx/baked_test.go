@@ -55,10 +55,7 @@ func TestBakeSkin(t *testing.T) {
 	if lo, hi := b.Bounds(); hi[2] != 4 || lo[1] != -2 {
 		t.Fatalf("bounds %v to %v", lo, hi)
 	}
-	// The tangent is the angle from the axis that follows from the normal.
-	u, v := normalAxes(n)
-	angle := float64(int16(b.Data[(1*4+2)*BakedWords+1]>>16)) / 65536 * 2 * math.Pi
-	tangent := u.Mul(float32(math.Cos(angle))).Add(v.Mul(float32(math.Sin(angle))))
+	tangent := bakedTangent(b.Data[(1*4+2)*BakedWords:])
 	near("tangent", tangent, mgl32.Vec3{float32(math.Cos(.7)), 0, -float32(math.Sin(.7))}, 1e-3)
 }
 
@@ -103,4 +100,35 @@ func TestBakeRefuses(t *testing.T) {
 	if b.Validate(5) == nil {
 		t.Error("a motion for other vertices is valid")
 	}
+}
+
+// The turn of the tangent around the normal survives, as the shader decodes
+// it.
+func TestBakedTangents(t *testing.T) {
+	c := BakedClip{Max: mgl32.Vec3{1, 1, 1}}
+	for i := range 400 {
+		s, z := math.Sincos(float64(i) * 1.7)
+		a := float64(i) * 2.399963
+		n := mgl32.Vec3{float32(s * math.Cos(a)), float32(s * math.Sin(a)), float32(z)}.Normalize()
+		tangent := n.Cross(mgl32.Vec3{float32(math.Cos(a * 3)), .3, float32(math.Sin(a * 5))}).Normalize()
+		w := appendBaked(nil, &c, mgl32.Vec3{}, n, tangent)
+		got := bakedTangent(w)
+		if d := got.Sub(tangent).Len(); d > 3e-4 {
+			t.Fatalf("around %v the tangent %v comes back %v", n, tangent, got)
+		}
+	}
+}
+
+func bakedTangent(w []uint32) (t mgl32.Vec3) {
+	turn := float64(w[1]>>16) / 16384
+	x, y := 1-turn, 1.0
+	if turn >= 2 {
+		x, y = turn-3, -1
+	}
+	y *= 1 - math.Abs(x)
+	u, v := normalAxes(UnfoldNormal(w[2]))
+	for k := range 3 {
+		t[k] = float32(u[k]*x + v[k]*y)
+	}
+	return t.Normalize()
 }
