@@ -34,6 +34,15 @@ The pictures are painted [in code](art.go) too, so the game is one file to give 
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o lantern ./examples/lantern
 ```
 
+## Let an agent play
+
+```sh
+go run -tags agentapi ./examples/lantern -agent /tmp/lantern              # in the window, for you to watch
+go run -tags agentapi ./examples/lantern -agent /tmp/lantern -no-window   # the rules alone, at full speed
+```
+
+Then [connect your agent](../../agents/GETTING_STARTED.md#let-an-agent-play-your-game). It starts like a new player and leaves your own progress alone. [agents.go](agents.go) tells it only what the screen shows, so it has to find the shades like you do. An agent played the two runs in [testdata/plays](testdata/plays), and each test run plays them again.
+
 ## Tests
 
 ```sh
