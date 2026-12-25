@@ -1,6 +1,0 @@
-MESA-EGL: warning: DRI3 error: Could not get DRI3 device
-MESA-EGL: warning: Ensure your X server supports DRI3 to get accelerated rendering
-MESA: info: vulkan: No DRI3 support detected - required for presentation
-Note: you can probably enable DRI3 in your Xorg config
-2026/12/18 09:40:57 INFO render: adapter backend=vulkan type=discrete-gpu adapter="NVIDIA GeForce RTX 3070 Ti" driver=620.85.02 window=true
-time=2026-12-18T09:40:59.980-03:00 level=INFO msg="window: started" backend="Pure Go (Vulkan)" scale=1
