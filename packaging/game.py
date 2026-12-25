@@ -20,6 +20,7 @@ TARGETS = ("linux-amd64", "windows-amd64")
 CONFIG = "release.json"
 REQUIRED = {"name", "title", "maintainer"}
 OPTIONAL = {"icon", "package", "assets", "content", "check"}
+LFS_POINTER = b"version https://git-lfs.github.com/spec/"
 VERSION = re.compile(r"v(\d+\.\d+\.\d+)(?:-((?:alpha|beta|rc)\.\d+))?(?:-(\d+)-g([0-9a-f]+))?", re.ASCII)
 
 
@@ -65,6 +66,21 @@ def debian_version(version):
     return base + ("~" + pre if pre else "") + (f"+{commits}.g{head}" if commits else "")
 
 
+def check_lfs(repo):
+    """Refuse Git LFS pointers, the short texts Git leaves in place of files it did not download."""
+    names = subprocess.check_output(["git", "ls-files", "-z", ":(attr:filter=lfs)"], cwd=repo, text=True)
+    missing = []
+    for name in filter(None, names.split("\0")):
+        path = repo / name
+        if path.is_file():
+            with path.open("rb") as source:
+                if source.read(len(LFS_POINTER)) == LFS_POINTER:
+                    missing.append(name)
+    if missing:
+        raise ValueError("these files are Git LFS pointers. Run git lfs install, then git lfs pull in the game:\n"
+                         + "\n".join(missing))
+
+
 def snapshot(game, destination, allow_modified):
     """Clone HEAD, so a release holds committed files only and the checkout stays untouched."""
     def git(*args, cwd=game):
@@ -75,6 +91,7 @@ def snapshot(game, destination, allow_modified):
     dirty = git("status", "--porcelain")
     if dirty and not allow_modified:
         raise ValueError("commit the game's changes before a release build:\n" + dirty)
+    check_lfs(game)
     git("clone", "-q", "--shared", *(["--no-checkout"] if dirty else []), game, destination)
     if dirty:
         # Start without files, so those the game removed or renamed stay out.
@@ -83,6 +100,7 @@ def snapshot(game, destination, allow_modified):
             if (game / name).is_file():
                 (destination / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(game / name, destination / name)
+    check_lfs(destination)
     with (destination / ".git/info/exclude").open("a") as out:
         out.write("rsrc_windows_*.syso\n")
 
