@@ -37,6 +37,7 @@ def build(archive, output, version, title, maintainer, icon=None):
         package = exe.lower().replace("_", "-")
         if len(package) < 2:
             raise ValueError("Debian package names need at least two characters")
+        assets = (payload / "assets").exists()
         (root / "usr/lib").mkdir(parents=True)
         payload.rename(root / "usr/lib" / package)
         put(root, "DEBIAN/control", f"""Package: {package}
@@ -49,9 +50,10 @@ Recommends: libvulkan1, libx11-6, libwayland-client0
 Description: {title}
 """)
         # Assets are relative to the program directory, even from a shell.
+        # Without them, file arguments stay relative to the player's folder.
+        start = f"cd /usr/lib/{package} || exit 1\nexec ./{exe}" if assets else f"exec /usr/lib/{package}/{exe}"
         put(root, "usr/bin/" + package, f"""#!/bin/sh
-cd /usr/lib/{package} || exit 1
-exec ./{exe} "$@"
+{start} "$@"
 """, 0o755)
         icon_line = ""
         if icon is not None:
