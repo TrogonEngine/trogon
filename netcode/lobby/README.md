@@ -176,5 +176,5 @@ local server without a second copy of the queue.
 The default tests use independent connections to a SQLite file. To run
 the same restart and contention checks against PostgreSQL, set
 `TROGON_TEST_POSTGRES` to a disposable database connection string and
-run `go test -race -count=1 -run '^TestPostgresRecoverStart$' ./netcode/lobby`
-from the SDK root. The test creates tables and cleans up its own pool.
+run `go test -race -count=1 -run '^TestPostgres' ./netcode/lobby`
+from the SDK root. The tests create tables and clean up after themselves.

@@ -3,8 +3,12 @@ package lobby
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"net/url"
 	"os"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -45,4 +49,58 @@ func TestPostgresRecoverStart(t *testing.T) {
 		}
 		return host
 	})
+}
+
+// TestPostgresStartTogether starts several servers at once on a database
+// without tables, in a schema of its own each round.
+func TestPostgresStartTogether(t *testing.T) {
+	dsn := os.Getenv("TROGON_TEST_POSTGRES")
+	if dsn == "" {
+		t.Skip("no test PostgreSQL configured")
+	}
+	admin, err := sql.Open("postgres", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close()
+	for round := range 20 {
+		schema := fmt.Sprintf("trogon_test_%d_%d_%d", os.Getpid(), time.Now().UnixNano(), round)
+		if _, err := admin.ExecContext(t.Context(), "CREATE SCHEMA "+schema); err != nil {
+			t.Fatal(err)
+		}
+		scoped := dsn + " search_path=" + schema
+		if strings.Contains(dsn, "://") {
+			u, err := url.Parse(dsn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			q := u.Query()
+			q.Set("search_path", schema)
+			u.RawQuery = q.Encode()
+			scoped = u.String()
+		}
+		dbs, errs := make([]*sql.DB, 8), make([]error, 8)
+		for i := range dbs {
+			if dbs[i], err = sql.Open("postgres", scoped); err != nil {
+				t.Fatal(err)
+			}
+			if err := dbs[i].PingContext(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var wg sync.WaitGroup
+		for i, db := range dbs {
+			wg.Go(func() { _, errs[i] = NewSQLCluster(t.Context(), db, "together", 32) })
+		}
+		wg.Wait()
+		for _, db := range dbs {
+			db.Close()
+		}
+		if _, err := admin.ExecContext(t.Context(), "DROP SCHEMA "+schema+" CASCADE"); err != nil {
+			t.Error(err)
+		}
+		if err := errors.Join(errs...); err != nil {
+			t.Fatalf("round %d: %v", round, err)
+		}
+	}
 }
