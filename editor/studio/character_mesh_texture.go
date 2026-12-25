@@ -3,6 +3,7 @@ package studio
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
@@ -22,6 +23,39 @@ type meshTexture struct {
 	sampler gltf.Sampler
 	factor  [4]float32
 	cutoff  float32
+}
+
+// meshUVTransform is the KHR_texture_transform of a texture binding. A part
+// has one set of texture coordinates here, so the transform is applied to
+// them, as the import in assets/bake does.
+type meshUVTransform struct {
+	Offset   [2]float64 `json:"offset"`
+	Rotation float64    `json:"rotation"`
+	Scale    [2]float64 `json:"scale"`
+	TexCoord *int       `json:"texCoord"`
+}
+
+// readUVTransform returns the transform of a binding and the coordinate set
+// it uses, which the extension may override. An unreadable one is ignored.
+func readUVTransform(ext gltf.Extensions, coords int) (meshUVTransform, int) {
+	t := meshUVTransform{Scale: [2]float64{1, 1}}
+	if raw, ok := ext["KHR_texture_transform"].(json.RawMessage); !ok || json.Unmarshal(raw, &t) != nil {
+		return meshUVTransform{Scale: [2]float64{1, 1}}, coords
+	}
+	if t.TexCoord != nil && *t.TexCoord >= 0 {
+		coords = *t.TexCoord
+	}
+	return t, coords
+}
+
+// apply scales, turns and then moves the coordinates. V points down, so a
+// positive rotation turns them counter-clockwise as one sees the image.
+func (t meshUVTransform) apply(coords [][2]float32) {
+	s, c := math.Sincos(t.Rotation)
+	for i, uv := range coords {
+		u, v := float64(uv[0])*t.Scale[0], float64(uv[1])*t.Scale[1]
+		coords[i] = [2]float32{float32(c*u + s*v + t.Offset[0]), float32(c*v - s*u + t.Offset[1])}
+	}
 }
 
 func (b *meshBudget) material(d *gltf.Document, pr *gltf.Primitive, m *gltf.Material, p *meshPart) error {
@@ -81,9 +115,10 @@ func (b *meshBudget) material(d *gltf.Document, pr *gltf.Primitive, m *gltf.Mate
 		}
 		t.sampler = *d.Samplers[i]
 	}
-	i, ok := pr.Attributes[fmt.Sprintf("TEXCOORD_%d", info.TexCoord)]
+	transform, set := readUVTransform(info.Extensions, info.TexCoord)
+	i, ok := pr.Attributes[fmt.Sprintf("TEXCOORD_%d", set)]
 	a, err := meshAccessor(d, i, len(p.base))
-	if !ok || info.TexCoord < 0 || err != nil || a.Count != len(p.base) {
+	if !ok || set < 0 || err != nil || a.Count != len(p.base) {
 		return errors.New("invalid texture coordinate set")
 	}
 	if t.coords, err = modeler.ReadTextureCoord(d, a, nil); err != nil {
@@ -92,6 +127,7 @@ func (b *meshBudget) material(d *gltf.Document, pr *gltf.Primitive, m *gltf.Mate
 	if t.img, err = b.textureImage(d, d.Images[*tex.Source]); err != nil {
 		return err
 	}
+	transform.apply(t.coords)
 	for i, uv := range t.coords {
 		for _, v := range uv {
 			if !(v >= -1e5 && v <= 1e5) {
@@ -105,14 +141,23 @@ func (b *meshBudget) material(d *gltf.Document, pr *gltf.Primitive, m *gltf.Mate
 }
 
 // maps reads the textures besides the base colour. They are detail: one that
-// cannot be read, or that uses other coordinates, is left out.
+// cannot be read, or that uses another coordinate set, is left out. The first
+// texture on the set decides its transform, as in the import.
 func (b *meshBudget) maps(d *gltf.Document, pr *gltf.Primitive, m *gltf.Material, p *meshPart) {
 	set := 0
 	if pbr := m.PBRMetallicRoughness; pbr != nil && pbr.BaseColorTexture != nil && p.texture != nil {
-		set = pbr.BaseColorTexture.TexCoord
+		_, set = readUVTransform(pbr.BaseColorTexture.Extensions, pbr.BaseColorTexture.TexCoord)
 	}
-	read := func(index, coords int) *image.NRGBA {
-		if coords != set || index < 0 || index >= len(d.Textures) || d.Textures[index] == nil {
+	var transform *meshUVTransform
+	read := func(index, coords int, ext gltf.Extensions) *image.NRGBA {
+		t, coords := readUVTransform(ext, coords)
+		if coords != set {
+			return nil
+		}
+		if transform == nil {
+			transform = &t
+		}
+		if index < 0 || index >= len(d.Textures) || d.Textures[index] == nil {
 			return nil
 		}
 		src := d.Textures[index].Source
@@ -126,19 +171,20 @@ func (b *meshBudget) maps(d *gltf.Document, pr *gltf.Primitive, m *gltf.Material
 		return img
 	}
 	l := &p.look
+	if pbr := m.PBRMetallicRoughness; pbr != nil && pbr.MetallicRoughnessTexture != nil {
+		t := pbr.MetallicRoughnessTexture
+		l.metalRough = read(t.Index, t.TexCoord, t.Extensions)
+	}
 	if t := m.NormalTexture; t != nil && t.Index != nil {
-		l.normal, l.normalScale = read(*t.Index, t.TexCoord), float32(t.ScaleOrDefault())
+		l.normal, l.normalScale = read(*t.Index, t.TexCoord, t.Extensions), float32(t.ScaleOrDefault())
 	}
 	if t := m.OcclusionTexture; t != nil && t.Index != nil {
-		l.occlusion = read(*t.Index, t.TexCoord)
+		l.occlusion = read(*t.Index, t.TexCoord, t.Extensions)
 	}
 	if t := m.EmissiveTexture; t != nil {
-		if l.glow = read(t.Index, t.TexCoord); l.glow == nil {
+		if l.glow = read(t.Index, t.TexCoord, t.Extensions); l.glow == nil {
 			l.emissive = [3]float32{}
 		}
-	}
-	if pbr := m.PBRMetallicRoughness; pbr != nil && pbr.MetallicRoughnessTexture != nil {
-		l.metalRough = read(pbr.MetallicRoughnessTexture.Index, pbr.MetallicRoughnessTexture.TexCoord)
 	}
 	if p.texture != nil || l.normal == nil && l.occlusion == nil && l.glow == nil && l.metalRough == nil {
 		return
@@ -146,6 +192,7 @@ func (b *meshBudget) maps(d *gltf.Document, pr *gltf.Primitive, m *gltf.Material
 	if id, ok := pr.Attributes[gltf.TEXCOORD_0]; ok {
 		if a, err := meshAccessor(d, id, len(p.base)); err == nil && a.Count == len(p.base) {
 			l.uv, _ = modeler.ReadTextureCoord(d, a, nil)
+			transform.apply(l.uv)
 		}
 	}
 }
