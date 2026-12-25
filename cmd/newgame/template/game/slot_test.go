@@ -1,6 +1,7 @@
 package game
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -87,5 +88,69 @@ func TestFirstSave(t *testing.T) {
 				t.Error(err)
 			}
 		})
+	}
+}
+
+// TestDefeatKeepsSave checks that a player who falls and quits comes back
+// alive, from the last save before that.
+func TestDefeatKeepsSave(t *testing.T) {
+	foe := t.TempDir()
+	for name, data := range map[string]string{
+		"mod.json": `{"id": "foe", "name": "Foe"}`,
+		"records.json": `{"records": [
+			{"kind": "faction", "id": "foe:crew", "fields": {"name": "Crew"}},
+			{"kind": "faction", "id": "foe:raiders", "fields": {"name": "Raiders", "enemies": ["foe:crew"]}},
+			{"kind": "player", "id": "@game:player", "fields": {"faction": "foe:crew", "health": 10}},
+			{"kind": "location", "id": "foe:start", "fields": {"name": "Start", "x": -3, "y": 0, "z": 0, "radius": 1}},
+			{"kind": "npc", "id": "foe:raider", "fields": {"name": "Raider", "home": "foe:start", "greeting": "Halt.", "thanks": "Go.",
+				"faction": "foe:raiders", "health": 50, "damage": 4, "attack_range": 2, "cooldown": 0.5}}
+		]}`,
+	} {
+		if err := os.WriteFile(filepath.Join(foe, name), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o := ModOptions(t.TempDir())
+	if err := o.Install(foe); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "ferry.json")
+	play := func(ticks int) (atStart, atEnd bool) {
+		t.Helper()
+		g := &Game{SavePath: path}
+		app := trogon.NewSimulation(g, modruntime.NewPlugin(o))
+		if err := app.Start(); err != nil {
+			t.Fatal(err)
+		}
+		if f, ok := g.Combat.Lookup(playerID); !ok || f.MaxHP != 10 {
+			t.Fatal("the player does not fight", f)
+		}
+		atStart = g.alive(playerID)
+		for range ticks {
+			if err := (core.ManualDriver{}).Step(app); err != nil {
+				t.Fatal(err)
+			}
+		}
+		atEnd = g.alive(playerID)
+		if err := app.Shutdown(); err != nil {
+			t.Fatal(err)
+		}
+		return atStart, atEnd
+	}
+	if _, alive := play(5); !alive {
+		t.Fatal("the player fell at once")
+	}
+	saved, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, alive := play(600); alive {
+		t.Fatal("the player did not fall")
+	}
+	if now, err := os.ReadFile(path); err != nil || !bytes.Equal(now, saved) {
+		t.Errorf("a defeat replaced the save, %v", err)
+	}
+	if alive, _ := play(0); !alive {
+		t.Error("the player came back defeated")
 	}
 }
