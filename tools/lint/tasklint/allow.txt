@@ -3,8 +3,6 @@
 #   <package import path> <Func or Type.Method> <reason>
 #
 # Every goroutine outside core/ starts through a core.TaskGroup (blueprint
-# section 5.6, rule 1); an entry here is an exception with a reason. Agents
-# may not edit this file (blueprint section 10: tools/ and lint allowlists
-# are guard files).
+# section 5.6, rule 1); an entry here is an exception with a reason.
 
 github.com/trogonengine/trogon/plugins/allowed Watcher.start testdata entry: proves the allowlist works

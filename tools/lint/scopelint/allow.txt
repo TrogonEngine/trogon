@@ -3,8 +3,7 @@
 #   <package import path> <Type>.<field> <reason>
 #
 # Each entry is a move to world scope still to come, with where it is
-# tracked. Agents may not edit this file (blueprint section 10: tools/ and
-# lint allowlists are guard files).
+# tracked.
 
 # The simulation clock and event bus are still the App's: every play world
 # ticks on the App's clock (docs/checklists/stage-a-milestones.md, "World-

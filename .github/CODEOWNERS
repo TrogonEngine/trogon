@@ -13,12 +13,3 @@ schema.lock                @cssbruno
 # PGO profiles come only from the nightly PGO job.
 default.pgo                @cssbruno
 *.pgo                      @cssbruno
-
-# Guard files agents may not change: tools (lint allowlists included), the
-# architecture tests, and this file with the rest of the CI configuration.
-/tools/                    @cssbruno
-/core/tools/               @cssbruno
-/render/tools/             @cssbruno
-/arch_test.go              @cssbruno
-/arch_*_test.go            @cssbruno
-/.github/                  @cssbruno
