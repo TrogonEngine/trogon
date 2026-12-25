@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "unit": 0.5,
+  "cell": 4,
+  "region": {"min": [-8, 0, -8], "max": [8, 1, 8]},
+  "subgraphs": [
+    {
+      "name": "spread",
+      "in": [
+        {"name": "area", "type": "bounds"},
+        {"name": "spacing", "type": "scalar"},
+        {"name": "keep", "type": "scalar"},
+        {"name": "clear", "type": "bounds"}
+      ],
+      "nodes": [
+        {"id": "grid", "op": "scatter", "inputs": ["area", "spacing"]},
+        {"id": "thin", "op": "thin", "inputs": ["grid", "keep"]},
+        {"id": "open", "op": "exclude", "inputs": ["thin", "clear"]}
+      ],
+      "output": "open"
+    }
+  ],
+  "nodes": [
+    {"id": "area", "bounds": {"min": [-8, 0, -8], "max": [8, 1, 8]}},
+    {"id": "spacing", "scalar": 3},
+    {"id": "keep", "scalar": 700},
+    {"id": "clearing", "bounds": {"min": [-2, 0, -2], "max": [2, 1, 2]}},
+    {"id": "trees", "op": "spread", "inputs": ["area", "spacing", "keep", "clearing"]},
+    {"id": "forest", "op": "place:pine", "inputs": ["trees"]},
+    {"id": "stones", "scalar": 5},
+    {"id": "scree", "op": "scatter", "inputs": ["area", "stones"]},
+    {"id": "rocks", "op": "place:rock", "inputs": ["scree"]}
+  ],
+  "outputs": ["forest", "rocks"]
+}

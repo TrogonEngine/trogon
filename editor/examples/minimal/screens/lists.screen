@@ -1,0 +1,99 @@
+// Select a destination and one supply. Play keeps its own selection.
+Stack {
+    width: fill
+    height: fill
+    background: "#071d2c"
+    Image {
+        source: "expedition/alpine.png"
+        alt: "Sunset over a lake and pine-covered mountains"
+        fit: cover
+        width: fill
+        height: fill
+    }
+
+    Column {
+        anchor: center
+        y: 36
+        gap: 24
+        when width < 920 { gap: 12; y: 0 }
+        when height < 640 { y: 0; gap: 8 }
+        when height < 300 { gap: 4 }
+
+        Column {
+            gap: 4
+            Text {
+                text: "Expedition"
+                size: 56
+                bold: true
+                color: "#fff4d8"
+                when width < 720 { size: 32 }
+                when height < 570 { size: 28 }
+                when height < 300 { size: 20 }
+            }
+            Text {
+                text: "Choose a destination and one supply for the trail."
+                size: 18
+                color: "#f1f3e4"
+                when width < 720 { visible: false }
+                when height < 570 { visible: false }
+            }
+        }
+
+        Row {
+            padding: 26
+            gap: 28
+            background: "#061b2af5"
+            border: 1
+            borderColor: "#407182"
+            radius: 10
+            when width < 920 { gap: 16; padding: 16 }
+            when width < 720 { direction: vertical; gap: 12; padding: 12 }
+            when height < 570 { gap: 8; padding: 10 }
+            when height < 300 { gap: 4; padding: 6 }
+
+            Column {
+                gap: 12
+                when height < 300 { gap: 4 }
+                Text { text: "Destination"; style: title; size: 22; bold: true; when height < 300 { size: 16 } }
+                ListView {
+                    id: places
+                    label: "Destination"
+                    width: 274
+                    height: 300
+                    rowHeight: 50
+                    items: ["Pine Ridge", "Moon Bay", "High Pass", "Fox Hollow", "North Gate", "Ice Lake", "Twin Peaks", "Old Port"]
+                    selected: 0
+                    when width < 920 { width: 212 }
+                    when width < 720 { width: 276; height: 120; rowHeight: 40 }
+                    when height < 570 { height: 152; rowHeight: 38 }
+                    when width < 720 and height < 570 { height: 76 }
+                    when width < 720 and height < 300 { height: 38 }
+                    when width < 308 { width: 224 }
+                }
+            }
+
+            Column {
+                gap: 12
+                when height < 300 { gap: 4 }
+                Text { text: "Supplies"; style: title; size: 22; bold: true; when height < 300 { size: 16 } }
+                GridView {
+                    id: supplies
+                    label: "Supplies"
+                    width: 536
+                    height: 300
+                    cellWidth: 122
+                    cellHeight: 94
+                    gap: 9
+                    items: ["Water", "Rope", "Map", "Flint", "Torch", "Tent", "Gloves", "Boots", "Lantern", "Bread", "Tea", "Compass", "Blanket", "Flask", "Candle"]
+                    icons: ["expedition/water.png", "expedition/rope.png", "expedition/map.png", "expedition/flint.png", "expedition/torch.png", "expedition/tent.png", "expedition/gloves.png", "expedition/boots.png", "expedition/lantern.png", "expedition/bread.png", "expedition/tea.png", "expedition/compass.png", "expedition/blanket.png", "expedition/flask.png", "expedition/candle.png"]
+                    selected: 1
+                    when width < 920 { width: 440; cellWidth: 99 }
+                    when width < 720 { width: 276; height: 258; cellWidth: 124; cellHeight: 80 }
+                    when height < 570 { height: 152; cellHeight: 71 }
+                    when width < 720 and height < 570 { height: 72 }
+                    when width < 308 { width: 224; cellWidth: 98 }
+                }
+            }
+        }
+    }
+}

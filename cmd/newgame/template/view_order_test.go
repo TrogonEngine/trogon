@@ -1,10 +1,10 @@
 package main
 
 import (
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/world"
 	"github.com/trogonengine/trogon"
 	"github.com/trogonengine/trogon/cmd/newgame/template/game"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
 	"testing"
 )
 

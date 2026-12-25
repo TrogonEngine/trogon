@@ -1,0 +1,77 @@
+package core_test
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/trogonengine/trogon/core"
+)
+
+func TestActionMapValidation(t *testing.T) {
+	const context = `{"contexts":[{"name":"play","bindings":[%s]}]}`
+	const binding = `{"device":"mouse","code":0,"action":"use"}`
+	for _, bad := range []string{
+		`{}`, `{"contexts":[{"name":"x"},{"name":"x"}]}`,
+		`{"contexts":[{"name":"x"}],"move_axes":[0,8]}`,
+		`{"contexts":[{"name":"x"}],"move_axes":[1,1]}`,
+		`{"contexts":[{"name":"x","enable":true}]}`,
+		fmt.Sprintf(context, binding) + "{}",
+		fmt.Sprintf(context, binding+","+binding),
+		fmt.Sprintf(context, `{"device":"mouse","action":"use"}`),
+		fmt.Sprintf(context, `{"device":"keyboard","code":256,"action":"use"}`),
+		fmt.Sprintf(context, `{"device":"unknown","code":1,"action":"use"}`),
+	} {
+		if _, err := core.ParseActionMap([]byte(bad)); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+	var bindings []string
+	for i := range 65 {
+		bindings = append(bindings, fmt.Sprintf(`{"device":"keyboard","code":%d,"action":"key%d"}`, i, i))
+	}
+	m, err := core.ParseActionMap([]byte(fmt.Sprintf(context, strings.Join(bindings[:64], ","))))
+	if err != nil || m.Action("key63") != 1<<63 {
+		t.Fatalf("64 actions: %v", err)
+	}
+	if _, err := core.ParseActionMap([]byte(fmt.Sprintf(context, strings.Join(bindings, ",")))); err == nil {
+		t.Fatal("accepted 65 actions")
+	}
+}
+
+func TestFirstBinding(t *testing.T) {
+	m, err := core.ParseActionMap([]byte(`{
+ "contexts":[
+ {"name":"overlay","enabled":true,"bindings":[{"device":"keyboard","code":25,"action":"inspect"}]},
+ {"name":"menu","enabled":false,"modal":true,"bindings":[{"device":"keyboard","code":40,"action":"accept"}]},
+ {"name":"play","enabled":true,"bindings":[
+ {"device":"keyboard","code":25,"action":"interact"},
+ {"device":"mouse","code":0,"action":"interact"},
+ {"device":"keyboard","code":8,"action":"interact"},
+ {"device":"keyboard","code":4,"action":"interact"}]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(ctx, action string, dev core.InputDevice, code uint16, ok bool) {
+		t.Helper()
+		got, bound := m.FirstBinding(ctx, action, dev)
+		if got != code || bound != ok {
+			t.Fatalf("%s %s %s: got %d %v want %d %v", ctx, action, dev, got, bound, code, ok)
+		}
+	}
+	check("play", "interact", core.DeviceKeyboard, 25, true)
+	check("", "interact", core.DeviceKeyboard, 8, true)
+	check("", "interact", core.DeviceMouse, 0, true)
+	check("", "interact", core.DeviceGamepad, 0, false)
+	check("play", "interact", 99, 0, false)
+	check("bogus", "interact", core.DeviceKeyboard, 0, false)
+	check("play", "bogus", core.DeviceKeyboard, 0, false)
+	check("menu", "accept", core.DeviceKeyboard, 40, true)
+	m.SetContext("menu", true)
+	check("", "interact", core.DeviceKeyboard, 0, false)
+	check("play", "interact", core.DeviceKeyboard, 25, true)
+	check("", "accept", core.DeviceKeyboard, 40, true)
+	m.SetContext("menu", false)
+	m.SetContext("overlay", false)
+	check("", "interact", core.DeviceKeyboard, 25, true)
+}

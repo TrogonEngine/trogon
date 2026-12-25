@@ -1,0 +1,16 @@
+proposal by codex
+base fe52098227871d4e427faa8868e6fbab7867448ee5168ffaae52fa7bf5c8e476
+set clearing: -16,0,-16..16,1,16 -> -24,0,-24..24,1,24
+set keep: 700 -> 550
+graph 877a6194eb0595bb238771f146dd0f8f191fe94f638f1010c9da9c330e2ddf48
+digest 80bfb3fb3522aec987cba2a769d1c515eab2faafd24a5c2dc4e7d3dc4b375e14
+proposal 80bfb3fb3522 on graph fe5209822787
+seed 1: 15/16 cells changed; forest 154 -> 118 (+0 -36) dc697b510e3c -> 012730d7c7cd; rocks 29 -> 29 (+0 -0) 053df8d4b90b -> 053df8d4b90b
+seed 2: 14/16 cells changed; forest 176 -> 126 (+0 -50) b108b789693e -> 0f8c4dce4463; rocks 29 -> 29 (+0 -0) 70efa56640bd -> 70efa56640bd
+seed 3: 16/16 cells changed; forest 172 -> 126 (+0 -46) 433f781731b9 -> 7b851d75b3e7; rocks 27 -> 27 (+0 -0) acfa2b622329 -> acfa2b622329
+seed 5: 14/16 cells changed; forest 169 -> 130 (+0 -39) ea1767da3f1f -> d93926d9fec4; rocks 26 -> 26 (+0 -0) 2750fd4405b0 -> 2750fd4405b0
+seed 8: 16/16 cells changed; forest 154 -> 109 (+0 -45) 3af7c89eb496 -> 3216401fd6a9; rocks 28 -> 28 (+0 -0) dbd0de7af8c5 -> dbd0de7af8c5
+seed 13: 16/16 cells changed; forest 173 -> 132 (+0 -41) bd5a539e209f -> 8795d3c3cf34; rocks 28 -> 28 (+0 -0) bfaf98001b00 -> bfaf98001b00
+seed 21: 15/16 cells changed; forest 169 -> 119 (+0 -50) a92a8a7297e2 -> 8e1adc12b334; rocks 29 -> 29 (+0 -0) c1985b7c8818 -> c1985b7c8818
+seed 34: 15/16 cells changed; forest 168 -> 119 (+0 -49) add8ea6dfe33 -> eb4ce2ac1d96; rocks 28 -> 28 (+0 -0) c23c645e13b8 -> c23c645e13b8
+digest 48097d5754fe171076ddfb376f24b591d35588de26e45f60b7cbecfa6bdd2fc0

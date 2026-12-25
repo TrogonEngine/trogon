@@ -14,7 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/internal/procmem"
 )
 

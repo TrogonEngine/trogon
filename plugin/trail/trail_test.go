@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/trogonengine/navigation"
+	"github.com/trogonengine/trogon/navigation"
 )
 
 func encode(t *testing.T, v any) []byte {

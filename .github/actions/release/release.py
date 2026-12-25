@@ -14,11 +14,7 @@ import re
 import subprocess
 import sys
 
-MODULES = {
-    "trogon", "mixer", "diagnostics", "effects", "text",
-    "agents", "animation", "assets", "audio3d", "characters", "core", "editor",
-    "gameui", "mods", "navigation", "physics", "playtest", "procedural", "render", "worlds",
-}
+REPOSITORY = "trogonengine/trogon"
 VERSION = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta|rc)\.([1-9]\d*))?", re.ASCII)
 CATEGORIES = ("Breaking changes", "Added", "Fixed", "Performance", "Dependencies", "Changed")
 CHANGELOG = "# Changelog\n\n"
@@ -166,13 +162,6 @@ def first_entry(changelog, version):
     return first.split("\n\n", 1)[1].strip() + "\n"
 
 
-def tags_for(name, version):
-    tags = [version]
-    if name == "trogon":
-        tags.append("tools/lint/" + version)
-    return tags
-
-
 def recover(repo, previous, changelog):
     # A failed Releases API call must never cause a second bump on retry.
     # Only a release commit (one that changed VERSION) is recovered.
@@ -187,14 +176,14 @@ def recover(repo, previous, changelog):
     publish_notes(repo, previous, first_entry(changelog, previous))
 
 
-def tag_merged(repo, name, version, changelog):
+def tag_merged(repo, version, changelog):
     """Tag a merged release PR at HEAD and publish its notes."""
     bot = ("-c", "user.name=github-actions[bot]", "-c",
            "user.email=41898282+github-actions[bot]@users.noreply.github.com")
     body = first_entry(changelog, version)
-    tags = tags_for(name, version)
+    tags = [version, "tools/lint/" + version]
     for tag in tags:
-        git(*bot, "tag", "-a", tag, "-m", f"{name} {version}")
+        git(*bot, "tag", "-a", tag, "-m", f"trogon {version}")
     git("push", "--atomic", "origin", *["refs/tags/" + tag for tag in tags])
     publish_notes(repo, version, body)
     print("Published", repo, version)
@@ -223,8 +212,7 @@ def upsert_pr(repo, title, text):
 
 
 def release(repo, publish):
-    owner, name = repo.split("/")
-    if owner.lower() != "trogonengine" or name not in MODULES:
+    if repo.lower() != REPOSITORY:
         raise ValueError("unexpected release repository")
     if git("status", "--porcelain"):
         raise ValueError("use a clean checkout")
@@ -250,7 +238,7 @@ def release(repo, publish):
         if not publish:
             print("Merged release PR; the next publish tags", previous)
             return
-        tag_merged(repo, name, previous, old)
+        tag_merged(repo, previous, old)
         return
     if publish:
         recover(repo, previous, old)

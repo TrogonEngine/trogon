@@ -7,10 +7,10 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/characters/presence"
-	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/trogon/characters/presence"
 	"github.com/trogonengine/trogon/cmd/internal/crowd"
 	"github.com/trogonengine/trogon/cmd/internal/crowd/person"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // spread is where most of many measurements are.

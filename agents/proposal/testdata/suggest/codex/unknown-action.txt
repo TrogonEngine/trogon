@@ -1,0 +1,1 @@
+{"title":"Reset","rationale":"Clear the scenarios before testing.","scenario":{"seed":1,"steps":[{"action":"shell","target":"rm -rf scenarios","expect":{"predicate":"dark","target":"hall"}}]}}

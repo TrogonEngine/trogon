@@ -3,10 +3,10 @@ package crowd
 import (
 	"math"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/exact"
-	nav "github.com/trogonengine/navigation"
 	"github.com/trogonengine/trogon/cmd/internal/crowd/person"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/exact"
+	nav "github.com/trogonengine/trogon/navigation"
 )
 
 // Walker is the body of somebody who walks: what its pose follows from, on

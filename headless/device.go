@@ -3,10 +3,10 @@
 package headless
 
 import (
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/null"
-	"github.com/trogonengine/render/wgpu"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/null"
+	"github.com/trogonengine/trogon/render/wgpu"
 )
 
 // backendNames lists the backends this build offers, for the flag's help.

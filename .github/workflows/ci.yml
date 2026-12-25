@@ -13,31 +13,101 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+# Every group of tools/check.sh is a job of its own.
+env:
+  CGO_ENABLED: '0'
+  GOWORK: 'off'
+
 jobs:
-  check:
+  static:
     if: github.event.repository.visibility == 'public'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    env:
-      CGO_ENABLED: '0'
-      GOWORK: 'off'
-      GOFLAGS: -timeout=30m
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: ./.github/actions/version
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version: '1.27.1'
           cache: false
+      - uses: ./.github/actions/version
       - run: python3 -B -m unittest discover -s .github/actions/release
       - run: python3 -B -m unittest discover -s .github/actions/guard
       - run: python3 -B -m unittest discover -s .github/actions/bot-ci
-      - run: bash packaging/test-plugins.sh
-      - run: bash tools/check.sh -short
+      - run: bash tools/check.sh -short static
       - run: git diff --exit-code -- go.mod go.sum
+
+  cross-build:
+    if: github.event.repository.visibility == 'public'
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux/amd64, linux/arm64, windows/amd64, windows/arm64, darwin/amd64, darwin/arm64, js/wasm]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.27.1'
+          cache: false
+      - run: bash tools/check.sh -target ${{ matrix.target }} cross-build
+
+  test:
+    if: github.event.repository.visibility == 'public'
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [test, test-editor]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.27.1'
+          cache: false
+      - run: bash tools/check.sh -short ${{ matrix.group }}
+
+  # Render's main package alone takes longer than all others together.
+  test-render:
+    if: github.event.repository.visibility == 'public'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.27.1'
+          cache: false
+      - run: bash tools/check.sh -short -shard ${{ matrix.shard }}/4 test-render
+
+  test-sdk:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.27.1'
+          cache: false
+      - run: bash tools/check.sh -short test-sdk
       - name: Verify SDK command bundles in temporary directories
         run: bash packaging/test-sdk-tools.sh
 
@@ -47,9 +117,6 @@ jobs:
     if: github.event.repository.visibility == 'public'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
-    env:
-      CGO_ENABLED: '0'
-      GOWORK: 'off'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -82,10 +149,22 @@ jobs:
           cache: false
       - uses: ./.github/actions/guard
 
+  # One result for branch protection to require, whatever the jobs above are.
+  check:
+    needs: [static, cross-build, test, test-render, test-sdk, replay-arm64]
+    if: always() && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do test "$result" = success; done
+
   release:
     outputs:
       head: ${{ steps.release.outputs.head }}
-    needs: [check, guard, replay-arm64]
+    needs: [check, guard]
     if: github.repository == 'TrogonEngine/trogon' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 10

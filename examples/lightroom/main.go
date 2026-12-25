@@ -15,14 +15,14 @@ import (
 	"time"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/assets/pak"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/assets"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/editor/preview"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/testscene"
-	"github.com/trogonengine/render/wgpu"
+	"github.com/trogonengine/trogon/assets/pak"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/editor/preview"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/render/wgpu"
 )
 
 var roomID = assets.GUID{15: 1}

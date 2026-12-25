@@ -70,6 +70,14 @@ var ffiModules = []string{"github.com/trogonengine/goffi", "github.com/go-webgpu
 // window and render plugins.
 var ffiAllowlist = map[string]string{}
 
+// initAllowlist names the files outside cmd/ that may declare an init
+// function, with the reason. None of them registers anything.
+var initAllowlist = map[string]string{
+	modulePath + "/editor/starter/starter.go": "locks the main thread for the window before main starts",
+	modulePath + "/editor/studio/commands.go": "fills the command table, whose commands refer back to it",
+	modulePath + "/editor/studio/lang.go":     "collects untranslated texts when TROGON_STUDIO_MISSING is set",
+}
+
 // archPackage is one package of the module and every import of every file in
 // its directory.
 type archPackage struct {
@@ -136,6 +144,17 @@ func checkFenceLists(pkgs []archPackage) []string {
 		}
 		if !imports(path, func(s string) bool { return s == "unsafe" }) {
 			out = append(out, "unsafeAllowlist: "+path+` does not import "unsafe"; remove the entry`)
+		}
+	}
+	for file, why := range initAllowlist {
+		if why == "" {
+			out = append(out, "initAllowlist: "+file+" has no reason")
+		}
+		if !slices.ContainsFunc(pkgs, func(p archPackage) bool {
+			name, ok := strings.CutPrefix(file, p.Path+"/")
+			return ok && slices.Contains(p.Inits, name)
+		}) {
+			out = append(out, "initAllowlist: "+file+" declares no init function; remove the entry")
 		}
 	}
 	for path, why := range ffiAllowlist {
@@ -259,14 +278,15 @@ func TestArchitectureRulesCatchViolations(t *testing.T) {
 
 // TestFenceListsCatchStaleEntries proves the allowlist checks fire.
 func TestFenceListsCatchStaleEntries(t *testing.T) {
-	saveUnsafe, saveFFI := unsafeAllowlist, ffiAllowlist
-	t.Cleanup(func() { unsafeAllowlist, ffiAllowlist = saveUnsafe, saveFFI })
+	saveUnsafe, saveFFI, saveInit := unsafeAllowlist, ffiAllowlist, initAllowlist
+	t.Cleanup(func() { unsafeAllowlist, ffiAllowlist, initAllowlist = saveUnsafe, saveFFI, saveInit })
 
 	pkgs := []archPackage{
 		{Path: modulePath + "/core/vec", Imports: []string{"unsafe"}},
 		{Path: modulePath + "/plugins/window", Imports: []string{"github.com/go-webgpu/goffi/ffi"}},
-		{Path: modulePath + "/plugins/render"},
+		{Path: modulePath + "/plugins/render", Inits: []string{"lock.go"}},
 	}
+	initAllowlist = map[string]string{modulePath + "/plugins/render/lock.go": "locks the thread"}
 	unsafeAllowlist = map[string]string{modulePath + "/core/vec": "kernels"}
 	ffiAllowlist = map[string]string{modulePath + "/plugins/window": "window system calls"}
 	if v := checkFenceLists(pkgs); len(v) != 0 {
@@ -282,12 +302,15 @@ func TestFenceListsCatchStaleEntries(t *testing.T) {
 
 	unsafeAllowlist = map[string]string{modulePath + "/plugins/render": "buffer casts", modulePath + "/core/vec": ""}
 	ffiAllowlist = map[string]string{modulePath + "/core": "x"}
+	initAllowlist = map[string]string{modulePath + "/plugins/render/gone.go": ""}
 	got := strings.Join(checkFenceLists(pkgs), "\n")
 	for _, want := range []string{
 		`plugins/render does not import "unsafe"`,
 		"core/vec has no reason",
 		"core is not a Tier 2 plugin",
 		"core imports no FFI module",
+		"render/gone.go has no reason",
+		"render/gone.go declares no init function",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("violations %q do not mention %q", got, want)
@@ -309,6 +332,9 @@ func checkArchitecture(pkgs []archPackage) []string {
 		}
 		if !under(rel, "cmd") {
 			for _, f := range p.Inits {
+				if initAllowlist[p.Path+"/"+f] != "" {
+					continue
+				}
 				out = append(out, p.Path+": "+f+" declares func init; no registration in init(): "+
 					"list plugins in the cmd/ composition root instead")
 			}
@@ -445,28 +471,28 @@ type listedPackage struct {
 // and files excluded by build tags always follow the regular plugin rules.
 func integrationTestImport(pkg, imp string, external bool) bool {
 	switch pkg {
-	case "github.com/trogonengine/assets/link":
-		return external && imp == "github.com/trogonengine/assets/bake"
-	case "github.com/trogonengine/physics", "github.com/trogonengine/core/gameplay", "github.com/trogonengine/core/gameplay/scenario":
-		return external && imp == "github.com/trogonengine/core/world"
-	case "github.com/trogonengine/render":
-		return !external && imp == "github.com/trogonengine/render/internal/shadertest"
-	case "github.com/trogonengine/render/dynamicgi":
-		return !external && (imp == "github.com/trogonengine/render/wgpu" || imp == "github.com/trogonengine/render/internal/shadertest")
-	case "github.com/trogonengine/render/geometrypages":
-		return !external && (imp == "github.com/trogonengine/render/wgpu" || imp == "github.com/trogonengine/render/null")
-	case "github.com/trogonengine/render/scenerender":
-		return !external && (imp == "github.com/trogonengine/render/null" || imp == "github.com/trogonengine/render/testscene/testdevice")
-	case "github.com/trogonengine/render/virtualtexture":
-		return !external && imp == "github.com/trogonengine/render/testscene/testdevice"
-	case "github.com/trogonengine/render/scene2d", "github.com/trogonengine/render/worldui":
-		return !external && (imp == "github.com/trogonengine/render" || imp == "github.com/trogonengine/render/wgpu")
+	case "github.com/trogonengine/trogon/assets/link":
+		return external && imp == "github.com/trogonengine/trogon/assets/bake"
+	case "github.com/trogonengine/trogon/physics", "github.com/trogonengine/trogon/core/gameplay", "github.com/trogonengine/trogon/core/gameplay/scenario":
+		return external && imp == "github.com/trogonengine/trogon/core/world"
+	case "github.com/trogonengine/trogon/render":
+		return !external && imp == "github.com/trogonengine/trogon/render/internal/shadertest"
+	case "github.com/trogonengine/trogon/render/dynamicgi":
+		return !external && (imp == "github.com/trogonengine/trogon/render/wgpu" || imp == "github.com/trogonengine/trogon/render/internal/shadertest")
+	case "github.com/trogonengine/trogon/render/geometrypages":
+		return !external && (imp == "github.com/trogonengine/trogon/render/wgpu" || imp == "github.com/trogonengine/trogon/render/null")
+	case "github.com/trogonengine/trogon/render/scenerender":
+		return !external && (imp == "github.com/trogonengine/trogon/render/null" || imp == "github.com/trogonengine/trogon/render/testscene/testdevice")
+	case "github.com/trogonengine/trogon/render/virtualtexture":
+		return !external && imp == "github.com/trogonengine/trogon/render/testscene/testdevice"
+	case "github.com/trogonengine/trogon/render/scene2d", "github.com/trogonengine/trogon/render/worldui":
+		return !external && (imp == "github.com/trogonengine/trogon/render" || imp == "github.com/trogonengine/trogon/render/wgpu")
 	}
 	return false
 }
 
 func TestIntegrationTestImports(t *testing.T) {
-	const org = "github.com/trogonengine/"
+	const org = modulePath + "/"
 	for _, tt := range []struct {
 		pkg, imp       string
 		external, want bool
@@ -510,7 +536,7 @@ func loadModulePackages(t *testing.T) []archPackage {
 		t.Fatalf("go command not found: %v", err)
 	}
 	cmd := exec.Command(goTool, append([]string{"list", "-e",
-		"-json=ImportPath,Dir,Imports,TestImports,XTestImports,GoFiles,CgoFiles,TestGoFiles,XTestGoFiles,IgnoredGoFiles,Error"}, sdkPackages()...)...)
+		"-json=ImportPath,Dir,Imports,TestImports,XTestImports,GoFiles,CgoFiles,TestGoFiles,XTestGoFiles,IgnoredGoFiles,Error"}, "./...")...)
 	// With cgo enabled, go list reports cgo files as CgoFiles instead of
 	// ignoring them; ignored files are parsed below either way.
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=1")
@@ -549,8 +575,8 @@ func loadModulePackages(t *testing.T) []archPackage {
 		// The external null-device suite is a mixer integration test. Check
 		// its imports at the mixer root. Implementation files, internal
 		// tests and excluded files keep the stricter device boundary.
-		if lp.ImportPath == "github.com/trogonengine/mixer/null" {
-			suite := archPackage{Path: architecturePath("github.com/trogonengine/mixer")}
+		if lp.ImportPath == "github.com/trogonengine/trogon/mixer/null" {
+			suite := archPackage{Path: architecturePath("github.com/trogonengine/trogon/mixer")}
 			for _, path := range lp.XTestImports {
 				suite.Imports = append(suite.Imports, architecturePath(path))
 			}

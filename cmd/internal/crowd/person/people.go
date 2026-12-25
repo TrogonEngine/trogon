@@ -7,10 +7,10 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/trogonengine/characters"
-	"github.com/trogonengine/characters/presence"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/characters"
+	"github.com/trogonengine/trogon/characters/presence"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // look is one of the people.

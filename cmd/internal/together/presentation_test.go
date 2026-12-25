@@ -3,9 +3,9 @@ package together_test
 import (
 	"testing"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
 	"github.com/trogonengine/trogon/cmd/internal/together"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/netcode"
 	"github.com/trogonengine/trogon/trogontest"
 )

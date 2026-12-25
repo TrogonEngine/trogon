@@ -15,5 +15,5 @@ The program prints what the import drops or simplifies. `-relief` scales a
 document's displacement, 0.05 by default, because many libraries write a depth
 of one unit. In a project, set `displacement_scale` in the `.mtlx.meta` file.
 
-The [assets guide](https://github.com/TrogonEngine/assets/blob/main/GUIDE.md#materialx-support)
+The [assets guide](https://github.com/TrogonEngine/trogon/blob/main/assets/GUIDE.md#materialx-support)
 lists the surfaces and nodes that the import knows.

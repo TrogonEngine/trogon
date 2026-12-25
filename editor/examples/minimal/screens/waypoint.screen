@@ -1,0 +1,80 @@
+// Open the inspector on "name" to place the title relative to two other widgets.
+Stack {
+    width: fill
+    height: fill
+    background: "#071d2c"
+    Image {
+        source: "expedition/alpine.png"
+        alt: "Mountain lake at sunset"
+        fit: cover
+        width: fill
+        height: fill
+    }
+
+    Relative {
+        id: waypoint
+        anchor: center
+        width: 444
+        height: 204
+        margin: 8
+        padding: 24
+        gap: 12
+        background: "#061b2af5"
+        border: 1
+        borderColor: "#407182"
+        radius: 14
+        when width < 490 { width: 288; height: 160; padding: 16; gap: 8 }
+        when width < 310 { width: 240; padding: 10 }
+        when height < 230 { height: 168; padding: 12 }
+
+        Column {
+            id: badge
+            width: 88
+            height: 88
+            background: "#103952"
+            radius: 12
+            padding: 12
+            when width < 490 { width: 58; height: 58; padding: 6 }
+            Image { source: "expedition/tent.png"; alt: "Tent"; width: fill; height: fill }
+        }
+        Text {
+            id: camp
+            text: "CAMP  02"
+            size: 15
+            bold: true
+            color: "#66eed1"
+            xTarget: badge
+            yTarget: badge
+            yAlign: top
+            margin: [4, 6, 0, 0]
+            when width < 490 { size: 12; margin: [2, 3, 0, 0] }
+        }
+        Text {
+            id: name
+            text: "Moon Bay"
+            size: 38
+            bold: true
+            color: "#fff4d8"
+            xTarget: camp
+            xAlign: left
+            yTarget: camp
+            yAlign: below
+            margin: [4, 0, 0, 0]
+            when width < 490 { size: 25; margin: [2, 0, 0, 0] }
+        }
+        Row {
+            id: distance
+            anchor: bottomLeft
+            align: center
+            width: fill
+            padding: [12, 9]
+            gap: 10
+            background: "#104350"
+            radius: 6
+            Image { source: "expedition/compass.png"; alt: "Compass"; width: 24; height: 24 }
+            Text { text: "Pine Ridge"; size: 15; bold: true }
+            Spacer {}
+            Text { text: "2.4 km"; size: 15; color: "#9ff7e1" }
+        }
+    }
+}

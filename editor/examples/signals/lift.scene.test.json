@@ -1,0 +1,18 @@
+{
+  "name": "Lift round trip",
+  "inputs": [
+    {"tick": 1, "entity": "Switch", "action": "interact"},
+    {"tick": 65, "entity": "Switch", "action": "interact"}
+  ],
+  "checks": [
+    {"tick": 1, "entity": "Switch", "sent": [1]},
+    {"tick": 1, "entity": "Lift", "pending": [1]},
+    {"tick": 2, "entity": "Lift", "y": 0.125, "received": [1]},
+    {"tick": 2, "entity": "Lamp", "intensity": 0},
+    {"tick": 64, "entity": "Lift", "y": 1.6},
+    {"tick": 65, "entity": "Switch", "sent": [1]},
+    {"tick": 66, "entity": "Lamp", "intensity": 7},
+    {"tick": 66, "entity": "Lift", "flag": false},
+    {"tick": 128, "entity": "Lift", "y": 0.1}
+  ]
+}

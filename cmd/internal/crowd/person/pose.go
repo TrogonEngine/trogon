@@ -6,9 +6,9 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	anim "github.com/trogonengine/animation"
-	"github.com/trogonengine/characters/presence"
-	"github.com/trogonengine/core/contracts/world"
+	anim "github.com/trogonengine/trogon/animation"
+	"github.com/trogonengine/trogon/characters/presence"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // The walk that the feet are made for. A stride is two steps.

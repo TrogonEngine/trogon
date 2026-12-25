@@ -1,6 +1,6 @@
 # Trogon · Ferramentas de criação
 
-[Roadmap e rascunhos de issues](roadmap.md) · [Divisão dos repositórios](repositories.md) · [Exemplo do Worlds](https://github.com/TrogonEngine/worlds)
+[Roadmap e rascunhos de issues](roadmap.md) · [Divisão dos repositórios](repositories.md) · [Exemplo do Worlds](https://github.com/TrogonEngine/trogon/tree/main/worlds)
 
 O **Trogon Studio** é o editor. O código dele continua em `editor`. **Trogon Physics**, **Trogon Render** e **Trogon Agents** mantêm os nomes dos repositórios.
 
@@ -10,10 +10,10 @@ A demonstração de integração proposta é uma vila atravessada por uma estrad
 
 | Módulo | Exemplo executável na raiz do módulo |
 | --- | --- |
-| [Procedural](https://github.com/TrogonEngine/procedural) | `go test -run ExampleGraph_Walk` avalia um grafo com coordenadas negativas |
-| [Worlds](https://github.com/TrogonEngine/worlds) | `go run ./cmd/worlds -seed 42` gera um terreno com passagem reservada |
-| [Game UI](https://github.com/TrogonEngine/gameui) | `go run ./examples/pause` testa foco, teclado e ponteiro em um menu sem janela |
-| [Characters](https://github.com/TrogonEngine/characters) | `go run ./examples/dialogue` avalia uma expressão e um visema em instantes diferentes |
+| [Procedural](https://github.com/TrogonEngine/trogon/tree/main/procedural) | `go test -run ExampleGraph_Walk` avalia um grafo com coordenadas negativas |
+| [Worlds](https://github.com/TrogonEngine/trogon/tree/main/worlds) | `go run ./cmd/worlds -seed 42` gera um terreno com passagem reservada |
+| [Game UI](https://github.com/TrogonEngine/trogon/tree/main/gameui) | `go run ./examples/pause` testa foco, teclado e ponteiro em um menu sem janela |
+| [Characters](https://github.com/TrogonEngine/trogon/tree/main/characters) | `go run ./examples/dialogue` avalia uma expressão e um visema em instantes diferentes |
 
 A vila é uma meta de integração. A edição visual, a importação de modelos de personagens e a geração de mundos completos continuam no roteiro.
 
@@ -21,7 +21,7 @@ A vila é uma meta de integração. A edição visual, a importação de modelos
 
 No Procedural, cada nó transforma dados. O Worlds liga esses nós para gerar terrenos, distribuir objetos e reservar caminhos. Outro projeto poderá usar o mesmo mecanismo para distribuir objetos em interiores ou variar a vegetação em uma área desenhada à mão.
 
-No [protótipo](https://github.com/TrogonEngine/procedural/blob/main/graph.go), cada nó tem um nome estável, entradas ordenadas e uma função. O compilador valida o grafo inteiro, rejeita ciclos e referências ausentes e executa apenas o que alimenta as saídas escolhidas. Uma amostra aleatória depende da semente, do nó, das coordenadas globais e do canal. Mudar a ordem de visita das células preserva o resultado. Renomear o identificador de um nó aleatório muda sua sequência.
+No [protótipo](https://github.com/TrogonEngine/trogon/blob/main/procedural/graph.go), cada nó tem um nome estável, entradas ordenadas e uma função. O compilador valida o grafo inteiro, rejeita ciclos e referências ausentes e executa apenas o que alimenta as saídas escolhidas. Uma amostra aleatória depende da semente, do nó, das coordenadas globais e do canal. Mudar a ordem de visita das células preserva o resultado. Renomear o identificador de um nó aleatório muda sua sequência.
 
 | Etapa | O que o criador poderá fazer | Como verificar |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ A geração de mapas 3D começa pela topografia e pelas restrições de jogo. Á
 | WORLDS-03 | Interiores modulares, encaixes, portas e objetivos | A chave ficou atrás da própria porta. Rejeitar a proposta antes de modificar a cena |
 | WORLDS-04 | Adaptadores para tiles 2D e prefabs 3D | Uma rota deixa de alcançar o mesmo objetivo nas duas projeções |
 
-O [exemplo executável](https://github.com/TrogonEngine/worlds/blob/main/cmd/worlds/main.go) usa uma faixa reta reservada em Z = 0. Ele ainda não resolve declives, pontes, colisões, rotas em malha ou carregamento ao redor do jogador.
+O [exemplo executável](https://github.com/TrogonEngine/trogon/blob/main/worlds/cmd/worlds/main.go) usa uma faixa reta reservada em Z = 0. Ele ainda não resolve declives, pontes, colisões, rotas em malha ou carregamento ao redor do jogador.
 
 ## 3. Trogon Game UI · interfaces para jogos
 
@@ -56,7 +56,7 @@ No Game UI, o criador poderá montar um HUD sobre uma cena em execução, simula
 | GAMEUI-03 | Linha do tempo, transições, foco, teclado, controle e redução de movimento | Fechar o inventário devolve o foco ao jogo sem disparar a ação de confirmação novamente |
 | GAMEUI-04 | Componentes interativos sobre superfícies 3D e na tela | Um terminal atrás de uma parede não recebe cliques. O mesmo componente funciona no HUD |
 
-O [pintor opcional do Game UI](https://github.com/TrogonEngine/gameui/tree/main/paint) usa o mesmo quadro que recebe os cliques. Ele desenha em uma superfície RGBA com os [estilos compartilhados do Studio](https://github.com/TrogonEngine/ui/tree/main/style). O jogo escolhe como desenhar os textos e pode registrar texturas e shaders de CPU. O designer visual e os controles em superfícies 3D continuam no roteiro.
+O [pintor opcional do Game UI](https://github.com/TrogonEngine/trogon/tree/main/gameui/paint) usa o mesmo quadro que recebe os cliques. Ele desenha em uma superfície RGBA com os [estilos compartilhados do Studio](https://github.com/TrogonEngine/ui/tree/main/style). O jogo escolhe como desenhar os textos e pode registrar texturas e shaders de CPU. O designer visual e os controles em superfícies 3D continuam no roteiro.
 
 ## 4. Trogon Characters · criação e animação de personagens
 

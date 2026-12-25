@@ -1,0 +1,9 @@
+// The game. It opens the first scene of the project and moves the player:
+// W A S D or the arrows walk, Space jumps, and the mouse turns.
+//
+// Add your own rules as plugins: starter.Main(&rules{}).
+package main
+
+import "github.com/trogonengine/trogon/editor/starter"
+
+func main() { starter.Main() }

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/trogonengine/assets/bake/glbtest"
+	"github.com/trogonengine/trogon/assets/bake/glbtest"
 )
 
 func TestPakCachedWarning(t *testing.T) {

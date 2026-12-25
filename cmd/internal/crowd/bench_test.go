@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render/wgpu"
 	"github.com/trogonengine/trogon/cmd/internal/crowd"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/wgpu"
 )
 
 // What a frame costs at 1920 by 1080 on the machine's own GPU, one tick

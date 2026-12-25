@@ -8,7 +8,7 @@ import (
 	"math"
 	"slices"
 
-	"github.com/trogonengine/render"
+	"github.com/trogonengine/trogon/render"
 )
 
 var le = binary.LittleEndian

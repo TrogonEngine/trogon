@@ -10,9 +10,9 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/wgpu"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/wgpu"
 )
 
 // thirdPartyFrameBudget is how many bytes the GPU library (every package
@@ -48,11 +48,11 @@ func gpuLibrary(fn string) bool {
 
 func TestGPUAllocationOwner(t *testing.T) {
 	for name, want := range map[string]bool{
-		"github.com/trogonengine/gpu.(*Queue).Submit":             true,
-		"github.com/trogonengine/gpu/hal/software.(*Device).Draw": true,
-		"github.com/gogpu/gputypes.Feature.String":                true,
-		"github.com/trogonengine/render/wgpu.(*Device).Submit":    false,
-		"github.com/trogonengine/gputools.Measure":                false,
+		"github.com/trogonengine/gpu.(*Queue).Submit":                 true,
+		"github.com/trogonengine/gpu/hal/software.(*Device).Draw":     true,
+		"github.com/gogpu/gputypes.Feature.String":                    true,
+		"github.com/trogonengine/trogon/render/wgpu.(*Device).Submit": false,
+		"github.com/trogonengine/gputools.Measure":                    false,
 		"runtime.mallocgc": false,
 	} {
 		if gpuLibrary(name) != want {

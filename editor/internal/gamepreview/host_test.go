@@ -1,0 +1,152 @@
+package gamepreview
+
+import (
+	"fmt"
+	"go/version"
+	"image"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/trogonengine/trogon/core"
+)
+
+// Build in a disposable module, including with the published module cache
+// read-only. Resolve the same workspace members as the enclosing test.
+func fixture(t *testing.T) string {
+	t.Helper()
+	modules, err := exec.Command("go", "list", "-m", "-f", "{{.GoVersion}} {{.Dir}}").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	// go.work must meet the minimum version of every workspace member.
+	minimum, uses := "1.27.0", "use .\n"
+	for m := range strings.Lines(string(modules)) {
+		v, path, ok := strings.Cut(strings.TrimSuffix(m, "\n"), " ")
+		if !ok || path == "" {
+			t.Fatalf("unexpected module: %q", m)
+		}
+		if version.Compare("go"+v, "go"+minimum) > 0 {
+			minimum = v
+		}
+		uses += fmt.Sprintf("use %q\n", path)
+	}
+	work := "go " + minimum + "\n" + uses
+	for file, data := range map[string]string{"go.mod": "module preview.test/game\n\ngo 1.27.0\n", "go.work": work} {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("GOWORK", filepath.Join(dir, "go.work"))
+	return dir
+}
+
+const source = `package main
+import (
+ "image"
+ "os"
+ "strconv"
+ "github.com/trogonengine/trogon/core"
+ "github.com/trogonengine/trogon/editor/preview"
+)
+type game struct{core.BasePlugin}
+func(game)ID()string{return "test.game"}
+func(game)Shutdown(*core.App)error{return os.WriteFile("stopped-"+strconv.Itoa(os.Getpid()),[]byte(os.Getenv("TROGON_SCENE")),0600)}
+func main(){
+ a:=core.NewApp(game{})
+ if err:=preview.Run(a,func(img *image.RGBA)error{
+ img.Pix[0]=11
+ if a.Input().Snapshot().Down(core.DeviceKeyboard,4){img.Pix[1]=55}else{img.Pix[1]=0}
+ if a.Input().Snapshot().Down(core.DeviceKeyboard,5){panic("child crash")}
+ return nil
+ });err!=nil{panic(err)}
+}
+`
+
+func TestLiveBuild(t *testing.T) {
+	dir := fixture(t)
+	project := t.TempDir()
+	save := func(data string) {
+		t.Helper()
+		path := filepath.Join(dir, "main.go")
+		if err := os.WriteFile(path+".tmp", []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(path+".tmp", path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(source)
+	size := image.Pt(32, 24)
+	cfg := Config{Dir: dir, Project: project, Scene: "example.scene"}
+	if runtime.GOOS == "linux" {
+		cfg.MaxMemoryBytes = 2 << 30
+	}
+	h, err := Start(t.Context(), cfg, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	var previous *image.RGBA
+	wait := func(label string, match func(Status, *image.RGBA) bool) Status {
+		t.Helper()
+		start := time.Now()
+		for {
+			s, img := h.Poll(size, previous)
+			if img != nil {
+				previous = img
+			}
+			if match(s, img) {
+				t.Logf("%s in %v · %s", label, time.Since(start).Round(time.Millisecond), s.String())
+				return s
+			}
+			if time.Since(start) > 30*time.Second {
+				t.Fatalf("%s timed out: %+v", label, s)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	first := wait("start", func(s Status, i *image.RGBA) bool { return s.PID != 0 && i != nil && i.Pix[0] == 11 })
+	save("package main\ninvalid")
+	wait("compiler error", func(s Status, i *image.RGBA) bool {
+		return s.PID == first.PID && strings.Contains(s.Problem, "build failed")
+	})
+	size = image.Pt(51, 38)
+	h.Input(core.InputEvent{Kind: core.InputPress, Code: 4})
+	wait("old game still interactive", func(s Status, i *image.RGBA) bool {
+		return s.PID == first.PID && i != nil && i.Rect.Size() == size && i.Pix[1] == 55
+	})
+	save("package main\nfunc main(){panic(\"bad init\")}")
+	wait("rejected candidate", func(s Status, i *image.RGBA) bool {
+		return s.PID == first.PID && strings.Contains(s.Problem, "bad init") && i != nil
+	})
+	save("package main\nimport \"time\"\nfunc main(){time.Sleep(time.Minute)}")
+	wait("hung candidate", func(s Status, i *image.RGBA) bool {
+		return s.PID == first.PID && strings.Contains(s.Problem, "frame timeout") && i != nil && i.Pix[1] == 55
+	})
+	save(strings.Replace(source, "=11", "=22", 1))
+	second := wait("live swap", func(s Status, i *image.RGBA) bool {
+		return s.PID != first.PID && s.PID != 0 && i != nil && i.Pix[0] == 22 && i.Pix[1] == 55
+	})
+	h.Input(core.InputEvent{Kind: core.InputPress, Code: 5})
+	wait("crash contained", func(s Status, i *image.RGBA) bool { return s.PID == 0 && strings.Contains(s.Problem, "child crash") })
+	h.Input(core.InputEvent{Kind: core.InputReset})
+	save(source)
+	last := wait("recovered", func(s Status, i *image.RGBA) bool {
+		return s.PID != 0 && s.PID != second.PID && i != nil && i.Pix[0] == 11
+	})
+	if err := h.Close(); err != nil || !h.Done() {
+		t.Fatal(err)
+	}
+	for _, pid := range []int{first.PID, last.PID} {
+		b, err := os.ReadFile(filepath.Join(project, fmt.Sprintf("stopped-%d", pid)))
+		if err != nil || string(b) != "example.scene" {
+			t.Fatalf("Shutdown pid %d: %q %v", pid, b, err)
+		}
+	}
+}

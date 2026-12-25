@@ -1,0 +1,22 @@
+// The HUD of a game: the player's health, and what the bag holds. Meter and
+// ItemGrid are forms of ui/screen/game.
+SafeArea {
+    Stack {
+        Column {
+            id: health
+            anchor: topLeft
+            style: panel
+            Text { textKey: "hud.health"; style: label }
+            Meter { label: player.healthText; value: player.health }
+        }
+
+        Column {
+            id: inventory
+            anchor: bottomRight
+            style: panel
+            Text { textKey: "hud.inventory"; style: title }
+            ItemGrid { items: player.items; columns: 4 }
+            Button { id: use; textKey: "hud.use_item"; action: inventory.use }
+        }
+    }
+}

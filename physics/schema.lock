@@ -1,0 +1,188 @@
+{
+  "lock_version": 1,
+  "components": [
+    {
+      "id": 120,
+      "name": "physics.ragdoll",
+      "package": "github.com/trogonengine/trogon/physics/ragdoll",
+      "go_type": "Ragdoll",
+      "version": 1,
+      "fingerprint": "d4aa51464bc77ffa",
+      "fields": [
+        {
+          "id": 1,
+          "name": "doll",
+          "kind": "text",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "state",
+          "kind": "uint",
+          "class": "runtime",
+          "enum": "up|falling|down|called|rising"
+        },
+        {
+          "id": 3,
+          "name": "lie",
+          "kind": "uint",
+          "class": "runtime",
+          "enum": "back|face"
+        },
+        {
+          "id": 4,
+          "name": "ticks",
+          "kind": "uint",
+          "class": "runtime"
+        },
+        {
+          "id": 5,
+          "name": "length",
+          "kind": "uint",
+          "class": "runtime"
+        },
+        {
+          "id": 6,
+          "name": "impulse",
+          "kind": "vec3",
+          "class": "runtime"
+        },
+        {
+          "id": 7,
+          "name": "point",
+          "kind": "vec3",
+          "class": "runtime"
+        },
+        {
+          "id": 8,
+          "name": "spot",
+          "kind": "vec3",
+          "class": "runtime"
+        },
+        {
+          "id": 9,
+          "name": "heading",
+          "kind": "quat",
+          "class": "runtime"
+        },
+        {
+          "id": 10,
+          "name": "layer",
+          "kind": "uint",
+          "class": "runtime"
+        },
+        {
+          "id": 11,
+          "name": "mask",
+          "kind": "uint",
+          "class": "runtime"
+        }
+      ]
+    },
+    {
+      "id": 121,
+      "name": "physics.ragdoll_joint",
+      "package": "github.com/trogonengine/trogon/physics/ragdoll",
+      "go_type": "Link",
+      "version": 1,
+      "fingerprint": "21bdd4b2c7b8c09e",
+      "fields": [
+        {
+          "id": 1,
+          "name": "at",
+          "kind": "vec3",
+          "class": "runtime"
+        },
+        {
+          "id": 2,
+          "name": "turn",
+          "kind": "quat",
+          "class": "runtime"
+        },
+        {
+          "id": 3,
+          "name": "from_at",
+          "kind": "vec3",
+          "class": "runtime"
+        },
+        {
+          "id": 4,
+          "name": "from_turn",
+          "kind": "quat",
+          "class": "runtime"
+        },
+        {
+          "id": 5,
+          "name": "to_at",
+          "kind": "vec3",
+          "class": "runtime"
+        },
+        {
+          "id": 6,
+          "name": "to_turn",
+          "kind": "quat",
+          "class": "runtime"
+        }
+      ]
+    },
+    {
+      "id": 122,
+      "name": "physics.ragdoll_part",
+      "package": "github.com/trogonengine/trogon/physics/ragdoll",
+      "go_type": "Part",
+      "version": 1,
+      "fingerprint": "0c1e8dc877943dcf",
+      "fields": [
+        {
+          "id": 1,
+          "name": "root",
+          "kind": "uuid",
+          "class": "runtime",
+          "reference": "entity"
+        }
+      ]
+    },
+    {
+      "id": 123,
+      "name": "physics.compound",
+      "package": "github.com/trogonengine/trogon/physics",
+      "go_type": "CompoundShape",
+      "version": 1,
+      "fingerprint": "13933484d28ad806",
+      "fields": [
+        {
+          "id": 1,
+          "name": "counts",
+          "kind": "array",
+          "class": "authored",
+          "element": "uint",
+          "max_items": 1024
+        },
+        {
+          "id": 2,
+          "name": "points",
+          "kind": "array",
+          "class": "authored",
+          "element": "vec3",
+          "max_items": 65536
+        },
+        {
+          "id": 3,
+          "name": "positions",
+          "kind": "array",
+          "class": "authored",
+          "element": "vec3",
+          "max_items": 1024
+        },
+        {
+          "id": 4,
+          "name": "rotations",
+          "kind": "array",
+          "class": "authored",
+          "element": "quat",
+          "max_items": 1024
+        }
+      ]
+    }
+  ]
+}

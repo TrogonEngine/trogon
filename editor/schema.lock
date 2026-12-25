@@ -1,0 +1,27 @@
+{
+  "lock_version": 1,
+  "components": [
+    {
+      "id": 1000,
+      "name": "game.spin",
+      "package": "github.com/trogonengine/trogon/editor/zzgen",
+      "go_type": "Spin",
+      "version": 1,
+      "fingerprint": "a73d1bf781b5ac9c",
+      "fields": [
+        {
+          "id": 1,
+          "name": "speed",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "on",
+          "kind": "bool",
+          "class": "authored"
+        }
+      ]
+    }
+  ]
+}

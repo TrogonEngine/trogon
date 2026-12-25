@@ -2,7 +2,7 @@
 
 ![Trogon above the Waterworks](docs/brand/trogon-banner.png)
 
-Build 2D and 3D games in Go. The SDK pins the engine modules tested together and includes command-line tools, demos and integration tests.
+Build 2D and 3D games in Go. One Go module holds the engine, Studio, command-line tools, demos and integration tests.
 
 [Engine guide](https://trogonengine.github.io/docs/guide/) · [Module directory](https://trogonengine.github.io/docs/modules/) · [Release notes](https://trogonengine.github.io/docs/changelogs/trogon/)
 

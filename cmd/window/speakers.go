@@ -3,8 +3,8 @@
 package main
 
 import (
-	"github.com/trogonengine/core/contracts/audio"
-	"github.com/trogonengine/mixer/gogpu"
+	"github.com/trogonengine/trogon/core/contracts/audio"
+	"github.com/trogonengine/trogon/mixer/gogpu"
 )
 
 // speakers is the sound device of the system.

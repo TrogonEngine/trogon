@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "entities": [
+    {
+      "id": "25572743-f7bb-472a-8e38-c71fc298bb46",
+      "components": {
+        "world.name": {
+          "text": "Crate"
+        },
+        "world.transform": {
+          "position": [
+            2.5,
+            3,
+            0
+          ]
+        },
+        "physics.collider": {
+          "shape": 0,
+          "half_extents": [
+            0.5,
+            0.5,
+            0.5
+          ],
+          "trigger": false
+        },
+        "map2d.body": {
+          "dynamic": true,
+          "mass": 10,
+          "friction": 0.5,
+          "fixed_rotation": true
+        }
+      }
+    },
+    {
+      "id": "51d15a5a-4342-4ead-a545-119d2520cdba",
+      "components": {
+        "world.name": {
+          "text": "Goal"
+        },
+        "world.transform": {
+          "position": [
+            6,
+            0.5,
+            0
+          ]
+        },
+        "physics.collider": {
+          "shape": 0,
+          "half_extents": [
+            0.25,
+            0.5,
+            0.5
+          ],
+          "trigger": true
+        }
+      }
+    },
+    {
+      "id": "8691601e-ed5e-44cf-a072-76f9d24e9918",
+      "components": {
+        "map2d.route": {
+          "holds": [
+            {
+              "input": "wait",
+              "ticks": 60
+            },
+            {
+              "input": "right",
+              "ticks": 120
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "88f8e15b-dbee-489c-8d5c-37802e79c31d",
+      "components": {
+        "world.name": {
+          "text": "Ground"
+        },
+        "world.transform": {
+          "position": [
+            3.5,
+            -0.5,
+            0
+          ]
+        },
+        "physics.collider": {
+          "shape": 0,
+          "half_extents": [
+            5.5,
+            0.5,
+            0.5
+          ],
+          "trigger": false
+        }
+      }
+    },
+    {
+      "id": "eab3c397-a8b1-4f62-9454-50d8ec7be619",
+      "components": {
+        "world.name": {
+          "text": "Player"
+        },
+        "world.transform": {
+          "position": [
+            0,
+            0,
+            0
+          ]
+        },
+        "physics.character": {}
+      }
+    }
+  ]
+}

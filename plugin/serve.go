@@ -6,7 +6,7 @@ import (
 	"errors"
 	"io"
 
-	"github.com/trogonengine/core"
+	"github.com/trogonengine/trogon/core"
 )
 
 // ErrRequest indicates an invalid request or incompatible host.

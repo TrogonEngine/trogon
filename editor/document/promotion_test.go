@@ -1,0 +1,289 @@
+package document
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
+	store "github.com/trogonengine/trogon/core/world"
+)
+
+var (
+	redLamp   = core.Vec3Value([3]float32{1, 0, 0})
+	blueLamp  = core.Vec3Value([3]float32{0, 0, 1})
+	greenLamp = core.Vec3Value([3]float32{0, 1, 0})
+)
+
+func prefabRoom(t *testing.T) (*core.App, string, []core.FieldRef) {
+	a := core.NewApp(store.New(), labPlugin{})
+	must(t, a.Start())
+	t.Cleanup(func() { must(t, a.Shutdown()) })
+	root := t.TempDir()
+	write := func(name, data string) { must(t, os.WriteFile(filepath.Join(root, name), []byte(data), 0600)) }
+	id := worldtest.ID
+	meta := func(i int) string {
+		return fmt.Sprintf(`{"schema_version":1,"guid":"%s","importer":"world.prefab"}`, id(i))
+	}
+	write("lamp.prefab.meta", meta(4))
+	write("lamp.prefab", fmt.Sprintf(`{"schema_version":1,"entities":[{"id":"%s","components":{"gfx.light":{"color":[1,0,0],"intensity":3},"custom.payload":{"x":7},"world.transform":{}}}]}`, partID))
+	write("group.prefab.meta", meta(6))
+	write("group.prefab", fmt.Sprintf(`{"schema_version":1,"entities":[],"instances":[{"id":"%s","prefab":"%s"}]}`, id(7), prefabID))
+	write("room.scene", fmt.Sprintf(`{"schema_version":1,"entities":[],"instances":[
+ {"id":"%s","prefab":"%s"},
+ {"id":"%s","prefab":"%s","overrides":[{"entity":"%s","component":"gfx.light","field":"color","value":[0,1,0]}]},
+ {"id":"%s","prefab":"%s"}]}`, instID, prefabID, id(8), prefabID, partID, id(9), id(6)))
+	write("hall.scene", fmt.Sprintf(`{"schema_version":1,"entities":[],"instances":[{"id":"%s","prefab":"%s"}]}`, id(10), prefabID))
+	var refs []core.FieldRef
+	for _, i := range []int{3, 8, 9, 10} {
+		local := partID
+		if i == 9 {
+			local = world.SubID(id(7), local)
+		}
+		refs = append(refs, core.SetField(world.SubID(id(i), local), gfx.SceneLightComponentID, 2, blueLamp).Field)
+	}
+	return a, root, refs
+}
+
+func assertLamp(t *testing.T, d *Document, r core.FieldRef, base, value core.Value, overridden bool) {
+	t.Helper()
+	f, ok := d.PrefabField(r)
+	if !ok || !f.Editable || f.Base != base || f.Resolved != value || f.Overridden != overridden || overridden && f.Local != value || !overridden && f.Local != (core.Value{}) {
+		t.Fatalf("unexpected prefab field %+v, ok %v", f, ok)
+	}
+}
+
+func editLamp(t *testing.T, d *Document, r core.FieldRef) Promotion {
+	t.Helper()
+	must(t, d.Edit("blue", core.SetField(r.Entity, r.Component, r.Field, blueLamp)))
+	p, err := d.ReviewPromotion(r)
+	must(t, err)
+	return p
+}
+
+func TestPrefabPromotion(t *testing.T) {
+	a, root, refs := prefabRoom(t)
+	path := filepath.Join(root, "lamp.prefab")
+	initial, err := os.ReadFile(path)
+	must(t, err)
+	d := openRoom(t, a, root, false)
+	p := editLamp(t, d, refs[0])
+	if len(p.Instances) != 4 || p.Path != "lamp.prefab" {
+		t.Fatal(p)
+	}
+	for _, v := range p.Instances {
+		t.Logf("%s %s %s -> %s selected=%t", v.Scene, v.Entity, world.AppendJSONValue(nil, v.Before), world.AppendJSONValue(nil, v.After), v.Selected)
+		if v.Entity == refs[1].Entity {
+			if v.Before != greenLamp || v.After != greenLamp {
+				t.Fatal("exception lost")
+			}
+		} else if v.After != blueLamp {
+			t.Fatal("incomplete impact")
+		}
+	}
+	assertLamp(t, d, refs[0], redLamp, blueLamp, true)
+	assertLamp(t, d, refs[2], redLamp, redLamp, false)
+	must(t, d.Promote(p))
+	assertLamp(t, d, refs[0], blueLamp, blueLamp, false)
+	assertLamp(t, d, refs[1], blueLamp, greenLamp, true)
+	assertLamp(t, d, refs[2], blueLamp, blueLamp, false)
+	if got, _ := os.ReadFile(path); !bytes.Equal(got, initial) {
+		t.Fatal("source changed before save")
+	}
+	must(t, d.Save())
+	must(t, d.Close())
+	data, err := os.ReadFile(path)
+	must(t, err)
+	if !bytes.Contains(data, []byte("custom.payload")) || bytes.Equal(initial, data) {
+		t.Fatal("wrong source edit")
+	}
+	d = openRoom(t, a, root, false)
+	assertLamp(t, d, refs[0], blueLamp, blueLamp, false)
+	assertLamp(t, d, refs[2], blueLamp, blueLamp, false)
+	peer, err := Open(a, root, "hall.scene", false)
+	must(t, err)
+	assertLamp(t, peer, refs[3], blueLamp, blueLamp, false)
+	must(t, Navigate([]*Document{d, peer}, false))
+	assertLamp(t, d, refs[0], redLamp, blueLamp, true)
+	assertLamp(t, d, refs[1], redLamp, greenLamp, true)
+	assertLamp(t, d, refs[2], redLamp, redLamp, false)
+	assertLamp(t, peer, refs[3], redLamp, redLamp, false)
+	must(t, SaveAll([]*Document{peer, d}))
+	if got, _ := os.ReadFile(path); !bytes.Equal(initial, got) {
+		t.Fatal("undo did not restore source bytes")
+	}
+	must(t, d.Close())
+	d = openRoom(t, a, root, false)
+	must(t, d.Redo())
+	assertLamp(t, peer, refs[3], blueLamp, blueLamp, false)
+	must(t, d.Revert(refs[1]))
+	assertLamp(t, d, refs[1], blueLamp, blueLamp, false)
+	must(t, d.Undo())
+	assertLamp(t, d, refs[1], blueLamp, greenLamp, true)
+	must(t, d.Save())
+	must(t, peer.Close())
+	must(t, d.Close())
+}
+
+func TestPrefabRecoveryAndVariant(t *testing.T) {
+	a, root, refs := prefabRoom(t)
+	d := openRoom(t, a, root, false)
+	p := editLamp(t, d, refs[2])
+	if p.Path != "group.prefab" || len(p.Instances) != 1 {
+		t.Fatal(p)
+	}
+	must(t, d.Promote(p))
+	must(t, d.Close())
+	d = openRoom(t, a, root, true)
+	assertLamp(t, d, refs[0], redLamp, redLamp, false)
+	assertLamp(t, d, refs[2], blueLamp, blueLamp, false)
+	must(t, d.Save())
+	must(t, d.Close())
+	d = openRoom(t, a, root, false)
+	must(t, d.Undo())
+	assertLamp(t, d, refs[2], redLamp, blueLamp, true)
+	must(t, d.Close())
+}
+
+func TestPrefabStaleReview(t *testing.T) {
+	a, root, refs := prefabRoom(t)
+	d := openRoom(t, a, root, false)
+	p := editLamp(t, d, refs[0])
+	must(t, os.Rename(filepath.Join(root, "hall.scene"), filepath.Join(root, "other.scene")))
+	if err := d.Promote(p); !errors.Is(err, ErrExternal) {
+		t.Fatal(err)
+	}
+	assertLamp(t, d, refs[0], redLamp, blueLamp, true)
+	p, err := d.ReviewPromotion(refs[0])
+	must(t, err)
+	must(t, d.Promote(p))
+	source := filepath.Join(root, "lamp.prefab")
+	must(t, os.WriteFile(source, []byte("external edit"), 0600))
+	if err := d.Save(); !errors.Is(err, ErrExternal) {
+		t.Fatal(err)
+	}
+	if now, _ := os.ReadFile(source); string(now) != "external edit" {
+		t.Fatal("overwrote source")
+	}
+	must(t, d.Close())
+}
+
+func TestPrefabMissing(t *testing.T) {
+	a, root, _ := prefabRoom(t)
+	original, _ := os.ReadFile(filepath.Join(root, "room.scene"))
+	must(t, os.Rename(filepath.Join(root, "lamp.prefab"), filepath.Join(root, "missing")))
+	if _, err := Open(a, root, "room.scene", false); err == nil || !strings.Contains(err.Error(), prefabID.String()) {
+		t.Fatal(err)
+	}
+	if now, _ := os.ReadFile(filepath.Join(root, "room.scene")); !bytes.Equal(now, original) || len(a.Worlds()) != 0 {
+		t.Fatal("lost scene or leaked edit world")
+	}
+}
+
+func TestPrefabInterruptedSave(t *testing.T) {
+	for _, scenePublished := range []bool{false, true} {
+		t.Run(fmt.Sprint("scene=", scenePublished), func(t *testing.T) {
+			a, root, refs := prefabRoom(t)
+			d := openRoom(t, a, root, false)
+			must(t, d.Promote(editLamp(t, d, refs[0])))
+			w := d.prefabWrites[prefabID]
+			scene := snapshot(t, d)
+			must(t, d.Close())
+			// Stop between publishing the source, the scene and the commit marker.
+			must(t, w.publish())
+			if scenePublished {
+				must(t, os.WriteFile(filepath.Join(root, "room.scene"), scene, 0600))
+			}
+			d = openRoom(t, a, root, true)
+			assertLamp(t, d, refs[0], blueLamp, blueLamp, false)
+			assertLamp(t, d, refs[2], blueLamp, blueLamp, false)
+			if len(d.prefabWrites) != 0 || d.Dirty() == scenePublished {
+				t.Fatal("wrong publication state", len(d.prefabWrites), d.Dirty())
+			}
+			must(t, d.Save())
+			must(t, d.Undo())
+			must(t, d.Save())
+			got, err := os.ReadFile(w.path)
+			must(t, err)
+			if !bytes.Equal(got, w.before) {
+				t.Fatal("incorrect recovered source")
+			}
+			must(t, d.Close())
+		})
+	}
+}
+
+func TestPrefabMatchingOverride(t *testing.T) {
+	a, root, refs := prefabRoom(t)
+	d := openRoom(t, a, root, false)
+	peer, err := Open(a, root, "hall.scene", false)
+	must(t, err)
+	editLamp(t, peer, refs[3])
+	p := editLamp(t, d, refs[0])
+	must(t, d.Promote(p))
+	assertLamp(t, peer, refs[3], blueLamp, blueLamp, true)
+	must(t, SaveAll([]*Document{d, peer}))
+	must(t, peer.Close())
+	peer, err = Open(a, root, "hall.scene", false)
+	must(t, err)
+	assertLamp(t, peer, refs[3], blueLamp, blueLamp, true)
+	must(t, d.Undo())
+	assertLamp(t, peer, refs[3], redLamp, blueLamp, true)
+	must(t, d.Save())
+	must(t, peer.Close())
+	must(t, d.Close())
+}
+
+func TestPrefabWorkspaceSource(t *testing.T) {
+	a, root, refs := prefabRoom(t)
+	d := openRoom(t, a, root, false)
+	ws, err := d.Fork("ws:prefab")
+	must(t, err)
+	defer ws.Discard()
+	ref := refs[0]
+	_, err = ws.World().Commands().Apply(&core.Batch{Author: core.Author{Kind: core.AuthorAgent, ID: 1}, Commands: []core.Command{core.SetField(ref.Entity, ref.Component, ref.Field, blueLamp)}})
+	must(t, err)
+	path := filepath.Join(root, "lamp.prefab")
+	old, err := os.ReadFile(path)
+	must(t, err)
+	must(t, os.WriteFile(path, bytes.Replace(old, []byte("[1,0,0]"), []byte("[0,1,0]"), 1), 0600))
+	_, err = d.Merge(ws, Batch{AgentID: "artist", SessionID: 1, IdempotencyKey: "review"})
+	if !errors.Is(err, ErrExternal) || d.Dirty() {
+		t.Fatal("stale merge", err)
+	}
+	assertLamp(t, d, ref, redLamp, redLamp, false)
+	must(t, d.Close())
+}
+
+func TestPrefabInterruptedUndo(t *testing.T) {
+	a, root, refs := prefabRoom(t)
+	d := openRoom(t, a, root, false)
+	must(t, d.Promote(editLamp(t, d, refs[0])))
+	ref := refs[0]
+	must(t, d.Edit("green", core.SetField(ref.Entity, ref.Component, ref.Field, greenLamp)))
+	p, err := d.ReviewPromotion(ref)
+	must(t, err)
+	must(t, d.Promote(p))
+	w := d.prefabWrites[prefabID]
+	must(t, d.Close())
+	must(t, w.publish())
+	d = openRoom(t, a, root, true)
+	assertLamp(t, d, refs[2], greenLamp, greenLamp, false)
+	must(t, d.Save())
+	must(t, d.Undo())
+	w = d.prefabWrites[prefabID]
+	must(t, d.Close())
+	must(t, w.publish())
+	d = openRoom(t, a, root, true)
+	assertLamp(t, d, refs[0], blueLamp, greenLamp, true)
+	assertLamp(t, d, refs[2], blueLamp, blueLamp, false)
+	must(t, d.Save())
+	must(t, d.Close())
+}

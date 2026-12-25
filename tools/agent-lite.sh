@@ -27,7 +27,7 @@ trap 'exit 130' INT TERM HUP
 export CGO_ENABLED=0
 export GOMAXPROCS="${GOMAXPROCS:-2}"
 go build -buildvcs=false -mod=readonly -tags "$tags" -o "$dir/host" ./cmd/headless
-go build -buildvcs=false -mod=readonly -o "$dir/bridge" github.com/trogonengine/agents/cmd/mcp-bridge
+go build -buildvcs=false -mod=readonly -o "$dir/bridge" ./agents/cmd/mcp-bridge
 
 # Share a private token file. The token never appears in a process argument.
 token=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')

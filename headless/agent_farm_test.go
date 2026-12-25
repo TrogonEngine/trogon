@@ -6,7 +6,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/trogonengine/playtest"
+	"github.com/trogonengine/trogon/playtest"
 )
 
 func TestFarmOption(t *testing.T) {

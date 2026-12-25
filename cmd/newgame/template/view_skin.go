@@ -5,13 +5,13 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/mods/manager"
-	"github.com/trogonengine/mods/rigs"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/scenerender"
 	"github.com/trogonengine/trogon/cmd/newgame/template/game"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/mods/manager"
+	"github.com/trogonengine/trogon/mods/rigs"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/scenerender"
 )
 
 // The render-side clock affects only poses. Rules and cast permissions

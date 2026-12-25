@@ -1,0 +1,38 @@
+{
+  "fallback": "safe",
+  "profiles": [
+    {
+      "name": "safe",
+      "modules": {
+        "render.memory": { "ceiling_mib": 16, "frames": 1 },
+        "render.pipeline": { "probe_px": 32, "variants": 32 },
+        "audio.mixer": { "voices": 8, "sample_rate": 24000, "channels": 1 }
+      }
+    },
+    {
+      "name": "constrained",
+      "extends": "safe",
+      "match": [
+        { "kind": "constrained" },
+        { "kind": "desktop", "max_vram_mib": 1024 },
+        { "kind": "integrated-gpu" },
+        { "kind": "virtual-gpu" },
+        { "kind": "discrete-gpu", "max_vram_mib": 1024 }
+      ],
+      "modules": {
+        "render.pipeline": { "prewarm": false },
+        "audio.mixer": { "voices": 16, "channels": 2 }
+      }
+    },
+    {
+      "name": "desktop",
+      "extends": "safe",
+      "match": [{ "kind": "desktop" }, { "kind": "discrete-gpu" }],
+      "modules": {
+        "render.memory": { "ceiling_mib": 128, "frames": 3 },
+        "render.pipeline": { "probe_px": 128, "variants": 256 },
+        "audio.mixer": { "voices": 32, "sample_rate": 48000, "channels": 2 }
+      }
+    }
+  ]
+}

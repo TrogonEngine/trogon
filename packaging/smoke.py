@@ -9,7 +9,7 @@ import tempfile
 
 import desktop
 
-PACKAGE = "github.com/trogonengine/editor/examples/screen-play"
+PACKAGE = "github.com/trogonengine/trogon/editor/examples/screen-play"
 HUD = "Health 80% · Herbs left 1"
 
 

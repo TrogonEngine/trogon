@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "entities": [
+    {
+      "id": "@1@",
+      "components": {
+        "world.name": {
+          "text": "Start"
+        },
+        "world.transform": {
+          "position": [1.5, -0.5, 0]
+        },
+        "physics.collider": {
+          "half_extents": [3.5, 0.5, 0.5],
+          "trigger": false
+        }
+      }
+    },
+    {
+      "id": "@2@",
+      "components": {
+        "world.name": {
+          "text": "Player"
+        },
+        "world.transform": {
+          "position": [0, 0, 0]
+        },
+        "physics.character": {},
+        "map2d.movement": {}
+      }
+    },
+    {
+      "id": "@3@",
+      "components": {
+        "world.name": {
+          "text": "Middle"
+        },
+        "world.transform": {
+          "position": [8, -0.5, 0]
+        },
+        "physics.collider": {
+          "half_extents": [2, 0.5, 0.5],
+          "trigger": false
+        }
+      }
+    },
+    {
+      "id": "@4@",
+      "components": {
+        "world.name": {
+          "text": "Step"
+        },
+        "world.transform": {
+          "position": [9, 0.4, 0]
+        },
+        "physics.collider": {
+          "half_extents": [0.5, 0.4, 0.5],
+          "trigger": false
+        }
+      }
+    },
+    {
+      "id": "@5@",
+      "components": {
+        "world.name": {
+          "text": "End"
+        },
+        "world.transform": {
+          "position": [14, -0.5, 0]
+        },
+        "physics.collider": {
+          "half_extents": [3, 0.5, 0.5],
+          "trigger": false
+        }
+      }
+    },
+    {
+      "id": "@6@",
+      "components": {
+        "world.name": {
+          "text": "Goal"
+        },
+        "world.transform": {
+          "position": [16, 1, 0]
+        },
+        "physics.collider": {
+          "half_extents": [0.5, 1, 0.5],
+          "trigger": true
+        }
+      }
+    }
+  ]
+}

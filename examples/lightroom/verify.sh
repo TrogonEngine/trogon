@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Run from a checkout with local module replacements in go.work.
+# Run the graphics checks on one physical Vulkan device.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-cd "$here/../../.."
+cd "$here/../.."
 case "${1:-}" in
  intel) extra='MobileTexturesDrawLikeRGBA8'; sdk='|KTX2ParticleAtlas' ;;
  nvidia) extra='NativeRay(Deformation|SharedStream|ShadowPixels|Reflection|Playback|CoveragePixels)|NativeReflectedLightPixels|NativeHybridReflectionPixels'; sdk='' ;;
@@ -24,7 +24,7 @@ run_suite(){
  echo "$log"
  grep -c '^--- PASS' "$log"
 }
-TROGON_EXR_TEST="$(cd "$out" && pwd)/$1.exr" run_suite "$1" film -run "^TestVulkanBatch$" ./trogon/film
-run_suite "$1" studio -run "^TestVulkan(MaterialPreview|EffectsPanel|CameraPanel|PixelInspector)$" ./editor-src/studio
-run_suite "$1" sdk -run "^TestVulkan(CharacterTravel|AreaLightRoom|ParticleDepth|StreamedGLTF${sdk})$" ./trogon/cmd/internal/integration
+TROGON_EXR_TEST="$(cd "$out" && pwd)/$1.exr" run_suite "$1" film -run "^TestVulkanBatch$" ./film
+run_suite "$1" studio -run "^TestVulkan(MaterialPreview|EffectsPanel|CameraPanel|PixelInspector)$" ./editor/studio
+run_suite "$1" sdk -run "^TestVulkan(CharacterTravel|AreaLightRoom|ParticleDepth|StreamedGLTF${sdk})$" ./cmd/internal/integration
 run_suite "$1" renderer -run "^Test(PlatformDelivery|Vulkan.*|HybridReflectionPixels|ReflectedLightPixels|ProbePriorityFairness|ProbeMovedInstance|RayTileBudget|AreaLightShadow.*|RayCoveragePixels|UV1.*|VertexColorPixels|VertexAlphaCutout|ExtraAnimatedRayShadow|ParticleTextureLevel|AutomaticGISettleAndUnload|TemporalImage|GlassAndCoatPixels|ParticlesAcrossGlass|TransparentLayers|RenderIfChangedTemporal|ShadowCachePosePixels|TemporalHUD|MotionDeformation|MotionWindHistory|Penumbra|ShadowCacheLayers|ShadowCacheMutableCasters|ShadowCachePoses|ShadowCacheCapture|PageArchive.*|BackgroundPageChange|Partition.*|RenderedSiblingSwap|StreamingAndEviction|GeometryHeadroom|RayPoseAdaptiveBudget|RankSpanParity|GPUFrameProfile|ShaderDisk|MotionGlass|MotionParticles|TemporalReconstruction|TemporalReactiveEdge|TemporalCamera|TemporalTargets|DynamicResolutionImage|SceneWindowScheduler|PosePlaybackScheduler|IncrementalPublication|RenderIfChangedIdle|ResidentShadowTables|RayResidentInstanceWrites|CoverageStorageLimit|${extra})$" ./render ./render/dynamicgi ./render/dynamicgi/cmd/room ./render/internal/builtinshader ./render/wgpu ./render/geometrypages

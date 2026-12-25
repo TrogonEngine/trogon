@@ -10,9 +10,9 @@ import (
 	"slices"
 
 	"github.com/go-gl/mathgl/mgl32"
-	anim "github.com/trogonengine/animation"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/render"
+	anim "github.com/trogonengine/trogon/animation"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render"
 )
 
 // Player is the playback operation on render.Renderer.

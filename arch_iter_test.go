@@ -28,43 +28,36 @@ type iterGate struct{ Test, Bench string }
 // iteratorGates lists every exported iterator of the module, keyed as
 // "<package dir>.<Func>" or "<package dir>.<Type>.<Method>".
 var iteratorGates = map[string]iterGate{
-	"core.Arena.All": {"TestArenaAllAllocs", "BenchmarkArenaAll"},
+	"core.Arena.All":       {"TestArenaAllAllocs", "BenchmarkArenaAll"},
+	"gameui.Frame.Items":   {"TestFrameItemsAllocs", "BenchmarkFrameItems"},
+	"gameui.Router.Layers": {"TestRouterLayersAllocs", "BenchmarkRouterLayers"},
 }
 
 func TestIteratorsAreGated(t *testing.T) {
 	found := map[string]string{} // key -> package dir
 	pkgs := map[string]string{}
-	for mod, root := range sdkRoots(t) {
-		err := walkModuleGoFiles(root, func(name string) error {
-			if strings.HasSuffix(name, "_test.go") {
-				return nil
-			}
-			src, err := os.ReadFile(name)
-			if err != nil {
-				return err
-			}
-			dir := filepath.Dir(name)
-			rel, err := filepath.Rel(root, dir)
-			if err != nil {
-				return err
-			}
-			pkg := mod
-			if rel != "." {
-				pkg += "/" + filepath.ToSlash(rel)
-			}
-			pkgs[dir] = pkg
-			keys, err := exportedIterators(name, src)
-			if err != nil {
-				return err
-			}
-			for _, k := range keys {
-				found[strings.TrimPrefix(architecturePath(pkg), modulePath+"/")+"."+k] = dir
-			}
+	err := walkModuleGoFiles(".", func(name string) error {
+		if strings.HasSuffix(name, "_test.go") {
 			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
 		}
+		src, err := os.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		dir := filepath.Dir(name)
+		pkg := path.Join(modulePath, filepath.ToSlash(dir))
+		pkgs[dir] = pkg
+		keys, err := exportedIterators(name, src)
+		if err != nil {
+			return err
+		}
+		for _, k := range keys {
+			found[strings.TrimPrefix(architecturePath(pkg), modulePath+"/")+"."+k] = dir
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 	if len(found) == 0 {
 		t.Fatal("found no iterator; core.Arena.All exists, so the scan is broken")

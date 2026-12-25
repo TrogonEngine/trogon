@@ -192,7 +192,7 @@ Each bundle carries `toolcheck`, which reads the Go build information embedded i
 "$store/$id/toolcheck" -revision "$(git rev-parse v0.1.0-alpha.12^{commit})" "$store/$id"
 ```
 
-Each bundle includes `versions.json` in its checksum. Run `bash packaging/plugins.sh matrix` for the same data from a checkout. See the [independent plugin release policy](../docs/versions.md) for update and rollback instructions.
+Each bundle includes `versions.json` in its checksum. Run `go run ./cmd/sdkmatrix` in `tools/lint` for the same data from a checkout. See [versions and releases](../docs/versions.md) for update and rollback instructions.
 
 ## Another machine
 

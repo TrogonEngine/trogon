@@ -10,20 +10,20 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	assetsplugin "github.com/trogonengine/assets"
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/exact/exacttest"
-	worldplugin "github.com/trogonengine/core/world"
-	physicsplugin "github.com/trogonengine/physics"
-	"github.com/trogonengine/render"
-	"github.com/trogonengine/render/null"
-	"github.com/trogonengine/render/scenerender"
+	assetsplugin "github.com/trogonengine/trogon/assets"
 	"github.com/trogonengine/trogon/cmd/internal/together"
 	"github.com/trogonengine/trogon/cmd/internal/tour"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/exact/exacttest"
+	worldplugin "github.com/trogonengine/trogon/core/world"
 	"github.com/trogonengine/trogon/netcode"
 	"github.com/trogonengine/trogon/netcode/online"
 	"github.com/trogonengine/trogon/netcode/rollback"
-	"github.com/trogonengine/worlds/terrain"
+	physicsplugin "github.com/trogonengine/trogon/physics"
+	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/null"
+	"github.com/trogonengine/trogon/render/scenerender"
+	"github.com/trogonengine/trogon/worlds/terrain"
 )
 
 const frame = time.Second / 60

@@ -44,7 +44,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/trogonengine/assets/bake"
+	"github.com/trogonengine/trogon/assets/bake"
 	"github.com/trogonengine/trogon/internal/assetcheck"
 )
 

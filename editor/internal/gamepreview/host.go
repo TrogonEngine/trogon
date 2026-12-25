@@ -1,0 +1,349 @@
+// Package gamepreview supervises the trusted local game chosen at launch.
+// Studio never waits on the toolchain or exchanges frames on its UI thread.
+package gamepreview
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"image"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/trogonengine/trogon/assets"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/editor/internal/framepipe"
+	"github.com/trogonengine/trogon/editor/preview/control"
+)
+
+type Status struct {
+	PID            int
+	Building       bool
+	Build, Startup time.Duration
+	Problem        string
+	Workers        []control.Status // immutable frame snapshot
+}
+
+func (s Status) String() string {
+	switch {
+	case s.Problem != "":
+		if s.PID != 0 {
+			return fmt.Sprintf("Keeping PID %d · %s", s.PID, s.Problem)
+		}
+		return "Go preview · " + s.Problem
+	case s.Building:
+		if s.PID != 0 {
+			return fmt.Sprintf("Rebuilding · PID %d running", s.PID)
+		}
+		return "Building Go preview…"
+	default:
+		return fmt.Sprintf("PID %d · build %s · first frame %s", s.PID, s.Build.Round(time.Millisecond), s.Startup.Round(time.Millisecond))
+	}
+}
+
+type Config struct {
+	Snapshot            []byte // optional project data passed to the preview process
+	WatchDir            string // optional source tree to monitor instead of just the main package
+	Dir, Project, Scene string
+	MaxMemoryBytes      uint64
+	// BuildLog and GameLog optionally receive all that the Go tool and the
+	// game write to stderr, from other goroutines.
+	BuildLog, GameLog io.Writer
+}
+
+type Host struct {
+	cfg     Config
+	tasks   *core.TaskGroup
+	cancel  context.CancelFunc
+	changed chan struct{}
+
+	mu      sync.Mutex
+	status  Status
+	size    image.Point
+	pending []core.InputEvent
+	held    []core.InputEvent
+	pointer *core.InputEvent
+	active  *game
+	command framepipe.Command
+	sending bool
+	latest  *image.RGBA
+	paused  bool
+	steps   int // frames to run although paused
+	slow    int // the game's time is this many times slower; 0 and 1 are full speed
+}
+
+// Start watches a trusted Go main package tree. The project is the game's
+// working directory. Neither the package nor a command comes from scene data.
+func Start(parent context.Context, cfg Config, size image.Point) (*Host, error) {
+	if cfg.MaxMemoryBytes != 0 && (runtime.GOOS != "linux" || cfg.MaxMemoryBytes >= 1<<63) {
+		return nil, fmt.Errorf("preview memory limit requires Linux and a finite signed byte count")
+	}
+	abs, err := filepath.Abs(cfg.Dir)
+	if err != nil {
+		return nil, err
+	}
+	info, err := os.Stat(abs)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Dir == "" || !info.IsDir() || !framepipe.Valid(size) {
+		return nil, fmt.Errorf("invalid preview directory or viewport %v", size)
+	}
+	ctx, cancel := context.WithCancel(parent)
+	cfg.Dir = abs
+	h := &Host{cfg: cfg, size: size, cancel: cancel, changed: make(chan struct{}, 1), status: Status{Building: true}}
+	h.tasks = core.NewTaskGroup(ctx, "studio.preview", nil)
+	watcher := assets.NewWatcher(cmp.Or(cfg.WatchDir, abs), assets.WatchConfig{Quiet: 80 * time.Millisecond}, func(_ context.Context, paths []string) {
+		for _, path := range paths {
+			switch filepath.Ext(path) {
+			case ".go", ".mod", ".sum", ".s", ".c", ".h", ".cpp", ".syso":
+				if !strings.HasSuffix(path, "_test.go") {
+					h.Rebuild()
+					return
+				}
+			}
+		}
+	})
+	h.tasks.Go("watch", func(ctx context.Context) error {
+		if err := watcher.Run(ctx); err != nil {
+			h.failed(fmt.Errorf("watch: %w", err))
+		}
+		return nil
+	})
+	h.tasks.Go("build", func(ctx context.Context) error {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-watcher.Ready():
+		}
+		for {
+			h.build(ctx)
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-h.changed:
+			}
+		}
+	})
+	return h, nil
+}
+
+func (h *Host) Rebuild() {
+	select {
+	case h.changed <- struct{}{}:
+	default:
+	}
+}
+
+// Pause holds the game still. It gets no time, because it only moves on when
+// a frame is asked for; preview.Run leaves the wait out of the game's clock.
+func (h *Host) Pause(on bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.paused, h.steps = on, 0
+}
+
+// Step lets a paused game run for one frame.
+func (h *Host) Step() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.paused {
+		h.steps++
+	}
+}
+
+// Slow makes the game's clock run at one part of full speed.
+func (h *Host) Slow(part int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.slow = part
+}
+
+func (h *Host) Stop()        { h.cancel() }
+func (h *Host) Close() error { h.Stop(); return h.tasks.Shutdown(6 * time.Second) }
+func (h *Host) Done() bool   { return len(h.tasks.Running()) == 0 }
+
+// Poll transfers ownership of the last complete frame to the UI. The
+// caller's previous buffer is recycled only after its replacement arrives.
+func (h *Host) Poll(size image.Point, previous *image.RGBA) (Status, *image.RGBA) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if framepipe.Valid(size) {
+		h.size = size
+	}
+	img := h.latest
+	h.latest = nil
+	if img != nil && h.active != nil && previous != nil {
+		select {
+		case h.active.recycle <- previous:
+		default:
+		}
+	}
+	return h.status, img
+}
+
+// Control queues at most one worker action until a fresh frame arrives.
+// Bind it to the process, slot and ID that were actually painted.
+func (h *Host) Control(pid int, id string, cmd framepipe.Command) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.active == nil || pid != h.status.PID || h.sending || !cmd.Matches(h.status.Workers) || h.status.Workers[cmd.Slot-1].ID != id {
+		return false
+	}
+	h.command = cmd
+	h.sending = true
+	return true
+}
+
+func (h *Host) Input(ev core.InputEvent) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	switch ev.Kind {
+	case core.InputPointer:
+		h.pointer = &ev
+	case core.InputReset, core.InputFocus:
+		if ev.Kind == core.InputReset || ev.X == 0 {
+			h.held = nil
+		}
+	case core.InputPress, core.InputRelease:
+		for i, p := range h.held {
+			if p.Device == ev.Device && p.Code == ev.Code {
+				h.held = append(h.held[:i], h.held[i+1:]...)
+				break
+			}
+		}
+		if ev.Kind == core.InputPress && len(h.held) < framepipe.MaxEvents-2 {
+			h.held = append(h.held, ev)
+		}
+	}
+	if len(h.pending) == framepipe.MaxEvents {
+		h.resync()
+		return
+	}
+	if n := len(h.pending); n > 0 && ev.Kind == core.InputPointer && h.pending[n-1].Kind == ev.Kind {
+		h.pending[n-1] = ev
+		return
+	}
+	h.pending = append(h.pending, ev)
+}
+
+func (h *Host) resync() {
+	h.pending = append(h.pending[:0], core.InputEvent{Kind: core.InputReset})
+	if h.pointer != nil {
+		h.pending = append(h.pending, *h.pointer)
+	}
+	h.pending = append(h.pending, h.held...)
+}
+
+func (h *Host) failed(err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.status.Building = false
+	h.status.Problem = err.Error()
+}
+
+func (h *Host) build(ctx context.Context) {
+	h.mu.Lock()
+	h.status.Building = true
+	h.status.Problem = ""
+	size := h.size
+	h.mu.Unlock()
+	g, first, status, err := launch(ctx, h.cfg, size)
+	if err != nil {
+		h.failed(err)
+		return
+	}
+	h.mu.Lock()
+	if ctx.Err() != nil || len(h.changed) > 0 {
+		h.mu.Unlock()
+		g.close()
+		return
+	}
+	if err := h.tasks.Go("frames", func(ctx context.Context) error { return h.frames(ctx, g) }); err != nil {
+		h.mu.Unlock()
+		g.close()
+		return
+	}
+	if h.active != nil {
+		close(h.active.stop)
+	}
+	h.active = g
+	h.command = framepipe.Command{}
+	h.sending = false
+	h.status = status
+	h.latest = first
+	h.resync()
+	h.mu.Unlock()
+}
+
+func (h *Host) frames(ctx context.Context, g *game) error {
+	defer g.close()
+	ticker := time.NewTicker(time.Second / 60)
+	defer ticker.Stop()
+	var buf *image.RGBA
+	var events []core.InputEvent
+	var drawn image.Point
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-g.stop:
+			return nil
+		case <-ticker.C:
+		}
+		h.mu.Lock()
+		if g != h.active {
+			h.mu.Unlock()
+			return nil
+		}
+		size := h.size
+		// Only a frame can give the picture a new size or reach a worker.
+		if h.paused && h.steps == 0 && size == drawn && h.command.Slot == 0 {
+			h.mu.Unlock()
+			continue
+		}
+		h.steps, drawn = max(0, h.steps-1), size
+		events, h.pending = h.pending, events[:0]
+		command := h.command
+		h.command = framepipe.Command{}
+		if slow := max(1, h.slow); command.Slot == 0 && slow != max(1, g.slow) {
+			g.slow, command = slow, framepipe.Command{Action: framepipe.SetSpeed, Resident: uint64(slow)}
+		}
+		h.mu.Unlock()
+		if buf == nil {
+			select {
+			case buf = <-g.recycle:
+			default:
+			}
+		}
+		img, workers, err := g.frame(size, events, buf, command)
+		if err != nil {
+			g.close()
+			h.mu.Lock()
+			if h.active == g {
+				h.active = nil
+				h.status.PID = 0
+				h.status.Workers = nil
+				h.command = framepipe.Command{}
+				h.sending = false
+				h.status.Problem = g.diagnostic("game stopped", err).Error()
+			}
+			h.mu.Unlock()
+			return nil
+		}
+		h.mu.Lock()
+		if h.active == g {
+			buf, h.latest = h.latest, img
+			h.status.Workers = workers
+			if command.Slot != 0 {
+				h.sending = false
+			}
+		}
+		h.mu.Unlock()
+	}
+}

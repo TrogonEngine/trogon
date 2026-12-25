@@ -4,17 +4,26 @@ package check
 import (
 	"go/ast"
 	"go/types"
+	"slices"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
 )
 
-// Import paths used for type identity and module boundaries. Keep the
-// list explicit: the organization also hosts independent external forks.
+// Import paths used for type identity and project boundaries. The
+// organization also hosts independent forks, which are not the project.
 const (
-	Org  = "github.com/trogonengine/"
-	Core = Org + "core"
+	Org    = "github.com/trogonengine/"
+	Engine = Org + "trogon/"
+	Core   = Engine + "core"
 )
+
+// folders are the engine folders with a layout of their own: a rule for
+// "cmd" covers editor/cmd as well as cmd.
+var folders = []string{
+	"agents", "animation", "assets", "audio3d", "characters", "core", "diagnostics", "editor", "effects", "gameui",
+	"mixer", "mods", "navigation", "physics", "playtest", "procedural", "render", "text", "worlds",
+}
 
 // InProject checks first-party import paths by whole module and directory
 // names. Pass "" for the entire project. Generated test mains are excluded.
@@ -23,10 +32,11 @@ func InProject(path, dir string) bool {
 		return false
 	}
 	mod, rel, _ := strings.Cut(strings.TrimPrefix(path, Org), "/")
-	switch mod {
-	case "trogon", "waterworks", "core", "assets", "render", "physics", "animation", "navigation", "editor", "agents", "playtest", "mixer", "diagnostics", "effects", "text":
-	default:
+	if mod != "trogon" && mod != "waterworks" {
 		return false
+	}
+	if folder, rest, _ := strings.Cut(rel, "/"); mod == "trogon" && slices.Contains(folders, folder) {
+		mod, rel = folder, rest
 	}
 	if dir == "" || Under(rel, dir) {
 		return true

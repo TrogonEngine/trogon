@@ -1,0 +1,10 @@
+{
+  "player": {
+    "health": 35,
+    "items": [
+      {"name": "Berry", "count": 3, "heal": 10},
+      {"name": "Tea", "count": 2, "heal": 20},
+      {"name": "Salve", "count": 1, "heal": 40}
+    ]
+  }
+}

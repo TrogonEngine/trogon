@@ -1,0 +1,5 @@
+[
+  {"entity": "Switch", "line": 1, "rules": ["when interact then send 2"]},
+  {"entity": "Lift", "rules": ["when signal 2 then toggle", "when flag then approach y 2.4 by 0.05 else approach y 0.1 by 0.025"]},
+  {"entity": "Lamp", "rules": ["when signal 2 then toggle", "when flag then light 2 else light 7"]}
+]

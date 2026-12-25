@@ -1,0 +1,1 @@
+{"type":"result","subtype":"success","is_error":false,"duration_ms":4210,"duration_api_ms":3987,"num_turns":1,"result":"{\"title\":\"Nothing\",\"rationale\":\"An empty run passes.\",\"scenario\":{\"seed\":1,\"steps\":[]}}","session_id":"00000000-0000-0000-0000-000000000000","total_cost_usd":0.0123,"usage":{"input_tokens":812,"output_tokens":96}}

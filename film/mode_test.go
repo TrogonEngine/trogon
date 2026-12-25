@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/trogonengine/render"
+	"github.com/trogonengine/trogon/render"
 )
 
 // TestOutputMode checks that other users can read a new frame and its

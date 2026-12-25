@@ -1,0 +1,1 @@
+{"title":"Long night","rationale":"Two long waits keep the porch lit.","scenario":{"seed":1,"steps":[{"action":"wait","ticks":60000},{"action":"wait","ticks":60000,"expect":{"predicate":"lit","target":"porch"}}]}}

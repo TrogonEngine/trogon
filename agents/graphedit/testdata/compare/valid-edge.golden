@@ -1,0 +1,15 @@
+proposal by claude
+base fe52098227871d4e427faa8868e6fbab7867448ee5168ffaae52fa7bf5c8e476
+connect forest.points: open -> thinned
+graph 79bf0a4a46a21a444ae6edc774c0a0a3d5f243c5f43d60103abbf0525544ffb9
+digest 979fe82946ad3e289ff630cd6e31593957abe0c02e73bfd40a14222a5024d2d7
+proposal 979fe82946ad on graph fe5209822787
+seed 1: 4/16 cells changed; forest 154 -> 169 (+15 -0) dc697b510e3c -> d1c77b5b30bf; rocks 29 -> 29 (+0 -0) 053df8d4b90b -> 053df8d4b90b
+seed 2: 4/16 cells changed; forest 176 -> 187 (+11 -0) b108b789693e -> 78fd6a1b8d7d; rocks 29 -> 29 (+0 -0) 70efa56640bd -> 70efa56640bd
+seed 3: 4/16 cells changed; forest 172 -> 185 (+13 -0) 433f781731b9 -> 9bf0fbfa989d; rocks 27 -> 27 (+0 -0) acfa2b622329 -> acfa2b622329
+seed 5: 4/16 cells changed; forest 169 -> 182 (+13 -0) ea1767da3f1f -> f900fb679533; rocks 26 -> 26 (+0 -0) 2750fd4405b0 -> 2750fd4405b0
+seed 8: 4/16 cells changed; forest 154 -> 165 (+11 -0) 3af7c89eb496 -> dee82e1e682a; rocks 28 -> 28 (+0 -0) dbd0de7af8c5 -> dbd0de7af8c5
+seed 13: 4/16 cells changed; forest 173 -> 184 (+11 -0) bd5a539e209f -> 600b08548394; rocks 28 -> 28 (+0 -0) bfaf98001b00 -> bfaf98001b00
+seed 21: 4/16 cells changed; forest 169 -> 177 (+8 -0) a92a8a7297e2 -> b926b34d94a3; rocks 29 -> 29 (+0 -0) c1985b7c8818 -> c1985b7c8818
+seed 34: 4/16 cells changed; forest 168 -> 180 (+12 -0) add8ea6dfe33 -> 52d31a61ca92; rocks 28 -> 28 (+0 -0) c23c645e13b8 -> c23c645e13b8
+digest c3bb44b5c920e4f3d17857f2a87064f9401d36c40e520b584be6c23fe8ed0caf

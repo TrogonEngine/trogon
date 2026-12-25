@@ -1,0 +1,55 @@
+package bake
+
+import (
+	"testing"
+
+	"github.com/trogonengine/trogon/core/contracts/assets"
+)
+
+func TestPixelGraphRoundTrip(t *testing.T) {
+	g := MaterialGraph{Nodes: []MaterialNode{{Name: "mix", Function: "multiply", Inputs: []int{2, 3}}, {Name: "slope", Function: "slope"}, {Name: "gain", Function: "parameter", Value: .25}}, Outputs: map[string]int{"wetness": 1}}
+	f := MaterialFile{SchemaVersion: 1, Graph: &g}
+	m, err := f.Material()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := assets.MustParseGUID("4c949a24-9da1-5350-8bc0-ad4fcf84e211")
+	_, m, err = assets.DecodeMaterial(assets.EncodeMaterial(id, m), assets.DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := m.MaterialDesc(nil).Surface
+	if s == nil || s.Outputs["wetness"] != 3 || s.Nodes[1].Value != .25 {
+		t.Fatalf("bad graph: %+v", s)
+	}
+	g.Outputs["opacity"] = 1
+	if _, err := f.Material(); err == nil {
+		t.Fatal("dynamic opacity would break depth")
+	}
+}
+
+func TestWeatherMaskRoundTrip(t *testing.T) {
+	g := MaterialGraph{Nodes: []MaterialNode{{Name: "shelter", Function: "parameter"}, {Name: "map", Function: "mask_g"}}, Outputs: map[string]int{"weather_exposure": 1}}
+	f := MaterialFile{SchemaVersion: 1, Graph: &g}
+	for i, n := range g.Nodes {
+		g.Outputs["weather_exposure"] = i + 1
+		m, err := f.Material()
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := assets.MustParseGUID("4c949a24-9da1-5350-8bc0-ad4fcf84e211")
+		_, m, err = assets.DecodeMaterial(assets.EncodeMaterial(id, m), assets.DefaultLimits())
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := m.MaterialDesc(nil).Surface
+		if s == nil || s.Outputs["weather_exposure"] != 1 || len(s.Nodes) != 1 || s.Nodes[0].Op != n.Function || s.Nodes[0].Value != 0 {
+			t.Fatalf("lost %s mask: %+v", n.Function, s)
+		}
+	}
+	g.Outputs["weather_exposure"] = 1
+	g.Nodes[0].Value = 1.25
+	if _, err := f.Material(); err == nil {
+		t.Fatal("accepted invalid exposure")
+	}
+}

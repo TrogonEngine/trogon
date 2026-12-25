@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"math/rand/v2"
 
-	nav "github.com/trogonengine/navigation"
-	"github.com/trogonengine/procedural"
-	"github.com/trogonengine/worlds"
+	nav "github.com/trogonengine/trogon/navigation"
+	"github.com/trogonengine/trogon/procedural"
+	"github.com/trogonengine/trogon/worlds"
 )
 
 // maxStep is the step between neighbouring cells in centimetres that roads

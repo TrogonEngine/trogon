@@ -1,0 +1,258 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "Trogon Studio",
+    "copyright": "Original Trogon Studio sample"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "hips",
+      "children": [
+        1
+      ],
+      "translation": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "name": "head",
+      "translation": [
+        0,
+        0.6,
+        0
+      ]
+    }
+  ],
+  "animations": [
+    {
+      "name": "Look around",
+      "channels": [
+        {
+          "sampler": 0,
+          "target": {
+            "node": 1,
+            "path": "rotation"
+          }
+        },
+        {
+          "sampler": 1,
+          "target": {
+            "node": 0,
+            "path": "rotation"
+          }
+        }
+      ],
+      "samplers": [
+        {
+          "input": 0,
+          "output": 1,
+          "interpolation": "LINEAR"
+        },
+        {
+          "input": 0,
+          "output": 2,
+          "interpolation": "LINEAR"
+        }
+      ]
+    },
+    {
+      "name": "Little hop",
+      "channels": [
+        {
+          "sampler": 0,
+          "target": {
+            "node": 0,
+            "path": "translation"
+          }
+        },
+        {
+          "sampler": 1,
+          "target": {
+            "node": 0,
+            "path": "scale"
+          }
+        },
+        {
+          "sampler": 2,
+          "target": {
+            "node": 1,
+            "path": "rotation"
+          }
+        }
+      ],
+      "samplers": [
+        {
+          "input": 3,
+          "output": 4,
+          "interpolation": "LINEAR"
+        },
+        {
+          "input": 3,
+          "output": 5,
+          "interpolation": "LINEAR"
+        },
+        {
+          "input": 3,
+          "output": 6,
+          "interpolation": "LINEAR"
+        }
+      ]
+    },
+    {
+      "name": "Double take",
+      "channels": [
+        {
+          "sampler": 0,
+          "target": {
+            "node": 1,
+            "path": "rotation"
+          }
+        }
+      ],
+      "samplers": [
+        {
+          "input": 7,
+          "output": 8,
+          "interpolation": "STEP"
+        }
+      ]
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 20
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 20,
+      "byteLength": 80
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 100,
+      "byteLength": 80
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 180,
+      "byteLength": 32
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 212,
+      "byteLength": 96
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 308,
+      "byteLength": 96
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 404,
+      "byteLength": 128
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 532,
+      "byteLength": 24
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 556,
+      "byteLength": 96
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5126,
+      "count": 5,
+      "type": "SCALAR",
+      "min": [
+        0
+      ],
+      "max": [
+        1.5
+      ]
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 5,
+      "type": "VEC4"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 5,
+      "type": "VEC4"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5126,
+      "count": 8,
+      "type": "SCALAR",
+      "min": [
+        0
+      ],
+      "max": [
+        1.5
+      ]
+    },
+    {
+      "bufferView": 4,
+      "componentType": 5126,
+      "count": 8,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 5,
+      "componentType": 5126,
+      "count": 8,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 6,
+      "componentType": 5126,
+      "count": 8,
+      "type": "VEC4"
+    },
+    {
+      "bufferView": 7,
+      "componentType": 5126,
+      "count": 6,
+      "type": "SCALAR",
+      "min": [
+        0
+      ],
+      "max": [
+        1.5
+      ]
+    },
+    {
+      "bufferView": 8,
+      "componentType": 5126,
+      "count": 6,
+      "type": "VEC4"
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 652,
+      "uri": "data:application/octet-stream;base64,AAAAAJqZmT6amRk/zcyMPwAAwD8AAAAAAAAAAAAAAAAAAIA/AAAAAOkNyL4AAAAANaZrPwAAAADpDci+AAAAADWmaz8AAAAA6Q3IPgAAAAA1pms/AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAADpeVj0vpn8/AAAAAAAAAAA+qjI9oMF/PwAAAAAAAAAAOl5WvS+mfz8AAAAAAAAAAAAAAAAAAIA/AAAAAAAAgD4AAMA+zcwMPwAAQD+amVk/AACAPwAAwD8AAAAAAACAPwAAAAAAAAAA16NwPwAAAAAAAAAA9iiMPwAAAAAAAAAAPQqXPwAAAAAAAAAACteDPwAAAAAAAAAAj8J1PwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAIA/AACAPwAAgD+TK4g/16NwPwAAgD89z3M/ZmaGPwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD9x9YM/7FF4PwAAgD8AAIA/AACAPwAAgD8AAIA/AACAPwAAgD8AAAAAAAAAAAAAAAAAAIA/BRPWPQAAAAAAAAAA/Zh+PyqvoL0AAAAAAAAAAPk1fz973I69AAAAAAAAAABcYH8/BRPWPQAAAAAAAAAA/Zh+PwkOej0AAAAAAAAAAMOFfz8AAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAIA+mpkZPwAAgD8AAKA/AADAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAFswID4l2Xw/AAAAAAAAAACilvm9gRd+PwAAAAAAAAAAKq+gPfk1fz8AAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPw=="
+    }
+  ]
+}

@@ -6,11 +6,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/platform"
-	"github.com/trogonengine/core/contracts/world"
-	modruntime "github.com/trogonengine/mods/runtime"
 	"github.com/trogonengine/trogon"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	modruntime "github.com/trogonengine/trogon/mods/runtime"
 )
 
 func TestSignalTower(t *testing.T) {

@@ -7,9 +7,9 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
-	assetsplugin "github.com/trogonengine/assets"
-	"github.com/trogonengine/core/contracts/physics"
-	"github.com/trogonengine/render/testscene"
+	assetsplugin "github.com/trogonengine/trogon/assets"
+	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/render/testscene"
 )
 
 // TestPhysicsMeshTriggerAndQueries drops a character through a mesh

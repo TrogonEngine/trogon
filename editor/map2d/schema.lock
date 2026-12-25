@@ -1,0 +1,199 @@
+{
+  "lock_version": 1,
+  "components": [
+    {
+      "id": 200,
+      "name": "map2d.platform",
+      "package": "github.com/trogonengine/trogon/editor/map2d",
+      "go_type": "Platform",
+      "version": 1,
+      "fingerprint": "52f63412a04f0583",
+      "fields": [
+        {
+          "id": 1,
+          "name": "one_way",
+          "kind": "bool",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 201,
+      "name": "map2d.body",
+      "package": "github.com/trogonengine/trogon/editor/map2d",
+      "go_type": "Body",
+      "version": 1,
+      "fingerprint": "da6040734e541d98",
+      "fields": [
+        {
+          "id": 1,
+          "name": "dynamic",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "mass",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "velocity_x",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "velocity_y",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "friction",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "restitution",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "fixed_rotation",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 8,
+          "name": "angular_velocity",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 202,
+      "name": "map2d.polygon",
+      "package": "github.com/trogonengine/trogon/editor/map2d",
+      "go_type": "Polygon",
+      "version": 1,
+      "fingerprint": "f22a893919e35b18",
+      "fields": [
+        {
+          "id": 1,
+          "name": "enabled",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "count",
+          "kind": "uint",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "p0",
+          "kind": "vec2",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "p1",
+          "kind": "vec2",
+          "class": "authored"
+        },
+        {
+          "id": 5,
+          "name": "p2",
+          "kind": "vec2",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "p3",
+          "kind": "vec2",
+          "class": "authored"
+        },
+        {
+          "id": 7,
+          "name": "p4",
+          "kind": "vec2",
+          "class": "authored"
+        },
+        {
+          "id": 8,
+          "name": "p5",
+          "kind": "vec2",
+          "class": "authored"
+        },
+        {
+          "id": 9,
+          "name": "p6",
+          "kind": "vec2",
+          "class": "authored"
+        },
+        {
+          "id": 10,
+          "name": "p7",
+          "kind": "vec2",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 203,
+      "name": "map2d.projection",
+      "package": "github.com/trogonengine/trogon/editor/map2d",
+      "go_type": "Projection",
+      "version": 1,
+      "fingerprint": "b6c2084ed8bfa9c3",
+      "fields": [
+        {
+          "id": 1,
+          "name": "space",
+          "kind": "bool",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 204,
+      "name": "map2d.movement",
+      "package": "github.com/trogonengine/trogon/editor/map2d",
+      "go_type": "Movement",
+      "version": 1,
+      "fingerprint": "b53b943822d8b9c4",
+      "fields": [
+        {
+          "id": 1,
+          "name": "speed",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "jump_speed",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "gravity",
+          "kind": "float32",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "max_fall",
+          "kind": "float32",
+          "class": "authored"
+        }
+      ]
+    }
+  ]
+}

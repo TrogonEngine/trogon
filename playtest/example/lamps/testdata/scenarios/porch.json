@@ -1,0 +1,7 @@
+{
+  "seed": 1,
+  "steps": [
+    {"action": "wait", "ticks": 5, "expect": {"predicate": "lit", "target": "porch"}},
+    {"action": "toggle", "target": "porch", "expect": {"predicate": "dark", "target": "porch"}}
+  ]
+}

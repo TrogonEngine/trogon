@@ -38,3 +38,4 @@
 *.gz     binary
 
 *.ibl    binary
+*.vdb    binary

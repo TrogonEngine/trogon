@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "entities": [
+    {
+      "id": "c7559644-54a4-5811-ba7b-855bd583dfb6",
+      "components": {
+        "gfx.mesh_instance": {
+          "color": [0.8, 0.15, 0.08, 1]
+        },
+        "world.name": {
+          "text": "Lamp"
+        },
+        "world.transform": {}
+      }
+    }
+  ]
+}

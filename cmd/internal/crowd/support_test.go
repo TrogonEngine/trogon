@@ -6,11 +6,11 @@ import (
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/characters/presence"
-	"github.com/trogonengine/core/contracts/world"
-	nav "github.com/trogonengine/navigation"
+	"github.com/trogonengine/trogon/characters/presence"
 	"github.com/trogonengine/trogon/cmd/internal/crowd/person"
 	"github.com/trogonengine/trogon/cmd/internal/tour"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	nav "github.com/trogonengine/trogon/navigation"
 )
 
 // A foot straddles a 12 cm riser. In one direction the ball reaches

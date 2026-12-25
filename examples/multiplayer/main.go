@@ -8,8 +8,8 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/world"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/world"
 	"github.com/trogonengine/trogon/netcode"
 	"github.com/trogonengine/trogon/netcode/online"
 	"github.com/trogonengine/trogon/netcode/rollback"

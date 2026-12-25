@@ -25,7 +25,7 @@ first=$(stage "$store")
 [[ ! -e $store/current ]]
 use "$first"
 [[ ! -e $store/previous ]]
-bash packaging/plugins.sh matrix | cmp - "$store/current/versions.json"
+(cd tools/lint && go run ./cmd/sdkmatrix) | cmp - "$store/current/versions.json"
 for tool in assetbake scenefmt toolcheck; do
   [[ -x $store/current/$tool ]]
   grep -Fq "github.com/trogonengine/trogon/cmd/$tool" "$store/current/build-info.txt"
@@ -84,8 +84,8 @@ echo dirty > sdk-change.txt
 GOWORK=off CGO_ENABLED=0 GOFLAGS='' GOAMD64=v1 go build -trimpath -o "$tmp/dirty/" ./cmd/scenefmt
 git checkout -q -- sdk-change.txt
 refuse 'vcs.modified="true"' use "$(forge "$next" eval 'swap "$tmp/dirty/scenefmt"; buildinfo')"
-# A matrix that names other module versions or another toolchain.
-refuse 'the matrix pins v9' use "$(forge "$next" sed -i 's/"v0[^"]*"/"v9.9.9"/' versions.json)"
+# A matrix that names another toolchain. The tools link no fork, so only
+# the unit tests of cmd/toolcheck cover a matrix with other fork versions.
 refuse 'the matrix requires go1.0' use "$(forge "$next" sed -i 's/"toolchain": "[^"]*"/"toolchain": "go1.0"/' versions.json)"
 [[ $(readlink "$store/current") == "$first" && $(readlink "$store/previous") == "$next" ]]
 

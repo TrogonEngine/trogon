@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "entities": [],
+  "instances": [
+    {
+      "id": "cb27a09a-ba9b-5c0b-a0fa-b0e3ca90b657",
+      "prefab": "a7941406-28cd-54e7-9ccf-d98ca2425753",
+      "overrides": [
+        {"entity": "c7559644-54a4-5811-ba7b-855bd583dfb6", "component": "world.name", "field": "text", "value": "Nested"},
+        {"entity": "c7559644-54a4-5811-ba7b-855bd583dfb6", "component": "world.transform", "field": "position", "value": [1.5, 0, 0]}
+      ]
+    }
+  ]
+}

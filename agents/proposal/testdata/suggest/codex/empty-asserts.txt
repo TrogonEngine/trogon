@@ -1,0 +1,1 @@
+{"title":"Hall cycle","rationale":"Toggle the hall and wait.","scenario":{"seed":1,"steps":[{"action":"toggle","target":"hall"},{"action":"wait","ticks":10}]}}

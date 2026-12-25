@@ -1,0 +1,1 @@
+{"title":"Patience","rationale":"Wait until the hall lights itself.","scenario":{"seed":1,"steps":[{"action":"wait","ticks":18446744073709551615,"expect":{"predicate":"lit","target":"hall"}}]}}

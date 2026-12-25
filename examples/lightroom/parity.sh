@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Compare SDK, Studio preview and a verified Linux release archive.
 set -euo pipefail
-cd "$(dirname "$0")/../../.."
+cd "$(dirname "$0")/../.."
 case "${1:-}" in intel|nvidia) ;; *) echo 'Usage: parity.sh intel|nvidia' >&2; exit 2;; esac
 export VK_DRIVER_FILES="/usr/share/vulkan/icd.d/${1}_icd.x86_64.json"
 export GOD3_GFX_BACKEND=vulkan CGO_ENABLED=0
@@ -10,15 +10,15 @@ vulkaninfo --summary 2>/dev/null | grep -E 'deviceName|PHYSICAL_DEVICE_TYPE_(DIS
 out=$(mktemp -d)
 echo "$out"
 mkdir -p "$out/assets"
-go build -mod=readonly -buildvcs=false -o "$out/player" ./trogon/examples/lightroom
-"$out/player" -pack trogon/examples/lightroom/room.json -scene "$out/assets/room.pak"
+go build -mod=readonly -buildvcs=false -o "$out/player" ./examples/lightroom
+"$out/player" -pack examples/lightroom/room.json -scene "$out/assets/room.pak"
 (cd "$out" && ./player -capture sdk)
-python3 -B trogon/packaging/desktop.py build trogon/examples/lightroom "$out/game.zip" --target linux-amd64 --profile release --assets "$out/assets"
-python3 -B trogon/packaging/desktop.py verify "$out/game.zip"
+python3 -B packaging/desktop.py build ./examples/lightroom "$out/game.zip" --target linux-amd64 --profile release --assets "$out/assets"
+python3 -B packaging/desktop.py verify "$out/game.zip"
 unzip -q "$out/game.zip" -d "$out/unpacked"
 cmp "$out/assets/room.pak" "$out/unpacked/assets/room.pak"
 (cd "$out/unpacked" && ./game -capture ../release)
-TROGON_LIGHTROOM_CAPTURE="$out" go test -count=1 -run '^TestLightRoomPreview$' -v ./editor-src/internal/gamepreview
+TROGON_LIGHTROOM_CAPTURE="$out" go test -count=1 -run '^TestLightRoomPreview$' -v ./editor/internal/gamepreview
 cd "$out"
 for name in frame-{00..03}.png; do
  cmp "sdk/$name" "studio/$name"

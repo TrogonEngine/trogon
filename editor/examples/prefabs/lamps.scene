@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "entities": [],
+  "instances": [
+    {
+      "id": "1374c10a-2597-5462-a9b3-b63ecfa57028",
+      "prefab": "a7941406-28cd-54e7-9ccf-d98ca2425753",
+      "overrides": [
+        {"entity": "c7559644-54a4-5811-ba7b-855bd583dfb6", "component": "world.name", "field": "text", "value": "Source"}
+      ]
+    },
+    {
+      "id": "1edbe490-0938-5f02-b7e9-821a73b49294",
+      "prefab": "087479ec-2f8b-5b87-b27b-096d36776d1f"
+    },
+    {
+      "id": "f6c75f2c-081a-56ea-aef3-f3a16feca476",
+      "prefab": "a7941406-28cd-54e7-9ccf-d98ca2425753",
+      "overrides": [
+        {"entity": "c7559644-54a4-5811-ba7b-855bd583dfb6", "component": "gfx.mesh_instance", "field": "color", "value": [0.12, 0.8, 0.2, 1]},
+        {"entity": "c7559644-54a4-5811-ba7b-855bd583dfb6", "component": "world.name", "field": "text", "value": "Custom"},
+        {"entity": "c7559644-54a4-5811-ba7b-855bd583dfb6", "component": "world.transform", "field": "position", "value": [-1.5, 0, 0]}
+      ]
+    }
+  ]
+}

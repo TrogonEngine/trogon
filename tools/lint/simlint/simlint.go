@@ -89,10 +89,10 @@ const (
 var presentationPkgs = []string{
 	gfxPkg,
 	corePkg + "/contracts/ui",
-	check.Org + "render",
-	check.Org + "editor",
-	check.Org + "agents/proposal",
-	check.Org + "playtest/experiment",
+	check.Engine + "render",
+	check.Engine + "editor",
+	check.Engine + "agents/proposal",
+	check.Engine + "playtest/experiment",
 }
 
 const gfxPkg = corePkg + "/contracts/gfx"

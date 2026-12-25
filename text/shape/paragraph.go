@@ -1,0 +1,373 @@
+package shape
+
+import (
+	"image"
+	"image/color"
+	"sort"
+	"strings"
+	"sync"
+	"unicode"
+	"unicode/utf8"
+)
+
+// Align places the lines of a paragraph across its width.
+type Align uint8
+
+const (
+	AlignStart  Align = iota // left in a left-to-right paragraph, right in a right-to-left one
+	AlignCenter              // centred
+	AlignEnd                 // right in a left-to-right paragraph, left in a right-to-left one
+	AlignLeft
+	AlignRight
+)
+
+// Ellipsis is the usual mark for [Options.Ellipsis].
+const Ellipsis = "…"
+
+// Options say how [Shaper.Paragraph] lays out text. They are compared
+// whole to find a paragraph laid out before.
+type Options struct {
+	Font Font
+	Size float64 // pixels
+	// MaxWidth wraps lines longer than it at break opportunities (UAX #14:
+	// after spaces and hyphens, between CJK characters) and a word longer
+	// than a line between its graphemes. 0 does not wrap.
+	MaxWidth float64
+	// MaxLines keeps the first lines; 0 keeps all. When it drops text, the
+	// last line ends with Ellipsis, shortened to fit MaxWidth.
+	MaxLines int
+	Ellipsis string
+	// LineHeight is the distance from one baseline to the next as a
+	// multiple of Size; 0 takes the line box of the font. Spacing is
+	// added between lines, in pixels.
+	LineHeight, Spacing float64
+	Align               Align
+	// Direction is the base direction of every paragraph of the text. With
+	// DirAuto each one between hard breaks has its own.
+	Direction Direction
+}
+
+// Paragraph is text laid out in lines. It is shared by the callers that lay
+// out the same text with the same options: treat it as read-only.
+type Paragraph struct {
+	Lines []ParagraphLine
+	// Width is that of the widest line, Height from the top of the first
+	// line box to the bottom of the last.
+	Width, Height float64
+	// Truncated reports that MaxLines dropped text.
+	Truncated bool
+}
+
+// ParagraphLine is one line of a [Paragraph].
+type ParagraphLine struct {
+	*Line
+	// X is the left edge of the line and Baseline its baseline, from the
+	// top left of the paragraph box: MaxWidth wide, or Width without it.
+	X, Baseline float64
+	// Start and End are the byte offsets in the paragraph's text of the
+	// line's text, without the spaces at a wrap and the hard break. The
+	// line's own offsets count from Start. Its text ends with the ellipsis
+	// when the paragraph was truncated after it.
+	Start, End int
+}
+
+// Paragraph lays out text in lines. Hard breaks are "\n", "\r\n", "\r",
+// U+2028 and U+2029. The result is cached: laying out the same text with
+// the same options again returns the same paragraph without allocating.
+func (sh *Shaper) Paragraph(text string, o Options) *Paragraph {
+	if o.MaxWidth < 0 || o.MaxWidth != o.MaxWidth {
+		o.MaxWidth = 0
+	}
+	key := paraKey{text, o}
+	fs := sh.fonts()
+	gen := fs.gen.Load()
+	cacheable := o.Size == o.Size && o.LineHeight == o.LineHeight && o.Spacing == o.Spacing
+	if cacheable {
+		if p := sh.ext.paras.get(key, fs, gen, sh.ext.faceCount.Load()); p != nil {
+			return p
+		}
+	}
+	p := sh.paragraph(text, o)
+	if cacheable {
+		sh.ext.paras.put(key, p, fs, gen, sh.ext.faceCount.Load())
+	}
+	return p
+}
+
+// paraCacheSize is how many paragraphs a shaper keeps. A game UI lays out
+// the same dialogue and labels every frame.
+const paraCacheSize = 256
+
+type paraKey struct {
+	text string
+	o    Options
+}
+
+// paraCache holds recent paragraphs. Any change of the fonts empties it.
+type paraCache struct {
+	mu    sync.Mutex
+	src   *Fonts
+	gen   uint64
+	faces int64
+	m     map[paraKey]*Paragraph
+}
+
+func (c *paraCache) get(k paraKey, src *Fonts, gen uint64, faces int64) *Paragraph {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.src != src || c.gen != gen || c.faces != faces {
+		return nil
+	}
+	return c.m[k]
+}
+
+func (c *paraCache) put(k paraKey, p *Paragraph, src *Fonts, gen uint64, faces int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.m == nil {
+		c.m = make(map[paraKey]*Paragraph, paraCacheSize)
+	}
+	if c.src != src || c.gen != gen || c.faces != faces {
+		clear(c.m)
+		c.src, c.gen, c.faces = src, gen, faces
+	}
+	if len(c.m) >= paraCacheSize {
+		for old := range c.m { // any one
+			delete(c.m, old)
+			break
+		}
+	}
+	c.m[k] = p
+}
+
+// wrapper lays out one paragraph between hard breaks.
+type wrapper struct {
+	sh   *Shaper
+	o    Options
+	rtl  bool
+	text string    // the paragraph
+	at   int       // its offset in the whole text
+	full *Line     // the paragraph shaped as one line
+	sum  []float64 // sum[i]: advance of full's graphemes before i
+}
+
+func (sh *Shaper) paragraph(text string, o Options) *Paragraph {
+	p := &Paragraph{}
+	var lines []ParagraphLine
+	for at := 0; ; {
+		end, next := hardBreak(text, at)
+		w := wrapper{sh: sh, o: o, text: text[at:end], at: at}
+		w.rtl = o.Direction.rtl(w.text)
+		more := next >= 0
+		var stop bool
+		lines, stop = w.wrap(lines, more)
+		if stop {
+			p.Truncated = true
+			break
+		}
+		if !more {
+			break
+		}
+		at = next
+	}
+	// Place the lines.
+	asc, desc, _, _ := lines[0].Box()
+	lh := asc + desc
+	if o.LineHeight > 0 {
+		lh = o.LineHeight * o.Size
+	}
+	for _, l := range lines {
+		p.Width = max(p.Width, l.Width())
+	}
+	box := p.Width
+	if o.MaxWidth > 0 {
+		box = o.MaxWidth
+	}
+	for i := range lines {
+		l := &lines[i]
+		l.Baseline = float64(i)*(lh+o.Spacing) + (lh-asc-desc)/2 + asc
+		free := box - l.Width()
+		switch a, rtl := o.Align, l.RTL(); {
+		case a == AlignCenter:
+			l.X = free / 2
+		case a == AlignRight, a == AlignStart && rtl, a == AlignEnd && !rtl:
+			l.X = free
+		}
+	}
+	p.Height = float64(len(lines))*lh + float64(len(lines)-1)*o.Spacing
+	p.Lines = lines
+	return p
+}
+
+// hardBreak returns the end of the paragraph starting at at and the start
+// of the next one, or -1.
+func hardBreak(s string, at int) (end, next int) {
+	i := strings.IndexAny(s[at:], "\n\r\u2028\u2029")
+	if i < 0 {
+		return len(s), -1
+	}
+	end = at + i
+	_, n := utf8.DecodeRuneInString(s[end:])
+	if strings.HasPrefix(s[end:], "\r\n") {
+		n = 2
+	}
+	return end, end + n
+}
+
+// wrap appends the lines of w.text. more reports text after it. It
+// reports whether MaxLines stopped it.
+func (w *wrapper) wrap(lines []ParagraphLine, more bool) ([]ParagraphLine, bool) {
+	o := w.o
+	w.full = w.sh.layoutFont(w.text, o.Size, o.Font, dirOf(w.rtl))
+	if o.MaxWidth <= 0 || w.full.Width() <= o.MaxWidth {
+		return w.emit(lines, 0, len(w.text), more)
+	}
+	w.measure()
+	start, fit := 0, -1
+	breaks := append(LineBreaks(w.text), len(w.text))
+	for k := 0; k < len(breaks) && start < len(w.text); {
+		b := breaks[k]
+		if b <= start {
+			k++
+			continue
+		}
+		if w.width(start, w.trim(start, b)) <= o.MaxWidth {
+			fit = b
+			k++
+			continue
+		}
+		end := fit
+		if end <= start {
+			// A word longer than the line: cut it between graphemes.
+			end = w.cut(start, w.trim(start, b), o.MaxWidth, true)
+		}
+		var stop bool
+		if lines, stop = w.emit(lines, start, end, true); stop {
+			return lines, true
+		}
+		start, fit = end, -1
+	}
+	if start < len(w.text) {
+		return w.emit(lines, start, len(w.text), more)
+	}
+	return lines, false
+}
+
+// emit appends the line text[a:b], trimmed, and reports whether that line
+// was the last one MaxLines allows while more text follows.
+func (w *wrapper) emit(lines []ParagraphLine, a, b int, more bool) ([]ParagraphLine, bool) {
+	o := w.o
+	e := w.trim(a, b)
+	last := more && o.MaxLines > 0 && len(lines)+1 >= o.MaxLines
+	var l *Line
+	switch {
+	case last && o.Ellipsis != "":
+		l, e = w.ellipsize(a, e)
+	case a == 0 && e == len(w.text):
+		l = w.full
+	default:
+		l = w.sh.layoutFont(w.text[a:e], o.Size, o.Font, dirOf(w.rtl))
+	}
+	return append(lines, ParagraphLine{Line: l, Start: w.at + a, End: w.at + e}), last
+}
+
+// ellipsize shapes text[a:e] followed by the ellipsis, dropping graphemes
+// from its end until it fits. It returns the end of the text it kept.
+func (w *wrapper) ellipsize(a, e int) (*Line, int) {
+	o := w.o
+	dir := dirOf(w.rtl)
+	if o.MaxWidth > 0 {
+		w.measure()
+		room := o.MaxWidth - w.sh.layoutFont(o.Ellipsis, o.Size, o.Font, dir).Width()
+		if w.width(a, e) > room {
+			e = w.trim(a, w.cut(a, e, room, false))
+		}
+	}
+	return w.sh.layoutFont(w.text[a:e]+o.Ellipsis, o.Size, o.Font, dir), e
+}
+
+// measure sums the advances of the full line's graphemes.
+func (w *wrapper) measure() {
+	if w.sum != nil {
+		return
+	}
+	w.sum = make([]float64, len(w.full.units)+1)
+	for i, u := range w.full.units {
+		w.sum[i+1] = w.sum[i] + (u.x1 - u.x0)
+	}
+}
+
+// unit returns the index of the grapheme of the full line starting at byte
+// offset i, or the number of graphemes at the end.
+func (w *wrapper) unit(i int) int {
+	u := w.full.units
+	return sort.Search(len(u), func(k int) bool { return u[k].start >= i })
+}
+
+// width is the advance of text[a:b] measured on the full line.
+func (w *wrapper) width(a, b int) float64 {
+	return w.sum[w.unit(b)] - w.sum[w.unit(a)]
+}
+
+// cut returns the end of the longest run of whole graphemes from a,
+// before e, that fits room: at least one grapheme with one.
+func (w *wrapper) cut(a, e int, room float64, one bool) int {
+	ua, ue := w.unit(a), w.unit(e)
+	k := ua
+	for k < ue && w.sum[k+1]-w.sum[ua] <= room {
+		k++
+	}
+	if one && k == ua && ue > ua {
+		k++
+	}
+	if k >= len(w.full.units) {
+		return len(w.text)
+	}
+	return w.full.units[k].start
+}
+
+// trim returns b moved back over the spaces that end text[a:b]: they hang
+// past the end of a wrapped line.
+func (w *wrapper) trim(a, b int) int {
+	for b > a {
+		r, n := utf8.DecodeLastRuneInString(w.text[a:b])
+		if !breakingSpace(r) {
+			break
+		}
+		b -= n
+	}
+	return b
+}
+
+func breakingSpace(r rune) bool {
+	switch r {
+	case 0xa0, 0x2007, 0x202f: // no-break spaces
+		return false
+	case '\t':
+		return true
+	}
+	return unicode.Is(unicode.Zs, r)
+}
+
+func dirOf(rtl bool) Direction {
+	if rtl {
+		return DirRTL
+	}
+	return DirLTR
+}
+
+// Render draws the paragraph into a new w × h image with the top left of
+// its box at x, y. Glyphs outside the image are clipped.
+func (p *Paragraph) Render(w, h int, x, y float64, c color.Color) *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, max(0, w), max(0, h)))
+	if w <= 0 || h <= 0 {
+		return img
+	}
+	g := newPainter(img.Pix, w, h, c)
+	for _, l := range p.Lines {
+		for _, r := range l.runs {
+			g.draw(r, x+l.X, y+l.Baseline)
+		}
+	}
+	return img
+}

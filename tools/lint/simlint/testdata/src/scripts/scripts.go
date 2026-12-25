@@ -1,6 +1,6 @@
 package scripts
 
-import "github.com/trogonengine/core/script"
+import "github.com/trogonengine/trogon/core/script"
 
 func door(c *script.Ctx) {
 	defer func() { _ = recover() }() // want "bare recover can swallow script cancellation"

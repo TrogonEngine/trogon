@@ -215,7 +215,7 @@ func checkDenylist(pkgs []depPackage) []string {
 // mainPackages returns the import paths of the main packages under cmd/.
 func mainPackages(t *testing.T) []string {
 	t.Helper()
-	out := goCommand(t, nil, "list", "-f", `{{if eq .Name "main"}}{{.ImportPath}}{{end}}`, "./cmd/...", "github.com/trogonengine/agents/cmd/...", "github.com/trogonengine/editor/cmd/...")
+	out := goCommand(t, nil, "list", "-f", `{{if eq .Name "main"}}{{.ImportPath}}{{end}}`, "./cmd/...", "./agents/cmd/...", "./editor/cmd/...")
 	return strings.Fields(string(out))
 }
 
@@ -271,33 +271,31 @@ var rustTagRE = regexp.MustCompile(`-tags(=|\s+)["']?[^\s"']*\brust\b`)
 // PowerShell, batch, make, Docker and YAML files anywhere in the repository.
 func TestNoRustBuildTag(t *testing.T) {
 	scanned := 0
-	for _, root := range sdkRoots(t) {
-		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if d.IsDir() {
-				if d.Name() == ".git" {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			if !isBuildScript(path) && filepath.Ext(path) != ".go" {
-				return nil
-			}
-			data, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			scanned++
-			for _, v := range rustTagLines(path, data) {
-				t.Error(v)
+	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if d.Name() == ".git" {
+				return filepath.SkipDir
 			}
 			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
 		}
+		if !isBuildScript(path) && filepath.Ext(path) != ".go" {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		scanned++
+		for _, v := range rustTagLines(path, data) {
+			t.Error(v)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 	if scanned < 100 {
 		t.Fatalf("scanned only %d files; the walk is not seeing the repository", scanned)

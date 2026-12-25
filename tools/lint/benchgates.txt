@@ -9,28 +9,32 @@
 
 # Allocation tests (testing.AllocsPerRun), one per frame stage and piece of
 # the frame path.
-test github.com/trogonengine/core TestEventBusSwapAllocs
-test github.com/trogonengine/core TestFrameZeroAllocs
-test github.com/trogonengine/core TestRunStageZeroAllocs
-test github.com/trogonengine/core TestPoolForAllocatesNothing
-test github.com/trogonengine/core TestDoQueueAllocatesNothing
-test github.com/trogonengine/core TestThreadExecutorCallAllocatesNothing
-test github.com/trogonengine/core TestArenaSteadyStateDoesNotAllocate
-test github.com/trogonengine/core TestArenaAllAllocs
-test github.com/trogonengine/core/vec TestKernelsDoNotAllocate
-test github.com/trogonengine/core/contracts/gfx TestCommandListReuseAllocsNothing
-test github.com/trogonengine/render TestRenderFrameAllocs
+test github.com/trogonengine/trogon/core TestEventBusSwapAllocs
+test github.com/trogonengine/trogon/core TestFrameZeroAllocs
+test github.com/trogonengine/trogon/core TestRunStageZeroAllocs
+test github.com/trogonengine/trogon/core TestPoolForAllocatesNothing
+test github.com/trogonengine/trogon/core TestDoQueueAllocatesNothing
+test github.com/trogonengine/trogon/core TestThreadExecutorCallAllocatesNothing
+test github.com/trogonengine/trogon/core TestArenaSteadyStateDoesNotAllocate
+test github.com/trogonengine/trogon/core TestArenaAllAllocs
+test github.com/trogonengine/trogon/gameui TestFrameItemsAllocs
+test github.com/trogonengine/trogon/gameui TestRouterLayersAllocs
+test github.com/trogonengine/trogon/core/vec TestKernelsDoNotAllocate
+test github.com/trogonengine/trogon/core/contracts/gfx TestCommandListReuseAllocsNothing
+test github.com/trogonengine/trogon/render TestRenderFrameAllocs
 
 # Benchmarks of engine-owned code: 0 allocs/op.
-bench github.com/trogonengine/core BenchmarkEventBus.*        0
-bench github.com/trogonengine/core BenchmarkFrame/.*          0
-bench github.com/trogonengine/core BenchmarkRunStage/.*       0
-bench github.com/trogonengine/core BenchmarkPoolFor/.*        0
-bench github.com/trogonengine/core BenchmarkDoQueue/.*        0
-bench github.com/trogonengine/core BenchmarkThreadExecutorCall 0
-bench github.com/trogonengine/core BenchmarkArenaAll           0
-bench github.com/trogonengine/core/vec Benchmark.*Scalar      0
-bench github.com/trogonengine/render BenchmarkRenderFrame 0
+bench github.com/trogonengine/trogon/core BenchmarkEventBus.*        0
+bench github.com/trogonengine/trogon/core BenchmarkFrame/.*          0
+bench github.com/trogonengine/trogon/core BenchmarkRunStage/.*       0
+bench github.com/trogonengine/trogon/core BenchmarkPoolFor/.*        0
+bench github.com/trogonengine/trogon/core BenchmarkDoQueue/.*        0
+bench github.com/trogonengine/trogon/core BenchmarkThreadExecutorCall 0
+bench github.com/trogonengine/trogon/core BenchmarkArenaAll           0
+bench github.com/trogonengine/trogon/gameui BenchmarkFrameItems           0
+bench github.com/trogonengine/trogon/gameui BenchmarkRouterLayers         0
+bench github.com/trogonengine/trogon/core/vec Benchmark.*Scalar      0
+bench github.com/trogonengine/trogon/render BenchmarkRenderFrame 0
 
 # The GPU library's own allocations are gated in bytes, not allocs: the
 # per-backend budget in cmd/internal/integration/allocbudget_test.go

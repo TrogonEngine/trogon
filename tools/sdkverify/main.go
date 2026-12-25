@@ -140,7 +140,7 @@ func defaultConsumers(waterworks, playtest, ref string) []consumer {
 		},
 		{
 			Name: "lamps", Repo: playtest, Ref: ref, Path: "example/lamps",
-			Module: "lamps", Parent: "github.com/trogonengine/playtest",
+			Module: "lamps", Parent: "github.com/trogonengine/trogon/playtest",
 			Routes: []route{{Name: "scenarios", Package: "./cmd/lamps-playtest", Dir: "testdata"}},
 		},
 	}

@@ -1,0 +1,119 @@
+{
+  "lock_version": 1,
+  "components": [
+    {
+      "id": 1,
+      "name": "example.door",
+      "package": "github.com/trogonengine/trogon/core/tools/schemagen/example",
+      "go_type": "Door",
+      "version": 1,
+      "fingerprint": "e5dc28a3482186f2",
+      "fields": [
+        {
+          "id": 1,
+          "name": "position",
+          "kind": "vec3",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "rotation",
+          "kind": "quat",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "state",
+          "kind": "uint",
+          "class": "runtime"
+        },
+        {
+          "id": 4,
+          "name": "open",
+          "kind": "float32",
+          "class": "runtime"
+        },
+        {
+          "id": 5,
+          "name": "locked",
+          "kind": "bool",
+          "class": "authored"
+        },
+        {
+          "id": 6,
+          "name": "folder",
+          "kind": "uint",
+          "class": "editor"
+        },
+        {
+          "id": 7,
+          "name": "swing_radius",
+          "kind": "float32",
+          "class": "derived"
+        },
+        {
+          "id": 8,
+          "name": "switch",
+          "kind": "uuid",
+          "class": "authored"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "example.health",
+      "package": "github.com/trogonengine/trogon/core/tools/schemagen/example",
+      "go_type": "Health",
+      "version": 1,
+      "fingerprint": "6e90a0ba3ad7ad45",
+      "fields": [
+        {
+          "id": 1,
+          "name": "current",
+          "kind": "int",
+          "class": "runtime"
+        },
+        {
+          "id": 2,
+          "name": "max",
+          "kind": "int",
+          "class": "authored"
+        },
+        {
+          "id": 3,
+          "name": "regen",
+          "kind": "float64",
+          "class": "authored"
+        },
+        {
+          "id": 4,
+          "name": "tint",
+          "kind": "vec4",
+          "class": "editor"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "example.sign",
+      "package": "github.com/trogonengine/trogon/core/tools/schemagen/example",
+      "go_type": "Sign",
+      "version": 1,
+      "fingerprint": "3dbbf25bdabd5bf8",
+      "fields": [
+        {
+          "id": 1,
+          "name": "label",
+          "kind": "text",
+          "class": "authored"
+        },
+        {
+          "id": 2,
+          "name": "caption",
+          "kind": "text",
+          "class": "runtime"
+        }
+      ]
+    }
+  ]
+}

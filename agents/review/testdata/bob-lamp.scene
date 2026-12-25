@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "entities": [
+    {
+      "id": "1faee284-1ae1-86cb-b362-d299c4288579",
+      "components": {
+        "world.name": {
+          "text": "Hall lamp"
+        },
+        "world.transform": {
+          "position": [2, 3, 0],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    },
+    {
+      "id": "605d5733-5305-8f06-ac0d-941349190ef3",
+      "components": {
+        "world.name": {
+          "text": "Door"
+        },
+        "world.transform": {
+          "position": [0, 0, 0],
+          "rotation": [0, 0, 0, 1],
+          "scale": [1, 1, 1]
+        }
+      }
+    }
+  ]
+}

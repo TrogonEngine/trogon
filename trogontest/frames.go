@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/assets"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
 // Timeout is how long [FrameUntil] and [Until] wait, in real time, unless the test's

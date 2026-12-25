@@ -10,10 +10,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/trogonengine/assets/bake"
-	"github.com/trogonengine/core/contracts/assets"
-	a "github.com/trogonengine/core/contracts/audio"
-	audio "github.com/trogonengine/mixer"
+	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/core/contracts/assets"
+	a "github.com/trogonengine/trogon/core/contracts/audio"
+	audio "github.com/trogonengine/trogon/mixer"
 )
 
 // Exercise the default importer, .meta frame offsets, cache, decoder,

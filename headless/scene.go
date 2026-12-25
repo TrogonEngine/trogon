@@ -12,12 +12,12 @@ import (
 	"slices"
 	"time"
 
-	"github.com/trogonengine/core"
-	"github.com/trogonengine/core/contracts/gfx"
-	"github.com/trogonengine/core/contracts/world"
-	"github.com/trogonengine/playtest"
-	"github.com/trogonengine/render"
 	"github.com/trogonengine/trogon"
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/playtest"
+	"github.com/trogonengine/trogon/render"
 )
 
 // Options select what to render.
