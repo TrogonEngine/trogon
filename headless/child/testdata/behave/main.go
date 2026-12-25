@@ -4,6 +4,8 @@
 //	behave print BYTES       writes BYTES bytes to stdout and exits 0
 //	behave sleep DURATION    sleeps, then exits 0
 //	behave fork              starts "behave sleep 30s", prints its pid, sleeps
+//	behave leave DURATION    starts "behave sleep 8s" with its output in a
+//	                         session of its own, prints its pid, sleeps
 //	behave term              kills itself with SIGTERM
 package main
 
@@ -41,6 +43,16 @@ func main() {
 		}
 		fmt.Println(c.Process.Pid)
 		time.Sleep(30 * time.Second)
+	case "leave":
+		c := exec.Command(os.Args[0], "sleep", "8s")
+		c.Stdout, c.Stderr = os.Stdout, os.Stderr
+		c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		if err := c.Start(); err != nil {
+			panic(err)
+		}
+		fmt.Println(c.Process.Pid)
+		d, _ := time.ParseDuration(arg)
+		time.Sleep(d)
 	case "term":
 		syscall.Kill(os.Getpid(), syscall.SIGTERM)
 		time.Sleep(10 * time.Second)

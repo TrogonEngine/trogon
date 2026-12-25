@@ -289,6 +289,29 @@ func TestGroupKilled(t *testing.T) {
 	}
 }
 
+// A process that left the child's group survives the kill and holds the pipes
+// open. Run returns all the same, with what was written until then.
+func TestSurvivorDoesNotBlock(t *testing.T) {
+	for _, tt := range []struct {
+		name, sleep string
+		want        Reason
+	}{{"passed", "0s", OK}, {"killed", "30s", KilledTime}} {
+		t.Run(tt.name, func(t *testing.T) {
+			start := time.Now()
+			r := behave(t, Limits{Wall: time.Second}, "leave", tt.sleep)
+			took := time.Since(start)
+			pid, err := strconv.Atoi(strings.TrimSpace(string(r.Stdout.Data)))
+			if err != nil {
+				t.Fatalf("no pid in %q", r.Stdout.Data)
+			}
+			defer syscall.Kill(pid, syscall.SIGKILL)
+			if r.Reason != tt.want || took > 4*time.Second {
+				t.Fatalf("%s after %s, want %s", r, took, tt.want)
+			}
+		})
+	}
+}
+
 func TestCancel(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancel()
