@@ -38,6 +38,17 @@ An installed or downloaded Studio writes a `go.mod` that asks for its own engine
 
 Choose **Build game** at the foot of the Studio menu. Pick the system and a folder outside the project. The build runs in the background, and **Open folder** shows the result. A project needs a Go program for this. The build for macOS is a plain program without a signature.
 
+### Check the sound
+
+**Check the sound** in the command list plays a scenario of your game without a sound device and shows what a player could hear. Each event of the game is **Heard** or **Needs attention**: no sound, late by 100 ms or more, too quiet, covered by another sound or dropped. The chart shows the level over time and marks the events.
+
+The game program takes part in this:
+
+- Put scenarios in `.json` files in a folder named `scenarios`. What is in them is up to your game.
+- With `-listen <file>`, the program runs that scenario with a [mixer.Recorder](../../mixer/GETTING_STARTED.md) and prints the report as JSON.
+
+The [platforms example](../../examples/platforms/listen.go) does both.
+
 ## Open your project
 
 ### Download Studio

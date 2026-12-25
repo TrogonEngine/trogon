@@ -47,7 +47,7 @@ func cells(m *Map, l int) map[Point]Tile {
 	for y := range m.Height {
 		for x, t := range m.Row(l, y) {
 			if t != Empty {
-				out[Point{x, y}] = t
+				out[Point{X: x, Y: y}] = t
 			}
 		}
 	}
@@ -90,28 +90,28 @@ func TestStroke(t *testing.T) {
 	m := newMap(t, 8, 6)
 	// A stroke is the lines between pointer samples: one sample per cell
 	// apart or a jump across the map leave no gaps.
-	samples := []Point{{-2, 0}, {3, 0}, {6, 3}, {6, 3}, {6, 9}}
+	samples := []Point{{X: -2, Y: 0}, {X: 3, Y: 0}, {X: 6, Y: 3}, {X: 6, Y: 3}, {X: 6, Y: 9}}
 	for i := 1; i < len(samples); i++ {
 		m.Line(0, samples[i-1], samples[i], 5)
 	}
 	want := map[Point]Tile{}
 	for x := range 4 {
-		want[Point{x, 0}] = 5
+		want[Point{X: x, Y: 0}] = 5
 	}
-	for _, p := range []Point{{4, 1}, {5, 2}, {6, 3}, {6, 4}, {6, 5}} {
+	for _, p := range []Point{{X: 4, Y: 1}, {X: 5, Y: 2}, {X: 6, Y: 3}, {X: 6, Y: 4}, {X: 6, Y: 5}} {
 		want[p] = 5
 	}
 	if painted := cells(m, 0); !mapsEqual(painted, want) {
 		t.Fatal(painted)
 	}
 	// Erasing is painting Empty.
-	if n := m.Line(0, Point{0, 0}, Point{7, 0}, Empty); n != 4 {
+	if n := m.Line(0, Point{X: 0, Y: 0}, Point{X: 7, Y: 0}, Empty); n != 4 {
 		t.Fatal("erased", n)
 	}
-	if m.At(0, Point{2, 0}) != Empty || m.At(0, Point{6, 5}) != 5 || m.Count(0) != 5 {
+	if m.At(0, Point{X: 2, Y: 0}) != Empty || m.At(0, Point{X: 6, Y: 5}) != 5 || m.Count(0) != 5 {
 		t.Fatal(cells(m, 0))
 	}
-	if m.Set(3, Point{0, 0}, 1) != 0 || m.Set(0, Point{8, 0}, 1) != 0 || m.At(0, Point{-1, 0}) != Empty {
+	if m.Set(3, Point{X: 0, Y: 0}, 1) != 0 || m.Set(0, Point{X: 8, Y: 0}, 1) != 0 || m.At(0, Point{X: -1, Y: 0}) != Empty {
 		t.Fatal("outside")
 	}
 }
@@ -130,7 +130,7 @@ func mapsEqual(a, b map[Point]Tile) bool {
 
 func TestRect(t *testing.T) {
 	m := newMap(t, 6, 4)
-	if n := m.Rect(0, Point{4, 5}, Point{-3, 2}, 7); n != 10 {
+	if n := m.Rect(0, Point{X: 4, Y: 5}, Point{X: -3, Y: 2}, 7); n != 10 {
 		t.Fatal("filled", n)
 	}
 	for y := range 4 {
@@ -139,15 +139,15 @@ func TestRect(t *testing.T) {
 			if y >= 2 && x <= 4 {
 				want = 7
 			}
-			if m.At(0, Point{x, y}) != want {
-				t.Fatal(x, y, m.At(0, Point{x, y}))
+			if m.At(0, Point{X: x, Y: y}) != want {
+				t.Fatal(x, y, m.At(0, Point{X: x, Y: y}))
 			}
 		}
 	}
-	if n := m.Rect(0, Point{0, 2}, Point{4, 3}, 7); n != 0 {
+	if n := m.Rect(0, Point{X: 0, Y: 2}, Point{X: 4, Y: 3}, 7); n != 0 {
 		t.Fatal("unchanged rect counted", n)
 	}
-	if n := m.Rect(0, Point{9, 9}, Point{12, 12}, 1); n != 0 {
+	if n := m.Rect(0, Point{X: 9, Y: 9}, Point{X: 12, Y: 12}, 1); n != 0 {
 		t.Fatal("off the map", n)
 	}
 }
@@ -155,25 +155,25 @@ func TestRect(t *testing.T) {
 func TestFlood(t *testing.T) {
 	m := newMap(t, 7, 5)
 	// A wall of tile 1 splits the map at X 3, with a door at Y 4.
-	m.Rect(0, Point{3, 0}, Point{3, 3}, 1)
-	if n := m.Flood(0, Point{0, 0}, 2); n != 3*5+1+3*5 {
+	m.Rect(0, Point{X: 3, Y: 0}, Point{X: 3, Y: 3}, 1)
+	if n := m.Flood(0, Point{X: 0, Y: 0}, 2); n != 3*5+1+3*5 {
 		t.Fatal("through the door", n)
 	}
-	m.Set(0, Point{3, 4}, 1)
-	if n := m.Flood(0, Point{6, 4}, 3); n != 15 {
+	m.Set(0, Point{X: 3, Y: 4}, 1)
+	if n := m.Flood(0, Point{X: 6, Y: 4}, 3); n != 15 {
 		t.Fatal("closed door", n)
 	}
-	if m.At(0, Point{0, 0}) != 2 || m.At(0, Point{6, 0}) != 3 || m.At(0, Point{3, 2}) != 1 {
+	if m.At(0, Point{X: 0, Y: 0}) != 2 || m.At(0, Point{X: 6, Y: 0}) != 3 || m.At(0, Point{X: 3, Y: 2}) != 1 {
 		t.Fatal(cells(m, 0))
 	}
 	// Diagonal neighbours do not join.
 	d := newMap(t, 3, 3)
-	d.Set(0, Point{1, 0}, 9)
-	d.Set(0, Point{0, 1}, 9)
-	if n := d.Flood(0, Point{0, 0}, 4); n != 1 {
+	d.Set(0, Point{X: 1, Y: 0}, 9)
+	d.Set(0, Point{X: 0, Y: 1}, 9)
+	if n := d.Flood(0, Point{X: 0, Y: 0}, 4); n != 1 {
 		t.Fatal("diagonal", n)
 	}
-	if d.Flood(0, Point{0, 0}, 4) != 0 || d.Flood(0, Point{5, 5}, 4) != 0 || d.Flood(2, Point{0, 0}, 1) != 0 {
+	if d.Flood(0, Point{X: 0, Y: 0}, 4) != 0 || d.Flood(0, Point{X: 5, Y: 5}, 4) != 0 || d.Flood(2, Point{X: 0, Y: 0}, 1) != 0 {
 		t.Fatal("no-op fills changed cells")
 	}
 	// A serpentine on the largest map is one region of every other row:
@@ -184,11 +184,11 @@ func TestFlood(t *testing.T) {
 		if y%4 == 1 {
 			gap = MaxSide - 1
 		}
-		big.Rect(0, Point{0, y}, Point{MaxSide - 1, y}, 1)
-		big.Set(0, Point{gap, y}, Empty)
+		big.Rect(0, Point{X: 0, Y: y}, Point{X: MaxSide - 1, Y: y}, 1)
+		big.Set(0, Point{X: gap, Y: y}, Empty)
 	}
 	walls := MaxSide / 2 * (MaxSide - 1)
-	if n := big.Flood(0, Point{0, 0}, 2); n != MaxSide*MaxSide-walls {
+	if n := big.Flood(0, Point{X: 0, Y: 0}, 2); n != MaxSide*MaxSide-walls {
 		t.Fatal("serpentine", n)
 	}
 }
@@ -196,20 +196,20 @@ func TestFlood(t *testing.T) {
 func TestPick(t *testing.T) {
 	m := newMap(t, 4, 4)
 	top := m.AddLayer("Detail")
-	m.Set(0, Point{1, 1}, 3)
-	m.Set(top, Point{1, 1}, 8)
-	m.Set(0, Point{2, 2}, 4)
-	if l, tile := m.Pick(0, Point{1, 1}); l != 0 || tile != 3 {
+	m.Set(0, Point{X: 1, Y: 1}, 3)
+	m.Set(top, Point{X: 1, Y: 1}, 8)
+	m.Set(0, Point{X: 2, Y: 2}, 4)
+	if l, tile := m.Pick(0, Point{X: 1, Y: 1}); l != 0 || tile != 3 {
 		t.Fatal(l, tile)
 	}
-	if l, tile := m.Pick(top, Point{2, 2}); l != 0 || tile != 4 {
+	if l, tile := m.Pick(top, Point{X: 2, Y: 2}); l != 0 || tile != 4 {
 		t.Fatal("from below", l, tile)
 	}
-	if l, tile := m.Pick(0, Point{3, 3}); l != 0 || tile != Empty {
+	if l, tile := m.Pick(0, Point{X: 3, Y: 3}); l != 0 || tile != Empty {
 		t.Fatal("empty", l, tile)
 	}
 	m.Layers[0].Hidden = true
-	if l, tile := m.Pick(top, Point{2, 2}); l != top || tile != Empty {
+	if l, tile := m.Pick(top, Point{X: 2, Y: 2}); l != top || tile != Empty {
 		t.Fatal("hidden layer picked", l, tile)
 	}
 }
@@ -232,23 +232,23 @@ func TestLayersAndResize(t *testing.T) {
 	if m.RemoveLayer(0) || m.RemoveLayer(4) {
 		t.Fatal("removed the last layer")
 	}
-	m.Set(0, Point{0, 0}, 1)
-	m.Set(0, Point{2, 1}, 2)
+	m.Set(0, Point{X: 0, Y: 0}, 1)
+	m.Set(0, Point{X: 2, Y: 1}, 2)
 	check(t, m.Resize(4, 1))
-	if m.At(0, Point{0, 0}) != 1 || m.At(0, Point{3, 0}) != Empty || m.Count(0) != 1 {
+	if m.At(0, Point{X: 0, Y: 0}) != 1 || m.At(0, Point{X: 3, Y: 0}) != Empty || m.Count(0) != 1 {
 		t.Fatal(cells(m, 0))
 	}
 	check(t, m.Resize(2, 3))
-	if m.At(0, Point{0, 0}) != 1 || m.Count(0) != 1 || len(m.Row(0, 2)) != 2 {
+	if m.At(0, Point{X: 0, Y: 0}) != 1 || m.Count(0) != 1 || len(m.Row(0, 2)) != 2 {
 		t.Fatal(cells(m, 0))
 	}
 	if m.Resize(0, 3) == nil || m.Resize(MaxSide+1, 1) == nil || m.Width != 2 {
 		t.Fatal("bad size")
 	}
-	if p, ok := m.CellAt([2]float32{-1, 2}, -.5, 2.99); !ok || p != (Point{0, 0}) {
+	if p, ok := m.CellAt([2]float32{-1, 2}, -.5, 2.99); !ok || p != (Point{X: 0, Y: 0}) {
 		t.Fatal(p, ok)
 	}
-	if p, ok := m.CellAt([2]float32{-1, 2}, -1.01, 2); ok || p != (Point{-1, 0}) {
+	if p, ok := m.CellAt([2]float32{-1, 2}, -1.01, 2); ok || p != (Point{X: -1, Y: 0}) {
 		t.Fatal(p, ok)
 	}
 }
@@ -258,8 +258,8 @@ func TestMarshal(t *testing.T) {
 	m := got(New(5, 3, .5, Sheet{Texture: id, Tile: [2]int{8, 8}, Margin: 1, Spacing: 2}))(t)
 	m.AddLayer("Detail")
 	m.Layers[1].Hidden = true
-	m.Rect(0, Point{0, 0}, Point{4, 0}, 2)
-	m.Set(1, Point{4, 2}, MaxTile)
+	m.Rect(0, Point{X: 0, Y: 0}, Point{X: 4, Y: 0}, 2)
+	m.Set(1, Point{X: 4, Y: 2}, MaxTile)
 	data := got(m.Marshal())(t)
 	if !bytes.Contains(data, []byte(id.String())) || !bytes.Contains(data, []byte(`"runs":[5,2,10,-1]`)) {
 		t.Fatal(string(data))
@@ -269,8 +269,8 @@ func TestMarshal(t *testing.T) {
 		t.Fatal("round trip", string(data))
 	}
 	clone := m.Clone()
-	clone.Set(0, Point{0, 0}, 3)
-	if m.At(0, Point{0, 0}) != 2 || m.Equal(clone) {
+	clone.Set(0, Point{X: 0, Y: 0}, 3)
+	if m.At(0, Point{X: 0, Y: 0}) != 2 || m.Equal(clone) {
 		t.Fatal("clone shares cells")
 	}
 	for _, bad := range []string{
@@ -319,13 +319,13 @@ func TestDocument(t *testing.T) {
 		}
 		check(t, Write(d, "Paint tiles", id, next))
 	}
-	stroke(1, Point{0, 0}, Point{5, 0}, Point{5, 4})
-	stroke(2, Point{0, 8}, Point{15, 8})
+	stroke(1, Point{X: 0, Y: 0}, Point{X: 5, Y: 0}, Point{X: 5, Y: 4})
+	stroke(2, Point{X: 0, Y: 8}, Point{X: 15, Y: 8})
 	if now := got(Read(d, id))(t); now.Count(0) != 10+16 {
 		t.Fatal(now.Count(0))
 	}
 	check(t, d.Undo())
-	if now := got(Read(d, id))(t); now.Count(0) != 10 || now.At(0, Point{0, 8}) != Empty {
+	if now := got(Read(d, id))(t); now.Count(0) != 10 || now.At(0, Point{X: 0, Y: 8}) != Empty {
 		t.Fatal("undo one stroke", now.Count(0))
 	}
 	check(t, d.Undo())

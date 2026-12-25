@@ -246,6 +246,7 @@ type studio struct {
 	fieldPage            int // rows visible below the route inspector
 	ticks                int // simulation ticks since the last preview step
 	versions             fileHistory
+	hearing              soundCheck
 	commands             *extension.Registry
 	assetPanel           *assetPanel
 	tree                 treeState
@@ -798,7 +799,7 @@ func (e *studio) Shutdown(*core.App) error {
 		e.gpu.close()
 		e.gpu = nil
 	}
-	return errors.Join(saveErr, playErr, e.char.closeSpeech(), e.stopSound(), e.closeStage(), e.game.close(), e.flow.close())
+	return errors.Join(saveErr, playErr, e.char.closeSpeech(), e.stopSound(), e.closeStage(), e.game.close(), e.flow.close(), e.hearing.close())
 }
 
 func (e *studio) execute(key platform.Key, ctrl bool) {

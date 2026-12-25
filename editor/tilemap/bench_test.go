@@ -8,7 +8,7 @@ func BenchmarkStroke(b *testing.B) {
 	m := newMap(b, 512, 512)
 	pts := make([]Point, 4096)
 	for i := range pts {
-		pts[i] = Point{i % 512, (i / 512 * 64) + (i%2)*7}
+		pts[i] = Point{X: i % 512, Y: (i / 512 * 64) + (i%2)*7}
 	}
 	b.ResetTimer()
 	for i := range b.N {
@@ -24,7 +24,7 @@ func BenchmarkFlood(b *testing.B) {
 	m := newMap(b, 512, 512)
 	b.ResetTimer()
 	for i := range b.N {
-		if m.Flood(0, Point{256, 256}, Tile(i%2)) != 512*512 {
+		if m.Flood(0, Point{X: 256, Y: 256}, Tile(i%2)) != 512*512 {
 			b.Fatal("partial fill")
 		}
 	}
@@ -39,12 +39,12 @@ func BenchmarkFloodMaze(b *testing.B) {
 		if y%4 == 1 {
 			gap = 511
 		}
-		m.Rect(0, Point{0, y}, Point{511, y}, 9)
-		m.Set(0, Point{gap, y}, Empty)
+		m.Rect(0, Point{X: 0, Y: y}, Point{X: 511, Y: y}, 9)
+		m.Set(0, Point{X: gap, Y: y}, Empty)
 	}
 	b.ResetTimer()
 	for i := range b.N {
-		m.Flood(0, Point{0, 0}, Tile(i%2))
+		m.Flood(0, Point{X: 0, Y: 0}, Tile(i%2))
 	}
 }
 
@@ -55,10 +55,10 @@ func BenchmarkWrite(b *testing.B) {
 	m.AddLayer("Detail")
 	for y := range 512 {
 		for x := range 512 {
-			m.Set(0, Point{x, y}, Tile((x/3+y/5)%7))
+			m.Set(0, Point{X: x, Y: y}, Tile((x/3+y/5)%7))
 		}
 	}
-	m.Rect(1, Point{100, 100}, Point{300, 200}, 4)
+	m.Rect(1, Point{X: 100, Y: 100}, Point{X: 300, Y: 200}, 4)
 	b.ResetTimer()
 	for range b.N {
 		data, err := m.Marshal()

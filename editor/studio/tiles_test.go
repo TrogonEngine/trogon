@@ -2,6 +2,7 @@ package studio
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -545,4 +546,106 @@ func drew(s *studio, text string) bool {
 		}
 	}
 	return false
+}
+
+// writeTerrainSheet adds a 5 by 3 tileset of 16 pixels: a block of 3 by 3
+// tiles of grass with a dark edge, then the four inner corners.
+func writeTerrainSheet(t *testing.T, root string) {
+	t.Helper()
+	writeTileset(t, root)
+	img := image.NewRGBA(image.Rect(0, 0, 80, 48))
+	grass, edge := color.RGBA{90, 170, 70, 255}, color.RGBA{40, 80, 40, 255}
+	for y := range 48 {
+		for x := range 80 {
+			col, row, u, v := x/16, y/16, x%16, y%16
+			c := grass
+			if col < 3 && (col == 0 && u < 4 || col == 2 && u > 11 || row == 0 && v < 4 || row == 2 && v > 11) {
+				c = edge
+			}
+			if col > 2 && row < 2 && (u > 11) == (col == 3) && (u > 11 || u < 4) && (v > 11) == (row == 0) && (v > 11 || v < 4) {
+				c = edge
+			}
+			img.SetRGBA(x, y, c)
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	names, err := filepath.Glob(filepath.Join(root, "*.png"))
+	if err != nil || len(names) != 1 {
+		t.Fatal(names, err)
+	}
+	if err := os.WriteFile(names[0], buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTerrainBrush(t *testing.T) {
+	root := tileProject(t)
+	writeTerrainSheet(t, root)
+	k := openTiles(t, root)
+	k.key(platform.KeyM, true, 1)
+	k.key(platform.KeyF, false, 1)
+	k.press("tiles/terrain/new", 0)
+	k.press("tiles/tile/0", 0) // for the first shape; the block replaces it later
+	if m := k.tileMap(); len(m.Terrains) != 1 || m.Terrains[0].Tiles[0] != 0 || k.s.tiles.shape != 1 {
+		t.Fatalf("%+v", m.Terrains)
+	}
+	k.press("tiles/shape/0", 0)
+	k.press("tiles/tile/0", 0)
+	k.press("tiles/terrain/block", 0)
+	for shape, tile := range map[int]int{16: 8, 17: 3, 18: 4, 19: 9} { // the dark corner is on that side
+		k.press(fmt.Sprintf("tiles/shape/%d", shape), 0)
+		k.press(fmt.Sprintf("tiles/tile/%d", tile), 0)
+	}
+	picture(t, k.s, "terrain-edit")
+	k.press("tiles/terrain/edit", 0)
+	before := k.s.scene.Document.Revision()
+
+	k.key(platform.KeyT, false, 1)
+	p := func(x, y int) tilemap.Point { return tilemap.Point{X: x, Y: y} }
+	k.stroke(false, p(4, 4), p(9, 9))
+	m := k.tileMap()
+	if k.s.scene.Document.Revision() != before+1 {
+		t.Error("more than one undo step")
+	}
+	for at, want := range map[tilemap.Point]tilemap.Tile{p(4, 9): 0, p(6, 9): 1, p(9, 9): 2, p(4, 6): 5, p(6, 6): 6, p(9, 6): 7, p(4, 4): 10, p(6, 4): 11, p(9, 4): 12} {
+		if got := m.At(0, at); got != want {
+			t.Errorf("%v: tile %d, want %d", at, got, want)
+		}
+	}
+	// An arm to the right turns the corner beside it into inner corners.
+	k.key(platform.KeyB, false, 1)
+	k.stroke(false, p(10, 6), p(12, 6))
+	if m = k.tileMap(); m.At(0, p(9, 9)) != 2 || m.At(0, p(9, 7)) != 7 || m.At(0, p(9, 6)) == 7 {
+		t.Error("the arm does not join")
+	}
+	// Erasing one cell gives the cells around it an edge.
+	k.key(platform.KeyE, false, 1)
+	k.stroke(false, p(6, 6))
+	if m = k.tileMap(); m.At(0, p(6, 6)) != tilemap.Empty || m.At(0, p(6, 7)) != 11 || m.At(0, p(5, 7)) != 3 || m.At(0, p(7, 5)) != 9 {
+		t.Error("erased:", m.At(0, p(6, 7)), m.At(0, p(5, 7)), m.At(0, p(7, 5)))
+	}
+	picture(t, k.s, "terrain")
+	k.key(platform.KeyZ, true, 1)
+	if m = k.tileMap(); m.At(0, p(6, 6)) != 6 {
+		t.Error("not undone")
+	}
+	// The picker takes the terrain, and another brush leaves it alone.
+	k.press("tiles/terrain", -1)
+	k.key(platform.KeyI, false, 1)
+	k.stroke(false, p(6, 6))
+	if i, ok := k.s.tiles.brush(m); !ok || i != 0 {
+		t.Error("picked no terrain")
+	}
+	k.press("tiles/layer/solid", 0)
+	if m = k.tileMap(); !m.Layers[0].Solid {
+		t.Error("not solid")
+	}
+	k.press("tiles/terrain/edit", 0)
+	k.press("tiles/terrain/remove", 0)
+	if m = k.tileMap(); len(m.Terrains) != 0 || k.s.tiles.terrain != 0 || m.At(0, p(6, 6)) != 6 {
+		t.Error("removing the terrain changed the map")
+	}
 }

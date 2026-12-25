@@ -1,21 +1,10 @@
 package tilemap
 
+import "github.com/trogonengine/trogon/core/contracts/map2d"
+
 // The brush operations change one layer in place and return how many
 // cells changed. Cells outside the map are skipped, so a stroke or a
 // rectangle may start or end off the map.
-
-// Set puts tile t in cell p of layer l.
-func (m *Map) Set(l int, p Point, t Tile) int {
-	if l < 0 || l >= len(m.Layers) || !m.Contains(p) {
-		return 0
-	}
-	c := &m.Layers[l].cells[p.Y*m.Width+p.X]
-	if *c == t {
-		return 0
-	}
-	*c = t
-	return 1
-}
 
 // Line puts tile t in every cell of the straight line from a to b, ends
 // included, so that a fast stroke leaves no gaps between pointer samples.
@@ -47,9 +36,9 @@ func (m *Map) Rect(l int, a, b Point, t Tile) int {
 	}
 	x0, x1 := max(0, min(a.X, b.X)), min(m.Width-1, max(a.X, b.X))
 	y0, y1 := max(0, min(a.Y, b.Y)), min(m.Height-1, max(a.Y, b.Y))
-	n := 0
+	n, cells := 0, m.Edit(l)
 	for y := y0; y <= y1; y++ {
-		row := m.Layers[l].cells[y*m.Width : (y+1)*m.Width]
+		row := cells[y*m.Width : (y+1)*m.Width]
 		for x := x0; x <= x1; x++ {
 			if row[x] != t {
 				row[x] = t
@@ -61,32 +50,38 @@ func (m *Map) Rect(l int, a, b Point, t Tile) int {
 }
 
 // Flood puts tile t in the cell at and in every cell joined to it along
-// rows and columns that holds the same tile as it did. It fills a row's
+// rows and columns that holds the same tile as it did. Over a terrain that t
+// is not part of, it fills the whole terrain. It fills a row's
 // span at a time from an explicit stack, so its memory is bounded by the
 // map and not by the call stack.
 func (m *Map) Flood(l int, at Point, t Tile) int {
 	if l < 0 || l >= len(m.Layers) || !m.Contains(at) {
 		return 0
 	}
-	w, cells := m.Width, m.Layers[l].cells
-	from := cells[at.Y*w+at.X]
+	from := m.At(l, at)
 	if from == t {
 		return 0
 	}
+	same := func(k Tile) bool { return k == from }
+	if i := m.TerrainOf(from); i >= 0 && i != m.TerrainOf(t) {
+		terrain := m.Terrains[i]
+		same = func(k Tile) bool { return k == from || terrain.Has(k) && m.TerrainOf(k) == i }
+	}
+	w, cells := m.Width, m.Edit(l)
 	n := 0
 	stack := []Point{at}
 	for len(stack) > 0 {
 		p := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		row := cells[p.Y*w : (p.Y+1)*w]
-		if row[p.X] != from {
+		if !same(row[p.X]) {
 			continue
 		}
 		x0, x1 := p.X, p.X
-		for x0 > 0 && row[x0-1] == from {
+		for x0 > 0 && same(row[x0-1]) {
 			x0--
 		}
-		for x1 < w-1 && row[x1+1] == from {
+		for x1 < w-1 && same(row[x1+1]) {
 			x1++
 		}
 		for x := x0; x <= x1; x++ {
@@ -100,15 +95,37 @@ func (m *Map) Flood(l int, at Point, t Tile) int {
 			}
 			next, inside := cells[y*w:(y+1)*w], false
 			for x := x0; x <= x1; x++ {
-				match := next[x] == from
+				match := same(next[x])
 				if match && !inside {
-					stack = append(stack, Point{x, y})
+					stack = append(stack, Point{X: x, Y: y})
 				}
 				inside = match
 			}
 		}
 	}
 	return n
+}
+
+// Fit joins up the terrains on layer l where m differs from before, and just
+// around it.
+func (m *Map) Fit(l int, before *Map) {
+	near := make([]bool, m.Width*m.Height)
+	var cells []Point
+	for y := range m.Height {
+		now, then := m.Row(l, y), before.Row(l, y)
+		for x := range now {
+			if now[x] == then[x] {
+				continue
+			}
+			for _, p := range map2d.Around(Point{X: x, Y: y}) {
+				if m.Contains(p) && !near[p.Y*m.Width+p.X] {
+					near[p.Y*m.Width+p.X] = true
+					cells = append(cells, p)
+				}
+			}
+		}
+	}
+	m.FitTerrain(l, cells...)
 }
 
 // Pick is the eyedropper: the tile in cell p of layer l, or when that is

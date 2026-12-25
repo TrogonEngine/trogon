@@ -27,9 +27,12 @@ type sheet struct {
 	foot  []popupItem
 	// problem is what went wrong; it goes away with the next key.
 	problem string
-	back    func() // what Esc does, instead of closing
-	side    bool   // at the right edge, so that the scene stays in sight
-	full    bool   // over the whole window
+	// paintChart draws above the rows, chart points high.
+	chart      int
+	paintChart func(painter, image.Rectangle)
+	back       func() // what Esc does, instead of closing
+	side       bool   // at the right edge, so that the scene stays in sight
+	full       bool   // over the whole window
 	// listen takes the next key press with its modifiers.
 	listen func(chord)
 	paste  func(string) string // makes one line of what the clipboard holds
@@ -372,6 +375,9 @@ func (e *studio) paintSheet(p painter) {
 	if s.ask != "" {
 		head += 42
 	}
+	if s.paintChart != nil {
+		head += s.chart + 8
+	}
 	const tail = 52
 	var r image.Rectangle
 	room := image.Rectangle{Max: p.size}
@@ -436,6 +442,10 @@ func (e *studio) paintSheet(p painter) {
 		}
 		p.register(field, button{name: s.ask, role: role, value: s.text, editing: true, field: "sheet/text", do: func() {}})
 		y += 42
+	}
+	if s.paintChart != nil {
+		s.paintChart(p, image.Rect(x0, y, x1, y+s.chart))
+		y += s.chart + 8
 	}
 	bottom := r.Max.Y - tail
 	if s.enter == nil {
