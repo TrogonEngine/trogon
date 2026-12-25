@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.5.0 - 2026-12-25
+
+### Added
+
+- feat: let agents see file changes and roll files back ([#154](https://github.com/TrogonEngine/trogon/pull/154))
+- feat: let agents check a game's sound against its events ([#143](https://github.com/TrogonEngine/trogon/pull/143))
+
+### Fixed
+
+- fix(assets): import a glTF with spare channels and bind matrices ([#151](https://github.com/TrogonEngine/trogon/pull/151))
+- fix(assets): accept a specular colour above 1 in a glTF ([#149](https://github.com/TrogonEngine/trogon/pull/149))
+- fix(agentapi): keep linked entities in place in one batch ([#148](https://github.com/TrogonEngine/trogon/pull/148))
+- fix(character): keep texture transforms in an exported GLB ([#147](https://github.com/TrogonEngine/trogon/pull/147))
+- fix(assets): read packed rotation keys of a glTF ([#146](https://github.com/TrogonEngine/trogon/pull/146))
+- fix(navigation): keep the marks of a query that grows ([#145](https://github.com/TrogonEngine/trogon/pull/145))
+- fix(assets): decode the image names of a glTF ([#150](https://github.com/TrogonEngine/trogon/pull/150))
+- fix(assets): turn glTF textures the right way ([#152](https://github.com/TrogonEngine/trogon/pull/152))
+- fix(release): attach Studio to every release ([#144](https://github.com/TrogonEngine/trogon/pull/144))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.4.1...v0.5.0)
+
 ## v0.4.1 - 2026-12-25
 
 ### Fixed
