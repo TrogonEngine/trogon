@@ -212,6 +212,9 @@ func (r *Renderer) NewCloth(d ClothDesc) (*Cloth, error) {
 	}
 	if c.compute == nil {
 		c.solver = newClothSolver(t, c.step())
+		// Steps write both buffers in turn. A worker may still be reading
+		// source for the rays, so neither buffer may share its memory.
+		c.live.data = slices.Clone(c.live.data)
 		c.scratch = slices.Clone(c.live.data)
 	}
 	if !r.cfg.DisableRayTracing {
