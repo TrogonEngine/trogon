@@ -136,6 +136,9 @@ func (m *Mixer) renderBlock(dst []float32) {
 			clear(scratch.buses[i][:len(dst)])
 		}
 	}
+	if m.tap != nil {
+		m.tap.gain = m.duck
+	}
 	for i := range m.voices {
 		v := &m.voices[i]
 		var p *spatialPath
@@ -153,6 +156,9 @@ func (m *Mixer) renderBlock(dst []float32) {
 		out := dst
 		if m.strips[bus].split {
 			out = scratch.buses[bus][:len(dst)]
+		}
+		if m.tap != nil {
+			copy(m.tap.before[:], out)
 		}
 		// A native stream takes its cursors once for the whole block.
 		native := v.native
@@ -257,6 +263,12 @@ func (m *Mixer) renderBlock(dst []float32) {
 				p.renderer.Reset()
 			}
 		}
+		if m.tap != nil {
+			m.tap.take(i, out, bus)
+		}
+	}
+	if m.tap != nil {
+		m.tap.end(m, duck)
 	}
 	m.isolate(len(dst))
 	for i := a.Music; i < a.Buses; i++ {

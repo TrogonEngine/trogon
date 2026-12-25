@@ -144,6 +144,8 @@ type Config struct {
 	Scenarios *Scenarios
 	// Farm, if set, serves sim.farm: one scenario over many seeds.
 	Farm *Farm
+	// Audio, if set, serves audio.listen and audio.clip.
+	Audio *Audio
 
 	// ReloadScene, if set, reloads the clean document d, whose file now has
 	// the SHA-256 digest, for scene.reload. A host with a view of the

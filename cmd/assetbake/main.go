@@ -1,4 +1,5 @@
-// Command assetbake checks audio loudness, prefilters an HDR sky for
+// Command assetbake checks audio loudness, describes sound files in numbers
+// ("assetbake scan"), prefilters an HDR sky for
 // rendering, or bakes an asset tree into a release pak ("assetbake pak").
 package main
 
@@ -13,6 +14,7 @@ import (
 	"os"
 
 	"github.com/trogonengine/trogon/assets/bake"
+	"github.com/trogonengine/trogon/core/contracts/audio/audioscan"
 	audio "github.com/trogonengine/trogon/mixer"
 )
 
@@ -29,6 +31,9 @@ func run(args []string, out io.Writer) error {
 	}
 	if len(args) != 0 && args[0] == "pak" {
 		return bakePak(args[1:], out)
+	}
+	if len(args) != 0 && args[0] == "scan" {
+		return scan(args[1:], out)
 	}
 	fs := flag.NewFlagSet("assetbake", flag.ContinueOnError)
 	bus := fs.String("bus", "", "music, voice, sfx or ui")
@@ -133,7 +138,7 @@ func measure(path string) (float64, error) {
 	if err != nil {
 		return 0, err
 	}
-	return bake.IntegratedLUFS(clip)
+	return audioscan.IntegratedLUFS(clip)
 }
 
 // Measure exactly one pass at the native rate, before any mixer fades,
@@ -144,7 +149,7 @@ func measureVorbis(r io.Reader) (float64, error) {
 	if err != nil {
 		return 0, err
 	}
-	meter, err := bake.NewLoudnessMeter(format)
+	meter, err := audioscan.NewLoudnessMeter(format)
 	if err != nil {
 		return 0, err
 	}

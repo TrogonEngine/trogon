@@ -71,5 +71,6 @@ var sdk = []recipe{
 	{"Diagnostics, frame times and performance", "diagnostics", "Plugin", "Register diagnostics with the app and use HitchReport to investigate long frames."},
 	{"Localization and translated strings", "text", "Catalog", "Use the text catalog for localized messages. See text/README.md for language selection."},
 	{"Music mixing and sound output", "mixer", "Mixer", "Mix audio streams and route them to an output. Inspect OutputStats for device feedback."},
+	{"Check sound against gameplay without hearing it", "mixer", "Recorder", "Give the game a Recorder as its audio.Output, call Event for what should be heard and EndTick after each tick, then read Recording().Report. Serve it to agents as audio.listen with headless.Options.ListenScenario."},
 	{"Live plugins and reload", "trogon/plugin", "Live", "Manage plugin processes through a live instance. See trogon/plugin for its configuration and status."},
 }

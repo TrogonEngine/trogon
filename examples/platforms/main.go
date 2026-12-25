@@ -1,7 +1,8 @@
 // Command platforms runs two Go plugins inside the engine and renders the
 // result. One plugin moves platforms on the fixed tick, the other reacts to
 // their events. Run it with -ticks 1 and again without to see the change,
-// or with -window to watch it live.
+// or with -window to watch it live. With -listen it reports what a scenario
+// sounds like, and "platforms host" serves that to agents.
 package main
 
 import (
@@ -27,6 +28,14 @@ func main() {
 	// The window's loop needs the main OS thread; macOS requires it. Only
 	// cmd/ may declare func init, so lock here, before anything else runs.
 	runtime.LockOSThread()
+	if len(os.Args) > 1 && os.Args[1] == "host" {
+		if err := host(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	scenario := flag.String("listen", "", "run this scenario file without a window or sound card and print what could be heard, as JSON")
 	out := flag.String("out", "platforms.png", "output PNG path")
 	ticks := flag.Int("ticks", 90, "simulation ticks to run before the frame, at least 1")
 	backend := flag.String("backend", string(gfx.BackendSoftware), "software, vulkan, dx12, metal or gles")
@@ -34,7 +43,9 @@ func main() {
 	seconds := flag.Float64("seconds", 0, "with -window: quit after this many seconds (0: run until the window is closed)")
 	flag.Parse()
 	var err error
-	if *window {
+	if *scenario != "" {
+		err = printReport(*scenario, os.Stdout)
+	} else if *window {
 		err = runWindow(time.Duration(*seconds * float64(time.Second)))
 	} else {
 		err = run(*out, max(*ticks, 1), gfx.Backend(*backend))

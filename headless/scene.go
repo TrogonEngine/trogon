@@ -14,6 +14,7 @@ import (
 
 	"github.com/trogonengine/trogon"
 	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/audio/audioscan"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/playtest"
@@ -47,6 +48,9 @@ type Options struct {
 	// test.run and test.save (agentapi.Config.Scenarios).
 	ScenarioDir string
 	RunScenario func(ctx context.Context, name string, data []byte, fault bool) (playtest.Case, *playtest.Fault, error)
+	// ListenScenario, if set, serves the agent host's audio.listen, with
+	// saved scenarios from ScenarioDir (agentapi.Audio.Listen).
+	ListenScenario func(ctx context.Context, name string, data []byte) (playtest.Case, *audioscan.Recording, error)
 	// RunFarm, if set, serves the agent host's sim.farm, with saved
 	// scenarios from ScenarioDir (agentapi.Config.Farm).
 	RunFarm func(ctx context.Context, name string, data []byte, seeds []uint64, workers int) (playtest.FarmReport, error)
