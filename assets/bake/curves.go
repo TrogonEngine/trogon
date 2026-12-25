@@ -61,10 +61,17 @@ func (im *gltfImport) channel(s *gltf.AnimationSampler, path gltf.TRSProperty, n
 	if err != nil {
 		return out, err
 	}
-	if v.Count != count || v.ComponentType != gltf.ComponentFloat || (out.Path == assets.Rotation && v.Type != gltf.AccessorVec4) || (out.Path != assets.Rotation && v.Type != gltf.AccessorVec3) {
+	// Rotations alone may be normalised integers (glTF 2.0 §3.11).
+	packed := out.Path == assets.Rotation && v.ComponentType != gltf.ComponentFloat && v.Normalized
+	if v.Count != count || v.ComponentType != gltf.ComponentFloat && !packed || (out.Path == assets.Rotation && v.Type != gltf.AccessorVec4) || (out.Path != assets.Rotation && v.Type != gltf.AccessorVec3) {
 		return out, corrupt("invalid animation output")
 	}
-	data, err := modeler.ReadAccessor(im.doc, v, nil)
+	var data any
+	if packed {
+		data, err = im.dequantize(v, 4, "rotation keys")
+	} else {
+		data, err = modeler.ReadAccessor(im.doc, v, nil)
+	}
 	if err != nil {
 		return out, corrupt("values: %v", err)
 	}
