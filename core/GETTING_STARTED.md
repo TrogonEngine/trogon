@@ -173,6 +173,7 @@ To load the scene into a game, capture a fresh store with `world.Capture(st, cor
 | [`world`](world) | The world plugin: entities, components, hierarchy and saves |
 | [`contracts`](contracts) | Types that modules share without importing each other: `world`, `physics`, `gfx`, `assets`, `audio`, `platform`, `ui`, `perf` and `agent` |
 | [`gameplay/code`](gameplay/code) | Go definitions for scenes, bounded gameplay programs and fixed-tick tests |
+| [`saves`](saves/README.md) | Save slots with pictures, backups and a folder for each player |
 | [`script`](script) | Coroutines that belong to an entity and run in spawn order |
 | [`exact`](exact) | Math for matching simulation results across processors |
 | [`vec`](vec) | Batch math for hot loops |
