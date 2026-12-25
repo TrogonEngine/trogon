@@ -31,6 +31,7 @@ Waterworks remains a playable example. Its scenarios exercise the engine from a 
 | [mods](https://github.com/TrogonEngine/trogon/tree/main/mods) | Mod discovery, load order, scripting, runtime and F1 menu | Pack decoding belongs in Assets. Games define their own events and fields. |
 | [physics](https://github.com/TrogonEngine/trogon/tree/main/physics) | Collision, character movement, sweeps and support queries | A particular staircase belongs to its game |
 | [navigation](https://github.com/TrogonEngine/trogon/tree/main/navigation) | Grid baking, regional connectivity, pathfinding and invalidation | Patrol objectives belong to gameplay |
+| [ai](https://github.com/TrogonEngine/trogon/tree/main/ai) | Behaviour trees, sight, hearing and the walking actions of agents | Routes and crowds live in navigation. What an enemy does belongs to its game |
 | [animation](https://github.com/TrogonEngine/trogon/tree/main/animation) | Pose sampling, clips and blending | Import in assets, GPU joint buffers in render |
 | [mixer](https://github.com/TrogonEngine/trogon/tree/main/mixer) | Voices, buses, streaming and playback adapters | Device drivers live in audio |
 | [diagnostics](https://github.com/TrogonEngine/trogon/tree/main/diagnostics) | Frame metrics, watchdogs and crash reports | Metric contracts live in core |

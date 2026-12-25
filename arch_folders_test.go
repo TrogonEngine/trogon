@@ -22,6 +22,7 @@ const orgPath = "github.com/trogonengine/"
 // a decision about the design, so it belongs in a reviewed change.
 var folderImports = map[string][]string{
 	"agents":      {"core", "editor", "playtest", "procedural", "render"},
+	"ai":          {"core", "navigation"},
 	"animation":   {"core"},
 	"assets":      {"core", "mods"},
 	"audio3d":     {},

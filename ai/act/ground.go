@@ -1,0 +1,105 @@
+package act
+
+import (
+	"github.com/go-gl/mathgl/mgl32"
+	nav "github.com/trogonengine/trogon/navigation"
+)
+
+// Ground finds routes. [Grid] and [Mesh] do.
+type Ground interface {
+	// Route appends the corners of a walk from one point to another, the end
+	// included. It is not whole if it ends short of the goal, at the closest
+	// place it found, and not ok if there is none.
+	Route(from, to mgl32.Vec3, dst []mgl32.Vec3) (route []mgl32.Vec3, whole, ok bool)
+}
+
+// Grid finds routes on a navigation grid. A body walks straight across the
+// links of a grid or mesh, which suits doors. Name other kinds in the Profile
+// to keep off them.
+type Grid struct {
+	Grid    nav.Grid
+	Origin  mgl32.Vec3 // the centre of cell 0, 0, on the ground
+	Size    float64    // of a cell, in metres
+	Profile nav.Profile
+}
+
+// Point converts a place in the world to cells.
+func (g *Grid) Point(p mgl32.Vec3) nav.Point {
+	return nav.Point{X: (float64(p[0]) - float64(g.Origin[0])) / g.Size, Z: (float64(p[2]) - float64(g.Origin[2])) / g.Size}
+}
+
+// World converts a place in cells to the world.
+func (g *Grid) World(p nav.Point) mgl32.Vec3 {
+	return mgl32.Vec3{float32(float64(g.Origin[0]) + float64(p.X*g.Size)), g.Origin[1], float32(float64(g.Origin[2]) + float64(p.Z*g.Size))}
+}
+
+// Route implements [Ground].
+func (g *Grid) Route(from, to mgl32.Vec3, dst []mgl32.Vec3) ([]mgl32.Vec3, bool, bool) {
+	a, b := g.Point(from), g.Point(to)
+	path := g.Grid.Query(nav.Query{Start: a.Cell(), Goal: b.Cell(), Profile: g.Profile, Closest: true})
+	if len(path.Cells) == 0 {
+		return dst, false, false
+	}
+	if path.Partial {
+		b = path.Cells[len(path.Cells)-1].Center()
+	}
+	trail, err := g.Grid.Smooth(path, g.Profile, a, b)
+	if err != nil {
+		return dst, false, false
+	}
+	for _, p := range trail.Points {
+		dst = append(dst, g.World(p))
+	}
+	return dst, !path.Partial, true
+}
+
+// Lead gives the route that b wants to an agent of a nav.Crowd, for bodies
+// that walk around each other. In each tick, after the trees: Lead every body,
+// step the crowd, advance its agents, and call Follow for every body instead
+// of Body.Advance. Save the agents too.
+func (g *Grid) Lead(b *Body, a *nav.Agent, now uint64) {
+	a.MaxSpeed = b.Speed / g.Size
+	switch {
+	case len(b.Route) == 0:
+		if a.State != nav.Idle {
+			a.Follow(nav.Trail{})
+		}
+	case b.Planned == now || a.State == nav.Idle:
+		points := make([]nav.Point, len(b.Route))
+		for i, p := range b.Route {
+			points[i] = g.Point(p)
+		}
+		a.Follow(nav.Trail{Points: points})
+	}
+}
+
+// Follow moves b to where the crowd took its agent.
+func (g *Grid) Follow(b *Body, a *nav.Agent) {
+	b.At = g.World(a.Position)
+	b.Velocity = mgl32.Vec3{float32(a.Velocity.X * g.Size), 0, float32(a.Velocity.Z * g.Size)}
+	if len(b.Route) > 0 {
+		b.Next = uint32(a.Next)
+		if a.State == nav.Arrived {
+			b.Next, b.Short = uint32(len(b.Route)), true // others may be in its place
+		}
+	}
+}
+
+// Mesh finds routes on a navigation mesh.
+type Mesh struct {
+	Mesh  nav.Mesh
+	Query nav.MeshQuery
+}
+
+// Route implements [Ground].
+func (m *Mesh) Route(from, to mgl32.Vec3, dst []mgl32.Vec3) ([]mgl32.Vec3, bool, bool) {
+	at := func(p mgl32.Vec3) nav.Vec3 { return nav.Vec3{X: float64(p[0]), Y: float64(p[1]), Z: float64(p[2])} }
+	path := m.Query.Find(m.Mesh, at(from), at(to))
+	if len(path.Points) == 0 {
+		return dst, false, false
+	}
+	for _, p := range path.Points {
+		dst = append(dst, mgl32.Vec3{float32(p.X), float32(p.Y), float32(p.Z)})
+	}
+	return dst, !path.Partial, true
+}

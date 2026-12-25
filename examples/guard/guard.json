@@ -1,0 +1,37 @@
+{
+  "board": [
+    {"name": "foe", "type": "entity"},
+    {"name": "seen_at", "type": "point"},
+    {"name": "sees", "type": "bool"},
+    {"name": "lost", "type": "bool"},
+    {"name": "heard", "type": "bool"},
+    {"name": "noise_at", "type": "point"},
+    {"name": "stop", "type": "int"}
+  ],
+  "root": {"type": "selector", "name": "guard", "children": [
+    {"type": "guard", "name": "chase", "interrupt": true,
+     "when": {"type": "condition", "run": "is", "with": {"key": "$sees"}},
+     "children": [{"type": "action", "run": "chase", "with": {"target": "$foe", "speed": 4, "reach": 1}}]},
+
+    {"type": "guard", "name": "search", "interrupt": true,
+     "when": {"type": "condition", "run": "is", "with": {"key": "$lost"}},
+     "children": [{"type": "sequence", "children": [
+       {"type": "action", "run": "go_to", "with": {"to": "$seen_at", "speed": 3, "closest": true}},
+       {"type": "action", "run": "look_around", "with": {"ticks": 180, "angle": 1.2}},
+       {"type": "action", "run": "set", "with": {"key": "$lost", "value": false}}
+     ]}]},
+
+    {"type": "guard", "name": "investigate", "interrupt": true,
+     "when": {"type": "condition", "run": "is", "with": {"key": "$heard"}},
+     "children": [{"type": "sequence", "children": [
+       {"type": "action", "run": "go_to", "with": {"to": "$noise_at", "speed": 2.5, "closest": true}},
+       {"type": "action", "run": "look_around", "with": {"ticks": 180, "angle": 1.2}},
+       {"type": "action", "run": "set", "with": {"key": "$heard", "value": false}}
+     ]}]},
+
+    {"type": "sequence", "name": "patrol", "children": [
+      {"type": "action", "run": "patrol", "with": {"stop": "$stop"}},
+      {"type": "action", "run": "wait", "with": {"ticks": 40, "spread": 40}}
+    ]}
+  ]}
+}
