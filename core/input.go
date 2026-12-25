@@ -404,6 +404,10 @@ type Input struct {
 	masked  SourceMask    // sources not accepted; zero accepts all
 	dropped uint64
 
+	// The last connect or disconnect of each controller that a masked source
+	// sent, for when the source is accepted again. Kind is 0 without one.
+	unseen [inputSourceCount][MaxPads]InputEvent
+
 	snap    InputSnapshot
 	pending InputStamp
 }
@@ -582,7 +586,9 @@ func (in *Input) enqueue(ev InputEvent, at time.Time) bool {
 }
 
 // SetAccepted chooses the sources the simulation sees; events from other
-// sources are discarded when the next tick drains the queue. A replay or
+// sources are discarded when the next tick drains the queue. Only which
+// controllers are connected is kept, and the simulation learns it in the first
+// tick that accepts their source again. A replay or
 // agent mode masks the hardware with Sources(SourceReplay) or
 // Sources(SourceAgent) (blueprint §15.14). A change queues an
 // [InputReset], so buttons held through a source that is now masked are
@@ -630,8 +636,22 @@ func (in *Input) tick(tick uint64) {
 
 	s := &in.snap
 	s.begin(tick)
+	for src := range in.unseen {
+		if masked.Has(InputSource(src)) {
+			continue
+		}
+		for i, ev := range in.unseen[src] {
+			if ev.Kind != 0 {
+				s.apply(ev)
+				in.unseen[src][i] = InputEvent{}
+			}
+		}
+	}
 	for _, ev := range q {
 		if ev.Kind != InputReset && masked.Has(ev.Source) {
+			if ev.Kind == InputConnect || ev.Kind == InputDisconnect {
+				in.unseen[ev.Source][ev.pad()] = ev.InputEvent
+			}
 			continue
 		}
 		if !ev.at.IsZero() && (in.pending.At.IsZero() || ev.at.Before(in.pending.At)) {

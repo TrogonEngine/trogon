@@ -241,6 +241,42 @@ func TestInputSources(t *testing.T) {
 	}
 }
 
+// TestInputMaskedControllers checks that a controller that comes or goes while
+// its source is masked, as in the photo mode, is known once the source is
+// accepted again.
+func TestInputMaskedControllers(t *testing.T) {
+	r := newPadRig(t)
+	in := r.app.Input()
+	r.step(connect(1, core.PadXbox), connect(2, core.PadXbox), connect(3, core.PadXbox), padPress(1, 0))
+
+	in.SetAccepted(0)
+	r.step(unplug(1), connect(4, core.PadPlayStation), unplug(3))
+	s := r.step(connect(3, core.PadSwitch), connect(5, core.PadXbox), unplug(5), padPress(4, 0))
+	if _, ok := s.PadConnected(1); !ok || s.PadLost() || len(s.Events()) != 0 {
+		t.Fatalf("a masked source changed the snapshot: %+v", s.Events())
+	}
+
+	in.SetAccepted(core.AllSources)
+	s = r.step(padPress(2, 1))
+	for pad, want := range map[int]struct {
+		family    core.PadFamily
+		connected bool
+	}{1: {}, 2: {core.PadXbox, true}, 3: {core.PadSwitch, true}, 4: {core.PadPlayStation, true}, 5: {}} {
+		if family, ok := s.PadConnected(pad); family != want.family || ok != want.connected {
+			t.Errorf("controller %d: %v, connected %v, want %+v", pad, family, ok, want)
+		}
+	}
+	if !s.PadLost() {
+		t.Error("the game does not learn that the controller used last went away")
+	}
+	if !s.PadDown(2, 1) || s.PadDown(4, 0) {
+		t.Error("only what is pressed after the mask may act")
+	}
+	if s = r.step(); len(s.Events()) != 0 || s.PadLost() {
+		t.Errorf("the next tick applied it again: %+v", s.Events())
+	}
+}
+
 // TestInputDropped checks that invalid events and a full queue are counted.
 func TestInputDropped(t *testing.T) {
 	var in core.Input
