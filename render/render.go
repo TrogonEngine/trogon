@@ -353,6 +353,7 @@ type Renderer struct {
 	autoScale                 bool
 	allSettings               bool // PrewarmSettings was called
 	opts                      playerOptions
+	vision                    ColorVision
 	post                      postSettings
 	look                      lookState
 	aa                        AntiAliasing
@@ -842,6 +843,13 @@ func (r *Renderer) BuiltinKeys(outputs ...gfx.TextureFormat) []gfx.PipelineKey {
 	for _, f := range outputs {
 		for _, k := range []gfx.PipelineKey{r.tonemapKey(f), blitKey(f)} {
 			if !slices.Contains(keys, k) {
+				keys = append(keys, k)
+			}
+		}
+	}
+	if r.vision.filters() {
+		for _, f := range append([]gfx.TextureFormat{r.cfg.ColorFormat}, outputs...) {
+			if k := visionKey(f); !slices.Contains(keys, k) {
 				keys = append(keys, k)
 			}
 		}
@@ -2173,6 +2181,11 @@ func (r *Renderer) encodeView(p *gfx.FramePacket, i int) error {
 		r.setRole(r.slot(i), r.portals.role(i, v))
 		if t, err = r.viewTargets(i, v.Width, v.Height); err != nil {
 			return err
+		}
+		if t.filter {
+			// The passes draw into the copy, and the last one into the output.
+			t.out, t.swap = t.copy, t.out
+			defer func() { t.out, t.swap = t.swap, 0 }()
 		}
 	}
 	// A raster-only view needs no storage buffer of ray results. The

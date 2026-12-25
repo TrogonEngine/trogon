@@ -114,7 +114,10 @@ type viewTargets struct {
 	// A surface view that cannot draw straight into the swapchain image
 	// (surfaceDirect) draws into copy, an output of its own of the
 	// bucket's size, and its last pass copies its part into swap, the
-	// swapchain image (through blitGroup).
+	// swapchain image (through blitGroup). With filter, that pass applies
+	// the colour vision filter, and offscreen views go the same way, with
+	// their own output as swap.
+	filter           bool
 	copy             gfx.TextureID
 	copyFmt          gfx.TextureFormat
 	swap             gfx.TextureID
@@ -276,6 +279,19 @@ func (r *Renderer) viewTargets(i int, w, h uint32) (*viewTargets, error) {
 			return nil, err
 		}
 	}
+	t.filter, t.originX, t.originY = false, 0, 0
+	if t.role == roleOutput {
+		if t.filter, err = r.filtering(t.outFormat); err != nil {
+			return nil, err
+		}
+	}
+	if t.filter {
+		if err := r.ensureCopy(t, t.outFormat, func() string { return fmt.Sprintf("view%d", i) }); err != nil {
+			return nil, err
+		}
+	} else if t.copy != 0 {
+		r.freeCopy(t)
+	}
 	return t, r.useSize(t, w, h)
 }
 
@@ -319,28 +335,12 @@ func (r *Renderer) surfaceTargets(i int, st gfx.SurfaceTexture, v *gfx.View) (*v
 	if panel {
 		t.originX, t.originY = v.X, v.Y
 	}
-	if panel || !r.surfaceDirect() {
-		if t.copy != 0 && t.copyFmt != st.Format {
-			r.freeCopy(t)
-		}
-		if t.copy == 0 {
-			var err error
-			if t.copy, err = r.dev.CreateTexture(&gfx.TextureDesc{Label: label() + ".copy", Width: t.nativeBW, Height: t.nativeBH,
-				Format: st.Format, Usage: gfx.TextureRenderTarget | gfx.TextureSampled, Tag: gfx.MemRenderTarget}); err != nil {
-				return nil, err
-			}
-			t.copyFmt = st.Format
-			if t.blitUniform, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: label() + ".origin", Size: gpuBlitPassSize,
-				Usage: gfx.BufferUniform | gfx.BufferCopyDst, Tag: gfx.MemUniform}); err != nil {
-				r.freeCopy(t)
-				return nil, err
-			}
-			b := blitPassBindings{BlitSrc: t.copy, BlitRect: t.blitUniform}
-			if t.blitGroup, err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: label() + ".copy", Layout: r.lay.blitPass,
-				Entries: b.entries()}); err != nil {
-				r.freeCopy(t)
-				return nil, err
-			}
+	if t.filter, err = r.filtering(st.Format); err != nil {
+		return nil, err
+	}
+	if panel || t.filter || !r.surfaceDirect() {
+		if err := r.ensureCopy(t, st.Format, label); err != nil {
+			return nil, err
 		}
 		t.out, t.swap = t.copy, st.Texture
 	} else if t.copy != 0 {
@@ -381,7 +381,36 @@ func (r *Renderer) surfaceDirect() bool {
 	return true
 }
 
-// freeCopy defers a surface view's own output.
+// ensureCopy makes the texture that t's passes draw into when a last pass
+// copies it to the view's output.
+func (r *Renderer) ensureCopy(t *viewTargets, format gfx.TextureFormat, label func() string) error {
+	if t.copy != 0 && t.copyFmt != format {
+		r.freeCopy(t)
+	}
+	if t.copy != 0 {
+		return nil
+	}
+	var err error
+	if t.copy, err = r.dev.CreateTexture(&gfx.TextureDesc{Label: label() + ".copy", Width: t.nativeBW, Height: t.nativeBH,
+		Format: format, Usage: gfx.TextureRenderTarget | gfx.TextureSampled, Tag: gfx.MemRenderTarget}); err != nil {
+		return err
+	}
+	t.copyFmt = format
+	if t.blitUniform, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: label() + ".origin", Size: gpuBlitPassSize,
+		Usage: gfx.BufferUniform | gfx.BufferCopyDst, Tag: gfx.MemUniform}); err != nil {
+		r.freeCopy(t)
+		return err
+	}
+	b := blitPassBindings{BlitSrc: t.copy, BlitRect: t.blitUniform}
+	if t.blitGroup, err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: label() + ".copy", Layout: r.lay.blitPass,
+		Entries: b.entries()}); err != nil {
+		r.freeCopy(t)
+		return err
+	}
+	return nil
+}
+
+// freeCopy defers a view's copy.
 func (r *Renderer) freeCopy(t *viewTargets) {
 	r.Defer(t.blitGroup.Resource())
 	r.Defer(t.copy.Resource())
@@ -389,14 +418,22 @@ func (r *Renderer) freeCopy(t *viewTargets) {
 	t.copy, t.blitGroup, t.blitUniform = 0, 0, 0
 }
 
-// encodeBlit copies a surface view's output into the swapchain image, at
-// the end of the view's frame.
+// encodeBlit copies a view's picture into its output, for most the swapchain
+// image, at the end of the view's frame.
 func (r *Renderer) encodeBlit(t *viewTargets) error {
-	pipe, ok, failed := r.ready(blitKey(t.outFormat))
+	key := blitKey(t.outFormat)
+	rect := gpuBlitPass{Origin: mgl32.Vec4{float32(t.originX), float32(t.originY)}}
+	if t.filter {
+		key = visionKey(t.outFormat)
+		m := r.vision.matrix()
+		for i := range rect.Vision {
+			rect.Vision[i] = m.Row(i).Vec4(0)
+		}
+	}
+	pipe, ok, failed := r.ready(key)
 	if failed {
 		return errBuiltinFailed
 	}
-	rect := gpuBlitPass{Origin: mgl32.Vec4{float32(t.originX), float32(t.originY)}}
 	rect.Encode(r.smallData[:gpuBlitPassSize])
 	if err := r.dev.WriteBuffer(t.blitUniform, 0, r.smallData[:gpuBlitPassSize]); err != nil {
 		return err

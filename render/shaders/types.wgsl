@@ -251,9 +251,11 @@ struct EnvPass {
     roughness: array<vec4<f32>, 16>, // x: roughness of each mip
 };
 
-// Position of the first pixel copied to the surface.
+// Position of the first pixel copied to the surface, and the rows of the
+// colour vision filter (render/color_vision.go).
 struct BlitPass {
     origin: vec4<f32>,
+    vision: array<vec4<f32>, 3>,
 };
 
 #ifdef SURFACE_DECALS

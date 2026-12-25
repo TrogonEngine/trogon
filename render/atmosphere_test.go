@@ -75,6 +75,13 @@ func (s *stage) unlit(c mgl32.Vec4) gfx.MaterialID {
 // draw renders one settled frame.
 func (s *stage) draw() *image.NRGBA {
 	s.t.Helper()
+	s.finish()
+	return s.read()
+}
+
+// finish renders until every pipeline of the frame is there.
+func (s *stage) finish() {
+	s.t.Helper()
 	for range 2000 {
 		if err := s.r.Render(s.p); err != nil {
 			s.t.Fatal(err)
@@ -84,7 +91,6 @@ func (s *stage) draw() *image.NRGBA {
 		}
 		waitSettled(s.t, s.r.Pipelines())
 	}
-	return s.read()
 }
 
 func (s *stage) read() *image.NRGBA {

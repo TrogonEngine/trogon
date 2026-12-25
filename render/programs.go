@@ -404,7 +404,7 @@ func builtinPrograms() []builtinProgram {
 		{focusShader, "lens.wgsl", "vs_main", "fs_focus", lensGroups, false, nil},
 		{blitShader, "blit.wgsl", "vs_main", "fs_main", func(l *layouts) []gfx.BindGroupLayoutID {
 			return []gfx.BindGroupLayoutID{l.blitPass}
-		}, false, nil},
+		}, false, []string{"COLOR_VISION", "SRGB_OUT", "HDR10_OUT"}},
 		{reduceShader, "reduce.wgsl", "vs_main", "fs_main", func(l *layouts) []gfx.BindGroupLayoutID {
 			return []gfx.BindGroupLayoutID{l.reducePass}
 		}, false, nil},
@@ -525,6 +525,18 @@ func (r *Renderer) scenePostKey(f uint32, out gfx.TextureFormat) gfx.PipelineKey
 // blitKey copies a surface view's output into a swapchain image of
 // format out.
 func blitKey(out gfx.TextureFormat) gfx.PipelineKey { return fullscreenKey(blitShader, 0, out) }
+
+// visionKey is blitKey through the colour vision filter.
+func visionKey(out gfx.TextureFormat) gfx.PipelineKey {
+	f := uint32(1) // COLOR_VISION
+	switch {
+	case out == gfx.FormatRGB10A2Unorm:
+		f |= 4 // HDR10_OUT
+	case out != hdrFormat && !out.IsSRGB():
+		f |= 2 // SRGB_OUT
+	}
+	return fullscreenKey(blitShader, f, out)
+}
 
 // bloomDownKey reads the HDR image (first) or the previous level.
 func bloomDownKey(first bool) gfx.PipelineKey {
