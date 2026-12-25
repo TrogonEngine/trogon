@@ -14,9 +14,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/trogonengine/trogon/agents/internal/filehistory"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/filehistory"
 )
 
 // FileWatcher reports changed paths of a folder until its context ends. The
