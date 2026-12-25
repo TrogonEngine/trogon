@@ -4,10 +4,10 @@ A timber gate holds back a reservoir. A ram strikes the gate, the wall breaks in
 
 ## Play
 
-Use Go 1.27.1 and the local Trogon workspace with the accompanying changes to render and physics. The GPU smoke solver requires a desktop compute backend. Run these commands from the workspace root.
+Use Go 1.27.1. The GPU smoke solver requires a desktop compute backend. Run these commands from the root of this repository.
 
 ```sh
-CGO_ENABLED=0 go run ./trogon/examples/spillway
+CGO_ENABLED=0 go run ./examples/spillway
 ```
 
 | Control | Action |
@@ -24,9 +24,9 @@ Use `-demo` to play a three-second simulation and exit automatically. Use `-widt
 The capture path uses Vulkan by default. Set `GOD3_GFX_BACKEND` to select a desktop backend. Pick a fresh output directory. The example refuses to overwrite files.
 
 ```sh
-go run ./trogon/examples/spillway -out output/spillway
-go run ./trogon/examples/spillway -load output/spillway/spillway.json -out output/spillway
-go run ./trogon/examples/spillway -load output/spillway/spillway.json
+go run ./examples/spillway -out output/spillway
+go run ./examples/spillway -load output/spillway/spillway.json -out output/spillway
+go run ./examples/spillway -load output/spillway/spillway.json
 ```
 
 The first run writes `01-gate.png`, `02-breach.png`, `03-flood.png` and `spillway.json`. The second writes `restored.png` in a new process. The third continues the simulation in a window. Stills use the same camera and three settled samples per shot. The camera cut between shots discards stale history.
@@ -42,4 +42,4 @@ The checkpoint contains the simulation tick, water columns, closed faces, debris
 
 The water solver uses a closed, two-dimensional height field. A gate blocks its faces at every depth. The debris responds to water forces and does not displace the simulated water. The gate hardware is decorative. The wooden slab supplies the fracture geometry.
 
-Run `go test ./trogon/examples/spillway` for the fixed-tick impact, flooding and reload checks. Run `GOD3_GFX_BACKEND=vulkan go test -count=1 -v ./trogon/examples/spillway` to compare the captured frames with a fresh render of the checkpoint. Neither test opens a window.
+Run `go test ./examples/spillway` for the fixed-tick impact, flooding and reload checks. Run `GOD3_GFX_BACKEND=vulkan go test -count=1 -v ./examples/spillway` to compare the captured frames with a fresh render of the checkpoint. Neither test opens a window.

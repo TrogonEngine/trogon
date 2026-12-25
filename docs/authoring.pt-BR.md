@@ -1,19 +1,19 @@
 # Trogon · Ferramentas de criação
 
-[Roadmap e rascunhos de issues](roadmap.md) · [Divisão dos repositórios](repositories.md) · [Exemplo do Worlds](https://github.com/TrogonEngine/trogon/tree/main/worlds)
+[Roadmap e rascunhos de issues](roadmap.md) · [Quem cuida de quê](repositories.md) · [Exemplo do Worlds](https://github.com/TrogonEngine/trogon/tree/main/worlds)
 
-O **Trogon Studio** é o editor. O código dele continua em `editor`. **Trogon Physics**, **Trogon Render** e **Trogon Agents** mantêm os nomes dos repositórios.
+O **Trogon Studio** é o editor. O código dele continua em `editor`. **Trogon Physics**, **Trogon Render** e **Trogon Agents** são as pastas `physics`, `render` e `agents`.
 
 A demonstração de integração proposta é uma vila atravessada por uma estrada. O criador gera o terreno, fixa uma casa à mão e muda a densidade das árvores. Uma personagem indica o caminho até a casa. O jogador conversa com ela e acompanha o objetivo no HUD. Um teste automático confirma que a estrada continua livre após a mudança.
 
-**O que já funciona** nos quatro repositórios independentes
+**O que já funciona** nas quatro pastas do motor
 
-| Módulo | Exemplo executável na raiz do módulo |
+| Pasta | Exemplo executável na raiz do repositório |
 | --- | --- |
-| [Procedural](https://github.com/TrogonEngine/trogon/tree/main/procedural) | `go test -run ExampleGraph_Walk` avalia um grafo com coordenadas negativas |
-| [Worlds](https://github.com/TrogonEngine/trogon/tree/main/worlds) | `go run ./cmd/worlds -seed 42` gera um terreno com passagem reservada |
-| [Game UI](https://github.com/TrogonEngine/trogon/tree/main/gameui) | `go run ./examples/pause` testa foco, teclado e ponteiro em um menu sem janela |
-| [Characters](https://github.com/TrogonEngine/trogon/tree/main/characters) | `go run ./examples/dialogue` avalia uma expressão e um visema em instantes diferentes |
+| [Procedural](https://github.com/TrogonEngine/trogon/tree/main/procedural) | `go test -run ExampleGraph_Walk ./procedural` avalia um grafo com coordenadas negativas |
+| [Worlds](https://github.com/TrogonEngine/trogon/tree/main/worlds) | `go run ./worlds/cmd/worlds -seed 42` gera um terreno com passagem reservada |
+| [Game UI](https://github.com/TrogonEngine/trogon/tree/main/gameui) | `go run ./gameui/examples/pause` testa foco, teclado e ponteiro em um menu sem janela |
+| [Characters](https://github.com/TrogonEngine/trogon/tree/main/characters) | `go run ./characters/examples/dialogue` avalia uma expressão e um visema em instantes diferentes |
 
 A vila é uma meta de integração. A edição visual, a importação de modelos de personagens e a geração de mundos completos continuam no roteiro.
 
@@ -76,4 +76,4 @@ O primeiro objetivo é criar uma personagem editável que anda, olha para o inte
 3. Integrar o editor de grafos e validar as rotas da vila. Testar a interface com teclado e controle e revisar as capturas da personagem.
 4. Permitir sugestões dos agentes em cópias da cena. Registrar a comparação, pedir aprovação e aplicar com undo. Waterworks permanece um exemplo independente.
 
-Cada proposta no [roteiro](roadmap.md) aponta para o repositório responsável. O Worlds depende do Procedural. Game UI e Characters funcionam separadamente.
+Cada proposta no [roteiro](roadmap.md) aponta para a pasta responsável. O Worlds depende do Procedural. Game UI e Characters funcionam separadamente.
