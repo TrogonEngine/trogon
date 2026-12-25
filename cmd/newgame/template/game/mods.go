@@ -8,6 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/saves"
 	"github.com/trogonengine/trogon/mods/actors"
 	"github.com/trogonengine/trogon/mods/encounters"
 	"github.com/trogonengine/trogon/mods/loot"
@@ -48,7 +49,9 @@ func ModAPI() scripting.API {
 	}
 }
 
-func (*Game) OptionalAfter() []core.Capability { return []core.Capability{modruntime.CapMods} }
+func (*Game) OptionalAfter() []core.Capability {
+	return []core.Capability{modruntime.CapMods, saves.Capability}
+}
 
 type modRules struct {
 	manager *manager.Manager
