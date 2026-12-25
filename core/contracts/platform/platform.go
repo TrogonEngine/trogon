@@ -9,7 +9,11 @@
 // never through the window library.
 package platform
 
-import "github.com/trogonengine/trogon/core"
+import (
+	"time"
+
+	"github.com/trogonengine/trogon/core"
+)
 
 // CapWindow is provided by a window plugin. The provider stores a [Window]
 // resource in Init.
@@ -72,4 +76,16 @@ type TextInput interface {
 	SetTextInputSurrounding(text string, caret, anchor int)
 	// CancelComposition drops the active composition without committing.
 	CancelComposition()
+}
+
+// Vibrator is the optional controller vibration of a [Window], found by type
+// assertion. Games do not call it: package render/window/vibration mixes
+// their effects, and stops them when the game loses the focus.
+type Vibrator interface {
+	// Vibrate runs the motors of the controller that the player used last
+	// for d: strong is the heavy, slow one and weak the light, fast one,
+	// each from 0 to 1. A call replaces the one before, and zeroes stop the
+	// motors. Without a controller, or with one that has no motors, it does
+	// nothing. Call it from the update half.
+	Vibrate(strong, weak float32, d time.Duration)
 }

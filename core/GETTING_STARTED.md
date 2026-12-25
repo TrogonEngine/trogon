@@ -117,6 +117,26 @@ Adjust the stick with [`m.SetMoveResponse`](stick.go). A dead zone of 0.25 treat
 
 Save the JSON from [`m.MarshalProfile()`](bindings.go) in the player's settings. It contains only changes from the defaults. `m.LoadProfile(data)` replaces all overrides together and leaves the current settings intact on error. `m.ResetProfile()` restores the game's defaults without changing active contexts.
 
+## Vibrate the controller
+
+Open the window with `Vibration: true` and add the plugin of [`render/window/vibration`](../render/window/vibration/vibration.go).
+
+```go
+win := window.New(window.Config{Vibration: true})
+pads := vibration.New(vibration.Config{})
+app := core.NewApp(win, pads)
+
+pads.Play(vibration.Effect{Strong: 0.8, Weak: 0.3, Duration: 200 * time.Millisecond})
+```
+
+`Strong` is the heavy, slow motor and `Weak` the light, fast one, both from 0 to 1. When effects overlap, each motor follows the strongest. `Play` returns an ID for `Stop`, and `StopAll` ends everything. Give the player a setting from 0 to 100% and pass it to `SetStrength` as 0 to 1.
+
+Effects end when the window loses the focus, when the game pauses and when it closes. An effect started during the pause does play, so a settings screen can give a sample. The controller used last vibrates. Without a controller, or with one that has no motors, nothing happens and nothing needs checking.
+
+Vibration is output only. It runs on real time and is no part of the simulation, its state hash or a replay. Call `Play` from a presentation system that reads the game's events. When a tick is simulated again after a rollback, do not start its effects twice.
+
+The window sends the effects to the controller on Linux, Windows and in the browser, but not on Android and macOS. On Linux the player needs write access to the controller's `/dev/input/event*` device. `Vibration` adds no controller input to the game: that still needs a reader that pushes `core.DeviceGamepad` events. No run on a real controller is recorded yet.
+
 ## Build gameplay in Go
 
 Import `github.com/trogonengine/trogon/core/gameplay/code` to define a scene and exercise it without opening a window. The following test sends a signal from a button to a platform. The signal reaches the platform one tick later.
