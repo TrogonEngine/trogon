@@ -1,6 +1,6 @@
 # Cloud saves and achievements
 
-Import `github.com/trogonengine/trogon/core/online`. Both parts are optional, and the game always works without a connection. This package has no code for a real store such as Steam. It has the interfaces to write one and `Local`, a service in a folder that needs no network.
+Import `github.com/trogonengine/trogon/core/online`. Both parts are optional, and the game always works without a connection. This package has no code for a real store. [The Steam package](../../steam/README.md) implements its interfaces for Steam. Here are the interfaces and `Local`, a service in a folder that needs no network.
 
 ```go
 service, err := online.OpenLocal(dir, "player") // for development and tests

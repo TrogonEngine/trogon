@@ -147,6 +147,25 @@ On Windows, setup prompts before installing in the current user's Programs direc
 
 On macOS the application keeps the binary in `Contents/MacOS` and assets in `Contents/Resources/assets`. Pass `--sign-identity` on a Mac for local code signing. To also build a signed installer, pass `--installer-identity` and an output ending in `.pkg`. This offline path omits trusted timestamps and notarization.
 
+### Upload a game to Steam
+
+`steam.py` prepares the ZIP files of a game that uses [the Steam package](../steam/README.md). It takes the library from your own copy of the Steamworks SDK. The library belongs to Valve, so keep it out of the repository and out of public archives.
+
+```sh
+python3 -B packaging/steam.py mygame-linux.zip mygame-windows.zip upload \
+  --sdk ../steamworks/sdk --app 1000 --depot linux-amd64=1001 --depot windows-amd64=1002 --description v1.2.0
+```
+
+Use the IDs from your app's settings. The new directory has the files of each depot in `content` and the build script `app_build.vdf`. The tool verifies each ZIP, checks that the library is the 64-bit one and refuses a `steam_appid.txt`. It uploads nothing.
+
+Upload with `steamcmd` from the SDK or your package manager. It asks for the password itself, so never write it into a script.
+
+```sh
+steamcmd +login YOUR_ACCOUNT +run_app_build "$PWD/upload/app_build.vdf" +quit
+```
+
+The build is not live yet. Set it live on a private branch in the app's settings, test it, then move it to the default branch. The settings also need the launch options, `mygame` for Linux and `mygame.exe` for Windows. The tool and its script have not been tried with a real upload.
+
 ### Release checks and detached signatures
 
 Prepare the list from explicit filenames in one directory. Review the list before signing. These tools do not upload any files.
