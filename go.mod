@@ -20,7 +20,7 @@ require (
 	github.com/qmuntal/gltf v0.29.0
 	github.com/trogonengine/audio v0.1.1-0.20261221181543-feb5eafed152
 	github.com/trogonengine/canvas v0.1.2-0.20261224125631-afc80b66bdf4
-	github.com/trogonengine/gpu v0.1.1-0.20261224175106-2813c181e3c5
+	github.com/trogonengine/gpu v0.1.1-0.20261225022158-2e8a436c7b51
 	github.com/trogonengine/platform v0.56.1-0.20261224125420-cab86b5d3ad8
 	github.com/trogonengine/shader v0.22.9-0.20261224174124-dcedd688f208
 	github.com/trogonengine/ui v0.0.0-20261224181037-f2d3c7070044
