@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"io"
+	"net/url"
 	"path"
 	"path/filepath"
 	"strconv"
@@ -21,6 +22,7 @@ import (
 type pathSpan struct {
 	start, end         int
 	relative, absolute bool
+	uri                bool // percent-encoded
 	suffix             string
 }
 
@@ -59,6 +61,9 @@ func (b Binding) spelling(from, target string) (string, error) {
 	if t, err := relativeTarget(from, ref); err != nil || t != target {
 		return "", fmt.Errorf("cannot link %s to %s", from, target)
 	}
+	if b.span.uri {
+		ref = (&url.URL{Path: ref}).EscapedPath()
+	}
 	return ref, nil
 }
 
@@ -80,6 +85,11 @@ func pathLinks(name string, data []byte) ([]Binding, error) {
 	add := func(field, value string, span pathSpan) error {
 		target := value
 		if span.relative {
+			if span.uri {
+				if name, err := url.PathUnescape(value); err == nil {
+					value = name
+				}
+			}
 			var err error
 			target, err = relativeTarget(name, value)
 			if err != nil {
@@ -164,7 +174,7 @@ func pathLinks(name string, data []byte) ([]Binding, error) {
 			continue
 		}
 		end := int(dec.InputOffset())
-		span := pathSpan{start: end - len(raw), end: end, relative: model}
+		span := pathSpan{start: end - len(raw), end: end, relative: model, uri: model}
 		if part {
 			src, node, err := character.SplitPart(value)
 			if err != nil {

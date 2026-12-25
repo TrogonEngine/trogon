@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"maps"
 	"math"
+	"net/url"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -1155,7 +1156,12 @@ func (im *gltfImport) imageData(img *gltf.Image) ([]byte, error) {
 		}
 		return b, nil
 	case img.URI != "":
-		return gltfFS{im.in}.ReadFile(img.URI)
+		// The decoder unescapes the URIs of buffers itself.
+		name, err := url.PathUnescape(img.URI)
+		if err != nil {
+			name = img.URI // a plain file name with a stray %
+		}
+		return gltfFS{im.in}.ReadFile(name)
 	}
 	return nil, corrupt("image has neither a buffer view nor a URI")
 }
