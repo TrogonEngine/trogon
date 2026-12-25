@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.4.0 - 2026-12-25
+
+### Breaking changes
+
+- Merge the engine modules into one Go module ([#124](https://github.com/TrogonEngine/trogon/pull/124))
+
+### Added
+
+- feat: package Studio for Linux and Windows ([#128](https://github.com/TrogonEngine/trogon/pull/128))
+- feat(wgpu): open a device with the baseline limits only ([#127](https://github.com/TrogonEngine/trogon/pull/127))
+
+### Dependencies
+
+- deps: take the render pass cache fix from gpu ([#125](https://github.com/TrogonEngine/trogon/pull/125))
+
+### Changed
+
+- docs: point the module guides at the one engine version ([#126](https://github.com/TrogonEngine/trogon/pull/126))
+- test(relay): exchange datagrams through a TURN server ([#118](https://github.com/TrogonEngine/trogon/pull/118))
+- test(lobby): recover a start from PostgreSQL ([#123](https://github.com/TrogonEngine/trogon/pull/123))
+- build(deps): take the performance work of render and effects v0.2.0 ([#122](https://github.com/TrogonEngine/trogon/pull/122))
+- test(relay): map an IPv6 address through STUN ([#120](https://github.com/TrogonEngine/trogon/pull/120))
+- test(lobby): cover the shared store with SQLite ([#119](https://github.com/TrogonEngine/trogon/pull/119))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.3.0...v0.4.0)
+
 ## v0.3.0 - 2026-12-24
 
 ### Added
