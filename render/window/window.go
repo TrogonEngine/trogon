@@ -124,6 +124,13 @@ type Config struct {
 	// twice. By default they arrive as [core.DeviceGamepad] events, with the
 	// codes of [platform.PadSouth] and the others.
 	NoGamepads bool
+	// TouchPad is a controller on a touch screen, such as a touchpad.Pad of
+	// render/touchpad. The game draws it. Fingers on its controls
+	// reach the game as a controller, and only the others as touches.
+	TouchPad platform.TouchPad
+	// NoTouchMouse keeps the first finger from acting as the mouse too, which
+	// it does by default so that menus work. Use it in a game that reads both.
+	NoTouchMouse bool
 	// Vibration turns on [Plugin.Vibrate], also with NoGamepads.
 	Vibration bool
 	// Logger receives the plugin's messages. Nil means slog.Default().
@@ -222,6 +229,7 @@ type Plugin struct {
 	drops fileDrops // OS file drags and drops
 	motor motor     // main thread only
 	pads  pads      // main thread only
+	touch touches   // main thread only
 }
 
 // hiddenAfter is how long gogpu may go without calling the draw callback
@@ -672,6 +680,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 	p.gp.OnUpdate(func(float64) {
 		p.updateThread.Store(threadID())
 		p.pads.setFocus(p.gp.HasFocus())
+		p.pads.show(p.cfg.TouchPad)
 		p.pads.flush()
 		if onClose != nil && p.gp.PrimaryWindow() != nil {
 			p.gp.PrimaryWindow().SetOnClose(onClose)

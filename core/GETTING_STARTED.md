@@ -178,6 +178,40 @@ The snapshots are plain values, so a recording or a networked game stores one pe
 
 The window reads controllers on Linux, Windows, Android and in the browser, but not on macOS and iOS. On Linux the player needs read access to the controller's `/dev/input/event*` device, which desktops give by default. A browser shows a controller only after its first press. Motion sensors and touchpads are not read. No run on a real controller is recorded yet.
 
+## Use a touch screen
+
+Fingers arrive as `core.DeviceTouch`, whose codes count from 0. `Touches` lists them, with the ones lifted in this tick:
+
+```go
+in := ctx.MustResource[*core.InputSnapshot]()
+for _, t := range in.Touches(nil) {
+	if !t.Down && !t.Cancelled && t.Ticks < 15 && t.Distance() < 20 {
+		tap(t.X, t.Y) // physical pixels, as in.Pointer
+	}
+}
+if zoom, dx, dy, ok := in.Pinch(); ok { // two fingers
+	camera.Zoom *= zoom
+	camera.Pan(dx, dy)
+}
+```
+
+The first finger also acts as the mouse, so menus work without other code. A game that reads both sets `NoTouchMouse` in the window's settings, or it counts one finger twice.
+
+For a game that plays with a controller, [`render/touchpad`](../render/touchpad/touchpad.go) puts one on the screen. The game reads it as any other controller:
+
+```go
+pad := touchpad.New(touchpad.Default()) // or your own list of controls
+win := window.New(window.Config{Title: "My game", TouchPad: pad})
+
+// In a Render system, after render.SystemDraw:
+w, h := win.FramebufferSize()
+err := win.DrawOverlay(pad.Image(w, h, float32(win.ScaleFactor())))
+```
+
+Hide it with `pad.SetVisible(false)` in menus, where its controls would cover the buttons, and when `in.LastUsed()` says that the player took a real device. Fingers beside the controls still reach the game.
+
+Pens count as fingers, without their pressure. No run on a real touch screen is recorded yet.
+
 ## Vibrate the controller
 
 Open the window with `Vibration: true` and add the plugin of [`render/window/vibration`](../render/window/vibration/vibration.go).
