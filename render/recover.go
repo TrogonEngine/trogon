@@ -36,6 +36,7 @@ type errorTarget struct {
 // when it is a [gfx.RebuildableDevice], then the renderer on it, which is
 // stored as the new [gfx.Renderer] resource. Whoever owns uploads makes
 // them again on the new renderer (plugins/scenerender does so by itself).
+// The player's settings stay, such as the preset, effects and exposure.
 // After [MaxRebuildFailures] failed rebuilds in a row it stops trying,
 // reports [ErrRendererLost] through [Plugin.Lost] and [Plugin.Err], and
 // every view shows the error screen if the device itself recovered.
@@ -99,8 +100,9 @@ func (p *Plugin) rebuildAfterLoss(app *core.App) error {
 	if err != nil {
 		return fmt.Errorf("render: rebuilding the renderer: %w", err)
 	}
-	// These settings contain no device handles.
-	r.post, r.vision, r.cfg.ToneCurve, r.cfg.PixelGI = p.r.post, p.r.vision, p.r.cfg.ToneCurve, p.r.cfg.PixelGI
+	if err := r.carrySettings(p.r); err != nil {
+		r.log.Warn("render: the rebuilt device refuses some settings", "err", err)
+	}
 	if err := r.uploadColorTables(p.r.look.tables.list); err != nil {
 		return errors.Join(err, r.Close())
 	}
@@ -110,6 +112,29 @@ func (p *Plugin) rebuildAfterLoss(app *core.App) error {
 	p.r = r
 	app.SetResource[gfx.Renderer](r)
 	return nil
+}
+
+// carrySettings gives r the player's settings of old, a closed renderer.
+// They contain no device handles. A setting that r's device refuses keeps
+// the value of the Config.
+func (r *Renderer) carrySettings(old *Renderer) error {
+	r.post, r.vision, r.opts, r.profile = old.post, old.vision, old.opts, old.profile
+	r.cfg.ToneCurve, r.cfg.PixelGI = old.cfg.ToneCurve, old.cfg.PixelGI
+	err := errors.Join(
+		r.SetDynamicGI(old.cfg.DynamicGI),
+		r.SetAdaptiveShading(old.cfg.AdaptiveShading),
+		r.SetGraphicsFeatures(old.cfg.HardwareRayQueries, old.cfg.GeometryStreaming, old.cfg.VirtualTextures))
+	if !r.builtins {
+		return err
+	}
+	scale := old.cfg.ResolutionScale
+	if old.autoScale {
+		scale = 0
+	}
+	return errors.Join(err,
+		r.setQuality(old.stats.Preset, old.cfg.AntiAliasing),
+		r.SetResolutionScale(scale),
+		r.SetSceneOptions(old.SceneOptions()))
 }
 
 // drawError draws the error screen: each view of pk cleared to
