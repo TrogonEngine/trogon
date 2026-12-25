@@ -262,12 +262,11 @@ func (q *MeshQuery) half(st *meshSetup) Vec3 {
 func (q *MeshQuery) prepare(m *Mesh) {
 	if n := m.Polys(); len(q.nodes) < n {
 		q.nodes = make([]meshNode, n)
-		q.stamp = 0
 	}
 	if len(q.tiles) < len(m.tiles) {
 		q.tiles = make([]uint32, len(m.tiles))
-		q.stamp = 0
 	}
+	// Either may have grown alone, so the marks in the other still count.
 	q.stamp++
 	if q.stamp == 0 {
 		clear(q.nodes)
