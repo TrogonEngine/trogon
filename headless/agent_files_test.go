@@ -23,7 +23,7 @@ func TestAgentSeesFileChanges(t *testing.T) {
 	if err := os.WriteFile(tokens, []byte(`{"tokens":[{"agent_id":"a","token":"0123456789abcdef","scopes":["files"]}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h, err := startAgentHost(Options{Backend: gfx.BackendNull, Width: 64, Height: 36}, agentHostConfig{Lite: true, TokenFile: tokens, AssetRoot: dir})
+	h, err := startAgentHost(Options{Backend: gfx.BackendNull, Width: 64, Height: 36}, agentHostConfig{Lite: true, TokenFile: tokens, AssetRoot: dir, FileHistory: filepath.Join(dir, ".trogon", "history")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,5 +101,10 @@ func TestAgentSeesFileChanges(t *testing.T) {
 	call(agent.MethodFilesHistory, `{}`, &history)
 	if n := len(history.Changes); n < 3 || history.Changes[0].Change != agent.FileDeleted || history.Changes[n-1].Change != agent.FileAdded {
 		t.Errorf("%+v", history)
+	}
+	var restored agent.FilesRestoreResult
+	call(agent.MethodFilesRestore, fmt.Sprintf(`{"version":%q,"before":true,"all":true}`, history.Changes[0].Version), &restored)
+	if b, err := os.ReadFile(path); err != nil || string(b) != "a longer room" {
+		t.Errorf("restored %q, %v: %+v", b, err, restored)
 	}
 }

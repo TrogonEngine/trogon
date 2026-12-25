@@ -43,12 +43,15 @@ type project struct {
 }
 
 // watched serves a folder that holds a.txt and scenes/room.scene.
-func watched(t *testing.T) *project {
+func watched(t *testing.T) *project { return keeping(t, "") }
+
+// keeping does so with a store of older versions.
+func keeping(t *testing.T, store string) *project {
 	p := &project{dir: t.TempDir(), w: &fakeWatcher{ready: make(chan struct{}), fail: make(chan error, 1)}}
 	p.write(t, "a.txt", "a")
 	p.write(t, "scenes/room.scene", "room")
 	tokens := append(testTokens(), agentapi.Token{AgentID: "w", Token: tokenW, Scopes: []agent.Scope{agent.ScopeRead, agent.ScopeFiles}})
-	p.harness = newHarness(t, agentapi.Config{Tokens: tokens, AssetRoot: p.dir,
+	p.harness = newHarness(t, agentapi.Config{Tokens: tokens, AssetRoot: p.dir, FileHistory: store,
 		WatchFiles: func(root string, changed func(context.Context, []string)) agentapi.FileWatcher {
 			if root != p.dir {
 				t.Errorf("watches %s", root)
@@ -278,4 +281,73 @@ func TestFilesRefuses(t *testing.T) {
 	tokens := []agentapi.Token{{AgentID: "w", Token: tokenW, Scopes: []agent.Scope{agent.ScopeFiles}}}
 	newHarness(t, agentapi.Config{Tokens: tokens, AssetRoot: p.dir}).session("w", tokenW).fail(agent.MethodFilesChanges, struct{}{}, core.CodeNotFound)
 	newHarness(t, agentapi.Config{Tokens: tokens}).session("w", tokenW).fail(agent.MethodFilesChanges, struct{}{}, core.CodeInvalid)
+}
+
+func TestFilesRestore(t *testing.T) {
+	p := keeping(t, filepath.Join(t.TempDir(), "history"))
+	p.write(t, "a.txt", "wrong")
+	p.write(t, "b.txt", "keep me")
+	p.report(t, "a.txt", "b.txt")
+	var h agent.FilesHistoryResult
+	p.c.ok(agent.MethodFilesHistory, agent.FilesHistoryParams{Under: "a.txt"}, &h)
+	bad := h.Changes[0].Version
+	if !h.Changes[0].Kept || bad == "" {
+		t.Fatalf("%+v", h)
+	}
+	content := func(name string) string {
+		b, err := os.ReadFile(filepath.Join(p.dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+
+	var old agent.FilesReadResult
+	p.c.ok(agent.MethodFilesRead, agent.FilesReadParams{Path: "a.txt", Version: bad, Before: true}, &old)
+	if old.Text == nil || old.Text.Text != "a" || old.Size != 1 || old.Binary {
+		t.Errorf("%+v", old)
+	}
+	undo := agent.FilesRestoreParams{Version: bad, Before: true, Under: "a.txt", DryRun: true}
+	var res agent.FilesRestoreResult
+	p.c.ok(agent.MethodFilesRestore, undo, &res)
+	if rows(res.Changes) != "edited a.txt 1" || res.Total != 1 || res.Undo != "" || content("a.txt") != "wrong" {
+		t.Errorf("dry run: %+v, %q", res, content("a.txt"))
+	}
+	undo.DryRun = false
+	p.c.ok(agent.MethodFilesRestore, undo, &res)
+	if content("a.txt") != "a" || content("b.txt") != "keep me" || res.Undo == "" {
+		t.Errorf("%+v, %q", res, content("a.txt"))
+	}
+	p.c.ok(agent.MethodFilesRestore, agent.FilesRestoreParams{Version: res.Undo, All: true}, &res)
+	if content("a.txt") != "wrong" {
+		t.Errorf("undone: %q", content("a.txt"))
+	}
+
+	p.write(t, "text", strings.Repeat("é", 200_000))
+	p.write(t, "picture", "\xff\x00")
+	p.report(t, "text", "picture")
+	_, now := p.changes(agent.FilesChangesParams{})
+	p.c.ok(agent.MethodFilesRead, agent.FilesReadParams{Path: "text", Version: now.NextCursor}, &old)
+	if old.Binary || !old.Text.Truncated || len(old.Text.Text) != 256<<10 || old.Size != 400_000 {
+		t.Errorf("long text: %d of %d", len(old.Text.Text), old.Size)
+	}
+	old = agent.FilesReadResult{}
+	p.c.ok(agent.MethodFilesRead, agent.FilesReadParams{Path: "picture", Version: now.NextCursor}, &old)
+	if !old.Binary || old.Text != nil {
+		t.Errorf("%+v", old)
+	}
+
+	for _, params := range []agent.FilesRestoreParams{
+		{Version: bad}, {Version: bad, All: true, Under: "a.txt"}, {Version: bad, Under: "../a.txt"}, {Under: "a.txt"}, {Version: bad + "00", Under: "a.txt"},
+	} {
+		p.c.fail(agent.MethodFilesRestore, params, core.CodeInvalid)
+	}
+	p.c.fail(agent.MethodFilesRead, agent.FilesReadParams{Path: "none", Version: bad}, core.CodeNotFound)
+	p.session("reader", tokenR).fail(agent.MethodFilesRestore, undo, core.CodeDenied)
+	p.p.SetReadOnly(true)
+	p.c.fail(agent.MethodFilesRestore, undo, core.CodeDenied)
+
+	plain := watched(t)
+	_, start := plain.changes(agent.FilesChangesParams{})
+	plain.c.fail(agent.MethodFilesRestore, agent.FilesRestoreParams{Version: start.NextCursor, All: true}, core.CodeNotFound)
 }

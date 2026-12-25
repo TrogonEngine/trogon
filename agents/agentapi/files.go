@@ -3,18 +3,18 @@
 package agentapi
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"os"
-	"slices"
+	"math"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
+	"github.com/trogonengine/trogon/agents/internal/filehistory"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
 )
@@ -28,46 +28,18 @@ type FileWatcher interface {
 }
 
 const (
-	maxFileRecords = 10_000 // changes kept
-	maxFileRows    = 500    // of one answer
-	maxFileWait    = 30 * time.Second
+	maxFileRows     = 500  // of one answer
+	maxFilesRestore = 1000 // of one restore, which has to fit in the history
+	maxFileText     = 256 << 10
+	maxFileWait     = 30 * time.Second
 )
 
-type fileStamp struct {
-	size int64
-	mod  time.Time
-}
-
-type fileRecord struct {
-	seq    uint64
-	path   string
-	change string
-	time   time.Time
-	size   int64
-}
-
-func (r *fileRecord) row() agent.FileChange {
-	return agent.FileChange{Path: r.path, Change: r.change, Time: r.time.UTC().Format(time.RFC3339Nano), Size: r.size}
-}
-
-// fileLog records the changes to the files below a folder. The watcher says
-// where to look; the log compares each file with what it knew, so a path
-// reported twice gives one record.
+// fileLog feeds the history of the asset root from its watcher.
 type fileLog struct {
-	root    string
-	now     func() time.Time
-	watcher FileWatcher
-	ready   chan struct{} // closed once known holds the files, or err is set
-	stop    chan struct{} // closed when the engine shuts down
-	once    sync.Once
-
-	mu      sync.Mutex
-	err     error
-	known   map[string]fileStamp
-	records []fileRecord // oldest first, their seq without gaps
-	newest  uint64
-	since   time.Time
-	changed chan struct{} // closed and replaced with each batch of records
+	*filehistory.Log
+	ready chan struct{} // closed once the files are listed, or that failed
+	stop  chan struct{} // closed when the engine shuts down
+	once  sync.Once
 }
 
 // startFiles starts to record changes, if the host can watch the asset root.
@@ -75,135 +47,48 @@ func (p *Plugin) startFiles() error {
 	if p.cfg.WatchFiles == nil || p.cfg.AssetRoot == "" {
 		return nil
 	}
-	f := &fileLog{root: p.cfg.AssetRoot, now: p.now, ready: make(chan struct{}), stop: make(chan struct{}), changed: make(chan struct{})}
-	f.watcher = p.cfg.WatchFiles(f.root, f.batch)
+	log, err := filehistory.Open(p.cfg.AssetRoot, filehistory.Config{Dir: p.cfg.FileHistory, MaxFiles: maxAssetFiles, Now: p.now, Logger: p.log})
+	if err != nil {
+		return err
+	}
+	f := &fileLog{Log: log, ready: make(chan struct{}), stop: make(chan struct{})}
 	p.files = f
+	failed := func(what string, err error) {
+		p.log.Warn("agentapi: "+what, "err", err)
+		f.Fail(errorf(core.CodeInternal, "%s; changes are not recorded (see logs.tail)", what))
+	}
+	watcher := p.cfg.WatchFiles(p.cfg.AssetRoot, func(ctx context.Context, paths []string) {
+		select {
+		case <-ctx.Done():
+			return
+		case <-f.ready:
+		}
+		if ctx.Err() == nil {
+			if err := f.Update(paths); err != nil {
+				failed("recording file changes failed", err)
+			}
+		}
+	})
 	if err := p.group.Go("files", func(ctx context.Context) error {
-		if err := f.watcher.Run(ctx); err != nil && ctx.Err() == nil {
-			p.log.Warn("agentapi: watching the asset root failed", "err", err)
-			f.fail(errorf(core.CodeInternal, "watching the asset root failed; its changes are no longer recorded"))
+		if err := watcher.Run(ctx); err != nil && ctx.Err() == nil {
+			failed("watching the asset root failed", err)
 		}
 		return nil
 	}); err != nil {
 		return err
 	}
-	return p.group.Go("files-baseline", f.baseline)
-}
-
-func (f *fileLog) fail(err error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.err = cmp.Or(f.err, err)
-	close(f.changed)
-	f.changed = make(chan struct{})
-}
-
-// baseline lists the files once the watcher sees changes, so none falls
-// between the two.
-func (f *fileLog) baseline(ctx context.Context) error {
-	defer close(f.ready)
-	select {
-	case <-ctx.Done():
-		return nil
-	case <-f.watcher.Ready():
-	}
-	known := map[string]fileStamp{}
-	root, err := os.OpenRoot(f.root)
-	if err == nil {
-		defer root.Close()
-		err = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
-			switch {
-			case ctx.Err() != nil:
-				return ctx.Err()
-			case errors.Is(err, fs.ErrNotExist):
-				return nil
-			case err != nil:
-				return err
-			case d.IsDir() && p != "." && strings.HasPrefix(d.Name(), "."):
-				return fs.SkipDir
-			case !d.Type().IsRegular():
-				return nil
-			case len(known) == maxAssetFiles:
-				return errorf(core.CodeQuota, "the asset root has over %d files, too many to watch", maxAssetFiles)
-			}
-			if info, err := d.Info(); err == nil {
-				known[p] = fileStamp{info.Size(), info.ModTime()}
-			}
+	return p.group.Go("files-scan", func(ctx context.Context) error {
+		defer close(f.ready)
+		select {
+		case <-ctx.Done():
 			return nil
-		})
-	}
-	if ctx.Err() != nil {
+		case <-watcher.Ready():
+		}
+		if err := f.Scan(ctx); err != nil && ctx.Err() == nil {
+			failed("listing the asset root failed", err)
+		}
 		return nil
-	}
-	if err != nil {
-		if _, ok := errors.AsType[*apiError](err); !ok {
-			err = errorf(core.CodeInternal, "listing the asset root failed")
-		}
-		f.fail(err)
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.known, f.since = known, f.now()
-	return nil
-}
-
-// batch records what changed at paths. The watcher calls it.
-func (f *fileLog) batch(ctx context.Context, paths []string) {
-	select {
-	case <-ctx.Done():
-		return
-	case <-f.ready:
-		if ctx.Err() != nil {
-			return
-		}
-	}
-	root, err := os.OpenRoot(f.root)
-	if err != nil {
-		return // the root itself is gone or being replaced
-	}
-	defer root.Close()
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.err != nil {
-		return
-	}
-	before := f.newest
-	for _, p := range paths {
-		info, err := root.Lstat(p)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			continue // unreadable: a later change reports it
-		}
-		old, had := f.known[p]
-		r := fileRecord{path: p, time: f.now()}
-		switch has := err == nil && info.Mode().IsRegular(); {
-		case has:
-			st := fileStamp{info.Size(), info.ModTime()}
-			if had && old == st {
-				continue
-			}
-			f.known[p], r.size = st, st.size
-			if r.change = agent.FileAdded; had {
-				r.change = agent.FileEdited
-			}
-		case had:
-			delete(f.known, p)
-			r.change = agent.FileDeleted
-		default:
-			continue
-		}
-		f.newest++
-		r.seq = f.newest
-		f.records = append(f.records, r)
-	}
-	if f.newest == before {
-		return
-	}
-	if over := len(f.records) - maxFileRecords; over > 0 {
-		f.records = slices.Delete(f.records, 0, over)
-		f.since = f.records[0].time
-	}
-	close(f.changed)
-	f.changed = make(chan struct{})
+	})
 }
 
 // release ends the calls that wait for a change.
@@ -213,100 +98,106 @@ func (f *fileLog) release() {
 	}
 }
 
-// under reports whether p is dir or below it. An empty dir holds everything.
-func under(p, dir string) bool {
-	return dir == "" || p == dir || strings.HasPrefix(p, dir) && p[len(dir)] == '/'
+func (f *fileLog) close() error {
+	if f == nil {
+		return nil
+	}
+	return f.Close()
 }
 
-// after returns the difference between the change numbered seq and now, for
-// at most limit files, and the number to go on from.
-func (f *fileLog) after(seq uint64, dir string, limit int) (rows []agent.FileChange, next uint64, truncated, missed bool) {
-	oldest := f.newest - uint64(len(f.records))
-	if seq < oldest {
-		seq, missed = oldest, true
-	}
-	type span struct{ first, last *fileRecord }
-	files := map[string]span{}
-	next = f.newest
-	for i := int(seq - oldest); i < len(f.records); i++ {
-		r := &f.records[i]
-		if !under(r.path, dir) {
-			continue
+func (f *fileLog) version(seq uint64) string { return f.ID() + "." + strconv.FormatUint(seq, 10) }
+
+func (f *fileLog) rows(records []filehistory.Record) []agent.FileChange {
+	rows := make([]agent.FileChange, len(records))
+	for i, r := range records {
+		rows[i] = agent.FileChange{Path: r.Path, Change: r.Change, Size: r.Size, Kept: r.Kept}
+		if r.Seq > 0 {
+			rows[i].Version, rows[i].Time = f.version(r.Seq), r.Time.UTC().Format(time.RFC3339Nano)
 		}
-		s, ok := files[r.path]
-		if !ok {
-			if len(files) == limit {
-				next, truncated = r.seq-1, true
-				break
-			}
-			s.first = r
-		}
-		s.last = r
-		files[r.path] = s
 	}
-	rows = []agent.FileChange{}
-	for _, s := range files {
-		row := s.last.row()
-		switch added, gone := s.first.change == agent.FileAdded, s.last.change == agent.FileDeleted; {
-		case added && gone:
-			continue
-		case added:
-			row.Change = agent.FileAdded
-		case !gone:
-			row.Change = agent.FileEdited // also when it was deleted and written again
-		}
-		rows = append(rows, row)
-	}
-	slices.SortFunc(rows, func(a, b agent.FileChange) int { return strings.Compare(a.Path, b.Path) })
-	return rows, next, truncated, missed
+	return rows
 }
 
-// fileCursor names a change of this server run, so that a cursor from
-// another run is refused instead of giving wrong changes.
-func (p *Plugin) fileCursor(seq uint64) string {
-	return p.epoch[len(p.epoch)-12:] + "." + strconv.FormatUint(seq, 10)
-}
-
-// fileQuery checks what the two methods share, waits until the files are
-// listed and returns the change the cursor names, or 0.
-func (p *Plugin) fileQuery(ctx context.Context, cursor, dir string, limit int) (*fileLog, uint64, int, error) {
+// fileHistory returns the history once the files are listed.
+func (p *Plugin) fileHistory(ctx context.Context) (*fileLog, error) {
 	f := p.files
 	switch {
 	case p.cfg.AssetRoot == "":
-		return nil, 0, 0, errorf(core.CodeInvalid, "this engine instance has no asset root (headless -agent-asset-root)")
+		return nil, errorf(core.CodeInvalid, "this engine instance has no asset root (headless -agent-asset-root)")
 	case f == nil:
-		return nil, 0, 0, errorf(core.CodeNotFound, "this host does not watch its files")
-	case dir != "" && (dir == "." || !fs.ValidPath(dir)):
-		return nil, 0, 0, errorf(core.CodeInvalid, "under %q: name a file or folder by its clean, relative path in the asset root", dir)
-	case limit < 0:
-		return nil, 0, 0, errorf(core.CodeInvalid, "limit must not be negative")
-	case limit == 0 || limit > maxFileRows:
-		limit = maxFileRows
+		return nil, errorf(core.CodeNotFound, "this host does not watch its files")
 	}
 	select {
 	case <-f.ready:
+		return f, nil
 	case <-f.stop:
-		return nil, 0, 0, errRestarting()
+		return nil, errRestarting()
 	case <-ctx.Done():
-		return nil, 0, 0, &apiError{code: core.CodeBusy, msg: "the asset root is still being listed", retry: time.Second}
+		return nil, &apiError{code: core.CodeBusy, msg: "the asset root is still being listed", retry: time.Second}
 	}
-	var seq uint64
-	if cursor != "" {
-		run, n, _ := strings.Cut(cursor, ".")
-		var err error
-		seq, err = strconv.ParseUint(n, 10, 64)
-		f.mu.Lock()
-		newest := f.newest
-		f.mu.Unlock()
-		if err != nil || seq > newest || p.fileCursor(seq) != run+"."+n {
-			return nil, 0, 0, errorf(core.CodeInvalid, "the cursor is malformed or from another server run; call again without it")
-		}
+}
+
+// parse returns the number of a version or cursor.
+func (f *fileLog) parse(version string) (uint64, error) {
+	newest, _, _, err := f.Newest()
+	if err != nil {
+		return 0, fileError(err)
 	}
-	return f, seq, limit, nil
+	id, n, _ := strings.Cut(version, ".")
+	seq, err := strconv.ParseUint(n, 10, 64)
+	if err != nil || id != f.ID() || seq > newest {
+		return 0, errorf(core.CodeInvalid, "%q is malformed or from another history; call files.history for one", version)
+	}
+	return seq, nil
+}
+
+// state returns the number that version, or the state before it, stands for.
+func (f *fileLog) state(version string, before bool) (uint64, error) {
+	seq, err := f.parse(version)
+	if err != nil || !before {
+		return seq, err
+	}
+	if seq == 0 {
+		return 0, errorf(core.CodeNotFound, "nothing is recorded before %q", version)
+	}
+	return seq - 1, nil
+}
+
+func checkUnder(dir string) error {
+	if dir != "" && (dir == "." || !fs.ValidPath(dir)) {
+		return errorf(core.CodeInvalid, "path %q: name a file or folder by its clean, relative path in the asset root", dir)
+	}
+	return nil
+}
+
+func fileLimit(n int) (int, error) {
+	if n < 0 {
+		return 0, errorf(core.CodeInvalid, "limit must not be negative")
+	}
+	if n == 0 {
+		n = maxFileRows
+	}
+	return min(n, maxFileRows), nil
 }
 
 func errRestarting() error {
 	return &apiError{code: core.CodeRestarting, msg: "the engine is shutting down; reconnect"}
+}
+
+// fileError gives an error of the history its code.
+func fileError(err error) error {
+	if _, ok := errors.AsType[*apiError](err); ok || err == nil {
+		return err
+	}
+	switch {
+	case errors.Is(err, filehistory.ErrNoStore):
+		return errorf(core.CodeNotFound, "this host keeps no older versions of files (headless -agent-file-history)")
+	case errors.Is(err, filehistory.ErrNotFound):
+		return errorf(core.CodeNotFound, "%v", err)
+	case errors.Is(err, filehistory.ErrConflict):
+		return errorf(core.CodeConflict, "%v", err)
+	}
+	return errorf(core.CodeInternal, "%v", err)
 }
 
 // filesChanges serves files.changes.
@@ -318,24 +209,32 @@ func (p *Plugin) filesChanges(ctx context.Context, _ *conn, params json.RawMessa
 	if in.WaitMS < 0 || in.WaitMS > int(maxFileWait/time.Millisecond) {
 		return nil, errorf(core.CodeInvalid, "wait_ms must be 0 to %d", maxFileWait/time.Millisecond)
 	}
-	f, seq, limit, err := p.fileQuery(ctx, in.Cursor, in.Under, in.Limit)
+	limit, err := fileLimit(in.Limit)
+	if err := errors.Join(err, checkUnder(in.Under)); err != nil {
+		return nil, err
+	}
+	f, err := p.fileHistory(ctx)
 	if err != nil {
 		return nil, err
+	}
+	_, seq, _, _ := f.Newest() // where this run started
+	if in.Cursor != "" {
+		if seq, err = f.parse(in.Cursor); err != nil {
+			return nil, err
+		}
 	}
 	// Answer before the deadline every request has.
 	wait := min(time.Duration(in.WaitMS)*time.Millisecond, time.Duration(p.limits.RequestTimeoutMS)*time.Millisecond/2)
 	timeout := time.NewTimer(wait)
 	defer timeout.Stop()
 	for {
-		f.mu.Lock()
-		rows, next, truncated, missed := f.after(seq, in.Under, limit)
-		failed, changed := f.err, f.changed
-		f.mu.Unlock()
-		if failed != nil {
-			return nil, failed
+		_, _, changed, _ := f.Newest() // before After, so no change falls between
+		rows, next, more, missed, err := f.After(seq, in.Under, limit)
+		if err != nil {
+			return nil, fileError(err)
 		}
-		res := &agent.FilesChangesResult{Changes: rows, NextCursor: p.fileCursor(next), Truncated: truncated, Missed: missed}
-		if len(rows) > 0 || truncated || missed || wait == 0 {
+		res := &agent.FilesChangesResult{Changes: f.rows(rows), NextCursor: f.version(next), Truncated: more, Missed: missed}
+		if len(rows) > 0 || more || missed || wait == 0 {
 			return res, nil
 		}
 		select {
@@ -356,26 +255,95 @@ func (p *Plugin) filesHistory(ctx context.Context, _ *conn, params json.RawMessa
 	if err != nil {
 		return nil, err
 	}
-	f, seq, limit, err := p.fileQuery(ctx, in.Cursor, in.Under, in.Limit)
+	limit, err := fileLimit(in.Limit)
+	if err := errors.Join(err, checkUnder(in.Under)); err != nil {
+		return nil, err
+	}
+	f, err := p.fileHistory(ctx)
 	if err != nil {
 		return nil, err
 	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.err != nil {
-		return nil, f.err
+	seq := uint64(math.MaxUint64)
+	if in.Cursor != "" {
+		if seq, err = f.parse(in.Cursor); err != nil {
+			return nil, err
+		}
 	}
-	res := &agent.FilesHistoryResult{Changes: []agent.FileChange{}, Since: f.since.UTC().Format(time.RFC3339Nano)}
-	for i := len(f.records) - 1; i >= 0; i-- {
-		r := &f.records[i]
-		if in.Cursor != "" && r.seq > seq || !under(r.path, in.Under) {
-			continue
-		}
-		if len(res.Changes) == limit {
-			res.NextCursor = p.fileCursor(r.seq)
-			break
-		}
-		res.Changes = append(res.Changes, r.row())
+	rows, next, since, err := f.Before(seq, in.Under, limit)
+	if err != nil {
+		return nil, fileError(err)
+	}
+	res := &agent.FilesHistoryResult{Changes: f.rows(rows), Since: since.UTC().Format(time.RFC3339Nano)}
+	if next > 0 {
+		res.NextCursor = f.version(next)
+	}
+	return res, nil
+}
+
+// filesRead serves files.read.
+func (p *Plugin) filesRead(ctx context.Context, _ *conn, params json.RawMessage) (any, error) {
+	in, err := decode[agent.FilesReadParams](params)
+	if err != nil {
+		return nil, err
+	}
+	if in.Path == "" {
+		return nil, errorf(core.CodeInvalid, "path: name the file")
+	}
+	if err := checkUnder(in.Path); err != nil {
+		return nil, err
+	}
+	f, err := p.fileHistory(ctx)
+	if err != nil {
+		return nil, err
+	}
+	seq, err := f.state(in.Version, in.Before)
+	if err != nil {
+		return nil, err
+	}
+	data, size, err := f.Read(seq, in.Path, maxFileText)
+	if err != nil {
+		return nil, fileError(err)
+	}
+	res := &agent.FilesReadResult{Path: in.Path, Size: size}
+	cut := int64(len(data)) < size
+	for i := 0; cut && i < utf8.UTFMax-1 && !utf8.Valid(data); i++ {
+		data = data[:len(data)-1] // the cut may have split a character
+	}
+	if res.Binary = !utf8.Valid(data); !res.Binary {
+		res.Text = &agent.Text{Text: string(data), Source: "file", Truncated: cut}
+	}
+	return res, nil
+}
+
+// filesRestore serves files.restore.
+func (p *Plugin) filesRestore(ctx context.Context, _ *conn, params json.RawMessage) (any, error) {
+	in, err := decode[agent.FilesRestoreParams](params)
+	if err != nil {
+		return nil, err
+	}
+	if in.All == (in.Under != "") {
+		return nil, errorf(core.CodeInvalid, "name the file or folder to roll back in under, or set all for every file")
+	}
+	if err := checkUnder(in.Under); err != nil {
+		return nil, err
+	}
+	f, err := p.fileHistory(ctx)
+	if err != nil {
+		return nil, err
+	}
+	seq, err := f.state(in.Version, in.Before)
+	if err != nil {
+		return nil, err
+	}
+	p.assetFiles.Lock()
+	defer p.assetFiles.Unlock()
+	rows, err := f.Restore(seq, in.Under, maxFilesRestore, in.DryRun)
+	if err != nil {
+		return nil, fileError(err)
+	}
+	res := &agent.FilesRestoreResult{Changes: f.rows(rows[:min(len(rows), maxFileRows)]), Total: len(rows), DryRun: in.DryRun}
+	if len(rows) > 0 && !in.DryRun {
+		res.Undo = f.version(rows[0].Seq - 1)
 	}
 	return res, nil
 }

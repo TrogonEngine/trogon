@@ -144,6 +144,10 @@ func (p *Plugin) handlerFor(name string) handler {
 		return p.filesChanges // files.go
 	case agent.MethodFilesHistory:
 		return p.filesHistory
+	case agent.MethodFilesRead:
+		return p.filesRead
+	case agent.MethodFilesRestore:
+		return p.filesRestore
 	}
 	return nil
 }

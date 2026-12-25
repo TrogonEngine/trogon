@@ -65,6 +65,8 @@ var inputs = map[string]any{
 	agent.MethodAudioClip:            params.AudioClip{},
 	agent.MethodFilesChanges:         agent.FilesChangesParams{},
 	agent.MethodFilesHistory:         agent.FilesHistoryParams{},
+	agent.MethodFilesRead:            agent.FilesReadParams{},
+	agent.MethodFilesRestore:         agent.FilesRestoreParams{},
 }
 
 // addInputs merges the group's top-level fields and documents which fields

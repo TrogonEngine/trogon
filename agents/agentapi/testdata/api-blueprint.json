@@ -93,6 +93,8 @@
     {"name": "audio.listen", "scope": "read", "why": "sound as facts for agents that cannot hear, added after the blueprint", "example": {"name": "slice", "from": 1, "to": 600}},
     {"name": "audio.clip", "scope": "files", "why": "sound as facts for agents that cannot hear, added after the blueprint", "example": {"path": "sounds/door.ogg"}},
     {"name": "files.changes", "scope": "files", "why": "what a person or another program changed on disk, added after the blueprint", "example": {"under": "scenes", "wait_ms": 10000}},
-    {"name": "files.history", "scope": "files", "why": "what a person or another program changed on disk, added after the blueprint", "example": {"under": "scenes/room1.scene", "limit": 20}}
+    {"name": "files.history", "scope": "files", "why": "what a person or another program changed on disk, added after the blueprint", "example": {"under": "scenes/room1.scene", "limit": 20}},
+    {"name": "files.read", "scope": "files", "why": "rollback of project files, added after the blueprint", "example": {"path": "scenes/room1.scene", "version": "k3v9x2m4q7ab.12", "before": true}},
+    {"name": "files.restore", "scope": "files", "why": "rollback of project files, added after the blueprint", "example": {"under": "scenes/room1.scene", "version": "k3v9x2m4q7ab.12", "before": true, "dry_run": true}}
   ]
 }

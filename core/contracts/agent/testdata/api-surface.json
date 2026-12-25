@@ -14,6 +14,8 @@
     "entity.get": "access=3 mutates=false",
     "files.changes": "access=7 mutates=false",
     "files.history": "access=7 mutates=false",
+    "files.read": "access=7 mutates=false",
+    "files.restore": "access=7 mutates=true",
     "help.guide": "access=1 mutates=false",
     "history.revert_session": "access=4 mutates=true",
     "history.undo": "access=4 mutates=true",
@@ -102,6 +104,8 @@
     "MethodEntityGet": "\"entity.get\"",
     "MethodFilesChanges": "\"files.changes\"",
     "MethodFilesHistory": "\"files.history\"",
+    "MethodFilesRead": "\"files.read\"",
+    "MethodFilesRestore": "\"files.restore\"",
     "MethodHelpGuide": "\"help.guide\"",
     "MethodHistoryRevertSession": "\"history.revert_session\"",
     "MethodHistoryUndo": "\"history.undo\"",
@@ -418,9 +422,11 @@
     },
     "FileChange": {
       "change": "string",
+      "kept": "bool,omitempty",
       "path": "string",
       "size": "int64",
-      "time": "string"
+      "time": "string",
+      "version": "string,omitempty"
     },
     "FilesChangesParams": {
       "cursor": "string,omitempty",
@@ -445,6 +451,32 @@
       "changes": "[]agent.FileChange",
       "next_cursor": "string,omitempty",
       "since": "string"
+    },
+    "FilesReadParams": {
+      "before": "bool,omitempty",
+      "path": "string",
+      "version": "string"
+    },
+    "FilesReadResult": {
+      "(Meta)": "embedded",
+      "binary": "bool,omitempty",
+      "path": "string",
+      "size": "int64",
+      "text": "*agent.Text,omitempty"
+    },
+    "FilesRestoreParams": {
+      "all": "bool,omitempty",
+      "before": "bool,omitempty",
+      "dry_run": "bool,omitempty",
+      "under": "string,omitempty",
+      "version": "string"
+    },
+    "FilesRestoreResult": {
+      "(Meta)": "embedded",
+      "changes": "[]agent.FileChange",
+      "dry_run": "bool,omitempty",
+      "total": "int",
+      "undo": "string,omitempty"
     },
     "ForkParams": {
       "workspace": "string",

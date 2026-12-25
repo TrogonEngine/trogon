@@ -7,6 +7,10 @@ const (
 	MethodFilesChanges = "files.changes"
 	// MethodFilesHistory reads every recorded change, newest first.
 	MethodFilesHistory = "files.history"
+	// MethodFilesRead reads an older version of a file.
+	MethodFilesRead = "files.read"
+	// MethodFilesRestore puts older versions of files back.
+	MethodFilesRestore = "files.restore"
 )
 
 // The kinds of a [FileChange].
@@ -20,7 +24,9 @@ const (
 func filesMethods() []MethodInfo {
 	return []MethodInfo{
 		{MethodFilesChanges, AccessFiles, false, "Files of the asset root added, edited or deleted since a cursor (without one, since the engine started), one row per file; poll on with next_cursor, or let wait_ms wait for the next change."},
-		{MethodFilesHistory, AccessFiles, false, "Every recorded change to the asset root's files with its time, newest first, for all files or those under a path. It records that a file changed, not its contents."},
+		{MethodFilesHistory, AccessFiles, false, "Every recorded change to the asset root's files with its time, newest first, for all files or those under a path. Each row has the version that files.read and files.restore take."},
+		{MethodFilesRead, AccessFiles, false, "Read a text file as it was at a version, or just before it (before). Needs a host that keeps file contents (-agent-file-history)."},
+		{MethodFilesRestore, AccessFiles, true, "Roll the files under a path, or all, back to a version, or to just before it (before): write older contents back, bring back deleted files, delete files added since. Try dry_run first. The restore is recorded too, so it can be undone."},
 	}
 }
 
@@ -46,6 +52,12 @@ type FileChange struct {
 	// Time is when the engine noticed it, RFC 3339 with nanoseconds.
 	Time string `json:"time"`
 	Size int64  `json:"size"` // in bytes; 0 for a deleted file
+	// Version names the state of all files just after this change. It is
+	// empty for a change that a dry run only plans.
+	Version string `json:"version,omitempty"`
+	// Kept says that files.read and files.restore have the file as this
+	// change left it.
+	Kept bool `json:"kept,omitempty"`
 }
 
 // FilesChangesResult is files.changes' result.
@@ -78,5 +90,45 @@ type FilesHistoryResult struct {
 	// Since is when recording started, or the time of the oldest change
 	// still kept if older ones were dropped.
 	Since string `json:"since"`
+	Meta
+}
+
+// FilesReadParams are files.read's parameters.
+type FilesReadParams struct {
+	Path    string `json:"path"`
+	Version string `json:"version"`          // of a FileChange, or a next_cursor of files.changes
+	Before  bool   `json:"before,omitempty"` // just before the version instead
+}
+
+// FilesReadResult is files.read's result.
+type FilesReadResult struct {
+	Path string `json:"path"`
+	Size int64  `json:"size"`
+	// Text is the file's start, at most 256 KiB; left out if Binary.
+	Text   *Text `json:"text,omitempty"`
+	Binary bool  `json:"binary,omitempty"` // not UTF-8 text
+	Meta
+}
+
+// FilesRestoreParams are files.restore's parameters.
+type FilesRestoreParams struct {
+	Version string `json:"version"`          // as in FilesReadParams
+	Before  bool   `json:"before,omitempty"` // to undo the change itself
+	// Under is the file or folder to roll back. All means every file, and
+	// goes without Under.
+	Under  string `json:"under,omitempty"`
+	All    bool   `json:"all,omitempty"`
+	DryRun bool   `json:"dry_run,omitempty"` // only say what would change
+}
+
+// FilesRestoreResult is files.restore's result. Open documents and loaded
+// assets do not follow by themselves: see scene.reload and assets.reload.
+type FilesRestoreResult struct {
+	Changes []FileChange `json:"changes"` // the first 500 of Total
+	Total   int          `json:"total"`
+	DryRun  bool         `json:"dry_run,omitempty"`
+	// Undo is the version to restore, with the same under or all, to go
+	// back to how the files were. Empty if nothing changed.
+	Undo string `json:"undo,omitempty"`
 	Meta
 }

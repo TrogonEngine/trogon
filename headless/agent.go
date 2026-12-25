@@ -44,29 +44,31 @@ import (
 
 // agentFlags are the agent API host's flags.
 type agentFlags struct {
-	flags     *flag.FlagSet
-	lite      *bool
-	fps       *int
-	socket    *string
-	tokenFile *string
-	assetDir  *string
-	assetRoot *string
-	audit     *string
-	readOnly  *bool
+	flags       *flag.FlagSet
+	lite        *bool
+	fps         *int
+	socket      *string
+	tokenFile   *string
+	assetDir    *string
+	assetRoot   *string
+	fileHistory *string
+	audit       *string
+	readOnly    *bool
 }
 
 // addAgentFlags registers the host's flags on fs.
 func addAgentFlags(fs *flag.FlagSet) *agentFlags {
 	return &agentFlags{
-		flags:     fs,
-		lite:      fs.Bool("agent-lite", false, "low-memory agent host without graphics unless -agent-fps is positive"),
-		fps:       fs.Int("agent-fps", 0, "enable on-demand agent thumbnails at 1 to 5 FPS (implies -agent-lite)"),
-		socket:    fs.String("agent-socket", "", "serve the agent API on this Unix socket (0600) until SIGINT or SIGTERM, instead of rendering an image"),
-		tokenFile: fs.String("token-file", "", "with -agent-socket: the agent token file (0600), {\"tokens\": [{\"agent_id\", \"token\", \"scopes\"}]}"),
-		assetDir:  fs.String("agent-assets", "", "with -agent-socket: a directory of baked assets (<guid>.g3b); default the built-in test scene's meshes"),
-		assetRoot: fs.String("agent-asset-root", "", "with -agent-socket: root for asset file operations and reference checks, including scenes"),
-		audit:     fs.String("agent-audit", "", "with -agent-socket: append the audit log (one JSON line per call) to this file, or to rotating segments in this directory (ending in /, or existing)"),
-		readOnly:  fs.Bool("agent-read-only", false, "with -agent-socket: refuse every call that changes a world"),
+		flags:       fs,
+		lite:        fs.Bool("agent-lite", false, "low-memory agent host without graphics unless -agent-fps is positive"),
+		fps:         fs.Int("agent-fps", 0, "enable on-demand agent thumbnails at 1 to 5 FPS (implies -agent-lite)"),
+		socket:      fs.String("agent-socket", "", "serve the agent API on this Unix socket (0600) until SIGINT or SIGTERM, instead of rendering an image"),
+		tokenFile:   fs.String("token-file", "", "with -agent-socket: the agent token file (0600), {\"tokens\": [{\"agent_id\", \"token\", \"scopes\"}]}"),
+		assetDir:    fs.String("agent-assets", "", "with -agent-socket: a directory of baked assets (<guid>.g3b); default the built-in test scene's meshes"),
+		assetRoot:   fs.String("agent-asset-root", "", "with -agent-socket: root for asset file operations and reference checks, including scenes"),
+		fileHistory: fs.String("agent-file-history", "", "with -agent-asset-root: folder that keeps older versions of its files, so agents can roll them back; starts as a copy of them"),
+		audit:       fs.String("agent-audit", "", "with -agent-socket: append the audit log (one JSON line per call) to this file, or to rotating segments in this directory (ending in /, or existing)"),
+		readOnly:    fs.Bool("agent-read-only", false, "with -agent-socket: refuse every call that changes a world"),
 	}
 }
 
@@ -101,10 +103,13 @@ func (a *agentFlags) serve(o Options) error {
 	if *a.tokenFile == "" {
 		return errors.New("-agent-socket needs -token-file")
 	}
+	if *a.fileHistory != "" && *a.assetRoot == "" {
+		return errors.New("-agent-file-history needs -agent-asset-root")
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	h, err := startAgentHost(o, agentHostConfig{Socket: *a.socket, TokenFile: *a.tokenFile, AssetDir: *a.assetDir,
-		AssetRoot: *a.assetRoot, AuditFile: *a.audit, ReadOnly: *a.readOnly, Lite: *a.lite || *a.fps > 0, FPS: *a.fps})
+		AssetRoot: *a.assetRoot, FileHistory: *a.fileHistory, AuditFile: *a.audit, ReadOnly: *a.readOnly, Lite: *a.lite || *a.fps > 0, FPS: *a.fps})
 	if err != nil {
 		return err
 	}
@@ -122,6 +127,8 @@ type agentHostConfig struct {
 	AssetDir string
 	// AssetRoot, if set, is the source tree for assets methods.
 	AssetRoot string
+	// FileHistory, if set, keeps older versions of AssetRoot's files.
+	FileHistory string
 	// AuditFile, if set, receives the audit log, appended.
 	AuditFile string
 	ReadOnly  bool
@@ -213,7 +220,7 @@ func startAgentHost(o Options, cfg agentHostConfig) (host *agentHost, err error)
 	}
 	h.api = agentapi.NewPlugin(agentapi.Config{SocketPath: cfg.Socket, TokenFile: cfg.TokenFile, StepOnly: true, Limits: limits, CaptureInterval: interval,
 		ReadOnly: cfg.ReadOnly, AssetRoot: cfg.AssetRoot, Audit: audit, Logger: o.Logger, Logs: logs, LocalBounds: local,
-		Scenarios: scenarios(o), Farm: farm(o), Audio: sound(o), Screen: screens(o, cfg.AssetRoot), WatchFiles: watchFiles(o.Logger)})
+		Scenarios: scenarios(o), Farm: farm(o), Audio: sound(o), Screen: screens(o, cfg.AssetRoot), WatchFiles: watchFiles(o.Logger), FileHistory: cfg.FileHistory})
 	h.app = core.NewApp(append(plugins, physics.New(), h.api)...)
 	if err := trogon.ParallelSystems(h.app, o.SystemWorkers); err != nil {
 		return nil, err

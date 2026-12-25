@@ -165,6 +165,11 @@ type Config struct {
 	// files.changes and files.history. It calls changed, one call at a time,
 	// with the slash-separated paths below root that may have changed.
 	WatchFiles func(root string, changed func(ctx context.Context, paths []string)) FileWatcher
+	// FileHistory, if set, is a folder that keeps the contents of the files
+	// WatchFiles reports, for files.read and files.restore, across restarts.
+	// It starts as a copy of the asset root. Inside the asset root it needs
+	// a hidden folder.
+	FileHistory string
 
 	// PrefabRoot, if set, returns the root entity of the prefab instance
 	// an entity of w belongs to, for the prefab_root of capture boxes.
@@ -424,6 +429,7 @@ func (p *Plugin) Init(app *core.App) error {
 	})
 	if err := p.startFiles(); err != nil {
 		_ = p.group.Shutdown(time.Second)
+		_ = p.files.close()
 		return err
 	}
 	l := p.cfg.Listener
@@ -534,7 +540,7 @@ func (p *Plugin) Shutdown(*core.App) error {
 	}
 	p.mu.Unlock()
 	if p.group != nil {
-		errs = append(errs, p.group.Shutdown(5*time.Second))
+		errs = append(errs, p.group.Shutdown(5*time.Second), p.files.close())
 	}
 	return errors.Join(errs...)
 }
