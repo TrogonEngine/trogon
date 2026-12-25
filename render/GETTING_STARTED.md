@@ -29,6 +29,7 @@ It opens a window with sprites over a 3D scene. Drag a tile with the left button
 | [`window`](window) | The engine's window, which drives the app's frames |
 | [`window/vibration`](window/vibration) | Controller vibration. See [Core's guide](../core/GETTING_STARTED.md#vibrate-the-controller) |
 | [`camera`](camera) | [Cameras](docs/cameras.md) that follow a character, stop at walls, blend and shake |
+| [`loading`](loading) | A [loading screen](docs/loading-screen.md) that holds the game until its scene is whole |
 | [`photo`](photo) | Screenshots and a [photo mode](docs/photo-mode.md) |
 | [`wgpu`](wgpu) | The GPU backend, without cgo |
 | [`null`](null) | The backend that draws nothing, for servers and tests |
