@@ -122,3 +122,43 @@ func PreparePaths(app string, log *slog.Logger) (UserPaths, error) {
 	}
 	return dirs, nil
 }
+
+// PicturesDir returns the user's pictures folder, which may not exist yet.
+func PicturesDir() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return resolvePictures(runtime.GOOS, home, os.Getenv, os.ReadFile)
+}
+
+func resolvePictures(goos, home string, getenv func(string) string, read func(string) ([]byte, error)) (string, error) {
+	switch goos {
+	case "windows", "darwin":
+		return filepath.Join(home, "Pictures"), nil
+	case "linux":
+	default:
+		return "", fmt.Errorf("no pictures folder on %s", goos)
+	}
+	config := getenv("XDG_CONFIG_HOME")
+	if !path.IsAbs(config) {
+		config = path.Join(home, ".config")
+	}
+	// The desktop translates the folder's name and keeps it in this file.
+	data, _ := read(path.Join(config, "user-dirs.dirs"))
+	for line := range strings.Lines(string(data)) {
+		v, ok := strings.CutPrefix(strings.TrimSpace(line), "XDG_PICTURES_DIR=")
+		if !ok {
+			continue
+		}
+		v = strings.ReplaceAll(strings.Trim(v, `"`), `\`, "")
+		if rest, ok := strings.CutPrefix(v, "$HOME"); ok {
+			v = path.Join(home, rest)
+		}
+		// The home folder itself means that there is none.
+		if v = path.Clean(v); path.IsAbs(v) && v != path.Clean(home) {
+			return v, nil
+		}
+	}
+	return path.Join(home, "Pictures"), nil
+}

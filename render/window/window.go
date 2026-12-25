@@ -118,6 +118,10 @@ type Config struct {
 	// [gfx.DefaultBlocklist]; IgnoreBlocklist turns the check off.
 	Blocklist       []gfx.DriverRule
 	IgnoreBlocklist bool
+	// Vibration opens the controllers for [Plugin.Vibrate]. It adds no
+	// controller input to the game. Off by default, so that a game without
+	// vibration opens no device.
+	Vibration bool
 	// Logger receives the plugin's messages. Nil means slog.Default().
 	Logger *slog.Logger
 }
@@ -212,6 +216,7 @@ type Plugin struct {
 	acquired atomic.Int64
 
 	drops fileDrops // OS file drags and drops
+	motor motor     // main thread only
 }
 
 // hiddenAfter is how long gogpu may go without calling the draw callback
@@ -225,6 +230,8 @@ var (
 	_ platform.Window  = (*Plugin)(nil)
 	_ gfx.Surface      = (*Plugin)(nil)
 	_ core.FrameDriver = (*Plugin)(nil)
+
+	_ platform.Vibrator = (*Plugin)(nil)
 )
 
 // powerPreference is the adapter preference to ask gogpu for: env, from
@@ -260,7 +267,8 @@ func New(cfg Config) *Plugin {
 		WithResizable(!cfg.Fixed).
 		WithVSync(!cfg.NoVSync).
 		WithOptionalFeatures(gpupolicy.OptionalFeatures | optionalRayQueries).
-		WithContinuousRender(!cfg.onDemand())
+		WithContinuousRender(!cfg.onDemand()).
+		WithGamepads(cfg.Vibration)
 	gc.SwapchainPacing = cfg.SwapchainPacing
 	gc.PreferCanvasFormat = cfg.PreferCanvasFormat
 	if cfg.ScRGB || cfg.HDR10 {
@@ -644,6 +652,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 	}()
 	p.bindInput(app.Input())
 	p.bindDrops()
+	p.bindVibration()
 	p.gp.OnSuspended(func() { p.suspended.Store(true) })
 	p.gp.OnResumed(func() { p.suspended.Store(false) })
 

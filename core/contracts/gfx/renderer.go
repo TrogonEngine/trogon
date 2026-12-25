@@ -371,3 +371,17 @@ type Renderer interface {
 	// It does not close the device.
 	Close() error
 }
+
+// ViewCapturer is the optional picture taking of a [Renderer], found by type
+// assertion. Package render/photo uses it for screenshots.
+type ViewCapturer interface {
+	// KeepViews makes views of the window readable: while it is on,
+	// [Renderer.ReadView] returns their last picture too. Each costs a
+	// texture and a copy, so turn it on only for the frame to read.
+	KeepViews(on bool)
+	// ViewSize is the size in pixels of view i as last drawn, which for the
+	// window is not in the packet.
+	ViewSize(i int) (w, h uint32)
+	// HideUI leaves out every pass from [PassUI] on and the HUD.
+	HideUI(on bool)
+}

@@ -43,10 +43,6 @@ fn table_cube(k: u32, c: vec3<f32>) -> vec3<f32> {
          + table_entry(base + step.x + step.y + step.z - least) * (mid - lo) + table_entry(base + step.x + step.y + step.z) * lo;
 }
 
-fn from_srgb(c: vec3<f32>) -> vec3<f32> {
-    return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
-}
-
 // table_look is what the view's tables make of a linear colour, 0 to 1.
 fn table_look(rgb: vec3<f32>) -> vec3<f32> {
     let c = srgb(clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0)));

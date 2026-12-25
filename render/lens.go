@@ -313,7 +313,7 @@ func (r *Renderer) lensPost(t *viewTargets) (pipe gfx.PipelineID, group gfx.Bind
 		}
 	}
 	l := &t.lens
-	hud := t.surface && r.hud.scale > 0
+	hud := r.showsHUD(t)
 	air := r.shared.white
 	if t.volume.pipe != 0 {
 		air = t.volume.air

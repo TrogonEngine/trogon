@@ -100,7 +100,7 @@ func (p *Plugin) rebuildAfterLoss(app *core.App) error {
 		return fmt.Errorf("render: rebuilding the renderer: %w", err)
 	}
 	// These settings contain no device handles.
-	r.post, r.cfg.ToneCurve, r.cfg.PixelGI = p.r.post, p.r.cfg.ToneCurve, p.r.cfg.PixelGI
+	r.post, r.vision, r.cfg.ToneCurve, r.cfg.PixelGI = p.r.post, p.r.vision, p.r.cfg.ToneCurve, p.r.cfg.PixelGI
 	if err := r.uploadColorTables(p.r.look.tables.list); err != nil {
 		return errors.Join(err, r.Close())
 	}

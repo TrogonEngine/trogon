@@ -1915,13 +1915,14 @@ func (s *gpuEnvPass) Encode(b []byte) {
 	}
 }
 
-// gpuBlitPass is WGSL struct BlitPass (types.wgsl:255).
+// gpuBlitPass is WGSL struct BlitPass (types.wgsl:256).
 type gpuBlitPass struct {
 	Origin mgl32.Vec4
+	Vision [3]mgl32.Vec4
 }
 
 // gpuBlitPassSize is the size of BlitPass in bytes.
-const gpuBlitPassSize = 16
+const gpuBlitPassSize = 64
 
 // Encode writes s into b at the WGSL offsets. b has at least gpuBlitPassSize bytes; padding is left as it is.
 func (s *gpuBlitPass) Encode(b []byte) {
@@ -1929,9 +1930,14 @@ func (s *gpuBlitPass) Encode(b []byte) {
 	for i := range 4 {
 		putF32(b[0+i*4:], (s.Origin[i]))
 	}
+	for i1 := range 3 {
+		for i := range 4 {
+			putF32(b[16+i1*16+i*4:], (s.Vision[i1][i]))
+		}
+	}
 }
 
-// gpuSurfaceBox is WGSL struct SurfaceBox (types.wgsl:261).
+// gpuSurfaceBox is WGSL struct SurfaceBox (types.wgsl:263).
 type gpuSurfaceBox struct {
 	Region  mgl32.Vec4
 	Factors mgl32.Vec4
@@ -1975,7 +1981,7 @@ func (s *gpuSurfaceBox) Encode(b []byte) {
 	}
 }
 
-// gpuSurfaceDecals is WGSL struct SurfaceDecals (types.wgsl:272).
+// gpuSurfaceDecals is WGSL struct SurfaceDecals (types.wgsl:274).
 type gpuSurfaceDecals struct {
 	Boxes [8]gpuSurfaceBox
 	Count uint32
@@ -1993,7 +1999,7 @@ func (s *gpuSurfaceDecals) Encode(b []byte) {
 	putU32(b[1024:], s.Count)
 }
 
-// gpuShadowFace is WGSL struct ShadowFace (types.wgsl:280).
+// gpuShadowFace is WGSL struct ShadowFace (types.wgsl:282).
 type gpuShadowFace struct {
 	Matrix mgl32.Mat4
 	Params mgl32.Vec4
@@ -2019,7 +2025,7 @@ func (s *gpuShadowFace) Encode(b []byte) {
 	}
 }
 
-// gpuShadowTable is WGSL struct ShadowTable (types.wgsl:285).
+// gpuShadowTable is WGSL struct ShadowTable (types.wgsl:287).
 type gpuShadowTable struct {
 	Faces [96]gpuShadowFace
 }
@@ -2035,7 +2041,7 @@ func (s *gpuShadowTable) Encode(b []byte) {
 	}
 }
 
-// gpuCloudSky is WGSL struct CloudSky (types.wgsl:290).
+// gpuCloudSky is WGSL struct CloudSky (types.wgsl:292).
 type gpuCloudSky struct {
 	Place     mgl32.Vec4
 	Layer     mgl32.Vec4
@@ -2115,7 +2121,7 @@ func (s *gpuCloudSky) Encode(b []byte) {
 	}
 }
 
-// gpuAuroraSky is WGSL struct AuroraSky (types.wgsl:310).
+// gpuAuroraSky is WGSL struct AuroraSky (types.wgsl:312).
 type gpuAuroraSky struct {
 	Color  mgl32.Vec4
 	Crown  mgl32.Vec4
@@ -2151,7 +2157,7 @@ func (s *gpuAuroraSky) Encode(b []byte) {
 	}
 }
 
-// gpuOpticsSky is WGSL struct OpticsSky (types.wgsl:320).
+// gpuOpticsSky is WGSL struct OpticsSky (types.wgsl:322).
 type gpuOpticsSky struct {
 	Eye       mgl32.Vec4
 	SunDir    mgl32.Vec4
@@ -2199,7 +2205,7 @@ func (s *gpuOpticsSky) Encode(b []byte) {
 	}
 }
 
-// gpuFogVolume is WGSL struct FogVolume (types.wgsl:333).
+// gpuFogVolume is WGSL struct FogVolume (types.wgsl:335).
 type gpuFogVolume struct {
 	Inverse mgl32.Mat4
 	Fog     mgl32.Vec4
@@ -2233,7 +2239,7 @@ func (s *gpuFogVolume) Encode(b []byte) {
 	}
 }
 
-// gpuHeatVolumes is WGSL struct HeatVolumes (types.wgsl:343).
+// gpuHeatVolumes is WGSL struct HeatVolumes (types.wgsl:345).
 type gpuHeatVolumes struct {
 	Count   [4]uint32
 	Volumes [16]gpuFogVolume
@@ -2253,7 +2259,7 @@ func (s *gpuHeatVolumes) Encode(b []byte) {
 	}
 }
 
-// gpuFogVolumes is WGSL struct FogVolumes (types.wgsl:348).
+// gpuFogVolumes is WGSL struct FogVolumes (types.wgsl:350).
 type gpuFogVolumes struct {
 	Volumes [128]gpuFogVolume
 }
@@ -2269,7 +2275,7 @@ func (s *gpuFogVolumes) Encode(b []byte) {
 	}
 }
 
-// gpuSkyAir is WGSL struct SkyAir (types.wgsl:354).
+// gpuSkyAir is WGSL struct SkyAir (types.wgsl:356).
 type gpuSkyAir struct {
 	Eye       mgl32.Vec4
 	Shape     mgl32.Vec4
@@ -2329,7 +2335,7 @@ func (s *gpuSkyAir) Encode(b []byte) {
 	}
 }
 
-// gpuCameraLook is WGSL struct CameraLook (types.wgsl:371).
+// gpuCameraLook is WGSL struct CameraLook (types.wgsl:373).
 type gpuCameraLook struct {
 	Info           [4]uint32
 	TableAt        [4][4]uint32
@@ -2423,7 +2429,7 @@ func (s *gpuCameraLook) Encode(b []byte) {
 	}
 }
 
-// gpuCameraStyle is WGSL struct CameraStyle (types.wgsl:394).
+// gpuCameraStyle is WGSL struct CameraStyle (types.wgsl:396).
 type gpuCameraStyle struct {
 	Info     [4]uint32
 	Size     mgl32.Vec4
@@ -2905,8 +2911,9 @@ func gpuStructLayouts() []wgsl.StructLayout {
 			{Name: "params", Offset: 48, Size: 16},
 			{Name: "roughness", Offset: 64, Size: 256},
 		}},
-		{Name: "BlitPass", Size: 16, Align: 16, Fields: []wgsl.FieldLayout{
+		{Name: "BlitPass", Size: 64, Align: 16, Fields: []wgsl.FieldLayout{
 			{Name: "origin", Offset: 0, Size: 16},
+			{Name: "vision", Offset: 16, Size: 48},
 		}},
 		{Name: "SurfaceBox", Size: 128, Align: 16, Fields: []wgsl.FieldLayout{
 			{Name: "region", Offset: 0, Size: 16},
@@ -3147,7 +3154,7 @@ const groupBlitPass = 0
 func layoutBlitPass() gfx.BindGroupLayoutDesc {
 	return gfx.BindGroupLayoutDesc{Label: "blit_pass", Entries: []gfx.BindingLayout{
 		{Binding: 0, Visibility: gfx.StageVertex | gfx.StageFragment | gfx.StageCompute, Type: gfx.BindingTexture, Sample: gfx.SampleFloat, View: gfx.TextureDim2D},
-		{Binding: 1, Visibility: gfx.StageVertex | gfx.StageFragment | gfx.StageCompute, Type: gfx.BindingUniformBuffer, MinBindingSize: 16},
+		{Binding: 1, Visibility: gfx.StageVertex | gfx.StageFragment | gfx.StageCompute, Type: gfx.BindingUniformBuffer, MinBindingSize: 64},
 	}}
 }
 
@@ -3161,7 +3168,7 @@ type blitPassBindings struct {
 func (r *blitPassBindings) entries() []gfx.BindGroupEntry {
 	return []gfx.BindGroupEntry{
 		{Binding: 0, Texture: r.BlitSrc},
-		{Binding: 1, Buffer: r.BlitRect, Size: 16},
+		{Binding: 1, Buffer: r.BlitRect, Size: 64},
 	}
 }
 

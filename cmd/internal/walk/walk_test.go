@@ -39,7 +39,7 @@ type walkGame struct {
 
 // startWalk starts the game on a GPU backend, drawing offscreen at
 // width by height, and waits for the level to load.
-func startWalk(t *testing.T, device core.Plugin, width, height uint32) *walkGame {
+func startWalk(t *testing.T, device core.Plugin, width, height uint32, more ...core.Plugin) *walkGame {
 	t.Helper()
 	src := assetsplugin.NewMemSource()
 	for _, b := range testscene.Assets() {
@@ -48,10 +48,10 @@ func startWalk(t *testing.T, device core.Plugin, width, height uint32) *walkGame
 		}
 	}
 	game := walk.New()
-	app := core.NewApp(device, render.NewPlugin(render.Config{}),
+	app := core.NewApp(append(more, device, render.NewPlugin(render.Config{}),
 		worldplugin.New(), assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
 		scenerender.New(scenerender.Config{World: walk.WorldName, Width: width, Height: height}),
-		physicsplugin.New(), game)
+		physicsplugin.New(), game)...)
 	if err := app.Start(); err != nil {
 		if errors.Is(err, gfx.ErrNoAdapter) {
 			t.Skipf("no adapter: %v", err)

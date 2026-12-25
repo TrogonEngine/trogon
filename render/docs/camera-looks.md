@@ -131,6 +131,36 @@ Limits:
 | Large pixels | 0.13 ms |
 | Lines and dots | 0.44 ms |
 
+## Colour blindness
+
+`SetColorVision` puts a filter over the finished picture. It is a setting of the player or a tool for the developer, not a part of the scene.
+
+```go
+r := app.Resource[gfx.Renderer]()
+filter := r.(*render.Renderer)
+
+// The player's setting.
+filter.SetColorVision(render.ColorVision{Correct: render.Deuteranopia, Strength: 0.7})
+
+// What a player with deuteranopia sees of that.
+filter.SetColorVision(render.ColorVision{Correct: render.Deuteranopia, Strength: 0.7,
+	Simulate: render.Deuteranopia, Severity: 1})
+```
+
+| Kind | What it mixes up |
+| --- | --- |
+| `Protanopia` | Red with green, and red looks dark |
+| `Deuteranopia` | Red with green |
+| `Tritanopia` | Blue with green, and yellow with pink |
+
+`Correct` moves the differences that the eye misses into colours that it sees. `Simulate` comes after it. A `Severity` below 1 is a blend with normal vision, for the milder forms. Greys stay as they are in both.
+
+The filter is the last step of a view: after tone mapping, camera looks, outlines and every pass of the game, with the screens of `render/screenui` and the surface HUD in it. It works with every anti-aliasing mode and output format. A mirror or a screen in the scene is filtered with the view that shows it. Not covered are the picture that an application draws with `window.DrawFrame` or `window.DrawOverlay`, which lands on the window after the renderer, and the frames of `InterpolateView`.
+
+Off, which is the default, takes no pass, no texture and no pipeline, and the picture has the same bytes as without the feature. On, it needs one texture of the view's size and one draw over the screen. When a pass at `gfx.PassUI` made that texture and draw necessary already, the filter adds neither. Its pipeline is built in the background on first use, and the picture stays unfiltered until it is there.
+
+The correction is a compromise. In a comparison of random colours at full strength nearly every pair that looked alike came apart, but between 3 and 14 in 100 pairs that were easy to tell apart lost half their distance. So let the player choose the strength, and do not let a colour alone carry a meaning: add a shape, a pattern or a word. The simulation follows the model of Machado, Oliveira and Fernandes (2009). It is a check for a developer, and no substitute for asking players.
+
 ## In a scene
 
 `gfx.post_volume` is a box, a sphere or, without a size, the whole world. Its entity's position is the middle and its scale stretches it. It has a field for each setting of a look but `Halation.Threshold`. `Table` is the GUID of a `.cube` file among the assets. Until the file is loaded, the volume draws without it.

@@ -123,7 +123,7 @@ func (r *Renderer) ReadLinearView(view int) ([]mgl32.Vec4, error) {
 		return nil, gfx.ErrInvalidHandle
 	}
 	t := &r.views[view]
-	if (t.outFormat != hdrFormat && t.outFormat != gfx.FormatRGB10A2Unorm) || t.surface || t.out == 0 {
+	if (t.outFormat != hdrFormat && t.outFormat != gfx.FormatRGB10A2Unorm) || t.surface && !t.kept || t.out == 0 {
 		return nil, gfx.ErrUnsupported
 	}
 	pixels := make([]mgl32.Vec4, int(t.nativeW)*int(t.nativeH))
