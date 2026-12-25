@@ -1,6 +1,6 @@
 // Command sdkverify checks a candidate SDK update on two independent
 // consumers before anyone moves their pins: Waterworks and the lamps
-// example of Playtest. It only reports; it never writes to the SDK or to a
+// example of the SDK's playtest package. It only reports; it never writes to the SDK or to a
 // consumer's checkout.
 //
 // The update is the candidate SDK's go.mod (-to): its requirements are
@@ -11,7 +11,7 @@
 //
 // For each consumer it copies the revision -ref of its checkout with git
 // archive into a temporary directory. The lamps example becomes a module
-// of its own that requires Playtest at the version of that revision. Then,
+// of its own that requires the SDK at the version of that revision. Then,
 // with GOWORK=off and CGO_ENABLED=0, it:
 //
 //  1. baseline: builds ./..., reads the module graph, checks it against
@@ -69,7 +69,6 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	from := fs.String("from", "", "previous SDK go.mod; when set, only the pins and forks that differ are applied")
 	sdkVersion := fs.String("version", "", "also pin the SDK module itself at this version")
 	waterworks := fs.String("waterworks", "", "Waterworks checkout (default ../waterworks beside the SDK)")
-	playtest := fs.String("playtest", "", "Playtest checkout (default ../playtest beside the SDK)")
 	ref := fs.String("ref", "origin/main", "revision of each consumer to copy")
 	asJSON := fs.Bool("json", false, "print the report as JSON")
 	keep := fs.Bool("keep", false, "keep the temporary copies and print their path on standard error")
@@ -87,13 +86,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if out, err := r.output(ctx, "", "git", "rev-parse", "--show-toplevel"); err == nil {
 		top = strings.TrimSpace(out)
 	}
-	sibling := func(flagValue, name string) string {
-		if flagValue != "" || top == "" {
-			return flagValue
-		}
-		return filepath.Join(filepath.Dir(top), name)
+	if *waterworks == "" && top != "" {
+		*waterworks = filepath.Join(filepath.Dir(top), "waterworks")
 	}
-	consumers := defaultConsumers(sibling(*waterworks, "waterworks"), sibling(*playtest, "playtest"), *ref)
+	consumers := defaultConsumers(*waterworks, top, *ref)
 
 	tmp, err := os.MkdirTemp("", "trogon-sdkverify-")
 	if err != nil {
@@ -132,15 +128,15 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 }
 
 // defaultConsumers are the two independent consumers of NEXT-05.
-func defaultConsumers(waterworks, playtest, ref string) []consumer {
+func defaultConsumers(waterworks, sdk, ref string) []consumer {
 	return []consumer{
 		{
 			Name: "waterworks", Repo: waterworks, Ref: ref,
 			Routes: []route{{Name: "scenarios", Package: "./cmd/playtest"}},
 		},
 		{
-			Name: "lamps", Repo: playtest, Ref: ref, Path: "example/lamps",
-			Module: "lamps", Parent: "github.com/trogonengine/trogon/playtest",
+			Name: "lamps", Repo: sdk, Ref: ref, Path: "playtest/example/lamps",
+			Module: "lamps", Parent: "github.com/trogonengine/trogon",
 			Routes: []route{{Name: "scenarios", Package: "./cmd/lamps-playtest", Dir: "testdata"}},
 		},
 	}

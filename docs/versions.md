@@ -27,7 +27,7 @@ go run ./tools/sdkverify -from v0.1.0-alpha.11:go.mod -to v0.1.0-alpha.12:go.mod
 go run ./tools/sdkverify -to go.mod -version v0.1.0-alpha.12 -json
 ```
 
-Without `-from`, it applies every pin and fork of the candidate. With `-from`, it applies only the changes. When comparing older manifests that use `replace`, the verifier reports a fork as `missing` if the consumer uses the upstream module and `wrong` if it uses a different replacement. The tool exits 1 when a consumer does not build, an intended fork is missing or wrong, the update changes a route result, or the revert does not restore the baseline. Checkouts default to `../waterworks` and `../playtest` beside the SDK. Use `-waterworks`, `-playtest` and `-ref` to override them.
+Without `-from`, it applies every pin and fork of the candidate. With `-from`, it applies only the changes. When comparing older manifests that use `replace`, the verifier reports a fork as `missing` if the consumer uses the upstream module and `wrong` if it uses a different replacement. The tool exits 1 when a consumer does not build, an intended fork is missing or wrong, the update changes a route result, or the revert does not restore the baseline. The lamps example comes from the SDK checkout itself. Waterworks defaults to `../waterworks` beside it. Use `-waterworks` and `-ref` to override them.
 
 ## Automatic releases
 
