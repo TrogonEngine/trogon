@@ -147,6 +147,11 @@ func inputEvent(e agent.InputEvent) (core.InputEvent, error) {
 		if e.Kind == "disconnect" {
 			ev.Kind = core.InputDisconnect
 		}
+	case "touch", "touch_cancel":
+		ev.Kind, ev.Device = core.InputTouch, core.DeviceTouch
+		if e.Kind == "touch_cancel" {
+			ev.Kind = core.InputTouchCancel
+		}
 	default:
 		return ev, fmt.Errorf("unknown kind %q", e.Kind)
 	}
@@ -158,12 +163,18 @@ func inputEvent(e agent.InputEvent) (core.InputEvent, error) {
 		ev.Device = core.DeviceMouse
 	case "gamepad":
 		ev.Device = core.DeviceGamepad
+	case "touch":
+		ev.Device = core.DeviceTouch
 	default:
 		return ev, fmt.Errorf("unknown device %q", e.Device)
 	}
 	switch {
 	case e.Pad > core.MaxPads || e.Pad != 0 && ev.Device != core.DeviceGamepad:
 		return ev, fmt.Errorf("pad %d: it needs device gamepad and a number up to %d", e.Pad, core.MaxPads)
+	case (ev.Kind == core.InputTouch || ev.Kind == core.InputTouchCancel) && ev.Device != core.DeviceTouch:
+		return ev, fmt.Errorf("%s events need device touch", e.Kind)
+	case ev.Device == core.DeviceTouch && e.Code >= core.MaxTouches:
+		return ev, fmt.Errorf("finger %d: a touch screen has fingers 0 to %d", e.Code, core.MaxTouches-1)
 	case (ev.Kind == core.InputPress || ev.Kind == core.InputRelease) && e.Code >= core.InputCodes:
 		return ev, fmt.Errorf("code %d is out of range", e.Code)
 	case ev.Kind == core.InputAxis && (ev.Device != core.DeviceGamepad || e.Code >= core.GamepadAxes):

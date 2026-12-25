@@ -51,6 +51,7 @@ func (s *InputSnapshot) hashTo(h *StateHasher) {
 	}
 	s.pads.hashTo(h)
 	h.Int64(int64(s.last))
+	s.hashTouches(h)
 	h.Float32(s.pointerX)
 	h.Float32(s.pointerY)
 }
