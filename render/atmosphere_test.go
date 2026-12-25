@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/go-gl/mathgl/mgl32"
 
@@ -79,15 +80,20 @@ func (s *stage) draw() *image.NRGBA {
 	return s.read()
 }
 
-// finish renders until every pipeline of the frame is there.
+// finish renders until the frame is complete. That takes thousands of frames
+// on a fast graphics card, because the processor makes the cloud noise.
 func (s *stage) finish() {
 	s.t.Helper()
-	for range 2000 {
+	start := time.Now()
+	for i := 0; ; i++ {
 		if err := s.r.Render(s.p); err != nil {
 			s.t.Fatal(err)
 		}
 		if !s.r.lastIncomp {
-			break
+			return
+		}
+		if i >= 2000 && time.Since(start) > 30*time.Second {
+			s.t.Fatal("the frame stays incomplete")
 		}
 		waitSettled(s.t, s.r.Pipelines())
 	}
