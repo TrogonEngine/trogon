@@ -1,0 +1,10 @@
+{
+  "name": "trogon-studio",
+  "title": "Trogon Studio",
+  "maintainer": "TrogonEngine <trogonengine@users.noreply.github.com>",
+  "icon": "packaging/icon.png",
+  "package": "editor/cmd/studio",
+  "check": [
+    "-version"
+  ]
+}

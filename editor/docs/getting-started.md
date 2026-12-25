@@ -40,6 +40,10 @@ Choose **Build game** at the foot of the Studio menu. Pick the system and a fold
 
 ## Open your project
 
+### Download Studio
+
+From v0.4.0, each [Trogon release](https://github.com/TrogonEngine/trogon/releases) has Studio for 64-bit Linux and Windows as a ZIP, a `.deb` and a Windows installer. The files are unsigned, so Windows warns on the first start. This copy does not update itself. Building a game from Studio still needs Go.
+
 ### Install Studio with automatic updates
 
 Install the standalone `studio` command once. It builds the current main revision. Keep Go on your PATH so Studio can build future releases. [Manage update timing and live reload](#manage-updates).
