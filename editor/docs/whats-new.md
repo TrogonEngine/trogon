@@ -1,6 +1,6 @@
 # What is new in Studio
 
-These are the changes since v0.2.0. The [changelog](../CHANGELOG.md) lists every release. [Set up Studio](getting-started.md) shows how to use them.
+These are the changes since v0.2.0. The [changelog](../../CHANGELOG.md) lists every release. [Set up Studio](getting-started.md) shows how to use them.
 
 ## Added
 
@@ -153,6 +153,7 @@ These are the changes since v0.2.0. The [changelog](../CHANGELOG.md) lists every
 - UI Design: see a button as it looks at rest, under the pointer, pressed, with the focus and turned off
 - UI Design: play a screen with the keyboard, the mouse or, on Linux, a gamepad. Marks show where the focus goes next, and buttons open other screens
 - UI Design: **Play over the scene** runs the open scene under the screen, as the player sees it
+- **File history**: see which files changed, compare them with older versions and roll one file or the whole project back
 
 ## Changed
 

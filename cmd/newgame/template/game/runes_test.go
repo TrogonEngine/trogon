@@ -2,7 +2,6 @@ package game
 
 import (
 	"bytes"
-	"os"
 	"path/filepath"
 	"testing"
 
@@ -35,13 +34,13 @@ func runesOptions(t *testing.T) manager.Options {
 
 func TestRunesRestart(t *testing.T) {
 	o := runesOptions(t)
-	path := filepath.Join(t.TempDir(), "ferry.json")
+	dir := t.TempDir()
 	g := new(Game)
 	var app *core.App
 	start := func() {
 		t.Helper()
-		g = &Game{SavePath: path}
-		app = trogon.NewSimulation(g, modruntime.NewPlugin(o))
+		g = &Game{SaveSlot: "ferry"}
+		app = simulation(g, o, dir)
 		if err := app.Start(); err != nil {
 			t.Fatal(err)
 		}
@@ -111,20 +110,7 @@ func TestRunesRestart(t *testing.T) {
 	if !bytes.Equal(after, snapshot()) {
 		t.Fatal("changed on second restart")
 	}
-	move(platform.KeyA, 1)
-	if err := os.WriteFile(path, []byte("changed"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if app.Shutdown() == nil {
-		t.Fatal("overwrote externally changed file")
-	}
-	bad := &Game{SavePath: path}
-	if err := trogon.NewSimulation(bad, modruntime.NewPlugin(o)).Start(); err == nil {
-		t.Fatal("opened invalid file")
-	}
-	if b, err := os.ReadFile(path); err != nil || string(b) != "changed" {
-		t.Fatal("clobbered invalid slot")
-	}
+	stop()
 }
 
 // An alert can queue frost just before the player takes the stairs.

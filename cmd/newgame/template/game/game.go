@@ -15,6 +15,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/saves"
 	"github.com/trogonengine/trogon/mods/actors"
 	"github.com/trogonengine/trogon/mods/encounters"
 	"github.com/trogonengine/trogon/mods/placements"
@@ -53,8 +54,11 @@ type Game struct {
 	Appearance, Motion     string
 	WalkMotion, CastMotion string
 	Moving, Focused        bool
-	SavePath               string
-	slotHash               [32]byte
+	SaveSlot               string // continued on start and saved on exit, "" for neither
+	LoadBackup             bool   // start from the backup of SaveSlot
+	saves                  *saves.Plugin
+	savedAt                uint64 // tick of the last autosave
+	saving                 bool
 	ticks                  uint64
 	rate                   int
 	played                 bool
@@ -88,6 +92,9 @@ func (g *Game) Won() bool {
 // Build registers the rules. They run once per tick, 60 times a second
 // whatever the frame rate, so the same inputs always give the same game.
 func (g *Game) Build(app *core.App) error {
+	if err := app.AddSystem(core.Update, core.System{Name: "game.autosave", Run: g.autosave}); err != nil {
+		return err
+	}
 	return app.MustResource[world.Systems]().AddSystem(core.FixedUpdate, world.System{
 		Decl: core.System{
 			Name:     "game.walk",
@@ -137,8 +144,8 @@ func (g *Game) Init(app *core.App) error {
 	if err := g.initMods(app, store); err != nil {
 		return err
 	}
-	if g.SavePath != "" {
-		if err := g.loadSlot(); err != nil {
+	if g.SaveSlot != "" {
+		if err := g.loadSlot(app); err != nil {
 			return err
 		}
 	}

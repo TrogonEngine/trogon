@@ -46,6 +46,7 @@ type sheetRow struct {
 	icon, label, note, key string
 	id                     string // for the access tree, when labels repeat
 	heading                bool
+	raw                    bool   // the label is not a text of Studio
 	off                    string // why it cannot be chosen
 	mark                   bool   // the one that is current
 	dim                    bool
@@ -386,11 +387,11 @@ func (e *studio) paintSheet(p painter) {
 		r = image.Rect(p.size.X-sheetSide-12, topH+12, p.size.X-12, p.size.Y-footH-12)
 	default:
 		w := min(sheetW, p.size.X-40)
-		h := min(head+tail+sheetRowH*max(1, len(s.all))+8, p.size.Y-2*48, 580)
+		h := min(head+tail+sheetRowH*max(1, len(s.all))+8, p.size.Y-2*36, 580)
 		if s.enter != nil {
 			h = head + tail + 40
 		}
-		y := max(48, (p.size.Y-h)/3)
+		y := max(36, (p.size.Y-h)/3)
 		r = image.Rect((p.size.X-w)/2, y, (p.size.X+w)/2, y+h)
 	}
 	s.area = r
@@ -516,8 +517,10 @@ func (e *studio) paintSheetRows(p painter, area image.Rectangle) {
 		if it.swatch {
 			p.box(image.Rect(x-1, mid-8, x+15, mid+8), 3, it.ink, theme.Bevel)
 			x += 24
-		} else if it.icon != "" {
-			p.icon(it.icon, x+7, mid, 14, tint)
+		} else if it.icon != "" || it.raw {
+			if it.icon != "" {
+				p.icon(it.icon, x+7, mid, 14, tint)
+			}
 			x += 24
 		}
 		if it.key != "" {
@@ -529,7 +532,11 @@ func (e *studio) paintSheetRows(p painter, area image.Rectangle) {
 		if it.off != "" {
 			note = sentence(errorText(it.off))
 		}
-		end := p.text(image.Rect(x, r.Min.Y, x1, r.Max.Y), it.label, theme.Body, fg, it.mark)
+		words := p
+		if it.raw {
+			words = p.own()
+		}
+		end := words.text(image.Rect(x, r.Min.Y, x1, r.Max.Y), it.label, theme.Body, fg, it.mark)
 		if room := image.Rect(end+14, r.Min.Y, x1-4, r.Max.Y); room.Dx() >= 40 {
 			p.put(room, note, theme.Small, noteTint, false, alignRight)
 		}

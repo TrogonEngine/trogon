@@ -80,4 +80,4 @@ One test starts a process that panics on purpose, to check the crash report.
 
 Trogon is before 1.0, so a release can change an API or a file format in place. The engine modules share one [version](../VERSION) and tag. See the [release policy](https://trogonengine.github.io/docs/trogon/versions/).
 
-No license has been chosen for this module yet.
+[GPL v3](../LICENSE).

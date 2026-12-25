@@ -54,7 +54,7 @@ func (e *studio) openMainMenu() {
 		var rows []sheetRow
 		for _, it := range [][2]string{
 			{"scene.new", "add"}, {"scene.open", "assets"}, {"project.open", "scene-file"}, {"file.save", "save"},
-			{"edit.history", "undo"}, {"view.assets", "cube"}, {"help.commands", "search"}, {"help.shortcuts", "button"}, {"help.tour", "flag"}, {"help.docs", "text"}, {"project.settings", "settings"}, {"studio.settings", "settings"},
+			{"edit.history", "undo"}, {"files.history", "copy"}, {"view.assets", "cube"}, {"help.commands", "search"}, {"help.shortcuts", "button"}, {"help.tour", "flag"}, {"help.docs", "text"}, {"project.settings", "settings"}, {"studio.settings", "settings"},
 		} {
 			c := findCommand(list, it[0])
 			if c.id == "view.assets" && !e.applies(c) {

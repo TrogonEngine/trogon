@@ -251,8 +251,8 @@ into temporary simulations and commit them together. The starter's
 `Game.SaveMods` and `Game.RestoreMods` do this for the journal, combat,
 patrols, progression, shops, containers, pending enemy drops, spell effects,
 animation and the mod clock.
-The starter's optional `-save FILE` also persists player position and beacon
-state. Choose a different file for each game build and loadout.
+The starter's optional `-save NAME` also persists player position and beacon
+state. Choose a different name for each loadout.
 
 ## Resolve a conflict and share the result
 

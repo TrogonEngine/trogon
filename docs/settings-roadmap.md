@@ -134,3 +134,5 @@ The [desktop packager](../packaging/README.md#desktop-game-archives) covers part
 For S36, [map bundles](asset-checks.md#build-a-map-bundle) follow references from selected entries. [Content specs](../packaging/README.md#select-content-for-a-build) support multiple roots, filters and required paths. Asset-only rebuilds retain a verified executable. File patches reconstruct the clean ZIP and account for removals. Games must declare runtime-only dependencies. Studio controls for the packaging workflow remain open.
 
 For S22 and S37, the editor launch adapter accepts simulated facts or probes the host graphics adapter. It matches the target, device class and reported memory budget. The sample exercises texture residency, voice limits, channel layout, sample rate and unknown-device fallback. Studio exposes the mixer controls under **Modules → Audio mixer**. Bus routing, ducking, stream buffers and switching live sound devices remain open.
+
+S41 has cloud saves and achievements in [core/online](../core/online/README.md), with an offline provider for tests. Matchmaking, provider selection in Studio and adapters for real stores are still open.

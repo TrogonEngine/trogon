@@ -1,8 +1,19 @@
 # Commands built at the repository root. Folders with these names stay visible.
 /assetbake
+/assetlink
+/effectgen
+/finishes
 /framebudget
+/logic
+/looks
+/mcp-bridge
+/neuraltex
 /newgame
+/prism
+/qualify
 /scenefmt
+/splats
+/studio
 /together
 /toolcheck
 /window
@@ -32,8 +43,6 @@ __debug_bin*
 /dist/
 /tmp/
 *.log
-# Recorded evidence is kept.
-!/workspace/output/**/*.log
 
 # Python
 __pycache__/
@@ -55,3 +64,6 @@ __pycache__/
 *~
 .DS_Store
 Thumbs.db
+
+# Blender backups
+*.blend[1-9]

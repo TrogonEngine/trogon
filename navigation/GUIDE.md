@@ -1,6 +1,6 @@
 # Pathfinding and crowds
 
-Find paths across grids and steer crowds along them. Areas can cost more, doors can close, and links cover jumps, ladders and teleports. The same input gives the same result to the last bit.
+Find paths across grids and steer crowds along them. Areas can cost more, doors can close, and links cover jumps, ladders and teleports, on grids and on meshes. The same input gives the same result to the last bit.
 
 ## Install
 
@@ -69,7 +69,9 @@ The [example](example_test.go) adds mud, a jump and an agent that walks the path
 | Bake a navigation mesh from level geometry | `BakeMesh`; `colliders.Solid` and `colliders.Ground` convert physics colliders |
 | Re-bake the tiles a moved collider reaches | `Mesh.Rebake` |
 | Find a path, cast a ray or snap a point on a mesh | `MeshQuery.Find`, `MeshQuery.Raycast`, `Mesh.Nearest` |
+| Join ground on a mesh by jumps, ladders and doors | `Mesh.WithLinks`, `Mesh.WithLink`; `MeshPath.Hops` says where to play the action |
 | Reuse recent corridors | `NewPathCache`, `MeshQuery.Cache` |
+| Save a mesh and load it | `Mesh.MarshalBinary`, `Mesh.UnmarshalBinary` |
 
 ## Grids and costs
 
@@ -163,7 +165,37 @@ The mesh is baked in square tiles of `TileSize` cells. When a collider moves, is
 
 `MeshQuery.Find` snaps both ends to the mesh within `Extents`, runs A* over the polygons, and pulls a string through the corridor. Corners of the path touch walls and polygon corners. A path that cannot reach the goal ends at the closest point the search reached; `Reason` says why. Searches start and end at the centres of their polygons, so the corridor depends on the two polygons alone. A `PathCache` reuses it for any points in the same pair, until a tile the search touched is rebaked. A query reuses its memory, so a warm one allocates nothing. Use one query per goroutine.
 
-Not yet built: links for jumps, ladders and doors between polygons; obstacles that move without a rebake; a detail mesh, so heights inside a polygon that spans a bend between a slope and flat ground are only approximate; crowds on meshes; and loading a mesh from its bytes.
+`UnmarshalBinary` loads a mesh from the bytes of `MarshalBinary` without the solids, and refuses damaged bytes. A loaded mesh gives the same paths and can be rebaked.
+
+### Jumps, ladders and doors
+
+A [`MeshLink`](meshlinks.go) leads from one place of the mesh to another where no ground does. It has the fields of a grid's `Link`: a `Kind` that the game defines, both ends, a `Cost`, `TwoWay` and `Disabled`. Here the ends are points in metres, and the cost is in metres of plain ground.
+
+~~~go
+mesh, err = mesh.WithLinks([]nav.MeshLink{
+    {Kind: "jump", From: ledge, To: yard, Cost: 3},
+    {Kind: "door", From: hall, To: cellar, Cost: 2, TwoWay: true, Disabled: true},
+})
+if err != nil { return err }
+mesh, err = mesh.WithLink(1, true) // the door opens; nothing is baked
+if err != nil { return err }
+
+path := query.Find(mesh, from, to)
+for _, hop := range path.Hops {
+    play(hop.Kind, path.Points[hop.Step], path.Points[hop.Step+1])
+}
+~~~
+
+Between `Points[Step]` and `Points[Step+1]` the agent takes the link. It walks straight between all other points. `NewProfile` names the kinds that an agent cannot take.
+
+- For a door, bake the level with the door shut and put a link across it. The ends go where an agent stands before and behind the door, at least its radius away.
+- The ends snap to the closest ground, up to two agent radii and a cell to the side and half the agent's height up or down. `Mesh.LinkEnds` returns where they landed, or false when an end has no ground or both share a polygon.
+- `Rebake` keeps the links and looks for their ground again. `MarshalBinary` includes them.
+- A `PathCache` drops the paths that a change to a link can affect. `WithLinks` makes it drop them all, so set the links once and use `WithLink` while the game runs.
+- A link that costs less than the walk between its ends, such as a teleport, makes every search on the mesh look at more polygons, even while it is disabled.
+- `Raycast` and `Neighbours` ignore links.
+
+Not yet built: obstacles that move without a rebake; a detail mesh, so heights inside a polygon that spans a bend between a slope and flat ground are only approximate; and crowds on meshes.
 
 ## Test
 
@@ -175,4 +207,4 @@ GOWORK=off CGO_ENABLED=0 go test -short ./...
 
 Trogon is before 1.0, so a release can change an API or a file format in place. The engine modules share one [version](../VERSION) and tag. See the [release policy](https://trogonengine.github.io/docs/trogon/versions/).
 
-No license has been chosen for this module yet.
+[GPL v3](../LICENSE).

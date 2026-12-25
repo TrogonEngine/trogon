@@ -2,18 +2,17 @@ package game
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/trogon"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/mods/manager"
-	modruntime "github.com/trogonengine/trogon/mods/runtime"
 )
 
 func salvageOptions(t *testing.T) manager.Options {
@@ -34,10 +33,13 @@ type voyage struct {
 	t   *testing.T
 }
 
-func launch(t *testing.T, o manager.Options, path string) *voyage {
+func launch(t *testing.T, o manager.Options, dir string) *voyage {
 	t.Helper()
-	g := &Game{SavePath: path, LootSeed: 912}
-	app := trogon.NewSimulation(g, modruntime.NewPlugin(o))
+	g := &Game{LootSeed: 912}
+	if dir != "" {
+		g.SaveSlot = "ferry"
+	}
+	app := simulation(g, o, dir)
 	if err := app.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -86,8 +88,8 @@ func (v *voyage) snapshot() []byte {
 func TestSalvage(t *testing.T) {
 	const box, key, ring = "salvage:chest", "salvage:key", "salvage:ring"
 	o := salvageOptions(t)
-	path := filepath.Join(t.TempDir(), "salvage.json")
-	v := launch(t, o, path)
+	dir := t.TempDir()
+	v := launch(t, o, dir)
 	v.press(platform.KeyD, 15)
 	v.press(platform.KeyF, 1)
 	if b, ok := v.Containers.Get(box); !ok || b.Opened || v.Journal.Count(key) != 0 {
@@ -130,7 +132,7 @@ func TestSalvage(t *testing.T) {
 	}
 	before := v.snapshot()
 	v.stop()
-	v = launch(t, o, path)
+	v = launch(t, o, dir)
 	if !bytes.Equal(v.snapshot(), before) {
 		t.Fatal("contents changed across restart")
 	}
@@ -149,7 +151,7 @@ func TestSalvage(t *testing.T) {
 	v.advance(100)
 	after := v.snapshot()
 	v.stop()
-	v = launch(t, o, path)
+	v = launch(t, o, dir)
 	if !bytes.Equal(after, v.snapshot()) {
 		t.Fatal("open chest changed across restart")
 	}
@@ -158,9 +160,10 @@ func TestSalvage(t *testing.T) {
 		t.Fatal("opening empty chest repeated rewards")
 	}
 	// The world seed belongs to the playthrough.
-	other := &Game{SavePath: path, LootSeed: 1}
-	if err := trogon.NewSimulation(other, modruntime.NewPlugin(o)).Start(); err == nil {
-		t.Fatal("resumed with a different seed")
+	v.stop()
+	other := &Game{SaveSlot: "ferry", LootSeed: 1}
+	if err := simulation(other, o, dir).Start(); err == nil || errors.Is(err, core.ErrInstanceLocked) {
+		t.Fatal("resumed with a different seed", err)
 	}
 }
 

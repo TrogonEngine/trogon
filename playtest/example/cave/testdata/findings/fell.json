@@ -1,0 +1,38 @@
+{
+	"kind": "fell",
+	"place": [
+		30.75,
+		6.375,
+		0
+	],
+	"inputs": [
+		{
+			"input": "jump right",
+			"ticks": 20
+		},
+		{
+			"input": "right",
+			"ticks": 52
+		},
+		{
+			"input": "jump right",
+			"ticks": 28
+		},
+		{
+			"input": "right",
+			"ticks": 36
+		},
+		{
+			"input": "jump right",
+			"ticks": 33
+		}
+	],
+	"hash": "3d7a9ac9c6a149cc",
+	"seeds": [
+		1,
+		2,
+		3,
+		4
+	],
+	"count": 129
+}
