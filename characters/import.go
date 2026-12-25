@@ -173,7 +173,7 @@ func bindPose(doc *gltf.Document) (string, map[string]bool, error) {
 			if mats, err = modeler.ReadInverseBindMatrices(doc, doc.Accessors[a], nil); err != nil {
 				return "", nil, fmt.Errorf("skin %d inverse bind matrices: %w", si, err)
 			}
-			if len(mats) != len(s.Joints) {
+			if len(mats) < len(s.Joints) { // more are allowed, and unused
 				return "", nil, fmt.Errorf("skin %d has %d joints but %d inverse bind matrices", si, len(s.Joints), len(mats))
 			}
 		}
