@@ -516,6 +516,7 @@ func TestFixedJobsCaptureRestore(t *testing.T) {
 			if f.q.Len() != 2 {
 				t.Fatalf("Len after restore = %d, want 2 (a, b)", f.q.Len())
 			}
+			synctest.Wait() // for the job "after", which may not have started yet
 			before := runs.Load()
 			if got := f.join(3); !slices.Equal(jobValues(got), []int{1}) {
 				t.Fatalf("restored tick 3 delivered %v", jobValues(got))
