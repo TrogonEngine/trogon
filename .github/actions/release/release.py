@@ -153,6 +153,9 @@ def publish_notes(repo, version, body):
     if "-" in version:
         args.append("--prerelease")
     subprocess.run(args, input=body, text=True, check=True)
+    if path := os.getenv("GITHUB_OUTPUT"):
+        with open(path, "a", encoding="utf-8") as out:
+            print(f"tag={version}", file=out)
 
 
 def first_entry(changelog, version):

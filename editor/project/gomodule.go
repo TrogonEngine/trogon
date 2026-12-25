@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"golang.org/x/mod/modfile"
+	"golang.org/x/mod/module"
 	"golang.org/x/mod/semver"
 )
 
@@ -68,9 +69,17 @@ func engineVersion() string {
 	if !ok {
 		return ""
 	}
+	return releasedEngine(info)
+}
+
+// releasedEngine is the published version of the engine in a build: one from
+// the module proxy, or a tag built from an unmodified checkout, as the files
+// of a GitHub release are. Other commits may exist on this computer only.
+func releasedEngine(info *debug.BuildInfo) string {
 	if info.Main.Path == engineModule {
-		if info.Main.Sum != "" && semver.IsValid(info.Main.Version) {
-			return info.Main.Version
+		v := info.Main.Version
+		if semver.IsValid(v) && (info.Main.Sum != "" || semver.Build(v) == "" && !module.IsPseudoVersion(v)) {
+			return v
 		}
 		return ""
 	}

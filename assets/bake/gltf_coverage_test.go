@@ -154,16 +154,15 @@ func TestImportTextureTransform(t *testing.T) {
 		t.Errorf("warnings: %s", w)
 	}
 	m := out["mesh/0"].(*assets.Mesh)
-	// uv' = T R S uv: (1, 0) scales to (2, 0), turns counter-clockwise to
-	// (0, 2) and moves to (0.5, 2.25); (0, 1) to (0, 3), (-3, 0) and
-	// (-2.5, 0.25).
-	for v, want := range [][]float32{{0.5, 0.25}, {0.5, 2.25}, {-2.5, 0.25}} {
+	// uv' = T R S uv: (1, 0) scales to (2, 0), turns to (0, -2) and moves to
+	// (0.5, -1.75); (0, 1) to (0, 3), (3, 0) and (3.5, 0.25).
+	for v, want := range [][]float32{{0.5, 0.25}, {0.5, -1.75}, {3.5, 0.25}} {
 		if got := attr(t, m, assets.AttrUV0, v, 2); !near32(got, want, 1e-6) {
 			t.Errorf("UV of vertex %d = %v, want %v", v, got, want)
 		}
 	}
-	// Generated tangents follow the transformed UVs: +U now points along -Y.
-	if got := attr(t, m, assets.AttrTangent, 0, 3); !near32(got, []float32{0, -1, 0}, 1e-6) {
+	// Generated tangents follow the transformed UVs: +U now points along +Y.
+	if got := attr(t, m, assets.AttrTangent, 0, 3); !near32(got, []float32{0, 1, 0}, 1e-6) {
 		t.Errorf("tangent = %v", got)
 	}
 	// texCoord in the extension moves the slot to UV set 1, whose UVs take

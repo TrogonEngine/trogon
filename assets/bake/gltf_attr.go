@@ -126,8 +126,10 @@ func (im *gltfImport) color(a, n int) ([][4]float32, error) {
 }
 
 // uvTransform is a KHR_texture_transform: uv' = T(offset) R(rotation)
-// S(scale) uv, the rotation counter-clockwise in UV space (the extension's
-// GLSL matrices are column-major: u' = cos u - sin v, v' = sin u + cos v).
+// S(scale) uv. V points down, so a turn counter-clockwise as one sees it is
+// u' = cos u + sin v, v' = cos v - sin u. The GLSL in the extension's text
+// has the other sign, but Khronos's TextureTransformTest and its renderer
+// turn this way.
 type uvTransform struct {
 	offset   [2]float64
 	rotation float64
@@ -177,8 +179,8 @@ func (t uvTransform) apply(uv [2]float32) [2]float32 {
 	s, c := math.Sincos(t.rotation)
 	u, v := mul(float64(uv[0]), t.scale[0]), mul(float64(uv[1]), t.scale[1])
 	return [2]float32{
-		float32(mul(c, u) - mul(s, v) + t.offset[0]),
-		float32(mul(s, u) + mul(c, v) + t.offset[1]),
+		float32(mul(c, u) + mul(s, v) + t.offset[0]),
+		float32(mul(c, v) - mul(s, u) + t.offset[1]),
 	}
 }
 

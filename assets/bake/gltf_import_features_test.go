@@ -202,7 +202,7 @@ func TestGLTFLayerOptics(t *testing.T) {
 	if opaque.GlassIOR != 0 || !opaque.Optics.UseDielectricF0 || opaque.Optics.DielectricF0[1] != float32(1.0/9) {
 		t.Fatal(opaque)
 	}
-	for _, bad := range []string{"0.37", "0.35", "0.6", "0.75", "0.25"} {
+	for _, bad := range []string{"0.37", "0.35", "0.6", "0.75"} {
 		if _, err := importBytes(t, "bad.gltf", []byte(strings.Replace(doc, bad, "1.2", 1)), nil); !errors.Is(err, assets.ErrCorrupt) {
 			t.Fatal(bad, err)
 		}

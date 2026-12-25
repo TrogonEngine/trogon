@@ -164,6 +164,7 @@ jobs:
   release:
     outputs:
       head: ${{ steps.release.outputs.head }}
+      tag: ${{ steps.release.outputs.tag }}
     needs: [check, guard]
     if: github.repository == 'TrogonEngine/trogon' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
@@ -180,6 +181,22 @@ jobs:
         uses: ./.github/actions/release
         with:
           token: ${{ github.token }}
+
+  # A tag pushed with the token of a workflow starts no other workflow. Studio
+  # gets a run of its own, because the next push to main cancels this one.
+  studio:
+    needs: release
+    if: needs.release.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: gh workflow run studio.yml --ref "$TAG"
 
   # Never check out generated PR code with Actions write access.
   generated-checks:
