@@ -544,6 +544,7 @@ func TestPeerMemory(t *testing.T) {
 		// Nobody reads, so everything fills up.
 		p.SendBulk(blob)
 		_ = p.SendState(blob[:MaxState])
+		_ = p.SendVoice(blob[:MaxVoice])
 		if p.SendCommand(tick[p], blob[:MaxCommand]) == nil {
 			p.SendHash(tick[p], 0)
 			tick[p]++

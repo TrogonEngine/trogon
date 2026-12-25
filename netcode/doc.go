@@ -17,7 +17,8 @@
 //   - The bulk channel: a reliable stream of bytes, for a checkpoint. It is
 //     paced and leaves room for the commands.
 //   - States: datagrams that are sent once and may get lost, for a server that
-//     owns the world. Package replicate builds on them.
+//     owns the world. Package replicate builds on them. Pieces of voice travel
+//     the same way beside them, for package voice.
 //
 // The protocol reads no clock and starts no goroutines: the caller passes
 // the time, and one Poll and one Flush a frame do all the work. Only UDP
@@ -112,15 +113,16 @@
 //   - [BulkWindow], 512 chunks of 1100 bytes for each direction. It caps the
 //     bulk channel at 560 kB for each round trip, 2.8 MB/s at 200 ms.
 //   - [MaxState], 1171 bytes for a state, and [StateWindow], 64 states that
-//     wait to be taken. A new one then replaces the oldest.
+//     wait to be taken. A new one then replaces the oldest. [MaxVoice], 512
+//     bytes, is the same for a piece of voice.
 //   - [ReplayWindow], 1024 packets: how late a packet may be.
 //
 // A Peer takes about 20 kB, up to [CommandBuffer] more for each direction of
-// the commands as their size needs it, 75 kB once states arrive, and 570 kB more for each direction of
+// the commands as their size needs it, 75 kB once states arrive, 33 kB for voice, and 570 kB more for each direction of
 // the bulk channel once it is used: under [MaxPeerMemory] in all. Sending and
 // receiving packets allocates nothing, apart from the step to the next key
 // and the command buffers growing.
 package netcode
 
 // MaxPeerMemory is an upper limit for the memory of one Peer, in bytes.
-const MaxPeerMemory = 1380 << 10
+const MaxPeerMemory = 1420 << 10
