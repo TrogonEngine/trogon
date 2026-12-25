@@ -381,6 +381,18 @@ In **Settings → Saving & recovery**, choose how often to save. The default is 
 
 **Save on focus loss** and **Save before Play** are independent of the timer and off by default. If saving before Play fails, Studio keeps your edits open.
 
+### Go back to an older version of a file
+
+**File history** in the Studio menu shows every file that was added, edited or deleted in the project, by Studio or by any other program. It is off until you press **Keep file history** there, because it starts with a copy of the project.
+
+- Click a change to see all versions of that file, and a version to compare it with the file as it is now. **Go back to this version** restores only that file.
+- The arrow at the end of a row rolls everything back to before that change. Studio first lists the files that go back, come back or are deleted.
+- **Undo the rollback** stays until something else changes. A rollback is also listed like any other change, so you can go back past it later.
+
+Save or undo your own edits before you roll back. Open scenes, the screen and the character then show the older version. Reopen the project if you rolled back its settings, a translation or the look of its screens. A file that did not exist at that time has to be closed first.
+
+The versions are in `.engine/history`, and Git ignores that folder. It holds the last 10,000 changes and up to 4 GB; the oldest go first. Files over 256 MB are listed but not kept. Studio adds what changed while it was closed at the next start, as one change per file. To stop, close Studio and delete the folder. It is a safety net beside Git, not a replacement.
+
 ### Window controls and unsaved work
 
 Use the buttons at the top right to minimize, maximize, restore or close Studio. Both the close button and your desktop's close command check all open views and the Project settings draft. A clean project closes immediately.

@@ -120,6 +120,7 @@ func newCommandTable() []command {
 		{id: "edit.undo", label: "Undo", group: "Edit", key: ctrl(platform.KeyZ), where: everywhere, off: edits, fn: func(s *Settings) *int { return &s.UndoKey }},
 		{id: "edit.redo", label: "Redo", group: "Edit", key: ctrl(platform.KeyY), where: everywhere, off: edits, fn: func(s *Settings) *int { return &s.RedoKey }},
 		{id: "edit.history", label: "Undo history", group: "Edit", key: both(platform.KeyH), where: everywhere, run: (*studio).openHistory, off: (*studio).canShowHistory},
+		{id: "files.history", label: "File history", group: "File", where: everywhere, run: (*studio).showFileHistory, off: (*studio).canShowFiles},
 		{id: "edit.copy", label: "Copy", group: "Edit", key: ctrl(platform.KeyC), where: inScene | inDesign},
 		{id: "edit.cut", label: "Cut", group: "Edit", key: ctrl(platform.KeyX), where: inScene | inDesign},
 		{id: "edit.paste", label: "Paste", group: "Edit", key: ctrl(platform.KeyV), where: inScene | inDesign},

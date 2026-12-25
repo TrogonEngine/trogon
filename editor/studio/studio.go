@@ -245,6 +245,7 @@ type studio struct {
 	fieldTop             int // first row of the 2D inspector's page
 	fieldPage            int // rows visible below the route inspector
 	ticks                int // simulation ticks since the last preview step
+	versions             fileHistory
 	commands             *extension.Registry
 	assetPanel           *assetPanel
 	tree                 treeState
@@ -408,6 +409,15 @@ func (e *studio) Init(a *core.App) error {
 	e.modules = extension.Settings(a).List()
 	if err := e.view.init(a); err != nil {
 		return err
+	}
+	if e.program == nil {
+		g, err := a.NewTaskGroup("studio.history", nil)
+		if err != nil && !errors.Is(err, core.ErrLifecycle) { // tests call Init themselves
+			return err
+		}
+		if err == nil {
+			e.openFileHistory(g)
+		}
 	}
 	e.view.focus = e.current().pose.Position
 	e.view.distance = float32(e.options().CameraDistance)
