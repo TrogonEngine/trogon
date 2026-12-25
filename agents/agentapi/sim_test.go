@@ -163,7 +163,7 @@ func TestInjectInputValidation(t *testing.T) {
 		t.Errorf("details = %q", e.Data.Details)
 	}
 	c.ok(agent.MethodSimInjectInput, agent.InjectParams{World: "ws:a", Events: []agent.InputEvent{
-		{Kind: "connect", Pad: 2, X: 1}, {Kind: "press", Device: "gamepad", Pad: 2}, {Kind: "disconnect", Pad: 2},
+		{Kind: "connect", Pad: 2, X: 1}, {Kind: "press", Device: "gamepad", Pad: 2}, {Kind: "press", Device: "touch", Code: 9}, {Kind: "touch", Code: 9, X: 4}, {Kind: "touch_cancel", Code: 9}, {Kind: "disconnect", Pad: 2},
 	}}, nil)
 	c.fail(agent.MethodSimStep, agent.StepParams{World: "ws:a"}, core.CodeInvalid)
 	c.fail(agent.MethodSimStep, agent.StepParams{World: "ws:nope", Ticks: 1}, core.CodeNotFound)

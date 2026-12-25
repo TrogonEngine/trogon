@@ -246,7 +246,7 @@ func TestInputDropped(t *testing.T) {
 	var in core.Input
 	bad := []core.InputEvent{
 		{},
-		{Kind: core.InputPress, Device: 3},
+		{Kind: core.InputPress, Device: 4},
 		{Kind: core.InputPress, Code: core.InputCodes},
 		{Kind: core.InputAxis, Device: core.DeviceGamepad, Code: core.GamepadAxes},
 		{Kind: core.InputAxis, Device: core.DeviceMouse},

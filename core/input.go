@@ -26,6 +26,9 @@ const (
 	DeviceMouse
 	// DeviceGamepad codes are buttons, and for [InputAxis] events, axes.
 	DeviceGamepad
+	// DeviceTouch codes are fingers on a touch screen, from 0 to
+	// [MaxTouches]-1. See [InputSnapshot.Touches].
+	DeviceTouch
 
 	inputDeviceCount = iota
 )
@@ -39,6 +42,8 @@ func (d InputDevice) String() string {
 		return "mouse"
 	case DeviceGamepad:
 		return "gamepad"
+	case DeviceTouch:
+		return "touch"
 	}
 	return fmt.Sprintf("InputDevice(%d)", uint8(d))
 }
@@ -148,6 +153,13 @@ const (
 	// InputDisconnect is controller Pad going away. It releases the buttons
 	// that controller held and zeroes its axes.
 	InputDisconnect
+	// InputTouch is where finger Code is on the touch screen, X and Y in
+	// physical pixels of the window. A press or release of a [DeviceTouch]
+	// button carries the place too.
+	InputTouch
+	// InputTouchCancel is finger Code taken away by the system, as for a
+	// gesture of its own. It releases the finger, and must not count as a tap.
+	InputTouchCancel
 )
 
 // String returns the kind's name as written in code, such as "InputPress".
@@ -177,6 +189,10 @@ func (k InputKind) String() string {
 		return "InputConnect"
 	case InputDisconnect:
 		return "InputDisconnect"
+	case InputTouch:
+		return "InputTouch"
+	case InputTouchCancel:
+		return "InputTouchCancel"
 	}
 	return fmt.Sprintf("InputKind(%d)", uint8(k))
 }
@@ -225,6 +241,8 @@ type InputSnapshot struct {
 	pads     padStates
 	last     uint8 // the controller used last, or 0 for the keyboard and mouse
 	lost     bool  // it went away in this tick
+	touching bool  // the player used the touch screen last
+	touches  [MaxTouches]Touch
 
 	pointerX, pointerY float32
 	motionX, motionY   float32
@@ -305,6 +323,7 @@ func (s *InputSnapshot) begin(tick uint64) {
 	s.motionX, s.motionY = 0, 0
 	s.scrollX, s.scrollY = 0, 0
 	s.lost = false
+	s.beginTouches()
 	s.events = s.events[:0]
 }
 
@@ -316,6 +335,7 @@ func (s *InputSnapshot) releaseAll() {
 			s.down[d][w] = 0
 		}
 	}
+	s.cancelTouches()
 	for i := range s.pads {
 		s.pads[i].down, s.pads[i].axes = inputBits{}, [GamepadAxes]float32{}
 	}
@@ -324,6 +344,9 @@ func (s *InputSnapshot) releaseAll() {
 // apply applies one event, already filtered by source.
 func (s *InputSnapshot) apply(ev InputEvent) {
 	s.note(ev)
+	if ev.Device == DeviceTouch {
+		s.touch(ev)
+	}
 	switch ev.Kind {
 	case InputPress:
 		if ev.Device == DeviceGamepad {
@@ -391,8 +414,11 @@ func (ev InputEvent) valid() bool {
 		return false
 	}
 	switch ev.Kind {
-	case InputPress, InputRelease:
-		return ev.Device < inputDeviceCount && ev.Code < InputCodes
+	case InputPress, InputRelease, InputTouch, InputTouchCancel:
+		if ev.Device == DeviceTouch {
+			return ev.Code < MaxTouches && ev.X-ev.X == 0 && ev.Y-ev.Y == 0
+		}
+		return ev.Kind <= InputRelease && ev.Device < inputDeviceCount && ev.Code < InputCodes
 	case InputAxis:
 		return ev.Device == DeviceGamepad && ev.Code < GamepadAxes && !math.IsNaN(float64(ev.X))
 	case InputText:
@@ -413,7 +439,7 @@ func (ev InputEvent) valid() bool {
 // scroll) or overwrite (pointer, axis).
 func (ev InputEvent) flows() bool {
 	switch ev.Kind {
-	case InputPointer, InputMotion, InputScroll, InputAxis:
+	case InputPointer, InputMotion, InputScroll, InputAxis, InputTouch:
 		return true
 	}
 	return false
@@ -430,6 +456,8 @@ func (ev InputEvent) coalesces(prev InputEvent) bool {
 		return true
 	case InputAxis:
 		return ev.pad() == prev.pad() && ev.Code == prev.Code
+	case InputTouch:
+		return ev.Code == prev.Code
 	}
 	return false
 }

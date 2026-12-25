@@ -82,6 +82,34 @@ func (f *pads) event(e input.GamepadEvent) {
 	}
 }
 
+// screenPad is the ID of the controller on the touch screen. The platform
+// counts its own from 1.
+const screenPad = ^input.GamepadID(0)
+
+// show gives the state of the controller on the touch screen to the game. It
+// connects when it is first used, so that a real one has the first number.
+func (f *pads) show(t platform.TouchPad) {
+	if t == nil {
+		return
+	}
+	buttons, axes := t.State()
+	_, p := f.find(screenPad)
+	if p == nil {
+		if buttons == 0 && axes == [4]float32{} {
+			return
+		}
+		f.connect(input.GamepadEvent{ID: screenPad, Time: time.Now()})
+		if _, p = f.find(screenPad); p == nil {
+			return
+		}
+		// Unlike a button held on a controller that is plugged in, this one
+		// was pressed just now.
+		p.waitButtons, p.waitSticks, p.waitTrigger = 0, [2]bool{}, [2]bool{}
+	}
+	p.buttons = buttons
+	copy(p.axes[:], axes[:])
+}
+
 func (f *pads) find(id input.GamepadID) (int, *pad) {
 	for i := range f.slots {
 		if f.slots[i].id == id && id != 0 {
@@ -97,7 +125,10 @@ func (f *pads) connect(e input.GamepadEvent) {
 	if _, p := f.find(e.ID); p != nil {
 		return
 	}
-	info, _ := f.info(e.ID)
+	info, known := f.info(e.ID)
+	if !known && e.ID == screenPad {
+		info = input.GamepadInfo{Name: "Touch screen", GUID: "touch"}
+	}
 	best, rank := -1, 0
 	for i := range f.slots {
 		p, r := &f.slots[i], 0

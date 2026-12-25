@@ -175,11 +175,14 @@ func (s *InputSnapshot) PadAxis(pad, axis int) float32 {
 }
 
 // LastUsed returns the device the player used last, so that a game can show
-// the right button names: [DeviceGamepad] and the family of the controller, or
-// [DeviceKeyboard] for the keyboard and the mouse. A controller that only lies
+// the right button names: [DeviceGamepad] and the family of the controller,
+// [DeviceTouch], or [DeviceKeyboard] for the keyboard and the mouse. A controller that only lies
 // there, or a mouse that is only bumped, does not count.
 func (s *InputSnapshot) LastUsed() (InputDevice, PadFamily) {
 	if s.last == 0 {
+		if s.touching {
+			return DeviceTouch, PadXbox
+		}
 		return DeviceKeyboard, PadXbox
 	}
 	return DeviceGamepad, s.pads[s.last-1].family
@@ -200,7 +203,7 @@ const (
 func (s *InputSnapshot) note(ev InputEvent) {
 	used := false
 	switch ev.Kind {
-	case InputPress, InputScroll:
+	case InputPress, InputScroll, InputTouch:
 		used = true
 	case InputAxis:
 		used = math.Abs(float64(ev.X)) > axisUsed
@@ -208,7 +211,7 @@ func (s *InputSnapshot) note(ev InputEvent) {
 		used = math.Abs(float64(ev.X)) >= mouseUsed || math.Abs(float64(ev.Y)) >= mouseUsed
 	}
 	if used {
-		s.last = uint8(ev.from().Pad())
+		s.last, s.touching = uint8(ev.from().Pad()), ev.Device == DeviceTouch
 	}
 }
 

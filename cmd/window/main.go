@@ -63,6 +63,7 @@ import (
 	"github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/scenerender"
+	"github.com/trogonengine/trogon/render/touchpad"
 	"github.com/trogonengine/trogon/render/wgpu"
 	"github.com/trogonengine/trogon/render/window"
 	"github.com/trogonengine/trogon/worlds"
@@ -87,6 +88,7 @@ func main() {
 	renderflags.NoOcclusion(flag.CommandLine, &noOcc)
 	seconds := flag.Float64("seconds", 0, "quit after this many seconds (0: run until closed)")
 	ci := flag.Bool("ci", false, "run the scripted check and print evidence")
+	touch := flag.Bool("touch", false, "with -walk: show a controller for a touch screen")
 	play := flag.Bool("walk", false, "walk a character round the scene: WASD, Space, Shift, mouse, or a controller")
 	walkTour := flag.Bool("tour", false, "watch a character walk over generated terrain to every landmark")
 	crossing := flag.Bool("tour-crossing", false, "walk over a roof and bridge and through the passage below with -tour")
@@ -161,6 +163,11 @@ func main() {
 	if *block != "" {
 		wc.Blocklist = []gfx.DriverRule{{Adapter: *block, Reason: "blocked with -block"}}
 	}
+	var onScreen *touchpad.Pad
+	if *play && *touch {
+		onScreen = touchpad.New(touchpad.Default())
+		wc.TouchPad = onScreen
+	}
 	win := window.New(wc)
 	rp := render.NewPlugin(render.Config{Logger: log, AntiAliasing: aa, VRAMBudget: vram, NoOcclusionCulling: noOcc})
 	src := assets.NewMemSource()
@@ -203,6 +210,9 @@ func main() {
 	case *play:
 		plugins = append(plugins, scenerender.New(scenerender.Config{Surface: true, World: walk.WorldName, Log: log}),
 			physics.New(), walk.New(), prewarm{})
+		if onScreen != nil {
+			plugins = append(plugins, touchScreen{win: win, pad: onScreen})
+		}
 	case *walkTour:
 		trip = tour.New(tour.Config{Seed: *seed, Done: done, Crossing: *crossing})
 		plugins = append(plugins, scenerender.New(scenerender.Config{Surface: true, World: tour.WorldName, Log: log}),
@@ -326,6 +336,24 @@ func main() {
 		}
 		fmt.Println("window-ci: PASS")
 	}
+}
+
+// touchScreen draws the controller for a touch screen over the game.
+type touchScreen struct {
+	core.BasePlugin
+	win *window.Plugin
+	pad *touchpad.Pad
+}
+
+func (touchScreen) ID() string { return "example.touch" }
+
+func (t touchScreen) Build(app *core.App) error {
+	return app.AddSystem(core.Render, core.System{Name: "example.touch.draw", After: []string{render.SystemDraw}, Run: func(*core.SystemCtx) {
+		w, h := t.win.FramebufferSize()
+		if err := t.win.DrawOverlay(t.pad.Image(w, h, float32(t.win.ScaleFactor()))); err != nil {
+			slog.Warn("touch controls", "err", err)
+		}
+	}})
 }
 
 // prewarm builds every built-in pipeline for the window's format before

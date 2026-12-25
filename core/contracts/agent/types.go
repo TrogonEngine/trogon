@@ -567,10 +567,11 @@ type RestoreParams struct {
 }
 
 // InputEvent is one injected input event. Kind is press, release, axis,
-// pointer, motion, scroll, focus, connect or disconnect; Device is keyboard,
-// mouse or gamepad. Keyboard codes are USB HID usage IDs (0x04 is A). Pad is
-// the controller of a gamepad event, 1 to 8; connect and disconnect need no
-// device.
+// pointer, motion, scroll, focus, connect, disconnect, touch or touch_cancel;
+// Device is keyboard, mouse, gamepad or touch. Keyboard codes are USB HID usage
+// IDs (0x04 is A), and those of touch are fingers, 0 to 9. Pad is the
+// controller of a gamepad event, 1 to 8. Connect, disconnect, touch and
+// touch_cancel need no device.
 type InputEvent struct {
 	Kind   string  `json:"kind"`
 	Device string  `json:"device,omitempty"`

@@ -27,6 +27,7 @@ import (
 // UI library that needs the same events gets them from core.Input.
 func (p *Plugin) bindInput(in *core.Input) {
 	es := p.gp.EventSource()
+	p.touch = touches{pad: p.cfg.TouchPad, noMouse: p.cfg.NoTouchMouse, push: func(ev core.InputEvent) { in.PushAt(ev, time.Now()) }}
 	push := func(ev core.InputEvent) { in.PushAt(ev, time.Now()) }
 	es.OnResize(func(int, int) { p.eventThread() })
 	key := func(kind core.InputKind) func(gpucontext.KeyEvent) {
@@ -63,7 +64,13 @@ func (p *Plugin) bindInput(in *core.Input) {
 	es.OnMouseMove(pointer)
 	if pes, ok := es.(gpucontext.PointerEventSource); ok {
 		pes.OnPointer(func(ev gpucontext.PointerEvent) {
-			if ev.Type == gpucontext.PointerMove && ev.PointerType == gpucontext.PointerTypeMouse && p.pointerMode.Load() == cursorLocked {
+			if ev.PointerType != gpucontext.PointerTypeMouse {
+				p.eventThread()
+				w, h := p.gp.Size()
+				p.touch.event(ev, p.gp.ScaleFactor(), float32(w), float32(h))
+				return
+			}
+			if ev.Type == gpucontext.PointerMove && p.pointerMode.Load() == cursorLocked {
 				if dx, dy := lockedMotion(ev); dx != 0 || dy != 0 {
 					push(core.InputEvent{Kind: core.InputMotion, Device: core.DeviceMouse, X: dx, Y: dy})
 				}
@@ -94,6 +101,7 @@ func (p *Plugin) bindInput(in *core.Input) {
 			x = 1
 		}
 		push(core.InputEvent{Kind: core.InputFocus, X: x})
+		p.touch.release()
 		p.pads.setFocus(focused)
 	})
 }
