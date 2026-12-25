@@ -54,8 +54,8 @@ github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec h1:W09IVJc94
 github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec/go.mod h1:qqbHyh8v60DhA7CoWK5oRCqLrMHRGoxYCSS9EjAz6Eo=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
-github.com/trogonengine/audio v0.1.1-0.20261221181543-feb5eafed152 h1:IGJLShRfjur3YLbX+424/eaBLHArLPjcdvFrCB6xgFo=
-github.com/trogonengine/audio v0.1.1-0.20261221181543-feb5eafed152/go.mod h1:sJqzMmIWmJ9eNmAt5ysmgY0QRyAygGyRL0FSTDu3DPI=
+github.com/trogonengine/audio v0.1.1-0.20261225183845-025898fd44f2 h1:Nmh3W4akBf48NC9D0HRiAZQ8mdzqa5mqkAevKPgZj9U=
+github.com/trogonengine/audio v0.1.1-0.20261225183845-025898fd44f2/go.mod h1:sJqzMmIWmJ9eNmAt5ysmgY0QRyAygGyRL0FSTDu3DPI=
 github.com/trogonengine/canvas v0.1.2-0.20261224125631-afc80b66bdf4 h1:J2TdOcB1S3DLX9C+6tdT35MVmNoxi1dCj8yJpbNws7Q=
 github.com/trogonengine/canvas v0.1.2-0.20261224125631-afc80b66bdf4/go.mod h1:OQXWmv6GOM8EhVq7pcKvUsBi0cP0QEa5lft1uta/W60=
 github.com/trogonengine/goffi v0.6.9-0.20261221175308-7685795abdbd h1:JEQxgVIynmbGD+X9r30Idfjib6EsV29bOLdJusc9CqM=
