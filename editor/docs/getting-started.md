@@ -32,7 +32,7 @@ CGO_ENABLED=0 go run ./cmd/studio -project examples/minimal
 
 Click **New project** on the start page and choose what to start with. **3D first person** also has a small Go program in `game/`, which **Build game** uses. **Examples** copies a finished project to a folder of yours, so you can change it freely. The card in the corner names the next step: add a player, press Play, build the game.
 
-An installed Studio writes a `go.mod` that asks for its own engine version. Run `go mod tidy` in the project once before the first build.
+An installed or downloaded Studio writes a `go.mod` that asks for its own engine version. Run `go mod tidy` in the project once before the first build.
 
 ### Build the game
 

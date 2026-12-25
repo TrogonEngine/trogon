@@ -60,6 +60,18 @@ class Rules(unittest.TestCase):
         self.assertEqual(run.call_args.args[0][:4], ["gh", "pr", "edit", "5"])
         self.assertEqual(run.call_args.kwargs["input"], "notes")
 
+    def test_published_tag_is_an_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp, "output")
+            with patch.dict(os.environ, GITHUB_OUTPUT=str(out)), patch.object(r.subprocess, "run") as run:
+                run.side_effect = subprocess.CalledProcessError(1, "gh")
+                with self.assertRaises(subprocess.CalledProcessError):
+                    r.publish_notes(SDK, NEW, "notes")
+                self.assertFalse(out.exists())
+                run.side_effect = None
+                r.publish_notes(SDK, NEW, "notes")
+            self.assertEqual(out.read_text(), "tag=" + NEW + "\n")
+
     def test_preview_unpushed_commit(self):
         with patch.object(r, "api_pages") as api:
             result = r.collect(SDK, [("new", "fix: local change"), ("a", "merge")], [pull()])
