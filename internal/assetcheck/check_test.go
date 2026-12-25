@@ -153,6 +153,40 @@ func TestSubassetsAndPrefabOverrides(t *testing.T) {
 	}
 }
 
+// Every material of a MaterialX document is an asset, not only the first.
+func TestMaterialXMaterials(t *testing.T) {
+	const src = `<materialx version="1.39">
+  <standard_surface name="S1" type="surfaceshader"/>
+  <surfacematerial name="Brass" type="material"><input name="surfaceshader" type="surfaceshader" nodename="S1"/></surfacematerial>
+  <standard_surface name="S2" type="surfaceshader"/>
+  <surfacematerial name="Steel" type="material"><input name="surfaceshader" type="surfaceshader" nodename="S2"/></surfacematerial>
+</materialx>`
+	root := t.TempDir()
+	document := assets.NewGUID()
+	put(t, root, "metals.mtlx", src)
+	put(t, root, "metals.mtlx.meta", meta(document))
+	in := bake.NewImportContext("metals.mtlx", document, []byte(src), nil, assets.DefaultLimits(), nil)
+	if err := (bake.MaterialXImporter{}).Import(t.Context(), in); err != nil {
+		t.Fatal(err)
+	}
+	out := in.Outputs()
+	if len(out) != 2 || out[0].GUID != document {
+		t.Fatalf("expected two materials, got %+v", out)
+	}
+	put(t, root, "level.scene", level("material", out[1].GUID))
+	put(t, root, "level.scene.meta", meta(assets.NewGUID()))
+	clean(t, root)
+	sel, problems, err := Plan(root, nil, []string{"level.scene"})
+	if err != nil || len(problems) != 0 || !reflect.DeepEqual(sel.Sources, []string{"level.scene", "metals.mtlx"}) {
+		t.Fatal(sel, problems, err)
+	}
+	missing := assets.NewGUID()
+	put(t, root, "level.scene", level("material", missing))
+	if problems, err := Check(root); err != nil || len(problems) != 1 || !strings.Contains(problems[0].Msg, missing.String()) {
+		t.Fatal(problems, err)
+	}
+}
+
 func TestCaseCollisionReachesScene(t *testing.T) {
 	root := t.TempDir()
 	material := assets.NewGUID()

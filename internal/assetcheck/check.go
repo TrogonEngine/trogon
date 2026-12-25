@@ -78,6 +78,18 @@ func Plan(dir string, importers []bake.Importer, entries []string) (Selection, [
 	return sel, nil, nil
 }
 
+// subassets returns the importer of a file whose parts have IDs of their own,
+// or nil for any other file.
+func subassets(name string) bake.Importer {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".glb", ".gltf":
+		return bake.GLTFImporter{}
+	case ".mtlx":
+		return bake.MaterialXImporter{}
+	}
+	return nil
+}
+
 func check(dir string, importers []bake.Importer, graph map[string][]dependency) ([]bake.Problem, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
@@ -158,7 +170,7 @@ func check(dir string, importers []bake.Importer, graph map[string][]dependency)
 			if graph != nil {
 				graph[src] = nil
 			}
-			if ext := strings.ToLower(path.Ext(src)); ext == ".glb" || ext == ".gltf" {
+			if subassets(src) != nil {
 				models[src] = meta
 			}
 		default:
@@ -183,7 +195,8 @@ func check(dir string, importers []bake.Importer, graph map[string][]dependency)
 		return nil, err
 	}
 
-	// glTF mesh, material and texture IDs belong to outputs, not sidecars.
+	// The IDs of glTF meshes, materials and textures and of the further
+	// materials of a MaterialX document belong to outputs, not sidecars.
 	// Only pay for a dry import if a document might refer to one.
 	if slices.ContainsFunc(refs, func(r reference) bool { return len(owners[r.id]) == 0 }) {
 		exact := vfs.New(tree)
@@ -199,7 +212,7 @@ func check(dir string, importers []bake.Importer, graph map[string][]dependency)
 				}
 				return read(p)
 			})
-			if err := (bake.GLTFImporter{}).Import(context.Background(), in); err != nil {
+			if err := subassets(name).Import(context.Background(), in); err != nil {
 				problem(name, err)
 				continue
 			}
