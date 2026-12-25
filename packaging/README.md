@@ -141,7 +141,7 @@ python3 packaging/desktop.py build cmd/window windows.zip --name trogon-demo --t
 python3 packaging/windows.py windows.zip setup.exe --title 'Trogon Demo' --icon docs/brand/trogon.ico
 ```
 
-The Debian builder uses `dpkg-deb`. When available, `desktop-file-validate` checks the menu entry. The launcher sets the working directory to the installed game directory. Save games and preferences belong in per-user storage.
+The Debian builder uses `dpkg-deb`. When available, `desktop-file-validate` checks the menu entry. For a game with external assets, the launcher sets the working directory to the installed game directory. Other games start in the player's current directory, so file arguments such as `-save river.json` are found there. Save games and preferences belong in per-user storage.
 
 On Windows, setup prompts before installing in the current user's Programs directory. It uses Windows PowerShell and WScript.Shell to create a Start menu shortcut. Run the same installer again to remove the installation. It keeps modified and user-created files. Installing again uses the folder they are in: they stay, and one in the way of a game file gets a name ending in `.old`. The compressed installer payload is limited to 1 GiB. To sign the game and installer on Windows, add the Windows SDK SignTool directory to PATH and supply `--certificate` with the thumbprint of an authorized certificate in the user's store. The tool verifies both signatures and omits timestamping.
 

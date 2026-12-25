@@ -31,6 +31,14 @@ class DebianTests(unittest.TestCase):
             self.assertEqual((root / "usr/lib/test-game/assets/sky").read_bytes(), b"sky")
             self.assertTrue((root / "usr/lib/test-game/Test_Game").stat().st_mode & 0o111)
             self.assertIn('exec ./Test_Game "$@"', (root / "usr/bin/test-game").read_text())
+            # A game without external assets starts in the player's folder.
+            plain = p / "plain.zip"
+            desktop.build(p, plain, "Test_Game", "linux-amd64", "release")
+            debian.build(plain, p / "plain.deb", *args)
+            bare = p / "bare"
+            subprocess.run(["dpkg-deb", "--extract", p / "plain.deb", bare], check=True)
+            self.assertEqual((bare / "usr/bin/test-game").read_text(),
+                             '#!/bin/sh\nexec /usr/lib/test-game/Test_Game "$@"\n')
             with self.assertRaises(ValueError):
                 debian.build(archive, p / "bad.deb", "1\nInvalid", *args[1:])
             with self.assertRaises(FileExistsError):
