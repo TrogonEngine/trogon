@@ -23,6 +23,7 @@ Open `cubes.png` and [compare it with the reference image](https://trogonengine.
 - [Create a game](https://trogonengine.github.io/docs/trogon/getting-started/) and test its first route.
 - [Edit a scene in Studio](https://trogonengine.github.io/docs/tutorials/studio/) or [play Waterworks](https://trogonengine.github.io/docs/tutorials/waterworks/).
 - [Run the SDK demos](GETTING_STARTED.md) for terrain, crowds and multiplayer.
+- [Play Lantern](examples/lantern/README.md), a small complete 2D game with menus, six levels, sound and saves.
 - [Play Pine Crossing](examples/expedition/README.md) in Studio and change its two workers while it runs.
 - [Break the gate in Spillway](examples/spillway/README.md) to see a storm, a flood, floating debris and GPU fire in the local engine workspace.
 - [Glide over Dunes](examples/dunes/README.md) to follow gusts across sweeping sand ridges and through shafts of sunlight.
