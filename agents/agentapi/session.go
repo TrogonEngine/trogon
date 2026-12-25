@@ -54,6 +54,7 @@ type session struct {
 	used       map[string]time.Time // workspace idle clocks
 	expired    []string             // bounded idle expiry notices
 	leases     []string
+	playMet    bool   // it has seen the game; App goroutine only
 	playSeen   uint64 // events of the game already told; App goroutine only
 	closed     bool
 	ctl        sessionCtl                 // control.go

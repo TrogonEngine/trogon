@@ -169,7 +169,7 @@ func TestPlay(t *testing.T) {
 	c.fail(agent.MethodPlayDo, steps(agent.PlayStep{Hold: []string{"jump"}}), core.CodeInvalid)
 	c.fail(agent.MethodPlayDo, steps(agent.PlayStep{Hold: []string{"fly"}}), core.CodeInvalid)
 	c.fail(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: -1}), core.CodeInvalid)
-	c.fail(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 30_000}, agent.PlayStep{Ticks: 30_000}), core.CodeQuota)
+	c.fail(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 40_000}), core.CodeQuota)
 	for _, bad := range []*agent.PlayTest{until("X", "eq", "1"), until("/X", "is", "1"), until("/X", "lt", `"a"`)} {
 		c.fail(agent.MethodPlayDo, steps(agent.PlayStep{Until: bad}), core.CodeInvalid)
 	}
@@ -240,6 +240,21 @@ func TestPlayHoldsTheClock(t *testing.T) {
 		if time.Now().After(end) {
 			t.Fatal("the game stands still")
 		}
+	}
+}
+
+// Steps may ask for more ticks than a call can run, since most of them end
+// early. A call that uses up its ticks says so.
+func TestPlayBudget(t *testing.T) {
+	c := newHarness(t, agentapi.Config{Limits: agent.Limits{MaxStepTicks: 20}}, &corridor{}).session("a", tokenA)
+	soon := agent.PlayStep{Ticks: 20, Hold: []string{"right"}, Until: until("/X", "ge", "1")}
+	if r := c.play(agent.MethodPlayDo, steps(soon, soon, soon, agent.PlayStep{Ticks: 15}, agent.PlayStep{Ticks: 15})); r.Ended != agent.PlayTime || r.Ran != 20 || r.Steps != 4 {
+		t.Errorf("%+v", r)
+	}
+	var r agent.PlayTryResult
+	wait := agent.PlayPlan{Steps: []agent.PlayStep{{Ticks: 15}}}
+	if c.ok(agent.MethodPlayTry, agent.PlayTryParams{Plans: []agent.PlayPlan{wait, wait, wait}}, &r); len(r.Tried) != 1 {
+		t.Errorf("%d plans in the ticks of one", len(r.Tried))
 	}
 }
 

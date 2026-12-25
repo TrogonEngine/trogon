@@ -251,7 +251,7 @@ const (
 	PlayDone  = "done"  // all steps were played
 	PlayEnded = "event" // an event named in stop happened
 	PlayUnmet = "unmet" // a step ran out of ticks before its test held
-	PlayTime  = "time"  // the call ran out of time; call again to go on
+	PlayTime  = "time"  // the call ran out of time or ticks; call again to go on
 )
 
 // PlayAction is something the player can do.
