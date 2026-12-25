@@ -156,7 +156,7 @@ for i := range bodies {
 
 Only a newly blocked cell on the remaining walk stops the body. The report identifies the first such cell and its region before closure. The next tree step requests a replacement under the usual search budget. Record `Body.Planned` and a copy of `Body.Route` after that step to inspect the detour. If the budget runs out, the body waits and retries. A patrol with no way around fails. Recheck each door event during replay, in the same order. Link changes need separate handling.
 
-Run `go test ./ai/act -run TestPatrolRecheckDoors` from the repository root to replay a mid-patrol closure twice, compare state hashes and check every movement against the closed grid.
+Run `go test -v ./ai/act -run TestPatrolRecheckDoors` from the repository root to replay a mid-patrol closure twice, print the replacement routes, compare state hashes and check every movement against the closed grid.
 
 ## Save, hash and roll back
 

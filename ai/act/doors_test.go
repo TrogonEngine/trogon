@@ -36,12 +36,19 @@ func TestPatrolRecheckDoors(t *testing.T) {
 				if got, hit := g.RecheckDoors(open, b); !hit || got != want {
 					t.Fatalf("door report %+v, hit %v, want %+v", got, hit, want)
 				}
+				t.Logf("closed cell %v in region %v at tick %d", want.Cell, want.Region, want.Tick)
 				if len(b.Route) != 0 || b.Velocity != (mgl32.Vec3{}) {
 					t.Fatal("patrol kept walking towards the closed door")
 				}
 			}
 			from := b.At
 			status := r.step()
+			if tick == rate {
+				if b.Planned != uint64(tick) || len(b.Route) == 0 {
+					t.Fatalf("missing replacement at tick %d: %+v", tick, b)
+				}
+				t.Logf("replacement at tick %d: %v", b.Planned, b.Route)
+			}
 			if !g.Grid.ClearLine(g.Point(from), g.Point(b.At)) {
 				t.Fatalf("tick %d crossed blocked ground from %v to %v", tick, from, b.At)
 			}
