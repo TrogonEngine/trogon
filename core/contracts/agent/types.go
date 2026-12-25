@@ -280,7 +280,8 @@ type BatchCommand struct {
 	Components map[string]map[string]json.RawMessage `json:"components,omitempty"`
 	// KeepWorld, on a reparent, keeps the entity where it is in the
 	// world: its world.transform is solved relative to the new parent
-	// (from the transforms as they were before the batch's field writes)
+	// (from the transforms as they were before the batch's field writes,
+	// and as its earlier keep_world commands leave them)
 	// and written after the batch's other field writes. Where a
 	// translate-rotate-scale cannot hold the placement exactly (a
 	// non-uniformly scaled, rotated parent), the result carries a

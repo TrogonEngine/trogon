@@ -359,11 +359,12 @@ func (p *Plugin) applyBatch(w *core.World, ws *worldState, author core.Author, p
 	}
 	_, held := document.Of(w)
 	var despawned []uuid.UUID // what despawns take out of a document
+	kept := map[uuid.UUID]world.Transform{}
 	for _, op := range comp.structural {
 		if held && op.op == agent.OpDespawn {
 			despawned = append(despawned, ws.subtree(op.entity)...)
 		}
-		if err := ws.applyStructural(op, ws.rev+1, &undo, &comp.sets, &res.Warnings); err != nil {
+		if err := ws.applyStructural(op, ws.rev+1, &undo, &comp.sets, &res.Warnings, kept); err != nil {
 			rollback()
 			return wrapCommand(op.index, err)
 		}
@@ -531,9 +532,9 @@ func wrapCommand(i int, err error) error {
 
 // applyStructural applies one structural command and records its undo
 // and its change.
-// A keep_world reparent adds its transform writes to sets and its
-// warnings to warns.
-func (ws *worldState) applyStructural(op structOp, rev uint64, undo *[]func() error, sets *[]core.Command, warns *[]agent.Warning) error {
+// A keep_world reparent adds its transform writes to sets, its new
+// transform to kept and its warnings to warns.
+func (ws *worldState) applyStructural(op structOp, rev uint64, undo *[]func() error, sets *[]core.Command, warns *[]agent.Warning, kept map[uuid.UUID]world.Transform) error {
 	e := ws.ents
 	change := agent.Change{Op: op.op, Entity: op.entity}
 	switch op.op {
@@ -617,7 +618,7 @@ func (ws *worldState) applyStructural(op structOp, rev uint64, undo *[]func() er
 			}
 		}
 		if op.keepWorld {
-			writes, warnings, err := keepWorld(e, op.entity, op.parent)
+			writes, warnings, err := keepWorld(e, op.entity, op.parent, kept)
 			if err != nil {
 				return err
 			}
