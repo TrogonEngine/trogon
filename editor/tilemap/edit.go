@@ -49,8 +49,8 @@ func (m *Map) Rect(l int, a, b Point, t Tile) int {
 	return n
 }
 
-// Flood puts tile t in the cell at and in every cell joined to it along
-// rows and columns that holds the same tile as it did. Over a terrain that t
+// Flood puts tile t in the cell at and in every cell joined to it by
+// a side that holds the same tile as it did. Over a terrain that t
 // is not part of, it fills the whole terrain. It fills a row's
 // span at a time from an explicit stack, so its memory is bounded by the
 // map and not by the call stack.
@@ -94,7 +94,12 @@ func (m *Map) Flood(l int, at Point, t Tile) int {
 				continue
 			}
 			next, inside := cells[y*w:(y+1)*w], false
-			for x := x0; x <= x1; x++ {
+			from, to := x0, x1
+			if m.Grid == map2d.Hexagonal { // two cells touch each one
+				from = max(0, x0+p.Y&1-1)
+				to = min(w-1, x1+p.Y&1)
+			}
+			for x := from; x <= to; x++ {
 				match := same(next[x])
 				if match && !inside {
 					stack = append(stack, Point{X: x, Y: y})

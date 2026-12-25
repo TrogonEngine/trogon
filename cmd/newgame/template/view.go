@@ -17,7 +17,7 @@ import (
 
 var (
 	dark   = mgl32.Vec4{.25, .25, .3, 1}
-	bright = mgl32.Vec4{1, .75, .2, 1}
+	bright = mgl32.Vec4{1, .7, .3, 1}
 
 	// Any fixed IDs that the level does not use.
 	cameraID = uuid.MustParse("7f0f7a52-6a31-4b0e-9a39-0d5b4c1affff")
@@ -50,7 +50,7 @@ func (v *view) Build(app *core.App) error {
 	}
 	return app.MustResource[world.Systems]().AddSystem(core.FixedUpdate, world.System{
 		Decl: core.System{Name: "view.beacons", After: []string{"game.walk"}, Before: []string{physics.SystemStep, "world.flush"},
-			Writes: core.Types(core.T[gfx.MeshInstance](), core.T[world.Transform]()),
+			Writes: core.Types(core.T[gfx.MeshInstance](), core.T[gfx.SceneLight](), core.T[world.Transform]()),
 			Alone:  true}, // the camera casts through the world's physics.Space
 		Run: func(ctx *core.SystemCtx, w *core.World, store world.Store) {
 			if w != v.game.World {
@@ -63,14 +63,15 @@ func (v *view) Build(app *core.App) error {
 				pose := v.eye.Update(space, tr.Get(v.game.Player).Position, 1/float32(max(ctx.Time().TickRate, 1)))
 				*tr.Get(v.camera) = pose.Transform()
 			}
-			meshes := world.Write[gfx.MeshInstance](ctx, store)
+			meshes, lights := world.Write[gfx.MeshInstance](ctx, store), world.Write[gfx.SceneLight](ctx, store)
 			for i, e := range v.game.Beacons {
-				color := dark
+				color, look, power := dark, stoneLook, float32(0)
 				if v.game.Lit[i] {
-					color = bright
+					color, look, power = bright, litLook, lampPower
 				}
 				if m := meshes.Get(e); m.Color != color {
-					m.Color = color
+					m.Color, m.Material = color, look.UUID()
+					lights.Get(e).Intensity = power
 				}
 			}
 		},
@@ -89,6 +90,7 @@ func (v *view) Init(app *core.App) error {
 	if err := draw(store, v.game.Player, testscene.ShapeSphere, mgl32.Vec4{.3, .7, 1, 1}); err != nil {
 		return err
 	}
+	wear(store, v.game.Player, playerLook)
 	if err := v.initRig(store); err != nil {
 		return err
 	}
@@ -99,6 +101,10 @@ func (v *view) Init(app *core.App) error {
 	}
 	for _, e := range v.game.Beacons {
 		if err := draw(store, e, testscene.ShapeCube, dark); err != nil {
+			return err
+		}
+		wear(store, e, stoneLook)
+		if err := lamp(store, e); err != nil {
 			return err
 		}
 	}
@@ -121,7 +127,7 @@ func (v *view) Init(app *core.App) error {
 			return err
 		}
 	}
-	pose := camera.Look(mgl32.Vec3{0, 9, 9}, mgl32.Vec3{})
+	pose := camera.Look(mgl32.Vec3{0, 5.5, 11}, mgl32.Vec3{0, .6, 0})
 	if v.follow {
 		player := store.Get(v.game.Player, world.TransformComponentID).(*world.Transform).Position
 		v.eye = camera.Follow{Offset: mgl32.Vec3{0, .32, 0}, Pitch: .49, Distance: 6.2, Lag: .1, Return: 8}
@@ -133,13 +139,7 @@ func (v *view) Init(app *core.App) error {
 	}
 	v.camera = cam
 	*store.Get(cam, gfx.CameraComponentID).(*gfx.Camera) = gfx.Camera{FovY: .9, Near: .1, Clear: mgl32.Vec4{.05, .07, .1, 1}}
-	down := mgl32.QuatBetweenVectors(mgl32.Vec3{0, 0, -1}, mgl32.Vec3{-.4, -1, -.3}.Normalize())
-	sun, err := spawn(store, sunID, mgl32.Vec3{}, down, gfx.SunComponentID)
-	if err != nil {
-		return err
-	}
-	*store.Get(sun, gfx.SunComponentID).(*gfx.Sun) = gfx.Sun{Color: mgl32.Vec3{1, .97, .9}, Ambient: .12}
-	return nil
+	return v.scenery(store)
 }
 
 func draw(store world.Store, e world.Entity, shape testscene.Shape, color mgl32.Vec4) error {

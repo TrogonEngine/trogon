@@ -10,6 +10,7 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o mygame .   # one file to gi
 
 - `game/` holds the rules. It never sees the window, so a test plays the same game.
 - `game/controls.go` binds the keys and the buttons. **E**, **F**, **Q** and **Shift** are the bottom, left and top face buttons and the right trigger.
+- `look.go` has the materials, the sun, the sky and the ground.
 - `scenes/level.scene` is the level. Edit it in Studio, from a checkout of [Trogon](https://github.com/TrogonEngine/trogon): `go run ./editor/cmd/studio -project /path/to/this/project -scene scenes/level.scene`.
 - `view.go` and `main.go` draw it.
 

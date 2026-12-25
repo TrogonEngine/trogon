@@ -63,6 +63,27 @@ view := scene2d.Follow{
 scene.Camera = view.Update(player.X, player.Y, dt, width, height, pixelsPerUnit)
 ```
 
+## Help with aiming
+
+`AimAssist` slows the turn near a target and pulls it along, for sticks, touch and players with limited movement. Leave it off for a mouse, and give players a setting for it.
+
+```go
+assist := camera.AimAssist{Slow: .5, Pull: .8, Layers: walls}
+right, up = assist.Turn(space, pose, right, up, moving, dt, []camera.AimTarget{{Position: enemy, Radius: .4}})
+view.Turn(right, up)
+```
+
+It pulls only while the player turns or moves, and only to targets that no collider on `Layers` hides.
+
+## Signs for places
+
+`MarkOf` tells where on the screen to draw a sign for a goal, a team mate or damage. For a place out of view it gives a spot on the screen's edge and the `Angle` for an arrow there.
+
+```go
+m := camera.MarkOf(pose, fovY, float32(width)/float32(height), goal, .06)
+x, y := m.X*float32(width), m.Y*float32(height)
+```
+
 ## Saves and replays
 
 All cameras are plain values. A copy is a save, and the same input gives the same bits on every processor. `Follow` and `Shake` keep where they are in fields of their own, so copy the whole value for a rollback.

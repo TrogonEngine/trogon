@@ -189,7 +189,7 @@ hits := space.Contacts()                          // enter, stay, exit, with the
 
 Bodies have mass, friction, restitution and damping, stack, fall asleep and wake. They collide with everything above: moving colliders and one-way platforms, triggers report them, and fast ones do not pass thin walls. Characters stop bodies, push them with at most `Push` newtons, and ride on them. A space without bodies costs and does what it did before. See the [example with bodies](flat/body_example_test.go).
 
-A tile map (`map2d.Tilemap` from core, as Studio paints it) collides through `flat.Tiles`. Every cell with a tile on a shown layer marked `Solid` is solid; the solid cells become as few static boxes as a greedy merge finds, so a 512 by 512 map of ground is a few thousand boxes, not 262,144. `Sync` again after the map changes: only the boxes that differ are removed and added, and a box's ID comes from the map's ID and its cells, so a map gives the same space however it was edited.
+A tile map (`map2d.Tilemap` from core, as Studio paints it) collides through `flat.Tiles`. Every cell with a tile on a shown layer marked `Solid` is solid; the solid cells become as few static boxes as a greedy merge finds, so a 512 by 512 map of ground is a few thousand boxes, not 262,144. `Sync` again after the map changes: only the boxes that differ are removed and added, and a box's ID comes from the map's ID and its cells, so a map gives the same space however it was edited. On isometric maps the shapes are parallelograms, and on hexagonal ones each solid cell is a shape of its own.
 
 ```go
 tiles := flat.Tiles{ID: mapEntity}                // Collider sets layers and one-way

@@ -182,7 +182,8 @@ func (v *view) draw(p *gfx.FramePacket, w, h uint32, t core.FrameTime) {
 		shift := float64(f.X*7+f.Y*13) / rules.Unit
 		fx, fy = fx+.12*wave(now, 1.7, shift), fy+.1*wave(now, 2.3, shift+1)
 		glow := .8 + .2*wave(now, 3, shift)
-		v.sprite(artFly, fx, fy, .7*glow+.2, .7*glow+.2, layerGlow, white).Light = 0
+		fly := v.sprite(artFly, fx, fy, .7*glow+.2, .7*glow+.2, layerGlow, white)
+		fly.Light, fly.Glow = 0, glow
 		if i < 12 {
 			v.light.Lights = append(v.light.Lights, gfx.Light{Position: mgl32.Vec3{fx, fy, .5}, Color: mgl32.Vec3{.7, 1, .3}, Intensity: .12 * glow, Range: 3})
 		}
@@ -219,11 +220,12 @@ func (v *view) draw(p *gfx.FramePacket, w, h uint32, t core.FrameTime) {
 	}
 	v.lamp += (bright - v.lamp) * min(1, float32(t.Delta.Seconds())*10)
 	if g.Down == 0 && g.Lit() {
-		v.sprite(artFly, x+.3, y+.1, .4, .4, layerGlow, color.NRGBA{255, 190, 90, 255}).Light = 0
+		flame := v.sprite(artFly, x+.3, y+.1, .4, .4, layerGlow, color.NRGBA{255, 190, 90, 255})
+		flame.Light, flame.Glow = 0, 1.5*v.lamp
 	}
 	flicker := 1 + .04*wave(now, 11, 0) + .03*wave(now, 17.3, 2)
 	v.light.Lights = append(v.light.Lights, gfx.Light{Position: mgl32.Vec3{x + .25, y, .7}, Color: mgl32.Vec3{1, .72, .4},
-		Intensity: 2.6 * v.lamp * flicker, Range: 3 + 6*v.lamp})
+		Intensity: 2.6 * v.lamp * flicker, Range: 3 + 6*v.lamp, Radius: .12})
 	v.pass.Show(&v.scene, &v.light)
 }
 

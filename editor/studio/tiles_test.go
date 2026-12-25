@@ -15,6 +15,7 @@ import (
 	"github.com/trogonengine/trogon/assets/bake"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/assets"
+	grid "github.com/trogonengine/trogon/core/contracts/map2d"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	store "github.com/trogonengine/trogon/core/world"
 	"github.com/trogonengine/trogon/editor/map2d"
@@ -104,7 +105,8 @@ func (k tiles) cell(p tilemap.Point) image.Point {
 	n := k.s.current()
 	m, _ := k.s.tileMap(n.id)
 	o := origin(n)
-	return k.at(o[0]+(float32(p.X)+.5)*m.Cell, o[1]+(float32(p.Y)+.5)*m.Cell)
+	c := m.Centre(p)
+	return k.at(o[0]+c[0], o[1]+c[1])
 }
 
 // stroke presses on the first cell, moves through the others and
@@ -647,5 +649,49 @@ func TestTerrainBrush(t *testing.T) {
 	k.press("tiles/terrain/remove", 0)
 	if m = k.tileMap(); len(m.Terrains) != 0 || k.s.tiles.terrain != 0 || m.At(0, p(6, 6)) != 6 {
 		t.Error("removing the terrain changed the map")
+	}
+}
+
+// TestTileGrids paints maps of diamonds and hexagons, from the inspector's
+// switch to the picture.
+func TestTileGrids(t *testing.T) {
+	k := openTiles(t, tileProject(t))
+	s := k.s
+	k.key(platform.KeyM, true, 1)
+	for _, g := range []grid.Grid{grid.Isometric, grid.Hexagonal} {
+		k.press("tiles/settings", 0)
+		k.press("tiles/grid", 1)
+		k.press("tiles/palette", 0)
+		if m := k.tileMap(); m.Grid != g {
+			t.Fatalf("grid %d, want %d", m.Grid, g)
+		}
+		k.key(platform.KeyF, false, 1)
+		k.press("tiles/tile/3", 0)
+		p := tilemap.Point{X: 16, Y: 9}
+		k.stroke(false, p)
+		m := k.tileMap()
+		if m.At(0, p) != 3 || m.Count(0) != 1 {
+			t.Fatalf("grid %d: painted %d cells", g, m.Count(0))
+		}
+		s.mouse = image.Point{}
+		s.paint(k.size)
+		at, want := k.cell(p), rgba(tileColors[3])
+		if got := s.layer.RGBAAt(at.X, at.Y); got != want {
+			t.Errorf("grid %d: drawn %v, want %v", g, got, want)
+		}
+		for _, q := range m.Neighbours(nil, p) {
+			if at := k.cell(q); s.layer.RGBAAt(at.X, at.Y) == want {
+				t.Errorf("grid %d: the tile spills into %v", g, q)
+			}
+		}
+		// The cursor follows the cell's sides.
+		before := s.layer.RGBAAt(at.X, at.Y)
+		s.tileHover(at)
+		s.mouse = at
+		s.paint(k.size)
+		if s.layer.RGBAAt(at.X, at.Y) != before {
+			t.Errorf("grid %d: the cursor fills the cell", g)
+		}
+		k.key(platform.KeyZ, true, 1)
 	}
 }

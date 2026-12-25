@@ -83,7 +83,7 @@ type Polygon struct {
 	Height float32
 }
 
-// Grade applies to scene sprites before overlay blending. Values are
+// Grade applies to sprites and tiles before overlay blending. Values are
 // relative adjustments, zero selects the original look.
 type Grade struct{ ExposureEV, Contrast, Saturation float32 }
 

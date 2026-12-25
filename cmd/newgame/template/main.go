@@ -110,7 +110,7 @@ func listSaves(dir string) error {
 
 func run(g *game.Game, limit time.Duration, dir, savesDir string, noMods, showMenu, follow bool, agents string) error {
 	meshes := assets.NewMemSource()
-	for _, b := range testscene.Assets() {
+	for _, b := range append(testscene.Assets(), looks()...) {
 		if err := meshes.Put(b); err != nil {
 			return err
 		}
