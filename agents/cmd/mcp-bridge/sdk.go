@@ -51,6 +51,7 @@ var sdk = []recipe{
 	{"Terrain, roads and procedural worlds", "worlds", "Terrain", "Start from a seeded Config. Use worlds/terrain for streaming and painting ground around a moving focus."},
 	{"Procedural placement and scatter", "procedural", "Graph", "Build a seeded field graph. Evaluate placements by cell and rebuild regions affected by edits."},
 	{"Navigation, pathfinding and crowds", "navigation", "Mesh", "Use MeshQuery for navigation mesh paths or Grid for cells. Add links for doors and disconnected rooms."},
+	{"Enemy AI, behaviour trees, sight and hearing", "ai/behave", "Spec", "Write a tree in Go or JSON and compile it with a Library of actions. Add ai/act for walking and ai/sense for sight and hearing. See examples/guard."},
 	{"Skeletal animation, motion blending and IK", "animation", "Rig", "Bind tracks to a rig. Use layers for blending and foot placement for grounding. See animation/retarget for transferring motion."},
 	{"Characters, face and dialogue", "characters", "Performance", "Combine speech, blinks and gaze with the character rig. See characters/presence for runtime behaviour."},
 	{"Input, game loop and plugins", "core", "App", "Register plugins with core.NewApp, bind input and run simulation on fixed ticks. See harbor/game/run.go."},

@@ -26,6 +26,7 @@ Open `cubes.png` and [compare it with the reference image](https://trogonengine.
 - [Play Pine Crossing](examples/expedition/README.md) in Studio and change its two workers while it runs.
 - [Break the gate in Spillway](examples/spillway/README.md) to see a storm, a flood, floating debris and GPU fire in the local engine workspace.
 - [Glide over Dunes](examples/dunes/README.md) to follow gusts across sweeping sand ridges and through shafts of sunlight.
+- [Follow a guard](examples/guard/README.md) that hears, sees, chases and searches, driven by a behaviour tree in a JSON file.
 - [Look at MaterialX materials](examples/materialx/README.md) from your own files before they go into a game.
 - [Work on the engine](https://trogonengine.github.io/docs/trogon/modules/) and read the [contribution guide](CONTRIBUTING.md).
 

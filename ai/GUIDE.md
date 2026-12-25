@@ -1,4 +1,4 @@
-# Behaviour trees
+# Behaviour trees and senses
 
 A behaviour tree says what an agent does now. In every tick it starts at the most important branch and falls back to the next one. The blackboard holds what the agent knows.
 
@@ -100,9 +100,45 @@ All agents share the function, so keep nothing in its variables that changes. Ou
 dog.json: root.children[1] (nap): unknown argument "tick"; it takes spread, ticks
 ```
 
+## Sight and hearing
+
+[`sense`](sense) works on slices that the game owns. Fill in where each agent is, step, and read what it knows.
+
+```go
+sight, err := sense.NewSight(sense.Eyes{
+	Range: 12, Angle: 2, Near: 1.5, // metres and radians
+	Notice: 15, Forget: 120, // ticks
+	Walls: wallLayers,
+})
+err = sight.Step(now, space, watchers, targets) // space is the physics.Space
+if m, ok := watchers[i].Noticed(); ok {
+	// m.Visible, m.At (seen last), m.Last (when)
+}
+```
+
+- Keep watchers, targets and listeners in ascending order of ID. Step returns an error otherwise.
+- Leave the layers of characters out of `Walls`, or an agent's own capsule blocks its eyes.
+- `Rays` limits the rays of a tick, 64 by default. Watchers take turns. With 1,000 watchers who all have a target in their cone, each gets a ray every 16 ticks, so notice and loss can come that much later. Range and angle are checked in every tick for every pair, without a ray.
+- `Hearing.Emit` queues a sound. `Carry` is how many metres it is heard in the open, and `Ears.Through` the share of it that is left behind a wall. `sense.SoundOf` makes one from an audio command that the game plays anyway.
+- A listener keeps only the last noise. Copy what matters to the blackboard.
+
+Copy the news to the blackboard before the trees step, as `perceive` in the [example](../examples/guard/simulation.go) does.
+
+## Walking
+
+[`act.Register`](act/act.go) adds `go_to`, `chase`, `patrol`, `flee` and `look_around` to a library. The game's agent type returns its `act.Body` and the `act.Guide` of the level. An `act.Grid` or `act.Mesh` finds the routes.
+
+In each tick call `Guide.Begin`, step the trees, then move the bodies with one of these:
+
+- `Body.Advance` without physics.
+- `Body.Velocity` as the horizontal velocity of a `physics.CharacterBody`. Write the new position back to `Body.At`.
+- `Grid.Lead`, `nav.Crowd.Step` and `Grid.Follow`, for agents that walk around each other.
+
+The `Guide` limits how many routes are searched in a tick, 16 by default. An agent that has to wait for its first route stands still. A walk does not notice a closed door or another body in its way: put it in a `limit` node. Bodies walk straight across the links of a grid or mesh. That suits doors; exclude ladders and jumps with the profile.
+
 ## Save, hash and roll back
 
-`behave.State` holds no hidden state. Save it between two ticks.
+`behave.State`, `act.Body`, `sense.Watcher` and `sense.Listener` hold no hidden state. Save them together with `Sight.Next`, `Hearing.Queue` and `Hearing.Next`, between two ticks.
 
 - `CopyFrom` copies without allocating, for a rollback checkpoint. In an app, register it with `World.SetCheckpointCapture`.
 - `Hash` feeds a `core.StateHasher`. In an app, register it with `World.AddStateHashSource`.
@@ -116,8 +152,10 @@ Draw random numbers from `Tick.Rand`, or from `Tick.RunRand` for a number that s
 
 ## Cost
 
-On an i7-12700, one tick of 1,000 agents with a tree of 15 nodes takes about 0.1 ms and allocates nothing.
+On an i7-12700, one tick of 1,000 agents with a tree of 15 nodes takes about 0.1 ms and allocates nothing. The whole tick of 1,000 guards in the example, with senses and routes, takes 0.2 to 0.3 ms. Searches on a grid allocate.
 
 ```sh
-go test -run '^$' -bench . ./ai/behave
+go test -run '^$' -bench . ./ai/behave ./examples/guard
 ```
+
+Not built: cover points, squads, a Studio window for trees, and actions that take ladders and jumps.
