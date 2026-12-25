@@ -6,6 +6,7 @@ import (
 	"github.com/trogonengine/trogon"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
 // leg holds keys for a number of ticks.
@@ -62,6 +63,60 @@ func TestRouteWins(t *testing.T) {
 	}
 	if g, _ := play(t, allBeacons[:2]); g.Won() {
 		t.Fatal("won half way")
+	}
+}
+
+// A controller plays the same game, and half a stick walks at half the speed.
+func TestController(t *testing.T) {
+	walk := func(x, y float32, buttons ...uint16) (*Game, float32) {
+		g := &Game{}
+		app := trogon.NewSimulation(g)
+		if err := app.Start(); err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			if err := app.Shutdown(); err != nil {
+				t.Error(err)
+			}
+		}()
+		push := func(ev core.InputEvent) {
+			ev.Device, ev.Pad = core.DeviceGamepad, 2 // any of them
+			app.Input().Push(ev)
+		}
+		st, _ := world.StoreOf(g.World)
+		at := func() float32 { return st.Get(g.Player, world.TransformComponentID).(*world.Transform).Position[0] }
+		from := at()
+		push(core.InputEvent{Kind: core.InputAxis, Code: platform.PadLeftX, X: x})
+		push(core.InputEvent{Kind: core.InputAxis, Code: platform.PadLeftY, X: y})
+		for _, b := range buttons {
+			push(core.InputEvent{Kind: core.InputPress, Code: b})
+		}
+		for range 30 {
+			if err := (core.ManualDriver{}).Step(app); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return g, at() - from
+	}
+	_, full := walk(1, 0)
+	_, half := walk(.5, 0)
+	_, pad := walk(0, 0, platform.PadRight)
+	if full < 1.9 || full > 2.1 || half < full*.45 || half > full*.55 || pad != full {
+		t.Fatalf("walked %v, %v with half a stick and %v with the d-pad", full, half, pad)
+	}
+}
+
+// Every button of the controls has a name on a controller.
+func TestControlsHaveLabels(t *testing.T) {
+	m, err := core.ParseActionMap([]byte(controls))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{"move.forward", "move.back", "move.left", "move.right", "run", "use", "search", "focus"} {
+		code, ok := m.FirstBinding("play", action, core.DeviceGamepad)
+		if !ok || platform.PadLabel(core.PadXbox, code) == "" {
+			t.Errorf("%s has no button", action)
+		}
 	}
 }
 

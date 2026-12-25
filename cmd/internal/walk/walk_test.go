@@ -187,6 +187,46 @@ func TestWalkDemo(t *testing.T) {
 	}
 }
 
+// The same walk with a controller.
+func TestWalkWithController(t *testing.T) {
+	g := startWalk(t, null.NewPlugin(null.Config{}), 64, 36)
+	g.tick(30)
+	pad := func(kind core.InputKind, code int, x float32) {
+		g.app.Input().Push(core.InputEvent{Kind: kind, Device: core.DeviceGamepad, Source: core.SourceAgent, Pad: 1, Code: uint16(code), X: x})
+	}
+	walked := func(y float32, buttons ...uint16) float32 {
+		from := g.pos()
+		pad(core.InputAxis, platform.PadLeftY, y)
+		for _, b := range buttons {
+			pad(core.InputPress, int(b), 0)
+		}
+		g.tick(30)
+		pad(core.InputDisconnect, 0, 0) // lets go of everything
+		g.tick(20)
+		return g.pos().Sub(from)[0]
+	}
+	half, full := walked(-.5), walked(-1)
+	if full < 2 || full > 2.8 || half < full*.4 || half > full*.6 {
+		t.Errorf("walked %v, and %v with half a stick", full, half)
+	}
+	pad(core.InputPress, int(platform.PadBack), 0)
+	pad(core.InputRelease, int(platform.PadBack), 0)
+	g.tick(30)
+	if p := g.pos(); p.Sub(walk.Start).Len() > .1 {
+		t.Errorf("View leaves the character at %v", p)
+	}
+	if run := walked(-1, platform.PadRT, platform.PadSouth); run < full*1.3 || g.game.Jumps() != 1 {
+		t.Errorf("ran %v with %d jumps", run, g.game.Jumps())
+	}
+	pad(core.InputAxis, platform.PadRightX, -1) // left, as Q does
+	g.tick(37)
+	pad(core.InputAxis, platform.PadRightX, 0)
+	g.tick(5)
+	if c, p := g.camera(), g.pos(); c[2] < p[2]+2 {
+		t.Errorf("after turning left, the camera at %v should be on the +Z side of the character at %v", c, p)
+	}
+}
+
 // TestWalkDemoView draws the game's third-person view on the software
 // renderer after a few steps: the character, orange, is in the middle of
 // the image.

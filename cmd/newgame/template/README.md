@@ -1,6 +1,6 @@
 # My game
 
-Walk to every beacon with W, A, S and D.
+Walk to every beacon with **W A S D** or the left stick of a controller.
 
 ```sh
 go run .            # play
@@ -9,6 +9,7 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o mygame .   # one file to gi
 ```
 
 - `game/` holds the rules. It never sees the window, so a test plays the same game.
+- `game/controls.go` binds the keys and the buttons. **E**, **F**, **Q** and **Shift** are the bottom, left and top face buttons and the right trigger.
 - `scenes/level.scene` is the level. Edit it in Studio, from a checkout of [Trogon](https://github.com/TrogonEngine/trogon): `go run ./editor/cmd/studio -project /path/to/this/project -scene scenes/level.scene`.
 - `view.go` and `main.go` draw it.
 
@@ -274,8 +275,8 @@ go run ./cmd/riverkin
 ./mygame -follow -save mage
 ```
 
-Use **W A S D** to walk. Stop and watch the hood sway. Tap **Q** for the
-casting gesture. The gesture can play even without a spell or enough
+Use **W A S D** or the left stick to walk. Stop and watch the hood sway. Tap **Q**, or the
+top face button, for the casting gesture. The gesture can play even without a spell or enough
 mana. Only the game decides whether a spell succeeds. The optional
 `-follow` camera moves with the character.
 

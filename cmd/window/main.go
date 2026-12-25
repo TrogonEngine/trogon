@@ -87,7 +87,7 @@ func main() {
 	renderflags.NoOcclusion(flag.CommandLine, &noOcc)
 	seconds := flag.Float64("seconds", 0, "quit after this many seconds (0: run until closed)")
 	ci := flag.Bool("ci", false, "run the scripted check and print evidence")
-	play := flag.Bool("walk", false, "walk a character round the scene: WASD, Space, Shift, mouse")
+	play := flag.Bool("walk", false, "walk a character round the scene: WASD, Space, Shift, mouse, or a controller")
 	walkTour := flag.Bool("tour", false, "watch a character walk over generated terrain to every landmark")
 	crossing := flag.Bool("tour-crossing", false, "walk over a roof and bridge and through the passage below with -tour")
 	tourEdits := flag.String("tour-edits", "", "JSON file of saved landmark and tree edits for -tour")
