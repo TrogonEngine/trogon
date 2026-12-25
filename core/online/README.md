@@ -76,10 +76,13 @@ Progress is written to the `achievements` folder beside the saves within a few s
 
 Write a package of its own that implements `SaveCloud`, `AchievementService` or both with the store's library, and pass it to `online.NewPlugin` in the build for that store.
 
-- Calls may block, but must return soon after their context ends. Set network timeouts.
+- Calls come from a goroutine beside the frame loop and may block. If the library answers through callbacks, run those in a system of the package's own plugin and let the call wait for its answer on a channel. Always wait for the context too: no frame runs while the app shuts down, so no callback comes. Set timeouts.
+- `Account` returns "" when the library is missing or nobody is signed in. The game then goes on offline. Leave `Config.Cloud` and `Config.Service` nil in a build without the store.
 - Wrap `online.ErrOffline` when there is no connection.
-- `Upload` gets the revision of the save. Keep it with the file and return it from `List`. A store that has only files can put it into the file name.
+- `Upload` gets the revision of the save. `List` returns it. A store that has only files keeps one per slot, and `List` reads it with `saves.Revision`.
 - `Upload` and `Delete` must fail with `saves.ErrChanged` if the cloud's revision is not the expected one. A store that cannot check and write in one step should at least check just before writing. Two computers syncing in the same moment can then lose a save.
-- `Report` gets totals, never differences. A store that only knows locked and unlocked sends those with `Unlocked` set.
+- Wrap `online.ErrFull` when the save does not fit into the player's quota. It appears in `Report.Failed`, and the other slots go on. Also set `saves.Config.MaxPayload` below the store's limit for one file.
+- Switch off any feature of the store that copies the folder of the saves by itself. Two syncs of the same files would work against each other.
+- `Report` gets totals as whole numbers, never differences. Convert them if the store counts with smaller integers or floats, and count in small units, such as metres, where fractions matter. Map IDs in the package if the store's names differ. General statistics that belong to no achievement are not part of this interface. A store that only knows locked and unlocked sends those with `Unlocked` set.
 
 Run the tests in [online_test.go](online_test.go) with the new service in place of `Local`.

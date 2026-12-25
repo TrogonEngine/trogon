@@ -244,6 +244,12 @@ func TestImport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if rev, err := saves.Revision(one); err != nil || rev != first.Revision {
+		t.Error("the bytes have revision", rev, err)
+	}
+	if _, err := saves.Revision(one[:len(one)-1]); !errors.Is(err, saves.ErrDamaged) {
+		t.Error("damaged bytes have a revision:", err)
+	}
 	if info, err := b.Import("manual-1", one, ""); err != nil || info.Revision != first.Revision {
 		t.Fatal(info, err)
 	}

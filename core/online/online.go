@@ -15,6 +15,9 @@ const (
 	// ErrOffline reports a service that cannot be reached or an account
 	// that is not signed in. Providers wrap it.
 	ErrOffline core.Error = "online: the service cannot be reached"
+	// ErrFull reports a save that does not fit into the player's share of
+	// the cloud. Providers wrap it. Other slots are still synced.
+	ErrFull core.Error = "online: the cloud has no room for the save"
 	// ErrOff reports a game without the service.
 	ErrOff core.Error = "online: the game has no such service"
 )
@@ -22,7 +25,9 @@ const (
 // CloudSave is a save in the cloud.
 type CloudSave struct{ Slot, Revision string }
 
-// SaveCloud keeps copies of saves for the signed-in player. Calls may block.
+// SaveCloud keeps copies of saves for the signed-in player. Calls come from
+// a goroutine beside the frame loop, one at a time, and may block. A library
+// that answers through callbacks in the frame loop can wait for them there.
 // They return soon after ctx ends, set their own network timeouts and wrap
 // [ErrOffline] when there is no connection.
 type SaveCloud interface {

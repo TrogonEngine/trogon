@@ -14,6 +14,7 @@ import (
 	"image/png"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -469,6 +470,13 @@ func (s *Store) Export(slot string) ([]byte, Info, error) {
 func (s *Store) Inspect(data []byte) (Info, error) {
 	info, _, err := readAll(data, s.cfg.Schema)
 	return info, err
+}
+
+// Revision returns the revision of an exported save of any version of the
+// game. A cloud that keeps only files reads it from them.
+func Revision(data []byte) (string, error) {
+	info, _, err := readAll(data, math.MaxInt)
+	return info.Revision, err
 }
 
 // Delete removes a save and its backup for good. An empty slot is no error.

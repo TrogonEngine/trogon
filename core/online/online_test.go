@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -658,6 +659,103 @@ func TestPlugin(t *testing.T) {
 		t.Error(does(r), result)
 	}
 	do(t, g.Shutdown())
+}
+
+// full has no room for one slot.
+type full struct {
+	online.SaveCloud
+	slot string
+}
+
+func (f full) Upload(ctx context.Context, slot, rev string, data []byte, replaces string) error {
+	if slot == f.slot {
+		return fmt.Errorf("%w: 3 bytes over", online.ErrFull)
+	}
+	return f.SaveCloud.Upload(ctx, slot, rev, data, replaces)
+}
+
+func TestFullCloud(t *testing.T) {
+	a := newComputer(t, full{local(t), "auto"}, 1)
+	a.save("auto", "a")
+	a.save("manual-1", "m")
+	if r := a.sync("up:manual-1 fail:auto "); !errors.Is(r.Failed[0].Err, online.ErrFull) {
+		t.Error(r.Failed[0].Err)
+	}
+	a.has("auto", "a")
+}
+
+// pumped answers only through callbacks that a system of the app runs, as the
+// libraries of stores do.
+type pumped struct {
+	core.BasePlugin
+	*online.Local
+	calls chan func()
+	mute  atomic.Bool // no callback arrives any more
+}
+
+func (*pumped) ID() string { return "store" }
+
+func (p *pumped) Build(app *core.App) error {
+	return app.AddSystem(core.Update, core.System{Name: "store.callbacks", Run: func(*core.SystemCtx) {
+		for !p.mute.Load() {
+			select {
+			case call := <-p.calls:
+				call()
+			default:
+				return
+			}
+		}
+	}})
+}
+
+func (p *pumped) wait(ctx context.Context) error {
+	answered := make(chan struct{})
+	p.calls <- func() { close(answered) }
+	select {
+	case <-answered:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (p *pumped) Upload(ctx context.Context, slot, rev string, data []byte, replaces string) error {
+	if err := p.wait(ctx); err != nil {
+		return err
+	}
+	return p.Local.Upload(ctx, slot, rev, data, replaces)
+}
+
+func (p *pumped) Report(ctx context.Context, changed []online.Progress) ([]online.Progress, error) {
+	if err := p.wait(ctx); err != nil {
+		return nil, err
+	}
+	return p.Local.Report(ctx, changed)
+}
+
+func TestCallbacks(t *testing.T) {
+	store := &pumped{Local: local(t), calls: make(chan func(), 8)}
+	sp := saves.NewPlugin(saves.Config{Dir: t.TempDir()})
+	op := online.NewPlugin(online.Config{Cloud: store, Service: store, Achievements: definitions(t), Retry: time.Millisecond})
+	g := game{t, core.NewApp(store, op, sp), sp, op}
+	do(t, g.Start())
+	_, err := sp.Store().Save("auto", saves.Meta{}, []byte("x"))
+	do(t, err, op.Achievements().Unlock("first"))
+	did := ""
+	op.Sync(func(r online.Report, err error) { did = fmt.Sprint(does(r), err) })
+	g.until("both", func() bool { return did != "" && !op.Achievements().Pending() })
+	if did != "up:auto <nil>" {
+		t.Error(did)
+	}
+	// Quitting with an answer outstanding does not hang.
+	store.mute.Store(true)
+	do(t, op.Achievements().Unlock("crabs"))
+	g.until("work", func() bool { return op.Status().State == online.Working })
+	quit := time.Now()
+	do(t, g.Shutdown())
+	if d := time.Since(quit); d > 3*time.Second {
+		t.Error("quitting took", d)
+	}
 }
 
 func TestPluginWithoutServices(t *testing.T) {
