@@ -9,6 +9,62 @@ CGO_ENABLED=0 go test -short ./examples/multiplayer
 
 Two apps run at 60 ticks per simulated second. Their link takes 50 ms each way and drops 5% of datagrams. After two seconds the link drops every datagram for 2.5 seconds. The guest times out and falls behind the host’s 128-tick history. It reconnects, restores the last confirmed snapshot and replays the remaining commands. Both players must confirm the same state at tick 480. The test repeats the run with fresh keys. No sockets, window or GPU are needed.
 
+## Choose who simulates
+
+| | Everyone, `netcode/rollback` | The server alone, `netcode/replicate` |
+| --- | --- | --- |
+| Suits | Small matches: fighting, racing, co-op | Large worlds and many players |
+| Travels | The commands of all players | What changed near each player |
+| Simulation | Must give the same bits on every computer | Need not |
+| A changed game program | Can show the whole world | Gets only what its player may see |
+| Your own entity | Predicted for you | Predicted with your own function |
+
+The rest of this guide is about the first, except for [the next section](#let-the-server-own-the-world).
+
+## Let the server own the world
+
+[`replicate`](../netcode/replicate/doc.go) copies part of a server's world to each player. The [example](../netcode/replicate/example_test.go) is a complete program with a server, a player and a lossy link.
+
+```go
+// On both sides, with the same list:
+layout, err := replicate.NewLayout(app.MustResource[*world.Types](),
+	replicate.Component{Name: "world.transform"},
+	replicate.Component{Name: "game.health"},
+	replicate.Component{Name: "game.cards", OwnerOnly: true})
+
+// On the server:
+server, err := replicate.NewServer(replicate.ServerConfig{Store: store, Layout: layout, Radius: 80})
+err = server.Track(crate, replicate.Options{})             // only tracked entities travel
+player := server.Add(peer)                                 // on netcode.EventConnected
+err = server.Track(body, replicate.Options{Owner: player})
+
+// In each tick of the server:
+endpoint.Poll(now)
+server.Receive()
+for _, c := range server.Clients() {
+	if _, command, ok := c.NextCommand(); ok {
+		move(c, command) // check it first: it comes from the player's program
+	}
+	c.SetView(eyes(c))
+}
+// ... simulate, and every third tick:
+err = server.Send(tick)
+endpoint.Flush(now)
+```
+
+The player's side has a `View`. Call `Receive` after the endpoint's `Poll`, `Step` once a tick, and `Send` before `Flush`.
+
+- **Distance.** `Radius` is how far a player sees. `Always` in the options shows an entity to everyone, and `Visible` in the server's settings can hide one, such as behind a wall or of the other team.
+- **Traffic.** `BytesPerSend` limits what one player gets, 4 KB a send by default. When that is not enough, near entities go first and the others follow.
+- **Movement.** Others are shown two sends late, so that they move evenly. The player's own entity moves at once with a `Predictor`: take the server's answers in `OnOwn` and pass them to `Correct` together with `View.Applied`.
+- **Scene.** For entities that the players load with their scene, set `Scene`. Players who come later then also learn what was destroyed.
+- **Limits.** 64 components, and 1,091 bytes for each. A changed component travels whole, so keep what changes often apart from what is large.
+- **When the session ends**, call `View.Clear` and make a new `View` for the next one.
+
+One send of 5,000 moving entities to 64 players who see about 100 each takes 2.3 ms on an Intel i7-12700. That is the server's work without encryption and without the simulation. No run over the Internet is recorded yet.
+
+`netcode/server`, the lobby and the save files work with `rollback`. A server of this kind runs its own loop, as in the example.
+
 ## Check a live connection between processes
 
 [The loopback test](../examples/multiplayer/process_test.go) starts a second process and binds both UDP sockets to `127.0.0.1` on ports chosen by the OS. The parent passes a fresh invitation through the guest's standard input. All game traffic then travels over UDP.
@@ -36,6 +92,7 @@ This check ran on Linux amd64 with QEMU 10.2.2 emulating arm64. Physical arm64 h
 | `github.com/trogonengine/trogon/netcode/rollback` | Commands, prediction, checkpoints, replay and state hashes |
 | `github.com/trogonengine/trogon/netcode/online` | Host and guests, catch-up, reconnection and the app tick driver |
 | `github.com/trogonengine/trogon/netcode/lobby` | Open rooms, matchmaking, ready votes and slot assignment |
+| `github.com/trogonengine/trogon/netcode/replicate` | A world that the server owns, and the part of it that each player sees |
 | `github.com/trogonengine/trogon/netcode/directory` | Browse running games by match, region and free slots over HTTP |
 | `github.com/trogonengine/trogon/netcode/server` | A dedicated server: no window, GPU, audio or local player |
 | `github.com/trogonengine/trogon/netcode/traverse` | Address discovery, hole punching and a relay through your own introducer |

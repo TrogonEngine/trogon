@@ -451,7 +451,7 @@ func (e *Endpoint) handle(from netip.AddrPort, b []byte) {
 		e.onInitiation(from, b)
 	case kind == kindResponse && len(b) == responseSize:
 		e.onResponse(from, b)
-	case kind == kindData && len(b) >= minDataSize:
+	case kind == kindData && len(b) >= minDataSize, kind == kindState && len(b) >= minStateSize:
 		p := e.index[binary.BigEndian.Uint32(b[1:])]
 		if p == nil || p.addr != from || p.state != stateLive && p.state != statePending {
 			e.stats.Unknown++

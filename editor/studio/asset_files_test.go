@@ -511,7 +511,8 @@ func TestImportSettings(t *testing.T) {
 	s.sheetRow("512 pixels")
 	s.sheet.foot[0].do()
 	s.wait()
-	if ui.problem || !strings.Contains(string(s.read(pic1+".meta")), "512") || len(s.fileSteps) != 1 {
+	// With the colon, because a random GUID can hold 512 too.
+	if ui.problem || !strings.Contains(string(s.read(pic1+".meta")), ": 512") || len(s.fileSteps) != 1 {
 		t.Fatal(ui.note, string(s.read(pic1+".meta")))
 	}
 	if now, _ := ui.item(pic1); now.ID != it.ID {
@@ -519,7 +520,7 @@ func TestImportSettings(t *testing.T) {
 	}
 	s.execute(platform.KeyZ, true)
 	s.wait()
-	if strings.Contains(string(s.read(pic1+".meta")), "512") || len(s.fileSteps) != 0 {
+	if strings.Contains(string(s.read(pic1+".meta")), ": 512") || len(s.fileSteps) != 0 {
 		t.Fatal(ui.note, string(side))
 	}
 	if _, err := importNumber("-1", importField{whole: true, hi: 5}); err == nil {

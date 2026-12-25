@@ -23,12 +23,14 @@ const MaxDatagram = 1232
 //	initiation  kind nonce[8] stamp[8] mac[16] noise  133 bytes
 //	response    kind index[4] noise                    57 bytes
 //	data        kind index[4] counter[8] sealed[...]
+//	state       kind index[4] counter[8] sealed[...]
 const (
 	kindHello = iota + 1
 	kindChallenge
 	kindInitiation
 	kindResponse
 	kindData
+	kindState // sealed is the caller's bytes and nothing else
 )
 
 const (
@@ -41,6 +43,7 @@ const (
 	responseSize   = 1 + 4 + responseNoiseSize
 	headerSize     = 1 + 4 + 8
 	minDataSize    = headerSize + minPayload + tagSize
+	minStateSize   = headerSize + 1 + tagSize
 	maxPayload     = MTU - headerSize - tagSize
 )
 
