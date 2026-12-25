@@ -89,9 +89,20 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
+          # The release stays a draft until every file is up. After a failure,
+          # run the job again: it takes up the draft and replaces its files.
+          if ! found=$(gh release view "$TAG" 2>&1); then
+            if [[ "$found" != *"release not found"* ]]; then
+              echo "$found"
+              exit 1
+            fi
             pre=()
             [[ "$TAG" == *-* ]] && pre=(--prerelease)
-            gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes "${pre[@]}"
+            gh release create "$TAG" --draft --verify-tag --title "$TAG" --generate-notes "${pre[@]}"
           fi
-          gh release upload "$TAG" dist/*
+          gh release upload "$TAG" dist/* --clobber
+          # A draft that a person wrote is theirs to publish.
+          ours='.isDraft and .author.login == "github-actions[bot]"'
+          if [[ "$(gh release view "$TAG" --json isDraft,author --jq "$ours")" == true ]]; then
+            gh release edit "$TAG" --draft=false
+          fi
