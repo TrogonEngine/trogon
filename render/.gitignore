@@ -31,10 +31,6 @@ __debug_bin*
 /tmp/
 *.log
 
-# Rebuilt by standalone/prepare.sh
-/vendor/
-/vendor.tmp.*/
-
 # Python
 __pycache__/
 *.py[cod]
