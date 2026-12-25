@@ -63,7 +63,33 @@ The player's side has a `View`. Call `Receive` after the endpoint's `Poll`, `Ste
 
 One send of 5,000 moving entities to 64 players who see about 100 each takes 2.3 ms on an Intel i7-12700. That is the server's work without encryption and without the simulation. No run over the Internet is recorded yet.
 
-`netcode/server`, the lobby and the save files work with `rollback`. A server of this kind runs its own loop, as in the example.
+### Let the engine run the server
+
+`server.RunWorld` is the loop above for a dedicated server: no window, GPU, audio or player at the machine. It brings players in and out, passes voices on, saves the world and can list the game in a [directory](../netcode/directory/README.md).
+
+```go
+err := server.RunWorld(ctx, server.WorldConfig{
+	Listen: ":7777", MaxPlayers: 64, Key: serverKey, Protocol: "valley/1",
+	Authorize: func(key netcode.PublicKey) bool { return !banned[key] },
+	SaveFile:  "valley.save",
+	Game: func() (server.WorldGame, error) {
+		return server.WorldGame{
+			App: app, World: play, Layout: layout, Radius: 80,
+			Start:   start,   // fill the world, unless it was loaded, and track what travels
+			Join:    join,    // give the player an entity
+			Leave:   leave,   // take it away, or let it stand
+			Command: command, // check and apply a player's command, and call SetView
+			Hears:   hears,   // who hears whom
+		}, nil
+	},
+})
+```
+
+- **Players** need not be known before. `Authorize` decides by the public key of each.
+- **Saves.** `SaveFile` keeps the components of all entities. It is read at the start, and written once a minute and when `ctx` ends. A crash loses what came after the last save. What the game keeps outside of components is not saved. A damaged save, or one of another protocol, stops the start and is left as it is.
+- **Going on.** After a restart `Start` gets `loaded` set. Look the entities up by their `StableID` and track them again.
+
+The lobby works with `rollback` only.
 
 ## Let the players talk
 
@@ -191,6 +217,8 @@ Use the [in-memory lobby directory](../netcode/lobby/README.md) in a host proces
 After everyone calls `SetReady`, the first member can call `Start` to take the roster. A dedicated server takes slot zero. Give `roster.Keys[1:]` to `server.Config.Players` and set `online.Config.Match` to `roster.Match`. For a player host, pass a zero server key to `Start`. In either case, players use the complete `roster.Keys` in `online.Config`.
 
 ## Run a dedicated server
+
+This section is about games that use `rollback`. For a world that the server owns, see [`server.RunWorld`](#let-the-engine-run-the-server).
 
 `server.Run` hosts a game without a window, GPU, audio or a player at the machine. The server holds slot 0 and never gives a command: the game reads an empty one for it, and the players are slots 1 and up. It decides the ticks, keeps the history and welcomes late or returning players like a player host. After a stall it makes up for at most 0.1 seconds.
 

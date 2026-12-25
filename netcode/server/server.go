@@ -1,13 +1,16 @@
 // Package server runs an online game on a dedicated host: a process with no
 // window, GPU or audio, and no player at it.
 //
-// The server holds player slot 0 of a [rollback.Session] and never gives a
+// [Run] is for games in which everyone simulates; see package rollback.
+// [RunWorld] is for a world that the server owns; see package replicate.
+//
+// With Run the server holds player slot 0 of a [rollback.Session] and never gives a
 // command, so the game reads an empty one for it. The players are the slots
 // after it. It decides the ticks as the host of package online does, keeps the
 // command history, and welcomes players who join late or come back.
 //
-// [Run] reads the wall clock and sleeps between ticks: it is the one place of
-// the netcode that does. The session and the endpoint stay in its goroutine.
+// Both read the wall clock and sleep between ticks: they are the one place of
+// the netcode that does. The game and the endpoint stay in their goroutine.
 package server
 
 import (
