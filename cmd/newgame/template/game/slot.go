@@ -1,23 +1,33 @@
 package game
 
 import (
-	"crypto/sha256"
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"math"
-	"os"
-	"path/filepath"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/saves"
 )
 
-const maxSlot = maxModSave + 2<<20
+// autosaveEvery is the play time between two saves by the game itself.
+const autosaveEvery = time.Minute
+
+// SaveConfig says where the saves are: in dir, or in the player's folder if
+// dir is empty. Raise Schema when checkpoint changes.
+func SaveConfig(dir string) saves.Config {
+	// The module path names the player's folder for this game. Players lose
+	// sight of their saves if it changes after a release.
+	app := strings.ReplaceAll("github.com/trogonengine/trogon/cmd/newgame/template", "/", ".")
+	return saves.Config{App: app, Dir: dir, Schema: 1, MaxPayload: maxModSave + 2<<20}
+}
 
 type checkpoint struct {
 	Player  []float32       `json:"player"`
@@ -33,76 +43,28 @@ func (g *Game) Elapsed() float64 {
 	return float64(g.ticks) / float64(g.rate)
 }
 
-func readSlot(path string) ([]byte, error) {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() || info.Size() > maxSlot {
-		return nil, fmt.Errorf("expected a regular save of at most %d MiB", maxSlot>>20)
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, maxSlot+1))
-	if len(b) > maxSlot {
-		return nil, errors.New("oversized save")
-	}
-	return b, err
-}
-
-// createSlot makes the temporary file that becomes the save at path.
-func createSlot(path string) (*os.File, error) {
-	return os.CreateTemp(filepath.Dir(path), ".ferry-save-*")
-}
-
-// publish moves the finished file at from to path, where no file may be yet.
-// It reserves the name first instead of making a hard link, which FAT and
-// exFAT do not have.
-func publish(from, path string) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return err
-	}
-	if err = f.Close(); err == nil {
-		err = os.Rename(from, path)
-	}
-	if err != nil {
-		return errors.Join(err, os.Remove(path))
-	}
-	return nil
-}
-
-// Called once during initialization, before starting the simulation.
-func (g *Game) loadSlot() error {
+// loadSlot continues the save in SaveSlot, if there is one. Init calls it.
+func (g *Game) loadSlot(app *core.App) error {
 	if g.Journal == nil {
-		return errors.New("-save requires the mod runtime")
+		return errors.New("saves require the mod runtime")
 	}
-	// Shutdown writes a new file beside the save. Find out now whether it
-	// can, while the player has no progress to lose.
-	f, err := createSlot(g.SavePath)
-	if err != nil {
-		return fmt.Errorf("cannot save to %s: %w", g.SavePath, err)
+	g.saves = app.MustResource[*saves.Plugin]()
+	load := g.saves.Store().Load
+	if g.LoadBackup {
+		load = g.saves.Store().LoadBackup
 	}
-	if err := errors.Join(f.Close(), os.Remove(f.Name())); err != nil {
-		return err
-	}
-	data, err := readSlot(g.SavePath)
-	if errors.Is(err, os.ErrNotExist) {
+	save, err := load(g.SaveSlot)
+	if errors.Is(err, saves.ErrMissing) && !g.LoadBackup {
 		return nil
 	}
+	if d, ok := errors.AsType[*saves.DamagedError](err); ok && d.Backup != nil {
+		return fmt.Errorf("%w; start with -backup to load it", err)
+	}
 	if err != nil {
 		return err
-	}
-	if len(data) == 0 {
-		// The first save was cut short after it reserved the name.
-		g.slotHash = sha256.Sum256(nil)
-		return nil
 	}
 	var snap checkpoint
-	if err = jsonv2.Unmarshal(data, &snap, jsonv2.RejectUnknownMembers(true)); err != nil {
+	if err = jsonv2.Unmarshal(save.Payload, &snap, jsonv2.RejectUnknownMembers(true)); err != nil {
 		return err
 	}
 	if len(snap.Player) != 3 || len(snap.Beacons) != len(g.Lit) {
@@ -121,57 +83,68 @@ func (g *Game) loadSlot() error {
 		return fmt.Errorf("load saved session: %w", err)
 	}
 	_ = store.Teleport(g.Player)
-	g.slotHash = sha256.Sum256(data)
-	slog.Info("resumed game", "tick", g.ticks)
+	g.savedAt = g.ticks
+	slog.Info("resumed game", "slot", g.SaveSlot, "tick", g.ticks)
 	return nil
 }
 
-// Shutdown runs after the simulation stops, before the mod manager closes.
-// Skip failed starts. Never replace an unreadable or externally modified slot.
-func (g *Game) Shutdown(*core.App) error {
-	if g.SavePath == "" || !g.played {
-		return nil
-	}
-	if !g.alive(playerID) {
-		// Nothing revives the player: keep the last save, in which they live.
-		slog.Info("kept the last save, the player was defeated", "tick", g.ticks)
-		return nil
+// snapshot encodes the game between ticks. ok is false when there is nothing
+// to save: before the first tick, and once the player is defeated, whom
+// nothing revives. The last save, in which they live, stays then.
+func (g *Game) snapshot() (meta saves.Meta, payload []byte, ok bool, err error) {
+	if g.saves == nil || !g.played || !g.alive(playerID) {
+		return meta, nil, false, nil
 	}
 	mods, err := g.SaveMods()
 	if err != nil {
-		return err
+		return meta, nil, false, err
 	}
-	// Trogon releases world stores before plugin shutdown. The final
-	// fixed tick captured the player alongside the mod simulation.
-	data, err := json.Marshal(checkpoint{g.checkpointPosition[:], g.Lit, mods})
+	if len(mods) > maxModSave {
+		return meta, nil, false, errors.New("save exceeds the slot budget")
+	}
+	payload, err = json.Marshal(checkpoint{g.checkpointPosition[:], g.Lit, mods})
+	lit := len(slices.DeleteFunc(slices.Clone(g.Lit), func(lit bool) bool { return !lit }))
+	return saves.Meta{
+		Name:   fmt.Sprintf("%d of %d beacons", lit, len(g.Lit)),
+		Played: time.Duration(g.Elapsed() * float64(time.Second)),
+	}, payload, err == nil, err
+}
+
+// autosave runs once per frame. The disk works beside the game.
+func (g *Game) autosave(*core.SystemCtx) {
+	if g.saves == nil || g.saving || float64(g.ticks-g.savedAt) < autosaveEvery.Seconds()*float64(g.rate) {
+		return
+	}
+	g.savedAt = g.ticks
+	meta, payload, ok, err := g.snapshot()
+	if ok {
+		g.saving = true
+		err = g.saves.Do(func(s *saves.Store) error {
+			_, err := s.Save(saves.Autosave, meta, payload)
+			return err
+		}, func(err error) {
+			g.saving = false
+			if err != nil {
+				slog.Warn("autosave", "error", err)
+			}
+		})
+	}
 	if err != nil {
+		slog.Warn("autosave", "error", err)
+	}
+}
+
+// Shutdown runs after the simulation stops, before the saves are closed.
+func (g *Game) Shutdown(*core.App) error {
+	// Trogon releases world stores before plugin shutdown. The final fixed
+	// tick captured the player alongside the mod simulation.
+	meta, payload, ok, err := g.snapshot()
+	if err != nil || !ok {
 		return err
 	}
-	if len(data) > maxSlot || len(mods) > maxModSave {
-		return errors.New("save exceeds the slot budget")
-	}
-	f, err := createSlot(g.SavePath)
-	if err != nil {
+	if _, err := g.saves.Store().Save(g.SaveSlot, meta, payload); err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
-	if _, err = f.Write(data); err == nil {
-		err = f.Sync()
-	}
-	if err = errors.Join(err, f.Close()); err != nil {
-		return err
-	}
-	existing, err := readSlot(g.SavePath)
-	if errors.Is(err, os.ErrNotExist) && g.slotHash == ([32]byte{}) {
-		err = publish(f.Name(), g.SavePath)
-	} else if err == nil && sha256.Sum256(existing) == g.slotHash {
-		err = os.Rename(f.Name(), g.SavePath)
-	} else {
-		return errors.New("save changed during play, refusing to replace it")
-	}
-	if err != nil {
-		return err
-	}
-	slog.Info("saved game", "tick", g.ticks)
+	slog.Info("saved game", "slot", g.SaveSlot, "tick", g.ticks)
 	return nil
 }
