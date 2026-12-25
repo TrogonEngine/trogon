@@ -18,6 +18,10 @@ const (
 	MethodPlayMark = "play.mark"
 	// MethodPlayBack returns the game to a mark.
 	MethodPlayBack = "play.back"
+	// MethodPlayTry plays several plans from the same place and compares them.
+	MethodPlayTry = "play.try"
+	// MethodPlaySave writes the run so far as a test of the game.
+	MethodPlaySave = "play.save"
 	// MethodPlayRelease gives the controls back to the person at the game.
 	MethodPlayRelease = "play.release"
 )
@@ -26,9 +30,11 @@ const (
 func playMethods() []MethodInfo {
 	return []MethodInfo{
 		{MethodPlayLook, AccessRead, false, "The running game as its player sees it: what it is about, its actions, its state now and what happened since your last call. picture adds a PNG (needs capture)."},
-		{MethodPlayDo, AccessSim, true, "Play: each step holds or taps actions by name for exact ticks, or until the state meets a test. Stops at the first event named in stop. The game waits between your calls."},
+		{MethodPlayDo, AccessSim, true, "Play: each step holds or taps actions by name for exact ticks, or until the state meets a test. It can also move sticks and the mouse, and type. Stops at the first event named in stop. film: n adds one PNG with a picture every n ticks. The game waits between your calls."},
 		{MethodPlayMark, AccessSim, false, "Keep the state of the game, to try something and come back; the oldest of too many is dropped."},
 		{MethodPlayBack, AccessSim, true, "Return the game to a mark, let go of everything and play one tick."},
+		{MethodPlayTry, AccessSim, true, "Play each of several plans from here and tell how each ended. The game is then back where it was, one tick with nothing held later; play the plan you like with play.do."},
+		{MethodPlaySave, AccessSim, true, "Save what you played since the game started as a test in the project, without what play.back undid. expect says what must be true at the end, and is true now."},
 		{MethodPlayRelease, AccessSim, true, "Stop playing: the game runs on and takes the person's keys again. Closing the session does this too."},
 	}
 }
@@ -112,7 +118,8 @@ func (l *PlayLog) Since(n uint64) (events []PlayEvent, missed uint64) {
 
 // PlayLookParams are play.look's parameters.
 type PlayLookParams struct {
-	Picture bool `json:"picture,omitempty"`
+	See     []string `json:"see,omitempty"` // as in [PlayDoParams]
+	Picture bool     `json:"picture,omitempty"`
 	// Width of the picture; its height follows the game's. 0 is 640.
 	Width int `json:"width,omitempty"`
 }
@@ -130,6 +137,18 @@ type PlayTest struct {
 type PlayStep struct {
 	Hold []string `json:"hold,omitempty"` // actions held during the step
 	Tap  []string `json:"tap,omitempty"`  // actions pressed for its first tick only
+	// Move and Look hold the sticks of a controller, from -1 to 1: right and
+	// forward to move, right and down to look.
+	Move *[2]float32 `json:"move,omitempty"`
+	Look *[2]float32 `json:"look,omitempty"`
+	// Turn moves the mouse on each tick, right and down, as to look around.
+	Turn *[2]float32 `json:"turn,omitempty"`
+	// Point puts the pointer on a place of the picture, on the first tick:
+	// 0, 0 is the top left and 1, 1 the bottom right. To click, tap
+	// mouse.left in the same step.
+	Point  *[2]float32 `json:"point,omitempty"`
+	Scroll *[2]float32 `json:"scroll,omitempty"` // lines, on the first tick
+	Text   string      `json:"text,omitempty"`   // typed on the first tick
 	// Ticks is how long the step takes: 0 is 1, or 2 after a tap so that the
 	// next tap counts as a new one.
 	Ticks int `json:"ticks,omitempty"`
@@ -145,6 +164,57 @@ type PlayDoParams struct {
 	Stop    []string `json:"stop,omitempty"`
 	Picture bool     `json:"picture,omitempty"`
 	Width   int      `json:"width,omitempty"`
+	// Film takes a picture every so many ticks and puts them side by side
+	// into one, in the order of reading. If they are too many, every second
+	// one is left out.
+	Film int `json:"film,omitempty"`
+	// See are JSON pointers such as /player/x. The answer then has only these
+	// parts of the state, by pointer. Those that are missing are left out.
+	See []string `json:"see,omitempty"`
+}
+
+// PlayPlan is one way to go on.
+type PlayPlan struct {
+	Steps []PlayStep `json:"steps"`
+	Stop  []string   `json:"stop,omitempty"`
+}
+
+// PlayTryParams are play.try's parameters.
+type PlayTryParams struct {
+	Plans []PlayPlan `json:"plans"`
+	See   []string   `json:"see,omitempty"` // as in [PlayDoParams]
+}
+
+// PlayTried is how a plan ended; see [PlayResult].
+type PlayTried struct {
+	Ended  string          `json:"ended"`
+	Steps  int             `json:"steps"`
+	Ran    int             `json:"ran"`
+	Note   string          `json:"note,omitempty"`
+	Events []PlayEvent     `json:"events,omitempty"`
+	State  json.RawMessage `json:"state"`
+}
+
+// PlayTryResult is play.try's result, with the plans in their order. There
+// are fewer if the time ran out.
+type PlayTryResult struct {
+	Tick  uint64      `json:"tick"`
+	Tried []PlayTried `json:"tried"`
+	Meta
+}
+
+// PlaySaveParams are play.save's parameters.
+type PlaySaveParams struct {
+	Name    string     `json:"name"` // of the file: a to z, 0 to 9 and -
+	Expect  []PlayTest `json:"expect"`
+	Replace bool       `json:"replace,omitempty"` // write over a recording of that name
+}
+
+// PlaySaveResult is play.save's result.
+type PlaySaveResult struct {
+	Path  string `json:"path"`
+	Steps int    `json:"steps"`
+	Meta
 }
 
 // PlayBackParams are play.back's parameters.
@@ -192,5 +262,7 @@ type PlayResult struct {
 	PNG    []byte          `json:"png,omitempty"` // base64 in JSON
 	Width  int             `json:"width,omitempty"`
 	Height int             `json:"height,omitempty"`
+	// Film are the ticks of the pictures in the film.
+	Film []uint64 `json:"film,omitempty"`
 	Meta
 }

@@ -15,6 +15,10 @@ const about = `Walk to every beacon to light it. Lighting all of them wins.
 Places are x and z in metres: move.right adds to x, move.back adds to z. The floor is y, 0 or 3 (use takes a door).
 A beacon lights when the player is less than "reach" away.`
 
+// Plays is the folder, seen from the project's, for the runs that an agent
+// saves. TestPlays plays them again.
+const Plays = "game/testdata/plays"
+
 type spot struct {
 	X float64 `json:"x"`
 	Y float64 `json:"y"`

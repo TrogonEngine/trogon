@@ -18,6 +18,7 @@ import (
 type Config struct {
 	Dir    string
 	Window bool
+	Plays  string
 	Logger *slog.Logger
 }
 

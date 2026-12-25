@@ -141,7 +141,7 @@ func run(g *game.Game, limit time.Duration, dir, savesDir string, noMods, showMe
 		plugins = append(plugins, modruntime.NewPlugin(options), menu)
 	}
 	if agents != "" {
-		p, err := attach.New(attach.Config{Dir: agents, Window: true, Logger: slog.Default()})
+		p, err := attach.New(attach.Config{Dir: agents, Window: true, Plays: game.Plays, Logger: slog.Default()})
 		if err != nil {
 			return err
 		}
@@ -159,7 +159,7 @@ func run(g *game.Game, limit time.Duration, dir, savesDir string, noMods, showMe
 
 // runBlind runs the rules alone. Time passes only while the agent plays.
 func runBlind(g *game.Game, agents, dir, savesDir string, noMods bool) error {
-	p, err := attach.New(attach.Config{Dir: agents, Logger: slog.Default()})
+	p, err := attach.New(attach.Config{Dir: agents, Plays: game.Plays, Logger: slog.Default()})
 	if err != nil {
 		return err
 	}

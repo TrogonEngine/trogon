@@ -35,6 +35,9 @@ type Config struct {
 	// agent plays, which it does at the speed of the game. Without it, time
 	// stands still until an agent plays, and then runs as fast as it can.
 	Window bool
+	// Plays is the folder of the project where an agent saves its runs as
+	// tests, for core/plays to play again. Empty allows none.
+	Plays  string
 	Logger *slog.Logger
 }
 
@@ -50,7 +53,7 @@ func New(c Config) (core.Plugin, error) {
 		return nil, err
 	}
 	return agentapi.NewPlugin(agentapi.Config{SocketPath: Socket(c.Dir), TokenFile: TokenFile(c.Dir),
-		StepOnly: !c.Window, PlayPace: c.Window, Logger: c.Logger}), nil
+		StepOnly: !c.Window, PlayPace: c.Window, PlaysDir: c.Plays, Logger: c.Logger}), nil
 }
 
 // token makes the token file. One that is there stays, so that a bridge that

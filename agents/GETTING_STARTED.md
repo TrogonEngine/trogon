@@ -112,11 +112,25 @@ The folder keeps its token, so the bridge finds the game again after you rebuild
 - `play.look` says what the game is about, which actions it has, its state and what happened since the last call. `"picture": true` adds a PNG.
 - `play.do` plays steps. Each holds or taps actions for exact ticks, or until a value of the state meets a test. `stop` names events that end the call at once.
 - `play.mark` keeps the state and `play.back` returns to it, to try something risky again. Going back plays one tick with nothing held.
+- `play.try` plays up to 32 plans from the same place, says how each ended and comes back.
+- `play.save` writes the run as a test into the project. What `play.back` took back is not in it.
 - `play.release` gives the controls back. The end of the session does too.
 
 ```json
 {"name":"play","arguments":{"op":"do","steps":[{"hold":["move.right"],"ticks":600,"until":{"at":"/player/x","op":"ge","value":3.5}},{"tap":["use"]}],"stop":["damage"]}}
 ```
+
+A step can also use `move` and `look` for the sticks of a controller, `turn` for the mouse, `point` with the action `mouse.left` for a click, `scroll` and `text`. `film: 10` gives one picture with a moment every 10 ticks, so that the agent can judge a movement. `see: ["/player/hp"]` limits the answer to parts of the state.
+
+A saved run is a list of steps and what must be true at the end. A step with `until` still waits for its place, so the run survives small changes such as another walking speed. The test needs no agent and no build tag. A game made with `cmd/newgame` plays all runs in `game/testdata/plays` with `go test ./game`. In your own game, use [`core/plays`](../core/plays):
+
+```go
+run, err := plays.Load("testdata/plays/win.json")
+// app is your game without a window, after app.Start().
+err = run.Play(app)
+```
+
+Only a run from the start of the game can be saved, and only if no person pressed anything. Set `Plays` in `attach.Config` to the folder for it.
 
 While an agent plays, the game waits between its calls and ignores the keyboard, mouse and controllers of the person. One agent plays at a time, and others may look.
 

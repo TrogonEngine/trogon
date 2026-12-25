@@ -2,11 +2,13 @@ package game
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"testing"
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/plays"
 )
 
 // TestAgentView checks what an agent sees, and that a mark brings back all
@@ -58,5 +60,32 @@ func TestAgentView(t *testing.T) {
 		if got := see(); got != start {
 			t.Errorf("came back to %s, want %s", got, start)
 		}
+	}
+}
+
+// TestPlays plays the runs that agents saved. If you changed the game on
+// purpose and a run no longer works, let the agent record it again.
+func TestPlays(t *testing.T) {
+	files, err := filepath.Glob("testdata/plays/*.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		t.Run(filepath.Base(file), func(t *testing.T) {
+			run, err := plays.Load(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			app := simulation(&Game{}, ModOptions(t.TempDir()), "")
+			if err := app.Start(); err != nil {
+				t.Fatal(err)
+			}
+			if err := run.Play(app); err != nil {
+				t.Error(err)
+			}
+			if err := app.Shutdown(); err != nil {
+				t.Error(err)
+			}
+		})
 	}
 }

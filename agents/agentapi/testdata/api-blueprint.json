@@ -100,6 +100,8 @@
     {"name": "play.do", "scope": "sim", "why": "agents play the project's own game, added after the blueprint", "example": {"steps": [{"hold": ["right"], "ticks": 120, "until": {"at": "/player/x", "op": "ge", "value": 3}}, {"tap": ["use"]}], "stop": ["hit"]}},
     {"name": "play.mark", "scope": "sim", "why": "agents play the project's own game, added after the blueprint", "example": {}},
     {"name": "play.back", "scope": "sim", "why": "agents play the project's own game, added after the blueprint", "example": {"mark": "m1"}},
+    {"name": "play.try", "scope": "sim", "why": "agents play the project's own game, added after the blueprint", "example": {"plans": [{"steps": [{"hold": ["left"], "ticks": 60}]}, {"steps": [{"hold": ["right"], "ticks": 60}], "stop": ["hit"]}], "see": ["/player/hp"]}},
+    {"name": "play.save", "scope": "sim", "why": "agents play the project's own game, added after the blueprint", "example": {"name": "win", "expect": [{"at": "/won", "op": "eq", "value": true}]}},
     {"name": "play.release", "scope": "sim", "why": "agents play the project's own game, added after the blueprint", "example": {}}
   ]
 }

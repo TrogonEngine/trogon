@@ -11,11 +11,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/draw"
 	"image/png"
-	"reflect"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,11 +28,15 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/plays"
 )
 
 const (
 	maxPlaySteps = 256
 	maxPlayMarks = 16
+	maxPlayPlans = 32
+	maxPlayRun   = 20_000
+	maxPlaySee   = 64
 	maxPlayState = 256 << 10
 	playWidth    = 640
 	// playMargin is the time kept at the end of a call to answer in.
@@ -43,19 +49,66 @@ type playControl struct {
 	owner    uint32 // the session that plays, 0 for none
 	paused   bool   // the clock before
 	accepted core.SourceMask
-	held     []heldAction
+	hands    plays.Hands
+	call     *playCall // the one that runs, or that broke off
 	marks    []playMark
 	nextMark uint64
-}
 
-type heldAction struct {
-	name   string
-	button core.InputButton
+	// What was played since the game started, for play.save.
+	run     []agent.PlayStep
+	runTick uint64         // the tick that run comes to
+	last    agent.PlayStep // what is still held
+	spoiled string         // why run is not all that happened
+	view    [2]int         // the picture that a step pointed into
 }
 
 type playMark struct {
 	id      string
 	restore func() error
+	run     []agent.PlayStep
+}
+
+// wrote adds a step to the run.
+func (c *playControl) wrote(st agent.PlayStep) {
+	if len(c.run) >= maxPlayRun {
+		c.spoiled = fmt.Sprintf("the run has more than %d steps", maxPlayRun)
+	}
+	if c.spoiled != "" {
+		c.run = nil
+		return
+	}
+	c.run = append(c.run, st)
+}
+
+// catchUp adds the ticks that no call counted: those before the agent came,
+// and one that was asked for when a call broke off.
+func (c *playControl) catchUp(tick uint64) {
+	if c.call != nil {
+		c.call.cut()
+	}
+	if tick > c.runTick {
+		st := c.last
+		st.Ticks = int(tick - c.runTick)
+		c.wrote(st)
+		c.runTick = tick
+	}
+}
+
+// watchPlayer notes when a person plays, since a run then has more in it than
+// the agent did.
+func (p *Plugin) watchPlayer(ctx *core.SystemCtx) {
+	c := &p.play
+	if c.owner != 0 || c.spoiled != "" {
+		return
+	}
+	for _, ev := range ctx.MustResource[*core.InputSnapshot]().Events() {
+		switch ev.Kind {
+		case core.InputPress, core.InputAxis, core.InputScroll, core.InputText, core.InputTouch:
+			c.spoiled = "a person played too"
+			c.run = nil
+			return
+		}
+	}
 }
 
 func (p *Plugin) playable() (*agent.Playable, error) {
@@ -64,6 +117,15 @@ func (p *Plugin) playable() (*agent.Playable, error) {
 		return nil, errorf(core.CodeNotFound, "this host runs no game that agents can play: the game sets an agent.Playable resource")
 	}
 	return g, nil
+}
+
+// holdClock keeps the clock stopped for the agent when something else starts
+// it, such as a loading screen that ends. It starts again on release.
+func (p *Plugin) holdClock() {
+	if clk := p.app.Clock(); p.play.owner != 0 && !clk.Paused() {
+		p.play.paused = false
+		clk.SetPaused(true)
+	}
 }
 
 // takeGame gives s the controls.
@@ -90,6 +152,7 @@ func (p *Plugin) takeGame(s *session) (*agent.Playable, error) {
 	in.SetAccepted(core.Sources(core.SourceAgent))
 	// The window may be behind another one. The game shall not mind.
 	in.Push(core.InputEvent{Kind: core.InputFocus, Source: core.SourceAgent, X: 1})
+	c.catchUp(clk.Tick())
 	return g, nil
 }
 
@@ -99,7 +162,9 @@ func (p *Plugin) releaseGame(id uint32) {
 	if id == 0 || c.owner != id {
 		return
 	}
-	c.owner, c.held = 0, nil
+	c.catchUp(p.app.Clock().Tick())
+	c.owner, c.last = 0, agent.PlayStep{}
+	c.hands.Drop()
 	p.app.Input().SetAccepted(c.accepted) // releases what was held
 	p.app.Clock().SetPaused(c.paused)
 }
@@ -111,46 +176,54 @@ func (p *Plugin) retirePlayer(id uint32) {
 	}
 }
 
-// playDevices are where an action's button is looked for, in this order.
-func playDevices() []core.InputDevice {
-	return []core.InputDevice{core.DeviceKeyboard, core.DeviceGamepad, core.DeviceMouse}
-}
-
-// playActions lists the actions of the game, each once.
-func playActions(m *core.ActionMap) []agent.PlayAction {
-	var out []agent.PlayAction
-	for _, b := range m.Bindings("") {
-		name := b.ID.Action
-		if slices.ContainsFunc(out, func(a agent.PlayAction) bool { return a.Name == name }) {
-			continue
-		}
-		_, on := playButton(m, name)
-		out = append(out, agent.PlayAction{Name: name, Off: !on})
-	}
-	return out
-}
-
-func playButton(m *core.ActionMap, action string) (core.InputButton, bool) {
-	for _, d := range playDevices() {
-		if code, ok := m.FirstBinding("", action, d); ok {
-			return core.InputButton{Device: d, Code: code}, true
-		}
-	}
-	return core.InputButton{}, false
-}
-
-// playCall is one play.do.
+// playCall plays the steps of play.do, or of one plan of play.try.
 type playCall struct {
 	p     *Plugin
 	s     *session
-	prm   *agent.PlayDoParams
+	steps []agent.PlayStep
+	stop  []string
+	see   []string
 	res   *agent.PlayResult
-	tests []*playTest // by step
-	began uint64      // events before the call
+	tests []*plays.Test // by step
+	ticks int           // at most, for all steps
+	began uint64        // events before the call
 	step  int
 	left  int // ticks of the step
-	tap   bool
+	first bool
 	due   uint64 // the tick asked for
+	now   uint64 // the last tick seen
+}
+
+// newPlayCall checks all that can be checked without the game.
+func (p *Plugin) newPlayCall(s *session, steps []agent.PlayStep, stop, see []string) (*playCall, error) {
+	if len(steps) == 0 || len(steps) > maxPlaySteps {
+		return nil, errorf(core.CodeInvalid, "give 1 to %d steps", maxPlaySteps)
+	}
+	call := &playCall{p: p, s: s, steps: steps, stop: stop, see: see, res: &agent.PlayResult{}, step: -1}
+	var problems []string
+	for i := range steps {
+		t, err := plays.Compile(steps[i].Until)
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("step %d: until: %v", i, err))
+		}
+		call.tests = append(call.tests, t)
+	}
+	if problems != nil {
+		return nil, &apiError{code: core.CodeInvalid, msg: "steps rejected", details: problems}
+	}
+	return call, nil
+}
+
+// budget charges the session for the ticks of calls that start has checked.
+func (p *Plugin) budget(s *session, calls ...*playCall) error {
+	ticks := 0
+	for _, c := range calls {
+		ticks += c.ticks
+	}
+	if ticks > p.limits.MaxStepTicks {
+		return errorf(core.CodeQuota, "%d ticks in one call; the limit is %d", ticks, p.limits.MaxStepTicks)
+	}
+	return s.ticks.take(int64(ticks), p.now(), "simulation ticks")
 }
 
 func (p *Plugin) playDo(ctx context.Context, c *conn, params json.RawMessage) (any, error) {
@@ -158,92 +231,139 @@ func (p *Plugin) playDo(ctx context.Context, c *conn, params json.RawMessage) (a
 	if err != nil {
 		return nil, err
 	}
-	if err := p.pictureAccess(c.sess, prm.Picture, prm.Width); err != nil {
+	if err := errors.Join(p.pictureAccess(c.sess, prm.Picture || prm.Film != 0, prm.Width), checkSee(prm.See)); err != nil {
 		return nil, err
 	}
-	if len(prm.Steps) == 0 || len(prm.Steps) > maxPlaySteps {
-		return nil, errorf(core.CodeInvalid, "give 1 to %d steps", maxPlaySteps)
+	if prm.Film < 0 {
+		return nil, errorf(core.CodeInvalid, "film is the number of ticks between two pictures")
 	}
-	call := &playCall{p: p, s: c.sess, prm: &prm, res: &agent.PlayResult{}, step: -1}
-	ticks := 0
-	var problems []string
-	for i := range prm.Steps {
-		st := &prm.Steps[i]
-		if st.Ticks == 0 {
-			st.Ticks = 1
-			if len(st.Tap) > 0 {
-				st.Ticks = 2
-			}
-		}
-		if st.Ticks < 0 || st.Ticks > p.limits.MaxStepTicks {
-			problems = append(problems, fmt.Sprintf("step %d: ticks must be 1 to %d", i, p.limits.MaxStepTicks))
-			continue
-		}
-		ticks += st.Ticks
-		t, err := compilePlayTest(st.Until)
-		if err != nil {
-			problems = append(problems, fmt.Sprintf("step %d: until: %v", i, err))
-		}
-		call.tests = append(call.tests, t)
-	}
-	if problems == nil && ticks > p.limits.MaxStepTicks {
-		return nil, errorf(core.CodeQuota, "%d ticks in one call; the limit is %d", ticks, p.limits.MaxStepTicks)
-	}
-	if problems != nil {
-		return nil, &apiError{code: core.CodeInvalid, msg: "steps rejected", details: problems}
-	}
-	if err := c.sess.ticks.take(int64(ticks), p.now(), "simulation ticks"); err != nil {
+	call, err := p.newPlayCall(c.sess, prm.Steps, prm.Stop, prm.See)
+	if err != nil {
 		return nil, err
 	}
-	if err := p.do(ctx, call.start); err != nil {
+	if err := p.do(ctx, call.check); err != nil {
 		return nil, err
+	}
+	if err := p.budget(c.sess, call); err != nil {
+		return nil, err
+	}
+	var f *film
+	if prm.Film > 0 {
+		f = &film{every: prm.Film, width: prm.Width}
+	}
+	if err := call.play(ctx, p.cfg.PlayPace, f); err != nil {
+		return nil, err
+	}
+	switch {
+	case f != nil:
+		err = f.develop(call.res)
+	case prm.Picture:
+		err = p.playPicture(ctx, c.sess, prm.Width, call.res)
+	}
+	return call.res, err
+}
+
+// play runs the call to its end. With pace it goes no faster than the game.
+func (c *playCall) play(ctx context.Context, pace bool, f *film) error {
+	p := c.p
+	if err := p.do(ctx, c.start); err != nil {
+		return err
 	}
 	begin, rate := time.Now(), time.Duration(p.app.Clock().TickRate())
 	end, timed := ctx.Deadline()
-	for call.res.Ended == "" {
-		if p.cfg.PlayPace { // a person watches: not faster than the game
-			due := begin.Add(time.Duration(call.res.Ran) * time.Second / rate)
+	for c.res.Ended == "" {
+		if pace {
+			due := begin.Add(time.Duration(c.res.Ran) * time.Second / rate)
 			select {
 			case <-time.After(time.Until(due)):
 			case <-ctx.Done():
 			}
 		}
 		late := timed && time.Until(end) < playMargin
-		if err := p.do(ctx, func() error { return call.advance(late) }); err != nil {
-			return nil, err
+		if err := p.do(ctx, func() error { return c.advance(late) }); err != nil {
+			return err
+		}
+		if f != nil {
+			if err := f.shoot(ctx, c); err != nil {
+				return err
+			}
 		}
 	}
-	if prm.Picture {
-		err = p.playPicture(ctx, c.sess, prm.Width, call.res)
-	}
-	return call.res, err
+	return nil
 }
 
-// start takes the game over and checks the names of all steps.
+// check takes the game over and compares the steps with its controls.
+func (c *playCall) check() error {
+	g, err := c.p.takeGame(c.s)
+	if err != nil {
+		return err
+	}
+	var problems []string
+	unknown := false
+	for i := range c.steps {
+		st := &c.steps[i]
+		if err := plays.Check(g.Controls, st); err != nil {
+			problems = append(problems, fmt.Sprintf("step %d: %v", i, err))
+			unknown = unknown || strings.HasPrefix(err.Error(), "no action")
+			continue
+		}
+		if st.Point != nil {
+			if c.p.playView() == [2]int{} {
+				problems = append(problems, fmt.Sprintf("step %d: there is no picture to point at", i))
+			}
+		}
+		c.ticks += min(st.Ticks, c.p.limits.MaxStepTicks+1)
+	}
+	if problems == nil {
+		return nil
+	}
+	msg := "steps rejected"
+	if unknown {
+		var names []string
+		for _, a := range plays.Actions(g.Controls) {
+			names = append(names, a.Name)
+		}
+		msg += "; the actions are " + strings.Join(names, ", ")
+	}
+	return &apiError{code: core.CodeInvalid, msg: msg, details: problems}
+}
+
+// playView is the size of the game's picture, or zero.
+func (p *Plugin) playView() [2]int {
+	if packets, _ := p.app.Resource[*gfx.Packets](); packets != nil {
+		if front, ok := packets.Front(); ok && len(front.Views) > 0 {
+			return [2]int{int(front.Views[0].Width), int(front.Views[0].Height)}
+		}
+	}
+	return [2]int{}
+}
+
 func (c *playCall) start() error {
 	g, err := c.p.takeGame(c.s)
 	if err != nil {
 		return err
 	}
-	actions := playActions(g.Controls)
-	var problems []string
-	for i, st := range c.prm.Steps {
-		for _, name := range slices.Concat(st.Hold, st.Tap) {
-			if !slices.ContainsFunc(actions, func(a agent.PlayAction) bool { return a.Name == name }) {
-				problems = append(problems, fmt.Sprintf("step %d: no action %q", i, name))
-			}
-		}
-	}
-	if problems != nil {
-		names := make([]string, len(actions))
-		for i, a := range actions {
-			names[i] = a.Name
-		}
-		return &apiError{code: core.CodeInvalid, msg: "steps rejected; the actions are " + strings.Join(names, ", "), details: problems}
-	}
+	pc := &c.p.play
 	c.began = g.Events.Total()
 	c.due = c.p.app.Clock().Tick()
+	pc.catchUp(c.due)
+	pc.call = c
 	return nil
+}
+
+// cut ends the call where it is, and writes down the part of its step that
+// was played.
+func (c *playCall) cut() {
+	pc := &c.p.play
+	pc.call = nil
+	if c.step < 0 || c.step >= len(c.steps) {
+		return
+	}
+	st := c.steps[c.step]
+	if n := st.Ticks - c.left; n > 0 {
+		st.Ticks, st.Until = n, nil
+		pc.wrote(st)
+	}
 }
 
 // advance runs once per frame: it looks at the tick that has run and asks for
@@ -255,6 +375,7 @@ func (c *playCall) advance(late bool) error {
 		return err
 	}
 	tick := p.app.Clock().Tick()
+	c.now = tick
 	if tick < c.due {
 		if late {
 			return c.end(g, agent.PlayTime)
@@ -264,9 +385,10 @@ func (c *playCall) advance(late bool) error {
 	if c.step >= 0 {
 		c.res.Ran++
 		c.left--
+		p.play.runTick = tick
 		events, _ := g.Events.Since(c.began)
 		c.began = g.Events.Total()
-		if i := slices.IndexFunc(events, func(e agent.PlayEvent) bool { return slices.Contains(c.prm.Stop, e.Name) }); i >= 0 {
+		if i := slices.IndexFunc(events, func(e agent.PlayEvent) bool { return slices.Contains(c.stop, e.Name) }); i >= 0 {
 			c.res.Note = events[i].Name
 			return c.end(g, agent.PlayEnded)
 		}
@@ -276,15 +398,14 @@ func (c *playCall) advance(late bool) error {
 		}
 		switch {
 		case met || c.left == 0 && c.tests[c.step] == nil:
-			c.res.Steps++
-			if c.step == len(c.prm.Steps)-1 {
+			if c.passed() {
 				return c.end(g, agent.PlayDone)
 			}
 			if err := c.next(g); err != nil {
 				return err
 			}
 		case c.left == 0:
-			c.res.Note = c.tests[c.step].unmet()
+			c.res.Note = c.tests[c.step].Unmet()
 			return c.end(g, agent.PlayUnmet)
 		}
 	} else if err := c.next(g); err != nil {
@@ -296,35 +417,56 @@ func (c *playCall) advance(late bool) error {
 	if late {
 		return c.end(g, agent.PlayTime)
 	}
-	st := &c.prm.Steps[c.step]
-	want := st.Hold
-	if c.tap {
-		want = slices.Concat(st.Hold, st.Tap)
-	}
-	if err := p.press(g, want, st.Tap, c.tap); err != nil {
+	if err := p.press(g, &c.steps[c.step], c.first); err != nil {
 		return err
 	}
-	c.tap = false
+	c.first = false
 	c.due = tick + 1
 	p.app.Clock().RequestTicks(1)
 	return nil
 }
 
-// next begins the next step, passing over those whose test holds already.
+// press sets the controls for the next tick.
+func (p *Plugin) press(g *agent.Playable, st *agent.PlayStep, first bool) error {
+	c := &p.play
+	if first && st.Point != nil {
+		// A test plays the run in a picture of one size.
+		if v := p.playView(); c.view == [2]int{} {
+			c.view = v
+		} else if c.view != v {
+			c.run, c.spoiled = nil, "the window changed its size"
+			c.view = v
+		}
+	}
+	if err := c.hands.Press(p.app.Input(), g.Controls, core.SourceAgent, c.view, st, first); err != nil {
+		return errorf(core.CodeInvalid, "%v: play.look shows which actions are off", err)
+	}
+	c.last = agent.PlayStep{Hold: st.Hold, Move: st.Move, Look: st.Look, Turn: st.Turn}
+	return nil
+}
+
+// passed writes down the finished step and reports whether it was the last.
+func (c *playCall) passed() bool {
+	c.p.play.wrote(c.steps[c.step])
+	c.res.Steps++
+	c.step++
+	return c.step == len(c.steps)
+}
+
+// next begins the step, passing over those whose test holds already.
 func (c *playCall) next(g *agent.Playable) error {
+	c.step = max(c.step, 0)
 	for {
-		c.step++
-		st := &c.prm.Steps[c.step]
-		c.left, c.tap = st.Ticks, len(st.Tap) > 0
-		if c.tap || c.tests[c.step] == nil {
+		st := &c.steps[c.step]
+		c.left, c.first = st.Ticks, true
+		if len(st.Tap) > 0 || c.tests[c.step] == nil {
 			return nil
 		}
 		met, err := c.met(g)
 		if err != nil || !met {
 			return err
 		}
-		c.res.Steps++
-		if c.step == len(c.prm.Steps)-1 {
+		if c.passed() {
 			return c.end(g, agent.PlayDone)
 		}
 	}
@@ -335,83 +477,67 @@ func (c *playCall) met(g *agent.Playable) (bool, error) {
 	if t == nil {
 		return false, nil
 	}
-	raw, err := seen(g)
+	met, err := t.Met(g)
 	if err != nil {
-		return false, err
+		return false, errorf(core.CodeInternal, "%v", err)
 	}
-	var state any
-	if err := json.Unmarshal(raw, &state); err != nil {
-		return false, errorf(core.CodeInternal, "the game's state: %v", err)
-	}
-	return t.holds(state), nil
+	return met, nil
 }
 
 func (c *playCall) end(g *agent.Playable, why string) error {
+	c.cut()
 	c.res.Ended = why
-	return c.p.playState(c.s, g, c.res)
+	return c.p.playState(c.s, g, c.see, c.res)
 }
 
-// press changes what is held to the wanted actions. The tapped ones are
-// pressed anew even if they were held.
-func (p *Plugin) press(g *agent.Playable, want, tapped []string, tap bool) error {
-	c, in := &p.play, p.app.Input()
-	send := func(kind core.InputKind, b core.InputButton) error {
-		if !in.Push(core.InputEvent{Kind: kind, Source: core.SourceAgent, Device: b.Device, Code: b.Code}) {
-			return errorf(core.CodeInternal, "the input queue refused a button")
-		}
-		return nil
+func checkSee(see []string) error {
+	if len(see) > maxPlaySee {
+		return errorf(core.CodeInvalid, "see takes at most %d places", maxPlaySee)
 	}
-	var next []heldAction
-	for _, name := range want {
-		b, ok := playButton(g.Controls, name)
-		if !ok {
-			return errorf(core.CodeInvalid, "action %q does nothing now: play.look shows what does", name)
-		}
-		if !slices.ContainsFunc(next, func(h heldAction) bool { return h.button == b }) {
-			next = append(next, heldAction{name, b})
+	for _, at := range see {
+		if !strings.HasPrefix(at, "/") {
+			return errorf(core.CodeInvalid, "see %q: want a JSON pointer such as /player/x", at)
 		}
 	}
-	again := func(h heldAction) bool { return tap && slices.Contains(tapped, h.name) }
-	for _, h := range c.held {
-		if again(h) || !slices.ContainsFunc(next, func(n heldAction) bool { return n.button == h.button }) {
-			if err := send(core.InputRelease, h.button); err != nil {
-				return err
-			}
-		}
-	}
-	for _, n := range next {
-		if again(n) || !slices.ContainsFunc(c.held, func(h heldAction) bool { return h.button == n.button }) {
-			if err := send(core.InputPress, n.button); err != nil {
-				return err
-			}
-		}
-	}
-	c.held = next
 	return nil
 }
 
-func seen(g *agent.Playable) (json.RawMessage, error) {
-	raw, err := json.Marshal(g.See())
+// seen is the state, or only the parts of it that see names.
+func seen(g *agent.Playable, see []string) (json.RawMessage, error) {
+	raw, err := plays.See(g)
 	if err != nil {
-		return nil, errorf(core.CodeInternal, "the game's state: %v", err)
+		return nil, errorf(core.CodeInternal, "%v", err)
+	}
+	if len(see) > 0 {
+		var state any
+		if err := json.Unmarshal(raw, &state); err != nil {
+			return nil, errorf(core.CodeInternal, "the game's state: %v", err)
+		}
+		parts := map[string]any{}
+		for _, at := range see {
+			if v, ok := plays.Find(state, at); ok {
+				parts[at] = v
+			}
+		}
+		if raw, err = json.Marshal(parts); err != nil {
+			return nil, errorf(core.CodeInternal, "the game's state: %v", err)
+		}
 	}
 	if len(raw) > maxPlayState {
-		return nil, errorf(core.CodeQuota, "the game's state has %d bytes; the most is %d", len(raw), maxPlayState)
+		return nil, errorf(core.CodeQuota, "the game's state has %d bytes; the most is %d. Ask for parts of it with see", len(raw), maxPlayState)
 	}
 	return raw, nil
 }
 
 // playState fills in what every play method answers.
-func (p *Plugin) playState(s *session, g *agent.Playable, res *agent.PlayResult) (err error) {
+func (p *Plugin) playState(s *session, g *agent.Playable, see []string, res *agent.PlayResult) (err error) {
 	res.Tick = p.app.Clock().Tick()
 	if p.play.owner == s.id {
-		for _, h := range p.play.held {
-			res.Held = append(res.Held, h.name)
-		}
+		res.Held = p.play.hands.Held()
 	}
 	res.Events, res.Missed = g.Events.Since(s.playSeen)
 	s.playSeen = g.Events.Total()
-	res.State, err = seen(g)
+	res.State, err = seen(g, see)
 	return err
 }
 
@@ -420,7 +546,7 @@ func (p *Plugin) playLook(ctx context.Context, c *conn, params json.RawMessage) 
 	if err != nil {
 		return nil, err
 	}
-	if err := p.pictureAccess(c.sess, prm.Picture, prm.Width); err != nil {
+	if err := errors.Join(p.pictureAccess(c.sess, prm.Picture, prm.Width), checkSee(prm.See)); err != nil {
 		return nil, err
 	}
 	res := &agent.PlayResult{}
@@ -429,8 +555,8 @@ func (p *Plugin) playLook(ctx context.Context, c *conn, params json.RawMessage) 
 		if err != nil {
 			return err
 		}
-		res.About, res.Actions, res.TickRate = g.About, playActions(g.Controls), p.app.Clock().TickRate()
-		return p.playState(c.sess, g, res)
+		res.About, res.Actions, res.TickRate = g.About, plays.Actions(g.Controls), p.app.Clock().TickRate()
+		return p.playState(c.sess, g, prm.See, res)
 	})
 	if err == nil && prm.Picture {
 		err = p.playPicture(ctx, c.sess, prm.Width, res)
@@ -456,14 +582,15 @@ func (p *Plugin) playMark(ctx context.Context, c *conn, params json.RawMessage) 
 			return errorf(core.CodeConflict, "the game cannot be marked now: %v", err)
 		}
 		pc := &p.play
+		pc.catchUp(p.app.Clock().Tick())
 		pc.nextMark++
 		res.Mark = "m" + strconv.FormatUint(pc.nextMark, 10)
-		pc.marks = append(pc.marks, playMark{res.Mark, restore})
+		pc.marks = append(pc.marks, playMark{res.Mark, restore, slices.Clip(pc.run)})
 		if len(pc.marks) > maxPlayMarks {
 			res.Dropped = pc.marks[0].id
 			pc.marks = slices.Delete(pc.marks, 0, 1)
 		}
-		return p.playState(c.sess, g, res)
+		return p.playState(c.sess, g, nil, res)
 	})
 }
 
@@ -473,35 +600,233 @@ func (p *Plugin) playBack(ctx context.Context, c *conn, params json.RawMessage) 
 		return nil, err
 	}
 	res := &agent.PlayResult{Mark: prm.Mark}
-	var due uint64
-	err = p.do(ctx, func() error {
-		g, err := p.takeGame(c.sess)
-		if err != nil {
+	var m playMark
+	if err := p.do(ctx, func() error {
+		if _, err := p.takeGame(c.sess); err != nil {
 			return err
 		}
 		i := slices.IndexFunc(p.play.marks, func(m playMark) bool { return m.id == prm.Mark })
 		if i < 0 {
 			return errorf(core.CodeNotFound, "no mark %q; the last %d are kept", prm.Mark, maxPlayMarks)
 		}
-		if err := p.play.marks[i].restore(); err != nil {
+		m = p.play.marks[i]
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	if err := p.rewind(ctx, m); err != nil {
+		return nil, err
+	}
+	return res, p.do(ctx, func() error {
+		g, err := p.takeGame(c.sess)
+		if err != nil {
+			return err
+		}
+		return p.playState(c.sess, g, nil, res)
+	})
+}
+
+// rewind returns the game to m and plays one tick with nothing held, which
+// brings the picture back too: what is drawn follows from the state only as
+// the game runs.
+func (p *Plugin) rewind(ctx context.Context, m playMark) error {
+	var due uint64
+	if err := p.do(ctx, func() error {
+		g, err := p.playable()
+		if err != nil {
+			return err
+		}
+		if err := m.restore(); err != nil {
 			return errorf(core.CodeInternal, "the game did not come back: %v", err)
 		}
-		// One tick with nothing held brings the picture back too: what is
-		// drawn follows from the state only as the game runs.
+		pc := &p.play
+		pc.call = nil
+		if pc.owner == 0 { // the player left meanwhile; the game runs by itself
+			pc.run, pc.spoiled = nil, "the game went back without a player"
+			return nil
+		}
+		if err := p.press(g, &agent.PlayStep{}, false); err != nil {
+			return err
+		}
 		due = p.app.Clock().Tick() + 1
+		pc.run, pc.runTick = m.run, due
+		pc.wrote(agent.PlayStep{Ticks: 1})
 		p.app.Clock().RequestTicks(1)
-		return p.press(g, nil, nil, false)
-	})
-	for err == nil && res.State == nil {
-		err = p.do(ctx, func() error {
-			g, err := p.takeGame(c.sess)
-			if err != nil || p.app.Clock().Tick() < due {
-				return err
-			}
-			return p.playState(c.sess, g, res)
-		})
+		return nil
+	}); err != nil {
+		return err
 	}
-	return res, err
+	for there := false; !there; {
+		if err := p.do(ctx, func() error { there = p.app.Clock().Tick() >= due; return nil }); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p *Plugin) playTry(ctx context.Context, c *conn, params json.RawMessage) (any, error) {
+	prm, err := decode[agent.PlayTryParams](params)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkSee(prm.See); err != nil {
+		return nil, err
+	}
+	if len(prm.Plans) == 0 || len(prm.Plans) > maxPlayPlans {
+		return nil, errorf(core.CodeInvalid, "give 1 to %d plans", maxPlayPlans)
+	}
+	var calls []*playCall
+	for i, plan := range prm.Plans {
+		call, err := p.newPlayCall(c.sess, plan.Steps, plan.Stop, prm.See)
+		if err == nil {
+			err = p.do(ctx, call.check)
+		}
+		if err != nil {
+			if e, ok := errors.AsType[*apiError](err); ok {
+				e.msg = fmt.Sprintf("plan %d: %s", i, e.msg)
+			}
+			return nil, err
+		}
+		calls = append(calls, call)
+	}
+	if err := p.budget(c.sess, calls...); err != nil {
+		return nil, err
+	}
+	here := playMark{}
+	if err := p.do(ctx, func() error {
+		g, err := p.takeGame(c.sess)
+		if err != nil {
+			return err
+		}
+		if g.Mark == nil {
+			return errorf(core.CodeNotFound, "this game keeps no marks, so it cannot come back from a try")
+		}
+		if here.restore, err = g.Mark(); err != nil {
+			return errorf(core.CodeConflict, "the game cannot be marked now: %v", err)
+		}
+		p.play.catchUp(p.app.Clock().Tick())
+		here.run = slices.Clip(p.play.run)
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	res := &agent.PlayTryResult{Tried: []agent.PlayTried{}}
+	for _, call := range calls {
+		// Every plan starts as play.do will after this call.
+		if err = p.rewind(ctx, here); err != nil {
+			break
+		}
+		if err = p.do(ctx, func() error { return p.forget(c.sess) }); err != nil {
+			break
+		}
+		if err = call.play(ctx, false, nil); err != nil {
+			break
+		}
+		r := call.res
+		if r.Ended == agent.PlayTime {
+			break
+		}
+		res.Tried = append(res.Tried, agent.PlayTried{Ended: r.Ended, Steps: r.Steps, Ran: r.Ran, Note: r.Note, Events: r.Events, State: r.State})
+	}
+	// Come back even if the caller is gone.
+	home, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*playMargin)
+	defer cancel()
+	err = errors.Join(err, p.rewind(home, here), p.do(home, func() error {
+		res.Tick = p.app.Clock().Tick()
+		return p.forget(c.sess)
+	}))
+	if err != nil {
+		return nil, err
+	}
+	if len(res.Tried) == 0 {
+		return nil, errorf(core.CodeBusy, "the first plan took too long to play")
+	}
+	return res, nil
+}
+
+// forget counts the events so far as told: those of a try did not happen.
+func (p *Plugin) forget(s *session) error {
+	g, err := p.playable()
+	if err == nil {
+		s.playSeen = g.Events.Total()
+	}
+	return err
+}
+
+func (p *Plugin) playSave(ctx context.Context, c *conn, params json.RawMessage) (any, error) {
+	prm, err := decode[agent.PlaySaveParams](params)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case p.cfg.PlaysDir == "":
+		return nil, errorf(core.CodeNotFound, "this host has no folder for recordings")
+	case len(prm.Name) == 0 || len(prm.Name) > 64 || strings.ContainsFunc(prm.Name, func(r rune) bool { return !(r == '-' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z') }):
+		return nil, errorf(core.CodeInvalid, "name: 1 to 64 of a to z, 0 to 9 and -")
+	case len(prm.Expect) == 0 || len(prm.Expect) > maxPlaySee:
+		return nil, errorf(core.CodeInvalid, "expect: give 1 to %d tests, such as {\"at\": \"/won\", \"op\": \"eq\", \"value\": true}", maxPlaySee)
+	}
+	rec := plays.Recording{Expect: prm.Expect}
+	res := &agent.PlaySaveResult{Path: filepath.Join(p.cfg.PlaysDir, prm.Name+".json")}
+	if err := p.do(ctx, func() error {
+		g, err := p.takeGame(c.sess)
+		if err != nil {
+			return err
+		}
+		var problems []string
+		for i := range prm.Expect {
+			t, err := plays.Compile(&prm.Expect[i])
+			if err == nil {
+				var met bool
+				if met, err = t.Met(g); err == nil && !met {
+					err = errors.New(t.Unmet())
+				}
+			}
+			if err != nil {
+				problems = append(problems, fmt.Sprintf("expect %d: %v", i, err))
+			}
+		}
+		if problems != nil {
+			return &apiError{code: core.CodeInvalid, msg: "the game is not as expected", details: problems}
+		}
+		pc := &p.play
+		pc.catchUp(p.app.Clock().Tick())
+		if pc.spoiled != "" {
+			return errorf(core.CodeConflict, "%s, so the run cannot be played again: start the game anew", pc.spoiled)
+		}
+		rec.Steps, rec.View = slices.Clone(pc.run), pc.view
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	res.Steps = len(rec.Steps)
+	data, err := rec.Encode()
+	if err != nil {
+		return nil, errorf(core.CodeInternal, "%v", err)
+	}
+	return res, writePlay(res.Path, data, prm.Replace)
+}
+
+func writePlay(path string, data []byte, replace bool) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return errorf(core.CodeInternal, "%v", err)
+	}
+	mode := os.O_EXCL
+	if replace {
+		mode = os.O_TRUNC
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|mode, 0o644)
+	if errors.Is(err, os.ErrExist) {
+		return errorf(core.CodeConflict, "there is a recording %s; give another name, or replace: true", filepath.Base(path))
+	}
+	if err != nil {
+		return errorf(core.CodeInternal, "%v", err)
+	}
+	_, err = f.Write(data)
+	if err = errors.Join(err, f.Close()); err != nil {
+		return errorf(core.CodeInternal, "%v", err)
+	}
+	return nil
 }
 
 func (p *Plugin) playRelease(ctx context.Context, c *conn, params json.RawMessage) (any, error) {
@@ -515,7 +840,7 @@ func (p *Plugin) playRelease(ctx context.Context, c *conn, params json.RawMessag
 			return err
 		}
 		p.releaseGame(c.sess.id)
-		return p.playState(c.sess, g, res)
+		return p.playState(c.sess, g, nil, res)
 	})
 }
 
@@ -532,9 +857,9 @@ func (p *Plugin) pictureAccess(s *session, on bool, width int) error {
 	return nil
 }
 
-// playPicture draws the last frame of the game again, at its own size since
+// playImage draws the last frame of the game again, at its own size since
 // games lay out their picture for it, and makes that smaller.
-func (p *Plugin) playPicture(ctx context.Context, s *session, width int, res *agent.PlayResult) error {
+func (p *Plugin) playImage(ctx context.Context, s *session, width int) (*image.RGBA, error) {
 	var img, over *image.RGBA
 	err := p.do(ctx, func() error {
 		g, err := p.playable()
@@ -573,7 +898,7 @@ func (p *Plugin) playPicture(ctx context.Context, s *session, width int, res *ag
 		return nil
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if over != nil {
 		if over.Rect.Size() == img.Rect.Size() {
@@ -582,14 +907,26 @@ func (p *Plugin) playPicture(ctx context.Context, s *session, width int, res *ag
 			xdraw.ApproxBiLinear.Scale(img, img.Rect, over, over.Rect, draw.Over, nil)
 		}
 	}
-	if width == 0 {
-		width = playWidth
-	}
 	if size := img.Rect.Size(); size.X > width {
 		small := image.NewRGBA(image.Rect(0, 0, width, max(1, size.Y*width/size.X)))
 		xdraw.ApproxBiLinear.Scale(small, small.Rect, img, img.Rect, draw.Src, nil)
 		img = small
 	}
+	return img, nil
+}
+
+func (p *Plugin) playPicture(ctx context.Context, s *session, width int, res *agent.PlayResult) error {
+	if width == 0 {
+		width = playWidth
+	}
+	img, err := p.playImage(ctx, s, width)
+	if err != nil {
+		return err
+	}
+	return encodePicture(img, res)
+}
+
+func encodePicture(img *image.RGBA, res *agent.PlayResult) error {
 	var buf bytes.Buffer
 	if err := (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&buf, img); err != nil {
 		return errorf(core.CodeInternal, "PNG encoding failed: %v", err)
@@ -598,93 +935,77 @@ func (p *Plugin) playPicture(ctx context.Context, s *session, width int, res *ag
 	return nil
 }
 
-// playTest is a compiled [agent.PlayTest].
-type playTest struct {
-	at    string
-	path  []string
-	op    string
-	want  any
-	num   float64
-	found bool // the state had the place at least once
-	last  any
+const (
+	filmColumns  = 3
+	filmPictures = 12 // at most
+	filmGap      = 4  // pixels
+)
+
+// film collects the pictures of a play.do.
+type film struct {
+	every, width int
+	shot         int // ticks of the call at the last picture
+	pictures     []*image.RGBA
+	ticks        []uint64
 }
 
-func compilePlayTest(t *agent.PlayTest) (*playTest, error) {
-	if t == nil {
-		return nil, nil
+// shoot takes a picture if one is due, and one at the end.
+func (f *film) shoot(ctx context.Context, c *playCall) error {
+	ran := c.res.Ran
+	if ran == f.shot || ran%f.every != 0 && c.res.Ended == "" {
+		return nil
 	}
-	if !strings.HasPrefix(t.At, "/") {
-		return nil, fmt.Errorf("at %q: want a JSON pointer such as /player/x", t.At)
-	}
-	c := &playTest{at: t.At, op: t.Op}
-	unescape := strings.NewReplacer("~1", "/", "~0", "~")
-	for part := range strings.SplitSeq(t.At[1:], "/") {
-		c.path = append(c.path, unescape.Replace(part))
-	}
-	if err := json.Unmarshal(t.Value, &c.want); err != nil {
-		return nil, fmt.Errorf("value: %w", err)
-	}
-	switch t.Op {
-	case "eq", "ne":
-	case "lt", "le", "gt", "ge":
-		var ok bool
-		if c.num, ok = c.want.(float64); !ok {
-			return nil, fmt.Errorf("%s compares numbers", t.Op)
+	f.shot = ran
+	if len(f.pictures) == filmPictures {
+		n := 0
+		for i := 1; i < len(f.pictures); i += 2 {
+			f.pictures[n], f.ticks[n] = f.pictures[i], f.ticks[i]
+			n++
 		}
-	default:
-		return nil, fmt.Errorf("unknown op %q: use eq, ne, lt, le, gt or ge", t.Op)
-	}
-	return c, nil
-}
-
-func (t *playTest) holds(state any) bool {
-	for _, part := range t.path {
-		switch v := state.(type) {
-		case map[string]any:
-			next, ok := v[part]
-			if !ok {
-				return false
-			}
-			state = next
-		case []any:
-			i, err := strconv.Atoi(part)
-			if err != nil || i < 0 || i >= len(v) {
-				return false
-			}
-			state = v[i]
-		default:
-			return false
+		f.pictures, f.ticks = f.pictures[:n], f.ticks[:n]
+		if f.every *= 2; ran%f.every != 0 && c.res.Ended == "" {
+			return nil
 		}
 	}
-	t.found, t.last = true, state
-	switch t.op {
-	case "eq":
-		return reflect.DeepEqual(state, t.want)
-	case "ne":
-		return !reflect.DeepEqual(state, t.want)
+	width := f.width
+	if width == 0 {
+		width = 960
 	}
-	x, ok := state.(float64)
-	switch {
-	case !ok:
-		return false
-	case t.op == "lt":
-		return x < t.num
-	case t.op == "le":
-		return x <= t.num
-	case t.op == "gt":
-		return x > t.num
+	width = max(1, (width-(filmColumns-1)*filmGap)/filmColumns)
+	img, err := c.p.playImage(ctx, c.s, width)
+	for {
+		// The quota refills fast: rather wait than leave a hole.
+		e, ok := errors.AsType[*apiError](err)
+		if !ok || e.retry <= 0 {
+			break
+		}
+		select {
+		case <-time.After(e.retry):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		img, err = c.p.playImage(ctx, c.s, width)
 	}
-	return x >= t.num
+	if err != nil {
+		return err
+	}
+	f.pictures, f.ticks = append(f.pictures, img), append(f.ticks, c.now)
+	return nil
 }
 
-// unmet says how far the state was from the test.
-func (t *playTest) unmet() string {
-	if !t.found {
-		return "the state never had " + t.at
+// develop puts the pictures into one.
+func (f *film) develop(res *agent.PlayResult) error {
+	if len(f.pictures) == 0 {
+		return nil
 	}
-	last, _ := json.Marshal(t.last)
-	if len(last) > 200 {
-		last = []byte("...")
+	cell := f.pictures[0].Rect.Size().Add(image.Pt(filmGap, filmGap))
+	n := len(f.pictures)
+	sheet := image.NewRGBA(image.Rect(0, 0, min(n, filmColumns)*cell.X-filmGap, (n+filmColumns-1)/filmColumns*cell.Y-filmGap))
+	draw.Draw(sheet, sheet.Rect, image.White, image.Point{}, draw.Src)
+	for i, img := range f.pictures {
+		at := image.Pt(i%filmColumns*cell.X, i/filmColumns*cell.Y)
+		draw.Draw(sheet, img.Rect.Sub(img.Rect.Min).Add(at), img, img.Rect.Min, draw.Src)
 	}
-	return fmt.Sprintf("%s is %s", t.at, last)
+	res.Film = f.ticks
+	return encodePicture(sheet, res)
 }

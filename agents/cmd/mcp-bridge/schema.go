@@ -71,6 +71,8 @@ var inputs = map[string]any{
 	agent.MethodPlayDo:               agent.PlayDoParams{},
 	agent.MethodPlayMark:             struct{}{},
 	agent.MethodPlayBack:             agent.PlayBackParams{},
+	agent.MethodPlayTry:              agent.PlayTryParams{},
+	agent.MethodPlaySave:             agent.PlaySaveParams{},
 	agent.MethodPlayRelease:          struct{}{},
 }
 
@@ -118,7 +120,7 @@ func fieldSchema(t reflect.Type) map[string]any {
 	if t == reflect.TypeFor[json.RawMessage]() {
 		return map[string]any{"type": "object"} // inline scenario
 	}
-	if t == reflect.TypeFor[agent.PlayStep]() || t == reflect.TypeFor[agent.PlayTest]() { // small, and not recursive
+	if t == reflect.TypeFor[agent.PlayStep]() || t == reflect.TypeFor[agent.PlayPlan]() || t == reflect.TypeFor[agent.PlayTest]() { // small, and not recursive
 		props := map[string]any{}
 		for f := range t.Fields() {
 			name, _, _ := strings.Cut(f.Tag.Get("json"), ",")

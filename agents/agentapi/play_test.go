@@ -5,13 +5,17 @@ package agentapi_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/trogonengine/trogon/agents/agentapi"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/plays"
 )
 
 // corridor is a game on a line: a wall at 10 hurts, and a menu opened with
@@ -20,11 +24,15 @@ type corridor struct {
 	core.BasePlugin
 	controls *core.ActionMap
 	log      agent.PlayLog
+	wake     int // the tick on which it starts the clock, as a loading screen does
 	corridorState
 }
 
 type corridorState struct {
 	X, Taps, Ticks int
+	Move, Look     float32 // where the sticks are
+	Turned         float32
+	Text           string
 	Menu           bool
 	Places         []map[string]int
 }
@@ -32,7 +40,7 @@ type corridorState struct {
 func (*corridor) ID() string { return "test.corridor" }
 
 func (g *corridor) Build(app *core.App) (err error) {
-	g.controls, err = core.ParseActionMap([]byte(`{"contexts": [
+	g.controls, err = core.ParseActionMap([]byte(`{"move_axes": [0, 1], "look_axes": [2, 3], "contexts": [
 		{"name": "play", "enabled": true, "bindings": [
 			{"action": "right", "device": "keyboard", "code": 7},
 			{"action": "left", "device": "gamepad", "code": 14},
@@ -55,6 +63,16 @@ func (g *corridor) Build(app *core.App) (err error) {
 			in := ctx.MustResource[*core.InputSnapshot]()
 			a := g.controls.Step(in, core.InputCapture{})
 			g.Ticks++
+			if g.Ticks == g.wake {
+				app.Clock().SetPaused(false)
+			}
+			g.Move, g.Look = a.MoveY, a.TurnY
+			g.Turned += a.LookX
+			for _, ev := range in.Events() {
+				if ev.Kind == core.InputText {
+					g.Text += string(rune(ev.X))
+				}
+			}
 			if a.Pressed&g.controls.Action("menu") != 0 {
 				g.Menu, g.Taps = !g.Menu, g.Taps+1
 			}
@@ -206,6 +224,23 @@ func TestPlayTakesTurnsWithThePerson(t *testing.T) {
 	}
 }
 
+func TestPlayHoldsTheClock(t *testing.T) {
+	h := newFreeHarness(t, agentapi.Config{}, &corridor{wake: 1})
+	c := h.session("a", tokenA)
+	c.play(agent.MethodPlayMark, map[string]any{})
+	from := c.play(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 3}))
+	time.Sleep(100 * time.Millisecond)
+	if now := c.play(agent.MethodPlayLook, map[string]any{}); now.Tick != from.Tick {
+		t.Errorf("%d ticks went by", now.Tick-from.Tick)
+	}
+	c.play(agent.MethodPlayRelease, map[string]any{})
+	for end := time.Now().Add(10 * time.Second); c.play(agent.MethodPlayLook, map[string]any{}).Tick < from.Tick+3; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the game stands still")
+		}
+	}
+}
+
 func TestPlayPace(t *testing.T) {
 	h := newHarness(t, agentapi.Config{PlayPace: true}, &corridor{})
 	start := time.Now()
@@ -213,6 +248,123 @@ func TestPlayPace(t *testing.T) {
 	if d := time.Since(start); d < 480*time.Millisecond {
 		t.Errorf("31 ticks took %v: nobody can follow that", d)
 	}
+}
+
+func TestPlayOtherControls(t *testing.T) {
+	c := newHarness(t, agentapi.Config{}, &corridor{}).session("a", tokenA)
+	r := c.play(agent.MethodPlayDo, steps(agent.PlayStep{Move: &[2]float32{0, 1}, Look: &[2]float32{0, .5}, Turn: &[2]float32{2, 0}, Text: "Zoë", Ticks: 3}))
+	if s := r.Seen; s.Move != 1 || s.Look != .5 || s.Turned != 6 || s.Text != "Zoë" {
+		t.Errorf("%+v", s)
+	}
+	if r = c.play(agent.MethodPlayDo, steps(agent.PlayStep{})); r.Seen.Move != 0 || r.Seen.Look != 0 || r.Seen.Turned != 6 {
+		t.Errorf("the sticks stay: %+v", r.Seen)
+	}
+	for _, bad := range []agent.PlayStep{{Move: &[2]float32{0, 2}}, {Point: &[2]float32{0, 2}}, {Point: &[2]float32{.5, .5}, Tap: []string{"mouse.left"}}} {
+		c.fail(agent.MethodPlayDo, steps(bad), core.CodeInvalid) // the last has no picture to point at
+	}
+	c.fail(agent.MethodPlayDo, map[string]any{"steps": []any{map[string]any{}}, "film": 5}, core.CodeInvalid) // no renderer
+
+	var some agent.PlayResult
+	c.ok(agent.MethodPlayLook, map[string]any{"see": []string{"/Turned", "/Places/0", "/none"}}, &some)
+	if string(some.State) != `{"/Places/0":{"at/end":10},"/Turned":6}` {
+		t.Errorf("see: %s", some.State)
+	}
+	c.fail(agent.MethodPlayLook, map[string]any{"see": []string{"Turned"}}, core.CodeInvalid)
+}
+
+func TestPlayTry(t *testing.T) {
+	c := newHarness(t, agentapi.Config{}, &corridor{}).session("a", tokenA)
+	start := c.play(agent.MethodPlayDo, steps(agent.PlayStep{Hold: []string{"right"}, Ticks: 5}))
+	right := agent.PlayStep{Hold: []string{"right"}, Ticks: 20}
+	var r agent.PlayTryResult
+	c.ok(agent.MethodPlayTry, agent.PlayTryParams{See: []string{"/X"}, Plans: []agent.PlayPlan{
+		{Steps: []agent.PlayStep{{Hold: []string{"left"}, Ticks: 4}}},
+		{Steps: []agent.PlayStep{right}, Stop: []string{"hit"}},
+		{Steps: []agent.PlayStep{{Ticks: 3, Until: until("/X", "eq", "0")}}},
+	}}, &r)
+	if len(r.Tried) != 3 {
+		t.Fatalf("%+v", r)
+	}
+	for i, want := range []string{`done 1 4 {"/X":1} 0`, `event 0 6 {"/X":10} 1`, `unmet 0 3 {"/X":5} 0`} {
+		if v := r.Tried[i]; fmt.Sprintf("%s %d %d %s %d", v.Ended, v.Steps, v.Ran, v.State, len(v.Events)) != want {
+			t.Errorf("plan %d: %+v, want %s", i, v, want)
+		}
+	}
+	now := c.play(agent.MethodPlayLook, map[string]any{})
+	if now.Seen.X != start.Seen.X || now.Seen.Ticks != start.Seen.Ticks+1 || now.Events != nil || now.Held != nil || now.Tick != r.Tick {
+		t.Errorf("did not come back: %+v", now)
+	}
+	c.fail(agent.MethodPlayTry, agent.PlayTryParams{}, core.CodeInvalid)
+	c.fail(agent.MethodPlayTry, agent.PlayTryParams{Plans: []agent.PlayPlan{{Steps: []agent.PlayStep{{Hold: []string{"jump"}}}}}}, core.CodeInvalid)
+	c.play(agent.MethodPlayDo, steps(agent.PlayStep{Tap: []string{"menu"}}))
+	c.fail(agent.MethodPlayTry, agent.PlayTryParams{Plans: []agent.PlayPlan{{Steps: []agent.PlayStep{{}}}}}, core.CodeConflict)
+}
+
+// What an agent did, with what it took back left out, plays again in a new
+// game without the agent, and fails when the game no longer goes that way.
+func TestPlaySave(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "plays")
+	h := newHarness(t, agentapi.Config{PlaysDir: dir}, &corridor{})
+	c := h.session("a", tokenA)
+	c.play(agent.MethodPlayDo, steps(agent.PlayStep{Hold: []string{"right"}, Ticks: 9, Until: until("/X", "eq", "3")}, agent.PlayStep{Tap: []string{"menu"}}, agent.PlayStep{Tap: []string{"menu"}}))
+	mark := c.play(agent.MethodPlayMark, map[string]any{}).Mark
+	wrong := steps(agent.PlayStep{Hold: []string{"right"}, Ticks: 50})
+	wrong.Stop = []string{"hit"}
+	c.play(agent.MethodPlayDo, wrong)
+	c.play(agent.MethodPlayBack, agent.PlayBackParams{Mark: mark})
+	c.ok(agent.MethodPlayTry, agent.PlayTryParams{Plans: []agent.PlayPlan{{Steps: wrong.Steps}}}, &agent.PlayTryResult{})
+	// This one stops in the middle of a step.
+	last := steps(agent.PlayStep{Hold: []string{"right"}, Ticks: 2}, agent.PlayStep{Hold: []string{"left"}, Ticks: 4, Until: until("/X", "eq", "-9")})
+	end := c.play(agent.MethodPlayDo, last).Seen
+
+	expect := []agent.PlayTest{*until("/X", "eq", fmt.Sprint(end.X)), *until("/Taps", "eq", "2")}
+	c.fail(agent.MethodPlaySave, agent.PlaySaveParams{Name: "run"}, core.CodeInvalid)
+	c.fail(agent.MethodPlaySave, agent.PlaySaveParams{Name: "../run", Expect: expect}, core.CodeInvalid)
+	c.fail(agent.MethodPlaySave, agent.PlaySaveParams{Name: "run", Expect: []agent.PlayTest{*until("/X", "eq", "77")}}, core.CodeInvalid)
+	var saved agent.PlaySaveResult
+	c.ok(agent.MethodPlaySave, agent.PlaySaveParams{Name: "run", Expect: expect}, &saved)
+	c.fail(agent.MethodPlaySave, agent.PlaySaveParams{Name: "run", Expect: expect}, core.CodeConflict)
+	c.ok(agent.MethodPlaySave, agent.PlaySaveParams{Name: "run", Expect: expect, Replace: true}, &saved)
+
+	rec, err := plays.Load(saved.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := func(rec plays.Recording) (*corridor, error) {
+		g := &corridor{}
+		app := core.NewApp(g)
+		if err := app.Start(); err != nil {
+			t.Fatal(err)
+		}
+		err := rec.Play(app)
+		if err := app.Shutdown(); err != nil {
+			t.Error(err)
+		}
+		return g, err
+	}
+	g, err := again(rec)
+	if err != nil || g.X != end.X || g.Ticks != end.Ticks {
+		t.Errorf("played again: %+v, %v; want %+v", g.corridorState, err, end)
+	}
+	if rec.Steps[0].Until == nil {
+		t.Error("the step does not wait for its place")
+	}
+	rec.Steps[0].Hold = nil
+	if _, err := again(rec); err == nil || !strings.Contains(err.Error(), "step 0") {
+		t.Errorf("a run that waits in vain: %v", err)
+	}
+
+	// The keys of a person are not in the run.
+	c.play(agent.MethodPlayRelease, map[string]any{})
+	h = newFreeHarness(t, agentapi.Config{PlaysDir: dir}, &corridor{})
+	h.app.Input().Push(core.InputEvent{Kind: core.InputPress, Device: core.DeviceKeyboard, Code: 7})
+	c = h.session("a", tokenA)
+	for c.play(agent.MethodPlayLook, map[string]any{}).Seen.X == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	c.fail(agent.MethodPlaySave, agent.PlaySaveParams{Name: "mine", Expect: []agent.PlayTest{*until("/X", "gt", "0")}}, core.CodeConflict)
+	c = newHarness(t, agentapi.Config{}, &corridor{}).session("a", tokenA)
+	c.fail(agent.MethodPlaySave, agent.PlaySaveParams{Name: "run", Expect: expect}, core.CodeNotFound)
 }
 
 func TestNothingToPlay(t *testing.T) {

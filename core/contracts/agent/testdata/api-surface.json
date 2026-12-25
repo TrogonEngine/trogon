@@ -29,6 +29,8 @@
     "play.look": "access=3 mutates=false",
     "play.mark": "access=5 mutates=false",
     "play.release": "access=5 mutates=true",
+    "play.save": "access=5 mutates=true",
+    "play.try": "access=5 mutates=true",
     "scene.reload": "access=4 mutates=true",
     "schema.commands": "access=3 mutates=false",
     "schema.components": "access=3 mutates=false",
@@ -124,6 +126,8 @@
     "MethodPlayLook": "\"play.look\"",
     "MethodPlayMark": "\"play.mark\"",
     "MethodPlayRelease": "\"play.release\"",
+    "MethodPlaySave": "\"play.save\"",
+    "MethodPlayTry": "\"play.try\"",
     "MethodSceneReload": "\"scene.reload\"",
     "MethodSchemaCommands": "\"schema.commands\"",
     "MethodSchemaComponents": "\"schema.components\"",
@@ -670,7 +674,9 @@
       "mark": "string"
     },
     "PlayDoParams": {
+      "film": "int,omitempty",
       "picture": "bool,omitempty",
+      "see": "[]string,omitempty",
       "steps": "[]agent.PlayStep",
       "stop": "[]string,omitempty",
       "width": "int,omitempty"
@@ -683,7 +689,12 @@
     "PlayLog": {},
     "PlayLookParams": {
       "picture": "bool,omitempty",
+      "see": "[]string,omitempty",
       "width": "int,omitempty"
+    },
+    "PlayPlan": {
+      "steps": "[]agent.PlayStep",
+      "stop": "[]string,omitempty"
     },
     "PlayResult": {
       "(Meta)": "embedded",
@@ -692,6 +703,7 @@
       "dropped": "string,omitempty",
       "ended": "string,omitempty",
       "events": "[]agent.PlayEvent,omitempty",
+      "film": "[]uint64,omitempty",
       "height": "int,omitempty",
       "held": "[]string,omitempty",
       "mark": "string,omitempty",
@@ -705,16 +717,49 @@
       "tick_rate": "int,omitempty",
       "width": "int,omitempty"
     },
+    "PlaySaveParams": {
+      "expect": "[]agent.PlayTest",
+      "name": "string",
+      "replace": "bool,omitempty"
+    },
+    "PlaySaveResult": {
+      "(Meta)": "embedded",
+      "path": "string",
+      "steps": "int"
+    },
     "PlayStep": {
       "hold": "[]string,omitempty",
+      "look": "*[2]float32,omitempty",
+      "move": "*[2]float32,omitempty",
+      "point": "*[2]float32,omitempty",
+      "scroll": "*[2]float32,omitempty",
       "tap": "[]string,omitempty",
+      "text": "string,omitempty",
       "ticks": "int,omitempty",
+      "turn": "*[2]float32,omitempty",
       "until": "*agent.PlayTest,omitempty"
     },
     "PlayTest": {
       "at": "string",
       "op": "string",
       "value": "jsontext.Value"
+    },
+    "PlayTried": {
+      "ended": "string",
+      "events": "[]agent.PlayEvent,omitempty",
+      "note": "string,omitempty",
+      "ran": "int",
+      "state": "jsontext.Value",
+      "steps": "int"
+    },
+    "PlayTryParams": {
+      "plans": "[]agent.PlayPlan",
+      "see": "[]string,omitempty"
+    },
+    "PlayTryResult": {
+      "(Meta)": "embedded",
+      "tick": "uint64",
+      "tried": "[]agent.PlayTried"
     },
     "Playable": {
       "About": "string",

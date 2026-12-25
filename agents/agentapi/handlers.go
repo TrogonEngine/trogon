@@ -14,7 +14,7 @@ import (
 )
 
 // GuideVersion versions the text of help.guide.
-const GuideVersion = "2026-12-25.3"
+const GuideVersion = "2026-12-25.4"
 
 // guideText is help.guide's text, distilled from docs/guides/conventions.md
 // (the seed the blueprint names) and §10. Keep it short: every byte costs
@@ -64,6 +64,10 @@ HOW TO WORK
 13. perf.stats returns frame times and engine counters, perf.hitch the report and trace of the last slow frame.
 14. If the host runs a game, play it. play.look says what it is about, its actions and its state. play.do plays steps such as {"hold": ["right"], "ticks": 120, "until": {"at": "/player/x", "op": "ge", "value": 3}} or {"tap": ["use"]}, and stops at the events you name in stop.
    - Prefer until to counting ticks: you are slow and the game is exact. The game waits between your calls, so look at the answer and plan again.
+   - Steps can also use the sticks and the mouse: move and look ([x, y] from -1 to 1), turn (mouse motion per tick), point ([x, y] of the picture from 0 to 1, with tap mouse.left to click), scroll and text.
+   - When unsure, give play.try several plans: it plays each from here, says how it ended and comes back. see: ["/player/hp"] keeps the answers short.
+   - film: 10 in play.do gives one picture with the moments side by side, to judge movement and animation.
+   - After a good run, play.save writes it as a test of the project; expect names what must be true at its end. Start the game anew before a run that you want to save.
    - play.mark before a risk and play.back after a failure, if the game offers it. Ask for a picture only when the state does not answer.
    - Call play.release when you are done: a person may be waiting for the controls.
 

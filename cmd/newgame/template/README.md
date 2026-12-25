@@ -52,8 +52,9 @@ go run -tags agentapi . -agent /tmp/mygame -no-window   # the rules alone, at fu
 Any MCP client can then look, play and go back to a mark. The
 [guide](https://github.com/TrogonEngine/trogon/blob/main/agents/GETTING_STARTED.md#let-an-agent-play-your-game)
 shows how to connect it. [game/agents.go](game/agents.go) says what the agent
-sees: keep it to what your player can see. Without the tag none of this is in
-the program.
+sees: keep it to what your player can see. The agent can save
+a good run in `game/testdata/plays`, and `go test ./game` then plays it again
+each time. Without the tag none of this is in the program.
 
 ## Release for Linux and Windows
 
