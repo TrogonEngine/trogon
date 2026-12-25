@@ -15,9 +15,11 @@ import (
 // the world once it is under parent (the nil UUID for a root), and a
 // shear_residual warning when the new local transform cannot hold the
 // placement exactly (world.KeepWorld). It reads the transforms as they are
-// now, before the parent changes.
-func keepWorld(e Entities, id, parent uuid.UUID) ([]core.Command, []agent.Warning, error) {
-	w, ok, err := placement(e, id)
+// now, before the parent changes, except for the entities in kept: those
+// that earlier commands of the batch reparented this way, whose writes are
+// still to come. It adds its own.
+func keepWorld(e Entities, id, parent uuid.UUID, kept map[uuid.UUID]world.Transform) ([]core.Command, []agent.Warning, error) {
+	w, ok, err := placement(e, id, kept)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -26,7 +28,7 @@ func keepWorld(e Entities, id, parent uuid.UUID) ([]core.Command, []agent.Warnin
 	}
 	pg := world.IdentityGlobal()
 	if parent != (uuid.UUID{}) {
-		g, ok, err := placement(e, parent)
+		g, ok, err := placement(e, parent, kept)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -38,6 +40,7 @@ func keepWorld(e Entities, id, parent uuid.UUID) ([]core.Command, []agent.Warnin
 	if err != nil {
 		return nil, nil, err
 	}
+	kept[id] = local
 	var sets []core.Command
 	for f := core.FieldID(1); f <= 3; f++ { // position, rotation, scale
 		v, _ := local.GetField(f)
@@ -52,13 +55,17 @@ func keepWorld(e Entities, id, parent uuid.UUID) ([]core.Command, []agent.Warnin
 
 // placement returns an entity's world placement from the world.transform
 // chain, as propagation computes it (world.Compose): an ancestor without
-// a world.transform ends the chain. It reports false for an entity
-// without one.
-func placement(e Entities, id uuid.UUID) (world.GlobalTransform, bool, error) {
+// a world.transform ends the chain. The transforms in kept stand in for
+// those of the store. It reports false for an entity without one.
+func placement(e Entities, id uuid.UUID, kept map[uuid.UUID]world.Transform) (world.GlobalTransform, bool, error) {
 	var chain []world.Transform
 	for a := id; a != (uuid.UUID{}) && len(chain) <= e.Len(); a = e.Parent(a) {
 		if !slices.Contains(e.Components(a), world.TransformComponentID) {
 			break
+		}
+		if tr, ok := kept[a]; ok {
+			chain = append(chain, tr)
+			continue
 		}
 		var tr world.Transform
 		for f := core.FieldID(1); f <= 3; f++ {
