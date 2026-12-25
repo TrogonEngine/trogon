@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon/agents/agentapi"
+	"github.com/trogonengine/trogon/agents/plays"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
-	"github.com/trogonengine/trogon/core/plays"
 )
 
 // corridor is a game on a line: a wall at 10 hurts, and a menu opened with

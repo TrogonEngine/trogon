@@ -29,13 +29,13 @@ const (
 // playMethods are the methods this file adds; [Methods] lists them.
 func playMethods() []MethodInfo {
 	return []MethodInfo{
-		{MethodPlayLook, AccessRead, false, "The running game as its player sees it: what it is about, its actions, its state now and what happened since your last call. picture adds a PNG (needs capture)."},
-		{MethodPlayDo, AccessSim, true, "Play: each step holds or taps actions by name for exact ticks, or until the state meets a test. It can also move sticks and the mouse, and type. Stops at the first event named in stop. film: n adds one PNG with a picture every n ticks. The game waits between your calls."},
-		{MethodPlayMark, AccessSim, false, "Keep the state of the game, to try something and come back; the oldest of too many is dropped."},
-		{MethodPlayBack, AccessSim, true, "Return the game to a mark, let go of everything and play one tick."},
-		{MethodPlayTry, AccessSim, true, "Play each of several plans from here and tell how each ended. The game is then back where it was, one tick with nothing held later; play the plan you like with play.do."},
-		{MethodPlaySave, AccessSim, true, "Save what you played since the game started as a test in the project, without what play.back undid. expect says what must be true at the end, and is true now."},
-		{MethodPlayRelease, AccessSim, true, "Stop playing: the game runs on and takes the person's keys again. Closing the session does this too."},
+		{MethodPlayLook, AccessRead, false, "The game as its player sees it: its aim, actions and state, and what happened since your last call. picture adds a PNG."},
+		{MethodPlayDo, AccessSim, true, "Play steps: hold or tap actions by name, sticks or mouse for exact ticks, or until the state meets a test. Ends at an event named in stop. film: n adds a PNG with a picture every n ticks."},
+		{MethodPlayMark, AccessSim, false, "Keep the state of the game, to come back to it."},
+		{MethodPlayBack, AccessSim, true, "Return the game to a mark and play one tick with nothing held."},
+		{MethodPlayTry, AccessSim, true, "Play several plans from here, tell how each ended and come back."},
+		{MethodPlaySave, AccessSim, true, "Save your run since the game started as a test in the project; expect says what is true at its end."},
+		{MethodPlayRelease, AccessSim, true, "Stop playing: the person's keys work again."},
 	}
 }
 

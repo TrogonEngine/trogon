@@ -25,10 +25,10 @@ import (
 
 	xdraw "golang.org/x/image/draw"
 
+	"github.com/trogonengine/trogon/agents/plays"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/plays"
 )
 
 const (

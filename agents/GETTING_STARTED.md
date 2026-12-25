@@ -21,6 +21,7 @@ Needs Go 1.27 or later.
 | [`graphedit`](graphedit) | Compares an edit to a procedural graph across fixed seeds before you approve it |
 | [`agentapi`](agentapi) | The API that a running engine or editor serves on a local socket. Needs `-tags agentapi`. |
 | [`attach`](attach) | Lets agents play a game you are developing, in its window or without one. Needs `-tags agentapi`. |
+| [`plays`](plays) | Plays the runs that agents saved again, in a test. |
 | [`cmd/mcp-bridge`](cmd/mcp-bridge) | Connects an MCP client to that API |
 
 ## Discover features from MCP
@@ -122,7 +123,7 @@ The folder keeps its token, so the bridge finds the game again after you rebuild
 
 A step can also use `move` and `look` for the sticks of a controller, `turn` for the mouse, `point` with the action `mouse.left` for a click, `scroll` and `text`. `film: 10` gives one picture with a moment every 10 ticks, so that the agent can judge a movement. `see: ["/player/hp"]` limits the answer to parts of the state.
 
-A saved run is a list of steps and what must be true at the end. A step with `until` still waits for its place, so the run survives small changes such as another walking speed. The test needs no agent and no build tag. A game made with `cmd/newgame` plays all runs in `game/testdata/plays` with `go test ./game`. In your own game, use [`core/plays`](../core/plays):
+A saved run is a list of steps and what must be true at the end. A step with `until` still waits for its place, so the run survives small changes such as another walking speed. The test needs no agent and no build tag. A game made with `cmd/newgame` plays all runs in `game/testdata/plays` with `go test ./game`. In your own game, use [`agents/plays`](plays):
 
 ```go
 run, err := plays.Load("testdata/plays/win.json")

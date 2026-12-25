@@ -36,7 +36,7 @@ type Config struct {
 	// stands still until an agent plays, and then runs as fast as it can.
 	Window bool
 	// Plays is the folder of the project where an agent saves its runs as
-	// tests, for core/plays to play again. Empty allows none.
+	// tests, for agents/plays to play again. Empty allows none.
 	Plays  string
 	Logger *slog.Logger
 }
