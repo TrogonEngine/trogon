@@ -114,7 +114,7 @@ for _, c := range input.Controllers() {
 }
 ```
 
-`Prompts` returns the names and pictures of the buttons that the player has chosen. Do not read the same controller with the engine's own gamepads too, or each press counts twice.
+`Prompts` returns the names and pictures of the buttons that the player has chosen. Do not read the same controller with the engine's own gamepads too, or each press counts twice: open the window with `NoGamepads: true`.
 
 ### Workshop
 
