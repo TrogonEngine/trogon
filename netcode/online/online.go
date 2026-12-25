@@ -125,9 +125,10 @@ type Game struct {
 	in       []byte // of the bulk channel, not used yet
 	held     []byte // a tick the session had no room for
 	heldTick uint64
-	sent     uint64 // the last command that was sent in this session
-	steps    int    // to make or, below 0, to leave out
-	steady   int    // frames until steps may change again
+	sent     uint64        // the last command that was sent in this session
+	steps    int           // to make or, below 0, to leave out
+	settle   time.Duration // when the last steps show at the host
+	steady   int           // frames after that until steps may change again
 
 	commands [][]byte
 	buf      []byte
@@ -480,7 +481,7 @@ func (g *Game) follow(ticks core.Ticks, now time.Duration, command []byte, catch
 		g.dialed = now
 		g.peer, _ = g.cfg.Endpoint.Dial(now, g.cfg.Host, g.cfg.Keys[0]) // again in a second
 	}
-	if err := g.take(ticks); err != nil {
+	if err := g.take(ticks, now); err != nil {
 		if g.peer != nil {
 			g.peer.Close()
 		}
@@ -514,7 +515,9 @@ func (g *Game) follow(ticks core.Ticks, now time.Duration, command []byte, catch
 		g.steps++
 		steps = 0
 	}
-	g.steady--
+	if now >= g.settle {
+		g.steady--
+	}
 	for range steps {
 		tick, ok, err := s.Step(ticks, command)
 		if err != nil {
@@ -546,11 +549,11 @@ func (g *Game) tell(tick uint64, command []byte) {
 // hangUp forgets the connection to the host.
 func (g *Game) hangUp() {
 	g.peer, g.welcomed, g.in, g.held, g.sent, g.backlog = nil, false, nil, nil, 0, 0
-	g.steps, g.steady, g.waiting, g.out = 0, 0, false, nil
+	g.steps, g.settle, g.steady, g.waiting, g.out = 0, 0, 0, false, nil
 }
 
 // take gives the session the ticks that have arrived.
-func (g *Game) take(ticks core.Ticks) error {
+func (g *Game) take(ticks core.Ticks, now time.Duration) error {
 	s := g.cfg.Session
 	if g.peer == nil {
 		return nil
@@ -607,13 +610,13 @@ func (g *Game) take(ticks core.Ticks) error {
 		}
 		g.record(tick, commands)
 		g.held = nil
-		g.pace(int(b[0]) - marginZero)
+		g.pace(int(b[0])-marginZero, now)
 	}
 }
 
 // pace keeps a guest so far ahead that the host has its commands in time. A
 // change shows after a round trip, and once the host's window has passed.
-func (g *Game) pace(margin int) {
+func (g *Game) pace(margin int, now time.Duration) {
 	if g.sent == 0 || g.steady > 0 {
 		return
 	}
@@ -626,7 +629,8 @@ func (g *Game) pace(margin int) {
 		return
 	}
 	g.steps = max(-30, min(30, g.steps))
-	g.steady = marginWindow + 10 + int(g.peer.Stats().RTT*60/time.Second)
+	g.settle = now + g.peer.Stats().RTT
+	g.steady = marginWindow + 10
 }
 
 // compare sends the hashes of confirmed ticks and looks at the answers.
