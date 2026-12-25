@@ -107,18 +107,19 @@ func (r Recording) Play(app *core.App) error {
 }
 
 func (r Recording) step(app *core.App, g *agent.Playable, hands *Hands, st agent.PlayStep) error {
-	if err := Check(g.Controls, &st); err != nil {
+	if err := Check(g, &st); err != nil {
 		return err
 	}
 	until, err := Compile(st.Until)
 	if err != nil {
 		return err
 	}
-	if until != nil && len(st.Tap) == 0 {
+	if Skips(&st) {
 		if met, err := until.Met(g); err != nil || met {
 			return err
 		}
 	}
+	Tune(g, st.Tune)
 	for tick := range st.Ticks {
 		if err := hands.Press(app.Input(), g.Controls, core.SourceReplay, r.View, &st, tick == 0); err != nil {
 			return err

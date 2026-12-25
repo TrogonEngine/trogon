@@ -63,6 +63,27 @@ type Playable struct {
 	// Overlay, if set, is what the game draws over its picture, such as a
 	// menu, with premultiplied colours. Nil or an empty picture is nothing.
 	Overlay func() *image.RGBA
+	// Knobs are numbers that an agent may change while the game runs, to find
+	// good ones, such as the speed of an enemy.
+	Knobs []PlayKnob
+}
+
+// PlayKnob is a number of the game that can be changed between ticks.
+type PlayKnob struct {
+	Name     string
+	About    string // what it does, with its unit
+	Min, Max float64
+	Get      func() float64
+	Set      func(float64)
+}
+
+// PlayKnobValue is a [PlayKnob] as play.look tells it.
+type PlayKnobValue struct {
+	Name  string  `json:"name"`
+	About string  `json:"about,omitempty"`
+	Value float64 `json:"value"`
+	Min   float64 `json:"min"`
+	Max   float64 `json:"max"`
 }
 
 // PlayEvent is something that happened in the game.
@@ -149,6 +170,9 @@ type PlayStep struct {
 	Point  *[2]float32 `json:"point,omitempty"`
 	Scroll *[2]float32 `json:"scroll,omitempty"` // lines, on the first tick
 	Text   string      `json:"text,omitempty"`   // typed on the first tick
+	// Tune sets knobs of the game before the first tick. They stay so until
+	// they are set again or play.back returns to before.
+	Tune map[string]float64 `json:"tune,omitempty"`
 	// Ticks is how long the step takes: 0 is 1, or 2 after a tap so that the
 	// next tap counts as a new one.
 	Ticks int `json:"ticks,omitempty"`
@@ -240,10 +264,11 @@ type PlayAction struct {
 // PlayResult is the result of the play methods.
 type PlayResult struct {
 	Tick uint64 `json:"tick"`
-	// About, Actions and TickRate come with play.look.
-	About    string       `json:"about,omitempty"`
-	Actions  []PlayAction `json:"actions,omitempty"`
-	TickRate int          `json:"tick_rate,omitempty"`
+	// About, Actions, TickRate and Knobs come with play.look.
+	About    string          `json:"about,omitempty"`
+	Actions  []PlayAction    `json:"actions,omitempty"`
+	TickRate int             `json:"tick_rate,omitempty"`
+	Knobs    []PlayKnobValue `json:"knobs,omitempty"`
 	// Ended says why play.do ended, Steps how many steps it finished and Ran
 	// how many ticks it played.
 	Ended string `json:"ended,omitempty"`

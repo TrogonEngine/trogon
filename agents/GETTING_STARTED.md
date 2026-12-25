@@ -123,6 +123,17 @@ The folder keeps its token, so the bridge finds the game again after you rebuild
 
 A step can also use `move` and `look` for the sticks of a controller, `turn` for the mouse, `point` with the action `mouse.left` for a click, `scroll` and `text`. `film: 10` gives one picture with a moment every 10 ticks, so that the agent can judge a movement. `see: ["/player/hp"]` limits the answer to parts of the state.
 
+An agent can also look for better numbers. Offer them as `Knobs`, and a step sets them with `tune`. This asks how long the way takes at three speeds:
+
+```json
+{"name":"play","arguments":{"op":"try","see":["/won"],"plans":[
+  {"steps":[{"tune":{"speed":3},"hold":["move.right"],"ticks":600,"until":{"at":"/player/x","op":"ge","value":3.5}}]},
+  {"steps":[{"tune":{"speed":4},"hold":["move.right"],"ticks":600,"until":{"at":"/player/x","op":"ge","value":3.5}}]},
+  {"steps":[{"tune":{"speed":6},"hold":["move.right"],"ticks":600,"until":{"at":"/player/x","op":"ge","value":3.5}}]}]}}
+```
+
+It changes the running game only. The agent, or you, then writes the best value into the project.
+
 A saved run is a list of steps and what must be true at the end. A step with `until` still waits for its place, so the run survives small changes such as another walking speed. The test needs no agent and no build tag. A game made with `cmd/newgame` plays all runs in `game/testdata/plays` with `go test ./game`. In your own game, use [`agents/plays`](plays):
 
 ```go
@@ -144,6 +155,8 @@ app.SetResource(&agent.Playable{
 	See:      func() any { return g.see() }, // what a player can know, as JSON
 	Events:   &g.log,                // g.log.Add(tick, "hit", "wall")
 	Mark:     g.mark,                // optional: save the state, return how to restore it
+	Knobs: []agent.PlayKnob{{Name: "speed", About: "metres per second", Min: 1, Max: 9, // optional
+		Get: func() float64 { return g.speed }, Set: func(v float64) { g.speed = v }}},
 })
 ```
 

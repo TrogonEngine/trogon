@@ -166,6 +166,8 @@ var surfaceTypes = map[string]reflect.Type{
 	"PlayEvent":          reflect.TypeFor[agent.PlayEvent](),
 	"PlayLog":            reflect.TypeFor[agent.PlayLog](),
 	"PlayLookParams":     reflect.TypeFor[agent.PlayLookParams](),
+	"PlayKnob":           reflect.TypeFor[agent.PlayKnob](),
+	"PlayKnobValue":      reflect.TypeFor[agent.PlayKnobValue](),
 	"PlayPlan":           reflect.TypeFor[agent.PlayPlan](),
 	"PlaySaveParams":     reflect.TypeFor[agent.PlaySaveParams](),
 	"PlaySaveResult":     reflect.TypeFor[agent.PlaySaveResult](),

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"reflect"
 	"slices"
@@ -59,7 +60,8 @@ func button(m *core.ActionMap, action string) (core.InputButton, bool) {
 }
 
 // Check fills in the length of a step and says what is wrong with it.
-func Check(m *core.ActionMap, st *agent.PlayStep) error {
+func Check(g *agent.Playable, st *agent.PlayStep) error {
+	m := g.Controls
 	if st.Ticks == 0 {
 		st.Ticks = 1
 		if len(st.Tap) > 0 {
@@ -99,7 +101,40 @@ func Check(m *core.ActionMap, st *agent.PlayStep) error {
 	if len(st.Text) > maxText {
 		return fmt.Errorf("text has more than %d bytes", maxText)
 	}
+	for _, name := range slices.Sorted(maps.Keys(st.Tune)) {
+		i := slices.IndexFunc(g.Knobs, func(k agent.PlayKnob) bool { return k.Name == name })
+		if i < 0 {
+			return fmt.Errorf("no knob %q", name)
+		}
+		if k, v := g.Knobs[i], st.Tune[name]; !(v >= k.Min && v <= k.Max) {
+			return fmt.Errorf("knob %s goes from %g to %g", name, k.Min, k.Max)
+		}
+	}
 	return nil
+}
+
+// Tune sets the knobs that a checked step names. Do it before [Hands.Press]
+// on the first tick.
+func Tune(g *agent.Playable, set map[string]float64) {
+	for _, k := range g.Knobs {
+		if v, ok := set[k.Name]; ok {
+			k.Set(v)
+		}
+	}
+}
+
+// Knobs returns the values of all knobs.
+func Knobs(g *agent.Playable) map[string]float64 {
+	set := map[string]float64{}
+	for _, k := range g.Knobs {
+		set[k.Name] = k.Get()
+	}
+	return set
+}
+
+// Skips reports whether a step does nothing if its test holds already.
+func Skips(st *agent.PlayStep) bool {
+	return st.Until != nil && len(st.Tap) == 0 && len(st.Tune) == 0
 }
 
 // Hands hold the controls of a game from one step to the next. The zero value

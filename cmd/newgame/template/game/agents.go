@@ -79,11 +79,21 @@ func (g *Game) see() any {
 	return s
 }
 
+// knob is a number that an agent may try other values of. To keep one, write
+// it into the game's constants or into a mod.
+func (g *Game) knob(name, about string, low, high float64) agent.PlayKnob {
+	return agent.PlayKnob{Name: name, About: about, Min: low, Max: high,
+		Get: func() float64 { return g.rules.values[name] }, Set: func(v float64) { g.rules.values[name] = v }}
+}
+
 // offer lets agents play the game, in a build with the tag agentapi.
 func (g *Game) offer(app *core.App) {
 	store, _ := world.StoreOf(g.World)
 	g.checkpointPosition = store.Get(g.Player, world.TransformComponentID).(*world.Transform).Position // for a mark before the first tick
-	p := &agent.Playable{About: about, Controls: g.Controls, See: g.see, Events: &g.rules.log}
+	p := &agent.Playable{About: about, Controls: g.Controls, See: g.see, Events: &g.rules.log, Knobs: []agent.PlayKnob{
+		g.knob("speed", "how fast the player walks, in metres per second", .5, 15),
+		g.knob("reach", "how near the player must come, in metres", .25, 5),
+	}}
 	if g.Journal != nil {
 		p.Mark = func() (func() error, error) {
 			data, err := g.encode()

@@ -66,6 +66,7 @@ type playMark struct {
 	id      string
 	restore func() error
 	run     []agent.PlayStep
+	knobs   map[string]float64
 }
 
 // wrote adds a step to the run.
@@ -190,6 +191,7 @@ type playCall struct {
 	step  int
 	left  int // ticks of the step
 	first bool
+	asked bool   // a tick was asked for and not yet counted
 	due   uint64 // the tick asked for
 	now   uint64 // the last tick seen
 }
@@ -302,7 +304,7 @@ func (c *playCall) check() error {
 	unknown := false
 	for i := range c.steps {
 		st := &c.steps[i]
-		if err := plays.Check(g.Controls, st); err != nil {
+		if err := plays.Check(g, st); err != nil {
 			problems = append(problems, fmt.Sprintf("step %d: %v", i, err))
 			unknown = unknown || strings.HasPrefix(err.Error(), "no action")
 			continue
@@ -360,7 +362,12 @@ func (c *playCall) cut() {
 		return
 	}
 	st := c.steps[c.step]
-	if n := st.Ticks - c.left; n > 0 {
+	n := st.Ticks - c.left
+	if c.asked {
+		n++
+		pc.runTick = c.due
+	}
+	if n > 0 {
 		st.Ticks, st.Until = n, nil
 		pc.wrote(st)
 	}
@@ -384,6 +391,7 @@ func (c *playCall) advance(late bool) error {
 	}
 	if c.step >= 0 {
 		c.res.Ran++
+		c.asked = false
 		c.left--
 		p.play.runTick = tick
 		events, _ := g.Events.Since(c.began)
@@ -417,9 +425,13 @@ func (c *playCall) advance(late bool) error {
 	if late {
 		return c.end(g, agent.PlayTime)
 	}
+	if c.first {
+		plays.Tune(g, c.steps[c.step].Tune)
+	}
 	if err := p.press(g, &c.steps[c.step], c.first); err != nil {
 		return err
 	}
+	c.asked = true
 	c.first = false
 	c.due = tick + 1
 	p.app.Clock().RequestTicks(1)
@@ -459,7 +471,7 @@ func (c *playCall) next(g *agent.Playable) error {
 	for {
 		st := &c.steps[c.step]
 		c.left, c.first = st.Ticks, true
-		if len(st.Tap) > 0 || c.tests[c.step] == nil {
+		if !plays.Skips(st) {
 			return nil
 		}
 		met, err := c.met(g)
@@ -556,6 +568,9 @@ func (p *Plugin) playLook(ctx context.Context, c *conn, params json.RawMessage) 
 			return err
 		}
 		res.About, res.Actions, res.TickRate = g.About, plays.Actions(g.Controls), p.app.Clock().TickRate()
+		for _, k := range g.Knobs {
+			res.Knobs = append(res.Knobs, agent.PlayKnobValue{Name: k.Name, About: k.About, Value: k.Get(), Min: k.Min, Max: k.Max})
+		}
 		return p.playState(c.sess, g, prm.See, res)
 	})
 	if err == nil && prm.Picture {
@@ -585,7 +600,7 @@ func (p *Plugin) playMark(ctx context.Context, c *conn, params json.RawMessage) 
 		pc.catchUp(p.app.Clock().Tick())
 		pc.nextMark++
 		res.Mark = "m" + strconv.FormatUint(pc.nextMark, 10)
-		pc.marks = append(pc.marks, playMark{res.Mark, restore, slices.Clip(pc.run)})
+		pc.marks = append(pc.marks, playMark{res.Mark, restore, slices.Clip(pc.run), plays.Knobs(g)})
 		if len(pc.marks) > maxPlayMarks {
 			res.Dropped = pc.marks[0].id
 			pc.marks = slices.Delete(pc.marks, 0, 1)
@@ -639,6 +654,7 @@ func (p *Plugin) rewind(ctx context.Context, m playMark) error {
 		if err := m.restore(); err != nil {
 			return errorf(core.CodeInternal, "the game did not come back: %v", err)
 		}
+		plays.Tune(g, m.knobs)
 		pc := &p.play
 		pc.call = nil
 		if pc.owner == 0 { // the player left meanwhile; the game runs by itself
@@ -705,7 +721,7 @@ func (p *Plugin) playTry(ctx context.Context, c *conn, params json.RawMessage) (
 			return errorf(core.CodeConflict, "the game cannot be marked now: %v", err)
 		}
 		p.play.catchUp(p.app.Clock().Tick())
-		here.run = slices.Clip(p.play.run)
+		here.run, here.knobs = slices.Clip(p.play.run), plays.Knobs(g)
 		return nil
 	}); err != nil {
 		return nil, err

@@ -30,6 +30,7 @@ type corridor struct {
 
 type corridorState struct {
 	X, Taps, Ticks int
+	Stride         int     // how far it goes in a tick
 	Move, Look     float32 // where the sticks are
 	Turned         float32
 	Text           string
@@ -50,7 +51,8 @@ func (g *corridor) Build(app *core.App) (err error) {
 		return err
 	}
 	g.Places = []map[string]int{{"at/end": 10}}
-	app.SetResource(&agent.Playable{About: "Walk.", Controls: g.controls, See: func() any { return g.corridorState }, Events: &g.log,
+	app.SetResource(&agent.Playable{About: "Walk.", Controls: g.controls,
+		Knobs: []agent.PlayKnob{{Name: "stride", Max: 4, Get: func() float64 { return float64(g.Stride) }, Set: func(v float64) { g.Stride = int(v) }}}, See: func() any { return g.corridorState }, Events: &g.log,
 		Mark: func() (func() error, error) {
 			if g.Menu {
 				return nil, errors.New("a menu is open")
@@ -80,7 +82,7 @@ func (g *corridor) Build(app *core.App) (err error) {
 				return
 			}
 			if a.Down&g.controls.Action("right") != 0 {
-				g.X++
+				g.X += 1 + g.Stride
 			}
 			if a.Down&g.controls.Action("left") != 0 {
 				g.X--
@@ -270,6 +272,48 @@ func TestPlayOtherControls(t *testing.T) {
 		t.Errorf("see: %s", some.State)
 	}
 	c.fail(agent.MethodPlayLook, map[string]any{"see": []string{"Turned"}}, core.CodeInvalid)
+}
+
+// A plan with another number is compared like any other, leaves nothing
+// behind, and a saved run remembers what was set.
+func TestPlayTune(t *testing.T) {
+	dir := t.TempDir()
+	c := newHarness(t, agentapi.Config{PlaysDir: dir}, &corridor{}).session("a", tokenA)
+	stride := func(v float64) agent.PlayStep {
+		return agent.PlayStep{Tune: map[string]float64{"stride": v}, Hold: []string{"right"}, Ticks: 3}
+	}
+	var r agent.PlayTryResult
+	c.ok(agent.MethodPlayTry, agent.PlayTryParams{See: []string{"/X"}, Plans: []agent.PlayPlan{
+		{Steps: []agent.PlayStep{stride(0)}}, {Steps: []agent.PlayStep{stride(2)}}, {Steps: []agent.PlayStep{{Hold: []string{"right"}, Ticks: 3}}}}}, &r)
+	for i, want := range []string{`{"/X":3}`, `{"/X":9}`, `{"/X":3}`} {
+		if string(r.Tried[i].State) != want {
+			t.Errorf("plan %d: %s, want %s", i, r.Tried[i].State, want)
+		}
+	}
+	mark := c.play(agent.MethodPlayMark, map[string]any{}).Mark
+	c.play(agent.MethodPlayDo, steps(stride(1)))
+	if k := c.play(agent.MethodPlayLook, map[string]any{}).Knobs; len(k) != 1 || k[0] != (agent.PlayKnobValue{Name: "stride", Value: 1, Max: 4}) {
+		t.Errorf("knobs %+v", k)
+	}
+	c.play(agent.MethodPlayBack, agent.PlayBackParams{Mark: mark})
+	if k := c.play(agent.MethodPlayLook, map[string]any{}).Knobs; k[0].Value != 0 {
+		t.Errorf("after the return %+v", k)
+	}
+	for _, bad := range []map[string]float64{{"stride": 5}, {"speed": 1}} {
+		c.fail(agent.MethodPlayDo, steps(agent.PlayStep{Tune: bad}), core.CodeInvalid)
+	}
+
+	c.play(agent.MethodPlayDo, steps(stride(2)))
+	var saved agent.PlaySaveResult
+	c.ok(agent.MethodPlaySave, agent.PlaySaveParams{Name: "fast", Expect: []agent.PlayTest{*until("/X", "eq", "9")}}, &saved)
+	rec, err := plays.Load(saved.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := core.NewApp(&corridor{})
+	if err := errors.Join(app.Start(), rec.Play(app), app.Shutdown()); err != nil {
+		t.Error(err)
+	}
 }
 
 func TestPlayTry(t *testing.T) {

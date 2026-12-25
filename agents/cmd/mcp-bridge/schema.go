@@ -133,6 +133,9 @@ func fieldSchema(t reflect.Type) map[string]any {
 		}
 		return map[string]any{"type": "object", "properties": props, "additionalProperties": false}
 	}
+	if t == reflect.TypeFor[map[string]float64]() {
+		return map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "number"}}
+	}
 	switch t.Kind() {
 	case reflect.String:
 		return map[string]any{"type": "string"}

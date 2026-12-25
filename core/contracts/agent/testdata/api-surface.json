@@ -686,6 +686,21 @@
       "name": "string",
       "tick": "uint64"
     },
+    "PlayKnob": {
+      "About": "string",
+      "Get": "func() float64",
+      "Max": "float64",
+      "Min": "float64",
+      "Name": "string",
+      "Set": "func(float64)"
+    },
+    "PlayKnobValue": {
+      "about": "string,omitempty",
+      "max": "float64",
+      "min": "float64",
+      "name": "string",
+      "value": "float64"
+    },
     "PlayLog": {},
     "PlayLookParams": {
       "picture": "bool,omitempty",
@@ -706,6 +721,7 @@
       "film": "[]uint64,omitempty",
       "height": "int,omitempty",
       "held": "[]string,omitempty",
+      "knobs": "[]agent.PlayKnobValue,omitempty",
       "mark": "string,omitempty",
       "missed": "uint64,omitempty",
       "note": "string,omitempty",
@@ -736,6 +752,7 @@
       "tap": "[]string,omitempty",
       "text": "string,omitempty",
       "ticks": "int,omitempty",
+      "tune": "map[string]float64,omitempty",
       "turn": "*[2]float32,omitempty",
       "until": "*agent.PlayTest,omitempty"
     },
@@ -765,6 +782,7 @@
       "About": "string",
       "Controls": "*core.ActionMap",
       "Events": "*agent.PlayLog",
+      "Knobs": "[]agent.PlayKnob",
       "Mark": "func() (func() error, error)",
       "Overlay": "func() *image.RGBA",
       "See": "func() interface {}"
