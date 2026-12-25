@@ -45,6 +45,7 @@ func SceneReferenceTypes() (*world.Types, error) {
 	for _, ct := range []world.ComponentType{
 		world.Define[gfx.MeshInstance](gfx.MeshInstance{}),
 		world.Define[gfx.SceneDecal](gfx.SceneDecal{}),
+		world.Define[gfx.SceneClouds](gfx.SceneClouds{}),
 		world.Define[physics.Collider](physics.DefaultCollider()),
 	} {
 		if err := types.Add(ct); err != nil {
