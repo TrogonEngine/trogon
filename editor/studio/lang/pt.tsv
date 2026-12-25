@@ -416,6 +416,7 @@ Compare profile	Comparar perfil
 Compare sizes	Comparar tamanhos
 Comparing	Comparando
 Comparing routes	Comparando rotas
+Comparing the files	Comparando os arquivos
 Component	Componente
 Components	Componentes
 Compression	Compressão
@@ -444,6 +445,7 @@ Copy an object first	Copie antes um objeto
 Copy files into the open folder. You can also drop them on the window.	Copia arquivos para a pasta aberta. Você também pode soltá-los na janela.
 Copy the line that is selected, or all that shows here.	Copia a linha selecionada ou tudo que aparece aqui.
 Copy, paste, reset or remove transform.	Copiar, colar, redefinir ou remover a transformação.
+Copying the project	Copiando o projeto
 Could not save layout	Não foi possível salvar a disposição
 Count	Quantidade
 Counted in samples from the start of the sound	Contado em amostras desde o início do som
@@ -662,6 +664,7 @@ Favorites	Favoritos
 Favourites	Favoritos
 Field edit cancelled	Edição do campo cancelada
 File	Arquivo
+File history	Histórico de arquivos
 File paths	Caminhos de arquivo
 Files that you place, open or play show up here.	Arquivos que você coloca, abre ou toca aparecem aqui.
 Fill	Preencher
@@ -787,6 +790,8 @@ Global illumination	Iluminação global
 Glow in fog	Brilho na névoa
 Go back	Voltar
 Go back to the hierarchy and select a mesh.	Volte à hierarquia e selecione uma malha.
+Go back to this version	Voltar a esta versão
+Go back when a change breaks something	Volte atrás quando uma mudança estragar algo
 Go code	Código Go
 Go is building. Wait a moment	O Go está compilando. Espere um pouco
 Go on	Continuar
@@ -939,9 +944,11 @@ Keep	Manter
 Keep changes from Play	Manter mudanças feitas ao jogar
 Keep current	Manter o atual
 Keep embedded clip	Manter o clipe incluído
+Keep file history	Guardar o histórico
 Keep it	Manter
 Keep it open	Deixar aberto
 Keep large opaque batches on the GPU and draw only visible instances.	Mantém lotes opacos grandes na GPU e desenha só o que aparece.
+Keep older versions of every file in this project	Guarde as versões antigas de cada arquivo deste projeto
 Keep on top	Manter no topo
 Keep one	Manter um
 Keep one key on each imported channel	Mantenha uma chave em cada canal importado
@@ -1024,6 +1031,7 @@ Line done	Linha pronta
 Line up	Alinhar
 Linear damping	Amortecimento linear
 Lines	Linhas
+Lines with a minus were there then. Lines with a plus are new	Linhas com menos existiam antes. Linhas com mais são novas
 Links	Ligações
 List	Lista
 Lists	Listas
@@ -1126,6 +1134,7 @@ Mono	Mono
 More	Mais
 More for the selected file	Mais para o arquivo selecionado
 More for this object	Mais para este objeto
+More lines changed	Mais linhas mudaram
 More or less difference between dark and bright.	Mais ou menos diferença entre escuro e claro.
 More rays reduce noise and cost more per probe.	Mais raios reduzem o ruído e custam mais por sonda.
 Morph	Morph
@@ -1245,6 +1254,7 @@ Next: build your game	Próximo passo: gere o seu jogo
 Next: press Play	Próximo passo: aperte Jogar
 No	Não
 No cells changed	Nenhuma célula mudou
+No changes yet	Nenhuma mudança ainda
 No clip selected	Nenhum clipe selecionado
 No clips yet. Put a glTF or GLB file with its data inside into the animations folder, then open this list again.	Nenhum clipe ainda. Ponha um arquivo glTF ou GLB com os dados dentro na pasta de animações e abra esta lista de novo.
 No colour by that name	Nenhuma cor com esse nome
@@ -1338,6 +1348,7 @@ Off	Desligado
 Off ↔ On	Desligado ↔ Ligado
 Off, a line uses the body motion it was authored with. Export writes every motion and line on its own.	Desligado, a fala usa o movimento de corpo com que foi criada. Exportar grava cada movimento e cada fala à parte.
 Offset	Deslocamento
+Older changes are kept but not listed	Mudanças mais antigas estão guardadas, mas não listadas
 Older steps	Passos mais antigos
 On	Ligado
 On Enter	Ao apertar Enter
@@ -1358,6 +1369,7 @@ Only in the running copy	Só na cópia em execução
 Only shadow changes apply immediately. Reopen for the rest.	Só as mudanças de sombra valem na hora. Reabra para o resto.
 Only technical files here	Só há arquivos técnicos aqui
 Only text	Só texto
+Only text files up to 1 MB show their lines	Só arquivos de texto de até 1 MB mostram as linhas
 Only the selection	Só a seleção
 Only the selection is shown	Só a seleção está visível
 Only what is saved counts. Choose a file to find it in the panel	Só conta o que está salvo. Escolha um arquivo para achá-lo no painel
@@ -1623,6 +1635,7 @@ Re-run branch	Executar o ramo de novo
 Read the project again	Ler o projeto de novo
 Reading the model…	Lendo o modelo…
 Reading the project…	Lendo o projeto…
+Reading the versions	Lendo as versões
 Ready	Pronto
 Ready-made menus	Menus prontos
 Rebuild	Recompilar
@@ -1756,6 +1769,10 @@ Rigid body	Corpo rígido
 Rigid body needs collider: remove rigid body first	O corpo rígido precisa do colisor: remova antes o corpo rígido
 Roads	Estradas
 Roll	Rolagem
+Roll everything back to before	Reverter tudo para antes de
+Roll everything back?	Reverter tudo?
+Rolled back	Revertido
+Rolling back	Revertendo
 Room piece	Peça de sala
 Room size	Tamanho da sala
 Rooms and graphs	Salas e grafos
@@ -2070,6 +2087,7 @@ Start the timer with the first unsaved change.	Conta o tempo desde a primeira mu
 Starting	Iniciando
 Starting again…	Começando de novo…
 Starting…	Iniciando…
+Starts with a copy of the project, in .engine/history	Começa com uma cópia do projeto, em .engine/history
 Startup	Início
 Startup changes apply on next open	Mudanças de início valem na próxima abertura
 State	Estado
@@ -2181,6 +2199,8 @@ The character has a problem. Fix it first.	O personagem tem um problema. Corrija
 The clip follows the line clock. Applying it preserves dialogue and body keys.	O clipe segue o relógio da linha. Aplicá-lo mantém o diálogo e as chaves do corpo.
 The colour of the light.	A cor da luz.
 The darkest exposure that auto exposure may choose.	A exposição mais escura que o modo automático pode escolher.
+The file is gone now	O arquivo não existe mais
+The files are already like that	Os arquivos já estão assim
 The first build for a system takes a few minutes. You can close this and go on.	A primeira vez para um sistema leva alguns minutos. Você pode fechar isto e continuar.
 The first scene	A primeira cena
 The folder must exist. Everything that uses the file keeps working	A pasta precisa existir. Tudo que usa o arquivo continua funcionando
@@ -2218,8 +2238,10 @@ The project folder	A pasta do projeto
 The project has no PNG or JPEG pictures yet. Drop one on the window to add it	O projeto ainda não tem imagens PNG ou JPEG. Solte uma na janela para adicionar
 The project has no files of this kind	O projeto não tem arquivos deste tipo
 The radius of a sphere or a capsule.	O raio de uma esfera ou cápsula.
+The rollback is undone	A reversão foi desfeita
 The rules do not work.	As regras não funcionam.
 The running game has removed this object. Stop Play to see it again	O jogo removeu este objeto. Pare o jogo para vê-lo de novo
+The same as now	Igual a agora
 The scene has a sun already	A cena já tem um sol
 The scene has a terrain already	A cena já tem um terreno
 The scene runs, and this screen is on top as the player sees it.	A cena roda com esta tela por cima, como o jogador vê.
@@ -2231,6 +2253,7 @@ The view is free	A vista está livre
 The width of a rectangle light, or across a disc.	A largura de uma luz retangular ou o diâmetro de um disco.
 Theme	Tema
 Theme colour	Cor do tema
+Then	Antes
 Then choose Cube.	Depois escolha Cubo.
 Then click an object in the view or in the hierarchy.	Depois clique em um objeto na vista ou na hierarquia.
 Then click the spot that has it.	Depois clique no ponto que a tem.
@@ -2322,6 +2345,7 @@ Timeline	Linha do tempo
 Tint the directional light.	Muda a cor da luz direcional.
 Tints the material. White leaves it as it is.	Tinge o material. Branco deixa como está.
 To	Para
+Today	Hoje
 Toggle	Alternar
 Tools	Ferramentas
 Top	Topo
@@ -2377,6 +2401,7 @@ Unchanged	Sem alteração
 Under the pointer	Sob o ponteiro
 Undo	Desfazer
 Undo history	Histórico de alterações
+Undo the rollback	Desfazer a reversão
 Unfold everything	Abrir tudo
 Ungroup	Desagrupar
 Unlimited	Sem limite
@@ -2407,6 +2432,7 @@ Use the move step or a separate snapping distance.	Usa o passo de movimento ou u
 Use this folder	Usar esta pasta
 Used by	Usado por
 Used once	Usado uma vez
+Uses up to 4 GB. The oldest versions go first	Usa até 4 GB. As versões mais antigas saem primeiro
 Value	Valor
 Values	Valores
 Velocity	Velocidade
@@ -2489,6 +2515,7 @@ Yaw	Direção
 Yellow	Amarelo
 Yes	Sim
 Yes · end	Sim · fim
+Yesterday	Ontem
 You can start it again from the Studio menu.	Você pode começá-la de novo no menu do Studio.
 You changed	Você mudou
 You know the basics now. Press ? to see every shortcut. The ? beside a panel's name opens its manual page.	Você já sabe o básico. Aperte ? para ver todos os atalhos. O ? ao lado do nome de um painel abre a página do manual.
@@ -2523,6 +2550,7 @@ align	alinhar
 all outputs	todas as saídas
 an object cannot point to itself: click another one	um objeto não pode apontar para si mesmo: clique em outro
 angular velocity	velocidade do giro
+another Studio keeps the history of this project	outro Studio guarda o histórico deste projeto
 answer the question in the status bar first	responda antes à pergunta na barra de estado
 area	área
 axis	eixo
@@ -2538,6 +2566,7 @@ clipboard unavailable	a área de transferência não está disponível
 close what is open first	feche antes o que está aberto
 close what is open first, then press Play again	feche antes o que está aberto e aperte Jogar de novo
 colour	cor
+comes back	reaparece
 component	componente
 copy a component first	copie antes um componente
 copy an object first	copie antes um objeto
@@ -2581,6 +2610,7 @@ game stopped	o jogo parou
 game update failed	a atualização do jogo falhou
 go to the screen or the scene first	vá antes para a tela ou a cena
 goal	chegada
+goes back	volta atrás
 good, computers	bom, computadores
 good, phones	bom, celulares
 hair	cabelo
@@ -2595,6 +2625,7 @@ in the whole project	no projeto todo
 info	informação
 inner angle	ângulo interno
 invalid project settings JSON	o JSON das ajustes do projeto é inválido
+is deleted	é excluído
 its .meta file is missing	falta o arquivo .meta
 its key	a tecla dele
 kg	kg
@@ -2666,6 +2697,7 @@ read only	só leitura
 required	obrigatório
 rest	repouso
 run	corrida
+save or undo your changes first	salve ou desfaça suas mudanças primeiro
 save the current screen with Ctrl+S before switching	salve a tela atual com Ctrl+S antes de trocar
 save the current screen with Ctrl+S first	salve antes a tela atual com Ctrl+S
 second	segundo
@@ -2729,7 +2761,10 @@ the assets folder is new. Open the project again to use it	a pasta de arquivos �
 the assets panel needs an open project, outside Play	o painel de arquivos precisa de um projeto aberto, fora do jogo
 the clipboard holds no objects that this Studio can read	a área de transferência não tem objetos que este Studio possa ler
 the copy stays in this window	a cópia fica nesta janela
+the file history is busy, try again	o histórico de arquivos está ocupado, tente de novo
+the file history is not ready	o histórico de arquivos não está pronto
 the file holds no sound	o arquivo não tem som
+the file was deleted	o arquivo foi excluído
 the files are here already	os arquivos já estão aqui
 the files were not imported. Stop Play or finish what is open, then drop them again	os arquivos não foram importados. Pare o jogo ou termine o que está aberto e solte-os de novo
 the game starts here	o jogo começa aqui
@@ -2770,6 +2805,7 @@ there are too many favourite files	há arquivos favoritos demais
 there can be only one of it	só pode haver um
 these are too many objects at once	são objetos demais de uma vez
 these objects hold each other	estes objetos dependem um do outro
+this Studio cannot keep a file history	este Studio não guarda histórico de arquivos
 this Studio cannot store settings	este Studio não pode guardar configurações
 this Studio opens one project	este Studio abre um só projeto
 this comes from the prefab: change the prefab itself	isto vem do prefab: mude o próprio prefab
@@ -2793,6 +2829,7 @@ this scene has no graph	esta cena não tem grafo
 tile	bloco
 times	vezes
 times a second	vezes por segundo
+too large to keep	grande demais para guardar
 too much for the clipboard	é demais para a área de transferência
 true	verdadeiro
 turn off Dynamic body before choosing a mesh collider	desligue Corpo dinâmico antes de escolher um colisor de malha
@@ -2809,6 +2846,7 @@ unlock every room before changing the room size	desbloqueie todas as salas antes
 up:	subida:
 updates when idle	atualiza quando parado
 use letters, digits, spaces, - and _ in the name	use letras, dígitos, espaços, - e _ no nome
+wait for the other rollback	espere a outra reversão
 wait until the files are moved	espere os arquivos serem movidos
 what you see	o que se vê
 when	quando
@@ -2848,6 +2886,7 @@ How large it is along each axis. %d is its own size.	O tamanho em cada eixo. %d 
 Moved %d files to the trash. Ctrl+Z brings them back	%d arquivos movidos para a lixeira. Ctrl+Z traz de volta
 The sound output did not open. Is a speaker on? (%w)	A saída de som não abriu. Há um alto-falante ligado? (%w)
 Spot lights: a mask of %d by %d squares, as a number.	Luz de foco: uma máscara de %d por %d quadrados, como número.
+%s was edited meanwhile. Saving shows the difference	%s foi editado enquanto isso. Salvar mostra a diferença
 Watch up to %d values. Take one off the list first.	Observe até %d valores. Tire um da lista antes.
 How far the light reaches. In metres. At least %d	Até onde a luz chega. Em metros. No mínimo %d
 view distance %d m is not within %d to %d m, %d patches	a distância da vista de %d m não está entre %d e %d m, %d trechos
@@ -2875,6 +2914,7 @@ cannot add %s: a scene has one terrain	não foi possível adicionar %s: uma cena
 %d in all, with the one that is there	%d no total, com o que já existe
 %w. Makes a folder with this name in %s	%w. Cria uma pasta com este nome em %s
 locked with %s: unlock that one first	bloqueado junto com %s: desbloqueie-o antes
+%s did not exist then. Close it first	%s não existia antes. Feche primeiro
 %s always walks through the controls	%s sempre percorre os controles
 %s points to an object that is gone.	%s aponta para um objeto que não existe mais.
 Store a face here first with Ctrl+%d	Guarde antes um rosto aqui com Ctrl+%d
@@ -2960,6 +3000,7 @@ Remove from the list: %s	Remover da lista: %s
 Replaying  ·  Tick %d / %d	Repetindo  ·  Tick %d / %d
 Use up to %d characters.	Use até %d caracteres.
 Weather exposure   %d  ›	Exposição ao clima   %d  ›
+As before %s changed, %w	Como antes de %s mudar, %w
 %d change   /   Default	%d mudança   /   Padrão
 %d plays the sound once	%d toca o som uma vez
 Asleep   Rad %d   Spin %d	Dormindo   Raio %d   Giro %d
@@ -2992,6 +3033,7 @@ expected %d to %d holds	esperava de %d a %d trechos
 %d object in the box	%d objeto na caixa
 Timeline   ·   %d Hz	Linha do tempo   ·   %d Hz
 %d of %s not imported	%d de %s não importados
+%w compared with now	%w comparado com agora
 %d of them are gone	%d deles não existem mais
 %d widgets selected	%d widgets selecionados
 %s is already there	%s já está lá
@@ -3024,6 +3066,7 @@ Source changed: %s	Origem mudou: %s
 Space evenly on %s	Espaçar por igual em %s
 The %w is missing.	Falta: %w.
 a scene has one %w	uma cena só tem um: %w
+Roll back %d files	Reverter %d arquivos
 %d files selected	%d arquivos selecionados
 %d to %d and A to F	%d a %d e A a F
 %s exists already	%s já existe
@@ -3038,6 +3081,8 @@ Move %d files to %s	Mover %d arquivos para %s
 Put %s on %d object	%s aplicado a %d objeto
 Recorded %d ticks	%d ticks gravados
 Requires Voice %d	Precisa da voz %d
+First version  %s	Primeira versão  %s
+Roll back %d file	Reverter %d arquivo
 Align %d objects	Alinhar %d objetos
 Default uses %s.	O padrão usa %s.
 Delete %d files?	Excluir %d arquivos?
@@ -3065,6 +3110,7 @@ Property %d of %d	Propriedade %d de %d
 Type %d or more	Digite %d ou mais
 Type %s or less	Digite %s ou menos
 Value  %d ticks	Valor  %d ticks
+yesterday %d:%d	ontem %d:%d
 %d checkpoints	%d pontos de controle
 %s is used by %s	%s é usado por %s
 Attached to %s	Preso a %s
@@ -3104,6 +3150,7 @@ Text style %s	Estilo de texto %s
 Used %d times	Usado %d vezes
 Vertex %d of %d	Vértice %d de %d
 save %s first	salve antes %s
+Kept since %w	Guardado desde %w
 %d triangles	%d triângulos
 %s is in use	%s está em uso
 %s is locked	%s está bloqueado
@@ -3173,6 +3220,7 @@ Velocity %s	Velocidade %s
 and %d more	e mais %d
 velocity %s	velocidade %s
 %d at %d fps	%d a %d fps
+today %d:%d	hoje %d:%d
 %d changes	%d mudanças
 %d objects	%d objetos
 %d s of %d s	%d s de %d s
@@ -3322,6 +3370,8 @@ Tick %d	Tick %d
 To   %w	Para   %w
 View %d	Vista %d
 tick %d	tick %d
+Now  %s	Agora  %s
+Then %s	Antes %s
 %d key	%d chave
 %d of %d	%d de %d
 %d sec	%d s
