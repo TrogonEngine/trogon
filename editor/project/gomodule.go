@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -121,6 +122,14 @@ func workspace(checkout string) (work, sums []byte, err error) {
 				p = filepath.Join(dir, filepath.FromSlash(p))
 			}
 			return filepath.ToSlash(p)
+		}
+		if !slices.ContainsFunc(w.Use, func(u *modfile.Use) bool { return full(u.Path) == filepath.ToSlash(checkout) }) {
+			// It belongs to other work that only lies around the checkout.
+			if filepath.Dir(dir) == dir {
+				fmt.Fprintf(out, "\t%s\n)\n", strconv.Quote(filepath.ToSlash(checkout)))
+				return []byte(out.String()), nil, nil
+			}
+			continue
 		}
 		for _, u := range w.Use {
 			fmt.Fprintf(out, "\t%s\n", strconv.Quote(full(u.Path)))
