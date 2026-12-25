@@ -140,6 +140,10 @@ func (p *Plugin) handlerFor(name string) handler {
 		return p.audioListen // audio.go
 	case agent.MethodAudioClip:
 		return p.audioClip
+	case agent.MethodFilesChanges:
+		return p.filesChanges // files.go
+	case agent.MethodFilesHistory:
+		return p.filesHistory
 	}
 	return nil
 }

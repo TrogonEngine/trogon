@@ -117,6 +117,25 @@ Through the bridge, call `tools/call` with one of these requests.
 
 [The mixer guide](../mixer/GETTING_STARTED.md#check-sound-without-hearing-it) explains the fields and their limits.
 
+## See which files changed
+
+A host with `-agent-asset-root` records every file that is added, edited or deleted there, whoever does it. Both methods need the `files` scope.
+
+- `files.changes` lists what is different since a cursor, one row per file. Without a cursor it starts at the launch of the engine. Pass `next_cursor` to the next call. With `wait_ms`, up to 30000, the call waits for the next change.
+- `files.history` lists every change with its time, newest first. `under` narrows it to a file or folder.
+
+```json
+{"name":"files","arguments":{"op":"changes","under":"scenes","wait_ms":10000}}
+```
+
+```json
+{"name":"files","arguments":{"op":"history","under":"scenes/room1.scene"}}
+```
+
+The history holds the last 10,000 changes in memory and ends with the engine. It has no file contents: use Git to read or restore an older version. It does not say who made a change. A renamed file is deleted under its old path and added under the new one. Hidden files, editor backups and symbolic links are left out. If `missed` is true, older changes were dropped, so look at the files themselves.
+
+An agent that changed or saw changed files then calls `assets.reload` or `scene.reload`.
+
 ## Session cleanup
 
 The MCP bridge manages its own session. On normal exit it sends `session.close` to cancel jobs, release leases and schedule workspace deletion. After a broken connection the bridge opens a fresh session on the next call. Check the world state before retrying a write.

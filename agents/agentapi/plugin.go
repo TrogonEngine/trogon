@@ -161,6 +161,10 @@ type Config struct {
 	// must be safe beside the App goroutine. An error leaves the loaded
 	// assets as they were.
 	ReloadAssets func(ctx context.Context, paths []string) ([]uuid.UUID, error)
+	// WatchFiles, if set, returns a watcher of the asset root for
+	// files.changes and files.history. It calls changed, one call at a time,
+	// with the slash-separated paths below root that may have changed.
+	WatchFiles func(root string, changed func(ctx context.Context, paths []string)) FileWatcher
 
 	// PrefabRoot, if set, returns the root entity of the prefab instance
 	// an entity of w belongs to, for the prefab_root of capture boxes.
@@ -314,6 +318,7 @@ type Plugin struct {
 	planTokens document.Plans // plan.go; used on the App goroutine
 	nextJob    atomic.Uint64  // jobs.go
 	reloading  atomic.Bool    // reload.go: an assets.reload is running
+	files      *fileLog       // files.go; nil if the host watches none
 }
 
 // NewPlugin returns the agent API plugin.
@@ -417,6 +422,10 @@ func (p *Plugin) Init(app *core.App) error {
 	p.group = core.NewTaskGroup(context.Background(), "agentapi", func(e *core.TaskError) {
 		p.log.Error("agentapi: task failed", "err", e)
 	})
+	if err := p.startFiles(); err != nil {
+		_ = p.group.Shutdown(time.Second)
+		return err
+	}
 	l := p.cfg.Listener
 	if l == nil && p.cfg.SocketPath != "" {
 		var err error
@@ -470,6 +479,7 @@ func (p *Plugin) installLogger() {
 // timeout it gives up quietly: a client that stopped reading must not
 // fail the App's shutdown.
 func (p *Plugin) Drain(ctx context.Context, _ *core.App) error {
+	p.files.release()
 	p.mu.Lock()
 	if p.inflight == 0 {
 		p.mu.Unlock()

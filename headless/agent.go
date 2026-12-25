@@ -213,7 +213,7 @@ func startAgentHost(o Options, cfg agentHostConfig) (host *agentHost, err error)
 	}
 	h.api = agentapi.NewPlugin(agentapi.Config{SocketPath: cfg.Socket, TokenFile: cfg.TokenFile, StepOnly: true, Limits: limits, CaptureInterval: interval,
 		ReadOnly: cfg.ReadOnly, AssetRoot: cfg.AssetRoot, Audit: audit, Logger: o.Logger, Logs: logs, LocalBounds: local,
-		Scenarios: scenarios(o), Farm: farm(o), Audio: sound(o), Screen: screens(o, cfg.AssetRoot)})
+		Scenarios: scenarios(o), Farm: farm(o), Audio: sound(o), Screen: screens(o, cfg.AssetRoot), WatchFiles: watchFiles(o.Logger)})
 	h.app = core.NewApp(append(plugins, physics.New(), h.api)...)
 	if err := trogon.ParallelSystems(h.app, o.SystemWorkers); err != nil {
 		return nil, err
@@ -263,6 +263,13 @@ func agentPlugins(o Options, cfg agentHostConfig, src assets.Source) []core.Plug
 	}
 	plugins := []core.Plugin{DevicePlugin(o), render.NewPlugin(rc)}
 	return append(append(plugins, data...), scenerender.New(view))
+}
+
+// watchFiles watches the asset root for files.changes and files.history.
+func watchFiles(log *slog.Logger) func(string, func(context.Context, []string)) agentapi.FileWatcher {
+	return func(root string, changed func(context.Context, []string)) agentapi.FileWatcher {
+		return assets.NewWatcher(root, assets.WatchConfig{Log: log}, changed)
+	}
 }
 
 // screens serves the screen parameter of viewport.capture, or is nil.

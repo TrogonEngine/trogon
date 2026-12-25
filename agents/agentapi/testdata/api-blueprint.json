@@ -91,6 +91,8 @@
     {"name": "selection.set", "scope": "read", "why": "shared selection with the human, added after the blueprint", "example": {"world": "edit:room1", "at": [160, 90], "width": 320, "height": 180}},
     {"name": "selection.transform", "scope": "edit:<doc> or sim", "why": "shared selection with the human, added after the blueprint", "example": {"world": "edit:room1", "translate": [0, 1, 0], "scale": [2, 2, 2], "idempotency_key": "k1"}},
     {"name": "audio.listen", "scope": "read", "why": "sound as facts for agents that cannot hear, added after the blueprint", "example": {"name": "slice", "from": 1, "to": 600}},
-    {"name": "audio.clip", "scope": "files", "why": "sound as facts for agents that cannot hear, added after the blueprint", "example": {"path": "sounds/door.ogg"}}
+    {"name": "audio.clip", "scope": "files", "why": "sound as facts for agents that cannot hear, added after the blueprint", "example": {"path": "sounds/door.ogg"}},
+    {"name": "files.changes", "scope": "files", "why": "what a person or another program changed on disk, added after the blueprint", "example": {"under": "scenes", "wait_ms": 10000}},
+    {"name": "files.history", "scope": "files", "why": "what a person or another program changed on disk, added after the blueprint", "example": {"under": "scenes/room1.scene", "limit": 20}}
   ]
 }

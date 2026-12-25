@@ -12,6 +12,8 @@
     "doc.save": "access=4 mutates=true",
     "entity.find": "access=3 mutates=false",
     "entity.get": "access=3 mutates=false",
+    "files.changes": "access=7 mutates=false",
+    "files.history": "access=7 mutates=false",
     "help.guide": "access=1 mutates=false",
     "history.revert_session": "access=4 mutates=true",
     "history.undo": "access=4 mutates=true",
@@ -75,6 +77,9 @@
     "DiagOrphanRemoval": "\"orphan_removal\"",
     "DiagRehomed": "\"rehomed\"",
     "DiagShearResidual": "\"shear_residual\"",
+    "FileAdded": "\"added\"",
+    "FileDeleted": "\"deleted\"",
+    "FileEdited": "\"edited\"",
     "JSONRPCVersion": "\"2.0\"",
     "JobCancelled": "\"cancelled\"",
     "JobCancelling": "\"cancelling\"",
@@ -95,6 +100,8 @@
     "MethodDocSave": "\"doc.save\"",
     "MethodEntityFind": "\"entity.find\"",
     "MethodEntityGet": "\"entity.get\"",
+    "MethodFilesChanges": "\"files.changes\"",
+    "MethodFilesHistory": "\"files.history\"",
     "MethodHelpGuide": "\"help.guide\"",
     "MethodHistoryRevertSession": "\"history.revert_session\"",
     "MethodHistoryUndo": "\"history.undo\"",
@@ -408,6 +415,36 @@
       "entity": "uuid.UUID",
       "field": "string",
       "value": "jsontext.Value"
+    },
+    "FileChange": {
+      "change": "string",
+      "path": "string",
+      "size": "int64",
+      "time": "string"
+    },
+    "FilesChangesParams": {
+      "cursor": "string,omitempty",
+      "limit": "int,omitempty",
+      "under": "string,omitempty",
+      "wait_ms": "int,omitempty"
+    },
+    "FilesChangesResult": {
+      "(Meta)": "embedded",
+      "changes": "[]agent.FileChange",
+      "missed": "bool,omitempty",
+      "next_cursor": "string",
+      "truncated": "bool,omitempty"
+    },
+    "FilesHistoryParams": {
+      "cursor": "string,omitempty",
+      "limit": "int,omitempty",
+      "under": "string,omitempty"
+    },
+    "FilesHistoryResult": {
+      "(Meta)": "embedded",
+      "changes": "[]agent.FileChange",
+      "next_cursor": "string,omitempty",
+      "since": "string"
     },
     "ForkParams": {
       "workspace": "string",

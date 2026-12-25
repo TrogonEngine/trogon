@@ -63,6 +63,8 @@ var inputs = map[string]any{
 	agent.MethodJobCancel:            agent.JobParams{},
 	agent.MethodAudioListen:          params.AudioListen{},
 	agent.MethodAudioClip:            params.AudioClip{},
+	agent.MethodFilesChanges:         agent.FilesChangesParams{},
+	agent.MethodFilesHistory:         agent.FilesHistoryParams{},
 }
 
 // addInputs merges the group's top-level fields and documents which fields
