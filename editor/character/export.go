@@ -11,6 +11,7 @@ import (
 	"math"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -217,7 +218,7 @@ func (c *copier) part(i int, skel *Skeleton, morphs []string) error {
 	for _, pr := range src.Primitives {
 		p := &gltf.Primitive{Mode: pr.Mode, Attributes: gltf.PrimitiveAttributes{}}
 		for _, name := range slices.Sorted(maps.Keys(pr.Attributes)) {
-			if p.Attributes[name], err = c.accessor(pr.Attributes[name], gltf.TargetArrayBuffer); err != nil {
+			if p.Attributes[name], err = c.attribute(name, pr.Attributes[name]); err != nil {
 				return err
 			}
 		}
@@ -231,7 +232,7 @@ func (c *copier) part(i int, skel *Skeleton, morphs []string) error {
 		for _, t := range pr.Targets {
 			target := gltf.PrimitiveAttributes{}
 			for _, name := range slices.Sorted(maps.Keys(t)) {
-				if target[name], err = c.accessor(t[name], gltf.TargetArrayBuffer); err != nil {
+				if target[name], err = c.attribute(name, t[name]); err != nil {
 					return err
 				}
 			}
@@ -317,6 +318,24 @@ func (c *copier) source(i int) (*gltf.Accessor, error) {
 	return c.from.Accessors[i], nil
 }
 
+// attribute copies a vertex attribute. Core glTF has no integer positions,
+// normals or tangents, and only normalized unsigned texture coordinates.
+func (c *copier) attribute(name string, i int) (int, error) {
+	k, err := c.accessor(i, gltf.TargetArrayBuffer)
+	if err != nil {
+		return 0, err
+	}
+	a := c.x.out.Accessors[k]
+	unsigned := a.ComponentType == gltf.ComponentUbyte || a.ComponentType == gltf.ComponentUshort
+	switch {
+	case a.ComponentType == gltf.ComponentFloat:
+	case name == gltf.POSITION, name == gltf.NORMAL, name == gltf.TANGENT,
+		strings.HasPrefix(name, "TEXCOORD_") && !(unsigned && a.Normalized):
+		c.x.use("KHR_mesh_quantization", true)
+	}
+	return k, nil
+}
+
 func (c *copier) accessor(i int, target gltf.Target) (int, error) {
 	if k, ok := c.accessors[i]; ok {
 		return k, nil
@@ -352,9 +371,7 @@ func (c *copier) material(i int) (int, error) {
 				m.Extensions = gltf.Extensions{}
 			}
 			m.Extensions[name] = ext
-			if !slices.Contains(c.x.out.ExtensionsUsed, name) {
-				c.x.out.ExtensionsUsed = append(c.x.out.ExtensionsUsed, name)
-			}
+			c.x.use(name, false)
 		}
 	}
 	info := func(t **gltf.TextureInfo) error {
@@ -363,7 +380,7 @@ func (c *copier) material(i int) (int, error) {
 		}
 		v := **t
 		id, err := c.texture(v.Index)
-		v.Index, v.Extensions, *t = id, nil, &v
+		v.Index, v.Extensions, *t = id, c.transform(v.Extensions), &v
 		return err
 	}
 	if m.PBRMetallicRoughness != nil {
@@ -382,7 +399,7 @@ func (c *copier) material(i int) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		v.Index, v.Extensions, m.NormalTexture = &id, nil, &v
+		v.Index, v.Extensions, m.NormalTexture = &id, c.transform(v.Extensions), &v
 	}
 	if t := m.OcclusionTexture; t != nil && t.Index != nil {
 		v := *t
@@ -390,7 +407,7 @@ func (c *copier) material(i int) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		v.Index, v.Extensions, m.OcclusionTexture = &id, nil, &v
+		v.Index, v.Extensions, m.OcclusionTexture = &id, c.transform(v.Extensions), &v
 	}
 	if col, ok := c.x.opt.Colors[m.Name]; ok {
 		p := gltf.PBRMetallicRoughness{}
@@ -407,6 +424,27 @@ func (c *copier) material(i int) (int, error) {
 	c.materials[i] = len(c.x.out.Materials)
 	c.x.out.Materials = append(c.x.out.Materials, &m)
 	return c.materials[i], nil
+}
+
+// transform keeps what a texture binding says of its UVs, of its extensions.
+func (c *copier) transform(ext gltf.Extensions) gltf.Extensions {
+	const name = "KHR_texture_transform"
+	t, ok := ext[name]
+	if !ok {
+		return nil
+	}
+	c.x.use(name, slices.Contains(c.from.ExtensionsRequired, name))
+	return gltf.Extensions{name: t}
+}
+
+// use declares an extension of the file.
+func (x *exporter) use(name string, required bool) {
+	if !slices.Contains(x.out.ExtensionsUsed, name) {
+		x.out.ExtensionsUsed = append(x.out.ExtensionsUsed, name)
+	}
+	if required && !slices.Contains(x.out.ExtensionsRequired, name) {
+		x.out.ExtensionsRequired = append(x.out.ExtensionsRequired, name)
+	}
 }
 
 func srgbToLinear(v float64) float64 {
