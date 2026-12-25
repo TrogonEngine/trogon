@@ -13,7 +13,7 @@ Choose **UI Design** or press **U** to edit menus, HUDs and other game screens. 
 1. Drag **Main menu** from **Ready-made menus** onto an empty screen, or start with your own buttons.
 2. Select a button. Click the arrow beside **When clicked** and choose what it does: open a screen, go back, start a scene, go on playing or quit. You can also type a name that your game knows, such as `shop.buy`.
 3. Select an image and click the arrow beside **Picture** to choose from small previews. A picture from outside the folder of the screen is copied beside it.
-4. Press **F5**. Move with the arrow keys, the mouse or, on Linux, a gamepad. Marks show where the focus goes next. Buttons open the other screens, and **Esc** goes back.
+4. Press **F5**. Move with the arrow keys, the mouse or a gamepad (not on macOS). Marks show where the focus goes next. Buttons open the other screens, and **Esc** goes back.
 
 **Play over the scene** runs the open scene under the screen, as the player sees it. It runs in Studio, without your Go program.
 

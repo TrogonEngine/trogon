@@ -6,7 +6,6 @@ import (
 	"image"
 	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing/fstest"
 	"time"
@@ -14,7 +13,6 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/editor/gameui"
-	"github.com/trogonengine/trogon/editor/internal/gamepad"
 	"github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/ui/event"
 	"github.com/trogonengine/ui/screen"
@@ -42,11 +40,8 @@ func (d *design) stopPlay() error {
 	for _, l := range d.below {
 		l.s.Close()
 	}
-	if d.pads != nil {
-		d.pads.Close()
-	}
 	p := d.game
-	d.live, d.game, d.below, d.then, d.pads, d.aim = nil, nil, nil, nil, nil, focusAim{}
+	d.live, d.game, d.below, d.then, d.aim = nil, nil, nil, nil, focusAim{}
 	d.held, d.button = 0, false
 	d.editor.RequestRedraw()
 	return p.close()
@@ -94,9 +89,6 @@ func (e *studio) playDesign() error {
 		return errors.Join(err, play.close())
 	}
 	d.game, e.status = play, status
-	if e.win != nil {
-		d.pads = gamepad.Open(gamepad.Config{})
-	}
 	return nil
 }
 
@@ -274,16 +266,30 @@ var padKeys = map[game.Button]platform.Key{
 	game.Accept: platform.KeyEnter, game.Next: platform.KeyTab, game.Previous: platform.KeyTab,
 }
 
-func (e *studio) stepPads() {
+// padInput gives what a gamepad does to that which plays. Studio itself does
+// not listen to gamepads.
+func (e *studio) padInput(ev core.InputEvent) {
 	d := &e.design
-	if d.live == nil || d.pads == nil {
+	switch {
+	case e.game.host != nil:
+		e.game.host.Input(ev)
+	case e.playing.over != nil && e.play != nil:
+		e.playing.over.ui.Input(ev)
+	case d.live == nil:
+	case ev.Kind == core.InputPress && (!d.on || e.panelOpen || e.closing != nil || e.sheet != nil):
+		// Something of Studio lies over the screen.
+	default:
+		e.padEvent(ev)
+	}
+}
+
+// plugPads tells a game that starts which gamepads are there.
+func (e *studio) plugPads() {
+	if e.win == nil || e.game.host == nil {
 		return
 	}
-	for _, ev := range slices.Clone(d.pads.Poll(!e.access.inactive)) {
-		e.padEvent(ev)
-		if d.live == nil {
-			return
-		}
+	for _, p := range e.win.Gamepads() {
+		e.game.host.Input(core.InputEvent{Kind: core.InputConnect, Device: core.DeviceGamepad, Pad: uint8(p.Pad), X: float32(p.Family)})
 	}
 }
 

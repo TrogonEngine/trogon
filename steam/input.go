@@ -21,8 +21,8 @@ type InputConfig struct {
 }
 
 // Input reads controllers through Steam Input, where players choose what each
-// button does. Use it or the engine's own gamepads, not both: Steam Input can
-// hide the real gamepad.
+// button does. Use it or the engine's own gamepads, not both (NoGamepads in the
+// window's Config turns those off): Steam Input can hide the real gamepad.
 type Input struct {
 	client *Client
 	cfg    InputConfig

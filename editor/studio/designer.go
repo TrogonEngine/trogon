@@ -15,7 +15,6 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/editor/document"
 	"github.com/trogonengine/trogon/editor/gameui"
-	"github.com/trogonengine/trogon/editor/internal/gamepad"
 	"github.com/trogonengine/trogon/editor/uiscreen"
 	"github.com/trogonengine/trogon/editor/uiscreen/desk"
 	"github.com/trogonengine/ui/app"
@@ -81,7 +80,6 @@ type design struct {
 	name  string       // the file of the live one
 	then  []func()     // what its buttons asked for, once their event is over
 	aim   focusAim
-	pads  *gamepad.Reader
 	clip  []string // copied widgets, for every screen
 }
 
@@ -428,7 +426,6 @@ func (e *studio) stepDesign(now time.Time) {
 			return
 		}
 	}
-	e.stepPads()
 	defer e.runLive()
 	if d.held != 0 && now.After(d.repeat) {
 		d.repeat, d.edited = now.Add(35*time.Millisecond), now

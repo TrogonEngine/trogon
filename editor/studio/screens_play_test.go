@@ -288,16 +288,22 @@ func TestPlayScreens(t *testing.T) {
 	if d.live == nil || !strings.Contains(s.status, "shop.open") {
 		t.Fatal(s.status)
 	}
-	// A gamepad does the same.
-	s.padEvent(core.InputEvent{Kind: core.InputPress, Device: core.DeviceGamepad, Code: 12})
-	s.padEvent(core.InputEvent{Kind: core.InputRelease, Device: core.DeviceGamepad, Code: 12})
-	s.padEvent(core.InputEvent{Kind: core.InputPress, Device: core.DeviceGamepad, Code: 0})
-	s.padEvent(core.InputEvent{Kind: core.InputRelease, Device: core.DeviceGamepad, Code: 0})
+	// A gamepad does the same, but not under a panel of Studio.
+	s.panelOpen = true
+	s.padInput(core.InputEvent{Kind: core.InputPress, Device: core.DeviceGamepad, Code: 1})
+	s.panelOpen = false
+	if d.name != "ui/settings.screen" {
+		t.Fatal("pad under a panel", d.name)
+	}
+	s.padInput(core.InputEvent{Kind: core.InputPress, Device: core.DeviceGamepad, Code: 12})
+	s.padInput(core.InputEvent{Kind: core.InputRelease, Device: core.DeviceGamepad, Code: 12})
+	s.padInput(core.InputEvent{Kind: core.InputPress, Device: core.DeviceGamepad, Code: 0})
+	s.padInput(core.InputEvent{Kind: core.InputRelease, Device: core.DeviceGamepad, Code: 0})
 	if d.name != "ui/options.screen" {
 		t.Fatal("pad", d.name, s.status)
 	}
-	s.padEvent(core.InputEvent{Kind: core.InputPress, Device: core.DeviceGamepad, Code: 1})
-	s.padEvent(core.InputEvent{Kind: core.InputPress, Device: core.DeviceGamepad, Code: 1})
+	s.padInput(core.InputEvent{Kind: core.InputPress, Device: core.DeviceGamepad, Code: 1})
+	s.padInput(core.InputEvent{Kind: core.InputPress, Device: core.DeviceGamepad, Code: 1})
 	if d.live != nil {
 		t.Fatal("back does not end Play")
 	}
@@ -337,7 +343,11 @@ func TestPlayOver(t *testing.T) {
 	if o.ui.Top() != "options" {
 		t.Fatal(o.ui.Top())
 	}
-	press(platform.KeyEscape)
+	s.padInput(core.InputEvent{Kind: core.InputPress, Device: core.DeviceGamepad, Pad: 2, Code: platform.PadEast})
+	s.padInput(core.InputEvent{Kind: core.InputRelease, Device: core.DeviceGamepad, Pad: 2, Code: platform.PadEast})
+	if o.ui.Top() != "settings" {
+		t.Fatal("a gamepad does not go back", o.ui.Top())
+	}
 	press(platform.KeyEscape)
 	if o.ui.Top() != "" || s.overTakes(key) {
 		t.Fatal("the scene has the keys now")

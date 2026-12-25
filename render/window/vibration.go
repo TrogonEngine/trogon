@@ -31,14 +31,6 @@ func (p *Plugin) Vibrate(strong, weak float32, d time.Duration) {
 	}
 }
 
-func (p *Plugin) bindVibration() {
-	p.motor = motor{}
-	if p.cfg.Vibration {
-		p.motor.host = p.gp
-		p.gp.OnGamepad(p.motor.event)
-	}
-}
-
 // used is how far a stick or a trigger moves before its controller counts as
 // the one in use: a worn stick at rest does not take the vibration.
 const used = 0.5

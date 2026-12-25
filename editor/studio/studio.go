@@ -195,7 +195,8 @@ type studio struct {
 	status               string
 	failed               string // the status that reports the last error
 	events               []core.InputEvent
-	work                 frameWork // the steps the inputs system leaves for the safe point
+	pads                 []core.InputEvent // of the gamepads
+	work                 frameWork         // the steps the inputs system leaves for the safe point
 	pointerX, pointerY   float32
 	displayScale         float64         // host pixels per point at the last paint
 	painted              image.Point     // pixels of the last paint, zero when it is out of date
@@ -305,7 +306,13 @@ func (e *studio) run(ctx context.Context) error {
 		if e.recording != nil {
 			e.recording.sample(snap)
 		}
-		e.events = append(e.events, snap.Events()...)
+		for _, ev := range snap.Events() {
+			if ev.Device == core.DeviceGamepad {
+				e.pads = append(e.pads, ev)
+			} else {
+				e.events = append(e.events, ev)
+			}
+		}
 		e.ticks++
 	}); err != nil {
 		return errors.Join(err, e.library.close())
@@ -467,7 +474,8 @@ func (e *studio) Build(a *core.App) error {
 	e.work.log = e.log
 	if err := a.AddSystem(core.Update, core.System{Name: "editor.inputs", Run: func(*core.SystemCtx) {
 		events, ticks := e.events, e.ticks
-		e.events, e.ticks = e.events[:0], 0
+		pads := e.pads
+		e.events, e.pads, e.ticks = e.events[:0], e.pads[:0], 0
 		post := func(fn func()) {
 			if err := e.work.add(a.Post, fn); err != nil {
 				e.err = err
@@ -484,6 +492,13 @@ func (e *studio) Build(a *core.App) error {
 		// destroy it.
 		if ticks > 0 {
 			post(func() { e.advance(e.slowed(ticks)) })
+		}
+		if len(pads) > 0 {
+			post(func() {
+				for _, ev := range pads {
+					e.padInput(ev)
+				}
+			})
 		}
 		post(func() {
 			e.stepDesign(time.Now())

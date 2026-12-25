@@ -13,7 +13,6 @@ import (
 	"github.com/trogonengine/trogon/cmd/newgame/template/scenes"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/physics"
-	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/saves"
 	"github.com/trogonengine/trogon/mods/actors"
@@ -39,6 +38,7 @@ type Game struct {
 	core.BasePlugin
 	checkpointPosition mgl32.Vec3
 	World              *core.World
+	Controls           *core.ActionMap
 
 	Player                 world.Entity
 	Beacons                []world.Entity
@@ -93,6 +93,10 @@ func (g *Game) Won() bool {
 // whatever the frame rate, so the same inputs always give the same game.
 func (g *Game) Build(app *core.App) error {
 	if err := app.AddSystem(core.Update, core.System{Name: "game.autosave", Run: g.autosave}); err != nil {
+		return err
+	}
+	var err error
+	if g.Controls, err = core.ParseActionMap([]byte(controls)); err != nil {
 		return err
 	}
 	return app.MustResource[world.Systems]().AddSystem(core.FixedUpdate, world.System{
@@ -186,17 +190,7 @@ func (g *Game) tick(ctx *core.SystemCtx, w *core.World, store world.Store) {
 	if w != g.World {
 		return
 	}
-	in := ctx.MustResource[*core.InputSnapshot]()
-	axis := func(minus, plus platform.Key) float32 {
-		v := float32(0)
-		if in.Down(core.DeviceKeyboard, minus) {
-			v--
-		}
-		if in.Down(core.DeviceKeyboard, plus) {
-			v++
-		}
-		return v
-	}
+	act, pressed, down := g.input(ctx.MustResource[*core.InputSnapshot]())
 	tick := ctx.Time().Tick
 	if g.Patrols != nil {
 		g.played = true
@@ -209,21 +203,21 @@ func (g *Game) tick(ctx *core.SystemCtx, w *core.World, store world.Store) {
 		}
 		g.rules.values["minute"] = float64(g.Patrols.Minute())
 	}
-	g.rules.tick(tick, in.Down(core.DeviceKeyboard, platform.KeyLeftShift))
+	g.rules.tick(tick, down("run"))
 	transforms := world.Write[world.Transform](ctx, store)
 	player := transforms.Get(g.Player)
-	step := mgl32.Vec3{axis(platform.KeyA, platform.KeyD), 0, axis(platform.KeyW, platform.KeyS)}
+	step := mgl32.Vec3{act.MoveX, 0, -act.MoveY} // no longer than 1
 	alive := g.alive(playerID)
 	g.Moving = false
-	g.Focused = alive && in.Pressed(core.DeviceKeyboard, platform.KeyQ)
+	g.Focused = alive && pressed("focus")
 	if alive && step.Len() > 0 {
-		next := player.Position.Add(step.Normalize().Mul(float32(g.rules.values["speed"]) / float32(ctx.Time().TickRate)))
+		next := player.Position.Add(step.Mul(float32(g.rules.values["speed"]) / float32(ctx.Time().TickRate)))
 		if g.clear(player.Position, next) {
 			g.Moving = true
 			player.Position = next
 		}
 	}
-	if alive && in.Pressed(core.DeviceKeyboard, platform.KeyE) {
+	if alive && pressed("use") {
 		if g.travel(player) {
 			_ = store.Teleport(g.Player)
 		}
@@ -238,7 +232,7 @@ func (g *Game) tick(ctx *core.SystemCtx, w *core.World, store world.Store) {
 		if err := g.Containers.Step(dt); err != nil {
 			slog.Warn("containers", "err", err)
 		}
-		if alive && in.Pressed(core.DeviceKeyboard, platform.KeyF) {
+		if alive && pressed("search") {
 			g.search(at)
 		}
 		if err := g.Market.Step(dt); err != nil {

@@ -126,7 +126,7 @@ func (p *Plugin) simStateHash(ctx context.Context, c *conn, params json.RawMessa
 
 // inputEvent converts one wire event.
 func inputEvent(e agent.InputEvent) (core.InputEvent, error) {
-	ev := core.InputEvent{Source: core.SourceAgent, Code: e.Code, X: e.X, Y: e.Y}
+	ev := core.InputEvent{Source: core.SourceAgent, Pad: e.Pad, Code: e.Code, X: e.X, Y: e.Y}
 	switch e.Kind {
 	case "press":
 		ev.Kind = core.InputPress
@@ -142,11 +142,17 @@ func inputEvent(e agent.InputEvent) (core.InputEvent, error) {
 		ev.Kind = core.InputScroll
 	case "focus":
 		ev.Kind = core.InputFocus
+	case "connect", "disconnect":
+		ev.Kind, ev.Device = core.InputConnect, core.DeviceGamepad
+		if e.Kind == "disconnect" {
+			ev.Kind = core.InputDisconnect
+		}
 	default:
 		return ev, fmt.Errorf("unknown kind %q", e.Kind)
 	}
 	switch e.Device {
-	case "", "keyboard":
+	case "":
+	case "keyboard":
 		ev.Device = core.DeviceKeyboard
 	case "mouse":
 		ev.Device = core.DeviceMouse
@@ -156,6 +162,8 @@ func inputEvent(e agent.InputEvent) (core.InputEvent, error) {
 		return ev, fmt.Errorf("unknown device %q", e.Device)
 	}
 	switch {
+	case e.Pad > core.MaxPads || e.Pad != 0 && ev.Device != core.DeviceGamepad:
+		return ev, fmt.Errorf("pad %d: it needs device gamepad and a number up to %d", e.Pad, core.MaxPads)
 	case (ev.Kind == core.InputPress || ev.Kind == core.InputRelease) && e.Code >= core.InputCodes:
 		return ev, fmt.Errorf("code %d is out of range", e.Code)
 	case ev.Kind == core.InputAxis && (ev.Device != core.DeviceGamepad || e.Code >= core.GamepadAxes):

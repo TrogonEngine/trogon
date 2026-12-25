@@ -8,6 +8,8 @@ import (
 
 	gogpu "github.com/trogonengine/platform"
 	"github.com/trogonengine/platform/input"
+
+	"github.com/trogonengine/trogon/core"
 )
 
 type rumble struct {
@@ -87,12 +89,16 @@ func TestVibrationErrors(t *testing.T) {
 	}
 }
 
-// Without the setting the window opens no controller.
+// Without the setting nothing vibrates, and a game that reads the controllers
+// itself can still use the motors.
 func TestVibrationIsOptIn(t *testing.T) {
-	if New(Config{}).gc.Gamepads || !New(Config{Vibration: true}).gc.Gamepads {
-		t.Fatal("the setting does not decide whether controllers are read")
+	if New(Config{NoGamepads: true}).gc.Gamepads || !New(Config{NoGamepads: true, Vibration: true}).gc.Gamepads || !New(Config{}).gc.Gamepads {
+		t.Fatal("the settings do not decide whether controllers are read")
 	}
 	p := New(Config{})
-	p.bindVibration()
+	p.bindGamepads(new(core.Input))
+	if p.motor.host != nil {
+		t.Fatal("the motors are on")
+	}
 	p.Vibrate(1, 1, time.Second)
 }

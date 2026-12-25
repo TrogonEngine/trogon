@@ -94,6 +94,7 @@ func (p *Plugin) bindInput(in *core.Input) {
 			x = 1
 		}
 		push(core.InputEvent{Kind: core.InputFocus, X: x})
+		p.pads.setFocus(focused)
 	})
 }
 

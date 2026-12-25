@@ -1,6 +1,6 @@
 // Package platform is the contract of the platform plugins (Tier 1): the
-// window, the physical key codes of keyboard input ([Key]) and mouse
-// buttons, and later gamepad and OS integration (§11). Input itself flows
+// window, the physical key codes of keyboard input ([Key]), the mouse and
+// gamepad buttons, and later OS integration (§11). Input itself flows
 // through [core.Input]: a window plugin pushes events, and systems read
 // the per-tick [core.InputSnapshot].
 //

@@ -49,9 +49,8 @@ func (s *InputSnapshot) hashTo(h *StateHasher) {
 			h.Uint64(word)
 		}
 	}
-	for _, a := range s.axes {
-		h.Float32(a)
-	}
+	s.pads.hashTo(h)
+	h.Int64(int64(s.last))
 	h.Float32(s.pointerX)
 	h.Float32(s.pointerY)
 }

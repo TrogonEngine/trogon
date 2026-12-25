@@ -156,10 +156,15 @@ func TestInjectInputValidation(t *testing.T) {
 		{Kind: "press", Code: 300},
 		{Kind: "axis", Device: "keyboard", Code: 1},
 		{Kind: "wiggle"},
+		{Kind: "press", Pad: 1},
+		{Kind: "press", Device: "gamepad", Pad: 9},
 	}}, core.CodeInvalid)
-	if len(e.Data.Details) != 3 {
+	if len(e.Data.Details) != 5 {
 		t.Errorf("details = %q", e.Data.Details)
 	}
+	c.ok(agent.MethodSimInjectInput, agent.InjectParams{World: "ws:a", Events: []agent.InputEvent{
+		{Kind: "connect", Pad: 2, X: 1}, {Kind: "press", Device: "gamepad", Pad: 2}, {Kind: "disconnect", Pad: 2},
+	}}, nil)
 	c.fail(agent.MethodSimStep, agent.StepParams{World: "ws:a"}, core.CodeInvalid)
 	c.fail(agent.MethodSimStep, agent.StepParams{World: "ws:nope", Ticks: 1}, core.CodeNotFound)
 }
