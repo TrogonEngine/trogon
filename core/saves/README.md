@@ -36,3 +36,5 @@ A listing finds most damage by itself and sets `Info.Err` and `Info.Backup`. Onl
 Raise `Config.Schema` when the payload changes. Older saves still load. Check `Save.Schema` and convert them, or tell the player.
 
 The checksum finds accidents. It does not stop a player from editing a save, so check the payload like any other file.
+
+[Cloud saves and achievements](../online/README.md) build on this package.
