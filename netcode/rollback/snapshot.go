@@ -17,13 +17,14 @@ type snapshots struct {
 	data  []byte
 }
 
-// EnableSnapshots asks the host for portable state at checkpoint boundaries,
-// at most interval ticks apart. The writer may also run on predicted or
+// EnableSnapshots asks for portable state at checkpoint boundaries, at most
+// interval ticks apart: of the host, and of a guest that may be promoted, so
+// that it has a snapshot when it is. The writer may also run on predicted or
 // replayed ticks and must have no side effects. Only confirmed snapshots
 // become available through [Session.Snapshot]. Call before driving the game.
 func (s *Session) EnableSnapshots(interval uint64, write func() ([]byte, error)) error {
-	if !s.host() || interval < s.cfg.Every || write == nil {
-		return errors.New("rollback: snapshots need a host, a writer and at least one checkpoint interval")
+	if interval < s.cfg.Every || write == nil {
+		return errors.New("rollback: snapshots need a writer and at least one checkpoint interval")
 	}
 	s.snapshots = snapshots{every: interval - interval%s.cfg.Every, write: write}
 	return nil
@@ -109,6 +110,9 @@ func (s *Session) restoreSnapshot(rewind func(uint64), h Hash, commands [][]byte
 	clear(s.effects)
 	s.effects = s.effects[:0]
 	s.published = h.Tick
+	if cp, snap := &s.saved[0], &s.snapshots; cp.portable != nil {
+		snap.hash, snap.data = h, cp.portable
+	}
 	s.told, s.hashed, s.wrong = h.Tick, h.Tick, 0
 	s.hashes = append(s.hashes[:0], h)
 	return nil

@@ -37,13 +37,12 @@ func (g *Game) initHistory() error {
 		return fmt.Errorf("online: invalid history of %d ticks", n)
 	}
 	g.history = commandHistory{first: g.start, end: g.start, slots: make([][]byte, n)}
-	if g.cfg.Session.Leads() {
-		return g.enableSnapshots()
-	}
-	return nil
+	return g.enableSnapshots()
 }
 
-// enableSnapshots lets the host send snapshots, if the game can save them.
+// enableSnapshots lets the host send snapshots, if the game can save them. A
+// guest that may become the host takes them too, or it would have none for
+// those who join it in its first HistoryTicks.
 func (g *Game) enableSnapshots() error {
 	save := g.cfg.SaveSnapshot
 	if save == nil {
