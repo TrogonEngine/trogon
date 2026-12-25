@@ -1,0 +1,13 @@
+# Build Studio for Linux and Windows and attach the files to a tag's GitHub
+# release. ci.yml starts this for each release. To repeat it, run it by hand
+# on the tag. A run on a branch keeps the files as a build artifact.
+name: Studio release
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  studio:
+    uses: ./.github/workflows/game.yml

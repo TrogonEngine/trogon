@@ -8,6 +8,9 @@ outputs:
   head:
     description: Generated PR commit, empty when no PR was created or refreshed
     value: ${{ steps.publish.outputs.head }}
+  tag:
+    description: Tag of the release this run published, empty when it published none
+    value: ${{ steps.publish.outputs.tag }}
 runs:
   using: composite
   steps:
