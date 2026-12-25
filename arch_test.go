@@ -58,6 +58,7 @@ var unsafeAllowlist = map[string]string{
 	modulePath + "/plugins/window":    "wraps texture views and command encoders in gpucontext handles",
 	modulePath + "/editor/studio":     "wraps the viewport texture in a gpucontext handle",
 	modulePath + "/plugins/particles": "compares the identity of a storm's flow and height functions to keep its weather cache",
+	steamLibrary:                      "passes memory to and from the Steam library, which has a C interface",
 }
 
 // ffiModules are the modules that call foreign code without cgo: goffi, the
@@ -65,10 +66,14 @@ var unsafeAllowlist = map[string]string{
 var ffiModules = []string{"github.com/trogonengine/goffi", "github.com/go-webgpu/goffi", "github.com/ebitengine/purego"}
 
 // ffiAllowlist names the packages that may import an FFI module, with the
-// reason. Only Tier 2 platform plugins (under plugins/) may be listed. No
-// package of the module imports one today: gogpu and wgpu do it for the
-// window and render plugins.
-var ffiAllowlist = map[string]string{}
+// reason. Only Tier 2 platform plugins (under plugins/) and the Steam library
+// may be listed: gogpu and wgpu do it for the window and render plugins.
+var ffiAllowlist = map[string]string{
+	steamLibrary: "calls the Steam library, which only games on Steam load",
+}
+
+// steamLibrary holds all foreign calls of the optional Steam integration.
+const steamLibrary = modulePath + "/steam/internal/steamlib"
 
 // initAllowlist names the files outside cmd/ that may declare an init
 // function, with the reason. None of them registers anything.
@@ -131,7 +136,7 @@ func TestArchitecture(t *testing.T) {
 
 // checkFenceLists keeps the unsafe and FFI allowlists exact: every entry
 // gives a reason and names a package that still needs it, and FFI entries
-// are Tier 2 plugins.
+// are Tier 2 plugins or the Steam library.
 func checkFenceLists(pkgs []archPackage) []string {
 	var out []string
 	imports := func(path string, match func(string) bool) bool {
@@ -161,7 +166,7 @@ func checkFenceLists(pkgs []archPackage) []string {
 		if why == "" {
 			out = append(out, "ffiAllowlist: "+path+" has no reason")
 		}
-		if !under(path, modulePath+"/plugins") {
+		if !under(path, modulePath+"/plugins") && path != steamLibrary {
 			out = append(out, "ffiAllowlist: "+path+" is not a Tier 2 plugin under plugins/")
 		}
 		if !imports(path, func(s string) bool {
