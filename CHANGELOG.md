@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.4.1 - 2026-12-25
+
+### Fixed
+
+- fix(lobby): start several servers on a new database ([#140](https://github.com/TrogonEngine/trogon/pull/140))
+- fix(child): do not wait for a process that left the group ([#139](https://github.com/TrogonEngine/trogon/pull/139))
+- fix(assetbake): know every component the game registers ([#138](https://github.com/TrogonEngine/trogon/pull/138))
+- fix(newgame): never save a defeated player ([#137](https://github.com/TrogonEngine/trogon/pull/137))
+- fix(online): keep the last snapshot on every possible host ([#136](https://github.com/TrogonEngine/trogon/pull/136))
+- fix(online): pace guests in real time at any tick rate ([#135](https://github.com/TrogonEngine/trogon/pull/135))
+- fix(server): make up for 0.1 s of a stall only ([#134](https://github.com/TrogonEngine/trogon/pull/134))
+- fix(traverse): open a lost way again ([#133](https://github.com/TrogonEngine/trogon/pull/133))
+- fix(assetcheck): find every material of a MaterialX file ([#132](https://github.com/TrogonEngine/trogon/pull/132))
+- fix(packaging): start a .deb game in the player's folder ([#129](https://github.com/TrogonEngine/trogon/pull/129))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.4.0...v0.4.1)
+
 ## v0.4.0 - 2026-12-25
 
 ### Breaking changes
