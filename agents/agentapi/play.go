@@ -129,6 +129,13 @@ func (p *Plugin) holdClock() {
 	}
 }
 
+// meet lets the events that a new session is told begin now.
+func (s *session) meet(g *agent.Playable) {
+	if !s.playMet {
+		s.playMet, s.playSeen = true, g.Events.Total()
+	}
+}
+
 // takeGame gives s the controls.
 func (p *Plugin) takeGame(s *session) (*agent.Playable, error) {
 	g, err := p.playable()
@@ -138,6 +145,7 @@ func (p *Plugin) takeGame(s *session) (*agent.Playable, error) {
 	p.mu.Lock()
 	closed := s.closed
 	p.mu.Unlock()
+	s.meet(g)
 	c := &p.play
 	switch {
 	case closed:
@@ -186,7 +194,7 @@ type playCall struct {
 	see   []string
 	res   *agent.PlayResult
 	tests []*plays.Test // by step
-	ticks int           // at most, for all steps
+	allow *int          // ticks left for this call and its fellows
 	began uint64        // events before the call
 	step  int
 	left  int // ticks of the step
@@ -216,14 +224,20 @@ func (p *Plugin) newPlayCall(s *session, steps []agent.PlayStep, stop, see []str
 	return call, nil
 }
 
-// budget charges the session for the ticks of calls that start has checked.
+// budget charges the session for calls that check has passed, and gives them
+// the ticks that they may run together. Steps that wait for something mostly
+// end long before their ticks do, so more may be asked for than is run.
 func (p *Plugin) budget(s *session, calls ...*playCall) error {
-	ticks := 0
+	most, ticks := p.limits.MaxStepTicks, 0
+	allow := &most
 	for _, c := range calls {
-		ticks += c.ticks
-	}
-	if ticks > p.limits.MaxStepTicks {
-		return errorf(core.CodeQuota, "%d ticks in one call; the limit is %d", ticks, p.limits.MaxStepTicks)
+		for i, st := range c.steps {
+			if st.Ticks > most {
+				return errorf(core.CodeQuota, "step %d has %d ticks; the limit is %d", i, st.Ticks, most)
+			}
+			ticks = min(ticks+st.Ticks, most)
+		}
+		c.allow = allow
 	}
 	return s.ticks.take(int64(ticks), p.now(), "simulation ticks")
 }
@@ -314,7 +328,6 @@ func (c *playCall) check() error {
 				problems = append(problems, fmt.Sprintf("step %d: there is no picture to point at", i))
 			}
 		}
-		c.ticks += min(st.Ticks, c.p.limits.MaxStepTicks+1)
 	}
 	if problems == nil {
 		return nil
@@ -392,6 +405,7 @@ func (c *playCall) advance(late bool) error {
 	if c.step >= 0 {
 		c.res.Ran++
 		c.asked = false
+		*c.allow--
 		c.left--
 		p.play.runTick = tick
 		events, _ := g.Events.Since(c.began)
@@ -422,7 +436,7 @@ func (c *playCall) advance(late bool) error {
 	if c.res.Ended != "" {
 		return nil
 	}
-	if late {
+	if late || *c.allow <= 0 {
 		return c.end(g, agent.PlayTime)
 	}
 	if c.first {
@@ -567,6 +581,7 @@ func (p *Plugin) playLook(ctx context.Context, c *conn, params json.RawMessage) 
 		if err != nil {
 			return err
 		}
+		c.sess.meet(g)
 		res.About, res.Actions, res.TickRate = g.About, plays.Actions(g.Controls), p.app.Clock().TickRate()
 		for _, k := range g.Knobs {
 			res.Knobs = append(res.Knobs, agent.PlayKnobValue{Name: k.Name, About: k.About, Value: k.Get(), Min: k.Min, Max: k.Max})
