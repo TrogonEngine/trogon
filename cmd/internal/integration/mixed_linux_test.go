@@ -216,7 +216,7 @@ func TestMixedQueue(t *testing.T) {
 	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
 		t.Fatal("expected Vulkan")
 	}
-	win := window.New(window.Config{Title: "Trogon queue synchronization", Width: 160, Height: 128, NoFallback: true})
+	win := window.New(window.Config{Title: "Trogon queue synchronization", Width: 160, Height: 128, NoFallback: true, NoGamepads: true})
 	dev := wgpu.NewPlugin(wgpu.Config{NoFallback: true})
 	p := &mixedQueue{win: win, gpu: dev}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

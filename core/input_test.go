@@ -179,7 +179,7 @@ func TestInputFocusLost(t *testing.T) {
 }
 
 // TestInputMotionCoalesced is §15.14 "8 kHz mice flooding events": motion
-// and scrolling are summed per snapshot and queue one event per run.
+// and scrolling are summed per snapshot and queue one event of each kind.
 func TestInputMotionCoalesced(t *testing.T) {
 	app, seen := inputApp(t)
 	in := app.Input()
@@ -196,10 +196,9 @@ func TestInputMotionCoalesced(t *testing.T) {
 	if v.MX != 8000 || v.MY != -4000 || v.SY != 8 || v.PX != 7999 || v.PY != 2 {
 		t.Fatalf("summed motion %v,%v scroll %v pointer %v,%v", v.MX, v.MY, v.SY, v.PX, v.PY)
 	}
-	// Motion, scroll and pointer alternate, so each run of one kind is one
-	// event: 8000 motion runs, 8 scroll, 8000 pointer.
-	if v.Events != 16008 {
-		t.Fatalf("the tick applied %d events, want 16008", v.Events)
+	// Motion, scroll and pointer alternate, and still are one event each.
+	if v.Events != 3 {
+		t.Fatalf("the tick applied %d events, want 3", v.Events)
 	}
 	if n := in.Dropped(); n != 0 {
 		t.Fatalf("%d events dropped", n)
@@ -252,6 +251,11 @@ func TestInputDropped(t *testing.T) {
 		{Kind: core.InputAxis, Device: core.DeviceGamepad, Code: core.GamepadAxes},
 		{Kind: core.InputAxis, Device: core.DeviceMouse},
 		{Kind: core.InputPress, Source: 7},
+		{Kind: core.InputPress, Pad: 1},
+		{Kind: core.InputPress, Device: core.DeviceGamepad, Pad: core.MaxPads + 1},
+		{Kind: core.InputConnect},
+		{Kind: core.InputConnect, Device: core.DeviceGamepad, X: 3},
+		{Kind: core.InputDisconnect},
 	}
 	for _, ev := range bad {
 		if in.Push(ev) {

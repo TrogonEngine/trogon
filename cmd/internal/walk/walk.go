@@ -1,6 +1,6 @@
 // Package walk is a small third-person game on the engine's test scene: a
-// character you walk, run and jump around with the keyboard, on mesh and
-// box colliders, followed by a camera you turn with the mouse or keys.
+// character you walk, run and jump around with the keyboard or a controller,
+// on mesh and box colliders, followed by a camera you turn.
 // cmd/window runs it with -walk; its integration tests drive it with
 // injected input.
 //
@@ -15,6 +15,10 @@
 //	Tab               mouse look: lock the pointer and turn without a button
 //	wheel             zoom
 //	R                 back to the start
+//
+// On a controller the left stick moves, the right one turns the camera, the
+// bottom face button jumps, the right trigger runs, the d-pad zooms and View
+// (Create on PlayStation) goes back to the start.
 //
 // The level is the test scene (its floor, cubes and sphere collide through
 // mesh colliders on the meshes they draw), plus stairs up to one cube and
@@ -41,6 +45,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/render/camera"
 	"github.com/trogonengine/trogon/render/testscene"
 )
 
@@ -59,7 +64,8 @@ const (
 	gravity    = 20  // m/s²
 	jumpSpeed  = 8   // m/s: about 1.6 m high
 	graceTicks = 6   // a jump counts this many ticks after leaving a floor, or before landing
-	turnSpeed  = 2.5 // rad/s, keys
+	turnSpeed  = 2.5 // rad/s, keys and stick
+	zoomSpeed  = 6   // m/s, d-pad
 	mouseTurn  = 0.005
 	fallLimit  = -20 // m: below this the character goes back to the start
 
@@ -76,6 +82,7 @@ type Plugin struct {
 
 	// Simulation state, written in FixedUpdate.
 	yaw, pitch, dist float32 // the camera's orbit round the character
+	view             camera.Follow
 	facing           float32 // the character's heading, radians about +Y
 	sinceFloor       int     // ticks since the character was last on a floor
 	sinceJump        int     // ticks since Space was pressed
@@ -85,7 +92,8 @@ type Plugin struct {
 
 // New returns the game.
 func New() *Plugin {
-	return &Plugin{yaw: -math.Pi / 2, pitch: 0.35, dist: 6, facing: math.Pi / 2, sinceFloor: graceTicks + 1, sinceJump: graceTicks + 1}
+	return &Plugin{view: camera.Follow{Offset: mgl32.Vec3{0, 1.5, 0}, Radius: 0.25, Layers: physics.AllLayers &^ charLayer},
+		yaw: -math.Pi / 2, pitch: 0.35, dist: 6, facing: math.Pi / 2, sinceFloor: graceTicks + 1, sinceJump: graceTicks + 1}
 }
 
 // ID implements [core.Plugin].
@@ -293,6 +301,13 @@ func key(in *core.InputSnapshot, keys ...platform.Key) float32 {
 	return 0
 }
 
+func button(in *core.InputSnapshot, code uint16) float32 {
+	if in.Down(core.DeviceGamepad, code) {
+		return 1
+	}
+	return 0
+}
+
 // control turns the camera and sets the character's velocity from the
 // input, before physics moves it.
 func (p *Plugin) control(ctx *core.SystemCtx, w *core.World, s world.Store) {
@@ -310,6 +325,8 @@ func (p *Plugin) control(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	// The camera.
 	p.yaw += float32(float32(key(in, platform.KeyQ, platform.KeyLeft)-key(in, platform.KeyE, platform.KeyRight)) * float32(turnSpeed*dt))
 	p.pitch += float32(float32(key(in, platform.KeyUp)-key(in, platform.KeyDown)) * float32(turnSpeed*dt))
+	p.yaw -= float32(in.Axis(platform.PadRightX) * float32(turnSpeed*dt))
+	p.pitch += float32(in.Axis(platform.PadRightY) * float32(turnSpeed*dt))
 	if in.Pressed(core.DeviceKeyboard, platform.KeyTab) {
 		p.looking = !p.looking
 	}
@@ -320,9 +337,10 @@ func (p *Plugin) control(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	}
 	p.pitch = min(max(p.pitch, -0.2), 1.3)
 	_, wheel := in.Scroll()
-	p.dist = min(max(p.dist-float32(wheel*0.5), 2.5), 14)
+	zoom := button(in, platform.PadUp) - button(in, platform.PadDown)
+	p.dist = min(max(p.dist-float32(wheel*0.5)-float32(zoom*float32(zoomSpeed*dt)), 2.5), 14)
 
-	if in.Pressed(core.DeviceKeyboard, platform.KeyR) || t.Position[1] < fallLimit {
+	if in.Pressed(core.DeviceKeyboard, platform.KeyR) || in.Pressed(core.DeviceGamepad, platform.PadBack) || t.Position[1] < fallLimit {
 		t.Position, b.Velocity = Start, mgl32.Vec3{}
 		for _, e := range [...]world.Entity{p.char, p.body, p.visor, p.cam} {
 			_ = s.Teleport(e) // a jump: draw it there, not sweeping back
@@ -333,15 +351,16 @@ func (p *Plugin) control(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	// The wished horizontal velocity, relative to the camera: it looks
 	// along -(sin yaw, cos yaw) on the ground.
 	sy, cy := float32(math.Sin(float64(p.yaw))), float32(math.Cos(float64(p.yaw)))
-	fwd := key(in, platform.KeyW) - key(in, platform.KeyS)
-	side := key(in, platform.KeyD) - key(in, platform.KeyA)
+	fwd := key(in, platform.KeyW) - key(in, platform.KeyS) - in.Axis(platform.PadLeftY)
+	side := key(in, platform.KeyD) - key(in, platform.KeyA) + in.Axis(platform.PadLeftX)
 	wx := float32(-sy*fwd) + float32(-cy*side)
 	wz := float32(-cy*fwd) + float32(sy*side)
 	speed := float32(walkSpeed)
-	if in.Down(core.DeviceKeyboard, platform.KeyLeftShift) || in.Down(core.DeviceKeyboard, platform.KeyRightShift) {
+	if in.Down(core.DeviceKeyboard, platform.KeyLeftShift) || in.Down(core.DeviceKeyboard, platform.KeyRightShift) || in.Down(core.DeviceGamepad, platform.PadRT) {
 		speed = runSpeed
 	}
 	if l := float32(math.Sqrt(float64(float32(wx*wx) + float32(wz*wz)))); l > 0 {
+		speed *= min(l, 1) // half a stick walks at half the speed
 		wx, wz = float32(wx/l)*speed, float32(wz/l)*speed
 	}
 	acc := float32(airAcc)
@@ -357,7 +376,7 @@ func (p *Plugin) control(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	} else {
 		p.sinceFloor++
 	}
-	if in.Pressed(core.DeviceKeyboard, platform.KeySpace) {
+	if in.Pressed(core.DeviceKeyboard, platform.KeySpace) || in.Pressed(core.DeviceGamepad, platform.PadSouth) {
 		p.sinceJump = 0
 	} else {
 		p.sinceJump++
@@ -420,17 +439,7 @@ func (p *Plugin) follow(ctx *core.SystemCtx, w *core.World, s world.Store) {
 
 	// The camera orbits a point above the feet, pulled in when the level
 	// is in the way.
-	target := pos.Add(mgl32.Vec3{0, 1.5, 0})
-	sp, cp := float32(math.Sin(float64(p.pitch))), float32(math.Cos(float64(p.pitch)))
-	sy, cy := float32(math.Sin(float64(p.yaw))), float32(math.Cos(float64(p.yaw)))
-	dir := mgl32.Vec3{float32(cp * sy), sp, float32(cp * cy)}
-	dist := p.dist
-	if space, ok := physics.SpaceOf(w); ok {
-		if h, hit := space.SphereCast(target, 0.25, dir, p.dist, physics.AllLayers&^charLayer); hit {
-			dist = max(h.Distance-0.05, 0.3)
-		}
-	}
-	eye := target.Add(dir.Mul(dist))
-	rot := mgl32.QuatRotate(p.yaw, mgl32.Vec3{0, 1, 0}).Mul(mgl32.QuatRotate(-p.pitch, mgl32.Vec3{1, 0, 0}))
-	place(p.cam, world.Transform{Position: eye, Rotation: rot, Scale: mgl32.Vec3{1, 1, 1}})
+	space, _ := physics.SpaceOf(w)
+	p.view.Yaw, p.view.Pitch, p.view.Distance = p.yaw, p.pitch, p.dist
+	place(p.cam, p.view.Update(space, pos, dt).Transform())
 }

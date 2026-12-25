@@ -506,6 +506,7 @@
       "code": "uint16,omitempty",
       "device": "string,omitempty",
       "kind": "string",
+      "pad": "uint8,omitempty",
       "x": "float32,omitempty",
       "y": "float32,omitempty"
     },

@@ -18,6 +18,10 @@ type ActionSnapshot struct {
 	Down, Pressed, Released Action
 	MoveX, MoveY            float32
 	LookX, LookY            float32
+	// TurnX and TurnY are the look stick, from -1 to 1, positive in the
+	// directions of LookX and LookY. Those are how far the mouse moved in the
+	// tick; the stick is how fast to turn.
+	TurnX, TurnY float32
 }
 
 // InputCapture is rebuilt by the UI before each action tick. A modal may
@@ -52,9 +56,13 @@ type ActionMap struct {
 	counts          [64]uint16
 	down            Action
 	blurred         bool
-	axes            [GamepadAxes]float32
+	pads            padStates // what the controllers hold
+	deaf            DeviceSet // devices of other players
+	moved           bool      // the devices changed: let go of everything
 	moveAxes        [2]int
 	moveBlocked     bool
+	lookAxes        [2]int
+	lookBlocked     bool
 	response        StickResponse
 	defaultResponse StickResponse
 }
@@ -63,7 +71,9 @@ type ActionMap struct {
 // "locked" to keep its physical button reserved within its context.
 // Button codes are physical. The four move.* buttons contribute to MoveX/Y.
 // Optional gamepad axes are right-positive and down-positive. The
-// move_response settings apply only to this pair of axes.
+// move_response settings apply only to the move_axes. The look_axes give
+// TurnX and TurnY. All controllers drive the map, unless it belongs to one of
+// several [Players].
 func ParseActionMap(data []byte) (*ActionMap, error) {
 	var cfg struct {
 		Contexts []struct {
@@ -77,6 +87,7 @@ func ParseActionMap(data []byte) (*ActionMap, error) {
 			} `json:"bindings"`
 		} `json:"contexts"`
 		MoveAxes     []int          `json:"move_axes"`
+		LookAxes     []int          `json:"look_axes"`
 		MoveResponse *StickResponse `json:"move_response"`
 	}
 	if err := json.Unmarshal(data, &cfg, json.RejectUnknownMembers(true)); err != nil {
@@ -85,12 +96,18 @@ func ParseActionMap(data []byte) (*ActionMap, error) {
 	if len(cfg.Contexts) == 0 {
 		return nil, fmt.Errorf("action map: expected one configuration with contexts")
 	}
-	m := &ActionMap{actions: make(map[string]Action), moveAxes: [2]int{-1, -1}}
-	if a := cfg.MoveAxes; a != nil {
-		if len(a) != 2 || a[0] == a[1] || min(a[0], a[1]) < 0 || max(a[0], a[1]) >= GamepadAxes {
-			return nil, fmt.Errorf("action map: move_axes needs two distinct gamepad axes")
+	m := &ActionMap{actions: make(map[string]Action), moveAxes: [2]int{-1, -1}, lookAxes: [2]int{-1, -1}}
+	for _, stick := range []struct {
+		name string
+		from []int
+		to   *[2]int
+	}{{"move_axes", cfg.MoveAxes, &m.moveAxes}, {"look_axes", cfg.LookAxes, &m.lookAxes}} {
+		if a := stick.from; a != nil {
+			if len(a) != 2 || a[0] == a[1] || min(a[0], a[1]) < 0 || max(a[0], a[1]) >= GamepadAxes {
+				return nil, fmt.Errorf("action map: %s needs two distinct gamepad axes", stick.name)
+			}
+			copy(stick.to[:], a)
 		}
-		copy(m.moveAxes[:], a)
 	}
 	if cfg.MoveResponse != nil {
 		if err := m.SetMoveResponse(*cfg.MoveResponse); err != nil {
@@ -206,11 +223,50 @@ func (m *ActionMap) release(d InputDevice, code uint16, s *ActionSnapshot) {
 	}
 }
 
+// hear limits the map to the devices d. What they hold in the snapshot has to
+// be let go before it acts.
+func (m *ActionMap) hear(d DeviceSet, in *InputSnapshot) {
+	m.deaf, m.moved = ^d, true
+	m.held, m.pads = [inputDeviceCount]inputBits{}, padStates{}
+	m.moveBlocked, m.lookBlocked = true, true
+	if in == nil {
+		return
+	}
+	if d.Has(KeyboardMouse) {
+		m.held = in.down
+		m.held[DeviceGamepad] = inputBits{}
+	}
+	for i := range m.pads {
+		if d&PadDevice(i+1) == 0 {
+			continue
+		}
+		m.pads[i] = in.pads[i]
+		for w, word := range m.pads[i].down {
+			m.held[DeviceGamepad][w] |= word
+		}
+	}
+}
+
+// letGo handles a button that came up, unless another controller holds it.
+func (m *ActionMap) letGo(d InputDevice, code uint16, s *ActionSnapshot) {
+	if d == DeviceGamepad && m.pads.holds(code) {
+		return
+	}
+	m.held[d].clear(code)
+	m.release(d, code, s)
+}
+
 // Step consumes exactly one successive InputSnapshot, starting with the
 // first tick. Call once per FixedUpdate, before gameplay. Only the returned
 // value needs to be copied into a recording.
 func (m *ActionMap) Step(in *InputSnapshot, capture InputCapture) ActionSnapshot {
 	s := ActionSnapshot{Tick: in.Tick()}
+	if m.moved {
+		m.moved = false
+		s.Released, m.down = m.down, 0
+		m.owners = [inputDeviceCount][InputCodes]Action{}
+		m.counts = [64]uint16{}
+	}
 	// A new menu may interrupt a hold. Never transfer a held button to
 	// another context: even an OS repeat must wait for a physical release.
 	for d, buttons := range m.held {
@@ -233,6 +289,9 @@ func (m *ActionMap) Step(in *InputSnapshot, capture InputCapture) ActionSnapshot
 		}
 	}
 	for _, ev := range in.Events() {
+		if m.deaf&ev.from() != 0 {
+			continue
+		}
 		d, code := ev.Device, ev.Code
 		switch ev.Kind {
 		case InputFocus:
@@ -257,12 +316,15 @@ func (m *ActionMap) Step(in *InputSnapshot, capture InputCapture) ActionSnapshot
 			// Keep the last physical stick position across focus changes so
 			// resetting the snapshot cannot look like returning to centre.
 			if ev.Kind == InputReset {
-				m.axes = [GamepadAxes]float32{}
-				m.moveBlocked = false
+				m.pads = padStates{}
+				m.moveBlocked, m.lookBlocked = false, false
 			} else {
-				m.moveBlocked = true
+				m.moveBlocked, m.lookBlocked = true, true
 			}
 		case InputPress:
+			if d == DeviceGamepad {
+				m.pads[ev.pad()].down.set(code)
+			}
 			if m.held[d].has(code) {
 				continue
 			}
@@ -279,17 +341,26 @@ func (m *ActionMap) Step(in *InputSnapshot, capture InputCapture) ActionSnapshot
 			s.Pressed |= a &^ m.down
 			m.down |= a
 		case InputRelease:
-			m.held[d].clear(code)
-			m.release(d, code, &s)
+			if d == DeviceGamepad {
+				m.pads[ev.pad()].down.clear(code)
+			}
+			m.letGo(d, code, &s)
+		case InputDisconnect:
+			held := m.pads[ev.pad()].down
+			m.pads[ev.pad()] = padState{}
+			for word, w := range held {
+				for ; w != 0; w &= w - 1 {
+					m.letGo(d, uint16(word*64+bits.TrailingZeros64(w)), &s)
+				}
+			}
 		case InputAxis:
-			m.axes[code] = min(max(ev.X, -1), 1)
+			m.pads[ev.pad()].axes[code] = min(max(ev.X, -1), 1)
 			if m.blurred {
-				m.moveBlocked = true
+				m.moveBlocked, m.lookBlocked = true, true
 			} else if m.moveBlocked && m.moveAxes[0] >= 0 {
 				// A return to centre followed by a fresh push may occur
 				// within one tick. Respect that edge before the final sample.
-				x, y := m.moveAxes[0], m.moveAxes[1]
-				m.moveBlocked = !m.response.neutral(m.axes[x], m.axes[y])
+				m.moveBlocked = !m.response.neutral(m.pads.stick(m.moveAxes[0], m.moveAxes[1]))
 			}
 		case InputMotion:
 			if !m.blurred && !capture.Mouse && !modal {
@@ -314,7 +385,7 @@ func (m *ActionMap) Step(in *InputSnapshot, capture InputCapture) ActionSnapshot
 	x, y := m.moveAxes[0], m.moveAxes[1]
 	if x >= 0 {
 		// Capture the entire stick until it returns to the neutral circle.
-		dx, dy := m.response.apply(m.axes[x], m.axes[y])
+		dx, dy := m.response.apply(m.pads.stick(x, y))
 		if dx == 0 && dy == 0 {
 			m.moveBlocked = false
 		} else if m.blurred || capture.Gamepad || modal {
@@ -327,6 +398,16 @@ func (m *ActionMap) Step(in *InputSnapshot, capture InputCapture) ActionSnapshot
 	if length := exact.Hypot(float64(s.MoveX), float64(s.MoveY)); length > 1 {
 		s.MoveX = float32(float64(s.MoveX) / length)
 		s.MoveY = float32(float64(s.MoveY) / length)
+	}
+	if x, y := m.lookAxes[0], m.lookAxes[1]; x >= 0 {
+		dx, dy := m.pads.stick(x, y)
+		if dx == 0 && dy == 0 {
+			m.lookBlocked = false
+		} else if m.blurred || capture.Gamepad || modal {
+			m.lookBlocked = true
+		} else if !m.lookBlocked {
+			s.TurnX, s.TurnY = dx, dy
+		}
 	}
 	return s
 }

@@ -15,12 +15,14 @@ import (
 const (
 	turnSpeed = .003 // radians for each pixel of the mouse
 	maxPitch  = 1.45
+	stickTurn = 2.5 // radians a second
 )
 
 // walker moves the 3D player: an object with physics.character_body and
 // map2d.movement, and a child with a camera. W A S D or the arrows walk, Space
 // jumps, and the mouse turns: with the right button held, or once a click in
-// the window has caught the pointer.
+// the window has caught the pointer. On a controller the sticks walk and turn,
+// and the bottom face button jumps.
 type walker struct {
 	g          *game
 	pitch      float32
@@ -57,7 +59,10 @@ func (k *walker) tick(ctx *core.SystemCtx, w *core.World, st world.Store) {
 	tr, body := transforms.Get(player), bodies.Get(player)
 	yaw := heading(tr.Rotation)
 	dx, dy := k.turn(in)
-	yaw -= dx * turnSpeed
+	dx, dy = dx*turnSpeed, dy*turnSpeed
+	rate := float32(stickTurn) / float32(ctx.Time().TickRate)
+	dx, dy = dx+in.Axis(platform.PadRightX)*rate, dy+in.Axis(platform.PadRightY)*rate
+	yaw -= dx
 	tr.Rotation = mgl32.QuatRotate(yaw, mgl32.Vec3{0, 1, 0})
 	if eyes != (world.Entity{}) {
 		look := transforms.Get(eyes)
@@ -65,7 +70,7 @@ func (k *walker) tick(ctx *core.SystemCtx, w *core.World, st world.Store) {
 			f := look.Rotation.Rotate(mgl32.Vec3{0, 0, -1})
 			k.pitch, k.set = float32(math.Asin(float64(max(-1, min(1, f[1]))))), true
 		}
-		k.pitch = max(-maxPitch, min(maxPitch, k.pitch-dy*turnSpeed))
+		k.pitch = max(-maxPitch, min(maxPitch, k.pitch-dy))
 		look.Rotation = mgl32.QuatRotate(k.pitch, mgl32.Vec3{1, 0, 0})
 	}
 
@@ -78,15 +83,16 @@ func (k *walker) tick(ctx *core.SystemCtx, w *core.World, st world.Store) {
 		}
 		return v
 	}
-	step := mgl32.Vec3{down(platform.KeyD, platform.KeyRight) - down(platform.KeyA, platform.KeyLeft), 0,
-		down(platform.KeyS, platform.KeyDown) - down(platform.KeyW, platform.KeyUp)}
-	if step.Len() > 0 {
-		step = tr.Rotation.Rotate(step.Normalize().Mul(m.Speed))
+	step := mgl32.Vec3{down(platform.KeyD, platform.KeyRight) - down(platform.KeyA, platform.KeyLeft) + in.Axis(platform.PadLeftX), 0,
+		down(platform.KeyS, platform.KeyDown) - down(platform.KeyW, platform.KeyUp) + in.Axis(platform.PadLeftY)}
+	if step.Len() > 1 {
+		step = step.Normalize()
 	}
+	step = tr.Rotation.Rotate(step.Mul(m.Speed))
 	fall := body.Velocity[1]
 	if body.OnFloor {
 		fall = 0
-		if in.Pressed(core.DeviceKeyboard, platform.KeySpace) {
+		if in.Pressed(core.DeviceKeyboard, platform.KeySpace) || in.Pressed(core.DeviceGamepad, platform.PadSouth) {
 			fall = m.JumpSpeed
 		}
 	}

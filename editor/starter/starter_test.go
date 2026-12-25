@@ -96,6 +96,34 @@ func TestFirstPersonTemplate(t *testing.T) {
 	if down := at(); down[1] > .1 {
 		t.Fatal("and land", down)
 	}
+	// A controller does the same.
+	pad := func(kind core.InputKind, code uint16, x float32) {
+		a.Input().Push(core.InputEvent{Kind: kind, Device: core.DeviceGamepad, Pad: 1, Code: code, X: x})
+	}
+	from = at()
+	pad(core.InputAxis, platform.PadLeftY, 1)
+	run(30)
+	pad(core.InputAxis, platform.PadLeftY, 0)
+	if to := at(); to[2]-from[2] < 1 {
+		t.Fatal("the stick must walk back", from, to)
+	}
+	pad(core.InputPress, platform.PadSouth, 0)
+	run(12)
+	pad(core.InputRelease, platform.PadSouth, 0)
+	if up := at(); up[1] < .5 {
+		t.Fatal("the button must jump", up)
+	}
+	run(90)
+	turned := func() float32 { return heading(st.Get(player, world.TransformComponentID).(*world.Transform).Rotation) }
+	pad(core.InputAxis, platform.PadRightX, -1)
+	run(6)
+	pad(core.InputAxis, platform.PadRightX, 1)
+	run(6)
+	pad(core.InputAxis, platform.PadRightX, 0)
+	run(1)
+	if yaw := turned(); yaw < -.01 || yaw > .01 {
+		t.Fatal("the stick must turn both ways alike", yaw)
+	}
 	// A drag to the right with the right button turns right.
 	mouse := func(kind core.InputKind, x float32) {
 		a.Input().Push(core.InputEvent{Kind: kind, Device: core.DeviceMouse, Code: platform.MouseRight, X: x})

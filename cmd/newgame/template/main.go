@@ -22,6 +22,7 @@ import (
 	modruntime "github.com/trogonengine/trogon/mods/runtime"
 	"github.com/trogonengine/trogon/physics"
 	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/loading"
 	"github.com/trogonengine/trogon/render/scenerender"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
@@ -114,6 +115,11 @@ func run(g *game.Game, limit time.Duration, dir, savesDir string, noMods, showMe
 		physics.New(), scenerender.New(scenerender.Config{Surface: true, World: game.WorldName}),
 		g, &view{game: g, follow: follow},
 	}
+	bar := &loading.Bar{}
+	plugins = append(plugins, loading.New(loading.Config{Show: func(s loading.Status) error {
+		w, h := win.FramebufferSize()
+		return win.DrawOverlay(bar.Image(w, h, s.Fraction))
+	}}))
 	if g.SaveSlot != "" {
 		plugins = append(plugins, saves.NewPlugin(game.SaveConfig(savesDir)))
 	}

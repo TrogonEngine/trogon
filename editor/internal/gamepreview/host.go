@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -68,6 +69,7 @@ type Host struct {
 	pending []core.InputEvent
 	held    []core.InputEvent
 	pointer *core.InputEvent
+	pads    [core.MaxPads]core.InputEvent // how each gamepad was connected
 	active  *game
 	command framepipe.Command
 	sending bool
@@ -212,13 +214,26 @@ func (h *Host) Input(ev core.InputEvent) {
 		}
 	case core.InputPress, core.InputRelease:
 		for i, p := range h.held {
-			if p.Device == ev.Device && p.Code == ev.Code {
+			if p.Device == ev.Device && p.Pad == ev.Pad && p.Code == ev.Code {
 				h.held = append(h.held[:i], h.held[i+1:]...)
 				break
 			}
 		}
-		if ev.Kind == core.InputPress && len(h.held) < framepipe.MaxEvents-2 {
+		if ev.Kind == core.InputPress && len(h.held) < framepipe.MaxEvents-2-core.MaxPads {
 			h.held = append(h.held, ev)
+		}
+	case core.InputConnect:
+		h.pads[max(ev.Pad, 1)-1] = ev
+	case core.InputDisconnect:
+		h.pads[max(ev.Pad, 1)-1] = core.InputEvent{}
+		h.held = slices.DeleteFunc(h.held, func(p core.InputEvent) bool { return p.Device == ev.Device && p.Pad == ev.Pad })
+	case core.InputAxis:
+		// The sticks report by turns, also while the game is paused.
+		for i := len(h.pending) - 1; i >= 0 && h.pending[i].Kind == ev.Kind; i-- {
+			if p := &h.pending[i]; p.Pad == ev.Pad && p.Code == ev.Code {
+				*p = ev
+				return
+			}
 		}
 	}
 	if len(h.pending) == framepipe.MaxEvents {
@@ -234,6 +249,11 @@ func (h *Host) Input(ev core.InputEvent) {
 
 func (h *Host) resync() {
 	h.pending = append(h.pending[:0], core.InputEvent{Kind: core.InputReset})
+	for _, ev := range h.pads {
+		if ev.Kind != 0 {
+			h.pending = append(h.pending, ev)
+		}
+	}
 	if h.pointer != nil {
 		h.pending = append(h.pending, *h.pointer)
 	}

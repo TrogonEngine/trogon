@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/bits"
+	"slices"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -142,6 +143,11 @@ const (
 	// [Composition] rebuilds it. Committed text follows a [ComposeEnd] as
 	// InputText. Composition never changes physical key state.
 	InputCompose
+	// InputConnect is controller Pad being connected. X is its [PadFamily].
+	InputConnect
+	// InputDisconnect is controller Pad going away. It releases the buttons
+	// that controller held and zeroes its axes.
+	InputDisconnect
 )
 
 // String returns the kind's name as written in code, such as "InputPress".
@@ -167,6 +173,10 @@ func (k InputKind) String() string {
 		return "InputText"
 	case InputCompose:
 		return "InputCompose"
+	case InputConnect:
+		return "InputConnect"
+	case InputDisconnect:
+		return "InputDisconnect"
 	}
 	return fmt.Sprintf("InputKind(%d)", uint8(k))
 }
@@ -179,8 +189,11 @@ type InputEvent struct {
 	Kind   InputKind
 	Device InputDevice
 	Source InputSource
-	Code   uint16
-	X, Y   float32
+	// Pad is the controller of a [DeviceGamepad] event, from 1 to [MaxPads].
+	// 0 is the first one.
+	Pad  uint8
+	Code uint16
+	X, Y float32
 }
 
 // inputBits is one bit per code.
@@ -209,7 +222,9 @@ type InputSnapshot struct {
 	down     [inputDeviceCount]inputBits
 	pressed  [inputDeviceCount]inputBits
 	released [inputDeviceCount]inputBits
-	axes     [GamepadAxes]float32
+	pads     padStates
+	last     uint8 // the controller used last, or 0 for the keyboard and mouse
+	lost     bool  // it went away in this tick
 
 	pointerX, pointerY float32
 	motionX, motionY   float32
@@ -225,7 +240,8 @@ func (s *InputSnapshot) Tick() uint64 { return s.tick }
 // events. A new Input is focused.
 func (s *InputSnapshot) Focused() bool { return !s.blurred }
 
-// Down reports whether button code of device d is down.
+// Down reports whether button code of device d is down. All controllers count
+// as one here; [InputSnapshot.PadDown] looks at a single one.
 func (s *InputSnapshot) Down(d InputDevice, code uint16) bool {
 	return d < inputDeviceCount && code < InputCodes && s.down[d].has(code)
 }
@@ -256,12 +272,13 @@ func (s *InputSnapshot) AnyDown(d InputDevice) bool {
 	return n > 0
 }
 
-// Axis returns gamepad axis i, 0 for an axis out of range.
+// Axis returns gamepad axis i, 0 for an axis out of range. With several
+// controllers it is that of the stick pushed furthest.
 func (s *InputSnapshot) Axis(i int) float32 {
 	if i < 0 || i >= GamepadAxes {
 		return 0
 	}
-	return s.axes[i]
+	return s.pads.axis(i)
 }
 
 // Pointer returns the pointer's last position in the window.
@@ -287,6 +304,7 @@ func (s *InputSnapshot) begin(tick uint64) {
 	s.released = [inputDeviceCount]inputBits{}
 	s.motionX, s.motionY = 0, 0
 	s.scrollX, s.scrollY = 0, 0
+	s.lost = false
 	s.events = s.events[:0]
 }
 
@@ -298,24 +316,38 @@ func (s *InputSnapshot) releaseAll() {
 			s.down[d][w] = 0
 		}
 	}
-	s.axes = [GamepadAxes]float32{}
+	for i := range s.pads {
+		s.pads[i].down, s.pads[i].axes = inputBits{}, [GamepadAxes]float32{}
+	}
 }
 
 // apply applies one event, already filtered by source.
 func (s *InputSnapshot) apply(ev InputEvent) {
+	s.note(ev)
 	switch ev.Kind {
 	case InputPress:
+		if ev.Device == DeviceGamepad {
+			s.pads[ev.pad()].down.set(ev.Code)
+		}
 		if !s.down[ev.Device].has(ev.Code) {
 			s.down[ev.Device].set(ev.Code)
 			s.pressed[ev.Device].set(ev.Code)
 		}
 	case InputRelease:
-		if s.down[ev.Device].has(ev.Code) {
+		if ev.Device == DeviceGamepad {
+			s.pads[ev.pad()].down.clear(ev.Code)
+			s.releasePad(ev.Code)
+		} else if s.down[ev.Device].has(ev.Code) {
 			s.down[ev.Device].clear(ev.Code)
 			s.released[ev.Device].set(ev.Code)
 		}
 	case InputAxis:
-		s.axes[ev.Code] = min(max(ev.X, -1), 1)
+		s.pads[ev.pad()].axes[ev.Code] = min(max(ev.X, -1), 1)
+	case InputConnect:
+		p := &s.pads[ev.pad()]
+		p.connected, p.family = true, PadFamily(ev.X)
+	case InputDisconnect:
+		s.disconnect(ev)
 	case InputPointer:
 		s.pointerX, s.pointerY = ev.X, ev.Y
 	case InputMotion:
@@ -355,7 +387,7 @@ type Input struct {
 
 // valid reports whether ev can be applied: a known kind, device and code.
 func (ev InputEvent) valid() bool {
-	if ev.Source >= inputSourceCount {
+	if ev.Source >= inputSourceCount || ev.Pad > MaxPads || ev.Pad != 0 && ev.Device != DeviceGamepad {
 		return false
 	}
 	switch ev.Kind {
@@ -369,13 +401,26 @@ func (ev InputEvent) valid() bool {
 		return ev.Device == DeviceKeyboard && ev.composeValid()
 	case InputPointer, InputMotion, InputScroll, InputFocus, InputReset:
 		return true
+	case InputConnect:
+		return ev.Device == DeviceGamepad && ev.X >= 0 && ev.X < padFamilyCount && float32(uint8(ev.X)) == ev.X
+	case InputDisconnect:
+		return ev.Device == DeviceGamepad
 	}
 	return false
 }
 
-// coalesces reports whether ev may be merged into prev, the last queued
-// event: same kind, source and target, of a kind whose events only
-// accumulate (motion, scroll) or overwrite (pointer, axis).
+// flows reports whether ev is of a kind whose events only accumulate (motion,
+// scroll) or overwrite (pointer, axis).
+func (ev InputEvent) flows() bool {
+	switch ev.Kind {
+	case InputPointer, InputMotion, InputScroll, InputAxis:
+		return true
+	}
+	return false
+}
+
+// coalesces reports whether ev may be merged into prev, an earlier event of
+// the same kind, source and target that flows.
 func (ev InputEvent) coalesces(prev InputEvent) bool {
 	if ev.Kind != prev.Kind || ev.Source != prev.Source {
 		return false
@@ -384,7 +429,7 @@ func (ev InputEvent) coalesces(prev InputEvent) bool {
 	case InputPointer, InputMotion, InputScroll:
 		return true
 	case InputAxis:
-		return ev.Device == prev.Device && ev.Code == prev.Code
+		return ev.pad() == prev.pad() && ev.Code == prev.Code
 	}
 	return false
 }
@@ -392,8 +437,8 @@ func (ev InputEvent) coalesces(prev InputEvent) bool {
 // Push queues ev for the next tick. It is safe to call from any goroutine,
 // such as the main thread where the window delivers its events.
 //
-// Consecutive pointer, motion, scroll and same-axis events from one source
-// coalesce: motion and scrolling add up, a position or axis value replaces
+// Pointer, motion, scroll and same-axis events from one source coalesce until
+// an event of another kind comes between: motion and scrolling add up, a position or axis value replaces
 // the previous one. A run of same-axis events also retains the sample
 // closest to zero when it precedes the final sample. This preserves a
 // return to a configurable dead zone for both live input and replay.
@@ -441,35 +486,56 @@ func (in *Input) PushAt(ev InputEvent, at time.Time) bool {
 	}
 	in.mu.Lock()
 	defer in.mu.Unlock()
-	n := len(in.queue)
-	if n > 0 && ev.coalesces(in.queue[n-1].InputEvent) {
-		prev := &in.queue[n-1]
-		if ev.Kind == InputAxis {
-			// The other axis cannot change in this run, so the smallest
-			// absolute value is also the closest approach to stick centre.
-			if n > 1 && ev.coalesces(in.queue[n-2].InputEvent) {
-				first := &in.queue[n-2]
-				if math.Abs(float64(ev.X)) <= math.Abs(float64(first.X)) {
-					// The new minimum is also the latest sample.
-					first.keepEarliest(prev.at)
-					in.queue = in.queue[:n-1]
-					prev = first
-				}
-			} else if math.Abs(float64(ev.X)) > math.Abs(float64(prev.X)) {
-				return in.enqueue(ev, at)
-			}
-		}
-		prev.keepEarliest(at)
-		switch ev.Kind {
-		case InputMotion, InputScroll:
-			prev.X += ev.X
-			prev.Y += ev.Y
-		default:
-			prev.X, prev.Y = ev.X, ev.Y
-		}
-		return true
+	i := in.earlier(ev, len(in.queue))
+	if i < 0 {
+		return in.enqueue(ev, at)
 	}
-	return in.enqueue(ev, at)
+	prev := &in.queue[i]
+	if ev.Kind == InputAxis {
+		// The other axes do not matter for this one, so the smallest
+		// absolute value is also the closest approach to stick centre.
+		if j := in.earlier(ev, i); j >= 0 {
+			first := &in.queue[j]
+			if math.Abs(float64(ev.X)) <= math.Abs(float64(first.X)) {
+				// The new minimum is also the latest sample.
+				first.keepEarliest(prev.at)
+				first.keepEarliest(at)
+				first.X, first.Y = ev.X, ev.Y
+				in.queue = slices.Delete(in.queue, i, i+1)
+				return true
+			}
+		} else if math.Abs(float64(ev.X)) > math.Abs(float64(prev.X)) {
+			return in.enqueue(ev, at)
+		}
+	}
+	prev.keepEarliest(at)
+	switch ev.Kind {
+	case InputMotion, InputScroll:
+		prev.X += ev.X
+		prev.Y += ev.Y
+	default:
+		prev.X, prev.Y = ev.X, ev.Y
+	}
+	return true
+}
+
+// earlier returns the last event before end that ev may be merged into, or -1.
+// It looks past other events that only accumulate or overwrite, as two sticks
+// and a mouse send them by turns: their order among each other means nothing.
+func (in *Input) earlier(ev InputEvent, end int) int {
+	if !ev.flows() {
+		return -1
+	}
+	for i := end - 1; i >= 0; i-- {
+		q := in.queue[i].InputEvent
+		if ev.coalesces(q) {
+			return i
+		}
+		if q.Source != ev.Source || !q.flows() {
+			break
+		}
+	}
+	return -1
 }
 
 func (q *queuedInput) keepEarliest(at time.Time) {

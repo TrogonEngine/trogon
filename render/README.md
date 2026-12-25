@@ -2,7 +2,7 @@
 
 Draw 2D and 3D scenes in Go, in a window or offscreen, using the GPU or software rendering.
 
-[Rendering guide](https://trogonengine.github.io/docs/render/getting-started/) · [Interactive lighting examples](https://trogonengine.github.io/docs/tutorials/headless/) · [Camera effects](docs/post-processing.md) · [Camera looks](docs/camera-looks.md) · [Screenshots and photo mode](docs/photo-mode.md) · [Dynamic resolution](docs/dynamic-resolution.md) · [High-end rendering](docs/high-end-rendering.md)
+[Rendering guide](https://trogonengine.github.io/docs/render/getting-started/) · [Interactive lighting examples](https://trogonengine.github.io/docs/tutorials/headless/) · [Cameras for a game](docs/cameras.md) · [Loading screen](docs/loading-screen.md) · [Camera effects](docs/post-processing.md) · [Camera looks](docs/camera-looks.md) · [Screenshots and photo mode](docs/photo-mode.md) · [Dynamic resolution](docs/dynamic-resolution.md) · [High-end rendering](docs/high-end-rendering.md)
 
 ## Install
 

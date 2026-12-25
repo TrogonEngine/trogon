@@ -43,6 +43,7 @@ import (
 	gw "github.com/trogonengine/gpu"
 	gogpu "github.com/trogonengine/platform"
 	gpuapi "github.com/trogonengine/platform/gpu/types"
+	"github.com/trogonengine/platform/input"
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
@@ -118,9 +119,12 @@ type Config struct {
 	// [gfx.DefaultBlocklist]; IgnoreBlocklist turns the check off.
 	Blocklist       []gfx.DriverRule
 	IgnoreBlocklist bool
-	// Vibration opens the controllers for [Plugin.Vibrate]. It adds no
-	// controller input to the game. Off by default, so that a game without
-	// vibration opens no device.
+	// NoGamepads keeps the controllers out of the game's input. Use it when
+	// something else reads them, such as Steam Input, or each press counts
+	// twice. By default they arrive as [core.DeviceGamepad] events, with the
+	// codes of [platform.PadSouth] and the others.
+	NoGamepads bool
+	// Vibration turns on [Plugin.Vibrate], also with NoGamepads.
 	Vibration bool
 	// Logger receives the plugin's messages. Nil means slog.Default().
 	Logger *slog.Logger
@@ -217,6 +221,7 @@ type Plugin struct {
 
 	drops fileDrops // OS file drags and drops
 	motor motor     // main thread only
+	pads  pads      // main thread only
 }
 
 // hiddenAfter is how long gogpu may go without calling the draw callback
@@ -232,6 +237,7 @@ var (
 	_ core.FrameDriver = (*Plugin)(nil)
 
 	_ platform.Vibrator = (*Plugin)(nil)
+	_ platform.Gamepads = (*Plugin)(nil)
 )
 
 // powerPreference is the adapter preference to ask gogpu for: env, from
@@ -268,7 +274,7 @@ func New(cfg Config) *Plugin {
 		WithVSync(!cfg.NoVSync).
 		WithOptionalFeatures(gpupolicy.OptionalFeatures | optionalRayQueries).
 		WithContinuousRender(!cfg.onDemand()).
-		WithGamepads(cfg.Vibration)
+		WithGamepads(!cfg.NoGamepads || cfg.Vibration)
 	gc.SwapchainPacing = cfg.SwapchainPacing
 	gc.PreferCanvasFormat = cfg.PreferCanvasFormat
 	if cfg.ScRGB || cfg.HDR10 {
@@ -279,6 +285,7 @@ func New(cfg Config) *Plugin {
 	gc = gc.WithPowerPreference(powerPreference(cfg.LowPower, gc.PowerPreference))
 	p := &Plugin{cfg: cfg, log: log, gc: gc, gp: gogpu.NewApp(gc)}
 	p.display = p.gp
+	p.pads.deadZone = input.DefaultGamepadDeadzone
 	p.vsync.Store(!cfg.NoVSync)
 	p.SetMaxFPS(cfg.MaxFPS)
 	return p
@@ -652,7 +659,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 	}()
 	p.bindInput(app.Input())
 	p.bindDrops()
-	p.bindVibration()
+	p.bindGamepads(app.Input())
 	p.gp.OnSuspended(func() { p.suspended.Store(true) })
 	p.gp.OnResumed(func() { p.suspended.Store(false) })
 
@@ -664,6 +671,8 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 	onClose := p.cfg.OnCloseRequest
 	p.gp.OnUpdate(func(float64) {
 		p.updateThread.Store(threadID())
+		p.pads.setFocus(p.gp.HasFocus())
+		p.pads.flush()
 		if onClose != nil && p.gp.PrimaryWindow() != nil {
 			p.gp.PrimaryWindow().SetOnClose(onClose)
 			onClose = nil

@@ -1,0 +1,272 @@
+package act_test
+
+import (
+	"math"
+	"testing"
+	"uuid"
+
+	"github.com/go-gl/mathgl/mgl32"
+	"github.com/trogonengine/trogon/ai/act"
+	"github.com/trogonengine/trogon/ai/behave"
+	"github.com/trogonengine/trogon/core/exact/exacttest"
+	nav "github.com/trogonengine/trogon/navigation"
+)
+
+type agent struct {
+	body  act.Body
+	guide *act.Guide
+}
+
+func (a *agent) Body() *act.Body   { return &a.body }
+func (a *agent) Guide() *act.Guide { return a.guide }
+
+const rate = 60
+
+// room is 20 m square around the origin in cells of half a metre, with a wall
+// along x = 0 that leaves only z < -8 open.
+func room(t testing.TB) *act.Grid {
+	t.Helper()
+	g, err := nav.Bake(41, 41, 0, []nav.Rect{{Min: nav.Cell{X: 20, Z: 4}, Max: nav.Cell{X: 20, Z: 40}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &act.Grid{Grid: g, Origin: mgl32.Vec3{-10, 0, -10}, Size: .5}
+}
+
+type run struct {
+	t     testing.TB
+	tree  *behave.Tree[*agent]
+	state behave.State
+	a     *agent
+	now   uint64
+}
+
+func start(t testing.TB, ground act.Ground, at mgl32.Vec3, root behave.Node) *run {
+	t.Helper()
+	lib := behave.NewLibrary[*agent]()
+	act.Register(lib)
+	tree, err := behave.Spec{Board: []behave.Entry{{Name: "to", Type: "point"}, {Name: "stop", Type: "int"}}, Root: root}.Compile(lib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &run{t, tree, tree.NewState(1, uuid.UUID{}), &agent{act.Body{At: at}, &act.Guide{Ground: ground, Rate: rate}}, 0}
+}
+
+func (r *run) step() behave.Status {
+	r.a.guide.Begin()
+	s := r.tree.Step(r.now, &r.state, r.a)
+	r.a.body.Advance(1. / rate)
+	r.now++
+	return s
+}
+
+// until steps to the end of the tree and returns the seconds it took.
+func (r *run) until(want behave.Status) float64 {
+	r.t.Helper()
+	for i := range 60 * rate {
+		if s := r.step(); s != behave.Running {
+			if s != want {
+				r.t.Fatalf("ended in %v, want %v, at %v", s, want, r.a.body.At)
+			}
+			if r.a.body.Velocity != (mgl32.Vec3{}) || len(r.a.body.Route) != 0 {
+				r.t.Error("the body still wants to move")
+			}
+			return float64(i) / rate
+		}
+	}
+	r.t.Fatalf("still running after a minute, at %v", r.a.body.At)
+	return 0
+}
+
+func dist(a, b mgl32.Vec3) float64 { return float64(a.Sub(b).Len()) }
+
+func TestGoTo(t *testing.T) {
+	to := mgl32.Vec3{5, 0, 5}
+	r := start(t, room(t), mgl32.Vec3{-5, 0, 5}, behave.Do("go_to", behave.With{"to": to, "speed": 3}))
+	took := r.until(behave.Success)
+	if d := dist(r.a.body.At, to); d > .25 {
+		t.Errorf("stopped %v m away", d)
+	}
+	// Around the wall it is 2·√(5² + 13.5²) m or a little more.
+	if took < 28.5/3 || took > 31./3 {
+		t.Errorf("took %v s", took)
+	}
+	if f := r.a.body.Forward(); f[2] < .5 {
+		t.Errorf("does not face the way it came: %v", f)
+	}
+}
+
+func TestNoWay(t *testing.T) {
+	inside := mgl32.Vec3{0, 0, 5} // the wall
+	start(t, room(t), mgl32.Vec3{-5, 0, 5}, behave.Do("go_to", behave.With{"to": inside})).until(behave.Failure)
+	r := start(t, room(t), mgl32.Vec3{-5, 0, 5}, behave.Do("go_to", behave.With{"to": inside, "closest": true}))
+	r.until(behave.Success)
+	if d := dist(r.a.body.At, inside); d > .8 {
+		t.Errorf("stopped %v m from the wall", d)
+	}
+}
+
+func TestChase(t *testing.T) {
+	foe, at := uuid.UUID{7}, mgl32.Vec3{4, 0, 4}
+	r := start(t, room(t), mgl32.Vec3{2, 0, 8}, behave.Do("chase", behave.With{"target": foe, "speed": 4, "reach": 1}))
+	r.a.guide.Locate = func(id uuid.UUID) (mgl32.Vec3, bool) { return at, id == foe }
+	plans, last := 0, uint64(math.MaxUint64)
+	for i := 0; ; i++ {
+		if at[2] > -9 {
+			at[2] -= 2. / rate
+		}
+		s := r.step()
+		if len(r.a.body.Route) > 0 && r.a.body.Planned != last {
+			plans, last = plans+1, r.a.body.Planned
+		}
+		if s == behave.Success {
+			break
+		}
+		if s != behave.Running || i > 600 {
+			t.Fatalf("%v after %d ticks", s, i)
+		}
+	}
+	if d := dist(r.a.body.At, at); d > 1.1 {
+		t.Errorf("caught it %v m away", d)
+	}
+	if plans < 2 || plans > 20 {
+		t.Errorf("looked for %d routes", plans)
+	}
+	r.a.guide.Locate = func(uuid.UUID) (mgl32.Vec3, bool) { return mgl32.Vec3{}, false }
+	r.until(behave.Failure)
+}
+
+func TestPatrol(t *testing.T) {
+	r := start(t, room(t), mgl32.Vec3{-5, 0, 5}, behave.Do("patrol", behave.With{"stop": "$stop", "speed": 4}))
+	r.a.body.Patrol = []mgl32.Vec3{{-5, 0, 0}, {-8, 0, 0}, {-8, 0, 5}}
+	for _, at := range []mgl32.Vec3{{-5, 0, 0}, {-8, 0, 0}, {-8, 0, 5}, {-5, 0, 0}} {
+		r.until(behave.Success)
+		if d := dist(r.a.body.At, at); d > .25 {
+			t.Fatalf("at %v, want %v", r.a.body.At, at)
+		}
+	}
+	r.a.body.Patrol = nil
+	r.until(behave.Failure)
+}
+
+func TestFlee(t *testing.T) {
+	// Straight away leads out of the room.
+	from, at := mgl32.Vec3{-7, 0, 5}, mgl32.Vec3{-8, 0, 5}
+	r := start(t, room(t), at, behave.Do("flee", behave.With{"from": from, "distance": 6, "speed": 4}))
+	r.until(behave.Success)
+	if d := dist(r.a.body.At, from); d < 6 {
+		t.Errorf("only %v m away", d)
+	}
+	// Nowhere is far enough.
+	start(t, room(t), at, behave.Do("flee", behave.With{"from": from, "distance": 60})).until(behave.Failure)
+}
+
+func TestLookAround(t *testing.T) {
+	r := start(t, room(t), mgl32.Vec3{-5, 0, 5}, behave.Do("look_around", behave.With{"ticks": 80, "angle": 1}))
+	r.a.body.Yaw = .5
+	least, most := 9., -9.
+	for r.step() == behave.Running {
+		least, most = min(least, r.a.body.Yaw), max(most, r.a.body.Yaw)
+	}
+	if math.Abs(r.a.body.Yaw-.5) > 1e-9 || math.Abs(least+.5) > 1e-3 || math.Abs(most-1.5) > 1e-3 {
+		t.Errorf("looked from %v to %v and ended at %v", least, most, r.a.body.Yaw)
+	}
+}
+
+func TestTurnsAtItsPace(t *testing.T) {
+	r := start(t, room(t), mgl32.Vec3{-5, 0, 0}, behave.Do("go_to", behave.With{"to": mgl32.Vec3{-5, 0, 8}}))
+	r.a.body.Turn = math.Pi // half a turn takes a second
+	for i := range 60 {
+		r.step()
+		if want := float64(i+1) * math.Pi / 60; math.Abs(math.Abs(r.a.body.Yaw)-want) > 1e-6 {
+			t.Fatalf("tick %d faces %v, want %v", i, r.a.body.Yaw, want)
+		}
+	}
+}
+
+func TestStopHalts(t *testing.T) {
+	r := start(t, room(t), mgl32.Vec3{-5, 0, 5}, behave.Limit(3, behave.Do("go_to", behave.With{"to": mgl32.Vec3{-5, 0, 0}})))
+	r.until(behave.Failure)
+}
+
+// With one search a tick the second agent waits a tick and nobody is lost.
+func TestSearchBudget(t *testing.T) {
+	r := start(t, room(t), mgl32.Vec3{-5, 0, 5}, behave.Do("go_to", behave.With{"to": mgl32.Vec3{-5, 0, 0}}))
+	r.a.guide.Searches = 1
+	other := &agent{act.Body{At: mgl32.Vec3{-6, 0, 5}}, r.a.guide}
+	s := r.tree.NewState(1, uuid.UUID{1})
+	for now := range uint64(2) {
+		r.a.guide.Begin()
+		r.tree.Step(now, &r.state, r.a)
+		if got := r.tree.Step(now, &s, other); got != behave.Running || (len(other.body.Route) > 0) != (now == 1) {
+			t.Fatalf("tick %d: %v with route %v", now, got, other.body.Route)
+		}
+	}
+}
+
+func TestMesh(t *testing.T) {
+	box := func(x, y, z, hx, hy, hz float64) nav.Solid {
+		return nav.Solid{HalfExtents: nav.Vec3{X: hx, Y: hy, Z: hz}, Transform: nav.Transform{Origin: nav.Vec3{X: x, Y: y, Z: z}}}
+	}
+	mesh, err := nav.BakeMesh(nav.MeshConfig{
+		Bounds:   nav.Bounds{Min: nav.Vec3{X: -10, Y: -1, Z: -10}, Max: nav.Vec3{X: 10, Y: 3, Z: 10}},
+		CellSize: .1, CellHeight: .1, AgentRadius: .3, AgentHeight: 1.8, MaxClimb: .35, MaxSlope: math.Pi / 4,
+	}, []nav.Solid{box(0, -.5, 0, 10, .5, 10), box(0, 1, 2, .25, 1, 8)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	to := mgl32.Vec3{5, 0, 5}
+	r := start(t, &act.Mesh{Mesh: mesh}, mgl32.Vec3{-5, 0, 5}, behave.Do("go_to", behave.With{"to": to, "speed": 3}))
+	if took := r.until(behave.Success); took < 8 || took > 9.5 {
+		t.Errorf("took %v s", took)
+	}
+	if d := dist(r.a.body.At, to); d > .3 {
+		t.Errorf("stopped %v m away", d)
+	}
+}
+
+// Two bodies in a crowd walk through each other's place without touching.
+func TestCrowd(t *testing.T) {
+	grid := room(t)
+	r := start(t, grid, mgl32.Vec3{-8, 0, 0}, behave.Do("go_to", behave.With{"to": "$to"}))
+	to, err := r.tree.Key[mgl32.Vec3]("to")
+	if err != nil {
+		t.Fatal(err)
+	}
+	crowd, err := nav.NewCrowd(nav.CrowdConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ends := [2]mgl32.Vec3{{-8, 0, 0}, {-2, 0, 0}}
+	var states [2]behave.State
+	bodies, walkers := [2]*agent{}, make([]nav.Agent, 2)
+	for i := range bodies {
+		bodies[i] = &agent{act.Body{At: ends[i]}, r.a.guide}
+		states[i] = r.tree.NewState(1, uuid.UUID{byte(i)})
+		states[i].Set(to, ends[1-i])
+		walkers[i] = nav.Agent{ID: uuid.UUID{byte(i)}, Position: grid.Point(ends[i]), Radius: .6, Acceleration: 20}
+	}
+	closest, there := 99., [2]bool{}
+	for now := range uint64(10 * rate) {
+		r.a.guide.Begin()
+		for i, b := range bodies {
+			if !there[i] {
+				there[i] = r.tree.Step(now, &states[i], b) == behave.Success
+			}
+			grid.Lead(&b.body, &walkers[i], now)
+		}
+		if err := crowd.Step(grid.Grid, 1./rate, walkers); err != nil {
+			t.Fatal(err)
+		}
+		for i, b := range bodies {
+			walkers[i].Advance(1. / rate)
+			grid.Follow(&b.body, &walkers[i])
+		}
+		closest = min(closest, dist(bodies[0].body.At, bodies[1].body.At))
+	}
+	if !there[0] || !there[1] || closest < .55 {
+		t.Errorf("arrived %v, as near as %v m with a radius of 0.3 m each", there, closest)
+	}
+}
+
+func TestSameOnEveryProcessor(t *testing.T) { exacttest.Check(t, []string{"."}) }

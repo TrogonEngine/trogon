@@ -30,7 +30,7 @@ func TestVulkanWindowMatchesHeadless(t *testing.T) {
 	if err := headless.Close(); err != nil {
 		t.Fatal(err)
 	}
-	win := window.New(window.Config{Width: 128, Height: 128, NoFallback: true})
+	win := window.New(window.Config{Width: 128, Height: 128, NoFallback: true, NoGamepads: true})
 	device := wgpu.NewPlugin(wgpu.Config{})
 	app := core.NewApp(win, device, quitAfterInit{})
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

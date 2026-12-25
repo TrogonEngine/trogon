@@ -130,7 +130,7 @@ func (p *presentProbe) Build(a *core.App) error {
 }
 
 func windowCycle(i int) (gfx.Caps, window.Stats, error) {
-	win := window.New(window.Config{Title: "Trogon Vulkan lifetime", Width: 160, Height: 128, NoFallback: true})
+	win := window.New(window.Config{Title: "Trogon Vulkan lifetime", Width: 160, Height: 128, NoFallback: true, NoGamepads: true})
 	dev := wgpu.NewPlugin(wgpu.Config{NoFallback: true})
 	probe := &presentProbe{win: win, resize: i == 1 || i == 32}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
@@ -166,7 +166,7 @@ func TestVulkanOpenRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	win := window.New(window.Config{Width: 160, Height: 128, NoFallback: true, Blocklist: rules})
+	win := window.New(window.Config{Width: 160, Height: 128, NoFallback: true, Blocklist: rules, NoGamepads: true})
 	plugin := wgpu.NewPlugin(wgpu.Config{NoFallback: true})
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
