@@ -183,3 +183,64 @@ func TestUnavailableDeviceDoesNotDraw(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// What the player chose in the settings menu outlives the device.
+func TestSettingsSurviveDeviceLoss(t *testing.T) {
+	dev := &flakyDevice{Device: null.New(null.Config{})}
+	rp := NewPlugin(Config{Logger: quietLogger()})
+	app := core.NewApp(&devicePlugin{dev: dev}, rp)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(app.Start())
+	must(app.Frame(time.Second / 60))
+	type settings struct {
+		shadows, ao, bloom bool
+		exposure, shading  float32
+		scale              float32
+		auto               bool
+		preset             string
+		mode, aa           AntiAliasing
+		scene              SceneOptions
+		gi                 GIConfig
+		vision             ColorVision
+		curve              ToneCurve
+	}
+	read := func(r *Renderer) (s settings) {
+		s.shadows, s.ao, s.bloom = r.Effects()
+		s.exposure, s.shading = r.opts.gain, r.cfg.AdaptiveShading
+		s.scale, s.auto = r.cfg.ResolutionScale, r.autoScale
+		s.preset, s.mode, s.aa = r.stats.Preset, r.cfg.AntiAliasing, r.aa
+		s.scene, s.gi, s.vision, s.curve = r.SceneOptions(), r.DynamicGI(), r.ColorVision(), r.ToneCurve()
+		return s
+	}
+	first := rp.Renderer()
+	start := read(first)
+	scene := first.SceneOptions()
+	scene.PixelLights, scene.RedrawOnChange = 7, !scene.RedrawOnChange
+	must(first.SetPreset("Low"))
+	must(first.SetAntiAliasing(AAFXAA))
+	must(first.SetEffects(false, true, false))
+	must(first.SetExposure(1))
+	must(first.SetResolutionScale(.75))
+	must(first.SetSceneOptions(scene))
+	must(first.SetAdaptiveShading(.02))
+	must(first.SetToneCurve(ToneAgX))
+	must(first.SetColorVision(ColorVision{Correct: Tritanopia, Strength: 1}))
+	want := read(first)
+	if want == start {
+		t.Fatal("nothing changed")
+	}
+	rp.DeviceLost()
+	must(app.Frame(time.Second / 60))
+	if rp.Renderer() == first {
+		t.Fatal("no new renderer")
+	}
+	if got := read(rp.Renderer()); got != want {
+		t.Errorf("after the loss:\n%+v\nwant\n%+v", got, want)
+	}
+	must(app.Frame(time.Second / 60))
+}
