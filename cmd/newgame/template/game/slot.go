@@ -132,6 +132,11 @@ func (g *Game) Shutdown(*core.App) error {
 	if g.SavePath == "" || !g.played {
 		return nil
 	}
+	if !g.alive(playerID) {
+		// Nothing revives the player: keep the last save, in which they live.
+		slog.Info("kept the last save, the player was defeated", "tick", g.ticks)
+		return nil
+	}
 	mods, err := g.SaveMods()
 	if err != nil {
 		return err

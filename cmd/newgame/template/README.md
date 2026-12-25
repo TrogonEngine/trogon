@@ -238,7 +238,8 @@ to create a different trade, perk or spell.
   Use a separate save for each loadout. The game does not start if the
   folder of the save is missing or not writable. Invalid
   saves, content mismatches and files modified during play are rejected.
-  The demo writes on normal shutdown. Without `-save`, progress lasts
+  The demo writes on normal shutdown, unless the player was defeated: the
+  last save from before that stays. Without `-save`, progress lasts
   for one session. See [the restart test](game/runes_test.go).
 
 ### Riverkin
