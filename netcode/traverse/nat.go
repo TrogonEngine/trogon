@@ -17,6 +17,7 @@ type NAT struct {
 	public    netip.Addr
 	symmetric bool
 	port      uint16
+	hosts     []*inside
 }
 
 // NewNAT returns a NAT with a public address in the network.
@@ -25,7 +26,21 @@ func NewNAT(n *netcode.Network, public netip.Addr, symmetric bool) *NAT {
 }
 
 // Host returns the transport of a new host behind the NAT.
-func (n *NAT) Host() netcode.Transport { return &inside{nat: n, maps: map[netip.AddrPort]*mapping{}} }
+func (n *NAT) Host() netcode.Transport {
+	h := &inside{nat: n, maps: map[netip.AddrPort]*mapping{}}
+	n.hosts = append(n.hosts, h)
+	return h
+}
+
+// Forget closes the NAT to every address, as a router does after a silence.
+// Each is let in again once a host sends to it. The mappings stay.
+func (n *NAT) Forget() {
+	for _, h := range n.hosts {
+		for _, m := range h.maps {
+			clear(m.allowed)
+		}
+	}
+}
 
 type inside struct {
 	nat   *NAT
