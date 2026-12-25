@@ -30,6 +30,9 @@ const (
 	DefaultListen   = ":7777"
 	DefaultTickRate = 60
 	maxTickRate     = 1000
+	// catchUp is the most time Run makes up for after a stall. The players
+	// have waited for the server, so they have no commands for the rest.
+	catchUp = time.Second / 10
 )
 
 // Config describes a dedicated server.
@@ -182,6 +185,7 @@ func Run(ctx context.Context, cfg Config) error {
 			continue
 		}
 		done += due
+		due = min(due, max(1, int(catchUp/tick)))
 		app.Clock().RequestTicks(due)
 		err := app.FrameUpdate(0)
 		if d := (*online.DivergedError)(nil); errors.As(err, &d) {
