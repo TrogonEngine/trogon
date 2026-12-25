@@ -284,6 +284,13 @@ func (st *meshSetup) polys(conts []contour, td *tileData) error {
 	if len(verts) > 0xffff || len(polys) >= portalFlag {
 		return fmt.Errorf("tile %d, %d has %d vertices and %d polygons, too many", td.tx, td.tz, len(verts), len(polys))
 	}
+	td.setPolys(verts, polys)
+	return nil
+}
+
+// setPolys fills the tile with polygons and finds their neighbours, which
+// follow from the corners they share and from the sides of the tile.
+func (td *tileData) setPolys(verts [][3]int32, polys []tilePoly) {
 	type side struct{ poly, edge int }
 	edges := map[[2]uint16]side{}
 	for pi := range polys {
@@ -338,7 +345,6 @@ func (st *meshSetup) polys(conts []contour, td *tileData) error {
 			b[3], b[4], b[5] = max(b[3], v[0]), max(b[4], v[1]), max(b[5], v[2])
 		}
 	}
-	return nil
 }
 
 // bakeWork is the memory that the tiles of one bake take turns to use.

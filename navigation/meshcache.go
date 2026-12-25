@@ -3,7 +3,7 @@
 package nav
 
 // PathCache remembers the corridors of recent searches on a mesh, by their
-// start and goal polygons and the prices of the profile. An entry holds
+// start and goal polygons, the prices of the profile and the links it takes. An entry holds
 // while every tile its search touched keeps its revision, so a cached
 // corridor is the one a new search would find. Once full it forgets the
 // entry used longest ago, reusing its memory: a warm cache allocates
@@ -32,6 +32,7 @@ type cacheEntry struct {
 	used     uint64 // 0 when empty
 	tiles    []tileStamp
 	polys    []PolyRef
+	hops     []corridorHop
 	cost     int64
 	expanded int
 	reason   Reason
@@ -100,6 +101,7 @@ func (c *PathCache) store(m *Mesh, k cacheKey, q *MeshQuery, cost int64, expande
 	c.clock++
 	victim.key, victim.line, victim.used, victim.cost, victim.expanded, victim.reason = k, m.line, c.clock, cost, expanded, reason
 	victim.polys = append(victim.polys[:0], q.corridor...)
+	victim.hops = append(victim.hops[:0], q.taken...)
 	victim.tiles = victim.tiles[:0]
 	for _, t := range q.touched {
 		victim.tiles = append(victim.tiles, tileStamp{t, m.tiles[t].rev})

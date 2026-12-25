@@ -24,8 +24,12 @@ func (l Link) check() error {
 	if l.From == l.To || adjacent(l.From, l.To) {
 		return fmt.Errorf("%v and %v are the same or adjacent", l.From, l.To)
 	}
-	if !(l.Cost > 0 && l.Cost <= 1e6) {
-		return fmt.Errorf("cost %v outside 0 to 1e6", l.Cost)
+	return checkCost(l.Cost)
+}
+
+func checkCost(c float64) error {
+	if !(c > 0 && c <= 1e6) {
+		return fmt.Errorf("cost %v outside 0 to 1e6", c)
 	}
 	return nil
 }
