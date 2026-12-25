@@ -85,10 +85,11 @@ func (im *gltfImport) materialExtensions(m *gltf.Material, out *assets.Material)
 		r := (ior.IOR - 1) / (ior.IOR + 1)
 		out.Optics.UseDielectricF0 = true
 		for i, c := range spec.Color {
-			if c < 0 || c > 1 {
+			if c < 0 {
 				return corrupt("invalid specularColorFactor")
 			}
-			out.Optics.DielectricF0[i] = float32(r * r * spec.Factor * c)
+			// The colour may exceed 1, the reflectance may not.
+			out.Optics.DielectricF0[i] = float32(min(r*r*c, 1) * spec.Factor)
 		}
 		if spec.ColorTexture != nil {
 			im.warn(name, "%s: specular textures ignored", name)
