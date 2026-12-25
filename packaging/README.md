@@ -46,7 +46,7 @@ jobs:
     uses: TrogonEngine/trogon/.github/workflows/game.yml@main
 ```
 
-Push a tag such as `v0.1.0`. The [workflow](../.github/workflows/game.yml) builds the files, starts them on Linux and Windows, and attaches them to the GitHub release of the tag. Tags with a suffix, such as `v0.1.0-beta.1`, become pre-releases. Run it by hand to get the files as a build artifact without publishing.
+Push a tag such as `v0.1.0`. The [workflow](../.github/workflows/game.yml) builds the files, starts them on Linux and Windows, and attaches them to the GitHub release of the tag. Tags with a suffix, such as `v0.1.0-beta.1`, become pre-releases. The release stays a draft until all files are up. If the workflow fails, run it again. A draft you wrote yourself for the tag gets the files and stays a draft. Run it by hand to get the files as a build artifact without publishing.
 
 The [release.json](../release.json) of this repository packages Studio in the same way.
 
