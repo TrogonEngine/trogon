@@ -18,6 +18,9 @@ import (
 	"github.com/trogonengine/trogon/internal/procmem"
 )
 
+// drainTime is how long run reads the pipes after the child's group is dead.
+const drainTime = 500 * time.Millisecond
+
 func run(ctx context.Context, c Command, l Limits) (Result, error) {
 	cmd := exec.Command(c.Path, c.Args...)
 	cmd.Dir, cmd.Env = c.Dir, c.Env
@@ -62,13 +65,22 @@ func run(ctx context.Context, c Command, l Limits) (Result, error) {
 		})
 	}
 
+	// Read what is left once the group is dead. A process that left the group
+	// survives and may hold the pipes open: do not wait for it.
+	drain := func() {
+		end := time.Now().Add(drainTime)
+		outR.SetReadDeadline(end)
+		errR.SetReadDeadline(end)
+		drained.Wait()
+	}
+
 	k := &killer{pgid: pid}
 	if err := limit(pid, l); err != nil {
 		// Never run a child without the limits it asked for.
 		k.kill(Canceled)
 		cmd.Wait()
 		syscall.Kill(-pid, syscall.SIGKILL) // anything it started meanwhile
-		drained.Wait()
+		drain()
 		return Result{}, err
 	}
 	done := make(chan struct{})
@@ -82,7 +94,7 @@ func run(ctx context.Context, c Command, l Limits) (Result, error) {
 	}); err != nil {
 		k.kill(Canceled)
 		cmd.Wait()
-		drained.Wait()
+		drain()
 		return Result{}, errors.Join(err, monitor.Shutdown(0))
 	}
 	if runtime.GOMAXPROCS(0) == 1 {
@@ -97,7 +109,7 @@ func run(ctx context.Context, c Command, l Limits) (Result, error) {
 	// group outlives its reaped leader while any member lives; with none
 	// left the kill finds nothing.
 	syscall.Kill(-pid, syscall.SIGKILL)
-	drained.Wait()
+	drain()
 
 	ps := cmd.ProcessState
 	r := Result{ExitCode: ps.ExitCode(), Wall: wall, CPU: ps.UserTime() + ps.SystemTime(), PeakRSS: peak,
