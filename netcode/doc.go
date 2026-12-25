@@ -5,7 +5,7 @@
 //
 // An [Endpoint] holds one [Peer] for every other player and talks through a
 // [Transport]: [UDP], or a [Network] that simulates bad links from a seed. A
-// session carries three things:
+// session carries four things:
 //
 //   - Commands: one opaque blob for each tick, handed out once and in order.
 //     Every packet repeats the commands the peer has not acknowledged, as far
@@ -16,6 +16,8 @@
 //   - State hashes: the first tick after which two peers differ is named.
 //   - The bulk channel: a reliable stream of bytes, for a checkpoint. It is
 //     paced and leaves room for the commands.
+//   - States: datagrams that are sent once and may get lost, for a server that
+//     owns the world. Package replicate builds on them.
 //
 // The protocol reads no clock and starts no goroutines: the caller passes
 // the time, and one Poll and one Flush a frame do all the work. Only UDP
@@ -109,14 +111,16 @@
 //     fit one packet.
 //   - [BulkWindow], 512 chunks of 1100 bytes for each direction. It caps the
 //     bulk channel at 560 kB for each round trip, 2.8 MB/s at 200 ms.
+//   - [MaxState], 1171 bytes for a state, and [StateWindow], 64 states that
+//     wait to be taken. A new one then replaces the oldest.
 //   - [ReplayWindow], 1024 packets: how late a packet may be.
 //
 // A Peer takes about 20 kB, up to [CommandBuffer] more for each direction of
-// the commands as their size needs it, and 570 kB more for each direction of
+// the commands as their size needs it, 75 kB once states arrive, and 570 kB more for each direction of
 // the bulk channel once it is used: under [MaxPeerMemory] in all. Sending and
 // receiving packets allocates nothing, apart from the step to the next key
 // and the command buffers growing.
 package netcode
 
 // MaxPeerMemory is an upper limit for the memory of one Peer, in bytes.
-const MaxPeerMemory = 1300 << 10
+const MaxPeerMemory = 1380 << 10

@@ -98,6 +98,7 @@ type Peer struct {
 	commands commandSender
 	arrived  commandReceiver
 	hashes   hashExchange
+	states   stateQueue
 	bulkOut  bulkSender
 	bulkIn   bulkReceiver
 	pace     pacer
@@ -265,9 +266,11 @@ func (p *Peer) begin(flags uint8) []byte {
 }
 
 // seal encrypts a payload and sends it.
-func (p *Peer) seal(payload []byte) {
+func (p *Peer) seal(payload []byte) { p.sealAs(kindData, payload) }
+
+func (p *Peer) sealAs(kind byte, payload []byte) {
 	p.counter++
-	b := append(p.end.tx[:0], kindData)
+	b := append(p.end.tx[:0], kind)
 	b = binary.BigEndian.AppendUint32(b, p.remoteIndex)
 	b = binary.BigEndian.AppendUint64(b, p.counter)
 	b = p.out.seal(b, p.counter, payload, b)
@@ -409,6 +412,12 @@ func (p *Peer) receive(b []byte) {
 	p.lastHeard, p.heard = e.now, true
 	if p.state == statePending {
 		e.confirm(p)
+	}
+	if b[0] == kindState {
+		if p.state == stateLive {
+			p.states.push(plain)
+		}
+		return
 	}
 	if !p.apply(plain) {
 		e.stats.Malformed++

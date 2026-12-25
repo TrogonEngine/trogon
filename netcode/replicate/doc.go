@@ -1,0 +1,34 @@
+// Package replicate runs a world on a server and shows each player the part
+// of it that is near.
+//
+// The server alone simulates. It tells each player's program which entities to
+// create, which components changed and what went out of sight, so a world can
+// hold far more than one player's connection or processor could take, and a
+// changed program learns nothing about what its player should not see. In
+// package rollback, by contrast, everyone simulates everything. That needs
+// less traffic and hides the delay better in a small match, and it needs a
+// simulation that gives the same bits everywhere, which this package does not.
+//
+// Both sides build the same [Layout]: the components that travel. On the
+// server, [Server.Track] says which entities do. Nothing else is ever sent.
+//
+// # What travels
+//
+// A component goes to a player whole, when it changed since that player last
+// got it. States can get lost, and a lost one is not repeated: the next one
+// carries what is current by then. When more changed than
+// [ServerConfig].BytesPerSend allows, near entities go first, and those left
+// out gain urgency until it is their turn.
+//
+// The player's commands travel the other way as [netcode.Peer.SendCommand]
+// sends them, one a tick, none lost. The server takes them with
+// [Client.NextCommand] and has to check them: they come from the player's
+// program.
+//
+// # Movement
+//
+// A [View] shows world.transform a little late, so that it has a state on
+// both sides of the moment it shows and can blend them. The player's own
+// entity must not wait like that. A [Predictor] moves it at once and corrects
+// it when the server's answer comes.
+package replicate
