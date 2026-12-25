@@ -72,7 +72,8 @@ type Config struct {
 	// The session rounds it down to a multiple of the checkpoint interval.
 	SnapshotInterval uint64
 	// SaveSnapshot on the host and LoadSnapshot on each guest enable joins
-	// beyond the history window. Save is side-effect free and may run on
+	// beyond the history window. With Migrate every player needs both, as
+	// each may become the host. Save is side-effect free and may run on
 	// predicted ticks. Load validates and restores all game state including
 	// pending events and commands. Its input is borrowed for the call.
 	SaveSnapshot func() ([]byte, error)

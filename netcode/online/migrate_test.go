@@ -1,6 +1,7 @@
 package online_test
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -234,6 +235,46 @@ func TestHandOver(t *testing.T) {
 	b.plays(1, 2)
 	same(t, hashes, 0, 1, 2)
 	b.settle(1, 2)
+}
+
+// A new host can welcome a latecomer at once after a match longer than its
+// history: it kept the last snapshot as a guest, also if it joined with one.
+func TestNewHostHasSnapshot(t *testing.T) {
+	for _, late := range []bool{false, true} {
+		t.Run(fmt.Sprint("late ", late), func(t *testing.T) {
+			b, hashes := migrating(t, 4, bad)
+			migrate := b.configure
+			b.configure = func(p *player, cfg *online.Config) {
+				migrate(p, cfg)
+				cfg.Migrate.Quorum = 2
+				cfg.HistoryTicks = 1024
+				cfg.SaveSnapshot = func() ([]byte, error) { return binary.BigEndian.AppendUint64(nil, p.toy.sum), nil }
+				cfg.LoadSnapshot = func(data []byte) error { p.toy.sum = binary.BigEndian.Uint64(data); return nil }
+			}
+			b.start(0)
+			b.start(2)
+			if !late {
+				b.start(1)
+			}
+			b.must(20 * time.Second)
+			if late {
+				b.start(1)
+				b.must(3 * time.Second)
+			}
+			b.players[0].end.Close()
+			b.players[0] = nil
+			for range 600 {
+				if b.must(time.Second / 60); b.players[1].s.Leads() {
+					break
+				}
+			}
+			b.start(3)
+			b.must(5 * time.Second)
+			b.plays(1, 2, 3)
+			same(t, hashes, 0, 1, 2, 3)
+			b.settle(1, 2, 3)
+		})
+	}
 }
 
 // The migrations above on 20 more networks.

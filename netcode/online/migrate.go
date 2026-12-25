@@ -422,7 +422,7 @@ func (g *Game) promote() error {
 		g.hangUp()
 	}
 	g.candidate, g.quorate, g.lonely = g.cfg.Local, true, -1
-	return g.enableSnapshots()
+	return nil
 }
 
 // quorum stops a host that has had too few players for too long.
