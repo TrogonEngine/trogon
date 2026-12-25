@@ -1,0 +1,64 @@
+package act_test
+
+import (
+	"testing"
+
+	"github.com/go-gl/mathgl/mgl32"
+	"github.com/trogonengine/trogon/ai/behave"
+	"github.com/trogonengine/trogon/core"
+	nav "github.com/trogonengine/trogon/navigation"
+)
+
+func TestPatrolRecheckDoors(t *testing.T) {
+	// Open a shortcut through the wall, then close it mid-patrol.
+	door := []nav.Cell{{X: 20, Z: 20}}
+	goal := mgl32.Vec3{5, 0, 0}
+	replay := func() uint64 {
+		g := room(t)
+		open, err := g.Grid.WithDoor(0, door, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g.Grid = open
+		r := start(t, g, mgl32.Vec3{-5, 0, 0}, behave.Do("patrol", behave.With{"stop": "$stop", "speed": 3}))
+		b := &r.a.body
+		b.Patrol = []mgl32.Vec3{goal}
+		h := core.NewStateHasher(0)
+		detour := false
+		for tick := range 12 * rate {
+			if tick == rate {
+				g.Grid, err = open.WithDoor(r.now, door, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				region, _ := open.Region(door[0])
+				want := nav.DoorBlock{Tick: r.now, Cell: door[0], Region: region}
+				if got, hit := g.RecheckDoors(open, b); !hit || got != want {
+					t.Fatalf("door report %+v, hit %v, want %+v", got, hit, want)
+				}
+				if len(b.Route) != 0 || b.Velocity != (mgl32.Vec3{}) {
+					t.Fatal("patrol kept walking towards the closed door")
+				}
+			}
+			from := b.At
+			status := r.step()
+			if !g.Grid.ClearLine(g.Point(from), g.Point(b.At)) {
+				t.Fatalf("tick %d crossed blocked ground from %v to %v", tick, from, b.At)
+			}
+			b.Hash(&h)
+			r.state.Hash(&h)
+			detour = detour || b.At[2] < -8
+			if status != behave.Running {
+				if status != behave.Success || !detour || dist(b.At, goal) > .25 {
+					t.Fatalf("tick %d ended in %v at %v, detour %v", tick, status, b.At, detour)
+				}
+				return h.Sum64()
+			}
+		}
+		t.Fatalf("patrol stalled at %v", b.At)
+		return 0
+	}
+	if a, b := replay(), replay(); a != b {
+		t.Fatalf("patrol replay diverged: %x and %x", a, b)
+	}
+}

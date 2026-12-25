@@ -43,13 +43,42 @@ func (g Grid) ClearLine(a, b Point) bool {
 	if !a.valid() || !b.valid() {
 		return false
 	}
-	return g.Open(a.Cell()) && g.Open(b.Cell()) && g.walk(a, b)
+	return g.Open(a.Cell()) && g.Open(b.Cell()) && g.walk(a, b, nil) < 0
 }
 
-// walk is trace between two open cells, for those who need no cost. It takes
-// the same turns. It never leaves the box around the two cells, so it needs no
-// bounds of its own.
-func (g *Grid) walk(a, b Point) bool {
+// DoorBlock identifies a cell that closed on a walk. Region names its
+// connected ground immediately before the change, as in Grid.Region.
+type DoorBlock struct {
+	Tick         uint64
+	Cell, Region Cell
+}
+
+// ClosedSince returns the first newly blocked cell on the straight walk
+// from a to b. Pass the grid from just before WithDoor as before, and call
+// this on the result. Tick is the tick of that update. At a corner the
+// X neighbour is checked first. Invalid or off-grid endpoints give no hit.
+func (g Grid) ClosedSince(before Grid, a, b Point) (DoorBlock, bool) {
+	if g.width != before.width || g.height != before.height || g.tick < before.tick ||
+		!a.valid() || !b.valid() || !g.inside(a.Cell()) || !g.inside(b.Cell()) {
+		return DoorBlock{}, false
+	}
+	i := g.index(a.Cell())
+	if !g.blocked[i] || before.blocked[i] {
+		i = g.walk(a, b, before.blocked)
+	}
+	if i < 0 {
+		return DoorBlock{}, false
+	}
+	c := g.cell(int32(i))
+	region, _ := before.Region(c)
+	return DoorBlock{Tick: g.tick, Cell: c, Region: region}, true
+}
+
+// walk returns the first blocked index after the starting cell, or -1.
+// With a previous grid, ignore cells that were already blocked. The walk
+// never leaves the bounding box of its two in-grid endpoints.
+func (g *Grid) walk(a, b Point, before []bool) int {
+	blocked := func(i int) bool { return g.blocked[i] && (before == nil || !before[i]) }
 	from, to, d := a.Cell(), b.Cell(), b.sub(a)
 	nx, nz := abs(to.X-from.X), abs(to.Z-from.Z)
 	sx, sz, row := 1., 1., g.width
@@ -71,8 +100,15 @@ func (g *Grid) walk(a, b Point) bool {
 	at, column := g.index(from), int(sx)
 	for nx > 0 || nz > 0 {
 		stepX, stepZ := tx <= tz+corner, tz <= tx+corner
-		if math.Abs(tx-tz) <= corner && (g.blocked[at+column] || g.blocked[at+row]) {
-			return false
+		// Test the same decisions that advance the walk. Subtracting
+		// the crossing times can round differently at the tolerance.
+		if stepX && stepZ {
+			if blocked(at + column) {
+				return at + column
+			}
+			if blocked(at + row) {
+				return at + row
+			}
 		}
 		if stepX {
 			at += column
@@ -92,11 +128,11 @@ func (g *Grid) walk(a, b Point) bool {
 				tz = math.Inf(1)
 			}
 		}
-		if g.blocked[at] {
-			return false
+		if blocked(at) {
+			return at
 		}
 	}
-	return true
+	return -1
 }
 
 // trace integrates the cost of a straight walk, cell by cell. It fails on
@@ -133,16 +169,17 @@ func (g *Grid) trace(a, b Point, r *rates) (float64, bool) {
 		if at.Z != end.Z {
 			tz = (float64(at.Z) + float64(.5*float64(sz)) - a.Z) / d.Z
 		}
-		if math.Abs(tx-tz) <= corner && (rate(Cell{at.X + sx, at.Z}) < 0 || rate(Cell{at.X, at.Z + sz}) < 0) {
+		stepX, stepZ := tx <= tz+corner, tz <= tx+corner
+		if stepX && stepZ && (rate(Cell{at.X + sx, at.Z}) < 0 || rate(Cell{at.X, at.Z + sz}) < 0) {
 			return 0, false
 		}
 		t := min(max(done, min(tx, tz)), 1)
 		cost += float64((t - done) * float64(here))
 		done = t
-		if tx <= tz+corner {
+		if stepX {
 			at.X += sx
 		}
-		if tz <= tx+corner {
+		if stepZ {
 			at.Z += sz
 		}
 		if here = rate(at); here < 0 {
