@@ -45,7 +45,7 @@ func (r *Renderer) edgeGroup(t *viewTargets) (gfx.BindGroupID, error) {
 		e.color = id
 	}
 	group, prompt := &e.plain, r.shared.white
-	if t.surface && r.hud.scale > 0 {
+	if r.showsHUD(t) {
 		group, prompt = &e.hud, r.hud.texture
 	}
 	if *group == 0 {

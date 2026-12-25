@@ -82,3 +82,6 @@ func (h *surfaceHUD) rect(w, hgt uint32) mgl32.Vec4 {
 	scale := min(h.scale, width*.94/iw, height*.94/ih)
 	return mgl32.Vec4{(width - iw*scale) / 2, max(0, height-(ih+34)*scale), 1 / (iw * scale), 1 / (ih * scale)}
 }
+
+// showsHUD reports whether the tone mapper draws the HUD into t.
+func (r *Renderer) showsHUD(t *viewTargets) bool { return t.surface && r.hud.scale > 0 && !r.hideUI }

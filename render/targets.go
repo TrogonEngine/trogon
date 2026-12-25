@@ -120,6 +120,8 @@ type viewTargets struct {
 	filter           bool
 	copy             gfx.TextureID
 	copyFmt          gfx.TextureFormat
+	copyUse          gfx.TextureUsage
+	kept             bool // copy has the last picture and can be read
 	swap             gfx.TextureID
 	blitGroup        gfx.BindGroupID
 	blitUniform      gfx.BufferID
@@ -338,7 +340,7 @@ func (r *Renderer) surfaceTargets(i int, st gfx.SurfaceTexture, v *gfx.View) (*v
 	if t.filter, err = r.filtering(st.Format); err != nil {
 		return nil, err
 	}
-	if panel || t.filter || !r.surfaceDirect() {
+	if panel || t.filter || r.keepViews || !r.surfaceDirect() {
 		if err := r.ensureCopy(t, st.Format, label); err != nil {
 			return nil, err
 		}
@@ -384,7 +386,11 @@ func (r *Renderer) surfaceDirect() bool {
 // ensureCopy makes the texture that t's passes draw into when a last pass
 // copies it to the view's output.
 func (r *Renderer) ensureCopy(t *viewTargets, format gfx.TextureFormat, label func() string) error {
-	if t.copy != 0 && t.copyFmt != format {
+	use := gfx.TextureRenderTarget | gfx.TextureSampled
+	if r.keepViews {
+		use |= gfx.TextureCopySrc
+	}
+	if t.copy != 0 && (t.copyFmt != format || t.copyUse != use) {
 		r.freeCopy(t)
 	}
 	if t.copy != 0 {
@@ -392,10 +398,10 @@ func (r *Renderer) ensureCopy(t *viewTargets, format gfx.TextureFormat, label fu
 	}
 	var err error
 	if t.copy, err = r.dev.CreateTexture(&gfx.TextureDesc{Label: label() + ".copy", Width: t.nativeBW, Height: t.nativeBH,
-		Format: format, Usage: gfx.TextureRenderTarget | gfx.TextureSampled, Tag: gfx.MemRenderTarget}); err != nil {
+		Format: format, Usage: use, Tag: gfx.MemRenderTarget}); err != nil {
 		return err
 	}
-	t.copyFmt = format
+	t.copyFmt, t.copyUse = format, use
 	if t.blitUniform, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: label() + ".origin", Size: gpuBlitPassSize,
 		Usage: gfx.BufferUniform | gfx.BufferCopyDst, Tag: gfx.MemUniform}); err != nil {
 		r.freeCopy(t)
@@ -415,7 +421,7 @@ func (r *Renderer) freeCopy(t *viewTargets) {
 	r.Defer(t.blitGroup.Resource())
 	r.Defer(t.copy.Resource())
 	r.Defer(t.blitUniform.Resource())
-	t.copy, t.blitGroup, t.blitUniform = 0, 0, 0
+	t.copy, t.blitGroup, t.blitUniform, t.kept = 0, 0, 0, false
 }
 
 // encodeBlit copies a view's picture into its output, for most the swapchain

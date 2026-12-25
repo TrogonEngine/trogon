@@ -52,14 +52,14 @@ func (r *Renderer) prepareVolume(t *viewTargets, env *gfx.Environment) error {
 		}
 	}
 	group, prompt := &v.post, r.shared.white
-	if t.surface && r.hud.scale > 0 {
+	if r.showsHUD(t) {
 		group, prompt = &v.hud, r.hud.texture
 	}
 	air := v.air
 	if h := v.filter; h != nil && h.pipe != 0 {
 		dst := &h.frames[h.write]
 		air, group = dst.color, &dst.post
-		if t.surface && r.hud.scale > 0 {
+		if r.showsHUD(t) {
 			group = &dst.hud
 		}
 	}

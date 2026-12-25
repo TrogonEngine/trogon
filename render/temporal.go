@@ -183,7 +183,7 @@ func (r *Renderer) resolveTemporal(ctx *gfx.PassContext, t *viewTargets, group *
 	// On a cut, seed history but present the normal spatial AA result.
 	if r.frame.TemporalWeight > 0 || r.adapter.Upscale != nil {
 		g, prompt := &dst.plain, r.shared.white
-		if t.surface && r.hud.scale > 0 {
+		if r.showsHUD(t) {
 			g, prompt = &dst.hud, r.hud.texture
 		}
 		if *g == 0 {

@@ -354,6 +354,7 @@ type Renderer struct {
 	allSettings               bool // PrewarmSettings was called
 	opts                      playerOptions
 	vision                    ColorVision
+	keepViews, hideUI         bool // gfx.ViewCapturer
 	post                      postSettings
 	look                      lookState
 	aa                        AntiAliasing
@@ -2145,6 +2146,7 @@ func (r *Renderer) encodeView(p *gfx.FramePacket, i int) error {
 		setup.start(r)
 	}
 	v := &p.Views[i]
+	r.slot(i).kept = false
 	var t *viewTargets
 	var err error
 	if v.Target == gfx.TargetSurface || v.Target == gfx.TargetPanel && v.Width > 0 && v.Height > 0 {
@@ -2291,7 +2293,7 @@ func (r *Renderer) encodeView(p *gfx.FramePacket, i int) error {
 		if e.order == gfx.PassOpaque && ctx.Samples == 1 && t.msColor != 0 {
 			ctx.Color, ctx.DepthTarget, ctx.DepthLoad, ctx.Samples = t.msColor, t.msDepth, gfx.LoadClear, 4
 		}
-		if e.order >= gfx.PassPost && t.role == roleScene {
+		if e.order >= gfx.PassPost && t.role == roleScene || e.order >= gfx.PassUI && r.hideUI {
 			break
 		}
 		if r.builtins && !post && e.order >= gfx.PassPost {
@@ -2346,6 +2348,7 @@ func (r *Renderer) encodeView(p *gfx.FramePacket, i int) error {
 		t.feedbackKey = feedbackKey{r.feedback.depthRevision, v.View, v.Proj, t.w, t.h, len(p.Instances), i}
 	}
 	if t.swap != 0 {
+		t.kept = t.surface && r.keepViews
 		return r.encodeBlit(t)
 	}
 	if t.role == roleTexture {
@@ -2369,7 +2372,7 @@ func (r *Renderer) ReadView(i int, dst []byte) error {
 	if i < 0 || i >= len(r.views) || r.views[i].out == 0 {
 		return fmt.Errorf("render: view %d has not been rendered", i)
 	}
-	if r.views[i].surface {
+	if r.views[i].surface && !r.views[i].kept {
 		return fmt.Errorf("%w: view %d draws to the window surface and cannot be read back", gfx.ErrUnsupported, i)
 	}
 	t := &r.views[i]

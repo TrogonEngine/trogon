@@ -28,6 +28,7 @@ It opens a window with sprites over a 3D scene. Drag a tile with the left button
 | [`scenerender`](scenerender) | Draws a world from the world store and the asset registry |
 | [`window`](window) | The engine's window, which drives the app's frames |
 | [`window/vibration`](window/vibration) | Controller vibration. See [Core's guide](../core/GETTING_STARTED.md#vibrate-the-controller) |
+| [`photo`](photo) | Screenshots and a [photo mode](docs/photo-mode.md) |
 | [`wgpu`](wgpu) | The GPU backend, without cgo |
 | [`null`](null) | The backend that draws nothing, for servers and tests |
 | [`scene2d`](scene2d) | Sprites and tile maps, alone or over a 3D view |
@@ -154,7 +155,7 @@ Run `CGO_ENABLED=0 go run ./cmd/looks`. Move with **Left/Right** between [post-p
 
 For games with a frame budget, [dynamic resolution](docs/dynamic-resolution.md) uses measured frame costs to adjust the scene to 100%, 75% or 50% of each output dimension. The application supplies the measurements.
 
-The player's [colour blindness filter](docs/camera-looks.md#colour-blindness) is for any game.
+The player's [colour blindness filter](docs/camera-looks.md#colour-blindness) and the [photo mode](docs/photo-mode.md) are for any game.
 
 ## Anti-aliasing
 

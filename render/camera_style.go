@@ -378,7 +378,7 @@ func (r *Renderer) printGroup(t *viewTargets) (gfx.BindGroupID, error) {
 		b.Hdr = s.done.id
 	}
 	i := 0
-	if t.surface && r.hud.scale > 0 {
+	if r.showsHUD(t) {
 		i, b.Prompt = 1, r.hud.texture
 	}
 	if s.final[i] == 0 || s.shown[i] != b {

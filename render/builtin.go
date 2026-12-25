@@ -710,7 +710,7 @@ func (p tonemapPass) Encode(ctx *gfx.PassContext) error {
 	if err != nil {
 		return err
 	}
-	if t.surface && r.hud.scale > 0 {
+	if r.showsHUD(t) {
 		group = hud
 	}
 	if lens {
