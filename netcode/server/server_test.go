@@ -212,6 +212,64 @@ func TestRun(t *testing.T) {
 	}
 }
 
+// stalls is a system that stops the server once, and counts the ticks it runs
+// in the 250 ms after.
+type stalls struct {
+	core.BasePlugin
+	resumed time.Time
+	burst   int
+	stop    func()
+}
+
+func (*stalls) ID() string { return "test.stalls" }
+
+func (p *stalls) Build(app *core.App) error {
+	return app.AddSystem(core.FixedUpdate, core.System{Name: "test.stalls", Run: func(*core.SystemCtx) {
+		switch tick := app.Clock().Tick(); {
+		case p.resumed.IsZero():
+			if tick >= 10 {
+				time.Sleep(time.Second)
+				p.resumed = time.Now()
+			}
+		case time.Since(p.resumed) < 250*time.Millisecond:
+			p.burst++
+		default:
+			p.stop()
+		}
+	}})
+}
+
+// After a stall the server makes up for a moment only. The players waited for
+// it, so in more ticks it would hear none of their commands.
+func TestStall(t *testing.T) {
+	listen(t) // skips where there is no UDP
+	ctx, stop := context.WithTimeout(context.Background(), 20*time.Second)
+	defer stop()
+	p := &stalls{stop: stop}
+	err := server.Run(ctx, server.Config{
+		Listen: "127.0.0.1:0", Key: netcode.GenerateKey(), Protocol: "toy",
+		Players: []netcode.PublicKey{netcode.GenerateKey().Public()},
+		Game: func(slots int) (*core.App, *rollback.Session, error) {
+			app := core.NewApp(world.New(), p)
+			if err := app.Start(); err != nil {
+				return nil, nil, err
+			}
+			w, err := app.CreateWorld(core.WorldConfig{Name: "play", Mode: core.WorldPlay, StateHashInterval: -1})
+			if err != nil {
+				return nil, nil, err
+			}
+			s, err := rollback.New(rollback.Config{App: app, World: w, Players: slots})
+			return app, s, err
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.resumed.IsZero() || p.burst > 35 {
+		t.Fatalf("%d ticks in the 250 ms after a stall of 1 s, want about 21", p.burst)
+	}
+}
+
 func TestRunRefuses(t *testing.T) {
 	game := func(int) (*core.App, *rollback.Session, error) { return nil, nil, errors.New("no") }
 	k := netcode.GenerateKey()

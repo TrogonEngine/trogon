@@ -106,7 +106,7 @@ After everyone calls `SetReady`, the first member can call `Start` to take the r
 
 ## Run a dedicated server
 
-`server.Run` hosts a game without a window, GPU, audio or a player at the machine. The server holds slot 0 and never gives a command: the game reads an empty one for it, and the players are slots 1 and up. It decides the ticks, keeps the history and welcomes late or returning players like a player host.
+`server.Run` hosts a game without a window, GPU, audio or a player at the machine. The server holds slot 0 and never gives a command: the game reads an empty one for it, and the players are slots 1 and up. It decides the ticks, keeps the history and welcomes late or returning players like a player host. After a stall it makes up for at most 0.1 seconds.
 
 ```go
 err := server.Run(ctx, server.Config{
