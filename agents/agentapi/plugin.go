@@ -102,6 +102,10 @@ type Config struct {
 	// makes sim.* deterministic.
 	StepOnly bool
 
+	// PlayPace makes play.do run no faster than the game itself. A host with
+	// a window sets it, so that a person can watch.
+	PlayPace bool
+
 	// Entities returns the entity storage of a new world. Nil uses the
 	// world plugin's store, through the plugin's adapter, when a
 	// "world.store" provider is present, and otherwise the plugin's
@@ -324,6 +328,7 @@ type Plugin struct {
 	nextJob    atomic.Uint64  // jobs.go
 	reloading  atomic.Bool    // reload.go: an assets.reload is running
 	files      *fileLog       // files.go; nil if the host watches none
+	play       playControl    // play.go; App goroutine only
 }
 
 // NewPlugin returns the agent API plugin.

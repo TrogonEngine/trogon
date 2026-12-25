@@ -101,6 +101,7 @@ func (p *Plugin) detach(s *session) {
 	}
 	s.ctl.detached = p.now()
 	p.mu.Unlock()
+	p.retirePlayer(s.id) // the game need not wait for a resume
 	time.AfterFunc(resumeGrace+time.Millisecond, p.sweep)
 }
 

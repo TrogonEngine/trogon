@@ -357,6 +357,10 @@ func (b *bridge) callTool(params json.RawMessage) (*toolResult, *rpcError) {
 	switch method {
 	case agent.MethodViewportCapture:
 		return captureResult(result), nil
+	case agent.MethodPlayLook, agent.MethodPlayDo:
+		if bytes.Contains(result, []byte(`"png":`)) {
+			return captureResult(result), nil
+		}
 	case agent.MethodHelpGuide:
 		result = b.clientGuide(result)
 	}

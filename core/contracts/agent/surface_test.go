@@ -159,6 +159,16 @@ var surfaceTypes = map[string]reflect.Type{
 	"FilesReadResult":    reflect.TypeFor[agent.FilesReadResult](),
 	"FilesRestoreParams": reflect.TypeFor[agent.FilesRestoreParams](),
 	"FilesRestoreResult": reflect.TypeFor[agent.FilesRestoreResult](),
+	"Playable":           reflect.TypeFor[agent.Playable](),
+	"PlayAction":         reflect.TypeFor[agent.PlayAction](),
+	"PlayBackParams":     reflect.TypeFor[agent.PlayBackParams](),
+	"PlayDoParams":       reflect.TypeFor[agent.PlayDoParams](),
+	"PlayEvent":          reflect.TypeFor[agent.PlayEvent](),
+	"PlayLog":            reflect.TypeFor[agent.PlayLog](),
+	"PlayLookParams":     reflect.TypeFor[agent.PlayLookParams](),
+	"PlayResult":         reflect.TypeFor[agent.PlayResult](),
+	"PlayStep":           reflect.TypeFor[agent.PlayStep](),
+	"PlayTest":           reflect.TypeFor[agent.PlayTest](),
 }
 
 // surface is the locked API surface. Every map is keyed by name; the

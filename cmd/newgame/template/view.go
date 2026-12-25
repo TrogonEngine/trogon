@@ -65,8 +65,12 @@ func (v *view) Build(app *core.App) error {
 			}
 			meshes := world.Write[gfx.MeshInstance](ctx, store)
 			for i, e := range v.game.Beacons {
+				color := dark
 				if v.game.Lit[i] {
-					meshes.Get(e).Color = bright
+					color = bright
+				}
+				if m := meshes.Get(e); m.Color != color {
+					m.Color = color
 				}
 			}
 		},

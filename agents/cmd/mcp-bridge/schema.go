@@ -67,6 +67,11 @@ var inputs = map[string]any{
 	agent.MethodFilesHistory:         agent.FilesHistoryParams{},
 	agent.MethodFilesRead:            agent.FilesReadParams{},
 	agent.MethodFilesRestore:         agent.FilesRestoreParams{},
+	agent.MethodPlayLook:             agent.PlayLookParams{},
+	agent.MethodPlayDo:               agent.PlayDoParams{},
+	agent.MethodPlayMark:             struct{}{},
+	agent.MethodPlayBack:             agent.PlayBackParams{},
+	agent.MethodPlayRelease:          struct{}{},
 }
 
 // addInputs merges the group's top-level fields and documents which fields
@@ -112,6 +117,19 @@ func fieldSchema(t reflect.Type) map[string]any {
 	}
 	if t == reflect.TypeFor[json.RawMessage]() {
 		return map[string]any{"type": "object"} // inline scenario
+	}
+	if t == reflect.TypeFor[agent.PlayStep]() || t == reflect.TypeFor[agent.PlayTest]() { // small, and not recursive
+		props := map[string]any{}
+		for f := range t.Fields() {
+			name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+			props[name] = fieldSchema(f.Type)
+		}
+		if t == reflect.TypeFor[agent.PlayTest]() {
+			props["at"] = map[string]any{"type": "string", "description": "JSON pointer into the state, such as /player/x"}
+			props["op"] = map[string]any{"type": "string", "enum": []string{"eq", "ne", "lt", "le", "gt", "ge"}}
+			props["value"] = map[string]any{}
+		}
+		return map[string]any{"type": "object", "properties": props, "additionalProperties": false}
 	}
 	switch t.Kind() {
 	case reflect.String:

@@ -42,6 +42,19 @@ one in `saves.Meta`. The [guide](https://github.com/TrogonEngine/trogon/blob/mai
 explains slots for a menu, and [cloud saves and achievements](https://github.com/TrogonEngine/trogon/blob/main/core/online/README.md)
 come on top.
 
+## Let an agent play
+
+```sh
+go run -tags agentapi . -agent /tmp/mygame              # in the window, for you to watch
+go run -tags agentapi . -agent /tmp/mygame -no-window   # the rules alone, at full speed
+```
+
+Any MCP client can then look, play and go back to a mark. The
+[guide](https://github.com/TrogonEngine/trogon/blob/main/agents/GETTING_STARTED.md#let-an-agent-play-your-game)
+shows how to connect it. [game/agents.go](game/agents.go) says what the agent
+sees: keep it to what your player can see. Without the tag none of this is in
+the program.
+
 ## Release for Linux and Windows
 
 Edit `release.json`, commit the game and run this from the SDK checkout.
