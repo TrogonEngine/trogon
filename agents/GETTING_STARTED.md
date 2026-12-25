@@ -142,7 +142,7 @@ Look at the plan first, then restore.
 {"name":"files","arguments":{"op":"restore","under":"scenes/room1.scene","version":"k3v9x2m4q7ab.12","before":true,"dry_run":true}}
 ```
 
-A restore is recorded like any other change. Its answer has an `undo` version, and restoring that brings the files back to how they were. It refuses to start if an older version is missing or damaged, or if the current contents could not be kept. Loaded assets and open scenes do not follow by themselves: call `assets.reload` or `scene.reload`.
+A restore is recorded like any other change. Its answer has an `undo` version, and restoring that brings the files back to how they were. It refuses to start if an older version is missing or damaged, or if the current contents could not be kept. A file comes back with the `.meta` file that holds its ID. Loaded assets and open scenes do not follow by themselves: call `assets.reload` or `scene.reload`.
 
 The history folder starts as a copy of the watched files and grows with each change.
 

@@ -569,6 +569,26 @@ func (l *Log) at(seq uint64, dir string) (map[string]file, error) {
 	return files, nil
 }
 
+// Versions returns every version of the file p, newest first. The last one is
+// how the history found it, without a Change, if the file existed then.
+func (l *Log) Versions(p string) ([]Record, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.err != nil {
+		return nil, l.err
+	}
+	var rows []Record
+	for _, r := range slices.Backward(l.records) {
+		if r.Path == p {
+			rows = append(rows, r)
+		}
+	}
+	if f := l.base[p]; f.exists {
+		rows = append(rows, Record{Seq: l.oldest(), Path: p, Time: l.since.UTC(), Size: f.size, Kept: f.hash != "", file: f})
+	}
+	return rows, nil
+}
+
 // Read returns the contents of a file as it was after change seq, at most
 // limit bytes, and its whole size.
 func (l *Log) Read(seq uint64, p string, limit int64) ([]byte, int64, error) {
@@ -597,7 +617,7 @@ func (l *Log) Read(seq uint64, p string, limit int64) ([]byte, int64, error) {
 
 // Restore gives the files below dir the state they had after change seq:
 // it writes older contents back, brings back deleted files and deletes files
-// added since. The restore is recorded as changes of its own, so it can be
+// added since. A file keeps the .meta file that holds its ID. The restore is recorded as changes of its own, so it can be
 // undone the same way. It returns those changes. With dry it writes nothing.
 //
 // It changes nothing unless every old version is available and every current
@@ -617,13 +637,19 @@ func (l *Log) Restore(seq uint64, dir string, limit int, dry bool) ([]Record, er
 	if err != nil {
 		return nil, err
 	}
+	// The path of one file brings its ID along.
+	in := func(p string) bool { return under(p, dir) || dir != "" && p == dir+metaSuffix }
+	if metas, _ := l.at(seq, dir+metaSuffix); dir != "" {
+		maps.Copy(want, metas)
+	}
+	l.keepIDs(seq, want)
 	// The watcher may not have told of the last saves yet. Keep them.
 	touched := map[string]bool{}
 	for p := range want {
 		touched[p] = true
 	}
 	for p := range l.known {
-		if under(p, dir) {
+		if in(p) {
 			touched[p] = true
 		}
 	}
@@ -700,6 +726,35 @@ func (l *Log) Restore(seq uint64, dir string, limit int, dry bool) ([]Record, er
 		}
 	}
 	return done, failed
+}
+
+// metaSuffix names the file beside an asset that holds its ID.
+const metaSuffix = ".meta"
+
+// keepIDs lets every file of want keep its ID. The .meta file is written
+// after the file itself, so a version may lie between the two. Without it the
+// file would get a new ID, and nothing that uses it would find it.
+func (l *Log) keepIDs(seq uint64, want map[string]file) {
+	later := map[string]file{} // the first version of each .meta file after seq
+	for _, r := range slices.Backward(l.records) {
+		if r.Seq <= seq {
+			break
+		}
+		if r.file.exists && strings.HasSuffix(r.Path, metaSuffix) {
+			later[r.Path] = r.file
+		}
+	}
+	for _, p := range slices.Collect(maps.Keys(want)) {
+		meta := p + metaSuffix
+		if strings.HasSuffix(p, metaSuffix) || want[meta].exists {
+			continue
+		}
+		if now := l.known[meta]; now.exists {
+			want[meta] = now
+		} else if f := later[meta]; f.exists {
+			want[meta] = f
+		}
+	}
 }
 
 func rank(change string) int {

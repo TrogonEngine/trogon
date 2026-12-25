@@ -409,3 +409,35 @@ func TestKeepsMode(t *testing.T) {
 		t.Errorf("%v, %v", info.Mode(), err)
 	}
 }
+
+// The .meta file with the ID of an asset is written after the asset.
+func TestRestoreKeepsID(t *testing.T) {
+	f := history(t, kept(t), nil)
+	added := f.save("rock.glb", "rock")
+	f.save("rock.glb.meta", "id 1")
+	f.save("rock.glb", "rock two")
+	all := map[string]string{"rock.glb": "rock", "rock.glb.meta": "id 1"}
+	f.restore(added, "rock.glb")
+	f.want(all)
+	f.remove("rock.glb")
+	f.remove("rock.glb.meta")
+	f.restore(added, "rock.glb")
+	f.want(all)
+	f.restore(added, "")
+	f.want(all)
+	if len(f.restore(0, "rock.glb")) != 2 {
+		t.Error("the ID of a file that is gone stays")
+	}
+	f.want(map[string]string{})
+}
+
+func TestVersions(t *testing.T) {
+	f := history(t, kept(t), map[string]string{"a": "one"})
+	f.save("a", "two!")
+	f.save("b", "b")
+	f.remove("a")
+	rows, err := f.Versions("a")
+	if err != nil || len(rows) != 3 || rows[0].Change != Deleted || rows[1].Change != Edited || rows[2].Change != "" || rows[2].Seq != 0 || rows[2].Size != 3 {
+		t.Errorf("%+v, %v", rows, err)
+	}
+}
