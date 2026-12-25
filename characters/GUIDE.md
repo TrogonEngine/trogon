@@ -85,7 +85,7 @@ go test ./...
 
 Trogon is before 1.0, so a release can change an API or a file format in place. The engine modules share one [version](../VERSION) and tag. See the [release policy](https://trogonengine.github.io/docs/trogon/versions/).
 
-[MIT](LICENSE).
+[GPL v3](../LICENSE).
 
 ### Close-ups and crowds
 

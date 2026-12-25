@@ -22,10 +22,15 @@ Open `cubes.png` and [compare it with the reference image](https://trogonengine.
 
 - [Create a game](https://trogonengine.github.io/docs/trogon/getting-started/) and test its first route.
 - [Edit a scene in Studio](https://trogonengine.github.io/docs/tutorials/studio/) or [play Waterworks](https://trogonengine.github.io/docs/tutorials/waterworks/).
-- [Run the SDK demos](GETTING_STARTED.md) for terrain, crowds and multiplayer. For Pine Crossing, use the [pinned integration workspace](workspace/README.md).
+- [Run the SDK demos](GETTING_STARTED.md) for terrain, crowds and multiplayer.
+- [Play Pine Crossing](examples/expedition/README.md) in Studio and change its two workers while it runs.
 - [Break the gate in Spillway](examples/spillway/README.md) to see a storm, a flood, floating debris and GPU fire in the local engine workspace.
 - [Glide over Dunes](examples/dunes/README.md) to follow gusts across sweeping sand ridges and through shafts of sunlight.
 - [Look at MaterialX materials](examples/materialx/README.md) from your own files before they go into a game.
 - [Work on the engine](https://trogonengine.github.io/docs/trogon/modules/) and read the [contribution guide](CONTRIBUTING.md).
 
 Before 1.0, APIs and file formats can change between releases. Check the [version policy](https://trogonengine.github.io/docs/trogon/versions/) before upgrading.
+
+## License
+
+[GNU General Public License, version 3](LICENSE). A game that you give to others with engine code in it must come with its source under the same license.
