@@ -29,7 +29,7 @@ python3 -B packaging/game.py build ../mygame ../mygame-dist --version v0.1.0
 python3 -B packaging/game.py check ../mygame ../mygame-dist
 ```
 
-The new directory holds a ZIP for each system, a `.deb`, a Windows `setup.exe` and `SHA256SUMS`. The Windows program carries the icon and DPI settings. The build uses the committed files and the published modules in `go.mod`, without any `go.work`. It stops on uncommitted changes or local module replacements. Pass `--allow-modified` to try out uncommitted changes. `check` verifies the files and starts the archive for the current system.
+The new directory holds a ZIP for each system, a `.deb`, a Windows `setup.exe` and `SHA256SUMS`. The Windows program carries the icon and DPI settings. The build uses the committed files and the published modules in `go.mod`, without any `go.work`. It stops on uncommitted changes or local module replacements. Files in Git LFS have to be downloaded: it refuses their pointers. Pass `--allow-modified` to try out uncommitted changes. `check` verifies the files and starts the archive for the current system.
 
 To publish from GitHub, add this workflow to the game as `.github/workflows/release.yml`.
 

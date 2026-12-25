@@ -1,9 +1,12 @@
 import json
+import os
 from pathlib import Path
+import shutil
 import struct
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 import desktop
@@ -96,6 +99,34 @@ class GameTests(unittest.TestCase):
         self.assertEqual({p.name for p in copy.iterdir()},
                          {".git", "go.mod", "main.go", "new.go", "data", game.CONFIG})
         self.assertEqual((copy / "data").read_text(), "now a file")
+
+    def test_lfs_pointer(self):
+        pointer = game.LFS_POINTER + b"v1\noid sha256:" + b"0" * 64 + b"\nsize 5\n"
+        (self.game / ".gitattributes").write_text("*.png filter=lfs diff=lfs merge=lfs -text\n")
+        (self.game / "art").mkdir()
+        (self.game / "art/sky.png").write_bytes(pointer)
+        (self.game / "notes.txt").write_bytes(pointer)  # not in LFS
+        # As on a computer without Git LFS.
+        off = ["-c", "filter.lfs.process=", "-c", "filter.lfs.clean=cat", "-c", "filter.lfs.smudge=cat",
+               "-c", "filter.lfs.required=false"]
+        self.git(*off, "add", ".")
+        self.git(*off, "commit", "-qm", "art")
+        with self.assertRaisesRegex(ValueError, "LFS pointers") as caught:
+            game.build(self.game, self.root / "dist")
+        self.assertEqual(str(caught.exception).splitlines()[1:], ["art/sky.png"])
+        self.assertFalse((self.root / "dist").exists())
+
+    @unittest.skipUnless(shutil.which("git-lfs"), "requires git-lfs")
+    def test_lfs_file(self):
+        with patch.dict(os.environ, HOME=str(self.root), GIT_CONFIG_NOSYSTEM="1"):
+            subprocess.run(["git", "lfs", "install", "--skip-repo"], check=True, stdout=subprocess.DEVNULL)
+            self.git("lfs", "track", "*.png")
+            (self.game / "sky.png").write_bytes(b"sky")
+            self.commit()
+            pointer = subprocess.check_output(["git", "show", "HEAD:sky.png"], cwd=self.game)
+            self.assertTrue(pointer.startswith(game.LFS_POINTER))
+            game.snapshot(self.game, self.root / "copy", False)
+        self.assertEqual((self.root / "copy/sky.png").read_bytes(), b"sky")
 
     def test_local_modules(self):
         lib = self.game / "lib"
