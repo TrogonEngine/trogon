@@ -200,12 +200,31 @@ func TestSQLClusterList(t *testing.T) {
 	}
 }
 
+// PostgreSQL refuses to create a table that another server creates at the
+// same time. The next try finds it.
+func TestSQLClusterCreateRace(t *testing.T) {
+	store := &memoryPools{rows: map[string]poolRow{}, busy: 2}
+	db := sql.OpenDB(store)
+	defer db.Close()
+	if _, err := NewSQLCluster(t.Context(), db, "test", 32); err != nil {
+		t.Fatal(err)
+	}
+	store.busy = 100
+	if _, err := NewSQLCluster(t.Context(), db, "test", 32); err == nil {
+		t.Fatal("ignored a database that never creates the table")
+	}
+	if tries := 100 - store.busy; tries != 4 {
+		t.Fatalf("tried %d times", tries)
+	}
+}
+
 // memoryPools is a database/sql driver for the few statements the shared
 // directory uses outside of Start, so these tests need no database module.
 type memoryPools struct {
 	mu   sync.Mutex
 	rows map[string]poolRow
 	down bool
+	busy int // table creations to refuse
 }
 
 type poolRow struct {
@@ -228,6 +247,9 @@ func (m memoryConn) ExecContext(_ context.Context, query string, args []driver.N
 	switch {
 	case m.down:
 		return nil, errors.New("database is down")
+	case strings.HasPrefix(query, "CREATE TABLE") && m.busy > 0:
+		m.busy--
+		return nil, errors.New("duplicate key value violates unique constraint")
 	case strings.HasPrefix(query, "CREATE TABLE"):
 		return driver.RowsAffected(0), nil
 	case strings.HasPrefix(query, "INSERT INTO trogon_lobby("):

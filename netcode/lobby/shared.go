@@ -47,13 +47,10 @@ func NewSQLCluster(ctx context.Context, db *sql.DB, pool string, maxRooms int) (
 	if maxRooms < 1 {
 		return nil, ErrCapacity
 	}
-	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS trogon_lobby (
-		pool TEXT PRIMARY KEY, capacity BIGINT NOT NULL,
-		revision BIGINT NOT NULL, snapshot TEXT NOT NULL)`); err != nil {
-		return nil, err
-	}
-	if _, err := db.ExecContext(ctx, createReceipts); err != nil {
-		return nil, err
+	for _, table := range []string{createPools, createReceipts} {
+		if err := createTable(ctx, db, table); err != nil {
+			return nil, err
+		}
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO trogon_lobby(pool,capacity,revision,snapshot)
 		VALUES ($1,$2,0,'{}') ON CONFLICT(pool) DO NOTHING`, pool, maxRooms); err != nil {
@@ -64,6 +61,27 @@ func NewSQLCluster(ctx context.Context, db *sql.DB, pool string, maxRooms int) (
 		return nil, err
 	}
 	return &Cluster{shared: s}, nil
+}
+
+const createPools = `CREATE TABLE IF NOT EXISTS trogon_lobby (
+	pool TEXT PRIMARY KEY, capacity BIGINT NOT NULL,
+	revision BIGINT NOT NULL, snapshot TEXT NOT NULL)`
+
+// createTable runs a CREATE TABLE IF NOT EXISTS. PostgreSQL refuses it when
+// another server creates the same table at that moment, so it tries again.
+func createTable(ctx context.Context, db *sql.DB, query string) error {
+	const retries = 3
+	for attempt := 0; ; attempt++ {
+		_, err := db.ExecContext(ctx, query)
+		if err == nil || attempt == retries {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(20 * time.Millisecond << attempt):
+		}
+	}
 }
 
 var errSnapshot = errors.New("lobby: invalid shared directory snapshot")
