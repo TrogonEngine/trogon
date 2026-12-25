@@ -173,6 +173,6 @@ GOWORK=off CGO_ENABLED=0 go test -short ./...
 
 ## Releases and license
 
-Trogon is before 1.0, so a release can change an API or a file format in place. Each module has its own [version](VERSION) and tag. The [SDK](https://trogonengine.github.io/docs/trogon/) tests updates before it adopts them. See the [release policy](https://trogonengine.github.io/docs/trogon/versions/).
+Trogon is before 1.0, so a release can change an API or a file format in place. The engine modules share one [version](../VERSION) and tag. See the [release policy](https://trogonengine.github.io/docs/trogon/versions/).
 
 No license has been chosen for this module yet.
