@@ -78,7 +78,7 @@ func New(c Config) (*UI, error) {
 func ScreenName(file string) string { return strings.TrimSuffix(path.Base(file), screen.Ext) }
 
 // The buttons of a gamepad as the W3C numbers them, by place, and the left
-// stick pushed far as the engine's gamepad plugins report it.
+// stick pushed far as the engine's window reports it.
 var pad = map[uint16]game.Button{
 	0: game.Accept, 1: game.Back, 4: game.Previous, 5: game.Next, 9: game.Menu,
 	12: game.Up, 13: game.Down, 14: game.Left, 15: game.Right,

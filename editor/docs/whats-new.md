@@ -151,8 +151,9 @@ These are the changes since v0.2.0. The [changelog](../../CHANGELOG.md) lists ev
 - UI Design: turn selected widgets into a part that other screens can use, with **Make a reusable part**
 - UI Design: lock and hide widgets in **Structure**
 - UI Design: see a button as it looks at rest, under the pointer, pressed, with the focus and turned off
-- UI Design: play a screen with the keyboard, the mouse or, on Linux, a gamepad. Marks show where the focus goes next, and buttons open other screens
+- UI Design: play a screen with the keyboard, the mouse or a gamepad (not on macOS). Marks show where the focus goes next, and buttons open other screens
 - UI Design: **Play over the scene** runs the open scene under the screen, as the player sees it
+- Play gives gamepads to the project's own program too, one for each local player. The starter game walks, turns and jumps with one
 - **Terrains** for tile maps: the edge and corner tiles follow while you paint
 - **Solid** for the layers of a tile map
 - **Check the sound**: play a scenario of the game and see which events could be heard

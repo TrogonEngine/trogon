@@ -1,0 +1,42 @@
+package gamepreview
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/editor/internal/framepipe"
+)
+
+// A game that starts, or starts again after a build, learns which gamepads are
+// there and what they hold.
+func TestPadsReachTheGame(t *testing.T) {
+	h := &Host{}
+	pad := func(kind core.InputKind, n uint8, code uint16, x float32) core.InputEvent {
+		ev := core.InputEvent{Kind: kind, Device: core.DeviceGamepad, Pad: n, Code: code, X: x}
+		h.Input(ev)
+		return ev
+	}
+	one := pad(core.InputConnect, 1, 0, 1)
+	two := pad(core.InputConnect, 2, 0, 0)
+	pad(core.InputPress, 1, 0, 0)
+	held := pad(core.InputPress, 2, 0, 0)
+	pad(core.InputRelease, 1, 0, 0) // the other one still holds it
+	h.resync()
+	if want := []core.InputEvent{{Kind: core.InputReset}, one, two, held}; !slices.Equal(h.pending, want) {
+		t.Fatalf("%+v", h.pending)
+	}
+	pad(core.InputDisconnect, 2, 0, 0)
+	h.resync()
+	if want := []core.InputEvent{{Kind: core.InputReset}, one}; !slices.Equal(h.pending, want) {
+		t.Fatalf("%+v", h.pending)
+	}
+	// The sticks move on while the game is paused.
+	h.pending = nil
+	for i := range 2 * framepipe.MaxEvents {
+		pad(core.InputAxis, 1, uint16(i%4), float32(i))
+	}
+	if len(h.pending) != 4 || h.pending[3].X != 2*framepipe.MaxEvents-1 {
+		t.Fatalf("%d events", len(h.pending))
+	}
+}

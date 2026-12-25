@@ -13,7 +13,6 @@ import (
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/editor/gameui"
-	"github.com/trogonengine/trogon/editor/internal/gamepad"
 	"github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/ui/screen"
 )
@@ -22,7 +21,6 @@ import (
 // sees them.
 type overScreens struct {
 	ui    *gameui.UI
-	pads  *gamepad.Reader
 	at    image.Rectangle // in pixels of the window
 	img   *image.RGBA     // as drawn last
 	last  time.Time
@@ -137,9 +135,6 @@ func (e *studio) startOver() error {
 	if e.play == nil {
 		return errors.New(e.status)
 	}
-	if e.win != nil {
-		o.pads = gamepad.Open(gamepad.Config{})
-	}
 	e.status = "Playing " + filepath.Base(e.scene.Path) + " under " + name + "    /    Changes are temporary"
 	return nil
 }
@@ -151,9 +146,6 @@ func (e *studio) closeOver() {
 	}
 	e.playing.over = nil
 	o.ui.CloseAll()
-	if o.pads != nil {
-		o.pads.Close()
-	}
 }
 
 // stepOver runs between frames.
@@ -161,11 +153,6 @@ func (e *studio) stepOver(now time.Time) {
 	o := e.playing.over
 	if o == nil || e.play == nil {
 		return
-	}
-	if o.pads != nil {
-		for _, ev := range o.pads.Poll(!e.access.inactive) {
-			o.ui.Input(ev)
-		}
 	}
 	if !o.last.IsZero() {
 		o.ui.Step(now.Sub(o.last))

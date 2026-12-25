@@ -77,6 +77,7 @@ func (e *studio) startGame() {
 	e.leaveControls()
 	e.ctrl = false
 	e.game.host = h
+	e.plugPads()
 	h.Slow(playSpeeds[e.playing.slow].part)
 	e.held = false
 	e.status = "Building Go preview…"
