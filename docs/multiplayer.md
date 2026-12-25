@@ -124,6 +124,31 @@ clip := &audio.Clip{Stream: talker} // a sound like any other, also with a place
 - Speech takes about 11 kB a second for each player who is heard.
 - Echo and noise are not removed. Players with loudspeakers should use a key.
 
+## Let players join from a browser
+
+A browser cannot send UDP. [`websocket`](../netcode/websocket/doc.go) carries the same sessions over WebSocket, so players in a browser and others meet on one server.
+
+```go
+// The server. RunWorld and Run both take a Transport.
+cfg.Transport = func(udp netcode.Transport) (netcode.Transport, error) {
+	ws = websocket.NewServer(udp, websocket.Config{})
+	mux.Handle("/play", ws) // beside the page of the game
+	return ws, nil
+}
+err := server.RunWorld(ctx, cfg)
+_ = ws.Close() // after RunWorld has told the players
+
+// The player's program. In a browser "/play" is enough.
+connection, err := websocket.Dial("wss://example.com/play")
+endpoint, err := netcode.NewEndpoint(connection, config)
+peer, err := endpoint.Dial(0, websocket.ServerAddr(), serverKey)
+```
+
+- **Certificate.** A page that came over https may open only `wss` addresses, so that server needs a certificate. The session is encrypted without one too.
+- **Pages.** Only a page from the same host may connect. Name others in `Origins`.
+- **Delay.** WebSocket runs over TCP. When something is lost, all that follows waits about one round trip. Prefer UDP for players who have it.
+- **Limits.** Players in browsers need a server: they cannot join a game that another player hosts, unless that program serves HTTP. `Client` does not connect again by itself.
+
 ## Check a live connection between processes
 
 [The loopback test](../examples/multiplayer/process_test.go) starts a second process and binds both UDP sockets to `127.0.0.1` on ports chosen by the OS. The parent passes a fresh invitation through the guest's standard input. All game traffic then travels over UDP.
@@ -154,6 +179,7 @@ This check ran on Linux amd64 with QEMU 10.2.2 emulating arm64. Physical arm64 h
 | `github.com/trogonengine/trogon/netcode/replicate` | A world that the server owns, and the part of it that each player sees |
 | `github.com/trogonengine/trogon/netcode/voice` | Speech of the players: coding, silence, late and lost pieces |
 | `github.com/trogonengine/trogon/netcode/directory` | Browse running games by match, region and free slots over HTTP |
+| `github.com/trogonengine/trogon/netcode/websocket` | Sessions over WebSocket, for players in a browser |
 | `github.com/trogonengine/trogon/netcode/server` | A dedicated server: no window, GPU, audio or local player |
 | `github.com/trogonengine/trogon/netcode/traverse` | Address discovery, hole punching and a relay through your own introducer |
 

@@ -71,6 +71,7 @@ var sdk = []recipe{
 	{"Vehicles, cars and suspension", "physics/rigid", "Vehicle", "Combine a chassis body with wheels, controls and wheel contacts. See physics/rigid for anti-roll support."},
 	{"Multiplayer lobby, matchmaking and game discovery", "trogon/netcode/lobby", "Queue", "Group players and assemble a roster. Use trogon/netcode/directory for server listings. See trogon/docs/multiplayer.md."},
 	{"Server-owned world, replication and client prediction", "netcode/replicate", "Server", "Track entities on the server and show each player what is near with a View. Move the player's own entity with a Predictor. See docs/multiplayer.md."},
+	{"Multiplayer in a browser over WebSocket", "netcode/websocket", "Server", "Put a Server before the UDP transport and Dial it from the player's page. See docs/multiplayer.md."},
 	{"Voice chat, microphone speech and push to talk", "netcode/voice", "Encoder", "Encode recorded speech and send it with netcode.Peer.SendVoice. Play each other player with a Talker as an audio stream. See docs/multiplayer.md."},
 	{"Dedicated server for a shared world, with saves", "netcode/server", "RunWorld", "Run a server that owns its world. It handles players, voices, saves and the directory. See docs/multiplayer.md."},
 	{"Networking, dedicated servers and saves", "trogon/netcode/server", "Config", "Use the dedicated server configuration for a hosted match. See trogon/netcode/server/README.md for persistence."},
