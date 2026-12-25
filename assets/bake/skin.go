@@ -159,11 +159,11 @@ func (im *gltfImport) motion(m *assets.Model, nodes map[int]uint32) error {
 		}
 		var matrices [][4][4]float32
 		if skin.InverseBindMatrices != nil {
-			a, err := im.accessor(*skin.InverseBindMatrices, len(skin.Joints))
+			a, err := im.accessor(*skin.InverseBindMatrices, min(im.lim.MaxNodes, 65536))
 			if err != nil {
 				return err
 			}
-			if a.Count != len(skin.Joints) {
+			if a.Count < len(skin.Joints) { // more are allowed, and unused
 				return corrupt("wrong inverse bind count")
 			}
 			matrices, err = modeler.ReadInverseBindMatrices(d, a, nil)
@@ -208,12 +208,20 @@ func (im *gltfImport) motion(m *assets.Model, nodes map[int]uint32) error {
 			clip.Name = fmt.Sprintf("clip/%d", i)
 		}
 		for _, ch := range a.Channels {
-			if ch == nil || ch.Target.Node == nil || ch.Sampler < 0 || ch.Sampler >= len(a.Samplers) || a.Samplers[ch.Sampler] == nil {
+			if ch == nil || ch.Sampler < 0 || ch.Sampler >= len(a.Samplers) || a.Samplers[ch.Sampler] == nil {
 				return corrupt("animation %d invalid target or sampler", i)
+			}
+			if ch.Target.Node == nil { // left to an extension
+				im.warn(fmt.Sprintf("animation %q", clip.Name), "animation %q: a channel targets no node; not baked", clip.Name)
+				continue
 			}
 			n, ok := nodes[*ch.Target.Node]
 			if !ok {
-				return corrupt("unreachable animation node %d", *ch.Target.Node)
+				if *ch.Target.Node < 0 || *ch.Target.Node >= len(d.Nodes) {
+					return corrupt("animation %d targets node %d of %d", i, *ch.Target.Node, len(d.Nodes))
+				}
+				im.warn(fmt.Sprintf("animation %q node %d", clip.Name, *ch.Target.Node), "animation %q: node %d is not in the baked scene; its channels are not baked", clip.Name, *ch.Target.Node)
+				continue
 			}
 			if ch.Target.Path == gltf.TRSWeights {
 				targets := len(m.Nodes[n].Morphs)
