@@ -24,7 +24,7 @@ Waterworks remains a playable example. Its scenarios exercise the engine from a 
 
 | Folder or repository | Owns | Example of a change to route elsewhere |
 | --- | --- | --- |
-| [trogon](https://github.com/TrogonEngine/trogon) | The engine folders below, their composition in the root packages, multiplayer in `netcode`, packaging and the headless host | A pump puzzle belongs in Waterworks |
+| [trogon](https://github.com/TrogonEngine/trogon) | The engine folders below, their composition in the root packages, multiplayer in `netcode`, the optional Steam connection in `steam`, packaging and the headless host | A pump puzzle belongs in Waterworks |
 | [core](https://github.com/TrogonEngine/trogon/tree/main/core) | Runtime, contracts, world, scheduler, scripts, replay and engine schema | A game-specific component stays in its project |
 | [render](https://github.com/TrogonEngine/trogon/tree/main/render) | Platform integration, scene extraction, shadows, materials, window surfaces, null and GPU backends | Reproducible device faults go through the fork process below |
 | [assets](https://github.com/TrogonEngine/trogon/tree/main/assets) | Source formats, import, baking, dependency tracking and hot reload | The browser and drag interactions live in editor |

@@ -63,7 +63,7 @@ func TestNetcode(t *testing.T) {
 	defer server.Close()
 
 	var asked []ID // on the server's thread, read after the last frame
-	host, err := server.Transport(TransportConfig{Accept: func(id ID) bool { asked = append(asked, id); return true }})
+	host, err := server.Transport(TransportConfig{Accept: func(id ID) bool { asked = append(asked, id); return server.ID() == theServer }})
 	if err != nil {
 		t.Fatal(err)
 	}
