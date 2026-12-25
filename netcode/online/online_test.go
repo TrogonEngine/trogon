@@ -70,6 +70,7 @@ type table struct {
 	port      uint16
 	configure func(*player, *online.Config)
 	command   func(player int, tick uint64) []byte // what a player does
+	frame     time.Duration                        // between ticks
 
 	open     bool                    // every endpoint authorizes everyone
 	addrs    []netip.AddrPort        // of every player's endpoint
@@ -84,7 +85,7 @@ func newTable(t *testing.T, players int, link netcode.Link) *table {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := &table{t: t, net: net, players: make([]*player, players), port: 100,
+	b := &table{t: t, net: net, players: make([]*player, players), port: 100, frame: time.Second / 60,
 		addrs: make([]netip.AddrPort, players), failed: make([]error, players)}
 	for range players {
 		k := netcode.GenerateKey()
@@ -157,7 +158,7 @@ func (b *table) connect(i int, p *player) {
 
 // run plays for some seconds. Players press another key now and then.
 func (b *table) run(d time.Duration) error {
-	for until := b.now + d; b.now < until; b.now += time.Second / 60 {
+	for until := b.now + d; b.now < until; b.now += b.frame {
 		for i, p := range b.players {
 			if p == nil {
 				continue
@@ -288,6 +289,37 @@ func TestLatecomerKeepsMoving(t *testing.T) {
 				t.Errorf("the latecomer stood still for %d frames", most)
 			}
 		})
+	}
+}
+
+// Games of other tick rates pace a latecomer as well: a round trip takes more
+// ticks in a faster one.
+func TestLatecomerTickRates(t *testing.T) {
+	for _, rate := range []time.Duration{30, 128, 240} {
+		for _, delay := range []time.Duration{20 * time.Millisecond, 50 * time.Millisecond, 100 * time.Millisecond} {
+			t.Run(fmt.Sprint(int(rate), "Hz ", delay), func(t *testing.T) {
+				b := newTable(t, 2, netcode.Link{Delay: delay})
+				b.frame = time.Second / rate
+				b.start(0)
+				b.must(10 * time.Second)
+				one := b.start(1)
+				playing, still := false, 0
+				for range 10 * int(rate) {
+					was := one.s.Tick()
+					b.must(b.frame)
+					playing = playing || one.g.Connected(0) && one.g.Behind() == 0 && was > 0
+					if playing && one.s.Tick() == was {
+						still++
+					}
+				}
+				if !playing {
+					t.Fatal("the latecomer does not play")
+				}
+				if still > 0 {
+					t.Errorf("the latecomer stood still in %d frames", still)
+				}
+			})
+		}
 	}
 }
 
