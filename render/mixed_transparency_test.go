@@ -429,6 +429,7 @@ func TestMixedTransparencyFallback(t *testing.T) {
 			if err := r.PrewarmBuiltins(); err != nil {
 				t.Fatal(err)
 			}
+			waitPipelines(t, r) // the two materials build in the background
 			p := packet([]gfx.MeshID{id}, 1025)
 			for i := range p.Instances {
 				p.Instances[i].Transform = mgl32.Translate3D(0, 0, -4)
