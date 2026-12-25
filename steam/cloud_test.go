@@ -5,15 +5,17 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/trogonengine/trogon/core/online"
 	"github.com/trogonengine/trogon/core/saves"
 )
 
-// store returns an empty store of saves, a computer of its own.
+// store returns an empty store of saves, a computer of its own. Its clock
+// stands still, so that saves of alike payloads have one size.
 func store(t *testing.T) *saves.Store {
 	t.Helper()
-	s, err := saves.Open(saves.Config{Dir: t.TempDir()})
+	s, err := saves.Open(saves.Config{Dir: t.TempDir(), Now: func() time.Time { return time.Unix(1, 0) }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,4 +108,35 @@ func TestCloud(t *testing.T) {
 	if _, err := cloud.List(ctx); !errors.Is(err, online.ErrOffline) {
 		t.Errorf("switched off: %v", err)
 	}
+}
+
+// TestCloudSameSecond changes a slot faster than the times of its file tell.
+func TestCloudSameSecond(t *testing.T) {
+	c := openClient(t)
+	ctx := t.Context()
+	cloud := c.Cloud()
+	one, first := save(t, "1")
+	two, second := save(t, "2")
+	if len(one) != len(two) {
+		t.Fatalf("the saves have %d and %d bytes", len(one), len(two))
+	}
+	holds := func(revision string) {
+		t.Helper()
+		list, err := cloud.List(ctx)
+		ok(t, err)
+		if !slices.Equal(list, []online.CloudSave{{Slot: "slot-1", Revision: revision}}) {
+			t.Errorf("got %v, want %s", list, revision)
+		}
+	}
+	fake(t, c, "same_second", "1")
+	ok(t, cloud.Upload(ctx, "slot-1", first, one, ""))
+	holds(first)
+	ok(t, cloud.Upload(ctx, "slot-1", second, two, first))
+	if err := cloud.Delete(ctx, "slot-1", first); !errors.Is(err, saves.ErrChanged) {
+		t.Errorf("deleted a newer save: %v", err)
+	}
+	holds(second)
+	ok(t, cloud.Delete(ctx, "slot-1", second))
+	ok(t, cloud.Upload(ctx, "slot-1", first, one, ""))
+	holds(first)
 }

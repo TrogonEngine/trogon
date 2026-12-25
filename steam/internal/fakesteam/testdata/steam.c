@@ -36,7 +36,7 @@ static bool running, manual;
 static pthread_t owner[3]; // the thread that opened each pipe
 
 // Switches.
-static bool logged_on = true, cloud = true, overlay = true, hold;
+static bool logged_on = true, cloud = true, overlay = true, hold, same_second;
 static uint64 quota = 1000000;
 static int store_result = OK, write_result = OK;
 static char item_folder[512];
@@ -172,6 +172,7 @@ static void set(const char *key, const char *value) {
 	else if (!strcmp(key, "cloud")) cloud = n;
 	else if (!strcmp(key, "overlay")) overlay = n;
 	else if (!strcmp(key, "hold")) hold = n;
+	else if (!strcmp(key, "same_second")) same_second = n; // file times stand still
 	else if (!strcmp(key, "quota")) quota = n;
 	else if (!strcmp(key, "store_result")) store_result = n;
 	else if (!strcmp(key, "write_result")) write_result = n;
@@ -349,7 +350,7 @@ API uint64 SteamAPI_ISteamRemoteStorage_FileWriteAsync(void *self, const char *n
 	if (result == OK) {
 		free(f->data);
 		strcpy(f->name, name);
-		f->data = malloc(size + 1), f->size = size, f->time = file_time++;
+		f->data = malloc(size + 1), f->size = size, f->time = same_second ? file_time : file_time++;
 		memcpy(f->data, data, size);
 	}
 	return finish(1331, &result, sizeof result);
