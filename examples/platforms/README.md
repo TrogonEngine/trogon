@@ -21,6 +21,14 @@ go run ./examples/platforms -window
 
 The sphere rises and falls once a second and the near row of cubes slides out and back every three seconds. The title bar counts the arrivals and each new count is printed, as in `tick 91: 9 arrivals`. Close the window to quit, or pass `-seconds 10` to quit after ten seconds. The last line printed is `window closed after 600 ticks and 600 frames drawn: 7 platforms, 55 arrivals`, with your own numbers. `-out`, `-ticks` and `-backend` do not apply with `-window`.
 
+To check the sound without a sound card, run a [scenario](testdata/scenarios/arrivals.json) and read the report.
+
+```sh
+go run ./examples/platforms -listen examples/platforms/testdata/scenarios/arrivals.json
+```
+
+[Sounds](sound.go) plays a clip at each arrival and [listen.go](listen.go) records it. The scenario allows six voices, too few for the eight sounds at tick 90. The report shows which arrivals lost their voice, which were masked, and a chime that is heard 418 ms late because it had to wait for a free voice. Agents get the same report from [`audio.listen`](../../agents/GETTING_STARTED.md#check-the-sound-of-a-game).
+
 What to copy into a game:
 
 - Register per-world systems through `world.Systems` in `Build`. Declare every component the system writes, or start-up fails when another system touches it unordered.

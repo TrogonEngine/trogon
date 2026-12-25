@@ -40,6 +40,7 @@ type voice struct {
 }
 type Mixer struct {
 	paths                 *[MaxVoices]spatialPath
+	tap                   *tap // a Recorder listens to each voice
 	scratch               mixScratch
 	queue                 [Capacity]a.Command
 	kits                  [Capacity]*kit

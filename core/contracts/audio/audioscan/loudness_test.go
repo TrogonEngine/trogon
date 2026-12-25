@@ -1,4 +1,4 @@
-package bake
+package audioscan
 
 import (
 	"math"
@@ -49,6 +49,33 @@ func TestLoudnessRejectsPartialAndInvalidSamples(t *testing.T) {
 		}
 		if err := m.Add(bad); err == nil {
 			t.Fatal(bad)
+		}
+	}
+}
+
+func TestIntegratedLUFS(t *testing.T) {
+	for _, rate := range []int{16000, 44100, 48000, 96000} {
+		for channels := 1; channels <= 2; channels++ {
+			c := &audio.Clip{Format: audio.Format{Rate: rate, Channels: channels}, PCM: make([]float32, rate*channels*4)}
+			if _, err := IntegratedLUFS(c); err == nil {
+				t.Fatal("silent programme")
+			}
+			for i := range rate * 4 {
+				gain := .125
+				if i >= 2*rate {
+					gain = .00125
+				}
+				for k := range channels {
+					c.PCM[i*channels+k] = float32(gain * math.Sin(2*math.Pi*997*float64(i)/float64(rate)))
+				}
+			}
+			got, err := IntegratedLUFS(c)
+			// 17 full blocks and three transitions, then quiet blocks excluded
+			// by the relative gate. Equal channels add 3.01 LU.
+			want := -21.07 + 10*math.Log10(18.5/20*float64(channels))
+			if err != nil || math.Abs(got-want) > .06 {
+				t.Fatal(rate, channels, got, want, err)
+			}
 		}
 	}
 }

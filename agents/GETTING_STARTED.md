@@ -92,6 +92,31 @@ The token stays in its file and never appears on the command line. With the API 
 
 In the host, `Plugin.Presence` says what to highlight and `Plugin.Pause` stops a session. The [method reference](docs/agent-api.md) is generated from the code.
 
+## Check the sound of a game
+
+Two methods give an agent facts about sound.
+
+- `audio.listen` runs a scenario with its sound rendered offline. It reports for each game event whether it was heard, how late, or why not. Start with `event_verdicts`, then narrow with `from` and `to` in ticks. `rows` caps the lists and `buckets` sets the length of the timeline.
+- `audio.clip` measures a WAV or Ogg Vorbis file of the asset root. It needs the `files` scope.
+
+A project serves `audio.listen` by setting `headless.Options.ListenScenario` to a function that runs a scenario into a `mixer.Recorder`. Every headless host serves `audio.clip` when it has `-agent-asset-root`. Try both with the example game.
+
+```sh
+go run -tags agentapi ./examples/platforms host -agent-lite -agent-socket /run/user/$UID/ears.sock -token-file tokens.json -agent-asset-root mixer/testdata
+```
+
+Through the bridge, call `tools/call` with one of these requests.
+
+```json
+{"name":"audio","arguments":{"op":"listen","name":"arrivals","from":80,"to":120}}
+```
+
+```json
+{"name":"audio","arguments":{"op":"clip","path":"tone.ogg"}}
+```
+
+[The mixer guide](../mixer/GETTING_STARTED.md#check-sound-without-hearing-it) explains the fields and their limits.
+
 ## Session cleanup
 
 The MCP bridge manages its own session. On normal exit it sends `session.close` to cancel jobs, release leases and schedule workspace deletion. After a broken connection the bridge opens a fresh session on the next call. Check the world state before retrying a write.

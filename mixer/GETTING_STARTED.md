@@ -35,6 +35,31 @@ Spatial sounds follow the Doppler shift of their motion and the listener's. Give
 
 [Bus effects and room reverb](EFFECTS.md)
 
+## Check sound without hearing it
+
+An AI agent cannot hear, and a test should not need to. `mixer.Recorder` runs a game's sound offline, faster than real time, and reports it as numbers on the game's own ticks.
+
+```go
+rec, err := mixer.NewRecorder(mixer.New(format, 32), 60, 1) // ticks a second, first tick
+// Give rec to the game as its audio.Output. For each tick:
+rec.Event(audioscan.Event{Tick: tick, Name: "door_open", Entity: door}) // what should be heard
+err = rec.EndTick()                                                      // after the game's tick
+report, err := rec.Recording().Report(audioscan.View{})                  // ready for JSON
+```
+
+Set `Clip.Name` and `Sound.Entity` in the game's Play commands. Reports use them to name sounds and to match them to events. Playback ignores them.
+
+- **`events`** says what became of each event. `verdict` is `heard`, `masked`, `too_quiet`, `voice_limit`, `not_in_mix`, `refused` or `no_sound`. `start_late_ticks` is the delay of the Play command. `heard_late_ms` is the delay of the first audible sample, so it includes silence at the start of a clip. `matched_by` is `clip`, `entity` or `time`. A match by time only may be chance.
+- **`voices`** lists every sound with its clip, entity, position, ticks and level. `margin_db` is how far it stood over all other voices in its best band. Under -6 it counts as masked.
+- **`voices_without_event`** lists sounds that no event explains. Music and ambience belong there.
+- **`mix`** has the measured output: RMS, peak, LUFS, silence, samples at the limiter, onsets, four bands and a timeline.
+
+Voices, ticks and clips come from the mixer and are exact. Masking is an estimate. It ignores direction and reverb, and a voice's own level leaves out bus effects. Onsets are rises of 6 dB or more, so quiet sounds under a loud mix have none. `tone_hz` is the strongest frequency and not always the pitch a person hears. Nothing recognises what a sound is, and delay in a real device is not included.
+
+Two runs give the same report when the game is deterministic and its clips are in memory. Streams load in the background, so a report with streams says that runs can differ. Recording does not change the mix.
+
+`audioscan.ScanClip` measures a single clip with the same code. The [platforms example](../examples/platforms/README.md) shows a whole game, and [agents](../agents/GETTING_STARTED.md#check-the-sound-of-a-game) can ask for the same report.
+
 ## Test
 
 ```sh

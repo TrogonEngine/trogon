@@ -136,6 +136,10 @@ func (p *Plugin) handlerFor(name string) handler {
 		return p.sceneReload // reload.go
 	case agent.MethodAssetsReload:
 		return p.assetsReload
+	case agent.MethodAudioListen:
+		return p.audioListen // audio.go
+	case agent.MethodAudioClip:
+		return p.audioClip
 	}
 	return nil
 }

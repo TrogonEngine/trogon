@@ -2,6 +2,8 @@
 // are in metres. Clips are immutable after publication to the audio thread.
 package audio
 
+import "uuid"
+
 type Format struct{ Rate, Channels int }
 
 // Device owns one callback stream. Close stops callbacks before returning.
@@ -24,6 +26,22 @@ const (
 	Buses
 )
 
+func (b Bus) String() string {
+	switch b {
+	case Master:
+		return "master"
+	case Music:
+		return "music"
+	case SFX:
+		return "sfx"
+	case Voice:
+		return "voice"
+	case UI:
+		return "ui"
+	}
+	return "unknown"
+}
+
 // Stream is consumed by one voice. Next must never block or allocate.
 // It produces a stereo pair at the device rate, or done after draining.
 type Stream interface {
@@ -35,6 +53,9 @@ type Clip struct {
 	PCM    []float32
 	Format
 	LoopStart, LoopEnd int // half-open frame offsets, zero end disables looping
+	// Name is what reports call the clip, such as "door_close". Playback
+	// does not use it.
+	Name string
 }
 type Pose struct {
 	Position [3]float32
@@ -53,6 +74,9 @@ type Sound struct {
 	Bus       Bus
 	Priority  int
 	Spatial   bool
+	// Entity is what makes the sound, if anything does, for reports that
+	// match sounds to the events of a game. Playback does not use it.
+	Entity uuid.UUID
 
 	// Speed scales the playback rate and pitch, from 1/16 to 16. Zero means 1
 	// and a negative value is invalid. A Stream is asked for a rate scaled by 1/Speed.
