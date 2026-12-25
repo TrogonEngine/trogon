@@ -12,6 +12,7 @@
 2D polygon	Polígono 2D
 2D projection	Projeção 2D
 2D view	Vista 2D
+3 × 3 block	Grupo de 3 × 3
 3D axes	Eixos 3D
 3D field of view	Campo de visão 3D
 3D first person	Primeira pessoa 3D
@@ -22,6 +23,7 @@
 3D view	Vista 3D
 3D view buttons	Botões da vista 3D
 A box from its middle to each side.	Uma caixa, do meio até cada lado.
+A brush that picks the right edge and corner tiles	Um pincel que escolhe os blocos certos de borda e canto
 A build is a folder with a program that others can start without Studio.	O resultado é uma pasta com um programa que outras pessoas abrem sem o Studio.
 A capsule that walks, climbs steps and slides along walls.	Uma cápsula que anda, sobe degraus e desliza nas paredes.
 A change here goes to all of them.	Uma mudança aqui vale para todos.
@@ -241,6 +243,7 @@ Brow up	Sobrancelha erguida
 Brown	Marrom
 Browse graph	Percorrer o grafo
 Browse signals	Percorrer os sinais
+Brush	Pincel
 Budget	Orçamento
 Build	Compilar
 Build + start	Compilar e iniciar
@@ -252,6 +255,7 @@ Build stopped	Compilação interrompida
 Build your game	Gerar o seu jogo
 Build: parts, rig, poses	Montar: peças, rig, poses
 Building Go preview…	Compilando a prévia do Go…
+Building the game and playing the scenario	Gerando o jogo e jogando o cenário
 Building…	Compilando…
 Built in	Incluído
 Button	Botão
@@ -308,14 +312,17 @@ Character preview	Prévia do personagem
 Character view	Vista de personagem
 Characters	Personagens
 Check Studio settings	Veja as configurações do Studio
+Check again	Verificar de novo
 Check current	Verificar o atual
 Check for Studio releases and prepare them.	Procura versões novas do Studio e as prepara.
 Check interval	Intervalo de verificação
 Check on launch and repeat while Studio is open.	Verifica ao abrir e repete enquanto o Studio está aberto.
 Check proposed	Verificar o proposto
 Check the graph	Verificar o grafo
+Check the sound	Verificar o som
 Checkbox	Caixa de seleção
 Checked	Marcado
+Checking the sound	Verificando o som
 Checkpoint	Ponto de controle
 Checks	Verificações
 Checks closed	Verificações fechadas
@@ -683,6 +690,7 @@ Find a folder	Buscar uma pasta
 Find a folder here	Buscar uma pasta aqui
 Find a problem	Buscar um problema
 Find a project	Buscar um projeto
+Find a scenario	Buscar um cenário
 Find a scene	Buscar uma cena
 Find a screen	Buscar uma tela
 Find a shortcut	Buscar um atalho
@@ -830,6 +838,7 @@ Has edits that are not saved	Tem edições não salvas
 Has mesh	Tem malha
 Has the focus	Com o foco
 Head	Cabeça
+Heard	Ouvidos
 Height	Altura
 Height of the assets panel	Altura do painel de arquivos
 Height scale	Escala da altura
@@ -902,6 +911,10 @@ Initial preview language.	Idioma inicial da prévia.
 Initial scene for game hosts.	Cena inicial do jogo.
 Initial signal	Sinal inicial
 Inner angle	Ângulo interno
+Inner corner: down left	Canto interno: abaixo à esquerda
+Inner corner: down right	Canto interno: abaixo à direita
+Inner corner: up left	Canto interno: acima à esquerda
+Inner corner: up right	Canto interno: acima à direita
 Input	Entrada
 Inputs	Entradas
 Insert	Inserir
@@ -1211,6 +1224,7 @@ Name, such as gold	Nome, como ouro
 Named selections	Seleções com nome
 Navigation	Navegação
 Near clip plane	Plano de corte próximo
+Needs attention	Precisa de atenção
 Neutral	Neutro
 New	Novo
 New Go component	Novo componente Go
@@ -1227,6 +1241,7 @@ New profile	Novo perfil
 New project	Novo projeto
 New scene	Nova cena
 New screen	Nova tela
+New terrain	Novo terreno
 New text style	Novo estilo de texto
 Next	Próximo
 Next  → end	Próximo  → fim
@@ -1361,6 +1376,7 @@ On timer	Por tempo
 One folder up	Uma pasta acima
 One or four views	Uma ou quatro vistas
 One step in the undo history.	Um passo no histórico.
+One tile	Um bloco
 One view	Uma vista
 One-way platform	Plataforma de sentido único
 Only a graph that starts with Interact has this	Só um grafo que começa com Interagir tem isto
@@ -1515,6 +1531,7 @@ Playing a copy	Jogando em uma cópia
 Playing the screen	Jogando a tela
 Playing with game data	Jogando com dados do jogo
 Playing with sample data	Jogando com dados de exemplo
+Plays a scenario without sound and shows what could be heard	Joga um cenário sem som e mostra o que daria para ouvir
 Plugins	Plugins
 Point	Ponto
 Point at it	Apontar para ele
@@ -1683,6 +1700,7 @@ Remove link	Remover ligação
 Remove node	Remover nó
 Remove note	Remover nota
 Remove rigid body	Remover corpo rígido
+Remove terrain	Remover terreno
 Removed	Removido
 Removed from draft. Choose Apply to save.	Removido do rascunho. Escolha Aplicar para salvar.
 Removed objects	Objetos removidos
@@ -1920,6 +1938,8 @@ Set entry	Definir entrada
 Set folder	Definir pasta
 Set how far a turn goes at once.	Define quanto gira de cada vez.
 Set how fast the right mouse button, Q and E turn the 3D view.	Define a velocidade do botão direito, Q e E ao girar a vista 3D.
+Set terrain tile	Definir bloco do terreno
+Set terrain tiles	Definir blocos do terreno
 Set the arrow key and inspector distance.	Define a distância das setas e do inspetor.
 Set the colour of Studio panels and controls.	Define a cor dos painéis e controles do Studio.
 Set the initial height of the Studio window.	Define a altura inicial da janela do Studio.
@@ -1995,6 +2015,7 @@ Signal map	Mapa de sinais
 Signal switch	Interruptor de sinal
 Signals	Sinais
 Silent	Sem som
+Silent part	Parte em silêncio
 Simpler when far away	Mais simples de longe
 Simulate	Simular
 Size	Tamanho
@@ -2052,6 +2073,7 @@ Sort by kind	Ordenar por tipo
 Sort by name	Ordenar por nome
 Sort by size	Ordenar por tamanho
 Sound	Som
+Sound check stopped	Verificação de som parada
 Sound sliders, options and a quality choice.	Controles de som, opções e escolha de qualidade.
 Sounds	Sons
 Source	Origem
@@ -2158,6 +2180,7 @@ Tab takes the player again	Tab retoma o jogador
 Tablet	Tablet
 Take a colour from the view	Pegar uma cor da vista
 Take away the errors that happened. What is still wrong stays.	Tira os erros que já passaram. O que ainda está errado fica.
+Take nine tiles at once, from the chosen one to the right and down	Pega nove blocos de uma vez, do escolhido para a direita e para baixo
 Take out of favourites	Tirar dos favoritos
 Take the part out of this slot first.	Tire antes a parte deste encaixe.
 Take them out there first. Nothing was deleted	Tire de lá antes. Nada foi excluído
@@ -2222,6 +2245,7 @@ The manual opens in your browser	O manual abre no seu navegador
 The map already has a player	O mapa já tem um jogador
 The menu left of All kinds can show them.	O menu à esquerda de Todos os tipos pode mostrá-los.
 The mesh is missing.	Falta a malha.
+The mix	A mixagem
 The model to draw.	O modelo a desenhar.
 The object did not move	O objeto não se moveu
 The objects stay	Os objetos ficam
@@ -2238,6 +2262,7 @@ The project folder	A pasta do projeto
 The project has no PNG or JPEG pictures yet. Drop one on the window to add it	O projeto ainda não tem imagens PNG ou JPEG. Solte uma na janela para adicionar
 The project has no files of this kind	O projeto não tem arquivos deste tipo
 The radius of a sphere or a capsule.	O raio de uma esfera ou cápsula.
+The report left some rows out	O relatório deixou linhas de fora
 The rollback is undone	A reversão foi desfeita
 The rules do not work.	As regras não funcionam.
 The running game has removed this object. Stop Play to see it again	O jogo removeu este objeto. Pare o jogo para vê-lo de novo
@@ -2347,6 +2372,7 @@ Tints the material. White leaves it as it is.	Tinge o material. Branco deixa com
 To	Para
 Today	Hoje
 Toggle	Alternar
+Too loud: it is cut off at the top	Alto demais: o som é cortado no topo
 Tools	Ferramentas
 Top	Topo
 Top left	Em cima à esquerda
@@ -2483,6 +2509,7 @@ Ways to play	Formas de jogar
 Weather exposure	Exposição ao clima
 Weight	Peso
 Wetness	Umidade
+What could be heard	O que daria para ouvir
 What it lands on must be solid too	O lugar onde cai também precisa ser sólido
 What they land on must be solid too	O lugar onde caem também precisa ser sólido
 Wheel	Roda
@@ -2542,6 +2569,7 @@ a scene has one sun	uma cena tem um só sol
 a scene has one sun: leave it out of the prefab	uma cena tem um só sol: deixe-o fora do prefab
 a scene has one terrain	uma cena tem um só terreno
 a scene has one terrain: leave it out of the prefab	uma cena tem um só terreno: deixe-o fora do prefab
+a sound check is already running	já há uma verificação de som em andamento
 add a player first	adicione antes um jogador
 add a player or a camera first	adicione antes um jogador ou uma câmera
 after	depois
@@ -2562,6 +2590,8 @@ broken link	ligação quebrada
 by	por
 camera	câmera
 cannot audition	não foi possível ouvir
+choose the game program in Project settings first	escolha antes o programa do jogo nas configurações do projeto
+choose the top left tile of a block of 3 by 3 tiles first	escolha antes o bloco de cima à esquerda de um grupo de 3 por 3
 clipboard unavailable	a área de transferência não está disponível
 close what is open first	feche antes o que está aberto
 close what is open first, then press Play again	feche antes o que está aberto e aperte Jogar de novo
@@ -2571,6 +2601,7 @@ component	componente
 copy a component first	copie antes um componente
 copy an object first	copie antes um objeto
 count	quantidade
+covered by other sounds	coberto por outros sons
 crate	caixote
 cube	cubo
 date	data
@@ -2582,6 +2613,7 @@ drop it inside the view	solte dentro da vista
 drop it on a folder, or into the view	solte em uma pasta ou na vista
 drop it on an object	solte em um objeto
 drop it on another object	solte em outro objeto
+dropped, too many sounds	descartado, sons demais
 duplicate	duplicar
 duplicate prefabs and other objects one after the other	duplique prefabs e outros objetos separadamente
 edited	editado
@@ -2649,6 +2681,7 @@ needs the 3D view, drawn by the GPU, outside Play	precisa da vista 3D, desenhada
 no morphs	sem morphs
 no procedural graph in this scene	esta cena não tem grafo
 no recording	sem gravação
+no sound	sem som
 no speakers	sem alto-falantes
 no suitable ground under brush	não há chão adequado sob o pincel
 no user settings directory	não há pasta de configurações do usuário
@@ -2681,6 +2714,7 @@ open the 3D view to put them into the scene	abra a vista 3D para colocá-los na 
 options	opções
 outer angle	ângulo externo
 pause first	pause antes
+perhaps, matched by time only	talvez, só o momento coincide
 player	jogador
 point at the floor or at an object	aponte para o piso ou para um objeto
 point light	luz pontual
@@ -2694,6 +2728,8 @@ primary	principal
 primary button	botão principal
 quarter speed	um quarto da velocidade
 read only	só leitura
+refused by the mixer	recusado pelo mixer
+removed by an effect	removido por um efeito
 required	obrigatório
 rest	repouso
 run	corrida
@@ -2783,6 +2819,7 @@ the object is gone	o objeto não existe mais
 the object is not in sight: press F first	o objeto não está à vista: aperte F antes
 the picture is too large to show	a imagem é grande demais para mostrar
 the player cannot stand there	o jogador não cabe ali
+too quiet	baixo demais
 the player has no place	o jogador não tem lugar
 the player is not in the scene	o jogador não está na cena
 the project folder	a pasta do projeto
@@ -3382,3 +3419,7 @@ add %w	adicionar: %w
 use %s	use %s
 %d · %s	%d · %s
 %w: %w	%w: %w
+covered by %s	coberto por %s
+%d ms late	%d ms atrasado
+%d of %d events need attention	%d de %d eventos precisam de atenção
+Terrain %d	Terreno %d

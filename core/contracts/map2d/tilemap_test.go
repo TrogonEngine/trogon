@@ -32,8 +32,7 @@ func small(t *testing.T) *map2d.Tilemap {
 	return m
 }
 
-// editorJSON is what Studio's tilemap package writes for small without
-// the solid flag: the core form reads and writes the same fields.
+// editorJSON is small without the solid flag.
 const editorJSON = `{"width":4,"height":3,"cell":0.5,"sheet":{"texture":"7d3c1d0e-3b0a-4f43-9d55-0c6c5f0e2a11","tile":[16,16],"margin":1,"spacing":2},` +
 	`"layers":[{"name":"Ground","runs":[4,2,3,-1,1,5,4,-1]},{"name":"Flowers","hidden":true,"runs":[5,-1,1,7,6,-1]}]}`
 
@@ -54,7 +53,7 @@ func TestRoundTrip(t *testing.T) {
 	if !back.Equal(m) {
 		t.Error("the map read back differs")
 	}
-	// The editor's form, without solid layers, reads too.
+	// Without solid layers.
 	ed, err := map2d.Unmarshal([]byte(editorJSON))
 	if err != nil {
 		t.Fatal(err)

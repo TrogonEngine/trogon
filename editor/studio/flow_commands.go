@@ -12,5 +12,6 @@ func flowCommands() []command {
 		{id: "design.new", label: "New screen", group: "File", where: everywhere, run: func(e *studio) { e.askNewScreen(e.screenFolder()) }, off: (*studio).canNewScreen},
 		{id: "code.component", label: "New Go component", group: "File", where: everywhere, run: (*studio).askNewComponent, off: (*studio).canNewComponent},
 		{id: "game.build", label: "Build game", group: "File", where: everywhere, run: (*studio).openBuild, off: (*studio).canBuildGame},
+		{id: "game.sound", label: "Check the sound", group: "File", where: everywhere, run: (*studio).openSoundCheck, off: (*studio).canCheckSound},
 	}...)
 }

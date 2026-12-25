@@ -64,9 +64,10 @@ const (
 var tileSizes = []int{4, 8, 12, 16, 20, 24, 32, 40, 48, 64, 96, 128, 256}
 
 type tilePanel struct {
-	tool     tileTool
-	tile     tilemap.Tile // the brush
-	layer    int
+	tool  tileTool
+	tile  tilemap.Tile // the brush
+	layer int
+	terrainPanel
 	settings uuid.UUID // the map whose tileset and size are being edited
 	hover    tilemap.Point
 	hovered  bool
@@ -115,6 +116,7 @@ type tileStroke struct {
 	tool       tileTool
 	layer      int
 	tile       tilemap.Tile
+	terrain    bool // the neighbours follow
 	base, work *tilemap.Map
 	from, last tilemap.Point
 	version    int
@@ -345,7 +347,7 @@ func (e *studio) beginTiles(pt, size image.Point, ctrl bool) bool {
 			e.status = fmt.Sprintf("No tile at %d, %d", at.X, at.Y)
 			return true
 		}
-		t.layer, t.tile = layer, tile
+		t.layer, t.tile, t.terrain = layer, tile, m.TerrainOf(tile)+1
 		if t.tool == tilePick || t.tool == tileErase {
 			t.tool = tilePaint
 		}
@@ -357,6 +359,12 @@ func (e *studio) beginTiles(pt, size image.Point, ctrl bool) bool {
 		return true
 	}
 	s := &tileStroke{id: n.id, tool: t.tool, layer: t.layer, tile: t.tile, base: m, work: m.Clone(), from: at, last: at}
+	if i, ok := t.brush(m); ok {
+		if s.terrain, s.tile = true, m.Terrains[i].Brush(); s.tile == tilemap.Empty {
+			e.fail(fmt.Errorf("terrain %s has no tiles yet: press Edit", m.Terrains[i].Name))
+			return true
+		}
+	}
 	if s.tool == tileErase {
 		s.tile = tilemap.Empty
 	}
@@ -368,6 +376,7 @@ func (e *studio) beginTiles(pt, size image.Point, ctrl bool) bool {
 	case tileFill:
 		s.work.Flood(s.layer, at, s.tile)
 	}
+	s.fit()
 	e.drag = &drag{id: n.id, tiles: s}
 	e.status = fmt.Sprintf("%s    /    %d, %d    /    Esc cancels", tileTools[s.tool].name, at.X, at.Y)
 	return true
@@ -394,6 +403,7 @@ func (e *studio) strokeTo(s *tileStroke, pt, size image.Point) {
 	default:
 		return
 	}
+	s.fit()
 	s.last = at
 	s.version++
 	e.status = fmt.Sprintf("%s    /    %d, %d    /    Esc cancels", tileTools[s.tool].name, at.X, at.Y)
@@ -678,52 +688,12 @@ func (e *studio) paintTilePanel(p painter, dock image.Rectangle, y int) {
 		e.paintTileSettings(p, dock, y, m)
 		return
 	}
-	y = p.section(dock, y, "Tools", tileTools[t.tool].name)
-	w := (x1 - x0 + 4) / len(tileTools)
-	for i, tool := range tileTools {
-		r := image.Rect(x0+i*w, y, x0+(i+1)*w-4, y+ctlH)
-		p.button(r, action{icon: tool.icon, key: tool.keycap, primary: t.tool == tileTool(i)}, button{name: tool.name, field: "tiles/tool/" + strings.ToLower(tool.name), selected: t.tool == tileTool(i), do: func() {
-			t.tool = tileTool(i)
-			e.status = tool.name + "    /    " + n.name
-		}})
+	if !t.shaping { // the tiles of a terrain need the room
+		y = e.paintTileLayers(p, dock, y, n, m)
 	}
-	y += ctlH + 10
-	l := &m.Layers[t.layer]
-	shown := ""
-	if l.Hidden {
-		shown = "  (hidden)"
-	}
-	var pair [2]button
-	for i, dir := range []int{-1, 1} {
-		pair[i] = button{field: "tiles/layer", step: dir, do: func() {
-			t.layer = (t.layer + dir + len(m.Layers)) % len(m.Layers)
-			e.status = "Layer " + m.Layers[t.layer].Name
-		}}
-	}
-	p.stepper(image.Rect(x0, y, x1, y+ctlH), "", fmt.Sprintf("%d/%d  %s%s", t.layer+1, len(m.Layers), l.Name, shown), 0, &pair)
-	y += ctlH + 6
-	third := (x1 - x0 + 4) / 3
-	layerButton := func(i int, label string, off bool, do func(*tilemap.Map) error) {
-		p.button(image.Rect(x0+i*third, y, x0+(i+1)*third-4, y+ctlH), action{label: label, off: off}, button{field: "tiles/layer/" + strings.ToLower(label), do: func() {
-			e.editTiles(label+" layer", do)
-		}})
-	}
-	layerButton(0, "Add", len(m.Layers) >= tilemap.MaxLayers, func(m *tilemap.Map) error {
-		t.layer = m.AddLayer(fmt.Sprintf("Layer %d", len(m.Layers)+1))
-		return nil
-	})
-	layerButton(1, map[bool]string{true: "Show", false: "Hide"}[l.Hidden], false, func(m *tilemap.Map) error {
-		m.Layers[t.layer].Hidden = !m.Layers[t.layer].Hidden
-		return nil
-	})
-	layerButton(2, "Remove", len(m.Layers) < 2, func(m *tilemap.Map) error {
-		m.RemoveLayer(t.layer)
-		return nil
-	})
-	y += ctlH + 10
-
 	s, rects := e.palette(m)
 	count := paletteSize(s, rects)
+	y = e.paintTerrains(p, dock, y, m, count)
 	note := "Colours"
 	if s != nil && s.err != nil {
 		note = "Image missing"
@@ -748,7 +718,8 @@ func (e *studio) paintTilePanel(p painter, dock image.Rectangle, y int) {
 		k := i - e.fieldTop*cols
 		r := image.Rect(x0+k%cols*paletteCell, y+k/cols*paletteCell, x0+k%cols*paletteCell+paletteCell-4, y+k/cols*paletteCell+paletteCell-4)
 		tile := tilemap.Tile(i)
-		chosen := tile == t.tile
+		_, terrain := t.brush(m)
+		chosen := tile == t.tile && (!terrain || t.shaping)
 		p.box(r, 3, theme.Edge, theme.Edge)
 		if px := p.px(r.Inset(2)); px.Dx() > 0 && px.Dy() > 0 {
 			p.dst.picture(px.Min, e.swatch(m, tile, px.Size()))
@@ -758,6 +729,11 @@ func (e *studio) paintTilePanel(p painter, dock image.Rectangle, y int) {
 		}
 		p.register(r, button{name: fmt.Sprintf("Tile %d", i), role: "listitem", field: fmt.Sprintf("tiles/tile/%d", i), selected: chosen, do: func() {
 			t.tile = tile
+			if t.shaping {
+				e.setShape(tile)
+				return
+			}
+			t.terrain = 0
 			if t.tool == tileErase || t.tool == tilePick {
 				t.tool = tilePaint
 			}
@@ -766,6 +742,61 @@ func (e *studio) paintTilePanel(p painter, dock image.Rectangle, y int) {
 	}
 	p.scroll(dock.Max.X, y, bottom, e.fieldTop, rows, total)
 	p.button(image.Rect(x0, dock.Max.Y-ctlH-pad, x1, dock.Max.Y-pad), action{icon: "settings", label: "Tileset and size"}, button{field: "tiles/settings", do: func() { t.settings = n.id }})
+}
+
+// paintTileLayers is the part of the inspector with the tools and layers.
+func (e *studio) paintTileLayers(p painter, dock image.Rectangle, y int, n node, m *tilemap.Map) int {
+	t := &e.tiles
+	x0, x1 := dock.Min.X+pad, dock.Max.X-pad
+	y = p.section(dock, y, "Tools", tileTools[t.tool].name)
+	w := (x1 - x0 + 4) / len(tileTools)
+	for i, tool := range tileTools {
+		r := image.Rect(x0+i*w, y, x0+(i+1)*w-4, y+ctlH)
+		p.button(r, action{icon: tool.icon, key: tool.keycap, primary: t.tool == tileTool(i)}, button{name: tool.name, field: "tiles/tool/" + strings.ToLower(tool.name), selected: t.tool == tileTool(i), do: func() {
+			t.tool = tileTool(i)
+			e.status = tool.name + "    /    " + n.name
+		}})
+	}
+	y += ctlH + 10
+	l := &m.Layers[t.layer]
+	shown := ""
+	if l.Hidden {
+		shown = "  (hidden)"
+	}
+	var pair [2]button
+	for i, dir := range []int{-1, 1} {
+		pair[i] = button{field: "tiles/layer", step: dir, do: func() {
+			t.layer = (t.layer + dir + len(m.Layers)) % len(m.Layers)
+			e.status = "Layer " + m.Layers[t.layer].Name
+		}}
+	}
+	p.stepper(image.Rect(x0, y, x1, y+ctlH), "", fmt.Sprintf("%d/%d  %s%s", t.layer+1, len(m.Layers), l.Name, shown), 0, &pair)
+	y += ctlH + 6
+	half := (x1 - x0 + 4) / 2
+	layerButton := func(i int, label string, off bool, do func(*tilemap.Map) error) {
+		p.button(image.Rect(x0+i*half, y, x0+(i+1)*half-4, y+ctlH), action{label: label, off: off, primary: label == "Solid" && l.Solid}, button{selected: label == "Solid" && l.Solid, field: "tiles/layer/" + strings.ToLower(label), do: func() {
+			e.editTiles(label+" layer", do)
+		}})
+	}
+	layerButton(0, "Add", len(m.Layers) >= tilemap.MaxLayers, func(m *tilemap.Map) error {
+		t.layer = m.AddLayer(fmt.Sprintf("Layer %d", len(m.Layers)+1))
+		return nil
+	})
+	layerButton(1, "Remove", len(m.Layers) < 2, func(m *tilemap.Map) error {
+		m.RemoveLayer(t.layer)
+		return nil
+	})
+	y += ctlH + 4
+	layerButton(0, map[bool]string{true: "Show", false: "Hide"}[l.Hidden], false, func(m *tilemap.Map) error {
+		m.Layers[t.layer].Hidden = !m.Layers[t.layer].Hidden
+		return nil
+	})
+	layerButton(1, "Solid", false, func(m *tilemap.Map) error {
+		m.Layers[t.layer].Solid = !m.Layers[t.layer].Solid
+		return nil
+	})
+	y += ctlH + 10
+	return y
 }
 
 // paintTileSettings edits the tileset slicing and the map's size, each

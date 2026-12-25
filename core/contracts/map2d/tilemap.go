@@ -16,6 +16,12 @@
 // solid, whatever the tile. Paint walls and floors on a solid layer and
 // decoration on the others.
 //
+// # Terrains
+//
+// A [Terrain] knows which tile to use for each edge and corner of a kind of
+// ground. Studio fits them while it paints. A game that changes the map calls
+// [Tilemap.FitTerrain] itself.
+//
 // # Changes
 //
 // [Tilemap.Rev] tells a renderer or a physics space that keeps something
@@ -122,6 +128,7 @@ type Tilemap struct {
 	Cell          float32
 	Sheet         Sheet
 	Layers        []Layer
+	Terrains      []Terrain // see [Tilemap.FitTerrain]
 
 	rev uint64
 }
@@ -146,6 +153,13 @@ func (m *Tilemap) Check() error {
 		return fmt.Errorf("map2d: a tile map's cell is more than 0 and at most %d m", MaxCell)
 	case len(m.Layers) > MaxLayers:
 		return fmt.Errorf("map2d: a tile map has at most %d layers", MaxLayers)
+	case len(m.Terrains) > MaxTerrains:
+		return fmt.Errorf("map2d: a tile map has at most %d terrains", MaxTerrains)
+	}
+	for i := range m.Terrains {
+		if err := m.Terrains[i].check(); err != nil {
+			return err
+		}
 	}
 	for _, l := range m.Layers {
 		if len(l.cells) != m.Width*m.Height {
@@ -170,6 +184,7 @@ func (m *Tilemap) Touch() { m.rev++ }
 func (m *Tilemap) Clone() *Tilemap {
 	c := *m
 	c.Layers = slices.Clone(m.Layers)
+	c.Terrains = slices.Clone(m.Terrains)
 	for i := range c.Layers {
 		c.Layers[i].cells = slices.Clone(m.Layers[i].cells)
 	}
@@ -179,7 +194,7 @@ func (m *Tilemap) Clone() *Tilemap {
 // Equal reports whether two maps hold the same cells and settings. The
 // revision is not compared.
 func (m *Tilemap) Equal(o *Tilemap) bool {
-	if m.Width != o.Width || m.Height != o.Height || m.Cell != o.Cell || m.Sheet != o.Sheet || len(m.Layers) != len(o.Layers) {
+	if m.Width != o.Width || m.Height != o.Height || m.Cell != o.Cell || m.Sheet != o.Sheet || len(m.Layers) != len(o.Layers) || !slices.Equal(m.Terrains, o.Terrains) {
 		return false
 	}
 	for i, l := range m.Layers {
