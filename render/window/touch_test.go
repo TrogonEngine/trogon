@@ -7,7 +7,7 @@ import (
 	"github.com/gogpu/gpucontext"
 
 	"github.com/trogonengine/trogon/core"
-	"github.com/trogonengine/trogon/render/touchpad"
+	"github.com/trogonengine/trogon/core/contracts/platform"
 )
 
 func TestTouchEvents(t *testing.T) {
@@ -60,10 +60,53 @@ func TestTouchEvents(t *testing.T) {
 	}
 }
 
+// testPad has a stick on the left of the window and a button on the right.
+type testPad struct {
+	stick   int // the finger on it, or -1
+	push    float32
+	buttons uint32
+	held    [core.MaxTouches]bool
+}
+
+func (p *testPad) Down(finger int, x, y, w, h float32) bool {
+	switch {
+	case x < w/4:
+		p.stick = finger
+	case x > w*3/4:
+		p.buttons = 1 << platform.PadSouth
+	default:
+		return false
+	}
+	p.held[finger] = true
+	return true
+}
+
+func (p *testPad) Move(finger int, x, y float32) bool {
+	if finger == p.stick {
+		p.push = 1
+	}
+	return p.held[finger]
+}
+
+func (p *testPad) Up(finger int) bool {
+	had := p.held[finger]
+	p.held[finger] = false
+	return had
+}
+
+// State gives a button once, as after a tap between two frames.
+func (p *testPad) State() (uint32, [4]float32) {
+	b := p.buttons
+	p.buttons = 0
+	return b, [4]float32{p.push}
+}
+
+func (p *testPad) Release() { *p = testPad{stick: -1} }
+
 // Fingers on the screen's controller reach the game as a controller only.
 func TestTouchPad(t *testing.T) {
 	b := newPadBench(t)
-	pad := touchpad.New(touchpad.Default())
+	pad := &testPad{stick: -1}
 	touched := 0
 	f := touches{pad: pad, push: func(core.InputEvent) { touched++ }}
 	send := func(kind gpucontext.PointerEventType, id int, x, y float64) {

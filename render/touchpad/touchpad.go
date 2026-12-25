@@ -64,6 +64,8 @@ type Pad struct {
 	imgHeld    []bool
 }
 
+var _ platform.TouchPad = (*Pad)(nil)
+
 type control struct {
 	Control
 	held           bool
