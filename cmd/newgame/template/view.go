@@ -11,13 +11,13 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/camera"
 	"github.com/trogonengine/trogon/render/testscene"
 )
 
 var (
-	followEye = mgl32.Vec3{0, 3.25, 5.5}
-	dark      = mgl32.Vec4{.25, .25, .3, 1}
-	bright    = mgl32.Vec4{1, .75, .2, 1}
+	dark   = mgl32.Vec4{.25, .25, .3, 1}
+	bright = mgl32.Vec4{1, .75, .2, 1}
 
 	// Any fixed IDs that the level does not use.
 	cameraID = uuid.MustParse("7f0f7a52-6a31-4b0e-9a39-0d5b4c1affff")
@@ -33,6 +33,7 @@ type view struct {
 	actor  actorView
 	camera world.Entity
 	follow bool
+	eye    camera.Follow
 }
 
 func (*view) ID() string { return "view" }
@@ -49,7 +50,8 @@ func (v *view) Build(app *core.App) error {
 	}
 	return app.MustResource[world.Systems]().AddSystem(core.FixedUpdate, world.System{
 		Decl: core.System{Name: "view.beacons", After: []string{"game.walk"}, Before: []string{physics.SystemStep, "world.flush"},
-			Writes: core.Types(core.T[gfx.MeshInstance](), core.T[world.Transform]())},
+			Writes: core.Types(core.T[gfx.MeshInstance](), core.T[world.Transform]()),
+			Alone:  true}, // the camera casts through the world's physics.Space
 		Run: func(ctx *core.SystemCtx, w *core.World, store world.Store) {
 			if w != v.game.World {
 				return
@@ -57,7 +59,9 @@ func (v *view) Build(app *core.App) error {
 			v.updateRig(ctx, store)
 			if v.follow {
 				tr := world.Write[world.Transform](ctx, store)
-				tr.Get(v.camera).Position = tr.Get(v.game.Player).Position.Add(followEye)
+				space, _ := physics.SpaceOf(w)
+				pose := v.eye.Update(space, tr.Get(v.game.Player).Position, 1/float32(max(ctx.Time().TickRate, 1)))
+				*tr.Get(v.camera) = pose.Transform()
 			}
 			meshes := world.Write[gfx.MeshInstance](ctx, store)
 			for i, e := range v.game.Beacons {
@@ -113,19 +117,18 @@ func (v *view) Init(app *core.App) error {
 			return err
 		}
 	}
-	eye := mgl32.Vec3{0, 9, 9}
-	target := mgl32.Vec3{}
+	pose := camera.Look(mgl32.Vec3{0, 9, 9}, mgl32.Vec3{})
 	if v.follow {
-		target = store.Get(v.game.Player, world.TransformComponentID).(*world.Transform).Position
-		eye = target.Add(followEye)
-		target[1] += .32
+		player := store.Get(v.game.Player, world.TransformComponentID).(*world.Transform).Position
+		v.eye = camera.Follow{Offset: mgl32.Vec3{0, .32, 0}, Pitch: .49, Distance: 6.2, Lag: .1, Return: 8}
+		pose = v.eye.Update(nil, player, 0)
 	}
-	camera, err := spawn(store, cameraID, eye, testscene.LookRotation(eye, target), gfx.CameraComponentID)
+	cam, err := spawn(store, cameraID, pose.Position, pose.Rotation, gfx.CameraComponentID)
 	if err != nil {
 		return err
 	}
-	v.camera = camera
-	*store.Get(camera, gfx.CameraComponentID).(*gfx.Camera) = gfx.Camera{FovY: .9, Near: .1, Clear: mgl32.Vec4{.05, .07, .1, 1}}
+	v.camera = cam
+	*store.Get(cam, gfx.CameraComponentID).(*gfx.Camera) = gfx.Camera{FovY: .9, Near: .1, Clear: mgl32.Vec4{.05, .07, .1, 1}}
 	down := mgl32.QuatBetweenVectors(mgl32.Vec3{0, 0, -1}, mgl32.Vec3{-.4, -1, -.3}.Normalize())
 	sun, err := spawn(store, sunID, mgl32.Vec3{}, down, gfx.SunComponentID)
 	if err != nil {

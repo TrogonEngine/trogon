@@ -45,6 +45,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/render/camera"
 	"github.com/trogonengine/trogon/render/testscene"
 )
 
@@ -81,6 +82,7 @@ type Plugin struct {
 
 	// Simulation state, written in FixedUpdate.
 	yaw, pitch, dist float32 // the camera's orbit round the character
+	view             camera.Follow
 	facing           float32 // the character's heading, radians about +Y
 	sinceFloor       int     // ticks since the character was last on a floor
 	sinceJump        int     // ticks since Space was pressed
@@ -90,7 +92,8 @@ type Plugin struct {
 
 // New returns the game.
 func New() *Plugin {
-	return &Plugin{yaw: -math.Pi / 2, pitch: 0.35, dist: 6, facing: math.Pi / 2, sinceFloor: graceTicks + 1, sinceJump: graceTicks + 1}
+	return &Plugin{view: camera.Follow{Offset: mgl32.Vec3{0, 1.5, 0}, Radius: 0.25, Layers: physics.AllLayers &^ charLayer},
+		yaw: -math.Pi / 2, pitch: 0.35, dist: 6, facing: math.Pi / 2, sinceFloor: graceTicks + 1, sinceJump: graceTicks + 1}
 }
 
 // ID implements [core.Plugin].
@@ -436,17 +439,7 @@ func (p *Plugin) follow(ctx *core.SystemCtx, w *core.World, s world.Store) {
 
 	// The camera orbits a point above the feet, pulled in when the level
 	// is in the way.
-	target := pos.Add(mgl32.Vec3{0, 1.5, 0})
-	sp, cp := float32(math.Sin(float64(p.pitch))), float32(math.Cos(float64(p.pitch)))
-	sy, cy := float32(math.Sin(float64(p.yaw))), float32(math.Cos(float64(p.yaw)))
-	dir := mgl32.Vec3{float32(cp * sy), sp, float32(cp * cy)}
-	dist := p.dist
-	if space, ok := physics.SpaceOf(w); ok {
-		if h, hit := space.SphereCast(target, 0.25, dir, p.dist, physics.AllLayers&^charLayer); hit {
-			dist = max(h.Distance-0.05, 0.3)
-		}
-	}
-	eye := target.Add(dir.Mul(dist))
-	rot := mgl32.QuatRotate(p.yaw, mgl32.Vec3{0, 1, 0}).Mul(mgl32.QuatRotate(-p.pitch, mgl32.Vec3{1, 0, 0}))
-	place(p.cam, world.Transform{Position: eye, Rotation: rot, Scale: mgl32.Vec3{1, 1, 1}})
+	space, _ := physics.SpaceOf(w)
+	p.view.Yaw, p.view.Pitch, p.view.Distance = p.yaw, p.pitch, p.dist
+	place(p.cam, p.view.Update(space, pos, dt).Transform())
 }
