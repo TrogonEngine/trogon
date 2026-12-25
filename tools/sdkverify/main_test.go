@@ -199,6 +199,30 @@ func demoConsumer(t *testing.T, root string) consumer {
 	}
 }
 
+// The consumer that ships with the SDK is where the tool looks for it.
+func TestLampsIsInSDK(t *testing.T) {
+	top := filepath.Join("..", "..")
+	mod, err := os.ReadFile(filepath.Join(top, "go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range defaultConsumers("waterworks", top, "HEAD") {
+		if c.Module == "" {
+			continue // a checkout of its own
+		}
+		if c.Repo != top || !strings.HasPrefix(string(mod), "module "+c.Parent+"\n") {
+			t.Errorf("%s: %s is not the module of %s", c.Name, c.Parent, c.Repo)
+		}
+		for _, r := range c.Routes {
+			for _, dir := range []string{r.Package, r.Dir} {
+				if info, err := os.Stat(filepath.Join(c.Repo, c.Path, dir)); err != nil || !info.IsDir() {
+					t.Errorf("%s: no %s: %v", c.Name, dir, err)
+				}
+			}
+		}
+	}
+}
+
 // verifyFake checks the update from the SDK go.mod from ("" for none) to
 // to on the consumers.
 func verifyFake(t *testing.T, root, from, to string, consumers ...consumer) *report {
