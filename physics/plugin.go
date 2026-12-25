@@ -184,15 +184,21 @@ func (p *Plugin) Shutdown(*core.App) error {
 	return reg.ReleaseScope(p.scope)
 }
 
-// Build registers the components, a Space on every world and the step.
-func (p *Plugin) Build(app *core.App) error {
-	if err := world.Register(app,
+// Components returns the component types the plugin registers, for tools that
+// read scenes without an App.
+func Components() []world.ComponentType {
+	return []world.ComponentType{
 		world.Define[CompoundShape](defaultCompoundShape()),
 		world.Define[physics.Collider](physics.DefaultCollider()),
 		world.Define[physics.CharacterBody](physics.DefaultCharacterBody()),
 		world.Define[physics.RigidBody](physics.DefaultRigidBody()),
 		world.Define[physics.Joint](physics.DefaultJoint()),
-	); err != nil {
+	}
+}
+
+// Build registers the components, a Space on every world and the step.
+func (p *Plugin) Build(app *core.App) error {
+	if err := world.Register(app, Components()...); err != nil {
 		return err
 	}
 	if err := app.AddWorldHooks(core.WorldHooks{Owner: ID, Create: create, Destroy: destroy}); err != nil {

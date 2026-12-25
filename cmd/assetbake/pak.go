@@ -15,10 +15,10 @@ import (
 	"github.com/trogonengine/trogon/assets/pak"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
-	"github.com/trogonengine/trogon/core/contracts/physics"
 	cw "github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/world"
 	"github.com/trogonengine/trogon/internal/assetcheck"
+	"github.com/trogonengine/trogon/physics"
 )
 
 // bakePak bakes a project's asset tree and writes its release pack:
@@ -218,17 +218,26 @@ func replaceFile(tmp, dst string) error {
 }
 
 // Match the default engine, scene renderer and physics component schemas.
-// The importer hashes the schema set into its cache key.
+// The importer hashes the schema set into its cache key. The scene renderer's
+// own list would link the GPU backend into this tool; a test compares the two.
 func sceneTypes() (*cw.Types, error) {
 	types := cw.NewTypes()
-	for _, ct := range append(cw.EngineTypes(),
+	for _, ct := range append(append(cw.EngineTypes(), physics.Components()...),
 		cw.Define(gfx.DefaultMeshInstance()), cw.Define(gfx.DefaultSceneLight()),
 		cw.Define(gfx.DefaultCamera()), cw.Define(gfx.DefaultSun()),
 		cw.Define(gfx.DefaultSceneFog()), cw.Define(gfx.DefaultSceneDecal()),
 		cw.Define(gfx.DefaultSceneLens()), cw.Define(gfx.DefaultMorphWeights()),
-		cw.Define(gfx.DefaultSceneImpostor()),
-		cw.Define(physics.DefaultCollider()), cw.Define(physics.DefaultCharacterBody()),
-		cw.Define(physics.DefaultRigidBody()), cw.Define(physics.DefaultJoint()),
+		cw.Define(gfx.DefaultSceneImpostor()), cw.Define(gfx.DefaultCapsuleShadow()),
+		cw.Define(gfx.DefaultSceneClipPlay()), cw.Define(gfx.DefaultSceneCloth()),
+		cw.Define(gfx.DefaultSceneClothCollider()), cw.Define(gfx.DefaultSceneTracks()),
+		cw.Define(gfx.DefaultSceneTrackSource()), cw.Define(gfx.DefaultSceneGrass()),
+		cw.Define(gfx.DefaultSceneGrassPusher()), cw.Define(gfx.DefaultSceneHairVolume()),
+		cw.Define(gfx.DefaultScenePortal()), cw.Define(gfx.DefaultSceneScreen()),
+		cw.Define(gfx.DefaultSceneVideo()), cw.Define(gfx.DefaultSceneVolume()),
+		cw.Define(gfx.DefaultSceneFogVolume()), cw.Define(gfx.DefaultSceneAir()),
+		cw.Define(gfx.DefaultSceneAurora()), cw.Define(gfx.DefaultSceneSkyOptics()),
+		cw.Define(gfx.DefaultSceneClouds()), cw.Define(gfx.DefaultScenePostVolume()),
+		cw.Define(gfx.DefaultSceneHeatHaze()),
 	) {
 		if err := types.Add(ct); err != nil {
 			return nil, err
