@@ -331,6 +331,65 @@ func TestLostIntroduction(t *testing.T) {
 	}
 }
 
+// Without a relay, a way that failed to open, or that the NATs have closed
+// since, is opened again: a player who lost the connection comes back. Only
+// one player sends, as one who dials does.
+func TestReopen(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		lose func(l *lab, cut *bool, nats []*traverse.NAT, talk func(time.Duration))
+	}{
+		{"never opened", func(l *lab, cut *bool, _ []*traverse.NAT, talk func(time.Duration)) {
+			*cut = true
+			talk(3 * time.Second) // longer than PunchTimeout
+			*cut = false
+		}},
+		{"closed", func(l *lab, _ *bool, nats []*traverse.NAT, talk func(time.Duration)) {
+			talk(3 * time.Second)
+			for _, n := range nats {
+				n.Forget()
+			}
+		}},
+		{"closed on one side", func(l *lab, _ *bool, nats []*traverse.NAT, talk func(time.Duration)) {
+			talk(3 * time.Second)
+			nats[0].Forget() // a is heard, and hears nothing
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			l := newLab(t, false)
+			cut := false
+			nats := []*traverse.NAT{l.nat(false), l.nat(false)}
+			link := func(n *traverse.NAT) netcode.Transport {
+				return lossy{n.Host(), func(to netip.AddrPort, _ []byte) bool { return cut && to != serverAddr }}
+			}
+			a, b := l.client(link(nats[0]), l.token(roomA)), l.client(link(nats[1]), l.token(roomA))
+			l.run(time.Second, a, b)
+			pa, _ := b.c.Peer(a.key)
+			pb, ok := a.c.Peer(b.key)
+			if !ok {
+				t.Fatal("a does not find b")
+			}
+			talk := func(d time.Duration) {
+				for until := l.now + d; l.now < until; {
+					_ = a.c.Send(l.now, pb, []byte{1})
+					l.run(50*time.Millisecond, a, b)
+				}
+			}
+			tt.lose(l, &cut, nats, talk)
+			a.got, b.got = nil, nil
+			talk(15 * time.Second)
+			if r := a.c.Route(pb); r != traverse.Direct || len(b.got) == 0 {
+				t.Fatalf("route %v, %d datagrams arrived", r, len(b.got))
+			}
+			_ = b.c.Send(l.now, pa, []byte{2})
+			l.run(100*time.Millisecond, a, b)
+			if len(a.got) == 0 {
+				t.Error("no answer arrived")
+			}
+		})
+	}
+}
+
 // Relayed game traffic, at the rate a session sends, is held to the relay's
 // byte budget only. It leaves the control budget for the registrations and
 // introductions the member still has to send: here A introduces itself to a

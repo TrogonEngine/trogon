@@ -19,6 +19,7 @@ const (
 
 	retry      = 500 * time.Millisecond // between requests to the server that went unanswered
 	probeEvery = 100 * time.Millisecond
+	reopen     = 10 * time.Second // of silence, after which a way is opened again
 )
 
 // ClientConfig describes a client of an introducer.
@@ -64,7 +65,17 @@ type route struct {
 	probe time.Duration // when the last probe went out
 	asks  bool          // whether this client asked for the introduction
 	asked time.Duration // when it last did
+	heard time.Duration // when the other's last datagram came, or since
 }
+
+// restart opens the way again.
+func (r *route) restart(now time.Duration) {
+	*r = route{state: Punching, since: now, heard: now, probe: now - probeEvery}
+}
+
+// stale reports whether the way was silent for so long that a NAT may have
+// closed it. In a session both sides send, so silence means it is lost.
+func (r *route) stale(now time.Duration) bool { return r.state != Punching && now-r.heard >= reopen }
 
 // Client is a transport through which a session reaches the members of its
 // room, directly or through the server's relay. It is not safe for concurrent
@@ -158,9 +169,13 @@ func (c *Client) Poll(now time.Duration) {
 		}
 		if now-r.probe >= probeEvery {
 			r.probe = now
-			_ = c.inner.Send(now, a, append(append(c.out[:0], ctlProbe), c.cfg.Key[:]...))
+			c.probe(now, a)
 		}
 	}
+}
+
+func (c *Client) probe(now time.Duration, to netip.AddrPort) {
+	_ = c.inner.Send(now, to, append(append(c.out[:0], ctlProbe), c.cfg.Key[:]...))
 }
 
 // order returns the addresses with a route, in a fixed order.
@@ -186,7 +201,8 @@ func (c *Client) member(addr netip.AddrPort) (Member, bool) {
 func (c *Client) punch(now time.Duration, m Member) *route {
 	r := c.routes[m.Addr]
 	if r == nil {
-		r = &route{state: Punching, since: now, probe: now - probeEvery}
+		r = &route{}
+		r.restart(now)
 		c.routes[m.Addr] = r
 	}
 	return r
@@ -200,8 +216,9 @@ func (c *Client) Send(now time.Duration, to netip.AddrPort, b []byte) error {
 		return c.inner.Send(now, to, b)
 	}
 	r := c.routes[to]
-	if r == nil {
+	if r == nil || r.stale(now) {
 		r = c.punch(now, m)
+		r.restart(now)
 		r.asks, r.asked = true, now-retry
 		c.Poll(now) // asks for the introduction, and sends the first probe
 	}
@@ -227,8 +244,11 @@ func (c *Client) Receive(now time.Duration, b []byte) (int, netip.AddrPort, bool
 		from = netip.AddrPortFrom(from.Addr().Unmap(), from.Port())
 		d := c.buf[:n]
 		if !control(d) {
-			if r := c.routes[from]; r != nil && r.state == Punching {
-				r.state = Direct // it came straight: the way is open
+			if r := c.routes[from]; r != nil {
+				r.heard = now
+				if r.state == Punching {
+					r.state = Direct // it came straight: the way is open
+				}
 			}
 			return copy(b, d), from, true
 		}
@@ -241,9 +261,10 @@ func (c *Client) Receive(now time.Duration, b []byte) (int, netip.AddrPort, bool
 		if d[0] == ctlProbe && n == probeSize {
 			if m, ok := c.member(from); ok && m.Key == netcode.PublicKey(d[1:]) {
 				r := c.punch(now, m)
+				r.heard = now
 				if r.state != Direct {
 					// Answer, in case the other has not heard us yet.
-					_ = c.inner.Send(now, from, append(append(c.out[:0], ctlProbe), c.cfg.Key[:]...))
+					c.probe(now, from)
 					r.state = Direct
 				}
 			}
@@ -271,7 +292,13 @@ func (c *Client) fromServer(now time.Duration, d, b []byte) (int, netip.AddrPort
 	case d[0] == ctlPunch && len(d) == punchSize:
 		m := readMember(d[1:])
 		if mine, ok := c.member(m.Addr); ok && mine.Key == m.Key {
-			c.punch(now, m)
+			r := c.punch(now, m)
+			switch {
+			case r.stale(now):
+				r.restart(now) // so does the other
+			case r.state == Direct:
+				c.probe(now, m.Addr) // the other does not hear us
+			}
 			c.Poll(now)
 		}
 	case d[0] == ctlRelayed && len(d) > relayHead:
@@ -282,7 +309,9 @@ func (c *Client) fromServer(now time.Duration, d, b []byte) (int, netip.AddrPort
 		}
 		m := c.members[i]
 		// The other relays: so does this one, unless the way is open.
-		if r := c.punch(now, m); r.state != Direct {
+		r := c.punch(now, m)
+		r.heard = now
+		if r.state != Direct {
 			r.state = Relayed
 		}
 		return copy(b, d[relayHead:]), m.Addr, true
