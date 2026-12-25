@@ -150,6 +150,15 @@ var surfaceTypes = map[string]reflect.Type{
 	"SceneReloadResult":  reflect.TypeFor[agent.SceneReloadResult](),
 	"AssetsReloadParams": reflect.TypeFor[agent.AssetsReloadParams](),
 	"AssetsReloadResult": reflect.TypeFor[agent.AssetsReloadResult](),
+	"FilesChangesParams": reflect.TypeFor[agent.FilesChangesParams](),
+	"FileChange":         reflect.TypeFor[agent.FileChange](),
+	"FilesChangesResult": reflect.TypeFor[agent.FilesChangesResult](),
+	"FilesHistoryParams": reflect.TypeFor[agent.FilesHistoryParams](),
+	"FilesHistoryResult": reflect.TypeFor[agent.FilesHistoryResult](),
+	"FilesReadParams":    reflect.TypeFor[agent.FilesReadParams](),
+	"FilesReadResult":    reflect.TypeFor[agent.FilesReadResult](),
+	"FilesRestoreParams": reflect.TypeFor[agent.FilesRestoreParams](),
+	"FilesRestoreResult": reflect.TypeFor[agent.FilesRestoreResult](),
 }
 
 // surface is the locked API surface. Every map is keyed by name; the

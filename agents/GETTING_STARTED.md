@@ -117,6 +117,42 @@ Through the bridge, call `tools/call` with one of these requests.
 
 [The mixer guide](../mixer/GETTING_STARTED.md#check-sound-without-hearing-it) explains the fields and their limits.
 
+## See which files changed, and roll them back
+
+A host with `-agent-asset-root` records every file that is added, edited or deleted there, whoever does it. The methods need the `files` scope.
+
+- `files.changes` lists what is different since a cursor, one row per file. Without a cursor it starts at the launch of the engine. Pass `next_cursor` to the next call. With `wait_ms`, up to 30000, the call waits for the next change.
+- `files.history` lists every change with its time and `version`, newest first. `under` narrows it to a file or folder.
+- `files.read` shows a text file as it was at a version.
+- `files.restore` rolls a file, a folder or everything back to a version. With `before` it goes to the state just before that change, which undoes the change and all later ones there.
+
+Without more options the history is kept in memory and has no contents. For rollback, give the host a folder to keep older versions in.
+
+```sh
+go run -tags agentapi ./cmd/headless -agent-lite -agent-socket /run/user/$UID/trogon.sock -token-file tokens.json -agent-asset-root ../mygame -agent-file-history ../mygame/.trogon/history
+```
+
+Look at the plan first, then restore.
+
+```json
+{"name":"files","arguments":{"op":"history","under":"scenes/room1.scene"}}
+```
+
+```json
+{"name":"files","arguments":{"op":"restore","under":"scenes/room1.scene","version":"k3v9x2m4q7ab.12","before":true,"dry_run":true}}
+```
+
+A restore is recorded like any other change. Its answer has an `undo` version, and restoring that brings the files back to how they were. It refuses to start if an older version is missing or damaged, or if the current contents could not be kept. A file comes back with the `.meta` file that holds its ID. Loaded assets and open scenes do not follow by themselves: call `assets.reload` or `scene.reload`.
+
+The history folder starts as a copy of the watched files and grows with each change.
+
+- It keeps the last 10,000 changes and up to 4 GiB, and drops the oldest first. If `missed` is true, changes were dropped, so look at the files themselves.
+- Files over 256 MiB are recorded without contents.
+- It survives a restart. What changed while no engine ran is recorded at the next start as one change per file.
+- One engine can use it at a time, for one asset root. Inside the asset root it needs a hidden folder. It leaves itself out of Git.
+
+Two saves within milliseconds can count as one. The history does not say who made a change. A renamed file is deleted under its old path and added under the new one. Hidden files, editor backups and symbolic links are left out. It is a safety net beside Git, not a replacement.
+
 ## Session cleanup
 
 The MCP bridge manages its own session. On normal exit it sends `session.close` to cancel jobs, release leases and schedule workspace deletion. After a broken connection the bridge opens a fresh session on the next call. Check the world state before retrying a write.
