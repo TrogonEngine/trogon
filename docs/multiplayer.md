@@ -96,8 +96,12 @@ The lobby works with `rollback` only.
 [`voice`](../netcode/voice/codec.go) carries speech beside the game on the same session.
 
 ```go
-// The player who speaks. samples are mono, at voice.Rate.
-encoder.Push(samples, func(piece []byte) { _ = server.SendVoice(piece) })
+// The player who speaks. gogpu is mixer/gogpu.
+microphone, err := gogpu.OpenMicrophone(voice.Rate, "")
+
+// In each frame, with a buffer for a tenth of a second or more:
+n, err := microphone.Read(samples)
+encoder.Push(samples[:n], func(piece []byte) { _ = server.SendVoice(piece) })
 
 // The server decides who hears whom, such as a team or everyone near.
 for b, ok := from.RecvVoice(); ok; b, ok = from.RecvVoice() {
@@ -114,6 +118,7 @@ _ = talkers[voice.TalkerOf(piece)].Push(piece)
 clip := &audio.Clip{Stream: talker} // a sound like any other, also with a place in the world
 ```
 
+- Recording works on Linux so far. Elsewhere `OpenMicrophone` returns `ErrNoMicrophone`. Open the microphone only when the player has asked to speak, and show that it is on.
 - An `Encoder` sends nothing while the player is silent. For a key to talk, set `Gate` to -1, push only while the key is down, and call `Stop` when it comes up.
 - To mute someone, do not push their pieces. `Talker.Talking` is for a sign on the screen.
 - Speech takes about 11 kB a second for each player who is heard.

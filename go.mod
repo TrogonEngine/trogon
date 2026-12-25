@@ -18,7 +18,7 @@ require (
 	github.com/pion/stun/v4 v4.0.1
 	github.com/pion/turn/v5 v5.1.4
 	github.com/qmuntal/gltf v0.29.0
-	github.com/trogonengine/audio v0.1.1-0.20261221181543-feb5eafed152
+	github.com/trogonengine/audio v0.1.1-0.20261225183845-025898fd44f2
 	github.com/trogonengine/canvas v0.1.2-0.20261224125631-afc80b66bdf4
 	github.com/trogonengine/goffi v0.6.9-0.20261221175308-7685795abdbd
 	github.com/trogonengine/gpu v0.1.1-0.20261225022158-2e8a436c7b51
