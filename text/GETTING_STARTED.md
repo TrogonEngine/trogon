@@ -81,4 +81,4 @@ GOWORK=off go test ./...
 
 [Engine version](../VERSION) · [Release policy](https://trogonengine.github.io/docs/trogon/versions/)
 
-No license has been chosen for this module yet.
+[GPL v3](../LICENSE).

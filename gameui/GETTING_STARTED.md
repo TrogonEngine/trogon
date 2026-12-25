@@ -31,4 +31,4 @@ The [pause menu](examples/pause/main.go) runs once with the keyboard and once wi
 go test ./...
 ```
 
-[MIT](LICENSE)
+[GPL v3](../LICENSE).

@@ -117,4 +117,4 @@ GOWORK=off bash tools/check.sh -short   # integration checks
 
 ## License
 
-No license has been chosen for the project yet. See the [licenses of its dependencies](tools/lint/licences.txt).
+Trogon is free software under the [GNU General Public License, version 3](LICENSE). A game that contains engine code and is given to others must come with its source under the same license. Some files have their own license beside them. See also the [licenses of the dependencies](tools/lint/licences.txt).

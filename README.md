@@ -30,3 +30,7 @@ Open `cubes.png` and [compare it with the reference image](https://trogonengine.
 - [Work on the engine](https://trogonengine.github.io/docs/trogon/modules/) and read the [contribution guide](CONTRIBUTING.md).
 
 Before 1.0, APIs and file formats can change between releases. Check the [version policy](https://trogonengine.github.io/docs/trogon/versions/) before upgrading.
+
+## License
+
+[GNU General Public License, version 3](LICENSE). A game that you give to others with engine code in it must come with its source under the same license.

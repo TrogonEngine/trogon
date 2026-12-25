@@ -68,4 +68,4 @@ GOWORK=off CGO_ENABLED=0 go test ./...
 
 The tests need no sound device.
 
-No license has been chosen for this module yet.
+[GPL v3](../LICENSE).
