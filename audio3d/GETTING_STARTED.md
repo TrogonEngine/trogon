@@ -47,4 +47,4 @@ From the repository root, run the [playback test](playback_test.go) with a gener
 go test -v -run '^TestSpatialPlayback$' .
 ```
 
-[MIT](LICENSE)
+[GPL v3](../LICENSE).

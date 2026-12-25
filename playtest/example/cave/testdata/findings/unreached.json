@@ -1,0 +1,18 @@
+{
+	"kind": "unreached",
+	"name": "treasure room",
+	"detail": "not reached in 40000 ticks from each of 4 seeds",
+	"place": [
+		24,
+		16.5,
+		0
+	],
+	"seeds": [
+		1,
+		2,
+		3,
+		4
+	],
+	"steps": 40000,
+	"count": 4
+}

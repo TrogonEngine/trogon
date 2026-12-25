@@ -379,4 +379,4 @@ Omit `-short` to include the [conversion tests](link/programs_test.go). They run
 
 [Engine version](../VERSION) · [Release policy](https://trogonengine.github.io/docs/trogon/versions/)
 
-No license has been chosen for this module yet.
+[GPL v3](../LICENSE).

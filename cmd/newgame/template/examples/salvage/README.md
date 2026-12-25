@@ -14,7 +14,7 @@ go build -o mygame .
 ./mygame mods install examples/salvage
 ./mygame mods enable-tree salvage
 ./mygame mods verify
-./mygame -follow -loot-seed 912 -save salvage.json
+./mygame -follow -loot-seed 912 -save salvage
 ```
 
 On Windows, build `mygame.exe` and use `.\mygame.exe` in PowerShell.

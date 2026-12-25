@@ -21,6 +21,26 @@ resolve the published SDK and its checksums, then `GOWORK=off go test ./...`.
 A local SDK may contain features the published version lacks. Review changes
 to `go.mod` and `go.sum` before committing them.
 
+## Saves
+
+```sh
+./mygame -save river     # start or continue "river" and save it on exit
+./mygame saves           # list the saves
+./mygame -save auto      # continue from the last autosave after a crash
+```
+
+Any name of a-z, 0-9 and `-` works. While such a game runs it also saves to
+`auto` once a minute, beside the frame loop. If the last save is damaged, add
+`-backup` to continue from the one before it. `-saves-dir DIR` replaces the
+player's folder. Without `-save`, progress lasts for one session.
+
+[game/slot.go](game/slot.go) says what a save holds and names the player's
+folder after the module path. Choose that name before the first release and
+raise `Schema` whenever the contents change. The starter saves no picture: pass
+one in `saves.Meta`. The [guide](https://github.com/TrogonEngine/trogon/blob/main/core/saves/README.md)
+explains slots for a menu, and [cloud saves and achievements](https://github.com/TrogonEngine/trogon/blob/main/core/online/README.md)
+come on top.
+
 ## Release for Linux and Windows
 
 Edit `release.json`, commit the game and run this from the SDK checkout.
@@ -119,10 +139,10 @@ see available records, actions and events. The relevant files are in
 
 [The simulation test](game/mods_test.go) shows the authoring workflow,
 including an out-of-order installation and a mid-quest save. Use
-`Game.Journal.Save()` and `Restore(data)` in the game's own save system.
+`Game.Journal.Save()` and `Restore(data)` for the journal's part of a save.
 The journal includes inventory, objectives, private script variables and
 a content fingerprint. The game saves player position, world state and
-event outputs separately. The starter does not automatically save a game.
+event outputs separately, see [Saves](#saves).
 
 ### Add a moving crew
 
@@ -213,7 +233,7 @@ Crew and Watch add extra patrols.
 ./mygame mods install examples/runes
 ./mygame mods enable-tree runes
 ./mygame mods verify
-./mygame -save river.json
+./mygame -save river
 ```
 
 Press **Q** to cast River ward. A small cube circles the player on an
@@ -234,13 +254,11 @@ to create a different trade, perk or spell.
   own proximity checks if a shop should only work at its counter.
 - `appearance` selects the player's body mesh, color and attachments.
   `motion` drives both rigid attachments and weighted character meshes.
-- Run with the same `-save river.json` after a clean exit to continue.
-  Use a separate save for each loadout. The game does not start if the
-  folder of the save is missing or not writable. Invalid
-  saves, content mismatches and files modified during play are rejected.
-  The demo writes on normal shutdown, unless the player was defeated: the
-  last save from before that stays. Without `-save`, progress lasts
-  for one session. See [the restart test](game/runes_test.go).
+- Run with the same `-save river` to continue. Use a separate save for each
+  loadout. The game does not start with an invalid save or one made with
+  other content, or if it cannot write to the folder. A player who is
+  defeated is not saved: the last save from before that stays.
+  See [the restart test](game/runes_test.go).
 
 ### Riverkin
 
@@ -253,7 +271,7 @@ for the changed mod list.
 go run ./cmd/riverkin
 ./mygame mods install examples/riverkin
 ./mygame mods verify
-./mygame -follow -save mage.json
+./mygame -follow -save mage
 ```
 
 Use **W A S D** to walk. Stop and watch the hood sway. Tap **Q** for the
@@ -281,7 +299,7 @@ Signal and Runes. Riverkin is optional. Start a fresh save.
 ./mygame mods install examples/salvage
 ./mygame mods enable-tree salvage
 ./mygame mods verify
-./mygame -follow -save salvage.json
+./mygame -follow -save salvage
 ```
 
 Walk right to the green dock seal. Defeat the prowler for the Tide key,

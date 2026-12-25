@@ -1,0 +1,38 @@
+{
+	"kind": "no way out",
+	"detail": "tried 10803 ticks across 9 cells",
+	"place": [
+		18,
+		1,
+		0
+	],
+	"inputs": [
+		{
+			"input": "right",
+			"ticks": 60
+		},
+		{
+			"input": "jump right",
+			"ticks": 28
+		}
+	],
+	"hash": "e5b655803ecb6354",
+	"cells": [
+		"16,1",
+		"16,2",
+		"16,3",
+		"17,1",
+		"17,2",
+		"17,3",
+		"18,1",
+		"18,2",
+		"18,3"
+	],
+	"seeds": [
+		1,
+		2,
+		3,
+		4
+	],
+	"count": 4
+}

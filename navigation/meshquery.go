@@ -13,7 +13,8 @@ import (
 // slices of the results it returns are that memory, and are overwritten by
 // its next query. Use one per goroutine.
 type MeshQuery struct {
-	// Profile prices the kinds of ground and forbids some.
+	// Profile prices the kinds of ground, forbids some, and names the
+	// kinds of link the agent cannot take.
 	Profile Profile
 	// Limit bounds the polygons a search expands. Zero means MaxExpansions.
 	Limit int
@@ -32,19 +33,28 @@ type MeshQuery struct {
 	tiles    []uint32 // per tile, the stamp of the last search that touched it
 	touched  []int32
 	corridor []PolyRef
+	taken    []corridorHop
+	lowest   int32 // the least a voxel costs, on foot or by a link
+	hops     []Hop
 	portals  [][2]Vec3
 	points   []Vec3
 }
 
+// corridorHop takes an edge of the mesh's links from polygon at of the
+// corridor to the one after it.
+type corridorHop struct{ at, edge int32 }
+
 // MeshPath is a way across a mesh. Points are the corners of a straight
-// walk from the start to the goal, both on the mesh, and Polys the
-// corridor of polygons it crosses. A Partial path ends at the point of
+// walk from the start to the goal, both on the mesh, except where a Hop
+// takes a link: Points[Step] and Points[Step+1] are then its ends. Polys is
+// the corridor of polygons the path crosses. A Partial path ends at the point of
 // the mesh nearest the goal that the search reached, and Reason says why.
 // Cost is the length of the corridor, between the middles of the edges it
-// crosses, times the price of each kind of ground; Cached says it came
-// from the cache.
+// crosses, times the price of each kind of ground, plus the cost of its
+// links; Cached says it came from the cache.
 type MeshPath struct {
 	Points   []Vec3
+	Hops     []Hop
 	Polys    []PolyRef
 	Partial  bool
 	Reason   Reason
@@ -64,6 +74,7 @@ type MeshHit struct {
 	Poly   PolyRef
 }
 
+// meshNode is a polygon, or past those the far end of an edge of the links.
 type meshNode struct {
 	pos         Vec3 // in voxels: where the search entered the polygon
 	cost, total int64
@@ -260,7 +271,11 @@ func (q *MeshQuery) half(st *meshSetup) Vec3 {
 
 // prepare sizes the working memory for m and prices its kinds of ground.
 func (q *MeshQuery) prepare(m *Mesh) {
-	if n := m.Polys(); len(q.nodes) < n {
+	n := m.Polys()
+	if m.links != nil {
+		n += len(m.links.edges)
+	}
+	if len(q.nodes) < n {
 		q.nodes = make([]meshNode, n)
 	}
 	if len(q.tiles) < len(m.tiles) {
@@ -274,11 +289,25 @@ func (q *MeshQuery) prepare(m *Mesh) {
 		q.stamp = 1
 	}
 	q.rates.resolveKinds(m.kinds, q.Profile)
+	q.lowest = q.rates.lowest
 	// The filter names the prices this search sees, for the cache.
 	h := uint64(14695981039346656037)
 	for k := range max(1, len(m.kinds)) {
 		h ^= uint64(uint32(q.rates.of[k]))
 		h *= 1099511628211
+	}
+	if m.links != nil {
+		q.lowest = min(q.lowest, m.links.slope)
+		h ^= uint64(uint32(q.lowest))
+		h *= 1099511628211
+		for _, kind := range q.Profile.without {
+			for i := range len(kind) {
+				h ^= uint64(kind[i])
+				h *= 1099511628211
+			}
+			h ^= 0x100 // ends the kind
+			h *= 1099511628211
+		}
 	}
 	q.filter = h
 }
@@ -336,10 +365,36 @@ func (q *MeshQuery) search(m *Mesh, start, goal PolyRef) (cost int64, expanded i
 	_, std, sp, _ := m.poly(start)
 	sn.pos = std.centre(sp)
 	sn.cost = 0
-	sn.total = st.cost(sn.pos, goalPos, q.rates.lowest)
+	sn.total = st.cost(sn.pos, goalPos, q.lowest)
 	q.open.push(meshEntry{sn.total, 0, si})
 	best, bestH := si, st.cost(sn.pos, goalPos, unit)
 	found, forbidden := false, false
+	// enter offers polygon to, whose ground costs rate, to node from: at
+	// mid, or where the search first entered it. The way there costs way
+	// per voxel.
+	enter := func(from int32, to PolyRef, mid Vec3, way, rate int32) {
+		ni, nn, fresh := q.node(m, to)
+		if fresh {
+			nn.pos = mid
+		}
+		n := &q.nodes[from]
+		c := n.cost + st.cost(n.pos, nn.pos, way)
+		h := int64(0)
+		if to == goal {
+			c += st.cost(nn.pos, goalPos, rate)
+		} else {
+			h = st.cost(nn.pos, goalPos, q.lowest)
+		}
+		if !fresh && c+h >= nn.total {
+			return
+		}
+		nn.cost, nn.total, nn.parent, nn.closed = c, c+h, from, false
+		q.open.push(meshEntry{nn.total, nn.cost, ni})
+		if d := st.cost(nn.pos, goalPos, unit); d < bestH {
+			best, bestH = ni, d
+		}
+	}
+	polys := int32(m.Polys())
 	for len(q.open) > 0 {
 		e := q.open.pop()
 		n := &q.nodes[e.node]
@@ -347,6 +402,12 @@ func (q *MeshQuery) search(m *Mesh, start, goal PolyRef) (cost int64, expanded i
 			continue
 		}
 		n.closed = true
+		if e.node >= polys {
+			to := m.links.edges[e.node-polys].to
+			rate := q.rate(m, to)
+			enter(e.node, to, n.pos, rate, rate)
+			continue
+		}
 		ref := q.ref(m, e.node)
 		if ref == goal {
 			best, found = e.node, true
@@ -363,7 +424,7 @@ func (q *MeshQuery) search(m *Mesh, start, goal PolyRef) (cost int64, expanded i
 			curRate = unit // the start may lie on forbidden ground
 		}
 		var parent PolyRef = NoPoly
-		if n.parent >= 0 {
+		if n.parent >= 0 && n.parent < polys {
 			parent = q.ref(m, n.parent)
 		}
 		for li := t.first[ref.poly()]; li < t.first[ref.poly()+1]; li++ {
@@ -376,26 +437,32 @@ func (q *MeshQuery) search(m *Mesh, start, goal PolyRef) (cost int64, expanded i
 				forbidden = true
 				continue
 			}
-			ni, nn, fresh := q.node(m, l.to)
-			if fresh {
+			var mid Vec3
+			if q.nodes[m.index(l.to)].stamp != q.stamp {
 				a, b := m.portal(td, p, l)
-				nn.pos = a.add(b).scale(0.5)
+				mid = a.add(b).scale(0.5)
 			}
-			c := n.cost + st.cost(n.pos, nn.pos, curRate)
-			h := int64(0)
-			if l.to == goal {
-				c += st.cost(nn.pos, goalPos, rate)
-			} else {
-				h = st.cost(nn.pos, goalPos, q.rates.lowest)
-			}
-			if !fresh && c+h >= nn.total {
+			enter(e.node, l.to, mid, curRate, rate)
+		}
+		if m.links == nil {
+			continue
+		}
+		for _, k := range m.links.leaving(ref) {
+			l, w := &m.links.links[k/2], &m.links.edges[k]
+			if l.Disabled || !q.Profile.takes(l.Kind) {
 				continue
 			}
-			nn.cost, nn.total, nn.parent, nn.closed = c, c+h, e.node, false
-			q.open.push(meshEntry{nn.total, nn.cost, ni})
-			if d := st.cost(nn.pos, goalPos, unit); d < bestH {
-				best, bestH = ni, d
+			if q.rate(m, w.to) < 0 {
+				forbidden = true
+				continue
 			}
+			nn := &q.nodes[polys+k]
+			c := n.cost + st.cost(n.pos, w.a, curRate) + w.cost
+			if nn.stamp == q.stamp && c >= nn.cost {
+				continue
+			}
+			*nn = meshNode{pos: w.b, cost: c, total: c + st.cost(w.b, goalPos, q.lowest), parent: e.node, stamp: q.stamp}
+			q.open.push(meshEntry{nn.total, nn.cost, polys + k})
 		}
 	}
 	switch {
@@ -407,12 +474,18 @@ func (q *MeshQuery) search(m *Mesh, start, goal PolyRef) (cost int64, expanded i
 	default:
 		reason = Unreachable
 	}
-	q.corridor = q.corridor[:0]
+	q.corridor, q.taken = q.corridor[:0], q.taken[:0]
 	for i := best; i >= 0; i = q.nodes[i].parent {
-		q.corridor = append(q.corridor, q.ref(m, i))
+		if i >= polys {
+			q.taken = append(q.taken, corridorHop{int32(len(q.corridor)), i - polys})
+		} else {
+			q.corridor = append(q.corridor, q.ref(m, i))
+		}
 	}
-	for i, j := 0, len(q.corridor)-1; i < j; i, j = i+1, j-1 {
-		q.corridor[i], q.corridor[j] = q.corridor[j], q.corridor[i]
+	slices.Reverse(q.corridor)
+	slices.Reverse(q.taken)
+	for i := range q.taken { // counted from the end until here
+		q.taken[i].at = int32(len(q.corridor)) - 1 - q.taken[i].at
 	}
 	return q.nodes[best].cost, expanded, reason
 }
@@ -458,6 +531,7 @@ func (q *MeshQuery) Find(m Mesh, start, goal Vec3) MeshPath {
 	var cost int64
 	if e := q.Cache.lookup(&m, key); e != nil {
 		q.corridor = append(q.corridor[:0], e.polys...)
+		q.taken = append(q.taken[:0], e.hops...)
 		cost, path.Expanded, path.Reason, path.Cached = e.cost, e.expanded, e.reason, true
 	} else {
 		cost, path.Expanded, path.Reason = q.search(&m, sr, gr)
@@ -472,19 +546,35 @@ func (q *MeshQuery) Find(m Mesh, start, goal Vec3) MeshPath {
 		end, _ = td.closest(p, gv)
 	}
 	q.straighten(&m, sv, end)
-	path.Points, path.Polys = q.points, q.corridor
+	path.Points, path.Polys, path.Hops = q.points, q.corridor, q.hops
 	return path
 }
 
-// straighten pulls a string through the portals of the corridor, as in
-// Mikko Mononen's simple stupid funnel, and leaves its corners, in metres,
-// in q.points.
+// straighten leaves the corners of the path, in metres, in q.points, and
+// the links between them in q.hops.
 func (q *MeshQuery) straighten(m *Mesh, start, end Vec3) {
+	q.points, q.hops = q.points[:0], q.hops[:0]
+	from := int32(0)
+	for _, t := range q.taken {
+		e := &m.links.edges[t.edge]
+		q.pull(m, q.corridor[from:t.at+1], start, e.a)
+		q.hops = append(q.hops, Hop{Step: len(q.points) - 1, Link: int(t.edge / 2), Kind: m.links.links[t.edge/2].Kind})
+		from, start = t.at+1, e.b
+	}
+	q.pull(m, q.corridor[from:], start, end)
+	for i := range q.points {
+		q.points[i] = m.st.world(q.points[i])
+	}
+}
+
+// pull pulls a string through the portals of a corridor, as in Mikko
+// Mononen's simple stupid funnel, and adds its corners to q.points.
+func (q *MeshQuery) pull(m *Mesh, corridor []PolyRef, start, end Vec3) {
 	q.portals = append(q.portals[:0], [2]Vec3{start, start})
-	for i := 0; i+1 < len(q.corridor); i++ {
-		t, td, p, _ := m.poly(q.corridor[i])
-		for li := t.first[q.corridor[i].poly()]; li < t.first[q.corridor[i].poly()+1]; li++ {
-			if l := &t.links[li]; l.to == q.corridor[i+1] {
+	for i := 0; i+1 < len(corridor); i++ {
+		t, td, p, _ := m.poly(corridor[i])
+		for li := t.first[corridor[i].poly()]; li < t.first[corridor[i].poly()+1]; li++ {
+			if l := &t.links[li]; l.to == corridor[i+1] {
 				right, left := m.portal(td, p, l)
 				q.portals = append(q.portals, [2]Vec3{right, left})
 				break
@@ -495,7 +585,7 @@ func (q *MeshQuery) straighten(m *Mesh, start, end Vec3) {
 	// area is twice the signed area of the triangle a, b, c, positive
 	// when c lies to the right of a to b: Mononen's triarea2.
 	area := func(a, b, c Vec3) float64 { return -det2(b.sub(a), c.sub(a)) }
-	pts := append(q.points[:0], start)
+	pts := append(q.points, start)
 	apex, right, left := start, start, start
 	ai, ri, li := 0, 0, 0
 	for i := 1; i < len(q.portals); i++ {
@@ -529,9 +619,6 @@ func (q *MeshQuery) straighten(m *Mesh, start, end Vec3) {
 	}
 	if pts[len(pts)-1] != end {
 		pts = append(pts, end)
-	}
-	for i := range pts {
-		pts[i] = m.st.world(pts[i])
 	}
 	q.points = pts
 }

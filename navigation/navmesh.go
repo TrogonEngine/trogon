@@ -22,6 +22,7 @@ type Mesh struct {
 	tiles []meshTile
 	base  []int32 // per tile, the number of polygons in the tiles before it
 	line  *lineage
+	links *meshLinks // nil without links
 }
 
 // lineage numbers the bakes of a mesh and of every mesh rebaked from it,
@@ -39,10 +40,10 @@ func makeRef(tile, poly int32) PolyRef { return PolyRef(uint32(tile)<<16 | uint3
 func (r PolyRef) tile() int32          { return int32(r >> 16) }
 func (r PolyRef) poly() int32          { return int32(r & 0xffff) }
 
-// A link leads from an edge of a polygon to a neighbour. One that crosses
+// A polyLink leads from an edge of a polygon to a neighbour. One that crosses
 // to another tile may cover only part of the edge: from lo to hi cells
 // along the side of the tile.
-type meshLink struct {
+type polyLink struct {
 	to     PolyRef
 	edge   uint8
 	part   bool
@@ -52,7 +53,7 @@ type meshLink struct {
 type meshTile struct {
 	data  *tileData
 	first []int32 // per polygon, its first link; one more at the end
-	links []meshLink
+	links []polyLink
 	// rev changes whenever the tile or its links do.
 	rev uint64
 }
@@ -117,7 +118,8 @@ func (m *Mesh) number() {
 // Rebake bakes again the tiles that geometry within changed can reach,
 // from the solids as they are now, and keeps the rest. Pass the bounds of
 // a collider before and after it moved, or of one added or removed. The
-// tiles it rebuilds, and their neighbours, get new revisions.
+// tiles it rebuilds, and their neighbours, get new revisions. Links stay,
+// and snap to the new ground.
 //
 // A kind of ground new to the mesh is added after the others, so the mesh
 // may name its kinds in another order than a fresh bake would.
@@ -143,7 +145,7 @@ func (m Mesh) Rebake(solids []Solid, changed Bounds) (Mesh, error) {
 	if len(dirty) == 0 {
 		return m, nil
 	}
-	n := Mesh{st: st, kinds: slices.Clone(m.kinds), tiles: slices.Clone(m.tiles), line: m.line}
+	n := Mesh{st: st, kinds: slices.Clone(m.kinds), tiles: slices.Clone(m.tiles), line: m.line, links: m.links}
 	prepared, err := n.prepare(solids, &r)
 	if err != nil {
 		return m, err
@@ -168,6 +170,7 @@ func (m Mesh) Rebake(solids []Solid, changed Bounds) (Mesh, error) {
 			n.link(int32(i))
 		}
 	}
+	n.rejoin()
 	return n, nil
 }
 
@@ -204,7 +207,7 @@ func (m *Mesh) link(i int32) {
 			switch {
 			case nei == 0:
 			case nei < portalFlag:
-				t.links = append(t.links, meshLink{to: makeRef(i, int32(nei)-1), edge: uint8(j)})
+				t.links = append(t.links, polyLink{to: makeRef(i, int32(nei)-1), edge: uint8(j)})
 			default:
 				dir := int(nei & 3)
 				ni, ok := m.neighbourTile(i, dir)
@@ -234,14 +237,14 @@ func (m *Mesh) link(i int32) {
 						if math.Abs(along(a, b, ax, mid).Y-along(c, d, ax, mid).Y) > float64(m.st.climb+1) {
 							continue
 						}
-						t.links = append(t.links, meshLink{to: makeRef(ni, int32(qi)), edge: uint8(j), part: true, lo: int32(lo), hi: int32(hi)})
+						t.links = append(t.links, polyLink{to: makeRef(ni, int32(qi)), edge: uint8(j), part: true, lo: int32(lo), hi: int32(hi)})
 					}
 				}
 			}
 		}
 	}
 	t.first[len(td.polys)] = int32(len(t.links))
-	t.rev = m.line.last.Add(1)
+	m.touch(i)
 }
 
 func coord(v Vec3, ax int) float64 {
@@ -263,7 +266,7 @@ func along(a, b Vec3, ax int, at float64) Vec3 {
 
 // portal returns the ends of the way through a link, to the right and to
 // the left of an agent that leaves the polygon by it.
-func (m *Mesh) portal(td *tileData, p *tilePoly, l *meshLink) (right, left Vec3) {
+func (m *Mesh) portal(td *tileData, p *tilePoly, l *polyLink) (right, left Vec3) {
 	a, b := td.edge(p, int(l.edge))
 	if !l.part {
 		return a, b
@@ -323,7 +326,8 @@ func (m Mesh) Polygon(r PolyRef, dst []Vec3) ([]Vec3, string) {
 	return dst, m.kinds[p.kind]
 }
 
-// Neighbours appends the polygons that a polygon links to.
+// Neighbours appends the polygons that an agent can walk to from a polygon.
+// It leaves out those that only a MeshLink leads to.
 func (m Mesh) Neighbours(r PolyRef, dst []PolyRef) []PolyRef {
 	t, _, _, ok := m.poly(r)
 	if !ok {
@@ -358,7 +362,8 @@ func (m Mesh) TileAt(p Vec3) (x, z int, ok bool) {
 
 // TileRevision identifies the bake of a tile and of its links among the
 // meshes rebaked from one BakeMesh. It changes whenever Rebake touches the
-// tile. Revisions are not part of the baked data.
+// tile, WithLink a link that leaves it, or WithLinks any link. Revisions
+// are not part of the baked data.
 func (m Mesh) TileRevision(x, z int) uint64 {
 	if m.st == nil || x < 0 || z < 0 || x >= int(m.st.tilesX) || z >= int(m.st.tilesZ) {
 		return 0
@@ -366,8 +371,13 @@ func (m Mesh) TileRevision(x, z int) uint64 {
 	return m.tiles[z*int(m.st.tilesX)+x].rev
 }
 
-// MarshalBinary encodes the configuration, the kinds of ground and every
-// tile with its polygons and links. Equal meshes encode to equal bytes.
+const (
+	linkTwoWay = 1 << iota
+	linkDisabled
+)
+
+// MarshalBinary encodes the configuration, the kinds of ground, every tile
+// with its polygons, and the links. Equal meshes encode to equal bytes.
 func (m Mesh) MarshalBinary() ([]byte, error) {
 	if m.st == nil {
 		return nil, fmt.Errorf("zero mesh")
@@ -418,6 +428,23 @@ func (m Mesh) MarshalBinary() ([]byte, error) {
 				b = append(b, 0)
 			}
 		}
+	}
+	links := m.Links()
+	u(int32(len(links)))
+	for _, l := range links {
+		u(int32(len(l.Kind)))
+		b = append(b, l.Kind...)
+		for _, v := range [...]float64{l.From.X, l.From.Y, l.From.Z, l.To.X, l.To.Y, l.To.Z, l.Cost} {
+			f(v)
+		}
+		var flags byte
+		if l.TwoWay {
+			flags |= linkTwoWay
+		}
+		if l.Disabled {
+			flags |= linkDisabled
+		}
+		b = append(b, flags)
 	}
 	return b, nil
 }

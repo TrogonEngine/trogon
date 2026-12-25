@@ -1,6 +1,6 @@
 # What is new in Studio
 
-These are the changes since v0.2.0. The [changelog](../CHANGELOG.md) lists every release. [Set up Studio](getting-started.md) shows how to use them.
+These are the changes since v0.2.0. The [changelog](../../CHANGELOG.md) lists every release. [Set up Studio](getting-started.md) shows how to use them.
 
 ## Added
 
