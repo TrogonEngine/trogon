@@ -59,6 +59,7 @@ var sdk = []recipe{
 	{"Spatial audio, sound and music", "audio3d", "Renderer", "Position voices relative to the listener. Use audio3d/binaural for headphones and mixer for output."},
 	{"Assets, loading and hot reload", "assets", "Registry", "Resolve stable asset IDs from a source. Use a Watcher during development and PakSource for packaged assets."},
 	{"Testing, replay and regression", "playtest", "Bundle", "Record inputs and a reproducible scenario. Run it headless and compare the first divergent tick."},
+	{"Loading screen and progress bar", "render/loading", "Plugin", "Hold the game until files, shaders and light probes are ready. See render/docs/loading-screen.md."},
 	{"Camera tracks and cinematic sequences", "trogon/film", "Sequence", "Use tracks and time keys to prepare a shot. See render/environment for interpolating camera positions and rotations."},
 	{"Project decals, dirt and surface wear", "core/contracts/gfx", "Decal", "Place a decal volume over receiving geometry. Use SceneDecal for the authored scene component."},
 	{"Texture streaming and residency", "render/virtualtexture", "Cache", "Configure the virtual texture cache, budget resident pages and inspect cache statistics."},
