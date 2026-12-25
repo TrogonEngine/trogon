@@ -8,6 +8,7 @@ package rules
 import (
 	"fmt"
 	"math"
+	"slices"
 )
 
 // Distances are in units, and times in ticks of a 60th of a second.
@@ -152,6 +153,14 @@ func New(l Level) (*Game, error) {
 	}
 	g.reset()
 	return g, nil
+}
+
+// Clone returns a copy that goes on by itself.
+func (g *Game) Clone() *Game {
+	c := *g
+	c.Shades, c.Flies, c.Flasks, c.Events = slices.Clone(g.Shades), slices.Clone(g.Flies), slices.Clone(g.Flasks), slices.Clone(g.Events)
+	c.reached, c.queue = make([]int, len(g.reached)), nil
+	return &c // the walls never change
 }
 
 // reset puts everything back where the level begins.

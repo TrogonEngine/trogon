@@ -1,12 +1,14 @@
 package main
 
 import (
+	"image"
 	"image/color"
 	"math"
 
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/examples/lantern/rules"
 	"github.com/trogonengine/trogon/render"
@@ -77,6 +79,14 @@ func (v *view) Build(app *core.App) error {
 func (v *view) Init(app *core.App) error {
 	if err := v.panel.open(); err != nil {
 		return err
+	}
+	if p, ok := app.Resource[*agent.Playable](); ok {
+		p.Overlay = func() *image.RGBA {
+			if w, h := v.win.FramebufferSize(); w > 0 && h > 0 {
+				return v.panel.image(v.game, w, h)
+			}
+			return nil
+		}
 	}
 	return v.open(app)
 }

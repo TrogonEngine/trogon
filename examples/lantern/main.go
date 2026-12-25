@@ -8,10 +8,13 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"log/slog"
 	"os"
+	"os/signal"
 	"runtime"
 	"time"
 
+	"github.com/trogonengine/trogon/agents/attach"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/saves"
 	"github.com/trogonengine/trogon/examples/lantern/rules"
@@ -27,14 +30,53 @@ func main() {
 	mute := flag.Bool("mute", false, "start without sound")
 	dir := flag.String("saves-dir", "", "keep the progress in this folder instead of the player's")
 	seconds := flag.Float64("seconds", 0, "quit after this many seconds (0: play on)")
+	agents := flag.String("agent", "", "let an agent play: folder for its socket and token (needs a build with -tags agentapi)")
+	blind := flag.Bool("no-window", false, "with -agent: run without a window")
 	flag.Parse()
-	if err := run(*level, *mute, *dir, time.Duration(*seconds*float64(time.Second))); err != nil {
+	play := func() error { return run(*level, *mute, *dir, *agents, time.Duration(*seconds*float64(time.Second))) }
+	if *agents != "" {
+		play = func() error {
+			// An agent starts like a new player, and leaves the progress of
+			// the person at this computer alone.
+			if *dir == "" {
+				own, err := os.MkdirTemp("", "lantern")
+				if err != nil {
+					return err
+				}
+				defer os.RemoveAll(own)
+				*dir = own
+			}
+			if *blind {
+				return runBlind(*dir, *agents)
+			}
+			return run(*level, *mute, *dir, *agents, time.Duration(*seconds*float64(time.Second)))
+		}
+	}
+	if err := play(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(level int, mute bool, dir string, limit time.Duration) error {
+// runBlind runs the game without a window. Time passes only while the agent
+// plays.
+func runBlind(dir, agents string) error {
+	g, err := newGame()
+	if err != nil {
+		return err
+	}
+	p, err := attach.New(attach.Config{Dir: agents, Plays: playsDir, Logger: slog.Default()})
+	if err != nil {
+		return err
+	}
+	app := core.NewApp(saves.NewPlugin(saveConfig(dir)), g, p)
+	g.quit = app.RequestQuit
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	return attach.Drive(ctx, app, p)
+}
+
+func run(level int, mute bool, dir, agents string, limit time.Duration) error {
 	if level < 0 || level > len(rules.Levels()) {
 		return fmt.Errorf("there is no level %d", level)
 	}
@@ -44,8 +86,16 @@ func run(level int, mute bool, dir string, limit time.Duration) error {
 	}
 	g.quiet = mute
 	win := window.New(window.Config{Title: "Lantern", Width: 1280, Height: 720})
-	app := core.NewApp(win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{}),
-		saves.NewPlugin(saveConfig(dir)), g, &view{game: g, win: win}, &sounds{game: g, device: speakers()})
+	plugins := []core.Plugin{win, wgpu.NewPlugin(wgpu.Config{}), render.NewPlugin(render.Config{}),
+		saves.NewPlugin(saveConfig(dir)), g, &view{game: g, win: win}, &sounds{game: g, device: speakers()}}
+	if agents != "" {
+		p, err := attach.New(attach.Config{Dir: agents, Window: true, Plays: playsDir, Logger: slog.Default()})
+		if err != nil {
+			return err
+		}
+		plugins = append(plugins, p)
+	}
+	app := core.NewApp(plugins...)
 	g.quit = app.RequestQuit
 	if level > 0 {
 		if err := g.begin(level - 1); err != nil {

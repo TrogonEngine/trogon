@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/saves"
 	"github.com/trogonengine/trogon/examples/lantern/rules"
 )
@@ -90,7 +91,8 @@ type game struct {
 	quiet   bool
 	notice  string // a problem with the saves
 	events  []rules.Event
-	clicked bool // the menu moved or was used in this tick
+	log     agent.PlayLog // the same for agents, see agents.go
+	clicked bool          // the menu moved or was used in this tick
 	done    progress
 }
 
@@ -122,6 +124,7 @@ func (*game) ID() string                  { return "example.lantern" }
 func (*game) Requires() []core.Capability { return []core.Capability{saves.Capability} }
 
 func (g *game) Build(app *core.App) error {
+	g.offer(app)
 	return app.AddSystem(core.FixedUpdate, core.System{
 		Name: "lantern.play", ReadsRes: core.Types(core.T[*core.InputSnapshot]()),
 		Run: func(ctx *core.SystemCtx) { g.step(ctx.MustResource[*core.InputSnapshot]()) },
@@ -262,6 +265,7 @@ func (g *game) step(in *core.InputSnapshot) {
 	}
 	g.play.Step(rules.Input{X: a.MoveX, Y: -a.MoveY, Hood: a.Down&g.controls.Action("act") != 0})
 	g.events = append(g.events, g.play.Events...)
+	g.tell(in.Tick())
 	if g.play.Won {
 		g.win()
 	}
