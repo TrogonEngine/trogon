@@ -71,6 +71,7 @@ var sdk = []recipe{
 	{"Vehicles, cars and suspension", "physics/rigid", "Vehicle", "Combine a chassis body with wheels, controls and wheel contacts. See physics/rigid for anti-roll support."},
 	{"Multiplayer lobby, matchmaking and game discovery", "trogon/netcode/lobby", "Queue", "Group players and assemble a roster. Use trogon/netcode/directory for server listings. See trogon/docs/multiplayer.md."},
 	{"Server-owned world, replication and client prediction", "netcode/replicate", "Server", "Track entities on the server and show each player what is near with a View. Move the player's own entity with a Predictor. See docs/multiplayer.md."},
+	{"Voice chat, microphone speech and push to talk", "netcode/voice", "Encoder", "Encode recorded speech and send it with netcode.Peer.SendVoice. Play each other player with a Talker as an audio stream. See docs/multiplayer.md."},
 	{"Networking, dedicated servers and saves", "trogon/netcode/server", "Config", "Use the dedicated server configuration for a hosted match. See trogon/netcode/server/README.md for persistence."},
 	{"Scripts, scheduling and gameplay logic", "core/script", "Scheduler", "Use a scheduler with a script driver to run gameplay logic in a fixed simulation step."},
 	{"Diagnostics, frame times and performance", "diagnostics", "Plugin", "Register diagnostics with the app and use HitchReport to investigate long frames."},

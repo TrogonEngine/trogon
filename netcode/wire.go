@@ -24,6 +24,7 @@ const MaxDatagram = 1232
 //	response    kind index[4] noise                    57 bytes
 //	data        kind index[4] counter[8] sealed[...]
 //	state       kind index[4] counter[8] sealed[...]
+//	voice       kind index[4] counter[8] sealed[...]
 const (
 	kindHello = iota + 1
 	kindChallenge
@@ -31,6 +32,7 @@ const (
 	kindResponse
 	kindData
 	kindState // sealed is the caller's bytes and nothing else
+	kindVoice // likewise
 )
 
 const (

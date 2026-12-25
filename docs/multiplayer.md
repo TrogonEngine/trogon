@@ -65,6 +65,34 @@ One send of 5,000 moving entities to 64 players who see about 100 each takes 2.3
 
 `netcode/server`, the lobby and the save files work with `rollback`. A server of this kind runs its own loop, as in the example.
 
+## Let the players talk
+
+[`voice`](../netcode/voice/codec.go) carries speech beside the game on the same session.
+
+```go
+// The player who speaks. samples are mono, at voice.Rate.
+encoder.Push(samples, func(piece []byte) { _ = server.SendVoice(piece) })
+
+// The server decides who hears whom, such as a team or everyone near.
+for b, ok := from.RecvVoice(); ok; b, ok = from.RecvVoice() {
+	if voice.Check(b) == nil {
+		voice.SetTalker(b, number) // never believe the player's program
+		for _, to := range listeners {
+			_ = to.SendVoice(b)
+		}
+	}
+}
+
+// The player who listens, with one voice.Talker for each other player.
+_ = talkers[voice.TalkerOf(piece)].Push(piece)
+clip := &audio.Clip{Stream: talker} // a sound like any other, also with a place in the world
+```
+
+- An `Encoder` sends nothing while the player is silent. For a key to talk, set `Gate` to -1, push only while the key is down, and call `Stop` when it comes up.
+- To mute someone, do not push their pieces. `Talker.Talking` is for a sign on the screen.
+- Speech takes about 11 kB a second for each player who is heard.
+- Echo and noise are not removed. Players with loudspeakers should use a key.
+
 ## Check a live connection between processes
 
 [The loopback test](../examples/multiplayer/process_test.go) starts a second process and binds both UDP sockets to `127.0.0.1` on ports chosen by the OS. The parent passes a fresh invitation through the guest's standard input. All game traffic then travels over UDP.
@@ -93,6 +121,7 @@ This check ran on Linux amd64 with QEMU 10.2.2 emulating arm64. Physical arm64 h
 | `github.com/trogonengine/trogon/netcode/online` | Host and guests, catch-up, reconnection and the app tick driver |
 | `github.com/trogonengine/trogon/netcode/lobby` | Open rooms, matchmaking, ready votes and slot assignment |
 | `github.com/trogonengine/trogon/netcode/replicate` | A world that the server owns, and the part of it that each player sees |
+| `github.com/trogonengine/trogon/netcode/voice` | Speech of the players: coding, silence, late and lost pieces |
 | `github.com/trogonengine/trogon/netcode/directory` | Browse running games by match, region and free slots over HTTP |
 | `github.com/trogonengine/trogon/netcode/server` | A dedicated server: no window, GPU, audio or local player |
 | `github.com/trogonengine/trogon/netcode/traverse` | Address discovery, hole punching and a relay through your own introducer |

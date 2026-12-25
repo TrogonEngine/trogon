@@ -38,6 +38,17 @@ func TestStates(t *testing.T) {
 		t.Fatal("a repeated packet was taken twice")
 	}
 
+	p.step(func() {
+		if p.a.SendVoice([]byte("hello")) != nil || p.a.SendState([]byte("world")) != nil || p.a.SendVoice(make([]byte, MaxVoice+1)) == nil {
+			t.Error("SendVoice")
+		}
+	})
+	p.step(nil)
+	state, _ := p.b.RecvState()
+	if voice, _ := p.b.RecvVoice(); string(voice) != "hello" || string(state) != "world" {
+		t.Errorf("voice %q and state %q", voice, state)
+	}
+
 	// The kind is authenticated: nobody can turn a state into a data packet.
 	was := p.eb.Stats()
 	for _, change := range []func([]byte){

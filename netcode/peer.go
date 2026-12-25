@@ -99,6 +99,7 @@ type Peer struct {
 	arrived  commandReceiver
 	hashes   hashExchange
 	states   stateQueue
+	voices   stateQueue
 	bulkOut  bulkSender
 	bulkIn   bulkReceiver
 	pace     pacer
@@ -413,9 +414,13 @@ func (p *Peer) receive(b []byte) {
 	if p.state == statePending {
 		e.confirm(p)
 	}
-	if b[0] == kindState {
+	if b[0] != kindData {
 		if p.state == stateLive {
-			p.states.push(plain)
+			if b[0] == kindVoice {
+				p.voices.push(plain, MaxVoice)
+			} else {
+				p.states.push(plain, MaxState)
+			}
 		}
 		return
 	}
