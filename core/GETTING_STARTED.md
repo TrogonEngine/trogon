@@ -88,6 +88,7 @@ Pass the game's defaults to [`core.ParseActionMap`](actions.go). In this example
 ```json
 {
   "move_axes": [0, 1],
+  "look_axes": [2, 3],
   "move_response": {"dead_zone": 0.25, "curve": 0},
   "contexts": [{
     "name": "play", "enabled": true,
@@ -117,6 +118,66 @@ Adjust the stick with [`m.SetMoveResponse`](stick.go). A dead zone of 0.25 treat
 
 Save the JSON from [`m.MarshalProfile()`](bindings.go) in the player's settings. It contains only changes from the defaults. `m.LoadProfile(data)` replaces all overrides together and leaves the current settings intact on error. `m.ResetProfile()` restores the game's defaults without changing active contexts.
 
+## Use controllers
+
+A game that opens [`render/window`](../render/window) needs no reader of its own. The buttons and sticks of every controller arrive as `core.DeviceGamepad` events, and the action map above works with them. For a game with one player nothing else is needed: any controller drives it, and a second one does not disturb the first.
+
+[`contracts/platform`](contracts/platform/pads.go) names the codes. They follow the W3C Standard Gamepad and count by position, so `platform.PadSouth` is the bottom button on every controller.
+
+- `move_axes` gives `MoveX` and `MoveY`, and `look_axes` gives `TurnX` and `TurnY`, from -1 to 1. `LookX` and `LookY` stay the distance of the mouse, so add the two: `yaw -= s.LookX*mouse + s.TurnX*speed*dt`.
+- A trigger is a button (`platform.PadLT`, `platform.PadRT`) and an axis from 0 to 1 (`in.Axis(platform.PadLeftTrigger)`).
+- The window hides the drift of a worn stick with a dead zone of 0.12. `SetStickDeadZone` changes it. The `dead_zone` of `move_response` comes on top.
+- The left stick pushed far is also a button, `platform.PadStickUp` and so on, for menus. Do not offer these on a screen that changes the controls.
+- When a controller is unplugged or the window loses the focus, all that was held is released. What is still held when the focus comes back acts only after it was let go.
+
+`in.LastUsed()` tells which device the player used last, to show the right button name. `in.PadLost()` is true for one tick when that controller goes away.
+
+```go
+in := ctx.MustResource[*core.InputSnapshot]()
+if in.PadLost() {
+	pause()
+}
+device, family := in.LastUsed()
+if code, ok := actions.FirstBinding("", "jump", device); ok && device == core.DeviceGamepad {
+	hint = platform.PadLabel(family, code) // "A", "×" or "B"
+}
+```
+
+For a settings screen, `win.(platform.Gamepads).Gamepads()` lists the connected controllers by name. Set `NoGamepads` in the window's settings if something else reads the controllers, such as [Steam Input](../steam/README.md), or each press counts twice.
+
+### Several players at one machine
+
+[`core.NewPlayers`](players.go) gives each player devices and an action map of their own. Step it once per fixed tick in place of the action map.
+
+```go
+players, err := core.NewPlayers(config, 4)
+
+// In each fixed tick:
+for i, s := range players.Step(in, capture) {
+	move(i, s) // the core.ActionSnapshot of player i
+}
+for _, device := range players.Joining() { // someone without a player pressed a button
+	for i := range players.Len() {
+		if players.Devices(i) == 0 {
+			err = players.Assign(i, device)
+			break
+		}
+	}
+}
+if len(players.Lost()) > 0 {
+	pause()
+}
+```
+
+- The keyboard and mouse are one device, `core.KeyboardMouse`. A player can have it together with a controller: `core.KeyboardMouse | core.PadDevice(1)`.
+- The press that joins a player does nothing else in the game.
+- An unplugged controller keeps its player. When one of the same model comes back, it gets its old number and plays on. To let the player take another controller, check `players.Missing(i)` before you look for a free place, and assign that player what `Joining` returns.
+- `players.Actions(i)` is the action map of a player, for their own bindings, and `players.LastUsed(i)` tells which button names to show them.
+
+The snapshots are plain values, so a recording or a networked game stores one per player and tick. A replay of the recorded events joins the same players again, as long as the game makes the same calls.
+
+The window reads controllers on Linux, Windows, Android and in the browser, but not on macOS and iOS. On Linux the player needs read access to the controller's `/dev/input/event*` device, which desktops give by default. A browser shows a controller only after its first press. Motion sensors and touchpads are not read. No run on a real controller is recorded yet.
+
 ## Vibrate the controller
 
 Open the window with `Vibration: true` and add the plugin of [`render/window/vibration`](../render/window/vibration/vibration.go).
@@ -135,7 +196,7 @@ Effects end when the window loses the focus, when the game pauses and when it cl
 
 Vibration is output only. It runs on real time and is no part of the simulation, its state hash or a replay. Call `Play` from a presentation system that reads the game's events. When a tick is simulated again after a rollback, do not start its effects twice.
 
-The window sends the effects to the controller on Linux, Windows and in the browser, but not on Android and macOS. On Linux the player needs write access to the controller's `/dev/input/event*` device. `Vibration` adds no controller input to the game: that still needs a reader that pushes `core.DeviceGamepad` events. No run on a real controller is recorded yet.
+The window sends the effects to the controller on Linux, Windows and in the browser, but not on Android and macOS. On Linux the player needs write access to the controller's `/dev/input/event*` device. With several players the controller used last vibrates, whoever holds it. No run on a real controller is recorded yet.
 
 ## Build gameplay in Go
 
