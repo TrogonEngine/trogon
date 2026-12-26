@@ -139,6 +139,70 @@ func TestWorldEditConflicts(t *testing.T) {
 	}
 }
 
+// Edits are judged by where everything ends up, not by the order of their IDs.
+func TestWorldEditsTradePlaces(t *testing.T) {
+	g := roads(t, DefaultRoadConfig())
+	n, err := g.Generate(t.Context(), 42, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rev := n.Revision()
+	prop := func(i int) procedural.Cell { return procedural.Cell{X: n.Props[i].X, Z: n.Props[i].Z} }
+	move := func(id string, at procedural.Cell) Edit { return Edit{ID: id, Action: Move, At: at, Revision: rev} }
+	free, pond := procedural.Cell{X: 35, Z: -55}, procedural.Cell{X: 10000}
+	rock := Edit{ID: ExtraID("rock"), Action: Add, At: prop(2), Asset: "rock", Revision: rev}
+	a, b := LandmarkID(n.Landmarks[1].Name), LandmarkID(n.Landmarks[2].Name)
+	site := procedural.Cell{X: -30, Z: 17}
+	for _, tt := range []struct {
+		name    string
+		edits   Edits
+		refused []int // of edits
+	}{
+		{"a chain", Edits{move(n.PropID(0), prop(1)), move(n.PropID(1), prop(2)), move(n.PropID(2), free)}, nil},
+		{"a chain the other way", Edits{move(n.PropID(2), prop(1)), move(n.PropID(1), prop(0)), move(n.PropID(0), free)}, nil},
+		{"a swap", Edits{move(n.PropID(0), prop(1)), move(n.PropID(1), prop(0))}, nil},
+		{"an addition where one leaves", Edits{rock, move(n.PropID(2), free)}, nil},
+		{"a chain that is stuck", Edits{rock, move(n.PropID(0), prop(1)), move(n.PropID(1), prop(2)), move(n.PropID(2), pond)}, []int{0, 1, 2, 3}},
+		{"a swap of landmarks", Edits{move(a, n.Landmarks[2].Cell), move(b, n.Landmarks[1].Cell)}, nil},
+		{"landmarks in a row", Edits{move(a, n.Landmarks[2].Cell), move(b, site)}, nil},
+		{"landmarks in a row, the other way", Edits{move(b, n.Landmarks[1].Cell), move(a, site)}, nil},
+		{"a landmark on one that stays", Edits{move(a, n.Landmarks[2].Cell), move(b, n.Landmarks[3].Cell)}, []int{0, 1}},
+	} {
+		out, err := g.GenerateEdited(t.Context(), 42, 1, tt.edits)
+		if err != nil {
+			t.Fatal(tt.name, err)
+		}
+		at := map[string]procedural.Cell{}
+		for _, l := range out.Landmarks {
+			at[LandmarkID(l.Name)] = l.Cell
+		}
+		cells := map[procedural.Cell]bool{}
+		for i, p := range out.Props {
+			c := procedural.Cell{X: p.X, Z: p.Z}
+			if h, _, _ := out.Ground(c); cells[c] || h != p.Y {
+				t.Errorf("%s: %s shares %v or is not on the ground", tt.name, out.PropID(i), c)
+			}
+			at[out.PropID(i)], cells[c] = c, true
+		}
+		conflicts := out.Conflicts()
+		if len(conflicts) != len(tt.refused) {
+			t.Errorf("%s: conflicts %+v", tt.name, conflicts)
+		}
+		for i, e := range tt.edits {
+			refused := slices.ContainsFunc(conflicts, func(c EditConflict) bool { return c.Edit == e })
+			if refused != slices.Contains(tt.refused, i) || !refused && at[e.ID] != e.At {
+				t.Errorf("%s: %s is at %v, want %v, refused %t", tt.name, e.ID, at[e.ID], e.At, refused)
+			}
+		}
+	}
+	// Of two that want one cell the first gets it, and the other stays.
+	both := Edits{move(n.PropID(0), free), move(n.PropID(1), free)}
+	out, err := g.GenerateEdited(t.Context(), 42, 1, both)
+	if err != nil || len(out.Conflicts()) != 1 || out.Conflicts()[0].Reason != "occupied prop cell" {
+		t.Fatal(err, out.Conflicts())
+	}
+}
+
 func TestWorldEditValidation(t *testing.T) {
 	e := Edit{ID: ExtraID("a"), Action: Add, Revision: strings.Repeat("a", 64), Asset: "flag"}
 	b, err := (Edits{e}).Encode()
