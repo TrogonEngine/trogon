@@ -329,6 +329,33 @@ func TestOffline(t *testing.T) {
 	}
 }
 
+// TestFullDisk deletes a save while the disk takes nothing, and again when it
+// does. The cloud's save must not come back, also after a restart.
+func TestFullDisk(t *testing.T) {
+	cloud := local(t)
+	a := newComputer(t, cloud, 1)
+	a.save("auto", "a")
+	a.sync("up:auto ")
+
+	// A folder in the place of the file refuses the write, for root too.
+	name := filepath.Join(a.Dir(), "cloud.json")
+	before, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	do(t, os.Remove(name), os.MkdirAll(filepath.Join(name, "full"), 0o700))
+	if err := a.Syncer.Delete("auto"); err == nil {
+		t.Fatal("deleted without writing it down")
+	}
+	a.has("auto", "a")
+	do(t, os.RemoveAll(name), os.WriteFile(name, before, 0o600))
+
+	do(t, a.Syncer.Delete("auto"))
+	a.Syncer = syncer(t, a.Store, cloud)
+	a.sync("del:auto ")
+	a.has("auto", "")
+}
+
 // stops cancels or loses the connection at the n-th call.
 type stops struct {
 	online.SaveCloud
