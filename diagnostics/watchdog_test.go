@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -79,6 +80,53 @@ func TestWatchStateRules(t *testing.T) {
 			t.Fatal("did not fire once the half had run past the limit after the jump")
 		}
 	})
+}
+
+// TestHangStateRules has frames that run past the limit before, in and after a
+// script. All start at 10 ms, with a limit of 100 ms.
+func TestHangStateRules(t *testing.T) {
+	const ms = time.Millisecond
+	type span struct{ from, to time.Duration }
+	for _, tt := range []struct {
+		name           string
+		scripts        []span
+		end            time.Duration // of the frame
+		frames, script []time.Duration
+	}{
+		{"no script", nil, 400 * ms, []time.Duration{125 * ms}, nil},
+		{"a short script at the limit", []span{{75 * ms, 150 * ms}}, 400 * ms, []time.Duration{150 * ms}, nil},
+		{"short scripts one after the other", []span{{25 * ms, 100 * ms}, {100 * ms, 175 * ms}}, 400 * ms, []time.Duration{175 * ms}, nil},
+		{"the frame ends with the script", []span{{75 * ms, 150 * ms}}, 150 * ms, nil, nil},
+		{"a script after the report", []span{{150 * ms, 200 * ms}}, 400 * ms, []time.Duration{125 * ms}, nil},
+		{"a runaway script", []span{{25 * ms, 300 * ms}}, 350 * ms, nil, []time.Duration{150 * ms}},
+		{"a hang after a runaway script", []span{{25 * ms, 300 * ms}}, 600 * ms, []time.Duration{400 * ms}, []time.Duration{150 * ms}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHangState(100*ms, 25*ms)
+			var frames, scripts []time.Duration
+			for now := 25 * ms; now <= 1000*ms; now += 25 * ms {
+				half, seq := int64(10*ms)+1, uint64(0)
+				if now >= tt.end {
+					half = 0
+				}
+				for i, s := range tt.scripts {
+					if now >= s.from && now < s.to {
+						seq = uint64(i + 1)
+					}
+				}
+				frame, script := h.check(now, half, seq, core.AppActive)
+				if frame {
+					frames = append(frames, now)
+				}
+				if script {
+					scripts = append(scripts, now)
+				}
+			}
+			if !slices.Equal(frames, tt.frames) || !slices.Equal(scripts, tt.script) {
+				t.Errorf("the frame was reported at %v and the script at %v, want %v and %v", frames, scripts, tt.frames, tt.script)
+			}
+		})
+	}
 }
 
 func watchdogConfig(t *testing.T, stderr *syncBuffer) Config {
