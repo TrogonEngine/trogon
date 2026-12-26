@@ -132,6 +132,9 @@ func (g *Graph) Morphs(s *GraphState, dst []float32) {
 // difference from the weights at rest.
 func (l *Layer) applyMorphs(dst []float32) {
 	if len(dst) == 0 || !(l.Weight > 0) || l.State.Playing == 0 {
+		if l.Inertia != nil {
+			l.Inertia.forgetMorphs()
+		}
 		return
 	}
 	var v voices
@@ -144,6 +147,9 @@ func (l *Layer) applyMorphs(dst []float32) {
 		m := &l.Graph.rig.Morphs[i]
 		w := l.Mask.at(m.Joint, l.Weight)
 		if !(w > 0) {
+			if l.Inertia != nil {
+				l.Inertia.Morphs[i] = noMorph
+			}
 			continue
 		}
 		s := l.Graph.morph(&v, i)

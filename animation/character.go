@@ -52,9 +52,14 @@ func (l *Layer) Validate(r *Rig) error {
 	return l.Graph.Check(l.State)
 }
 
-// Apply samples only the joints its mask lets through.
+// Apply samples only the joints its mask lets through. Without weight the
+// Inertia forgets its joints, so a layer that comes back does not go on from
+// the pose it had before.
 func (l *Layer) Apply(dst Pose) {
 	if !(l.Weight > 0) || l.State.Playing == 0 {
+		if l.Inertia != nil {
+			clear(l.Inertia.Joints)
+		}
 		return
 	}
 	var v voices
@@ -66,6 +71,9 @@ func (l *Layer) Apply(dst Pose) {
 	for i := range dst {
 		w := l.Mask.at(i, l.Weight)
 		if !(w > 0) {
+			if l.Inertia != nil {
+				l.Inertia.Joints[i] = Trail{}
+			}
 			continue
 		}
 		s := l.Graph.local(&v, i)

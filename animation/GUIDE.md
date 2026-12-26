@@ -144,7 +144,7 @@ graph, err := anim.GraphSpec{
 hero.Layers[0].Inertia = new(anim.Inertia) // one for each layer of each character
 ```
 
-- An `Inertia` remembers the last two poses that its layer gave out, so evaluate the character once a tick, every tick, hidden or not. Copy its `Joints` and `Morphs` with the `GraphState` to take a snapshot. Without an `Inertia` the transition cuts.
+- An `Inertia` remembers the last two poses that its layer gave out, so evaluate the character once a tick, every tick, hidden or not. While the layer has no weight it forgets them, so a transition that fires as the layer comes back cuts. Copy its `Joints` and `Morphs` with the `GraphState` to take a snapshot. Without an `Inertia` the transition cuts.
 - A transition that fires while another settles starts from the settling pose. A crossfade lets the settle go on and a cut ends it. `InterruptNever` holds off other transitions until the settle ends, and `InterruptSource` does not apply.
 - Masks and weights work as with a crossfade: the layer settles the joints it samples, then blends. Root motion comes from the new state at once.
 - With your own buffers, pass the pose from `Graph.Pose` to `Inertia.Apply` with the times from `Graph.Settling`.
