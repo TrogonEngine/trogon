@@ -64,11 +64,15 @@ func (p *Process) watchResident() error {
 			case <-ctx.Done():
 				return nil
 			case <-tick.C:
-				if p.sampleResident() != nil {
-					// Unblock a pending handshake or call even when the peer is hung.
+				if err := p.sampleResident(); err != nil {
 					cmd.Process.Kill()
-					in.Close()
-					out.Close()
+					if errors.Is(err, ErrMemoryLimit) {
+						// Unblock a pending handshake or call even when the peer
+						// is hung. A child that ended by itself may have left a
+						// reply that is still to be read.
+						in.Close()
+						out.Close()
+					}
 					// A busy gate owner may already be joining this task.
 					select {
 					case <-ctx.Done():
