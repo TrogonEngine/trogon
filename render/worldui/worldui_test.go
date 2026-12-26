@@ -81,8 +81,10 @@ type fixture struct {
 	inst  []gfx.Instance
 }
 
-func newFixture(t *testing.T) *fixture {
-	r := newRenderer(t)
+func newFixture(t *testing.T) *fixture { return newFixtureWith(t, render.Config{}) }
+
+func newFixtureWith(t *testing.T, cfg render.Config) *fixture {
+	r := newRenderer(t, cfg)
 	p, err := Register(r)
 	if err != nil {
 		t.Fatal(err)
@@ -92,7 +94,7 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	// The sRGB variant is what a window's swapchain format uses.
-	if err := p.Prewarm(gfx.FormatRGBA8Unorm, gfx.FormatRGBA8UnormSRGB); err != nil {
+	if err := p.Prewarm(gfx.FormatRGBA8Unorm, gfx.FormatRGBA8UnormSRGB, gfx.FormatRGBA16Float, gfx.FormatRGB10A2Unorm); err != nil {
 		t.Fatal(err)
 	}
 	cube, err := r.CreateMesh(testscene.CubeMesh())
@@ -349,9 +351,93 @@ func TestActivateOnceAndOcclusion(t *testing.T) {
 	}
 }
 
+// White of a panel has the UI luminance of an HDR display, and grey the part of
+// it that its sRGB value says.
+func TestPanelLuminance(t *testing.T) {
+	for _, format := range []gfx.TextureFormat{gfx.FormatRGBA16Float, gfx.FormatRGB10A2Unorm} {
+		t.Run(format.String(), func(t *testing.T) {
+			f := newFixtureWith(t, render.Config{ColorFormat: format, Display: render.Display{PaperWhite: 200, Peak: 1000, UI: 120}})
+			pl := f.pass.NewPanel()
+			pl.Center, pl.Right, pl.Up = mgl32.Vec3{0, 0, -1}, mgl32.Vec3{2, 0, 0}, mgl32.Vec3{0, 2, 0}
+			for value, nits := range map[uint8]float32{255: 120, 188: 60.4} {
+				img := image.NewRGBA(image.Rect(0, 0, 1, 1))
+				img.SetRGBA(0, 0, color.RGBA{value, value, value, 255})
+				if err := pl.Show(img, nil); err != nil {
+					t.Fatal(err)
+				}
+				f.draw()
+				view, err := f.r.ReadLinearView(0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got := view[viewH/2*viewW+viewW/2].Mul(80)
+				for c := range 3 {
+					if mgl32.Abs(got[c]-nits) > .03*nits {
+						t.Fatalf("a panel of %d has %v nits, want %v", value, got, nits)
+					}
+				}
+			}
+		})
+	}
+}
+
+// Temporal anti-aliasing moves the camera by a part of a pixel in each frame.
+// A panel is drawn after it, so it must stand still, alone and close to a wall
+// that is seen at a flat angle. The pixels that show it are those that the
+// pointer hits.
+func TestPanelStandsStill(t *testing.T) {
+	f := newFixtureWith(t, render.Config{AntiAliasing: render.AATemporal})
+	pl := f.pass.NewPanel()
+	show(t, pl, 1)
+	// The wall's face goes away from the camera at 8 degrees.
+	turn := mgl32.HomogRotate3DY(mgl32.DegToRad(82))
+	face := mgl32.Vec3{-.6, 0, -3}
+	normal := turn.Mul4x1(mgl32.Vec4{0, 0, 1, 0}).Vec3()
+	wall := mgl32.Translate3D(face[0], face[1], face[2]).Mul4(turn).Mul4(mgl32.Translate3D(0, 0, -.1)).Mul4(mgl32.Scale3D(1.5, 1.5, .1))
+	for _, tt := range []struct {
+		name              string
+		center, right, up mgl32.Vec3
+		scene             []gfx.Instance
+	}{
+		{"alone", mgl32.Vec3{.02, .01, -3}, mgl32.Vec3{1.1, .1, 0}, mgl32.Vec3{-.1, .73, 0}, nil},
+		{"on a wall", face.Add(normal.Mul(.01)), turn.Mul4x1(mgl32.Vec4{1.2, 0, 0, 0}).Vec3(), mgl32.Vec3{0, .7, 0},
+			[]gfx.Instance{{Mesh: f.cube, Transform: wall, Color: mgl32.Vec4{1, 1, 1, 1}}}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			pl.Center, pl.Right, pl.Up, f.inst = tt.center, tt.right, tt.up, tt.scene
+			f.draw()
+			v := view()
+			for frame := range 9 {
+				img := f.draw()
+				if frame == 0 {
+					save(t, tt.name, img)
+				}
+				n := 0
+				for y := range viewH {
+					for x := range viewW {
+						h := f.pass.Pick(&v, float32(x)+.5, float32(y)+.5, 0)
+						if h.Panel == nil || ambiguous(pl, x, y) {
+							continue
+						}
+						n++
+						if got, want := img.NRGBAAt(x, y), colorFor(h); got != want {
+							t.Fatalf("frame %d: pixel %d,%d is %v, want %v", frame, x, y, got, want)
+						}
+					}
+				}
+				if n < 60 {
+					t.Fatalf("the panel has only %d pixels", n)
+				}
+			}
+		})
+	}
+}
+
 func TestShowAndKeys(t *testing.T) {
-	if PanelKey(gfx.FormatRGBA8Unorm).Features != 0 || PanelKey(gfx.FormatBGRA8UnormSRGB).Features != 1 {
-		t.Error("LINEAR_OUT must be set exactly for sRGB outputs")
+	for format, want := range map[gfx.TextureFormat]uint32{gfx.FormatRGBA8Unorm: 0, gfx.FormatBGRA8UnormSRGB: 1, gfx.FormatRGBA16Float: 1, gfx.FormatRGB10A2Unorm: 1} {
+		if got := PanelKey(format).Features; got != want {
+			t.Errorf("features of %v are %d, want LINEAR_OUT for sRGB and HDR outputs only", format, got)
+		}
 	}
 	f := newFixture(t)
 	pl := f.pass.NewPanel()
@@ -434,7 +520,7 @@ func TestShowAndKeys(t *testing.T) {
 	f.draw() // the closed panel is not drawn
 }
 
-func newRenderer(t *testing.T) *render.Renderer {
+func newRenderer(t *testing.T, cfg render.Config) *render.Renderer {
 	t.Helper()
 	backend := gfx.Backend(os.Getenv("GOD3_GFX_BACKEND"))
 	if backend == "" {
@@ -444,8 +530,9 @@ func newRenderer(t *testing.T) *render.Renderer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := render.New(dev, render.Config{ShadowSize: 64, ProbeSize: 16, TargetBucket: 32,
-		Logger: slog.New(slog.NewTextHandler(new(bytes.Buffer), nil))})
+	cfg.ShadowSize, cfg.ProbeSize, cfg.TargetBucket = 64, 16, 32
+	cfg.Logger = slog.New(slog.NewTextHandler(new(bytes.Buffer), nil))
+	r, err := render.New(dev, cfg)
 	if err != nil {
 		dev.Close()
 		t.Fatal(err)
