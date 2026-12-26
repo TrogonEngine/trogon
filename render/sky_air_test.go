@@ -235,3 +235,54 @@ func TestSkyAirInvalid(t *testing.T) {
 		t.Error("a scene without the air pays for it")
 	}
 }
+
+func TestSkyAirWithIBL(t *testing.T) {
+	s := airStage(t, 50)
+	s.look(mgl32.Vec3{0, 2, 0}, mgl32.Vec3{0, 2.6, -10})
+	mapLight := bakedSky(s.r.cfg.ProbeSize, .25)
+	s.p.Environment.IBL = mapLight
+	mesh, mat := s.mesh(testscene.CubeMesh()), s.unlit(mgl32.Vec4{.5, .02, .02, 1})
+	s.p.Instances = []gfx.Instance{{Mesh: mesh, Material: mat, Color: mgl32.Vec4{1, 1, 1, 1}}}
+	read := func(d float32) int {
+		s.p.Instances[0].Transform = mgl32.Translate3D(0, 2+.06*d, -d).Mul4(mgl32.Scale3D(d/4, d/4, d/100))
+		c := s.draw().NRGBAAt(48, 32)
+		if !s.r.views[0].air.on || s.r.shared.envIBL != mapLight {
+			t.Fatal("air or environment lighting disabled")
+		}
+		return int(c.R) - int(c.B)
+	}
+	near, far := read(20), read(20000)
+	t.Logf("red excess near %d, distant %d", near, far)
+	if near-far < 25 {
+		t.Fatal("IBL disabled atmospheric attenuation")
+	}
+}
+
+func TestSkyAirRidge(t *testing.T) {
+	s := airStage(t, 60)
+	s.look(mgl32.Vec3{0, 1, 0}, mgl32.Vec3{0, 1, -10})
+	s.p.Sun.Shadows = true
+	s.p.Sun.ShadowDistance = 25
+	s.p.Environment.Air.Scale = 175
+	s.p.Environment.Air.Density = 1
+	s.p.Environment.Intensity = 1
+	cube := s.mesh(testscene.CubeMesh())
+	mat := s.unlit(mgl32.Vec4{0, 0, 0, 1})
+	block := func(x, y, z, w, h, d float32) gfx.Instance {
+		return gfx.Instance{Mesh: cube, Material: mat, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(x, y, z).Mul4(mgl32.Scale3D(w, h, d))}
+	}
+	s.p.Instances = []gfx.Instance{block(0, 1, -14, 20, 1, .1), block(0, 3, -8, 6, .25, 17)}
+	read := func(x float32) int {
+		s.p.Frame++
+		s.p.Instances[1].Transform[12] = x
+		return int(s.draw().NRGBAAt(48, 32).B)
+	}
+	lit, shade, again := read(20), read(0), read(20)
+	t.Logf("valley haze open %d covered %d restored %d", lit, shade, again)
+	s.p.Sun.Shadows = false
+	control := read(0)
+	t.Logf("unshadowed %d", control)
+	if shade < 1 || min(lit, again, control)-shade < 6 {
+		t.Fatal("ridge should occlude single scattering only")
+	}
+}

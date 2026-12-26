@@ -303,7 +303,7 @@ func (p shadowPass) Encode(ctx *gfx.PassContext) error {
 	r, t := p.r, p.r.cur
 	// Clear the previous view's shadow layers even for a sky-only
 	// camera when the fog still samples them.
-	if len(r.batches) == 0 && r.frame.FogColor[3] <= 0 {
+	if len(r.batches) == 0 && r.frame.FogColor[3] <= 0 && !r.plumes.shadowed {
 		return nil
 	}
 	base := r.cfg.Cascades
@@ -421,7 +421,7 @@ func (depthPrepass) OwnTargets() bool { return true }
 
 func (p depthPrepass) Encode(ctx *gfx.PassContext) error {
 	r, t := p.r, p.r.cur
-	if r.oceanRegistered {
+	if r.oceanRegistered || t.puddleOn {
 		if err := r.captureWater(ctx); err != nil {
 			return err
 		}
@@ -556,7 +556,7 @@ func (r *Renderer) drawOpaque(ctx *gfx.PassContext, variant uint32, only bool) e
 			c.SetPipeline(pipe)
 			bound = pipe
 		}
-		c.SetBindGroup(2, m.colorGroup(failed))
+		c.SetBindGroup(2, m.group)
 		if m.extra != 0 && !failed {
 			c.SetBindGroup(3, m.extra)
 		}
@@ -831,11 +831,23 @@ func (p tonemapPass) Encode(ctx *gfx.PassContext) error {
 			return err
 		}
 	}
-	c.BeginPass(gfx.RenderPassDesc{Color: gfx.ColorAttachment{Target: ctx.Color, Load: gfx.LoadClear, Clear: ctx.ClearColor},
+	if t.surface && r.frameGeneration != nil {
+		if err := r.frameGeneration.encode(r, ctx, t, group, pipe, style); err != nil {
+			return err
+		}
+	}
+	r.drawPresent(ctx, t, pipe, style, ctx.Color, group)
+	ctx.ColorLoad = gfx.LoadKeep
+	return nil
+}
+
+func (r *Renderer) drawPresent(ctx *gfx.PassContext, t *viewTargets, pipe gfx.PipelineID, style gfx.BindGroupID, target gfx.TextureID, input gfx.BindGroupID) {
+	c := ctx.Cmds
+	c.BeginPass(gfx.RenderPassDesc{Color: gfx.ColorAttachment{Target: target, Load: gfx.LoadClear, Clear: ctx.ClearColor},
 		Width: ctx.Width, Height: ctx.Height})
 	c.SetPipeline(pipe)
 	c.SetBindGroup(0, ctx.FrameGroup)
-	c.SetBindGroup(1, group)
+	c.SetBindGroup(1, input)
 	if style != 0 {
 		c.SetBindGroup(2, style)
 	} else if !r.spatial() {
@@ -843,6 +855,4 @@ func (p tonemapPass) Encode(ctx *gfx.PassContext) error {
 	}
 	c.Draw(3, 1, 0, 0)
 	c.EndPass()
-	ctx.ColorLoad = gfx.LoadKeep
-	return nil
 }

@@ -41,7 +41,7 @@ func (lb *lightBuffers) rankLights(r *Renderer, t *viewTargets, p *gfx.FramePack
 	}
 	g := &lb.gpu.rank
 	lights := p.Lights
-	enable := lb.onGPU && !t.rtOn && len(lights) > MaxLights && len(lights) <= rankCapacity &&
+	enable := lb.onGPU && !t.rtOn && !r.plumes.radiant && len(lights) > MaxLights && len(lights) <= rankCapacity &&
 		r.limits.MaxComputeWorkgroupStorageSize >= rankCapacity*8 && r.cullLimit() >= rankBytes &&
 		r.checkWorkgroup("light ranking", 128, 1) == nil
 	if enable && !r.opts.noShadows {

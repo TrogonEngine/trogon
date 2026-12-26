@@ -3,6 +3,9 @@
 #include "rt.wgsl"
 #include "spectral.wgsl"
 #include "reference_glass.wgsl"
+#include "reference_lens.wgsl"
+#include "reference_sources.wgsl"
+#include "reference_caustics.wgsl"
 #include "pupil.wgsl"
 #include "path_bsdf.wgsl"
 
@@ -11,8 +14,25 @@ fn ref_write(start:u32,c:vec3<f32>){
     rt_out[start+1u]=bitcast<u32>(c.y);
     rt_out[start+2u]=bitcast<u32>(c.z);
 }
+// One invocation owns the entire pixel, including its optional group
+// sums. Accumulate signed spectral contributions before the final clamp.
+fn ref_group(base:u32,slot:u32,value:vec3<f32>){
+    let tag=rt_out[rt_out[10]+slot];
+    if tag>0u {
+        let start=base+3u*(tag-1u);
+        let sum=vec3<f32>(bitcast<f32>(rt_out[start]),bitcast<f32>(rt_out[start+1u]),bitcast<f32>(rt_out[start+2u]));
+        ref_write(start,sum+value);
+    }
+}
+
+fn ref_scale_groups(base:u32,count:u32,scale:f32){
+    for(var j=0u;j<count*3u;j++){
+        rt_out[base+j]=bitcast<u32>(bitcast<f32>(rt_out[base+j])*scale);
+    }
+}
+
 // The upper bits of the flags say where the area light table starts.
-fn path_ltc(i:u32)->u32{return rt_out[(rt_out[7]>>4u)+i];}
+fn path_ltc(i:u32)->u32{return rt_out[(rt_out[7]>>5u)+i];}
 fn ref_direction(uv:vec2<f32>)->vec3<f32>{
     let clip=vec4<f32>(uv*vec2<f32>(2.0,-2.0)+vec2<f32>(-1.0,1.0),1.0,1.0);
     let p=frame.inv_view_proj*clip;
@@ -35,29 +55,46 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
     let scene=(rt_out[7]&4u)!=0u;
     let pixel=id.xy+vec2<u32>(0u,rt_out[4]);
     if (id.x>=width || id.y>=rt_out[5] || pixel.y>=height){return;}
-    let at=8u+(id.y*width+id.x)*31u;
+    let grid=rt_out[8];
+    var pairs=RefPairs(0u,0u,0u);
+    if grid!=0u {pairs=RefPairs(grid+4u,rt_out[grid],2u);}
+    let measure=(rt_out[7]&16u)!=0u;
+    let tolerance=bitcast<f32>(rt_out[9]);
+    let fields=select(31u,select(32u,43u,grid!=0u),measure);
+    let group_count=rt_out[11];
+    let primary_count=rt_out[12];
+    let stride=fields+group_count*3u+primary_count+select(0u,1u,tolerance>0.0);
+    let at=15u+(id.y*width+id.x)*stride;
+    let layer_base=at+fields;
+    let primary_base=layer_base+3u*group_count;
+    for(var j=0u;j<3u*group_count;j++){rt_out[layer_base+j]=0u;}
     let size=vec2<f32>(f32(width),f32(height));
     let center=ref_direction((vec2<f32>(pixel)+0.5)/size);
     let eye=frame.camera_pos.xyz;
-    let first=primary_hit(eye,center,RT_FAR);
+    let guide=transport_primary(eye,center);
+    let first=guide.surface;
     var direct=vec3<f32>(0.0);
     var indirect=direct;
     var emissive=direct;
     var indices=0u;
     var sun=0.0;
     var layers=0u;
+    var glass_pixel=false;
     var reflection=0u;
-    var origin=eye;
+    var origin=guide.leg.start;
     for(var z=0u;z<24u;z++){
-        let h=raw_trace(origin,center,RT_FAR,false);
+        let h=raw_trace(origin,guide.leg.direction,RT_FAR,false);
         if (!h.hit){break;}
-        if(hit_coverage(h).x>0.0){layers++;}
-        origin+=center*past_hit(h.t);
+        if hit_coverage(h).x>0.0 {
+            if layers==0u {glass_pixel=ref_glass(h)!=0u;}
+            layers++;
+        }
+        origin+=guide.leg.direction*past_hit(h.t);
     }
     if (first.hit){
-        let p=eye+center*first.t;
+        let p=guide.leg.start+guide.leg.direction*first.t;
         var n=hit_normal(first);
-        if(dot(n,center)>0.0){n=-n;}
+        if(dot(n,guide.leg.direction)>0.0){n=-n;}
         let mat=rt_instances[first.inst];
         // Primitive index is relative to this pose, independent of BVH placement.
         rt_out[at+28u]=first.tri-mat.offsets.y;
@@ -82,7 +119,33 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
         for(var j=9u;j<=20u;j++){rt_out[at+j]=0u;}
         ref_write(at+24u,vec3<f32>(0.0));
     }
-    for(var s=0u;s<samples;s++){
+    // Estimate the variance of the indirect mean from complete spectra.
+    // Individual wavelength responses can differ even for a white light.
+    let batch=select(1u,16u,spectral);
+    let cycles=samples/batch;
+    // Split the first two glass interfaces within groups of 4–8 spectra
+    // (or RGB paths). Keep at least two independent groups for variance.
+    // The centre ray only selects a sampling strategy, never a path.
+    let split=glass_pixel && cycles>=8u;
+    let groups=select(cycles,max(2u,(cycles+7u)/8u),split);
+    var previous=vec3<f32>(0.0);
+    var scatter=0.0;
+    var photon_variance=0.0;
+    var mapped_flux=vec3<f32>(0.0);
+    var guide_gain=0.0;
+    if measure && grid!=0u { rt_out[at+36u]=0u; }
+    // The pilot fixes the production budget once. Never truncate a
+    // wavelength set or the correlated Fresnel groups on glass.
+    let adaptive=tolerance>0.0 && !split && cycles>=12u;
+    let pilot=min(16u,cycles/2u);
+    var stop=samples;
+    var normalization=f32(samples);
+    var beauty_sum=vec3<f32>(0.0);
+    var beauty_scatter=0.0;
+    var pilot_paths=vec3<f32>(0.0);
+    var pilot_noise=0.0;
+    var start_cycle=0u;
+    for(var s=0u;s<stop;s++){
         let seed=rt_out[6]+s*97u;
         var offset=hash2(pixel,seed);
         if (samples==1u || (rt_out[7]&8u)!=0u){offset=vec2<f32>(0.5);}
@@ -108,9 +171,10 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
         var beta=vec3<f32>(1.0);
         var basis=vec3<f32>(0.0);
         var nm=0.0;
+        var band=0u;
         if spectral {
             // Rotate each pixel's strata independently of the bounce RNG.
-            let band=(s+rt_out[6]+pixel.x*7u+pixel.y*11u)%16u;
+            band=(s+rt_out[6]+pixel.x*7u+pixel.y*11u)%16u;
             // Stratify refraction inside each observer band. Sampling
             // only the centre leaves gaps in a dispersed narrow beam.
             let wavelength=400.0+20.0*f32(band);
@@ -118,19 +182,71 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             basis=spectral_basis(band);
             beta=spectral_response(band);
         }
+        var blocked=false;
+        if rt_out[13]>0u {
+            let aperture=hash2(pixel,seed+4531u);
+            let angle=6.2831853*aperture.x;
+            var axis=vec2<f32>(cos(angle),sin(angle));
+            if frame.iris.w>0.0 {
+                axis=pupil((vec2<f32>(pixel)+offset)/size*frame.viewport.xy,axis,angle);
+            }
+            let camera=mat3x3<f32>(frame.view[0].xyz,frame.view[1].xyz,frame.view[2].xyz);
+            let ray=lens_ray(rt_out[13],camera*d,vec2<f32>(axis.x,-axis.y)*sqrt(aperture.y),nm);
+            o=eye+transpose(camera)*ray.point;
+            d=transpose(camera)*ray.direction;
+            beta*=ray.gain;
+            blocked=ray.gain<=0.0;
+            if blocked && primary_count>0u {rt_out[primary_base+s]=0u;}
+        }
         // Air plus at most one new medium per bounce (limit <= 12).
         var media:array<u32,13>;
         var depth=0u;
-        for(var bounce=0u;bounce<limit;bounce++){
+        let cycle=s/batch;
+        var begin=cycle;
+        var end=cycle+1u;
+        var rank=0u;
+        if split {
+            let group=cycle*groups/cycles;
+            begin=(group*cycles+groups-1u)/groups;
+            end=((group+1u)*cycles+groups-1u)/groups;
+            // Rotate the strata together. Each path can take either
+            // branch even when coverage or Fresnel varies within a pixel.
+            let shift=hash2(pixel,rt_out[6]+2645u+group*523u).x;
+            rank=(cycle-begin+u32(shift*f32(end-begin)))%(end-begin);
+        }
+        var quota=end-begin;
+        var specular_chain=true;
+        var travelled=0.0;
+        var gather_origin=false;
+        var through_caster=0u;
+        var chosen=0u;
+        var regular=0.0;
+        let table=rt_out[14];
+        for(var bounce=0u;bounce<limit && !blocked;bounce++){
             let sample_id=seed+7u*bounce;
             let medium=media[depth];
-            let h=ref_hit(o,d,pixel,sample_id+1957u,medium);
+            let flight=ref_transport(o,d,pixel,sample_id+1957u,medium);
+            let h=flight.surface;
+            if primary_count>0u && bounce==0u {rt_out[primary_base+s]=select(0u,h.inst+1u,h.hit);}
+            let straight=flight.leg.distance==0.0;
+            if chosen!=0u {
+                if !straight || !h.hit || h.inst!=rt_out[chosen+1u] || h.tri!=rt_out[chosen+2u] {break;}
+            }
+            o=flight.leg.start;
+            d=flight.leg.direction;
+#ifdef RAY_VOLUMES
+            if chosen==0u {indirect+=beta*ref_spectrum(flight_light,basis);}
+#endif
+            beta*=flight.leg.gain;
+            travelled+=flight.leg.distance;
             if(!h.hit){
+                if through_caster>0u && ref_mapped(pairs,0xfffffffcu,through_caster-1u) {break;}
                 let sky=textureSampleLevel(rt_irradiance,rt_sampler,d,0,0.0).rgb;
                 indirect+=beta*ref_spectrum(sky,basis)*frame.env.x;
                 break;
             }
             let pos=o+d*h.t;
+            travelled+=h.t;
             var n=hit_normal(h);
             let front=dot(n,d)<0.0;
             if !front {n=-n;}
@@ -138,23 +254,35 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             let hit_rough=take_surface(m.albedo.w);
             let mr=ray_map(h,9u,2u);
             let metal=clamp(m.emission.w*mr.b,0.0,1.0);
-            let albedo=ref_spectrum(m.albedo.rgb*surface_color(h).rgb*ray_map(h,7u,1u),basis);
-            let glow=ref_spectrum(m.emission.rgb*ray_map(h,8u,16u),basis);
+            let reflectance=ref_curve(m.offsets.w,0u,nm,1.0);
+            let base_color=m.albedo.rgb*surface_color(h).rgb*ray_map(h,7u,1u);
+            let albedo=ref_spectrum(base_color,basis)*reflectance;
+            var glow=ref_spectrum(m.emission.rgb*ray_map(h,8u,16u),basis)*ref_curve(m.offsets.w,1u,nm,1.0);
+            if through_caster>0u && ref_mapped(pairs,0xfffffffdu,through_caster-1u) {glow=vec3<f32>(0.0);}
+            if chosen!=0u {indirect+=beta*glow;break;}
+            if regular>0.0 && straight && any(glow!=vec3<f32>(0.0)) {
+                let count=rt_out[table];
+                let i=source_find(table+2u,count,h);
+                if i<count {glow*=regular/(regular+source_pdf(table+2u,i,d,h.t));}
+            }
+            regular=0.0;
             let g=ref_glass(h);
+            if gather_origin {
+                through_caster=h.inst+1u;
+                gather_origin=false;
+            }
             let bias=max(0.00003,0.000002*h.t);
-            if medium!=0u {beta*=ref_absorption(medium,h.t,basis);}
+            if medium!=0u {beta*=ref_absorption(medium,h.t,basis,nm);}
             if g!=0u {
                 let thickness=ref_value(g+2u);
                 let sheet=thickness>=0.0;
                 let entering=front || sheet;
                 // Share dielectric event samples across a wavelength set.
                 // This avoids coloured speckle on neutral reflections.
-                let cycle=select(s,s/16u,spectral);
                 var event=hash2(pixel,rt_out[6]+cycle*97u+7u*bounce+4u);
-                if bounce==0u {
-                    let count=select(samples,samples/16u,spectral);
+                if bounce==0u && !split && !adaptive {
                     let shift=hash2(pixel,rt_out[6]+2645u).x;
-                    event.y=fract((f32(cycle)+event.y)/f32(count)+shift);
+                    event.y=fract((f32(cycle)+event.y)/f32(cycles)+shift);
                 }
                 if !entering || event.x<ref_transmission(g,mr) {
                     var incident=ref_ior(medium,nm);
@@ -163,23 +291,51 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                         if depth==0u {
                             // The camera can start inside a closed volume.
                             incident=target_ior;
-                            beta*=ref_absorption(g,h.t,basis);
+                            beta*=ref_absorption(g,h.t,basis,nm);
                         }
                         target_ior=ref_ior(media[max(1u,depth)-1u],nm);
                     }
                     let eta=incident/target_ior;
-                    let c=clamp(-dot(n,d),0.0,1.0);
-                    let f=ref_fresnel(c,eta,sheet);
+                    let facet = ref_facet(n, d, eta, sheet, hit_rough * mr.g, hash2(pixel,rt_out[6]+cycle*97u+7u*bounce+14393u));
+                    var f = facet.fresnel;
+                    var reflected_rgb=vec3<f32>(f.x);
+                    if entering && (rt_coverage[m.offsets.w+6u]&0x00800000u)!=0u {
+                        reflected_rgb=coated_glass(m.offsets.w,eta,-dot(d,facet.normal),f.x,nm);
+                        f.x=dot(reflected_rgb,vec3<f32>(0.33333333));
+                    }
                     if bounce==0u {emissive+=beta*glow;} else {indirect+=beta*glow;}
-                    if event.y<f.x {
-                        d=reflected_direction(d,n);
+                    // Reserve samples for both lobes, then compensate
+                    // for the actual selection probability. The exit
+                    // interface subdivides only the ranks that reached it.
+                    var reflect_ray=event.y<f.x;
+                    if bounce<2u && quota>1u && f.x>0.0 && f.x<1.0 {
+                        let reflected=clamp(u32(f32(quota)*f.x+0.5),1u,quota-1u);
+                        reflect_ray=rank<reflected;
+                        let chosen=select(quota-reflected,reflected,reflect_ray);
+                        beta*=select(1.0-f.x,f.x,reflect_ray)*f32(quota)/f32(chosen);
+                        quota=chosen;
+                        if !reflect_ray {rank-=reflected;}
+                    }
+                    if reflect_ray {
+                        beta*=reflected_rgb/max(1e-10,f.x);
+                        d = reflected_direction(d, facet.normal);
+                        let escape = ref_escape(facet.alpha, dot(n, d));
+                        if escape == 0.0 { break; }
+                        beta *= escape;
                         o=pos+n*bias;
                     } else {
-                        let transmitted=normalize(eta*d+(eta*c-f.y)*n);
+                        beta*=(vec3<f32>(1.0)-reflected_rgb)/max(1e-10,1.0-f.x);
+                        let transmitted = facet.inside;
+                        let escape = ref_escape(facet.alpha, -dot(n, transmitted));
+                        if escape == 0.0 { break; }
+                        beta *= escape;
                         if entering {beta*=albedo;}
                         if sheet {
-                            let path=thickness/max(f.y,0.00001);
-                            beta*=ref_absorption(g,path,basis);
+                            d = ref_sheet_exit(facet, d, n, eta);
+                            if dot(d, d) < 0.5 { break; }
+                            let exit_cos = select(f.y, -dot(n, facet.inside), facet.alpha > 0.0);
+                            let path = thickness / max(exit_cos, 0.00001);
+                            beta*=ref_absorption(g,path,basis,nm);
                             o=pos+transmitted*path-n*bias;
                         } else {
                             // Radiance transport across a refractive boundary.
@@ -196,46 +352,101 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                 }
             }
             o=pos+n*max(0.0003,0.00002*h.t);
+            if grid!=0u && metal<1.0 {
+                // Paths through glass and polished mirrors repeatedly hit
+                // the same map. Their shared shot noise is not independent
+                // across camera samples. Stop at the first diffuse gather.
+                let receiver=measure && specular_chain;
+                let gathered=ref_gather(grid,h.inst,pos,n,band,batch,receiver);
+                let diffuse=albedo*(1.0-metal)*select(0.318309886,0.96,scene);
+                indirect+=beta*diffuse*gathered.flux;
+                if receiver {
+                    let gain=beta*diffuse;
+                    mapped_flux+=gain*gathered.flux;
+                    photon_variance+=dot(gain*gain,gathered.variance);
+                    let strength=dot(gain,gain);
+                    if strength>guide_gain {
+                        guide_gain=strength;
+                        rt_out[at+36u]=select(0u,h.inst+1u,bounce>0u);
+                        if bounce>0u {
+                            rt_out[at+37u]=bitcast<u32>(travelled);
+                            ref_write(at+38u,pos);
+                            rt_out[at+41u]=pack4x8unorm(vec4<f32>(n*0.5+0.5,1.0));
+                            let color=base_color;
+                            rt_out[at+42u]=pack4x8unorm(vec4<f32>(color,1.0));
+                        }
+                    }
+                }
+            }
+            if metal<1.0 || hit_rough*mr.g>0.35 {through_caster=0u;}
+            specular_chain=specular_chain && metal>=1.0 && hit_rough*mr.g<=0.35;
+            let film=ray_film(m.offsets.w);
+            let tint=base_color*reflectance;
+            let coated=ray_f0(mix(vec3<f32>(0.04),tint,metal),-dot(n,d),film,nm);
             if scene {
-                let tint=m.albedo.rgb*surface_color(h).rgb*ray_map(h,7u,1u);
-                let s=path_lobes(n,-d,tint*(1.0-metal),mix(vec3<f32>(0.04),tint,metal),clamp(m.albedo.w*mr.g,0.045,1.0));
+                let s=path_lobes(n,-d,tint*(1.0-metal),coated,clamp(hit_rough*mr.g,0.045,1.0));
                 var sum=vec3<f32>(0.0);
                 let toward=path_sunward();
                 let day=path_reflect(s,toward,frame.sun_color.rgb);
                 let day_sum=s.diffuse*day.diffuse+day.specular;
-                if any(day_sum>vec3<f32>(0.0)) {
+                if any(day_sum>vec3<f32>(0.0)) && hit_shares(frame.light_extra.y) {
                     let l=cone_dir(toward,frame.soft.x*0.5,hash2(pixel,sample_id+1u));
-                    sum+=ref_spectrum(day_sum,basis)*cloud_visibility(pos)*ref_visibility(o,l,RT_FAR,nm,basis);
+                    sum+=ref_spectrum(day_sum,basis)*cloud_visibility(pos)*ref_light_visibility(o,l,RT_FAR,nm,basis,pairs,0xffffffffu);
+                    if group_count>0u {ref_group(layer_base,0u,beta*sum);}
                 }
                 for(var k=0u;k<arrayLength(&rt_lights);k++){
-                    let part=path_local(k,pos,s);
+                    if !hit_shares(shadow_mask(k)) {continue;}
+                    let part=path_projected(k,pos,s);
                     let c=s.diffuse*part.diffuse+part.specular;
                     if !any(c>vec3<f32>(0.0)) {continue;}
                     var open=vec3<f32>(1.0);
                     if rt_lights[k].color_shadow.w>=0.0 {
                         let beam=path_light_point(k,o,hash2(pixel,sample_id+401u+k*13u))-o;
                         let extent=length(beam);
-                        if extent>0.002 {open=ref_visibility(o,beam/extent,extent-0.001,nm,basis);}
+                        if extent>0.002 {open=ref_light_visibility(o,beam/extent,extent-0.001,nm,basis,pairs,k);}
                     }
-                    sum+=ref_spectrum(c,basis)*open;
+                    let lamp=ref_spectrum(c,basis)*open;
+                    sum+=lamp;
+                    if group_count>0u {ref_group(layer_base,k+2u,beta*lamp);}
                 }
                 if (bounce==0u){direct+=beta*sum;emissive+=beta*glow;}else{indirect+=beta*(sum+glow);}
+                gather_origin=grid!=0u && metal<1.0;
                 let next=path_bounce(s,hash2(pixel,sample_id+3u).x,hash2(pixel,sample_id+2u));
                 beta*=ref_spectrum(next.weight,basis);
                 d=next.dir;
                 if(all(abs(beta)<vec3<f32>(0.0001))){break;}
                 continue;
             }
-            var light=vec3<f32>(0.0);
-            if(dot(n,-frame.sun_dir.xyz)>0.0 && hit_shares(frame.light_extra.y)){
-                let l=cone_dir(normalize(-frame.sun_dir.xyz),frame.soft.x*0.5,hash2(pixel,sample_id+1u));
-                let vis=cloud_visibility(pos)*ref_visibility(o,l,RT_FAR,nm,basis);
-                if(bounce==0u){sun+=dot(vis,vec3<f32>(0.33333333));}
-                light=ref_spectrum(frame.sun_color.rgb,basis)*max(dot(n,l),0.0)*vis;
+            var probability=metal;
+            var specular=albedo*metal;
+            var matte=albedo*(1.0-metal);
+            if film.x>0.0 && film.z>0.0 {
+                specular=ref_spectrum(coated,basis);
+                matte*=vec3<f32>(1.0)-specular;
+                probability=max(metal,dot(specular,vec3<f32>(0.33333333)));
             }
-            if(dot(n,-frame.moon_dir.xyz)>0.0 && any(frame.moon_color.rgb>vec3<f32>(0.0)) && hit_shares(frame.light_extra.z)){
-                let l=cone_dir(-frame.moon_dir.xyz,frame.moon_color.w*0.5,hash2(pixel,sample_id+4u));
-                light+=ref_spectrum(frame.moon_color.rgb,basis)*max(dot(n,l),0.0)*moon_cloud_visibility(pos)*ref_visibility(o,l,RT_FAR,nm,basis);
+            let gain_lambert=beta*matte*0.318309886;
+            var light=vec3<f32>(0.0);
+            // Share the shadow traversal across both celestial sources.
+            for(var source=0u;source<2u;source++){
+                let lunar=source==1u;
+                let channels=select(frame.light_extra.y,frame.light_extra.z,lunar);
+                let axis=select(-frame.sun_dir.xyz,-frame.moon_dir.xyz,lunar);
+                let strength=select(frame.sun_color.rgb,frame.moon_color.rgb,lunar);
+                if dot(n,axis)<=0.0 || !hit_shares(channels) || (lunar && !any(strength>vec3<f32>(0.0))) {continue;}
+                let l=cone_dir(select(normalize(axis),axis,lunar),select(frame.soft.x,frame.moon_color.w,lunar)*0.5,hash2(pixel,sample_id+1u+3u*source));
+                var open=vec3<f32>(1.0);
+                if !lunar || (channels & 256u)!=0u {open=ref_light_visibility(o,l,RT_FAR,nm,basis,pairs,0xffffffffu-source);}
+                var beam=ref_spectrum(strength,basis)*max(dot(n,l),0.0);
+                if lunar {
+                    beam*=moon_cloud_visibility(pos)*open;
+                }else{
+                    let vis=cloud_visibility(pos)*open;
+                    if bounce==0u {sun+=dot(vis,vec3<f32>(0.33333333));}
+                    beam*=vis;
+                }
+                light+=beam;
+                if group_count>0u {ref_group(layer_base,source,gain_lambert*beam);}
             }
             for(var k=0u;k<frame.ray_light_count;k++){
                 var local=local_target(k,pos,n,-d);
@@ -243,25 +454,107 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                 local=ref_spectrum(local,basis);
                 if rt_lights[k].color_shadow.w>=0.0 {
                     let start=pos+n*0.001;
-                    let beam=rt_lights[k].position_range.xyz-start;
+                    var beam=rt_lights[k].position_range.xyz-start;
+                    if is_tube(rt_lights[k].direction_type.w) {
+                        beam=tube_point(k,start,hash2(pixel,sample_id+401u+k*13u))-start;
+                    }
                     let extent=length(beam);
                     if extent>0.001 {
-                        local*=ref_visibility(start,beam/extent,extent-0.001,nm,basis);
+                        local*=ref_light_visibility(start,beam/extent,extent-0.001,nm,basis,pairs,k);
                     }
                 }
                 light+=local;
+                if group_count>0u {ref_group(layer_base,k+2u,gain_lambert*local);}
                 if(bounce==0u && k<32u && any(local>vec3<f32>(0.00001))){indices|=1u<<k;}
             }
-            let lit=albedo*(1.0-metal)*light*0.318309886;
+            let lit=matte*light*0.318309886;
             if (bounce==0u){direct+=beta*lit;emissive+=beta*glow;}else{indirect+=beta*(lit+glow);}
             let rnd=hash2(pixel,sample_id+2u);
-            if(hash2(pixel,sample_id+3u).x<metal){
+            if(hash2(pixel,sample_id+3u).x<probability){
+                beta*=specular/max(probability,1e-10);
                 let rough=hit_rough*mr.g;
                 d=cone_dir(reflected_direction(d,n),rough*rough,rnd);
                 if(dot(n,d)<=0.0){break;}
-            }else{d=ref_diffuse(n,rnd);}
-            beta*=albedo;
+            }else{
+                beta*=matte/max(1.0-probability,1e-10);
+                gather_origin=grid!=0u;
+                d=ref_diffuse(n,rnd);
+                if table!=0u && medium==0u && bounce+1u<limit {
+                    let proposal=source_sample(table,o,n,d,hash2(pixel,sample_id+5189u),hash2(pixel,sample_id+8011u));
+                    d=proposal.dir;
+                    beta*=proposal.weight;
+                    chosen=proposal.triangle;
+                    regular=proposal.regular;
+                }
+            }
             if(all(abs(beta)<vec3<f32>(0.0001))){break;}
+        }
+        if measure && s+1u==end*batch {
+            // Reflected and transmitted paths in a group are correlated.
+            // Measure variation between group means, weighted by their
+            // path counts. Exclude the shared photon map.
+            let paths=indirect-mapped_flux-pilot_paths;
+            if begin>start_cycle {
+                let prior=f32((begin-start_cycle)*batch);
+                let weight=f32((end-begin)*batch);
+                let delta=(paths-previous)/weight-previous/prior;
+                scatter+=dot(delta,delta)*weight*prior/(prior+weight);
+            }
+            previous=paths;
+        }
+        if adaptive && end<=pilot && s+1u==end*batch {
+            let total=(direct+indirect+emissive)/f32(batch);
+            if begin>0u {
+                let delta=total-beauty_sum-beauty_sum/f32(begin);
+                beauty_scatter+=dot(delta,delta)*f32(begin)/f32(end);
+            }
+            beauty_sum=total;
+            if end==pilot {
+                let mean=total/f32(pilot);
+                let variance=beauty_scatter/f32(pilot-1u);
+                let target2=max(0.000003,dot(mean,mean))*tolerance*tolerance;
+                // Retain at least four independent observations, and
+                // a quarter of the cap, even for a perfectly flat pilot.
+                let minimum=max(4u,(cycles+3u)/4u);
+                let need=ceil(variance/max(target2,1e-30));
+                let count=u32(clamp(need,f32(minimum),f32(cycles-pilot)));
+                if count<cycles-pilot {
+                    stop=(pilot+count)*batch;
+                    // Keep the pilot's fraction of the final estimate
+                    // constant regardless of its measured brightness.
+                    let scale=f32(count)/f32(cycles-pilot);
+                    normalization=f32(samples)*scale;
+                    ref_scale_groups(layer_base,group_count,scale);
+                    direct*=scale;
+                    indirect*=scale;
+                    emissive*=scale;
+                    sun*=scale;
+                    mapped_flux*=scale;
+                    photon_variance*=scale;
+                    // Independent variances of the two weighted sums.
+                    pilot_paths=indirect-mapped_flux;
+                    pilot_noise=scatter*f32(pilot*batch)/f32(pilot-1u)*scale*scale;
+                    start_cycle=pilot;
+                    previous=vec3<f32>(0.0);
+                    scatter=0.0;
+                }
+            }
+        }
+    }
+    if tolerance>0.0 {rt_out[primary_base+primary_count]=stop;}
+    if measure {
+        var path_noise=scatter/f32(samples*(groups-1u));
+        if start_cycle>0u {
+            let count=stop/batch-start_cycle;
+            let production_noise=scatter*f32(count*batch)/f32(count-1u);
+            path_noise=(pilot_noise+production_noise)/(normalization*normalization);
+        }
+        rt_out[at+31u]=bitcast<u32>(path_noise);
+        if grid!=0u {
+            // Average noise estimates within a band, then combine the
+            // bands with squared weights.
+            rt_out[at+32u]=bitcast<u32>(photon_variance/(normalization*f32(batch)));
+            ref_write(at+33u,mapped_flux/normalization);
         }
     }
     if spectral {
@@ -269,7 +562,8 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
         indirect=max(indirect,vec3<f32>(0.0));
         emissive=max(emissive,vec3<f32>(0.0));
     }
-    let inv=1.0/f32(samples);
+    let inv=1.0/normalization;
+    ref_scale_groups(layer_base,group_count,inv);
     ref_write(at,direct*inv);
     ref_write(at+3u,indirect*inv);
     ref_write(at+6u,emissive*inv);

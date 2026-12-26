@@ -149,8 +149,7 @@ func b2f(b bool) float32 {
 	return 0
 }
 
-// glintLobes makes the base layer's highlight from point-like lights break
-// into flakes.
+// glintLobes only adds flake evaluation to surfaces that request it.
 func glintLobes(src string) (string, error) {
 	const include, lobe = `#include "pbr.wgsl"`, "let spec = d_ggx(nh, a) *"
 	pbr, _ := builtinFile("pbr.wgsl")
@@ -159,5 +158,13 @@ func glintLobes(src string) (string, error) {
 		return "", errors.New("render: no highlight to break into glints")
 	}
 	pbr = strings.Replace(pbr, lobe, "let spec = glint_lobe(h, d_ggx(nh, a)) *", 1)
+	pbr = strings.Replace(pbr, "return vec3<f32>(1.0); // @area_flakes", `let extent = sqrt(length(side.xyz)*side.w);
+    let distance = max(0.0001,length(to));
+    return glint_extended(n,v,-to/distance,rough,min(1.0,extent/distance));`, 1)
+	src = strings.Replace(src, "// @sky_flakes", `// Contrast against the diffuse sky controls the sparkling fraction.
+    let broad = irr * intensity * occ;
+    let contrast = clamp(length(reflected-broad)/max(length(reflected),0.001),0.0,1.0);
+    let flecks = glint_extended(n,v,spec_dir,rough,0.28);
+    reflected *= mix(vec3<f32>(1.0),flecks,0.2+0.6*contrast);`, 1)
 	return strings.Replace(src, include, pbr+glints, 1), nil
 }

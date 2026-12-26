@@ -43,6 +43,22 @@ type JointCapsule struct {
 	Joint  uint16
 }
 
+// CapsuleJoint retains the rest shape when the renderer evaluates the pose
+// after packet assembly. Index identifies the corresponding world capsule.
+type CapsuleJoint struct {
+	Index     int
+	Palette   uint32
+	Transform mgl32.Mat4
+	Rest      JointCapsule
+}
+
+// Place returns the world capsule for the combined model and joint transform.
+func (c JointCapsule) Place(m mgl32.Mat4, look Capsule) Capsule {
+	look.A, look.B = mgl32.TransformCoordinate(c.A, m), mgl32.TransformCoordinate(c.B, m)
+	look.Radius = c.Radius * float32(math.Cbrt(math.Abs(float64(m.Mat3().Det()))))
+	return look
+}
+
 // AddCapsules places caps where palette and transform put the mesh they
 // were made for: those of its [Instance]. Palette 0 leaves them in the rest
 // pose. The other fields come from look. A capsule whose joint the palette
@@ -65,11 +81,10 @@ func (p *FramePacket) AddCapsules(caps []JointCapsule, palette uint32, transform
 			if int(c.Joint) >= len(joints) {
 				continue
 			}
+			p.CapsuleJoints = append(p.CapsuleJoints, CapsuleJoint{len(p.Capsules), palette, transform, c})
 			m = transform.Mul4(joints[c.Joint])
 		}
-		look.A, look.B = mgl32.TransformCoordinate(c.A, m), mgl32.TransformCoordinate(c.B, m)
-		look.Radius = c.Radius * float32(math.Cbrt(math.Abs(float64(m.Mat3().Det()))))
-		p.Capsules = append(p.Capsules, look)
+		p.Capsules = append(p.Capsules, c.Place(m, look))
 	}
 }
 

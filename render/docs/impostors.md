@@ -1,6 +1,6 @@
 # Impostors
 
-An impostor replaces a distant object with one quad that shows a picture of it. `BakeImpostor` photographs the object from a hemisphere of directions. The renderer shows the picture nearest to the camera's direction. The pictures hold colour, normals, roughness, metalness, occlusion and glow, so the quad takes the scene's lights and casts a shadow.
+An impostor replaces a distant object with a grid of 128 triangles. `BakeImpostor` photographs the object from a hemisphere of directions. Each vertex reads signed depth from the alpha channel of the normal map. The renderer blends the four neighbouring views to recover the surface, colour, normals, roughness, metalness, occlusion and glow. The grid takes the scene's lights and casts a shadow.
 
 ```go
 data, err := render.BakeImpostor([]render.ImpostorPart{
@@ -47,16 +47,15 @@ The default atlas is 1024×1024. It takes about 16 MB of video memory for its th
 
 ## Limits
 
-- The picture changes in one step as the camera moves around the object.
+- The 8 × 8 grid interpolates the nearest visible layer of each view. Fine branches, concave shapes and newly visible surfaces can soften or intersect nearby objects.
 - From below the horizon, the object looks as it does from the horizon.
-- The quad is flat. It can cut through objects close to it, and shadows of point and spot lights can fall across it. The sun's do not.
 - Shade inside the object is an average over the sky, not the shadows of the current sun. It applies whenever the sun casts shadows, also beyond the shadow distance.
-- Wind, skinning and morphs are left out. Transparent materials are refused.
+- Wind uses the greatest sway, bend, flutter and push among the parts. The atlas stays fixed as the grid moves. Leaf flutter follows grid height. Skinning and morphs stay at rest. Transparent materials are refused.
 - Ray tracing does not see impostors. `StaticCell` keeps full detail for it.
 
 ## Cost
 
-4,096 palm crowns at 1920×1080 on an RTX 3070 Ti, without shadows or mesh LODs, take 11.1 ms per frame as meshes and 0.39 ms as impostors. A default bake of the crown takes about 0.1 s on 20 threads. Measure on your machine:
+The four samples per texture and extra vertices increase the cost relative to a flat billboard. Measure baking and rendering on your target GPU with
 
 ```bash
 go test -run '^$' -bench 'Impostor' .

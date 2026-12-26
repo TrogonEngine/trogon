@@ -1,5 +1,6 @@
 package render
 
+import "encoding/binary"
 import "github.com/trogonengine/trogon/core/contracts/gfx"
 
 // A ray hit can sample any scene material, independent of the current
@@ -30,7 +31,7 @@ func (t *rayTiles) prepare(start, align, limit uint64, keys []coverageKey, heade
 	align = max(align, 4)
 	for _, k := range keys {
 		for channel, id := range k.maps {
-			if id == 0 {
+			if id == 0 || binary.LittleEndian.Uint32(data[4*(int(headers[k])+7+channel):]) != 0 {
 				continue
 			}
 			source := raySource{texture: id}

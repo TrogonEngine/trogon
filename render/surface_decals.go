@@ -18,6 +18,7 @@ const (
 )
 
 type surfaceState struct {
+	sheet             decalSheet
 	selectBox         func(gfx.Decal) bool
 	layout            gfx.BindGroupLayoutID
 	buffer            gfx.BufferID
@@ -32,7 +33,7 @@ type surfaceState struct {
 
 // SetSurfaceDecals routes selected packet decals to the PBR shader.
 // Each selected channel blends into the receiving material before lighting.
-// Projectors share texture atlases, have independent PBR factors, and apply in stable decal order, before
+// Projectors may use separate textures and PBR factors. They apply in stable decal order before
 // all conventional decals. Select up to MaxSurfaceDecals per packet. A nil
 // selector restores the conventional pass. Call between frames.
 //
@@ -81,6 +82,7 @@ func (r *Renderer) SetSurfaceDecals(selectBox func(gfx.Decal) bool) error {
 }
 
 func (s *surfaceState) release(r *Renderer) {
+	s.sheet.free(r)
 	s.clearGroups(r)
 	if s.buffer != 0 {
 		r.Defer(s.buffer.Resource())
@@ -89,17 +91,24 @@ func (s *surfaceState) release(r *Renderer) {
 	s.material, s.buffer, s.count, s.restricted = 0, 0, 0, 0
 }
 
-// Partition the sorted indices in place. Every selected box sees the
-// same material maps, so this uses at most five texture slots.
+// Partition the sorted indices and select a tile per distinct set of maps.
 func (s *surfaceState) prepare(r *Renderer, p *gfx.FramePacket) error {
 	d := &r.decals
 	var u gpuSurfaceDecals
 	var id gfx.MaterialID
+	var sets decalSets
+	var tiles [MaxSurfaceDecals]int
 	s.count, s.restricted = 0, 0
 	keep := d.order[:0]
 	for _, i := range d.order {
 		g := p.Decals[i]
-		if !s.selectBox(g) {
+		// The sheet copies ordinary texels. Compressed models need the
+		// projector pass, which decodes them directly with explicit gradients.
+		m, ok := r.material(g.Material)
+		if !ok {
+			return gfx.ErrInvalidHandle
+		}
+		if !s.selectBox(g) || m.lit.Shader == neuralShader {
 			keep = append(keep, i)
 			continue
 		}
@@ -110,18 +119,7 @@ func (s *surfaceState) prepare(r *Renderer, p *gfx.FramePacket) error {
 		if int(u.Count) >= MaxSurfaceDecals {
 			return fmt.Errorf("at most %d surface decals per packet", MaxSurfaceDecals)
 		}
-		m, ok := r.material(g.Material)
-		if !ok {
-			return gfx.ErrInvalidHandle
-		}
-		if u.Count > 0 && id != g.Material {
-			prior, _ := r.material(id)
-			a, b := prior.maps, m.maps
-			a.Material, b.Material = 0, 0
-			if a != b {
-				return errors.New("surface decal materials must use the same texture atlases")
-			}
-		}
+		tiles[u.Count] = sets.add(m.maps)
 		region := g.Region
 		if region == (mgl32.Vec4{}) {
 			region = mgl32.Vec4{0, 0, 1, 1}
@@ -155,16 +153,22 @@ func (s *surfaceState) prepare(r *Renderer, p *gfx.FramePacket) error {
 		s.buffer = buf
 		s.resident = s.resident[:0]
 	}
-	if s.atlas.Projections == 0 || id != s.material {
-		m, _ := r.material(id)
-		b := surfaceDecalsBindings{
-			Projections: s.buffer, Coating: m.uniform,
-			CoatingBase: m.maps.BaseColorTex, CoatingMr: m.maps.MetalRoughTex,
-			CoatingNormal: m.maps.NormalTex, CoatingAo: m.maps.OcclusionTex, CoatingGlow: m.maps.EmissiveTex,
-		}
-		s.clearGroups(r)
-		s.atlas, s.material = b, id
+	maps, err := s.sheet.assign(r, sets)
+	if err != nil {
+		return err
 	}
+	if sets.n > 1 {
+		for i := range u.Count {
+			u.Boxes[i].Region = sets.region(tiles[i], u.Boxes[i].Region)
+		}
+	}
+	m, _ := r.material(id)
+	b := surfaceDecalsBindings{Projections: s.buffer, Coating: m.uniform, CoatingBase: maps[0], CoatingMr: maps[1], CoatingNormal: maps[2], CoatingAo: maps[3], CoatingGlow: maps[4]}
+	if s.atlas != b {
+		s.clearGroups(r)
+		s.atlas = b
+	}
+	s.material = id
 	u.Encode(s.data[:])
 	s.count = int(u.Count)
 	// The uniform consists of vec4 rows plus a final row for the count.

@@ -86,19 +86,29 @@ fn path_local(k: u32, p: vec3<f32>, s: PathLobes) -> PathReflected {
             fade *= spot * spot;
         }
         if (fade <= 0.0 || dot(s.n, dir) <= 0.0) { return none; }
-        return path_reflect(s, dir, color * (fade * beam_attenuation(rt_lights[k], dir)));
+        return path_reflect(s, dir, color * fade);
     }
-    let front = dot(delta, shape.xyz) < 0.0;
+    let tube = is_tube(shape.w);
+    let front = tube || dot(delta, shape.xyz) < 0.0;
     if (!front && (kind & 1u) == 0u) { return none; }
     let side = rt_lights[k].cone;
     let up = cross(shape.xyz, normalize(side.xyz)) * side.w;
     var uv = vec2<f32>(dot(-delta, side.xyz), dot(-delta, up)) / vec2<f32>(dot(side.xyz, side.xyz), side.w * side.w);
     if (kind >= 4u) { uv /= max(length(uv), 1.0); } else { uv = clamp(uv, vec2<f32>(-1.0), vec2<f32>(1.0)); }
     let off = delta + side.xyz * uv.x + up * uv.y;
-    let f = dot(off, off) / (at.w * at.w);
+    var f = dot(off, off) / (at.w * at.w);
+    var polygon = area_shape(-delta, side.xyz, up, kind, s.n, s.v);
+    var end = polygon;
+    var has_end = false;
+    if tube {
+        let t = tube_facing(-delta,side.xyz,side.w);
+        f = t.past/(at.w*at.w);
+        polygon = area_shape(-delta,t.right,t.up,2u,s.n,s.v);
+        has_end = t.end_radius>0.0;
+        if has_end { end = tube_end(t,s.n,s.v); }
+    }
     if (f >= 1.0) { return none; }
     let fade = (1.0 - f * f) * (1.0 - f * f);
-    let polygon = area_shape(-delta, side.xyz, up, kind, s.n, s.v);
     let plain = mat3x3<f32>(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(0.0, 0.0, 1.0));
     let cell = clamp(vec2<f32>(s.rough, sqrt(1.0 - min(s.nv, 1.0))), vec2<f32>(0.0), vec2<f32>(1.0)) * 63.0;
     let c = vec2<u32>(floor(cell));
@@ -108,8 +118,29 @@ fn path_local(k: u32, p: vec3<f32>, s: PathLobes) -> PathReflected {
     let m1 = path_ltc_term(c, e, part, 1u);
     let lobe = path_ltc_term(c, e, part, 2u);
     let inverse = mat3x3<f32>(vec3<f32>(m0.x, 0.0, m0.y), vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(m1.x, 0.0, m1.y));
-    let gloss = area_form_factor(inverse, polygon, front) * (s.f0 * lobe.x + (vec3<f32>(1.0) - s.f0) * lobe.y) * (vec3<f32>(1.0) + s.gain);
-    return PathReflected(color * (fade * area_form_factor(plain, polygon, front)), color * fade * gloss);
+    // Keep one copy of the clipped polygon integral in the inlined
+    // direct-light kernel, including both lobes and the cap.
+    var spec = 0.0;
+    var diff = 0.0;
+    for (var j=0u;j<select(2u,4u,has_end);j++) {
+        if j==2u {polygon=end;}
+        var transform = plain;
+        if (j&1u)!=0u {transform=inverse;}
+        let contribution = area_form_factor(transform,polygon,front);
+        if (j&1u)==0u {diff+=contribution;} else {spec+=contribution;}
+    }
+    if has_end {spec=min(spec,1.0);diff=min(diff,1.0);}
+    let gloss = spec * (s.f0 * lobe.x + (vec3<f32>(1.0) - s.f0) * lobe.y) * (vec3<f32>(1.0) + s.gain);
+    return PathReflected(color * (fade * diff), color * fade * gloss);
+}
+
+// The reservoir ranks by unprojected power. Apply the distribution
+// exactly once to a selected light, including its specular term.
+fn path_projected(k:u32,p:vec3<f32>,s:PathLobes)->PathReflected {
+    let part=path_local(k,p,s);
+    if !any(part.diffuse+part.specular>vec3<f32>(0.0)) {return part;}
+    let color=ray_projection(k,p);
+    return PathReflected(color*part.diffuse,color*part.specular);
 }
 
 // The point of light k that a shadow ray aims at: somewhere on an area
@@ -117,6 +148,7 @@ fn path_local(k: u32, p: vec3<f32>, s: PathLobes) -> PathReflected {
 fn path_light_point(k: u32, p: vec3<f32>, u: vec2<f32>) -> vec3<f32> {
     let at = rt_lights[k].position_range.xyz;
     let shape = rt_lights[k].direction_type;
+    if is_tube(shape.w) { return tube_point(k,p,u); }
     let kind = u32(shape.w + 0.5);
     if (kind >= 2u) {
         let side = rt_lights[k].cone;

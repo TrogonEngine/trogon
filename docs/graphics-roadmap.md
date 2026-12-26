@@ -1,5 +1,7 @@
 # Trogon graphics roadmap
 
+See the [graphics implementation checklist](graphics-implementation.md) for the two follow-up audits and test results.
+
 This checklist tracks the graphics work for Trogon 0.1. The reference links describe the Unreal features that informed the goals. The check marks refer to Trogon's own implementation. Native DirectX 12 and Metal measurements are still pending.
 
 ## Existing foundations to keep

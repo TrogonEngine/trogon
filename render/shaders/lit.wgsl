@@ -68,11 +68,18 @@ fn fs_main(in: LitOut) ->
     surface_unshared = in.unshared;
 #endif
     // @surface_uv
+#ifdef TROGON_IMPOSTOR
+    let base_tex=picture_sample(base_color_tex,in.picture_a,in.picture_b,in.picture_mix);
+    let mr_tex=picture_sample(metal_rough_tex,in.picture_a,in.picture_b,in.picture_mix);
+    let normal_texel=picture_normal(in.picture_a,in.picture_b,in.picture_mix,in.picture_spin);
+    let occ_tex=mr_tex;
+    let emissive_tex_c=picture_sample(emissive_tex,in.picture_a,in.picture_b,in.picture_mix);
+#else
     // Every implicit-LOD sample comes first, in uniform control flow.
 #ifdef VIRTUAL_BASE_COLOR
     let base_tex = virtual_base_color(lit_uv(in, 0u));
 #ifdef VIRTUAL_DETAIL
-    let detail_sample = textureSampleLevel(normal_tex, material_sampler, virtual_coords(lit_uv(in, 0u)), 0.0);
+    let detail_sample = virtual_sample(normal_tex,lit_uv(in,0u));
     let detail_xy = detail_sample.xy * 2.0 - vec2<f32>(1.0);
     let normal_texel = vec4<f32>(detail_sample.xy, 0.5+0.5*sqrt(max(0.0,1.0-dot(detail_xy,detail_xy))),1.0);
     let mr_tex = vec4<f32>(1.0,detail_sample.zw,1.0);
@@ -82,9 +89,12 @@ fn fs_main(in: LitOut) ->
 #else
 #ifdef NEURAL_BASE_COLOR
     let base_uv = lit_uv(in, 0u);
-    var base_tex = neural_base_color(base_uv);
-    if (material.uv_sets.w & 8u) != 0u {
-        base_tex.a = material_alpha(base_uv);
+    let modes = material.uv_sets.w;
+    var base_tex: vec4<f32>;
+    if (modes & 32u) != 0u {
+        base_tex = neural_channel(base_color_tex,base_uv);
+    } else {
+        base_tex = textureSample(base_color_tex,material_sampler,base_uv);
     }
 #else
     var base_tex = textureSample(base_color_tex, material_sampler, lit_uv(in, 0u));
@@ -95,14 +105,45 @@ fn fs_main(in: LitOut) ->
         base_tex = textureSampleGrad(base_color_tex,material_sampler,eye,dpdx(uv),dpdy(uv));
     }
 #endif
+#ifdef NEURAL_BASE_COLOR
+    var mr_tex: vec4<f32>;
+    if (modes & 64u) != 0u {
+        mr_tex = neural_channel(metal_rough_tex,lit_uv(in,1u));
+    } else {
+        mr_tex = textureSample(metal_rough_tex, material_sampler, lit_uv(in, 1u));
+    }
+#else
     let mr_tex = textureSample(metal_rough_tex, material_sampler, lit_uv(in, 1u));
 #endif
+#endif
+#ifdef NEURAL_BASE_COLOR
+    var normal_texel: vec4<f32>;
+    if (modes & 128u) != 0u {
+        normal_texel = neural_channel(normal_tex,lit_uv(in,2u));
+    } else {
+        normal_texel = textureSample(normal_tex,material_sampler,lit_uv(in,2u));
+    }
+    var occ_tex: vec4<f32>;
+    if (modes & 256u) != 0u {
+        occ_tex = neural_channel(occlusion_tex,lit_uv(in,3u));
+    } else {
+        occ_tex = textureSample(occlusion_tex,material_sampler,lit_uv(in,3u));
+    }
+    var emissive_tex_c: vec4<f32>;
+    if (modes & 512u) != 0u {
+        emissive_tex_c = neural_channel(emissive_tex,lit_uv(in,4u));
+    } else {
+        emissive_tex_c = textureSample(emissive_tex,material_sampler,lit_uv(in,4u));
+    }
+#else
 #ifndef VIRTUAL_DETAIL
     let normal_texel = textureSample(normal_tex, material_sampler, lit_uv(in, 2u));
 #endif
     let occ_tex = textureSample(occlusion_tex, material_sampler, lit_uv(in, 3u));
     let emissive_tex_c = textureSample(emissive_tex, material_sampler, lit_uv(in, 4u));
+#endif
 
+#endif
     // Derivatives must run before any masked fragment discards. The
     // variance of a linear slope over a one-pixel box is slope² / 12.
 #ifdef SURFACE_DECALS
@@ -346,6 +387,15 @@ fn fs_main(in: LitOut) ->
 
 #ifdef SURFACE_BUFFER
     let traced_material = surface_pack(cover_color * (1.0 - 0.45 * layers.finish.x * (1.0 - cover_metal)), n, rough, cover_metal);
+    if material.alpha.z < 0.0 {
+        // Reclaim two low bits per colour for coverage. The normal,
+        // roughness and metallic channels retain their full precision.
+        if opacity < 0.5/63.0 {discard;}
+        let a=u32(opacity*63.0+0.5);
+        let x=(surface_code(traced_material.x)&0x7cfcu)|(a&3u)|((a&12u)<<6u);
+        let y=(surface_code(traced_material.y)&0x7ff9u)|((a&48u)>>3u);
+        return material_color(vec3<f32>(surface_half(x),surface_half(y),traced_material.z),traced_material.w,mask);
+    }
     return material_color(traced_material.rgb, traced_material.a, mask);
 #else
 #ifdef EMISSION_ONLY
@@ -385,6 +435,8 @@ fn fs_main(in: LitOut) ->
     var traced = vec4<f32>(0.0);
     if (frame.soft.w > 1.5 && material.alpha.z >= 0.0) {
         traced = pixel_indirect(in.clip.xy, n);
+    } else if (frame.soft.w > 1.5) {
+        traced = pixel_blended(in.clip.xy, in.world);
     }
     // @surface_indirect
     // Traced light already contains large-scale occlusion.
@@ -401,6 +453,7 @@ fn fs_main(in: LitOut) ->
     // Image-based reflections: split-sum specular, from the instance's room
     // probe (box-projected) or the sky (layer 0).
     var reflected = textureSampleLevel(env_specular, clamp_sampler, spec_dir, layer, rough * frame.env.z).rgb * intensity * occ;
+    // @sky_flakes
     if (traced.a > 0.0) {
         reflected *= mix(1.0, traced_openness(traced.rgb, irr * intensity), traced.a);
     }
@@ -436,9 +489,10 @@ fn fs_main(in: LitOut) ->
         // alpha is how much of the pixel's rays hit), faded out as the
         // surface roughens.
         let rt_refl = traced_reflection(in.clip.xy);
-        if (rt_refl.a > 0.01) {
+        if (rt_refl.a > 0.01 || any(rt_refl.rgb>vec3<f32>(0.0))) {
             let gloss = 1.0 - smoothstep(0.05, 0.75, rough);
-            reflected = mix(reflected, rt_refl.rgb / rt_refl.a, rt_refl.a * gloss);
+            // Premultiplied radiance can include additive particles with zero coverage.
+            reflected += (rt_refl.rgb - reflected*rt_refl.a)*gloss;
         }
     }
     let nv = clamp(dot(n, v), 0.0, 1.0);
@@ -457,7 +511,7 @@ fn fs_main(in: LitOut) ->
         // Bias towards the lit side of the actual surface, independent
         // of the small variations in a normal map.
         let bias_normal = select(-geometric, geometric, dot(geometric, sun_l) >= 0.0);
-        // An impostor is a flat picture, and so is its shadow: look for the
+        // The shadow caster sees a different relief grid. Look for the
         // sun from outside the object, or one would cut through the other.
         // The bake measured how much the object shades itself.
         let picture = (material.uv_sets.w & 16u) != 0u;
@@ -483,7 +537,15 @@ fn fs_main(in: LitOut) ->
         hair_tau = hair_depth.z;
         let moon = moon_light(in.world+moon_l*hair_exit(moon_l), side, view_dist, spin);
 #else
-        let moon = moon_light(in.world, side, view_dist, spin);
+        var moon = vec3<f32>(0.0);
+        if frame.soft.w>0.5 && material.alpha.z>=0.0 && (frame.light_extra.z & 256u)!=0u {
+            if shares_channel(frame.light_extra.z) {
+                let reach = textureSampleLevel(ao_map,clamp_sampler,target_uv(in.clip.xy),0.0).b;
+                moon = frame.moon_color.rgb*(reach*moon_cloud_visibility(in.world));
+            }
+        } else {
+            moon = moon_light(in.world, side, view_dist, spin);
+        }
 #endif
         if (any(moon > vec3<f32>(0.0))) {
             let direct = shade_scatter(n, v, moon_l, moon, diffuse, f0, rough, material.scatter, layers);

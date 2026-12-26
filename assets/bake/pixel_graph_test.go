@@ -24,7 +24,16 @@ func TestPixelGraphRoundTrip(t *testing.T) {
 	}
 	g.Outputs["opacity"] = 1
 	if _, err := f.Material(); err == nil {
-		t.Fatal("dynamic opacity would break depth")
+		t.Fatal("a view-space slope cannot drive the visibility passes")
+	}
+	g.Nodes[1].Function = "u"
+	m, err = f.Material()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, m, err = assets.DecodeMaterial(assets.EncodeMaterial(id, m), assets.DefaultLimits())
+	if err != nil || m.Surface == nil || m.Surface.Outputs["opacity"] != 3 || m.AlphaMode != assets.AlphaBlend {
+		t.Fatalf("procedural opacity did not survive baking: %v", err)
 	}
 }
 

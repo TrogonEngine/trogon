@@ -11,6 +11,9 @@ import (
 
 const effectBlock = 256 * instanceStride
 
+// One indirect command at each boundary of the smoke march.
+const effectSliceGroup = plumeGroup + 1
+
 type effectPipeline struct {
 	layout gfx.BindGroupLayoutID
 	pipe   gfx.PipelineID
@@ -27,6 +30,8 @@ type effectBuffers struct {
 	sources, output, args gfx.BufferID
 	capacity, count       int
 	staging, submitted    []byte
+	near, step            float32
+	sliced                bool
 }
 
 func (b *effectBuffers) free(r *Renderer) {
@@ -72,7 +77,7 @@ func (b *effectBuffers) ensure(r *Renderer, n int) error {
 	}{
 		{&b.sources, "sources", gpuEmitterDataSize, gfx.BufferCopyDst},
 		{&b.output, "vertices", effectBlock, gfx.BufferVertex | gfx.BufferCopySrc},
-		{&b.args, "draws", 32, gfx.BufferIndirect | gfx.BufferCopySrc},
+		{&b.args, "draws", 32 * (2 + plumeSlabs), gfx.BufferIndirect | gfx.BufferCopySrc},
 	} {
 		*alloc.dst, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: "effects." + alloc.name, Size: uint64(n) * alloc.stride, Usage: gfx.BufferStorage | alloc.usage, Tag: gfx.MemInstance})
 		if err != nil {
@@ -163,6 +168,7 @@ func (a effectPass) Encode(ctx *gfx.PassContext) error {
 	r, p, c := a.r, ctx.Packet, ctx.Cmds
 	b := &r.cur.effects
 	b.count = 0
+	b.sliced, b.step = false, 0
 	n := len(p.GPUEmitters)
 	if n == 0 {
 		return nil
@@ -170,11 +176,19 @@ func (a effectPass) Encode(ctx *gfx.PassContext) error {
 	if err := b.ensure(r, n); err != nil {
 		return err
 	}
+	if volumes := r.cur.plumes.draws; len(volumes) > 0 && r.dev.Caps().Features.Has(gfx.FeatureIndirectFirstInstance) {
+		near, far := volumes[0].near, volumes[0].far
+		for _, v := range volumes[1:] {
+			near, far = min(near, v.near), max(far, v.far)
+		}
+		b.near, b.step = near, (far-near)/plumeSlabs
+	}
 	for i := range p.GPUEmitters {
 		data, err := r.emitter(p, &p.GPUEmitters[i])
 		if err != nil {
 			return err
 		}
+		data.Slabs = mgl32.Vec4{b.near, b.step, float32(n + i*(plumeSlabs+1)), plumeSlabs}
 		data.Encode(b.staging[i*gpuEmitterDataSize:])
 	}
 	packed := b.staging[:n*gpuEmitterDataSize]
@@ -198,13 +212,17 @@ type effectDrawPass struct{ r *Renderer }
 func (effectDrawPass) Name() string     { return "particle draws" }
 func (effectDrawPass) OwnTargets() bool { return true }
 func (a effectDrawPass) Encode(ctx *gfx.PassContext) error {
-	if len(ctx.Packet.GPUEmitters) == 0 {
+	if len(ctx.Packet.GPUEmitters) == 0 || a.r.cur.effects.sliced {
 		return nil
 	}
 	return a.r.drawEffects(ctx, false)
 }
 
 func (r *Renderer) drawEffects(ctx *gfx.PassContext, accumulating bool) error {
+	return r.drawEffectSlice(ctx, accumulating, -1)
+}
+
+func (r *Renderer) drawEffectSlice(ctx *gfx.PassContext, accumulating bool, slice int) error {
 	t, c := r.cur, ctx.Cmds
 	b := &t.effects
 	started := false
@@ -234,7 +252,7 @@ func (r *Renderer) drawEffects(ctx *gfx.PassContext, accumulating bool) error {
 			continue
 		}
 		if !started {
-			if !accumulating {
+			if !accumulating && slice < 0 {
 				c.BeginPass(r.viewPass(ctx))
 				defer c.EndPass()
 				ctx.ColorLoad, ctx.DepthLoad = gfx.LoadKeep, gfx.LoadKeep
@@ -250,19 +268,23 @@ func (r *Renderer) drawEffects(ctx *gfx.PassContext, accumulating bool) error {
 		}
 		c.SetBindGroup(1, group)
 		c.SetPipeline(pipe)
+		arg := i
+		if slice >= 0 {
+			arg = b.count + i*(plumeSlabs+1) + slice
+		}
 		if e.Mesh != 0 {
 			m, _ := r.meshes.Get(meshHandle(e.Mesh))
 			mat, _ := r.material(e.Material)
-			c.SetBindGroup(2, mat.colorGroup(false))
+			c.SetBindGroup(2, mat.group)
 			c.SetVertexBuffer(0, m.vbuf, 0)
 			c.SetVertexBuffer(1, b.output, uint64(i)*effectBlock)
 			c.SetIndexBuffer(m.ibuf, gfx.IndexUint32, 0)
-			c.DrawIndexedIndirect(b.args, uint64(i)*32)
+			c.DrawIndexedIndirect(b.args, uint64(arg)*32)
 		} else {
 			c.SetBindGroup(2, r.looks.texture(r, &look))
 			c.SetBindGroup(3, r.looks.sceneGroup(t))
 			c.SetVertexBuffer(0, b.output, uint64(i)*effectBlock)
-			c.DrawIndirect(b.args, uint64(i)*32)
+			c.DrawIndirect(b.args, uint64(arg)*32)
 		}
 	}
 	return nil

@@ -53,8 +53,18 @@ import (
 	"github.com/trogonengine/trogon/render/internal/gpupolicy"
 )
 
+// FrameTiming places latency markers around simulation for a swapchain
+// that generates frames. The swapchain itself records presentation markers.
+type FrameTiming interface {
+	BeginFrame() error
+	EndSimulation() error
+	Abort() error
+}
+
 // Config configures the window.
 type Config struct {
+	// FrameTiming is optional. Pass the prepared XeSS-FG session here.
+	FrameTiming FrameTiming
 	// TextInput forwards committed text separately from key bindings.
 	TextInput bool
 	Title     string
@@ -650,6 +660,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 	var limitBeforePresent bool
 	var browser browserPacer
 	var skipDraw bool
+	var timed bool
 	useRAF := runtime.GOOS == "js" && !p.cfg.onDemand()
 
 	p.gp.OnSurfaceLost(func(err error) {
@@ -760,7 +771,26 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 			dt = now.Sub(last)
 		}
 		last = now
+		if ft := p.cfg.FrameTiming; ft != nil {
+			if timed {
+				// An update without a draw cannot contribute to the next pair.
+				if e := ft.Abort(); e != nil {
+					fail(e)
+					return
+				}
+				timed = false
+			}
+			if e := ft.BeginFrame(); e != nil {
+				fail(e)
+				return
+			}
+			timed = true
+		}
 		if err := app.FrameUpdate(p.pace(dt)); err != nil {
+			if timed {
+				_ = p.cfg.FrameTiming.Abort()
+				timed = false
+			}
 			fail(fmt.Errorf("window: FrameUpdate: %w", err))
 			return
 		}
@@ -816,8 +846,22 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 			p.log.Info("window: started", "backend", dc.Backend(), "scale", dc.ScaleFactor())
 			return
 		}
+		if timed {
+			if err := p.cfg.FrameTiming.EndSimulation(); err != nil {
+				_ = p.cfg.FrameTiming.Abort()
+				timed = false
+				fail(err)
+				return
+			}
+		}
 		p.dc, p.asked, p.gotImage = dc, false, false
 		err := app.FrameDraw()
+		if timed {
+			if err != nil || !p.gotImage {
+				err = errors.Join(err, p.cfg.FrameTiming.Abort())
+			}
+			timed = false
+		}
 		if err == nil && p.gotImage && drawn.At.IsZero() {
 			tick := app.Time().Tick
 			if packets != nil {

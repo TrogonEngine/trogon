@@ -5,6 +5,11 @@
 #include "mesh.wgsl"
 
 struct PickOut {
+#ifdef TROGON_IMPOSTOR
+    @location(9) picture_a:vec4<f32>,
+    @location(10) picture_b:vec4<f32>,
+    @location(11) @interpolate(flat) picture_mix:vec4<f32>,
+#endif
     @location(6) @interpolate(flat) fade: f32,
     @builtin(position) @invariant clip: vec4<f32>,
     @location(0) uv: vec2<f32>,
@@ -30,7 +35,15 @@ fn vs_main(
     var out: PickOut;
     out.clip = clip_position(in);
     out.clip -= vec4<f32>(frame.temporal_jitter.xy*out.clip.w,0.0,0.0);
+    if frame.grade.w > 1.0 {
+        out.clip = vec4<f32>(out.clip.xy*frame.viewport.xy*frame.output_size.zw,out.clip.zw);
+    }
     out.fade = in.fade;
+#ifdef TROGON_IMPOSTOR
+    out.picture_a=picture_a;
+    out.picture_b=picture_b;
+    out.picture_mix=picture_mix;
+#endif
     out.uv = in.uv;
     out.color = in.color;
 #ifdef TROGON_VERTEX_EXTRA
@@ -56,7 +69,11 @@ fn fs_mask(in: PickOut) -> @location(0) vec4<f32> {
 #else
     let uv = in.uv;
 #endif
+#ifdef TROGON_IMPOSTOR
+    let a = material.base_color.a * in.color.a * picture_sample(base_color_tex,in.picture_a,in.picture_b,in.picture_mix).a;
+#else
     let a = material.base_color.a * in.color.a * material_alpha(uv);
+#endif
     if (a < select(material.alpha.x, 0.00001, material.alpha.z < 0.0)) {
         discard;
     }

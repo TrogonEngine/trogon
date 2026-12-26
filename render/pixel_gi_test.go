@@ -1,6 +1,7 @@
 package render
 
 import (
+	"encoding/binary"
 	"math"
 	"testing"
 
@@ -171,8 +172,12 @@ func TestPixelGIHistory(t *testing.T) {
 	lit := level(40)
 	lamp := p.Lights
 	p.Lights = nil
-	if dark := level(6); dark > .15*lit {
-		t.Errorf("six frames after the lamp went out: %v of %v", dark, lit)
+	for step := 1; step <= 6; step++ {
+		dark := level(1)
+		t.Logf("after switch-off frame %d residual %.6f", step, dark/lit)
+		if !(dark < .03*lit) {
+			t.Errorf("frame %d after the lamp went out: %v of %v", step, dark, lit)
+		}
 	}
 	p.Lights = lamp
 	if back := level(8); back < .85*lit || back > 1.15*lit {
@@ -248,5 +253,91 @@ func TestPixelGILimits(t *testing.T) {
 	s.settle(2)
 	if s.r.PixelGIActive(0) || !s.r.views[0].rtOn {
 		t.Error("indirect light must be off and ray tracing on")
+	}
+}
+
+func TestPixelGILampRegions(t *testing.T) {
+	lamp := gfx.Light{Position: mgl32.Vec3{4, 3, 0}, Intensity: 2, Color: mgl32.Vec3{1, 1, 1}, Range: 6}
+	g := pixelGITargets{lamps: []gfx.Light{lamp}}
+	now := lamp
+	now.Position[0] -= 3
+	g.lampChanges([]gfx.Light{now}, mgl32.Vec3{3, 0, 0})
+	if g.header[40] != 0 {
+		t.Fatal("rebase invalidated history")
+	}
+	now.Intensity = 0
+	g.lampChanges([]gfx.Light{now}, mgl32.Vec3{3, 0, 0})
+	if binary.LittleEndian.Uint32(g.header[40:]) != 1 || math.Float32frombits(binary.LittleEndian.Uint32(g.header[36*4:])) != 1 {
+		t.Fatal("missing or misplaced lamp region")
+	}
+	g.header[20] = 1
+	g.lamps = nil
+	lamps := make([]gfx.Light, 8)
+	for i := range lamps {
+		lamps[i] = lamp
+	}
+	g.lampChanges(lamps, mgl32.Vec3{})
+	if g.header[20] != 0 {
+		t.Fatal("region overflow kept stale frame")
+	}
+}
+
+func TestPixelGIMetal(t *testing.T) {
+	s := causticStage(t, 96, 96, Config{PixelGI: true})
+	s.looksDown(1.5)
+	s.put(testscene.QuadMesh(), matte(.8), mgl32.Vec3{}, mgl32.Vec3{3, 1, 3})
+	for _, x := range []float32{-1, 1} {
+		panel := matte(0)
+		if x < 0 {
+			panel.Emissive[0] = 5
+		} else {
+			panel.Emissive[2] = 5
+		}
+		s.put(testscene.CubeMesh(), panel, mgl32.Vec3{x * 3, 3.2, 0}, mgl32.Vec3{.05, 1.1, 2})
+		s.put(testscene.CubeMesh(), matte(0), mgl32.Vec3{x * 1.65, 1.25, 0}, mgl32.Vec3{.04, 1.25, 3})
+	}
+	steel := matte(.92)
+	steel.Metallic, steel.Roughness = 1, .08
+	s.put(testscene.QuadMesh(), steel, mgl32.Vec3{}, mgl32.Vec3{1, 1, 1})
+	turn := func(angle float32) mgl32.Vec3 {
+		s.p.Instances[5].Transform = mgl32.Translate3D(0, 3.2, 0).Mul4(mgl32.HomogRotate3DZ(angle)).Mul4(mgl32.Scale3D(1.5, 1, 1.5))
+		s.p.Views[0].Lens.Cut = true
+		s.settle(1)
+		s.p.Views[0].Lens.Cut = false
+		return around(s.settle(64), 48*96+48, 96, 10)
+	}
+	a, b := turn(math.Pi/4), turn(-math.Pi/4)
+	t.Log("opposing reflector orientations", a, b)
+	if !(a[2] > .01 && a[2] > 2*a[0] && b[0] > .01 && b[0] > 2*b[2]) {
+		t.Fatal("conductor did not redirect bounced light")
+	}
+}
+
+func TestPixelGITransparent(t *testing.T) {
+	s := causticStage(t, 80, 80, Config{PixelGI: true})
+	s.looksDown(3)
+	s.put(testscene.QuadMesh(), matte(0), mgl32.Vec3{}, mgl32.Vec3{5, 1, 5})
+	panel := matte(0)
+	panel.Emissive = mgl32.Vec3{5, 0, 0}
+	s.put(testscene.CubeMesh(), panel, mgl32.Vec3{-1.1, 1.75, 0}, mgl32.Vec3{.04, .74, 1})
+	s.put(testscene.CubeMesh(), matte(0), mgl32.Vec3{0, 1.25, 0}, mgl32.Vec3{.04, 1.25, 3})
+	mask, err := s.r.CreateMaterial(&gfx.MaterialDesc{Alpha: gfx.AlphaBlend, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, .7}, Roughness: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.p.Instances = append(s.p.Instances, gfx.Instance{Mesh: s.mesh(testscene.QuadMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: mask})
+	draw := func(x float32) mgl32.Vec3 {
+		s.p.Instances[3].Transform = mgl32.Translate3D(x, 1, 0).Mul4(mgl32.Scale3D(.3, 1, .32))
+		pix := s.settle(40)
+		if !s.r.PixelGIActive(0) || !s.r.views[0].indirect.blend {
+			t.Fatal("missing transparent receiver")
+		}
+		return around(pix, s.floorPixel(1.5*x, 0), 80, 3)
+	}
+	lit := draw(-.44)
+	shade := draw(.44)
+	t.Log("translucent sheet by emitter and behind wall", lit, shade)
+	if !(lit[0] > .04 && lit[0] > 4*shade[0] && lit[1] < .01) {
+		t.Fatal("transparent illumination did not follow receiver")
 	}
 }

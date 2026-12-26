@@ -588,6 +588,8 @@ func (c *pipelineCache) compile(name string, src *gfx.ShaderProgram, where *sour
 	features := uint32(variant)
 	wgsl, err := preprocess(src.WGSL, func(n string) bool {
 		switch n {
+		case "TROGON_IMPOSTOR":
+			return strings.HasSuffix(name, impostorSuffix)
 		case coverageSwitch:
 			return variant&msaaModule != 0
 		case extraSwitch:

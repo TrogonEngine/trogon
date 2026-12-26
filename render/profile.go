@@ -1,6 +1,7 @@
 package render
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -132,7 +133,7 @@ func (r *Renderer) submitFrame() (gfx.SubmissionIndex, error) {
 		if idx == 0 {
 			return 0, err
 		}
-		f.readErr = fmt.Errorf("render: frame submitted, GPU timing unavailable: %w", err)
+		f.readErr = errors.Join(f.readErr, fmt.Errorf("render: frame submitted, GPU timing unavailable: %w", err))
 		return idx, nil
 	}
 	f.assign(starts, times)
@@ -141,6 +142,9 @@ func (r *Renderer) submitFrame() (gfx.SubmissionIndex, error) {
 func (f *frameProfile) assign(starts []int, times []time.Duration) {
 	k := 0
 	for i, first := range f.starts {
+		if first < 0 {
+			continue
+		} // separately submitted GPU work
 		s := &f.samples[i]
 		for k < len(starts) && starts[k] < first {
 			k++
@@ -231,4 +235,46 @@ func (r *Renderer) BeginStreamingProfile(name string) func(Residency) {
 		f.samples = append(f.samples, s)
 		f.starts = append(f.starts, 0)
 	}
+}
+
+type timedRayGroup interface {
+	CreateRayGroupTimed(gfx.BindGroupLayoutID, []gfx.RayGeometry, []gfx.RayInstance, gfx.BindGroupID, []uint32, []uint32) (gfx.BindGroupID, [2]time.Duration, error)
+}
+
+func (r *Renderer) profileRayBuild(dev gfx.IncrementalRayQueryDevice, h *hardwareRays, instances []gfx.RayInstance, reuse, slots []uint32, stats RayBuildStats) (gfx.BindGroupID, error) {
+	if f := r.captureProfile; f != nil && r.dev.Caps().Features.Has(gfx.FeatureTimestampQuery) {
+		if timed, ok := dev.(timedRayGroup); ok {
+			id, times, err := timed.CreateRayGroupTimed(h.layout, h.geometry, instances, h.group, reuse, slots)
+			if id != 0 {
+				if err != nil {
+					f.readErr = errors.Join(f.readErr, fmt.Errorf("render: ray build timing: %w", err))
+					return id, nil
+				}
+				add := func(name string, elapsed time.Duration) {
+					f.samples = append(f.samples, PassSample{Name: name, View: -1, GPU: elapsed, GPUIntervals: 1})
+					f.starts = append(f.starts, -1)
+				}
+				switch {
+				case stats.Refit > 0 && stats.Built > 0:
+					add("BLAS build and refit", times[0])
+				case stats.Refit > 0:
+					add("BLAS refit", times[0])
+				case stats.Built > 0:
+					add("BLAS build", times[0])
+				}
+				add("TLAS build", times[1])
+				return id, nil
+			}
+			if !errors.Is(err, gfx.ErrUnsupported) {
+				f.readErr = errors.Join(f.readErr, err)
+				if errors.Is(err, gfx.ErrDeviceLost) {
+					return 0, err
+				}
+			}
+		}
+	}
+	if slots != nil {
+		return dev.(rayPlacementDevice).CreateRayGroupPatched(h.layout, h.geometry, instances, h.group, slots)
+	}
+	return dev.CreateRayGroupCached(h.layout, h.geometry, instances, h.group, reuse)
 }

@@ -61,7 +61,7 @@ fn cs_accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
     let world = pg_unrotate(view - frame.view[3].xyz);
     // A slanted surface changes depth quickly between cells.
     let slant = max(0.1, abs(dot(here.n, normalize(pg_unrotate(view)))));
-    if (pg_has_history()) {
+    if (pg_history_at(world)) {
         let old = pg_reproject(world);
         if (old.z > 0.0) {
             let grid = (old.xy - 0.5) * 0.5;

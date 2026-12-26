@@ -287,7 +287,7 @@ func TestTemporalTransparentLayerLimit(t *testing.T) {
 		img := s.draw()
 		h := &s.r.views[0].taa
 		l := &h.layers
-		want := min(n, 4)
+		want := min(n, maxTemporalLayers)
 		if l.last != want {
 			t.Fatalf("%d panes got %d layers", n, l.last)
 		}
@@ -302,8 +302,7 @@ func TestTemporalTransparentLayerLimit(t *testing.T) {
 			if i >= want {
 				continue
 			}
-			// Even with six contributors only the backmost group is
-			// shared. It retains the nearest of those rear depth tags.
+			// All six surfaces retain their own depth tags.
 			c := layerCenter(t, s, surface.color[1-h.write])
 			z := .1 / float32(want+1-i)
 			if mgl32.Abs(c[3]*c[3]-z) > .0001 {
@@ -348,13 +347,46 @@ func TestTemporalTransparentMixedOverflow(t *testing.T) {
 		p.Frame++
 		s.draw()
 		h := &s.r.views[0].taa
-		if h.layers.last != 4 {
+		if h.layers.last != 6 {
 			t.Fatalf("mixed layer count %d", h.layers.last)
 		}
-		for i, near := range []float32{min(5, z), 3.75, 2.75, 1} {
+		rear := float32(6)
+		if z > 5 {
+			rear = z
+		}
+		for i, near := range []float32{7, rear, min(5, z), 3.75, 2.75, 1} {
 			pixel := layerCenter(t, s, h.layers.panes[i].color[1-h.write])
 			if mgl32.Abs(pixel[3]*pixel[3]-.1/near) > .0001 {
 				t.Errorf("particle at %v, layer %d tag %v, want Z %v", z, i, pixel[3], .1/near)
+			}
+		}
+	}
+}
+
+func TestTemporalSixMovingPanes(t *testing.T) {
+	sideBySide(t)
+	s := layeredStage(t)
+	panes, wall := paneStack(s)
+	p := s.p
+	p.Instances = append(panes, wall)
+	s.settle(3)
+	for tick := 1; tick <= 3; tick++ {
+		for i := range 6 {
+			offset := float32(2*i-5) * .006
+			p.Instances[i].Transform[12] = float32(tick) * offset * float32(i+2) / p.Views[0].Proj[0]
+		}
+		p.Frame++
+		s.draw()
+		h := &s.r.views[0].taa
+		if h.layers.last != 6 {
+			t.Fatal("combined history")
+		}
+		for i := range 6 {
+			pane := h.layers.panes[5-i]
+			motion := layerCenter(t, s, pane.motion)
+			tag := layerCenter(t, s, pane.color[1-h.write])[3]
+			if pane.previous != uint64(i+1) || mgl32.Abs(motion[0]+float32(2*i-5)*.006) > .001 || mgl32.Abs(tag*tag-.1/float32(i+2)) > .0001 {
+				t.Errorf("tick %d pane %d motion %v depth %v owner %d", tick, i, motion, tag, pane.previous)
 			}
 		}
 	}

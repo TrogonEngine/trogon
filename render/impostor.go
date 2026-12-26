@@ -45,6 +45,8 @@ type ImpostorConfig struct {
 // ImpostorData is a baked impostor before upload. It has no GPU state, so
 // a loading worker or an asset build can make it and store it.
 type ImpostorData struct {
+	// Wind holds the strongest motion of each kind across the parts.
+	Wind gfx.WindBend
 	Mesh *gfx.MeshData
 	// Orm holds occlusion, roughness and metallic in R, G and B, and in A
 	// the share of sunlight the object leaves itself.
@@ -63,7 +65,7 @@ type Impostor struct {
 
 type impostorSample struct {
 	base, normal, orm, glow mgl32.Vec3
-	sun                     float32
+	sun, depth              float32
 }
 
 func (s *impostorSample) add(o *impostorSample, k float32) {
@@ -72,6 +74,7 @@ func (s *impostorSample) add(o *impostorSample, k float32) {
 	s.orm = s.orm.Add(o.orm.Mul(k))
 	s.glow = s.glow.Add(o.glow.Mul(k))
 	s.sun += o.sun * k
+	s.depth += o.depth * k
 }
 
 func (s *impostorSample) scaled(k float32) (out impostorSample) {
@@ -99,11 +102,11 @@ type impostorSurface struct {
 }
 
 // BakeImpostor photographs an object from a hemisphere of directions into
-// one texture atlas, for a quad that replaces it far away. The pictures
-// hold materials, not light, so the quad takes the scene's lights.
+// one texture atlas, for a relief grid that replaces it far away. The
+// pictures hold materials that take the scene's lights.
 //
-// Transparent (AlphaBlend) parts are refused. Skinning, morphs and wind are
-// left out: the object is photographed as its vertices stand.
+// Transparent (AlphaBlend) parts are refused. Skinning and morphs stay at
+// rest. The view grid bends with the scene's wind at draw time.
 func BakeImpostor(parts []ImpostorPart, cfg ImpostorConfig) (*ImpostorData, error) {
 	if cfg.Views == 0 {
 		cfg.Views = 8
@@ -148,6 +151,13 @@ func BakeImpostor(parts []ImpostorPart, cfg ImpostorConfig) (*ImpostorData, erro
 	radius *= float32(cfg.Size) / float32(cfg.Size-2)
 
 	out := &ImpostorData{Mesh: impostorMesh(center, radius, cfg.Views), Glow: glow}
+	for i := range parts {
+		a, b := &out.Wind, parts[i].Material.Wind
+		a.Sway = max(a.Sway, b.Sway)
+		a.Bend = max(a.Bend, b.Bend)
+		a.Flutter = max(a.Flutter, b.Flutter)
+		a.Push = max(a.Push, b.Push)
+	}
 	levels := 1
 	for cfg.Size>>levels >= 4 {
 		levels++
@@ -283,11 +293,23 @@ func impostorAxes(dir mgl32.Vec3) (right, up mgl32.Vec3) {
 	return right, dir.Cross(right)
 }
 
-// impostorMesh is the quad that impostor in mesh.wgsl places.
+// impostorMesh is the relief grid positioned by impostor.wgsl.
 func impostorMesh(c mgl32.Vec3, radius float32, views int) *gfx.MeshData {
-	m := &gfx.MeshData{Label: "impostor", Format: gfx.MeshPosNormalUVTangent, Indices: []uint32{0, 1, 2, 0, 2, 3}}
-	for _, q := range [][2]float32{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}} {
-		m.Vertices = append(m.Vertices, c[0], c[1], c[2], q[0], q[1], radius, float32(views), 0, 1, 0, 0, 1)
+	m := &gfx.MeshData{Label: "impostor", Format: gfx.MeshPosNormalUVTangent}
+	// Each vertex reconstructs its height from the four neighbouring depth
+	// maps. Keeping the relief in geometry also gives picking, motion and
+	// reverse-Z depth tests the same surface as the lighting pass.
+	const side = 8
+	for y := range side + 1 {
+		for x := range side + 1 {
+			qx, qy := 2*float32(x)/side-1, 2*float32(y)/side-1
+			m.Vertices = append(m.Vertices, c[0], c[1], c[2], qx, qy, radius, float32(views), 0, 1, 0, 0, 1)
+			if x < side && y < side {
+				a := uint32(y*(side+1) + x)
+				b := a + side + 1
+				m.Indices = append(m.Indices, a, a+1, b+1, a, b+1, b)
+			}
+		}
 	}
 	// No triangle uses these two. They give the mesh the object's bounds.
 	for _, k := range []float32{-radius, radius} {
@@ -454,6 +476,7 @@ func (s *impostorSurface) draw(dir, center mgl32.Vec3, radius float32, n int, de
 					continue
 				}
 				hits[k] = impostorSample{
+					depth:  z,
 					base:   mgl32.Vec3{base[0] * s.color[0], base[1] * s.color[1], base[2] * s.color[2]},
 					normal: mgl32.Vec3{normal.Dot(right), normal.Dot(up), normal.Dot(dir)},
 					orm:    mgl32.Vec3{1 + (occ[0]-1)*orOne(p.Occlusion), p.Roughness * rough[1], p.Metallic * rough[2]},
@@ -547,7 +570,7 @@ func (d *ImpostorData) store(cx, cy, size, levels int, depth []float32, hits []i
 				p[3] = byte(a*255 + .5)
 			}
 			put(d.BaseColor, t.base, t.cover)
-			put(d.Normal, t.normal.Mul(.5).Add(mgl32.Vec3{.5, .5, .5}), 1)
+			put(d.Normal, t.normal.Mul(.5).Add(mgl32.Vec3{.5, .5, .5}), min(max(.5+.5*t.depth, 0), 1))
 			put(d.Orm, t.orm, t.sun)
 			if d.Emissive != nil {
 				put(d.Emissive, t.glow.Mul(1/d.Glow), 1)
@@ -651,6 +674,9 @@ func (r *Renderer) CreateImpostor(d *ImpostorData) (_ Impostor, err error) {
 	if r.inFrame {
 		return Impostor{}, errors.New("render: CreateImpostor inside a frame")
 	}
+	if err := r.registerImpostor(); err != nil {
+		return Impostor{}, err
+	}
 	var out Impostor
 	defer func() {
 		if err != nil {
@@ -670,7 +696,7 @@ func (r *Renderer) CreateImpostor(d *ImpostorData) (_ Impostor, err error) {
 	if out.Mesh, err = r.CreateMesh(d.Mesh); err != nil {
 		return Impostor{}, err
 	}
-	out.Material, err = r.createMaterial(&gfx.MaterialDesc{Label: "impostor", Alpha: gfx.AlphaMask, DoubleSided: true,
+	out.Material, err = r.createMaterial(&gfx.MaterialDesc{Label: "impostor", Wind: d.Wind, Alpha: gfx.AlphaMask, DoubleSided: true,
 		Params:   gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: 1, Metallic: 1, Emissive: mgl32.Vec3{d.Glow, d.Glow, d.Glow}},
 		Textures: gfx.MaterialTextures{BaseColor: ids[0], Normal: ids[1], MetallicRoughness: ids[2], Occlusion: ids[2], Emissive: ids[3]},
 	}, true)
@@ -694,4 +720,25 @@ func (r *Renderer) DestroyImpostor(i Impostor) error {
 		errs = append(errs, r.DestroyTexture(t))
 	}
 	return errors.Join(errs...)
+}
+
+const impostorSuffix = ".impostor"
+
+// Allocate the extra interpolators only on the programs that need them.
+func (r *Renderer) registerImpostor() error {
+	for _, base := range []string{LitShader, depthMaskShader, shadowMask, pickMaskShader, motionShader} {
+		name := base + impostorSuffix
+		if r.cache.has(name) {
+			continue
+		}
+		p, ok := r.cache.copyProgram(base)
+		if !ok {
+			return fmt.Errorf("render: missing impostor program %s", base)
+		}
+		p.Name = name
+		if err := r.cache.registerBuiltin(&p); err != nil {
+			return err
+		}
+	}
+	return nil
 }

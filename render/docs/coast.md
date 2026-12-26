@@ -24,11 +24,11 @@ the water film in the main HDR target as alpha above one.
 For each eligible pixel, the post shader traces up to 36 metres against
 the view depth buffer in 18 projected steps. Five bisections refine the
 first crossing. A short vertical filter softens bright reflections.
-Grazing angles reflect more light. Occluded objects, offscreen objects
-and geometry without a depth sample cannot produce reliable hits.
-Near image edges and depth discontinuities the result fades back to the
-material's existing lighting. This path uses the current frame and
-requires no extra scene render or planar reflection texture.
+Grazing angles reflect more light. Mark an instance with `ReflectInWater`
+to keep it visible offscreen. The first such instance enables a 512 × 256
+planar capture for the view. Within 15 cm of `Climate.WaterLevel`, the
+shader fades to that capture at screen edges and on missed rays.
+Other surfaces keep their existing material lighting on a miss.
 
 ## Shelter
 
@@ -91,12 +91,14 @@ Set `ReflectInWater` on hulls, terrain and transparent instances to include
 them in the mirrored view. The pass clips submerged geometry, draws solid
 surfaces first, then sorts blended parts back to front. Sunlight, the sky
 and a dedicated list of local lights shade the reflection. Local lamps
-use the view's light budget and omit local shadow maps.
+use the view's light budget and reuse shadow faces assigned to each lamp in the main view. A lamp without an allocated map still lights the reflection.
 
 Flat water uses one plane at `Center.Y`. A channel with changing elevation
-allocates a second target of the same size. Captures at the lowest and
-highest levels blend according to the local surface height. This
-approximates intermediate levels and can soften steep transitions.
+allocates a second target of the same size. Each capture follows the grade of the reach next to its endpoint
+at the lowest or highest elevation. Clipping, projection and wave
+distortion use the same plane. Straight grades line up throughout the
+channel. Additional bends and grade changes use a height-weighted blend
+and can soften reflections.
 Wave normals distort the reflection during shading.
 
 In the main view, the displaced water also receives direct light from

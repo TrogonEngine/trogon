@@ -160,6 +160,15 @@ func (p transparentPass) Encode(ctx *gfx.PassContext) error {
 			count++
 			i++
 		}
+		if d.group == effectSliceGroup {
+			if err := r.drawEffectSlice(ctx, false, int(d.first)); err != nil {
+				c.EndPass()
+				return err
+			}
+			c.SetBindGroup(1, r.cur.transparentGroup)
+			shared, bound = r.cur.transparentGroup, 0
+			continue
+		}
 		if d.group <= plumeGroup {
 			c.EndPass()
 			ctx.ColorLoad, ctx.DepthLoad = gfx.LoadKeep, gfx.LoadKeep
@@ -169,6 +178,7 @@ func (p transparentPass) Encode(ctx *gfx.PassContext) error {
 			c.BeginPass(r.viewPass(ctx))
 			c.SetBindGroup(0, ctx.FrameGroup)
 			c.SetBindGroup(1, r.cur.transparentGroup)
+			shared = r.cur.transparentGroup
 			bound = 0
 			continue
 		}
@@ -206,7 +216,7 @@ func (p transparentPass) Encode(ctx *gfx.PassContext) error {
 			bound = pipe
 		}
 		share(r.groupFor(r.cur, mat, r.cur.transparentGroup))
-		c.SetBindGroup(2, mat.colorGroup(failed))
+		c.SetBindGroup(2, mat.group)
 		if r.resident.indirect(b) {
 			r.drawBatch(b, msh, drawCulled)
 		} else {

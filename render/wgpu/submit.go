@@ -75,7 +75,7 @@ func (d *Device) submit(l *gfx.CommandList, queries passQueries) (gfx.Submission
 				return fail(i, fmt.Errorf("invalid native pass"))
 			}
 			job := l.NativePasses[c.Index]
-			if (job.Backend != gfx.BackendVulkan && job.Backend != gfx.BackendMetal) || d.caps.Backend != job.Backend || job.Record == nil {
+			if (job.Backend != gfx.BackendVulkan && job.Backend != gfx.BackendMetal && job.Backend != gfx.BackendDX12) || d.caps.Backend != job.Backend || job.Record == nil {
 				return fail(i, gfx.ErrUnsupported)
 			}
 			images := make([]*gw.Texture, len(job.Storage))
@@ -89,6 +89,15 @@ func (d *Device) submit(l *gfx.CommandList, queries passQueries) (gfx.Submission
 			encode := enc.VulkanStoragePass
 			if job.Backend == gfx.BackendMetal {
 				encode = enc.MetalStoragePass
+			}
+			if job.Backend == gfx.BackendDX12 {
+				dx, ok := any(enc).(interface {
+					DX12CopySourcePass([]*gw.Texture, func(uintptr, uintptr, uintptr, []uintptr) error) error
+				})
+				if !ok {
+					return fail(i, gfx.ErrUnsupported)
+				}
+				encode = dx.DX12CopySourcePass
 			}
 			if err := encode(images, job.Record); err != nil {
 				return fail(i, err)

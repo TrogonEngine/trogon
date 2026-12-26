@@ -445,7 +445,7 @@ func (g *cloudTargets) create(r *Renderer, t *viewTargets, label string) (err er
 func (r *Renderer) prepareClouds(p *gfx.FramePacket, v *gfx.View, t *viewTargets, i int) error {
 	s, g := &r.clouds, &t.clouds
 	g.on, g.now = false, fogCamera{}
-	if !s.on || v.Proj[15] != 0 {
+	if !s.on {
 		return nil
 	}
 	for _, k := range r.cloudKeys() {

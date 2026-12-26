@@ -500,3 +500,68 @@ func BenchmarkCloth(b *testing.B) {
 		})
 	}
 }
+
+func TestClothPortablePose(t *testing.T) {
+	s := newStage(t, 64, 64, Config{HardwareRayQueries: false, AntiAliasing: AAOff})
+	needsCompute(t, s.r)
+	c, err := s.r.NewCloth(ClothDesc{Mesh: sheetMesh(2, 2, 10, 10)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if !c.GPU() {
+		t.Skip("GPU cloth unavailable")
+	}
+	v := &s.p.Views[0]
+	v.View = mgl32.LookAtV(mgl32.Vec3{0, 3, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
+	v.Proj = gfx.PerspectiveReverseZ(1, 1, .1)
+	s.p.Instances = []gfx.Instance{{Mesh: c.Mesh(), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	for i := range 3 {
+		if err := c.Step(ClothFrame{Seconds: float64(i) * .08}); err != nil {
+			t.Fatal(err)
+		}
+		s.p.Instances[0].Transform = c.Transform()
+		f, err := s.r.TraceReference(t.Context(), s.p, ReferenceSettings{Samples: 1, Bounces: 1, Scene: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := f.Pixels[32*64+32]
+		data := make([]byte, meshVertexStride)
+		m, _ := s.r.meshes.Get(meshHandle(c.Mesh()))
+		if err := s.r.dev.(gfx.BufferReader).ReadBuffer(m.vbuf, 60*meshVertexStride, data); err != nil {
+			t.Fatal(err)
+		}
+		want := readStreamVec(data)[1] + c.Transform()[13]
+		t.Logf("step %d raster %.4f traced %.4f", i, want, at.Position[1])
+		if at.Depth == 0 || math.Abs(float64(want-at.Position[1])) > .003 || i == 2 && want > -.03 {
+			t.Fatal("traced sheet diverged from GPU pose")
+		}
+	}
+}
+
+func TestClothSweptCollider(t *testing.T) {
+	bothCloths(t, func(t *testing.T, cloth func(ClothDesc) *Cloth) {
+		for _, half := range []mgl32.Vec3{{}, {.35, 0, 0}, {.25, .01, .25}} {
+			c := cloth(ClothDesc{Mesh: sheetMesh(1, 1, 10, 10), Steps: 1, Thickness: .005})
+			for i, y := range []float32{-.25, .25} {
+				if err := c.Step(ClothFrame{Seconds: float64(i) / clothRate, Colliders: []ClothCollider{{ID: 1, Half: half, Radius: .025, Position: mgl32.Vec3{0, y, 0}}}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			x := clothPoints(t, c)
+			t.Logf("half %v, pushed %.4f, clear %.4f", half, x[60][1], x[0][1])
+			if !(x[60][1] >= .279 && x[60][1] < .31 && x[0][1] < .01) {
+				t.Fatal("body tunneled or struck a distant vertex")
+			}
+		}
+	})
+}
+
+func TestClothSweptRotation(t *testing.T) {
+	// Endpoints lie clear. A quarter-turn crosses the stationary particle.
+	x := mgl32.Vec3{.3, .3, 0}
+	n, d := clothSweep(x, x, mgl32.Vec3{.5, 0, 0}, mgl32.QuatIdent(), mgl32.QuatRotate(math.Pi/2, mgl32.Vec3{0, 0, 1}), .05)
+	if d < .34 || n[1] < .99 {
+		t.Fatalf("missed rotating capsule: %v %g", n, d)
+	}
+}

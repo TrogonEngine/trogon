@@ -53,12 +53,16 @@ func hairMaterial(t *testing.T, s *stage, color mgl32.Vec3, shadow float32) gfx.
 // of the surroundings and of the moon, and how thick the cell is.
 func hairAt(t *testing.T, r *Renderer, at mgl32.Vec3) [4]float32 {
 	t.Helper()
+	return hairAtVolume(t, r, 0, at)
+}
+func hairAtVolume(t *testing.T, r *Renderer, volume int, at mgl32.Vec3) [4]float32 {
+	t.Helper()
 	h := &r.hair
-	cells := h.cells(&h.volumes[0])
+	cells := h.cells(&h.volumes[volume])
 	q := cells.Mul4x1(at.Vec4(1))
 	i := int(q[0]) + h.side*(int(q[1])+h.side*int(q[2]))
 	raw := make([]byte, 8)
-	if err := r.dev.(gfx.BufferReader).ReadBuffer(r.shared.ltc, uint64(h.offset)*16+hairHeader+uint64(8*i), raw); err != nil {
+	if err := r.dev.(gfx.BufferReader).ReadBuffer(r.shared.ltc, uint64(h.starts[volume])*16+uint64(8*i), raw); err != nil {
 		t.Fatal(err)
 	}
 	var v [4]float32
@@ -79,6 +83,9 @@ func TestHairVolumeCounts(t *testing.T) {
 	s.p.Instances = []gfx.Instance{{Mesh: lock, Material: hairMaterial(t, s, mgl32.Vec3{.3, .2, .1}, 1), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Ident4(), MotionID: 1}}
 	turn := mgl32.QuatRotate(.4, mgl32.Vec3{1, 1, 0}.Normalize())
 	s.p.HairVolumes = []gfx.HairVolume{{Radius: .15, Rotation: turn}}
+	if err := s.r.PrewarmMaterials(); err != nil {
+		t.Fatal(err)
+	}
 	s.draw()
 	// The surface of all square tubes, a quarter of it for a mean direction.
 	perMetre := float32(n*n) / (4 * half[0] * half[2]) * 4 * math.Sqrt2 * radius / 4
@@ -110,6 +117,9 @@ func TestHairVolumeCounts(t *testing.T) {
 	joints[0] = mgl32.Translate3D(0, 3, 0)
 	bald := s.p.Instances[0]
 	s.p.Instances[0].Mesh, s.p.Instances[0].Palette, s.p.Instances[0].Transform = s.mesh(skinned), palette, mgl32.Translate3D(0, -3, 0)
+	if err := s.r.PrewarmFrame(s.p); err != nil {
+		t.Fatal(err)
+	}
 	s.draw()
 	if v := hairAt(t, s.r, mgl32.Vec3{.02, 0, .01}); mgl32.Abs(v[0]-still[0]) > .1 || mgl32.Abs(v[3]-still[3]) > .05 {
 		t.Errorf("skinned hair counts as %v, want %v", v, still)
@@ -148,6 +158,9 @@ func TestHairIsLit(t *testing.T) {
 			s.p.Lights = append(s.p.Lights[:0], gfx.Light{Position: way.Mul(-2), Range: 20, Color: mgl32.Vec3{1, 1, 1}, Intensity: 4})
 		}
 		s.p.Instances = []gfx.Instance{{Mesh: lock, Material: hairMaterial(t, s, mgl32.Vec3{.6, .4, .2}, shadow), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Ident4(), MotionID: 1}}
+		if err := s.r.PrewarmMaterials(); err != nil {
+			t.Fatal(err)
+		}
 		return append([]uint8(nil), s.draw().Pix...)
 	}
 	mean := func(px []uint8, x0, x1 int) (rgb [3]float32) {
@@ -188,5 +201,33 @@ func TestHairIsLit(t *testing.T) {
 	near := draw(1, -.6, true)
 	if a, b := mean(near, 66, 74), mean(near, 28, 44); a[0] < 1.5*b[0] || mgl32.Abs(a[0]-edge[0]) > 45 {
 		t.Errorf("with a lamp the edge has %v and the inside %v, with the sun %v", a, b, edge)
+	}
+}
+
+func TestHairCrowd(t *testing.T) {
+	s := newStage(t, 64, 64, Config{DisableRayTracing: true, HairGrid: 32})
+	needsCompute(t, s.r)
+	lock := s.mesh(lockMesh(mgl32.Vec3{.06, .08, .06}, 40, 40, .0005))
+	mat := hairMaterial(t, s, mgl32.Vec3{.3, .2, .1}, 1)
+	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{-1, 0, 0}, Color: mgl32.Vec3{1, 1, 1}}
+	if err := s.r.PrewarmMaterials(); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []int{1, 8, 16} {
+		for i := len(s.p.Instances); i < n; i++ {
+			x := float32(i) * .5
+			s.p.Instances = append(s.p.Instances, gfx.Instance{Mesh: lock, Material: mat, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Translate3D(x, 0, 0), MotionID: uint64(i + 1)})
+			s.p.HairVolumes = append(s.p.HairVolumes, gfx.HairVolume{Center: mgl32.Vec3{x, 0, 0}, Radius: .15})
+		}
+		s.draw()
+		if s.r.hair.count != n {
+			t.Fatalf("only %d of %d heads", s.r.hair.count, n)
+		}
+		for i, v := range s.p.HairVolumes {
+			depth := hairAtVolume(t, s.r, i, v.Center)
+			if !(depth[0] > .1) {
+				t.Fatalf("head %d/%d missing density: %v", i, n, depth)
+			}
+		}
 	}
 }

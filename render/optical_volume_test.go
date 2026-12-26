@@ -35,7 +35,7 @@ func TestFogSelection(t *testing.T) {
 			t.Fatalf("budget %d: %v count %d", n, ids, f.FogLampCount)
 		}
 		for j := 1; j < n; j++ {
-			if ids[j] != j+2 {
+			if ids[j] != j+1 {
 				t.Fatalf("unstable ties at %d: %v", j, ids)
 			}
 		}
@@ -43,10 +43,16 @@ func TestFogSelection(t *testing.T) {
 }
 
 func TestShadowedFogBeams(t *testing.T) {
+	for _, paged := range []bool{false, true} {
+		testShadowedBeams(t, paged)
+	}
+}
+func testShadowedBeams(t *testing.T, paged bool) {
+	t.Helper()
 	if testing.Short() || !gfx.Backend(os.Getenv("GOD3_GFX_BACKEND")).DesktopCompute() {
 		t.Skip("requires a desktop GPU")
 	}
-	s := newStage(t, 96, 96, Config{AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true})
+	s := newStage(t, 96, 96, Config{VirtualShadows: paged, AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true})
 	p := s.p
 	p.Environment.Fog = gfx.VolumetricFog{Density: .14, Steps: 48, Distance: 8}
 	white := mgl32.Vec4{1, 1, 1, 1}

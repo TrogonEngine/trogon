@@ -1,6 +1,45 @@
 #include "photometry.wgsl"
 #include "area_geometry.wgsl"
 #include "tube_geometry.wgsl"
+#include "projector.wgsl"
+#include "light_image.wgsl"
+
+// The ray buffer omits the raster LTC and terrain grid. Map the original
+// row indices to the compact projector records and picture data.
+fn lighting_row(i:u32)->vec4<u32> {
+    let ground = select(0u,frame.light_extra.x-frame.ground_offset,i>=frame.light_extra.x);
+    let at = (rt_coverage[0]>>1u)+4u*(i-4096u-ground);
+    return vec4<u32>(rt_coverage[at],rt_coverage[at+1u],rt_coverage[at+2u],rt_coverage[at+3u]);
+}
+
+// Local and path records share six image bits beneath the channel mask.
+// Panels use the nearest point on their face with an angular blur.
+fn ray_projection(k:u32,p:vec3<f32>)->vec3<f32> {
+    let light = rt_lights[k];
+    let kind = light.direction_type.w;
+    let image = u32(kind*65536.0)&63u;
+    let delta = light.position_range.xyz-p;
+    let distance = max(length(delta),0.0001);
+    let dir = delta/distance;
+    var gain=1.0;
+    if kind<1.5 {
+        if light.cone.w>=0.0 {gain=beam_attenuation(light,dir);}
+        else if rt_coverage[0]>1u {gain=projector_gain(light,dir);}
+    }
+    if image==0u || rt_coverage[0]<=1u {return vec3<f32>(gain);}
+    var st=vec3<f32>(0.0);
+    if kind<1.5 {
+        st=projected_coords(light,dir,0.00390625);
+    } else {
+        let right=light.cone.xyz;
+        let up=cross(light.direction_type.xyz,normalize(right))*light.cone.w;
+        var uv=vec2<f32>(-dot(delta,right)/dot(right,right),dot(delta,up)/dot(up,up));
+        if kind>=4.0 {uv/=max(1.0,length(uv));}
+        let blur=0.18*abs(dot(delta,light.direction_type.xyz))/sqrt(length(right)*light.cone.w);
+        st=vec3<f32>(clamp(0.5+0.5*uv,vec2<f32>(0.0),vec2<f32>(1.0)),blur);
+    }
+    return gain*light_image(image,st.xy,st.z,kind<0.5);
+}
 
 // The light channels the surface being lit is not in (light_extras.wgsl).
 var<private> hit_unshared: u32 = 0u;
@@ -29,7 +68,11 @@ fn hit_moon(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     if (facing <= 0.0 || !any(frame.moon_color.rgb > vec3<f32>(0.0)) || !hit_shares(frame.light_extra.z)) {
         return vec3<f32>(0.0);
     }
-    return frame.moon_color.rgb * (facing * moon_cloud_visibility(p) * visibility(p + n * 0.01, -frame.moon_dir.xyz, RT_FAR, false));
+    var transmission = 1.0;
+    if (frame.light_extra.z & 256u)!=0u {
+        transmission = visibility(p+n*0.01,-frame.moon_dir.xyz,RT_FAR,false,frame.light_extra.z & 255u);
+    }
+    return frame.moon_color.rgb * (facing * moon_cloud_visibility(p) * transmission);
 #else
     return vec3<f32>(0.0);
 #endif
@@ -39,7 +82,7 @@ fn hit_moon(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
 // records in world space, including the tail omitted from raster clusters.
 fn local_target(k: u32, p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>) -> vec3<f32> {
 #ifdef TROGON_LIGHT_EXTRAS
-    if (!hit_shares(u32(fract(rt_lights[k].direction_type.w * 4.0) * 256.0))) { return vec3<f32>(0.0); }
+    if (!hit_shares(shadow_mask(k))) { return vec3<f32>(0.0); }
 #endif
     let at = rt_lights[k].position_range;
     let delta = at.xyz - p;
@@ -83,21 +126,50 @@ fn local_target(k: u32, p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>) -> vec3<f32>
         let spot = clamp((dot(-dir, shape.xyz) - cone.x) * cone.y, 0.0, 1.0);
         factor *= spot * spot;
     }
-    if kind<2u {factor *= beam_attenuation(rt_lights[k],dir);}
     if (f >= 1.0 || factor <= 0.0) { return vec3<f32>(0.0); }
     let fade = 1.0 - f*f;
-    return rt_lights[k].color_shadow.rgb * (factor * fade * fade);
+    return rt_lights[k].color_shadow.rgb * (factor * fade * fade) * ray_projection(k,p);
+}
+
+// Sample the same projected strip and visible end disc as local_target.
+// The disc's share grows as the strip turns edge-on.
+fn tube_point(k: u32, p: vec3<f32>, u: vec2<f32>) -> vec3<f32> {
+    let center = rt_lights[k].position_range.xyz;
+    let side = rt_lights[k].cone;
+    let to = p-center;
+    let tube = tube_facing(to,side.xyz,side.w);
+    let strip = 4.0*abs(dot(cross(tube.right,tube.up),to))/max(0.0001,length(to));
+    let cap = 3.14159265*tube.end_radius*tube.end_radius;
+    let sample = u.x*(strip+cap);
+    if sample < cap {
+        let axis = normalize(tube.end);
+        let x = normalize(cross(axis,select(vec3<f32>(1,0,0),vec3<f32>(0,1,0),abs(axis.x)>0.9)));
+        let a = 6.2831853*u.y;
+        return p-tube.end+sqrt(sample/cap)*tube.end_radius*(cos(a)*x+sin(a)*cross(axis,x));
+    }
+    let along = (sample-cap)/max(strip,1e-12);
+    return center + (2.0*along-1.0)*tube.right + (2.0*u.y-1.0)*tube.up;
 }
 
 fn local_visibility(k: u32, p: vec3<f32>, n: vec3<f32>) -> f32 {
     if (rt_lights[k].color_shadow.w >= 0.0) {
         let at = rt_lights[k].position_range;
         let origin = p + n * 0.001;
-        let beam = at.xyz - origin;
-        let extent = length(beam);
-        if (extent > 0.001) {
-            return visibility(origin, beam / extent, extent - 0.001, false);
+        let tube = is_tube(rt_lights[k].direction_type.w);
+        let samples = select(1u,4u,tube);
+        var sum = 0.0;
+        for(var j=0u;j<samples;j++){
+            var beam = at.xyz - origin;
+            if tube {
+                let uv = vec2<f32>(f32(j)+0.5, f32((3u*j+1u)%4u)+0.5)*0.25;
+                beam = tube_point(k,origin,uv)-origin;
+            }
+            let extent = length(beam);
+            if (extent > 0.001) {
+                sum += visibility(origin, beam / extent, extent - 0.001, false, shadow_mask(k));
+            } else { sum += 1.0; }
         }
+        return sum/f32(samples);
     }
     return 1.0;
 }

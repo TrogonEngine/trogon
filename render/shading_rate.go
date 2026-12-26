@@ -37,6 +37,7 @@ type rateState struct {
 
 // rateTargets are the rates of a view.
 type rateTargets struct {
+	gaze    gfx.Foveation
 	texture gfx.TextureID
 	on      bool // this frame uses it
 	kept    gfx.BufferID
@@ -108,6 +109,10 @@ func (r *Renderer) requestRates(m *material) {
 // prepareRates readies the rates of a view for the frame.
 func (r *Renderer) prepareRates(v *gfx.View, t *viewTargets) error {
 	s := &t.rates
+	g := v.Foveation
+	if !finite(g.Center[0], g.Center[1], g.Radius, g.Transition) || g.Radius < 0 || g.Transition < 0 || g.Radius > 0 && (g.Center[0] < 0 || g.Center[0] > 1 || g.Center[1] < 0 || g.Center[1] > 1) {
+		return fmt.Errorf("render: invalid view foveation")
+	}
 	s.valid, s.on = false, false
 	// A portal's scene can be small and is seen through the main view's.
 	// Traced light brings its own noise to every pixel.
@@ -160,6 +165,20 @@ func (r *Renderer) prepareRates(v *gfx.View, t *viewTargets) error {
 		d := mgl32.Translate3D(float32(o[0]-last.origin[0]), float32(o[1]-last.origin[1]), float32(o[2]-last.origin[2]))
 		u.ToLast = last.proj.Mul4(last.view).Mul4(d).Mul4(v.View.Inv()).Mul4(f.InvProj)
 	}
+	if g.Radius > 0 {
+		prior := g.Center
+		if s.valid && s.gaze.Radius > 0 {
+			prior = s.gaze.Center
+		}
+		width := g.Transition
+		if width == 0 {
+			width = g.Radius
+		}
+		scale := min(size[0], size[1])
+		u.Gaze = mgl32.Vec4{g.Center[0] * size[0], g.Center[1] * size[1], g.Radius * scale, width * scale}
+		u.Prior = mgl32.Vec4{prior[0] * size[0], prior[1] * size[1]}
+	}
+	s.gaze = g
 	*last = lensHistory{frame, v.View, v.Proj, v.Lens.Origin, size, v.Target}
 	s.on = true
 	var data [gpuShadingRatesSize]byte

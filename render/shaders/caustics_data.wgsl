@@ -5,11 +5,13 @@
 //	4      frame, 5 whether there is history, 6 which half holds the last one
 //	7      photons, 8 pairs of a light and a caster, 9 words before the pixels
 //	10     allocated width, 11 frames to keep, 12 splat scale, 13 strength
-//	14     1: split white light, 15 pixels of one half
+//	14     0/1: real time without/with dispersion, 15 pixels of one half
+//	       2/3: offline RGB/spectral, 15 whether to use scene light records
 //	16-31  last clip space, by rows, 32-35 the row of its view distance
 //	36     pairs, 8 words each
 //
-// Photons follow the pairs, 8 words each: position, light, normal, radius.
+// Photons follow the pairs, 8 words each: position, light, normal, radius
+// (offline, receiver slot + 1 instead of radius). Zero means no landing.
 // Then two halves of history, 3 words a pixel: light, frames, distance.
 const CAUSTIC_PAIRS: u32 = 36u;
 const CAUSTIC_PHOTONS: u32 = 1024u;

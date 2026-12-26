@@ -20,7 +20,7 @@ func TestHDR10PNG(t *testing.T) {
 		binary.LittleEndian.PutUint32(src.pixels[4*i:], code|(1023-code)<<10|uint32(i/2)<<20|3<<30)
 	}
 	var buf bytes.Buffer
-	if err := src.encode(&buf); err != nil {
+	if err := src.EncodePNG(&buf); err != nil {
 		t.Fatal(err)
 	}
 	b := buf.Bytes()

@@ -4,7 +4,9 @@ package render
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
+	"image"
 	"math"
 	"os"
 	"slices"
@@ -122,4 +124,66 @@ func TestFidelityFXNative(t *testing.T) {
 	}
 	p.Frame++
 	s.draw()
+}
+
+func TestFidelityFXHDR(t *testing.T) {
+	provider := os.Getenv("TROGON_FSR3")
+	if testing.Short() || provider == "" {
+		t.Skip("set TROGON_FSR3 to a trusted native provider")
+	}
+	const format = gfx.FormatRGB10A2Unorm
+	const n = 96
+	s := newStage(t, n, n, Config{ColorFormat: format, Display: Display{200, 800, 120}, NoBackgroundPrewarm: true, AntiAliasing: AATemporal, ResolutionScale: .5, DisableRayTracing: true})
+	r, p := s.r, s.p
+	tex, err := r.dev.CreateTexture(&gfx.TextureDesc{Label: "HDR test", Width: n, Height: n, Format: format, Usage: gfx.TextureRenderTarget | gfx.TextureCopySrc})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Defer(tex.Resource())
+	r.surf = hdrTestSurface{r.dev, tex, format}
+	p.Views[0].Target = gfx.TargetSurface
+	hud := image.NewRGBA(image.Rect(0, 0, 32, 10))
+	for i := range hud.Pix {
+		hud.Pix[i] = 255
+	}
+	if err = r.SetSurfaceHUD(hud, 1); err != nil {
+		t.Fatal(err)
+	}
+	p.Elapsed = 1. / 60
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 4, 60, 1}), Transform: mgl32.Translate3D(0, 0, -3), Color: mgl32.Vec4{1, 1, 1, 1}}}
+	gen := os.Getenv("TROGON_FSR3_UPSCALE_ONLY") == ""
+	if err = r.SetFSR3(provider, gen); err != nil {
+		t.Fatal(err)
+	}
+	raw := make([]byte, n*n*4)
+	nits := func(y int) mgl32.Vec3 {
+		return decodeHDR10(binary.LittleEndian.Uint32(raw[4*(y*n+n/2):])).Vec3().Mul(80)
+	}
+	for range 6 {
+		p.Frame++
+		s.finish()
+	}
+	if err = r.dev.ReadTextureRegion(tex, n, n, raw); err != nil {
+		t.Fatal(err)
+	}
+	endpoint, ui := nits(42), nits(57)
+	mid, ok, err := r.InterpolateView(0)
+	if !ok || err != nil {
+		t.Fatal("missing midpoint", err)
+	}
+	if err = r.dev.ReadTextureRegion(mid, n, n, raw); err != nil {
+		t.Fatal(err)
+	}
+	middle := nits(42)
+	t.Logf("optical flow %v, nits at endpoint %v midpoint %v UI %v", gen, endpoint, middle, ui)
+	for _, c := range []mgl32.Vec3{endpoint, middle} {
+		if !(within(c[0], 200, 15) && c[1] > 490 && c[1] < 650 && within(c[2], 800, 20)) {
+			t.Fatal("lost HDR levels", c)
+		}
+	}
+	for _, v := range ui {
+		if !within(v, 120, 5) {
+			t.Fatal("HUD luminance changed", ui)
+		}
+	}
 }

@@ -31,6 +31,8 @@ const (
 )
 
 type trailField struct {
+	cache         trailCache
+	archive       gfx.BufferID
 	failed        bool
 	side          int
 	offset        uint32 // in ltc_table, in vec4s
@@ -64,7 +66,7 @@ func (t *trailField) free(r *Renderer) {
 		r.Defer(id.Resource())
 	}
 	r.Defer(t.layout.Resource())
-	for _, id := range [...]gfx.BufferID{t.params, t.tiles, t.prints} {
+	for _, id := range [...]gfx.BufferID{t.params, t.tiles, t.prints, t.archive} {
 		r.Defer(id.Resource())
 	}
 	*t = trailField{}
@@ -116,6 +118,14 @@ func (t *trailField) init(r *Renderer) error {
 	if t.params, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: "trails", Size: gpuTrailPassSize, Usage: gfx.BufferUniform | gfx.BufferCopyDst, Tag: gfx.MemUniform}); err != nil {
 		return err
 	}
+	blocks := r.cfg.TrailCacheBlocks
+	if blocks < 0 || blocks > 65536 {
+		return fmt.Errorf("TrailCacheBlocks %d outside 0–65536", blocks)
+	}
+	if t.archive, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: "trails.archive", Size: uint64(max(8, blocks*trailBlock*trailBlock*8)), Usage: gfx.BufferStorage, Tag: gfx.MemMesh}); err != nil {
+		return err
+	}
+	t.cache.slots = make([]storedTrail, blocks)
 	first, err := r.extendTable(trailMask + uint64(side*side*8))
 	if err != nil {
 		return fmt.Errorf("%d cells a side: %w", side, err)
@@ -178,7 +188,13 @@ func (t *trailField) prepare(r *Renderer, p *gfx.FramePacket) error {
 	}
 	move := [2]int64{first[0] - t.first[0], first[1] - t.first[1]}
 	if n := int64(t.side); max(move[0], -move[0], move[1], -move[1]) >= n {
-		forget = true
+		if len(t.cache.slots) > 0 {
+			// A teleport has no overlap. Keep the absolute block keys
+			// on the CPU and send a representable full shift to the GPU.
+			move = [2]int64{n, n}
+		} else {
+			forget = true
+		}
 	}
 	if forget {
 		move = [2]int64{}
@@ -194,7 +210,11 @@ func (t *trailField) prepare(r *Renderer, p *gfx.FramePacket) error {
 		t.aged = f.Seconds
 	}
 	tracks := t.deepest() > 0
-	if forget || first != t.first || fill > 0 || keep < 1 {
+	t.cache.moves = nil
+	t.cache.age(forget, fill, keep)
+	if !forget && first != t.first && len(t.cache.slots) > 0 {
+		t.cache.plan(t, first, fill, keep)
+	} else if forget || first != t.first || fill > 0 || keep < 1 {
 		t.moveBlocks(first, forget, fill, keep)
 	}
 	t.first = first
@@ -209,6 +229,10 @@ func (t *trailField) prepare(r *Renderer, p *gfx.FramePacket) error {
 	aging := forget || move != [2]int64{} || (fill > 0 || keep < 1) && tracks
 	tiles, prints := t.bin(p.TrailStamps)
 	params.Info[3] = uint32(tiles)
+	if len(t.cache.moves) > 0 {
+		params.Info[2] = 2 + uint32(len(t.words))
+		t.words = append(t.words, t.cache.moves...)
+	}
 	t.surround()
 	if !aging && tiles == 0 {
 		return nil
@@ -453,7 +477,7 @@ func (t *trailField) upload(r *Renderer, prints []gpuTrailPrint) error {
 	if !rebind {
 		return nil
 	}
-	bind := trailsComputeBindings{Trail: t.params, TrailWords: r.shared.ltc, TrailTiles: t.tiles, TrailPrints: t.prints}
+	bind := trailsComputeBindings{Trail: t.params, TrailWords: r.shared.ltc, TrailTiles: t.tiles, TrailPrints: t.prints, TrailArchive: t.archive}
 	g, err := r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "trails", Layout: t.layout, Entries: bind.entries()})
 	if err != nil {
 		return err

@@ -471,3 +471,71 @@ func saveOutline(t *testing.T, name string, img *image.NRGBA) {
 		t.Fatal(err)
 	}
 }
+
+func TestOutlineDeformedBanner(t *testing.T) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("requires Vulkan")
+	}
+	f := newOutlineFixture(t, render.Config{AntiAliasing: render.AAOff, DisableRayTracing: true})
+	code := `fn deform(v:VSIn,prior:bool)->VSIn{
+        var out=v;
+        out.pos.x+=1.8+0.35*sin(4.0*v.pos.y);
+        return out;
+    }`
+	if err := f.r.RegisterVertexMaterial("banner", code, 2.2); err != nil {
+		t.Fatal(err)
+	}
+	mat, err := f.r.CreateMaterial(&gfx.MaterialDesc{Shader: "banner", Features: []string{"UNLIT"}, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entity := f.add(mgl32.Vec3{-.75, 0, 0}, 1.3)
+	f.k.Instances[0].Material = mat
+	makeMesh := func(reference bool) gfx.MeshID {
+		m := &gfx.MeshData{}
+		for i := range 17 {
+			y := float32(i)/8 - 1
+			shift := float32(0)
+			if reference {
+				shift = 1.8 + .35*float32(math.Sin(float64(4*y)))
+			}
+			for _, x := range []float32{-.6, .6} {
+				m.Vertices = append(m.Vertices, x+shift, y, 0, 0, 0, 1)
+			}
+			if i > 0 {
+				a := uint32(i*2 - 2)
+				m.Indices = append(m.Indices, a, a+1, a+3, a, a+3, a+2)
+			}
+		}
+		id, err := f.r.CreateMesh(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	f.k.Instances[0].Mesh = makeMesh(false)
+	f.set(line(3, 0, entity))
+	actual := f.draw()
+	ids := f.owners()
+	f.k.Instances[0].Material = 0
+	f.k.Instances[0].Mesh = makeMesh(true)
+	reference := f.draw()
+	expected := f.owners()
+	count, diff, wrong := 0, 0, 0
+	for i, id := range expected {
+		x, y := i%outlineW, i/outlineW
+		if isRed(reference, x, y) {
+			count++
+		}
+		if isRed(actual, x, y) != isRed(reference, x, y) {
+			diff++
+		}
+		if id != ids[i] {
+			wrong++
+		}
+	}
+	t.Logf("outline %d pixels, mismatched ring %d, mismatched IDs %d", count, diff, wrong)
+	if count < 80 || diff > 4 || wrong > 2 {
+		t.Error("GPU deformation and baked banner differ")
+	}
+}

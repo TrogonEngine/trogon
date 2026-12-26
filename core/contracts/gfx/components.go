@@ -55,7 +55,7 @@ type SceneLight struct {
 	Profile mgl32.Vec4 `god3:"id=11,name=profile,class=authored,min=0,max=1"`
 	// Pattern is a spot light's 4 by 4 projection mask, row-major from top left.
 	Pattern uint32 `god3:"id=12,name=pattern,class=authored,min=0,max=65535"`
-	// Volumetric controls the strength of point or spot light scattering in fog.
+	// Volumetric controls the strength of local light scattering in fog.
 	Volumetric float32 `god3:"id=13,name=volumetric,class=authored,min=0,max=16"`
 	// Temperature tints Color by a colour temperature ([KelvinRGB]) without
 	// changing the brightness; 0 leaves Color alone.

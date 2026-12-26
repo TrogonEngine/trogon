@@ -45,8 +45,8 @@ type ClothDesc struct {
 	// 4 by default. It bounds what is drawn.
 	Reach float32
 	// Processor solves on the CPU, as on devices without compute shaders.
-	// Rays without hardware support and probes baked on the processor see
-	// only such a cloth move.
+	// Portable rays read back the current draw buffer for GPU cloth when
+	// the pose changes. A CPU solve avoids this synchronization.
 	Processor bool
 }
 
@@ -219,6 +219,9 @@ func (r *Renderer) NewCloth(d ClothDesc) (*Cloth, error) {
 	}
 	if !r.cfg.DisableRayTracing {
 		r.rt.registerStream(c.id, &source, &c.live, r)
+		if c.compute != nil {
+			r.rt.streams[c.id].cloth = msh.vbuf
+		}
 	}
 	return c, nil
 }

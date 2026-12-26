@@ -40,8 +40,10 @@ type pixelGITargets struct {
 	trace           [2]rayTraceGroup
 	filter, resolve gfx.BindGroupID
 	on              bool
+	blend           bool
 	flip            uint32
 	last, next      pixelGICamera
+	lamps           []gfx.Light
 	header          [pixelGIHeader]byte
 }
 
@@ -77,6 +79,11 @@ func (r *Renderer) PixelGIActive(i int) bool {
 
 func pixelGIBytes(w, h uint32) uint64 {
 	return pixelGIHeader + ((uint64(w)+1)/2)*((uint64(h)+1)/2)*pixelGICellBytes
+}
+
+func pixelGIBlendBytes(w, h uint32) uint64 {
+	// Two reprojection banks of four words at half resolution.
+	return pixelGIBytes(w, h) + ((uint64(w)+1)/2)*((uint64(h)+1)/2)*32
 }
 
 func (r *Renderer) checkPixelGI(t *viewTargets) error {
@@ -189,6 +196,14 @@ func (r *Renderer) preparePixelGI(t *viewTargets, i int) error {
 		r.log.Error("render: per-pixel indirect light is off", "err", err)
 		return nil
 	}
+	// Reserve the extra history and resolve band only for scenes that
+	// need a blended receiver. Preserve opaque GI on smaller devices.
+	want := len(r.blended) > 0 && pixelGIBlendBytes(t.bw, t.bh) <= min(r.limits.MaxBufferSize, r.limits.MaxStorageBufferBindingSize) &&
+		uint64(t.bh)*(pixelGIBands+1) <= r.limits.MaxTextureDimension2D && r.limits.MaxComputeWorkgroupsPerDimension >= 2
+	if want != g.blend {
+		g.free(r)
+		g.blend = want
+	}
 	if g.buf == 0 {
 		if err := r.pixelGITargets(t, fmt.Sprintf("view%d", i)); err != nil {
 			g.free(r)
@@ -201,11 +216,16 @@ func (r *Renderer) preparePixelGI(t *viewTargets, i int) error {
 
 func (r *Renderer) pixelGITargets(t *viewTargets, label string) error {
 	g := &t.indirect
-	if err := r.reflectionTarget(t, label, pixelGIBands); err != nil {
+	size, bands := pixelGIBytes(t.bw, t.bh), uint32(pixelGIBands)
+	if g.blend {
+		size = pixelGIBlendBytes(t.bw, t.bh)
+		bands++
+	}
+	if err := r.reflectionTarget(t, label, bands); err != nil {
 		return err
 	}
 	var err error
-	if g.buf, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: label + ".pixel_gi", Size: pixelGIBytes(t.bw, t.bh),
+	if g.buf, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: label + ".pixel_gi", Size: size,
 		Usage: gfx.BufferStorage | gfx.BufferCopyDst, Tag: gfx.MemRenderTarget}); err != nil {
 		return err
 	}
@@ -250,7 +270,7 @@ func (g *pixelGITargets) free(r *Renderer) {
 }
 
 // upload writes the header for this frame, whose uniform is filled.
-func (g *pixelGITargets) upload(r *Renderer, t *viewTargets, v *gfx.View) error {
+func (g *pixelGITargets) upload(r *Renderer, t *viewTargets, p *gfx.FramePacket, v *gfx.View) error {
 	if !g.on {
 		return nil
 	}
@@ -276,8 +296,60 @@ func (g *pixelGITargets) upload(r *Renderer, t *viewTargets, v *gfx.View) error 
 		}
 		row := view.Row(2)
 		putFloats(b[32*4:], row[:])
+		g.lampChanges(p.Lights, mgl32.Vec3{shift[12], shift[13], shift[14]})
 	}
+	g.lamps = append(g.lamps[:0], p.Lights...)
 	return r.dev.WriteBuffer(g.buf, 0, b[:])
+}
+
+// Record the affected regions in unused header words. A camera cut or
+// incomplete frame already discards all history. Small continuous changes
+// keep the shader's variance-based adaptation.
+func (g *pixelGITargets) lampChanges(now []gfx.Light, originDelta mgl32.Vec3) {
+	b := g.header[:]
+	count := 0
+	add := func(l gfx.Light) {
+		if l.Intensity <= 0 || l.Range <= 0 || l.Color.LenSqr() == 0 {
+			return
+		}
+		if count < 7 {
+			region := l.Position.Vec4(l.Range*1.5 + max(l.Width, l.Height))
+			putFloats(b[(36+count*4)*4:], region[:])
+		}
+		count++
+	}
+	for i := range max(len(now), len(g.lamps)) {
+		var old, next gfx.Light
+		if i < len(g.lamps) {
+			old = g.lamps[i]
+			old.Position = old.Position.Sub(originDelta)
+		}
+		if i < len(now) {
+			next = now[i]
+		}
+		if old == next {
+			continue
+		}
+		a, c := old.Color.Mul(old.Intensity), next.Color.Mul(next.Intensity)
+		distance := old.Position.Sub(next.Position).LenSqr()
+		r := max(old.Range, next.Range)
+		if old.Type == next.Type && old.Channels == next.Channels && old.Shadows == next.Shadows &&
+			old.Projector == next.Projector && old.Image == next.Image && old.Pattern == next.Pattern &&
+			old.Direction.Sub(next.Direction).LenSqr() < .04 && distance < .01*r*r &&
+			mgl32.Abs(old.Range-next.Range) < .2*r && a.Sub(c).LenSqr() <= .04*max(a.LenSqr(), c.LenSqr()) {
+			continue
+		}
+		add(old)
+		if distance != 0 || next.Range > old.Range || old.Intensity <= 0 || a.LenSqr() == 0 ||
+			max(next.Width, next.Height) > max(old.Width, old.Height) {
+			add(next)
+		}
+		if count > 7 {
+			putU32(b[5*4:], 0)
+			return
+		}
+	}
+	putU32(b[10*4:], uint32(count))
 }
 
 // finish keeps this frame as history if it reached the device complete.
@@ -308,7 +380,11 @@ func (g *pixelGITargets) encode(ctx *gfx.PassContext, r *Renderer, t *viewTarget
 	if r.rt.native.active {
 		c.SetBindGroup(2, r.rt.native.group)
 	}
-	c.Dispatch(x, y, 1)
+	layers := uint32(1)
+	if g.blend {
+		layers++
+	}
+	c.Dispatch(x, y, layers)
 	c.EndPass()
 	for _, pipe := range r.pixelGI.filter {
 		c.BeginCompute()
@@ -332,12 +408,20 @@ func (g *pixelGITargets) encodeResolve(ctx *gfx.PassContext, r *Renderer, t *vie
 		return nil
 	}
 	c := ctx.Cmds
+	height := 2*t.bh + t.h
+	if g.blend {
+		height += t.bh
+	}
 	c.BeginPass(gfx.RenderPassDesc{Label: "pixel_gi.resolve", Color: gfx.ColorAttachment{Target: t.rtRefl, Load: gfx.LoadKeep},
-		Width: t.w, Height: 2*t.bh + t.h})
+		Width: t.w, Height: height})
 	c.SetPipeline(pipe)
 	c.SetBindGroup(0, ctx.FrameGroup)
 	c.SetBindGroup(1, g.resolve)
-	c.Draw(6, 1, 0, 0)
+	var extra uint32
+	if g.blend {
+		extra = 1
+	}
+	c.Draw(6, 1, 0, extra)
 	c.EndPass()
 	return nil
 }

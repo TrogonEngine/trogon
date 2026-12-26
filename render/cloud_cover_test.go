@@ -295,3 +295,24 @@ func TestCloudShadeKeepsBRDF(t *testing.T) {
 		}
 	}
 }
+
+func TestCloudOrtho(t *testing.T) {
+	s := cloudStage(t)
+	s.p.Environment.CloudCover.Repeat = true
+	view := &s.p.Views[0]
+	view.Lens.Cut = true
+	view.View = mgl32.LookAtV(mgl32.Vec3{0, 2, 0}, mgl32.Vec3{0, 3, 0}, mgl32.Vec3{0, 0, 1})
+	read := func(far, wind float32) (mgl32.Vec3, mgl32.Vec3) {
+		view.Proj = orthoReverseZ(15000, 15000, .1, far)
+		s.p.Environment.CloudCover.Offset = mgl32.Vec2{wind, 0}
+		img := s.settle(2)
+		return around(img, 32*64+15, 64, 2), around(img, 32*64+49, 64, 2)
+	}
+	left, right := read(50000, 0)
+	moved, cleared := read(50000, 20000)
+	near, clipped := read(100, 0)
+	t.Logf("red west %.3f east %.3f after wind %.3f %.3f clipped %.3f %.3f", left[0], right[0], moved[0], cleared[0], near[0], clipped[0])
+	if right.Sub(clipped).Len() < .05 || moved.Sub(near).Len() < .05 || cleared.Sub(clipped).Len() > .02 || left.Sub(near).Len() > .02 {
+		t.Fatal("orthographic cloud origins, drift or far clipping")
+	}
+}

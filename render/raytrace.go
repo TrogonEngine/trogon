@@ -374,6 +374,7 @@ func (rm *rtMesh) buildPart(part *rtPart, m *gfx.MeshData, indices []uint32, sto
 // rtScene is the ray-traced scene: the meshes' BVHs, this frame's
 // instances, and the GPU buffers they live in.
 type rtScene struct {
+	particles  rayParticles
 	streams    map[gfx.MeshID]*rayStream
 	delta      rayDelta
 	shadowless bool // the coverage says which materials cast no shadows
@@ -654,6 +655,14 @@ func (r *Renderer) prepareRayTracing(p *gfx.FramePacket) error {
 	return r.prepareFrameRays(p, false)
 }
 
+func (r *Renderer) wantsFrameRays(p *gfx.FramePacket) bool {
+	enabled := p.Environment.RayTracing
+	if r.stats.Preset != "" {
+		enabled = r.presetRays()
+	}
+	return r.builtins && !r.cfg.DisableRayTracing && enabled && !r.opts.noShadows && !r.opts.noAO && !r.rt.failed
+}
+
 func (r *Renderer) prepareFrameRays(p *gfx.FramePacket, reuse bool) error {
 	s := &r.rt
 	previous := s.sparse
@@ -668,15 +677,14 @@ func (r *Renderer) prepareFrameRays(p *gfx.FramePacket, reuse bool) error {
 		}()
 	}
 	pending := r.collectBVHs()
-	enabled := p.Environment.RayTracing
-	if r.stats.Preset != "" {
-		enabled = r.presetRays()
-	}
-	s.on = r.builtins && !r.cfg.DisableRayTracing && enabled && !r.opts.noShadows && !r.opts.noAO && !s.failed
+	s.on = r.wantsFrameRays(p)
 	if runtime.GOOS == "js" {
 		pending = s.bvh.browserFrame(s.on, r.log)
 	}
 	if !s.on {
+		if pending && r.worldTrace.base != 0 && (len(p.Liquids) > 0 || r.plumes.radiant) {
+			r.incomplete = true
+		}
 		return nil
 	}
 	if pending {
@@ -691,6 +699,13 @@ func (r *Renderer) prepareFrameRays(p *gfx.FramePacket, reuse bool) error {
 	}
 	if s.dirty {
 		s.layoutStatic()
+	}
+	if !s.coverage.retry {
+		if err := s.coverage.lightTables(r, false); err != nil {
+			return err
+		}
+	} else {
+		reuse = false
 	}
 	// Native traversal indexes the shader records directly in packet order.
 	// Only prepare portable tree data when it will actually be consumed.
@@ -821,7 +836,11 @@ func (r *Renderer) collectRayGeometry(p *gfx.FramePacket, native bool) error {
 					continue // over the raster palette limit
 				}
 			}
-			input := rayPoseInput{joints: joints, revision: stream.pose(source, s.gpu.enabled)}
+			revision, err := stream.pose(r, source, s.gpu.enabled)
+			if err != nil {
+				return fmt.Errorf("render: live ray geometry: %w", err)
+			}
+			input := rayPoseInput{joints: joints, revision: revision}
 			if r.animation.gpu && s.gpu.enabled && len(joints) != 0 {
 				input = rayPoseInput{playback: r.animation.rayPose(in.Palette)}
 			}
@@ -978,8 +997,8 @@ func (s *rtScene) free(r *Renderer) {
 // rtTargets makes the view's ray-tracing results buffer and its groups.
 func (r *Renderer) rtTargets(t *viewTargets, label string) error {
 	var err error
-	if t.rtOut, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: label + ".rt", Size: r.traceBytes(t.bw, t.bh),
-		Usage: gfx.BufferStorage, Tag: gfx.MemRenderTarget}); err != nil {
+	if t.rtOut, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: label + ".rt", Size: r.traceBytes(t.bw, t.bh) + t.rtParticleBytes,
+		Usage: gfx.BufferStorage | gfx.BufferCopyDst, Tag: gfx.MemRenderTarget}); err != nil {
 		return err
 	}
 	rb := rtResolvePassBindings{RtResult: t.rtOut, RtResolveDepth: t.depth}
@@ -999,7 +1018,7 @@ func (r *Renderer) rtTargets(t *viewTargets, label string) error {
 type rayTraceGroup struct {
 	id              gfx.BindGroupID
 	sceneGen, giGen uint64
-	depth           gfx.TextureID
+	depth, velocity gfx.TextureID
 	lights          gfx.BufferID
 }
 
@@ -1018,22 +1037,26 @@ func (r *Renderer) rayGroup(t *viewTargets, slots *[2]rayTraceGroup, out gfx.Buf
 	if depth == 0 {
 		depth = r.shared.whiteLinear
 	}
+	velocity := t.taa.velocity
+	if velocity == 0 {
+		velocity = r.shared.whiteLinear
+	}
 	slot := &slots[prev]
-	if slot.id != 0 && slot.sceneGen == s.gen && slot.giGen == r.gi.gen && slot.depth == depth && slot.lights == t.lb.lights {
+	if slot.id != 0 && slot.velocity == velocity && slot.sceneGen == s.gen && slot.giGen == r.gi.gen && slot.depth == depth && slot.lights == t.lb.lights {
 		return slot.id, nil
 	}
 	probes, err := r.giBuffer()
 	if err != nil {
 		return 0, err
 	}
-	b := rtComputeBindings{CloudShadeMap: r.cloudShade(), RtPreviousHdr: t.hdr, RtPreviousDepth: depth, RtPreviousRefl: t.rtRefl, RtLights: t.lb.lights, GiProbes: probes, RtCoverage: s.coverage.buffer, RtDepth: t.depth, BlasNodes: s.blasNodes, BlasTris: s.blasTris, TlasNodes: s.tlasNodes,
+	b := rtComputeBindings{RtVelocity: velocity, CloudShadeMap: r.cloudShade(), RtPreviousHdr: t.hdr, RtPreviousDepth: depth, RtPreviousRefl: t.rtRefl, RtLights: t.lb.lights, GiProbes: probes, RtCoverage: s.coverage.buffer, RtDepth: t.depth, BlasNodes: s.blasNodes, BlasTris: s.blasTris, TlasNodes: s.tlasNodes,
 		RtInstances: s.instances, RtOut: out, RtIrradiance: env, RtSampler: r.shared.clampSampler}
 	g, err := r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "rt.trace", Layout: r.lay.rtCompute, Entries: b.entries()})
 	if err != nil {
 		return 0, err
 	}
 	r.Defer(slot.id.Resource())
-	*slot = rayTraceGroup{id: g, sceneGen: s.gen, giGen: r.gi.gen, depth: depth, lights: t.lb.lights}
+	*slot = rayTraceGroup{id: g, velocity: velocity, sceneGen: s.gen, giGen: r.gi.gen, depth: depth, lights: t.lb.lights}
 	return g, nil
 }
 
@@ -1059,21 +1082,37 @@ func (p rtPass) Encode(ctx *gfx.PassContext) error {
 		// Traced paths light every material: nothing reads these results.
 		ok1, ok2 = false, false
 	} else {
+		// Draw current opaque motion before ray tracing consumes the previous
+		// HDR. Later blended passes must not overwrite the receiver velocity.
+		if r.frame.RayHistory != 0 && r.frame.MotionActive != 0 {
+			if err := r.ensureVelocity(t); err != nil {
+				return err
+			}
+			if ready, err := r.drawMotionPass(ctx, t, t.taa.velocity, false, r.motion.batches, nil, nil); err != nil || !ready {
+				return err
+			}
+		}
 		g, err := r.rtGroup(t)
 		if err != nil {
 			return fmt.Errorf("render: ray tracing: %w", err)
 		}
-		c.BeginCompute()
 		pipe := r.rt.pipe
 		if r.rt.native.active {
 			pipe = r.rt.native.pipe
 		}
-		c.SetPipeline(r.rayPipeline(pipe, "rt.wgsl", "cs_trace", r.rt.native.active))
+		volumes := len(r.plumes.drawn) > 0 && r.limits.MaxStorageBuffersPerShaderStage >= 10
+		if volumes {
+			if pipe, err = r.volumePipeline(false); err != nil {
+				return err
+			}
+		} else {
+			pipe = r.rayPipeline(pipe, "rt.wgsl", "cs_trace", r.rt.native.active)
+		}
+		c.BeginCompute()
+		c.SetPipeline(pipe)
 		c.SetBindGroup(0, ctx.FrameGroup)
 		c.SetBindGroup(1, g)
-		if r.rt.native.active {
-			c.SetBindGroup(2, r.rt.native.group)
-		}
+		r.rayExtraGroups(c, volumes)
 		c.Dispatch(((t.w+1)/2+7)/8, ((t.h+1)/2+7)/8, 1)
 		c.EndPass()
 	}

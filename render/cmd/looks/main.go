@@ -233,9 +233,20 @@ func capture(dir string, cfg render.Config) (err error) {
 	return nil
 }
 
+// A compositor can accept an initial buffer and then stop scheduling a
+// covered window. Count returned presents separately from renderer draws.
+func checkPresentation(frames uint64, stats window.Stats, minimum uint64) error {
+	minimum = max(1, minimum)
+	if frames == 0 || stats.Presents < minimum {
+		return fmt.Errorf("HDR presentation incomplete (%d surface frames, %d of %d required presents). Keep the window visible and allow time for startup", frames, stats.Presents, minimum)
+	}
+	return nil
+}
+
 func run() error {
 	out := flag.String("out", "", "directory for three fixed-camera PNGs and, with -hdr10, matching PQ captures")
-	duration := flag.Duration("duration", 0, "close the window after this duration")
+	duration := flag.Duration("duration", 0, "run without requesting focus and close after this duration")
+	minimum := flag.Uint64("min-presents", 0, "minimum completed presentations for a timed HDR window check")
 	pq := flag.Bool("hdr10", false, "require Vulkan HDR10 output")
 	hdr := flag.Bool("scrgb", false, "require Vulkan linear scRGB output")
 	white := flag.Float64("white", 203, "paper white in nits")
@@ -245,6 +256,9 @@ func run() error {
 	flag.Parse()
 	if *pq && *hdr {
 		return fmt.Errorf("select either -hdr10 or -scrgb")
+	}
+	if *minimum > 0 && (*out != "" || *duration <= 0 || !*hdr && !*pq) {
+		return fmt.Errorf("-min-presents requires -hdr10 or -scrgb and a positive -duration without -out")
 	}
 	cfg := render.Config{AntiAliasing: render.AAFXAA, ShadowSize: 1024, ProbeSize: 64}
 	cfg.ToneCurve = render.ToneCurve(*tone)
@@ -257,7 +271,10 @@ func run() error {
 		}
 		return capture(*out, cfg)
 	}
-	win := window.New(window.Config{ScRGB: *hdr, HDR10: *pq, Title: "Trogon   /   Left and Right move   /   Space compares", Width: 1120, Height: 630})
+	win := window.New(window.Config{
+		ScRGB: *hdr, HDR10: *pq, NoFocus: *duration > 0,
+		Title: "Trogon   /   Left and Right move   /   Space compares", Width: 1120, Height: 630,
+	})
 	s := &hall{x: -3, scRGB: *hdr, hdr10: *pq}
 	draw := render.NewPlugin(cfg)
 	app := core.NewApp(win, wgpu.NewPlugin(wgpu.Config{}), draw, s)
@@ -268,10 +285,12 @@ func run() error {
 		return err
 	}
 	if *hdr || *pq {
-		if s.frames == 0 {
-			return fmt.Errorf("no HDR surface frames submitted")
+		stats := win.Stats()
+		if err := checkPresentation(s.frames, stats, *minimum); err != nil {
+			return err
 		}
-		fmt.Printf("HDR surface frames %d, paper white %.1f, peak %.1f, UI %.1f nits\n", s.frames, *white, *peak, *ui)
+		fmt.Printf("HDR surface frames %d, presents %d, %dx%d, surface losses %d, paper white %.1f, peak %.1f, UI %.1f nits\n",
+			s.frames, stats.Presents, stats.SurfaceW, stats.SurfaceH, stats.SurfaceLosses, *white, *peak, *ui)
 	}
 	return nil
 }

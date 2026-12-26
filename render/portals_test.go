@@ -357,3 +357,106 @@ func TestClippedProjection(t *testing.T) {
 		}
 	}
 }
+
+func TestVulkanRoughMirrorDistance(t *testing.T) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("requires Vulkan")
+	}
+	s := newStage(t, 256, 128, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true, DisableRayTracing: true})
+	s.p.Environment.Intensity = .00001
+	s.p.Portals = []gfx.Portal{{Transform: mgl32.Translate3D(0, 0, -3), Size: mgl32.Vec2{7, 4}, Roughness: .38}}
+	mat := s.unlit(mgl32.Vec4{1, 0, 0, 1})
+	mesh := s.mesh(testscene.CubeMesh())
+	for i, d := range []float32{4, 10} {
+		x := d * .38
+		if i == 0 {
+			x = -x
+		}
+		s.p.Instances = append(s.p.Instances, gfx.Instance{Mesh: mesh, Material: mat, Transform: mgl32.Translate3D(x, 0, d-6).Mul4(mgl32.Scale3D(.075*d, .32*d, .015)), Color: mgl32.Vec4{1, 1, 1, 1}})
+	}
+	img := s.settle(3)
+	var contrast [2]float32
+	for i := range 2 {
+		center := 128 + int(float32(2*i-1)*.38*s.p.Views[0].Proj[0]*128)
+		for x := center - 14; x <= center+14; x++ {
+			p := 64*256 + x
+			contrast[i] = max(contrast[i], mgl32.Abs(img[p+1][0]-img[p][0]))
+		}
+	}
+	t.Logf("near and far peak slope %v", contrast)
+	if contrast[0] < .04 || contrast[1] < .001 || contrast[1] > .75*contrast[0] {
+		t.Fatal("mirror blur ignored subject distance")
+	}
+}
+
+func TestVulkanReflectedMotion(t *testing.T) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("requires Vulkan")
+	}
+	for _, moving := range []bool{false, true} {
+		s := newStage(t, 64, 64, Config{AntiAliasing: AATemporal, NoBackgroundPrewarm: true, DisableRayTracing: true})
+		s.p.Portals = []gfx.Portal{{Transform: mgl32.Translate3D(0, 0, -3), Size: mgl32.Vec2{2.3, 2.4}}}
+		s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, 0, 0, 1}), Transform: mgl32.Translate3D(0, 0, 1).Mul4(mgl32.Scale3D(1, 1, .01)), Color: mgl32.Vec4{1, 1, 1, 1}}}
+		if moving {
+			s.p.Instances[0].MotionID = 70
+		}
+		s.settle(4)
+		want := .12 * s.p.Views[0].Proj[0] / 7
+		if moving {
+			s.p.Instances[0].Transform[12] = .12
+			want = -want
+		} else {
+			s.p.Views[0].View = mgl32.Translate3D(-.12, 0, 0)
+		}
+		s.p.Frame++
+		s.draw()
+		h := &s.r.views[0].taa
+		if h.velocity == 0 {
+			t.Fatal("no mirror motion")
+		}
+		got := layerCenter(t, s, h.velocity)
+		t.Logf("object moving %v, velocity %v expected %.4f", moving, got, want)
+		if mgl32.Abs(got[0]-want) > .003 || mgl32.Abs(got[1]) > .003 || got[3] != 1 {
+			t.Error("motion followed mirror plane")
+		}
+	}
+}
+
+func TestVulkanPortalTransport(t *testing.T) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("requires Vulkan")
+	}
+	for _, diffuse := range []bool{false, true} {
+		s := causticStage(t, 64, 64, Config{PixelGI: diffuse})
+		s.looksDown(1.5)
+		floor := matte(.8)
+		if !diffuse {
+			floor.Metallic, floor.Roughness = 1, .06
+		}
+		s.put(testscene.QuadMesh(), floor, mgl32.Vec3{}, mgl32.Vec3{3, 1, 3})
+		panel := matte(0)
+		panel.Emissive = mgl32.Vec3{5, 0, 0}
+		s.put(testscene.CubeMesh(), panel, mgl32.Vec3{50, 4, 0}, mgl32.Vec3{5, .1, 5})
+		portal := gfx.Portal{Transform: mgl32.Translate3D(0, 2, 0).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)), Exit: mgl32.Translate3D(50, 2, 0).Mul4(mgl32.HomogRotate3DX(-math.Pi / 2)), Size: mgl32.Vec2{4, 4}, Round: true}
+		look := func(openings ...gfx.Portal) float32 {
+			s.p.Portals = openings
+			s.p.Views[0].Lens.Cut = true
+			s.settle(1)
+			s.p.Views[0].Lens.Cut = false
+			return around(s.settle(16), 32*64+32, 64, 6)[0]
+		}
+		dark, light := look(), look(portal)
+		t.Logf("diffuse %v closed %.4f open %.4f", diffuse, dark, light)
+		if light < dark+.1 {
+			t.Error("missing portal illumination")
+		}
+		if diffuse {
+			c := ReferenceSettings{Samples: 32, Bounces: 3, ResetHistory: true}
+			got := captureCaustics(t, s, c).Pixels[32*64+32].Beauty()
+			t.Logf("reference %+v", got)
+			if got[0] < .2 || got[0] < got[2]+.2 {
+				t.Error("offline portal indirect light missing")
+			}
+		}
+	}
+}

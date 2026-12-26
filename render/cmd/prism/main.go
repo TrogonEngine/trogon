@@ -1,5 +1,5 @@
-// Command prism compares fixed-index RGB and spectral reference captures
-// of the same glass objects, with identical geometry, camera and random seeds.
+// Command prism compares RGB and spectral captures, or straight and
+// focused glass shadows, with identical geometry, camera and random seeds.
 package main
 
 import (
@@ -18,6 +18,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/neuraltexture"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
 )
@@ -41,7 +42,7 @@ func ring() *gfx.MeshData {
 }
 
 // Backlight the glass with a smooth blue studio backdrop.
-func backdrop(r *render.Renderer, p *gfx.FramePacket) error {
+func backdrop(r *render.Renderer, p *gfx.FramePacket, compressed bool) error {
 	const n = 128
 	pixels := make([]byte, 4*n*n)
 	for y := range n {
@@ -52,7 +53,19 @@ func backdrop(r *render.Renderer, p *gfx.FramePacket) error {
 			pixels[i], pixels[i+1], pixels[i+2], pixels[i+3] = byte(1+48*a), byte(3+100*a), byte(8+180*a), 255
 		}
 	}
-	id, err := r.UploadTexture(&gfx.TextureData{Width: n, Height: n, Format: gfx.FormatRGBA8Unorm, Mips: [][]byte{pixels}})
+	image := &gfx.TextureData{Width: n, Height: n, Format: gfx.FormatRGBA8Unorm, Mips: [][]byte{pixels}}
+	var id gfx.TextureID
+	var err error
+	if compressed {
+		payload, e := neuraltexture.Compress(image)
+		if e != nil {
+			return e
+		}
+		set, e := r.UploadNeuralMaterial("studio", render.NeuralMaterial{Emissive: payload})
+		id, err = set.Emissive, e
+	} else {
+		id, err = r.UploadTexture(image)
+	}
 	if err != nil {
 		return err
 	}
@@ -71,7 +84,7 @@ func backdrop(r *render.Renderer, p *gfx.FramePacket) error {
 	return nil
 }
 
-func scene(r *render.Renderer, w, h int, abbe float32) (*gfx.FramePacket, error) {
+func scene(r *render.Renderer, w, h int, abbe float32, focus, demo bool) (*gfx.FramePacket, error) {
 	p := &gfx.FramePacket{Environment: gfx.Environment{NoAO: true, NoBloom: true, NoContactShadows: true}}
 	p.Views = []gfx.View{{Width: uint32(w), Height: uint32(h),
 		View: mgl32.LookAtV(vec{-3.2, 4.2, 7.1}, vec{0, 1.1, .1}, vec{0, 1, 0}),
@@ -112,11 +125,63 @@ func scene(r *render.Renderer, w, h int, abbe float32) (*gfx.FramePacket, error)
 		p.Instances = append(p.Instances, gfx.Instance{Mesh: mesh, Material: mat, Color: white, Transform: transform})
 		return nil
 	}
+	if focus {
+		// The sun grazes the ball from the right. A dark floor and broad
+		// studio lights make the bent beam and the glass boundary visible.
+		p.Views[0].View = mgl32.LookAtV(vec{-1.95, 4.63, 4.87}, vec{.0, .53, .06}, vec{0, 1, 0})
+		p.Sun = gfx.DirectionalLight{Color: vec{7, 6.9, 6.6}, Direction: vec{-.825, -.55, .13}.Normalize(), Shadows: true, Angle: .009}
+		floor = gfx.MaterialParams{BaseColor: mgl32.Vec4{.105, .145, .21, 1}, Roughness: 1}
+		glass.GlassIOR = 1.55
+		shade := gfx.MaterialParams{BaseColor: mgl32.Vec4{.008, .01, .012, 1}, Roughness: 1}
+		halo := ring()
+		if demo {
+			// The two halves of the emitter follow different joints. This
+			// produces real changes in both triangle area and orientation.
+			halo.Skin = make([]gfx.Influence, len(halo.Vertices)/halo.Format.Floats())
+			for i := range halo.Skin {
+				x := halo.Vertices[6*i]
+				halo.Skin[i].Weights[0], halo.Skin[i].Weights[1] = .5-.5*x, .5+.5*x
+				halo.Skin[i].Joints[1] = 1
+			}
+			if err := add(halo, light(vec{3.1, 4.6, 6.8}), vec{1.3, 2.6, -4.3}, vec{1.98, 1.98, 1}, 0); err != nil {
+				return nil, err
+			}
+			pal, bones := p.AddPalette(2)
+			p.Instances[len(p.Instances)-1].Palette = pal
+			bones[0] = mgl32.HomogRotate3DY(-.36)
+			bones[1] = mgl32.Translate3D(.08, .18, .12).Mul4(mgl32.HomogRotate3DY(.5))
+			frost := glass
+			frost.Roughness = .18
+			frost.Absorption = vec{.03, .51, 1.7}
+			if err := add(cube, light(vec{5.4, 2.2, .8}), vec{-3.5, 1.6, -3.5}, vec{.48, 1.42, .05}, -.7); err != nil {
+				return nil, err
+			}
+			if err := add(cube, light(vec{3.2, 6.5, 9.8}), vec{-2.9, 3.8, -1}, vec{.24, 1.6, .06}, 1.18); err != nil {
+				return nil, err
+			}
+			if err := add(testscene.SphereMesh(48, 96), frost, vec{-.65, .53, -1.76}, vec{.53, .53, .53}, 0); err != nil {
+				return nil, err
+			}
+		} else if err := add(halo, light(vec{2.7, 3.8, 5}), vec{1.3, 2.6, -4.3}, vec{1.98, 1.98, 1}, 0); err != nil {
+			return nil, err
+		}
+		return p, errors.Join(
+			add(testscene.SphereMesh(96, 192), glass, vec{.75, .91, 0}, vec{.91, .91, .91}, 0),
+			add(cube, floor, vec{0, -.1, 0}, vec{14, .1, 14}, 0),
+			backdrop(r, p, demo),
+			add(cube, shade, vec{7, 4, -6.9}, vec{6, .05, 5}, 0),
+			add(cube, shade, vec{7, 4, 5.1}, vec{6, .05, 5}, 0),
+			add(cube, light(vec{1.8, 2.3, 3.4}), vec{-4, 3, 3}, vec{.05, 2.5, .65}, .28),
+			add(cube, light(vec{1.8, 1.9, 2.1}), vec{4, 4, 4}, vec{2.2, 1.2, .05}, .35),
+			add(cube, light(vec{1.2, .65, .3}), vec{-4, 2, -2}, vec{.05, 2, .16}, 0),
+			add(cube, light(vec{.85, 1.6, 2.4}), vec{0, 5, -.5}, vec{2.7, .02, .48}, 0),
+		)
+	}
 	if err := errors.Join(
 		add(testscene.PrismMesh(), glass, vec{-.55, 1.18, .43}, vec{.88, 1.18, 1.08}, .32),
 		add(testscene.SphereMesh(48, 96), glass, vec{1.08, .85, .58}, vec{.85, .85, .85}, 0),
 		add(cube, floor, vec{0, -.1, 0}, vec{14, .1, 14}, 0),
-		backdrop(r, p),
+		backdrop(r, p, demo),
 		add(cube, light(vec{1.7, 2.2, 2.7}), vec{5.4, 1.7, 8}, vec{2.4, 2, .1}, 0),
 		add(cube, light(vec{2.4, 2.2, 1.9}), vec{-3, 2, 8}, vec{1, 2, .1}, 0),
 		add(ring(), bright, vec{2.4, 1.34, -3.15}, vec{1.14, 1.14, 1}, 0),
@@ -146,13 +211,41 @@ func display(v float32) byte {
 }
 
 func run() (err error) {
-	out := flag.String("out", "prism.png", "output PNG, RGB on the left and spectral on the right")
+	demo := flag.Bool("demo", false, "compare raw and denoised samples with a posed emitter, neural backdrop and frosted glass")
+	out := flag.String("out", "prism.png", "output PNG")
+	single := flag.Bool("single", false, "render only the spectral view, with focused light when photons are enabled")
+	passes := flag.Int("passes", 1, "independent captures per view with the given samples and photons per capture")
+	denoise := flag.Bool("denoise", true, "filter indirect light using at least 32 samples or two passes")
+	raw := flag.String("raw", "", "optional unfiltered PNG from the same samples")
+	photons := flag.Uint("photons", 0, "compare straight and focused spectral shadows using 256–1048576 photons in groups of 64")
 	w := flag.Int("width", 640, "width per view in pixels")
 	samples := flag.Int("samples", 256, "paths per pixel, a multiple of 16")
+	adaptive := flag.Float64("adaptive", 0, "target relative RMS error (0–1), zero for fixed sample counts")
 	abbe := flag.Float64("abbe", 18, "glass Abbe number, zero disables dispersion")
 	flag.Parse()
+	if *demo {
+		if *photons == 0 {
+			*photons = 8192
+		}
+		if !*denoise || *samples < 32 && *passes == 1 {
+			return fmt.Errorf("the comparison needs denoising and at least 32 samples or two passes")
+		}
+	}
+	if !(*adaptive >= 0 && *adaptive <= 1) {
+		return fmt.Errorf("adaptive error target must be in [0,1]")
+	}
+	if *passes < 1 || *passes > 64 || *raw != "" && (!strings.EqualFold(filepath.Ext(*raw), ".png") || filepath.Clean(*raw) == filepath.Clean(*out)) {
+		return fmt.Errorf("expected 1–64 passes and a distinct PNG for raw output")
+	}
+	if *photons > 1<<20 || (*photons != 0 && (*photons < 256 || *photons%64 != 0)) {
+		return fmt.Errorf("expected zero or 256–1048576 photons in groups of 64")
+	}
 	if *w < 16 || *w > 4096 || *samples < 16 || *samples > 1024 || *samples%16 != 0 || !(*abbe >= 0 && *abbe <= math.MaxFloat32) || !strings.EqualFold(filepath.Ext(*out), ".png") {
 		return fmt.Errorf("expected a PNG, width 16–4096, 16–1024 samples in multiples of 16 and a nonnegative Abbe number")
+	}
+	filter := *denoise && (*passes > 1 || *samples >= 32)
+	if *denoise && !filter {
+		fmt.Fprintln(os.Stderr, "prism: a single 16-sample pass has only one spectrum, saving unfiltered output")
 	}
 	dev, err := wgpu.Open(wgpu.Config{Backend: gfx.Backend(os.Getenv("GOD3_GFX_BACKEND")), NoFallback: true})
 	if err != nil {
@@ -165,7 +258,7 @@ func run() (err error) {
 	}
 	defer func() { err = errors.Join(err, r.Close()) }()
 	h := *w * 4 / 5
-	p, err := scene(r, *w, h, float32(*abbe))
+	p, err := scene(r, *w, h, float32(*abbe), *photons > 0, *demo)
 	if err != nil {
 		return err
 	}
@@ -175,31 +268,99 @@ func run() (err error) {
 	if err = r.PrewarmMaterials(); err != nil {
 		return err
 	}
-	img := image.NewNRGBA(image.Rect(0, 0, 2*(*w), h))
-	for side := range 2 {
+	views := 2
+	if *single {
+		views = 1
+	}
+	img := image.NewNRGBA(image.Rect(0, 0, views*(*w), h))
+	var unfiltered *image.NRGBA
+	if *raw != "" {
+		rawViews := views
+		if *demo {
+			// Both halves of the comparison share one capture.
+			rawViews = 1
+		}
+		unfiltered = image.NewNRGBA(image.Rect(0, 0, rawViews*(*w), h))
+	}
+	for side := range views {
+		final := side == views-1
+		if *demo && !final {
+			continue
+		}
+		settings := render.ReferenceSettings{Spectral: final || *photons > 0, Samples: *samples, Bounces: 8, Seed: 120, ResetHistory: true}
+		if *demo {
+			settings.Sources.Emissive = true
+		}
+		settings.Adaptive = float32(*adaptive)
+		if final && *photons > 0 {
+			radius := .055
+			// Sixteen wavelengths share each launch direction. Use a
+			// broader gather for the sparse demonstration on this floor.
+			if *demo {
+				radius = min(.16, max(radius, .081*math.Sqrt(8192/float64(*photons))))
+			}
+			settings.Caustics = render.ReferenceCaustics{Photons: uint32(*photons), Radius: float32(radius)}
+		}
+		if filter || *passes > 1 {
+			settings.DenoisePasses = *passes
+		}
 		p.Frame++
-		f, err := r.TraceReference(context.Background(), p, render.ReferenceSettings{Spectral: side == 1, Samples: *samples, Bounces: 8, Seed: 120, ResetHistory: true})
+		frame, err := r.TraceReference(context.Background(), p, settings)
 		if err != nil {
 			return err
 		}
-		for i, v := range f.Pixels {
-			j := img.PixOffset(side*(*w)+i%(*w), i/(*w))
-			color := v.Beauty()
-			for k, c := range color {
-				img.Pix[j+k] = display(c)
+		if *demo && views == 2 {
+			drawView(img, 0, frame, false)
+		}
+		drawView(img, side, frame, filter)
+		if len(frame.SampleCounts) > 0 {
+			var total uint64
+			for _, n := range frame.SampleCounts {
+				total += uint64(n)
 			}
-			img.Pix[j+3] = 255
+			fmt.Printf("view %d averaged %.2f of %d paths/pixel across all passes\n", side+1, float64(total)/float64(len(frame.SampleCounts)), *passes**samples)
+		}
+		if unfiltered != nil {
+			rawSide := side
+			if *demo {
+				rawSide = 0
+			}
+			drawView(unfiltered, rawSide, frame, false)
 		}
 	}
-	file, err := os.Create(*out)
+	if unfiltered != nil {
+		if err := save(*raw, unfiltered); err != nil {
+			return err
+		}
+	}
+	if err := save(*out, img); err != nil {
+		return err
+	}
+	fmt.Printf("%s, %d × %d samples, denoise=%t, Vd %.2f, %s\n", r.Caps().Adapter, *passes, *samples, filter, *abbe, *out)
+	return nil
+}
+
+func drawView(img *image.NRGBA, side int, frame *render.ReferenceFrame, filter bool) {
+	w := frame.Width
+	for i := range frame.Pixels {
+		color := frame.Pixels[i].Beauty()
+		if filter {
+			color = frame.Denoised[i]
+		}
+		j := img.PixOffset(side*w+i%w, i/w)
+		for k, c := range color {
+			img.Pix[j+k] = display(c)
+		}
+		img.Pix[j+3] = 255
+	}
+}
+
+func save(path string, img *image.NRGBA) error {
+	file, err := os.Create(path)
 	if err != nil {
 		return err
 	}
-	if err = errors.Join(png.Encode(file, img), file.Close()); err != nil {
-		return err
-	}
-	fmt.Printf("%s, %d samples, Vd %.2f, %s\n", r.Caps().Adapter, *samples, *abbe, *out)
-	return nil
+	return errors.Join(png.Encode(file, img), file.Close())
 }
 
 func main() {

@@ -75,3 +75,54 @@ func TestVulkanGlassSmoke(t *testing.T) {
 		}
 	}
 }
+
+func sheetStage(t *testing.T, aa AntiAliasing) (*stage, func(mgl32.Vec4, float32, float32, float32, float32) gfx.Instance) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("requires Vulkan")
+	}
+	s := newStage(t, 128, 128, Config{AntiAliasing: aa, OrderIndependentTransparency: true, NoBackgroundPrewarm: true, DisableRayTracing: true})
+	s.p.Environment.Intensity = .00001
+	q := s.mesh(testscene.QuadMesh())
+	id, err := s.r.CreateMaterial(&gfx.MaterialDesc{Features: []string{"UNLIT"}, Alpha: gfx.AlphaBlend, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, .75}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, func(tint mgl32.Vec4, x, z, yaw, half float32) gfx.Instance {
+		return gfx.Instance{Mesh: q, Material: id, Color: tint, Transform: mgl32.Translate3D(x, 0, -z).Mul4(mgl32.HomogRotate3DY(yaw)).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(half, 1, 2))}
+	}
+}
+
+func TestVulkanCrossingSheets(t *testing.T) {
+	for _, aa := range []AntiAliasing{AAOff, AAMSAA4x} {
+		s, slab := sheetStage(t, aa)
+		red := slab(mgl32.Vec4{1, 0, 0, 1}, 0, 3, .42, 2)
+		blue := slab(mgl32.Vec4{0, 0, 1, 1}, 0, 3, -.42, 2)
+		for i := 0; i < 2; i++ {
+			s.p.Instances = []gfx.Instance{red, blue}
+			img := s.settle(2)
+			left, right := img[64*128+38], img[64*128+90]
+			t.Logf("%s left %v right %v", aa, left, right)
+			if mgl32.Abs(left[0]-.75) > .02 || mgl32.Abs(right[2]-.75) > .02 || mgl32.Abs(left[2]-.1875) > .02 || mgl32.Abs(right[0]-.1875) > .02 {
+				t.Fatal("incorrect ordered over")
+			}
+			red, blue = blue, red
+		}
+	}
+}
+
+func TestVulkanPaneFocus(t *testing.T) {
+	s, slab := sheetStage(t, AAOff)
+	s.p.Instances = []gfx.Instance{slab(mgl32.Vec4{1, 0, 0, 1}, -.2, .4, 0, .2), slab(mgl32.Vec4{0, 0, 1, 1}, .75, 1.5, 0, .75)}
+	read := func(focus float32) (float32, float32) {
+		s.p.Views[0].Lens = gfx.Lens{FocusDistance: focus, FStop: .15}
+		img := s.settle(2)
+		left, right := img[64*128+63], img[64*128+64]
+		return left[0] - right[0], right[2] - left[2]
+	}
+	r, b := read(.4)
+	r2, b2 := read(1.5)
+	t.Logf("window focus red edge %.3f blue %.3f, rear focus red %.3f blue %.3f", r, b, r2, b2)
+	if r < .7 || r2 > r*.6 || b2 < .4 || b > b2*.8 {
+		t.Fatal("layers did not focus independently")
+	}
+}

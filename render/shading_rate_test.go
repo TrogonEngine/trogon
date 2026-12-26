@@ -347,3 +347,49 @@ func TestAdaptiveShadingJoinedFade(t *testing.T) {
 		}
 	}
 }
+
+func TestVulkanGaze(t *testing.T) {
+	s, plain, stripes := rateStage(t, Config{AdaptiveShading: .07, AntiAliasing: AAOff})
+	w, h := s.r.rates.dev.ShadingRateTile()
+	if w != 16 || h != 16 {
+		t.Skip("test scene uses 16 pixel tiles")
+	}
+	quad := s.mesh(boardMesh())
+	s.p.Instances = []gfx.Instance{board(quad, plain, -.5), board(quad, stripes, .5)}
+	gaze := func(x float32, n int) []byte {
+		t.Helper()
+		s.p.Views[0].Foveation = gfx.Foveation{Center: mgl32.Vec2{x, .5}, Radius: .14, Transition: .12}
+		for range n {
+			s.p.Frame++
+			s.p.Revision++
+			s.draw()
+		}
+		return s.rates()
+	}
+	a := gaze(.25, rateRefresh+3)
+	swept := gaze(.75, 1)
+	b := gaze(.75, rateRefresh+2)
+	for _, cols := range [][2]int{{3, 4}, {11, 12}} {
+		count := func(data []byte) int {
+			n := 0
+			for y := 3; y <= 4; y++ {
+				for x := cols[0]; x <= cols[1]; x++ {
+					if data[y*16+x] != 0 {
+						n++
+					}
+				}
+			}
+			return n
+		}
+		left, mid, right := count(a), count(swept), count(b)
+		t.Logf("columns %v coarse tiles before %d swept %d after %d", cols, left, mid, right)
+		if mid != 0 || cols[0] == 3 && (left != 0 || right == 0) || cols[0] == 11 && (right != 0 || left == 0) {
+			t.Fatal("full-rate region did not follow gaze")
+		}
+	}
+	for x := 4; x <= 11; x++ {
+		if swept[4*16+x] != 0 {
+			t.Fatal("gap in gaze sweep")
+		}
+	}
+}

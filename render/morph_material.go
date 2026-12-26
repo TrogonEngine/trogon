@@ -11,6 +11,7 @@ import (
 // from the two high feature bits reserved by RegisterMorphMaterial, and
 // the extra attributes' layouts from the key's vertex layout 1.
 type shapeLayouts struct {
+	deform string
 	groups [4][]gfx.BindGroupLayoutID
 }
 
@@ -23,6 +24,10 @@ func (r *Renderer) RegisterMorphMaterial(name, fragment string, features ...stri
 }
 
 func (r *Renderer) registerShapeProgram(name, fragment string, material gfx.BindGroupLayoutID, features ...string) error {
+	return r.registerDeformation(name, fragment, "", material, features...)
+}
+
+func (r *Renderer) registerDeformation(name, fragment, deform string, material gfx.BindGroupLayoutID, features ...string) error {
 	if r.closed {
 		return gfx.ErrClosed
 	}
@@ -44,7 +49,7 @@ func (r *Renderer) registerShapeProgram(name, fragment string, material gfx.Bind
 	for _, v := range p.VertexLayouts[:4] {
 		p.VertexLayouts = append(p.VertexLayouts, extraLayout(v, extraLocation(LitShader, false)))
 	}
-	layouts := &shapeLayouts{}
+	layouts := &shapeLayouts{deform: deform}
 	layouts.groups[0] = p.BindGroupLayouts
 	for i, group := range [...]gfx.BindGroupLayoutID{r.lay.skin, r.lay.morph, r.lay.skinMorph} {
 		layouts.groups[i+1] = append(slices.Clone(p.BindGroupLayouts), group)
@@ -101,6 +106,9 @@ func (l *shapeLayouts) expand(name, wgsl string, include IncludeFunc) (source, e
 		if loc.file == name {
 			where.lines[i].line--
 		}
+	}
+	if err == nil && l.deform != "" {
+		where.text = deformSource(where.text, l.deform)
 	}
 	return where, err
 }

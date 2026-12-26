@@ -16,10 +16,12 @@ func TestRayQueryRequirements(t *testing.T) {
 	limits := gputypes.Limits{MaxBlasGeometryCount: 1, MaxBlasPrimitiveCount: 1,
 		MaxTlasInstanceCount: 1, MaxAccelerationStructuresPerShaderStage: 1}
 	if !supportsRayQueries(gfx.BackendVulkan, available, limits) ||
+		!supportsRayQueries(gfx.BackendDX12, available, limits) ||
+		!supportsRayQueries(gfx.BackendMetal, available, limits) ||
 		supportsRayQueries(gfx.BackendSoftware, available, limits) ||
 		supportsRayQueries(gfx.BackendVulkan, 0, limits) ||
 		supportsRayQueries(gfx.BackendVulkan, available, gputypes.DefaultLimits()) {
-		t.Fatal("expected the Vulkan ray-query feature and usable acceleration structure limits")
+		t.Fatal("expected the native ray-query feature and usable acceleration structure limits")
 	}
 }
 
@@ -31,7 +33,7 @@ func TestRayGroupLifetime(t *testing.T) {
 		}
 	}()
 	layout, err := d.CreateRayLayout()
-	if d.caps.Backend != gfx.BackendVulkan || !d.ad.Features().Contains(gputypes.FeatureRayQuery) {
+	if !supportsRayQueries(d.caps.Backend, d.ad.Features(), d.ad.Limits()) {
 		if !errors.Is(err, gfx.ErrUnsupported) || layout != 0 {
 			t.Fatalf("unsupported layout %v, %v", layout, err)
 		}

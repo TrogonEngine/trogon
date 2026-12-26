@@ -118,9 +118,23 @@ fn choose_axis(f: vec3<f32>, greatest: bool) -> vec3<f32> {
 // glint_lobe replaces the value d of the smooth lobe at the half vector h
 // by the share of flakes that really face it, tinted.
 fn glint_lobe(h: vec3<f32>, d: f32) -> vec3<f32> {
+    return glint_spread(h,d,0.0);
+}
+
+// A finite source covers a wider disc in half-vector space. More flakes
+// take part, each with less weight. Keep the LTC or split-sum mean.
+fn glint_extended(n:vec3<f32>,v:vec3<f32>,toward:vec3<f32>,rough:f32,angular:f32)->vec3<f32> {
+    let half_vector = v+toward;
+    if dot(half_vector,half_vector)<1e-6 {return vec3<f32>(1.0);}
+    let h = normalize(half_vector);
+    let d = max(1e-5,d_ggx(clamp(dot(n,h),0.0,1.0),max(rough*rough,0.002)));
+    return glint_spread(h,d,angular*angular*0.25)/d;
+}
+
+fn glint_spread(h:vec3<f32>, d:f32,extra:f32)->vec3<f32> {
     // A flake mirrors the light if its normal lies in a small disc around
     // h. By the definition of d, that is this share of them.
-    let disc = PI * GLINT_SPREAD * GLINT_SPREAD;
+    let disc = PI * (GLINT_SPREAD * GLINT_SPREAD + extra);
     let p = min(d * disc, 1.0);
     let mean = glints.total * p;
     // Many flakes make the smooth lobe. Few enough make nothing.

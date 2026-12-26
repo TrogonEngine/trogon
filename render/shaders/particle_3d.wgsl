@@ -72,6 +72,30 @@ fn splat_axis(clip: vec4<f32>, axis: vec3<f32>) -> vec2<f32> {
     return (h.xy-clip.xy*(h.w/clip.w))*(0.5*frame.viewport.xy/clip.w);
 }
 
+#ifdef PLY_PACKED
+#include "packed_splat.wgsl"
+@vertex
+fn vs_main(@builtin(vertex_index) i:u32,@location(0) idx:u32)->QuadOut {
+    let bounds=ply(0u);
+    let base=ply(1u);
+    let chunk=4u+(idx/256u)*bounds;
+    let at=base+4u*idx;
+    let center=ply_range(chunk,ply_unit(ply(at)));
+    let q=ply_rotation(ply(at+1u));
+    let scale=exp(ply_range(chunk+6u,ply_unit(ply(at+2u))));
+    let tint=ply(at+3u);
+    var dc=vec3<f32>(vec3<u32>(tint>>24u,(tint>>16u)&255u,(tint>>8u)&255u))/255.0;
+    if bounds==18u {dc=ply_range(chunk+12u,dc);}
+    let color=vec4<f32>(ply_colour(idx,base,dc,center),f32(tint&255u)/255.0);
+    let half_size=scale.xy;
+    let right=ply_rotate(q,vec3<f32>(1.0,0.0,0.0));
+    let up=ply_rotate(q,vec3<f32>(0.0,1.0,0.0));
+    let params=vec4<f32>(scale.z,0.0,0.0,0.0);
+    let life=vec3<f32>(0.0);
+    let spin=0.0;
+    let shading=GAUSSIAN_SPLAT;
+    let look=0u;
+#else
 @vertex
 fn vs_main(@builtin(vertex_index) i: u32, @location(0) center: vec3<f32>,
            @location(1) half_size: vec2<f32>, @location(2) color: vec4<f32>,
@@ -84,6 +108,8 @@ fn vs_main(@builtin(vertex_index) i: u32, @location(0) center: vec3<f32>,
            @location(14) old_spin: vec2<f32>,
 #endif
            ) -> QuadOut {
+
+#endif
     var corner = vec2<f32>(-1.0, -1.0);
     if (i == 1u || i == 4u || i == 5u) { corner.x = 1.0; }
     if (i == 2u || i == 3u || i == 5u) { corner.y = 1.0; }
@@ -247,7 +273,7 @@ fn tube_particle_light(k: u32, world: vec3<f32>, n: vec3<f32>, scatter: f32, spi
     var atten = scattered(n, -t.end * away, scatter) * window * window * area / (3.14159265 * max(t.past, 0.04));
     let slot = lights[k].color_shadow.w;
     if (atten > 0.0 && slot >= 0.0) {
-        atten = atten * slot_shadow(u32(slot) + local_shadow_face(to, vec4<f32>(0.0), 0.0), world, n, length(to), spin);
+        atten *= tube_shadow(slot, to, tube.xyz, world, n, spin);
     }
     return lights[k].color_shadow.rgb * atten;
 }

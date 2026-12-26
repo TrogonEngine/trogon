@@ -45,6 +45,9 @@ func (r *Renderer) packetCamera(p *gfx.FramePacket, shadows bool) instanceCamera
 		return instanceCamera{}
 	}
 	v := &p.Views[0]
+	if v.Lens.SkinDiffusion {
+		return instanceCamera{}
+	} // the expanded frustum is known at view allocation
 	return cameraFrustum(v.Proj.Mul4(v.View), shadows)
 }
 

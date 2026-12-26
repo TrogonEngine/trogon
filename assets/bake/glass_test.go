@@ -39,3 +39,34 @@ func TestGlassMaterialRoundTrip(t *testing.T) {
 		t.Fatal("glass without blend mode accepted")
 	}
 }
+
+func TestMeasuredSpectra(t *testing.T) {
+	var f MaterialFile
+	if err := json.Unmarshal([]byte(`{"schema_version":1,"alpha_mode":"blend","glass_ior":1.5,"optics":{
+	"reflectance_spectrum":[0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1],
+	"emission_spectrum":[2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2],
+	"absorption_spectrum":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15],
+	"ior_spectrum":[1.6,1.6,1.6,1.6,1.6,1.6,1.6,1.6,1.5,1.5,1.5,1.5,1.5,1.5,1.5,1.5]}}`), &f); err != nil {
+		t.Fatal(err)
+	}
+	m, err := f.Material()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, b, err := assets.DecodeMaterial(assets.EncodeMaterial(assets.GUID{}, m), assets.DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, want := b.MaterialDesc(nil).Params.Optics, m.Optics
+	if *got.ReflectanceSpectrum != *want.ReflectanceSpectrum || *got.EmissionSpectrum != *want.EmissionSpectrum || *got.AbsorptionSpectrum != *want.AbsorptionSpectrum || *got.IORSpectrum != *want.IORSpectrum {
+		t.Fatal("lost baked spectrum")
+	}
+	for _, s := range []*gfx.Spectrum{want.ReflectanceSpectrum, want.EmissionSpectrum, want.AbsorptionSpectrum, want.IORSpectrum} {
+		x := s[4]
+		s[4] = -1
+		if _, err := f.Material(); err == nil {
+			t.Fatal("accepted bad band")
+		}
+		s[4] = x
+	}
+}

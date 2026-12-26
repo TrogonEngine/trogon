@@ -34,8 +34,8 @@ func TestReferenceDeformedSurface(t *testing.T) {
 	prev.Instances[0].Transform = mgl32.Translate3D(-.125, 0, 0)
 	now := []gfx.Instance{in}
 	s := r.previousSurfaces(prev, now, v)
-	got := s[0].vector(mgl32.Vec3{}, 0, .5, .25, 8, 8, 27)
-	if !got.ApproxEqualThreshold(mgl32.Vec2{2.5, -1.5}, 1e-4) {
+	got, depth := s[0].vector(mgl32.Vec3{}, 0, .5, .25, 8, 8, 27)
+	if depth != 1 || !got.ApproxEqualThreshold(mgl32.Vec2{2.5, -1.5}, 1e-4) {
 		t.Fatal("previous projected hit", got)
 	}
 	v.Lens.Cut = true

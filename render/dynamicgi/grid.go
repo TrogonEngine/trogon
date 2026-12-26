@@ -19,6 +19,7 @@ type Surface struct {
 	Center, U, V     mgl32.Vec3
 	Radius           float32
 	Albedo, Emission mgl32.Vec3
+	Channels         uint8 // shared with both incident light and shadow rays, zero means all
 }
 
 type coefficients = [4][3]float32

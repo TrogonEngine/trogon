@@ -12,15 +12,16 @@ import (
 )
 
 const (
-	portalShader      = "trogon.portal"
-	portalDepthShader = "trogon.portal_depth"
-	portalAirShader   = "trogon.portal_air"
+	portalMotionShader = "trogon.portal_motion"
+	portalShader       = "trogon.portal"
+	portalDepthShader  = "trogon.portal_depth"
+	portalAirShader    = "trogon.portal_air"
 
 	// The openings join the depth prepass, so that ambient occlusion, fog
 	// and the particles behind them agree on where they are.
 	passPortalDepth gfx.PassOrder = 181
 
-	portalStride = 7 * 16
+	portalStride = 10 * 16
 
 	// portalSkin is how far in front of a clip plane something must reach to
 	// be drawn: the other side of a doorway lies in the plane itself.
@@ -612,13 +613,20 @@ func (s *portalState) upload(r *Renderer, p *gfx.FramePacket) error {
 		if q.Mirror() && q.Fresnel > 0 {
 			face = min(q.Fresnel, 1)
 		}
-		rows := [7]mgl32.Vec4{right.Vec4(round), up.Vec4(1 / orOne(q.NormalScale)), pose.Col(3).Vec3().Vec4(max(q.Distortion, 0)),
+		rows := [10]mgl32.Vec4{right.Vec4(round), up.Vec4(1 / orOne(q.NormalScale)), pose.Col(3).Vec3().Vec4(max(q.Distortion, 0)),
 			{}, tint.Vec4(0), q.Fallback.Vec4(face), {}}
 		if q.Normal == 0 {
 			rows[2][3] = 0
 		}
 		if d.shows >= 0 {
 			e := &s.extra[int(d.shows)-s.own]
+			g := &r.views[d.shows]
+			rows[7] = mgl32.Vec4{float32(g.w), float32(g.h)}
+			if g.taa.velocity != 0 && r.temporal() && len(r.motion.batches) > 0 {
+				rows[7][2] = 1
+			}
+			inv := clippedProj(&s.views[d.shows]).Inv()
+			rows[8], rows[9] = inv.Row(2), inv.Row(3)
 			rows[3] = mgl32.Vec4{e.rect[0], e.rect[1], 1 / e.rect[2], 1 / e.rect[3]}
 			rows[4][3] = portalBlur(q.Roughness) // the shader's, once the levels are drawn
 			rows[6] = mgl32.Vec4{1, 1, 0, d.share}
@@ -676,6 +684,14 @@ func (r *Renderer) finishPortal(ctx *gfx.PassContext, t *viewTargets) error {
 		}
 	}
 	shown := &r.portals.extra[ctx.ViewIndex-r.portals.own]
+	if r.temporal() && shown.flip && shown.view == shown.root && len(r.motion.batches) > 0 {
+		if err := r.ensureVelocity(t); err != nil {
+			return err
+		}
+		if ok, err := r.drawMotionPass(ctx, t, t.taa.velocity, false, r.motion.batches, nil, nil); !ok || err != nil {
+			return err
+		}
+	}
 	if portalBlur(ctx.Packet.Portals[shown.portal].Roughness) == 0 {
 		return nil
 	}
@@ -700,11 +716,15 @@ func (r *Renderer) shownGroup(t *viewTargets, q *gfx.Portal) (gfx.BindGroupID, e
 	if _, ok := r.textures[q.Normal]; ok {
 		bend = q.Normal
 	}
-	key := [2]gfx.TextureID{src, bend}
+	motion := t.taa.velocity
+	if motion == 0 {
+		motion = r.shared.white
+	}
+	key := [3]gfx.TextureID{src, bend, motion}
 	if t.shown != 0 && t.shownKey == key {
 		return t.shown, nil
 	}
-	g, err := r.portalGroup(src, bend)
+	g, err := r.portalGroup(src, bend, t.depth, motion)
 	if err != nil {
 		return 0, err
 	}
@@ -713,8 +733,8 @@ func (r *Renderer) shownGroup(t *viewTargets, q *gfx.Portal) (gfx.BindGroupID, e
 	return g, nil
 }
 
-func (r *Renderer) portalGroup(src, bend gfx.TextureID) (gfx.BindGroupID, error) {
-	b := portalPassBindings{PortalView: src, PortalBend: bend, PortalSampler: r.shared.clampSampler, PortalRepeat: r.shared.matSampler}
+func (r *Renderer) portalGroup(src, bend, depth, motion gfx.TextureID) (gfx.BindGroupID, error) {
+	b := portalPassBindings{PortalDepth: depth, PortalMotion: motion, PortalView: src, PortalBend: bend, PortalSampler: r.shared.clampSampler, PortalRepeat: r.shared.matSampler}
 	return r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "portal", Layout: r.lay.portalPass, Entries: b.entries()})
 }
 
@@ -745,7 +765,7 @@ func (r *Renderer) encodePortals(ctx *gfx.PassContext, key gfx.PipelineKey) erro
 	}
 	if s.blank == 0 {
 		var err error
-		if s.blank, err = r.portalGroup(r.shared.white, r.shared.flatNormal); err != nil {
+		if s.blank, err = r.portalGroup(r.shared.white, r.shared.flatNormal, r.shared.capDepth, r.shared.white); err != nil {
 			return err
 		}
 	}
@@ -806,7 +826,7 @@ func (r *Renderer) setRole(t *viewTargets, role viewRole) {
 
 // portalJitter moves an extra view's samples with those of the view it ends
 // up in, whose temporal filter then also smooths the image in the opening.
-func (r *Renderer) portalJitter(f *gpuFrame, i int) {
+func (r *Renderer) portalJitter(p *gfx.FramePacket, f *gpuFrame, i int) {
 	e := &r.portals.extra[i-r.portals.own]
 	if int(e.root) >= len(r.views) {
 		return
@@ -828,6 +848,52 @@ func (r *Renderer) portalJitter(f *gpuFrame, i int) {
 		j = j.Mul(.25)
 	}
 	raster, undo := mgl32.Translate3D(j[0], j[1], 0), mgl32.Translate3D(-j[0], -j[1], 0)
+	f.TemporalJitter[0], f.TemporalJitter[1] = j[0], j[1]
+	if e.flip && e.view == e.root {
+		// Use the current crop on both sides of the displacement. Its
+		// translation then cancels, even if the visible rectangle shrinks.
+		old, _ := throughPortal(&p.Portals[e.portal], h.last.view)
+		f.MotionPrevious = f.Proj.Mul4(old)
+	}
 	f.Proj, f.ViewProj = raster.Mul4(f.Proj), raster.Mul4(f.ViewProj)
 	f.InvProj, f.InvViewProj = f.InvProj.Mul4(undo), f.InvViewProj.Mul4(undo)
+}
+
+// fillRayOpenings also includes openings that only secondary rays see.
+// Each row maps world space directly into aperture coordinates in [-1,1].
+func fillRayOpenings(f *gpuFrame, openings []gfx.Portal) {
+	count := 0
+	for i := range openings {
+		q := &openings[i]
+		_, at, n, ok := portalCorners(q)
+		if !ok || !finite(q.Tint[:]...) || !finite(q.Exit[:]...) {
+			continue
+		}
+		in := rigidPose(q.Transform)
+		x, y := in.Col(0).Vec3().Mul(2/q.Size[0]), in.Col(1).Vec3().Mul(2/q.Size[1])
+		tint := q.Tint
+		if tint == (mgl32.Vec3{}) {
+			tint = mgl32.Vec3{1, 1, 1}
+		}
+		transfer := in.Mul4(mgl32.Scale3D(1, 1, -1))
+		if !q.Mirror() {
+			if mgl32.Abs(q.Exit.Det()) < 1e-9 {
+				continue
+			}
+			transfer = rigidPose(q.Exit).Mul4(mgl32.Scale3D(-1, 1, -1))
+		}
+		r := &f.Openings[count]
+		r.Plane = n.Vec4(-n.Dot(at))
+		r.Across = x.Vec4(-x.Dot(at))
+		r.Upright = y.Vec4(-y.Dot(at))
+		r.Transfer = transfer.Mul4(in.Inv())
+		r.Tint = tint.Vec4(1)
+		if q.Round {
+			r.Tint[3] = 2
+		}
+		count++
+		if count == len(f.Openings) {
+			break
+		}
+	}
 }

@@ -167,6 +167,31 @@ fn turned(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
     return v+q.w*t+cross(q.xyz,t);
 }
 
+// Conservative advancement, matching clothSweep in cloth_solver.go.
+// xyz is the entry normal in body space, w the correction at the end.
+fn cloth_sweep(old: vec3<f32>, next: vec3<f32>, half: vec3<f32>, a: vec4<f32>, b: vec4<f32>, reach: f32) -> vec4<f32> {
+    let delta = next-old;
+    let speed = length(delta) + 4.0*length(b-a)*length(half);
+    if speed < max(0.5*reach,1e-7) { return vec4<f32>(0.0); }
+    let final_pos = turned(vec4<f32>(-b.xyz,b.w),next);
+    var t = 0.0;
+    for (var j=0u; j<24u; j++) {
+        let turn = normalize(mix(a,b,t));
+        let x = turned(vec4<f32>(-turn.xyz,turn.w),old+delta*t);
+        let out = x-clamp(x,-half,half);
+        let l = length(out);
+        let gap = l-reach;
+        if gap <= 1e-6 {
+            if l<1e-8 || (t==0.0 && gap < -1e-5) { break; }
+            let n = out/l;
+            return vec4<f32>(n,reach+dot(n,x-out-final_pos));
+        }
+        t += gap/speed;
+        if t>=1.0 { break; }
+    }
+    return vec4<f32>(0.0);
+}
+
 @compute @workgroup_size(64)
 fn cs_cloth_finish(@builtin(global_invocation_id) id: vec3<u32>) {
     let n = cloth.counts.x;
@@ -198,7 +223,13 @@ fn cs_cloth_finish(@builtin(global_invocation_id) id: vec3<u32>) {
             var out = q-core;
             var depth = 0.0;
             let l = dot(out,out);
-            if (l > 0.0) {
+            let from_at = mix((*shape).at.xyz,(*shape).at_now.xyz,cloth_step.from_time);
+            let from_turn = normalize(mix((*shape).turn,(*shape).turn_now,cloth_step.from_time));
+            let hit = cloth_sweep(prior-from_at,p-at,half,from_turn,turn,reach);
+            if (hit.w > 0.0) {
+                out = hit.xyz;
+                depth = hit.w;
+            } else if (l > 0.0) {
                 if (l >= reach*reach) { continue; }
                 let d = sqrt(l);
                 out /= d;
@@ -216,8 +247,6 @@ fn cs_cloth_finish(@builtin(global_invocation_id) id: vec3<u32>) {
             let normal = turned(turn,out);
             p += normal*depth;
             // Friction holds the point to the surface as it moves.
-            let from_at = mix((*shape).at.xyz,(*shape).at_now.xyz,cloth_step.from_time);
-            let from_turn = normalize(mix((*shape).turn,(*shape).turn_now,cloth_step.from_time));
             var slip = p-prior-(at+turned(turn,q)-from_at-turned(from_turn,q));
             slip -= normal*dot(slip,normal);
             p -= slip*min(1.0,(*shape).half.w*depth/max(length(slip),1e-20));

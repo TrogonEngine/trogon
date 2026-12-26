@@ -1,8 +1,8 @@
 # High-end rendering
 
-Run these commands from the render module in the engine workspace. Use matching
-revisions of the core, GPU and platform modules. All features here are opt-in.
-Only the three native upscalers need a separate bridge build. The Go application
+Run these commands from the `render` directory of the engine repository.
+All features here are opt-in.
+The three native upscalers use separate bridge builds. The Go application
 can still use `CGO_ENABLED=0`.
 
 ## DLSS, XeSS and MetalFX
@@ -15,6 +15,8 @@ Disable spatial upscaling. Use one of the following methods before drawing.
 | Method | Device | Bridge |
 | --- | --- | --- |
 | `r.SetDLSS(path)` | Vulkan on a supported NVIDIA GPU | `libtrogon_dlss.so` or `trogon_dlss.dll` |
+| `r.SetDLSSRayReconstruction(path)` | Vulkan, NVIDIA NGX denoising support, ray tracing enabled | DLSS bridge and DLSSD runtime |
+| `r.SetDLSSFrameGeneration(path)` | Vulkan, NVIDIA NGX generation support | DLSS bridge and DLSSG runtime |
 | `r.SetXeSS(path)` | Vulkan with XeSS requirements enabled at startup | `trogon_xess.dll` |
 | `r.SetMetalFX(path)` | Metal on a supported Mac | `libtrogon_metalfx.dylib` |
 
@@ -51,7 +53,76 @@ if err := r.SetXeSS(path); err != nil {
 
 The bridges process normalized display-linear RGBA16F after tone mapping and
 before UI composition. They receive finite depth, unjittered motion vectors,
-pixel jitter and a history reset bit. They implement super resolution only.
+pixel jitter and a history reset bit.
+
+### Ray reconstruction
+
+For [NGX Ray Reconstruction](https://github.com/NVIDIA/DLSS/blob/main/include/nvsdk_ngx_helpers_dlssd_vk.h)
+place the matching DLSSD runtime next to the DLSS bridge. Use the GPU
+module pinned in `go.mod`. Select
+`r.SetDLSSRayReconstruction(path)` and enable `Environment.RayTracing`.
+The renderer draws the opaque material pass at the depth buffer's allocation
+size, then unpacks only the active rectangle into linear diffuse, specular F0
+and world normal with roughness in alpha. Uncovered pixels receive zero
+reflectance. For blended PBR surfaces a second attachment holds the
+nearest layer, including six bits of coverage. A private depth prepass
+rejects hidden panes. The shader mixes reflectances and roughness by
+coverage and renormalizes the world normal. NGX receives three composited
+guides. Additional transparent layers, particle shaders and custom materials
+without a surface variant have no separate guide. This dispatch consumes the engine's
+display-linear image after its existing lighting filters. It does not
+replace the offline film denoiser.
+
+### Frame generation
+
+Build with `-tags trogon_framegen`. These
+two integrations each generate one intermediate frame. Use one at a time.
+
+**NVIDIA Vulkan.** Install the matching DLSS and DLSSG runtimes beside
+the bridge. Call `render.PrepareDLSSG(path)` before creating the device,
+then release the registration using the same sequence as PrepareXeSS above.
+Install `r.SetDLSSFrameGeneration(path)` to run Super Resolution followed by
+[NGX frame generation](https://github.com/NVIDIA/DLSS/blob/main/include/nvsdk_ngx_helpers_dlssg_vk.h).
+The second native pass reads the upscaled image, render-size motion and
+finite depth. It receives both directions of the unjittered clip transform.
+Draw an offscreen view, then call `FramePacer.Present` to composite the HUD
+and present each image. `InterpolateView` exposes the midpoint directly.
+The first frame and cuts do not yield a midpoint. If NGX reports generation
+unavailable (`errors.Is(err, errors.ErrUnsupported)`), install
+`r.SetDLSS(path)` between frames and render the real frame again.
+A failed device-extension request requires recreating the device after
+releasing preparation.
+
+**Intel Windows AMD64.** Provide a trusted absolute directory containing
+`libxess_fg.dll`, `libxell.dll` and their SDK dependencies. Request one
+opaque DX12 HWND window with continuous drawing and temporal AA. The
+[inline Intel integration](https://github.com/intel/xess/blob/main/doc/xess_fg_developer_guide_english.md)
+uses a proxy swapchain. No Vulkan preparation is involved.
+
+1. Before creating the window, call `session, err := render.PrepareXeSSFrameGeneration(dir)`.
+   Check the error. Assign `session` to `window.Config.FrameTiming`.
+   Use `defer session.Cancel()` to release unused preparation if startup fails.
+2. After the device and renderer start, call `session.Cancel()` and check
+   `r.SetXeSSFrameGeneration(session)`. The window drives XeLL markers
+   around simulation and presentation. Custom loops must call
+   `session.BeginFrame()`, run simulation, call `session.EndSimulation()`,
+   render and present. Call `session.Abort()` if a draw fails or is skipped.
+3. The engine supplies a pre-UI copy in the swapchain format, finite R32
+   depth and RG16 motion. Intel copies them during command recording.
+   Present the ordinary frame once. The proxy handles interpolation, UI
+   separation and pacing. Inspect `session.Status()` after Present.
+   For native qualification, verify `Enabled == 1`, `Result == 0` and
+   `Frames == 2` on continuous motion after warmup. Check a cut, a window
+   resize and HUD edges. Missing tags disable generation.
+4. To stop tagging call `r.SetXeSSFrameGeneration(nil)`. The proxy and
+   XeLL contexts live until the surface is released. A new swapchain after
+   device loss needs a fresh session. If creation fails, cancel the pending
+   session and create an ordinary DX12 window without timing hooks.
+
+The Linux Vulkan test `TestXeSSFrameInputs` checks the actual depth, motion,
+HUD and pre-UI pixels, stopping before the DX12 call. The companion
+`xefg.TestFrameTimeline` uses an instrumented test driver. Both native
+generation paths still need successful interpolation on supported hardware.
 
 ### Building a bridge
 
@@ -77,6 +148,23 @@ cmake -S tools/temporalsr -B build/xess -A x64 -DXESS_SDK=C:/SDKs/xess
 cmake --build build/xess --config Release
 ```
 
+To build and test XeSS together on Windows x64, use a Visual Studio C++
+installation, the Vulkan SDK, CMake and a local Intel XeSS SDK.
+
+```powershell
+cmake -DXESS_SDK=C:/SDKs/xess -P tools/temporalsr/check-xess.cmake
+```
+
+The script builds in a new directory, copies the matching runtime beside
+the test executable and runs only the XeSS provider. It checks motion,
+camera cuts, resizing, a second independent HDR10 view and detachment.
+It rejects a missing or skipped test. A Windows kit can carry a matching
+`render.test.exe` beside the script and bridge sources to run without Go.
+Keep `xess.log` and `driver.log` from the directory printed by the script.
+Use `cmake -DCHECK_LOG=path/to/xess.log -P tools/temporalsr/check-xess.cmake`
+to check a saved log on another computer. A log check cannot establish
+that the run used native Windows.
+
 For [Apple MetalFX](https://developer.apple.com/documentation/metalfx/mtlfxtemporalscaler),
 use the macOS SDK with MetalFX and an Objective-C++ compiler.
 
@@ -90,17 +178,24 @@ To build and test MetalFX in one step on a Mac, run
 `bash tools/temporalsr/check-metalfx.sh`. This uses the macOS SDK from
 [Apple's command-line tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/).
 The script also checks neural sampling, cutout and blended visibility,
-multi-view splats, spectral dispersion, absorption and glass shadows.
+multi-view splats, spectral dispersion, glass shadows, focused light,
+denoising and recovery of damaged EXR frames.
 It prints the path to a temporary directory containing the bridge and logs.
-For an offline check, place the script, `metalfx.mm`, `frame.h` and a
-matching `render.test` in one folder. Build the Apple silicon executable with
-`CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go test -c -o render.test .`.
+For an offline check, place the script, `metalfx.mm`, `frame.h`, `render.test`
+and `film.test` in one folder. Build the two Apple silicon executables
+from the `render` directory.
+
+```sh
+CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go test -c -o render.test .
+CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go test -c -o film.test ../film
+```
+
 The offline folder needs no Go installation on the Mac.
 
 To exercise motion, camera cuts, a resolution change, two Vulkan views and detachment, set
-`GOD3_GFX_BACKEND` to `vulkan` or `metal`, and set `TROGON_DLSS`, `TROGON_XESS`
+`GOD3_GFX_BACKEND` to `vulkan` or `metal`, and set `TROGON_DLSS`, `TROGON_DLSSD`, `TROGON_DLSSG`, `TROGON_XESS`
 or `TROGON_METALFX` to the absolute bridge path. Run
-`go test -count=1 -v -run TestNativeSuperResolution .`. Unconfigured cases skip.
+`go test -tags trogon_framegen -count=1 -v -run TestNativeSuperResolution .`. Unconfigured cases skip.
 
 ## HDR10 output
 
@@ -113,8 +208,23 @@ receives static mastering metadata for the selected peak.
 
 ```sh
 go run ./cmd/looks -hdr10 -white 203 -peak 1000 -ui 160
+go run ./cmd/looks -hdr10 -duration 15s -min-presents 30
 go run ./cmd/looks -hdr10 -out captures
 ```
+
+For a timed check, keep the desktop unlocked and the window visible on
+the HDR display. The duration includes startup and shader compilation.
+The second command requires 30 completed window presentations and reports
+the adapter, format, dimensions and surface losses. An initial frame can
+be accepted even if the compositor stops updating a hidden window. Use
+the display's HDR indicator to check the physical output. The logged
+white and peak levels come from the renderer settings. Measuring panel
+brightness requires a light meter.
+
+If startup reports `library texture format Undefined` after Vulkan selected
+HDR10, check that the platform's GPU context exposes `RGB10A2Unorm`.
+Run `go test -run TestHDRSurfaceFormats github.com/trogonengine/platform`
+with the same Go workspace as the renderer.
 
 For offscreen output set `render.Config.ColorFormat` to
 `gfx.FormatRGB10A2Unorm`. The final pass composites the UI in linear light,
@@ -126,6 +236,20 @@ and ten significant bits per channel. The demo's `-hdr10 -out` writes both
 forms, for example `neutral.png` and `neutral.hdr.png`. Use a viewer that
 recognizes the PNG `cICP` chunk for the latter. An offscreen capture checks
 the rendered signal. Physical HDR presentation still needs a compatible display.
+
+## Native ray query builds
+
+Build with `-tags trogon_rayquery` using the module revisions in the [verification ledger](../../docs/graphics-implementation.md). Configure `HardwareRayQueries: true` and check `HardwareRayQueriesActive()` after a settled frame. The device needs the query feature and acceleration limits. DX12 requires DXR tier 1.1 and Shader Model 6.5. Unsupported devices continue to use compute traversal.
+
+On each target machine, run the tagged tests `TestNativeRayShadowPixels`, `TestNativeRayReflection`, `TestNativeMovingRayHistory` and `TestNativeRayBuildTimings` with `GOD3_GFX_BACKEND` set to `dx12`, `metal` or `vulkan`. The native shader compilation test is also available on Linux. Record execution separately from cross-compilation.
+
+## Reflected particles and moving hits
+
+Enable temporal AA and ray tracing, then provide stable `MotionID` values for moving objects. Before reflection shading, the renderer rasterizes the current opaque motion field. Ray hits and receivers use this field to recover previous positions, including joint and morph deformation. Negative validity flags, failed depth tests and camera cuts reject history.
+
+The real-time reflection ray sorts soft billboard discs, streaks, oriented cards and blended meshes front to back. Additive particles contribute light without blocking the environment. Offscreen particles remain in the acceleration data. The analytic particle path uses packet colour and shape. It does not evaluate custom particle shaders, atlases, camera-depth collisions, mesh emitters or Gaussian splats. Simulation follows the packet clock, including bursts, trails and acceleration fields.
+
+For native build timings, build with `-tags trogon_rayquery` and capture a frame with `ProfileFrame`. On timestamp-capable devices the optional `CreateRaySceneTimed` driver method reports BLAS build or refit and TLAS build intervals. Unchanged scenes omit both. Each capture synchronizes for query readback.
 
 ## Aperture and spectral tracing
 
@@ -156,6 +280,26 @@ responses at each bounce and converts the result with a calibrated
 [CIE 1931 observer](https://cie.co.at/datatable/cie-1931-colour-matching-functions-2-degree-observer).
 Both switches also work independently on `film.Job` for EXR sequences.
 
+### Authored spectra
+
+In `ReferenceSettings.Spectral` mode, `gfx.MaterialOptics` accepts four optional
+`*gfx.Spectrum` arrays. Each has 16 values from 400 to 700 nm, 20 nm apart.
+The shader interpolates at the sampled wavelength. In a `.material` file,
+put these arrays under `optics`.
+
+| Key | Meaning |
+| --- | --- |
+| `reflectance_spectrum` | Factor from 0 to 1 multiplying base reflectance or glass tint |
+| `emission_spectrum` | Nonnegative factor multiplying emission |
+| `absorption_spectrum` | Glass attenuation coefficient per metre, overriding RGB absorption |
+| `ior_spectrum` | Glass refractive index from 1 to 3, overriding the Abbe fit |
+
+For absolute reflectance or emission curves, set the corresponding RGB
+factor to white. Keep the glass IOR and blend mode on glass materials.
+Each present curve adds 64 bytes to the ray material record. The RGB
+renderer uses the ordinary parameters. Real-time dispersed paths use
+the curves only once they carry a sampled wavelength.
+
 ### Glass and dispersion
 
 Use `gfx.AlphaBlend` with a nonzero `GlassIOR`. For a closed prism, sphere
@@ -163,6 +307,8 @@ or bottle, set `SolidGlass` and give every face an outward normal. The
 reference tracer follows the ray through the mesh and measures the distance
 travelled inside it. A flat window uses `SolidGlass: false` and the authored
 `Thickness` in metres. Its two parallel faces count as one scattering event.
+
+For frosted glass, try `Roughness: .3` to `.55`. The green metallic-roughness channel modulates this value. Values up to .045 keep polished refraction. The reference tracer, traced lighting and photon pass sample visible GGX facets for both reflection and transmission. Sheets use a rough front and flat back. Closed meshes sample both interfaces. This is a single-scattering model. At high roughness, blocked paths and internal reflections can darken the result. Straight shadow rays continue to approximate transmission with the geometric normal.
 
 ```go
 glass, err := r.CreateMaterial(&gfx.MaterialDesc{
@@ -188,8 +334,16 @@ transmissive volumes with a positive thickness factor. In a native
 Use at least three bounces to see an emitter through a closed solid. The
 tracer samples [Fresnel reflection and refraction](https://www.pbr-book.org/4ed/Reflection_Models/Specular_Reflection_and_Transmission),
 including total internal reflection. Absorption coefficients are per metre.
-The reference model assumes smooth interfaces. Direct light rays travel in
-straight lines through tinted shadows, so the model does not focus caustics.
+At eight or more RGB samples or 128 or more spectral samples, pixels
+whose centre ray hits glass first divide the paths between reflection
+and transmission at the first two bounces. Each branch is weighted by
+its Fresnel contribution and the fraction of paths assigned to it.
+This keeps weak reflections visible without adding paths. The raw
+capture uses the same sampling scheme with denoising on and off.
+
+The reference model assumes smooth interfaces. By default, direct light
+travels straight through tinted shadows. Enable [offline caustics](caustics.md#offline-captures)
+to follow the focused light onto other surfaces.
 Depth, normal, motion and object ID still describe the opaque or masked
 surface behind blended glass.
 
@@ -213,12 +367,61 @@ At 1920 x 1080 on an RTX 3070 Ti, glass over a third of the picture cost
 go run -tags trogon_rayquery ./cmd/rays -scene optics -abbe 14 -dispersion
 ```
 
-Run the comparison from the renderer module. Both halves use the same
+Run the comparison from the `render` directory. Both halves use the same
 lighting, geometry and camera. RGB is on the left and spectral is on the right.
+By default the command filters indirect light using the 256 paths it
+already traces per pixel. Add `-raw` to save the same samples unfiltered.
 
 ```sh
-go run ./cmd/prism -width 880 -samples 1024 -abbe 18 -out prism.png
+go run ./cmd/prism -out prism.png -raw prism-raw.png
 ```
+
+With `-photons`, both halves use spectral tracing. The left shows the
+straight shadow of a glass sphere and the right shows the focused light.
+
+```sh
+go run ./cmd/prism -width 800 -samples 256 -passes 12 -abbe 9 -photons 131072 -out caustics.png
+```
+
+The sample and photon budgets apply to each pass. The command above traces
+3,072 paths per pixel across 12 independent captures. Use `-denoise=false`
+to output the unfiltered mean. With just one pass of 16 samples the spectral
+view has only one complete spectrum, so Prism leaves the output unfiltered
+and prints a warning.
+
+Use `-single` to trace only the right-hand view and skip the comparison.
+With photons enabled, this gives a spectral still with focused sunlight.
+The optional raw PNG has the same dimensions and uses the same paths.
+
+```sh
+go run ./cmd/prism -single -width 800 -abbe 9 -photons 131072 -out focused.png -raw raw.png
+```
+
+For custom still previews, create a `render.ReferencePreview`, call
+`preview.Add(frame)` on each equal-sized reference capture with a distinct
+seed, then resolve `preview.Beauty(true)` before tone mapping. Keep the
+camera, geometry and lighting fixed. The filter uses variation across
+captures to smooth indirect light while respecting changes in object ID,
+layer count, surface normal and colour. Direct light and visible emission
+retain their unfiltered averages. Fine indirect detail can soften.
+
+For an offscreen capture, choose `render.ReferenceSettings.DenoisePasses`.
+
+- Zero selects one unfiltered pass.
+- One estimates noise within the existing pass. Use at least two RGB paths
+  or 32 spectral paths. A spectral observation covers 16 wavelengths.
+  When glass paths share a sampling decision, the filter compares
+  independent groups of 4–8 observations. It also checks for isolated
+  noisy pixels against neighbours on the same surface. Small indirect
+  highlights can still soften.
+- With 2–64 passes, `TraceReference` prepares the scene once, varies the
+  path and photon seeds, and estimates noise across independent captures.
+
+`ReferenceFrame.Denoised` holds the filtered linear RGB when enabled.
+`ReferencePixel.Beauty()` still gives the unfiltered mean. The same
+setting on [film jobs](../../film/README.md#reducing-noise)
+filters each shutter sample separately. The EXR contains filtered RGB,
+an unfiltered `Raw` layer and the original lighting passes.
 
 On Vulkan devices with hardware ray queries, add `-tags trogon_rayquery`
 between `go run` and `./cmd/prism` to enable the native traversal path.
@@ -254,33 +457,47 @@ Choose a decode path based on the device and the size of the asset.
   the application can retry on the CPU. Ray coverage and automatic GI
   retain a CPU alpha plane or a lighting proxy when needed.
 - `r.UploadNeuralBaseColor(label, data)` keeps the model and encoded blocks
-  in a GPU storage buffer. The fragment shader reconstructs the texels it
+  in a linear word texture. The fragment shader reconstructs the texels it
   samples, wraps UVs and filters between mip levels in linear light.
   This saves memory at the cost of additional work per fragment. Use the
   handle as `Textures.BaseColor` on built-in PBR or unlit materials.
-  Opaque, masked and blended materials can share one texture. Normal,
-  metallic and roughness maps stay independent.
+  Opaque, masked and blended materials can share one texture.
+- `r.UploadNeuralMaterial` keeps any subset of five maps compressed in
+  their original slots. Each channel keeps its own decoder and UVs.
+  Use linear data for normals, metallic-roughness and occlusion. Alpha
+  comes directly from the compressed base color.
 
-The first two paths create ordinary RGBA8 textures. The third uses a small
-RGBA8 proxy for reflected color, indirect lighting and decal projectors.
-Each proxy dimension is at most 128 texels and normally one quarter of the
-retained texture dimension.
+```go
+maps, err := r.UploadNeuralMaterial("stone", render.NeuralMaterial{
+    BaseColor: colorData, Normal: normalData, MetallicRoughness: packedData,
+    Occlusion: occlusionData, Emissive: emissiveData,
+})
+if err != nil {
+    return err
+}
+desc.Textures = maps
+```
 
-If any retained mip contains transparency, the renderer also reconstructs a
-single-channel R8 texture at the retained resolution. Color, depth, shadows,
-picking and motion vectors use the same hardware-filtered alpha. Ray tracing
-keeps the highest retained alpha plane on the CPU. Completely opaque chains
-skip the R8 allocation, even when the material uses a uniform opacity.
+The five handles can be used separately in their original slots and mixed
+with ordinary textures. Use one compressed set per material. Destroy each
+nonzero texture after its last use. Each handle owns one packed texture.
+Under tight budgets the renderer drops top mips across the set.
 
-The renderer counts all three allocations against the texture budget and can
-drop the largest mips. The following sizes are for a complete 512×512 chain.
-They exclude driver overhead and any CPU copy. Small textures can grow.
+Depth, picking, shadows, motion and decal projectors sample the same
+packed words as the material. A neural decal uses the projector pass
+to avoid baking decoded copies into a decal atlas. When ray tracing is
+enabled the ray material buffer holds one additional compressed copy per
+referenced map. Alpha and colour share a single offset. No RGBA tile or
+R8 coverage plane is generated for these handles. Automatic GI, when
+enabled, consumes a CPU-only sample grid bounded to 128×128.
 
-| GPU representation | Bytes | Savings vs. RGBA8 |
-| --- | ---: | ---: |
-| RGBA8 | 1,398,100 | — |
-| Encoded blocks and proxy | 415,620 | 70% |
-| Encoded blocks, proxy and R8 alpha | 765,145 | 45% |
+| GPU representation for one 512×512 mip chain | Bytes |
+| --- | ---: |
+| RGBA8 | 1,398,100 |
+| Packed model including row padding | 350,192 |
+
+These counts exclude the ray buffer and driver overhead. Very small maps
+can grow because the model has a fixed header.
 
 For a base map, try compressed sampling first and handle an
 unsupported device separately from malformed input or an allocation error.
@@ -308,8 +525,7 @@ destroying the last material that uses the handle.
 
 Alpha matches the decoded TNTC image. Compression is lossy, so inspect
 cutout edges against the original before shipping. Use an RGBA8 path for
-custom shaders, surface graphs, pre-lighting decal receivers, full-resolution
-projectors or hardware anisotropic filtering of RGB.
+custom shaders, surface graphs, pre-lighting decal receivers or hardware anisotropic filtering of RGB.
 
 For large square sRGB maps, use
 `virtualtexture.FromNeuralTexture(data, tile, side, repeat)`. The cache borrows
@@ -328,6 +544,7 @@ Use an output path for each angle you want to keep.
 go run ./cmd/splats -out trefoil.png
 go run ./cmd/splats -in point_cloud.ply -yaw 30 -pitch 12 -width 1280 -height 720 -out cloud.png
 go run ./cmd/splats -in scene.splat -out scene.png
+go run ./cmd/splats -in point_cloud.ply -pack compact.ply -out compact.png
 ```
 
 Use the matching loader in your game.
@@ -355,8 +572,9 @@ replace `DecodeSplat` with `DecodeGaussianPLY`. The loader accepts vertex-only
 PLY 1.0 files in ASCII or binary, in either byte order, with float32 properties.
 It reads position, log scale, WXYZ rotation, opacity logits and the three
 `f_dc_*` values. The optional `f_rest_*` set must contain 9, 24 or 45 values.
-The loader preserves source coordinates. Mesh PLYs and packed integer
-variants require conversion first.
+The loader preserves source coordinates. Convert mesh PLYs before import.
+
+The same loader detects [PlayCanvas compressed PLY](https://github.com/playcanvas/splat-transform/blob/main/src/lib/writers/write-compressed-ply.ts). It reads little-endian chunk bounds (12 or 18 floats), four packed words per vertex and optional byte harmonics through degree three. `DecodeGaussianPLY` expands editable CPU data. For rendering, call `id, err := r.AppendCompressedPLY(packet, data)` once. Reuse those billboards and call `r.DestroyTexture(id)` after the last frame. The packed GPU texture holds a 16-byte header, chunk bounds, vertex records and byte harmonics. The vertex shader evaluates the view-dependent lobes. CPU sort records retain bounds and indices. Each view uploads only four bytes per visible splat. `render.EncodeCompressedPLY(cloud)` and `splats -pack` export a new file. `splats -resident=false` selects the decoded path for comparison. Pack spatial neighbours together for tighter position and log-scale bounds within each 256-point group. The encoder preserves input order and expects a common harmonic degree. Supply either plain linear colors or white-tinted SH with non-DC coefficients in [−4, 4]. Quantization is lossy.
 
 To author view-dependent color directly, set `Gaussian.SH` to 1, 4, 9 or
 16 RGB coefficients ordered by degree and then by increasing order within

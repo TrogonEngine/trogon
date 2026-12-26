@@ -220,7 +220,7 @@ func (SceneLight) Schema() core.ComponentSchema {
 			{ID: 10, Name: "two_sided", Kind: core.KindBool, Class: core.Authored, Doc: "TwoSided makes an area light glow on its back too."},
 			{ID: 11, Name: "profile", Kind: core.KindVec4, Class: core.Authored, Min: 0, HasMin: true, Max: 1, HasMax: true, Doc: "Profile gives four angular brightness samples. Zero leaves the default distribution."},
 			{ID: 12, Name: "pattern", Kind: core.KindUint, Class: core.Authored, Min: 0, HasMin: true, Max: 65535, HasMax: true, Doc: "Pattern is a spot light's 4 by 4 projection mask, row-major from top left."},
-			{ID: 13, Name: "volumetric", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 16, HasMax: true, Doc: "Volumetric controls the strength of point or spot light scattering in fog."},
+			{ID: 13, Name: "volumetric", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 16, HasMax: true, Doc: "Volumetric controls the strength of local light scattering in fog."},
 			{ID: 14, Name: "temperature", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 25000, HasMax: true, Unit: "K", Doc: "Temperature tints Color by a colour temperature ([KelvinRGB]) without"},
 			{ID: 15, Name: "channels", Kind: core.KindUint, Class: core.Authored, Doc: "Channels are the light channels it lights, one per bit; 0 is every"},
 			{ID: 16, Name: "image", Kind: core.KindUint, Class: core.Authored, Max: 63, HasMax: true, Doc: "Image is the picture it sends out, counted from 1 in the renderer's"},

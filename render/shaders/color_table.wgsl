@@ -1,4 +1,4 @@
-// 3D colour tables, on display-referred Rec. 709 with the sRGB curve, 0 to 1.
+// Scene and display colour tables share one set of look bindings.
 
 fn table_entry(i: u32) -> vec3<f32> {
     let e = look_tables[i];
@@ -49,10 +49,12 @@ fn table_look(rgb: vec3<f32>) -> vec3<f32> {
     var sum = vec3<f32>(0.0);
     var left = 1.0;
     for (var k = 0u; k < look.info.x; k = k + 1u) {
+        if look.table_scale[k].w>0.0 {continue;}
         let w = look.table_min[k].w;
         sum += w * clamp(table_cube(k, table_curve(k, c)), vec3<f32>(0.0), vec3<f32>(1.0));
         left -= w;
     }
+    if left==1.0 {return rgb;}
     return from_srgb(sum + max(left, 0.0) * c);
 }
 
@@ -62,4 +64,30 @@ fn table_highlight(rgb: vec3<f32>) -> vec3<f32> {
     let peak = max(rgb.r, max(rgb.g, rgb.b));
     if (peak <= 0.0) { return rgb; }
     return peak * table_look(rgb / peak);
+}
+
+// ARRI Log C3 EI 800, exposure values. Only the transfer changes.
+// See the Log C Curve in VFX, March 2017, page 9.
+fn logc3_encode(c:vec3<f32>)->vec3<f32>{
+    let positive=max(c,vec3<f32>(0.0));
+    return select(5.367655*positive+0.092809,
+        (0.247190/3.321928095)*log2(5.555556*positive+0.052272)+0.385537,
+        positive>vec3<f32>(0.010591));
+}
+
+fn logc3_decode(c:vec3<f32>)->vec3<f32>{
+    let low=(c-0.092809)/5.367655;
+    let high=(exp2((min(c,vec3<f32>(1.5))-0.385537)*(3.321928095/0.247190))-0.052272)/5.555556;
+    return max(vec3<f32>(0.0),select(low,high,c>vec3<f32>(0.149658)));
+}
+
+fn table_scene(rgb:vec3<f32>)->vec3<f32>{
+    var result=rgb;
+    for(var k=0u;k<look.info.x;k++){
+        if look.table_scale[k].w==0.0 {continue;}
+        let encoded=logc3_encode(rgb);
+        let graded=logc3_decode(table_cube(k,table_curve(k,encoded)));
+        result+=look.table_min[k].w*(graded-rgb);
+    }
+    return max(result,vec3<f32>(0.0));
 }

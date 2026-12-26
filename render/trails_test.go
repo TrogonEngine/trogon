@@ -281,3 +281,42 @@ func TestTrailsRefuse(t *testing.T) {
 		}
 	}
 }
+
+func TestTrailStreaming(t *testing.T) {
+	s := newStage(t, 64, 64, Config{TrailGrid: 128, TrailCacheBlocks: 32, DisableRayTracing: true})
+	needsCompute(t, s.r)
+	field := gfx.TrailField{Size: 8, Fill: .01}
+	visit := func(at float64, seconds float64, serial uint64, depth float32) float32 {
+		t.Helper()
+		field.Origin[0] = at
+		field.Seconds = seconds
+		s.p.Trails = field
+		s.p.TrailStamps = nil
+		if serial > 0 {
+			s.p.TrailStamps = []gfx.TrailStamp{{Serial: serial, From: mgl32.Vec3{-.5, 0, 0}, To: mgl32.Vec3{.5, 0, 0}, Half: mgl32.Vec2{.2}, Depth: depth, Wall: 2}}
+		}
+		s.draw()
+		h, _ := trailMap(t, s.r)(0, 0)
+		return h
+	}
+	a := visit(0, 0, 1, .12)
+	b := visit(80000, 1, 2, .08)
+	field.Level = .1
+	noLeak := visit(-100000, 2, 0, 0)
+	restored := visit(0, 3, 0, 0)
+	other := visit(80000, 4, 0, 0)
+	t.Logf("before %.5f %.5f, empty %.5f, restored %.5f %.5f", a, b, noLeak, restored, other)
+	decay := func(h float32, n int) float32 {
+		for range n {
+			h = h*float32(math.Exp(-.1)) + .01
+		}
+		return h
+	}
+	if !(a < -.1 && b < -.06 && noLeak == 0 && within(restored, decay(a+.01, 2), .0001) && within(other, decay(b, 3), .0001)) {
+		t.Error("streaming changed track depth or weather")
+	}
+	field.Reset++
+	if visit(0, 5, 0, 0) != 0 || visit(80000, 6, 0, 0) != 0 {
+		t.Error("reset retained cached tracks")
+	}
+}

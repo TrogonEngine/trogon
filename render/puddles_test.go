@@ -156,3 +156,36 @@ func TestSharpenThroughFog(t *testing.T) {
 		}
 	}
 }
+
+func TestVulkanPuddleOffscreen(t *testing.T) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("requires Vulkan")
+	}
+	s := newStage(t, 192, 128, Config{AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true})
+	s.look(mgl32.Vec3{0, 1, 0}, mgl32.Vec3{0, .55, -1})
+	s.p.Environment.Climate = gfx.Climate{Puddles: 1, PuddleReflections: 1}
+	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Ambient: .02}
+	s.put(testscene.CubeMesh(), matte(.07), mgl32.Vec3{0, -.1, -8}, mgl32.Vec3{14, .1, 14})
+	s.p.Instances = append(s.p.Instances, gfx.Instance{Mesh: s.mesh(testscene.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{6, 0, 0, 1}), Transform: mgl32.Translate3D(0, 3, -7).Mul4(mgl32.Scale3D(3, 1, .1))})
+	v := s.p.Views[0]
+	c := v.Proj.Mul4(v.View).Mul4x1(mgl32.Vec4{0, 2, -7.1, 1})
+	if c[1] <= c[3] {
+		t.Fatal("sign is in view")
+	}
+	draw := func(mark bool) []byte {
+		s.p.Instances[1].ReflectInWater = mark
+		s.p.Frame++
+		return bytes.Clone(s.draw().Pix)
+	}
+	before, on, after := draw(false), draw(true), draw(false)
+	n := 0
+	for i := 0; i < len(on); i += 4 {
+		if int(on[i]) > int(before[i])+15 && on[i] > on[i+1]+10 {
+			n++
+		}
+	}
+	t.Logf("offscreen sign reached %d pixels", n)
+	if n < 25 || !bytes.Equal(before, after) {
+		t.Fatal("offscreen reflection missing or stale")
+	}
+}

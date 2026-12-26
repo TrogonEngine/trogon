@@ -35,3 +35,13 @@ fn liquid_away(pixel: vec2<i32>, d: f32) -> f32 {
     let q = frame.inv_proj * vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, d, 1.0);
     return -q.z / q.w;
 }
+// The entire simulation domain projects into this directional light map,
+// including particles outside the camera frustum.
+fn liquid_light_coord(p:vec3<f32>)->vec4<f32>{
+    let f=frame.sun_dir.xyz;
+    let side=normalize(cross(f,select(vec3<f32>(0,1,0),vec3<f32>(0,0,1),abs(f.y)>0.98)));
+    let up=cross(f,side);
+    let offset=p-0.5*(liquid.hi.xyz+liquid.lo.xyz);
+    let scale=1.0/(0.5*length(liquid.hi.xyz-liquid.lo.xyz)+2.0*liquid.look.x);
+    return vec4<f32>(dot(side,offset)*scale,dot(up,offset)*scale,dot(f,offset),scale);
+}

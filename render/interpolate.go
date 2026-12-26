@@ -9,7 +9,7 @@ import (
 const interpolateShader = "trogon.interpolate"
 
 // InterpolateView renders the midpoint between the last two successful
-// temporal frames. The returned texture contains sRGB bytes in RGBA8Unorm,
+// temporal frames. The texture uses RGBA8 sRGB for SDR or the view’s HDR format,
 // before HUD composition. It belongs to the renderer and is valid until the
 // next Render or quality change. No CPU pixel transfer or history advancement.
 // A missing pair (including a camera cut) returns ok=false.
@@ -31,16 +31,25 @@ func (r *Renderer) InterpolateView(i int) (id gfx.TextureID, ok bool, err error)
 	if err := r.throttle(); err != nil {
 		return 0, false, err
 	}
+	format := gfx.FormatRGBA8Unorm
+	if t.outFormat == hdrFormat || t.outFormat == gfx.FormatRGB10A2Unorm {
+		format = t.outFormat
+	}
+	if h.generated != 0 && h.generatedFormat != format {
+		r.Defer(h.generated.Resource())
+		h.generated = 0
+	}
 	var pipe gfx.PipelineID
 	if r.adapter.Generate == nil {
-		key := fullscreenKey(interpolateShader, 0, gfx.FormatRGBA8Unorm)
+		key := fullscreenKey(interpolateShader, 0, format)
 		pipe, err = r.cache.Get(key)
 		if err != nil {
 			return 0, false, err
 		}
 	}
 	if h.generated == 0 {
-		h.generated, err = r.dev.CreateTexture(&gfx.TextureDesc{Label: "interpolated", Width: t.nativeBW, Height: t.nativeBH, Format: gfx.FormatRGBA8Unorm, Usage: gfx.TextureRenderTarget | gfx.TextureSampled | gfx.TextureCopySrc, Tag: gfx.MemRenderTarget})
+		h.generatedFormat = format
+		h.generated, err = r.dev.CreateTexture(&gfx.TextureDesc{Label: "interpolated", Width: t.nativeBW, Height: t.nativeBH, Format: format, Usage: gfx.TextureRenderTarget | gfx.TextureSampled | gfx.TextureCopySrc, Tag: gfx.MemRenderTarget})
 		if err != nil {
 			return 0, false, err
 		}
@@ -62,7 +71,7 @@ func (r *Renderer) InterpolateView(i int) (id gfx.TextureID, ok bool, err error)
 	c.Reset()
 	if r.adapter.Generate != nil {
 		d := h.adapterFrame
-		d.Scene, d.Previous, d.Output, d.OutputFormat, d.InputGroup = latest.color, h.frames[h.write].color, h.generated, gfx.FormatRGBA8Unorm, latest.pair
+		d.Scene, d.Previous, d.Output, d.OutputFormat, d.InputGroup = latest.color, h.frames[h.write].color, h.generated, format, latest.pair
 		if err := encodeAdapter(c, r.adapter.Generate, d); err != nil {
 			return 0, false, err
 		}

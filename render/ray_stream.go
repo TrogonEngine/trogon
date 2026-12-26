@@ -6,7 +6,9 @@ import "github.com/trogonengine/trogon/core/contracts/gfx"
 // vertex data, which is immutable from a successful update to the next one.
 type rayStream struct {
 	*liveGeometry
-	decoded uint64
+	decoded  uint64
+	cloth    gfx.BufferID
+	vertices []byte
 }
 type rayStreamInstance struct {
 	index    int
@@ -22,17 +24,32 @@ func (s *rtScene) registerStream(id gfx.MeshID, source *gfx.MeshData, live *live
 	s.bvh.add(bvhJob{id: id, m: source, live: true}, r.log)
 }
 
-func (v *rayStream) pose(d *rtDeform, gpu bool) uint64 {
+func (v *rayStream) pose(r *Renderer, d *rtDeform, gpu bool) (uint64, error) {
 	if v == nil {
-		return 0
+		return 0, nil
 	}
 	if !gpu && v.decoded != v.revision {
 		packed := v.host()
+		// A compute cloth has no CPU simulation. Read its submitted draw
+		// buffer once per changed pose, only on the portable ray path.
+		if v.cloth != 0 {
+			reader, ok := r.dev.(gfx.BufferReader)
+			if !ok {
+				return 0, gfx.ErrUnsupported
+			}
+			if len(v.vertices) != len(packed) {
+				v.vertices = make([]byte, len(packed))
+			}
+			if err := reader.ReadBuffer(v.cloth, 0, v.vertices); err != nil {
+				return 0, err
+			}
+			packed = v.vertices
+		}
 		for i := range d.vertices {
 			data := packed[i*meshVertexStride:]
 			d.vertices[i] = rtVertex{pos: readStreamVec(data), normal: readStreamVec(data[12:])}
 		}
 		v.decoded = v.revision
 	}
-	return v.revision
+	return v.revision, nil
 }

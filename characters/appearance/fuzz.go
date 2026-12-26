@@ -22,13 +22,14 @@ type FuzzRegion struct {
 // FuzzStyle describes the short fine hair on skin. The zero value gets the
 // defaults in the comments.
 type FuzzStyle struct {
-	Density float32 // hairs per cm², 90
-	Length  float32 // metres, .0015
-	Radius  float32 // of a hair at its root in metres, .00001
-	Lift    float32 // from 0 flat on the skin to 1 upright, .45
-	Flow    vec     // the way the hair lies, down
-	Color   vec     // linear, a fair brown
-	Regions []FuzzRegion
+	CastShadows bool    // include tapered strands in the light's shadow map
+	Density     float32 // hairs per cm², 90
+	Length      float32 // metres, .0015
+	Radius      float32 // of a hair at its root in metres, .00001
+	Lift        float32 // from 0 flat on the skin to 1 upright, .45
+	Flow        vec     // the way the hair lies, down
+	Color       vec     // linear, a fair brown
+	Regions     []FuzzRegion
 	// Map scales the density with red and the length with green, by the
 	// face's first UVs. It is linear RGBA8 of one mip level or more.
 	Map  *gfx.TextureData
@@ -101,7 +102,9 @@ func Fuzz(face *gfx.MeshData, style FuzzStyle) (*gfx.MeshData, gfx.MaterialDesc,
 	if len(hairs) == 0 {
 		return fail("no hair grows on this face")
 	}
-	return growFuzz(face, hairs, &style, stride, at), fuzzMaterial(style.Color), nil
+	mat := fuzzMaterial(style.Color)
+	mat.NoCastShadows = !style.CastShadows
+	return growFuzz(face, hairs, &style, stride, at), mat, nil
 }
 
 func fuzzMaterial(color vec) gfx.MaterialDesc {

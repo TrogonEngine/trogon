@@ -1,5 +1,9 @@
 #include "reflection_direction.wgsl"
 #include "photometry.wgsl"
+#include "world_trace.wgsl"
+
+#include "fire_visibility.wgsl"
+fn lighting_row(i:u32)->vec4<u32> {return ltc_table[i];}
 #include "projector.wgsl"
 // Metallic-roughness BRDF, shadows and lights for the opaque pass.
 #include "sun_shadow.wgsl"
@@ -288,8 +292,12 @@ fn ltc_fit(rough: f32, nv: f32) -> LtcFit {
 #include "light_extras.wgsl"
 #endif
 
-// area_light adds the area light at index k. Its shadow is seen from its
-// centre, its front's in its slot and its back's in the next.
+// Surface graphs with a flake distribution replace the unit gain.
+fn area_flakes(n:vec3<f32>,v:vec3<f32>,to:vec3<f32>,side:vec4<f32>,rough:f32)->vec3<f32> {
+    return vec3<f32>(1.0); // @area_flakes
+}
+
+// Area shadows use the front's slot followed by the back's.
 fn area_light(k: u32, world: vec3<f32>, n: vec3<f32>, v: vec3<f32>, diffuse: vec3<f32>, f0: vec3<f32>, rough: f32, spin: vec2<f32>, recovered: vec3<f32>) -> vec4<f32> {
     let at = lights[k].position_range;
     let shape = lights[k].direction_type;
@@ -330,6 +338,7 @@ fn area_light(k: u32, world: vec3<f32>, n: vec3<f32>, v: vec3<f32>, diffuse: vec
     }
     let polygon = area_shape(to, right, up, kind, n, v);
     let fit = ltc_fit(rough, dot(n, v));
+    let sparkle = area_flakes(n,v,to,half_side,rough);
 #ifdef TROGON_LIGHT_EXTRAS
     let picture = light_picture(k);
     if (picture > 0u) {
@@ -337,16 +346,75 @@ fn area_light(k: u32, world: vec3<f32>, n: vec3<f32>, v: vec3<f32>, diffuse: vec
         let shine = area_picture(fit.minv, polygon, front, picture) * (f0 * fit.lobe.x + (vec3<f32>(1.0) - f0) * fit.lobe.y) * (vec3<f32>(1.0) + recovered);
         let wash = diffuse * area_picture(level, polygon, front, picture);
         let color = lights[k].color_shadow.rgb * window;
-        return vec4<f32>(color * (wash + shine), skin_luma(color * wash));
+        return vec4<f32>(color * (wash + sparkle*shine), skin_luma(color * wash));
     }
 #endif
     let spec = area_form_factor(fit.minv, polygon, front) * (f0 * fit.lobe.x + (vec3<f32>(1.0) - f0) * fit.lobe.y) * (vec3<f32>(1.0) + recovered);
     let diff = area_form_factor(mat3x3<f32>(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(0.0, 0.0, 1.0)), polygon, front);
     let light = lights[k].color_shadow.rgb;
-    return vec4<f32>(light * (window * (diffuse * diff + spec)), skin_luma(light * diffuse) * (window * diff));
+    return vec4<f32>(light * (window * (diffuse * diff + sparkle*spec)), skin_luma(light * diffuse) * (window * diff));
 }
 
-// point_light adds the light at index k, or the area light there. It
+// A fibre scatters around its tangent, including when the card faces
+// away from the light. Integrate four patches instead of using the
+// surface-normal LTC. Each patch supplies a distinct longitudinal angle.
+fn strand_panel(k:u32,world:vec3<f32>,n:vec3<f32>,v:vec3<f32>,pigment:vec3<f32>,f0:vec3<f32>,rough:f32,spin:vec2<f32>,axis:vec3<f32>)->vec4<f32> {
+    let light=lights[k];
+    let delta=light.position_range.xyz-world;
+    let front=dot(-delta,light.direction_type.xyz)>0.0;
+    let kind=u32(light.direction_type.w+0.5);
+    var tube=false;
+#ifdef TROGON_LIGHT_EXTRAS
+    tube=is_tube(light.direction_type.w);
+#endif
+    if !front && (kind&1u)==0u {return vec4<f32>(0.0);}
+    let right=light.cone.xyz;
+    let up=cross(light.direction_type.xyz,normalize(right))*light.cone.w;
+    let slot=light.color_shadow.w;
+    var open=1.0;
+    if slot>=0.0 {
+#ifdef TROGON_LIGHT_EXTRAS
+        if tube {
+            open=tube_shadow(slot,-delta,right,world,n,spin);
+        } else
+#endif
+        {
+            open=slot_shadow(u32(slot)+select(1u,0u,front),world,n,length(delta),spin);
+        }
+    }
+    if open<=0.0 {return vec4<f32>(0.0);}
+#ifdef DEEP_HAIR
+    hair_tau=hair_march(normalize(delta),length(delta),spin);
+#endif
+    let extent=select(0.57735027,0.5,kind>=4u);
+    var emitting_area=length(right)*light.cone.w*select(1.0,0.78539816,kind>=4u);
+    let ends=0.78539816*light.cone.w*light.cone.w;
+    if tube {emitting_area=max(0.0,emitting_area-light.cone.w*light.cone.w);}
+    var sum=vec3<f32>(0.0);
+    for(var j=0u;j<4u;j++) {
+        let uv=extent*vec2<f32>(select(-1.0,1.0,(j&1u)!=0u),select(-1.0,1.0,j>=2u));
+        var beam=delta+right*uv.x+up*uv.y;
+        if tube {beam=delta+right*(0.5*f32(j)-0.75);}
+        let d2=max(dot(beam,beam),0.0001);
+        let f=d2/(light.position_range.w*light.position_range.w);
+        if f>=1.0 {continue;}
+        let l=beam*inverseSqrt(d2);
+        var area=emitting_area*abs(dot(l,light.direction_type.xyz));
+        if tube {area=emitting_area*length(cross(l,normalize(right)))+ends;}
+        var radiance=light.color_shadow.rgb;
+#ifdef TROGON_LIGHT_EXTRAS
+        let image=light_picture(k);
+        if !tube && image!=0u {
+            radiance*=light_image(image,0.5+uv*vec2<f32>(0.5,-0.5),0.18,false);
+        }
+#endif
+        let weight=area*(1.0-f*f)*(1.0-f*f)/(PI*d2+area);
+        sum+=strand_light(axis,v,l,radiance*weight,pigment,f0,rough);
+    }
+    return vec4<f32>(sum*open,0.0);
+}
+
+// point_lobes adds the light at index k, or the area light there. It
 // reads each field where it is used: a light behind the surface or out of
 // reach costs one read, and fewer values are held while the shadow is
 // filtered.
@@ -355,6 +423,11 @@ fn point_lobes(k: u32, world: vec3<f32>, n: vec3<f32>, v: vec3<f32>, diffuse: ve
     if (!shares_channel(light_unshared(k))) {
         return vec4<f32>(0.0);
     }
+#endif
+    if layers.strand && lights[k].direction_type.w>1.5 {
+        return strand_panel(k,world,n,v,diffuse,f0,rough,spin,layers.axis);
+    }
+#ifdef TROGON_LIGHT_EXTRAS
     if (is_tube(lights[k].direction_type.w)) {
         return tube_light(k, world, n, v, diffuse, f0, rough, spin, layers.recovered);
     }
@@ -373,6 +446,11 @@ fn point_lobes(k: u32, world: vec3<f32>, n: vec3<f32>, v: vec3<f32>, diffuse: ve
     let window = 1.0 - f * f;
     var atten = window * window / dist2 * projector_gain(lights[k],dir);
     var slot = lights[k].color_shadow.w;
+    if slot<=-2.0 && frame.hair_info.w!=0u {
+        let distance_to_fire=sqrt(dist2);
+        if world_trace(frame.hair_info.w,world,dir,distance_to_fire,true).w<distance_to_fire {return vec4<f32>(0.0);}
+        atten*=fire_through(frame.hair_info.w,u32(-slot-2.0),-dir,distance_to_fire/at.w);
+    }
     let spot = lights[k].direction_type;
     if (spot.w > 0.5) {
         let cone = lights[k].cone.xy;

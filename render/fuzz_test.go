@@ -129,3 +129,41 @@ func TestFuzzFollowsFace(t *testing.T) {
 		t.Errorf("the hair is at %d, with its joint at %d, and with a smile at %d", rest, turned, both)
 	}
 }
+
+func TestFuzzShadows(t *testing.T) {
+	s := newStage(t, 128, 128, Config{AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true, Cascades: 1})
+	p := s.p
+	white := mgl32.Vec4{1, 1, 1, 1}
+	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{1, -1, 0}.Normalize(), Color: white.Vec3(), Shadows: true, Angle: -1, ShadowDistance: 8}
+	p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 5, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
+	h := fuzzLine(0, 0, .018, 0)
+	for i := range 4 {
+		v := h.Vertices[i*12:]
+		v[1], v[2], v[9], v[10] = 0, v[1]*.17, 0, 1
+	}
+	mat, err := s.r.CreateMaterial(&gfx.MaterialDesc{Label: "fuzz", Shader: gfx.ShaderFuzz, Alpha: gfx.AlphaBlend, DoubleSided: true, Params: gfx.MaterialParams{BaseColor: white, Roughness: .6}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(plate()), Transform: mgl32.Scale3D(8, 1, 8), Color: white}, {Mesh: s.mesh(h), Material: mat, Color: white, Transform: mgl32.Translate3D(-1.5, 1.5, 0)}}
+	if err = s.r.PrewarmMaterials(); err != nil {
+		t.Fatal(err)
+	}
+	read := func(a float32) int {
+		p.Instances[1].Color[3] = a
+		p.Frame++
+		im := s.draw()
+		sum := 0
+		for y := 44; y < 84; y++ {
+			for x := 62; x < 66; x++ {
+				sum += int(im.NRGBAAt(x, y).R)
+			}
+		}
+		return sum / 160
+	}
+	clear, shadow, stable := read(0), read(1), read(1)
+	t.Logf("clear %d, strand %d then %d", clear, shadow, stable)
+	if shadow >= clear || shadow < clear/3 || stable != shadow {
+		t.Fatal("missing, opaque or unstable strand shadow")
+	}
+}

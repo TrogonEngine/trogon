@@ -21,16 +21,18 @@ type Key struct {
 type Kind string
 
 const (
-	Camera Kind = "camera position"
-	Aim    Kind = "camera target"
-	Focal  Kind = "focal length"
-	Actor  Kind = "character translation"
-	Joint  Kind = "joint translation"
-	Morph  Kind = "facial weight"
-	Lamp   Kind = "light position and intensity"
-	Tint   Kind = "material tint"
-	Sound  Kind = "sound gain"
-	FX     Kind = "emitter position and opacity"
+	Camera   Kind = "camera position"
+	Aim      Kind = "camera target"
+	Focal    Kind = "focal length"
+	Focus    Kind = "focus distance"
+	Aperture Kind = "aperture"
+	Actor    Kind = "character translation"
+	Joint    Kind = "joint translation"
+	Morph    Kind = "facial weight"
+	Lamp     Kind = "light position and intensity"
+	Tint     Kind = "material tint"
+	Sound    Kind = "sound gain"
+	FX       Kind = "emitter position and opacity"
 )
 
 type Track struct {
@@ -79,7 +81,7 @@ func (s Sequence) validate(p *gfx.FramePacket) error {
 	for j, t := range s.Tracks {
 		bound := 1
 		switch t.Kind {
-		case Camera, Aim, Focal:
+		case Camera, Aim, Focal, Focus, Aperture:
 		case Actor, Tint:
 			bound = len(p.Instances)
 		case Joint:
@@ -99,6 +101,9 @@ func (s Sequence) validate(p *gfx.FramePacket) error {
 			return fmt.Errorf("film: invalid track %d", j)
 		}
 		for i, k := range t.Keys {
+			if (t.Kind == Focus || t.Kind == Aperture || t.Kind == Focal) && k.Value[0] <= 0 || t.Kind == Focal && k.Value[0] > 2000 {
+				return fmt.Errorf("film: invalid %s key in track %d", t.Kind, j)
+			}
 			if k.Frame < 0 || i > 0 && t.Keys[i-1].Frame >= k.Frame {
 				return fmt.Errorf("film: unordered keys in track %d", j)
 			}
@@ -142,7 +147,7 @@ func (s Sequence) Sample(base *gfx.FramePacket, at float64) (gfx.FramePacket, []
 	p.Elapsed = float32(1 / s.FPS)
 	lens := s.Lens
 	var cues []Cue
-	moved, tracked := false, false
+	moved, tracked, manualFocus := false, false, false
 	for _, t := range s.Tracks {
 		value, ok := t.sample(at)
 		if !ok {
@@ -151,7 +156,7 @@ func (s Sequence) Sample(base *gfx.FramePacket, at float64) (gfx.FramePacket, []
 			}
 			continue
 		}
-		if t.Kind == Camera || t.Kind == Aim || t.Kind == Focal {
+		if t.Kind == Camera || t.Kind == Aim || t.Kind == Focal || t.Kind == Focus || t.Kind == Aperture {
 			for _, k := range t.Keys {
 				if k.Cut && k.Frame == int(at) {
 					v.Lens.Cut = true
@@ -168,6 +173,10 @@ func (s Sequence) Sample(base *gfx.FramePacket, at float64) (gfx.FramePacket, []
 			tracked = true
 		case Focal:
 			lens.Focal = value[0]
+		case Focus:
+			lens.Focus, manualFocus = value[0], true
+		case Aperture:
+			lens.Aperture = value[0]
 		case Actor:
 			a := &p.Instances[j]
 			a.Transform[12], a.Transform[13], a.Transform[14] = value[0], value[1], value[2]
@@ -193,7 +202,7 @@ func (s Sequence) Sample(base *gfx.FramePacket, at float64) (gfx.FramePacket, []
 	if moved || tracked {
 		if !tracked {
 			aim = eye.Add(forward)
-		} else {
+		} else if !manualFocus {
 			focus = &aim
 		}
 		up := inv.Col(1).Vec3()

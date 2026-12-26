@@ -138,6 +138,11 @@ func (r *Renderer) registerMorphs() error {
 			}
 		}
 	}
+	if r.table.on {
+		if err := r.registerTableMorphs(r.table.textures); err != nil {
+			return err
+		}
+	}
 	r.morphs.registered = true
 	return nil
 }
@@ -318,7 +323,7 @@ func (r *Renderer) allocateMorphs(label string, targets []morphTarget, words []u
 	if err := r.registerMorphs(); err != nil {
 		return nil, fmt.Errorf("render: morph targets: %w", err)
 	}
-	buf, err := r.dev.CreateBuffer(&gfx.BufferDesc{Label: label + ".morphs", Size: size, Usage: gfx.BufferStorage | gfx.BufferCopyDst, Tag: gfx.MemMesh})
+	buf, err := r.dev.CreateBuffer(&gfx.BufferDesc{Label: label + ".morphs", Size: size, Usage: gfx.BufferStorage | gfx.BufferCopyDst | gfx.BufferCopySrc, Tag: gfx.MemMesh})
 	if err != nil {
 		return nil, err
 	}

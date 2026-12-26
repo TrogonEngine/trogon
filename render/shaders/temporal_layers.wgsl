@@ -15,6 +15,10 @@
 @group(2) @binding(8) var extra_back_weights: texture_2d<f32>;
 #endif
 
+#ifdef FAR_PAIR
+#include "temporal_rear.wgsl"
+#endif
+
 @vertex fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
     return fullscreen(i, 0.0);
 }
@@ -52,6 +56,11 @@ fn over(background:vec4<f32>,foreground:vec4<f32>,density:f32) -> vec4<f32> {
     if v.w==0.0 {v=textureLoad(extra_back,p,0);}
     sum+=textureLoad(extra_front_weights,p,0)+textureLoad(extra_back_weights,p,0);
 #endif
+#ifdef FAR_PAIR
+    if v.w==0.0 {v=textureLoad(far_front,p,0);}
+    if v.w==0.0 {v=textureLoad(far_back,p,0);}
+    sum+=textureLoad(far_front_weights,p,0)+textureLoad(far_back_weights,p,0);
+#endif
     if v.w==0.0 {return textureLoad(hdr,p,0);}
     if v.w<0.0 {return vec4<f32>(0.0,0.0,0.0,-1.0);}
     if sum.a>0.0 {return vec4<f32>(sum.xy/sum.a,v.zw);}
@@ -60,6 +69,10 @@ fn over(background:vec4<f32>,foreground:vec4<f32>,density:f32) -> vec4<f32> {
     let q=raster(p);
 #ifdef COMPOSE
     var scene=textureLoad(hdr,p,0);
+#ifdef FAR_PAIR
+    scene=over(scene,textureLoad(far_back,p,0),textureLoad(far_back_weights,q,0).z);
+    scene=over(scene,textureLoad(far_front,p,0),textureLoad(far_front_weights,q,0).z);
+#endif
 #ifdef EXTRA_PAIR
     scene=over(scene,textureLoad(extra_back,p,0),textureLoad(extra_back_weights,q,0).z);
     scene=over(scene,textureLoad(extra_front,p,0),textureLoad(extra_front_weights,q,0).z);

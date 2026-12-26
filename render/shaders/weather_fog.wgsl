@@ -1,5 +1,6 @@
 #include "photometry.wgsl"
 #ifdef TROGON_LIGHT_EXTRAS
+fn lighting_row(i:u32)->vec4<u32> {return ltc_table[i];}
 #include "light_image.wgsl"
 #endif
 #include "local_shadow_face.wgsl"
@@ -7,45 +8,7 @@
 #include "cloud_shadow.wgsl"
 #include "fog_grid.wgsl"
 
-// Integrate the shadow footprint of a shaft segment with a symmetric
-// pair of filtered comparisons. Both positions stay inside the segment.
-fn fog_cascade(p: vec3<f32>, delta: vec3<f32>, layer: u32, pair: bool) -> f32 {
-    let clip = frame.cascades[layer] * vec4<f32>(p, 1.0);
-    let uv = vec2<f32>(0.5 + 0.5 * clip.x, 0.5 - 0.5 * clip.y);
-    if (any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0)) || clip.z < 0.0 || clip.z > 1.0) {
-        return 1.0;
-    }
-    let z = clip.z + frame.shadow.y;
-    if (!pair) {
-        return textureSampleCompareLevel(fog_shadows, fog_compare, uv, i32(layer), z);
-    }
-    let offset = frame.cascades[layer] * vec4<f32>(delta, 0.0);
-    let duv = vec2<f32>(0.5, -0.5)*offset.xy;
-    let a = textureSampleCompareLevel(fog_shadows, fog_compare, uv-duv, i32(layer), z-offset.z);
-    let b = textureSampleCompareLevel(fog_shadows, fog_compare, uv+duv, i32(layer), z+offset.z);
-    return 0.5*(a+b);
-}
-
-fn fog_visibility(p: vec3<f32>, view_z: f32, delta: vec3<f32>, pair: bool) -> f32 {
-    var layer = 0u;
-    var near = 0.0;
-    loop {
-        if (layer >= frame.counts.y) { return 1.0; }
-        if (view_z <= frame.cascade_splits[layer]) { break; }
-        near = frame.cascade_splits[layer];
-        layer = layer + 1u;
-    }
-    let shade = fog_cascade(p,delta,layer,pair);
-    // Use the same overlap as surface shadows when crossing a split.
-    let far = frame.cascade_splits[layer];
-    let blend_start = far - (far-near)*frame.cluster_z.w;
-    if (pair && layer+1u < frame.counts.y && view_z > blend_start) {
-        let outer = fog_cascade(p,delta,layer+1u,pair);
-        return mix(shade,outer,smoothstep(blend_start,far,view_z));
-    }
-    return shade;
-}
-
+#include "air_shadow.wgsl"
 #include "clouds.wgsl"
 
 // Mean density along a ray for a constant layer below the base and an
@@ -67,17 +30,49 @@ fn fog_jitter(uv: vec2<f32>) -> f32 {
 
 // The volume has a separate bounded list so beam cost stays independent
 // of the number of surface lights. The lamp's fourth color is scattering.
+#include "volume_shadow.wgsl"
 fn fog_local_visibility(i:u32,p:vec3<f32>,delta:vec3<f32>)->f32 {
-    let base=frame.fog_slots[i/4u][i%4u];
-    if base==0u { return 1.0; }
+    let record=frame.fog_slots[i/4u][i%4u];
+    if record==0u { return 1.0; }
+    let base=(record & 0x7fffffffu)-1u;
     let lamp=frame.fog_lamps[i];
-    let slot=base-1u+local_shadow_face(-delta,lamp.direction_type,lamp.cone.x);
-    let clip=frame.slots[slot]*vec4<f32>(p,1.0);
-    if clip.w<=0.0 {return 1.0;}
-    let q=clip.xyz/clip.w;
-    let uv=q.xy*vec2<f32>(0.5,-0.5)+0.5;
-    if any(abs(q.xy)>vec2<f32>(1.0)) || q.z<=0.0 || q.z>=1.0 {return 1.0;}
-    return textureSampleCompareLevel(fog_shadows,fog_compare,uv,i32(frame.counts.w+slot),q.z+frame.shadow.w);
+    if record>=0x80000000u {
+        let offset = 0.5*lamp.cone.xyz;
+        let a = local_shadow_face(-delta+offset,vec4<f32>(0.0),0.0);
+        let b = local_shadow_face(-delta-offset,vec4<f32>(0.0),0.0);
+        return 0.5*(fog_map(base+a,p)+fog_map(base+6u+b,p));
+    }
+    if lamp.direction_type.w>=2.0 {
+        return fog_map(base+select(0u,1u,dot(-delta,lamp.direction_type.xyz)<0.0),p);
+    }
+    return fog_map(base+local_shadow_face(-delta,lamp.direction_type,lamp.cone.x),p);
+}
+
+// Integrate four equal patches. Use their projected solid angles and the
+// phase function toward each patch. A finite footprint bounds near-field
+// intensity. The surface shadow map is shared by the four connections.
+fn panel_fog(light: Light, i:u32, p:vec3<f32>, eye_ray:vec3<f32>, g:f32)->vec3<f32> {
+    let delta = light.position_range.xyz-p;
+    let kind = u32(light.direction_type.w);
+    let normal = light.direction_type.xyz;
+    let distance = -dot(delta,normal);
+    if distance<=0.0 && (kind & 1u)==0u {return vec3<f32>(0.0);}
+    let right = light.cone.xyz;
+    let up = cross(normal,normalize(right))*light.cone.w;
+    let disc = kind>=4u;
+    let extent = select(0.57735027,0.5,disc);
+    let emitting_area = length(right)*light.cone.w*select(1.0,0.78539816,disc);
+    var energy = 0.0;
+    for(var j=0u;j<4u;j++){
+        let beam = delta + extent*(select(-right,right,(j&1u)!=0u)+select(-up,up,j>=2u));
+        let d2 = max(0.0001,dot(beam,beam));
+        let f = d2/(light.position_range.w*light.position_range.w);
+        if f>=1.0 {continue;}
+        let phase = (1.0-g*g)/pow(max(0.01,1.0+g*g-2.0*g*dot(eye_ray,beam)*inverseSqrt(d2)),1.5);
+        let angle = emitting_area*abs(distance)*inverseSqrt(d2)/(3.14159265*d2+emitting_area);
+        energy += phase*angle*(1.0-f*f)*(1.0-f*f);
+    }
+    return light.color_shadow.rgb*(energy*light.color_shadow.w*fog_local_visibility(i,p,delta));
 }
 
 #ifdef TROGON_LIGHT_EXTRAS
@@ -118,6 +113,10 @@ fn local_fog(p:vec3<f32>,eye_ray:vec3<f32>,g:f32)->vec3<f32>{
     var sum=vec3<f32>(0.0);
     for(var i=0u;i<frame.fog_lamp_count;i++){
         let light=frame.fog_lamps[i];
+        if light.direction_type.w>=2.0 {
+            sum+=panel_fog(light,i,p,eye_ray,g);
+            continue;
+        }
 #ifdef TROGON_LIGHT_EXTRAS
         if light.direction_type.w < -0.5 {
             sum+=tube_fog(light,i,p,eye_ray,g);

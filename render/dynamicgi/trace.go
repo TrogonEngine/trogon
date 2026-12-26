@@ -155,10 +155,10 @@ func prepare(surfaces []Surface, lights []gfx.Light) ([]face, []emitter, error) 
 
 // intersect finds the closest surface along a unit direction before limit. Secondary rays skip
 // their source sheet so both sides are free of self-shadow artifacts.
-func intersect(origin, dir mgl32.Vec3, limit float32, faces []face, skip int) (int, float32) {
+func intersect(origin, dir mgl32.Vec3, limit float32, faces []face, skip int, channels uint8) (int, float32) {
 	hit := -1
 	for i := range faces {
-		if i == skip {
+		if i == skip || !sharesLight(faces[i].Channels, channels) {
 			continue
 		}
 		s := &faces[i]
@@ -202,7 +202,7 @@ func intersect(origin, dir mgl32.Vec3, limit float32, faces []face, skip int) (i
 // It uses the same units (no 1/pi), smooth inverse-square window and spot cone
 // as the PBR pass.
 func radiance(at, dir mgl32.Vec3, faces []face, lamps []emitter) mgl32.Vec3 {
-	i, dist := intersect(at, dir, math.MaxFloat32, faces, -1)
+	i, dist := intersect(at, dir, math.MaxFloat32, faces, -1, 0)
 	if i < 0 {
 		return mgl32.Vec3{}
 	}
@@ -221,6 +221,9 @@ func radiance(at, dir mgl32.Vec3, faces []face, lamps []emitter) mgl32.Vec3 {
 	out := s.Emission
 	for j := range lamps {
 		l := &lamps[j]
+		if !sharesLight(s.Channels, l.Channels) {
+			continue
+		}
 		d := l.Position.Sub(position)
 		d2 := d.Dot(d)
 		if d2 <= 0 || d2 >= l.range2 || n.Dot(d) <= 0 {
@@ -237,7 +240,7 @@ func radiance(at, dir mgl32.Vec3, faces []face, lamps []emitter) mgl32.Vec3 {
 		if window <= 0 || lobe <= 0 {
 			continue
 		}
-		if blocker, _ := intersect(position, toLight, length, faces, i); blocker >= 0 {
+		if blocker, _ := intersect(position, toLight, length, faces, i, l.Channels); blocker >= 0 {
 			continue
 		}
 		gain := n.Dot(toLight) * l.Intensity * window * window * lobe / max(1e-4, d2+l.spread)

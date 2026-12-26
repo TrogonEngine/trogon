@@ -112,7 +112,15 @@ func (w *world) shade(t *triangle, u, v float32, shadow bool) surfaceHit {
 	return h
 }
 
+func sharesLight(a, b uint8) bool {
+	return a == 0 || b == 0 || a&b != 0
+}
+
 func (w *world) closest(o, d mgl32.Vec3, near, limit float32, skip int, shadow bool) surfaceHit {
+	return w.closestForLight(o, d, near, limit, skip, shadow, 0)
+}
+
+func (w *world) closestForLight(o, d mgl32.Vec3, near, limit float32, skip int, shadow bool, channels uint8) surfaceHit {
 	found := surfaceHit{index: -1, distance: limit}
 	for i := 0; i < len(w.nodes); {
 		n := &w.nodes[i]
@@ -126,7 +134,7 @@ func (w *world) closest(o, d mgl32.Vec3, near, limit float32, skip int, shadow b
 				continue
 			}
 			t := &w.tris[j]
-			if shadow && t.material&noShadow != 0 {
+			if shadow && (t.material&noShadow != 0 || !sharesLight(t.channels, channels)) {
 				continue
 			}
 			h := d.Cross(t.e2)
@@ -159,10 +167,10 @@ func product(a, b mgl32.Vec3) mgl32.Vec3 { return mgl32.Vec3{a[0] * b[0], a[1] *
 
 // Keep the origin fixed while advancing the near distance. A shared
 // triangle edge must not attenuate a shadow twice.
-func (w *world) visibility(o, d mgl32.Vec3, limit float32, skip int) float32 {
+func (w *world) visibility(o, d mgl32.Vec3, limit float32, skip int, channels uint8) float32 {
 	visibility, near := float32(1), float32(1e-5)
 	for range maxLayers {
-		h := w.closest(o, d, near, limit, skip, true)
+		h := w.closestForLight(o, d, near, limit, skip, true, channels)
 		if h.index < 0 {
 			return visibility
 		}
@@ -180,12 +188,16 @@ func (w *world) visibility(o, d mgl32.Vec3, limit float32, skip int) float32 {
 // intensity 1 from a metre away has radiance 1.
 func (w *world) direct(sum, pos, n, throughput mgl32.Vec3, i int) mgl32.Vec3 {
 	light := w.sun.Direction.Mul(-1)
-	if n.Dot(light) > 0 && w.sun.Color != (mgl32.Vec3{}) {
-		if tr := w.visibility(pos, light, math.MaxFloat32, i); tr > 0 {
+	receiver := w.tris[i].channels
+	if n.Dot(light) > 0 && w.sun.Color != (mgl32.Vec3{}) && sharesLight(receiver, w.sun.Channels) {
+		if tr := w.visibility(pos, light, math.MaxFloat32, i, w.sun.Channels); tr > 0 {
 			sum = sum.Add(product(throughput, w.sun.Color).Mul(tr * n.Dot(light)))
 		}
 	}
 	for _, l := range w.lamps {
+		if !sharesLight(receiver, l.Channels) {
+			continue
+		}
 		delta := l.Position.Sub(pos)
 		d2 := delta.LenSqr()
 		if d2 <= 0 || d2 >= l.range2 || n.Dot(delta) <= 0 {
@@ -202,7 +214,7 @@ func (w *world) direct(sum, pos, n, throughput mgl32.Vec3, i int) mgl32.Vec3 {
 		if window <= 0 || lobe <= 0 {
 			continue
 		}
-		tr := w.visibility(pos, dir, distance, i)
+		tr := w.visibility(pos, dir, distance, i, l.Channels)
 		if tr == 0 {
 			continue
 		}

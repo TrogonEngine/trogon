@@ -1,18 +1,27 @@
 // Plants that something pushes aside (grass.go). bend_field holds the way
 // they lean along X and Z, 1 when flat, now and in the last frame. It wraps
 // around, so it moves with the camera without a copy.
-fn grass_at(world: vec2<f32>, corner: vec2<f32>) -> vec4<f32> {
+// The lower texture half stores centre Y and radius for the same
+// contact now and one frame ago. Test each tap before interpolation to
+// avoid inventing a contact between two different floors.
+fn grass_at(world:vec3<f32>,root:f32,area:vec4<f32>,prior:bool)->vec2<f32>{
     let side = frame.grass_info.z;
-    let q = (world-corner)*frame.grass_area.z;
-    if (any(q < vec2<f32>(0.0)) || any(q >= vec2<f32>(f32(side-1u)))) { return vec4<f32>(0.0); }
+    let q = (world.xz-area.xy)*frame.grass_area.z;
+    if (any(q < vec2<f32>(0.0)) || any(q >= vec2<f32>(f32(side-1u)))) { return vec2<f32>(0.0); }
     let first = vec2<u32>(q);
     let f = q-vec2<f32>(first);
-    var sum = vec4<f32>(0.0);
+    var sum = vec2<f32>(0.0);
     for (var i = 0u; i < 4u; i++) {
         let step = vec2<u32>(i&1u,i>>1u);
         let w = select(1.0-f,f,step == vec2<u32>(1u));
         let at = (first+step+frame.grass_info.xy)&vec2<u32>(side-1u);
-        sum += textureLoad(bend_field,vec2<i32>(at),0)*(w.x*w.y);
+        let pressure=textureLoad(bend_field,vec2<i32>(at),0);
+        let levels=textureLoad(bend_field,vec2<i32>(at+vec2<u32>(0u,side)),0);
+        let contact=select(levels.xy,levels.zw,prior);
+        let y=area.w+contact.x;
+        let gap=max(min(world.y,root)-y,y-max(world.y,root))-contact.y;
+        let weight=1.0-smoothstep(0.0,0.14,gap);
+        sum+=select(pressure.xy,pressure.zw,prior)*(w.x*w.y*weight);
     }
     return sum;
 }

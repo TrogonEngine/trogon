@@ -16,14 +16,13 @@ import (
 // ColorTable is a colour look made in a grading program: curves, then a cube
 // of colours, either of which may be missing.
 //
-// The renderer applies it last, to the display-referred picture: after
-// exposure, the tone curve and the other grading, before the HUD. Input and
-// output are Rec. 709 colours with the sRGB transfer curve, from 0 for black to
-// 1 for white, which is what a grading program exports for "Rec. 709" or
-// "sRGB" footage. A table for camera footage in a log curve does not fit. HDR
-// displays use the same table for everything up to paper white, and its hue and
-// saturation for what is brighter.
+// By default the table receives display-referred Rec. 709 with an sRGB
+// transfer after tone mapping and before the HUD. Above paper white it
+// adjusts hue and saturation. LogC3 selects scene grading before tone mapping.
 type ColorTable struct {
+	// LogC3 applies the ARRI LogC3 EI 800 exposure curve to scene-linear
+	// Rec. 709 channels. The LUT input and output use that same encoding.
+	LogC3 bool
 	Title string
 	// Curve maps each channel by itself, in even steps from CurveMin to
 	// CurveMax. It has none or at least 2 entries.
@@ -277,7 +276,11 @@ func EncodeColorTable(t *ColorTable) ([]byte, error) {
 	out := append([]byte(nil), colorTableMagic...)
 	out = le.AppendUint32(out, uint32(len(t.Title)))
 	out = le.AppendUint32(out, uint32(len(t.Curve)))
-	out = le.AppendUint32(out, uint32(t.Size))
+	size := uint32(t.Size)
+	if t.LogC3 {
+		size |= 1 << 31
+	}
+	out = le.AppendUint32(out, size)
 	for _, v := range [4]mgl32.Vec3{t.CurveMin, t.CurveMax, t.Min, t.Max} {
 		for _, x := range v {
 			out = le.AppendUint32(out, math.Float32bits(x))
@@ -303,10 +306,12 @@ func OpenColorTable(data []byte) (*ColorTable, error) {
 	}
 	le := binary.LittleEndian
 	title, curve, size := uint64(le.Uint32(data[8:])), uint64(le.Uint32(data[12:])), uint64(le.Uint32(data[16:]))
+	logC3 := size&(1<<31) != 0
+	size &^= 1 << 31
 	if title > 1<<16 || curve > MaxColorCurve || size > MaxColorCube || uint64(len(data)) != uint64(head)+title+6*(curve+size*size*size) {
 		return nil, bad
 	}
-	t := &ColorTable{Size: int(size)}
+	t := &ColorTable{Size: int(size), LogC3: logC3}
 	for i, v := range [4]*mgl32.Vec3{&t.CurveMin, &t.CurveMax, &t.Min, &t.Max} {
 		for j := range v {
 			v[j] = math.Float32frombits(le.Uint32(data[20+12*i+4*j:]))

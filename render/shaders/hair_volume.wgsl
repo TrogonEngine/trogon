@@ -10,8 +10,9 @@ fn hair_row(v: u32, i: u32) -> vec4<f32> { return bitcast<vec4<f32>>(ltc_table[f
 
 fn hair_cell(v: u32, c: vec3<u32>) -> vec4<f32> {
     let side = frame.hair_info.z;
-    let i = c.x+side*(c.y+side*c.z)+v*side*side*side;
-    let pair = ltc_table[frame.hair_info.x+16u+(i>>1u)];
+    let i = c.x+side*(c.y+side*c.z);
+    let start = ltc_table[frame.hair_info.x+4u*v+3u].x;
+    let pair = ltc_table[start+(i>>1u)];
     let w = select(pair.xy,pair.zw,(i&1u) != 0u);
     return vec4<f32>(unpack2x16float(w.x),unpack2x16float(w.y));
 }

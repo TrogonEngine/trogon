@@ -145,6 +145,9 @@ func (s *colorTables) fill(g *gpuCameraLook, mixes *gfx.TableMixes) {
 		if t.Size > 0 {
 			g.TableScale[k] = inverse(t.Min, t.Max)
 		}
+		if t.LogC3 {
+			g.TableScale[k][3] = 1
+		}
 		if len(t.Curve) > 0 {
 			g.CurveMin[k], g.CurveScale[k] = t.CurveMin.Vec4(0), inverse(t.CurveMin, t.CurveMax)
 		}
