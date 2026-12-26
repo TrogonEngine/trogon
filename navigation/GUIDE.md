@@ -15,7 +15,7 @@ Needs Go 1.27 or later. The package name is `nav`.
 Run this [example](example_test.go) from the repository root with Go 1.27 or later.
 
 ```sh
-go test -v -run '^Example$' .
+go test -v -run '^Example$' ./navigation
 ```
 
 The guard avoids expensive mud and jumps over the wall. The return path is unreachable because the jump only goes one way.
@@ -77,7 +77,7 @@ The [example](example_test.go) adds mud, a jump and an agent that walks the path
 
 Each grid covers one elevation on the XZ plane. [`Bake`](grid.go) takes width, height, clearance and solid rectangles. Coordinates start at zero and include both corners of a rectangle. Clearance expands obstacles along both axes, clipped to the grid.
 
-Every `With` method returns a new grid. `WithDoor` updates only the listed cells. Use a tick at least as large as the last door or link update. To recheck a segment after a door changes, call `Grid.Clear` on the new grid. It checks both neighbours at an exact corner.
+Every `With` method returns a new grid. `WithDoor` updates only the listed cells. Use a tick at least as large as the last door or link update. To recheck a segment after a door changes, call `Grid.Clear` on the new grid. It checks both neighbours at an exact corner. For continuous positions use `Grid.ClearLine`. To identify a new obstruction, call `closed.ClosedSince(room, from, to)` with the grids from immediately after and before the change. The report names the first newly blocked cell, its previous region and the update tick. The [AI guide](../ai/GUIDE.md#when-a-door-closes) shows how to stop and reroute a patrol.
 
 A step costs the mean of its two cells, one on plain ground. `Path.Cost` measures the original route before smoothing. `Grid.Find` charges every area like plain ground. Use `Grid.Query` for agent-specific costs.
 
@@ -136,7 +136,7 @@ if err != nil {
 person.Follow(route)
 ```
 
-The planner looks for straight, one-cell-wide passages with room for a turn at both ends. Each approach needs two open rows of three cells across the path. The waiting bay sits to one side of the opening to keep the exit clear. Other stretches use ordinary steering. This planner accepts radii above zero and up to 0.45 cells, leaving room to turn. Use `Smooth` for links and weighted ground. The grid still defines clearance from walls. For extra separation between neighbours set `CrowdConfig.Padding` in cells per agent.
+The planner looks for straight, one-cell-wide passages with room for a turn at both ends. Each approach needs two open rows of three cells across the path. The waiting bay sits to one side of the opening to keep the exit clear. Other stretches use ordinary steering. This planner accepts radii above zero and up to 0.45 cells, leaving room to turn. A normal queue keeps its place without stalling. A closure on the approach, crossing or exit lets the stall timer run so the caller can replan when the agent reports `Stuck`. Use `Smooth` for links and weighted ground. The grid still defines clearance from walls. For extra separation between neighbours set `CrowdConfig.Padding` in cells per agent.
 
 The front of the longest-waiting line enters first, with ties broken by stable ID. Up to four people follow in a group. An opposing line ready at handover gets the next turn. A fixed occupant or a closed cell blocks admission. A person may spend considerable time waiting at a busy passage. `Agent.Waiting` counts seconds in the approach queue, and `Agent.Batch` records the position in the active group. Save both with the route and the other agent fields. Recheck connectivity if the grid changes, and let a queue resume when temporary obstacles move.
 

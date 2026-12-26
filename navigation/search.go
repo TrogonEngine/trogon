@@ -13,8 +13,9 @@ type Query struct {
 	Start, Goal Cell
 	Profile     Profile
 	// Closest settles for the reachable cell closest to Goal, by Manhattan
-	// distance and then nearness to Start. Otherwise a path that falls short
-	// has no Cells, and no search runs when the regions rule the goal out.
+	// distance, then nearness to Start, then row-major order. Otherwise a
+	// path that falls short has no Cells, and no search runs when the
+	// regions rule the goal out.
 	Closest bool
 	// Limit bounds the expansions in total. Zero means MaxExpansions.
 	Limit int
@@ -506,6 +507,12 @@ func (s *search) run(n int) {
 		n--
 		if d := distance(c, s.end); d < s.bestDist {
 			s.best, s.bestDist = at.cell, d
+		} else if d == s.bestDist && s.tiled && s.q.Closest {
+			// Unlike closest, the search visits cells out of row-major order.
+			a, b := distance(c, s.q.Start), distance(g.cell(s.best), s.q.Start)
+			if a < b || a == b && at.cell < s.best {
+				s.best = at.cell
+			}
 		}
 		if at.cell == s.goal {
 			s.finish()

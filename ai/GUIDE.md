@@ -134,7 +134,29 @@ In each tick call `Guide.Begin`, step the trees, then move the bodies with one o
 - `Body.Velocity` as the horizontal velocity of a `physics.CharacterBody`. Write the new position back to `Body.At`.
 - `Grid.Lead`, `nav.Crowd.Step` and `Grid.Follow`, for agents that walk around each other.
 
-The `Guide` limits how many routes are searched in a tick, 16 by default. An agent that has to wait for its first route stands still. A walk does not notice a closed door or another body in its way: put it in a `limit` node. Bodies walk straight across the links of a grid or mesh. That suits doors; exclude ladders and jumps with the profile.
+The `Guide` limits how many routes are searched in a tick, 16 by default. An agent that has to wait for its first route stands still. Use a `limit` node to bound a walk that another body can obstruct. Bodies walk straight across the links of a grid or mesh. That suits doors; exclude ladders and jumps with the profile.
+
+### When a door closes
+
+Keep the grid from immediately before each `WithDoor` call. After installing the new grid and before stepping the trees, check each body that uses this ground. For example, with an `*act.Grid` called `ground` and a slice of bodies:
+
+```go
+before := ground.Grid
+closed, err := before.WithDoor(tick, cells, false)
+if err != nil {
+    return err
+}
+ground.Grid = closed
+for i := range bodies {
+    if hit, stopped := ground.RecheckDoors(before, &bodies[i]); stopped {
+        fmt.Printf("body %d tick %d door %v region %v\n", i, hit.Tick, hit.Cell, hit.Region)
+    }
+}
+```
+
+Only a newly blocked cell on the remaining walk stops the body. The report identifies the first such cell and its region before closure. The next tree step requests a replacement under the usual search budget. Record `Body.Planned` and a copy of `Body.Route` after that step to inspect the detour. If the budget runs out, the body waits and retries. A patrol with no way around fails. Recheck each door event during replay, in the same order. Link changes need separate handling.
+
+Run `go test -v ./ai/act -run TestPatrolRecheckDoors` from the repository root to replay a mid-patrol closure twice, print the replacement routes, compare state hashes and check every movement against the closed grid.
 
 ## Save, hash and roll back
 

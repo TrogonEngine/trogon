@@ -14,8 +14,8 @@
 //
 // The actions find routes through a [Ground] and write the velocity and facing
 // they want to a [Body]. The game moves the body: by [Body.Advance], by
-// physics, or in a crowd ([Grid.Lead]). They do not notice that something
-// blocks the way, so put a walk that may get stuck in a limit node.
+// physics, or in a crowd ([Grid.Lead]). Call [Grid.RecheckDoors] when a door
+// closes. Use a limit node for other obstructions that can stall a walk.
 //
 //god3:sim
 package act
@@ -229,7 +229,7 @@ func walk[G Walker](t behave.Tick[G], to mgl32.Vec3, speed, reach float64, close
 			return behave.Running
 		}
 	}
-	if b.follow(speed, reach, float64(g.Rate)) {
+	if b.follow(g, speed, reach) {
 		return behave.Running
 	}
 	// The route ended before the goal was in reach.
@@ -253,12 +253,28 @@ func (b *Body) plan(g *Guide, to mgl32.Vec3, reach float64, now uint64) bool {
 }
 
 // follow sets the velocity along the route. It reports false at the end.
-func (b *Body) follow(speed, reach, rate float64) bool {
+func (b *Body) follow(g *Guide, speed, reach float64) bool {
+	rate := float64(g.Rate)
 	for ; int(b.Next) < len(b.Route); b.Next++ {
 		p := b.Route[b.Next]
 		x, z, far := flat(b.At, p)
-		if far <= corner && (far <= reach || int(b.Next) < len(b.Route)-1) {
-			continue
+		if far <= corner {
+			if int(b.Next) < len(b.Route)-1 {
+				// A door can spare both legs but close the shortcut.
+				// Walk all the way to the corner in that case.
+				grid, onGrid := g.Ground.(*Grid)
+				if far == 0 || !onGrid {
+					continue
+				}
+				next := grid.Point(b.Route[b.Next+1])
+				// A link can intentionally span blocked ground. Keep
+				// the usual arrival tolerance at its entrance.
+				if grid.Grid.ClearLine(grid.Point(b.At), next) || !grid.Grid.ClearLine(grid.Point(p), next) {
+					continue
+				}
+			} else if far <= reach {
+				continue
+			}
 		}
 		b.Speed = speed
 		k := min(speed, far*rate) / far // no farther than the corner
@@ -317,7 +333,7 @@ func flee[G Walker](t behave.Tick[G], from mgl32.Vec3, distance, speed float64) 
 			return behave.Failure
 		}
 	}
-	if !b.follow(speed, corner, float64(g.Rate)) {
+	if !b.follow(g, speed, corner) {
 		b.Halt() // what it flees from came after it: look again
 	}
 	return behave.Running

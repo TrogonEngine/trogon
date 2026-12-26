@@ -149,7 +149,7 @@ type Crowd struct {
 type body struct {
 	batch                 uint8
 	gate                  int
-	admit                 bool
+	admit, gateClosed     bool
 	at, v, goal           Point
 	ahead                 Point // its next waypoint
 	radius, speed, change float64
@@ -622,7 +622,9 @@ func (c *Crowd) follow(g *Grid, dt float64, i int32, a *Agent, p *plan) Point {
 			left, stop = l+rest, false
 		}
 	}
-	if p.waiting > 0 || left < p.nearest-min(.1, p.nearest/4) {
+	// Keep queue priority through a closure, but only excuse a wait
+	// for traffic while the passage is open.
+	if p.waiting > 0 && !b.gateClosed || left < p.nearest-min(.1, p.nearest/4) {
 		p.nearest, p.stalled = left, 0
 	} else {
 		p.stalled += dt
