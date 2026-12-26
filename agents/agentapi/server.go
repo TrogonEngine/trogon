@@ -148,6 +148,20 @@ func (p *Plugin) handlerFor(name string) handler {
 		return p.filesRead
 	case agent.MethodFilesRestore:
 		return p.filesRestore
+	case agent.MethodPlayLook:
+		return p.playLook // play.go
+	case agent.MethodPlayDo:
+		return p.playDo
+	case agent.MethodPlayTry:
+		return p.playTry
+	case agent.MethodPlaySave:
+		return p.playSave
+	case agent.MethodPlayMark:
+		return p.playMark
+	case agent.MethodPlayBack:
+		return p.playBack
+	case agent.MethodPlayRelease:
+		return p.playRelease
 	}
 	return nil
 }

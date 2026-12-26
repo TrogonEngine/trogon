@@ -120,9 +120,10 @@ func Around(p Point) [9]Point {
 
 // FitTerrain gives each of the cells on layer l that holds a terrain the tile
 // that joins its neighbours, and returns how many changed. The terrain goes
-// on past the edge of the map. Other cells stay as they are.
+// on past the edge of the map. Other cells stay as they are, and so does a
+// hexagonal map: a terrain has tiles for four neighbours.
 func (m *Tilemap) FitTerrain(l int, cells ...Point) int {
-	if l < 0 || l >= len(m.Layers) {
+	if l < 0 || l >= len(m.Layers) || m.Grid == Hexagonal {
 		return 0
 	}
 	high := Empty

@@ -10,55 +10,8 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/map2d"
 )
 
-// TileRect is a rectangle of cells of a tile map: its bottom left cell and
-// its size in cells.
-type TileRect struct{ X, Y, W, H int }
-
-// MergeTiles appends to dst rectangles that cover exactly the true cells of
-// a w by h grid, row by row from the bottom, without overlap. It merges
-// greedily: from the lowest, leftmost cell not yet covered, the longest run
-// along the row, grown up while the whole run above is free. It takes the
-// cells it covers out of solid. The rectangles come in the order of their
-// bottom left cells, by row then column.
-func MergeTiles(dst []TileRect, solid []bool, w, h int) []TileRect {
-	for y := range h {
-		row := solid[y*w : (y+1)*w]
-		for x := 0; x < w; x++ {
-			if !row[x] {
-				continue
-			}
-			x1 := x + 1
-			for x1 < w && row[x1] {
-				x1++
-			}
-			y1 := y + 1
-			for y1 < h && filled(solid[y1*w+x:y1*w+x1]) {
-				y1++
-			}
-			for k := y; k < y1; k++ {
-				for i := k*w + x; i < k*w+x1; i++ {
-					solid[i] = false
-				}
-			}
-			dst = append(dst, TileRect{x, y, x1 - x, y1 - y})
-			x = x1
-		}
-	}
-	return dst
-}
-
-func filled(cells []bool) bool {
-	for _, c := range cells {
-		if !c {
-			return false
-		}
-	}
-	return true
-}
-
 // Tiles keeps the static colliders of a tile map in a [Space]: one box per
-// rectangle of [MergeTiles] over the map's solid cells (see
-// [map2d.Tilemap.Solid]), so a 512 by 512 map of ground is a few boxes and
+// rectangle of [map2d.Tilemap.Blocks], so a 512 by 512 map of ground is a few boxes and
 // not 262,144. [Tiles.Sync] builds them and builds them again when the map
 // changes, adding and removing only the boxes that differ.
 //
@@ -74,15 +27,17 @@ type Tiles struct {
 	// ignored: tiles are static and solid. A zero Layer means 1.
 	Collider Collider
 
-	built  []TileRect // sorted by bottom left cell, row first
+	built  []map2d.Rect // sorted by bottom left cell, row first
 	of     *map2d.Tilemap
 	rev    uint64
 	origin mgl32.Vec2
 	cell   float32
+	grid   map2d.Grid
+	rows   int // an isometric map moves with its height
 	made   Collider
 
 	solid     []bool
-	next, add []TileRect
+	next, add []map2d.Rect
 }
 
 // Len returns how many boxes the map is now.
@@ -90,7 +45,7 @@ func (t *Tiles) Len() int { return len(t.built) }
 
 // Rects returns the map's rectangles, by bottom left cell. The caller must
 // not change them.
-func (t *Tiles) Rects() []TileRect { return t.built }
+func (t *Tiles) Rects() []map2d.Rect { return t.built }
 
 // Sync makes s hold the colliders of m with its bottom left corner at
 // origin, and reports whether it changed them. It does nothing while m is
@@ -104,21 +59,20 @@ func (t *Tiles) Sync(s *Space, m *map2d.Tilemap, origin mgl32.Vec2) (bool, error
 		t.Remove(s)
 		return n > 0, nil
 	}
-	if m == t.of && m.Rev() == t.rev && origin == t.origin && m.Cell == t.cell && c == t.made {
+	if m == t.of && m.Rev() == t.rev && origin == t.origin && m.Cell == t.cell && m.Grid == t.grid && m.Height == t.rows && c == t.made {
 		return false, nil
 	}
 	if err := m.Check(); err != nil {
 		return false, err
 	}
 	changed := false
-	if origin != t.origin || m.Cell != t.cell || c != t.made {
+	if origin != t.origin || m.Cell != t.cell || m.Grid != t.grid || m.Grid == map2d.Isometric && m.Height != t.rows || c != t.made {
 		// Every box moves or changes: start again.
 		changed = len(t.built) > 0
 		t.Remove(s)
 	}
-	t.solid = m.Solid(t.solid)
-	t.next = MergeTiles(t.next[:0], t.solid, m.Width, m.Height)
-	t.of, t.rev, t.origin, t.cell, t.made = m, m.Rev(), origin, m.Cell, c
+	t.next, t.solid = m.Blocks(t.next[:0], t.solid)
+	t.of, t.rev, t.origin, t.cell, t.grid, t.rows, t.made = m, m.Rev(), origin, m.Cell, m.Grid, m.Height, c
 
 	// Both lists are sorted and keyed by their bottom left cells: remove
 	// the old boxes that are not new, then add the new ones that were not
@@ -141,10 +95,12 @@ func (t *Tiles) Sync(s *Space, m *map2d.Tilemap, origin mgl32.Vec2) (bool, error
 	for k, r := range t.add {
 		box := c
 		box.ID = t.boxID(r)
-		half := mgl32.Vec2{float32(r.W) * m.Cell / 2, float32(r.H) * m.Cell / 2}
-		box.Shape = Box(half)
-		box.Position = mgl32.Vec2{origin[0] + float32(float32(r.X)*m.Cell) + half[0], origin[1] + float32(float32(r.Y)*m.Cell) + half[1]}
-		if err := s.Add(box); err != nil {
+		shape, middle, err := t.shape(m, r)
+		box.Shape, box.Position = shape, mgl32.Vec2{origin[0] + middle[0], origin[1] + middle[1]}
+		if err == nil {
+			err = s.Add(box)
+		}
+		if err != nil {
 			// Take out what is there: the new boxes before this one and
 			// the old ones that stayed.
 			a := 0
@@ -163,6 +119,29 @@ func (t *Tiles) Sync(s *Space, m *map2d.Tilemap, origin mgl32.Vec2) (bool, error
 	}
 	t.built, t.next = t.next, t.built[:0]
 	return changed, nil
+}
+
+// shape returns the shape of a rectangle of cells and its middle, from the
+// map's corner.
+func (t *Tiles) shape(m *map2d.Tilemap, r map2d.Rect) (Shape, mgl32.Vec2, error) {
+	if m.Grid == map2d.Square {
+		half := mgl32.Vec2{float32(r.W) * m.Cell / 2, float32(r.H) * m.Cell / 2}
+		return Box(half), mgl32.Vec2{float32(float32(r.X)*m.Cell) + half[0], float32(float32(r.Y)*m.Cell) + half[1]}, nil
+	}
+	var room [6]mgl32.Vec2
+	corners := room[:0]
+	if m.Grid == map2d.Hexagonal {
+		corners = m.Corners(corners, map2d.Point{X: r.X, Y: r.Y})
+	} else {
+		corners = m.Block(corners, r)
+	}
+	n := len(corners)
+	middle := mgl32.Vec2{(corners[0][0] + corners[n/2][0]) / 2, (corners[0][1] + corners[n/2][1]) / 2}
+	for i := range corners {
+		corners[i] = mgl32.Vec2{corners[i][0] - middle[0], corners[i][1] - middle[1]}
+	}
+	s, err := Polygon(corners...)
+	return s, middle, err
 }
 
 // Remove takes the map's colliders out of s.
@@ -191,7 +170,7 @@ func (t *Tiles) template() Collider {
 	return c
 }
 
-func compareRect(a, b TileRect) int {
+func compareRect(a, b map2d.Rect) int {
 	if a.Y != b.Y {
 		return a.Y - b.Y
 	}
@@ -201,7 +180,7 @@ func compareRect(a, b TileRect) int {
 // boxID derives the ID of rectangle r: a bijection of the rectangle mixed
 // into each half of the map's ID, so two rectangles of a map never share
 // one.
-func (t *Tiles) boxID(r TileRect) uuid.UUID {
+func (t *Tiles) boxID(r map2d.Rect) uuid.UUID {
 	key := uint64(r.X) | uint64(r.Y)<<16 | uint64(r.W)<<32 | uint64(r.H)<<48
 	var out uuid.UUID
 	for half := range 2 {

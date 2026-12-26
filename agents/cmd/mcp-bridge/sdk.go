@@ -59,6 +59,7 @@ var sdk = []recipe{
 	{"Game UI, HUD and menus", "gameui", "Screen", "Lay out widgets in a viewport. Use the same layout for rendering and routing pointer or keyboard events."},
 	{"Spatial audio, sound and music", "audio3d", "Renderer", "Position voices relative to the listener. Use audio3d/binaural for headphones and mixer for output."},
 	{"Assets, loading and hot reload", "assets", "Registry", "Resolve stable asset IDs from a source. Use a Watcher during development and PakSource for packaged assets."},
+	{"Let an AI agent play the game, and save its run as a test", "agents/attach", "Config", "Set an agent.Playable resource and add the plugin of attach.New in a build with -tags agentapi. Runs saved by play.save play again with agents/plays. See agents/GETTING_STARTED.md."},
 	{"Testing, replay and regression", "playtest", "Bundle", "Record inputs and a reproducible scenario. Run it headless and compare the first divergent tick."},
 	{"Player camera: third person, first person, shoulder, shake", "render/camera", "Follow", "Follow a character, stop at walls and blend between cameras. See render/docs/cameras.md. Use scene2d.Follow in 2D."},
 	{"Touch screen, fingers, pinch and on-screen controls", "render/touchpad", "Pad", "Put a controller on a touch screen. Read single fingers with core.InputSnapshot.Touches. See core/GETTING_STARTED.md."},

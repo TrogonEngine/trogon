@@ -16,6 +16,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/map2d"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/editor/browser"
 	"github.com/trogonengine/trogon/editor/document"
@@ -451,7 +452,7 @@ func (e *studio) tileKey(key platform.Key) bool {
 	}
 	if key == platform.KeyF {
 		o := origin(n)
-		w, h := float32(m.Width)*m.Cell, float32(m.Height)*m.Cell
+		w, h := m.Bounds()
 		vp := e.viewRect(e.layerSize())
 		e.view.focus = vec{o[0] + w/2, o[1] + h/2, 0}
 		e.view.distance = min(1000, max(4, h+2, (w+2)*float32(vp.Dy())/float32(max(1, vp.Dx()))))
@@ -520,7 +521,11 @@ func (e *studio) paintTileCursor(p painter, vp image.Rectangle) {
 	c := e.camera2D(vp)
 	clip := func(r image.Rectangle, col uint32) { p.fill(r.Intersect(vp), col) }
 	o := origin(n)
-	outline(clip, c.Pixels(scene2d.Rect{X: o[0], Y: -o[1] - float32(m.Height)*m.Cell, W: float32(m.Width) * m.Cell, H: float32(m.Height) * m.Cell}), theme.Jade, 1)
+	outline(clip, c.Pixels(mapRect(o, m)), theme.Jade, 1)
+	if m.Grid != map2d.Square {
+		e.paintGridCursor(p, vp, c, n, m)
+		return
+	}
 	cell := func(a, b tilemap.Point) image.Rectangle {
 		x0, x1 := min(a.X, b.X), max(a.X, b.X)+1
 		y0, y1 := min(a.Y, b.Y), max(a.Y, b.Y)+1
@@ -550,10 +555,16 @@ func (e *studio) paintTileCursor(p painter, vp image.Rectangle) {
 	outline(clip, r, theme.Jade, 2)
 }
 
+// mapRect is where a map is on the 2D view's plane, whose Y points down.
+func mapRect(origin [2]float32, m *tilemap.Map) scene2d.Rect {
+	w, h := m.Bounds()
+	return scene2d.Rect{X: origin[0], Y: -origin[1] - h, W: w, H: h}
+}
+
 // drawMap shows the map of n, drawn again only when it or the view changed.
 func (e *studio) drawMap(p painter, vp image.Rectangle, c scene2d.Camera, n node, m *tilemap.Map) {
 	o := origin(n)
-	world := c.Pixels(scene2d.Rect{X: o[0], Y: -o[1] - float32(m.Height)*m.Cell, W: float32(m.Width) * m.Cell, H: float32(m.Height) * m.Cell})
+	world := c.Pixels(mapRect(o, m))
 	px := p.px(world.Intersect(vp))
 	if px.Empty() {
 		return
@@ -581,6 +592,9 @@ func (e *studio) drawMap(p painter, vp image.Rectangle, c scene2d.Camera, n node
 // origin on the plane, into a new image of the overlay pixels px. Pixel
 // centres sample the tileset, so tiles keep hard edges at any zoom.
 func drawTiles(m *tilemap.Map, origin [2]float32, c scene2d.Camera, px image.Rectangle, scale float64, sheet *image.RGBA, rects []image.Rectangle) *image.RGBA {
+	if m.Grid != map2d.Square {
+		return drawCells(tileLens{m, origin, c, px, scale}, sheet, rects)
+	}
 	dst := image.NewRGBA(image.Rectangle{Max: px.Size()})
 	// The cell of every column and row, -1 off the map, and the pixel
 	// inside the tile that its centre samples. Image rows run down.
@@ -870,6 +884,16 @@ func (e *studio) paintTileSettings(p painter, dock image.Rectangle, y int, m *ti
 		}}
 	}
 	p.stepper(image.Rect(x0, y, x1, y+ctlH), "", fmt.Sprintf("Cell %.2f m", m.Cell), 0, &pair)
+	y += ctlH + 6
+	for i, dir := range []int{-1, 1} {
+		pair[i] = button{field: "tiles/grid", step: dir, do: func() {
+			e.editTiles("Set grid", func(m *tilemap.Map) error {
+				m.Grid = map2d.Grid((int(m.Grid) + dir + len(gridLabels)) % len(gridLabels))
+				return nil
+			})
+		}}
+	}
+	p.stepper(image.Rect(x0, y, x1, y+ctlH), "", gridLabels[m.Grid], 0, &pair)
 	p.button(image.Rect(x0, dock.Max.Y-ctlH-pad, x1, dock.Max.Y-pad), action{label: "Back to palette"}, button{field: "tiles/palette", do: func() { t.settings = uuid.UUID{} }})
 }
 

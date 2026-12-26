@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/trogonengine/trogon/core/contracts/map2d"
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -175,6 +177,16 @@ func TestFlood(t *testing.T) {
 	}
 	if d.Flood(0, Point{X: 0, Y: 0}, 4) != 0 || d.Flood(0, Point{X: 5, Y: 5}, 4) != 0 || d.Flood(2, Point{X: 0, Y: 0}, 1) != 0 {
 		t.Fatal("no-op fills changed cells")
+	}
+	// On hexagons one of the two does, by a side.
+	h := newMap(t, 3, 3)
+	h.Grid = map2d.Hexagonal
+	h.Rect(0, Point{X: 0, Y: 0}, Point{X: 2, Y: 2}, 9)
+	for _, p := range []Point{{X: 1, Y: 0}, {X: 0, Y: 1}, {X: 1, Y: 2}} {
+		h.Set(0, p, 5)
+	}
+	if n := h.Flood(0, Point{X: 1, Y: 0}, 4); n != 3 {
+		t.Fatal("hexagons", n)
 	}
 	// A serpentine on the largest map is one region of every other row:
 	// a recursive fill would go as deep as it is long.

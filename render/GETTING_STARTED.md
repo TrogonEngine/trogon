@@ -311,7 +311,17 @@ and cast shadows with `Height`, and catch light on their edges with `Bevel` and
 `Shine`. `Lighting` holds the ambient light, a sun and point lights in
 front of the scene. `Effects` places the particles and lights of an
 [effect](https://github.com/TrogonEngine/trogon/tree/main/effects) between the sprites' layers.
-A sprite with no `Light` keeps its exact colour.
+A sprite with no `Light` keeps its exact colour. A light with a `Radius`, or a
+sun with an `Angle`, has soft shadows.
+
+`Sprite.Glow` makes a lamp, a spell or a sign shine beyond its edges. Whatever
+covers the sprite covers its glow too. A scene without glowing sprites pays
+nothing for it.
+
+`Clip` moves the bones of a cutout figure over time, in a loop or once.
+`Clip.Pose` gives the bones for `Scene.Pose` at any time, `MixBones` blends
+from one clip to another, and `ReachBones` bends an arm or a leg so that its
+end is at a point.
 
 `Scene.TileMaps` draws tile maps (core's `map2d.Tilemap`, as Studio paints
 them) from their tileset texture, the nearest texel, with no mip blur or
@@ -320,6 +330,12 @@ culled in 16 by 16 cell chunks. The pass keeps each map's tiles and builds
 them again only when the map's `Rev` changes. A map's `Layer` puts it under
 the sprites of that layer and over lower ones; `Layers` moves single map
 layers, a foreground over the player for one.
+
+`TileMap.Light` lets tiles take the scene's light, with an optional `Normal`
+map in the tileset's layout. With a `Height`, the tiles of solid layers cast
+shadows. A map's `Grid` can be isometric or hexagonal: such a map is drawn from
+the back to the front, and pictures taller than their cell rise over the row
+behind. Sprites are not sorted between the tiles of one layer.
 
 Run `go test -count=1 -v ./scene2d` for the software check. It covers integer
 and fractional scaling, hit testing, draw order, a drag and the overlay on the

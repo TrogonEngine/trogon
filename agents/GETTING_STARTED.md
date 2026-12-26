@@ -20,6 +20,8 @@ Needs Go 1.27 or later.
 | [`review`](review) | Lets several authors propose edits to one scene. A stale proposal is refused until it is compared again. Undo works per author, and every step goes to an audit trail. |
 | [`graphedit`](graphedit) | Compares an edit to a procedural graph across fixed seeds before you approve it |
 | [`agentapi`](agentapi) | The API that a running engine or editor serves on a local socket. Needs `-tags agentapi`. |
+| [`attach`](attach) | Lets agents play a game you are developing, in its window or without one. Needs `-tags agentapi`. |
+| [`plays`](plays) | Plays the runs that agents saved again, in a test. |
 | [`cmd/mcp-bridge`](cmd/mcp-bridge) | Connects an MCP client to that API |
 
 ## Discover features from MCP
@@ -91,6 +93,74 @@ The token stays in its file and never appears on the command line. With the API 
 - run `sim.farm` as a job that it polls and cancels
 
 In the host, `Plugin.Presence` says what to highlight and `Plugin.Pause` stops a session. The [method reference](docs/agent-api.md) is generated from the code.
+
+## Let an agent play your game
+
+An agent can play the real game through its own controls: it reads what a player sees as JSON, holds and taps actions by name, and asks for a picture when that is not enough. A game made with `cmd/newgame` is ready for this. Run it with a window to watch, or add `-no-window` to run only the rules, as fast as they go.
+
+```sh
+go run -tags agentapi . -agent /tmp/mygame
+```
+
+Then give your agent this MCP server.
+
+```sh
+go run github.com/trogonengine/trogon/agents/cmd/mcp-bridge@latest -socket /tmp/mygame/agent.sock -agent player -token-file /tmp/mygame/tokens.json
+```
+
+The folder keeps its token, so the bridge finds the game again after you rebuild and restart it. Only your user can open it.
+
+- `play.look` says what the game is about, which actions it has, its state and what happened since the last call. `"picture": true` adds a PNG.
+- `play.do` plays steps. Each holds or taps actions for exact ticks, or until a value of the state meets a test. `stop` names events that end the call at once.
+- `play.mark` keeps the state and `play.back` returns to it, to try something risky again. Going back plays one tick with nothing held.
+- `play.try` plays up to 32 plans from the same place, says how each ended and comes back.
+- `play.save` writes the run as a test into the project. What `play.back` took back is not in it.
+- `play.release` gives the controls back. The end of the session does too.
+
+```json
+{"name":"play","arguments":{"op":"do","steps":[{"hold":["move.right"],"ticks":600,"until":{"at":"/player/x","op":"ge","value":3.5}},{"tap":["use"]}],"stop":["damage"]}}
+```
+
+A step can also use `move` and `look` for the sticks of a controller, `turn` for the mouse, `point` with the action `mouse.left` for a click, `scroll` and `text`. `film: 10` gives one picture with a moment every 10 ticks, so that the agent can judge a movement. `see: ["/player/hp"]` limits the answer to parts of the state.
+
+An agent can also look for better numbers. Offer them as `Knobs`, and a step sets them with `tune`. This asks how long the way takes at three speeds:
+
+```json
+{"name":"play","arguments":{"op":"try","see":["/won"],"plans":[
+  {"steps":[{"tune":{"speed":3},"hold":["move.right"],"ticks":600,"until":{"at":"/player/x","op":"ge","value":3.5}}]},
+  {"steps":[{"tune":{"speed":4},"hold":["move.right"],"ticks":600,"until":{"at":"/player/x","op":"ge","value":3.5}}]},
+  {"steps":[{"tune":{"speed":6},"hold":["move.right"],"ticks":600,"until":{"at":"/player/x","op":"ge","value":3.5}}]}]}}
+```
+
+It changes the running game only. The agent, or you, then writes the best value into the project.
+
+A saved run is a list of steps and what must be true at the end. A step with `until` still waits for its place, so the run survives small changes such as another walking speed. The test needs no agent and no build tag. A game made with `cmd/newgame` plays all runs in `game/testdata/plays` with `go test ./game`. In your own game, use [`agents/plays`](plays):
+
+```go
+run, err := plays.Load("testdata/plays/win.json")
+// app is your game without a window, after app.Start().
+err = run.Play(app)
+```
+
+Only a run from the start of the game can be saved, and only if no person pressed anything. Set `Plays` in `attach.Config` to the folder for it.
+
+While an agent plays, the game waits between its calls and ignores the keyboard, mouse and controllers of the person. One agent plays at a time, and others may look.
+
+To offer your own game, set an `agent.Playable` as a resource of the App and add the plugin of [`attach`](attach).
+
+```go
+app.SetResource(&agent.Playable{
+	About:    "Walk to every beacon to light it. x and z are metres.",
+	Controls: g.Controls,            // the game's core.ActionMap
+	See:      func() any { return g.see() }, // what a player can know, as JSON
+	Events:   &g.log,                // g.log.Add(tick, "hit", "wall")
+	Mark:     g.mark,                // optional: save the state, return how to restore it
+	Knobs: []agent.PlayKnob{{Name: "speed", About: "metres per second", Min: 1, Max: 9, // optional
+		Get: func() float64 { return g.speed }, Set: func(v float64) { g.speed = v }}},
+})
+```
+
+Let `See` tell only what the player can see, or the agent plays a different game from yours. A release built without the tag has none of the server in it, and `-agent` then says so.
 
 ## Check the sound of a game
 

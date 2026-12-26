@@ -29,10 +29,13 @@ type Lighting struct {
 	// Ambient is the linear RGB light that comes from everywhere.
 	Ambient mgl32.Vec3
 	// Sun is the light from far away. Its Direction is where the light
-	// travels: Z is negative towards the scene.
+	// travels: Z is negative towards the scene. With an Angle above 0 its
+	// shadows are soft.
 	Sun gfx.DirectionalLight
 	// Lights are point lights; spot lights shine all round. A light's
-	// intensity falls with the square of the distance in metres.
+	// intensity falls with the square of the distance in metres. A Radius
+	// above 0 is the lamp's size, which softens its shadows with the distance
+	// from what casts them; the light stops rising that near to it.
 	Lights []gfx.Light
 	// Unit is how many world units a metre is. Zero means 1.
 	Unit float32
@@ -97,7 +100,7 @@ func (p *Pass) Show(s *Scene, l *Lighting, fx ...Effects) {
 	if l == nil {
 		l = &Lighting{}
 	}
-	p.setLight(s.Camera, l, fx)
+	p.setLight(s, l, fx)
 	for i := range fx {
 		p.place(s.Camera, l, i, &fx[i])
 	}
@@ -108,7 +111,7 @@ func (p *Pass) Show(s *Scene, l *Lighting, fx ...Effects) {
 	})
 	p.order(p.particles)
 	p.dropTextures()
-	appendFloats(p.light[:lightSize-16], s.Grade.ExposureEV, s.Grade.Contrast, s.Grade.Saturation, 0)
+	appendFloats(p.light[:lightSize-16], s.Grade.ExposureEV, s.Grade.Contrast, s.Grade.Saturation, max(0, tan(l.Sun.Angle/2)))
 }
 
 func orOne(v float32) float32 {
@@ -157,7 +160,8 @@ func appendLightTree(dst []byte, items []lightItem) []byte {
 	return dst
 }
 
-func (p *Pass) setLight(cam Camera, l *Lighting, fx []Effects) {
+func (p *Pass) setLight(s *Scene, l *Lighting, fx []Effects) {
+	cam := s.Camera
 	items := p.lightItems[:0]
 	clear(p.light[:])
 	head := p.light[:48]
@@ -168,8 +172,13 @@ func (p *Pass) setLight(cam Camera, l *Lighting, fx []Effects) {
 		px := unit * cam.Scale
 		c := g.Color.Mul(g.Intensity * px * px)
 		x, y, r := cam.OffsetX+at[0]*cam.Scale, cam.OffsetY+at[1]*cam.Scale, g.Range*px
-		// The falloff stops at 20 cm, as in 3D.
-		items = append(items, lightItem{mgl32.Vec4{x, y, at[2] * cam.Scale, r}, c.Vec4(.04 * px * px), mgl32.Vec2{x - r, y - r}, mgl32.Vec2{x + r, y + r}})
+		// The falloff stops at 20 cm, as in 3D. A soft light has minus the
+		// square of its size there.
+		least := .04 * px * px
+		if g.Radius > 0 {
+			least = -(g.Radius * px) * (g.Radius * px)
+		}
+		items = append(items, lightItem{mgl32.Vec4{x, y, at[2] * cam.Scale, r}, c.Vec4(least), mgl32.Vec2{x - r, y - r}, mgl32.Vec2{x + r, y + r}})
 	}
 	for i := range l.Lights {
 		// A light's Range is in metres and its Position in world units.
@@ -188,17 +197,18 @@ func (p *Pass) setLight(cam Camera, l *Lighting, fx []Effects) {
 	b := appendLightTree(p.records[:0], items)
 	lights := len(b) / 32
 	items = items[:0]
+	items, p.edgeItems = p.casters(items, p.edgeItems[:0], s)
 	for _, q := range p.quads {
 		if q.Height <= 0 {
 			continue
 		}
 		r := q.Rect
 		lo, hi := mgl32.Vec2{float32(r.Min.X), float32(r.Min.Y)}, mgl32.Vec2{float32(r.Max.X), float32(r.Max.Y)}
-		items = append(items, lightItem{lo.Vec4(0, 0), hi.Vec4(q.Height, 0), lo, hi})
+		items = append(items, boxItem(lo, hi, q.Height))
 	}
 	b = appendLightTree(b, items)
 	boxes := len(b)/32 - lights
-	items = items[:0]
+	items = append(items[:0], p.edgeItems...)
 
 	for _, poly := range l.Occluders {
 		if len(poly.Points) < 3 || poly.Height <= 0 {
@@ -207,11 +217,7 @@ func (p *Pass) setLight(cam Camera, l *Lighting, fx []Effects) {
 		for i, v := range poly.Points {
 			w := poly.Points[(i+1)%len(poly.Points)]
 			start := mgl32.Vec2{cam.OffsetX + v[0]*cam.Scale, cam.OffsetY + v[1]*cam.Scale}
-			delta := w.Sub(v).Mul(cam.Scale)
-			end := start.Add(delta)
-			lo := mgl32.Vec2{min(start[0], end[0]), min(start[1], end[1])}
-			hi := mgl32.Vec2{max(start[0], end[0]), max(start[1], end[1])}
-			items = append(items, lightItem{start.Vec4(poly.Height*cam.Scale, 0), delta.Vec4(0, 0), lo, hi})
+			items = append(items, edgeItem(start, start.Add(w.Sub(v).Mul(cam.Scale)), poly.Height*cam.Scale))
 		}
 	}
 	p.lightItems = items[:0]
@@ -224,6 +230,16 @@ func (p *Pass) setLight(cam Camera, l *Lighting, fx []Effects) {
 	c := l.Sun.Color
 	appendFloats(head[:0], l.Ambient[0], l.Ambient[1], l.Ambient[2], float32(lights),
 		toward[0], toward[1], toward[2], float32(boxes), c[0], c[1], c[2], float32(edges))
+}
+
+// boxItem is a box from the plane up to high, and edgeItem a wall.
+func boxItem(lo, hi mgl32.Vec2, high float32) lightItem {
+	return lightItem{lo.Vec4(0, 0), hi.Vec4(high, 0), lo, hi}
+}
+
+func edgeItem(a, b mgl32.Vec2, high float32) lightItem {
+	return lightItem{a.Vec4(high, 0), b.Sub(a).Vec4(0, 0),
+		mgl32.Vec2{min(a[0], b[0]), min(a[1], b[1])}, mgl32.Vec2{max(a[0], b[0]), max(a[1], b[1])}}
 }
 
 // place converts an effect's billboards to pixels.
@@ -425,5 +441,6 @@ func (p *Pass) register(name, wgsl string) error {
 	return nil
 }
 
+func tan(v float32) float32 { return float32(math.Tan(float64(v))) }
 func cos(v float32) float32 { return float32(math.Cos(float64(v))) }
 func sin(v float32) float32 { return float32(math.Sin(float64(v))) }

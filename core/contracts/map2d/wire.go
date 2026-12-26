@@ -19,6 +19,7 @@ type wire struct {
 	Width  int         `json:"width"`
 	Height int         `json:"height"`
 	Cell   float32     `json:"cell"`
+	Grid   string      `json:"grid,omitempty"`
 	Sheet  Sheet       `json:"sheet"`
 	Layers []wireLayer `json:"layers"`
 	// Terrains comes last: most maps have none.
@@ -37,7 +38,7 @@ func (m *Tilemap) Marshal() ([]byte, error) {
 	if err := m.Check(); err != nil {
 		return nil, err
 	}
-	w := wire{Width: m.Width, Height: m.Height, Cell: m.Cell, Sheet: m.Sheet, Layers: make([]wireLayer, len(m.Layers)), Terrains: m.Terrains}
+	w := wire{Width: m.Width, Height: m.Height, Cell: m.Cell, Grid: gridName(m.Grid), Sheet: m.Sheet, Layers: make([]wireLayer, len(m.Layers)), Terrains: m.Terrains}
 	for i, l := range m.Layers {
 		w.Layers[i] = wireLayer{Name: l.Name, Hidden: l.Hidden, Solid: l.Solid, Runs: appendRuns(nil, l.cells)}
 	}
@@ -142,7 +143,11 @@ func Unmarshal(data []byte) (*Tilemap, error) {
 	if err := json.Unmarshal(data, &w); err != nil {
 		return nil, fmt.Errorf("map2d: tile map: %w", err)
 	}
-	m := &Tilemap{Width: w.Width, Height: w.Height, Cell: w.Cell, Sheet: w.Sheet, Terrains: w.Terrains}
+	grid, ok := gridOf(w.Grid)
+	if !ok {
+		return nil, fmt.Errorf("map2d: unknown grid %q", w.Grid)
+	}
+	m := &Tilemap{Width: w.Width, Height: w.Height, Cell: w.Cell, Grid: grid, Sheet: w.Sheet, Terrains: w.Terrains}
 	if err := m.Check(); err != nil {
 		return nil, err
 	}

@@ -161,3 +161,10 @@ API version 0.1.0. Every call is one JSON-RPC 2.0 request line; open a session f
 | `files.history` | files |  | Every recorded change to the asset root's files with its time, newest first, for all files or those under a path. Each row has the version that files.read and files.restore take.<br>`{"under":"scenes/room1.scene","limit":20}` |
 | `files.read` | files |  | Read a text file as it was at a version, or just before it (before). Needs a host that keeps file contents (-agent-file-history).<br>`{"path":"scenes/room1.scene","version":"k3v9x2m4q7ab.12","before":true}` |
 | `files.restore` | files | yes | Roll the files under a path, or all, back to a version, or to just before it (before): write older contents back, bring back deleted files, delete files added since. Try dry_run first. The restore is recorded too, so it can be undone.<br>`{"under":"scenes/room1.scene","version":"k3v9x2m4q7ab.12","before":true,"dry_run":true}` |
+| `play.look` | read |  | The game as its player sees it: its aim, actions and state, and what happened since your last call. picture adds a PNG.<br>`{}` |
+| `play.do` | sim | yes | Play steps: hold or tap actions by name, sticks or mouse for exact ticks, or until the state meets a test. Ends at an event named in stop. film: n adds a PNG with a picture every n ticks.<br>`{"steps":[{"hold":["right"],"ticks":120,"until":{"at":"/player/x","op":"ge","value":3}},{"tap":["use"]}],"stop":["hit"]}` |
+| `play.mark` | sim |  | Keep the state of the game, to come back to it.<br>`{}` |
+| `play.back` | sim | yes | Return the game to a mark and play one tick with nothing held.<br>`{"mark":"m1"}` |
+| `play.try` | sim | yes | Play several plans from here, tell how each ended and come back.<br>`{"plans":[{"steps":[{"hold":["left"],"ticks":60}]},{"steps":[{"hold":["right"],"ticks":60}],"stop":["hit"]}],"see":["/player/hp"]}` |
+| `play.save` | sim | yes | Save your run since the game started as a test in the project; expect says what is true at its end.<br>`{"name":"win","expect":[{"at":"/won","op":"eq","value":true}]}` |
+| `play.release` | sim | yes | Stop playing: the person's keys work again.<br>`{}` |

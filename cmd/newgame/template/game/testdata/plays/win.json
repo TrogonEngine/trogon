@@ -1,0 +1,9 @@
+{"schema_version":1,
+ "steps": [
+  {"ticks":1},
+  {"hold":["move.right","move.forward"],"ticks":300,"until":{"at":"/beacons/0/lit","op":"eq","value":true}},
+  {"hold":["move.right"],"ticks":300,"until":{"at":"/player/x","op":"ge","value":1}},
+  {"hold":["move.right","move.back"],"ticks":300,"until":{"at":"/beacons/1/lit","op":"eq","value":true}},
+  {"hold":["move.left","move.back"],"ticks":300,"until":{"at":"/beacons/2/lit","op":"eq","value":true}}],
+ "expect": [
+  {"at":"/won","op":"eq","value":true}]}
