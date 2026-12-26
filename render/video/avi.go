@@ -108,6 +108,9 @@ func (w *aviWalk) list(at, end int64, depth int) error {
 		data, next := at+8, at+8+int64(n)+int64(n&1)
 		switch {
 		case id == "LIST" && (kind == "hdrl" || kind == "strl" || kind == "movi" || kind == "rec "):
+			if n == 0 {
+				next = end // a recording that was cut off, as in OpenAVI
+			}
 			if err := w.list(data+4, min(next, end), depth+1); err != nil {
 				return err
 			}
