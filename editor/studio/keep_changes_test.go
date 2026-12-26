@@ -1,0 +1,201 @@
+package studio
+
+import (
+	"bytes"
+	"testing"
+	"uuid"
+
+	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
+)
+
+func stopAfterRemoving(t *testing.T, s *studio, numbers ...int) {
+	t.Helper()
+	s.execute(keyPlay, false)
+	st := s.play.Store()
+	for _, i := range numbers {
+		obj, ok := st.Lookup(worldtest.ID(i))
+		if !ok {
+			t.Fatalf("missing %d", i)
+		}
+		if err := st.Destroy(obj); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.execute(keyPlay, false)
+	if s.kept == nil {
+		t.Fatal("no changes")
+	}
+}
+
+func chooseRemoval(t *testing.T, s *studio, id uuid.UUID) {
+	t.Helper()
+	for i, c := range s.kept.list {
+		if c.removed == id {
+			s.kept.choose(i, true)
+			if !s.kept.list[i].on {
+				t.Fatalf("cannot select removal: %s", c.off)
+			}
+			return
+		}
+	}
+	t.Fatalf("no removal for %s", id)
+}
+
+func TestKeepChangesRequiresExplicitRemovals(t *testing.T) {
+	s := hierarchyStudio(t)
+	before := docBytes(t, s)
+	// 1 -> 2 -> 3. Delete the branch in Play, then select only 2.
+	stopAfterRemoving(t, s, 3, 2)
+	s.changesSheet()
+	chooseRemoval(t, s, worldtest.ID(2))
+	for _, c := range s.kept.list {
+		if c.removed == worldtest.ID(3) && c.on {
+			t.Fatal("choosing the parent also selected the child")
+		}
+	}
+	s.keepChanges()
+	st, _ := world.StoreOf(s.scene.Document.World())
+	_, child := st.Lookup(worldtest.ID(3))
+	if !child || !bytes.Equal(before, docBytes(t, s)) || s.sheet == nil || s.sheet.problem == "" {
+		t.Fatalf("partial removal: child exists=%t, rows left=%d, message=%q", child, st.Len(), s.status)
+	}
+	chooseRemoval(t, s, worldtest.ID(3))
+	s.keepChanges()
+	if st.Len() != 2 || s.kept != nil || s.sheet != nil {
+		t.Fatalf("full removal failed, len=%d status=%q", st.Len(), s.status)
+	}
+	if err := s.scene.Document.Undo(); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, docBytes(t, s)) {
+		t.Fatal("one undo did not restore the branch")
+	}
+}
+
+func TestKeepChangesRechecksRemoval(t *testing.T) {
+	s := hierarchyStudio(t)
+	stopAfterRemoving(t, s, 3, 4)
+	s.changesSheet()
+	chooseRemoval(t, s, worldtest.ID(4))
+	chooseRemoval(t, s, worldtest.ID(3))
+	// A document edit arrives while the user is reviewing the deletion.
+	d := s.scene.Document
+	st, _ := world.StoreOf(d.World())
+	if err := d.Edit("move after stop", core.SetField(worldtest.ID(4), world.TransformComponentID, 1, core.Vec3Value([3]float32{5, 2, 1}))); err != nil {
+		t.Fatal(err)
+	}
+	before := docBytes(t, s)
+	rev := d.Revision()
+	s.keepChanges()
+	_, exists := st.Lookup(worldtest.ID(4))
+	if !exists || rev != d.Revision() || !bytes.Equal(before, docBytes(t, s)) {
+		t.Fatalf("edited object exists=%t, revision %d -> %d, message=%q", exists, rev, d.Revision(), s.status)
+	}
+	if s.kept == nil {
+		t.Fatal("review lost")
+	}
+	for _, c := range s.kept.list {
+		if c.removed == worldtest.ID(4) && (c.on || c.off == "") {
+			t.Fatal("stale removal still available")
+		}
+	}
+	if s.sheet == nil || s.sheet.problem == "" {
+		t.Fatal("missing review message")
+	}
+	// The unaffected row can be committed after review.
+	s.keepChanges()
+	if _, ok := st.Lookup(worldtest.ID(4)); !ok {
+		t.Fatal("lost edited object on retry")
+	}
+	if _, ok := st.Lookup(worldtest.ID(3)); ok {
+		t.Fatal("retry did not remove unchanged object")
+	}
+	if err := d.Undo(); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, docBytes(t, s)) {
+		t.Fatal("undo lost intervening edit")
+	}
+}
+
+// Both the original and Play trees are valid. Keeping only one edited
+// link must not create a cycle or leave a link into the discarded world.
+func TestKeepChangesValidatesParentLinks(t *testing.T) {
+	for _, spawn := range []bool{false, true} {
+		name := "cycle"
+		if spawn {
+			name = "discarded parent"
+		}
+		t.Run(name, func(t *testing.T) {
+			s := hierarchyStudio(t)
+			id := worldtest.ID
+			before := docBytes(t, s)
+			s.execute(keyPlay, false)
+			st := s.play.Store()
+			setParent := func(child, parent uuid.UUID) {
+				obj, ok := st.Lookup(child)
+				if !ok {
+					t.Fatal(child)
+				}
+				st.Get(obj, world.ParentComponentID).(*world.Parent).Entity = parent
+			}
+			target := id(3)
+			if spawn {
+				target = id(20)
+				obj, err := st.Spawn(target)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := st.Add(obj, world.TransformComponentID); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				setParent(id(3), id(1))
+			}
+			setParent(id(2), target)
+			s.execute(keyPlay, false)
+			s.changesSheet()
+			if s.kept == nil || len(s.kept.list) != 2 {
+				t.Fatalf("changes: %+v", s.kept)
+			}
+			for i, c := range s.kept.list {
+				if c.field != nil && c.field.Field.Entity == id(2) {
+					s.kept.choose(i, true)
+				}
+			}
+			s.keepChanges()
+			edit, _ := world.StoreOf(s.scene.Document.World())
+			parent := func(child uuid.UUID) uuid.UUID {
+				obj, ok := edit.Lookup(child)
+				if !ok {
+					t.Fatal(child)
+				}
+				return edit.Get(obj, world.ParentComponentID).(*world.Parent).Entity
+			}
+			if !bytes.Equal(before, docBytes(t, s)) || s.sheet == nil || s.sheet.problem == "" {
+				_, live := edit.Lookup(parent(id(2)))
+				t.Fatalf("accepted partial tree: 2 points to 3=%t, 3 points to 2=%t, 2 has live parent=%t, message=%q", parent(id(2)) == id(3), parent(id(3)) == id(2), live, s.status)
+			}
+			s.kept.chooseAll("", true)
+			s.keepChanges()
+			if s.kept != nil || s.sheet != nil {
+				t.Fatalf("complete selection failed: %q", s.status)
+			}
+			if spawn {
+				if _, ok := edit.Lookup(parent(id(2))); !ok || parent(id(2)) == target || parent(id(2)) == id(1) {
+					t.Fatal("new parent was not reminted")
+				}
+			} else if parent(id(2)) != id(3) || parent(id(3)) != id(1) {
+				t.Fatal("expected 1 -> 3 -> 2")
+			}
+			if err := s.scene.Document.Undo(); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(before, docBytes(t, s)) {
+				t.Fatal("undo lost original tree")
+			}
+		})
+	}
+}
