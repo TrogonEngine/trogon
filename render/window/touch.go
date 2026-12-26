@@ -106,8 +106,8 @@ func (t *touches) lift(i int, kind core.InputKind) {
 	t.push(core.InputEvent{Kind: kind, Device: core.DeviceTouch, Code: uint16(i), X: f.px, Y: f.py})
 }
 
-// release forgets all fingers. The change of focus that calls it releases them
-// in the game too.
+// release forgets all fingers. The loss of the focus that calls it releases
+// them in the game too.
 func (t *touches) release() {
 	t.fingers, t.mouse = [core.MaxTouches]finger{}, 0
 	if t.pad != nil {
