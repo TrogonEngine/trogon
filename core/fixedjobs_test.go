@@ -248,6 +248,34 @@ func TestFixedJobsJoinWaitsAndReportsStall(t *testing.T) {
 	})
 }
 
+func TestFixedJobsOnStallInvalidatesResult(t *testing.T) {
+	owner := uuid.UUID{1}
+	for _, tc := range []struct {
+		name       string
+		invalidate func(*jobsFixture)
+		want       []int
+	}{
+		{"dead owner", func(f *jobsFixture) { f.dead[owner] = true }, []int{2}},
+		{"new epoch", func(f *jobsFixture) { f.epoch++ }, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newJobsFixture(t)
+				f.q.OnStall = func(string, uint64, time.Duration) { tc.invalidate(f) }
+				f.async("slow", owner, 1, 1, func(context.Context) (int, error) {
+					time.Sleep(time.Millisecond)
+					return 1, nil
+				})
+				f.async("other", uuid.UUID{2}, 1, 1, jobResult(2))
+				synctest.Wait()
+				if got := jobValues(f.join(2)); !slices.Equal(got, tc.want) {
+					t.Fatalf("delivered %v after OnStall, want %v", got, tc.want)
+				}
+			})
+		})
+	}
+}
+
 func TestFixedJobsMissedJoinTick(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newJobsFixture(t)

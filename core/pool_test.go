@@ -682,3 +682,29 @@ func BenchmarkPoolFor(b *testing.B) {
 		})
 	}
 }
+
+// A worker finishing a chunk can leave the rest to the caller. Shutdown
+// need not wait for a long loop to complete or abandon any of its work.
+func TestPoolShutdownDuringLoop(t *testing.T) {
+	needThreads(t)
+	synctest.Test(t, func(t *testing.T) {
+		p, g := startPool(t, 2)
+		var calls [2]int
+		done := make(chan struct{})
+		go func() {
+			p.For(100, 1, func(worker, lo, hi int) {
+				calls[worker]++
+				time.Sleep(10 * time.Millisecond)
+			})
+			close(done)
+		}()
+		synctest.Wait() // both lanes are in their first chunk
+		if err := g.Shutdown(100 * time.Millisecond); err != nil {
+			t.Errorf("worker did not stop between chunks: %v", err)
+		}
+		<-done
+		if calls != [2]int{99, 1} {
+			t.Errorf("chunks by lane = %v, want [99 1]", calls)
+		}
+	})
+}

@@ -245,7 +245,9 @@ func (c *Clock) snapUnits(units int64) int64 {
 	if period == 0 {
 		return units
 	}
-	tol := int64(c.snap) * int64(c.TickRate())
+	// No clamped frame spans more than maxTickCap seconds, even at
+	// one tick per second. Bound the tolerance before scaling it.
+	tol := min(int64(c.snap), maxTickCap*tickUnit) * int64(c.TickRate())
 	if j := (units + period/2) / period; j >= 1 && units >= j*period-tol && units <= j*period+tol {
 		c.snapped++
 		return j * period
