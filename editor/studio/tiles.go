@@ -1,12 +1,10 @@
 package studio
 
 import (
-	"bytes"
+	"errors"
 	"fmt"
 	"image"
 	"image/draw"
-	_ "image/jpeg" // tilesets
-	_ "image/png"
 	"math"
 	"os"
 	"path"
@@ -15,6 +13,7 @@ import (
 	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
+	"github.com/trogonengine/trogon/assets/bake"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/map2d"
 	"github.com/trogonengine/trogon/core/contracts/platform"
@@ -202,8 +201,9 @@ func (e *studio) addTileMap() (uuid.UUID, error) {
 	return tilemap.Spawn(e.scene.Document, name, at, m)
 }
 
-// tilesets lists the project's PNG and JPEG images once per session; a
-// new image shows after Studio lists them again on the next map added.
+// tilesets lists the images that the project imports as textures, the files of
+// paint programs too, once per session; a new image shows after Studio lists
+// them again on the next map added.
 func (e *studio) tilesets() []browser.Item {
 	t := &e.tiles
 	if t.listed {
@@ -220,11 +220,7 @@ func (e *studio) tilesets() []browser.Item {
 		return nil
 	}
 	t.textures = slices.DeleteFunc(items, func(it browser.Item) bool {
-		switch strings.ToLower(path.Ext(it.Path)) {
-		case ".png", ".jpg", ".jpeg":
-			return it.Importer != "texture" || it.ID.IsZero()
-		}
-		return true
+		return it.Importer != (bake.TextureImporter{}).Name() || it.ID.IsZero()
 	})
 	return t.textures
 }
@@ -263,19 +259,19 @@ func readTileset(dir, name string) (*image.RGBA, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
-	}
-	if cfg.Width > maxTileset || cfg.Height > maxTileset {
+	// The reader takes twice the limit, and checks it before the pixels.
+	lim := assets.DefaultLimits()
+	lim.MaxTextureSize = maxTileset / 2
+	pix, w, h, err := bake.DecodeImage(data, lim)
+	if errors.Is(err, assets.ErrLimit) {
 		return nil, fmt.Errorf("%s is larger than %d pixels on a side", name, maxTileset)
 	}
-	src, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
-	img := image.NewRGBA(image.Rectangle{Max: src.Bounds().Size()})
-	draw.Draw(img, img.Rect, src, src.Bounds().Min, draw.Src)
+	src := &image.NRGBA{Pix: pix, Stride: 4 * w, Rect: image.Rect(0, 0, w, h)}
+	img := image.NewRGBA(src.Rect)
+	draw.Draw(img, img.Rect, src, image.Point{}, draw.Src)
 	return img, nil
 }
 

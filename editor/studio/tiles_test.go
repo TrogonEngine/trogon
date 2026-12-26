@@ -1,6 +1,7 @@
 package studio
 
 import (
+	"archive/zip"
 	"bytes"
 	"fmt"
 	"image"
@@ -466,6 +467,43 @@ func BenchmarkTileStroke(b *testing.B) {
 			s.paint(size)
 		}
 		s.release()
+	}
+}
+
+// A tileset can be a file of a paint program, as the game's textures can.
+func TestPaintedTileset(t *testing.T) {
+	root := tileProject(t)
+	writeTileset(t, root)
+	for _, ext := range []string{"", bake.MetaExt} {
+		if err := os.Rename(filepath.Join(root, "tiles.png"+ext), filepath.Join(root, "tiles.kra"+ext)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	name := filepath.Join(root, "tiles.kra")
+	picture, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file bytes.Buffer
+	z := zip.NewWriter(&file)
+	f, err := z.Create("mergedimage.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Write(picture); err != nil {
+		t.Fatal(err)
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(name, file.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	k := openTiles(t, root)
+	k.key(platform.KeyM, true, 1)
+	sheet, rects := k.s.palette(k.tileMap())
+	if sheet == nil || sheet.err != nil || len(rects) == 0 || sheet.img.RGBAAt(1, 1) != sheetColors[0] {
+		t.Fatal("the new map has no tiles of tiles.kra", sheet, rects)
 	}
 }
 

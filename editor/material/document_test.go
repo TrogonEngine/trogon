@@ -1,10 +1,14 @@
 package material_test
 
 import (
+	"archive/zip"
+	"bytes"
+	"errors"
 	"image"
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/trogonengine/trogon/assets/bake"
@@ -86,6 +90,64 @@ func TestMaterialDocument(t *testing.T) {
 		t.Fatal("stale save")
 	}
 }
+
+// The files of paint programs are textures as PNG is, as they are for the baker.
+func TestPaintedTextures(t *testing.T) {
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	project := t.TempDir()
+	check(os.Mkdir(filepath.Join(project, "assets"), 0700))
+	ids := map[string]assets.GUID{}
+	write := func(name, kind string, data []byte) {
+		m := bake.Meta{SchemaVersion: 1, GUID: assets.NewGUID(), Importer: kind}
+		meta, err := m.Marshal()
+		check(err)
+		check(os.WriteFile(filepath.Join(project, "assets", name+bake.MetaExt), meta, 0600))
+		check(os.WriteFile(filepath.Join(project, "assets", name), data, 0600))
+		ids["assets/"+name] = m.GUID
+	}
+	var tile, krita bytes.Buffer
+	check(png.Encode(&tile, image.NewRGBA(image.Rect(0, 0, 2, 2))))
+	z := zip.NewWriter(&krita)
+	f, err := z.Create("mergedimage.png")
+	check(err)
+	_, err = f.Write(tile.Bytes())
+	check(errors.Join(err, z.Close()))
+	photoshop := []byte("8BPS\x00\x01\x00\x00\x00\x00\x00\x00" + // RGB with 8 bits, 1 by 1 and uncompressed
+		"\x00\x03\x00\x00\x00\x01\x00\x00\x00\x01\x00\x08\x00\x03" +
+		"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00" + "\xc8\x96\x64")
+	write("room.material", "material", []byte(`{"schema_version":1}`))
+	write("wall.kra", "texture", krita.Bytes())
+	write("sign.psd", "texture", photoshop)
+	write("broken.psd", "texture", photoshop[:20])
+	write("broken.png", "texture", []byte("8BPS"))
+
+	doc, err := material.Open(project, ids["assets/room.material"])
+	check(err)
+	paths, err := doc.Textures()
+	check(err)
+	if want := []string{"assets/broken.psd", "assets/sign.psd", "assets/wall.kra"}; !slices.Equal(paths, want) {
+		t.Fatalf("lists %v, want %v", paths, want)
+	}
+	for _, name := range []string{"assets/broken.psd", "assets/broken.png"} {
+		if doc.SetTexture(assets.SlotBaseColor, name) == nil || doc.Dirty() {
+			t.Fatal("accepted", name)
+		}
+	}
+	for name, size := range map[string]uint32{"assets/wall.kra": 2, "assets/sign.psd": 1} {
+		check(doc.SetTexture(assets.SlotBaseColor, name))
+		previews, err := doc.PreviewTextures()
+		check(err)
+		if p := previews[ids[name]]; len(previews) != 1 || p.Width != size {
+			t.Fatalf("%s: preview %d wide, want %d", name, p.Width, size)
+		}
+	}
+}
+
 func TestDisplayRoundTrip(t *testing.T) {
 	for v := range 256 {
 		if material.SRGB(material.Linear(byte(v))) != byte(v) {
