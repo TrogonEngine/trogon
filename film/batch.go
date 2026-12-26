@@ -207,11 +207,26 @@ func (job Job) scanDelay(fps float64, y, rows, height int) float64 {
 	return phase * math.Abs(job.Readout) * fps
 }
 
+// exposure is when sample j of the shutter in frame i is taken, for rows that
+// are read delay frames late. A scan with a long shutter runs into the next
+// frame, but not past a cut: the rest of it shows the last moment of the shot.
+func (s Sequence) exposure(job Job, i, j int, delay float64) float64 {
+	at := float64(i) + delay + (float64(j)+.5)/float64(job.Subframes)*min(1, float64(s.Lens.Shutter)*s.FPS)
+	for _, t := range s.Tracks {
+		for _, k := range t.Keys {
+			if t.Kind.camera() && k.Cut && k.Frame > i && float64(k.Frame) <= at {
+				at = math.Nextafter(float64(k.Frame), 0)
+			}
+		}
+	}
+	return at
+}
+
 func (s Sequence) captureBand(ctx context.Context, r *render.Renderer, base *gfx.FramePacket, job Job, i int, delay float64, first, rows int) (*render.ReferenceFrame, []Cue, error) {
 	var result *render.ReferenceFrame
 	var cues []Cue
 	for j := 0; j < job.Subframes; j++ {
-		at := float64(i) + delay + (float64(j)+.5)/float64(job.Subframes)*min(1, float64(s.Lens.Shutter)*s.FPS)
+		at := s.exposure(job, i, j, delay)
 		p, sound, err := s.Sample(base, at)
 		if err != nil {
 			return nil, nil, err

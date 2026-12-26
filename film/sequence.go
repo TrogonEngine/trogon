@@ -35,6 +35,11 @@ const (
 	FX       Kind = "emitter position and opacity"
 )
 
+// camera reports whether a cut in a track of this kind is one of the picture.
+func (k Kind) camera() bool {
+	return k == Camera || k == Aim || k == Focal || k == Focus || k == Aperture
+}
+
 type Track struct {
 	Kind   Kind
 	Target int    // packet index, or sound channel
@@ -156,7 +161,7 @@ func (s Sequence) Sample(base *gfx.FramePacket, at float64) (gfx.FramePacket, []
 			}
 			continue
 		}
-		if t.Kind == Camera || t.Kind == Aim || t.Kind == Focal || t.Kind == Focus || t.Kind == Aperture {
+		if t.Kind.camera() {
 			for _, k := range t.Keys {
 				if k.Cut && k.Frame == int(at) {
 					v.Lens.Cut = true

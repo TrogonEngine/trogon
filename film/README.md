@@ -56,7 +56,7 @@ Both the sample count and photon budget apply to each pass. Changing the pass co
 
 ## Tracks and playback
 
-For a rolling shutter, set `Job.Readout` to the signed sensor readout time in seconds, up to one frame. A positive value scans down and a negative value scans up. Zero keeps a global shutter. At 24 fps, `Readout: 1.0/48` spreads the row start times over half a frame. The camera, objects and lights are sampled at each band's centre time plus the shutter sample offset. Long exposures can extend into the next frame. Audio follows the frame clock.
+For a rolling shutter, set `Job.Readout` to the signed sensor readout time in seconds, up to one frame. A positive value scans down and a negative value scans up. Zero keeps a global shutter. At 24 fps, `Readout: 1.0/48` spreads the row start times over half a frame. The camera, objects and lights are sampled at each band's centre time plus the shutter sample offset. Long exposures can extend into the next frame, but stop at a camera cut: the last rows before one show the last moment of the shot. Audio follows the frame clock.
 
 The default rolling shutter renders one pose per row, including a raster pass and any photon map. Set `BandRows: 16` for a faster approximation. Wide bands can make motion look stepped. The spatial filter reads extra neighbouring rows to avoid cutting off its kernel.
 
