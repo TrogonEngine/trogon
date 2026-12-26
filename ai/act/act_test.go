@@ -1,6 +1,7 @@
 package act_test
 
 import (
+	"fmt"
 	"math"
 	"testing"
 	"uuid"
@@ -204,7 +205,10 @@ func TestSearchBudget(t *testing.T) {
 	}
 }
 
-func TestMesh(t *testing.T) {
+// walls is a floor of 20 m square with a wall along x = 0. Nobody gets nearer
+// to the wall's middle than 0.55 m.
+func walls(t *testing.T) *act.Mesh {
+	t.Helper()
 	box := func(x, y, z, hx, hy, hz float64) nav.Solid {
 		return nav.Solid{HalfExtents: nav.Vec3{X: hx, Y: hy, Z: hz}, Transform: nav.Transform{Origin: nav.Vec3{X: x, Y: y, Z: z}}}
 	}
@@ -215,13 +219,41 @@ func TestMesh(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return &act.Mesh{Mesh: mesh}
+}
+
+func TestMesh(t *testing.T) {
 	to := mgl32.Vec3{5, 0, 5}
-	r := start(t, &act.Mesh{Mesh: mesh}, mgl32.Vec3{-5, 0, 5}, behave.Do("go_to", behave.With{"to": to, "speed": 3}))
+	r := start(t, walls(t), mgl32.Vec3{-5, 0, 5}, behave.Do("go_to", behave.With{"to": to, "speed": 3}))
 	if took := r.until(behave.Success); took < 8 || took > 9.5 {
 		t.Errorf("took %v s", took)
 	}
 	if d := dist(r.a.body.At, to); d > .3 {
 		t.Errorf("stopped %v m away", d)
+	}
+}
+
+// A goal against a wall is off the mesh. The route ends in reach of it, but the
+// body stops a little earlier, out of reach.
+func TestGoalAgainstWall(t *testing.T) {
+	foe, mesh := uuid.UUID{7}, walls(t)
+	for _, x := range []float32{-.38, -.4, -.42, -.44} {
+		to := mgl32.Vec3{x, 0, 5}
+		for name, root := range map[string]behave.Node{
+			"go_to":  behave.Do("go_to", behave.With{"to": to}),
+			"patrol": behave.Do("patrol", behave.With{"stop": "$stop"}),
+			"chase":  behave.Do("chase", behave.With{"target": foe}),
+		} {
+			t.Run(fmt.Sprint(name, x), func(t *testing.T) {
+				r := start(t, mesh, mgl32.Vec3{-3, 0, 5}, root)
+				r.a.body.Patrol = []mgl32.Vec3{to, {-3, 0, 5}}
+				r.a.guide.Locate = func(uuid.UUID) (mgl32.Vec3, bool) { return to, true }
+				r.until(behave.Success)
+				if d := dist(r.a.body.At, to); d > .35 {
+					t.Errorf("stopped %v m away", d)
+				}
+			})
+		}
 	}
 }
 
