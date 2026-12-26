@@ -27,13 +27,13 @@ const errCallGoexit Error = "core: the call ended its goroutine with runtime.Goe
 // are reused through callQueue's free list, so waiting allocates nothing
 // once the list is warm.
 type waitCall struct {
-	ctx   context.Context
-	fn    func() error
-	err   error
-	state atomic.Uint32
-	// done carries the one completion signal. Capacity 1, so the running
-	// side never blocks on a waiter.
-	done chan struct{}
+	ctxDone <-chan struct{}
+	fn      func() error
+	err     error
+	state   atomic.Uint32
+	// done carries one completion signal. A true value tells the waiter
+	// to return its context error. Capacity 1 keeps the sender nonblocking.
+	done chan bool
 	// idBuf is scratch for goroutineID.
 	idBuf [64]byte
 }
@@ -42,7 +42,20 @@ type waitCall struct {
 // call may finish it.
 func (c *waitCall) finish(err error) {
 	c.err = err
-	c.done <- struct{}{}
+	c.done <- false
+}
+
+// finishCancelled checks cancellation at claim time, even if the waiter
+// has not resumed yet. Only the waiter calls ctx.Err(), so this is safe
+// under the queue lock. The caller must own the claim.
+func (c *waitCall) finishCancelled() bool {
+	select {
+	case <-c.ctxDone:
+		c.done <- true
+		return true
+	default:
+		return false
+	}
 }
 
 // await blocks until the running side has finished c, or until ctx is done
@@ -54,16 +67,19 @@ func (c *waitCall) finish(err error) {
 // If ctx is done while the closure is already running, await waits for it,
 // so when await returns the closure is neither running nor going to run.
 func (c *waitCall) await(ctx context.Context) (error, bool) {
+	var cancelled bool
 	select {
-	case <-c.done:
-		return c.err, true
-	case <-ctx.Done():
+	case cancelled = <-c.done:
+	case <-c.ctxDone:
 		if c.state.CompareAndSwap(callPending, callCancelled) {
 			return ctx.Err(), false
 		}
-		<-c.done
-		return c.err, true
+		cancelled = <-c.done
 	}
+	if cancelled {
+		return ctx.Err(), true
+	}
+	return c.err, true
 }
 
 // run runs a claimed call and finishes it. A panic in the closure reaches
@@ -137,16 +153,16 @@ func (q *callQueue) acquire(ctx context.Context, fn func() error) *waitCall {
 	}
 	q.mu.Unlock()
 	if c == nil {
-		c = &waitCall{done: make(chan struct{}, 1)}
+		c = &waitCall{done: make(chan bool, 1)}
 	}
-	c.ctx, c.fn = ctx, fn
+	c.ctxDone, c.fn = ctx.Done(), fn
 	c.state.Store(callPending)
 	return c
 }
 
 // release returns a record nobody else refers to any more to the free list.
 func (q *callQueue) release(c *waitCall) {
-	c.ctx, c.fn, c.err = nil, nil, nil
+	c.ctxDone, c.fn, c.err = nil, nil, nil
 	q.mu.Lock()
 	q.free = append(q.free, c)
 	q.mu.Unlock()
@@ -200,13 +216,7 @@ func (q *callQueue) claim(it queuedCall) bool {
 		return true
 	}
 	if c.state.CompareAndSwap(callPending, callClaimed) {
-		// Cancellation may precede the claim even if the waiting goroutine
-		// hasn't been scheduled to observe it yet. We now own completion.
-		if err := c.ctx.Err(); err != nil {
-			c.finish(err)
-			return false
-		}
-		return true
+		return !c.finishCancelled()
 	}
 	q.release(c)
 	return false
@@ -248,9 +258,8 @@ func (q *callQueue) droppedCount() uint64 {
 	return q.dropped
 }
 
-// close closes the queue and empties it without running anything: every
-// waiter gets err, every fire-and-forget closure is discarded. It reports
-// whether this call closed the queue.
+// close discards posted calls and finishes pending waiters with err,
+// unless they were already cancelled. It reports whether it closed q.
 func (q *callQueue) close(err error) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -268,9 +277,12 @@ func (q *callQueue) close(err error) bool {
 			continue
 		}
 		if c.state.CompareAndSwap(callPending, callClaimed) {
-			c.finish(err)
+			// Decide every result before another Close can return.
+			if !c.finishCancelled() {
+				c.finish(err)
+			}
 		} else {
-			c.ctx, c.fn, c.err = nil, nil, nil
+			c.ctxDone, c.fn, c.err = nil, nil, nil
 			q.free = append(q.free, c)
 		}
 	}

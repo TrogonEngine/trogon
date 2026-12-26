@@ -665,7 +665,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 			token.Stop()
 		}
 	}()
-	p.bindInput(app.Input())
+	input := p.bindInput(app.Input())
 	p.bindDrops()
 	p.bindGamepads(app.Input())
 	p.gp.OnSuspended(func() { p.suspended.Store(true) })
@@ -764,6 +764,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 			fail(fmt.Errorf("window: FrameUpdate: %w", err))
 			return
 		}
+		input.retry()
 		if p.cfg.onDemand() && app.Rendering() && p.requestFrame(app, packets) {
 			p.gp.RequestRedraw()
 		}

@@ -1,6 +1,7 @@
 package window
 
 import (
+	"sync"
 	"time"
 
 	"github.com/gogpu/gpucontext"
@@ -25,10 +26,11 @@ import (
 //
 // gogpu keeps one callback per event, so the plugin owns these slots; a
 // UI library that needs the same events gets them from core.Input.
-func (p *Plugin) bindInput(in *core.Input) {
+func (p *Plugin) bindInput(in *core.Input) *windowInput {
 	es := p.gp.EventSource()
-	p.touch = touches{pad: p.cfg.TouchPad, noMouse: p.cfg.NoTouchMouse, push: func(ev core.InputEvent) { in.PushAt(ev, time.Now()) }}
-	push := func(ev core.InputEvent) { in.PushAt(ev, time.Now()) }
+	w := &windowInput{in: in}
+	push := w.push
+	p.touch = touches{pad: p.cfg.TouchPad, noMouse: p.cfg.NoTouchMouse, push: push}
 	es.OnResize(func(int, int) { p.eventThread() })
 	key := func(kind core.InputKind) func(gpucontext.KeyEvent) {
 		return func(ev gpucontext.KeyEvent) {
@@ -104,6 +106,74 @@ func (p *Plugin) bindInput(in *core.Input) {
 		p.touch.release()
 		p.pads.setFocus(focused)
 	})
+	return w
+}
+
+// A long pause can fill the tick queue. A lost release or blur would
+// leave a button down indefinitely. Retain at most one release per button
+// and a blur/focus pair until the next drain, preserving hardware filtering.
+type windowInput struct {
+	in      *core.Input
+	mu      sync.Mutex // window callbacks and the update thread
+	pending []core.InputEvent
+}
+
+func (w *windowInput) push(ev core.InputEvent) {
+	switch ev.Kind {
+	case core.InputPress, core.InputRelease, core.InputTouchCancel, core.InputFocus:
+	default:
+		w.in.PushAt(ev, time.Now())
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.flush()
+	if len(w.pending) == 0 && w.in.PushAt(ev, time.Now()) {
+		return
+	}
+	switch ev.Kind {
+	case core.InputFocus:
+		if ev.X == 0 {
+			// Blur itself releases every button.
+			w.pending = w.pending[:0]
+		} else {
+			for _, old := range w.pending {
+				if old.Kind == core.InputFocus && old.X != 0 {
+					return
+				}
+			}
+		}
+	case core.InputRelease, core.InputTouchCancel:
+		// Invalid events would block the retry queue forever.
+		if ev.Code >= core.InputCodes || ev.Device == core.DeviceTouch && (ev.Code >= core.MaxTouches || ev.X-ev.X != 0 || ev.Y-ev.Y != 0) {
+			return
+		}
+		for _, old := range w.pending {
+			if old.Kind != core.InputFocus && old.Device == ev.Device && old.Code == ev.Code {
+				// Later presses in this slot were dropped. Keep the first lift.
+				return
+			}
+		}
+	default:
+		return
+	}
+	w.pending = append(w.pending, ev)
+}
+
+func (w *windowInput) retry() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.flush()
+}
+
+func (w *windowInput) flush() {
+	for i, ev := range w.pending {
+		if !w.in.PushAt(ev, time.Now()) {
+			w.pending = w.pending[i:]
+			return
+		}
+	}
+	w.pending = w.pending[:0]
 }
 
 // hidKey returns the HID usage ID of gogpu's key k.

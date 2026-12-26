@@ -138,3 +138,41 @@ func BenchmarkDoor(b *testing.B) {
 		})
 	}
 }
+
+// Two hundred agents ask for the closest reachable cell just as a shared
+// destination closes. Each agent approaches from a different column.
+func BenchmarkFindClosedGoal200(b *testing.B) {
+	goal := nav.Cell{X: 256, Z: 256}
+	g, err := nav.Bake(512, 512, 0, []nav.Rect{{Min: goal, Max: goal}})
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		for i := range 200 {
+			p := g.Find(nav.Cell{X: 156 + i}, goal)
+			if p.Failure.Reason != nav.GoalBlocked || len(p.Cells) != 2 {
+				b.Fatal(p)
+			}
+		}
+	}
+}
+
+// A long walk down a corridor should scale with its length.
+func BenchmarkFindCorridor(b *testing.B) {
+	for _, n := range []int{256, 1024, 4096} {
+		g, err := nav.Bake(n, 3, 0, nil)
+		if err != nil {
+			b.Fatal(err)
+		}
+		b.Run(strconv.Itoa(n), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				p := g.Find(nav.Cell{Z: 1}, nav.Cell{X: n - 1, Z: 1})
+				if p.Partial || len(p.Cells) != 2 {
+					b.Fatal(p)
+				}
+			}
+		})
+	}
+}

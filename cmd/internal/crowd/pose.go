@@ -21,7 +21,7 @@ import (
 //god3:world
 type joints struct {
 	epoch uint64
-	of    [People][]world.Entity
+	of    [][]world.Entity
 }
 
 // draw puts the joints of everybody into the pose of the tick.
@@ -38,12 +38,12 @@ func (p *Plugin) draw(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	if !ok || !has || !plays || !stands {
 		return
 	}
-	if known.epoch != w.Epoch() {
-		*known = joints{epoch: w.Epoch()}
+	if known.epoch != w.Epoch() || len(known.of) != len(at.Walkers) {
+		*known = joints{epoch: w.Epoch(), of: make([][]world.Entity, len(at.Walkers))}
 	}
 	local, chars := world.Read[world.Transform](ctx, s), world.Read[presence.Character](ctx, s)
 	global := world.Write[world.GlobalTransform](ctx, s)
-	for i := range People {
+	for i := range at.Walkers {
 		e, ok := s.Lookup(PersonID(i))
 		if !ok {
 			continue

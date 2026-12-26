@@ -134,3 +134,12 @@ func TestClockSnapFollowsRefreshChanges(t *testing.T) {
 		t.Errorf("after moving to 120 Hz: %d of %d frames snapped, ticks per frame %v", n, frames, ticks)
 	}
 }
+
+func TestClockSnapMaxTolerance(t *testing.T) {
+	var c Clock
+	const tolerance = time.Duration(1<<63 - 1)
+	c.SetSnap(tolerance)
+	if n := c.advance(16600*time.Microsecond, 0, false); n != 1 || c.Snapped() != 1 || c.Snap() != tolerance {
+		t.Fatalf("ran %d ticks, snapped %d frames with tolerance %v", n, c.Snapped(), c.Snap())
+	}
+}

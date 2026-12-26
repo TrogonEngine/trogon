@@ -29,6 +29,7 @@ type space struct {
 	loading    int     // mesh colliders whose mesh is not loaded yet
 	tree       bvh
 	grid       dynamicGrid
+	trigGrid   dynamicGrid
 	dyn        []shape // kinematic colliders, characters and rigid bodies, sorted by stable ID
 	trig       []shape // trigger colliders, sorted by stable ID
 	rebuilt    uint64  // how many times the BVH was built (for tests)
@@ -88,14 +89,7 @@ func (sp *space) at(i int32) *shape {
 // whose bounds overlap [lo, hi], except ignore.
 func (sp *space) candidates(lo, hi vec3, mask uint32, ignore uuid.UUID) {
 	sp.cand = sp.tree.overlap(sp.statics, lo, hi, sp.cand[:0])
-	n := len(sp.statics)
-	if len(sp.dyn) < dynamicThreshold || !sp.indexedCandidates(lo, hi, n) {
-		for i := range sp.dyn {
-			if overlaps(lo, hi, sp.dyn[i].lo, sp.dyn[i].hi) {
-				sp.cand = append(sp.cand, int32(n+i))
-			}
-		}
-	}
+	sp.cand = sp.grid.overlap(sp.dyn, lo, hi, mask, len(sp.statics), sp.cand)
 	k := 0
 	for _, i := range sp.cand {
 		s := sp.at(i)
