@@ -79,7 +79,7 @@ func (e *studio) openShortcuts() {
 	const hint = "Choose a row to change its key"
 	s.note = hint
 	list := e.commandList()
-	var take *command // who has the key that was pressed last
+	var take []*command // who has the key that was pressed last
 	var wanted chord
 	stop := func() { s.listen, s.note, take = nil, hint, nil }
 	change := func(c *command) {
@@ -93,7 +93,7 @@ func (e *studio) openShortcuts() {
 				return
 			}
 			if key == (chord{key: platform.KeyBackspace}) {
-				if s.problem = e.setShortcut(c, chord{}, nil); s.problem == "" {
+				if s.problem = e.setShortcut(c, chord{}); s.problem == "" {
 					stop()
 				}
 				return
@@ -102,17 +102,20 @@ func (e *studio) openShortcuts() {
 				s.problem = sentence(err)
 				return
 			}
-			other := e.keyHolder(list, c, key)
-			if other != nil && (take != other || wanted != key) {
-				if other.id == "play.toggle" {
+			others := e.keyHolders(list, c, key)
+			if len(others) > 0 && (!slices.Equal(take, others) || wanted != key) {
+				if slices.ContainsFunc(others, func(o *command) bool { return o.id == "play.toggle" }) {
 					s.problem = "Play has " + key.String() + ". Give Play another key first"
 					return
 				}
-				take, wanted = other, key
-				s.problem = fmt.Sprintf("“%s” has %s. Press it again to take it", other.label, key)
+				take, wanted = others, key
+				s.problem = fmt.Sprintf("“%s” has %s. Press it again to take it", others[0].label, key)
+				if n := len(others) - 1; n > 0 {
+					s.problem = fmt.Sprintf("“%s” and %d more have %s. Press it again to take it", others[0].label, n, key)
+				}
 				return
 			}
-			if s.problem = e.setShortcut(c, key, other); s.problem == "" {
+			if s.problem = e.setShortcut(c, key, others...); s.problem == "" {
 				stop()
 			}
 		}
@@ -174,8 +177,10 @@ func (c *command) shares(o *command) bool {
 	return c.where&o.where != 0 && c.graph*o.graph >= 0
 }
 
-// keyHolder is the command that key belongs to now, in a view where c works too.
-func (e *studio) keyHolder(list []command, c *command, key chord) *command {
+// keyHolders are the commands that key belongs to now, in the views where c
+// works too. Each view can have one of its own.
+func (e *studio) keyHolders(list []command, c *command, key chord) []*command {
+	var holders []*command
 	s := e.personal()
 	for i := range list {
 		o := &list[i]
@@ -183,15 +188,15 @@ func (e *studio) keyHolder(list []command, c *command, key chord) *command {
 			continue
 		}
 		if o.shares(c) && e.keyOf(o) == key || o.fn != nil && key.function() != 0 && *o.fn(&s) == key.function() {
-			return o
+			holders = append(holders, o)
 		}
 	}
-	return nil
+	return holders
 }
 
-// setShortcut gives key to c and takes it from its holder. It returns what
+// setShortcut gives key to c and takes it from its holders. It returns what
 // went wrong, for the list to show.
-func (e *studio) setShortcut(c *command, key chord, holder *command) string {
+func (e *studio) setShortcut(c *command, key chord, holders ...*command) string {
 	if strings.ContainsAny(c.id, " |") {
 		return "This command cannot have a key"
 	}
@@ -200,7 +205,7 @@ func (e *studio) setShortcut(c *command, key chord, holder *command) string {
 		keys = map[string]chord{}
 	}
 	s := e.personal()
-	if holder != nil {
+	for _, holder := range holders {
 		if holder.fn != nil && key.function() != 0 && *holder.fn(&s) == key.function() {
 			*holder.fn(&s) = 0
 		} else {
@@ -224,11 +229,11 @@ func (e *studio) setShortcut(c *command, key chord, holder *command) string {
 
 // resetShortcut gives c its own key back. Whoever took that key loses it.
 func (e *studio) resetShortcut(list []command, c *command) string {
-	var holder *command
+	var holders []*command
 	if c.key.key != 0 {
-		holder = e.keyHolder(list, c, c.key)
+		holders = e.keyHolders(list, c, c.key)
 	}
-	return e.setShortcut(c, c.key, holder)
+	return e.setShortcut(c, c.key, holders...)
 }
 
 func (e *studio) changeShortcuts(text string, s *Settings) string {
