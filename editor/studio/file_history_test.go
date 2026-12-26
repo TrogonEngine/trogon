@@ -107,6 +107,30 @@ func TestFileHistory(t *testing.T) {
 	}
 }
 
+// A second click while the files go back is refused, however often it comes.
+func TestFileHistorySecondClick(t *testing.T) {
+	e, a := historyStudio(t)
+	name := "assets/rules.txt"
+	first := e.versions.rows
+	writeProject(t, e, name, "changed\n")
+	until(t, e, a, "change", func() bool { return len(e.versions.rows) > len(first) && e.versions.rows[0].Path == name })
+	seq := e.versions.rows[0].Seq - 1
+	e.rollBack(seq, name, false)
+	for range 3 {
+		e.rollBack(seq, name, false)
+		if !e.versions.busy {
+			t.Fatal("a refused click ends the rollback that runs")
+		}
+		if e.sheet.problem != "Wait for the other rollback" {
+			t.Fatalf("refused with %q", e.sheet.problem)
+		}
+	}
+	until(t, e, a, "rollback", func() bool { return strings.HasPrefix(e.status, "Rolled back") })
+	if got := readProject(t, e, name); got != "one\ntwo\nthree\n" || e.versions.busy || !e.canUndoRollback() {
+		t.Errorf("rolled back to %q, busy %v, undo %v", got, e.versions.busy, e.canUndoRollback())
+	}
+}
+
 // Rolling everything back also shows the older scene in the open view.
 func TestFileHistoryScene(t *testing.T) {
 	e, a := historyStudio(t)

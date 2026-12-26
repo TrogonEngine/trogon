@@ -515,7 +515,7 @@ func (e *studio) openedScene(name string) *project.Scene {
 func (e *studio) rollBack(seq uint64, dir string, undo bool) {
 	h, s := &e.versions, e.sheet
 	fail := func(err error) {
-		if h.busy = false; e.sheet == s && s != nil {
+		if e.sheet == s && s != nil {
 			s.problem = sentence(err)
 		} else {
 			e.fail(err)
