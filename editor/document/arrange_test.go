@@ -67,3 +67,70 @@ func TestArrange(t *testing.T) {
 	}
 	must(t, d.Close())
 }
+
+// A copy has the order key of its original. Other objects still fit between the
+// two, and between two copies.
+func TestArrangeBesideCopies(t *testing.T) {
+	a, root, base := fixture(t)
+	d := openRoom(t, a, root, false)
+	parent := move(0).Field.Entity
+	for _, under := range []uuid.UUID{{}, parent} {
+		var made []uuid.UUID
+		for range 3 {
+			id, err := d.Spawn("new", []world.SceneComponent{{Name: "world.transform"}})
+			must(t, err)
+			made = append(made, id)
+		}
+		x, y, z := made[0], made[1], made[2]
+		_, err := d.Arrange([]uuid.UUID{x, y, z}, under, uuid.UUID{})
+		must(t, err)
+		clip, err := d.Copy([]uuid.UUID{x})
+		must(t, err)
+		var copies []uuid.UUID
+		for range 3 {
+			ids, err := d.Paste(clip)
+			must(t, err)
+			copies = append(copies, ids[x])
+		}
+		made = append(made, copies...)
+		order := func() (ids []uuid.UUID) {
+			for _, r := range d.row(under) {
+				if slices.Contains(made, r.id) {
+					ids = append(ids, r.id)
+				}
+			}
+			return ids
+		}
+		c := order()[1:4] // the copies, by ID
+		before := order()
+		if !slices.Equal(before, []uuid.UUID{x, c[0], c[1], c[2], y, z}) {
+			t.Fatal("the copies do not follow their original", before)
+		}
+		c = slices.Clone(c)
+		if _, err := d.Arrange([]uuid.UUID{z, y}, under, c[1]); err != nil || !slices.Equal(order(), []uuid.UUID{x, c[0], z, y, c[1], c[2]}) {
+			t.Fatal(err, order())
+		}
+		must(t, d.Undo())
+		if !slices.Equal(order(), before) {
+			t.Fatal("undo", order())
+		}
+		// Twice at the same place, and a copy itself.
+		for _, id := range []uuid.UUID{y, z} {
+			_, err := d.Arrange([]uuid.UUID{id}, under, c[0])
+			must(t, err)
+		}
+		_, err = d.Arrange([]uuid.UUID{c[2]}, under, c[1])
+		must(t, err)
+		if !slices.Equal(order(), []uuid.UUID{x, y, z, c[0], c[2], c[1]}) {
+			t.Fatal(order())
+		}
+	}
+	for d.Undo() == nil {
+	}
+	snap, err := d.Snapshot()
+	must(t, err)
+	if !bytes.Equal(snap, base) {
+		t.Fatal("undo does not bring the scene back")
+	}
+	must(t, d.Close())
+}
