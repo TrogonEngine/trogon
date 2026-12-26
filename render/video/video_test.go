@@ -148,6 +148,31 @@ func TestAVI(t *testing.T) {
 
 // Each frame of a GIF draws over the one before, which its disposal keeps,
 // clears or restores.
+// A program that stops in the middle of a recording leaves lengths of 0, which
+// it would have filled in at the end.
+func TestAVICutOff(t *testing.T) {
+	data := aviFile(32, 16, 25, "MJPG", jpg(t, red, 32, 16), jpg(t, green, 32, 16), jpg(t, blue, 32, 16), jpg(t, yellow, 32, 16))
+	data = data[:bytes.Index(data, []byte("idx1"))]
+	movi := bytes.Index(data, []byte("movi"))
+	last := bytes.LastIndex(data, []byte("rec "))
+	for _, at := range []int{4, movi - 4, last - 4} {
+		clear(data[at : at+4])
+	}
+	d, err := Open(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Frames() != 2 {
+		t.Fatalf("%d frames, want 2", d.Frames())
+	}
+	shows(t, d, 0, image.Pt(16, 8), red)
+	shows(t, d, 1, image.Pt(16, 8), green)
+	// The last frame is not complete.
+	if d, err = Open(bytes.NewReader(data), int64(len(data)-9)); err != nil || d.Frames() != 1 {
+		t.Fatalf("with half a frame: %v, %v", d, err)
+	}
+}
+
 func TestGIF(t *testing.T) {
 	pal := color.Palette{color.Transparent, red, green, blue}
 	part := func(r image.Rectangle, i uint8) *image.Paletted {
@@ -364,6 +389,81 @@ func TestPlayerLate(t *testing.T) {
 	p.Seek(0) // earlier, so frame 52 must not count as late
 	p.Wait()
 	at(t, p, 0)
+}
+
+// gated decodes each frame only once the test lets it.
+type gated struct {
+	*count
+	gates []chan struct{}
+}
+
+func (g gated) Parallel() {}
+func (g gated) Decode(i int, dst *image.NRGBA) error {
+	<-g.gates[i]
+	return g.count.Decode(i, dst)
+}
+
+// After a jump in a loop, a frame that lies ahead can be decoded before the one
+// to show. The picture from before the jump stays until that one is there.
+func TestPlayerLoopJump(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(6)) // for three frames at once
+	const n = 40
+	g := gated{&count{n: n, bad: -1}, make([]chan struct{}, n)}
+	for i := range g.gates {
+		g.gates[i] = make(chan struct{})
+	}
+	p, err := NewPlayer(g, Options{Loop: true, Ahead: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	decoded := func(i int) {
+		t.Helper()
+		for end := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+			done := false
+			p.mu.Lock()
+			for k := range p.slots { // not by value: a busy one is written to
+				s := &p.slots[k]
+				done = done || s.Index == i && s.jump == p.jump && !s.busy
+			}
+			p.mu.Unlock()
+			if done {
+				return
+			}
+			if time.Now().After(end) {
+				t.Fatalf("frame %d is not decoded", i)
+			}
+		}
+	}
+	open := func(i int) {
+		t.Helper()
+		close(g.gates[i])
+		decoded(i)
+	}
+	for i := range 4 {
+		open(i)
+	}
+	at(t, p, 0)
+	// The last jump has frame 0 ahead of it, which its number does not show.
+	for _, to := range []int{10, 20, 30, n - 1} {
+		was := p.Picture().Index
+		p.Seek(time.Duration(to) * 100 * time.Millisecond)
+		if to == n-1 {
+			decoded(0) // its gate is open since the start
+		} else {
+			open(to + 1)
+		}
+		for range 2 {
+			if got := p.Picture().Index; got != was {
+				t.Errorf("before frame %d is decoded, frame %d shows, not %d", to, got, was)
+			}
+		}
+		open(to)
+		at(t, p, to)
+		for i := to + 2; i < min(to+4, n); i++ {
+			open(i)
+		}
+	}
 }
 
 func TestShrink(t *testing.T) {
