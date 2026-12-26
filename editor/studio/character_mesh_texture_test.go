@@ -3,10 +3,12 @@ package studio
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"image"
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -185,5 +187,73 @@ func TestMeshTextureMissingData(t *testing.T) {
 	m.AlphaMode = gltf.AlphaMask
 	if err := b.material(d, pr, m, &p); err != nil || !p.hidden {
 		t.Fatal("untextured material failed alpha test", err)
+	}
+}
+
+// The preview places a texture where the import does. The first case is the
+// "Rotation" quad of Khronos's TextureTransformTest, whose marker shows the
+// end of the arrow in the texture only when it turns the right way.
+func TestMeshTextureTransform(t *testing.T) {
+	img := image.NewGray(image.Rect(0, 0, 2, 4))
+	d := gltf.NewDocument()
+	d.Images = []*gltf.Image{{URI: "data:image/png;base64," + base64.StdEncoding.EncodeToString(meshTestImage(t, img))}}
+	d.Textures = []*gltf.Texture{{Source: gltf.Index(0)}}
+	marker := [2]float32{.42095178, 1.0162675}
+	pr := &gltf.Primitive{Attributes: gltf.PrimitiveAttributes{
+		gltf.TEXCOORD_0: modeler.WriteTextureCoord(d, [][2]float32{{0, 0}, {1, 0}, marker}),
+		"TEXCOORD_1":    modeler.WriteTextureCoord(d, [][2]float32{{0, 1}, {.5, 0}, {1, 1}}),
+	}}
+	const rotated = `{"rotation":0.39269908169872414}`
+	const all = `{"offset":[0.1,0.2],"rotation":1.5707963267948966,"scale":[2,3]}`
+	ext := func(s string) gltf.Extensions {
+		return gltf.Extensions{"KHR_texture_transform": json.RawMessage(s)}
+	}
+	base := func(s string) *gltf.Material {
+		return &gltf.Material{PBRMetallicRoughness: &gltf.PBRMetallicRoughness{BaseColorTexture: &gltf.TextureInfo{Extensions: ext(s)}}}
+	}
+	mixed := base(all)
+	mixed.NormalTexture = &gltf.NormalTexture{Index: gltf.Index(0), Extensions: ext(rotated)}
+	other := base(`{"texCoord":1}`)
+	other.NormalTexture = &gltf.NormalTexture{Index: gltf.Index(0), TexCoord: 1}
+	other.OcclusionTexture = &gltf.OcclusionTexture{Index: gltf.Index(0)}
+	for _, c := range []struct {
+		name              string
+		m                 *gltf.Material
+		want              [3][2]float32
+		normal, occlusion bool
+	}{
+		{"rotation", base(rotated), [3][2]float32{{0, 0}, {.9238795, -.3826834}, {.7778175, .7778175}}, false, false},
+		{"scale, rotation and offset", base(all), [3][2]float32{{.1, .2}, {.1, -1.8}, {3.1488025, -.6419036}}, false, false},
+		{"first texture decides", mixed, [3][2]float32{{.1, .2}, {.1, -1.8}, {3.1488025, -.6419036}}, true, false},
+		{"other coordinate set", other, [3][2]float32{{0, 1}, {.5, 0}, {1, 1}}, true, false},
+		{"unreadable", base(`{"scale":"big"}`), [3][2]float32{{0, 0}, {1, 0}, marker}, false, false},
+		{"no base color texture", &gltf.Material{
+			NormalTexture:    &gltf.NormalTexture{Index: gltf.Index(0), Extensions: ext(all)},
+			OcclusionTexture: &gltf.OcclusionTexture{Index: gltf.Index(0)},
+		}, [3][2]float32{{.1, .2}, {.1, -1.8}, {3.1488025, -.6419036}}, true, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var b meshBudget
+			p := meshPart{base: make([][3]float32, 3)}
+			if err := b.material(d, pr, c.m, &p); err != nil {
+				t.Fatal(err)
+			}
+			b.maps(d, pr, c.m, &p)
+			got, w, h := p.look.uv, float32(1), float32(1)
+			if p.texture != nil {
+				got, w, h = p.texture.coords, 2, 4
+			}
+			if len(got) != len(c.want) {
+				t.Fatalf("%d coordinates, want %d", len(got), len(c.want))
+			}
+			for i, uv := range got {
+				if want := c.want[i]; math.Abs(float64(uv[0]/w-want[0])) > 1e-5 || math.Abs(float64(uv[1]/h-want[1])) > 1e-5 {
+					t.Errorf("vertex %d at %v of the texture, want %v", i, [2]float32{uv[0] / w, uv[1] / h}, want)
+				}
+			}
+			if (p.look.normal != nil) != c.normal || (p.look.occlusion != nil) != c.occlusion {
+				t.Errorf("normal map %t, occlusion map %t", p.look.normal != nil, p.look.occlusion != nil)
+			}
+		})
 	}
 }
