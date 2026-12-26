@@ -145,6 +145,48 @@ func TestExplorerNoticesAGameThatDiffers(t *testing.T) {
 	}
 }
 
+// saver is a line that makes snapshots. They do not fit another game.
+type saver struct {
+	line
+	walks, restored int
+}
+
+type saved struct {
+	by *saver
+	x  int
+}
+
+func (g *saver) Reset()        { g.line.Reset(); g.walks++ }
+func (g *saver) Snapshot() any { return saved{g, g.x} }
+func (g *saver) Restore(snapshot any) {
+	s := snapshot.(saved)
+	if s.by != g {
+		panic("a snapshot of another game")
+	}
+	g.x = s.x
+	g.restored++
+}
+
+func TestExplorerKeepsSnapshotsToTheirGame(t *testing.T) {
+	var games []*saver
+	x := along(line{})
+	x.New = func() Game {
+		games = append(games, &saver{line: line{crash: 21}})
+		return games[len(games)-1]
+	}
+	x.Seeds, x.Workers, x.Areas = x.Seeds[:1], 1, nil
+	if f := findings(t, x); len(f) != 1 || f[0].Kind != Crash || f[0].Unstable {
+		t.Fatalf("found %+v", f)
+	}
+	// A game after a crash makes snapshots of its own, so it walks to each of
+	// the 16 cells before the crash once at most.
+	for i, g := range games {
+		if g.walks > 16 {
+			t.Errorf("game %d walked back %d times, and used %d snapshots", i, g.walks, g.restored)
+		}
+	}
+}
+
 func TestExplorerRefuses(t *testing.T) {
 	for name, change := range map[string]func(x *Explorer){
 		"no game":        func(x *Explorer) { x.New = nil },
