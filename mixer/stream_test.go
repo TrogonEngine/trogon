@@ -6,6 +6,7 @@ import (
 	"hash/fnv"
 	"io"
 	"math"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -84,6 +85,45 @@ func TestStreamStarvationFades(t *testing.T) {
 			t.Fatal("EOF counted as starvation")
 		}
 	})
+}
+
+func TestStreamFillStarvedTail(t *testing.T) {
+	s, err := NewStream(a.Format{Rate: 44100, Channels: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gaps atomic.Uint64
+	var l, r [8]float32
+	for i := range l {
+		l[i], r[i] = 1, -1
+	}
+	s.data[0], s.data[1] = 1, -1
+	s.write.Store(1)
+	s.begin()
+	// Both the second frame and EOF arrive too late for this block.
+	s.data[2], s.data[3] = -1, 1
+	s.write.Store(2)
+	s.done.Store(true)
+	n := s.fill(l[:], r[:], 48000, &gaps)
+	s.commit()
+	if n != len(l) || s.ConsumedFrames() != 1 || s.Starvations() != 1 || gaps.Load() != 1 {
+		t.Fatal(n, s.ConsumedFrames(), s.Starvations(), gaps.Load())
+	}
+	for i := range l {
+		if i < 2 {
+			if l[i] <= 0 || r[i] != -l[i] {
+				t.Fatal("lost final sample", i, l[i], r[i])
+			}
+		} else if l[i] != 0 || r[i] != 0 {
+			t.Fatal("stale sample", i, l[i], r[i])
+		}
+	}
+	s.begin()
+	n = s.fill(l[:], r[:], 48000, &gaps)
+	s.commit()
+	if n != 2 || l[0] >= 0 || r[0] != -l[0] || s.ConsumedFrames() != 2 || s.Starvations() != 1 || gaps.Load() != 1 {
+		t.Fatal("resume and EOF", n, l, r, s.ConsumedFrames(), s.Starvations(), gaps.Load())
+	}
 }
 
 func TestStreamWrapAndCancel(t *testing.T) {
@@ -190,6 +230,29 @@ func streamScene(tb testing.TB, voices int) (*Mixer, []*Stream) {
 		m.Submit(c)
 	}
 	return m, streams
+}
+
+func BenchmarkStreamFillStarved(b *testing.B) {
+	for _, tc := range []struct {
+		name   string
+		frames uint64
+	}{{"empty", 0}, {"partial", 16}} {
+		b.Run(tc.name, func(b *testing.B) {
+			s, err := NewStream(a.Format{Rate: 44100, Channels: 2})
+			if err != nil {
+				b.Fatal(err)
+			}
+			var l, r [blockFrames]float32
+			var gaps atomic.Uint64
+			b.ReportAllocs()
+			for b.Loop() {
+				s.write.Add(tc.frames)
+				s.begin()
+				s.fill(l[:], r[:], 48000, &gaps)
+				s.commit()
+			}
+		})
+	}
 }
 
 func BenchmarkRenderStreams(b *testing.B) {

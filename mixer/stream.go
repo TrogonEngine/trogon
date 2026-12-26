@@ -162,14 +162,22 @@ func (s *Stream) next(rate int, mixerGaps *atomic.Uint64) (float32, float32, boo
 // fill is next for a whole run of frames at one rate. It returns how many
 // it read before the end of the stream.
 func (s *Stream) fill(l, r []float32, rate int, mixerGaps *atomic.Uint64) int {
+	if len(l) == 0 {
+		return 0
+	}
 	r = r[:len(l)]
-	for j := 0; j < len(l); j++ {
-		if j += s.plenty(l[j:], r[j:], rate); j == len(l) {
-			break
-		}
+	// The block's end is fixed. Once plenty reaches the fade, only the
+	// fade and any trailing silence remain.
+	for j := s.plenty(l, r, rate); j < len(l); j++ {
 		var done bool
 		if l[j], r[j], done = s.next(rate, mixerGaps); done {
 			return j
+		}
+		if s.empty {
+			// next already counted the gap and wrote its first silent frame.
+			clear(l[j+1:])
+			clear(r[j+1:])
+			break
 		}
 	}
 	return len(l)
