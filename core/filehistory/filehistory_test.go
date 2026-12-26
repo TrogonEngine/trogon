@@ -266,6 +266,88 @@ func TestCrash(t *testing.T) {
 	}
 }
 
+func TestSameContentsCompaction(t *testing.T) {
+	cfg := kept(t)
+	cfg.MaxRecords = 4
+	f := history(t, cfg, map[string]string{"a": "one"})
+	seq := f.save("a", "two!")
+	f.reopen()
+	since := f.since
+	for i := range 13 {
+		if i > 0 && i%2 == 0 {
+			f.reopen()
+		}
+		_, _, changed, _ := f.Newest()
+		stamp := time.Unix(1_700_000_000+int64(i)*10, 0)
+		if err := os.Chtimes(filepath.Join(f.dir, "a"), stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+		if f.see("a") != seq {
+			t.Fatal("same contents recorded as an edit")
+		}
+		select {
+		case <-changed:
+			t.Fatal("same contents woke a watcher")
+		default:
+		}
+	}
+	f.reopen()
+	journal, err := os.ReadFile(filepath.Join(cfg.Dir, journalName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Header, base file, edit, ready marker and one save since compaction.
+	if lines := strings.Count(string(journal), "\n"); lines != 5 {
+		t.Errorf("journal has %d lines after 13 identical saves, want 5", lines)
+	}
+	if !f.since.Equal(since) || f.oldest() != 0 {
+		t.Fatal("compacting identical saves moved the start of history")
+	}
+	f.restore(0, "")
+	f.want(map[string]string{"a": "one"})
+}
+
+func TestSharedContentsAtByteLimit(t *testing.T) {
+	cfg := kept(t)
+	cfg.MaxBytes = 8
+	f := history(t, cfg, map[string]string{"a": "aaaa", "b": "aaaa", "c": "cccc"})
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	stamp := time.Unix(1_700_000_000, 0)
+	if err := os.Chtimes(filepath.Join(f.dir, "a"), stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	f.open()
+	if n, _, _, _ := f.Newest(); n != 0 {
+		t.Fatalf("newest change after touching a shared file: %d, want 0", n)
+	}
+	if data, _, err := f.Read(0, "a", 4); err != nil || string(data) != "aaaa" {
+		t.Fatalf("shared contents after restart: %q, %v", data, err)
+	}
+	// An extra copy fits. Different contents of the same size do not.
+	seq := f.save("d", "aaaa")
+	if data, _, err := f.Read(seq, "d", 4); err != nil || string(data) != "aaaa" {
+		t.Fatalf("new copy: %q, %v", data, err)
+	}
+	seq = f.save("e", "eeee")
+	if _, _, err := f.Read(seq, "e", 4); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("kept distinct contents beyond the limit: %v", err)
+	}
+	// Replacing the only copy of c frees four bytes. Replacing a leaves b and d.
+	seq = f.save("c", "ccc")
+	if data, _, err := f.Read(seq, "c", 4); err != nil || string(data) != "ccc" {
+		t.Fatalf("replacement: %q, %v", data, err)
+	}
+	seq = f.save("a", "aa")
+	if _, _, err := f.Read(seq, "a", 4); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("kept contents beyond the limit: %v", err)
+	}
+	if f.store.bytes != 7 {
+		t.Fatalf("stored %d bytes, want 7", f.store.bytes)
+	}
+}
+
 func TestLimits(t *testing.T) {
 	cfg := kept(t)
 	cfg.MaxRecords, cfg.MaxFile, cfg.MaxBytes = 20, 100, 1000
