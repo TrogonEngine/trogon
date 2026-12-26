@@ -17,7 +17,7 @@ func requireRayDevice(t *testing.T, s *stage) {
 	t.Helper()
 	d, ok := s.r.dev.(gfx.RayQueryDevice)
 	if !ok {
-		t.Fatal("missing Vulkan ray-query extension")
+		t.Fatal("missing native ray-query extension")
 	}
 	layout, err := d.CreateRayLayout()
 	if errors.Is(err, gfx.ErrUnsupported) {
@@ -32,8 +32,8 @@ func requireRayDevice(t *testing.T, s *stage) {
 }
 
 func TestNativeRayShadowPixels(t *testing.T) {
-	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
-		t.Skip("set GOD3_GFX_BACKEND=vulkan for hardware ray queries")
+	if !gfx.Backend(os.Getenv("GOD3_GFX_BACKEND")).DesktopCompute() {
+		t.Skip("choose a native desktop backend for hardware ray queries")
 	}
 	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff, HardwareRayQueries: true})
 	requireRayDevice(t, s)
@@ -43,8 +43,8 @@ func TestNativeRayShadowPixels(t *testing.T) {
 // The cube behind the camera is visible only in the traced mirror. Tint
 // edits must refresh reflection shading without replacing the native scene.
 func TestNativeRayReflection(t *testing.T) {
-	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
-		t.Skip("requires Vulkan ray queries")
+	if !gfx.Backend(os.Getenv("GOD3_GFX_BACKEND")).DesktopCompute() {
+		t.Skip("requires desktop ray queries")
 	}
 	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff, HardwareRayQueries: true})
 	requireRayDevice(t, s)
@@ -111,4 +111,74 @@ func TestNativeRayReflection(t *testing.T) {
 	if s.r.rt.native.group != 0 {
 		t.Fatal("native scene retained after mesh destruction")
 	}
+}
+
+func TestNativeRayBuildTimings(t *testing.T) {
+	if !gfx.Backend(os.Getenv("GOD3_GFX_BACKEND")).DesktopCompute() {
+		t.Skip("select a desktop backend")
+	}
+	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff, HardwareRayQueries: true})
+	requireRayDevice(t, s)
+	if !s.r.dev.Caps().Features.Has(gfx.FeatureTimestampQuery) {
+		t.Skip("timestamp queries")
+	}
+	p := s.p
+	p.Environment.RayTracing = true
+	p.Sun = gfx.DirectionalLight{Color: mgl32.Vec3{1, 1, 1}, Direction: mgl32.Vec3{1, 0, -1}, Shadows: true}
+	m := testscene.SphereMesh(24, 48)
+	m.Skin = make([]gfx.Influence, len(m.Vertices)/m.Format.Floats())
+	for i := range m.Skin {
+		m.Skin[i].Weights[0] = 1
+	}
+	pal, joints := p.AddPalette(1)
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(m), Transform: mgl32.Translate3D(0, 0, -3), Palette: pal, Color: mgl32.Vec4{1, 1, 1, 1}}}
+	// Settle uploads and the ray-enabled surface pipelines, then measure
+	// a fresh scene through the same capture path as the following refit.
+	joints[0] = mgl32.Ident4()
+	s.draw()
+	s.r.rt.native.releaseScene(s.r)
+	for i, want := range []string{"BLAS build", "BLAS refit", ""} {
+		p.Frame++
+		joints[0] = mgl32.Translate3D(float32(min(1, i))*.2, 0, 0)
+		samples, err := s.r.ProfileFrame(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !s.r.HardwareRayQueriesActive() {
+			t.Fatal("native build inactive", s.r.RayBuildStats())
+		}
+		var bottom, top, normal int
+		for _, v := range samples {
+			if v.GPUIntervals == 0 {
+				continue
+			}
+			switch v.Name {
+			case "BLAS build", "BLAS refit", "BLAS build and refit", "TLAS build":
+				t.Logf("frame %d %s %s", i, v.Name, v.GPU)
+				if v.GPU <= 0 || v.GPUIntervals != 1 {
+					t.Fatal(v)
+				}
+				if v.Name == "TLAS build" {
+					top++
+				} else {
+					if v.Name != want {
+						t.Fatal(v.Name, want)
+					}
+					bottom++
+				}
+			default:
+				normal++
+			}
+		}
+		if normal == 0 || want != "" && (bottom != 1 || top != 1) || want == "" && top+bottom != 0 {
+			t.Fatal(i, bottom, top, normal, s.r.RayBuildStats())
+		}
+	}
+}
+
+func TestNativeMovingRayHistory(t *testing.T) {
+	if !gfx.Backend(os.Getenv("GOD3_GFX_BACKEND")).DesktopCompute() {
+		t.Skip("select a desktop backend")
+	}
+	movingRayHistory(t, true)
 }

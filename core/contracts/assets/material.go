@@ -333,6 +333,18 @@ func EncodeMaterial(guid GUID, m *Material) []byte {
 	}
 	c := &Container{Kind: KindMaterial, FormatVersion: MaterialFormatVersion, GUID: guid}
 	c.Add(ChunkMaterial, e.b)
+	var spectrum enc
+	for _, curve := range []*gfx.Spectrum{o.ReflectanceSpectrum, o.EmissionSpectrum, o.AbsorptionSpectrum, o.IORSpectrum} {
+		spectrum.bool(curve != nil)
+		if curve != nil {
+			for _, x := range curve {
+				spectrum.f32(x)
+			}
+		}
+	}
+	if len(spectrum.b) > 4 {
+		c.Add(TagOf("SPEC"), spectrum.b)
+	}
 	if o.Strand || o.IrisDepth > 0 {
 		var layers enc
 		layers.bool(o.Strand)
@@ -443,6 +455,22 @@ func materialFromContainer(c *Container, lim Limits) (*Material, error) {
 	d.end()
 	if d.err != nil {
 		return nil, d.err
+	}
+	if raw, ok := c.Chunk(TagOf("SPEC")); ok {
+		spectrum := dec{b: raw}
+		for _, curve := range []**gfx.Spectrum{&o.ReflectanceSpectrum, &o.EmissionSpectrum, &o.AbsorptionSpectrum, &o.IORSpectrum} {
+			if spectrum.bool() {
+				s := new(gfx.Spectrum)
+				for i := range s {
+					s[i] = spectrum.f32()
+				}
+				*curve = s
+			}
+		}
+		spectrum.end()
+		if spectrum.err != nil {
+			return nil, spectrum.err
+		}
 	}
 	if raw, ok := c.Chunk(TagOf("CHAR")); ok {
 		layers := dec{b: raw}

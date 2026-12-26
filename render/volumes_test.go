@@ -368,3 +368,74 @@ func TestVulkanVolumeInMirror(t *testing.T) {
 		t.Fatal("shows from behind the mirror", dark, got)
 	}
 }
+
+func TestVulkanVolumeLampShadow(t *testing.T) {
+	for _, paged := range []bool{false, true} {
+		s := volumeStage(t, Config{AntiAliasing: AAOff, VirtualShadows: paged})
+		s.looksDown(8)
+		s.p.Environment.Intensity = .00001
+		s.p.Sun = gfx.DirectionalLight{}
+		s.put(testscene.CubeMesh(), matte(.01), mgl32.Vec3{0, -.5, 0}, mgl32.Vec3{20, .5, 20})
+		s.put(testscene.CubeMesh(), matte(.01), mgl32.Vec3{1.3, 1, 0}, mgl32.Vec3{.1, 2, 2})
+		smoke := s.volume(block(t, 2, gfx.VolumePoint{Density: 1}))
+		s.p.Volumes = []gfx.Volume{{Volume: smoke, Transform: mgl32.Translate3D(0, 1, 0).Mul4(mgl32.Scale3D(.6, .6, .6)), Density: 2}}
+		s.p.Lights = []gfx.Light{{Position: mgl32.Vec3{2.5, 1, 0}, Color: mgl32.Vec3{0, 1, 0}, Intensity: 30, Range: 8, Shadows: true}}
+		read := func(x float32) float32 {
+			s.p.Instances[1].Transform[12] = x
+			px := around(s.settle(2), s.floorPixel(0, 0), s.w, 1)
+			return px[1]
+		}
+		lit, blocked, again := read(6), read(1.3), read(6)
+		t.Logf("paged %v smoke %.4f covered %.4f restored %.4f", paged, lit, blocked, again)
+		if !(min(lit, again) > blocked+.03) {
+			t.Error("volume lamp passed through wall")
+		}
+	}
+}
+
+func TestVulkanFireOnSolids(t *testing.T) {
+	s := volumeStage(t, Config{AntiAliasing: AAOff})
+	s.looksDown(8)
+	s.p.Environment.Intensity = .00001
+	s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{0, -.5, 0}, mgl32.Vec3{20, .5, 20})
+	fire := s.volume(block(t, 2, gfx.VolumePoint{Emission: 1}))
+	read := func(x, power float32) float32 {
+		s.p.Volumes = []gfx.Volume{{Volume: fire, Transform: mgl32.Translate3D(x, 1, 0).Mul4(mgl32.Scale3D(.5, .5, .5)), Emission: mgl32.Vec3{power, 0, 0}}}
+		c := around(s.settle(2), s.floorPixel(-.5, 0), s.w, 1)
+		return c[0] - c[1]
+	}
+	dark, dim, bright, away, off := read(-1.6, 0), read(-1.6, 8), read(-1.6, 32), read(2, 32), read(-1.6, 0)
+	t.Logf("floor red %.4f dim %.4f bright %.4f moved %.4f off %.4f", dark, dim, bright, away, off)
+	if dark > .001 || dim < .005 || bright < dim*3.5 || away > bright*.4 || off > .001 || len(s.p.Lights) != 0 {
+		t.Fatal("floor did not track fire")
+	}
+}
+func TestVulkanFireVisibility(t *testing.T) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("requires Vulkan")
+	}
+	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
+	s.looksDown(8)
+	s.p.Environment.Intensity = .00001
+	s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{0, -.5, 0}, mgl32.Vec3{20, .5, 20})
+	fire := s.volume(block(t, 2, gfx.VolumePoint{Emission: 1}))
+	s.p.Volumes = []gfx.Volume{{Volume: fire, Transform: mgl32.Translate3D(-1.6, 1, 0).Mul4(mgl32.Scale3D(.5, .5, .5)), Emission: mgl32.Vec3{32, 0, 0}}}
+	read := func() float32 {
+		c := around(s.settle(3), s.floorPixel(-.5, 0), s.w, 1)
+		return c[0] - c[1]
+	}
+	lit := read()
+	s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{-1.06, .5, 0}, mgl32.Vec3{.09, .45, .8})
+	blocked := read()
+	s.p.Instances[1].Transform[14] = 2
+	clear := read()
+	smoke := s.volume(block(t, 2, gfx.VolumePoint{Density: 1}))
+	s.p.Volumes = append(s.p.Volumes, gfx.Volume{Volume: smoke, Density: 12, Transform: mgl32.Translate3D(-1.06, .5, 0).Mul4(mgl32.Scale3D(.24, .5, .7))})
+	dim := read()
+	s.p.Volumes[1].Transform[14] = 2
+	moved := read()
+	t.Log("lit, blocked, clear, smoke, moved", lit, blocked, clear, dim, moved)
+	if lit < .05 || blocked > lit*.1 || clear < lit*.95 || dim > lit*.6 || moved < lit*.95 {
+		t.Fatal("fire shadow did not follow the blocker")
+	}
+}

@@ -70,7 +70,7 @@ const defaultCloudScale = 180
 
 // inFog reports whether a light shines on fog.
 func inFog(l *gfx.Light) bool {
-	return l.Volumetric > 0 && (!isArea(l) || l.Type == gfx.LightTube)
+	return l.Volumetric > 0
 }
 
 // Lamps farther than reach, or than the global fog, light no fog.
@@ -90,7 +90,7 @@ func fillFogLamps(f *gpuFrame, lights []gfx.Light, limit int, reach float32) (so
 			continue
 		}
 		distance := l.Position.Sub(f.CameraPos.Vec3()).Len()
-		if distance > reach+effectiveRange(l) {
+		if distance > reach+lightReach(l) {
 			continue
 		}
 		gain := min(l.Volumetric, 16)

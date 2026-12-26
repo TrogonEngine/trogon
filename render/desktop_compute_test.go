@@ -3,6 +3,7 @@ package render
 import (
 	"context"
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -45,7 +46,7 @@ func (d *computeRecorder) Submit(l *gfx.CommandList) (gfx.SubmissionIndex, error
 }
 
 func (d *computeRecorder) ReadBuffer(id gfx.BufferID, offset uint64, dst []byte) error {
-	if d.Label(id.Resource()) != "reference" || offset != 32 || offset+uint64(len(dst)) > d.Bytes(id.Resource()) {
+	if d.Label(id.Resource()) != "reference" || offset != referenceHeader || offset+uint64(len(dst)) > d.Bytes(id.Resource()) {
 		return gfx.ErrUnsupported
 	}
 	d.reads++
@@ -102,6 +103,39 @@ func TestDesktopComputeCommands(t *testing.T) {
 			}
 			if d.dispatches["reference"] != 1 || d.reads != 1 {
 				t.Fatal("missing reference dispatch or readback", d.dispatches, d.reads)
+			}
+			// Three path samples with independent seeds share one raster
+			// submission. History and emitters must only advance once.
+			sim := d.dispatches["effects.simulation.cs_effects"]
+			p.Frame++
+			f, err := r.TraceReference(ctx, p, ReferenceSettings{Samples: 1, Bounces: 1, DenoisePasses: 3})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(f.Denoised) != len(f.Pixels) || d.dispatches["reference"] != 4 || d.reads != 4 || d.dispatches["effects.simulation.cs_effects"] != sim+1 {
+				t.Fatal("wrong denoised pass count or extra simulation", d.dispatches, d.reads)
+			}
+			p.Frame++
+			for _, c := range []ReferenceSettings{
+				{Samples: 1, Bounces: 1, FirstRow: -1, RowCount: 2},
+				{Samples: 1, Bounces: 1, FirstRow: 1},
+				{Samples: 1, Bounces: 1, RowCount: int(p.Views[0].Height) + 1},
+				{Samples: 64, Bounces: 1, Adaptive: -1},
+				{Samples: 64, Bounces: 1, Adaptive: 1.01},
+				{Samples: 64, Bounces: 1, Adaptive: float32(math.NaN())},
+				{Samples: 1, Bounces: 1, DenoisePasses: 1},
+				{Samples: 16, Bounces: 1, DenoisePasses: 1, Spectral: true},
+			} {
+				if _, err := r.TraceReference(ctx, p, c); err == nil {
+					t.Fatal("accepted invalid sampling settings", c)
+				}
+			}
+			f, err = r.TraceReference(ctx, p, ReferenceSettings{Samples: 32, Bounces: 1, Spectral: true, DenoisePasses: 1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(f.Denoised) != len(f.Pixels) || d.dispatches["reference"] != 5 || d.reads != 5 || d.dispatches["effects.simulation.cs_effects"] != sim+2 {
+				t.Fatal("single-pass denoising added work", d.dispatches, d.reads)
 			}
 		})
 	}

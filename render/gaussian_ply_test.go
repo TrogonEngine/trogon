@@ -166,14 +166,43 @@ func TestGaussianTwoViews(t *testing.T) {
 	}
 	s.draw()
 	pixels := make([]byte, 96*96*4)
+	var original [2][]byte
 	for i := range 2 {
 		if err := s.r.ReadView(i, pixels); err != nil {
 			t.Fatal(err)
 		}
 		c := pixels[4*(48*96+48):][:4]
+		original[i] = bytes.Clone(pixels)
 		t.Log("view", i, c)
 		if c[i*2] < 215 || c[2-i*2] > 15 || c[1] < 85 || c[1] > 190 {
 			t.Fatal("wrong SH lobe", i, c)
+		}
+	}
+	packed, err := EncodeCompressedPLY(cloud)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Billboards, p.GaussianSH = nil, nil
+	id, err := s.r.AppendCompressedPLY(p, packed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.r.DestroyTexture(id)
+	p.Frame++
+	s.draw()
+	for i := range 2 {
+		if err = s.r.ReadView(i, pixels); err != nil {
+			t.Fatal(err)
+		}
+		sum := 0
+		for j, b := range pixels {
+			d := int(b) - int(original[i][j])
+			sum += d * d
+		}
+		rms := math.Sqrt(float64(sum) / float64(len(pixels)))
+		t.Log("packed view RMS", i, rms)
+		if rms > 3 {
+			t.Fatal("packed SH lobe changed", i, rms)
 		}
 	}
 }

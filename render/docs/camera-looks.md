@@ -88,12 +88,14 @@ if err := r.SetColorTable("dusk", table); err != nil {
 look := gfx.PostProcess{Tables: gfx.TableMixes{{Table: gfx.ColorTableOf("dusk"), Weight: 1}}}
 ```
 
-**Colour space.** The table gets the finished picture and returns the finished picture: Rec. 709 primaries, the sRGB transfer curve, 0 for black and 1 for white, after exposure, the tone curve and the other grading. That is what a grading program exports for footage in "sRGB" or "Rec. 709". A table for log footage of a camera does not fit, as the renderer has no log picture to give it.
+**Colour space.** The default table takes and returns display RGB with Rec. 709 primaries and the sRGB transfer curve, after exposure, tone mapping and grading.
+
+For a scene-referred look, set `table.LogC3 = true` after parsing the cube and before `SetColorTable` or `EncodeColorTable`. The renderer encodes exposed linear RGB with the [ARRI Log C3 EI 800 scene-exposure curve, page 9](https://www.arri.com/resource/blob/31918/66f56e6abb6e5b6553929edf9aa7483e/2017-03-alexa-logc-curve-in-vfx-data.pdf#page=9), applies the table and decodes the result before tone mapping. Supply a log-to-log table using Rec. 709 primaries. Convert looks authored for ARRI Wide Gamut to these primaries first. Scene and display tables mix at their respective stages.
 
 - Files may hold a 1D table of up to 65,536 entries, a cube of up to 256 a side, or both. `DOMAIN_MIN`, `DOMAIN_MAX` and the input ranges of DaVinci Resolve work. Colours outside the domain take the colour at its edge.
 - The cube is interpolated in tetrahedra, so greys stay grey. A cube finer than 129 a side is resampled to 129.
 - A look mixes up to `gfx.MaxTableMixes` tables. What their weights leave to 1 keeps its colour. Volumes that overlap mix their tables, and leave out the faintest beyond that number.
-- HDR displays use the table for everything up to paper white. Brighter light keeps its brightness and takes the hue and saturation that the table gives to the same colour at full strength.
+- HDR displays use the display table for everything up to paper white. Brighter light keeps its brightness and takes the hue and saturation that the table gives to the same colour at full strength.
 - All tables together may hold 128 MB. A cube of 33 a side takes 0.3 MB.
 
 One table took 0.08 ms.

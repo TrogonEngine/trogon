@@ -178,7 +178,7 @@ func TestSceneStreamingSwitchAndResidency(t *testing.T) {
 		draw()
 	}
 	st, err := mat.pages.cache.Update(image.Rect(768, 768, 1281, 1281), 0, 0)
-	if err != nil || st.Mip != 0 || st.Resident != 26 || st.Pending != 0 || p.pending != 0 {
+	if err != nil || st.Mip != 0 || st.Resident != 43 || st.Pending != 0 || p.pending != 0 {
 		t.Fatal("visible UVs did not settle", st, p.pending, err)
 	}
 	if err := r.SetGraphicsFeatures(false, true, false); err != nil {

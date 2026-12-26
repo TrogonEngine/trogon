@@ -131,7 +131,7 @@ func (s *airState) makeTables(a gfx.Air) {
 func (r *Renderer) applyAir(p *gfx.FramePacket) (restore func(), err error) {
 	s := &r.air
 	env := &p.Environment
-	s.on = r.builtins && env.Air.Density > 0 && env.IBL == nil
+	s.on = r.builtins && env.Air.Density > 0
 	if !s.on {
 		s.stamp = airStamp{}
 		if env.Air.Density != 0 && !env.Air.Valid() {
@@ -372,7 +372,7 @@ func (a *airTargets) create(r *Renderer, t *viewTargets, label string) error {
 	if _, a.draw, err = r.airGroup(label+".air", a.uniform, a.view, a.far); err != nil {
 		return err
 	}
-	b := skyAirDepthBindings{AirDepth: t.depth}
+	b := skyAirDepthBindings{AirDepth: t.depth, FogShadows: r.shared.shadowMap, FogCompare: r.shared.shadowSampler}
 	a.depth, err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: label + ".air_depth", Layout: r.lay.skyAirDepth, Entries: b.entries()})
 	return err
 }

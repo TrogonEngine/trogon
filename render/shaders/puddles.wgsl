@@ -15,16 +15,26 @@ fn puddle_reflection(uv: vec2<f32>, surface: vec3<f32>, focus: f32) -> vec3<f32>
     let up = frame.view[1].xyz;
     let nv = -dot(incidence,up);
     if nv<=0.015 || nv>=0.94 { return surface; }
+    let fresnel=0.021+0.979*pow(1.0-nv,5.0);
+    let weight=frame.water_light.z*film*focus*fresnel;
+    var fallback=surface;
+    if frame.water_light.w>0.0 {
+        let height=frame.camera_pos.y+dot(pos,up);
+        let on_plane=1.0-smoothstep(0.025,0.15,abs(height-frame.water_tint.w));
+        let at=vec2<f32>(0.5)+frame.water_light.w*(uv-0.5);
+        let mirror=textureSampleLevel(puddle_map,post_sampler,at,0.0);
+        fallback=mix(surface,min(mirror.rgb,vec3<f32>(7.0)),weight*on_plane*clamp(mirror.a,0.0,1.0));
+    }
     let direction = reflected_direction(incidence,up);
     let reach = min(36.0,(-pos.z-0.02)/max(direction.z,0.0001));
     let projected = frame.proj*vec4<f32>(pos+direction*reach,1.0);
-    if projected.w<=0.0 || reach<0.1 { return surface; }
+    if projected.w<=0.0 || reach<0.1 { return fallback; }
     let end = projected.xyz/projected.w*vec3<f32>(0.5,-0.5,1.0)+vec3<f32>(0.5,0.5,0.0);
     let start = vec3<f32>(uv,depth);
     let delta = end-start;
     let edge = select(uv,1.0-uv,delta.xy>vec2<f32>(0.0))/max(abs(delta.xy),vec2<f32>(1e-6));
     let step = delta*(min(1.0,min(edge.x,edge.y))/18.0);
-    if length(step.xy*frame.viewport.xy)<0.3 { return surface; }
+    if length(step.xy*frame.viewport.xy)<0.3 { return fallback; }
     var a = start;
     for (var i=1; i<=18; i++) {
         var b = start+step*f32(i);
@@ -39,7 +49,7 @@ fn puddle_reflection(uv: vec2<f32>, surface: vec3<f32>, focus: f32) -> vec3<f32>
             let margin = min(b.xy,1.0-b.xy);
             let confidence = (1.0-smoothstep(0.012,0.055,gap))*smoothstep(0.0,0.065,min(margin.x,margin.y))
                            * smoothstep(1.0,5.0,length((b.xy-uv)*frame.viewport.xy));
-            if confidence<=0.0 { return surface; }
+            if confidence<=0.0 { return fallback; }
             // A shallow pool stretches highlights vertically. Filter
             // across a narrow footprint to avoid flickering point lights.
             let tap = b.xy*frame.viewport.xy;
@@ -47,11 +57,10 @@ fn puddle_reflection(uv: vec2<f32>, surface: vec3<f32>, focus: f32) -> vec3<f32>
             let hit = textureSampleLevel(hdr,post_sampler,target_uv(tap),0.0).rgb*0.50
                     + textureSampleLevel(hdr,post_sampler,target_uv(tap-blur),0.0).rgb*0.25
                     + textureSampleLevel(hdr,post_sampler,target_uv(tap+blur),0.0).rgb*0.25;
-            let fresnel = 0.021 + 0.979*pow(1.0-nv,5.0);
-            let weight = frame.water_light.z*film*confidence*focus*fresnel;
-            return mix(surface,min(hit,vec3<f32>(7.0)),weight);
+            let reflected=mix(surface,min(hit,vec3<f32>(7.0)),weight);
+            return mix(fallback,reflected,confidence);
         }
         a=b;
     }
-    return surface;
+    return fallback;
 }

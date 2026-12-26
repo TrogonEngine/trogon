@@ -31,7 +31,7 @@ type Portal struct {
 	// Tint multiplies the image, in linear RGB. Zero is white.
 	Tint mgl32.Vec3
 	// Roughness blurs the image from 0, a perfect mirror, to 1. Things blur
-	// more the further they are from a rough mirror; here all blur alike.
+	// more the further they are from a rough mirror.
 	Roughness float32
 	// Fresnel makes a mirror reflect less when seen face on, as glass and
 	// polished stone do: 0 is a silvered mirror that reflects everything,

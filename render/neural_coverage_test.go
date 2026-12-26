@@ -2,6 +2,7 @@ package render
 
 import (
 	"bytes"
+	"encoding/binary"
 	"os"
 	"testing"
 
@@ -49,11 +50,11 @@ func TestResidentNeuralCoverage(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.DestroyTexture(plain)
-	n := r.neural.resident[id]
-	total := r.dev.Bytes(n.encoded.Resource()) + r.dev.Bytes(n.coverage.Resource()) + r.dev.Bytes(id.Resource())
+	total := r.dev.Bytes(id.Resource())
+	w, h := wordExtent(uint64(len(data)), r.limits.MaxTextureDimension2D)
 	expanded := r.dev.Bytes(plain.Resource())
-	t.Logf("%s: %d bytes including alpha and proxy, %d expanded", r.Caps().Adapter, total, expanded)
-	if total != uint64(len(data))+expanded/4+128*128*4 || total >= expanded {
+	t.Logf("%s: %d bytes packed, %d expanded", r.Caps().Adapter, total, expanded)
+	if total != w*h*4 || total >= expanded {
 		t.Fatal("unexpected coverage allocation")
 	}
 	white := mgl32.Vec4{1, 1, 1, 1}
@@ -119,7 +120,7 @@ func TestResidentNeuralCoverage(t *testing.T) {
 	if err := r.DestroyTexture(id); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := r.rt.alpha[id]; ok || r.neural.resident[id].coverage != 0 {
+	if _, ok := r.rt.alpha[id]; ok || r.neural.resident[id].shared != nil {
 		t.Fatal("coverage survived texture destruction")
 	}
 }
@@ -181,6 +182,24 @@ func TestResidentNeuralVisibility(t *testing.T) {
 			p.Instances[1].Material = mat
 			p.Frame++
 			img := s.draw()
+			if rays {
+				c := &r.rt.coverage
+				matched := false
+				for key, offset := range c.headers {
+					if key.texture != id {
+						continue
+					}
+					h := c.data[4*offset:]
+					alpha, base := binary.LittleEndian.Uint32(h[8:]), binary.LittleEndian.Uint32(h[28:])
+					if alpha != base || base>>31 != 1 || !bytes.HasPrefix(c.data[4*(base&0x7fffffff):], data) {
+						t.Fatal("ray coverage expanded or duplicated the neural map")
+					}
+					matched = true
+				}
+				if !matched {
+					t.Fatal("missing neural ray header")
+				}
+			}
 			lit, dark := img.NRGBAAt(27, 32).R, img.NRGBAAt(36, 32).R
 			t.Logf("ray shadows %t: lit %d, blocked %d", rays, lit, dark)
 			if r.views[0].rtOn != rays || int(lit)-int(dark) < 70 {

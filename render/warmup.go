@@ -43,7 +43,7 @@ func (r *Renderer) PrewarmSkinnedInstances(instances []gfx.Instance) error {
 			add(r.meshKey(m, mat.casterKey(clip), batch{}))
 		}
 		if r.temporal() {
-			add(r.meshKey(m, motionKey(), batch{}))
+			add(r.meshKey(m, mat.visibilityKey(motionKey()), batch{}))
 		}
 	}
 	return r.cache.Prewarm(keys...)

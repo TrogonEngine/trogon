@@ -11,7 +11,7 @@
 
 struct Displace {
     size: vec4<u32>,    // vertices, triangles, jobs, words per vertex | the word of its UV << 8
-    height: vec4<f32>,  // amplitude, midlevel, UV scale, has a normal map
+    height: vec4<f32>,  // amplitude, midlevel, UV scale, flags (normal map, world, random)
     // Ground tracks (trails.wgsl), the rows of the instance's transform, and
     // a metre upwards in the space of the mesh. trail_look.y is the depth
     // of the soft layer.
@@ -62,6 +62,7 @@ struct DisplaceJob {
 @group(0) @binding(9) var<storage, read> ltc_table: array<vec4<u32>>;
 
 #include "trails.wgsl"
+#include "surface_projection.wgsl"
 
 // The buffers are words, not floats: a packed white is a NaN as a float.
 fn load3(vertex: u32, at: u32) -> vec3<f32> {
@@ -85,11 +86,28 @@ fn store3(at: u32, v: vec3<f32>) {
 fn spacing_mip(bits: u32) -> f32 {
     let uv = f32(bits & 0xffu) / 12.0 - 16.0;
     let size = vec2<f32>(textureDimensions(height_tex));
-    return max(uv + log2(max(size.x, size.y)) - 0.5, 0.0);
+    return max(uv + log2(max(size.x, size.y) * displace.height.z) - 0.5, 0.0);
 }
 
 fn height_at(uv: vec2<f32>, mip: f32) -> f32 {
-    return textureSampleLevel(height_tex, height_sampler, uv * displace.height.z, mip).r;
+    let p = uv * displace.height.z;
+    if ((u32(displace.height.w) & 4u) == 0u) {
+        return textureSampleLevel(height_tex, height_sampler, p, mip).r;
+    }
+    // The same four offsets as surface_random, with the edge's shared mip.
+    let i = floor(p);
+    let f = smoothstep(vec2<f32>(0.0), vec2<f32>(1.0), fract(p));
+    var h = 0.0;
+    for (var j = 0u; j < 4u; j++) {
+        let off = vec2<f32>(f32(j & 1u), f32(j >> 1u));
+        let w = mix(1.0 - f, f, off);
+        h += w.x * w.y * textureSampleLevel(height_tex, height_sampler, p + surface_hash(i + off), mip).r;
+    }
+    return h;
+}
+
+fn projected_height(world: vec3<f32>, weights: vec3<f32>, mip: f32) -> f32 {
+    return dot(weights, vec3<f32>(height_at(world.zy, mip), height_at(world.xz, mip), height_at(world.xy, mip)));
 }
 
 struct GridPoint {
@@ -191,7 +209,22 @@ fn cs_vertices(@builtin(global_invocation_id) id: vec3<u32>) {
         p.uv = uv;
         p.mip = spacing_mip(job.ends >> 24u);
     }
-    let h = height_at(p.uv, p.mip);
+    let projected = (u32(displace.height.w) & 2u) != 0u;
+    let x = displace.model_x.xyz;
+    let y = displace.model_y.xyz;
+    let z = displace.model_z.xyz;
+    let transform = transpose(mat3x3<f32>(x,y,z));
+    var h: f32;
+    var world_pos: vec3<f32>;
+    var weights: vec3<f32>;
+    if (projected) {
+        world_pos = transform * p.position + vec3<f32>(displace.model_x.w,displace.model_y.w,displace.model_z.w);
+        let cofactor = transpose(mat3x3<f32>(cross(y,z),cross(z,x),cross(x,y)));
+        weights = surface_weights(cofactor * p.normal);
+        h = projected_height(world_pos, weights, p.mip);
+    } else {
+        h = height_at(p.uv, p.mip);
+    }
     var position = p.position + p.normal * ((h - displace.height.y) * displace.height.x);
     if (displace.trail_info.w != 0u) {
         // Corners and edges that meet have the same place, so they find the
@@ -203,7 +236,22 @@ fn cs_vertices(@builtin(global_invocation_id) id: vec3<u32>) {
     }
 
     var normal = normalize(load3(v.x, 3u) * w.x + load3(v.y, 3u) * w.y + load3(v.z, 3u) * w.z);
-    if (displace.height.w == 0.0) {
+    let from_height = (u32(displace.height.w) & 1u) == 0u;
+    if (from_height && projected) {
+        // Differentiate in world coordinates, then pull the gradient back
+        // into the mesh, including nonuniform scale and mirrored instances.
+        let size = vec2<f32>(textureDimensions(height_tex));
+        let delta = exp2(p.mip) / (max(size.x, size.y) * displace.height.z);
+        var gradient = vec3<f32>(0.0);
+        for (var axis = 0u; axis < 3u; axis++) {
+            var step_axis = vec3<f32>(0.0);
+            step_axis[axis] = delta;
+            gradient[axis] = projected_height(world_pos+step_axis, weights, p.mip)
+                           - projected_height(world_pos-step_axis, weights, p.mip);
+        }
+        let local = transpose(transform) * gradient * (displace.height.x / (2.0 * delta));
+        normal = normalize(normal - (local - normal * dot(local,normal)));
+    } else if (from_height) {
         // Without a normal map the light needs the slope of the relief. A
         // small step in UV moves over the surface by the triangle's own
         // derivatives of position (Mikkelsen, "Bump Mapping Unparametrized

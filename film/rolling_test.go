@@ -1,0 +1,65 @@
+package film
+
+import (
+	"math"
+	"strings"
+	"testing"
+
+	"github.com/go-gl/mathgl/mgl32"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render"
+)
+
+func TestReadout(t *testing.T) {
+	s, p := scene()
+	for _, job := range []Job{{Readout: .1}, {Readout: math.NaN()}, {BandRows: -1}, {BandRows: 49}} {
+		if err := s.Run(t.Context(), nil, p, t.TempDir(), job); err == nil || !strings.Contains(err.Error(), "rolling shutter") {
+			t.Fatal(err)
+		}
+	}
+	for y := range 48 {
+		j := Job{Readout: .5 / s.FPS}
+		a := j.scanDelay(s.FPS, y, 1, 48)
+		j.Readout *= -1
+		b := j.scanDelay(s.FPS, 47-y, 1, 48)
+		if math.Abs(a-b) > 1e-8 || math.Abs(a-(float64(y)+.5)/96) > 1e-8 {
+			t.Fatal(y, a, b)
+		}
+	}
+}
+
+func checkRollingShutter(t *testing.T, s Sequence, r *render.Renderer, p *gfx.FramePacket) {
+	t.Helper()
+	s.Tracks = []Track{
+		{Kind: Camera, Keys: []Key{{0, mgl32.Vec4{-1}, false}, {1, mgl32.Vec4{1}, false}}},
+		{Kind: Actor, Keys: []Key{{0, mgl32.Vec4{0, 0, -4}, false}}},
+	}
+	// The camera translates parallel to a post. Measure silhouette
+	// centres on two sensor rows, independently of lighting and noise.
+	skew := func(duration float64) float64 {
+		job := Job{Samples: 1, Subframes: 1, Bounces: 1, BandRows: 5, Readout: duration / s.FPS}
+		f, _, err := s.capture(t.Context(), r, p, job, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		center := func(y int) float64 {
+			var sum, n int
+			for x, p := range f.Pixels[y*f.Width : (y+1)*f.Width] {
+				if p.Object > 0 {
+					sum += x
+					n++
+				}
+			}
+			if n == 0 {
+				t.Fatal("missing silhouette", y)
+			}
+			return float64(sum) / float64(n)
+		}
+		return center(30) - center(17)
+	}
+	global, down, up := skew(0), skew(.5), skew(-.5)
+	t.Log("rolling shutter pixel skew", global, down, up)
+	if global != 0 || down >= -1 || up <= 1 || math.Abs(up+down) > 1 {
+		t.Fatal("incorrect scan timing")
+	}
+}

@@ -124,6 +124,9 @@ fn fs_ao(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let home = px / 2;
     let f = vec2<f32>(px - home * 2) * 0.5;
     let sun = (frame.view * vec4<f32>(-frame.sun_dir.xyz, 0.0)).xyz;
+    let moon = (frame.view * vec4<f32>(-frame.moon_dir.xyz, 0.0)).xyz;
+    let two = (frame.light_extra.z & 256u)!=0u;
+    var moon_sum = vec2<f32>(0.0);
     var sum = 0.0;
     var weight = 0.0;
     var lit = 0.0;
@@ -143,17 +146,24 @@ fn fs_ao(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
             // Where the surface has no cell of its own, the sun of another
             // one nearby is a better guess than light.
             let facing = select(0.0, w + 1e-4 * area, cell_faces(word, sun));
-            lit += traced.y * facing;
+            var sunlight = traced.y;
+            if two {
+                sunlight = f32((word>>8u)&15u)/15.0;
+                let mw = select(0.0,w+1e-4*area,cell_faces(word,moon));
+                moon_sum += vec2<f32>(f32((word>>12u)&15u)/15.0,1.0)*mw;
+            }
+            lit += sunlight * facing;
             lit_weight += facing;
         }
     }
     // With none around, keep the light that shines through leaves and cloth.
     let shine = select(1.0, lit / max(lit_weight, 1e-8), lit_weight > 0.0);
+    let moonlight = select(1.0,moon_sum.x/max(moon_sum.y,1e-8),moon_sum.y>0.0);
     if (weight <= 0.001) {
         let cell = min(home, cells - vec2<i32>(1));
-        return vec4<f32>(unpack4x8unorm(rt_result[u32(cell.y * cells.x + cell.x) * 3u]).x, shine, 0.0, 1.0);
+        return vec4<f32>(unpack4x8unorm(rt_result[u32(cell.y * cells.x + cell.x) * 3u]).x, shine, moonlight, 1.0);
     }
-    return vec4<f32>(sum / weight, shine, 0.0, 1.0);
+    return vec4<f32>(sum / weight, shine, moonlight, 1.0);
 }
 
 // Reflections, upsampled from the nearest cells.

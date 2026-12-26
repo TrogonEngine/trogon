@@ -23,24 +23,34 @@ fn surface_color(h: Hit) -> vec4<f32> {
     return ray_corner_color(i) * (1.0 - h.uv.x - h.uv.y) + ray_corner_color(i+6u) * h.uv.x + ray_corner_color(i+12u) * h.uv.y;
 }
 
-fn ray_texel(base: u32, p: vec2<i32>) -> vec3<f32> {
-    let xy = vec2<u32>(p + vec2<i32>(128)) & vec2<u32>(127u);
-    let encoded = unpack4x8unorm(rt_coverage[base + xy.y*128u + xy.x]).rgb;
-    return encoded * encoded;
-}
-
 fn ray_map(h: Hit, field: u32, mask: u32) -> vec3<f32> {
     let header = rt_instances[h.inst].offsets.w;
     if (header == 0u) { return vec3<f32>(1.0); }
     let start = rt_coverage[header+field];
     if (start == 0u) { return vec3<f32>(1.0); }
     let uv = surface_uv(h, header, mask);
-    var st = fract(uv) * 128.0 - vec2<f32>(0.5);
-    if (field == 7u && (rt_coverage[header+6u] & 0x80000000u) != 0u) {
-        st = clamp(uv * 128.0 - vec2<f32>(0.5), vec2<f32>(0.0), vec2<f32>(127.0));
+    let neural=(start&0x80000000u)!=0u;
+    let model=start&0x7fffffffu;
+    var size=vec2<u32>(128u);
+    if neural {size=vec2<u32>(rt_coverage[model+1u],rt_coverage[model+2u]);}
+    var st=fract(uv)*vec2<f32>(size)-0.5;
+    if (field==7u && (rt_coverage[header+6u]&0x80000000u)!=0u){
+        st=clamp(uv*128.0-0.5,vec2<f32>(0.0),vec2<f32>(127.0));
     }
-    let p = vec2<i32>(floor(st));
-    let f = fract(st);
-    return mix(mix(ray_texel(start,p),ray_texel(start,p+vec2<i32>(1,0)),f.x),
-               mix(ray_texel(start,p+vec2<i32>(0,1)),ray_texel(start,p+vec2<i32>(1,1)),f.x),f.y);
+    let p=vec2<u32>(vec2<i32>(floor(st))+vec2<i32>(size));
+    var color=vec3<f32>(0.0);
+    for(var i=0u;i<4u;i++){
+        let d=vec2<u32>(i%2u,i/2u);
+        let w=1.0-abs(fract(st)-vec2<f32>(d));
+        let q=(p+d)%size;
+        var c:vec3<f32>;
+        if neural {
+            c=neural_texel(model,model+133u,(size.x+3u)/4u,q).rgb;
+        }else{
+            let v=unpack4x8unorm(rt_coverage[start+q.y*128u+q.x]).rgb;
+            c=v*v;
+        }
+        color+=w.x*w.y*c;
+    }
+    return color;
 }

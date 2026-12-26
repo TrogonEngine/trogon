@@ -252,3 +252,17 @@ func materialBindings(m *gltf.Material, layers layerMaps) []materialBinding {
 	}
 	return out
 }
+
+// GLTFTextureMapping returns the UV set and coordinate mapping used by
+// the material importer. The preview can use it before baking an asset.
+// A malformed extension has no usable mapping.
+func GLTFTextureMapping(ext gltf.Extensions, set int) (int, func([2]float32) [2]float32, bool) {
+	transform, override, ok := textureTransform(ext)
+	if !ok || override < -1 {
+		return 0, nil, false
+	}
+	if override >= 0 {
+		set = override
+	}
+	return set, transform.apply, set >= 0
+}

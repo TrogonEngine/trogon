@@ -9,6 +9,11 @@
 #endif
 
 struct ShadowOut {
+#ifdef TROGON_IMPOSTOR
+    @location(9) picture_a:vec4<f32>,
+    @location(10) picture_b:vec4<f32>,
+    @location(11) @interpolate(flat) picture_mix:vec4<f32>,
+#endif
     @location(6) @interpolate(flat) fade: f32,
     @builtin(position) clip: vec4<f32>,
     @location(0) uv: vec2<f32>,
@@ -36,7 +41,9 @@ fn vs_main(
     // Differentiating xy/w along the tangent also handles off-axis point
     // and spot lights, where the two endpoints have different depths.
     let model = model_of(in);
-    let axis = model * vec4<f32>(in.normal,0.0);
+    // Fuzz stores the strand axis as the tangent and signed radius in v.
+    let fine = (material.uv_sets.w & 32768u) != 0u;
+    let axis = model * vec4<f32>(select(in.normal,in.tangent.xyz,fine),0.0);
     let clip = shadow.view_proj * (model * vec4<f32>(in.pos,1.0));
     let tangent = shadow.view_proj * axis;
     let slope = tangent.xy * clip.w - clip.xy * tangent.w;
@@ -47,8 +54,8 @@ fn vs_main(
     let plane = vec4<f32>(normal,0.0,-dot(normal,clip.xy)/w);
     let scale = max(length((transpose(shadow.view_proj)*plane).xyz),1e-10);
     let size = select(1.0/frame.shadow.x,shadow.tile.z,shadow.tile.z>0.0);
-    let radius = in.uv.y * length(axis.xyz);
-    let distance = in.uv.x * (radius + 2.0*abs(w)/(scale*size));
+    let radius = select(in.uv.y,abs(in.uv.y)*(1.0-0.7*in.uv.x),fine) * length(axis.xyz);
+    let distance = select(in.uv.x,sign(in.uv.y),fine) * (radius + 2.0*abs(w)/(scale*size));
     out.clip = clip + vec4<f32>(normal*(distance*scale),0.0,0.0);
     out.uv = vec2<f32>(distance,radius);
 #else
@@ -61,6 +68,11 @@ fn vs_main(
         out.clip = vec4<f32>(out.clip.xy * side + vec2<f32>(center.x, -center.y) * out.clip.w, out.clip.zw);
     }
     out.fade = in.fade;
+#ifdef TROGON_IMPOSTOR
+    out.picture_a=picture_a;
+    out.picture_b=picture_b;
+    out.picture_mix=picture_mix;
+#endif
     out.color = in.color;
 #ifdef TROGON_VERTEX_EXTRA
     out.uv1 = extra_uv1(extra);
@@ -86,7 +98,11 @@ fn fs_mask(in: ShadowOut) {
     // Stable stratified thresholds in shadow texels. Depth-dependent phase
     // avoids aligned holes in overlapping transparent sheets.
     if (abs(material.alpha.z) > 0.5) {
+#ifdef TROGON_IMPOSTOR
+        let a = material.base_color.a * in.color.a * picture_sample(base_color_tex,in.picture_a,in.picture_b,in.picture_mix).a;
+#else
         let a = material.base_color.a * in.color.a * material_alpha(uv);
+#endif
         if (material.alpha.z < 0.0) {
             let phase = fract(in.clip.z * 241.0);
             let r = fract(52.9829189 * fract(dot(floor(in.clip.xy),vec2<f32>(0.06711056,0.00583715))) + phase);

@@ -332,22 +332,6 @@ func (m *displacedMesh) buffers() (faces, points []byte) {
 	return faces, points
 }
 
-// lowered is the mesh moved by one distance along its normals: what rays
-// see. It is the lowest place the relief can reach, so that a ray that
-// starts on the relief never starts below it.
-func (m *displacedMesh) lowered(by float32) *gfx.MeshData {
-	d := &gfx.MeshData{Label: "displaced", Format: gfx.MeshPosNormalUVTangent, Indices: m.index}
-	d.Vertices = make([]float32, 0, len(m.weld)*gfx.MeshFullVertexFloats)
-	for v, point := range m.weld {
-		at := m.points[point].at.Sub(m.points[point].normal.Mul(by))
-		d.Vertices = append(d.Vertices, at[:]...)
-		for _, w := range m.vertices[v*m.words+3:][:gfx.MeshFullVertexFloats-3] {
-			d.Vertices = append(d.Vertices, math.Float32frombits(w))
-		}
-	}
-	return d
-}
-
 // displacedView is a camera in the space of an instance: that of its mesh,
 // stretched to the instance's size, so that lengths are those of the world.
 type displacedView struct {

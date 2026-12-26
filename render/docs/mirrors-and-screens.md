@@ -26,9 +26,9 @@ The renderer skips an opening that faces away, lies out of the view or is behind
 Limits:
 
 - An opening casts and receives no shadow. Put a wall behind it if light must not pass.
-- Traced reflections and bounce light do not see into an opening. Inside, the scene uses shadow maps and screen-space occlusion also when the outer view traces rays.
+- Traced reflections, pixel GI and path rays can pass through the first 16 valid openings up to four times per segment. They preserve the aperture shape, transform and tint. Normal-map distortion, roughness and Fresnel belong to the raster image. Direct shadow rays and photons stay local. Raster views inside the opening use shadow maps and screen-space occlusion.
 - Puddle reflections, the smoke of `StepSmoke`, bloom and depth of field apply to the opening as a flat surface, not to the image in it.
-- Temporal filters follow the surface of the opening. The image in a mirror gets a little softer while the camera moves.
+- Temporal filters use reflected depth for camera motion and tracked solid meshes for object motion in a first-level mirror. Nested views, moving openings and distortion are approximate. Rough mirrors blur distant subjects more than those close to the glass.
 - Several views in a frame turn off the reuse of shadow maps between frames.
 
 ## A camera's picture as a texture

@@ -22,5 +22,7 @@
 @group(1) @binding(13) var rt_previous_refl: texture_2d<f32>;
 // The shadow of painted clouds (cloud_shadow.wgsl).
 @group(1) @binding(14) var cloud_shade_map: texture_2d<f32>;
+// Stable NDC displacement, previous depth and a surface validity tag.
+@group(1) @binding(15) var rt_velocity: texture_2d<f32>;
 
 fn cloud_shade_texel(p: vec2<i32>) -> vec2<f32> { return textureLoad(cloud_shade_map, p, 0).ba; }

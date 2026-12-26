@@ -97,12 +97,13 @@ func checkLightImageSize(size int) error {
 // wide as the light looks from there, so each level is a Gaussian that
 // weighs only the picture: its edges do not darken.
 type lightImages struct {
-	offset uint32 // of the table, in vec4s
-	sets   []lightImageSet
-	table  []byte
-	data   []byte // what the GPU holds after the table, for a new device
-	lights []gfx.Light
-	filter lightImageFilter
+	offset                     uint32 // of the table, in vec4s
+	sets                       []lightImageSet
+	table                      []byte
+	data                       []byte // what the GPU holds after the table, for a new device
+	lights                     []gfx.Light
+	filter                     lightImageFilter
+	rowRevision, texelRevision uint64
 }
 
 type lightImageSet struct {
@@ -183,13 +184,14 @@ func (s *lightImages) encode(i, frame int, rgb []float32) (at int, err error) {
 	}
 	at = (int(set.first)+frame*lightImageTexels(set.size))*4 - int(s.offset)*16 - len(s.table)
 	set.means[frame] = s.filter.pyramid(s.data[at:], rgb, set.size)
+	s.texelRevision++
 	return at, nil
 }
 
 // row writes a picture's table row: where its frame and the next begin, how
 // much of the next shows, its levels, and one over its mean. Lights hold
 // their colour times the mean, so that whatever does not know the picture
-// (reflections, probes, water) still has the right amount of light.
+// (probes, water) still has the right amount of light.
 func (s *lightImages) row(i int) (changed bool) {
 	set := &s.sets[i]
 	now, next, part := set.now()
@@ -209,6 +211,7 @@ func (s *lightImages) row(i int) (changed bool) {
 		return false
 	}
 	copy(s.table[i*lightImageRow:], b[:])
+	s.rowRevision++
 	return true
 }
 
@@ -253,14 +256,18 @@ func (s *lightImages) advance(r *Renderer, p *gfx.FramePacket) ([]gfx.Light, err
 			}
 		}
 	}
+	return s.meanLights(p.Lights), nil
+}
+
+func (s *lightImages) meanLights(lights []gfx.Light) []gfx.Light {
 	used := false
-	for i := range p.Lights {
-		used = used || p.Lights[i].Image != 0
+	for i := range lights {
+		used = used || lights[i].Image != 0
 	}
 	if !used {
-		return nil, nil
+		return nil
 	}
-	s.lights = append(s.lights[:0], p.Lights...)
+	s.lights = append(s.lights[:0], lights...)
 	for i := range s.lights {
 		l := &s.lights[i]
 		if int(l.Image) > len(s.sets) || l.Type == gfx.LightTube {
@@ -274,7 +281,7 @@ func (s *lightImages) advance(r *Renderer, p *gfx.FramePacket) ([]gfx.Light, err
 			l.Color = mgl32.Vec3{l.Color[0] * m[0], l.Color[1] * m[1], l.Color[2] * m[2]}
 		}
 	}
-	return s.lights, nil
+	return s.lights
 }
 
 // UpdateLightImage replaces one frame of a light image between frames, for

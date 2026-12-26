@@ -16,11 +16,13 @@ environment reflections of rough surfaces.
 1. Each cell of a half-resolution grid follows one path. At every hit the
    sun and one local light are tested for shadow. The local light is picked
    in proportion to what it would add, out of up to 32 candidates.
-2. A path ends where it meets a surface that was visible in the last frame,
-   and takes the light accumulated there. Out of view it goes on for up to
-   eight segments.
+2. A path can reuse accumulated diffuse light at a surface visible last
+   frame. Metallic hits follow a glossy GGX lobe using the metalness and
+   roughness maps. A path can follow up to eight segments.
 3. Cells accumulate over up to 32 frames. When nearby samples differ from
    the history by more than noise explains, the history is shortened.
+   Abrupt lamp changes invalidate both the path cache and the final history
+   inside the affected spheres. More than seven spheres reset the whole view.
 4. Four filter passes smooth each cell over its own surface. The result is
    brought to full resolution with its gradient, so normal maps keep their
    detail.
@@ -43,14 +45,22 @@ In that room the converged light is within 2% of the path-traced reference,
 averaged over blocks of 8 x 8 pixels. The first frame after a camera cut is
 within 14%.
 
+## Transparent receivers
+
+The first alpha-blended PBR surface in front of opaque geometry or the sky
+gets its own path, depth and history. Its light is resolved separately and
+sampled only at matching depths. This costs an extra eight bytes of history
+and one RGBA16F band per full-resolution pixel. If the larger allocation
+exceeds device limits, opaque GI stays active and blends keep ambient light.
+Materials sampling a separate refraction snapshot also keep ambient light.
+
 ## Limits
 
-- Light settles over several frames. In a bright room about a tenth of the
-  old light remains six frames after a lamp goes out.
-- Metals count as diffuse where a path meets them, so there are no caustics.
+- A change in bounced light beyond a lamp's range can take several frames
+  to settle. Very narrow specular paths can be noisy.
 - History follows the camera, not moving objects. Those reuse the light at
   their new place when a surface with the same depth and direction was there.
-- Transparent surfaces, particles, plumage and materials with baked
+- Deeper transparent layers, particles, plumage and materials with baked
   lightmaps keep their own ambient light.
 - Custom shaders that compute ambient light themselves need
   `pixel_indirect` from `pixel_gi_sample.wgsl` to use the traced light.

@@ -5,6 +5,7 @@ package render
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"os"
 	"testing"
 
@@ -14,33 +15,63 @@ import (
 )
 
 func TestNativeSuperResolution(t *testing.T) {
-	for _, name := range []string{"DLSS", "XESS", "METALFX"} {
+	for _, name := range []string{"DLSS", "DLSSD", "DLSSG", "XESS", "METALFX"} {
 		t.Run(name, func(t *testing.T) {
 			path := os.Getenv("TROGON_" + name)
 			if testing.Short() || path == "" {
 				t.Skip("set TROGON_" + name + " to a trusted bridge")
 			}
 			release := func() {}
-			if name == "XESS" {
+			if name == "XESS" || name == "DLSSG" {
 				var err error
-				release, err = PrepareXeSS(path)
+				prepare := PrepareXeSS
+				if name == "DLSSG" {
+					prepare = PrepareDLSSG
+				}
+				release, err = prepare(path)
 				if err != nil {
 					t.Fatal(err)
 				}
 				defer release()
 			}
 			const w, h = 640, 384
-			s := newStage(t, w, h, Config{AntiAliasing: AATemporal, ResolutionScale: .5, DisableRayTracing: true, NoBackgroundPrewarm: true})
+			s := newStage(t, w, h, Config{AntiAliasing: AATemporal, ResolutionScale: .5, DisableRayTracing: name != "DLSSD", NoBackgroundPrewarm: true})
 			release()
 			r, p := s.r, s.p
 			caps := r.Caps()
 			t.Log(caps.String())
-			install := map[string]func(string) error{"DLSS": r.SetDLSS, "XESS": r.SetXeSS, "METALFX": r.SetMetalFX}[name]
+			install := map[string]func(string) error{"DLSS": r.SetDLSS, "DLSSG": r.SetDLSSFrameGeneration, "DLSSD": r.SetDLSSRayReconstruction, "XESS": r.SetXeSS, "METALFX": r.SetMetalFX}[name]
 			if err := install(path); err != nil {
 				t.Fatal(err)
 			}
+			p.Environment.RayTracing = name == "DLSSD"
 			p.Elapsed = 1.0 / 60
 			p.Instances = []gfx.Instance{{MotionID: 1, Mesh: s.mesh(testscene.CubeMesh()), Material: s.unlit(mgl32.Vec4{1, .04, .01, 1}), Transform: mgl32.Translate3D(-.8, 0, -4), Color: mgl32.Vec4{1, 1, 1, 1}}}
+			if name == "DLSSD" {
+				mat, err := r.CreateMaterial(&gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, .04, .01, 1}, Emissive: mgl32.Vec3{1, .04, .01}, Roughness: .4}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				p.Instances[0].Material = mat
+			}
+			if name == "DLSSG" {
+				err := r.Render(p)
+				if errors.Is(err, errors.ErrUnsupported) {
+					t.Log("NGX declined generation. Checking recovery with SR alone.", err)
+					if err := r.SetDLSS(path); err != nil {
+						t.Fatal(err)
+					}
+					p.Frame++
+					if s.draw().NRGBAAt(250, 192).R < 190 {
+						t.Fatal("SR fallback")
+					}
+					t.Skip("DLSS-G unavailable on this device. SR recovery passed.")
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				p.Frame++
+			}
 			a := s.draw()
 			for range 8 {
 				p.Frame++
@@ -50,6 +81,70 @@ func TestNativeSuperResolution(t *testing.T) {
 				}
 			}
 			b := s.read()
+			if name == "DLSSG" {
+				mid, ok, err := r.InterpolateView(0)
+				if err != nil || !ok {
+					t.Fatalf("midpoint: %v %v", ok, err)
+				}
+				data := make([]byte, w*h*4)
+				if err := r.dev.ReadTextureRegion(mid, w, h, data); err != nil {
+					t.Fatal(err)
+				}
+				if data[(w*192+390)*4] < 180 || bytes.Equal(data, b.Pix) {
+					t.Fatal("missing interpolated object")
+				}
+			}
+			if name == "DLSSD" {
+				readGuides := func(label string) (out [3][8]byte) {
+					t.Helper()
+					x := r.fidelity.views[0]
+					data := make([]byte, x.f.Width*x.f.Height*8)
+					for i, id := range x.images[4:7] {
+						if err := r.dev.ReadTextureRegion(id, x.f.Width, x.f.Height, data); err != nil {
+							t.Fatal(err)
+						}
+						offset := 8 * (96*int(x.f.Width) + 195)
+						out[i] = [8]byte(data[offset:])
+						t.Logf("%s guide %d (half) %x", label, i, out[i])
+					}
+					return out
+				}
+				opaque := readGuides("opaque")
+				for i, q := range opaque {
+					first := binary.LittleEndian.Uint16(q[:])
+					last := binary.LittleEndian.Uint16(q[6:])
+					if (i == 0 && first != 0x3c00) || (i == 1 && (first < 0x2900 || first > 0x2a00)) || (i == 2 && (last < 0x3600 || last > 0x3700)) {
+						t.Fatal("reconstruction guide", i)
+					}
+				}
+				pane, err := r.CreateMaterial(&gfx.MaterialDesc{Alpha: gfx.AlphaBlend, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{0, 0, 1, .5}, Metallic: 1, Roughness: .85}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				layer := p.Instances[0]
+				layer.MotionID, layer.Material = 2, pane
+				layer.Transform = mgl32.Translate3D(.52, 0, -2.6).Mul4(mgl32.Scale3D(.75, .75, .05))
+				p.Instances = append(p.Instances, layer)
+				for range 4 {
+					p.Frame++
+					s.draw()
+				}
+				for i, q := range readGuides("blended") {
+					channel := binary.LittleEndian.Uint16(q[[]int{0, 4, 6}[i]:])
+					if channel < 0x3700 || channel > 0x3980 {
+						t.Fatal("missing transparent reconstruction guide", i)
+					}
+				}
+				// Move along the same sightline, behind the opaque cube.
+				// The first new frame must already have the original guides.
+				p.Instances[1].Transform = mgl32.Translate3D(1.2, 0, -6).Mul4(mgl32.Scale3D(.75, .75, .05))
+				p.Frame++
+				s.draw()
+				if readGuides("occluded") != opaque {
+					t.Fatal("stale transparent reconstruction guide")
+				}
+				p.Instances = p.Instances[:1]
+			}
 			t.Log("start and end pixels", a.NRGBAAt(250, 192), b.NRGBAAt(390, 192))
 			if a.NRGBAAt(250, 192).R < 190 || b.NRGBAAt(390, 192).R < 190 || bytes.Equal(a.Pix, b.Pix) || r.fidelity.views[0].f.Reset != 0 {
 				t.Fatal("motion or reconstruction")
@@ -59,6 +154,11 @@ func TestNativeSuperResolution(t *testing.T) {
 			s.draw()
 			if r.fidelity.views[0].f.Reset != 1 {
 				t.Fatal("cut")
+			}
+			if name == "DLSSG" {
+				if _, ok, err := r.InterpolateView(0); ok || err != nil {
+					t.Fatal("interpolated cut", err)
+				}
 			}
 			p.Views[0].Lens.Cut = false
 			if err := r.SetResolutionScale(.75); err != nil {

@@ -34,6 +34,9 @@ func (r *Renderer) pickKey(m *material, msh *mesh, b batch) gfx.PipelineKey {
 	if m.mask || m.blend {
 		k.Shader = pickMaskShader
 	}
+	if m.mask || m.blend || m.customVertex {
+		k = m.visibilityKey(k)
+	}
 	k.ColorFormat = gfx.FormatRGBA8Unorm
 	return r.meshKey(msh, k, b)
 }

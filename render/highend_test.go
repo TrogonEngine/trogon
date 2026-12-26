@@ -18,7 +18,7 @@ import (
 func TestOptionalUpscalers(t *testing.T) {
 	r, dev := newRenderer(t, null.Config{}, Config{AntiAliasing: AATemporal})
 	defer closeAll(t, r, dev)
-	for _, install := range []func(string) error{r.SetDLSS, r.SetXeSS, r.SetMetalFX} {
+	for _, install := range []func(string) error{r.SetDLSS, r.SetDLSSRayReconstruction, r.SetDLSSFrameGeneration, r.SetXeSS, r.SetMetalFX} {
 		if err := install("relative"); !errors.Is(err, gfx.ErrUnsupported) || r.fidelity != nil {
 			t.Fatal("accepted unsupported provider", err)
 		}

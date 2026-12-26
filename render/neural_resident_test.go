@@ -37,31 +37,18 @@ func TestResidentNeuralBudget(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := min(d.Levels()-1, i+2)
-		var coverage uint64
-		if i != d.Levels()-1 {
-			coverage = levelsBytes(ref.Mips[i:]) / 4
-		}
-		r.cfg.VRAMBudget = base + uint64(len(header)+len(body)+len(ref.Mips[want])) + coverage
+		w, h := wordExtent(uint64(len(header)+len(body)), r.limits.MaxTextureDimension2D)
+		r.cfg.VRAMBudget = base + w*h*4
 		tail, err := r.chooseNeuralTail(d)
-		// The last three levels have identical compressed footprints per
-		// block, but each additional level adds another block.
-		if err != nil || tail.first != i || tail.proxyLevel != want {
-			t.Fatal(i, tail.first, tail.proxyLevel, err)
-		}
-		if (tail.coverage.Width != 0) != (coverage > 0) || coverage > 0 && tail.coverage.Bytes() != coverage {
-			t.Fatal("incorrect coverage budget", i)
-		}
-		proxy, err := tail.proxy(d)
-		if err != nil || !bytes.Equal(proxy.Mips[0], ref.Mips[want]) {
-			t.Fatal("proxy", i, err)
+		if err != nil || tail.first != i || tail.bytes != w*h*4 {
+			t.Fatal(i, tail.first, tail.bytes, err)
 		}
 	}
 	r.cfg.VRAMBudget--
 	if _, err := r.chooseNeuralTail(d); !errors.Is(err, gfx.ErrUnsupported) {
 		t.Fatal("ignored budget", err)
 	}
-	// Partial mip chains still get a bounded proxy, with no full-image decode.
+	// A partial chain also has to fit its compressed header and blocks.
 	ref.Mips = ref.Mips[:1]
 	data, err = neuraltexture.Compress(ref)
 	if err != nil {
@@ -74,7 +61,7 @@ func TestResidentNeuralBudget(t *testing.T) {
 	r.cfg.VRAMBudget = 0
 	r.limits.MaxTextureDimension2D = 8
 	if _, err := r.chooseNeuralTail(d); !errors.Is(err, gfx.ErrUnsupported) {
-		t.Fatal("oversized coverage image", err)
+		t.Fatal("oversized word texture", err)
 	}
 	for i := 3; i < len(ref.Mips[0]); i += 4 {
 		ref.Mips[0][i] = 255
@@ -87,12 +74,12 @@ func TestResidentNeuralBudget(t *testing.T) {
 	if err != nil || d.LastAlphaLevel() != -1 {
 		t.Fatal("expected opaque image", err)
 	}
+	r.limits.MaxTextureDimension2D = 128
 	tail, err := r.chooseNeuralTail(d)
 	if err != nil {
 		t.Fatal(err)
 	}
-	proxy, err := tail.proxy(d)
-	if err != nil || proxy.Width > 8 || proxy.Height > 8 || tail.first != 0 {
+	if tail.bytes > 128*128*4 || tail.first != 0 {
 		t.Fatal("partial chain", err)
 	}
 }
@@ -116,19 +103,19 @@ func TestResidentNeuralPixels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.neural.resident[id].coverage != 0 {
+	if r.neural.resident[id].alpha {
 		t.Fatal("allocated coverage for opaque image")
 	}
-	buf := r.neural.resident[id].encoded
-	total := r.dev.Bytes(buf.Resource()) + r.dev.Bytes(id.Resource())
+	w, h := wordExtent(uint64(len(data)), r.limits.MaxTextureDimension2D)
+	total := r.dev.Bytes(id.Resource())
 	plain := levelsBytes(set.Color.Mips)
-	t.Logf("resident bytes including proxy %d, expanded %d", total, plain)
-	if buf == 0 || total != uint64(len(data)+len(set.Color.Mips[2])) || total*2 >= plain {
+	t.Logf("resident bytes packed %d, expanded %d", total, plain)
+	if total != w*h*4 || total*2 >= plain {
 		t.Fatal("unexpected residency")
 	}
 	draw := newTextureSheet(t, s)
 	got := draw(id)
-	if r.HasTexture(id) || r.neural.resident[id].encoded != 0 {
+	if r.HasTexture(id) || r.neural.resident[id].shared != nil {
 		t.Fatal("leaked compressed texture")
 	}
 	conventional, err := r.UploadNeuralTexture("reference", data)
@@ -184,19 +171,25 @@ func TestResidentNeuralAlphaTail(t *testing.T) {
 		limit, dropped uint64
 		disableRays    bool
 	}{{8, 0, false}, {4, 1, false}, {4, 1, true}} {
-		r.limits.MaxTextureDimension2D = tc.limit
+		r.limits.MaxStorageBufferBindingSize = uint64(len(data))
+		if tc.limit == 4 {
+			r.limits.MaxStorageBufferBindingSize -= 64
+		}
 		r.cfg.DisableRayTracing = tc.disableRays
 		before := r.stats.Memory.DroppedMips
 		id, err := r.UploadNeuralBaseColor("mixed", data)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if r.neural.resident[id].coverage == 0 || r.stats.Memory.DroppedMips-before != tc.dropped {
+		if !r.neural.resident[id].alpha || r.stats.Memory.DroppedMips-before != tc.dropped {
 			t.Fatal("incorrect mip tail", tc)
 		}
-		plane, ok := r.rt.alpha[id]
-		if ok != (tc.limit == 4 && !tc.disableRays) || ok && (plane.width != 4 || plane.height != 4 || !bytes.Equal(plane.pixels, bytes.Repeat([]byte{80}, 16))) {
-			t.Fatal("retained the proxy alpha or a discarded mip", tc)
+		entry := r.neural.resident[id]
+		if _, ok := r.rt.alpha[id]; ok || tc.disableRays != (len(entry.ray) == 0) {
+			t.Fatal("unexpected coverage copy")
+		}
+		if !tc.disableRays && uint64(entry.ray[4]) != tc.limit {
+			t.Fatal("wrong ray mip")
 		}
 		if err := r.DestroyTexture(id); err != nil {
 			t.Fatal(err)
@@ -216,18 +209,12 @@ func TestResidentNeuralMaterials(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	coverage := r.neural.resident[id].coverage
-	if coverage == 0 || dev.Bytes(coverage.Resource()) != levelsBytes(ref.Mips)/4 {
-		t.Fatal("missing or oversized coverage")
+	entry := r.neural.resident[id]
+	if !entry.alpha || !bytes.Equal(entry.ray, data) || int(entry.ray[4]) != int(ref.Width) {
+		t.Fatal("rays need the same compressed words")
 	}
-	alpha := r.rt.alpha[id]
-	if alpha.width != ref.Width || alpha.height != ref.Height {
-		t.Fatal("ray coverage must use the retained top mip")
-	}
-	for i := range ref.Width * ref.Height {
-		if alpha.pixels[i] != ref.Mips[0][4*i+3] {
-			t.Fatal("incorrect ray coverage", i)
-		}
+	if _, ok := r.rt.alpha[id]; ok {
+		t.Fatal("extra alpha plane")
 	}
 	params := gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: .5}
 	desc := gfx.MaterialDesc{Params: params, Textures: gfx.MaterialTextures{BaseColor: id}}
@@ -248,19 +235,19 @@ func TestResidentNeuralMaterials(t *testing.T) {
 			if (m.lit.Features&LitAlphaMask != 0) != (mode == gfx.AlphaMask) || m.blend != (mode == gfx.AlphaBlend) || m.maps.BaseColorTex != id {
 				t.Fatal("wrong material mode", mode)
 			}
-			if m.lit.Shader != neuralShader || m.colorGroup(false) == 0 || m.colorGroup(false) == m.group || m.colorGroup(true) != m.group || m.rayMaps.BaseColor != id {
+			if m.lit.Shader != neuralShader || m.group == 0 || m.rayMaps.BaseColor != id {
 				t.Fatal("neural bindings")
 			}
 			if mode != gfx.AlphaOpaque {
 				packet := &gfx.FramePacket{Decals: []gfx.Decal{{Transform: mgl32.Ident4(), Material: mat, Color: params.BaseColor}}}
-				if err := r.prepareDecals(packet); err != nil || m.proxyGroup == 0 || m.proxyGroup == m.group {
-					t.Fatal("decal projector requires RGBA", err)
+				if err := r.prepareDecals(packet); err != nil || m.maps.BaseColorTex != id {
+					t.Fatal("decal projector lost compressed map", err)
 				}
 			}
 			if err := r.DestroyMaterial(mat); err != nil {
 				t.Fatal(err)
 			}
-			if !r.HasTexture(id) || r.neural.resident[id].encoded == 0 {
+			if !r.HasTexture(id) || r.neural.resident[id].shared == nil {
 				t.Fatal("premature release")
 			}
 		}
@@ -300,6 +287,9 @@ func TestResidentNeuralFiltering(t *testing.T) {
 		}
 		mat, err := r.CreateMaterial(&d)
 		if err != nil {
+			t.Fatal(err)
+		}
+		if err := r.PrewarmMaterials(); err != nil {
 			t.Fatal(err)
 		}
 		p.Instances = []gfx.Instance{{Mesh: mesh, Material: mat, Color: white, Transform: mgl32.Translate3D(0, 0, -1.5)}}

@@ -7,6 +7,11 @@
 #include "mesh.wgsl"
 
 struct DepthOut {
+#ifdef TROGON_IMPOSTOR
+    @location(9) picture_a:vec4<f32>,
+    @location(10) picture_b:vec4<f32>,
+    @location(11) @interpolate(flat) picture_mix:vec4<f32>,
+#endif
     @location(6) @interpolate(flat) fade: f32,
     @builtin(position) @invariant clip: vec4<f32>,
     @location(0) uv: vec2<f32>,
@@ -31,6 +36,11 @@ fn vs_main(
     var out: DepthOut;
     out.clip = clip_position(in);
     out.fade = in.fade;
+#ifdef TROGON_IMPOSTOR
+    out.picture_a=picture_a;
+    out.picture_b=picture_b;
+    out.picture_mix=picture_mix;
+#endif
     out.uv = in.uv;
     out.color = in.color;
 #ifdef TROGON_VERTEX_EXTRA
@@ -47,7 +57,11 @@ fn fs_mask(in: DepthOut) {
 #else
     let uv = in.uv;
 #endif
+#ifdef TROGON_IMPOSTOR
+    let a = material.base_color.a * in.color.a * picture_sample(base_color_tex,in.picture_a,in.picture_b,in.picture_mix).a;
+#else
     let a = material.base_color.a * in.color.a * material_alpha(uv);
+#endif
     if ((material.alpha.z > 0.5 && a < material.alpha.x) || cell_hidden(in.clip.xy, in.fade)) {
         discard;
     }

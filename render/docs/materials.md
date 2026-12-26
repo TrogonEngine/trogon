@@ -11,7 +11,9 @@ Use the same parameters on a runtime `gfx.MaterialParams` or the corresponding l
 
 - For clear windows with negligible displacement, set `gfx.MaterialDesc.Features` to `[]string{"THIN_GLASS"}`, use `AlphaBlend` and set `GlassIOR` to 1.52. Use white RGBA for full coverage. The shader reflects the sky or local probe from both faces of a single sheet and blends it over the existing scene without an HDR copy. Roughness blurs the reflection, RGB tints it and alpha scales coverage. Leave thickness, absorption and clearcoat at zero. Set `NoCastShadows` for clear glazing.
 
-Enable **Order-independent transparency** in Studio's GPU pipeline settings or set `Config.OrderIndependentTransparency`. The single-sample RGBA16F accumulator costs eight bytes per allocated pixel. It adds optical depths and combines radiance as a homogeneous mixture, retaining the product of the layers' transmittances. Strongly separated opaque-looking layers can lose depth ordering. Additive lights draw after the mixture. Multiple refractive panes, explicit billboard layers or custom material shaders select the ordered pass for the view. Defocus uses opaque depth.
+Enable **Order-independent transparency** in Studio's GPU pipeline settings or set `Config.OrderIndependentTransparency`. For two to six supported mesh instances, the renderer stores the nearest fragment of each instance and orders them at each pixel. The same path applies to one to six sheets under depth of field. Each sheet uses its own depth and pupil before compositing over the defocused background. Colour and depth require about 12 bytes per pixel per allocated layer, with at least two layers.
+
+Particle mixtures, indirect draws and larger stacks use one RGBA16F accumulator at eight bytes per pixel. This preserves total transmittance but mixes radiance and shares opaque focus. Additive lights draw afterwards. Multiple refractive panes, explicit billboard layers and custom shaders keep the ordered pass.
 
 ## Character materials
 
@@ -27,7 +29,11 @@ This pass uses up to 16 neighbouring samples within 24 render pixels.
 The HDR target stores a four-bit distance per channel in half-octaves
 from about 0.09 to 11.3 mm and a two-bit estimate of the diffuse fraction.
 Pure highlights and emission stay local. Mixed pixels can soften some
-specular detail, and off-screen surfaces cannot contribute.
+specular detail. At native resolution built-in non-temporal raster output
+views render 24 extra pixels per edge. The filter sees nearby offscreen skin
+and the final crop preserves framing and picking. Traced, temporal, scaled
+and auxiliary views use only visible samples, as do targets at the device
+size limit.
 
 **Eyes.** `appearance.BuildEye(0.012, 48)` creates three meshes looking along
 local +Z. Attach all three to the eye joint. Use the `eye` material for
@@ -46,7 +52,7 @@ The shader recovers the strand direction from the deformed surface,
 falling back to the mesh tangent for a degenerate UV gradient. Base
 colour controls pigment and roughness broadens the reflection,
 transmission and internal reflection lobes. Sun, point and spot lights
-use these lobes. Area lights keep the surface approximation.
+use these lobes. Rectangles, discs and tubes sample the same fiber lobes at four positions on the emitter.
 
 Use separate lit PBR materials for strands, irises and glass.
 Thick hair can [shade itself](ground.md#hair-that-shades-itself).
@@ -55,7 +61,7 @@ Thick hair can [shade itself](ground.md#hair-that-shades-itself).
 
 The shader `gfx.ShaderFuzz` (`"shader": "trogon.fuzz"` in a material file) draws hairs far thinner than a pixel, such as the down on a face. `appearance.Fuzz` in the characters module makes the mesh and the material. The vertex stage makes each hair 1.2 pixels wide and lowers its opacity to what it really covers, so the down neither flickers nor breaks up. Above 0.4 mm a pixel (`gfx.FuzzPixel`) it leaves hairs out, and the others cover their share. Above 8 mm there are none.
 
-The hairs take the sun, lamps, sky, baked light and fog, but cast no shadows and are not in ray tracing. They need alpha blend. 94,000 hairs on a head that fills the picture take 0.5 ms of the GPU on an RTX 3070 Ti at 1920x1080. The shader is built when the first material asks for it.
+The hairs take the sun, lamps, sky, baked light and fog. Enable `appearance.FuzzStyle.CastShadows` or clear `NoCastShadows` to project tapered subpixel strands into shadow maps. The camera-facing ribbons remain outside ray tracing. They need alpha blend. 94,000 hairs on a head that fills the picture take 0.5 ms of the GPU on an RTX 3070 Ti at 1920x1080. The shader is built when the first material asks for it.
 
 ## Thin cables
 
@@ -107,7 +113,9 @@ A film a few hundred nanometres thick colours the light it reflects, as on soap 
 
 It works on opaque, masked and glass materials. For a soap bubble, use the `THIN_GLASS` feature with a glass IOR of 1, so that the film is the whole pane. glTF files bring the film in through `KHR_materials_iridescence`.
 
-To vary the film over the surface, give a surface graph the outputs `film_thickness`, in nanometres, and `film`, the strength. They may come from a texture channel, such as the node `mask_b` for the blue of the occlusion texture, or from noise. glTF's film textures arrive this way. Ray-traced reflections and reference captures show the surface without its film.
+Ray-traced reflections and reference captures use the uniform strength, index and thickness. RGB hits use the raster film response. Spectral paths evaluate interference at the sampled wavelength. A coated glass entrance splits reflected and transmitted energy by colour. Direct shadow rays still use the uncoated glass transmission.
+
+To vary the film over the surface in raster shading, give a surface graph the outputs `film_thickness`, in nanometres, and `film`, the strength. They may come from a texture channel, such as the node `mask_b` for the blue of the occlusion texture, or from noise. glTF's film textures arrive this way.
 
 ## Glints
 
@@ -126,7 +134,7 @@ paint.Surface = &gfx.SurfaceGraph{Triplanar: true, Glints: &gfx.Glints{Density: 
 
 The flakes follow the roughness of the material, and their light adds up to the highlight that the smooth surface has. So the surface keeps its brightness at every distance, and far away it looks smooth. Flakes stay in place on the surface. A graph output `glints` says where they show.
 
-The sun, the moon, point lights and spot lights make sparkles. Area lights, the sky and ray-traced reflections stay smooth. With `Anisotropy`, only the round part of the highlight sparkles. It costs about 0.8 ms at 1920 by 1080 with half of the screen covered and one light; every other light on those pixels adds to it.
+The sun, moon, local lights, area lights and sky make sparkles. Larger sources smooth the variation. Ray-traced reflections retain the smooth lobe. With `Anisotropy`, only the round part of the highlight sparkles. It costs about 0.8 ms at 1920 by 1080 with half of the screen covered and one light; every other light on those pixels adds to it.
 
 ## Displacement
 
@@ -145,10 +153,10 @@ WebGPU has no tessellation stage, so a compute pass cuts the mesh into triangles
 
 The limits:
 
-- It needs Vulkan, DirectX 12 or Metal. Elsewhere, and on skinned, morphed or animated meshes, the surface stays flat.
+- It needs Vulkan, DirectX 12 or Metal. Skins, morph targets and baked clips apply their pose before subdivision. Changing the pose rebuilds its mesh on the CPU. Dynamic vertex streams still draw flat.
 - The first frame with a mesh reads it back from the GPU, which waits for the GPU once. Draw it once while the level loads.
-- It needs plain UVs: no triplanar or stochastic mapping.
-- Ray tracing sees the flat mesh at the lowest place of the relief. A stone gets no ray-traced shadow from its neighbour, but a shadow map does give one.
+- Triplanar displacement samples the world position before displacement. Stochastic projection uses the same lattice as the material. Parallax and interior mapping are incompatible with displacement.
+- Rays intersect the same cut as the camera and shadow maps. With rays active, each changed cut requires GPU readback and a synchronous BVH build. The still-camera timings above exclude that work.
 - A scene with a displaced surface packs all its instances again in every frame it draws.
 - Physics does not see the relief.
 

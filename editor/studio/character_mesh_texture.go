@@ -14,9 +14,11 @@ import (
 
 	"github.com/qmuntal/gltf"
 	"github.com/qmuntal/gltf/modeler"
+	"github.com/trogonengine/trogon/assets/bake"
 )
 
 type meshTexture struct {
+	set     int
 	img     *image.NRGBA
 	coords  [][2]float32 // continuous texel coordinates, origin at the top left
 	sampler gltf.Sampler
@@ -81,9 +83,14 @@ func (b *meshBudget) material(d *gltf.Document, pr *gltf.Primitive, m *gltf.Mate
 		}
 		t.sampler = *d.Samplers[i]
 	}
-	i, ok := pr.Attributes[fmt.Sprintf("TEXCOORD_%d", info.TexCoord)]
+	set, transform, ok := bake.GLTFTextureMapping(info.Extensions, info.TexCoord)
+	if !ok {
+		return errors.New("invalid base color texture mapping")
+	}
+	t.set = set
+	i, ok := pr.Attributes[fmt.Sprintf("TEXCOORD_%d", set)]
 	a, err := meshAccessor(d, i, len(p.base))
-	if !ok || info.TexCoord < 0 || err != nil || a.Count != len(p.base) {
+	if !ok || err != nil || a.Count != len(p.base) {
 		return errors.New("invalid texture coordinate set")
 	}
 	if t.coords, err = modeler.ReadTextureCoord(d, a, nil); err != nil {
@@ -93,6 +100,7 @@ func (b *meshBudget) material(d *gltf.Document, pr *gltf.Primitive, m *gltf.Mate
 		return err
 	}
 	for i, uv := range t.coords {
+		uv = transform(uv)
 		for _, v := range uv {
 			if !(v >= -1e5 && v <= 1e5) {
 				return errors.New("invalid texture coordinate")
@@ -107,12 +115,14 @@ func (b *meshBudget) material(d *gltf.Document, pr *gltf.Primitive, m *gltf.Mate
 // maps reads the textures besides the base colour. They are detail: one that
 // cannot be read, or that uses other coordinates, is left out.
 func (b *meshBudget) maps(d *gltf.Document, pr *gltf.Primitive, m *gltf.Material, p *meshPart) {
-	set := 0
-	if pbr := m.PBRMetallicRoughness; pbr != nil && pbr.BaseColorTexture != nil && p.texture != nil {
-		set = pbr.BaseColorTexture.TexCoord
+	set := -1
+	var transform func([2]float32) [2]float32
+	if p.texture != nil {
+		set = p.texture.set
 	}
-	read := func(index, coords int) *image.NRGBA {
-		if coords != set || index < 0 || index >= len(d.Textures) || d.Textures[index] == nil {
+	read := func(index, coords int, ext gltf.Extensions) *image.NRGBA {
+		uv, apply, ok := bake.GLTFTextureMapping(ext, coords)
+		if !ok || set >= 0 && uv != set || index < 0 || index >= len(d.Textures) || d.Textures[index] == nil {
 			return nil
 		}
 		src := d.Textures[index].Source
@@ -123,29 +133,41 @@ func (b *meshBudget) maps(d *gltf.Document, pr *gltf.Primitive, m *gltf.Material
 		if err != nil {
 			return nil
 		}
+		if set < 0 {
+			set, transform = uv, apply
+		}
 		return img
 	}
 	l := &p.look
+	if pbr := m.PBRMetallicRoughness; pbr != nil && pbr.MetallicRoughnessTexture != nil {
+		t := pbr.MetallicRoughnessTexture
+		l.metalRough = read(t.Index, t.TexCoord, t.Extensions)
+	}
 	if t := m.NormalTexture; t != nil && t.Index != nil {
-		l.normal, l.normalScale = read(*t.Index, t.TexCoord), float32(t.ScaleOrDefault())
+		l.normal, l.normalScale = read(*t.Index, t.TexCoord, t.Extensions), float32(t.ScaleOrDefault())
 	}
 	if t := m.OcclusionTexture; t != nil && t.Index != nil {
-		l.occlusion = read(*t.Index, t.TexCoord)
+		l.occlusion = read(*t.Index, t.TexCoord, t.Extensions)
 	}
 	if t := m.EmissiveTexture; t != nil {
-		if l.glow = read(t.Index, t.TexCoord); l.glow == nil {
+		if l.glow = read(t.Index, t.TexCoord, t.Extensions); l.glow == nil {
 			l.emissive = [3]float32{}
 		}
-	}
-	if pbr := m.PBRMetallicRoughness; pbr != nil && pbr.MetallicRoughnessTexture != nil {
-		l.metalRough = read(pbr.MetallicRoughnessTexture.Index, pbr.MetallicRoughnessTexture.TexCoord)
 	}
 	if p.texture != nil || l.normal == nil && l.occlusion == nil && l.glow == nil && l.metalRough == nil {
 		return
 	}
-	if id, ok := pr.Attributes[gltf.TEXCOORD_0]; ok {
+	if id, ok := pr.Attributes[fmt.Sprintf("TEXCOORD_%d", set)]; ok {
 		if a, err := meshAccessor(d, id, len(p.base)); err == nil && a.Count == len(p.base) {
 			l.uv, _ = modeler.ReadTextureCoord(d, a, nil)
+			for i, uv := range l.uv {
+				next := transform(uv)
+				if !(next[0] >= -1e5 && next[0] <= 1e5 && next[1] >= -1e5 && next[1] <= 1e5) {
+					l.uv = nil
+					break
+				}
+				l.uv[i] = next
+			}
 		}
 	}
 }

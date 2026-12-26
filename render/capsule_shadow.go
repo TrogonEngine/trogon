@@ -40,6 +40,7 @@ func capsuleVertexLayout() []gfx.VertexBufferLayout {
 }
 
 type capsuleState struct {
+	joints   []mgl32.Mat4
 	bound    []mgl32.Vec4 // the sphere each reaches
 	data     []byte
 	resident []byte
@@ -104,6 +105,11 @@ func (r *Renderer) prepareCapsules(p *gfx.FramePacket) error {
 	if r.rt.on {
 		contact = 0
 	}
+	// Sample the same clip for only the actors with contact shadows. The
+	// GPU joint buffer remains entirely device-side.
+	a := &r.animation
+	bindings := p.CapsuleJoints
+	var palette uint32
 	for i := range p.Capsules {
 		n := len(s.data)
 		if n == gfx.MaxCapsules*capsuleStride {
@@ -111,7 +117,28 @@ func (r *Renderer) prepareCapsules(p *gfx.FramePacket) error {
 			break
 		}
 		s.data = slices.Grow(s.data, capsuleStride)[:n+capsuleStride]
-		bound, ok := packCapsule(s.data[n:], &p.Capsules[i], contact)
+		c := p.Capsules[i]
+		if a.clip != nil && len(bindings) != 0 && bindings[0].Index == i {
+			b := bindings[0]
+			bindings = bindings[1:]
+			if b.Palette == 0 || uint64(b.Palette) > uint64(len(a.tracks)) || int(b.Rest.Joint) >= a.clip.joints {
+				return fmt.Errorf("render: invalid capsule binding %d", i)
+			}
+			j := b.Palette - 1
+			var joint mgl32.Mat4
+			if a.gpu {
+				if palette != b.Palette {
+					s.joints = slices.Grow(s.joints[:0], a.clip.joints)[:a.clip.joints]
+					a.clip.sampleActor(p, a.tracks[j], s.joints)
+					palette = b.Palette
+				}
+				joint = s.joints[b.Rest.Joint]
+			} else {
+				joint = p.Joints[p.Palettes[j].First+uint32(b.Rest.Joint)]
+			}
+			c = b.Rest.Place(b.Transform.Mul4(joint), c)
+		}
+		bound, ok := packCapsule(s.data[n:], &c, contact)
 		if !ok {
 			s.data = s.data[:n]
 			continue

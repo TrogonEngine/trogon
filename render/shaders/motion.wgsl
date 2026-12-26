@@ -5,6 +5,11 @@
 #include "prior_wind.wgsl"
 
 struct MotionOut {
+#ifdef TROGON_IMPOSTOR
+    @location(9) picture_a:vec4<f32>,
+    @location(10) picture_b:vec4<f32>,
+    @location(11) @interpolate(flat) picture_mix:vec4<f32>,
+#endif
     @builtin(position) @invariant clip: vec4<f32>,
     @location(0) previous: vec4<f32>,
     @location(1) uv: vec2<f32>,
@@ -62,7 +67,7 @@ struct MotionOut {
     let old_world = model_of(before)*vec4<f32>(before.pos,1.0);
     var old_place = prior_wind_position(old_world,before.pos.y,before.uv.y,material.wind_bend);
     if (material.push.x > 0.0 && frame.grass_info.z != 0u) {
-        old_place += vec4<f32>(grass_lean(grass_at(old_world.xz,frame.grass_prior.xy).zw,before.pos.y*length(model_of(before)[1].xyz)),0.0);
+        old_place += vec4<f32>(grass_lean(grass_at(old_world.xyz,model_of(before)[3].y,frame.grass_prior,true),before.pos.y*length(model_of(before)[1].xyz)),0.0);
     }
     v.previous=frame.motion_previous*old_place;
     v.uv=in.uv;
@@ -74,6 +79,11 @@ struct MotionOut {
 #endif
 #endif
     v.fade=in.fade;
+#ifdef TROGON_IMPOSTOR
+    v.picture_a=picture_a;
+    v.picture_b=picture_b;
+    v.picture_mix=picture_mix;
+#endif
     return v;
 }
 
@@ -89,7 +99,11 @@ struct MotionOut {
 #else
     let uv = v.uv;
 #endif
+#ifdef TROGON_IMPOSTOR
+    let alpha = material.base_color.a*v.alpha*picture_sample(base_color_tex,v.picture_a,v.picture_b,v.picture_mix).a;
+#else
     let alpha = material.base_color.a*v.alpha*material_alpha(uv);
+#endif
     if (material.alpha.z>0.5 && alpha<material.alpha.x) || cell_hidden(v.clip.xy,v.fade) {discard;}
     // Very faint coverage leaves the opaque surface in control.
     if (material.alpha.z<0.0 && alpha<0.25) {discard;}

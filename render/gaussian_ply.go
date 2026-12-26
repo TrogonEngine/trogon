@@ -11,14 +11,17 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 )
 
-// DecodeGaussianPLY imports a 3D Gaussian Splatting point_cloud.ply with
-// float32 vertex properties. ASCII and both binary byte orders are supported.
+// DecodeGaussianPLY imports float32 3D Gaussian Splatting point clouds
+// (ASCII or binary) and binary little-endian PlayCanvas compressed PLY.
 // Positions and rotations stay in source coordinates. Scale is logarithmic,
 // opacity is a logit, and the RGB coefficients use degrees zero through three.
 func DecodeGaussianPLY(data []byte) ([]Gaussian, error) {
 	layout, body, err := gaussianHeader(data)
 	if err != nil {
 		return nil, err
+	}
+	if layout.chunks != 0 {
+		return layout.unpack(body)
 	}
 	n, nSH := layout.count, 1+len(layout.rest)/3
 	stride := len(layout.columns) * 4
@@ -70,10 +73,11 @@ func DecodeGaussianPLY(data []byte) ([]Gaussian, error) {
 }
 
 type gaussianLayout struct {
-	count   int
-	order   binary.ByteOrder // nil for ASCII
-	columns map[string]int
-	rest    []int
+	count                   int
+	chunks, bounds, shBytes int
+	order                   binary.ByteOrder // nil for ASCII
+	columns                 map[string]int
+	rest                    []int
 }
 
 func gaussianHeader(data []byte) (*gaussianLayout, []byte, error) {
@@ -117,6 +121,9 @@ func gaussianHeader(data []byte) (*gaussianLayout, []byte, error) {
 				return nil, nil, fmt.Errorf("render: unsupported PLY encoding")
 			}
 		case "element":
+			if hasFormat && !hasVertices && len(fields) == 3 && fields[1] == "chunk" && h.order == binary.LittleEndian {
+				return h.packedHeader(fields[2], header, data)
+			}
 			if !hasFormat || hasVertices || len(fields) != 3 || fields[1] != "vertex" {
 				return nil, nil, fmt.Errorf("render: expected a vertex-only Gaussian PLY")
 			}

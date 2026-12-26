@@ -30,53 +30,25 @@ func surfaceWGSL(s *gfx.SurfaceGraph) (string, error) {
 		"base_r": "base_tex.r", "base_g": "base_tex.g", "base_b": "base_tex.b", "vertex_r": "in.color.r", "vertex_g": "in.color.g", "vertex_b": "in.color.b",
 		"track": "track.broken", "track_height": "track.height",
 	}
-	for i, node := range s.Nodes {
-		var args [3]string
-		for k, j := range node.Inputs {
-			args[k] = fmt.Sprintf("px%d", j)
+	expressions, err := surfaceExpressions(s, leaves, nil)
+	if err != nil {
+		return "", err
+	}
+	code.WriteString(expressions)
+	if s.Outputs["opacity"] != 0 {
+		opacity, err := surfaceOpacity(s)
+		if err != nil {
+			return "", err
 		}
-		a, b, t := args[0], args[1], args[2]
-		x := leaves[node.Op]
-		switch node.Op {
-		case "parameter":
-			x = num(node.Value)
-		case "invert":
-			x = "1.0-" + a
-		case "multiply":
-			x = a + "*" + b
-		case "square":
-			x = a + "*" + a
-		case "add":
-			x = a + "+" + b
-		case "subtract":
-			x = a + "-" + b
-		case "min", "max":
-			x = node.Op + "(" + a + "," + b + ")"
-		case "divide":
-			x = "select(" + a + "/select(" + b + ",1.0," + b + "==0.0),0.0," + b + "==0.0)"
-		case "power":
-			x = "pow(max(" + a + ",1e-6)," + b + ")"
-		case "step":
-			x = "step(" + a + "," + b + ")"
-		case "smoothstep":
-			x = "smoothstep(0.0,1.0," + a + ")"
-		case "fract", "abs", "sin":
-			x = node.Op + "(" + a + ")"
-		case "noise":
-			x = "surface_noise(vec2<f32>(" + a + "," + b + "))"
-		case "height_mix":
-			x = "mix(" + a + "," + b + ",clamp(" + t + "+(" + b + "-" + a + ")*0.5,0.0,1.0))"
-		case "mix":
-			x = "mix(" + a + "," + b + "," + t + ")"
-		}
-		if x == "" {
-			return "", fmt.Errorf("unsupported pixel node %q", node.Op)
-		}
-		fmt.Fprintf(&code, "let px%d: f32 = %s;\n", i+1, x)
+		helpers += "\n" + opacity
+		src = strings.Replace(src, "let base = material.base_color * in.color * base_tex;", "var base = material.base_color * in.color * base_tex; base.a *= surface_opacity(lit_uv(in, 0u));", 1)
 	}
 	dst := map[string]string{"red": "albedo.r", "green": "albedo.g", "blue": "albedo.b", "roughness": "raw", "metallic": "metallic", "weather_exposure": "weather_exposure", "wetness": "layers.finish.x", "anisotropy": "layers.finish.y", "sheen": "layers.finish.z", "clearcoat": "layers.finish.w", "glow.red": "emission.r", "glow.green": "emission.g", "glow.blue": "emission.b",
 		"film": "surface_film.x", "film_thickness": "surface_film.z", "glints": "glints.amount"}
 	for _, k := range slices.Sorted(maps.Keys(s.Outputs)) {
+		if k == "opacity" {
+			continue
+		}
 		lo, hi := "0.0", "1.0"
 		if k == "anisotropy" {
 			lo = "-1.0"
@@ -202,4 +174,58 @@ func (r *Renderer) surfaceShader(s *gfx.SurfaceGraph) (string, error) {
 		}
 	}
 	return name, nil
+}
+
+func surfaceExpressions(s *gfx.SurfaceGraph, leaves map[string]string, selected *[129]bool) (string, error) {
+	num := func(f float32) string { return strconv.FormatFloat(float64(f), 'e', -1, 32) }
+	var code strings.Builder
+	for i, node := range s.Nodes {
+		if selected != nil && !selected[i+1] {
+			continue
+		}
+		var args [3]string
+		for k, j := range node.Inputs {
+			args[k] = fmt.Sprintf("px%d", j)
+		}
+		a, b, t := args[0], args[1], args[2]
+		x := leaves[node.Op]
+		switch node.Op {
+		case "parameter":
+			x = num(node.Value)
+		case "invert":
+			x = "1.0-" + a
+		case "multiply":
+			x = a + "*" + b
+		case "square":
+			x = a + "*" + a
+		case "add":
+			x = a + "+" + b
+		case "subtract":
+			x = a + "-" + b
+		case "min", "max":
+			x = node.Op + "(" + a + "," + b + ")"
+		case "divide":
+			x = "select(" + a + "/select(" + b + ",1.0," + b + "==0.0),0.0," + b + "==0.0)"
+		case "power":
+			x = "pow(max(" + a + ",1e-6)," + b + ")"
+		case "step":
+			x = "step(" + a + "," + b + ")"
+		case "smoothstep":
+			x = "smoothstep(0.0,1.0," + a + ")"
+		case "fract", "abs", "sin":
+			x = node.Op + "(" + a + ")"
+		case "noise":
+			x = "surface_noise(vec2<f32>(" + a + "," + b + "))"
+		case "height_mix":
+			x = "mix(" + a + "," + b + ",clamp(" + t + "+(" + b + "-" + a + ")*0.5,0.0,1.0))"
+		case "mix":
+			x = "mix(" + a + "," + b + "," + t + ")"
+		}
+		if x == "" {
+			return "", fmt.Errorf("unsupported pixel node %q", node.Op)
+		}
+		fmt.Fprintf(&code, "let px%d: f32 = %s;\n", i+1, x)
+	}
+
+	return code.String(), nil
 }

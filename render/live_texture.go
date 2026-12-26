@@ -71,13 +71,16 @@ func (r *Renderer) writeReduction(step *reduceStep, g gpuReduceStep) error {
 }
 
 func (m *gpuMips) create(r *Renderer, label string, w, h uint32, format gfx.TextureFormat, tag gfx.MemoryTag) (err error) {
+	return m.createLevels(r, label, w, h, gfx.MipCount(w, h), format, tag)
+}
+
+func (m *gpuMips) createLevels(r *Renderer, label string, w, h, levels uint32, format gfx.TextureFormat, tag gfx.MemoryTag) (err error) {
 	*m = gpuMips{format: format, w: w, h: h}
 	defer func() {
 		if err != nil {
 			m.free(r)
 		}
 	}()
-	levels := gfx.MipCount(w, h)
 	usage := gfx.TextureRenderTarget | gfx.TextureSampled | gfx.TextureCopyDst | gfx.TextureCopySrc
 	full := gfx.TextureDesc{Label: label, Width: w, Height: h, Format: format, Usage: usage, MipLevels: levels, Tag: tag}
 	hw, hh := gfx.MipSize(w, h, 1)

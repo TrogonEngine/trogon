@@ -1,6 +1,7 @@
 package render
 
 import (
+	"bytes"
 	"errors"
 	"image"
 	"image/png"
@@ -22,6 +23,7 @@ const photoSize = 96
 // photoGame has a window on a real device, a red block, a blue one to the
 // right of the picture, and a green bar as its interface.
 type photoGame struct {
+	bright bool
 	core.BasePlugin
 	dev    gfx.Device
 	window gfx.TextureID
@@ -65,6 +67,9 @@ func (g *photoGame) Init(app *core.App) error {
 		return err
 	}
 	for x, c := range map[float32]mgl32.Vec4{0: {.8, .02, .02, 1}, 6: {.02, .02, .8, 1}} {
+		if g.bright && x == 0 {
+			c = mgl32.Vec4{1, 4, 60, 1}
+		}
 		g.blocks = append(g.blocks, gfx.Instance{Mesh: mesh, Material: white, Color: c, Transform: mgl32.Translate3D(x, 0, -5)})
 	}
 	return errors.Join(r.RegisterPass(gfx.PassUI, greenBar{}), r.(*Renderer).PrewarmBuiltins(gfx.FormatRGBA8Unorm))
@@ -268,5 +273,82 @@ func TestKeepViews(t *testing.T) {
 	}
 	if s.r.views[0].copy != 0 {
 		t.Error("the texture is still there")
+	}
+}
+
+func TestPhotoModeHDR(t *testing.T) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("requires Vulkan")
+	}
+	for _, format := range []gfx.TextureFormat{gfx.FormatRGB10A2Unorm, hdrFormat} {
+		t.Run(format.String(), func(t *testing.T) {
+			dev, err := wgpu.Open(wgpu.Config{Backend: gfx.BackendVulkan})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer dev.Close()
+			window, err := dev.CreateTexture(&gfx.TextureDesc{Label: "HDR photo", Width: photoSize, Height: photoSize, Format: format, Usage: gfx.TextureRenderTarget | gfx.TextureCopySrc})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer dev.Release(window.Resource())
+			cfg := Config{Display: Display{200, 800, 120}, ColorFormat: format, AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true, Logger: quietLogger(), ShadowSize: 256, ProbeSize: 16}
+			rp := NewPlugin(cfg)
+			var got []photo.Result
+			pics := photo.New(photo.Config{HDR10: true, Dir: t.TempDir(), Saved: func(r photo.Result) { got = append(got, r) }})
+			app := core.NewApp(photoDevice{dev: hdrTestSurface{dev, window, format}}, rp, &photoGame{bright: true}, pics)
+			if err = app.Start(); err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				if err := errors.Join(app.Shutdown(), rp.Err()); err != nil {
+					t.Error(err)
+				}
+			}()
+			frame := func() {
+				t.Helper()
+				if err := errors.Join(app.FrameUpdate(time.Second/60), app.FrameDraw(), rp.Err()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			frame()
+			for range 10 {
+				if !rp.Renderer().lastIncomp {
+					break
+				}
+				waitSettled(t, rp.Renderer().Pipelines())
+				frame()
+			}
+			if err = pics.Enter(photo.Options{}); err != nil {
+				t.Fatal(err)
+			}
+			frame()
+			if err = pics.Screenshot(); err != nil {
+				t.Fatal(err)
+			}
+			for end := time.Now().Add(20 * time.Second); len(got) == 0 && time.Now().Before(end); time.Sleep(time.Millisecond) {
+				frame()
+			}
+			if len(got) != 1 || got[0].Err != nil {
+				t.Fatalf("capture failed: %v", got)
+			}
+			raw, err := os.ReadFile(got[0].Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Contains(raw, []byte("cICP\x09\x10\x00\x01")) {
+				t.Fatal("missing PQ metadata")
+			}
+			img, err := png.Decode(bytes.NewReader(raw))
+			if err != nil {
+				t.Fatal(err)
+			}
+			a, b, c, _ := img.At(48, 48).RGBA()
+			rgb := decodeHDR10(a>>6 | (b>>6)<<10 | (c>>6)<<20).Vec3().Mul(80)
+			t.Logf("decoded PNG nits %v", rgb)
+			if !within(rgb[0], 200, 10) || rgb[1] < 490 || !within(rgb[2], 800, 10) {
+				t.Fatal("HDR highlight lost")
+			}
+		})
 	}
 }

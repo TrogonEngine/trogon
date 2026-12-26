@@ -39,6 +39,7 @@ type scene struct {
 	setup func(s *set) error
 	frame func(s *set, p *gfx.FramePacket, tick int, on bool) error
 	ticks int // simulated before the picture is taken
+	scale int // still capture scale relative to 720p, 1 by default
 }
 
 var scenes = []scene{
@@ -50,6 +51,7 @@ var scenes = []scene{
 	{name: "02-liquid-splash", setup: (*set).fountain, frame: splash, ticks: 52},
 	{name: "03-smoke", setup: (*set).smokes, frame: yard, ticks: 240},
 	{name: "04-volumes", setup: (*set).clip, frame: dusk, ticks: 45},
+	{name: "05-afterglow", setup: (*set).afterglow, frame: afterglow, ticks: 8, scale: 2},
 }
 
 // set is what the scenes are built from.
@@ -62,14 +64,15 @@ type set struct {
 	eye, at vec
 	fov     float32
 
-	oceans [2]*render.Ocean
-	smoke  []*render.Smoke
-	glass  gfx.MaterialID
-	film   *gfx.VolumeClip
-	volume gfx.VolumeID
-	shown  int
-	liquid *render.Liquid
-	poured bool
+	oceans          [2]*render.Ocean
+	smoke           []*render.Smoke
+	glass           gfx.MaterialID
+	film            *gfx.VolumeClip
+	volume          gfx.VolumeID
+	shown           int
+	liquid          *render.Liquid
+	poured          bool
+	panel, openPost gfx.MaterialID
 }
 
 func newSet(r *render.Renderer) (*set, error) {
@@ -190,18 +193,19 @@ func picture(sc *scene, dir string) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, done()) }()
-	const w, h = 1280, 720
-	both := image.NewNRGBA(image.Rect(0, 0, 2*w+8, h))
+	scale := max(1, sc.scale)
+	w, h, gap := 1280*scale, 720*scale, 8*scale
+	both := image.NewNRGBA(image.Rect(0, 0, 2*w+gap, h))
 	p := new(gfx.FramePacket)
 	for i, on := range []bool{false, true} {
-		if err := s.settle(p, sc, w, h, on); err != nil {
+		if err := s.settle(p, sc, uint32(w), uint32(h), on); err != nil {
 			return fmt.Errorf("%s: %w", sc.name, err)
 		}
 		img := image.NewNRGBA(image.Rect(0, 0, w, h))
 		if err := s.r.ReadView(0, img.Pix); err != nil {
 			return err
 		}
-		draw.Draw(both, image.Rect(i*(w+8), 0, i*(w+8)+w, h), img, image.Point{}, draw.Src)
+		draw.Draw(both, img.Bounds().Add(image.Pt(i*(w+gap), 0)), img, image.Point{}, draw.Src)
 	}
 	f, err := os.Create(filepath.Join(dir, sc.name+".png"))
 	if err != nil {

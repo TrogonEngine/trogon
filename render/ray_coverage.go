@@ -72,7 +72,31 @@ func newRayGlass(p gfx.MaterialParams) *rayGlass {
 		p.Absorption[0], p.Absorption[1], p.Absorption[2]}, packed: p.Optics.PackedGlass}
 }
 
+// Only authored curves consume storage. Snapshot the caller's data so
+// editing a source array cannot change a live ray material.
+type raySpectrum struct {
+	flags  uint32
+	curves []gfx.Spectrum
+}
+
+func newRaySpectrum(o gfx.MaterialOptics) *raySpectrum {
+	var s *raySpectrum
+	for i, v := range []*gfx.Spectrum{o.ReflectanceSpectrum, o.EmissionSpectrum, o.AbsorptionSpectrum, o.IORSpectrum} {
+		if v == nil {
+			continue
+		}
+		if s == nil {
+			s = &raySpectrum{}
+		}
+		s.flags |= 1 << (24 + i)
+		s.curves = append(s.curves, *v)
+	}
+	return s
+}
+
 type coverageKey struct {
+	film       [3]float32
+	spectrum   *raySpectrum
 	part       *rtPart
 	glass      *rayGlass
 	texture    gfx.TextureID
@@ -84,18 +108,53 @@ type coverageKey struct {
 	shadowless bool // only while traced light asks
 }
 
-// The first word enables layered traversal. Each material header points
+// The first word's low bit enables layered traversal. The remaining
+// bits point to optional projector data. Each material header points
 // to UVs in BLAS primitive order and a shared packed R8 alpha plane.
 // Instance opacity stays in the instance buffer so fading and animated
 // poses never force a texture upload.
 type rayCoverage struct {
-	tiles   rayTiles
-	warned  bool
-	buffer  gfx.BufferID
-	headers map[coverageKey]uint32
-	active  map[coverageKey]uint32
-	keys    []coverageKey
-	data    []byte
+	tiles                      rayTiles
+	warned                     bool
+	buffer                     gfx.BufferID
+	headers                    map[coverageKey]uint32
+	active                     map[coverageKey]uint32
+	keys                       []coverageKey
+	data                       []byte
+	lightAt                    uint64
+	rowRevision, texelRevision uint64
+	retry                      bool
+}
+
+// Append projector maps and image frames after the ray texture tiles.
+// This keeps tracing within eight storage bindings. Omit the raster LTC
+// and ground tables. The ray shader remaps both offsets in lighting_row.
+func (c *rayCoverage) lightTables(r *Renderer, reset bool) error {
+	if c.lightAt == 0 {
+		return nil
+	}
+	at := c.lightAt
+	if reset && len(r.shared.rayProjectors) > 0 {
+		if err := r.dev.WriteBuffer(c.buffer, at, r.shared.rayProjectors); err != nil {
+			return err
+		}
+	}
+	at += uint64(len(r.shared.rayProjectors))
+	images := &r.shared.images
+	if len(images.table) > 0 && (reset || images.rowRevision != c.rowRevision) {
+		if err := r.dev.WriteBuffer(c.buffer, at, images.table); err != nil {
+			return err
+		}
+		c.rowRevision = images.rowRevision
+	}
+	at += uint64(len(images.table))
+	if len(images.data) > 0 && (reset || images.texelRevision != c.texelRevision) {
+		if err := r.dev.WriteBuffer(c.buffer, at, images.data); err != nil {
+			return err
+		}
+		c.texelRevision = images.texelRevision
+	}
+	return nil
 }
 
 func (r *Renderer) uploadCoverage(p *gfx.FramePacket) error {
@@ -104,13 +163,15 @@ func (r *Renderer) uploadCoverage(p *gfx.FramePacket) error {
 	clear(c.active)
 	clear(c.keys)
 	c.keys = c.keys[:0]
-	dirty := c.buffer == 0
+	dirty := c.buffer == 0 || c.retry
 	for i, k := range s.tlas.order {
 		in := &p.Instances[s.instOrder[k]]
 		m, ok := r.material(in.Material)
 		key := coverageKey{}
 		if ok {
 			part := &s.meshes[in.Mesh].parts[in.Submesh]
+			key.spectrum = m.spectrum
+			key.film = m.film
 			if m.mask || m.blend {
 				key.threshold = max(0, m.cutoff)
 				if m.blend {
@@ -143,7 +204,7 @@ func (r *Renderer) uploadCoverage(p *gfx.FramePacket) error {
 		c.keys = append(c.keys, key)
 	}
 	if dirty || len(c.active) != len(c.headers) {
-		if !c.pack(s.alpha, r.cullLimit()) {
+		if !c.pack(s.alpha, r.cullLimit()) || !c.packNeural(r.neural.resident, r.cullLimit()) {
 			if !c.warned {
 				r.log.Warn("render: ray coverage exceeds storage buffer limit, using rasterization")
 				c.warned = true
@@ -153,12 +214,26 @@ func (r *Renderer) uploadCoverage(p *gfx.FramePacket) error {
 			return nil
 		}
 		c.tiles.prepare(uint64(len(c.data)), uint64(r.dev.Caps().Limits.MinStorageBufferOffsetAlignment), min(r.cullLimit(), uint64(math.MaxUint32)), c.keys, c.active, c.data)
-		if err := r.rtEnsure(4, &c.buffer, "rt.coverage", c.tiles.end); err != nil {
+		end := c.tiles.end
+		c.lightAt = 0
+		lights := uint64(len(r.shared.rayProjectors) + r.shared.images.bytes())
+		if lights > 0 && end+lights <= min(r.cullLimit(), uint64(math.MaxUint32)) {
+			c.lightAt = end
+			// Bit zero still reports alpha testing and shadowless surfaces.
+			putU32(c.data, binary.LittleEndian.Uint32(c.data)|uint32(end/4)<<1)
+			end += lights
+		}
+		c.retry = true
+		if err := r.rtEnsure(4, &c.buffer, "rt.coverage", end); err != nil {
 			return err
 		}
 		if err := r.dev.WriteBuffer(c.buffer, 0, c.data); err != nil {
 			return err
 		}
+		if err := c.lightTables(r, true); err != nil {
+			return err
+		}
+		c.retry = false
 		c.headers, c.active = c.active, c.headers
 		clear(c.active)
 	}
@@ -178,6 +253,12 @@ func (c *rayCoverage) pack(alpha map[gfx.TextureID]rayAlpha, limit uint64) bool 
 		c.active[k] = 0
 		if k.glass != nil {
 			size += uint64(len(k.glass.words)) * 4
+		}
+		if k.spectrum != nil {
+			size += uint64(len(k.spectrum.curves)) * 16 * 4
+		}
+		if k.film[0] > 0 {
+			size += 12
 		}
 		if images[k.texture] == 0 {
 			size += uint64(len(alpha[k.texture].pixels))
@@ -212,7 +293,7 @@ func (c *rayCoverage) pack(alpha map[gfx.TextureID]rayAlpha, limit uint64) bool 
 			images[k.texture] = uint32(len(c.data) / 4)
 			c.data = append(c.data, a.pixels...)
 		}
-		if k.texture != 0 || k.shadowless {
+		if k.texture != 0 || k.shadowless || k.threshold != 0 {
 			putU32(c.data, 1)
 		}
 		var extra uint32
@@ -221,6 +302,12 @@ func (c *rayCoverage) pack(alpha map[gfx.TextureID]rayAlpha, limit uint64) bool 
 		}
 		c.active[k] = uint32(len(c.data) / 4)
 		flags := uint32(k.uv1)
+		if k.film[0] > 0 {
+			flags |= 1 << 23
+		}
+		if k.spectrum != nil {
+			flags |= k.spectrum.flags
+		}
 		if k.clampBase {
 			flags |= 1 << 31
 		}
@@ -239,6 +326,51 @@ func (c *rayCoverage) pack(alpha map[gfx.TextureID]rayAlpha, limit uint64) bool 
 		if k.glass != nil {
 			for _, v := range k.glass.words {
 				c.data = binary.LittleEndian.AppendUint32(c.data, math.Float32bits(v))
+			}
+		}
+		if k.spectrum != nil {
+			for _, curve := range k.spectrum.curves {
+				for _, v := range curve {
+					c.data = binary.LittleEndian.AppendUint32(c.data, math.Float32bits(v))
+				}
+			}
+		}
+		if k.film[0] > 0 {
+			for _, v := range k.film {
+				c.data = binary.LittleEndian.AppendUint32(c.data, math.Float32bits(v))
+			}
+		}
+	}
+	return true
+}
+
+// A high-bit offset names compressed model words instead of an RGBA tile
+// or an alpha plane. Multiple submeshes and cutouts share the same words.
+func (c *rayCoverage) packNeural(maps map[gfx.TextureID]residentNeural, limit uint64) bool {
+	if len(maps) == 0 {
+		return true
+	}
+	seen := make(map[gfx.TextureID]uint32)
+	for k, h := range c.active {
+		for j, id := range k.maps {
+			m, ok := maps[id]
+			if !ok {
+				continue
+			}
+			at := seen[id]
+			if at == 0 {
+				if len(m.ray) == 0 || uint64(len(c.data))+uint64(len(m.ray)) > min(limit, uint64(math.MaxInt), uint64(math.MaxUint32)) {
+					return false
+				}
+				at = uint32(len(c.data)/4) | 1<<31
+				c.data = append(c.data, m.ray...)
+				seen[id] = at
+			}
+			header := c.data[h*4:]
+			putU32(header[(7+j)*4:], at)
+			if j == 0 && k.texture == id && m.alpha {
+				putU32(header[8:], at)
+				copy(header[12:20], m.ray[4:12])
 			}
 		}
 	}

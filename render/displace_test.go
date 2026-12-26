@@ -145,6 +145,13 @@ func needsCompute(t *testing.T, r *Renderer) {
 // every edge of the finished geometry has a triangle on both sides, with the
 // same bits at both ends.
 func TestDisplacementHasNoCracks(t *testing.T) {
+	for _, g := range []gfx.SurfaceGraph{{}, {Stochastic: true}, {Triplanar: true}, {Triplanar: true, Stochastic: true}} {
+		testClosedDisplacement(t, g)
+	}
+}
+
+func testClosedDisplacement(t *testing.T, g gfx.SurfaceGraph) {
+	t.Helper()
 	s := pictured(t)
 	needsCompute(t, s.r)
 	box, err := s.r.CreateMesh(boxMesh())
@@ -154,7 +161,8 @@ func TestDisplacementHasNoCracks(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2))
 	height := heightMap(t, s.r, 128, func(x, y int) byte { return byte(rng.Uint32()) })
 	in := s.add(0, 0, 0, 1, 1)
-	in.Mesh, in.Material = box, reliefMaterial(t, s.r, height, gfx.SurfaceGraph{Displacement: .2, Midlevel: .5, UVScale: 1.7})
+	g.Displacement, g.Midlevel, g.UVScale = .2, .5, 1.7
+	in.Mesh, in.Material = box, reliefMaterial(t, s.r, height, g)
 	in.Transform = mgl32.HomogRotate3D(.7, mgl32.Vec3{1, 2, 3}.Normalize())
 	s.p.Views[0].Height, s.p.Views[0].Width = 200, 200
 	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{.3, .75, .3}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
@@ -221,6 +229,9 @@ func TestDisplacementHasNoCracks(t *testing.T) {
 // relieved draws until the displaced meshes are prepared.
 func relieved(t *testing.T, s *lightStage) func(x, y int) [3]byte {
 	t.Helper()
+	if err := s.r.PrewarmMaterials(); err != nil {
+		t.Fatal(err)
+	}
 	for start := time.Now(); ; time.Sleep(time.Millisecond) {
 		softwareView(t, s.r, s.p)
 		if s.r.Stats().Displacement.Waiting == 0 {
@@ -382,5 +393,95 @@ func TestDisplacementInScene(t *testing.T) {
 	scene.SetInstance(0, gfx.Instance{Mesh: s.plate, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Scale3D(4, 4, 4)})
 	if st := show(); st.Instances != 0 {
 		t.Errorf("without the material: %+v", st)
+	}
+}
+
+func TestDisplacementTraced(t *testing.T) {
+	s := pictured(t)
+	needsCompute(t, s.r)
+	height := heightMap(t, s.r, 64, func(x, y int) byte {
+		if x >= 32 {
+			return 255
+		}
+		return 0
+	})
+	in := s.add(0, 0, 0, 1, 1)
+	in.Transform = mgl32.Scale3D(4, 4, 4)
+	in.Material = reliefMaterial(t, s.r, height, gfx.SurfaceGraph{Displacement: .25})
+	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{-1, -1, 0}.Normalize(), Color: mgl32.Vec3{2, 2, 2}, Shadows: true}
+	v := &s.p.Views[0]
+	v.View = mgl32.LookAtV(mgl32.Vec3{0, 8, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
+	v.Proj = gfx.PerspectiveReverseZ(.7, 1, .1)
+	relieved(t, s) // enable rays after the cut is prepared
+	trace := func() *ReferenceFrame {
+		f, err := s.r.TraceReference(t.Context(), s.p, ReferenceSettings{Samples: 4, Bounces: 2, Scene: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	f := trace()
+	far, near, top := f.Pixels[32*64+18], f.Pixels[32*64+27], f.Pixels[32*64+43]
+	t.Logf("surface heights %.3f %.3f %.3f, direct light %.4f %.4f", far.Position[1], near.Position[1], top.Position[1], far.Direct[0], near.Direct[0])
+	if math.Abs(float64(top.Position[1]-1)) > .02 || math.Abs(float64(near.Position[1])) > .02 || far.Direct[0] < near.Direct[0]+.05 {
+		t.Fatal("ray hits or shadows disagree with the displaced step")
+	}
+	d := s.r.displaced.draws[0]
+	before := s.r.rt.meshes[d.mesh]
+	trace()
+	if before == nil || before != s.r.rt.meshes[d.mesh] {
+		t.Fatal("did not reuse the same cut")
+	}
+	v.View = mgl32.LookAtV(mgl32.Vec3{-6, .1, 0}, mgl32.Vec3{0, .1, 0}, mgl32.Vec3{0, 1, 0})
+	f = trace()
+	if f.Pixels[14*64+32].Depth > 0 || f.Pixels[25*64+32].Depth <= 0 {
+		t.Fatal("incorrect traced silhouette")
+	}
+}
+
+func TestDisplacementPose(t *testing.T) {
+	s := pictured(t)
+	needsCompute(t, s.r)
+	data := &gfx.MeshData{Label: "sleeve", Format: gfx.MeshPosNormalUVTangent, Indices: []uint32{0, 1, 2, 0, 2, 3}}
+	var shape gfx.MorphTarget
+	for j, c := range [][2]float32{{-2, 2}, {2, 2}, {2, -2}, {-2, -2}} {
+		data.Vertices = append(data.Vertices, c[0], 0, c[1], 0, 1, 0, c[0]/4+.5, c[1]/4+.5, 1, 0, 0, 1)
+		data.Skin = append(data.Skin, gfx.Influence{Weights: [4]float32{1}})
+		shape.Vertices = append(shape.Vertices, uint32(j))
+		shape.Position = append(shape.Position, [3]float32{0, .4, 0})
+	}
+	data.Morphs = []gfx.MorphTarget{shape}
+	id, err := s.r.CreateMesh(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	height := heightMap(t, s.r, 64, func(x, y int) byte {
+		if x >= 32 {
+			return 255
+		}
+		return 0
+	})
+	in := s.add(0, 0, 0, 1, 1)
+	in.Mesh, in.Palette, in.Morphs = id, 1, gfx.MorphRange{Count: 1}
+	in.Material = reliefMaterial(t, s.r, height, gfx.SurfaceGraph{Displacement: .3})
+	s.p.Palettes = []gfx.Palette{{Count: 1}}
+	s.p.Joints = []mgl32.Mat4{mgl32.Ident4()}
+	s.p.Morphs = []gfx.MorphWeight{{Weight: .5}}
+	v := &s.p.Views[0]
+	v.View = mgl32.LookAtV(mgl32.Vec3{0, 8, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
+	v.Proj = gfx.PerspectiveReverseZ(.7, 1, .1)
+	for _, step := range [][2]float32{{0, .5}, {.3, 1}, {.3, 0}, {0, 0}} {
+		s.p.Joints[0] = mgl32.Translate3D(0, step[0], 0)
+		s.p.Morphs[0].Weight = step[1]
+		f, err := s.r.TraceReference(t.Context(), s.p, ReferenceSettings{Samples: 1, Bounces: 1, Scene: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		left, right := f.Pixels[32*64+20].Position[1], f.Pixels[32*64+44].Position[1]
+		want := step[0] + .4*step[1]
+		t.Logf("joint %.1f weight %.1f heights %.3f %.3f", step[0], step[1], left, right)
+		if math.Abs(float64(left-want)) > .01 || math.Abs(float64(right-want-.3)) > .01 || in.Mesh != id || in.Palette != 1 || in.Morphs.Count != 1 {
+			t.Fatal("pose, relief or packet changed incorrectly")
+		}
 	}
 }

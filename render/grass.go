@@ -25,32 +25,36 @@ const DefaultGrassGrid = 256
 const grassReach = .14
 
 type grassCell struct {
+	y           float64 // absolute contact height
+	radius      float32
 	lean, speed [2]float32
 	rest        [2]float32 // where the spring pulls to: trodden plants rise slowly
 }
 
 type grassField struct {
-	texture gfx.TextureID // one cell without a lean until a field is used
-	failed  bool
-	side    int
-	on      bool
-	moved   bool // the plants lean otherwise than in the last frame
-	stale   bool // the texture still says that they moved
-	size    float32
-	first   [2]int64
-	origin  [3]float64
-	prior   [3]float64 // the origin of the last frame
-	seconds float64
-	cells   []grassCell
-	active  []int32
-	live    []bool // whether a cell is in active
-	last    map[uint64]grassStep
-	frame   uint64
-	data    []byte
-	lo, hi  mgl32.Vec2 // around the active cells, in the packet's coordinates
+	baseY, previousY float32
+	texture          gfx.TextureID // one cell without a lean until a field is used
+	failed           bool
+	side             int
+	on               bool
+	moved            bool // the plants lean otherwise than in the last frame
+	stale            bool // the texture still says that they moved
+	size             float32
+	first            [2]int64
+	origin           [3]float64
+	prior            [3]float64 // the origin of the last frame
+	seconds          float64
+	cells            []grassCell
+	active           []int32
+	live             []bool // whether a cell is in active
+	last             map[uint64]grassStep
+	frame            uint64
+	data             []byte
+	lo, hi           mgl32.Vec2 // around the active cells, in the packet's coordinates
 }
 
 type grassStep struct {
+	y     float64
 	at    [2]float64 // in the world
 	frame uint64
 }
@@ -61,12 +65,12 @@ func (g *grassField) free(r *Renderer) {
 }
 
 func (g *grassField) create(r *Renderer, side uint32) error {
-	id, err := r.dev.CreateTexture(&gfx.TextureDesc{Label: "grass", Width: side, Height: side, Format: gfx.FormatRGBA16Float,
+	id, err := r.dev.CreateTexture(&gfx.TextureDesc{Label: "grass", Width: side, Height: 2 * side, Format: gfx.FormatRGBA16Float,
 		Usage: gfx.TextureSampled | gfx.TextureCopyDst, Tag: gfx.MemTexture})
 	if err != nil {
 		return err
 	}
-	if err := r.dev.WriteTexture(id, 0, 0, make([]byte, side*side*8)); err != nil {
+	if err := r.dev.WriteTexture(id, 0, 0, make([]byte, side*side*16)); err != nil {
 		r.Defer(id.Resource())
 		return err
 	}
@@ -98,7 +102,7 @@ func (g *grassField) grow(r *Renderer) error {
 		return nil
 	}
 	g.side = side
-	g.cells, g.live, g.data = make([]grassCell, side*side), make([]bool, side*side), make([]byte, side*side*8)
+	g.cells, g.live, g.data = make([]grassCell, side*side), make([]bool, side*side), make([]byte, side*side*16)
 	for i := range r.views {
 		r.freeTargets(&r.views[i], false)
 	}
@@ -177,6 +181,7 @@ func (g *grassField) prepare(r *Renderer, p *gfx.FramePacket) error {
 	} else {
 		g.prior = g.origin
 	}
+	g.previousY, g.baseY = g.baseY, f.Center[1]
 	g.on, g.size, g.origin = true, f.Size, f.Origin
 	dt := f.Seconds - g.seconds
 	g.seconds = f.Seconds
@@ -290,17 +295,19 @@ func (g *grassField) push(f *gfx.GrassField, pushers []gfx.GrassPusher, step, st
 	for i := range pushers {
 		b := &pushers[i]
 		now := [2]float64{f.Origin[0] + float64(b.At[0]), f.Origin[2] + float64(b.At[2])}
+		y := f.Origin[1] + float64(b.At[1])
 		was, known := g.last[b.ID]
-		if !known || math.Hypot(now[0]-was.at[0], now[1]-was.at[1]) > 4 {
-			was.at = now
+		if !known || math.Abs(y-was.y) > 4 || math.Hypot(now[0]-was.at[0], now[1]-was.at[1]) > 4 {
+			was.at, was.y = now, y
 		}
 		if left := float64(steps - step); left > 1 {
 			// last holds where the step before ended.
+			y = was.y + (y-was.y)/left
 			for k := range now {
 				now[k] = was.at[k] + (now[k]-was.at[k])/left
 			}
 		}
-		g.last[b.ID] = grassStep{now, g.frame}
+		g.last[b.ID] = grassStep{at: now, frame: g.frame, y: y}
 		way := [2]float64{now[0] - was.at[0], now[1] - was.at[1]}
 		length := math.Hypot(way[0], way[1])
 		var drag [2]float64 // blades are also pulled along
@@ -337,7 +344,7 @@ func (g *grassField) push(f *gfx.GrassField, pushers []gfx.GrassPusher, step, st
 				if l < 1e-4 {
 					dir, l = [2]float64{1, 0}, 1 // right under it
 				}
-				g.bend(int32((z&(n-1))*n+x&(n-1)), [2]float32{float32(dir[0] / l), float32(dir[1] / l)}, float32(s))
+				g.bend(int32((z&(n-1))*n+x&(n-1)), [2]float32{float32(dir[0] / l), float32(dir[1] / l)}, float32(s), was.y+t*(y-was.y), b.Radius)
 			}
 		}
 	}
@@ -349,8 +356,13 @@ func (g *grassField) push(f *gfx.GrassField, pushers []gfx.GrassPusher, step, st
 }
 
 // bend makes a place lean at least by much towards dir.
-func (g *grassField) bend(i int32, dir [2]float32, much float32) {
+func (g *grassField) bend(i int32, dir [2]float32, much float32, y float64, radius float32) {
 	c := &g.cells[i]
+	if math.Abs(c.y-y) > float64(c.radius+radius+grassReach) {
+		// Distinct vertical layers must not inherit each other's spring.
+		*c = grassCell{}
+	}
+	c.y, c.radius = y, radius
 	lean := c.lean[0]*dir[0] + c.lean[1]*dir[1]
 	if lean < much {
 		for k := range 2 {
@@ -382,6 +394,11 @@ func (g *grassField) show() {
 	for _, i := range g.active {
 		b := g.data[8*i:][:8]
 		copy(b[4:], b[:4])
+		h := g.data[len(g.data)/2+int(8*i):][:8]
+		copy(h[4:], h[:4])
+		binary.LittleEndian.PutUint16(h, halfBits(float32(g.cells[i].y-g.origin[1])-g.baseY))
+		binary.LittleEndian.PutUint16(h[2:], halfBits(g.cells[i].radius))
+		g.moved = g.moved || !slices.Equal(h[:4], h[4:])
 		binary.LittleEndian.PutUint16(b, halfBits(g.cells[i].lean[0]))
 		binary.LittleEndian.PutUint16(b[2:], halfBits(g.cells[i].lean[1]))
 		g.moved = g.moved || !slices.Equal(b[:4], b[4:])
@@ -421,7 +438,7 @@ func (g *grassField) fill(f *gpuFrame) {
 	place := func(k int, origin *[3]float64) float32 {
 		return float32((float64(g.first[k])+.5)*cell - origin[2*k])
 	}
-	f.GrassArea = mgl32.Vec4{place(0, &g.origin), place(1, &g.origin), float32(1 / cell)}
+	f.GrassArea = mgl32.Vec4{place(0, &g.origin), place(1, &g.origin), float32(1 / cell), g.baseY}
 	f.GrassInfo = [4]uint32{uint32(g.first[0] & n), uint32(g.first[1] & n), uint32(g.side)}
-	f.GrassPrior = mgl32.Vec4{place(0, &g.prior), place(1, &g.prior)}
+	f.GrassPrior = mgl32.Vec4{place(0, &g.prior), place(1, &g.prior), 0, g.previousY}
 }

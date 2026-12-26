@@ -16,13 +16,13 @@ These features add to the authored sky, fog and clouds of [ATMOSPHERE.md](../ATM
 
 Package `airlight` gives a game the same answers on the CPU: `New(air)` makes the tables, `Sunlight` is the colour of the sun at a place and `Look` is the light from a direction. A change of the air itself costs some 20 ms of processor time spread over all cores. Small changes happen in the background and show a few frames later.
 
-The tables, the sky and the veil took 0.1 ms at 1920x1080 on an RTX 3070 Ti. Mountains cast no shadow into the air: the haze in front of one glows toward a sun behind it. An `IBL` map turns the air off, as does a device without the built-in passes.
+The tables, the sky and the veil took 0.1 ms at 1920x1080 on an RTX 3070 Ti. With sun cascades the opaque veil integrates 12 pairs of shadow taps along the ray through the lower atmosphere. A ridge can dim direct sunlight in the valley without removing scattered skylight. The cached veil still applies beyond the cascades, at high altitude and on transparent surfaces. A supplied `IBL` map lights materials alongside atmospheric attenuation. The air requires the built-in passes.
 
 ## Fog volumes
 
 `FramePacket.FogVolumes` are patches of fog, smoke or dust: boxes, spheres and upright cylinders, placed and stretched by a transform. Each has its own density, colour, soft edge, thinning with height, and noise that moves with `Offset`. Pass the wind's velocity times the time as the offset, so that a replay looks the same.
 
-- The sun, the moon and the sky light them. So do the lights that have `Volumetric` set, tubes included. All of them keep the shadows they cast.
+- The sun, the moon and the sky light them. So do the lights that have `Volumetric` set, tubes included. Fog beams read both conventional shadow slots and virtual pages. A beam requests coverage even in empty air. Missing pages leave the beam lit.
 - The sky's light knows no walls. Set `Environment.FogVolumes.Indoors` for rooms and caves.
 - Glass, particles and other blended surfaces show the fog in front of them. So does the frame's other fog.
 - A view draws the nearest `gfx.MaxFogVolumes` up to `Distance`. The rest are counted in `Stats.FogVolumes`.
@@ -44,7 +44,7 @@ The fog is worked out on a grid of 160 by 90 by 64 cells that grow with distance
 
 With a map set, the frame's `Clouds` layer is not drawn. Without one it looks as it always did.
 
-The clouds took 0.4 to 0.5 ms at 1920x1080 on an RTX 3070 Ti, and their noise takes 11 MB. They are marched at half the resolution and gather detail over some ten frames, so a very fast flight through them looks soft. Orthographic views do not show them. The low preset takes half the steps.
+The clouds took 0.4 to 0.5 ms at 1920x1080 on an RTX 3070 Ti, and their noise takes 11 MB. They are marched at half the resolution and gather detail over some ten frames, so a very fast flight through them looks soft. Orthographic cameras start parallel rays at the near plane, stop at geometry or the far plane, and keep a fixed pixel footprint. The low preset takes half the steps.
 
 ## Lightning
 

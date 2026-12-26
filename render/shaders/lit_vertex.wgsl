@@ -4,6 +4,12 @@
 #include "mesh.wgsl"
 
 struct LitOut {
+#ifdef TROGON_IMPOSTOR
+    @location(9) picture_a:vec4<f32>,
+    @location(10) picture_b:vec4<f32>,
+    @location(11) @interpolate(flat) picture_mix:vec4<f32>,
+    @location(12) @interpolate(flat) picture_spin:vec4<f32>,
+#endif
     @location(6) @interpolate(flat) fade: f32,
     @builtin(position) @invariant clip: vec4<f32>,
     @location(0) world: vec3<f32>,
@@ -76,7 +82,7 @@ fn vs_main(
     out.normal = surface.xyz;
     out.tangent = vec4<f32>((model * vec4<f32>(in.tangent.xyz, 0.0)).xyz, in.tangent.w*surface.w);
     if (material.push.x > 0.0 && frame.grass_info.z != 0u) {
-        let lean = grass_at((model * vec4<f32>(in.pos, 1.0)).xz, frame.grass_area.xy).xy;
+        let lean = grass_at((model * vec4<f32>(in.pos, 1.0)).xyz,model[3].y,frame.grass_area,false);
         let height = in.pos.y * length(model[1].xyz);
         out.normal = grass_turn(out.normal, lean, height);
         out.tangent = vec4<f32>(grass_turn(out.tangent.xyz, lean, height), out.tangent.w);
@@ -104,6 +110,12 @@ fn vs_main(
     if (in.tangent.w >= 1.15*kept) { out.clip = vec4<f32>(0.0,0.0,2.0,1.0); }
 #endif
     out.fade = in.fade;
+#ifdef TROGON_IMPOSTOR
+    out.picture_a=picture_a;
+    out.picture_b=picture_b;
+    out.picture_mix=picture_mix;
+    out.picture_spin=picture_spin;
+#endif
     out.color = in.color;
 #ifdef FUZZ
     out.color.a *= covered;

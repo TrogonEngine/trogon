@@ -169,6 +169,50 @@ func (s *clothSolver) finish(c *gpuClothParams, step gpuClothStep) {
 	}
 }
 
+// Sweep a particle against a rounded box in relative coordinates. The
+// separation divided by a bound on closing speed is a safe advance. The
+// angular term bounds the motion of a box corner during normalized linear
+// interpolation of the shortest quaternion arc. Spheres need no such term.
+func clothSweep(old, next, half mgl32.Vec3, a, b mgl32.Quat, reach float32) (mgl32.Vec3, float32) {
+	delta := next.Sub(old)
+	qa, qb := a.V.Vec4(a.W), b.V.Vec4(b.W)
+	speed := delta.Len() + 4*qb.Sub(qa).Len()*half.Len()
+	if speed < .5*reach || speed < 1e-7 {
+		return mgl32.Vec3{}, 0
+	}
+	end := b.Conjugate().Rotate(next)
+	t := float32(0)
+	for range 24 {
+		rot := qa.Mul(1 - t).Add(qb.Mul(t))
+		turn := mgl32.Quat{W: rot[3], V: rot.Vec3()}.Normalize()
+		x := turn.Conjugate().Rotate(old.Add(delta.Mul(t)))
+		var out mgl32.Vec3
+		for j := range out {
+			out[j] = x[j] - min(max(x[j], -half[j]), half[j])
+		}
+		l := out.Len()
+		gap := l - reach
+		if gap <= 1e-6 {
+			if l < 1e-8 || t == 0 && gap < -1e-5 {
+				break
+			}
+			n := out.Mul(1 / l)
+			// Follow the entry face to its final pose. Preserve the part
+			// of the particle motion tangent to that face.
+			depth := reach + n.Dot(x.Sub(out).Sub(end))
+			if depth > 0 {
+				return n, depth
+			}
+			break
+		}
+		t += gap / speed
+		if t >= 1 {
+			break
+		}
+	}
+	return mgl32.Vec3{}, 0
+}
+
 func (s *clothSolver) collide(p, prior mgl32.Vec3, b *gpuClothCollider, from, now *clothPose, thick float32) mgl32.Vec3 {
 	reach := b.At[3] + thick
 	q := now.turn.Conjugate().Rotate(p.Sub(now.at))
@@ -177,7 +221,9 @@ func (s *clothSolver) collide(p, prior mgl32.Vec3, b *gpuClothCollider, from, no
 		out[k] = q[k] - min(max(q[k], -b.Half[k]), b.Half[k])
 	}
 	var depth float32
-	if l := out.Len(); l > 0 {
+	if n, d := clothSweep(prior.Sub(from.at), p.Sub(now.at), b.Half.Vec3(), from.turn, now.turn, reach); d > 0 {
+		out, depth = n, d
+	} else if l := out.Len(); l > 0 {
 		if l >= reach {
 			return p
 		}

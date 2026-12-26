@@ -15,6 +15,16 @@ app := core.NewApp(win, renderer, game, pics)
 
 Pictures go into a folder with the game's name in the player's pictures folder. On Linux that is the folder that the desktop has set, whatever its language. `Config.Dir` names another place, and on Android and in the browser one is needed. A file is called `Harbor 2026-12-25 09.05.07.png`. Characters that some system does not allow in the name become dashes, and an existing file is never replaced.
 
+## Preserve HDR
+
+Set `photo.Config.HDR10` when the chosen view uses packed HDR10 or linear
+scRGB. The file worker saves an opaque, full-range PQ PNG with BT.2020
+primaries and ten significant bits in each 16-bit channel. Packed HDR10
+codes are preserved. With scRGB the worker applies the same colour and
+transfer conversion as the HDR10 output shader. The view must be HDR.
+An SDR source reports `gfx.ErrUnsupported` through the capture result.
+Use a viewer that supports PNG colour metadata to see the highlights.
+
 ## Add a photo mode
 
 | Call | What it does |
@@ -41,7 +51,7 @@ The photo mode changes only the view inside the frame packet that is about to be
 
 - An interface drawn with `window.DrawFrame` or `window.DrawOverlay` lands on the window after the renderer. It is not in a picture, and the game must hide it itself in the photo mode. Screens of `render/screenui`, other passes from `gfx.PassUI` on and the surface HUD are covered.
 - What the game prepares for its own camera stays that way: mirrors and portals keep showing the view for the game's camera, and world partition cells and impostors are chosen around it. Keep `MaxDistance` moderate.
-- A picture has the colours before the [colour blindness filter](camera-looks.md#colour-blindness) when the game draws into the window. An HDR window is saved as an ordinary picture with highlights limited to white.
+- A picture has the colours before the [colour blindness filter](camera-looks.md#colour-blindness) when the game draws into the window. With the default settings an HDR window is converted to SDR and highlights are limited to white.
 - One screenshot waits for the graphics card to finish the frame, which can take a few milliseconds.
 - Motion blur is off in the photo mode, as only the camera moves.
 

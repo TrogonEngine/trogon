@@ -106,7 +106,7 @@ func (r *Renderer) MaterialTable() MaterialTableStats {
 
 // tableKey is the pipeline that draws with key through the table.
 func tableKey(key gfx.PipelineKey) gfx.PipelineKey {
-	key.Shader = tableShader
+	key.Shader = tableShader + strings.TrimPrefix(key.Shader, LitShader)
 	return key
 }
 
@@ -120,14 +120,9 @@ func (r *Renderer) startTable() error {
 	if n == 0 || !r.builtins || !caps.Features.Has(gfx.FeatureBindlessTextures) || int(caps.MaxBindlessTextures) < n {
 		return nil
 	}
-	src, ok := r.cache.copyProgram(LitShader)
-	if !ok {
-		return errors.New("render: the built-in material is not registered")
-	}
-	text, err := tableSource(src.WGSL, n)
-	if err != nil {
-		return err
-	}
+	// The table changes only group 2. Joint and morph storage stay in
+	// group 3 with the ordinary instance palette and weight offsets.
+	var err error
 	both := gfx.StageVertex | gfx.StageFragment
 	if t.layout, err = r.dev.CreateBindGroupLayout(&gfx.BindGroupLayoutDesc{Label: "material.table", Entries: []gfx.BindingLayout{
 		{Binding: 0, Visibility: both, Type: gfx.BindingReadOnlyStorageBuffer, MinBindingSize: tableEntrySize},
@@ -136,11 +131,17 @@ func (r *Renderer) startTable() error {
 	}}); err != nil {
 		return err
 	}
-	src.Name, src.WGSL = tableShader, text
-	src.BindGroupLayouts[2] = t.layout
-	// Not registerBuiltin: the device's own compiler knows its texture arrays.
-	if err := r.cache.register(&src); err != nil {
+	if err := r.registerTableProgram("", n); err != nil {
 		return err
+	}
+	if err := r.registerTableProgram(".skin", n); err != nil {
+		return err
+	}
+	r.variants[tableShader] = deformationProgram{skin: tableShader + ".skin", morph: tableShader + ".morph", skinMorph: tableShader + ".skin.morph", bit: r.variants[LitShader].bit}
+	if r.morphs.registered {
+		if err := r.registerTableMorphs(n); err != nil {
+			return err
+		}
 	}
 	t.on, t.textures = true, n
 	t.places = make(map[gfx.TextureID]uint32)
@@ -203,7 +204,7 @@ func (t *materialTable) add(r *Renderer, m *material, u *gpuMaterial) {
 		return
 	}
 	m.tableClass = otherTableClass
-	if m.lit.Shader != LitShader || m.blend || m.neuralGroup != 0 || m.relief != nil || m.extra != 0 ||
+	if m.lit.Shader != LitShader || m.blend || m.relief != nil || m.extra != 0 ||
 		m.strandShadow != 0 || u.UvSets[3]&(8|16) != 0 {
 		return
 	}
@@ -354,7 +355,7 @@ func (t *materialTable) holds(m *material) bool {
 // triangles directly.
 func joinsBatch(a, b *batch) bool {
 	return a.mesh == b.mesh && a.submesh == b.submesh && a.lod == b.lod && a.first+a.count == b.first &&
-		a.job < 0 && b.job < 0 && a.cameraSlot == 0 && b.cameraSlot == 0 && !a.morphed && !b.morphed &&
+		a.job < 0 && b.job < 0 && a.cameraSlot == 0 && b.cameraSlot == 0 && a.morphed == b.morphed &&
 		a.mirrored == b.mirrored && a.shadowOnly == b.shadowOnly
 }
 
@@ -394,11 +395,14 @@ func (t *materialTable) make(r *Renderer) error {
 // returns the first batch after them. ok is false when the ordinary program
 // has to draw it.
 func (t *materialTable) draw(r *Renderer, i int, m *material, msh *mesh, key gfx.PipelineKey, bound *gfx.PipelineID) (end int, ok bool) {
-	if i >= len(t.runs) || !t.holds(m) || key.Shader != LitShader {
+	if i >= len(t.runs) || !t.holds(m) || m.lit.Shader != LitShader {
+		return 0, false
+	}
+	b := r.batches[i]
+	if key.Shader != r.meshKey(msh, m.lit, b).Shader {
 		return 0, false
 	}
 	key = tableKey(key)
-	b := r.batches[i]
 	if b.mirrored {
 		key = mirrorKey(key)
 	}
@@ -484,4 +488,30 @@ func (c *pipelineCache) generation(name string) int {
 		return p.gen
 	}
 	return 0
+}
+
+func (r *Renderer) registerTableProgram(suffix string, n int) error {
+	name := tableShader + suffix
+	if r.cache.has(name) {
+		return nil
+	}
+	src, ok := r.cache.copyProgram(LitShader + suffix)
+	if !ok {
+		return errors.New("render: the built-in material is not registered")
+	}
+	text, err := tableSource(src.WGSL, n)
+	if err != nil {
+		return err
+	}
+	src.Name, src.WGSL = name, text
+	src.BindGroupLayouts[2] = r.table.layout
+	// The device's compiler handles binding arrays.
+	return r.cache.register(&src)
+}
+
+func (r *Renderer) registerTableMorphs(n int) error {
+	if err := r.registerTableProgram(".morph", n); err != nil {
+		return err
+	}
+	return r.registerTableProgram(".skin.morph", n)
 }

@@ -199,3 +199,41 @@ func TestGrassIsDrawn(t *testing.T) {
 		t.Errorf("the blade moves right, and its way back is %v", back)
 	}
 }
+
+func TestGrassBridge(t *testing.T) {
+	sideBySide(t)
+	const size = 128
+	s := newStage(t, size, size, Config{AntiAliasing: AAOff, DisableRayTracing: true, GrassGrid: 64})
+	mat, err := s.r.CreateMaterial(&gfx.MaterialDesc{Label: "test blade", DoubleSided: true, Wind: gfx.WindBend{Push: 3}, Features: []string{"UNLIT"}, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(bladeMesh()), Material: mat, Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Ident4()}}
+	s.p.Sun = gfx.DirectionalLight{}
+	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, .8, 1.3}, mgl32.Vec3{0, .1, 0}, mgl32.Vec3{0, 1, 0})
+	middle := func(y float32) float32 {
+		s.p.Grass = gfx.GrassField{Size: 8, Seconds: float64(s.p.Frame) * .1, Origin: [3]float64{0, 35000, 0}}
+		s.p.GrassPushers = nil
+		if y >= 0 {
+			s.p.GrassPushers = []gfx.GrassPusher{{ID: 1, At: mgl32.Vec3{-.16, y, 0}, Radius: .22}}
+		}
+		s.p.Frame++
+		img := s.draw()
+		var total, n int
+		for i := 0; i < size*size; i++ {
+			if img.Pix[i*4] > 222 {
+				total += i % size
+				n++
+			}
+		}
+		if n < 25 {
+			t.Fatal("blade is missing")
+		}
+		return float32(total) / float32(n)
+	}
+	clear, over, ground := middle(-1), middle(5), middle(0)
+	t.Logf("blade centre standing %.2f bridge %.2f contact %.2f px", clear, over, ground)
+	if mgl32.Abs(clear-over) > .1 || ground-clear < 4 {
+		t.Fatal("the blade should only bend on contact")
+	}
+}

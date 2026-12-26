@@ -144,3 +144,37 @@ func TestCharacterOptics(t *testing.T) {
 		t.Fatal("iris failed to shift with view angle")
 	}
 }
+
+func TestSkinOffscreen(t *testing.T) {
+	s := characterStage(t)
+	white := mgl32.Vec4{1, 1, 1, 1}
+	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, 0, -1}, Color: white.Vec3().Mul(.6)}
+	mat := s.surface(gfx.MaterialParams{BaseColor: white, Optics: gfx.MaterialOptics{UseDielectricF0: true}, Thickness: .2, Subsurface: mgl32.Vec3{.004, 0, 0}, Roughness: .5})
+	quad := s.mesh(testscene.QuadMesh())
+	for i, x := range []float32{-.2, .2} {
+		in := gfx.Instance{Mesh: quad, Material: mat, Color: white, Transform: mgl32.Translate3D(x, 0, -.2).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(.2, 1, .2))}
+		in.Entity[0] = byte(i + 1)
+		if i == 1 {
+			in.Color = mgl32.Vec4{.015, .015, .015, 1}
+		}
+		s.p.Instances = append(s.p.Instances, in)
+	}
+	v := &s.p.Views[0]
+	v.Lens.SkinDiffusion = true
+	middle := s.draw().NRGBAAt(65, 64)
+	v.View[12] = -.2 / v.Proj[0]
+	border := s.draw().NRGBAAt(1, 64)
+	ids, err := s.r.ReadIDs(s.p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids.Width != 128 || ids.At(1, 64)[0] != 2 {
+		t.Fatal("incorrect cropped picking")
+	}
+	s.p.Instances = s.p.Instances[1:]
+	clear := s.draw().NRGBAAt(1, 64)
+	t.Logf("interior %v edge %v absent %v", middle, border, clear)
+	if int(border.R) < int(clear.R)+12 || math.Abs(float64(border.R)-float64(middle.R)) > 3 || border.G != clear.G {
+		t.Fatal("missing offscreen contribution")
+	}
+}

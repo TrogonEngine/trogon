@@ -139,6 +139,10 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 	}
 	f.OutputSize = mgl32.Vec4{float32(t.nativeW), float32(t.nativeH), 1 / float32(t.nativeW), 1 / float32(t.nativeH)}
 	blurHistory := t.history.fill(f, v, r.stats.Frames+1)
+	f.Grade[3] += float32(t.skinBorder)
+	if t.puddleOn {
+		f.WaterLight[3] = mirrorScale
+	}
 	t.cascades, t.slots = 0, 0
 	r.virtual.faces, r.virtual.reserved, r.virtual.collected = 0, 0, false
 	// The AO pass draws ambient occlusion and the sun's contact shadows.
@@ -161,6 +165,10 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 	// resolve writes the AO map.
 	t.rtOn = r.rt.on && t.role != roleScene
 	if t.rtOn {
+		fillRayOpenings(f, p.Portals)
+		f.RayParticles = t.rayParticles
+	}
+	if t.rtOn {
 		f.Soft[1], f.Soft[3], f.Env[3] = 0, 1, 1
 		if t.indirect.on {
 			f.Soft[3] = 2
@@ -176,6 +184,7 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 	r.fillIrradiance(p, f)
 	r.fillFog(p)
 	r.fillLens(p, v, t)
+	r.selectPanes(t, p)
 	r.fillPostProcess()
 	t.bloomOn = !p.Environment.NoBloom && !r.opts.noBloom && t.bloomN > 0
 	if t.bloomOn {
@@ -220,6 +229,7 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 	lb.reset()
 	lb.setView(v.View, v.Proj)
 	lb.selectGPU(len(p.Lights))
+	clear(t.waterShadows)
 	var order []int32
 	n := 0
 	if lb.rankLights(r, t, p, near) {
@@ -258,21 +268,63 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 					slot = r.requestShadow(p, t, l)
 				} else if need := slotsOf(l); t.slots+need <= r.shadowSlots() {
 					slot = float32(t.slots)
-					r.lightSlots(l, t)
+					pair := splitTube(l, r.shadowSlots()-t.slots)
+					if pair {
+						slot += .5 // tube lights have no image
+					}
+					r.lightSlots(l, t, pair)
 					r.stats.Lights.Shadowed++
 				} else {
 					r.stats.Lights.ShadowOverflow++
 				}
 			}
-			if slot >= 0 && !r.cfg.VirtualShadows && inFog(l) {
+			if slot >= 0 && (r.oceanRegistered || f.WaterLight[2] > 0) {
+				if t.waterShadows == nil {
+					t.waterShadows = make(map[int32]float32)
+				}
+				t.waterShadows[i] = slot
+			}
+			if slot >= 0 && len(r.plumes.drawn) > 0 {
+				for k := range r.plumes.uniforms.Count[1] {
+					if r.plumes.lampIndices[k] == int(i) {
+						f.PlumeSlots[k/4][k%4] = uint32(slot) + 1
+					}
+				}
+			}
+			if slot >= 0 && inFog(l) {
 				for j := uint32(0); j < f.FogLampCount; j++ {
 					if fogSources[j] == int(i) {
 						f.FogSlots[j/4][j%4] = uint32(slot) + 1
+						if l.Type == gfx.LightTube && slot != float32(uint32(slot)) {
+							f.FogSlots[j/4][j%4] |= 1 << 31
+						}
 						break
 					}
 				}
 			}
 			lb.add(l, slot, span)
+		}
+		// Authored lights have priority. Reserve one point light per
+		// emitting volume, filled from its live grid in plumeLightPass.
+		if r.plumes.radiant {
+			for i, vol := range r.plumes.drawn {
+				if r.plumes.uniforms.Items[i].Emission == (mgl32.Vec4{}) {
+					continue
+				}
+				lo, hi := vol.bounds()
+				l := gfx.Light{Position: vol.center, Range: max(2, hi.Sub(lo).Len()*3)}
+				span := lightSpan(&l, v.View, v.Proj, near)
+				if span.empty() {
+					continue
+				}
+				if n == r.cfg.LocalLights {
+					r.stats.Lights.Overflow++
+					continue
+				}
+				lb.add(&l, -1, span)
+				n++
+				f.FireSlots[i/4][i%4] = uint32(n)
+			}
 		}
 	}
 	r.stats.Lights.Lights += n
@@ -319,7 +371,7 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 	}
 	r.fillProbes(p)
 	if t.role == roleScene {
-		r.portalJitter(f, view)
+		r.portalJitter(p, f, view)
 	} else if r.temporal() {
 		if r.fidelity != nil {
 			f.TemporalUpscale = 2
@@ -336,7 +388,7 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 				f.RayHistory = 1
 			}
 		}
-		if len(r.motion.batches)+len(r.motion.blended)+len(r.motion.particles.runs) > 0 && f.TemporalWeight > 0 {
+		if (len(r.motion.batches)+len(r.motion.blended)+len(r.motion.particles.runs) > 0 || len(r.portals.of(view)) > 0) && f.TemporalWeight > 0 {
 			f.MotionActive = 1
 			f.PriorView = t.taa.last.view
 			f.MotionPrevious = t.taa.last.proj.Mul4(t.taa.last.view)
@@ -374,6 +426,11 @@ func (r *Renderer) fillCamera(p *gfx.FramePacket, view, proj mgl32.Mat4, w, h, t
 	f.LightExtra[0] = r.shared.images.offset
 	f.LightExtra[1] = uint32(unshared(p.Sun.Channels))
 	fillMoon(f, p)
+	// The low byte carries the channel mask. Shadow rays also work
+	// without atlas layers, including beyond the last cascade.
+	if r.moonShadows(p) {
+		f.LightExtra[2] |= 1 << 8
+	}
 	fillDaylight(f, &p.Environment)
 	r.air.fillFrame(f, p)
 	fillFog(f, p.Environment.Fog)
@@ -383,6 +440,7 @@ func (r *Renderer) fillCamera(p *gfx.FramePacket, view, proj mgl32.Mat4, w, h, t
 	f.TrailArea, f.TrailInfo, f.TrailLook = r.trails.place()
 	r.grass.fill(f)
 	f.HairInfo = r.hair.place()
+	f.HairInfo[3] = r.worldTrace.active
 	g := &r.shared.ground
 	f.GroundOffset = g.offset
 	f.GroundPatch, f.Storms, f.Precipitation = g.patch, g.cells, g.precipitation
@@ -455,7 +513,13 @@ func (r *Renderer) fillProbes(p *gfx.FramePacket) {
 // two-sided rectangle with a mark (tube_geometry.wgsl) and its area is that
 // of its outline from the side.
 func encodeLight(g *gpuLight, l *gfx.Light, slot float32) {
-	slot += float32(l.Image) / 128
+	extra := float32(unshared(l.Channels)) / 1024
+	if l.Type != gfx.LightTube {
+		slot += float32(l.Image) / 128
+		// Six bits below the channel mask. Path lights store a radius
+		// instead of a shadow slot and need the picture index here.
+		extra += float32(l.Image&63) / 65536
+	}
 	g.PositionRange = l.Position.Vec4(effectiveRange(l))
 	if isArea(l) {
 		front, right, up := areaFrame(l)
@@ -473,7 +537,7 @@ func encodeLight(g *gpuLight, l *gfx.Light, slot float32) {
 		g.DirectionType = front.Vec4(typ)
 		g.ColorShadow = l.Color.Mul(l.Intensity * math.Pi / area).Vec4(slot)
 		g.Cone = right.Vec4(up.Len())
-		g.DirectionType[3] += float32(unshared(l.Channels)) / 1024
+		g.DirectionType[3] += extra
 		return
 	}
 	dir := lightAxis(l)
@@ -481,7 +545,7 @@ func encodeLight(g *gpuLight, l *gfx.Light, slot float32) {
 	if l.Type == gfx.LightSpot {
 		typ = 1
 	}
-	g.DirectionType = dir.Vec4(typ + float32(unshared(l.Channels))/1024)
+	g.DirectionType = dir.Vec4(typ + extra)
 	g.ColorShadow = l.Color.Mul(l.Intensity).Vec4(slot)
 	co, invSpan := photometry.SpotFalloff(l)
 	packed := photometry.Pack(l)
@@ -571,11 +635,33 @@ func cubeDirs() [6]mgl32.Vec3 {
 	return [6]mgl32.Vec3{{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}
 }
 
+// Short tubes and views with a small budget keep the single cube. Two
+// complete cubes let each half of a long tube see around its own blockers.
+func splitTube(l *gfx.Light, available int) bool {
+	return l.Type == gfx.LightTube && l.Width > 4*max(l.Height, minAreaSide) && available >= 12
+}
+
+func shadowFaces(l *gfx.Light, pair bool, emit func(mgl32.Mat4, mgl32.Vec4)) {
+	if !pair {
+		eachLightFace(l, emit)
+		return
+	}
+	_, axis, _ := areaFrame(l)
+	sample := *l
+	sample.Type = gfx.LightPoint
+	sample.Range = lightReach(l) + axis.Len()*.5
+	sample.Radius = areaRadius(l) * (1 / math.Sqrt2)
+	for _, offset := range [...]float32{-.5, .5} {
+		sample.Position = l.Position.Add(axis.Mul(offset))
+		eachLightFace(&sample, emit)
+	}
+}
+
 // lightSlots fills the next shadow slots of the view with a light's
 // shadow projections: one for a spot, five for a wide spot, six for a point,
 // one or two for an area light (areaFaces).
-func (r *Renderer) lightSlots(l *gfx.Light, t *viewTargets) {
-	eachLightFace(l, func(vp mgl32.Mat4, params mgl32.Vec4) {
+func (r *Renderer) lightSlots(l *gfx.Light, t *viewTargets, pair bool) {
+	shadowFaces(l, pair, func(vp mgl32.Mat4, params mgl32.Vec4) {
 		t.shadowVP[r.cascades()+t.slots] = vp
 		t.shadowReach[r.cascades()+t.slots] = l.Position.Vec4(lightReach(l))
 		t.shadowSkip[r.cascades()+t.slots] = unshared(l.Channels)

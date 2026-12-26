@@ -221,8 +221,8 @@ func TestAnimatedMapFeedback(t *testing.T) {
 		}
 		// A zero read budget lets us check residency without filling a miss.
 		st, err := pages.cache.Update(image.Rect(0, 0, 128, 1024), 0, 0)
-		if err != nil || st.Mip != 0 || st.Pending != 0 || st.Resident != 9 {
-			t.Fatal("expected eight full-resolution tiles and the root", st, err)
+		if err != nil || st.Mip != 0 || st.Pending != 0 || st.Resident != 15 {
+			t.Fatal("expected eight full-resolution tiles, six parents and the root", st, err)
 		}
 		if gpu {
 			buf := make([]byte, 64*64*4)

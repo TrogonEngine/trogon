@@ -1,7 +1,7 @@
 // Writes the ground tracks that trails.wgsl reads.
 struct TrailPass {
     first: vec4<i32>,  // the first cell in the world, and how far that moved
-    info: vec4<u32>,   // the first word of the map, cells a side, 1 to forget all, the first tile's word
+    info: vec4<u32>,   // the first word of the map, cells a side, 1 to forget or exchange index + 2, tile count
     age: vec4<f32>,    // metres to fill, share of the relief that stays, metres of a cell
 }
 struct TrailPrint {
@@ -16,6 +16,7 @@ struct TrailPrint {
 // that follows the tiles.
 @group(0) @binding(2) var<storage,read> trail_tiles: array<u32>;
 @group(0) @binding(3) var<storage,read> trail_prints: array<TrailPrint>;
+@group(0) @binding(4) var<storage,read_write> trail_archive: array<u32>;
 
 fn trail_word(c: vec2<i32>) -> u32 {
     let k = vec2<u32>(c+trail.first.xy)&vec2<u32>(trail.info.y-1u);
@@ -28,18 +29,33 @@ fn cs_trail_age(@builtin(global_invocation_id) id: vec3<u32>) {
     let c = vec2<i32>(id.xy);
     let at = trail_word(c);
     let old = c+trail.first.zw;
-    if trail.info.z!=0u || any(old<vec2<i32>(0)) || any(old>=vec2<i32>(i32(trail.info.y))) {
-        trail_words[at] = 0u;
-        trail_words[at+1u] = 0u;
-        return;
+    var age=trail.age.xy;
+    if trail.info.z==1u || any(old<vec2<i32>(0)) || any(old>=vec2<i32>(i32(trail.info.y))) {
+        var incoming=vec2<u32>(0u);
+        if trail.info.z>=2u{
+            let block_id=(id.y>>4u)*(trail.info.y>>4u)+(id.x>>4u);
+            let item=trail.info.z-2u+3u*block_id;
+            let cmd=trail_tiles[item];
+            let slot=(cmd & 0x3fffffffu)*512u+2u*((id.y&15u)*16u+(id.x&15u));
+            if (cmd&0x80000000u)!=0u{
+                incoming=vec2<u32>(trail_archive[slot],trail_archive[slot+1u]);
+                age=vec2<f32>(bitcast<f32>(trail_tiles[item+1u]),bitcast<f32>(trail_tiles[item+2u]));
+            }
+            if (cmd&0x40000000u)!=0u{
+                trail_archive[slot]=trail_words[at];
+                trail_archive[slot+1u]=trail_words[at+1u];
+            }
+        }
+        trail_words[at]=incoming.x;
+        trail_words[at+1u]=incoming.y;
     }
     let state = trail_words[at+1u];
     if state==0u { return; }
-    var h = bitcast<f32>(trail_words[at])*trail.age.y;
+    var h = bitcast<f32>(trail_words[at])*age.y;
     // New snow hides the broken ground when it lies two centimetres deep. It
     // falls into a track and beside it, and rounds the rims.
-    h = select(max(h-trail.age.x*0.25,0.0),min(h+trail.age.x,0.0),h<0.0);
-    let broken = max(f32(state&0xffffu)/65535.0*trail.age.y-trail.age.x*50.0,min(abs(h)*20.0,f32(state&0xffffu)/65535.0));
+    h = select(max(h-age.x*0.25,0.0),min(h+age.x,0.0),h<0.0);
+    let broken = max(f32(state&0xffffu)/65535.0*age.y-age.x*50.0,min(abs(h)*20.0,f32(state&0xffffu)/65535.0));
     if abs(h)<0.0002 && broken<0.004 {
         trail_words[at] = 0u;
         trail_words[at+1u] = 0u;

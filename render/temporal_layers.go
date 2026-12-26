@@ -6,10 +6,10 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
-// Two post-pass groups each supply a pair of layers to the merge and
-// composition shaders. Keep the nearest three mesh boundaries, folding
+// Three layer groups each supply a pair of layers to the merge and
+// composition shaders. Keep the nearest five mesh boundaries, folding
 // any additional draws into the rearmost history.
-const maxTemporalLayers = 4
+const maxTemporalLayers = 6
 
 type transparentHistory struct {
 	below           layerSnapshot
@@ -147,7 +147,7 @@ func (l *temporalLayers) divide(r *Renderer, ctx *gfx.PassContext, draws []trans
 	q := &m.particles
 	seen := false
 	for i, d := range draws {
-		if d.group <= plumeGroup {
+		if d.group <= effectSliceGroup {
 			continue
 		}
 		if d.group < 0 {
@@ -192,6 +192,9 @@ func (l *temporalLayers) divide(r *Renderer, ctx *gfx.PassContext, draws []trans
 	for i, d := range draws {
 		if i == cuts[layer] {
 			layer++
+		}
+		if d.group <= effectSliceGroup {
+			continue
 		}
 		if d.group < 0 {
 			if len(q.records) > 0 {
@@ -249,9 +252,10 @@ const (
 	layerReset
 	layerMerge
 	layerExtraPair
+	layerFarPair
 )
 
-func (r *Renderer) runLayer(ctx *gfx.PassContext, label string, target gfx.TextureID, group, extra gfx.BindGroupID, features uint32, w, h uint32) (bool, error) {
+func (r *Renderer) runLayer(ctx *gfx.PassContext, label string, target gfx.TextureID, group, extra, far gfx.BindGroupID, features uint32, w, h uint32) (bool, error) {
 	pipe, ok, failed := r.ready(fullscreenKey(layerShader, features, hdrFormat))
 	if failed {
 		return false, errBuiltinFailed
@@ -262,7 +266,10 @@ func (r *Renderer) runLayer(ctx *gfx.PassContext, label string, target gfx.Textu
 	if extra == 0 {
 		extra = group
 	}
-	drawLayer(ctx, label, target, pipe, group, w, h, extra)
+	if far == 0 {
+		far = group
+	}
+	drawLayer(ctx, label, target, pipe, group, w, h, extra, far)
 	return true, nil
 }
 
@@ -286,9 +293,7 @@ func (r *Renderer) drawLayerMotion(ctx *gfx.PassContext, t *viewTargets) (bool, 
 	return r.combineLayers(ctx, t, layerMerge)
 }
 
-// One or two nearest layers use group 1. If present, the two farthest
-// layers use group 2. A view with three or four panes can reuse the same
-// rear bind group that a two-pane view uses as its only group.
+// Bind up to three pairs, from nearest to farthest, in one draw.
 func (r *Renderer) combineLayers(ctx *gfx.PassContext, t *viewTargets, mode uint32) (bool, error) {
 	h := &t.taa
 	l := &h.layers
@@ -316,15 +321,23 @@ func (r *Renderer) combineLayers(ctx *gfx.PassContext, t *viewTargets, mode uint
 	if l.count%2 == 0 {
 		features |= layerDual
 	}
-	var extra gfx.BindGroupID
-	if l.count > 2 {
+	var extra, far gfx.BindGroupID
+	if l.count > 4 {
 		if err := bind(2); err != nil {
 			return false, err
 		}
-		extra = groups[1]
+		far = groups[1]
+		features |= layerFarPair
+	}
+	if l.count > 2 {
+		end := (l.count - 1) / 2 * 2
+		if err := bind(end); err != nil {
+			return false, err
+		}
+		extra = groups[end-1]
 		features |= layerExtraPair
 	}
-	return r.runLayer(ctx, label, target, groups[l.count-1], extra, features, w, height)
+	return r.runLayer(ctx, label, target, groups[l.count-1], extra, far, features, w, height)
 }
 
 func (r *Renderer) transparentMotion(ctx *gfx.PassContext, t *viewTargets, h *transparentHistory, b []batch, q []particleMotionRun) (bool, error) {
@@ -430,7 +443,7 @@ func (r *Renderer) resolveTransparentLayers(ctx *gfx.PassContext, t *viewTargets
 		if l.count != l.last || s.previous != s.owner {
 			features = layerReset
 		}
-		if ok, err := r.runLayer(ctx, "taa.pane", s.color[h.write], *g, 0, features, ctx.Width, ctx.Height); !ok {
+		if ok, err := r.runLayer(ctx, "taa.pane", s.color[h.write], *g, 0, 0, features, ctx.Width, ctx.Height); !ok {
 			return false, err
 		}
 		above = below

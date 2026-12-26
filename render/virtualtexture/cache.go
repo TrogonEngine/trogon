@@ -65,6 +65,10 @@ func New(cfg Config) (*Cache, error) {
 	}
 	c.atlas = texture("virtual.atlas", cfg.Side*(cfg.Tile+2), gfx.FormatRGBA8UnormSRGB)
 	c.table = texture("virtual.pages", cfg.Pages, gfx.FormatRGBA8Unorm)
+	// Stack coarser page grids side by side in a half-height band.
+	// Region uploads and the editable table still use just one mip.
+	c.table.Height += uint32(cfg.Pages / 2)
+	c.table.Mips[0] = make([]byte, 4*cfg.Pages*int(c.table.Height))
 	c.slotRevision = make([]uint64, cfg.Side*cfg.Side)
 	c.store(0)
 	c.paint(root, slot{root, 0})
@@ -92,15 +96,24 @@ func (c *Cache) store(index int) {
 // Paint a page's footprint in the level-zero table. When replacing a
 // page with an ancestor, finer descendants still own their own cells.
 func (c *Cache) paint(area Page, next slot) {
-	n := 1 << area.Mip
+	for level := 0; level <= area.Mip; level++ {
+		c.paintLevel(area, next, level)
+	}
+}
+
+func (c *Cache) paintLevel(area Page, next slot, level int) {
+	n := 1 << (area.Mip - level)
 	r := image.Rect(area.X*n, area.Y*n, (area.X+1)*n, (area.Y+1)*n)
+	if level > 0 {
+		r = r.Add(image.Pt(c.cfg.Pages-2*(c.cfg.Pages>>level), c.cfg.Pages))
+	}
 	entry := [4]byte{byte(next.index % c.cfg.Side), byte(next.index / c.cfg.Side), byte(next.page.Mip), 255}
 	changed := false
 	for y := r.Min.Y; y < r.Max.Y; y++ {
 		row := c.table.Mips[0][4*(y*c.cfg.Pages+r.Min.X):]
 		for x := range n {
 			cell := row[4*x : 4*x+4]
-			if next.page.Mip > area.Mip && int(cell[2]) != area.Mip {
+			if next.page.Mip > area.Mip && int(cell[2]) != area.Mip || next.page.Mip == area.Mip && cell[3] != 0 && int(cell[2]) < area.Mip {
 				continue
 			}
 			copy(cell, entry[:])
@@ -158,7 +171,18 @@ func (c *Cache) Update(visible image.Rectangle, mip, budget int) (Stats, error) 
 // with one shared read budget. Overlap counts once. The request coarsens
 // until all visible tiles fit. Read failures preserve the victim and
 // earlier successful reads. Retry the same call to resume.
-func (c *Cache) UpdateRegions(visible []image.Rectangle, mip, budget int) (s Stats, err error) {
+func (c *Cache) UpdateRegions(visible []image.Rectangle, mip, budget int) (Stats, error) {
+	return c.updateRegions(visible, mip, budget, false)
+}
+
+// UpdatePyramid uses remaining atlas capacity for progressively coarser
+// ancestors of visible pages. Fine requests retain priority and the pinned
+// root fills any gaps. The read budget covers every level together.
+func (c *Cache) UpdatePyramid(visible []image.Rectangle, mip, budget int) (Stats, error) {
+	return c.updateRegions(visible, mip, budget, true)
+}
+
+func (c *Cache) updateRegions(visible []image.Rectangle, mip, budget int, pyramid bool) (s Stats, err error) {
 	n := c.cfg.Pages * c.cfg.Tile
 	if len(visible) == 0 || mip < 0 || mip > c.root || budget < 0 {
 		return s, fmt.Errorf("virtualtexture: invalid visibility, mip or budget")
@@ -177,6 +201,24 @@ func (c *Cache) UpdateRegions(visible []image.Rectangle, mip, budget int) (s Sta
 	defer func() { s.Resident = 1 + len(c.live) }()
 	if mip == c.root {
 		return s, nil
+	}
+	if pyramid && len(c.requests) < capacity {
+		if c.wanted == nil {
+			c.wanted = make(map[Page]struct{})
+		}
+		clear(c.wanted)
+		for i := 0; i < len(c.requests) && len(c.requests) < capacity; i++ {
+			p := c.requests[i]
+			if p.Mip+1 >= c.root {
+				break
+			}
+			parent := Page{X: p.X / 2, Y: p.Y / 2, Mip: p.Mip + 1}
+			if _, found := c.wanted[parent]; found {
+				continue
+			}
+			c.wanted[parent] = struct{}{}
+			c.requests = append(c.requests, parent)
+		}
 	}
 	// Protect all visible pages across all views before selecting victims.
 	for _, p := range c.requests {

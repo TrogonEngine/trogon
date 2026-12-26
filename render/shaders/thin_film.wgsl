@@ -17,9 +17,9 @@ fn film_response(path: f32, shift: vec3<f32>) -> vec3<f32> {
         dot(xyz, vec3<f32>(0.0556434, -0.2040259, 1.0572252)));
 }
 
-// film_fresnel is the share of light a surface with reflectance f0 at
+// film_fresnel_at is the share of light a surface with reflectance f0 at
 // normal incidence reflects through the film.
-fn film_fresnel(cosine: f32, f0: vec3<f32>, film: vec4<f32>) -> vec3<f32> {
+fn film_fresnel_at(cosine: f32, f0: vec3<f32>, film: vec4<f32>, nm:f32) -> vec3<f32> {
     let one = vec3<f32>(1.0);
     // A film that thins out to nothing leaves the surface as it was.
     let ior = mix(1.0, film.y, smoothstep(0.0, 30.0, film.z));
@@ -36,6 +36,12 @@ fn film_fresnel(cosine: f32, f0: vec3<f32>, film: vec4<f32>) -> vec3<f32> {
     let path = 2.0 * ior * film.z * 1e-9 * inner;
     let both = clamp(top * bottom, vec3<f32>(1e-5), vec3<f32>(0.9999));
     let bounce = sqrt(both);
+    if nm>0.0 {
+        // A spectral ray resolves the round-trip phase directly. Sum
+        // all internal reflections at this wavelength (Airy formula).
+        let interference = -2.0*sqrt(top*bottom)*cos(vec3<f32>(2.0*PI*path*1e9/nm)+shift);
+        return clamp((vec3<f32>(top)+bottom+interference)/max(vec3<f32>(1e-6),one+top*bottom+interference),vec3<f32>(0.0),one);
+    }
     let sum = through * through * bottom / (one - both);
     var light = vec3<f32>(top) + sum;
     var wave = sum - vec3<f32>(through);
@@ -46,10 +52,18 @@ fn film_fresnel(cosine: f32, f0: vec3<f32>, film: vec4<f32>) -> vec3<f32> {
     return clamp(light, vec3<f32>(0.0), one);
 }
 
+fn film_fresnel(cosine:f32,f0:vec3<f32>,film:vec4<f32>)->vec3<f32> {
+    return film_fresnel_at(cosine,f0,film,0.0);
+}
+
 // film_f0 folds the film into the reflectance the other lighting code
 // takes. It is exact for a mirror seen at this angle.
 fn film_f0(cosine: f32, f0: vec3<f32>, film: vec4<f32>) -> vec3<f32> {
+    return film_f0_at(cosine,f0,film,0.0);
+}
+
+fn film_f0_at(cosine:f32,f0:vec3<f32>,film:vec4<f32>,nm:f32)->vec3<f32> {
     let edge = min(pow(1.0 - cosine, 5.0), 0.9999);
-    let facing = (film_fresnel(cosine, f0, film) - edge) / (1.0 - edge);
+    let facing = (film_fresnel_at(cosine, f0, film,nm) - edge) / (1.0 - edge);
     return mix(f0, clamp(facing, vec3<f32>(0.0), vec3<f32>(1.0)), film.x);
 }

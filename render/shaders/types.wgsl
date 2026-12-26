@@ -25,6 +25,14 @@ struct Probe {
 };
 
 // Per-camera data: bind group 0 of every pass.
+struct RayOpening {
+    plane:vec4<f32>,
+    across:vec4<f32>,
+    upright:vec4<f32>,
+    transfer:mat4x4<f32>,
+    tint:vec4<f32>, // w: inactive, rectangle or ellipse
+};
+
 struct Frame {
     view_proj: mat4x4<f32>,
     view: mat4x4<f32>,
@@ -108,12 +116,16 @@ struct Frame {
     ray_light_count: u32, // includes the off-camera tail of the light buffer
     reservoir_bank: u32, // 0 disabled, 1 or 2 current write bank
     reservoir_seed: u32,
+    ray_particles: u32, // particle BVH word offset in the trace buffer
     climate: vec4<f32>, // wetness, snow, puddles, seconds
     immersion: vec4<f32>, // extinction and submerged fraction
     water_tint: vec4<f32>, // inscatter and water level
     display: vec4<f32>, // white / peak, peak / 80, UI / 80
     optics: vec4<f32>, // distortion, glare, metering, curves enabled
     tone_curve: array<vec4<f32>,17>,
+    plume_slots: array<vec4<u32>,2>, // point and spot shadow faces in the volume light grid
+    fire_slots: array<vec4<u32>,4>, // one-based cluster light for each radiant volume
+    openings: array<RayOpening,16>,
     fog_slots: array<vec4<u32>,4>, // four one-based shadow addresses per uniform row
     iris: vec4<f32>, // blade count, rotation, roundness, horizontal squeeze
     smoke_box: vec4<f32>,
@@ -144,7 +156,7 @@ struct Frame {
     grass_area: vec4<f32>, // trodden plants (grass.wgsl): XZ of the first cell's middle, cells per metre
     grass_info: vec4<u32>, // the first cell's place in bend_field, cells a side (0: none)
     grass_prior: vec4<f32>, // XZ of the same cell in the coordinates of the last frame
-    hair_info: vec4<u32>, // hair volumes (hair_volume.wgsl): where in ltc_table, how many, cells a side
+    hair_info: vec4<u32>, // hair volumes (hair_volume.wgsl): where in ltc_table, how many, cells a side. w: scene trace table
 };
 
 // A material's parameters: bind group 2.

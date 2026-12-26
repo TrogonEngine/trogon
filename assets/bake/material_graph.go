@@ -262,7 +262,7 @@ func (g *MaterialGraph) apply(m *assets.Material) error {
 		}
 		*dst = x
 	}
-	if g.Outputs["ior"] != 0 && m.GlassIOR > 0 || g.Outputs["opacity"] != 0 && m.BaseColor[3] < 1 && m.AlphaMode == assets.AlphaOpaque {
+	if g.Outputs["ior"] != 0 && m.GlassIOR > 0 || g.Outputs["opacity"] != 0 && (m.BaseColor[3] < 1 || m.Surface != nil && m.Surface.Outputs["opacity"] != 0) && m.AlphaMode == assets.AlphaOpaque {
 		m.AlphaMode = assets.AlphaBlend
 	}
 	return nil

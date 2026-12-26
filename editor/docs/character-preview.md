@@ -56,7 +56,7 @@ For translucent surfaces such as tinted glasses, use `alphaMode: "BLEND"`. Studi
 
 ## Limits
 
-The engine draws the preview on the GPU with an orthographic camera facing the front by default. It shows both sides of each triangle, vertex colors, and normal, metallic-roughness, occlusion and emissive maps that use the same coordinates as the base color. A part can use up to 128 joints and 16 active morphs. Texture transforms and shadows are outside this view; the [stage](character-studio.md) has shadows. Without a renderer, such as in tests, a software preview shows base colors only.
+The engine draws the preview on the GPU with an orthographic camera facing the front by default. It shows both sides of each triangle, vertex colors, and normal, metallic-roughness, occlusion and emissive maps that use the same coordinates as the base color. A part can use up to 128 joints and 16 active morphs. Studio applies `KHR_texture_transform` including the UV set override, scale, rotation and offset. Maps sharing that set use the first binding’s transform, as in the material importer. The [stage](character-studio.md) adds shadows. Without a renderer, such as in tests, a software preview shows base colors only.
 
 A **Schematic preview** warning identifies the source and cause when available. For example, `mesh/guide.gltf: Chassis: triangles 500400 / 500000` means adding that primitive would exceed the shared triangle limit by 400. Reduce geometry in the source export or change a part. A frame that exceeds a drawing limit can recover after zooming out, rotating, advancing the pose or resizing the panel. Preview failures leave the slot selection intact.
 

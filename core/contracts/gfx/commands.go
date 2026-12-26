@@ -169,6 +169,8 @@ type RenderPassDesc struct {
 // receive the physical device, device, command buffer and VkImages in
 // GENERAL layout, in the order of Storage. Restore GENERAL before returning.
 // Metal providers receive zero, MTLDevice, MTLCommandBuffer and MTLTextures.
+// DX12 providers receive zero, ID3D12Device, a graphics command list and
+// ID3D12Resource pointers in COPY_SOURCE. Restore COPY_SOURCE before returning.
 // Do not end, submit or retain the command buffer, or reenter the device.
 type NativeCompute struct {
 	Backend Backend

@@ -18,15 +18,17 @@ Set `temperature` on a scene light or sun to tint its colour by a lamp's colour 
 
 ## Tube lights
 
-A tube light (`gfx.LightTube`, `type: tube` on a scene light) is a glowing capsule: a neon sign, a strip lamp, a sabre. `Width` is its length, along the light's local X, and `Height` is its thickness. `Intensity` is what it sends straight out from its side, so the same tube made longer is not brighter far away. It lights all around, stretches its highlight along its length, and casts shadows from its centre with six faces, as soft as its outline is large. Something close to a long tube therefore has a shadow a little too hard along it.
+A tube light (`gfx.LightTube`, `type: tube` on a scene light) is a glowing capsule. `Width` is its length along the light's local X and `Height` is its diameter. `Intensity` measures emission straight out from its side. Lengthening it preserves brightness at a distance.
 
-Reflections and both kinds of probe light take tubes. Water and decals see a two-sided rectangle of the same size, which has no light at its thin edge. Fog takes tubes with `Volumetric` set, but leaves the other area lights out. Draw the glowing tube itself as an emissive mesh.
+When a tube is longer than four diameters and twelve shadow faces fit, the renderer averages two shadow cubes centred at the midpoints of the two halves. Shorter tubes and smaller budgets use a single six-face cube. Mapped shadows approximate partial coverage and can show steps at close range. Traced shadows sample the projected strip and visible end disc. Hybrid reflections use four samples, while path tracing varies the sample across paths.
+
+Reflections and both kinds of probe light take tubes. Water and decals see a two-sided rectangle of the same size, which has no light at its thin edge. Draw the glowing tube itself as an emissive mesh. Fog takes tubes, rectangles and discs with `Volumetric` set. For rectangles and discs the fog pass approximates the solid angle and scattering direction at four patches, respects sidedness and shares one shadow test per fog sample.
 
 ## Light channels
 
 Light channels say which lights reach which objects: a hero light that leaves the set alone, or a menu character lit apart from its room. There are eight, one per bit, in `Channels` on `gfx.Instance`, `gfx.Light` and the sun, and in `channels` on their scene components. A light reaches an object when they share a channel. Zero, the default, is every channel.
 
-An object outside a light's channels also casts none of its shadows. Reflections, per-pixel indirect light and the reference tracer light what their rays hit by the same rule. These ignore channels: ray-traced shadows (an object still blocks them), dynamic light probes, contact shadows, fog, water, particles and decals, which every light reaches.
+Ray-traced and mapped shadows skip blockers outside the light's channels. The reference tracer, reflections, per-pixel indirect light and dynamic probes apply the channel rule to directly lit hits. Set `dynamicgi.Surface.Channels` for proxy surfaces. Bounced radiance in a probe remains shared by all receivers. Contact shadows, fog, water, particles and decals ignore channels.
 
 The first frame with a channel, a tube, a colour picture or a moon builds a second variant of the materials and ray programs in use, in the background. Until it is ready, every light reaches everything and a tube shines as a two-sided rectangle. Other scenes pay nothing. A shadow map that leaves objects out is culled on the CPU.
 
@@ -36,7 +38,7 @@ The first frame with a channel, a tube, a colour picture or a moon builds a seco
 
 Its shadow maps are extra layers of the shadow atlas, one per cascade: 64 MiB with four at 2048 texels. The atlas grows the first time a scene has a moon with shadows, which rebuilds the views once. Turn those shadows on while loading, not in the middle of a shot. A device that cannot hold the layers logs a warning and lights without them.
 
-Surfaces, lit particles, water glitter, reflections and both kinds of indirect light take the moon. It lights clouds and volumetric fog as the sun does, with its shadows. It does not draw a disc in an authored sky or cast contact shadows. Its shadows are always maps, also when the sun's are ray traced. Room probes leave out a moon that casts shadows, as they capture no map for it.
+Surfaces, lit particles, water glitter, reflections and both kinds of indirect light take the moon. It lights clouds and volumetric fog as the sun does, with its shadows. It does not draw a disc in an authored sky or cast contact shadows. With ray tracing active, opaque PBR materials use a separate moon visibility ray even beyond the last cascade. A shadow-casting moon shares the intermediate visibility byte with the sun, four bits each before spatial filtering. Transparent materials, deep hair, water, particles and fog keep the maps. Room probes leave out a moon that casts shadows, as they capture no map for it.
 
 ## Capsule shadows
 
@@ -46,13 +48,13 @@ A character in the shade has no shadow map to ground it, and screen-space ambien
 
 A pass after ambient occlusion draws a box per capsule and multiplies the closed-form answer into the occlusion image, so it adds no noise and nothing to the material shaders. It took 0.55 ms at 1920x1080 on an RTX 3070 Ti for three characters of twelve capsules close to the camera, and less further away. A packet draws up to 1024 capsules; `RenderStats.Capsules` counts the ones left out.
 
-Capsules darken ambient light only, not lamps or the sun, and not water or particles. With ray tracing on, the contact part is left to the traced occlusion; with per-pixel indirect light they are off, as the traced light already sees the character. Palettes that the GPU animates have no joints on the CPU to place capsules with.
+Capsules darken ambient light only, not lamps or the sun, and not water or particles. With ray tracing on, the contact part is left to the traced occlusion; with per-pixel indirect light they are off, as the traced light already sees the character. `AddCapsules` retains the joint bindings. During pose playback the renderer samples the same clip on the CPU for actors with capsules and leaves the GPU joint buffer on the device.
 
 ## Projected light
 
 For a spot image, use `render.ProjectImage` with a Go image. For an IES Type C fixture, use `render.ParseIES` with the file bytes. It accepts `TILT=NONE` and returns a normalized distribution plus its peak candela. Use that peak as the initial light intensity. Rotationally symmetric, quadrant, half-circle and full-circle profiles are supported.
 
-Pass up to 64 distributions to `render.Config.Projectors` before creating a renderer. On a packet light, set `Projector` to the one-based index. Zero selects ordinary lighting. The raster PBR pass samples the 256 × 256 scalar distribution. The full map is specific to this pass. Keep the simple profile or pattern for other passes where appropriate.
+Pass up to 64 distributions to `render.Config.Projectors` before creating a renderer. On a packet light, set `Projector` to the one-based index. Zero selects ordinary lighting. Raster PBR, reflections, per-pixel GI and both path tracers sample the 256 × 256 scalar distribution. Other passes can use the simple profile or pattern.
 
 ## Colour pictures and screens
 
@@ -62,7 +64,7 @@ A light can also send out a colour picture, still or moving: a slide, a stained-
 
 On a screen, the light's colour comes from one blurred look at the picture, as in Heitz's method for textured polygonal lights. It follows smooth pictures closely. Next to a hard edge between two strong colours it mixes them a little too much.
 
-Surfaces, lit particles and volumetric fog show the picture. Reflections, dynamic light probes, water and decals get its average colour. The glowing screen itself is an ordinary emissive mesh with the same picture.
+Surfaces, lit particles and volumetric spot and point lights show the picture. Ray hits also sample it, including playback and live frame changes. A traced panel uses the nearest point and an angular blur. The ray buffer holds a second copy of the projector maps and filtered pictures after material tiles. If the combined data exceeds the device storage limit, rays use mean picture colours and skip the scalar map. Dynamic probes, water and decals use mean colours. The glowing screen itself is an ordinary emissive mesh with the same picture.
 
 `go run ./cmd/lights -out captures` draws every kind of light on this page next to the same scene without it.
 

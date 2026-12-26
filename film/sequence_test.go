@@ -8,9 +8,11 @@ import (
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -120,6 +122,56 @@ func checkBatch(t *testing.T, backend gfx.Backend) {
 		t.Fatal("accepted incompatible batch")
 	}
 	t.Log("3 frames, two subframes each, reproduced damaged EXR", len(a))
+	original := job
+	job.Samples, job.Adaptive, job.TemporalDenoise = 16, .03, true
+	dir = t.TempDir()
+	path = filepath.Join(dir, "00000001.exr")
+	run()
+	temporal := read()
+	layers := readChannels(t, temporal, 64, 48)
+	for _, count := range layers["Samples"] {
+		if n := math.Float32bits(count); n < 24 || n > 32 {
+			t.Fatal("wrong shutter sample count", n)
+		}
+	}
+	if len(layers["Samples"]) != 64*48 || len(layers["Raw.R"]) != 64*48 {
+		t.Fatal("missing adaptive temporal channels")
+	}
+	if err := os.Truncate(path, 12); err != nil {
+		t.Fatal(err)
+	}
+	run()
+	if !bytes.Equal(temporal, read()) {
+		t.Fatal("temporal resume depends on earlier render order")
+	}
+	job.CompressEXR = true
+	dir = t.TempDir()
+	path = filepath.Join(dir, "00000001.exr")
+	run()
+	compressed := read()
+	packed := readChannels(t, compressed, 64, 48)
+	for name, values := range layers {
+		if !slices.Equal(values, packed[name]) {
+			t.Fatal("ZIP changed", name)
+		}
+	}
+	t.Log("temporal EXR sizes", len(temporal), len(compressed))
+	if err := os.Truncate(path, 12); err != nil {
+		t.Fatal(err)
+	}
+	run()
+	if !bytes.Equal(compressed, read()) {
+		t.Fatal("compressed resume changed bytes")
+	}
+	path = filepath.Join(dir, "00000002.exr")
+	cut := readChannels(t, read(), 64, 48)
+	for _, ch := range []string{"R", "G", "B"} {
+		if !slices.Equal(cut[ch], cut["Raw."+ch]) {
+			t.Fatal("reused history on cut", ch)
+		}
+	}
+	job = original
+	checkRollingShutter(t, s, r, p)
 	job.First, job.Last, job.Samples = 1, 1, 16
 	job.Spectral, job.ThinLens = true, true
 	s.Lens.Iris = gfx.Iris{Blades: 5, Squeeze: 1.5}
@@ -128,6 +180,106 @@ func checkBatch(t *testing.T, backend gfx.Backend) {
 	run()
 	if b := read(); len(b) != len(a) || bytes.Equal(a, b) {
 		t.Fatal("spectral thin-lens EXR", len(b))
+	}
+
+	// A glass ball focuses sunlight onto the moving cube. Compare the
+	// same subframes, then reproduce the map after a damaged output.
+	ball, err := r.CreateMesh(testscene.SphereMesh(24, 48))
+	if err != nil {
+		t.Fatal(err)
+	}
+	white := mgl32.Vec4{1, 1, 1, 1}
+	glass, err := r.CreateMaterial(&gfx.MaterialDesc{Alpha: gfx.AlphaBlend, Params: gfx.MaterialParams{
+		BaseColor: white, GlassIOR: 1.5, Optics: gfx.MaterialOptics{SolidGlass: true, AbbeNumber: 15},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Instances = append(p.Instances, gfx.Instance{Mesh: ball, Material: glass, Color: white,
+		Transform: mgl32.Translate3D(-.95, 0, -1.55).Mul4(mgl32.Scale3D(.43, .43, .43))})
+	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{.6, 0, -.8}, Color: white.Vec3(), Shadows: true}
+	job.SceneKey = "glass"
+	dir = t.TempDir()
+	path = filepath.Join(dir, "00000001.exr")
+	run()
+	straight := read()
+	job.Caustics = render.ReferenceCaustics{Photons: 1 << 15, Radius: .08}
+	if s.Run(t.Context(), r, p, dir, job) == nil {
+		t.Fatal("resumed a frame without its photon map")
+	}
+	dir = t.TempDir()
+	path = filepath.Join(dir, "00000001.exr")
+	run()
+	focused := read()
+	if bytes.Equal(straight, focused) {
+		t.Fatal("caustics had no effect on the EXR")
+	}
+	if err := os.Truncate(path, 12); err != nil {
+		t.Fatal(err)
+	}
+	run()
+	if !bytes.Equal(focused, read()) {
+		t.Fatal("photon map changed on resume")
+	}
+	t.Log("spectral caustics with thin lens reproduced exactly")
+
+	job.DenoisePasses = 4
+	if s.Run(t.Context(), r, p, dir, job) == nil {
+		t.Fatal("reused unfiltered output for denoising")
+	}
+	dir = t.TempDir()
+	path = filepath.Join(dir, "00000001.exr")
+	run()
+	denoised := read()
+	plain, clean := readChannels(t, focused, 64, 48), readChannels(t, denoised, 64, 48)
+	for _, name := range []string{"Z", "ID", "N.X", "N.Y", "N.Z", "Motion.X", "Motion.Y", "Raster.R", "Raster.G", "Raster.B"} {
+		if !slices.Equal(plain[name], clean[name]) {
+			t.Fatal("extra captures changed", name)
+		}
+	}
+	changed := 0
+	for _, name := range []string{"R", "G", "B"} {
+		for k, value := range clean[name] {
+			raw := clean["Raw."+name][k]
+			if raw != clean["Direct."+name][k]+clean["Indirect."+name][k]+clean["Emission."+name][k] {
+				t.Fatal("wrong raw sum", name, k)
+			}
+			if d := value - raw; d < -1e-5 || d > 1e-5 {
+				changed++
+			}
+		}
+	}
+	if changed == 0 {
+		t.Fatal("no filtered indirect light")
+	}
+	if err := os.Truncate(path, 12); err != nil {
+		t.Fatal(err)
+	}
+	run()
+	if !bytes.Equal(denoised, read()) {
+		t.Fatal("denoised frame changed on resume")
+	}
+	t.Log("reproduced denoised spectral frame, changed RGB components", changed)
+
+	// A single filtered capture keeps the same paths, photon map and
+	// shutter samples as an unfiltered one. Match all original channels.
+	job.DenoisePasses, job.Samples = 0, 32
+	dir = t.TempDir()
+	path = filepath.Join(dir, "00000001.exr")
+	run()
+	plain = readChannels(t, read(), 64, 48)
+	job.DenoisePasses = 1
+	dir = t.TempDir()
+	path = filepath.Join(dir, "00000001.exr")
+	run()
+	clean = readChannels(t, read(), 64, 48)
+	for name, values := range plain {
+		if name == "R" || name == "G" || name == "B" {
+			name = "Raw." + name
+		}
+		if !slices.Equal(values, clean[name]) {
+			t.Fatal("single-pass denoising changed", name)
+		}
 	}
 }
 

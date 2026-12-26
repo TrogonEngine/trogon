@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
@@ -84,6 +85,8 @@ func frame(p *gfx.FramePacket, w, h int, yaw, pitch float64) error {
 
 func run() (err error) {
 	input := flag.String("in", "", "Gaussian PLY or .splat, default is a procedural trefoil")
+	resident := flag.Bool("resident", true, "keep packed PLY in VRAM (including the procedural demo)")
+	pack := flag.String("pack", "", "save compressed PLY and preview the result")
 	out := flag.String("out", "splats.png", "output PNG")
 	w := flag.Int("width", 960, "output width in pixels")
 	h := flag.Int("height", 800, "output height in pixels")
@@ -96,16 +99,50 @@ func run() (err error) {
 	if !strings.EqualFold(filepath.Ext(*out), ".png") {
 		return fmt.Errorf("output must be a .png file")
 	}
-	cloud, err := load(*input)
+	var packed []byte
+	var cloud []render.Gaussian
+	if *resident && *pack == "" && strings.EqualFold(filepath.Ext(*input), ".ply") {
+		packed, err = os.ReadFile(*input)
+		if err == nil && !bytes.Contains(packed[:min(len(packed), 65536)], []byte("element chunk ")) {
+			cloud, err = render.DecodeGaussianPLY(packed)
+			packed = nil
+		}
+	} else {
+		cloud, err = load(*input)
+	}
 	if err != nil {
 		return err
 	}
-	var p gfx.FramePacket
-	if err := render.AppendGaussians(&p, cloud); err != nil {
-		return err
+	if *pack != "" {
+		if !strings.EqualFold(filepath.Ext(*pack), ".ply") {
+			return fmt.Errorf("packed output must be a .ply file")
+		}
+		data, err := render.EncodeCompressedPLY(cloud)
+		if err != nil {
+			return err
+		}
+		packed = data
+		if !*resident {
+			cloud, err = render.DecodeGaussianPLY(data)
+			if err != nil {
+				return err
+			}
+		}
+		f, err := os.OpenFile(*pack, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+		if err != nil {
+			return err
+		}
+		_, err = f.Write(data)
+		if err = errors.Join(err, f.Close()); err != nil {
+			return err
+		}
+		fmt.Printf("%s, %d packed bytes\n", *pack, len(data))
 	}
-	if err := frame(&p, *w, *h, *yaw, *pitch); err != nil {
-		return err
+	if *resident && *pack == "" && *input == "" {
+		packed, err = render.EncodeCompressedPLY(cloud)
+		if err != nil {
+			return err
+		}
 	}
 	dev, err := wgpu.Open(wgpu.Config{Backend: gfx.Backend(os.Getenv("GOD3_GFX_BACKEND"))})
 	if err != nil {
@@ -117,6 +154,20 @@ func run() (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, r.Close()) }()
+	var p gfx.FramePacket
+	if *resident && len(packed) > 0 {
+		id, err := r.AppendCompressedPLY(&p, packed)
+		if err != nil {
+			return err
+		}
+		defer r.DestroyTexture(id)
+		fmt.Printf("packed VRAM %d bytes + %d bytes of sorted indices\n", dev.Bytes(id.Resource()), 4*len(p.Billboards))
+	} else if err := render.AppendGaussians(&p, cloud); err != nil {
+		return err
+	}
+	if err := frame(&p, *w, *h, *yaw, *pitch); err != nil {
+		return err
+	}
 	if err := r.PrewarmBuiltins(); err != nil {
 		return err
 	}

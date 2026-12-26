@@ -32,6 +32,54 @@ func TestGlassCoverageRecord(t *testing.T) {
 	}
 }
 
+func TestReferenceGlassFrost(t *testing.T) {
+	if testing.Short() || !gfx.Backend(os.Getenv("GOD3_GFX_BACKEND")).DesktopCompute() {
+		t.Skip("desktop GPU")
+	}
+	s := newStage(t, 41, 21, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true, HardwareRayQueries: true})
+	white := mgl32.Vec4{1, 1, 1, 1}
+	cube := s.mesh(testscene.CubeMesh())
+	quad := s.mesh(testscene.QuadMesh())
+	s.p.Instances = []gfx.Instance{
+		{Color: white},
+		{Mesh: cube, Color: white, Material: s.surface(gfx.MaterialParams{BaseColor: white, Emissive: white.Vec3()}), Transform: mgl32.Translate3D(-5, 0, -6).Mul4(mgl32.Scale3D(5, 6, .1))},
+	}
+	for _, solid := range []bool{false, true} {
+		pane := &s.p.Instances[0]
+		pane.Mesh = quad
+		pane.Transform = mgl32.Translate3D(0, 0, -2).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(4, 1, 4))
+		if solid {
+			pane.Mesh = cube
+			pane.Transform = mgl32.Translate3D(0, 0, -2).Mul4(mgl32.Scale3D(4, 4, .1))
+		}
+		measure := func(rough float32) (float32, float32) {
+			pane.Material = s.surface(gfx.MaterialParams{BaseColor: white, GlassIOR: 1.5, Thickness: .2, Roughness: rough, Optics: gfx.MaterialOptics{SolidGlass: solid}})
+			f := captureCaustics(t, s, ReferenceSettings{Samples: 256, Bounces: 6, Centred: true, Seed: 31, ResetHistory: true})
+			var edge, total float32
+			for y := 5; y <= 15; y++ {
+				for x := 12; x <= 28; x++ {
+					c := f.Pixels[y*41+x].Beauty()[0]
+					if !(c >= 0 && c <= 1.1) {
+						t.Fatal("invalid transmitted light", x, y, c)
+					}
+					total += c
+					if x == 21 {
+						edge += c
+					}
+				}
+			}
+			return edge / 11, total
+		}
+		a, base := measure(0)
+		b, _ := measure(.3)
+		c, energy := measure(.55)
+		t.Logf("solid=%v edge %.4f %.4f %.4f energy %.4f", solid, a, b, c, energy/base)
+		if a > .01 || b <= a+.01 || c <= b+.01 || !(energy/base > .7 && energy/base < 1.1) {
+			t.Fatal("frosted edge or energy")
+		}
+	}
+}
+
 func TestReferenceGlassAbsorption(t *testing.T) {
 	if testing.Short() || !gfx.Backend(os.Getenv("GOD3_GFX_BACKEND")).DesktopCompute() {
 		t.Skip("desktop GPU")
@@ -83,6 +131,55 @@ func TestReferenceGlassAbsorption(t *testing.T) {
 	p.Instances[0].Material = s.surface(glass)
 	if blocked := trace(2).Beauty(); clear.Sub(white.Vec3()).Len() > .001 || blocked.LenSqr() != 0 {
 		t.Fatal("total internal reflection", clear, blocked)
+	}
+}
+
+func TestReferenceGlassFresnel(t *testing.T) {
+	if testing.Short() || !gfx.Backend(os.Getenv("GOD3_GFX_BACKEND")).DesktopCompute() {
+		t.Skip("desktop GPU")
+	}
+	s := newStage(t, 9, 9, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true, HardwareRayQueries: true})
+	white := mgl32.Vec4{1, 1, 1, 1}
+	cube := s.mesh(testscene.CubeMesh())
+	panel := func(z float32, glow mgl32.Vec3) gfx.Instance {
+		return gfx.Instance{
+			Mesh: cube, Color: white, Transform: mgl32.Translate3D(0, 0, z).Mul4(mgl32.Scale3D(8, 8, .1)),
+			Material: s.surface(gfx.MaterialParams{BaseColor: mgl32.Vec4{0, 0, 0, 1}, Emissive: glow}),
+		}
+	}
+	// Along the centre ray the red panel is visible only by reflection
+	// and the green one only by transmission. Stop before a second exit.
+	s.p.Instances = []gfx.Instance{{Color: white}, panel(3, mgl32.Vec3{1, 0, 0}), panel(-6, mgl32.Vec3{0, 1, 0})}
+	for _, solid := range []bool{false, true} {
+		in := &s.p.Instances[0]
+		in.Material = s.surface(gfx.MaterialParams{BaseColor: white, GlassIOR: 1.5, Optics: gfx.MaterialOptics{SolidGlass: solid}})
+		in.Transform = mgl32.Translate3D(0, 0, -3)
+		in.Mesh = cube
+		const r = .04 // ((1.5-1)/(1.5+1))²
+		want := mgl32.Vec3{r, (1 - r) * (1 - r), 0}
+		if !solid {
+			in.Mesh = s.mesh(testscene.QuadMesh())
+			in.Transform = in.Transform.Mul4(mgl32.HomogRotate3DX(math.Pi / 2))
+			want = mgl32.Vec3{2 * r / (1 + r), (1 - r) / (1 + r), 0}
+		}
+		for _, spectral := range []bool{false, true} {
+			for _, n := range []int{8, 13, 16, 19} {
+				c := ReferenceSettings{Samples: n, Spectral: spectral, Bounces: 3, Seed: uint32(11 * n), Centred: true, DenoisePasses: 1}
+				if spectral {
+					c.Samples *= 16
+				}
+				s.p.Frame++
+				f, err := s.r.TraceReference(t.Context(), s.p, c)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, got := range []mgl32.Vec3{f.Pixels[40].Beauty(), f.Denoised[40]} {
+					if !finite(got[:]...) || got.Sub(want).Len() > .001 {
+						t.Fatalf("solid=%t spectral=%t paths=%d got %v, want %v", solid, spectral, c.Samples, got, want)
+					}
+				}
+			}
+		}
 	}
 }
 

@@ -5,6 +5,7 @@ package wgpu
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/gogpu/gputypes"
 	gw "github.com/trogonengine/gpu"
@@ -21,7 +22,7 @@ type raySceneRef struct{ scene *gw.RayScene }
 func (r raySceneRef) release() { r.scene.Release() }
 
 func supportsRayQueries(backend gfx.Backend, features gputypes.Features, limits gputypes.Limits) bool {
-	return backend == gfx.BackendVulkan && features.Contains(gputypes.FeatureRayQuery) &&
+	return backend.DesktopCompute() && features.Contains(gputypes.FeatureRayQuery) &&
 		limits.MaxBlasGeometryCount != 0 && limits.MaxBlasPrimitiveCount != 0 &&
 		limits.MaxTlasInstanceCount != 0 && limits.MaxAccelerationStructuresPerShaderStage != 0
 }
@@ -38,7 +39,7 @@ func (d *Device) checkRayQueries() error {
 		return gfx.ErrClosed
 	}
 	if !supportsRayQueries(d.caps.Backend, d.dev.Features(), d.dev.Limits()) {
-		return fmt.Errorf("%w: Vulkan acceleration structures unavailable", gfx.ErrUnsupported)
+		return fmt.Errorf("%w: %s acceleration structures unavailable", gfx.ErrUnsupported, d.caps.Backend)
 	}
 	return nil
 }
@@ -89,7 +90,7 @@ func (d *Device) CreateRayGroup(layout gfx.BindGroupLayoutID, geometry []gfx.Ray
 // CreateRayGroupCached shares unchanged geometry and updates changed
 // structures into separate storage so older groups remain usable.
 func (d *Device) CreateRayGroupCached(layout gfx.BindGroupLayoutID, geometry []gfx.RayGeometry, instances []gfx.RayInstance, previous gfx.BindGroupID, reuse []uint32) (gfx.BindGroupID, error) {
-	return d.createRayGroup(layout, geometry, instances, previous, reuse, nil)
+	return d.createRayGroup(layout, geometry, instances, previous, reuse, nil, nil)
 }
 
 // CreateRayGroupPatched keeps unchanged instance records on the device.
@@ -98,10 +99,10 @@ func (d *Device) CreateRayGroupPatched(layout gfx.BindGroupLayoutID, geometry []
 	if len(slots) == 0 {
 		return 0, fmt.Errorf("%w: empty ray patch", gfx.ErrUnsupported)
 	}
-	return d.createRayGroup(layout, geometry, instances, previous, nil, slots)
+	return d.createRayGroup(layout, geometry, instances, previous, nil, slots, nil)
 }
 
-func (d *Device) createRayGroup(layout gfx.BindGroupLayoutID, geometry []gfx.RayGeometry, instances []gfx.RayInstance, previous gfx.BindGroupID, reuse, slots []uint32) (gfx.BindGroupID, error) {
+func (d *Device) createRayGroup(layout gfx.BindGroupLayoutID, geometry []gfx.RayGeometry, instances []gfx.RayInstance, previous gfx.BindGroupID, reuse, slots []uint32, timestamps *gw.QuerySet) (gfx.BindGroupID, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if err := d.checkRayQueries(); err != nil {
@@ -137,7 +138,9 @@ func (d *Device) createRayGroup(layout gfx.BindGroupLayoutID, geometry []gfx.Ray
 	}
 	var scene *gw.RayScene
 	var err error
-	if slots != nil {
+	if timestamps != nil {
+		scene, err = any(d.dev).(timedRayBuilder).CreateRaySceneTimed(parts, placements, source, reuse, slots, timestamps)
+	} else if slots != nil {
 		scene, err = d.dev.CreateRayScenePatched(parts, placements, source, slots)
 	} else {
 		scene, err = d.dev.CreateRaySceneCached(parts, placements, source, reuse)
@@ -160,4 +163,30 @@ func (d *Device) createRayGroup(layout gfx.BindGroupLayoutID, geometry []gfx.Ray
 		return 0, fmt.Errorf("wgpu: ray group: %w", err)
 	}
 	return gfx.BindGroupID(d.bindGroups.Insert(bindGroupObj{g: group, rays: raySceneRef{scene}})), nil
+}
+
+// The optional driver extension writes four timestamps into the same
+// command buffer as the acceleration builds. Resolve after submission.
+type timedRayBuilder interface {
+	CreateRaySceneTimed([]gw.RayGeometry, []gw.RayInstance, *gw.RayScene, []uint32, []uint32, *gw.QuerySet) (*gw.RayScene, error)
+}
+
+// CreateRayGroupTimed returns a live group on timing readback failure.
+func (d *Device) CreateRayGroupTimed(layout gfx.BindGroupLayoutID, geometry []gfx.RayGeometry, instances []gfx.RayInstance, previous gfx.BindGroupID, reuse, slots []uint32) (gfx.BindGroupID, [2]time.Duration, error) {
+	var times [2]time.Duration
+	if _, ok := any(d.dev).(timedRayBuilder); !ok || !d.Caps().Features.Has(gfx.FeatureTimestampQuery) {
+		return 0, times, gfx.ErrUnsupported
+	}
+	q, err := d.newTimestampBatch(2)
+	if err != nil {
+		return 0, times, err
+	}
+	defer q.release()
+	group, err := d.createRayGroup(layout, geometry, instances, previous, reuse, slots, q.set)
+	if err != nil {
+		return 0, times, err
+	}
+	q.next = 4
+	_, err = d.resolveTimings(&gfx.CommandList{}, q, times[:], float64(d.queue.GetTimestampPeriod()))
+	return group, times, err
 }

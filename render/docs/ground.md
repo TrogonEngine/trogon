@@ -42,9 +42,9 @@ Each pin holds a vertex to one of the frame's attachments: a pole, a hand, or th
 
 The solver takes fixed ticks of 1/120 s with four steps each, whatever the frame rate is, and looks ahead by the rest of a tick when it draws. The threads, their diagonals and the bending each have a stiffness in physical units, and the way to the nearest pin along the sheet is a hard limit. So a fine sheet does not sag like rubber. Threads give way when they are pushed together, because real ones buckle in waves that are smaller than a cell.
 
-Use a grid of even cells. A cell of 2 to 3 cm is enough for clothes. A mesh with a fan around one point is refused. `SelfCollision` keeps the folds apart by three quarters of a cell, so a coarse sheet looks thick where it lies on itself. A fast body can still pass through a sheet if it moves more than its own radius in a step of 2 ms.
+Use a grid of even cells. A cell of 2 to 3 cm is enough for clothes. A mesh with a fan around one point is refused. `SelfCollision` keeps the folds apart by three quarters of a cell, so a coarse sheet looks thick where it lies on itself. Each solver sweeps fast particles against moving and rotating rounded boxes, capsules and spheres for up to 24 iterations. This covers vertex contacts. Bodies small enough to pass between vertices can still slip through. Self-collision is discrete.
 
-Set `DoubleSided` on the material. Shadows, motion vectors and hardware ray tracing follow the sheet. Ray tracing without hardware support, and probes baked on the processor, see a sheet that is solved on the GPU as it was at the start: set `Processor` if that matters. The renderer does not know the exact bounds. A pinned sheet is culled by the longest way from its first pin, and a loose one by `Reach`.
+Set `DoubleSided` on the material. Shadows, motion vectors and ray tracing follow the sheet. Portable traversal reads back a changed GPU pose once before use. Set `Processor` to avoid the readback or to update processor-baked probes. The renderer does not know the exact bounds. A pinned sheet is culled by the longest way from its first pin, and a loose one by `Reach`.
 
 In a scene, `gfx.cloth` beside a `gfx.mesh_instance` makes a sheet of its mesh. A box pins it to its entity, which can be a child of anything that moves. `gfx.cloth_collider` marks the bodies that push it.
 
@@ -70,7 +70,7 @@ The recorder prints a foot where it comes to rest, and draws an unbroken line un
 
 `Relief` uses the [displacement](materials.md#displacement) of the renderer, so it follows its limits: Vulkan, DX12 and Metal, a mesh without skin or targets, and at most 262,144 triangles. Give a large ground a grid of cells of a metre or less, as an edge gets 64 segments at most. The displaced mesh only replaces the original while tracks are near. Without `Relief` the tracks change the light and the material only. Rays see the ground `Depth` lower than it is, so that the floor of a track does not lie under it. Other backends show no tracks.
 
-The map has `Config.TrailGrid` cells a side, 1024 by default, with 8 bytes each. It is made when a packet first has a field. A field of 25 m has cells of 2.4 cm, which show a shoe but not its pattern. Tracks that leave the square are gone. A track is on one level: it does not show on a floor more than a metre above or below.
+The map has `Config.TrailGrid` cells a side, 1024 by default, with 8 bytes each. It is made when a packet first has a field. A field of 25 m has cells of 2.4 cm, which show a shoe but not its pattern. By default tracks that leave the square are discarded. Set `Config.TrailCacheBlocks` to keep offscreen blocks of 16 × 16 cells in GPU memory. For example, 4096 blocks cost 8 MiB and cover the area of another default map. As the field moves, outgoing and incoming blocks exchange storage. Wind and fill continue offscreen. The bounded archive reuses slots in rotation when necessary. A change of `Reset`, disabling the field or resizing it clears the archive. A track is on one level: it does not show on a floor more than a metre above or below.
 
 In a scene, `gfx.tracks` makes the field around the camera, and `gfx.track_source` marks what presses. Put it on an entity at the sole of each foot or under each wheel.
 
@@ -93,7 +93,7 @@ Each cell of a square around the camera has a spring. `Swing`, `Damping` and `Re
 
 In a scene, a material file has `"wind": {"bend": 0.2, "flutter": 0.02, "push": 4}`, `gfx.grass` makes the field around the camera, and `gfx.grass_pusher` goes on shins, wheels and stones.
 
-A pusher works on everything above and below it: leave out those that are high in the air. Ray tracing sees the plants upright.
+Pusher height follows the vertical motion of its centre. The shader compares each blade from root to vertex with the pusher radius and a 14 cm falloff. A bridge above the plants leaves them upright. One spring and contact height are stored per cell, so a new contact on a different floor replaces the earlier one. Ray tracing sees the plants upright.
 
 115,000 blades with a walker and a ball take 0.1 ms more of the GPU and 0.4 ms more of the CPU on an RTX 3070 Ti at 1920x1080.
 
@@ -112,6 +112,6 @@ packet.HairVolumes = append(packet.HairVolumes, gfx.HairVolume{Center: head, Rot
 
 Compute passes count the triangles of the hair in 64 cells a side (`Config.HairGrid`), with their skin and morph targets, and follow the light of the sun, the moon and the surroundings through them. Lamps are followed in the lit pass, with fewer steps. Solid meshes in the cube shade the hair too. The cells are counted again only when something in the cube or the light moves. For that the shadow map is asked at the side of the cube, so a hat or a wall outside still shades the hair.
 
-This needs Vulkan, DX12 or Metal, and opaque or masked strands with the built-in surface. The four volumes nearest to the camera count, and the rest draws as before. Meshes that are more than 16 times as large as the cube, and surfaces with relief, do not shade the hair in it. The volumes take 11 MB, from the first one on.
+This needs Vulkan, DX12 or Metal, and opaque or masked strands with the built-in surface. The table reserves four volumes initially and grows in groups of four to 16 as memory allows. The nearest heads take priority when capacity runs out. Meshes that are more than 16 times as large as the cube, and surfaces with relief, do not shade the hair in it. At 64 cells per side each additional volume costs 2 MiB.
 
 Two heads with 1.3 million triangles of hair each take 1.5 ms on an RTX 3070 Ti at 1920x1080: 1.3 ms to count and 0.2 ms to shade. Heads that hold still cost only the latter.

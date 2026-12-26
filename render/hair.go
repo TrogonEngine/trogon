@@ -26,10 +26,10 @@ import (
 const DefaultHairGrid = 64
 
 const (
-	hairHeader = 256     // bytes before the volumes in the table, four vec4 each
-	hairInput  = 1 << 21 // triangles that one mesh may have if it is not hair
-	hairSample = 1 << 17 // triangles of hair that are counted, each for some more
-	hairSolid  = 8       // how much hair a skin counts as
+	hairHeader = gfx.MaxHairVolumes * 64 // bytes before the volumes in the table, four vec4 each
+	hairInput  = 1 << 21                 // triangles that one mesh may have if it is not hair
+	hairSample = 1 << 17                 // triangles of hair that are counted, each for some more
+	hairSolid  = 8                       // how much hair a skin counts as
 	// Light meets a round strand with a quarter of its surface.
 	hairFace = .25
 )
@@ -52,6 +52,8 @@ type hairBody struct {
 }
 
 type hairVolumes struct {
+	capacity     int
+	starts       [gfx.MaxHairVolumes]uint32 // offsets in vec4s, even if other tables grow between frames
 	failed       bool
 	side         int
 	offset       uint32 // in ltc_table, in vec4s
@@ -130,9 +132,13 @@ func (h *hairVolumes) init(r *Renderer) error {
 	if h.grid, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: "hair.cells", Size: cells, Usage: gfx.BufferStorage, Tag: gfx.MemProbe}); err != nil {
 		return err
 	}
-	first, err := r.extendTable(hairHeader + gfx.MaxHairVolumes*cells)
+	h.capacity = 4
+	first, err := r.extendTable(hairHeader + uint64(h.capacity)*cells)
 	if err != nil {
 		return err
+	}
+	for i := range h.capacity {
+		h.starts[i] = uint32((first + hairHeader + uint64(i)*cells) / 16)
 	}
 	h.side, h.offset, h.seed, h.meshes = side, uint32(first/16), maphash.MakeSeed(), make(map[hairPart]hairMesh)
 	return nil
@@ -197,13 +203,30 @@ func (h *hairVolumes) prepare(r *Renderer, p *gfx.FramePacket) error {
 	if h.side == 0 {
 		return nil
 	}
-	if len(h.volumes) > gfx.MaxHairVolumes && len(p.Views) > 0 {
+	if want := min(len(h.volumes), gfx.MaxHairVolumes); want > h.capacity {
+		// Grow in groups of four. Keep the smaller grid working on devices
+		// where the storage binding cannot accommodate the entire crowd.
+		cells := uint64(h.side * h.side * h.side * 8)
+		limit, used := r.cullLimit(), r.dev.Bytes(r.shared.ltc.Resource())
+		n := min(uint64((want+3)&^3-h.capacity), (limit-min(used, limit))/cells, r.StreamingHeadroom()/cells)
+		if n > 0 {
+			first, err := r.extendTable(n * cells)
+			if err != nil {
+				return err
+			}
+			for j := range n {
+				h.starts[h.capacity] = uint32((first + j*cells) / 16)
+				h.capacity++
+			}
+		}
+	}
+	if len(h.volumes) > h.capacity && len(p.Views) > 0 {
 		eye := p.Views[0].View.Inv().Col(3).Vec3()
 		slices.SortStableFunc(h.volumes, func(a, b gfx.HairVolume) int {
 			return cmp.Compare(a.Center.Sub(eye).LenSqr(), b.Center.Sub(eye).LenSqr())
 		})
 	}
-	h.volumes = h.volumes[:min(len(h.volumes), gfx.MaxHairVolumes)]
+	h.volumes = h.volumes[:min(len(h.volumes), h.capacity)]
 	h.count = len(h.volumes)
 	return nil
 }
@@ -271,8 +294,8 @@ func (h *hairVolumes) encode(r *Renderer, p *gfx.FramePacket) error {
 			row := cells.Row(k)
 			head = append(head, row[:]...)
 		}
-		head = append(head, 0, 0, 0, 0)
-		pass := gpuHairPass{Info: [4]uint32{h.offset*4 + hairHeader/4 + uint32(2*i*h.side*h.side*h.side), uint32(h.side)}}
+		head = append(head, math.Float32frombits(h.starts[i]), 0, 0, 0)
+		pass := gpuHairPass{Info: [4]uint32{h.starts[i] * 4, uint32(h.side)}}
 		pass.Sun = lightWay(&cells, p.Sun.Direction, p.Sun.Color)
 		if p.Moon.Color != (mgl32.Vec3{}) {
 			pass.Moon = lightWay(&cells, p.Moon.Direction, p.Moon.Color)

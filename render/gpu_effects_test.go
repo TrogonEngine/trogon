@@ -177,3 +177,44 @@ func checkParticleLighting(t *testing.T) {
 		t.Fail()
 	}
 }
+
+func TestVulkanVolumeSparks(t *testing.T) {
+	s := volumeStage(t, Config{AntiAliasing: AAOff})
+	if !s.r.dev.Caps().Features.Has(gfx.FeatureIndirectFirstInstance) {
+		t.Skip("needs first instance")
+	}
+	id := s.volume(block(t, 2, gfx.VolumePoint{Density: 1}))
+	s.p.Volumes = []gfx.Volume{{Volume: id, Albedo: mgl32.Vec3{1e-6, 1e-6, 1e-6}, Transform: mgl32.Translate3D(0, 0, -4)}}
+	s.p.GPUEmitters = []gfx.GPUEmitter{{Seed: 13, Count: 1, Burst: true, Lifetime: 120, Start: mgl32.Vec2{.45, .45}, End: mgl32.Vec2{.45, .45}, Color: mgl32.Vec4{1, 0, 0, 1}}}
+	e := &s.p.GPUEmitters[0]
+	s.p.Tick = 2
+	read := func(z float32) float32 {
+		e.Origin[2] = z
+		c := s.settle(2)[32*64+32]
+		return c[0] - c[2]
+	}
+	near, middle, far := read(-2.5), read(-4), read(-5.5)
+	t.Logf("spark red excess %.3f near, %.3f middle, %.3f far", near, middle, far)
+	if near < .4 || middle < .25*near || middle > .5*near || far > .22*near || far < .07*near {
+		t.Fatal("spark did not attenuate with depth")
+	}
+	e.Count, e.Spread = 256, mgl32.Vec3{0, 0, 1.5}
+	read(-4)
+	b := &s.r.views[0].effects
+	commands := make([]byte, 32*(plumeSlabs+1))
+	if err := s.r.dev.(gfx.BufferReader).ReadBuffer(b.args, 32, commands); err != nil {
+		t.Fatal(err)
+	}
+	end := uint32(256)
+	for j := 0; j <= plumeSlabs; j++ {
+		d := commands[j*32:]
+		n, first := binary.LittleEndian.Uint32(d[4:]), binary.LittleEndian.Uint32(d[12:])
+		if n == 0 || first+n != end {
+			t.Fatalf("slice %d gives [%d,%d), want end %d", j, first, first+n, end)
+		}
+		end = first
+	}
+	if end != 0 {
+		t.Fatalf("%d undrawn", end)
+	}
+}

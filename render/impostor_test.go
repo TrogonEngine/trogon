@@ -55,6 +55,10 @@ func lopsided(t *testing.T) []render.ImpostorPart {
 }
 
 func newImpostorFixture(t *testing.T, cfg render.Config) *impostorFixture {
+	return impostorWithWind(t, cfg, gfx.WindBend{})
+}
+
+func impostorWithWind(t *testing.T, cfg render.Config, wind gfx.WindBend) *impostorFixture {
 	t.Helper()
 	backend := gfx.Backend(os.Getenv("GOD3_GFX_BACKEND"))
 	if backend == "" {
@@ -83,6 +87,9 @@ func newImpostorFixture(t *testing.T, cfg render.Config) *impostorFixture {
 		t.Fatal(err)
 	}
 	f := &impostorFixture{t: t, r: r, parts: lopsided(t)}
+	for i := range f.parts {
+		f.parts[i].Material.Wind = wind
+	}
 	white := mgl32.Vec4{1, 1, 1, 1}
 	for i, p := range f.parts {
 		mesh, err := r.CreateMesh(p.Mesh)
@@ -524,5 +531,89 @@ func BenchmarkImpostorForest(b *testing.B) {
 				b.Fatal(err)
 			}
 		})
+	}
+}
+
+func TestImpostorViewBoundary(t *testing.T) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("requires Vulkan")
+	}
+	f := newImpostorFixture(t, render.Config{})
+	f.k.Sun.Shadows = false
+	worst := 1.
+	for i := 0; i < 7; i++ {
+		// These are the half-cell directions along one edge of the atlas.
+		edge := (float32(i) + .5) / 7
+		view := func(a float32) []bool {
+			f.look(mgl32.Vec3{a, 0, 1 - a}, false)
+			seen, _, _ := cover(f.empty(), f.draw(f.quad))
+			return seen
+		}
+		worst = min(worst, overlap(view(edge-.0001), view(edge+.0001)))
+	}
+	t.Logf("minimum overlap across seven view transitions %.4f", worst)
+	if worst < .975 {
+		t.Error("discontinuous silhouette at a view boundary")
+	}
+}
+
+func TestImpostorIntersection(t *testing.T) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("requires Vulkan")
+	}
+	f := newImpostorFixture(t, render.Config{})
+	f.k.Sun.Shadows = false
+	f.look(mgl32.Vec3{0, 0, 1}, true)
+	visible := func(z float32, list ...gfx.Instance) int {
+		pole := f.floor
+		pole.Transform = mgl32.Translate3D(0, .36, z).Mul4(mgl32.Scale3D(.07, .36, .01))
+		pole.Color = mgl32.Vec4{1, 0, 1, 1}
+		img := f.draw(append([]gfx.Instance{pole}, list...)...)
+		count := 0
+		for y := 68; y < 98; y++ {
+			for x := 62; x < 66; x++ {
+				c := img.NRGBAAt(x, y)
+				if int(c.R) > int(c.G)+40 && int(c.B) > int(c.G)+40 {
+					count++
+				}
+			}
+		}
+		return count
+	}
+	for i, z := range []float32{-.3, .4, .9} {
+		mesh, card := visible(z, f.mesh...), visible(z, f.quad)
+		t.Logf("pole z %.1f visible mesh %d grid %d", z, mesh, card)
+		if abs(mesh-card) > 28 || i == 0 && mesh > 4 || i == 2 && mesh < 110 {
+			t.Error("pole must cross the trunk and its projecting blue branch separately")
+		}
+	}
+}
+
+func TestImpostorWind(t *testing.T) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("requires Vulkan")
+	}
+	f := impostorWithWind(t, render.Config{}, gfx.WindBend{Sway: .42, Bend: .04, Flutter: .005})
+	f.k.Sun.Shadows = false
+	f.look(mgl32.Vec3{0, 0, 1}, true)
+	empty := f.empty()
+	middle := func(list ...gfx.Instance) float64 {
+		bits, n, _ := cover(empty, f.draw(list...))
+		sum := 0
+		for i, ok := range bits {
+			if ok {
+				sum += i % impostorPixels
+			}
+		}
+		return float64(sum) / float64(max(1, n))
+	}
+	mesh, card := middle(f.mesh...), middle(f.quad)
+	for _, sec := range []float32{.5, 2, 4} {
+		f.k.Environment.Wind = gfx.Wind{Velocity: mgl32.Vec2{10, 0}, Seconds: sec, Gust: 1}
+		a, b := middle(f.mesh...)-mesh, middle(f.quad)-card
+		t.Logf("time %.1f s, horizontal displacement mesh %.2f grid %.2f px", sec, a, b)
+		if math.Abs(a-b) > 2 || sec == 2 && math.Abs(a) < 5 {
+			t.Errorf("wind disagrees across levels of detail")
+		}
 	}
 }

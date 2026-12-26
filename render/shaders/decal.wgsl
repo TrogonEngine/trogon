@@ -69,6 +69,11 @@ fn surface_step(px: vec2<i32>, d: vec2<i32>, here: vec4<f32>) -> vec3<f32> {
     return here.xyz - last.xyz;
 }
 
+fn decal_sample(tex:texture_2d<f32>,bit:u32,uv:vec2<f32>,ux:vec2<f32>,uy:vec2<f32>)->vec4<f32>{
+    if (material.uv_sets.w&bit)!=0u {return neural_grad(tex,uv,ux,uy);}
+    return textureSampleGrad(tex,material_sampler,uv,ux,uy);
+}
+
 @fragment
 fn fs_main(in: DecalOut) -> @location(0) vec4<f32> {
     let px = vec2<i32>(in.clip.xy);
@@ -108,7 +113,7 @@ fn fs_main(in: DecalOut) -> @location(0) vec4<f32> {
     let inset = min(0.5 * max(texel, max(abs(ux), abs(uy))), vec2<f32>(0.5));
     let uv = clamp(vec2<f32>(local.x + 0.5, 0.5 - local.y), inset, 1.0 - inset);
     let channels = u32(in.params.w);
-    let sampled = material.base_color * in.color * textureSampleGrad(base_color_tex, material_sampler, uv, ux, uy);
+    let sampled = material.base_color * in.color * decal_sample(base_color_tex,32u,uv,ux,uy);
     let base = vec4<f32>(select(in.color.rgb, sampled.rgb, (channels & 1u) != 0u), sampled.a);
     let opacity = clamp(base.a, 0.0, 1.0) * fade;
     if (opacity <= 0.0) {
@@ -117,12 +122,12 @@ fn fs_main(in: DecalOut) -> @location(0) vec4<f32> {
 #ifdef UNLIT
     return vec4<f32>(base.rgb, opacity);
 #else
-    let mr = textureSampleGrad(metal_rough_tex, material_sampler, uv, ux, uy);
-    let emissive = textureSampleGrad(emissive_tex, material_sampler, uv, ux, uy).rgb;
-    let occ_tex = textureSampleGrad(occlusion_tex, material_sampler, uv, ux, uy).r;
+    let mr = decal_sample(metal_rough_tex,64u,uv,ux,uy);
+    let emissive = decal_sample(emissive_tex,512u,uv,ux,uy).rgb;
+    let occ_tex = decal_sample(occlusion_tex,256u,uv,ux,uy).r;
     let geometric = n;
 #ifdef NORMAL_MAP
-    var tn = textureSampleGrad(normal_tex, material_sampler, uv, ux, uy).xyz * 2.0 - vec3<f32>(1.0);
+    var tn = decal_sample(normal_tex,128u,uv,ux,uy).xyz * 2.0 - vec3<f32>(1.0);
     if (material.alpha.y > 0.5) {
         tn.z = sqrt(max(0.0, 1.0 - dot(tn.xy, tn.xy)));
     }

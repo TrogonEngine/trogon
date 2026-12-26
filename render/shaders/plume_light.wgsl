@@ -1,10 +1,41 @@
 // Lights the volumes by a coarse grid over each: how much sun and sky get
 // there through all of them, and the light of lamps and glowing volumes.
-// It does not depend on the view.
+// The local shadow addresses and resident pages belong to the view.
+#include "plume_shadows_compute.wgsl"
+#include "local_shadow_face.wgsl"
+#include "volume_shadow.wgsl"
 #include "plume_compute.wgsl"
 #include "plume_sample.wgsl"
+#include "world_trace.wgsl"
 
 const PLUME_BLOCKS: u32 = 4u; // emitters along a side of a volume
+
+// A single isotropic source per volume, placed at the luminance centroid.
+// The grid is already in world units. Cluster coverage is padded on the CPU
+// so even a moving flame stays inside the allocated cells.
+@compute @workgroup_size(16)
+fn cs_plume_fire(@builtin(local_invocation_index) i:u32) {
+    if i>=plumes.count.x {return;}
+    let slot=frame.fire_slots[i/4u][i%4u];
+    if slot==0u {return;}
+    let j=slot-1u;
+    var power=vec3<f32>(0.0);
+    var center=vec3<f32>(0.0);
+    let lum=vec3<f32>(0.2126,0.7152,0.0722);
+    for(var k=0u;k<64u;k++){
+        let p=plumes.items[i].place.w + k*4u;
+        let energy=vec3<f32>(bitcast<f32>(plume_light[p]),bitcast<f32>(plume_light[p+1u]),bitcast<f32>(plume_light[p+2u]));
+        let cell=vec3<f32>(vec3<u32>(k%4u,(k/4u)%4u,k/16u))+0.5;
+        center+=cell*dot(energy,lum);
+        power+=energy;
+    }
+    let point=plume_place(i,center*plumes.items[i].lattice.xyz/(4.0*max(dot(power,lum),1e-8)));
+    let range=fire_lights[j].position_range.w;
+    fire_lights[j].position_range=vec4<f32>(point,range);
+    // Keep the volume identity even when no geometry table is available.
+    // Water reflects this source directly instead of drawing a second glint.
+    fire_lights[j].color_shadow=vec4<f32>(power/12.56637,-2.0-f32(i));
+}
 
 // What each of 64 blocks of a volume gives off, with its mean opacity.
 @compute @workgroup_size(64)
@@ -75,7 +106,14 @@ fn cs_plume_light(@builtin(global_invocation_id) id: vec3<u32>) {
             window *= clamp((dot(-delta / d, lamp.direction.xyz) - lamp.direction.w) * lamp.color.w, 0.0, 1.0);
         }
         if (window <= 0.0) { continue; }
-        glow += lamp.color.rgb * (0.25 * window * window / d2 * exp(-plume_depth(p, delta / d, d, 10.0, jitter)));
+        var visible = 1.0;
+        let address = frame.plume_slots[k/4u][k%4u];
+        if address>0u {
+            let spot = vec4<f32>(lamp.direction.xyz,select(0.0,1.0,lamp.direction.w>=-1.0));
+            let face = local_shadow_face(-delta,spot,lamp.direction.w);
+            visible = fog_map(address-1u+face,p);
+        }
+        glow += visible * lamp.color.rgb * (0.25 * window * window / d2 * exp(-plume_depth(p, delta / d, d, 10.0, jitter)));
     }
     // Light from fire spreads through smoke by scattering again and again,
     // so it dims by less than its straight path would.
@@ -90,10 +128,40 @@ fn cs_plume_light(@builtin(global_invocation_id) id: vec3<u32>) {
             let size = bitcast<f32>(plume_light[at + 3u]);
             let d2 = max(dot(delta, delta), 0.2 * size * size);
             let d = sqrt(d2);
+            if frame.hair_info.w!=0u && dot(delta,delta)>0.00001 {
+                let reach=length(delta);
+                if world_trace(frame.hair_info.w,p,delta/reach,reach,true).w<reach {continue;}
+            }
             glow += power / (12.566 * d2) * exp(-0.35 * plume_depth(p, delta / d, d, 3.0, 0.5));
         }
     }
     let to = plumes.items[i].place.z + 2u * id.x;
     plume_light[to] = u32(sun * 65535.0 + 0.5) | (u32(min(sky, 1.0) * 65535.0 + 0.5) << 16u);
     plume_light[to + 1u] = plume_pack(glow);
+}
+
+// Eight radial intervals along each octahedral direction. Store the
+// transmittance, including live smoke outside the emitting volume.
+@compute @workgroup_size(64)
+fn cs_fire_visibility(@builtin(global_invocation_id) id:vec3<u32>) {
+    let i=id.y;
+    let slot=frame.fire_slots[i/4u][i%4u];
+    if slot==0u || frame.hair_info.w==0u {return;}
+    let src=fire_lights[slot-1u].position_range;
+    let uv=(vec2<f32>(vec2<u32>(id.x%32u,id.x/32u))+0.5)/16.0-1.0;
+    var ray=vec3<f32>(uv,1.0-abs(uv.x)-abs(uv.y));
+    if ray.z<0.0 {ray=vec3<f32>((1.0-abs(uv.yx))*select(vec2<f32>(-1.0),vec2<f32>(1.0),uv>=vec2<f32>(0.0)),ray.z);}
+    ray=normalize(ray);
+    let at=fire_table(frame.hair_info.w,i)+2u*id.x;
+    let step=src.w/8.0;
+    var through=1.0;
+    for(var k=0u;k<2u;k++){
+        var taps=vec4<f32>(0.0);
+        for(var j=0u;j<4u;j++){
+            let start=src.xyz+ray*(f32(4u*k+j)*step);
+            through*=exp(-plume_depth(start,ray,step,6.0,0.5));
+            taps[j]=through;
+        }
+        ltc_table[at+k]=bitcast<vec4<u32>>(taps);
+    }
 }

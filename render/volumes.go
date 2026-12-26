@@ -34,6 +34,7 @@ const (
 // plumeState draws the packet's volumes. Nothing of it exists before the
 // first volume or smoke does.
 type plumeState struct {
+	rays    volumeRays
 	volumes core.Arena[plumeVolume]
 
 	pool     gfx.BufferID // bricks of all volumes
@@ -43,19 +44,22 @@ type plumeState struct {
 	uniform  gfx.BufferID
 	revision uint64 // of the pool's contents
 
-	compute, pass, store gfx.BindGroupLayoutID
-	group                gfx.BindGroupID
-	glow, lit, grow      gfx.PipelineID
-	smokes               map[*Smoke]struct{}
-	programs             smokePrograms
-	simulated, bytes     uint64 // GPU memory of the simulations, and of all
-	drawn                []plumeItem
-	unlit                bool // the light grids wait for this frame's pass
-	last                 []byte
-	lastRevision         uint64
-	warned               bool
-	uniforms             gpuPlumes
-	data                 [gpuPlumesSize]byte
+	compute, pass, store, shadows     gfx.BindGroupLayoutID
+	lampIndices                       [plumeLamps]int
+	shadowed                          bool
+	radiant                           bool
+	group                             gfx.BindGroupID
+	glow, lit, grow, fire, visibility gfx.PipelineID
+	smokes                            map[*Smoke]struct{}
+	programs                          smokePrograms
+	simulated, bytes                  uint64 // GPU memory of the simulations, and of all
+	drawn                             []plumeItem
+	unlit                             bool // the light grids wait for this frame's pass
+	last                              []byte
+	lastRevision                      uint64
+	warned                            bool
+	uniforms                          gpuPlumes
+	data                              [gpuPlumesSize]byte
 }
 
 type plumeRange struct{ first, words uint32 }
@@ -124,12 +128,12 @@ func (r *Renderer) openPlumes() (err error) {
 	for _, l := range []struct {
 		to   *gfx.BindGroupLayoutID
 		desc gfx.BindGroupLayoutDesc
-	}{{&s.compute, layoutPlumeCompute()}, {&s.store, layoutPlumePoolCompute()}} {
+	}{{&s.compute, layoutPlumeCompute()}, {&s.shadows, layoutPlumeShadowsCompute()}, {&s.store, layoutPlumePoolCompute()}} {
 		if *l.to, err = r.dev.CreateBindGroupLayout(&l.desc); err != nil {
 			return err
 		}
 	}
-	if err = r.computePipelines("plume_light.wgsl", "volumes", []gfx.BindGroupLayoutID{s.compute}, map[string]*gfx.PipelineID{"cs_plume_glow": &s.glow, "cs_plume_light": &s.lit}); err != nil {
+	if err = r.computePipelines("plume_light.wgsl", "volumes", []gfx.BindGroupLayoutID{s.compute, s.shadows}, map[string]*gfx.PipelineID{"cs_plume_glow": &s.glow, "cs_plume_light": &s.lit, "cs_plume_fire": &s.fire, "cs_fire_visibility": &s.visibility}); err != nil {
 		return err
 	}
 	if err = r.computePipelines("plume_store.wgsl", "volumes", []gfx.BindGroupLayoutID{s.store}, map[string]*gfx.PipelineID{"cs_plume_grow": &s.grow}); err != nil {
@@ -226,17 +230,18 @@ func (s *plumeState) release(at plumeRange) {
 }
 
 func (s *plumeState) close(r *Renderer) {
+	s.rays.free(r)
 	for k := range s.smokes {
 		k.drop(r)
 	}
 	for _, id := range []gfx.BufferID{s.pool, s.light, s.uniform} {
 		r.Defer(id.Resource())
 	}
-	for _, id := range []gfx.PipelineID{s.glow, s.lit, s.grow} {
+	for _, id := range []gfx.PipelineID{s.glow, s.lit, s.grow, s.fire, s.visibility} {
 		r.Defer(id.Resource())
 	}
 	r.Defer(s.group.Resource())
-	for _, id := range []gfx.BindGroupLayoutID{s.compute, s.store} {
+	for _, id := range []gfx.BindGroupLayoutID{s.compute, s.store, s.shadows} {
 		r.Defer(id.Resource())
 	}
 	s.programs.free(r)
@@ -331,6 +336,12 @@ func (r *Renderer) preparePlumes(p *gfx.FramePacket) error {
 	s := &r.plumes
 	s.drawn = s.drawn[:0]
 	s.unlit = false
+	// Clear any previous per-view shadow result once before caching again.
+	if s.shadowed {
+		s.last = nil
+	}
+	s.shadowed = false
+	s.radiant = false
 	r.stats.Volumes = gfx.VolumeStats{}
 	if s.pool == 0 {
 		return nil
@@ -388,6 +399,7 @@ func (r *Renderer) preparePlumes(p *gfx.FramePacket) error {
 		e.Lattice = cells.Vec4(small)
 		e.Albedo = mgl32.Vec4{min(albedo[0], 1), min(albedo[1], 1), min(albedo[2], 1), min(max(in.Anisotropy, -.9), .9)}
 		e.Emission = in.Emission.Mul(v.glow).Vec4(in.Glow)
+		s.radiant = s.radiant || e.Emission != (mgl32.Vec4{})
 		e.Range = mgl32.Vec4{density, in.Kelvin * v.heat, v.soot, large}
 		item := plumeItem{center: mgl32.TransformCoordinate(cells.Mul(.5), to)}
 		for c := range item.corners {
@@ -448,6 +460,8 @@ func (s *plumeState) pickLamps(p *gfx.FramePacket) {
 	picks = picks[:min(len(picks), plumeLamps)]
 	for k, at := range picks {
 		l := &p.Lights[at.i]
+		s.lampIndices[k] = at.i
+		s.shadowed = s.shadowed || l.Shadows
 		var g gpuLight
 		encodeLight(&g, l, 0)
 		e := &s.uniforms.Lamps[k]
@@ -477,18 +491,39 @@ func (plumeLightPass) OwnTargets() bool { return true }
 
 func (p plumeLightPass) Encode(ctx *gfx.PassContext) error {
 	s := &p.r.plumes
-	if !s.unlit {
+	rebuild := s.unlit || s.shadowed || s.radiant && p.r.worldTrace.active != 0
+	if len(s.drawn) == 0 || !rebuild && !s.radiant {
 		return nil
 	}
-	s.unlit = false // the other views find it done
+	t, r := p.r.cur, p.r
+	b := plumeShadowsComputeBindings{Frame: t.uniform, FogShadows: r.shared.shadowMap, FogCompare: r.shared.shadowSampler, FogPages: t.lb.shadowTable, FireLights: t.lb.lights, LtcTable: r.shared.ltc}
+	group, err := r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "volumes.shadows", Layout: s.shadows, Entries: b.entries()})
+	if err != nil {
+		return err
+	}
+	r.Defer(group.Resource())
+	s.unlit = false
 	c, n := ctx.Cmds, uint32(len(s.drawn))
 	for _, d := range []struct {
 		pipe gfx.PipelineID
 		x, y uint32
-	}{{s.glow, n, 1}, {s.lit, (plumeGrid*plumeGrid*plumeGrid + 63) / 64, n}} {
+	}{{s.glow, n, 1}, {s.lit, (plumeGrid*plumeGrid*plumeGrid + 63) / 64, n}, {s.fire, 1, 1}, {s.visibility, 16, n}} {
+		if d.pipe == s.visibility && (!s.radiant || r.worldTrace.active == 0) {
+			continue
+		}
+		if d.pipe == s.fire {
+			if !s.radiant {
+				continue
+			}
+			// GPU writes supersede the host's cached light records.
+			t.lb.residentLights = t.lb.residentLights[:0]
+		} else if !rebuild {
+			continue
+		}
 		c.BeginCompute()
 		c.SetPipeline(d.pipe)
 		c.SetBindGroup(groupPlumeCompute, s.group)
+		c.SetBindGroup(groupPlumeShadowsCompute, group)
 		c.Dispatch(d.x, d.y, 1)
 		c.EndPass()
 	}
@@ -643,6 +678,12 @@ func (r *Renderer) addPlumes(ctx *gfx.PassContext, draws []transparentDraw) ([]t
 	}
 	if err := g.bind(r, r.cur); err != nil {
 		return draws, err
+	}
+	if fx := &r.cur.effects; fx.step > 0 && len(ctx.Packet.GPUEmitters) > 0 {
+		fx.sliced = true
+		for j := 0; j <= plumeSlabs; j++ {
+			draws = append(draws, transparentDraw{depth: -(fx.near + float32(j)*fx.step), packet: len(ctx.Packet.Instances) + len(ctx.Packet.Billboards), group: effectSliceGroup, first: uint32(j)})
+		}
 	}
 	var data []byte
 	surfaces := len(draws)

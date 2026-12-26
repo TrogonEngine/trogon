@@ -325,7 +325,7 @@ func (p *Plugin) flushColors() {
 		if e.retry.wait(e.rev) {
 			continue
 		}
-		st, err := s.cache.UpdateRegions(regions, 0, 4)
+		st, err := s.cache.UpdatePyramid(regions, 0, 4)
 		if err == nil {
 			err = s.binding.Sync()
 		}

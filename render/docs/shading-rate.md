@@ -2,6 +2,17 @@
 
 On a device with `gfx.FeatureVariableRateShading` the material of a surface can run once for a block of up to 4x4 pixels. Coverage and depth keep the full resolution, so outlines stay sharp. Today that is Vulkan with `VK_KHR_fragment_shading_rate`. Elsewhere the options below change nothing.
 
+## Following the viewer’s gaze
+
+Enable adaptive shading and set each view’s `Foveation` before rendering.
+For example, `gfx.Foveation{Center: mgl32.Vec2{.5,.5}, Radius: .1, Transition: .08}`
+protects the central 10% radius measured against the shorter view dimension.
+The centre uses normalized coordinates from the upper left. The region
+sweeps across the last gaze interval and widens to cover partial tiles.
+A transition band limits how quickly the shader can reduce the rate.
+A zero radius restores ordinary adaptive shading. The application supplies
+gaze samples, including any tracking calibration.
+
 ## By contrast and motion
 
 ```go

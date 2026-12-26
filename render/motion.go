@@ -193,6 +193,10 @@ func (r *Renderer) drawMotion(ctx *gfx.PassContext, t *viewTargets) (bool, error
 	for _, run := range r.motion.particles.runs {
 		layers += run.count
 	}
+	if layers == 0 && t.rtOn && !t.path.alone && r.frame.RayHistory != 0 && r.frame.MotionActive != 0 {
+		// The trace prepass already produced the full opaque field.
+		return true, nil
+	}
 	if layers < 2 {
 		return r.drawMotionPass(ctx, t, h.velocity, false, r.motion.batches, r.motion.blended, r.motion.particles.runs)
 	}
@@ -244,6 +248,14 @@ func (r *Renderer) drawMotion(ctx *gfx.PassContext, t *viewTargets) (bool, error
 func (r *Renderer) drawMotionPass(ctx *gfx.PassContext, t *viewTargets, target gfx.TextureID, weighted bool, solids, blended []batch, runs []particleMotionRun) (bool, error) {
 	c := ctx.Cmds
 	c.BeginPass(gfx.RenderPassDesc{Label: "motion.parts", Width: t.w, Height: t.h, Color: gfx.ColorAttachment{Target: target, Load: gfx.LoadClear}, HasDepth: true, Depth: gfx.DepthAttachment{Target: t.depth, Load: gfx.LoadKeep}})
+	if !weighted && t.role != roleScene && (target == t.taa.velocity || target == t.taa.base || target == t.taa.layers.solid) && len(r.portals.of(ctx.ViewIndex)) > 0 {
+		key := motionKey()
+		key.Shader = portalMotionShader
+		if err := r.encodePortals(ctx, key); err != nil {
+			c.EndPass()
+			return false, err
+		}
+	}
 	var active, particle gfx.PipelineID
 	if len(runs) > 0 {
 		key := particleMotionKey()
@@ -308,7 +320,7 @@ func (r *Renderer) drawMotionPass(ctx *gfx.PassContext, t *viewTargets, target g
 					}
 				}
 			}
-			pipe, ready, failed := r.ready(r.meshKey(m, key, b))
+			pipe, ready, failed := r.ready(r.meshKey(m, mat.visibilityKey(key), b))
 			if !ready {
 				c.EndPass()
 				if failed {

@@ -19,7 +19,17 @@ err := r.SetOutlines([]render.Outline{
 
 The list stays until the next call. Call `SetOutlines` between frames. A call with an equal list costs nothing and does not wake a view held by `RenderIfChanged`. An empty list removes the outlines and frees their textures.
 
-The outline follows skinning, morph targets, wind and alpha masks. It uses the picking shaders, so custom vertex deformation in a material's own shader is not followed.
+The outline follows skinning, morph targets, wind and alpha masks. To share a custom PBR deformation with the colour, depth, picking, outline, motion and shadow passes, register a material between frames and use its name in `gfx.MaterialDesc.Shader`.
+
+```go
+err := r.RegisterVertexMaterial("banner", `fn deform(v: VSIn, prior: bool) -> VSIn {
+    var out = v;
+    out.pos.x += 0.35 * sin(4.0 * v.pos.y);
+    return out;
+}`, 0.35)
+```
+
+The function receives a local vertex after morphing and before skinning and wind. Return the previous pose when `prior` is true. The final argument expands culling bounds in world metres, so include object scale. Arbitrary independent vertex entry points and ray acceleration structures do not inherit this raster deformation.
 
 Cost grows with the square of the width. In `BenchmarkOutline`, a cube covering most of a 1920 × 1080 view on an RTX 3070 Ti added about 0.3 ms to the frame at 2 pixels, 0.9 ms at 4 and 2.9 ms at 8. Only pixels near an outlined object are searched.
 

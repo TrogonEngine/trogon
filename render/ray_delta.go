@@ -253,7 +253,7 @@ func (r *Renderer) submitRayEdits(p *gfx.FramePacket, dev gfx.RayQueryDevice) (b
 		slot.input.update(task.input)
 		h.slots[key] = slot
 	}
-	group, err := d.placements.create(h, cached, d.refits)
+	group, err := d.placements.create(r, h, cached, d.refits)
 	for _, i := range d.refits {
 		h.geometry[i] = gfx.RayGeometry{}
 	}
@@ -301,7 +301,11 @@ func (r *Renderer) updateRayPose(p *gfx.FramePacket, i int, g rtGeometry) (rtGeo
 	if old, ok := a.cache[key]; !ok || old.triOff != g.triOff {
 		return g, false
 	}
-	input := rayPoseInput{wind: wind, revision: s.streams[in.Mesh].pose(source, s.gpu.enabled)}
+	revision, err := s.streams[in.Mesh].pose(r, source, s.gpu.enabled)
+	if err != nil {
+		return g, false
+	} // full collection retries and reports device errors
+	input := rayPoseInput{wind: wind, revision: revision}
 	if key.palette != 0 {
 		if r.animation.gpu && s.gpu.enabled {
 			input.playback = r.animation.rayPose(key.palette)

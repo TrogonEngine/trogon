@@ -3,10 +3,12 @@ package studio
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"image"
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -14,6 +16,7 @@ import (
 	"github.com/qmuntal/gltf"
 	"github.com/qmuntal/gltf/modeler"
 	"github.com/trogonengine/trogon/characters"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/editor/character"
 )
 
@@ -185,5 +188,46 @@ func TestMeshTextureMissingData(t *testing.T) {
 	m.AlphaMode = gltf.AlphaMask
 	if err := b.material(d, pr, m, &p); err != nil || !p.hidden {
 		t.Fatal("untextured material failed alpha test", err)
+	}
+}
+
+func TestMeshTextureTransform(t *testing.T) {
+	d := gltf.NewDocument()
+	img := image.NewNRGBA(image.Rect(0, 0, 8, 4))
+	d.Images = []*gltf.Image{{URI: "data:image/png;base64," + base64.StdEncoding.EncodeToString(meshTestImage(t, img))}}
+	d.Textures = []*gltf.Texture{{Source: gltf.Index(0)}}
+	pr := &gltf.Primitive{Attributes: gltf.PrimitiveAttributes{
+		gltf.TEXCOORD_0: modeler.WriteTextureCoord(d, make([][2]float32, 3)),
+		"TEXCOORD_1":    modeler.WriteTextureCoord(d, [][2]float32{{0, 0}, {1, 0}, {0, 1}}),
+	}}
+	mapping := gltf.Extensions{"KHR_texture_transform": json.RawMessage(`{"texCoord":1,"offset":[0.25,0.75],"scale":[0.5,0.25],"rotation":1.5707963267948966}`)}
+	var b meshBudget
+	for _, base := range []bool{true, false} {
+		p := meshPart{base: [][3]float32{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}}, indices: []uint32{0, 1, 2}}
+		binding := &gltf.TextureInfo{Extensions: mapping}
+		m := &gltf.Material{PBRMetallicRoughness: &gltf.PBRMetallicRoughness{MetallicRoughnessTexture: binding}}
+		if base {
+			m.PBRMetallicRoughness.BaseColorTexture = binding
+		}
+		if err := b.material(d, pr, m, &p); err != nil {
+			t.Fatal(err)
+		}
+		b.maps(d, pr, m, &p)
+		if p.look.metalRough == nil {
+			t.Fatal("lost the shared coordinates of the detail map")
+		}
+		var gpu gfx.MeshData
+		p.vertices(&gpu)
+		for i, pair := range [][2]float32{{.25, .75}, {.25, .25}, {.5, .75}} {
+			for axis, want := range pair {
+				got := gpu.Vertices[i*gpu.Format.Floats()+6+axis]
+				if math.Abs(float64(got-want)) > 1e-6 {
+					t.Fatalf("vertex %d axis %d: %v want %v", i, axis, got, want)
+				}
+				if base && p.texture.coords[i][axis] != want*float32(int(8)>>axis) {
+					t.Fatal("software atlas coordinate mismatch")
+				}
+			}
+		}
 	}
 }

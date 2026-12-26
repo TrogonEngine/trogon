@@ -375,3 +375,79 @@ func TestMaterialTableFullOfDestroyed(t *testing.T) {
 		t.Error("the array has no place for the second picture, and the table took it")
 	}
 }
+
+func TestMaterialTableCrowd(t *testing.T) {
+	const w, h = 256, 128
+	plain := newStage(t, w, h, Config{AntiAliasing: AAOff, DisableRayTracing: true})
+	table := newStage(t, w, h, Config{AntiAliasing: AAOff, DisableRayTracing: true, MaterialTextures: 64})
+	if !table.r.MaterialTable().On {
+		t.Skip("requires bindless textures")
+	}
+	for _, s := range []*stage{plain, table} {
+		s.p.Instances = nil
+		s.p.Sun = gfx.DirectionalLight{}
+		s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 0, 10}, mgl32.Vec3{}, mgl32.Vec3{0, 1, 0})
+		s.p.Views[0].Proj = gfx.PerspectiveReverseZ(.7, 2, .1)
+		for row := 0; row < 3; row++ {
+			m := ball()
+			if row != 1 {
+				m.Skin = make([]gfx.Influence, len(m.Vertices)/12)
+				for i := range m.Skin {
+					m.Skin[i].Weights[0] = 1
+				}
+			}
+			mesh := s.mesh(m)
+			for col := 0; col < 6; col++ {
+				mat, err := s.r.CreateMaterial(&gfx.MaterialDesc{Features: []string{"UNLIT"}, Params: matte(1), Textures: gfx.MaterialTextures{BaseColor: tableTile(t, s.r, col+6*row)}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				tr := mgl32.Translate3D(2*float32(col)-5, 2*float32(row)-2, 0).Mul4(mgl32.Scale3D(.64, .64, .64))
+				in := gfx.Instance{Mesh: mesh, Material: mat, Transform: tr, Color: mgl32.Vec4{1, 1, 1, 1}}
+				if row != 1 {
+					at, joints := s.p.AddPalette(1)
+					joints[0] = mgl32.Translate3D(0, .4*float32(col%2), 0)
+					in.Palette = at
+				}
+				if row != 0 {
+					in.Morphs = gfx.MorphRange{First: uint32(len(s.p.Morphs)), Count: 1}
+					s.p.Morphs = append(s.p.Morphs, gfx.MorphWeight{Target: 3, Weight: .12 * float32(col+1)})
+				}
+				s.p.Instances = append(s.p.Instances, in)
+			}
+		}
+	}
+	var prior []byte
+	for frame := range 2 {
+		for _, s := range []*stage{plain, table} {
+			s.p.Frame++
+			if frame == 1 {
+				for i := range s.p.Joints {
+					s.p.Joints[i] = mgl32.Translate3D(0, -.35, 0)
+				}
+				for i := range s.p.Morphs {
+					s.p.Morphs[i].Weight *= -1
+				}
+			}
+		}
+		a, b := plain.draw(), drawTable(table)
+		st := table.r.MaterialTable()
+		t.Logf("pose %d draws %d joined %d", frame, st.Draws, st.Joined)
+		if st.Joined != 15 || st.Draws != 3 {
+			t.Fatalf("expected three animated draws for 18 materials: %+v", st)
+		}
+		different := 0
+		for i, v := range a.Pix {
+			if b.Pix[i] != v {
+				t.Fatal("pose or material mismatch at byte", i)
+			}
+			if frame == 1 && prior[i] != v {
+				different++
+			}
+		}
+		if frame == 1 && different < 500 {
+			t.Fatalf("only %d changed channels after animating", different)
+		}
+		prior = append([]byte(nil), a.Pix...)
+	}
+}

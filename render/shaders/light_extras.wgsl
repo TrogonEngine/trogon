@@ -37,8 +37,19 @@ fn picture_pixel(world: vec3<f32>, to_light: f32) -> f32 {
     return 2.0 * length(world - frame.camera_pos.xyz) / (frame.proj[1][1] * frame.viewport.y * max(to_light, 1e-3));
 }
 
-// tube_light adds the tube light at index k: area_light for a capsule,
-// shadowed from its centre by a cube of maps like a point light.
+// A half slot identifies two cubes centered at the midpoints of the
+// tube's halves. The same test applies to regular and virtual shadows.
+fn tube_shadow(slot: f32, to: vec3<f32>, axis: vec3<f32>, world: vec3<f32>, n: vec3<f32>, spin: vec2<f32>) -> f32 {
+    let pair = fract(slot) >= 0.5;
+    let a = to + select(vec3<f32>(0.0), 0.5 * axis, pair);
+    let first = slot_shadow(u32(slot) + local_shadow_face(a, vec4<f32>(0.0), 0.0), world, n, length(a), spin);
+    if (!pair) { return first; }
+    let b = to - 0.5 * axis;
+    let second = slot_shadow(u32(slot) + 6u + local_shadow_face(b, vec4<f32>(0.0), 0.0), world, n, length(b), spin);
+    return 0.5 * (first + second);
+}
+
+// tube_light adds the tube light at index k.
 fn tube_light(k: u32, world: vec3<f32>, n: vec3<f32>, v: vec3<f32>, diffuse: vec3<f32>, f0: vec3<f32>, rough: f32, spin: vec2<f32>, recovered: vec3<f32>) -> vec4<f32> {
     let at = lights[k].position_range;
     let to = world - at.xyz;
@@ -54,7 +65,7 @@ fn tube_light(k: u32, world: vec3<f32>, n: vec3<f32>, v: vec3<f32>, diffuse: vec
     var window = (1.0 - f * f) * (1.0 - f * f);
     let slot = lights[k].color_shadow.w;
     if (slot >= 0.0) {
-        window = window * slot_shadow(u32(slot) + local_shadow_face(to, vec4<f32>(0.0), 0.0), world, n, length(to), spin);
+        window *= tube_shadow(slot, to, cone.xyz, world, n, spin);
         if (window <= 0.0) {
             return vec4<f32>(0.0);
         }
@@ -72,5 +83,5 @@ fn tube_light(k: u32, world: vec3<f32>, n: vec3<f32>, v: vec3<f32>, diffuse: vec
     let shine = min(spec, 1.0) * (f0 * fit.lobe.x + (vec3<f32>(1.0) - f0) * fit.lobe.y) * (vec3<f32>(1.0) + recovered);
     diff = min(diff, 1.0) * window;
     let light = lights[k].color_shadow.rgb;
-    return vec4<f32>(light * (diffuse * diff + shine * window), skin_luma(light * diffuse) * diff);
+    return vec4<f32>(light * (diffuse * diff + shine * area_flakes(n,v,to,cone,rough) * window), skin_luma(light * diffuse) * diff);
 }

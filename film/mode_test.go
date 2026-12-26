@@ -19,7 +19,7 @@ func TestOutputMode(t *testing.T) {
 	frame := &render.ReferenceFrame{Width: 1, Height: 1, Pixels: make([]render.ReferencePixel, 1)}
 	write := func(want os.FileMode) {
 		t.Helper()
-		if err := publish(name, frame, receipt{}); err != nil {
+		if err := publish(name, frame, receipt{}, false); err != nil {
 			t.Fatal(err)
 		}
 		for _, file := range []string{name, name + ".json"} {

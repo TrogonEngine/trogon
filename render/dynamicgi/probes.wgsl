@@ -10,6 +10,7 @@ struct Lamp {
     color_intensity: vec4<f32>,
     direction_outer: vec4<f32>,
     cone: vec3<f32>, profile:u32,
+    padding: vec3<f32>, channels: u32,
 };
 struct Settings {
     lo: vec3<f32>, start: u32,
@@ -17,7 +18,7 @@ struct Settings {
     res: vec3<u32>, rays: u32,
     sun: vec3<f32>, bounces: u32,
     color: vec3<f32>, nodes: u32,
-    zenith: vec4<f32>, horizon: vec4<f32>, ground: vec4<f32>,
+    zenith: vec3<f32>, sun_channels: u32, horizon: vec4<f32>, ground: vec4<f32>,
     skyGain: f32, skySize: u32, visited: u32, sweeps: u32,
     lamps: array<Lamp>,
 };
@@ -87,8 +88,9 @@ fn shade(t: Triangle, u: f32, v: f32, shadow: bool) -> Hit {
     let m = t.material & ~FLAGS;
     if (m != 0u && (!shadow || t.cutoff != 0.0)) {
         var uv = vec2<f32>(0.0);
-        if (t.uv != 0u) {
-            uv = (1.0-u-v)*coord(t.uv) + u*coord(t.uv+2u) + v*coord(t.uv+4u);
+        let first = t.uv & 0x3fffffffu;
+        if (first != 0u) {
+            uv = (1.0-u-v)*coord(first) + u*coord(first+2u) + v*coord(first+4u);
         }
         let color = sampleMap(maps[m],uv);
         if (t.cutoff != 0.0) { h.alpha *= color.a; }
@@ -112,7 +114,16 @@ fn shade(t: Triangle, u: f32, v: f32, shadow: bool) -> Hit {
     return h;
 }
 
+fn shares_light(t: Triangle, lamp: u32) -> bool {
+    let channels = (t.source>>26u) | ((t.uv>>30u)<<6u);
+    return lamp==0u || channels==0u || (channels & lamp)!=0u;
+}
+
 fn closest(o: vec3<f32>, d: vec3<f32>, near: f32, limit: f32, skip: u32, shadow: bool) -> Hit {
+    return closest_for_light(o,d,near,limit,skip,shadow,0u);
+}
+
+fn closest_for_light(o: vec3<f32>, d: vec3<f32>, near: f32, limit: f32, skip: u32, shadow: bool, channels:u32) -> Hit {
     var hit = Hit(MISS,limit,0.0,vec3<f32>(0.0),vec3<f32>(0.0),0.0,-1.0,0.0,0.0);
     var source = MISS;
     var i = 0u;
@@ -127,7 +138,8 @@ fn closest(o: vec3<f32>, d: vec3<f32>, near: f32, limit: f32, skip: u32, shadow:
             let j = n.ids[k];
             if (j == skip) { continue; }
             let t = triangles[j];
-            if (shadow && (t.material & NO_SHADOW)!=0u) { continue; }
+            if (shadow && ((t.material & NO_SHADOW)!=0u || !shares_light(t,channels))) { continue; }
+            let order = t.source & 0x03ffffffu;
             let h = cross(d,t.e2.xyz);
             let det = dot(t.e1.xyz,h);
             if (det == 0.0) { continue; }
@@ -140,11 +152,11 @@ fn closest(o: vec3<f32>, d: vec3<f32>, near: f32, limit: f32, skip: u32, shadow:
             // diagonal just outside both triangles. Allow a few ULPs
             // in barycentric space without sampling outside the face.
             if (u >= -1e-6 && v >= -1e-6 && u+v <= 1.000001 && dist > near && dist < limit &&
-                (dist < hit.distance || (dist == hit.distance && t.source < source))) {
+                (dist < hit.distance || (dist == hit.distance && order < source))) {
                 let tu = clamp(u,0.0,1.0);
                 let candidate = shade(t,tu,clamp(v,0.0,1.0-tu),shadow);
                 if (candidate.alpha > 0.0) {
-                    source = t.source;
+                    source = order;
                     hit = candidate;
                     hit.index = j;
                     hit.distance = dist;
@@ -155,11 +167,11 @@ fn closest(o: vec3<f32>, d: vec3<f32>, near: f32, limit: f32, skip: u32, shadow:
     return hit;
 }
 
-fn visibility(o: vec3<f32>, d: vec3<f32>, limit: f32, skip: u32) -> f32 {
+fn visibility(o: vec3<f32>, d: vec3<f32>, limit: f32, skip: u32, channels:u32) -> f32 {
     var tr = 1.0;
     var near = 1e-5;
     for (var layer=0u; layer<MAX_LAYERS; layer++) {
-        let h = closest(o,d,near,limit,skip,true);
+        let h = closest_for_light(o,d,near,limit,skip,true,channels);
         if (h.index == MISS) {return tr;}
         if (h.alpha >= 1.0) {return 0.0;}
         tr *= 1.0-h.alpha;
@@ -171,12 +183,14 @@ fn visibility(o: vec3<f32>, d: vec3<f32>, limit: f32, skip: u32) -> f32 {
 // In the raster passes' units, without 1/pi. See world.direct.
 fn direct(accumulated: vec3<f32>, pos: vec3<f32>, n: vec3<f32>, throughput: vec3<f32>, skip: u32) -> vec3<f32> {
     var sum = accumulated;
-    if (dot(n,cfg.sun)>0.0 && any(cfg.color>vec3<f32>(0.0))) {
-        let tr = visibility(pos,cfg.sun,FAR,skip);
+    let receiver = triangles[skip];
+    if (dot(n,cfg.sun)>0.0 && any(cfg.color>vec3<f32>(0.0)) && shares_light(receiver,cfg.sun_channels)) {
+        let tr = visibility(pos,cfg.sun,FAR,skip,cfg.sun_channels);
         sum += throughput * cfg.color * (tr * dot(n,cfg.sun));
     }
     for (var j = 0u; j < arrayLength(&cfg.lamps); j++) {
         let l = cfg.lamps[j];
+        if (!shares_light(receiver,l.channels)) {continue;}
         let delta = l.position_range2.xyz-pos;
         let d2 = dot(delta,delta);
         if (d2 <= 0.0 || d2 >= l.position_range2.w || dot(n,delta) <= 0.0) { continue; }
@@ -194,7 +208,7 @@ fn direct(accumulated: vec3<f32>, pos: vec3<f32>, n: vec3<f32>, throughput: vec3
             if (l.cone.z >= 3.0) { lobe = l.cone.z-3.0 + (4.0-l.cone.z)*sqrt(max(0.0,1.0-c*c)); }
         }
         if (window <= 0.0 || lobe <= 0.0) { continue; }
-        let tr = visibility(pos,light,distance,skip);
+        let tr = visibility(pos,light,distance,skip,l.channels);
         if l.cone.z==0.0 {lobe*=beam_gain(l.profile&65535u,l.profile>>16u,-light,l.direction_outer.xyz,l.direction_outer.w);}
         let gain = tr*dot(n,light)*l.color_intensity.w*window*window*lobe/max(1e-4,d2+l.cone.y);
         sum += throughput*l.color_intensity.xyz*gain;

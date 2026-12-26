@@ -129,7 +129,7 @@ func (r *Renderer) prepareEnvironment(p *gfx.FramePacket, captures *environmentC
 	period := uint64(p.Environment.SkyRefreshFrames)
 	animated := asset == nil && period > 1 && (p.Environment.Daylight.SunRadius > 0 || r.air.on || r.clouds.on || r.aurora.on)
 	due := !animated || r.stats.Frames+1-s.envFrame >= period
-	if !s.envReady || asset != s.envIBL || (r.skyChanged(sky) || asset == nil && (!r.clouds.stamp.near(&r.clouds.captured) || !r.optics.stamp.near(&r.optics.captured) || !r.aurora.stamp.near(&r.aurora.captured))) && due {
+	if !s.envReady || asset != s.envIBL || asset == nil && due && (r.skyChanged(sky) || !r.clouds.stamp.near(&r.clouds.captured) || !r.optics.stamp.near(&r.optics.captured) || !r.aurora.stamp.near(&r.aurora.captured)) {
 		switchingIBL := asset != nil || s.envIBL != nil
 		if asset != nil {
 			if err := r.uploadIBL(asset); err != nil {
@@ -560,7 +560,7 @@ func (r *Renderer) captureProbe(p *gfx.FramePacket, pl *gfx.ProbePlacement, slot
 				continue
 			}
 			c.SetPipeline(pipe)
-			c.SetBindGroup(2, m.colorGroup(failed))
+			c.SetBindGroup(2, m.group)
 			if m.extra != 0 && !failed {
 				c.SetBindGroup(3, m.extra)
 			}
