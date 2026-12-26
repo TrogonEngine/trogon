@@ -27,8 +27,12 @@ const (
 // A control that is down when its controller connects, or when the window gets
 // the focus back, gives nothing until it has been let go (§15.14). Without the
 // focus nothing is down.
+//
+// The queue refuses events when it is full, after a long pause. What the game
+// has been told changes only with an event that was taken, so the next flush
+// sends the rest again.
 type pads struct {
-	push     func(core.InputEvent, time.Time)
+	push     func(core.InputEvent, time.Time) bool
 	info     func(input.GamepadID) (input.GamepadInfo, bool)
 	deadZone float32
 	blurred  bool
@@ -39,6 +43,8 @@ type pads struct {
 type pad struct {
 	id   input.GamepadID // 0 while it is disconnected
 	info input.GamepadInfo
+	here bool // the game knows of it
+	gone bool // the game does not know yet that the one before has left
 
 	buttons uint32 // as they are, and as they were reported
 	out     uint32
@@ -149,17 +155,30 @@ func (f *pads) connect(e input.GamepadEvent) {
 	if best < 0 {
 		return
 	}
-	f.slots[best] = pad{id: e.ID, info: info}
+	f.slots[best] = pad{id: e.ID, info: info, gone: f.slots[best].gone}
 	f.slots[best].hold()
-	f.send(best, core.InputEvent{Kind: core.InputConnect, X: float32(family(info.Family))}, e.Time)
+	f.greet(best, e.Time)
+}
+
+// greet tells the game that controller i has left or come, if it does not know.
+// It reports false while the queue is full.
+func (f *pads) greet(i int, at time.Time) bool {
+	p := &f.slots[i]
+	if p.gone {
+		p.gone = !f.send(i, core.InputEvent{Kind: core.InputDisconnect}, at)
+	}
+	if !p.gone && !p.here && p.id != 0 {
+		p.here = f.send(i, core.InputEvent{Kind: core.InputConnect, X: float32(family(p.info.Family))}, at)
+	}
+	return !p.gone && p.here
 }
 
 func (f *pads) disconnect(i int, at time.Time) {
 	p := &f.slots[i]
 	p.buttons, p.axes = 0, [input.GamepadAxisCount]float32{}
 	f.refresh(i, at)
-	f.slots[i] = pad{info: p.info}
-	f.send(i, core.InputEvent{Kind: core.InputDisconnect}, at)
+	f.slots[i] = pad{info: p.info, gone: p.gone || p.here}
+	f.greet(i, at)
 }
 
 // close disconnects all, before the window opens again.
@@ -186,12 +205,15 @@ func (f *pads) setFocus(on bool) {
 	}
 }
 
-// flush ends the events of a frame: it reports the sticks and the triggers.
+// flush ends the events of a frame: it reports the sticks and the triggers, and
+// what the queue refused before.
 func (f *pads) flush() {
 	for i := range f.slots {
 		if f.slots[i].id != 0 {
 			f.refresh(i, f.slots[i].axesAt)
 			f.slots[i].axesAt = time.Time{}
+		} else {
+			f.greet(i, time.Time{})
 		}
 	}
 }
@@ -213,23 +235,27 @@ func (f *pads) refresh(i int, at time.Time) {
 	}
 	p.stick = p.direction(axes[input.GamepadAxisLeftX], axes[input.GamepadAxisLeftY])
 	f.report(i, at)
+	if !p.here {
+		return
+	}
 	for a, v := range axes {
-		if v != p.axesOut[a] {
-			f.send(i, core.InputEvent{Kind: core.InputAxis, Code: uint16(a), X: v}, at)
+		if v != p.axesOut[a] && f.send(i, core.InputEvent{Kind: core.InputAxis, Code: uint16(a), X: v}, at) {
+			p.axesOut[a] = v
 		}
 	}
-	p.axesOut = axes
 }
 
 // report reports the buttons that changed of controller i.
 func (f *pads) report(i int, at time.Time) {
 	p := &f.slots[i]
+	if !f.greet(i, at) {
+		return
+	}
 	buttons := p.stick
 	if !f.blurred {
 		buttons |= p.buttons &^ p.waitButtons
 	}
 	changed := buttons ^ p.out
-	p.out = buttons
 	for code := uint16(0); code < 32; code++ {
 		if changed&(1<<code) == 0 {
 			continue
@@ -238,7 +264,9 @@ func (f *pads) report(i int, at time.Time) {
 		if buttons&(1<<code) != 0 {
 			kind = core.InputPress
 		}
-		f.send(i, core.InputEvent{Kind: kind, Code: code}, at)
+		if f.send(i, core.InputEvent{Kind: kind, Code: code}, at) {
+			p.out ^= 1 << code
+		}
 	}
 }
 
@@ -282,9 +310,10 @@ func (p *pad) direction(x, y float32) uint32 {
 	return 1 << (int(platform.PadStickUp) + at)
 }
 
-func (f *pads) send(i int, ev core.InputEvent, at time.Time) {
+// send reports whether the queue took the event.
+func (f *pads) send(i int, ev core.InputEvent, at time.Time) bool {
 	ev.Device, ev.Pad = core.DeviceGamepad, uint8(i+1)
-	f.push(ev, at)
+	return f.push(ev, at)
 }
 
 func family(f input.GamepadFamily) core.PadFamily {
@@ -301,7 +330,7 @@ func family(f input.GamepadFamily) core.PadFamily {
 func (p *Plugin) bindGamepads(in *core.Input) {
 	p.pads.close() // of a window that opened before, see Drive
 	p.pads = pads{
-		push: func(ev core.InputEvent, at time.Time) { in.PushAt(ev, at) },
+		push: in.PushAt,
 		info: p.gp.Gamepads().Info, deadZone: p.pads.deadZone,
 	}
 	p.motor = motor{}
