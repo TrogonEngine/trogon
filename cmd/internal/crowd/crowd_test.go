@@ -27,6 +27,7 @@ import (
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/scenerender"
 	"github.com/trogonengine/trogon/render/testscene"
+	"github.com/trogonengine/trogon/trogontest"
 	"github.com/trogonengine/trogon/worlds"
 	"github.com/trogonengine/trogon/worlds/terrain"
 )
@@ -52,6 +53,7 @@ type game struct {
 type setup struct {
 	seed          uint64
 	workers       int
+	count         int
 	device        core.Plugin
 	width, height uint32
 	detail        float32 // 0 for adaptive detail, -1 for full geometry and poses
@@ -107,7 +109,7 @@ func start(t testing.TB, c setup) *game {
 		scene.Camera = freeCamera
 	}
 	g := &game{TB: t}
-	g.crowd = crowd.New(crowd.Config{Seed: c.seed, People: people, Done: func(core.StateHashRecord) { g.done++ }})
+	g.crowd = crowd.New(crowd.Config{Seed: c.seed, Count: c.count, Workers: c.workers, People: people, Done: func(core.StateHashRecord) { g.done++ }})
 	g.app = core.NewApp(c.device, render.NewPlugin(render.Config{}), worldplugin.New(),
 		assetsplugin.NewPlugin(assetsplugin.Config{Source: src}),
 		scenerender.New(scene),
@@ -319,5 +321,43 @@ func TestCrowdRefuses(t *testing.T) {
 	if err := app.Start(); err == nil {
 		t.Error("it starts without people")
 		_ = app.Shutdown()
+	}
+}
+
+func TestLargeCrowd(t *testing.T) {
+	const n = 200
+	g := start(t, setup{seed: 42, count: n, workers: 4})
+	if len(g.at.Walkers) != n || len(g.at.Agents) != n+1 || len(g.at.Trips) != n {
+		t.Fatalf("got %d walkers, %d agents, %d trips", len(g.at.Walkers), len(g.at.Agents), len(g.at.Trips))
+	}
+	initial := g.place(n - 1).Position
+	packets := g.app.MustResource[*gfx.Packets]()
+	seen := make(map[uuid.UUID]bool, n)
+	trogontest.Until(t, "all 200 walkers drawn and the last one moving", func() bool {
+		g.tick()
+		packet, ok := packets.Front()
+		if !ok || g.place(n-1).Position == initial {
+			return false
+		}
+		clear(seen)
+		for _, in := range packet.Instances {
+			if in.Palette != 0 {
+				e, _ := g.s.Lookup(in.Entity)
+				piece := g.s.Get(e, presence.PieceComponentID).(*presence.Piece)
+				seen[piece.Character] = true
+			}
+		}
+		return len(seen) == n
+	})
+	if stats := g.app.MustResource[gfx.Renderer]().Stats(); stats.JointOverflows != 0 {
+		t.Fatalf("%d joint overflows", stats.JointOverflows)
+	}
+	if !testing.Short() {
+		ticks, hash := g.finish(nil)
+		t.Logf("%d walkers, %d ticks, hash %016x", n, ticks, hash)
+		one := start(t, setup{seed: 42, count: n, workers: 1})
+		if steps, got := one.finish(nil); steps != ticks || got != hash {
+			t.Fatalf("one worker gave %d ticks, hash %016x", steps, got)
+		}
 	}
 }

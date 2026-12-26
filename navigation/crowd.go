@@ -9,6 +9,8 @@ import (
 	"math/bits"
 	"slices"
 	"uuid"
+
+	"github.com/trogonengine/trogon/core"
 )
 
 // AgentState is what an agent was doing after the last step.
@@ -103,7 +105,7 @@ func (a *Agent) check() error {
 		return fmt.Errorf("invalid state %d", a.State)
 	case a.State != Idle && (a.Next < 0 || a.Next >= len(a.Route.Points)):
 		return fmt.Errorf("waypoint %d of %d", a.Next, len(a.Route.Points))
-	case math.IsNaN(a.Nearest) || math.IsNaN(a.Stalled):
+	case !(a.Nearest >= 0 && a.Nearest <= unknown && a.Stalled >= 0 && a.Stalled <= math.MaxFloat64):
 		return fmt.Errorf("invalid progress %v, %v", a.Nearest, a.Stalled)
 	}
 	if a.State != Idle {
@@ -118,6 +120,9 @@ func (a *Agent) check() error {
 
 // CrowdConfig tunes a Crowd. Zero fields take the defaults in brackets.
 type CrowdConfig struct {
+	// Pool optionally shares planning across workers. The caller owns the
+	// pool. A nil pool plans serially, with exactly the same results.
+	Pool       *core.Pool
 	Horizon    float64 // how far ahead agents avoid each other, in seconds [1.5]
 	Neighbors  int     // how many of the nearest agents each one avoids [12]
 	Tolerance  float64 // how near the last waypoint counts as there, in cells [0.05]
@@ -127,19 +132,35 @@ type CrowdConfig struct {
 
 // Crowd steers agents along their routes around each other. It holds only
 // scratch memory, so one Crowd may serve any set of agents in turn, but
-// not from several goroutines at once.
+// not from several goroutines at once. The zero value uses the defaults.
 type Crowd struct {
+	crowdView
+	gates []gate
+	order []int32 // agent index of each body
+	plans []plan
+	lanes []planner
+	run   func(worker, lo, hi int)
+
+	// Inputs borrowed only until Pool.For returns.
+	grid   Grid
+	dt     float64
+	agents []Agent
+}
+
+// All planners see the same bodies, after admission and before anyone moves.
+type crowdView struct {
 	cfg    CrowdConfig
-	gates  []gate
 	bodies []body
-	order  []int32 // agent index of each body
-	plans  []plan
 	table  []int32 // spans of cells by hash
 	cells  []spot
 	size   float64 // of a hash cell
 	reach  float64 // the largest radius and speed in the crowd
 	speed  float64
+}
 
+// Each lane reuses its own neighbour lists, solver and detour search.
+type planner struct {
+	*crowdView
 	near, later  []neighbour
 	planes, work []halfPlane
 	way          search
@@ -184,25 +205,43 @@ type neighbour struct {
 
 // NewCrowd returns a crowd ready to step.
 func NewCrowd(cfg CrowdConfig) (*Crowd, error) {
+	c := new(Crowd)
+	if err := c.init(cfg); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+func (c *Crowd) init(cfg CrowdConfig) error {
 	for _, f := range []struct {
 		name  string
 		value *float64
 		def   float64
 	}{{"horizon", &cfg.Horizon, 1.5}, {"tolerance", &cfg.Tolerance, .05}, {"stuck time", &cfg.StuckAfter, 2}, {"padding", &cfg.Padding, 0}} {
 		if !(*f.value >= 0 && *f.value <= 1e3) {
-			return nil, fmt.Errorf("crowd: invalid %s %v", f.name, *f.value)
+			return fmt.Errorf("crowd: invalid %s %v", f.name, *f.value)
 		}
 		if *f.value == 0 {
 			*f.value = f.def
 		}
 	}
 	if cfg.Neighbors < 0 || cfg.Neighbors > 1024 {
-		return nil, fmt.Errorf("crowd: invalid neighbour count %d", cfg.Neighbors)
+		return fmt.Errorf("crowd: invalid neighbour count %d", cfg.Neighbors)
 	}
 	if cfg.Neighbors == 0 {
 		cfg.Neighbors = 12
 	}
-	return &Crowd{cfg: cfg}, nil
+	workers := 1
+	if cfg.Pool != nil {
+		workers = cfg.Pool.Workers()
+	}
+	*c = Crowd{lanes: make([]planner, workers)}
+	c.cfg = cfg
+	for i := range c.lanes {
+		c.lanes[i].crowdView = &c.crowdView
+	}
+	c.run = c.planRange
+	return nil
 }
 
 // Step picks the velocity of every agent for the next dt seconds. The
@@ -221,11 +260,17 @@ func (c *Crowd) Step(g Grid, dt float64, agents []Agent) error {
 			return fmt.Errorf("crowd: agent %v: %w", agents[i].ID, err)
 		}
 	}
+	// A copy needs fresh scratch and a callback bound to this receiver.
+	if len(c.lanes) == 0 || c.lanes[0].crowdView != &c.crowdView {
+		if err := c.init(c.cfg); err != nil {
+			return err
+		}
+	}
 	// The order of the last step often still holds, and sorts faster then.
 	if len(c.order) != len(agents) {
-		c.order = c.order[:0]
+		c.order = slices.Grow(c.order[:0], len(agents))[:len(agents)]
 		for i := range agents {
-			c.order = append(c.order, int32(i))
+			c.order[i] = int32(i)
 		}
 	}
 	slices.SortFunc(c.order, func(a, b int32) int { return bytes.Compare(agents[a].ID[:], agents[b].ID[:]) })
@@ -236,10 +281,8 @@ func (c *Crowd) Step(g Grid, dt float64, agents []Agent) error {
 	}
 	c.gather(dt, agents)
 	c.admit(&g, agents)
-	c.plans = c.plans[:0]
-	for i, k := range c.order {
-		c.plans = append(c.plans, c.plan(&g, dt, int32(i), &agents[k]))
-	}
+	c.plans = slices.Grow(c.plans[:0], len(agents))[:len(agents)]
+	c.planAll(g, dt, agents)
 	for i, k := range c.order {
 		a, p := &agents[k], &c.plans[i]
 		a.Waiting = p.waiting
@@ -253,9 +296,32 @@ func (c *Crowd) Step(g Grid, dt float64, agents []Agent) error {
 	return nil
 }
 
+// Stay serial for small groups. A chunk has enough work to offset waking
+// a worker, but a few hundred agents still give the pool several chunks.
+const planChunk = 32
+
+func (c *Crowd) planAll(g Grid, dt float64, agents []Agent) {
+	c.grid, c.dt, c.agents = g, dt, agents
+	defer func() { c.grid, c.agents = Grid{}, nil }()
+	if len(c.lanes) == 1 || len(agents) <= planChunk {
+		c.planRange(0, 0, len(agents))
+		return
+	}
+	c.cfg.Pool.For(len(agents), planChunk, c.run)
+}
+
+// Each output belongs to one body. Step applies them in ID order only
+// after all workers finish, including when the pool runs a loop inline.
+func (c *Crowd) planRange(worker, lo, hi int) {
+	lane := &c.lanes[worker]
+	for i := lo; i < hi; i++ {
+		c.plans[i] = lane.plan(&c.grid, c.dt, int32(i), &c.agents[c.order[i]])
+	}
+}
+
 // gather copies the agents in ID order and files them by hash cell.
 func (c *Crowd) gather(dt float64, agents []Agent) {
-	c.bodies, c.reach, c.speed = c.bodies[:0], 0, 0
+	c.bodies, c.reach, c.speed = slices.Grow(c.bodies[:0], len(agents)), 0, 0
 	for _, k := range c.order {
 		a := &agents[k]
 		b := body{
@@ -300,18 +366,18 @@ func (c *Crowd) gather(dt float64, agents []Agent) {
 	}
 }
 
-func (c *Crowd) key(p Point) [2]int32 {
+func (c *crowdView) key(p Point) [2]int32 {
 	return [2]int32{int32(math.Floor(p.X / c.size)), int32(math.Floor(p.Z / c.size))}
 }
 
-func (c *Crowd) slot(k [2]int32) int {
+func (c *crowdView) slot(k [2]int32) int {
 	h := uint32(k[0])*0x9e3779b1 ^ uint32(k[1])*0x85ebca77
 	h ^= h >> 15
 	return int(h) & (len(c.table) - 2)
 }
 
 // plan decides the next step of one agent from what all others did last.
-func (c *Crowd) plan(g *Grid, dt float64, i int32, a *Agent) plan {
+func (c *planner) plan(g *Grid, dt float64, i int32, a *Agent) plan {
 	b := &c.bodies[i]
 	p := plan{next: a.Next, state: a.State, nearest: a.Nearest, stalled: a.Stalled}
 	if b.fixed {
@@ -367,7 +433,7 @@ func (c *Crowd) plan(g *Grid, dt float64, i int32, a *Agent) plan {
 
 // others bounds the velocity so that an agent keeps clear of those nearby for
 // horizon seconds. It reports whether any of them is in the way.
-func (c *Crowd) others(g *Grid, dt float64, i int32, want Point, horizon float64) bool {
+func (c *planner) others(g *Grid, dt float64, i int32, want Point, horizon float64) bool {
 	b, crowded := &c.bodies[i], false
 	for _, n := range c.near {
 		o := &c.bodies[n.body]
@@ -399,7 +465,7 @@ const shove = .25
 // mover held up by others stands still, so it counts as walking on. One
 // that has to go around a corner first could need any way out, so it counts
 // as coming closer.
-func (c *Crowd) push(g *Grid, o *body, at Point) Point {
+func (c *planner) push(g *Grid, o *body, at Point) Point {
 	d := o.ahead.sub(o.at)
 	l := d.len()
 	if o.fixed || l < parallel || float64(2*o.v.dot(d)) >= float64(o.speed*l) {
@@ -429,7 +495,7 @@ func sidestep(v Point, id uuid.UUID, top float64) Point {
 }
 
 // meet lists the nearest agents in sight, by distance and then ID.
-func (c *Crowd) meet(g *Grid, i int32) {
+func (c *planner) meet(g *Grid, i int32) {
 	b := &c.bodies[i]
 	far := b.radius + c.reach + float64(c.cfg.Horizon*(b.speed+c.speed))
 	lo, hi := c.key(b.at.sub(Point{far, far})), c.key(b.at.add(Point{far, far}))
@@ -464,7 +530,7 @@ func (c *Crowd) meet(g *Grid, i int32) {
 
 // scan files the bodies of a hash cell by their distance to body i: under
 // near2 in near, and under far2 in later.
-func (c *Crowd) scan(i int32, key [2]int32, near2, far2 float64) {
+func (c *planner) scan(i int32, key [2]int32, near2, far2 float64) {
 	s := c.slot(key)
 	first, end := c.table[s], c.table[s+1]
 	if first == end {
@@ -487,7 +553,7 @@ func (c *Crowd) scan(i int32, key [2]int32, near2, far2 float64) {
 
 // look sorts near from index n on and drops those out of sight, until there
 // are enough. It returns how many there are.
-func (c *Crowd) look(g *Grid, at Point, n int) int {
+func (c *planner) look(g *Grid, at Point, n int) int {
 	// Sight costs more than distance, so test it from the nearest one on. A
 	// heap finds that one without sorting the rest, with its root at the
 	// back to leave the front for those in sight.
@@ -495,15 +561,19 @@ func (c *Crowd) look(g *Grid, at Point, n int) int {
 	for k := len(h)/2 - 1; k >= 0; k-- {
 		sink(h, k)
 	}
-	for len(h) > 0 && n < c.cfg.Neighbors {
+	from := at.Cell()
+	for len(h) > 0 {
 		o := h[len(h)-1]
 		h[len(h)-1] = h[0]
 		h = h[1:]
-		sink(h, 0)
-		if g.sees(at, c.bodies[o.body].at) {
+		if g.sees(at, c.bodies[o.body].at, from) {
 			c.near[n] = o
 			n++
+			if n == c.cfg.Neighbors {
+				break
+			}
 		}
+		sink(h, 0)
 	}
 	return n
 }
@@ -535,9 +605,11 @@ func sink(h []neighbour, k int) {
 // sees reports whether an agent at one point has to mind one at the other.
 // Blocked cells hide agents from each other, except around a corner: there
 // they may be in touch before any straight line joins them.
-func (g *Grid) sees(a, b Point) bool {
-	p, q := a.Cell(), b.Cell()
-	return abs(p.X-q.X) <= 1 && abs(p.Z-q.Z) <= 1 || g.ClearLine(a, b)
+func (g *Grid) sees(a, b Point, from Cell) bool {
+	// Step checked both points. Reuse their cells for the line walk.
+	to := b.Cell()
+	return abs(from.X-to.X) <= 1 && abs(from.Z-to.Z) <= 1 ||
+		g.Open(from) && g.Open(to) && g.walk(a, b, from, to)
 }
 
 // Bodies are in ID order, so their index breaks ties by ID.
@@ -554,7 +626,7 @@ const turnIn = .5
 const carried = 4
 
 // follow tracks the route and returns the velocity towards it.
-func (c *Crowd) follow(g *Grid, dt float64, i int32, a *Agent, p *plan) Point {
+func (c *planner) follow(g *Grid, dt float64, i int32, a *Agent, p *plan) Point {
 	b, points := &c.bodies[i], a.Route.Points
 	if p.state == Arrived && b.left > p.nearest+float64(carried*b.radius) {
 		p.state, p.nearest, p.stalled = Moving, unknown, 0
@@ -648,7 +720,7 @@ func (c *Crowd) follow(g *Grid, dt float64, i int32, a *Agent, p *plan) Point {
 // detour finds the way back to a waypoint out of sight, on foot: the first
 // bend and what remains from there. It only looks nearby. Beyond that the
 // agent gets Stuck, and the caller had better search again.
-func (c *Crowd) detour(g *Grid, at, target Point, p Profile) (Point, float64, bool) {
+func (c *planner) detour(g *Grid, at, target Point, p Profile) (Point, float64, bool) {
 	s := &c.way
 	defer func() { s.g, s.q = Grid{}, Query{} }()
 	s.begin(*g, Query{Start: at.Cell(), Goal: target.Cell(), Profile: p, Limit: 256}, true)
@@ -671,7 +743,7 @@ func (c *Crowd) detour(g *Grid, at, target Point, p Profile) (Point, float64, bo
 // room is how far from the goal the next one fits. Pushing on would only
 // circle it. There reports that this is as far as the agent gets, as
 // others have arrived.
-func (c *Crowd) queue(i int32, b *body, left float64) (room float64, there bool) {
+func (c *planner) queue(i int32, b *body, left float64) (room float64, there bool) {
 	area := 0.
 	some, touching := false, false
 	for _, n := range c.near {
@@ -693,7 +765,7 @@ func (c *Crowd) queue(i int32, b *body, left float64) (room float64, there bool)
 
 // packed reports whether an agent is in touch with one who has arrived at
 // the goal that both share.
-func (c *Crowd) packed(b *body) bool {
+func (c *planner) packed(b *body) bool {
 	for _, n := range c.near {
 		o := &c.bodies[n.body]
 		if o.arrived && o.joins(b) && b.touches(o, n.dist2) {
@@ -735,7 +807,7 @@ const skin = .01
 // walls bounds the velocity so that the agent can still stop before every
 // blocked cell nearby. Each bound is along one axis, which keeps the speed
 // along a wall free.
-func (c *Crowd) walls(g *Grid, dt float64, b *body, want Point) {
+func (c *planner) walls(g *Grid, dt float64, b *body, want Point) {
 	// Braking on both axes at once shares the acceleration.
 	change := float64(b.change * .7)
 	fast := min(b.speed, b.v.len()+b.change)

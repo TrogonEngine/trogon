@@ -143,6 +143,19 @@ func TestSearchStampWraps(t *testing.T) {
 	}
 }
 
+// Exhausting a small search budget on a large grid should not force a
+// map-wide join to look up a region that the failure never reports.
+func TestExhaustedSearchSkipsRegionJoin(t *testing.T) {
+	g, err := Bake(600, 500, 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := g.Query(Query{Goal: Cell{400, 400}, Closest: true, Limit: 1})
+	if p.Failure.Reason != Exhausted || p.Expanded != 1 || g.blocks.joined != nil {
+		t.Fatalf("path %+v, joined regions %t", p, g.blocks.joined != nil)
+	}
+}
+
 func TestReleaseBoundsTiles(t *testing.T) {
 	const side = 600
 	g := Grid{width: side, height: side, blocked: make([]bool, side*side)}

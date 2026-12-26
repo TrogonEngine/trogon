@@ -124,17 +124,25 @@ func (p *places) trail(from nav.Point, dice *rand.Rand) (nav.Trail, error) {
 
 // starts are n places on the roads, apart from each other.
 func (p *places) starts(n int, dice *rand.Rand) ([]nav.Point, error) {
-	var out []nav.Point
-	for _, gap := range []float64{1.4, .9} {
-	next:
+	if n < 1 || n > len(p.road) {
+		return nil, fmt.Errorf("the roads hold %d people, requested %d", len(p.road), n)
+	}
+	// The first pass leaves 1.4 cells between walkers. On integer road
+	// cells only the four direct neighbours are that close. On the
+	// second pass any unoccupied cell leaves at least 0.9 cells.
+	taken := make(map[nav.Cell]bool, n)
+	out := make([]nav.Point, 0, n)
+	for pass := range 2 {
 		for _, i := range dice.Perm(len(p.road)) {
-			at := p.road[i].Center()
-			for _, o := range out {
-				if away(at, o) < gap {
-					continue next
-				}
+			at := p.road[i]
+			x, z := at.X, at.Z
+			if taken[at] || pass == 0 && (taken[nav.Cell{X: x - 1, Z: z}] || taken[nav.Cell{X: x + 1, Z: z}] ||
+				taken[nav.Cell{X: x, Z: z - 1}] || taken[nav.Cell{X: x, Z: z + 1}]) {
+				continue
 			}
-			if out = append(out, at); len(out) == n {
+			taken[at] = true
+			out = append(out, at.Center())
+			if len(out) == n {
 				return out, nil
 			}
 		}

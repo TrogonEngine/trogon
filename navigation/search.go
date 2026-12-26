@@ -3,6 +3,7 @@
 package nav
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"sync"
@@ -269,7 +270,10 @@ func (s *search) begin(g Grid, q Query, foot bool) {
 // prepare readies an empty table of visits.
 func (s *search) prepare() {
 	g := &s.g
-	if s.tiled = len(g.blocked) > denseCells; s.tiled {
+	// A crowd keeps one detour search per lane. These searches expand
+	// at most 256 cells, so avoid a full visit table on room-sized maps.
+	s.tiled = len(g.blocked) > denseCells || s.foot && len(g.blocked) > 16*tileCells
+	if s.tiled {
 		s.columns = (g.width + tileSide - 1) >> tileBits
 		n := s.columns * ((g.height + tileSide - 1) >> tileBits)
 		s.tileAt = slices.Grow(s.tileAt[:0], n)[:n]
@@ -394,19 +398,41 @@ func (s *search) spread(m *regionMap, from, to uint32, trespass bool) {
 func (s *search) closest() Cell {
 	g, start, end := &s.g, s.q.Start, s.q.Goal
 	best, bestDist := start, distance(start, end)
-	for z := range g.height {
-		dz := abs(z - end.Z)
-		if dz > bestDist {
-			continue
-		}
-		for x, p := range g.regions.patch[z*g.width : (z+1)*g.width] {
-			if !s.reached[p] {
-				continue
-			}
-			c, d := Cell{x, z}, abs(x-end.X)+dz
-			if d < bestDist || d == bestDist && distance(c, start) < distance(best, start) {
+	// Search outwards from the goal. Only the first reachable cell on
+	// each side of a row can win. A closed door usually has reachable
+	// cells right beside it.
+	row := func(z, dz int) {
+		patch := g.regions.patch[z*g.width : (z+1)*g.width]
+		consider := func(x int) {
+			c := Cell{x, z}
+			d := abs(x-end.X) + dz
+			if cmp.Or(
+				cmp.Compare(d, bestDist),
+				cmp.Compare(distance(c, start), distance(best, start)),
+				cmp.Compare(g.index(c), g.index(best))) < 0 {
 				best, bestDist = c, d
 			}
+		}
+		for x, left := end.X, max(0, end.X-(bestDist-dz)); x >= left; x-- {
+			if s.reached[patch[x]] {
+				consider(x)
+				break
+			}
+		}
+		for x, right := end.X+1, min(g.width-1, end.X+(bestDist-dz)); x <= right; x++ {
+			if s.reached[patch[x]] {
+				consider(x)
+				break
+			}
+		}
+	}
+	row(end.Z, 0)
+	for dz := 1; dz <= bestDist && dz < g.height; dz++ {
+		if z := end.Z - dz; z >= 0 {
+			row(z, dz)
+		}
+		if z := end.Z + dz; z < g.height {
+			row(z, dz)
 		}
 	}
 	return best
@@ -548,8 +574,10 @@ func (s *search) finish() {
 	g := &s.g
 	partial := g.cell(s.best) != s.q.Goal
 	if partial && s.fail.Reason == Complete {
-		if s.fail = s.unreachable(); s.count >= s.q.Limit {
+		if s.count >= s.q.Limit {
 			s.fail = Failure{Reason: Exhausted, Cell: g.cell(s.best)}
+		} else {
+			s.fail = s.unreachable()
 		}
 	}
 	if partial && !s.q.Closest {
@@ -579,6 +607,7 @@ func (s *search) pull() {
 	last := at(0)
 	out := make([]Cell, 1, min(n, 8))
 	out[0] = g.cell(last)
+	var straight int32 // step along a straight run from last, zero after a turn
 	for i := 1; i < n; i++ {
 		v := s.get(at(i))
 		if v.edge >= 0 {
@@ -588,9 +617,18 @@ func (s *search) pull() {
 			link := int(g.links.edges[v.edge].link)
 			s.path.Hops = append(s.path.Hops, Hop{Step: len(out) - 1, Link: link, Kind: g.links.links[link].Kind})
 			last = at(i)
+			straight = 0
 			out = append(out, g.cell(last))
 			continue
 		}
+		// Until the first turn the straight walk is exactly the sequence
+		// of open cells already priced by A*. Avoid tracing every prefix.
+		step := at(i) - v.parent
+		if v.parent == last || step == straight {
+			straight = step
+			continue
+		}
+		straight = 0
 		c := g.cell(at(i))
 		ok := false
 		if s.rates.even {
@@ -603,6 +641,7 @@ func (s *search) pull() {
 		}
 		if !ok {
 			last = at(i - 1)
+			straight = step
 			out = append(out, g.cell(last))
 		}
 	}
