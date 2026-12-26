@@ -30,6 +30,19 @@ func TestRedact(t *testing.T) {
 		{`{"agent_id":"a","token":"` + agentTok + `"}`, `{"agent_id":"a","token":"[REDACTED]"}`},
 		{`"api_key": "hunter2hunter2"`, `"api_key": "[REDACTED]"`},
 		{"Authorization: Bearer " + b64Key, "Authorization: [REDACTED]"},
+		{"Authorization: Bearer " + b64Key + " failed", "Authorization: [REDACTED] failed"},
+		{"Authorization: Token hunter2 failed", "Authorization: [REDACTED] failed"},
+		{"Proxy-Authorization: Negotiate YIIhunter2==\nHost: a", "Proxy-Authorization: [REDACTED]\nHost: a"},
+		{`Authorization: Digest username="al", realm="a b", response="hunter2" sent`, "Authorization: [REDACTED] sent"},
+		{"Authorization: AWS4-HMAC-SHA256 Credential=AK/s3, SignedHeaders=host;date, Signature=hunter2", "Authorization: [REDACTED]"},
+		{`{"Authorization":"ApiKey \"hunter2\" x","n":1}`, `{"Authorization":"[REDACTED]","n":1}`},
+		{"map[Accept:[*/*] Authorization:[Bearer hunter2] Cookie:[a=1; b=hunter2]]", "map[Accept:[*/*] Authorization:[[REDACTED]] Cookie:[[REDACTED]]]"},
+		{`{"Cookie":["a=1; b=hunter2"],"Host":["h"]}`, `{"Cookie":["[REDACTED]"],"Host":["h"]}`},
+		{"curl -H 'Authorization: Token hunter2' -H 'Cookie: a=1; b=hunter2' host", "curl -H 'Authorization: [REDACTED]' -H 'Cookie: [REDACTED]' host"},
+		{"Cookie: a=1; b=hunter2; c=swordfish failed", "Cookie: [REDACTED] failed"},
+		{`Cookie: a="x y"; b=hunter2`, "Cookie: [REDACTED]"},
+		{"Set-Cookie: sid=hunter2; Path=/; HttpOnly, user=swordfish; Secure", "Set-Cookie: [REDACTED]"},
+		{"authorization=hunter2 path=/v1", "authorization=[REDACTED] path=/v1"},
 		{"X-Session-Token: abc123, next", "X-Session-Token: [REDACTED], next"},
 		{"password = 'swordfish' ok", "password = '[REDACTED]' ok"},
 		{"key " + hexKey + ".", "key [REDACTED]."},
@@ -55,6 +68,17 @@ func TestRedact(t *testing.T) {
 		if got := core.Redact(c.in); got != want {
 			t.Errorf("Redact(%q)\n got %q\nwant %q", c.in, got, want)
 		}
+	}
+	// Masked text stays as it is, so two handlers do no harm.
+	for _, c := range cases {
+		once := core.Redact(c.in)
+		if twice := core.Redact(once); twice != once {
+			t.Errorf("Redact(%q)\n got %q\nwant it unchanged", once, twice)
+		}
+	}
+	// A header keeps nothing behind a named secret that was masked first.
+	if got := core.Redact("Cookie: a="+base32+"; b=hunter2", base32); got != "Cookie: [REDACTED]" {
+		t.Errorf("a named secret in a cookie: %q", got)
 	}
 	// A secret of no known shape is masked when it is named.
 	if got := core.Redact("session "+base32+" opened", base32); got != "session [REDACTED] opened" {

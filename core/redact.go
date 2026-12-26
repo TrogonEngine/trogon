@@ -126,7 +126,9 @@ func (h *redactHandler) attr(a slog.Attr, secret bool) slog.Attr {
 //   - the credential after "Bearer " or "Basic ";
 //   - the value after a key that names a secret and a ":" or "=", as in
 //     token=..., "api_key": "...", Authorization: ... or
-//     X-Session-Token: ... (see NewRedactHandler for the key names);
+//     X-Session-Token: ... (see NewRedactHandler for the key names); of an
+//     Authorization or a Cookie header all of it, whatever its scheme and
+//     however many cookies;
 //   - a run of 32 or more hex digits (a 128-bit key; this also masks
 //     SHA-256 digests, so log short prefixes of those), though not UUIDs,
 //     whose groups are shorter;
@@ -213,7 +215,11 @@ func secretAfterKey(s string, i int) (keep, end int, ok bool) {
 	if k >= len(s) || (s[k] != ':' && s[k] != '=') {
 		return 0, 0, false
 	}
+	sep := s[k]
 	k = skipSpace(s, k+1)
+	if n := normalKey(key); strings.Contains(n, "authorization") || strings.Contains(n, "cookie") {
+		return headerValue(s, k, sep, strings.Contains(n, "cookie"))
+	}
 	if k < len(s) && (s[k] == '"' || s[k] == '\'') {
 		k++
 	}
@@ -227,7 +233,7 @@ func secretAfterKey(s string, i int) (keep, end int, ok bool) {
 	if e == k {
 		return 0, 0, false
 	}
-	// "Authorization: Bearer v": the credential follows the scheme.
+	// "token: Bearer v": the credential follows the scheme.
 	if authScheme(s[k:e]) {
 		if c := skipSpace(s, e); c > e {
 			e = credentialEnd(s, c)
@@ -236,22 +242,109 @@ func secretAfterKey(s string, i int) (keep, end int, ok bool) {
 	return k, e, true
 }
 
+// headerValue finds the value of an Authorization or Cookie header, which has
+// spaces, commas and semicolons in it: "Token v", "Digest username=\"u\",
+// response=\"v\"" or "a=v; b=w". In quotes or in the brackets of a printed
+// http.Header it ends with them, and bare where its grammar does. sep is what
+// stands before it, ':' or '='.
+func headerValue(s string, k int, sep byte, cookie bool) (keep, end int, ok bool) {
+	if k < len(s) && s[k] == '[' && !strings.HasPrefix(s[k:], Redacted) {
+		k++
+		if k == len(s) || s[k] != '"' {
+			e := k
+			for e < len(s) && s[e] != ']' && s[e] != '\n' {
+				if strings.HasPrefix(s[e:], Redacted) {
+					e += len(Redacted)
+				} else {
+					e++
+				}
+			}
+			return k, e, e > k
+		}
+	}
+	if k < len(s) && (s[k] == '"' || s[k] == '\'') {
+		e := quoteEnd(s, k)
+		return k + 1, e, e > k+1
+	}
+	e := headerWord(s, k)
+	if e == k {
+		return 0, 0, false
+	}
+	if !cookie && s[k:e] != Redacted {
+		// The credential follows its scheme. After "authorization=v" the
+		// next key=value is a field of its own.
+		if c := skipSpace(s, e); c > e && (sep == ':' || !startsPair(s, c)) {
+			e = headerWord(s, c)
+		}
+	}
+	for e < len(s) && (s[e] == ',' || s[e] == ';') {
+		c := skipSpace(s, e+1)
+		if !startsPair(s, c) && !(cookie && s[e] == ';') {
+			break
+		}
+		next := headerWord(s, c)
+		if next == c {
+			break
+		}
+		e = next
+	}
+	return k, e, true
+}
+
+// headerWord returns the end of the part of a header's value at i. It may
+// have a string in quotes after a '=', and a ';' that no space follows, as in
+// SignedHeaders=host;date.
+func headerWord(s string, i int) int {
+	start := i
+	for i < len(s) {
+		switch c := s[i]; {
+		case strings.HasPrefix(s[i:], Redacted):
+			i += len(Redacted)
+		case c == '\\' && i+1 < len(s) && s[i+1] != '\n':
+			i += 2
+		case c == '"' && i > start && s[i-1] == '=':
+			i = quoteEnd(s, i)
+			if i < len(s) && s[i] == '"' {
+				i++
+			}
+		case c == ';' && i+1 < len(s) && !valueStop(s[i+1]):
+			i++
+		case valueStop(c):
+			return i
+		default:
+			i++
+		}
+	}
+	return i
+}
+
+// quoteEnd returns where the string that the quote at i opens ends: at the
+// quote that closes it, or at the end of the line.
+func quoteEnd(s string, i int) int {
+	quote := s[i]
+	for i++; i < len(s) && s[i] != quote && s[i] != '\n'; i++ {
+		if s[i] == '\\' && i+1 < len(s) && s[i+1] != '\n' {
+			i++
+		}
+	}
+	return i
+}
+
+// startsPair reports whether s at i starts with a name, a '=' and a value.
+func startsPair(s string, i int) bool {
+	j := i
+	for j < len(s) && isIdentByte(s[j]) {
+		j++
+	}
+	return j > i && j+1 < len(s) && s[j] == '=' && s[j+1] != '=' && s[j+1] != ' '
+}
+
 // secretKey reports whether an attribute or field name names a secret:
 // it contains token, secret, password, passwd, apikey, authorization,
 // cookie, credential or privatekey once case and the characters other
 // than letters and digits are dropped, or it is auth, pwd or bearer.
 func secretKey(key string) bool {
-	var b strings.Builder
-	for i := 0; i < len(key); i++ {
-		c := key[i]
-		switch {
-		case c >= 'A' && c <= 'Z':
-			b.WriteByte(c + 'a' - 'A')
-		case c >= 'a' && c <= 'z', c >= '0' && c <= '9':
-			b.WriteByte(c)
-		}
-	}
-	k := b.String()
+	k := normalKey(key)
 	switch k {
 	case "auth", "pwd", "bearer":
 		return true
@@ -262,6 +355,21 @@ func secretKey(key string) bool {
 		}
 	}
 	return false
+}
+
+// normalKey drops the case of key and all but its letters and digits.
+func normalKey(key string) string {
+	var b strings.Builder
+	for i := 0; i < len(key); i++ {
+		c := key[i]
+		switch {
+		case c >= 'A' && c <= 'Z':
+			b.WriteByte(c + 'a' - 'A')
+		case c >= 'a' && c <= 'z', c >= '0' && c <= '9':
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
 }
 
 func authScheme(w string) bool {
