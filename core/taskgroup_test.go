@@ -3,6 +3,7 @@ package core_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"runtime/pprof"
 	"slices"
 	"strings"
@@ -114,6 +115,30 @@ func TestTaskGroupRecordsErrorsButNotCancellation(t *testing.T) {
 		}
 		if strings.Contains(err.Error(), "flusher") {
 			t.Fatalf("a clean cancellation was reported as a failure:\n%v", err)
+		}
+	})
+}
+
+func TestTaskGroupReportsCleanupFailureJoinedWithCancellation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var reported atomic.Pointer[core.TaskError]
+		g := core.NewTaskGroup(t.Context(), "journal", func(e *core.TaskError) { reported.Store(e) })
+		errFlush := errors.New("flush failed")
+		g.Go("writer", func(ctx context.Context) error {
+			<-ctx.Done()
+			return fmt.Errorf("closing: %w", errors.Join(ctx.Err(), errFlush))
+		})
+		g.Go("reader", func(ctx context.Context) error {
+			<-ctx.Done()
+			return errors.Join(fmt.Errorf("reading: %w", ctx.Err()), context.DeadlineExceeded)
+		})
+
+		err := g.Shutdown(time.Second)
+		if !errors.Is(err, errFlush) || strings.Contains(err.Error(), "reader") {
+			t.Fatalf("Shutdown = %v, want only the writer's cleanup failure", err)
+		}
+		if got := reported.Load(); got == nil || got.Task != "writer" || !errors.Is(got, errFlush) {
+			t.Fatalf("onFailure got %v, want the writer's cleanup failure", got)
 		}
 	})
 }
@@ -252,6 +277,35 @@ func TestTaskGroupBoundsRecordedFailures(t *testing.T) {
 		}
 		if calls.Load() != 40 {
 			t.Fatalf("onFailure ran %d times, want 40", calls.Load())
+		}
+	})
+}
+
+type countedCancellation struct{ checks atomic.Int32 }
+
+func (*countedCancellation) Error() string { return "cancelled" }
+func (c *countedCancellation) Is(target error) bool {
+	c.checks.Add(1)
+	return target == context.Canceled
+}
+
+func TestTaskGroupSharedCancellation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		g := core.NewTaskGroup(t.Context(), "shared", nil)
+		leaf := &countedCancellation{}
+		g.Go("reader", func(ctx context.Context) error {
+			<-ctx.Done()
+			var err error = leaf
+			for range 12 {
+				err = errors.Join(err, err)
+			}
+			return err
+		})
+		if err := g.Shutdown(time.Second); err != nil {
+			t.Fatal(err)
+		}
+		if got := leaf.checks.Load(); got > 2 {
+			t.Errorf("checked the same cancellation %d times", got)
 		}
 	})
 }

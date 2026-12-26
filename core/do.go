@@ -178,7 +178,8 @@ func (q *DoQueue) Drain(budget time.Duration) int {
 }
 
 // Close closes the queue. Thunks still queued are not run: each caller
-// waiting in Do gets [ErrDoQueueClosed], and posted thunks are discarded.
+// waiting in Do gets [ErrDoQueueClosed] unless already cancelled. Posted
+// thunks are discarded.
 // From then on Post and Do fail with [ErrDoQueueClosed] and Drain does
 // nothing. Close may be called from any goroutine and more than once.
 func (q *DoQueue) Close() { q.q.close(ErrDoQueueClosed) }

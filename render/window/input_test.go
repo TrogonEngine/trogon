@@ -3,9 +3,11 @@ package window
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gogpu/gpucontext"
 
+	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 )
 
@@ -49,5 +51,83 @@ func TestHIDKeys(t *testing.T) {
 	}
 	if _, ok := hidKey(gpucontext.KeyUnknown); ok {
 		t.Error("KeyUnknown has a HID code")
+	}
+}
+
+func TestWindowInputOverflow(t *testing.T) {
+	app := core.NewApp()
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = app.Shutdown() }()
+	in := app.Input()
+	w := windowInput{in: in}
+	tick := func() {
+		if err := app.FrameUpdate(20 * time.Millisecond); err != nil {
+			t.Fatal(err)
+		}
+		w.retry()
+	}
+	press := core.InputEvent{Kind: core.InputPress, Device: core.DeviceKeyboard, Code: 4}
+	release := press
+	release.Kind = core.InputRelease
+	fill := func() {
+		for range core.MaxQueuedInput {
+			w.push(core.InputEvent{Kind: core.InputText, Device: core.DeviceKeyboard, X: 'a'})
+		}
+	}
+	w.push(press)
+	tick()
+	if !in.Snapshot().Down(press.Device, press.Code) {
+		t.Fatal("missing initial press")
+	}
+	fill()
+	for range 100 {
+		w.push(release)
+	}
+	if len(w.pending) != 1 {
+		t.Fatalf("one repeated release queued %d retries", len(w.pending))
+	}
+	tick()
+	tick()
+	if in.Snapshot().Down(press.Device, press.Code) {
+		t.Fatal("key stuck after queue overflow")
+	}
+
+	w.push(press)
+	tick()
+	fill()
+	w.push(core.InputEvent{Kind: core.InputFocus})
+	w.push(core.InputEvent{Kind: core.InputFocus, X: 1})
+	tick()
+	tick()
+	if !in.Snapshot().Focused() || in.Snapshot().Down(press.Device, press.Code) {
+		t.Fatal("lost focus transition during overflow")
+	}
+
+	// A second tap can reuse a touch slot while its first release waits.
+	w.push(core.InputEvent{Kind: core.InputPress, Device: core.DeviceTouch, X: 10})
+	tick()
+	fill()
+	w.push(core.InputEvent{Kind: core.InputRelease, Device: core.DeviceTouch, X: 11})
+	w.push(core.InputEvent{Kind: core.InputPress, Device: core.DeviceTouch, X: 80})
+	w.push(core.InputEvent{Kind: core.InputRelease, Device: core.DeviceTouch, X: 81})
+	tick()
+	tick()
+	if got := in.Snapshot().Touches(nil); len(got) != 1 || got[0].Down || got[0].X != 11 {
+		t.Fatalf("first finger lost its release: %+v", got)
+	}
+
+	// A deferred hardware event cannot release a key held by a replay.
+	in.SetAccepted(core.Sources(core.SourceReplay))
+	press.Source = core.SourceReplay
+	in.Push(press)
+	tick()
+	fill()
+	w.push(release)
+	tick()
+	tick()
+	if !in.Snapshot().Down(press.Device, press.Code) {
+		t.Fatal("deferred hardware release bypassed the source mask")
 	}
 }

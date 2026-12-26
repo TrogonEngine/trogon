@@ -204,7 +204,7 @@ func (p *Pool) For(n, chunkSize int, fn func(worker, lo, hi int)) {
 		}
 	}
 
-	p.runChunks(0)
+	p.runChunks(0, nil)
 
 	// Close the loop. Workers that have not entered yet will find it closed;
 	// those inside are waited for.
@@ -249,7 +249,7 @@ func (p *Pool) work(ctx context.Context, worker int) error {
 		case <-ctx.Done():
 			return nil
 		case <-p.wake:
-			p.help(worker)
+			p.help(worker, ctx.Done())
 		}
 	}
 }
@@ -265,7 +265,7 @@ func touchStack(reserve *[poolStackReserve]byte) {
 
 // help joins the open loop, if there is one, and runs chunks until none are
 // left.
-func (p *Pool) help(worker int) {
+func (p *Pool) help(worker int, stop <-chan struct{}) {
 	for {
 		s := p.state.Load()
 		if s&poolOpen == 0 {
@@ -282,12 +282,13 @@ func (p *Pool) help(worker int) {
 			p.done <- struct{}{} // closed and empty: release the caller
 		}
 	}()
-	p.runChunks(worker)
+	p.runChunks(worker, stop)
 }
 
 // runChunks claims chunks of the open loop and runs them as lane worker
-// until none are left or a chunk has panicked.
-func (p *Pool) runChunks(worker int) {
+// until none are left or a chunk has panicked. On shutdown workers leave
+// the remaining chunks to the caller, whose stop channel is nil.
+func (p *Pool) runChunks(worker int, stop <-chan struct{}) {
 	fn, n, size, chunks := p.fn, p.n, p.chunkSize, p.chunks
 	chunk := int64(-1)
 	defer func() {
@@ -296,6 +297,13 @@ func (p *Pool) runChunks(worker int) {
 		}
 	}()
 	for !p.aborted.Load() {
+		if stop != nil {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+		}
 		chunk = p.next.Add(1) - 1
 		if chunk >= chunks {
 			return

@@ -111,8 +111,8 @@ type Store struct {
 	scratchMu sync.Mutex
 	index     map[uuid.UUID]ecs.Entity
 	// sorted is every entity in ascending stable-ID order, once settled.
-	// Spawns and destroys only record what changed, and the next read of
-	// the order (Len, At, a hierarchy rebuild) settles it in one pass, so
+	// Spawns and destroys usually only record what changed. The next read
+	// of the order (Len, At, a hierarchy rebuild) settles it in one pass, so
 	// a tick of churn costs O(n + k log k) instead of a memmove of the
 	// whole list per change. Between settles, sorted may hold holes (the
 	// zero entity, for destroyed entries) and added the spawns that did
@@ -265,6 +265,12 @@ func (s *Store) Spawn(id uuid.UUID) (world.Entity, error) {
 	a := s.base.NewEntity(&stableID{id: id}, &revision{})
 	s.index[id] = a
 	if n := len(s.sorted); len(s.added) == 0 && (n == 0 || s.sorted[n-1].id.Compare(id) < 0) {
+		// Increasing IDs can keep appending without an ordered read.
+		// Reclaim holes before growing, but only if enough accumulated
+		// to amortize the scan over the destroys that made them.
+		if n == cap(s.sorted) && s.holes > n/4 {
+			s.settle()
+		}
 		s.sorted = append(s.sorted, entry{id: id, e: a}) // in order: no settle needed
 	} else {
 		if len(s.added) >= max(64, len(s.sorted)) {

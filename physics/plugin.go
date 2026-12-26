@@ -292,6 +292,7 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		p.pruneCompounds()
 	}
 	sp.grid.reset()
+	sp.trigGrid.reset()
 	sp.prior, sp.kin = sp.kin, sp.prior[:0]
 	sp.crushed = sp.crushed[:0]
 	sp.scan, sp.dyn, sp.trig, sp.loading = sp.scan[:0], sp.dyn[:0], sp.trig[:0], 0
@@ -338,12 +339,23 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		sh.id = c.id
 		sp.dyn = append(sp.dyn, sh)
 	}
-	slices.SortStableFunc(sp.dyn, byID)
+	if len(sp.dyn) != len(p.chars) {
+		slices.SortStableFunc(sp.dyn, byID)
+	}
 	p.syncBodies()
 	sp.collectPushes()
 
 	dt := float32(1) / float32(max(ctx.Time().TickRate, 1))
+	// The character shapes are still in p.chars order after the stable
+	// sort and body merge. Walk them once, skipping other shapes even
+	// when a kinematic collider shares the character's ID.
+	next := 0
 	for _, c := range p.chars {
+		for !sp.dyn[next].char {
+			next++
+		}
+		i := next
+		next++
 		b, t := bodies.Get(c.e), locals.Get(c.e)
 		if !finite3(t.Position) || !(b.Radius > 0) || !(b.Height >= 0) {
 			continue
@@ -380,11 +392,9 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		if g := globals.Get(c.e); g != nil {
 			g.Position = end
 		}
-		if i, ok := slices.BinarySearchFunc(sp.dyn, c.id, func(sh shape, id uuid.UUID) int { return compareUUID(sh.id, id) }); ok {
-			characterShape(&sp.dyn[i], b, end)
-			sp.dyn[i].id = c.id
-			sp.grid.update(i, &sp.dyn[i])
-		}
+		characterShape(&sp.dyn[i], b, end)
+		sp.dyn[i].id = c.id
+		sp.grid.update(i, &sp.dyn[i])
 	}
 
 	p.syncJoints()
@@ -506,21 +516,10 @@ func (sp *space) triggers() {
 		run := sp.trig[ti:tj]
 		ti = tj
 		// The dynamic shapes near the trigger, in the order of a scan.
-		near := false
-		if len(sp.dyn) >= dynamicThreshold {
-			sp.cand = sp.cand[:0]
-			near = sp.indexedCandidates(lo, hi, 0)
-		}
-		n := len(sp.dyn)
-		if near {
-			n = len(sp.cand)
-		}
-		for k := range n {
-			c := &sp.dyn[k]
-			if near {
-				c = &sp.dyn[sp.cand[k]]
-			}
-			if tr.id == c.id || tr.mask&c.layer == 0 || !overlaps(lo, hi, c.lo, c.hi) {
+		sp.cand = sp.grid.overlap(sp.dyn, lo, hi, tr.mask, 0, sp.cand[:0])
+		for _, i := range sp.cand {
+			c := &sp.dyn[i]
+			if tr.id == c.id {
 				continue
 			}
 			if n := len(sp.pairs); n > 0 && sp.pairs[n-1].trigger == tr.id && sp.pairs[n-1].other == c.id {

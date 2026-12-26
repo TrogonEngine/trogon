@@ -206,12 +206,13 @@ func (c *Crowd) admit(g *Grid, agents []Agent) {
 		if i := q.heads[side]; i >= 0 {
 			// A fixed or unqueued body may already occupy the throat.
 			clear := true
-			for j, o := range c.bodies {
-				if i == j {
+			for j := range c.bodies {
+				o := &c.bodies[j]
+				if i == j || !o.fixed && o.gate >= 0 {
 					continue
 				}
 				nearest := Point{min(max(o.at.X, q.lo.X), q.hi.X), min(max(o.at.Z, q.lo.Z), q.hi.Z)}
-				if nearest.sub(o.at).len() < o.radius+c.bodies[i].radius && (o.fixed || o.gate < 0) {
+				if nearest.sub(o.at).len() < o.radius+c.bodies[i].radius {
 					clear = false
 					break
 				}
@@ -223,7 +224,7 @@ func (c *Crowd) admit(g *Grid, agents []Agent) {
 }
 
 // behind chooses a local holding point without cutting across a wall.
-func (c *Crowd) behind(g *Grid, i int32, a *Agent) (Point, bool) {
+func (c *planner) behind(g *Grid, i int32, a *Agent) (Point, bool) {
 	b := &c.bodies[i]
 	q := b.gate
 	wait := a.Route.Points[q]

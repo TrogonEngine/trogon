@@ -250,6 +250,97 @@ func TestSameForEveryone(t *testing.T) {
 	}
 }
 
+func TestFollowReusesConfirmedCheckpoints(t *testing.T) {
+	const ticks = 200
+	s, p := join(t, rollback.Config{Players: 2, Local: 1, Every: 1, HashEvery: 5})
+	if err := s.EnableSnapshots(15, func() ([]byte, error) {
+		return []byte{byte(s.Tick())}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for tick := uint64(1); tick <= ticks; tick++ {
+		if err := s.Confirm(tick, [][]byte{{byte(tick)}, nil}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if done, err := s.Follow(10); err != nil || done {
+		t.Fatal(done, err)
+	}
+	var got []rollback.Hash
+	peak := 0
+	p.onTick = func() {
+		peak = max(peak, s.CheckpointCount())
+		if s.Tick() == 16 { // Read one of the two hashes from the first batch.
+			h, _ := s.NextHash()
+			got = append(got, h)
+		}
+	}
+	if done, err := s.Follow(ticks); err != nil || !done || s.Tick() != ticks {
+		t.Fatal(done, err, s.Tick())
+	}
+	// Only the latest confirmed checkpoint and its replacement are needed.
+	if retained := s.CheckpointCount(); peak > 2 || retained > 2 {
+		t.Errorf("checkpoint count peaked at %d and retained %d, want at most 2", peak, retained)
+	}
+	got = append(got, hashes(s)...)
+	if len(got) != ticks/5 {
+		t.Fatalf("got %d hashes, want %d", len(got), ticks/5)
+	}
+	for i, h := range got {
+		if h.Tick != uint64(i+1)*5 {
+			t.Fatalf("hash %d is for tick %d", i, h.Tick)
+		}
+	}
+	if h, data := s.Snapshot(); h != got[len(got)-2] || !slices.Equal(data, []byte{195}) {
+		t.Errorf("snapshot at tick %d with data %v, want tick 195", h.Tick, data)
+	}
+}
+
+func TestFailedFollowKeepsPublishedState(t *testing.T) {
+	s, p := join(t, rollback.Config{Players: 2, Local: 1, Every: 1, HashEvery: 1})
+	fail := errors.New("failed capture")
+	if err := s.EnableSnapshots(1, func() ([]byte, error) {
+		if s.Tick() == 5 {
+			return nil, fail
+		}
+		return []byte{byte(s.Tick())}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for tick := uint64(1); tick <= 5; tick++ {
+		if err := s.Confirm(tick, [][]byte{nil, nil}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if done, err := s.Follow(1); err != nil || done {
+		t.Fatal(done, err)
+	}
+	first, ok := s.NextHash()
+	if !ok || first.Tick != 1 {
+		t.Fatal(first, ok)
+	}
+	effects := 0
+	check := func() {
+		if h, ok := s.NextHash(); ok {
+			t.Errorf("published hash %v from incomplete batch", h)
+		}
+		if h, data := s.Snapshot(); h != first || !slices.Equal(data, []byte{1}) {
+			t.Errorf("snapshot changed during failed batch to %v, %v", h, data)
+		}
+	}
+	p.onTick = func() {
+		check()
+		s.OnConfirmed(func() { effects++ })
+	}
+	if done, err := s.Follow(4); done || !errors.Is(err, fail) {
+		t.Fatal(done, err)
+	}
+	check()
+	if effects != 0 {
+		t.Errorf("published %d effects from failed batch", effects)
+	}
+}
+
 func TestGuestWaits(t *testing.T) {
 	s, p := join(t, rollback.Config{Players: 2, Local: 1, MaxAhead: 5, Delay: 1})
 	for range 9 {

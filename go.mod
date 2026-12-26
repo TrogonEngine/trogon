@@ -21,8 +21,8 @@ require (
 	github.com/trogonengine/audio v0.1.1-0.20261225183845-025898fd44f2
 	github.com/trogonengine/canvas v0.1.2-0.20261224125631-afc80b66bdf4
 	github.com/trogonengine/goffi v0.6.9-0.20261221175308-7685795abdbd
-	github.com/trogonengine/gpu v0.1.1-0.20261226173516-fbb40b356b4e
-	github.com/trogonengine/platform v0.56.1-0.20261226173246-755e8803228c
+	github.com/trogonengine/gpu v0.1.1-0.20261226175156-a3128e3e6c80
+	github.com/trogonengine/platform v0.56.1-0.20261226175017-cede00e0428f
 	github.com/trogonengine/shader v0.22.9-0.20261224184219-0667a3184d7b
 	github.com/trogonengine/ui v0.0.0-20261224181037-f2d3c7070044
 	github.com/trogonengine/ui/style v0.0.0-20261224003109-4bb281aba238

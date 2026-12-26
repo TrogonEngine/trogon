@@ -107,6 +107,9 @@ func (w *World) CheckpointResourcesInto(c *ResourceCheckpoint) (*ResourceCheckpo
 		c.captures = c.captures[:0]
 	}
 	c.world, c.version = w, w.resourceVersion
+	if n := len(w.bus.queue); n < len(c.queue) {
+		clear(c.queue[n:])
+	}
 	c.queue = append(c.queue[:0], w.bus.queue...)
 	c.cmds = append(c.cmds[:0], w.bus.cmdBuf...)
 	c.pre = append(c.pre[:0], w.bus.preBuf...)
@@ -155,6 +158,8 @@ func (w *World) captureOrder() ([]resourceCapture, error) {
 }
 
 // RestoreResources rejects a checkpoint after resource replacement.
+// If a capture fails, resources can be partially restored. Queued commands
+// and jobs from that attempt are invalidated before returning the error.
 func (w *World) RestoreResources(c *ResourceCheckpoint) error {
 	if c == nil || c.world != w || !w.Alive() || c.version != w.resourceVersion {
 		return fmt.Errorf("checkpoint: world or resources changed")
@@ -173,6 +178,7 @@ func (w *World) RestoreResources(c *ResourceCheckpoint) error {
 			continue
 		}
 		if err := capture.Restore(); err != nil {
+			w.Restarted()
 			return err
 		}
 	}

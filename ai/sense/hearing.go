@@ -96,6 +96,9 @@ func (h *Hearing) Step(space Caster, listeners []Listener) error {
 	if err := ascending("listeners", len(listeners), func(i int) uuid.UUID { return listeners[i].ID }); err != nil {
 		return err
 	}
+	if h.Next < 0 || h.Next != 0 && (len(h.Queue) == 0 || h.Next >= len(listeners)) {
+		return errors.New("sense: invalid next listener for queued sounds")
+	}
 	rays := h.Rays
 	if rays <= 0 {
 		rays = DefaultRays

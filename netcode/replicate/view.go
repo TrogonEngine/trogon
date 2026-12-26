@@ -188,6 +188,7 @@ func (v *View) record(r *reader) error {
 	if r.bad || it == nil || bits.Len64(mask) > len(v.values) {
 		return ErrMalformed
 	}
+	parent := v.parent(it)
 	for ; mask != 0; mask &= mask - 1 {
 		size := r.number()
 		if size > netcode.MaxState {
@@ -204,7 +205,39 @@ func (v *View) record(r *reader) error {
 			return err
 		}
 	}
+	if v.parent(it) != parent {
+		v.settle(it)
+	}
 	return nil
+}
+
+// parent returns the ID of the entity's parent, or the nil UUID.
+func (v *View) parent(it *remote) uuid.UUID {
+	i := v.cfg.Layout.parent
+	if i < 0 {
+		return uuid.UUID{}
+	}
+	p, ok := v.cfg.Store.Get(it.e, v.cfg.Layout.types[i].ID()).(*world.Parent)
+	if !ok || p == nil {
+		return uuid.UUID{}
+	}
+	return p.Entity
+}
+
+// settle puts an entity that got another parent at its newest place. The
+// places before that are relative to the old parent.
+func (v *View) settle(it *remote) {
+	n := len(it.samples)
+	if n == 0 {
+		return
+	}
+	s := v.cfg.Store
+	it.samples = append(it.samples[:0], it.samples[n-1])
+	if p, ok := s.Get(it.e, v.cfg.Layout.types[v.cfg.Layout.transform].ID()).(*world.Transform); ok && p != nil {
+		*p = it.samples[0].t
+		_ = s.Teleport(it.e)
+		s.Touch()
+	}
 }
 
 func (v *View) meet(number uint64, id uuid.UUID) (*remote, error) {

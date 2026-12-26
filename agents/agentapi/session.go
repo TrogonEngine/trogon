@@ -54,6 +54,8 @@ type session struct {
 	used       map[string]time.Time // workspace idle clocks
 	expired    []string             // bounded idle expiry notices
 	leases     []string
+	playMet    bool   // it has seen the game; App goroutine only
+	playSeen   uint64 // events of the game already told; App goroutine only
 	closed     bool
 	ctl        sessionCtl                 // control.go
 	presence   map[string]sessionPresence // by world; presence.go
@@ -279,6 +281,7 @@ func (p *Plugin) close(s *session) {
 	p.sched.mu.Unlock()
 	s.jobs.close()
 	p.retireWorkspaces(gone)
+	p.retirePlayer(s.id)
 }
 
 // lease makes s the one agent writer of an edit world (blueprint §10,
@@ -354,6 +357,9 @@ func (p *Plugin) access(s *session, m agent.MethodInfo, world string) error {
 	case agent.AccessFiles:
 		return need(agent.ScopeFiles)
 	case agent.AccessSim:
+		if strings.HasPrefix(m.Name, "play.") { // the game itself, not a world
+			return need(agent.ScopeSim)
+		}
 		kind, _, ok := agent.ParseWorld(world)
 		if !ok {
 			return errorf(core.CodeInvalid, "malformed world name %q: use edit:<doc>, ws:<id> or pie", world)

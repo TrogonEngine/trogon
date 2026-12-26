@@ -118,7 +118,7 @@ if m, ok := watchers[i].Noticed(); ok {
 
 - Keep watchers, targets and listeners in ascending order of ID. Step returns an error otherwise.
 - Leave the layers of characters out of `Walls`, or an agent's own capsule blocks its eyes.
-- `Rays` limits the rays of a tick, 64 by default. Watchers take turns. With 1,000 watchers who all have a target in their cone, each gets a ray every 16 ticks, so notice and loss can come that much later. Range and angle are checked in every tick for every pair, without a ray.
+- `Rays` limits the rays of a tick, 64 by default. Watchers take turns. With 1,000 watchers who all have a target in their cone, each gets a ray every 16 ticks, so notice and loss can come that much later. Watchers lose sight of a target as soon as it disappears, falls out of range or leaves the cone. Once the rays run out, only visible targets need these checks.
 - `Hearing.Emit` queues a sound. `Carry` is how many metres it is heard in the open, and `Ears.Through` the share of it that is left behind a wall. `sense.SoundOf` makes one from an audio command that the game plays anyway.
 - A listener keeps only the last noise. Copy what matters to the blackboard.
 
@@ -155,7 +155,7 @@ Draw random numbers from `Tick.Rand`, or from `Tick.RunRand` for a number that s
 On an i7-12700, one tick of 1,000 agents with a tree of 15 nodes takes about 0.1 ms and allocates nothing. The whole tick of 1,000 guards in the example, with senses and routes, takes 0.2 to 0.3 ms. Searches on a grid allocate.
 
 ```sh
-go test -run '^$' -bench . ./ai/behave ./examples/guard
+go test -run '^$' -bench . ./ai/behave ./ai/sense ./examples/guard
 ```
 
 Not built: cover points, squads, a Studio window for trees, and actions that take ladders and jumps.

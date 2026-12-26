@@ -4,7 +4,7 @@ This follows the two audits of `feat/spectral-caustics` at `20989712` including 
 
 ## Reproducing the local build
 
-Start at the engine repository root. `go.mod` pins [GPU `fbb40b35`](https://github.com/TrogonEngine/gpu/commit/fbb40b356b4ece943fac74a5d3848cc5214da721) for timestamp capture, native ray queries, NGX and XeSS-FG, [shader `0667a318`](https://github.com/TrogonEngine/shader/commit/0667a3184d7bb7529d6ee8d582a8abe0ed4db33e) for DXIL and MSL, and [platform `755e8803`](https://github.com/TrogonEngine/platform/commit/755e8803228c9b18e6e06aefd74b9c7431e1ccdf) for HDR10 surfaces. The checks below use those revisions directly.
+Start at the engine repository root. `go.mod` pins [GPU `a3128e3e`](https://github.com/TrogonEngine/gpu/commit/a3128e3e6c803c32942dac0b360a0cc9d0bd5e71) for timestamp capture, native ray queries, NGX and XeSS-FG, [shader `0667a318`](https://github.com/TrogonEngine/shader/commit/0667a3184d7bb7529d6ee8d582a8abe0ed4db33e) for DXIL and MSL, and [platform `cede00e0`](https://github.com/TrogonEngine/platform/commit/cede00e0428f77e00cab450b15e3349cb4403325) for HDR10 surfaces. The checks below use those revisions directly.
 
 ```sh
 export GOWORK=off

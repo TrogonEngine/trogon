@@ -1,0 +1,23 @@
+{"schema_version":1,
+ "steps": [
+  {"tap":["choose"],"ticks":2},
+  {"hold":["move.right"],"ticks":600,"until":{"at":"/room/keeper/x","op":"ge","value":3.4}},
+  {"hold":["move.back"],"ticks":600,"until":{"at":"/room/keeper/y","op":"ge","value":6.4}},
+  {"hold":["move.right"],"ticks":600,"until":{"at":"/room/keeper/x","op":"ge","value":8.4}},
+  {"hold":["move.back"],"ticks":600,"until":{"at":"/room/keeper/y","op":"ge","value":8.4}},
+  {"hold":["move.right"],"ticks":600,"until":{"at":"/room/keeper/x","op":"ge","value":12.4}},
+  {"hold":["move.forward"],"ticks":600,"until":{"at":"/room/keeper/y","op":"le","value":8.0}},
+  {"hold":["move.back"],"ticks":600,"until":{"at":"/room/keeper/y","op":"ge","value":8.3}},
+  {"hold":["move.left"],"ticks":600,"until":{"at":"/room/keeper/x","op":"le","value":8.6}},
+  {"hold":["move.forward"],"ticks":600,"until":{"at":"/room/keeper/y","op":"le","value":4.5}},
+  {"hold":["move.right"],"ticks":600,"until":{"at":"/room/keeper/x","op":"ge","value":14.4}},
+  {"hold":["move.forward"],"ticks":600,"until":{"at":"/room/keeper/y","op":"le","value":1.9}},
+  {"hold":["move.back"],"ticks":600,"until":{"at":"/room/keeper/y","op":"ge","value":4.4}},
+  {"hold":["move.left"],"ticks":600,"until":{"at":"/room/keeper/x","op":"le","value":8.6}},
+  {"hold":["move.back"],"ticks":600,"until":{"at":"/room/keeper/y","op":"ge","value":8.4}},
+  {"hold":["move.right"],"ticks":600,"until":{"at":"/room/keeper/x","op":"ge","value":14.4}},
+  {"hold":["move.right"],"ticks":200,"until":{"at":"/screen","op":"eq","value":"cleared"}},
+  {"ticks":10}],
+ "expect": [
+  {"at":"/screen","op":"eq","value":"cleared"},
+  {"at":"/room/falls","op":"eq","value":0}]}

@@ -17,6 +17,8 @@
 //	                    terrain, one of whom stops after ten seconds, turns
 //	                    to the camera and speaks in a close-up, with sound
 //	                    where there is a device (see cmd/internal/crowd).
+//	                    -crowd-size 200 doubles the population, if the
+//	                    roads of this seed have room for that many.
 //	                    -seed picks the world. With -ci it quits some
 //	                    seconds after the close-up and prints the state
 //	                    hash, the same as that of every other run of the seed
@@ -94,6 +96,7 @@ func main() {
 	crossing := flag.Bool("tour-crossing", false, "walk over a roof and bridge and through the passage below with -tour")
 	tourEdits := flag.String("tour-edits", "", "JSON file of saved landmark and tree edits for -tour")
 	walkCrowd := flag.Bool("crowd", false, "watch a hundred people on the roads of generated terrain, one of whom speaks")
+	count := flag.Int("crowd-size", crowd.People, "number of walkers with -crowd, limited by the roads in the chosen world")
 	seed := flag.Uint64("seed", 42, "the world of -tour and -crowd")
 	width := flag.Int("width", 960, "window width in logical units")
 	height := flag.Int("height", 540, "window height in logical units")
@@ -119,6 +122,10 @@ func main() {
 	}
 	if *play && *walkTour || *play && *walkCrowd || *walkTour && *walkCrowd {
 		fmt.Println("window: only one of -walk, -tour and -crowd at a time")
+		os.Exit(2)
+	}
+	if *count < 1 || !*walkCrowd && *count != crowd.People {
+		fmt.Fprintln(os.Stderr, "window: -crowd-size requires -crowd and a positive number of walkers")
 		os.Exit(2)
 	}
 	tourTerrain := tour.Terrain()
@@ -157,7 +164,7 @@ func main() {
 		title = fmt.Sprintf("god3: tour of seed %d", *seed)
 	}
 	if *walkCrowd {
-		title = fmt.Sprintf("god3: crowd of seed %d", *seed)
+		title = fmt.Sprintf("god3: %d people on the roads of seed %d", *count, *seed)
 	}
 	wc := window.Config{Title: title, Width: *width, Height: *height, Logger: log, NoVSync: *noVSync, MaxFPS: *maxFPS}
 	if *block != "" {
@@ -218,7 +225,11 @@ func main() {
 		plugins = append(plugins, scenerender.New(scenerender.Config{Surface: true, World: tour.WorldName, Log: log}),
 			physics.New(), terrain.New(tourTerrain), trip, prewarm{})
 	case *walkCrowd:
-		many = crowd.New(crowd.Config{Seed: *seed, People: people, Done: done})
+		lanes := *workers
+		if lanes == 0 {
+			lanes = trogon.SystemWorkers()
+		}
+		many = crowd.New(crowd.Config{Seed: *seed, Count: *count, Workers: lanes, People: people, Done: done})
 		speaks = crowd.NewSound(crowd.SoundConfig{Device: speakers(), Latency: soundLatency})
 		plugins = append(plugins, scenerender.New(scenerender.Config{Surface: true, World: crowd.WorldName, Log: log}),
 			terrain.New(crowd.Terrain()), presence.New(crowd.Characters(people)), many, speaks, prewarm{})
@@ -303,7 +314,7 @@ func main() {
 	if many != nil {
 		r, ok := many.Result()
 		if ok {
-			fmt.Printf("window: crowd of seed %d: %d people, %d ticks, state hash %016x\n", *seed, crowd.People, r.Tick, r.Hash)
+			fmt.Printf("window: crowd of seed %d: %d people, %d ticks, state hash %016x\n", *seed, *count, r.Tick, r.Hash)
 			n := max(drew.Frames, 1)
 			fmt.Printf("window: crowd drew %d frames of %d by %d: on average %d draws and %d instances each; GPU memory %d MiB\n",
 				drew.Frames, drew.OutputWidth, drew.OutputHeight, drew.Draws/n, drew.Instances/n, drew.Device.HeapUsage>>20)

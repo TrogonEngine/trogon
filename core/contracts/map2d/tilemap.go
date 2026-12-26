@@ -2,8 +2,9 @@
 // image, in layers, as Studio paints it, the 2D scene draws it and 2D
 // physics collides with it.
 //
-// The map lies on the XY plane, X right and Y up, with cell (0, 0) at the
-// bottom left and its corner at the entity's origin. A scene stores it as
+// The map lies on the XY plane, X right and Y up, with its bottom left corner
+// at the entity's origin. Cells are squares, diamonds or hexagons (see
+// [Grid]); in a square map cell (0, 0) is at that corner. A scene stores it as
 // the component named [Component]: JSON in the form [Tilemap.Marshal]
 // writes, kept by the scene as an opaque component (see [Decode] and
 // [Encode]). It is not a schema component: a busy map holds hundreds of
@@ -121,11 +122,11 @@ type Layer struct {
 	cells  []Tile // row by row from the bottom
 }
 
-// Tilemap is a grid of Width by Height cells, each Cell metres square.
-// Change the size with [Tilemap.Resize] and the layers with their methods.
+// Tilemap is a grid of Width by Height cells, each Cell metres wide. Change the size with [Tilemap.Resize] and the layers with their methods.
 type Tilemap struct {
 	Width, Height int
 	Cell          float32
+	Grid          Grid // the shape of the cells
 	Sheet         Sheet
 	Layers        []Layer
 	Terrains      []Terrain // see [Tilemap.FitTerrain]
@@ -151,6 +152,8 @@ func (m *Tilemap) Check() error {
 		return fmt.Errorf("map2d: a tile map is 1 to %d cells on a side", MaxSide)
 	case !(m.Cell > 0 && m.Cell <= MaxCell):
 		return fmt.Errorf("map2d: a tile map's cell is more than 0 and at most %d m", MaxCell)
+	case m.Grid >= grids:
+		return errors.New("map2d: unknown grid")
 	case len(m.Layers) > MaxLayers:
 		return fmt.Errorf("map2d: a tile map has at most %d layers", MaxLayers)
 	case len(m.Terrains) > MaxTerrains:
@@ -194,7 +197,7 @@ func (m *Tilemap) Clone() *Tilemap {
 // Equal reports whether two maps hold the same cells and settings. The
 // revision is not compared.
 func (m *Tilemap) Equal(o *Tilemap) bool {
-	if m.Width != o.Width || m.Height != o.Height || m.Cell != o.Cell || m.Sheet != o.Sheet || len(m.Layers) != len(o.Layers) || !slices.Equal(m.Terrains, o.Terrains) {
+	if m.Width != o.Width || m.Height != o.Height || m.Cell != o.Cell || m.Grid != o.Grid || m.Sheet != o.Sheet || len(m.Layers) != len(o.Layers) || !slices.Equal(m.Terrains, o.Terrains) {
 		return false
 	}
 	for i, l := range m.Layers {
@@ -234,7 +237,7 @@ func (m *Tilemap) RemoveLayer(i int) bool {
 // Resize changes the map to w by h cells. Cells keep their coordinates;
 // those now outside are dropped and new ones are empty.
 func (m *Tilemap) Resize(w, h int) error {
-	next := Tilemap{Width: w, Height: h, Cell: m.Cell, Sheet: m.Sheet}
+	next := Tilemap{Width: w, Height: h, Cell: m.Cell, Grid: m.Grid, Sheet: m.Sheet}
 	if err := next.Check(); err != nil {
 		return err
 	}
@@ -296,14 +299,6 @@ func (m *Tilemap) Row(l, y int) []Tile { return m.Layers[l].cells[y*m.Width : (y
 func (m *Tilemap) Edit(l int) []Tile {
 	m.rev++
 	return m.Layers[l].cells
-}
-
-// CellAt returns the cell under the point (x, y) of the plane, for a map
-// whose bottom left corner is at origin, and whether it is in the map.
-func (m *Tilemap) CellAt(origin [2]float32, x, y float32) (Point, bool) {
-	fx, fy := (x-origin[0])/m.Cell, (y-origin[1])/m.Cell
-	p := Point{floor(fx), floor(fy)}
-	return p, m.Contains(p)
 }
 
 func floor(v float32) int {

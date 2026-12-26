@@ -26,7 +26,7 @@ var particleWGSL string
 
 // quadStride is one instance: a clip-space rectangle, an sRGB colour, the
 // rectangle in pixels and its relief.
-const quadStride = 96
+const quadStride = 100
 
 // Quad is a filled rectangle in a view's pixels, origin at the top left.
 // Its colour is sRGB, as an image stores it. Light, Height, Bevel and Shine
@@ -37,6 +37,7 @@ type Quad struct {
 	Color                       color.NRGBA
 	Layer                       int32
 	Light, Height, Bevel, Shine float32
+	Glow                        float32
 }
 
 // Pass draws quads over every view after tone mapping, at
@@ -57,6 +58,8 @@ type Pass struct {
 	light         [lightSize]byte
 	records       []byte
 	lightItems    []lightItem
+	edgeItems     []lightItem
+	glow          []glowView // by view
 	lightCapacity int
 
 	// The particles' textures (group 1 of particle2d.wgsl): the white
@@ -125,7 +128,7 @@ func Register(r gfx.Renderer) (*Pass, error) {
 		return nil, err
 	}
 	err = r.RegisterShader(&gfx.ShaderProgram{
-		Name: ShaderName, WGSL: lightWGSL + quadWGSL, Features: []string{"LINEAR_OUT"},
+		Name: ShaderName, WGSL: lightWGSL + quadWGSL, Features: []string{"LINEAR_OUT", "GLOW"},
 		VertexEntry: "vs_main", FragmentEntry: "fs_main", BindGroupLayouts: []gfx.BindGroupLayoutID{p.layout, p.looks, p.looks},
 		VertexLayouts: [][]gfx.VertexBufferLayout{{{Stride: quadStride, Instance: true, Attributes: []gfx.VertexAttribute{
 			{Format: gfx.VertexFloat32x4, Location: 0},
@@ -134,10 +137,14 @@ func Register(r gfx.Renderer) (*Pass, error) {
 			{Format: gfx.VertexFloat32x4, Offset: 48, Location: 3},
 			{Format: gfx.VertexFloat32x4, Offset: 64, Location: 4},
 			{Format: gfx.VertexFloat32x4, Offset: 80, Location: 5},
+			{Format: gfx.VertexFloat32, Offset: 96, Location: 6},
 		}}}},
 	})
 	if err == nil {
 		err = p.registerTiles()
+	}
+	if err == nil {
+		err = p.registerGlow()
 	}
 	if err == nil {
 		err = p.register("", disc)
@@ -171,6 +178,7 @@ func (p *Pass) Prewarm(outputs ...gfx.TextureFormat) error {
 			p.outputs = append(p.outputs, f)
 		}
 		keys = append(keys, Key(f), tileKeyOf(f))
+		keys = append(keys, glowKeys(f)...)
 		for _, s := range p.shaders {
 			keys = append(keys, s.keys(f)...)
 		}
@@ -199,6 +207,7 @@ func (p *Pass) Close() {
 		}
 	}
 	p.freeLooks()
+	p.freeGlow()
 	clear(p.tileCaches)
 	p.draws = p.draws[:0]
 	if p.group != 0 {
@@ -246,7 +255,9 @@ func (p *Pass) Encode(ctx *gfx.PassContext) error {
 	}
 	w, h := float32(ctx.Width), float32(ctx.Height)
 	p.data = p.data[:0]
+	glow := false
 	for _, q := range p.quads {
+		glow = glow || q.Glow > 0
 		r := q.Rect
 		c := q.Color
 		u, v, du, dv := q.Art.region()
@@ -262,7 +273,7 @@ func (p *Pass) Encode(ctx *gfx.PassContext) error {
 			2*float32(r.Min.X)/w-1, 1-2*float32(r.Min.Y)/h, 2*float32(r.Max.X)/w-1, 1-2*float32(r.Max.Y)/h,
 			float32(c.R)/255, float32(c.G)/255, float32(c.B)/255, float32(c.A)/255,
 			float32(r.Min.X), float32(r.Min.Y), float32(r.Max.X), float32(r.Max.Y),
-			q.Light, q.Bevel, q.Height, q.Shine, u, v, du, dv, float32(cs), float32(sn), w/h, normal)
+			q.Light, q.Bevel, q.Height, q.Shine, u, v, du, dv, float32(cs), float32(sn), w/h, normal, max(q.Glow, 0))
 	}
 	quads, err := p.write(&p.buf, ctx.ViewIndex*len(p.quads))
 	if err != nil {
@@ -283,8 +294,22 @@ func (p *Pass) Encode(ctx *gfx.PassContext) error {
 	c := ctx.Cmds
 	c.BeginPass(gfx.RenderPassDesc{Label: "scene2d", Color: gfx.ColorAttachment{Target: ctx.Color, Load: ctx.ColorLoad, Clear: ctx.ClearColor},
 		Width: ctx.Width, Height: ctx.Height})
-	defer c.EndPass()
 	ctx.ColorLoad = gfx.LoadKeep
+	at := offsets{quads, particles, tiles}
+	err = p.draw(ctx, at, false)
+	c.EndPass()
+	if err != nil || !glow {
+		return err
+	}
+	return p.encodeGlow(ctx, at)
+}
+
+// offsets is where a view's instances are in their buffers.
+type offsets struct{ quads, particles, tiles uint64 }
+
+// draw draws the scene, or only what glows and what covers it.
+func (p *Pass) draw(ctx *gfx.PassContext, from offsets, glow bool) error {
+	c := ctx.Cmds
 	c.SetBindGroup(0, p.group)
 	for _, run := range p.runs {
 		if run.tiles {
@@ -292,19 +317,34 @@ func (p *Pass) Encode(ctx *gfx.PassContext) error {
 			if d.count == 0 || !p.live(d.texture) {
 				continue
 			}
-			pipe, err := ctx.Pipelines.Get(tileKeyOf(ctx.ColorFormat))
+			key := tileKeyOf(ctx.ColorFormat)
+			if glow {
+				key = glowing(key)
+			}
+			pipe, err := ctx.Pipelines.Get(key)
 			if err != nil {
 				return err
 			}
 			c.SetPipeline(pipe)
 			c.SetBindGroup(1, d.group)
-			c.SetVertexBuffer(0, p.tileBuf.id, tiles+uint64(d.first)*tileStride)
+			normal := p.plain
+			if e := p.tileGroups[d.normal]; e.group != 0 && p.live(d.normal) {
+				normal = e.group
+			}
+			c.SetBindGroup(2, normal)
+			c.SetVertexBuffer(0, p.tileBuf.id, from.tiles+uint64(d.first)*tileStride)
 			c.Draw(6, uint32(d.count), 0, 0)
 			continue
 		}
-		key, buf, at := Key(ctx.ColorFormat), p.buf.id, quads+uint64(run.first)*quadStride
+		key, buf, at := Key(ctx.ColorFormat), p.buf.id, from.quads+uint64(run.first)*quadStride
+		if glow {
+			if run.particles {
+				continue
+			}
+			key = glowing(key)
+		}
 		if run.particles {
-			key, buf, at = particleKey(run.look, ctx.ColorFormat), p.partBuf.id, particles+uint64(run.first)*particleStride
+			key, buf, at = particleKey(run.look, ctx.ColorFormat), p.partBuf.id, from.particles+uint64(run.first)*particleStride
 		}
 		pipe, err := ctx.Pipelines.Get(key)
 		if err != nil {

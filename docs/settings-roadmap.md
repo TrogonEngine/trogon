@@ -26,7 +26,7 @@ Use the [repository map](repositories.md) to choose the owner. Start with an ada
 
 [Studio PR #41](https://github.com/TrogonEngine/editor/pull/41) connects registration, storage and the [renderer adapter](https://github.com/TrogonEngine/trogon/blob/main/editor/project/launch/modules.go). The [Studio tests](https://github.com/TrogonEngine/trogon/blob/main/editor/studio/module_settings_test.go) remove the provider, save an unrelated change and restore the original ceiling. Project values, a named setup, target OS, optional device settings and launch arguments apply in that order after module defaults. Personal settings stay separate.
 
-Run the [headless example](https://github.com/TrogonEngine/trogon/tree/main/editor/examples/module-settings) from an editor checkout to reproduce S03.
+Run the [headless example](https://github.com/TrogonEngine/trogon/tree/main/editor/examples/module-settings) from the `editor` folder of a checkout to reproduce S03.
 
 ```sh
 go run ./examples/module-settings
@@ -121,11 +121,11 @@ Epic's [device profiles](https://dev.epicgames.com/documentation/unreal-engine/s
 1. Link the provider change and the first consuming host. Record units, legal values, defaults, scope, precedence, reset behavior and activation time.
 2. Exercise keyboard search, dependency hints, invalid input, cancel, apply, reopen, missing providers and simultaneous edits. Verify that personal updates and autosave stay unchanged.
 3. Include a headless fixture and a visible or measurable result from the target. Record hardware evidence separately from simulated and software-rendered results.
-4. Update the owning module's guide and version changelog. Mark the row complete only after a compatible consumer uses the change. Follow the [triage guide](../CONTRIBUTING.md) for cross-repository issues.
+4. Update the owning module's guide and version changelog. Mark the row complete only after a compatible consumer uses the change. Follow the [triage guide](../CONTRIBUTING.md) for issues that span repositories.
 
 ## Workspace verification
 
-The current editor checkout includes [renderer configuration reports](https://github.com/TrogonEngine/trogon/blob/main/editor/docs/project-settings.md#inspect-the-effective-renderer-configuration) for S05. The editor and sample accept the same profile, target and transient renderer flags. This covers configured renderer values before runtime device selection. Other providers still need adapters.
+The editor includes [renderer configuration reports](https://github.com/TrogonEngine/trogon/blob/main/editor/docs/project-settings.md#inspect-the-effective-renderer-configuration) for S05. The editor and sample accept the same profile, target and transient renderer flags. This covers configured renderer values before runtime device selection. Other providers still need adapters.
 
 S06 now allows embedded hosts to supply optional plugins. Studio checks capabilities before saving, indicates the restart requirement and preserves data when a plugin is disabled. The Distribute example supplies one optional command. A host with no optional providers has no plugin selector.
 

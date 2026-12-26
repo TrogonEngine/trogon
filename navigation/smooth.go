@@ -43,14 +43,15 @@ func (g Grid) ClearLine(a, b Point) bool {
 	if !a.valid() || !b.valid() {
 		return false
 	}
-	return g.Open(a.Cell()) && g.Open(b.Cell()) && g.walk(a, b)
+	from, to := a.Cell(), b.Cell()
+	return g.Open(from) && g.Open(to) && g.walk(a, b, from, to)
 }
 
 // walk is trace between two open cells, for those who need no cost. It takes
 // the same turns. It never leaves the box around the two cells, so it needs no
 // bounds of its own.
-func (g *Grid) walk(a, b Point) bool {
-	from, to, d := a.Cell(), b.Cell(), b.sub(a)
+func (g *Grid) walk(a, b Point, from, to Cell) bool {
+	d := b.sub(a)
 	nx, nz := abs(to.X-from.X), abs(to.Z-from.Z)
 	sx, sz, row := 1., 1., g.width
 	if to.X < from.X {

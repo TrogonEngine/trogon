@@ -5,8 +5,12 @@ import (
 	"math/rand/v2"
 	"slices"
 	"testing"
+	"uuid"
+
+	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/map2d"
+	"github.com/trogonengine/trogon/core/contracts/physics"
 )
 
 // level returns a w by h map with one solid layer: ground whose height
@@ -38,7 +42,7 @@ func level(t testing.TB, w, h int) *map2d.Tilemap {
 }
 
 // covers checks that rects cover exactly the true cells of solid, once.
-func covers(t *testing.T, rects []TileRect, solid []bool, w, h int) {
+func covers(t *testing.T, rects []map2d.Rect, solid []bool, w, h int) {
 	t.Helper()
 	seen := make([]bool, w*h)
 	for _, r := range rects {
@@ -90,7 +94,7 @@ func TestMergeTiles(t *testing.T) {
 	} {
 		solid := grid(c.w, c.h, c.f)
 		want := grid(c.w, c.h, c.f)
-		rects := MergeTiles(nil, solid, c.w, c.h)
+		rects := map2d.Merge(nil, solid, c.w, c.h)
 		if len(rects) != c.want {
 			t.Errorf("%s: %d rectangles, want %d: %v", c.name, len(rects), c.want, rects)
 		}
@@ -108,7 +112,7 @@ func TestMergeTiles(t *testing.T) {
 		p := r.Float64()
 		solid := grid(w, h, func(x, y int) bool { return r.Float64() < p })
 		want := append([]bool(nil), solid...)
-		covers(t, MergeTiles(nil, solid, w, h), want, w, h)
+		covers(t, map2d.Merge(nil, solid, w, h), want, w, h)
 	}
 	m := level(t, 512, 512)
 	solid := m.Solid(nil)
@@ -118,7 +122,7 @@ func TestMergeTiles(t *testing.T) {
 			n++
 		}
 	}
-	rects := MergeTiles(nil, append([]bool(nil), solid...), 512, 512)
+	rects := map2d.Merge(nil, append([]bool(nil), solid...), 512, 512)
 	covers(t, rects, solid, 512, 512)
 	if len(rects)*8 > n {
 		t.Errorf("512 by 512 level: %d boxes for %d solid cells", len(rects), n)
@@ -161,7 +165,7 @@ func TestTilesSync(t *testing.T) {
 		t.Fatalf("%d boxes: %v", tl.Len(), tl.Rects())
 	}
 	// The floor is one box: 4 m wide, 0.5 m high, on layer 4.
-	c, ok := s.Collider(tl.boxID(TileRect{0, 0, 8, 1}))
+	c, ok := s.Collider(tl.boxID(map2d.Rect{X: 0, Y: 0, W: 8, H: 1}))
 	if !ok || c.Position != (v2{4, 1.25}) || c.Layer != 4 || c.Motion != Static {
 		t.Fatalf("floor %+v %v", c, ok)
 	}
@@ -170,10 +174,10 @@ func TestTilesSync(t *testing.T) {
 	}
 	sync(false)
 	// One more tile on the wall: only the wall changes.
-	floor := tl.boxID(TileRect{0, 0, 8, 1})
+	floor := tl.boxID(map2d.Rect{X: 0, Y: 0, W: 8, H: 1})
 	m.Set(0, map2d.Point{X: 7, Y: 4}, 0)
 	sync(true)
-	if _, ok := s.Collider(floor); !ok || tl.Len() != 2 || tl.Rects()[1] != (TileRect{7, 1, 1, 4}) {
+	if _, ok := s.Collider(floor); !ok || tl.Len() != 2 || tl.Rects()[1] != (map2d.Rect{X: 7, Y: 1, W: 1, H: 4}) {
 		t.Errorf("after the wall grew: %v", tl.Rects())
 	}
 	// A hole in the floor splits it.
@@ -231,7 +235,7 @@ func TestTilesSync(t *testing.T) {
 func TestTilesSyncError(t *testing.T) {
 	m := level(t, 32, 16)
 	tl := &Tiles{ID: id(600)}
-	rects := MergeTiles(nil, m.Solid(nil), 32, 16)
+	rects := map2d.Merge(nil, m.Solid(nil), 32, 16)
 	s := space(t, with(1, Circle(1), v2{-50, -50}))
 	if _, err := tl.Sync(s, m, v2{}); err != nil {
 		t.Fatal(err)
@@ -241,8 +245,8 @@ func TestTilesSyncError(t *testing.T) {
 	for y := range 16 {
 		m.Set(0, map2d.Point{X: 31, Y: y}, 1)
 	}
-	after := MergeTiles(nil, m.Solid(nil), 32, 16)
-	var taken TileRect
+	after := map2d.Merge(nil, m.Solid(nil), 32, 16)
+	var taken map2d.Rect
 	for _, r := range after {
 		if !slices.Contains(rects, r) {
 			taken = r
@@ -314,7 +318,7 @@ func TestTilesBodyRests(t *testing.T) {
 // The same map gives the same space, whether it was built once or edited
 // into shape: the boxes, and a body that falls on them, bit for bit.
 func TestTilesDeterminism(t *testing.T) {
-	run := func(edits bool) (Body, []TileRect) {
+	run := func(edits bool) (Body, []map2d.Rect) {
 		m := level(t, 64, 48)
 		s := yard(t, nil, crate(1, v2{10.2, 22}, shaped(Circle(.4))))
 		tl := &Tiles{ID: id(800)}
@@ -443,4 +447,43 @@ func BenchmarkTileColliders(b *testing.B) {
 			}
 		}
 	})
+}
+
+// Diamonds and hexagons collide along their own sides.
+func TestTilesOtherGrids(t *testing.T) {
+	for _, g := range []map2d.Grid{map2d.Isometric, map2d.Hexagonal} {
+		m, err := map2d.New(6, 6, 2, map2d.Sheet{Tile: [2]int{16, 16}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.Grid, m.Layers[0].Solid = g, true
+		for _, p := range []map2d.Point{{X: 1, Y: 1}, {X: 2, Y: 1}, {X: 3, Y: 1}, {X: 4, Y: 4}} {
+			m.Set(0, p, 0)
+		}
+		var s Space
+		tl := Tiles{ID: uuid.UUID{7}}
+		origin := mgl32.Vec2{-4, 3}
+		if _, err := tl.Sync(&s, m, origin); err != nil {
+			t.Fatal(err)
+		}
+		if want := map[map2d.Grid]int{map2d.Isometric: 2, map2d.Hexagonal: 4}[g]; tl.Len() != want {
+			t.Errorf("grid %d: %d shapes, want %d", g, tl.Len(), want)
+		}
+		for y := range m.Height {
+			for x := range m.Width {
+				p := map2d.Point{X: x, Y: y}
+				c := m.Centre(p)
+				hit := len(s.Overlap(Circle(.01), origin.Add(c), 0, physics.Filter{Mask: physics.AllLayers}, nil)) > 0
+				if hit != (m.At(0, p) >= 0) {
+					t.Errorf("grid %d: cell %v solid %v", g, p, hit)
+				}
+			}
+		}
+		// A change of the grid moves the shapes.
+		m.Grid = map2d.Square
+		m.Touch()
+		if changed, err := tl.Sync(&s, m, origin); err != nil || !changed || tl.Len() != 2 {
+			t.Errorf("back to squares: %v, %v, %d", changed, err, tl.Len())
+		}
+	}
 }

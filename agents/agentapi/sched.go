@@ -305,7 +305,7 @@ func (p *Plugin) retireWorkspaces(gone []retiredWorkspace) {
 	if len(gone) == 0 || p.app == nil {
 		return
 	}
-	destroy := func() {
+	p.post("discard workspaces", func() {
 		for _, old := range gone {
 			w, ok := p.app.World(old.name)
 			if !ok {
@@ -317,9 +317,13 @@ func (p *Plugin) retireWorkspaces(gone []retiredWorkspace) {
 				}
 			}
 		}
-	}
+	})
+}
+
+// post runs fn on the App goroutine at the next safe point. It never waits.
+func (p *Plugin) post(task string, fn func()) {
 	post := func() bool {
-		err := p.app.Post(destroy)
+		err := p.app.Post(fn)
 		select {
 		case p.wake <- struct{}{}:
 		default:
@@ -332,7 +336,7 @@ func (p *Plugin) retireWorkspaces(gone []retiredWorkspace) {
 	}
 	// Never wait in the connection or on the App goroutine. A task belongs
 	// to the plugin and stops on shutdown even if frames stop advancing.
-	_ = p.group.Go("workspace cleanup", func(ctx context.Context) error {
+	_ = p.group.Go(task, func(ctx context.Context) error {
 		retry := time.NewTicker(10 * time.Millisecond)
 		defer retry.Stop()
 		for {

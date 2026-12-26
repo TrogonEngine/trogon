@@ -86,7 +86,7 @@ func (p *Plugin) direct(ctx *core.SystemCtx, w *core.World, s world.Store, at *S
 		bear, ok := p.frame(at, ground, c.Since > 600)
 		if ok {
 			c.Bear, c.Guard = bear, true
-			camera := &at.Agents[People]
+			camera := &at.Agents[len(at.Walkers)]
 			camera.Position, camera.State = out(a.Position, bear, guardOffset), nav.AtLink
 			camera.Route = nav.Trail{Points: []nav.Point{camera.Position}}
 			c.next(ActTurn)
@@ -174,7 +174,7 @@ try:
 		}
 		if !must {
 			guard := out(from, yaw, guardOffset)
-			for i := 1; i < People; i++ {
+			for i := 1; i < len(at.Walkers); i++ {
 				if away(at.Agents[i].Position, guard) < guardRadius+radius+.1 {
 					continue try
 				}

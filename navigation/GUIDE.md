@@ -120,6 +120,24 @@ The planner compares complete routes by cost, preferring earlier discoveries on 
 
 The caller owns the [agents](crowd.go) and moves them by the `Velocity` that `Crowd.Step` picks. Positions and radii are in cells. Centres stay on open cells, so bake the clearance from walls into the grid; `Radius` only counts towards other agents. An agent that waits at a link reports `AtLink` until `Resume`, and one without progress reports `Stuck`. Agents who share a goal fill the road up to it: `Arrived` means at the end, or up against others who arrived there before, so a goal with many agents has a queue, not `Stuck` ones. Agents at rest step aside for those who want through, and one carried away from its goal walks back, so `Arrived` can turn into `Moving` again. Walls stop a crowded agent, areas do not: others may push it into a forbidden one. Results are the same to the last bit whatever the order of the agents, and a copy of the agents is a checkpoint.
 
+### Larger crowds
+
+Pass an existing `*core.Pool` to `nav.NewCrowd(nav.CrowdConfig{Pool: pool})` to plan velocities in parallel. Create the pool once with `core.NewPool` in your plugin’s `Init`, using a task group from `app.NewTaskGroup`. Leave `Pool` nil for serial planning. Keep calling `Step` once per tick with the full crowd. Workers read the same positions, and `Step` applies all decisions in ID order before it returns. Each worker keeps its own scratch space for neighbours and detours.
+
+The [crowd demo](../cmd/internal/crowd) starts with 100 people. Change the number with `-crowd-size`. Each walker needs a free starting cell on the roads, so the limit depends on the seed. If the roads fill up, the startup error reports their capacity. Use `-system-workers 1` to compare with serial steering.
+
+```sh
+go run ./cmd/window -crowd -crowd-size 200 -seed 42
+go run ./cmd/window -crowd -crowd-size 300 -seed 1
+```
+
+Run the same 200-person scene without a window to compare one worker with four. The benchmark measures steering and movement alone at 200, 1,000 and 4,000 agents. A fixed iteration count keeps the routes and ticks identical.
+
+```sh
+go test -count=1 -run '^TestLargeCrowd$' -v ./cmd/internal/crowd
+go test -run '^$' -bench '^BenchmarkCrowdPool$' -benchtime=120x -count=3 -benchmem ./navigation
+```
+
 ### Opposing pedestrians
 
 For walking on plain ground, use `Grid.PedestrianTrail` with the agent’s radius. Plan every participant this way. Continue calling `Crowd.Step` and advancing the agents, including the people in line.

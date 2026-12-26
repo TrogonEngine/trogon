@@ -404,6 +404,14 @@ func (s *Server) look() {
 			if !t.opt.Scene {
 				s.forget(t)
 				i--
+				continue
+			}
+			for _, c := range s.clients {
+				// A player who knows that it is out of sight does not know
+				// this yet.
+				if g := c.ghosts[t.net]; g != nil {
+					g.done, g.told = false, false
+				}
 			}
 			continue
 		}

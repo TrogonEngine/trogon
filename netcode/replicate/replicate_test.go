@@ -416,6 +416,96 @@ func TestSceneHiddenThenGone(t *testing.T) {
 	}
 }
 
+// Something of the scene is destroyed after the player confirmed that it is out
+// of sight, before the next Send or later.
+func TestSceneGoneAfterHidden(t *testing.T) {
+	for ticks := range 24 {
+		b := newBench(t, netcode.Link{Delay: 20 * time.Millisecond}, 1, nil)
+		p := b.players[0]
+		e := b.spawn(mgl32.Vec3{}, replicate.Options{Scene: true})
+		id := b.store.ID(e)
+		must(p.store.Spawn(id))
+		p.client.SetView(mgl32.Vec3{})
+		b.run(60)
+		p.client.SetView(mgl32.Vec3{900, 0, 0})
+		b.run(ticks)
+		if err := b.store.Destroy(e); err != nil {
+			t.Fatal(err)
+		}
+		b.run(60)
+		if _, ok := p.store.Lookup(id); ok {
+			t.Errorf("destroyed %d ticks after it went out of sight, the player still has it", ticks)
+		}
+	}
+}
+
+// Someone who enters or leaves a vehicle is never shown at a place that is
+// relative to the wrong one of the two.
+func TestParentChange(t *testing.T) {
+	b := newBench(t, netcode.Link{Delay: 40 * time.Millisecond}, 1, nil)
+	p := b.players[0]
+	p.client.SetView(mgl32.Vec3{})
+	car := b.spawn(mgl32.Vec3{8, 0, 0}, replicate.Options{})
+	walker := b.spawn(mgl32.Vec3{4, 0, 0}, replicate.Options{})
+	seat := mgl32.Vec3{0, 1, 0}
+	parentID := world.Parent{}.Schema().ID
+	x, inside := float32(4), false
+	check := func() {
+		t.Helper()
+		e, ok := p.store.Lookup(b.store.ID(walker))
+		if !ok {
+			t.Fatal("the walker is gone")
+		}
+		at, _ := b.at(p, walker)
+		riding := false
+		if q, _ := p.store.Get(e, parentID).(*world.Parent); q != nil {
+			riding = q.Entity == b.store.ID(car)
+		}
+		if riding && at != seat {
+			t.Errorf("tick %d: in the car at %v, want %v", b.tick, at, seat)
+		}
+		if !riding && (at[1] != 0 || at[0] < 4 || at[0] > 12) {
+			t.Errorf("tick %d: on foot at %v", b.tick, at)
+		}
+		inside = riding
+	}
+	walk := func(ticks int) {
+		for range ticks {
+			b.step(func() { x += .02; b.place(walker, mgl32.Vec3{x, 0, 0}) })
+			check()
+		}
+	}
+	b.run(30)
+	for range 3 {
+		walk(30)
+		b.step(func() {
+			must(b.store.Add(walker, parentID)).(*world.Parent).Entity = b.store.ID(car)
+			b.store.HierarchyChanged()
+			b.place(walker, seat)
+		})
+		check()
+		for range 30 {
+			b.step(nil)
+			check()
+		}
+		if !inside {
+			t.Fatal("the walker is not in the car")
+		}
+		b.step(func() {
+			if err := b.store.Remove(walker, parentID); err != nil {
+				t.Fatal(err)
+			}
+			x += 1
+			b.place(walker, mgl32.Vec3{x, 0, 0})
+		})
+		check()
+		walk(30)
+		if inside {
+			t.Fatal("the walker is still in the car")
+		}
+	}
+}
+
 // Movement is even, though it comes 20 times a second over a link that loses
 // states, and it is not blended over a jump.
 func TestMovement(t *testing.T) {

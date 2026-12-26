@@ -46,13 +46,16 @@ func TestMeetMatchesPlainSearch(t *testing.T) {
 		if err := c.Step(g, 1./60, agents); err != nil { // files the bodies
 			t.Fatal(err)
 		}
+		lane := &c.lanes[0]
 		for i := range c.bodies {
 			b := &c.bodies[i]
 			far := b.radius + c.reach + float64(c.cfg.Horizon*(b.speed+c.speed))
 			var want []neighbour
 			for j := range c.bodies {
 				gap := c.bodies[j].at.sub(b.at)
-				if d := gap.dot(gap); j != i && d < far*far && g.sees(b.at, c.bodies[j].at) {
+				from, to := b.at.Cell(), c.bodies[j].at.Cell()
+				close := abs(from.X-to.X) <= 1 && abs(from.Z-to.Z) <= 1
+				if d := gap.dot(gap); j != i && d < far*far && (close || g.ClearLine(b.at, c.bodies[j].at)) {
 					want = append(want, neighbour{d, int32(j)})
 				}
 			}
@@ -65,8 +68,8 @@ func TestMeetMatchesPlainSearch(t *testing.T) {
 			} else {
 				short++
 			}
-			if c.meet(&g, int32(i)); !slices.Equal(c.near, want) {
-				t.Fatalf("seed %d, body %d: got %v, want %v", seed, i, c.near, want)
+			if lane.meet(&g, int32(i)); !slices.Equal(lane.near, want) {
+				t.Fatalf("seed %d, body %d: got %v, want %v", seed, i, lane.near, want)
 			}
 		}
 	}
@@ -116,5 +119,23 @@ func TestClearLineMatchesTrace(t *testing.T) {
 	}
 	if clear < lines/10 || clear > lines*9/10 {
 		t.Fatalf("%d of %d lines clear", clear, lines)
+	}
+}
+
+// A high worker count must not multiply the cost of a full visit grid
+// when many short detours happen at once.
+func TestLocalCrowdDetour(t *testing.T) {
+	g, err := Bake(512, 512, 0, []Rect{{Cell{32, 32}, Cell{32, 32}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p planner
+	from, to := Point{30, 32}, Point{34, 32}
+	via, rest, ok := p.detour(&g, from, to, Profile{})
+	if !ok || rest <= 0 || via == from || !g.ClearLine(from, via) {
+		t.Fatalf("bad detour via %v with %v left, ok=%t", via, rest, ok)
+	}
+	if len(p.way.dense) != 0 || len(p.way.tiles) > 4 {
+		t.Fatalf("retained %d dense visits and %d tiles for a local detour", len(p.way.dense), len(p.way.tiles))
 	}
 }

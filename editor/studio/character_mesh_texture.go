@@ -113,7 +113,8 @@ func (b *meshBudget) material(d *gltf.Document, pr *gltf.Primitive, m *gltf.Mate
 }
 
 // maps reads the textures besides the base colour. They are detail: one that
-// cannot be read, or that uses other coordinates, is left out.
+// cannot be read, or that uses another coordinate set, is left out. The first
+// texture on the set decides its transform, as in the import.
 func (b *meshBudget) maps(d *gltf.Document, pr *gltf.Primitive, m *gltf.Material, p *meshPart) {
 	set := -1
 	var transform func([2]float32) [2]float32
