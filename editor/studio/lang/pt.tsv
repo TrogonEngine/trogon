@@ -2918,6 +2918,7 @@ This node needs another one first. A graph holds up to %d	Este nó precisa antes
 %s is stretched, so turning it may bend what is under it	%s está esticado, então girá-lo pode deformar o que está dentro
 %s: finish the active edit or resolve the conflict first	%s: termine a edição ou resolva antes o conflito
 use %d–%d letters, numbers, spaces, hyphens or underscores	use %d–%d letras, números, espaços, hifens ou sublinhados
+“%w” and %d more have %s. Press it again to take it	“%w” e mais %d usam %s. Aperte de novo para tomá-la
 Click an object for %s, in the view or in the hierarchy	Clique em um objeto para %s, na vista ou na hierarquia
 How large it is along each axis. %d is its own size.	O tamanho em cada eixo. %d é o tamanho próprio.
 Moved %d files to the trash. Ctrl+Z brings them back	%d arquivos movidos para a lixeira. Ctrl+Z traz de volta
