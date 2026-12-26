@@ -10,8 +10,9 @@ import (
 // ResourceCheckpoint belongs to one live world. It is reusable and contains
 // no clock or app input. The caller owns the tick boundary and clock rewind.
 type ResourceCheckpoint struct {
-	world   *World
-	version uint64
+	world    *World
+	version  uint64
+	revision uint64 // observer revision at capture
 	// captures are by entry of the sorted manifest, nil where a resource
 	// has nothing to restore.
 	captures []Capture
@@ -107,6 +108,7 @@ func (w *World) CheckpointResourcesInto(c *ResourceCheckpoint) (*ResourceCheckpo
 		c.captures = c.captures[:0]
 	}
 	c.world, c.version = w, w.resourceVersion
+	c.revision = w.bus.revision
 	c.queue = append(c.queue[:0], w.bus.queue...)
 	c.cmds = append(c.cmds[:0], w.bus.cmdBuf...)
 	c.pre = append(c.pre[:0], w.bus.preBuf...)
@@ -155,6 +157,9 @@ func (w *World) captureOrder() ([]resourceCapture, error) {
 }
 
 // RestoreResources rejects a checkpoint after resource replacement.
+// Queued preconditions on revisions beyond the checkpoint follow the
+// same number of subsequent successful writes. If the rebased revision
+// cannot fit in uint64 the restore fails before changing the world.
 func (w *World) RestoreResources(c *ResourceCheckpoint) error {
 	if c == nil || c.world != w || !w.Alive() || c.version != w.resourceVersion {
 		return fmt.Errorf("checkpoint: world or resources changed")
@@ -162,12 +167,32 @@ func (w *World) RestoreResources(c *ResourceCheckpoint) error {
 	if w.bus.busy {
 		return fmt.Errorf("%w: restore during command dispatch", ErrLifecycle)
 	}
+	// Queued preconditions on future writes refer to their distance
+	// from this boundary. A rewind keeps the observer counter monotonic.
+	// Check representability before invalidating the live epoch.
+	delta := w.bus.revision - c.revision
+	if delta != 0 {
+		for _, p := range c.pre {
+			if p.Revision > c.revision && p.Revision > ^uint64(0)-delta {
+				return fmt.Errorf("checkpoint: future command revision would overflow")
+			}
+		}
+	}
 	// Invalidate queued work before restoring jobs bound to this epoch.
 	w.Restarted()
 	// Keep the ID allocator and observer revisions monotonic across rewinds.
 	w.bus.queue = append(w.bus.queue, c.queue...)
 	w.bus.cmdBuf = append(w.bus.cmdBuf, c.cmds...)
 	w.bus.preBuf = append(w.bus.preBuf, c.pre...)
+	// Rebase the working copy only. Observed revisions at the boundary
+	// remain literal and the checkpoint may be replayed again.
+	if delta != 0 {
+		for i, p := range w.bus.preBuf {
+			if p.Revision > c.revision {
+				w.bus.preBuf[i].Revision += delta
+			}
+		}
+	}
 	for _, capture := range c.captures {
 		if capture == nil {
 			continue
