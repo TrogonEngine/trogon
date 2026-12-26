@@ -513,3 +513,62 @@ func TestClaimAfterEarlierThunkCancels(t *testing.T) {
 		}
 	})
 }
+
+func TestDoQueueCancelBeforeClose(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		q := core.NewDoQueue(2)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		result := make(chan error, 1)
+		go func() {
+			result <- q.Do(ctx, func() error { t.Error("cancelled call ran"); return nil })
+		}()
+		synctest.Wait()
+		cancel()
+		q.Close()
+		if err := <-result; err != context.Canceled {
+			t.Fatalf("Do returned %v after cancellation followed by close", err)
+		}
+	})
+}
+
+// Pausing a caller-supplied context exposes the moment Close decides
+// which waiters are already cancelled.
+type delayedQueueContext struct {
+	context.Context
+	checks  atomic.Int32
+	release chan struct{}
+}
+
+func (c *delayedQueueContext) Err() error {
+	if c.checks.Add(1) == 2 {
+		<-c.release
+	}
+	return c.Context.Err()
+}
+
+func TestDoQueueConcurrentClose(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		q := core.NewDoQueue(2)
+		first := &delayedQueueContext{Context: t.Context(), release: make(chan struct{})}
+		second, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		results := make(chan error, 2)
+		enqueue := func(ctx context.Context) {
+			go func() { results <- q.Do(ctx, func() error { t.Error("cancelled call ran"); return nil }) }()
+			synctest.Wait()
+		}
+		enqueue(first)
+		enqueue(second)
+		go q.Close()
+		synctest.Wait()
+		q.Close()
+		cancel() // cancellation after Close returned must not change the result
+		close(first.release)
+		for range 2 {
+			if err := <-results; err != core.ErrDoQueueClosed {
+				t.Errorf("Do returned %v after Close", err)
+			}
+		}
+	})
+}

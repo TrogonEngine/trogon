@@ -498,7 +498,7 @@ func (b *CommandBus) drain(tick uint64, all bool) {
 	if n == 0 {
 		return
 	}
-	b.queue = append(b.queue[:0], b.queue[n:]...)
+	b.queue = slices.Delete(b.queue, 0, n)
 	if len(b.queue) == 0 {
 		b.cmdBuf, b.preBuf = b.cmdBuf[:0], b.preBuf[:0]
 		return

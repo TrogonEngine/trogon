@@ -337,7 +337,8 @@ func (ex *ThreadExecutor) signal() {
 }
 
 // Close stops the executor. Calls still queued are not run: each caller
-// waiting in Call gets [ErrThreadClosed], and posted calls are discarded.
+// waiting in Call gets [ErrThreadClosed] unless already cancelled. Posted
+// calls are discarded.
 // A call that is running finishes. From then on Call and Post fail with
 // [ErrThreadClosed], and Run returns.
 //

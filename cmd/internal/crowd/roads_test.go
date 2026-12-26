@@ -1,7 +1,9 @@
 package crowd
 
 import (
+	"math/rand/v2"
 	"testing"
+	"uuid"
 
 	nav "github.com/trogonengine/trogon/navigation"
 )
@@ -37,6 +39,40 @@ func TestSendRequiresAnotherLandmark(t *testing.T) {
 		}
 		if at.Agents[0].State != nav.Arrived {
 			t.Errorf("a failed trip left the walker in state %d", at.Agents[0].State)
+		}
+	}
+}
+
+func TestWalkerIDs(t *testing.T) {
+	if CameraID() != uuid.MustParse("0193a000-0000-7000-8000-000000006002") ||
+		PersonID(0) != uuid.MustParse("0193a000-0000-7000-8000-000000006100") ||
+		PersonID(511) != uuid.MustParse("0193a000-0000-7000-8000-0000000062ff") {
+		t.Fatal("camera or walker ID changed")
+	}
+}
+
+func TestCrowdedStarts(t *testing.T) {
+	var p places
+	for i := range 512 {
+		p.road = append(p.road, nav.Cell{X: i})
+	}
+	dice := rand.New(rand.NewPCG(42, 0))
+	for _, n := range []int{-1, 0, 513} {
+		if _, err := p.starts(n, dice); err == nil {
+			t.Errorf("accepted %d walkers", n)
+		}
+	}
+	got, err := p.starts(512, dice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[nav.Cell]bool{}
+	for _, at := range got {
+		seen[at.Cell()] = true
+	}
+	for _, c := range p.road {
+		if !seen[c] {
+			t.Fatalf("no walker at %v", c)
 		}
 	}
 }

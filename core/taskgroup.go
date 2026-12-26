@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"runtime/debug"
 	"runtime/pprof"
 	"slices"
@@ -130,9 +131,9 @@ func (g *TaskGroup) Context() context.Context { return g.ctx }
 // cancelled. It fails with [ErrTaskGroupClosed] once Shutdown has been
 // called.
 //
-// A non-nil error from fn is recorded as a failure, except a cancellation
-// error returned after the group's context was cancelled, which is a normal
-// stop.
+// A non-nil error from fn is recorded as a failure unless it contains only
+// cancellation errors and the group's context was cancelled. A cleanup
+// failure joined with a cancellation is still reported.
 func (g *TaskGroup) Go(task string, fn func(ctx context.Context) error) error {
 	g.mu.Lock()
 	if g.closed {
@@ -169,10 +170,43 @@ func (g *TaskGroup) run(ctx context.Context, id uint64, task string, fn func(ctx
 	if err == nil {
 		return
 	}
-	if ctx.Err() != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+	if ctx.Err() != nil && onlyCancellation(err) {
 		return
 	}
 	g.fail(task, err)
+}
+
+// errors.Is matches any branch of a joined error. A normal stop requires
+// every branch to be a cancellation, even when the join is wrapped.
+func onlyCancellation(err error) bool {
+	return cancellationTree(err, make(map[error]bool))
+}
+
+func cancellationTree(err error, seen map[error]bool) bool {
+	for {
+		if joined, ok := err.(interface{ Unwrap() []error }); ok {
+			// Several tasks may wrap the same joined error. Rewalking each
+			// shared branch can make shutdown exponential in the depth.
+			if reflect.ValueOf(err).Comparable() {
+				if seen[err] {
+					return true
+				}
+				seen[err] = true
+			}
+			children := joined.Unwrap()
+			for _, child := range children {
+				if !cancellationTree(child, seen) {
+					return false
+				}
+			}
+			return len(children) != 0
+		}
+		cause := errors.Unwrap(err)
+		if cause == nil {
+			return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+		}
+		err = cause
+	}
 }
 
 func (g *TaskGroup) fail(task string, err error) {

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/trogonengine/trogon/core"
@@ -30,6 +31,57 @@ func newCrowd(t testing.TB, cfg nav.CrowdConfig) *nav.Crowd {
 		t.Fatal(err)
 	}
 	return c
+}
+
+func crowdPool(t testing.TB, workers int) *core.Pool {
+	t.Helper()
+	group := core.NewTaskGroup(t.Context(), "crowd", nil)
+	t.Cleanup(func() {
+		if err := group.Shutdown(5 * time.Second); err != nil {
+			t.Error(err)
+		}
+	})
+	return must(core.NewPool(group, workers))
+}
+
+// Reuse one pool and the same scratch through resizes, reordered agents,
+// a checkpoint restore and a closed door that calls for simultaneous detours.
+func TestCrowdPool(t *testing.T) {
+	pool := crowdPool(t, 4)
+	var serial nav.Crowd
+	parallel := newCrowd(t, nav.CrowdConfig{Pool: pool})
+	for _, count := range []int{200, 1000, 0, 1, 33, 200} {
+		g, group := plaza(t, count, 3, 1)
+		if count > 1 {
+			g = must(g.WithDoor(1, []cell{{X: 3, Z: 3}, {X: 3, Z: 4}}, false))
+		}
+		other := slices.Clone(group)
+		slices.Reverse(other)
+		for step := range 48 {
+			if step == 12 {
+				clone := *parallel
+				parallel = &clone
+			}
+			if step == 24 {
+				parallel = newCrowd(t, nav.CrowdConfig{Pool: pool})
+			}
+			if err := serial.Step(g, tick, group); err != nil {
+				t.Fatal(err)
+			}
+			if err := parallel.Step(g, tick, other); err != nil {
+				t.Fatal(err)
+			}
+			for i := range group {
+				a, b := &group[i], &other[count-1-i]
+				a.Advance(tick)
+				b.Advance(tick)
+				if a.Position != b.Position || a.Velocity != b.Velocity || a.State != b.State || a.Next != b.Next ||
+					a.Batch != b.Batch || a.Waiting != b.Waiting || a.Nearest != b.Nearest || a.Stalled != b.Stalled {
+					t.Fatalf("%d agents, tick %d: agent %v differs between serial and pooled planning", count, step, a.ID)
+				}
+			}
+		}
+	}
 }
 
 func gap(a, b nav.Point) float64 { return math.Hypot(a.X-b.X, a.Z-b.Z) }
@@ -493,6 +545,9 @@ func TestCrowdInvalid(t *testing.T) {
 		"waypoint 4 of 1":    func(a *nav.Agent) { a.Next = 4 },
 		"waypoint 0 at":      func(a *nav.Agent) { a.Route.Points = []nav.Point{{X: math.NaN()}} },
 		"progress":           func(a *nav.Agent) { a.Stalled = math.NaN() },
+		"progress +Inf":      func(a *nav.Agent) { a.Nearest = math.Inf(1) },
+		"progress -1":        func(a *nav.Agent) { a.Nearest = -1 },
+		", +Inf":             func(a *nav.Agent) { a.Stalled = math.Inf(1) },
 	} {
 		agents := []nav.Agent{walker(1, nav.Point{}, nav.Point{X: 5}), walker(2, nav.Point{X: 3}, nav.Point{X: 5})}
 		spoil(&agents[1])

@@ -103,23 +103,29 @@ type Session struct {
 	clock *core.Clock
 	leads bool // this one decides: the host
 
-	known     []uint64            // by player: commands are decided up to this tick
-	told      uint64              // NextTick has returned the ticks up to this one
-	ring      [][]entry           // by player, then by tick modulo the length
-	untold    map[uint64][][]byte // only commands displaced before NextTick read them
-	saved     []checkpoint
-	spare     []*core.ResourceCheckpoint // of dropped checkpoints, to take again
-	snapshots snapshots
-	wrong     uint64 // the first tick simulated with a wrong command, or 0
+	known  []uint64            // by player: commands are decided up to this tick
+	told   uint64              // NextTick has returned the ticks up to this one
+	ring   [][]entry           // by player, then by tick modulo the length
+	untold map[uint64][][]byte // only commands displaced before NextTick read them
+	saved  []checkpoint
+	spare  []*core.ResourceCheckpoint // of dropped checkpoints, to take again
+	wrong  uint64                     // the first tick simulated with a wrong command, or 0
 
-	hashed    uint64 // confirmed hashes up to this tick are in hashes
-	hashes    []Hash
+	confirmedState
 	replaying bool
 	running   bool
 	published uint64
 	effects   []effect
 	stats     Stats
 	err       error // the App failed; nothing works any more
+}
+
+// Follow can collect hashes and the latest snapshot in a copy until the
+// whole batch succeeds. New hashes only append beyond the published slice.
+type confirmedState struct {
+	hashed    uint64
+	hashes    []Hash
+	snapshots snapshots
 }
 
 type entry struct {
@@ -400,9 +406,17 @@ func (s *Session) Follow(ticks core.Ticks, max int) (done bool, err error) {
 	}
 	now := s.clock.Tick()
 	if to := min(s.Known(), now+uint64(max)); to > now {
-		if err := s.simulate(ticks, to); err != nil {
+		pending := s.confirmedState
+		queued := len(s.hashes)
+		if err := s.run(ticks, to, &pending); err != nil {
 			return false, err
 		}
+		s.publishEffects(to)
+		// Previous hashes may have been read while this batch ran.
+		if len(s.hashes) < queued {
+			pending.hashes = append(s.hashes, pending.hashes[queued:]...)
+		}
+		s.confirmedState = pending
 	}
 	return s.clock.Tick() >= s.Known(), nil
 }
@@ -412,7 +426,7 @@ func (s *Session) simulate(ticks core.Ticks, to uint64) error {
 	if err := s.Settle(ticks); err != nil {
 		return err
 	}
-	if err := s.run(ticks, to); err != nil {
+	if err := s.run(ticks, to, nil); err != nil {
 		return err
 	}
 	s.settled()
@@ -443,7 +457,7 @@ func (s *Session) Settle(ticks core.Ticks) error {
 	ticks.Rewind(c.tick)
 	s.rewindEffects(c.tick)
 	s.wrong, s.replaying = 0, true
-	err := s.run(ticks, now)
+	err := s.run(ticks, now, nil)
 	s.replaying = false
 	if err != nil {
 		return err
@@ -517,8 +531,9 @@ func (s *Session) prepare(tick uint64) {
 	}
 }
 
-// run simulates up to a tick and takes the checkpoints on the way.
-func (s *Session) run(ticks core.Ticks, to uint64) error {
+// run simulates up to a tick and takes the checkpoints on the way. Only
+// Follow knows that every tick in the batch is already confirmed.
+func (s *Session) run(ticks core.Ticks, to uint64, follow *confirmedState) error {
 	for now := s.clock.Tick(); now < to; now = s.clock.Tick() {
 		stop := min(to, now+s.cfg.Every-now%s.cfg.Every)
 		for t := now + 1; t <= stop; t++ {
@@ -533,6 +548,9 @@ func (s *Session) run(ticks core.Ticks, to uint64) error {
 		if stop%s.cfg.Every == 0 {
 			if err := s.save(); err != nil {
 				return s.fail(err)
+			}
+			if follow != nil {
+				s.settleCheckpoints(stop, follow)
 			}
 		}
 	}
@@ -575,22 +593,27 @@ func (s *Session) drop(i, j int) {
 	s.saved = slices.Delete(s.saved, i, j)
 }
 
-// settled publishes the hashes of what is confirmed now, and drops the
-// checkpoints before the last one of them.
 func (s *Session) settled() {
-	confirmed, last := s.Confirmed(), 0
+	confirmed := s.Confirmed()
 	s.publishEffects(confirmed)
+	s.settleCheckpoints(confirmed, &s.confirmedState)
+}
+
+// settleCheckpoints collects confirmed hashes and snapshots and keeps
+// the latest confirmed checkpoint as the base for replay.
+func (s *Session) settleCheckpoints(confirmed uint64, dst *confirmedState) {
+	last := 0
 	for i, c := range s.saved {
 		if c.tick > confirmed {
 			break
 		}
-		if last = i; c.tick > s.hashed {
-			if snap := &s.snapshots; snap.write != nil && c.tick%snap.every == 0 {
+		if last = i; c.tick > dst.hashed {
+			if snap := &dst.snapshots; snap.write != nil && c.tick%snap.every == 0 {
 				snap.hash, snap.data = Hash{c.tick, c.hash}, c.portable
 			}
-			s.hashed = c.tick
+			dst.hashed = c.tick
 			if c.tick%s.cfg.HashEvery == 0 {
-				s.hashes = append(s.hashes, Hash{c.tick, c.hash})
+				dst.hashes = append(dst.hashes, Hash{c.tick, c.hash})
 			}
 		}
 	}
