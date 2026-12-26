@@ -179,6 +179,45 @@ func TestTalkerLoss(t *testing.T) {
 	}
 }
 
+// A player who falls silent and speaks again at once has sent the start of the
+// second speech before the end of the first is played.
+func TestTalkerShortPause(t *testing.T) {
+	const first, second = 20, 30
+	for _, pause := range []int{1, 2, 3, 4, 9} {
+		samples := speech(first*Frame, 0)
+		samples = append(samples, make([]float32, (hang+pause)*Frame)...)
+		start := len(samples) / Frame
+		samples = append(samples, speech(second*Frame, 0)...)
+
+		e, v := &Encoder{}, NewTalker(DefaultDelay)
+		var out []float32
+		speeches := 0
+		for i := range start + second {
+			for _, p := range pieces(e, samples[i*Frame:(i+1)*Frame]) {
+				if p[1]&flagLast != 0 {
+					speeches++
+				}
+				if err := v.Push(p); err != nil {
+					t.Fatal(err)
+				}
+			}
+			out = append(out, play(v, Frame, Rate)...)
+		}
+		if speeches != 1 {
+			t.Fatalf("a pause of %d pieces ends %d speeches", pause, speeches)
+		}
+		// The interpolation adds a few samples to the delay.
+		for i := start + DefaultDelay + 1; i < start+second; i++ {
+			if l := level(out[i*Frame : (i+1)*Frame]); l < .1 {
+				t.Errorf("a pause of %d pieces: piece %d of the second speech has level %g", pause, i-start-DefaultDelay, l)
+			}
+		}
+		if v.Lost() != 0 {
+			t.Errorf("a pause of %d pieces: %d pieces made up", pause, v.Lost())
+		}
+	}
+}
+
 // The two computers' clocks differ. The delay must not grow.
 func TestDrift(t *testing.T) {
 	for _, rate := range []int{47800, 48200} {
