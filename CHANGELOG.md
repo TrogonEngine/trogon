@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.6.1 - 2026-12-26
+
+### Changed
+
+- Scale deterministic crowds and improve runtime stability ([#186](https://github.com/TrogonEngine/trogon/pull/186))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.6.0...v0.6.1)
+
 ## v0.6.0 - 2026-12-26
 
 ### Added
