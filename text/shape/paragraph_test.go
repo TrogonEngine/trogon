@@ -66,6 +66,20 @@ func TestParagraphBreaksLongWords(t *testing.T) {
 		}
 	}
 	// A width below one grapheme still takes one per line.
+	// Narrower than a letter: one on each line, and no line for the spaces.
+	for text, want := range map[string][]string{
+		"a b":      {"a", "b"},
+		"ab  c d":  {"a", "b", "c", "d"},
+		"ab ":      {"a", "b"},
+		"a\n\nb c": {"a", "", "b", "c"},
+	} {
+		for _, lines := range []int{0, len(want)} {
+			p := sh.Paragraph(text, Options{Size: testSize, MaxWidth: 1, MaxLines: lines, Ellipsis: Ellipsis})
+			if got := texts(p, text); !slices.Equal(got, want) || p.Truncated {
+				t.Errorf("%q in at most %d narrow lines: %q, truncated %v", text, lines, got, p.Truncated)
+			}
+		}
+	}
 	p = sh.Paragraph("abc", Options{Size: testSize, MaxWidth: 1})
 	if got := texts(p, "abc"); !slices.Equal(got, []string{"a", "b", "c"}) {
 		t.Errorf("narrow lines %q", got)
