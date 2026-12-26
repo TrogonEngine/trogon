@@ -1,6 +1,7 @@
 package project
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -28,5 +29,37 @@ func TestListen(t *testing.T) {
 	}
 	if rep, err := Listen(t.Context(), game, fails+".missing", nil); rep != nil || err == nil {
 		t.Errorf("no scenario: %v, %v", rep, err)
+	}
+}
+
+// TestListenStopsAProgramThatPrintsTooMuch prints a megabyte more than fits,
+// to the output or to the errors.
+func TestListenStopsAProgramThatPrintsTooMuch(t *testing.T) {
+	game := t.TempDir()
+	for name, text := range map[string]string{
+		"go.mod": "module loud\n\ngo 1.27\n",
+		"main.go": fmt.Sprintf(`package main
+
+import (
+	"os"
+	"path/filepath"
+)
+
+func main() {
+	to := map[string]*os.File{"output": os.Stdout, "errors": os.Stderr}[filepath.Base(os.Args[2])]
+	for range %d {
+		to.Write(make([]byte, 1<<20))
+	}
+}
+`, maxReport>>20+1),
+	} {
+		if err := os.WriteFile(filepath.Join(game, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, to := range []string{"output", "errors"} {
+		if rep, err := Listen(t.Context(), game, to, nil); rep != nil || err == nil || !strings.Contains(err.Error(), "printed too much") {
+			t.Errorf("%s: %v, %v", to, rep, err)
+		}
 	}
 }

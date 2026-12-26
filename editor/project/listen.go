@@ -22,7 +22,7 @@ import (
 
 const (
 	maxScenarios = 200
-	maxReport    = 64 << 20 // bytes the program may print
+	maxReport    = 64 << 20 // bytes the program may print, and as many errors
 )
 
 // Scenarios lists the scenario files of the project: the .json files in
@@ -80,23 +80,22 @@ func Listen(ctx context.Context, dir, scenario string, log io.Writer) (*audiosca
 	}
 	cmd := exec.CommandContext(ctx, bin, "-listen", scenario)
 	cmd.Dir, cmd.WaitDelay = dir, time.Second
-	var said bytes.Buffer
-	out := &limited{room: maxReport}
-	cmd.Stdout, cmd.Stderr = out, io.MultiWriter(&said, log)
+	out, said := &limited{room: maxReport}, &limited{room: maxReport}
+	cmd.Stdout, cmd.Stderr = out, io.MultiWriter(said, log)
 	err = cmd.Run()
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
 	if err != nil {
-		if last := lastLine(said.String()); last != "" {
+		if last := lastLine(said.kept.String()); last != "" {
 			err = errors.New(last)
 		}
 	}
-	if out.room < 0 {
+	if out.room < 0 || said.room < 0 {
 		return nil, errors.New("the program printed too much")
 	}
 	rep := new(audioscan.Report)
-	if json.Unmarshal(out.Bytes(), rep) != nil || rep.TickRate <= 0 {
+	if json.Unmarshal(out.kept.Bytes(), rep) != nil || rep.TickRate <= 0 {
 		if err == nil {
 			err = errors.New("it printed no sound report")
 		}
@@ -110,9 +109,10 @@ func lastLine(s string) string {
 	return strings.TrimSpace(lines[len(lines)-1])
 }
 
-// limited keeps the first room bytes. After that room is negative.
+// limited keeps the first room bytes. After that room is negative. The
+// buffer is not embedded: io.Copy would call its ReadFrom, past the limit.
 type limited struct {
-	bytes.Buffer
+	kept bytes.Buffer
 	room int
 }
 
@@ -120,5 +120,5 @@ func (l *limited) Write(p []byte) (int, error) {
 	if l.room -= len(p); l.room < 0 {
 		return 0, errors.New("too long")
 	}
-	return l.Buffer.Write(p)
+	return l.kept.Write(p)
 }
