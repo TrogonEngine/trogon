@@ -51,6 +51,7 @@ type padBench struct {
 	pads
 	known map[input.GamepadID]input.GamepadInfo
 	log   []string
+	full  bool // the queue takes nothing
 }
 
 func newPadBench(t *testing.T) *padBench {
@@ -58,7 +59,10 @@ func newPadBench(t *testing.T) *padBench {
 	b.pads = pads{
 		deadZone: input.DefaultGamepadDeadzone,
 		info:     func(id input.GamepadID) (input.GamepadInfo, bool) { i, ok := b.known[id]; return i, ok },
-		push: func(ev core.InputEvent, _ time.Time) {
+		push: func(ev core.InputEvent, _ time.Time) bool {
+			if b.full {
+				return false
+			}
 			if !new(core.Input).Push(ev) {
 				t.Errorf("core refuses %+v", ev)
 			}
@@ -74,6 +78,7 @@ func newPadBench(t *testing.T) *padBench {
 			case core.InputDisconnect:
 				b.log = append(b.log, fmt.Sprintf("%d off", ev.Pad))
 			}
+			return true
 		},
 	}
 	return b
@@ -191,6 +196,87 @@ func TestPadNumbers(t *testing.T) {
 	b.frame("3 off 4 on Xbox 5 on Xbox 6 on Xbox 7 on Xbox 8 on Xbox 3 on Xbox")
 	b.close()
 	b.frame("1 off 2 off 3 off 4 off 5 off 6 off 7 off 8 off")
+}
+
+// What a full queue refuses comes with the first frame that has room.
+func TestPadFullQueue(t *testing.T) {
+	b := newPadBench(t)
+	b.plug(1, "a", input.GamepadFamilyXbox)
+	b.plug(2, "b", input.GamepadFamilySwitch)
+	b.frame("1 on Xbox 2 on Switch")
+	b.button(1, input.GamepadButtonSouth, true)
+	b.axis(1, input.GamepadAxisLeftX, 1)
+	b.button(2, input.GamepadButtonEast, true)
+	b.frame("1+0 2+1 1+23 1:0=1.00")
+
+	b.full = true
+	b.button(1, input.GamepadButtonSouth, false)
+	b.axis(1, input.GamepadAxisLeftX, 0)
+	b.button(1, input.GamepadButtonNorth, true)
+	b.button(1, input.GamepadButtonWest, true) // a tap that is over by then
+	b.button(1, input.GamepadButtonWest, false)
+	b.unplug(2)
+	b.plug(3, "c", input.GamepadFamilyPlayStation)
+	b.frame("")
+	b.frame("")
+	b.full = false
+	b.frame("1-0 1+3 1-23 1:0=0.00 2 off 3 on PlayStation")
+	b.frame("")
+
+	// It leaves and comes back in the meantime, and lets go of all.
+	b.button(3, input.GamepadButtonSouth, true)
+	b.frame("3+0")
+	b.full = true
+	b.unplug(3)
+	b.plug(4, "c", input.GamepadFamilyPlayStation)
+	b.frame("")
+	b.full = false
+	b.frame("3 off 3 on PlayStation")
+
+	// Nobody hears of one that was there only while the queue was full.
+	b.full = true
+	b.plug(5, "d", input.GamepadFamilyXbox)
+	b.button(5, input.GamepadButtonSouth, true)
+	b.unplug(5)
+	b.setFocus(false)
+	b.full = false
+	b.frame("1-3")
+}
+
+// A button and a stick that were let go during a long pause are up after it.
+func TestPadUpAfterPause(t *testing.T) {
+	app := core.NewApp()
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = app.Shutdown() }()
+	in, p := app.Input(), New(Config{})
+	p.bindGamepads(in)
+	frame := func() (down bool, x float32) {
+		t.Helper()
+		p.pads.flush()
+		if err := app.FrameUpdate(20 * time.Millisecond); err != nil {
+			t.Fatal(err)
+		}
+		s := in.Snapshot()
+		return s.Down(core.DeviceGamepad, platform.PadSouth), s.Axis(platform.PadLeftX)
+	}
+	p.pads.event(input.GamepadEvent{Kind: input.GamepadConnected, ID: 1})
+	frame()
+	p.pads.event(input.GamepadEvent{Kind: input.GamepadButtonDown, ID: 1, Button: input.GamepadButtonSouth})
+	p.pads.event(input.GamepadEvent{Kind: input.GamepadAxisMotion, ID: 1, Axis: input.GamepadAxisLeftX, Value: 1})
+	if down, x := frame(); !down || x != 1 {
+		t.Fatalf("down %v, stick at %v", down, x)
+	}
+	for range core.MaxQueuedInput {
+		in.Push(core.InputEvent{Kind: core.InputText, Device: core.DeviceKeyboard, X: 'a'})
+	}
+	p.pads.event(input.GamepadEvent{Kind: input.GamepadButtonUp, ID: 1, Button: input.GamepadButtonSouth})
+	p.pads.event(input.GamepadEvent{Kind: input.GamepadAxisMotion, ID: 1, Axis: input.GamepadAxisLeftX})
+	frame()
+	if down, x := frame(); down || x != 0 {
+		t.Fatalf("after the pause: down %v, stick at %v", down, x)
+	}
 }
 
 func TestGamepadsList(t *testing.T) {
