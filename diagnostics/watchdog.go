@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/script"
 )
 
 // watchState is the watchdog's view of the frame, updated on each check.
@@ -51,6 +52,44 @@ func (w *watchState) check(now time.Duration, half int64, state core.AppState) b
 	}
 	w.fired = true
 	return true
+}
+
+// hangState watches a frame half and the script that runs in it. A script
+// that runs too long is reported by its name, and not as the frame too.
+type hangState struct {
+	frame, script watchState
+
+	seq   uint64 // of the running script; 0 for none
+	since int64  // when it was first seen, as watchState has it
+}
+
+func newHangState(limit, period time.Duration) hangState {
+	w := watchState{limit: limit, period: period}
+	return hangState{frame: w, script: w}
+}
+
+// check looks at the heartbeat at time now, while the script with number seq
+// runs, and reports what has just exceeded the limit.
+func (h *hangState) check(now time.Duration, half int64, seq uint64, state core.AppState) (frame, script bool) {
+	if seq != h.seq {
+		if h.seq, h.since = seq, 0; seq != 0 {
+			h.since = int64(now) + 1
+		}
+	}
+	script = h.script.check(now, h.since, state)
+	frame = h.frame.check(now, half, state)
+	if seq == 0 {
+		return frame, script
+	}
+	if frame {
+		h.frame.fired = false // look again when the script is over
+	}
+	if h.script.fired {
+		// This time has been reported. What comes after the script gets a
+		// limit of its own.
+		h.frame.start = now
+	}
+	return false, script
 }
 
 // stallState is the watchdog's view of the time between frame halves,
@@ -102,15 +141,13 @@ func watchPeriod(limit time.Duration) time.Duration {
 // heartbeat check with select and a timer). It runs in the plugin's task
 // group.
 func (p *Plugin) watchdog(ctx context.Context) error {
-	w := watchState{limit: p.cfg.HangLimit, period: watchPeriod(p.cfg.HangLimit)}
+	limit, period := p.cfg.HangLimit, watchPeriod(p.cfg.HangLimit)
 	if p.cfg.StallLimit > 0 {
-		w.period = min(w.period, watchPeriod(p.cfg.StallLimit))
+		period = min(period, watchPeriod(p.cfg.StallLimit))
 	}
-	var seq uint64
-	var since int64
-	scriptWatch := w
-	g := stallState{limit: p.cfg.StallLimit, period: w.period}
-	tk := time.NewTicker(w.period)
+	h := newHangState(limit, period)
+	g := stallState{limit: p.cfg.StallLimit, period: period}
+	tk := time.NewTicker(period)
 	defer tk.Stop()
 	for {
 		select {
@@ -118,27 +155,23 @@ func (p *Plugin) watchdog(ctx context.Context) error {
 			return nil
 		case <-tk.C:
 			now, half, state := p.now(), p.hb.halfStart.Load(), core.AppState(p.hb.state.Load())
+			var id script.Identity
+			var seq uint64
 			if p.cfg.Scripts != nil {
-				id, current := p.cfg.Scripts.Sample()
-				if current != seq {
-					seq = current
-					since = int64(now) + 1
-					if seq == 0 {
-						since = 0
-					}
-				}
-				if scriptWatch.check(now, since, state) {
-					detail := fmt.Sprintf("runaway script %q owner %s", id.Name, id.Owner)
-					fmt.Fprintln(p.cfg.Stderr, detail)
-					p.reportHang(time.Duration(since-1), w.limit, detail)
-					_, still := p.cfg.Scripts.Sample()
-					if still == seq && p.cfg.OnRunaway != nil {
-						p.cfg.OnRunaway()
-					}
+				id, seq = p.cfg.Scripts.Sample()
+			}
+			frame, runaway := h.check(now, half, seq, state)
+			if runaway {
+				detail := fmt.Sprintf("runaway script %q owner %s", id.Name, id.Owner)
+				fmt.Fprintln(p.cfg.Stderr, detail)
+				p.reportHang(time.Duration(h.since-1), limit, detail)
+				_, still := p.cfg.Scripts.Sample()
+				if still == seq && p.cfg.OnRunaway != nil {
+					p.cfg.OnRunaway()
 				}
 			}
-			if w.check(now, half, state) && seq == 0 {
-				p.reportHang(time.Duration(half-1), w.limit, "")
+			if frame {
+				p.reportHang(time.Duration(half-1), limit, "")
 			}
 			if g.limit > 0 {
 				end := p.hb.halfEnd.Load()
