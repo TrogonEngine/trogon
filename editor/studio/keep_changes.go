@@ -25,11 +25,12 @@ type playChange struct {
 	on          bool
 	off         string // why it cannot be kept
 
-	field   *core.Command
-	was     core.Value // what the scene had
-	spawned uuid.UUID
-	removed uuid.UUID
-	parent  uuid.UUID // of a spawned object that the scene lacks too
+	field           *core.Command
+	was             core.Value // what the scene had
+	spawned         uuid.UUID
+	removed         uuid.UUID
+	removedRevision uint64    // from the authored world when Play stopped
+	parent          uuid.UUID // of a spawned object that the scene lacks too
 }
 
 // playResult is what the last Play changed. Nothing of it reaches the scene
@@ -81,7 +82,7 @@ func (e *studio) comparePlay() *playResult {
 		name := storeName(was, obj)
 		copied, ok := now.Lookup(id)
 		if !ok {
-			c := playChange{group: groupRemoved, label: name, removed: id}
+			c := playChange{group: groupRemoved, label: name, removed: id, removedRevision: was.Revision(obj)}
 			switch n, _ := e.find(id); {
 			case n.locked:
 				c.off = "It is locked"
@@ -195,23 +196,35 @@ func (e *studio) paintKeep(p painter, x, y int) int {
 	return b.Max.X
 }
 
-// recheck turns off what the scene no longer has as it was before Play.
-func (e *studio) recheck() {
+// recheck turns off stale rows. If the selection changed, ask the user
+// to review it again before committing any of the remaining rows.
+func (e *studio) recheck() (changed bool) {
 	st, _ := world.StoreOf(e.scene.Document.World())
 	for i := range e.kept.list {
 		c := &e.kept.list[i]
-		if c.field == nil || c.off != "" {
+		if c.off != "" {
 			continue
 		}
-		ref := c.field.Field
-		ct, _ := st.Types().ByID(ref.Component)
-		if obj, ok := st.Lookup(ref.Entity); ok && st.Has(obj, ref.Component) {
-			if v, ok := ct.GetField(st.Get(obj, ref.Component), ref.Field); ok && v == c.was {
+		switch {
+		case c.removed != (uuid.UUID{}):
+			if obj, ok := st.Lookup(c.removed); ok && st.Revision(obj) == c.removedRevision {
 				continue
 			}
+		case c.field != nil:
+			ref := c.field.Field
+			ct, _ := st.Types().ByID(ref.Component)
+			if obj, ok := st.Lookup(ref.Entity); ok && st.Has(obj, ref.Component) {
+				if v, ok := ct.GetField(st.Get(obj, ref.Component), ref.Field); ok && v == c.was {
+					continue
+				}
+			}
+		default:
+			continue
 		}
+		changed = changed || c.on
 		c.on, c.off = false, "It changed again since"
 	}
+	return changed
 }
 
 func (e *studio) canKeepChanges() error {
@@ -310,7 +323,16 @@ func (e *studio) keepChanges() {
 		e.fail(err)
 		return
 	}
-	e.recheck()
+	if e.recheck() {
+		const msg = "The scene changed. Review the selection again."
+		if e.sheet != nil {
+			e.sheet.problem = msg
+		} else {
+			e.fail(errors.New(msg))
+		}
+		e.painted = image.Point{}
+		return
+	}
 	r := e.kept
 	var c document.PlayChanges
 	n := 0

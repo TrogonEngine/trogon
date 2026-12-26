@@ -49,13 +49,25 @@ func (d *Document) KeepPlay(play world.Store, c PlayChanges) (map[uuid.UUID]uuid
 		}
 		wanted[id] = true
 	}
-	for id := range wanted {
-		obj, _ := play.Lookup(id)
-		if p, ok := play.Get(obj, world.ParentComponentID).(*world.Parent); ok && p.Entity != (uuid.UUID{}) && !wanted[p.Entity] {
-			if _, ok := edit.Lookup(p.Entity); !ok || slices.Contains(c.Removed, p.Entity) {
-				return nil, fmt.Errorf("keep parent %s as well", p.Entity)
+	out := c.Removed
+	removed := make(map[uuid.UUID]bool, len(out))
+	if len(out) > 0 {
+		for _, id := range out {
+			removed[id] = true
+		}
+		var err error
+		if out, err = d.planDelete(out); err != nil {
+			return nil, err
+		}
+		// Delete normally takes a whole subtree. Here each row is optional.
+		for _, id := range out {
+			if !removed[id] {
+				return nil, fmt.Errorf("select descendant %s for removal as well, or keep its parent", id)
 			}
 		}
+	}
+	if err := checkPlayParents(edit, play, c, wanted, removed); err != nil {
+		return nil, err
 	}
 	batch := &core.Batch{Label: "Keep changes from Play", Author: core.Author{Kind: core.AuthorEditor}}
 	var come []world.SceneEntity
@@ -80,13 +92,8 @@ func (d *Document) KeepPlay(play world.Store, c PlayChanges) (map[uuid.UUID]uuid
 		}
 		batch.Commands = append(batch.Commands, cmd)
 	}
-	out := c.Removed
 	if len(out) > 0 {
-		var err error
-		if out, err = d.planDelete(out); err != nil {
-			return nil, err
-		}
-		batch.Commands = slices.DeleteFunc(batch.Commands, func(cmd core.Command) bool { return slices.Contains(out, cmd.Field.Entity) })
+		batch.Commands = slices.DeleteFunc(batch.Commands, func(cmd core.Command) bool { return removed[cmd.Field.Entity] })
 	}
 	if len(come)+len(out) == 0 {
 		if len(batch.Commands) == 0 {
@@ -95,4 +102,61 @@ func (d *Document) KeepPlay(play world.Store, c PlayChanges) (map[uuid.UUID]uuid
 		return nil, d.edit(batch, nil)
 	}
 	return ids, d.restructure(come, out, batch, record{Label: batch.Label})
+}
+
+// checkPlayParents follows just the affected chains in the proposed tree,
+// before reminting. Two valid trees can form a cycle when combined.
+func checkPlayParents(edit, play world.Store, c PlayChanges, wanted, removed map[uuid.UUID]bool) error {
+	parentOf := func(st world.Store, id uuid.UUID) uuid.UUID {
+		if obj, ok := st.Lookup(id); ok {
+			if p, ok := st.Get(obj, world.ParentComponentID).(*world.Parent); ok {
+				return p.Entity
+			}
+		}
+		return uuid.UUID{}
+	}
+	parents := make(map[uuid.UUID]uuid.UUID, len(wanted))
+	for _, id := range c.Spawned {
+		parents[id] = parentOf(play, id)
+	}
+	for _, cmd := range c.Fields {
+		ref := cmd.Field
+		if !removed[ref.Entity] && ref.Component == world.ParentComponentID && ref.Field == 1 && cmd.Value.Kind() == core.KindUUID {
+			parents[ref.Entity] = cmd.Value.UUID()
+		}
+	}
+	// An edge to a new object requires selecting it too.
+	for _, id := range parents {
+		if id == (uuid.UUID{}) || wanted[id] {
+			continue
+		}
+		if _, ok := edit.Lookup(id); !ok || removed[id] {
+			return fmt.Errorf("keep parent %s as well", id)
+		}
+	}
+	// Memoize completed chains so that long shared paths are linear.
+	done := make(map[uuid.UUID]bool)
+	var path []uuid.UUID
+	for start := range parents {
+		path = path[:0]
+		for id := start; id != (uuid.UUID{}); {
+			if finished, seen := done[id]; seen {
+				if !finished {
+					return fmt.Errorf("choose parent changes together to avoid a cycle")
+				}
+				break
+			}
+			done[id] = false
+			path = append(path, id)
+			p, changed := parents[id]
+			if !changed {
+				p = parentOf(edit, id)
+			}
+			id = p
+		}
+		for _, id := range path {
+			done[id] = true
+		}
+	}
+	return nil
 }
