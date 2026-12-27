@@ -38,6 +38,8 @@ go run -tags trogon_rayquery ./cmd/rays -scene table -caustics 262144 -dispersio
 It works with raster lighting and with [traced lighting](path-tracing.md). Traced
 lighting otherwise lets light pass straight through glass with a tint. For the
 casters and lights above, the caustics take the place of that light.
+They also take the place of what those casters reflect of these lights onto a
+diffuse surface, which full paths would otherwise add a second time.
 
 ## Launch budgets
 
@@ -122,7 +124,8 @@ The GPU then looks them up at diffuse surfaces along camera paths, including
 surfaces visible through glass or in a reflection. Each photon contributes
 only to its receiving instance and compatible surface normals. Focused
 light goes into `Indirect` and therefore into `Beauty`. Only the selected
-light and glass pairs lose their straight transmission term.
+light and glass pairs lose their straight transmission term. After a diffuse
+gather, camera paths leave out what a selected caster reflects of its light.
 
 Spectral paths gather their own wavelength band. The 16 bands share launch
 positions, so the same budget covers fewer distinct positions than in RGB.

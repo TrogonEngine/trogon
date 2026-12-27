@@ -12,8 +12,6 @@
 #include "caustics_data.wgsl"
 
 const CAUSTIC_FACES: u32 = 10u;
-// Rougher metal spreads its light too far to be worth photons.
-const CAUSTIC_ROUGH: f32 = 0.35;
 
 fn caustic_word(i: u32) -> u32 { return rt_out[i]; }
 // Photon launch samples the source surface directly, without the LTC table.
@@ -319,7 +317,7 @@ fn cs_photons(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_i
         }
         let metal = clamp(m.emission.w * mr.b, 0.0, 1.0);
         let rough = clamp(take_surface(m.albedo.w) * mr.g, 0.045, 1.0);
-        if (metal > 0.5 && rough < CAUSTIC_ROUGH) {
+        if (ref_polished(metal, rough)) {
             let tint = clamp(m.albedo.rgb * surface_color(h).rgb, vec3<f32>(0.0), vec3<f32>(1.0)) * ref_curve(m.offsets.w,0u,nm,1.0);
             let conductor=conductor_power(m.offsets.w,nm,1.0,1.0);
             let optical=select(tint,vec3<f32>(conductor),conductor>=0.0);

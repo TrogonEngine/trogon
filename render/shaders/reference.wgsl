@@ -504,6 +504,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             if see_lamps {
                 let hit=path_lamp_hit(o,d,select(RT_FAR,h.t,h.hit),lamp_count);
                 if hit.index!=0xffffffffu {
+                    if through_caster>0u && ref_mapped(pairs,hit.index,through_caster-1u) {break;}
                     if medium!=0u {beta*=ref_absorption(medium,hit.t,basis,nm);}
                     let gain=select(0.318309886,1.0,scene);
                     if deep_camera {deep_depth=deep_z(o+d*hit.t);}
@@ -553,10 +554,13 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             }
             regular=0.0;
             let g=ref_glass(h);
-            // Glass and mirrors without photons can come before the caster.
-            if gather_origin && (ref_mapped(pairs,0xfffffffcu,h.inst) || ref_mapped(pairs,0xfffffffdu,h.inst)) {
-                through_caster=h.inst+1u;
-                gather_origin=false;
+            // Between the gather and a light, the map holds what its last
+            // caster sends on. Panes let photons on to that caster, a
+            // mirror without photons does not.
+            let carries=g==0u && ref_polished(metal,hit_rough*mr.g);
+            if gather_origin {
+                if ref_caster(pairs,h.inst) {through_caster=h.inst+1u;}
+                else if g==0u {through_caster=0u;}
             }
             let bias=max(0.00003,0.000002*h.t);
             if medium!=0u {beta*=ref_absorption(medium,h.t,basis,nm);}
@@ -686,7 +690,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                     }
                 }
             }
-            if metal<1.0 || hit_rough*mr.g>0.35 {
+            if !carries {
                 through_caster=0u;
                 gather_origin=false;
             }
@@ -750,7 +754,8 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
 #ifndef REFERENCE_CONNECT
 #ifndef REFERENCE_SKIN
                         if scene {
-                            let day=path_reflect(scene_lobes,select(path_sunward(),axis,lunar),strength);
+                            var day=path_reflect(scene_lobes,select(path_sunward(),axis,lunar),strength);
+                            if through_caster>0u && ref_mapped(pairs,index,h.inst) {day.specular=vec3<f32>(0.0);}
                             lamp=ref_spectrum(scene_lobes.diffuse*day.diffuse+day.specular,basis);
                         }
 #endif
@@ -767,7 +772,8 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                             var surface=scene_lobes;
                             surface.n=route.rotation*n;
                             surface.v=route.rotation*(-d);
-                            let part=path_shade_lamp(k,site,surface,sharp && path==0u);
+                            var part=path_shade_lamp(k,site,surface,sharp && path==0u);
+                            if path==0u && through_caster>0u && ref_mapped(pairs,k,h.inst) {part.specular=vec3<f32>(0.0);}
                             local=surface.diffuse*part.diffuse+part.specular;
                         }
 #endif
@@ -825,7 +831,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                 let next=path_bounce(scene_lobes,ref_pair(q,dim+5u,sample_id+3u,0u).x,ref_pair(q,dim+4u,sample_id+2u,0u));
                 see_lamps=sharp && next.gloss;
                 // The map holds what the diffuse lobe gathers, not the gloss.
-                gather_origin=gather_origin || (grid!=0u && metal<1.0 && !next.gloss);
+                if !next.gloss {gather_origin=grid!=0u && g==0u && !carries;through_caster=0u;}
                 beta*=ref_spectrum(next.weight,basis);
                 d=next.dir;
                 if(all(abs(beta)<vec3<f32>(0.0001))){break;}
@@ -843,7 +849,8 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                 if(dot(n,d)<=0.0){break;}
             }else{
                 beta*=matte/max(1.0-probability,1e-10);
-                gather_origin=grid!=0u;
+                gather_origin=grid!=0u && g==0u && !carries;
+                through_caster=0u;
                 d=ref_diffuse(n,rnd);
 #ifdef REFERENCE_CONNECT
                 // Condition on a single lamp. All others retain their
