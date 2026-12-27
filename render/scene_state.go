@@ -509,11 +509,12 @@ func (a *sceneState) patchMeshes(r *Renderer, p *gfx.FramePacket) (bool, error) 
 			if !fresh {
 				r.rememberCaster(slot, in, dst, true)
 			}
+			pos := in.Transform.Col(3).Vec3()
+			// The bounds stay while there are no probes, for those to come.
+			if int(slot)/probeChunk < len(a.blocks) {
+				a.blocks[int(slot)/probeChunk].extend(pos)
+			}
 			if len(p.Probes) > 0 {
-				pos := in.Transform.Col(3).Vec3()
-				if int(slot)/probeChunk < len(a.blocks) {
-					a.blocks[int(slot)/probeChunk].extend(pos)
-				}
 				putU32(data[80:], probeWord(probeFor(p, pos), in)|r.table.slot(r, in.Material))
 			}
 			m, _ := r.meshes.Get(meshHandle(in.Mesh))
