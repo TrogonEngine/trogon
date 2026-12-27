@@ -267,7 +267,12 @@ func (s *Store) read(slot, name string) (info Info, payload, data []byte, err er
 	}
 	defer f.Close()
 	if size > s.limit() {
-		return Info{}, nil, nil, damaged("the file is too large")
+		// A newer version may allow more. Its save is not damaged.
+		info, _, err := readInfo(f, size, s.cfg.Schema)
+		if err = cmp.Or(err, info.Err); err == nil {
+			err = damaged("the file is too large")
+		}
+		return Info{}, nil, nil, err
 	}
 	data = make([]byte, size)
 	if _, err := io.ReadFull(f, data); err != nil {
