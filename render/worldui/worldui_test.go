@@ -715,3 +715,32 @@ func TestPanelSkinDiffusion(t *testing.T) {
 		t.Error("the cube hides no probed point")
 	}
 }
+
+// The first view that a frame encodes is often not view 0: a camera picture
+// comes before the view that shows it, and a collapsed view is left out.
+func TestViewZeroNotFirst(t *testing.T) {
+	f := newFixture(t)
+	feed, err := f.r.CreateViewTexture("feed", 32, 32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pl := f.pass.NewPanel()
+	pl.Center, pl.Right, pl.Up = mgl32.Vec3{0, 0, -2}, mgl32.Vec3{.5, 0, 0}, mgl32.Vec3{0, .3, 0}
+	show(t, pl, 1)
+	camera, collapsed := view(), view()
+	camera.Width, camera.Height, camera.Target, camera.Texture = 32, 32, gfx.TargetTexture, feed
+	collapsed.Width, collapsed.Height = 0, 0
+	for name, views := range map[string][]gfx.View{"texture view": {view(), camera}, "collapsed view": {collapsed, view()}} {
+		t.Run(name, func(t *testing.T) {
+			f.pass.SetProbe(len(views)-1, 5, 5)
+			for range 2 {
+				if err := f.r.Render(&gfx.FramePacket{Views: views}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := f.pass.ProbeDepth(); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+}
