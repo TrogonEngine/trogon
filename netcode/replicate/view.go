@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"math"
 	"math/bits"
 	"uuid"
 
@@ -20,7 +19,7 @@ const (
 	DefaultSnap = 10
 
 	maxSamples = 32
-	maxDrift   = 30 // ticks, before the clock jumps
+	maxDrift   = 30 // ticks, before the clock jumps, or two Sends if that is more
 )
 
 // ViewConfig describes a [View].
@@ -56,6 +55,7 @@ type View struct {
 	gap          bool   // a state of the newest tick may be lost
 	applied      uint64
 	clock        float64 // the tick shown now
+	news         bool    // a newer tick came since the last Step
 
 	remotes map[uint64]*remote // by the server's number
 	byID    map[uuid.UUID]*remote
@@ -148,6 +148,7 @@ func (v *View) receive(b []byte) error {
 	first := v.newest == 0
 	v.follow(seq, tick, max(interval, 1))
 	v.newest, v.owesAnswer = seq, true
+	v.news = v.news || tick > v.tick
 	v.tick, v.interval = max(v.tick, tick), max(interval, 1)
 	if applied > 0 {
 		v.applied = applied
@@ -421,13 +422,16 @@ func (v *View) Step() {
 		return
 	}
 	// The clock runs with the player's own ticks, a little faster or slower
-	// to stay the delay behind the server's.
+	// to stay the delay behind the server's. It drifts by up to a Send between
+	// two states, and is not wrong only because the next has not come.
 	v.clock++
-	if drift := v.target() - v.clock; math.Abs(drift) > maxDrift {
+	drift, most := v.target()-v.clock, max(maxDrift, 2*float64(v.interval))
+	if drift > most || v.news && drift < -most {
 		v.clock = v.target()
 	} else {
 		v.clock += max(-.1, min(drift*.02, .1))
 	}
+	v.news = false
 	s := v.cfg.Store
 	i := v.cfg.Layout.transform
 	if i < 0 {

@@ -807,6 +807,79 @@ func TestMovement(t *testing.T) {
 	}
 }
 
+// However rare the Sends are, and though some are left out, what moves evenly
+// never goes back.
+func TestRareSends(t *testing.T) {
+	for _, every := range []uint64{3, 20, 40, 60} {
+		for _, skip := range []uint64{0, 10} {
+			b := newBench(t, netcode.Link{Delay: 30 * time.Millisecond}, 1, nil)
+			p := b.players[0]
+			p.client.SetView(mgl32.Vec3{})
+			e := b.spawn(mgl32.Vec3{}, replicate.Options{})
+			x, last, most := float32(0), float32(0), float32(0)
+			for i := range 1800 {
+				b.now += tickTime
+				b.tick++
+				b.end.Poll(b.now)
+				b.server.Receive()
+				x += .02
+				b.place(e, mgl32.Vec3{x, 0, 0})
+				b.store.Propagate()
+				if n := b.tick / every; b.tick%every == 0 && (skip == 0 || n%skip != 0) {
+					must(0, b.server.Send(b.tick))
+				}
+				b.end.Flush(b.now)
+				p.end.Poll(b.now)
+				must(0, p.view.Receive())
+				p.view.Step()
+				p.view.Send()
+				p.end.Flush(b.now)
+				at, _ := b.at(p, e)
+				if i > 600 {
+					if at[0] < last-1e-4 {
+						t.Fatalf("every %d ticks, skip %d: it went back from %g to %g", every, skip, last, at[0])
+					}
+					most = max(most, at[0]-last)
+				}
+				last = at[0]
+			}
+			if most > .05 || x-last > float32(every)*.02*4 {
+				t.Errorf("every %d ticks, skip %d: it moves by up to %g in a tick, and by 0.02 on the server; it is %g behind", every, skip, most, x-last)
+			}
+		}
+	}
+}
+
+// After the server was silent for long the clock finds its way back.
+func TestClockAfterSilence(t *testing.T) {
+	b := newBench(t, netcode.Link{}, 1, nil)
+	p := b.players[0]
+	p.client.SetView(mgl32.Vec3{})
+	e := b.spawn(mgl32.Vec3{}, replicate.Options{})
+	x := float32(0)
+	move := func() { x += .02; b.place(e, mgl32.Vec3{x, 0, 0}) }
+	for range 60 {
+		b.step(move)
+	}
+	for range 200 { // the server's program hangs
+		p.view.Step()
+	}
+	for range 60 {
+		b.step(move)
+	}
+	moved := 0
+	for range 30 {
+		was, _ := b.at(p, e)
+		b.step(move)
+		if at, _ := b.at(p, e); at[0]-was[0] > .015 && at[0]-was[0] < .025 {
+			moved++
+		}
+	}
+	if moved < 28 {
+		t.Errorf("it moves evenly in %d of 30 ticks", moved)
+	}
+}
+
 // lose runs one tick and loses the Send in it.
 func (b *bench) lose(work func()) {
 	b.Helper()
