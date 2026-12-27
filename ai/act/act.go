@@ -232,11 +232,16 @@ func walk[G Walker](t behave.Tick[G], to mgl32.Vec3, speed, reach float64, close
 	if b.follow(speed, reach, float64(g.Rate)) {
 		return behave.Running
 	}
-	// The route ended before the goal was in reach.
-	ended := b.Short
+	// The route ended before the goal was in reach. follow stops a little
+	// ahead of the last point, so when that point is in reach, the walk is over:
+	// another route would end at the same place.
+	ended, there := b.Short, near(b.Route[len(b.Route)-1], to, reach)
 	b.Halt()
 	if ended {
 		return short
+	}
+	if there {
+		return behave.Success
 	}
 	return behave.Running // the goal moved on: a new route follows
 }
