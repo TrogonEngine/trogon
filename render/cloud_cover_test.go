@@ -120,6 +120,36 @@ func TestCloudReflection(t *testing.T) {
 	}
 }
 
+// A picture of the sky stays behind the scene when clouds come over it.
+func TestCloudsOverIBL(t *testing.T) {
+	s := cloudStage(t)
+	m := bakedSky(s.r.cfg.ProbeSize, .25)
+	for _, mip := range m.Specular {
+		for _, face := range mip {
+			for i := 0; i < len(face); i += 8 {
+				for k, v := range []float32{.2, .4, .6, 1} {
+					ibl.PutF16(face[i+2*k:], v)
+				}
+			}
+		}
+	}
+	s.p.Environment.IBL = m
+	s.p.Instances = nil
+	s.look(mgl32.Vec3{-9000, 2, 0}, mgl32.Vec3{-9000, 5, -10}) // where the map is clear
+	cover := s.p.Environment.CloudCover
+	for _, sky := range []gfx.Sky{{}, s.p.Environment.Sky} {
+		s.p.Environment.Sky = sky
+		s.p.Environment.CloudCover = gfx.CloudCover{}
+		s.draw()
+		alone := s.middle()
+		s.p.Environment.CloudCover = cover
+		s.draw()
+		if c := s.middle(); alone[2] < .5 || c.Sub(alone).Len() > .02 {
+			t.Errorf("sky %v: the picture shows %v beside the clouds, %v without them", sky, c, alone)
+		}
+	}
+}
+
 // The moon's light has the clouds' shadow too, and rain hangs under them.
 func TestCloudMoonAndRain(t *testing.T) {
 	s := cloudStage(t)

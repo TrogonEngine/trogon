@@ -609,7 +609,8 @@ func (p skyPass) Encode(ctx *gfx.PassContext) error {
 		return nil
 	}
 	key := skyKey()
-	plain := r.skyAdds() && ctx.Packet.Environment.Daylight.SunRadius <= 0
+	// A picture of the sky has none of the clouds and lights in it.
+	plain := r.skyAdds() && ctx.Packet.Environment.IBL == nil && ctx.Packet.Environment.Daylight.SunRadius <= 0
 	if plain {
 		// The capture has the clouds and lights in it that later passes draw.
 		key.Shader = plainSkyShader
