@@ -97,6 +97,7 @@ type Simulation struct {
 	patrols []patrol
 	bodies  []nav.Agent
 	scratch []nav.Agent
+	spots   []nav.Point // where each resting body in scratch stands
 }
 
 // Validate can be used as manager.Options.ValidateContent to block an
@@ -236,7 +237,11 @@ func (s *Simulation) Step(dt float64) ([]Arrival, error) {
 			*a = s.bodies[i]
 			n++
 			if r.frozen(s.minute) || (r.wait > 0 && r.detour.Mode == "") {
-				a.State = nav.Idle
+				// It has arrived where it stands, so whoever wants that same
+				// spot queues up beside it and counts as arrived too.
+				s.spots[i] = a.Position
+				a.Follow(nav.Trail{Points: s.spots[i : i+1 : i+1]})
+				a.State, a.Nearest = nav.Arrived, 0
 				a.MaxSpeed = 0
 				a.Velocity = nav.Point{}
 			}
@@ -300,17 +305,37 @@ type transfer struct {
 	to    landing
 }
 
+// yields reports whether an NPC makes room for one who lands beside it. That
+// is one still queueing for the door, or one hemmed in by the queue: both wait
+// for the very traveler who needs the room.
+func (s *Simulation) yields(i int, to landing, clearance float64) bool {
+	r := &s.patrols[i]
+	if r.frozen(s.minute) || r.wait > 0 && r.detour.Mode == "" {
+		return false
+	}
+	if s.bodies[i].State == nav.Stuck {
+		return true
+	}
+	if r.detour.Mode != "" || r.segment+1 == len(r.legs[r.leg].steps) {
+		return false
+	}
+	points := r.current().path.Points
+	end := points[len(points)-1]
+	return math.Hypot(end.X-to.point.X, end.Z-to.point.Z) < clearance
+}
+
 // Resolve occupied landings simultaneously, allowing opposite travelers to
 // exchange places. Earlier IDs win ties. A blocked exit can in turn block
-// other crossings, so propagate each stationary occupant once.
+// other crossings, so propagate each stationary occupant once. The
+// crowd parts a traveler from those who yield after the landing.
 func (s *Simulation) cross(moves []transfer) {
-	var accepted [MaxAgents]bool
+	var accepted, ready [MaxAgents]bool
 	overlap := func(move transfer, j int, other landing) bool {
 		return move.to.floor == other.floor &&
 			math.Hypot(move.to.point.X-other.point.X, move.to.point.Z-other.point.Z) < s.bodies[move.actor].Radius+s.bodies[j].Radius
 	}
 	for i, m := range moves {
-		accepted[m.actor] = true
+		accepted[m.actor], ready[m.actor] = true, true
 		for _, prev := range moves[:i] {
 			if accepted[prev.actor] && overlap(m, prev.actor, prev.to) {
 				accepted[m.actor] = false
@@ -330,7 +355,8 @@ func (s *Simulation) cross(moves []transfer) {
 		i := queue[k]
 		here := landing{s.patrols[i].current().floor, s.bodies[i].Position}
 		for _, m := range moves {
-			if accepted[m.actor] && overlap(m, i, here) {
+			if accepted[m.actor] && overlap(m, i, here) &&
+				(ready[i] || !s.yields(i, m.to, s.bodies[m.actor].Radius+s.bodies[i].Radius)) {
 				accepted[m.actor] = false
 				queue[n] = m.actor
 				n++

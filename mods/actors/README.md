@@ -83,8 +83,9 @@ post and back, working from 10 PM to 6 AM.
   or `disabled` to close one. Every patrol needs a return path home.
   `cost` counts plain ground steps for route planning and defaults to 1.
 - Actors walk to the threshold, then cross instantly if the exit is clear.
-  Opposite travelers can swap floors together. Competing landings resolve
-  in NPC ID order. Each floor has its own crowd. Only authored stops emit
+  Opposite travelers can swap floors together. NPCs queueing for the door
+  step aside for whoever lands; held, off-duty and pausing NPCs keep the
+  exit blocked. Competing landings resolve in NPC ID order. Each floor has its own crowd. Only authored stops emit
   arrivals, even when the route crosses several doors.
 - The starter supplies grids at Y = 0 and 3 with cell centres −64
   through 63 on each horizontal axis. It advances one game minute per
@@ -152,7 +153,8 @@ if err != nil { return err }
    The clock stays fixed until the host updates it. Call `crowd.Step(dt)`
    once per fixed tick (seconds, 0.000001–1). Process arrivals in order,
    then synchronize entity transforms from `At`. A queue at a shared stop
-   can count as an arrival under Navigation's crowd rules.
+   can count as an arrival under Navigation's crowd rules. So does reaching
+   an NPC who stands on the stop, whether pausing, held or off duty.
 3. Bind approved commands to `crowd.Hold(id, bool)` and
    `crowd.SetSpeed(id, speed)`. Held and off-duty actors remain obstacles.
    Inspect `Held` and `OnDuty` independently. Check errors for unknown actors.
