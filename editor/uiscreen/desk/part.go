@@ -41,6 +41,11 @@ func (d *Desk) CanPart() error {
 		return errors.New("an effect belongs to its widget: select that")
 	case d.ed.Scope() != "":
 		return errors.New("choose All sizes first")
+	case len(all) > 1 && slices.ContainsFunc(all, movesWithSize):
+		// One place and size of the part cannot follow each of them.
+		if parent, _ := f.Parent(all[0]); parent != nil && freeIn(parent.Type) {
+			return errors.New("these widgets move on their own at some screen sizes: make a part of each one")
+		}
 	}
 	return d.checkLocks()
 }
@@ -85,10 +90,7 @@ func (d *Desk) part(name string) (text string, use *screen.Node, err error) {
 	if len(nodes) == 1 {
 		root = first.Clone()
 		set(use, "id", root.Get("id"))
-		for _, p := range placeProps {
-			set(use, p, first.Get(p))
-			root.Unset(p)
-		}
+		movePlace(root, use, placeProps)
 		root.Unset("id")
 	} else {
 		parent, _ := f.Parent(first)
