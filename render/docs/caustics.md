@@ -24,7 +24,10 @@ go run -tags trogon_rayquery ./cmd/rays -scene table -caustics 262144 -dispersio
    and up to four additional sources, ranked by estimated contribution.
 2. A compute pass aims photons at each caster and follows them through up to ten
    faces, until they land on a surface that is neither. Brighter pairs of a
-   light and a caster get more photons.
+   light and a caster get more photons. Glass that is not a caster, such as a
+   window pane between the lamp and the caster, tints them and lets them on.
+   Objects outside the [light channels](lighting.md#light-channels) of their
+   light neither stop nor receive them.
 3. Each photon is drawn as a disc on the surface it hits. The discs' light adds
    up to the photon's, whatever their size.
 4. The picture accumulates over up to 64 frames, and over 6 while a light or a

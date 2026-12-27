@@ -37,7 +37,7 @@ Reflections and both kinds of probe light take tubes. Projected decals and ocean
 
 Light channels say which lights reach which objects: a hero light that leaves the set alone, or a menu character lit apart from its room. There are eight, one per bit, in `Channels` on `gfx.Instance`, `gfx.Light` and the sun, and in `channels` on their scene components. A light reaches an object when they share a channel. Zero, the default, is every channel.
 
-Ray-traced and mapped shadows skip blockers outside the light's channels. The reference tracer, reflections, per-pixel indirect light and dynamic probes apply the channel rule to directly lit hits. Set `dynamicgi.Surface.Channels` for proxy surfaces. Bounced radiance in a probe remains shared by all receivers. Contact shadows, fog, water, particles and decals ignore channels.
+Ray-traced and mapped shadows skip blockers outside the light's channels. The reference tracer, reflections, caustics, per-pixel indirect light and dynamic probes apply the channel rule to directly lit hits. Set `dynamicgi.Surface.Channels` for proxy surfaces. Bounced radiance in a probe remains shared by all receivers. Contact shadows, fog, water, particles and decals ignore channels.
 
 The first frame with a channel, a tube, a colour picture or a moon builds a second variant of the materials and ray programs in use, in the background. Until it is ready, every light reaches everything and a tube shines as a two-sided rectangle. Other scenes pay nothing. A shadow map that leaves objects out is culled on the CPU.
 
