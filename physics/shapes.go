@@ -375,6 +375,30 @@ const (
 // plugin has not built: its mesh is loading, missing or flat.
 func (s *shape) unbuilt() bool { return s.fromMesh != 0 && s.cvx == nil && s.parts == nil }
 
+// equal reports whether the shapes are the same.
+func (s *shape) equal(o *shape) bool {
+	if *s == *o {
+		return true
+	}
+	if !s.sameSolid(o) {
+		return false
+	}
+	c := *o
+	c.cvx, c.parts = s.cvx, s.parts
+	return *s == c
+}
+
+// sameSolid reports whether both have the same hull or compound, or none.
+// One of a mesh may have been built twice: a restored world has the one
+// from then, and the mesh's cache does not keep every scale.
+func (s *shape) sameSolid(o *shape) bool {
+	if s.cvx == o.cvx && s.parts == o.parts {
+		return true
+	}
+	return s.fromMesh != 0 && s.fromMesh == o.fromMesh && s.mesh == o.mesh && s.rev == o.rev && s.half == o.half &&
+		s.unbuilt() == o.unbuilt()
+}
+
 // fromCollider builds a shape from a collider at a global transform. A
 // mesh collider becomes a record (isMesh) with no bounds; rev is left 0.
 func fromCollider(s *shape, c *physics.Collider, pos vec3, rot quat, scl vec3) {

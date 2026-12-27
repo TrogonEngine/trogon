@@ -448,7 +448,7 @@ func (sp *space) carry(id uuid.UUID, dt float32) (v, w, center vec3, ok bool) {
 	}
 	now, was := &sp.kin[i], &sp.prior[j]
 	if now.box != was.box || now.isMesh != was.isMesh || now.mesh != was.mesh || now.rev != was.rev || now.half != was.half ||
-		now.cvx != was.cvx || now.parts != was.parts ||
+		!now.sameSolid(was) ||
 		now.radius != was.radius || abs(length(sub(now.b, now.a))-length(sub(was.b, was.a))) > samePoint {
 		return v, w, center, false
 	}

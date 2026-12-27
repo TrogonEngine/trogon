@@ -575,7 +575,7 @@ func (sp *space) syncStaticKeys() bool {
 	if len(sp.order) == len(sp.scan) && len(sp.keys) == len(sp.scan) {
 		match := true
 		for i, slot := range sp.order {
-			if sp.keys[i] != sp.scan[slot] {
+			if !sp.keys[i].equal(&sp.scan[slot]) {
 				match = false
 				break
 			}
@@ -597,7 +597,7 @@ func (sp *space) syncStaticKeys() bool {
 	changed := len(sp.keys) != len(sp.order)
 	sp.keys = slices.Grow(sp.keys[:0], len(sp.order))[:len(sp.order)]
 	for i, slot := range sp.order {
-		if changed || sp.keys[i] != sp.scan[slot] {
+		if changed || !sp.keys[i].equal(&sp.scan[slot]) {
 			sp.keys[i] = sp.scan[slot]
 			changed = true
 		}

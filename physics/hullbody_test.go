@@ -3,6 +3,7 @@ package physics_test
 import (
 	"encoding/binary"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"uuid"
@@ -318,6 +319,57 @@ func TestHullsOnBumpyGround(t *testing.T) {
 		p := sc.pos(e)
 		if p[1] < .45 || p[1] > 1.2 || !sc.rigid(e).Sleeping {
 			t.Errorf("body %d at %v, asleep %t", i, p, sc.rigid(e).Sleeping)
+		}
+	}
+}
+
+// A restored world goes on as it did also if a mesh has a hull or compound
+// at more scales than its cache keeps: what slept sleeps on, and what a
+// platform carries moves along.
+func TestManyScalesRestore(t *testing.T) {
+	for name, col := range map[string]physics.Collider{"hull": hullOf(cubeMesh), "compound": compoundOf(cubeMesh)} {
+		sc := hullScene(t)
+		sc.floor()
+		for i := range 12 {
+			s := 1 + float32(i)*.05
+			b := sc.body(10+i, vec3{float32(i) * 3, s / 2, 0}, ident(), col, nil)
+			w := sc.solid(30+i, vec3{float32(i) * 3, 0, 9}, ident(), col)
+			k := sc.solid(50+i, vec3{float32(i) * 3, 0, 18}, ident(), kinematic(col))
+			for _, e := range []world.Entity{b, w, k} {
+				sc.xf(e).Scale = vec3{s, s, s}
+			}
+			sc.body(70+i, vec3{float32(i) * 3, s/2 + .2, 18}, ident(), cube(.2), nil)
+		}
+		sc.body(2, vec3{0, .5, -9}, ident(), cube(.5), nil)
+		ride := func(ticks int) (hashes []uint64) {
+			for range ticks {
+				for i := range 12 {
+					sc.xf(sc.lookup(50 + i)).Position[2] += .01
+				}
+				sc.tick(1)
+				hashes = append(hashes, sc.w.StateHash())
+			}
+			return hashes
+		}
+		sc.tick(120)
+		ride(5)
+		saved, err := sc.w.CheckpointResources()
+		if err != nil {
+			t.Fatal(err)
+		}
+		tick := sc.app.Clock().Tick()
+		want := ride(30)
+		if err := sc.w.RestoreResources(saved); err != nil {
+			t.Fatal(err)
+		}
+		sc.app.Clock().Restore(tick)
+		if got := ride(30); !slices.Equal(got, want) {
+			t.Errorf("%s: another state after the restore", name)
+		}
+		for _, n := range []int{2, 10, 21} {
+			if !sc.rigid(sc.lookup(n)).Sleeping {
+				t.Errorf("%s: body %d woke", name, n)
+			}
 		}
 	}
 }

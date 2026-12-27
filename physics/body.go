@@ -203,11 +203,11 @@ func (p *Plugin) syncBodies() {
 		w := &d.was[k]
 		k++
 		b.known, b.slept, b.still, b.first, b.count = true, w.asleep, w.still, w.first, w.count
-		if w.asleep && b.sh != w.sh { // what rested on it or against it
+		if w.asleep && !b.sh.equal(&w.sh) { // what rested on it or against it
 			d.stir = append(d.stir, boundsOf(&w.sh))
 		}
 		// One that was put to sleep stays where it is, wherever it was before.
-		if (w.asleep && b.sh != w.sh) || b.def != w.def || d.gravity != d.gravityWas || sp.rebuilt != d.rebuilt {
+		if (w.asleep && !b.sh.equal(&w.sh)) || b.def != w.def || d.gravity != d.gravityWas || sp.rebuilt != d.rebuilt {
 			b.asleep = false
 		}
 	}
