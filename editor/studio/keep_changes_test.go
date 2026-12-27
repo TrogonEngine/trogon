@@ -2,12 +2,16 @@ package studio
 
 import (
 	"bytes"
+	"errors"
+	"strings"
 	"testing"
 	"uuid"
 
 	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
+	"github.com/trogonengine/trogon/editor/project"
 )
 
 func stopAfterRemoving(t *testing.T, s *studio, numbers ...int) {
@@ -197,5 +201,80 @@ func TestKeepChangesValidatesParentLinks(t *testing.T) {
 				t.Fatal("undo lost original tree")
 			}
 		})
+	}
+}
+
+// Closing a scene asks about what the user did in Play, and forgets it with
+// the scene.
+func TestCloseSceneWithPlayChanges(t *testing.T) {
+	s := hierarchyStudio(t)
+	if err := errors.Join(project.CreateScene(s.root, "other.scene"), s.openScene("other.scene"), s.openScene("marker.scene")); err != nil {
+		t.Fatal(err)
+	}
+	play := func() {
+		t.Helper()
+		selectObjects(t, s, 4)
+		s.execute(keyPlay, false)
+		s.execute(platform.KeyRight, false)
+		s.execute(keyPlay, false)
+		if s.kept == nil || s.kept.yours != 1 || s.scene.Document.Dirty() {
+			t.Fatal("no change to keep", s.status)
+		}
+	}
+	answer := func(label string) {
+		t.Helper()
+		if s.sheet == nil || s.sheet.name != "close" {
+			t.Fatal("no question", s.status)
+		}
+		for _, r := range s.sheet.rows("") {
+			if r.label == label {
+				r.do()
+				return
+			}
+		}
+		t.Fatal("no answer ", label)
+	}
+	play()
+	if err := s.openScene("other.scene"); err != nil {
+		t.Fatal(err)
+	}
+	s.closeScene("marker.scene")
+	answer("Review what Play changed")
+	if s.sheet == nil || s.sheet.name != "changes" || s.scene.Path != "marker.scene" {
+		t.Fatal(s.status)
+	}
+	s.closeSheet()
+	s.closeScene("marker.scene")
+	answer("Close without them")
+	if len(s.open) != 1 || s.kept != nil {
+		t.Fatal("the changes outlive their scene", s.status)
+	}
+	if err := s.openScene("marker.scene"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.canKeepChanges(); err == nil || strings.Contains(err.Error(), "go back") {
+		t.Fatal(err)
+	}
+	// Changes of another scene stay.
+	play()
+	s.closeScene("other.scene")
+	if s.sheet != nil || len(s.open) != 1 || s.canKeepChanges() != nil {
+		t.Fatal(s.canKeepChanges())
+	}
+	// Edits and Play changes share one question.
+	if err := s.openScene("other.scene"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.openScene("marker.scene"); err != nil {
+		t.Fatal(err)
+	}
+	s.execute(platform.KeyN, true)
+	s.closeScene("marker.scene")
+	if s.sheet == nil || s.sheet.note == "" {
+		t.Fatal("no word about Play")
+	}
+	answer("Save and close")
+	if len(s.open) != 1 || s.kept != nil {
+		t.Fatal(s.status)
 	}
 }

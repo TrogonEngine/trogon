@@ -188,7 +188,8 @@ func (e *studio) askNewScene() {
 		}})
 }
 
-// closeScene closes one tab. A scene with edits asks first.
+// closeScene closes one tab. A scene with edits, or with changes of the user
+// from Play that wait for an answer, asks first.
 func (e *studio) closeScene(name string) {
 	i := slices.IndexFunc(e.open, func(s *project.Scene) bool { return s.Path == name })
 	if i < 0 {
@@ -201,7 +202,12 @@ func (e *studio) closeScene(name string) {
 	}
 	e.waitSave()
 	s := e.open[i]
-	if !s.Document.Dirty() {
+	played := 0
+	if r := e.kept; r != nil && r.scene == s {
+		played = r.yours
+	}
+	dirty := s.Document.Dirty()
+	if !dirty && played == 0 {
 		e.dropScene(s)
 		return
 	}
@@ -219,13 +225,36 @@ func (e *studio) closeScene(name string) {
 			e.redraw()
 		}
 	}
-	e.showSheet(&sheet{name: "close", title: "Save " + path.Base(name) + " before closing it?", rows: func(string) []sheetRow {
-		return []sheetRow{
-			{icon: "save", label: "Save and close", do: finish(func() error { return document.SaveResolved([]*document.Document{s.Document}, nil) })},
-			{icon: "close", label: "Discard " + cmp.Or(strings.Trim(changeCount(s.Document), " ()"), "the changes") + " and close", do: finish(func() error { return document.DiscardChanges(s.Document) })},
-			{icon: "undo", label: "Keep it open", do: e.closeSheet},
+	q := &sheet{name: "close", title: "Close " + path.Base(name) + "?"}
+	if dirty {
+		q.title = "Save " + path.Base(name) + " before closing it?"
+	}
+	if played > 0 {
+		q.note = "Closing it drops " + plural(played, "change") + " that you made in Play"
+	}
+	q.rows = func(string) []sheetRow {
+		var rows []sheetRow
+		if played > 0 {
+			rows = append(rows, sheetRow{icon: "check", label: "Review what Play changed", do: func() {
+				e.closeSheet()
+				if err := e.openScene(name); err != nil {
+					e.fail(err)
+				} else {
+					e.changesSheet()
+				}
+				e.redraw()
+			}})
 		}
-	}})
+		if dirty {
+			rows = append(rows,
+				sheetRow{icon: "save", label: "Save and close", do: finish(func() error { return document.SaveResolved([]*document.Document{s.Document}, nil) })},
+				sheetRow{icon: "close", label: "Discard " + cmp.Or(strings.Trim(changeCount(s.Document), " ()"), "the changes") + " and close", do: finish(func() error { return document.DiscardChanges(s.Document) })})
+		} else {
+			rows = append(rows, sheetRow{icon: "close", label: "Close without them", do: finish(func() error { return nil })})
+		}
+		return append(rows, sheetRow{icon: "undo", label: "Keep it open", do: e.closeSheet})
+	}
+	e.showSheet(q)
 }
 
 // dropScene closes s, which has nothing left to save.
@@ -245,6 +274,9 @@ func (e *studio) dropScene(s *project.Scene) {
 	delete(e.picked, s.Path)
 	delete(e.graphs, s.Path)
 	delete(e.memory.scenes, s.Path)
+	if r := e.kept; r != nil && r.scene == s {
+		e.dropKept()
+	}
 	// Bring the 3D view to the other scene before this one's world goes.
 	e.redraw()
 	if err := s.Document.Close(); err != nil {
