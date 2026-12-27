@@ -59,6 +59,7 @@ type program struct {
 	gen      int                        // bumped by each reload
 
 	lightExtras bool // the source tests lightSwitch
+	volumes     bool // the source draws the fog volumes in front of it
 }
 
 // pipelineCache implements [gfx.PipelineCache]. Pipelines are built by
@@ -159,7 +160,7 @@ func (c *pipelineCache) registerProgram(p *gfx.ShaderProgram, builtin bool, shap
 	src.Features = append([]string(nil), p.Features...)
 	src.BindGroupLayouts = append([]gfx.BindGroupLayoutID(nil), p.BindGroupLayouts...)
 	src.VertexLayouts = append([][]gfx.VertexBufferLayout(nil), p.VertexLayouts...)
-	c.programs[p.Name] = &program{shape: shape, src: src, where: where, variants: make(map[moduleKey]gfx.ShaderID), lightExtras: strings.Contains(src.WGSL, lightSwitch)}
+	c.programs[p.Name] = &program{shape: shape, src: src, where: where, variants: make(map[moduleKey]gfx.ShaderID), lightExtras: strings.Contains(src.WGSL, lightSwitch), volumes: strings.Contains(src.WGSL, volumesCall)}
 	return nil
 }
 
@@ -786,6 +787,7 @@ func (c *pipelineCache) commitReload(b *reloadBuild, retire func(gfx.Resource)) 
 	p.gen++
 	p.src, p.where = b.src, b.where
 	p.lightExtras = strings.Contains(p.src.WGSL, lightSwitch)
+	p.volumes = strings.Contains(p.src.WGSL, volumesCall)
 	for f, m := range p.variants {
 		if c.dropModuleLocked(m) {
 			retire(m.Resource())

@@ -12,6 +12,7 @@ import (
 const (
 	lightSwitch           = "TROGON_LIGHT_EXTRAS"
 	lightModule moduleKey = 1 << 34
+	volumesCall           = "fn in_volumes(" // of air_media.wgsl
 )
 
 // lightExtras is what the current frame's lights need.
@@ -104,4 +105,11 @@ func (c *pipelineCache) hasLightExtras(shader string) bool {
 	defer c.mu.Unlock()
 	p := c.programs[shader]
 	return p != nil && p.lightExtras
+}
+
+func (c *pipelineCache) showsVolumes(shader string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	p := c.programs[shader]
+	return p != nil && p.volumes
 }
