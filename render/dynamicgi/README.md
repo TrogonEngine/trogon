@@ -243,6 +243,11 @@ Changing the active set leaves triangle descriptors resident. The shader
 applies the strongest 16 targets before blending up to four joint
 influences. The tree then refits before the probes trace their first ray.
 
+Automatic lighting also follows a mesh with a baked motion
+(`Instance.Play`): each step is a morph target, and a play is the weights
+of the steps it is between. Keep large crowds out of dynamic GI, since every
+figure adds its triangles to the tree. An explicit `Scene` ignores plays.
+
 For a GPU-generated palette, supply `Sources.Skin` with its storage
 buffer and increase `Skinning.Revision` when a referenced pose changes.
 For other deformations, use a live position stream. Each vertex starts

@@ -95,6 +95,9 @@ type automaticGI struct {
 	hostDeformation bool
 	lights          []gfx.Light // the packet's, and the moon
 	live            map[gfx.MeshID]*liveGeometry
+	// The packet's instances and weights with the plays as weights.
+	played  []gfx.Instance
+	weights []gfx.MorphWeight
 	// The centres of the last frame's camera grids.
 	centers, nextCenters []mgl32.Vec3
 	// The grids and volume whose light the probe buffer still holds.
@@ -182,6 +185,9 @@ func (g *automaticGI) mesh(id gfx.MeshID, m *gfx.MeshData) {
 		t.Position = slices.Clone(t.Position)
 		t.Normal = slices.Clone(t.Normal)
 		t.Tangent = slices.Clone(t.Tangent)
+	}
+	if m.Baked != nil {
+		d.Morphs = bakedTargets(m)
 	}
 	g.src.Meshes[id] = d
 	g.proxies.retain(id, m, d)
@@ -351,6 +357,9 @@ func (r *Renderer) updateAutomaticGI(p *gfx.FramePacket) error {
 		g.remaining, g.active, g.warned = left, true, false
 		return nil
 	}
+	given, weights := p.Instances, p.Morphs
+	r.giPlays(p)
+	defer func() { p.Instances, p.Morphs = given, weights }()
 	if a.gpu && !a.giFailed && !g.hostDeformation {
 		skin, err := a.giSkin(r, p, g)
 		if err != nil {
