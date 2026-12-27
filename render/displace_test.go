@@ -1,6 +1,7 @@
 package render
 
 import (
+	"encoding/binary"
 	"math"
 	"math/rand/v2"
 	"testing"
@@ -392,6 +393,77 @@ func TestDisplacementBudget(t *testing.T) {
 	}
 	if n := len(s.r.displaced.live) + len(s.r.displaced.bases); n != 0 {
 		t.Errorf("%d objects outlive their mesh", n)
+	}
+}
+
+// A displaced limb has the same motion vectors as one without relief, also
+// when it carries the extra attributes, and none once it rests.
+func TestDisplacementPoseMotion(t *testing.T) {
+	const w, h = 96, 64
+	for _, c := range []struct{ morph, extra bool }{{}, {morph: true}, {extra: true}} {
+		s := newStage(t, w, h, Config{AntiAliasing: AATemporal, NoBackgroundPrewarm: true})
+		r, p := s.r, s.p
+		needsCompute(t, r)
+		if err := r.PrewarmBuiltins(); err != nil {
+			t.Fatal(err)
+		}
+		d := &gfx.MeshData{Format: gfx.MeshPosNormalUVTangent, Indices: []uint32{0, 1, 2, 0, 2, 3}}
+		if c.extra {
+			d.Format = gfx.MeshPosNormalUVTangentUV1Color
+		}
+		var shift gfx.MorphTarget
+		for i, at := range [][2]float32{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}} {
+			d.Vertices = append(d.Vertices, at[0], at[1], 0, 0, 0, 1, at[0]/2+.5, at[1]/2+.5, 1, 0, 0, 1)
+			if c.extra {
+				d.Vertices = append(d.Vertices, 0, 0, 1, 1, 1, 1)
+			}
+			d.Skin = append(d.Skin, gfx.Influence{Weights: [4]float32{1}})
+			shift.Vertices, shift.Position = append(shift.Vertices, uint32(i)), append(shift.Position, [3]float32{1})
+		}
+		if c.morph {
+			d.Skin, d.Morphs = nil, []gfx.MorphTarget{shift}
+		}
+		mat := reliefMaterial(t, r, heightMap(t, r, 64, func(x, y int) byte { return byte(x * 8) }), gfx.SurfaceGraph{Displacement: .05})
+		if err := r.PrewarmMaterials(); err != nil {
+			t.Fatal(err)
+		}
+		p.Instances = []gfx.Instance{{Mesh: s.mesh(d), Material: mat, MotionID: 1, Transform: mgl32.Translate3D(0, 0, -2), Color: mgl32.Vec4{1, 1, 1, 1}}}
+		if c.morph {
+			p.Instances[0].Morphs = p.AddMorphs([]float32{1e-6})
+		} else {
+			p.Instances[0].Palette, _ = p.AddPalette(1)
+		}
+		pose := func(x float32) {
+			if c.morph {
+				p.Morphs[0].Weight = x
+			} else {
+				p.Joints[0] = mgl32.Translate3D(x, 0, 0)
+			}
+			p.Frame++
+			s.draw()
+		}
+		// Let the pipelines of a moving pose build before measuring.
+		for i := range 6 {
+			pose(float32(i%2)*.001 + 1e-6)
+		}
+		pose(1e-6)
+		step := float32(.125) / p.Views[0].Proj[0]
+		velocity := make([]byte, w*h*8)
+		for _, m := range []struct{ to, x float32 }{{2 * step, -.125}, {step, .0625}, {step, 0}, {1e-6, .0625}} {
+			pose(m.to)
+			if n := r.Stats().Displacement.Instances; n != 1 {
+				t.Fatalf("%+v: %d displaced", c, n)
+			}
+			if err := r.dev.ReadTextureRegion(r.views[0].taa.velocity, w, h, velocity); err != nil {
+				t.Fatal(err)
+			}
+			at := velocity[8*(32*w+48):]
+			x, tag := halfFloat(binary.LittleEndian.Uint16(at)), halfFloat(binary.LittleEndian.Uint16(at[6:]))
+			// The relief stands up to .05 nearer than the plate.
+			if math.Abs(float64(x-m.x)) > .005 || tag <= 0 {
+				t.Errorf("%+v, moved to %.3f: velocity %.4f tag %v, want %.4f", c, m.to, x, tag, m.x)
+			}
+		}
 	}
 }
 

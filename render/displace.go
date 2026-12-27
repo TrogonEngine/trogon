@@ -133,6 +133,7 @@ type displacedDraw struct {
 	raysDirty bool // the ray mesh does not follow the last submitted cut yet
 	cpuStale  bool // GPU traversal was refitted after the last CPU readback
 	refit     displacedRefit
+	prior     displacedPrior
 }
 
 func (s *displacements) remember(id gfx.TextureID, w, h uint32) {
@@ -266,6 +267,12 @@ func (s *displacements) prepare(r *Renderer, p *gfx.FramePacket) ([]gfx.Instance
 				return nil, err
 			}
 			stats.Updates++
+		}
+		if m, ok := r.meshes.Get(meshHandle(d.mesh)); ok && d.pose != nil {
+			m.prior, m.priorLost = 0, d.prior.lost
+			if d.prior.base != nil {
+				m.prior = d.prior.vertices
+			}
 		}
 		_, n := d.base.mesh.size(d.levels)
 		stats.Triangles += n
@@ -710,18 +717,21 @@ func (s *displacements) encode(r *Renderer, d *displacedDraw) error {
 	if d.relief.stochastic {
 		normals += 4
 	}
+	place := func(params *gpuDisplace, model *mgl32.Mat4) {
+		if d.relief.world || d.relief.layer > 0 {
+			for i, row := range [3]*mgl32.Vec4{&params.ModelX, &params.ModelY, &params.ModelZ} {
+				*row = model.Row(i)
+			}
+			params.Up = model.Mat3().Inv().Mul3x1(mgl32.Vec3{0, 1, 0}).Vec4(0)
+		}
+	}
 	params := gpuDisplace{Size: [4]uint32{uint32(points), uint32(triangles), uint32(len(base.faces)), uint32(base.words) | uint32(base.uv)<<8},
 		Height: mgl32.Vec4{d.relief.amplitude, d.relief.midlevel, d.relief.scale, normals}}
 	if d.relief.layer > 0 {
 		params.TrailArea, params.TrailInfo, params.TrailLook = r.trails.place()
 		params.TrailLook[1] = d.relief.layer
 	}
-	if d.relief.world || d.relief.layer > 0 {
-		for i, row := range [3]*mgl32.Vec4{&params.ModelX, &params.ModelY, &params.ModelZ} {
-			*row = d.model.Row(i)
-		}
-		params.Up = d.model.Mat3().Inv().Mul3x1(mgl32.Vec3{0, 1, 0}).Vec4(0)
-	}
+	place(&params, &d.model)
 	height := d.relief.height
 	if height == 0 {
 		height = r.shared.whiteLinear
@@ -740,10 +750,37 @@ func (s *displacements) encode(r *Renderer, d *displacedDraw) error {
 			return err
 		}
 	}
+	if old := &d.prior; old.base != nil {
+		// The motion vectors need the last pose with the cut of this one.
+		if err := grow(&old.vertices, bytes(old.vertices), points*12, "displaced.prior", gfx.BufferVertex|gfx.BufferStorage); err != nil {
+			return err
+		}
+		if err := grow(&old.params, bytes(old.params), gpuDisplaceSize, "displaced.params", gfx.BufferUniform|gfx.BufferCopyDst); err != nil {
+			return err
+		}
+		place(&params, &old.model)
+		params.Height[3] += 8
+		params.Encode(data[:])
+		if err := r.dev.WriteBuffer(old.params, 0, data[:]); err != nil {
+			return err
+		}
+		bind := displaceBindings{Displace: old.params, Base: old.base.vertices, Faces: old.base.faces, Welds: old.base.welds, Jobs: d.jobs,
+			Vertices: old.vertices, Indices: m.ibuf, HeightTex: height, HeightSampler: d.sampler, LtcTable: r.shared.ltc}
+		r.Defer(old.group.Resource())
+		old.group = 0
+		if old.group, err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "displace.prior", Layout: s.layout, Entries: bind.entries()}); err != nil {
+			return err
+		}
+	}
 	s.cmd.BeginCompute()
 	s.cmd.SetBindGroup(0, d.group)
 	s.cmd.SetPipeline(s.vertices)
 	s.cmd.Dispatch(uint32((points+63)/64), 1, 1)
+	if d.prior.base != nil {
+		s.cmd.SetBindGroup(0, d.prior.group)
+		s.cmd.Dispatch(uint32((points+63)/64), 1, 1)
+		s.cmd.SetBindGroup(0, d.group)
+	}
 	s.cmd.SetPipeline(s.indices)
 	s.cmd.Dispatch(uint32((triangles+63)/64), 1, 1)
 	s.cmd.EndPass()
@@ -829,6 +866,9 @@ func (d *displacedDraw) syncRays(r *Renderer, cpu bool) error {
 
 func (d *displacedDraw) free(r *Renderer) {
 	r.Defer(d.refit.table.Resource())
+	d.prior.forget(r)
+	r.Defer(d.prior.vertices.Resource())
+	r.Defer(d.prior.params.Resource())
 	if d.pose != nil {
 		d.base.free(r)
 	}

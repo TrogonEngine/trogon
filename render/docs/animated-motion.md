@@ -34,6 +34,12 @@ finish drawing. Multiple instances share the snapshot. A stream updated
 several times between frames uses its last submitted positions. Unchanged
 streams skip the capture dispatch.
 
+A tracked skin or morph with displacement is cut and displaced a second
+time in the pose of the frame before, while the pose changes, which takes
+12 more bytes per vertex of the cut. A pose that joins or parts vertices
+starts new history. The alpha test of a moving cut in this pass reads UV
+set 0 and no vertex colour.
+
 Give a built-in alpha billboard a stable `gfx.Billboard.MotionID`. The
 Effects system supplies these IDs automatically. They are separate from
 instance IDs. A reused emitter ID with a decreasing age, or two particles
