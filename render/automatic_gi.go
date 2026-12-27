@@ -94,6 +94,7 @@ type automaticGI struct {
 	poseRevision    uint64
 	hostDeformation bool
 	lights          []gfx.Light // the packet's, and the moon
+	sun, moon       mgl32.Vec3  // the light of both through the air
 	live            map[gfx.MeshID]*liveGeometry
 	// The packet's instances and weights with the plays as weights.
 	played  []gfx.Instance
@@ -319,6 +320,20 @@ func (g *automaticGI) litOnly(p *gfx.FramePacket) {
 	}
 }
 
+// holdAir keeps the light that comes through the air until it changes enough
+// to be seen. It is a little different at every height, and each change would
+// start the probes anew. The air's sky is held in the same way (airStamp).
+func (g *automaticGI) holdAir(p *gfx.FramePacket) {
+	hold := func(held, now *mgl32.Vec3) {
+		if now.Sub(*held).Len() > .01*max(now.Len(), held.Len()) {
+			*held = *now
+		}
+		*now = *held
+	}
+	hold(&g.sun, &p.Sun.Color)
+	hold(&g.moon, &p.Moon.Color)
+}
+
 func (r *Renderer) updateAutomaticGI(p *gfx.FramePacket) error {
 	c, g := r.cfg.DynamicGI, &r.autoGI
 	g.plan = r.giRegions(p, c, g.plan)
@@ -351,8 +366,12 @@ func (r *Renderer) updateAutomaticGI(p *gfx.FramePacket) error {
 	defer func() { g.seed = nil }()
 	a, src := &r.animation, g.src
 	given := p.Lights
-	defer func() { p.Lights = given }()
+	sun, moon := p.Sun, p.Moon
+	defer func() { p.Lights, p.Sun, p.Moon = given, sun, moon }()
 	g.litOnly(p)
+	if r.air.on {
+		g.holdAir(p)
+	}
 	// Before the moon joins the lamps: it would outshine any change of theirs.
 	budget := g.lighting.schedule(c, p, len(g.scene.Volume().SH))
 	if moonLit(p) {

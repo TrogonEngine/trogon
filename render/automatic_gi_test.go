@@ -457,3 +457,40 @@ func TestAutomaticGIOddScenes(t *testing.T) {
 		t.Error("a sun below zero stops the probes")
 	}
 }
+
+// Under the physical sky the sun is a little different at every height. A
+// head that bobs does not start the probes anew, but a real climb does.
+func TestAutomaticGIHoldsAirLight(t *testing.T) {
+	s := newIndirectStage(t, 48, 48, Config{DynamicGI: GIConfig{Enabled: true, Quality: "low", Rays: 16, Bounces: 1, Sweeps: 2, ProbeBudget: 256},
+		AntiAliasing: AAOff, NoBackgroundPrewarm: true, DisableRayTracing: true})
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, -2, 0).Mul4(mgl32.Scale3D(40, .5, 40)), Color: mgl32.Vec4{.8, .8, .8, 1}}}
+	s.p.Environment.Air.Density = 1
+	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{.3, -1, .2}, Color: mgl32.Vec3{2, 2, 2}}
+	s.p.Moon = gfx.DirectionalLight{Direction: mgl32.Vec3{-.3, -1, .2}, Color: mgl32.Vec3{.1, .1, .2}}
+	s.settle(12)
+	if n, on := s.r.GIProgress(); !on || n != 0 {
+		t.Fatal("not settled", on, n)
+	}
+	given := s.p.Sun
+	for i := range 20 {
+		s.p.Views[0].View = mgl32.Translate3D(0, -.04*float32(math.Sin(float64(i)*.4)), 0)
+		s.settle(1)
+		if n, _ := s.r.GIProgress(); n != 0 {
+			t.Fatalf("frame %d: %d probes start anew", i, n)
+		}
+	}
+	if s.p.Sun != given {
+		t.Error("changed the packet")
+	}
+	g := &s.r.autoGI
+	low := g.sun
+	p := *s.p
+	p.Sun.Color = low.Mul(1.005)
+	if g.holdAir(&p); p.Sun.Color != low {
+		t.Error("a change nobody sees passes")
+	}
+	p.Sun.Color = low.Mul(1.02)
+	if g.holdAir(&p); p.Sun.Color == low || g.sun != p.Sun.Color {
+		t.Error("the light no longer follows")
+	}
+}
