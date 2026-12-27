@@ -1,4 +1,4 @@
-package sense_test
+package main
 
 import (
 	"testing"
@@ -45,8 +45,8 @@ func TestThingsOnSurfaces(t *testing.T) {
 		}
 		c.(*physics.Collider).HalfExtents = half
 	}
-	bell := uuid.UUID{3}
-	box(uuid.UUID{1}, mgl32.Vec3{0, -.5, 0}, mgl32.Vec3{50, .5, 50})
+	me, foe, bell := uuid.UUID{1}, uuid.UUID{2}, uuid.UUID{3}
+	box(uuid.UUID{5}, mgl32.Vec3{0, -.5, 0}, mgl32.Vec3{50, .5, 50})
 	box(uuid.UUID{4}, mgl32.Vec3{0, 1.5, 12}, mgl32.Vec3{20, 1.5, .1})
 	box(bell, mgl32.Vec3{0, 1.5, -10}, mgl32.Vec3{.3, .3, .3})
 	app.Clock().RequestTicks(1)
@@ -76,7 +76,10 @@ func TestThingsOnSurfaces(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s := see(t, eyes)
+		s, err := sense.NewSight(eyes)
+		if err != nil {
+			t.Fatal(err)
+		}
 		heard, seen := 0, 0
 		const n = 200
 		for i := range n {
