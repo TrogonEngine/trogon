@@ -506,6 +506,58 @@ func TestParentChange(t *testing.T) {
 	}
 }
 
+// A lost state does not separate the place of someone who boards or leaves a
+// vehicle from the parent it is relative to.
+func TestParentChangeLost(t *testing.T) {
+	parentID := world.Parent{}.Schema().ID
+	for _, delay := range []time.Duration{0, 80 * time.Millisecond, 120 * time.Millisecond} {
+		link := netcode.Link{Delay: delay}
+		b := newBench(t, link, 1, nil)
+		p := b.players[0]
+		p.client.SetView(mgl32.Vec3{500, 0, 0})
+		ship := b.spawn(mgl32.Vec3{505, 0, 0}, replicate.Options{})
+		walker := b.spawn(mgl32.Vec3{500, 0, 0}, replicate.Options{})
+		b.run(60)
+		x, start := float32(0), float32(500)
+		walk := func(ticks int) {
+			t.Helper()
+			for range ticks {
+				b.step(func() { x += .02; b.place(walker, mgl32.Vec3{start + x, 0, 0}) })
+				e, _ := p.store.Lookup(b.store.ID(walker))
+				at, _ := b.at(p, walker)
+				if p.store.Has(e, parentID) {
+					at[0] += 505
+				}
+				if at[0] < 499 || at[0] > 510 {
+					t.Fatalf("delay %v, tick %d: the walker is at %g", delay, b.tick, at[0])
+				}
+			}
+		}
+		walk(sendEvery - 1)
+		for _, board := range []bool{true, false} {
+			for b.tick%sendEvery != sendEvery-1 {
+				walk(1)
+			}
+			if board {
+				must(b.store.Add(walker, parentID)).(*world.Parent).Entity = b.store.ID(ship)
+				start = -5
+			} else {
+				must(0, b.store.Remove(walker, parentID))
+				start = 500
+			}
+			b.store.HierarchyChanged()
+			must(0, b.net.SetLink(netcode.Link{Loss: 1}))
+			walk(1)
+			must(0, b.net.SetLink(link))
+			walk(60)
+			e, _ := p.store.Lookup(b.store.ID(walker))
+			if p.store.Has(e, parentID) != board {
+				t.Errorf("delay %v: the change of parent never came", delay)
+			}
+		}
+	}
+}
+
 // Movement is even, though it comes 20 times a second over a link that loses
 // states, and it is not blended over a jump.
 func TestMovement(t *testing.T) {

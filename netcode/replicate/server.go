@@ -748,6 +748,11 @@ func (g *ghost) pending(l *Layout) (mask uint64) {
 			mask |= 1 << i
 		}
 	}
+	// A place never travels without the parent it is relative to while the
+	// state with that parent may be lost.
+	if p := l.parent; p >= 0 && l.transform >= 0 && mask>>l.transform&1 != 0 && g.acked[p] != g.want(l, p) {
+		mask |= 1 << p
+	}
 	return mask
 }
 
