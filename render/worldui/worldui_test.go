@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"log/slog"
 	"math"
@@ -460,7 +461,9 @@ func TestShowAndKeys(t *testing.T) {
 		t.Errorf("shown panel not hit: %+v", h)
 	}
 	// A picture without controls still takes the pointer.
-	if err := pl.Show(image.NewRGBA(image.Rect(0, 0, 24, 16)), nil); err != nil {
+	picture := image.NewRGBA(image.Rect(0, 0, 24, 16))
+	draw.Draw(picture, picture.Rect, image.NewUniform(background), image.Point{}, draw.Src)
+	if err := pl.Show(picture, nil); err != nil {
 		t.Fatal(err)
 	}
 	if h := f.pass.Pick(&v, viewW/2, viewH/2, 0); h.Panel != pl || h.Control != "" {
@@ -742,5 +745,42 @@ func TestViewZeroNotFirst(t *testing.T) {
 				t.Error(err)
 			}
 		})
+	}
+}
+
+// The clear part of a panel, such as a rounded corner, lets the pointer
+// through to the button that shows behind it.
+func TestClearTexelsLetThrough(t *testing.T) {
+	f := newFixture(t)
+	red, green := color.RGBA{255, 0, 0, 255}, color.RGBA{0, 255, 0, 255}
+	add := func(z float32, c color.RGBA, columns int, id string) *Panel {
+		pl := f.pass.NewPanel()
+		pl.Center, pl.Right, pl.Up = mgl32.Vec3{0, 0, z}, mgl32.Vec3{.4, 0, 0}, mgl32.Vec3{0, .3, 0}
+		img := image.NewRGBA(image.Rect(0, 0, 10, 10))
+		for y := range 10 {
+			for x := range columns {
+				img.SetRGBA(x, y, c)
+			}
+		}
+		if err := pl.Show(img, func(_, _ float64) string { return id }); err != nil {
+			t.Fatal(err)
+		}
+		return pl
+	}
+	back, front := add(-2, red, 10, "back"), add(-1.9, green, 5, "front")
+	img := f.draw()
+	for _, tt := range []struct {
+		x       int
+		panel   *Panel
+		control string
+		color   color.RGBA
+	}{{viewW/2 - 4, front, "front", green}, {viewW/2 + 4, back, "back", red}} {
+		if h := f.pick(float32(tt.x), viewH/2); h.Panel != tt.panel || h.Control != tt.control || img.At(tt.x, viewH/2) != color.Color(color.NRGBA(tt.color)) {
+			t.Errorf("pixel %d is %v, and the pointer hits %q", tt.x, img.At(tt.x, viewH/2), h.Control)
+		}
+	}
+	back.Hidden = true
+	if h := f.pick(viewW/2+4, viewH/2); h.Panel != nil {
+		t.Errorf("the pointer hits %q where nothing shows", h.Control)
 	}
 }
