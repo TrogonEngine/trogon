@@ -14,7 +14,7 @@ const (
 // reloadMethods are the methods this file adds; [Methods] lists them.
 func reloadMethods() []MethodInfo {
 	return []MethodInfo{
-		{MethodSceneReload, AccessWrite, true, "Read an open edit document's file again after it changed on disk (needs edit:<doc> and files); conflict if it has unsaved changes."},
+		{MethodSceneReload, AccessWrite, true, "Read an open edit document again after its file or a prefab in it changed on disk (needs edit:<doc> and files); conflict if it has unsaved changes."},
 		{MethodAssetsReload, AccessFiles, true, "Import changed asset sources again and swap them into the running engine: the named ones, or all."},
 	}
 }
@@ -32,8 +32,8 @@ type SceneReloadResult struct {
 	World string `json:"world"`
 	Path  string `json:"path"` // project-relative
 	Hash  string `json:"hash"` // content hash of the file the document now holds
-	// Reloaded is false when the document already held the file's bytes:
-	// nothing changed. A reload replaces every entity's revision, clears
+	// Reloaded is false when the document already held the bytes of its file
+	// and of the prefabs in it: nothing changed. A reload replaces every entity's revision, clears
 	// the undo history, and makes world.diff from before it
 	// resync_required.
 	Reloaded bool `json:"reloaded"`

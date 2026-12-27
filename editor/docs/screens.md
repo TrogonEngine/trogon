@@ -245,7 +245,7 @@ The line below the canvas reports file errors and widgets that do not fit. Studi
 
 ### Use screens in a game
 
-Keep reusable forms as `.screen` files in the same folder. Changes appear in the preview. The [example HUD](../examples/minimal/screens/hud.screen) includes a health meter and inventory. For game forms such as `Meter` and `PauseMenu`, open files through `game.Files` in `ui/screen/game`.
+Keep reusable forms as `.screen` files in the same folder. Changes appear in the preview. The assets panel counts a form as used by the screens around it. It keeps its name, and moves together with them. The [example HUD](../examples/minimal/screens/hud.screen) includes a health meter and inventory. For game forms such as `Meter` and `PauseMenu`, open files through `game.Files` in `ui/screen/game`.
 
 The [uiscreen package](../uiscreen) opens, checks and journals screens without a window. Its `Picture` function renders a file at the requested game window size. Agent hosts use it for `viewport.capture` with a `screen`.
 
