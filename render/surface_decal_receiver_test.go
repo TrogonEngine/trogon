@@ -74,3 +74,30 @@ func TestSurfaceDecalOverGraphOutputs(t *testing.T) {
 		}
 	}
 }
+
+// While the shader of the receivers is being built the decal is late, and
+// the floor stays.
+func TestSurfaceDecalFirstFrames(t *testing.T) {
+	s, decal := decalFloor(t, Config{}, gfx.MaterialDesc{})
+	s.allSurfaceDecals()
+	floor := s.draw().NRGBAAt(4, 4)
+	s.p.Decals = []gfx.Decal{decal}
+	for i := 0; ; i++ {
+		if err := s.r.Render(s.p); err != nil {
+			t.Fatal(err)
+		}
+		if got := s.read().NRGBAAt(4, 4); got != floor {
+			t.Fatalf("frame %d with a decal: the floor beside it is %v, was %v", i, got, floor)
+		}
+		if i == 0 && !s.r.lastIncomp {
+			t.Fatal("the first frame claims to be complete")
+		}
+		if !s.r.lastIncomp {
+			break
+		}
+		waitSettled(t, s.r.Pipelines())
+	}
+	if got := s.read().NRGBAAt(24, 24); got.R < floor.R {
+		t.Fatalf("the decal is missing: %v", got)
+	}
+}

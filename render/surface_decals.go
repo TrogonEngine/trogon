@@ -196,6 +196,10 @@ func (r *Renderer) drawSurface(ctx *gfx.PassContext, b batch, m *material, msh *
 				run.count++
 			}
 		}
+		// draws returns the key of the run's pipeline with a variant of lit.
+		draws := func(k gfx.PipelineKey) gfx.PipelineKey {
+			return r.hair.shaded(r, r.sceneKey(r.materialShape(msh, k, b), true), m, b.mirrored)
+		}
 		k := lit
 		project := selected || s.restricted < s.count
 		if project {
@@ -205,7 +209,7 @@ func (r *Renderer) drawSurface(ctx *gfx.PassContext, b batch, m *material, msh *
 				k.Features |= surfaceExcludeRestricted
 			}
 		}
-		k = r.hair.shaded(r, r.sceneKey(r.materialShape(msh, k, b), true), m, b.mirrored)
+		k = draws(k)
 		if b.mirrored {
 			k = mirrorKey(k)
 		}
@@ -216,6 +220,13 @@ func (r *Renderer) drawSurface(ctx *gfx.PassContext, b batch, m *material, msh *
 		pipe, ok, failed := get(k)
 		if failed {
 			return errBuiltinFailed
+		}
+		if !ok && project {
+			// Only the decals wait for their variant, not what they lie on.
+			project = false
+			if pipe, ok, failed = r.readyFor(draws(lit), b.mirrored); failed {
+				return errBuiltinFailed
+			}
 		}
 		if ok {
 			ctx.Cmds.SetPipeline(pipe)
