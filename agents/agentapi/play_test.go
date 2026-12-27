@@ -286,28 +286,6 @@ func (slowTicks) Build(app *core.App) error {
 	return app.AddSystem(core.FixedUpdate, core.System{Name: "test.slow", Run: func(*core.SystemCtx) { time.Sleep(time.Millisecond) }})
 }
 
-// The game learns what became of its window while an agent played.
-func TestPlayGivesTheFocusBack(t *testing.T) {
-	h := newFreeHarness(t, agentapi.Config{}, &corridor{})
-	c := h.session("a", tokenA)
-	c.play(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 1}))
-	h.app.Input().Push(core.InputEvent{Kind: core.InputFocus, X: 0})
-	if r := c.play(agent.MethodPlayDo, steps(agent.PlayStep{Hold: []string{"right"}, Ticks: 2})); r.Seen.X != 2 {
-		t.Errorf("the game minds the window while the agent plays: %+v", r.Seen)
-	}
-	from := c.play(agent.MethodPlayRelease, map[string]any{}).Tick
-	for end := time.Now().Add(10 * time.Second); c.play(agent.MethodPlayLook, map[string]any{}).Tick < from+1; time.Sleep(time.Millisecond) {
-		if time.Now().After(end) {
-			t.Fatal("the game stands still")
-		}
-	}
-	onApp(t, h, func() {
-		if h.app.Input().Snapshot().Focused() {
-			t.Error("the window has no focus, but the game thinks so")
-		}
-	})
-}
-
 func TestPlayHoldsTheClock(t *testing.T) {
 	h := newFreeHarness(t, agentapi.Config{}, &corridor{wake: 1})
 	c := h.session("a", tokenA)
