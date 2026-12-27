@@ -4,6 +4,8 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"image/draw"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -11,6 +13,7 @@ import (
 	"github.com/gogpu/gputypes"
 	gw "github.com/trogonengine/gpu"
 	gogpu "github.com/trogonengine/platform"
+	gpuapi "github.com/trogonengine/platform/gpu/types"
 )
 
 // The window's draw callback gets a gogpu.Context; here gogpu's headless
@@ -24,9 +27,14 @@ var (
 	black = color.RGBA{0, 0, 0, 255}
 )
 
+// headless runs in software. Set GOD3_GFX_BACKEND=vulkan to use the GPU.
 func headless(t *testing.T) *gogpu.Renderer {
 	t.Helper()
-	r, err := gogpu.NewHeadlessRenderer()
+	api := gpuapi.GraphicsAPISoftware
+	if os.Getenv("GOD3_GFX_BACKEND") == "vulkan" {
+		api = gpuapi.GraphicsAPIVulkan
+	}
+	r, err := gogpu.NewHeadlessRenderer(api)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,13 +50,10 @@ func device(r *gogpu.Renderer) *gw.Device {
 // drawHalf runs draw as the window's draw half and returns the frame.
 func drawHalf(t *testing.T, r *gogpu.Renderer, p *Plugin, draw func()) *image.RGBA {
 	t.Helper()
+	t.Cleanup(func() { p.freeLayers(0) })
 	img, err := r.RenderToImage(frameSize, frameSize, func(dc *gogpu.Context) {
-		p.dc, p.asked, p.gotImage = dc, false, false
+		p.beginDraw(dc)
 		draw()
-		if p.panel != nil {
-			p.panel.Destroy()
-			p.panel, p.panelImage = nil, nil
-		}
 		p.dc = nil
 	})
 	if err != nil {
@@ -145,12 +150,12 @@ func wantHalves(t *testing.T, img *image.RGBA, left, right color.RGBA) {
 
 func fill(c color.RGBA, r image.Rectangle) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, frameSize, frameSize))
-	for y := r.Min.Y; y < r.Max.Y; y++ {
-		for x := r.Min.X; x < r.Max.X; x++ {
-			img.SetRGBA(x, y, c)
-		}
-	}
+	paint(img, c, r)
 	return img
+}
+
+func paint(img *image.RGBA, c color.RGBA, r image.Rectangle) {
+	draw.Draw(img, r, image.NewUniform(c), image.Point{}, draw.Src)
 }
 
 // DrawFrame draws over a scene submitted before it and keeps the rest of it.
@@ -198,6 +203,69 @@ func TestDrawFrameOrder(t *testing.T) {
 	wantHalves(t, img, green, blue)
 	if got := img.RGBAAt(4, 1); got != red {
 		t.Errorf("the later overlay is %v, want %v", got, red)
+	}
+}
+
+// Every overlay of a frame keeps its own picture, also when the sizes are
+// equal, and an image that stays is found again in the next frame.
+func TestOverlaysOfOneSize(t *testing.T) {
+	r, p := headless(t), New(Config{})
+	draw := func(imgs ...*image.RGBA) *image.RGBA {
+		t.Helper()
+		return drawHalf(t, r, p, func() {
+			scene(t, device(r), p, gputypes.Color{B: 1, A: 1})
+			for _, img := range imgs {
+				if err := p.DrawOverlay(img); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	left, right := image.Rect(0, 0, 8, frameSize), image.Rect(8, 0, frameSize, frameSize)
+	hud, pad := fill(red, left), fill(green, right)
+	wantHalves(t, draw(hud, pad), red, green)
+	first, second := p.layers[0].tex, p.layers[1].tex
+	wantHalves(t, draw(hud, fill(black, right)), red, black) // the second changed
+	if len(p.layers) != 2 || p.layers[0].tex != first || p.layers[1].tex != second {
+		t.Error("a changed image did not take its texture again")
+	}
+	wantHalves(t, draw(pad, hud), red, green) // the order did
+	wantHalves(t, draw(hud), red, blue)       // one went away
+	wantHalves(t, draw(hud, hud), red, blue)
+	if len(p.layers) != 1 {
+		t.Errorf("one image holds %d textures", len(p.layers))
+	}
+}
+
+// A changed part of an overlay that the frame already holds must not change
+// what was drawn, and the next frame must start from the newest picture.
+func TestOverlayRegionTwiceInOneFrame(t *testing.T) {
+	r, p := headless(t), New(Config{})
+	left, right := image.Rect(0, 0, 8, frameSize), image.Rect(8, 0, frameSize, frameSize)
+	img := fill(red, left)
+	overlay := func(part image.Rectangle) {
+		t.Helper()
+		if err := p.DrawOverlayRegion(img, part); err != nil {
+			t.Error(err)
+		}
+	}
+	got := drawHalf(t, r, p, func() {
+		scene(t, device(r), p, gputypes.Color{B: 1, A: 1})
+		overlay(left)
+		paint(img, color.RGBA{}, left)
+		paint(img, green, right)
+		overlay(img.Rect)
+	})
+	wantHalves(t, got, red, green)
+	got = drawHalf(t, r, p, func() {
+		scene(t, device(r), p, gputypes.Color{B: 1, A: 1})
+		corner := image.Rect(0, 0, 2, 2)
+		paint(img, red, corner)
+		overlay(corner)
+	})
+	wantHalves(t, got, blue, green)
+	if c := got.RGBAAt(0, 0); c != red {
+		t.Errorf("the changed corner is %v, want %v", c, red)
 	}
 }
 

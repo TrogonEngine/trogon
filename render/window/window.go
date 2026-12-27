@@ -31,7 +31,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"image"
 	"log/slog"
 	"runtime"
 	"sync"
@@ -211,9 +210,11 @@ type Plugin struct {
 	// the first.
 	updateThread atomic.Int64
 
-	dc           *gogpu.Context // the draw callback's context; render thread, during FrameDraw only
-	panel        *gogpu.Texture
-	panelImage   *image.RGBA
+	dc *gogpu.Context // the draw callback's context; render thread, during FrameDraw only
+	// layers are the textures of the panels and overlays, the drawn ones of
+	// the current frame first and in their order. Draw thread only.
+	layers       []layer
+	drawn        int
 	panelScratch []byte // draw thread only, retained across partial uploads
 
 	mu    sync.Mutex // guards stats
@@ -341,12 +342,8 @@ func (p *Plugin) Init(app *core.App) error {
 // Shutdown removes the resources. The window itself closes when Drive
 // returns.
 func (p *Plugin) Shutdown(app *core.App) error {
-	if p.panel != nil {
-		p.panel.Destroy()
-		p.panel = nil
-		p.panelImage = nil
-		p.panelScratch = nil
-	}
+	p.freeLayers(0)
+	p.panelScratch = nil
 	app.RemoveResource[gfx.Surface]()
 	app.RemoveResource[platform.Window]()
 	return nil
@@ -854,7 +851,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 				return
 			}
 		}
-		p.dc, p.asked, p.gotImage = dc, false, false
+		p.beginDraw(dc)
 		err := app.FrameDraw()
 		if timed {
 			if err != nil || !p.gotImage {
