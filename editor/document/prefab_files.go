@@ -187,6 +187,7 @@ func (f *prefabFiles) parse(name string, data []byte) (*world.Scene, error) {
 
 // Check the sources that actually contributed to the edit world. A
 // changed or missing source must not silently turn stale values into edits.
+// One that only moved is the same: scenes name it by its GUID.
 func (d *Document) checkSources(f *prefabFiles) error {
 	return checkSources(d.usedSources(), f)
 }
@@ -210,8 +211,8 @@ func checkSources(used map[uuid.UUID]sceneWrite, f *prefabFiles) error {
 		if err != nil {
 			return err
 		}
-		if old.path != now.path || !bytes.Equal(old.after, now.after) {
-			return fmt.Errorf("prefab %s (%s) changed or missing: %w", id, old.path, ErrExternal)
+		if !bytes.Equal(old.after, now.after) {
+			return fmt.Errorf("prefab %s (%s) changed or missing: %w", id, now.path, ErrExternal)
 		}
 	}
 	return nil
