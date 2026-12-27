@@ -104,7 +104,7 @@ func (p *Plugin) sceneReload(ctx context.Context, c *conn, params json.RawMessag
 			if err := reload(d, digest); err != nil {
 				return reloadError(doc, err)
 			}
-			if d.Source().Base != digest {
+			if d.Source().Base != digest || errors.Is(d.CheckPrefabs(), document.ErrExternal) {
 				return &apiError{code: core.CodeBusy, msg: "the host put the reload off", retry: time.Second}
 			}
 			res.Reloaded = true

@@ -155,7 +155,8 @@ type Config struct {
 	Audio *Audio
 
 	// ReloadScene, if set, reloads the clean document d, whose file now has
-	// the SHA-256 digest, for scene.reload. A host with a view of the
+	// the SHA-256 digest, for scene.reload. The digest is the old one if only
+	// a prefab in the scene changed. A host with a view of the
 	// document sets it, to refuse with [checkout.ErrBusy] while the human
 	// is in the middle of an edit and to refresh the view afterwards. Nil
 	// uses [document.Document.InspectExternal], which the hook must end in

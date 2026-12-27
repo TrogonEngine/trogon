@@ -350,7 +350,13 @@ func TestAssetsReloadDirtyScene(t *testing.T) {
 
 // A prefab that changed on disk brings the scene that uses it along.
 func TestSceneReloadPrefab(t *testing.T) {
-	h := newHarness(t, agentapi.Config{Tokens: reloadTokens()}, store.New())
+	skip := true
+	h := newHarness(t, agentapi.Config{Tokens: reloadTokens(), ReloadScene: func(d *document.Document, digest [32]byte) error {
+		if skip {
+			return nil
+		}
+		return d.InspectExternal(digest)
+	}}, store.New())
 	d := openDoc(t, h)
 	path := ""
 	onApp(t, h, func() {
@@ -368,6 +374,8 @@ func TestSceneReloadPrefab(t *testing.T) {
 	if err := os.WriteFile(path, append(b, '\n'), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	a.fail(agent.MethodSceneReload, agent.SceneReloadParams{World: roomDoc}, core.CodeBusy)
+	onApp(t, h, func() { skip = false })
 	for _, want := range []bool{true, false} {
 		var res agent.SceneReloadResult
 		a.ok(agent.MethodSceneReload, agent.SceneReloadParams{World: roomDoc}, &res)
