@@ -13,7 +13,8 @@ import (
 // MeshConfig says how to bake a Mesh: where, how finely, and for what
 // agent. Lengths are in metres and MaxSlope in radians.
 type MeshConfig struct {
-	// Bounds holds the mesh. Geometry beyond it still shapes the edges.
+	// Bounds holds the mesh. Geometry beyond it still shapes the edges, but
+	// nobody stands there.
 	Bounds Bounds
 	// CellSize is the width of a voxel, CellHeight its height. A third of
 	// the agent's radius and half the climb are good starts.
@@ -268,7 +269,7 @@ func cover(lo, hi float64, first, n int32) (int32, int32, bool) {
 }
 
 // rasterize calls put for each column of the field that the triangle
-// covers, with the layers it spans there. Each column is cut from the
+// covers, with the height it spans there. Each column is cut from the
 // whole triangle, so a tile sees the same spans as its neighbour does in
 // their shared border.
 func (hf *heightfield) rasterize(t *vtri, put func(col int32, ylo, yhi float64)) {
@@ -303,9 +304,6 @@ func (hf *heightfield) rasterize(t *vtri, put func(col int32, ylo, yhi float64))
 			for _, p := range cell[1:] {
 				ylo, yhi = min(ylo, p.Y), max(yhi, p.Y)
 			}
-			if yhi < 0 || ylo > float64(hf.top) {
-				continue
-			}
 			put((z-hf.oz)*hf.w+x-hf.ox, ylo, yhi)
 		}
 	}
@@ -322,6 +320,9 @@ func (st *meshSetup) raster(work *bakeWork, solids []preparedSolid, ox, oz, w, d
 		acc, stamp = make([]convexColumn, len(hf.heads)), make([]uint32, len(hf.heads))
 		work.acc, work.stamp, work.mark = acc, stamp, 0
 	}
+	// A top above the bounds holds nobody, and is no step up from ground
+	// right under them.
+	beyond := hf.top + st.climb + 2
 	for si := range solids {
 		s := &solids[si]
 		if s.max.X < float64(hf.ox) || s.min.X > float64(hf.ox+hf.w) || s.max.Z < float64(hf.oz) || s.min.Z > float64(hf.oz+hf.d) ||
@@ -337,11 +338,18 @@ func (st *meshSetup) raster(work *bakeWork, solids []preparedSolid, ox, oz, w, d
 					area = 0
 				}
 				hf.rasterize(t, func(col int32, ylo, yhi float64) {
+					if yhi < 0 || ylo > float64(hf.top) && s.mode == rasterSurface {
+						return
+					}
 					smin := clampFloor(ylo, 0, hf.top)
 					if s.mode == rasterGround {
 						smin = 0
 					}
-					hf.addSpan(col, smin, clampCeil(yhi, smin+1, hf.top+1), area, st.climb)
+					smax, area := clampCeil(yhi, smin+1, hf.top+1), area
+					if yhi > float64(hf.top) {
+						smax, area = beyond, 0
+					}
+					hf.addSpan(col, smin, smax, area, st.climb)
 				})
 			}
 		case rasterConvex:
@@ -355,13 +363,17 @@ func (st *meshSetup) raster(work *bakeWork, solids []preparedSolid, ox, oz, w, d
 					// A solid is as thick as it is: no layer is added
 					// to make a flat face one layer thick.
 					smin, smax := clampFloor(ylo, 0, hf.top), clampCeil(yhi, 0, hf.top+1)
+					// Faces beyond the bounds count too: a wall higher than
+					// they are fills its column.
+					rises, starts := yhi >= 0, ylo <= float64(hf.top)
 					c := &acc[col]
 					if stamp[col] != mark {
 						stamp[col] = mark
-						*c = convexColumn{smin, smax, t.walk}
+						*c = convexColumn{smin, smax, t.walk, rises, starts}
 						cols = append(cols, col)
 						return
 					}
+					c.rises, c.starts = c.rises || rises, c.starts || starts
 					c.smin = min(c.smin, smin)
 					if smax > c.smax {
 						c.smax, c.walk = smax, t.walk
@@ -372,9 +384,15 @@ func (st *meshSetup) raster(work *bakeWork, solids []preparedSolid, ox, oz, w, d
 			}
 			for _, col := range cols {
 				c := acc[col]
+				if !c.rises || !c.starts {
+					continue // all of it lies under or over the bounds
+				}
 				area := s.area
 				if !c.walk {
 					area = 0
+				}
+				if c.smax > hf.top {
+					c.smax, area = beyond, 0
 				}
 				hf.addSpan(col, c.smin, max(c.smax, c.smin+1), area, st.climb)
 			}
@@ -388,6 +406,8 @@ func (st *meshSetup) raster(work *bakeWork, solids []preparedSolid, ox, oz, w, d
 type convexColumn struct {
 	smin, smax int32
 	walk       bool
+	// rises above the bottom of the bounds, starts below their top
+	rises, starts bool
 }
 
 const openTop = math.MaxInt32 / 2

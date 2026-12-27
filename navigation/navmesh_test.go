@@ -211,6 +211,48 @@ func TestMeshStep(t *testing.T) {
 	}
 }
 
+// Walls block the way however far they reach beyond the bounds, and nobody
+// stands on a top above them.
+func TestMeshBeyondBounds(t *testing.T) {
+	cfg := meshConfig(12)
+	top := cfg.Bounds.Max.Y
+	ground := func(h float64) nav.Solid {
+		s := nav.Solid{Shape: nav.SolidGround, Spacing: 3, Width: 5, Depth: 5, Heights: make([]float64, 25)}
+		for j := range 5 {
+			s.Heights[5*j+2] = h
+		}
+		return s
+	}
+	for _, h := range []float64{top - .3, top, top + .05, top + .5, top + 20} {
+		for name, solids := range map[string][]nav.Solid{
+			"box":    {floor(12), box(vec{X: 6, Y: h / 2, Z: 6}, vec{X: 1, Y: h / 2, Z: 7})},
+			"deep":   {floor(12), box(vec{X: 6, Y: h - 30, Z: 6}, vec{X: 1, Y: 30, Z: 7})},
+			"ground": {ground(h)},
+		} {
+			m := bake(t, cfg, solids...)
+			var q nav.MeshQuery
+			if p := q.Find(m, vec{X: 1, Z: 6}, vec{X: 11, Z: 6}); p.Reason != nav.Unreachable {
+				t.Errorf("%s of %v m: %v over %v", name, h, p.Reason, p.Points)
+			}
+			if hit := q.Raycast(m, vec{X: 1, Z: 6}, vec{X: 11, Z: 6}); !hit.Hit {
+				t.Errorf("%s of %v m: a ray goes through", name, h)
+			}
+			if _, at, ok := m.Nearest(vec{X: 6, Y: top, Z: 6}, vec{X: .1, Y: 2 * top, Z: .1}); ok && h > top {
+				t.Errorf("%s of %v m: ground at %v", name, h, at)
+			}
+		}
+	}
+	// A wall on a floor right under the bounds is no step.
+	m := bake(t, cfg, box(vec{X: 6, Y: top - .6, Z: 6}, vec{X: 6, Y: .5, Z: 6}), box(vec{X: 6, Y: top + 1, Z: 6}, vec{X: 1, Y: 1.1, Z: 7}))
+	var q nav.MeshQuery
+	if p := q.Find(m, vec{X: 1, Y: top - .1, Z: 6}, vec{X: 11, Y: top - .1, Z: 6}); p.Reason != nav.Unreachable {
+		t.Errorf("wall on a high floor: %v over %v", p.Reason, p.Points)
+	}
+	// Solids that lie beyond the bounds as a whole do nothing.
+	m = bake(t, cfg, floor(12), box(vec{X: 6, Y: top + 2, Z: 6}, vec{X: 1, Y: 1, Z: 7}), box(vec{X: 6, Y: cfg.Bounds.Min.Y - 2, Z: 6}, vec{X: 1, Y: 1, Z: 7}))
+	sameMesh(t, m, bake(t, cfg, floor(12)))
+}
+
 // A gap narrower than the agent closes; a wide one stays open.
 func TestMeshNarrowGap(t *testing.T) {
 	for _, c := range []struct {
