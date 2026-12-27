@@ -2,6 +2,7 @@ package manager_test
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -198,5 +199,55 @@ func TestNoEscapesAndBadSettings(t *testing.T) {
 	write(t, filepath.Join(o.Dir, "loadout.json"), []byte(`{"disabled":"bad"}`))
 	if _, err := manager.Open(o); err == nil {
 		t.Fatal("invalid settings silently enabled mods")
+	}
+}
+
+// Two mods that require each other do not change the order of the others.
+func TestRequirementCycleKeepsHints(t *testing.T) {
+	o := manager.Options{OpenPack: openFixture, Dir: t.TempDir(), API: api}
+	for id, manifest := range map[string]string{
+		"a-patch": `{"id":"a-patch","load_after":["weather"]}`, "weather": `{"id":"weather","load_after":["x","user"]}`,
+		"x": `{"id":"x","requires":["y"]}`, "y": `{"id":"y","requires":["x"]}`, "user": `{"id":"user","requires":["x"]}`,
+	} {
+		folder(t, filepath.Join(o.Dir, id), manifest, "func tick(){}")
+	}
+	order := map[string]int{"weather": 1, "a-patch": 2}
+	for _, i := range open(t, o).List() {
+		if i.Order != order[i.ID] || (i.Problem == "") != (i.Order > 0) {
+			t.Errorf("%s: order %d, problem %q", i.ID, i.Order, i.Problem)
+		}
+	}
+}
+
+// An install that ends in the middle, here while it checks the pack, does not
+// show the mod or keep it from being installed again.
+func TestInterruptedInstall(t *testing.T) {
+	src := t.TempDir()
+	folder(t, filepath.Join(src, "snow"), `{"id":"snow"}`, "func tick(){}")
+	pack(t, filepath.Join(src, "snow", "assets.pak"), "snow")
+	pack(t, filepath.Join(src, "winter.pak"), "winter")
+	for _, name := range []string{"snow", "winter.pak"} {
+		t.Run(name, func(t *testing.T) {
+			o := manager.Options{OpenPack: openFixture, Dir: t.TempDir(), API: api}
+			cut := o
+			cut.OpenPack = func(r io.ReaderAt, size int64, remaining int, limit int64) (manager.Pack, error) {
+				if got := open(t, o).List(); len(got) != 0 {
+					t.Errorf("half installed: %+v", got)
+				}
+				if err := o.Install(filepath.Join(src, name)); err != nil {
+					t.Errorf("installing again: %v", err)
+				}
+				return openFixture(r, size, remaining, limit)
+			}
+			if err := cut.Install(filepath.Join(src, name)); !errors.Is(err, os.ErrExist) {
+				t.Errorf("replaced an installed mod: %v", err)
+			}
+			if got := open(t, o).List(); len(got) != 1 || got[0].Order != 1 {
+				t.Errorf("installed: %+v", got)
+			}
+			if left, err := os.ReadDir(o.Dir); err != nil || len(left) != 1 || left[0].Name() != name {
+				t.Errorf("the folder holds %v, %v", left, err)
+			}
+		})
 	}
 }

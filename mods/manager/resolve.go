@@ -59,6 +59,35 @@ func (m *Manager) resolve(root *os.Root, o Options) {
 			link(c, byID[id], false)
 		}
 	}
+	// Mods in a cycle of requirements, and those that need one of them, never
+	// load. Set them aside first: their hints must not hold up the others.
+	unmet := slices.Clone(hard)
+	var ready []int
+	for i, n := range unmet {
+		if n == 0 {
+			ready = append(ready, i)
+		}
+	}
+	for ; len(ready) > 0; ready = ready[1:] {
+		for _, e := range followers[ready[0]] {
+			if e.required {
+				if unmet[e.target]--; unmet[e.target] == 0 {
+					ready = append(ready, e.target)
+				}
+			}
+		}
+	}
+	for i, c := range m.discovered {
+		if unmet[i] == 0 {
+			continue
+		}
+		c.Problem = "dependency cycle or depends on a cycle"
+		for _, e := range followers[i] {
+			if !e.required {
+				soft[e.target]--
+			}
+		}
+	}
 	remaining := maxEntries
 	blocked := map[string]string{}
 	for {
@@ -125,11 +154,6 @@ func (m *Manager) resolve(root *os.Root, o Options) {
 		}
 		for _, id := range c.Conflicts {
 			blocked[id] = c.ID
-		}
-	}
-	for _, c := range m.discovered {
-		if !c.Disabled && c.Problem == "" && c.Order == 0 {
-			c.Problem = "dependency cycle or depends on a cycle"
 		}
 	}
 }
