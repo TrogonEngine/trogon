@@ -169,30 +169,26 @@ type SystemCtx struct {
 	// the resource registry and the event bus then go through sched.mu.
 	shared bool
 	// evq caches the last event queue a shared system looked up. Queues
-	// are never removed from a bus, so an entry is good until bus changes.
+	// are never removed from a bus, so an entry is good until world changes.
 	evq any
-	// bus is the event bus of the world a per-world system runs on, or nil
-	// for the App's; see SetWorld.
-	bus *EventBus
+	// world is the world a per-world system runs on now, whose events it
+	// uses, or nil for those of the App; see SetWorld.
+	world *World
 }
 
 // SetWorld makes the running system use the event bus of w ([World.Events])
 // until the next call; nil goes back to the App's. Whatever runs one system on
 // several worlds calls it before each world, and with nil at the end.
 func (c *SystemCtx) SetWorld(w *World) {
-	var bus *EventBus
-	if w != nil {
-		bus = w.events
-	}
-	if bus != c.bus {
-		c.bus, c.evq = bus, nil
+	if w != c.world {
+		c.world, c.evq = w, nil
 	}
 }
 
 // events returns the bus the system uses now.
 func (c *SystemCtx) events() *EventBus {
-	if c.bus != nil {
-		return c.bus
+	if c.world != nil {
+		return c.world.Events()
 	}
 	return &c.app.frame.events
 }
