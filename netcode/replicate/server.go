@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/bits"
 	"slices"
 	"uuid"
 
@@ -142,6 +143,7 @@ type ghost struct {
 	late    bool     // an earlier Send had no room for its news
 	acked   []uint32 // the version of each component the player has
 	latest  []uint32 // the version last sent
+	next    int      // the component that the next Send starts with
 }
 
 // sent is a state that was not answered yet.
@@ -710,82 +712,111 @@ func (c *Client) write(g *ghost, tick, interval uint64) bool {
 		g.sent, g.told = true, true
 		return true
 	}
-	mask, at := uint64(0), -1 // where the mask goes; -1: no record is open
+	due := g.pending(l)
+	// An entity whose news fit into one state come together, so that nobody
+	// sees it half made.
+	whole := recordHead + maskSize + g.size(l, due)
+	if whole <= netcode.MaxState-stateHead && !c.room(whole, tick, interval) {
+		return false
+	}
+	// Otherwise a Send goes on where the last one had no more room, or what
+	// changes all the time would keep out something large for good.
+	from := g.next
+	if !g.known {
+		from = 0
+	}
+	for due != 0 || !g.told {
+		now, next := g.fit(l, due, from, min(netcode.MaxState, c.left-overhead)-len(c.buf)-recordHead-maskSize)
+		if now == 0 && !c.room(recordHead+maskSize+g.size(l, g.unit(l, due, next)), tick, interval) {
+			g.next = next
+			return false
+		}
+		if now != 0 || due == 0 {
+			c.record(g, now)
+			due &^= now
+		}
+		from = next
+	}
+	g.next = 0
+	return true
+}
+
+// pending has a bit for each component that has to be sent.
+func (g *ghost) pending(l *Layout) (mask uint64) {
+	for i := range l.types {
+		if g.lacks(l, i) {
+			mask |= 1 << i
+		}
+	}
+	return mask
+}
+
+// size is the most that these components take in a record.
+func (g *ghost) size(l *Layout, mask uint64) (n int) {
+	for ; mask != 0; mask &= mask - 1 {
+		i := bits.TrailingZeros64(mask)
+		n += valueHead
+		if v := &g.e.values[i]; v.present && g.want(l, i) != 0 {
+			n += len(v.bytes)
+		}
+	}
+	return n
+}
+
+// unit returns the components of due that go into the same record as number i:
+// a place means nothing without the parent that it is relative to.
+func (g *ghost) unit(l *Layout, due uint64, i int) uint64 {
+	if i == l.transform || i == l.parent {
+		return due & l.placement()
+	}
+	return due & (1 << i)
+}
+
+// fit picks what goes into the next record of at most room bytes, from number
+// from on and around. The second result is the first one without room.
+func (g *ghost) fit(l *Layout, due uint64, from, room int) (now uint64, next int) {
+	for k := range l.types {
+		i := (from + k) % len(l.types)
+		unit := g.unit(l, due&^now, i)
+		if unit == 0 {
+			continue
+		}
+		n := g.size(l, unit)
+		if n > room {
+			return now, i
+		}
+		now |= unit
+		room -= n
+	}
+	return now, 0
+}
+
+// record writes one record with these components. There is room for it.
+func (c *Client) record(g *ghost, mask uint64) {
+	l := c.server.cfg.Layout
 	kind := uint8(recordUpdate)
 	if !g.known {
 		kind = recordShow
 	}
-	open := func() {
-		c.head(g, kind)
-		if kind == recordShow {
-			c.items = append(c.items, item{g: g, kind: kind, turn: g.turn})
-			g.told = true
-		}
-		g.sent = true
-		mask, at = 0, len(c.buf)
+	c.head(g, kind)
+	if kind == recordShow {
+		c.items = append(c.items, item{g: g, kind: kind, turn: g.turn})
+		g.told = true
 	}
-	// The mask is known only at the end, and is moved in then.
-	shut := func() {
-		if at < 0 {
-			return
-		}
-		var m [binary.MaxVarintLen64]byte
-		n := binary.PutUvarint(m[:], mask)
-		c.buf = slices.Insert(c.buf, at, m[:n]...)
-		at = -1
-	}
-	// An entity whose news fit into one state come together, so that nobody
-	// sees it half made.
-	whole := recordHead + maskSize
-	for i := range l.types {
-		if g.lacks(l, i) {
-			whole += valueHead + len(g.e.values[i].bytes)
-		}
-	}
-	if whole <= netcode.MaxState-stateHead && !c.room(whole, tick, interval) {
-		return false
-	}
-	if !g.told {
-		if !c.room(recordHead+maskSize, tick, interval) {
-			return false
-		}
-		open()
-	}
-	for i := range l.types {
-		if !g.lacks(l, i) {
-			continue
-		}
+	g.sent = true
+	c.buf = binary.AppendUvarint(c.buf, mask)
+	for ; mask != 0; mask &= mask - 1 {
+		i := bits.TrailingZeros64(mask)
 		version := g.want(l, i)
-		v := &g.e.values[i]
-		size := 0
-		if v.present && version != 0 {
-			size = len(v.bytes)
-		}
-		need := valueHead + size + maskSize
-		if at < 0 {
-			need += recordHead
-		}
-		if len(c.buf)+need > min(netcode.MaxState, c.left-overhead) {
-			shut()
-			if !c.room(recordHead+maskSize+valueHead+size, tick, interval) {
-				return false
-			}
-		}
-		if at < 0 {
-			open()
-		}
-		if v.present && version != 0 {
-			c.buf = binary.AppendUvarint(c.buf, uint64(size)+1)
+		if v := &g.e.values[i]; v.present && version != 0 {
+			c.buf = binary.AppendUvarint(c.buf, uint64(len(v.bytes))+1)
 			c.buf = append(c.buf, v.bytes...)
 		} else {
 			c.buf = append(c.buf, 0)
 		}
-		mask |= 1 << i
 		g.latest[i] = version
 		c.items = append(c.items, item{g: g, value: true, index: uint8(i), version: version, turn: g.turn})
 	}
-	shut()
-	return true
 }
 
 func (c *Client) head(g *ghost, kind uint8) {

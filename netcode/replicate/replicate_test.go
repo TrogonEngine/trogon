@@ -789,6 +789,33 @@ func TestLargeBesideOwned(t *testing.T) {
 	}
 }
 
+// Something large arrives although the smaller parts of the same entity change
+// with every Send and leave no room for it.
+func TestLargeBesideChanging(t *testing.T) {
+	b := newBench(t, netcode.Link{Delay: 30 * time.Millisecond}, 1, func(c *replicate.ServerConfig) { c.BytesPerSend = netcode.MTU })
+	p := b.players[0]
+	p.client.SetView(mgl32.Vec3{})
+	e := b.spawn(mgl32.Vec3{}, replicate.Options{Owner: p.client})
+	value := must(b.store.Add(e, worldtest.ArraysComponentID)).(*worldtest.Arrays)
+	x := strings.Repeat("x", 250)
+	value[4] = must(core.NewTextArray([]string{x, x, x, x, x[:48]}))
+	z := float32(0)
+	for i := range 120 {
+		b.step(func() {
+			z += .01
+			b.place(e, mgl32.Vec3{0, 0, z})
+			b.name(e, strings.Repeat(string(rune('a'+i%26)), 40))
+		})
+	}
+	id := b.store.ID(e)
+	if got, want := state(p.store, id, worldtest.ArraysComponentID, b.types), state(b.store, id, worldtest.ArraysComponentID, b.types); got != want {
+		t.Error("the large component never came")
+	}
+	if at, _ := b.at(p, e); z-at[2] > .2 {
+		t.Errorf("it is at %g, and at %g on the server", at[2], z)
+	}
+}
+
 // What moves evenly does so for the player too when the budget makes it wait
 // for its turn. What stood still before it had to wait does not jump.
 func TestCrowd(t *testing.T) {
