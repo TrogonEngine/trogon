@@ -208,7 +208,7 @@ fn path_old_hit(slot:u32,p:vec3<f32>)->vec4<f32>{
     let w=vec4<f32>(p,1.0);
     let local=vec4<f32>(dot(m.inv0,w),dot(m.inv1,w),dot(m.inv2,w),1.0);
     let previous=vec3<f32>(dot(path_row(at),local),dot(path_row(at+4u),local),dot(path_row(at+8u),local));
-    return vec4<f32>(previous-p,f32(path_word(at+12u)));
+    return vec4<f32>(previous-p,f32(path_word(at+12u)&65535u));
 }
 
 // Both glass lobes have a separate virtual image. A reflecting plane

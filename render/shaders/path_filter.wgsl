@@ -70,6 +70,33 @@ fn path_past(at: vec2<f32>, there: vec3<f32>, here: PathSurface) -> PathPast {
     return past;
 }
 
+// Whether the pane and the receiver that a path met rest since the last
+// frame. A path that met nothing, or the sky, has no receiver to move.
+fn path_glass_still(key:u32,old:bool)->bool{
+    let bit=select(16u,17u,old);
+    for(var k=0u;k<2u;k++){
+        let slot=(key>>(16u*k))&65535u;
+        if k==1u && (slot==0u || slot==65535u) {continue;}
+        if slot==0u || slot>path_word(47u) {return false;}
+        let word=path_word(PATH_LIGHTS+4u*path_word(11u)+13u*(slot-1u)+12u);
+        if ((word>>bit)&1u)==0u {return false;}
+    }
+    return true;
+}
+
+// The same for all of one lobe's paths around a pixel: one path a frame
+// does not tell everything that shows there.
+fn path_glass_rests(at:vec2<i32>,j:u32,old:bool)->bool{
+    let size=select(path_size(),path_old_size(),old);
+    for(var k=0;k<25;k++){
+        let q=at+vec2<i32>(k%5,k/5)-2;
+        if any(q<vec2<i32>(0)) || any(q>=size) {continue;}
+        if path_word(path_at(path_surfaces(old),3u,q)+2u)>>24u!=PATH_GLASS {continue;}
+        if !path_glass_still(path_word(path_at(path_reservoirs(old),2u,q)+j),old) {return false;}
+    }
+    return true;
+}
+
 // Glass has no diffuse surface or lamp reservoir. The two RGB fields
 // hold transmitted and reflected light. The two reservoir words identify
 // each path's pane and receiver. Reproject and reject each independently.
@@ -80,18 +107,39 @@ fn path_glass_history(px:vec2<i32>,here:PathSurface,raw:PathLight,at:u32,dest:u3
     var kept=raw;
     let l=vec2<f32>(path_luma(raw.diffuse),path_luma(raw.specular));
     kept.extra=l*l;
+    // Where neither the eye nor what the paths meet moves, a pixel keeps
+    // its history. Rough glass and the far face of a slab send each frame's
+    // path elsewhere, which says nothing about the picture.
+    var home=vec2<i32>(-1);
+    if path_has_history() && !path_flag(PATH_MOVED) {
+        let world=path_position(px,here.z,false);
+        let there=path_reproject(world);
+        let q=vec2<i32>(floor(there.xy));
+        if there.z>0.0 && all(q<size) {
+            let old=path_surface(path_at(path_surfaces(true),3u,q));
+            if old.z>0.0 && path_same(here,old,world,path_position(q,old.z,true)) {home=q;}
+        }
+    }
     for(var j=0u;j<2u;j++){
-        let key=path_word(at+4u+j);
-        if key==0u || expected[j]<=0.0 {continue;}
-        let coord=unpack2x16unorm(path_word(at+1u+j))*vec2<f32>(size);
-        let q=vec2<i32>(floor(coord));
-        if any(q>=size) {continue;}
-        let old=path_surface(path_at(path_surfaces(true),3u,q));
-        if old.kind!=PATH_GLASS || dot(old.n,here.n)<0.94 {continue;}
-        if path_word(path_at(path_reservoirs(true),2u,q)+j)!=key {continue;}
+        var q=home;
+        if q.x>=0 && path_glass_still(path_word(path_at(path_reservoirs(false),2u,px)+j),false) &&
+            path_glass_still(path_word(path_at(path_reservoirs(true),2u,q)+j),true) {
+            // Other paths may have shown here what moved now.
+            if !path_glass_rests(px,j,false) || !path_glass_rests(q,j,true) {continue;}
+        } else {
+            // Something moves: follow this path's image.
+            let key=path_word(at+4u+j);
+            if key==0u || expected[j]<=0.0 {continue;}
+            let coord=unpack2x16unorm(path_word(at+1u+j))*vec2<f32>(size);
+            q=vec2<i32>(floor(coord));
+            if any(q>=size) {continue;}
+            let old=path_surface(path_at(path_surfaces(true),3u,q));
+            if old.kind!=PATH_GLASS || dot(old.n,here.n)<0.94 {continue;}
+            if path_word(path_at(path_reservoirs(true),2u,q)+j)!=key {continue;}
+            let distance=unpack2x16float(path_word(path_at(path_history(true),6u,q)+5u))[j];
+            if abs(distance-expected[j])>0.01+0.025*expected[j] {continue;}
+        }
         let i=path_at(path_history(true),6u,q);
-        let distance=unpack2x16float(path_word(i+5u))[j];
-        if abs(distance-expected[j])>0.01+0.025*expected[j] {continue;}
         let h=path_light(i);
         let frames=unpack2x16float(path_word(i+4u))[j];
         let count=min(path_float(12u),min(path_float(14u),frames)+1.0);

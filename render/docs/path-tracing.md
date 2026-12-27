@@ -63,7 +63,8 @@ shares of transmitted and reflected light. The filter stores their RGB
 values, moments, ages, endpoint distances and receiver identities separately.
 A pane and an object seen through it can move independently. Reflections
 mirror the endpoint motion relative to the pane. This approximation works
-best on flat, polished glass.
+best on flat, polished glass. While neither the camera nor anything seen near
+a pixel moves, the pixel keeps its history on glass of any shape and roughness.
 
 Use stable `MotionID` values for moving parts. Untagged objects are matched
 by packet position, mesh, submesh and material. Skinning and morph changes
