@@ -1017,7 +1017,9 @@ func TestLoadingKeepsWaking(t *testing.T) {
 // A body that fell asleep and is no body for a while, as one that is a
 // trigger while it is carried, is awake when it is one again.
 func TestRefusedBodyWakes(t *testing.T) {
-	for name, c := range map[string]struct{ off, on func(sc *scene, e world.Entity) }{
+	for name, c := range map[string]struct {
+		off, on func(sc *scene, e world.Entity)
+	}{
 		"trigger": {
 			func(sc *scene, e world.Entity) {
 				sc.s.Get(e, physics.ColliderComponentID).(*physics.Collider).Trigger = true

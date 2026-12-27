@@ -163,7 +163,7 @@ func (sp *space) hully(sh *shape, base vec3, reach float32) {
 			if d > reach || (found && d <= best.dist) {
 				continue
 			}
-			if _, _, u, v, ok := cr.across(p, sub(q, p), edge, 0.03); ok && (d >= 0 || sp.buried(madd(p, sub(q, p), u))) {
+			if _, _, u, v, ok := cr.across(p, sub(q, p), edge, 0.03); ok && (d >= 0 || sp.passed(cr, p, sub(q, p), u)) {
 				best = mark{contact: contact{dist: d, normal: n, point: madd(cr.a, edge, v)}, at: cr.at}
 				found = true
 			}
@@ -262,7 +262,7 @@ func (sp *space) boxy(h *hull, reach float32) {
 			if d > reach || (found && d <= best.dist) {
 				continue
 			}
-			if _, _, u, v, ok := c.across(p, sub(q, p), edge, 0.03); ok && (d >= 0 || sp.buried(madd(p, sub(q, p), u))) {
+			if _, _, u, v, ok := c.across(p, sub(q, p), edge, 0.03); ok && (d >= 0 || sp.passed(c, p, sub(q, p), u)) {
 				best = mark{contact: contact{dist: d, normal: n, point: madd(c.a, edge, v)}, at: c.at}
 				found = true
 			}
