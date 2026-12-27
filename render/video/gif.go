@@ -54,7 +54,11 @@ func OpenGIF(r io.ReaderAt, size int64) (Decoder, error) {
 	var disposal byte
 	for in.err == nil {
 		at := in.n
-		switch b := in.bytes(1); b[0] {
+		b := in.bytes(1)
+		if in.err != nil {
+			break // the file ends without its trailer
+		}
+		switch b[0] {
 		case 0x21: // extension
 			if in.bytes(1)[0] == 0xf9 {
 				c := in.bytes(6)

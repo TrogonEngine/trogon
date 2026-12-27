@@ -1,13 +1,11 @@
 package worldui
 
 import (
-	"cmp"
 	_ "embed"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"math"
-	"slices"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
@@ -31,8 +29,10 @@ const (
 // shows exactly one texel's colour. On an HDR output white has the UI
 // luminance of the display. Each pixel is tested against the
 // view's scene depth (reverse-Z, from the depth prepass), so it needs the
-// renderer's built-in passes. Panels do not write depth; nearer panels
-// draw over farther ones.
+// renderer's built-in passes. Panels do not write depth: where two overlap in
+// the view, the nearer one draws over the farther one. One of two panels that
+// cut through each other covers the other on both sides of the cut, and
+// [Pass.Pick] hits that one.
 type Pass struct {
 	r           gfx.Renderer
 	depthLayout gfx.BindGroupLayoutID
@@ -44,6 +44,8 @@ type Pass struct {
 	slot  int // bytes per view this frame
 	data  []byte
 	order []*Panel
+	sort  sorter
+	edits uint64
 
 	frame  uint64
 	depths map[gfx.TextureID]depthGroup
@@ -150,6 +152,10 @@ func (p *Pass) NewPanel() *Panel {
 // SetProbe makes every following frame record the scene depth under the
 // pixel at (x, y) of view, for [Pass.ProbeDepth].
 func (p *Pass) SetProbe(view int, x, y float32) {
+	if q := &p.probe; q.on && q.view == view && q.x == x && q.y == y {
+		return
+	}
+	p.edits++
 	p.probe.on, p.probe.done = true, false
 	p.probe.view, p.probe.x, p.probe.y = view, x, y
 }
@@ -200,6 +206,19 @@ func (p *Pass) Close() {
 	p.ClearProbe()
 }
 
+// ViewRevision tells a renderer that reuses unchanged views to draw again
+// after a panel shows another picture, moves, appears or goes, and for a new
+// probe.
+func (p *Pass) ViewRevision() uint64 {
+	for _, pl := range p.panels {
+		if now := (placement{pl.Center, pl.Right, pl.Up, pl.shown()}); now != pl.seen {
+			pl.seen = now
+			p.edits++
+		}
+	}
+	return p.edits
+}
+
 // Name implements [gfx.Pass].
 func (*Pass) Name() string { return "worldui" }
 
@@ -207,15 +226,19 @@ func (*Pass) Name() string { return "worldui" }
 // reads the depth target as a texture.
 func (*Pass) OwnTargets() bool { return true }
 
-// Encode implements [gfx.Pass]. Each view gets its own part of the
-// instance buffer: the panels back to front, then the probed pixel.
-func (p *Pass) Encode(ctx *gfx.PassContext) error {
+func (p *Pass) listShown() {
 	p.order = p.order[:0]
 	for _, pl := range p.panels {
 		if pl.shown() {
 			p.order = append(p.order, pl)
 		}
 	}
+}
+
+// Encode implements [gfx.Pass]. Each view gets its own part of the
+// instance buffer: the panels back to front, then the probed pixel.
+func (p *Pass) Encode(ctx *gfx.PassContext) error {
+	p.listShown()
 	if len(p.order) == 0 && !p.probe.on {
 		return nil
 	}
@@ -235,11 +258,7 @@ func (p *Pass) Encode(ctx *gfx.PassContext) error {
 	if err != nil {
 		return err
 	}
-	// Back to front: the camera looks down -Z.
-	z := ctx.View.View.Row(2)
-	slices.SortStableFunc(p.order, func(a, b *Panel) int {
-		return cmp.Compare(z.Dot(a.Center.Vec4(1)), z.Dot(b.Center.Vec4(1)))
-	})
+	p.sort.backToFront(p.order, ctx.View)
 	p.data = p.data[:0]
 	for _, pl := range p.order {
 		p.data = appendFloats(p.data, pl.Center[:]...)

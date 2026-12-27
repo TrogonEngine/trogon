@@ -25,7 +25,6 @@ fn l2_step(node: Light2D, lo: vec2<f32>, hi: vec2<f32>) -> u32 {
 // l2_reaches is whether the segment from p along d (its whole length) passes
 // every box.
 fn l2_reaches(p: vec3<f32>, d: vec3<f32>) -> bool {
-    let step = select(d, vec3<f32>(1e-4), abs(d) < vec3<f32>(1e-4));
     // The ray parameter is a fraction of d. Keep the tolerance in pixels.
     let eps = 1e-3 / max(length(d), 1e-3);
     let ray_lo = min(p.xy,p.xy+d.xy);
@@ -37,8 +36,18 @@ fn l2_reaches(p: vec3<f32>, d: vec3<f32>) -> bool {
             continue;
         }
         i++;
-        let a = (node.position.xyz - p) / step;
-        let b = (node.color.xyz - p) / step;
+        var from = p;
+        var along = d;
+        if node.color.w != 0.0 {
+            // The box is turned about its middle: turn the ray back instead.
+            let middle = (node.position.xy + node.color.xy) * 0.5;
+            let back = mat2x2<f32>(cos(node.color.w), -sin(node.color.w), sin(node.color.w), cos(node.color.w));
+            from = vec3<f32>(middle + back * (p.xy - middle), p.z);
+            along = vec3<f32>(back * d.xy, d.z);
+        }
+        let step = select(along, vec3<f32>(1e-4), abs(along) < vec3<f32>(1e-4));
+        let a = (node.position.xyz - from) / step;
+        let b = (node.color.xyz - from) / step;
         let lo = min(a, b);
         let hi = max(a, b);
         let enter = max(max(lo.x, lo.y), lo.z);
