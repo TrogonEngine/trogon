@@ -597,7 +597,8 @@ func (in *Input) enqueue(ev InputEvent, at time.Time) bool {
 }
 
 // SetAccepted chooses the sources the simulation sees; events from other
-// sources are discarded when the next tick drains the queue. Only which
+// sources are discarded when the next tick drains the queue, or when their
+// source is accepted again before that. Only which
 // controllers are connected and whether the window has the focus is kept, and
 // the simulation learns it in the first tick that accepts their source again.
 // That focus replaces what another source said meanwhile. A replay or
@@ -612,8 +613,17 @@ func (in *Input) SetAccepted(m SourceMask) {
 	if ^in.masked&AllSources == m {
 		return
 	}
-	back := in.masked.Has(SourceHardware) && m.Has(SourceHardware)
+	again := in.masked & m
+	back := again.Has(SourceHardware)
 	in.masked = ^m & AllSources
+	// No tick may have run meanwhile, as when an agent stops the clock.
+	in.queue = slices.DeleteFunc(in.queue, func(ev queuedInput) bool {
+		switch ev.Kind {
+		case InputReset, InputConnect, InputDisconnect:
+			return false
+		}
+		return again.Has(ev.Source)
+	})
 	// These bypass the cap: they are what keeps the snapshot right.
 	in.queue = append(in.queue, queuedInput{InputEvent: InputEvent{Kind: InputReset}})
 	if back {

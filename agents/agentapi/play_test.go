@@ -286,6 +286,30 @@ func (slowTicks) Build(app *core.App) error {
 	return app.AddSystem(core.FixedUpdate, core.System{Name: "test.slow", Run: func(*core.SystemCtx) { time.Sleep(time.Millisecond) }})
 }
 
+// What the person presses while the agent thinks does not act after it either.
+func TestPlayIgnoresThePerson(t *testing.T) {
+	g := &corridor{}
+	h := newFreeHarness(t, agentapi.Config{}, g)
+	c := h.session("a", tokenA)
+	c.play(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 1}))
+	h.app.Input().Push(core.InputEvent{Kind: core.InputPress, Code: 41})
+	h.app.Input().Push(core.InputEvent{Kind: core.InputRelease, Code: 41})
+	c.play(agent.MethodPlayRelease, map[string]any{})
+	var from, now uint64
+	onApp(t, h, func() { from = h.app.Clock().Tick() })
+	for end := time.Now().Add(10 * time.Second); now < from+2; time.Sleep(5 * time.Millisecond) {
+		onApp(t, h, func() { now = h.app.Clock().Tick() })
+		if time.Now().After(end) {
+			t.Fatal("the game stands still")
+		}
+	}
+	onApp(t, h, func() {
+		if g.Taps != 0 || g.Menu {
+			t.Errorf("a key from the agent's turn acted after it: %+v", g.corridorState)
+		}
+	})
+}
+
 func TestPlayHoldsTheClock(t *testing.T) {
 	h := newFreeHarness(t, agentapi.Config{}, &corridor{wake: 1})
 	c := h.session("a", tokenA)
