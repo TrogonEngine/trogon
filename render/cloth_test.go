@@ -202,6 +202,29 @@ func TestClothFrameRate(t *testing.T) {
 	})
 }
 
+// A free sheet falls as fast with many solver steps and few frames. After a
+// longer pause it goes on by a quarter of a second.
+func TestClothFalls(t *testing.T) {
+	bothCloths(t, func(t *testing.T, cloth func(ClothDesc) *Cloth) {
+		fall := func(steps, fps int, seconds float64) float32 {
+			c := cloth(ClothDesc{Mesh: sheetMesh(1, 1, 8, 8), Steps: steps})
+			stepCloth(t, c, 0, seconds, fps, func(float64) ClothFrame { return ClothFrame{} })
+			return -clothPoints(t, c)[40][1]
+		}
+		want := fall(4, 60, .5)
+		for _, steps := range []int{4, 5, 8, 16} {
+			for _, fps := range []int{4, 10, 20, 30} {
+				if got := fall(steps, fps, .5); !within(got, want, .02) {
+					t.Errorf("with %d steps at %d frames a second the sheet fell %v m, want %v", steps, fps, got, want)
+				}
+			}
+			if got, want := fall(steps, 1, 1), fall(steps, 4, .25); !within(got, want, .001) {
+				t.Errorf("with %d steps the sheet fell %v m after a pause, want %v", steps, got, want)
+			}
+		}
+	})
+}
+
 func TestClothDrapes(t *testing.T) {
 	bothCloths(t, func(t *testing.T, cloth func(ClothDesc) *Cloth) {
 		c := cloth(ClothDesc{Mesh: sheetMesh(1.6, 1.6, 32, 32), Start: mgl32.Translate3D(0, 1.05, 0), Damping: 1})

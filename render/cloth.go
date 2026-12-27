@@ -86,9 +86,10 @@ type ClothFrame struct {
 }
 
 const (
-	clothRate    = 120 // ticks a second
-	clothBacklog = 32  // solver steps in a frame at most
-	clothSpeed   = 60  // metres a second
+	clothRate    = 120           // ticks a second
+	clothBacklog = clothRate / 4 // ticks in a frame at most
+	clothBatch   = 32            // solver steps in one submission
+	clothSpeed   = 60            // metres a second
 )
 
 // Cloth is a sheet that hangs, drapes and flies. The same time gives the same
@@ -270,8 +271,8 @@ func (c *Cloth) validate(f *ClothFrame) error {
 
 // Step brings the cloth to the time of the frame. A cloth nobody sees need
 // not be stepped: it stands still and costs nothing. After a pause of more
-// than a quarter of a second it takes up from where it was. A time before the
-// last one, or a pin that leaps by more than three metres, resets it.
+// than a quarter of a second it goes on by that much and skips the rest. A time
+// before the last one, or a pin that leaps by more than three metres, resets it.
 func (c *Cloth) Step(f ClothFrame) error {
 	if c.r == nil {
 		return gfx.ErrClosed
@@ -307,7 +308,7 @@ func (c *Cloth) Step(f ClothFrame) error {
 	if fresh {
 		ticks = 0
 	}
-	ticks = min(ticks, int64(clothBacklog/c.desc.Steps))
+	ticks = min(ticks, clothBacklog)
 	c.steps = c.steps[:0]
 	share := func(at float64) float32 {
 		return float32(min(max((at/clothRate-c.seconds)/max(f.Seconds-c.seconds, 1e-9), 0), 1))
