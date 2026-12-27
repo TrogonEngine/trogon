@@ -144,3 +144,31 @@ func BenchmarkTables(b *testing.B) {
 		New(gfx.Air{Density: 1})
 	}
 }
+
+// Above the air the sun shines until the planet or its air comes in the way,
+// which from high up is far below the horizontal.
+func TestSunInOrbit(t *testing.T) {
+	a := New(gfx.Air{Density: 1})
+	for _, km := range []float64{101, 400, 2000, 20000} {
+		at := mgl32.Vec3{0, float32(km * 1000), 0}
+		r := 6360 + km
+		last := float32(1)
+		for down := 0.; down < 90; down += .005 {
+			got := luma(a.Sunlight(at, sun(-down)))
+			// How high over the ground the ray to the sun passes, and the
+			// share of that which the sun's disc blurs.
+			pass := r*math.Cos(down*math.Pi/180) - 6360
+			blur := r * math.Sin(down*math.Pi/180) * .005
+			if pass > 100+blur && got < .999 {
+				t.Fatalf("%v km up the sun %.2f degrees down is dimmed to %v, though its light passes %.0f km over the ground", km, down, got, pass)
+			}
+			if pass < -1.3*blur-5 && got != 0 {
+				t.Fatalf("%v km up the sun shines through the planet %.2f degrees down: %v", km, down, got)
+			}
+			if got > last+.002 || last-got > .2 {
+				t.Fatalf("%v km up the setting sun jumps from %v to %v at %.2f degrees down", km, last, got, down)
+			}
+			last = got
+		}
+	}
+}
