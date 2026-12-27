@@ -197,7 +197,7 @@ func (r *registry) create(w *core.World) error {
 		if c == nil {
 			c = &storeCapture{s: s, buf: buf}
 		}
-		c.data = world.AppendWorld(c.data[:0], s, core.SnapshotPersist)
+		c.state.Take(s, core.SnapshotPersist)
 		// Entity revisions participate in queued command preconditions.
 		// Keep them in the live checkpoint, separate from the save format.
 		c.revisions = c.revisions[:0]
@@ -224,7 +224,7 @@ func (r *registry) create(w *core.World) error {
 type storeCapture struct {
 	s         *Store
 	buf       *world.CommandBuffer
-	data      []byte
+	state     world.StateCopy
 	revisions []savedRevision
 	globals   []savedGlobal
 }
@@ -242,7 +242,7 @@ func (c *storeCapture) Restore() error {
 			return err
 		}
 	}
-	if err := world.LoadWorld(c.s, c.data, core.SnapshotPersist); err != nil {
+	if err := c.state.Restore(c.s); err != nil {
 		return err
 	}
 	for _, r := range c.revisions {
