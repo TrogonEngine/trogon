@@ -1444,6 +1444,7 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 	defer func() {
 		// Encoded layers may never have reached the device.
 		if err != nil {
+			r.live.retry(p)
 			r.resident.invalidate()
 			r.shadowCache.invalidate()
 			r.shadowCache.enabled = false // Packing may have advanced past the saved poses.
@@ -1720,6 +1721,9 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 	}
 	idx, err := r.submitFrame()
 	r.motion.snapshots.finish(err == nil)
+	if err == nil {
+		r.live.finish()
+	}
 	if err == nil && r.decals.surface.count != 0 {
 		r.decals.surface.sheet.pending = false
 	}

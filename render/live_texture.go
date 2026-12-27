@@ -191,6 +191,7 @@ type liveTexture struct {
 	drawn bool
 
 	stale bool // the levels are older than level 0
+	made  bool // this frame makes them, once it is submitted
 }
 
 type liveTextures struct {
@@ -286,24 +287,40 @@ func (r *Renderer) WriteDynamicTexture(id gfx.TextureID, rgba []byte) error {
 
 // prepare makes the levels of the textures written since the last frame.
 func (l *liveTextures) prepare(r *Renderer) error {
-	n := 0
 	for _, id := range l.stale {
 		t := l.list[id]
 		if t == nil {
 			continue
 		}
-		done, err := t.chain.draw(r, 0, 0, 0, 0, 0)
-		if err != nil {
+		var err error
+		if t.made, err = t.chain.draw(r, 0, 0, 0, 0, 0); err != nil {
 			return err
 		}
-		t.stale = !done
-		if t.stale {
+	}
+	return nil
+}
+
+// finish runs once the frame is submitted. Until then its passes can be lost.
+func (l *liveTextures) finish() {
+	n := 0
+	for _, id := range l.stale {
+		if t := l.list[id]; t != nil && t.made {
+			t.stale, t.made = false, false
+		} else if t != nil {
 			l.stale[n] = id
 			n++
 		}
 	}
 	l.stale = l.stale[:n]
-	return nil
+}
+
+// retry makes a failed frame's views due again, whatever their interval.
+func (l *liveTextures) retry(p *gfx.FramePacket) {
+	for i := range p.Views {
+		if t := l.list[p.Views[i].Texture]; t != nil {
+			t.drawn = false
+		}
+	}
 }
 
 // forget drops what belongs to a destroyed texture. The texture itself is
