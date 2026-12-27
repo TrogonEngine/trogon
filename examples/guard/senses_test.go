@@ -93,7 +93,7 @@ func TestThingsOnSurfaces(t *testing.T) {
 				heard++
 			}
 			w := []sense.Watcher{{ID: me, Eye: from, Forward: mgl32.Vec3{1}}}
-			if err := s.Step(1, space, w, []sense.Target{{tt.id, tt.at}}); err != nil {
+			if err := s.Step(1, space, w, []sense.Target{{ID: tt.id, At: tt.at}}); err != nil {
 				t.Fatal(err)
 			}
 			seen += len(w[0].Seen)
