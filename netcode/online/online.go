@@ -406,7 +406,7 @@ func (g *Game) receive(player int, q *guest) error {
 			return nil
 		}
 		g.welcome(player, q)
-		if q.rejected || g.err != nil {
+		if q.rejected {
 			return nil
 		}
 	}

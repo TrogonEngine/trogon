@@ -107,10 +107,11 @@ func (g *Game) welcome(player int, q *guest) {
 		code = mismatch
 	case h.id != g.id && (h.id != [idSize]byte{} || from != g.start), from < g.start:
 		code = other
-	case g.epoch.before(h.epoch):
-		// The others went on without this host: it is the one left behind.
-		g.err = ErrForked
-		q.peer.Close()
+	case g.cfg.Migrate != nil && h.id == g.id && g.epoch.before(h.epoch):
+		// The others may have gone on without this host. One guest's word is
+		// not enough to stop: the lack of a quorum does that. Send it on.
+		q.out = g.message(q.out, player, kindStale, 0, 0)
+		q.rejected = true
 		return
 	case from > g.history.end || g.forked(h):
 		code = forked

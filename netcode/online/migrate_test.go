@@ -348,3 +348,61 @@ func TestCandidateSendsOn(t *testing.T) {
 	b.must(10 * time.Second)
 	b.plays(2, 3, 4, 5)
 }
+
+// A guest that claims to know a later host does not end the match of this one:
+// neither a stranger to the match nor one that has played in it.
+func TestHostileEpoch(t *testing.T) {
+	for _, migrate := range []bool{false, true} {
+		for _, played := range []bool{false, true} {
+			t.Run(fmt.Sprintf("migrate %v, played %v", migrate, played), func(t *testing.T) {
+				b := newTable(t, 3, netcode.Link{})
+				if migrate {
+					b, _ = migrating(t, 3, netcode.Link{})
+				}
+				host := b.start(0)
+				b.start(1)
+				b.must(time.Second)
+				end, err := netcode.NewEndpoint(b.net.Port(address(9)), netcode.Config{Key: b.keys[2], Protocol: "toy"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				// say sends a hello, and returns the first bytes of the answer.
+				say := func(h []byte) []byte {
+					p, err := end.Dial(b.now, address(1), b.public[0])
+					if err != nil {
+						t.Fatal(err)
+					}
+					var answer []byte
+					for range 60 {
+						end.Poll(b.now)
+						for e, ok := end.NextEvent(); ok; e, ok = end.NextEvent() {
+							if e.Kind == netcode.EventConnected {
+								p.SendBulk(h)
+							}
+						}
+						var in [256]byte
+						answer = append(answer, in[:p.RecvBulk(in[:])]...)
+						end.Flush(b.now)
+						b.must(time.Second / 60)
+					}
+					p.Close()
+					return answer
+				}
+				h := make([]byte, 16+8+24+8+1+16)
+				binary.BigEndian.PutUint64(h[16:], 2) // the delay
+				if played {
+					copy(h, say(h)[:16])
+				}
+				h[16+8+24+7] = 9
+				say(h)
+				if migrate && played && host.g.Connected(2) {
+					t.Error("the host welcomed a guest of a later host")
+				}
+				end.Close()
+				b.start(2)
+				b.must(4 * time.Second)
+				b.plays(0, 1, 2)
+			})
+		}
+	}
+}

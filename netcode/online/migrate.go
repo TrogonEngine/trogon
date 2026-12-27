@@ -266,7 +266,7 @@ func (g *Game) answer(player int, q *guest) {
 		kind = kindRedirect // there is a host
 	case !g.pending, h.match != g.cfg.Match, h.id != g.id && h.id != [idSize]byte{}:
 		kind = kindStale
-	case g.epoch.before(h.epoch):
+	case h.id == g.id && g.epoch.before(h.epoch):
 		// This one was left behind. Neither it nor those it holds should
 		// choose the host.
 		g.abandon(-1)
@@ -433,14 +433,9 @@ func (g *Game) promote() error {
 	if err := s.Promote(g.cfg.Migrate.Patience); err != nil {
 		return err
 	}
-	n := g.epoch.n
-	for p := range g.guests {
-		if q := &g.guests[p]; q.peer != nil && q.voted {
-			n = max(n, q.hello.epoch.n)
-		}
-	}
 	g.pending = false
-	g.joined(epoch{n: n + 1, leader: g.cfg.Local, start: s.Known()})
+	// No guest that waits knows a later host; see answer.
+	g.joined(epoch{n: g.epoch.n + 1, leader: g.cfg.Local, start: s.Known()})
 	if g.peer != nil {
 		g.peer.Close()
 		g.hangUp()
