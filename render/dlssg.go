@@ -48,9 +48,12 @@ func (v *fidelityView) generation() temporalsr.FrameGeneration {
 	vp := proj.Mul4(v.view)
 	clip := mgl32.Ident4()
 	if f.Reset == 0 && f.Index > 1 {
-		clip = mgl32.Mat4(v.prev).Mul4(vp.Inv())
+		// Each view is relative to its own frame's floating origin.
+		o, p := v.origin, v.prevOrigin
+		shift := mgl32.Translate3D(float32(o[0]-p[0]), float32(o[1]-p[1]), float32(o[2]-p[2]))
+		clip = mgl32.Mat4(v.prev).Mul4(shift).Mul4(vp.Inv())
 	}
-	v.prev = vp
+	v.prev, v.prevOrigin = vp, v.origin
 	g := temporalsr.FrameGeneration{
 		State: v.genState, GPU: f.GPU, Device: f.Device, Index: f.Index,
 		Width: f.OutWidth, Height: f.OutHeight, RenderWidth: f.Width, RenderHeight: f.Height,

@@ -57,23 +57,35 @@ func (r *Renderer) SetSurfaceHUDFade(img *image.RGBA, dpi float32, fade uint8) e
 			return err
 		}
 		if created && old != 0 {
-			r.Defer(old.Resource())
 			for i := range r.views { // the next frame binds the new one
-				if t := &r.views[i]; t.hudGroup != 0 {
-					r.Defer(t.hudGroup.Resource())
-					t.hudGroup = 0
-				}
-				if l := &r.views[i].lens; l.postHUD {
-					r.Defer(l.post.Resource())
-					l.post = 0
-				}
+				r.views[i].dropHUD(r)
 			}
+			r.Defer(old.Resource())
 		}
 		h.image = img
 	}
 	h.scale = dpi
 	h.opacity = float32(255-fade) / 255
 	return nil
+}
+
+// dropHUD retires every group of the view that binds the HUD's texture.
+func (t *viewTargets) dropHUD(r *Renderer) {
+	drop := func(groups ...*gfx.BindGroupID) {
+		for _, g := range groups {
+			r.Defer(g.Resource())
+			*g = 0
+		}
+	}
+	drop(&t.hudGroup, &t.edges.hud, &t.taa.frames[0].hud, &t.taa.frames[1].hud, &t.volume.hud, &t.look.style.final[1])
+	if f := t.volume.filter; f != nil {
+		for i := range f.frames {
+			drop(&f.frames[i].hud, &f.frames[i].lensHUD)
+		}
+	}
+	if t.lens.postHUD {
+		drop(&t.lens.post)
+	}
 }
 
 func (h *surfaceHUD) rect(w, hgt uint32) mgl32.Vec4 {

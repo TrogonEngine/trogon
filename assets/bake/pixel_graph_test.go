@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon/core/contracts/assets"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 func TestPixelGraphRoundTrip(t *testing.T) {
@@ -34,6 +35,15 @@ func TestPixelGraphRoundTrip(t *testing.T) {
 	_, m, err = assets.DecodeMaterial(assets.EncodeMaterial(id, m), assets.DefaultLimits())
 	if err != nil || m.Surface == nil || m.Surface.Outputs["opacity"] != 3 || m.AlphaMode != assets.AlphaBlend {
 		t.Fatalf("procedural opacity did not survive baking: %v", err)
+	}
+	// Only plain coordinates sample a map alike in every visibility pass.
+	f.Surface = &gfx.SurfaceGraph{Triplanar: true}
+	if _, err := f.Material(); err != nil {
+		t.Fatal(err)
+	}
+	g.Nodes[1].Function = "mask_a"
+	if _, err := f.Material(); err == nil {
+		t.Fatal("a triplanar map cannot drive the visibility passes")
 	}
 }
 

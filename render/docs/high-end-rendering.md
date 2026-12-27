@@ -124,6 +124,7 @@ Install `r.SetDLSSFrameGeneration(path)` to run Super Resolution followed by
 [NGX frame generation](https://github.com/NVIDIA/DLSS/blob/main/include/nvsdk_ngx_helpers_dlssg_vk.h).
 The second native pass reads the upscaled image, render-size motion and
 finite depth. It receives both directions of the unjittered clip transform.
+A move of the floating origin (`Lens.Origin`) does not count as motion.
 Draw an offscreen view, then call `FramePacer.Present` to composite the HUD
 and present each image. `InterpolateView` exposes the midpoint directly.
 The first frame and cuts do not yield a midpoint. If NGX declines generation,

@@ -245,6 +245,9 @@ func (r *Renderer) makeMaterial(d *gfx.MaterialDesc, impostor bool) (material, e
 			if d.Alpha != gfx.AlphaMask && d.Alpha != gfx.AlphaBlend {
 				return material{}, fmt.Errorf("render: procedural opacity requires alpha mask or blend")
 			}
+		}
+		// The base map's alpha repeats by UVScale too.
+		if d.Surface.Outputs["opacity"] != 0 || d.Alpha == gfx.AlphaBlend && orOne(d.Surface.UVScale) != 1 {
 			opacity, err = r.opacityPrograms(d.Surface)
 			if err != nil {
 				return material{}, err

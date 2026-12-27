@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/gpu/fsr3"
 	"github.com/trogonengine/gpu/temporalsr"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
@@ -39,6 +40,9 @@ type fidelityProvider struct {
 type fidelityView struct {
 	genState          uint64
 	prev              [16]float32
+	steady            steadyOrigin
+	origin            [3]float64 // of view
+	prevOrigin        [3]float64 // of prev
 	hdr               bool
 	guides            gfx.BindGroupID
 	effectGroup       gfx.BindGroupID
@@ -53,6 +57,24 @@ type fidelityView struct {
 	output            [2]gfx.BindGroupID
 	pending           [3]gfx.SubmissionIndex
 	failed            bool
+}
+
+// steadyOrigin keeps the camera in one space while the floating origin
+// moves. The vendor libraries compare it with that of the last frame, and
+// know nothing of an origin.
+type steadyOrigin struct{ at [3]float64 }
+
+// view returns the view matrix relative to the kept origin. A cut takes the
+// view's own origin, and so does a distance that 32 bits no longer hold to a
+// tenth of a millimetre: moved then reports a step that is no motion.
+func (s *steadyOrigin) view(v *gfx.View, cut bool) (view mgl32.Mat4, moved bool) {
+	o := v.Lens.Origin
+	d := mgl32.Vec3{float32(s.at[0] - o[0]), float32(s.at[1] - o[1]), float32(s.at[2] - o[2])}
+	if far := !(d.LenSqr() < 1000*1000); cut || far {
+		s.at = o
+		return v.View, far
+	}
+	return v.View.Mul4(mgl32.Translate3D(d[0], d[1], d[2])), false
 }
 
 // PrepareXeSS registers Vulkan extension and feature requirements before
@@ -308,9 +330,15 @@ func (p *fidelityProvider) prepare(ctx *gfx.PassContext, t *viewTargets) (*fidel
 			return nil, err
 		}
 	}
+	// A step to a new kept origin gives the SDK one wrong camera motion in a
+	// kilometre. A reset would show the noise of a new history instead.
+	steady, _ := v.steady.view(ctx.View, r.frame.TemporalWeight == 0)
 	if p.reconstruction != nil || p.midpoint != nil {
 		v.hdr = t.outFormat == hdrFormat || t.outFormat == gfx.FormatRGB10A2Unorm
-		v.view = ctx.View.View
+		v.view, v.origin = ctx.View.View, ctx.View.Lens.Origin
+		if p.reconstruction != nil {
+			v.view = steady
+		}
 		v.projection = proj
 		// Convert the infinite reverse-Z projection to match fidelity.wgsl.
 		v.projection[10] = -1.000001
@@ -336,7 +364,7 @@ func (p *fidelityProvider) prepare(ctx *gfx.PassContext, t *viewTargets) (*fidel
 			f.Completed++
 		}
 	}
-	inv := ctx.View.View.Inv()
+	inv := steady.Inv()
 	f.Eye = inv.Col(3).Vec3()
 	f.Right = inv.Col(0).Vec3()
 	f.Up = inv.Col(1).Vec3()
