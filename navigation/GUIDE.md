@@ -114,7 +114,7 @@ Use world cells for access endpoints and local cells when baking each room. The 
 
 Walk each leg on its own surface and take only its indicated exit. A final exit of −1 means stop. When the reason is `Unloaded`, request `Missing` and replan after loading. A partial route never charges for or traverses the missing connection. Call `SetRoom(id, nav.Room{})` to unload a surface. Replace a room after a door or terrain change, or call `SetAccess(index, false)` to close a connection. Call `Find` again before moving. Start a new plan if the agent moved or its profile changed.
 
-The planner compares complete routes by cost, preferring earlier discoveries on ties. Without a complete route it can return the cheapest reachable frontier whose remaining levels are connected ignoring grid obstacles. Each call limits new grid expansions. Exhaustion yields no route. The plan caches walks between endpoints, which can take quadratic space in the number of endpoints in a room. Use a small set of relevant regions. [Tests](levels_test.go) exercise alternate exits, reloading and impassable stairs.
+The planner compares complete routes by cost, preferring earlier discoveries on ties. Without a complete route it can return the cheapest reachable frontier whose remaining levels are connected ignoring grid obstacles. Each call limits new grid expansions. When they run out it returns the cheapest complete route found until then, or none. The plan caches walks between endpoints, which can take quadratic space in the number of endpoints in a room. Use a small set of relevant regions. [Tests](levels_test.go) exercise alternate exits, reloading and impassable stairs.
 
 ## Crowds
 
