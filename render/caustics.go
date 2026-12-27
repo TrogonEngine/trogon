@@ -11,6 +11,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/dynamicgi/photometry"
 )
 
 // Light focused by glass and polished metal (gfx.Caustics). A compute pass
@@ -320,17 +321,18 @@ func (r *Renderer) pickCaustics(p *gfx.FramePacket, v *gfx.View, panorama bool, 
 
 func luminance(c mgl32.Vec3) float32 { return .2126*c[0] + .7152*c[1] + .0722*c[2] }
 
-// causticWorth is about how brightly a point or spot light shines on a
+// causticWorth is about how brightly a local light shines on a
 // sphere, zero if it cannot reach it.
 func causticWorth(l *gfx.Light, sphere mgl32.Vec4) float32 {
 	to := sphere.Vec3().Sub(l.Position)
 	away, radius := to.Len(), sphere[3]
-	if away-radius >= l.Range {
+	if away-radius >= lightReach(l) {
 		return 0
 	}
 	if l.Type == gfx.LightSpot && away > radius {
-		off := math.Acos(float64(max(-1, min(1, to.Dot(l.Direction.Normalize())/away))))
-		if off > float64(l.Outer)+math.Asin(float64(radius/away)) {
+		_, outer := photometry.SpotCone(l)
+		off := math.Acos(float64(max(-1, min(1, to.Dot(lightAxis(l))/away))))
+		if off > float64(outer)+math.Asin(float64(radius/away)) {
 			return 0
 		}
 	}

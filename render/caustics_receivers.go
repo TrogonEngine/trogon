@@ -73,7 +73,7 @@ func (c *causticPipelines) pairWorth(p *gfx.FramePacket, l causticLamp, o causti
 		light := &p.Lights[l.index]
 		w = causticWorth(light, o.sphere)
 		d = origin.Sub(light.Position)
-		reach = light.Range - d.Len() + radius
+		reach = lightReach(light) - d.Len() + radius
 	}
 	w *= o.worth
 	// Metal needs the hit normal, which is unknown until the trace.

@@ -249,6 +249,25 @@ func TestCausticWorth(t *testing.T) {
 	if w := causticWorth(&spot, ball); w <= 0 {
 		t.Error("the cone's edge is ignored")
 	}
+	// Zeros stand for the default cone and a range from the brightness.
+	spot.Inner, spot.Outer, spot.Range = 0, 0, 0
+	spot.Direction = mgl32.Vec3{0, -1, 0}
+	side := mgl32.Vec4{2.8, 0, 0, .3} // 35 degrees off the axis
+	if w := causticWorth(&spot, side); w <= 0 {
+		t.Error("the default cone misses a ball inside it")
+	}
+	side[0] = 5
+	if w := causticWorth(&spot, side); w != 0 {
+		t.Error("beside the default cone", w)
+	}
+	// A receiver behind the glass is within what is left of that range.
+	c := causticPipelines{receivers: []causticReceiver{{lo: mgl32.Vec3{-1, -3, -1}, hi: mgl32.Vec3{1, -2, 1}}}}
+	p := gfx.FramePacket{Lights: []gfx.Light{lamp, lamp}}
+	p.Lights[1].Range = 0
+	glass := causticCaster{sphere: ball, worth: 1, glass: true}
+	if a, b := c.pairWorth(&p, causticLamp{index: 0}, glass), c.pairWorth(&p, causticLamp{index: 1}, glass); a <= 0 || a != b {
+		t.Error("pair with explicit range", a, "and with automatic range", b)
+	}
 	lamp.Range = 2.9
 	if w := causticWorth(&lamp, ball); w != 0 {
 		t.Error("out of range", w)
