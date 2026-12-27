@@ -2,6 +2,7 @@ package render
 
 import (
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -320,6 +321,25 @@ func TestTrailRimSinks(t *testing.T) {
 		field.Seconds = 60
 		if h, bound := rim(); h != 0 || bound != 0 {
 			t.Errorf("%d blocks: in the end the rim is %v high within %v", blocks, h, bound)
+		}
+	}
+}
+
+// The broken ground of a shallow print outlasts its relief. Snow hides it too,
+// and it does not stay in the map.
+func TestTrailShallowFills(t *testing.T) {
+	s, draw := trailStage(t)
+	field := gfx.TrailField{Size: 12, Fill: .01}
+	for _, c := range []struct{ at, broken float64 }{{0, 1}, {1, .5}, {1.5, .25}, {3, 0}} {
+		draw(func(p *gfx.FramePacket) {
+			field.Seconds = c.at
+			p.Trails = field
+			p.TrailStamps = append(p.TrailStamps, gfx.TrailStamp{Serial: 1, Half: mgl32.Vec2{.3}, Depth: .005, Wall: 1})
+		})
+		_, b := trailMap(t, s.r)(0, 0)
+		marked := slices.ContainsFunc(s.r.trails.bounds, func(b trailBound) bool { return b != trailBound{} })
+		if !within(b, float32(c.broken), .01) || marked != (c.broken > 0) {
+			t.Errorf("after %v s the ground is %v broken, want %v, and marked: %v", c.at, b, c.broken, marked)
 		}
 	}
 }

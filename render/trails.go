@@ -61,8 +61,8 @@ type trailField struct {
 }
 
 // trailBound is how far the tracks of a block reach below and above the
-// untouched ground, at most. The two age at their own pace.
-type trailBound struct{ depth, rim float32 }
+// untouched ground, and how broken it is, at most. Each ages at its own pace.
+type trailBound struct{ depth, rim, broken float32 }
 
 // The lumps in cs_trail_press take a track and its rim this much further than
 // the stamp says.
@@ -74,16 +74,18 @@ const (
 // aged is what fill and wind leave, by the rule of cs_trail_age.
 func (b trailBound) aged(fill, keep float32) trailBound {
 	b.depth, b.rim = b.depth*keep-fill, b.rim*keep-fill*.25
+	b.broken = max(b.broken*keep-fill*50, min(max(b.depth, b.rim, 0)*20, b.broken))
 	if b.depth < .0003 {
 		b.depth = 0
 	}
 	if b.rim < .0003 {
 		b.rim = 0
 	}
+	if b.broken < .004 {
+		b.broken = 0
+	}
 	return b
 }
-
-func (b trailBound) most() float32 { return max(b.depth, b.rim) }
 
 func (t *trailField) free(r *Renderer) {
 	r.Defer(t.group.Resource())
@@ -239,7 +241,7 @@ func (t *trailField) prepare(r *Renderer, p *gfx.FramePacket) error {
 		}
 		t.aged = f.Seconds
 	}
-	tracks := slices.ContainsFunc(t.bounds, func(b trailBound) bool { return b.most() > 0 })
+	tracks := slices.ContainsFunc(t.bounds, func(b trailBound) bool { return b != trailBound{} })
 	t.cache.moves = nil
 	t.cache.age(forget, fill, keep)
 	if !forget && first != t.first && len(t.cache.slots) > 0 {
@@ -374,7 +376,8 @@ func (t *trailField) near(at mgl32.Vec3, reach float32) float32 {
 	for z := lo[1]; z <= hi[1]; z++ {
 		for x := lo[0]; x <= hi[0]; x++ {
 			bx, bz := (t.first[0]/trailBlock+int64(x))&int64(n-1), (t.first[1]/trailBlock+int64(z))&int64(n-1)
-			d = max(d, t.bounds[bz*int64(n)+bx].most())
+			b := &t.bounds[bz*int64(n)+bx]
+			d = max(d, b.depth, b.rim)
 		}
 	}
 	return d
@@ -444,6 +447,7 @@ func (t *trailField) bin(stamps []gfx.TrailStamp) (tiles int, prints []gpuTrailP
 				at := [2]int64{t.first[0]/trailBlock + int64(x*trailTile/trailBlock), t.first[1]/trailBlock + int64(z*trailTile/trailBlock)}
 				d := &t.bounds[(at[1]&(count-1))*count+at[0]&(count-1)]
 				d.depth, d.rim = max(d.depth, s.Depth*trailOverDepth), max(d.rim, s.Rim*trailOverRim)
+				d.broken = 1
 			}
 		}
 	}
