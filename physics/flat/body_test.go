@@ -2,6 +2,7 @@ package flat
 
 import (
 	"math"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -447,6 +448,38 @@ func TestBodiesOnSeams(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// Nor does such a floor throw back what lands on it, as the inner sides of
+// its boxes would.
+func TestLandingOnSeams(t *testing.T) {
+	r := rand.New(rand.NewPCG(4, 5))
+	many := tiles(1, -10, 0, 60)
+	for _, sh := range []Shape{Box(v2{.2, .2}), Circle(.1), Capsule(v2{-.1, 0}, v2{.1, 0}, .1)} {
+		for k := range 1000 {
+			e := float32(k % 2)
+			v := v2{1 + 20*r.Float32(), -1 - 12*r.Float32()}
+			b := crate(1000, v2{20 + r.Float32()*3, .4 + r.Float32()*.5}, shaped(sh), going(v), bouncy(e), rough(0), undamped)
+			b.GravityScale = 0
+			s := yard(t, many, b)
+			for i := 0; len(s.Contacts()) == 0; i++ {
+				if step(t, s); i > 60 {
+					t.Fatalf("%v from %v going %v never landed", sh.kind, b.Position, v)
+				}
+			}
+			run(t, s, 2)
+			if got := get(t, s, 1000); !near(got.Velocity[0], v[0], .1) || (sh.kind == kindCircle && !near(got.Velocity[1], -v[1]*e, .1)) {
+				t.Errorf("%v from %v going %v, bounce %v: leaves at %v", sh.kind, b.Position, v, e, got.Velocity)
+			}
+		}
+	}
+	// A step up is in the way of all.
+	stairs := append(tiles(1, -10, 0, 30), rect(900, 20, 0, 21, .3))
+	s := yard(t, stairs, crate(1000, v2{19, .3}, shaped(Box(v2{.2, .2})), going(v2{9, -3}), rough(0), undamped))
+	run(t, s, 30)
+	if b := get(t, s, 1000); b.Velocity[0] > .1 {
+		t.Errorf("went over the step at %v", b.Velocity)
 	}
 }
 

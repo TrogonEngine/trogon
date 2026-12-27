@@ -44,6 +44,7 @@ type manifold struct {
 	n        vec   // from b towards a
 	pts      [2]touchPoint
 	count    int
+	first    float64 // about how far the body goes before it touches
 	friction float64
 	bounce   float64
 	ra, rb   float64 // the radii of the two sides
@@ -249,6 +250,7 @@ func (s *Space) touch(b *body, it *item, c candidate, dt float64) {
 	var p poly
 	p.between(h, at, &it.hull, it.pos)
 	sep, n := p.separation()
+	first := max(0, sep)
 	if sep >= margin && (mv == nil || mv.character) {
 		return
 	}
@@ -266,7 +268,7 @@ func (s *Space) touch(b *body, it *item, c candidate, dt float64) {
 			if !im.hit {
 				return
 			}
-			n = im.n
+			n, first = im.n, im.t
 			sep = -it.hull.extent(it.pos, neg(n)) - h.extent(at, n)
 			margin = max(margin, sep+slop)
 		}
@@ -278,7 +280,7 @@ func (s *Space) touch(b *body, it *item, c candidate, dt float64) {
 	if o.OneWay && !blocks(o, sep, n, old != nil) {
 		return
 	}
-	d.cache = append(d.cache, manifold{idA: b.ID, idB: o.ID, item: c.item, a: b.slot, b: c.slot, friction: float64(b.Friction), bounce: float64(b.Restitution)})
+	d.cache = append(d.cache, manifold{idA: b.ID, idB: o.ID, item: c.item, a: b.slot, b: c.slot, first: first, friction: float64(b.Friction), bounce: float64(b.Restitution)})
 	m := &d.cache[len(d.cache)-1]
 	m.meet(h, at, &it.hull, it.pos, n, sep, margin)
 	rotB := rotation{1, 0}
@@ -361,42 +363,55 @@ func (m *manifold) inherit(old *manifold, near float64) {
 }
 
 // smooth takes out the contacts of a body with the inner sides of a
-// surface made of several colliders. When the body rests on a side of one,
-// another that rises above that side by next to nothing cannot be in its
-// way, though the body's corner is in front of it.
+// surface made of several colliders. When the body meets a side of one, the
+// solver keeps it above that side for the whole step. So another that rises
+// above the side by next to nothing cannot be in its way, though the body's
+// corner is in front of it, or its way leads there through the first.
 func (s *Space) smooth(ms []manifold) {
 	if len(ms) < 2 {
 		return
 	}
-	d := s.dyn
-	rests := int32(len(d.awake))
-	for i := range ms {
-		m := &ms[i]
-		if m.b < rests {
-			continue
-		}
-		for j := range ms {
-			o := &ms[j]
-			if i == j || o.count == 0 || o.b < rests || !o.face || dot(m.n, o.n) > flush ||
-				d.slots[m.b].v != d.slots[o.b].v || d.slots[m.b].w != d.slots[o.b].w || o.least() > 2*slop {
+	rests := int32(len(s.dyn.awake))
+	// In the order in which the body meets them: an inner side comes after
+	// what covers it, and once out it covers nothing.
+	last := -1
+	for range ms {
+		next := -1
+		for i := range ms {
+			if last >= 0 && (ms[i].first < ms[last].first || (ms[i].first == ms[last].first && i <= last)) {
 				continue
 			}
-			if s.height(m, o.n)-s.height(o, o.n) < 2*slop {
-				m.count = 0
-				break
+			if next < 0 || ms[i].first < ms[next].first {
+				next = i
 			}
+		}
+		if last = next; last < 0 {
+			return
+		}
+		if o := &ms[last]; o.count > 0 && o.b >= rests && o.face {
+			s.cover(ms, o)
 		}
 	}
 }
 
-// least returns the smallest gap of the manifold.
-func (m *manifold) least() float64 {
-	g := m.pts[0].gap
-	if m.count == 2 {
-		g = min(g, m.pts[1].gap)
+// cover empties those of ms that lie behind the side that o touches.
+func (s *Space) cover(ms []manifold, o *manifold) {
+	d := s.dyn
+	rests := int32(len(d.awake))
+	for i := range ms {
+		m := &ms[i]
+		if m == o || m.count == 0 || m.b < rests || (dot(m.n, o.n) > flush && !m.corners()) ||
+			d.slots[m.b].v != d.slots[o.b].v || d.slots[m.b].w != d.slots[o.b].w {
+			continue
+		}
+		if s.height(m, o.n)-s.height(o, o.n) < 2*slop {
+			m.count = 0
+		}
 	}
-	return g
 }
+
+// corners reports whether only two corners meet.
+func (m *manifold) corners() bool { return m.count == 1 && m.pts[0].ofA && m.pts[0].ofB }
 
 // height returns how far what the body touches in m reaches along n.
 func (s *Space) height(m *manifold, n vec) float64 {
