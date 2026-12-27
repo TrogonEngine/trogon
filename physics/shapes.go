@@ -325,34 +325,39 @@ func rayCapsule(o, d vec3, maxDist float32, a, b vec3, r float32) (float32, vec3
 		return 0, neg(d), true
 	}
 	best, bestN, hit := maxDist, vec3{}, false
+	// Far away the square of the distance leaves no room for that of the
+	// radius: solve from where the ray passes the middle.
+	mid := dot(sub(scale(add(a, b), 0.5), o), d)
+	near := madd(o, d, mid)
 	sphere := func(c vec3) {
-		m := sub(o, c)
-		bb, cc := dot(m, d), dot(m, m)-r2
-		if cc > 0 && bb > 0 {
-			return
+		if dot(sub(o, c), d) > 0 {
+			return // going away from it
 		}
-		disc := float32(bb*bb) - cc
+		m := sub(near, c)
+		bb := dot(m, d)
+		disc := float32(bb*bb) - (dot(m, m) - r2)
 		if disc < 0 {
 			return
 		}
-		if t := -bb - sqrt(disc); t >= 0 && t <= best {
-			best, bestN, hit = t, scale(sub(madd(o, d, t), c), 1/r), true
+		at := -bb - sqrt(disc)
+		if t := mid + at; t >= 0 && t <= best {
+			best, bestN, hit = t, scale(madd(m, d, at), 1/r), true
 		}
 	}
 	sphere(a)
 	sphere(b)
 	u, l := normalize(sub(b, a))
 	if l > 0 {
-		m := sub(o, a)
+		m := sub(near, a)
 		dp := madd(d, u, -dot(d, u))
 		mp := madd(m, u, -dot(m, u))
 		A, B, C := dot(dp, dp), dot(mp, dp), dot(mp, mp)-r2
 		if A > 1e-12 {
 			if disc := float32(B*B) - float32(A*C); disc >= 0 {
-				t := (-B - sqrt(disc)) / A
-				if s := dot(madd(m, d, t), u); t >= 0 && t <= best && s >= 0 && s <= l {
-					axisPt := madd(a, u, s)
-					best, bestN, hit = t, scale(sub(madd(o, d, t), axisPt), 1/r), true
+				at := (-B - sqrt(disc)) / A
+				x := madd(m, d, at)
+				if t, s := mid+at, dot(x, u); t >= 0 && t <= best && s >= 0 && s <= l {
+					best, bestN, hit = t, scale(madd(x, u, -s), 1/r), true
 				}
 			}
 		}
