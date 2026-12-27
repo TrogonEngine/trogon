@@ -633,7 +633,7 @@ func (e *studio) reloadCharacter() error {
 		return fmt.Errorf("%s was edited meanwhile. Saving shows the difference", c.ed.Path())
 	}
 	name, on := c.ed.Path(), c.on
-	err := errors.Join(c.closeSpeech(), c.ed.Close())
+	err := errors.Join(c.closeSpeech(), e.closeStage(), c.ed.Close())
 	ed, openErr := character.Open(e.view.w.App(), e.root, name, document.Recovery{Replay: true})
 	if openErr != nil {
 		*c, e.charPath = characterView{}, ""
@@ -642,6 +642,9 @@ func (e *studio) reloadCharacter() error {
 	*c = characterView{ed: ed, pick: map[string]int{}, on: on}
 	if e.staged {
 		c.stage = newStage()
+		if on {
+			e.enterStage()
+		}
 	}
 	return err
 }

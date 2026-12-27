@@ -174,8 +174,18 @@ func (e *studio) openCharacterFile(name string) error {
 				return errors.Join(err, ed.Close())
 			}
 		}
-		*c = characterView{ed: ed, pick: map[string]int{}, on: c.on}
+		st := c.stage
+		if st == nil && e.staged {
+			st = newStage()
+		}
+		*c = characterView{ed: ed, pick: map[string]int{}, on: c.on, stage: st}
 		e.charPath = name
+		if st != nil {
+			st.reset(name)
+			if c.on {
+				e.enterStage() // the file may be new to the roster
+			}
+		}
 	}
 	if !c.on {
 		if e.show(3); !c.on {
