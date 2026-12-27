@@ -46,6 +46,7 @@ type partEdit struct {
 	row      *fieldRow                            // of the 2D inspector, which has rules of its own
 	slot     componentField                       // which kind of asset is being read
 	last     func(core.Value) (core.Value, error) // what try was given
+	sent     map[uuid.UUID]bool                   // objects whose running copy has a preview
 }
 
 // partsBlocked says why no component can be edited now.
@@ -202,7 +203,14 @@ func (e *studio) try(t *partEdit, fn func(core.Value) (core.Value, error)) error
 	}
 	if g := e.componentGesture(); e.play != nil && (g == nil || !g.typing) {
 		// The running copy takes a drag as it goes. Typing waits for Enter.
-		if err := e.setFields("", t.commands()...); err != nil {
+		cmds := t.commands()
+		if t.sent == nil {
+			t.sent = map[uuid.UUID]bool{}
+		}
+		for _, c := range cmds {
+			t.sent[c.Field.Entity] = true
+		}
+		if err := e.setFields("", cmds...); err != nil {
 			return err
 		}
 	}
@@ -231,11 +239,12 @@ func (e *studio) try(t *partEdit, fn func(core.Value) (core.Value, error)) error
 	return nil
 }
 
-// commands set the values that changed.
+// commands set the values that changed. A value that is back at its start
+// still has to replace an earlier preview in the running copy.
 func (t *partEdit) commands() []core.Command {
 	var cmds []core.Command
 	for _, id := range t.ids {
-		if t.now[id] != t.old[id] {
+		if t.now[id] != t.old[id] || t.sent[id] {
 			cmds = append(cmds, core.SetField(id, t.key.comp, t.key.field, t.now[id]))
 		}
 	}

@@ -300,8 +300,9 @@ func (e *studio) closeAssets() {
 // assetsBusy reports whether files are being changed right now.
 func (e *studio) assetsBusy() bool { return e.assetPanel != nil && e.assetPanel.done != nil }
 
-// assetsChanged has the open panel read the project again.
+// assetsChanged has the open panel and the tile maps read the project again.
 func (e *studio) assetsChanged() {
+	e.tiles.forget()
 	if e.assetPanel != nil {
 		e.assetPanel.outdated = true
 	}
@@ -415,6 +416,7 @@ func (e *studio) pollAssetPanel() {
 func (e *studio) assetsDone(res assetResult) {
 	ui := e.assetPanel
 	if res.index != nil {
+		e.tiles.forget()
 		// Previews of changed files are drawn again when shown.
 		ui.gen++
 		for _, t := range ui.thumbs {

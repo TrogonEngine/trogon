@@ -367,3 +367,42 @@ func glob(t *testing.T, root string) []string {
 	}
 	return list
 }
+
+// A character opened from the assets goes on the stage as one from the
+// roster does, and nothing of the last one goes on playing.
+func TestStageOpensFiles(t *testing.T) {
+	a := openStage(t, "characters/ana.character")
+	s, st := a.s, a.s.char.stage
+	st.quality = 2
+	st.voice = &speechTrack{}
+	if err := s.openCharacterFile("characters/davi.character"); err != nil {
+		t.Fatal(err)
+	}
+	if !s.stageOn() || s.char.stage.pose == nil || s.char.stage.quality != 2 || s.onStage().Path != "characters/davi.character" {
+		t.Fatal("davi is not on the stage", s.status)
+	}
+	if st.voice != nil {
+		t.Fatal("the last voice is still open")
+	}
+	// From the 3D view, and as the first character of the session.
+	a.key(keyCharacter, false, 1)
+	if err := s.char.ed.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s.char, s.charPath = characterView{}, ""
+	if err := s.openCharacterFile("characters/ana.character"); err != nil {
+		t.Fatal(err)
+	}
+	if !s.stageOn() || len(s.char.stage.roster) == 0 {
+		t.Fatal("ana is not on the stage", s.status)
+	}
+	// A rollback reads the file again.
+	s.char.stage.voice = &speechTrack{}
+	st = s.char.stage
+	if err := s.reloadCharacter(); err != nil {
+		t.Fatal(err)
+	}
+	if st.voice != nil || !s.stageOn() || len(s.char.stage.roster) == 0 || s.char.stage.pose == nil {
+		t.Fatal("the stage after a reload", s.status)
+	}
+}
