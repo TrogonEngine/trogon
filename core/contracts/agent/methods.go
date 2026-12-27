@@ -134,7 +134,7 @@ func baseMethods() []MethodInfo {
 		{MethodSimStateHash, AccessSim, false, "The workspace's state hash now."},
 		{MethodWorldDiagnostics, AccessRead, false, "What the world kept or repaired instead of failing: orphaned prefab overrides, re-homed children, keep_world shear."},
 		{MethodAssetsList, AccessFiles, false, "List indexed sources in path order, filtered by GUID, path prefix or importer."},
-		{MethodAssetsMove, AccessFiles, true, "Move an asset and its sidecar within the source root, preserving its GUID."},
+		{MethodAssetsMove, AccessFiles, true, "Move an asset and its sidecar within the source root, preserving its GUID and correcting the paths of files that link to it."},
 		{MethodAssetsDelete, AccessFiles, true, "Archive an unreferenced source and its sidecar under the asset root."},
 		{MethodAssetsDuplicate, AccessFiles, true, "Copy a source asset to a new path with a new GUID; a scene or prefab copy gets new entity IDs."},
 		{MethodLogsTail, AccessRead, false, "Recent engine log records, oldest first, secrets masked; poll on with next_cursor."},

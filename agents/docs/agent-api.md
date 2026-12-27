@@ -60,7 +60,7 @@ API version 0.1.0. Every call is one JSON-RPC 2.0 request line; open a session f
 | Method | Scope | Mutates | Description and example |
 |---|---|---|---|
 | `assets.list` | files |  | List indexed sources in path order, filtered by GUID, path prefix or importer.<br>`{"prefix":"meshes/","limit":20}` |
-| `assets.move` | files | yes | Move an asset and its sidecar within the source root, preserving its GUID.<br>`{"asset":"00000000-0000-7000-8000-0000000000a1","to":"meshes/b.glb"}` |
+| `assets.move` | files | yes | Move an asset and its sidecar within the source root, preserving its GUID and correcting the paths of files that link to it.<br>`{"asset":"00000000-0000-7000-8000-0000000000a1","to":"meshes/b.glb"}` |
 | `assets.delete` | files | yes | Archive an unreferenced source and its sidecar under the asset root.<br>`{"asset":"00000000-0000-7000-8000-0000000000a1"}` |
 | `assets.duplicate` | files | yes | Copy a source asset to a new path with a new GUID; a scene or prefab copy gets new entity IDs.<br>`{"asset":"00000000-0000-7000-8000-0000000000a1","to":"meshes/copy.glb"}` |
 
