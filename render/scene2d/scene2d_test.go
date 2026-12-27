@@ -309,8 +309,6 @@ func distinct(img *image.NRGBA) int {
 	return len(seen)
 }
 
-func abs(v float32) float32 { return max(v, -v) }
-
 func writePNG(name string, img image.Image) error {
 	var b bytes.Buffer
 	if err := png.Encode(&b, img); err != nil {
