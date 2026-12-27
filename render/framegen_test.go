@@ -40,6 +40,28 @@ func TestGenerationProjection(t *testing.T) {
 	}
 }
 
+// The camera stands still in the world while its floating origin moves.
+func TestGenerationOrigin(t *testing.T) {
+	v := fidelityView{view: mgl32.Translate3D(-100, 0, 0), projection: mgl32.Perspective(1, 1.5, .1, 1000)}
+	v.f.OutWidth, v.f.OutHeight = 600, 400
+	v.f.Index, v.f.Reset = 1, 1
+	v.generation()
+	v.view, v.origin = mgl32.Ident4(), [3]float64{100, 0, 0}
+	v.f.Index, v.f.Reset = 2, 0
+	g := v.generation()
+	p := mgl32.Mat4(v.projection).Mul4x1(mgl32.Vec4{1, 2, -10, 1})
+	p = p.Mul(1 / p[3])
+	q := mgl32.Mat4(g.ClipToPrev).Mul4x1(p)
+	q = q.Mul(1 / q[3])
+	if !q.ApproxEqualThreshold(p, .001) {
+		t.Fatalf("a still point at %v was at %v", p, q)
+	}
+	v.f.Index = 3
+	if m := mgl32.Mat4(v.generation().ClipToPrev); !m.ApproxEqualThreshold(mgl32.Ident4(), .001) {
+		t.Fatal("the origin stands still again", m)
+	}
+}
+
 // Capture the same GPU inputs on Vulkan, stopping immediately before the
 // DX12-only copy to Intel. No synthetic frame or presentation is claimed.
 type xeCapture struct{ xeGeneration }

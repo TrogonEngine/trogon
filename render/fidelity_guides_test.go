@@ -61,6 +61,55 @@ func readGuide(t *testing.T, r *Renderer, id gfx.TextureID, w, h uint32) []mgl32
 	return pixels
 }
 
+// The camera walks a metre a frame and its floating origin jumps now and then.
+func TestSteadyOrigin(t *testing.T) {
+	var s steadyOrigin
+	turn := mgl32.HomogRotate3DY(.3)
+	at := func(x, origin float64) *gfx.View {
+		return &gfx.View{View: turn.Mul4(mgl32.Translate3D(float32(origin-x), 0, 0)), Lens: gfx.Lens{Origin: [3]float64{origin, 0, 0}}}
+	}
+	const start = 1e7
+	last, _ := s.view(at(start, start), true)
+	steps := 0
+	for i := 1; i <= 2500; i++ {
+		x := start + float64(i)
+		origin := x // it follows the camera, then rests for a while
+		if i%100 > 50 {
+			origin = start + float64(i/100*100+50)
+		}
+		m, moved := s.view(at(x, origin), false)
+		if d := m.Mul4(last.Inv()).Sub(turn.Mul4(mgl32.Translate3D(-1, 0, 0)).Mul4(turn.Inv())); moved {
+			steps++
+		} else if !d.ApproxFuncEqual(mgl32.Mat4{}, func(a, b float32) bool { return mgl32.Abs(a-b) < .001 }) {
+			t.Fatalf("frame %d: the camera did not move by one metre: %v", i, d)
+		}
+		last = m
+	}
+	if steps != 2 {
+		t.Fatalf("%d new origins in 2500 m, want 2", steps)
+	}
+	if m, _ := s.view(at(3, 0), true); m != at(3, 0).View {
+		t.Fatal("a cut kept the old origin")
+	}
+}
+
+func TestReconstructionOrigin(t *testing.T) {
+	s := guideStage(t, 64, 64)
+	v := &s.p.Views[0]
+	for i := range 4 {
+		v.Lens.Origin[0] = float64(i) * 4
+		v.View = mgl32.Translate3D(float32(i)*4, 0, 0)
+		s.p.Frame++
+		s.draw()
+		if s.r.frame.TemporalWeight == 0 != (i == 0) {
+			t.Fatal("the history has not followed the origin")
+		}
+		if m := s.r.fidelity.views[0].view; m != mgl32.Ident4() {
+			t.Fatalf("frame %d: a still camera is sent as %v", i, mgl32.Mat4(m))
+		}
+	}
+}
+
 func TestStackedGuides(t *testing.T) {
 	const w, h = 96, 64
 	s := guideStage(t, w, h)
