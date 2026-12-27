@@ -116,6 +116,31 @@ func TestCheckpointKeepsStaleGlobals(t *testing.T) {
 	}
 }
 
+// TestCheckpointGlobalWithoutTransforms: a world where no entity has a
+// world.transform keeps its global transforms too.
+func TestCheckpointGlobalWithoutTransforms(t *testing.T) {
+	app := startApp(t, func(*core.App) error { return nil })
+	w, err := app.CreateWorld(core.WorldConfig{Name: "play", Mode: core.WorldPlay, StepOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _ := cw.StoreOf(w)
+	s.Propagate()
+	e := spawnWith(t, s, 1, cw.GlobalTransformComponentID)
+	s.Get(e, cw.GlobalTransformComponentID).(*cw.GlobalTransform).Position[2] = 5
+	cp, err := w.CheckpointResources()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.RestoreResources(cp); err != nil {
+		t.Fatal(err)
+	}
+	e, _ = s.Lookup(worldtest.ID(1))
+	if g, ok := s.Get(e, cw.GlobalTransformComponentID).(*cw.GlobalTransform); !ok || g.Position[2] != 5 {
+		t.Errorf("restored %+v, want z 5", g)
+	}
+}
+
 func spawnWith(t *testing.T, s cw.Store, id int, comps ...core.ComponentID) cw.Entity {
 	t.Helper()
 	e, err := s.Spawn(worldtest.ID(id))

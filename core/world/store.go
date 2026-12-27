@@ -688,7 +688,8 @@ func (s *Store) restoreGlobals(saved []savedGlobal) error {
 			}
 		}
 		*h.gx.Get(a) = g.pose
-		if st := &h.interp[a.ID()]; st.e == a {
+		if h.find(a) >= 0 { // only an entity with a transform blends
+			st := &h.interp[a.ID()]
 			st.prev, st.teleport = g.pose, g.skip
 			if g.skip {
 				h.mark(a, markGlobal)
