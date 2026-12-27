@@ -3,6 +3,7 @@ package voice
 import (
 	"encoding/binary"
 	"math"
+	"math/rand/v2"
 )
 
 // DefaultGate is the level below which a player counts as silent: -40 dB.
@@ -21,7 +22,8 @@ type Encoder struct {
 
 	state   adpcm
 	number  uint32
-	left    int // pieces until it closes
+	stream  uint16 // drawn with the first piece
+	left    int    // pieces until it closes
 	pending [Frame]float32
 	n       int
 	before  [Frame]float32 // the piece before, for the start of a word
@@ -87,6 +89,9 @@ func (e *Encoder) frame(send func([]byte)) {
 }
 
 func (e *Encoder) emit(samples *[Frame]float32, flags byte, send func([]byte)) {
+	if e.number == 0 {
+		e.stream = uint16(rand.Uint32())
+	}
 	e.number++
 	b := e.out[:]
 	clear(b)
@@ -94,6 +99,7 @@ func (e *Encoder) emit(samples *[Frame]float32, flags byte, send func([]byte)) {
 	binary.BigEndian.PutUint32(b[2:], e.number)
 	binary.BigEndian.PutUint16(b[6:], uint16(int16(e.state.value)))
 	b[8] = byte(e.state.index)
+	binary.BigEndian.PutUint16(b[9:], e.stream)
 	for i, v := range samples {
 		if v != v {
 			v = 0

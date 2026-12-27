@@ -218,6 +218,39 @@ func TestTalkerShortPause(t *testing.T) {
 	}
 }
 
+// A new session counts its pieces from 1 again. The one who listens keeps the
+// talker, whether the same player comes back or another gets the number.
+func TestTalkerNewSession(t *testing.T) {
+	const pause = given + DefaultDelay + 5
+	for _, spoken := range []int{1, 20, 500} {
+		for _, quiet := range []int{0, 4, pause} {
+			v := NewTalker(DefaultDelay)
+			if spoken > 1 { // the numbers start again from 0 on the way
+				v.next.Store(math.MaxUint32 - 10)
+				v.newest.Store(math.MaxUint32 - 11)
+			}
+			e := &Encoder{Gate: -1}
+			for i := range spoken {
+				for _, p := range pieces(e, speech(Frame, i*Frame)) {
+					v.Push(p)
+				}
+				play(v, Frame, Rate)
+			}
+			play(v, quiet*Frame, Rate) // the session broke off: no last piece
+			e = &Encoder{Gate: -1}
+			for i := range 30 {
+				for _, p := range pieces(e, speech(Frame, i*Frame)) {
+					v.Push(p)
+				}
+				if l := level(play(v, Frame, Rate)); i > DefaultDelay && l < .1 {
+					t.Errorf("%d pieces before, %d of silence: piece %d of the new session has level %g", spoken, quiet, i, l)
+					break
+				}
+			}
+		}
+	}
+}
+
 // The two computers' clocks differ. The delay must not grow.
 func TestDrift(t *testing.T) {
 	for _, rate := range []int{47800, 48200} {
