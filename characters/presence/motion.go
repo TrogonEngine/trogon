@@ -142,9 +142,9 @@ func (m *motion) advance(ch *Character, rate int) {
 	turn -= math.Floor(turn)
 	ch.Stride = (ch.Stride + uint64(float64(turn*(1<<32)))) % (1 << 32)
 
-	if ch.Moving != ch.Motion {
-		ch.leave()
-		ch.Moving, ch.Moved = ch.Motion, 0
+	if ch.Again || ch.Moving != ch.Motion {
+		m.leave(ch)
+		ch.Moving, ch.Moved, ch.Again = ch.Motion, 0, false
 	} else if c, ok := m.clips[ch.Moving]; ok {
 		ch.Moved = m.next(c, ch.Moved, rate)
 	} else {
@@ -157,6 +157,20 @@ func (m *motion) advance(ch *Character, rate int) {
 		}
 	}
 	ch.Left, ch.LeftAt, ch.Fading = 0, 0, 0
+}
+
+// leave lets the motion that plays fade out from where it is. There is room
+// for one, so of two that go the one that shows more stays.
+func (m *motion) leave(ch *Character) {
+	c, ok := m.clips[ch.Moving]
+	if !ok {
+		return
+	}
+	n := m.shown(c, ch.Moved)
+	if l, ok := m.clips[ch.Left]; ok && n*m.fade(l) <= min(ch.Fading, m.shown(l, ch.LeftAt))*m.fade(c) {
+		return
+	}
+	ch.Left, ch.LeftAt, ch.Fading = ch.Moving, ch.Moved, n
 }
 
 // fade is how long a clip fades in and out, in 16.16 clip ticks.
@@ -201,7 +215,7 @@ func (m *motion) done(ch *Character) bool {
 		return true
 	}
 	clip := &m.rig.Clips[c]
-	return ch.Moving == ch.Motion && !clip.Loop && ch.Moved >= uint64(clip.Duration)*anim.One
+	return !ch.Again && ch.Moving == ch.Motion && !clip.Loop && ch.Moved >= uint64(clip.Duration)*anim.One
 }
 
 // err says what is wrong with the motion a character asks for.

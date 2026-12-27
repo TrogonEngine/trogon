@@ -63,6 +63,8 @@ type Character struct {
 	LeftAt uint64 `god3:"id=16,name=left_at,class=runtime"`
 	// Fading is how much of its fade Left has to go, in the unit of Moved.
 	Fading uint64 `god3:"id=17,name=fading,class=runtime"`
+	// Again makes the next tick start Motion from the beginning.
+	Again bool `god3:"id=18,name=again,class=runtime"`
 }
 
 // DefaultCharacter is a new Character: nobody, ready to play.
@@ -73,18 +75,7 @@ func (c *Character) Play(script core.Text) { c.Script, c.Cursor, c.Current = scr
 
 // PlayMotion starts a motion from the beginning, also one that plays
 // already.
-func (c *Character) PlayMotion(clip core.Text) {
-	c.leave()
-	c.Motion, c.Moved, c.Moving = clip, 0, 0
-}
-
-// leave lets the motion that plays fade out from where it is. There is room
-// for one, so of two that go the one with more of its fade left stays.
-func (c *Character) leave() {
-	if c.Moving != 0 && c.Moved > c.Fading {
-		c.Left, c.LeftAt, c.Fading = c.Moving, c.Moved, c.Moved
-	}
-}
+func (c *Character) PlayMotion(clip core.Text) { c.Motion, c.Again = clip, true }
 
 // Seek makes the next tick show the script at a cursor, and go on from there
 // if the character is playing. Past the end is the end.

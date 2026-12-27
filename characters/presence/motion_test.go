@@ -322,6 +322,35 @@ func TestLoopingMotionFadesOnce(t *testing.T) {
 	}
 }
 
+// A motion that shows less than the one that still fades out, such as one
+// that is over, does not cut it off when it goes too.
+func TestShortMotionKeepsLongFade(t *testing.T) {
+	m := stepRig(t, anim.Clip{Name: "sway", Duration: 60, Fade: 60, Loop: true}, anim.Clip{Name: "nod", Duration: 30})
+	pose, other := make(anim.Pose, 1), make(anim.Pose, 1)
+	for name, end := range map[string]func(*Character){
+		"cleared":      func(ch *Character) { ch.Motion = 0 },
+		"played again": func(ch *Character) { ch.PlayMotion(text("nod")) },
+		"stopped":      func(ch *Character) { ch.PlayMotion(0) },
+	} {
+		ch := &Character{Motion: text("sway")}
+		for range 100 {
+			m.advance(ch, 60)
+		}
+		ch.Motion = text("nod")
+		for !m.done(ch) {
+			m.advance(ch, 60)
+		}
+		m.pose(pose, other, ch)
+		before := pose[0].Position[0]
+		end(ch)
+		m.advance(ch, 60)
+		m.pose(pose, other, ch)
+		if x := pose[0].Position[0]; before < .4 || x < before-.02 || x > before {
+			t.Errorf("%s: from %v to %v in a tick", name, before, x)
+		}
+	}
+}
+
 // poses hashes where every joint of every character is in each tick, and
 // the state.
 func poses(t *testing.T, g *testRig, ticks int) (string, uint64) {

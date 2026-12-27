@@ -7,7 +7,7 @@
       "package": "github.com/trogonengine/trogon/characters/presence",
       "go_type": "Character",
       "version": 1,
-      "fingerprint": "c6e5347cdd52724e",
+      "fingerprint": "18b0d3d1eea81217",
       "fields": [
         {
           "id": 1,
@@ -109,6 +109,12 @@
           "id": 17,
           "name": "fading",
           "kind": "uint",
+          "class": "runtime"
+        },
+        {
+          "id": 18,
+          "name": "again",
+          "kind": "bool",
           "class": "runtime"
         }
       ]
