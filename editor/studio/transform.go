@@ -19,6 +19,7 @@ type transformRoot struct {
 	from, to     world.Transform
 	pose, parent world.GlobalTransform
 	parented     bool
+	sent         map[core.FieldID]bool // fields with a preview in the running copy
 }
 
 type transformPreview struct {
@@ -200,12 +201,20 @@ func (t *transformEdit) commit(e *studio, label string) error {
 		return fmt.Errorf("scene changed during transform")
 	}
 	var cmds []core.Command
-	for _, r := range t.roots {
+	for i := range t.roots {
+		r := &t.roots[i]
 		for _, field := range r.to.Schema().Fields {
 			old, _ := r.from.GetField(field.ID)
 			next, _ := r.to.GetField(field.ID)
-			if old != next {
+			// A value back at its start still replaces an earlier preview.
+			if old != next || r.sent[field.ID] {
 				cmds = append(cmds, core.SetField(r.id, world.TransformComponentID, field.ID, next))
+				if e.play != nil {
+					if r.sent == nil {
+						r.sent = map[core.FieldID]bool{}
+					}
+					r.sent[field.ID] = true
+				}
 			}
 		}
 	}
