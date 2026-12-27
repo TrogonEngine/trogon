@@ -209,6 +209,9 @@ func TestMaterialXNodes(t *testing.T) {
 		{"mix", f("fg", 1) + f("bg", 0) + f("mix", .3), .3},
 		{"screen", f("fg", .5) + f("bg", .5), .75},
 		{"overlay", f("fg", .25) + f("bg", .5), .25},
+		{"burn", f("fg", .75) + f("bg", .5), 1. / 3},
+		{"burn", f("fg", .01) + f("bg", .5), 0},
+		{"burn", f("fg", 0) + f("bg", .5), 0},
 		{"difference", f("fg", .25) + f("bg", .5), .25},
 		{"ifgreater", f("value1", 1) + f("value2", 1) + f("in1", .1) + f("in2", .9), .9},
 		{"ifgreatereq", f("value1", 1) + f("value2", 1) + f("in1", .1) + f("in2", .9), .1},
@@ -601,15 +604,20 @@ func TestMaterialXErrors(t *testing.T) {
 		body string
 		want error
 	}{
-		"not XML":         {"<materialx", assets.ErrCorrupt},
-		"another root":    {`<html><materialx/></html>`, assets.ErrCorrupt},
-		"no material":     {`<add name="a" type="float"/>`, assets.ErrUnsupported},
-		"another shader":  {`<disney_principled name="S" type="surfaceshader"/>` + mxSurface, assets.ErrUnsupported},
-		"no such node":    {shader(`<input name="roughness" type="float" nodename="none"/>`), assets.ErrCorrupt},
-		"a bad number":    {shader(`<input name="roughness" type="float" value="rough"/>`), assets.ErrCorrupt},
-		"a missing image": {`<image name="A" type="float"><input name="file" type="filename" value="none.png"/></image>` + shader(`<input name="roughness" type="float" nodename="A"/>`), fs.ErrNotExist},
-		"a cycle":         {`<invert name="A" type="float"><input name="in" type="float" nodename="B"/></invert><invert name="B" type="float"><input name="in" type="float" nodename="A"/></invert>` + shader(`<input name="roughness" type="float" nodename="A"/>`), assets.ErrCorrupt},
-		"deep nesting":    {deep + shader(""), assets.ErrCorrupt},
+		"not XML":           {"<materialx", assets.ErrCorrupt},
+		"another root":      {`<html><materialx/></html>`, assets.ErrCorrupt},
+		"no material":       {`<add name="a" type="float"/>`, assets.ErrUnsupported},
+		"another shader":    {`<disney_principled name="S" type="surfaceshader"/>` + mxSurface, assets.ErrUnsupported},
+		"no such node":      {shader(`<input name="roughness" type="float" nodename="none"/>`), assets.ErrCorrupt},
+		"a bad number":      {shader(`<input name="roughness" type="float" value="rough"/>`), assets.ErrCorrupt},
+		"a missing image":   {`<image name="A" type="float"><input name="file" type="filename" value="none.png"/></image>` + shader(`<input name="roughness" type="float" nodename="A"/>`), fs.ErrNotExist},
+		"a cycle":           {`<invert name="A" type="float"><input name="in" type="float" nodename="B"/></invert><invert name="B" type="float"><input name="in" type="float" nodename="A"/></invert>` + shader(`<input name="roughness" type="float" nodename="A"/>`), assets.ErrCorrupt},
+		"a graph of itself": {`<nodegraph name="G"><output name="out" type="float" nodegraph="G"/></nodegraph>` + shader(`<input name="roughness" type="float" nodegraph="G"/>`), assets.ErrCorrupt},
+		"graphs in a circle": {`<nodegraph name="G"><output name="out" type="float" nodegraph="H"/></nodegraph><nodegraph name="H"><output name="out" type="float" nodegraph="G"/></nodegraph>` +
+			shader(`<input name="roughness" type="float" nodegraph="G"/>`), assets.ErrCorrupt},
+		"a graph fed by itself": {`<nodegraph name="G"><input name="a" type="float" nodegraph="G"/><output name="out" type="float" interfacename="a"/></nodegraph>` +
+			shader(`<input name="roughness" type="float" nodegraph="G"/>`), assets.ErrCorrupt},
+		"deep nesting": {deep + shader(""), assets.ErrCorrupt},
 	} {
 		if _, err := importMTLX(t, c.body, "", nil); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
