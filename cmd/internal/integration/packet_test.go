@@ -5,29 +5,20 @@ import (
 	"testing"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
 )
 
 // TestPacketPointerFree walks the frame packet's types. The packet itself
 // holds slices; nothing it lists may hold a pointer, so a packet can never
 // lead the renderer back into the simulation, and the garbage collector
-// has nothing to scan in its arrays. The exceptions are the baked
-// environment and irradiance and the map of the clouds, assets that do not
-// change while any packet uses them.
+// has nothing to scan in its arrays. The baked lighting and both cloud maps
+// are immutable assets for the lifetime of each packet.
 func TestPacketPointerFree(t *testing.T) {
-	baked := map[string]bool{"Environment.IBL": true, "Environment.Irradiance": true, "Environment.CloudCover.Map": true}
 	packet := reflect.TypeFor[gfx.FramePacket]()
 	for f := range packet.Fields() {
 		typ := f.Type
 		if typ.Kind() == reflect.Slice {
 			typ = typ.Elem()
-		}
-		if typ == reflect.TypeFor[gfx.Environment]() {
-			for g := range typ.Fields() {
-				if path := pointerIn(g.Type, "Environment."+g.Name); path != "" && !baked[path] {
-					t.Errorf("%s holds a pointer", path)
-				}
-			}
-			continue
 		}
 		if path := pointerIn(typ, "FramePacket."+f.Name); path != "" {
 			t.Errorf("%s holds a pointer", path)
@@ -37,11 +28,35 @@ func TestPacketPointerFree(t *testing.T) {
 	if pointerIn(reflect.TypeFor[bad](), "bad") != "bad.A[].Name" {
 		t.Error("the walk missed a string")
 	}
+	type badCover struct {
+		Map   *gfx.CloudMap
+		Other *gfx.CloudMap
+	}
+	const cover = "FramePacket.Environment.UpperCloudCover"
+	if pointerIn(reflect.TypeFor[badCover](), cover) != cover+".Other" {
+		t.Error("the walk missed a pointer after a cloud map")
+	}
+	if pointerIn(reflect.TypeFor[*int](), cover+".Map") == "" {
+		t.Error("the walk accepted a different pointer type for a cloud map")
+	}
 }
 
-// pointerIn returns the path of the first part of typ that holds a
-// pointer, or "".
+// pointerIn returns the first pointer outside the immutable assets, or "".
 func pointerIn(typ reflect.Type, path string) string {
+	switch path {
+	case "FramePacket.Environment.IBL":
+		if typ == reflect.TypeFor[*ibl.Map]() {
+			return ""
+		}
+	case "FramePacket.Environment.Irradiance":
+		if typ == reflect.TypeFor[*gfx.IrradianceVolume]() {
+			return ""
+		}
+	case "FramePacket.Environment.CloudCover.Map", "FramePacket.Environment.UpperCloudCover.Map":
+		if typ == reflect.TypeFor[*gfx.CloudMap]() {
+			return ""
+		}
+	}
 	switch typ.Kind() {
 	case reflect.Array:
 		return pointerIn(typ.Elem(), path+"[]")
