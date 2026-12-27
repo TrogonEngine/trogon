@@ -27,7 +27,10 @@ import (
 // gogpu keeps one callback per event, so the plugin owns these slots; a
 // UI library that needs the same events gets them from core.Input.
 func (p *Plugin) bindInput(in *core.Input) *windowInput {
-	es := p.gp.EventSource()
+	return p.bindEvents(p.gp.EventSource(), in)
+}
+
+func (p *Plugin) bindEvents(es gpucontext.EventSource, in *core.Input) *windowInput {
 	w := &windowInput{in: in}
 	push := w.push
 	p.touch = touches{pad: p.cfg.TouchPad, noMouse: p.cfg.NoTouchMouse, push: push}
@@ -103,7 +106,11 @@ func (p *Plugin) bindInput(in *core.Input) *windowInput {
 			x = 1
 		}
 		push(core.InputEvent{Kind: core.InputFocus, X: x})
-		p.touch.release()
+		if !focused {
+			// The game releases everything itself when the focus goes, but not
+			// when it comes: the touch that brought it is still down then.
+			p.touch.release()
+		}
 		p.pads.setFocus(focused)
 	})
 	return w
