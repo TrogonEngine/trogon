@@ -341,8 +341,8 @@ func (a *animator) animate(e world.Entity) bool {
 		}
 		l := &pose[i]
 		at[i] = world.Compose(up, world.Transform{Position: l.Position, Rotation: l.Rotation, Scale: l.Scale})
-		if g := a.find(&k.joints[i], pieceID(JointPiece, id, j.seed)); g != nil {
-			*g = at[i]
+		if a.find(&k.joints[i], pieceID(JointPiece, id, j.seed)) {
+			a.store.Place(k.joints[i], at[i])
 		}
 	}
 	for i := range pre.parts {
@@ -350,22 +350,23 @@ func (a *animator) animate(e world.Entity) bool {
 		if m.attach < 0 {
 			continue
 		}
-		g := a.find(&k.part[i], pieceID(PartPiece, id, m.seed))
-		if l := a.local.Get(k.part[i]); g != nil && l != nil {
-			*g = world.Compose(at[m.attach], *l)
+		if !a.find(&k.part[i], pieceID(PartPiece, id, m.seed)) {
+			continue
+		}
+		if l := a.local.Get(k.part[i]); l != nil {
+			a.store.Place(k.part[i], world.Compose(at[m.attach], *l))
 		}
 	}
 	return true
 }
 
-// find returns where a piece is in the world, to write, nil for a piece
-// that is gone. It looks the piece up again when its handle is stale.
-func (a *animator) find(e *world.Entity, id uuid.UUID) *world.GlobalTransform {
-	if !a.store.Alive(*e) || a.store.ID(*e) != id {
-		var ok bool
-		if *e, ok = a.store.Lookup(id); !ok {
-			return nil
-		}
+// find looks a piece up again when its handle is stale, and reports whether
+// it is there.
+func (a *animator) find(e *world.Entity, id uuid.UUID) bool {
+	if a.store.Alive(*e) && a.store.ID(*e) == id {
+		return true
 	}
-	return a.global.Get(*e)
+	var ok bool
+	*e, ok = a.store.Lookup(id)
+	return ok
 }

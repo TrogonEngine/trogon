@@ -133,9 +133,17 @@ type Store interface {
 	// that has not been propagated. It is derived data: never stored,
 	// never hashed.
 	Previous(e Entity) (GlobalTransform, bool)
+	// Place writes e's world.global_transform, for a system that poses an
+	// entity after the tick's Propagate, such as the joints of a character
+	// whose world.transform stays at rest. If that Propagate found no
+	// previous pose to blend from, at becomes the previous pose too: after a
+	// write through a pointer rendering would blend from the pose that
+	// Propagate composed. It does nothing for an entity that is dead or has
+	// no world.global_transform.
+	Place(e Entity, at GlobalTransform)
 	// Changes returns a counter of changes a reader of the store can see.
 	// It grows with every spawn, destroy, component added or removed,
-	// field written by the command bus or a [CommandBuffer], teleport,
+	// field written by the command bus or a [CommandBuffer], teleport, Place,
 	// [Store.HierarchyChanged], [Store.Touch] and [Write] view made (a
 	// system that asks to write may write), and when a Propagate finds a
 	// world.global_transform that differs from the one it replaces (so a
