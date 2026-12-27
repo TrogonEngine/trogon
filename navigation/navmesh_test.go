@@ -359,6 +359,35 @@ func TestMeshShapes(t *testing.T) {
 	checkWalk(t, m, &q, path)
 }
 
+// A mesh mirrored by its scale keeps its floor on top, as in glTF.
+func TestMeshMirrored(t *testing.T) {
+	// A slab: top at 1, underside at -1.
+	s := nav.Solid{Shape: nav.SolidMesh, Indices: []int32{0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6}}
+	for _, y := range []float64{1, -1} {
+		for _, c := range [4]vec{{X: -5, Z: -5}, {X: -5, Z: 5}, {X: 5, Z: 5}, {X: 5, Z: -5}} {
+			s.Vertices = append(s.Vertices, vec{X: c.X, Y: y, Z: c.Z})
+		}
+	}
+	x, y, z := vec{X: 1}, vec{Y: 1}, vec{Z: 1}
+	for name, axes := range map[string][3]vec{
+		"as it is":         {},
+		"mirrored in X":    {{X: -1}, y, z},
+		"mirrored in Z":    {x, y, {Z: -2}},
+		"turned by scales": {{X: -1}, y, {Z: -1}},
+	} {
+		s.Transform = nav.Transform{Axes: axes, Origin: vec{X: 6, Z: 6}}
+		cfg := meshConfig(12)
+		cfg.Bounds.Min.Y = -3
+		m := bake(t, cfg, s)
+		if _, at, ok := m.Nearest(vec{X: 6, Y: 1, Z: 6}, vec{X: 1, Y: .3, Z: 1}); !ok || math.Abs(at.Y-1) > .2 {
+			t.Errorf("%s: no ground on top", name)
+		}
+		if _, at, ok := m.Nearest(vec{X: 6, Y: -1, Z: 6}, vec{X: 1, Y: .3, Z: 1}); ok {
+			t.Errorf("%s: ground under the slab at %v", name, at)
+		}
+	}
+}
+
 // A random field of crates, steps and walls on a few tiles.
 func crates(seed uint64, size float64) []nav.Solid {
 	r := rand.New(rand.NewPCG(seed, 7))
