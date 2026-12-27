@@ -517,6 +517,7 @@ type compact struct {
 	first  []int32 // per column, the index of its first span; one more at the end
 	spans  []cspan
 	border int32
+	next   uint32 // the first free region id
 }
 
 func (c *compact) neighbour(x, z int32, s *cspan, dir int) int32 {
@@ -725,5 +726,93 @@ func (c *compact) regions() error {
 			}
 		}
 	}
+	c.next = id
 	return nil
+}
+
+// split cuts the regions whose polygons stray more than rise layers from the
+// ground in four, at the place where they stray most, so that a corner of
+// the next outlines lies there. It reports whether it cut any. Regs holds the
+// region of each polygon.
+func (c *compact) split(td *tileData, regs []uint32, rise float64) (bool, error) {
+	type cut struct {
+		by                     float64
+		x, z                   int32
+		minX, maxX, minZ, maxZ int32
+	}
+	var cuts []cut
+	of := map[uint32]int{} // the cut of each region
+	for pi := range td.polys {
+		p, box, reg := &td.polys[pi], td.boxes[pi], regs[pi]
+		for z := box[2]; z < box[5]; z++ {
+			for x := box[0]; x < box[3]; x++ {
+				at := Vec3{X: float64(td.ox+x) + 0.5, Z: float64(td.oz+z) + 0.5}
+				if !td.holds(p, at) {
+					continue
+				}
+				y, by := td.height(p, at), math.Inf(1)
+				col := (z+c.border)*c.w + x + c.border
+				for i := c.first[col]; i < c.first[col+1]; i++ {
+					if s := &c.spans[i]; s.reg == reg {
+						by = min(by, math.Abs(y-float64(s.y)))
+					}
+				}
+				if by <= rise || math.IsInf(by, 1) {
+					continue
+				}
+				k, ok := of[reg]
+				if !ok {
+					k = len(cuts)
+					of[reg] = k
+					cuts = append(cuts, cut{minX: c.w, minZ: c.d})
+				}
+				if u := &cuts[k]; by > u.by {
+					u.by, u.x, u.z = by, x+c.border, z+c.border
+				}
+			}
+		}
+	}
+	if len(cuts) == 0 {
+		return false, nil
+	}
+	each := func(f func(x, z int32, s *cspan, u *cut, k int)) {
+		for z := c.border; z < c.d-c.border; z++ {
+			for x := c.border; x < c.w-c.border; x++ {
+				col := z*c.w + x
+				for i := c.first[col]; i < c.first[col+1]; i++ {
+					if k, ok := of[c.spans[i].reg]; ok {
+						f(x, z, &c.spans[i], &cuts[k], k)
+					}
+				}
+			}
+		}
+	}
+	each(func(x, z int32, _ *cspan, u *cut, _ int) {
+		u.minX, u.maxX, u.minZ, u.maxZ = min(u.minX, x), max(u.maxX, x), min(u.minZ, z), max(u.maxZ, z)
+	})
+	// A cut before the first cell leaves nothing on that side: cut after it.
+	done := false
+	for k := range cuts {
+		u := &cuts[k]
+		done = done || u.minX < u.maxX || u.minZ < u.maxZ
+		u.x, u.z = max(u.x, u.minX+1), max(u.z, u.minZ+1)
+	}
+	if c.next+uint32(3*len(cuts)) >= regBorder {
+		return false, fmt.Errorf("a tile has more than %d regions", regBorder)
+	}
+	first := c.next
+	each(func(x, z int32, s *cspan, u *cut, k int) {
+		part := uint32(0)
+		if x >= u.x {
+			part++
+		}
+		if z >= u.z {
+			part += 2
+		}
+		if part > 0 {
+			s.reg = first + uint32(3*k) + part - 1
+		}
+	})
+	c.next += uint32(3 * len(cuts))
+	return done, nil
 }

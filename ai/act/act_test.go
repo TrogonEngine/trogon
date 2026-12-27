@@ -320,37 +320,42 @@ func TestSearchLimit(t *testing.T) {
 	}
 }
 
-// A chase over a ridge keeps to the ground, so it can plan again on top of it
+// A chase over a hill keeps to the ground, so it can plan again on top of it
 // when its target moves.
 func TestMeshHill(t *testing.T) {
-	const n = 41
-	heights := make([]float64, n*n)
-	for i := range heights {
-		heights[i] = max(0, 4-.5*math.Abs(float64(i%n)*.5-10))
-	}
-	mesh, err := nav.BakeMesh(nav.MeshConfig{
-		Bounds:   nav.Bounds{Min: nav.Vec3{Y: -1}, Max: nav.Vec3{X: 20, Y: 8, Z: 20}},
-		CellSize: .1, CellHeight: .1, AgentRadius: .3, AgentHeight: 1.8, MaxClimb: .35, MaxSlope: math.Pi / 4,
-	}, []nav.Solid{{Shape: nav.SolidGround, Spacing: .5, Width: n, Depth: n, Heights: heights}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	foe := mgl32.Vec3{19, 0, 10}
-	r := start(t, &act.Mesh{Mesh: mesh}, mgl32.Vec3{1, 0, 10}, behave.Do("chase", behave.With{"target": uuid.UUID{7}, "speed": 3}))
-	r.a.guide.Locate = func(uuid.UUID) (mgl32.Vec3, bool) {
-		at := r.a.body.At
-		if at[0] >= 10 {
-			foe = mgl32.Vec3{19, 0, 18}
+	for name, height := range map[string]func(x, z float64) float64{
+		"ridge": func(x, z float64) float64 { return max(0, 4-.5*math.Abs(x-10)) },
+		// Inside one tile, where no outline shows it.
+		"round": func(x, z float64) float64 { return 3 * math.Exp(-((x-10)*(x-10)+(z-10)*(z-10))/20) },
+	} {
+		const n = 41
+		heights := make([]float64, n*n)
+		for i := range heights {
+			heights[i] = height(float64(i%n)*.5, float64(i/n)*.5)
 		}
-		p := nav.Vec3{X: float64(at[0]), Y: float64(at[1]), Z: float64(at[2])}
-		if _, ground, ok := mesh.Nearest(p, nav.Vec3{X: .1, Y: 5, Z: .1}); !ok || math.Abs(ground.Y-p.Y) > .25 {
-			t.Fatalf("at %v, off the ground at %v", at, ground)
+		mesh, err := nav.BakeMesh(nav.MeshConfig{
+			Bounds:   nav.Bounds{Min: nav.Vec3{Y: -1}, Max: nav.Vec3{X: 20, Y: 8, Z: 20}},
+			CellSize: .1, CellHeight: .1, AgentRadius: .3, AgentHeight: 1.8, MaxClimb: .35, MaxSlope: math.Pi / 4, TileSize: 200,
+		}, []nav.Solid{{Shape: nav.SolidGround, Spacing: .5, Width: n, Depth: n, Heights: heights}})
+		if err != nil {
+			t.Fatal(err)
 		}
-		return foe, true
-	}
-	r.until(behave.Success)
-	if d := dist(r.a.body.At, foe); d > .5 {
-		t.Errorf("stopped %v m away", d)
+		foe := mgl32.Vec3{19, 0, 10}
+		r := start(t, &act.Mesh{Mesh: mesh}, mgl32.Vec3{1, 0, 10}, behave.Do("chase", behave.With{"target": uuid.UUID{7}, "speed": 3}))
+		r.a.guide.Locate = func(uuid.UUID) (mgl32.Vec3, bool) {
+			at := r.a.body.At
+			if at[0] >= 10 {
+				foe = mgl32.Vec3{19, 0, 18}
+			}
+			if off := float64(at[1]) - height(float64(at[0]), float64(at[2])); math.Abs(off) > .6 {
+				t.Fatalf("%s: at %v, %v m off the ground", name, at, off)
+			}
+			return foe, true
+		}
+		r.until(behave.Success)
+		if d := dist(r.a.body.At, foe); d > .5 {
+			t.Errorf("%s: stopped %v m away", name, d)
+		}
 	}
 }
 
