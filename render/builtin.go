@@ -395,7 +395,7 @@ func (p shadowPass) Encode(ctx *gfx.PassContext) error {
 			c.Draw(6, 1, 0, 0)
 		}
 		skipped := r.stats.SkippedDraws
-		glass := r.frame.GlassInfo[0] > 0 && (layer < base || layer >= sunPageStart && layer < moonStart) ||
+		glass := r.frame.GlassInfo[0] > 0 && (layer < t.cascades || layer >= sunPageStart && layer < moonStart) ||
 			r.frame.GlassInfo[1] > 0 && layer >= moonStart
 		r.drawCasters(t.shadowVP[layer], t.shadowReach[layer], skip, gpu, glass)
 		*entry = shadowLayer{vp: sp.ViewProj, reach: sp.Reach, skip: skip, uniform: uniform, valid: cache.enabled && skipped == r.stats.SkippedDraws}
