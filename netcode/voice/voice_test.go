@@ -251,6 +251,44 @@ func TestTalkerNewSession(t *testing.T) {
 	}
 }
 
+// However many pieces are lost, what comes after them is heard, and the lost
+// ones take as long as they would have.
+func TestTalkerGap(t *testing.T) {
+	const before, after = 30, 6
+	for _, delay := range []int{1, DefaultDelay, 8, 32} {
+		for lost := range 25 {
+			e, v := &Encoder{Gate: -1}, NewTalker(delay)
+			var out []float32
+			for i := range before + lost + after {
+				for _, p := range pieces(e, speech(Frame, i*Frame)) {
+					if i < before || i >= before+lost {
+						v.Push(p)
+					}
+				}
+				out = append(out, play(v, Frame, Rate)...)
+			}
+			e.Stop(func(p []byte) { v.Push(p) })
+			out = append(out, play(v, (delay+3)*Frame, Rate)...)
+
+			heard, last := 0, 0
+			for i := before + delay; i < len(out)/Frame; i++ {
+				if level(out[i*Frame:(i+1)*Frame]) > .1 {
+					heard, last = heard+1, i
+				}
+			}
+			if heard != after {
+				t.Errorf("delay %d, %d lost: %d loud pieces after them, want %d", delay, lost, heard, after)
+			}
+			if want := before + lost + after + delay - 1; last != want {
+				t.Errorf("delay %d, %d lost: the end is played at %d, want %d", delay, lost, last, want)
+			}
+			if v.Talking() {
+				t.Errorf("delay %d, %d lost: it does not end", delay, lost)
+			}
+		}
+	}
+}
+
 // The two computers' clocks differ. The delay must not grow.
 func TestDrift(t *testing.T) {
 	for _, rate := range []int{47800, 48200} {
