@@ -7,7 +7,7 @@
 //	look_around  ticks, angle                        turn left and right by angle, in radians
 //
 // They end in success where they say, and in failure when no route leads
-// there. A closest of true makes go_to succeed at the end of a route that gets
+// there or the search for one runs into its limit. A closest of true makes go_to succeed at the end of a route that gets
 // only near its point. A chase goes as near as it can and fails at the end of
 // such a route. Speeds are in metres per second and 1.5 by default;
 // reach is how near is there, 0.25 m by default.

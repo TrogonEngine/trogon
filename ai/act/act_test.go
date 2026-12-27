@@ -257,6 +257,26 @@ func TestGoalAgainstWall(t *testing.T) {
 	}
 }
 
+// The way around this wall is longer than the search goes by default.
+func TestSearchLimit(t *testing.T) {
+	g := floor(t, 300, 300, nav.Rect{Min: nav.Cell{X: 150, Z: 0}, Max: nav.Cell{X: 150, Z: 290}})
+	from, to := g.World(nav.Point{X: 100, Z: 20}), g.World(nav.Point{X: 200, Z: 20})
+	walks := map[string]behave.Node{
+		"go_to":  behave.Do("go_to", behave.With{"to": to}),
+		"patrol": behave.Do("patrol", behave.With{"stop": "$stop"}),
+	}
+	for name, root := range walks {
+		for limit, want := range map[int]behave.Status{0: behave.Failure, 90_000: behave.Running} {
+			g.Limit = limit
+			r := start(t, g, from, root)
+			r.a.body.Patrol = []mgl32.Vec3{to, from}
+			if s := r.step(); s != want {
+				t.Errorf("%s with limit %d: %v, want %v", name, limit, s, want)
+			}
+		}
+	}
+}
+
 // Two bodies in a crowd walk through each other's place without touching.
 func TestCrowd(t *testing.T) {
 	grid := room(t)

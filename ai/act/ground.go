@@ -21,6 +21,10 @@ type Grid struct {
 	Origin  mgl32.Vec3 // the centre of cell 0, 0, on the ground
 	Size    float64    // of a cell, in metres
 	Profile nav.Profile
+	// Limit bounds the cells a search expands, 0 for nav.MaxExpansions. An
+	// action fails when its search runs out, so raise it for long detours on
+	// large grids.
+	Limit int
 }
 
 // Point converts a place in the world to cells.
@@ -36,7 +40,7 @@ func (g *Grid) World(p nav.Point) mgl32.Vec3 {
 // Route implements [Ground].
 func (g *Grid) Route(from, to mgl32.Vec3, dst []mgl32.Vec3) ([]mgl32.Vec3, bool, bool) {
 	a, b := g.Point(from), g.Point(to)
-	path := g.Grid.Query(nav.Query{Start: a.Cell(), Goal: b.Cell(), Profile: g.Profile, Closest: true})
+	path := g.Grid.Query(nav.Query{Start: a.Cell(), Goal: b.Cell(), Profile: g.Profile, Closest: true, Limit: g.Limit})
 	if len(path.Cells) == 0 {
 		return dst, false, false
 	}

@@ -136,6 +136,8 @@ In each tick call `Guide.Begin`, step the trees, then move the bodies with one o
 
 The `Guide` limits how many routes are searched in a tick, 16 by default. An agent that has to wait for its first route stands still. Use a `limit` node to bound a walk that another body can obstruct. Bodies walk straight across the links of a grid or mesh. That suits doors; exclude ladders and jumps with the profile.
 
+An action also fails when its search runs out. For long detours on large grids raise `Grid.Limit`, or `Mesh.Query.Limit` on a mesh.
+
 ### When a door closes
 
 Keep the grid from immediately before each `WithDoor` call. After installing the new grid and before stepping the trees, check each body that uses this ground. For example, with an `*act.Grid` called `ground` and a slice of bodies:
