@@ -59,11 +59,13 @@ type game struct{core.BasePlugin}
 func(game)ID()string{return "test.game"}
 func(game)Shutdown(*core.App)error{return os.WriteFile("stopped-"+strconv.Itoa(os.Getpid()),[]byte(os.Getenv("TROGON_SCENE")),0600)}
 func main(){
+ println("loaded the level")
  a:=core.NewApp(game{})
  if err:=preview.Run(a,func(img *image.RGBA)error{
  img.Pix[0]=11
  if a.Input().Snapshot().Down(core.DeviceKeyboard,4){img.Pix[1]=55}else{img.Pix[1]=0}
  if a.Input().Snapshot().Down(core.DeviceKeyboard,5){panic("child crash")}
+ if a.Input().Snapshot().Down(core.DeviceKeyboard,6){a.RequestQuit()}
  return nil
  });err!=nil{panic(err)}
 }
@@ -185,12 +187,20 @@ func TestLiveBuild(t *testing.T) {
 		return s.PID != first.PID && s.PID != 0 && i != nil && i.Pix[0] == 22 && i.Pix[1] == 55
 	})
 	h.Input(core.InputEvent{Kind: core.InputPress, Code: 5})
-	wait("crash contained", func(s Status, i *image.RGBA) bool { return s.PID == 0 && strings.Contains(s.Problem, "child crash") })
+	wait("crash contained", func(s Status, i *image.RGBA) bool {
+		return s.PID == 0 && strings.HasPrefix(s.Problem, "game stopped: panic: child crash")
+	})
 	h.Input(core.InputEvent{Kind: core.InputReset})
 	save(source)
 	last := wait("recovered", func(s Status, i *image.RGBA) bool {
 		return s.PID != 0 && s.PID != second.PID && i != nil && i.Pix[0] == 11
 	})
+	h.Input(core.InputEvent{Kind: core.InputPress, Code: 6})
+	if s := wait("quit", func(s Status, i *image.RGBA) bool { return s.PID == 0 }); !s.Ended || s.Problem != "" {
+		t.Fatalf("a game may quit: %+v", s)
+	}
+	save(strings.Replace(source, "=11", "=33", 1))
+	last = wait("again", func(s Status, i *image.RGBA) bool { return s.PID != 0 && !s.Ended && i != nil && i.Pix[0] == 33 })
 	if err := h.Close(); err != nil || !h.Done() {
 		t.Fatal(err)
 	}

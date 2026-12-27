@@ -27,6 +27,7 @@ type Status struct {
 	Building       bool
 	Build, Startup time.Duration
 	Problem        string
+	Ended          bool             // the game quit by itself, and nothing went wrong
 	Workers        []control.Status // immutable frame snapshot
 }
 
@@ -37,6 +38,8 @@ func (s Status) String() string {
 			return fmt.Sprintf("Keeping PID %d · %s", s.PID, s.Problem)
 		}
 		return "Go preview · " + s.Problem
+	case s.Ended:
+		return "The game has ended"
 	case s.Building:
 		if s.PID != 0 {
 			return fmt.Sprintf("Rebuilding · PID %d running", s.PID)
@@ -276,7 +279,7 @@ func (h *Host) failed(err error) {
 func (h *Host) build(ctx context.Context) {
 	h.mu.Lock()
 	h.status.Building = true
-	h.status.Problem = ""
+	h.status.Problem, h.status.Ended = "", false
 	size := h.size
 	h.mu.Unlock()
 	var (
@@ -378,7 +381,9 @@ func (h *Host) frames(ctx context.Context, g *game) error {
 				h.status.Workers = nil
 				h.command = framepipe.Command{}
 				h.sending = false
-				h.status.Problem = g.diagnostic("game stopped", err).Error()
+				if h.status.Ended = g.ended(err); !h.status.Ended {
+					h.status.Problem = g.diagnostic("game stopped", err).Error()
+				}
 			}
 			h.mu.Unlock()
 			return nil
