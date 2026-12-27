@@ -594,7 +594,8 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                         f.x=dot(reflected_rgb,vec3<f32>(0.33333333));
                     }
                     if separate && !in_scatter {passes[min(bounce,1u)]+=beta*glow;}
-                    if bounce==0u {emissive+=beta*glow;} else {indirect+=beta*glow;}
+                    let shine=beta*glow;
+                    if bounce==0u {emissive+=shine;} else {indirect+=shine;}
                     // Reserve samples for both lobes, then compensate
                     // for the actual selection probability. The exit
                     // interface subdivides only the ranks that reached it.
@@ -617,6 +618,12 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                         beta*=polar_interface(d,exit.dir,facet,eta,sheet,reflect_ray);
                     }
                     if camera_hit && exit.through && bounce+1u<limit {
+                        if any(shine!=vec3<f32>(0.0)) {
+                            // The face glows in front of all that shows
+                            // through it, and covers nothing.
+                            deep_push(deep_depth,deep_depth,vec4<f32>(shine,0.0));
+                            deep_light+=shine;
+                        }
                         deep_camera=true;
                         deep_depth=RT_FAR;
                     }
