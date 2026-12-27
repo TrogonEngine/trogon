@@ -283,8 +283,10 @@ func (a *Achievements) dirty() bool {
 }
 
 // Send reports progress to the service and takes over what the player reached
-// on another computer, which Next does not return. On an error everything
-// stays queued.
+// on another computer, which Next does not return. An achievement that is at its
+// goal there and not unlocked, such as one whose statistic grew in another way,
+// is unlocked here, and the next Send reports it. On an error everything stays
+// queued.
 func (a *Achievements) Send(ctx context.Context, service AchievementService) error {
 	account := service.Account()
 	if account == "" {
@@ -321,6 +323,7 @@ func (a *Achievements) Send(ctx context.Context, service AchievementService) err
 		}
 		if r != (record{}) {
 			a.list[p.ID] = r
+			a.raise(d, r.Value)
 		}
 		s := a.sent[p.ID]
 		if s.Value = max(s.Value, p.Value); s.Unlocked.IsZero() {

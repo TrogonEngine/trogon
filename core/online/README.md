@@ -70,7 +70,7 @@ Definitions are data.
 
 Simulation code may report progress but must not read it, because it differs between players.
 
-Progress is written to the `achievements` folder beside the saves within a few seconds and when the game ends. It is sent at once and then at most once a minute. Offline it waits, also over a restart. What the player reached on another computer arrives without a message.
+Progress is written to the `achievements` folder beside the saves within a few seconds and when the game ends. It is sent at once and then at most once a minute. Offline it waits, also over a restart. What the player reached on another computer arrives without a message. A value that is at the goal in the service, without the achievement unlocked there, unlocks it here with a message and is sent back.
 
 ## Connect a store
 

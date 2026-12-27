@@ -606,6 +606,27 @@ func TestAchievementsOffline(t *testing.T) {
 	}
 }
 
+// A Steam statistic can be at the goal without the achievement unlocked.
+func TestServiceAtTheGoal(t *testing.T) {
+	service, defs := local(t), definitions(t)
+	if _, err := service.Report(t.Context(), []online.Progress{{ID: "crabs", Value: 12, Goal: 10}}); err != nil {
+		t.Fatal(err)
+	}
+	a := achievements(t, t.TempDir(), defs)
+	do(t, a.Reach("crabs", 4), a.Send(t.Context(), service))
+	if crabs := a.All()[1]; crabs.Value != 10 || crabs.Unlocked.IsZero() || !a.Pending() {
+		t.Errorf("%+v, pending %t", crabs, a.Pending())
+	}
+	if got := shown(a); !slices.Equal(got, []string{"Crab friend"}) {
+		t.Error("shown:", got)
+	}
+	do(t, a.Send(t.Context(), service))
+	known, err := service.Report(t.Context(), nil)
+	if err != nil || len(known) != 1 || known[0].Unlocked.IsZero() || a.Pending() || shown(a) != nil {
+		t.Errorf("the service knows %+v, %v, pending %t", known, err, a.Pending())
+	}
+}
+
 // game is an app with both plugins.
 type game struct {
 	*testing.T
