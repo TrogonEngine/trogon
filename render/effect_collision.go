@@ -46,10 +46,18 @@ func (r *Renderer) effectSolids(p *gfx.FramePacket, e *gfx.GPUEmitter) (out [8]g
 		if at == len(out) {
 			continue
 		}
+		// The parts of a model all have the box of its whole mesh.
+		solid, known := gfx.ParticleCollider{Center: b.center, Half: b.half}, false
+		for k := at - 1; k >= fixed && distances[k] == d2; k-- {
+			known = known || out[k] == solid
+		}
+		if known {
+			continue
+		}
 		n = min(len(out), n+1)
 		copy(out[at+1:n], out[at:n-1])
 		copy(distances[at+1:n], distances[at:n-1])
-		out[at] = gfx.ParticleCollider{Center: b.center, Half: b.half}
+		out[at] = solid
 		distances[at] = d2
 	}
 	return
