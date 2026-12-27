@@ -202,7 +202,10 @@ func (t *trailField) prepare(r *Renderer, p *gfx.FramePacket) error {
 	}
 	f := &p.Trails
 	if t.side == 0 || f.Size == 0 {
-		t.on = false
+		if t.on {
+			t.on = false
+			t.version++
+		}
 		return nil
 	}
 	// Stamps that end below the last used one come from a new recorder. One
@@ -296,6 +299,7 @@ func (t *trailField) prepare(r *Renderer, p *gfx.FramePacket) error {
 	index, err := r.dev.Submit(c)
 	if err != nil {
 		t.on = false // begin again
+		t.version++
 		return err
 	}
 	r.last = index

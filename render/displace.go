@@ -125,6 +125,7 @@ type displacedDraw struct {
 	model     mgl32.Mat4
 	epoch     uint64 // of the views the levels are for
 	trails    uint64 // the version of the tracks it shows
+	picture   uint64 // the version of a height map that changes
 	pressure  float32
 	levels    []uint8
 	next      []uint8
@@ -251,6 +252,9 @@ func (s *displacements) prepare(r *Renderer, p *gfx.FramePacket) ([]gfx.Instance
 	if len(s.draws) == 0 {
 		return nil, nil
 	}
+	if err := s.redraw(r); err != nil {
+		return nil, err
+	}
 	if err := s.fit(r); err != nil {
 		return nil, err
 	}
@@ -314,6 +318,34 @@ func (s *displacements) prepare(r *Renderer, p *gfx.FramePacket) ([]gfx.Instance
 		}
 	}
 	return s.list, nil
+}
+
+// redraw cuts again where a height map that changes has another picture.
+// The cut reads its levels before the frame's own passes would make them.
+func (s *displacements) redraw(r *Renderer) error {
+	for _, d := range s.draws {
+		if t := r.live.list[d.relief.height]; t != nil && t.stale {
+			r.cmds.Reset()
+			if err := r.live.prepare(r); err != nil {
+				return err
+			}
+			if len(r.cmds.Cmds) == 0 {
+				break // the pipeline is not built yet
+			}
+			index, err := r.dev.Submit(&r.cmds)
+			if err != nil {
+				return err
+			}
+			r.last = index
+			break
+		}
+	}
+	for _, d := range s.draws {
+		if t := r.live.list[d.relief.height]; t != nil && d.picture != t.version {
+			d.picture, d.changed = t.version, true
+		}
+	}
+	return nil
 }
 
 // look notes the frame's cameras. The levels of an instance hold while

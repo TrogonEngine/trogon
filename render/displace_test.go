@@ -467,6 +467,85 @@ func TestDisplacementPoseMotion(t *testing.T) {
 	}
 }
 
+// heights reads the lowest and the highest vertex of what was displaced.
+func heights(t *testing.T, r *Renderer) (lo, hi float32) {
+	t.Helper()
+	lo, hi = float32(math.Inf(1)), float32(math.Inf(-1))
+	for _, d := range r.displaced.draws {
+		if !d.raised {
+			lo, hi = min(lo, 0), max(hi, 0)
+			continue
+		}
+		m, _ := r.meshes.Get(meshHandle(d.mesh))
+		n, _ := d.base.mesh.size(d.levels)
+		b := make([]byte, n*meshVertexStride)
+		if err := r.dev.(gfx.BufferReader).ReadBuffer(m.vbuf, 0, b); err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < len(b); i += meshVertexStride {
+			y := math.Float32frombits(binary.LittleEndian.Uint32(b[i+4:]))
+			lo, hi = min(lo, y), max(hi, y)
+		}
+	}
+	return lo, hi
+}
+
+// The surface follows a height map that the program writes, in the frame of
+// the write and with a still camera.
+func TestDisplacementDynamicHeight(t *testing.T) {
+	s := pictured(t)
+	needsCompute(t, s.r)
+	id, err := s.r.CreateDynamicTexture("height", 64, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := s.add(0, 0, 0, 1, 1)
+	in.Transform = mgl32.Scale3D(4, 4, 4)
+	in.Material = reliefMaterial(t, s.r, id, gfx.SurfaceGraph{Displacement: .25})
+	pix := make([]byte, 4*64*64)
+	relieved(t, s)
+	for _, v := range []byte{0, 255, 0} {
+		for i := range pix {
+			pix[i] = v
+		}
+		if err := s.r.WriteDynamicTexture(id, pix); err != nil {
+			t.Fatal(err)
+		}
+		s.one(t)
+		want := .25 * float32(v) / 255
+		if lo, hi := heights(t, s.r); lo != want || hi != want {
+			t.Errorf("a map of %d puts the surface from %v to %v, want %v", v, lo, hi, want)
+		}
+		s.one(t)
+		if n := s.r.Stats().Displacement.Updates; n != 0 {
+			t.Errorf("a still map is cut %d times", n)
+		}
+	}
+}
+
+// Tracks leave the surface when their field is turned off.
+func TestDisplacementTracksOff(t *testing.T) {
+	for _, triplanar := range []bool{false, true} {
+		s := pictured(t)
+		needsCompute(t, s.r)
+		in := s.add(0, 0, 0, 1, 1)
+		in.Transform = mgl32.Scale3D(4, 1, 4)
+		black := heightMap(t, s.r, 64, func(x, y int) byte { return 0 })
+		in.Material = reliefMaterial(t, s.r, black, gfx.SurfaceGraph{Displacement: .1, Triplanar: triplanar, Trail: &gfx.TrailSurface{Depth: .3, Relief: true}})
+		s.p.Trails = gfx.TrailField{Size: 20}
+		s.p.TrailStamps = []gfx.TrailStamp{{Serial: 1, Shape: gfx.TrailRound, Half: mgl32.Vec2{.5}, Depth: .3}}
+		relieved(t, s)
+		if lo, _ := heights(t, s.r); lo > -.25 {
+			t.Errorf("triplanar %v: the track is %v deep", triplanar, -lo)
+		}
+		s.p.Trails, s.p.TrailStamps = gfx.TrailField{}, nil
+		relieved(t, s)
+		if lo, hi := heights(t, s.r); lo != 0 || hi != 0 {
+			t.Errorf("triplanar %v: without tracks the surface lies from %v to %v", triplanar, lo, hi)
+		}
+	}
+}
+
 // Where the device cannot displace, the mesh is drawn as it is.
 func TestDisplacementFallsBack(t *testing.T) {
 	s := pictured(t)
