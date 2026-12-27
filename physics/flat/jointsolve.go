@@ -58,6 +58,8 @@ func (s *Space) prepareJoints(h, ratio float64) bool {
 		}
 		if !j.Limits {
 			j.lower, j.upper = 0, 0
+		} else if j.Frequency == 0 {
+			j.along = 0 // neither a rod nor a spring
 		}
 	}
 	return any
