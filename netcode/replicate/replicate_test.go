@@ -550,6 +550,81 @@ func TestMovement(t *testing.T) {
 	}
 }
 
+// lose runs one tick and loses the Send in it.
+func (b *bench) lose(work func()) {
+	b.Helper()
+	for b.tick%sendEvery != sendEvery-1 {
+		b.step(work)
+	}
+	if err := b.net.SetLink(netcode.Link{Loss: 1}); err != nil {
+		b.Fatal(err)
+	}
+	b.step(work)
+	if err := b.net.SetLink(netcode.Link{}); err != nil {
+		b.Fatal(err)
+	}
+}
+
+// A lost state does not stop what moves, nor does it make it hurry after. What
+// stood still before it stays until it moves.
+func TestLostState(t *testing.T) {
+	for _, others := range []int{0, 80} { // with those a Send takes several states
+		b := newBench(t, netcode.Link{}, 1, nil)
+		p := b.players[0]
+		p.client.SetView(mgl32.Vec3{})
+		e := b.spawn(mgl32.Vec3{}, replicate.Options{})
+		var crowd []world.Entity
+		for range others {
+			crowd = append(crowd, b.spawn(mgl32.Vec3{0, 0, 5}, replicate.Options{}))
+		}
+		b.run(60)
+		x := float32(0)
+		var seen []float32
+		p.each = func() {
+			at, _ := b.at(p, e)
+			seen = append(seen, at[0])
+		}
+		walk := func() {
+			x += .1
+			b.place(e, mgl32.Vec3{x, 0, 0})
+			for i, o := range crowd {
+				b.place(o, mgl32.Vec3{x, float32(i), 5})
+			}
+		}
+		for range 30 {
+			b.step(walk)
+		}
+		for range 3 {
+			seen = seen[max(0, len(seen)-1):]
+			b.lose(walk)
+			for range 15 {
+				b.step(walk)
+			}
+			for i := 1; i < len(seen); i++ {
+				if d := seen[i] - seen[i-1]; d < .08 || d > .12 {
+					t.Fatalf("%d others: it moves by %g in a tick, and by 0.1 on the server: %v", others, d, seen)
+				}
+			}
+		}
+		b.run(30)
+
+		// It rests, a state is lost, and then it walks off.
+		seen = nil
+		b.lose(nil)
+		for range 2 * sendEvery {
+			b.step(walk)
+		}
+		for range 30 {
+			b.step(walk)
+		}
+		for i := 1; i < len(seen); i++ {
+			if d := seen[i] - seen[i-1]; d < 0 || d > .12 {
+				t.Fatalf("%d others: it sets off by %g in a tick, and by 0.1 on the server: %v", others, d, seen)
+			}
+		}
+	}
+}
+
 // The player's own entity moves at once, and exactly as on the server.
 func TestPrediction(t *testing.T) {
 	step := func(x float32, c byte) float32 { return x + float32(int(c)-1)*.1 }

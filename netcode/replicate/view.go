@@ -52,6 +52,8 @@ type View struct {
 	owesAnswer   bool
 	tick         uint64 // of the newest state
 	interval     uint64
+	still        uint64 // up to this tick, what did not come did not change
+	gap          bool   // a state of the newest tick may be lost
 	applied      uint64
 	clock        float64 // the tick shown now
 
@@ -143,6 +145,7 @@ func (v *View) receive(b []byte) error {
 	}
 	v.have |= 1
 	first := v.newest == 0
+	v.follow(seq, tick, max(interval, 1))
 	v.newest, v.owesAnswer = seq, true
 	v.tick, v.interval = max(v.tick, tick), max(interval, 1)
 	if applied > 0 {
@@ -157,6 +160,21 @@ func (v *View) receive(b []byte) error {
 		}
 	}
 	return nil
+}
+
+// follow keeps still up to date for a state that arrived after newest. A Send
+// may take several states, all with its tick.
+func (v *View) follow(seq, tick, interval uint64) {
+	lost := v.newest > 0 && seq != v.newest+1
+	if tick <= v.tick {
+		v.gap = v.gap || lost
+		return
+	}
+	if !lost && !v.gap {
+		v.still = v.tick
+	}
+	// Without a whole Send missing, the lost one is of this or the last.
+	v.gap = lost && tick <= v.tick+interval
 }
 
 func (v *View) record(r *reader) error {
@@ -344,9 +362,16 @@ func (v *View) sample(it *remote, t world.Transform) {
 		if p, ok := v.cfg.Store.Get(it.e, v.cfg.Layout.types[v.cfg.Layout.transform].ID()).(*world.Transform); ok && p != nil {
 			it.samples = append(it.samples, sample{v.tick - min(v.interval, v.tick), *p})
 		}
-	} else if last := it.samples[n-1]; last.tick+v.interval < v.tick {
-		// Nothing came since then because it stood still.
-		it.samples = append(it.samples, sample{v.tick - v.interval, last.t})
+	} else {
+		// Nothing came up to still because it stood still. What came after was
+		// lost, and it moves on from where it is shown.
+		last, from := it.samples[n-1], v.still
+		if from+v.interval < v.tick {
+			from = min(max(from, uint64(max(v.clock, 0))), v.tick-1)
+		}
+		if last.tick < from {
+			it.samples = append(it.samples, sample{from, last.t})
+		}
 	}
 	if n := len(it.samples); n > 0 && it.samples[n-1].tick == v.tick {
 		it.samples[n-1].t = t
