@@ -815,9 +815,10 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
 #ifndef REFERENCE_CONNECT
 #ifndef REFERENCE_SKIN
             if scene {
-                gather_origin=grid!=0u && metal<1.0;
                 let next=path_bounce(scene_lobes,ref_pair(q,dim+5u,sample_id+3u,0u).x,ref_pair(q,dim+4u,sample_id+2u,0u));
                 see_lamps=sharp && next.gloss;
+                // The map holds what the diffuse lobe gathers, not the gloss.
+                gather_origin=grid!=0u && metal<1.0 && !next.gloss;
                 beta*=ref_spectrum(next.weight,basis);
                 d=next.dir;
                 if(all(abs(beta)<vec3<f32>(0.0001))){break;}

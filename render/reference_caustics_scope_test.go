@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
 	"github.com/trogonengine/trogon/render/testscene"
 )
 
@@ -156,5 +157,47 @@ func TestReferenceCausticChannels(t *testing.T) {
 	s.p.Environment.Caustics = gfx.Caustics{Photons: 1 << 14}
 	if c := around(s.focused(20), at, s.w, 3); c[1] > .001 {
 		t.Error("real-time sunlight on a floor outside its channels", c)
+	}
+}
+
+// Photons bring the diffuse share of a surface. What its gloss reflects of
+// the sky or of a lamp behind glass has to stay in the paths.
+func TestReferenceCausticGloss(t *testing.T) {
+	s := referenceCausticStage(t)
+	p := s.p
+	p.Instances, p.Sun = nil, gfx.DirectionalLight{}
+	env := bakedSky(16, 1)
+	for _, set := range [][6][]byte{env.Specular[0], env.Irradiance} {
+		for _, b := range set {
+			for i := 0; i+8 <= len(b); i += 8 {
+				for k := range 3 {
+					ibl.PutF16(b[i+2*k:], 1)
+				}
+			}
+		}
+	}
+	sky := p.Environment
+	sky.IBL, sky.Intensity = env, 1
+	dark := p.Environment
+	s.put(testscene.CubeMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{.8, .8, .8, 1}, Metallic: .9, Roughness: .1}, mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
+	s.put(testscene.CubeMesh(), clearPlate(), mgl32.Vec3{0, 8, 0}, mgl32.Vec3{4, .06, 4})
+	glow := matte(0)
+	glow.Emissive = mgl32.Vec3{1, 1, 1}
+	for _, mesh := range []bool{false, true} {
+		p.Environment = sky
+		if mesh {
+			p.Environment = dark
+			s.put(testscene.CubeMesh(), glow, mgl32.Vec3{0, 9, 0}, mgl32.Vec3{3.8, .05, 3.8})
+		}
+		for _, scene := range []bool{false, true} {
+			c := ReferenceSettings{Samples: 64, Bounces: 5, Centred: true, Seed: 83, Scene: scene}
+			_, off := objectLight(captureCaustics(t, s, c), 1)
+			c.Caustics = ReferenceCaustics{Photons: 1 << 18, Radius: .3, Sky: !mesh, Emissive: mesh}
+			_, on := objectLight(captureCaustics(t, s, c), 1)
+			t.Log("mesh", mesh, "scene", scene, "paths", off[1], "with the map", on[1], "ratio", on[1]/off[1])
+			if math.Abs(float64(on[1]/off[1]-1)) > .07 {
+				t.Errorf("mesh %t scene %t: the map changes %v to %v", mesh, scene, off, on)
+			}
+		}
 	}
 }
