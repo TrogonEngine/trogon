@@ -47,11 +47,13 @@ func (d *Document) acceptSave(m marker, data []byte, r *replacement, revision ui
 }
 
 // InspectExternal reloads a clean document or previews conflicts in a
-// dirty one. It never publishes a scene. The caller must still use Save
+// dirty one, when its scene or a prefab in it changed. It never publishes a scene. The caller must still use Save
 // to commit local work, even when there are no overlapping changes.
 func (d *Document) InspectExternal(digest [32]byte) error {
 	if digest == d.base {
-		return nil
+		if err := d.CheckPrefabs(); !errors.Is(err, ErrExternal) || d.Dirty() {
+			return err
+		}
 	}
 	dir := filepath.Dir(d.path)
 	if err := checkout.Check(dir, true); err != nil {

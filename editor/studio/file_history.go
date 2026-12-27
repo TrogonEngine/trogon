@@ -575,21 +575,29 @@ func (e *studio) rollBack(seq uint64, dir string, undo bool) {
 // follows the disk by itself.
 func (e *studio) reread(changed []filehistory.Record) error {
 	var errs []error
+	// Any open scene can show a prefab, also through another prefab.
+	prefabs := slices.ContainsFunc(changed, func(r filehistory.Record) bool {
+		return path.Ext(strings.TrimSuffix(r.Path, ".meta")) == ".prefab"
+	})
+	for _, s := range e.open {
+		name := path.Clean(filepath.ToSlash(s.Path))
+		if !prefabs && !slices.ContainsFunc(changed, func(r filehistory.Record) bool { return r.Path == name }) {
+			continue
+		}
+		data, err := os.ReadFile(s.Document.Source().Path)
+		if err == nil {
+			err = s.Document.InspectExternal(sha256.Sum256(data))
+		}
+		if c, ok := errors.AsType[*document.Conflict](err); ok {
+			e.closeSheet()
+			e.ask(c) // the scene was edited meanwhile
+		} else if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", name, err))
+		}
+	}
 	for _, r := range changed {
 		if r.Change == filehistory.Deleted {
 			continue
-		}
-		if s := e.openedScene(r.Path); s != nil {
-			data, err := os.ReadFile(s.Document.Source().Path)
-			if err == nil {
-				err = s.Document.InspectExternal(sha256.Sum256(data))
-			}
-			if c, ok := errors.AsType[*document.Conflict](err); ok {
-				e.closeSheet()
-				e.ask(c) // the scene was edited meanwhile
-			} else if err != nil {
-				errs = append(errs, fmt.Errorf("%s: %w", r.Path, err))
-			}
 		}
 		if e.design.s != nil && filepath.ToSlash(e.design.s.Path()) == r.Path {
 			errs = append(errs, e.reloadScreen())

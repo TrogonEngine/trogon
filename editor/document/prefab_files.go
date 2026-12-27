@@ -185,6 +185,19 @@ func (f *prefabFiles) parse(name string, data []byte) (*world.Scene, error) {
 	return p, nil
 }
 
+// CheckPrefabs reports [ErrExternal] if a prefab that the scene uses
+// changed on disk since the document read it.
+func (d *Document) CheckPrefabs() error {
+	if d.files == nil {
+		return nil
+	}
+	f, err := d.readPrefabs()
+	if err != nil {
+		return err
+	}
+	return d.checkSources(f)
+}
+
 // Check the sources that actually contributed to the edit world. A
 // changed or missing source must not silently turn stale values into edits.
 // One that only moved is the same: scenes name it by its GUID.
