@@ -238,7 +238,11 @@ func pathLinks(name string, data []byte) ([]Binding, error) {
 		model := character.IsSource(name) && len(parts) == 4 && (parts[1] == "images" || parts[1] == "buffers") && parts[3] == "uri"
 		part := ext == ".character" && len(parts) == 3 && parts[1] == "parts"
 		line := ext == ".character" && len(parts) > 1 && parts[1] == "lines" && (len(parts) == 4 && parts[3] == "audio" || len(parts) == 5 && parts[3] == "clip" && parts[4] == "source")
-		startup := name == projectcfg.SettingsFile && (field == "/game_scene" || field == "/startup/character" || field == "/startup/screen" || strings.HasPrefix(field, "/startup/scenes/"))
+		setup := field
+		if len(parts) > 3 && parts[1] == "profiles" {
+			setup = "/" + strings.Join(parts[3:], "/") // a named profile has the same fields
+		}
+		startup := name == projectcfg.SettingsFile && (setup == "/game_scene" || setup == "/startup/character" || setup == "/startup/screen" || strings.HasPrefix(setup, "/startup/scenes/"))
 		if !model && !part && !line && !startup {
 			continue
 		}

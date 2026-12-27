@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	projectcfg "github.com/trogonengine/trogon/editor/project"
 )
 
 // The names in a glTF are percent-encoded: they lead to the file, and a move
@@ -32,6 +34,32 @@ func TestEncodedModelLinks(t *testing.T) {
 	if g, err = Inspect(t.Context(), r); err != nil || len(g.Broken) != 0 || len(g.Consumers["models/100% new.png"]) != 1 {
 		t.Fatal(g.Broken, g.Consumers, err)
 	}
+}
+
+// A named profile of the project uses files as the default setup does.
+func TestProfileLinks(t *testing.T) {
+	r, _ := setup(t)
+	dir := r.Name()
+	linkOK(t, projectcfg.Create(dir, "Game"))
+	linkOK(t, projectcfg.CreateScene(dir, "scenes/arena.scene"))
+	f, err := projectcfg.ReadSettings(dir)
+	linkOK(t, err)
+	p := f.Values.Snapshot()
+	p.GameScene, p.Startup.Scenes = "scenes/arena.scene", []string{"scenes/arena.scene"}
+	f.Values.Profiles = map[string]projectcfg.Profile{"Arena ~1": p}
+	linkOK(t, f.Save(f.Values))
+	linkOK(t, r.Mkdir("levels", 0o755))
+	var by *UsedError
+	if _, err := TrashAll(t.Context(), r, []Item{{Path: "scenes/arena.scene"}}, nil); !errors.As(err, &by) || by.By != projectcfg.SettingsFile {
+		t.Error("trashed a scene that a profile starts with:", err)
+	}
+	linkOK(t, MoveAll(t.Context(), r, []Moved{{"scenes/arena.scene", "levels/arena.scene"}}, nil, nil))
+	f, err = projectcfg.ReadProfile(dir, "Arena ~1")
+	linkOK(t, err)
+	if v := f.Values; v.GameScene != "levels/arena.scene" || !slices.Equal(v.Startup.Scenes, []string{"levels/arena.scene"}) {
+		t.Error(v.GameScene, v.Startup.Scenes)
+	}
+	linkOK(t, f.Values.CheckFiles(dir))
 }
 
 // screens makes a folder ui with a screen that shows some pictures of it.
