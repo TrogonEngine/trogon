@@ -517,6 +517,9 @@ func (c *predCompiler) leaf(n *predNode, pr *agent.Predicate, path string) {
 			c.bad(path, "value: want a number")
 			return
 		}
+		if f.Kind != core.KindFloat64 && f.Kind != core.KindInt && f.Kind != core.KindUint {
+			x = float64(float32(x)) // the elements of vectors are float32 too
+		}
 		n.num = x
 		return
 	}

@@ -206,6 +206,24 @@ func TestSimRunUntilAndQuery(t *testing.T) {
 	c.fail(agent.MethodSimQuery, agent.QueryParams{World: w, IDs: []uuid.UUID{id(77)}}, core.CodeNotFound)
 }
 
+// A number that the API returned is equal to the field it came from, although
+// a float32 holds something next to it.
+func TestPredicateRoundsToTheField(t *testing.T) {
+	c := newHarness(t, agentapi.Config{}).session("a", tokenA)
+	const w = "ws:q"
+	c.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: w}, nil)
+	c.ok(agent.MethodCmdBatch, agent.BatchParams{World: w, Commands: []agent.BatchCommand{box(6, "lamp", [3]float32{0.7, 0.1, 0}, [3]float32{1, 1, 1}, uuid.UUID{})}}, nil)
+	for i, x := range []float64{0.7, 0.1} { // float32 rounds one down and the other up
+		for op, want := range map[string]bool{agent.PredEq: true, agent.PredNe: false, agent.PredLt: false, agent.PredLe: true, agent.PredGt: false, agent.PredGe: true} {
+			var r agent.SimResult
+			c.ok(agent.MethodSimRunUntil, agent.RunUntilParams{World: w, MaxTicks: 1, Until: agent.Predicate{Op: op, Entity: id(6), Component: "test.transform", Field: "position", Index: &i, Value: raw(x)}}, &r)
+			if r.Met != want {
+				t.Errorf("position[%d] %s %g: %v, want %v", i, op, x, r.Met, want)
+			}
+		}
+	}
+}
+
 func ptr[T any](v T) *T { return &v }
 
 // TestSimRestoreOwnTick: a workspace is step-only and counts its own

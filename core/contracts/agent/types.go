@@ -504,7 +504,8 @@ const (
 // eq and ne compare a field's whole value, in the field's kind (a vector
 // is an array of numbers). lt, le, gt and ge compare a number: an int,
 // uint or float field, or with Index one element of a vector or
-// quaternion field (0 is x). A comparison on an entity that does not
+// quaternion field (0 is x). For a float32 field, and any vector, Value is
+// rounded to float32 first. A comparison on an entity that does not
 // exist, or lacks the component, is false; use exists and missing to ask
 // about those.
 type Predicate struct {
