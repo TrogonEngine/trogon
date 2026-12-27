@@ -3,6 +3,7 @@ package scene2d
 import (
 	"image"
 	"image/color"
+	"math"
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -68,7 +69,7 @@ func TestLuminance(t *testing.T) {
 }
 
 // A whole scene looks the same in HDR as in SDR: what is see-through, lit,
-// glowing or added.
+// glowing or added, also smoke over a fire that is brighter than white.
 func TestHDRLooksAsSDR(t *testing.T) {
 	scene := &Scene{Camera: Camera{Scale: 1}, Sprites: []Sprite{
 		{Rect: Rect{0, 0, 64, 40}, Layer: -1, Color: color.NRGBA{120, 150, 200, 255}, Light: 1},
@@ -80,6 +81,8 @@ func TestHDRLooksAsSDR(t *testing.T) {
 		{Position: mgl32.Vec3{0, 0, 0}, HalfSize: mgl32.Vec2{9, 9}, Color: mgl32.Vec4{1, .5, .1, 1}, Look: 1},
 		{Position: mgl32.Vec3{3, 0, 0}, HalfSize: mgl32.Vec2{9, 9}, Color: mgl32.Vec4{1, .5, .1, 1}, Look: 1},
 		{Position: mgl32.Vec3{-16, 0, 0}, HalfSize: mgl32.Vec2{7, 7}, Color: mgl32.Vec4{.2, .2, .2, .6}, Look: 2},
+		{Position: mgl32.Vec3{2, 0, 0}, HalfSize: mgl32.Vec2{9, 9}, Color: mgl32.Vec4{1, .8, .6, 1}, Look: 1},
+		{Position: mgl32.Vec3{2, 2, 0}, HalfSize: mgl32.Vec2{8, 8}, Color: mgl32.Vec4{.1, .1, .1, .6}, Look: 2, Layer: 1},
 	}}
 	draw := func(format gfx.TextureFormat) *image.NRGBA {
 		s := newHDRStage(t, format, 200) // the paper white, which ReadView shows as 255
@@ -113,15 +116,15 @@ func TestHDRLooksAsSDR(t *testing.T) {
 }
 
 // The frame round the sprites stays as it is, also where it is brighter than
-// their white.
+// their white. It shines through what is see-through and under what adds light.
 func TestBrightFrameStays(t *testing.T) {
 	for _, format := range hdrFormats {
 		s := newHDRStage(t, format, 120)
 		if err := s.r.(*render.Renderer).PrewarmBuiltins(); err != nil {
 			t.Fatal(err)
 		}
-		read := func(scene *Scene) []mgl32.Vec4 {
-			s.p.Show(scene, nil)
+		read := func(scene *Scene, fx ...Effects) []mgl32.Vec4 {
+			s.p.Show(scene, nil, fx...)
 			s.frame++
 			if err := s.r.Render(&gfx.FramePacket{Frame: s.frame, Views: []gfx.View{{Width: 64, Height: 64, View: mgl32.Ident4(), Proj: gfx.PerspectiveReverseZ(1, 1, .1)}},
 				Environment: gfx.Environment{Sky: gfx.Sky{Zenith: mgl32.Vec3{1, 2, 9}, Horizon: mgl32.Vec3{40, 30, 9}, Ground: mgl32.Vec3{.1, .1, .1}}}}); err != nil {
@@ -149,6 +152,24 @@ func TestBrightFrameStays(t *testing.T) {
 		}
 		if most < 150 {
 			t.Errorf("%v: the frame has only %v nits", format, most)
+		}
+
+		half := read(&Scene{Camera: Camera{Scale: 1}, Sprites: []Sprite{{Rect: Rect{0, 0, 64, 64}, Color: color.NRGBA{255, 255, 255, 128}}}})
+		fire := gfx.FramePacket{Looks: []gfx.ParticleLook{{Blend: gfx.ParticleAdditive}}, Billboards: []gfx.Billboard{{HalfSize: mgl32.Vec2{40, 40}, Color: mgl32.Vec4{1, 1, 1, 1}, Look: 1}}}
+		added := read(&Scene{Camera: Camera{Scale: 1}}, Effects{Packet: &fire, X: 32, Y: 32})
+		const ui = 120. / 80
+		for i, c := range plain {
+			for k := range 3 {
+				const a = 128. / 255
+				was := 1.055*math.Pow(float64(c[k])/ui, 1/2.4) - .055
+				want := ui * float32(math.Pow((a+(1-a)*was+.055)/1.055, 2.4))
+				if was > .1 && abs(half[i][k]-want) > .03*want {
+					t.Fatalf("%v: under half a white pixel %d,%d has %v, want %v", format, i%64, i/64, half[i][k], want)
+				}
+				if c[k] > ui && abs(added[i][k]-c[k]) > .02*c[k] || added[i][k] < .98*c[k]-.005 {
+					t.Fatalf("%v: under a fire pixel %d,%d has %v, without it %v", format, i%64, i/64, added[i][k], c[k])
+				}
+			}
 		}
 	}
 }

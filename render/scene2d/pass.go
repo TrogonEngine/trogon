@@ -47,7 +47,7 @@ type Quad struct {
 // scene drawn with it can be hit-tested pixel for pixel. Later quads cover
 // earlier ones. [Pass.Show] adds light and particle effects. On an HDR output
 // white has the UI luminance of the display, and the scene blends as in SDR,
-// which takes two textures of the view's size.
+// which takes two textures of the view's size over a 3D view and one without.
 type Pass struct {
 	r       gfx.Renderer
 	quads   []Quad
@@ -234,7 +234,7 @@ func (p *Pass) Prewarm(outputs ...gfx.TextureFormat) error {
 		keys = append(keys, Key(f), tileKeyOf(f))
 		keys = append(keys, glowKeys(f)...)
 		if isHDR(f) {
-			keys = append(keys, hdrKey(0, canvasFormat), hdrKey(1, f))
+			keys = append(keys, hdrKeys(f)...)
 		}
 		for _, s := range p.shaders {
 			keys = append(keys, s.keys(f)...)
@@ -343,8 +343,13 @@ func (p *Pass) Encode(ctx *gfx.PassContext) error {
 		return err
 	}
 	p.data = p.data[:0]
+	hdr := isHDR(ctx.ColorFormat)
 	for i := range p.particles {
-		p.data = p.particles[i].append(p.data, w, h, &p.extras[p.particles[i].look.extra])
+		q := p.particles[i]
+		if hdr && q.look.blend == gfx.ParticleAdditive {
+			q.shade[3] = 2 // it covers nothing of the frame
+		}
+		p.data = q.append(p.data, w, h, &p.extras[q.look.extra])
 	}
 	particles, err := p.write(&p.partBuf, ctx.ViewIndex*len(p.particles))
 	if err != nil {
@@ -355,7 +360,7 @@ func (p *Pass) Encode(ctx *gfx.PassContext) error {
 		return err
 	}
 	at := offsets{quads, particles, tiles}
-	if isHDR(ctx.ColorFormat) {
+	if hdr {
 		return p.encodeHDR(ctx, at, glow)
 	}
 	return p.encode(ctx, at, glow)

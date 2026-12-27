@@ -11,7 +11,11 @@ var hdrWGSL string
 
 const (
 	hdrShader    = ShaderName + ".hdr"
-	canvasFormat = gfx.FormatRGBA16Float
+	canvasFormat = gfx.FormatRGBA8Unorm // that of SDR: each draw stops at white
+	underFormat  = gfx.FormatRGBA16Float
+
+	hdrOut  = 1 // features of hdrShader
+	hdrCopy = 2
 )
 
 func isHDR(out gfx.TextureFormat) bool {
@@ -23,8 +27,13 @@ func hdrKey(features uint32, out gfx.TextureFormat) gfx.PipelineKey {
 }
 
 func (p *Pass) registerHDR() error {
-	return p.r.RegisterShader(&gfx.ShaderProgram{Name: hdrShader, WGSL: hdrWGSL, Features: []string{"OUT"},
+	return p.r.RegisterShader(&gfx.ShaderProgram{Name: hdrShader, WGSL: hdrWGSL, Features: []string{"OUT", "COPY"},
 		VertexEntry: "vs_main", FragmentEntry: "fs_main", BindGroupLayouts: []gfx.BindGroupLayoutID{p.r.FrameLayout(), p.looks, p.looks}})
+}
+
+// hdrKeys are the copies of an HDR output.
+func hdrKeys(out gfx.TextureFormat) []gfx.PipelineKey {
+	return []gfx.PipelineKey{hdrKey(0, underFormat), hdrKey(hdrCopy, canvasFormat), hdrKey(hdrOut, out)}
 }
 
 // canvas is a texture of a view that holds sRGB values, with 1 for the UI
@@ -43,7 +52,7 @@ func (c *canvas) free(r gfx.Renderer) {
 // hdrView is what an HDR view takes to draw the scene.
 type hdrView struct {
 	w, h  uint32
-	drawn canvas // the scene over the frame
+	drawn canvas // the scene over the frame up to white; alpha is how much it covers
 	under canvas // the frame alone, for views that have one
 	from  gfx.TextureID
 	group gfx.BindGroupID // of from, the view's output
@@ -56,12 +65,12 @@ func (v *hdrView) free(r gfx.Renderer) {
 	*v = hdrView{}
 }
 
-func (p *Pass) createCanvas(c *canvas, w, h uint32) error {
+func (p *Pass) createCanvas(c *canvas, w, h uint32, format gfx.TextureFormat) error {
 	if c.group != 0 {
 		return nil
 	}
 	dev := p.r.Device()
-	t, err := dev.CreateTexture(&gfx.TextureDesc{Label: "scene2d.canvas", Width: w, Height: h, Format: canvasFormat,
+	t, err := dev.CreateTexture(&gfx.TextureDesc{Label: "scene2d.canvas", Width: w, Height: h, Format: format,
 		Usage: gfx.TextureSampled | gfx.TextureRenderTarget, Tag: gfx.MemRenderTarget})
 	if err != nil {
 		return err
@@ -77,7 +86,8 @@ func (p *Pass) createCanvas(c *canvas, w, h uint32) error {
 
 // encodeHDR draws the scene on a canvas and puts it into the view's output.
 // Blending PQ values, or linear light where SDR blends sRGB values, would give
-// other colours than on an SDR display.
+// other colours than on an SDR display. What the canvas cannot hold of the
+// frame comes back where the scene does not cover it.
 func (p *Pass) encodeHDR(ctx *gfx.PassContext, at offsets, glow bool) error {
 	for len(p.hdr) <= ctx.ViewIndex {
 		p.hdr = append(p.hdr, hdrView{})
@@ -87,12 +97,12 @@ func (p *Pass) encodeHDR(ctx *gfx.PassContext, at offsets, glow bool) error {
 		v.free(p.r)
 		v.w, v.h = ctx.Width, ctx.Height
 	}
-	if err := p.createCanvas(&v.drawn, v.w, v.h); err != nil {
+	if err := p.createCanvas(&v.drawn, v.w, v.h, canvasFormat); err != nil {
 		return err
 	}
 	under := p.plain
 	if ctx.ColorLoad == gfx.LoadKeep {
-		if err := p.createCanvas(&v.under, v.w, v.h); err != nil {
+		if err := p.createCanvas(&v.under, v.w, v.h, underFormat); err != nil {
 			return err
 		}
 		if v.from != ctx.Color {
@@ -105,10 +115,11 @@ func (p *Pass) encodeHDR(ctx *gfx.PassContext, at offsets, glow bool) error {
 			v.from, v.group = ctx.Color, g
 		}
 		under = v.under.group
-		for _, to := range [...]gfx.TextureID{v.under.texture, v.drawn.texture} {
-			if err := p.copyHDR(ctx, to, hdrKey(0, canvasFormat), v.group, p.plain); err != nil {
-				return err
-			}
+		if err := p.copyHDR(ctx, v.under.texture, hdrKey(0, underFormat), v.group, p.plain); err != nil {
+			return err
+		}
+		if err := p.copyHDR(ctx, v.drawn.texture, hdrKey(hdrCopy, canvasFormat), under, p.plain); err != nil {
+			return err
 		}
 	}
 	out, format := ctx.Color, ctx.ColorFormat
@@ -118,7 +129,7 @@ func (p *Pass) encodeHDR(ctx *gfx.PassContext, at offsets, glow bool) error {
 	if err != nil {
 		return err
 	}
-	return p.copyHDR(ctx, out, hdrKey(1, format), v.drawn.group, under)
+	return p.copyHDR(ctx, out, hdrKey(hdrOut, format), v.drawn.group, under)
 }
 
 func (p *Pass) copyHDR(ctx *gfx.PassContext, to gfx.TextureID, key gfx.PipelineKey, from, under gfx.BindGroupID) error {
