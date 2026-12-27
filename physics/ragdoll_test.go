@@ -726,6 +726,47 @@ func TestFallAfterALostJoint(t *testing.T) {
 	p.keeps(n, was)
 }
 
+// Bodies that wait for a mesh are not at rest: the fall goes on once it is
+// there.
+func TestFallWaitsForAMesh(t *testing.T) {
+	g := uuid.UUID{8}
+	m := meshes(g, quad(5))
+	m.Hold(true)
+	doll := humanoid(t)
+	p := &puppets{doll: doll}
+	p.scene = newScene(t, m, ragdoll.New(ragdoll.Config{
+		Dolls: map[string]ragdoll.Doll{"person": doll},
+		Joints: func(_ *core.World, root uuid.UUID, dst []world.Entity) []world.Entity {
+			return p.joints(p.number(root), dst)
+		},
+	}))
+	p.dolls, _ = ragdoll.Of(p.w)
+	p.floor()
+	n := p.stand(vec3{}, ident())
+	p.tick(2)
+	p.fall(n, ragdoll.Blow{})
+	p.tick(3)
+	speed := p.speed(p.bodies(n))
+	c := physics.DefaultCollider()
+	c.Shape, c.Mesh = physics.ShapeMesh, g
+	p.solid(7, vec3{500, 0, 0}, ident(), c)
+	p.tick(90)
+	if p.sp.Loading() == 0 {
+		t.Fatal("the mesh is there")
+	}
+	if p.dolls.Asleep(rootID(n)) {
+		t.Error("asleep in the air")
+	}
+	if v := p.speed(p.bodies(n)); v != speed || v == 0 {
+		t.Errorf("a body has %v m/s after the wait, and had %v", v, speed)
+	}
+	m.Hold(false)
+	p.sleep(n)
+	if y := p.pos(p.bodies(n)[1])[1]; y > .3 {
+		t.Errorf("the hips rest at %v m", y)
+	}
+}
+
 func TestGetUpNeedsRoom(t *testing.T) {
 	doll := humanoid(t)
 	lying := func(t *testing.T) (*puppets, vec3) {

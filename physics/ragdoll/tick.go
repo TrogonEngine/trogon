@@ -34,6 +34,7 @@ type runner struct {
 	bodies []pose                  // and its bodies
 	pairs  [][2]int
 	asked  []world.Entity
+	held   bool // the bodies wait for a mesh, which is not rest
 
 	withRoot, withPart   []core.ComponentID
 	visitRoot, visitPart func(world.Entity) bool
@@ -278,6 +279,8 @@ func (t *runner) follow(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	t.locals, t.globals = world.Write[world.Transform](ctx, s), world.Write[world.GlobalTransform](ctx, s)
 	t.parents, t.parts = world.Read[world.Parent](ctx, s), world.Read[Part](ctx, s)
 	t.chars, t.rigid = world.Write[physics.CharacterBody](ctx, s), world.Write[physics.RigidBody](ctx, s)
+	sp, _ := physics.SpaceOf(w)
+	t.held = sp.Loading() > 0
 	dt := float32(1) / float32(max(ctx.Time().TickRate, 1))
 	for i := range c.list {
 		l := &c.list[i]
@@ -349,7 +352,9 @@ func (t *runner) step(l *live, rd *Ragdoll, dt float32) error {
 		t.bodies = append(t.bodies, poseOf(t.locals.Get(e)))
 	}
 	if rd.State == Down {
-		t.calm(l, rd, root.Scale[0])
+		if !t.held {
+			t.calm(l, rd, root.Scale[0])
+		}
 		return t.lay(l, rd, root, nil)
 	}
 	if err := t.lay(l, rd, root, &pose{rd.Spot, rd.Heading}); err != nil {
