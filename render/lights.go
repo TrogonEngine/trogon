@@ -173,6 +173,13 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 			f.Soft[2] = 2
 		}
 	}
+	if t.outFormat == hdrFormat || t.outFormat == gfx.FormatRGB10A2Unorm {
+		d := r.cfg.Display
+		f.Display = mgl32.Vec4{d.PaperWhite / d.Peak, d.Peak / 80, d.UI / 80}
+		if t.outFormat == gfx.FormatRGB10A2Unorm {
+			f.Display[3] = 1
+		}
+	}
 	if !r.builtins {
 		f.Encode(r.frameData[:])
 		return

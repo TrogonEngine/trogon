@@ -47,7 +47,7 @@ type Quad struct {
 // scene drawn with it can be hit-tested pixel for pixel. Later quads cover
 // earlier ones. [Pass.Show] adds light and particle effects. On an HDR output
 // white has the UI luminance of the display, and the scene blends as in SDR,
-// which takes two textures of the view's size over a 3D view and one without.
+// which takes two textures of the view's size.
 type Pass struct {
 	r       gfx.Renderer
 	quads   []Quad
