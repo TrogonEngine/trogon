@@ -105,6 +105,51 @@ func TestHitAndOrder(t *testing.T) {
 	}
 }
 
+// A game may change the sprites during a drag, as when it takes a coin that
+// the player holds.
+func TestDragWhileSpritesChange(t *testing.T) {
+	start := func(name string) *Scene {
+		s := &Scene{Camera: Camera{Scale: 1}, Sprites: []Sprite{{Name: "ground", Rect: Rect{0, 0, 4, 4}, Fixed: true},
+			{Name: name, Rect: Rect{10, 10, 10, 10}}, {Name: "wall", Rect: Rect{40, 40, 4, 4}, Fixed: true}}}
+		s.Apply(core.InputEvent{Kind: core.InputPointer, X: 15, Y: 15})
+		s.Apply(core.InputEvent{Kind: core.InputPress, Device: core.DeviceMouse})
+		if s.Dragging() != 1 {
+			t.Fatalf("dragging %d", s.Dragging())
+		}
+		return s
+	}
+	move := func(s *Scene) { s.Apply(core.InputEvent{Kind: core.InputPointer, X: 20, Y: 15}) }
+
+	s := start("")
+	s.Sprites = s.Sprites[:1]
+	if move(s); s.Dragging() != -1 || s.Sprites[0].Rect.X != 0 {
+		t.Errorf("the held sprite is gone: dragging %d, %+v", s.Dragging(), s.Sprites)
+	}
+	s = start("coin")
+	s.Sprites = append(s.Sprites[:1], s.Sprites[2])
+	if move(s); s.Dragging() != -1 || s.Sprites[1].Rect.X != 40 {
+		t.Errorf("another one is in its place: dragging %d, %+v", s.Dragging(), s.Sprites)
+	}
+	s = start("coin")
+	s.Sprites = s.Sprites[1:]
+	if move(s); s.Dragging() != 0 || s.Sprites[0].Rect.X != 15 || s.Sprites[1].Rect.X != 40 {
+		t.Errorf("an earlier one is gone: dragging %d, %+v", s.Dragging(), s.Sprites)
+	}
+	// Without names the game says where the sprite is now.
+	s = start("")
+	s.Sprites = s.Sprites[1:]
+	s.SetDragging(0)
+	if move(s); s.Dragging() != 0 || s.Sprites[0].Rect.X != 15 {
+		t.Errorf("told of the new place: dragging %d, %+v", s.Dragging(), s.Sprites)
+	}
+	if s.SetDragging(-1); s.Dragging() != -1 {
+		t.Error("the drag did not end")
+	}
+	if s.SetDragging(0); s.Dragging() != -1 {
+		t.Error("a drag began without a press")
+	}
+}
+
 // TestSample draws the sample on the software backend and checks every
 // pixel against the hit test: a pixel a sprite is hit on shows exactly
 // that sprite's colour, and every other pixel is what the view shows
