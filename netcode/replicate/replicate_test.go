@@ -726,6 +726,72 @@ func TestBudget(t *testing.T) {
 	}
 }
 
+// Whoever gets an entity just after it stopped, or loses it, has it where the
+// server does.
+func TestOwnerChangeAtRest(t *testing.T) {
+	for _, loss := range []float64{0, .3} {
+		for wait := range 12 {
+			b := newBench(t, netcode.Link{Delay: 10 * time.Millisecond, Loss: loss}, 1, nil)
+			p := b.players[0]
+			p.client.SetView(mgl32.Vec3{})
+			var answer float32
+			p.view = must(replicate.NewView(replicate.ViewConfig{
+				Store: p.store, Layout: b.layout, Peer: p.peer,
+				OnOwn: func(e world.Entity, c core.ComponentID, v any) bool {
+					if c != transformID {
+						return false
+					}
+					answer = v.(*world.Transform).Position[0]
+					return p.store.Has(e, c)
+				},
+			}))
+			e := b.spawn(mgl32.Vec3{}, replicate.Options{})
+			x := float32(0)
+			for range 60 {
+				b.step(func() { x += .1; b.place(e, mgl32.Vec3{x, 0, 0}) })
+			}
+			b.run(wait)
+			if err := b.server.Track(e, replicate.Options{Owner: p.client}); err != nil {
+				t.Fatal(err)
+			}
+			b.run(120)
+			if answer != x {
+				t.Errorf("loss %g, given %d ticks after it stopped: the owner heard of %g, want %g", loss, wait, answer, x)
+			}
+			// The owner's prediction was wrong when the entity is taken away.
+			mine, _ := p.store.Lookup(b.store.ID(e))
+			p.store.Get(mine, transformID).(*world.Transform).Position[0] = x + 1
+			if err := b.server.Track(e, replicate.Options{}); err != nil {
+				t.Fatal(err)
+			}
+			b.run(120)
+			if at, _ := b.at(p, e); at[0] != x {
+				t.Errorf("loss %g, wait %d: taken away it is at %g, want %g", loss, wait, at[0], x)
+			}
+		}
+	}
+}
+
+// The owner changes twice before an answer can come, and some of that is lost.
+func TestOwnerBackAndForth(t *testing.T) {
+	for wait := range 60 {
+		b := newBench(t, netcode.Link{Delay: 60 * time.Millisecond, Loss: .1}, 1, nil)
+		p := b.players[0]
+		b.run(wait)
+		e := b.spawn(mgl32.Vec3{}, replicate.Options{Owner: p.client})
+		for _, o := range []replicate.Options{{Always: true}, {Owner: p.client}} {
+			b.run(sendEvery)
+			if err := b.server.Track(e, o); err != nil {
+				t.Fatal(err)
+			}
+		}
+		b.run(200)
+		if mine, _ := p.store.Lookup(b.store.ID(e)); !p.view.Owned(mine) {
+			t.Errorf("run %d: the player does not know the owner", wait)
+		}
+	}
+}
+
 // What an entity of the scene lost before any player saw it is gone for all.
 func TestSceneComponentRemoved(t *testing.T) {
 	parentID := world.Parent{}.Schema().ID

@@ -130,9 +130,10 @@ type command struct {
 type ghost struct {
 	e       *entity
 	owned   bool
-	known   bool // the player has it, with the right owner
-	told    bool // that is under way
-	sent    bool // anything ever was
+	turn    uint32 // counts the changes of owned
+	known   bool   // the player has it, with the right owner
+	told    bool   // that is under way
+	sent    bool   // anything ever was
 	leaving bool
 	done    bool // the player knows that it is gone
 	urgency float32
@@ -153,6 +154,7 @@ type item struct {
 	value   bool // a component; otherwise that the entity is there, or left
 	index   uint8
 	version uint32
+	turn    uint32 // of the ghost
 }
 
 // NewServer returns a server without players.
@@ -349,6 +351,8 @@ func (c *Client) resolve(items []item, arrived, sure bool) {
 	for _, it := range items {
 		g := it.g
 		switch {
+		case it.kind <= recordShow && it.turn != g.turn:
+			// All of it was sent again when the owner changed.
 		case it.value && arrived:
 			g.acked[it.index] = it.version
 		case it.value:
@@ -359,7 +363,7 @@ func (c *Client) resolve(items []item, arrived, sure bool) {
 				g.acked[it.index] = unknown
 			}
 		case it.kind == recordShow:
-			if owned := it.version != 0; owned == g.owned && !g.leaving {
+			if !g.leaving {
 				g.known = g.known || arrived
 				g.told = g.known
 			}
@@ -494,6 +498,19 @@ func (g *ghost) lacks(l *Layout, i int) bool {
 	}
 }
 
+// own gives the entity to the player or takes it away. The components travel
+// again, because an owner's program may have others: a predicted place, or one
+// that it has not shown yet.
+func (g *ghost) own(owned bool) {
+	g.owned, g.known, g.told = owned, false, false
+	g.turn++
+	for i, v := range g.e.values {
+		if v.version != 0 {
+			g.acked[i], g.latest[i] = unknown, unknown
+		}
+	}
+}
+
 func (c *Client) send(tick, interval uint64) {
 	s := c.server
 	l := s.cfg.Layout
@@ -537,7 +554,7 @@ func (c *Client) send(tick, interval uint64) {
 		keep = append(keep, g)
 		s.encode(t)
 		if owned := t.opt.Owner == c; owned != g.owned {
-			g.owned, g.known, g.told = owned, false, false
+			g.own(owned)
 		}
 		due := !g.told
 		for i := 0; i < len(l.types) && !due; i++ {
@@ -648,11 +665,7 @@ func (c *Client) write(g *ghost, tick, interval uint64) bool {
 	open := func() {
 		c.head(g, kind)
 		if kind == recordShow {
-			owned := uint32(0)
-			if g.owned {
-				owned = 1
-			}
-			c.items = append(c.items, item{g: g, kind: kind, version: owned})
+			c.items = append(c.items, item{g: g, kind: kind, turn: g.turn})
 			g.told = true
 		}
 		g.sent = true
@@ -716,7 +729,7 @@ func (c *Client) write(g *ghost, tick, interval uint64) bool {
 		}
 		mask |= 1 << i
 		g.latest[i] = version
-		c.items = append(c.items, item{g: g, value: true, index: uint8(i), version: version})
+		c.items = append(c.items, item{g: g, value: true, index: uint8(i), version: version, turn: g.turn})
 	}
 	shut()
 	return true

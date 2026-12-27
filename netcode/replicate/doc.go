@@ -15,7 +15,7 @@
 // # What travels
 //
 // A component goes to a player whole, when it changed since that player last
-// got it. States can get lost, and a lost one is not repeated: the next one
+// got it, or when the entity got another owner. States can get lost, and a lost one is not repeated: the next one
 // carries what is current by then. When more changed than
 // [ServerConfig].BytesPerSend allows, near entities go first, and those left
 // out gain urgency until it is their turn.
