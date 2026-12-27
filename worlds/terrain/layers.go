@@ -1,6 +1,7 @@
 package terrain
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"slices"
@@ -245,7 +246,9 @@ func (d *drawer) pendingPaint() bool {
 	return d.applied < len(d.tracks)
 }
 
-// The old material remains visible until its replacement uploads.
+// paintTiles lists the patches that new tracks touch. Their old material
+// remains visible until its replacement uploads. A patch without one gets
+// the tracks when it is first painted.
 func (d *drawer) paintTiles() {
 	if d.job != nil {
 		return
@@ -255,17 +258,22 @@ func (d *drawer) paintTiles() {
 	if d.applied == len(d.tracks) {
 		return
 	}
+	from := len(d.stale)
 	for _, t := range d.tiles {
+		if !t.painted || slices.Contains(d.stale[:from], t) {
+			continue
+		}
 		for _, s := range d.tracks[d.applied:] {
 			if s.touches(t.cell, d.land.Spec.Size) {
-				t.painted = false
+				d.stale = append(d.stale, t)
 				break
 			}
 		}
 	}
+	slices.SortFunc(d.stale[from:], func(a, b *tile) int {
+		return cmp.Or(cmp.Compare(d.away(a.cell), d.away(b.cell)), cmp.Compare(a.cell.Z, b.cell.Z), cmp.Compare(a.cell.X, b.cell.X))
+	})
 	d.applied = len(d.tracks)
-	d.next = 0
-	d.advance()
 }
 
 // BlendGround tints a static prop near the terrain using linear vertex
