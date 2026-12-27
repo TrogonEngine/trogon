@@ -39,23 +39,25 @@ func hashString(h uint64) string { return fmt.Sprintf("%016x", h) }
 // once they and the ticks asked before have run: a step-only world's own
 // ticks, otherwise the App clock's.
 func (p *Plugin) requestTicks(w *core.World, n int) uint64 {
-	clk := p.app.Clock()
-	if clk.Paused() || !w.StepOnly() {
-		// core.World.RequestTicks asks a paused clock too.
-		p.stepsEnd = clk.Tick() + uint64(clk.RequestedTicks()) + uint64(n)
-	}
 	if w.StepOnly() {
 		target := w.Tick() + uint64(w.PendingTicks()) + uint64(n)
 		_ = w.RequestTicks(n) // n >= 1 and the world is step-only
 		return target
 	}
+	clk := p.app.Clock()
+	p.stepsEnd = clk.Tick() + uint64(clk.RequestedTicks()) + uint64(n)
 	clk.RequestTicks(n)
 	return p.stepsEnd
 }
 
-// stepping reports whether ticks that sim.* asked of the App's clock are
-// still to run.
+// stepping reports whether ticks that sim.* asked for are still to run. Those
+// of a workspace would move the game too once play.do has stopped the clock.
 func (p *Plugin) stepping() bool {
+	for _, w := range p.app.Worlds() {
+		if w.PendingTicks() > 0 {
+			return true
+		}
+	}
 	clk := p.app.Clock()
 	return clk.RequestedTicks() > 0 && clk.Tick() < p.stepsEnd
 }

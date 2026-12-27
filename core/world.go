@@ -183,8 +183,9 @@ func (w *World) Tick() uint64 {
 }
 
 // RequestTicks asks for n more ticks of a step-only world. They run one
-// per App tick, from the next one; while the App's clock is paused they
-// are requested from it too ([Clock.RequestTicks]), so they run anyway.
+// per App tick, from the next one. While the App's clock gives no ticks,
+// because it is paused, held by the [AppState] or at time scale 0, the App
+// runs ticks for them anyway, and its other play worlds tick with them.
 func (w *World) RequestTicks(n int) error {
 	if !w.stepOnly {
 		return Codef(CodeInvalid, "world %q is not step-only; request ticks from the App's clock", w.name)
@@ -193,10 +194,16 @@ func (w *World) RequestTicks(n int) error {
 		return Codef(CodeInvalid, "a negative tick request (%d)", n)
 	}
 	w.pending += n
-	if c := &w.app.frame.clock; c.paused {
-		c.RequestTicks(n)
-	}
 	return nil
+}
+
+// stepsAsked returns the most ticks that a step-only world still waits for.
+func (a *App) stepsAsked() int {
+	n := 0
+	for _, w := range a.sim.worlds {
+		n = max(n, w.pending)
+	}
+	return n
 }
 
 // PendingTicks returns the requested ticks of a step-only world that have

@@ -49,7 +49,8 @@ type AppState uint8
 //
 // A held simulation behaves like a paused clock: no time is accumulated and
 // no tick comes due, while the other stages of the update half keep
-// running, and ticks requested with [Clock.RequestTicks] still run. What
+// running, and ticks requested with [Clock.RequestTicks] or
+// [World.RequestTicks] still run. What
 // else a state means (audio ducking, releasing keys, frame caps, the
 // watchdog) belongs to the plugins that own those things; they read
 // [App.AppState].
@@ -427,7 +428,12 @@ func (a *App) runUpdate(dt time.Duration) error {
 		excess += more
 		f.delta = delta
 	}
-	due, ticks := c.advance(delta, excess, f.held()), Ticks{a}
+	hold := f.held()
+	if hold || c.paused || c.TimeScale() == 0 {
+		// No tick comes due, but the ones asked of step-only worlds run.
+		c.requested = max(c.requested, int64(min(a.stepsAsked(), c.MaxTicksPerFrame())))
+	}
+	due, ticks := c.advance(delta, excess, hold), Ticks{a}
 	if f.drive != nil {
 		if err := f.drive(due, ticks); err != nil {
 			return err
