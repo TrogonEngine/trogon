@@ -248,23 +248,11 @@ func walk[G Walker](t behave.Tick[G], to mgl32.Vec3, speed, reach float64, close
 	return behave.Running // the goal moved on: a new route follows
 }
 
-// crossing reports whether the body is on its way across a link of a grid. It
-// goes on to the far end first: no route starts on blocked ground, and one
-// from the cell of the near end would lead back to the middle of that cell.
+// crossing reports whether the body is on its way across a link, where it
+// keeps its route.
 func (b *Body) crossing(g *Guide) bool {
-	grid, ok := g.Ground.(*Grid)
-	if !ok {
-		return false
-	}
-	at := grid.Point(b.At).Cell()
-	if !grid.Grid.Open(at) {
-		return true
-	}
-	if b.Next == 0 || int(b.Next) >= len(b.Route) {
-		return false
-	}
-	from, to := grid.Point(b.Route[b.Next-1]), grid.Point(b.Route[b.Next])
-	return at == from.Cell() && !grid.Grid.ClearLine(from, to)
+	c, ok := g.Ground.(interface{ crossing(*Body) bool })
+	return ok && c.crossing(b)
 }
 
 func (b *Body) plan(g *Guide, to mgl32.Vec3, reach float64, now uint64) bool {

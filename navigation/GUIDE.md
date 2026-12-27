@@ -83,7 +83,7 @@ A step costs the mean of its two cells, one on plain ground. `Path.Cost` measure
 
 ## When a route falls short
 
-- Check `Path.Partial` and `Path.Failure` before following a route. A blocked start or an endpoint outside a single grid gives no waypoints. For an unreachable goal, `Grid.Find` can return a usable prefix. To request that behaviour with `Grid.Query`, set `Closest`.
+- Check `Path.Partial` and `Path.Failure` before following a route. A blocked start or an endpoint outside a single grid gives no waypoints. For an agent that stands on a blocked cell, or in the middle of a link, start from the cell that `Grid.WayOut` returns. For an unreachable goal, `Grid.Find` can return a usable prefix. To request that behaviour with `Grid.Query`, set `Closest`.
 - Searches expand at most 20,000 nodes by default. Raise `Query.Limit` for costly areas on large grids. Search memory is pooled and follows the ground a search covers, not the size of the map. Above 262,144 cells, `Find` and other `Closest` queries still search up to the limit for an unreachable goal. Without `Closest`, `Grid.Query` fails at once, as on smaller grids.
 - [`Stitch`](stitch.go) joins adjacent door cells in world coordinates. `Bridge` joins nonadjacent cells by a link. Both rooms share one search budget. Keep the start in the first room and the goal in the second. If the second room has a zero `Grid` or the goal lies outside it, `Seam.Find` stops at the exit if it can reach it.
 
@@ -207,7 +207,7 @@ for _, hop := range path.Hops {
 Between `Points[Step]` and `Points[Step+1]` the agent takes the link. It walks straight between all other points. `NewProfile` names the kinds that an agent cannot take.
 
 - For a door, bake the level with the door shut and put a link across it. The ends go where an agent stands before and behind the door, at least its radius away.
-- The ends snap to the closest ground, up to two agent radii and a cell to the side and half the agent's height up or down. `Mesh.LinkEnds` returns where they landed, or false when an end has no ground or both share a polygon.
+- The ends snap to the closest ground, up to two agent radii and a cell to the side and half the agent's height up or down. `Mesh.LinkEnds` returns where they landed, or false when an end has no ground or both share a polygon. `Mesh.WayOut` returns the end by which an agent gets back from the middle of a link.
 - `Rebake` keeps the links and looks for their ground again. `MarshalBinary` includes them.
 - A `PathCache` drops the paths that a change to a link can affect. `WithLinks` makes it drop them all, so set the links once and use `WithLink` while the game runs.
 - A link that costs less than the walk between its ends, such as a teleport, makes every search on the mesh look at more polygons, even while it is disabled.

@@ -890,6 +890,11 @@ func (g *Grid) slide(at, v Point, dt float64) Point {
 
 // nearestOpen finds open ground within a few cells of a blocked one.
 func (g *Grid) nearestOpen(p Point) (Point, bool) {
+	return g.nearest(p, func(c Cell) bool { return g.Open(c) })
+}
+
+// nearest finds the centre closest to p among the cells around it that will do.
+func (g *Grid) nearest(p Point, ok func(Cell) bool) (Point, bool) {
 	const rings = 8
 	own := p.Cell()
 	best, found := Point{}, false
@@ -897,7 +902,7 @@ func (g *Grid) nearestOpen(p Point) (Point, bool) {
 	for z := own.Z - rings; z <= own.Z+rings; z++ {
 		for x := own.X - rings; x <= own.X+rings; x++ {
 			c := Cell{x, z}
-			if !g.Open(c) {
+			if !ok(c) {
 				continue
 			}
 			d := c.Center().sub(p)

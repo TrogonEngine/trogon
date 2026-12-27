@@ -95,3 +95,47 @@ func (g Grid) WithLink(tick uint64, link int, enabled bool) (Grid, error) {
 	g.links, g.tick = m, tick
 	return g, nil
 }
+
+// WayOut returns the cell from which an agent at p can start a search. That
+// is its own cell while its profile may stand there. In the middle of a link
+// it is the nearer end, or the far one if the link only goes there. From
+// other blocked cells, such as under a closed door, it is the nearest cell
+// that will do, and from a forbidden area the nearest one in a straight
+// line. It reports false if there is none within 8 cells.
+func (g Grid) WayOut(p Point, profile Profile) (Cell, bool) {
+	if !p.valid() {
+		return Cell{}, false
+	}
+	var r rates
+	r.resolve(&g, profile)
+	stands := func(c Cell) bool { return g.Open(c) && r.at(&g, g.index(c)) >= 0 }
+	own := p.Cell()
+	if stands(own) {
+		return own, true
+	}
+	if g.Open(own) {
+		out, ok := g.nearest(p, func(c Cell) bool { return stands(c) && g.ClearLine(p, c.Center()) })
+		return out.Cell(), ok
+	}
+	if g.links != nil {
+		out, least := Cell{}, .5 // half a cell to the side is still on the link
+		for _, l := range g.links.links {
+			a, b := l.From.Center(), l.To.Center()
+			d := b.sub(a)
+			t := min(max(p.sub(a).dot(d)/d.dot(d), 0), 1)
+			off := p.sub(a.plus(t, d)).len()
+			end := l.To
+			if l.TwoWay && t < .5 {
+				end = l.From
+			}
+			if off < least && stands(end) {
+				out, least = end, off
+			}
+		}
+		if least < .5 {
+			return out, true
+		}
+	}
+	out, ok := g.nearest(p, stands)
+	return out.Cell(), ok
+}
