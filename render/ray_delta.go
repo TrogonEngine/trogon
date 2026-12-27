@@ -167,7 +167,6 @@ func (r *Renderer) patchRayScene(p *gfx.FramePacket, scene *Scene, dev gfx.RayQu
 		}
 	} else {
 		if !c.refit(t) {
-			t.nodes = t.nodes[:0]
 			return false, nil
 		}
 		if len(d.changed) > 0 {

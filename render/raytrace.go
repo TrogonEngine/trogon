@@ -748,7 +748,12 @@ func (r *Renderer) prepareFrameRays(p *gfx.FramePacket, reuse bool) error {
 		s.shadowless, reuse = want, false
 	}
 	if previous && reuse && len(s.cuts) == 0 && scene != nil && scene.tail == 0 && !scene.full && !pending && !s.dirty && s.delta.native == (native != nil) && len(s.delta.index) == len(p.Instances) {
-		if ok, err := r.patchRayScene(p, scene, native); ok || err != nil {
+		ok, err := r.patchRayScene(p, scene, native)
+		if !ok {
+			// A patch can stop between a leaf and the boxes above it.
+			s.tlas.nodes = s.tlas.nodes[:0]
+		}
+		if ok || err != nil {
 			s.sparse = err == nil
 			if err != nil {
 				s.poses.valid = 0
