@@ -39,9 +39,9 @@ for _, c := range n.Conflicts() {
 
 The generator fingerprints the original destinations, paths, props, stamps and reserved cells. It rechecks records against the new output on every load. Landmark names survive seed changes. A generated tree belongs to its original seed, asset and metre cell. Added objects use game-assigned names. The ID of a generated placement is separate from the runtime entity ID.
 
-1. The generator processes landmark moves by ID and checks occupancy, dry ground and reachability. It routes and grades the roads again and validates the walk. If the combined routes fail the walk check, it keeps the original network and reports the rejected moves.
+1. The generator makes all landmark moves at once and checks occupancy, dry ground and reachability. It routes and grades the roads again and validates the walk. If the combined routes fail the walk check, it keeps the original network and reports the rejected moves.
 2. It scatters trees outside the new road corridors. A changed road can remove a tree that an edit refers to. The conflict includes the original record so restoring the earlier generator or undoing the road move can make the edit valid again.
-3. Deletions free cells first. The remaining placements run in ID order. Water, reserved road corridors, missing sources, occupied targets and cells outside the region produce conflicts. A rejected move leaves the source in place. A malformed layer or duplicate ID returns an error before generation.
+3. Deletions free cells first. The remaining placements happen at once, so one can go where another leaves, and two can change places. Of two that want the same cell, the first by ID gets it. Water, reserved road corridors, missing sources, occupied targets and cells outside the region produce conflicts. A rejected move leaves the source in place. A malformed layer or duplicate ID returns an error before generation.
 
 ## Run it in a game
 

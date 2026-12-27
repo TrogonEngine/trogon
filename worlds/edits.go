@@ -210,7 +210,7 @@ func (g *Roads) relocate(base *Network, raw *ground, sites []Landmark, moves []E
 		taken[l.Cell] = true
 	}
 	reached := raw.flood([]int32{raw.at(sites[0].Cell)}, g.roadRule(raw))
-	var applied []Edit
+	var steps []placement
 	for _, e := range moves {
 		i, found := ids[e.ID]
 		at, inside := raw.index(e.At)
@@ -221,16 +221,56 @@ func (g *Roads) relocate(base *Network, raw *ground, sites []Landmark, moves []E
 			continue
 		case !inside || !g.site(raw, at) || !reached[at]:
 			base.reject(e, "unreachable destination")
-		case taken[e.At]:
-			base.reject(e, "occupied landmark cell")
 		default:
 			delete(taken, sites[i].Cell)
-			sites[i].Cell = e.At
-			taken[e.At] = true
-			applied = append(applied, e)
+			steps = append(steps, placement{Edit: e, index: i, from: sites[i].Cell})
 		}
 	}
+	var applied []Edit
+	for _, s := range place(steps, taken) {
+		if s.refused {
+			base.reject(s.Edit, "occupied landmark cell")
+			continue
+		}
+		sites[s.index].Cell = s.At
+		applied = append(applied, s.Edit)
+	}
 	return applied
+}
+
+// placement is an edit that puts something into a cell which suits it.
+type placement struct {
+	Edit
+	index   int             // what moves
+	from    procedural.Cell // where it was, unless it is an addition
+	refused bool
+}
+
+// place makes all steps at once, so that one can go where another leaves, and
+// two can change places. taken holds the cells of all that stays. It refuses
+// a step into one of those, and all but the first into the same cell. What is
+// refused stays where it was, which can refuse the step into that cell too.
+func place(steps []placement, taken map[procedural.Cell]bool) []placement {
+	into := make(map[procedural.Cell]int, len(steps))
+	for i := range steps {
+		at := steps[i].At
+		if _, claimed := into[at]; !claimed && !taken[at] {
+			into[at] = i
+			continue
+		}
+		for refused, ok := i, true; ok; {
+			s := &steps[refused]
+			s.refused = true
+			if s.Action == Add {
+				break
+			}
+			taken[s.from] = true
+			if refused, ok = into[s.from]; ok {
+				delete(into, s.from)
+			}
+		}
+	}
+	return steps
 }
 
 func (n *Network) applyProps(edits Edits) {
@@ -256,6 +296,7 @@ func (n *Network) applyProps(edits Edits) {
 		delete(taken, procedural.Cell{X: p.X, Z: p.Z})
 		ids[i] = ""
 	}
+	var steps []placement
 	for _, e := range edits {
 		if e.Action == Delete || strings.HasPrefix(e.ID, "site:") {
 			continue
@@ -273,7 +314,7 @@ func (n *Network) applyProps(edits Edits) {
 				continue
 			}
 		}
-		h, b, ok := n.Ground(e.At)
+		_, b, ok := n.Ground(e.At)
 		switch {
 		case !ok:
 			n.reject(e, "outside region")
@@ -281,20 +322,26 @@ func (n *Network) applyProps(edits Edits) {
 			n.reject(e, "road corridor")
 		case b == Water:
 			n.reject(e, "underwater")
-		case taken[e.At]:
-			n.reject(e, "occupied prop cell")
 		default:
-			if e.Action == Add {
-				i = len(n.Props)
-				n.Props = append(n.Props, procedural.Instance{Asset: e.Asset, Point: procedural.Point{Yaw: e.Yaw}})
-				ids = append(ids, e.ID)
-			} else {
+			if e.Action == Move {
 				delete(taken, from)
 			}
-			p := &n.Props[i]
-			p.X, p.Z, p.Y = e.At.X, e.At.Z, h
-			taken[e.At] = true
+			steps = append(steps, placement{Edit: e, index: i, from: from})
 		}
+	}
+	for _, s := range place(steps, taken) {
+		if s.refused {
+			n.reject(s.Edit, "occupied prop cell")
+			continue
+		}
+		if s.Action == Add {
+			s.index = len(n.Props)
+			n.Props = append(n.Props, procedural.Instance{Asset: s.Asset, Point: procedural.Point{Yaw: s.Yaw}})
+			ids = append(ids, s.ID)
+		}
+		p := &n.Props[s.index]
+		p.X, p.Z = s.At.X, s.At.Z
+		p.Y, _, _ = n.Ground(s.At)
 	}
 	k := 0
 	for i, id := range ids {
