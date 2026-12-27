@@ -88,6 +88,7 @@ func Run(t *testing.T, newStore Factory) {
 		{"CorruptData", testCorruptData},
 		{"CanonicalJSON", testCanonicalJSON},
 		{"CommandBufferMerge", testCommandBufferMerge},
+		{"CommandBufferAddAgain", testCommandBufferAddAgain},
 		{"DerivedIDs", testDerivedIDs},
 		{"StateHash", testStateHash},
 		{"RestoreEquivalence", testRestoreEquivalence},
@@ -1158,6 +1159,26 @@ func testCommandBufferMerge(t *testing.T, h *harness) {
 	want := world.FlushStats{Spawned: 1, Destroyed: 1, Added: 2, Set: 1, Duplicates: 2, Superseded: 3, Missing: 1}
 	if st != want {
 		t.Fatalf("stats %+v, want %+v", st, want)
+	}
+}
+
+// testCommandBufferAddAgain: an add after a remove is not a repeat.
+func testCommandBufferAddAgain(t *testing.T, h *harness) {
+	s := h.store(t)
+	e := spawn(t, s, ID(1))
+	r := world.RefID(ID(1))
+	var b world.CommandBuffer
+	b.Add(r, MarkerComponentID)
+	b.Remove(r, MarkerComponentID)
+	b.Add(r, MarkerComponentID)
+	b.Add(r, MarkerComponentID) // a duplicate again
+	b.Set(r, MarkerComponentID, 1, core.UintValue(5))
+	st := b.Flush(s, 7)
+	if m, ok := s.Get(e, MarkerComponentID).(*Marker); !ok || m.Kind != 5 {
+		t.Errorf("marker %+v after add, remove, add and set, want kind 5", m)
+	}
+	if want := (world.FlushStats{Added: 2, Removed: 1, Set: 1, Duplicates: 1}); st != want {
+		t.Errorf("stats %+v, want %+v", st, want)
 	}
 }
 
