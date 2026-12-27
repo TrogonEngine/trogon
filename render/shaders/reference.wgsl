@@ -729,7 +729,6 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                     var stochastic=false;
                     if source<2u {
                         let lunar=source==1u;
-                        if scene && lunar {continue;}
                         let channels=select(frame.light_extra.y,frame.light_extra.z,lunar);
                         let axis=select(-frame.sun_dir.xyz,-frame.moon_dir.xyz,lunar);
                         let strength=select(frame.sun_color.rgb,frame.moon_color.rgb,lunar);
@@ -743,7 +742,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
 #ifndef REFERENCE_CONNECT
 #ifndef REFERENCE_SKIN
                         if scene {
-                            let day=path_reflect(scene_lobes,path_sunward(),strength);
+                            let day=path_reflect(scene_lobes,select(path_sunward(),axis,lunar),strength);
                             lamp=ref_spectrum(scene_lobes.diffuse*day.diffuse+day.specular,basis);
                         }
 #endif
