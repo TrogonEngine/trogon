@@ -68,6 +68,10 @@ type PassContext struct {
 	// render pass on them sets RenderPassDesc.Width and Height to the
 	// view's size, and a shader that samples them maps pixels with the
 	// Frame's target size (frame.target_size), not its viewport.
+	// After tone mapping Color is the output, and the scene depth in
+	// DepthTarget may have another resolution or a border around the
+	// view: a TargetPass that reads it finds the texel of an output pixel
+	// with overlay_texel of overlay_depth.wgsl.
 	Color, DepthTarget TextureID
 	// ColorLoad and DepthLoad say how the next pass on the view's colour
 	// and depth targets must load them: LoadClear until a pass has drawn.

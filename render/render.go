@@ -2424,6 +2424,11 @@ func (r *Renderer) encodeView(p *gfx.FramePacket, i int) error {
 	if err := r.dev.WriteBuffer(t.uniform, 0, r.frameData[:]); err != nil {
 		return err
 	}
+	if t.skinBorder > 0 {
+		if err := r.writeOverlayFrame(t, &p.Views[i]); err != nil {
+			return err
+		}
+	}
 	if r.builtins {
 		if r.cfg.VirtualShadows {
 			if err := r.uploadShadowPages(t); err != nil {
@@ -2492,6 +2497,10 @@ func (r *Renderer) encodeView(p *gfx.FramePacket, i int) error {
 		}
 		if err != nil {
 			return fmt.Errorf("render: pass %q, view %d: %w", e.pass.Name(), i, err)
+		}
+		if _, ok := e.pass.(tonemapPass); ok && t.skinBorder > 0 {
+			// Tone mapping cropped the border: later passes see the output.
+			ctx.View, ctx.FrameGroup = &p.Views[i], t.overlayGroup
 		}
 	}
 	if capturing {
