@@ -1185,6 +1185,46 @@ func TestOwnerBackAndForth(t *testing.T) {
 	}
 }
 
+// Something of the scene that belonged to the player and no longer does keeps
+// nothing that only its owner may know.
+func TestSceneOwnerOnly(t *testing.T) {
+	for _, how := range []string{"in sight", "out of sight", "new session"} {
+		b := newBench(t, netcode.Link{}, 1, nil)
+		p := b.players[0]
+		chest := b.spawn(mgl32.Vec3{}, replicate.Options{Scene: true, Owner: p.client})
+		b.name(chest, "code 1234")
+		id := b.store.ID(chest)
+		must(p.store.Spawn(id))
+		p.client.SetView(mgl32.Vec3{})
+		if how == "out of sight" {
+			p.client.SetView(mgl32.Vec3{900, 0, 0})
+		}
+		b.run(30)
+		if state(p.store, id, nameID, b.types) == "none" {
+			t.Fatal("the owner does not know the code")
+		}
+		if how == "new session" {
+			b.server.Remove(p.client)
+			p.view.Clear()
+			p.peer.Close()
+			b.players = nil
+			old := p.store
+			p = b.join(1)
+			p.store = old
+			p.view = must(replicate.NewView(replicate.ViewConfig{Store: old, Layout: b.layout, Peer: p.peer}))
+		} else {
+			must(0, b.server.Track(chest, replicate.Options{Scene: true}))
+		}
+		b.run(30)
+		b.name(chest, "code 9")
+		p.client.SetView(mgl32.Vec3{})
+		b.run(60)
+		if got := state(p.store, id, nameID, b.types); got != "none" || p.view.Len() != 1 {
+			t.Errorf("%s: the player still has %s, and sees %d entities", how, got, p.view.Len())
+		}
+	}
+}
+
 // What an entity of the scene lost before any player saw it is gone for all.
 func TestSceneComponentRemoved(t *testing.T) {
 	parentID := world.Parent{}.Schema().ID

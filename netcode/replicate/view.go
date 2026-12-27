@@ -68,6 +68,7 @@ type remote struct {
 	e       world.Entity
 	made    bool // by the View, not by the scene
 	owned   bool
+	secrets bool // it was the player's own, now or before
 	samples []sample
 }
 
@@ -199,7 +200,7 @@ func (v *View) record(r *reader) error {
 			}
 		}
 		if it.owned = owned[0] != 0; it.owned {
-			it.samples = nil
+			it.samples, it.secrets = nil, true
 		}
 	}
 	mask := r.number()
@@ -298,8 +299,25 @@ func (v *View) drop(number uint64, id uuid.UUID, gone bool) {
 		return // a newer one has taken its place
 	}
 	delete(v.byID, id)
-	if (gone || it.made) && s.Alive(it.e) {
-		_ = s.Destroy(it.e)
+	if gone || it.made {
+		if s.Alive(it.e) {
+			_ = s.Destroy(it.e)
+		}
+		return
+	}
+	v.strip(it)
+}
+
+// strip takes from an entity of the scene what only its owner has. Nobody will
+// say when that changes or who owns it by then.
+func (v *View) strip(it *remote) {
+	if !it.secrets {
+		return
+	}
+	for i, ct := range v.cfg.Layout.types {
+		if v.cfg.Layout.ownerOnly[i] && v.cfg.Store.Has(it.e, ct.ID()) {
+			_ = v.cfg.Store.Remove(it.e, ct.ID())
+		}
 	}
 }
 
@@ -470,11 +488,14 @@ func (v *View) Send() {
 }
 
 // Clear removes all that the server showed, for when the session has ended.
-// Entities of the scene stay.
+// Entities of the scene stay, without the OwnerOnly components of the player's
+// own.
 func (v *View) Clear() {
 	for id, it := range v.byID {
 		if it.made && v.cfg.Store.Alive(it.e) {
 			_ = v.cfg.Store.Destroy(it.e)
+		} else if !it.made {
+			v.strip(it)
 		}
 		delete(v.byID, id)
 	}
