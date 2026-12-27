@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 )
 
 // Vorbis describes one compressed, single-stream Ogg Vorbis asset. Data
@@ -101,7 +102,8 @@ type vorbisScan struct {
 }
 
 func (s *vorbisScan) accept(page OggPage) error {
-	if s.headers < 3 && page.Granule != 0 {
+	// A page on which no packet ends has no position. OggSequence checks that.
+	if s.headers < 3 && page.Granule != 0 && slices.ContainsFunc(page.Lacing, func(n byte) bool { return n < 255 }) {
 		return errors.New("invalid Vorbis header granule")
 	}
 	if s.headers == 0 {
