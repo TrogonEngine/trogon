@@ -102,6 +102,11 @@ func (s *decalSheet) create(r *Renderer) error {
 		format := gfx.FormatRGBA8Unorm
 		if k == 0 || k == 4 {
 			format = gfx.FormatRGBA8UnormSRGB
+			for _, set := range s.sets.maps[:s.sets.n] {
+				if r.textures[set[k]] == gfx.FormatRGBA16Float {
+					format = gfx.FormatRGBA16Float // values outside 0 to 1
+				}
+			}
 		}
 		if err := m.createLevels(r, label, w*uint32(cols), h*uint32(rows), uint32(bits.Len32(min(w, h))), format, gfx.MemTexture); err != nil {
 			return err

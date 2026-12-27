@@ -1,6 +1,7 @@
 package render
 
 import (
+	"encoding/binary"
 	"math"
 	"testing"
 
@@ -99,5 +100,30 @@ func TestSurfaceDecalFirstFrames(t *testing.T) {
 	}
 	if got := s.read().NRGBAAt(24, 24); got.R < floor.R {
 		t.Fatalf("the decal is missing: %v", got)
+	}
+}
+
+// A decal glows as before when another one with other maps joins it.
+func TestSurfaceDecalSheetHDR(t *testing.T) {
+	s, decal := decalFloor(t, Config{}, gfx.MaterialDesc{})
+	texel := make([]byte, 0, 8)
+	for _, v := range []float32{8, 8, 8, 1} {
+		texel = binary.LittleEndian.AppendUint16(texel, halfBits(v))
+	}
+	tex, err := s.r.UploadTexture(&gfx.TextureData{Width: 1, Height: 1, Format: gfx.FormatRGBA16Float, Mips: [][]byte{texel}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	glow := decal
+	if glow.Material, err = s.r.CreateMaterial(&gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{0, 0, 0, 1}, Roughness: 1, Emissive: mgl32.Vec3{.1, .1, .1}}, Textures: gfx.MaterialTextures{Emissive: tex}}); err != nil {
+		t.Fatal(err)
+	}
+	s.allSurfaceDecals()
+	s.p.Decals = []gfx.Decal{glow}
+	alone := s.draw().NRGBAAt(24, 24)
+	decal.Transform = mgl32.Translate3D(1.5, 0, 0).Mul4(decal.Transform)
+	s.p.Decals = []gfx.Decal{glow, decal}
+	if got := s.draw().NRGBAAt(24, 24); got != alone {
+		t.Fatalf("%v beside another decal, %v alone", got, alone)
 	}
 }
