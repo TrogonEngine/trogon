@@ -80,6 +80,7 @@ type Plugin struct {
 	bodies        int                                                       // rigid bodies the collider pass saw
 	hinged        []charRef                                                 // this step's joints, parallel to space.d.joints
 	nested        []int32                                                   // writeBodies scratch
+	woken         []world.Entity                                            // syncBodies' answer
 	store         world.Store                                               //god3:borrowed
 	sp            *space                                                    //god3:borrowed
 	authored      world.View[CompoundShape, *CompoundShape]                 //god3:borrowed
@@ -343,6 +344,12 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		slices.SortStableFunc(sp.dyn, byID)
 	}
 	p.syncBodies()
+	if len(p.woken) > 0 {
+		p.rigid = world.Write[physics.RigidBody](ctx, s)
+		for _, e := range p.woken {
+			p.rigid.Get(e).Sleeping = false
+		}
+	}
 	sp.collectPushes()
 
 	dt := float32(1) / float32(max(ctx.Time().TickRate, 1))
