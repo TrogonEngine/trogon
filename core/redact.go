@@ -145,7 +145,8 @@ func anyText(x any) (s string, ok bool) {
 //     token=..., "api_key": "...", Authorization: ... or
 //     X-Session-Token: ... (see NewRedactHandler for the key names); a value
 //     in quotes up to the quote that closes it, also where the quotes are
-//     escaped, as in JSON inside a string; of an
+//     escaped, as in JSON inside a string; a list or an object up to the
+//     bracket that closes it, or to the end of the line if none does; of an
 //     Authorization or a Cookie header all of it, whatever its scheme and
 //     however many cookies;
 //   - a run of 32 or more hex digits (a 128-bit key; this also masks
@@ -247,10 +248,17 @@ func secretAfterKey(s string, i int) (keep, end int, ok bool) {
 		return k, k + len(Redacted), true
 	}
 	e := k
-	for e < len(s) && !valueStop(s[e]) {
+	if e+1 < len(s) && s[e] == '&' && openBracket(s[e+1]) { // a printed pointer
 		e++
 	}
-	if e == k {
+	for e < len(s) && !valueStop(s[e]) {
+		if openBracket(s[e]) {
+			e, _ = bracketEnd(s, e)
+		} else {
+			e++
+		}
+	}
+	if e == k || s[k:e] == "[]" || s[k:e] == "{}" {
 		return 0, 0, false
 	}
 	// "token: Bearer v": the credential follows the scheme.
@@ -269,18 +277,28 @@ func secretAfterKey(s string, i int) (keep, end int, ok bool) {
 // stands before it, ':' or '='.
 func headerValue(s string, k int, sep byte, cookie bool) (keep, end int, ok bool) {
 	if k < len(s) && s[k] == '[' && !strings.HasPrefix(s[k:], Redacted) {
+		list, closed := bracketEnd(s, k)
 		k++
-		if _, ok := openQuote(s, k); !ok {
-			e := k
-			for e < len(s) && s[e] != ']' && s[e] != '\n' {
-				if strings.HasPrefix(s[e:], Redacted) {
-					e += len(Redacted)
-				} else {
-					e++
-				}
+		if at, ok := openQuote(s, k); ok {
+			// Of strings in quotes, all from the first quote to the last.
+			if !closed {
+				return at + 1, list, list > at+1
 			}
-			return k, e, e > k
+			last := len(strings.TrimRight(s[:list-1], " \t\r\n")) - 1 - (at - k)
+			if last > at && s[last+at-k] == s[at] {
+				return at + 1, last, last > at+1
+			}
+			return k, list - 1, true
 		}
+		e := k
+		for e < len(s) && s[e] != ']' && s[e] != '\n' {
+			if strings.HasPrefix(s[e:], Redacted) {
+				e += len(Redacted)
+			} else {
+				e++
+			}
+		}
+		return k, e, e > k
 	}
 	if at, ok := openQuote(s, k); ok {
 		e := quoteEnd(s, at, at-k)
@@ -345,6 +363,42 @@ func openQuote(s string, i int) (at int, ok bool) {
 		i++
 	}
 	return i, i < len(s) && (s[i] == '"' || s[i] == '\'')
+}
+
+// openBracket reports whether c opens a list, an object or a tuple.
+func openBracket(c byte) bool { return c == '[' || c == '{' || c == '(' }
+
+// bracketEnd returns the place behind the bracket that closes the one at i, and
+// whether there is one. Without it the end is that of the line, or of the
+// string around the bracket.
+func bracketEnd(s string, i int) (end int, closed bool) {
+	line := len(s)
+	if n := strings.IndexByte(s[i:], '\n'); n >= 0 {
+		line = i + n
+	}
+	depth := 0
+	for j := i; j < len(s); j++ {
+		switch c := s[j]; {
+		case openBracket(c):
+			depth++
+		case c == ']' || c == '}' || c == ')':
+			if depth--; depth == 0 {
+				return j + 1, true
+			}
+		case (c == '\\' || c == '"' || c == '\'') && !isIdentByte(s[j-1]): // not as in don't
+			at, ok := openQuote(s, j)
+			if !ok {
+				continue
+			}
+			e := quoteEnd(s, at, at-j)
+			last, ok := openQuote(s, e)
+			if !ok || last-e != at-j {
+				return min(e, line), false
+			}
+			j = last
+		}
+	}
+	return line, false
 }
 
 // quoteEnd returns where the string that the quote at i opens ends: at the
