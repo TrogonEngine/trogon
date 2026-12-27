@@ -148,7 +148,7 @@ func surfaceWGSL(s *gfx.SurfaceGraph) (string, error) {
 	helpers += more.helpers
 	pre += more.pre
 	body := more.graph + code.String() + late
-	return strings.NewReplacer("// @surface_helpers", helpers, "// @surface_uv", pre, "// @surface_graph", body, "// @surface_style", style).Replace(src), nil
+	return strings.NewReplacer("// @surface_helpers", helpers, "// @surface_uv", pre, "// @surface_graph", body, "// @surface_lobes", more.lobes, "// @surface_style", style).Replace(src), nil
 }
 
 func (r *Renderer) surfaceShader(s *gfx.SurfaceGraph) (string, error) {
