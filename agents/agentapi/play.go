@@ -56,6 +56,8 @@ type playControl struct {
 	call     *playCall // the one that runs, or that broke off
 	marks    []playMark
 	nextMark uint64
+	trying   bool // play.try has yet to bring the game back
+	leaving  bool // the player went meanwhile: release the game after that
 
 	// What was played since the game started, for play.save.
 	run     []agent.PlayStep
@@ -175,10 +177,15 @@ func (p *Plugin) takeGame(s *session) (*agent.Playable, error) {
 	return g, nil
 }
 
-// releaseGame gives the controls back if session id has them.
+// releaseGame gives the controls back if session id has them. During a try it
+// waits until the game is back where it was.
 func (p *Plugin) releaseGame(id uint32) {
 	c := &p.play
 	if id == 0 || c.owner != id {
+		return
+	}
+	if c.trying {
+		c.leaving = true
 		return
 	}
 	c.catchUp(p.app.Clock().Tick())
@@ -746,6 +753,14 @@ func (p *Plugin) playTry(ctx context.Context, c *conn, params json.RawMessage) (
 		return nil, err
 	}
 	here := playMark{}
+	defer p.post("end the try", func() {
+		pc := &p.play
+		leaving := pc.leaving
+		pc.trying, pc.leaving = false, false
+		if leaving {
+			p.releaseGame(pc.owner)
+		}
+	})
 	if err := p.do(ctx, func() error {
 		g, err := p.takeGame(c.sess)
 		if err != nil {
@@ -759,6 +774,7 @@ func (p *Plugin) playTry(ctx context.Context, c *conn, params json.RawMessage) (
 		}
 		p.play.catchUp(p.app.Clock().Tick())
 		here.run, here.knobs = slices.Clip(p.play.run), plays.Knobs(g)
+		p.play.trying = true
 		return nil
 	}); err != nil {
 		return nil, err
@@ -781,8 +797,9 @@ func (p *Plugin) playTry(ctx context.Context, c *conn, params json.RawMessage) (
 		}
 		res.Tried = append(res.Tried, agent.PlayTried{Ended: r.Ended, Steps: r.Steps, Ran: r.Ran, Note: r.Note, Events: r.Events, State: r.State})
 	}
-	// Come back even if the caller is gone.
-	home, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*playMargin)
+	// Come back even if the caller is gone: nothing of ctx may stop this, not
+	// its deadline, its session or what the session may change.
+	home, cancel := context.WithTimeout(context.Background(), 2*playMargin)
 	defer cancel()
 	err = errors.Join(err, p.rewind(home, here), p.do(home, func() error {
 		res.Tick = p.app.Clock().Tick()

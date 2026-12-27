@@ -591,6 +591,42 @@ func TestPlaySaveKeepsTheMouse(t *testing.T) {
 	}
 }
 
+// The game comes back from a try even if the host ends the session or takes
+// its rights meanwhile.
+func TestPlayTryComesBack(t *testing.T) {
+	for name, stop := range map[string]func(*agentapi.Plugin) error{
+		"kick":      func(p *agentapi.Plugin) error { return p.Kick(1) },
+		"read only": func(p *agentapi.Plugin) error { p.SetReadOnly(true); return nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, agentapi.Config{}, &corridor{})
+			c := h.session("a", tokenA)
+			c.play(agent.MethodPlayDo, steps(agent.PlayStep{Hold: []string{"right"}, Ticks: 2}))
+			watch := h.session("b", tokenB)
+			done := make(chan agent.Response)
+			go func() {
+				done <- c.call(agent.MethodPlayTry, agent.PlayTryParams{Plans: []agent.PlayPlan{{Steps: []agent.PlayStep{{Hold: []string{"right"}, Ticks: 36_000}}}}})
+			}()
+			for watch.play(agent.MethodPlayLook, map[string]any{}).Seen.X < 10 {
+				time.Sleep(time.Millisecond)
+			}
+			if err := stop(h.p); err != nil {
+				t.Fatal(err)
+			}
+			if r := <-done; r.Error == nil {
+				t.Error("the try went on")
+			}
+			if now := watch.play(agent.MethodPlayLook, map[string]any{}).Seen; now.X != 2 {
+				t.Errorf("the game was at 2 before the try and stays at %d", now.X)
+			}
+			h.p.SetReadOnly(false)
+			if name == "kick" { // the controls are free again
+				watch.play(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 1}))
+			}
+		})
+	}
+}
+
 func TestNothingToPlay(t *testing.T) {
 	c := newHarness(t, agentapi.Config{}).session("a", tokenA)
 	c.fail(agent.MethodPlayLook, map[string]any{}, core.CodeNotFound)
