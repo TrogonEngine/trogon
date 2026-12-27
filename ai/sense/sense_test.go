@@ -394,11 +394,53 @@ func TestSightRefreshAcrossWrap(t *testing.T) {
 
 func TestHearingRejectsInvalidCursor(t *testing.T) {
 	h, l := ears(t), []sense.Listener{{ID: me}}
+	h.Next = 1
+	if err := h.Step(&wall{}, l); err == nil || h.Next != 1 {
+		t.Fatalf("a turn without a sound: err=%v, next=%d", err, h.Next)
+	}
 	h.Emit(sense.Sound{Source: foe, At: mgl32.Vec3{5}, Carry: 20})
-	for _, next := range []int{-1, len(l), len(l) + 1} {
-		h.Next = next
-		if err := h.Step(&wall{}, l); err == nil || len(h.Queue) != 1 || h.Next != next || l[0].Heard.Strength != 0 {
-			t.Fatalf("next %d: err=%v, queue=%v, next=%d, heard=%v", next, err, h.Queue, h.Next, l[0].Heard)
+	h.Next = -1
+	if err := h.Step(&wall{}, l); err == nil || len(h.Queue) != 1 || h.Next != -1 || l[0].Heard.Strength != 0 {
+		t.Fatalf("err=%v, queue=%v, next=%d, heard=%v", err, h.Queue, h.Next, l[0].Heard)
+	}
+}
+
+// Agents that die while a sound waits for rays do not make the others deaf.
+func TestHearingAfterListenersLeave(t *testing.T) {
+	for _, left := range []int{6, 5, 1, 0} {
+		h, space := ears(t), &wall{at: 50}
+		h.Rays = 6
+		l := make([]sense.Listener, 10)
+		for i := range l {
+			l[i].ID = uuid.UUID{9, byte(i)}
+		}
+		step := func(l []sense.Listener) {
+			t.Helper()
+			before := space.rays
+			if err := h.Step(space, l); err != nil {
+				t.Fatalf("%d left: %v", left, err)
+			}
+			if space.rays-before > h.Rays {
+				t.Fatalf("%d left: cast %d rays", left, space.rays-before)
+			}
+		}
+		h.Emit(sense.Sound{foe, mgl32.Vec3{5}, 20, 1})
+		step(l)
+		if h.Next != 6 {
+			t.Fatalf("next is %d", h.Next)
+		}
+		l = l[len(l)-left:] // the first ones die, and the last ones have heard nothing
+		h.Emit(sense.Sound{foe, mgl32.Vec3{10}, 20, 2})
+		for range 4 {
+			step(l)
+		}
+		if len(h.Queue) != 0 || h.Next != 0 {
+			t.Errorf("%d left: queue %v, next %d", left, h.Queue, h.Next)
+		}
+		for i := range l {
+			if l[i].Heard.Tick != 2 || l[i].Heard.Strength != .5 {
+				t.Errorf("%d left: listener %d heard %+v", left, i, l[i].Heard)
+			}
 		}
 	}
 }
