@@ -72,7 +72,7 @@ The recorder prints a foot where it comes to rest, and draws an unbroken line un
 
 The map has `Config.TrailGrid` cells a side, 1024 by default, with 8 bytes each. It is made when a packet first has a field. A field of 25 m has cells of 2.4 cm, which show a shoe but not its pattern. By default tracks that leave the square are discarded. Set `Config.TrailCacheBlocks` to keep offscreen blocks of 16 × 16 cells in GPU memory. For example, 4096 blocks cost 8 MiB and cover the area of another default map. As the field moves, outgoing and incoming blocks exchange storage. Wind and fill continue offscreen. The bounded archive reuses slots in rotation when necessary. A change of `Reset`, disabling the field or resizing it clears the archive. A track is on one level: it does not show on a floor more than a metre above or below.
 
-In a scene, `gfx.tracks` makes the field around the camera, and `gfx.track_source` marks what presses. Put it on an entity at the sole of each foot or under each wheel.
+In a scene, `gfx.tracks` makes the field around the camera, and `gfx.track_source` marks what presses. Put it on an entity at the sole of each foot or under each wheel. Another world, or a scene loaded anew, begins without tracks.
 
 Two walkers, a ball and two wheels, with three materials that fill the picture, take 1.8 ms more on an RTX 3070 Ti at 1920x1080. The shading is 0.25 ms of that. The rest are half a million triangles of relief.
 
