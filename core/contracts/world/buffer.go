@@ -102,7 +102,8 @@ type FlushStats struct {
 	// ([Store.Teleport]).
 	Teleported int
 	// Duplicates counts commands dropped as repeats: a second destroy, a
-	// second add of one component, a second spawn of one ID.
+	// second add of one component with no remove in between, a second
+	// spawn of one ID.
 	Duplicates int
 	// Superseded counts commands dropped because the same buffer also
 	// destroys their entity: destroy wins.
@@ -126,7 +127,8 @@ type FlushStats struct {
 //     on it is dropped (counted as superseded); an entity spawned and
 //     destroyed in one buffer is never created.
 //   - Duplicates are dropped with a counter: a second destroy of an
-//     entity, a second add of one component, a second spawn of one ID.
+//     entity, a second add of one component with no remove in between, a
+//     second spawn of one ID.
 //   - Everything else applies in buffer order, then the destroys, in
 //     buffer order. A command whose entity or component is missing is
 //     dropped and counted; it does not stop the others.
@@ -305,13 +307,14 @@ func (b *CommandBuffer) Flush(s Store, seed uint64) FlushStats {
 			st.Spawned++
 		case opAdd:
 			k := addKey{id: id, comp: op.comp}
-			if b.added.has(k) {
-				st.Duplicates++
-				continue
-			}
 			e, ok := s.Lookup(id)
 			if !ok {
 				st.Missing++
+				continue
+			}
+			// After a remove in between, the add is not a repeat.
+			if b.added.has(k) && s.Has(e, op.comp) {
+				st.Duplicates++
 				continue
 			}
 			if _, err := s.Add(e, op.comp); err != nil {
