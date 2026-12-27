@@ -100,11 +100,27 @@ func (m *Mixer) feed(v *voice, j int, l, r float32) {
 	to.fed = true
 }
 
+// muffle passes one frame through the filter of a closed door, by the share
+// the door has while it opens or shuts.
+func (v *voice) muffle(l, r, alpha float32) (float32, float32) {
+	share := float32(v.place.value[2])
+	if share == 0 {
+		v.filter = [2]float32{l, r} // where the next door to shut begins
+		return l, r
+	}
+	v.filter[0] += alpha * (l - v.filter[0])
+	v.filter[1] += alpha * (r - v.filter[1])
+	if share == 1 {
+		return v.filter[0], v.filter[1]
+	}
+	return l + share*(v.filter[0]-l), r + share*(v.filter[1]-r)
+}
+
 // steady reports that nothing but the pitch of a clip can change from here to
-// the end of the block: the voice is fully in or virtual. Such a voice is
+// the end of the block: the voice is fully in or virtual, at its level. Such a voice is
 // rendered in runs, with the same arithmetic as frame by frame.
 func (v *voice) steady() bool {
-	if v.swellStep != 0 || v.pitch.left > 0 && v.Clip.Stream != nil {
+	if v.swellStep != 0 || v.place.left > 0 || v.pitch.left > 0 && v.Clip.Stream != nil {
 		return false
 	}
 	if v.active {
@@ -230,10 +246,12 @@ func (m *Mixer) renderRun(v *voice, at int, out, mono []float32) int {
 		} else {
 			still = smooth(r, &v.filter[1], m.alpha) && still
 		}
+	} else if n > 0 {
+		v.filter = [2]float32{l[n-1], r[n-1]} // as in muffle
 	}
 	// The envelope of a steady voice is 1.
 	swell := float32(v.swell)
-	left, right := v.left*swell, v.right*swell
+	left, right := float32(v.place.value[0])*swell, float32(v.place.value[1])*swell
 	r = r[:len(l)]
 	switch {
 	case still:

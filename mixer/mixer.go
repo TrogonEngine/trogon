@@ -17,7 +17,8 @@ type voice struct {
 	a.Sound
 	id                         uint32
 	phase                      float64
-	left, right, level         float32
+	level                      float32
+	place                      glide // left and right gain, and the share of the door's filter
 	filter                     [2]float32
 	envelope                   float32
 	active, filtered, stopping bool
@@ -60,6 +61,8 @@ type Mixer struct {
 	now                   uint64 // the tick of the latest command that has one
 	graph                 graph
 	gains                 [a.Buses]float32
+	master                ramp   // the level of the master bus on its way to gains
+	hush                  uint64 // frames since the mix last had a sound in it
 	voices                [MaxVoices]voice
 	limit                 int
 	paused, eager         bool
@@ -73,6 +76,8 @@ func New(f a.Format, limit int) *Mixer {
 	}
 	m := &Mixer{format: f, limit: limit, duck: 1, doppler: a.Doppler{Factor: 1, TickRate: 60}}
 	m.alpha, m.fade = rateConstants(f.Rate)
+	m.master.aim(1, 0)
+	m.hush = 1 << 40
 	for i := range m.gains {
 		m.gains[i] = 1
 	}
@@ -85,8 +90,10 @@ func New(f a.Format, limit int) *Mixer {
 
 // rateConstants returns the 1 kHz occlusion filter and the 5 ms voice fade.
 func rateConstants(rate int) (alpha, fade float32) {
-	return float32(1 - math.Exp(-2*math.Pi*1000/float64(rate))), 1 / float32((rate+199)/200)
+	return float32(1 - math.Exp(-2*math.Pi*1000/float64(rate))), 1 / float32(fadeFrames(rate))
 }
+
+func fadeFrames(rate int) int { return (rate + 199) / 200 }
 
 // Submit is single producer, nonblocking. Render is the only consumer. The
 // first delay or limiter in a slot and the first reverb of a room allocate
@@ -178,6 +185,11 @@ func (m *Mixer) apply(c *a.Command, k *kit) {
 		for i, g := range c.Gains {
 			m.gains[i] = min(1, max(0, g))
 		}
+		frames := fadeFrames(m.format.Rate)
+		if m.hush >= uint64(frames) {
+			frames = 0 // nothing to click, and a sound played next must not slip through
+		}
+		m.master.aim(float64(m.gains[a.Master]), frames)
 	case a.Door:
 		if c.From >= rooms || c.To >= rooms {
 			return
@@ -314,8 +326,19 @@ func (m *Mixer) spatial(v *voice, sin, cos float64) {
 		v.send, v.sendRoom, v.wired = v.sendLevel, v.room, true
 	}
 	v.level = gain
-	v.left = gain * min(1, 1-pan)
-	v.right = gain * min(1, 1+pan)
+	goal := [5]float64{float64(gain * min(1, 1-pan)), float64(gain * min(1, 1+pan))}
+	if m.paths != nil && v.Spatial {
+		goal = [5]float64{} // the path's renderer moves the gain
+	}
+	if v.filtered {
+		goal[2] = 1
+	}
+	// A jump of the level would click. A silent voice has nothing to hide.
+	frames := fadeFrames(m.format.Rate)
+	if v.envelope == 0 {
+		frames = 0
+	}
+	v.place.aim(goal, frames)
 }
 
 // teleport is the fastest derived motion, in metres per tick.

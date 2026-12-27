@@ -333,15 +333,16 @@ func (t *tap) take(slot int, out []float32, bus a.Bus) {
 // end applies the levels that come after the buses are summed.
 func (t *tap) end(m *Mixer, duck []bool) {
 	n := len(duck) * t.ch
-	var music [blockFrames]float32
-	g := t.gain
+	var music, master [blockFrames]float32
+	g, level := t.gain, m.master
 	for j, speaking := range duck {
 		if speaking {
 			g = .501187
 		} else {
 			g = min(1, g+.498813/(.2*float32(m.format.Rate)))
 		}
-		music[j] = g * m.gains[a.Master]
+		master[j] = float32(level.next())
+		music[j] = g * master[j]
 	}
 	for i := range t.voices {
 		v := &t.voices[i]
@@ -353,7 +354,7 @@ func (t *tap) end(m *Mixer, duck []bool) {
 			continue
 		}
 		for j := range v.pcm[t.at:] {
-			g := m.gains[a.Master]
+			g := master[j/t.ch]
 			if v.bus == a.Music {
 				g = music[j/t.ch]
 			}

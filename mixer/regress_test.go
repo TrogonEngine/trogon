@@ -429,3 +429,81 @@ func TestRateChangeDuringStop(t *testing.T) {
 		}
 	}
 }
+
+// edges is the largest step between two samples of the left channel, from the
+// last one of the render before.
+func edges(x []float32, from float32) (top float64) {
+	for i := 0; i < len(x); i += 2 {
+		top, from = max(top, math.Abs(float64(x[i]-from))), x[i]
+	}
+	return top
+}
+
+// No command cuts a sound off or lets it jump: a tone keeps its slope, at
+// whatever point of its wave the command arrives.
+func TestCommandsDoNotClick(t *testing.T) {
+	door := func(closed bool) a.Command { return a.Command{Kind: a.Door, From: 0, To: 1, Closed: closed} }
+	levels := func(master, music float32) a.Command {
+		return a.Command{Kind: a.Levels, Gains: [a.Buses]float32{master, music, 1, 1, 1}}
+	}
+	c := play(1, a.Music, &a.Clip{Format: a.Format{Rate: 48000, Channels: 1}, PCM: sine(100, .5, 48000, 48000), LoopEnd: 48000})
+	c.Sound.Pose.Position[2] = -1
+	quiet := c
+	quiet.Kind, quiet.Sound.Gain = a.Move, 0
+	for _, mode := range []string{"plain", "headphones", "5.1"} {
+		for _, tc := range []struct {
+			name    string
+			spatial bool
+			before  a.Command
+			after   a.Command
+		}{
+			{"mute", false, levels(1, 1), levels(1, 0)},
+			{"unmute", false, levels(1, 0), levels(1, 1)},
+			{"master", false, levels(1, 1), levels(0, 1)},
+			{"gain", false, levels(1, 1), quiet},
+			{"spatial gain", true, levels(1, 1), quiet},
+			{"shut", true, door(false), door(true)},
+			{"open", true, door(true), door(false)},
+			{"stop", false, levels(1, 1), a.Command{Kind: a.Stop, ID: 1}},
+		} {
+			for at := range 24 {
+				m := New(stereo, 2)
+				if mode != "plain" {
+					m = spatialMixer(t, mode, 2)
+				}
+				ch := m.format.Channels
+				render := func(frames int) []float32 {
+					b, x := make([]float32, frames*ch), make([]float32, 0, 2*frames)
+					m.Render(b)
+					for i := 0; i < len(b); i += ch {
+						x = append(x, b[i], b[i+1])
+					}
+					return x
+				}
+				c := c
+				if c.Sound.Spatial = tc.spatial; tc.name == "shut" || tc.name == "open" {
+					c.Sound.Pose.Room = 1
+				}
+				m.Submit(tc.before)
+				m.Submit(c)
+				was := render(4800 + 20*at)
+				m.Submit(tc.after)
+				if got := edges(render(960), was[len(was)-2]); got > .012 {
+					t.Errorf("%s, %s at %d: step of %g", mode, tc.name, at, got)
+					break
+				}
+			}
+		}
+	}
+	// Muted in silence, the next sound does not slip through.
+	for _, frames := range []int{0, 480} {
+		m := New(stereo, 1)
+		b := make([]float32, 960)
+		m.Render(b[:2*frames])
+		m.Submit(levels(0, 1))
+		m.Submit(c)
+		if m.Render(b); top(b) != 0 {
+			t.Error("muted sound at", top(b))
+		}
+	}
+}
