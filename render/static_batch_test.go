@@ -311,3 +311,81 @@ func BenchmarkStaticBatchWindow(b *testing.B) {
 		})
 	}
 }
+
+// Mirrors, water and indirect light see scenery behind the camera.
+func TestStaticSceneryBehind(t *testing.T) {
+	s := newViewStage(t)
+	s.p.Sun.Direction, s.p.Sun.Shadows = mgl32.Vec3{0, -1, -.2}, false
+	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 1, 2}, mgl32.Vec3{0, 1, 0}, mgl32.Vec3{0, 1, 0})
+	for i := range 128 {
+		s.box(mgl32.Vec3{.9, .1, .1}, mgl32.Vec3{float32(i%16)*.5 - 4, float32(i/16) * .4, 5}, mgl32.Vec3{.2, .15, .2})
+	}
+	src := s.p.Instances
+	add := func(src []gfx.Instance, want int) {
+		t.Helper()
+		batch, err := s.r.NewStaticBatch(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The proxy takes over a hundred metres away from the camera.
+		cell, err := s.r.NewStaticCell(src, CellLOD{Near: 90, Far: 100, Instances: src[:1]})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.p.Instances = nil
+		cells, err := s.r.AppendCells(s.p, []CellPlacement{{Cell: cell}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.p.Instances = nil
+		if err := s.r.AppendStatic(s.p, batch); err != nil {
+			t.Fatal(err)
+		}
+		if len(s.p.Instances) != want || cells.Candidates != want {
+			t.Errorf("the packet has %d of the batch and %d of the cell, want %d", len(s.p.Instances), cells.Candidates, want)
+		}
+	}
+	add(src, 0)
+	s.p.Portals = []gfx.Portal{{Transform: mgl32.Translate3D(0, 1, 0), Size: mgl32.Vec2{3, 2.4}}}
+	add(src, len(src))
+	at, red := s.draw(t), 0
+	for y := range 96 {
+		for x := range 128 {
+			if c := at(x, y); int(c[0]) > int(c[1])+40 {
+				red++
+			}
+		}
+	}
+	if red < 1000 {
+		t.Errorf("the mirror shows only %d pixels of the boxes behind the camera", red)
+	}
+	s.p.Portals = nil
+	wet := slices.Clone(src)
+	wet[7].ReflectInWater = true
+	add(wet, len(src))
+	s.r.cfg.DynamicGI.Enabled = true
+	add(src, len(src))
+	s.p.GIProxies = src[:1]
+	add(src, 0)
+}
+
+// A portal can stand in front of scenery that is far from the camera.
+func TestStaticCellBehindPortal(t *testing.T) {
+	r, dev := newRenderer(t, null.Config{}, Config{})
+	defer closeAll(t, r, dev)
+	src, grouped := cellFixture(t, r, 256)
+	cell, err := r.NewStaticCell(src, CellLOD{Near: 10, Far: 14, Instances: grouped})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := packet(nil, 0)
+	place := []CellPlacement{{cell, mgl32.Vec3{0, 0, -110}}}
+	for _, exit := range []mgl32.Mat4{{}, mgl32.Translate3D(0, 0, -100)} {
+		p.Instances = nil
+		p.Portals = []gfx.Portal{{Transform: mgl32.Ident4(), Size: mgl32.Vec2{1, 1}, Exit: exit}}
+		stats, err := r.AppendCells(p, place)
+		if err != nil || (stats.Full == 1) != !p.Portals[0].Mirror() {
+			t.Errorf("exit %v: %+v, %v", exit.Col(3), stats, err)
+		}
+	}
+}

@@ -51,6 +51,20 @@ func (r *Renderer) packetCamera(p *gfx.FramePacket, shadows bool) instanceCamera
 	return cameraFrustum(v.Proj.Mul4(v.View), shadows)
 }
 
+// staticCamera is the camera that may reject static scenery before the frame
+// is planned, or none if another pass needs what lies outside its view: rays,
+// the views of mirrors and portals, or indirect light from the scene itself.
+func (r *Renderer) staticCamera(p *gfx.FramePacket, shadows bool) instanceCamera {
+	if r.staticRays(p) || len(p.Portals) > 0 || r.automaticGI() && len(p.GIProxies) == 0 {
+		return instanceCamera{}
+	}
+	return r.packetCamera(p, shadows)
+}
+
+func (r *Renderer) staticRays(p *gfx.FramePacket) bool {
+	return !r.cfg.DisableRayTracing && (p.Environment.RayTracing || r.presetRays())
+}
+
 // Cache the near-plane length with the side and far planes. A view can
 // test thousands of batches and decals against the same projection.
 func cameraFrustum(vp mgl32.Mat4, shadows bool) instanceCamera {

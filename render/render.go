@@ -1420,7 +1420,7 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 	}
 	defer r.beginStrikes(p)()
 	r.autoGI.active = false
-	if r.cfg.DynamicGI.Enabled && r.builtins && !r.low() && len(p.Instances) > 0 && r.dev.Caps().Backend.DesktopCompute() {
+	if len(p.Instances) > 0 && r.automaticGI() {
 		original := p.Environment.Irradiance
 		defer func() { p.Environment.Irradiance = original }()
 		if e := r.updateAutomaticGI(p); e != nil {

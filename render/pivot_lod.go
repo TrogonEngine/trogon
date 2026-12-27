@@ -20,12 +20,12 @@ type pivotQuery struct {
 	incoming    bool
 }
 
-func (q *pivotQuery) append(p *gfx.FramePacket, b *StaticBatch, cam instanceCamera, shadows bool) {
+func (q *pivotQuery) append(p *gfx.FramePacket, b *StaticBatch, cam instanceCamera) {
 	if len(b.nodes) == 0 {
 		return
 	}
 	var filter *instanceCamera
-	if cam.enabled && !(shadows && b.casts) {
+	if b.culls(&cam) {
 		cam.translate(q.offset)
 		filter = &cam
 	}
