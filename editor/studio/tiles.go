@@ -357,7 +357,7 @@ func (e *studio) beginTiles(pt, size image.Point, ctrl bool) bool {
 	}
 	s := &tileStroke{id: n.id, tool: t.tool, layer: t.layer, tile: t.tile, base: m, work: m.Clone(), from: at, last: at}
 	if i, ok := t.brush(m); ok {
-		if s.terrain, s.tile = true, m.Terrains[i].Brush(); s.tile == tilemap.Empty {
+		if s.terrain, s.tile = true, m.Terrains[i].Brush(); s.tile == tilemap.Empty && s.tool != tileErase {
 			e.fail(fmt.Errorf("terrain %s has no tiles yet: press Edit", m.Terrains[i].Name))
 			return true
 		}
