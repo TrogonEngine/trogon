@@ -393,7 +393,13 @@ func (s *Space) rest(dt float64) {
 	for i := range d.joints {
 		j := &d.joints[i]
 		a := &d.bodies[s.items[j.a].body-1]
-		if a.Sleeping || j.b < 0 {
+		if a.Sleeping {
+			continue
+		}
+		if j.runs() {
+			a.still = 0
+		}
+		if j.b < 0 {
 			continue
 		}
 		if n := s.items[j.b].body; n > 0 {

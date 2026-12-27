@@ -282,6 +282,24 @@ func TestHaulDoesNotSleep(t *testing.T) {
 	}
 }
 
+// Nor is what a motor moves, however slow; one that is stopped is.
+func TestSlowMotors(t *testing.T) {
+	s := yard(t, nil, crate(1, v2{}), crate(2, v2{9, 0}), crate(3, v2{20, 0}))
+	tie(t, s, Joint{ID: id(1), Kind: Slider, A: id(1), Axis: v2{0, 1}, Motor: true, MotorSpeed: .02, MotorMax: 1e5},
+		Joint{ID: id(2), Kind: Pin, A: id(2), AnchorB: v2{9, 0}, Motor: true, MotorSpeed: -.05, MotorMax: 1e5},
+		Joint{ID: id(3), Kind: Slider, A: id(3), AnchorB: v2{20, 0}, Axis: v2{0, 1}, Motor: true, MotorSpeed: .1, MotorMax: 1e5, Limits: true, Upper: .1})
+	run(t, s, 600)
+	if y := get(t, s, 1).Position[1]; !near(y, .2, .002) {
+		t.Errorf("the lift is at %v", y)
+	}
+	if a := get(t, s, 2).Rotation; !near(a, -.5, .005) {
+		t.Errorf("the hand is at %v", a)
+	}
+	if b := get(t, s, 3); !near(b.Position[1], .1, .01) || !b.Sleeping {
+		t.Errorf("the lift at its end is at %v, sleeping %v", b.Position, b.Sleeping)
+	}
+}
+
 // Joined bodies pass through each other unless told otherwise.
 func TestJointCollide(t *testing.T) {
 	for _, collide := range []bool{false, true} {
