@@ -2305,6 +2305,8 @@ func (r *Renderer) encodeView(p *gfx.FramePacket, i int) error {
 	}
 	v := &p.Views[i]
 	r.slot(i).kept = false
+	// A window view may take the slot of one that was behind a portal.
+	r.setRole(r.slot(i), r.portals.role(i, v))
 	if err := r.preparePuddle(r.slot(i), p, v, v.Water.Apply(p.Environment.Climate)); err != nil {
 		return err
 	}
@@ -2346,7 +2348,6 @@ func (r *Renderer) encodeView(p *gfx.FramePacket, i int) error {
 		r.stats.SkippedViews++
 		return nil
 	} else {
-		r.setRole(r.slot(i), r.portals.role(i, v))
 		r.skinBorder(i, v, v.Width, v.Height)
 		if t, err = r.viewTargets(i, v.Width, v.Height); err != nil {
 			return err

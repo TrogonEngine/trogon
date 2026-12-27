@@ -27,6 +27,48 @@ func mirrorRoom(t *testing.T, cfg Config) (*Renderer, *null.Device, *gfx.FramePa
 	return r, dev, p
 }
 
+// The slot of a view behind a mirror goes to another window view.
+func TestWindowViewTakesPortalSlot(t *testing.T) {
+	for _, name := range []string{"second panel", "second panel, no mirror", "texture in front"} {
+		t.Run(name, func(t *testing.T) {
+			r, _, p := mirrorRoom(t, Config{})
+			render := func() {
+				t.Helper()
+				if err := r.Render(p); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for range 3 {
+				render()
+			}
+			if r.stats.Portals.Views != 1 {
+				t.Fatal("the mirror is not seen")
+			}
+			main := p.Views[0]
+			if name == "texture in front" {
+				tex, err := r.CreateViewTexture("map", 64, 64)
+				if err != nil {
+					t.Fatal(err)
+				}
+				p.Views = []gfx.View{{Target: gfx.TargetTexture, Texture: tex, Proj: main.Proj, View: mgl32.Translate3D(0, 0, 9)}, main}
+			} else {
+				left, right := main, main
+				left.Target, left.Width = gfx.TargetPanel, 160
+				right.Target, right.Width, right.X = gfx.TargetPanel, 160, 160
+				p.Views = []gfx.View{left, right}
+				if name == "second panel, no mirror" {
+					p.Portals = nil
+				}
+			}
+			render()
+			render()
+			if r.views[1].role != roleOutput || r.views[1].out == 0 {
+				t.Error("the window view draws no picture")
+			}
+		})
+	}
+}
+
 // The first fog drops the targets of all views. A camera that nobody watches
 // is not drawn then, but its openings still name the views behind them.
 func TestFirstFogWithHiddenScreen(t *testing.T) {
