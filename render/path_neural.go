@@ -148,7 +148,7 @@ func (r *Renderer) CaptureTracedLight(p *gfx.FramePacket, smoothed bool) (*pathd
 			s.Position = eye.Add(ray.Mul(s.Z))
 			if s.Glass && u(8)&pathFlagSplitGlass != 0 {
 				s.Body = [3]float32{1, 1, 1}
-				s.Distance, _ = half(at(8+6*bank, 6, x, y) + 5)
+				_, s.Distance = half(at(8+6*bank, 6, x, y) + 5)
 			}
 			if s.Glass || m>>24 == 3 {
 				s.Coat = [3]float32{1, 1, 1}

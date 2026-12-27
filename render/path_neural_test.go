@@ -30,10 +30,16 @@ func neuralStage(t *testing.T) *stage {
 
 // The shader computes what the package trains. Both smooth the same noise:
 // the frame counter decides it, and two renderers count alike.
-func TestNeuralFilter(t *testing.T) {
+func TestNeuralFilter(t *testing.T) { checkNeuralFilter(t, false) }
+
+// What shines through glass is smoothed too when it has its own history.
+func TestNeuralSplitGlass(t *testing.T) { checkNeuralFilter(t, true) }
+
+func checkNeuralFilter(t *testing.T, split bool) {
+	t.Helper()
 	shoot := func(smoothed bool) *pathdenoise.Image {
 		s := neuralStage(t)
-		s.p.Environment.LightTracing = gfx.LightTracing{Mode: gfx.TracedFull, Neural: true}
+		s.p.Environment.LightTracing = gfx.LightTracing{Mode: gfx.TracedFull, Neural: true, SplitGlass: split}
 		s.traced(gfx.TracedFull, 2)
 		for s.r.stats.Frames < 90 {
 			s.settle(1)
@@ -55,6 +61,7 @@ func TestNeuralFilter(t *testing.T) {
 	}
 	want := m.Filter(noisy)
 	kinds, sum, off, changed := [2]int{}, 0., 0., 0.
+	through, spread := 0., 0.
 	for i := range want {
 		s := &noisy.Surface[i]
 		if s.Z <= 0 {
@@ -73,11 +80,18 @@ func TestNeuralFilter(t *testing.T) {
 			sum += float64(a[k])
 			off += math.Abs(float64(a[k] - b[k]))
 			changed += math.Abs(float64(a[k] - c[k]))
+			if s.Glass {
+				through += float64(want[i].Diffuse[k])
+				spread += math.Abs(float64(want[i].Diffuse[k] - noisy.Light[i].Diffuse[k]))
+			}
 		}
 	}
 	t.Logf("%v opaque and glass pixels, %.3f%% apart, smoothing changed %.1f%%", kinds, 100*off/sum, 100*changed/sum)
 	if kinds[0] < 1000 || kinds[1] < 100 {
 		t.Error("the scene does not show both kinds of surface")
+	}
+	if split && spread < .05*through {
+		t.Errorf("light through glass changed by %.2f%% only", 100*spread/through)
 	}
 	// Parameters have eight bits on the GPU, and light half precision.
 	if off > .01*sum || changed < 5*off {

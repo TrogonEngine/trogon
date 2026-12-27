@@ -93,15 +93,16 @@ func TestSplitGlassForgets(t *testing.T) {
 	}
 }
 
-// The filter does not leave fresh pixels as they are.
+// Neither the filter nor the network leaves fresh pixels as they are.
 func TestSplitGlassFilter(t *testing.T) {
 	s := splitStage(t, .045, 0, false)
 	want := beauty(t, s, ReferenceSettings{Samples: 512, Bounces: 8, Seed: 5})
 	for _, frames := range []int{1, 4, 16} {
 		raw := paneError(s.afterCut(gfx.LightTracing{SplitGlass: true, NoFilter: true}, frames), want)
 		filter := paneError(s.afterCut(gfx.LightTracing{SplitGlass: true}, frames), want)
-		t.Logf("%d frames: error %.4f, filtered %.4f", frames, raw, filter)
-		if filter > .55*raw {
+		network := paneError(s.afterCut(gfx.LightTracing{SplitGlass: true, Neural: true}, frames), want)
+		t.Logf("%d frames: error %.4f, filtered %.4f, with the network %.4f", frames, raw, filter, network)
+		if filter > .55*raw || network > .6*raw {
 			t.Error("the light through glass stays noisy")
 		}
 	}
