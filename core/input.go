@@ -127,7 +127,8 @@ const (
 	// It is raw where the platform has raw motion, so it carries no
 	// pointer acceleration; motion events between two ticks are summed.
 	InputMotion
-	// InputScroll is wheel or touchpad scrolling, X and Y, in lines.
+	// InputScroll is wheel or touchpad scrolling, X and Y, in lines: one
+	// for a notch of a wheel, and a part of one for a touchpad's event.
 	// Scroll events between two ticks are summed.
 	InputScroll
 	// InputFocus is the window gaining (X = 1) or losing (X = 0) focus.

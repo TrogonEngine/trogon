@@ -697,6 +697,12 @@ func TestPartsScroll(t *testing.T) {
 	if s.parts.top != 2 {
 		t.Fatal("the wheel moved to", s.parts.top)
 	}
+	for range 8 {
+		s.scrollView(at, .125) // a touchpad
+	}
+	if s.parts.top != 4 {
+		t.Fatal("small steps", s.parts.top)
+	}
 	for range 200 {
 		s.scrollView(at, 1)
 	}

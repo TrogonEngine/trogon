@@ -150,18 +150,22 @@ func (e *studio) scrollView(pt image.Point, dy float32) {
 		return
 	}
 	if e.logicCanvas() {
-		if dy > 0 {
-			e.selectLogicStep(-1)
-		} else {
-			e.selectLogicStep(1)
+		if n := e.notches(dy); n != 0 {
+			e.selectLogicStep(-n)
 		}
 		return
 	}
 	if !e.tools().WheelZoom {
 		return
 	}
+	n := e.notches(dy)
+	if n == 0 {
+		return
+	}
 	// The wheel counts down the page: away from the user is negative.
-	e.zoomAt(pt, (dy < 0) != e.tools().ReverseWheel)
+	for range max(n, -n) {
+		e.zoomAt(pt, (n < 0) != e.tools().ReverseWheel)
+	}
 	e.redraw()
 }
 

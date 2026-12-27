@@ -1,6 +1,7 @@
 package window
 
 import (
+	"runtime"
 	"sync"
 	"time"
 
@@ -94,10 +95,18 @@ func (p *Plugin) bindEvents(es gpucontext.EventSource, in *core.Input) *windowIn
 	}
 	es.OnMousePress(button(core.InputPress))
 	es.OnMouseRelease(button(core.InputRelease))
-	es.OnScroll(func(dx, dy float64) {
+	scroll := func(ev gpucontext.ScrollEvent) {
 		p.eventThread()
-		push(core.InputEvent{Kind: core.InputScroll, Device: core.DeviceMouse, X: float32(dx), Y: float32(dy)})
-	})
+		k := scrollLines(ev.DeltaMode)
+		push(core.InputEvent{Kind: core.InputScroll, Device: core.DeviceMouse, X: float32(ev.DeltaX * k), Y: float32(ev.DeltaY * k)})
+	}
+	if ses, ok := es.(gpucontext.ScrollEventSource); ok {
+		ses.OnScrollEvent(scroll)
+	} else {
+		es.OnScroll(func(dx, dy float64) {
+			scroll(gpucontext.ScrollEvent{DeltaX: dx, DeltaY: dy, DeltaMode: gpucontext.ScrollDeltaLine})
+		})
+	}
 	es.OnFocus(func(focused bool) {
 		p.eventThread()
 		tracker.focus(focused)
@@ -326,6 +335,21 @@ func (p *Plugin) eventThread() {
 			s.EventsOffUpdateThread++
 		}
 	})
+}
+
+// scrollLines returns how many lines one unit of a scroll event is. Pixels
+// count by what one notch of a wheel, a line, moves on the same platform: a
+// browser reports the wheel in pixels too, about 100 for a notch.
+func scrollLines(mode gpucontext.ScrollDeltaMode) float64 {
+	switch {
+	case mode == gpucontext.ScrollDeltaLine:
+		return 1
+	case mode == gpucontext.ScrollDeltaPage:
+		return 20
+	case runtime.GOOS == "js":
+		return 1. / 100
+	}
+	return 1. / 15
 }
 
 // lockedMotion is the relative motion of a pointer event while the pointer

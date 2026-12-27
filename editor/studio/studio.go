@@ -232,6 +232,7 @@ type studio struct {
 	flow                 flowState
 	browse               func(address string) error // opens the manual; nil for the browser
 	parts                partList
+	wheel                float32 // part of a step that a fine wheel has turned
 	press                viewPress
 	clip                 *objectClip               // what Ctrl+C copied
 	alt                  bool                      // held

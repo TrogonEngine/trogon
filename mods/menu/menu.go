@@ -26,6 +26,7 @@ type Menu struct {
 	options       manager.Options
 	items         []manager.Info
 	selected, top int
+	wheel         float32 // part of a row that a fine wheel has turned
 	message       string
 	failed        bool
 	fonts         faces
@@ -59,12 +60,12 @@ func (m *Menu) Build(app *core.App) error {
 			if !m.Visible {
 				return
 			}
-			if _, dy := in.Scroll(); dy != 0 {
-				k := platform.KeyDown
-				if dy > 0 {
-					k = platform.KeyUp
-				}
-				m.queued = append(m.queued, input{key: k})
+			_, dy := in.Scroll()
+			for m.wheel += min(max(dy, -20), 20); m.wheel >= 1; m.wheel-- {
+				m.queued = append(m.queued, input{key: platform.KeyUp})
+			}
+			for ; m.wheel <= -1; m.wheel++ {
+				m.queued = append(m.queued, input{key: platform.KeyDown})
 			}
 			x, y := in.Pointer()
 			m.queued = append(m.queued, input{x: x, y: y, click: in.Pressed(core.DeviceMouse, platform.MouseLeft)})
