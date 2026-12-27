@@ -47,7 +47,7 @@ func (b RoundedBlock) AppendTo(m *gfx.MeshData) error {
 		}
 	}
 	vertex := func(p, n, t mgl32.Vec3, x, y float32) {
-		m.Vertices = append(m.Vertices, p[0], p[1], p[2], n[0], n[1], n[2], x+b.UVOffset[0], y+b.UVOffset[1], t[0], t[1], t[2], 1)
+		m.Vertices = append(m.Vertices, p[0], p[1], p[2], n[0], n[1], n[2], x+b.UVOffset[0], y+b.UVOffset[1], t[0], t[1], t[2], -1)
 		if colored {
 			m.Vertices = append(m.Vertices, 0, 0, b.Color[0], b.Color[1], b.Color[2], 1)
 		}

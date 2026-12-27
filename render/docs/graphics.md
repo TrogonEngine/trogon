@@ -2,7 +2,7 @@
 
 ## Materials
 
-`surfaces.Generate` produces tileable cobble, clay, timber, plaster, brass, slate, linen and enamel. Specify a power-of-two edge from 32 to 2048. A set includes an sRGB colour map, a linear height/roughness/metallic map and tangent normals. Destroy materials before their textures.
+`surfaces.Generate` produces tileable cobble, clay, timber, plaster, brass, slate, linen and enamel. Specify a power-of-two edge from 32 to 2048. A set includes an sRGB colour map, a linear height/roughness/metallic map and tangent normals with +Y against V, as glTF has them. `RoundedBlock`, `Tube` and `Paving` follow the same convention. Destroy materials before their textures.
 
 ```go
 set, err := surfaces.Generate(surfaces.Cobble, 512)

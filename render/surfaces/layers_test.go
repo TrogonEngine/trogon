@@ -29,7 +29,7 @@ func TestHeightLayersAndDisplacement(t *testing.T) {
 	}
 	src := gfx.MeshData{Format: gfx.MeshPosNormalUVTangent, Indices: []uint32{0, 1, 2}}
 	for i, p := range []mgl32.Vec3{{}, {0, 0, 1}, {1, 0, 0}} {
-		src.Vertices = append(src.Vertices, p[0], p[1], p[2], 0, 1, 0, (float32(i)+.5)/32, .5/32, 1, 0, 0, -1)
+		src.Vertices = append(src.Vertices, p[0], p[1], p[2], 0, 1, 0, (float32(i)+.5)/32, .5/32, 1, 0, 0, 1)
 	}
 	rest := slices.Clone(src.Vertices)
 	displaced, err := mixed.Displace(src, .1, 0)
