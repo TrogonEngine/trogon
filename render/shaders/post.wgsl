@@ -135,10 +135,11 @@ fn shade_scene(screen_uv: vec2<f32>, radiance: vec3<f32>) -> vec3<f32> {
     if frame.water_light.z>0.0 && filtered.w>0.0 {
         hdr_c = puddle_reflection(screen_uv,hdr_c,filtered.w);
     }
-    // The neighbouring HDR texels predate the reflection. Carry the
-    // centre's contribution into local filters too, otherwise FXAA
-    // mistakes the reflected object for a single bright pixel.
+    // The neighbouring HDR texels predate the reflection and the glare.
+    // Carry the centre's contribution into local filters too, otherwise
+    // FXAA mistakes the reflected object for a single bright pixel.
     let reflection_delta = hdr_c - filtered.rgb;
+    var glare = vec3<f32>(0.0);
     var glow = vec3<f32>(0.0);
     if (frame.post.x > 0.0) {
         // The first bloom level, drawn in the top-left frame.post.zw texels
@@ -156,14 +157,15 @@ fn shade_scene(screen_uv: vec2<f32>, radiance: vec3<f32>) -> vec3<f32> {
             let b=textureSampleLevel(hdr,post_sampler,target_uv(p-offset),0.0).rgb;
             streak+=(max(a-1.0,vec3<f32>(0.0))+max(b-1.0,vec3<f32>(0.0)))/f32(i);
         }
-        hdr_c+=frame.optics.y*streak*0.18;
+        glare=frame.optics.y*streak*0.18;
+        hdr_c+=glare;
     }
     var fog = resolve_air(screen_uv,radiance);
     if frame.smoke_box.w>0.0 {
         let plume=smoke_ray(screen_uv);
         fog=vec4<f32>(plume.rgb+plume.w*fog.rgb,plume.w*fog.w);
     }
-    let tap_air = vec4<f32>(fog.rgb + reflection_delta*((1.0-frame.post.x)*fog.w),fog.w);
+    let tap_air = vec4<f32>(fog.rgb + (reflection_delta*(1.0-frame.post.x)+glare)*fog.w,fog.w);
     var linear_scene=hdr_c*fog.w+fog.rgb;
     linear_scene=through_water(screen_uv,linear_scene);
 #ifdef FSR_INPUT

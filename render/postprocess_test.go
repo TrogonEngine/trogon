@@ -235,3 +235,23 @@ func TestAberrationKeepsLens(t *testing.T) {
 		}
 	}
 }
+
+// The streaks of a lamp must outlive the filter of edges.
+func TestGlareFXAA(t *testing.T) {
+	var streak [2][3]uint8
+	for i, aa := range []AntiAliasing{AAOff, AAFXAA} {
+		s := newStage(t, 201, 101, Config{AntiAliasing: aa, NoBackgroundPrewarm: true})
+		s.lamps(lamp{100, 50, 6, 11, mgl32.Vec3{40, 40, 40}})
+		s.p.Views[0].Optics.Glare = 1
+		img := s.draw()
+		for k, x := range []int{112, 120, 128} {
+			streak[i][k] = img.NRGBAAt(x, 50).G
+		}
+	}
+	t.Log("without and with FXAA", streak)
+	for k := range streak[0] {
+		if d := int(streak[0][k]) - int(streak[1][k]); streak[0][k] < 100 || max(d, -d) > 12 {
+			t.Fatalf("the glare is %v without FXAA and %v with it", streak[0], streak[1])
+		}
+	}
+}
