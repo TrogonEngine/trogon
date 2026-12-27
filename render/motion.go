@@ -203,6 +203,33 @@ func motionKey() gfx.PipelineKey {
 	return k
 }
 
+// blendMotionKey draws the motion of a blended surface, which the opaque depth
+// does not hold. weighted adds up what several of them cover.
+func blendMotionKey(m *material, weighted bool) gfx.PipelineKey {
+	k := motionKey()
+	k.Depth, k.Cull = gfx.ReverseZDepth(false), m.lit.Cull
+	if weighted {
+		k.Blend, k.Features = gfx.BlendAdditive, 1
+	}
+	return k
+}
+
+// requestMotion queues what temporal anti-aliasing needs for a material
+// beside the built-in pipelines.
+func (r *Renderer) requestMotion(m *material) {
+	if !r.builtins || !m.blend && m.opacity == "" {
+		return
+	}
+	keys := []gfx.PipelineKey{motionKey()}
+	if m.blend {
+		keys = []gfx.PipelineKey{blendMotionKey(m, false), blendMotionKey(m, true)}
+	}
+	for _, k := range keys {
+		k = m.visibilityKey(k)
+		r.cache.Request(k, r.skinKey(k))
+	}
+}
+
 func (r *Renderer) ensureVelocity(t *viewTargets) error {
 	h := &t.taa
 	if h.velocity == 0 {

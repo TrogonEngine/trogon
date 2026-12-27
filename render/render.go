@@ -911,10 +911,10 @@ func (r *Renderer) BuiltinKeys(outputs ...gfx.TextureFormat) []gfx.PipelineKey {
 			keys = append(keys, r.skinKey(k))
 		}
 	}
-	if r.temporal() {
+	if r.temporal() || r.allSettings {
 		keys = append(keys, temporalKey(), particleMotionKey())
 	}
-	if r.objectMotion() {
+	if r.objectMotion() || r.allSettings {
 		keys = append(keys, motionKey(), streamMotionKey(), r.skinKey(motionKey()))
 	}
 	if r.cfg.TemporalAtmosphere {
@@ -922,9 +922,9 @@ func (r *Renderer) BuiltinKeys(outputs ...gfx.TextureFormat) []gfx.PipelineKey {
 	}
 	if r.spatial() {
 		keys = append(keys, r.edgeInputKey())
-		if r.fsr() {
-			keys = append(keys, easuKey())
-		}
+	}
+	if r.fsr() {
+		keys = append(keys, easuKey())
 	}
 	if r.morphs.registered {
 		keys = append(keys, r.morphSceneKeys()...)
@@ -933,13 +933,25 @@ func (r *Renderer) BuiltinKeys(outputs ...gfx.TextureFormat) []gfx.PipelineKey {
 		keys = append(keys, r.msKeys()...)
 	}
 	if r.allSettings {
-		for _, f := range append([]gfx.TextureFormat{r.cfg.ColorFormat}, outputs...) {
-			for _, fxaa := range []bool{false, true} {
-				if k := tonemapKey(f, fxaa); !slices.Contains(keys, k) {
+		for _, f := range []uint32{0, layerCompose, layerReset, layerMerge} { // a transparent surface that moves
+			keys = append(keys, fullscreenKey(layerShader, f, hdrFormat))
+		}
+		aa := r.aa
+		for _, r.aa = range r.settingModes() {
+			var more []gfx.PipelineKey
+			if r.spatial() {
+				more = append(more, r.edgeInputKey())
+			}
+			for _, f := range append([]gfx.TextureFormat{r.cfg.ColorFormat}, outputs...) {
+				more = append(append(more, r.tonemapKey(f)), r.setStyleKeys(f)...)
+			}
+			for _, k := range more {
+				if !slices.Contains(keys, k) {
 					keys = append(keys, k)
 				}
 			}
 		}
+		r.aa = aa
 	}
 	for _, f := range outputs {
 		for _, k := range []gfx.PipelineKey{r.tonemapKey(f), blitKey(f)} {
