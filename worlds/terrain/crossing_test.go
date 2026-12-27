@@ -375,3 +375,34 @@ func TestCrossingRoads(t *testing.T) {
 		}
 	}
 }
+
+// A deck shares the material of the ground, so its faces need the tangent
+// and the bitangent to run along the texture as they do there.
+func TestDeckTangents(t *testing.T) {
+	var m gfx.MeshData
+	(&drawer{}).deck(&m, 16, mgl32.Vec3{8, 3, 8}, mgl32.Vec3{4, .5, 2})
+	at := func(i uint32) []float32 {
+		return m.Vertices[i*gfx.MeshFullVertexFloats:][:gfx.MeshFullVertexFloats]
+	}
+	for i := 0; i < len(m.Indices); i += 3 {
+		a, b, c := at(m.Indices[i]), at(m.Indices[i+1]), at(m.Indices[i+2])
+		n, tan := mgl32.Vec3{a[3], a[4], a[5]}, mgl32.Vec3{a[8], a[9], a[10]}
+		if n.Dot(tan) != 0 || tan.Len() != 1 {
+			t.Fatalf("tangent %v of normal %v", tan, n)
+		}
+		if n[0] != 0 {
+			continue // U does not change on these faces
+		}
+		if tan != (mgl32.Vec3{1, 0, 0}) {
+			t.Errorf("tangent %v of the face to %v, but U follows X", tan, n)
+		}
+		if side := n.Cross(tan).Mul(a[11]); n[1] != 0 && side != (mgl32.Vec3{0, 0, -1}) {
+			t.Errorf("bitangent %v of the face to %v, the ground has it along -Z", side, n)
+		}
+		// The faces still look outwards.
+		p := func(v []float32) mgl32.Vec3 { return mgl32.Vec3{v[0], v[1], v[2]} }
+		if p(b).Sub(p(a)).Cross(p(c).Sub(p(a))).Dot(n) <= 0 {
+			t.Errorf("a triangle faces away from %v", n)
+		}
+	}
+}

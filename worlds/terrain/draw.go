@@ -802,7 +802,13 @@ func (d *drawer) deck(mesh *gfx.MeshData, size int32, center, half mgl32.Vec3) {
 		a, b := (axis+1)%3, (axis+2)%3
 		for _, side := range []float32{-1, 1} {
 			var n, t mgl32.Vec3
+			w := float32(1)
 			n[axis], t[a] = side, side
+			if axis > 0 {
+				// The tangent follows X, as the texture's U does, and w
+				// keeps the bitangent on one side for both faces.
+				t, w = mgl32.Vec3{1, 0, 0}, side
+			}
 			base := uint32(len(mesh.Vertices) / gfx.MeshFullVertexFloats)
 			for i := range 4 {
 				point := center
@@ -810,7 +816,7 @@ func (d *drawer) deck(mesh *gfx.MeshData, size int32, center, half mgl32.Vec3) {
 				point[a] += side * float32(2*(i&1)-1) * half[a]
 				point[b] += float32(2*(i>>1)-1) * half[b]
 				mesh.Vertices = append(mesh.Vertices, point[0], point[1], point[2], n[0], n[1], n[2],
-					texcoord(point[0], size), texcoord(point[2], size), t[0], t[1], t[2], 1)
+					texcoord(point[0], size), texcoord(point[2], size), t[0], t[1], t[2], w)
 			}
 			mesh.Indices = append(mesh.Indices, base, base+1, base+2, base+1, base+3, base+2)
 		}
