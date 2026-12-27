@@ -2,6 +2,8 @@ package window
 
 import (
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/gogpu/gpucontext"
 	"github.com/trogonengine/trogon/core"
@@ -48,6 +50,41 @@ func TestMouseLookWithoutLock(t *testing.T) {
 		if dx, dy := tracker.motion(720, 450, scale, p.pointerMode.Load()); dx != 0 || dy != 0 || p.pointerMode.Load() != cursorLocked {
 			t.Fatal("double motion on late grant")
 		}
+	}
+}
+
+// clicks is a window whose focus and mouse a test moves.
+type clicks struct {
+	gpucontext.NullEventSource
+	focus          func(bool)
+	press, release func(gpucontext.MouseButton, float64, float64)
+}
+
+func (c *clicks) OnFocus(f func(bool))                                            { c.focus = f }
+func (c *clicks) OnMousePress(f func(gpucontext.MouseButton, float64, float64))   { c.press = f }
+func (c *clicks) OnMouseRelease(f func(gpucontext.MouseButton, float64, float64)) { c.release = f }
+
+// Only the click that brings the focus is dropped. After a return by keyboard
+// the first click belongs to the game.
+func TestClickAfterRefocus(t *testing.T) {
+	for _, c := range []struct {
+		wait time.Duration
+		want bool
+	}{{0, false}, {20 * time.Millisecond, false}, {time.Second, true}} {
+		synctest.Test(t, func(t *testing.T) {
+			var es clicks
+			app := core.NewApp()
+			New(Config{}).bindEvents(&es, app.Input())
+			es.focus(true)
+			es.focus(false)
+			es.focus(true)
+			time.Sleep(c.wait)
+			es.press(gpucontext.MouseButtonLeft, 5, 10)
+			es.release(gpucontext.MouseButtonLeft, 5, 10)
+			if _, _, got := app.Input().PendingClick(); got != c.want {
+				t.Errorf("%v after the focus: the game got the click: %v, want %v", c.wait, got, c.want)
+			}
+		})
 	}
 }
 
