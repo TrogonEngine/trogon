@@ -309,8 +309,8 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	}
 	slices.SortStableFunc(sp.trig, byID) // keep mesh triangle order
 	// When every static is the one at its place in the last step's scan,
-	// the keys still match it.
-	same := sp.scanSame == len(sp.scan) && sp.scanWas == len(sp.scan)
+	// the keys still match it. A checkpoint keeps the keys and no scan.
+	same := sp.scanSame == len(sp.scan) && sp.scanWas == len(sp.scan) && len(sp.keys) == len(sp.scan)
 	sp.scanWas = len(sp.scan)
 	if !same && sp.syncStaticKeys() {
 		p.statics(sp)

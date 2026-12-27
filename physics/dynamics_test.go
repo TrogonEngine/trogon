@@ -1100,3 +1100,32 @@ func TestRemovedSleeperEndsContact(t *testing.T) {
 		}
 	}
 }
+
+// A restored world that loses its last static collider before the next step
+// is free of it.
+func TestRestoredFloorRemoved(t *testing.T) {
+	sc := newScene(t)
+	sc.floor()
+	sc.body(1, vec3{0, .5, 0}, ident(), cube(.5), nil)
+	sc.tick(60)
+	saved, err := sc.w.CheckpointResources()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tick := sc.app.Clock().Tick()
+	sc.tick(5)
+	if err := sc.w.RestoreResources(saved); err != nil {
+		t.Fatal(err)
+	}
+	sc.app.Clock().Restore(tick)
+	if err := sc.s.Destroy(sc.lookup(9000)); err != nil {
+		t.Fatal(err)
+	}
+	sc.tick(60)
+	if h, ok := sc.sp.RayCast(vec3{3, 2, 3}, vec3{0, -1, 0}, 10, 1); ok {
+		t.Errorf("a ray hits %v where the floor was", h.Entity)
+	}
+	if y := sc.pos(sc.lookup(1))[1]; y > -3 {
+		t.Errorf("the box is at %v m with no floor", y)
+	}
+}
