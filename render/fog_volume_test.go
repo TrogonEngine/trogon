@@ -245,3 +245,32 @@ func TestFogLampsOfVolumes(t *testing.T) {
 		t.Errorf("%d lamps %v %v", f.FogLampCount, ids[:3], f.FogLamps[:3])
 	}
 }
+
+// Something that moves far from the fog does not make it flicker.
+func TestFogVolumeSteadyBesideMotion(t *testing.T) {
+	s := fogStage(t)
+	s.p.Views[0].Lens.Cut = false
+	s.p.Instances[0].Material = s.unlit(mgl32.Vec4{0, 0, 0, 1})
+	white := mgl32.Vec3{1, 1, 1}
+	s.p.Environment.Sky = gfx.Sky{Zenith: white, Horizon: white, Ground: white}
+	s.p.Environment.Intensity = 1
+	s.p.Environment.FogVolumes.SkyOcclusion = true
+	v := s.fog(gfx.FogSphere, mgl32.Vec3{0, 0, -6}, mgl32.Vec3{5, 5, 5}, .5)
+	v.Color, v.Noise, v.NoiseSize, v.Edge = white, .8, 1, .5
+	s.p.Instances = append(s.p.Instances, s.p.Instances[0])
+	var last []mgl32.Vec3
+	var worst float32
+	for i := range 24 {
+		s.p.Instances[1].Transform = placed(mgl32.Vec3{100 + float32(i)*.01, 0, -200}, white)
+		now := s.settle(1)
+		if i > 12 {
+			for k := range now {
+				worst = max(worst, mgl32.Abs(now[k][1]-last[k][1]))
+			}
+		}
+		last = now
+	}
+	if last[32*64+32][1] < .2 || worst > .02 {
+		t.Errorf("fog of brightness %v changes by %v from frame to frame", last[32*64+32][1], worst)
+	}
+}
