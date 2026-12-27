@@ -3,12 +3,14 @@ package render
 import (
 	"fmt"
 	"strings"
+	"unicode"
 )
 
 // preprocess applies #ifdef NAME, #ifndef NAME, #else and #endif lines to a
 // WGSL source. Directive lines and dropped lines become empty lines, so line
 // numbers in shader compiler errors still match the source. Nesting is
-// allowed. #include arrives with the asset pipeline (M2).
+// allowed, and so is a // comment after a directive. #include arrives with
+// the asset pipeline (M2).
 func preprocess(src string, defined func(name string) bool) (string, error) {
 	type frame struct{ active, parentActive, sawElse bool }
 	var (
@@ -27,8 +29,12 @@ func preprocess(src string, defined func(name string) bool) (string, error) {
 		}
 		switch directive {
 		case "#ifdef", "#ifndef":
-			if arg == "" {
+			arg, _, _ = strings.Cut(arg, "//")
+			if arg = strings.TrimSpace(arg); arg == "" {
 				return "", fmt.Errorf("line %d: %s needs a name", n+1, directive)
+			}
+			if strings.ContainsFunc(arg, func(c rune) bool { return c != '_' && !unicode.IsLetter(c) && !unicode.IsDigit(c) }) {
+				return "", fmt.Errorf("line %d: %s takes one name, not %q", n+1, directive, arg)
 			}
 			cond := defined(arg) == (directive == "#ifdef")
 			stack = append(stack, frame{active: active && cond, parentActive: active})
