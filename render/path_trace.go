@@ -526,7 +526,7 @@ func (r *Renderer) sceneLights(lights []gfx.Light) (gfx.BufferID, error) {
 // describe it: it may move and change colour a little, but not become
 // another light, as when one before it left the packet.
 func sameLight(a, b *gfx.Light) bool {
-	step := .1 * max(.5, b.Range)
+	step := .1 * max(.5, effectiveRange(b))
 	return a.Type == b.Type && a.Shadows == b.Shadows && a.Position.Sub(b.Position).LenSqr() < step*step && a.Range == b.Range
 }
 

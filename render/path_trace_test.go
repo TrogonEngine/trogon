@@ -468,3 +468,16 @@ func TestPathShadowless(t *testing.T) {
 		}
 	}
 }
+
+func TestSameLightAutomaticRange(t *testing.T) {
+	a := gfx.Light{Intensity: 4, Color: mgl32.Vec3{1, 1, 1}}
+	b := a
+	b.Position[0] = 1
+	if !sameLight(&a, &b) {
+		t.Error("a small step within the range of 20 m is another light")
+	}
+	b.Position[0] = 3
+	if sameLight(&a, &b) {
+		t.Error("a lamp that jumped is the same light")
+	}
+}

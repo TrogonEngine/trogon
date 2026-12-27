@@ -282,6 +282,59 @@ func TestPixelGILampRegions(t *testing.T) {
 	}
 }
 
+func TestPixelGILampChanges(t *testing.T) {
+	lamp := gfx.Light{Type: gfx.LightSpot, Position: mgl32.Vec3{4, 3, 0}, Intensity: 2, Color: mgl32.Vec3{1, 1, 1}, Inner: .3, Outer: .5}
+	panel := lamp
+	panel.Type, panel.Direction, panel.Width, panel.Height = gfx.LightRect, mgl32.Vec3{0, -1, 0}, 2, 1
+	for _, tc := range []struct {
+		name string
+		from gfx.Light
+		edit func(*gfx.Light)
+		want uint32
+	}{
+		{"automatic range switched off", lamp, func(l *gfx.Light) { l.Intensity = 0 }, 1},
+		{"a little dimmer", lamp, func(l *gfx.Light) { l.Intensity *= .95 }, 0},
+		{"same range written out", lamp, func(l *gfx.Light) { l.Range = effectiveRange(l) }, 0},
+		{"narrower cone", lamp, func(l *gfx.Light) { l.Inner, l.Outer = .05, .1 }, 1},
+		{"slightly narrower cone", lamp, func(l *gfx.Light) { l.Outer = .49 }, 0},
+		{"new profile", lamp, func(l *gfx.Light) { l.Profile = mgl32.Vec4{1, 0, 0, 0} }, 1},
+		{"larger panel", panel, func(l *gfx.Light) { l.Width = 4 }, 2},
+		{"two sides", panel, func(l *gfx.Light) { l.TwoSided = true }, 1},
+		{"turned panel", panel, func(l *gfx.Light) { l.Up = mgl32.Vec3{1, 0, 0} }, 1},
+	} {
+		now := tc.from
+		tc.edit(&now)
+		g := pixelGITargets{lamps: []gfx.Light{tc.from}}
+		g.lampChanges([]gfx.Light{now}, mgl32.Vec3{})
+		if got := binary.LittleEndian.Uint32(g.header[40:]); got != tc.want {
+			t.Errorf("%s: %d regions, want %d", tc.name, got, tc.want)
+		}
+		if got := math.Float32frombits(binary.LittleEndian.Uint32(g.header[39*4:])); tc.want != 0 && got < effectiveRange(&tc.from) {
+			t.Errorf("%s: region of %v m", tc.name, got)
+		}
+	}
+}
+
+func TestPixelGILampSwitch(t *testing.T) {
+	s := newIndirectStage(t, 96, 72, Config{NoBackgroundPrewarm: true, AntiAliasing: AAOff, PixelGI: true})
+	indirectRoom(s)
+	l := &s.p.Lights[0]
+	l.Range = 0
+	lit := meanColor(s.settle(40))
+	l.Intensity = 0
+	if dark := meanColor(s.settle(1)); lit.Len() < .1 || dark.Len() > .001*lit.Len() {
+		t.Error("lit", lit, "first dark frame", dark)
+	}
+	l.Intensity, l.Type, l.Direction, l.Inner, l.Outer = 3, gfx.LightSpot, mgl32.Vec3{0, -1, 0}, 1.2, 1.4
+	wide := meanColor(s.settle(40))
+	l.Inner, l.Outer = .05, .1
+	first := meanColor(s.settle(1))
+	narrow := meanColor(s.settle(40))
+	if first[0]-narrow[0] > .02*(wide[0]-narrow[0]) {
+		t.Error("wide", wide, "first narrow frame", first, "settled", narrow)
+	}
+}
+
 func TestPixelGIMetal(t *testing.T) {
 	s := causticStage(t, 96, 96, Config{PixelGI: true})
 	s.looksDown(1.5)
