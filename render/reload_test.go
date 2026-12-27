@@ -179,3 +179,49 @@ func TestBackgroundShaderReloadStale(t *testing.T) {
 		t.Fatal("the background reload, requested last, is not the source in use")
 	}
 }
+
+// Every reload compiles before it takes the place of the source in use, also
+// for a program without a pipeline so far.
+func TestReloadChecksUnusedShader(t *testing.T) {
+	r, dev := newRenderer(t, null.Config{RejectShader: badShader}, Config{})
+	defer closeAll(t, r, dev)
+	key := LitKey(hdrFormat, 0)
+	key.Shader = "test.unused"
+	if err := r.RegisterShader(r.MaterialProgram(key.Shader, customShader)); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ReloadShader(key.Shader, customShader+"// BAD\n"); err == nil {
+		t.Error("a source that does not compile is taken")
+	}
+	if _, err := r.cache.Get(key); err != nil {
+		t.Errorf("the good source is lost: %v", err)
+	}
+
+	// All that is known of this one is a feature that did not compile.
+	key.Shader = "test.typo"
+	program := r.MaterialProgram(key.Shader, customShader+"#ifdef FOG\n// BAD\n#endif\n")
+	program.Features = append(program.Features, "FOG")
+	if err := r.RegisterShader(program); err != nil {
+		t.Fatal(err)
+	}
+	key.Features = 1 << (len(program.Features) - 1)
+	r.cache.Request(key)
+	waitPipelines(t, r)
+	if err := r.RequestShaderReload(key.Shader, customShader+"#ifdef FOG\n// still BAD\n#endif\n"); err != nil {
+		t.Fatal(err)
+	}
+	for r.ShaderReload(key.Shader).Done == 0 {
+		_ = r.ApplyShaderReloads()
+		time.Sleep(time.Millisecond)
+	}
+	if s := r.ShaderReload(key.Shader); s.Err == nil {
+		t.Errorf("the second bad edit is reported as good: %+v", s)
+	}
+	if err := r.ReloadShader(key.Shader, customShader); err != nil {
+		t.Fatal(err)
+	}
+	waitPipelines(t, r)
+	if _, st := r.cache.state(key); st != pipeReady {
+		t.Errorf("after the good edit the pipeline is in state %d", st)
+	}
+}

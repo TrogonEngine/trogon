@@ -659,10 +659,11 @@ func pipelineDesc(src *gfx.ShaderProgram, shape *shapeLayouts, key gfx.PipelineK
 }
 
 // reload replaces a program's WGSL. Every variant and pipeline built from
-// it is built again from the new source first; if any fails, nothing
-// changes and the error, with the file and line, is returned. On success
-// the new ones replace the old, which are handed to retire (the GPU may
-// still use them), and keys that had failed are queued to build again.
+// it is built again from the new source first (see prepareReload); if any
+// fails, nothing changes and the error, with the file and line, is
+// returned. On success the new ones replace the old, which are handed to
+// retire (the GPU may still use them), and keys that had failed are queued
+// to build again.
 func (c *pipelineCache) reload(name, wgsl string, retire func(gfx.Resource)) error {
 	b, err := c.prepareReload(name, wgsl)
 	if err != nil {
@@ -697,8 +698,10 @@ func (b *reloadBuild) release(dev gfx.Device) {
 var errStaleReload = errors.New("render: the program changed while its reload was built")
 
 // prepareReload compiles a program's new WGSL: every variant and pipeline
-// built from the old one. It changes nothing; the device calls run without
-// the lock held, so it can run on the background builder.
+// built from the old one, and those that failed or are still to be built. A
+// program that nothing has asked for compiles without features, so that a
+// broken source never replaces a good one. It changes nothing; the device
+// calls run without the lock held, so it can run on the background builder.
 func (c *pipelineCache) prepareReload(name, wgsl string) (*reloadBuild, error) {
 	c.mu.Lock()
 	p, ok := c.programs[name]
@@ -728,6 +731,18 @@ func (c *pipelineCache) prepareReload(name, wgsl string) (*reloadBuild, error) {
 			masks = append(masks, c.shaderModule(&b.src, k))
 		}
 	}
+	var wanted []moduleKey
+	want := func(k gfx.PipelineKey) {
+		if k.Shader == name && k.Features>>len(p.src.Features) == 0 {
+			wanted = append(wanted, c.shaderModule(&b.src, k))
+		}
+	}
+	for k := range c.failed {
+		want(k)
+	}
+	for k := range c.pending {
+		want(k)
+	}
 	c.mu.Unlock()
 	// A compiled module can also exist without a finished pipeline.
 	for m := range orphan {
@@ -746,6 +761,16 @@ func (c *pipelineCache) prepareReload(name, wgsl string) (*reloadBuild, error) {
 	masks = slices.Compact(masks)
 	if len(masks) > c.maxVariants {
 		return nil, fmt.Errorf("%w: reload %q requires %d variants (cap %d)", gfx.ErrTooManyVariants, name, len(masks), c.maxVariants)
+	}
+	// A key may have failed because of the cap: these fill what is left of it.
+	slices.Sort(wanted)
+	for _, m := range slices.Compact(wanted) {
+		if len(masks) < c.maxVariants && !slices.Contains(masks, m) {
+			masks = append(masks, m)
+		}
+	}
+	if len(masks) == 0 {
+		masks = append(masks, 0)
 	}
 
 	b.mods = make(map[moduleKey]gfx.ShaderID, len(masks))
