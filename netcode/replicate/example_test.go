@@ -50,6 +50,7 @@ func Example() {
 	playerWorld := worldplugin.NewStore(types)
 	view := must(replicate.NewView(replicate.ViewConfig{Store: playerWorld, Layout: layout, Peer: session}))
 
+	command := uint64(1) // the number of the next one
 	eye := float32(500)
 	for tick := uint64(1); tick <= 300; tick++ {
 		now := time.Duration(tick) * time.Second / 60
@@ -79,8 +80,10 @@ func Example() {
 		if err := view.Receive(); err != nil {
 			fmt.Println(err)
 		}
-		if session.Connected() {
-			_ = session.SendCommand(tick, []byte{5}) // run right, 5 m a second
+		// Run right, 5 m a second. After a long silence of the server there is
+		// no room: the command is dropped, and the next one gets its number.
+		if session.Connected() && session.SendCommand(command, []byte{5}) == nil {
+			command++
 		}
 		view.Step()
 		view.Send()

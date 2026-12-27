@@ -21,7 +21,9 @@
 // out gain urgency until it is their turn.
 //
 // The player's commands travel the other way as [netcode.Peer.SendCommand]
-// sends them, one a tick, none lost. The server takes them with
+// sends them, one a tick, none lost. Count them apart from the ticks: a command
+// that SendCommand refuses, because the link was dead for a while, has to leave
+// no gap in the numbers. The server takes them with
 // [Client.NextCommand] and has to check them: they come from the player's
 // program.
 //

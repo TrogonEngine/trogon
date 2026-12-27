@@ -52,7 +52,15 @@ err = server.Send(tick)
 endpoint.Flush(now)
 ```
 
-The player's side has a `View`. Call `Receive` after the endpoint's `Poll`, `Step` once a tick, and `Send` before `Flush`.
+The player's side has a `View`. Call `Receive` after the endpoint's `Poll`, `Step` once a tick, and `Send` before `Flush`. Send one command a tick, with a counter of its own:
+
+```go
+// After a long silence of the server SendCommand returns an error. The numbers
+// must have no gap, so the next command gets the number of the one refused.
+if session.Connected() && session.SendCommand(next, command) == nil {
+	next++
+}
+```
 
 - **Distance.** `Radius` is how far a player sees. `Always` in the options shows an entity to everyone, and `Visible` in the server's settings can hide one, such as behind a wall or of the other team.
 - **Traffic.** `BytesPerSend` limits what one player gets, 4 KB a send by default. When that is not enough, the player's own entities go first, with up to half of it, then near ones, and the others follow. Give an entity that the player predicts a higher `Priority` if the player owns many.

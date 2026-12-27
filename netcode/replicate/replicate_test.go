@@ -741,6 +741,42 @@ func TestSceneComponentRemoved(t *testing.T) {
 	}
 }
 
+// A player whose link was dead for longer than the window of commands gets the
+// controls back.
+func TestCommandsAfterOutage(t *testing.T) {
+	b := newBench(t, netcode.Link{}, 1, nil)
+	p := b.players[0]
+	command, taken := uint64(1), 0
+	p.each = func() {
+		if p.peer.SendCommand(command, []byte{1}) == nil {
+			command++
+		}
+	}
+	run := func(ticks int) {
+		for range ticks {
+			b.step(func() {
+				if _, _, ok := p.client.NextCommand(); ok {
+					taken++
+				}
+			})
+		}
+	}
+	run(60)
+	if err := b.net.SetLink(netcode.Link{Loss: 1}); err != nil {
+		t.Fatal(err)
+	}
+	run(netcode.CommandWindow + 30)
+	if err := b.net.SetLink(netcode.Link{}); err != nil {
+		t.Fatal(err)
+	}
+	run(120)
+	taken = 0
+	run(60)
+	if taken < 55 {
+		t.Errorf("the server took %d commands in 60 ticks", taken)
+	}
+}
+
 func TestLayout(t *testing.T) {
 	b := newBench(t, netcode.Link{}, 1, nil)
 	for _, c := range [][]replicate.Component{nil, {{Name: "world.none"}}, {{Name: "world.name"}, {Name: "world.name"}},
