@@ -5,7 +5,6 @@ package physics
 import (
 	"cmp"
 	"errors"
-	"math/bits"
 	"slices"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -32,8 +31,8 @@ type convexFace struct {
 
 // NewConvexHull builds a solid from local points, ignoring duplicates and
 // interior points. It copies the input. Use four to [MaxConvexPoints] distinct
-// finite points spanning three dimensions. Features below one millionth of
-// the largest extent can merge. A flat or ill-conditioned hull is refused.
+// finite points spanning three dimensions. Features below a ten thousandth of
+// the largest extent can merge. A flat hull is refused.
 func NewConvexHull(points []mgl32.Vec3) (*ConvexHull, error) {
 	var h ConvexHull
 	for _, p := range points {
@@ -60,149 +59,64 @@ func NewConvexHull(points []mgl32.Vec3) (*ConvexHull, error) {
 	return &h, nil
 }
 
-// build starts with a tetrahedron and replaces the visible faces for
-// each exterior point with a fan over the exposed boundary.
+// build finds the faces of the points' hull and its edges, and drops the
+// points that are no corner of it.
 func (h *ConvexHull) build() bool {
-	const eps = 1e-6
 	lo, hi := h.points[0], h.points[0]
 	for _, p := range h.points {
 		lo, hi = vmin(lo, p), vmax(hi, p)
 	}
-	size := sub(hi, lo)
-	span := max(size[0], size[1], size[2])
-	if !(span > 0) || !finite(span) || !finite(1/span) {
+	extent := sub(hi, lo)
+	size := max(extent[0], extent[1], extent[2])
+	if !(size > 0) || !finite(size) || !finite(1/size) {
 		return false
 	}
-	// Work close to the origin and apply the same tolerance at each scale.
-	var local [MaxConvexPoints]vec3
-	v := local[:len(h.points)]
+	pts := make([]v64, len(h.points))
 	for i, p := range h.points {
-		v[i] = scale(sub(p, h.points[0]), 1/span)
+		pts[i] = wide3(p)
 	}
-	// The first point is the origin. Pick the farthest point, then the
-	// farthest from their line, then the farthest from the plane.
-	b, c, d := 0, 0, 0
-	for i, p := range v {
-		if dot(p, p) > dot(v[b], v[b]) {
-			b = i
-		}
-	}
-	dir, _ := normalize(v[b])
-	var side vec3
-	for i, p := range v {
-		if u := cross(dir, p); dot(u, u) > dot(side, side) {
-			c, side = i, u
-		}
-	}
-	n, l := normalize(side)
-	if !(l > eps) {
+	pts, tris, err := trianglesOf(pts, float64(size), MaxConvexPoints)
+	if err != nil {
 		return false
 	}
-	for i, p := range v {
-		if abs(dot(n, p)) > abs(dot(n, v[d])) {
-			d = i
-		}
-	}
-	if !(abs(dot(n, v[d])) > eps) {
+	// Each face is one plane through its corners here: only rounding may
+	// part them.
+	loops, normals, err := facesOf(pts, tris, flatShare*float64(size)/4)
+	if err != nil {
 		return false
 	}
-	inside := scale(add(add(v[b], v[c]), v[d]), .25)
-	face := func(a, b, c int) bool {
-		normal, l := normalize(cross(sub(v[b], v[a]), sub(v[c], v[a])))
-		if !(l > 0) {
-			return false
-		}
-		if dot(normal, sub(inside, v[a])) > 0 {
-			b, c = c, b
-			normal = neg(normal)
-		}
-		h.faces = append(h.faces, convexFace{a, b, c, normal})
-		return true
+	var used []int32
+	for _, l := range loops {
+		used = append(used, l...)
 	}
-	if !face(0, b, c) || !face(0, c, d) || !face(0, d, b) || !face(b, d, c) {
-		return false
+	slices.Sort(used)
+	used = slices.Compact(used)
+	h.points = make([]vec3, len(used))
+	for i, v := range used {
+		h.points[i] = narrow3(pts[v])
 	}
-	for i, p := range v {
-		if i == 0 || i == b || i == c || i == d {
-			continue
+	for i, l := range loops {
+		at := make([]int, len(l))
+		for k, v := range l {
+			at[k], _ = slices.BinarySearch(used, v)
 		}
-		// Shared edges cancel. Iterating the remaining bitsets in vertex
-		// order avoids a map and a sort on every expansion.
-		var rim [MaxConvexPoints]uint64
-		keep := h.faces[:0]
-		for _, f := range h.faces {
-			if dot(f.normal, sub(p, v[f.a])) <= eps {
-				keep = append(keep, f)
-				continue
-			}
-			for _, e := range [3][2]int{{f.a, f.b}, {f.b, f.c}, {f.c, f.a}} {
-				rim[min(e[0], e[1])] ^= 1 << max(e[0], e[1])
-			}
+		// The triangles of a face share its normal.
+		n := narrow3(normals[i])
+		for k := 2; k < len(at); k++ {
+			h.faces = append(h.faces, convexFace{at[0], at[k-1], at[k], n})
 		}
-		h.faces = keep
-		for a, row := range rim {
-			for ; row != 0; row &= row - 1 {
-				if !face(a, bits.TrailingZeros64(row), i) {
-					return false
-				}
+		for k, a := range at {
+			if b := at[(k+1)%len(at)]; a < b {
+				h.segments = append(h.segments, [2]int{a, b})
 			}
 		}
 	}
-	// A usable solid must be closed and convex. Check both after rounding
-	// near coplanar points, then discard unused interior vertices.
-	if len(h.faces) > 2*len(v)-4 {
-		return false
-	}
-	var adjacent [MaxConvexPoints][MaxConvexPoints]uint8
-	var used [MaxConvexPoints]bool
-	for i, f := range h.faces {
-		for _, p := range v {
-			if dot(f.normal, sub(p, v[f.a])) > 4*eps {
-				return false
-			}
-		}
-		for _, e := range [3][2]int{{f.a, f.b}, {f.b, f.c}, {f.c, f.a}} {
-			if adjacent[e[0]][e[1]] != 0 {
-				return false
-			}
-			adjacent[e[0]][e[1]] = uint8(i + 1)
-			used[e[0]] = true
+	slices.SortFunc(h.segments, func(a, b [2]int) int { return cmp.Or(a[0]-b[0], a[1]-b[1]) })
+	for _, s := range h.segments {
+		e, _ := normalize(sub(h.points[s[1]], h.points[s[0]]))
+		if !slices.Contains(h.edges, e) && !slices.Contains(h.edges, neg(e)) {
+			h.edges = append(h.edges, e)
 		}
 	}
-	var index [MaxConvexPoints]int
-	vertices := h.points[:0]
-	for a := range v {
-		if !used[a] {
-			continue
-		}
-		index[a] = len(vertices)
-		vertices = append(vertices, h.points[a])
-		for b := a + 1; b < len(v); b++ {
-			i, j := adjacent[a][b], adjacent[b][a]
-			if i == 0 && j == 0 {
-				continue
-			}
-			if i == 0 || j == 0 {
-				return false
-			}
-			// Coplanar triangles share an internal diagonal. Only keep
-			// distinct boundary directions for the pairwise cross products.
-			if h.faces[i-1].normal == h.faces[j-1].normal {
-				continue
-			}
-			h.segments = append(h.segments, [2]int{a, b})
-			e, _ := normalize(sub(v[b], v[a]))
-			if !slices.Contains(h.edges, e) && !slices.Contains(h.edges, neg(e)) {
-				h.edges = append(h.edges, e)
-			}
-		}
-	}
-	for i, e := range h.segments {
-		h.segments[i] = [2]int{index[e[0]], index[e[1]]}
-	}
-	h.points = vertices
-	for i, f := range h.faces {
-		h.faces[i].a, h.faces[i].b, h.faces[i].c = index[f.a], index[f.b], index[f.c]
-	}
-	return len(vertices) >= 4
+	return len(h.points) >= 4
 }
