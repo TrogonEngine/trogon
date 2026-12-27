@@ -161,8 +161,14 @@ func (p *Process) launch() error {
 	}
 	p.cmd, p.in, p.out, p.seq = cmd, in, out, 0
 	p.pid.Store(uint32(cmd.Process.Pid))
-	p.exit = &exit{done: make(chan struct{})}
-	go p.await(cmd.Process, p.exit)
+	e := &exit{done: make(chan struct{}), tasks: core.NewTaskGroup(context.Background(), p.ID(), nil)}
+	if err := e.tasks.Go("exit", func(context.Context) error { p.await(cmd.Process, e); return nil }); err != nil {
+		cmd.Process.Kill()
+		p.cmd = nil
+		p.pid.Store(0)
+		return errors.Join(err, cmd.Wait())
+	}
+	p.exit = e
 	if p.cfg.MaxResidentBytes != 0 {
 		if err := p.watchResident(); err != nil {
 			cmd.Process.Kill()
@@ -179,8 +185,9 @@ func (p *Process) launch() error {
 
 // exit is how a child ended. err is set once done is closed.
 type exit struct {
-	done chan struct{}
-	err  error
+	done  chan struct{}
+	err   error
+	tasks *core.TaskGroup
 }
 
 // await notices the end of a child also between calls. It leaves the pipes to
@@ -200,7 +207,7 @@ func (p *Process) wait() error {
 	<-p.exit.done
 	p.in.Close()
 	p.out.Close()
-	return p.exit.err
+	return errors.Join(p.exit.err, p.exit.tasks.Shutdown(0))
 }
 
 // Call sends an application-defined operation and returns a newly allocated
