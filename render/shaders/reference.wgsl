@@ -310,6 +310,8 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
         let seed=rt_out[6]+s*97u;
         let cycle=s/batch;
         var q=RefSequence(pixel,sequence,rt_out[6]);
+        // What all wavelengths of a set draw alike.
+        var joint=q;
         if sequence>0u {
             // Independent scrambles per wavelength and per validation
             // and production block. Never continue the pilot sequence
@@ -321,6 +323,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                 q.scramble+=start*7919u;
             }
             q.row+=index*99u;
+            joint=q;
             q.scramble+=(s%batch)*3779u;
         }
         var offset=ref_pair(q,0u,seed,0u);
@@ -566,7 +569,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                 let entering=front || sheet;
                 // Share dielectric event samples across a wavelength set.
                 // This avoids coloured speckle on neutral reflections.
-                var event=ref_pair(q,dim,rt_out[6]+cycle*97u+7u*bounce+4u,0u);
+                var event=ref_pair(joint,dim,rt_out[6]+cycle*97u+7u*bounce+4u,0u);
                 if bounce==0u && !split && !adaptive {
                     let shift=hash2(pixel,rt_out[6]+2645u).x;
                     event.y=fract((f32(cycle)+event.y)/f32(cycles)+shift);
@@ -583,7 +586,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                         target_ior=ref_ior(media[max(1u,depth)-1u],nm);
                     }
                     let eta=incident/target_ior;
-                    let facet = ref_facet(n, d, eta, sheet, hit_rough * mr.g, ref_pair(q,dim+1u,rt_out[6]+cycle*97u+7u*bounce+14393u,0u));
+                    let facet = ref_facet(n, d, eta, sheet, hit_rough * mr.g, ref_pair(joint,dim+1u,rt_out[6]+cycle*97u+7u*bounce+14393u,0u));
                     var f = facet.fresnel;
                     var reflected_rgb=vec3<f32>(f.x);
                     if entering && (rt_coverage[m.offsets.w+6u]&0x00800000u)!=0u {
@@ -609,7 +612,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                     }else{
                         beta*=(vec3<f32>(1.0)-reflected_rgb)/max(1e-10,1.0-f.x);
                     }
-                    let exit=ref_walk(facet,d,n,eta,sheet,reflect_ray,pixel,sample_id);
+                    let exit=ref_walk(facet,d,n,eta,sheet,reflect_ray,pixel,rt_out[6]+cycle*97u+7u*bounce);
                     if polarized {
                         beta*=polar_interface(d,exit.dir,facet,eta,sheet,reflect_ray);
                     }

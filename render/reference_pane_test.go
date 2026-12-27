@@ -144,3 +144,27 @@ func TestVisibleLampThroughDoor(t *testing.T) {
 		}
 	}
 }
+
+// All wavelengths of a set reflect or pass together: clear glass is grey
+// with either sampler, polished or rough.
+func TestSpectralGlassNeutral(t *testing.T) {
+	s, look := paneStage(t)
+	for _, rough := range []float32{.03, .3} {
+		pane := clearPane(3, gfx.MaterialOptics{})
+		pane.Roughness = rough
+		look(pane, false)
+		for _, sobol := range []bool{false, true} {
+			f := captureCaustics(t, s, ReferenceSettings{Samples: 64, Bounces: 3, Seed: 5, Centred: true, Spectral: true, Sobol: sobol})
+			var colour float64
+			for _, p := range f.Pixels {
+				c := p.Beauty()
+				grey := (c[0] + c[1] + c[2]) / 3
+				colour += float64(c.Sub(mgl32.Vec3{grey, grey, grey}).LenSqr()) / float64(len(f.Pixels))
+			}
+			t.Logf("roughness %v, sobol %v: mean %v, colour %.2g", rough, sobol, beautyMean(f), math.Sqrt(colour))
+			if math.Sqrt(colour) > .001 {
+				t.Error("clear glass is coloured")
+			}
+		}
+	}
+}
