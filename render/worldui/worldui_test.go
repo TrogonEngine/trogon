@@ -522,7 +522,8 @@ func TestShowAndKeys(t *testing.T) {
 }
 
 // The panel that the pointer hits is the one that shows, also where the centre
-// of the panel behind is nearer.
+// of the panel behind is nearer. It is the nearer one, unless they cut through
+// each other or lie in one plane.
 func TestFrontPanelShows(t *testing.T) {
 	f := newFixture(t)
 	type at struct{ center, right, up mgl32.Vec3 }
@@ -534,12 +535,17 @@ func TestFrontPanelShows(t *testing.T) {
 	for _, tt := range []struct {
 		name        string
 		first, then at
+		nearer      bool
 	}{
-		{"a sign before a long wall", sign, wall},
-		{"a sign before a wall beside the camera", sign, through},
+		{"a sign before a long wall", sign, wall, true},
+		{"a sign before a wall beside the camera", sign, through, true},
 		{"a small one in a corner of a tilted one", at{mgl32.Vec3{.5, .5, -3.3}, mgl32.Vec3{.1, 0, 0}, mgl32.Vec3{0, .1, 0}},
-			at{mgl32.Vec3{0, 0, -3}, mgl32.Vec3{1, 0, -1}, mgl32.Vec3{0, 1, 0}}},
-		{"both in one place", flat, flat},
+			at{mgl32.Vec3{0, 0, -3}, mgl32.Vec3{1, 0, -1}, mgl32.Vec3{0, 1, 0}}, true},
+		{"both in one place", flat, flat, false},
+		{"side by side on one tilted plane", at{mgl32.Vec3{-.3, 0, -3.15}, mgl32.Vec3{.6, 0, -.3}, mgl32.Vec3{0, .7, 0}},
+			at{mgl32.Vec3{.3, .1, -3.45}, mgl32.Vec3{.6, 0, -.3}, mgl32.Vec3{0, .7, 0}}, false},
+		{"cut through each other", at{mgl32.Vec3{0, 0, -3}, mgl32.Vec3{1, 0, -.5}, mgl32.Vec3{0, .8, 0}},
+			at{mgl32.Vec3{.1, 0, -3}, mgl32.Vec3{1, 0, .5}, mgl32.Vec3{0, .8, 0}}, false},
 	} {
 		for _, swap := range []bool{false, true} {
 			var pl [2]*Panel
@@ -564,9 +570,12 @@ func TestFrontPanelShows(t *testing.T) {
 					if h.Panel == nil || ambiguous(pl[0], x, y) || ambiguous(pl[1], x, y) {
 						continue
 					}
-					if _, ok := pl[0].coords(&v, px, py); ok {
-						if _, ok = pl[1].coords(&v, px, py); ok {
-							both++
+					a, onA := pl[0].coords(&v, px, py)
+					b, onB := pl[1].coords(&v, px, py)
+					if onA && onB {
+						both++
+						if tt.nearer && h.Depth < max(a.depth, b.depth) {
+							t.Fatalf("%s, swapped %v: the farther panel is hit at %d,%d", tt.name, swap, x, y)
 						}
 					}
 					want := color.NRGBA(red)

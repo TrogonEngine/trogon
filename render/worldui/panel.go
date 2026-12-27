@@ -130,8 +130,8 @@ func (pl *Panel) shown() bool { return !pl.Hidden && pl.tex != 0 }
 
 // Hit is what the pointer is over.
 type Hit struct {
-	// Panel is the nearest shown panel drawn on the pointer's pixel, or
-	// would be if nothing hid it; nil if there is none.
+	// Panel is the panel drawn on the pointer's pixel, or the front one that
+	// would be if the scene did not hide it; nil if there is none.
 	Panel *Panel
 	// X and Y are the centre of the panel texel drawn on that pixel, in
 	// the image's pixels.
@@ -151,12 +151,12 @@ type Hit struct {
 // ([Pass.ProbeDepth]; 0 when nothing is drawn there).
 func (p *Pass) Pick(v *gfx.View, x, y, sceneDepth float32) Hit {
 	var best Hit
-	for _, pl := range p.panels {
-		if !pl.shown() {
-			continue
-		}
+	// The last one drawn shows, so take them in the order of the drawing.
+	p.listShown()
+	p.sort.backToFront(p.order, v)
+	for _, pl := range p.order {
 		c, ok := pl.coords(v, x, y)
-		if !ok || best.Panel != nil && c.depth < best.Depth { // of two at one depth the later draws over
+		if !ok || best.Panel != nil && c.depth < sceneDepth && !best.Occluded {
 			continue
 		}
 		tx := min(max(math.Floor(c.u*float64(pl.w)), 0), float64(pl.w-1)) + .5

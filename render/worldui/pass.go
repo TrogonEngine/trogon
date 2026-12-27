@@ -31,7 +31,8 @@ const (
 // view's scene depth (reverse-Z, from the depth prepass), so it needs the
 // renderer's built-in passes. Panels do not write depth: where two overlap in
 // the view, the nearer one draws over the farther one. One of two panels that
-// cut through each other covers the other on both sides of the cut.
+// cut through each other covers the other on both sides of the cut, and
+// [Pass.Pick] hits that one.
 type Pass struct {
 	r           gfx.Renderer
 	depthLayout gfx.BindGroupLayoutID
@@ -225,15 +226,19 @@ func (*Pass) Name() string { return "worldui" }
 // reads the depth target as a texture.
 func (*Pass) OwnTargets() bool { return true }
 
-// Encode implements [gfx.Pass]. Each view gets its own part of the
-// instance buffer: the panels back to front, then the probed pixel.
-func (p *Pass) Encode(ctx *gfx.PassContext) error {
+func (p *Pass) listShown() {
 	p.order = p.order[:0]
 	for _, pl := range p.panels {
 		if pl.shown() {
 			p.order = append(p.order, pl)
 		}
 	}
+}
+
+// Encode implements [gfx.Pass]. Each view gets its own part of the
+// instance buffer: the panels back to front, then the probed pixel.
+func (p *Pass) Encode(ctx *gfx.PassContext) error {
+	p.listShown()
 	if len(p.order) == 0 && !p.probe.on {
 		return nil
 	}
