@@ -230,8 +230,9 @@ func (e *studio) tilesets() []browser.Item {
 	return t.textures
 }
 
-// tileset reads the tileset image id, and keeps it as long as the list. A missing or unreadable image
-// draws the map in colours and says why in the inspector.
+// tileset reads the tileset image id, and keeps it as long as the list. A
+// missing or unreadable image draws the map in colours and says why in the
+// inspector.
 func (e *studio) tileset(id assets.GUID) *tileSheet {
 	if id.IsZero() {
 		return nil
