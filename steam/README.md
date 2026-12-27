@@ -44,7 +44,7 @@ for e, ok := client.Next(); ok; e, ok = client.Next() {
 }
 ```
 
-One thread of the package's own makes all calls to Steam, so every method can be called from any goroutine. Methods with a context wait for an answer from Steam's servers. Run those beside the frame loop, for example in a group from `App.NewTaskGroup`, and give them a timeout.
+One thread of the package's own makes all calls to Steam, so every method can be called from any goroutine. Methods with a context wait for an answer from Steam's servers. Run those beside the frame loop, for example in a group from `App.NewTaskGroup`, and give them a timeout. If the timeout ends `CreateLobby`, a lobby that Steam makes later is left at once.
 
 ## What there is
 

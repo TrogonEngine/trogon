@@ -322,6 +322,13 @@ type expectation struct {
 // call starts an asynchronous call and waits for its result. then, if not nil,
 // runs on the thread once the result is there.
 func call[T any](ctx context.Context, s *Session, start func() uint64, then func(T) error) (result T, err error) {
+	return callLate(ctx, s, start, then, nil)
+}
+
+// callLate is call for something that has to be undone if nobody hears of it:
+// late, if not nil, runs on the thread with a result that comes after ctx has
+// ended.
+func callLate[T any](ctx context.Context, s *Session, start func() uint64, then func(T) error, late func(T)) (result T, err error) {
 	done := make(chan error, 1)
 	var handle uint64
 	err = s.do(func() {
@@ -341,7 +348,24 @@ func call[T any](ctx context.Context, s *Session, start func() uint64, then func
 		}
 	})
 	if err == nil {
-		err = s.wait(ctx, done, func() { delete(s.results, handle) })
+		err = s.wait(ctx, done, func() {
+			_, waits := s.results[handle]
+			delete(s.results, handle)
+			switch {
+			case late == nil:
+			case waits:
+				s.results[handle] = func(data []byte, err error) {
+					if err != nil {
+						return
+					}
+					if v, err := steamlib.Decode[T](data); err == nil {
+						late(v)
+					}
+				}
+			case <-done == nil: // it came in the same moment
+				late(result)
+			}
+		})
 	}
 	if err != nil {
 		var zero T
