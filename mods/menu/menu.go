@@ -78,6 +78,11 @@ func (m *Menu) Build(app *core.App) error {
 				m.key(in.key)
 				continue
 			}
+			if m.Visible && m.panel == nil && in.click {
+				// An input before this one in the frame changed the list, such
+				// as a turn of the wheel. The click must not be lost.
+				m.panel = m.paint()
+			}
 			if m.Visible && m.panel != nil {
 				x, y := m.win.PanelPoint(m.panel, in.x, in.y)
 				m.pointer(image.Pt(int(x), int(y)), in.click)
