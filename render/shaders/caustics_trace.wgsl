@@ -194,6 +194,7 @@ fn cs_photons(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_i
     // The straight way from the light to the caster starts here, or beyond
     // the launch sphere for the sun and the sky.
     var start = o;
+    ref_target = caster + 1u;
     var beyond_sphere = sun || sky;
     // What the light passes straight takes none of the caster's faces.
     for (var step = 0u; step < CAUSTIC_FACES + min(shells, 24u); step++) {
@@ -247,16 +248,18 @@ fn cs_photons(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_i
         }
         if (!h.hit) { return; }
         travelled += h.t;
-        // Such as the bulb around a lamp, or what the light must not reach.
-        if (!bent && (ref_shadowless(h) || excluded_blocker(h, channels))) {
+        // Such as the bulb around a lamp, or, also beyond the caster, what
+        // the light must not reach.
+        if ((!bent && ref_shadowless(h)) || excluded_blocker(h, channels)) {
+            if (medium != 0u) { light *= ref_absorption(medium, h.t, basis, nm); }
             o += d * past_hit(h.t);
             shells++;
             continue;
         }
         if (step == shells && h.inst != caster) {
-            // Glass without photons of its own, such as a window pane, lets
-            // the light on to the caster.
-            if (ref_glass(h) == 0u || ref_mapped(pairs, k, h.inst)) { return; }
+            // Glass such as a window pane lets the light on to the caster.
+            // The straight way back then says how much of it.
+            if (ref_glass(h) == 0u) { return; }
             o += d * past_hit(h.t);
             shells++;
             continue;
@@ -327,7 +330,6 @@ fn cs_photons(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_i
         }
         // Light that arrives straight is the lamps' own shading.
         if (!bent) { return; }
-        if (!hit_shares(channels)) { return; }
         if (sun || sky) { spread = spread * 1.6; }
         else if mesh {spread=spread*travelled*1.6;}
         else {

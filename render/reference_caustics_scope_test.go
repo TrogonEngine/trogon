@@ -201,3 +201,57 @@ func TestReferenceCausticGloss(t *testing.T) {
 		}
 	}
 }
+
+// Half covered glass takes half of the light at each face. What a photon
+// misses of its caster or of another one on the way counts only once.
+func TestReferenceCausticCoverage(t *testing.T) {
+	s := referenceCausticStage(t)
+	half := clearPlate()
+	half.BaseColor[3] = .5
+	s.put(testscene.CubeMesh(), half, mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.5, .06, .6})
+	lamp := gfx.Light{Color: mgl32.Vec3{1, 1, 1}, Position: mgl32.Vec3{4, 3, 0}, Range: 40, Intensity: 20, Radius: .001, Shadows: true}
+	sun := s.p.Sun
+	check := func(name string) {
+		t.Helper()
+		cfg := ReferenceSettings{Samples: 16, Bounces: 1, Centred: true, Seed: 83}
+		off, _ := objectLight(captureCaustics(t, s, cfg), 1)
+		cfg.Caustics = ReferenceCaustics{Photons: 1 << 17, Radius: .08}
+		on, photons := objectLight(captureCaustics(t, s, cfg), 1)
+		removed := off[1] - on[1]
+		t.Log(name, "straight light removed", removed, "photons", photons[1], "ratio", photons[1]/removed)
+		if !(removed > 1 && math.Abs(float64(photons[1]/removed-1)) < .06) {
+			t.Errorf("%s: %v of straight light became %v", name, removed, photons[1])
+		}
+	}
+	for _, two := range []bool{false, true} {
+		if two {
+			s.put(testscene.CubeMesh(), half, mgl32.Vec3{2.4, 1.8, 0}, mgl32.Vec3{.5, .06, .6})
+		}
+		s.p.Sun, s.p.Lights = gfx.DirectionalLight{}, []gfx.Light{lamp}
+		check("lamp")
+		s.p.Sun, s.p.Lights = sun, nil
+		check("sun")
+	}
+}
+
+// An object outside the light's channels does not stop photons either,
+// wherever it is.
+func TestReferenceCausticExcludedBoard(t *testing.T) {
+	s := referenceCausticStage(t)
+	s.put(testscene.CubeMesh(), clearPlate(), mgl32.Vec3{1.6, 1.2, 0}, mgl32.Vec3{.5, .06, .6})
+	s.p.Sun.Channels = 1
+	s.p.Instances[0].Channels, s.p.Instances[1].Channels = 1, 1
+	withExtras(t, s)
+	cfg := ReferenceSettings{Samples: 1, Bounces: 1, Centred: true, Seed: 83, Caustics: ReferenceCaustics{Photons: 1 << 16, Radius: .08}}
+	_, open := objectLight(captureCaustics(t, s, cfg), 1)
+	// Upright and thin, so that the camera above does not lose the floor.
+	s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{.8, .6, 0}, mgl32.Vec3{.001, .5, 1})
+	s.p.Instances[2].Channels = 2
+	_, photons := objectLight(captureCaustics(t, s, cfg), 1)
+	s.p.Instances[2].Channels = 1
+	_, shut := objectLight(captureCaustics(t, s, cfg), 1)
+	t.Log("open", open, "board outside", photons, "board inside", shut)
+	if !(open[1] > 1 && math.Abs(float64(photons[1]/open[1]-1)) < .03) || shut[1] > .5*open[1] {
+		t.Error("a board outside the light's channels changes its photons")
+	}
+}

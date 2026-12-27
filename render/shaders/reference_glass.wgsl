@@ -304,6 +304,10 @@ fn ref_mapped(pairs: RefPairs, light: u32, inst: u32) -> bool {
     return false;
 }
 
+// Instance plus one that a straight way leaves out: a photon has already
+// chosen between the faces and the gaps of the caster it aims at.
+var<private> ref_target: u32;
+
 fn ref_light_visibility(o: vec3<f32>, d: vec3<f32>, reach: f32, nm: f32, basis: vec3<f32>, pairs: RefPairs, light: u32) -> vec3<f32> {
     let channels = shadow_mask(light);
     let opaque = (rt_coverage[0] & 1u) == 0u;
@@ -313,7 +317,7 @@ fn ref_light_visibility(o: vec3<f32>, d: vec3<f32>, reach: f32, nm: f32, basis: 
     for (var layer = 0u; layer < 24u && distance < reach; layer++) {
         let h = raw_trace(o+d*distance,d,reach-distance,opaque && channels==0u);
         if !h.hit { break; }
-        if ref_shadowless(h) || excluded_blocker(h,channels) {
+        if ref_shadowless(h) || excluded_blocker(h,channels) || h.inst+1u==ref_target {
             distance = past_hit(distance+h.t);
             continue;
         }
