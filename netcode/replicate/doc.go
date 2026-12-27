@@ -17,8 +17,9 @@
 // A component goes to a player whole, when it changed since that player last
 // got it, or when the entity got another owner. States can get lost, and a lost one is not repeated: the next one
 // carries what is current by then. When more changed than
-// [ServerConfig].BytesPerSend allows, near entities go first, and those left
-// out gain urgency until it is their turn.
+// [ServerConfig].BytesPerSend allows, the player's own entities go first, with
+// up to half of it, and then near ones. Those left out gain urgency until it is
+// their turn.
 //
 // The player's commands travel the other way as [netcode.Peer.SendCommand]
 // sends them, one a tick, none lost. Count them apart from the ticks: a command
@@ -30,7 +31,8 @@
 // # Movement
 //
 // A [View] shows world.transform a little late, so that it has a state on
-// both sides of the moment it shows and can blend them. An entity that gets
+// both sides of the moment it shows and can blend them. What the traffic limit
+// holds back for longer than that delay moves in steps. An entity that gets
 // another parent, such as someone who enters a vehicle, is put at its newest
 // place at once, because its transform is relative to the parent. The
 // player's own entity must not wait at all. A [Predictor] moves it at once

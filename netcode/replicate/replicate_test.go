@@ -726,6 +726,115 @@ func TestBudget(t *testing.T) {
 	}
 }
 
+// A budget too small for all that moves leaves nothing out for good, neither of
+// the player's own nor of the rest.
+func TestManyOwned(t *testing.T) {
+	for _, budget := range []int{0, netcode.MTU} {
+		b := newBench(t, netcode.Link{Delay: 30 * time.Millisecond}, 1, func(c *replicate.ServerConfig) { c.BytesPerSend = budget })
+		p := b.players[0]
+		p.client.SetView(mgl32.Vec3{})
+		var own []world.Entity
+		for i := range 200 {
+			own = append(own, b.spawn(mgl32.Vec3{float32(i) * .1, 0, 0}, replicate.Options{Owner: p.client}))
+		}
+		enemy := b.spawn(mgl32.Vec3{1, 0, 0}, replicate.Options{})
+		z := float32(0)
+		move := func() {
+			z += .01
+			for i, e := range own {
+				b.place(e, mgl32.Vec3{float32(i) * .1, 0, z})
+			}
+			b.place(enemy, mgl32.Vec3{1, 0, z})
+		}
+		for range 300 {
+			b.step(move)
+		}
+		for i, e := range append(own, enemy) {
+			if at, ok := b.at(p, e); !ok || z-at[2] > 1 {
+				t.Errorf("budget %d: entity %d is at %v, %v, and at %g on the server", budget, i, at, ok, z)
+				break
+			}
+		}
+	}
+}
+
+// Something large that fits only without the player's own still gets its turn.
+func TestLargeBesideOwned(t *testing.T) {
+	b := newBench(t, netcode.Link{}, 1, func(c *replicate.ServerConfig) { c.BytesPerSend = netcode.MTU })
+	p := b.players[0]
+	p.client.SetView(mgl32.Vec3{})
+	var own []world.Entity
+	for range 20 {
+		own = append(own, b.spawn(mgl32.Vec3{}, replicate.Options{Owner: p.client}))
+	}
+	large := b.spawn(mgl32.Vec3{}, replicate.Options{})
+	value := must(b.store.Add(large, worldtest.ArraysComponentID)).(*worldtest.Arrays)
+	value[4] = must(core.NewTextArray([]string{strings.Repeat("x", 250), strings.Repeat("x", 250), strings.Repeat("x", 250)}))
+	z := float32(0)
+	for range 120 {
+		b.step(func() {
+			z += .01
+			for _, e := range own {
+				b.place(e, mgl32.Vec3{0, 0, z})
+			}
+		})
+	}
+	if _, ok := b.at(p, large); !ok {
+		t.Error("it never came")
+	}
+	for i, e := range own {
+		if at, ok := b.at(p, e); !ok || z-at[2] > .5 {
+			t.Errorf("own entity %d is at %v, %v, and at %g on the server", i, at, ok, z)
+		}
+	}
+}
+
+// What moves evenly does so for the player too when the budget makes it wait
+// for its turn. What stood still before it had to wait does not jump.
+func TestCrowd(t *testing.T) {
+	const n = 100
+	b := newBench(t, netcode.Link{}, 1, nil)
+	p := b.players[0]
+	p.client.SetView(mgl32.Vec3{})
+	var all []world.Entity
+	for i := range n {
+		all = append(all, b.spawn(mgl32.Vec3{0, 0, float32(i) * .4}, replicate.Options{}))
+	}
+	x := float32(0)
+	move := func() {
+		x += .05
+		for i, e := range all {
+			b.place(e, mgl32.Vec3{x, 0, float32(i) * .4})
+		}
+	}
+	last := make([]float32, n)
+	watch := func(ticks int) (still int, most float32) {
+		for range ticks {
+			for i, e := range all {
+				at, _ := b.at(p, e)
+				last[i] = at[0]
+			}
+			b.step(move)
+			for i, e := range all {
+				at, _ := b.at(p, e)
+				d := at[0] - last[i]
+				if d < .01 {
+					still++
+				}
+				most = max(most, d)
+			}
+		}
+		return still, most
+	}
+	b.run(120)
+	if _, most := watch(60); most > .16 {
+		t.Errorf("one sets off by %g in a tick, and by 0.05 on the server", most)
+	}
+	if still, most := watch(120); still > n*120/20 || most > .12 {
+		t.Errorf("they stand still in %d of %d ticks and move by up to %g, and by 0.05 on the server", still, n*120, most)
+	}
+}
+
 // Whoever gets an entity just after it stopped, or loses it, has it where the
 // server does.
 func TestOwnerChangeAtRest(t *testing.T) {
