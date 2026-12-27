@@ -408,6 +408,10 @@ type Input struct {
 	// sent, for when the source is accepted again. Kind is 0 without one.
 	unseen [inputSourceCount][MaxPads]InputEvent
 
+	// The last focus event of the hardware, masked or not. Only a window has a
+	// focus of its own. Kind is 0 without one.
+	focus InputEvent
+
 	snap    InputSnapshot
 	pending InputStamp
 }
@@ -518,6 +522,9 @@ func (in *Input) PushAt(ev InputEvent, at time.Time) bool {
 	}
 	in.mu.Lock()
 	defer in.mu.Unlock()
+	if ev.Kind == InputFocus && ev.Source == SourceHardware {
+		in.focus = ev
+	}
 	i := in.earlier(ev, len(in.queue))
 	if i < 0 {
 		return in.enqueue(ev, at)
@@ -587,8 +594,9 @@ func (in *Input) enqueue(ev InputEvent, at time.Time) bool {
 
 // SetAccepted chooses the sources the simulation sees; events from other
 // sources are discarded when the next tick drains the queue. Only which
-// controllers are connected is kept, and the simulation learns it in the first
-// tick that accepts their source again. A replay or
+// controllers are connected and whether the window has the focus is kept, and
+// the simulation learns it in the first tick that accepts their source again,
+// whatever focus another source claimed meanwhile. A replay or
 // agent mode masks the hardware with Sources(SourceReplay) or
 // Sources(SourceAgent) (blueprint §15.14). A change queues an
 // [InputReset], so buttons held through a source that is now masked are
@@ -600,9 +608,13 @@ func (in *Input) SetAccepted(m SourceMask) {
 	if ^in.masked&AllSources == m {
 		return
 	}
+	back := in.masked.Has(SourceHardware) && m.Has(SourceHardware)
 	in.masked = ^m & AllSources
-	// The reset bypasses the cap: it is what keeps the snapshot right.
+	// These bypass the cap: they are what keeps the snapshot right.
 	in.queue = append(in.queue, queuedInput{InputEvent: InputEvent{Kind: InputReset}})
+	if back && in.focus.Kind != 0 {
+		in.queue = append(in.queue, queuedInput{InputEvent: in.focus})
+	}
 }
 
 // Accepted returns the sources the simulation sees.

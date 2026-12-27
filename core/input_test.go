@@ -277,6 +277,53 @@ func TestInputMaskedControllers(t *testing.T) {
 	}
 }
 
+// TestInputMaskedFocus checks that the focus of the window comes back with its
+// source, whatever an agent or a replay claimed while it was masked.
+func TestInputMaskedFocus(t *testing.T) {
+	app, _ := inputApp(t)
+	in := app.Input()
+	focus := func(from core.InputSource, x float32) {
+		in.Push(core.InputEvent{Kind: core.InputFocus, Source: from, X: x})
+	}
+	want := func(focused bool, when string) {
+		t.Helper()
+		step(t, app)
+		if in.Snapshot().Focused() != focused {
+			t.Errorf("%s: focused is %v", when, !focused)
+		}
+	}
+	agentOnly := core.Sources(core.SourceAgent)
+
+	in.SetAccepted(agentOnly)
+	focus(core.SourceAgent, 0)
+	want(false, "the agent's focus")
+	in.SetAccepted(core.AllSources)
+	want(false, "a window that never told its focus")
+	focus(core.SourceHardware, 1)
+	want(true, "the window in front")
+
+	in.SetAccepted(agentOnly)
+	focus(core.SourceHardware, 0)
+	want(true, "a masked window")
+	in.SetAccepted(core.AllSources)
+	want(false, "a window left while it was masked")
+
+	in.SetAccepted(agentOnly)
+	focus(core.SourceAgent, 1)
+	want(true, "an agent in a window behind")
+	in.SetAccepted(core.AllSources)
+	want(false, "a window that was behind all the time")
+
+	// No tick runs while it is masked.
+	in.SetAccepted(agentOnly)
+	focus(core.SourceAgent, 1)
+	in.SetAccepted(core.AllSources)
+	want(false, "a short mask")
+	if step(t, app); len(in.Snapshot().Events()) != 0 {
+		t.Errorf("the next tick applied it again: %+v", in.Snapshot().Events())
+	}
+}
+
 // TestInputDropped checks that invalid events and a full queue are counted.
 func TestInputDropped(t *testing.T) {
 	var in core.Input

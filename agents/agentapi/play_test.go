@@ -3,6 +3,7 @@
 package agentapi_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -506,6 +507,54 @@ func TestPlayPictureQuota(t *testing.T) {
 	}
 	if r := start(20*pixels, 0, 0).play(agent.MethodPlayDo, do); r.Seen.Ticks != 6 || r.PNG != nil || !strings.Contains(r.NoPicture, "no size") {
 		t.Errorf("no size: %+v", r)
+	}
+}
+
+// The game sees the real focus of its window again once the agent has left.
+func TestPlayGivesTheFocusBack(t *testing.T) {
+	h := newFreeHarness(t, agentapi.Config{}, &corridor{})
+	focused := func() (f bool) {
+		t.Helper()
+		var from uint64
+		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+			var now uint64
+			if err := h.app.Do(context.Background(), func() error {
+				if now = h.app.Clock().Tick(); h.app.Clock().Paused() {
+					now, from = 0, 0
+				}
+				f = h.app.Input().Snapshot().Focused()
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if from == 0 {
+				from = now
+			} else if now > from+2 {
+				return f
+			}
+		}
+		t.Fatal("the game does not run")
+		return f
+	}
+	focus := func(x float32) { h.app.Input().Push(core.InputEvent{Kind: core.InputFocus, X: x}) }
+	one := steps(agent.PlayStep{Hold: []string{"right"}, Ticks: 1})
+
+	focus(0) // the person is at the agent's terminal
+	c := h.session("a", tokenA)
+	if r := c.play(agent.MethodPlayDo, one); r.Seen.X != 1 {
+		t.Errorf("a game in the background does not play: %+v", r)
+	}
+	c.play(agent.MethodPlayRelease, map[string]any{})
+	if focused() {
+		t.Error("the window was behind all the time")
+	}
+	focus(1)
+	c.play(agent.MethodPlayDo, one)
+	focus(0) // the person leaves while the agent plays
+	c.play(agent.MethodPlayDo, one)
+	c.close()
+	if focused() {
+		t.Error("the window lost the focus meanwhile")
 	}
 }
 
