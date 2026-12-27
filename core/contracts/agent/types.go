@@ -354,7 +354,8 @@ type BatchResult struct {
 // --- viewport.* ---
 
 // Camera is a session's camera: a perspective camera at Eye looking at
-// Target, in metres, Y up, FovY in radians.
+// Target, in metres, Y up, FovY in radians. Without Up, the top of the picture
+// is -Z when it looks straight down and +Z when it looks straight up.
 type Camera struct {
 	Eye    [3]float32 `json:"eye"`
 	Target [3]float32 `json:"target"`
@@ -405,7 +406,8 @@ type ScreenBox struct {
 	// the view direction, in metres.
 	Depth float32 `json:"depth"`
 	// Occlusion is "none", "partial" or "full", judged from the screen
-	// boxes of nearer entities.
+	// boxes of nearer entities. One that goes on behind the camera, such as
+	// the floor, counts where it stands between.
 	Occlusion  string      `json:"occlusion"`
 	OccludedBy []uuid.UUID `json:"occluded_by,omitempty"`
 
