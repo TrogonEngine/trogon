@@ -642,6 +642,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 		started  atomic.Bool
 		begun    atomic.Bool // the App started at some point in this run
 		last     time.Time
+		shown    time.Time // when the window first showed something
 	)
 	fail := func(err error) {
 		errMu.Lock()
@@ -715,6 +716,9 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 		// gogpu presents after OnDraw returns. The blocking render loop
 		// has completed by this callback, before our own frame limiter.
 		if p.drew.Load() {
+			if shown.IsZero() {
+				shown = now
+			}
 			acquired := time.Unix(0, p.acquired.Load())
 			drawnAt := time.Unix(0, p.lastDraw.Load())
 			p.count(func(s *Stats) {
@@ -733,6 +737,9 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 			if fps > 0 && !useRAF {
 				limit = core.NewFrameLimiter(time.Second / time.Duration(fps))
 			}
+		}
+		if !shown.IsZero() {
+			input.opened(p.gp.HasFocus(), now.Sub(shown))
 		}
 		limitBeforePresent = limit != nil && p.limitAtDraw(first)
 		if limit != nil && !limitBeforePresent {

@@ -101,6 +101,54 @@ func TestRefocusClickSwallowed(t *testing.T) {
 	}
 }
 
+// A window that opens behind another one gets no event about the focus.
+func TestOpensWithoutFocus(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		events  []bool
+		focused bool
+		open    time.Duration
+		want    bool
+	}{
+		{name: "just opened", want: true},
+		{name: "never focused", open: time.Second},
+		{name: "focused", events: []bool{true}, focused: true, open: time.Second, want: true},
+		{name: "left again", events: []bool{true, false}, open: time.Second},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			app, es := core.NewApp(), &clicks{}
+			if err := app.Start(); err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = app.Shutdown() }()
+			w := New(Config{}).bindEvents(es, app.Input())
+			for _, on := range c.events {
+				es.focus(on)
+			}
+			for range 3 {
+				w.opened(c.focused, c.open)
+			}
+			if err := app.FrameUpdate(20 * time.Millisecond); err != nil {
+				t.Fatal(err)
+			}
+			if got := app.Input().Snapshot().Focused(); got != c.want {
+				t.Errorf("the game has the focus: %v, want %v", got, c.want)
+			}
+			if n := len(app.Input().Snapshot().Events()); n > max(1, len(c.events)) {
+				t.Errorf("%d events", n)
+			}
+			if c.want {
+				return
+			}
+			es.focus(true)
+			es.press(gpucontext.MouseButtonLeft, 5, 10)
+			if _, _, got := app.Input().PendingClick(); got {
+				t.Error("the click that brought the focus acts")
+			}
+		})
+	}
+}
+
 func TestPauseUnlocksAndRelocks(t *testing.T) {
 	var p Plugin
 	var c cursorStub
