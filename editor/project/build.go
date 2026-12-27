@@ -143,7 +143,9 @@ func (b Build) compile(ctx context.Context, out string) error {
 	}
 	cmd := exec.CommandContext(ctx, "go", "build", "-buildvcs=false", "-mod=readonly", "-trimpath", "-tags", "trogon_build_release", "-ldflags", flags, "-o", out, ".")
 	cmd.Dir = b.Program
-	cmd.Env = append(cmd.Environ(), "CGO_ENABLED=0", "GOOS="+b.Target.OS, "GOARCH="+b.Target.Arch)
+	// A build that is stopped leaves its working files behind. Beside the
+	// program they go with the unfinished folder.
+	cmd.Env = append(cmd.Environ(), "CGO_ENABLED=0", "GOOS="+b.Target.OS, "GOARCH="+b.Target.Arch, "GOTMPDIR="+filepath.Dir(out))
 	var said bytes.Buffer
 	cmd.Stderr = &said
 	if b.Log != nil {

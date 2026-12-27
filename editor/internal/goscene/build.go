@@ -56,9 +56,14 @@ func (o *output) Write(data []byte) (int, error) {
 	return len(data), nil
 }
 
-func run(ctx context.Context, dir string, dst io.Writer, command string, args ...string) error {
+// run gives the command tmp for the working files of go, if it is not empty: a
+// build that is stopped leaves them behind.
+func run(ctx context.Context, dir, tmp string, dst io.Writer, command string, args ...string) error {
 	cmd := exec.CommandContext(ctx, command, args...)
 	cmd.Dir = dir
+	if tmp != "" {
+		cmd.Env = append(cmd.Environ(), "GOTMPDIR="+tmp)
+	}
 	cmd.WaitDelay = time.Second
 	log := output{limit: 8192}
 	cmd.Stderr = &log
@@ -88,7 +93,7 @@ func Build(ctx context.Context, dir string) (*code.Program, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	var path bytes.Buffer
-	if err := run(ctx, dir, &path, "go", "list", "-mod=readonly", "-buildvcs=false", "-f", "{{.ImportPath}}", "."); err != nil {
+	if err := run(ctx, dir, "", &path, "go", "list", "-mod=readonly", "-buildvcs=false", "-f", "{{.ImportPath}}", "."); err != nil {
 		return nil, fmt.Errorf("Go package: %w", err)
 	}
 	tmp, err := os.MkdirTemp("", "trogon-code-*")
@@ -100,13 +105,13 @@ func Build(ctx context.Context, dir string) (*code.Program, error) {
 	if err := os.WriteFile(src, []byte(fmt.Sprintf(launcher, strings.TrimSpace(path.String()), preamble)), 0600); err != nil {
 		return nil, err
 	}
-	if err := run(ctx, dir, io.Discard, "go", "build", "-mod=readonly", "-buildvcs=false", "-o", bin, src); err != nil {
+	if err := run(ctx, dir, tmp, io.Discard, "go", "build", "-mod=readonly", "-buildvcs=false", "-o", bin, src); err != nil {
 		return nil, fmt.Errorf("Go build: %w", err)
 	}
 	execCtx, stop := context.WithTimeout(ctx, 10*time.Second)
 	defer stop()
 	data := output{limit: 64 << 20}
-	if err := run(execCtx, dir, &data, bin); err != nil {
+	if err := run(execCtx, dir, "", &data, bin); err != nil {
 		return nil, fmt.Errorf("Scene(): %w", err)
 	}
 	if data.overflow {
