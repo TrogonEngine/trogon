@@ -107,17 +107,9 @@ func (d *Document) KeepPlay(play world.Store, c PlayChanges) (map[uuid.UUID]uuid
 // checkPlayParents follows just the affected chains in the proposed tree,
 // before reminting. Two valid trees can form a cycle when combined.
 func checkPlayParents(edit, play world.Store, c PlayChanges, wanted, removed map[uuid.UUID]bool) error {
-	parentOf := func(st world.Store, id uuid.UUID) uuid.UUID {
-		if obj, ok := st.Lookup(id); ok {
-			if p, ok := st.Get(obj, world.ParentComponentID).(*world.Parent); ok {
-				return p.Entity
-			}
-		}
-		return uuid.UUID{}
-	}
 	parents := make(map[uuid.UUID]uuid.UUID, len(wanted))
 	for _, id := range c.Spawned {
-		parents[id] = parentOf(play, id)
+		parents[id] = parentID(play, id)
 	}
 	for _, cmd := range c.Fields {
 		ref := cmd.Field
@@ -134,29 +126,8 @@ func checkPlayParents(edit, play world.Store, c PlayChanges, wanted, removed map
 			return fmt.Errorf("keep parent %s as well", id)
 		}
 	}
-	// Memoize completed chains so that long shared paths are linear.
-	done := make(map[uuid.UUID]bool)
-	var path []uuid.UUID
-	for start := range parents {
-		path = path[:0]
-		for id := start; id != (uuid.UUID{}); {
-			if finished, seen := done[id]; seen {
-				if !finished {
-					return fmt.Errorf("choose parent changes together to avoid a cycle")
-				}
-				break
-			}
-			done[id] = false
-			path = append(path, id)
-			p, changed := parents[id]
-			if !changed {
-				p = parentOf(edit, id)
-			}
-			id = p
-		}
-		for _, id := range path {
-			done[id] = true
-		}
+	if len(parentCycles(edit, parents)) > 0 {
+		return fmt.Errorf("choose parent changes together to avoid a cycle")
 	}
 	return nil
 }

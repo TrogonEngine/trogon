@@ -609,11 +609,12 @@ func (ws *worldState) applyStructural(op structOp, rev uint64, undo *[]func() er
 		if !e.Has(op.entity) {
 			return core.Codef(core.CodeNotFound, "entity %s does not exist", op.entity)
 		}
-		for a := op.parent; a != (uuid.UUID{}); a = e.Parent(a) {
+		for a, n := op.parent, 0; a != (uuid.UUID{}); a, n = e.Parent(a), n+1 {
 			if !e.Has(a) {
 				return core.Codef(core.CodeNotFound, "parent %s does not exist", a)
 			}
-			if a == op.entity {
+			// A scene can hold a cycle that this entity is not on.
+			if a == op.entity || n > e.Len() {
 				return core.Codef(core.CodeInvalid, "reparenting %s under %s would make a cycle", op.entity, op.parent)
 			}
 		}
@@ -645,8 +646,14 @@ func (ws *worldState) subtree(root uuid.UUID) []uuid.UUID {
 		return true
 	})
 	order := []uuid.UUID{root}
+	seen := map[uuid.UUID]bool{root: true} // a scene can hold a parent cycle
 	for i := 0; i < len(order); i++ {
-		order = append(order, children[order[i]]...)
+		for _, id := range children[order[i]] {
+			if !seen[id] {
+				seen[id] = true
+				order = append(order, id)
+			}
+		}
 	}
 	slices.Reverse(order)
 	return order
