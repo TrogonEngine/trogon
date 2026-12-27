@@ -269,6 +269,19 @@ func TestChainOnLift(t *testing.T) {
 	}
 }
 
+// A body that a joint hauls in from afar is not at rest before it is there.
+func TestHaulDoesNotSleep(t *testing.T) {
+	for name, j := range map[string]Joint{"pin": {Kind: Pin}, "slider": {Kind: Slider, Axis: v2{0, 1}, Limits: true}, "rod": {Kind: Distance, Length: 1}} {
+		j.ID, j.A = id(1), id(1)
+		s := yard(t, nil, crate(1, v2{5, 0}, func(b *Body) { b.GravityScale = 0 }))
+		tie(t, s, j)
+		run(t, s, 600)
+		if b := get(t, s, 1); !nearV(b.Position, v2{j.Length, 0}, .01) || !b.Sleeping {
+			t.Errorf("%s: at %v, sleeping %v", name, b.Position, b.Sleeping)
+		}
+	}
+}
+
 // Joined bodies pass through each other unless told otherwise.
 func TestJointCollide(t *testing.T) {
 	for _, collide := range []bool{false, true} {

@@ -641,6 +641,16 @@ func TestBodiesInTriggers(t *testing.T) {
 	}
 }
 
+// A body that is pushed out of what it was put into is not at rest before it
+// is out.
+func TestPushedOutDoesNotSleep(t *testing.T) {
+	s := yard(t, []Collider{rect(100, -20, -8, 20, 0)}, crate(1, v2{0, -3.6}))
+	run(t, s, 300)
+	if b := get(t, s, 1); !near(b.Position[1], .5, .02) || !b.Sleeping {
+		t.Errorf("at %v, sleeping %v", b.Position, b.Sleeping)
+	}
+}
+
 // What changes near a sleeping body wakes it; what does not, does not.
 func TestSleepingAndWaking(t *testing.T) {
 	fresh := func() *Space {
