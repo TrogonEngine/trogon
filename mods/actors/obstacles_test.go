@@ -64,6 +64,20 @@ func TestBarrierFloorsAndVisibility(t *testing.T) {
 	}
 }
 
+func TestBarrierCornersOnDecimalOrigins(t *testing.T) {
+	for _, v := range []struct{ origin, x float64 }{{-4.3, .7}, {-4.3, -1.3}, {-4.3, 1.7}, {-4.8, .2}} {
+		c := barriers(t, barrier("@game:wall", v.x, 0, v.x, v.x, v.x))
+		w, err := actors.BakeWorld(c, 20, 20, nav.Point{X: v.origin, Z: v.origin}, []float64{0})
+		if err != nil || w.Clear(v.x, 0, v.x, v.x, 0, v.x) || !w.Clear(v.x+1, 0, v.x, v.x+1, 0, v.x) {
+			t.Errorf("origin %g, corner %g: %v", v.origin, v.x, err)
+		}
+	}
+	c := barriers(t, barrier("@game:wall", .701, 0, .7, .701, .7))
+	if _, err := actors.BakeWorld(c, 20, 20, nav.Point{X: -4.3, Z: -4.3}, []float64{0}); err == nil {
+		t.Error("accepted a corner off the cell centre")
+	}
+}
+
 func TestBarriersDrivePatrolPlanning(t *testing.T) {
 	o, _ := scene(t)
 	maps.Copy(o.Content.Schema, actors.ObstacleSchema())
