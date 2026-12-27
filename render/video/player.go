@@ -285,6 +285,8 @@ func (p *Player) run() {
 		err := p.film.Decode(frame, s.Image)
 		if err == nil && light > 0 {
 			s.light = shrink(s.light, s.Image, light)
+		} else {
+			s.light = s.light[:0] // it is of an older picture
 		}
 		p.mu.Lock()
 		s.busy = false
