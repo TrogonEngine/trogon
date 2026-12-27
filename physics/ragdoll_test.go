@@ -651,30 +651,79 @@ func TestGetUpHandsOver(t *testing.T) {
 	}
 }
 
-// A blow in the tick of the hand-over lets it fall again from where it lay.
+// A blow in the tick of the hand-over lets it fall again from where it lay,
+// whatever the animation writes in that tick, and at rest.
 func TestFallWhileHandedOver(t *testing.T) {
+	doll := humanoid(t)
+	for _, writes := range []bool{false, true} {
+		p := newPuppets(t, doll)
+		p.floor()
+		n := p.stand(vec3{}, ident())
+		if writes {
+			p.animate = p.wave(n)
+		}
+		p.tick(2)
+		p.fall(n, ragdoll.Blow{Impulse: vec3{0, 0, -60}, Point: vec3{0, 1.35, 0}})
+		p.sleep(n)
+		if _, err := p.dolls.Rise(rootID(n), 0); err != nil {
+			t.Fatal(err)
+		}
+		p.tick(1)
+		was := p.places(n)
+		p.fall(n, ragdoll.Blow{})
+		p.tick(1)
+		if rd := p.state(n); rd.State != ragdoll.Down {
+			t.Fatalf("animated %v: state %d", writes, rd.State)
+		}
+		p.keeps(n, was)
+	}
+}
+
+// keeps checks that no joint left its place and that no body has a speed.
+func (p *puppets) keeps(n int, was []world.GlobalTransform) {
+	p.t.Helper()
+	for i, g := range p.places(n)[1:] { // joint 0 is the root's own
+		if d := g.Position.Sub(was[i+1].Position).Len(); d > .01 {
+			p.t.Errorf("%s jumps %v m as it falls", p.doll.Joints[i+1].Name, d)
+		}
+	}
+	if v := p.speed(p.bodies(n)); v > 1 {
+		p.t.Errorf("a body leaves at %v m/s", v)
+	}
+}
+
+// A joint that is lost ends the fall. Once it is there again, the next fall
+// starts from where the character stands by then.
+func TestFallAfterALostJoint(t *testing.T) {
 	doll := humanoid(t)
 	p := newPuppets(t, doll)
 	p.floor()
 	n := p.stand(vec3{}, ident())
-	p.tick(2)
+	p.animate = func(_ world.Entity, joints []world.Entity) {
+		for i, e := range joints {
+			if x, _ := p.s.Get(e, world.TransformComponentID).(*world.Transform); x != nil {
+				*x = doll.Joints[i].Rest
+			}
+		}
+	}
+	p.tick(5)
 	p.fall(n, ragdoll.Blow{Impulse: vec3{0, 0, -60}, Point: vec3{0, 1.35, 0}})
 	p.sleep(n)
-	if _, err := p.dolls.Rise(rootID(n), 0); err != nil {
+	last := len(doll.Joints) - 1 // a toe
+	if err := p.s.Destroy(p.at(jointID(n, last))); err != nil {
 		t.Fatal(err)
 	}
 	p.tick(1)
+	if s := p.state(n).State; s != ragdoll.Up {
+		t.Fatalf("state %d without a joint", s)
+	}
+	j := doll.Joints[last]
+	add[world.Parent](p.scene, p.entity(10000+100*n+1+last, j.Rest.Position, j.Rest.Rotation), world.ParentComponentID).Entity = jointID(n, j.Parent)
+	p.tick(30)
 	was := p.places(n)
 	p.fall(n, ragdoll.Blow{})
 	p.tick(1)
-	if rd := p.state(n); rd.State != ragdoll.Down {
-		t.Fatalf("state %d", rd.State)
-	}
-	for i, g := range p.places(n)[1:] { // joint 0 is the root's own
-		if d := g.Position.Sub(was[i+1].Position).Len(); d > .01 {
-			t.Errorf("%s jumps %v m as it falls again", doll.Joints[i+1].Name, d)
-		}
-	}
+	p.keeps(n, was)
 }
 
 func TestGetUpNeedsRoom(t *testing.T) {
