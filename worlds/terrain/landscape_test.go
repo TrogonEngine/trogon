@@ -112,3 +112,67 @@ func TestStrokesBelowWater(t *testing.T) {
 		t.Error("the path is flooded")
 	}
 }
+
+// The network that games route and bake navigation on has the ground and
+// the vegetation that strokes leave, not those from before.
+func TestStrokesReachNetwork(t *testing.T) {
+	open := func(strokes ...worlds.Stroke) (*Map, *worlds.Network) {
+		t.Helper()
+		cfg := DefaultConfig()
+		cfg.Props = tree()
+		cfg.Landscape = strokes
+		g := newRig(t, cfg, parts{})
+		g.terrain(terrainID, DefaultTerrain())
+		m := g.mapOf()
+		if err := m.Err(); err != nil {
+			t.Fatal(err)
+		}
+		n, _ := m.Network()
+		return m, n
+	}
+	_, plain := open()
+	hub, tree := plain.Landmarks[0].Cell, plain.Props[len(plain.Props)-1]
+	planted := procedural.Cell{X: hub.X + 20, Z: hub.Z}
+	m, n := open(
+		worlds.Stroke{Mode: worlds.Sculpt, Radius: 6, Points: []procedural.Point{{X: hub.X, Z: hub.Z, Y: 300}}},
+		worlds.Stroke{Mode: worlds.RiverSpline, Radius: 4, Points: []procedural.Point{{X: hub.X - 10, Z: hub.Z + 12, Y: -200}, {X: hub.X + 10, Z: hub.Z + 12, Y: -200}}},
+		worlds.Stroke{Mode: worlds.Plant, Radius: 1, Spacing: 256, Points: []procedural.Point{{}}, Asset: "tree"},
+		worlds.Stroke{Mode: worlds.Plant, Radius: 12, Spacing: 1, Points: []procedural.Point{{X: hub.X, Z: hub.Z}}},
+		worlds.Stroke{Mode: worlds.Plant, Radius: 1, Spacing: 1, Points: []procedural.Point{{X: planted.X, Z: planted.Z}}, Asset: "tree"},
+		// Beyond the region of the network.
+		worlds.Stroke{Mode: worlds.Plant, Radius: 1, Spacing: 1, Points: []procedural.Point{{X: plain.Region.MaxX + 5}}, Asset: "tree"},
+	)
+	for z := n.Region.MinZ; z < n.Region.MaxZ; z++ {
+		for x := n.Region.MinX; x < n.Region.MaxX; x++ {
+			h, b, _ := n.Ground(procedural.Cell{X: x, Z: z})
+			y, _ := m.Height(float32(x), float32(z))
+			if is, _ := m.Biome(float32(x), float32(z)); float32(float64(h)/100) != y || b != is {
+				t.Fatalf("network has %d cm of %v at %d,%d; the ground is %v m of %v", h, b, x, z, y, is)
+			}
+		}
+	}
+	was, _, _ := plain.Ground(hub)
+	if now := n.Landmarks[0].HeightCM; now != was+300 || plain.Landmarks[0].HeightCM != was {
+		t.Errorf("the hub is at %d cm, and was at %d", now, was)
+	}
+	found := map[procedural.Cell]string{}
+	for i, p := range n.Props {
+		c := procedural.Cell{X: p.X, Z: p.Z}
+		if h, _, ok := n.Ground(c); !ok || h != p.Y {
+			t.Errorf("prop %+v on ground at %d cm, in the region %v", p, h, ok)
+		}
+		if dx, dz := c.X-hub.X, c.Z-hub.Z; dx*dx+dz*dz <= 144 {
+			t.Errorf("a cleared prop at %v", c)
+		}
+		found[c] = n.PropID(i)
+	}
+	if found[planted] == "" {
+		t.Error("no planted tree")
+	}
+	if id := found[procedural.Cell{X: tree.X, Z: tree.Z}]; id != plain.PropID(len(plain.Props)-1) {
+		t.Errorf("the ID of an untouched tree is now %q", id)
+	}
+	if n.Revision() != plain.Revision() {
+		t.Error("strokes changed the revision that edits refer to")
+	}
+}

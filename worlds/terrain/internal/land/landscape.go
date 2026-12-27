@@ -145,5 +145,8 @@ func (l *Land) sculpt(strokes []worlds.Stroke) error {
 		}
 	}
 	l.terrain = l.terrain.Painted(l.paint)
+	if l.Network != nil {
+		l.Network = l.Network.Painted(l.paint, l.props)
+	}
 	return nil
 }

@@ -57,7 +57,7 @@ Set `terrain.Config.Landscape` to an ordered slice of `worlds.Stroke`. The plugi
 
 - Sculpt adds a height offset with a softer edge. RoadSpline grades to the control heights and paints the path biome. RiverSpline cuts below the zero-height water surface. Water is drawn wherever the ground lies below that surface, so a deep Sculpt pit fills too. Ground of the path biome stays dry.
 - PaintBiome changes the material classification. The texture baker blends adjacent biome colours. Plant paints assets on a regular grid with a positive spacing. An empty asset erases vegetation. Register the named prop in the plugin configuration.
-- The layer affects generated samples, collision and drawing. Strokes crossing a covered passage are rejected to preserve clearance. The compile limit is 4,194,304 brush sample visits. These are programmatic brushes.
+- The layer affects generated samples, collision, drawing and the network of `Map.Network()`: its ground, landmark heights and props. Its roads stay where they were, so close a road that a river cuts. Strokes crossing a covered passage are rejected to preserve clearance. The compile limit is 4,194,304 brush sample visits. These are programmatic brushes.
 
 ## Layered ground and tracks
 
