@@ -64,7 +64,7 @@ packet.Trails = gfx.TrailField{Size: 25, Center: eye, Seconds: seconds, Fill: .0
 tracks.Fill(packet)
 ```
 
-The recorder prints a foot where it comes to rest, and draws an unbroken line under everything else, at any frame rate. `At` is a point on the ground as it is without tracks, since the renderer does not know your terrain. A game can fill `packet.TrailStamps` itself too. Stamps are numbered and used once, so a packet that is not drawn loses nothing. For a new scene, start with a new recorder and change `packet.Trails.Reset`, which forgets the old tracks.
+The recorder prints a foot where it comes to rest, and draws an unbroken line under everything else, at any frame rate. `At` is a point on the ground as it is without tracks, since the renderer does not know your terrain. A game can fill `packet.TrailStamps` itself too. Stamps are numbered and used once, so a packet that is not drawn loses nothing: the next one repeats its last 512 stamps before the new ones. For a new scene, start with a new recorder and change `packet.Trails.Reset`, which forgets the old tracks.
 
 `Wall` says how steep the sides stand: 0.7 in dry sand, 1.5 in mud and 3 in snow. `Fill` levels a track with falling snow. The rims sink at a quarter of that pace. `Level` lets the wind take a share of it each second. The nodes `track` and `track_height` let a surface graph do more with a track, for example show the soil at its bottom.
 

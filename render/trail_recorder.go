@@ -26,10 +26,12 @@ type TrailSource struct {
 }
 
 // TrailRecorder turns the motion of sources into the stamps of a packet.
-// Each source leaves an unbroken track, whatever the frame rate is.
+// Each source leaves an unbroken track, whatever the frame rate is, unless all
+// of them make more than 4096 stamps between two packets.
 type TrailRecorder struct {
 	last    map[uint64]trailStep
 	stamps  []gfx.TrailStamp
+	filled  int // how many of them were in a packet
 	serial  uint64
 	seconds float64
 }
@@ -41,8 +43,8 @@ type trailStep struct {
 }
 
 const (
-	// trailMemory is how many stamps each packet repeats, for a renderer
-	// that skipped some.
+	// trailMemory is how many stamps each packet repeats before its new
+	// ones, for a renderer that skipped some.
 	trailMemory = 512
 	trailRest   = .35 // metres per second of a foot that carries weight
 	trailJump   = 4   // metres that are no motion
@@ -87,14 +89,26 @@ func (t *TrailRecorder) Move(s *TrailSource, seconds float64) {
 	}
 	t.serial++
 	now.print, now.printed = s.At, true
-	if len(t.stamps) >= 2*trailMemory {
-		t.stamps = append(t.stamps[:0], t.stamps[len(t.stamps)-trailMemory:]...)
+	if len(t.stamps) >= 2*trailWaiting {
+		t.keep(trailWaiting)
 	}
 	t.stamps = append(t.stamps, gfx.TrailStamp{Serial: t.serial, Shape: s.Shape, From: from, To: s.At, Heading: s.Heading, Half: s.Half,
 		Depth: s.Depth, Rim: s.Rim, Wall: s.Wall, Tread: s.Tread})
 }
 
-// Fill gives the packet the latest stamps.
+// keep forgets all but the last n stamps.
+func (t *TrailRecorder) keep(n int) {
+	cut := len(t.stamps) - n
+	t.stamps = append(t.stamps[:0], t.stamps[cut:]...)
+	t.filled = max(0, t.filled-cut)
+}
+
+// Fill gives the packet the stamps since the last one, and some before them.
 func (t *TrailRecorder) Fill(p *gfx.FramePacket) {
-	p.TrailStamps = append(p.TrailStamps, t.stamps[max(0, len(t.stamps)-trailMemory):]...)
+	if len(t.stamps) >= 2*trailMemory {
+		// All that this packet needs, but not more than a renderer takes.
+		t.keep(min(trailWaiting, len(t.stamps)-t.filled+trailMemory, len(t.stamps)))
+	}
+	p.TrailStamps = append(p.TrailStamps, t.stamps[max(0, t.filled-trailMemory):]...)
+	t.filled = len(t.stamps)
 }
