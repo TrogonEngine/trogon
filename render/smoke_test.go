@@ -98,3 +98,26 @@ func TestVulkanSmoke(t *testing.T) {
 		t.Fatal("retained smoke", mass)
 	}
 }
+
+// Smoke that moves or goes wakes a window that redraws on change.
+func TestSmokeWakesWindow(t *testing.T) {
+	dev := &computeRecorder{Device: null.New(null.Config{SurfaceWidth: 64, SurfaceHeight: 32}), backend: gfx.BackendVulkan, dispatches: make(map[string]int)}
+	r, err := New(dev, Config{SmokeGrid: 9, RedrawOnChange: true, NoBackgroundPrewarm: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeAll(t, r, dev.Device)
+	step := SmokeStep{Width: 2, Seconds: .05}
+	for _, c := range []struct {
+		step SmokeStep
+		want bool
+	}{{SmokeStep{}, false}, {step, true}, {step, true}, {SmokeStep{}, true}, {SmokeStep{}, false}} {
+		r.viewCache.valid = true
+		if err := r.StepSmoke(c.step); err != nil {
+			t.Fatal(err)
+		}
+		if woken := !r.viewCache.valid; woken != c.want {
+			t.Errorf("a step of width %v wakes the window: %v, want %v", c.step.Width, woken, c.want)
+		}
+	}
+}
