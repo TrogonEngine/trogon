@@ -93,6 +93,7 @@ func psd(version, w, h, depth, mode, layers int, rle bool, planes ...[]byte) []b
 	b = be.AppendUint32(b, 0)
 	b = be.AppendUint32(b, 0)
 	inner := make([]byte, 4*version, 4*version+2)
+	inner[4*version-1] = 2 // the layer info is only the count
 	inner = be.AppendUint16(inner, uint16(int16(layers)))
 	if version == 2 {
 		b = be.AppendUint32(b, 0)
@@ -170,6 +171,27 @@ func TestPhotoshop(t *testing.T) {
 	info := append([]byte("8BIM"), 0x04, 0x21, 0, 0, 0, 0, 0, 6, 0, 0, 0, 1, 0, 0)
 	bare := psd(1, 2, 2, 8, 3, 1, false, red, green, blue)
 	bare = slices.Concat(bare[:30], []byte{0, 0, 0, byte(len(info))}, info, bare[34:])
+	// Files with 16 bits hold no layers in the usual place.
+	for name, c := range map[string]struct {
+		version int
+		block   string
+		want    []byte
+	}{
+		"layers over white":  {1, "8BIMLr16\x00\x00\x00\x02\xff\xff\x00\x00", []byte{199, 0, 255, 128}},
+		"a channel":          {1, "8BIMLr16\x00\x00\x00\x02\x00\x01\x00\x00", []byte{227, 127, 255, 128}},
+		"merged, after more": {1, "8BIMPatt\x00\x00\x00\x01x\x00\x00\x008BIMMt16\x00\x00\x00\x00", []byte{199, 0, 255, 128}},
+		"large":              {2, "8B64Lr16\x00\x00\x00\x00\x00\x00\x00\x02\xff\xff\x00\x00", []byte{199, 0, 255, 128}},
+		"torn":               {1, "8BIMLr16\x7f\xff\xff\xff\xff\xff\x00\x00", []byte{227, 127, 255, 128}},
+	} {
+		data := psd(c.version, 1, 1, 16, 3, 0, false, []byte{227, 0}, []byte{127, 0}, []byte{255, 0}, []byte{128, 0})
+		// No layer info, then a global mask of two bytes.
+		inner := slices.Concat(make([]byte, 4*c.version), []byte{0, 0, 0, 2, 0, 0}, []byte(c.block))
+		size := 34 + 4*c.version
+		data = slices.Concat(data[:size-4], []byte{0, 0, 0, byte(len(inner))}, inner, data[size+4*c.version+2:])
+		if pix, _, _ := decodeOK(t, data); !bytes.Equal(pix, c.want) {
+			t.Errorf("16 bits, %s: got %v, want %v", name, pix, c.want)
+		}
+	}
 	wantErr(t, "not merged", bare, assets.ErrUnsupported, "Maximize Compatibility")
 }
 
