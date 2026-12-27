@@ -28,6 +28,20 @@ func newHDRStage(t *testing.T, format gfx.TextureFormat, ui float32) *stage {
 	return &stage{t: t, r: r, p: p, w: 64, h: 64}
 }
 
+// A pipeline has the format of the texture that it draws into.
+func TestGlowFormats(t *testing.T) {
+	for _, s := range []glowStep{glowDown, glowUp} {
+		if got := s.key(glowFormat).ColorFormat; got != glowFormat {
+			t.Errorf("%s draws into %v with a pipeline for %v", s, glowFormat, got)
+		}
+	}
+	for _, out := range hdrFormats {
+		if got := glowOut.key(out).ColorFormat; got != canvasFormat {
+			t.Errorf("the glow of an output of %v draws on the canvas with a pipeline for %v", out, got)
+		}
+	}
+}
+
 // White of a sprite or a tile has the UI luminance of an HDR display, and grey
 // the part of it that its sRGB value says. A glow does not go beyond white.
 func TestLuminance(t *testing.T) {
