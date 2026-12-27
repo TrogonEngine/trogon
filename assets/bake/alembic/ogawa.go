@@ -26,12 +26,14 @@ const (
 	keyBytes  = 16      // a sample starts with its hash
 	maxDepth  = 128
 	maxGroups = 1 << 20
+	maxPath   = 4096 // bytes, since each object and property repeats those above it
 )
 
 // file is the container: groups of offsets, and blocks of data.
 type file struct {
 	b      []byte
 	groups int
+	heads  int // bytes of the lists of objects and properties read so far
 }
 
 func corrupt(format string, args ...any) error {
@@ -93,6 +95,20 @@ func (g group) data(i int) ([]byte, error) {
 		return nil, corrupt("%d bytes of data at %#x", n, at)
 	}
 	return g.f.b[at+8:][:n], nil
+}
+
+// head reads the last child of a group: the list of what the others are. A
+// writer gives each group its own list, so they fit into the file together.
+// Small files that share one many times would take gigabytes.
+func (g group) head() ([]byte, error) {
+	b, err := g.data(g.len() - 1)
+	if err != nil {
+		return nil, err
+	}
+	if g.f.heads += len(b); g.f.heads > len(g.f.b) {
+		return nil, corrupt("lists of objects and properties that are longer than the file")
+	}
+	return b, nil
 }
 
 // Archive is an open cache. It keeps the file's bytes.
@@ -333,7 +349,7 @@ func (o *Object) read(g group, depth int) error {
 	if !g.isData(n - 1) {
 		return nil
 	}
-	b, err := g.data(n - 1)
+	b, err := g.head()
 	if err != nil || len(b) <= 32 {
 		return err // two hashes and no child
 	}
@@ -345,7 +361,7 @@ func (o *Object) read(g group, depth int) error {
 		} else if c.Metadata, err = o.archive.shared(index); err != nil {
 			return err
 		}
-		if r.bad {
+		if r.bad || len(c.Path) > maxPath {
 			return corrupt("the names of the children of %q", o.Path)
 		}
 		group, err := g.group(len(o.Children) + 1)
@@ -412,7 +428,7 @@ func (a *Archive) properties(g group, path string, depth int) ([]*Property, erro
 	if n == 0 || !g.isData(n-1) {
 		return nil, nil
 	}
-	b, err := g.data(n - 1)
+	b, err := g.head()
 	if err != nil {
 		return nil, err
 	}
@@ -449,7 +465,7 @@ func (a *Archive) properties(g group, path string, depth int) ([]*Property, erro
 		} else if p.Metadata, err = a.shared(index); err != nil {
 			return nil, err
 		}
-		if r.bad {
+		if r.bad || len(p.path) > maxPath {
 			return nil, corrupt("the properties of %q", path)
 		}
 		if p.group, err = g.group(len(out)); err != nil {
