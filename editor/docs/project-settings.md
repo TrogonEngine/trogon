@@ -280,7 +280,7 @@ If someone changes the file while you edit it, Studio keeps your draft open and 
 
 ## Read player defaults in Go
 
-Game hosts can read the project file before constructing the window and renderer plugins. Apply device and player preferences after reading these defaults. Load `GameScene` through your own scene loader when it is set.
+A program that calls `starter.Main` uses these settings already, in its own window and in Studio's Play. Other game hosts can read the project file before constructing the window and renderer plugins. Apply device and player preferences after reading these defaults. Load `GameScene` through your own scene loader when it is set.
 
 ```go
 package game
