@@ -219,8 +219,9 @@ type pacer struct {
 	part      int64 // of a token, in billionths
 	last      time.Duration
 	adjusted  time.Duration
-	acked     int64 // bulkSender.acked when adjusted
-	ceiling   int64 // what the link carried when a queue built up, 0 for unknown
+	paid      time.Duration // the time since then that earned tokens
+	acked     int64         // bulkSender.acked when adjusted
+	ceiling   int64         // what the link carried when a queue built up, 0 for unknown
 }
 
 func newPacer(limit int) pacer {
@@ -228,14 +229,24 @@ func newPacer(limit int) pacer {
 }
 
 func (p *pacer) refill(now time.Duration, acked int64, m *linkMeter) {
-	if span := now - p.adjusted; span >= max(m.best(), bulkQueueDelay) {
-		arrived := (acked - p.acked) * int64(time.Second) / int64(span)
-		p.adjusted, p.acked = now, acked
-		switch queue := m.takeRecent() - m.best(); {
+	frame := now - p.last
+	p.last = now
+	dt := min(frame, bulkBurst)
+	p.paid += dt
+	if now-p.adjusted >= max(m.best(), bulkQueueDelay) {
+		// A program with long frames sends less than the rate. What arrives is
+		// compared with what it was allowed to send, or the rate never rises.
+		arrived := (acked - p.acked) * int64(time.Second) / int64(p.paid)
+		p.adjusted, p.acked, p.paid = now, acked, 0
+		queue := m.takeRecent() - m.best()
+		if frame > bulkBurst {
+			queue -= frame // an answer may have waited that long for Poll
+		}
+		switch {
 		case queue > bulkQueueDelay:
 			// While there is a queue, what arrives is what the link can
 			// carry. Stay below that until the queue is gone.
-			p.rate, p.ceiling = arrived*3/4, arrived
+			p.rate, p.ceiling = min(p.rate, arrived*3/4), arrived
 		case m.loss > bulkMaxLoss:
 			p.rate = p.rate * 3 / 4
 		case queue > bulkQueueDelay/2 || p.rate > arrived*3/2:
@@ -247,8 +258,6 @@ func (p *pacer) refill(now time.Duration, acked int64, m *linkMeter) {
 		}
 		p.rate = min(max(p.rate, minBulkRate), p.max)
 	}
-	dt := min(now-p.last, bulkBurst)
-	p.last = now
 	burst := max(p.rate*int64(bulkBurst)/int64(time.Second), 2*MTU)
 	earned := p.rate*int64(dt) + p.part
 	p.part = earned % int64(time.Second)
