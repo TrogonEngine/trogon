@@ -128,6 +128,7 @@ clip := &audio.Clip{Stream: talker} // a sound like any other, also with a place
 
 - Recording works on Linux so far. Elsewhere `OpenMicrophone` returns `ErrNoMicrophone`. Open the microphone only when the player has asked to speak, and show that it is on.
 - An `Encoder` sends nothing while the player is silent. For a key to talk, set `Gate` to -1, push only while the key is down, and call `Stop` when it comes up.
+- Make a new `Encoder` for each session. A `Talker` can stay when a player comes back, or when another gets the same number.
 - To mute someone, do not push their pieces. `Talker.Talking` is for a sign on the screen.
 - Speech takes about 11 kB a second for each player who is heard.
 - Echo and noise are not removed. Players with loudspeakers should use a key.

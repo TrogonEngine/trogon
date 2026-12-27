@@ -218,6 +218,77 @@ func TestTalkerShortPause(t *testing.T) {
 	}
 }
 
+// A new session counts its pieces from 1 again. The one who listens keeps the
+// talker, whether the same player comes back or another gets the number.
+func TestTalkerNewSession(t *testing.T) {
+	const pause = given + DefaultDelay + 5
+	for _, spoken := range []int{1, 20, 500} {
+		for _, quiet := range []int{0, 4, pause} {
+			v := NewTalker(DefaultDelay)
+			if spoken > 1 { // the numbers start again from 0 on the way
+				v.next.Store(math.MaxUint32 - 10)
+				v.newest.Store(math.MaxUint32 - 11)
+			}
+			e := &Encoder{Gate: -1}
+			for i := range spoken {
+				for _, p := range pieces(e, speech(Frame, i*Frame)) {
+					v.Push(p)
+				}
+				play(v, Frame, Rate)
+			}
+			play(v, quiet*Frame, Rate) // the session broke off: no last piece
+			e = &Encoder{Gate: -1}
+			for i := range 30 {
+				for _, p := range pieces(e, speech(Frame, i*Frame)) {
+					v.Push(p)
+				}
+				if l := level(play(v, Frame, Rate)); i > DefaultDelay && l < .1 {
+					t.Errorf("%d pieces before, %d of silence: piece %d of the new session has level %g", spoken, quiet, i, l)
+					break
+				}
+			}
+		}
+	}
+}
+
+// However many pieces are lost, what comes after them is heard, and the lost
+// ones take as long as they would have.
+func TestTalkerGap(t *testing.T) {
+	const before, after = 30, 6
+	for _, delay := range []int{1, DefaultDelay, 8, 32} {
+		for lost := range 25 {
+			e, v := &Encoder{Gate: -1}, NewTalker(delay)
+			var out []float32
+			for i := range before + lost + after {
+				for _, p := range pieces(e, speech(Frame, i*Frame)) {
+					if i < before || i >= before+lost {
+						v.Push(p)
+					}
+				}
+				out = append(out, play(v, Frame, Rate)...)
+			}
+			e.Stop(func(p []byte) { v.Push(p) })
+			out = append(out, play(v, (delay+3)*Frame, Rate)...)
+
+			heard, last := 0, 0
+			for i := before + delay; i < len(out)/Frame; i++ {
+				if level(out[i*Frame:(i+1)*Frame]) > .1 {
+					heard, last = heard+1, i
+				}
+			}
+			if heard != after {
+				t.Errorf("delay %d, %d lost: %d loud pieces after them, want %d", delay, lost, heard, after)
+			}
+			if want := before + lost + after + delay - 1; last != want {
+				t.Errorf("delay %d, %d lost: the end is played at %d, want %d", delay, lost, last, want)
+			}
+			if v.Talking() {
+				t.Errorf("delay %d, %d lost: it does not end", delay, lost)
+			}
+		}
+	}
+}
+
 // The two computers' clocks differ. The delay must not grow.
 func TestDrift(t *testing.T) {
 	for _, rate := range []int{47800, 48200} {
