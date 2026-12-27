@@ -183,17 +183,20 @@ func (t *Transport) Receive(now time.Duration, b []byte) (int, netip.AddrPort, b
 	return copy(b, p.data), Address(p.peer), true
 }
 
-// Close ends the connections of the transport.
+// Close sends what is waiting and ends the connections of the transport.
 func (t *Transport) Close() error {
 	t.mu.Lock()
-	peers := t.peers
-	t.closed, t.in, t.out = true, nil, nil
+	t.closed, t.in = true, nil
 	t.mu.Unlock()
 	s := t.session
 	s.mu.Lock()
 	s.transports = slices.DeleteFunc(slices.Clone(s.transports), func(o *Transport) bool { return o == t })
 	s.mu.Unlock()
 	return s.do(func() {
+		t.flush() // the last datagrams say goodbye to the peers
+		t.mu.Lock()
+		peers := t.peers
+		t.mu.Unlock()
 		for _, p := range peers {
 			s.lib.Call("NetworkingMessages.CloseChannelWithUser", steamlib.Identity(uint64(p)), t.cfg.Channel)
 		}

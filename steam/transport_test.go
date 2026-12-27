@@ -4,6 +4,8 @@ import (
 	"net/netip"
 	"testing"
 	"time"
+
+	"github.com/trogonengine/trogon/steam/internal/fakesteam"
 )
 
 func mustAddress(t *testing.T, s string) netip.AddrPort {
@@ -67,5 +69,32 @@ func TestTransport(t *testing.T) {
 	ok(t, tr.Close())
 	if tr.Send(0, Address(ana), []byte("x")) == nil {
 		t.Error("sent after the end")
+	}
+}
+
+// TestTransportLastWords closes a transport right after sending, as a player
+// who leaves does.
+func TestTransportLastWords(t *testing.T) {
+	library := fakesteam.Build(t)
+	client, err := Open(Config{App: 480, Library: library})
+	ok(t, err)
+	defer client.Close()
+	opened.Store(false) // both in one process, only here
+	server, err := OpenServer(serverConfig(library, ""))
+	ok(t, err)
+	defer server.Close()
+	host, err := server.Transport(TransportConfig{Accept: func(ID) bool { return true }})
+	ok(t, err)
+	guest, err := client.Transport(TransportConfig{})
+	ok(t, err)
+	for range 3 {
+		ok(t, guest.Send(0, Address(server.ID()), []byte("bye")))
+	}
+	ok(t, guest.Close())
+	ok(t, server.Frame()) // accepts the guest and then takes the messages
+	buf := make([]byte, 1500)
+	for range 3 {
+		n, from, got := host.Receive(0, buf)
+		check(t, "received", []any{string(buf[:n]), from, got}, []any{"bye", Address(client.ID()), true})
 	}
 }
