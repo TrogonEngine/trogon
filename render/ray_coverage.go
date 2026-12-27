@@ -407,6 +407,9 @@ func (c *rayCoverage) pack(alpha map[gfx.TextureID]rayAlpha, limit uint64) bool 
 				flags |= 1 << 21
 			}
 		}
+		if k.part != nil && k.part.up {
+			flags |= 1 << 17
+		}
 		if k.spectrum != nil {
 			flags |= k.spectrum.flags
 		}

@@ -1,3 +1,13 @@
+// The bitangent that follows V. The sign in a vertex tangent serves normal
+// maps, whose green may point along V or, as in glTF, against it.
+fn uv_bitangent(n: vec3<f32>, t: vec3<f32>, world: vec3<f32>, uv: vec2<f32>) -> vec3<f32> {
+    let dx = dpdx(uv);
+    let dy = dpdy(uv);
+    let along = (dpdy(world)*dx.x - dpdx(world)*dy.x)*sign(dx.x*dy.y - dy.x*dx.y);
+    let b = cross(n,t);
+    return b*select(-1.0,1.0,dot(b,along)>=0.0);
+}
+
 // Trace from the front of the cornea to a recessed iris. The tangent
 // plane of the disk spans one UV square. The outer rim stays fixed at
 // the limbus so orbiting the camera never pulls in the repeated texture.
@@ -5,7 +15,7 @@ fn iris_uv(uv: vec2<f32>, normal: vec3<f32>, tangent: vec4<f32>, world: vec3<f32
     let n = normalize(normal);
     let axis = tangent.xyz - n*dot(n,tangent.xyz);
     let t = axis * inverseSqrt(max(dot(axis,axis),1e-16));
-    let b = cross(n,t)*tangent.w;
+    let b = uv_bitangent(n,t,world,uv);
     let view = normalize(frame.camera_pos.xyz-world);
     // Snell refraction from air through the aqueous chamber.
     let across = vec2<f32>(dot(view,t),dot(view,b)) / 1.336;

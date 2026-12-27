@@ -252,6 +252,7 @@ type rtMesh struct {
 // other's rays. Animated parts keep their topology in leaf order.
 type rtPart struct {
 	uv    []byte
+	up    bool   // the bitangents point against V, as in glTF
 	extra []byte // UV1 and vertex colors, also in BLAS triangle order
 	rtGeometry
 	rigid   *rtDeform
@@ -336,6 +337,7 @@ func (rm *rtMesh) buildPart(part *rtPart, m *gfx.MeshData, indices []uint32, sto
 	}
 	if stride >= 8 {
 		part.uv = make([]byte, 0, len(indices)*8)
+		part.up = bitangentsUp(m.Vertices, stride, indices)
 		if m.Format == gfx.MeshPosNormalUVTangentUV1Color {
 			part.extra = make([]byte, 0, len(indices)*24)
 		}
@@ -370,6 +372,22 @@ func (rm *rtMesh) buildPart(part *rtPart, m *gfx.MeshData, indices []uint32, sto
 		}
 	}
 	return true
+}
+
+// bitangentsUp reports whether the bitangents of a mesh point against V. The
+// first triangle with texture coordinates speaks for the mesh.
+func bitangentsUp(v []float32, stride int, indices []uint32) bool {
+	for i := 0; i+2 < len(indices); i += 3 {
+		a, b, c := v[int(indices[i])*stride:], v[int(indices[i+1])*stride:], v[int(indices[i+2])*stride:]
+		u1, v1, u2, v2 := b[6]-a[6], b[7]-a[7], c[6]-a[6], c[7]-a[7]
+		p := mgl32.Vec3(a[:3])
+		along := mgl32.Vec3(c[:3]).Sub(p).Mul(u1).Sub(mgl32.Vec3(b[:3]).Sub(p).Mul(u2))
+		d := mgl32.Vec3(a[3:6]).Cross(mgl32.Vec3(a[8:11])).Dot(along) * (u1*v2 - u2*v1) * a[11]
+		if d != 0 {
+			return d < 0
+		}
+	}
+	return false
 }
 
 // rtScene is the ray-traced scene: the meshes' BVHs, this frame's
