@@ -228,3 +228,66 @@ func meanOf(img *image.NRGBA, area image.Rectangle) (sum mgl32.Vec3) {
 	}
 	return sum.Mul(1 / float32(area.Dx()*area.Dy()))
 }
+
+func TestCameraLogGrade(t *testing.T) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("requires Vulkan")
+	}
+	// The LUT adds one sixteenth of a stop-code unit. Compare it against
+	// rendering the same patches after CPU evaluation in double precision.
+	src := []mgl32.Vec3{{0, .002, .01}, {.18, .18, .18}, {1, 2, 4}, {8, 12, 16}}
+	shifted := func(x float64) float32 {
+		v := x*5.367655 + .092809
+		if x > .010591 {
+			v = .247190*math.Log10(5.555556*x+.052272) + .385537
+		}
+		v += 1. / 16
+		if v <= .149658 {
+			return float32((v - .092809) / 5.367655)
+		}
+		return float32((math.Pow(10, (v-.385537)/.247190) - .052272) / 5.555556)
+	}
+	expected := make([]mgl32.Vec3, len(src))
+	for i, c := range src {
+		for k, v := range c {
+			expected[i][k] = shifted(float64(v))
+		}
+	}
+	table := &gfx.ColorTable{LogC3: true, CurveMax: mgl32.Vec3{1, 1, 1}, Curve: []mgl32.Vec3{{.0625, .0625, .0625}, {1.0625, 1.0625, 1.0625}}}
+	packed, err := gfx.EncodeColorTable(table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	table, err = gfx.OpenColorTable(packed)
+	if err != nil || !table.LogC3 {
+		t.Fatal("lost exposure encoding", err)
+	}
+	const w, h = 128, 32
+	s := newStage(t, w, h, Config{ColorFormat: hdrFormat, Display: Display{200, 1000, 200}, AntiAliasing: AAOff, DisableRayTracing: true})
+	draw := func(c []mgl32.Vec3) []mgl32.Vec4 {
+		s.patches(c...)
+		s.p.Frame++
+		s.draw()
+		out, err := s.r.ReadLinearView(0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	reference := draw(expected)
+	if err := s.r.SetColorTable("exposure", table); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.r.SetPostProcess(PostProcess{Tables: gfx.TableMixes{{Table: gfx.ColorTableOf("exposure"), Weight: 1}}}); err != nil {
+		t.Fatal(err)
+	}
+	output := draw(src)
+	for i := range src {
+		at := w*(h/2) + 32*i + 16
+		ref, v := reference[at].Vec3().Mul(80), output[at].Vec3().Mul(80)
+		t.Logf("scene %v CPU %v GPU %v nits", src[i], ref, v)
+		if !(v.Sub(ref).Len() < 2) {
+			t.Fatalf("wrong scene grade on patch %d", i)
+		}
+	}
+}

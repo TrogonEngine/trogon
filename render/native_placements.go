@@ -31,8 +31,9 @@ func (e *rayPlacementEdits) index(h *hardwareRays) {
 	}
 }
 
-func (e *rayPlacementEdits) create(h *hardwareRays, dev gfx.IncrementalRayQueryDevice, refits []uint32) (gfx.BindGroupID, error) {
-	if sparse, ok := dev.(rayPlacementDevice); ok && len(e.next) == len(h.instances) {
+func (e *rayPlacementEdits) create(r *Renderer, h *hardwareRays, dev gfx.IncrementalRayQueryDevice, refits []uint32) (gfx.BindGroupID, error) {
+	stats := RayBuildStats{Refit: len(refits), Reused: len(h.slots) - len(refits)}
+	if _, ok := dev.(rayPlacementDevice); ok && len(e.next) == len(h.instances) {
 		for _, g := range refits {
 			for v := e.first[g]; v != 0; v = e.next[v-1] {
 				e.dirty = append(e.dirty, v-1)
@@ -46,8 +47,8 @@ func (e *rayPlacementEdits) create(h *hardwareRays, dev gfx.IncrementalRayQueryD
 			for _, i := range e.dirty {
 				e.values = append(e.values, h.instances[i])
 			}
-			return sparse.CreateRayGroupPatched(h.layout, h.geometry, e.values, h.group, e.dirty)
+			return r.profileRayBuild(dev, h, e.values, nil, e.dirty, stats)
 		}
 	}
-	return dev.CreateRayGroupCached(h.layout, h.geometry, h.instances, h.group, h.reuse)
+	return r.profileRayBuild(dev, h, h.instances, h.reuse, nil, stats)
 }

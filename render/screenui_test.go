@@ -70,49 +70,58 @@ func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(new(bytes.Buffer
 
 func near(a, b uint8, by int) bool { return int(a)-int(b) <= by && int(b)-int(a) <= by }
 
+// newScreens makes a renderer with the pass and a cube.
+func newScreens(t *testing.T, cfg render.Config) (*render.Renderer, *screenui.Pass, gfx.MeshID) {
+	t.Helper()
+	backend := gfx.Backend(os.Getenv("GOD3_GFX_BACKEND"))
+	if backend == "" {
+		backend = gfx.BackendSoftware
+	}
+	dev, err := wgpu.Open(wgpu.Config{Backend: backend})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := dev.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	cfg.ShadowSize, cfg.ProbeSize, cfg.TargetBucket, cfg.Logger = 64, 16, 32, quiet()
+	r, err := render.New(dev, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := r.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	p, err := screenui.Register(r, negative)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(p.Close)
+	if err := r.PrewarmBuiltins(); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Prewarm(cfg.ColorFormat); err != nil {
+		t.Fatal(err)
+	}
+	cube, err := r.CreateMesh(testscene.CubeMesh())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r, p, cube
+}
+
 // The frame stays as it is below the layers, also in a format that encodes
-// sRGB itself, panes show what is behind them, and pictures are blended as a
-// UI library does it.
+// sRGB itself or is HDR, panes show what is behind them, and pictures are
+// blended as a UI library does it.
 func TestLayers(t *testing.T) {
-	for _, format := range []gfx.TextureFormat{gfx.FormatRGBA8Unorm, gfx.FormatRGBA8UnormSRGB} {
+	for _, format := range []gfx.TextureFormat{gfx.FormatRGBA8Unorm, gfx.FormatRGBA8UnormSRGB, gfx.FormatRGBA16Float, gfx.FormatRGB10A2Unorm} {
 		t.Run(format.String(), func(t *testing.T) {
-			backend := gfx.Backend(os.Getenv("GOD3_GFX_BACKEND"))
-			if backend == "" {
-				backend = gfx.BackendSoftware
-			}
-			dev, err := wgpu.Open(wgpu.Config{Backend: backend})
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() {
-				if err := dev.Close(); err != nil {
-					t.Error(err)
-				}
-			}()
-			r, err := render.New(dev, render.Config{ShadowSize: 64, ProbeSize: 16, TargetBucket: 32, ColorFormat: format, Logger: quiet()})
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() {
-				if err := r.Close(); err != nil {
-					t.Error(err)
-				}
-			}()
-			p, err := screenui.Register(r, negative)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer p.Close()
-			if err := r.PrewarmBuiltins(); err != nil {
-				t.Fatal(err)
-			}
-			if err := p.Prewarm(format); err != nil {
-				t.Fatal(err)
-			}
-			cube, err := r.CreateMesh(testscene.CubeMesh())
-			if err != nil {
-				t.Fatal(err)
-			}
+			// ReadView shows an HDR view with its white as 255, as the UI's here.
+			r, p, cube := newScreens(t, render.Config{ColorFormat: format, Display: render.Display{PaperWhite: 200, Peak: 1000, UI: 200}})
 			frame := uint64(0)
 			draw := func(layers ...screenui.Layer) *image.RGBA {
 				t.Helper()
@@ -137,6 +146,9 @@ func TestLayers(t *testing.T) {
 				for y := range viewH {
 					for x := range viewW {
 						got, c := img.RGBAAt(x, y), want(x, y, plain.RGBAAt(x, y))
+						if format == gfx.FormatRGB10A2Unorm && by > 0 {
+							by = 5 // ten bits of PQ are coarser in dark colours
+						}
 						if !near(got.R, c.R, by) || !near(got.G, c.G, by) || !near(got.B, c.B, by) || got.A != 255 {
 							t.Fatalf("%s: pixel %d,%d is %v instead of %v", name, x, y, got, c)
 						}
@@ -210,6 +222,55 @@ func TestLayers(t *testing.T) {
 				return c
 			})
 			check("uploaded", draw(screenui.Layer{Image: img, Opacity: 1, Changed: true}), 2, func(_, _ int, _ color.RGBA) color.RGBA { return red })
+		})
+	}
+}
+
+// White of a screen has the UI luminance of an HDR display, and the frame around
+// it keeps its own, also where it is brighter than that.
+func TestLayersLuminance(t *testing.T) {
+	for _, format := range []gfx.TextureFormat{gfx.FormatRGBA16Float, gfx.FormatRGB10A2Unorm} {
+		t.Run(format.String(), func(t *testing.T) {
+			r, p, cube := newScreens(t, render.Config{ColorFormat: format, Display: render.Display{PaperWhite: 200, Peak: 1000, UI: 120}})
+			frame := uint64(0)
+			draw := func(layers ...screenui.Layer) []mgl32.Vec4 {
+				t.Helper()
+				if err := p.Show(layers); err != nil {
+					t.Fatal(err)
+				}
+				frame++
+				pk := packet(frame, gfx.TargetOffscreen)
+				pk.Sun.Color = pk.Sun.Color.Mul(40)
+				pk.Instances = []gfx.Instance{{Mesh: cube, Transform: mgl32.Ident4(), Color: mgl32.Vec4{.8, .5, .2, 1}}}
+				if err := r.Render(pk); err != nil {
+					t.Fatal(err)
+				}
+				img, err := r.ReadLinearView(0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return img
+			}
+			plain := draw()
+			box := image.Rect(5, 4, 20, 20)
+			white := draw(screenui.Layer{Image: picture(box, color.RGBA{255, 255, 255, 255}), Opacity: 1})
+			most := float32(0)
+			for i, got := range white {
+				want, name := plain[i], "the frame"
+				if image.Pt(i%viewW, i/viewW).In(box) {
+					want, name = mgl32.Vec4{1.5, 1.5, 1.5}, "the screen" // 120 nits, at 80 for 1
+				} else {
+					most = max(most, want[0]*80)
+				}
+				for c := range 3 {
+					if d := mgl32.Abs(got[c] - want[c]); d > .01+.03*max(want[0], want[1], want[2]) {
+						t.Fatalf("%s at %d,%d has %v nits, want %v", name, i%viewW, i/viewW, got.Mul(80), want.Mul(80))
+					}
+				}
+			}
+			if most < 240 {
+				t.Errorf("the frame has at most %v nits; the test needs more than the UI", most)
+			}
 		})
 	}
 }

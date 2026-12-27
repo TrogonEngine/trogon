@@ -152,9 +152,11 @@ struct OceanOut {
         // Offset in camera space so the waves stretch the reflected scene
         // vertically at grazing angles without dragging it sideways.
         let levels = material.emissive.xy;
-        let flat = v.world - vec3<f32>(0.0,v.water.w-levels.x,0.0);
+        let slope = select(vec3<f32>(0.0),material.scatter.xyz,levels.y>levels.x);
+        let place = vec3<f32>(v.world.xz,1.0);
+        let flat = v.world - vec3<f32>(0.0,v.water.w-dot(slope,place),0.0);
         let planar = frame.view_proj * vec4<f32>(flat,1.0);
-        let plane_ray = reflected_direction(-view,vec3<f32>(0.0,1.0,0.0));
+        let plane_ray = reflected_direction(-view,normalize(vec3<f32>(-slope.x,1.0,-slope.y)));
         let delta = (frame.view * vec4<f32>(sky-plane_ray,0.0)).xy;
         let offset = planar.xy/max(0.001,planar.w)*vec2<f32>(0.5,-0.5)
                      + vec2<f32>(0.112,0.235)*delta;
@@ -169,10 +171,13 @@ struct OceanOut {
                    + 0.25*textureSampleLevel(base_color_tex,clamp_sampler,uv-step_uv,0.0);
         var coverage = sample*fade;
         if (levels.y > levels.x) {
-            let top = flat + vec3<f32>(0.0,levels.y-levels.x,0.0);
+            let grade=material.transmission.xyz;
+            let top = flat + vec3<f32>(0.0,dot(grade-slope,place),0.0);
+            let upper_ray=reflected_direction(-view,normalize(vec3<f32>(-grade.x,1.0,-grade.y)));
+            let upper_delta=(frame.view*vec4<f32>(sky-upper_ray,0.0)).xy;
             let high = frame.view_proj * vec4<f32>(top,1.0);
             let upper_offset = high.xy/max(0.001,high.w)*vec2<f32>(0.5,-0.5)
-                               + vec2<f32>(0.112,0.235)*delta;
+                               + vec2<f32>(0.112,0.235)*upper_delta;
             let upper_uv = vec2<f32>(0.5) + mirror_scale*upper_offset;
             let border = min(upper_uv,vec2<f32>(1.0)-upper_uv);
             let upper = 0.5*textureSampleLevel(metal_rough_tex,clamp_sampler,upper_uv,0.0)

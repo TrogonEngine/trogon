@@ -264,10 +264,9 @@ func (l *Log) update(root *os.Root, paths []string) error {
 			return err
 		}
 	}
-	if l.newest == before {
-		return nil
+	if l.newest != before {
+		defer l.wake()
 	}
-	defer l.wake()
 	return l.trim()
 }
 
@@ -297,10 +296,7 @@ func (l *Log) look(root *os.Root, p string, base bool) error {
 		return nil
 	}
 	if now.exists && l.store != nil {
-		hash, err := "", l.room(p, now.size)
-		if err == nil {
-			hash, err = l.store.put(root, p, l.cfg.MaxFile, !base)
-		}
+		hash, err := l.put(root, p, now.size, !base)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 			return nil // gone again: the watcher will say so
@@ -308,6 +304,10 @@ func (l *Log) look(root *os.Root, p string, base bool) error {
 			l.cfg.Logger.Warn("file history: contents not kept", "path", p, "err", err)
 		}
 		now.hash = hash
+	}
+	if old.hash != now.hash {
+		l.store.ref(old.hash, -1)
+		l.store.ref(now.hash, 1)
 	}
 	if base {
 		l.known[p], l.base[p] = now, now
@@ -366,25 +366,6 @@ func (l *Log) write(e entry, f file) error {
 	return nil
 }
 
-// room refuses contents that would not fit even without any older version.
-func (l *Log) room(p string, size int64) error {
-	if size > l.cfg.MaxFile {
-		return fmt.Errorf("%d bytes, over the limit of %d for one file", size, l.cfg.MaxFile)
-	}
-	if l.store.bytes+size <= l.cfg.MaxBytes {
-		return nil
-	}
-	for other, f := range l.known {
-		if other != p && f.hash != "" {
-			size += f.size
-		}
-	}
-	if size > l.cfg.MaxBytes {
-		return fmt.Errorf("the files need over %d bytes, the limit of the store", l.cfg.MaxBytes)
-	}
-	return nil
-}
-
 // trim drops the oldest changes over the limits.
 func (l *Log) trim() error {
 	drop := max(0, len(l.records)-l.cfg.MaxRecords)
@@ -395,22 +376,23 @@ func (l *Log) trim() error {
 			drop = min(len(l.records), max(drop, l.cfg.MaxRecords/10))
 		}
 	}
-	if drop == 0 {
-		return nil
-	}
-	for i := range l.records[:drop] {
-		if r := &l.records[i]; r.file.exists {
-			l.base[r.Path] = r.file
-		} else {
-			delete(l.base, r.Path)
+	if drop > 0 {
+		for i := range l.records[:drop] {
+			if r := &l.records[i]; r.file.exists {
+				l.base[r.Path] = r.file
+			} else {
+				delete(l.base, r.Path)
+			}
+		}
+		l.records = slices.Delete(l.records, 0, drop)
+		l.since = l.cfg.Now()
+		if len(l.records) > 0 {
+			l.since = l.records[0].Time
 		}
 	}
-	l.records = slices.Delete(l.records, 0, drop)
-	l.since = l.cfg.Now()
-	if len(l.records) > 0 {
-		l.since = l.records[0].Time
-	}
-	if l.store == nil {
+	// Identical saves grow the journal without adding records. For large
+	// folders, allow a full checkout before rewriting the base files.
+	if l.store == nil || drop == 0 && l.store.same < max(l.cfg.MaxRecords, len(l.base)) {
 		return nil
 	}
 	if err := l.compact(l.store); err != nil {

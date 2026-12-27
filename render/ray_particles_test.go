@@ -1,0 +1,69 @@
+package render
+
+import (
+	"math"
+	"os"
+	"testing"
+
+	"github.com/go-gl/mathgl/mgl32"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/testscene"
+)
+
+func TestParticleMirror(t *testing.T) {
+	if testing.Short() || os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("Vulkan")
+	}
+	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff, HardwareRayQueries: true})
+	p := s.p
+	p.Environment.RayTracing = true
+	p.Environment.Intensity = .001
+	white := mgl32.Vec4{1, 1, 1, 1}
+	mat := func(d gfx.MaterialDesc) gfx.MaterialID {
+		id, err := s.r.CreateMaterial(&d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	mirror := mat(gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .04}})
+	sheet := mat(gfx.MaterialDesc{Alpha: gfx.AlphaBlend, DoubleSided: true, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{0, 0, 0, .5}, Emissive: mgl32.Vec3{0, 0, 1}, Roughness: 1}})
+	p.Instances = []gfx.Instance{
+		{Mesh: s.mesh(testscene.CubeMesh()), Material: mirror, Transform: mgl32.Translate3D(0, 0, -4).Mul4(mgl32.Scale3D(3, 3, .1)), Color: white},
+		{Mesh: s.mesh(testscene.QuadMesh()), Material: sheet, Transform: mgl32.Translate3D(0, 0, 2).Mul4(mgl32.HomogRotate3DX(-math.Pi / 2)).Mul4(mgl32.Scale3D(2, 2, 2)), Color: white},
+	}
+	card := gfx.Billboard{Position: mgl32.Vec3{0, 0, 1}, Right: mgl32.Vec3{1, 0, 0}, Up: mgl32.Vec3{0, 1, 0}, HalfSize: mgl32.Vec2{2, 2}, Color: mgl32.Vec4{1, 0, 0, .5}}
+	p.Billboards = []gfx.Billboard{card}
+	// Force branching and multiple leaves with off-axis particles.
+	for i := range 12 {
+		q := card
+		q.Position[0] = float32(i + 9)
+		p.Billboards = append(p.Billboards, q)
+	}
+	raw := make([]byte, 64*64*8)
+	draw := func() mgl32.Vec3 {
+		p.Frame++
+		s.finish()
+		if err := s.r.dev.ReadTextureRegion(s.r.views[0].hdr, 64, 64, raw); err != nil {
+			t.Fatal(err)
+		}
+		b := raw[(32*64+32)*8:]
+		return mgl32.Vec3{halfValue(b), halfValue(b[2:]), halfValue(b[4:])}
+	}
+	front := draw()
+	p.Billboards[0].Position[2] = 3
+	back := draw()
+	p.Billboards = nil
+	only := draw()
+	p.Instances = p.Instances[:1]
+	p.Looks = []gfx.ParticleLook{{Blend: gfx.ParticleAdditive}}
+	p.GPUEmitters = []gfx.GPUEmitter{{Count: 1, Lifetime: 60, Burst: true, Origin: card.Position, Start: card.HalfSize, End: card.HalfSize, Look: 1, Color: mgl32.Vec4{0, 1, 0, .75}}}
+	spark := draw()
+	p.Tick = 60
+	gone := draw()
+	t.Logf("native %t front %v back %v sheet %v spark %v expired %v", s.r.HardwareRayQueriesActive(), front, back, only, spark, gone)
+	near := func(a, b float32) bool { return mgl32.Abs(a-b) < .035 }
+	if !near(front[0], .5) || !near(front[2], .25) || !near(back[0], .25) || !near(back[2], .5) || !near(only[0], 0) || !near(only[2], .5) || spark[1] < .55 || gone[1] > .02 {
+		t.Fatal("mirror compositing")
+	}
+}

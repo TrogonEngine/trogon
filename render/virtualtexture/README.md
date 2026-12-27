@@ -76,13 +76,19 @@ before creating the renderer.
 ## Costs and limits
 
 Atlas and table together occupy
-`4 × ((Side × (Tile + 2))² + Pages²)` bytes on each of CPU and GPU.
+`4 × ((Side × (Tile + 2))² + Pages × (Pages + floor(Pages/2)))` bytes on each of CPU and GPU.
 The CPU also holds one staging tile and the residency map. Pages must be
 a power of two up to 4096, Tile between 1 and 2048, Side between 2 and
 256 and the physical atlas at most 8192 texels on each axis.
 
-Visibility and the desired mip come from the caller. Both opaque variants
-use one requested mip per cache. Each binding publishes changed atlas
+The requested mip limits the finest available detail. Both opaque variants
+measure the unwrapped UV footprint per fragment and blend the two adjoining
+levels for colour and packed detail. Coarse page tables share a half-height
+band below the base table. Call `cache.UpdatePyramid(rects, mip, budget)`
+to request the intermediate levels after visible fine tiles, as scene
+streaming does. Each call shares the read budget across levels. When the
+atlas fills, missing levels fall back to their resident ancestors.
+Each binding publishes changed atlas
 slots before the linear RGBA8 indirection table. A 128-pixel tile
 transfers 67,600 bytes per atlas, including the filter border.
 

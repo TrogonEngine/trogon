@@ -1,8 +1,11 @@
 package browser
 
 import (
+	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -28,6 +31,123 @@ func TestEncodedModelLinks(t *testing.T) {
 	}
 	if g, err = Inspect(t.Context(), r); err != nil || len(g.Broken) != 0 || len(g.Consumers["models/100% new.png"]) != 1 {
 		t.Fatal(g.Broken, g.Consumers, err)
+	}
+}
+
+// screens makes a folder ui with a screen that shows some pictures of it.
+func screens(t *testing.T) *os.Root {
+	t.Helper()
+	r, png := setup(t)
+	for _, dir := range []string{"ui/icons", "menus/icons", "other"} {
+		linkOK(t, r.MkdirAll(dir, 0o755))
+	}
+	for _, name := range []string{"ui/back.png", "ui/icons/rope.png", "ui/icons/map.png", "ui/small.png", "ui/unused.png"} {
+		linkOK(t, r.WriteFile(name, png, 0o644))
+	}
+	linkOK(t, r.WriteFile("ui/hud.screen", []byte(`// source: "unused.png" is only a comment
+Stack {
+    Image { source: "back.png"; alt: "source: unused.png"; when width < 720 { source: "small.png" } }
+    Image { source: item.picture }
+    Image { source: "{item.picture}.png" }
+    Text { text: "unused.png" }
+    GridView {
+        icons: ["icons/rope.png", "",
+            "icons/map.png", "icons/rope.png"]
+        items: ["unused.png"]
+    }
+}
+`), 0o644))
+	return r
+}
+
+func TestScreenPictures(t *testing.T) {
+	r := screens(t)
+	g, err := Inspect(t.Context(), r)
+	linkOK(t, errors.Join(err, g.Complete()))
+	for name, want := range map[string]int{"ui/back.png": 1, "ui/small.png": 1, "ui/icons/rope.png": 2, "ui/icons/map.png": 1, "ui/unused.png": 0} {
+		if got := len(g.Consumers[name]); got != want || slices.Contains(g.Orphans, name) != (want == 0) {
+			t.Errorf("%s is used %d times, want %d, unused: %v", name, got, want, g.Orphans)
+		}
+	}
+	if len(g.Broken) != 0 {
+		t.Error(g.Broken)
+	}
+	// It cannot go to the trash without the screen.
+	used := []Item{{Path: "ui/icons/rope.png"}}
+	var by *UsedError
+	if _, err := TrashAll(t.Context(), r, used, nil); !errors.As(err, &by) || by.By != "ui/hud.screen" {
+		t.Error("trashed a picture that a screen shows:", err)
+	}
+	if _, err := TrashAll(t.Context(), r, append(used, Item{Path: "ui/hud.screen"}), nil); err != nil {
+		t.Error(err)
+	}
+
+	// A missing picture is reported, and a file that ends early stops a delete.
+	linkOK(t, r.WriteFile("ui/hud.screen", []byte(`Image { source: "gone.png" }`), 0o644))
+	if g, err = Inspect(t.Context(), r); err != nil || len(g.Broken) != 1 || g.Complete() != nil {
+		t.Error(g.Broken, err)
+	}
+	linkOK(t, r.WriteFile("ui/hud.screen", []byte("Text {}\nImage { source: \"back"), 0o644))
+	if g, err = Inspect(t.Context(), r); err != nil || g.Complete() == nil || !strings.Contains(g.Complete().Error(), "line 2") {
+		t.Error(g.Complete(), err)
+	}
+}
+
+func TestMoveScreenPictures(t *testing.T) {
+	r := screens(t)
+	old := string(contents(t, r, "ui/hud.screen"))
+	p, err := ReviewMove(t.Context(), r, "ui/icons/rope.png", "ui/thick rope.png")
+	linkOK(t, err)
+	linkOK(t, ConfirmMove(t.Context(), r, p.From, p.To, p.Token))
+	if got := string(contents(t, r, "ui/hud.screen")); got != strings.ReplaceAll(old, "icons/rope.png", "thick rope.png") {
+		t.Fatal(got)
+	}
+	linkOK(t, MoveAll(t.Context(), r, []Moved{{p.To, p.From}}, nil, nil))
+	if got := string(contents(t, r, "ui/hud.screen")); got != old {
+		t.Fatal(got)
+	}
+
+	// A screen opens no picture outside its folder.
+	before := linksSnapshot(t, r)
+	for _, m := range []Moved{{"ui/back.png", "other/back.png"}, {"ui/hud.screen", "other/hud.screen"}} {
+		if _, err := ReviewMove(t.Context(), r, m.From, m.To); err == nil || !strings.Contains(err.Error(), "own folder") {
+			t.Error(m, err)
+		}
+		if err := MoveAll(t.Context(), r, []Moved{{"ui/unused.png", "other/unused.png"}, m}, nil, nil); err == nil || !strings.Contains(err.Error(), "own folder") {
+			t.Error(m, err)
+		}
+	}
+	if !maps.Equal(before, linksSnapshot(t, r)) {
+		t.Error("a refused move changed files")
+	}
+
+	// Together they move, in any order.
+	all := []Moved{{"ui/icons/map.png", "menus/icons/map.png"}, {"ui/back.png", "menus/back.png"}, {"ui/hud.screen", "menus/hud.screen"}, {"ui/small.png", "menus/small.png"}, {"ui/icons/rope.png", "menus/icons/rope.png"}}
+	linkOK(t, MoveAll(t.Context(), r, all, nil, nil))
+	if got := string(contents(t, r, "menus/hud.screen")); got != old {
+		t.Error(got)
+	}
+	if g, err := Inspect(t.Context(), r); err != nil || len(g.Broken) != 0 || len(g.Consumers["menus/icons/rope.png"]) != 2 {
+		t.Error(g.Broken, g.Consumers, err)
+	}
+}
+
+// The screens of the example show all of its pictures.
+func TestExampleScreenPictures(t *testing.T) {
+	r, _ := setup(t)
+	linkOK(t, os.CopyFS(r.Name(), os.DirFS("../examples/minimal/screens")))
+	g, err := Inspect(t.Context(), r)
+	linkOK(t, errors.Join(err, g.Complete()))
+	pictures := 0
+	for _, it := range g.Items {
+		if strings.HasSuffix(it.Path, ".png") {
+			if pictures++; len(g.Consumers[it.Path]) == 0 {
+				t.Error("nothing uses", it.Path)
+			}
+		}
+	}
+	if pictures == 0 || len(g.Broken) != 0 {
+		t.Error(pictures, g.Broken)
 	}
 }
 

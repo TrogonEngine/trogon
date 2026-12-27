@@ -10,7 +10,17 @@ fn ray_history_uv(p: vec3<f32>) -> vec3<f32> {
     if (any(abs(ndc.xy)>=vec2<f32>(1.0))) { return vec3<f32>(0.0); }
     let z = textureLoad(rt_depth,vec2<i32>(uv*frame.viewport.xy),0);
     if (abs(z-ndc.z)>0.015*ndc.z) { return vec3<f32>(0.0); }
-    let prev = frame.temporal_clip*vec4<f32>(ndc.xy-frame.temporal_jitter.xy,ndc.z,1.0);
+    let stable = ndc.xy-frame.temporal_jitter.xy;
+    var prev = frame.temporal_clip*vec4<f32>(stable,ndc.z,1.0);
+    if frame.motion_active!=0u && textureDimensions(rt_velocity).x>1u {
+        let velocity=textureLoad(rt_velocity,vec2<i32>(uv*frame.viewport.xy),0);
+        // A newly visible part has no correspondence. Zero is reserved
+        // for static pixels, which follow the camera-only transform.
+        if velocity.w<0.0 {return vec3<f32>(0.0);}
+        if velocity.w>0.0 {
+            prev=vec4<f32>(stable+velocity.xy,velocity.z,1.0);
+        }
+    }
     if (prev.w<=0.0 || prev.z<=0.0) { return vec3<f32>(0.0); }
     let old = prev.xyz/prev.w;
     let oldUV = (old.xy+frame.temporal_jitter.zw)*scale+0.5;
@@ -100,7 +110,7 @@ fn shade_ray(hit: Hit, hp: vec3<f32>, rd: vec3<f32>, cell: vec2<u32>, receiver: 
     var lit = 0.0;
     let nl = dot(hn, to_sun);
     if (nl > 0.0 && hit_shares(frame.light_extra.y)) {
-        lit = nl * cloud_visibility(hp) * visibility(hp + hn * 0.01, normalize(to_sun), RT_FAR, false);
+        lit = nl * cloud_visibility(hp) * visibility(hp + hn * 0.01, normalize(to_sun), RT_FAR, false, frame.light_extra.y);
     }
     var light = hit_moon(hp, hn) + frame.sun_color.rgb * lit + reflected_ambient(hp, hn)*ray_map(hit,11u,8u).r;
     if (reuse && frame.reservoir_bank != 0u && frame.ray_light_count > 8u) {
@@ -115,5 +125,10 @@ fn shade_ray(hit: Hit, hp: vec3<f32>, rd: vec3<f32>, cell: vec2<u32>, receiver: 
     let metallic = emission.w * mr.b;
     let color = emission.rgb * ray_map(hit,8u,16u) + albedo * (1.0 - metallic) * light;
     let gloss = 1.0-smoothstep(0.05,0.25,hit_rough*mr.g);
+    let film = ray_film(rt_instances[hit.inst].offsets.w);
+    if film.x>0.0 && film.z>0.0 {
+        let coated = ray_f0(mix(vec3<f32>(0.04),albedo,metallic),-dot(hn,rd),film,0.0);
+        return RaySurface(color,coated*gloss,hn);
+    }
     return RaySurface(color,albedo*(metallic*gloss),hn);
 }

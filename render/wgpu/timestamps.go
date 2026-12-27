@@ -92,7 +92,11 @@ func (d *Device) SubmitTimed(l *gfx.CommandList, dst []time.Duration) (gfx.Submi
 		return 0, err
 	}
 	defer q.release()
-	size := uint64(count) * 16
+	return d.resolveTimings(l, q, dst, period)
+}
+
+func (d *Device) resolveTimings(l *gfx.CommandList, q *timestampBatch, dst []time.Duration, period float64) (gfx.SubmissionIndex, error) {
+	size := uint64(len(dst)) * 16
 	idx, err := d.submit(l, q)
 	if err != nil {
 		return 0, err

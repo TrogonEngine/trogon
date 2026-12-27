@@ -8,17 +8,12 @@ import (
 )
 
 type neuralPipelines struct {
-	layout       gfx.BindGroupLayoutID
-	pipes        [2]gfx.PipelineID
-	sampleLayout gfx.BindGroupLayoutID
-	resident     map[gfx.TextureID]residentNeural
+	layout   gfx.BindGroupLayoutID
+	pipes    [2]gfx.PipelineID
+	resident map[gfx.TextureID]residentNeural
 }
 
 func (n *neuralPipelines) free(r *Renderer) {
-	for _, texture := range n.resident {
-		texture.free(r)
-	}
-	r.Defer(n.sampleLayout.Resource())
 	for _, pipe := range n.pipes {
 		r.Defer(pipe.Resource())
 	}

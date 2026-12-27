@@ -2,6 +2,7 @@ package film
 
 import (
 	"bytes"
+	"compress/zlib"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -14,12 +15,47 @@ import (
 var le = binary.LittleEndian
 
 // EXR writes a single-part uncompressed scanline OpenEXR image. All
-// channels are linear FLOAT except ID, a UINT packet instance number + 1.
+// channels are linear FLOAT except ID (packet instance number + 1) and
+// optional Samples (paths across passes and subframes), both UINT.
+// When Denoised is present it supplies RGB, with the original beauty in Raw.
 func EXR(w io.Writer, f *render.ReferenceFrame) error {
+	return writeEXR(w, f, nil)
+}
+
+// EXRZIP writes lossless OpenEXR ZIP blocks of up to 16 scanlines.
+// Start at byte zero. The writer seeks back to fill the block offsets.
+func EXRZIP(w io.WriteSeeker, f *render.ReferenceFrame) error {
+	if _, err := w.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	return writeEXR(w, f, w)
+}
+
+func writeEXR(w io.Writer, f *render.ReferenceFrame, zip io.Seeker) error {
 	if f == nil || f.Width <= 0 || f.Height <= 0 || f.Width > 1<<20 || f.Height > 1<<20 || len(f.Pixels) != f.Width*f.Height {
 		return fmt.Errorf("film: invalid image")
 	}
 	names := []string{"R", "G", "B", "Z", "N.X", "N.Y", "N.Z", "Motion.X", "Motion.Y", "ID", "Direct.R", "Direct.G", "Direct.B", "Indirect.R", "Indirect.G", "Indirect.B", "Emission.R", "Emission.G", "Emission.B", "Albedo.R", "Albedo.G", "Albedo.B", "Roughness", "Sun", "Raster.R", "Raster.G", "Raster.B"}
+	if f.Denoised != nil {
+		if len(f.Denoised) != len(f.Pixels) {
+			return fmt.Errorf("film: invalid denoised image dimensions")
+		}
+		names = append(names, "Raw.R", "Raw.G", "Raw.B")
+	}
+	countIndex := -1
+	if f.SampleCounts != nil {
+		if len(f.SampleCounts) != len(f.Pixels) {
+			return fmt.Errorf("film: invalid sample count dimensions")
+		}
+		countIndex = len(names)
+		names = append(names, "Samples")
+	}
+	layers, err := extraLayers(f)
+	if err != nil {
+		return err
+	}
+	extra := len(names)
+	names = append(names, layers.channels...)
 	order := make([]int, len(names))
 	for i := range order {
 		order[i] = i
@@ -36,7 +72,7 @@ func EXR(w io.Writer, f *render.ReferenceFrame) error {
 	}
 	for _, i := range order {
 		channels.WriteString(names[i] + "\x00")
-		if names[i] == "ID" {
+		if names[i] == "ID" || i == countIndex {
 			put(&channels, 0)
 		} else {
 			put(&channels, 2)
@@ -47,7 +83,11 @@ func EXR(w io.Writer, f *render.ReferenceFrame) error {
 	}
 	channels.WriteByte(0)
 	attr("channels", "chlist", channels.Bytes())
-	attr("compression", "compression", []byte{0})
+	block, compression := 1, byte(0)
+	if zip != nil {
+		block, compression = 16, 3
+	}
+	attr("compression", "compression", []byte{compression})
 	box := make([]byte, 16)
 	le.PutUint32(box[8:], uint32(f.Width-1))
 	le.PutUint32(box[12:], uint32(f.Height-1))
@@ -58,35 +98,135 @@ func EXR(w io.Writer, f *render.ReferenceFrame) error {
 	attr("pixelAspectRatio", "float", one)
 	attr("screenWindowCenter", "v2f", make([]byte, 8))
 	attr("screenWindowWidth", "float", one)
+	for _, kv := range layers.attributes {
+		attr(kv[0], "string", []byte(kv[1]))
+	}
 	header.WriteByte(0)
 	size := f.Width * len(order) * 4
-	first := header.Len() + 8*f.Height
-	for y := range f.Height {
-		header.Write(le.AppendUint64(nil, uint64(first+y*(8+size))))
+	packLine := func(line []byte, y int) {
+		for x, p := range f.Pixels[y*f.Width : (y+1)*f.Width] {
+			c := p.Beauty()
+			values := [30]float32{c[0], c[1], c[2], p.Depth, p.Normal[0], p.Normal[1], p.Normal[2], p.Motion[0], p.Motion[1], 0, p.Direct[0], p.Direct[1], p.Direct[2], p.Indirect[0], p.Indirect[1], p.Indirect[2], p.Emission[0], p.Emission[1], p.Emission[2], p.Albedo[0], p.Albedo[1], p.Albedo[2], p.Roughness, p.Sun, p.Raster[0], p.Raster[1], p.Raster[2]}
+			if f.Denoised != nil {
+				copy(values[27:], c[:])
+				copy(values[:3], f.Denoised[y*f.Width+x][:])
+			}
+			if len(layers.channels) > 0 {
+				layers.sample(f, y*f.Width+x)
+			}
+			for j, i := range order {
+				var bits uint32
+				switch i {
+				case 9:
+					bits = p.Object
+				case countIndex:
+					bits = f.SampleCounts[y*f.Width+x]
+				default:
+					if i >= extra {
+						bits = layers.values[i-extra]
+					} else {
+						bits = math.Float32bits(values[i])
+					}
+				}
+				le.PutUint32(line[(j*f.Width+x)*4:], bits)
+			}
+		}
+	}
+	blocks := (f.Height + block - 1) / block
+	tableAt := int64(header.Len())
+	offsets := make([]byte, blocks*8)
+	offset := tableAt + int64(len(offsets))
+	if zip == nil {
+		for y := range blocks {
+			le.PutUint64(offsets[y*8:], uint64(offset)+uint64(y)*uint64(size+8))
+		}
 	}
 	if _, err := header.WriteTo(w); err != nil {
 		return err
 	}
-	line := make([]byte, size+8)
-	le.PutUint32(line[4:], uint32(size))
-	for y := range f.Height {
-		le.PutUint32(line, uint32(y))
-		for x, p := range f.Pixels[y*f.Width : (y+1)*f.Width] {
-			c := p.Beauty()
-			values := [27]float32{c[0], c[1], c[2], p.Depth, p.Normal[0], p.Normal[1], p.Normal[2], p.Motion[0], p.Motion[1], 0, p.Direct[0], p.Direct[1], p.Direct[2], p.Indirect[0], p.Indirect[1], p.Indirect[2], p.Emission[0], p.Emission[1], p.Emission[2], p.Albedo[0], p.Albedo[1], p.Albedo[2], p.Roughness, p.Sun, p.Raster[0], p.Raster[1], p.Raster[2]}
-			for j, i := range order {
-				bits := math.Float32bits(values[i])
-				if i == 9 {
-					bits = p.Object
-				}
-				le.PutUint32(line[8+(j*f.Width+x)*4:], bits)
+	if err := writeBytes(w, offsets); err != nil {
+		return err
+	}
+	raw := make([]byte, min(f.Height, block)*size)
+	var prefix [8]byte
+	var compressor exrZIP
+	for y := 0; y < f.Height; y += block {
+		count := min(block, f.Height-y)
+		for j := range count {
+			packLine(raw[j*size:(j+1)*size], y+j)
+		}
+		packed := raw[:count*size]
+		if zip != nil {
+			le.PutUint64(offsets[y/block*8:], uint64(offset))
+			var err error
+			packed, err = compressor.pack(packed)
+			if err != nil {
+				return err
 			}
 		}
-		if n, err := w.Write(line); err != nil {
+		le.PutUint32(prefix[:], uint32(y))
+		le.PutUint32(prefix[4:], uint32(len(packed)))
+		if err := writeBytes(w, prefix[:]); err != nil {
 			return err
-		} else if n != len(line) {
-			return io.ErrShortWrite
 		}
+		if err := writeBytes(w, packed); err != nil {
+			return err
+		}
+		offset += 8 + int64(len(packed))
+	}
+	if zip != nil {
+		if _, err := zip.Seek(tableAt, io.SeekStart); err != nil {
+			return err
+		}
+		if err := writeBytes(w, offsets); err != nil {
+			return err
+		}
+		_, err := zip.Seek(offset, io.SeekStart)
+		return err
 	}
 	return nil
+}
+
+func writeBytes(w io.Writer, p []byte) error {
+	n, err := w.Write(p)
+	if err == nil && n != len(p) {
+		return io.ErrShortWrite
+	}
+	return err
+}
+
+type exrZIP struct {
+	tmp []byte
+	out bytes.Buffer
+	z   *zlib.Writer
+}
+
+func (e *exrZIP) pack(raw []byte) ([]byte, error) {
+	if e.z == nil {
+		e.tmp = make([]byte, len(raw))
+		e.z = zlib.NewWriter(&e.out)
+	} else {
+		e.out.Reset()
+		e.z.Reset(&e.out)
+	}
+	// EXR separates even and odd bytes before differencing adjacent
+	// values modulo 256. Leave the first byte unmodified.
+	tmp := e.tmp[:len(raw)]
+	for i := range len(raw) / 2 {
+		tmp[i] = raw[2*i]
+		tmp[len(raw)/2+i] = raw[2*i+1]
+	}
+	for i := len(tmp) - 1; i > 0; i-- {
+		tmp[i] = tmp[i] - tmp[i-1] + 128
+	}
+	if _, err := e.z.Write(tmp); err != nil {
+		return nil, err
+	}
+	if err := e.z.Close(); err != nil {
+		return nil, err
+	}
+	if e.out.Len() >= len(raw) {
+		return raw, nil
+	}
+	return e.out.Bytes(), nil
 }

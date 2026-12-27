@@ -58,6 +58,10 @@ func newRTDeform(m *gfx.MeshData, deltas []uint32, stop *atomic.Bool) *rtDeform 
 // Apply the selected, quantized deltas from morph.wgsl, including target
 // truncation and the sparse block masks. Rays do not use tangents.
 func (v rtVertex) morph(i uint32, deltas []uint32, active []byte) rtVertex {
+	return v.morphSurface(i, deltas, active, nil)
+}
+
+func (v rtVertex) morphSurface(i uint32, deltas []uint32, active []byte, tangent *mgl32.Vec3) rtVertex {
 	snorm := func(x uint32) float32 { return float32(int16(x)) / 32767 }
 	normal := v.normal
 	for len(active) > 0 {
@@ -66,6 +70,7 @@ func (v rtVertex) morph(i uint32, deltas []uint32, active []byte) rtVertex {
 		at := base + i*2
 		scale := math.Float32frombits(binary.LittleEndian.Uint32(active))
 		nscale := math.Float32frombits(binary.LittleEndian.Uint32(active[4:]))
+		tscale := math.Float32frombits(binary.LittleEndian.Uint32(active[8:]))
 		active = active[gpuMorphActiveSize:]
 		if kind != 0 {
 			block, bit := base+(i>>5)*2, uint32(1)<<(i&31)
@@ -81,6 +86,10 @@ func (v rtVertex) morph(i uint32, deltas []uint32, active []byte) rtVertex {
 		}
 		a, b := deltas[at], deltas[at+1]
 		v.pos = v.pos.Add(mgl32.Vec3{snorm(a), snorm(a >> 16), snorm(b)}.Mul(scale))
+		if kind == 3 && tangent != nil {
+			d, e := deltas[at+3], deltas[at+4]
+			*tangent = tangent.Add(mgl32.Vec3{snorm(d), snorm(d >> 16), snorm(e)}.Mul(tscale))
+		}
 		if kind >= 2 {
 			c := deltas[at+2]
 			normal = normal.Add(mgl32.Vec3{snorm(b >> 16), snorm(c), snorm(c >> 16)}.Mul(nscale))
@@ -95,11 +104,18 @@ func (v rtVertex) morph(i uint32, deltas []uint32, active []byte) rtVertex {
 // As in mesh_input.wgsl, use the cofactor of the blended transform for
 // normals. The trace applies the instance transform after interpolation.
 func (v rtVertex) skin(inf gfx.Influence, joints []mgl32.Mat4) rtVertex {
+	return v.skinSurface(inf, joints, nil)
+}
+
+func (v rtVertex) skinSurface(inf gfx.Influence, joints []mgl32.Mat4, tangent *mgl32.Vec3) rtVertex {
 	var m mgl32.Mat4
 	for j, w := range inf.Weights {
 		if w != 0 {
 			m = m.Add(joints[inf.Joints[j]].Mul(w))
 		}
+	}
+	if tangent != nil {
+		*tangent = m.Mat3().Mul3x1(*tangent)
 	}
 	v.pos = m.Mul4x1(v.pos.Vec4(1)).Vec3()
 	x, y, z := m.Col(0).Vec3(), m.Col(1).Vec3(), m.Col(2).Vec3()

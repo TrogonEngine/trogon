@@ -35,6 +35,7 @@ type shared struct {
 	white, whiteLinear, flatNormal gfx.TextureID // 1x1 material defaults
 	brdf                           gfx.TextureID // split-sum BRDF table
 	ltc                            gfx.BufferID  // LTC entries, projector maps, optional ground grid, light images
+	rayProjectors                  []byte
 	images                         lightImages
 	shadowMap                      gfx.TextureID // 2D array: cascades, then spots
 
@@ -123,6 +124,9 @@ func (r *Renderer) createShared() error {
 	if err != nil {
 		return err
 	}
+	if !r.cfg.DisableRayTracing && len(r.cfg.Projectors) != 0 {
+		s.rayProjectors = ltc[ltcSize*ltcSize*16:]
+	}
 	if err = s.ground.init(r, len(ltc)); err != nil {
 		return err
 	}
@@ -163,7 +167,7 @@ func (r *Renderer) createShared() error {
 		{&s.capCube, gfx.TextureDesc{Label: "capture", Width: size, Height: size, Format: hdrFormat, Usage: rt,
 			Dimension: gfx.TextureDimCube, Tag: gfx.MemProbe}},
 		{&s.capDepth, gfx.TextureDesc{Label: "capture.depth", Width: size, Height: size, Format: gfx.DepthFormatDefault,
-			Usage: gfx.TextureRenderTarget, Tag: gfx.MemProbe}},
+			Usage: gfx.TextureRenderTarget | gfx.TextureSampled, Tag: gfx.MemProbe}},
 		{&s.dummyCube, gfx.TextureDesc{Label: "dummy-cube", Width: 1, Height: 1, Format: hdrFormat,
 			Usage: gfx.TextureSampled, Dimension: gfx.TextureDimCube, Tag: gfx.MemProbe}},
 	} {

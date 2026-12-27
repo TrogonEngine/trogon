@@ -5,22 +5,35 @@
 // pixel shows exactly one texel. It draws after tone mapping and tests
 // its own depth against the view's scene depth, so geometry in front of
 // the panel hides it. Feature key: LINEAR_OUT decodes the image's sRGB
-// colour for outputs that encode sRGB themselves.
+// colour, for outputs that encode sRGB themselves and for HDR.
 //
 // trogon.worldui.probe writes the scene depth under one pixel to a 1x1
 // RGBA8 target, as the four bytes of its f32 bits, for pointer input to
 // test against the same depth the panel is drawn against.
 
 #include "frame.wgsl"
+#include "overlay_color.wgsl"
 
 @group(1) @binding(0) var scene_depth: texture_depth_2d;
 
 // scene_z is the reverse-Z scene depth under output pixel p. The depth
-// target is at the internal resolution; the output may be larger.
+// target is at the internal resolution; the output may be larger. With
+// temporal anti-aliasing the depth has another jitter in each frame, so a
+// neighbouring texel may be the one that belongs to p. The farthest is taken
+// then, as overlay_depth.wgsl does, or a wall seen at a flat angle would come
+// through a panel close to it.
 fn scene_z(p: vec2<f32>) -> f32 {
     let last = vec2<i32>(frame.viewport.xy) - vec2<i32>(1);
-    let q = clamp(vec2<i32>(floor(p) * frame.viewport.xy * frame.output_size.zw), vec2<i32>(0), last);
-    return textureLoad(scene_depth, q, 0);
+    let q = vec2<i32>(floor(p) * frame.viewport.xy * frame.output_size.zw);
+    let j = abs(frame.temporal_jitter);
+    if (j.x + j.y + j.z + j.w == 0.0) { return textureLoad(scene_depth, clamp(q, vec2<i32>(0), last), 0); }
+    var far = 1.0;
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            far = min(far, textureLoad(scene_depth, clamp(q + vec2<i32>(x, y), vec2<i32>(0), last), 0));
+        }
+    }
+    return far;
 }
 
 @group(2) @binding(0) var panel: texture_2d<f32>;
@@ -38,14 +51,10 @@ fn vs_panel(@builtin(vertex_index) i: u32, @location(0) center: vec3<f32>,
     if (i == 2u || i == 3u || i == 5u) { corner.y = 1.0; }
     var out: PanelOut;
     out.clip = frame.view_proj * vec4<f32>(center + right * corner.x + up * corner.y, 1.0);
+    // The frame is resolved already, so the panel must not move with the jitter.
+    out.clip -= vec4<f32>(frame.temporal_jitter.xy * out.clip.w, 0.0, 0.0);
     out.uv = vec2<f32>(0.5 + 0.5 * corner.x, 0.5 - 0.5 * corner.y);
     return out;
-}
-
-fn linear(c: vec3<f32>) -> vec3<f32> {
-    let lo = c / 12.92;
-    let hi = pow((c + vec3<f32>(0.055)) / 1.055, vec3<f32>(2.4));
-    return select(hi, lo, c <= vec3<f32>(0.04045));
 }
 
 @fragment
@@ -61,7 +70,7 @@ fn fs_panel(in: PanelOut) -> @location(0) vec4<f32> {
     }
     var rgb = c.rgb / c.a; // the image is premultiplied
 #ifdef LINEAR_OUT
-    rgb = linear(rgb);
+    rgb = overlay_color(from_srgb(rgb));
 #endif
     return vec4<f32>(rgb, c.a);
 }

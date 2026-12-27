@@ -54,6 +54,7 @@ type triangle struct {
 	source                      int
 	material, uv                uint32
 	opacity, cutoff             float32
+	channels                    uint8
 }
 type node struct {
 	lo, hi                       mgl32.Vec3
@@ -467,7 +468,7 @@ func (s *Scene) appendMesh(p *gfx.FramePacket, item *part, model int) error {
 			uv += uint32(j) * 2
 		}
 		s.scratch = append(s.scratch, triangle{a: a, e1: e1, e2: e2, albedo: albedo, emission: params.Emissive,
-			material: material, uv: uv, opacity: opacity, cutoff: threshold})
+			material: material, uv: uv, opacity: opacity, cutoff: threshold, channels: in.Channels})
 	}
 	return nil
 }

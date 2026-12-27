@@ -23,18 +23,19 @@ type temporalCamera struct {
 }
 
 type temporalTargets struct {
-	layers         temporalLayers
-	adapterFrame   TemporalDispatch
-	generated      gfx.TextureID
-	generatedFrame uint64
-	velocity       gfx.TextureID
-	base, sums     gfx.TextureID
-	merge          gfx.BindGroupID
-	blur           [2]motionLens
-	frames         [2]temporalFrame
-	last, next     temporalCamera
-	write          int
-	encoded        bool
+	layers          temporalLayers
+	adapterFrame    TemporalDispatch
+	generated       gfx.TextureID
+	generatedFrame  uint64
+	generatedFormat gfx.TextureFormat
+	velocity        gfx.TextureID
+	base, sums      gfx.TextureID
+	merge           gfx.BindGroupID
+	blur            [2]motionLens
+	frames          [2]temporalFrame
+	last, next      temporalCamera
+	write           int
+	encoded         bool
 }
 
 func temporalKey() gfx.PipelineKey { return fullscreenKey(temporalShader, 0, hdrFormat) }

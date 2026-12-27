@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/signal"
 	"runtime"
 	"time"
 
 	"github.com/trogonengine/trogon"
+	"github.com/trogonengine/trogon/agents/attach"
 	"github.com/trogonengine/trogon/assets"
 	"github.com/trogonengine/trogon/cmd/newgame/template/game"
 	"github.com/trogonengine/trogon/core"
@@ -46,6 +48,8 @@ func main() {
 	seconds := flag.Float64("seconds", 0, "quit after this many seconds (0: run until closed)")
 	dir := flag.String("mods-dir", "", "mod folder (default: mods beside the executable)")
 	menu := flag.Bool("mod-menu", false, "open the F1 mod menu on launch")
+	agents := flag.String("agent", "", "let an agent play: folder for its socket and token (needs a build with -tags agentapi)")
+	blind := flag.Bool("no-window", false, "with -agent: run without a window")
 	noMods := flag.Bool("no-mods", false, "ignore all mods for this launch")
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: %s [flags] [saves | mods [list|verify|install|enable|enable-tree|disable|order|reset|schema|records|refs|conflicts|profile|fingerprint|lock|check|sync|patch|bundle|unpack%s]]\n", os.Args[0], extraCommands)
@@ -72,7 +76,14 @@ func main() {
 		return
 	}
 	g := &game.Game{SaveSlot: *slot, LoadBackup: *backup, LootSeed: *seed}
-	if err := run(g, time.Duration(*seconds*float64(time.Second)), *dir, *savesDir, *noMods, *menu, *follow); err != nil {
+	if *agents != "" && *blind {
+		if err := runBlind(g, *agents, *dir, *savesDir, *noMods); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if err := run(g, time.Duration(*seconds*float64(time.Second)), *dir, *savesDir, *noMods, *menu, *follow, *agents); err != nil {
 		slog.Error("the game stopped", "error", err)
 		_ = window.ShowError("My game", err.Error())
 		os.Exit(1)
@@ -97,9 +108,9 @@ func listSaves(dir string) error {
 	return err
 }
 
-func run(g *game.Game, limit time.Duration, dir, savesDir string, noMods, showMenu, follow bool) error {
+func run(g *game.Game, limit time.Duration, dir, savesDir string, noMods, showMenu, follow bool, agents string) error {
 	meshes := assets.NewMemSource()
-	for _, b := range testscene.Assets() {
+	for _, b := range append(testscene.Assets(), looks()...) {
 		if err := meshes.Put(b); err != nil {
 			return err
 		}
@@ -129,6 +140,13 @@ func run(g *game.Game, limit time.Duration, dir, savesDir string, noMods, showMe
 		menu.Visible = showMenu
 		plugins = append(plugins, modruntime.NewPlugin(options), menu)
 	}
+	if agents != "" {
+		p, err := attach.New(attach.Config{Dir: agents, Window: true, Plays: game.Plays, Logger: slog.Default()})
+		if err != nil {
+			return err
+		}
+		plugins = append(plugins, p)
+	}
 	app := core.NewApp(plugins...)
 	if err := trogon.ParallelSystems(app, 0); err != nil {
 		return err
@@ -137,4 +155,22 @@ func run(g *game.Game, limit time.Duration, dir, savesDir string, noMods, showMe
 		time.AfterFunc(limit, app.RequestQuit)
 	}
 	return win.Drive(context.Background(), app)
+}
+
+// runBlind runs the rules alone. Time passes only while the agent plays.
+func runBlind(g *game.Game, agents, dir, savesDir string, noMods bool) error {
+	p, err := attach.New(attach.Config{Dir: agents, Plays: game.Plays, Logger: slog.Default()})
+	if err != nil {
+		return err
+	}
+	plugins := []core.Plugin{g, p}
+	if g.SaveSlot != "" {
+		plugins = append(plugins, saves.NewPlugin(game.SaveConfig(savesDir)))
+	}
+	if !noMods {
+		plugins = append(plugins, modruntime.NewPlugin(optionsFor(dir)))
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	return attach.Drive(ctx, trogon.NewSimulation(plugins...), p)
 }

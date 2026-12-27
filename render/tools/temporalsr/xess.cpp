@@ -52,19 +52,6 @@ struct XeSS : Images {
     ~XeSS() { if (context) xessDestroyContext(context); }
 };
 
-// The startup lock spans the query and the subsequent vkCreate* call.
-template<class Info>
-void addExtensions(Info& info, uint32_t count, const char* const* names) {
-    static std::vector<const char*> merged;
-    merged.clear();
-    for (uint32_t j=0; j<info.enabledExtensionCount; ++j) merged.push_back(info.ppEnabledExtensionNames[j]);
-    for (uint32_t j=0; j<count; ++j) {
-        auto match = [&](const char* current) {return !std::strcmp(current,names[j]);};
-        if (std::none_of(merged.begin(),merged.end(),match)) merged.push_back(names[j]);
-    }
-    info.enabledExtensionCount = uint32_t(merged.size());
-    info.ppEnabledExtensionNames = merged.data();
-}
 }
 
 EXPORT int trogon_xess_requirements(void* createInfo, uint64_t gpu, uint64_t instance) try {

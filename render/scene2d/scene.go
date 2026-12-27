@@ -47,6 +47,11 @@ type Sprite struct {
 	// Bevel is the width of the rounded edge, in world units, and Shine how
 	// strong the highlights are, from 0 to 1.
 	Bevel, Shine float32
+	// Glow is how strongly the sprite's own picture shines beyond its edges,
+	// as a lamp, a spell or a neon sign: 0 is none and 1 to 4 are usual.
+	// Sprites and tiles in front of it cover its glow, but not what reaches
+	// over them. It lights nothing: add a light for that.
+	Glow float32
 }
 
 // Camera maps world units to pixels: pixel = Offset + world * Scale.
@@ -116,7 +121,7 @@ func (s *Scene) Quads(dst []Quad) []Quad {
 		sp := &s.Sprites[i]
 		if r := s.camera(sp).Pixels(sp.Rect); !r.Empty() {
 			dst = append(dst, Quad{Art: sp.Art, Rect: r, Color: sp.Color, Layer: sp.Layer, Light: sp.Light,
-				Height: sp.Height * s.Camera.Scale, Bevel: sp.Bevel * s.Camera.Scale, Shine: sp.Shine})
+				Height: sp.Height * s.Camera.Scale, Bevel: sp.Bevel * s.Camera.Scale, Shine: sp.Shine, Glow: sp.Glow})
 		}
 	}
 	return dst

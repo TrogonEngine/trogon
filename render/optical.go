@@ -31,6 +31,9 @@ func (r *Renderer) canAccumulate(p *gfx.FramePacket) bool {
 }
 
 func (r *Renderer) drawOptical(ctx *gfx.PassContext) error {
+	if r.frame.OpticalBlend > 1 {
+		return r.drawPanes(ctx)
+	}
 	t, c := r.cur, ctx.Cmds
 	var err error
 	if t.optical == 0 {
@@ -72,7 +75,7 @@ func (r *Renderer) drawOptical(ctx *gfx.PassContext) error {
 		}
 		c.SetPipeline(pipe)
 		c.SetBindGroup(1, r.groupFor(t, mat, t.transparentGroup))
-		c.SetBindGroup(2, mat.colorGroup(false))
+		c.SetBindGroup(2, mat.group)
 		mode := drawDirect
 		if r.resident.indirect(b) {
 			mode = drawCulled

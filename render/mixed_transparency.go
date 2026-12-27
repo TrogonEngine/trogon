@@ -238,7 +238,8 @@ func (b *mixedBuffers) replay(r *Renderer, ctx *gfx.PassContext) (bool, error) {
 
 func (s *mixedTransparency) eligible(r *Renderer, ctx *gfx.PassContext, n int) bool {
 	limit := min(r.limits.MaxComputeWorkgroupsPerDimension, 1<<32-1)
-	if n < gpuCasterMinBatch || !r.resident.stream.enabled || r.resident.sortActive || s.failed ||
+	// Indirect firstInstance indices assume a uniform instance stride.
+	if r.compactQuads || n < gpuCasterMinBatch || !r.resident.stream.enabled || r.resident.sortActive || s.failed ||
 		!r.cameraSortSupported() ||
 		uint64(len(ctx.Packet.Instances))+uint64(len(r.quadLayers)) > 1<<32 ||
 		uint64(n) > uint64(r.instCap) || n > int(^uint(0)>>1)/64 {
@@ -528,7 +529,7 @@ func (buf *mixedBuffers) draw(r *Renderer, ctx *gfx.PassContext, groups []mixedG
 			c.DrawIndirect(buf.args, offset)
 		} else {
 			c.SetBindGroup(1, r.groupFor(r.cur, g.mat, r.cur.transparentGroup))
-			c.SetBindGroup(2, g.mat.colorGroup(false))
+			c.SetBindGroup(2, g.mat.group)
 			r.bindShape(r.blended[g.index], g.mesh)
 			c.SetVertexBuffer(0, g.mesh.vbuf, 0)
 			c.SetVertexBuffer(1, buf.output, vertexOffset)

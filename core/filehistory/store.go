@@ -52,13 +52,21 @@ type entry struct {
 	Hash string      `json:"hash,omitempty"`
 }
 
+type object struct {
+	size int64
+	refs int // current paths with these contents
+}
+
 type store struct {
 	lock    *core.InstanceLock
 	dir     string
 	journal *os.File
-	objects map[string]int64 // hash to size
-	bytes   int64
-	fresh   bool // no scan has finished in it
+	same    int // kindSame entries since the last compaction
+	objects map[string]object
+	sizes   map[int64]int // current objects of each size
+	bytes   int64         // all objects
+	current int64         // objects still needed after dropping all old versions
+	fresh   bool          // no scan has finished in it
 }
 
 // open reads the store, or creates it.
@@ -83,7 +91,7 @@ func (l *Log) open() error {
 	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("*\n"), 0o600); err != nil {
 		return err
 	}
-	s := &store{dir: dir, objects: map[string]int64{}}
+	s := &store{dir: dir, objects: map[string]object{}, sizes: map[int64]int{}}
 	// Two engines would write over each other's journal.
 	if s.lock, err = core.LockInstance(dir); err != nil {
 		return err
@@ -108,7 +116,7 @@ func (l *Log) load(s *store) error {
 		if err != nil {
 			return err
 		}
-		s.objects[d.Name()] = info.Size()
+		s.objects[d.Name()] = object{size: info.Size()}
 		s.bytes += info.Size()
 		return nil
 	})
@@ -120,7 +128,7 @@ func (l *Log) load(s *store) error {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	valid, err := l.replay(data, s.objects)
+	valid, err := l.replay(data, s)
 	if err != nil {
 		return err
 	}
@@ -143,7 +151,7 @@ const kindReady = "ready"
 
 // replay reads the journal and returns the length of its whole lines, or 0
 // for a journal that has to start over.
-func (l *Log) replay(data []byte, objects map[string]int64) (int, error) {
+func (l *Log) replay(data []byte, s *store) (int, error) {
 	end := bytes.LastIndexByte(data, '\n') + 1
 	lines := bytes.SplitAfter(data[:end], []byte("\n"))
 	if end == 0 {
@@ -168,7 +176,7 @@ func (l *Log) replay(data []byte, objects map[string]int64) (int, error) {
 			return 0, fmt.Errorf("line %d of the journal: %w", i+2, err)
 		}
 		f := file{exists: e.Kind != Deleted, size: e.Size, mod: e.Mod, perm: e.Perm, hash: e.Hash}
-		if _, ok := objects[f.hash]; !ok {
+		if _, ok := s.objects[f.hash]; !ok {
 			f.hash = "" // someone removed it
 		}
 		switch e.Kind {
@@ -178,6 +186,7 @@ func (l *Log) replay(data []byte, objects map[string]int64) (int, error) {
 		case kindBase:
 			base[e.Path] = f
 		case kindSame:
+			s.same++
 			restamp(records, base, e.Path, f)
 		case Added, Edited, Deleted:
 			if newest++; e.Seq != newest {
@@ -198,6 +207,9 @@ func (l *Log) replay(data []byte, objects map[string]int64) (int, error) {
 	}
 	l.id, l.since, l.newest = h.ID, h.Since, newest
 	l.known, l.base, l.records = known, base, records
+	for _, f := range known {
+		s.ref(f.hash, 1)
+	}
 	return end, nil
 }
 
@@ -217,6 +229,9 @@ func (s *store) append(e entry, f file) error {
 		return err
 	}
 	_, err = s.journal.Write(append(b, '\n'))
+	if err == nil && e.Kind == kindSame {
+		s.same++
+	}
 	return err
 }
 
@@ -264,7 +279,8 @@ func (l *Log) compact(s *store) error {
 	if s.journal, err = os.OpenFile(name, os.O_WRONLY|os.O_APPEND, 0o600); err != nil {
 		return err
 	}
-	for hash, size := range s.objects {
+	s.same = 0
+	for hash, obj := range s.objects {
 		if needed[hash] {
 			continue
 		}
@@ -272,36 +288,79 @@ func (l *Log) compact(s *store) error {
 			return err
 		}
 		delete(s.objects, hash)
-		s.bytes -= size
+		s.bytes -= obj.size
 	}
 	return nil
 }
 
 func (s *store) object(hash string) string { return filepath.Join(s.dir, "objects", hash[:2], hash) }
 
+// ref counts shared contents once against the byte limit.
+func (s *store) ref(hash string, delta int) {
+	if hash == "" {
+		return
+	}
+	obj := s.objects[hash]
+	if obj.refs == 0 {
+		s.current += obj.size
+		s.sizes[obj.size]++
+	}
+	obj.refs += delta
+	if obj.refs == 0 {
+		s.current -= obj.size
+		s.sizes[obj.size]--
+		if s.sizes[obj.size] == 0 {
+			delete(s.sizes, obj.size)
+		}
+	}
+	s.objects[hash] = obj
+}
+
 // put keeps the contents of a file and returns their hash. With sync they
 // survive a power failure.
-func (s *store) put(root *os.Root, p string, maxFile int64, sync bool) (string, error) {
+func (l *Log) put(root *os.Root, p string, size int64, sync bool) (string, error) {
+	if size > l.cfg.MaxFile {
+		return "", fmt.Errorf("%d bytes, over the limit of %d for one file", size, l.cfg.MaxFile)
+	}
+	s := l.store
+	room := l.cfg.MaxBytes - s.current
+	if old := s.objects[l.known[p].hash]; old.refs == 1 {
+		room += old.size
+	}
 	src, err := root.Open(p)
 	if err != nil {
 		return "", err
 	}
 	defer src.Close()
+	sum := sha256.New()
+	if size > room {
+		// No new object fits. Check for a duplicate without writing a copy.
+		if size <= l.cfg.MaxBytes && s.sizes[size] > 0 {
+			n, err := io.Copy(sum, io.LimitReader(src, size+1))
+			if err != nil {
+				return "", err
+			}
+			hash := hex.EncodeToString(sum.Sum(nil))
+			if n == size && s.objects[hash].refs > 0 {
+				return hash, nil
+			}
+		}
+		return "", fmt.Errorf("the files need over %d bytes, the limit of the store", l.cfg.MaxBytes)
+	}
 	tmp, err := os.CreateTemp(filepath.Join(s.dir, "objects"), "tmp-*")
 	if err != nil {
 		return "", err
 	}
 	defer os.Remove(tmp.Name()) // fails once it is renamed
-	sum := sha256.New()
-	n, err := io.Copy(io.MultiWriter(tmp, sum), io.LimitReader(src, maxFile+1))
+	n, err := io.Copy(io.MultiWriter(tmp, sum), io.LimitReader(src, size+1))
 	if sync {
 		err = errors.Join(err, tmp.Sync())
 	}
 	if err = errors.Join(err, tmp.Close()); err != nil {
 		return "", err
 	}
-	if n > maxFile {
-		return "", fmt.Errorf("over the limit of %d bytes for one file", maxFile)
+	if n != size {
+		return "", errors.New("file changed size while being read")
 	}
 	hash := hex.EncodeToString(sum.Sum(nil))
 	if _, ok := s.objects[hash]; ok {
@@ -314,7 +373,7 @@ func (s *store) put(root *os.Root, p string, maxFile int64, sync bool) (string, 
 	if err := os.Rename(tmp.Name(), name); err != nil {
 		return "", err
 	}
-	s.objects[hash] = n
+	s.objects[hash] = object{size: n}
 	s.bytes += n
 	return hash, nil
 }

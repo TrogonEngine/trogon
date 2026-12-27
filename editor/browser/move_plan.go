@@ -2,6 +2,7 @@ package browser
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
@@ -51,7 +52,32 @@ func ReviewMove(ctx context.Context, root *os.Root, from, to string) (MovePlan, 
 	if err != nil {
 		return MovePlan{}, err
 	}
+	if err := apart(work.Links, []Moved{{from, to}}); err != nil {
+		return MovePlan{}, err
+	}
 	return work.MovePlan, nil
+}
+
+// apart refuses moves that part a screen from a picture it shows. A screen opens
+// only what is in its own folder and those below it.
+func apart(links []Binding, moves []Moved) error {
+	to := map[string]string{}
+	for _, m := range moves {
+		to[m.From] = m.To
+	}
+	reaches := func(screen, file string) bool {
+		dir := path.Dir(screen)
+		return dir == "." || strings.HasPrefix(file, dir+"/")
+	}
+	for _, l := range links {
+		if !strings.EqualFold(path.Ext(l.From), ".screen") || !reaches(l.From, l.Target) {
+			continue
+		}
+		if !reaches(cmp.Or(to[l.From], l.From), cmp.Or(to[l.Target], l.Target)) {
+			return fmt.Errorf("%s shows %s, and a screen finds pictures only in its own folder. Move them together", l.From, path.Base(l.Target))
+		}
+	}
+	return nil
 }
 
 func planMove(ctx context.Context, root *os.Root, from, to string) (*moveWork, error) {
@@ -222,6 +248,9 @@ func replaceLinks(name string, data []byte, changes []replacement) ([]byte, erro
 func ConfirmMove(ctx context.Context, root *os.Root, from, to, token string) error {
 	w, err := planMove(ctx, root, from, to)
 	if err != nil {
+		return err
+	}
+	if err := apart(w.Links, []Moved{{from, to}}); err != nil {
 		return err
 	}
 	if w.Token != token {

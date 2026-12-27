@@ -460,6 +460,9 @@ func (r *Renderer) encodePathLights(dst []byte, lights []gfx.Light) []byte {
 		}
 		var g gpuLight
 		encodeLight(&g, l, radius)
+		// The picture index is also in DirectionType. Here the entire
+		// fourth colour component belongs to the source radius.
+		g.ColorShadow[3] = radius
 		g.Encode(dst[i*gpuLightSize:])
 	}
 	return dst
@@ -756,7 +759,7 @@ func (r *Renderer) traceGroup(t *viewTargets, slots *[2]rayTraceGroup, surface g
 	if err != nil {
 		return 0, err
 	}
-	b := rtComputeBindings{CloudShadeMap: r.cloudShade(), RtPreviousHdr: surface, RtPreviousDepth: r.shared.whiteLinear, RtPreviousRefl: r.shared.whiteLinear,
+	b := rtComputeBindings{RtVelocity: r.shared.whiteLinear, CloudShadeMap: r.cloudShade(), RtPreviousHdr: surface, RtPreviousDepth: r.shared.whiteLinear, RtPreviousRefl: r.shared.whiteLinear,
 		RtLights: lights, GiProbes: probes, RtCoverage: s.coverage.buffer, RtDepth: t.depth, BlasNodes: s.blasNodes, BlasTris: s.blasTris,
 		TlasNodes: s.tlasNodes, RtInstances: s.instances, RtOut: out, RtIrradiance: r.shared.envSpec, RtSampler: r.shared.clampSampler}
 	id, err := r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "light.trace", Layout: r.lay.rtCompute, Entries: b.entries()})

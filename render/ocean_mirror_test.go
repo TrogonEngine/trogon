@@ -169,3 +169,73 @@ func TestChannelReflection(t *testing.T) {
 		t.Fatal("flat water captured twice")
 	}
 }
+
+func TestVulkanOceanLampShadows(t *testing.T) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("requires Vulkan")
+	}
+	for _, paged := range []bool{false, true} {
+		s := newStage(t, 128, 64, Config{AntiAliasing: AAOff, DisableRayTracing: true, VirtualShadows: paged})
+		o, err := s.r.NewOcean(OceanConfig{ReflectionSize: 128, Grid: 64, Radius: 70, Amplitude: .05})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer o.Close()
+		p := s.p
+		p.Environment.Intensity = .00001
+		s.look(mgl32.Vec3{0, 1.6, 0}, mgl32.Vec3{0, 0, -6})
+		s.put(testscene.CubeMesh(), matte(.9), mgl32.Vec3{0, 1.1, -6}, mgl32.Vec3{2, 2, .2})
+		p.Instances[0].ReflectInWater = true
+		s.put(testscene.CubeMesh(), matte(.1), mgl32.Vec3{0, 1.1, -4}, mgl32.Vec3{2, 2, .2})
+		p.Lights = []gfx.Light{{Position: mgl32.Vec3{0, 1, -2.5}, Intensity: 45, Range: 10, Color: mgl32.Vec3{1, 0, 0}, Shadows: true}}
+		if err = o.Append(p, OceanFrame{}); err != nil {
+			t.Fatal(err)
+		}
+		mat, _ := s.r.material(o.mat)
+		read := func(x float32) float32 {
+			p.Instances[1].Transform[12] = x
+			s.settle(2)
+			raw := make([]byte, 128*64*8)
+			if err := s.r.dev.ReadTextureRegion(mat.mirror.color, 128, 64, raw); err != nil {
+				t.Fatal(err)
+			}
+			var red float32
+			for j := 0; j < len(raw); j += 8 {
+				red += halfValue(raw[j:])
+			}
+			return red
+		}
+		open, blocked := read(6), read(0)
+		p.Lights[0].Shadows = false
+		control := read(0)
+		t.Logf("paged %v red energy %.2f blocked %.2f disabled %.2f", paged, open, blocked, control)
+		if min(open, control) < 10 || blocked > .2*min(open, control) {
+			t.Fatal("mirror shadow missing or retained")
+		}
+	}
+}
+
+func TestRiverPlaneContact(t *testing.T) {
+	f := OceanFrame{Channel: []WaterNode{{Center: mgl32.Vec2{0, -12}, Level: 2, Width: 3}, {Center: mgl32.Vec2{0, -8}, Level: .75, Width: 3}, {Center: mgl32.Vec2{2, -4}, Width: 3}}}
+	_, planes := channelPlanes(f)
+	for i, plane := range planes {
+		for _, z := range []float32{0, -2, -3} {
+			frame := gpuFrame{CameraPos: mgl32.Vec4{0, 4, z, 1}, View: mgl32.LookAtV(mgl32.Vec3{0, 4, z}, mgl32.Vec3{0, 0, -8}, mgl32.Vec3{0, 1, 0}), Proj: gfx.PerspectiveReverseZ(1, 2, .1)}
+			main := frame.Proj.Mul4(frame.View)
+			reflectSlope(&frame, 0, 256, plane)
+			for _, node := range f.Channel[1-i : 3-i] {
+				base := mgl32.Vec4{node.Center[0], node.Level, node.Center[1], 1}
+				clip := frame.ViewProj.Mul4x1(base)
+				p := main.Mul4x1(base)
+				if mgl32.Abs(clip[2]-clip[3]) > 1e-4 || mgl32.Abs(clip[0]-p[0]*mirrorScale) > 1e-4 || mgl32.Abs(clip[1]-p[1]*mirrorScale) > 1e-4 {
+					t.Fatal("pillar moved off waterline", node, clip, p)
+				}
+				base[1] -= .1
+				below := frame.ViewProj.Mul4x1(base)
+				if below[2] <= below[3] {
+					t.Fatal("submerged part visible")
+				}
+			}
+		}
+	}
+}

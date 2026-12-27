@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/saves"
 	"github.com/trogonengine/trogon/mods/actors"
@@ -66,6 +67,8 @@ type modRules struct {
 	timers  *timers.Simulation
 	poses   *poses.Simulation
 	session *manager.Session
+	log     agent.PlayLog // what agents hear of
+	now     uint64
 }
 
 // ModOptions describes the same contract to the simulation, CLI and host UI.
@@ -284,6 +287,9 @@ func (r *modRules) tick(tick uint64, shift bool) {
 func (r *modRules) emit(event string) { r.emitAt(event, "") }
 
 func (r *modRules) emitAt(event, id string) {
+	if event != "tick" {
+		r.log.Add(r.now, event, id)
+	}
 	if r.manager == nil {
 		return
 	}

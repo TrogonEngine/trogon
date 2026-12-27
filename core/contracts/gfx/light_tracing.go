@@ -42,6 +42,9 @@ type LightTracing struct {
 // Caustics configures light focused by glass and polished metal onto matte
 // surfaces. The zero value is off. It needs [Environment.RayTracing].
 type Caustics struct {
+	// Emissive and Sky add rigid mesh emitters and environment radiance
+	// to the sources that compete for the photon budget.
+	Emissive, Sky bool
 	// Photons is the budget per view and frame, up to 1<<20. Zero turns
 	// caustics off.
 	Photons uint32

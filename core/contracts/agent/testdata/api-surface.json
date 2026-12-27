@@ -24,6 +24,13 @@
     "logs.tail": "access=3 mutates=false",
     "perf.hitch": "access=3 mutates=false",
     "perf.stats": "access=3 mutates=false",
+    "play.back": "access=5 mutates=true",
+    "play.do": "access=5 mutates=true",
+    "play.look": "access=3 mutates=false",
+    "play.mark": "access=5 mutates=false",
+    "play.release": "access=5 mutates=true",
+    "play.save": "access=5 mutates=true",
+    "play.try": "access=5 mutates=true",
     "scene.reload": "access=4 mutates=true",
     "schema.commands": "access=3 mutates=false",
     "schema.components": "access=3 mutates=false",
@@ -114,6 +121,13 @@
     "MethodLogsTail": "\"logs.tail\"",
     "MethodPerfHitch": "\"perf.hitch\"",
     "MethodPerfStats": "\"perf.stats\"",
+    "MethodPlayBack": "\"play.back\"",
+    "MethodPlayDo": "\"play.do\"",
+    "MethodPlayLook": "\"play.look\"",
+    "MethodPlayMark": "\"play.mark\"",
+    "MethodPlayRelease": "\"play.release\"",
+    "MethodPlaySave": "\"play.save\"",
+    "MethodPlayTry": "\"play.try\"",
     "MethodSceneReload": "\"scene.reload\"",
     "MethodSchemaCommands": "\"schema.commands\"",
     "MethodSchemaComponents": "\"schema.components\"",
@@ -157,6 +171,10 @@
     "OpSpawn": "\"spawn\"",
     "PivotCenter": "\"center\"",
     "PivotEach": "\"each\"",
+    "PlayDone": "\"done\"",
+    "PlayEnded": "\"event\"",
+    "PlayTime": "\"time\"",
+    "PlayUnmet": "\"unmet\"",
     "PredEq": "\"eq\"",
     "PredExists": "\"exists\"",
     "PredGe": "\"ge\"",
@@ -647,6 +665,127 @@
       "engine": "agent.EngineStats",
       "frames": "[]perf.FrameStats,omitempty",
       "stats": "perf.Stats"
+    },
+    "PlayAction": {
+      "name": "string",
+      "off": "bool,omitempty"
+    },
+    "PlayBackParams": {
+      "mark": "string"
+    },
+    "PlayDoParams": {
+      "film": "int,omitempty",
+      "picture": "bool,omitempty",
+      "see": "[]string,omitempty",
+      "steps": "[]agent.PlayStep",
+      "stop": "[]string,omitempty",
+      "width": "int,omitempty"
+    },
+    "PlayEvent": {
+      "detail": "string,omitempty",
+      "name": "string",
+      "tick": "uint64"
+    },
+    "PlayKnob": {
+      "About": "string",
+      "Get": "func() float64",
+      "Max": "float64",
+      "Min": "float64",
+      "Name": "string",
+      "Set": "func(float64)"
+    },
+    "PlayKnobValue": {
+      "about": "string,omitempty",
+      "max": "float64",
+      "min": "float64",
+      "name": "string",
+      "value": "float64"
+    },
+    "PlayLog": {},
+    "PlayLookParams": {
+      "picture": "bool,omitempty",
+      "see": "[]string,omitempty",
+      "width": "int,omitempty"
+    },
+    "PlayPlan": {
+      "steps": "[]agent.PlayStep",
+      "stop": "[]string,omitempty"
+    },
+    "PlayResult": {
+      "(Meta)": "embedded",
+      "about": "string,omitempty",
+      "actions": "[]agent.PlayAction,omitempty",
+      "dropped": "string,omitempty",
+      "ended": "string,omitempty",
+      "events": "[]agent.PlayEvent,omitempty",
+      "film": "[]uint64,omitempty",
+      "height": "int,omitempty",
+      "held": "[]string,omitempty",
+      "knobs": "[]agent.PlayKnobValue,omitempty",
+      "mark": "string,omitempty",
+      "missed": "uint64,omitempty",
+      "note": "string,omitempty",
+      "png": "[]uint8,omitempty",
+      "ran": "int,omitempty",
+      "state": "jsontext.Value,omitempty",
+      "steps": "int,omitempty",
+      "tick": "uint64",
+      "tick_rate": "int,omitempty",
+      "width": "int,omitempty"
+    },
+    "PlaySaveParams": {
+      "expect": "[]agent.PlayTest",
+      "name": "string",
+      "replace": "bool,omitempty"
+    },
+    "PlaySaveResult": {
+      "(Meta)": "embedded",
+      "path": "string",
+      "steps": "int"
+    },
+    "PlayStep": {
+      "hold": "[]string,omitempty",
+      "look": "*[2]float32,omitempty",
+      "move": "*[2]float32,omitempty",
+      "point": "*[2]float32,omitempty",
+      "scroll": "*[2]float32,omitempty",
+      "tap": "[]string,omitempty",
+      "text": "string,omitempty",
+      "ticks": "int,omitempty",
+      "tune": "map[string]float64,omitempty",
+      "turn": "*[2]float32,omitempty",
+      "until": "*agent.PlayTest,omitempty"
+    },
+    "PlayTest": {
+      "at": "string",
+      "op": "string",
+      "value": "jsontext.Value"
+    },
+    "PlayTried": {
+      "ended": "string",
+      "events": "[]agent.PlayEvent,omitempty",
+      "note": "string,omitempty",
+      "ran": "int",
+      "state": "jsontext.Value",
+      "steps": "int"
+    },
+    "PlayTryParams": {
+      "plans": "[]agent.PlayPlan",
+      "see": "[]string,omitempty"
+    },
+    "PlayTryResult": {
+      "(Meta)": "embedded",
+      "tick": "uint64",
+      "tried": "[]agent.PlayTried"
+    },
+    "Playable": {
+      "About": "string",
+      "Controls": "*core.ActionMap",
+      "Events": "*agent.PlayLog",
+      "Knobs": "[]agent.PlayKnob",
+      "Mark": "func() (func() error, error)",
+      "Overlay": "func() *image.RGBA",
+      "See": "func() interface {}"
     },
     "Precondition": {
       "entity": "uuid.UUID",

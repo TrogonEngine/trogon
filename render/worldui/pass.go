@@ -28,7 +28,8 @@ const (
 
 // Pass draws the panels on every view at [gfx.PassOverlay], after tone
 // mapping: their texels are not lit, tone mapped or filtered, so a pixel
-// shows exactly one texel's colour. Each pixel is tested against the
+// shows exactly one texel's colour. On an HDR output white has the UI
+// luminance of the display. Each pixel is tested against the
 // view's scene depth (reverse-Z, from the depth prepass), so it needs the
 // renderer's built-in passes. Panels do not write depth; nearer panels
 // draw over farther ones.
@@ -116,8 +117,8 @@ func (p *Pass) register() error {
 // PanelKey is the panel pipeline on an output of format out.
 func PanelKey(out gfx.TextureFormat) gfx.PipelineKey {
 	var f uint32
-	if out.IsSRGB() {
-		f = 1 // LINEAR_OUT: the output encodes sRGB itself
+	if out.IsSRGB() || out == gfx.FormatRGBA16Float || out == gfx.FormatRGB10A2Unorm {
+		f = 1 // LINEAR_OUT: the panel's colour is needed as light
 	}
 	return gfx.PipelineKey{Shader: PanelShader, Features: f, Topology: gfx.TriangleList, Cull: gfx.CullNone,
 		Blend: gfx.BlendAlpha, ColorFormat: out}

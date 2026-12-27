@@ -40,13 +40,13 @@ A fire of 85x112x72 cells that Blender simulated took 320 kB a frame on disk and
 
 ## How it is drawn
 
-Bricks of 8³ cells live in one buffer that grows up to `Config.VolumeMemory` (256 MB by default). Empty bricks take four bytes and rays skip them. Before the views are drawn, a compute pass lights a grid of 24³ points over each volume: the sun, the sky, local lights and other glowing volumes, each dimmed by all the smoke on the way. It does not depend on the view and is skipped while nothing changes. The march through the volumes reads that grid, and takes the shadows of solid objects from the sun's shadow maps.
+Bricks of 8³ cells live in one buffer that grows up to `Config.VolumeMemory` (256 MB by default). Empty bricks take four bytes and rays skip them. After shadow rendering, a compute pass lights a grid of 24³ points over each volume: the sun, the sky, local lights and other glowing volumes, each dimmed by all the smoke on the way. When a selected point or spot light casts shadows, the grid is refreshed per view using that view’s conventional or virtual shadow maps. Otherwise the grid is reused until lighting or volume data changes. The march through the volumes reads that grid, and takes the shadows of solid objects from the sun's shadow maps.
 
 ## Limits
 
 - Desktop compute only (Vulkan, DX12, Metal). Elsewhere `CreateVolume` returns `gfx.ErrUnsupported`.
 - 16 volumes in a frame; a ray crosses up to 8 at once.
-- Local lights are not shadowed by solid objects inside smoke. Only the sun is.
-- GPU particle emitters are drawn before or after a volume as a whole, not sliced.
-- Ray-traced reflections do not show volumes. Mirrors and portals do.
+- GPU emitters on devices with indirect first-instance support draw at the nearest of nine depth boundaries spanning the visible volumes. Widely separated volumes reduce depth precision. Other devices draw the emitter as a whole.
+- Mirrors and portals show volumes. On devices with ten storage buffer bindings per shader stage, the first leg of glossy reflections and each offline path segment also integrate the sparse grids. With fewer bindings, glossy rays omit smoke and reference capture reports `gfx.ErrUnsupported` for scenes with volumes.
+- Traced integration divides the path at box boundaries, shares extinction across all overlapping grids and samples up to 48 times per interval. It accounts for emission and single scattering. The sun uses geometry visibility and the other sources use the volume light grid. The offline capture includes these contributions in the indirect pass. Volume scattering does not generate new path directions or affect photon tracing.
 - Light inside is on a coarse grid: a sharp shadow edge within smoke is soft.

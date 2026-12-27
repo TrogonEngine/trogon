@@ -23,22 +23,42 @@ const (
 	AlphaBlend            // straight alpha, per-view back-to-front order
 )
 
+// Spectrum samples 400–700 nm at 20 nm intervals, in increasing order.
+type Spectrum [16]float32
+
+func (s *Spectrum) within(lo, hi float32) bool {
+	if s != nil {
+		for _, v := range s {
+			if !(v >= lo && v <= hi) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // MaterialOptics holds optical parameters shared by the baker
 // and the lit pass. The zero value retains the default PBR appearance.
 type MaterialOptics struct {
-	UseDielectricF0    bool       `json:"use_dielectric_f0,omitempty"`
-	DielectricF0       mgl32.Vec3 `json:"dielectric_f0,omitempty"` // RGB reflectance at normal incidence
-	SheenTint          mgl32.Vec3 `json:"sheen_tint,omitempty"`    // normalized hue, zero follows base colour
-	SheenRoughness     float32    `json:"sheen_roughness,omitempty"`
-	CoatRoughness      float32    `json:"coat_roughness,omitempty"`
-	AnisotropyRotation float32    `json:"anisotropy_rotation,omitempty"` // radians about the normal
-	Transmission       float32    `json:"transmission,omitempty"`        // fraction for glass, zero uses full transmission
-	AbbeNumber         float32    `json:"abbe_number,omitempty"`         // Vd for spectral glass, zero disables dispersion
-	SolidGlass         bool       `json:"solid_glass,omitempty"`         // trace the exit face of a closed volume in reference captures
-	PackedCoat         bool       `json:"packed_coat,omitempty"`         // occlusion G coat, B coat roughness, A specular weight
-	PackedGlass        bool       `json:"packed_glass,omitempty"`        // metallic-roughness R transmission, A thickness
-	Strand             bool       `json:"strand,omitempty"`              // hair fibre, tangent points from root to tip
-	IrisDepth          float32    `json:"iris_depth,omitempty"`          // iris recess as a fraction of the iris diameter, [0,0.5]
+	// Spectral factors multiply the usual albedo and emissive inputs.
+	// Glass curves override RGB absorption and the Abbe approximation.
+	ReflectanceSpectrum *Spectrum  `json:"reflectance_spectrum,omitempty"`
+	EmissionSpectrum    *Spectrum  `json:"emission_spectrum,omitempty"`
+	AbsorptionSpectrum  *Spectrum  `json:"absorption_spectrum,omitempty"`
+	IORSpectrum         *Spectrum  `json:"ior_spectrum,omitempty"`
+	UseDielectricF0     bool       `json:"use_dielectric_f0,omitempty"`
+	DielectricF0        mgl32.Vec3 `json:"dielectric_f0,omitempty"` // RGB reflectance at normal incidence
+	SheenTint           mgl32.Vec3 `json:"sheen_tint,omitempty"`    // normalized hue, zero follows base colour
+	SheenRoughness      float32    `json:"sheen_roughness,omitempty"`
+	CoatRoughness       float32    `json:"coat_roughness,omitempty"`
+	AnisotropyRotation  float32    `json:"anisotropy_rotation,omitempty"` // radians about the normal
+	Transmission        float32    `json:"transmission,omitempty"`        // fraction for glass, zero uses full transmission
+	AbbeNumber          float32    `json:"abbe_number,omitempty"`         // Vd for spectral glass, zero disables dispersion
+	SolidGlass          bool       `json:"solid_glass,omitempty"`         // trace the exit face of a closed volume in reference captures
+	PackedCoat          bool       `json:"packed_coat,omitempty"`         // occlusion G coat, B coat roughness, A specular weight
+	PackedGlass         bool       `json:"packed_glass,omitempty"`        // metallic-roughness R transmission, A thickness
+	Strand              bool       `json:"strand,omitempty"`              // hair fibre, tangent points from root to tip
+	IrisDepth           float32    `json:"iris_depth,omitempty"`          // iris recess as a fraction of the iris diameter, [0,0.5]
 	// A film thin enough for light to interfere in, as on soap bubbles, oil
 	// and heated metal. Its colour changes with the angle and the thickness.
 	Film          float32 `json:"film,omitempty"`           // strength in [0,1], zero for no film
@@ -57,7 +77,9 @@ func (o MaterialOptics) valid() bool {
 			return false
 		}
 	}
-	return unit(o.SheenRoughness) && unit(o.CoatRoughness) && unit(o.Transmission) &&
+	return o.ReflectanceSpectrum.within(0, 1) && o.EmissionSpectrum.within(0, 1e6) &&
+		o.AbsorptionSpectrum.within(0, 1e6) && o.IORSpectrum.within(1, 3) &&
+		unit(o.SheenRoughness) && unit(o.CoatRoughness) && unit(o.Transmission) &&
 		o.AbbeNumber >= 0 && o.AbbeNumber <= math.MaxFloat32 &&
 		unit(o.Film) && (o.FilmIOR == 0 || o.FilmIOR >= 1 && o.FilmIOR <= 3) && o.FilmThickness >= 0 && o.FilmThickness <= 10000 &&
 		o.StrandShadow >= 0 && o.StrandShadow <= 1000 && !(o.StrandShadow > 0 && !o.Strand) &&
@@ -93,7 +115,7 @@ type MaterialParams struct {
 
 // ValidSurface checks the optical and layered parameters for both baked and runtime materials.
 func (p MaterialParams) ValidSurface() bool {
-	if (p.Optics.SolidGlass || p.Optics.AbbeNumber != 0) && !(p.GlassIOR >= 1 && p.GlassIOR <= 3) {
+	if (p.Optics.SolidGlass || p.Optics.AbbeNumber != 0 || p.Optics.AbsorptionSpectrum != nil || p.Optics.IORSpectrum != nil) && !(p.GlassIOR >= 1 && p.GlassIOR <= 3) {
 		return false
 	}
 	if !(p.Thickness >= 0 && p.Thickness <= 1e6 && p.Wetness >= 0 && p.Wetness <= 1 &&

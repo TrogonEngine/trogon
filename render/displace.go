@@ -41,6 +41,7 @@ const (
 type displacedSurface struct {
 	amplitude, midlevel, scale float32
 	height                     gfx.TextureID
+	world, stochastic          bool
 	mapped                     bool    // it has a normal map
 	second                     bool    // the height uses the second UV set
 	layer                      float32 // thickness of the ground that keeps tracks
@@ -77,10 +78,12 @@ type displacedKey struct {
 	submesh uint32
 	uv      int
 	texels  float32
+	world   float32 // conservative metres per unit for triplanar sampling
 	cells   float32 // of the ground tracks, a unit of the mesh
 }
 
 type displacedBase struct {
+	rest  *displacedRest
 	mu    sync.Mutex
 	ready *displacedMesh // from the task, until its buffers are made
 	err   error
@@ -102,6 +105,7 @@ type displacedInstance struct {
 }
 
 type displacedDraw struct {
+	pose    *displacedPose
 	base    *displacedBase
 	texels  float32
 	relief  displacedSurface
@@ -112,16 +116,17 @@ type displacedDraw struct {
 	group   gfx.BindGroupID
 	sampler gfx.SamplerID
 
-	index    int // in the packet
-	used     uint64
-	model    mgl32.Mat4
-	epoch    uint64 // of the views the levels are for
-	trails   uint64 // the version of the tracks it shows
-	pressure float32
-	levels   []uint8
-	next     []uint8
-	raised   bool // the relief is large enough to see
-	changed  bool // the geometry does not follow the levels yet
+	index     int // in the packet
+	used      uint64
+	model     mgl32.Mat4
+	epoch     uint64 // of the views the levels are for
+	trails    uint64 // the version of the tracks it shows
+	pressure  float32
+	levels    []uint8
+	next      []uint8
+	raised    bool // the relief is large enough to see
+	changed   bool // the geometry does not follow the levels yet
+	raysDirty bool // the ray mesh does not follow the last submitted cut yet
 }
 
 func (s *displacements) remember(id gfx.TextureID, w, h uint32) {
@@ -150,7 +155,7 @@ func (s *displacements) surface(d *gfx.MaterialDesc) *displacedSurface {
 	}
 	s.used = true
 	return &displacedSurface{layer: layer, amplitude: g.Displacement, midlevel: g.Midlevel, scale: orOne(g.UVScale), height: d.Textures.MetallicRoughness,
-		mapped: d.Textures.Normal != 0, second: d.Textures.UV1&gfx.TexMetallicRoughness != 0}
+		world: g.Triplanar, stochastic: g.Stochastic, mapped: d.Textures.Normal != 0, second: d.Textures.UV1&gfx.TexMetallicRoughness != 0}
 }
 
 // supported reports whether this device can displace, and says once in the
@@ -232,7 +237,7 @@ func (s *displacements) prepare(r *Renderer, p *gfx.FramePacket) ([]gfx.Instance
 			s.look(r, p)
 			views = true
 		}
-		if err := s.instance(r, in, mat, i, stats); err != nil {
+		if err := s.instance(r, p, in, mat, i, stats); err != nil {
 			return nil, err
 		}
 	}
@@ -261,6 +266,9 @@ func (s *displacements) prepare(r *Renderer, p *gfx.FramePacket) ([]gfx.Instance
 		stats.Instances++
 		in := &s.list[d.index]
 		in.Mesh, in.Submesh = d.mesh, 0
+		if d.pose != nil {
+			in.Palette, in.Play, in.Morphs = 0, 0, gfx.MorphRange{}
+		}
 		replaced = true
 	}
 	if len(s.cmd.Cmds) > 0 {
@@ -274,12 +282,22 @@ func (s *displacements) prepare(r *Renderer, p *gfx.FramePacket) ([]gfx.Instance
 		r.last = index
 		for _, d := range s.draws {
 			if d.raised {
+				d.raysDirty = d.raysDirty || d.changed
 				d.changed = false
 			}
 		}
 	}
 	if !replaced {
 		return nil, nil
+	}
+	if r.wantsFrameRays(p) {
+		for _, d := range s.draws {
+			if d.raised && d.raysDirty {
+				if err := d.syncRays(r); err != nil {
+					return nil, err
+				}
+			}
+		}
 	}
 	return s.list, nil
 }
@@ -314,7 +332,7 @@ func (s *displacements) look(r *Renderer, p *gfx.FramePacket) {
 	s.epoch++
 }
 
-func (s *displacements) instance(r *Renderer, in *gfx.Instance, mat *material, i int, stats *gfx.DisplacementStats) error {
+func (s *displacements) instance(r *Renderer, p *gfx.FramePacket, in *gfx.Instance, mat *material, i int, stats *gfx.DisplacementStats) error {
 	m, ok := r.meshes.Get(meshHandle(in.Mesh))
 	if !ok || int(in.Submesh) >= len(m.submeshes) {
 		return nil
@@ -331,8 +349,7 @@ func (s *displacements) instance(r *Renderer, in *gfx.Instance, mat *material, i
 	if !ok && relief.height != 0 { // a texture drawn by the GPU
 		size = [2]uint32{1024, 1024}
 	}
-	// Moving vertices and a relief on them would need both in one pass.
-	if m.joints != 0 || m.morphs != nil || m.dynamic || m.submeshes[in.Submesh].Count > 3*displacedInput {
+	if m.dynamic || m.submeshes[in.Submesh].Count > 3*displacedInput {
 		stats.Flat++
 		return nil
 	}
@@ -344,6 +361,14 @@ func (s *displacements) instance(r *Renderer, in *gfx.Instance, mat *material, i
 			key.cells = float32(math.Exp2(math.Round(math.Log2(float64(unit) / r.trails.cell()))))
 		}
 	}
+	if relief.world {
+		axes, _ := stretch(&in.Transform)
+		// Bin by quarter octaves to share preparation between similar sizes.
+		unit := max(axes[0], axes[1], axes[2], 1e-5)
+		key.world = float32(math.Exp2(math.Ceil(math.Log2(float64(unit))*4) / 4))
+		key.cells = max(key.cells, 2*key.world*key.texels)
+		key.texels = 0
+	}
 	base := s.bases[key]
 	if base == nil {
 		var err error
@@ -352,7 +377,7 @@ func (s *displacements) instance(r *Renderer, in *gfx.Instance, mat *material, i
 		}
 	}
 	base.used = s.frame
-	if base.mesh == nil && !base.bad {
+	if base.rest == nil && base.mesh == nil && !base.bad {
 		if err := base.finish(r); err != nil {
 			return err
 		}
@@ -361,7 +386,7 @@ func (s *displacements) instance(r *Renderer, in *gfx.Instance, mat *material, i
 		stats.Flat++
 		return nil
 	}
-	if base.mesh == nil {
+	if base.rest == nil && base.mesh == nil {
 		stats.Waiting++
 		r.incomplete = true
 		return nil
@@ -382,6 +407,16 @@ func (s *displacements) instance(r *Renderer, in *gfx.Instance, mat *material, i
 		d = &displacedDraw{base: base, texels: key.texels}
 		s.live[id] = d
 	}
+	if base.rest != nil {
+		ok, err := d.updatePose(r, p, i, m, key, base.rest)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			stats.Flat++
+			return nil
+		}
+	}
 	if d.relief != relief || d.sampler != mat.maps.MaterialSampler {
 		// The material was edited in place.
 		d.relief, d.sampler, d.changed = relief, mat.maps.MaterialSampler, true
@@ -397,6 +432,7 @@ func (s *displacements) instance(r *Renderer, in *gfx.Instance, mat *material, i
 	}
 	if d.model != in.Transform {
 		d.model, d.epoch = in.Transform, 0
+		d.changed = d.changed || relief.world || relief.layer > 0
 	}
 	if relief.layer > 0 && d.trails != r.trails.version {
 		d.trails, d.epoch, d.changed = r.trails.version, 0, true
@@ -429,12 +465,25 @@ func (s *displacements) start(r *Renderer, key displacedKey, m *mesh) (*displace
 		r.log.Warn("render: a displaced mesh is drawn flat: it cannot be read back", "err", err)
 		return b, nil
 	}
+	if m.joints != 0 || m.morphs != nil {
+		rest := &displacedRest{words: words, vertices: wordsOf(vertices), indices: wordsOf(indices)}
+		if m.morphs != nil {
+			delta := make([]byte, r.dev.Bytes(m.morphs.deltas.Resource())&^3)
+			if err := reader.ReadBuffer(m.morphs.deltas, 0, delta); err != nil {
+				delete(s.bases, key)
+				return nil, err
+			}
+			rest.deltas = wordsOf(delta)
+		}
+		b.rest = rest
+		return b, nil
+	}
 	if s.tasks == nil {
 		log := r.log
 		s.tasks = newDisplaceTasks(log)
 	}
 	return b, s.tasks.Go("prepare", func(context.Context) error {
-		done := newDisplacedMesh(wordsOf(vertices), words, key.uv, wordsOf(indices), key.texels, key.cells)
+		done := key.prepare(wordsOf(vertices), words, wordsOf(indices))
 		b.mu.Lock()
 		defer b.mu.Unlock()
 		b.ready = done
@@ -626,11 +675,19 @@ func (s *displacements) encode(r *Renderer, d *displacedDraw) error {
 	if d.relief.mapped {
 		normals = 1
 	}
+	if d.relief.world {
+		normals += 2
+	}
+	if d.relief.stochastic {
+		normals += 4
+	}
 	params := gpuDisplace{Size: [4]uint32{uint32(points), uint32(triangles), uint32(len(base.faces)), uint32(base.words) | uint32(base.uv)<<8},
 		Height: mgl32.Vec4{d.relief.amplitude, d.relief.midlevel, d.relief.scale, normals}}
 	if d.relief.layer > 0 {
 		params.TrailArea, params.TrailInfo, params.TrailLook = r.trails.place()
 		params.TrailLook[1] = d.relief.layer
+	}
+	if d.relief.world || d.relief.layer > 0 {
 		for i, row := range [3]*mgl32.Vec4{&params.ModelX, &params.ModelY, &params.ModelZ} {
 			*row = d.model.Row(i)
 		}
@@ -672,23 +729,59 @@ func (s *displacements) newMesh(r *Renderer, d *displacedDraw, grown float32) (g
 	base := d.base.mesh
 	m := mesh{storage: true, cut: true, extra: base.words*4 == extraStride, submeshes: []gfx.IndexRange{{}},
 		center: base.center, half: base.half.Add(mgl32.Vec3{grown, grown, grown}), radius: base.radius + grown}
-	id := gfx.MeshID(r.meshes.Insert(m))
-	if !r.cfg.DisableRayTracing {
-		r.rt.addMesh(id, base.lowered(d.relief.amplitude*d.relief.midlevel+d.sunk()), nil, r.cfg.HardwareRayQueries, r.log)
-	}
-	return id, nil
+	return gfx.MeshID(r.meshes.Insert(m)), nil
 }
 
-// sunk is how far below the mesh the deepest track is, in its units.
-func (d *displacedDraw) sunk() float32 {
-	if d.relief.layer == 0 {
-		return 0
+// syncRays reads exactly the vertices and topology that the raster pass uses.
+// The draw owns the cut, so replace its BVH only after a successful read. A
+// queued build would let a moving camera outrun the geometry it is tracing.
+func (d *displacedDraw) syncRays(r *Renderer) error {
+	m, ok := r.meshes.Get(meshHandle(d.mesh))
+	if !ok {
+		return fmt.Errorf("missing cut mesh %v", d.mesh)
 	}
-	axes, _ := stretch(&d.model)
-	return d.relief.layer / max(axes[0], axes[1], axes[2], 1e-3)
+	points, triangles := d.base.mesh.size(d.levels)
+	stride := d.base.mesh.words * 4
+	vertices, indices := make([]byte, points*uint64(stride)), make([]byte, triangles*12)
+	reader := r.dev.(gfx.BufferReader)
+	if err := errors.Join(reader.ReadBuffer(m.vbuf, 0, vertices), reader.ReadBuffer(m.ibuf, 0, indices)); err != nil {
+		return fmt.Errorf("read displaced geometry: %w", err)
+	}
+	data := gfx.MeshData{Format: gfx.MeshPosNormalUVTangent, Indices: wordsOf(indices)}
+	if m.extra {
+		data.Format = gfx.MeshPosNormalUVTangentUV1Color
+	}
+	data.Vertices = make([]float32, 0, int(points)*data.Format.Floats())
+	for len(vertices) > 0 {
+		v := vertices[:stride]
+		vertices = vertices[stride:]
+		end := meshVertexStride
+		if m.extra {
+			end += 8
+		}
+		for i := 0; i < end; i += 4 {
+			data.Vertices = append(data.Vertices, math.Float32frombits(binary.LittleEndian.Uint32(v[i:])))
+		}
+		if m.extra {
+			for i := end; i < stride; i += 2 {
+				data.Vertices = append(data.Vertices, float32(binary.LittleEndian.Uint16(v[i:]))/65535)
+			}
+		}
+	}
+	r.rt.native.removeMesh(r, d.mesh)
+	if r.rt.meshes == nil {
+		r.rt.meshes = make(map[gfx.MeshID]*rtMesh)
+	}
+	r.rt.meshes[d.mesh] = (bvhJob{m: &data, hardware: r.cfg.HardwareRayQueries}).build(nil)
+	r.rt.dirty = true
+	d.raysDirty = false
+	return nil
 }
 
 func (d *displacedDraw) free(r *Renderer) {
+	if d.pose != nil {
+		d.base.free(r)
+	}
 	if d.mesh != 0 {
 		_ = r.DestroyMesh(d.mesh)
 	}

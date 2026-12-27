@@ -1,5 +1,41 @@
 # Changelog
 
+## v0.6.0 - 2026-12-26
+
+### Added
+
+- feat: let agents play games, add Lantern, and improve 2D graphics ([#183](https://github.com/TrogonEngine/trogon/pull/183))
+- feat: let players join from a browser ([#179](https://github.com/TrogonEngine/trogon/pull/179))
+- feat: open the microphone for voice chat ([#177](https://github.com/TrogonEngine/trogon/pull/177))
+- feat: run a dedicated server for a world that it owns ([#176](https://github.com/TrogonEngine/trogon/pull/176))
+- feat: carry the speech of players ([#175](https://github.com/TrogonEngine/trogon/pull/175))
+- feat: let a server own the world and show each player a part ([#174](https://github.com/TrogonEngine/trogon/pull/174))
+- feat: read touch screens and show a controller on them ([#173](https://github.com/TrogonEngine/trogon/pull/173))
+- feat: add controllers, enemy AI, cameras and a loading screen ([#167](https://github.com/TrogonEngine/trogon/pull/167))
+- feat: connect games to Steam ([#161](https://github.com/TrogonEngine/trogon/pull/161))
+- feat: automatic tile edges, solid tile layers and a sound check in Studio ([#157](https://github.com/TrogonEngine/trogon/pull/157))
+
+### Fixed
+
+- fix(core): notice controllers that come or go in the photo mode ([#181](https://github.com/TrogonEngine/trogon/pull/181))
+- fix(netcode): keep riders and destroyed scene objects right for players ([#180](https://github.com/TrogonEngine/trogon/pull/180))
+- fix(studio): stop a sound check that prints without end ([#172](https://github.com/TrogonEngine/trogon/pull/172))
+- fix(playtest): keep the snapshots of a crashed game to itself ([#171](https://github.com/TrogonEngine/trogon/pull/171))
+- fix(steam): tell two cloud saves of one second apart ([#170](https://github.com/TrogonEngine/trogon/pull/170))
+- fix(studio): apply texture transforms in the character preview ([#163](https://github.com/TrogonEngine/trogon/pull/163))
+- fix: use a graphics library that gives the memory of a lost device back ([#178](https://github.com/TrogonEngine/trogon/pull/178))
+- fix: keep graphics settings after a lost device ([#168](https://github.com/TrogonEngine/trogon/pull/168))
+
+### Changed
+
+- test(core): wait for the last job in the capture test ([#182](https://github.com/TrogonEngine/trogon/pull/182))
+- docs: run the examples from the repository root ([#164](https://github.com/TrogonEngine/trogon/pull/164))
+- test(render): wait for the materials in the mixed transparency test ([#162](https://github.com/TrogonEngine/trogon/pull/162))
+- test: wait for a complete frame in the cloud tests ([#169](https://github.com/TrogonEngine/trogon/pull/169))
+- ci: remove the guard on agent changes ([#165](https://github.com/TrogonEngine/trogon/pull/165))
+
+[Full comparison](https://github.com/TrogonEngine/trogon/compare/v0.5.0...v0.6.0)
+
 ## v0.5.0 - 2026-12-25
 
 ### Added

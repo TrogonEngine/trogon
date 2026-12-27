@@ -4,7 +4,7 @@ import "github.com/go-gl/mathgl/mgl32"
 
 // MaxHairVolumes is how many [HairVolume] a frame uses, the nearest to the
 // first camera.
-const MaxHairVolumes = 4
+const MaxHairVolumes = 16
 
 // HairVolume is a cube in which hair shades itself: the renderer counts how
 // much hair light has to pass. It holds a head with all its hair, and moves

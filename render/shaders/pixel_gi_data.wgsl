@@ -5,6 +5,7 @@
 //	0, 4:   two scratch arrays of light records (4 words)
 //	8, 12:  this frame's and the last frame's accumulated light (4 words)
 //	16, 18: this frame's and the last frame's surfaces (2 words)
+//	20, 24: optional nearest transparent light and surface (4 words)
 const PG_HEADER: u32 = 64u;
 const PG_A: u32 = 0u;
 const PG_B: u32 = 4u;
@@ -29,6 +30,10 @@ fn pg_old_cells() -> vec2<i32> { return vec2<i32>(i32(pg_word(2u)), i32(pg_word(
 fn pg_has_history() -> bool { return pg_word(5u) != 0u; }
 fn pg_history(old: bool) -> u32 { return 8u + 4u * select(pg_word(6u), 1u - pg_word(6u), old); }
 fn pg_surfaces(old: bool) -> u32 { return 16u + 2u * select(pg_word(6u), 1u - pg_word(6u), old); }
+fn pg_blended(old: bool) -> u32 { return 20u + 4u * select(pg_word(6u), 1u - pg_word(6u), old); }
+fn pg_blend_light(at: u32) -> vec4<f32> {
+    return vec4<f32>(unpack2x16float(pg_word(at+2u)),unpack2x16float(pg_word(at+3u)));
+}
 
 fn pg_at(section: u32, words: u32, cell: vec2<i32>, width: i32) -> u32 {
     return PG_HEADER + pg_word(7u) * section + u32(cell.y * width + cell.x) * words;
@@ -36,6 +41,16 @@ fn pg_at(section: u32, words: u32, cell: vec2<i32>, width: i32) -> u32 {
 
 fn pg_float(i: u32) -> f32 { return bitcast<f32>(pg_word(i)); }
 fn pg_row(i: u32) -> vec4<f32> { return vec4<f32>(pg_float(i), pg_float(i + 1u), pg_float(i + 2u), pg_float(i + 3u)); }
+
+fn pg_history_at(p: vec3<f32>) -> bool {
+    if !pg_has_history() { return false; }
+    for (var i=0u; i<pg_word(10u); i++) {
+        let lamp = pg_row(36u + i*4u);
+        let offset = p - lamp.xyz;
+        if dot(offset, offset) <= lamp.w*lamp.w { return false; }
+    }
+    return true;
+}
 
 fn pg_light(i: u32) -> PgLight {
     return PgLight(vec4<f32>(unpack2x16float(pg_word(i)), unpack2x16float(pg_word(i + 1u))),

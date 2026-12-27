@@ -80,7 +80,7 @@ fn locally(light: vec3<f32>, p: vec2<f32>) -> vec3<f32> {
 // developed is what light becomes on the display at p, in output UV.
 fn developed(light: vec3<f32>, p: vec2<f32>) -> vec3<f32> {
 #ifdef EFFECTS
-    return tone_map(locally(light * gain(p), p) + glow_here);
+    return tone_map(table_scene(locally(light * gain(p), p) + glow_here));
 #else
     return tone_map(light * gain(p));
 #endif
@@ -110,6 +110,11 @@ fn grain(c: vec3<f32>, pos: vec2<f32>) -> vec3<f32> {
 #ifdef FXAA
 #include "fxaa.wgsl"
 #endif
+
+fn visible_uv(pos: vec2<f32>) -> vec2<f32> {
+    if frame.grade.w > 1.0 { return (pos + (frame.grade.w-1.0))*frame.viewport.zw; }
+    return reconstruction_uv(pos * frame.output_size.zw);
+}
 
 fn optical_uv(uv:vec2<f32>)->vec2<f32>{
     if(frame.optics.x==0.0){return uv;}
@@ -185,7 +190,7 @@ fn shade_scene(screen_uv: vec2<f32>, radiance: vec3<f32>) -> vec3<f32> {
         let size = 1.0 / look.glow_size.xy;
         glow_here = textureSampleLevel(look_glow, post_sampler, clamp(screen_uv * size, vec2<f32>(0.5), size - 0.5) * look.glow_size.zw, 0.0).rgb;
     }
-    let c = locally(linear_scene * gain(screen_uv), screen_uv) + glow_here;
+    let c = table_scene(locally(linear_scene * gain(screen_uv), screen_uv) + glow_here);
 #else
     let c = linear_scene * gain(screen_uv);
 #endif
@@ -256,10 +261,10 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     if frame.temporal_upscale==2u {m=srgb(clamp(linear,vec3<f32>(0.0),vec3<f32>(1.0)));}
 #else
 #ifdef EFFECTS
-    let screen_uv = hot_uv(optical_uv(reconstruction_uv(pos.xy * frame.output_size.zw)));
+    let screen_uv = hot_uv(optical_uv(visible_uv(pos.xy)));
     let straight = frame.optics.x==0.0 && look.heat.x==0.0;
 #else
-    let screen_uv = optical_uv(reconstruction_uv(pos.xy * frame.output_size.zw));
+    let screen_uv = optical_uv(visible_uv(pos.xy));
     let straight = frame.optics.x==0.0;
 #endif
     var hdr_c: vec3<f32>;

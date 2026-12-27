@@ -1,19 +1,19 @@
 # Trogon · Authoring tools
 
-[Roadmap and issue drafts](roadmap.md) · [Repository split](repositories.md) · [Worlds example](https://github.com/TrogonEngine/trogon/tree/main/worlds)
+[Roadmap and issue drafts](roadmap.md) · [Who owns what](repositories.md) · [Worlds example](https://github.com/TrogonEngine/trogon/tree/main/worlds)
 
-**Trogon Studio** is the editor. Its code remains in `editor`. **Trogon Physics**, **Trogon Render** and **Trogon Agents** keep the names of their repositories.
+**Trogon Studio** is the editor. Its code remains in `editor`. **Trogon Physics**, **Trogon Render** and **Trogon Agents** are the `physics`, `render` and `agents` folders.
 
 The proposed integration demonstration is a village crossed by a road. The creator generates the terrain, pins a house by hand and changes the density of the trees. A character points the way to the house. The player talks to her and follows the objective on the HUD. An automated test confirms that the road is still clear after the change.
 
-**What already works** in the four independent repositories
+**What already works** in the four engine folders
 
-| Module | Runnable example at the module root |
+| Folder | Runnable example at the repository root |
 | --- | --- |
-| [Procedural](https://github.com/TrogonEngine/trogon/tree/main/procedural) | `go test -run ExampleGraph_Walk` evaluates a graph with negative coordinates |
-| [Worlds](https://github.com/TrogonEngine/trogon/tree/main/worlds) | `go run ./cmd/worlds -seed 42` generates a terrain with a reserved passage |
-| [Game UI](https://github.com/TrogonEngine/trogon/tree/main/gameui) | `go run ./examples/pause` tests focus, keyboard and pointer in a windowless menu |
-| [Characters](https://github.com/TrogonEngine/trogon/tree/main/characters) | `go run ./examples/dialogue` evaluates an expression and a viseme at different instants |
+| [Procedural](https://github.com/TrogonEngine/trogon/tree/main/procedural) | `go test -run ExampleGraph_Walk ./procedural` evaluates a graph with negative coordinates |
+| [Worlds](https://github.com/TrogonEngine/trogon/tree/main/worlds) | `go run ./worlds/cmd/worlds -seed 42` generates a terrain with a reserved passage |
+| [Game UI](https://github.com/TrogonEngine/trogon/tree/main/gameui) | `go run ./gameui/examples/pause` tests focus, keyboard and pointer in a windowless menu |
+| [Characters](https://github.com/TrogonEngine/trogon/tree/main/characters) | `go run ./characters/examples/dialogue` evaluates an expression and a viseme at different instants |
 
 The village is an integration goal. Visual editing, importing character models and generating complete worlds remain on the roadmap.
 
@@ -76,4 +76,4 @@ The first goal is to create an editable character that walks, looks at the perso
 3. Integrate the graph editor and validate the village routes. Test the interface with keyboard and controller and review the captures of the character.
 4. Allow agent suggestions in copies of the scene. Record the comparison, ask for approval and apply with undo. Waterworks remains an independent example.
 
-Each proposal in the [roadmap](roadmap.md) points to the repository responsible. Worlds depends on Procedural. Game UI and Characters work separately.
+Each proposal in the [roadmap](roadmap.md) points to the folder responsible. Worlds depends on Procedural. Game UI and Characters work separately.

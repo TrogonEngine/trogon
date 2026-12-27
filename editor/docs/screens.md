@@ -184,7 +184,7 @@ If the file is missing, Studio shows a template. It creates the file when you ed
 
 ## Add widgets
 
-**Add** starts with **Text**, **Button** and **Image**. Click an item to add it to the selected container, or drag it onto the canvas. An Image needs a PNG or JPEG file in the folder of the screen.
+**Add** starts with **Text**, **Button** and **Image**. Click an item to add it to the selected container, or drag it onto the canvas. An Image needs a PNG or JPEG file in the folder of the screen. The assets panel counts it as used. Rename or move it inside that folder and the screen follows. To take it elsewhere, move the screen with it.
 
 While you drag, Studio shows where the widget will land:
 

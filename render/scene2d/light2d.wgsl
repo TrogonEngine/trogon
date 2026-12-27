@@ -2,14 +2,14 @@
 // towards the viewer, so a 2D scene is lit as a relief seen from above.
 struct Light2D {
     position: vec4<f32>, // xyz, w range
-    color: vec4<f32>,    // rgb, intensity and distance scale included; w the least squared distance
+    color: vec4<f32>,    // rgb, intensity and distance scale included; w the least squared distance, below 0 for a soft light of that size
 };
 
 struct Lighting2D {
     ambient: vec4<f32>,   // rgb, w length of light tree
     sun: vec4<f32>,       // xyz towards the sun, w length of box tree
     sun_color: vec4<f32>,
-    grade: vec4<f32>,
+    grade: vec4<f32>, // exposure, contrast, saturation; w how far the sun's edge is off its middle
     records: array<Light2D>,
 };
 
@@ -65,13 +65,46 @@ fn l2_reaches(p: vec3<f32>, d: vec3<f32>) -> bool {
     return true;
 }
 
+// l2_reaches_soft is how much of a round source at the end of d, spread wide
+// around it in the plane, reaches p. Four rays near its edge are enough where
+// nothing or everything is in the way.
+fn l2_reaches_soft(p: vec3<f32>, d: vec3<f32>, spread: f32) -> f32 {
+    let turn = 6.2831853 * fract(52.9829189 * fract(dot(floor(p.xy), vec2<f32>(0.06711056, 0.00583715))));
+    var seen = 0.0;
+    for (var i = 0u; i < 4u; i++) {
+        let a = turn + f32(i) * 1.5707963;
+        if (l2_reaches(p, d + vec3<f32>(cos(a), sin(a), 0.0) * spread * 0.95)) { seen += 1.0; }
+    }
+    if (seen == 0.0 || seen == 4.0) { return seen * 0.25; }
+    for (var i = 0u; i < 16u; i++) {
+        let a = turn + f32(i) * 2.3999632;
+        let r = sqrt((f32(i) + 0.5) / 16.0) * 0.9 * spread;
+        if (l2_reaches(p, d + vec3<f32>(cos(a), sin(a), 0.0) * r)) { seen += 1.0; }
+    }
+    return seen / 20.0;
+}
+
+fn l2_visible(p: vec3<f32>, d: vec3<f32>, spread: f32) -> f32 {
+    if (spread > 0.0) { return l2_reaches_soft(p, d, spread); }
+    return select(0.0, 1.0, l2_reaches(p, d));
+}
+
+// l2_grade applies the scene's grade.
+fn l2_grade(c: vec3<f32>) -> vec3<f32> {
+    let grade = lighting.grade;
+    var rgb = c * exp2(grade.x);
+    rgb = mix(vec3<f32>(dot(rgb, vec3<f32>(0.2126, 0.7152, 0.0722))), rgb, 1.0 + grade.z);
+    return max(vec3<f32>(0.0), (rgb - 0.5) * (1.0 + grade.y) + 0.5);
+}
+
 // l2_lit is the light a white surface at p with normal n sends to the viewer.
 // scatter is how much passes through; shine adds highlights in w.
 fn l2_lit(p: vec3<f32>, n: vec3<f32>, scatter: f32, shine: f32) -> vec4<f32> {
     var sum = vec4<f32>(lighting.ambient.rgb, 0.0);
     let sun = mix(max(dot(n, lighting.sun.xyz), 0.0), 0.5, scatter);
-    if (sun > 0.0 && dot(lighting.sun_color.rgb, vec3<f32>(1.0)) > 0.0 && l2_reaches(p, lighting.sun.xyz * 10000.0)) {
-        sum = sum + vec4<f32>(lighting.sun_color.rgb * sun, l2_gloss(n, lighting.sun.xyz) * shine * sun);
+    if (sun > 0.0 && dot(lighting.sun_color.rgb, vec3<f32>(1.0)) > 0.0) {
+        let seen = l2_visible(p, lighting.sun.xyz * 10000.0, lighting.grade.w * 10000.0);
+        sum = sum + vec4<f32>(lighting.sun_color.rgb * sun, l2_gloss(n, lighting.sun.xyz) * shine * sun) * seen;
     }
     for (var i = 0u; i < u32(lighting.ambient.w); ) {
         let lamp = lighting.records[i];
@@ -87,9 +120,11 @@ fn l2_lit(p: vec3<f32>, n: vec3<f32>, scatter: f32, shine: f32) -> vec4<f32> {
         if (f >= 1.0) { continue; }
         let dir = d * inverseSqrt(max(dist2, 1e-6));
         let facing = mix(max(dot(n, dir), 0.0), 0.5, scatter);
-        if (facing <= 0.0 || !l2_reaches(p, d)) { continue; }
+        if (facing <= 0.0) { continue; }
+        let seen = l2_visible(p, d, sqrt(max(-lamp.color.w, 0.0)));
+        if (seen <= 0.0) { continue; }
         let window = 1.0 - f * f;
-        let power = facing * window * window / max(dist2, lamp.color.w);
+        let power = seen * facing * window * window / max(dist2, abs(lamp.color.w));
         let peak = max(lamp.color.r, max(lamp.color.g, lamp.color.b));
         sum = sum + vec4<f32>(lamp.color.rgb * power, l2_gloss(n, dir) * shine * power * peak);
     }

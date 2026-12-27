@@ -161,6 +161,8 @@ type FramePacket struct {
 	Moon DirectionalLight
 	// Capsules shade the ambient light around characters.
 	Capsules []Capsule
+	// CapsuleJoints records the bindings made by AddCapsules for animated playback.
+	CapsuleJoints []CapsuleJoint
 	// Portals are the mirrors and the openings to other places.
 	Portals []Portal
 	// FogVolumes are patches of fog. A view draws up to MaxFogVolumes.
@@ -211,6 +213,7 @@ func (p *FramePacket) Reset() {
 	p.Elapsed, p.Fog, p.Decals = 0, Fog{}, p.Decals[:0]
 	p.Morphs = p.Morphs[:0]
 	p.Capsules = p.Capsules[:0]
+	p.CapsuleJoints = p.CapsuleJoints[:0]
 	p.Portals = p.Portals[:0]
 	p.FogVolumes = p.FogVolumes[:0]
 	p.Strikes = p.Strikes[:0]
@@ -248,10 +251,20 @@ const (
 	TargetTexture
 )
 
+// Foveation protects the gaze area during adaptive shading. Center is
+// normalized from the top left of this view. Radius and Transition are
+// fractions of its shorter dimension. Zero Radius disables gaze tracking.
+// Zero Transition uses one radius of gradual falloff.
+type Foveation struct {
+	Center             mgl32.Vec2
+	Radius, Transition float32
+}
+
 // View is one camera rendering into a target: by default its own offscreen
 // texture of Width by Height pixels, read back with [Renderer.ReadView].
 // An offscreen view of zero width or height is skipped, not an error.
 type View struct {
+	Foveation     Foveation
 	Optics        Optics
 	Width, Height uint32
 	Target        ViewTarget
@@ -288,6 +301,10 @@ type Billboard struct {
 	// GaussianSH names 1, 4, 9 or 16 RGB coefficients in FramePacket.GaussianSH.
 	// Zero count uses the billboard colour alone.
 	GaussianSH IndexRange
+	// PackedCloud and PackedIndex select a record uploaded by AppendCompressedPLY.
+	// Position and axes remain available to the CPU for sorting and culling.
+	PackedCloud TextureID
+	PackedIndex uint32
 	// MotionID is stable for the life of a particle. Zero disables tracking.
 	// IDs are independent of mesh motion IDs and shared by all views.
 	MotionID         uint64
@@ -693,7 +710,8 @@ type Environment struct {
 	Wind                     Wind
 	Clouds                   CloudLayer
 	Fog                      VolumetricFog
-	// IBL supplies a baked background and image-based lighting in place of Sky.
+	// IBL supplies image-based lighting. When Air is enabled it draws the
+	// sky and distance haze while the map still lights surfaces.
 	// The maps must match the renderer probe size. Treat them as immutable
 	// for the lifetime of all packets using them. Nil selects the procedural path.
 	IBL *ibl.Map

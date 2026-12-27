@@ -54,6 +54,9 @@ func (d *Document) row(parent uuid.UUID) []sibling {
 // Arrange puts the objects under parent, or at the top level without one, in
 // the given order before the object before, or last without one. They keep
 // their place in the world. It is one undo step.
+//
+// A copy has the order key of its original, and nothing fits between two equal
+// keys. Then the copies behind that place get new keys too, in the same order.
 func (d *Document) Arrange(ids []uuid.UUID, parent, before uuid.UUID) ([]world.Warning, error) {
 	if len(ids) == 0 {
 		return nil, errors.New("nothing to move")
@@ -88,21 +91,27 @@ func (d *Document) Arrange(ids []uuid.UUID, parent, before uuid.UUID) ([]world.W
 	if at > 0 {
 		left = rows[at-1].key
 	}
+	changed := slices.Clone(ids)
+	for ; at < len(rows) && rows[at].key == left; at++ {
+		changed = append(changed, rows[at].id)
+	}
 	if at < len(rows) {
 		right = rows[at].key
 	}
-	entities, err := d.Capture(ids)
+	entities, err := d.Capture(changed)
 	if err != nil {
 		return nil, err
 	}
 	var warnings []world.Warning
-	for i, id := range ids {
-		if slices.Contains(ids[:i], id) {
+	for i, id := range changed {
+		if slices.Contains(changed[:i], id) {
 			return nil, fmt.Errorf("%s is given twice", id)
 		}
-		obj, err := free(id)
-		if err != nil {
-			return nil, err
+		obj, _ := st.Lookup(id)
+		if i < len(ids) {
+			if _, err := free(id); err != nil {
+				return nil, err
+			}
 		}
 		if left, err = world.BetweenSiblingKeys(left, right); err != nil {
 			return nil, err
@@ -144,5 +153,5 @@ func (d *Document) Arrange(ids []uuid.UUID, parent, before uuid.UUID) ([]world.W
 			put("world.transform", fields...)
 		}
 	}
-	return warnings, d.Replace("Change the order", ids, entities)
+	return warnings, d.Replace("Change the order", changed, entities)
 }

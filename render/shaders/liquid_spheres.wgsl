@@ -27,6 +27,12 @@ fn liquid_sphere(i: u32, at: vec4<f32>, grow: f32) -> LiquidSphere {
     out.center = vec4<f32>(c, size);
     out.foam = share.x;
     if (c.z > -LIQUID_NEAR - size) {
+        // A sphere touching the eye can span the near plane. Its chord
+        // starts at the eye and its density contributes to immersion.
+        if grow>1.1 && c.z<size && length(c)<size*2.0+LIQUID_NEAR {
+            out.clip=vec4<f32>(out.corner,0.5,1.0);
+            return out;
+        }
         out.clip = vec4<f32>(0.0, 0.0, -1.0, 1.0);
         return out;
     }
@@ -56,11 +62,40 @@ fn vs_thick(@builtin(vertex_index) i: u32, @location(0) at: vec4<f32>) -> Liquid
 
 @fragment
 fn fs_thick(in: LiquidSphere) -> @location(0) vec4<f32> {
-    let r2 = dot(in.corner, in.corner);
-    if (r2 > 1.0) { discard; }
     // This picture has half the resolution.
     let pixel = vec2<i32>(in.clip.xy) * 2;
+    if in.center.z > -LIQUID_NEAR-in.center.w {
+        let c=in.center.xyz;
+        let ray=normalize(liquid_ray(in.clip.xy*2.0));
+        let along=dot(c,ray);
+        let r2=in.center.w*in.center.w;
+        let half_span=sqrt(max(0.0,r2-dot(c,c)+along*along));
+        let end=min(along+half_span,liquid_away(pixel,textureLoad(scene_depth,pixel,0))/-ray.z);
+        let start=max(0.0,along-half_span);
+        let chord=max(0.0,end-start)*liquid.look.y;
+        let density=max(0.0,1.0-dot(c,c)/r2);
+        return vec4<f32>(chord,chord*in.foam,density*density,chord*max(0.0,-c.z));
+    }
+    let r2 = dot(in.corner, in.corner);
+    if (r2 > 1.0) { discard; }
     if (-in.center.z - in.center.w > liquid_away(pixel, textureLoad(scene_depth, pixel, 0))) { discard; }
     let chord = 2.0 * in.center.w * sqrt(1.0 - r2) * liquid.look.y;
-    return vec4<f32>(chord, chord * in.foam, 0.0, 0.0);
+    return vec4<f32>(chord, chord * in.foam, 0.0, -chord*in.center.z);
+}
+@vertex
+fn vs_sun(@builtin(vertex_index) i:u32,@location(0) at:vec4<f32>)->LiquidSphere{
+    var corners = array<vec2<f32>,6>(vec2<f32>(-1,-1),vec2<f32>(1,-1),vec2<f32>(1,1),vec2<f32>(-1,-1),vec2<f32>(1,1),vec2<f32>(-1,1));
+    var out:LiquidSphere;
+    let c=liquid_light_coord(at.xyz);
+    let radius=liquid.look.x*1.15*mix(0.36,1.0,liquid_share(at.w).y);
+    out.corner=corners[i];
+    out.center=vec4<f32>(0,0,c.z,radius);
+    out.clip=vec4<f32>(c.xy+out.corner*(radius*c.w),select(-1.0,0.5,at.w>=0.0),1.0);
+    return out;
+}
+
+@fragment
+fn fs_sun(in:LiquidSphere)->@location(0) vec4<f32>{
+    let chord=2.0*in.center.w*sqrt(max(0.0,1.0-dot(in.corner,in.corner)))*liquid.look.y;
+    return vec4<f32>(chord,chord*in.center.z,0.0,0.0);
 }

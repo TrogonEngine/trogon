@@ -24,7 +24,7 @@ fn pg_cosine(n: vec3<f32>, u: vec2<f32>) -> vec3<f32> {
 // Light a visible surface accumulated last frame. Reading it at a hit adds
 // the remaining bounces without tracing them.
 fn pg_cached(p: vec3<f32>, n: vec3<f32>) -> vec4<f32> {
-    if (!pg_has_history()) { return vec4<f32>(0.0); }
+    if (!pg_history_at(p)) { return vec4<f32>(0.0); }
     let old = pg_reproject(p);
     if (old.z <= 0.0) { return vec4<f32>(0.0); }
     let cells = pg_old_cells();
@@ -42,8 +42,14 @@ const PG_SOURCES: u32 = 3u; // the sun, one lamp and the moon
 const PG_SOURCES: u32 = 2u;
 #endif
 
+fn pg_fresnel(f0: vec3<f32>, vh: f32) -> vec3<f32> {
+    let f = 1.0 - clamp(vh, 0.0, 1.0);
+    return f0 + (vec3<f32>(1.0)-f0) * f*f*f*f*f;
+}
+
 // Sunlight, and one local light picked in proportion to what it would add.
-fn pg_direct(p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>, u: vec2<f32>) -> vec3<f32> {
+// Positive alpha selects the GGX conductor instead of a diffuse bounce.
+fn pg_direct(p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>, u: vec2<f32>, alpha: f32, f0: vec3<f32>) -> vec3<f32> {
     var chosen = 0u;
     var local = vec3<f32>(0.0);
     var total = 0.0;
@@ -76,6 +82,7 @@ fn pg_direct(p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>, u: vec2<f32>) -> vec3<f
         var light = local;
         var dir = vec3<f32>(0.0, 1.0, 0.0);
         var reach = 0.0;
+        var mask = frame.light_extra.y;
         if (k == 0u) {
             let to_sun = -frame.sun_dir.xyz;
             let nl = dot(n, to_sun);
@@ -89,20 +96,35 @@ fn pg_direct(p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>, u: vec2<f32>) -> vec3<f
             let nl = -dot(n, frame.moon_dir.xyz);
             if (nl <= 0.0 || !hit_shares(frame.light_extra.z)) { continue; }
             light = frame.moon_color.rgb * (nl * moon_cloud_visibility(p));
+            mask = frame.light_extra.z & 255u;
             dir = -frame.moon_dir.xyz;
-            reach = RT_FAR;
+            reach = select(0.0,RT_FAR,(frame.light_extra.z & 256u)!=0u);
 #endif
-        } else if (pick > 0.0 && rt_lights[chosen].color_shadow.w >= 0.0) {
-            let beam = rt_lights[chosen].position_range.xyz - p;
+        } else if (pick > 0.0) {
+            mask = shadow_mask(chosen);
+            var beam = rt_lights[chosen].position_range.xyz - p;
+            if is_tube(rt_lights[chosen].direction_type.w) {
+                beam = tube_point(chosen,p,vec2<f32>(xi,u.y))-p;
+            }
             let extent = length(beam);
             if (extent > 0.002) {
                 dir = beam / extent;
-                reach = extent - 0.001;
+                if rt_lights[chosen].color_shadow.w >= 0.0 { reach = extent - 0.001; }
             }
         }
         if (all(light <= vec3<f32>(0.0))) { continue; }
+        if alpha > 0.0 {
+            let nv = max(0.0001,dot(n,eye));
+            let nl = max(0.0001,dot(n,dir));
+            let half_way = normalize(eye+dir);
+            let nh = clamp(dot(n,half_way),0.0,1.0);
+            let a2 = alpha*alpha;
+            let q = nh*nh*(a2-1.0)+1.0;
+            let mask = nl*sqrt(a2+(1.0-a2)*nv*nv) + nv*sqrt(a2+(1.0-a2)*nl*nl);
+            light *= pg_fresnel(f0,dot(eye,half_way)) * (0.5*a2/(q*q*mask));
+        }
         var open = 1.0;
-        if (reach > 0.0) { open = visibility(p, dir, reach, false); }
+        if (reach > 0.0) { open = visibility(p, dir, reach, false, mask); }
         sum += light * open;
     }
     return sum;
@@ -113,11 +135,16 @@ fn pg_path(start: vec3<f32>, first: vec3<f32>, id: vec2<u32>, turn: u32) -> vec3
     var beta = vec3<f32>(1.0);
     var o = start;
     var d = first;
+    var sky_mip = 0.5 * frame.env.z;
     for (var k = 0u; k < PG_SEGMENTS; k++) {
-        let hit = primary_hit(o, d, RT_FAR);
+        let bounce=transport_primary(o,d);
+        let hit=bounce.surface;
+        o=bounce.leg.start;
+        d=bounce.leg.direction;
+        beta*=bounce.leg.gain;
         if (!hit.hit) {
             // Half the roughness range: sharp enough, with little noise.
-            sum += beta * textureSampleLevel(rt_irradiance, rt_sampler, d, 0, 0.5 * frame.env.z).rgb * frame.env.x;
+            sum += beta * textureSampleLevel(rt_irradiance, rt_sampler, d, 0, sky_mip).rgb * frame.env.x;
             break;
         }
         let p = o + d * hit.t;
@@ -125,13 +152,30 @@ fn pg_path(start: vec3<f32>, first: vec3<f32>, id: vec2<u32>, turn: u32) -> vec3
         if (dot(n, d) > 0.0) { n = -n; }
         o = p + n * (0.001 + 0.0001 * hit.t);
         let inst = rt_instances[hit.inst];
-        // Metals reflect this much too. Treat them as diffuse in a bounce.
         let albedo = clamp(inst.albedo.rgb * ray_map(hit, 7u, 1u) * surface_color(hit).rgb, vec3<f32>(0.0), vec3<f32>(1.0));
         sum += beta * inst.emission.rgb * ray_map(hit, 8u, 16u);
-        beta *= albedo;
+        let mr = ray_map(hit,9u,2u);
+        let rough = clamp(take_surface(inst.albedo.w)*mr.g,0.045,1.0);
+        let metal = hash2(id,214u+4u*k+977u*turn).x < inst.emission.w*mr.b;
+        let alpha = select(0.0, rough*rough, metal);
+        if !metal { beta *= albedo; }
         if (all(beta < vec3<f32>(0.001))) { break; }
-        take_surface(inst.albedo.w);
-        sum += beta * pg_direct(o, n, -d, hash2(id, 211u + 4u * k + 977u * turn));
+        var f0 = albedo;
+        if metal {f0=ray_f0(albedo,-dot(d,n),ray_film(inst.offsets.w),0.0);}
+        sum += beta * pg_direct(o, n, -d, hash2(id, 211u + 4u * k + 977u * turn), alpha, f0);
+        let sample_uv = hash2(id,212u+4u*k+977u*turn);
+        if metal {
+            // A diffuse cache cannot answer a direction-dependent query.
+            let l = visible_gloss(d,n,alpha,sample_uv);
+            let nl = dot(n,l);
+            if nl <= 0.0 { break; }
+            let g = 2.0*nl/(nl+sqrt(alpha*alpha+(1.0-alpha*alpha)*nl*nl));
+            beta *= pg_fresnel(f0,dot(-d,normalize(l-d))) * g;
+            sky_mip = rough * frame.env.z;
+            d = l;
+            continue;
+        }
+        sky_mip = 0.5 * frame.env.z;
         let known = pg_cached(p, n);
         if (known.w > 0.0) {
             sum += beta * known.rgb;
@@ -149,7 +193,7 @@ fn pg_path(start: vec3<f32>, first: vec3<f32>, id: vec2<u32>, turn: u32) -> vec3
             if (hash2(id, 213u + 4u * k + 977u * turn).x >= keep) { break; }
             beta /= keep;
         }
-        d = pg_cosine(n, hash2(id, 212u + 4u * k + 977u * turn));
+        d = pg_cosine(n, sample_uv);
     }
     return sum;
 }
@@ -190,6 +234,47 @@ fn pg_store(i: u32, l: PgLight) {
     rt_out[i + 3u] = w.w;
 }
 
+// Transparent receivers have no depth prepass. Walk through cutouts
+// to the first covered blend in front of the opaque scene.
+fn pg_front(eye: vec3<f32>, dir: vec3<f32>, reach: f32) -> Hit {
+    var distance = 0.0;
+    for (var layer=0u; layer<24u && distance<reach; layer++) {
+        var h = raw_trace(eye+dir*distance,dir,reach-distance,false);
+        if !h.hit { break; }
+        h.t += distance;
+        let mask = hit_coverage(h);
+        if mask.x>0.0 {
+            if mask.y<0.0 { return h; }
+            break;
+        }
+        distance = past_hit(h.t);
+    }
+    return Hit(RT_FAR,0u,0u,false,vec2<f32>(0.0));
+}
+
+fn pg_keep_front(at: u32, world: vec3<f32>, n: vec3<f32>, z: f32, light: vec3<f32>) {
+    var color = light;
+    var frames = 1.0;
+    if pg_history_at(world) {
+        let old = pg_reproject(world);
+        if old.z>0.0 {
+            let size = pg_old_cells();
+            let q = min(vec2<i32>(old.xy)/2,size-vec2<i32>(1));
+            let i = pg_at(pg_blended(true),4u,q,size.x);
+            let s = pg_surface(i);
+            if s.z>0.0 && abs(s.z-old.z)<0.01+old.z*0.01 && dot(n,s.n)>0.9 {
+                let previous = pg_blend_light(i);
+                frames = min(32.0,previous.w+1.0);
+                color = mix(previous.rgb,light,1.0/frames);
+            }
+        }
+    }
+    rt_out[at] = bitcast<u32>(z);
+    rt_out[at+1u] = pg_encode_normal(n);
+    rt_out[at+2u] = pack2x16float(min(color.rg,vec2<f32>(60000.0)));
+    rt_out[at+3u] = pack2x16float(vec2<f32>(min(color.b,60000.0),frames));
+}
+
 @compute @workgroup_size(8, 8)
 fn cs_indirect(@builtin(global_invocation_id) id: vec3<u32>) {
     let cells = pg_cells();
@@ -199,21 +284,40 @@ fn cs_indirect(@builtin(global_invocation_id) id: vec3<u32>) {
     let surface_at = pg_at(pg_surfaces(false), 2u, cell, cells.x);
     let px = pg_pixel(cell);
     let depth = textureLoad(rt_depth, px, 0);
-    if (depth <= 0.0) {
+    let transparent = id.z == 1u;
+    let blend_at = pg_at(pg_blended(false),4u,cell,cells.x);
+    if (!transparent && depth <= 0.0) {
         rt_out[surface_at] = 0u;
         rt_out[surface_at + 1u] = 0u;
         pg_store(light_at, PgLight(vec4<f32>(0.0), vec2<f32>(0.0), 0.0));
         return;
     }
-    let p = view_pos(px);
-    let n = normalize((vec4<f32>(pg_normal(px, p), 0.0) * frame.view).xyz);
-    let at = frame.inv_view_proj * vec4<f32>((vec2<f32>(px) + 0.5) * frame.viewport.zw * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0), depth, 1.0);
+    let at = frame.inv_view_proj * vec4<f32>((vec2<f32>(px) + 0.5) * frame.viewport.zw * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0), select(depth,1.0,depth<=0.0), 1.0);
+    var world = at.xyz / at.w;
+    var n: vec3<f32>;
+    var p: vec3<f32>;
+    if transparent {
+        let eye = frame.camera_pos.xyz;
+        let dir = normalize(world-eye);
+        let h = pg_front(eye,dir,select(RT_FAR,length(world-eye),depth>0.0));
+        if !h.hit {
+            rt_out[blend_at] = 0u;
+            rt_out[blend_at+1u] = 0u;
+            return;
+        }
+        world = eye + dir*h.t;
+        p = (frame.view * vec4<f32>(world,1.0)).xyz;
+        n = hit_normal(h);
+        if dot(n,dir)>0.0 { n = -n; }
+    } else {
+        p = view_pos(px);
+        n = normalize((vec4<f32>(pg_normal(px, p), 0.0) * frame.view).xyz);
+    }
     let turn = pg_word(4u);
     // Each cell steps through its own shift of a sequence that fills the
     // square evenly, so few frames already cover the hemisphere.
     let u = fract(hash2(id.xy, 71u) + f32(turn & 1023u) * vec2<f32>(0.754877666, 0.569840291));
     let d = pg_cosine(n, u);
-    let world = at.xyz / at.w;
     // Leave the surface towards the eye as well: at the foot of a wall the
     // normal alone can keep the start on the other face.
     let clear = 0.001 * length(p) + 0.003;
@@ -222,6 +326,10 @@ fn cs_indirect(@builtin(global_invocation_id) id: vec3<u32>) {
     let limit = 32.0 / max(frame.env.y, 0.0001);
     let peak = max(light.r, max(light.g, light.b));
     if (peak > limit) { light *= limit / peak; }
+    if transparent {
+        pg_keep_front(blend_at,world,n,-p.z,light);
+        return;
+    }
     let c = pg_split(light);
     rt_out[surface_at] = bitcast<u32>(-p.z);
     rt_out[surface_at + 1u] = pg_encode_normal(n);

@@ -182,3 +182,32 @@ func TestCapsuleTraced(t *testing.T) {
 		t.Errorf("a capsule with a light of its own is left out, or reaches %v", b)
 	}
 }
+
+func TestCapsulePlayback(t *testing.T) {
+	s := newLightStage(t, false)
+	needsCompute(t, s.r)
+	s.add(0, 0, 0, 8, 8)
+	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, 1, 0}, Color: mgl32.Vec3{1, 1, 1}, Ambient: .5}
+	clip, err := NewPoseClip(1, []mgl32.Mat4{mgl32.Translate3D(-1, 0, 0), mgl32.Translate3D(1, 0, 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.r.SetPosePlayback(clip, []PoseTrack{{FramesPerTick: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	pal, joints := s.p.AddPalette(1)
+	joints[0] = mgl32.Ident4()
+	s.p.AddCapsules([]gfx.JointCapsule{{A: mgl32.Vec3{0, .5, 0}, B: mgl32.Vec3{0, .7, 0}, Radius: .45}}, pal, mgl32.Ident4(), gfx.Capsule{})
+	for tick := range 2 {
+		s.p.Tick = uint64(tick)
+		at := s.draw(t)
+		l, r := at(24, 32)[0], at(40, 32)[0]
+		t.Logf("tick %d ambient %d %d", tick, l, r)
+		if tick == 1 {
+			l, r = r, l
+		}
+		if int(l)+25 >= int(r) || !s.r.GPUAnimationStats().GPU || s.p.Capsules[0].A[0] != 0 {
+			t.Fatal("contact does not follow GPU clip or changed packet")
+		}
+	}
+}

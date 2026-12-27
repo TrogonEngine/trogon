@@ -27,6 +27,7 @@ const (
 const (
 	nodeStride     = 48
 	triangleStride = 80
+	lampStride     = 80
 )
 
 type compute struct {
@@ -126,7 +127,7 @@ func (c *compute) close() error {
 func (c *compute) configure(s *Scene, out gfx.BufferID) error {
 	size := uint64(s.world.sky.size())
 	sizes := [6]uint64{
-		144 + 64*uint64(max(1, len(s.world.lamps))),
+		144 + lampStride*uint64(max(1, len(s.world.lamps))),
 		nodeStride * uint64(max(1, c.nodeCount(&s.world))),
 		triangleStride * uint64(max(1, len(s.world.tris))),
 		16 * uint64(len(s.grid.dirs)),
@@ -288,7 +289,7 @@ func (c *compute) upload(s *Scene, budget int) error {
 	c.word(uint32(len(g.dirs)))
 	c.row(w.sun.Direction.Mul(-1), uint32(s.bounces))
 	c.row(w.sun.Color, uint32(c.nodeCount(w)))
-	c.row(w.sky.Zenith, 0)
+	c.row(w.sky.Zenith, uint32(w.sun.Channels))
 	c.row(w.sky.Horizon, 0)
 	c.row(w.sky.Ground, 0)
 	c.word(math.Float32bits(w.sky.gain))
@@ -300,9 +301,10 @@ func (c *compute) upload(s *Scene, budget int) error {
 		c.row(l.Color, math.Float32bits(l.Intensity))
 		c.row(l.dir, math.Float32bits(l.outerCos))
 		c.row(mgl32.Vec3{l.invSpan, l.spread, l.sides}, photometry.Pack(&l.Light))
+		c.row(mgl32.Vec3{}, uint32(l.Channels))
 	}
 	if len(w.lamps) == 0 {
-		c.scratch = append(c.scratch, make([]byte, 64)...)
+		c.scratch = append(c.scratch, make([]byte, lampStride)...)
 	}
 	if err := c.write(0, 0); err != nil {
 		return err
@@ -320,9 +322,12 @@ func (c *compute) upload(s *Scene, budget int) error {
 	}
 	if err := c.records(2, triangleStride, len(w.tris), c.tris, func(first, end int) {
 		for _, t := range w.tris[first:end] {
-			c.row(t.a, uint32(t.source))
+			// 80 bytes per triangle in a 32-bit storage address space
+			// leaves six spare source bits. UV offsets count words so
+			// their two high bits are free as well (maxTableWords).
+			c.row(t.a, uint32(t.source)|uint32(t.channels)<<26)
 			c.row(t.e1, t.material)
-			c.row(t.e2, t.uv)
+			c.row(t.e2, t.uv|uint32(t.channels>>6)<<30)
 			c.row(t.albedo, math.Float32bits(t.opacity))
 			c.row(t.emission, math.Float32bits(t.cutoff))
 		}

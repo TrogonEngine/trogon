@@ -79,3 +79,32 @@ func BenchmarkCrowd(b *testing.B) {
 		}
 	}
 }
+
+// Compare steady-state planning on the same routes and in the same order.
+// Run with a fixed iteration count so each case covers the same ticks.
+func BenchmarkCrowdPool(b *testing.B) {
+	for _, count := range []int{200, 1000, 4000} {
+		g, start := plaza(b, count, 3, 1)
+		for _, workers := range []int{1, 4} {
+			b.Run(fmt.Sprintf("%d/%d", count, workers), func(b *testing.B) {
+				c := newCrowd(b, nav.CrowdConfig{Pool: crowdPool(b, workers)})
+				agents := slices.Clone(start)
+				if err := c.Step(g, tick, agents); err != nil {
+					b.Fatal(err)
+				}
+				b.ReportAllocs()
+				for step := 0; b.Loop(); step++ {
+					if step%300 == 0 {
+						copy(agents, start)
+					}
+					if err := c.Step(g, tick, agents); err != nil {
+						b.Fatal(err)
+					}
+					for i := range agents {
+						agents[i].Advance(tick)
+					}
+				}
+			})
+		}
+	}
+}

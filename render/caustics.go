@@ -3,6 +3,7 @@ package render
 import (
 	"bytes"
 	"cmp"
+	"encoding/binary"
 	"fmt"
 	"math"
 	"slices"
@@ -33,6 +34,8 @@ const (
 	causticMaxPhotons = 1 << 20
 	causticMaxCasters = 24
 	causticMaxLamps   = 4 // besides the sun
+	causticMesh       = -3
+	causticSky        = -4
 	causticMaxRadius  = 20
 	causticRough      = .35 // as in caustics_trace.wgsl
 	causticStill      = 64  // frames kept while nothing moves
@@ -43,6 +46,7 @@ const (
 )
 
 type causticPipelines struct {
+	sources        []byte
 	trace          [2]gfx.PipelineID // portable, native
 	filter         gfx.PipelineID
 	failed, warned bool
@@ -52,6 +56,7 @@ type causticPipelines struct {
 
 // causticTargets is a view's working memory and history.
 type causticTargets struct {
+	sources  []byte
 	on       bool
 	buf      gfx.BufferID
 	splats   gfx.TextureID
@@ -190,7 +195,7 @@ func (r *Renderer) prepareCaustics(p *gfx.FramePacket, v *gfx.View, t *viewTarge
 		return drop()
 	}
 	eye := v.View.Inv().Col(3).Vec3()
-	if !r.pickCaustics(p, eye) {
+	if !r.pickCaustics(p, eye, ReferenceSources{Emissive: c.Emissive, Sky: c.Sky}) {
 		return drop()
 	}
 	ready := t.path.mode != gfx.TracedLightOff || r.surfaceReady()
@@ -210,22 +215,26 @@ func (r *Renderer) prepareCaustics(p *gfx.FramePacket, v *gfx.View, t *viewTarge
 	if err := r.path.lights.prepare(r, p); err != nil {
 		return err
 	}
-	if g.buf != 0 && g.budget != budget {
+	if causticBytes(t.bw, t.bh, budget)+uint64(len(r.caustics.sources)) > r.cullLimit() {
+		return fmt.Errorf("render: caustic source distributions exceed storage limits: %w", gfx.ErrUnsupported)
+	}
+	if g.buf != 0 && (g.budget != budget || len(g.sources) != len(r.caustics.sources)) {
 		g.free(r)
 	}
 	g.budget, g.strength, g.split = budget, strength, c.Dispersion
+	g.sources = r.caustics.sources
 	if err := r.causticTargets(t, fmt.Sprintf("view%d", i)); err != nil {
 		g.free(r)
 		return err
 	}
 	g.on = true
-	g.encodePairs(r, p, eye)
+	g.encodePairs(r, p)
 	return nil
 }
 
 // pickCaustics lists the lamps and objects most worth photons: strong light
 // on a large caster near the eye.
-func (r *Renderer) pickCaustics(p *gfx.FramePacket, eye mgl32.Vec3) bool {
+func (r *Renderer) pickCaustics(p *gfx.FramePacket, eye mgl32.Vec3, choice ReferenceSources) bool {
 	s, c := &r.rt, &r.caustics
 	c.casters, c.lamps = c.casters[:0], c.lamps[:0]
 	for slot, k := range s.tlas.order {
@@ -259,9 +268,6 @@ func (r *Renderer) pickCaustics(p *gfx.FramePacket, eye mgl32.Vec3) bool {
 	c.casters = c.casters[:min(len(c.casters), causticMaxCasters)]
 	for i := range p.Lights[:min(len(p.Lights), pathMaxLights)] {
 		l := &p.Lights[i]
-		if isArea(l) {
-			continue
-		}
 		worth := float32(0)
 		for _, o := range c.casters {
 			worth += causticWorth(l, o.sphere) * o.worth
@@ -269,6 +275,13 @@ func (r *Renderer) pickCaustics(p *gfx.FramePacket, eye mgl32.Vec3) bool {
 		if worth > 0 && finite(worth) {
 			c.lamps = append(c.lamps, causticLamp{i, worth})
 		}
+	}
+	c.sources = r.sourceTable(p, choice)
+	if len(c.sources) > 0 && binary.LittleEndian.Uint32(c.sources) > 0 {
+		c.lamps = append(c.lamps, causticLamp{causticMesh, 1})
+	}
+	if choice.Sky && (p.Environment.IBL != nil || p.Environment.Sky != (gfx.Sky{}) || p.Sun.Ambient > 0) {
+		c.lamps = append(c.lamps, causticLamp{causticSky, orOne(p.Environment.Intensity)})
 	}
 	slices.SortStableFunc(c.lamps, func(a, b causticLamp) int { return cmp.Compare(b.worth, a.worth) })
 	c.lamps = c.lamps[:min(len(c.lamps), causticMaxLamps)]
@@ -298,55 +311,26 @@ func causticWorth(l *gfx.Light, sphere mgl32.Vec4) float32 {
 }
 
 // encodePairs shares the budget out and notes what moved.
-func (g *causticTargets) encodePairs(r *Renderer, p *gfx.FramePacket, eye mgl32.Vec3) {
+func (g *causticTargets) encodePairs(r *Renderer, p *gfx.FramePacket) {
 	c := &r.caustics
-	g.head = slices.Grow(g.head[:0], causticPhotonsAt*4)[:causticPhotonsAt*4]
-	clear(g.head)
-	worth := func(l causticLamp, o causticCaster) float32 {
-		if l.index < 0 {
-			return luminance(p.Sun.Color) * o.worth
-		}
-		return causticWorth(&p.Lights[l.index], o.sphere) * o.worth
-	}
-	total, n := float32(0), 0
+	g.allocatePairs(c, p)
+	g.seen = append(g.seen[:0], g.sources...)
 	for _, l := range c.lamps {
-		for _, o := range c.casters {
-			if w := worth(l, o); w > 0 {
-				total += w
-				n++
+		if l.index == causticMesh || l.index == causticSky {
+			g.seen = appendFloats(g.seen, float32(l.index), l.worth)
+			if l.index == causticSky {
+				sky := p.Environment.Sky
+				for _, c := range []mgl32.Vec3{sky.Zenith, sky.Horizon, sky.Ground} {
+					g.seen = appendFloats(g.seen, c[:]...)
+				}
 			}
-		}
-	}
-	// Every pair has a workgroup. The rest of them goes by worth.
-	free := max(0, int(g.budget/causticGroup)-n)
-	g.pairs, g.photons = 0, 0
-	g.seen = g.seen[:0]
-	for _, l := range c.lamps {
-		if l.index < 0 {
+		} else if l.index < 0 {
 			g.sun = true
 			g.seen = appendFloats(g.seen, p.Sun.Direction[:]...)
 			g.seen = appendFloats(g.seen, p.Sun.Color[:]...)
 		} else {
 			g.lamps = append(g.lamps, uint32(l.index))
 			g.seen = append(g.seen, r.path.lights.records[l.index*gpuLightSize:(l.index+1)*gpuLightSize]...)
-		}
-		for _, o := range c.casters {
-			w := worth(l, o)
-			if !(w > 0) || uint32(g.pairs+1)*causticGroup > g.budget {
-				continue
-			}
-			count := uint32(1+int(float64(free)*float64(w/total))) * causticGroup
-			count = min(count, g.budget-g.photons)
-			if count == 0 {
-				continue
-			}
-			at := g.head[(causticPairsAt+g.pairs*causticPairWords)*4:]
-			for j, x := range []uint32{g.photons, count, uint32(l.index), o.slot} {
-				putU32(at[j*4:], x)
-			}
-			putFloats(at[16:], o.sphere[:])
-			g.pairs++
-			g.photons += count
 		}
 	}
 	for _, o := range c.casters {
@@ -366,6 +350,54 @@ func (g *causticTargets) encodePairs(r *Renderer, p *gfx.FramePacket, eye mgl32.
 	}
 }
 
+// Offline captures use the same light budgets without the view's history.
+func (g *causticTargets) allocatePairs(c *causticPipelines, p *gfx.FramePacket) {
+	g.sources = c.sources
+	g.head = slices.Grow(g.head[:0], causticPhotonsAt*4)[:causticPhotonsAt*4]
+	clear(g.head)
+	worth := func(l causticLamp, o causticCaster) float32 {
+		if l.index == causticMesh || l.index == causticSky {
+			return l.worth * o.worth
+		}
+		if l.index < 0 {
+			return luminance(p.Sun.Color) * o.worth
+		}
+		return causticWorth(&p.Lights[l.index], o.sphere) * o.worth
+	}
+	total, n := float32(0), 0
+	for _, l := range c.lamps {
+		for _, o := range c.casters {
+			if w := worth(l, o); w > 0 {
+				total += w
+				n++
+			}
+		}
+	}
+	// Every pair has a workgroup. The rest of them goes by worth.
+	free := max(0, int(g.budget/causticGroup)-n)
+	g.pairs, g.photons = 0, 0
+	for _, l := range c.lamps {
+		for _, o := range c.casters {
+			w := worth(l, o)
+			if !(w > 0) || uint32(g.pairs+1)*causticGroup > g.budget {
+				continue
+			}
+			count := uint32(1+int(float64(free)*float64(w/total))) * causticGroup
+			count = min(count, g.budget-g.photons)
+			if count == 0 {
+				continue
+			}
+			at := g.head[(causticPairsAt+g.pairs*causticPairWords)*4:]
+			for j, x := range []uint32{g.photons, count, uint32(l.index), o.slot} {
+				putU32(at[j*4:], x)
+			}
+			putFloats(at[16:], o.sphere[:])
+			g.pairs++
+			g.photons += count
+		}
+	}
+}
+
 func appendFloats(dst []byte, v ...float32) []byte {
 	n := len(dst)
 	dst = append(dst, make([]byte, 4*len(v))...)
@@ -377,7 +409,7 @@ func (r *Renderer) causticTargets(t *viewTargets, label string) error {
 	g := &t.caustics
 	var err error
 	if g.buf == 0 {
-		if g.buf, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: label + ".caustics", Size: causticBytes(t.bw, t.bh, g.budget),
+		if g.buf, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: label + ".caustics", Size: causticBytes(t.bw, t.bh, g.budget) + uint64(len(g.sources)),
 			Usage: gfx.BufferStorage | gfx.BufferCopyDst, Tag: gfx.MemRenderTarget}); err != nil {
 			return err
 		}
@@ -464,7 +496,19 @@ func (g *causticTargets) upload(r *Renderer, t *viewTargets, v *gfx.View) error 
 		math.Float32bits(g.strength), split, t.bw * t.bh} {
 		putU32(b[i*4:], x)
 	}
+	if err := g.uploadSources(r, g.buf, causticBytes(t.bw, t.bh, g.budget)); err != nil {
+		return err
+	}
 	return r.dev.WriteBuffer(g.buf, 0, b)
+}
+
+// The last header word lies beyond all 5*24 possible pairs.
+func (g *causticTargets) uploadSources(r *Renderer, buf gfx.BufferID, offset uint64) error {
+	if len(g.sources) == 0 {
+		return nil
+	}
+	putU32(g.head[(causticPhotonsAt-1)*4:], uint32(offset/4))
+	return r.dev.WriteBuffer(buf, offset, g.sources)
 }
 
 func (g *causticTargets) finish(frame uint64, complete bool) {

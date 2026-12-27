@@ -11,6 +11,7 @@ struct EmitterData {
     control: vec4<u32>,      // seed, count, flags, index count
     shading: vec4<u32>,      // particle shading, look slot, first index, reserved
     budget: vec4<f32>,       // distance, significance
+    slabs: vec4<f32>,        // near depth, step, first slice command, slab count
     field: array<vec4<f32>, 8>,
 };
 @group(0) @binding(0) var<uniform> fx_frame: Frame;
@@ -146,6 +147,28 @@ fn cs_effects(@builtin(local_invocation_index) lane:u32,@builtin(workgroup_id) g
         fx_args[args+5u]=atomicLoad(&fx_pixels);
         fx_args[args+6u]=atomicLoad(&fx_contacts);
         fx_args[args+7u]=count;
+        // Partition the already sorted stream. Each particle belongs to
+        // exactly one cut, including particles beyond the volume bounds.
+        // Leave the original command intact for heat and statistics.
+        let slabs=fx_sources[i].slabs;
+        if slabs.y>0.0 {
+            var end=visible;
+            for(var j=0u; j<=u32(slabs.w); j++) {
+                let depth=slabs.x+(f32(j)+0.5)*slabs.y;
+                var first=end;
+                while first>0u {
+                    if j<u32(slabs.w) && -fx_keys[first-1u].x>depth {break;}
+                    first--;
+                }
+                let a=(u32(slabs.z)+j)*8u;
+                fx_args[a]=select(6u,control.w,control.w!=0u);
+                fx_args[a+1u]=end-first;
+                fx_args[a+2u]=fx_sources[i].shading.z;
+                fx_args[a+3u]=select(first,0u,control.w!=0u);
+                fx_args[a+4u]=select(0u,first,control.w!=0u);
+                end=first;
+            }
+        }
     }
     if(sorted.x>=1e30){return;}
     let index=u32(sorted.y);

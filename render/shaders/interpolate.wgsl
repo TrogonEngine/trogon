@@ -3,6 +3,13 @@
 #include "fullscreen.wgsl"
 #include "reproject.wgsl"
 #include "srgb.wgsl"
+#include "pq.wgsl"
+
+fn midpoint_output(rgb:vec3<f32>)->vec3<f32>{
+    if frame.display.w>0.0{return hdr10_pq(rgb*frame.display.y);}
+    if frame.display.y>0.0{return rgb*frame.display.y;}
+    return srgb(rgb);
+}
 
 @vertex fn vs_main(@builtin(vertex_index) i:u32) -> @builtin(position) vec4<f32> {
     return fullscreen(i,0.0);
@@ -39,7 +46,7 @@ fn gather_color(at:vec2<f32>,z:f32,previous:bool) -> vec4<f32> {
     // Invert the half-step warp by fixed-point iteration. Previous
     // coordinates are evaluated at the estimated current endpoint.
     var endpoint=pos.xy;
-    let fallback=vec4<f32>(srgb(history_pixel(vec2<i32>(pos.xy),false).rgb),1.0);
+    let fallback=vec4<f32>(midpoint_output(history_pixel(vec2<i32>(pos.xy),false).rgb),1.0);
     for(var i=0;i<3;i=i+1) {
         if !in_view(endpoint) {return fallback;}
         let a=history_pixel(vec2<i32>(endpoint),false).a;
@@ -53,7 +60,7 @@ fn gather_color(at:vec2<f32>,z:f32,previous:bool) -> vec4<f32> {
             let c=cur.rgb/cur.a;
             let prev=gather_color(prior,old.z,true);
             let rgb=mix(c,prev.rgb/max(prev.a,0.001),0.5*prev.a);
-            return vec4<f32>(srgb(rgb),1.0);
+            return vec4<f32>(midpoint_output(rgb),1.0);
         }
         endpoint+=residual;
     }

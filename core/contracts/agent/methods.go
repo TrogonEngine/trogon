@@ -100,7 +100,7 @@ func (m MethodInfo) Op() string {
 func Methods() []MethodInfo {
 	var ms []MethodInfo
 	for _, part := range [][]MethodInfo{baseMethods(), sessionMethods(), workspaceMethods(), selectionMethods(), scenarioMethods(), farmMethods(),
-		queryMethods(), perfMethods(), jobMethods(), reloadMethods(), audioMethods(), filesMethods()} {
+		queryMethods(), perfMethods(), jobMethods(), reloadMethods(), audioMethods(), filesMethods(), playMethods()} {
 		ms = append(ms, part...)
 	}
 	return ms

@@ -82,6 +82,9 @@ type Config struct {
 	// ([gfx.TrailField]): a power of two from 128 to 4096, and 0 is
 	// [DefaultTrailGrid]. The first field makes the map, with 8 bytes a cell.
 	TrailGrid int
+	// TrailCacheBlocks keeps this many offscreen blocks of 16 × 16
+	// ground cells, at 2 KiB each. Zero releases tracks leaving the map.
+	TrailCacheBlocks int
 	// GrassGrid is the number of cells a side of the map of bent plants
 	// ([gfx.GrassField]): a power of two from 32 to 1024, and 0 is
 	// [DefaultGrassGrid].
@@ -92,7 +95,7 @@ type Config struct {
 	// RayReservoirs samples many-light reflections and filters the result.
 	// Temporal AA enables reuse across frames. Adds 32 bytes per trace cell.
 	RayReservoirs bool
-	// Projectors are immutable image and IES distributions for raster lighting.
+	// Projectors are immutable image and IES distributions for raster and traced lighting.
 	Projectors []*Projector
 	DynamicGI  GIConfig
 	// LightImages are the colour pictures and flipbooks that lights send out
@@ -330,9 +333,14 @@ type batch struct {
 // Renderer implements [gfx.Renderer]. Its methods are called from one
 // goroutine (the render thread), except Pipelines().Request.
 type Renderer struct {
-	variants                  map[string]deformationProgram
-	adapter                   TemporalAdapter
-	fidelity                  *fidelityProvider
+	variants        map[string]deformationProgram
+	vertexMaterials map[string]vertexMaterial
+	adapter         TemporalAdapter
+	fidelity        *fidelityProvider
+	frameGeneration interface {
+		encode(*Renderer, *gfx.PassContext, *viewTargets, gfx.BindGroupID, gfx.PipelineID, gfx.BindGroupID) error
+		release(*Renderer)
+	}
 	reference                 [2]gfx.PipelineID
 	neural                    neuralPipelines
 	effects                   effectPipeline
@@ -372,7 +380,8 @@ type Renderer struct {
 	grass                     grassField
 	hair                      hairVolumes
 	moon                      moonShadows
-	cull                      cullState   // cluster culling
+	cull                      cullState // cluster culling
+	compactQuads              bool
 	quadLayers                []quadLayer // per-view depth and layer when meshes and particles overlap
 	quadOrder                 []quadDepth
 	quadRuns                  []quadRun                     // this frame's draws, view by view
@@ -457,6 +466,7 @@ type Renderer struct {
 	strikes    strikeState
 	optics     opticsState
 	aurora     auroraState
+	worldTrace worldTrace
 	plumes     plumeState
 	liquids    liquidState
 	rates      rateState
@@ -627,7 +637,7 @@ func (r *Renderer) init() error {
 			p.VertexLayouts = meshLayouts(b.name, programLayout(b.name), false)
 		} else if b.name == decalShader {
 			p.VertexLayouts = [][]gfx.VertexBufferLayout{decalLayout()}
-		} else if b.name == portalShader || b.name == portalDepthShader {
+		} else if b.name == portalShader || b.name == portalDepthShader || b.name == portalMotionShader {
 			p.VertexLayouts = [][]gfx.VertexBufferLayout{portalVertexLayout()}
 		} else if b.name == fogVolumeShader {
 			p.VertexLayouts = [][]gfx.VertexBufferLayout{fogVolumeLayout()}
@@ -637,7 +647,7 @@ func (r *Renderer) init() error {
 			p.VertexLayouts = [][]gfx.VertexBufferLayout{capsuleVertexLayout()}
 		} else if b.name == plumeShader {
 			p.VertexLayouts = [][]gfx.VertexBufferLayout{plumeVertexLayout()}
-		} else if b.name == liquidNearShader || b.name == liquidThickShader {
+		} else if b.name == liquidNearShader || b.name == liquidThickShader || b.name == liquidLightShader {
 			p.VertexLayouts = [][]gfx.VertexBufferLayout{liquidVertexLayout()}
 		}
 		if b.name == motionShader {
@@ -1371,6 +1381,9 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 	if err := r.hair.prepare(r, p); err != nil {
 		return err
 	}
+	if err := r.worldTrace.reserve(r, p); err != nil {
+		return err
+	}
 	r.prepareLightExtras(p)
 	r.incomplete = r.clouds.making != nil || r.clouds.waits || r.optics.making != nil && !r.optics.ready
 	r.dispersion = p.Environment.GlassDispersion
@@ -1503,6 +1516,9 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 	if err := r.prepareFrameRays(p, reuse); err != nil {
 		return fmt.Errorf("render: ray tracing: %w", err)
 	}
+	if err := r.worldTrace.prepare(r, p); err != nil {
+		return err
+	}
 	r.cmds.Reset()
 	if capturing {
 		setup.finishCaptureStage(r, "Frame preparation", -1)
@@ -1512,6 +1528,9 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 		if err := r.live.prepare(r); err != nil {
 			return err
 		}
+	}
+	if err := r.decals.surface.encodeSheet(r); err != nil {
+		return err
 	}
 	r.animation.dispatch(r)
 	if err := r.hair.encode(r, p); err != nil {
@@ -1574,6 +1593,9 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 	}
 	idx, err := r.submitFrame()
 	r.motion.snapshots.finish(err == nil)
+	if err == nil && r.decals.surface.count != 0 {
+		r.decals.surface.sheet.pending = false
+	}
 	if err != nil {
 		r.ctx.Packet = nil
 		return fmt.Errorf("render: submit frame %d: %w", p.Frame, err)
@@ -1852,7 +1874,7 @@ func (r *Renderer) prepareInstances(p *gfx.FramePacket) error {
 	if len(r.order) > limit || len(p.Views) > 0 && len(p.Billboards) > (limit-len(r.order))/len(p.Views) {
 		return fmt.Errorf("render: instance buffer too large")
 	}
-	n := uint32(len(r.order) + len(p.Views)*len(p.Billboards))
+	n := uint32(len(r.order) + len(p.Views)*quadSlots(p))
 	if err := r.resizeInstances(n); err != nil {
 		return err
 	}
@@ -2147,6 +2169,9 @@ func (r *Renderer) encodeView(p *gfx.FramePacket, i int) error {
 	}
 	v := &p.Views[i]
 	r.slot(i).kept = false
+	if err := r.preparePuddle(r.slot(i), p); err != nil {
+		return err
+	}
 	var t *viewTargets
 	var err error
 	if v.Target == gfx.TargetSurface || v.Target == gfx.TargetPanel && v.Width > 0 && v.Height > 0 {
@@ -2169,6 +2194,11 @@ func (r *Renderer) encodeView(p *gfx.FramePacket, i int) error {
 			r.stats.SkippedViews++
 			return nil
 		}
+		w, h := st.Width, st.Height
+		if v.Target == gfx.TargetPanel {
+			w, h = v.Width, v.Height
+		}
+		r.skinBorder(i, v, w, h)
 		if t, err = r.surfaceTargets(i, st, v); err != nil {
 			return err
 		}
@@ -2181,6 +2211,7 @@ func (r *Renderer) encodeView(p *gfx.FramePacket, i int) error {
 		return nil
 	} else {
 		r.setRole(r.slot(i), r.portals.role(i, v))
+		r.skinBorder(i, v, v.Width, v.Height)
 		if t, err = r.viewTargets(i, v.Width, v.Height); err != nil {
 			return err
 		}
@@ -2190,10 +2221,15 @@ func (r *Renderer) encodeView(p *gfx.FramePacket, i int) error {
 			defer func() { t.out, t.swap = t.swap, 0 }()
 		}
 	}
+	if t.skinBorder > 0 {
+		expanded := *v
+		expanded.Proj = mgl32.Scale3D(float32(t.nativeW)/float32(t.w), float32(t.nativeH)/float32(t.h), 1).Mul4(v.Proj)
+		v = &expanded
+	}
 	// A raster-only view needs no storage buffer of ray results. The
 	// preset may enable tracing without changing the bucket.
-	if r.rt.on && t.rtOut == 0 && t.role != roleScene {
-		if err := r.rtTargets(t, fmt.Sprintf("view%d", i)); err != nil {
+	if r.rt.on && t.role != roleScene {
+		if err := r.prepareRayParticles(p, t, v, i); err != nil {
 			return err
 		}
 	}
@@ -2242,7 +2278,7 @@ func (r *Renderer) encodeView(p *gfx.FramePacket, i int) error {
 	if err := r.prepareRates(v, t); err != nil {
 		return err
 	}
-	if err := t.indirect.upload(r, t, v); err != nil {
+	if err := t.indirect.upload(r, t, p, v); err != nil {
 		return err
 	}
 	if err := t.path.upload(r, t, p, v); err != nil {
@@ -2435,6 +2471,10 @@ func (r *Renderer) Close() error {
 		_, _, err := a.poll(true)
 		errs = append(errs, err)
 		a.poll = nil
+	}
+	if r.frameGeneration != nil {
+		r.frameGeneration.release(r)
+		r.frameGeneration = nil
 	}
 	if r.fidelity != nil {
 		errs = append(errs, r.fidelity.close())

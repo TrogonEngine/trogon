@@ -28,7 +28,9 @@
 // # Movement
 //
 // A [View] shows world.transform a little late, so that it has a state on
-// both sides of the moment it shows and can blend them. The player's own
-// entity must not wait like that. A [Predictor] moves it at once and corrects
-// it when the server's answer comes.
+// both sides of the moment it shows and can blend them. An entity that gets
+// another parent, such as someone who enters a vehicle, is put at its newest
+// place at once, because its transform is relative to the parent. The
+// player's own entity must not wait at all. A [Predictor] moves it at once
+// and corrects it when the server's answer comes.
 package replicate

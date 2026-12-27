@@ -24,13 +24,7 @@ func (sp *space) query(lo, hi vec3, f physics.Filter) {
 	if !f.Triggers {
 		return
 	}
-	n := len(sp.statics) + len(sp.dyn)
-	for i := range sp.trig {
-		s := &sp.trig[i]
-		if s.layer&f.Mask != 0 && overlaps(lo, hi, s.lo, s.hi) {
-			sp.cand = append(sp.cand, int32(n+i))
-		}
-	}
+	sp.cand = sp.trigGrid.overlap(sp.trig, lo, hi, f.Mask, len(sp.statics)+len(sp.dyn), sp.cand)
 }
 
 // CapsuleCast implements [physics.Space].

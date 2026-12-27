@@ -38,9 +38,9 @@ material up. A scene with few materials gains nothing.
 Solid and cut-out materials of the built-in shader. Glass, surface graphs,
 displaced surfaces, hair with its own shadow, impostors, neural pictures and
 custom shaders draw as before, and so does a material with a picture that the
-renderer draws into, such as a screen. Skinned and morphed meshes, and batches
-that `GPUInstances` or meshlet culling already draw on the GPU, are also left
-as they are.
+renderer draws into, such as a screen. Skinned, morphed and combined meshes keep their palette and
+morph offsets per instance. Each deformation mode batches separately.
+Batches already drawn through `GPUInstances` or meshlet culling stay separate.
 
 Batches join when the materials need the same shader features and move the
 same way in the wind. The renderer sorts them side by side.

@@ -42,7 +42,7 @@ custom particle shaders have no tracked motion.
 
 ### Transparent layers
 
-Built-in temporal AA keeps the opaque scene and **up to four ordered
+Built-in temporal AA keeps the opaque scene and **up to six ordered
 transparent layers** in separate histories. Give each blended PBR mesh,
 glass pane, surface graph or built-in alpha billboard a stable motion ID.
 A tracked fragment behind opaque depth or below 25% opacity leaves the
@@ -55,10 +55,8 @@ tracked surface precedes it. Billboards follow that same order, even when
 a single particle run crosses several panes. Panes may share a material
 and an instance batch.
 
-With five or more layers, the three nearest mesh boundaries stay separate
-and all remaining draws share the rear history. For example, six panes
-produce three individual histories in front of one group containing the
-three farthest panes. All six still contribute colour. Each group stores
+With seven or more layers the five nearest mesh boundaries stay separate
+and the remaining draws share the rear history. Each group stores
 the motion and depth of its last covered fragment and sums optical depth
 to find its transmittance. This follows draw order, so intersecting
 geometry can still share a history. Particle-only scenes, indirect draws
@@ -87,7 +85,7 @@ history destinations for grading before writing their final colours.
 Opaque-only views allocate none of these extra targets.
 
 Run `go test -run '^TestTemporalTransparent' -v .` in the renderer
-directory. The tests read back four independent motion vectors, depth
+directory. The tests read back six independent motion vectors, depth
 tags and signed colour contributions. They also cover six-pane overflow,
 mixed particles, partial occlusion, camera cuts, half resolution and
 four-sample MSAA on a native GPU.
@@ -223,7 +221,7 @@ if err := r.SetFSR3("/tmp/fsr3-build/libtrogon_fsr3.so", true); err != nil {
 }
 ```
 
-- Supply an SDR view with `gfx.PerspectiveReverseZ`, stable motion IDs
+- Supply an SDR, scRGB or HDR10 view with `gfx.PerspectiveReverseZ`, stable motion IDs
   and frame duration in seconds in `FramePacket.Elapsed`. Mark cuts with
   `View.Lens.Cut`. Each view has its own history. Resizing starts a new pair.
 - `gfx.FeatureNativeStorage` is required for upscaling. Interpolation
@@ -236,6 +234,20 @@ if err := r.SetFSR3("/tmp/fsr3-build/libtrogon_fsr3.so", true); err != nil {
   renderer's texture counters.
 - When enabled, interpolation runs on every rendered frame to maintain
   optical flow. Use `r.InterpolateView(i)` after a successful draw to obtain
-  the midpoint if available. The application schedules it before the newest
-  frame and adds the HUD separately. Automatic presentation pacing is outside
-  this adapter. Call `r.SetTemporalAdapter(nil)` between frames to detach.
+  the midpoint if available. For automatic timing use the pacer below.
+  Call `r.SetTemporalAdapter(nil)` between frames to detach.
+
+## Pacing generated frames
+
+Create one `render.FramePacer{Interval: time.Second/120}` per output for
+a 120 Hz target. Render to an offscreen temporal view, then call
+`pacer.Present(ctx, renderer, viewIndex, show)` on the render thread
+after each complete frame. The method waits for each deadline and invokes
+`show func(render.PacedFrame) error` with a borrowed GPU texture and its
+format. Composite the HUD and submit to the display inside that callback.
+Keep the HUD out of the offscreen render to avoid drawing it twice.
+
+The first frame, discontinuities and cuts only present a real frame.
+When a midpoint misses its deadline by half an interval, the pacer drops
+it. Each following deadline starts from the previous presentation time.
+The pacer does not own the window swapchain or change the simulation clock.

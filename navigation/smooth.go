@@ -43,7 +43,8 @@ func (g Grid) ClearLine(a, b Point) bool {
 	if !a.valid() || !b.valid() {
 		return false
 	}
-	return g.Open(a.Cell()) && g.Open(b.Cell()) && g.walk(a, b, nil) < 0
+	from, to := a.Cell(), b.Cell()
+	return g.Open(from) && g.Open(to) && g.walk(a, b, from, to, nil) < 0
 }
 
 // DoorBlock identifies a cell that closed on a walk. Region names its
@@ -64,7 +65,7 @@ func (g Grid) ClosedSince(before Grid, a, b Point) (DoorBlock, bool) {
 	}
 	i := g.index(a.Cell())
 	if !g.blocked[i] || before.blocked[i] {
-		i = g.walk(a, b, before.blocked)
+		i = g.walk(a, b, a.Cell(), b.Cell(), before.blocked)
 	}
 	if i < 0 {
 		return DoorBlock{}, false
@@ -77,9 +78,9 @@ func (g Grid) ClosedSince(before Grid, a, b Point) (DoorBlock, bool) {
 // walk returns the first blocked index after the starting cell, or -1.
 // With a previous grid, ignore cells that were already blocked. The walk
 // never leaves the bounding box of its two in-grid endpoints.
-func (g *Grid) walk(a, b Point, before []bool) int {
+func (g *Grid) walk(a, b Point, from, to Cell, before []bool) int {
 	blocked := func(i int) bool { return g.blocked[i] && (before == nil || !before[i]) }
-	from, to, d := a.Cell(), b.Cell(), b.sub(a)
+	d := b.sub(a)
 	nx, nz := abs(to.X-from.X), abs(to.Z-from.Z)
 	sx, sz, row := 1., 1., g.width
 	if to.X < from.X {

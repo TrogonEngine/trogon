@@ -25,7 +25,7 @@ type GrassField struct {
 }
 
 // GrassPusher is something that parts the plants: a leg, a wheel, a rolling
-// stone. It works on everything above and below it.
+// stone. The vertical reach is Radius around At.Y with a 14 cm falloff.
 type GrassPusher struct {
 	ID     uint64 // the same from frame to frame, so that nothing is skipped
 	At     mgl32.Vec3

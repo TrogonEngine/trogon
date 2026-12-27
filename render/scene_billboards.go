@@ -63,7 +63,7 @@ func (a *sceneState) patch(r *Renderer, p *gfx.FramePacket) (bool, error) {
 	// Billboards occupy a view-dependent tail of the same GPU buffer.
 	// Replacing that buffer or changing the transparency algorithm needs
 	// a fresh binding layout. Keep mesh bounds and sorted runs in that case.
-	n := len(p.Billboards)
+	n := quadSlots(p)
 	refresh := a.updateQuadViews(r, p) || a.source.billboardsChanged || a.source.probeBoxes || a.source.tail != 0
 	if refresh && n > 0 && len(p.Views) > 0 {
 		capacity := min(int(r.instCap), cap(r.instData)/instanceStride)

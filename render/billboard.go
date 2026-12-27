@@ -2,6 +2,7 @@ package render
 
 import (
 	"cmp"
+	"encoding/binary"
 	"errors"
 	"math"
 	"slices"
@@ -117,6 +118,7 @@ type quadRun struct {
 	look        gfx.BindGroupID // the texture's group, particle_look.wgsl
 	view        int
 	first, size uint32
+	compacted   int // bytes saved by preceding packed splats
 }
 
 // lookOf returns a billboard's look; an index outside the packet's looks is
@@ -215,6 +217,8 @@ func (r *Renderer) quadCamera(j int, v *gfx.View) instanceCamera {
 func (r *Renderer) packQuads(p *gfx.FramePacket, uploads *instanceUploads, oldValid int) int {
 	n := len(p.Billboards)
 	r.quadRuns = r.quadRuns[:0]
+	r.compactQuads = false
+	saved := 0
 	r.quadLayers = r.quadLayers[:0]
 	layers := false
 	for _, b := range r.batches {
@@ -250,13 +254,33 @@ func (r *Renderer) packQuads(p *gfx.FramePacket, uploads *instanceUploads, oldVa
 		}
 		slices.SortFunc(r.quadOrder, compareQuads)
 		var last, slot uint32
+		var cloud gfx.TextureID
 		var look gfx.ParticleLook
 		for k, d := range r.quadOrder {
 			q := &p.Billboards[d.index]
 			if layers {
 				r.quadLayers = append(r.quadLayers, quadLayer{d.index, d.z, d.layer})
 			}
-			if k == 0 || q.Look != last {
+			if q.PackedCloud != 0 {
+				if k == 0 || cloud != q.PackedCloud {
+					cloud = q.PackedCloud
+					group := r.looks.texture(r, &gfx.ParticleLook{Texture: cloud})
+					r.quadRuns = append(r.quadRuns, quadRun{key: r.packedKey(), look: group, view: j, first: uint32(count), compacted: saved})
+				}
+				r.compactQuads = true
+				r.quadRuns[len(r.quadRuns)-1].size++
+				offset := (len(r.order)+count)*instanceStride - saved
+				dst := r.instData[offset:][:4]
+				if offset+4 > oldValid || binary.LittleEndian.Uint32(dst) != q.PackedIndex {
+					putU32(dst, q.PackedIndex)
+					uploads.add(offset, offset+4)
+				}
+				count++
+				saved += instanceStride - 4
+				continue
+			}
+			if k == 0 || q.Look != last || cloud != 0 {
+				cloud = 0
 				last, look = q.Look, lookOf(p, q)
 				slot = r.looks.slot(q.Look)
 				group := r.looks.texture(r, &look)
@@ -264,7 +288,7 @@ func (r *Renderer) packQuads(p *gfx.FramePacket, uploads *instanceUploads, oldVa
 					r.looks.soft[j] = true
 				}
 				if key := r.lookKey(&look); k == 0 || key != r.quadRuns[len(r.quadRuns)-1].key || group != r.quadRuns[len(r.quadRuns)-1].look {
-					r.quadRuns = append(r.quadRuns, quadRun{key: key, look: group, view: j, first: uint32(count)})
+					r.quadRuns = append(r.quadRuns, quadRun{key: key, look: group, view: j, first: uint32(count), compacted: saved})
 				}
 			}
 			r.quadRuns[len(r.quadRuns)-1].size++
@@ -290,16 +314,16 @@ func (r *Renderer) packQuads(p *gfx.FramePacket, uploads *instanceUploads, oldVa
 				rgb := gaussianColor(q, p.GaussianSH, direction)
 				putFloats(out[20:], rgb[:])
 			}
-			offset := (len(r.order) + count) * instanceStride
+			offset := (len(r.order)+count)*instanceStride - saved
 			dst := (*[instanceStride]byte)(r.instData[offset:])
-			if offset >= oldValid || *dst != record {
+			if offset+instanceStride > oldValid || *dst != record {
 				*dst = record
 				uploads.add(offset, offset+instanceStride)
 			}
 			count++
 		}
 	}
-	return (len(r.order) + count) * instanceStride
+	return (len(r.order)+count)*instanceStride - saved
 }
 
 type quadPass struct{ r *Renderer }
@@ -345,7 +369,11 @@ func (r *Renderer) drawQuads(ctx *gfx.PassContext, run *quadRun, first int, coun
 	c := ctx.Cmds
 	c.SetPipeline(pipe)
 	c.SetBindGroup(2, run.look)
-	c.SetVertexBuffer(0, r.instBuf, uint64(first)*instanceStride)
+	offset := first*instanceStride - run.compacted
+	if run.key.Shader == packedShader {
+		offset -= (first - len(r.order) - int(run.first)) * (instanceStride - 4)
+	}
+	c.SetVertexBuffer(0, r.instBuf, uint64(offset))
 	c.Draw(6, count, 0, 0)
 	return nil
 }

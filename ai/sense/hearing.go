@@ -90,11 +90,18 @@ func (h *Hearing) Emit(s Sound) bool {
 }
 
 // Step brings the queued sounds to the listeners, which must be in ascending
-// order of ID and be the same ones until the Queue is empty. When the rays run
-// out it goes on in the next tick.
+// order of ID. When the rays run out it goes on in the next tick. A listener
+// that joins or leaves in between moves the turn of the others, so one of them
+// can miss the first sound or hear it again, which changes nothing.
 func (h *Hearing) Step(space Caster, listeners []Listener) error {
 	if err := ascending("listeners", len(listeners), func(i int) uuid.UUID { return listeners[i].ID }); err != nil {
 		return err
+	}
+	if h.Next < 0 || h.Next != 0 && len(h.Queue) == 0 {
+		return errors.New("sense: invalid next listener for queued sounds")
+	}
+	if h.Next >= len(listeners) {
+		h.Next = 0 // some left, and who had the turn is unknown: start again
 	}
 	rays := h.Rays
 	if rays <= 0 {

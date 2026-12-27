@@ -195,7 +195,7 @@ func (p *Player) Picture() *Picture {
 	}
 	for i := range p.slots {
 		s := &p.slots[i]
-		if s.busy || s.failed || s.Index < 0 {
+		if s.busy || s.failed || s.Index < 0 || p.early(s.Index, now, n) {
 			continue
 		}
 		if l := p.late(s.Index, now, n); l < late && (l == 0 || s.jump == p.jump) {
@@ -211,6 +211,13 @@ func (p *Player) Picture() *Picture {
 	}
 	p.slots[best].jump = p.jump
 	return &p.slots[best].Picture
+}
+
+// early reports whether i is one of the frames that a loop decodes ahead of
+// now. By its number alone it could also be left from the round before.
+func (p *Player) early(i, now, n int) bool {
+	ahead := (i - now + n) % n
+	return p.loop && ahead > 0 && ahead <= p.ahead
 }
 
 // late is by how many frames i is behind now, or n if it is yet to come.

@@ -225,8 +225,12 @@ func checkFind(t *testing.T, seed uint64) {
 			far := func(a, b cell) int { return int(math.Abs(float64(a.X-b.X)) + math.Abs(float64(a.Z-b.Z))) }
 			end := p.Cells[len(p.Cells)-1]
 			for c := range dist {
-				if far(c, q.Goal) < far(end, q.Goal) {
-					fail("%v is closer", c)
+				// Ties prefer the cell nearest the start, then the first
+				// one in row-major order.
+				a, b := far(c, q.Goal), far(end, q.Goal)
+				u, v := far(c, q.Start), far(end, q.Start)
+				if a < b || a == b && (u < v || u == v && c.Z*w.w+c.X < end.Z*w.w+end.X) {
+					fail("%v should precede %v", c, end)
 				}
 			}
 			want = dist[end]

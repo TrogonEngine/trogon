@@ -2,10 +2,10 @@
 
 Wind carries sand over long, curving ridges and down their steep slip faces. Watch a gust travel along a crest as the low sun shines through gaps in the sandstone.
 
-Run from the local Trogon workspace root with Go 1.27.1 and Vulkan available.
+Run from the root of this repository with Go 1.27.1 and Vulkan available.
 
 ```sh
-CGO_ENABLED=0 go run ./trogon/examples/dunes -glide
+CGO_ENABLED=0 go run ./examples/dunes -glide
 ```
 
 | Key | Action |
@@ -29,8 +29,8 @@ Use `-storm` to start with strong gusts, `-no-sand` to hide airborne sand or `-n
 The window and offscreen renderer share the same simulation. Choose a new directory for each capture. Existing PNGs are protected from overwrites.
 
 ```sh
-go run ./trogon/examples/dunes -out output/dunes-stills
-go run ./trogon/examples/dunes -glide -out output/dunes-frames -width 1280 -frames 240 -fps 30
+go run ./examples/dunes -out output/dunes-stills
+go run ./examples/dunes -glide -out output/dunes-frames -width 1280 -frames 240 -fps 30
 ```
 
 The first command renders the opening view and two more stills three seconds apart. The second captures the eight-second approach at 30 fps, the default sequence rate. To encode those frames with FFmpeg, run
@@ -46,4 +46,4 @@ ffmpeg -n -framerate 30 -i output/dunes-frames/dunes-%04d.png -c:v libx264 -crf 
 - [Wind](wind.go) drives 3,600 bouncing grains and 720 fine dust streaks. Two moving gust fronts affect how high grains lift and how densely dust gathers. Particles move at 60 Hz and collide with the changing terrain. A fixed seed makes a reset repeatable.
 - [Lighting](scene.go) uses shadowed volumetric fog and a drifting cloud layer. Pause with Space and press G to see how the [sandstone formations](canyon.go) and dune crests shape the beams.
 
-Run `go test ./trogon/examples/dunes` to check crest curvature, slope asymmetry, surface continuity, normals, grains, camera clearance, reset and controls. Run `GOD3_GFX_BACKEND=vulkan go test -count=1 -v ./trogon/examples/dunes` to compare offscreen frames and isolate the effects of light shafts, airborne sand, ripple motion, mesh deformation and camera travel.
+Run `go test ./examples/dunes` to check crest curvature, slope asymmetry, surface continuity, normals, grains, camera clearance, reset and controls. Run `GOD3_GFX_BACKEND=vulkan go test -count=1 -v ./examples/dunes` to compare offscreen frames and isolate the effects of light shafts, airborne sand, ripple motion, mesh deformation and camera travel.

@@ -267,7 +267,12 @@ func (s *Store) read(slot, name string) (info Info, payload, data []byte, err er
 	}
 	defer f.Close()
 	if size > s.limit() {
-		return Info{}, nil, nil, damaged("the file is too large")
+		// A newer version may allow more. Its save is not damaged.
+		info, _, err := readInfo(f, size, s.cfg.Schema)
+		if err = cmp.Or(err, info.Err); err == nil {
+			err = damaged("the file is too large")
+		}
+		return Info{}, nil, nil, err
 	}
 	data = make([]byte, size)
 	if _, err := io.ReadFull(f, data); err != nil {
@@ -427,14 +432,18 @@ func (s *Store) Import(slot string, data []byte, replaces string) (Info, error) 
 	if old.Err != nil {
 		return Info{}, fmt.Errorf("slot %s: %w", slot, old.Err)
 	}
-	// Copy the old save instead of renaming it, so that the slot is never
-	// empty. A damaged one must not replace the good backup.
+	// Stage the new save before rotating the backup so a failed write
+	// preserves both generations. Never back up a damaged save.
+	var rotateBackup func() error
 	if err == nil && old.Revision != info.Revision {
-		if err := core.WriteFileAtomic(name+backup, oldData); err != nil {
-			return Info{}, fmt.Errorf("slot %s: backup: %w", slot, err)
+		rotateBackup = func() error {
+			if err := core.WriteFileAtomic(name+backup, oldData); err != nil {
+				return fmt.Errorf("backup: %w", err)
+			}
+			return nil
 		}
 	}
-	if err := core.WriteFileAtomic(name, data); err != nil {
+	if err := core.WriteFileAtomicChecked(name, data, rotateBackup); err != nil {
 		return Info{}, fmt.Errorf("slot %s: %w", slot, err)
 	}
 	return info, nil

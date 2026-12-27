@@ -1,6 +1,7 @@
 package render
 
 import (
+	"errors"
 	"image/color"
 	"math"
 	"testing"
@@ -96,5 +97,92 @@ func hybridReflectionPixels(t *testing.T, s *stage, native bool) {
 	p.Instances = p.Instances[:1]
 	if dark := draw(); dark.G > 20 || s.r.frame.RayHistory != 0 {
 		t.Errorf("stale cut: %v", dark)
+	}
+}
+
+// Move an emissive panel across the view in one frame. The hit at the
+// centre of the mirror had empty space behind it at its new screen UV.
+// Its old raster colour is recoverable only through object reprojection.
+func TestMovingRayHistory(t *testing.T) {
+	sideBySide(t)
+	movingRayHistory(t, false)
+}
+
+func movingRayHistory(t *testing.T, native bool) {
+	const n = 128
+	s := newStage(t, n, n, Config{AntiAliasing: AATemporal, HardwareRayQueries: native})
+	if native {
+		dev := s.r.dev.(gfx.RayQueryDevice)
+		lid, err := dev.CreateRayLayout()
+		if errors.Is(err, gfx.ErrUnsupported) {
+			t.Skip("native queries unavailable")
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.r.Defer(lid.Resource())
+	}
+	p := s.p
+	p.Environment.RayTracing = true
+	p.Environment.Intensity = .001
+	white := mgl32.Vec4{1, 1, 1, 1}
+	material := func(m gfx.MaterialDesc) gfx.MaterialID {
+		id, err := s.r.CreateMaterial(&m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	mirror := material(gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: white, Roughness: .04, Metallic: 1}})
+	lamp := material(gfx.MaterialDesc{Features: []string{"UNLIT"}, DoubleSided: true, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{0, 1, 0, 1}, Emissive: mgl32.Vec3{0, .35, 0}, Roughness: 1}})
+	cube := s.mesh(testscene.CubeMesh())
+	m := testscene.CubeMesh()
+	m.Skin = make([]gfx.Influence, len(m.Vertices)/m.Format.Floats())
+	for i := range m.Skin {
+		m.Skin[i].Weights[0] = 1
+	}
+	skin := s.mesh(m)
+	pal, joints := p.AddPalette(1)
+	p.Instances = []gfx.Instance{
+		{Mesh: cube, Material: mirror, Color: white, Transform: mgl32.Translate3D(0, 0, -6).Mul4(mgl32.HomogRotate3DY(math.Pi / 6)).Mul4(mgl32.Scale3D(2, 2, .015))},
+		{Mesh: cube, Material: lamp, Color: white},
+	}
+	raw := make([]byte, n*n*8)
+	for _, skinned := range []bool{false, true} {
+		panel := &p.Instances[1]
+		if skinned {
+			panel.Mesh = skin
+			panel.Palette = pal
+		}
+		draw := func(y float32, tag uint64, cut bool) float32 {
+			panel.MotionID = tag
+			p.Views[0].Lens.Cut = cut
+			joints[0] = mgl32.Ident4()
+			if skinned {
+				joints[0] = mgl32.Translate3D(0, y/.58, 0)
+				y = 0
+			}
+			panel.Transform = mgl32.Translate3D(1.6, y, -5.08).Mul4(mgl32.Scale3D(.58, .58, .015))
+			p.Frame++
+			s.finish()
+			if s.r.HardwareRayQueriesActive() != native {
+				t.Fatal("wrong traversal backend")
+			}
+			if err := s.r.dev.ReadTextureRegion(s.r.views[0].hdr, n, n, raw); err != nil {
+				t.Fatal(err)
+			}
+			return halfValue(raw[(n/2*n+n/2)*8+2:])
+		}
+		draw(-1.1, 9, true)
+		draw(-1.1, 9, false)
+		moving := draw(0, 9, false)
+		draw(-1.1, 10, true)
+		draw(-1.1, 10, false)
+		fresh := draw(0, 11, false)
+		cut := draw(0, 11, true)
+		t.Logf("skinned %t moving %.4f new identity %.4f cut %.4f", skinned, moving, fresh, cut)
+		if !(moving > fresh+.04 && math.Abs(float64(fresh-cut)) < .04) {
+			t.Error("lost moving history or reused a disocclusion")
+		}
 	}
 }

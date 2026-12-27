@@ -62,6 +62,10 @@ func shadowTileVP(vp mgl32.Mat4, tile int, scale float32) mgl32.Mat4 {
 func (r *Renderer) requestShadow(p *gfx.FramePacket, t *viewTargets, l *gfx.Light) float32 {
 	v := &r.virtual
 	count := slotsOf(l)
+	pair := splitTube(l, min(maxVirtualFaces-v.faces, r.shadowSlots()*4-v.reserved))
+	if pair {
+		count *= 2
+	}
 	if v.faces+count > maxVirtualFaces || v.reserved >= r.shadowSlots()*4 {
 		v.stats.OverflowLights++
 		r.stats.Lights.ShadowOverflow++
@@ -71,13 +75,26 @@ func (r *Renderer) requestShadow(p *gfx.FramePacket, t *viewTargets, l *gfx.Ligh
 		v.collected = true
 		v.receivers.collect(r, p, t)
 	}
+	volumeReceiver := inFog(l) && r.frame.FogLampCount > 0
+	if r.plumes.shadowed {
+		for k := range r.plumes.uniforms.Count[1] {
+			if &p.Lights[r.plumes.lampIndices[k]] == l {
+				volumeReceiver = true
+				break
+			}
+		}
+	}
 	base, needed := v.faces, 0
 	reach := l.Position.Vec4(lightReach(l))
-	eachLightFace(l, func(vp mgl32.Mat4, params mgl32.Vec4) {
+	shadowFaces(l, pair, func(vp mgl32.Mat4, params mgl32.Vec4) {
 		i := v.faces
 		v.table.Faces[i] = gpuShadowFace{Matrix: vp, Params: params}
 		v.reaches[i], v.skips[i] = reach, unshared(l.Channels)
 		mask := v.receivers.tiles(vp, reach)
+		// Air can receive the beam in a quadrant with no solid receiver.
+		if volumeReceiver {
+			mask = 15
+		}
 		v.demand[i] = mask
 		if mask != 0 {
 			needed++
@@ -95,6 +112,9 @@ func (r *Renderer) requestShadow(p *gfx.FramePacket, t *viewTargets, l *gfx.Ligh
 	}
 	v.reserved += needed
 	r.stats.Lights.Shadowed++
+	if pair {
+		return float32(base) + .5
+	}
 	return float32(base)
 }
 

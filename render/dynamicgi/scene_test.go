@@ -147,6 +147,14 @@ func TestVulkanMeshProbes(t *testing.T) {
 	p.Lights = []gfx.Light{{Position: vec{.25, .1, .3}, Intensity: 4, Color: vec{.8, .9, 1}, Range: 3}}
 	check(1, true)
 	check(2, true)
+	// Exercise both parts of the packed channel mask. The high bits
+	// must not turn an untextured surface into a UV table reference.
+	p.Instances[0].Channels = 0x81
+	p.Lights[0].Channels = 2
+	check(3, true)
+	p.Lights[0].Channels = 0x80
+	check(3, true)
+	p.Lights[0].Channels, p.Instances[0].Channels = 0, 0
 	p.Lights[0].Position[0] = -.25
 	check(2, true)
 	p.Instances[0].Transform = mgl32.Scale3D(2, 1, 1)
@@ -263,5 +271,53 @@ func TestSceneMorphTargetBudget(t *testing.T) {
 		if got := s.world.tris[0].a[2]; got != want {
 			t.Fatalf("empty target %v, vertex z %g, want %g", empty, got, want)
 		}
+	}
+}
+
+func TestProbeChannels(t *testing.T) {
+	p, src := room()
+	src.Materials[2].Params.Emissive = vec{}
+	p.Instances[0].Channels = 1
+	s := sceneForTest(t, 1)
+	defer s.Close()
+	read := func() coefficients {
+		t.Helper()
+		if _, err := s.Update(&p, src, 3); err != nil {
+			t.Fatal(err)
+		}
+		return s.Volume().SH[0]
+	}
+	base := read()
+	p.Lights = []gfx.Light{{Position: vec{.25, .1, .3}, Intensity: 4, Color: vec{.8, .9, 1}, Range: 3, Channels: 2}}
+	if read() != base {
+		t.Fatal("character light spilled onto room")
+	}
+	p.Lights[0].Channels = 1
+	if read()[0][0] <= .1 {
+		t.Fatal("room light missing")
+	}
+	p.Instances[0].Channels = 2
+	if read() != base {
+		t.Fatal("stale room lighting")
+	}
+	p.Instances[0].Channels = 0
+	if read()[0][0] <= .1 {
+		t.Fatal("default channel did not receive room light")
+	}
+	// A proxy shadow test with the blocker off the camera ray.
+	wall := Surface{Center: vec{0, 0, 2}, U: vec{.6, 0, 0}, V: vec{0, .6, 0}, Albedo: vec{1, 1, 1}, Channels: 1}
+	blocker := Surface{Center: vec{1, 0, 1}, U: vec{.4, 0, 0}, V: vec{0, .4, 0}, Channels: 2}
+	p.Lights[0].Position = vec{2, 0, 0}
+	p.Lights[0].Range = 8
+	faces, lamps, err := prepare([]Surface{wall, blocker}, p.Lights)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if radiance(vec{}, vec{0, 0, 1}, faces, lamps)[0] <= .01 {
+		t.Fatal("excluded proxy blocked room light")
+	}
+	faces[1].Channels = 1
+	if radiance(vec{}, vec{0, 0, 1}, faces, lamps)[0] != 0 {
+		t.Fatal("shared proxy did not block room light")
 	}
 }

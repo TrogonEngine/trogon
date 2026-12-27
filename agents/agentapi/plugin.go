@@ -102,6 +102,13 @@ type Config struct {
 	// makes sim.* deterministic.
 	StepOnly bool
 
+	// PlayPace makes play.do run no faster than the game itself. A host with
+	// a window sets it, so that a person can watch.
+	PlayPace bool
+
+	// PlaysDir is where play.save writes. Empty refuses it.
+	PlaysDir string
+
 	// Entities returns the entity storage of a new world. Nil uses the
 	// world plugin's store, through the plugin's adapter, when a
 	// "world.store" provider is present, and otherwise the plugin's
@@ -324,6 +331,7 @@ type Plugin struct {
 	nextJob    atomic.Uint64  // jobs.go
 	reloading  atomic.Bool    // reload.go: an assets.reload is running
 	files      *fileLog       // files.go; nil if the host watches none
+	play       playControl    // play.go; App goroutine only
 }
 
 // NewPlugin returns the agent API plugin.
@@ -386,6 +394,12 @@ const capWorldStore = world.Capability
 // adapter when a world store is present, else the stand-in.
 func (p *Plugin) Build(app *core.App) error {
 	p.useStore = p.cfg.Entities == nil && app.HasCapability(capWorldStore)
+	if err := errors.Join(
+		app.AddSystem(core.FixedUpdate, core.System{Name: "agentapi.player", ReadsRes: core.Types(core.T[*core.InputSnapshot]()), Run: p.watchPlayer}),
+		app.AddSystem(core.PreUpdate, core.System{Name: "agentapi.clock", Run: func(*core.SystemCtx) { p.holdClock() }}),
+	); err != nil {
+		return err
+	}
 	// Destroy takes a fork's simulation copy along with the fork, however
 	// the fork goes: world.destroy, session.close or the idle sweep.
 	return app.AddWorldHooks(core.WorldHooks{Owner: p.ID(), Create: p.attachWorld,

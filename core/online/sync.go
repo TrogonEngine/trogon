@@ -89,7 +89,8 @@ func (s *Syncer) get(account, slot string) synced {
 	return s.state[account][slot]
 }
 
-// change updates the record of a slot and writes it to the disk.
+// change updates the record of a slot and writes it to the disk. If that
+// fails, nothing has changed, so that trying again writes it.
 func (s *Syncer) change(account, slot string, f func(*synced)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -101,15 +102,19 @@ func (s *Syncer) change(account, slot string, f func(*synced)) error {
 	if s.state[account] == nil {
 		s.state[account] = map[string]synced{}
 	}
-	s.state[account][slot] = v
-	if v == (synced{}) {
-		delete(s.state[account], slot)
+	set := func(v synced) {
+		s.state[account][slot] = v
+		if v == (synced{}) {
+			delete(s.state[account], slot)
+		}
 	}
+	set(v)
 	data, err := json.Marshal(s.state)
 	if err == nil {
 		err = core.WriteFileAtomic(s.file(), data)
 	}
 	if err != nil {
+		set(old)
 		return fmt.Errorf("online: %w", err)
 	}
 	return nil

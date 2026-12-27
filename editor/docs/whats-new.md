@@ -156,6 +156,7 @@ These are the changes since v0.2.0. The [changelog](../../CHANGELOG.md) lists ev
 - Play gives gamepads to the project's own program too, one for each local player. The starter game walks, turns and jumps with one
 - **Terrains** for tile maps: the edge and corner tiles follow while you paint
 - **Solid** for the layers of a tile map
+- Isometric and hexagonal tile maps, under **Tileset and size**
 - **Check the sound**: play a scenario of the game and see which events could be heard
 - **File history**: see which files changed, compare them with older versions and roll one file or the whole project back
 

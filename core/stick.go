@@ -14,6 +14,10 @@ type StickResponse struct {
 	Curve    float32 `json:"curve"`
 }
 
+// StickAxes returns the gamepad axes that move and look, across and down, or
+// -1 where the map has none.
+func (m *ActionMap) StickAxes() (move, look [2]int) { return m.moveAxes, m.lookAxes }
+
 // MoveResponse returns the movement stick settings in use.
 func (m *ActionMap) MoveResponse() StickResponse { return m.response }
 

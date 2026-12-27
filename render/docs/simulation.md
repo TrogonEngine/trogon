@@ -124,7 +124,7 @@ steam.Append(packet)
 A smoke is a `gfx.Volume` of the packet, like the [volumes of OpenVDB files](volumes.md), and follows the same rules:
 
 - Volumes that overlap are marched together, so neither pops in front of the other. Glass, water and particles inside a volume are drawn between slices of it.
-- Each volume takes sunlight, skylight and the eight strongest local lights through all the others, and shades the scene below it. Fire lights the smoke around it, but not solid surfaces: add a packet light for those.
+- Each volume takes sunlight, skylight and the eight strongest local lights through all the others, and shades the scene below it. Fire lights the smoke around it and nearby solid surfaces. The renderer reduces 64 blocks of radiant power to one point light at the brightness-weighted centre of the flames. Each source uses one remaining local light slot after authored lights. A 32×32 octahedral map samples smoke transmittance at eight distances from the live centre. The volume light grid tests individual emitting blocks against scene triangles. Solid and liquid receivers test the centre and interpolate the smoke transmittance. These are approximate shadows, with the same [geometry limits as liquid reflections](liquids.md#limits).
 - The simulation keeps small eddies alive, breaks sources up into puffs (`Turbulence`) and lets air through the sides of its cube. Leave room around the source: smoke thins out over the last tenth of the cube.
 - The same steps give the same smoke on the same GPU.
 

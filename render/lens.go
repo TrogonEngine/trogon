@@ -178,7 +178,12 @@ func (p lensPass) Encode(ctx *gfx.PassContext) error {
 		}
 	}
 	if p.r.frame.Focus[1] > 0 {
-		return p.defocus(ctx)
+		if err := p.defocus(ctx); err != nil {
+			return err
+		}
+		if p.r.cur.panes.pending {
+			return p.r.resolvePanes(ctx, true)
+		}
 	}
 	return nil
 }

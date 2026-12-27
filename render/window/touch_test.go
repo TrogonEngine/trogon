@@ -3,6 +3,7 @@ package window
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/gogpu/gpucontext"
 
@@ -58,6 +59,56 @@ func TestTouchEvents(t *testing.T) {
 	if count(core.DeviceMouse, core.InputPress) != 0 {
 		t.Error("NoTouchMouse still presses the mouse")
 	}
+}
+
+// events is a window whose focus and fingers a test moves.
+type events struct {
+	gpucontext.NullEventSource
+	focus   func(bool)
+	pointer func(gpucontext.PointerEvent)
+}
+
+func (e *events) OnFocus(fn func(bool))                      { e.focus = fn }
+func (e *events) OnPointer(fn func(gpucontext.PointerEvent)) { e.pointer = fn }
+
+// The touch that brings the window to the front can come before the focus. The
+// game must still hear when that finger goes.
+func TestTouchBeforeFocus(t *testing.T) {
+	app := core.NewApp()
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = app.Shutdown() }()
+	w := &events{}
+	New(Config{}).bindEvents(w, app.Input())
+	touch := func(kind gpucontext.PointerEventType, id int) {
+		w.pointer(gpucontext.PointerEvent{Type: kind, PointerID: id, X: 10, Y: 20, PointerType: gpucontext.PointerTypeTouch})
+	}
+	check := func(when string, want bool) {
+		t.Helper()
+		if err := app.FrameUpdate(20 * time.Millisecond); err != nil {
+			t.Fatal(err)
+		}
+		s := app.Input().Snapshot()
+		if finger, mouse := s.Down(core.DeviceTouch, 0), s.Down(core.DeviceMouse, platform.MouseLeft); finger != want || mouse != want {
+			t.Fatalf("%s: finger down %v, mouse down %v, want %v", when, finger, mouse, want)
+		}
+	}
+	w.focus(false)
+	touch(gpucontext.PointerDown, 71)
+	w.focus(true)
+	check("touched", true)
+	touch(gpucontext.PointerUp, 71)
+	check("lifted", false)
+
+	touch(gpucontext.PointerDown, 72)
+	check("touched again", true)
+	w.focus(false)
+	check("without the focus", false)
+	w.focus(true)
+	touch(gpucontext.PointerUp, 72)
+	touch(gpucontext.PointerDown, 73)
+	check("another finger", true)
 }
 
 // testPad has a stick on the left of the window and a button on the right.

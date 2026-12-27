@@ -59,6 +59,16 @@ fn tile_rate(at: vec4<f32>) -> u32 {
     let origin = floor(at.xy) * tile;
     // The nearest of five depths moves the tile.
     let middle = min(origin + 0.5 * tile, frame.viewport.xy - 0.5);
+    var peripheral=1.0;
+    if rates.gaze.z>0.0 {
+        // Sweep the full-rate region over this frame's gaze movement.
+        // Include partial tiles at its edge, even under dynamic resolution.
+        let delta=rates.gaze.xy-rates.prior.xy;
+        let f=clamp(dot(middle-rates.prior.xy,delta)/max(dot(delta,delta),1e-6),0.0,1.0);
+        let edge=length(middle-rates.prior.xy-f*delta)-0.5*length(tile)-rates.gaze.z;
+        if edge<=0.0{return 0u;}
+        peripheral=smoothstep(0.0,max(rates.gaze.w,1.0),edge);
+    }
     var depth = textureLoad(rate_depth, vec2<i32>(middle), 0);
     for (var i = 0u; i < 4u; i++) {
         let p = origin + tile * (0.125 + 0.75 * vec2<f32>(f32(i & 1u), f32(i >> 1u)));
@@ -89,7 +99,7 @@ fn tile_rate(at: vec4<f32>) -> u32 {
         }
     }
     let error = 0.5 * sqrt(squares / 64.0);
-    let limit = rates.info.x * (sum / 64.0 + AMBIENT_LUMA);
+    let limit = peripheral * rates.info.x * (sum / 64.0 + AMBIENT_LUMA);
     var x = rate_step(error.x, abs(moved.x), limit);
     var y = rate_step(error.y, abs(moved.y), limit);
     let old = rate_kept[kept_at(vec2<u32>(clamp(middle - moved, vec2<f32>(0.0), frame.viewport.xy - 0.5) / tile), 1u - rates.tile.w)];
@@ -97,6 +107,7 @@ fn tile_rate(at: vec4<f32>) -> u32 {
         x = min(x, old >> 2u);
         y = min(y, old & 3u);
     }
+    if peripheral<0.75{x=min(x,1u);y=min(y,1u);}
     // There is no 4x1 and no 1x4.
     if (x == 0u) { y = min(y, 1u); }
     if (y == 0u) { x = min(x, 1u); }

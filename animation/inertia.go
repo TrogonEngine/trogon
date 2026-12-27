@@ -17,7 +17,8 @@ import (
 //
 // A [Layer] with an Inertia settles its graph's transitions. Elsewhere call
 // Apply with the times from [Graph.Settling], or count them yourself. Apply
-// once a tick, every tick: a pose that was skipped cannot be gone on from.
+// once a tick, every tick: a pose that was skipped cannot be gone on from. A
+// layer starts anew after it had no weight.
 // Each layer needs its own Inertia. The results are the same bits on every
 // processor.
 type Inertia struct {
@@ -116,9 +117,16 @@ func (in *Inertia) fit(joints int) {
 func (in *Inertia) fitMorphs(morphs int) {
 	if len(in.Morphs) != morphs {
 		in.Morphs = make([]MorphTrail, morphs)
-		for i := range in.Morphs {
-			in.Morphs[i].Last = float32(math.NaN()) // none yet
-		}
+		in.forgetMorphs()
+	}
+}
+
+// noMorph is the trail of a morph without a weight yet.
+var noMorph = MorphTrail{Last: float32(math.NaN())}
+
+func (in *Inertia) forgetMorphs() {
+	for i := range in.Morphs {
+		in.Morphs[i] = noMorph
 	}
 }
 

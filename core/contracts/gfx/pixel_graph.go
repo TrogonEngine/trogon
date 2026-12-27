@@ -80,8 +80,8 @@ func (s *SurfaceGraph) Validate() error {
 	if !(s.Displacement >= 0 && s.Displacement <= 1000 && s.Midlevel >= 0 && s.Midlevel <= 1) {
 		return errors.New("a displacement must be from 0 to 1000 with a midlevel from 0 to 1")
 	}
-	if s.Displacement > 0 && (s.Triplanar || s.Stochastic || s.Parallax > 0 || s.Interior != nil) {
-		return errors.New("a displacement requires plain UVs and replaces parallax")
+	if s.Displacement > 0 && (s.Parallax > 0 || s.Interior != nil) {
+		return errors.New("displacement replaces parallax and interior mapping")
 	}
 	if s.Interior != nil && s.Trail != nil {
 		return errors.New("a facade cannot hold tracks")
@@ -108,6 +108,27 @@ func (s *SurfaceGraph) Validate() error {
 		}
 		switch k {
 		case "red", "green", "blue", "metallic", "roughness", "weather_exposure", "wetness", "clearcoat", "sheen", "anisotropy", "glow.red", "glow.green", "glow.blue", "film", "film_thickness":
+		case "opacity":
+			// All visibility passes have the base UV and material textures.
+			// Other branches of the graph can still use view-dependent inputs.
+			var use [129]bool
+			use[v] = true
+			for i := v; i > 0; i-- {
+				if !use[i] {
+					continue
+				}
+				n := s.Nodes[i-1]
+				if len(n.Inputs) == 0 {
+					switch n.Op {
+					case "parameter", "u", "v", "base_r", "base_g", "base_b", "height", "metallic_map", "roughness_map", "ao", "normal_x", "normal_y", "mask_g", "mask_b", "mask_a":
+					default:
+						return errors.New("opacity requires UV, material map or parameter inputs")
+					}
+				}
+				for _, j := range n.Inputs {
+					use[j] = true
+				}
+			}
 		case "glints":
 			if s.Glints == nil {
 				return errors.New("a glints output without glints")

@@ -228,8 +228,8 @@ func TestFogVolumeRank(t *testing.T) {
 	}
 }
 
-// A tube with Volumetric set lights fog. The other area lights do not, and
-// the reach of the volumes counts without other fog.
+// A tube and a rectangular panel both light fog. The reach of the
+// volumes counts without other fog.
 func TestFogLampsOfVolumes(t *testing.T) {
 	light := func(typ gfx.LightType, z float32) gfx.Light {
 		return gfx.Light{Type: typ, Position: mgl32.Vec3{0, 0, z}, Direction: mgl32.Vec3{0, 0, 1}, Color: mgl32.Vec3{1, 1, 1},
@@ -241,7 +241,7 @@ func TestFogLampsOfVolumes(t *testing.T) {
 		t.Errorf("%d lamps without fog", f.FogLampCount)
 	}
 	ids := fillFogLamps(&f, lights, 4, 100)
-	if f.FogLampCount != 2 || ids[0] != 1 || ids[1] != 2 || f.FogLamps[0].DirectionType[3] != -1 || f.FogLamps[0].ColorShadow[0] != 3 {
-		t.Errorf("%d lamps %v %v", f.FogLampCount, ids[:2], f.FogLamps[0])
+	if f.FogLampCount != 3 || ids[0] != 0 || ids[1] != 1 || ids[2] != 2 || f.FogLamps[0].DirectionType[3] != 2 || f.FogLamps[1].DirectionType[3] != -1 || f.FogLamps[1].ColorShadow[0] != 3 {
+		t.Errorf("%d lamps %v %v", f.FogLampCount, ids[:3], f.FogLamps[:3])
 	}
 }

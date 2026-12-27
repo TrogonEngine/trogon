@@ -9,10 +9,10 @@
 fn pg_word(i: u32) -> u32 { return rt_result[i]; }
 
 @vertex
-fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+fn vs_main(@builtin(vertex_index) i: u32,@builtin(instance_index) extra: u32) -> @builtin(position) vec4<f32> {
     // Two triangles from the first band's top to the bottom of the pass.
     let corner = vec2<f32>(f32((0x32u >> i) & 1u), f32((0x2cu >> i) & 1u));
-    let top = frame.target_size.y / (2.0 * frame.target_size.y + frame.viewport.y);
+    let top = frame.target_size.y / ((2.0+f32(extra)) * frame.target_size.y + frame.viewport.y);
     let y = mix(top, 1.0, corner.y);
     return vec4<f32>(corner.x * 2.0 - 1.0, 1.0 - 2.0 * y, 0.0, 1.0);
 }
@@ -28,8 +28,31 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let height = i32(frame.target_size.y);
     let band = i32(pos.y) / height;
     let px = vec2<i32>(i32(pos.x), i32(pos.y) - band * height);
-    if (px.y >= i32(frame.viewport.y) || textureLoad(rt_resolve_depth, px, 0) <= 0.0) { return vec4<f32>(0.0); }
+    if (px.y >= i32(frame.viewport.y)) { return vec4<f32>(0.0); }
     let cells = pg_cells();
+    if band==3 {
+        let home = px/2;
+        let start = pg_blended(false);
+        let surface = pg_surface(pg_at(start,4u,home,cells.x));
+        if surface.z<=0.0 { return vec4<f32>(0.0); }
+        var total = vec3<f32>(0.0);
+        var mass = 0.0;
+        for(var j=-2;j<=2;j++){
+            for(var i=-2;i<=2;i++){
+                let cell = home+vec2<i32>(i,j);
+                if any(cell<vec2<i32>(0)) || any(cell>=cells) { continue; }
+                let at = pg_at(start,4u,cell,cells.x);
+                let q = pg_surface(at);
+                if q.z<=0.0 || dot(q.n,surface.n)<0.9 || abs(q.z-surface.z)>0.03*surface.z+0.01 { continue; }
+                let delta = vec2<f32>(cell*2-px);
+                let w = 1.0/(1.0+dot(delta,delta));
+                total+=pg_blend_light(at).rgb*w;
+                mass+=w;
+            }
+        }
+        return vec4<f32>(total/max(mass,0.0001),surface.z);
+    }
+    if textureLoad(rt_resolve_depth, px, 0) <= 0.0 { return vec4<f32>(0.0); }
     let p = pg_position(px);
     let home = px / 2;
     let f = vec2<f32>(px - home * 2) * 0.5;

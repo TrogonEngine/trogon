@@ -14,7 +14,7 @@ import (
 )
 
 // GuideVersion versions the text of help.guide.
-const GuideVersion = "2026-12-25.2"
+const GuideVersion = "2026-12-25.5"
 
 // guideText is help.guide's text, distilled from docs/guides/conventions.md
 // (the seed the blueprint names) and §10. Keep it short: every byte costs
@@ -62,6 +62,15 @@ HOW TO WORK
 11. files.changes lists the files that anyone added, edited or deleted since your cursor; wait_ms waits for the next change. files.history lists every change with its time and version; files.restore rolls a file or folder back to a version (dry_run first), and files.read shows an older one. After files changed on disk, scene.reload reads an open document again and assets.reload imports changed sources again. A document with unsaved changes is never reloaded (conflict).
 12. You cannot hear, so ask for facts. audio.listen runs a scenario with its sound rendered offline and says for each game event whether it was heard, masked, too_quiet, voice_limit or no_sound, and how late. Start with event_verdicts, then narrow with from and to (ticks). matched_by "time" may be chance. audio.clip measures one sound file. Neither recognises what a sound is: do not claim it from the numbers.
 13. perf.stats returns frame times and engine counters, perf.hitch the report and trace of the last slow frame.
+14. If the host runs a game, play it. play.look says what it is about, its actions and its state. play.do plays steps such as {"hold": ["right"], "ticks": 120, "until": {"at": "/player/x", "op": "ge", "value": 3}} or {"tap": ["use"]}, and stops at the events you name in stop.
+   - Prefer until to counting ticks: you are slow and the game is exact. The game waits between your calls, so look at the answer and plan again.
+   - Steps can also use the sticks and the mouse: move and look ([x, y] from -1 to 1), turn (mouse motion per tick), point ([x, y] of the picture from 0 to 1, with tap mouse.left to click), scroll and text.
+   - When unsure, give play.try several plans: it plays each from here, says how it ended and comes back. see: ["/player/hp"] keeps the answers short.
+   - If play.look lists knobs, a step can set them: {"tune": {"speed": 5}, "ticks": 1}. Compare values with play.try, one plan for each. This changes the running game only: write a good value into the project yourself.
+   - film: 10 in play.do gives one picture with the moments side by side, to judge movement and animation.
+   - After a good run, play.save writes it as a test of the project; expect names what must be true at its end. Start the game anew before a run that you want to save.
+   - play.mark before a risk and play.back after a failure, if the game offers it. Ask for a picture only when the state does not answer.
+   - Call play.release when you are done: a person may be waiting for the controls.
 
 ERRORS (data.code) AND WHAT TO DO
 - conflict: a precondition no longer holds. Re-read and rebuild the batch.

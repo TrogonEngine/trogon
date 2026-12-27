@@ -19,6 +19,9 @@ func flakeStage(t *testing.T, g *gfx.SurfaceGraph) (*lightStage, func(x, dist fl
 		t.Fatal(err)
 	}
 	s.add(0, 0, 0, 40, 40).Material = mat
+	if err := s.r.PrewarmMaterials(); err != nil {
+		t.Fatal(err)
+	}
 	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{.1, -1, .05}, Color: mgl32.Vec3{1, 1, 1}}
 	s.p.Environment.Intensity = 0
 	return s, func(x, dist float32) []float32 {
@@ -72,6 +75,38 @@ func TestGlintsKeepEnergy(t *testing.T) {
 			t.Errorf("from %v m the flakes vary by %.4f, a smooth surface by %.4f", dist, sd, flat)
 		}
 		prior = sd / want
+	}
+}
+
+func TestExtendedGlints(t *testing.T) {
+	sideBySide(t)
+	a, plain := flakeStage(t, &gfx.SurfaceGraph{Triplanar: true})
+	b, flakes := flakeStage(t, &gfx.SurfaceGraph{Triplanar: true, Glints: &gfx.Glints{Density: 5e4, Size: .0005, Spread: .08}})
+	for _, sky := range []bool{false, true} {
+		for _, s := range []*lightStage{a, b} {
+			s.p.Sun = gfx.DirectionalLight{}
+			s.p.Lights = []gfx.Light{{Type: gfx.LightRect, Position: mgl32.Vec3{0, 8, 0}, Width: 2, Height: 2, Range: 30, Intensity: 45, Color: mgl32.Vec3{1, 1, 1}}}
+			if sky {
+				s.p.Lights = nil
+				white := mgl32.Vec3{1, 1, 1}
+				s.p.Environment.Sky = gfx.Sky{Zenith: white, Horizon: white, Ground: white}
+				s.p.Environment.Intensity = 1
+			}
+		}
+		var ref, got, flat, spread float64
+		for i := range 4 {
+			x := float32(i) * .24
+			m, d := meanAndSpread(plain(x, 30))
+			ref += m
+			flat += d
+			m, d = meanAndSpread(flakes(x, 30))
+			got += m
+			spread += d
+		}
+		t.Logf("sky %t mean ratio %.4f relative spread %.4f vs %.4f", sky, got/ref, spread/ref, flat/ref)
+		if !(ref > .001 && math.Abs(got/ref-1) < .1 && spread > flat+.02*ref) {
+			t.Error("lost sparkle or energy")
+		}
 	}
 }
 
@@ -306,6 +341,9 @@ func TestSurfaceEffectMixes(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 		s.add(0, 0, 0, 8, 8).Material = mat
+		if err := s.r.PrewarmMaterials(); err != nil {
+			t.Fatal(err)
+		}
 		s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{1, 1, 1}, Ambient: 1}
 		if c := s.draw(t)(32, 32); c == ([3]byte{}) {
 			t.Errorf("%s draws nothing", name)

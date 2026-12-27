@@ -26,7 +26,8 @@ type TemporalDispatch struct {
 
 // TemporalAdapter connects device-specific GPU programs. Upscale writes
 // display-linear RGBA16F with sqrt(reverse-Z) in alpha. Generate writes
-// the midpoint to RGBA8 in sRGB encoding. Callbacks append complete passes,
+// the midpoint in OutputFormat, sRGB in RGBA8, scRGB in RGBA16F or PQ in
+// RGB10A2. Callbacks append complete passes,
 // never submit. The application owns provider pipelines and bindings.
 type TemporalAdapter struct {
 	Name              string

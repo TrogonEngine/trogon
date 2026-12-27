@@ -8,6 +8,8 @@ import (
 	"math"
 	"slices"
 
+	"github.com/go-gl/mathgl/mgl32"
+
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/map2d"
 )
@@ -19,8 +21,9 @@ const TileShaderName = "trogon.scene2d.tiles"
 var tileWGSL string
 
 // tileStride is one tile: its clip-space rectangle and its part of the
-// tileset.
-const tileStride = 32
+// tileset, and how it takes light: how much, its height in pixels, its shine
+// and whether it has a normal map.
+const tileStride = 48
 
 // tileChunk is the side, in cells, of the squares a map is culled by.
 const tileChunk = 16
@@ -30,7 +33,11 @@ const tileChunk = 16
 // shows. The pass keeps the map's tiles and builds them again only when
 // the map's revision, its texture size or its tileset changes.
 //
-// Tiles are not hit by [Scene.Hit] and take no [Lighting].
+// A map of diamonds or hexagons is drawn from the back to the front. A tile's
+// picture is as wide as its cell and stands on the cell's lowest point, so a
+// picture that is taller than its cell rises over the row behind it.
+//
+// Tiles are not hit by [Scene.Hit].
 type TileMap struct {
 	Map *map2d.Tilemap
 	// X and Y are where the map's bottom left corner is, in world units
@@ -44,6 +51,14 @@ type TileMap struct {
 	// as a foreground over the player.
 	Layer  int32
 	Layers []int32
+	// Light is how much of the tiles' colour takes the scene's [Lighting],
+	// from 0 (drawn as they are) to 1. Shine is how strong the highlights are.
+	Light, Shine float32
+	// Height is how far the cells of solid layers stand out of the scene, in
+	// world units: they cast shadows on whatever is lower and takes light.
+	Height float32
+	// Normal is an optional linear normal map with the tileset's layout.
+	Normal gfx.TextureID
 	// Texture is the tileset, Size its width and height in pixels. A
 	// texture the renderer does not have draws nothing.
 	Texture gfx.TextureID
@@ -52,8 +67,9 @@ type TileMap struct {
 
 // tileCell is a tile of a map layer: its cell and its part of the tileset.
 type tileCell struct {
-	x, y uint16
-	uv   [4]float32
+	x, y   uint16
+	raised bool // on a solid cell
+	uv     [4]float32
 }
 
 type tileKey struct {
@@ -66,13 +82,17 @@ type tileCache struct {
 	built      bool
 	rev        uint64
 	sheet      map2d.Sheet
+	grid       map2d.Grid
 	w, h, cols int // cells across and up, chunks across
+	solid      []bool
+	blocks     []map2d.Rect // what casts shadows
 	layers     []tileLayer
 	uv         [][4]float32 // of each tile of the sheet
 	used       bool         // by the last Show
 }
 
-// tileLayer is a map layer's tiles, chunk by chunk, row by row in a chunk.
+// tileLayer is a map layer's tiles, chunk by chunk, row by row in a chunk. For
+// a grid that is not square a chunk is a row across the screen, from the back.
 type tileLayer struct {
 	cells []tileCell
 	start []int32 // the first cell of each chunk, and the end
@@ -88,6 +108,9 @@ type tileDraw struct {
 	cam     Camera
 	x, y    float32 // the map's corner, world units
 	cell    float32 // a cell's side, world units
+	m       *map2d.Tilemap
+	normal  gfx.TextureID
+	relief  [4]float32 // the light, height, shine and normal map of an instance
 	// The instances in the view being drawn.
 	first, count int
 }
@@ -100,11 +123,12 @@ func tileKeyOf(out gfx.TextureFormat) gfx.PipelineKey {
 
 func (p *Pass) registerTiles() error {
 	return p.r.RegisterShader(&gfx.ShaderProgram{
-		Name: TileShaderName, WGSL: tileWGSL, Features: []string{"LINEAR_OUT"},
-		VertexEntry: "vs_main", FragmentEntry: "fs_main", BindGroupLayouts: []gfx.BindGroupLayoutID{p.layout, p.looks},
+		Name: TileShaderName, WGSL: lightWGSL + tileWGSL, Features: []string{"LINEAR_OUT", "GLOW"},
+		VertexEntry: "vs_main", FragmentEntry: "fs_main", BindGroupLayouts: []gfx.BindGroupLayoutID{p.layout, p.looks, p.looks},
 		VertexLayouts: [][]gfx.VertexBufferLayout{{{Stride: tileStride, Instance: true, Attributes: []gfx.VertexAttribute{
 			{Format: gfx.VertexFloat32x4, Location: 0},
 			{Format: gfx.VertexFloat32x4, Offset: 16, Location: 1},
+			{Format: gfx.VertexFloat32x4, Offset: 32, Location: 2},
 		}}}},
 	})
 }
@@ -123,6 +147,10 @@ func (p *Pass) placeTiles(s *Scene) {
 		if group == 0 {
 			continue
 		}
+		relief := [4]float32{tm.Light, tm.Height * s.Camera.Scale, tm.Shine}
+		if tm.Light > 0 && p.groupIn(&p.tileGroups, p.nearest, tm.Normal) != 0 {
+			relief[3] = 1
+		}
 		c := p.tileCache(tm)
 		cell := m.Cell * orOne(tm.Unit)
 		for l := range m.Layers {
@@ -134,7 +162,7 @@ func (p *Pass) placeTiles(s *Scene) {
 				scene = tm.Layers[l]
 			}
 			p.draws = append(p.draws, tileDraw{cache: c, layer: l, scene: scene, texture: tm.Texture, group: group,
-				cam: s.Camera, x: tm.X, y: tm.Y, cell: cell})
+				cam: s.Camera, x: tm.X, y: tm.Y, cell: cell, m: m, normal: tm.Normal, relief: relief})
 		}
 	}
 	slices.SortStableFunc(p.draws, func(a, b tileDraw) int { return cmp.Compare(a.scene, b.scene) })
@@ -160,7 +188,7 @@ func (p *Pass) tileCache(tm *TileMap) *tileCache {
 		p.tileCaches[key] = c
 	}
 	c.used = true
-	if !c.built || c.rev != m.Rev() || c.sheet != m.Sheet || c.w != m.Width || c.h != m.Height || len(c.layers) != len(m.Layers) {
+	if !c.built || c.rev != m.Rev() || c.sheet != m.Sheet || c.grid != m.Grid || c.w != m.Width || c.h != m.Height || len(c.layers) != len(m.Layers) {
 		c.build(m, tm.Size)
 		p.tileBuilds++
 	}
@@ -169,6 +197,9 @@ func (p *Pass) tileCache(tm *TileMap) *tileCache {
 
 func (c *tileCache) build(m *map2d.Tilemap, size image.Point) {
 	c.built, c.rev, c.sheet, c.w, c.h = true, m.Rev(), m.Sheet, m.Width, m.Height
+	c.grid = m.Grid
+	c.blocks, c.solid = m.Blocks(c.blocks[:0], c.solid)
+	c.solid = m.Solid(c.solid) // Blocks used it up
 	c.cols = (m.Width + tileChunk - 1) / tileChunk
 	rows := (m.Height + tileChunk - 1) / tileChunk
 	cols, sheetRows := m.Sheet.Grid(size)
@@ -186,15 +217,36 @@ func (c *tileCache) build(m *map2d.Tilemap, size image.Point) {
 	for l := range c.layers {
 		tl := &c.layers[l]
 		tl.cells, tl.start = tl.cells[:0], tl.start[:0]
+		add := func(x, y int, t map2d.Tile) {
+			if t >= 0 && int(t) < len(c.uv) {
+				tl.cells = append(tl.cells, tileCell{uint16(x), uint16(y), c.solid[y*m.Width+x], c.uv[t]})
+			}
+		}
+		if m.Grid != map2d.Square {
+			for back := range backRows(m) {
+				tl.start = append(tl.start, int32(len(tl.cells)))
+				if m.Grid == map2d.Hexagonal {
+					y := m.Height - 1 - back
+					for x, t := range m.Row(l, y) {
+						add(x, y, t)
+					}
+					continue
+				}
+				sum := m.Width + m.Height - 2 - back
+				for y := max(0, sum-m.Width+1); y <= min(sum, m.Height-1); y++ {
+					add(sum-y, y, m.Row(l, y)[sum-y])
+				}
+			}
+			tl.start = append(tl.start, int32(len(tl.cells)))
+			continue
+		}
 		for cy := range rows {
 			for cx := range c.cols {
 				tl.start = append(tl.start, int32(len(tl.cells)))
 				for y := cy * tileChunk; y < min((cy+1)*tileChunk, m.Height); y++ {
 					row := m.Row(l, y)
 					for x := cx * tileChunk; x < min((cx+1)*tileChunk, m.Width); x++ {
-						if t := row[x]; t >= 0 && int(t) < len(c.uv) {
-							tl.cells = append(tl.cells, tileCell{uint16(x), uint16(y), c.uv[t]})
-						}
+						add(x, y, row[x])
 					}
 				}
 			}
@@ -220,6 +272,11 @@ func (p *Pass) tileInstances(w, h float32) {
 		// rounding may bring in.
 		ox, oy := cam.OffsetX+d.x*cam.Scale, cam.OffsetY+d.y*cam.Scale
 		if !finite(ox) || !finite(oy) {
+			continue
+		}
+		if c.grid != map2d.Square {
+			n = p.rowInstances(d, ox, oy, w, h, n)
+			d.count = n - d.first
 			continue
 		}
 		i0, i1 := span(-ox/step, (w-ox)/step, c.w)
@@ -254,18 +311,112 @@ func (p *Pass) tileInstances(w, h float32) {
 					if l == r || b == top {
 						continue // under a pixel: nothing shows
 					}
-					o := len(p.data)
-					p.data = p.data[:o+tileStride]
-					q := p.data[o : o+tileStride]
-					for k, v := range [8]float32{l, top, r, b, t.uv[0], t.uv[1], t.uv[2], t.uv[3]} {
-						binary.LittleEndian.PutUint32(q[4*k:], math.Float32bits(v))
-					}
+					p.tile(d, t, l, top, r, b)
 					n++
 				}
 			}
 		}
 		d.count = n - d.first
 	}
+}
+
+// tile adds an instance, for which p.data has room.
+func (p *Pass) tile(d *tileDraw, t tileCell, l, top, r, b float32) {
+	z := float32(0)
+	if t.raised {
+		z = d.relief[1]
+	}
+	o := len(p.data)
+	p.data = p.data[:o+tileStride]
+	q := p.data[o : o+tileStride]
+	for k, v := range [tileStride / 4]float32{l, top, r, b, t.uv[0], t.uv[1], t.uv[2], t.uv[3], d.relief[0], z, d.relief[2], d.relief[3]} {
+		binary.LittleEndian.PutUint32(q[4*k:], math.Float32bits(v))
+	}
+}
+
+// backRows is how many rows of cells a map has across the screen.
+func backRows(m *map2d.Tilemap) int {
+	if m.Grid == map2d.Isometric {
+		return m.Width + m.Height - 1
+	}
+	return m.Height
+}
+
+// rowInstances is tileInstances for a layer of diamonds or hexagons, whose
+// corner is on the pixel (ox, oy). The last rows are nearest and cover the
+// ones before.
+func (p *Pass) rowInstances(d *tileDraw, ox, oy, w, h float32, n int) int {
+	tl, cam := &d.cache.layers[d.layer], d.cam
+	metre := cam.Scale * d.cell / d.m.Cell
+	cw, ch := d.m.CellSize()
+	tw := cw * metre
+	th := tw
+	if s := d.m.Sheet.Tile; s[0] > 0 {
+		th = tw * float32(s[1]) / float32(s[0])
+	}
+	tall := float32(cam.snap(th))
+	for back := range len(tl.start) - 1 {
+		cells := tl.cells[tl.start[back]:tl.start[back+1]]
+		if len(cells) == 0 {
+			continue
+		}
+		at := d.m.Centre(map2d.Point{X: int(cells[0].x), Y: int(cells[0].y)})
+		bottom := float32(cam.snap(oy - (at[1]-ch/2)*metre))
+		top := bottom - tall
+		if bottom <= 0 || top >= h || tall <= 0 {
+			continue
+		}
+		p.data = slices.Grow(p.data, len(cells)*tileStride)
+		for _, t := range cells {
+			x := d.m.Centre(map2d.Point{X: int(t.x), Y: int(t.y)})[0]
+			l := float32(cam.snap(ox + (x-cw/2)*metre))
+			r := float32(cam.snap(ox + (x+cw/2)*metre))
+			if r <= 0 || l >= w || l == r {
+				continue
+			}
+			p.tile(d, t, 2*l/w-1, 1-2*top/h, 2*r/w-1, 1-2*bottom/h)
+			n++
+		}
+	}
+	return n
+}
+
+// casters appends what a scene's maps cast shadows with, in pixels: boxes for
+// square cells and edges for others.
+func (p *Pass) casters(boxes, edges []lightItem, s *Scene) ([]lightItem, []lightItem) {
+	cam := s.Camera
+	for i := range s.TileMaps {
+		tm := &s.TileMaps[i]
+		if tm.Map == nil || tm.Height <= 0 {
+			continue
+		}
+		c := p.tileCaches[tileKey{tm.Map, tm.Size}]
+		if c == nil {
+			continue
+		}
+		m, unit, high := tm.Map, orOne(tm.Unit), tm.Height*cam.Scale
+		at := func(v mgl32.Vec2) mgl32.Vec2 {
+			return mgl32.Vec2{float32(cam.snap(cam.OffsetX + (tm.X+v[0]*unit)*cam.Scale)), float32(cam.snap(cam.OffsetY + (tm.Y-v[1]*unit)*cam.Scale))}
+		}
+		var room [6]mgl32.Vec2
+		for _, r := range c.blocks {
+			corners := room[:0]
+			if m.Grid == map2d.Hexagonal {
+				corners = m.Corners(corners, map2d.Point{X: r.X, Y: r.Y})
+			} else {
+				corners = m.Block(corners, r)
+			}
+			if m.Grid == map2d.Square {
+				a, b := at(corners[0]), at(corners[2])
+				boxes = append(boxes, boxItem(mgl32.Vec2{a[0], b[1]}, mgl32.Vec2{b[0], a[1]}, high))
+				continue
+			}
+			for k, v := range corners {
+				edges = append(edges, edgeItem(at(v), at(corners[(k+1)%len(corners)]), high))
+			}
+		}
+	}
+	return boxes, edges
 }
 
 // span returns the cells from lo to hi, one more each side, within 0 to n.

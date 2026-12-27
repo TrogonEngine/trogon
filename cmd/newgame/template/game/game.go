@@ -153,6 +153,7 @@ func (g *Game) Init(app *core.App) error {
 			return err
 		}
 	}
+	g.offer(app)
 	// What the rules remember outside the world belongs in its hash too.
 	return w.AddStateHashSource("game.lit", func(h *core.StateHasher) {
 		h.Float64(g.rules.values["speed"])
@@ -190,6 +191,7 @@ func (g *Game) tick(ctx *core.SystemCtx, w *core.World, store world.Store) {
 	if w != g.World {
 		return
 	}
+	g.rules.now = ctx.Time().Tick
 	act, pressed, down := g.input(ctx.MustResource[*core.InputSnapshot]())
 	tick := ctx.Time().Tick
 	if g.Patrols != nil {

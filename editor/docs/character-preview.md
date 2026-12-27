@@ -46,7 +46,7 @@ Studio loads only the mesh nodes selected by the [character preset](characters.m
 
 ## Base color textures
 
-Embed a PNG or JPEG as a base64 data URI or a buffer view. Set `pbrMetallicRoughness.baseColorTexture` and supply the matching `TEXCOORD_n` attribute on the primitive. The default set is `TEXCOORD_0`. UVs start at the upper left and can use floats or normalized unsigned bytes or shorts.
+Embed a PNG or JPEG as a base64 data URI or a buffer view. Set `pbrMetallicRoughness.baseColorTexture` and supply the matching `TEXCOORD_n` attribute on the primitive. The default set is `TEXCOORD_0`. UVs start at the upper left and can use floats or normalized unsigned bytes or shorts. Studio applies the scale, rotation, offset and `texCoord` of `KHR_texture_transform`, as the import does. A part has one set of UVs here, so the transform of its first texture also places its other maps.
 
 Studio multiplies the texture by the base color factor in linear color space. Each sampler axis can repeat, mirror or clamp to the edge. The software preview honors them. The engine repeats textures and filters them with mipmaps.
 
@@ -56,7 +56,7 @@ For translucent surfaces such as tinted glasses, use `alphaMode: "BLEND"`. Studi
 
 ## Limits
 
-The engine draws the preview on the GPU with an orthographic camera facing the front by default. It shows both sides of each triangle, vertex colors, and normal, metallic-roughness, occlusion and emissive maps that use the same coordinates as the base color. A part can use up to 128 joints and 16 active morphs. Texture transforms and shadows are outside this view; the [stage](character-studio.md) has shadows. Without a renderer, such as in tests, a software preview shows base colors only.
+The engine draws the preview on the GPU with an orthographic camera facing the front by default. It shows both sides of each triangle, vertex colors, and normal, metallic-roughness, occlusion and emissive maps that use the same coordinates as the base color. A part can use up to 128 joints and 16 active morphs. Shadows are outside this view; the [stage](character-studio.md) has shadows. Without a renderer, such as in tests, a software preview shows base colors only.
 
 A **Schematic preview** warning identifies the source and cause when available. For example, `mesh/guide.gltf: Chassis: triangles 500400 / 500000` means adding that primitive would exceed the shared triangle limit by 400. Reduce geometry in the source export or change a part. A frame that exceeds a drawing limit can recover after zooming out, rotating, advancing the pose or resizing the panel. Preview failures leave the slot selection intact.
 

@@ -1,4 +1,4 @@
-// Package crowd is a hundred people on the roads of a generated world, the
+// Package crowd puts people on the roads of a generated world, the
 // same that package tour walks alone. They go from landmark to landmark for
 // ever. At a fixed tick one of them stops, turns to the camera and says a
 // line in a close-up, then walks on. cmd/window runs it with -crowd, and its
@@ -22,6 +22,7 @@ package crowd
 
 import (
 	"cmp"
+	"encoding/binary"
 	"fmt"
 	"log/slog"
 	"math"
@@ -46,7 +47,7 @@ import (
 const WorldName = "play:crowd"
 
 const (
-	// People is how many there are.
+	// People is the default number of walkers.
 	People = 100
 	// SpeakAt is the tick at which one of them begins to stop.
 	SpeakAt = 600
@@ -71,6 +72,10 @@ type State struct {
 // Config says which world to walk.
 type Config struct {
 	Seed uint64
+	// Count is the number of walkers. Zero selects People.
+	Count int
+	// Workers limits steering parallelism. Zero uses the engine default.
+	Workers int
 	// People come from [person.Make].
 	People *person.People
 	// Done, if not nil, is called once with the [Plugin.Result].
@@ -112,12 +117,10 @@ func Terrain() terrain.Config {
 func Characters(people *person.People) presence.Config {
 	c := people.Config()
 	c.World = WorldName
-	// Reserve one complete rig per walker, even when everyone moves
-	// independently. Only identical distant poses can share a palette.
-	// The speaker always samples every tick in the close-up.
+	// Use the full frame joint budget for the chosen crowd size. Only
+	// identical distant poses can share a palette.
 	c.Crowd = presence.CrowdLOD{
 		ShareBelow:   12,
-		JointBudget:  People * len(people.Rig.Joints),
 		MaxPoseTicks: 6,
 	}
 	c.DrawAfter = append(c.DrawAfter, terrain.SystemDraw)
@@ -143,10 +146,13 @@ func (*Plugin) Requires() []core.Capability {
 func (p *Plugin) Result() (core.StateHashRecord, bool) { return p.end, p.ended }
 
 func id(n int) uuid.UUID {
-	return uuid.MustParse(fmt.Sprintf("0193a000-0000-7000-8000-%012x", 0x6000+n))
+	// Walk and draw look these up for every person on every tick.
+	id := uuid.UUID{0x01, 0x93, 0xa0, 0x00, 0, 0, 0x70, 0}
+	binary.BigEndian.PutUint64(id[8:], 0x8000000000006000+uint64(n))
+	return id
 }
 
-// PersonID is the stable ID of a person, below [People]. The first is the
+// PersonID is the stable ID of a person in the crowd. The first is the
 // one who speaks.
 func PersonID(i int) uuid.UUID { return id(0x100 + i) }
 
@@ -196,11 +202,14 @@ func (p *Plugin) Init(app *core.App) error {
 	if p.cfg.People == nil {
 		return fmt.Errorf("crowd: no people")
 	}
+	if len(p.cfg.People.Rig.Joints) == 0 {
+		return fmt.Errorf("crowd: empty character rig")
+	}
+	if limit := gfx.MaxFrameJoints / len(p.cfg.People.Rig.Joints); p.cfg.Count < 0 || cmp.Or(p.cfg.Count, People) > limit {
+		return fmt.Errorf("crowd: %d walkers requested, the frame joint budget allows 1 to %d", p.cfg.Count, limit)
+	}
 	var err error
 	if p.poser, err = p.cfg.People.Poser(); err != nil {
-		return err
-	}
-	if p.crowd, err = nav.NewCrowd(steering()); err != nil {
 		return err
 	}
 	w, err := app.CreateWorld(core.WorldConfig{Name: WorldName, Mode: core.WorldPlay})
@@ -221,6 +230,24 @@ func (p *Plugin) Init(app *core.App) error {
 	at, err := p.begin()
 	if err != nil {
 		return fmt.Errorf("crowd: seed %d: %w", p.cfg.Seed, err)
+	}
+	cfg := steering()
+	// Leave at least 32 walkers per lane and keep small crowds inline.
+	workers := p.cfg.Workers
+	if workers <= 0 {
+		workers = core.DefaultWorkers()
+	}
+	if workers = min(workers, len(at.Walkers)/32); workers > 1 {
+		group, err := app.NewTaskGroup(p.ID(), nil)
+		if err != nil {
+			return err
+		}
+		if cfg.Pool, err = core.NewPool(group, workers); err != nil {
+			return err
+		}
+	}
+	if p.crowd, err = nav.NewCrowd(cfg); err != nil {
+		return err
 	}
 	at.Scene.aim(p, at, ground, 0)
 	if err := p.populate(s, at, ground); err != nil {
@@ -249,12 +276,13 @@ func (p *Plugin) Init(app *core.App) error {
 
 // begin is the state at the start: everybody on the roads, on their way.
 func (p *Plugin) begin() (*State, error) {
-	at := &State{Walkers: make([]Walker, People), Trips: make([]uint32, People)}
+	n := cmp.Or(p.cfg.Count, People)
 	dice := rand.New(rand.NewPCG(p.cfg.Seed, 0))
-	starts, err := p.places.starts(People, dice)
+	starts, err := p.places.starts(n, dice)
 	if err != nil {
 		return nil, err
 	}
+	at := &State{Agents: make([]nav.Agent, 0, n+1), Walkers: make([]Walker, n), Trips: make([]uint32, n)}
 	for i, from := range starts {
 		a := nav.Agent{ID: PersonID(i), Position: from, Radius: radius, MaxSpeed: pace(i), Acceleration: 5}
 		at.Agents = append(at.Agents, a)
@@ -303,7 +331,7 @@ func (p *Plugin) populate(s world.Store, at *State, ground *terrain.Map) error {
 		s.Get(sun, gfx.SunComponentID).(*gfx.Sun).Ambient *= 1.6
 	}
 	names := p.cfg.People.Names()
-	for i := range People {
+	for i := range at.Walkers {
 		e, err := s.Spawn(PersonID(i))
 		if err != nil {
 			return err
@@ -359,14 +387,14 @@ func (p *Plugin) walk(ctx *core.SystemCtx, w *core.World, s world.Store) {
 
 	on := at.Agents
 	if !at.Scene.Guard {
-		on = on[:People]
+		on = on[:len(at.Walkers)]
 	}
 	if err := p.crowd.Step(p.places.grid, dt, on); err != nil {
 		slog.Error("the crowd stands still", "err", err)
 		return
 	}
 	local := world.Write[world.Transform](ctx, s)
-	for i := range People {
+	for i := range at.Walkers {
 		a, g := &at.Agents[i], &at.Walkers[i]
 		a.Advance(dt)
 		face := math.NaN()

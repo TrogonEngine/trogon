@@ -20,3 +20,4 @@ func (*fidelityProvider) close() error       { return nil }
 func (*fidelityProvider) prepare(*gfx.PassContext, *viewTargets) (*fidelityView, error) {
 	return nil, gfx.ErrUnsupported
 }
+func (*Renderer) SetDLSSRayReconstruction(string) error { return gfx.ErrUnsupported }

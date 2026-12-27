@@ -90,6 +90,7 @@ func (r *Renderer) bucketFor(t *viewTargets, w, h uint32) (bw, bh uint32, reallo
 // viewTargets are the GPU objects of one view slot. A surface slot borrows
 // its output from the window for one frame.
 type viewTargets struct {
+	skinBorder         uint32 // extra scene pixels per edge, cropped by the post pass
 	effects            effectBuffers
 	feedbackFrame      uint64
 	feedbackKey        feedbackKey
@@ -148,12 +149,16 @@ type viewTargets struct {
 
 	uniform          gfx.BufferID
 	frameGroup       gfx.BindGroupID
+	panes            paneImages
 	optical          gfx.TextureID
 	opticalGroup     gfx.BindGroupID
 	refraction       gfx.TextureID
 	refractGroup     gfx.BindGroupID
 	transparentGroup gfx.BindGroupID // borrowed from litGroup or refractGroup
 	waterLights      *lightBuffers
+	waterShadows     map[int32]float32
+	puddle           *oceanMirror
+	puddleOn         bool
 	waterGroup       gfx.BindGroupID
 	litGroup         gfx.BindGroupID // shadow map, environment, BRDF, AO
 	aoGroup          gfx.BindGroupID // scene depth
@@ -168,10 +173,12 @@ type viewTargets struct {
 
 	// Ray tracing: the trace's results, the reflection texture they
 	// resolve into, and the groups.
-	rtOut     gfx.BufferID
-	rtRefl    gfx.TextureID
-	rtTrace   [2]rayTraceGroup
-	rtResolve gfx.BindGroupID
+	rtOut           gfx.BufferID
+	rtParticleBytes uint64
+	rayParticles    uint32
+	rtRefl          gfx.TextureID
+	rtTrace         [2]rayTraceGroup
+	rtResolve       gfx.BindGroupID
 
 	rtOn     bool
 	indirect pixelGITargets
@@ -224,7 +231,7 @@ type viewTargets struct {
 	idle       int // frames a portal's targets went unused
 	blur       gpuMips
 	shown      gfx.BindGroupID // hdr or blur, for the portal passes
-	shownKey   [2]gfx.TextureID
+	shownKey   [3]gfx.TextureID
 	airGroup   gfx.BindGroupID
 	air        airTargets
 	fogVolumes fogTargets
@@ -241,11 +248,12 @@ func (r *Renderer) planTargets(i int, t *viewTargets, w, h uint32, surface bool)
 	if t.surface != surface {
 		bw, bh, realloc = r.bucketSize(w), r.bucketSize(h), true
 	}
-	err := r.checkViewLimits(i, bw, bh)
+	pad := 2 * t.skinBorder
+	err := r.checkViewLimits(i, bw+pad, bh+pad)
 	if err != nil && (bw != w || bh != h) {
 		// The requested pixels may fit even when the bucket does not.
 		// This includes a large raster view shrinking as tracing starts.
-		return w, h, true, r.checkViewLimits(i, w, h)
+		return w, h, true, r.checkViewLimits(i, w+pad, h+pad)
 	}
 	return bw, bh, realloc, err
 }
@@ -462,6 +470,7 @@ func (r *Renderer) encodeBlit(t *viewTargets) error {
 func (r *Renderer) useSize(t *viewTargets, w, h uint32) error {
 	t.nativeW, t.nativeH = w, h
 	w, h = r.internalSize(w, h)
+	w, h = w+2*t.skinBorder, h+2*t.skinBorder
 	t.w, t.h = w, h
 	if t.sized == [2]uint32{w, h} {
 		return nil
@@ -513,6 +522,7 @@ func (r *Renderer) ensureTargets(t *viewTargets, label string, w, h uint32) erro
 	}
 	t.nativeBW, t.nativeBH = w, h
 	w, h = r.internalSize(w, h)
+	w, h = w+2*t.skinBorder, h+2*t.skinBorder
 	var err error
 	depthUsage := gfx.TextureRenderTarget
 	if r.builtins {
@@ -672,6 +682,7 @@ func (r *Renderer) freeTargets(t *viewTargets, sizeOnly bool) {
 	if t.out != 0 && !t.surface {
 		r.Defer(t.out.Resource())
 	}
+	t.panes.release(r)
 	t.effects.free(r)
 	t.rates.free(r)
 	t.receivers.release(r)
@@ -692,7 +703,7 @@ func (r *Renderer) freeTargets(t *viewTargets, sizeOnly bool) {
 	t.blur.free(r)
 	r.Defer(t.shown.Resource())
 	r.Defer(t.airGroup.Resource())
-	t.shown, t.airGroup, t.shownKey = 0, 0, [2]gfx.TextureID{}
+	t.shown, t.airGroup, t.shownKey = 0, 0, [3]gfx.TextureID{}
 	for _, id := range []*gfx.TextureID{&t.msColor, &t.msDepth, &t.hdr, &t.depth, &t.ao, &t.rtRefl, &t.refraction, &t.optical, &t.softDist} {
 		r.Defer(id.Resource())
 		*id = 0
@@ -737,6 +748,10 @@ func (r *Renderer) freeTargets(t *viewTargets, sizeOnly bool) {
 	t.out, t.swap, t.w, t.h, t.bw, t.bh, t.sized = 0, 0, 0, 0, 0, 0, [2]uint32{}
 	if sizeOnly {
 		return
+	}
+	if t.puddle != nil {
+		t.puddle.free(r)
+		t.puddle = nil
 	}
 	r.Defer(t.frameGroup.Resource())
 	r.Defer(t.uniform.Resource())
@@ -838,6 +853,25 @@ func (r *Renderer) postBindings(t *viewTargets, prompt gfx.TextureID) postPassBi
 	if t.fogVolumes.atlas != 0 {
 		atlas = t.fogVolumes.atlas
 	}
-	return postPassBindings{CloudShadeMap: r.cloudShade(), FogAtlas: atlas, SmokeVolume: smoke, LtcTable: r.shared.ltc, Hdr: t.hdr, Bloom: t.bloom[0], PostSampler: r.shared.clampSampler, Prompt: prompt,
+	puddle := r.shared.white
+	if t.puddle != nil {
+		puddle = t.puddle.color
+	}
+	return postPassBindings{PuddleMap: puddle, FogPages: t.lb.shadowTable, CloudShadeMap: r.cloudShade(), FogAtlas: atlas, SmokeVolume: smoke, LtcTable: r.shared.ltc, Hdr: t.hdr, Bloom: t.bloom[0], PostSampler: r.shared.clampSampler, Prompt: prompt,
 		AutoExposure: r.shared.white, AirBuffer: r.shared.white, FogDepth: t.depth, FogShadows: r.shared.shadowMap, FogCompare: r.shared.shadowSampler}
+}
+
+// Render the entire scattering kernel at the image edge. A provider that
+// owns reconstruction, a ray capture or a scaled scene has its own viewport
+// contract and keeps the in-frame filter.
+func (r *Renderer) skinBorder(i int, v *gfx.View, w, h uint32) {
+	t := r.slot(i)
+	border := uint32(0)
+	if v.Lens.SkinDiffusion && t.role == roleOutput && r.builtins && r.sceneScale() == 1 && !r.temporal() && !r.fsr() && r.fidelity == nil && !r.rt.on && w <= ^uint32(0)-48 && h <= ^uint32(0)-48 && r.checkViewLimits(i, w+48, h+48) == nil {
+		border = 24
+	}
+	if border != t.skinBorder {
+		r.freeTargets(t, true)
+		t.skinBorder = border
+	}
 }

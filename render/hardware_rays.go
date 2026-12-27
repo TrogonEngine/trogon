@@ -104,7 +104,7 @@ func (h *hardwareRays) prepare(r *Renderer, p *gfx.FramePacket, dev gfx.RayQuery
 	var group gfx.BindGroupID
 	var err error
 	if incremental {
-		group, err = cached.CreateRayGroupCached(h.layout, h.geometry, h.instances, h.group, h.reuse)
+		group, err = r.profileRayBuild(cached, h, h.instances, h.reuse, nil, h.stats)
 	} else {
 		group, err = dev.CreateRayGroup(h.layout, h.geometry, h.instances)
 	}

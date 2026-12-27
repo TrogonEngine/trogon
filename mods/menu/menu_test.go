@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/mods/manager"
 	"github.com/trogonengine/trogon/mods/scripting"
@@ -72,5 +74,73 @@ func TestMenu(t *testing.T) {
 	m.key(platform.KeyR)
 	if !m.failed || m.paint() == nil || len(m.items) != 0 {
 		t.Fatal("invalid loadout kept stale results")
+	}
+}
+
+// surface shows the panel pixel for pixel.
+type surface struct{}
+
+func (surface) DrawPanel(*image.RGBA) error { return nil }
+func (surface) PanelPoint(_ *image.RGBA, x, y float32) (float32, float32) {
+	return x, y
+}
+
+// drawing stands for the renderer, whose system the menu draws after.
+type drawing struct{ core.BasePlugin }
+
+func (drawing) ID() string { return "render" }
+func (drawing) Build(app *core.App) error {
+	return app.AddSystem(core.Render, core.System{Name: "render.draw", Run: func(*core.SystemCtx) {}})
+}
+
+// A click counts also in the frame in which the list moved.
+func TestClickAfterScroll(t *testing.T) {
+	o := manager.Options{Dir: t.TempDir(), API: scripting.API{"start": {}}}
+	for i := range visibleRows + 2 {
+		dir := filepath.Join(o.Dir, fmt.Sprintf("item%d", i))
+		if err := os.Mkdir(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		for file, s := range map[string]string{"mod.json": fmt.Sprintf(`{"id":"item%d"}`, i), "game.tmod": "func start(){}"} {
+			if err := os.WriteFile(filepath.Join(dir, file), []byte(s), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	m := New(surface{}, o)
+	m.Visible = true
+	app := core.NewApp(drawing{}, m)
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = app.Shutdown() }()
+	at := row(3).Min.Add(image.Pt(4, 4))
+	frame := func(events ...core.InputEvent) {
+		t.Helper()
+		for _, ev := range events {
+			if !app.Input().Push(ev) {
+				t.Fatalf("refused %+v", ev)
+			}
+		}
+		if err := app.FrameUpdate(20 * time.Millisecond); err != nil {
+			t.Fatal(err)
+		}
+	}
+	click := []core.InputEvent{
+		{Kind: core.InputPointer, Device: core.DeviceMouse, X: float32(at.X), Y: float32(at.Y)},
+		{Kind: core.InputPress, Device: core.DeviceMouse, Code: platform.MouseLeft},
+		{Kind: core.InputRelease, Device: core.DeviceMouse, Code: platform.MouseLeft},
+	}
+	frame()
+	for name, first := range map[string]core.InputEvent{
+		"wheel": {Kind: core.InputScroll, Device: core.DeviceMouse, Y: -1},
+		"arrow": {Kind: core.InputPress, Device: core.DeviceKeyboard, Code: platform.KeyDown},
+	} {
+		m.selected, m.top = 0, 0
+		frame(append([]core.InputEvent{first}, click...)...)
+		if m.selected != 3 {
+			t.Errorf("%s: row %d is selected after a click on row 3", name, m.selected)
+		}
+		frame()
 	}
 }

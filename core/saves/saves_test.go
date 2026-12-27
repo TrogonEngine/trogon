@@ -232,6 +232,49 @@ func TestSchemas(t *testing.T) {
 	})
 }
 
+// TestNewerLargeSave keeps the save of a newer version that also allows
+// larger payloads.
+func TestNewerLargeSave(t *testing.T) {
+	dir := t.TempDir()
+	large := make([]byte, 3<<20)
+	newer := open(t, saves.Config{Dir: dir, Schema: 2})
+	first, err := newer.Save("auto", saves.Meta{Name: "newer"}, large)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := newer.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	older := open(t, saves.Config{Dir: dir, Schema: 1, MaxPayload: 1 << 10})
+	if _, err := older.Load("auto"); !errors.Is(err, saves.ErrNewer) || errors.Is(err, saves.ErrDamaged) {
+		t.Error("loading gives", err)
+	}
+	if _, _, err := older.Export("auto"); !errors.Is(err, saves.ErrNewer) {
+		t.Error("exporting gives", err)
+	}
+	if _, err := older.Save("auto", saves.Meta{Name: "older"}, []byte("v1")); !errors.Is(err, saves.ErrNewer) {
+		t.Error("replaced a newer save:", err)
+	}
+	if err := older.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	newer = open(t, saves.Config{Dir: dir, Schema: 2})
+	if got, err := newer.Load("auto"); err != nil || got.Revision != first.Revision || !bytes.Equal(got.Payload, large) {
+		t.Errorf("the newer save is now %q, %v", got.Name, err)
+	}
+	if err := newer.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Without a newer version, a save over the limit is still damaged.
+	same := open(t, saves.Config{Dir: dir, Schema: 2, MaxPayload: 1 << 10})
+	if _, err := same.Load("auto"); !errors.Is(err, saves.ErrDamaged) {
+		t.Error("a save over the limit gives", err)
+	}
+}
+
 func TestImport(t *testing.T) {
 	a, b := open(t, saves.Config{Dir: t.TempDir()}), open(t, saves.Config{Dir: t.TempDir()})
 	first := save(t, a, "auto", "one")

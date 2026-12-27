@@ -30,7 +30,10 @@ func (c *Client) Cloud() online.SaveCloud { return &cloud{client: c, known: map[
 type cloud struct {
 	client *Client
 	mu     sync.Mutex
-	known  map[string]cloudFile // by slot, to not read each file every time
+	// known is by slot, to not read each file every time. Steam gives the
+	// time of a file in whole seconds, so it cannot tell two writes of one
+	// size apart: Upload forgets the slot.
+	known map[string]cloudFile
 }
 
 type cloudFile struct {
@@ -101,10 +104,11 @@ func (c *cloud) List(ctx context.Context) ([]online.CloudSave, error) {
 // asks the player instead of taking it for a missing one.
 const damagedRevision = "damaged"
 
-// revision returns the revision of a slot, "" if it is empty.
+// revision returns the revision of a slot, "" if it is empty. A file without
+// bytes holds nothing to lose or ask about, so its slot is empty too.
 func (c *cloud) revision(ctx context.Context, slot string) (string, error) {
 	var now cloudFile
-	if err := c.on(func(lib *steamlib.Lib) error { now = stat(lib, slot); return nil }); err != nil || now == (cloudFile{}) {
+	if err := c.on(func(lib *steamlib.Lib) error { now = stat(lib, slot); return nil }); err != nil || now.size <= 0 {
 		return "", err
 	}
 	c.mu.Lock()
@@ -188,6 +192,11 @@ func (c *cloud) Upload(ctx context.Context, slot, _ string, data []byte, replace
 	}); err != nil {
 		return err
 	}
+	defer func() { // after a failure too: the file may be written all the same
+		c.mu.Lock()
+		delete(c.known, slot)
+		c.mu.Unlock()
+	}()
 	_, err := call(ctx, c.client.Session, func() uint64 {
 		write := c.client.lib.Call("RemoteStorage.FileWriteAsync", cloudName(slot), data, uint32(len(data))).Uint64()
 		c.client.writing[write] = data

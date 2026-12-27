@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -66,7 +67,12 @@ func writePicture(dir, game string, at time.Time, img image.Image) (string, erro
 		if err != nil {
 			return "", err
 		}
-		err = errors.Join((&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(f, img), f.Close())
+		if capture, ok := img.(interface{ EncodePNG(io.Writer) error }); ok {
+			err = capture.EncodePNG(f)
+		} else {
+			err = (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(f, img)
+		}
+		err = errors.Join(err, f.Close())
 		if err != nil {
 			return "", errors.Join(err, os.Remove(name))
 		}

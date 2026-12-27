@@ -32,6 +32,9 @@ func builtinTargetSources(t *testing.T) map[string]string {
 	t.Helper()
 	r, dev := newRenderer(t, null.Config{}, Config{})
 	defer closeAll(t, r, dev)
+	if err := r.registerImpostor(); err != nil {
+		t.Fatal(err)
+	}
 	if err := r.registerMorphs(); err != nil {
 		t.Fatal(err)
 	}
@@ -39,6 +42,9 @@ func builtinTargetSources(t *testing.T) map[string]string {
 		t.Fatal(err)
 	}
 	if err := r.RegisterVirtualTextures(); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.registerPacked(); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.registerNeuralMaterial(); err != nil {
@@ -60,6 +66,9 @@ func builtinTargetSources(t *testing.T) map[string]string {
 		}
 		for mask := uint32(0); mask < 1<<len(p.src.Features); mask++ {
 			text, err := preprocess(p.src.WGSL, func(k string) bool {
+				if k == "TROGON_IMPOSTOR" {
+					return strings.HasSuffix(name, impostorSuffix)
+				}
 				i := slices.Index(p.src.Features, k)
 				return i >= 0 && mask&(1<<i) != 0
 			})
@@ -76,7 +85,8 @@ func builtinTargetSources(t *testing.T) map[string]string {
 		"cull.wgsl", "hzb.wgsl", "page_request.wgsl", "rt.wgsl", "effect_compute.wgsl",
 		"cluster_compute.wgsl", "light_rank_compute.wgsl", "reference.wgsl", "smoke_compute.wgsl", "neural_decode.wgsl",
 		"camera_lod.wgsl", "camera_sort_compute.wgsl", "caster_compute.wgsl",
-		"pose_compute.wgsl", "motion_snapshot_compute.wgsl", "pixel_gi.wgsl", "pixel_gi_filter.wgsl",
+		"pose_compute.wgsl", "motion_snapshot_compute.wgsl", "pixel_gi.wgsl", "pixel_gi_filter.wgsl", "caustics_trace.wgsl",
+		"path_trace.wgsl", "plume_light.wgsl", "liquid_shade.wgsl",
 	} {
 		text, _ := builtinFile(file)
 		s, err := expand(file, text, nil)
@@ -88,6 +98,13 @@ func builtinTargetSources(t *testing.T) map[string]string {
 			t.Fatal(err)
 		}
 		src[text] = file
+		if file == "rt.wgsl" || file == "reference.wgsl" {
+			code, err := preprocess(s.text, func(name string) bool { return name == "RAY_VOLUMES" || name == lightSwitch })
+			if err != nil {
+				t.Fatal(err)
+			}
+			src[code] = file + ".volumes"
+		}
 	}
 	return src
 }

@@ -46,7 +46,7 @@ func linkOrder(a, b Binding) int {
 
 func sourceDoc(name string) bool {
 	switch strings.ToLower(path.Ext(name)) {
-	case ".material", ".scene", ".prefab", ".character", ".gltf", ".glb", ".wgsl":
+	case ".material", ".scene", ".prefab", ".character", ".gltf", ".glb", ".wgsl", ".screen":
 		return true
 	}
 	return name == projectcfg.SettingsFile
@@ -111,7 +111,7 @@ func Inspect(ctx context.Context, root *os.Root) (*Dependencies, error) {
 		}
 		item, tracked := byPath[name]
 		if !tracked {
-			if !sourceDoc(name) && importer(name) == nil && path.Ext(name) != ".bin" && path.Ext(name) != ".screen" {
+			if !sourceDoc(name) && importer(name) == nil && path.Ext(name) != ".bin" {
 				return nil
 			}
 			item.Path = name

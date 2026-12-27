@@ -221,4 +221,28 @@ func TestAnimatedGraphDecals(t *testing.T) {
 	if int(after.R) < int(before.R)+40 || after.G != before.G || len(s.r.decals.surface.groups) != 1 {
 		t.Fatal("animated decal", before, after)
 	}
+	stamp := func(x float32, n int, color []byte) gfx.Decal {
+		tex, err := s.r.UploadTexture(&gfx.TextureData{Width: uint32(n), Height: uint32(n), Format: gfx.FormatRGBA8Unorm, Mips: [][]byte{bytes.Repeat(color, n*n)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, err := s.r.CreateMaterial(&gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: white, Roughness: 1, Emissive: mgl32.Vec3{2, 2, 2}}, Textures: gfx.MaterialTextures{Emissive: tex}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return gfx.Decal{Transform: mgl32.Translate3D(x, 0, 0).Mul4(mgl32.HomogRotate3DX(-math.Pi / 2)).Mul4(mgl32.Scale3D(1.9, 2, .2)), Color: white, Material: id}
+	}
+	s.p.Decals = []gfx.Decal{stamp(-1, 16, []byte{255, 0, 0, 255}), stamp(1, 3, []byte{0, 0, 255, 255})}
+	frame := s.draw()
+	a, b := frame.NRGBAAt(14, 24), frame.NRGBAAt(34, 24)
+	t.Logf("independent emission: %v and %v", a, b)
+	if int(a.R) < int(a.B)+40 || int(b.B) < int(b.R)+40 {
+		t.Fatal("tiles bled into each other")
+	}
+	tiles := s.r.decals.surface.sheet.maps
+	j[0] = mgl32.Translate3D(.05, 0, 0)
+	s.draw()
+	if s.r.decals.surface.sheet.pending || tiles != s.r.decals.surface.sheet.maps {
+		t.Fatal("pose change rebuilt projector maps")
+	}
 }

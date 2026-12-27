@@ -329,6 +329,33 @@ func TestOffline(t *testing.T) {
 	}
 }
 
+// TestFullDisk deletes a save while the disk takes nothing, and again when it
+// does. The cloud's save must not come back, also after a restart.
+func TestFullDisk(t *testing.T) {
+	cloud := local(t)
+	a := newComputer(t, cloud, 1)
+	a.save("auto", "a")
+	a.sync("up:auto ")
+
+	// A folder in the place of the file refuses the write, for root too.
+	name := filepath.Join(a.Dir(), "cloud.json")
+	before, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	do(t, os.Remove(name), os.MkdirAll(filepath.Join(name, "full"), 0o700))
+	if err := a.Syncer.Delete("auto"); err == nil {
+		t.Fatal("deleted without writing it down")
+	}
+	a.has("auto", "a")
+	do(t, os.RemoveAll(name), os.WriteFile(name, before, 0o600))
+
+	do(t, a.Syncer.Delete("auto"))
+	a.Syncer = syncer(t, a.Store, cloud)
+	a.sync("del:auto ")
+	a.has("auto", "")
+}
+
 // stops cancels or loses the connection at the n-th call.
 type stops struct {
 	online.SaveCloud
@@ -576,6 +603,27 @@ func TestAchievementsOffline(t *testing.T) {
 	known, err := service.Report(t.Context(), nil)
 	if err != nil || len(known) != 2 || known[0].Value != 7 {
 		t.Error(known, err)
+	}
+}
+
+// A Steam statistic can be at the goal without the achievement unlocked.
+func TestServiceAtTheGoal(t *testing.T) {
+	service, defs := local(t), definitions(t)
+	if _, err := service.Report(t.Context(), []online.Progress{{ID: "crabs", Value: 12, Goal: 10}}); err != nil {
+		t.Fatal(err)
+	}
+	a := achievements(t, t.TempDir(), defs)
+	do(t, a.Reach("crabs", 4), a.Send(t.Context(), service))
+	if crabs := a.All()[1]; crabs.Value != 10 || crabs.Unlocked.IsZero() || !a.Pending() {
+		t.Errorf("%+v, pending %t", crabs, a.Pending())
+	}
+	if got := shown(a); !slices.Equal(got, []string{"Crab friend"}) {
+		t.Error("shown:", got)
+	}
+	do(t, a.Send(t.Context(), service))
+	known, err := service.Report(t.Context(), nil)
+	if err != nil || len(known) != 1 || known[0].Unlocked.IsZero() || a.Pending() || shown(a) != nil {
+		t.Errorf("the service knows %+v, %v, pending %t", known, err, a.Pending())
 	}
 }
 

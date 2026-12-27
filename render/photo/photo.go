@@ -51,6 +51,8 @@ var (
 
 // Config configures the plugin.
 type Config struct {
+	// HDR10 saves a tagged PQ PNG. An SDR view reports gfx.ErrUnsupported.
+	HDR10 bool
 	// Name is the game's name. It begins the file names, and names the
 	// folder inside the player's pictures folder.
 	Name string
@@ -301,7 +303,7 @@ func (p *Plugin) capture() {
 	}
 }
 
-func (p *Plugin) read() (*image.NRGBA, error) {
+func (p *Plugin) read() (image.Image, error) {
 	r, ok := p.app.Resource[gfx.Renderer]()
 	front, drawn := p.packets.Front()
 	if !ok || !drawn || p.cfg.View >= len(front.Views) {
@@ -315,6 +317,15 @@ func (p *Plugin) read() (*image.NRGBA, error) {
 			return nil, fmt.Errorf("photo: the renderer cannot read the window: %w", gfx.ErrUnsupported)
 		}
 		w, h = s.ViewSize(p.cfg.View)
+	}
+	if p.cfg.HDR10 {
+		reader, ok := r.(interface {
+			ReadHDR10Image(int) (image.Image, error)
+		})
+		if !ok {
+			return nil, gfx.ErrUnsupported
+		}
+		return reader.ReadHDR10Image(p.cfg.View)
 	}
 	img := image.NewNRGBA(image.Rect(0, 0, int(w), int(h)))
 	if err := r.ReadView(p.cfg.View, img.Pix); err != nil {

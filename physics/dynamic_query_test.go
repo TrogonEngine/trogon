@@ -27,7 +27,7 @@ func queryCrowd(n int) *space {
 }
 
 func BenchmarkDynamicQueries(b *testing.B) {
-	for _, n := range []int{32, 128, 512, 2048, 8192} {
+	for _, n := range []int{32, 128, 200, 512, 2048, 8192} {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {
 			sp := queryCrowd(n)
 			pad := vec3{1.5, 2, 1.5}
@@ -50,7 +50,9 @@ func TestDynamicGrid(t *testing.T) {
 	check := func(lo, hi vec3) {
 		t.Helper()
 		sp.cand = []int32{4, 2}
-		if !sp.indexedCandidates(lo, hi, 9) {
+		var indexed bool
+		sp.cand, indexed = sp.grid.indexedCandidates(sp.dyn, lo, hi, 1, 9, sp.cand)
+		if !indexed {
 			if len(sp.grid.links) > 0 && hi[0]-lo[0] < 20 && lo[0] > -1e9 {
 				t.Fatal("local query bypassed grid")
 			}

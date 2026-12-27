@@ -337,3 +337,110 @@ func TestAllocatesNothing(t *testing.T) {
 }
 
 func TestSameOnEveryProcessor(t *testing.T) { exacttest.Check(t, []string{"."}) }
+
+// Start at the last pair and run out of rays just after wrapping. Other
+// pairs still track motion, loss and disappearance in the same tick.
+func TestSightRefreshAcrossWrap(t *testing.T) {
+	cfg := eyes
+	cfg.Notice, cfg.Forget = 0, 1
+	s, w, space := see(t, cfg), crowd(200), &wall{at: 50}
+	targets := make([]sense.Target, 5)
+	for i := range targets {
+		targets[i] = sense.Target{ID: uuid.UUID{2, byte(i)}, At: mgl32.Vec3{10}}
+	}
+	s.Rays = len(w) * len(targets)
+	if err := s.Step(1, space, w, targets); err != nil {
+		t.Fatal(err)
+	}
+
+	space.at, space.rays = 5, 0
+	s.Next, s.Rays = s.Rays-1, 2
+	targets[1].ID[2] = 1   // replace a target
+	targets[2].At[0] = -10 // leave the cone
+	targets[3].At[0] = 12  // move in the cone
+	if err := s.Step(2, space, w, targets); err != nil {
+		t.Fatal(err)
+	}
+	if space.rays != 2 || s.Next != 1 {
+		t.Fatalf("got %d rays, next pair %d", space.rays, s.Next)
+	}
+	for i := range w {
+		if len(w[i].Seen) != 5 {
+			t.Fatalf("watcher %d: %+v", i, w[i].Seen)
+		}
+		for j, m := range w[i].Seen {
+			visible := j == 0 && i != 0 || j == 3 || j == 4 && i != len(w)-1
+			last, at := uint64(1), mgl32.Vec3{10}
+			if visible {
+				last, at = 2, targets[j].At
+			}
+			if m.Target != (uuid.UUID{2, byte(j)}) || m.Visible != visible || m.Last != last || m.At != at {
+				t.Fatalf("watcher %d target %d: %+v", i, j, m)
+			}
+		}
+	}
+
+	// Coming back into range alone cannot restore a lost target. A fresh
+	// ray is required. Old memories expire without disturbing ID order.
+	targets[2].At[0] = 10
+	if err := s.Step(3, space, w, targets); err != nil {
+		t.Fatal(err)
+	}
+	seen := w[100].Seen
+	if len(seen) != 3 || seen[0].Target != targets[0].ID || seen[1].Target != targets[3].ID || seen[2].Target != targets[4].ID {
+		t.Fatalf("unexpected memories: %+v", seen)
+	}
+}
+
+func TestHearingRejectsInvalidCursor(t *testing.T) {
+	h, l := ears(t), []sense.Listener{{ID: me}}
+	h.Next = 1
+	if err := h.Step(&wall{}, l); err == nil || h.Next != 1 {
+		t.Fatalf("a turn without a sound: err=%v, next=%d", err, h.Next)
+	}
+	h.Emit(sense.Sound{Source: foe, At: mgl32.Vec3{5}, Carry: 20})
+	h.Next = -1
+	if err := h.Step(&wall{}, l); err == nil || len(h.Queue) != 1 || h.Next != -1 || l[0].Heard.Strength != 0 {
+		t.Fatalf("err=%v, queue=%v, next=%d, heard=%v", err, h.Queue, h.Next, l[0].Heard)
+	}
+}
+
+// Agents that die while a sound waits for rays do not make the others deaf.
+func TestHearingAfterListenersLeave(t *testing.T) {
+	for _, left := range []int{6, 5, 1, 0} {
+		h, space := ears(t), &wall{at: 50}
+		h.Rays = 6
+		l := make([]sense.Listener, 10)
+		for i := range l {
+			l[i].ID = uuid.UUID{9, byte(i)}
+		}
+		step := func(l []sense.Listener) {
+			t.Helper()
+			before := space.rays
+			if err := h.Step(space, l); err != nil {
+				t.Fatalf("%d left: %v", left, err)
+			}
+			if space.rays-before > h.Rays {
+				t.Fatalf("%d left: cast %d rays", left, space.rays-before)
+			}
+		}
+		h.Emit(sense.Sound{foe, mgl32.Vec3{5}, 20, 1})
+		step(l)
+		if h.Next != 6 {
+			t.Fatalf("next is %d", h.Next)
+		}
+		l = l[len(l)-left:] // the first ones die, and the last ones have heard nothing
+		h.Emit(sense.Sound{foe, mgl32.Vec3{10}, 20, 2})
+		for range 4 {
+			step(l)
+		}
+		if len(h.Queue) != 0 || h.Next != 0 {
+			t.Errorf("%d left: queue %v, next %d", left, h.Queue, h.Next)
+		}
+		for i := range l {
+			if l[i].Heard.Tick != 2 || l[i].Heard.Strength != .5 {
+				t.Errorf("%d left: listener %d heard %+v", left, i, l[i].Heard)
+			}
+		}
+	}
+}

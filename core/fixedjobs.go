@@ -81,7 +81,7 @@ func (q *FixedJobs[T]) Join(tick uint64, deliver func(uuid.UUID, T, error)) erro
 	clear(q.pending[len(keep):])
 	q.pending = keep
 	for _, j := range due {
-		if !q.alive(j.owner) || q.epoch() != epoch {
+		if q.epoch() != epoch || !q.alive(j.owner) {
 			continue
 		}
 		select {
@@ -91,6 +91,10 @@ func (q *FixedJobs[T]) Join(tick uint64, deliver func(uuid.UUID, T, error)) erro
 			<-j.ready
 			if q.OnStall != nil {
 				q.OnStall(j.name, tick, time.Since(start))
+				// The callback can restore the world or destroy this requester.
+				if q.epoch() != epoch || !q.alive(j.owner) {
+					continue
+				}
 			}
 		}
 		deliver(j.owner, j.result, j.outcome())

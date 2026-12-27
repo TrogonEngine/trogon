@@ -68,7 +68,10 @@ func TestAddCapsules(t *testing.T) {
 	if p.AddCapsules(caps, 0, mgl32.Ident4(), Capsule{}); len(p.Capsules) != 3 || p.Capsules[1].B != (mgl32.Vec3{0, 1, 0}) {
 		t.Errorf("rest pose %+v", p.Capsules)
 	}
-	if p.Reset(); len(p.Capsules) != 0 {
+	if len(p.CapsuleJoints) != 1 || p.CapsuleJoints[0].Index != 0 {
+		t.Fatal("lost palette binding")
+	}
+	if p.Reset(); len(p.Capsules) != 0 || len(p.CapsuleJoints) != 0 {
 		t.Error("Reset kept the capsules")
 	}
 }

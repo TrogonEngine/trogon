@@ -4,10 +4,11 @@ package physics
 
 import "slices"
 
-// The dynamic list is replaced at the start of each step. Build a grid
-// only when enough local queries will use it. The grid is scratch, so a
-// checkpoint can discard it. Results must match a scan in stable-ID order.
-const dynamicThreshold = 256
+// The dynamic and trigger lists are replaced at the start of each step.
+// Build each grid only when enough local queries will use it. The grids
+// are scratch, so a checkpoint can discard them. Results must match a
+// scan in stable-ID order.
+const dynamicThreshold = 128
 
 type dynamicGrid struct {
 	probes int
@@ -31,7 +32,12 @@ func gridRange(lo, hi vec3) (x, z, maxX, maxZ int32, ok bool) {
 }
 
 func (g *dynamicGrid) hash(x, z int32) int32 {
-	return 1 + int32((uint32(x)*73856093^uint32(z)*19349663)%uint32(len(g.heads)-1))
+	// The R2 sequence increments (2^32 divided by the plastic constant
+	// and its square) spread neighbouring cells across the table. Scale
+	// by the bucket count using the high product so the mix also works
+	// for non-power-of-two tables without division.
+	h := uint32(x)*0xc13fa9a9 + uint32(z)*0x91e10da5
+	return 1 + int32(uint64(h)*uint64(len(g.heads)-1)>>32)
 }
 
 // Keep each shape in exactly one bucket. A shape spanning more than
@@ -82,23 +88,38 @@ func (g *dynamicGrid) build(shapes []shape) {
 	}
 }
 
+// overlap appends the matching shape indices in list order, shifted by
+// offset to follow any previous lists in the same query.
+func (g *dynamicGrid) overlap(shapes []shape, lo, hi vec3, mask uint32, offset int, out []int32) []int32 {
+	if len(shapes) >= dynamicThreshold {
+		if hits, indexed := g.indexedCandidates(shapes, lo, hi, mask, offset, out); indexed {
+			return hits
+		}
+	}
+	for i := range shapes {
+		s := &shapes[i]
+		if s.layer&mask != 0 && overlaps(lo, hi, s.lo, s.hi) {
+			out = append(out, int32(offset+i))
+		}
+	}
+	return out
+}
+
 // A local query also checks the preceding cell on each axis, since a
 // shape may start there. Match coordinates exactly to reject collisions.
-// Sort just the new suffix to retain the original order of static hits.
-func (sp *space) indexedCandidates(lo, hi vec3, offset int) bool {
+// Sort just the new suffix to retain the original order of prior hits.
+func (g *dynamicGrid) indexedCandidates(shapes []shape, lo, hi vec3, mask uint32, offset int, out []int32) ([]int32, bool) {
 	x, z, maxX, maxZ, ok := gridRange(lo, hi)
 	if !ok || maxX-x >= 8 || maxZ-z >= 8 {
-		return false // scan broad queries instead of enumerating cells
+		return out, false // scan broad queries instead of enumerating cells
 	}
-	g := &sp.grid
 	if len(g.links) == 0 {
 		g.probes++
 		if g.probes < 8 {
-			return false
+			return out, false
 		}
-		g.build(sp.dyn)
+		g.build(shapes)
 	}
-	out := sp.cand
 	start := len(out)
 	visit := func(bucket, u, v int32) {
 		for i := g.heads[bucket]; i != 0; i = g.links[i-1].next {
@@ -106,8 +127,8 @@ func (sp *space) indexedCandidates(lo, hi vec3, offset int) bool {
 			if bucket != 0 && (l.x != u || l.z != v) {
 				continue
 			}
-			s := &sp.dyn[i-1]
-			if overlaps(lo, hi, s.lo, s.hi) {
+			s := &shapes[i-1]
+			if overlaps(lo, hi, s.lo, s.hi) && s.layer&mask != 0 {
 				out = append(out, int32(offset)+i-1)
 			}
 		}
@@ -119,6 +140,5 @@ func (sp *space) indexedCandidates(lo, hi vec3, offset int) bool {
 		}
 	}
 	slices.Sort(out[start:])
-	sp.cand = out
-	return true
+	return out, true
 }

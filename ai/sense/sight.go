@@ -98,63 +98,124 @@ func (s *Sight) Step(now uint64, space Caster, watchers []Watcher, targets []Tar
 	if s.Next < 0 || s.Next >= pairs {
 		s.Next = 0
 	}
-	first := s.Next
-	for k := range pairs {
-		pair := first + k
-		if pair >= pairs {
-			pair -= pairs
+	if len(targets) == 0 {
+		for i := range watchers {
+			s.forget(now, &watchers[i])
 		}
-		w, t := &watchers[pair/len(targets)], &targets[pair%len(targets)]
-		if w.ID == t.ID {
-			continue
-		}
-		far, in := s.inCone(w, t)
-		if !in {
-			continue // forget closes it
-		}
-		i, known := w.find(t.ID)
-		visible := known && w.Seen[i].Visible
-		if rays > 0 {
-			rays--
-			s.Next = pair + 1
-			visible = open(space, w.Eye, t.At, far, s.eyes.Walls)
-		}
-		if !visible {
-			continue
-		}
-		if !known {
-			w.Seen = slices.Insert(w.Seen, i, Sighting{Target: t.ID, Since: now})
-		}
-		m := &w.Seen[i]
-		if !m.Visible {
-			m.Visible, m.Since = true, now
-		}
-		m.At, m.Last = t.At, now
-		m.Noticed = m.Noticed || now-m.Since >= uint64(s.eyes.Notice)
+		return nil
 	}
-	for i := range watchers {
-		s.forget(now, &watchers[i])
+	// Visit targets in runs for one watcher, starting at Next. When the
+	// cursor wraps, finish the first watcher with the run before Next.
+	for pair, left := s.Next, pairs; left > 0; {
+		w := &watchers[pair/len(targets)]
+		start := pair % len(targets)
+		n := min(left, len(targets)-start)
+		rays = s.watch(now, space, w, targets[start:start+n], pair, rays)
+		if start == 0 { // the last run for this watcher
+			s.forget(now, w)
+		}
+		pair, left = pair+n, left-n
+		if pair == pairs {
+			pair = 0
+		}
 	}
 	return nil
 }
 
-func (s *Sight) inCone(w *Watcher, t *Target) (far float64, in bool) {
+func (s *Sight) watch(now uint64, space Caster, w *Watcher, targets []Target, pair, rays int) int {
+	if rays == 0 && len(w.Seen) == 0 {
+		return 0
+	}
+	forward := between(mgl32.Vec3{}, w.Forward)
+	length := forward.len()
+	for i := range targets {
+		if rays == 0 {
+			s.refresh(now, w, targets[i:], forward, length)
+			break
+		}
+		t := &targets[i]
+		if w.ID == t.ID {
+			continue
+		}
+		far, in := s.inCone(w, t, forward, length)
+		if !in {
+			continue // forget closes it
+		}
+		rays--
+		s.Next = pair + i + 1
+		if !open(space, w.Eye, t.At, far, s.eyes.Walls) {
+			continue
+		}
+		at, known := w.find(t.ID)
+		if !known {
+			w.Seen = slices.Insert(w.Seen, at, Sighting{Target: t.ID})
+		}
+		s.record(now, &w.Seen[at], t)
+	}
+	return rays
+}
+
+// With no rays left, only visible targets can still be seen. Match these
+// to their current positions in ID order and check the cone again.
+func (s *Sight) refresh(now uint64, w *Watcher, targets []Target, forward vec, length float64) {
+	for i := range w.Seen {
+		m := &w.Seen[i]
+		if !m.Visible {
+			continue
+		}
+		if len(targets) == 0 {
+			break
+		}
+		// Jump across gaps when the watcher sees only a few of the targets.
+		if targets[0].ID != m.Target {
+			at, found := slices.BinarySearchFunc(targets, m.Target, func(t Target, id uuid.UUID) int {
+				return bytes.Compare(t.ID[:], id[:])
+			})
+			targets = targets[at:]
+			if !found {
+				continue
+			}
+		}
+		t := &targets[0]
+		targets = targets[1:]
+		if _, in := s.inCone(w, t, forward, length); in && t.ID != w.ID {
+			s.record(now, m, t)
+		}
+	}
+}
+
+func (s *Sight) record(now uint64, m *Sighting, t *Target) {
+	if !m.Visible {
+		m.Visible, m.Since = true, now
+	}
+	m.At, m.Last = t.At, now
+	m.Noticed = m.Noticed || now-m.Since >= uint64(s.eyes.Notice)
+}
+
+func (s *Sight) inCone(w *Watcher, t *Target, forward vec, length float64) (far float64, in bool) {
 	d := between(w.Eye, t.At)
 	far = d.len()
 	if far <= s.eyes.Near {
 		return far, true
 	}
-	f := between(mgl32.Vec3{}, w.Forward)
-	return far, far <= s.eyes.Range && d.dot(f) >= s.cos*far*f.len()
+	return far, far <= s.eyes.Range && d.dot(forward) >= s.cos*far*length
 }
 
 func (s *Sight) forget(now uint64, w *Watcher) {
-	w.Seen = slices.DeleteFunc(w.Seen, func(m Sighting) bool {
-		return m.Last != now && (!m.Noticed || now-m.Last > uint64(s.eyes.Forget))
-	})
+	kept := 0
 	for i := range w.Seen {
-		w.Seen[i].Visible = w.Seen[i].Last == now
+		m := &w.Seen[i]
+		m.Visible = m.Last == now
+		if !m.Visible && (!m.Noticed || now-m.Last > uint64(s.eyes.Forget)) {
+			continue
+		}
+		if kept != i {
+			w.Seen[kept] = *m
+		}
+		kept++
 	}
+	clear(w.Seen[kept:])
+	w.Seen = w.Seen[:kept]
 }
 
 func (w *Watcher) find(target uuid.UUID) (int, bool) {

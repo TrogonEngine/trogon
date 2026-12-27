@@ -107,11 +107,17 @@ func TestFullDisk(t *testing.T) {
 		if got, err := s.Load("auto"); err != nil || string(got.Payload) != "two" {
 			t.Errorf("loaded %q, %v", got.Payload, err)
 		}
+		if got, err := s.LoadBackup("auto"); err != nil || string(got.Payload) != "one" {
+			t.Errorf("backup %q, %v", got.Payload, err)
+		}
 		files, err := os.ReadDir(dir)
 		if err != nil || len(files) != 3 { // the save, its backup and .engine
 			t.Error("the failed write left", files, err)
 		}
 		save(t, s, "auto", "three")
+		if got, err := s.LoadBackup("auto"); err != nil || string(got.Payload) != "two" {
+			t.Errorf("backup after retry %q, %v", got.Payload, err)
+		}
 		return
 	}
 	if out, err := child(t, t.TempDir()).Output(); err != nil {

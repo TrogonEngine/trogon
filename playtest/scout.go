@@ -273,7 +273,8 @@ func (s *scout) pick(late bool) *cell {
 }
 
 // back returns to a cell: at once by a snapshot, or else by the inputs
-// that led there. It is false when the game did not get there.
+// that led there. After those it takes a snapshot for the next time. It is
+// false when the game did not get there.
 func (s *scout) back(c *cell) (bool, error) {
 	if g, ok := s.game.(Snapshotter); ok && c.saved != nil {
 		err := guard(func() error {
@@ -291,7 +292,13 @@ func (s *scout) back(c *cell) (bool, error) {
 	if err := s.walk(c.trail); err != nil {
 		return false, err
 	}
-	return s.game != nil && s.left > 0, nil
+	if s.game == nil || s.left == 0 {
+		return false, nil
+	}
+	if g, ok := s.game.(Snapshotter); ok {
+		c.saved = g.Snapshot()
+	}
+	return true, nil
 }
 
 // burst tries random inputs until they lead to nothing new or the game
@@ -402,10 +409,14 @@ func (s *scout) near(p Vec) string {
 	return fmt.Sprintf("%.0f %.0f %.0f", p[0]/n, p[1]/n, p[2]/n)
 }
 
-// crash records an error of the game, which is then of no more use.
+// crash records an error of the game, which is then of no more use, and
+// neither are its snapshots.
 func (s *scout) crash(err error) {
 	s.sight(sighted{kind: Crash, alike: alikeMessage(err.Error()), detail: err.Error(), place: s.now.place, trail: s.mark()})
 	s.game = nil
+	for _, c := range s.cells {
+		c.saved = nil
+	}
 }
 
 // sight records a finding, or a shorter way to one it has.

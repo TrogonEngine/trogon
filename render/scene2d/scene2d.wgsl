@@ -1,7 +1,8 @@
 // 2D overlay quads (trogon.scene2d): one instance per quad, a clip-space
 // rectangle (left, top, right, bottom), an sRGB colour, the rectangle in
-// pixels and its relief. Feature key: LINEAR_OUT decodes the colour for
-// outputs that encode sRGB themselves. light2d.wgsl comes before this file.
+// pixels and its relief. Feature keys: LINEAR_OUT decodes the colour for
+// outputs that encode sRGB themselves, and GLOW draws only what glows, black
+// where the rest covers it. light2d.wgsl comes before this file.
 
 @group(1) @binding(0) var sprite: texture_2d<f32>;
 @group(1) @binding(1) var sprite_sampler: sampler;
@@ -9,6 +10,7 @@
 @group(2) @binding(1) var normal_sampler: sampler;
 struct QuadOut {
     @location(3) uv: vec2<f32>,
+    @location(6) @interpolate(flat) glow: f32,
     @location(4) @interpolate(flat) spin: vec4<f32>,
     @location(5) @interpolate(flat) tile: vec4<f32>,
     @builtin(position) clip: vec4<f32>,
@@ -20,12 +22,13 @@ struct QuadOut {
 @vertex
 fn vs_main(@builtin(vertex_index) i: u32, @location(0) rect: vec4<f32>,
            @location(1) color: vec4<f32>, @location(2) pixels: vec4<f32>,
-           @location(3) relief: vec4<f32>,@location(4) tile:vec4<f32>, @location(5) spin:vec4<f32>) -> QuadOut {
+           @location(3) relief: vec4<f32>,@location(4) tile:vec4<f32>, @location(5) spin:vec4<f32>, @location(6) glow: f32) -> QuadOut {
     var p = rect.xy;
     if (i == 1u || i == 4u || i == 5u) { p.x = rect.z; }
     if (i == 2u || i == 3u || i == 5u) { p.y = rect.w; }
     var out: QuadOut;
     out.uv=(p-rect.xy)/(rect.zw-rect.xy);
+    out.glow=glow;
     out.tile=tile;
     out.spin=spin;
     let center=(rect.xy+rect.zw)*0.5;
@@ -45,6 +48,9 @@ fn fs_main(in: QuadOut) -> @location(0) vec4<f32> {
     let map=textureSampleLevel(normals,normal_sampler,uv,0.0);
     var rgb=l2_linear(in.color.rgb)*texel.rgb;
     let alpha=in.color.a*texel.a;
+#ifdef GLOW
+    return vec4<f32>(rgb*in.glow,alpha);
+#else
     if (in.relief.x > 0.0) {
         let p=in.clip.xy;
         let size=in.pixels.zw-in.pixels.xy;
@@ -58,15 +64,13 @@ fn fs_main(in: QuadOut) -> @location(0) vec4<f32> {
         let light=l2_lit(vec3<f32>(p+rot*off,in.relief.z),n,0.0,in.relief.w);
         rgb=rgb*mix(vec3<f32>(1.0),light.rgb,in.relief.x)+vec3<f32>(light.w);
     }
-    let grade=lighting.grade;
-    rgb*=exp2(grade.x);
-    rgb=mix(vec3<f32>(dot(rgb,vec3<f32>(0.2126,0.7152,0.0722))),rgb,1.0+grade.z);
-    rgb=max(vec3<f32>(0.0),(rgb-0.5)*(1.0+grade.y)+0.5);
+    rgb=l2_grade(rgb);
     if in.relief.x>0.0 {return vec4<f32>(l2_shown(rgb),alpha);}
 #ifdef LINEAR_OUT
     return vec4<f32>(rgb,alpha);
 #else
     let shown=select(1.055*pow(rgb,vec3<f32>(1.0/2.4))-0.055,rgb*12.92,rgb<=vec3<f32>(0.0031308));
     return vec4<f32>(shown,alpha);
+#endif
 #endif
 }

@@ -63,8 +63,18 @@ func (g *Game) loadSlot(app *core.App) error {
 	if err != nil {
 		return err
 	}
+	if err = g.decode(save.Payload); err != nil {
+		return err
+	}
+	g.savedAt = g.ticks
+	slog.Info("resumed game", "slot", g.SaveSlot, "tick", g.ticks)
+	return nil
+}
+
+// decode continues from what encode returned. It changes nothing if it fails.
+func (g *Game) decode(data []byte) error {
 	var snap checkpoint
-	if err = jsonv2.Unmarshal(save.Payload, &snap, jsonv2.RejectUnknownMembers(true)); err != nil {
+	if err := jsonv2.Unmarshal(data, &snap, jsonv2.RejectUnknownMembers(true)); err != nil {
 		return err
 	}
 	if len(snap.Player) != 3 || len(snap.Beacons) != len(g.Lit) {
@@ -78,14 +88,24 @@ func (g *Game) loadSlot(app *core.App) error {
 	tr := store.Get(g.Player, world.TransformComponentID).(*world.Transform)
 	original, lit := tr.Position, g.Lit
 	tr.Position, g.Lit = at, snap.Beacons
-	if err = g.RestoreMods(snap.Mods); err != nil {
+	if err := g.RestoreMods(snap.Mods); err != nil {
 		tr.Position, g.Lit = original, lit
 		return fmt.Errorf("load saved session: %w", err)
 	}
 	_ = store.Teleport(g.Player)
-	g.savedAt = g.ticks
-	slog.Info("resumed game", "slot", g.SaveSlot, "tick", g.ticks)
 	return nil
+}
+
+// encode returns the game between ticks.
+func (g *Game) encode() ([]byte, error) {
+	mods, err := g.SaveMods()
+	if err != nil {
+		return nil, err
+	}
+	if len(mods) > maxModSave {
+		return nil, errors.New("save exceeds the slot budget")
+	}
+	return json.Marshal(checkpoint{g.checkpointPosition[:], g.Lit, mods})
 }
 
 // snapshot encodes the game between ticks. ok is false when there is nothing
@@ -95,14 +115,7 @@ func (g *Game) snapshot() (meta saves.Meta, payload []byte, ok bool, err error) 
 	if g.saves == nil || !g.played || !g.alive(playerID) {
 		return meta, nil, false, nil
 	}
-	mods, err := g.SaveMods()
-	if err != nil {
-		return meta, nil, false, err
-	}
-	if len(mods) > maxModSave {
-		return meta, nil, false, errors.New("save exceeds the slot budget")
-	}
-	payload, err = json.Marshal(checkpoint{g.checkpointPosition[:], g.Lit, mods})
+	payload, err = g.encode()
 	lit := len(slices.DeleteFunc(slices.Clone(g.Lit), func(lit bool) bool { return !lit }))
 	return saves.Meta{
 		Name:   fmt.Sprintf("%d of %d beacons", lit, len(g.Lit)),
