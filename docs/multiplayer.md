@@ -63,6 +63,7 @@ if session.Connected() && session.SendCommand(next, command) == nil {
 ```
 
 - **Distance.** `Radius` is how far a player sees. `Always` in the options shows an entity to everyone, and `Visible` in the server's settings can hide one, such as behind a wall or of the other team.
+- **Parents.** If entities stand on others, such as a crew on a ship, put `world.parent` in the layout and track the parents too. A player who sees the sailor then also gets the ship, even beyond `Radius`. When `Visible` hides the ship, it hides the crew as well.
 - **Traffic.** `BytesPerSend` limits what one player gets, 4 KB a send by default. When that is not enough, the player's own entities go first, with up to half of it, then near ones, and the others follow. Give an entity that the player predicts a higher `Priority` if the player owns many.
 - **Movement.** Others are shown two sends late, so that they move evenly. If `BytesPerSend` makes an entity wait for longer than that, it moves in steps: raise the limit, or `Delay` in the view's settings. The player's own entity moves at once with a `Predictor`: take the server's answers in `OnOwn` and pass them to `Correct` together with `View.Applied`.
 - **Scene.** For entities that the players load with their scene, set `Scene`. Players who come later then also learn what was destroyed and which components were removed.

@@ -506,10 +506,216 @@ func TestParentChange(t *testing.T) {
 	}
 }
 
+// world returns where a player's program shows an entity, in the world.
+func (b *bench) world(p *player, e world.Entity) (mgl32.Vec3, bool) {
+	p.store.Propagate()
+	x, ok := p.store.Lookup(b.store.ID(e))
+	if !ok {
+		return mgl32.Vec3{}, false
+	}
+	g, _ := p.store.Get(x, world.GlobalTransform{}.Schema().ID).(*world.GlobalTransform)
+	if g == nil {
+		return mgl32.Vec3{}, false
+	}
+	return g.Position, true
+}
+
+func (b *bench) board(e, parent world.Entity) {
+	b.Helper()
+	p, _ := b.store.Get(e, world.ParentComponentID).(*world.Parent)
+	if p == nil {
+		p = must(b.store.Add(e, world.ParentComponentID)).(*world.Parent)
+	}
+	p.Entity = b.store.ID(parent)
+	b.store.HierarchyChanged()
+}
+
+// A player who sees something also has what it is on, even out of reach. What
+// is on something hidden is hidden too, unless it is the player's own.
+func TestParentOutOfSight(t *testing.T) {
+	hidden := map[world.Entity]bool{}
+	b := newBench(t, netcode.Link{Delay: 30 * time.Millisecond}, 1, func(c *replicate.ServerConfig) {
+		c.Visible = func(_ *replicate.Client, e world.Entity) bool { return !hidden[e] }
+	})
+	p := b.players[0]
+	fleet := b.spawn(mgl32.Vec3{600, 0, 0}, replicate.Options{})
+	ship := b.spawn(mgl32.Vec3{-30, 0, 0}, replicate.Options{})
+	sailor := b.spawn(mgl32.Vec3{-30, 2, 0}, replicate.Options{})
+	b.board(sailor, ship)
+	b.board(ship, fleet)
+	for i := range 300 { // nearer, so they would come first
+		b.spawn(mgl32.Vec3{500 + float32(i)*.1, 0, 0}, replicate.Options{})
+	}
+	p.client.SetView(mgl32.Vec3{500, 0, 0})
+	see := func(want bool) {
+		t.Helper()
+		for range 90 {
+			b.step(nil)
+			if at, ok := b.world(p, sailor); ok && at != (mgl32.Vec3{540, 2, 0}) {
+				t.Fatalf("tick %d: the sailor is at %v", b.tick, at)
+			}
+		}
+		for _, e := range []world.Entity{fleet, ship, sailor} {
+			if _, ok := b.world(p, e); ok != want {
+				t.Fatalf("shown is %v, want %v", ok, want)
+			}
+		}
+	}
+	see(true)
+	hidden[ship] = true
+	see(false)
+	hidden[ship] = false
+	see(true)
+	p.client.SetView(mgl32.Vec3{400, 0, 0})
+	see(false)
+	hidden[ship] = true
+	must(0, b.server.Track(sailor, replicate.Options{Owner: p.client}))
+	see(true)
+}
+
+// Crews change ships, and ships come, go and sink on a bad link. Nobody is
+// ever shown on a ship that the player does not have, or at a place that belongs
+// to another ship.
+func TestParentsConverge(t *testing.T) {
+	for seed := range uint64(12) {
+		link := netcode.Link{Delay: 60 * time.Millisecond, Jitter: 30 * time.Millisecond, Loss: .2, Duplicate: .05}
+		hidden := map[world.Entity]bool{}
+		b := newBench(t, link, 2, func(c *replicate.ServerConfig) {
+			c.BytesPerSend = 1200 + int(seed%3)*400
+			c.Visible = func(_ *replicate.Client, e world.Entity) bool { return !hidden[e] }
+		})
+		rng := rand.New(rand.NewPCG(seed, 2))
+		// The scale travels with the place, and says on which ship that is.
+		place := func(e world.Entity, ship int) {
+			b.place(e, mgl32.Vec3{rng.Float32() * 5, 0, rng.Float32() * 5})
+			b.store.Get(e, transformID).(*world.Transform).Scale[0] = float32(ship + 1)
+		}
+		var ships, crew []world.Entity
+		number := map[uuid.UUID]int{}
+		launch := func() world.Entity {
+			e := b.spawn(mgl32.Vec3{rng.Float32()*160 - 80, 0, 0}, replicate.Options{})
+			number[b.store.ID(e)] = len(number) + 1
+			return e
+		}
+		for range 6 {
+			ships = append(ships, launch())
+		}
+		on := func(e world.Entity) int {
+			q, _ := b.store.Get(e, world.ParentComponentID).(*world.Parent)
+			if q == nil {
+				return 0
+			}
+			return number[q.Entity]
+		}
+		move := func(e world.Entity) {
+			if i := rng.IntN(len(ships) + 1); i < len(ships) {
+				b.board(e, ships[i])
+			} else if b.store.Has(e, world.ParentComponentID) {
+				must(0, b.store.Remove(e, world.ParentComponentID))
+			}
+			place(e, on(e))
+		}
+		for range 30 {
+			e := b.spawn(mgl32.Vec3{}, replicate.Options{})
+			move(e)
+			crew = append(crew, e)
+		}
+		act := func() {
+			switch rng.IntN(8) {
+			case 0, 1:
+				b.players[rng.IntN(2)].client.SetView(mgl32.Vec3{rng.Float32()*160 - 80, 0, 0})
+			case 2:
+				hidden[ships[rng.IntN(len(ships))]] = rng.IntN(3) == 0
+			case 3:
+				i := rng.IntN(len(ships))
+				old := b.store.ID(ships[i])
+				must(0, b.store.Destroy(ships[i]))
+				ships[i] = launch()
+				for j, e := range crew {
+					if on(e) != number[old] {
+						continue
+					}
+					if rng.IntN(2) == 0 { // it goes down with the ship
+						must(0, b.store.Destroy(e))
+						crew[j] = b.spawn(mgl32.Vec3{}, replicate.Options{})
+						e = crew[j]
+					}
+					move(e)
+				}
+			default:
+				move(crew[rng.IntN(len(crew))])
+			}
+		}
+		check := func() {
+			for i, p := range b.players {
+				for j := range p.store.Len() {
+					e := p.store.At(j)
+					ship := 0
+					if q, _ := p.store.Get(e, world.ParentComponentID).(*world.Parent); q != nil {
+						ship = number[q.Entity]
+						if _, ok := p.store.Lookup(q.Entity); !ok {
+							t.Fatalf("seed %d, tick %d: player %d sees someone on ship %d without the ship", seed, b.tick, i, ship)
+						}
+					}
+					at := p.store.Get(e, transformID).(*world.Transform).Scale[0] - 1
+					if number[p.store.ID(e)] == 0 && at != float32(ship) {
+						t.Fatalf("seed %d, tick %d: player %d sees someone of ship %g on ship %d", seed, b.tick, i, at, ship)
+					}
+				}
+			}
+		}
+		for i := range 900 {
+			b.step(func() {
+				for _, e := range crew {
+					if rng.IntN(4) == 0 {
+						place(e, on(e))
+					}
+				}
+				if i%4 == 0 {
+					act()
+				}
+			})
+			check()
+		}
+		for _, e := range ships {
+			hidden[e] = false
+		}
+		for _, p := range b.players {
+			p.client.SetView(mgl32.Vec3{900, 0, 0})
+		}
+		b.run(200)
+		for i, p := range b.players {
+			if p.store.Len() != 0 {
+				t.Errorf("seed %d: player %d still sees %d entities", seed, i, p.store.Len())
+			}
+			p.client.SetView(mgl32.Vec3{})
+		}
+		for i, e := range ships {
+			b.place(e, mgl32.Vec3{float32(i), 0, 0})
+		}
+		for _, e := range crew {
+			b.store.Get(e, transformID).(*world.Transform).Position[0] = 0
+		}
+		b.run(200)
+		for i, p := range b.players {
+			if want := len(ships) + len(crew); p.store.Len() != want {
+				t.Errorf("seed %d: player %d sees %d entities, want %d", seed, i, p.store.Len(), want)
+			}
+			for _, e := range append(crew, ships...) {
+				id := b.store.ID(e)
+				for _, c := range []core.ComponentID{transformID, world.ParentComponentID} {
+					if got, want := state(p.store, id, c, b.types), state(b.store, id, c, b.types); got != want {
+						t.Fatalf("seed %d: player %d has component %d as %s, want %s", seed, i, c, got, want)
+					}
+				}
+			}
+		}
+	}
+}
+
 // A lost state does not separate the place of someone who boards or leaves a
 // vehicle from the parent it is relative to.
 func TestParentChangeLost(t *testing.T) {
-	parentID := world.Parent{}.Schema().ID
 	for _, delay := range []time.Duration{0, 80 * time.Millisecond, 120 * time.Millisecond} {
 		link := netcode.Link{Delay: delay}
 		b := newBench(t, link, 1, nil)
@@ -525,7 +731,7 @@ func TestParentChangeLost(t *testing.T) {
 				b.step(func() { x += .02; b.place(walker, mgl32.Vec3{start + x, 0, 0}) })
 				e, _ := p.store.Lookup(b.store.ID(walker))
 				at, _ := b.at(p, walker)
-				if p.store.Has(e, parentID) {
+				if p.store.Has(e, world.ParentComponentID) {
 					at[0] += 505
 				}
 				if at[0] < 499 || at[0] > 510 {
@@ -539,19 +745,18 @@ func TestParentChangeLost(t *testing.T) {
 				walk(1)
 			}
 			if board {
-				must(b.store.Add(walker, parentID)).(*world.Parent).Entity = b.store.ID(ship)
+				b.board(walker, ship)
 				start = -5
 			} else {
-				must(0, b.store.Remove(walker, parentID))
+				must(0, b.store.Remove(walker, world.ParentComponentID))
 				start = 500
 			}
-			b.store.HierarchyChanged()
 			must(0, b.net.SetLink(netcode.Link{Loss: 1}))
 			walk(1)
 			must(0, b.net.SetLink(link))
 			walk(60)
 			e, _ := p.store.Lookup(b.store.ID(walker))
-			if p.store.Has(e, parentID) != board {
+			if p.store.Has(e, world.ParentComponentID) != board {
 				t.Errorf("delay %v: the change of parent never came", delay)
 			}
 		}
