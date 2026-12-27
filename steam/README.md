@@ -44,7 +44,7 @@ for e, ok := client.Next(); ok; e, ok = client.Next() {
 }
 ```
 
-One thread of the package's own makes all calls to Steam, so every method can be called from any goroutine. Methods with a context wait for an answer from Steam's servers. Run those beside the frame loop, for example in a group from `App.NewTaskGroup`, and give them a timeout.
+One thread of the package's own makes all calls to Steam, so every method can be called from any goroutine. Methods with a context wait for an answer from Steam's servers. Run those beside the frame loop, for example in a group from `App.NewTaskGroup`, and give them a timeout. If the timeout ends `CreateLobby`, a lobby that Steam makes later is left at once.
 
 ## What there is
 
@@ -127,7 +127,7 @@ if err := workshop.Sync(client, options); err != nil {
 mods, err := manager.Open(options)
 ```
 
-`Sync` copies items into the folder of the mods, updates them and removes them when the player unsubscribes. It leaves all other mods alone. The manager checks each item like any other mod. `Publish` uploads a folder. Other people can see the item, so ask the player first.
+`Sync` copies items into the folder of the mods, updates them and removes them when the player unsubscribes. It leaves all other mods alone. An item stays off if the player has disabled it in the manager or appended `.disabled` to its folder. The manager checks each item like any other mod. `Publish` uploads a folder. Other people can see the item, so ask the player first.
 
 ### Game servers
 

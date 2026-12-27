@@ -44,11 +44,16 @@ func (e LobbyError) Error() string {
 }
 
 // CreateLobby opens a lobby for up to members players, 250 at most. The player
-// is in it and owns it.
+// is in it and owns it. If ctx ends first, the player leaves a lobby that Steam
+// makes all the same.
 func (c *Client) CreateLobby(ctx context.Context, kind LobbyKind, members int) (ID, error) {
-	made, err := call[steamlib.LobbyCreated](ctx, c.Session, func() uint64 {
+	made, err := callLate(ctx, c.Session, func() uint64 {
 		return c.lib.Call("Matchmaking.CreateLobby", int(kind), members).Uint64()
-	}, nil)
+	}, nil, func(late steamlib.LobbyCreated) {
+		if Result(late.Result) == resultOK {
+			c.lib.Call("Matchmaking.LeaveLobby", late.Lobby)
+		}
+	})
 	if err == nil {
 		err = result(made.Result)
 	}
