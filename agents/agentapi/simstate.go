@@ -149,6 +149,7 @@ func (p *Plugin) restore(w *core.World, ws *worldState, snap *simSnapshot) error
 		}
 	} else {
 		p.app.Clock().Restore(snap.tick)
+		p.stepsEnd = 0 // it dropped the ticks asked for
 		snap.events()
 	}
 	ws.resync()

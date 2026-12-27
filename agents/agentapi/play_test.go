@@ -264,6 +264,17 @@ func TestPlayHoldsAgainstSteps(t *testing.T) {
 	a.play(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 1}))
 }
 
+// The ticks of a step before sim.reset do not keep an agent from playing.
+func TestPlayAfterReset(t *testing.T) {
+	h := newHarness(t, agentapi.Config{}, &corridor{}, slowTicks{})
+	c := h.session("a", tokenA)
+	c.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "pie"}, nil)
+	c.ok(agent.MethodSimStep, agent.StepParams{World: "pie", Ticks: 300}, nil)
+	c.ok(agent.MethodSimReset, agent.ResetParams{World: "pie"}, nil)
+	onApp(t, h, func() { h.app.Clock().RequestTicks(300) }) // as a host does that steps its own game
+	c.play(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 1}))
+}
+
 // slowTicks makes a frame of many ticks take long.
 type slowTicks struct{ core.BasePlugin }
 
