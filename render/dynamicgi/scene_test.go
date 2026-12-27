@@ -321,3 +321,13 @@ func TestProbeChannels(t *testing.T) {
 		t.Fatal("shared proxy did not block room light")
 	}
 }
+
+// An instance of a part its mesh lacks is not drawn, and so not traced.
+func TestSceneSkipsMissingSubmesh(t *testing.T) {
+	s := sceneForTest(t, 1)
+	m := extraSheet(mgl32.Vec2{}, mgl32.Vec2{}, mgl32.Vec4{1, 1, 1, 1})
+	p := &gfx.FramePacket{Instances: []gfx.Instance{{Mesh: 1, Submesh: 1, Transform: mgl32.Ident4()}, {Mesh: 1, Transform: mgl32.Ident4()}}}
+	if _, err := s.Update(p, Sources{SkipStale: true, Meshes: map[gfx.MeshID]*gfx.MeshData{1: m}}, 1); err != nil || len(s.world.tris) != 1 {
+		t.Fatal(err, len(s.world.tris))
+	}
+}

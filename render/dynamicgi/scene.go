@@ -27,7 +27,9 @@ type Sources struct {
 	// Skin supplies GPU palettes instead of packet joints and enables Deform.
 	Skin *Skinning
 	// SkipStale discards instances whose mesh or material has already
-	// been destroyed after packet extraction, matching raster submission.
+	// been destroyed after packet extraction, or whose mesh lacks the
+	// submesh, and takes a negative sun, tint or emission as black, matching
+	// raster submission.
 	SkipStale bool
 	// Specular includes reflected and refracted secondary light from
 	// explicit materials. The output remains diffuse irradiance.
@@ -227,6 +229,9 @@ func (s *Scene) prepare(p *gfx.FramePacket, src Sources, budget int) error {
 	skin := builder && (src.Deform || external || len(src.Positions) > 0)
 	packetPose := skin && !external
 	sun := p.Sun
+	if src.SkipStale {
+		sun.Color = notBelowZero(sun.Color)
+	}
 	if !nonnegative(sun.Color) || !finite(sun.Direction.Len()) {
 		return fmt.Errorf("dynamicgi: invalid sun")
 	}
@@ -245,6 +250,9 @@ func (s *Scene) prepare(p *gfx.FramePacket, src Sources, budget int) error {
 				continue
 			}
 			return fmt.Errorf("dynamicgi: instance %d: missing mesh %d", i, in.Mesh)
+		}
+		if src.SkipStale && uint64(in.Submesh) >= uint64(max(1, len(m.Submeshes))) {
+			continue
 		}
 		item := part{Instance: in, mesh: m, params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}}}
 		if stream, ok := src.Positions[in.Mesh]; ok {
@@ -274,6 +282,11 @@ func (s *Scene) prepare(p *gfx.FramePacket, src Sources, budget int) error {
 			if err != nil {
 				return fmt.Errorf("dynamicgi: instance %d: %w", i, err)
 			}
+		}
+		if src.SkipStale {
+			item.Color = notBelowZero(item.Color.Vec3()).Vec4(item.Color[3])
+			item.params.BaseColor = notBelowZero(item.params.BaseColor.Vec3()).Vec4(item.params.BaseColor[3])
+			item.params.Emissive = notBelowZero(item.params.Emissive)
 		}
 		if slot := len(s.staging); slot < len(s.parts) {
 			prev := &s.parts[slot]
@@ -378,6 +391,10 @@ func (s *Scene) prepare(p *gfx.FramePacket, src Sources, budget int) error {
 		s.gpu.affected = affected
 	}
 	return nil
+}
+
+func notBelowZero(v mgl32.Vec3) mgl32.Vec3 {
+	return mgl32.Vec3{max(0, v[0]), max(0, v[1]), max(0, v[2])}
 }
 
 func (s *Scene) restartProbes() {

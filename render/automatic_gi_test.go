@@ -411,3 +411,49 @@ func TestAutomaticGIMovesWithCamera(t *testing.T) {
 		})
 	}
 }
+
+// What the raster pass draws or leaves out does not stop the frame, or the
+// probes, when dynamic GI is on. Whatever else the probes refuse leaves the
+// frame with its own lighting.
+func TestAutomaticGIOddScenes(t *testing.T) {
+	s := newIndirectStage(t, 48, 48, Config{DynamicGI: GIConfig{Enabled: true, Quality: "low", Rays: 16, Bounces: 1, Sweeps: 2},
+		AntiAliasing: AAOff, NoBackgroundPrewarm: true, DisableRayTracing: true})
+	floor := gfx.Instance{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, -2, 0).Mul4(mgl32.Scale3D(40, .5, 40)), Color: mgl32.Vec4{.8, .8, .8, 1}}
+	d := defaultMaterialDesc()
+	d.Params.Emissive = mgl32.Vec3{-1, 0, 0}
+	dark, err := s.r.CreateMaterial(&d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lamp := gfx.Light{Position: mgl32.Vec3{0, 1, 0}, Color: mgl32.Vec3{1, 1, 1}, Intensity: 1, Range: 5}
+	for _, c := range []struct {
+		name string
+		set  func(in *gfx.Instance, l *gfx.Light)
+		on   bool
+	}{
+		{"plain", func(*gfx.Instance, *gfx.Light) {}, true},
+		{"missing submesh", func(in *gfx.Instance, _ *gfx.Light) { in.Submesh = 1 }, true},
+		{"negative tint", func(in *gfx.Instance, _ *gfx.Light) { in.Color[0] = -.1 }, true},
+		{"negative emission", func(in *gfx.Instance, _ *gfx.Light) { in.Material = dark }, true},
+		{"negative lamp", func(_ *gfx.Instance, l *gfx.Light) { l.Intensity = -1 }, true},
+		{"negative lamp colour", func(_ *gfx.Instance, l *gfx.Light) { l.Color[1] = -1 }, true},
+		{"negative range", func(_ *gfx.Instance, l *gfx.Light) { l.Range = -1 }, false},
+		{"plain again", func(*gfx.Instance, *gfx.Light) {}, true},
+	} {
+		in, l := floor, lamp
+		c.set(&in, &l)
+		s.p.Instances, s.p.Lights = []gfx.Instance{floor, in}, []gfx.Light{lamp, l}
+		s.settle(24)
+		if n, on := s.r.GIProgress(); on != c.on || n != 0 {
+			t.Errorf("%s: GI on %v, pending %d", c.name, on, n)
+		}
+		if s.p.Lights[1] != l || s.p.Instances[1] != in {
+			t.Errorf("%s: changed the packet", c.name)
+		}
+	}
+	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{-1, 0, 0}}
+	s.settle(1)
+	if _, on := s.r.GIProgress(); !on {
+		t.Error("a sun below zero stops the probes")
+	}
+}

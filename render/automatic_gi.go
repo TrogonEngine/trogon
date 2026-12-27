@@ -297,6 +297,28 @@ func giGrid(p *gfx.FramePacket, quality string, center mgl32.Vec3) gfx.Irradianc
 	return v
 }
 
+// litOnly replaces lamps of negative light, which a fade may pass through, by
+// dark ones. The probes cannot take light away.
+func (g *automaticGI) litOnly(p *gfx.FramePacket) {
+	dark := func(l *gfx.Light) bool { return min(l.Intensity, l.Color[0], l.Color[1], l.Color[2]) < 0 }
+	for i := range p.Lights {
+		if !dark(&p.Lights[i]) {
+			continue
+		}
+		g.lights = append(g.lights[:0], p.Lights...)
+		for i := range g.lights {
+			if l := &g.lights[i]; dark(l) {
+				l.Intensity = 0
+				for c := range l.Color {
+					l.Color[c] = max(0, l.Color[c])
+				}
+			}
+		}
+		p.Lights = g.lights
+		return
+	}
+}
+
 func (r *Renderer) updateAutomaticGI(p *gfx.FramePacket) error {
 	c, g := r.cfg.DynamicGI, &r.autoGI
 	g.plan = r.giRegions(p, c, g.plan)
@@ -328,16 +350,18 @@ func (r *Renderer) updateAutomaticGI(p *gfx.FramePacket) error {
 	g.seed = p.Environment.Irradiance
 	defer func() { g.seed = nil }()
 	a, src := &r.animation, g.src
+	given := p.Lights
+	defer func() { p.Lights = given }()
+	g.litOnly(p)
 	// Before the moon joins the lamps: it would outshine any change of theirs.
 	budget := g.lighting.schedule(c, p, len(g.scene.Volume().SH))
 	if moonLit(p) {
 		// To the probes the moon is a lamp far outside the scene.
-		given, away := p.Lights, float32(1000)
+		away := float32(1000)
 		v := g.scene.Volume()
 		at := v.Min.Add(v.Max).Mul(.5).Sub(p.Moon.Direction.Normalize().Mul(away))
-		g.lights = append(append(g.lights[:0], given...), gfx.Light{Position: at, Color: p.Moon.Color, Intensity: away * away, Range: 1e6, Shadows: true, Channels: p.Moon.Channels})
+		g.lights = append(append(g.lights[:0], p.Lights...), gfx.Light{Position: at, Color: p.Moon.Color, Intensity: away * away, Range: 1e6, Shadows: true, Channels: p.Moon.Channels})
 		p.Lights = g.lights
-		defer func() { p.Lights = given }()
 	}
 	g.work = GIWork{ProbeBudget: budget, Regions: len(g.regions), Probes: len(g.scene.Volume().SH)}
 	if len(p.GIProxies) != 0 {
@@ -357,9 +381,9 @@ func (r *Renderer) updateAutomaticGI(p *gfx.FramePacket) error {
 		g.remaining, g.active, g.warned = left, true, false
 		return nil
 	}
-	given, weights := p.Instances, p.Morphs
+	instances, weights := p.Instances, p.Morphs
 	r.giPlays(p)
-	defer func() { p.Instances, p.Morphs = given, weights }()
+	defer func() { p.Instances, p.Morphs = instances, weights }()
 	if a.gpu && !a.giFailed && !g.hostDeformation {
 		skin, err := a.giSkin(r, p, g)
 		if err != nil {
@@ -371,7 +395,7 @@ func (r *Renderer) updateAutomaticGI(p *gfx.FramePacket) error {
 			src.Skin = skin
 		}
 	}
-	original := p.Joints
+	original, before := p.Joints, a.before
 	update := func() (int, error) {
 		if a.gpu && (a.giFailed || g.hostDeformation) {
 			p.Joints = a.giJoints(p, g)
@@ -389,16 +413,17 @@ func (r *Renderer) updateAutomaticGI(p *gfx.FramePacket) error {
 		left, err := r.UpdateSceneGI(p, g.scene, src, budget)
 		p.Instances = instances
 		p.Joints = original
+		if err != nil {
+			// A discarded GI command list cannot provide the raster palette.
+			a.before = before
+			a.stats.Dispatches, a.stats.GITriangles, a.stats.GIPoseDispatches = 0, 0, 0
+		}
 		return left, err
 	}
-	before := a.before
 	left, err := update()
 	if !g.hostDeformation && errors.Is(err, gfx.ErrUnsupported) {
 		// The builder or descriptor buffer exceeded this device's limits.
-		// A discarded GI command list cannot provide the raster palette.
-		g.hostDeformation, a.before = true, before
-		a.stats.Dispatches, a.stats.GITriangles, a.stats.GIPoseDispatches = 0, 0, 0
-		src.Skin = nil
+		g.hostDeformation, src.Skin = true, nil
 		left, err = update()
 	}
 	if err != nil {

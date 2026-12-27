@@ -124,7 +124,9 @@ cells, then computed light replaces it. Otherwise the grid covers a snapped
 moves in steps of about 8 metres, a whole number of probe distances, and only
 once the camera is a quarter metre past the middle between two places. Low, medium and high grid
 quality use 6, 10 and 16 cells on the longest axis respectively. The low
-renderer preset and unsupported backends keep packet lighting. Rendering
+renderer preset and unsupported backends keep packet lighting, and so does
+a frame whose lamps or meshes the probes cannot trace, with one warning.
+Lamps, tints and emission below zero count as black. Rendering
 restores the caller's irradiance pointer.
 
 Automatic views share a single acceleration structure and frame budget.
