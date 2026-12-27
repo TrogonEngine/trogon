@@ -19,6 +19,7 @@ func alphaThreshold(cutoff float32) int {
 // CutoutMips builds a full mip pyramid without modifying the source.
 // Retain supplied RGB levels, fill missing ones using alpha-weighted
 // linear colours, and derive alpha coverage from level zero at each mip.
+// A clear texel gets the plain average, because filtering at an edge reads it.
 func CutoutMips(t *gfx.TextureData, cutoff float32) (*gfx.TextureData, error) {
 	if t == nil || !(cutoff > 0 && cutoff < 1) || t.Format != gfx.FormatRGBA8Unorm && t.Format != gfx.FormatRGBA8UnormSRGB {
 		return nil, fmt.Errorf("neuraltexture: expected RGBA8 and a cutoff between zero and one")
@@ -65,7 +66,7 @@ func CutoutMips(t *gfx.TextureData, cutoff float32) (*gfx.TextureData, error) {
 		}
 		for j := range w * h {
 			x, y := j%w, j/w
-			var color [3]float64
+			var color, clear [3]float64
 			sum, count := 0, 0
 			for v := y * ph / h; v < (y+1)*ph/h; v++ {
 				for u := x * pw / w; u < (x+1)*pw/w; u++ {
@@ -75,14 +76,19 @@ func CutoutMips(t *gfx.TextureData, cutoff float32) (*gfx.TextureData, error) {
 					if l >= len(t.Mips) {
 						for c := range 3 {
 							color[c] += float64(p[3]) * linear[p[c]]
+							clear[c] += linear[p[c]]
 						}
 					}
 				}
 			}
 			raw[4*j+3] = byte((sum + count/2) / count)
-			if l >= len(t.Mips) && sum != 0 {
+			if l >= len(t.Mips) {
+				weight := sum
+				if sum == 0 {
+					color, weight = clear, count
+				}
 				for c, v := range color {
-					v /= float64(sum)
+					v /= float64(weight)
 					if t.Format.IsSRGB() {
 						if v <= .0031308 {
 							v *= 12.92
