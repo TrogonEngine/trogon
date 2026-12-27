@@ -121,3 +121,28 @@ func TestSmokeWakesWindow(t *testing.T) {
 		}
 	}
 }
+
+// The speed that particles take from the smoke follows the last step's
+// length, not that of the step that began the smoke.
+func TestSmokeFlowSpeed(t *testing.T) {
+	dev := &computeRecorder{Device: null.New(null.Config{}), backend: gfx.BackendVulkan, dispatches: make(map[string]int)}
+	r, err := New(dev, Config{NoBackgroundPrewarm: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeAll(t, r, dev.Device)
+	k, err := r.NewSmoke(SmokeConfig{Grid: 17, ParticleFlow: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, seconds := range []float32{.1, 1. / 60, 1. / 240} {
+		if err := k.Step(SmokeStep{Width: 2, Seconds: seconds}); err != nil {
+			t.Fatal(err)
+		}
+		v, _ := r.plumes.volumes.Get(volumeHandle(k.id))
+		// A step of 1/8 m a voxel.
+		if want := 1 / (seconds * 8); !within(v.flowScale, want, .001*want) {
+			t.Errorf("after a step of %v s a voxel is %v m/s, want %v", seconds, v.flowScale, want)
+		}
+	}
+}
