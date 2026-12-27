@@ -188,6 +188,14 @@ func (e *studio) askNewScene() {
 		}})
 }
 
+// playedIn counts what the user changed in s during Play and has not kept.
+func (e *studio) playedIn(s *project.Scene) int {
+	if r := e.kept; r != nil && r.scene == s {
+		return r.yours
+	}
+	return 0
+}
+
 // closeScene closes one tab. A scene with edits, or with changes of the user
 // from Play that wait for an answer, asks first.
 func (e *studio) closeScene(name string) {
@@ -202,10 +210,7 @@ func (e *studio) closeScene(name string) {
 	}
 	e.waitSave()
 	s := e.open[i]
-	played := 0
-	if r := e.kept; r != nil && r.scene == s {
-		played = r.yours
-	}
+	played := e.playedIn(s)
 	dirty := s.Document.Dirty()
 	if !dirty && played == 0 {
 		e.dropScene(s)

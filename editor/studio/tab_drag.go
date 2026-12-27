@@ -57,7 +57,7 @@ func (e *studio) closeOthers(s *project.Scene) {
 		if o == s {
 			continue
 		}
-		if o.Document.Dirty() {
+		if o.Document.Dirty() || e.playedIn(o) > 0 {
 			kept++
 			continue
 		}

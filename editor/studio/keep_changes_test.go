@@ -261,10 +261,15 @@ func TestCloseSceneWithPlayChanges(t *testing.T) {
 	if s.sheet != nil || len(s.open) != 1 || s.canKeepChanges() != nil {
 		t.Fatal(s.canKeepChanges())
 	}
-	// Edits and Play changes share one question.
-	if err := s.openScene("other.scene"); err != nil {
+	// Closing the others asks nothing and leaves it open.
+	if err := errors.Join(project.CreateScene(s.root, "third.scene"), s.openScene("third.scene"), s.openScene("other.scene")); err != nil {
 		t.Fatal(err)
 	}
+	s.closeOthers(s.scene)
+	if s.sheet != nil || len(s.open) != 2 || s.kept == nil || !strings.HasPrefix(s.status, "Kept open") {
+		t.Fatal("closing the others", len(s.open), s.status)
+	}
+	// Edits and Play changes share one question.
 	if err := s.openScene("marker.scene"); err != nil {
 		t.Fatal(err)
 	}
