@@ -2,6 +2,7 @@ package browser
 
 import (
 	"context"
+	"encoding/json/v2"
 	"fmt"
 	"image"
 	"image/color"
@@ -18,11 +19,12 @@ import (
 // Sample the authored image, avoiding a full BC compression pass per slot.
 // Keep only a thumbnail in straight alpha, so opaque materials ignore alpha.
 func textureSample(ctx context.Context, root *os.Root, item Item) (*image.NRGBA, error) {
-	imp, _, err := checkedImporter(root, item)
+	imp, m, err := checkedImporter(root, item)
 	if err != nil {
 		return nil, err
 	}
-	if imp.Name() != (bake.TextureImporter{}).Name() {
+	ktx := imp.Name() == (bake.KTX2Importer{}).Name()
+	if !ktx && imp.Name() != (bake.TextureImporter{}).Name() {
 		return nil, fmt.Errorf("%s is not a texture", item.Path)
 	}
 	lim := assets.DefaultLimits()
@@ -33,8 +35,22 @@ func textureSample(ctx context.Context, root *os.Root, item Item) (*image.NRGBA,
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	pixels, w, h, err := bake.DecodeImage(data, lim)
-	if err != nil {
+	var pixels []byte
+	var w, h int
+	if ktx {
+		options := bake.TextureSettings{}
+		if len(m.Settings) > 0 {
+			if err := json.Unmarshal(m.Settings, &options); err != nil {
+				return nil, err
+			}
+		}
+		options.NoMips = true
+		tex, err := material.DecodeKTX2(item.Path, data, options)
+		if err != nil {
+			return nil, err
+		}
+		pixels, w, h = tex.Mips[0], int(tex.Width), int(tex.Height)
+	} else if pixels, w, h, err = bake.DecodeImage(data, lim); err != nil {
 		return nil, err
 	}
 	dst := image.NewNRGBA(image.Rect(0, 0, Size, Size))
