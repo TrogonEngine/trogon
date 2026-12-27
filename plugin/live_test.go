@@ -228,16 +228,73 @@ func TestLiveReload(t *testing.T) {
 	if err := app.Shutdown(); err != nil {
 		t.Fatal(err)
 	}
-	if dirs, err := filepath.Glob(filepath.Join(builds, "trogon-plugin-*")); err != nil || len(dirs) != 0 {
-		t.Fatal("leaked live builds", dirs, err)
+	if left, err := os.ReadDir(builds); err != nil || len(left) != 0 {
+		t.Fatal("leaked live builds", left, err)
 	}
 	if _, err := live.Call(ctx, 3, nil); !errors.Is(err, plugin.ErrClosed) {
 		t.Fatal(err)
 	}
 }
 
+// Builds that a newer save or the end of the app stops leave nothing behind.
+func TestLiveStoppedBuilds(t *testing.T) {
+	t.Setenv("GOWORK", "off")
+	t.Setenv("GOPROXY", "off")
+	dir, builds := t.TempDir(), t.TempDir()
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, builds)
+	}
+	for file, data := range map[string]string{
+		"go.mod": "module live.test/worker\n\ngo 1.23\n", "main.go": strings.NewReplacer("START", "", "RESTORE", "").Replace(livePeer),
+	} {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	live, err := plugin.NewLive(plugin.Config{ID: "test.stopped", Path: exe, Args: []string{"-test.run=^TestPeer$"},
+		Env: []string{"TROGON_TEST_PEER=echo", "GORACE=atexit_sleep_ms=0"}}, dir, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := core.NewApp(live)
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for range 4 { // each stops the one before, and Shutdown the last
+		live.Rebuild()
+		for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(time.Millisecond) {
+			found := false
+			for _, pattern := range []string{"go-build*", "trogon-plugin-*/go-build*"} {
+				work, _ := filepath.Glob(filepath.Join(builds, pattern))
+				for _, w := range work {
+					found = found || !seen[w]
+					seen[w] = true
+				}
+			}
+			if found {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("no build started: %+v", live.Status())
+			}
+		}
+	}
+	if err := app.Shutdown(); err != nil {
+		t.Fatal(err)
+	}
+	if left, err := os.ReadDir(builds); err != nil || len(left) != 0 {
+		t.Fatal("left behind:", left, err)
+	}
+}
+
 // A limit change that SetLimits accepted survives failures the limits did not
-// cause: a source that does not compile and a validator that refuses a reply.
+// cause: a source that does not compile, a worker that rejects the request and
+// a validator that refuses a reply.
 // The next good build runs with it.
 func TestLiveLimitsSurviveUnrelatedFailures(t *testing.T) {
 	if runtime.GOOS != "linux" {
@@ -341,4 +398,28 @@ func TestLiveLimitsSurviveUnrelatedFailures(t *testing.T) {
 		t.Fatal(s)
 	}
 	apply(128 << 20)
+
+	// The worker answers the probe with an error.
+	before = live.Status().Build
+	good := strings.NewReplacer("START", "", "RESTORE", "").Replace(livePeer)
+	write("main.go", strings.Replace(good, "order.PutUint32(header[8:],0)", "order.PutUint32(header[8:],0);if op==2{order.PutUint32(header[8:],1)}", 1))
+	if s := settle(before); !s.Ready {
+		t.Fatal(s)
+	}
+	before = live.Status().Build
+	if err := live.SetLimits(160<<20, 0); err != nil {
+		t.Fatal(err)
+	}
+	if s := settle(before); !s.Ready {
+		t.Fatal(s)
+	}
+	if ok, err := live.Apply(ctx, state); ok || !errors.As(err, new(*plugin.RemoteError)) {
+		t.Fatal(ok, err)
+	}
+	before = live.Status().Build
+	write("main.go", good)
+	if s := settle(before); !s.Ready {
+		t.Fatal(s)
+	}
+	apply(160 << 20)
 }
