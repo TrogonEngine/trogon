@@ -115,7 +115,7 @@ The folder keeps its token, so the bridge finds the game again after you rebuild
 - `play.mark` keeps the state and `play.back` returns to it, to try something risky again. Going back plays one tick with nothing held.
 - `play.try` plays up to 32 plans from the same place, says how each ended and comes back.
 - `play.save` writes the run as a test into the project. What `play.back` took back is not in it.
-- `play.release` gives the controls back. The end of the session does too.
+- `play.release` gives the controls back. The end of the session does too. Until then the game waits, so `sim.step` and `sim.run_until` in a workspace of the same host answer `busy`.
 
 ```json
 {"name":"play","arguments":{"op":"do","steps":[{"hold":["move.right"],"ticks":600,"until":{"at":"/player/x","op":"ge","value":3.5}},{"tap":["use"]}],"stop":["damage"]}}

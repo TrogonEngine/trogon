@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
@@ -37,16 +38,40 @@ func hashString(h uint64) string { return fmt.Sprintf("%016x", h) }
 // requestTicks asks for n more ticks of w and returns the tick w reaches
 // once they and the ticks asked before have run: a step-only world's own
 // ticks, otherwise the App clock's.
-func requestTicks(w *core.World, n int) uint64 {
+func (p *Plugin) requestTicks(w *core.World, n int) uint64 {
+	clk := p.app.Clock()
+	if clk.Paused() || !w.StepOnly() {
+		// core.World.RequestTicks asks a paused clock too.
+		p.stepsEnd = clk.Tick() + uint64(clk.RequestedTicks()) + uint64(n)
+	}
 	if w.StepOnly() {
 		target := w.Tick() + uint64(w.PendingTicks()) + uint64(n)
 		_ = w.RequestTicks(n) // n >= 1 and the world is step-only
 		return target
 	}
-	clk := w.App().Clock()
-	target := clk.Tick() + uint64(clk.RequestedTicks()) + uint64(n)
 	clk.RequestTicks(n)
-	return target
+	return p.stepsEnd
+}
+
+// stepping reports whether ticks that sim.* asked of the App's clock are
+// still to run.
+func (p *Plugin) stepping() bool {
+	clk := p.app.Clock()
+	return clk.RequestedTicks() > 0 && clk.Tick() < p.stepsEnd
+}
+
+// mayStep refuses ticks that would move the game that an agent holds with
+// play.do: the ticks of a paused clock are ticks of the game too. The player
+// may still step a world that ticks with its game, since it asks for that.
+func (p *Plugin) mayStep(s *session, w *core.World) error {
+	switch owner := p.play.owner; {
+	case owner == 0 || owner == s.id && !w.StepOnly():
+		return nil
+	case owner == s.id:
+		return errorf(core.CodeBusy, "a step of a workspace would move the game that you play: call play.release first")
+	default:
+		return &apiError{code: core.CodeBusy, retry: time.Second, msg: fmt.Sprintf("session %d is playing the game, which waits for it; a step would move the game", owner)}
+	}
 }
 
 // simStep serves sim.step: it asks the clock for exact ticks and waits,
@@ -56,6 +81,7 @@ func requestTicks(w *core.World, n int) uint64 {
 //
 // A workspace is step-only and counts its own ticks; any other play world
 // shares the App's clock, so stepping it advances every free play world.
+// While an agent plays the game (play.do), the call fails with busy.
 func (p *Plugin) simStep(ctx context.Context, c *conn, params json.RawMessage) (any, error) {
 	prm, err := decode[agent.StepParams](params)
 	if err != nil {
@@ -76,8 +102,11 @@ func (p *Plugin) simStep(ctx context.Context, c *conn, params json.RawMessage) (
 		if err != nil {
 			return err
 		}
+		if err := p.mayStep(c.sess, w); err != nil {
+			return err
+		}
 		p.markStart(w, ws)
-		target = requestTicks(w, prm.Ticks)
+		target = p.requestTicks(w, prm.Ticks)
 		return nil
 	})
 	if err != nil {
@@ -92,7 +121,7 @@ func (p *Plugin) simStep(ctx context.Context, c *conn, params json.RawMessage) (
 				return err
 			}
 			if w.Tick() < target {
-				return nil
+				return p.mayStep(c.sess, w) // the game may have been taken meanwhile
 			}
 			res.Tick, res.StateHash, res.Revision = w.Tick(), hashString(w.StateHash()), ws.rev
 			done = true

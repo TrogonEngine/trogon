@@ -287,7 +287,7 @@ func (p *Plugin) simRunUntil(ctx context.Context, c *conn, params json.RawMessag
 				}
 				p.markStart(w, ws)
 			} else if w.Tick() < target {
-				return nil // the requested tick has not run yet
+				return p.mayStep(c.sess, w) // the requested tick has not run yet
 			} else {
 				res.Ran++
 			}
@@ -297,7 +297,10 @@ func (p *Plugin) simRunUntil(ctx context.Context, c *conn, params json.RawMessag
 				done = true
 				return nil
 			}
-			target = requestTicks(w, 1)
+			if err := p.mayStep(c.sess, w); err != nil {
+				return err
+			}
+			target = p.requestTicks(w, 1)
 			return nil
 		})
 		if err != nil {

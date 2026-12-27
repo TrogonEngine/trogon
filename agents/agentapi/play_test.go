@@ -226,6 +226,75 @@ func TestPlayTakesTurnsWithThePerson(t *testing.T) {
 	}
 }
 
+// While an agent holds the game, no step of a workspace moves it, and a game
+// is not taken in the middle of such a step.
+func TestPlayHoldsAgainstSteps(t *testing.T) {
+	h := newFreeHarness(t, agentapi.Config{Limits: agent.Limits{MaxPlayWorlds: 2}}, &corridor{})
+	a, b := h.session("a", tokenA), h.session("b", tokenB)
+	b.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "ws:b"}, nil)
+	a.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "ws:a"}, nil)
+	was := a.play(agent.MethodPlayDo, steps(agent.PlayStep{Hold: []string{"right"}, Ticks: 3}))
+	until := agent.Predicate{Op: agent.PredExists, Entity: id(1)}
+	b.fail(agent.MethodSimStep, agent.StepParams{World: "ws:b", Ticks: 5}, core.CodeBusy)
+	b.fail(agent.MethodSimRunUntil, agent.RunUntilParams{World: "ws:b", MaxTicks: 5, Until: until}, core.CodeBusy)
+	a.fail(agent.MethodSimStep, agent.StepParams{World: "ws:a", Ticks: 5}, core.CodeBusy)
+	if now := a.play(agent.MethodPlayLook, map[string]any{}); now.Seen.X != was.Seen.X || now.Seen.Ticks != was.Seen.Ticks {
+		t.Errorf("the held game went from %+v to %+v", was.Seen, now.Seen)
+	}
+	a.play(agent.MethodPlayRelease, map[string]any{})
+	var r agent.SimResult
+	b.ok(agent.MethodSimStep, agent.StepParams{World: "ws:b", Ticks: 5}, &r)
+	if r.Tick != 5 {
+		t.Errorf("after the release the workspace is at tick %d, want 5", r.Tick)
+	}
+
+	// A step that takes many frames goes on while another agent asks to play.
+	h = newHarness(t, agentapi.Config{}, &corridor{}, slowTicks{})
+	a, b = h.session("a", tokenA), h.session("b", tokenB)
+	b.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "ws:b"}, nil)
+	stepped := make(chan agent.Response, 1)
+	go func() { stepped <- b.call(agent.MethodSimStep, agent.StepParams{World: "ws:b", Ticks: 500}) }()
+	for begun := false; !begun; {
+		onApp(t, h, func() { begun = h.app.Clock().Tick() > 0 })
+	}
+	a.fail(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 1}), core.CodeBusy)
+	if r := <-stepped; r.Error != nil {
+		t.Errorf("the step: %v", r.Error)
+	}
+	a.play(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 1}))
+}
+
+// slowTicks makes a frame of many ticks take long.
+type slowTicks struct{ core.BasePlugin }
+
+func (slowTicks) ID() string { return "test.slow" }
+
+func (slowTicks) Build(app *core.App) error {
+	return app.AddSystem(core.FixedUpdate, core.System{Name: "test.slow", Run: func(*core.SystemCtx) { time.Sleep(time.Millisecond) }})
+}
+
+// The game learns what became of its window while an agent played.
+func TestPlayGivesTheFocusBack(t *testing.T) {
+	h := newFreeHarness(t, agentapi.Config{}, &corridor{})
+	c := h.session("a", tokenA)
+	c.play(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 1}))
+	h.app.Input().Push(core.InputEvent{Kind: core.InputFocus, X: 0})
+	if r := c.play(agent.MethodPlayDo, steps(agent.PlayStep{Hold: []string{"right"}, Ticks: 2})); r.Seen.X != 2 {
+		t.Errorf("the game minds the window while the agent plays: %+v", r.Seen)
+	}
+	from := c.play(agent.MethodPlayRelease, map[string]any{}).Tick
+	for end := time.Now().Add(10 * time.Second); c.play(agent.MethodPlayLook, map[string]any{}).Tick < from+1; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the game stands still")
+		}
+	}
+	onApp(t, h, func() {
+		if h.app.Input().Snapshot().Focused() {
+			t.Error("the window has no focus, but the game thinks so")
+		}
+	})
+}
+
 func TestPlayHoldsTheClock(t *testing.T) {
 	h := newFreeHarness(t, agentapi.Config{}, &corridor{wake: 1})
 	c := h.session("a", tokenA)

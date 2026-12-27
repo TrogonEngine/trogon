@@ -332,6 +332,7 @@ type Plugin struct {
 	reloading  atomic.Bool    // reload.go: an assets.reload is running
 	files      *fileLog       // files.go; nil if the host watches none
 	play       playControl    // play.go; App goroutine only
+	stepsEnd   uint64         // sim.go: the App tick that the ticks asked for by sim.* end at; App goroutine only
 }
 
 // NewPlugin returns the agent API plugin.
