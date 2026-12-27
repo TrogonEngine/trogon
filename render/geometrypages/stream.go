@@ -3,6 +3,7 @@
 package geometrypages
 
 import (
+	"cmp"
 	"container/heap"
 	"errors"
 	"fmt"
@@ -87,6 +88,7 @@ type node struct {
 	children       []int
 	mesh           gfx.MeshID
 	used, split    uint64
+	failed         uint64 // the last frame its mesh could not be made, 0 once it could
 }
 
 type candidate struct {
@@ -133,6 +135,7 @@ type Stream struct {
 	frontier            queue
 	upload              *render.MeshUpload
 	loading, remaining  int
+	faulty              bool // a wanted page may have failed
 }
 
 func finite(x float32) bool { return x >= -math.MaxFloat32 && x <= math.MaxFloat32 }
@@ -319,6 +322,11 @@ func (s *Stream) plan(views []gfx.View, st *Stats) {
 		s.upload.Cancel()
 		s.upload = nil
 	}
+	if s.faulty {
+		// Failed pages wait behind the others, the latest failure last.
+		slices.SortStableFunc(s.want, func(i, j int) int { return cmp.Compare(s.nodes[i].failed, s.nodes[j].failed) })
+		s.faulty = s.nodes[s.want[len(s.want)-1]].failed != 0
+	}
 }
 
 // Retain unrequested meshes until another upload needs a slot.
@@ -362,6 +370,7 @@ func (s *Stream) transfer(budget int, st *Stats) error {
 	if s.cfg.UploadTime > 0 {
 		deadline = time.Now().Add(s.cfg.UploadTime)
 	}
+	var failed []error
 	// Finish a still-wanted partial transfer first. Its priority may have
 	// changed since last frame, so start the new queue at the beginning.
 	for k := 0; (s.upload != nil || k < len(s.want)) && budget >= 4; {
@@ -380,7 +389,7 @@ func (s *Stream) transfer(budget int, st *Stats) error {
 				}
 			}
 			if err := s.reserve(st); err != nil {
-				return err
+				return errors.Join(append(failed, err)...)
 			}
 			if s.memory.page != 0 && (len(s.live)+len(s.memory.retired) >= s.memory.capacity || s.r.StreamingHeadroom() < s.memory.page) {
 				st.Denied++
@@ -388,12 +397,16 @@ func (s *Stream) transfer(budget int, st *Stats) error {
 			}
 			m, _, err := s.load(i)
 			if err != nil {
-				return err
+				// Only this page's group stays coarse. The others go on.
+				s.nodes[i].failed, s.faulty = s.frame, true
+				failed = append(failed, err)
+				continue
 			}
 			s.nodes[i].linked = s.cfg.TransitionFrames > 0 && len(m.Morphs) != 0
 			s.upload, err = s.r.BeginMeshUpload(m)
 			if err != nil {
-				return err
+				s.nodes[i].failed, s.faulty = s.frame, true
+				return errors.Join(append(failed, err)...)
 			}
 			s.loading, s.remaining = i, s.upload.Size()
 		}
@@ -405,7 +418,7 @@ func (s *Stream) transfer(budget int, st *Stats) error {
 		if err != nil {
 			s.upload.Cancel()
 			s.upload = nil
-			return err
+			return errors.Join(append(failed, err)...)
 		}
 		st.UploadedBytes += n
 		s.remaining -= n
@@ -414,10 +427,10 @@ func (s *Stream) transfer(budget int, st *Stats) error {
 			continue
 		}
 		s.upload = nil
-		s.nodes[s.loading].mesh = id
+		s.nodes[s.loading].mesh, s.nodes[s.loading].failed = id, 0
 		s.live = append(s.live, s.loading)
 	}
-	return nil
+	return errors.Join(failed...)
 }
 
 func (s *Stream) draw(p *gfx.FramePacket, i int, weight float32) {
@@ -515,8 +528,9 @@ func (s *Stream) SetUpcomingViews(views ...gfx.View) error {
 
 // Append selects the highest-error patches across all views and streams
 // at most budget bytes (rounded down to four). Call once before Render on
-// each fresh packet. A transfer error still appends a complete fallback.
-// Retry on the next frame. A zero budget freezes transfers.
+// each fresh packet. A transfer error still appends a complete fallback, and
+// pages that fail to load do not hold others back. Retry on the next frame.
+// A zero budget freezes transfers.
 func (s *Stream) Append(p *gfx.FramePacket, budget int) (Stats, error) {
 	return s.AppendInstances(p, nil, budget)
 }

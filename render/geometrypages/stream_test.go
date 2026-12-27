@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
@@ -128,7 +129,11 @@ func TestFallbackAndRetry(t *testing.T) {
 		t.Fatal(st, err)
 	}
 	s.cfg.Load = load
-	if st, err = s.Append(camera(-3, 0), patchBytes+8); err != nil || st.Drawn != 2 || s.upload == nil {
+	// The page that failed comes last, after the detail beside it.
+	if st, err = s.Append(camera(-3, 0), patchBytes+8); err != nil || st.Drawn != 1 || s.upload == nil || s.loading != 2 {
+		t.Fatal(st, err)
+	}
+	if st, err = s.Append(camera(-3, 0), patchBytes); err != nil || st.Drawn != 3 || st.Pending != 0 {
 		t.Fatal(st, err)
 	}
 	if st, err = s.Append(camera(3, 0), 2*patchBytes); err != nil || st.Pending != 0 || s.upload != nil || s.nodes[3].mesh != 0 {
@@ -142,6 +147,44 @@ func TestFallbackAndRetry(t *testing.T) {
 	}
 	if _, err = s.Append(camera(0, 0), 0); !errors.Is(err, gfx.ErrClosed) {
 		t.Fatal(err)
+	}
+}
+
+// A page that never loads leaves its own patch coarse and no other.
+func TestFailedPagesHoldNothingBack(t *testing.T) {
+	r := device(t, null.New(null.Config{}))
+	h, err := Partition(grid(32), 4096, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ahead := range []int{0, 4} {
+		c := h.Config(len(h.Pages), .01)
+		c.DecodeAhead = ahead
+		load, bad := c.Load, map[int]bool{h.Roots: true, h.Roots + 3: true}
+		fault := errors.New("damaged page")
+		c.Load = func(i int) (*gfx.MeshData, error) {
+			if bad[i] {
+				return nil, fault
+			}
+			return load(i)
+		}
+		s := start(t, r, c)
+		var st Stats
+		failed := false
+		for i := 0; i < 5000 && (i < 4 || st.Pending != len(bad)); i++ {
+			p := camera(0, 2)
+			st, err = s.AppendFullDetail(p, 1<<20)
+			failed = failed || errors.Is(err, fault)
+			if err := r.Render(p); err != nil {
+				t.Fatal(err)
+			}
+			if ahead > 0 {
+				time.Sleep(time.Millisecond) // the pages are read in the background
+			}
+		}
+		if !failed || st.Pending != len(bad) || st.Resident != len(h.Pages)-len(bad) {
+			t.Errorf("decode ahead %d: %d pages, %+v, last error %v", ahead, len(h.Pages), st, err)
+		}
 	}
 }
 
