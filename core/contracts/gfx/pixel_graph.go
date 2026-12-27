@@ -121,7 +121,12 @@ func (s *SurfaceGraph) Validate() error {
 				n := s.Nodes[i-1]
 				if len(n.Inputs) == 0 {
 					switch n.Op {
-					case "parameter", "u", "v", "base_r", "base_g", "base_b", "height", "metallic_map", "roughness_map", "ao", "normal_x", "normal_y", "mask_g", "mask_b", "mask_a":
+					case "parameter", "u", "v":
+					case "base_r", "base_g", "base_b", "height", "metallic_map", "roughness_map", "ao", "normal_x", "normal_y", "mask_g", "mask_b", "mask_a":
+						// Those passes cannot repeat the other projections.
+						if s.Triplanar || s.Stochastic || s.Parallax > 0 {
+							return errors.New("opacity from a map requires plain UVs")
+						}
 					default:
 						return errors.New("opacity requires UV, material map or parameter inputs")
 					}

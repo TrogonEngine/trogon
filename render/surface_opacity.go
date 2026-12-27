@@ -10,8 +10,7 @@ import (
 
 // Compile just the branch shared by every visibility pass. Opacity masks
 // follow the base map's UV set in every pass, including auxiliary channels,
-// and repeat by UVScale like the colours. These passes cannot repeat the
-// other projections of a map. Without an opacity output it is 1.
+// and repeat by UVScale like the colours. Without an opacity output it is 1.
 func surfaceOpacity(s *gfx.SurfaceGraph) (string, error) {
 	out := s.Outputs["opacity"]
 	var use [129]bool
@@ -37,9 +36,6 @@ func surfaceOpacity(s *gfx.SurfaceGraph) (string, error) {
 	code, err := surfaceExpressions(s, leaves, &use)
 	if err != nil {
 		return "", err
-	}
-	if (s.Triplanar || s.Stochastic || s.Parallax > 0) && strings.Contains(code, "textureSample(") {
-		return "", fmt.Errorf("render: opacity from a map needs plain UVs")
 	}
 	value := "1.0"
 	if out != 0 {
