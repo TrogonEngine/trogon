@@ -68,3 +68,33 @@ func TestTwoChannelNormals(t *testing.T) {
 		}
 	}
 }
+
+// The same texels at the same places lean the same way through UVs and
+// through the projection, on a wall and on a floor.
+func TestTriplanarNormalGreen(t *testing.T) {
+	s, look := normalWall(t, mgl32.Vec3{0, -1, -1})
+	id, err := s.r.UploadTexture(&gfx.TextureData{Width: 1, Height: 1, Format: gfx.FormatRGBA8Unorm, Mips: [][]byte{{128, 180, 244, 255}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, side := range []string{"front", "side", "floor"} {
+		// V follows +y on walls and +z on floors. Turn the wall and its UVs
+		// so that they agree with the projection.
+		at := mgl32.Translate3D(0, 0, -2)
+		switch side {
+		case "side":
+			at = at.Mul4(mgl32.HomogRotate3DY(mgl32.DegToRad(90)))
+			s.p.Sun.Direction = mgl32.Vec3{-1, -1, 0}.Normalize()
+			s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{2, 0, -2}, mgl32.Vec3{0, 0, -2}, mgl32.Vec3{0, 1, 0})
+		case "floor":
+			at = at.Mul4(mgl32.HomogRotate3DX(mgl32.DegToRad(-90))).Mul4(mgl32.HomogRotate3DZ(mgl32.DegToRad(180)))
+			s.p.Sun.Direction = mgl32.Vec3{0, -1, -1}.Normalize()
+			s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 2, -2}, mgl32.Vec3{0, 0, -2}, mgl32.Vec3{0, 0, -1})
+		}
+		s.p.Instances[0].Transform = at
+		uv, tri, flat := look(&gfx.SurfaceGraph{}, id), look(&gfx.SurfaceGraph{Triplanar: true}, id), look(&gfx.SurfaceGraph{}, 0)
+		if d := tri - uv; uv > flat-20 || d < -3 || d > 3 {
+			t.Errorf("%s: UV %d, triplanar %d, flat %d", side, uv, tri, flat)
+		}
+	}
+}

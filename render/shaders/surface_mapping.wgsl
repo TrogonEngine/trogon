@@ -24,7 +24,8 @@ fn surface_normal_axis(texel: vec4<f32>,axis:u32,normal:vec3<f32>,tangent:vec4<f
     let t=normalize(tangent.xyz-n*dot(n,tangent.xyz));
     let b=cross(n,t)*tangent.w;
     let xy=texel.xy*2.0-1.0;
-    var d=vec3<f32>(xy,0.0);
+    // Green points against V, and V follows the second axis of the plane.
+    var d=vec3<f32>(xy.x,-xy.y,0.0);
     if axis==0u { d=d.zyx; }
     if axis==1u { d=d.xzy; }
     let v=normalize(vec3<f32>(dot(d,t),dot(d,b),max(0.1,surface_normal_z(texel))));
