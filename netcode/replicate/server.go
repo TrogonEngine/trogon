@@ -52,10 +52,12 @@ type Options struct {
 	Owner *Client
 	// Always shows it to everyone at any distance, such as the score.
 	Always bool
-	// Priority is its share when not everything fits, 1 when 0.
+	// Priority is its share when not everything fits, 1 when 0. Something the
+	// player predicts needs more than the rest of what the player owns.
 	Priority float32
 	// Scene means that the players load it with their scene. When it is
-	// destroyed they all learn so, even those who come later.
+	// destroyed, or loses a component, they all learn so, even those who come
+	// later.
 	Scene bool
 }
 
@@ -114,6 +116,7 @@ type Client struct {
 	start   int // where the records begin
 	left    int // bytes this Send may still use
 	dropped uint64
+	crowded bool // the last Send had room for the player's own only
 
 	waiting []command
 	free    [][]byte
@@ -129,12 +132,14 @@ type command struct {
 type ghost struct {
 	e       *entity
 	owned   bool
-	known   bool // the player has it, with the right owner
-	told    bool // that is under way
-	sent    bool // anything ever was
+	turn    uint32 // counts the changes of owned
+	known   bool   // the player has it, with the right owner
+	told    bool   // that is under way
+	sent    bool   // anything ever was
 	leaving bool
 	done    bool // the player knows that it is gone
 	urgency float32
+	late    bool     // an earlier Send had no room for its news
 	acked   []uint32 // the version of each component the player has
 	latest  []uint32 // the version last sent
 }
@@ -152,6 +157,7 @@ type item struct {
 	value   bool // a component; otherwise that the entity is there, or left
 	index   uint8
 	version uint32
+	turn    uint32 // of the ghost
 }
 
 // NewServer returns a server without players.
@@ -348,6 +354,8 @@ func (c *Client) resolve(items []item, arrived, sure bool) {
 	for _, it := range items {
 		g := it.g
 		switch {
+		case it.kind <= recordShow && it.turn != g.turn:
+			// All of it was sent again when the owner changed.
 		case it.value && arrived:
 			g.acked[it.index] = it.version
 		case it.value:
@@ -358,7 +366,7 @@ func (c *Client) resolve(items []item, arrived, sure bool) {
 				g.acked[it.index] = unknown
 			}
 		case it.kind == recordShow:
-			if owned := it.version != 0; owned == g.owned && !g.leaving {
+			if !g.leaving {
 				g.known = g.known || arrived
 				g.told = g.known
 			}
@@ -434,7 +442,8 @@ func (s *Server) encode(t *entity) {
 		v := &t.values[i]
 		p := s.cfg.Store.Get(t.handle, ct.ID())
 		if p == nil {
-			if v.present {
+			// The players' scene may have what this one has lost.
+			if v.present || v.version == 0 && t.opt.Scene {
 				v.present = false
 				v.version++
 			}
@@ -492,6 +501,19 @@ func (g *ghost) lacks(l *Layout, i int) bool {
 	}
 }
 
+// own gives the entity to the player or takes it away. The components travel
+// again, because an owner's program may have others: a predicted place, or one
+// that it has not shown yet.
+func (g *ghost) own(owned bool) {
+	g.owned, g.known, g.told = owned, false, false
+	g.turn++
+	for i, v := range g.e.values {
+		if v.version != 0 {
+			g.acked[i], g.latest[i] = unknown, unknown
+		}
+	}
+}
+
 func (c *Client) send(tick, interval uint64) {
 	s := c.server
 	l := s.cfg.Layout
@@ -527,7 +549,6 @@ func (c *Client) send(tick, interval uint64) {
 			}
 			keep = append(keep, g)
 			if !g.done && !g.told {
-				g.urgency = math.MaxFloat32
 				c.due = append(c.due, g)
 			}
 			continue
@@ -535,7 +556,7 @@ func (c *Client) send(tick, interval uint64) {
 		keep = append(keep, g)
 		s.encode(t)
 		if owned := t.opt.Owner == c; owned != g.owned {
-			g.owned, g.known, g.told = owned, false, false
+			g.own(owned)
 		}
 		due := !g.told
 		for i := 0; i < len(l.types) && !due; i++ {
@@ -545,30 +566,81 @@ func (c *Client) send(tick, interval uint64) {
 			g.urgency = 0
 			continue
 		}
-		if g.owned {
-			g.urgency = float32(math.Inf(1))
-		} else {
-			g.urgency = min(g.urgency+t.opt.Priority*(.1+max(near, 0)), math.MaxFloat32/2)
-		}
+		g.late = g.urgency > 0
+		g.urgency = min(g.urgency+float32(t.opt.Priority*(.1+max(near, 0))), math.MaxFloat32/2)
 		c.due = append(c.due, g)
 	}
 	clear(c.order[len(keep):])
 	c.order = keep
 
 	slices.SortFunc(c.due, func(a, b *ghost) int {
-		return cmp.Or(cmp.Compare(b.urgency, a.urgency), cmp.Compare(a.e.net, b.e.net))
+		return cmp.Or(cmp.Compare(a.class(), b.class()), cmp.Compare(b.urgency, a.urgency), cmp.Compare(a.e.net, b.e.net))
 	})
 	c.left = s.cfg.BytesPerSend
 	c.begin(tick, interval, c.applied)
-	for _, g := range c.due {
-		if !c.write(g, tick, interval) {
-			break
-		}
-		g.urgency = 0
-	}
+	c.writeDue(tick, interval)
 	if len(c.items) > 0 || c.left == s.cfg.BytesPerSend {
 		c.end() // the first goes even if it is empty: it tells the time
 	}
+}
+
+// class is the order in which a Send takes what is due.
+func (g *ghost) class() int {
+	switch {
+	case g.leaving:
+		return 0
+	case g.owned:
+		return 1
+	}
+	return 2
+}
+
+// writeDue fills the Send. The player's own come before the others, but take
+// no more than half while others wait.
+func (c *Client) writeDue(tick, interval uint64) {
+	budget := c.server.cfg.BytesPerSend
+	n := 0
+	for n < len(c.due) && c.due[n].leaving {
+		n++
+	}
+	m := n
+	for m < len(c.due) && c.due[m].owned {
+		m++
+	}
+	leaving, own, others := c.due[:n], c.due[n:m], c.due[m:]
+	_, ok := c.writeSome(leaving, budget, tick, interval)
+	if ok && !c.crowded {
+		n, ok = c.writeSome(own, (c.spent()+budget)/2, tick, interval)
+		own = own[n:]
+	}
+	n = 0
+	if ok {
+		n, ok = c.writeSome(others, budget, tick, interval)
+	}
+	if ok {
+		c.writeSome(own, budget, tick, interval)
+	}
+	// What is too large for the room beside the player's own goes first in
+	// every second Send.
+	c.crowded = !c.crowded && n == 0 && len(others) > 0
+}
+
+// spent is how much of the budget this Send has used.
+func (c *Client) spent() int { return c.server.cfg.BytesPerSend - c.left + len(c.buf) }
+
+// writeSome writes entities until the Send has used limit bytes, and returns
+// how many. It reports false when the budget is used up.
+func (c *Client) writeSome(due []*ghost, limit int, tick, interval uint64) (int, bool) {
+	for i, g := range due {
+		if c.spent() >= limit {
+			return i, true
+		}
+		if !c.write(g, tick, interval) {
+			return i, false
+		}
+		g.urgency = 0
+	}
+	return len(due), true
 }
 
 func (c *Client) meet(t *entity) *ghost {
@@ -646,11 +718,7 @@ func (c *Client) write(g *ghost, tick, interval uint64) bool {
 	open := func() {
 		c.head(g, kind)
 		if kind == recordShow {
-			owned := uint32(0)
-			if g.owned {
-				owned = 1
-			}
-			c.items = append(c.items, item{g: g, kind: kind, version: owned})
+			c.items = append(c.items, item{g: g, kind: kind, turn: g.turn})
 			g.told = true
 		}
 		g.sent = true
@@ -714,14 +782,18 @@ func (c *Client) write(g *ghost, tick, interval uint64) bool {
 		}
 		mask |= 1 << i
 		g.latest[i] = version
-		c.items = append(c.items, item{g: g, value: true, index: uint8(i), version: version})
+		c.items = append(c.items, item{g: g, value: true, index: uint8(i), version: version, turn: g.turn})
 	}
 	shut()
 	return true
 }
 
 func (c *Client) head(g *ghost, kind uint8) {
-	c.buf = binary.AppendUvarint(c.buf, uint64(g.e.net)<<2|uint64(kind))
+	late := uint64(0)
+	if g.late {
+		late = 1
+	}
+	c.buf = binary.AppendUvarint(c.buf, uint64(g.e.net)<<3|late<<2|uint64(kind))
 	if kind == recordUpdate {
 		return
 	}
