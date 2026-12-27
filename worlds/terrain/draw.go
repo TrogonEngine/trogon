@@ -643,8 +643,10 @@ func (d *drawer) makePaint(j *job, i int) {
 	}
 	for z := range size + 1 {
 		for x := range size + 1 {
-			_, b := p.At(c.X*size+x, c.Z*size+z)
-			u.water = u.water || b == worlds.Water
+			// Strokes can cut ground of any biome below the water. A path
+			// stays dry, as in a passage.
+			h, b := p.At(c.X*size+x, c.Z*size+z)
+			u.water = u.water || b == worlds.Water || h < 0 && b != worlds.Path
 		}
 	}
 }
