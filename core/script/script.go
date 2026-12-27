@@ -49,6 +49,7 @@ type Scheduler struct {
 	now              uint64
 	running, closing bool
 	active           atomic.Pointer[Identity]
+	current          *routine // whose stack executes; Kill nests one in another
 	// Budget and OnOverrun only affect diagnostics, never tick order.
 	Budget    time.Duration
 	OnOverrun func(Identity, time.Duration)
@@ -60,6 +61,9 @@ type routine struct {
 	next func() (uint64, bool)
 	stop func()
 	dead bool
+	// entered is set while its coroutine executes or waits in Kill for
+	// another one.
+	entered bool
 }
 type cancelled struct{}
 
@@ -104,8 +108,9 @@ func (s *Scheduler) Start(owner uuid.UUID, name string, fn func(*Ctx)) ID {
 	return r.ID
 }
 
-// Kill unwinds defers immediately, even if the target is sleeping. It
-// never tries to call stop recursively on the currently executing stack.
+// Kill unwinds defers immediately, even if the target is sleeping. A script
+// that is killed by the cleanup of one it kills itself unwinds as soon as that
+// cleanup is done: its own Kill call does not return.
 func (s *Scheduler) Kill(id ID) {
 	r := s.byID[id]
 	if r == nil {
@@ -117,13 +122,25 @@ func (s *Scheduler) Kill(id ID) {
 	}
 	delete(s.byID, id)
 	r.dead = true
-	if s.active.Load() == &r.Identity {
+	caller := s.current
+	if r == caller {
 		panic(cancelled{})
 	}
-	if r.stop != nil {
-		r.stop()
+	if r.stop == nil || r.entered {
+		return
+	}
+	unwinding := caller != nil && caller.dead
+	s.enter(r)
+	defer s.leave(r, caller)
+	r.stop()
+	if caller != nil && caller.dead && !unwinding {
+		panic(cancelled{})
 	}
 }
+
+func (s *Scheduler) enter(r *routine) { s.current, r.entered = r, true }
+
+func (s *Scheduler) leave(r, caller *routine) { s.current, r.entered = caller, false }
 
 func (s *Scheduler) Tick(tick uint64) {
 	if s.driver != nil && !s.onDriver {
@@ -188,6 +205,8 @@ func (s *Scheduler) resume(r *routine) {
 	if s.Budget > 0 && s.OnOverrun != nil {
 		start = time.Now()
 	}
+	s.enter(r)
+	defer s.leave(r, nil)
 	wake, ok := r.next()
 	if !ok {
 		delete(s.byID, r.ID)
