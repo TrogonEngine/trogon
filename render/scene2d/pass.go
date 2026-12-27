@@ -98,6 +98,7 @@ type Pass struct {
 
 	last  shown // the content before the last Show or Set
 	edits uint64
+	frame uint64 // the last one begun
 }
 
 // shown is what the pass draws. A tile map's tiles are in it as tileBuilds.
@@ -300,7 +301,7 @@ func (p *Pass) Encode(ctx *gfx.PassContext) error {
 	if p.group == 0 {
 		return gfx.ErrClosed
 	}
-	if ctx.ViewIndex == 0 {
+	if ctx.Frame != p.frame {
 		views := len(ctx.Packet.Views)
 		if err := p.grow(&p.buf, len(p.quads)*views); err != nil {
 			return err
@@ -311,7 +312,7 @@ func (p *Pass) Encode(ctx *gfx.PassContext) error {
 		if err := p.uploadLights(); err != nil {
 			return err
 		}
-		p.tileAt = 0
+		p.tileAt, p.frame = 0, ctx.Frame
 	}
 	if (ctx.ViewIndex+1)*len(p.quads) > p.buf.cap || (ctx.ViewIndex+1)*len(p.particles) > p.partBuf.cap {
 		return errors.New("scene2d: the scene changed inside a frame")
