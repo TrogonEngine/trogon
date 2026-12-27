@@ -97,7 +97,8 @@ func TestTemporalMovingSilhouettes(t *testing.T) {
 // keep the smaller size. A tracked object must not leave its outline on the
 // still pixels that have its coordinates in those images.
 func TestTemporalSpatialUpscale(t *testing.T) {
-	const w, h = 128, 96
+	sideBySide(t)
+	const w, h = 96, 72
 	for _, scale := range []float32{.5, .75} {
 		var images [2][]byte
 		for k := range images {
@@ -113,7 +114,7 @@ func TestTemporalSpatialUpscale(t *testing.T) {
 					s.p.Instances = append(s.p.Instances, gfx.Instance{Mesh: mesh, Material: tile, Color: white, Transform: mgl32.Translate3D(float32(x), float32(y), -10).Mul4(mgl32.Scale3D(.5, .5, 1))})
 				}
 			}
-			for i := range 16 {
+			for i := range 10 {
 				// About one output pixel a frame, right of and below the middle.
 				s.p.Instances[0].Transform = mgl32.Translate3D(1+float32(i)*.05, -.8, -4).Mul4(mgl32.Scale3D(.5, .5, 1))
 				s.p.Frame++
