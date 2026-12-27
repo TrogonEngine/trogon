@@ -122,6 +122,7 @@ func (g Grid) PedestrianTrail(path Path, from, to Point, radius float64) (Trail,
 // Agent.Next and Waiting alone, so a restore or input permutation is safe.
 type gate struct {
 	lo, hi  Point
+	closed  bool // the grid no longer allows the crossing
 	blocked bool
 	flow    int
 	batch   uint8
@@ -177,9 +178,12 @@ func (c *Crowd) admit(g *Grid, agents []Agent) {
 				n++
 			}
 			if n == len(c.gates) {
-				c.gates = append(c.gates, gate{lo: lo, hi: hi, last: -1, heads: [2]int{-1, -1}})
+				c.gates = append(c.gates, gate{lo: lo, hi: hi, closed: !g.ClearLine(lo, hi), last: -1, heads: [2]int{-1, -1}})
 			}
 			line := &c.gates[n]
+			// Each direction has its own approach and exit. A closed
+			// turn must not reserve the passage ahead of the other queue.
+			b.gateClosed = line.closed || !g.ClearLine(row[0], row[1]) || !g.ClearLine(row[2], row[3])
 			if a.Next > q {
 				// Keep the current direction until the tail clears the mouth.
 				b.batch = max(1, a.Batch)
@@ -192,14 +196,14 @@ func (c *Crowd) admit(g *Grid, agents []Agent) {
 						line.blocked = true
 					}
 				}
-			} else if b.at.sub(row[0]).len() <= .28 && b.speed > 0 && (line.heads[side] < 0 || a.Waiting > line.waits[side]) {
+			} else if !b.gateClosed && b.at.sub(row[0]).len() <= .28 && b.speed > 0 && (line.heads[side] < 0 || a.Waiting > line.waits[side]) {
 				line.heads[side], line.waits[side] = i, a.Waiting
 			}
 			break
 		}
 	}
 	for _, q := range c.gates {
-		if q.blocked || q.batch >= batchLimit || !g.ClearLine(q.lo, q.hi) {
+		if q.closed || q.blocked || q.batch >= batchLimit {
 			continue
 		}
 		side := q.direction()

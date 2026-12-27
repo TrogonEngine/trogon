@@ -170,7 +170,7 @@ type planner struct {
 type body struct {
 	batch                 uint8
 	gate                  int
-	admit                 bool
+	admit, gateClosed     bool
 	at, v, goal           Point
 	ahead                 Point // its next waypoint
 	radius, speed, change float64
@@ -609,7 +609,7 @@ func (g *Grid) sees(a, b Point, from Cell) bool {
 	// Step checked both points. Reuse their cells for the line walk.
 	to := b.Cell()
 	return abs(from.X-to.X) <= 1 && abs(from.Z-to.Z) <= 1 ||
-		g.Open(from) && g.Open(to) && g.walk(a, b, from, to)
+		g.Open(from) && g.Open(to) && g.walk(a, b, from, to, nil) < 0
 }
 
 // Bodies are in ID order, so their index breaks ties by ID.
@@ -694,7 +694,9 @@ func (c *planner) follow(g *Grid, dt float64, i int32, a *Agent, p *plan) Point 
 			left, stop = l+rest, false
 		}
 	}
-	if p.waiting > 0 || left < p.nearest-min(.1, p.nearest/4) {
+	// Keep queue priority through a closure, but only excuse a wait
+	// for traffic while the passage is open.
+	if p.waiting > 0 && !b.gateClosed || left < p.nearest-min(.1, p.nearest/4) {
 		p.nearest, p.stalled = left, 0
 	} else {
 		p.stalled += dt

@@ -53,6 +53,24 @@ func (g *Grid) Route(from, to mgl32.Vec3, dst []mgl32.Vec3) ([]mgl32.Vec3, bool,
 	return dst, !path.Partial, true
 }
 
+// RecheckDoors stops a body if a newly closed cell lies on its remaining
+// walk. Call it for each body after replacing g.Grid with the result of
+// before.WithDoor, before stepping the trees. The next action tick requests
+// a new route under the usual Guide.Searches budget. A body without a
+// search waits in place. This checks door cells, not changes to links.
+func (g *Grid) RecheckDoors(before nav.Grid, b *Body) (nav.DoorBlock, bool) {
+	from := g.Point(b.At)
+	for i := b.Next; int(i) < len(b.Route); i++ {
+		to := g.Point(b.Route[i])
+		if block, hit := g.Grid.ClosedSince(before, from, to); hit {
+			b.Halt()
+			return block, true
+		}
+		from = to
+	}
+	return nav.DoorBlock{}, false
+}
+
 // Lead gives the route that b wants to an agent of a nav.Crowd, for bodies
 // that walk around each other. In each tick, after the trees: Lead every body,
 // step the crowd, advance its agents, and call Follow for every body instead
