@@ -95,6 +95,14 @@ func (im *gltfImport) readLight(d *jsontext.Decoder) (assets.ModelLight, error) 
 		if src.Spot.Outer != nil {
 			out.Outer = *src.Spot.Outer
 		}
+		// glTF asks for inner < outer, but exporters write equal angles for
+		// a hard edge.
+		if out.Inner >= out.Outer {
+			if out.Inner > out.Outer {
+				im.warn(punctualLights, "light %q: its inner cone angle %v is larger than the outer one, %v; its edge is hard", src.Name, out.Inner, out.Outer)
+			}
+			out.Inner = math.Nextafter32(out.Outer, 0)
+		}
 	default:
 		return out, corrupt("unknown light type %q", src.Type)
 	}
