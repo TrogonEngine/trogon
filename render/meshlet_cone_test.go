@@ -1,27 +1,50 @@
 package render
 
 import (
+	"math"
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/trogonengine/trogon/assets/bake/meshopt"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render/testscene"
 )
 
-// withMeshlets splits the mesh as the baker does.
+// withMeshlets cuts the mesh into runs of 16 triangles, with the bounds and
+// cones that the baker computes.
 func withMeshlets(m *gfx.MeshData) *gfx.MeshData {
 	n := m.Format.Floats()
-	var positions []float32
-	for i := 0; i < len(m.Vertices); i += n {
-		positions = append(positions, m.Vertices[i:i+3]...)
-	}
+	corner := func(i uint32) mgl32.Vec3 { return mgl32.Vec3(m.Vertices[int(m.Indices[i])*n:][:3]) }
 	out := *m
-	indices, clusters := meshopt.BuildMeshlets(positions, 3, m.Indices, 64, 124)
-	out.Indices, out.Meshlets = indices, nil
-	for _, c := range clusters {
-		out.Meshlets = append(out.Meshlets, gfx.Meshlet{FirstIndex: c.FirstIndex, IndexCount: c.IndexCount, Center: c.Center,
-			Radius: c.Radius, ConeAxis: c.ConeAxis, ConeCutoff: c.ConeCutoff, ConeApex: c.ConeApex})
+	for first := uint32(0); first < uint32(len(m.Indices)); first += 48 {
+		c := gfx.Meshlet{FirstIndex: first, IndexCount: min(48, uint32(len(m.Indices))-first), ConeCutoff: 1}
+		end := first + c.IndexCount
+		for i := first; i < end; i++ {
+			c.Center = c.Center.Add(corner(i).Mul(1 / float32(c.IndexCount)))
+		}
+		var points, normals []mgl32.Vec3
+		for i := first; i < end; i++ {
+			c.Radius = max(c.Radius, corner(i).Sub(c.Center).Len())
+			if i%3 != 0 {
+				continue
+			}
+			a := corner(i)
+			if normal := corner(i + 1).Sub(a).Cross(corner(i + 2).Sub(a)); normal.Len() > 1e-9 {
+				points, normals = append(points, a), append(normals, normal.Normalize())
+				c.ConeAxis = c.ConeAxis.Add(normal.Normalize())
+			}
+		}
+		c.ConeAxis = c.ConeAxis.Normalize()
+		least, back := float32(1), float32(0)
+		for i, normal := range normals {
+			along := normal.Dot(c.ConeAxis)
+			least = min(least, along)
+			back = max(back, c.Center.Sub(points[i]).Dot(normal)/along)
+		}
+		if least > .1 {
+			c.ConeCutoff = float32(math.Sqrt(float64(1 - least*least)))
+			c.ConeApex = c.Center.Sub(c.ConeAxis.Mul(back))
+		}
+		out.Meshlets = append(out.Meshlets, c)
 	}
 	return &out
 }
