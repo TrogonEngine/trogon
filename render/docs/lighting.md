@@ -53,6 +53,8 @@ In raster views, the moon casts short screen-space contact shadows on opaque sur
 
 With ray tracing active, opaque PBR materials use a separate moon visibility ray even beyond the last cascade. A shadow-casting moon shares the intermediate visibility byte with the sun, four bits each before spatial filtering. Transparent materials, deep hair, water, particles and fog keep the maps. Room probes leave out a moon that casts shadows, as they capture no map for it.
 
+Rays follow each light's `Shadows` field. A sun, moon or lamp without it shines through everything, in ray-traced, path-traced and reference pictures as in raster ones. A lamp with `Shadows` that has no map in the view, because the maps ran out or no visible surface needed one, still casts its shadow in reflections and indirect light.
+
 ## Glass shadows
 
 `Config.TransparentShadows` reserves one extra layer of the shadow atlas

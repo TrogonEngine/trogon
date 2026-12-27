@@ -112,7 +112,7 @@ fn shade_ray(hit: Hit, hp: vec3<f32>, rd: vec3<f32>, cell: vec2<u32>, receiver: 
     var lit = 0.0;
     let nl = dot(hn, to_sun);
     if (nl > 0.0 && hit_shares(frame.light_extra.y)) {
-        lit = nl * cloud_visibility(hp) * visibility(hp + hn * 0.01, normalize(to_sun), RT_FAR, false, frame.light_extra.y);
+        lit = nl * cloud_visibility(hp) * visibility(hp + hn * 0.01, normalize(to_sun), sun_reach(), false, frame.light_extra.y & 255u);
     }
     var light = hit_moon(hp, hn) + frame.sun_color.rgb * lit + reflected_ambient(hp, hn)*maps.occlusion;
     let emission = rt_instances[hit.inst].emission;

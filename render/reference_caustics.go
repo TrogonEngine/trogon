@@ -7,6 +7,7 @@ import (
 	"math"
 	"math/bits"
 
+	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
@@ -84,16 +85,15 @@ func (r *Renderer) referencePhotons(ctx context.Context, reader gfx.BufferReader
 		packet.Lights = make([]gfx.Light, len(slots))
 		for i, k := range slots {
 			packet.Lights[i] = p.Lights[k]
-			// A negative color_shadow.w also covers shadow atlas overflow.
-			if math.Float32frombits(binary.LittleEndian.Uint32(t.lb.lightData[i*gpuLightSize+44:])) < 0 {
-				packet.Lights[i].Shadows = false
-			}
 		}
 	}
 	for i := range packet.Lights {
 		if !packet.Lights[i].Shadows || r.opts.noShadows {
 			packet.Lights[i].Intensity = 0
 		}
+	}
+	if !r.sunShadows(p) {
+		packet.Sun.Color = mgl32.Vec3{} // its light passes through everything
 	}
 	if !r.pickCaustics(&packet, &p.Views[0], c.Panorama, ReferenceSources{Emissive: c.Caustics.Emissive, Sky: c.Caustics.Sky}) {
 		return nil, nil
