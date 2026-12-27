@@ -10,22 +10,31 @@ import (
 
 const neuralShader = "trogon.neural"
 
-// Each handle owns one packed chain. Visibility, material and projector
-// draws all bind the same physical resource in the original texture slot.
+// On raster-only devices each handle owns a packed chain. Otherwise
+// the handle identifies a range of the shared raster and ray texture.
 type residentNeural struct {
+	base   uint32 // word address in the shared atlas
 	slot   int
 	shared *neuralSet
-	ray    []byte // immutable compressed words, only on ray-capable renderers
+	words  []byte // immutable compressed words, only on ray-capable renderers
 	alpha  bool
 }
 
-type neuralSet struct{ remaining int }
+type neuralSet struct {
+	remaining int
+	bundled   bool
+	start     uint32
+}
 
 func (r *Renderer) registerNeuralMaterial() error {
 	if r.cache.has(neuralShader) {
 		return nil
 	}
-	return r.registerShapeProgram(neuralShader, "#include \"lit.wgsl\"", r.lay.material, append(litFeatures(), "NEURAL_BASE_COLOR")...)
+	features := append(litFeatures(), "NEURAL_BASE_COLOR")
+	if r.dev.Caps().Features.Has(gfx.FeatureSubgroupOperations) {
+		features = append(features, "NEURAL_QUAD")
+	}
+	return r.registerShapeProgram(neuralShader, "#include \"lit.wgsl\"", r.lay.material, features...)
 }
 
 type neuralTail struct {
@@ -39,7 +48,10 @@ func (r *Renderer) chooseNeuralTail(d *neuraltexture.Decoder) (neuralTail, error
 }
 
 func (r *Renderer) chooseNeuralTailFrom(d *neuraltexture.Decoder, start int) (neuralTail, error) {
-	limit := r.StreamingHeadroom()
+	return r.neuralTailWithin(d, start, r.StreamingHeadroom())
+}
+
+func (r *Renderer) neuralTailWithin(d *neuraltexture.Decoder, start int, limit uint64) (neuralTail, error) {
 	for first := start; first < d.Levels(); first++ {
 		prefix, blocks, err := d.PackedTail(first)
 		if err != nil {
@@ -72,7 +84,22 @@ func (r *Renderer) neuralGI(id gfx.TextureID, c neuralChannel) error {
 	if err := d.SampleGrid(level, dst, func(i int) int { return (2*i + 1) * int(w) / (2 * int(pw)) }, func(i int) int { return (2*i + 1) * int(h) / (2 * int(ph)) }); err != nil {
 		return err
 	}
-	r.autoGI.texture(id, d.Format(), pw, ph, [][]byte{dst.Pix})
+	format := d.Format()
+	if scale := d.EmissiveRange(); scale > 0 {
+		// The CPU baker samples RGBA8. Separate the common gain so a
+		// bright emitter is not clipped to white in the indirect pass.
+		for i, v := range dst.Pix {
+			if i%4 != 3 {
+				dst.Pix[i] = byte((int(v)*int(v) + 127) / 255)
+			}
+		}
+		format = gfx.FormatRGBA8Unorm
+		if r.autoGI.emissionScale == nil {
+			r.autoGI.emissionScale = make(map[gfx.TextureID]float32)
+		}
+		r.autoGI.emissionScale[id] = scale
+	}
+	r.autoGI.texture(id, format, pw, ph, [][]byte{dst.Pix})
 	return nil
 }
 

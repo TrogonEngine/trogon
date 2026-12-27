@@ -83,6 +83,12 @@ glints_setup(glint_uv, glint_dx, glint_dy, mat3x3<f32>(glint_t, cross(n, glint_t
 `
 		add.graph += "glints.amount = 1.0;\n"
 	}
+	if w := s.Weave; w != nil {
+		src = weaveLighting(src)
+		add.helpers += weaveHelpers(w)
+		add.pre += weaveUV
+		late = weaveShade + late
+	}
 	return src, add, late, nil
 }
 

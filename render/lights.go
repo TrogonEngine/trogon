@@ -134,6 +134,21 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 	vp := proj.Mul4(v.View)
 	t.frustum = cameraFrustum(vp, false)
 	fogSources := r.fillCamera(p, v.View, proj, t.w, t.h, t.bw, t.bh)
+	if r.stereo.on && view == 0 {
+		right := &p.Views[1]
+		f.StereoProj = clippedProj(right).Mul4(right.View)
+	}
+	if gaze := v.Foveation; r.cfg.GazeRays && gaze.Radius > 0 && finite(gaze.Center[0], gaze.Center[1], gaze.Radius, gaze.Transition) {
+		span := float32(min(t.w, t.h))
+		falloff := gaze.Transition
+		if falloff <= 0 {
+			falloff = gaze.Radius
+		}
+		f.RayGaze = mgl32.Vec4{gaze.Center[0] * float32(t.w), gaze.Center[1] * float32(t.h), min(2, gaze.Radius) * span, max(.5, min(2, falloff)*span)}
+	}
+	if v.Water.Active {
+		r.cameraClimate(v.Water.Apply(p.Environment.Climate))
+	}
 	if r.cfg.OrderIndependentTransparency && r.canAccumulate(p) {
 		f.OpticalBlend = 1
 	}
@@ -142,10 +157,11 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 	f.Grade[3] += float32(t.skinBorder)
 	if t.puddleOn {
 		f.WaterLight[3] = mirrorScale
+		f.PuddleLevels = t.puddleLevels
 	}
 	t.cascades, t.slots = 0, 0
 	r.virtual.faces, r.virtual.reserved, r.virtual.collected = 0, 0, false
-	// The AO pass draws ambient occlusion and the sun's contact shadows.
+	// The AO pass draws ambient occlusion and directional contact shadows.
 	contact := f.Soft[1] > 0
 	t.aoOn = r.builtins && (r.ambientOcclusion(p) || contact)
 	if t.aoOn {
@@ -165,8 +181,10 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 	// resolve writes the AO map.
 	t.rtOn = r.rt.on && t.role != roleScene
 	if t.rtOn {
-		fillRayOpenings(f, p.Portals)
+		r.fillRayOpenings(f, p.Portals)
 		f.RayParticles = t.rayParticles
+		f.RayGuide = t.taa.reflection.offset
+		f.RaySplats = r.rt.coverage.splats.root
 	}
 	if t.rtOn {
 		f.Soft[1], f.Soft[3], f.Env[3] = 0, 1, 1
@@ -182,6 +200,7 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 		f.HudOpacity = r.hud.opacity
 	}
 	r.fillIrradiance(p, f)
+	r.fillParticleShadows(p, f)
 	r.fillFog(p)
 	r.fillLens(p, v, t)
 	r.selectPanes(t, p)
@@ -213,6 +232,9 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 		if err := r.fitMoon(p, t); err != nil {
 			r.log.Warn("render: the second directional light has no shadows", "err", err)
 		}
+	}
+	if err := r.fitGlass(t, p); err != nil {
+		r.log.Warn("render: using coverage for transparent shadows", "err", err)
 	}
 	if t.volume.pipe != 0 {
 		f.CloudSteps[1], f.CloudSteps[2] = float32((t.w+1)/2), float32((t.h+1)/2)
@@ -304,26 +326,33 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 			}
 			lb.add(l, slot, span)
 		}
+		f.FireSlots = [4][4]uint32{}
 		// Authored lights have priority. Reserve one point light per
-		// emitting volume, filled from its live grid in plumeLightPass.
+		// emitting volume before spending spare slots on separated jets.
 		if r.plumes.radiant {
-			for i, vol := range r.plumes.drawn {
-				if r.plumes.uniforms.Items[i].Emission == (mgl32.Vec4{}) {
-					continue
+			for part := range 2 {
+				for i, vol := range r.plumes.drawn {
+					if r.plumes.uniforms.Items[i].Emission == (mgl32.Vec4{}) {
+						continue
+					}
+					slot := &f.FireSlots[i/4][i%4]
+					if part == 1 && (!vol.varied || *slot == 0 || n == r.cfg.LocalLights) {
+						continue
+					}
+					lo, hi := vol.bounds()
+					l := gfx.Light{Position: vol.center, Range: max(2, hi.Sub(lo).Len()*3)}
+					span := lightSpan(&l, v.View, v.Proj, near)
+					if span.empty() {
+						continue
+					}
+					if n == r.cfg.LocalLights {
+						r.stats.Lights.Overflow++
+						continue
+					}
+					lb.add(&l, -1, span)
+					n++
+					*slot |= uint32(n) << (16 * part)
 				}
-				lo, hi := vol.bounds()
-				l := gfx.Light{Position: vol.center, Range: max(2, hi.Sub(lo).Len()*3)}
-				span := lightSpan(&l, v.View, v.Proj, near)
-				if span.empty() {
-					continue
-				}
-				if n == r.cfg.LocalLights {
-					r.stats.Lights.Overflow++
-					continue
-				}
-				lb.add(&l, -1, span)
-				n++
-				f.FireSlots[i/4][i%4] = uint32(n)
 			}
 		}
 	}
@@ -371,9 +400,11 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 	}
 	r.fillProbes(p)
 	if t.role == roleScene {
-		r.portalJitter(p, f, view)
+		r.portalJitter(f, view)
 	} else if r.temporal() {
-		if r.fidelity != nil {
+		if r.adapter.SceneLinear {
+			f.TemporalUpscale = 4
+		} else if r.fidelity != nil {
 			f.TemporalUpscale = 2
 			if r.fidelity.linear {
 				f.TemporalUpscale = 3
@@ -388,6 +419,10 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 				f.RayHistory = 1
 			}
 		}
+		if (r.adapter.EffectGuides || r.adapter.SpecularGuides) && f.TemporalWeight > 0 {
+			f.PriorView = t.taa.last.view
+			f.MotionPrevious = t.taa.last.proj.Mul4(t.taa.last.view)
+		}
 		if (len(r.motion.batches)+len(r.motion.blended)+len(r.motion.particles.runs) > 0 || len(r.portals.of(view)) > 0) && f.TemporalWeight > 0 {
 			f.MotionActive = 1
 			f.PriorView = t.taa.last.view
@@ -400,8 +435,17 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 		}
 	}
 
+	// Pixel GI consumes the opaque velocity pass even without temporal AA.
+	// Leave MotionActive alone so other temporal consumers keep their cuts.
+	if t.indirect.on && f.MotionActive == 0 && len(r.motion.batches) > 0 {
+		c := &t.indirect.pose
+		f.PriorView, f.MotionPrevious = c.view, c.proj.Mul4(c.view)
+		f.PriorWind, f.PriorWindPhase = c.wind, c.phase
+		f.PriorWindPaths, f.PriorWindFlows = c.paths, c.flows
+		f.PriorWindBoxes = c.boxes
+	}
 	t.fogVolumes.fillFrame(r, v)
-	r.clouds.fillFrame(f, r.strikes.moon)
+	r.clouds.fillFrame(f)
 	f.FlashInfo, f.Flashes = r.strikes.flashes()
 	f.Encode(r.frameData[:])
 }
@@ -411,6 +455,8 @@ func (r *Renderer) fillViewFrame(p *gfx.FramePacket, v *gfx.View, t *viewTargets
 func (r *Renderer) fillCamera(p *gfx.FramePacket, view, proj mgl32.Mat4, w, h, tw, th uint32) [MaxVolumetricLights]int {
 	f := &r.frame
 	f.PixelLights = uint32(r.cfg.PixelLights)
+	f.WorkingSpace = uint32(r.cfg.WorkingSpace)
+	f.GamutCompression = r.cfg.GamutCompression
 	f.View, f.Proj = view, proj
 	f.ViewProj = proj.Mul4(view)
 	f.InvProj = proj.Inv()
@@ -435,7 +481,7 @@ func (r *Renderer) fillCamera(p *gfx.FramePacket, view, proj mgl32.Mat4, w, h, t
 	r.air.fillFrame(f, p)
 	fillFog(f, p.Environment.Fog)
 	fillWeather(f, p.Environment.Wind, p.Environment.Clouds)
-	fillClimate(f, p.Environment.Climate)
+	r.cameraClimate(p.Environment.Climate)
 	f.SmokeBox, f.SmokeSide = r.shared.smoke.box, uint32(r.cfg.SmokeGrid)
 	f.TrailArea, f.TrailInfo, f.TrailLook = r.trails.place()
 	r.grass.fill(f)
@@ -444,9 +490,6 @@ func (r *Renderer) fillCamera(p *gfx.FramePacket, view, proj mgl32.Mat4, w, h, t
 	g := &r.shared.ground
 	f.GroundOffset = g.offset
 	f.GroundPatch, f.Storms, f.Precipitation = g.patch, g.cells, g.precipitation
-	if g.patch[3] > 0 && p.Environment.Climate.Submerged == 0 {
-		f.WaterLight[2] = min(1, max(0, p.Environment.Climate.PuddleReflections))
-	}
 	ao := p.Environment.AO
 	f.AoSettings = mgl32.Vec4{orDefaultAO(ao.Radius, .6), min(4, orDefaultAO(ao.Strength, 1)), orDefaultAO(ao.Bias, .03), 0}
 	if ao.ClampToEdge {
@@ -460,7 +503,7 @@ func (r *Renderer) fillCamera(p *gfx.FramePacket, view, proj mgl32.Mat4, w, h, t
 		angle = gfx.DefaultSunAngle
 	}
 	f.Soft[0] = 2 * float32(math.Tan(float64(max(angle, 0))/2))
-	if !r.low() && !p.Environment.NoContactShadows && r.sunShadows(p) {
+	if !r.low() && !p.Environment.NoContactShadows && (r.sunShadows(p) || r.moonShadows(p)) {
 		f.Soft[1] = contactLength
 	}
 	size := float32(r.cfg.ShadowSize)
@@ -475,6 +518,7 @@ func (r *Renderer) fillCamera(p *gfx.FramePacket, view, proj mgl32.Mat4, w, h, t
 	var reach float32
 	if r.fogVolumes.on {
 		reach = r.fogVolumes.reach
+		r.fogVolumes.forReflections(f, p)
 	}
 	return fillFogLamps(f, p.Lights, limit, reach)
 }
@@ -566,7 +610,11 @@ func perspectiveShadow(l *gfx.Light, dir mgl32.Vec3, fov float32) (vp mgl32.Mat4
 func alignedShadow(l *gfx.Light, dir, up mgl32.Vec3, fov float32) (vp mgl32.Mat4, a, b, fl float32) {
 	view := mgl32.LookAtV(l.Position, l.Position.Add(dir), up)
 	fl = float32(1 / math.Tan(float64(fov)/2))
-	n, fa := float32(spotNear), max(lightReach(l), spotNear*2)
+	fa := max(lightReach(l), spotNear*2)
+	n := float32(spotNear)
+	if l.ShadowNear > n {
+		n = min(.5*fa, l.ShadowNear)
+	}
 	a, b = n/(fa-n), n*fa/(fa-n)
 	proj := mgl32.Mat4{
 		fl, 0, 0, 0,

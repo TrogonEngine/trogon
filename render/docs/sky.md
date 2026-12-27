@@ -14,6 +14,8 @@ These features add to the authored sky, fog and clouds of [ATMOSPHERE.md](../ATM
 
 `Haze` is the setting to play with: 0.1 is mountain air, 5 a hazy day. Set `Scale` to give a small world a deep view; it leaves the sky's colour alone. Change the scattering strengths, `Radius` and `Thickness` for other planets. By default the planet's surface is at `SeaLevel` below the camera. For a game that goes around a planet, set `Round` and `Center`.
 
+Move up to four `Environment.Aerosols` by setting each `gfx.Aerosol.Center` in packet coordinates every frame. `Radius` holds three positive semiaxes. `Density` adds a multiple of sea-level haze at the centre, falling smoothly to zero at the edge. Overlaps add. The sky, solar and lunar discs, sky captures and aerial perspective integrate the same density. Transparent surfaces and particles use its optical depth with their existing approximation for scattered light. The background multiple-scattering tables still describe the global air. `Aerosol.Column` gives the integrated extra concentration along a unit ray on the CPU.
+
 Package `airlight` gives a game the same answers on the CPU: `New(air)` makes the tables, `Sunlight` is the colour of the sun at a place and `Look` is the light from a direction. A change of the air itself costs some 20 ms of processor time spread over all cores. Small changes happen in the background and show a few frames later.
 
 The tables, the sky and the veil took 0.1 ms at 1920x1080 on an RTX 3070 Ti. With sun cascades the opaque veil integrates 12 pairs of shadow taps along the ray through the lower atmosphere. A ridge can dim direct sunlight in the valley without removing scattered skylight. The cached veil still applies beyond the cascades, at high altitude and on transparent surfaces. A supplied `IBL` map lights materials alongside atmospheric attenuation. The air requires the built-in passes.
@@ -23,11 +25,12 @@ The tables, the sky and the veil took 0.1 ms at 1920x1080 on an RTX 3070 Ti. Wit
 `FramePacket.FogVolumes` are patches of fog, smoke or dust: boxes, spheres and upright cylinders, placed and stretched by a transform. Each has its own density, colour, soft edge, thinning with height, and noise that moves with `Offset`. Pass the wind's velocity times the time as the offset, so that a replay looks the same.
 
 - The sun, the moon and the sky light them. So do the lights that have `Volumetric` set, tubes included. Fog beams read both conventional shadow slots and virtual pages. A beam requests coverage even in empty air. Missing pages leave the beam lit.
-- The sky's light knows no walls. Set `Environment.FogVolumes.Indoors` for rooms and caves.
+- Enable `Environment.FogVolumes.SkyOcclusion` to test five directions toward the sky. `Indoors` remains available for enclosed spaces. Ray-traced views also test sunlight against offscreen casters. These tests use up to 65,536 static triangles when available and conservative boxes for other opaque casters.
+- Glossy reflection rays intersect the nearest 16 local fog volumes even beyond the image.
 - Glass, particles and other blended surfaces show the fog in front of them. So does the frame's other fog.
 - A view draws the nearest `gfx.MaxFogVolumes` up to `Distance`. The rest are counted in `Stats.FogVolumes`.
 
-The fog is worked out on a grid of 160 by 90 by 64 cells that grow with distance. A cell is about a tenth as deep as it is far away. An edge or a cloud smaller than a cell is blurred, and the shadow of a thin post far away is lost. The light of the last frames is blended in, so a light that goes out fades from the fog over some ten frames.
+The fog is worked out on a grid of 160 by 90 by 64 cells that grow with distance. A cell is about a tenth as deep as it is far away. An edge or a cloud smaller than a cell is blurred, and the shadow of a thin post far away is lost. The grid reuses light across frames. A light that changes or moves invalidates history inside both the old and new beam.
 
 28 volumes took 0.3 ms at 1920x1080 on an RTX 3070 Ti, most of it the same for one volume. The grid takes 30 MB per view from the first volume on. Reflections, ray-traced or not, do not show the volumes. A sun with ray-traced shadows lights them without shadows. Water and materials with a shader of their own are drawn over them without fog.
 
@@ -42,6 +45,10 @@ The fog is worked out on a grid of 160 by 90 by 64 cells that grow with distance
 - Rain hangs under the clouds as grey shafts. `CloudCover.At` tells a game how hard it rains at a place, for drops, puddles and sounds.
 - Pass the wind's velocity times the time as `Offset`, and a slow count of metres as `Churn`.
 
+Set `Environment.UpperCloudCover` for a second map whose base is at or above the top of the first deck. Its wind, coverage and shadows are independent. The lower deck's `Resolution` controls both. The default `gfx.CloudHalf` reuses previous samples. Choose `gfx.CloudAdaptive` to refill samples during rapid flight or `gfx.CloudFull` for a fresh ray at every pixel.
+
+`Environment.RainShadows` tests the sun and moon against the same opaque caster geometry used for fog. A ridge can shade rain shafts and the part of a rainbow behind it even when the ridge is outside the view.
+
 With a map set, the frame's `Clouds` layer is not drawn. Without one it looks as it always did.
 
 The clouds took 0.4 to 0.5 ms at 1920x1080 on an RTX 3070 Ti, and their noise takes 11 MB. They are marched at half the resolution and gather detail over some ten frames, so a very fast flight through them looks soft. Orthographic cameras start parallel rays at the near plane, stop at geometry or the far plane, and keep a fixed pixel footprint. The low preset takes half the steps.
@@ -52,7 +59,8 @@ The game triggers a stroke of lightning by adding a `gfx.Strike` to each packet,
 
 - The bolt grows down for `gfx.StrikeLeader` seconds, then flashes. Its top hides in the painted clouds. `NoBolt` keeps it a flash inside them.
 - The clouds around `From` glow from inside, painted ones and the `Clouds` layer.
-- The flash lights surfaces, water, particles, both kinds of fog and the hits of rays, with shadows. It takes the place of the packet's `Moon` while it is the brighter one, so the moon's own light is missing for that moment.
+- Each flash requests a local shadow while the sun and moon keep their own. Nearby strikes use point lights. Distant flashes use a cone aimed toward the first camera. The local shadow budget and map resolution limit the result.
+- Planar water captures and interactive ray-traced mirrors see the growing channel and branches. Set `ReflectInWater` on a bridge or other occluder that should block the bolt in a planar capture.
 - `Thunder` returns when a listener hears it, for how long, and how loud. The renderer plays no sound.
 - `Soft` replaces the flicker with one slow swell. Offer that to players: repeated flashes can cause seizures.
 

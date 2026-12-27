@@ -10,8 +10,9 @@ fn style_decode(c: vec3<f32>) -> vec3<f32> {
     return c * c;
 }
 
-fn style_encode(linear: vec3<f32>) -> vec4<f32> {
+fn style_encode(linear: vec3<f32>,pixel:vec2<f32>) -> vec4<f32> {
     var c = max(linear, vec3<f32>(0.0));
+    if frame.temporal_upscale==4u {return vec4<f32>(c,textureLoad(style_picture,vec2<i32>(pixel),0).a);}
     if (style.info.x > 0u && frame.temporal_upscale != 3u) {
         if (frame.temporal_upscale == 2u) {
             c = select(1.055 * pow(c, vec3<f32>(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3<f32>(0.0031308));
@@ -19,5 +20,5 @@ fn style_encode(linear: vec3<f32>) -> vec4<f32> {
             c = sqrt(c);
         }
     }
-    return vec4<f32>(c, sqrt(dot(c, vec3<f32>(0.2126, 0.7152, 0.0722))));
+    return vec4<f32>(c, sqrt(dot(c, scene_luma())));
 }

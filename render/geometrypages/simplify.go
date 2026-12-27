@@ -26,7 +26,7 @@ func (b *builder) xyz(i uint32) mgl64.Vec3 {
 // simplify performs disjoint, short edge collapses. Accumulating the
 // longest displacement per pass bounds how far even a repeatedly merged
 // vertex can travel. An empty result means the children must remain roots.
-func (b *builder) simplify(tris []triangle) ([]triangle, float32) {
+func (b *builder) simplify(tris []triangle, links map[uint32]uint32) ([]triangle, float32) {
 	var displacement float64
 	for range 32 {
 		stars := make(map[uint32]*star)
@@ -73,6 +73,9 @@ func (b *builder) simplify(tris []triangle) ([]triangle, float32) {
 						t[j] = e.to
 					}
 				}
+			}
+			if links != nil {
+				links[e.from] = e.to
 			}
 			removed++
 			maxMove = e.length

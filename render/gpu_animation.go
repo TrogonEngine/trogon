@@ -226,7 +226,7 @@ func (a *posePlayback) canCompute(r *Renderer, p *gfx.FramePacket, n int) bool {
 		return false
 	}
 	groups := a.groupsFor(uint32(len(a.tracks)), uint32(n))
-	if r.temporal() {
+	if r.objectMotion() {
 		groups = max(groups, jointGroups(uint32(n)))
 	}
 	return r.poseFits(uint32(n), groups)
@@ -404,7 +404,7 @@ func (c *PoseClip) sampleActor(p *gfx.FramePacket, t PoseTrack, out []mgl32.Mat4
 }
 
 func (a *posePlayback) ensure(r *Renderer) error {
-	if a.group != 0 && a.output == r.shared.joints && (a.clip == nil || !r.temporal() || a.previous != 0) {
+	if a.group != 0 && a.output == r.shared.joints && (a.clip == nil || !r.objectMotion() || a.previous != 0) {
 		return nil
 	}
 	if a.layout == 0 {
@@ -425,7 +425,7 @@ func (a *posePlayback) ensure(r *Renderer) error {
 			return err
 		}
 	}
-	if a.clip != nil && r.temporal() && a.previous == 0 {
+	if a.clip != nil && r.objectMotion() && a.previous == 0 {
 		if err := r.computePipelines("pose_compute.wgsl", "trogon.pose.motion", []gfx.BindGroupLayoutID{a.layout}, map[string]*gfx.PipelineID{"cs_previous": &a.previous, "cs_current": &a.current}); err != nil {
 			return err
 		}
@@ -526,7 +526,7 @@ func (a *posePlayback) dispatchInto(r *Renderer, c *gfx.CommandList) {
 	if !a.gpu {
 		return
 	}
-	history := r.temporal() && r.motion.joints.prefix != 0
+	history := r.objectMotion() && r.motion.joints.prefix != 0
 	if history {
 		a.compute(c, a.previous, a.history)
 	}

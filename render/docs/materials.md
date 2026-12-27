@@ -15,6 +15,20 @@ Enable **Order-independent transparency** in Studio's GPU pipeline settings or s
 
 Particle mixtures, indirect draws and larger stacks use one RGBA16F accumulator at eight bytes per pixel. This preserves total transmittance but mixes radiance and shares opaque focus. Additive lights draw afterwards. Multiple refractive panes, explicit billboard layers and custom shaders keep the ordered pass.
 
+## Filtering fine normals
+
+The surface library, map importer and layer blender preserve the spread of
+the original tangent normals in the roughness mip chain. Each footprint
+combines the mean fourth power of perceptual roughness with half the
+variance of the unit normals. The stored normal is renormalized. This
+also works when the runtime reconstructs Z from two channels.
+
+For custom texture pairs, call
+`surfaces.FilterNormalMips(&normal, &packed, xy, normalScale)` on matching
+linear RGBA8 mip chains before compression. Use `xy=true` for a source
+with only X and Y. The top level, opacity, metalness and relief stay
+unchanged. Rebuild from the original pair when changing normal strength.
+
 ## Character materials
 
 Start with `appearance.FacialMaterials()` from the characters module.
@@ -35,6 +49,23 @@ and the final crop preserves framing and picking. Traced, temporal, scaled
 and auxiliary views use only visible samples, as do targets at the device
 size limit.
 
+Use `Params.Optics.Melanin` and `Params.Optics.Blood` on nonmetallic
+subsurface skin. The corresponding material keys are `optics.melanin`
+and `optics.blood`. Both controls run from zero to one. The first
+filters the diffuse base at the epidermis. The second absorbs light
+during scattering, shortening the effective distance for screen-space
+diffusion. These are artistic RGB coefficients. Neither changes the
+dielectric highlight, roughness or clearcoat.
+
+For offline close-ups, set `ReferenceSettings.RandomWalk` or
+`film.Job.RandomWalk`, or use `rays -light skin`. Use closed,
+outward-facing surfaces in metres. Each path samples up to 48 isotropic
+free flights inside the entry instance. Absorption depends on distance
+travelled. An exit on another instance or an unfinished path contributes
+zero. Use multiples of three RGB samples or complete spectra. Random
+walks use radiometric surface lighting without plume volumes or
+bidirectional connections.
+
 **Eyes.** `appearance.BuildEye(0.012, 48)` creates three meshes looking along
 local +Z. Attach all three to the eye joint. Use the `eye` material for
 the sclera, `iris` for the disk and `cornea` for the convex transparent shell.
@@ -44,6 +75,16 @@ shader refracts the viewing direction into the eye and shifts the texture
 while keeping the outer ring fixed. `Params.Optics.IrisDepth`
 (`optics.iris_depth`) is the recess divided by iris diameter, from 0 to 0.5.
 The preset uses 0.18. Zero disables the effect.
+
+Pair the globe with `appearance.BuildWetEye(0.012, 48, blink)`.
+Use the same local transform as the globe for a forward gaze. Draw
+`Lids` with the skin material, `Film` with tears and `Meniscus`
+with meniscus. Each mesh label names its entry in `FacialMaterials()`.
+Blink runs from zero to one. At full closure both transparent meshes
+are empty, so skip them. The 4 µm optical film and 180 µm wet rim
+share boundaries with the moving lids. These are procedural lids for
+a forward-facing eye. A character with an existing eyelid rig needs
+matching lid curves.
 
 **Hair, fur and brows.** Use `groom.Material` with either `groom.Tubes` or
 `groom.Cards`. For another mesh, set `Params.Optics.Strand`
@@ -113,9 +154,9 @@ A film a few hundred nanometres thick colours the light it reflects, as on soap 
 
 It works on opaque, masked and glass materials. For a soap bubble, use the `THIN_GLASS` feature with a glass IOR of 1, so that the film is the whole pane. glTF files bring the film in through `KHR_materials_iridescence`.
 
-Ray-traced reflections and reference captures use the uniform strength, index and thickness. RGB hits use the raster film response. Spectral paths evaluate interference at the sampled wavelength. A coated glass entrance splits reflected and transmitted energy by colour. Direct shadow rays still use the uncoated glass transmission.
+For ray-traced reflections and reference captures, a graph with varying strength or thickness uses a 128 × 128 repeating tile of two half floats (64 KiB). Ray hits filter the tile at the mesh UV. A graph can use parameters, noise and texture channels from one UV set. Mixed UV sets, triplanar, parallax, stochastic, view-dependent and world-space inputs use the uniform values, as does a full ray texture pool. RGB hits use the raster film response. Spectral paths evaluate interference at the sampled wavelength. A coated glass entrance splits reflected and transmitted energy by colour. Direct light through a sheet or solid entrance uses the same coating. The exit of a solid uses bare glass.
 
-To vary the film over the surface in raster shading, give a surface graph the outputs `film_thickness`, in nanometres, and `film`, the strength. They may come from a texture channel, such as the node `mask_b` for the blue of the occlusion texture, or from noise. glTF's film textures arrive this way.
+To vary the film over the surface, give a surface graph the outputs `film_thickness`, in nanometres, and `film`, the strength. They may come from a texture channel, such as the node `mask_b` for the blue of the occlusion texture, or from noise. glTF's film textures arrive this way.
 
 ## Glints
 
@@ -134,7 +175,34 @@ paint.Surface = &gfx.SurfaceGraph{Triplanar: true, Glints: &gfx.Glints{Density: 
 
 The flakes follow the roughness of the material, and their light adds up to the highlight that the smooth surface has. So the surface keeps its brightness at every distance, and far away it looks smooth. Flakes stay in place on the surface. A graph output `glints` says where they show.
 
+Hybrid ray-traced reflections use the same flake field for the sun and local lights. The shader projects the reflected pixel onto the hit triangle and filters the flakes over its UV footprint or dominant world plane. With no usable UVs it uses the world plane. The estimate assumes a flat reflector. A constant graph parameter sets the amount, while varying graph masks are raster-only. The path tracer and offline integrator use smooth lobes.
+
 The sun, moon, local lights, area lights and sky make sparkles. Larger sources smooth the variation. Ray-traced reflections retain the smooth lobe. With `Anisotropy`, only the round part of the highlight sparkles. It costs about 0.8 ms at 1920 by 1080 with half of the screen covered and one light; every other light on those pixels adds to it.
+
+## Woven cloth
+
+Use `SurfaceGraph.Weave` with a rectangular draft of up to eight rows
+and eight columns. A one puts a warp thread running along V above the
+weft. A zero puts the weft on top. Threads gives crossings per scaled
+UV unit. Rotate the pattern and its anisotropic highlight together with
+`Params.Optics.AnisotropyRotation` in radians. The two colours multiply
+the base colour. Crimp sets the slope across each thread from 0 to 1.
+
+```go
+denim := gfx.Weave{
+    Pattern: []string{"0111", "1011", "1101", "1110"},
+    Threads: mgl32.Vec2{260, 260},
+    Warp: mgl32.Vec3{.12, .19, .5},
+    Weft: mgl32.Vec3{.54, .53, .46},
+    Crimp: .14,
+}
+cloth.Surface = &gfx.SurfaceGraph{Weave: &denim}
+```
+
+The raster shader filters crossings over the pixel footprint. Far away
+it uses the exact share of exposed warp in the draft and broadens the
+highlight for unresolved slopes. This shading leaves silhouettes and
+ray geometry unchanged.
 
 ## Displacement
 
@@ -153,10 +221,10 @@ WebGPU has no tessellation stage, so a compute pass cuts the mesh into triangles
 
 The limits:
 
-- It needs Vulkan, DirectX 12 or Metal. Skins, morph targets and baked clips apply their pose before subdivision. Changing the pose rebuilds its mesh on the CPU. Dynamic vertex streams still draw flat.
+- It needs Vulkan, DirectX 12 or Metal. Skins, morph targets and baked clips apply their pose before subdivision. The CPU poses the control mesh and chooses edge levels. The GPU subdivides and displaces the cut. Dynamic vertex streams still draw flat.
 - The first frame with a mesh reads it back from the GPU, which waits for the GPU once. Draw it once while the level loads.
 - Triplanar displacement samples the world position before displacement. Stochastic projection uses the same lattice as the material. Parallax and interior mapping are incompatible with displacement.
-- Rays intersect the same cut as the camera and shadow maps. With rays active, each changed cut requires GPU readback and a synchronous BVH build. The still-camera timings above exclude that work.
+- Rays intersect the same cut as the camera and shadow maps. An animated cut reuses its triangle order and refits on the GPU until faces or edge levels change. Native ray queries use the submitted vertex stream. Compute traversal updates the triangles and node bounds directly. A new topology still needs a readback and synchronous BVH build. Static cuts that change still take that path. Monitor `Stats().Displacement.RayBuilds`, `RayRefits` and `RayReadbackNS`. The still-camera timings above exclude that work.
 - A scene with a displaced surface packs all its instances again in every frame it draws.
 - Physics does not see the relief.
 

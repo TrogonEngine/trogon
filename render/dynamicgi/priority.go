@@ -81,7 +81,7 @@ func (q *probeQueue) prioritize(g *Grid, e edits, budget int) {
 	if e.count == 0 || e.count > len(e.points) || budget >= n {
 		return
 	}
-	q.init(n)
+	q.initGrid(g)
 	quota := budget - max(1, budget/4)
 	if budget == 1 {
 		q.fair = !q.fair
@@ -90,16 +90,16 @@ func (q *probeQueue) prioritize(g *Grid, e edits, budget int) {
 		}
 		quota = 1
 	}
-	v := g.current
-	var step mgl32.Vec3
-	for axis, res := range v.Res {
-		if res > 1 {
-			step[axis] = float32(res-1) / (v.Max[axis] - v.Min[axis])
-		}
-	}
 	q.rank = slices.Grow(q.rank[:0], n)[:n]
 	for i, k := range q.order {
-		pos := probe(v, int(k))
+		v, index := g.local(int(k))
+		pos := probe(&v, index)
+		var step mgl32.Vec3
+		for axis, res := range v.Res {
+			if res > 1 {
+				step[axis] = float32(res-1) / (v.Max[axis] - v.Min[axis])
+			}
+		}
 		best := float32(16)
 		for _, p := range e.points[:e.count] {
 			d := pos.Sub(p)

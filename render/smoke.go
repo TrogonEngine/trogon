@@ -7,11 +7,18 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
-// SmokeSource injects smoke density and normalized heat per second, plus
-// optional upward acceleration (m/s²) within a spherical falloff.
+// SmokeSource injects smoke density, normalized heat and fuel per second,
+// plus optional upward acceleration (m/s²) within a spherical falloff.
+// Fuel burns in hot voxels and releases heat and soot. Cold fuel needs
+// an initial Heat pulse or an existing flame to ignite it.
 type SmokeSource struct {
-	Position                       mgl32.Vec3
-	Radius, Density, Heat, Updraft float32
+	Position                             mgl32.Vec3
+	Radius, Density, Heat, Updraft, Fuel float32
+}
+
+func (a SmokeSource) rates() (mgl32.Vec4, bool) {
+	rates := mgl32.Vec4{a.Density, a.Heat, a.Updraft, a.Fuel}
+	return rates, min(a.Heat, a.Density, a.Updraft, a.Fuel) >= 0 && max(a.Heat, a.Density, a.Updraft, a.Fuel) <= 100
 }
 
 // SmokeStep advances a local cubic volume. Min is the packet-space
@@ -116,12 +123,13 @@ func (r *Renderer) StepSmoke(step SmokeStep) error {
 		StepWind: mgl32.Vec4{step.Seconds, step.Wind[0], step.Wind[1], step.Wind[2]}}
 	for i, a := range step.Sources {
 		p := a.Position.Sub(step.Min).Mul(scale)
+		rates, ok := a.rates()
 		if !(min(p[0], p[1], p[2]) >= 0 && max(p[0], p[1], p[2]) <= float32(n-1) && a.Radius*scale >= 1 && a.Radius <= step.Width &&
-			min(a.Heat, a.Density, a.Updraft) >= 0 && max(a.Heat, a.Density, a.Updraft) <= 100) {
+			ok) {
 			return fmt.Errorf("render: invalid smoke source %d", i)
 		}
 		u.Source[i] = p.Vec4(1 / (a.Radius * scale))
-		u.Rates[i] = mgl32.Vec4{a.Density, a.Heat, a.Updraft}
+		u.Rates[i] = rates
 	}
 	u.Encode(s.data[:])
 	if err := r.dev.WriteBuffer(s.params, 0, s.data[:]); err != nil {

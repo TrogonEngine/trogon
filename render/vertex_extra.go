@@ -49,7 +49,7 @@ func (r *Renderer) requestExtras(skinned bool) {
 	}
 	if !r.cfg.NoBackgroundPrewarm {
 		keys := []gfx.PipelineKey{depthKey(false), depthKey(true), shadowKey(false), shadowKey(true), r.defMat.lit, r.defMat.capture}
-		if r.temporal() {
+		if r.objectMotion() {
 			keys = append(keys, motionKey())
 		}
 		if r.msaa() || r.anyMSAA() {

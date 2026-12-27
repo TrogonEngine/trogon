@@ -3,4 +3,5 @@
 @group(2) @binding(1) var liquid_thick: texture_2d<f32>;  // metres of liquid, and of foam
 @group(2) @binding(2) var liquid_scene: texture_2d<f32>;  // colour, depth
 @group(2) @binding(3) var liquid_shadow: texture_2d<f32>; // sunward thickness and depth moment
+@group(2) @binding(4) var liquid_coverage: texture_2d<f32>; // nearest projected sphere's pixel coverage
 // Sun thickness is measured along the light direction.

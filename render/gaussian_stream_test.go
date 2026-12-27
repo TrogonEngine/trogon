@@ -1,0 +1,200 @@
+package render
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"io"
+	"math"
+	"os"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/go-gl/mathgl/mgl32"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
+)
+
+func TestGaussianPageWriter(t *testing.T) {
+	cloud := splatBuildings()
+	h, err := NewGaussianHierarchy(cloud)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var data bytes.Buffer
+	pages, err := h.WritePages(&data, 301)
+	if err != nil {
+		t.Fatal(err)
+	}
+	count, preview, offset := 0, 0, 0
+	for _, page := range pages {
+		if page.Offset != int64(offset) || len(page.Preview) == 0 {
+			t.Fatal(page.Offset, offset)
+		}
+		block, err := DecodeGaussianPLY(data.Bytes()[offset:][:page.Size])
+		if err != nil || len(block) > 301 {
+			t.Fatal(err, len(block))
+		}
+		for _, g := range block {
+			if g.Position.Sub(page.Bounds.Vec3()).Len() > page.Bounds[3] {
+				t.Fatal("lost bounds")
+			}
+		}
+		count += len(block)
+		preview += len(page.Preview)
+		offset += page.Size
+	}
+	t.Logf("%d compressed pages, %d points and %d preview points", len(pages), count, preview)
+	if offset != data.Len() || count != len(cloud) || preview > count/2 {
+		t.Fatal(offset, count, preview)
+	}
+}
+
+type virtualSplatFile struct {
+	data []byte
+	gate chan struct{}
+}
+
+func splatPageCenter(i int) mgl32.Vec3 {
+	return mgl32.Vec3{float32((i/2)%256) * 8, float32(i/512) * 8, float32(i%2)*6 - 3}
+}
+
+// Generate spatially distinct pages on demand by translating each
+// chunk's quantization box. No giant test fixture or full-cloud allocation.
+func (v *virtualSplatFile) ReadAt(dst []byte, offset int64) (int, error) {
+	if offset == 0 {
+		<-v.gate
+	}
+	if len(dst) != len(v.data) || offset%int64(len(dst)) != 0 {
+		return 0, io.ErrUnexpectedEOF
+	}
+	copy(dst, v.data)
+	h, body, err := gaussianHeader(dst)
+	if err != nil {
+		return 0, err
+	}
+	center := splatPageCenter(int(offset / int64(len(dst))))
+	for j := range h.chunks {
+		for k := range 6 {
+			raw := body[4*(j*h.bounds+k):]
+			putF32(raw, math.Float32frombits(binary.LittleEndian.Uint32(raw))+center[k%3])
+		}
+	}
+	return len(dst), nil
+}
+
+func TestGaussianPagePool(t *testing.T) {
+	if testing.Short() || !gfx.Backend(os.Getenv("GOD3_GFX_BACKEND")).DesktopCompute() {
+		t.Skip("desktop GPU")
+	}
+	s := newStage(t, 96, 96, Config{AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true})
+	cloud := make([]Gaussian, 8192)
+	for i := range cloud {
+		x, y := float32(i%128)-63.5, float32(i/128)-31.5
+		cloud[i] = Gaussian{Position: mgl32.Vec3{x * .01, y * .02, 0}, Scale: mgl32.Vec3{.008, .016, .01}, Color: mgl32.Vec4{.1, .8, .3, .8}}
+	}
+	file := virtualSplatFile{gate: make(chan struct{})}
+	var err error
+	file.data, err = EncodeCompressedPLY(cloud)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 8
+	if os.Getenv("TROGON_TEST_STREAM") == "1" {
+		n = 131072
+	}
+	pages := make([]GaussianPage, n)
+	for i := range pages {
+		center := splatPageCenter(i)
+		g := Gaussian{Position: center, Scale: mgl32.Vec3{.32, .32, .04}, Color: mgl32.Vec4{.1, .8, .3, .95}}
+		pages[i] = GaussianPage{int64(i) * int64(len(file.data)), len(file.data), center.Vec4(1), []Gaussian{g}}
+	}
+	if _, err = s.r.NewGaussianStream(&file, pages, 128); !errors.Is(err, gfx.ErrUnsupported) {
+		t.Fatal("too small", err)
+	}
+	const budget = 150000
+	stream, err := s.r.NewGaussianStream(&file, pages, budget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	release := sync.OnceFunc(func() { close(file.gate) })
+	defer release()
+	var texture gfx.TextureID
+	var peak uint64
+	var fallback, late int
+	var longest time.Duration
+	draw := func(i int) GaussianStreamStats {
+		t.Helper()
+		p := s.p
+		p.Billboards = p.Billboards[:0]
+		center := splatPageCenter(i)
+		eye := center
+		eye[2] = 0
+		p.Views[0].View = mgl32.LookAtV(eye, center, mgl32.Vec3{0, 1, 0})
+		p.Frame++
+		start := time.Now()
+		stats, err := stream.Append(p)
+		longest = max(time.Since(start), longest)
+		if err != nil || stats.VisiblePages != 1 || stats.ResidentBytes > budget || stats.ResidentPages > 1 {
+			t.Fatal(i, stats, err)
+		}
+		if stats.Discarded {
+			late++
+		}
+		fallback += stats.PreviewPages
+		if len(p.Billboards) == 0 || p.Billboards[0].Position.Sub(center).Len() > 1 {
+			t.Fatal("wrong visible page", i)
+		}
+		img := s.draw()
+		for y := 44; y <= 52; y++ {
+			for x := 44; x <= 52; x++ {
+				if c := img.NRGBAAt(x, y); c.G < 110 || c.G < c.R {
+					t.Fatal("missing pixel", i, x, y, c, stats)
+				}
+			}
+		}
+		if len(stream.slots) > 0 {
+			id := stream.slots[0].texture
+			if texture != 0 && texture != id {
+				t.Fatal("texture reallocated")
+			}
+			texture = id
+			bytes := s.r.dev.Bytes(id.Resource())
+			if bytes != stats.ResidentBytes || bytes > budget {
+				t.Fatal(bytes, stats)
+			}
+			peak = max(peak, bytes)
+		}
+		return stats
+	}
+	// A blocked storage read must not hold the render thread or leave
+	// holes. The safety timer makes a blocking implementation fail.
+	timer := time.AfterFunc(10*time.Second, release)
+	defer timer.Stop()
+	for _, i := range []int{0, 1} {
+		if got := draw(i); got.PreviewPages != 1 || !got.Reading || got.Uploaded {
+			t.Fatal(got)
+		}
+	}
+	release()
+	for _, i := range []int{1, n - 1, n / 2, 0} {
+		for j := 0; ; j++ {
+			got := draw(i)
+			if got.PreviewPages == 0 {
+				break
+			}
+			if j >= 50 {
+				t.Fatal("page not available", i)
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	t.Logf("%d virtual bytes, peak %d texture bytes, %d preview frames, %d stale reads, longest Append %v", int64(len(file.data))*int64(n), peak, fallback, late, longest)
+	if late != 1 || peak == 0 || longest > 5*time.Second {
+		t.Fatal(late, peak, longest)
+	}
+	if err = stream.Close(); err != nil || s.r.HasTexture(texture) {
+		t.Fatal("pool leak", err)
+	}
+}

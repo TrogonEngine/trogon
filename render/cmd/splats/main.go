@@ -86,6 +86,7 @@ func frame(p *gfx.FramePacket, w, h int, yaw, pitch float64) error {
 func run() (err error) {
 	input := flag.String("in", "", "Gaussian PLY or .splat, default is a procedural trefoil")
 	resident := flag.Bool("resident", true, "keep packed PLY in VRAM (including the procedural demo)")
+	lod := flag.Float64("lod-pixels", 0, "fit distant clusters to this pixel radius using the editable cloud (zero disables)")
 	pack := flag.String("pack", "", "save compressed PLY and preview the result")
 	out := flag.String("out", "splats.png", "output PNG")
 	w := flag.Int("width", 960, "output width in pixels")
@@ -93,6 +94,12 @@ func run() (err error) {
 	yaw := flag.Float64("yaw", 0, "camera orbit around Y in degrees")
 	pitch := flag.Float64("pitch", 5, "camera elevation in degrees")
 	flag.Parse()
+	if !(*lod >= 0 && *lod <= math.MaxFloat32) {
+		return fmt.Errorf("invalid detail radius")
+	}
+	if *lod > 0 {
+		*resident = false
+	}
 	if *w < 1 || *h < 1 || *w > 16384 || *h > 16384 || int64(*w)*int64(*h) > 1<<26 || !(math.Abs(*pitch) < 90) || !(math.Abs(*yaw) <= 36000) {
 		return fmt.Errorf("invalid output size or camera angle")
 	}
@@ -161,12 +168,23 @@ func run() (err error) {
 			return err
 		}
 		defer r.DestroyTexture(id)
-		fmt.Printf("packed VRAM %d bytes + %d bytes of sorted indices\n", dev.Bytes(id.Resource()), 4*len(p.Billboards))
+		fmt.Printf("packed texture %d bytes, %d nontransparent splats\n", dev.Bytes(id.Resource()), len(p.Billboards))
 	} else if err := render.AppendGaussians(&p, cloud); err != nil {
 		return err
 	}
 	if err := frame(&p, *w, *h, *yaw, *pitch); err != nil {
 		return err
+	}
+	if *lod > 0 {
+		hierarchy, err := render.NewGaussianHierarchy(cloud)
+		if err != nil {
+			return err
+		}
+		p.Billboards, p.GaussianSH = p.Billboards[:0], p.GaussianSH[:0]
+		if err = hierarchy.Append(&p, float32(*lod)); err != nil {
+			return err
+		}
+		fmt.Printf("detail radius %.2f pixels, %d of %d splats\n", *lod, len(p.Billboards), len(cloud))
 	}
 	if err := r.PrewarmBuiltins(); err != nil {
 		return err

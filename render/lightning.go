@@ -9,10 +9,8 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
-// Lightning (gfx.Strike). The bolt is a tree of straight pieces. Its light
-// on the scene takes the place of the moon while it is the brighter one, as
-// that has shadows and is known to the fog, the water and rays. The clouds
-// get the strikes themselves (frame.flashes).
+// The channel and cloud flashes share the packet's timing. Each local
+// flash gets its own shadow request, independent of the celestial lights.
 
 const (
 	boltShader                = "god3.bolt"
@@ -31,7 +29,7 @@ type strikeState struct {
 		at    mgl32.Vec3
 		light mgl32.Vec3
 	}
-	moon bool // the packet's moon is a strike
+	lights []gfx.Light // packet lights followed by the flashes
 
 	bolts [gfx.MaxStrikes]boltShape
 	data  []byte
@@ -69,7 +67,7 @@ func (s *strikeState) free(r *Renderer) {
 // beginStrikes puts the light of the packet's strikes into the packet.
 func (r *Renderer) beginStrikes(p *gfx.FramePacket) (restore func()) {
 	s := &r.strikes
-	s.armed, s.lit, s.moon, s.count = false, 0, false, 0
+	s.armed, s.lit, s.count = false, 0, 0
 	restore = func() {}
 	if !r.builtins || len(p.Strikes) == 0 {
 		return restore
@@ -78,9 +76,7 @@ func (r *Renderer) beginStrikes(p *gfx.FramePacket) (restore func()) {
 	if len(p.Views) > 0 {
 		eye = p.Views[0].View.Inv().Col(3).Vec3()
 	}
-	var sum mgl32.Vec3
-	var best, glow float32
-	var toward mgl32.Vec3
+	var glow float32
 	for i := range p.Strikes[:min(len(p.Strikes), gfx.MaxStrikes)] {
 		k := &p.Strikes[i]
 		if !k.Valid() || k.Done() {
@@ -106,21 +102,27 @@ func (r *Renderer) beginStrikes(p *gfx.FramePacket) (restore func()) {
 		}
 		s.list[s.lit].at, s.list[s.lit].light = in, light
 		s.lit++
-		// As a point source, but not without bound close by.
-		d := at.Sub(eye)
-		here := light.Mul(open * 1e6 / (d.LenSqr() + 1e5))
-		sum = sum.Add(here)
-		if v := luminance(here); v > best {
-			best, toward = v, d
+		// Preserve the old near-field cap at the camera. A distant
+		// source uses one focused shadow map over the visible region.
+		d := eye.Sub(at)
+		d2 := d.LenSqr()
+		l := gfx.Light{Type: gfx.LightPoint, Position: at, Color: light, Intensity: open * 1e6 * max(d2, 1) / (d2 + 1e5),
+			Range: 16000, ShadowNear: .02 * d.Len(), Radius: .25, Shadows: true, Volumetric: 1}
+		if d2 > 300*300 || d2 > 0 && r.shadowSlots() < 6 {
+			l.Type, l.Direction = gfx.LightSpot, d.Normalize()
+			l.Inner = min(1.15, max(.38, 180/d.Len()))
+			l.Outer = l.Inner + .19
 		}
+		if s.lit == 1 {
+			s.lights = append(s.lights[:0], p.Lights...)
+		}
+		s.lights = append(s.lights, l)
 		glow += luminance(light)
 	}
-	if s.lit > 0 && best > luminance(p.Moon.Color) && toward.Len() > 0 {
-		moon := p.Moon
-		reach := moon.ShadowDistance
-		p.Moon = gfx.DirectionalLight{Direction: toward.Mul(-1), Color: sum, Shadows: true, ShadowDistance: reach, Angle: .02}
-		s.moon = true
-		restore = func() { p.Moon = moon }
+	if s.lit > 0 {
+		given := p.Lights
+		p.Lights = s.lights
+		restore = func() { p.Lights = given }
 	}
 	if r.clouds.on {
 		// In steps: a capture of the sky for each small change is not

@@ -1,11 +1,33 @@
+// The same filtered 128x128 tiles as the general ray path. RGB stores
+// sqrt(linear) and alpha stays linear. Offsets here are in vec4 rows.
+fn world_map(start:f32,uv:vec2<f32>,bounded:bool)->vec4<f32>{
+    if start==0.0 {return vec4<f32>(1.0);}
+    var st=fract(uv)*128.0-0.5;
+    if bounded {st=clamp(uv*128.0-0.5,vec2<f32>(0.0),vec2<f32>(127.0));}
+    let p=vec2<u32>(vec2<i32>(floor(st))+vec2<i32>(128));
+    var color=vec4<f32>(0.0);
+    for(var i=0u;i<4u;i++){
+        let tap=vec2<u32>(i%2u,i/2u);
+        let weight=1.0-abs(fract(st)-vec2<f32>(tap));
+        let q=(p+tap)%128u;
+        let c=unpack4x8unorm(ltc_table[u32(start)+q.y*32u+q.x/4u][q.x%4u]);
+        color+=weight.x*weight.y*vec4<f32>(c.rgb*c.rgb,c.a);
+    }
+    return color;
+}
+
 // Preorder BVH in the scene lighting table. A hit returns the fallback
 // radiance and the ray distance. Shadows stop at the first blocker.
 fn world_trace(base:u32,origin:vec3<f32>,dir:vec3<f32>,limit:f32,shadow:bool)->vec4<f32> {
+    return world_intersect(base,origin,dir,limit,shadow,shadow);
+}
+
+fn world_intersect(base:u32,origin:vec3<f32>,dir:vec3<f32>,limit:f32,shadow:bool,any_hit:bool)->vec4<f32> {
     var hit=vec4<f32>(0.0,0.0,0.0,limit);
     if base==0u {return hit;}
     let inv=vec3<f32>(1.0)/select(dir,vec3<f32>(1e-10),abs(dir)<vec3<f32>(1e-10));
     let end=base+u32(bitcast<f32>(ltc_table[base].x));
-    var at=base+1u;
+    var at=base+u32(bitcast<f32>(ltc_table[base].z));
     while at<end {
         let lo=bitcast<vec4<f32>>(ltc_table[at]);
         let hi=bitcast<vec4<f32>>(ltc_table[at+1u]);
@@ -34,8 +56,41 @@ fn world_trace(base:u32,origin:vec3<f32>,dir:vec3<f32>,limit:f32,shadow:bool)->v
             let w=dot(dir,q)/det;
             let d=dot(f.xyz,q)/det;
             if w>=0.0 && u+w<=1.0 && d>0.002 && d<hit.w {
-                hit=vec4<f32>(select(v.w,-v.w-1.0,v.w<0.0),e.w,f.w,d);
-                if shadow {return hit;}
+                // Nonnegative blue is an inline constant. Negative
+                // values select a mapped (-1) or masked (-2) surface.
+                if f.w>=0.0 {
+                    hit=vec4<f32>(select(v.w,-v.w-1.0,v.w<0.0),e.w,f.w,d);
+                    if any_hit {return hit;}
+                    continue;
+                }
+                if shadow && f.w==-1.0 {
+                    hit.w=d;
+                    if any_hit {return hit;}
+                    continue;
+                }
+                let header=base+u32(abs(v.w));
+                let tint=bitcast<vec4<f32>>(ltc_table[header]);
+                let maps=bitcast<vec4<f32>>(ltc_table[header+2u]);
+                var uv=vec4<f32>(0.0);
+                if e.w>0.0 {
+                    let start=base+u32(e.w);
+                    uv=bitcast<vec4<f32>>(ltc_table[start])*(1.0-u-w)
+                        +bitcast<vec4<f32>>(ltc_table[start+1u])*u
+                        +bitcast<vec4<f32>>(ltc_table[start+2u])*w;
+                }
+                let albedo=world_map(maps.x,uv.xy,maps.w>0.0);
+                if albedo.a*maps.z<tint.w {continue;}
+                var color=tint.rgb*albedo.rgb;
+                if !shadow {
+                    let glow=bitcast<vec4<f32>>(ltc_table[header+1u]);
+                    if glow.w>=0.0 {
+                        let normal=normalize(cross(e.xyz,f.xyz))*sign(det);
+                        let sun=max(0.0,dot(normal,-frame.sun_dir.xyz))*frame.sun_color.rgb*0.318309886;
+                        color=color*(vec3<f32>(glow.w)+sun)+glow.rgb*world_map(maps.y,uv.zw,false).rgb;
+                    }
+                }
+                hit=vec4<f32>(color,d);
+                if any_hit {return hit;}
             }
         }
     }

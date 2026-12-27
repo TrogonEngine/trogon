@@ -13,24 +13,62 @@ import (
 type ReferencePreview struct {
 	width, height, count int
 	pixels               []previewPixel
+	covariance           []colorCovariance
+	panorama             bool
+}
+
+func panoramaUV(p mgl32.Vec3) mgl32.Vec2 {
+	x, y, z := float64(p[0]), float64(p[1]), float64(p[2])
+	return mgl32.Vec2{float32(.5 + math.Atan2(x, -z)/(2*math.Pi)), float32(.5 - math.Atan2(y, math.Hypot(x, z))/math.Pi)}
+}
+
+// ReferenceIndex maps an image-space tap to a pixel index. A planar
+// image returns -1 outside its bounds. On the sphere, crossing a pole
+// reflects latitude and moves halfway around the equator.
+func ReferenceIndex(x, y, width, height int, panorama bool) int {
+	if uint(x) < uint(width) && uint(y) < uint(height) {
+		return y*width + x
+	}
+	if !panorama || width <= 0 || height <= 0 {
+		return -1
+	}
+	y %= 2 * height
+	if y < 0 {
+		y += 2 * height
+	}
+	if y >= height {
+		y = 2*height - 1 - y
+		x += width / 2
+	}
+	x %= width
+	if x < 0 {
+		x += width
+	}
+	return y*width + x
 }
 
 type previewPixel struct {
 	direct, indirect, emission mgl32.Vec3
 	normal                     mgl32.Vec3
+	aperture                   mgl32.Vec3 // lens-weighted inverse depth, second moment and visible mass
 	scatter                    float32
 	object, layers             uint32
 }
 
 // Add accumulates scene-linear light. Each capture has equal weight.
 func (p *ReferencePreview) Add(f *ReferenceFrame) error {
+	return p.add(f, nil, nil)
+}
+
+func (p *ReferencePreview) add(f *ReferenceFrame, aperture, area []mgl32.Vec3) error {
 	if f == nil || f.Width <= 0 || f.Height <= 0 || len(f.Pixels)/f.Width != f.Height || len(f.Pixels)%f.Width != 0 {
 		return fmt.Errorf("render: invalid reference preview dimensions")
 	}
 	if p.count == 0 {
 		p.width, p.height = f.Width, f.Height
+		p.panorama = f.Panorama
 		p.pixels = make([]previewPixel, len(f.Pixels))
-	} else if p.width != f.Width || p.height != f.Height {
+	} else if p.width != f.Width || p.height != f.Height || p.panorama != f.Panorama {
 		return fmt.Errorf("render: reference preview size changed")
 	}
 	p.count++
@@ -38,6 +76,14 @@ func (p *ReferencePreview) Add(f *ReferenceFrame) error {
 	for i := range f.Pixels {
 		sample, dst := &f.Pixels[i], &p.pixels[i]
 		dst.object, dst.layers, dst.normal = sample.Object, sample.Layers, sample.Normal
+		if aperture != nil {
+			dst.aperture = dst.aperture.Add(aperture[i].Sub(dst.aperture).Mul(weight))
+		}
+		var isolated ReferencePixel
+		if area != nil {
+			isolated.Indirect = area[i]
+			sample = &isolated
+		}
 		dst.direct = dst.direct.Add(sample.Direct.Sub(dst.direct).Mul(weight))
 		dst.emission = dst.emission.Add(sample.Emission.Sub(dst.emission).Mul(weight))
 		// Welford's second moment across all three channels catches
@@ -45,6 +91,9 @@ func (p *ReferencePreview) Add(f *ReferenceFrame) error {
 		delta := sample.Indirect.Sub(dst.indirect)
 		dst.indirect = dst.indirect.Add(delta.Mul(weight))
 		dst.scatter += delta.Dot(sample.Indirect.Sub(dst.indirect))
+		if p.covariance != nil && p.count > 1 {
+			p.covariance[i].add(delta, sample.Indirect.Sub(dst.indirect))
+		}
 	}
 	return nil
 }
@@ -91,8 +140,12 @@ func (p *ReferencePreview) beauty(variance []float32) []mgl32.Vec3 {
 // the surrounding spread. Thin lines have at least one matching neighbour.
 func (p *ReferencePreview) filterOutliers(src, dst []mgl32.Vec3, variance []float32) {
 	copy(dst, src)
-	for y := 1; y < p.height-1; y++ {
-		for x := 1; x < p.width-1; x++ {
+	margin := 1
+	if p.panorama {
+		margin = 0
+	}
+	for y := margin; y < p.height-margin; y++ {
+		for x := margin; x < p.width-margin; x++ {
 			i := y*p.width + x
 			if variance[i] <= 0 {
 				continue
@@ -101,8 +154,12 @@ func (p *ReferencePreview) filterOutliers(src, dst []mgl32.Vec3, variance []floa
 			var squares, count float32
 			closest := float32(math.MaxFloat32)
 			for row := y - 1; row <= y+1; row++ {
-				for j := row*p.width + x - 1; j <= row*p.width+x+1; j++ {
+				for col := x - 1; col <= x+1; col++ {
+					j := ReferenceIndex(col, row, p.width, p.height, p.panorama)
 					if i == j || !p.pixels[i].sameSurface(&p.pixels[j]) {
+						continue
+					}
+					if p.spectralWeight(i, j, src[i], src[j], variance[i]+variance[j]) < .1 {
 						continue
 					}
 					delta := src[j].Sub(src[i])
@@ -129,7 +186,26 @@ func (p *ReferencePreview) filterOutliers(src, dst []mgl32.Vec3, variance []floa
 // The opaque ID can stay the same across a transparent silhouette or a
 // crease. Layer counts and centre-ray normals separate those surfaces.
 func (a *previewPixel) sameSurface(b *previewPixel) bool {
-	return a.object == b.object && a.layers == b.layers && a.normal.Sub(b.normal).LenSqr() <= .2
+	return a.object == b.object && a.layers == b.layers && a.normal.Sub(b.normal).LenSqr() <= .2 && apertureMatch(a.aperture, b.aperture) > .04
+}
+
+// Compare the first two normalized inverse-depth moments. A large change
+// in either foreground coverage or spread is evidence of a defocused edge
+// even when the central rays strike the same triangle.
+func apertureMatch(a, b mgl32.Vec3) float32 {
+	if a == b {
+		return 1
+	}
+	if a[2] <= 0 || b[2] <= 0 {
+		return 0
+	}
+	u, v := a[0]/a[2], b[0]/b[2]
+	u2, v2 := a[1]/a[2], b[1]/b[2]
+	norm := max(u2, v2, 1e-8)
+	df := (u2 - v2) / norm
+	dm := (a[2] - b[2]) / max(a[2], b[2])
+	delta := (u-v)*(u-v)/norm + df*df + dm*dm
+	return 1 / (1 + 60*delta)
 }
 
 // When all paths miss a small light, both the mean and the measured noise
@@ -144,9 +220,12 @@ func (p *ReferencePreview) estimateMisses(variance []float32) {
 		x, y := i%p.width, i/p.width
 		var sum float32
 		hits := 0
-		for row := max(0, y-1); row <= min(p.height-1, y+1); row++ {
-			for col := max(0, x-1); col <= min(p.width-1, x+1); col++ {
-				j := row*p.width + col
+		for row := y - 1; row <= y+1; row++ {
+			for col := x - 1; col <= x+1; col++ {
+				j := ReferenceIndex(col, row, p.width, p.height, p.panorama)
+				if j < 0 {
+					continue
+				}
 				other := &p.pixels[j]
 				if variance[j] > 0 && other.indirect != (mgl32.Vec3{}) && here.sameSurface(other) {
 					sum += variance[j]
@@ -173,15 +252,12 @@ func (p *ReferencePreview) filter(src, dst []mgl32.Vec3, variance []float32, ste
 		total := float32(36)
 		for dy, wy := range kernel {
 			qy := y + (dy-2)*step
-			if qy < 0 || qy >= p.height {
-				continue
-			}
 			for dx, wx := range kernel {
 				qx := x + (dx-2)*step
-				if qx < 0 || qx >= p.width {
+				j := ReferenceIndex(qx, qy, p.width, p.height, p.panorama)
+				if j < 0 {
 					continue
 				}
-				j := qy*p.width + qx
 				there := &p.pixels[j]
 				if i == j || !here.sameSurface(there) {
 					continue
@@ -198,7 +274,8 @@ func (p *ReferencePreview) filter(src, dst []mgl32.Vec3, variance []float32, ste
 				if excess > 12*noise {
 					continue
 				}
-				w := wx * wy * float32(math.Exp(-float64(excess/(1.25*noise))))
+				w := wx * wy * float32(math.Exp(-float64(excess/(1.25*noise)))) * apertureMatch(here.aperture, there.aperture)
+				w *= p.spectralWeight(i, j, center, src[j], noise)
 				delta = delta.Add(change.Mul(w))
 				total += w
 			}

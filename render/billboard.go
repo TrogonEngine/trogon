@@ -66,7 +66,7 @@ func quadLayout() []gfx.VertexBufferLayout {
 // first, so that errors keep the author's line numbers.
 func (r *Renderer) particleProgram(name, surface string) *gfx.ShaderProgram {
 	return &gfx.ShaderProgram{
-		Name: name, WGSL: surface + "\n#include \"particle_3d.wgsl\"\n", Features: []string{"LIT"},
+		Name: name, WGSL: surface + "\n#include \"particle_3d.wgsl\"\n", Features: []string{"LIT", "PARTICLE_MEASURE"},
 		VertexEntry: "vs_main", FragmentEntry: "fs_main",
 		BindGroupLayouts: []gfx.BindGroupLayoutID{r.lay.frame, r.lay.litPass, r.lay.particleLook, r.lay.particleScene},
 		VertexLayouts:    [][]gfx.VertexBufferLayout{quadLayout()},
@@ -119,6 +119,8 @@ type quadRun struct {
 	view        int
 	first, size uint32
 	compacted   int // bytes saved by preceding packed splats
+	deviceCloud gfx.TextureID
+	tiled       bool
 }
 
 // lookOf returns a billboard's look; an index outside the packet's looks is
@@ -154,7 +156,7 @@ func (r *Renderer) PrewarmParticleLooks(looks ...gfx.ParticleLook) error {
 			keys = append(keys, key)
 		}
 	}
-	return r.cache.Prewarm(keys...)
+	return r.cache.Prewarm(append(keys, fullscreenKey(particleDepthShader, 0, hdrFormat))...)
 }
 
 func unorm8(v float32) uint32 { return uint32(min(max(v, 0), 1)*255 + .5) }
@@ -220,15 +222,24 @@ func (r *Renderer) packQuads(p *gfx.FramePacket, uploads *instanceUploads, oldVa
 	r.compactQuads = false
 	saved := 0
 	r.quadLayers = r.quadLayers[:0]
-	layers := false
+	layers := len(p.Volumes) != 0
 	for _, b := range r.batches {
 		if mat, ok := r.material(b.material); ok && mat.blend && !b.shadowOnly {
 			layers = true
 			break
 		}
 	}
-	r.quadOrder = slices.Grow(r.quadOrder[:0], n)
 	r.looks.prepare(r, p)
+	if !layers && r.prepareSplatTiles(p) {
+		return len(r.order) * instanceStride
+	}
+	if !layers && r.splatSort.prepare(r, p) {
+		for j := range p.Views {
+			r.looks.soft[j] = true
+		}
+		return len(r.order) * instanceStride
+	}
+	r.quadOrder = slices.Grow(r.quadOrder[:0], n)
 	count := 0
 	var record [instanceStride]byte
 	for j := range p.Views {
@@ -254,10 +265,14 @@ func (r *Renderer) packQuads(p *gfx.FramePacket, uploads *instanceUploads, oldVa
 		}
 		slices.SortFunc(r.quadOrder, compareQuads)
 		var last, slot uint32
+		var litSplat bool
 		var cloud gfx.TextureID
 		var look gfx.ParticleLook
 		for k, d := range r.quadOrder {
 			q := &p.Billboards[d.index]
+			if q.GaussianDepth > 0 {
+				r.looks.soft[j] = true
+			}
 			if layers {
 				r.quadLayers = append(r.quadLayers, quadLayer{d.index, d.z, d.layer})
 			}
@@ -279,9 +294,13 @@ func (r *Renderer) packQuads(p *gfx.FramePacket, uploads *instanceUploads, oldVa
 				saved += instanceStride - 4
 				continue
 			}
-			if k == 0 || q.Look != last || cloud != 0 {
+			if k == 0 || q.Look != last || cloud != 0 || litSplat != (q.GaussianMaterial != 0) {
 				cloud = 0
+				litSplat = q.GaussianMaterial != 0
 				last, look = q.Look, lookOf(p, q)
+				if litSplat {
+					look.Light = 1
+				}
 				slot = r.looks.slot(q.Look)
 				group := r.looks.texture(r, &look)
 				if look.Soft > 0 && slot > 0 {
@@ -304,7 +323,9 @@ func (r *Renderer) packQuads(p *gfx.FramePacket, uploads *instanceUploads, oldVa
 				shading |= 1 << 30
 			}
 			putBillboard(out, q, look.Params, slot, shading)
-			if q.GaussianDepth > 0 && q.GaussianSH.Count != 0 {
+			if q.GaussianMaterial != 0 {
+				putSplatMaterial(out, p, q)
+			} else if q.GaussianDepth > 0 && q.GaussianSH.Count != 0 {
 				// Each eye sees a different lobe. Keep the original packet
 				// immutable, including the tint shared with motion passes.
 				direction := q.Position.Sub(eye)
@@ -336,6 +357,11 @@ func (p quadPass) Encode(ctx *gfx.PassContext) error {
 		return nil
 	}
 	t := p.r.cur
+	if p.r.quadRuns[0].tiled {
+		if err := t.splatTiles.build(p.r, ctx); err != nil {
+			return err
+		}
+	}
 	c := ctx.Cmds
 	c.BeginPass(p.r.viewPass(ctx))
 	defer c.EndPass()
@@ -359,7 +385,7 @@ func (p quadPass) Encode(ctx *gfx.PassContext) error {
 // caller binds groups 0, 1 and 3.
 func (r *Renderer) drawQuads(ctx *gfx.PassContext, run *quadRun, first int, count uint32) error {
 	pipe, ok, failed := r.ready(run.key)
-	if failed && run.key.Shader == quadShader {
+	if failed && (run.key.Shader == quadShader || run.key.Shader == packedShader) {
 		return errBuiltinFailed
 	}
 	if !ok {
@@ -369,6 +395,19 @@ func (r *Renderer) drawQuads(ctx *gfx.PassContext, run *quadRun, first int, coun
 	c := ctx.Cmds
 	c.SetPipeline(pipe)
 	c.SetBindGroup(2, run.look)
+	if run.tiled {
+		b := &r.cur.splatTiles
+		if len(b.items) > 0 {
+			c.SetVertexBuffer(0, b.buffer, 0)
+			c.Draw(6, uint32(len(b.items)), 0, 0)
+		}
+		return nil
+	}
+	if run.deviceCloud != 0 {
+		c.SetVertexBuffer(0, r.cur.splatOrder.indices, 0)
+		c.DrawIndirect(r.cur.splatOrder.draw, 0)
+		return nil
+	}
 	offset := first*instanceStride - run.compacted
 	if run.key.Shader == packedShader {
 		offset -= (first - len(r.order) - int(run.first)) * (instanceStride - 4)
@@ -378,8 +417,23 @@ func (r *Renderer) drawQuads(ctx *gfx.PassContext, run *quadRun, first int, coun
 	return nil
 }
 
+// A Gaussian has no sprite clock or spin. Use those four vertex words
+// for the surface normal and roughness while retaining captured colour
+// and directional coefficients in the source packet.
+func putSplatMaterial(out []byte, p *gfx.FramePacket, q *gfx.Billboard) {
+	if q.GaussianMaterial == 0 || q.GaussianMaterial > uint32(len(p.GaussianMaterials)) {
+		return
+	}
+	m := &p.GaussianMaterials[q.GaussianMaterial-1]
+	putFloats(out[20:], m.Diffuse[:])
+	putFloats(out[76:], m.Normal[:])
+	putF32(out[88:], m.Roughness)
+	putU32(out[92:], binary.LittleEndian.Uint32(out[92:])|1<<23)
+}
+
 func putBillboard(out []byte, q *gfx.Billboard, params mgl32.Vec4, slot, shading uint32) {
 	if q.GaussianDepth > 0 {
+		shading &^= 1 << 23 // Gaussian material flag replaces the disc roundness bit.
 		shading |= 1 << 28
 		params[0] = q.GaussianDepth
 	}

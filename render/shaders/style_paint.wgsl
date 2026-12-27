@@ -144,5 +144,5 @@ fn fs_paint(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     kb = 1.0 / (1.0 + kb * kb);
     let painted = vec3<f32>(dot(ra, ka) + dot(rb, kb), dot(ga, ka) + dot(gb, kb), dot(ba, ka) + dot(bb, kb)) / dot(ka + kb, vec4<f32>(1.0));
     let c = mix(picture_at(pos.xy), painted, style.paint.x);
-    return style_encode(c * c);
+    return style_encode(c * c,pos.xy);
 }

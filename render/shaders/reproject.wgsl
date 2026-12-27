@@ -7,7 +7,7 @@ fn previous_ndc(uv:vec2<f32>,depth:f32) -> vec4<f32> {
         let q=min(vec2<i32>(reconstruction_uv(uv)*frame.viewport.xy),vec2<i32>(frame.viewport.xy)-vec2<i32>(1));
         let v=textureLoad(taa_motion,q,0);
         if v.w<0.0 {return vec4<f32>(-1.0);}
-        if v.w>0.0 {return vec4<f32>(now+v.xy,v.zw);}
+        if v.w>0.0 {return vec4<f32>(now+v.xy,v.z,min(v.w,1.0));}
     }
     let old=frame.temporal_clip*vec4<f32>(now,depth,1.0);
     if old.w<=0.0 {return vec4<f32>(-1.0);}

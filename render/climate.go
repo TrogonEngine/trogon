@@ -7,10 +7,18 @@ import (
 	"math"
 )
 
+func (r *Renderer) cameraClimate(c gfx.Climate) {
+	fillClimate(&r.frame, c)
+	if r.shared.ground.patch[3] > 0 && c.Submerged == 0 {
+		r.frame.WaterLight[2] = min(1, max(0, c.PuddleReflections))
+	}
+}
+
 func fillClimate(f *gpuFrame, c gfx.Climate) {
 	f.Climate = mgl32.Vec4{c.Wetness, c.Snow, c.Puddles, c.Seconds}
 	f.Immersion = c.Absorption.Vec4(c.Submerged)
 	f.WaterTint = c.Inscatter.Vec4(c.WaterLevel)
+	f.WaterProfile = c.WaterProfile
 	f.WaterLight = mgl32.Vec4{c.Caustics, min(1, max(0, c.Rain))}
 	if c.Puddles > 0 && c.Submerged == 0 && c.PuddleReflections > 0 {
 		f.WaterLight[2] = min(1, c.PuddleReflections)

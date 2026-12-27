@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -82,15 +83,20 @@ func TestVulkanFilmLayers(t *testing.T) {
 		t.Fatal(err)
 	}
 	white := mgl32.Vec4{1, 1, 1, 1}
-	mat, err := r.CreateMaterial(&gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: white, Roughness: .6}})
-	if err != nil {
-		t.Fatal(err)
+	create := func(key byte) gfx.MaterialID {
+		id, err := r.CreateMaterial(&gfx.MaterialDesc{AssetID: [16]byte{key}, Label: "Paint", Params: gfx.MaterialParams{BaseColor: white, Roughness: .6, Emissive: mgl32.Vec3{float32(key), .25, .5}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
 	}
+	p.Instances[0].Material = create(1)
+	mat := create(2)
 	p.Instances[0].Mesh = mesh
 	p.Instances[0].Color = white
 	p.Instances = append(p.Instances, gfx.Instance{MotionID: 2, Mesh: mesh, Material: mat, Color: white, Transform: mgl32.Translate3D(0, 0, -6).Mul4(mgl32.Scale3D(3, 2, 1))})
 	p.Lights = nil
-	job := Job{SceneKey: "film layers", Samples: 16, Bounces: 2, Subframes: 4, Mattes: true, Adaptive: .05, DenoisePasses: 2, Readout: .0002, BandRows: 24, CompressEXR: true}
+	job := Job{SceneKey: "film layers", SeparatePasses: true, Samples: 16, Bounces: 2, Subframes: 4, Mattes: true, Adaptive: .05, DenoisePasses: 2, Readout: .0002, BandRows: 24, CompressEXR: true}
 	for j, name := range []string{"Key", "Fill", "Rim"} {
 		var color mgl32.Vec3
 		color[j] = 1
@@ -107,10 +113,16 @@ func TestVulkanFilmLayers(t *testing.T) {
 	}
 	c := readChannels(t, data, 64, 48)
 	var total [3]float32
-	var residual float32
+	var residual, passError, maxMesh float32
 	mixed := 0
 	for i := range 64 * 48 {
 		for k, ch := range []string{"R", "G", "B"} {
+			var combined float32
+			for _, name := range []string{"Direct", "Indirect", "LampEmission", "MeshEmission", "Environment", "Scattering", "PhotonGather"} {
+				combined += c[name+"."+ch][i]
+			}
+			passError = max(passError, float32(math.Abs(float64(c["Raw."+ch][i]-combined))))
+			maxMesh = max(maxMesh, c["MeshEmission."+ch][i])
 			sum := c["Light.Other."+ch][i]
 			for g, name := range []string{"Key", "Fill", "Rim"} {
 				v := c["Light."+name+"."+ch][i]
@@ -136,8 +148,49 @@ func TestVulkanFilmLayers(t *testing.T) {
 			}
 		}
 	}
+	t.Logf("seven passes max residual %g, peak mesh %g", passError, maxMesh)
+	if !(passError < 2e-5 && maxMesh > .9) {
+		t.Fatal("invalid light decomposition")
+	}
 	t.Logf("light sums %v, max residual %g, mixed pixels %d", total, residual, mixed)
 	if min(total[0], total[1], total[2]) <= 1 || !(residual < 1e-5) || mixed < 32 {
 		t.Fatal("film layers")
+	}
+	// Rebuild both identically named materials in reverse order.
+	for i := range p.Instances {
+		if err := r.DestroyMaterial(p.Instances[i].Material); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.Instances[1].Material = create(2)
+	p.Instances[0].Material = create(1)
+	dir = t.TempDir()
+	if err := s.Run(t.Context(), r, p, dir, job); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := os.ReadFile(filepath.Join(dir, "00000000.exr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := readChannels(t, reloaded, 64, 48)
+	for _, ch := range []string{"R", "G", "B", "A"} {
+		name := "CryptoMaterial00." + ch
+		if !slices.Equal(c[name], again[name]) {
+			t.Fatalf("%s changed on reload", name)
+		}
+	}
+	for _, key := range []string{"01000000-0000-0000-0000-000000000000", "02000000-0000-0000-0000-000000000000"} {
+		if !bytes.Contains(reloaded, []byte(fmt.Sprintf("%q:\"Paint\"", key))) || !slices.Contains(again["CryptoMaterial00.R"], math.Float32frombits(matteID(matteHash(key)))) {
+			t.Fatalf("missing matte %q", key)
+		}
+	}
+	deep := Job{SceneKey: "deep", Samples: 4, Bounces: 2, Subframes: 2, Readout: .0002, BandRows: 24, DeepSamples: 4, CheckpointRows: 16}
+	d := t.TempDir()
+	if err := s.Run(t.Context(), r, p, d, deep); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.ReadFile(filepath.Join(d, "00000000.exr"))
+	if err != nil || len(file) < 8 || le.Uint32(file[4:]) != 0x802 || !bytes.Contains(file, []byte("deepscanline")) {
+		t.Fatal("deep sequence", err)
 	}
 }

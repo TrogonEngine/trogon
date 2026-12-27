@@ -1,6 +1,8 @@
 #include "types.wgsl"
+@group(1) @binding(8) var<storage, read> cloud_visibility: array<vec4<f32>>;
 
 // Bind group 1 of the passes that draw painted clouds.
+@group(1) @binding(7) var cloud_upper_map: texture_2d<f32>;
 @group(1) @binding(0) var<uniform> clouds: CloudSky;
 @group(1) @binding(1) var cloud_map: texture_2d<f32>;
 @group(1) @binding(2) var cloud_noise: texture_2d_array<f32>;

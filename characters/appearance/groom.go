@@ -161,12 +161,27 @@ func FacialMaterials() map[string]gfx.MaterialDesc {
 	cornea.Params.Thickness = .00055
 	cornea.Params.Optics.Transmission = .94
 	cornea.NoCastShadows = true
+	tears := makeMat("tears", vec{1, 1, 1}, .055, 0, vec{})
+	tears.Alpha = gfx.AlphaBlend
+	tears.NoCastShadows = true
+	tears.Params.GlassIOR = 1.336
+	tears.Params.Thickness = .000004
+	tears.Params.BaseColor[3] = .4
+	tears.Params.Optics.Transmission = .94
+	tears.Params.Optics.UseDielectricF0 = true
+	tears.Params.Optics.DielectricF0 = vec{.0207, .0207, .0207}
+	meniscus := tears
+	meniscus.Label = "meniscus"
+	meniscus.Params.Thickness = .00018
+	meniscus.Params.BaseColor[3] = .75
 	return map[string]gfx.MaterialDesc{
-		"cornea": cornea,
-		"skin":   skin,
-		"eye":    makeMat("eye", vec{.68, .73, .69}, .14, 1, vec{.00035, .00024, .00016}),
-		"iris":   iris,
-		"teeth":  makeMat("teeth", vec{.8, .73, .59}, .29, .4, vec{.0006, .00045, .00025}),
-		"hair":   strandMaterial(Hair),
+		"tears":    tears,
+		"meniscus": meniscus,
+		"cornea":   cornea,
+		"skin":     skin,
+		"eye":      makeMat("eye", vec{.68, .73, .69}, .14, 1, vec{.00035, .00024, .00016}),
+		"iris":     iris,
+		"teeth":    makeMat("teeth", vec{.8, .73, .59}, .29, .4, vec{.0006, .00045, .00025}),
+		"hair":     strandMaterial(Hair),
 	}
 }

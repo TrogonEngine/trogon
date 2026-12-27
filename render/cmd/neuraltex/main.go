@@ -91,6 +91,9 @@ func extract(src io.Reader, out string, mip int) error {
 	if err != nil {
 		return err
 	}
+	if d.Format() == gfx.FormatRGBA16Float {
+		return fmt.Errorf("HDR emission cannot be extracted as an RGBA8 PNG")
+	}
 	pix, err := d.DecodeLevel(mip)
 	if err != nil {
 		return err

@@ -20,6 +20,7 @@ const (
 	pixelGIHeader    = 64 * 4
 	pixelGICellBytes = 20 * 4
 	pixelGIBands     = 3 // reflections, light and its gradient
+	pixelGIMaxBlend  = 4
 	// pixelGIFrames is how long the light accumulates (PG_FRAMES), and how
 	// many frames an unchanged view keeps drawing.
 	pixelGIFrames = 32
@@ -40,9 +41,11 @@ type pixelGITargets struct {
 	trace           [2]rayTraceGroup
 	filter, resolve gfx.BindGroupID
 	on              bool
-	blend           bool
+	layers          uint32
 	flip            uint32
 	last, next      pixelGICamera
+	pose            temporalCamera
+	moving          bool
 	lamps           []gfx.Light
 	header          [pixelGIHeader]byte
 }
@@ -81,9 +84,33 @@ func pixelGIBytes(w, h uint32) uint64 {
 	return pixelGIHeader + ((uint64(w)+1)/2)*((uint64(h)+1)/2)*pixelGICellBytes
 }
 
-func pixelGIBlendBytes(w, h uint32) uint64 {
-	// Two reprojection banks of four words at half resolution.
-	return pixelGIBytes(w, h) + ((uint64(w)+1)/2)*((uint64(h)+1)/2)*32
+func pixelGIBlendBytes(w, h, layers uint32) uint64 {
+	// Two reprojection banks of four words per layer at half resolution.
+	return pixelGIBytes(w, h) + ((uint64(w)+1)/2)*((uint64(h)+1)/2)*32*uint64(layers)
+}
+
+// Each covered layer needs a Z dispatch, two banks of surface history
+// and one full-resolution band. Reduce the layer count before giving
+// up opaque GI on devices with smaller storage or texture limits.
+func (r *Renderer) pixelGILayers(t *viewTargets) uint32 {
+	var count uint32
+	for _, b := range r.blended {
+		count += min(b.count, uint32(pixelGIMaxBlend))
+		if count >= pixelGIMaxBlend {
+			count = pixelGIMaxBlend
+			break
+		}
+	}
+	l := &r.limits
+	for count > 0 {
+		if pixelGIBlendBytes(t.bw, t.bh, count) <= min(l.MaxBufferSize, l.MaxStorageBufferBindingSize) &&
+			uint64(t.bh)*uint64(pixelGIBands+count) <= l.MaxTextureDimension2D &&
+			uint64(1+count) <= l.MaxComputeWorkgroupsPerDimension {
+			break
+		}
+		count--
+	}
+	return count
 }
 
 func (r *Renderer) checkPixelGI(t *viewTargets) error {
@@ -196,13 +223,9 @@ func (r *Renderer) preparePixelGI(t *viewTargets, i int) error {
 		r.log.Error("render: per-pixel indirect light is off", "err", err)
 		return nil
 	}
-	// Reserve the extra history and resolve band only for scenes that
-	// need a blended receiver. Preserve opaque GI on smaller devices.
-	want := len(r.blended) > 0 && pixelGIBlendBytes(t.bw, t.bh) <= min(r.limits.MaxBufferSize, r.limits.MaxStorageBufferBindingSize) &&
-		uint64(t.bh)*(pixelGIBands+1) <= r.limits.MaxTextureDimension2D && r.limits.MaxComputeWorkgroupsPerDimension >= 2
-	if want != g.blend {
+	if want := r.pixelGILayers(t); want != g.layers {
 		g.free(r)
-		g.blend = want
+		g.layers = want
 	}
 	if g.buf == 0 {
 		if err := r.pixelGITargets(t, fmt.Sprintf("view%d", i)); err != nil {
@@ -216,12 +239,8 @@ func (r *Renderer) preparePixelGI(t *viewTargets, i int) error {
 
 func (r *Renderer) pixelGITargets(t *viewTargets, label string) error {
 	g := &t.indirect
-	size, bands := pixelGIBytes(t.bw, t.bh), uint32(pixelGIBands)
-	if g.blend {
-		size = pixelGIBlendBytes(t.bw, t.bh)
-		bands++
-	}
-	if err := r.reflectionTarget(t, label, bands); err != nil {
+	size := pixelGIBlendBytes(t.bw, t.bh, g.layers)
+	if err := r.reflectionTarget(t, label, pixelGIBands+g.layers); err != nil {
 		return err
 	}
 	var err error
@@ -280,6 +299,15 @@ func (g *pixelGITargets) upload(r *Renderer, t *viewTargets, p *gfx.FramePacket,
 	last := &g.last
 	b := &g.header
 	clear(b[:])
+	g.moving = len(r.motion.batches) > 0
+	if g.moving {
+		putU32(b[11*4:], 1)
+		proj := g.pose.proj
+		putFloats(b[12*4:], []float32{proj[10], proj[11], proj[14], proj[15]})
+	}
+	f := &r.frame
+	g.pose = temporalCamera{wind: f.Wind, phase: f.WindPhase, paths: f.WindPaths, flows: f.WindFlows, boxes: f.WindBoxes,
+		lensHistory: lensHistory{view: v.View, proj: v.Proj}}
 	for i, x := range []uint32{(t.w + 1) / 2, (t.h + 1) / 2, (last.w + 1) / 2, (last.h + 1) / 2, uint32(frame), 0, g.flip,
 		((t.bw + 1) / 2) * ((t.bh + 1) / 2)} {
 		putU32(b[i*4:], x)
@@ -380,11 +408,7 @@ func (g *pixelGITargets) encode(ctx *gfx.PassContext, r *Renderer, t *viewTarget
 	if r.rt.native.active {
 		c.SetBindGroup(2, r.rt.native.group)
 	}
-	layers := uint32(1)
-	if g.blend {
-		layers++
-	}
-	c.Dispatch(x, y, layers)
+	c.Dispatch(x, y, 1+g.layers)
 	c.EndPass()
 	for _, pipe := range r.pixelGI.filter {
 		c.BeginCompute()
@@ -408,20 +432,13 @@ func (g *pixelGITargets) encodeResolve(ctx *gfx.PassContext, r *Renderer, t *vie
 		return nil
 	}
 	c := ctx.Cmds
-	height := 2*t.bh + t.h
-	if g.blend {
-		height += t.bh
-	}
+	height := (2+g.layers)*t.bh + t.h
 	c.BeginPass(gfx.RenderPassDesc{Label: "pixel_gi.resolve", Color: gfx.ColorAttachment{Target: t.rtRefl, Load: gfx.LoadKeep},
 		Width: t.w, Height: height})
 	c.SetPipeline(pipe)
 	c.SetBindGroup(0, ctx.FrameGroup)
 	c.SetBindGroup(1, g.resolve)
-	var extra uint32
-	if g.blend {
-		extra = 1
-	}
-	c.Draw(6, 1, 0, extra)
+	c.Draw(6, 1, 0, g.layers)
 	c.EndPass()
 	return nil
 }

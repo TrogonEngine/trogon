@@ -59,6 +59,14 @@ func newImpostorFixture(t *testing.T, cfg render.Config) *impostorFixture {
 }
 
 func impostorWithWind(t *testing.T, cfg render.Config, wind gfx.WindBend) *impostorFixture {
+	parts := lopsided(t)
+	for i := range parts {
+		parts[i].Material.Wind = wind
+	}
+	return impostorFixtureFor(t, cfg, parts)
+}
+
+func impostorFixtureFor(t *testing.T, cfg render.Config, parts []render.ImpostorPart) *impostorFixture {
 	t.Helper()
 	backend := gfx.Backend(os.Getenv("GOD3_GFX_BACKEND"))
 	if backend == "" {
@@ -86,10 +94,7 @@ func impostorWithWind(t *testing.T, cfg render.Config, wind gfx.WindBend) *impos
 	if err := r.PrewarmBuiltins(); err != nil {
 		t.Fatal(err)
 	}
-	f := &impostorFixture{t: t, r: r, parts: lopsided(t)}
-	for i := range f.parts {
-		f.parts[i].Material.Wind = wind
-	}
+	f := &impostorFixture{t: t, r: r, parts: parts}
 	white := mgl32.Vec4{1, 1, 1, 1}
 	for i, p := range f.parts {
 		mesh, err := r.CreateMesh(p.Mesh)

@@ -114,6 +114,13 @@ const MaxMeshLODs = 7
 // IndexRange selects Count consecutive items starting at First.
 type IndexRange struct{ First, Count uint32 }
 
+// PuddleRegion bounds a horizontal wet receiver in packet space. The
+// centre Y sets its reflection plane and HalfSize gives XZ extents.
+type PuddleRegion struct {
+	Center   mgl32.Vec3
+	HalfSize mgl32.Vec2
+}
+
 // FramePacket is everything the renderer needs for one frame. The
 // simulation fills it at the end of PostUpdate (§3, §5.2); the renderer
 // reads only the packet, never the world. It holds handles and values, no
@@ -138,24 +145,31 @@ type FramePacket struct {
 	Elapsed   float32
 	Views     []View
 	Instances []Instance
+	// PuddleRegions describes candidate planes for reflective wet materials.
+	// An empty list uses simulated pools or the climate water level.
+	PuddleRegions []PuddleRegion
 	// GIProxies replaces the visible geometry for automatic indirect
 	// lighting only. Supply rigid, low-cost meshes in packet coordinates.
 	// Lights, sun and the probe grid are shared with the visible scene.
 	// An empty list traces the original geometry including deformation.
-	GIProxies   []Instance
-	Palettes    []Palette
-	Joints      []mgl32.Mat4 // named by Palettes
-	Billboards  []Billboard
-	GaussianSH  []mgl32.Vec3 // spherical harmonic coefficients indexed by Billboard.GaussianSH
-	GPUEmitters []GPUEmitter
-	Looks       []ParticleLook // named by Billboard.Look
-	Sun         DirectionalLight
-	Lights      []Light
-	Probes      []ProbePlacement
-	Environment Environment
-	Fog         Fog
-	Decals      []Decal
-	Morphs      []MorphWeight // named by Instance.Morphs
+	GIProxies         []Instance
+	Palettes          []Palette
+	Joints            []mgl32.Mat4 // named by Palettes
+	Billboards        []Billboard
+	GaussianSH        []mgl32.Vec3 // spherical harmonic coefficients indexed by Billboard.GaussianSH
+	GaussianMaterials []GaussianMaterial
+	GPUEmitters       []GPUEmitter
+	Looks             []ParticleLook // named by Billboard.Look
+	Sun               DirectionalLight
+	Lights            []Light
+	// LightSpectra holds spectral multipliers in spectral reference
+	// captures. Sources have one-based indices. Zero uses RGB alone.
+	LightSpectra []Spectrum
+	Probes       []ProbePlacement
+	Environment  Environment
+	Fog          Fog
+	Decals       []Decal
+	Morphs       []MorphWeight // named by Instance.Morphs
 	// Moon is a second directional light: the moon beside the sun, or a
 	// second sun. Its Ambient is not used. When both have shadows, the sun's ShadowDistance holds for both.
 	Moon DirectionalLight
@@ -199,14 +213,17 @@ func (p *FramePacket) Reset() {
 	p.Frame, p.Tick, p.Alpha, p.Revision = 0, 0, 0, 0
 	p.Views = p.Views[:0]
 	p.Instances = p.Instances[:0]
+	p.PuddleRegions = p.PuddleRegions[:0]
 	p.GIProxies = p.GIProxies[:0]
 	p.Palettes = p.Palettes[:0]
 	p.Joints = p.Joints[:0]
 	p.Billboards = p.Billboards[:0]
 	p.GaussianSH = p.GaussianSH[:0]
+	p.GaussianMaterials = p.GaussianMaterials[:0]
 	p.GPUEmitters = p.GPUEmitters[:0]
 	p.Looks = p.Looks[:0]
 	p.Lights = p.Lights[:0]
+	p.LightSpectra = p.LightSpectra[:0]
 	p.Probes = p.Probes[:0]
 	p.Sun, p.Moon = DirectionalLight{}, DirectionalLight{}
 	p.Environment = Environment{}
@@ -264,6 +281,7 @@ type Foveation struct {
 // texture of Width by Height pixels, read back with [Renderer.ReadView].
 // An offscreen view of zero width or height is skipped, not an error.
 type View struct {
+	Water         WaterMedium // optional local waterline and optical medium
 	Foveation     Foveation
 	Optics        Optics
 	Width, Height uint32
@@ -288,6 +306,13 @@ type View struct {
 	Clip mgl32.Vec4
 }
 
+// GaussianMaterial describes a relightable surface in world space. Diffuse
+// is linear reflectance. Roughness is perceptual, from zero to one.
+type GaussianMaterial struct {
+	Normal, Diffuse mgl32.Vec3
+	Roughness       float32
+}
+
 // Billboard is a transparent quad in world units. Zero axes give a soft
 // camera-facing particle. Up alone, a unit vector, gives a streak: its long
 // side follows Up and it turns around Up to face the camera. A surface
@@ -301,6 +326,9 @@ type Billboard struct {
 	// GaussianSH names 1, 4, 9 or 16 RGB coefficients in FramePacket.GaussianSH.
 	// Zero count uses the billboard colour alone.
 	GaussianSH IndexRange
+	// GaussianMaterial is a one-based index into FramePacket.GaussianMaterials.
+	// Zero selects captured radiance.
+	GaussianMaterial uint32
 	// PackedCloud and PackedIndex select a record uploaded by AppendCompressedPLY.
 	// Position and axes remain available to the CPU for sorting and culling.
 	PackedCloud TextureID
@@ -328,6 +356,9 @@ type Billboard struct {
 // ParticleLook is how billboards are shaded. All billboards of one source
 // usually share one.
 type ParticleLook struct {
+	// ShadowOpacity scales alpha for soft particle shadows on surfaces.
+	// Zero disables shadows. Additive and unseen particles cast none.
+	ShadowOpacity float32
 	// Shader is the [ParticleShaderOf] a shader added with
 	// [ParticleShaders]. Zero is the built-in soft disc.
 	Shader ParticleShader
@@ -501,6 +532,8 @@ type Instance struct {
 
 // DirectionalLight is the sun.
 type DirectionalLight struct {
+	// Spectrum is a one-based index into FramePacket.LightSpectra.
+	Spectrum  uint32
 	Direction mgl32.Vec3 // the direction light travels, world space
 	Color     mgl32.Vec3 // linear RGB radiance; may exceed 1 (HDR)
 	// Ambient is the environment's brightness when the packet has no sky
@@ -554,6 +587,8 @@ const (
 // has more lights, the renderer picks by brightness at the camera,
 // deterministically and with hysteresis, and counts the rest.
 type Light struct {
+	// Spectrum is a one-based index into FramePacket.LightSpectra.
+	Spectrum uint32
 	// Projector selects a high-resolution distribution in renderer settings (one-based).
 	Projector uint8
 	Type      LightType
@@ -579,6 +614,10 @@ type Light struct {
 	// is two-sided; its size softens the shadow and Radius is unused. A
 	// tube light casts from its centre too, six faces like a point light.
 	Shadows bool
+	// ShadowNear moves the shadow camera's near plane away from a distant
+	// source for higher depth precision. Casters closer than this are clipped.
+	// Zero selects the ordinary 5 cm minimum.
+	ShadowNear float32
 	// Radius is the light source's size in metres: its shadows soften
 	// with the distance from their caster. 0 means [DefaultLightRadius];
 	// below 0, shadows are hard.
@@ -670,12 +709,23 @@ type WindTunnel struct {
 	Radius, Speed float32
 }
 
+// WindShelter leaves a wake downstream of a building, ridge or wall.
+// Instance selects the one-based packet instance whose transformed mesh
+// bounds to use. Otherwise Center and Half specify a box in packet space.
+// Strength ranges from zero (solid by default) to one (fully solid).
+type WindShelter struct {
+	Instance     uint32
+	Center, Half mgl32.Vec3
+	Strength     float32
+}
+
 // Wind drives materials with a nonzero WindBend. Velocity is in metres per
 // second. Offset is the absolute XZ coordinate of the packet origin.
 type Wind struct {
 	Velocity, Offset mgl32.Vec2
 	Seconds, Gust    float32
 	Tunnels          [4]WindTunnel
+	Shelters         [4]WindShelter
 }
 
 // CloudLayer is a horizontal bank of drifting volumetric clouds. Density
@@ -702,7 +752,10 @@ type Daylight struct {
 
 // Environment is the scene's image-based lighting and exposure.
 type Environment struct {
-	Climate Climate
+	// SkySpectrum selects a one-based FramePacket.LightSpectra entry
+	// for the sky, including image-based lighting.
+	SkySpectrum uint32
+	Climate     Climate
 	// HalfResolutionAtmosphere integrates fog and clouds at half the
 	// scene width and height, then reconstructs them using opaque depth.
 	HalfResolutionAtmosphere bool
@@ -761,10 +814,18 @@ type Environment struct {
 	GlassDispersion bool
 	// Air draws a physically based atmosphere in place of Sky.
 	Air Air
+	// Aerosols are moving local additions to the planetary haze when Air is on.
+	Aerosols [4]Aerosol
 	// FogVolumes sets how the packet's fog volumes are drawn.
 	FogVolumes FogVolumeSettings
 	// CloudCover draws painted clouds in place of the Clouds.
 	CloudCover CloudCover
+	// UpperCloudCover is an optional second independently painted deck.
+	// Its base must be at or above the top of the lower cover.
+	UpperCloudCover CloudCover
+	// RainShadows tests visibility from rain to the sun and moon against
+	// opaque scene casters, including those outside the camera frustum.
+	RainShadows bool
 	// Optics adds rainbows and ice halos.
 	Optics SkyOptics
 	// Aurora adds northern lights.

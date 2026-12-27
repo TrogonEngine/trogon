@@ -193,9 +193,8 @@ fn reflected_ambient(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     }
     let env = textureSampleLevel(rt_irradiance, rt_sampler, n, layer, 0.0).rgb * intensity;
     if (frame.gi_min.w > 0.5) {
-        let outside = max(max(frame.gi_min.xyz - p, p - frame.gi_max.xyz), vec3<f32>(0.0));
-        let weight = clamp(1.0 - length(outside)*2.0, 0.0, 1.0);
-        if (weight > 0.0) { return mix(env, gi_irradiance(p, n), weight); }
+        let gi = gi_irradiance(p, n);
+        return mix(env, gi.rgb, gi.w);
     }
     return env;
 }

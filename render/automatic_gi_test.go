@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/dynamicgi"
 	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/testscene"
 )
@@ -311,7 +312,7 @@ func checkAutomaticGI(t *testing.T) {
 		}
 		// Filtered probes use twelve float32 SH coefficients followed
 		// by a separate array of twelve-word visibility/history records.
-		data := make([]byte, 96*count)
+		data := make([]byte, dynamicgi.FilteredProbeBytes*count)
 		if err := d.ReadBuffer(r.gi.buf, 0, data); err != nil {
 			t.Fatal(err)
 		}

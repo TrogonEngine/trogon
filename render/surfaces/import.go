@@ -7,7 +7,6 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"io/fs"
-	"math"
 	"path"
 )
 
@@ -92,26 +91,4 @@ func Import(src fs.FS, label string, m Maps) (Set, error) {
 	s := Set{Color: squareTexture(label+".colour", n, base, true), Normal: squareTexture(label+".normal", n, normal, false), Packed: squareTexture(label+".height-rough-metal", n, packed, false)}
 	s.foldSlopes()
 	return s, nil
-}
-
-// foldSlopes moves the detail that the smaller normal maps lose into roughness,
-// so that a bumpy surface does not turn glossy in the distance.
-func (s Set) foldSlopes() {
-	// The length of the average tangent-space normal encodes unresolved
-	// slopes. Fold the variance into GGX roughness before renormalizing.
-	for level := 1; level < len(s.Normal.Mips); level++ {
-		normals, mr := s.Normal.Mips[level], s.Packed.Mips[level]
-		for i := 0; i < len(normals); i += 4 {
-			x, y, z := float64(normals[i])/127.5-1, float64(normals[i+1])/127.5-1, float64(normals[i+2])/127.5-1
-			l := math.Sqrt(x*x + y*y + z*z)
-			alpha := float64(mr[i+1]) / 255
-			alpha *= alpha
-			mr[i+1] = byteOf(math.Sqrt(math.Sqrt(alpha*alpha + min(.18, max(0, 1-l)))))
-			if l < .01 {
-				normals[i], normals[i+1], normals[i+2] = 128, 128, 255
-				continue
-			}
-			normals[i], normals[i+1], normals[i+2] = byteOf(.5+.5*x/l), byteOf(.5+.5*y/l), byteOf(.5+.5*z/l)
-		}
-	}
 }

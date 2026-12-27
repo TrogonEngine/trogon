@@ -91,11 +91,22 @@ func newRaySpectrum(o gfx.MaterialOptics) *raySpectrum {
 		s.flags |= 1 << (24 + i)
 		s.curves = append(s.curves, *v)
 	}
+	if o.Conductor != nil {
+		if s == nil {
+			s = &raySpectrum{}
+		}
+		s.flags |= 1 << 18
+		s.curves = append(s.curves, o.Conductor.N, o.Conductor.K)
+	}
 	return s
 }
 
 type coverageKey struct {
+	cloud      raySource
 	film       [3]float32
+	filmTile   *rayFilm
+	glints     [6]float32
+	tissue     [4]float32
 	spectrum   *raySpectrum
 	part       *rtPart
 	glass      *rayGlass
@@ -114,6 +125,7 @@ type coverageKey struct {
 // Instance opacity stays in the instance buffer so fading and animated
 // poses never force a texture upload.
 type rayCoverage struct {
+	splats                     raySplatTree
 	tiles                      rayTiles
 	warned                     bool
 	buffer                     gfx.BufferID
@@ -157,6 +169,64 @@ func (c *rayCoverage) lightTables(r *Renderer, reset bool) error {
 	return nil
 }
 
+// Non-mesh ray textures share one header per texture. Slot three
+// selects an ordinary repeating map with no virtual root.
+func (r *Renderer) rayImage(id gfx.TextureID) coverageKey {
+	var key coverageKey
+	if _, ok := r.textures[id]; ok && id != 0 {
+		key.maps[3] = id
+	}
+	return key
+}
+
+func (r *Renderer) rayCloud(id gfx.TextureID) coverageKey {
+	size := r.splatSort.clouds[id]
+	return coverageKey{cloud: raySource{texture: id, words: size.words, revision: size.revision}}
+}
+
+// Check sparse reuse or register textures outside the mesh table.
+func (r *Renderer) rayImages(p *gfx.FramePacket, register bool) bool {
+	c := &r.rt.coverage
+	dirty := c.splats.changed(p)
+	add := func(key coverageKey) {
+		if key.maps[3] == 0 && key.cloud.words == 0 {
+			return
+		}
+		dirty = dirty || c.headers[key] == 0
+		if !register {
+			return
+		}
+		if c.active == nil {
+			c.active = make(map[coverageKey]uint32)
+		}
+		if _, seen := c.active[key]; !seen {
+			c.active[key] = c.headers[key]
+			c.keys = append(c.keys, key)
+		}
+	}
+	for i := range p.Portals {
+		if p.Portals[i].Distortion > 0 {
+			add(r.rayImage(p.Portals[i].Normal))
+		}
+	}
+	for i := range p.Looks {
+		if p.Looks[i].Blend != gfx.ParticleUnseen {
+			add(r.rayImage(p.Looks[i].Texture))
+		}
+	}
+	if len(r.splatSort.clouds) > 0 {
+		var last gfx.TextureID
+		for i := range p.Billboards {
+			id := p.Billboards[i].PackedCloud
+			if id != 0 && id != last {
+				add(r.rayCloud(id))
+				last = id
+			}
+		}
+	}
+	return dirty
+}
+
 func (r *Renderer) uploadCoverage(p *gfx.FramePacket) error {
 	s := &r.rt
 	c := &s.coverage
@@ -172,6 +242,9 @@ func (r *Renderer) uploadCoverage(p *gfx.FramePacket) error {
 			part := &s.meshes[in.Mesh].parts[in.Submesh]
 			key.spectrum = m.spectrum
 			key.film = m.film
+			key.filmTile = m.filmTile
+			key.glints = m.glints
+			key.tissue = m.tissue
 			if m.mask || m.blend {
 				key.threshold = max(0, m.cutoff)
 				if m.blend {
@@ -179,6 +252,9 @@ func (r *Renderer) uploadCoverage(p *gfx.FramePacket) error {
 					key.glass = m.glass
 				}
 				key.texture = m.maps.BaseColorTex
+				if m.opacity == impostorSuffix && m.rayMaps.BaseColor != 0 {
+					key.texture = m.rayMaps.BaseColor
+				}
 				s.inst[i].Offsets[2] = math.Float32bits(m.base[3] * in.Color[3])
 			}
 			key.maps = [5]gfx.TextureID{m.rayMaps.BaseColor, m.rayMaps.Emissive, m.rayMaps.MetallicRoughness, m.rayMaps.Normal, m.rayMaps.Occlusion}
@@ -190,7 +266,7 @@ func (r *Renderer) uploadCoverage(p *gfx.FramePacket) error {
 				key.uv1 = m.rayMaps.UV1
 				key.part = part
 			}
-			if len(part.uv) > 0 && key.maps != ([5]gfx.TextureID{}) {
+			if len(part.uv) > 0 && (key.maps != ([5]gfx.TextureID{}) || key.filmTile != nil || key.glints[4] > 0) {
 				key.part = part
 			}
 		}
@@ -203,8 +279,13 @@ func (r *Renderer) uploadCoverage(p *gfx.FramePacket) error {
 		}
 		c.keys = append(c.keys, key)
 	}
+	// Append non-mesh texture headers after the TLAS slots. These use
+	// the same filtered tiles and neural models as normal-mapped meshes.
+	instances := len(c.keys)
+	dirty = r.rayImages(p, true) || dirty
 	if dirty || len(c.active) != len(c.headers) {
-		if !c.pack(s.alpha, r.cullLimit()) || !c.packNeural(r.neural.resident, r.cullLimit()) {
+		if !c.pack(s.alpha, r.cullLimit()) || !c.packNeural(r.neural.resident) || !c.splats.pack(c, r, p) {
+			c.retry = true
 			if !c.warned {
 				r.log.Warn("render: ray coverage exceeds storage buffer limit, using rasterization")
 				c.warned = true
@@ -237,7 +318,7 @@ func (r *Renderer) uploadCoverage(p *gfx.FramePacket) error {
 		c.headers, c.active = c.active, c.headers
 		clear(c.active)
 	}
-	for i, key := range c.keys {
+	for i, key := range c.keys[:instances] {
 		s.inst[i].Offsets[3] = c.headers[key]
 	}
 	return nil
@@ -259,6 +340,15 @@ func (c *rayCoverage) pack(alpha map[gfx.TextureID]rayAlpha, limit uint64) bool 
 		}
 		if k.film[0] > 0 {
 			size += 12
+		}
+		if k.filmTile != nil {
+			size += 4
+		}
+		if k.glints[0] > 0 {
+			size += uint64(len(k.glints)) * 4
+		}
+		if k.tissue != ([4]float32{}) {
+			size += uint64(len(k.tissue)) * 4
 		}
 		if images[k.texture] == 0 {
 			size += uint64(len(alpha[k.texture].pixels))
@@ -302,8 +392,20 @@ func (c *rayCoverage) pack(alpha map[gfx.TextureID]rayAlpha, limit uint64) bool 
 		}
 		c.active[k] = uint32(len(c.data) / 4)
 		flags := uint32(k.uv1)
+		if k.glints[0] > 0 {
+			flags |= 1 << 20
+		}
+		if k.tissue != ([4]float32{}) {
+			flags |= 1 << 19
+		}
 		if k.film[0] > 0 {
 			flags |= 1 << 23
+		}
+		if k.filmTile != nil {
+			flags |= 1 << 22
+			if k.filmTile.second {
+				flags |= 1 << 21
+			}
 		}
 		if k.spectrum != nil {
 			flags |= k.spectrum.flags
@@ -340,37 +442,44 @@ func (c *rayCoverage) pack(alpha map[gfx.TextureID]rayAlpha, limit uint64) bool 
 				c.data = binary.LittleEndian.AppendUint32(c.data, math.Float32bits(v))
 			}
 		}
+		if k.filmTile != nil {
+			c.data = binary.LittleEndian.AppendUint32(c.data, 0)
+		}
+		if k.glints[0] > 0 {
+			for _, v := range k.glints {
+				c.data = binary.LittleEndian.AppendUint32(c.data, math.Float32bits(v))
+			}
+		}
+		if k.tissue != ([4]float32{}) {
+			for _, v := range k.tissue {
+				c.data = binary.LittleEndian.AppendUint32(c.data, math.Float32bits(v))
+			}
+		}
 	}
 	return true
 }
 
 // A high-bit offset names compressed model words instead of an RGBA tile
 // or an alpha plane. Multiple submeshes and cutouts share the same words.
-func (c *rayCoverage) packNeural(maps map[gfx.TextureID]residentNeural, limit uint64) bool {
+func (c *rayCoverage) packNeural(maps map[gfx.TextureID]residentNeural) bool {
 	if len(maps) == 0 {
 		return true
 	}
-	seen := make(map[gfx.TextureID]uint32)
 	for k, h := range c.active {
 		for j, id := range k.maps {
 			m, ok := maps[id]
 			if !ok {
 				continue
 			}
-			at := seen[id]
-			if at == 0 {
-				if len(m.ray) == 0 || uint64(len(c.data))+uint64(len(m.ray)) > min(limit, uint64(math.MaxInt), uint64(math.MaxUint32)) {
-					return false
-				}
-				at = uint32(len(c.data)/4) | 1<<31
-				c.data = append(c.data, m.ray...)
-				seen[id] = at
+			if len(m.words) == 0 {
+				return false
 			}
+			at := m.base | 1<<31
 			header := c.data[h*4:]
 			putU32(header[(7+j)*4:], at)
 			if j == 0 && k.texture == id && m.alpha {
 				putU32(header[8:], at)
-				copy(header[12:20], m.ray[4:12])
+				copy(header[12:20], m.words[4:12])
 			}
 		}
 	}

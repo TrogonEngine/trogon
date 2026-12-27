@@ -40,6 +40,11 @@ struct QuadOut {
 #endif
 };
 
+#include "gaussian_depth.wgsl"
+#ifdef LIT
+#include "gaussian_material.wgsl"
+#endif
+
 // flipbook fills a particle's frames from the look's settings (see
 // particle_scene.wgsl) at its age, seconds and seed.
 fn flipbook(out: ptr<function, QuadOut>, look: u32, life: vec3<f32>) {
@@ -75,7 +80,11 @@ fn splat_axis(clip: vec4<f32>, axis: vec3<f32>) -> vec2<f32> {
 #ifdef PLY_PACKED
 #include "packed_splat.wgsl"
 @vertex
-fn vs_main(@builtin(vertex_index) i:u32,@location(0) idx:u32)->QuadOut {
+fn vs_main(@builtin(vertex_index) i:u32,@location(0) idx:u32,
+#ifdef PLY_TILE
+           @location(1) tile:vec3<f32>,
+#endif
+           )->QuadOut {
     let bounds=ply(0u);
     let base=ply(1u);
     let chunk=4u+(idx/256u)*bounds;
@@ -90,10 +99,15 @@ fn vs_main(@builtin(vertex_index) i:u32,@location(0) idx:u32)->QuadOut {
     let half_size=scale.xy;
     let right=ply_rotate(q,vec3<f32>(1.0,0.0,0.0));
     let up=ply_rotate(q,vec3<f32>(0.0,1.0,0.0));
+#ifdef PLY_TILE
+    let params=vec4<f32>(scale.z,tile);
+    let shading=GAUSSIAN_SPLAT|0x20000000u;
+#else
     let params=vec4<f32>(scale.z,0.0,0.0,0.0);
+    let shading=GAUSSIAN_SPLAT;
+#endif
     let life=vec3<f32>(0.0);
     let spin=0.0;
-    let shading=GAUSSIAN_SPLAT;
     let look=0u;
 #else
 @vertex
@@ -144,9 +158,46 @@ fn vs_main(@builtin(vertex_index) i: u32, @location(0) center: vec3<f32>,
         flipbook(&out, look - 1u, life);
     }
     if ((shading & GAUSSIAN_SPLAT) != 0u) {
+        let tiled = (shading&0x20000000u)!=0u;
+        var vertex = corner;
+        if tiled {
+            let pixel = params.yz + (corner*vec2<f32>(0.5,-0.5)+0.5)*params.w;
+            vertex = min(pixel,frame.viewport.xy)*vec2<f32>(2.0,-2.0)*frame.viewport.zw+vec2<f32>(-1.0,1.0);
+        }
         let center_clip = frame.view_proj*vec4<f32>(center,1.0);
-        out.clip = vec4<f32>(0.0,0.0,-1.0,1.0);
-        if center_clip.w <= 0.00001 {return out;}
+        let forward = cross(right,up);
+        let eye = (frame.view*vec4<f32>(center,1.0)).xyz;
+        let basis = mat3x3<f32>(frame.view[0].xyz,frame.view[1].xyz,frame.view[2].xyz);
+        let radii = max(vec3<f32>(half_size,params.x),vec3<f32>(1e-12));
+        out.world = center;
+        out.right = (basis*right)/radii.x;
+        out.up = (basis*up)/radii.y;
+        out.frames = vec4<f32>((basis*forward)/radii.z,color.a);
+        out.extra = 0u;
+        out.frame_size.w = 0.0;
+#ifdef LIT
+        if (shading&0x800000u)!=0u {
+            out.extra=2u;
+            out.frame_size=vec4<f32>(life,0.0);
+            out.lod=spin;
+        }
+#endif
+        let w = transpose(frame.view_proj)[3].xyz;
+        let reach = 3.0*length(vec3<f32>(dot(w,right),dot(w,up),dot(w,forward))*radii);
+        // The linear projection is singular at the eye. Gradually switch
+        // to ray integration and clip its support to the viewport.
+        let exact = smoothstep(0.16,0.32,reach/max(center_clip.w,1e-10));
+        out.life = vec4<f32>(eye,exact);
+        if center_clip.w<=reach+0.00001 {
+#ifdef PARTICLE_MOTION
+            out.prior_clip=vec4<f32>(0.0);
+#endif
+            out.local = vec2<f32>(0.0);
+            out.life.w = 1.0;
+            out.clip = vec4<f32>(vertex,1.0,1.0);
+            if center_clip.w+reach<=0.0 { out.clip.z=-1.0; }
+            return out;
+        }
         let x = splat_axis(center_clip,right*half_size.x);
         let y = splat_axis(center_clip,up*half_size.y);
         let z = splat_axis(center_clip,cross(right,up)*params.x);
@@ -163,11 +214,33 @@ fn vs_main(@builtin(vertex_index) i: u32, @location(0) center: vec3<f32>,
         // Cholesky factor of the screen covariance maps a unit disc to
         // the projected ellipse without singular eigenvector cases.
         let a = sqrt(xx+0.3);
-        let span = 3.0*vec2<f32>(a*corner.x,(xy*corner.x+sqrt(blurred)*corner.y)/a);
-        out.clip = center_clip+vec4<f32>(span*2.0*frame.viewport.zw*center_clip.w,0.0,0.0);
-        out.world = center;
-        out.right = right;
-        out.up = up;
+        var span = 3.0*vec2<f32>(a*corner.x,(xy*corner.x+sqrt(blurred)*corner.y)/a);
+        let mid = center_clip.xy/center_clip.w;
+        if exact>0.0 || tiled {
+            if !tiled {
+                let extent = 3.0*sqrt(vec2<f32>(xx,yy)+0.3)*(center_clip.w/(center_clip.w-reach));
+                vertex = clamp(mid+corner*extent*2.0*frame.viewport.zw,vec2<f32>(-1.0),vec2<f32>(1.0));
+            }
+            span = (vertex-mid)*0.5*frame.viewport.xy;
+            let u = span.x/a;
+            out.local = vec2<f32>(u,(span.y*a-xy*u)/sqrt(blurred))/3.0;
+        } else {
+            vertex = mid+span*2.0*frame.viewport.zw;
+        }
+        // Depth is tested by integrating up to the opaque hit in the fragment.
+#ifdef PARTICLE_MOTION
+        if old_spin.y>0.0 {
+            // Recover the conditional mean in local sigma coordinates.
+            // The previous shape moves that same point, including twist
+            // and scale changes that a rectangular sprite would miss.
+            let weight = vec2<f32>((yy+0.3)*span.x-xy*span.y,
+                                   (xx+0.3)*span.y-xy*span.x)/blurred;
+            let local = (row_x*weight.x+row_y*weight.y)*vec3<f32>(old_size,old_spin.x);
+            let previous = old_center+old_right*local.x+old_up*local.y+cross(old_right,old_up)*local.z;
+            out.prior_clip=frame.motion_previous*vec4<f32>(previous,1.0);
+        }
+#endif
+        out.clip = vec4<f32>(vertex,1.0,1.0);
         return out;
     }
     if (dot(right, right) > 0.0) {
@@ -179,6 +252,15 @@ fn vs_main(@builtin(vertex_index) i: u32, @location(0) center: vec3<f32>,
         quad_lod(&out, frame.view * vec4<f32>(center, 1.0), (frame.view * vec4<f32>(right * half_size.x, 0.0)).xyz,
             (frame.view * vec4<f32>(up * half_size.y, 0.0)).xyz);
         return out;
+    }
+    if ((shading&0x20000000u)!=0u && spin<=-64.0) {
+        let packed=u32(-spin-64.0);
+        let start=f32(packed/4095u)/4094.0;
+        let end=f32(packed%4095u)/4094.0;
+        let offset=(1.0-end)*out.frame_size.y;
+        out.frames.y+=offset;
+        out.frames.w+=offset;
+        out.frame_size.y*=max(0.0,end-start);
     }
     let eye = frame.view * vec4<f32>(center, 1.0);
     var x = vec2<f32>(cos(spin), sin(spin));
@@ -289,11 +371,8 @@ fn particle_light(world: vec3<f32>, n: vec3<f32>, scatter: f32, probe: u32, pos:
     }
     var sum = textureSampleLevel(env_irradiance, clamp_sampler, n, layer, 0.0).rgb * intensity;
     if (frame.gi_min.w > 0.5) {
-        let out = max(max(frame.gi_min.xyz - world, world - frame.gi_max.xyz), vec3<f32>(0.0));
-        let inside = clamp(1.0 - length(out) * 2.0, 0.0, 1.0);
-        if (inside > 0.0) {
-            sum = mix(sum, gi_irradiance(world, n), inside);
-        }
+        let gi = gi_irradiance(world, n);
+        sum = mix(sum, gi.rgb, gi.w);
     }
     let view_dist = -(frame.view * vec4<f32>(world, 1.0)).z;
     let spin = shadow_spin(pos);
@@ -392,10 +471,12 @@ fn fs_main(in: QuadOut) -> @location(0) vec4<f32> {
     let premultiplied = ((in.shading >> 30u) & 1u) == 1u;
     var alpha = s.color.a;
     if ((in.shading & GAUSSIAN_SPLAT) != 0u) {
-        let d2=dot(in.local,in.local);
-        if d2>1.0 {discard;}
-        alpha=min(0.999,in.color.a*exp(-4.5*d2));
+        alpha = splat_visibility(in);
+        if alpha<=0.0 {discard;}
         color=in.color.rgb;
+#ifdef LIT
+        if in.extra==2u {color=splat_material(in);}
+#endif
     }
     if (in.frame_size.w > 0.0) {
         // Soft: fade out over the soft distance in front of the scene.
@@ -407,9 +488,34 @@ fn fs_main(in: QuadOut) -> @location(0) vec4<f32> {
             color = color * fade;
         }
     }
+#ifdef PARTICLE_MEASURE
+    // Count surviving fragments, including a premultiplied glow with
+    // energy but no extinction. The pass uses the scene depth test.
+    if alpha<=0.0 && (!premultiplied || all(color<=vec3<f32>(0.0))) { discard; }
+    return vec4<f32>(1.0);
+#else
 #ifdef PARTICLE_MOTION
+#ifdef EFFECT_GUIDE
+    let a=clamp(alpha,0.0,1.0);
+    let energy=max(dot(color,scene_luma()),0.0)*select(a,1.0,premultiplied);
+    let weight=max(a,energy/(1.0+energy));
+    if weight<0.001 {discard;}
+    var signal=log2(1.0+energy);
+    var velocity=vec2<f32>(0.0);
+    if in.prior_clip.w>0.0 {
+        let stable=in.clip.xy*frame.viewport.zw*vec2<f32>(2.0,-2.0)+vec2<f32>(-1.0,1.0)-frame.temporal_jitter.xy;
+        velocity=in.prior_clip.xy/in.prior_clip.w-stable;
+    } else {
+        signal=-1.0-signal;
+    }
+    return vec4<f32>(velocity*weight,signal*weight,weight);
+#else
     if (alpha<0.25) {discard;}
-    let tag=clamp(sqrt(in.clip.z),0.0001,0.999);
+    var tag=clamp(sqrt(in.clip.z),0.0001,0.999);
+    if (in.shading & GAUSSIAN_SPLAT)!=0u {
+        let center=frame.view_proj*vec4<f32>(in.world,1.0);
+        tag=sqrt(clamp(center.z/max(0.00001,center.w),0.00000001,0.998));
+    }
 #ifdef WEIGHTED_MOTION
     let coverage=clamp(alpha,0.0,1.0);
     let density=-log(max(1.0-coverage,0.00001));
@@ -423,6 +529,7 @@ fn fs_main(in: QuadOut) -> @location(0) vec4<f32> {
     return vec4<f32>((prior_ndc.xy-now)*coverage,density,coverage);
 #else
     return vec4<f32>(prior_ndc.xy-now,prior_ndc.z,tag);
+#endif
 #endif
 #else
 #ifdef TROGON_LIGHT_EXTRAS
@@ -447,5 +554,6 @@ fn fs_main(in: QuadOut) -> @location(0) vec4<f32> {
     }
     // Adding ignores the output's alpha: bit 31 applies it here.
     return vec4<f32>(color * select(1.0, alpha, additive), alpha);
+#endif
 #endif
 }

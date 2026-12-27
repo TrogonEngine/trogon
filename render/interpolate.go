@@ -1,12 +1,27 @@
 package render
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 const interpolateShader = "trogon.interpolate"
+
+// FrameGenerationUnavailable reports a provider decline since the most
+// recent installation. Real images and the upscaler remain available.
+func (r *Renderer) FrameGenerationUnavailable() bool { return r.generationLost }
+
+// Only an explicit decline from a generation operation is recoverable.
+// Never hide an upscaler, device or command validation error.
+func (r *Renderer) declineGeneration(err error) bool {
+	if !errors.Is(err, gfx.ErrUnsupported) && !errors.Is(err, errors.ErrUnsupported) {
+		return false
+	}
+	r.generationLost = true
+	return true
+}
 
 // InterpolateView renders the midpoint between the last two successful
 // temporal frames. The texture uses RGBA8 sRGB for SDR or the view’s HDR format,
@@ -22,7 +37,7 @@ func (r *Renderer) InterpolateView(i int) (id gfx.TextureID, ok bool, err error)
 	}
 	t := &r.views[i]
 	h := &t.taa
-	if !r.temporal() || h.last.age == 0 || h.last.frame != r.stats.Frames {
+	if r.generationLost || !r.temporal() || h.last.age == 0 || h.last.frame != r.stats.Frames {
 		return 0, false, nil
 	}
 	if h.generatedFrame == h.last.frame {
@@ -71,8 +86,12 @@ func (r *Renderer) InterpolateView(i int) (id gfx.TextureID, ok bool, err error)
 	c.Reset()
 	if r.adapter.Generate != nil {
 		d := h.adapterFrame
+		d.SceneLinear, d.Exposure, d.PreExposure, d.AutoExposure = false, 0, 0, 0
 		d.Scene, d.Previous, d.Output, d.OutputFormat, d.InputGroup = latest.color, h.frames[h.write].color, h.generated, format, latest.pair
 		if err := encodeAdapter(c, r.adapter.Generate, d); err != nil {
+			if r.declineGeneration(err) {
+				return 0, false, nil
+			}
 			return 0, false, err
 		}
 	} else {

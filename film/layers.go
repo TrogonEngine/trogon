@@ -52,6 +52,20 @@ type exrLayers struct {
 
 func extraLayers(f *render.ReferenceFrame) (exrLayers, error) {
 	var out exrLayers
+	if f.Confidence != nil {
+		if len(f.Confidence) != len(f.Pixels) {
+			return out, fmt.Errorf("film: invalid confidence dimensions")
+		}
+		out.channels = append(out.channels, "Variance.R", "Variance.G", "Variance.B", "EffectiveSamples")
+	}
+	if f.Passes != nil {
+		if len(f.Passes) != len(f.Pixels) {
+			return out, fmt.Errorf("film: invalid light pass dimensions")
+		}
+		for _, name := range []string{"MeshEmission", "Environment", "Scattering", "PhotonGather"} {
+			out.channels = append(out.channels, name+".R", name+".G", name+".B")
+		}
+	}
 	if len(f.LightLayers) > 0 {
 		used := map[string]bool{"Other": true}
 		for _, layer := range f.LightLayers {
@@ -86,11 +100,19 @@ func extraLayers(f *render.ReferenceFrame) (exrLayers, error) {
 			ids := make([]uint32, len(f.Instances)+1)
 			seen := make(map[uint32]string)
 			manifest := make(map[string]string)
+			labels := make(map[string]string)
 			for i, in := range f.Instances {
 				name := fmt.Sprintf("object_%d", i+1)
 				switch {
 				case kind == 1:
 					name = fmt.Sprintf("material_%d", in.Material)
+					if mat, ok := f.Materials[in.Material]; ok && mat.AssetID != [16]byte{} {
+						name = mat.AssetID.String()
+						if prev, seen := labels[name]; seen && prev != mat.Label {
+							return out, fmt.Errorf("film: conflicting labels for material %s", name)
+						}
+						labels[name] = mat.Label
+					}
 				case in.Entity != [16]byte{}:
 					name = in.Entity.String()
 				case in.MotionID != 0:
@@ -106,6 +128,13 @@ func extraLayers(f *render.ReferenceFrame) (exrLayers, error) {
 				seen[id] = name
 			}
 			out.ids[kind] = ids
+			if len(labels) > 0 {
+				names, err := json.Marshal(labels, json.Deterministic(true))
+				if err != nil {
+					return out, err
+				}
+				out.attributes = append(out.attributes, [2]string{"trogonMaterialLabels", string(names)})
+			}
 			b, err := json.Marshal(manifest, json.Deterministic(true))
 			if err != nil {
 				return out, err
@@ -123,6 +152,23 @@ func extraLayers(f *render.ReferenceFrame) (exrLayers, error) {
 
 func (out *exrLayers) sample(f *render.ReferenceFrame, pixel int) {
 	dst := out.values
+	if f.Confidence != nil {
+		c := f.Confidence[pixel]
+		for k, v := range c.Variance {
+			dst[k] = math.Float32bits(v)
+		}
+		dst[3] = math.Float32bits(c.Effective)
+		dst = dst[4:]
+	}
+	if f.Passes != nil {
+		b := f.Passes[pixel]
+		for _, color := range [4][3]float32{b.PrimaryMesh.Add(b.SecondaryMesh), b.Environment, b.Scattering, b.PhotonGather} {
+			for i, v := range color {
+				dst[i] = math.Float32bits(v)
+			}
+			dst = dst[3:]
+		}
+	}
 	if len(f.LightLayers) > 0 {
 		rest := f.Pixels[pixel].Beauty()
 		for _, layer := range f.LightLayers {

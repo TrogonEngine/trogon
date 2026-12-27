@@ -76,7 +76,26 @@ fn path_forget(px: vec2<i32>) {
 }
 
 fn path_open(k: u32, p: vec3<f32>, u: vec2<f32>) -> bool {
-    return any(path_light_visibility(k, p, u, 0.0, vec3<f32>(0.0)) > vec3<f32>(0.0001));
+    // Only reject fully blocked candidates. Evaluate the spectral
+    // transmittance once, on the selected sample in cs_direct.
+    if (rt_lights[k].color_shadow.w < 0.0) { return true; }
+    let beam = path_light_point(k, p, u) - p;
+    let extent = length(beam);
+    if (extent <= 0.002) { return true; }
+    let d = beam / extent;
+    let reach = extent - 0.001;
+    let mask = shadow_mask(k);
+    let opaque = (rt_coverage[0] & 1u) == 0u;
+    var distance = 0.0;
+    for (var layer = 0u; layer < 24u && distance < reach; layer++) {
+        let h = raw_trace(p+d*distance, d, reach-distance, opaque && mask == 0u);
+        if (!h.hit) { break; }
+        if (!excluded_blocker(h, mask) && !ref_shadowless(h)) {
+            if (opaque || (ref_glass(h) == 0u && hit_coverage(h).x >= 1.0)) { return false; }
+        }
+        distance = past_hit(distance+h.t);
+    }
+    return true;
 }
 
 // The surface as kept for later frames. This frame's samples are weighed
@@ -87,11 +106,11 @@ fn path_gray_lobes(s: PathSurface, p: vec3<f32>, eye: vec3<f32>) -> PathLobes {
 }
 
 fn path_resample(full: PathLobes, p: vec3<f32>, px: vec2<i32>, z: f32) -> PathPick {
-    let upx = vec2<u32>(px);
+    let upx = vec2<u32>(path_global(px));
     let seed = 16384u;
     if (path_word(11u) == 0u) { return PathPick(0u, vec2<f32>(0.0), 0.0); }
     let here = path_surface(path_at(path_surfaces(false), 3u, px));
-    let s = path_gray_lobes(here, p, path_eye(false));
+    let s = path_gray_lobes(here, p, path_origin(px, false));
     var pick = path_candidates(s, p, upx, seed + 5u, PATH_CANDIDATES);
     var seen = pick.weight > 0.0;
     if (seen && !path_open(pick.light, p, pick.point)) {
@@ -120,7 +139,7 @@ fn path_resample(full: PathLobes, p: vec3<f32>, px: vec2<i32>, z: f32) -> PathPi
             }
             if (any(q < vec2<i32>(0)) || any(q >= old_size)) { continue; }
             let there = path_surface(path_at(path_surfaces(true), 3u, q));
-            if (there.z <= 0.0 || abs(there.z - old.z) > 0.1 * old.z || there.kind != PATH_OPAQUE || dot(there.n, here.n) < 0.9 || abs(there.rough - here.rough) > 0.25) { continue; }
+            if (there.z <= 0.0 || abs(there.z - old.z) > 0.1 * path_scale(old.z, true) || there.kind != PATH_OPAQUE || dot(there.n, here.n) < 0.9 || abs(there.rough - here.rough) > 0.25) { continue; }
             let at = path_at(path_reservoirs(true), 2u, q);
             let tag = path_word(at);
             let m = f32((tag >> 12u) & 255u);
@@ -154,10 +173,10 @@ fn path_resample(full: PathLobes, p: vec3<f32>, px: vec2<i32>, z: f32) -> PathPi
             if (share[j] <= 0.0) { continue; }
             if (j != source) {
                 let there = path_surface(path_at(path_surfaces(true), 3u, near[j]));
-                let away = path_eye(true);
+                let away = path_origin(near[j], true);
                 let ray = path_ray(vec2<f32>(near[j]), true);
                 let v = -normalize(ray);
-                let q = away + ray * there.z + (there.n + v) * (0.0004 * there.z + 0.0005);
+                let q = away + ray * there.z + (there.n + v) * (0.0004 * path_scale(there.z, true) + 0.0005);
                 if (path_worth(path_gray_lobes(there, q, away), pick.light, q) <= 0.0) { continue; }
                 if (!path_open(pick.light, q, pick.point)) { continue; }
             }

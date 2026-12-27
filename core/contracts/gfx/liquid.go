@@ -9,6 +9,10 @@ type LiquidID uint64
 // and counted in [LiquidStats].
 const MaxLiquids = 4
 
+// AdaptiveReflectionSamples selects one, four or eight liquid reflection
+// samples per pixel according to the reflected footprint and scene contrast.
+const AdaptiveReflectionSamples = -1
+
 // Liquid draws a liquid where its simulation put it, as one smooth surface
 // that bends, dims and mirrors the light. Zero fields are those of water.
 type Liquid struct {
@@ -24,6 +28,9 @@ type Liquid struct {
 	Color   mgl32.Vec3
 	// Roughness blurs what the surface mirrors. 0 is .06.
 	Roughness float32
+	// ReflectionSamples selects 1, 4, 8 or [AdaptiveReflectionSamples].
+	// Zero uses one. Higher counts resolve thin features in reflections.
+	ReflectionSamples int
 }
 
 // LiquidStats count the liquids of the last frame.

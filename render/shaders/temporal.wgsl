@@ -66,7 +66,7 @@ fn silhouette(p:vec2<i32>, last:vec2<i32>, uv:vec2<f32>, depth:f32, old:vec4<f32
     if front-back<=0.12*front {return single;}
     if old.w>0.0 && old.w<1.0 {return single;}
     let v = textureLoad(taa_motion,nearest,0);
-    if v.w!=1.0 || v.z<0.0 || v.z>1.0 {return single;}
+    if v.w<1.0 || v.z<0.0 || v.z>1.0 {return single;}
     // A larger displacement exposes whole pixels behind the moving part.
     // Reuse neither its velocity nor its coverage on those pixels.
     if length(v.xy*frame.output_size.xy*0.5)>2.0 {return single;}

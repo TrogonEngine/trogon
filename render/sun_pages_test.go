@@ -105,4 +105,14 @@ func TestVulkanSunPageWind(t *testing.T) {
 	if !bytes.Equal(changed, s.draw().Pix) {
 		t.Fatal("wind shadow did not match complete redraw")
 	}
+	s.r.cfg.NoShadowCache = false
+	p.Environment.Wind.Shelters[0] = gfx.WindShelter{Center: mgl32.Vec3{-3, 5, -1}, Half: mgl32.Vec3{.2, 3, 2}}
+	sheltered := s.draw().Pix
+	if bytes.Equal(changed, sheltered) {
+		t.Error("shelter failed to move the shadow")
+	}
+	s.r.cfg.NoShadowCache = true
+	if !bytes.Equal(sheltered, s.draw().Pix) {
+		t.Error("sheltered shadow differed on full redraw")
+	}
 }

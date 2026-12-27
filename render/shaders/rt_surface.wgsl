@@ -29,26 +29,53 @@ fn ray_map(h: Hit, field: u32, mask: u32) -> vec3<f32> {
     let start = rt_coverage[header+field];
     if (start == 0u) { return vec3<f32>(1.0); }
     let uv = surface_uv(h, header, mask);
+    return ray_texture(start,uv,field==7u && (rt_coverage[header+6u]&0x80000000u)!=0u).rgb;
+}
+
+// Share the inference call site across channels. Some shader targets
+// inline every call into the entry point, including each ray bounce.
+struct RayMaps {
+    base:vec3<f32>, mr:vec3<f32>, glow:vec3<f32>, occlusion:f32, normal_xy:vec2<f32>,
+};
+fn ray_maps(h:Hit,mask:u32)->RayMaps{
+    let one=vec3<f32>(1.0);
+    var maps=RayMaps(one,one,one,1.0,vec2<f32>(0.5));
+    if rt_instances[h.inst].offsets.w==0u {return maps;}
+    for(var i=0u;i<5u;i++){
+        let bit=1u<<i;
+        if (bit&mask)==0u {continue;}
+        let field=select(select(i+8u,7u,i==0u),8u,i==4u);
+        let color=ray_map(h,field,bit);
+        if i==0u {maps.base=color;}
+        if i==1u {maps.mr=color;}
+        if i==2u {maps.normal_xy=color.xy;}
+        if i==3u {maps.occlusion=color.r;}
+        if i==4u {maps.glow=color;}
+    }
+    return maps;
+}
+
+fn ray_texture(start:u32,uv:vec2<f32>,clamped:bool)->vec4<f32>{
     let neural=(start&0x80000000u)!=0u;
     let model=start&0x7fffffffu;
     var size=vec2<u32>(128u);
-    if neural {size=vec2<u32>(rt_coverage[model+1u],rt_coverage[model+2u]);}
+    if neural {size=vec2<u32>(model_word(model+1u),model_word(model+2u));}
     var st=fract(uv)*vec2<f32>(size)-0.5;
-    if (field==7u && (rt_coverage[header+6u]&0x80000000u)!=0u){
+    if clamped {
         st=clamp(uv*128.0-0.5,vec2<f32>(0.0),vec2<f32>(127.0));
     }
     let p=vec2<u32>(vec2<i32>(floor(st))+vec2<i32>(size));
-    var color=vec3<f32>(0.0);
+    var color=vec4<f32>(0.0);
     for(var i=0u;i<4u;i++){
         let d=vec2<u32>(i%2u,i/2u);
         let w=1.0-abs(fract(st)-vec2<f32>(d));
         let q=(p+d)%size;
-        var c:vec3<f32>;
+        var c:vec4<f32>;
         if neural {
-            c=neural_texel(model,model+133u,(size.x+3u)/4u,q).rgb;
+            c=neural_texel(model,model+133u,(size.x+3u)/4u,q);
         }else{
-            let v=unpack4x8unorm(rt_coverage[start+q.y*128u+q.x]).rgb;
-            c=v*v;
+            let v=unpack4x8unorm(rt_coverage[start+q.y*128u+q.x]);
+            c=vec4<f32>(v.rgb*v.rgb,v.a);
         }
         color+=w.x*w.y*c;
     }

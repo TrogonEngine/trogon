@@ -23,6 +23,15 @@ or `Renderer.SetAdaptiveShading` between frames. Before the opaque pass, a small
 
 A coarse tile shows less detail than there is. So each tile is shaded in full in every eighth frame, and only gets coarser right after that. It may get finer at any time.
 
+Give independently moving parts stable, unique, nonzero `Instance.MotionID`
+values. Adaptive shading compares poses in the same world origin and projects
+both bounds into the current camera. It requests full rate over the moving
+part and newly visible wall for one frame. A disappearing part also protects
+the area it uncovered. Skinned parts protect their joint bounds every frame.
+An unknown bound, such as an active morph or a dynamic mesh, conservatively
+protects the whole view. Explicit coarse material rates can still override
+the adaptive rate.
+
 The number is the error that may go unseen. In the gallery of `cmd/devicefeatures` (14 area lights, ten with shadows, the camera walks and turns, 1920x1080, RTX 3070 Ti, no anti-aliasing):
 
 | Threshold | Runs of the material | Opaque pass | GPU frame | PSNR |
@@ -39,7 +48,7 @@ Limits:
 
 - Only the opaque pass has rates. Traced light and the scene behind a portal keep the full rate.
 - Alpha masks, fading objects and materials whose shader discards keep the full rate too.
-- The motion is that of the camera. An object that moves by itself is judged as if it stood still, which is on the safe side.
+- Untagged parts use camera motion only. They can lose detail as they enter previously smooth tiles.
 - With 4x anti-aliasing the device may refuse the largest blocks and use smaller ones.
 
 ## By material

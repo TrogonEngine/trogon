@@ -21,6 +21,7 @@ type Plant struct {
 	Seed      uint32
 	Evergreen bool
 	Bend      StemBend
+	Snow      BranchSnow
 }
 
 // Step resolves the closest point on each swept path so fast actors
@@ -58,13 +59,30 @@ func (p *Plant) StepWithCurrent(dt float32, actors []Sweep, velocity mgl32.Vec2,
 // spring, summer, autumn and winter starting at 0, .25, .5 and .75.
 // Use separate instances for woody branches which should remain visible.
 func (p *Plant) Append(packet *gfx.FramePacket, year float64, limit float32) {
+	if !p.attached(year) {
+		return
+	}
+	packet.Instances = append(packet.Instances, p.leafPose(year, limit))
+}
+
+// DropYear is the instant this deciduous spray leaves the canopy.
+// Evergreen plants stay attached through every cycle.
+func (p *Plant) DropYear(cycle float64) float64 {
+	if p.Evergreen {
+		return math.Inf(1)
+	}
+	return math.Floor(cycle) + (.64 + .14*hash(int(p.Seed), 37))
+}
+
+func (p *Plant) attached(year float64) bool {
+	return p.Evergreen || year >= math.Floor(year)+.14*hash(int(p.Seed), 37) && year < p.DropYear(year)
+}
+
+func (p *Plant) leafPose(year float64, limit float32) gfx.Instance {
 	t := year - math.Floor(year)
 	inst := p.Rest
 	if !p.Evergreen {
 		rank := hash(int(p.Seed), 37)
-		if t < .14*rank || t >= .64+.14*rank {
-			return
-		}
 		spring := float32(1 - smooth(t/.24))
 		fall := float32(smooth((t - .44 - .06*rank) / .17))
 		inst.Color[0] *= 1 + .42*spring + 1.6*fall
@@ -75,6 +93,7 @@ func (p *Plant) Append(packet *gfx.FramePacket, year float64, limit float32) {
 		inst.Color[0] *= 1 - .17*winter
 		inst.Color[1] *= 1 - .20*winter
 	}
+	p.Snow.pose(&inst)
 	inst.Transform = p.Bend.Transform(inst.Transform, limit)
-	packet.Instances = append(packet.Instances, inst)
+	return inst
 }

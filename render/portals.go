@@ -13,6 +13,7 @@ import (
 
 const (
 	portalMotionShader = "trogon.portal_motion"
+	portalFocusShader  = "trogon.portal_focus"
 	portalShader       = "trogon.portal"
 	portalDepthShader  = "trogon.portal_depth"
 	portalAirShader    = "trogon.portal_air"
@@ -21,7 +22,7 @@ const (
 	// and the particles behind them agree on where they are.
 	passPortalDepth gfx.PassOrder = 181
 
-	portalStride = 10 * 16
+	portalStride = 14 * 16
 
 	// portalSkin is how far in front of a clip plane something must reach to
 	// be drawn: the other side of a doorway lies in the plane itself.
@@ -69,13 +70,17 @@ func portalVertexLayout() []gfx.VertexBufferLayout {
 
 // portalView is one extra view: what a portal shows in another view.
 type portalView struct {
-	portal int32
-	view   int32 // the view the opening is in
-	depth  uint8
-	flip   bool
-	rect   [4]float32 // the opening in that view, as fractions: left, top, width, height
-	jitter mgl32.Vec2 // the outermost view's pixel, in this one's clip space
-	root   int32
+	camera   portalCamera
+	previous *portalCamera
+	matched  bool
+	velocity bool
+	portal   int32
+	view     int32 // the view the opening is in
+	depth    uint8
+	flip     bool
+	rect     [4]float32 // the opening in that view, as fractions: left, top, width, height
+	jitter   mgl32.Vec2 // the outermost view's pixel, in this one's clip space
+	root     int32
 }
 
 // portalDraw is an opening in a view.
@@ -86,14 +91,15 @@ type portalDraw struct {
 }
 
 type portalState struct {
-	own    int        // views of the packet
-	views  []gfx.View // them, then one for each entry of extra
-	extra  []portalView
-	draws  []portalDraw // sorted by view
-	order  []int32      // the views to encode, those that others show first
-	wait   []bool       // views of the packet left out of this frame
-	queue  []portalDraw // scratch
-	pixels []float32
+	previous []portalCamera
+	own      int        // views of the packet
+	views    []gfx.View // them, then one for each entry of extra
+	extra    []portalView
+	draws    []portalDraw // sorted by view
+	order    []int32      // the views to encode, those that others show first
+	wait     []bool       // views of the packet left out of this frame
+	queue    []portalDraw // scratch
+	pixels   []float32
 
 	textured   bool // the packet has TargetTexture views
 	registered bool
@@ -174,6 +180,9 @@ func (r *Renderer) planViews(p *gfx.FramePacket) error {
 			s.registered = true
 		}
 		s.expand(r, p)
+		if r.temporal() {
+			s.matchCameras(p)
+		}
 	}
 	if watched {
 		s.hideUnseen(r, p)
@@ -613,7 +622,7 @@ func (s *portalState) upload(r *Renderer, p *gfx.FramePacket) error {
 		if q.Mirror() && q.Fresnel > 0 {
 			face = min(q.Fresnel, 1)
 		}
-		rows := [10]mgl32.Vec4{right.Vec4(round), up.Vec4(1 / orOne(q.NormalScale)), pose.Col(3).Vec3().Vec4(max(q.Distortion, 0)),
+		rows := [portalStride / 16]mgl32.Vec4{right.Vec4(round), up.Vec4(1 / orOne(q.NormalScale)), pose.Col(3).Vec3().Vec4(max(q.Distortion, 0)),
 			{}, tint.Vec4(0), q.Fallback.Vec4(face), {}}
 		if q.Normal == 0 {
 			rows[2][3] = 0
@@ -622,11 +631,21 @@ func (s *portalState) upload(r *Renderer, p *gfx.FramePacket) error {
 			e := &s.extra[int(d.shows)-s.own]
 			g := &r.views[d.shows]
 			rows[7] = mgl32.Vec4{float32(g.w), float32(g.h)}
-			if g.taa.velocity != 0 && r.temporal() && len(r.motion.batches) > 0 {
+			if e.velocity {
 				rows[7][2] = 1
 			}
 			inv := clippedProj(&s.views[d.shows]).Inv()
 			rows[8], rows[9] = inv.Row(2), inv.Row(3)
+			if e.matched {
+				// Reproject static subjects with the recorded virtual
+				// camera. Current crops on both sides cancel on the way
+				// back to the parent, just as for tracked mesh velocity.
+				view := &s.views[d.shows]
+				old := view.Proj.Mul4(e.previous.view).Mul4(view.View.Inv()).Mul4(inv)
+				rows[10], rows[11], rows[12] = old.Row(0), old.Row(1), old.Row(3)
+				rows[13] = e.previous.plane
+				rows[7][3] = 1
+			}
 			rows[3] = mgl32.Vec4{e.rect[0], e.rect[1], 1 / e.rect[2], 1 / e.rect[3]}
 			rows[4][3] = portalBlur(q.Roughness) // the shader's, once the levels are drawn
 			rows[6] = mgl32.Vec4{1, 1, 0, d.share}
@@ -684,13 +703,20 @@ func (r *Renderer) finishPortal(ctx *gfx.PassContext, t *viewTargets) error {
 		}
 	}
 	shown := &r.portals.extra[ctx.ViewIndex-r.portals.own]
-	if r.temporal() && shown.flip && shown.view == shown.root && len(r.motion.batches) > 0 {
+	root := &ctx.Packet.Views[shown.root]
+	if root.Lens.FocusDistance > 0 && root.Lens.FStop > 0 && !r.low() {
+		if err := r.portalFocus(ctx, t); err != nil {
+			return err
+		}
+	}
+	if r.temporal() && shown.matched && (len(r.motion.batches) > 0 || len(r.portals.of(ctx.ViewIndex)) > 0) {
 		if err := r.ensureVelocity(t); err != nil {
 			return err
 		}
 		if ok, err := r.drawMotionPass(ctx, t, t.taa.velocity, false, r.motion.batches, nil, nil); !ok || err != nil {
 			return err
 		}
+		shown.velocity = true
 	}
 	if portalBlur(ctx.Packet.Portals[shown.portal].Roughness) == 0 {
 		return nil
@@ -720,11 +746,12 @@ func (r *Renderer) shownGroup(t *viewTargets, q *gfx.Portal) (gfx.BindGroupID, e
 	if motion == 0 {
 		motion = r.shared.white
 	}
-	key := [3]gfx.TextureID{src, bend, motion}
+	focus := t.lens.portalInput(r)
+	key := [4]gfx.TextureID{src, bend, motion, focus}
 	if t.shown != 0 && t.shownKey == key {
 		return t.shown, nil
 	}
-	g, err := r.portalGroup(src, bend, t.depth, motion)
+	g, err := r.portalGroup(src, bend, t.depth, motion, focus)
 	if err != nil {
 		return 0, err
 	}
@@ -733,8 +760,8 @@ func (r *Renderer) shownGroup(t *viewTargets, q *gfx.Portal) (gfx.BindGroupID, e
 	return g, nil
 }
 
-func (r *Renderer) portalGroup(src, bend, depth, motion gfx.TextureID) (gfx.BindGroupID, error) {
-	b := portalPassBindings{PortalDepth: depth, PortalMotion: motion, PortalView: src, PortalBend: bend, PortalSampler: r.shared.clampSampler, PortalRepeat: r.shared.matSampler}
+func (r *Renderer) portalGroup(src, bend, depth, motion, focus gfx.TextureID) (gfx.BindGroupID, error) {
+	b := portalPassBindings{PortalDepth: depth, PortalMotion: motion, PortalFocus: focus, PortalView: src, PortalBend: bend, PortalSampler: r.shared.clampSampler, PortalRepeat: r.shared.matSampler}
 	return r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "portal", Layout: r.lay.portalPass, Entries: b.entries()})
 }
 
@@ -765,7 +792,7 @@ func (r *Renderer) encodePortals(ctx *gfx.PassContext, key gfx.PipelineKey) erro
 	}
 	if s.blank == 0 {
 		var err error
-		if s.blank, err = r.portalGroup(r.shared.white, r.shared.flatNormal, r.shared.capDepth, r.shared.white); err != nil {
+		if s.blank, err = r.portalGroup(r.shared.white, r.shared.flatNormal, r.shared.capDepth, r.shared.white, r.shared.white); err != nil {
 			return err
 		}
 	}
@@ -826,7 +853,7 @@ func (r *Renderer) setRole(t *viewTargets, role viewRole) {
 
 // portalJitter moves an extra view's samples with those of the view it ends
 // up in, whose temporal filter then also smooths the image in the opening.
-func (r *Renderer) portalJitter(p *gfx.FramePacket, f *gpuFrame, i int) {
+func (r *Renderer) portalJitter(f *gpuFrame, i int) {
 	e := &r.portals.extra[i-r.portals.own]
 	if int(e.root) >= len(r.views) {
 		return
@@ -849,11 +876,14 @@ func (r *Renderer) portalJitter(p *gfx.FramePacket, f *gpuFrame, i int) {
 	}
 	raster, undo := mgl32.Translate3D(j[0], j[1], 0), mgl32.Translate3D(-j[0], -j[1], 0)
 	f.TemporalJitter[0], f.TemporalJitter[1] = j[0], j[1]
-	if e.flip && e.view == e.root {
+	if e.matched {
 		// Use the current crop on both sides of the displacement. Its
 		// translation then cancels, even if the visible rectangle shrinks.
-		old, _ := throughPortal(&p.Portals[e.portal], h.last.view)
-		f.MotionPrevious = f.Proj.Mul4(old)
+		f.MotionPrevious = f.Proj.Mul4(e.previous.view)
+		f.PriorView = e.previous.view
+		f.PriorWind, f.PriorWindPhase = h.last.wind, h.last.phase
+		f.PriorWindPaths, f.PriorWindFlows = h.last.paths, h.last.flows
+		f.PriorWindBoxes = h.last.boxes
 	}
 	f.Proj, f.ViewProj = raster.Mul4(f.Proj), raster.Mul4(f.ViewProj)
 	f.InvProj, f.InvViewProj = f.InvProj.Mul4(undo), f.InvViewProj.Mul4(undo)
@@ -861,7 +891,7 @@ func (r *Renderer) portalJitter(p *gfx.FramePacket, f *gpuFrame, i int) {
 
 // fillRayOpenings also includes openings that only secondary rays see.
 // Each row maps world space directly into aperture coordinates in [-1,1].
-func fillRayOpenings(f *gpuFrame, openings []gfx.Portal) {
+func (renderer *Renderer) fillRayOpenings(f *gpuFrame, openings []gfx.Portal) {
 	count := 0
 	for i := range openings {
 		q := &openings[i]
@@ -883,6 +913,22 @@ func fillRayOpenings(f *gpuFrame, openings []gfx.Portal) {
 			transfer = rigidPose(q.Exit).Mul4(mgl32.Scale3D(-1, 1, -1))
 		}
 		r := &f.Openings[count]
+		face := float32(1)
+		if q.Mirror() && q.Fresnel > 0 {
+			face = min(1, q.Fresnel)
+		}
+		// Convert the raster mip footprint into a cone in world space.
+		// A cone expands from the opening, so nearby subjects stay sharp.
+		blur := float32(0)
+		if q.Roughness > 0 {
+			// The nine raster taps and bilinear mip reconstruction
+			// have an RMS width near 0.8 texels per axis. A uniform
+			// disk has an RMS width of half its radius.
+			blur = 2 * 1.6 * float32(math.Exp2(float64(portalBlur(q.Roughness)))-1) / max(1, f.Viewport[1]*mgl32.Abs(f.Proj[5]))
+		}
+		header := renderer.rt.coverage.headers[renderer.rayImage(q.Normal)]
+		r.Optics = mgl32.Vec4{face, blur, max(0, q.Distortion), 1 / orOne(q.NormalScale)}
+		r.Backing = q.Fallback.Vec4(float32(header))
 		r.Plane = n.Vec4(-n.Dot(at))
 		r.Across = x.Vec4(-x.Dot(at))
 		r.Upright = y.Vec4(-y.Dot(at))
@@ -890,6 +936,9 @@ func fillRayOpenings(f *gpuFrame, openings []gfx.Portal) {
 		r.Tint = tint.Vec4(1)
 		if q.Round {
 			r.Tint[3] = 2
+		}
+		if !q.Mirror() {
+			r.Tint[3] += 2
 		}
 		count++
 		if count == len(f.Openings) {

@@ -91,6 +91,14 @@ packet.GrassPushers = append(packet.GrassPushers, gfx.GrassPusher{ID: 1, At: shi
 
 Each cell of a square around the camera has a spring. `Swing`, `Damping` and `Recovery` set how it comes back. The renderer solves only the cells that somebody touched, on the processor, and exactly for the time that passed. So it works on every backend and at any frame rate, and costs nothing once all plants stand. The map has `Config.GrassGrid` cells a side, 256 by default: 12.5 cm each for a field of 32 m. All vertices read the same map, so the number of blades does not matter to it.
 
+Outside the active square the renderer saves the most recent displaced springs, up to one grid or 65,536 cells. They continue to recover. Returning restores their bend and speed even after an origin shift. A rewind, field resize or disabled field clears them.
+
+Use the four slots in `Environment.Wind.Shelters` to block wind downstream. Set `Instance` to a one-based packet index for the transformed mesh bounds, or fill `Center` and `Half` for a wall or ridge. Use separate boxes on either side of a doorway. The solver applies wind corridors before shelter and lateral turbulence.
+
+For one leaf per plant, keep a `surfaces.LeafCycle` and call its `Append` in place of `Plant.Append`. Set `SecondsPerYear`, horizontal `Wind` and a `Ground` sampler for terrain or water. Release captures the pose on the first sample at or past `Plant.DropYear`. Supply a leaf with its pivot at the stem and local Y normal to the blade. The instance keeps its motion identity through flight and landing.
+
+For breakable limbs, keep a `surfaces.BranchTree` with parents before their children. Call `Step` once per tick with forces in newtons at the branch tips, then `Append` at the desired detail level. Each limb has its own stiffness, yield torque, breaking torque and optional distant mesh. Debris retains descendants and settles at first ground contact of its root or tip. Use separate meshes for breakable limbs at both detail levels.
+
 In a scene, a material file has `"wind": {"bend": 0.2, "flutter": 0.02, "push": 4}`, `gfx.grass` makes the field around the camera, and `gfx.grass_pusher` goes on shins, wheels and stones.
 
 Pusher height follows the vertical motion of its centre. The shader compares each blade from root to vertex with the pusher radius and a 14 cm falloff. A bridge above the plants leaves them upright. One spring and contact height are stored per cell, so a new contact on a different floor replaces the earlier one. Ray tracing sees the plants upright.
@@ -111,6 +119,10 @@ packet.HairVolumes = append(packet.HairVolumes, gfx.HairVolume{Center: head, Rot
 `HairVolume` is a cube that must hold the head with all its hair. Let it move and turn with the head bone. `StrandShadow` 1 counts the strands as they are drawn. If one tube stands for ten hairs, 10 is right. Cards with a texture need about the share of them that is hair, times two. In a scene, the material file has `"optics": {"strand": true, "strand_shadow": 1}` and `gfx.hair_volume` goes on the head bone.
 
 Compute passes count the triangles of the hair in 64 cells a side (`Config.HairGrid`), with their skin and morph targets, and follow the light of the sun, the moon and the surroundings through them. Lamps are followed in the lit pass, with fewer steps. Solid meshes in the cube shade the hair too. The cells are counted again only when something in the cube or the light moves. For that the shadow map is asked at the side of the cube, so a hat or a wall outside still shades the hair.
+
+For each light the shader uses the volume's optical depth to separate unscattered light, one, two and three deflections and the remaining higher orders. It evaluates the remainder at its mean order while preserving its RGB energy. Repeated encounters broaden the highlight and spread the transmitted colour around the strand. The estimate assumes a common pigment along the path.
+
+When reducing strand count, keep projected coverage as well as optical depth. For example, doubling the width of half as many guide tubes keeps approximately the same coverage at the original shadow weight. Increasing only the shadow weight can leave visible gaps.
 
 This needs Vulkan, DX12 or Metal, and opaque or masked strands with the built-in surface. The table reserves four volumes initially and grows in groups of four to 16 as memory allows. The nearest heads take priority when capacity runs out. Meshes that are more than 16 times as large as the cube, and surfaces with relief, do not shade the hair in it. At 64 cells per side each additional volume costs 2 MiB.
 

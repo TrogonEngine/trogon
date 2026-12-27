@@ -116,7 +116,9 @@ func Generate(kind Finish, n int) (Set, error) {
 		}
 		norm[i*4+3] = 255
 	}
-	return Set{squareTexture(string(kind)+".colour", n, base, true), squareTexture(string(kind)+".height-rough-metal", n, packed, false), squareTexture(string(kind)+".normal", n, norm, false)}, nil
+	s := Set{squareTexture(string(kind)+".colour", n, base, true), squareTexture(string(kind)+".height-rough-metal", n, packed, false), squareTexture(string(kind)+".normal", n, norm, false)}
+	s.foldSlopes()
+	return s, nil
 }
 
 // SquareTexture builds a complete mip chain for a square RGBA8 image.

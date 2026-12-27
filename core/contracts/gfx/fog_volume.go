@@ -68,8 +68,10 @@ type FogVolumeSettings struct {
 	// Detail is spread over it, most of it near the camera.
 	Distance float32
 	// Indoors is the share of the sky's light kept out of them, 0 to 1. The
-	// lights keep their shadows, but the sky's light knows no walls.
+	// lights keep their shadows independently.
 	Indoors float32
+	// SkyOcclusion also estimates the visible sky at each lit fog cell.
+	SkyOcclusion bool
 	// Anisotropy is how much they glow toward a light behind them, -0.9 to
 	// 0.9. 0.3 to 0.6 suits mist.
 	Anisotropy float32

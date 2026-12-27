@@ -130,7 +130,8 @@ func TestGenerationDispatch(t *testing.T) {
 	v.f.GPU, v.f.Device, v.f.Width, v.f.Height = 101, 102, 300, 200
 	v.f.Index, v.f.Reset, v.f.OutWidth, v.f.OutHeight = 1, 1, 600, 400
 	var list gfx.CommandList
-	g.record(v, &list)
+	r := &Renderer{}
+	g.record(r, v, &list)
 	if len(list.NativePasses) != 1 {
 		t.Fatal("missing dispatch")
 	}
@@ -148,8 +149,12 @@ func TestGenerationDispatch(t *testing.T) {
 	}
 	api.fail = gfx.ErrUnsupported
 	v.f.Index, v.f.Reset = 2, 0
-	if record() != api.fail || !v.failed || api.last.State != 53 || api.last.Reset != 0 {
-		t.Fatal("failed context must be retired")
+	if record() != nil || !r.FrameGenerationUnavailable() || v.failed || api.last.State != 53 || api.last.Reset != 0 {
+		t.Fatal("generation loss discarded SR or failed to mark the provider")
+	}
+	v.f.Index++
+	if record() != nil || api.last.Index != 2 {
+		t.Fatal("retried unavailable generator")
 	}
 	if g.release(v) != nil || v.genState != 0 || api.last.Command != 0 || api.last.State != 53 {
 		t.Fatal("release after failure")

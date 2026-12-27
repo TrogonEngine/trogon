@@ -46,7 +46,7 @@ func checkFilteredProbeHistory(t *testing.T, backend gfx.Backend) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data := make([]byte, 96*count)
+	data := make([]byte, FilteredProbeBytes*count)
 	out, err := dev.CreateBuffer(&gfx.BufferDesc{Size: uint64(len(data)), Usage: gfx.BufferStorage | gfx.BufferCopySrc | gfx.BufferCopyDst})
 	if err != nil {
 		t.Fatal(err)
@@ -207,6 +207,36 @@ func checkFilteredProbeHistory(t *testing.T, backend gfx.Backend) {
 			}
 		}
 	}
+
+	// Five thin dividers form a pentagon around the middle probe. Each
+	// divider subtends 72 degrees and none is aligned with a grid axis.
+	one := p.Instances
+	p.Instances = nil
+	for i := range 5 {
+		part := one[0]
+		part.Transform = mgl32.HomogRotate3DY(.17 + float32(i)*2*math.Pi/5).Mul4(mgl32.Translate3D(.142, 0, 0)).Mul4(mgl32.Scale3D(.002, .4, .104))
+		p.Instances = append(p.Instances, part)
+	}
+	if _, _, err := s.ComputeFiltered(dev, out, &p, src, count, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := dev.ReadBuffer(out, 0, data); err != nil {
+		t.Fatal(err)
+	}
+	normals := map[uint32]bool{}
+	for i := range 5 {
+		pos := 48*(count+1) + 32 + i*4
+		if i == 4 {
+			pos = 96*count + 16
+		}
+		v := binary.LittleEndian.Uint32(data[pos:])
+		bits := v - 0x00800000
+		if v == 0 || normals[bits&0xfffff] || mgl32.Abs(float32(bits>>20)*(.25/1023)-.14) > .00015 {
+			t.Fatalf("divider %d: %08x", i, v)
+		}
+		normals[bits&0xfffff] = true
+	}
+	p.Instances = one
 
 	// Queue a full sweep without intermediate reads. A synchronous read
 	// must return both the lighting and the visibility of the last room.

@@ -17,7 +17,7 @@ type reconstructionBridge interface {
 }
 
 type midpointBridge interface {
-	record(*fidelityView, *gfx.CommandList)
+	record(*Renderer, *fidelityView, *gfx.CommandList)
 	release(*fidelityView) error
 	Close() error
 }
@@ -41,8 +41,11 @@ type fidelityView struct {
 	prev              [16]float32
 	hdr               bool
 	guides            gfx.BindGroupID
+	effectGroup       gfx.BindGroupID
+	effectSources     temporalPassBindings
 	surface           gfx.TextureID
 	front, frontDepth gfx.TextureID
+	back, backDepth   gfx.TextureID
 	view, projection  [16]float32
 	f                 fsr3.Frame
 	images            []gfx.TextureID
@@ -130,7 +133,8 @@ func (r *Renderer) setNativeScaler(path, symbol, name string, backend gfx.Backen
 		}
 		p.interpolate = true
 	}
-	err = p.install(TemporalAdapter{Name: name, Backend: backend, VendorID: vendor})
+	sceneLinear := r.cfg.SceneLinearReconstruction && (symbol == "dlss" || symbol == "dlssd")
+	err = p.install(TemporalAdapter{Name: name, Backend: backend, VendorID: vendor, SceneLinear: sceneLinear})
 	if err != nil && p.midpoint != nil {
 		_ = p.midpoint.Close()
 	}
@@ -180,6 +184,9 @@ func (p *fidelityProvider) install(a TemporalAdapter) error {
 		keys = append(keys, fullscreenKey(fidelityShader, 4, gfx.FormatRGBA8Unorm))
 	}
 	if p.reconstruction != nil {
+		a.EffectGuides = true
+		a.SpecularGuides = true
+		keys = append(keys, fullscreenKey(effectShader, 1, hdrFormat), fullscreenKey(effectShader, 2, p.motionFormat()))
 		for _, flag := range []uint32{8, 16, 32} {
 			keys = append(keys, fullscreenKey(fidelityShader, flag, hdrFormat))
 		}
@@ -231,9 +238,12 @@ func (v *fidelityView) release(p *fidelityProvider) error {
 		err = errors.Join(err, p.midpoint.release(v))
 	}
 	p.r.Defer(v.guides.Resource())
+	p.r.Defer(v.effectGroup.Resource())
 	p.r.Defer(v.surface.Resource())
 	p.r.Defer(v.front.Resource())
 	p.r.Defer(v.frontDepth.Resource())
+	p.r.Defer(v.back.Resource())
+	p.r.Defer(v.backDepth.Resource())
 	for _, g := range v.output {
 		p.r.Defer(g.Resource())
 	}
@@ -294,7 +304,9 @@ func (p *fidelityProvider) prepare(ctx *gfx.PassContext, t *viewTargets) (*fidel
 		if err := r.drawSurfaceBuffer(ctx, t, v.surface); err != nil {
 			return nil, err
 		}
-		v.drawFrontGuides(r, ctx, t)
+		if err := v.drawFrontGuides(r, ctx, t); err != nil {
+			return nil, err
+		}
 	}
 	if p.reconstruction != nil || p.midpoint != nil {
 		v.hdr = t.outFormat == hdrFormat || t.outFormat == gfx.FormatRGB10A2Unorm
@@ -375,7 +387,7 @@ func (v *fidelityView) allocate(p *fidelityProvider, t *viewTargets) error {
 	}
 	if p.reconstruction != nil {
 		var err error
-		for _, suffix := range []string{"diffuse", "specular", "normal-roughness", "surface"} {
+		for _, suffix := range []string{"diffuse", "specular", "normal-roughness", "auxiliary", "surface"} {
 			desc := gfx.TextureDesc{Label: "dlssd." + suffix, Width: v.f.Width, Height: v.f.Height, Format: hdrFormat, Usage: gfx.TextureRenderTarget | gfx.TextureSampled | gfx.TextureCopySrc, Tag: gfx.MemRenderTarget}
 			if suffix != "surface" {
 				desc.Usage |= gfx.TextureStorage
@@ -393,15 +405,23 @@ func (v *fidelityView) allocate(p *fidelityProvider, t *viewTargets) error {
 				v.images = append(v.images, id)
 			}
 		}
-		v.front, err = r.dev.CreateTexture(&gfx.TextureDesc{Label: "dlssd.transparent", Width: t.bw, Height: t.bh, Format: hdrFormat, Usage: gfx.TextureRenderTarget | gfx.TextureSampled | gfx.TextureCopySrc, Tag: gfx.MemRenderTarget})
+		guide := gfx.TextureDesc{Label: "dlssd.transparent", Width: t.bw, Height: t.bh, Format: hdrFormat, Usage: gfx.TextureRenderTarget | gfx.TextureSampled | gfx.TextureCopySrc, Tag: gfx.MemRenderTarget}
+		v.front, err = r.dev.CreateTexture(&guide)
 		if err != nil {
 			return err
 		}
-		v.frontDepth, err = r.dev.CreateTexture(&gfx.TextureDesc{Label: "dlssd.transparent.depth", Width: t.bw, Height: t.bh, Format: gfx.DepthFormatDefault, Usage: gfx.TextureRenderTarget, Tag: gfx.MemRenderTarget})
+		guide.Label = "dlssd.second"
+		v.back, err = r.dev.CreateTexture(&guide)
 		if err != nil {
 			return err
 		}
-		b := temporalPassBindings{TaaScene: v.surface, TaaDepth: v.depth, TaaMotion: v.front, TaaPrevious: r.shared.white}
+		// The peel shader reads the first depth via the otherwise unused
+		// depth-array binding. Only one layer is allocated.
+		v.frontDepth, err = r.dev.CreateTexture(&gfx.TextureDesc{Label: "dlssd.transparent.depth", Width: t.bw, Height: t.bh, Format: gfx.DepthFormatDefault, Usage: gfx.TextureRenderTarget | gfx.TextureSampled, Dimension: gfx.TextureDim2DArray, Layers: 1, Tag: gfx.MemRenderTarget})
+		if err != nil {
+			return err
+		}
+		b := temporalPassBindings{TaaScene: v.surface, TaaDepth: v.depth, TaaMotion: v.front, TaaPrevious: v.back}
 		v.guides, err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "dlssd.guides", Layout: r.lay.temporalPass, Entries: b.entries()})
 		if err != nil {
 			return err
@@ -440,20 +460,71 @@ func (p *fidelityProvider) draw(c *gfx.CommandList, d TemporalDispatch, flag uin
 	return nil
 }
 
-func (p *fidelityProvider) upscale(c *gfx.CommandList, d TemporalDispatch) error {
+func (p *fidelityProvider) prepareImages(c *gfx.CommandList, d TemporalDispatch) error {
 	v := p.views[d.View]
-	for i := 1; i <= 2; i++ {
-		if err := p.draw(c, d, uint32(i), v.images[i], d.InputGroup); err != nil {
+	if err := p.draw(c, d, 1, v.images[1], d.InputGroup); err != nil {
+		return err
+	}
+	if p.reconstruction == nil {
+		return p.draw(c, d, 2, v.images[2], d.InputGroup)
+	}
+	if err := p.drawAuxiliary(c, d, v); err != nil {
+		return err
+	}
+	for i, flag := range []uint32{8, 16, 32} {
+		if err := p.draw(c, d, flag, v.images[4+i], v.guides); err != nil {
 			return err
 		}
 	}
-	if p.reconstruction != nil {
-		for i, flag := range []uint32{8, 16, 32} {
-			if err := p.draw(c, d, flag, v.images[4+i], v.guides); err != nil {
-				return err
-			}
-		}
+	return nil
+}
+
+func (p *fidelityProvider) drawAuxiliary(c *gfx.CommandList, d TemporalDispatch, v *fidelityView) error {
+	r := p.r
+	b := temporalPassBindings{TaaScene: r.shared.white, TaaDepth: v.depth, TaaMotion: v.motion, TaaPrevious: d.Effects}
+	if d.Specular != 0 {
+		b.TaaScene = d.Specular
 	}
+	if d.Effects == 0 {
+		b.TaaPrevious = r.shared.white
+	}
+	if b.TaaMotion == 0 {
+		b.TaaMotion = r.shared.white
+	}
+	w, h := d.InputWidth, d.InputHeight
+	if d.Effects == 0 && d.Specular == 0 {
+		c.BeginPass(gfx.RenderPassDesc{Label: "dlssd.clear", Width: w, Height: h, Color: gfx.ColorAttachment{Target: v.images[7], Load: gfx.LoadClear}})
+		c.EndPass()
+		return p.draw(c, d, 2, v.images[2], d.InputGroup)
+	}
+	if v.effectSources != b {
+		id, err := r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "dlssd.auxiliary", Layout: r.lay.temporalPass, Entries: b.entries()})
+		if err != nil {
+			return err
+		}
+		r.Defer(v.effectGroup.Resource())
+		v.effectSources, v.effectGroup = b, id
+	}
+	ctx := &gfx.PassContext{Cmds: c, FrameGroup: d.FrameGroup}
+	for i, target := range []gfx.TextureID{v.images[7], v.images[2]} {
+		format := hdrFormat
+		if i == 1 {
+			format = p.motionFormat()
+		}
+		pipe, err := r.cache.Get(fullscreenKey(effectShader, uint32(i+1), format))
+		if err != nil {
+			return err
+		}
+		drawLayer(ctx, "dlssd.auxiliary", target, pipe, v.effectGroup, w, h)
+	}
+	return nil
+}
+
+func (p *fidelityProvider) upscale(c *gfx.CommandList, d TemporalDispatch) error {
+	if err := p.prepareImages(c, d); err != nil {
+		return err
+	}
+	v := p.views[d.View]
 	f := &v.f
 	f.Reset = 0
 	if d.Reset || f.Index == 0 {
@@ -473,6 +544,16 @@ func (p *fidelityProvider) upscale(c *gfx.CommandList, d TemporalDispatch) error
 		f.Index++
 		var err error
 		if p.reconstruction != nil {
+			f.Images[4] = uint64(images[7])
+			// The DLSSD entry point does not interpolate. Its generate
+			// word selects the auxiliary channels present in this frame.
+			f.Generate = 0
+			if d.Specular != 0 {
+				f.Generate |= 2
+			}
+			if d.Effects != 0 {
+				f.Generate |= 4
+			}
 			err = p.reconstruction.Reconstruct(f, [3]uint64{uint64(images[4]), uint64(images[5]), uint64(images[6])}, v.view, v.projection)
 		} else {
 			err = p.lib.Call(f)
@@ -481,8 +562,8 @@ func (p *fidelityProvider) upscale(c *gfx.CommandList, d TemporalDispatch) error
 		v.failed = err != nil
 		return err
 	}})
-	if p.midpoint != nil {
-		p.midpoint.record(v, c)
+	if p.midpoint != nil && !p.r.generationLost {
+		p.midpoint.record(p.r, v, c)
 	}
 	return p.draw(c, d, 0, d.Output, v.output[0])
 }
@@ -495,50 +576,77 @@ func (p *fidelityProvider) generate(c *gfx.CommandList, d TemporalDispatch) erro
 	return p.draw(c, d, 4, d.Output, v.output[1])
 }
 
-// Record the nearest visible blended material independently of opaque
-// guides. Replaying depth into a private attachment keeps the depth and
-// velocity supplied to the SDK intact, even for intersecting panes.
-func (v *fidelityView) drawFrontGuides(r *Renderer, ctx *gfx.PassContext, t *viewTargets) {
+// Peel the two nearest visible blended surfaces. The same opaque
+// depth test rejects occluded fragments in both passes, even for
+// intersecting panes. Never write the scene depth or SDK velocity.
+func (v *fidelityView) drawFrontGuides(r *Renderer, ctx *gfx.PassContext, t *viewTargets) error {
 	c := ctx.Cmds
-	hasFront := false
+	var count uint32
 	for _, b := range r.batches {
-		if m, ok := r.material(b.material); ok && m.blend && !b.shadowOnly && m.builtinPBR() {
-			hasFront = true
-			break
+		if m, ok := r.material(b.material); ok && m.blend && !b.shadowOnly && m.builtinPBR() && r.batchInView(b, t) {
+			count += uint32(b.count)
+			if count >= 2 {
+				break
+			}
 		}
 	}
-	pass := gfx.RenderPassDesc{Label: "dlssd.transparent", Color: gfx.ColorAttachment{Target: v.front}, Width: t.w, Height: t.h}
-	if !hasFront {
-		c.BeginPass(pass)
+	for i, target := range [2]gfx.TextureID{v.front, v.back} {
+		pass := gfx.RenderPassDesc{Label: "dlssd.transparent", Color: gfx.ColorAttachment{Target: target}, Width: t.w, Height: t.h}
+		if uint32(i) >= count {
+			c.BeginPass(pass)
+			c.EndPass()
+			continue
+		}
+		depth, group := v.frontDepth, t.litGroup
+		if i == 1 {
+			pass.Label = "dlssd.second"
+			var err error
+			if v.backDepth == 0 {
+				v.backDepth, err = r.dev.CreateTexture(&gfx.TextureDesc{Label: "dlssd.second.depth", Width: t.bw, Height: t.bh, Format: gfx.DepthFormatDefault, Usage: gfx.TextureRenderTarget, Tag: gfx.MemRenderTarget})
+				if err != nil {
+					return err
+				}
+			}
+			depth = v.backDepth
+			group, err = r.litDepthGroup("dlssd.second", t.ao, &t.lb, t.rtRefl, v.frontDepth)
+			if err != nil {
+				return err
+			}
+			r.Defer(group.Resource())
+		}
+		c.BeginPass(gfx.RenderPassDesc{Label: "dlssd.occluders", HasDepth: true, Width: t.w, Height: t.h, Depth: gfx.DepthAttachment{Target: depth, Clear: gfx.DepthClearReverseZ}})
+		c.SetBindGroup(0, ctx.FrameGroup)
+		c.SetBindGroup(1, t.litGroup)
+		r.drawDepth(drawCulled)
 		c.EndPass()
-		return
-	}
-	c.BeginPass(gfx.RenderPassDesc{Label: "dlssd.occluders", HasDepth: true, Width: t.w, Height: t.h, Depth: gfx.DepthAttachment{Target: v.frontDepth, Clear: gfx.DepthClearReverseZ}})
-	c.SetBindGroup(0, ctx.FrameGroup)
-	c.SetBindGroup(1, t.litGroup)
-	r.drawDepth(drawCulled)
-	c.EndPass()
-	pass.HasDepth = true
-	pass.Depth = gfx.DepthAttachment{Target: v.frontDepth, Load: gfx.LoadKeep}
-	c.BeginPass(pass)
-	defer c.EndPass()
-	c.SetBindGroup(0, ctx.FrameGroup)
-	c.SetBindGroup(1, t.litGroup)
-	for _, b := range r.batches {
-		m, msh, ok := r.batchObjects(b)
-		if !ok || b.shadowOnly || !m.blend || !m.builtinPBR() || !r.batchInView(b, t) {
-			continue
+		pass.HasDepth = true
+		pass.Depth = gfx.DepthAttachment{Target: depth, Load: gfx.LoadKeep}
+		c.BeginPass(pass)
+		c.SetBindGroup(0, ctx.FrameGroup)
+		c.SetBindGroup(1, group)
+		for _, b := range r.batches {
+			m, msh, ok := r.batchObjects(b)
+			if !ok || b.shadowOnly || !m.blend || !m.builtinPBR() || !r.batchInView(b, t) {
+				continue
+			}
+			k := r.materialShape(msh, m.lit, b)
+			k.Blend, k.Depth = gfx.BlendOpaque, gfx.ReverseZDepth(true)
+			k.Features = k.Features&^(LitUnlit|litEmissionOnly) | litSurfaceBuffer
+			// Surface and emission outputs are mutually exclusive. The
+			// combination selects the peeled surface variant.
+			if i == 1 {
+				k.Features |= litEmissionOnly
+			}
+			pipe, ok, failed := r.readyFor(k, b.mirrored)
+			if !ok || failed {
+				r.incomplete = true
+				continue
+			}
+			c.SetPipeline(pipe)
+			c.SetBindGroup(2, m.group)
+			r.drawBatch(b, msh, drawCulled)
 		}
-		k := r.materialShape(msh, m.lit, b)
-		k.Blend, k.Depth = gfx.BlendOpaque, gfx.ReverseZDepth(true)
-		k.Features = k.Features&^LitUnlit | litSurfaceBuffer
-		pipe, ok, failed := r.readyFor(k, b.mirrored)
-		if !ok || failed {
-			r.incomplete = true
-			continue
-		}
-		c.SetPipeline(pipe)
-		c.SetBindGroup(2, m.group)
-		r.drawBatch(b, msh, drawCulled)
+		c.EndPass()
 	}
+	return nil
 }

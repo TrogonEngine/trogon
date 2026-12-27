@@ -329,7 +329,7 @@ func TestPixelGITransparent(t *testing.T) {
 	draw := func(x float32) mgl32.Vec3 {
 		s.p.Instances[3].Transform = mgl32.Translate3D(x, 1, 0).Mul4(mgl32.Scale3D(.3, 1, .32))
 		pix := s.settle(40)
-		if !s.r.PixelGIActive(0) || !s.r.views[0].indirect.blend {
+		if !s.r.PixelGIActive(0) || s.r.views[0].indirect.layers != 1 {
 			t.Fatal("missing transparent receiver")
 		}
 		return around(pix, s.floorPixel(1.5*x, 0), 80, 3)

@@ -70,6 +70,47 @@ fn path_past(at: vec2<f32>, there: vec3<f32>, here: PathSurface) -> PathPast {
     return past;
 }
 
+// Glass has no diffuse surface or lamp reservoir. The two RGB fields
+// hold transmitted and reflected light. The two reservoir words identify
+// each path's pane and receiver. Reproject and reject each independently.
+fn path_glass_history(px:vec2<i32>,here:PathSurface,raw:PathLight,at:u32,dest:u32){
+    let expected=unpack2x16float(path_word(at+3u));
+    let size=path_old_size();
+    var age=vec2<f32>(1.0);
+    var kept=raw;
+    let l=vec2<f32>(path_luma(raw.diffuse),path_luma(raw.specular));
+    kept.extra=l*l;
+    for(var j=0u;j<2u;j++){
+        let key=path_word(at+4u+j);
+        if key==0u || expected[j]<=0.0 {continue;}
+        let coord=unpack2x16unorm(path_word(at+1u+j))*vec2<f32>(size);
+        let q=vec2<i32>(floor(coord));
+        if any(q>=size) {continue;}
+        let old=path_surface(path_at(path_surfaces(true),3u,q));
+        if old.kind!=PATH_GLASS || dot(old.n,here.n)<0.94 {continue;}
+        if path_word(path_at(path_reservoirs(true),2u,q)+j)!=key {continue;}
+        let i=path_at(path_history(true),6u,q);
+        let distance=unpack2x16float(path_word(i+5u))[j];
+        if abs(distance-expected[j])>0.01+0.025*expected[j] {continue;}
+        let h=path_light(i);
+        let frames=unpack2x16float(path_word(i+4u))[j];
+        let count=min(path_float(12u),min(path_float(14u),frames)+1.0);
+        age[j]=count;
+        if j==0u {kept.diffuse=mix(h.diffuse,raw.diffuse,1.0/count);}
+        else {kept.specular=mix(h.specular,raw.specular,1.0/count);}
+        kept.extra[j]=mix(h.extra[j],kept.extra[j],1.0/count);
+    }
+    let random=path_random(vec2<u32>(path_global(px)),1u);
+    kept.diffuse=path_dither(kept.diffuse,random.x);
+    kept.specular=path_dither(kept.specular,random.y);
+    path_store(at,kept);
+    path_data[at+4u]=pack2x16float(age);
+    path_data[at+5u]=pack2x16float(raw.extra);
+    let mean=vec2<f32>(path_luma(kept.diffuse),path_luma(kept.specular));
+    kept.extra=max(kept.extra-mean*mean,vec2<f32>(0.0))/age;
+    path_store(dest,kept);
+}
+
 @compute @workgroup_size(8, 8)
 fn cs_accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
     let size = path_size();
@@ -84,6 +125,27 @@ fn cs_accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
         return;
     }
     let raw = path_light(path_at(PATH_A, 4u, px));
+    if here.kind==PATH_LAMP {
+        for(var j=0u;j<6u;j++){path_data[kept_at+j]=0u;}
+        path_store(out_at,raw);
+        return;
+    }
+    if here.kind==PATH_GLASS && path_flag(PATH_SPLIT_GLASS) {
+        path_glass_history(px,here,raw,kept_at,out_at);
+        return;
+    }
+    if path_flag(PATH_REVEAL) && raw.extra.y<0.0 {
+        // Reusing a settled estimate does not add an independent sample.
+        // Preserve both moments and the age without rounding them again.
+        let i=path_word(kept_at);
+        for(var j=0u;j<6u;j++){path_data[kept_at+j]=path_word(i+j);}
+        var held=path_light(i);
+        let mean=vec2<f32>(path_luma(held.diffuse),path_luma(held.specular));
+        let age=unpack2x16float(path_word(i+4u)).x;
+        held.extra=max(held.extra-mean*mean,vec2<f32>(0.0))/max(1.0,age);
+        path_store(out_at,held);
+        return;
+    }
     let world = path_position(px, here.z, false);
     let limit = path_float(12u);
     let moved = path_flag(PATH_MOVED);
@@ -101,7 +163,7 @@ fn cs_accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
         if (moved && here.rough < 0.5 && here.kind == PATH_OPAQUE) {
             // What a mirror shows moves like its image behind the surface,
             // not like the surface.
-            let eye = path_eye(false);
+            let eye = path_origin(px, false);
             let image = path_reproject(world + normalize(world - eye) * raw.extra.x);
             var mirrored = PathPast(PathLight(vec3<f32>(0.0), vec3<f32>(0.0), vec2<f32>(0.0)), 0.0, vec2<f32>(0.0));
             if (raw.extra.x > 0.0 && image.z > 0.0) { mirrored = path_past(image.xy, world, here); }
@@ -134,7 +196,7 @@ fn cs_accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
             let c = px + off;
             if (any(c < vec2<i32>(0)) || any(c >= size)) { continue; }
             let s = path_surface(path_at(path_surfaces(false), 3u, c));
-            if (s.z <= 0.0 || s.kind != here.kind || abs(s.z - here.z) > 0.05 * here.z || dot(s.n, here.n) < 0.8) { continue; }
+            if (s.z <= 0.0 || s.kind != here.kind || abs(s.z - here.z) > 0.05 * path_scale(here.z, false) || dot(s.n, here.n) < 0.8) { continue; }
             let l = path_light(path_at(PATH_A, 4u, c));
             let v = vec2<f32>(path_luma(l.diffuse), path_luma(l.specular));
             now += v;
@@ -171,7 +233,7 @@ fn cs_accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
     frames = min(frames, vec2<f32>(limit - 1.0)) + 1.0;
 
     let v = vec2<f32>(path_luma(raw.diffuse), path_luma(raw.specular));
-    let r = path_random(id.xy, 1u);
+    let r = path_random(vec2<u32>(path_global(px)), 1u);
     var kept = PathLight(mix(past.light.diffuse, raw.diffuse, 1.0 / frames.x), mix(past.light.specular, raw.specular, 1.0 / frames.y), vec2<f32>(0.0));
     kept.extra = mix(past.light.extra, v * v, vec2<f32>(1.0) / frames);
     kept.diffuse = path_dither(kept.diffuse, r.x);
@@ -203,7 +265,7 @@ fn path_smooth(px: vec2<i32>, reach: i32, source: u32, dest: u32) {
     if (any(px >= size)) { return; }
     let here = path_surface(path_at(path_surfaces(false), 3u, px));
     var sum = path_light(path_at(source, 4u, px));
-    if (here.z > 0.0) {
+    if (here.z > 0.0 && here.kind!=PATH_LAMP) {
         let p = path_position(px, here.z, false);
         let level = vec2<f32>(path_luma(sum.diffuse), path_luma(sum.specular));
         let solid = here.kind == PATH_OPAQUE;
@@ -224,7 +286,7 @@ fn path_smooth(px: vec2<i32>, reach: i32, source: u32, dest: u32) {
                 if (any(c < vec2<i32>(0)) || any(c >= size)) { continue; }
                 let s = path_surface(path_at(path_surfaces(false), 3u, c));
                 if (s.z <= 0.0 || s.kind != here.kind) { continue; }
-                let flat_part = max(0.0, 1.0 - abs(dot(here.n, path_position(c, s.z, false) - p)) / (0.01 * here.z + 0.002));
+                let flat_part = max(0.0, 1.0 - abs(dot(here.n, path_position(c, s.z, false) - p)) / (0.01 * path_scale(here.z, false) + 0.002));
                 if (flat_part <= 0.0) { continue; }
                 let facing = max(dot(s.n, here.n), 0.0);
                 let l = path_light(path_at(source, 4u, c));
@@ -232,7 +294,7 @@ fn path_smooth(px: vec2<i32>, reach: i32, source: u32, dest: u32) {
                 var w = vec2<f32>(select(0.5, 0.25, x != 0 && y != 0) * flat_part) * exp(-gap);
                 w.x *= pow(facing, 32.0);
                 w.y *= pow(facing, facing_power) * max(0.0, 1.0 - 8.0 * abs(s.rough - here.rough));
-                if (!solid) { w.x = 0.0; }
+                if (!solid && (!path_flag(PATH_SPLIT_GLASS) || reach>2)) { w.x = 0.0; }
                 if (!glossy && solid) { w.y = 0.0; }
                 if (!solid && reach > 2) { w.y = 0.0; }
                 sum.diffuse += l.diffuse * w.x;

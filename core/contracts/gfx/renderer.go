@@ -235,11 +235,14 @@ type RenderStats struct {
 // DisplacementStats describes the latest frame's displaced instances
 // ([SurfaceGraph.Displacement]).
 type DisplacementStats struct {
-	Instances int    // drawn with displaced geometry
-	Waiting   int    // drawn flat until their mesh is prepared
-	Flat      int    // drawn flat because the relief is under half a pixel or not supported
-	Triangles uint64 // of all displaced instances
-	Updates   int    // instances whose geometry was made again in this frame
+	RayRefits     int    // changed poses that reused ray topology
+	RayBuilds     int    // cuts copied to the CPU to build ray topology
+	RayReadbackNS int64  // nanoseconds spent reading cut vertices and indices
+	Instances     int    // drawn with displaced geometry
+	Waiting       int    // drawn flat until their mesh is prepared
+	Flat          int    // drawn flat because the relief is under half a pixel or not supported
+	Triangles     uint64 // of all displaced instances
+	Updates       int    // instances whose geometry was made again in this frame
 }
 
 // Settle says whether the renderer has finished everything a revision of

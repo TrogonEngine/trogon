@@ -1,12 +1,13 @@
 // Two vec4s per voxel: velocity (metres/s) and density, followed by
-// temperature, divergence and pressure. Zero-valued ghost cells vent
+// temperature, divergence, pressure and fuel. Zero-valued ghost cells vent
 // the domain. Each dispatch reads only the preceding pass.
+#include "smoke_fuel.wgsl"
 struct SmokeParams {
     grid: vec4<u32>, // side, source count
     step_wind: vec4<f32>, // seconds, wind velocity
     scale: vec4<f32>, // inverse cell size
     source: array<vec4<f32>,8>, // cell-space centre and inverse radius
-    rates: array<vec4<f32>,8>, // smoke, heat, updraft
+    rates: array<vec4<f32>,8>, // smoke, heat, updraft, fuel
 };
 @group(0) @binding(0) var<uniform> smoke_params: SmokeParams;
 @group(0) @binding(1) var<storage,read> smoke_src: array<vec4<f32>>;
@@ -45,6 +46,7 @@ fn cs_advect(@builtin(global_invocation_id) id:vec3<u32>){
     let f=q-vec3<f32>(base);
     var field=vec4<f32>(0.0);
     var heat=0.0;
+    var fuel=0.0;
     for(var i=0u;i<8u;i++){
         let offset=vec3<u32>(i&1u,(i>>1u)&1u,i>>2u);
         let a=select(1.0-f,f,offset==vec3<u32>(1u));
@@ -53,6 +55,7 @@ fn cs_advect(@builtin(global_invocation_id) id:vec3<u32>){
         let j=2u*(v.x+n*(v.y+n*v.z));
         field+=smoke_src[j]*weight;
         heat+=smoke_src[j+1u].x*weight;
+        fuel+=smoke_src[j+1u].w*weight;
     }
     var velocity=mix(field.xyz,smoke_params.step_wind.yzw,1.0-exp(-dt*1.4));
     var smoke=field.w*exp(-dt*0.65);
@@ -60,16 +63,18 @@ fn cs_advect(@builtin(global_invocation_id) id:vec3<u32>){
     for(var i=0u;i<smoke_params.grid.y;i++){
         let s=smoke_params.source[i];
         let d=(p-s.xyz)*s.w;
-        let rate=smoke_params.rates[i].xyz*(dt*(1.0-smoothstep(0.0,1.0,dot(d,d))));
+        let rate=smoke_params.rates[i]*(dt*(1.0-smoothstep(0.0,1.0,dot(d,d))));
         smoke+=rate.x;
         heat+=rate.y;
         velocity.y+=rate.z;
+        fuel+=rate.w;
     }
-    heat=min(heat,8.0);
-    smoke=min(smoke,12.0);
+    let products=smoke_burn(fuel,heat,smoke,dt);
+    heat=min(products.y,8.0);
+    smoke=min(products.z,12.0);
     velocity.y+=dt*(5.0*heat+0.35*smoke);
     smoke_dst[k]=vec4<f32>(clamp(velocity,vec3<f32>(-30.0),vec3<f32>(30.0)),smoke);
-    smoke_dst[k+1u]=vec4<f32>(heat,0.0,0.0,0.0);
+    smoke_dst[k+1u]=vec4<f32>(heat,0.0,0.0,products.x);
 }
 
 // Backward divergence and forward gradient form a six-neighbour
@@ -85,7 +90,7 @@ fn cs_divergence(@builtin(global_invocation_id) id:vec3<u32>){
         div=v.x-smoke_src[k-2u].x+v.y-smoke_src[k-2u*n].y+v.z-smoke_src[k-2u*n*n].z;
     }
     smoke_dst[k]=v;
-    smoke_dst[k+1u]=vec4<f32>(smoke_src[k+1u].x,div,0.0,0.0);
+    smoke_dst[k+1u]=vec4<f32>(smoke_src[k+1u].x,div,0.0,smoke_src[k+1u].w);
 }
 
 @compute @workgroup_size(64)

@@ -251,12 +251,14 @@ func TestSpectralPrism(t *testing.T) {
 		{Mesh: s.mesh(testscene.PrismMesh()), Color: white, Transform: mgl32.Translate3D(0, 0, -2)},
 		{Mesh: s.mesh(testscene.QuadMesh()), Color: white, Material: emitter, Transform: mgl32.Translate3D(x, 0, -8).Mul4(mgl32.HomogRotate3DX(math.Pi / 2)).Mul4(mgl32.Scale3D(.04, 1, 2))},
 	}
+	var measured *gfx.Spectrum
+	samples, adaptive := 64, false
 	trace := func(abbe float32, spectral bool) mgl32.Vec3 {
 		t.Helper()
-		glass := gfx.MaterialParams{BaseColor: white, GlassIOR: 1.5, Optics: gfx.MaterialOptics{SolidGlass: true, AbbeNumber: abbe}}
+		glass := gfx.MaterialParams{BaseColor: white, GlassIOR: 1.5, Optics: gfx.MaterialOptics{SolidGlass: true, AbbeNumber: abbe, IORSpectrum: measured}}
 		p.Instances[0].Material = s.surface(glass)
 		p.Frame++
-		f, err := s.r.TraceReference(t.Context(), p, ReferenceSettings{Spectral: spectral, Samples: 64, Bounces: 3, Seed: 83})
+		f, err := s.r.TraceReference(t.Context(), p, ReferenceSettings{Spectral: spectral, AdaptiveWavelengths: adaptive, Samples: samples, Bounces: 3, Seed: 83})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -285,5 +287,20 @@ func TestSpectralPrism(t *testing.T) {
 	want := mgl32.Vec3{63.64, 65.63, 69.61}
 	if rgb.Sub(mgl32.Vec3{64, 64, 64}).Len() > 1 || clear.Sub(rgb).Len() > 1 || split.Sub(want).Len() > 1 || !(split[0] < split[1] && split[1] < split[2]) {
 		t.Fatal("unexpected prism dispersion")
+	}
+	measured = new(gfx.Spectrum)
+	for i := range measured {
+		nm := float32(400 + i*20)
+		measured[i] = 1.5 + .05*(523655/(nm*nm)-1.5168)
+	}
+	samples = 512
+	dense := trace(0, true)
+	samples = 64
+	uniform := trace(0, true)
+	adaptive = true
+	weighted := trace(0, true)
+	t.Logf("dispersive slit centroid error uniform %.4f, weighted %.4f px", uniform.Sub(dense).Len(), weighted.Sub(dense).Len())
+	if weighted.Sub(dense).Len() > .65 {
+		t.Fatal("adaptive refraction", dense, weighted)
 	}
 }

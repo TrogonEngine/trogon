@@ -6,6 +6,7 @@ import (
 	"math"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/dynamicgi"
 )
 
 // giState is the uploaded irradiance volume ([gfx.IrradianceVolume]).
@@ -50,7 +51,11 @@ func (r *Renderer) prepareIrradiance(p *gfx.FramePacket) error {
 	for i := range v.SH {
 		sh := v.SH[i]
 		if filtered {
-			sh = seedProbe(v, r.autoGI.seed, i)
+			if len(r.autoGI.regions) > 1 && r.autoGI.seed != nil {
+				sh = regionSeed(r.autoGI.seed, r.autoGI.scene.ProbePosition(i))
+			} else {
+				sh = seedProbe(v, r.autoGI.seed, i)
+			}
 		}
 		for channel := range 3 {
 			for k := range 4 {
@@ -59,7 +64,9 @@ func (r *Renderer) prepareIrradiance(p *gfx.FramePacket) error {
 		}
 	}
 	if filtered {
-		g.data = append(g.data, make([]byte, 48*n)...)
+		g.data = append(g.data, make([]byte, (dynamicgi.FilteredProbeBytes-48)*n)...)
+		g.data = r.autoGI.scene.AppendRegions(g.data)
+		g.data = append(g.data, make([]byte, r.autoGI.scene.FilteredSize(r.autoGI.src)-len(g.data))...)
 	}
 	if _, err := r.giBuffer(); err != nil {
 		return err
@@ -125,7 +132,10 @@ func (r *Renderer) fillIrradiance(p *gfx.FramePacket, f *gpuFrame) {
 	f.GiMax = v.Max.Vec4(0)
 	f.GiRes = [4]uint32{uint32(v.Res[0]), uint32(v.Res[1]), uint32(v.Res[2]), 0}
 	if r.gi.filtered {
-		f.GiRes[3] = 1
+		f.GiRes[3] = uint32(max(1, len(r.autoGI.regions)))
+		if r.autoGI.src.Quadratic {
+			f.GiMax[3] = 1
+		}
 	}
 }
 

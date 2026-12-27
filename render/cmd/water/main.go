@@ -5,6 +5,8 @@
 //
 //	go run ./cmd/water -out captures                every scene
 //	go run ./cmd/water -out captures -scene sea-storm
+//	go run ./cmd/water -out captures -compare-reflections
+//	go run ./cmd/water -out captures -scene afterglow -frames 300
 //	go run ./cmd/water -time                        GPU time at 1920x1080
 package main
 
@@ -69,6 +71,7 @@ type set struct {
 	glass           gfx.MaterialID
 	film            *gfx.VolumeClip
 	volume          gfx.VolumeID
+	fire            brazierFire
 	shown           int
 	liquid          *render.Liquid
 	poured          bool
@@ -92,8 +95,9 @@ func add(p *gfx.FramePacket, mesh gfx.MeshID, mat gfx.MaterialID, color, at, hal
 }
 
 func (s *set) packet(p *gfx.FramePacket, sc *scene, w, h uint32, tick int, on bool) error {
+	frame := p.Frame + 1
 	p.Reset()
-	p.Views, p.Elapsed, p.Frame = append(p.Views[:0], gfx.View{Width: w, Height: h}), 1./60, p.Frame+1
+	p.Views, p.Elapsed, p.Frame = append(p.Views[:0], gfx.View{Width: w, Height: h}), 1./60, frame
 	s.fov = .8
 	if err := sc.frame(s, p, tick, on); err != nil {
 		return err
@@ -166,7 +170,13 @@ func open(sc *scene) (*set, func() error, error) {
 		return nil, nil, err
 	}
 	dev := &meter{Device: native}
-	r, err := render.New(dev, render.Config{ShadowSize: 2048, ProbeSize: 64, AntiAliasing: render.AATemporal, SmokeGrid: 64})
+	aa := render.AATemporal
+	if compareReflections {
+		aa = render.AAOff
+	}
+	r, err := render.New(dev, render.Config{ShadowSize: 2048, ProbeSize: 64, AntiAliasing: aa,
+		SmokeGrid: 64, VolumeMultipleScattering: multipleScattering, VolumeScatteringOrders: scatteringOrders,
+		VolumeLightRefinement: lightRefinement, VolumeLightHistory: float32(lightHistory), LiquidReflectionHistory: float32(reflectionHistory)})
 	if err != nil {
 		return nil, nil, errors.Join(err, dev.Close())
 	}
@@ -197,8 +207,23 @@ func picture(sc *scene, dir string) (err error) {
 	w, h, gap := 1280*scale, 720*scale, 8*scale
 	both := image.NewNRGBA(image.Rect(0, 0, 2*w+gap, h))
 	p := new(gfx.FramePacket)
+	name := sc.name
+	if compareReflections {
+		// Settle once. Replaying the simulation can change the particle
+		// order, so keep the same water, lighting and camera for both views.
+		name += "-reflections"
+		if err := s.settle(p, sc, uint32(w), uint32(h), true); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+	}
 	for i, on := range []bool{false, true} {
-		if err := s.settle(p, sc, uint32(w), uint32(h), on); err != nil {
+		if compareReflections {
+			p.Frame++
+			p.Liquids[0].ReflectionSamples = [2]int{1, reflectionSamples}[i]
+			if err := s.r.Render(p); err != nil {
+				return err
+			}
+		} else if err := s.settle(p, sc, uint32(w), uint32(h), on); err != nil {
 			return fmt.Errorf("%s: %w", sc.name, err)
 		}
 		img := image.NewNRGBA(image.Rect(0, 0, w, h))
@@ -207,11 +232,50 @@ func picture(sc *scene, dir string) (err error) {
 		}
 		draw.Draw(both, img.Bounds().Add(image.Pt(i*(w+gap), 0)), img, image.Point{}, draw.Src)
 	}
-	f, err := os.Create(filepath.Join(dir, sc.name+".png"))
+	f, err := os.Create(filepath.Join(dir, name+".png"))
 	if err != nil {
 		return err
 	}
 	return errors.Join(png.Encode(f, both), f.Close())
+}
+
+// sequence captures the live camera at one frame per simulation tick.
+// Let the initially flat block of water settle before recording.
+func sequence(sc scene, dir string, count int) (err error) {
+	const width, height = 1920, 1080
+	sc.ticks = 90
+	s, done, err := open(&sc)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, done()) }()
+	p := new(gfx.FramePacket)
+	if err = s.settle(p, &sc, width, height, true); err != nil {
+		return err
+	}
+	img := image.NewNRGBA(image.Rect(0, 0, width, height))
+	enc := png.Encoder{CompressionLevel: png.BestSpeed}
+	for i := range count {
+		if i != 0 {
+			if err = s.packet(p, &sc, width, height, sc.ticks+i, true); err != nil {
+				return err
+			}
+			if err = s.r.Render(p); err != nil {
+				return err
+			}
+		}
+		if err = s.r.ReadView(0, img.Pix); err != nil {
+			return err
+		}
+		f, e := os.Create(filepath.Join(dir, fmt.Sprintf("%s-%06d.png", sc.name, i)))
+		if e != nil {
+			return e
+		}
+		if err = errors.Join(enc.Encode(f, img), f.Close()); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // measure prints the median GPU time of a frame without and with the
@@ -270,11 +334,42 @@ func measure(sc *scene) (err error) {
 	return nil
 }
 
+var reflectionSamples = gfx.AdaptiveReflectionSamples
+var multipleScattering bool
+var scatteringOrders int
+var lightRefinement int
+var lightHistory float64
+var reflectionHistory float64
+var compareReflections bool
+
 func run() error {
+	flag.IntVar(&reflectionSamples, "reflection-samples", reflectionSamples, "reflection rays per pixel in afterglow (-1 adaptive, 1, 4 or 8)")
+	flag.BoolVar(&multipleScattering, "multiple-scattering", false, "scatter fire and local lights twice across smoke volumes")
+	flag.IntVar(&scatteringOrders, "scattering-orders", 0, "scatter fire and local lights 2 to 8 times across smoke volumes")
+	flag.IntVar(&lightRefinement, "light-refinement", 0, "number of smoke lighting regions to refine per volume (0 to 13824)")
+	flag.Float64Var(&lightHistory, "light-history", 0, "maximum share of advected smoke lighting from the previous tick (0 to 0.95)")
+	flag.Float64Var(&reflectionHistory, "reflection-history", 0, "maximum share of prior reflected flame radiance (0 to 0.95)")
+	flag.BoolVar(&compareReflections, "compare-reflections", false, "capture one ray and the selected ray count on the same frozen afterglow pool without temporal AA")
 	out := flag.String("out", "", "directory for the pictures")
 	only := flag.String("scene", "", "the one scene to draw")
+	frames := flag.Int("frames", 0, "capture this many 1080p Afterglow PNGs at 60 ticks per second")
 	times := flag.Bool("time", false, "print GPU times at 1920x1080")
 	flag.Parse()
+	if reflectionSamples != gfx.AdaptiveReflectionSamples && reflectionSamples != 1 && reflectionSamples != 4 && reflectionSamples != 8 {
+		return errors.New("-reflection-samples must be -1 (adaptive), 1, 4 or 8")
+	}
+	if *frames != 0 {
+		if *frames < 0 || *times || compareReflections || *out == "" || *only != "" && *only != "afterglow" && *only != "05-afterglow" {
+			return errors.New("-frames needs a positive count and -out for the live afterglow scene")
+		}
+		*only = "afterglow"
+	}
+	if compareReflections {
+		if *times || *out == "" || *only != "" && *only != "afterglow" && *only != "05-afterglow" {
+			return errors.New("-compare-reflections requires -out and applies only to afterglow still captures")
+		}
+		*only = "afterglow"
+	}
 	if *out == "" && !*times {
 		return errors.New("give -out or -time")
 	}
@@ -290,6 +385,9 @@ func run() error {
 			continue
 		}
 		found = true
+		if *frames > 0 {
+			return sequence(*sc, *out, *frames)
+		}
 		if *out != "" {
 			if err := picture(sc, *out); err != nil {
 				return err

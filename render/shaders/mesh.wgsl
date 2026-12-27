@@ -6,7 +6,13 @@
 fn world_position(in: VSIn) -> vec4<f32> {
     let model = model_of(in);
     let world = model * vec4<f32>(in.pos, 1.0);
-    let place = wind_position(world,in.pos.y,in.uv.y,material.wind_bend);
+    var place = wind_position(world,in.pos.y,in.uv.y,material.wind_bend);
+#ifdef TROGON_IMPOSTOR
+    if picture_pivot.w>0.0 {
+        let anchor=model*picture_pivot;
+        place=world+(wind_position(anchor,1.0,1.0,picture_bend)-anchor);
+    }
+#endif
     if (material.push.x <= 0.0 || frame.grass_info.z == 0u) { return place; }
     return place+vec4<f32>(grass_lean(grass_at(world.xyz,model[3].y,frame.grass_area,false),in.pos.y*length(model[1].xyz)),0.0);
 }

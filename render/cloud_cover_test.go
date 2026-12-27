@@ -17,10 +17,14 @@ import (
 // the middle.
 func cloudStage(t *testing.T) *stage {
 	t.Helper()
+	return cloudStageConfig(t, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
+}
+func cloudStageConfig(t *testing.T, cfg Config) *stage {
+	t.Helper()
 	if b := os.Getenv("GOD3_GFX_BACKEND"); b == "" || b == "software" {
 		t.Skip("takes minutes on the software backend")
 	}
-	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
+	s := newStage(t, 64, 64, cfg)
 	m := gfx.NewCloudMap(32, 32)
 	for y := range 32 {
 		for x := 16; x < 32; x++ {

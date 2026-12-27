@@ -15,7 +15,7 @@ type rayWind struct {
 	id             uint32
 	model, inverse mgl32.Mat4
 	bend           gfx.WindBend
-	field          [10]mgl32.Vec4
+	field          windfield.Packed
 }
 
 func (r *Renderer) rayWind(p *gfx.FramePacket, i int) *rayWind {

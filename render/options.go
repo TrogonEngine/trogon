@@ -51,8 +51,8 @@ func (r *Renderer) SetExposure(ev float32) error {
 	return nil
 }
 
-// SetResolutionScale changes [Config.ResolutionScale] between frames: .5,
-// .75 or 1, or zero to leave it to the preset. Only the scene's targets
+// SetResolutionScale changes [Config.ResolutionScale] between frames in
+// sixteenths from .5 to 1, or zero for the preset. Only the scene's targets
 // are made again.
 func (r *Renderer) SetResolutionScale(scale float32) error {
 	if err := r.optionAllowed("resolution scale"); err != nil {
@@ -67,12 +67,10 @@ func (r *Renderer) SetResolutionScale(scale float32) error {
 		scale = cfg.ResolutionScale
 	}
 	auto := scale == 0
-	switch scale {
-	case 0:
+	if auto {
 		scale = 1
-	case .5, .75, 1:
-	default:
-		return fmt.Errorf("render: resolution scale must be 0.5, 0.75 or 1")
+	} else if !sceneFraction(scale) {
+		return fmt.Errorf("render: resolution scale must be 8–16 sixteenths")
 	}
 	old, oldAuto, oldScale := r.sceneScale(), r.autoScale, r.cfg.ResolutionScale
 	r.autoScale, r.cfg.ResolutionScale = auto, scale
@@ -86,7 +84,21 @@ func (r *Renderer) SetResolutionScale(scale float32) error {
 		}
 	}
 	for i := range r.views {
-		r.freeTargets(&r.views[i], true)
+		t := &r.views[i]
+		if r.independentScale(i) {
+			// The secondary camera keeps its own scale and history.
+			if t.renderScale == 0 && t.depth != 0 {
+				t.renderScale = old
+			}
+			continue
+		}
+		previous := old
+		if t.renderScale != 0 {
+			previous, t.renderScale = t.renderScale, 0
+		}
+		if previous != r.sceneScale() {
+			r.rescaleTargets(t, previous)
+		}
 	}
 	r.invalidate()
 	return nil

@@ -18,9 +18,8 @@ type oceanMirror struct {
 	color, depth gfx.TextureID
 	size         uint32
 	views        []mirrorCamera
-	upper        *oceanMirror
-	heights      mgl32.Vec2
-	planes       [2]mgl32.Vec3 // slope X, slope Z and intercept relative to ocean level
+	local        [3]*oceanMirror
+	reaches      [3]riverReach
 	bends        gfx.TextureID // in the groups of the views
 	blended      []transparentDraw
 }
@@ -47,8 +46,10 @@ func (r *Renderer) newOceanMirror(size uint32) (*oceanMirror, error) {
 }
 
 func (m *oceanMirror) free(r *Renderer) {
-	if m.upper != nil {
-		m.upper.free(r)
+	for _, target := range m.local {
+		if target != nil {
+			target.free(r)
+		}
 	}
 	for _, v := range m.views {
 		r.Defer(v.group.Resource())
@@ -96,6 +97,7 @@ func reflectSlope(f *gpuFrame, level float32, size uint32, plane mgl32.Vec3) {
 	n := mgl32.Vec3{-plane[0], 1, -plane[1]}
 	height := (level + plane[2]) / n.Len()
 	n = n.Normalize()
+	f.FogPlane = n.Vec4(height)
 	eye := n.Dot(f.CameraPos.Vec3())
 	// A plane passing exactly through the eye would make the oblique
 	// projection singular when diving through the waterline.
@@ -133,75 +135,114 @@ func reflectSlope(f *gpuFrame, level float32, size uint32, plane mgl32.Vec3) {
 	f.Env[3], f.Soft[1], f.Soft[2], f.Soft[3] = 0, 0, 0, 0
 }
 
-// At the highest and lowest sections take the tangent along the adjacent
-// reach. Straight grades share a plane, bends interpolate between captures.
-func channelPlanes(f OceanFrame) (h mgl32.Vec2, planes [2]mgl32.Vec3) {
+// Each reach uses the grade between two adjacent cross sections. Select
+// three projected footprints across all cameras. The fourth texture is
+// reserved for the surrounding sea and any flat sections at sea level.
+type riverReach struct {
+	from, to WaterNode
+	plane    mgl32.Vec3
+}
+
+func visibleReaches(f OceanFrame, views []gfx.View) (selected [3]riverReach) {
 	if len(f.Channel) < 2 {
 		return
 	}
-	ends := [2]int{len(f.Channel) - 1, len(f.Channel) - 1}
-	for i, node := range f.Channel {
-		y := node.Level - f.Center[1]
-		if y < h[0] {
-			h[0], ends[0] = y, i
+	var scores [255]float32
+	for j := 0; j < max(1, len(views)); j++ {
+		var frustum instanceCamera
+		eye := f.Center
+		if len(views) > 0 {
+			v := &views[j]
+			frustum = cameraFrustum(v.Proj.Mul4(v.View), false)
+			eye = v.View.Inv().Col(3).Vec3()
 		}
-		if y > h[1] {
-			h[1], ends[1] = y, i
+		for i := 1; i < len(f.Channel); i++ {
+			a, b := f.Channel[i-1], f.Channel[i]
+			if a.Level == f.Center[1] && b.Level == a.Level {
+				continue
+			}
+			start := mgl32.Vec3{a.Center[0], a.Level, a.Center[1]}
+			end := mgl32.Vec3{b.Center[0], b.Level, b.Center[1]}
+			delta := end.Sub(start)
+			length := delta.Len()
+			width := max(a.Width, b.Width)
+			if len(views) > 0 && !frustum.contains(start.Add(end).Mul(.5).Vec4(length*.5+width)) {
+				continue
+			}
+			pos := min(1, max(0, eye.Sub(start).Dot(delta)/delta.LenSqr()))
+			area := length * (a.Width + b.Width)
+			score := area / (width*width + eye.Sub(start.Add(delta.Mul(pos))).LenSqr())
+			scores[i-1] = max(scores[i-1], score)
 		}
 	}
-	if h[0] == h[1] {
-		return
-	}
-	for k, i := range ends {
-		j := i + 1
-		if j == len(f.Channel) {
-			j = i - 1
+	for k := range selected {
+		index := -1
+		for i, score := range scores[:len(f.Channel)-1] {
+			if score > 0 && (index < 0 || score > scores[index]) {
+				index = i
+			}
 		}
-		a, b := f.Channel[i], f.Channel[j]
-		dir := b.Center.Sub(a.Center)
-		slope := dir.Mul((b.Level - a.Level) / dir.LenSqr())
-		planes[k] = mgl32.Vec3{slope[0], slope[1], h[k] - slope.Dot(a.Center)}
+		if index < 0 {
+			break
+		}
+		scores[index] = 0
+		a, b := f.Channel[index], f.Channel[index+1]
+		axis := b.Center.Sub(a.Center)
+		slope := axis.Mul((b.Level - a.Level) / axis.LenSqr())
+		selected[k] = riverReach{a, b, mgl32.Vec3{slope[0], slope[1], a.Level - f.Center[1] - slope.Dot(a.Center)}}
 	}
 	return
 }
 
-// Use one capture for flat water and bracket a channel with two planes.
-// The extra target and material binding are retained if the channel dries.
-func (m *oceanMirror) levels(r *Renderer, mat *material, f OceanFrame) error {
-	h, planes := channelPlanes(f)
-	if h == m.heights && m.planes == planes {
+func (m *oceanMirror) levels(r *Renderer, mat *material, f OceanFrame, views []gfx.View) error {
+	reaches := visibleReaches(f, views)
+	if reaches == m.reaches {
 		return nil
 	}
-	if h[0] != h[1] && m.upper == nil {
-		other, err := r.newOceanMirror(m.size)
-		if err != nil {
-			return err
+	maps := mat.maps
+	targets := [3]*gfx.TextureID{&maps.MetalRoughTex, &maps.OcclusionTex, &maps.EmissiveTex}
+	var widths [4]float32
+	var grades, axes [12]float32
+	for i, q := range reaches {
+		if q.from.Width == 0 {
+			break
 		}
-		maps := mat.maps
-		maps.MetalRoughTex = other.color
+		if m.local[i] == nil {
+			other, err := r.newOceanMirror(m.size)
+			if err != nil {
+				return err
+			}
+			m.local[i] = other
+		}
+		*targets[i] = m.local[i].color
+		widths[i] = q.to.Width
+		widths[3]++
+		copy(grades[i*4:], q.plane[:])
+		grades[i*4+3] = q.from.Width
+		copy(axes[i*4:], q.from.Center[:])
+		copy(axes[i*4+2:], q.to.Center[:])
+	}
+	if maps != mat.maps {
 		group, err := r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "ocean.channel", Layout: r.lay.material, Entries: maps.entries()})
 		if err != nil {
-			other.free(r)
 			return err
 		}
 		r.Defer(mat.group.Resource())
-		mat.group, mat.maps, m.upper = group, maps, other
+		mat.group, mat.maps = group, maps
 	}
-	// Emissive.xy of the custom ocean material holds relative plane heights.
-	var data [8]byte
-	putFloats(data[:], h[:])
-	if err := r.dev.WriteBuffer(mat.uniform, 32, data[:]); err != nil {
-		return err
+	// Reuse the custom material's unused emissive, scatter through
+	// surface, and dielectric through coating vectors. Leave UV flags intact.
+	var data [48]byte
+	for _, block := range []struct {
+		at     uint64
+		values []float32
+	}{{32, widths[:]}, {80, grades[:]}, {160, axes[:]}} {
+		putFloats(data[:], block.values)
+		if err := r.dev.WriteBuffer(mat.uniform, block.at, data[:4*len(block.values)]); err != nil {
+			return err
+		}
 	}
-	// Ocean shaders use the scatter and transmission vectors for the planes.
-	var slopes [32]byte
-	for i := range planes {
-		putFloats(slopes[i*16:], planes[i][:])
-	}
-	if err := r.dev.WriteBuffer(mat.uniform, 80, slopes[:]); err != nil {
-		return err
-	}
-	m.heights, m.planes = h, planes
+	m.reaches = reaches
 	return nil
 }
 
@@ -248,9 +289,8 @@ func (r *Renderer) waterLighting(p *gfx.FramePacket) error {
 	return lb.upload(r.dev)
 }
 
-func (r *Renderer) preparePuddle(t *viewTargets, p *gfx.FramePacket) error {
+func (r *Renderer) preparePuddle(t *viewTargets, p *gfx.FramePacket, v *gfx.View, c gfx.Climate) error {
 	t.puddleOn = false
-	c := p.Environment.Climate
 	if !r.builtins || c.Submerged > 0 || c.PuddleReflections <= 0 || (c.Puddles <= 0 && r.shared.ground.patch[3] <= 0) {
 		return nil
 	}
@@ -258,14 +298,22 @@ func (r *Renderer) preparePuddle(t *viewTargets, p *gfx.FramePacket) error {
 		if !p.Instances[i].ReflectInWater {
 			continue
 		}
-		if t.puddle == nil {
+		t.puddleLevels = r.shared.ground.planes(p.PuddleRegions, v, c.WaterLevel)
+		for j := range int(t.puddleLevels[3]) {
+			slot := &t.puddle
+			if j > 0 {
+				slot = &t.puddle.local[j-1]
+			}
+			if *slot != nil {
+				continue
+			}
 			m, err := r.newOceanMirror(512)
 			if err != nil {
 				return err
 			}
-			// Rebuild the post groups once to bind the new reflection.
+			// Post groups retain texture IDs until the targets are rebuilt.
 			r.freeTargets(t, true)
-			t.puddle = m
+			*slot = m
 		}
 		t.puddleOn = true
 		break
@@ -280,8 +328,14 @@ func (r *Renderer) captureWater(ctx *gfx.PassContext) error {
 			return err
 		}
 		prepared = true
-		if err := t.puddle.capture(r, ctx, ctx.Packet.Environment.Climate.WaterLevel, mgl32.Vec3{}); err != nil {
-			return err
+		for j := range int(t.puddleLevels[3]) {
+			m := t.puddle
+			if j > 0 {
+				m = m.local[j-1]
+			}
+			if err := m.capture(r, ctx, t.puddleLevels[j], mgl32.Vec3{}); err != nil {
+				return err
+			}
 		}
 	}
 	for _, water := range r.batches {
@@ -297,11 +351,14 @@ func (r *Renderer) captureWater(ctx *gfx.PassContext) error {
 			prepared = true
 		}
 		mirror := m.mirror
-		if err := mirror.capture(r, ctx, level, mirror.planes[0]); err != nil {
+		if err := mirror.capture(r, ctx, level, mgl32.Vec3{}); err != nil {
 			return err
 		}
-		if mirror.heights[0] != mirror.heights[1] {
-			if err := mirror.upper.capture(r, ctx, level, mirror.planes[1]); err != nil {
+		for i, q := range mirror.reaches {
+			if q.from.Width == 0 {
+				break
+			}
+			if err := mirror.local[i].capture(r, ctx, level, q.plane); err != nil {
 				return err
 			}
 		}
@@ -376,6 +433,22 @@ func (m *oceanMirror) capture(r *Renderer, ctx *gfx.PassContext, level float32, 
 			}
 			run.count = i - run.first
 			r.drawBatch(run, mesh, drawDirect)
+		}
+	}
+	// Draw the channel against the reflected depth before glass. Its
+	// additive RGB must leave alpha free for the unobstructed sky.
+	if r.strikes.count > 0 {
+		pipe, ready, failed := r.optional(boltKey())
+		if failed {
+			c.EndPass()
+			return errBuiltinFailed
+		}
+		if ready {
+			c.SetPipeline(pipe)
+			c.SetBindGroup(0, cam.group)
+			c.SetVertexBuffer(0, r.strikes.buf, 0)
+			c.Draw(6, uint32(r.strikes.count), 0, 0)
+			c.SetBindGroup(1, group)
 		}
 	}
 	slices.SortFunc(m.blended, func(a, b transparentDraw) int {

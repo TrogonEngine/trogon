@@ -7,7 +7,7 @@ fn fxaa_sample(p: vec2<f32>, glow: vec3<f32>, fog: vec4<f32>) -> vec3<f32> {
 }
 
 fn fxaa_luma(rgb: vec3<f32>) -> f32 {
-    return sqrt(dot(rgb, vec3<f32>(0.2126, 0.7152, 0.0722)));
+    return sqrt(dot(rgb, scene_luma()));
 }
 
 fn fxaa(p: vec2<f32>, center: vec3<f32>, glow: vec3<f32>, fog: vec4<f32>) -> vec3<f32> {

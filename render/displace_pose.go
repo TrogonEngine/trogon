@@ -98,13 +98,8 @@ func (d *displacedDraw) updatePose(r *Renderer, p *gfx.FramePacket, i int, m *me
 	d.levels = nil
 	r.Defer(d.group.Resource())
 	d.group = 0
-	// The local bounds were for the old pose.
-	if d.mesh != 0 {
-		if err := r.DestroyMesh(d.mesh); err != nil {
-			return false, err
-		}
-		d.mesh = 0
-	}
+	// encode refreshes the bounds. Keep the cut buffers and acceleration
+	// structure until we know whether the edge subdivision changed.
 	return true, nil
 }
 

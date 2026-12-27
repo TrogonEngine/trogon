@@ -31,7 +31,16 @@ type grassCell struct {
 	rest        [2]float32 // where the spring pulls to: trodden plants rise slowly
 }
 
+// The toroidal texture reuses indices as the active square moves. Keep
+// absolute coordinates for displaced springs until they settle or return.
+type grassResidual struct {
+	x, z  int64
+	index int32
+	cell  grassCell
+}
+
 type grassField struct {
+	outside          []grassResidual
 	baseY, previousY float32
 	texture          gfx.TextureID // one cell without a lean until a field is used
 	failed           bool
@@ -152,6 +161,7 @@ func (g *grassField) forget() {
 	}
 	g.stale = g.stale || len(g.active) > 0
 	g.active = g.active[:0]
+	g.outside = g.outside[:0]
 	clear(g.last)
 }
 
@@ -201,7 +211,7 @@ func (g *grassField) prepare(r *Renderer, p *gfx.FramePacket) error {
 	return r.dev.WriteTexture(g.texture, 0, 0, g.data)
 }
 
-// follow moves the square with the camera and drops what it leaves.
+// follow swaps displaced cells into and out of the offscreen cache.
 func (g *grassField) follow(f *gfx.GrassField) {
 	var first [2]int64
 	cell, n := g.cell(), int64(g.side)
@@ -217,12 +227,28 @@ func (g *grassField) follow(f *gfx.GrassField) {
 	for _, i := range g.active {
 		x, z := old[0]+(int64(i)%n-old[0])&(n-1), old[1]+(int64(i)/n-old[1])&(n-1)
 		if x < first[0] || z < first[1] || x >= first[0]+n || z >= first[1]+n {
+			g.outside = append(g.outside, grassResidual{x, z, i, g.cells[i]})
 			g.drop(i)
 			continue
 		}
 		kept = append(kept, i)
 	}
 	g.active = kept
+	away := g.outside[:0]
+	for _, q := range g.outside {
+		if q.x < first[0] || q.z < first[1] || q.x >= first[0]+n || q.z >= first[1]+n {
+			away = append(away, q)
+			continue
+		}
+		i := q.index
+		g.active = append(g.active, i)
+		g.live[i], g.cells[i], g.moved = true, q.cell, true
+	}
+	// Bound a long trip to one grid's worth of recent contacts.
+	if excess := len(away) - min(len(g.cells), 65536); excess > 0 {
+		away = away[:copy(away, away[excess:])]
+	}
+	g.outside = away
 }
 
 func (g *grassField) drop(i int32) {
@@ -260,9 +286,7 @@ func (g *grassField) swing(f *gfx.GrassField, dt float32) {
 		sin, cos := math.Sincos(wd * float64(dt))
 		springs[k] = spring{float32(e * cos), float32(e * sin / wd), float32(w * w), float32(zw)}
 	}
-	kept := g.active[:0]
-	for _, i := range g.active {
-		c := &g.cells[i]
+	advance := func(c *grassCell, i int32) bool {
 		q := &springs[uint32(i)*0x9e3779b1>>30]
 		big := float32(0)
 		for k := range 2 {
@@ -272,7 +296,19 @@ func (g *grassField) swing(f *gfx.GrassField, dt float32) {
 			c.lean[k], c.speed[k] = c.rest[k]+u, v
 			big = max(big, mgl32.Abs(u), mgl32.Abs(v)*.1, mgl32.Abs(c.rest[k]))
 		}
-		if big < .004 {
+		return big >= .004
+	}
+	away := g.outside[:0]
+	for k := range g.outside {
+		q := &g.outside[k]
+		if advance(&q.cell, q.index) {
+			away = append(away, *q)
+		}
+	}
+	g.outside = away
+	kept := g.active[:0]
+	for _, i := range g.active {
+		if !advance(&g.cells[i], i) {
 			g.drop(i)
 			continue
 		}

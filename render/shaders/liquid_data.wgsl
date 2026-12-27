@@ -18,7 +18,7 @@ struct Liquid {
     step: vec4<f32>,   // seconds, viscosity, cohesion, clock
     gravity: vec4<f32>,// w highest speed
     field: vec4<f32>,  // corner of the distance grid; w 1/cell, 0 for none
-    field_size: vec4<u32>, // points along each axis
-    froth: vec4<f32>,  // how easily foam forms
+    field_size: vec4<u32>, // points along each axis, first air counter
+    froth: vec4<f32>,  // foam gain, capillary acceleration, cosine of contact angle, bubbles
     shapes: array<LiquidShape, 16>,
 };

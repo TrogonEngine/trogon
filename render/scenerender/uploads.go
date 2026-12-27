@@ -418,6 +418,7 @@ func (p *Plugin) updateMaterial(g uuid.UUID, e *materialEntry) bool {
 	} else {
 		p.desc = m.MaterialDesc(p.textureID)
 	}
+	p.desc.AssetID = g
 	sameColor := colorRev == 0 && e.pages == nil || e.pages != nil && e.pages.guid == base && e.pages.rev == colorRev && e.pages.detail == detail.key
 	for i, ref := range m.Textures {
 		e.wanted[i] = ref.Texture
@@ -446,6 +447,7 @@ func (p *Plugin) updateMaterial(g uuid.UUID, e *materialEntry) bool {
 			p.log.Warn("scenerender: falling back to a regular base color texture", "guid", g, "err", err)
 			e.fallback = colorRev
 			p.desc = m.MaterialDesc(p.textureID)
+			p.desc.AssetID = g
 		}
 	}
 	if pages == nil {

@@ -12,6 +12,7 @@ import (
 )
 
 type streamedMesh struct {
+	transfer  streamDemand
 	stream    *geometrypages.Stream
 	parts     []*streamedMesh
 	unbounded bool
@@ -31,15 +32,19 @@ type GeometryStats struct {
 func (p *Plugin) GeometryStats() GeometryStats { return p.geometryStats }
 
 type streamedColor struct {
-	binding *virtualtexture.Binding
-	cache   *virtualtexture.Cache
-	guid    assets.GUID
-	rev     uint32
-	extent  int
-	regions []image.Rectangle
-	uv1     bool
-	detail  detailKey
-	queries map[*uvBlock]*uvQuery
+	fragments    *render.TileFeedback
+	visibleTiles []virtualtexture.Page
+	tileQuery    bool
+	transfer     streamDemand
+	binding      *virtualtexture.Binding
+	cache        *virtualtexture.Cache
+	guid         assets.GUID
+	rev          uint32
+	extent       int
+	regions      []image.Rectangle
+	uv1          bool
+	detail       detailKey
+	queries      map[*uvBlock]*uvQuery
 }
 
 func (p *Plugin) refreshPolicy() bool {
@@ -93,6 +98,9 @@ func (p *Plugin) pageMesh(data *gfx.MeshData) *streamedMesh {
 		cfg.GPURequests = r.Caps().Backend.DesktopCompute() && len(h.Pages) > h.Roots
 		cfg.UploadTime = 2 * time.Millisecond
 		cfg.MotionRadius = p.cfg.MotionRadius
+		if len(data.Skin)+len(data.Morphs) == 0 {
+			cfg.TransitionFrames = p.cfg.GeometryTransitionFrames
+		}
 		stream, err := geometrypages.New(r, cfg)
 		if err != nil && cfg.GPURequests {
 			cfg.GPURequests = false
@@ -161,6 +169,14 @@ func (p *Plugin) flushMeshes() {
 	for i := range p.streams {
 		s := p.streams[(p.geometryTurn+i)%len(p.streams)]
 		budget := min(remaining, 256<<10)
+		if p.joint.active {
+			budget = min(budget, s.transfer.allowance)
+		}
+		if p.capture == nil {
+			_ = s.stream.SetUpcomingViews(p.upcoming...)
+		} else {
+			_ = s.stream.SetUpcomingViews()
+		}
 		var st geometrypages.Stats
 		var err error
 		if len(s.packet.Views) == 0 || s.unbounded {
@@ -168,6 +184,9 @@ func (p *Plugin) flushMeshes() {
 		} else {
 			st, err = s.stream.AppendBoundedInstances(&s.packet, s.instances, s.radii, budget)
 		}
+		s.transfer.errorPixels = st.PeakError
+		s.transfer.pending = st.Pending
+		s.transfer.known = true
 		remaining -= st.UploadedBytes
 		uploaded += st.UploadedBytes
 		if err != nil {
@@ -177,7 +196,7 @@ func (p *Plugin) flushMeshes() {
 		pages.Evicted += st.Evicted
 		pages.Resident += st.Resident
 		pages.Denied += st.Denied
-		if st.Pending > 0 || st.FeedbackPending {
+		if st.Pending > 0 || st.FeedbackPending || st.Transitioning {
 			p.pending++
 			p.streaming = true
 		}
@@ -198,11 +217,17 @@ func (p *Plugin) flushMeshes() {
 			pages.Resident -= n
 			pages.Evicted += n
 		}
+		base := uint32(len(p.packet.Morphs))
+		p.packet.Morphs = append(p.packet.Morphs, s.packet.Morphs...)
 		for _, in := range s.packet.Instances {
+			if len(s.packet.Morphs) > 0 && in.Morphs.Count > 0 {
+				in.Morphs.First += base
+			}
 			p.appendInstance(in)
 		}
 		s.packet.Views = s.packet.Views[:0]
 		s.packet.Instances = s.packet.Instances[:0]
+		s.packet.Morphs = s.packet.Morphs[:0]
 		s.instances = s.instances[:0]
 		s.radii = s.radii[:0]
 		s.unbounded = false
@@ -232,6 +257,9 @@ func (p *Plugin) freeMesh(e *meshEntry) {
 }
 func (p *Plugin) freeMaterial(e *materialEntry) {
 	if e.pages != nil {
+		if e.pages.fragments != nil {
+			_ = e.pages.fragments.Close()
+		}
 		for _, q := range e.pages.queries {
 			q.close()
 		}
@@ -293,16 +321,25 @@ func (p *Plugin) bindMaps(g assets.GUID, data *gfx.TextureData, rev uint32, deta
 	if err != nil {
 		return nil, err
 	}
+	c.SetFiltering(p.cfg.VirtualAnisotropy, p.cfg.VirtualFadeFrames)
 	b, err := c.BindPBR(r, p.desc)
 	if err != nil {
 		return nil, err
 	}
-	return &streamedColor{binding: b, detail: detail.key, cache: c, guid: g, rev: rev, extent: int(data.Width), uv1: p.desc.Textures.UV1&gfx.TexBaseColor != 0}, nil
+	var feedback *render.TileFeedback
+	if p.cfg.VirtualFeedback && p.capture == nil {
+		feedback, err = r.NewTileFeedback(b.Material(), int(data.Width)/128)
+		if err != nil {
+			feedback = nil
+		}
+	}
+	return &streamedColor{fragments: feedback, binding: b, detail: detail.key, cache: c, guid: g, rev: rev, extent: int(data.Width), uv1: p.desc.Textures.UV1&gfx.TexBaseColor != 0}, nil
 }
 
 // Resolve once per material after all instances and views have contributed.
 // A frame with no visible triangles leaves the previous residency intact.
 func (p *Plugin) flushColors() {
+	defer func() { p.joint.active = false }()
 	var pages render.Residency
 	if r, ok := p.r.(*render.Renderer); ok && p.virtual {
 		if finish := r.BeginStreamingProfile("Texture streaming"); finish != nil {
@@ -314,10 +351,10 @@ func (p *Plugin) flushColors() {
 	}
 	for _, e := range p.materials {
 		s := e.pages
-		if s != nil {
+		if s != nil && !p.joint.active {
 			p.resolveUV(s)
 		}
-		if s == nil || len(s.regions) == 0 {
+		if s == nil || len(s.regions)+len(s.visibleTiles) == 0 {
 			continue
 		}
 		regions := s.regions
@@ -325,7 +362,13 @@ func (p *Plugin) flushColors() {
 		if e.retry.wait(e.rev) {
 			continue
 		}
-		st, err := s.cache.UpdatePyramid(regions, 0, 4)
+		budget := 4
+		if p.joint.active {
+			budget = s.transfer.allowance / s.cache.TileBytes()
+		}
+		st, err := s.cache.UpdateFeedback(s.visibleTiles, regions, budget)
+		s.transfer.pending = st.Pending
+		p.joint.tiles += st.Loaded * s.cache.TileBytes()
 		if err == nil {
 			err = s.binding.Sync()
 		}
@@ -341,7 +384,7 @@ func (p *Plugin) flushColors() {
 		pages.Pending += st.Pending
 		pages.Evicted += st.Evicted
 		pages.Resident += st.Resident
-		if err != nil || st.Pending > 0 {
+		if err != nil || st.Pending > 0 || st.Fading > 0 {
 			p.pending++
 			p.streaming = true
 		}

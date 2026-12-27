@@ -20,7 +20,7 @@ type plume struct {
 
 var plumes = []plume{
 	{min: vec{-3.2, 0, -7}, width: 4.5, wind: vec{.35, 0, 0}, source: []render.SmokeSource{
-		{Position: vec{-1.1, .45, -4.75}, Radius: .42, Density: 3, Heat: 26, Updraft: 9}}},
+		{Position: vec{-1.1, .45, -4.75}, Radius: .42, Density: .5, Heat: 7, Fuel: 12, Updraft: 9}}},
 	{min: vec{.2, .9, -8.2}, width: 5, wind: vec{-1.1, .1, .1}, source: []render.SmokeSource{
 		{Position: vec{3.9, 2.35, -5.6}, Radius: .42, Density: 16, Heat: 2.2, Updraft: 8}},
 		look: gfx.Volume{Albedo: vec{.3, .29, .28}}},

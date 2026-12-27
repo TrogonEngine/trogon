@@ -1,6 +1,7 @@
 package render
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"math"
@@ -30,13 +31,13 @@ func (h *Catchment) Caustics(dst []float32, sun mgl32.Vec3) []float32 {
 			continue
 		}
 		x, z := i%n, i/n
-		level := c.Bed + c.Depth
+		level := c.floor() + c.Depth
 		height := func(j int) float32 {
 			b := h.cells[j]
 			if b.Depth <= .001 {
 				return level
 			}
-			return b.Bed + b.Depth
+			return b.floor() + b.Depth
 		}
 		normal := mgl32.Vec3{height(max(i-1, z*n)) - height(min(i+1, z*n+n-1)), 2 * h.spacing, height(max(0, z-1)*n+x) - height(min(n-1, z+1)*n+x)}.Normalize()
 		cosI := -normal.Dot(sun)
@@ -163,9 +164,11 @@ func (r *Renderer) SetLocalWeather(h *Catchment, storms []Storm, sun mgl32.Vec3)
 		g.flux = h.Caustics(g.flux, sun)
 		for i, c := range h.cells {
 			b := g.data[i*16:]
-			putF32(b, c.Bed)
-			putF32(b[4:], c.Depth)
-			putF32(b[8:], g.flux[i])
+			putF32(b, c.Bed+c.Displaced)
+			putF32(b[4:], c.Depth+c.Ice)
+			binary.LittleEndian.PutUint16(b[8:], uint16(min(65535, max(0, g.flux[i]*4096+.5))))
+			b[10] = byte(c.mud()*255 + .5)
+			b[11] = byte(min(255, c.IceThickness()*1000+.5))
 			b[12] = byte(c.Wetness*255 + .5)
 			b[13] = byte(min(1, c.Snow*100)*255 + .5)
 			b[14] = byte(c.Foam*255 + .5)

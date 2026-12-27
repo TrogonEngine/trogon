@@ -18,17 +18,20 @@ import (
 // A cameraShot is the small picture of what the selected camera sees. It is
 // drawn again only after something in it changed, at most ten times a second.
 type cameraShot struct {
-	view  shotView
-	size  image.Point // of the picture in pixels, or zero while none shows
-	img   *image.RGBA
-	stale bool
-	tries int
-	last  time.Time
-	issue error
+	hdr    bool
+	scopes render.HDRScopes
+	view   shotView
+	size   image.Point // of the picture in pixels, or zero while none shows
+	img    *image.RGBA
+	stale  bool
+	tries  int
+	last   time.Time
+	issue  error
 }
 
 // shotView is everything the picture depends on.
 type shotView struct {
+	waveHeight int
 	id         uuid.UUID
 	revision   uint64
 	pos        vec
@@ -90,8 +93,12 @@ func (e *studio) paintCameraShot(p painter) {
 	r := e.viewRect(p.size)
 	const head = 24
 	foot := 38
+	hdr := s.hdr && r.Dy() >= 290 && r.Dx() >= 400
+	if hdr {
+		foot = 112
+	}
 	w := min(240, r.Dx()/2-20, (r.Dy()-head-foot-70)*16/9)
-	if w < 200 {
+	if w < 200 && !hdr {
 		foot = 4 // the note is in the tip
 	}
 	if !ok || w < 112 || !e.canLook() {
@@ -101,20 +108,44 @@ func (e *studio) paintCameraShot(p painter) {
 	box := image.Rect(r.Min.X+12, r.Max.Y-12-head-h-foot, r.Min.X+12+w+8, r.Max.Y-12)
 	p.box(box, 6, theme.Rail, theme.Bevel)
 	p.icon("camera", box.Min.X+15, box.Min.Y+head/2, 14, theme.Soft)
-	p.own().text(image.Rect(box.Min.X+27, box.Min.Y, box.Max.X-6, box.Min.Y+head), n.name, theme.Small, theme.Bright, true)
+	right := box.Max.X - 6
+	if r.Dy() >= 290 && r.Dx() >= 400 {
+		p.button(image.Rect(right-44, box.Min.Y+2, right, box.Min.Y+head-2), action{label: "HDR", primary: hdr}, button{
+			name: "HDR exposure scopes", field: "camera/hdr", tip: "Show luminance in nits and a logarithmic waveform. Green marks paper white, orange highlights and red the peak.",
+			do: func() {
+				s.hdr = !s.hdr
+				s.img = nil
+				s.scopes = render.HDRScopes{}
+				s.stale = true
+				s.tries = 0
+				e.painted = image.Point{}
+			},
+		})
+		right -= 49
+	}
+	p.own().text(image.Rect(box.Min.X+27, box.Min.Y, right, box.Min.Y+head), n.name, theme.Small, theme.Bright, true)
 	pic := image.Rect(box.Min.X+4, box.Min.Y+head, box.Min.X+4+w, box.Min.Y+head+h)
 	p.fill(pic, theme.Coal)
 	note := "This camera can take the place of the one the game makes itself."
 	if k := e.sceneCameras(); k > 1 {
 		note = fmt.Sprintf("%d cameras are here. The game shows the first one it finds.", k)
 	}
-	if foot > 4 {
+	var wave image.Rectangle
+	if hdr {
+		wave = image.Rect(pic.Min.X, pic.Max.Y+4, pic.Max.X, pic.Max.Y+68)
+		p.fill(wave, theme.Coal)
+	} else if foot > 4 {
 		p.paragraph(box.Min.X+8, box.Max.X-6, pic.Max.Y+2, note, theme.Quiet, 2)
 	}
-	p.register(box, button{name: "What " + n.name + " sees", field: "camera/look", tip: "Click to look through this camera\n" + note, do: func() { e.lookThrough(n) }})
+	look := box
+	look.Min.Y = pic.Min.Y
+	p.register(look, button{name: "What " + n.name + " sees", field: "camera/look", tip: "Click to look through this camera\n" + note, do: func() { e.lookThrough(n) }})
 
 	s.size = p.px(pic).Size()
 	v := shotView{id: n.id, revision: e.scene.Document.Revision(), pos: n.pose.Position, turn: n.pose.Rotation.V.Vec4(n.pose.Rotation.W), camera: *c, lens: lens, size: s.size}
+	if hdr {
+		v.waveHeight = p.px(wave).Dy()
+	}
 	if e.land != nil {
 		v.background = uint64(e.land.Uploads())
 	}
@@ -124,14 +155,23 @@ func (e *studio) paintCameraShot(p painter) {
 		}
 	}
 	if v != s.view {
-		if v.id != s.view.id || v.size != s.view.size {
+		if v.id != s.view.id || v.size != s.view.size || v.waveHeight != s.view.waveHeight {
 			s.img = nil
+			s.scopes = render.HDRScopes{}
 		}
 		s.view, s.stale, s.tries, s.issue = v, true, 0, nil
 	}
 	switch {
 	case s.img != nil:
 		p.picture(pic, s.img)
+		if hdr && s.scopes.Waveform != nil {
+			a := &s.scopes
+			p.picture(wave, a.Waveform)
+			levels := fmt.Sprintf("Scene %.0f   HUD %.0f nits", a.ScenePeak, a.HUDPeak)
+			axis := fmt.Sprintf("0 – %.0f    White %.0f", a.Display.Peak, a.Display.PaperWhite)
+			p.put(image.Rect(pic.Min.X, wave.Max.Y+1, pic.Max.X, wave.Max.Y+20), levels, theme.Caption, theme.Bright, true, alignMid)
+			p.put(image.Rect(pic.Min.X, wave.Max.Y+20, pic.Max.X, wave.Max.Y+39), axis, theme.Caption, theme.Soft, false, alignMid)
+		}
 	case s.issue != nil:
 		p.put(pic, sentence(s.issue), theme.Small, theme.Soft, false, alignMid)
 	case e.gpu == nil:
@@ -191,6 +231,15 @@ func (e *studio) photograph(r *render.Renderer, src *gfx.FramePacket) (*image.RG
 	p.Views = []gfx.View{{Target: gfx.TargetOffscreen, Width: uint32(s.size.X), Height: uint32(s.size.Y), View: look, Lens: v.lens,
 		Proj:  gfx.PerspectiveReverseZ(c.FovY, float32(s.size.X)/float32(s.size.Y), c.Near),
 		Clear: gfx.Color{R: float64(c.Clear[0]), G: float64(c.Clear[1]), B: float64(c.Clear[2]), A: 1}}}
+	if v.waveHeight > 0 {
+		scopes, err := r.RenderHDRScopes(&p, v.waveHeight)
+		if err != nil {
+			return nil, false, err
+		}
+		s.scopes = scopes
+		done := r.Settled(0)
+		return scopes.FalseColor, !done.Incomplete && done.PendingPipelines == 0 && done.PendingProbes == 0, nil
+	}
 	if err := r.Render(&p); err != nil {
 		return nil, false, err
 	}

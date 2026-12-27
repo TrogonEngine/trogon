@@ -34,6 +34,29 @@ func probeSkyCube(brightness float32) *ibl.Map {
 	return m
 }
 
+func TestProbeSkyEdges(t *testing.T) {
+	c := probeSkyCube(1)
+	for face := range 6 {
+		for _, s := range []float32{-1, 1} {
+			for _, v := range []float32{-1, -.73, -.15, 0, .63, 1} {
+				d := skyDirection(face, s, v)
+				a, b := cubeRadiance(c, skyDirection(face, s*.99999, v)), cubeRadiance(c, skyDirection(face, s*1.00001, v))
+				if a.Sub(b).Len() > .001 {
+					t.Errorf("seam at %v: %v vs %v", d, a, b)
+				}
+			}
+		}
+	}
+	for _, p := range []struct {
+		d    vec
+		want float32
+	}{{vec{1, 0, 1}, 3}, {vec{1, 1, 1}, 3}, {vec{-1, -1, -1}, 4}} {
+		if got := cubeRadiance(c, p.d)[0]; abs(got-p.want) > .0001 {
+			t.Errorf("%v red: %g want %g", p.d, got, p.want)
+		}
+	}
+}
+
 func TestProbeSkyTransport(t *testing.T) {
 	p, src := sheetScene()
 	p.Sun = gfx.DirectionalLight{Color: vec{1, 2, 4}, Ambient: .25}
@@ -100,7 +123,7 @@ func checkProbeEnvironment(t *testing.T, backend gfx.Backend) {
 	dev := openProbeDevice(t, backend)
 	cpu, gpu := sceneForTest(t, 3), sceneForTest(t, 3)
 	const count = 3
-	data := make([]byte, 96*count)
+	data := make([]byte, FilteredProbeBytes*count)
 	out, err := dev.CreateBuffer(&gfx.BufferDesc{Size: uint64(len(data)), Usage: gfx.BufferStorage | gfx.BufferCopySrc | gfx.BufferCopyDst})
 	if err != nil {
 		t.Fatal(err)

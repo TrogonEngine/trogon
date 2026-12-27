@@ -19,5 +19,7 @@
 @group(1) @binding(13) var<uniform> fog_pages: ShadowTable;
 
 @group(1) @binding(14) var puddle_map: texture_2d<f32>;
+@group(1) @binding(15) var puddle_second: texture_2d<f32>;
+@group(1) @binding(16) var puddle_third: texture_2d<f32>;
 
 fn cloud_shade_texel(p: vec2<i32>) -> vec2<f32> { return textureLoad(cloud_shade_map, p, 0).ba; }

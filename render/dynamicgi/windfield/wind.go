@@ -24,8 +24,13 @@ func Active(w gfx.Wind) bool {
 	return false
 }
 
-// Pack returns the ten vec4s in the order used by wind.wgsl.
-func Pack(w gfx.Wind) (v [10]mgl32.Vec4) {
+// Packed has the same layout as the uniforms used by wind.wgsl.
+type Packed [18]mgl32.Vec4
+
+const Bytes = 18 * 16
+
+// Pack orders corridors first, then resolved obstacle centres and extents.
+func Pack(w gfx.Wind) (v Packed) {
 	paths := 0
 	for _, tunnel := range w.Tunnels {
 		axis := tunnel.End.Sub(tunnel.Start)
@@ -41,6 +46,19 @@ func Pack(w gfx.Wind) (v [10]mgl32.Vec4) {
 	if paths > 0 || w.Velocity.LenSqr() > 0 {
 		v[0] = mgl32.Vec4{w.Velocity[0], w.Velocity[1], min(1, max(0, w.Gust)), float32(paths)}
 		v[1] = mgl32.Vec4{w.Offset[0], w.Offset[1], w.Seconds, 1}
+		at := 10
+		for _, b := range w.Shelters {
+			if b.Instance != 0 || !(b.Half[0] > 0 && b.Half[1] > 0 && b.Half[2] > 0) {
+				continue
+			}
+			strength := unit(b.Strength)
+			if strength == 0 {
+				strength = 1
+			}
+			v[at], v[at+1] = b.Center.Vec4(strength), b.Half.Vec4(0)
+			at += 2
+			v[1][3]++
+		}
 	}
 	return v
 }
@@ -55,7 +73,7 @@ func Position(w gfx.Wind, bend gfx.WindBend, pos mgl32.Vec3, height, tip float32
 
 // Offset evaluates wind_position at the current world position. Height is
 // measured after morphing, before skinning. Tip is the original UV.y.
-func Offset(f *[10]mgl32.Vec4, bend gfx.WindBend, pos mgl32.Vec3, height, tip float32) mgl32.Vec3 {
+func Offset(f *Packed, bend gfx.WindBend, pos mgl32.Vec3, height, tip float32) mgl32.Vec3 {
 	if f[1][3] == 0 || bend == (gfx.WindBend{}) {
 		return pos
 	}
@@ -72,6 +90,29 @@ func Offset(f *[10]mgl32.Vec4, bend gfx.WindBend, pos mgl32.Vec3, height, tip fl
 		vel = vel.Add(mgl32.Vec2{flow[0], flow[1]}.Mul(1 - t*t*(3-2*t)))
 	}
 	time := f[1][2]
+	if f[1][3] > 1 && vel.LenSqr() > 1e-6 {
+		along := vel.Normalize()
+		cross := mgl32.Vec2{-along[1], along[0]}
+		project := func(v mgl32.Vec2, h mgl32.Vec4) float32 { return mgl32.Abs(v[0])*h[0] + mgl32.Abs(v[1])*h[2] }
+		smooth := func(z float32) float32 { t := unit(z); return t * t * (3 - 2*t) }
+		speed := vel.Len()
+		for j := 0; j < int(f[1][3])-1; j++ {
+			c, h := f[10+2*j], f[11+2*j]
+			r := xz.Sub(mgl32.Vec2{c[0], c[2]})
+			x, y := r.Dot(along)-project(along, h), r.Dot(cross)
+			L := max(1, 12*h[1])
+			if x < 0 || x > L {
+				continue
+			}
+			width := project(cross, h) + x*.07
+			edge := max(.05, min(.25*width, .2*h[1])+.04*x)
+			side := smooth((width + edge - mgl32.Abs(y)) / (2 * edge))
+			up := smooth((h[1]*1.15 - mgl32.Abs(pos[1]-c[1])) / max(.01, .3*h[1]))
+			lee := c[3] * side * up * (1 - smooth(x/L))
+			swirl := sin(2.2*y+3.1*time-x*.85) * (.08 + .18*(1-side))
+			vel = vel.Mul(1 - .87*lee).Add(cross.Mul(lee * speed * swirl))
+		}
+	}
 	const k = float32(6.2831853 / 1024)
 	p := xz.Add(mgl32.Vec2{f[1][0], f[1][1]}).Mul(k)
 	moving := p.Sub(base.Mul(k).Mul(time))

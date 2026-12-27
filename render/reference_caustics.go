@@ -16,6 +16,9 @@ type ReferenceCaustics struct {
 	Emissive, Sky bool    // include luminous surfaces and the sky
 	Photons       uint32  // zero disables it, otherwise 256 to 1<<20 in groups of 64
 	Radius        float32 // gather radius in metres, zero uses 5 cm
+	Progressive   bool    // shrink the gather radius across independent passes
+	Elliptical    bool    // orient narrow footprints along local photon filaments
+	Beams         bool    // gather post-interface segments in smoke and haze
 }
 
 func (c ReferenceCaustics) radius() float32 {
@@ -25,7 +28,20 @@ func (c ReferenceCaustics) radius() float32 {
 	return c.Radius
 }
 
+// Each independent pass rebuilds a normalized density estimate. A
+// bandwidth proportional to n^(-1/6) decreases squared smoothing bias
+// while the expected number of photons in the footprint keeps growing.
+func (c ReferenceCaustics) forPass(pass int) ReferenceCaustics {
+	if c.Progressive && pass > 0 {
+		c.Radius = max(.0001, c.radius()*float32(math.Pow(float64(pass+1), -1.0/6)))
+	}
+	return c
+}
+
 func (c ReferenceCaustics) validate() error {
+	if c.Progressive && c.Photons == 0 {
+		return fmt.Errorf("render: progressive gathering requires photons")
+	}
 	if c.Photons != 0 && (c.Photons < 4*causticGroup || c.Photons > causticMaxPhotons || c.Photons%causticGroup != 0) {
 		return fmt.Errorf("render: caustics need 256–%d photons in groups of %d", causticMaxPhotons, causticGroup)
 	}
@@ -55,7 +71,7 @@ func (r *Renderer) referenceSlots(t *viewTargets, limit int) []int {
 // Trace with the view's exact scene and light bindings. Read back just the
 // photon records to bin them stably, then reuse the bins across all strips.
 // No extra storage binding, raster pass or temporal history is needed.
-func (r *Renderer) referencePhotons(ctx context.Context, reader gfx.BufferReader, p *gfx.FramePacket, c ReferenceSettings, b rtComputeBindings) ([]byte, error) {
+func (r *Renderer) referencePhotons(ctx context.Context, reader gfx.BufferReader, p *gfx.FramePacket, c ReferenceSettings, b rtComputeBindings, spectra []byte) ([]byte, error) {
 	if c.Caustics.Photons == 0 {
 		return nil, nil
 	}
@@ -79,11 +95,11 @@ func (r *Renderer) referencePhotons(ctx context.Context, reader gfx.BufferReader
 			packet.Lights[i].Intensity = 0
 		}
 	}
-	if !r.pickCaustics(&packet, p.Views[0].View.Inv().Col(3).Vec3(), ReferenceSources{Emissive: c.Caustics.Emissive, Sky: c.Caustics.Sky}) {
+	if !r.pickCaustics(&packet, &p.Views[0], c.Panorama, ReferenceSources{Emissive: c.Caustics.Emissive, Sky: c.Caustics.Sky}) {
 		return nil, nil
 	}
 	g := causticTargets{budget: c.Caustics.Photons}
-	g.allocatePairs(&r.caustics, &packet)
+	g.allocatePairs(&r.caustics, &packet, c.Spectral)
 	if g.photons == 0 {
 		return nil, nil
 	}
@@ -91,7 +107,12 @@ func (r *Renderer) referencePhotons(ctx context.Context, reader gfx.BufferReader
 		return nil, err
 	}
 	offset := causticBytes(0, 0, g.photons)
-	size := offset + uint64(len(g.sources))
+	beamOffset := offset
+	if c.Caustics.Beams && len(r.plumes.drawn) > 0 {
+		putU32(g.head[4:], uint32(offset/4))
+		offset += uint64(g.photons) * beamRecordBytes
+	}
+	size := offset + uint64(len(g.sources)+len(spectra))
 	if c.Caustics.Sky {
 		b.RtIrradiance = r.shared.envSpec
 	}
@@ -104,6 +125,7 @@ func (r *Renderer) referencePhotons(ctx context.Context, reader gfx.BufferReader
 	mode := uint32(2)
 	if c.Spectral {
 		mode = 3
+		putU32(g.head, g.bandOffset(c.Seed))
 	}
 	putU32(g.head[4*4:], c.Seed)
 	putU32(g.head[7*4:], g.photons)
@@ -119,6 +141,13 @@ func (r *Renderer) referencePhotons(ctx context.Context, reader gfx.BufferReader
 	defer r.Defer(buf.Resource())
 	if err := g.uploadSources(r, buf, offset); err != nil {
 		return nil, err
+	}
+	if len(spectra) > 0 {
+		at := size - uint64(len(spectra))
+		if err := r.dev.WriteBuffer(buf, at, spectra); err != nil {
+			return nil, err
+		}
+		putU32(g.head[8:], uint32(at/4))
 	}
 	if err := r.dev.WriteBuffer(buf, 0, g.head); err != nil {
 		return nil, err
@@ -140,7 +169,15 @@ func (r *Renderer) referencePhotons(ctx context.Context, reader gfx.BufferReader
 	if err := reader.ReadBuffer(buf, causticPhotonsAt*4, records); err != nil {
 		return nil, err
 	}
-	return g.photonGrid(ctx, records, c, r.cullLimit())
+	grid, err := g.photonGrid(ctx, records, c, r.cullLimit())
+	if err != nil || beamOffset == offset {
+		return grid, err
+	}
+	data := make([]byte, offset-beamOffset)
+	if err := reader.ReadBuffer(buf, beamOffset, data); err != nil {
+		return nil, err
+	}
+	return r.plumes.appendBeams(ctx, grid, data, c.Scene, r.cullLimit())
 }
 
 // Each bin is a cube two radii wide. A gather overlaps at most two
@@ -167,6 +204,7 @@ func (g *causticTargets) photonGrid(ctx context.Context, records []byte, c Refer
 	data := first + int(buckets) + 1
 	offsets := make([]uint32, buckets+1)
 	keys := make([]uint32, g.photons)
+	phase := g.bandOffset(c.Seed)
 	for i := range g.photons {
 		if i%4096 == 0 {
 			if err := ctx.Err(); err != nil {
@@ -181,13 +219,17 @@ func (g *causticTargets) photonGrid(ctx context.Context, records []byte, c Refer
 			v := math.Float32frombits(binary.LittleEndian.Uint32(p[k*4:]))
 			return uint32(int32(math.Floor(float64(v * scale))))
 		}
-		key := photonBucket(coord(0), coord(1), coord(2), i%bands, bands, buckets-1)
+		key := photonBucket(coord(0), coord(1), coord(2), (i+phase)%bands, bands, buckets-1)
 		keys[i] = key + 1
 		offsets[key+1]++
 	}
+	words := uint32(causticPhotonWords)
+	if c.Caustics.Elliptical {
+		words += 2
+	}
 	offsets[0] = uint32(data)
 	for i := range buckets {
-		offsets[i+1] = offsets[i] + offsets[i+1]*causticPhotonWords
+		offsets[i+1] = offsets[i] + offsets[i+1]*words
 	}
 	size := uint64(offsets[buckets]) * 4
 	if size > limit {
@@ -195,7 +237,12 @@ func (g *causticTargets) photonGrid(ctx context.Context, records []byte, c Refer
 	}
 	grid := make([]byte, size)
 	putU32(grid, uint32(g.pairs))
-	putF32(grid[4:], scale)
+	// A negative scale marks records with two extra footprint words.
+	if c.Caustics.Elliptical {
+		putF32(grid[4:], -scale)
+	} else {
+		putF32(grid[4:], scale)
+	}
 	putU32(grid[8:], buckets-1)
 	putU32(grid[12:], uint32(first))
 	for i := range g.pairs {
@@ -211,7 +258,12 @@ func (g *causticTargets) photonGrid(ctx context.Context, records []byte, c Refer
 		}
 		at := offsets[key-1] * 4
 		copy(grid[at:at+stride], records[i*stride:(i+1)*stride])
-		offsets[key-1] += causticPhotonWords
+		offsets[key-1] += words
+	}
+	if c.Caustics.Elliptical {
+		if err := photonFootprints(ctx, grid, first, scale, bands, buckets); err != nil {
+			return nil, err
+		}
 	}
 	return grid, nil
 }

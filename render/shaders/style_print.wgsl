@@ -34,7 +34,7 @@ fn print_scene(p: vec2<f32>, scene: vec3<f32>) -> vec3<f32> {
             let r = style.dots.y * 0.25;
             area = 0.25 * (print_at(p + vec2<f32>(r, r)) + print_at(p + vec2<f32>(-r, r)) + print_at(p + vec2<f32>(r, -r)) + print_at(p + vec2<f32>(-r, -r)));
             // Lines finer than the dots are printed whole, or they would be lost.
-            let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
+            let luma = scene_luma();
             line = smoothstep(0.2, 0.7, dot(c, luma) / max(dot(area, luma), 0.02 * paper));
         }
         // A little lighter than the scene, as ink on paper looks darker than an
@@ -50,7 +50,7 @@ fn print_scene(p: vec2<f32>, scene: vec3<f32>) -> vec3<f32> {
             dots = (1.0 - vec3<f32>(dot_ink(p, 0u, ink.r), dot_ink(p, 1u, ink.g), dot_ink(p, 2u, ink.b))) * (1.0 - dot_ink(p, 3u, black));
         }
         if (style.dots.z > 0.0) {
-            dots = mix(dots, vec3<f32>(1.0 - dot_ink(p, 3u, 1.0 - dot(area, vec3<f32>(0.2126, 0.7152, 0.0722)))), style.dots.z);
+            dots = mix(dots, vec3<f32>(1.0 - dot_ink(p, 3u, 1.0 - dot(area, scene_luma()))), style.dots.z);
         }
         c = mix(c, dots * (line * paper), style.dots.x);
     }

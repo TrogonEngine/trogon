@@ -18,8 +18,10 @@ struct Settings {
     res: vec3<u32>, rays: u32,
     sun: vec3<f32>, bounces: u32,
     color: vec3<f32>, nodes: u32,
-    zenith: vec3<f32>, sun_channels: u32, horizon: vec4<f32>, ground: vec4<f32>,
+    zenith: vec3<f32>, sun_channels: u32, horizon: vec3<f32>, adaptive: u32, ground: vec3<f32>, quadratic: u32,
     skyGain: f32, skySize: u32, visited: u32, sweeps: u32,
+    mediaOffset: u32, mediaCount: u32, reserved: u32, selective: u32,
+    affected: vec4<u32>,
     lamps: array<Lamp>,
 };
 struct SH { red: vec4<f32>, green: vec4<f32>, blue: vec4<f32>, };
@@ -35,7 +37,7 @@ struct Hit {
 @group(0) @binding(3) var<storage,read> dirs: array<vec4<f32>>;
 @group(0) @binding(4) var<storage,read> base: array<SH>;
 @group(0) @binding(5) var<storage,read> maps: array<u32>;
-@group(0) @binding(6) var<storage,read_write> probes: array<SH>;
+@group(0) @binding(6) var<storage,read_write> probes: array<vec4<f32>>;
 
 const MISS: u32 = 0xffffffffu;
 const FAR: f32 = 3e38;
@@ -167,12 +169,87 @@ fn closest_for_light(o: vec3<f32>, d: vec3<f32>, near: f32, limit: f32, skip: u3
     return hit;
 }
 
+fn mediumRow(i: u32) -> vec4<f32> {
+    return bitcast<vec4<f32>>(vec4<u32>(maps[i],maps[i+1u],maps[i+2u],maps[i+3u]));
+}
+
+// Keep this in sync with probeMedium.optical. Parameterise the segment
+// in world metres, even under non-uniform scaling of a fog volume.
+fn optical(i: u32, o: vec3<f32>, d: vec3<f32>, limit: f32) -> f32 {
+    let settings = mediumRow(i+16u);
+    let flags = maps[i+20u];
+    let kind = flags&3u;
+    var a: vec3<f32>;
+    var b: vec3<f32>;
+    var lo = 0.0;
+    var hi = min(limit,settings.w);
+    for (var j=0u; j<3u; j++) {
+        let row = mediumRow(i+j*4u);
+        a[j] = dot(row,vec4<f32>(o,1.0));
+        b[j] = dot(row.xyz,d);
+        if (flags==7u && j!=1u) { continue; }
+        if (abs(b[j])<1e-10) {
+            if (abs(a[j])>0.5) { return 0.0; }
+            continue;
+        }
+        let t = (-0.5-a[j])/b[j];
+        let u = (0.5-a[j])/b[j];
+        lo = max(lo,min(t,u));
+        hi = min(hi,max(t,u));
+    }
+    if (hi<=lo) { return 0.0; }
+    if (kind==1u || kind==2u) {
+        var q = a;
+        var v = b;
+        if (kind==2u) { q.y=0.0; v.y=0.0; }
+        let aa = dot(v,v);
+        let bb = dot(q,v);
+        let cc = dot(q,q)-0.25;
+        if (aa<1e-20) {
+            if (cc>0.0) { return 0.0; }
+        } else {
+            let disc = bb*bb-aa*cc;
+            if (disc<=0.0) { return 0.0; }
+            let root = sqrt(disc);
+            lo = max(lo,(-bb-root)/aa);
+            hi = min(hi,(-bb+root)/aa);
+        }
+    }
+    if (hi<=lo) { return 0.0; }
+    let mid = a+b*((lo+hi)*0.5);
+    var tau = (hi-lo)*bitcast<f32>(maps[i+15u]);
+    let weather = maps[i+21u];
+    if (weather!=0u) {
+        let size = vec2<u32>(maps[i+22u],maps[i+23u]);
+        var uv = mid.xz+0.5;
+        if (flags==7u) { uv=fract(uv); }
+        let xy = min(size-vec2<u32>(1u),vec2<u32>(max(uv,vec2<f32>(0.0))*vec2<f32>(size)));
+        tau *= f32(maps[weather+xy.x+xy.y*size.x]&255u)/255.0;
+    }
+    if (settings.y>0.0) { tau *= exp(-settings.y*max(0.0,mid.y+0.5)*settings.z); }
+    if (settings.x>0.0) { tau *= min(1.0,(hi-lo)*0.5/settings.x); }
+    return tau;
+}
+
+fn mediumSegment(o: vec3<f32>, d: vec3<f32>, limit: f32) -> vec4<f32> {
+    var depth = 0.0;
+    var sum = vec3<f32>(0.0);
+    for (var j=0u; j<cfg.mediaCount; j++) {
+        let i = cfg.mediaOffset+24u*j;
+        let tau = min(80.0,optical(i,o,d,limit));
+        depth += tau;
+        sum += mediumRow(i+12u).xyz*tau;
+    }
+    let tr = exp(-depth);
+    return vec4<f32>(sum*((1.0-tr)/max(depth,1e-10)),tr);
+}
+
 fn visibility(o: vec3<f32>, d: vec3<f32>, limit: f32, skip: u32, channels:u32) -> f32 {
     var tr = 1.0;
     var near = 1e-5;
     for (var layer=0u; layer<MAX_LAYERS; layer++) {
         let h = closest_for_light(o,d,near,limit,skip,true,channels);
-        if (h.index == MISS) {return tr;}
+        if (h.index == MISS) {return tr*mediumSegment(o,d,limit).w;}
         if (h.alpha >= 1.0) {return 0.0;}
         tr *= 1.0-h.alpha;
         near = h.distance;
@@ -268,7 +345,7 @@ fn scatter(h: Hit, d: vec3<f32>, n: vec3<f32>, incidentIOR: f32, transmittedIOR:
 // Level zero of the optional RGBA16F environment cube follows the material
 // table. Use incident radiance here, before integrating the SH projection.
 fn skyTexel(baseOffset: u32, x: u32, y: u32) -> vec3<f32> {
-    let at = baseOffset+2u*(x+y*cfg.skySize);
+    let at = baseOffset+2u*(x+y*(cfg.skySize+2u));
     return max(vec3<f32>(0.0),vec3<f32>(unpack2x16float(maps[at]), unpack2x16float(maps[at+1u]).x));
 }
 
@@ -291,9 +368,9 @@ fn escapedLight(d: vec3<f32>) -> vec3<f32> {
         uv.x=d.x;
         if (d.z<0.0) { face=5u; uv.x=-d.x; }
     }
-    let n = cfg.skySize;
+    let n = cfg.skySize+2u;
     let offset = arrayLength(&maps)-(6u-face)*n*n*2u;
-    let coord = clamp((uv/major*0.5+0.5)*f32(n)-0.5,vec2<f32>(0.0),vec2<f32>(f32(n-1u)));
+    let coord = (uv/major*0.5+0.5)*f32(cfg.skySize)+0.5;
     let lo = vec2<u32>(coord);
     let hi = min(lo+vec2<u32>(1u),vec2<u32>(n-1u));
     let f = fract(coord);
@@ -319,6 +396,7 @@ fn surface_exit(o: vec3<f32>, d: vec3<f32>) -> f32 {
 // then square roots of primes), so the sweeps together cover the sphere as
 // evenly as one large set. Random turns would leave patches of light on
 // the walls. Each probe shifts the sequences by its own amount.
+var<workgroup> touched: array<atomic<u32>,4>;
 var<private> ray_number: u32;
 var<private> ray_shift: u32;
 
@@ -367,6 +445,12 @@ fn path(origin: vec3<f32>, dir: vec3<f32>, index: u32, start: f32) -> vec3<f32> 
         var continuation: Continuation;
         for (var layer=0u; layer<MAX_LAYERS; layer++) {
             let h = closest(o,d,near,FAR,skip,false);
+            if (cfg.mediaCount>0u) {
+                let end = select(h.distance,FAR,h.index==MISS);
+                let air = mediumSegment(o+d*near,d,end-near);
+                sum += throughput*air.xyz*remaining;
+                throughput *= air.w;
+            }
             if (h.index == MISS) {
                 if (cfg.skyGain>0.0) {
                     sum += throughput*escapedLight(d)*(remaining*cfg.skyGain);
@@ -374,6 +458,10 @@ fn path(origin: vec3<f32>, dir: vec3<f32>, index: u32, start: f32) -> vec3<f32> 
                 break;
             }
             let t = triangles[h.index];
+            if (cfg.selective!=0u) {
+                let bit = ((t.source&0x03ffffffu)/4u)%96u;
+                atomicOr(&touched[bit/24u],1u<<(bit%24u));
+            }
             let at = o+d*h.distance;
             var normal = normalize(cross(t.e1,t.e2));
             let exiting = dot(normal,d)>0.0;
@@ -446,6 +534,9 @@ var<workgroup> planes: array<vec4<f32>,50>;
 // behind the surface, so its plane need not hide anything. An endless plane
 // there would only cut off points beside a ball or in front of a step. A
 // sheet, which has no far side of its own, always counts as open.
+var<private> gridLo: vec3<f32>;
+var<private> gridHi: vec3<f32>;
+var<private> gridRes: vec3<u32>;
 fn opens_behind(o: vec3<f32>, axis: vec3<f32>, start: f32, limit: f32) -> bool {
     var near = start;
     for (var layer=0u; layer<4u; layer++) {
@@ -455,7 +546,7 @@ fn opens_behind(o: vec3<f32>, axis: vec3<f32>, start: f32, limit: f32) -> bool {
         if ((t.material & TWO_SIDED)!=0u || dot(cross(t.e1,t.e2),axis)<=0.0) { return true; }
         if (far.distance>limit) { return false; }
         let at = o+axis*far.distance;
-        if (any(((at<cfg.lo) | (at>cfg.hi)) & (cfg.res>vec3<u32>(1u)))) { return false; }
+        if (any(((at<gridLo) | (at>gridHi)) & (gridRes>vec3<u32>(1u)))) { return false; }
         // Solids that touch count as one.
         let next = closest(o,axis,far.distance-1e-3,far.distance+1e-3,far.index,true);
         if (next.index==MISS) { return true; }
@@ -502,7 +593,7 @@ fn support(o: vec3<f32>, lane: u32, radius: f32) {
                 reach[lane] = h.distance;
                 if ((tri.material & TWO_SIDED)==0u && dot(cross(tri.e1.xyz,tri.e2.xyz),axis)>0.0) {
                     let at = o+axis*h.distance;
-                    behind[lane] = select(1u,8u,all(at>=cfg.lo) && all(at<=cfg.hi));
+                    behind[lane] = select(1u,8u,all(at>=gridLo) && all(at<=gridHi));
                 }
             }
             if (h.distance>radius) { break; }
@@ -575,13 +666,13 @@ fn confirmedPlane(lane: u32) -> bool {
     return false;
 }
 
-// Keep the four closest confirmed blockers in the existing history word.
-fn blockerPlanes(radius: f32) -> vec4<f32> {
-    var nearest: array<vec4<f32>,4>;
+// Pack the eight closest confirmed blockers in distance order.
+fn blockerPlanes(radius: f32) -> mat2x4<f32> {
+    var nearest: array<vec4<f32>,8>;
     for (var i=0u;i<SUPPORT_RAYS;i++) {
         var candidate = planes[i];
         if (candidate.w==0.0) { continue; }
-        for (var j=0u;j<4u;j++) {
+        for (var j=0u;j<8u;j++) {
             let old = nearest[j];
             if (old.w==0.0 || candidate.w<old.w) {
                 nearest[j] = candidate;
@@ -590,48 +681,98 @@ fn blockerPlanes(radius: f32) -> vec4<f32> {
             }
         }
     }
-    return vec4<f32>(packPlane(nearest[0],radius),packPlane(nearest[1],radius),
-                     packPlane(nearest[2],radius),packPlane(nearest[3],radius));
+    return mat2x4<f32>(vec4<f32>(packPlane(nearest[0],radius),packPlane(nearest[1],radius),
+                     packPlane(nearest[2],radius),packPlane(nearest[3],radius)),
+        vec4<f32>(packPlane(nearest[4],radius),packPlane(nearest[5],radius),
+                  packPlane(nearest[6],radius),packPlane(nearest[7],radius)));
 }
 
 var<workgroup> partial: array<SH,64>;
-fn project(c: vec4<f32>) -> vec4<f32> {
+// Three columns of four quadratic coefficients, then the fifth RGB
+// coefficient and the second moment of radiance in the last column.
+var<workgroup> detail: array<mat4x4<f32>,64>;
+fn project(c: vec4<f32>, rays: u32) -> vec4<f32> {
     let amplitude = sqrt(3.0*dot(c.yzw,c.yzw));
-    return vec4<f32>(c.x,c.yzw * min(1.0,c.x/max(amplitude,1e-30))) * (4.0*PI/f32(cfg.rays));
+    return vec4<f32>(c.x,c.yzw * min(1.0,c.x/max(amplitude,1e-30))) * (4.0*PI/f32(rays));
 }
 
 @compute @workgroup_size(64)
 fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) lane: u32) {
     let slot = group.x+256u*group.y;
-    let r = cfg.res;
-    let count = r.x*r.y*r.z;
-    let filtered = arrayLength(&probes)>count;
+    var r = cfg.res;
+    let count = select(r.x*r.y*r.z,r.x,r.z==0u);
+    let filtered = arrayLength(&probes)>3u*count;
     let cursor = (cfg.start+slot)%count;
     var k = cursor;
     if (filtered) {
         let ids = dirs[cfg.rays+cursor/4u];
         k = u32(ids[cursor%4u]);
     }
-    let ijk = vec3<u32>(k%r.x,(k/r.x)%r.y,k/(r.x*r.y));
+    gridLo = cfg.lo;
+    gridHi = cfg.hi;
+    var local = k;
+    if (cfg.res.z==0u) {
+        for (var region=0u; region<cfg.res.y; region++) {
+            let offset = count*7u+3u*region;
+            let dims = probes[offset+2u];
+            if (k<u32(dims.w)) {
+                let start = probes[offset];
+                gridLo = start.xyz;
+                gridHi = probes[offset+1u].xyz;
+                r = vec3<u32>(dims.xyz);
+                local -= u32(start.w);
+                break;
+            }
+        }
+    }
+    gridRes = r;
+    let ijk = vec3<u32>(local%r.x,(local/r.x)%r.y,local/(r.x*r.y));
     let fraction = select(vec3<f32>(ijk)/vec3<f32>(max(r-vec3<u32>(1u),vec3<u32>(1u))),
                           vec3<f32>(0.5),r==vec3<u32>(1u));
-    let at = cfg.lo + fraction * (cfg.hi - cfg.lo);
+    let at = gridLo + fraction * (gridHi - gridLo);
     var a = vec4<f32>(0.0);
     var b = vec4<f32>(0.0);
     var c = vec4<f32>(0.0);
-    let cell = (cfg.hi-cfg.lo)/vec3<f32>(max(r-vec3<u32>(1u),vec3<u32>(1u)));
+    let cell = (gridHi-gridLo)/vec3<f32>(max(r-vec3<u32>(1u),vec3<u32>(1u)));
     let radius = length(cell);
     // The queue is a permutation until the next edit. A dispatch may
     // straddle a sweep boundary even when the budget is smaller than count.
     let phase = (cfg.visited+slot)/count;
-    if (filtered && slot<cfg.budget) {
+    let extra = count*7u+select(0u,3u*cfg.res.y,cfg.res.z==0u);
+    let variance = extra+cfg.quadratic*4u*count;
+    let prev = variance+((phase&1u)^1u)*count;
+    let maskIndex = variance+2u*count*cfg.adaptive+k;
+    let selectiveEdit = any(cfg.affected!=vec4<u32>(0u));
+    var scheduled = slot<cfg.budget;
+    if (selectiveEdit && scheduled) {
+        let dependencies = vec4<u32>(probes[maskIndex]);
+        scheduled = any((dependencies&cfg.affected)!=vec4<u32>(0u));
+    }
+    var rays = cfg.rays;
+    var prior = phase*cfg.rays;
+    // Both lanes of a pair read one bank and write the other. Leave a
+    // lone slot or a pair crossing a sweep boundary at the base budget.
+    if (cfg.adaptive!=0u && phase>0u && scheduled && !selectiveEdit) {
+        let old = probes[prev+k];
+        prior = u32(old.y);
+        let partner = slot^1u;
+        if (partner<cfg.budget && (cfg.visited+partner)/count==phase) {
+            let other = (cfg.start+partner)%count;
+            let peer = u32(dirs[cfg.rays+other/4u][other%4u]);
+            let noise = probes[prev+peer].x;
+            let transfer = 2u*(cfg.rays/4u);
+            if (old.x>1.5*noise+1e-6) { rays += transfer; }
+            if (noise>1.5*old.x+1e-6) { rays -= transfer; }
+        }
+    }
+    if (filtered && scheduled) {
         if (lane<SUPPORT_RAYS) { support(at,lane,radius); }
     }
     workgroupBarrier();
     var origin = at;
     var buried = false;
     var compact = false;
-    if (filtered && slot<cfg.budget) {
+    if (filtered && scheduled) {
         // All six from behind, at least three of them inside the grid.
         let sum = behind[0]+behind[1]+behind[2]+behind[3]+behind[4]+behind[5];
         buried = sum/8u+sum%8u==6u && sum>=24u;
@@ -642,22 +783,24 @@ fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index
                && max(across.x,max(across.y,across.z))<3.0*min(across.x,min(across.y,across.z));
         if (!buried) { origin = radiance_origin(at,cell); }
     }
-    let testingPlane = filtered && slot<cfg.budget && lane<SUPPORT_RAYS;
+    let testingPlane = filtered && scheduled && lane<SUPPORT_RAYS;
     var confirmed = false;
     if (testingPlane) { confirmed = confirmedPlane(lane); }
     workgroupBarrier();
     if (testingPlane && !confirmed) { planes[lane] = vec4<f32>(0.0); }
-    if (slot < cfg.budget) {
-        for (var j = lane; j < cfg.rays; j+=64u) {
-            var d = dirs[j].xyz;
+    var terms: mat4x4<f32>;
+    if (scheduled) {
+        for (var j = lane; j < rays; j+=64u) {
+            var d = vec3<f32>(0.0);
+            if (!filtered) { d = dirs[j].xyz; }
             var seed = j;
             if (filtered) {
                 // Rays come in opposite pairs. In a uniform field their
                 // first moments cancel.
-                ray_number = (j+phase*cfg.rays)/2u;
+                ray_number = (j+prior)/2u;
                 ray_shift = k+1u;
                 d = sequence_dir(0u);
-                if (((j+phase*cfg.rays)&1u)!=0u) { d = -d; }
+                if (((j+prior)&1u)!=0u) { d = -d; }
                 seed += 1664525u*(k+phase*count);
             }
             // A buried node gathers the light around its solid, which
@@ -669,22 +812,34 @@ fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index
             a += basis*light.r;
             b += basis*light.g;
             c += basis*light.b;
+            if (cfg.quadratic!=0u) {
+                // Real l=2 SH convolved with the diffuse cosine kernel (1/4).
+                let l2 = 0.25*vec4<f32>(1.09254843*d.x*d.y,1.09254843*d.y*d.z,
+                               0.31539157*(3.0*d.z*d.z-1.0),1.09254843*d.x*d.z);
+                terms[0] += light.r*l2;
+                terms[1] += light.g*l2;
+                terms[2] += light.b*l2;
+                terms[3] += vec4<f32>(light*(0.13656855*(d.x*d.x-d.y*d.y)),0.0);
+            }
+            if (cfg.adaptive!=0u) { terms[3].w += dot(light,light); }
         }
     }
     partial[lane] = SH(a,b,c);
+    if (cfg.adaptive+cfg.quadratic!=0u) { detail[lane] = terms; }
     workgroupBarrier();
     for (var step = 32u; step > 0u; step >>= 1u) {
         if (lane < step) {
             partial[lane].red += partial[lane+step].red;
             partial[lane].green += partial[lane+step].green;
             partial[lane].blue += partial[lane+step].blue;
+            if (cfg.adaptive+cfg.quadratic!=0u) { detail[lane] = detail[lane]+detail[lane+step]; }
         }
         workgroupBarrier();
     }
-    if (lane==0u && slot<cfg.budget) {
-        var result = SH(base[k].red+project(partial[0].red),
-                       base[k].green+project(partial[0].green),
-                       base[k].blue+project(partial[0].blue));
+    if (lane==0u && scheduled) {
+        var result = SH(base[k].red+project(partial[0].red,rays),
+                       base[k].green+project(partial[0].green,rays),
+                       base[k].blue+project(partial[0].blue,rays));
         if (filtered) {
             let pos = vec3<f32>(reach[0],reach[1],reach[2]);
             let neg = vec3<f32>(reach[3],reach[4],reach[5]);
@@ -692,14 +847,44 @@ fn main(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index
             // A new scene starts with a fresh sample. Within that scene
             // every sample counts, even a lone hit on a small bright lamp.
             let samples = f32(phase+1u);
-            if (phase>0u) {
-                let old = probes[k];
-                result.red = mix(old.red,result.red,1.0/samples);
-                result.green = mix(old.green,result.green,1.0/samples);
-                result.blue = mix(old.blue,result.blue,1.0/samples);
+            let blend = f32(rays)/f32(prior+rays);
+            if (cfg.adaptive!=0u) {
+                let dc = vec3<f32>(partial[0].red.x,partial[0].green.x,partial[0].blue.x);
+                let mean = dc/(0.2820947918*f32(rays));
+                let noise = max(0.0,detail[0][3].w/f32(rays)-dot(mean,mean));
+                let dest = variance+(phase&1u)*count+k;
+                probes[dest] = vec4<f32>(noise,f32(prior+rays),f32(rays),samples);
             }
-            probes[k+count] = SH(vec4<f32>(pos,samples+select(0.0,select(0.4,0.6,compact),buried)),vec4<f32>(neg,f32((phase+1u)%cfg.sweeps)),walls);
+            if (cfg.quadratic!=0u) {
+                for (var column=0u; column<4u; column++) {
+                    let dest = extra+4u*k+column;
+                    var term = detail[0][column]*(4.0*PI/f32(rays));
+                    if (column==3u) { term.w = 0.0; }
+                    if (phase>0u) { term = mix(probes[dest],term,blend); }
+                    probes[dest] = term;
+                }
+            }
+            if (phase>0u) {
+                let old = SH(probes[3u*k],probes[3u*k+1u],probes[3u*k+2u]);
+                result.red = mix(old.red,result.red,blend);
+                result.green = mix(old.green,result.green,blend);
+                result.blue = mix(old.blue,result.blue,blend);
+            }
+            if (cfg.selective!=0u) {
+                let dest = maskIndex;
+                var mask = vec4<u32>(atomicLoad(&touched[0]),atomicLoad(&touched[1]),
+                                     atomicLoad(&touched[2]),atomicLoad(&touched[3]));
+                if (phase>0u || selectiveEdit) { mask |= vec4<u32>(probes[dest]); }
+                probes[dest] = vec4<f32>(mask);
+            }
+            let hist = (k+count)*3u;
+            probes[hist] = vec4<f32>(pos,samples+select(0.0,select(0.4,0.6,compact),buried));
+            probes[hist+1u] = vec4<f32>(neg,f32((phase+1u)%cfg.sweeps));
+            probes[hist+2u] = walls[0];
+            probes[k+count*6u] = walls[1];
         }
-        probes[k] = result;
+        probes[3u*k] = result.red;
+        probes[3u*k+1u] = result.green;
+        probes[3u*k+2u] = result.blue;
     }
 }

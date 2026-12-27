@@ -129,6 +129,51 @@ func bladeMesh() *gfx.MeshData {
 	return m
 }
 
+func TestGrassReturn(t *testing.T) {
+	a, pa, always := grassWalk(t, 60, 1, 1)
+	b, pb, back := grassWalk(t, 60, 1, 1)
+	pa.GrassPushers, pb.GrassPushers = nil, nil
+	for i := 1; i <= 120; i++ {
+		pa.Grass.Seconds = 1 + float64(i)/60
+		pb.Grass = pa.Grass
+		pb.Grass.Origin = [3]float64{1000, 20, -500}
+		pb.Grass.Center = mgl32.Vec3{-950, -20, 500}
+		if i%24 == 0 {
+			pb.Grass.Center[0] = -1000
+		}
+		if err := a.grass.prepare(a, pa); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.grass.prepare(b, pb); err != nil {
+			t.Fatal(err)
+		}
+		if i%24 != 0 {
+			if len(b.grass.active) != 0 || len(b.grass.outside) == 0 {
+				t.Fatal("unexpected offscreen footprint")
+			}
+			continue
+		}
+		want, got := always(0, .25), back(-1000, 500.25)
+		t.Logf("after %.1fs reference %.5f recovered %.5f", float64(i)/60, want[1], got[1])
+		if got != want || len(a.grass.active) != len(b.grass.active) || len(b.grass.outside) != 0 {
+			t.Fatal("residual mismatch")
+		}
+		for _, j := range a.grass.active {
+			if a.grass.cells[j] != b.grass.cells[j] {
+				t.Fatal("velocity or contact changed")
+			}
+		}
+	}
+	pb.Grass.Center[0] += 50
+	if err := b.grass.prepare(b, pb); err != nil {
+		t.Fatal(err)
+	}
+	pb.Grass.Seconds = 0
+	if err := b.grass.prepare(b, pb); err != nil || len(b.grass.outside) > 0 {
+		t.Fatal("cached future after rewind", err)
+	}
+}
+
 // A blade bends to the side in the picture and in the shadow map, and the
 // velocity says so.
 func TestGrassIsDrawn(t *testing.T) {

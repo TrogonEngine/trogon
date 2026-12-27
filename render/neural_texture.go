@@ -16,5 +16,16 @@ func (r *Renderer) UploadNeuralTexture(label string, payload []byte) (gfx.Textur
 		return 0, err
 	}
 	tex.Label = label
-	return r.UploadTexture(tex)
+	id, levels, err := r.UploadTextureLevels(tex, 0)
+	if err == nil && tex.Format == gfx.FormatRGBA16Float && r.autoGI.src.Textures != nil {
+		d, e := neuraltexture.Open(payload)
+		if e == nil {
+			e = r.neuralGI(id, neuralChannel{d: d, tail: neuralTail{first: len(tex.Mips) - levels}})
+		}
+		if e != nil {
+			_ = r.DestroyTexture(id)
+			return 0, e
+		}
+	}
+	return id, err
 }

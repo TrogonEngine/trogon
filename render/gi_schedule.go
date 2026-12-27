@@ -10,6 +10,7 @@ import (
 type GIWork struct {
 	Authored, Simplified, TrianglesSaved int
 	ProbeBudget                          int
+	Regions, Probes                      int
 }
 
 func (r *Renderer) GIWork() GIWork {

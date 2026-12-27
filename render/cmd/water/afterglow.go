@@ -82,13 +82,25 @@ func brazier() (*gfx.VolumeData, error) {
 }
 
 func (s *set) afterglow() error {
-	flame, err := brazier()
-	if err != nil {
-		return err
-	}
-	s.volume, err = s.r.CreateVolume(flame)
-	if err != nil {
-		return err
+	var err error
+	if compareReflections {
+		// Keep the sparse-grid traversal benchmark on its frozen reference.
+		flame, err := brazier()
+		if err != nil {
+			return err
+		}
+		s.volume, err = s.r.CreateVolume(flame)
+		if err != nil {
+			return err
+		}
+	} else {
+		s.fire.smoke, err = s.r.NewSmoke(render.SmokeConfig{
+			Grid: 128, Turbulence: 3.6, Fade: 2.8, Cooling: 6.8,
+			Look: gfx.Volume{Density: .4, Albedo: vec{.4, .31, .25}, Glow: 17, Kelvin: 3490},
+		})
+		if err != nil {
+			return err
+		}
 	}
 	white := mgl32.Vec4{1, 1, 1, 1}
 	s.panel, err = s.r.CreateMaterial(&gfx.MaterialDesc{Label: "skylights", Features: []string{"UNLIT"}, Params: gfx.MaterialParams{BaseColor: white}})
@@ -99,14 +111,18 @@ func (s *set) afterglow() error {
 	if err != nil {
 		return err
 	}
-	return s.water(render.LiquidConfig{Min: poolMin, Max: vec{2.65, .85, .15}, Spacing: .055, Particles: 72000})
+	return s.water(render.LiquidConfig{Min: poolMin, Max: vec{2.65, .85, .15}, Spacing: .055, Particles: 72000,
+		Look: gfx.Liquid{ReflectionSamples: reflectionSamples}})
 }
 
 // A reflected pair of overhead luminaires lies above the camera frustum.
 // The same moving flame lights both pictures. On the right, the colonnade
 // casts shadows and the illuminated ceiling is visible in the water.
 func afterglow(s *set, p *gfx.FramePacket, tick int, on bool) error {
-	s.eye, s.at, s.fov = vec{0, 1.4, 2.15}, vec{0, .15, -1.85}, .84
+	s.eye, s.at, s.fov = vec{0, 1.25, 1.88}, vec{0, .15, -4.2}, .72
+	if s.fire.smoke == nil {
+		s.eye, s.at, s.fov = vec{0, 1.4, 2.15}, vec{0, .15, -1.85}, .84
+	}
 	p.Environment.Sky = gfx.Sky{Zenith: vec{.02, .045, .11}, Horizon: vec{.08, .12, .18}, Ground: vec{.01, .02, .04}}
 	p.Sun = gfx.DirectionalLight{Direction: vec{-.6, -.4, -.35}.Normalize(), Color: vec{.08, .14, .24}}
 	stone := vec{.36, .39, .46}
@@ -136,9 +152,14 @@ func afterglow(s *set, p *gfx.FramePacket, tick int, on bool) error {
 	}
 	add(p, s.m.Cube, s.stone, stone, vec{0, .14, -4.55}, vec{.77, .14, .6})
 	add(p, s.m.Cube, s.stone, stone.Mul(.5), vec{0, .32, -4.55}, vec{.63, .04, .48})
-	f := float32(math.Sin(float64(tick) * .11))
-	at := mgl32.Translate3D(.1*f, .36, -4.64).Mul4(mgl32.Scale3D(.9, .91, .87))
-	p.Volumes = append(p.Volumes, gfx.Volume{Volume: s.volume, Transform: at, Density: 1.5, Albedo: vec{.4, .31, .25}, Emission: vec{52, 3.4, .12}, Glow: 25, Kelvin: 2010})
+	if s.fire.smoke != nil {
+		if err := s.fire.append(p, tick); err != nil {
+			return err
+		}
+	} else {
+		at := mgl32.Translate3D(0, .36, -4.64).Mul4(mgl32.Scale3D(.9, .91, .87))
+		p.Volumes = append(p.Volumes, gfx.Volume{Volume: s.volume, Transform: at, Density: 1.5, Albedo: vec{.4, .31, .25}, Emission: vec{52, 3.4, .12}, Glow: 25, Kelvin: 2010})
+	}
 	step := render.LiquidStep{Seconds: 1. / 60}
 	if tick == 0 {
 		step.Reset = true

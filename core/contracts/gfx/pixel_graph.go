@@ -25,6 +25,7 @@ type SurfaceGraph struct {
 	Nodes               []PixelNode    `json:"nodes,omitempty"`
 	Outputs             map[string]int `json:"outputs,omitempty"`
 	Glints              *Glints        `json:"glints,omitempty"`
+	Weave               *Weave         `json:"weave,omitempty"`
 	Interior            *Interior      `json:"interior,omitempty"`
 	// Displacement moves the surface along its normal, with its outline and
 	// its shadows. It is the distance, in the mesh's units, between height 0
@@ -74,7 +75,7 @@ func (s *SurfaceGraph) Validate() error {
 	if !(s.UVScale >= 0 && s.UVScale <= 10000 && s.Detail >= 0 && s.Detail <= 2 && s.Parallax >= 0 && s.Parallax <= .2 && s.Outline >= 0 && s.Outline <= 1) || s.ToonSteps < 0 || s.ToonSteps > 64 || len(s.Nodes) > 128 || s.Triplanar && s.Parallax > 0 {
 		return errors.New("invalid surface projection or shading settings")
 	}
-	if err := errors.Join(s.Glints.validate(), s.Interior.validate(), s.Trail.validate()); err != nil {
+	if err := errors.Join(s.Glints.validate(), s.Interior.validate(), s.Trail.validate(), s.Weave.validate()); err != nil {
 		return err
 	}
 	if !(s.Displacement >= 0 && s.Displacement <= 1000 && s.Midlevel >= 0 && s.Midlevel <= 1) {

@@ -90,6 +90,7 @@ func TestReferenceCausticFocus(t *testing.T) {
 	straight := captureCaustics(t, s, c)
 	c.Caustics = ReferenceCaustics{Photons: 1 << 17, Radius: .075}
 	rgb := captureCaustics(t, s, c)
+	c.SeparatePasses = true
 	again := captureCaustics(t, s, c)
 	c.Spectral = true
 	c.Samples = 16
@@ -97,6 +98,9 @@ func TestReferenceCausticFocus(t *testing.T) {
 	var total, disp mgl32.Vec3
 	peak, where, coloured := float32(0), mgl32.Vec3{}, 0
 	for i, p := range rgb.Pixels {
+		if p.Indirect != again.Passes[i].PhotonGather {
+			t.Fatalf("gather %v vs raw %v", again.Passes[i], p.Indirect)
+		}
 		if p.Indirect != again.Pixels[i].Indirect {
 			t.Fatal("photon map changed on repeat", i)
 		}
@@ -220,27 +224,36 @@ func TestReferenceCausticSecondaryNoise(t *testing.T) {
 		}
 		c := ReferenceSettings{Samples: 4, Bounces: bounces, Centred: true, Seed: 71, ResetHistory: true, Caustics: ReferenceCaustics{Photons: 1 << 17, Radius: .115}}
 		ref := captureCaustics(t, s, c)
-		c.Caustics.Photons = 2048
-		c.DenoisePasses = 1
-		test := captureCaustics(t, s, c)
-		c.DenoisePasses = 0
-		raw := captureCaustics(t, s, c)
-		var before, after, energy, filtered float64
-		for i, p := range test.Pixels {
-			if p.Beauty() != raw.Pixels[i].Beauty() {
-				t.Fatal("raw samples changed", view, i)
+		for _, photons := range []uint32{512, 2048, 8192} {
+			seeds := []uint32{71}
+			if photons == 512 && view == "direct" {
+				seeds = append(seeds, 17, 39, 103, 241)
 			}
-			energy += float64(p.Beauty()[0])
-			filtered += float64(test.Denoised[i][0])
-			if x, y := i%128-64, i/128-64; x >= -7 && x < 7 && y >= -8 && y < 8 {
-				b := ref.Pixels[i].Beauty()
-				before += float64(p.Beauty().Sub(b).LenSqr())
-				after += float64(test.Denoised[i].Sub(b).LenSqr())
+			for _, seed := range seeds {
+				c.Seed = seed
+				c.Caustics.Photons = photons
+				c.DenoisePasses = 1
+				test := captureCaustics(t, s, c)
+				c.DenoisePasses = 0
+				raw := captureCaustics(t, s, c)
+				var before, after, energy, filtered float64
+				for i, p := range test.Pixels {
+					if p.Beauty() != raw.Pixels[i].Beauty() {
+						t.Fatal("raw samples changed", view, i)
+					}
+					energy += float64(p.Beauty()[0])
+					filtered += float64(test.Denoised[i][0])
+					if x, y := i%128-64, i/128-64; x >= -7 && x < 7 && y >= -8 && y < 8 {
+						b := ref.Pixels[i].Beauty()
+						before += float64(p.Beauty().Sub(b).LenSqr())
+						after += float64(test.Denoised[i].Sub(b).LenSqr())
+					}
+				}
+				t.Logf("%s %d photons seed %d RMS ratio %.5f energy %.6f", view, photons, seed, math.Sqrt(after/before), filtered/energy)
+				if !(after < .25*before && math.Abs(filtered/energy-1) < .0001) {
+					t.Error(view, photons, before, after, energy, filtered)
+				}
 			}
-		}
-		t.Logf("%s RMS ratio %.4f energy %.6f", view, math.Sqrt(after/before), filtered/energy)
-		if !(after < .25*before && math.Abs(filtered/energy-1) < .0001) {
-			t.Fatal(view, before, after, energy, filtered)
 		}
 	}
 }

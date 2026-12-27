@@ -19,6 +19,7 @@ import (
 func readChannels(t *testing.T, data []byte, w, h int) map[string][]float32 {
 	t.Helper()
 	var names []string
+	ymin := 0
 	block := 1
 	header := bytes.NewBuffer(data[8:])
 	for {
@@ -33,6 +34,9 @@ func readChannels(t *testing.T, data []byte, w, h int) map[string][]float32 {
 			t.Fatal(err)
 		}
 		attr := bytes.NewBuffer(header.Next(int(le.Uint32(header.Next(4)))))
+		if name == "dataWindow\x00" {
+			ymin = int(int32(le.Uint32(attr.Bytes()[4:])))
+		}
 		if name == "compression\x00" && attr.Bytes()[0] == 3 {
 			block = 16
 		}
@@ -61,7 +65,7 @@ func readChannels(t *testing.T, data []byte, w, h int) map[string][]float32 {
 		line := data[le.Uint64(header.Next(8)):]
 		size := int(le.Uint32(line[4:]))
 		rawSize := 4 * w * len(names) * min(block, h-y)
-		if int(le.Uint32(line)) != y || size > rawSize || block == 1 && size != rawSize {
+		if int(int32(le.Uint32(line))) != y+ymin || size > rawSize || block == 1 && size != rawSize {
 			t.Fatal("invalid EXR scanline", y)
 		}
 		line = line[8 : 8+size]
@@ -97,6 +101,30 @@ func readChannels(t *testing.T, data []byte, w, h int) map[string][]float32 {
 	return result
 }
 
+func TestSeparatePasses(t *testing.T) {
+	rgb := func(v float32) mgl32.Vec3 { return mgl32.Vec3{v, v, v} }
+	f := &render.ReferenceFrame{Width: 1, Height: 1,
+		Pixels: []render.ReferencePixel{{Direct: rgb(1), Indirect: rgb(121), Emission: rgb(5)}},
+		Passes: []render.ReferencePasses{{PrimaryMesh: rgb(1), SecondaryMesh: rgb(7), Environment: rgb(16), Scattering: rgb(32), PhotonGather: rgb(64)}},
+	}
+	var buf bytes.Buffer
+	if err := EXR(&buf, f); err != nil {
+		t.Fatal(err)
+	}
+	c := readChannels(t, buf.Bytes(), 1, 1)
+	for i, name := range []string{"Direct", "Indirect", "LampEmission", "MeshEmission", "Environment", "Scattering", "PhotonGather"} {
+		for _, ch := range []string{"R", "G", "B"} {
+			if c[name+"."+ch][0] != float32(uint32(1)<<i) || c[ch][0] != 127 {
+				t.Fatalf("%s.%s %+v", name, ch, c)
+			}
+		}
+	}
+	f.Passes = f.Passes[:0]
+	if err := EXR(&buf, f); err == nil {
+		t.Fatal("accepted missing pass data")
+	}
+}
+
 func TestEXRZIP(t *testing.T) {
 	f := &render.ReferenceFrame{Width: 61, Height: 33}
 	for i := range f.Width * f.Height {
@@ -109,7 +137,7 @@ func TestEXRZIP(t *testing.T) {
 		t.Fatal(err)
 	}
 	name := t.TempDir() + "/frame.exr"
-	if err := publish(name, f, receipt{}, true); err != nil {
+	if err := publish(name, f, receipt{}, true, frameHeader{}); err != nil {
 		t.Fatal(err)
 	}
 	if ok, err := completed(name, [32]byte{}); !ok || err != nil {

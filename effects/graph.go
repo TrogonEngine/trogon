@@ -45,7 +45,7 @@ func (g Graph) Validate() error {
 	}
 	for i, t := range g.Emitters {
 		s := t.Source
-		if t.Name == "" || s.Count == 0 || s.Count > 256 || s.Lifetime == 0 || s.Lifetime > 1<<24 || s.Distance < 0 || s.Significance < 0 || s.Significance > 1 || s.Restitution < 0 || s.Restitution > 1 || s.FieldSize < 0 || s.TrailSeconds < 0 || s.Mesh != 0 && (s.Ribbon || s.TrailSeconds > 0) || min(s.Start[0], s.Start[1], s.End[0], s.End[1]) < 0 || t.Look.Blend > gfx.ParticleUnseen || !(t.Look.Heat >= 0 && t.Look.Heat <= 100) {
+		if t.Name == "" || s.Count == 0 || s.Count > gfx.MaxEmitterParticles || s.Lifetime == 0 || s.Lifetime > 1<<24 || s.Distance < 0 || s.Significance < 0 || s.Significance > 1 || s.Restitution < 0 || s.Restitution > 1 || s.FieldSize < 0 || s.TrailSeconds < 0 || s.Mesh != 0 && (s.Ribbon || s.TrailSeconds > 0) || min(s.Start[0], s.Start[1], s.End[0], s.End[1]) < 0 || t.Look.Blend > gfx.ParticleUnseen || !(t.Look.Heat >= 0 && t.Look.Heat <= 100) {
 			return fmt.Errorf("effects: invalid template %d", i)
 		}
 	}

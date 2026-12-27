@@ -3,6 +3,12 @@
 // against unfogged taps sharpens the haze itself, even on a uniform wall.
 fn grade_tap(pixel: vec2<f32>, glow: vec3<f32>, air: vec4<f32>) -> vec3<f32> {
     let p = clamp(pixel, vec2<f32>(0.5), frame.viewport.xy - vec2<f32>(0.5));
+    if frame.temporal_upscale==4u {
+        let uv=p*frame.viewport.zw;
+        let texel=clamp(uv*frame.output_size.xy,vec2<f32>(0.5),frame.output_size.xy-0.5);
+        let radiance=textureSampleLevel(hdr,post_sampler,texel/vec2<f32>(textureDimensions(hdr)),0.0).rgb;
+        return developed(radiance,uv);
+    }
     let scene = textureSampleLevel(hdr, post_sampler, target_uv(p), 0.0).rgb;
     let light = mix(scene, glow, frame.post.x)*air.w + air.rgb;
     return developed(light, p * frame.viewport.zw);
@@ -33,7 +39,7 @@ fn grade_scene(center: vec3<f32>, uv: vec2<f32>, glow: vec3<f32>, air: vec4<f32>
         rgb += vec3<f32>(red - center.r, 0.0, blue - center.b);
     }
 
-    let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
+    let luma = scene_luma();
     let y = clamp(dot(rgb, luma), 0.0, 1.0);
     let dark = 1.0 - smoothstep(0.0, 0.5, y);
     let light = smoothstep(0.5, 1.0, y);

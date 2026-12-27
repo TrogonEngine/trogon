@@ -19,7 +19,7 @@ var le = binary.LittleEndian
 // optional Samples (paths across passes and subframes), both UINT.
 // When Denoised is present it supplies RGB, with the original beauty in Raw.
 func EXR(w io.Writer, f *render.ReferenceFrame) error {
-	return writeEXR(w, f, nil)
+	return writeEXR(w, f, nil, frameHeader{})
 }
 
 // EXRZIP writes lossless OpenEXR ZIP blocks of up to 16 scanlines.
@@ -28,14 +28,42 @@ func EXRZIP(w io.WriteSeeker, f *render.ReferenceFrame) error {
 	if _, err := w.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	return writeEXR(w, f, w)
+	return writeEXR(w, f, w, frameHeader{})
 }
 
-func writeEXR(w io.Writer, f *render.ReferenceFrame, zip io.Seeker) error {
+func imageAttributes(f *render.ReferenceFrame, shot frameHeader, attr func(string, string, []byte)) error {
+	m := shot.border
+	if m < 0 || m >= f.Width-m || m >= f.Height-m {
+		return fmt.Errorf("film: invalid EXR display window")
+	}
+	for i, name := range []string{"dataWindow", "displayWindow"} {
+		box := make([]byte, 16)
+		le.PutUint32(box, uint32((i-1)*m))
+		le.PutUint32(box[4:], uint32((i-1)*m))
+		le.PutUint32(box[8:], uint32(f.Width-1-(i+1)*m))
+		le.PutUint32(box[12:], uint32(f.Height-1-(i+1)*m))
+		attr(name, "box2i", box)
+	}
+	attr("lineOrder", "lineOrder", []byte{0})
+	one := le.AppendUint32(nil, math.Float32bits(1))
+	attr("pixelAspectRatio", "float", one)
+	attr("screenWindowCenter", "v2f", make([]byte, 8))
+	attr("screenWindowWidth", "float", one)
+	attr("chromaticities", "chromaticities", floats(.64, .33, .30, .60, .15, .06, .3127, .329))
+	for _, field := range shot.fields {
+		attr(field.name, field.kind, field.data)
+	}
+	return nil
+}
+
+func writeEXR(w io.Writer, f *render.ReferenceFrame, zip io.Seeker, shot frameHeader) error {
 	if f == nil || f.Width <= 0 || f.Height <= 0 || f.Width > 1<<20 || f.Height > 1<<20 || len(f.Pixels) != f.Width*f.Height {
 		return fmt.Errorf("film: invalid image")
 	}
 	names := []string{"R", "G", "B", "Z", "N.X", "N.Y", "N.Z", "Motion.X", "Motion.Y", "ID", "Direct.R", "Direct.G", "Direct.B", "Indirect.R", "Indirect.G", "Indirect.B", "Emission.R", "Emission.G", "Emission.B", "Albedo.R", "Albedo.G", "Albedo.B", "Roughness", "Sun", "Raster.R", "Raster.G", "Raster.B"}
+	if f.Passes != nil {
+		names[16], names[17], names[18] = "LampEmission.R", "LampEmission.G", "LampEmission.B"
+	}
 	if f.Denoised != nil {
 		if len(f.Denoised) != len(f.Pixels) {
 			return fmt.Errorf("film: invalid denoised image dimensions")
@@ -59,6 +87,10 @@ func writeEXR(w io.Writer, f *render.ReferenceFrame, zip io.Seeker) error {
 	order := make([]int, len(names))
 	for i := range order {
 		order[i] = i
+	}
+	if f.Panorama {
+		// Raster RGB is available only for planar comparison images.
+		order = append(order[:24], order[27:]...)
 	}
 	slices.SortFunc(order, func(a, b int) int { return bytes.Compare([]byte(names[a]), []byte(names[b])) })
 	var header, channels bytes.Buffer
@@ -88,16 +120,10 @@ func writeEXR(w io.Writer, f *render.ReferenceFrame, zip io.Seeker) error {
 		block, compression = 16, 3
 	}
 	attr("compression", "compression", []byte{compression})
-	box := make([]byte, 16)
-	le.PutUint32(box[8:], uint32(f.Width-1))
-	le.PutUint32(box[12:], uint32(f.Height-1))
-	attr("dataWindow", "box2i", box)
-	attr("displayWindow", "box2i", box)
-	attr("lineOrder", "lineOrder", []byte{0})
-	one := le.AppendUint32(nil, math.Float32bits(1))
-	attr("pixelAspectRatio", "float", one)
-	attr("screenWindowCenter", "v2f", make([]byte, 8))
-	attr("screenWindowWidth", "float", one)
+	m := shot.border
+	if err := imageAttributes(f, shot, attr); err != nil {
+		return err
+	}
 	for _, kv := range layers.attributes {
 		attr(kv[0], "string", []byte(kv[1]))
 	}
@@ -106,6 +132,11 @@ func writeEXR(w io.Writer, f *render.ReferenceFrame, zip io.Seeker) error {
 	packLine := func(line []byte, y int) {
 		for x, p := range f.Pixels[y*f.Width : (y+1)*f.Width] {
 			c := p.Beauty()
+			if f.Passes != nil {
+				b := f.Passes[y*f.Width+x]
+				p.Emission = p.Emission.Sub(b.PrimaryMesh)
+				p.Indirect = p.Indirect.Sub(b.SecondaryMesh).Sub(b.Environment).Sub(b.Scattering).Sub(b.PhotonGather)
+			}
 			values := [30]float32{c[0], c[1], c[2], p.Depth, p.Normal[0], p.Normal[1], p.Normal[2], p.Motion[0], p.Motion[1], 0, p.Direct[0], p.Direct[1], p.Direct[2], p.Indirect[0], p.Indirect[1], p.Indirect[2], p.Emission[0], p.Emission[1], p.Emission[2], p.Albedo[0], p.Albedo[1], p.Albedo[2], p.Roughness, p.Sun, p.Raster[0], p.Raster[1], p.Raster[2]}
 			if f.Denoised != nil {
 				copy(values[27:], c[:])
@@ -164,7 +195,7 @@ func writeEXR(w io.Writer, f *render.ReferenceFrame, zip io.Seeker) error {
 				return err
 			}
 		}
-		le.PutUint32(prefix[:], uint32(y))
+		le.PutUint32(prefix[:], uint32(y-m))
 		le.PutUint32(prefix[4:], uint32(len(packed)))
 		if err := writeBytes(w, prefix[:]); err != nil {
 			return err

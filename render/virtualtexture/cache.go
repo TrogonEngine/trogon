@@ -34,6 +34,9 @@ type slot struct {
 }
 
 type Cache struct {
+	anisotropic             bool
+	fadeFrames              uint8
+	fading                  map[Page]uint8
 	repeat                  bool
 	cfg                     Config
 	root, selected          int
@@ -79,6 +82,28 @@ func texture(label string, n int, f gfx.TextureFormat) gfx.TextureData {
 	return gfx.TextureData{Label: label, Width: uint32(n), Height: uint32(n), Format: f, Mips: [][]byte{make([]byte, n*n*4)}}
 }
 
+// SetFiltering selects four-tap anisotropy for future bindings. A nonzero
+// fade blends a newly loaded tile with its resident ancestor over that
+// many successful updates, including updates with zero transfer budget.
+func (c *Cache) SetFiltering(anisotropic bool, fadeFrames uint8) {
+	c.anisotropic = anisotropic
+	c.fadeFrames = fadeFrames
+	if fadeFrames > 0 && c.fading == nil {
+		c.fading = make(map[Page]uint8)
+	}
+}
+func (c *Cache) advance() {
+	for p, age := range c.fading {
+		if int(age)+1 >= int(c.fadeFrames) {
+			delete(c.fading, p)
+		} else {
+			c.fading[p] = age + 1
+		}
+		if p.Mip >= c.selected {
+			c.paint(p, c.live[p].Value.(slot))
+		}
+	}
+}
 func (c *Cache) store(index int) {
 	c.atlasRevision++
 	c.slotRevision[index] = c.atlasRevision
@@ -108,6 +133,9 @@ func (c *Cache) paintLevel(area Page, next slot, level int) {
 		r = r.Add(image.Pt(c.cfg.Pages-2*(c.cfg.Pages>>level), c.cfg.Pages))
 	}
 	entry := [4]byte{byte(next.index % c.cfg.Side), byte(next.index / c.cfg.Side), byte(next.page.Mip), 255}
+	if age, ok := c.fading[next.page]; ok && c.fadeFrames != 0 {
+		entry[3] = byte(1 + 254*int(age)/int(c.fadeFrames))
+	}
 	changed := false
 	for y := r.Min.Y; y < r.Max.Y; y++ {
 		row := c.table.Mips[0][4*(y*c.cfg.Pages+r.Min.X):]
@@ -160,7 +188,7 @@ func (c *Cache) selectMip(mip int) {
 
 // Stats describes one Update. Pending excludes pages at finer levels than
 // the chosen mip. Resident includes the pinned root.
-type Stats struct{ Mip, Loaded, Evicted, Pending, Resident int }
+type Stats struct{ Mip, Loaded, Evicted, Pending, Resident, Fading int }
 
 // Update loads at most budget tiles for the visible rectangle.
 func (c *Cache) Update(visible image.Rectangle, mip, budget int) (Stats, error) {
@@ -196,9 +224,15 @@ func (c *Cache) updateRegions(visible []image.Rectangle, mip, budget int, pyrami
 	for mip < c.root && !c.collect(visible, mip, capacity) {
 		mip++
 	}
+	return c.publish(mip, budget, pyramid)
+}
+
+func (c *Cache) publish(mip, budget int, pyramid bool) (s Stats, err error) {
+	capacity := c.cfg.Side*c.cfg.Side - 1
+	c.advance()
 	c.selectMip(mip)
 	s.Mip = mip
-	defer func() { s.Resident = 1 + len(c.live) }()
+	defer func() { s.Resident = 1 + len(c.live); s.Fading = len(c.fading) }()
 	if mip == c.root {
 		return s, nil
 	}
@@ -207,10 +241,13 @@ func (c *Cache) updateRegions(visible []image.Rectangle, mip, budget int, pyrami
 			c.wanted = make(map[Page]struct{})
 		}
 		clear(c.wanted)
+		for _, p := range c.requests {
+			c.wanted[p] = struct{}{}
+		}
 		for i := 0; i < len(c.requests) && len(c.requests) < capacity; i++ {
 			p := c.requests[i]
 			if p.Mip+1 >= c.root {
-				break
+				continue
 			}
 			parent := Page{X: p.X / 2, Y: p.Y / 2, Mip: p.Mip + 1}
 			if _, found := c.wanted[parent]; found {
@@ -243,6 +280,7 @@ func (c *Cache) updateRegions(visible []image.Rectangle, mip, budget int, pyrami
 			victim := c.lru.Remove(c.lru.Back()).(slot)
 			i = victim.index
 			delete(c.live, victim.page)
+			delete(c.fading, victim.page)
 			if victim.page.Mip >= mip {
 				c.hide(victim.page)
 			}
@@ -251,6 +289,9 @@ func (c *Cache) updateRegions(visible []image.Rectangle, mip, budget int, pyrami
 		c.store(i)
 		page := slot{p, i}
 		c.live[p] = c.lru.PushFront(page)
+		if c.fadeFrames != 0 {
+			c.fading[p] = 0
+		}
 		c.paint(p, page)
 		s.Loaded++
 		s.Pending--

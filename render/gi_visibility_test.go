@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/dynamicgi"
 )
 
 // Exercise the GPU interpolation separately from tracing noise. The receiver
@@ -42,20 +43,21 @@ func checkGIReceiverVisibility(t *testing.T, backend gfx.Backend) {
 	g := &s.r.gi
 	g.filtered = true
 	const size = 8 * 48
+	const total = 8 * dynamicgi.FilteredProbeBytes
 	// Supply known reach records in the same layout as ComputeFiltered.
-	id, err := s.r.dev.CreateBuffer(&gfx.BufferDesc{Label: "gi.visibility.test", Size: 2 * size, Usage: gfx.BufferCopyDst | gfx.BufferStorage, Tag: gfx.MemUniform})
+	id, err := s.r.dev.CreateBuffer(&gfx.BufferDesc{Label: "gi.visibility.test", Size: total, Usage: gfx.BufferCopyDst | gfx.BufferStorage, Tag: gfx.MemUniform})
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.r.Defer(g.buf.Resource())
-	g.buf, g.capacity, g.gen = id, 2*size, g.gen+1
+	g.buf, g.capacity, g.gen = id, total, g.gen+1
 	if err := s.r.remakeLitGroups(); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.r.dev.WriteBuffer(id, 0, g.data); err != nil {
 		t.Fatal(err)
 	}
-	history := make([]byte, size)
+	history := make([]byte, total-size)
 	for k := range 8 {
 		for j := range 7 {
 			putF32(history[k*48+4*j:], 5)
@@ -70,7 +72,7 @@ func checkGIReceiverVisibility(t *testing.T, backend gfx.Backend) {
 		return int(pix.R), int(pix.G)
 	}
 	open, _ := read()
-	for _, shape := range []string{"thin wall", "corner", "stair riser", "angled door"} {
+	for _, shape := range []string{"thin wall", "corner", "stair riser", "angled door", "fifth divider"} {
 		for k := 4; k < 8; k++ {
 			h := history[k*48:]
 			putF32(h[24:], .86)
@@ -80,7 +82,7 @@ func checkGIReceiverVisibility(t *testing.T, backend gfx.Backend) {
 			if shape == "stair riser" {
 				putF32(h[24:], .74+float32(k%2)*.12)
 			}
-			if shape == "angled door" {
+			if shape == "angled door" || shape == "fifth divider" {
 				// A 45 degree plane with normal toward the receiver.
 				putF32(h[24:], 5)
 				x := uint32(0)
@@ -88,7 +90,14 @@ func checkGIReceiverVisibility(t *testing.T, backend gfx.Backend) {
 					x = 1023
 				}
 				distance := uint32(math.Round(1.22 / math.Sqrt(12) * 1023))
-				putU32(h[32:], 0x00800000+(distance<<20|767<<10|x))
+				dest := h[32:]
+				if shape == "fifth divider" {
+					for j := range 4 {
+						putU32(h[32+j*4:], 0x00800000+(1023<<20|512<<10|512))
+					}
+					dest = history[size+16*k:]
+				}
+				putU32(dest, 0x00800000+(distance<<20|767<<10|x))
 			}
 		}
 		red, green := read()
@@ -100,7 +109,8 @@ func checkGIReceiverVisibility(t *testing.T, backend gfx.Backend) {
 			for j := range 7 {
 				putF32(history[k*48+4*j:], 5)
 			}
-			putU32(history[k*48+32:], 0)
+			clear(history[k*48+32 : (k+1)*48])
+			clear(history[size+16*k : size+16*(k+1)])
 		}
 	}
 	if again, _ := read(); again != open {

@@ -20,9 +20,17 @@ fn puddle_reflection(uv: vec2<f32>, surface: vec3<f32>, focus: f32) -> vec3<f32>
     var fallback=surface;
     if frame.water_light.w>0.0 {
         let height=frame.camera_pos.y+dot(pos,up);
-        let on_plane=1.0-smoothstep(0.025,0.15,abs(height-frame.water_tint.w));
+        let d=abs(vec3<f32>(height)-frame.puddle_levels.xyz);
+        var band=0u;
+        var dist=d.x;
+        if frame.puddle_levels.w>=2.0 && d.y<dist { band=1u; dist=d.y; }
+        if frame.puddle_levels.w>=3.0 && d.z<dist { band=2u; dist=d.z; }
+        let on_plane=1.0-smoothstep(0.025,0.15,dist);
         let at=vec2<f32>(0.5)+frame.water_light.w*(uv-0.5);
-        let mirror=textureSampleLevel(puddle_map,post_sampler,at,0.0);
+        var mirror: vec4<f32>;
+        if band==0u { mirror=textureSampleLevel(puddle_map,post_sampler,at,0.0); }
+        else if band==1u { mirror=textureSampleLevel(puddle_second,post_sampler,at,0.0); }
+        else { mirror=textureSampleLevel(puddle_third,post_sampler,at,0.0); }
         fallback=mix(surface,min(mirror.rgb,vec3<f32>(7.0)),weight*on_plane*clamp(mirror.a,0.0,1.0));
     }
     let direction = reflected_direction(incidence,up);

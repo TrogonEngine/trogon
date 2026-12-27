@@ -44,6 +44,7 @@ type fogState struct {
 }
 
 type fogTargets struct {
+	rays    fogRayField
 	on      bool // in this frame
 	atlas   gfx.TextureID
 	media   gfx.TextureID
@@ -58,11 +59,12 @@ type fogTargets struct {
 	blended [2]gfx.BindGroupID
 	made    [2]gfx.BindGroupID // what blended was made for
 
-	data, table []byte
-	order       []fogRank
-	count       int
-	write       int
-	last, next  fogCamera
+	data, table             []byte
+	order                   []fogRank
+	count                   int
+	write                   int
+	last, next              fogCamera
+	priorLights, nextLights []gpuLight
 }
 
 type fogRank struct {
@@ -142,7 +144,7 @@ func (g *fogTargets) free(r *Renderer) {
 	for _, id := range append(append(append([]gfx.BindGroupID{g.group, g.draw}, g.lights[:]...), g.sums[:]...), g.blended[:]...) {
 		r.Defer(id.Resource())
 	}
-	for _, id := range []gfx.BufferID{g.volumes, g.cells} {
+	for _, id := range []gfx.BufferID{g.volumes, g.cells, g.rays.buffer} {
 		r.Defer(id.Resource())
 	}
 	for _, id := range []gfx.TextureID{g.atlas, g.media, g.lit[0], g.lit[1]} {
@@ -255,6 +257,9 @@ func (r *Renderer) prepareFogVolumes(p *gfx.FramePacket, v *gfx.View, t *viewTar
 	if !g.rank(p, v, r.fogVolumes.reach) {
 		return nil
 	}
+	if err := g.prepareRays(r, t, p); err != nil {
+		return err
+	}
 	r.stats.FogVolumes.Drawn += g.count
 	r.stats.FogVolumes.Overflow += max(0, len(g.order)-gfx.MaxFogVolumes)
 	g.on = true
@@ -322,6 +327,36 @@ func (g *fogTargets) rank(p *gfx.FramePacket, v *gfx.View, reach float32) bool {
 	return g.count > 0
 }
 
+// Reflections can reach behind the eye. Rank by surface distance
+// without the main camera frustum, then keep the nearest sixteen patches.
+func (s *fogState) forReflections(f *gpuFrame, p *gfx.FramePacket) {
+	var list [16]fogRank
+	n := 0
+	for i, v := range p.FogVolumes {
+		if !(v.Density > 0 && v.Valid()) {
+			continue
+		}
+		dist := max(0, v.Transform.Col(3).Vec3().Sub(f.CameraPos.Vec3()).Len()-fogRadius(&v))
+		if dist >= s.reach {
+			continue
+		}
+		j := n
+		for j > 0 && list[j-1].distance > dist {
+			j--
+		}
+		if j < len(list) {
+			copy(list[j+1:], list[j:])
+			list[j] = fogRank{i, dist}
+			n = min(len(list), n+1)
+		}
+	}
+	for i, o := range list[:n] {
+		f.ReflectedFog[i] = packFogVolume(&p.FogVolumes[o.index])
+	}
+	f.ReflectedAir = s.light.Vec4(float32(n))
+	f.FogAmbient[3] = min(.9, max(-.9, s.anisotropy))
+}
+
 func fogRadius(f *gfx.FogVolume) float32 {
 	var sum float32
 	for i := range 3 {
@@ -382,6 +417,7 @@ func (g *fogTargets) fillFrame(r *Renderer, v *gfx.View) {
 	frame := r.stats.Frames + 1
 	eye := f.CameraPos.Vec3()
 	g.next = fogCamera{frame, r.steadyViewProj(), eye, v.Lens.Origin, s.reach}
+	g.nextLights = append(g.nextLights[:0], f.FogLamps[:f.FogLampCount]...)
 	f.FogGrid = mgl32.Vec4{fogNear, fogLogScale(s.reach), 1, 0}
 	f.FogAmbient = s.light.Vec4(min(max(r.fogVolumes.anisotropy, -.9), .9))
 	// The first frame of a sequence is sampled in the middle of its cells.
@@ -389,12 +425,53 @@ func (g *fogTargets) fillFrame(r *Renderer, v *gfx.View) {
 	if clip, eye, ok := g.last.before(v, frame); ok && g.last.reach == s.reach {
 		f.FogPrior, f.FogPriorEye = clip, eye.Vec4(0)
 		f.FogGrid[3], f.FogShift = .9, fogShift(frame)
+		g.changedLamps(f, eye.Sub(g.last.eye))
+	}
+	f.FogPriorEye[3] = float32(g.rays.flags)
+	if g.rays.changed {
+		f.FogGrid[3] = 0
+	}
+}
+
+// Mark both ends of a move. Sort-order changes in the light budget do
+// not invalidate a static beam. Prior centres use the current packet origin.
+func (g *fogTargets) changedLamps(f *gpuFrame, delta mgl32.Vec3) {
+	record := func(l gpuLight) {
+		i := 2 * int(f.FogShift[3])
+		bound := l.PositionRange
+		cone := mgl32.Vec4{0, 0, 0, -1}
+		switch kind := l.DirectionType[3]; {
+		case kind >= 2 || kind < -.5:
+			bound[3] += l.Cone.Vec3().Len() + l.Cone[3]
+		case kind > .5:
+			cone = l.DirectionType.Vec3().Vec4(l.Cone[0])
+		}
+		f.FogChanges[i], f.FogChanges[i+1] = bound, cone
+		f.FogShift[3]++
+	}
+	var matched [MaxVolumetricLights]bool
+prior:
+	for _, previous := range g.priorLights {
+		previous.PositionRange = previous.PositionRange.Add(delta.Vec4(0))
+		for j, l := range g.nextLights {
+			if !matched[j] && previous == l {
+				matched[j] = true
+				continue prior
+			}
+		}
+		record(previous)
+	}
+	for j, l := range g.nextLights {
+		if !matched[j] {
+			record(l)
+		}
 	}
 }
 
 func (g *fogTargets) finish(frame uint64, complete bool) {
 	if complete && g.on && g.next.frame == frame {
 		g.last = g.next
+		g.priorLights, g.nextLights = g.nextLights, g.priorLights
 		g.write = 1 - g.write
 	} else {
 		g.last = fogCamera{}

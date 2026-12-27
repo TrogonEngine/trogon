@@ -44,7 +44,8 @@ func fillWeather(f *gpuFrame, w gfx.Wind, clouds gfx.CloudLayer) {
 	v := windfield.Pack(w)
 	f.Wind, f.WindPhase = v[0], v[1]
 	copy(f.WindPaths[:], v[2:6])
-	copy(f.WindFlows[:], v[6:])
+	copy(f.WindFlows[:], v[6:10])
+	copy(f.WindBoxes[:], v[10:])
 	if clouds.Density > 0 && clouds.Thickness > 0 {
 		steps := clouds.Steps
 		if steps == 0 {

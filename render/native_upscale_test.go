@@ -5,7 +5,6 @@ package render
 import (
 	"bytes"
 	"encoding/binary"
-	"errors"
 	"os"
 	"testing"
 
@@ -54,25 +53,24 @@ func TestNativeSuperResolution(t *testing.T) {
 				}
 				p.Instances[0].Material = mat
 			}
-			if name == "DLSSG" {
-				err := r.Render(p)
-				if errors.Is(err, errors.ErrUnsupported) {
-					t.Log("NGX declined generation. Checking recovery with SR alone.", err)
-					if err := r.SetDLSS(path); err != nil {
-						t.Fatal(err)
-					}
-					p.Frame++
-					if s.draw().NRGBAAt(250, 192).R < 190 {
-						t.Fatal("SR fallback")
-					}
-					t.Skip("DLSS-G unavailable on this device. SR recovery passed.")
-				}
-				if err != nil {
-					t.Fatal(err)
-				}
-				p.Frame++
-			}
 			a := s.draw()
+			if name == "DLSSG" && r.FrameGenerationUnavailable() {
+				if a.NRGBAAt(250, 192).R < 190 {
+					t.Fatal("lost real frame on decline")
+				}
+				state := r.fidelity.views[0].f.State
+				for range 4 {
+					p.Frame++
+					if s.draw().NRGBAAt(250, 192).R < 190 || r.fidelity.views[0].f.State != state || state == 0 {
+						t.Fatal("lost SR after decline")
+					}
+					if _, ok, err := r.InterpolateView(0); ok || err != nil {
+						t.Fatal("stale midpoint", err)
+					}
+				}
+				t.Log("NGX declined generation. The same SR context presented five real frames.")
+				return
+			}
 			for range 8 {
 				p.Frame++
 				p.Instances[0].Transform[12] += .2

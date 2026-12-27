@@ -50,6 +50,7 @@ fn cs_accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
         return;
     }
     let raw = pg_light(pg_at(PG_A, 4u, cell, cells.x));
+    let owner = raw.extra;
 
     // The last frame's estimate for the same place, from the cells around it
     // that saw the same surface.
@@ -61,8 +62,10 @@ fn cs_accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
     let world = pg_unrotate(view - frame.view[3].xyz);
     // A slanted surface changes depth quickly between cells.
     let slant = max(0.1, abs(dot(here.n, normalize(pg_unrotate(view)))));
+    let camera = pg_reproject(world);
+    var old = camera;
+    if owner>0.0 { old = vec3<f32>(pg_float(out_at),pg_float(out_at+1u),pg_float(out_at+2u)); }
     if (pg_history_at(world)) {
-        let old = pg_reproject(world);
         if (old.z > 0.0) {
             let grid = (old.xy - 0.5) * 0.5;
             home = vec2<i32>(floor(grid + 0.5));
@@ -78,9 +81,10 @@ fn cs_accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
                 let side = select(vec2<f32>(1.0) - f, f, bit == vec2<i32>(1));
                 let w = side.x * side.y + 0.0001;
                 let l = pg_light(pg_at(pg_history(true), 4u, c, old_cells.x));
+                if pg_owner(l.extra)!=owner {continue;}
                 past.moment += l.moment * w;
                 past.chroma += l.chroma * w;
-                frames += l.extra * w;
+                frames += pg_age(l.extra) * w;
                 weight += w;
             }
             if (weight > 0.01) {
@@ -108,15 +112,19 @@ fn cs_accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
             if (any(c < vec2<i32>(0)) || any(c >= cells)) { continue; }
             let s = pg_surface(pg_at(pg_surfaces(false), 2u, c, cells.x));
             if (s.z <= 0.0 || abs(s.z - here.z) > 0.05 * here.z / slant || dot(s.n, here.n) < 0.7) { continue; }
-            let l = pg_light(pg_at(PG_A, 4u, c, cells.x)).moment.w;
+            let sample = pg_light(pg_at(PG_A, 4u, c, cells.x));
+            if sample.extra!=owner {continue;}
+            let l = sample.moment.w;
             now += l;
             square += l * l;
             count += 1.0;
             let o = home + off;
             if (frames <= 0.0 || any(o < vec2<i32>(0)) || any(o >= old_cells)) { continue; }
             let b = pg_surface(pg_at(pg_surfaces(true), 2u, o, old_cells.x));
-            if (b.z <= 0.0 || abs(b.z - here.z) > 0.1 * here.z / slant || dot(b.n, here.n) < 0.7) { continue; }
-            then += pg_light(pg_at(pg_history(true), 4u, o, old_cells.x)).moment.w;
+            if (b.z <= 0.0 || abs(b.z - old.z) > 0.1 * old.z / slant || dot(b.n, here.n) < 0.7) { continue; }
+            let previous = pg_light(pg_at(pg_history(true), 4u, o, old_cells.x));
+            if pg_owner(previous.extra)!=owner {continue;}
+            then += previous.moment.w;
             now_compared += l;
             compared += 1.0;
         }
@@ -131,9 +139,15 @@ fn cs_accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
         if (gap > limit) { frames *= (limit / gap) * (limit / gap); }
     }
 
+    // Limit stale incident light as a receiver moves across the room.
+    if owner>0.0 {
+        let displacement = length(old.xy-camera.xy)+abs(old.z-camera.z)*frame.viewport.y/max(here.z,0.001);
+        frames = min(frames,32.0/(1.0+0.25*displacement*displacement));
+        if frames<0.5 {frames=0.0;}
+    }
     frames = min(frames, PG_FRAMES - 1.0) + 1.0;
     var kept = pg_blend(past, raw, 1.0 / frames);
-    kept.extra = frames;
+    kept.extra = frames + 64.0*owner;
     pg_store(kept_at, kept);
     // The variance left after accumulation. A few samples say little, about
     // the cell or its variance: then let the smoothing reach further, and
@@ -156,6 +170,7 @@ fn pg_smooth(cell: vec2<i32>, reach: i32, source: u32, dest: u32) {
     let here = pg_surface(pg_at(pg_surfaces(false), 2u, cell, cells.x));
     var sum = pg_light(pg_at(source, 4u, cell, cells.x));
     if (here.z > 0.0) {
+        let owner = pg_owner(pg_float(pg_at(pg_history(false),4u,cell,cells.x)+3u));
         let p = pg_position(cell);
         let n = (frame.view * vec4<f32>(here.n, 0.0)).xyz;
         let level = sum.moment.w;
@@ -169,6 +184,7 @@ fn pg_smooth(cell: vec2<i32>, reach: i32, source: u32, dest: u32) {
                 if (any(c < vec2<i32>(0)) || any(c >= cells)) { continue; }
                 let s = pg_surface(pg_at(pg_surfaces(false), 2u, c, cells.x));
                 if (s.z <= 0.0) { continue; }
+                if pg_owner(pg_float(pg_at(pg_history(false),4u,c,cells.x)+3u))!=owner { continue; }
                 let flat_part = max(0.0, 1.0 - abs(dot(n, pg_position(c) - p)) / (0.01 * here.z + 0.002));
                 let facing = pow(max(dot(s.n, here.n), 0.0), 16.0);
                 let l = pg_light(pg_at(source, 4u, c, cells.x));

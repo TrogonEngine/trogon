@@ -17,6 +17,7 @@ type Hierarchy struct {
 	Pages            []Page
 	Roots, PageBytes int
 	meshes           []*gfx.MeshData
+	links            [][]collapse
 }
 
 // Load returns a page for rendering or offline storage. Do not mutate it.
@@ -29,7 +30,11 @@ func (h *Hierarchy) Load(index int) (*gfx.MeshData, error) {
 
 // Config binds this hierarchy to the stream's in-memory loader.
 func (h *Hierarchy) Config(slots int, pixelError float32) Config {
-	return Config{Pages: h.Pages, Load: h.Load, PageBytes: h.PageBytes, Slots: slots, PixelError: pixelError}
+	c := Config{Pages: h.Pages, Load: h.Load, PageBytes: h.PageBytes, Slots: slots, PixelError: pixelError}
+	if len(h.meshes) > 0 && len(h.meshes[0].Skin)+len(h.meshes[0].Morphs) == 0 {
+		c.smooth = h.smooth
+	}
+	return c
 }
 
 // Partition builds a forest of mesh patches in object coordinates. Supply one
@@ -149,6 +154,7 @@ type tree struct {
 	radius, err float32
 	tris        []triangle
 	left, right *tree
+	links       map[uint32]uint32
 }
 
 func (h *Hierarchy) appendTree(b *builder, n *tree, parent int, id gfx.MaterialID) {
@@ -156,12 +162,23 @@ func (h *Hierarchy) appendTree(b *builder, n *tree, parent int, id gfx.MaterialI
 	h.Pages = append(h.Pages, Page{Parent: parent, Center: n.center, Radius: n.radius, Error: n.err, Material: id})
 	mesh := &gfx.MeshData{Format: b.src.Format, Label: fmt.Sprintf("%s.page.%d", b.src.Label, i), Indices: make([]uint32, 0, len(n.tris)*3)}
 	remap := make(map[uint32]uint32)
+	var links []collapse
 	for _, tri := range n.tris {
 		for _, v := range tri {
 			k, ok := remap[v]
 			if !ok {
 				k = uint32(len(remap))
 				remap[v] = k
+				if end, ok := n.links[v]; ok {
+					for {
+						next, more := n.links[end]
+						if !more {
+							break
+						}
+						end = next
+					}
+					links = append(links, collapse{k, b.pos(end)})
+				}
 				if len(b.src.Skin) > 0 {
 					mesh.Skin = append(mesh.Skin, b.src.Skin[v])
 				}
@@ -199,6 +216,7 @@ func (h *Hierarchy) appendTree(b *builder, n *tree, parent int, id gfx.MaterialI
 		}
 	}
 	h.meshes = append(h.meshes, mesh)
+	h.links = append(h.links, links)
 	if n.left != nil {
 		h.appendTree(b, n.left, i, id)
 		h.appendTree(b, n.right, i, id)
@@ -247,9 +265,14 @@ func (b *builder) partition(tris []triangle) []*tree {
 	if len(left) == 1 && len(right) == 1 {
 		a, c := left[0], right[0]
 		combined := slices.Concat(a.tris, c.tris)
-		simplified, err := b.simplify(combined)
+		var links map[uint32]uint32
+		if len(b.src.Skin)+len(b.src.Morphs) == 0 {
+			links = make(map[uint32]uint32)
+		}
+		simplified, err := b.simplify(combined, links)
 		if len(simplified) > 0 {
 			n.left, n.right = a, c
+			a.links, c.links = links, links
 			n.tris = simplified
 			n.err = max(a.err, c.err) + err
 			return []*tree{n}

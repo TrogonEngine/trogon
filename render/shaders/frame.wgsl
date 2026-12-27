@@ -5,6 +5,10 @@
 // vertex stage may read it: the fragment stage has no picture left.
 @group(0) @binding(1) var bend_field: texture_2d<f32>;
 
+fn scene_luma()->vec3<f32>{
+    return select(vec3<f32>(0.2126,0.7152,0.0722),vec3<f32>(0.2627,0.6780,0.0593),frame.working_space==1u);
+}
+
 // Game presets trade raw packet samples for smoother shading in motion.
 // Probe captures and views without a preset retain the reference kernels.
 fn game_filters() -> bool {

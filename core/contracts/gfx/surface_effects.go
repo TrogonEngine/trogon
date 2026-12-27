@@ -67,6 +67,39 @@ func inRange(lo, hi float32, values ...float32) bool {
 	return true
 }
 
+// Weave describes a repeating fabric draft. A '1' puts the warp (along V)
+// above the weft (along U). '0' reverses the crossing. AnisotropyRotation
+// turns the draft and the highlight together. Threads is the number of
+// crossings per scaled UV unit. Warp and Weft multiply the base colour.
+type Weave struct {
+	Pattern []string   `json:"pattern"`
+	Threads mgl32.Vec2 `json:"threads"`
+	Warp    mgl32.Vec3 `json:"warp"`
+	Weft    mgl32.Vec3 `json:"weft"`
+	Crimp   float32    `json:"crimp,omitempty"` // normal slope in [0,1]
+}
+
+func (w *Weave) validate() error {
+	if w == nil {
+		return nil
+	}
+	if len(w.Pattern) == 0 || len(w.Pattern) > 8 || len(w.Pattern[0]) == 0 || len(w.Pattern[0]) > 8 ||
+		!inRange(.001, 1e6, w.Threads[:]...) || !inRange(0, 1, w.Crimp) || !inRange(0, 1, w.Warp[:]...) || !inRange(0, 1, w.Weft[:]...) {
+		return errors.New("invalid weave parameters")
+	}
+	for _, row := range w.Pattern {
+		if len(row) != len(w.Pattern[0]) {
+			return errors.New("weave rows must have equal width")
+		}
+		for _, cell := range row {
+			if cell != '0' && cell != '1' {
+				return errors.New("weave crossings must be 0 or 1")
+			}
+		}
+	}
+	return nil
+}
+
 func (g *Glints) validate() error {
 	if g == nil {
 		return nil
