@@ -88,3 +88,21 @@ func TestReferencePaneFilmShadow(t *testing.T) {
 		t.Error("sunlight through the coated pane", thin, "bare", bare)
 	}
 }
+
+// A soap bubble is a film around nothing. Its reflection keeps its scalar
+// response in a polarized capture.
+func TestPolarizedBubble(t *testing.T) {
+	s, look := paneStage(t)
+	look(clearPane(1, gfx.MaterialOptics{Film: 1, FilmIOR: 1.33, FilmThickness: 300}), false)
+	c := ReferenceSettings{Samples: 512, Bounces: 2, Seed: 5, Centred: true}
+	plain := beautyMean(captureCaustics(t, s, c))
+	c.Polarized = true
+	polarized := beautyMean(captureCaustics(t, s, c))
+	angle := float32(.4)
+	c.Polarizer = &angle
+	filtered := beautyMean(captureCaustics(t, s, c))
+	t.Log("scalar", plain, "polarized", polarized, "filtered", filtered)
+	if plain[1] < .03 || polarized.Sub(plain).Len() > .0001 || filtered.Mul(2).Sub(plain).Len() > .0001 {
+		t.Error("the bubble lost its reflection")
+	}
+}
