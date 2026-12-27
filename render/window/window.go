@@ -479,6 +479,14 @@ func (p *Plugin) syncPointerWith(host cursorHost, on bool) {
 	}
 }
 
+// noticeLock sees a lock that was granted after the request, as a browser
+// does, so that the game need not ask again.
+func (p *Plugin) noticeLock(host cursorHost) {
+	if p.pointerMode.Load() == cursorFallback {
+		p.syncPointerWith(host, true)
+	}
+}
+
 // Close implements [platform.Window].
 func (p *Plugin) Close() { p.gp.Close() }
 
@@ -691,6 +699,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 		p.pads.setFocus(p.gp.HasFocus())
 		p.pads.show(p.cfg.TouchPad)
 		p.pads.flush()
+		p.noticeLock(p.gp)
 		if onClose != nil && p.gp.PrimaryWindow() != nil {
 			p.gp.PrimaryWindow().SetOnClose(onClose)
 			onClose = nil

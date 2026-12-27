@@ -101,6 +101,32 @@ func TestRefocusClickSwallowed(t *testing.T) {
 	}
 }
 
+// A browser grants the lock after the request has returned. The game asks once.
+func TestLateLockTurnsTheView(t *testing.T) {
+	p := New(Config{})
+	app, w := core.NewApp(), &events{}
+	p.bindEvents(w, app.Input())
+	c := cursorStub{decline: true}
+	p.syncPointerWith(&c, true)
+	p.noticeLock(&c)
+	if p.PointerLocked() {
+		t.Fatal("locked before the grant")
+	}
+	c.mode = gpucontext.CursorModeLocked
+	p.noticeLock(&c)
+	for range 10 {
+		w.pointer(gpucontext.PointerEvent{Type: gpucontext.PointerMove, PointerType: gpucontext.PointerTypeMouse, X: 100, Y: 100, DeltaX: 7})
+	}
+	if x, _ := app.Input().PendingMotion(); x != 70 || !p.PointerLocked() || c.requests != 1 {
+		t.Errorf("motion %v, want 70; locked %v after %d requests", x, p.PointerLocked(), c.requests)
+	}
+	p.syncPointerWith(&c, false)
+	c.mode = gpucontext.CursorModeLocked
+	if p.noticeLock(&c); p.PointerLocked() {
+		t.Error("locked again without a request")
+	}
+}
+
 // A window that opens behind another one gets no event about the focus.
 func TestOpensWithoutFocus(t *testing.T) {
 	for _, c := range []struct {
