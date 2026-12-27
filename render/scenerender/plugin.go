@@ -275,7 +275,7 @@ type Plugin struct {
 	last             lastFrame
 	snapshot         viewportSnapshot
 	changes          instanceChanges
-	filmStep         time.Duration // of this extraction
+	filmStep         time.Duration // the time of the simulation since the last extraction
 	skies            skies
 	extracted        uint64
 	textureID        func(assets.GUID) gfx.TextureID
@@ -292,6 +292,7 @@ type lastFrame struct {
 	play, moving   bool
 	skies          bool // Plugin.skies moved
 	alpha          float32
+	seconds        float64 // skies.seconds
 }
 
 // New returns the plugin.
@@ -610,11 +611,16 @@ func (p *Plugin) extract(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		return // a renderer being rebuilt after a lost device
 	}
 	p.frame = frame
-	p.alpha, p.play = 1, w.Mode() == core.WorldPlay
+	p.alpha, p.play, p.filmStep = 1, w.Mode() == core.WorldPlay, 0
 	if p.play {
 		p.alpha = ctx.Time().Alpha
 		// Between the last two ticks, as the entities are.
 		p.skies.seconds = max(ctx.Time().Seconds()+(float64(p.alpha)-1)*ctx.Time().TickSeconds(), 0)
+		// Frames between two ticks may be skipped, so the time of this frame
+		// alone is too short, and it is not the game's.
+		if l := &p.last; l.w == w && l.epoch == w.Epoch() && l.play {
+			p.filmStep = time.Duration(max(p.skies.seconds-l.seconds, 0) * float64(time.Second))
+		}
 	}
 	p.viewRect = p.bounds(ctx.Resource[platform.Window]())
 	p.publishing = pk.Published() + 1
@@ -626,7 +632,7 @@ func (p *Plugin) extract(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		p.cfg.OnPendingChanged()
 	}
 	p.last = lastFrame{w: w, epoch: w.Epoch(), changes: changes, pending: p.pending,
-		viewRect: p.viewRect, play: p.play, moving: p.moving, alpha: p.alpha, skies: p.skies.moving}
+		viewRect: p.viewRect, play: p.play, moving: p.moving, alpha: p.alpha, skies: p.skies.moving, seconds: p.skies.seconds}
 }
 
 // ExtractWorld implements [gfx.SceneExtractor]. The returned packet borrows
@@ -724,10 +730,6 @@ func (p *Plugin) emit(ctx *core.SystemCtx, s world.Store, dst *gfx.FramePacket, 
 	s.Each(p.withSun, p.visitSun)
 	s.Each(p.withFog, p.visitFog)
 	if meshes {
-		p.filmStep = 0
-		if ctx != nil && p.play {
-			p.filmStep = ctx.Time().Delta
-		}
 		s.Each(p.withVideo, p.visitVideo)
 		p.cloths.begin()
 		s.Each(p.withClothBody, p.visitClothBody)

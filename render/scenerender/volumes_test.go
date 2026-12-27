@@ -73,7 +73,7 @@ func TestVolumeComponent(t *testing.T) {
 		t.Helper()
 		out.Reset()
 		p.filmStep = step
-		// emit takes the step from its context, so visit as emit does.
+		// Visit as emit does.
 		p.packet, p.store, p.pending = out, s, 0
 		p.volumes, p.global = world.Read[gfx.SceneVolume](nil, s), world.Read[world.GlobalTransform](nil, s)
 		s.Each(p.withVolume, p.visitVolume)
