@@ -33,13 +33,19 @@ type wireLayer struct {
 	Runs   json.RawMessage `json:"runs"`
 }
 
-// Marshal returns the component's JSON.
+// Marshal returns the component's JSON. It refuses a map that [Unmarshal]
+// would not read.
 func (m *Tilemap) Marshal() ([]byte, error) {
 	if err := m.Check(); err != nil {
 		return nil, err
 	}
 	w := wire{Width: m.Width, Height: m.Height, Cell: m.Cell, Grid: gridName(m.Grid), Sheet: m.Sheet, Layers: make([]wireLayer, len(m.Layers)), Terrains: m.Terrains}
 	for i, l := range m.Layers {
+		for _, t := range l.cells {
+			if t < Empty || t > MaxTile {
+				return nil, fmt.Errorf("map2d: tile map layer %q: tile %d is out of range", l.Name, t)
+			}
+		}
 		w.Layers[i] = wireLayer{Name: l.Name, Hidden: l.Hidden, Solid: l.Solid, Runs: appendRuns(nil, l.cells)}
 	}
 	return json.Marshal(w)
