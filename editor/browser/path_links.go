@@ -17,6 +17,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/trogonengine/trogon/assets/bake"
 	"github.com/trogonengine/trogon/editor/character"
 	projectcfg "github.com/trogonengine/trogon/editor/project"
 	"github.com/trogonengine/ui/screen"
@@ -92,7 +93,8 @@ func glbJSON(data []byte) ([]byte, error) {
 }
 
 // screenLinks finds the files that a screen names. Those are the pictures: the
-// source of an Image and the icons of a list or grid, also under a condition.
+// source of an Image and the icons of a list or grid, also under a condition,
+// and any text that a form gets in a property, or that is the default of one.
 // Target is then the text as it is written, relative to the folder of the
 // screen. And there are the widgets: each can be a form, which is a screen of
 // the same folder.
@@ -101,6 +103,8 @@ func screenLinks(data []byte) ([]Binding, error) {
 	prop, list := "", false // the property whose value is being read
 	var last pathSpan       // the word before, which is a widget if a brace follows
 	when := false           // the words before the brace are a condition
+	own := false            // the property is declared here, and prop is its name
+	var open []string       // the widgets around, from the outside
 	for i := 0; i < len(data); {
 		start := i
 		switch c := data[i]; {
@@ -131,6 +135,15 @@ func screenLinks(data []byte) ([]Binding, error) {
 					return nil, fmt.Errorf("%s: %w", prop, err)
 				}
 				found = append(found, Binding{Field: prop, Target: value, span: pathSpan{start: start, end: i, relative: true}})
+			} else if prop != "" && (own || len(open) > 0) {
+				var value string
+				if json.Unmarshal(data[start:i], &value) == nil {
+					l := Binding{Field: prop, Target: value, span: pathSpan{start: start, end: i, relative: true}, optional: true}
+					if !own {
+						l.widget = open[len(open)-1]
+					}
+					found = append(found, l)
+				}
 			}
 			if !list {
 				prop = ""
@@ -140,12 +153,13 @@ func screenLinks(data []byte) ([]Binding, error) {
 				i++
 			}
 			word := string(data[start:i])
+			declared := string(data[last.start:last.end]) == "property"
 			last = pathSpan{start: start, end: i, relative: true}
 			for i < len(data) && (data[i] == ' ' || data[i] == '\t') {
 				i++
 			}
 			if i < len(data) && data[i] == ':' {
-				prop, list, last = word, false, pathSpan{}
+				prop, own, list, last = word, declared, false, pathSpan{}
 				i++
 			} else if !list {
 				prop = ""
@@ -158,9 +172,17 @@ func screenLinks(data []byte) ([]Binding, error) {
 			case ']', '{', '}', ';':
 				prop, list = "", false
 			}
+			if c == '}' && len(open) > 0 {
+				open = open[:len(open)-1]
+			}
 			if c == '{' {
+				widget := string(data[last.start:last.end])
+				if when && len(open) > 0 {
+					widget = open[len(open)-1]
+				}
+				open = append(open, widget)
 				if last.end > 0 && !when {
-					found = append(found, Binding{Field: "form", Target: string(data[last.start:last.end]) + screen.Ext, span: last, form: true})
+					found = append(found, Binding{Field: "form", Target: widget + screen.Ext, span: last, form: true})
 				}
 				when = false
 			}
@@ -279,11 +301,15 @@ func pathLinks(name string, data []byte) ([]Binding, error) {
 			if l.Target == "" || strings.HasPrefix(l.Target, "/") || strings.Contains(l.Target, "{") {
 				continue
 			}
+			if l.optional && (importer(l.Target) == nil || importer(l.Target).Name() != (bake.TextureImporter{}).Name()) {
+				continue // the text of a property is mostly no picture
+			}
 			if _, err := relativeTarget(name, l.Target); err == nil {
 				if err := add(fmt.Sprintf("%s[%d]", l.Field, i), l.Target, l.span); err != nil {
 					return nil, err
 				}
-				links[len(links)-1].form = l.form
+				to := &links[len(links)-1]
+				to.form, to.optional, to.widget = l.form, l.optional, l.widget
 			}
 		}
 		return links, nil

@@ -16,7 +16,8 @@ import (
 )
 
 // References matches canonical GUIDs, including those of the parts of a
-// glTF or MaterialX file. A serialized reference in an opaque component counts too.
+// glTF or MaterialX file. A serialized reference in an opaque component
+// counts too.
 type References map[uuid.UUID]bool
 
 func (ids References) Contains(data []byte) bool {

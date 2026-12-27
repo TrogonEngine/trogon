@@ -27,8 +27,9 @@ type Binding struct {
 	GUID                assets.GUID
 	Node                string `json:",omitempty"`
 	span                pathSpan
-	form                bool // Target is used by the name of its file, not by a path
-	optional            bool // it is no mistake if there is no such file
+	form                bool   // Target is used by the name of its file, not by a path
+	optional            bool   // it is no mistake if there is no such file
+	widget              string // that got Target in a property of its own, which only a form can have
 }
 
 // Dependencies indexes one read-only project snapshot. Orphans have no
@@ -258,19 +259,19 @@ func parts(ctx context.Context, root *os.Root, name string, side *bake.Meta, dat
 // leaves out the optional files that the project does not have.
 func forms(links []Binding, files map[string]bool) []Binding {
 	var lib *screen.Library
-	return slices.DeleteFunc(links, func(l Binding) bool {
-		if !l.form {
-			return l.optional && !files[l.Target]
-		}
-		if !files[l.Target] || l.Target == l.From {
-			return true
-		}
+	// A form comes before a look with its name, but after a widget.
+	stock := func(name string) bool {
 		if lib == nil {
 			lib = screen.NewLibrary()
 		}
-		// A form comes before a look with its name, but after a widget.
-		t := lib.Type(strings.TrimSuffix(path.Base(l.Target), screen.Ext))
+		t := lib.Type(name)
 		return t != nil && !t.IsLook()
+	}
+	return slices.DeleteFunc(links, func(l Binding) bool {
+		if !l.form {
+			return l.optional && !files[l.Target] || l.widget != "" && stock(l.widget)
+		}
+		return !files[l.Target] || l.Target == l.From || stock(strings.TrimSuffix(path.Base(l.Target), screen.Ext))
 	})
 }
 
