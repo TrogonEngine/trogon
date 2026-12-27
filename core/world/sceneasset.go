@@ -467,7 +467,8 @@ func (r *registry) rebuild(l *live, sc *assets.Scene) error {
 		// moment ago: a failure here is a bug, and the world is torn.
 		panic(fmt.Errorf("world: reloading a validated scene into %q: %w", l.w.Name(), err))
 	}
-	l.w.SetResource(&world.PrefabDiagnostics{Scene: l.scene.state.GUID.UUID(), List: diags})
+	// Derived from the bake: a checkpoint has nothing to restore.
+	l.w.SetDerivedResource(&world.PrefabDiagnostics{Scene: l.scene.state.GUID.UUID(), List: diags})
 	l.w.Restarted()
 	return nil
 }
