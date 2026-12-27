@@ -39,6 +39,7 @@ static pthread_t owner[3]; // the thread that opened each pipe
 static bool logged_on = true, cloud = true, overlay = true, hold, same_second;
 static uint64 quota = 1000000;
 static int store_result = OK, write_result = OK;
+static char unreadable[256]; // the name of a file
 static char item_folder[512];
 
 #pragma pack(push, 4)
@@ -176,6 +177,7 @@ static void set(const char *key, const char *value) {
 	else if (!strcmp(key, "quota")) quota = n;
 	else if (!strcmp(key, "store_result")) store_result = n;
 	else if (!strcmp(key, "write_result")) write_result = n;
+	else if (!strcmp(key, "unreadable")) strcpy(unreadable, value);
 	else if (!strcmp(key, "item_folder")) strcpy(item_folder, value);
 	else if (!strcmp(key, "push")) { // a callback: its number and its data in hex
 		uint8 data[512];
@@ -358,7 +360,7 @@ API uint64 SteamAPI_ISteamRemoteStorage_FileWriteAsync(void *self, const char *n
 API uint64 SteamAPI_ISteamRemoteStorage_FileReadAsync(void *self, const char *name, uint32 offset, uint32 size) {
 	File *f = file(name);
 	if (!f || offset + size > f->size) return 0;
-	struct { uint64 call; int32 result; uint32 offset, size; } r = {calls + 1, OK, offset, size};
+	struct { uint64 call; int32 result; uint32 offset, size; } r = {calls + 1, strcmp(name, unreadable) ? OK : 37, offset, size};
 	results[0] = (Event){0, f->size, f->data};
 	return finish(1332, &r, sizeof r);
 }
