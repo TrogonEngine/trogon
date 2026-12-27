@@ -104,7 +104,7 @@ mesh, err := r.CreateMesh(&raised)
 if err != nil { return err }
 ```
 
-Upload the mixed texture set separately with `mixed.Upload(r)`. Layers composite in order. Colour blends in linear light, roughness blends in squared space, and each layer renormalizes the tangent normal. A height difference influences partially painted texels. The endpoints remain exact. Displacement uses repeating UV0 and moves existing vertices by `(height - midpoint) * scale` metres. It rebuilds normals and orthogonalizes tangents. Generate meshlets and LODs afterward. Physics collision geometry must be updated separately.
+Upload the mixed texture set separately with `mixed.Upload(r)`. Layers composite in order. Colour blends in linear light, roughness blends in squared space, and each layer renormalizes the tangent normal. A height difference influences partially painted texels. The endpoints remain exact. Displacement uses repeating UV0 and moves existing vertices by `(height - midpoint) * scale` metres. It rebuilds normals, which stay smooth across UV seams, and orthogonalizes tangents. Generate meshlets and LODs afterward. Physics collision geometry must be updated separately.
 
 ## Seasonal foliage
 
