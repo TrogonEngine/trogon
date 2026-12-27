@@ -755,10 +755,13 @@ func (p *Plugin) playTry(ctx context.Context, c *conn, params json.RawMessage) (
 	here := playMark{}
 	defer p.post("end the try", func() {
 		pc := &p.play
+		if pc.owner != c.sess.id {
+			return // this try never began, and another session may be in one
+		}
 		leaving := pc.leaving
 		pc.trying, pc.leaving = false, false
 		if leaving {
-			p.releaseGame(pc.owner)
+			p.releaseGame(c.sess.id)
 		}
 	})
 	if err := p.do(ctx, func() error {
