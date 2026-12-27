@@ -372,6 +372,38 @@ func TestHostLeavesAfterSnapshot(t *testing.T) {
 	}
 }
 
+// The first host crashes and comes back with a new world, as a guest. It joins
+// the match that player 1 leads, and so does a player who comes later. As a
+// guest it finds the host again after an outage in which it was a candidate,
+// and goes on when that one leaves too.
+func TestFirstHostReturns(t *testing.T) {
+	b, hashes := migrating(t, 5, bad)
+	for i := range 4 {
+		b.start(i)
+	}
+	b.must(5 * time.Second)
+	b.players[0] = nil
+	b.must(8 * time.Second)
+	b.guest = true
+	b.start(0)
+	b.must(3 * time.Second)
+	b.start(4)
+	b.must(10 * time.Second)
+	b.plays(1, 0, 2, 3, 4)
+	b.cut = func(from, to int) bool { return from == 0 || to == 0 }
+	b.must(12 * time.Second)
+	b.cut = nil
+	b.must(10 * time.Second)
+	b.plays(1, 0, 2, 3, 4)
+	at := b.players[1].s.Known()
+	b.players[1].end.Close()
+	b.players[1] = nil
+	b.must(8 * time.Second)
+	b.plays(2, 0, 3, 4)
+	same(t, hashes, at, 0, 2, 3, 4)
+	b.settle(0, 2, 3, 4)
+}
+
 // The migrations above on 20 more networks.
 func TestMigrationSeeds(t *testing.T) {
 	if testing.Short() {

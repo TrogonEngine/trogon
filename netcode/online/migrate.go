@@ -39,6 +39,10 @@ import (
 // ticks the others never had: the new host refuses them with ErrForked, and
 // they start again with a new world.
 //
+// Player 0, who hosts at first, comes back to a match with a session that has
+// [rollback.Config].Guest set. Else it would lead a new match. As a guest it
+// asks the others in turn until one of them plays.
+//
 // From the host's last packet to the new host's first tick it takes the
 // endpoint's Timeout, a Wait for the old host, and a few round trips; a host
 // that closes its endpoint saves the Timeout. Meanwhile the guests predict,
@@ -553,6 +557,9 @@ func (g *Game) seek(now time.Duration) {
 	}
 	if g.id == [idSize]byte{} && now-g.dialed < redial {
 		return // nobody to take over from: dial calmly
+	}
+	if g.pending && g.cfg.Local == 0 {
+		return // nobody before this one to look for
 	}
 	for range g.players + 1 {
 		c := g.candidate

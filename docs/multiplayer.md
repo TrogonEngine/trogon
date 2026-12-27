@@ -309,6 +309,12 @@ A guest without host dials the players in order, from the old host on, for `Wait
 
 Of two candidates, the lower player index wins. A network split continues only on the side with a quorum. A host that loses its quorum stops after one `Wait` per player with `online.ErrNoQuorum`. It and the guests that stayed with it decided ticks the others never saw. When they return, the new host refuses them with `online.ErrForked`; with a new world they can join again.
 
+Player 0 leads a new match when it starts, so a former host that comes back needs `rollback.Config.Guest`. With it player 0 asks the others in turn and joins the match one of them leads. It waits as long as nobody plays: start without `Guest` for a new match.
+
+```go
+s, err := rollback.New(rollback.Config{App: app, World: w, Players: len(keys), Local: local, Guest: returning})
+```
+
 With the endpoint's `Timeout` at 2 s, a crashed host is replaced after about 3.8 s (median; 90th percentile 4.5 s at 100 ms and 5% loss, 6 s at 15% loss). A host that closes its endpoint saves the timeout: the dedicated server's shutdown hands over in about a second. Meanwhile guests predict up to `MaxAhead` and then wait.
 
 ```sh

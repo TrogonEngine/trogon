@@ -188,6 +188,8 @@ func New(cfg Config) (*Game, error) {
 		return nil, fmt.Errorf("online: endpoint identity does not match player %d", cfg.Local)
 	case cfg.Local > 0 && (!cfg.Host.IsValid() || cfg.Host.Port() == 0):
 		return nil, errors.New("online: a guest needs the address of the host")
+	case cfg.Local == 0 && !cfg.Session.Leads() && cfg.Migrate == nil:
+		return nil, errors.New("online: without Migrate nobody but player 0 is the host")
 	}
 	for player, key := range cfg.Keys {
 		if key == (netcode.PublicKey{}) {
