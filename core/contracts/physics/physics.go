@@ -231,6 +231,9 @@ type Space interface {
 	// through a level that is still loading.
 	// Such a step has no contact events and no joint breaks.
 	// A deterministic run waits for 0 before its first tick.
+	// A mesh stays loaded for 18,000 ticks after its last collider in the
+	// world is gone. One that comes back later loads again: hold it in an
+	// asset scope of your own to have it at once.
 	Loading() int
 }
 

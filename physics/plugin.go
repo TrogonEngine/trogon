@@ -51,6 +51,7 @@ package physics
 import (
 	"cmp"
 	"encoding/binary"
+	"log/slog"
 	"slices"
 	"uuid"
 
@@ -101,16 +102,26 @@ type Plugin struct {
 	reg    assets.Registry
 	scope  assets.ScopeID
 	meshes map[uuid.UUID]*triMesh
+	held   []*triMesh // those in meshes, in the order they came
+	steps  uint64     // of all worlds
 }
 
 // triMesh is a mesh asset's triangles in its own space.
 type triMesh struct {
+	id     uuid.UUID
 	h      assets.Handle
 	rev    uint32 // the asset revision pos and idx hold; 0 until loaded
 	failed bool   // the request failed: never loads
 	pos    []vec3
 	idx    []uint32
 	solids []meshSolid // hulls and compounds built from it, at this rev
+	uses   []meshUse   // the worlds that hold it
+}
+
+// meshUse is the last step of a world that had a collider with the mesh.
+type meshUse struct {
+	sp   *space //god3:borrowed
+	pass uint64
 }
 
 // meshSolid is a hull or compound of a mesh at a scale; neither if the
@@ -120,10 +131,19 @@ type meshSolid struct {
 	kind  uint8
 	cvx   *convex
 	parts *compound
+	step  uint64 // the last one that took it from here
 }
 
-// maxSolids is how many scales of a mesh keep their hull or compound.
-const maxSolids = 8
+const (
+	// maxSolids is how many scales of a mesh keep their hull or compound
+	// while nothing moves with it. A collider at rest has its own.
+	maxSolids = 8
+	solidIdle = 64 // steps after which nothing does
+	// meshIdle is how many steps a world holds a mesh that no collider of it
+	// has any more: 5 minutes at 60 a second. The world waits for one that
+	// comes back later, and so does one that is restored to a time before.
+	meshIdle = 18000
+)
 
 type charRef struct {
 	id uuid.UUID
@@ -202,7 +222,7 @@ func (p *Plugin) Build(app *core.App) error {
 	if err := world.Register(app, Components()...); err != nil {
 		return err
 	}
-	if err := app.AddWorldHooks(core.WorldHooks{Owner: ID, Create: create, Destroy: destroy}); err != nil {
+	if err := app.AddWorldHooks(core.WorldHooks{Owner: ID, Create: create, Destroy: p.destroy}); err != nil {
 		return err
 	}
 	systems, ok := app.Resource[world.Systems]()
@@ -233,7 +253,10 @@ func create(w *core.World) error {
 	return w.AddStateHashSource("physics.triggers", sp.hash)
 }
 
-func destroy(w *core.World) error {
+func (p *Plugin) destroy(w *core.World) error {
+	if sp, ok := w.Resource[*space](); ok {
+		p.releaseMeshes(sp, true)
+	}
 	w.RemoveResource[physics.Space]()
 	w.RemoveResource[*space]()
 	return nil
@@ -300,6 +323,7 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	p.refs, p.bodies = p.refs[:0], 0
 	sp.d.refused, sp.d.refusedWas = sp.d.refusedWas[:0], sp.d.refused
 	sp.pass++
+	p.steps++
 	sp.visited, sp.scanSame = 0, 0
 	s.Each(p.withColliders, p.visitCollider)
 	// Look for rigid bodies without a collider only if there are more
@@ -421,6 +445,7 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		sp.d.hold()
 	}
 	sp.triggers()
+	p.releaseMeshes(sp, false)
 }
 
 func (p *Plugin) collider(e world.Entity) bool {
@@ -628,14 +653,16 @@ func (p *Plugin) statics(sp *space) {
 func (p *Plugin) meshRev(g uuid.UUID) (uint32, bool) {
 	m := p.meshes[g]
 	if m == nil {
-		m = &triMesh{}
+		m = &triMesh{id: g}
 		p.meshes[g] = m
+		p.held = append(p.held, m)
 		h, err := p.reg.Request(p.scope, assets.GUID(g), assets.KindMesh)
 		if err != nil {
 			m.failed = true
 		}
 		m.h = h
 	}
+	m.use(p.sp)
 	if m.failed {
 		return 0, false
 	}
@@ -649,6 +676,46 @@ func (p *Plugin) meshRev(g uuid.UUID) (uint32, bool) {
 		}
 	}
 	return m.rev, false
+}
+
+// use notes that a collider of sp has the mesh in this step.
+func (m *triMesh) use(sp *space) {
+	for i := range m.uses {
+		if m.uses[i].sp == sp {
+			m.uses[i].pass = sp.pass
+			return
+		}
+	}
+	m.uses = append(m.uses, meshUse{sp, sp.pass})
+}
+
+// releaseMeshes gives up the meshes that no world holds any more. sp lets go
+// of those it has not used for a while, or of all if it is gone; a world
+// that is paused keeps its own.
+func (p *Plugin) releaseMeshes(sp *space, gone bool) {
+	k := 0
+	for _, m := range p.held {
+		for i := range m.uses {
+			if m.uses[i].sp == sp && (gone || sp.pass-m.uses[i].pass > meshIdle) {
+				m.uses = slices.Delete(m.uses, i, i+1)
+				break
+			}
+		}
+		if len(m.uses) > 0 {
+			p.held[k] = m
+			k++
+			continue
+		}
+		delete(p.meshes, m.id)
+		if p.reg == nil || m.failed {
+			continue
+		}
+		if err := p.reg.Release(p.scope, m.h); err != nil {
+			slog.Error("physics: releasing a mesh", "mesh", m.id, "err", err)
+		}
+	}
+	clear(p.held[k:])
+	p.held = p.held[:k]
 }
 
 func (p *Plugin) loadMesh(m *triMesh, rev uint32) {
@@ -708,13 +775,14 @@ func (p *Plugin) build(sh *shape) {
 	if at < 0 {
 		e := meshSolid{scale: sh.half, kind: sh.fromMesh}
 		e.cvx, e.parts = m.solid(sh.half, sh.fromMesh)
-		if len(m.solids) == maxSolids {
-			m.solids = slices.Delete(m.solids, 0, 1)
+		if len(m.solids) >= maxSolids {
+			m.solids = slices.DeleteFunc(m.solids, func(e meshSolid) bool { return p.steps-e.step > solidIdle })
 		}
 		m.solids = append(m.solids, e)
 		at = len(m.solids) - 1
 	}
 	e := &m.solids[at]
+	e.step = p.steps
 	var shift vec3
 	switch {
 	case e.cvx != nil:
