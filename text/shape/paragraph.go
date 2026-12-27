@@ -80,7 +80,9 @@ func (sh *Shaper) Paragraph(text string, o Options) *Paragraph {
 	}
 	key := paraKey{text, o}
 	fs := sh.fonts()
-	gen := fs.gen.Load()
+	// Read before the layout: a paragraph laid out while the fonts change is
+	// then outdated. Both only grow, so any change gives another sum.
+	gen := fs.gen.Load() + uint64(sh.added.Load())
 	cacheable := o.Size == o.Size && o.LineHeight == o.LineHeight && o.Spacing == o.Spacing
 	if cacheable {
 		if p := sh.ext.paras.get(key, fs, gen, sh.ext.faceCount.Load()); p != nil {

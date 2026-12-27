@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"runtime"
 	"slices"
 	"sync"
 	"testing"
@@ -143,6 +144,36 @@ func TestAddFamilyRenewsParagraphs(t *testing.T) {
 	}
 	if sh.Paragraph(runic, Options{Size: 20}) != p {
 		t.Error("the new paragraph was not kept")
+	}
+}
+
+// A paragraph laid out while AddFamily runs must not stay in the cache.
+func TestAddFamilyDuringParagraph(t *testing.T) {
+	const runic = "ᚠᚢ"
+	font := cover(t, runic)
+	text := runic
+	for i := range 200 {
+		text += fmt.Sprint("\n", i)
+	}
+	o := Options{Size: 20}
+	for range 20 {
+		var sh Shaper
+		if sh.Paragraph(runic, o).Lines[0].runs[0].glyphs[0].GID != 0 {
+			t.Skip("an embedded face covers the test runes")
+		}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			sh.Paragraph(text, o)
+		}()
+		runtime.Gosched()
+		if err := sh.AddFamily(font, nil); err != nil {
+			t.Fatal(err)
+		}
+		<-done
+		if sh.Paragraph(text, o).Lines[0].runs[0].glyphs[0].GID == 0 {
+			t.Fatal("the paragraph still has missing-glyph boxes")
+		}
 	}
 }
 

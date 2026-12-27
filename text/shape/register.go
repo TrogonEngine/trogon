@@ -266,9 +266,8 @@ type fontState struct {
 	gen    uint64
 	chains map[Font]*family
 	faces  map[faceKey]*face
-	// faceCount is the length of the embedded chain the last line was shaped
-	// with. AddFamily and system fallback discovery lengthen it, which
-	// outdates the paragraphs.
+	// faceCount is the length of the embedded chain the chains were built
+	// on. System fallback discovery lengthens it.
 	faceCount atomic.Int64
 
 	paras paraCache

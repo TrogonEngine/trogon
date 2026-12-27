@@ -17,6 +17,7 @@ import (
 	"math"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"unicode"
 	"unicode/utf8"
 	"weak"
@@ -168,7 +169,7 @@ type Shaper struct {
 
 	mu           sync.Mutex
 	families     [2]*family
-	added        int // faces added with AddFamily, after the embedded ones
+	added        atomic.Int64 // faces added with AddFamily, after the embedded ones
 	cjkChecked   bool
 	emojiChecked bool
 	seg          shaping.Segmenter
@@ -430,14 +431,13 @@ func (sh *Shaper) AddFamily(regular, bold []byte) error {
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
 	sh.init()
-	at := 1 + len(embedded().scripts) + sh.added
+	at := 1 + len(embedded().scripts) + int(sh.added.Load())
 	for i, p := range []*parsed{reg, b} {
 		fam := sh.families[i]
 		fam.faces = slices.Insert(fam.faces, at, p.face(fam.weight))
 	}
-	sh.added++
+	sh.added.Add(1) // drops the paragraphs
 	sh.lines.clear()
-	sh.ext.faceCount.Store(int64(len(sh.families[0].faces))) // drops the paragraphs
 	return nil
 }
 
