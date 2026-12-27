@@ -266,6 +266,7 @@ type CommandBus struct {
 	preSpare []Precondition
 	changes  []FieldChange
 	revs     []revChange
+	stamped  map[uuid.UUID]struct{} // the entities of revs once those are many; see revised
 	result   BatchResult
 	handlers []func(*BatchResult)
 	nextID   BatchID
@@ -647,17 +648,42 @@ func (b *CommandBus) applyAtomic(cmds []Command, pre []Precondition) error {
 				b.rollback()
 				return targetError(i, c.Field, "revision", err)
 			}
-			b.revs = append(b.revs, revChange{entity: c.Field.Entity, before: old})
+			b.addRev(revChange{entity: c.Field.Entity, before: old})
 		}
 	}
 	b.revision = rev
 	return nil
 }
 
+// scanRevs is how many revisions are searched one by one. Most batches touch
+// few entities, where that beats a map.
+const scanRevs = 32
+
 // revised reports whether the batch being applied has already set e's
-// revision. Batches are small, so a scan beats a map.
+// revision.
 func (b *CommandBus) revised(e uuid.UUID) bool {
+	if len(b.revs) > scanRevs {
+		_, ok := b.stamped[e]
+		return ok
+	}
 	return slices.ContainsFunc(b.revs, func(r revChange) bool { return r.entity == e })
+}
+
+// addRev records a revision the batch being applied has set.
+func (b *CommandBus) addRev(r revChange) {
+	b.revs = append(b.revs, r)
+	switch n := len(b.revs); {
+	case n == scanRevs+1:
+		if b.stamped == nil {
+			b.stamped = make(map[uuid.UUID]struct{})
+		}
+		clear(b.stamped) // of an earlier batch
+		for i := range b.revs {
+			b.stamped[b.revs[i].entity] = struct{}{}
+		}
+	case n > scanRevs:
+		b.stamped[r.entity] = struct{}{}
+	}
 }
 
 // rollback restores every field and revision the batch changed, newest
