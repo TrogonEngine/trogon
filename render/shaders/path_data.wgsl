@@ -25,6 +25,7 @@ const PATH_SPLIT_GLASS: u32 = 128u;
 const PATH_LAMPS: u32 = 256u;
 const PATH_INDIRECT: u32 = 512u;
 const PATH_GUIDING: u32 = 1024u;
+const PATH_CHANNELS: u32 = 2048u; // some light leaves objects out
 
 const PATH_OPAQUE: u32 = 1u;
 const PATH_GLASS: u32 = 2u;

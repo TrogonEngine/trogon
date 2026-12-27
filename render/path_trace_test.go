@@ -468,3 +468,56 @@ func TestPathShadowless(t *testing.T) {
 		}
 	}
 }
+
+// The moon and the light channels reach a surface, and what it lights in
+// turn, as in the reference tracer.
+func TestPathMoonAndChannels(t *testing.T) {
+	s := causticStage(t, 64, 64, Config{})
+	s.looksDown(6)
+	s.put(testscene.CubeMesh(), matte(.6), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
+	s.put(testscene.CubeMesh(), matte(.8), mgl32.Vec3{1.6, 1, 0}, mgl32.Vec3{.1, 1, 2})
+	s.put(testscene.CubeMesh(), matte(.5), mgl32.Vec3{-1.2, .2, 0}, mgl32.Vec3{.4, .2, 1.5})
+	light := gfx.DirectionalLight{Direction: mgl32.Vec3{.8, -1, .2}.Normalize(), Color: mgl32.Vec3{1, 1, 1}, Shadows: true}
+	lamp := gfx.Light{Color: mgl32.Vec3{1, 1, 1}, Position: mgl32.Vec3{-.3, 2, 0}, Range: 20, Intensity: 3, Shadows: true}
+	two, one := light, lamp
+	two.Channels, one.Channels = 1, 1
+	weak := lamp
+	weak.Intensity, weak.Position = .5, mgl32.Vec3{.5, 1.5, .5}
+	for i, c := range []struct {
+		name      string
+		sun, moon gfx.DirectionalLight
+		lamps     []gfx.Light
+	}{
+		{name: "moon", moon: light},
+		{name: "sun and moon", sun: gfx.DirectionalLight{Direction: mgl32.Vec3{-.5, -1, .3}.Normalize(), Color: mgl32.Vec3{.4, .4, .4}, Shadows: true}, moon: light},
+		{name: "moon in a channel", moon: two},
+		{name: "sun in a channel", sun: two},
+		{name: "lamps, one in a channel", lamps: []gfx.Light{one, weak}},
+	} {
+		s.p.Sun, s.p.Moon, s.p.Lights = c.sun, c.moon, c.lamps
+		s.p.Instances[1].Channels, s.p.Instances[2].Channels = 0, 0
+		if i > 1 {
+			// The floor and the wall keep the light, the block does not get it.
+			s.p.Instances[2].Channels = 2
+		}
+		want := beauty(t, s, ReferenceSettings{Samples: 512, Bounces: 3, Seed: 3})
+		block := s.floorPixel(-1.1, 0)
+		for _, mode := range []gfx.TracedLight{gfx.TracedDirect, gfx.TracedFull} {
+			s.p.Environment.LightTracing = gfx.LightTracing{Mode: mode, Bounces: 2, NoFilter: true, History: 1024}
+			s.p.Views[0].Lens.Cut = true
+			s.traced(mode, 1)
+			s.p.Views[0].Lens.Cut = false
+			got := s.settle(500)
+			reference := want
+			if mode == gfx.TracedDirect {
+				reference = beauty(t, s, ReferenceSettings{Samples: 128, Bounces: 1, Seed: 3})
+			}
+			gap, a, b := blockError(got, reference, s.w, s.h, 4)
+			t.Logf("%s, mode %d: sum %v, reference %v, relative error %.4f, block %.4f of %.4f", c.name, mode, a, b, gap,
+				around(got, block, s.w, 1)[0], around(reference, block, s.w, 1)[0])
+			if !(gap < .04) || math.Abs(float64(a[0]/b[0]-1)) > .02 {
+				t.Errorf("%s, mode %d: relative error %.4f", c.name, mode, gap)
+			}
+		}
+	}
+}

@@ -8,7 +8,7 @@ packet.Environment.RayTracing = true
 packet.Environment.LightTracing.Mode = gfx.TracedFull // or gfx.TracedDirect
 ```
 
-- `TracedDirect` traces the sun and the lamps that reach visible surfaces. Each
+- `TracedDirect` traces the sun, the moon and the lamps that reach visible surfaces. Each
   pixel picks among all lamps of the packet, up to 4096, so many lamps with
   shadows cost little more than a few. Ambient light and reflections stay as
   they were.
@@ -44,7 +44,8 @@ Panoramas and simulated lenses require a perspective camera.
 ## How it works
 
 1. A raster pass stores each pixel's material at full texture detail.
-2. `cs_direct` finds the light that arrives straight from the sun and one lamp.
+2. `cs_direct` finds the light that arrives straight from the sun,
+   the moon and one lamp.
    `cs_path` follows one path further.
 3. `cs_accumulate` blends the samples with the pixel's history. Reflections
    follow their mirror image. A difference that noise cannot explain, or a lamp
