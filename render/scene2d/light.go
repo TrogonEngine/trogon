@@ -94,9 +94,10 @@ func (q *particle) append(b []byte, w, h float32, x *lookExtra) []byte {
 // lights of the effects, and the effects' particles. A nil l is darkness for
 // whatever takes light. Call it each frame, after the camera is set.
 func (p *Pass) Show(s *Scene, l *Lighting, fx ...Effects) {
-	p.quads, p.particles = s.Quads(p.quads[:0]), p.particles[:0]
+	p.replaceShown()
+	p.quads = s.Quads(p.quads)
 	p.placeTiles(s)
-	p.extras = append(p.extras[:0], lookExtra{grid: [4]float32{1, 1, 1, 0}})
+	p.extras = append(p.extras, lookExtra{grid: [4]float32{1, 1, 1, 0}})
 	if l == nil {
 		l = &Lighting{}
 	}
@@ -112,6 +113,7 @@ func (p *Pass) Show(s *Scene, l *Lighting, fx ...Effects) {
 	p.order(p.particles)
 	p.dropTextures()
 	appendFloats(p.light[:lightSize-16], s.Grade.ExposureEV, s.Grade.Contrast, s.Grade.Saturation, max(0, tan(l.Sun.Angle/2)))
+	p.compareShown()
 }
 
 func orOne(v float32) float32 {
@@ -447,6 +449,7 @@ func (p *Pass) register(name, wgsl string) error {
 	}
 	s.ok = true
 	p.shaders[id] = s
+	p.edits++
 	return nil
 }
 

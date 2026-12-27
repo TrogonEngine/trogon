@@ -1,6 +1,7 @@
 package scene2d
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/binary"
 	"errors"
@@ -90,8 +91,51 @@ type Pass struct {
 	tileBuf      buffer
 	tileAt       int
 	edgeX, edgeY []float32
-	tileBuilds   int // tile caches built, for tests
+	tileBuilds   int // tile caches built
+
+	last  shown // the content before the last Show or Set
+	edits uint64
 }
+
+// shown is what the pass draws. A tile map's tiles are in it as tileBuilds.
+type shown struct {
+	quads      []Quad
+	particles  []particle
+	draws      []tileDraw
+	extras     []lookExtra
+	records    []byte
+	light      [lightSize]byte
+	tileBuilds int
+}
+
+// replaceShown puts the content aside, for new content in the memory of the one
+// before it.
+func (p *Pass) replaceShown() {
+	l := &p.last
+	p.quads, l.quads = l.quads[:0], p.quads
+	p.particles, l.particles = l.particles[:0], p.particles
+	p.draws, l.draws = l.draws[:0], p.draws
+	p.extras, l.extras = l.extras[:0], p.extras
+	p.records, l.records = l.records[:0], p.records
+	l.light, l.tileBuilds = p.light, p.tileBuilds
+	for i := range l.draws {
+		l.draws[i].first, l.draws[i].count = 0, 0 // of the view drawn last
+	}
+}
+
+// compareShown counts an edit if the new content differs from the one before.
+func (p *Pass) compareShown() {
+	l := &p.last
+	if p.light != l.light || p.tileBuilds != l.tileBuilds || !slices.Equal(p.quads, l.quads) || !slices.Equal(p.particles, l.particles) ||
+		!slices.Equal(p.draws, l.draws) || !slices.Equal(p.extras, l.extras) || !bytes.Equal(p.records, l.records) {
+		p.edits++
+	}
+}
+
+// ViewRevision tells a renderer that reuses unchanged views to draw again
+// when Show or Set brings another content. The same content in each frame lets
+// it rest.
+func (p *Pass) ViewRevision() uint64 { return p.edits }
 
 // buffer is a vertex buffer that grows.
 type buffer struct {
@@ -190,12 +234,13 @@ func (p *Pass) Prewarm(outputs ...gfx.TextureFormat) error {
 // own copy. It clears the light, the particles and the tile maps of
 // [Pass.Show].
 func (p *Pass) Set(quads []Quad) {
-	p.quads, p.particles, p.draws = append(p.quads[:0], quads...), p.particles[:0], p.draws[:0]
+	p.replaceShown()
+	p.quads = append(p.quads, quads...)
 	clear(p.tileCaches)
 	p.light = [lightSize]byte{}
-	p.records = p.records[:0]
 	p.order(nil)
 	p.dropTextures()
+	p.compareShown()
 }
 
 // Close releases the pass's resources after the frames that use them.
@@ -209,7 +254,8 @@ func (p *Pass) Close() {
 	p.freeLooks()
 	p.freeGlow()
 	clear(p.tileCaches)
-	p.draws = p.draws[:0]
+	p.draws, p.last = p.draws[:0], shown{}
+	p.edits++
 	if p.group != 0 {
 		p.r.Defer(p.group.Resource())
 	}

@@ -40,12 +40,19 @@ type Panel struct {
 	w, h  int
 	tex   gfx.TextureID
 	group gfx.BindGroupID
+	seen  placement // at the last ViewRevision
+}
+
+type placement struct {
+	center, right, up mgl32.Vec3
+	shown             bool
 }
 
 // Show uploads img, in premultiplied sRGB as image.RGBA stores it. hit returns
 // the name of the enabled control at a point of that image, in its pixels,
 // or "", so drawing and input use the same layout. It may be nil. Call Show
-// outside a frame; img can be reused once it returns.
+// outside a frame, when the picture has changed: it wakes a renderer that
+// rests. img can be reused once it returns.
 func (pl *Panel) Show(img *image.RGBA, hit func(x, y float64) string) error {
 	if pl.pass == nil {
 		return fmt.Errorf("worldui: panel is closed")
@@ -72,6 +79,7 @@ func (pl *Panel) Show(img *image.RGBA, hit func(x, y float64) string) error {
 		return err
 	}
 	pl.hit = hit
+	pl.pass.edits++
 	return nil
 }
 
@@ -114,6 +122,7 @@ func (pl *Panel) Close() {
 			break
 		}
 	}
+	p.edits++
 	pl.pass = nil
 }
 

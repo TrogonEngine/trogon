@@ -44,6 +44,7 @@ type Pass struct {
 	data  []byte
 	order []*Panel
 	sort  sorter
+	edits uint64
 
 	frame  uint64
 	depths map[gfx.TextureID]depthGroup
@@ -150,6 +151,10 @@ func (p *Pass) NewPanel() *Panel {
 // SetProbe makes every following frame record the scene depth under the
 // pixel at (x, y) of view, for [Pass.ProbeDepth].
 func (p *Pass) SetProbe(view int, x, y float32) {
+	if q := &p.probe; q.on && q.view == view && q.x == x && q.y == y {
+		return
+	}
+	p.edits++
 	p.probe.on, p.probe.done = true, false
 	p.probe.view, p.probe.x, p.probe.y = view, x, y
 }
@@ -198,6 +203,19 @@ func (p *Pass) Close() {
 		p.probe.target = 0
 	}
 	p.ClearProbe()
+}
+
+// ViewRevision tells a renderer that reuses unchanged views to draw again
+// after a panel shows another picture, moves, appears or goes, and for a new
+// probe.
+func (p *Pass) ViewRevision() uint64 {
+	for _, pl := range p.panels {
+		if now := (placement{pl.Center, pl.Right, pl.Up, pl.shown()}); now != pl.seen {
+			pl.seen = now
+			p.edits++
+		}
+	}
+	return p.edits
 }
 
 // Name implements [gfx.Pass].
