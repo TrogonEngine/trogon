@@ -183,8 +183,11 @@ func (sp *space) advance(p, q vec3, r float32, dir vec3, maxDist float32, pusher
 		}
 		return h
 	}
-	// Of all that is met there, such as the triangles of a floor, the
-	// nearest has the say.
+	if h.dist == 0 {
+		return h
+	}
+	// Of all that is met on the way, such as the triangles of a floor, the
+	// nearest there has the say, as it has where the sweep starts.
 	cp, cq := madd(p, dir, h.dist), madd(q, dir, h.dist)
 	for _, i := range sp.cand {
 		s := sp.at(i)
@@ -232,6 +235,9 @@ func (s *shape) stop(p, q vec3, r float32, dir vec3, h *sweepHit) {
 			break
 		}
 		t = next
+	}
+	if h.hit && t == h.dist && (c.dist > h.gap || (c.dist == h.gap && !uuidLess(s.id, h.id))) {
+		return
 	}
 	*h = sweepHit{dist: t, gap: c.dist, normal: c.normal, point: c.point, id: s.id, hit: true}
 }
