@@ -58,7 +58,7 @@ func (h *herd) step() {
 	}
 	for i, b := range h.bodies {
 		h.walkers[i].Advance(1. / rate)
-		h.grid.Follow(&b.body, &h.walkers[i])
+		h.grid.Follow(&b.body, &h.walkers[i], 1./rate)
 	}
 	h.now++
 }
@@ -106,4 +106,53 @@ func TestCrowdLeavesClosedDoor(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.arrive(20)
+}
+
+// door is room with a link across its wall.
+func door(t *testing.T) *act.Grid {
+	t.Helper()
+	g := room(t)
+	var err error
+	g.Grid, err = g.Grid.WithLinks([]nav.Link{{Kind: "door", From: nav.Cell{X: 19, Z: 20}, To: nav.Cell{X: 21, Z: 20}, Cost: 2, TwoWay: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g
+}
+
+func TestCrowdCrossesLink(t *testing.T) {
+	a, b := mgl32.Vec3{-3, 0, 0}, mgl32.Vec3{3, 0, 0}
+	h := newHerd(t, door(t), .2, []mgl32.Vec3{a}, []mgl32.Vec3{b})
+	for range 6 * rate {
+		before := h.bodies[0].body.At
+		h.step()
+		if d := dist(before, h.bodies[0].body.At); d > 1.5/rate+1e-4 {
+			t.Fatalf("jumped %v m from %v", d, before)
+		}
+		if f := h.bodies[0].body.Forward(); !h.there[0] && f[0] < .9 {
+			t.Fatalf("faces %v at %v", f, before)
+		}
+	}
+	if !h.there[0] {
+		t.Fatalf("still at %v in state %d", h.bodies[0].body.At, h.walkers[0].State)
+	}
+	// Both ways at once, and one after the other.
+	newHerd(t, door(t), .2, []mgl32.Vec3{a, b, {-4, 0, 0}}, []mgl32.Vec3{b, a, {4, 0, 0}}).arrive(20)
+}
+
+// A search from the middle of a link finds no ground to start on, so a chase
+// waits with it until the body is across.
+func TestChaseAcrossLink(t *testing.T) {
+	foe := mgl32.Vec3{3, 0, 0}
+	r := start(t, door(t), mgl32.Vec3{-3, 0, 0}, behave.Do("chase", behave.With{"target": uuid.UUID{7}}))
+	r.a.guide.Locate = func(uuid.UUID) (mgl32.Vec3, bool) {
+		if r.a.body.At[0] > -.1 {
+			foe = mgl32.Vec3{3, 0, 5}
+		}
+		return foe, true
+	}
+	r.until(behave.Success)
+	if d := dist(r.a.body.At, foe); d > .25 {
+		t.Errorf("stopped %v m away", d)
+	}
 }

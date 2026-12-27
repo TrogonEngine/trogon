@@ -312,7 +312,7 @@ func TestCrowd(t *testing.T) {
 		}
 		for i, b := range bodies {
 			walkers[i].Advance(1. / rate)
-			grid.Follow(&b.body, &walkers[i])
+			grid.Follow(&b.body, &walkers[i], 1./rate)
 		}
 		closest = min(closest, dist(bodies[0].body.At, bodies[1].body.At))
 	}

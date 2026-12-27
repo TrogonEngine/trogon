@@ -219,7 +219,7 @@ func walk[G Walker](t behave.Tick[G], to mgl32.Vec3, speed, reach float64, close
 	_, _, far := flat(b.At, to)
 	_, _, off := flat(b.Goal, to)
 	moved := off > max(reach, far/10) || math.Abs(float64(b.Goal[1])-float64(to[1])) > storey
-	if len(b.Route) == 0 || moved {
+	if len(b.Route) == 0 || moved && !b.crossing(g) {
 		if g.left > 0 {
 			g.left--
 			if !b.plan(g, to, reach, t.Now) || b.Short && !closest {
@@ -245,6 +245,13 @@ func walk[G Walker](t behave.Tick[G], to mgl32.Vec3, speed, reach float64, close
 		return behave.Success
 	}
 	return behave.Running // the goal moved on: a new route follows
+}
+
+// crossing reports whether the body is over blocked ground, halfway across a
+// link of a grid. No route starts there, so it goes on to the far end first.
+func (b *Body) crossing(g *Guide) bool {
+	grid, ok := g.Ground.(*Grid)
+	return ok && !grid.Grid.Open(grid.Point(b.At).Cell())
 }
 
 func (b *Body) plan(g *Guide, to mgl32.Vec3, reach float64, now uint64) bool {

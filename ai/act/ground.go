@@ -2,6 +2,7 @@ package act
 
 import (
 	"github.com/go-gl/mathgl/mgl32"
+	"github.com/trogonengine/trogon/core/exact"
 	nav "github.com/trogonengine/trogon/navigation"
 )
 
@@ -97,21 +98,48 @@ func (g *Grid) Lead(b *Body, a *nav.Agent, now uint64) {
 		trail := nav.Trail{Points: make([]nav.Point, len(b.Route))}
 		for i, p := range b.Route {
 			trail.Points[i] = g.Point(p)
+			// Only the leg of a link spans blocked ground, and a crowd does
+			// not walk there by itself.
+			if i > 0 && !g.Grid.ClearLine(trail.Points[i-1], trail.Points[i]) {
+				trail.Hops = append(trail.Hops, nav.Hop{Step: i - 1})
+			}
 		}
 		a.Follow(trail)
 	}
 }
 
-// Follow moves b to where the crowd took its agent.
-func (g *Grid) Follow(b *Body, a *nav.Agent) {
+// Follow moves b to where the crowd took its agent. An agent at a link goes
+// straight across it at its top speed, dt seconds in each call.
+func (g *Grid) Follow(b *Body, a *nav.Agent, dt float64) {
+	if a.State == nav.AtLink {
+		cross(a, dt)
+	}
 	b.At = g.World(a.Position)
 	b.Velocity = mgl32.Vec3{float32(a.Velocity.X * g.Size), 0, float32(a.Velocity.Z * g.Size)}
 	if len(b.Route) > 0 {
 		b.Next = uint32(a.Next)
+		if a.State == nav.AtLink {
+			b.Next++ // it is past the near end
+		}
 		if a.State == nav.Arrived {
 			b.Next, b.Short = uint32(len(b.Route)), true // others may be in its place
 		}
 	}
+}
+
+// cross takes an agent one step towards the far end of its link.
+func cross(a *nav.Agent, dt float64) {
+	end := a.Route.Points[a.Next+1]
+	x, z := end.X-a.Position.X, end.Z-a.Position.Z
+	far := exact.Hypot(x, z)
+	if far <= float64(a.MaxSpeed*dt) {
+		a.Position, a.Velocity = end, nav.Point{}
+		a.Resume()
+		return
+	}
+	k := a.MaxSpeed / far
+	a.Velocity = nav.Point{X: x * k, Z: z * k}
+	a.Advance(dt)
 }
 
 // Mesh finds routes on a navigation mesh.
