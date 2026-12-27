@@ -40,3 +40,16 @@ func TestPadsReachTheGame(t *testing.T) {
 		t.Fatalf("%d events", len(h.pending))
 	}
 }
+
+// A finger that the system took away does not come back when the game starts
+// again.
+func TestCancelledTouchIsNotHeld(t *testing.T) {
+	h := &Host{}
+	for _, kind := range []core.InputKind{core.InputPress, core.InputTouchCancel} {
+		h.Input(core.InputEvent{Kind: kind, Device: core.DeviceTouch})
+	}
+	h.resync()
+	if want := []core.InputEvent{{Kind: core.InputReset}}; !slices.Equal(h.pending, want) {
+		t.Fatalf("%+v", h.pending)
+	}
+}

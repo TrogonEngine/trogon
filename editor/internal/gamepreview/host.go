@@ -212,7 +212,7 @@ func (h *Host) Input(ev core.InputEvent) {
 		if ev.Kind == core.InputReset || ev.X == 0 {
 			h.held = nil
 		}
-	case core.InputPress, core.InputRelease:
+	case core.InputPress, core.InputRelease, core.InputTouchCancel:
 		for i, p := range h.held {
 			if p.Device == ev.Device && p.Pad == ev.Pad && p.Code == ev.Code {
 				h.held = append(h.held[:i], h.held[i+1:]...)
