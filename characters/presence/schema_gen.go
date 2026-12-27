@@ -47,6 +47,9 @@ func (Character) Schema() core.ComponentSchema {
 			{ID: 12, Name: "stride", Kind: core.KindUint, Class: core.Runtime, Doc: "Stride is how far the gait is through its cycle, in 2⁻³² of one."},
 			{ID: 13, Name: "moved", Kind: core.KindUint, Class: core.Runtime, Doc: "Moved is how far the motion has played, in 16.16 clip ticks of 1/60"},
 			{ID: 14, Name: "moving", Kind: core.KindText, Class: core.Runtime},
+			{ID: 15, Name: "left", Kind: core.KindText, Class: core.Runtime, Doc: "Left is the motion before, while it still fades out."},
+			{ID: 16, Name: "left_at", Kind: core.KindUint, Class: core.Runtime, Doc: "LeftAt is how far Left has played, as Moved."},
+			{ID: 17, Name: "fading", Kind: core.KindUint, Class: core.Runtime, Doc: "Fading is how much of its fade Left has to go, in the unit of Moved."},
 		},
 	}
 }
@@ -83,6 +86,12 @@ func (c *Character) GetField(id core.FieldID) (core.Value, bool) {
 		return core.UintValue(c.Moved), true
 	case 14:
 		return core.TextValue(c.Moving), true
+	case 15:
+		return core.TextValue(c.Left), true
+	case 16:
+		return core.UintValue(c.LeftAt), true
+	case 17:
+		return core.UintValue(c.Fading), true
 	}
 	return core.Value{}, false
 }
@@ -175,6 +184,24 @@ func (c *Character) SetField(id core.FieldID, v core.Value) error {
 		}
 		c.Moving = v.Text()
 		return nil
+	case 15:
+		if v.Kind() != core.KindText {
+			return core.KindMismatch("characters.character", id, core.KindText, v)
+		}
+		c.Left = v.Text()
+		return nil
+	case 16:
+		if v.Kind() != core.KindUint {
+			return core.KindMismatch("characters.character", id, core.KindUint, v)
+		}
+		c.LeftAt = v.Uint()
+		return nil
+	case 17:
+		if v.Kind() != core.KindUint {
+			return core.KindMismatch("characters.character", id, core.KindUint, v)
+		}
+		c.Fading = v.Uint()
+		return nil
 	}
 	return core.UnknownField("characters.character", id)
 }
@@ -198,6 +225,9 @@ func (c *Character) HashState(h *core.StateHasher) {
 	h.Value(core.UintValue(c.Stride))
 	h.Value(core.UintValue(c.Moved))
 	h.Value(core.TextValue(c.Moving))
+	h.Value(core.TextValue(c.Left))
+	h.Value(core.UintValue(c.LeftAt))
+	h.Value(core.UintValue(c.Fading))
 }
 
 // AppendState appends the fields of Character whose class is in classes to dst,
@@ -246,6 +276,15 @@ func (c *Character) AppendState(dst []byte, classes core.ClassMask) []byte {
 	if classes.Has(core.Runtime) {
 		dst = core.AppendField(dst, 14, core.TextValue(c.Moving))
 	}
+	if classes.Has(core.Runtime) {
+		dst = core.AppendField(dst, 15, core.TextValue(c.Left))
+	}
+	if classes.Has(core.Runtime) {
+		dst = core.AppendField(dst, 16, core.UintValue(c.LeftAt))
+	}
+	if classes.Has(core.Runtime) {
+		dst = core.AppendField(dst, 17, core.UintValue(c.Fading))
+	}
 	return dst
 }
 
@@ -261,7 +300,7 @@ func (c *Character) DecodeState(src []byte, classes core.ClassMask) error {
 		switch d.Field() {
 		case 1, 2, 3, 4, 10, 11:
 			class = core.Authored
-		case 5, 6, 7, 8, 9, 12, 13, 14:
+		case 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17:
 			class = core.Runtime
 		default:
 			continue

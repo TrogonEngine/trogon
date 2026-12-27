@@ -47,14 +47,22 @@ type Character struct {
 	Speed float32 `god3:"id=10,name=speed,class=authored,min=0,unit=m/s"`
 	// Motion names a clip of the rig to play over the gait, such as a wave.
 	// It fades in, plays once, or again and again if the clip loops, and
-	// fades out. Another name starts at the beginning; empty is the gait.
+	// fades out, at its end or when Motion changes. Another name starts at
+	// the beginning; empty is the gait.
 	Motion core.Text `god3:"id=11,name=motion,class=authored"`
 	// Stride is how far the gait is through its cycle, in 2⁻³² of one.
 	Stride uint64 `god3:"id=12,name=stride,class=runtime"`
 	// Moved is how far the motion has played, in 16.16 clip ticks of 1/60
-	// s, and Moving the motion that it is of.
+	// s, and Moving the motion that it is of. For a clip that loops it goes
+	// back by whole loops, and never to where the motion fades in.
 	Moved  uint64    `god3:"id=13,name=moved,class=runtime"`
 	Moving core.Text `god3:"id=14,name=moving,class=runtime"`
+	// Left is the motion before, while it still fades out.
+	Left core.Text `god3:"id=15,name=left,class=runtime"`
+	// LeftAt is how far Left has played, as Moved.
+	LeftAt uint64 `god3:"id=16,name=left_at,class=runtime"`
+	// Fading is how much of its fade Left has to go, in the unit of Moved.
+	Fading uint64 `god3:"id=17,name=fading,class=runtime"`
 }
 
 // DefaultCharacter is a new Character: nobody, ready to play.
@@ -65,7 +73,18 @@ func (c *Character) Play(script core.Text) { c.Script, c.Cursor, c.Current = scr
 
 // PlayMotion starts a motion from the beginning, also one that plays
 // already.
-func (c *Character) PlayMotion(clip core.Text) { c.Motion, c.Moved, c.Moving = clip, 0, 0 }
+func (c *Character) PlayMotion(clip core.Text) {
+	c.leave()
+	c.Motion, c.Moved, c.Moving = clip, 0, 0
+}
+
+// leave lets the motion that plays fade out from where it is. There is room
+// for one, so of two that go the one with more of its fade left stays.
+func (c *Character) leave() {
+	if c.Moving != 0 && c.Moved > c.Fading {
+		c.Left, c.LeftAt, c.Fading = c.Moving, c.Moved, c.Moved
+	}
+}
 
 // Seek makes the next tick show the script at a cursor, and go on from there
 // if the character is playing. Past the end is the end.
