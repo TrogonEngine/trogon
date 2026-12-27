@@ -35,11 +35,12 @@ var namedSecret = regexp.MustCompile(`(?i)\b((?:x-)?api[_-]?key|access[_-]?token
 // secretEnv names environment variables whose values are credentials.
 var secretEnv = regexp.MustCompile(`(?i)KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL`)
 
-// Home directories of any user, on any system.
+// Home directories of any user, on any system. JSON doubles a backslash,
+// and JSON in a JSON string doubles it again.
 var homePatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?:/var)?/home/[^/\s"'\\]+`),
 	regexp.MustCompile(`/Users/[^/\s"'\\]+`),
-	regexp.MustCompile(`(?i)\b[A-Z]:\\Users\\[^\\\s"']+`),
+	regexp.MustCompile(`(?i)\b[A-Z]:\\+Users\\+[^\\\s"']+`),
 }
 
 // redactor rewrites text for a shared bundle. Paths inside the module
@@ -52,9 +53,9 @@ type redactor struct {
 }
 
 func newRedactor(root string) *redactor {
-	r := &redactor{roots: spellings(root)}
+	r := &redactor{roots: quoted(spellings(root))}
 	if home, err := os.UserHomeDir(); err == nil {
-		r.homes = spellings(home)
+		r.homes = quoted(spellings(home))
 	}
 	for _, kv := range os.Environ() {
 		name, value, ok := strings.Cut(kv, "=")
@@ -79,6 +80,19 @@ func spellings(dir string) []string {
 		}
 	}
 	slices.SortFunc(out, func(a, b string) int { return len(b) - len(a) })
+	return out
+}
+
+// quoted puts the form that each directory has in a JSON string before it,
+// where that differs.
+func quoted(dirs []string) []string {
+	var out []string
+	for _, d := range dirs {
+		if strings.Contains(d, `\`) {
+			out = append(out, strings.ReplaceAll(d, `\`, `\\`))
+		}
+		out = append(out, d)
+	}
 	return out
 }
 
@@ -114,6 +128,7 @@ func (r *redactor) Text(s string) string {
 func replaceDir(s string, dirs []string, prefix, bare string) string {
 	for _, d := range dirs {
 		s = strings.ReplaceAll(s, d+"/", prefix)
+		s = strings.ReplaceAll(s, d+`\\`, prefix)
 		s = strings.ReplaceAll(s, d+`\`, prefix)
 		s = regexp.MustCompile(regexp.QuoteMeta(d)+pathEnd).ReplaceAllString(s, bare+"${1}")
 	}

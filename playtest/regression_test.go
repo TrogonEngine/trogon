@@ -95,6 +95,8 @@ func TestExportRefuses(t *testing.T) {
 		{"level contains a credential;", func(r *Run) { r.Inputs[0].Data = []byte(`{"key":"sk-ant-api03-abcdefghijklmnop"}`) }},
 		{"credential from the environment", func(r *Run) { r.Inputs[0].Data = []byte(`{"key":"opaque-value-123"}`) }},
 		{"home directory path", func(r *Run) { r.Inputs[0].Data = []byte(`{"from":"/home/alice/level.json"}`) }},
+		{"home directory path", func(r *Run) { r.Inputs[0].Data = []byte(`{"from":"C:\\Users\\alice\\level.json"}`) }},
+		{"home directory path", func(r *Run) { r.Inputs[0].Data = []byte(`{"log":"{\"from\":\"C:\\\\Users\\\\alice\"}"}`) }},
 		{"absolute local path", func(r *Run) { r.Inputs[0].Data = []byte(`{"from":"` + root + `"}`) }},
 		{"input name contains a credential", func(r *Run) { r.Inputs[0].Name = "ghp_abcdefghijklmnopqrstuvwx" }},
 		{"contains a credential", func(r *Run) { r.Inputs[0].Data = []byte("Authorization: Basic abc") }},
@@ -139,6 +141,7 @@ func TestRedactor(t *testing.T) {
 		"/var/home/bob/x":                                                     "~/x",
 		"/Users/carol/Library":                                                "~/Library",
 		`C:\Users\dave\AppData`:                                               `~\AppData`,
+		`{"path":"C:\\Users\\dave\\AppData"}`:                                 `{"path":"~\\AppData"}`,
 		"expected lit cellar":                                                 "expected lit cellar",
 	} {
 		if got := r.Text(in); got != want {
@@ -147,6 +150,27 @@ func TestRedactor(t *testing.T) {
 	}
 	if leak := r.Leaks("expected lit cellar"); leak != "" {
 		t.Fatal(leak)
+	}
+}
+
+// TestRedactorWindowsPaths finds the project and the home directory of a
+// Windows computer as they are and in JSON.
+func TestRedactorWindowsPaths(t *testing.T) {
+	r := &redactor{roots: quoted([]string{`D:\games\lamps`}), homes: quoted([]string{`E:\people\Ana Maria`})}
+	for in, want := range map[string]string{
+		`D:\games\lamps\levels\one.json`:           `levels\one.json`,
+		`{"from":"D:\\games\\lamps\\one.json"}`:    `{"from":"one.json"}`,
+		`{"from":"D:\\games\\lamps"}`:              `{"from":"."}`,
+		`E:\people\Ana Maria\notes.txt`:            `~/notes.txt`,
+		`{"from":"E:\\people\\Ana Maria\\a.txt"}`:  `{"from":"~/a.txt"}`,
+		`{"from":"D:\\games\\lamps-copy\\a.json"}`: `{"from":"D:\\games\\lamps-copy\\a.json"}`,
+	} {
+		if got := r.Text(in); got != want {
+			t.Errorf("Text(%s) = %s, want %s", in, got, want)
+		}
+		if r.Leaks(in) == "" && in != want {
+			t.Errorf("Leaks(%s) finds nothing", in)
+		}
 	}
 }
 
