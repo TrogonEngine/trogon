@@ -558,6 +558,39 @@ func TestPlayGivesTheFocusBack(t *testing.T) {
 	}
 }
 
+// The person may turn the view before the agent comes. The run has that too.
+func TestPlaySaveKeepsTheMouse(t *testing.T) {
+	dir := t.TempDir()
+	h := newFreeHarness(t, agentapi.Config{PlaysDir: dir}, &corridor{})
+	c := h.session("a", tokenA)
+	turn := func(by, to float32) {
+		t.Helper()
+		h.app.Input().Push(core.InputEvent{Kind: core.InputMotion, X: by})
+		for end := time.Now().Add(10 * time.Second); c.play(agent.MethodPlayLook, map[string]any{}).Seen.Turned != to; time.Sleep(time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("the mouse does nothing")
+			}
+		}
+	}
+	turn(5, 5)
+	turn(-1.5, 3.5)
+	c.play(agent.MethodPlayDo, steps(agent.PlayStep{Hold: []string{"right"}, Ticks: 3}))
+	c.play(agent.MethodPlayRelease, map[string]any{})
+	turn(2, 5.5)
+	end := c.play(agent.MethodPlayDo, steps(agent.PlayStep{Hold: []string{"right"}, Ticks: 2})).Seen
+
+	var saved agent.PlaySaveResult
+	c.ok(agent.MethodPlaySave, agent.PlaySaveParams{Name: "looked", Expect: []agent.PlayTest{*until("/Turned", "eq", "5.5"), *until("/X", "eq", "5"), *until("/Ticks", "eq", fmt.Sprint(end.Ticks))}}, &saved)
+	rec, err := plays.Load(saved.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := core.NewApp(&corridor{})
+	if err := errors.Join(app.Start(), rec.Play(app), app.Shutdown()); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestNothingToPlay(t *testing.T) {
 	c := newHarness(t, agentapi.Config{}).session("a", tokenA)
 	c.fail(agent.MethodPlayLook, map[string]any{}, core.CodeNotFound)

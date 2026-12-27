@@ -99,19 +99,26 @@ func (c *playControl) catchUp(tick uint64) {
 }
 
 // watchPlayer notes when a person plays, since a run then has more in it than
-// the agent did.
+// the agent did. Only the mouse can be written down: it may have turned the
+// view that the agent plays on from.
 func (p *Plugin) watchPlayer(ctx *core.SystemCtx) {
 	c := &p.play
 	if c.owner != 0 || c.spoiled != "" {
 		return
 	}
-	for _, ev := range ctx.MustResource[*core.InputSnapshot]().Events() {
+	in := ctx.MustResource[*core.InputSnapshot]()
+	for _, ev := range in.Events() {
 		switch ev.Kind {
 		case core.InputPress, core.InputAxis, core.InputScroll, core.InputText, core.InputTouch:
 			c.spoiled = "a person played too"
 			c.run = nil
 			return
 		}
+	}
+	if x, y := in.Motion(); in.Focused() && (x != 0 || y != 0) {
+		c.catchUp(in.Tick() - 1)
+		c.wrote(agent.PlayStep{Turn: &[2]float32{x, y}, Ticks: 1})
+		c.runTick = in.Tick()
 	}
 }
 

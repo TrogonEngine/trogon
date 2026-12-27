@@ -142,7 +142,7 @@ run, err := plays.Load("testdata/plays/win.json")
 err = run.Play(app)
 ```
 
-Only a run from the start of the game can be saved, and only if no person pressed anything. Set `Plays` in `attach.Config` to the folder for it.
+Only a run from the start of the game can be saved, and only if no person pressed anything. How a person moved the mouse to look around is part of the run; where the pointer was is not. Set `Plays` in `attach.Config` to the folder for it.
 
 While an agent plays, the game waits between its calls and ignores the keyboard, mouse and controllers of the person. One agent plays at a time, and others may look.
 
