@@ -50,7 +50,8 @@ type Lens struct {
 	Contrast, Vibrance float32
 
 	// AutoExposure scales the image so that its average luminance becomes
-	// middle grey, on top of [Environment.Exposure]. The factor stays between
+	// middle grey, on top of [Environment.Exposure]. The light of fog, clouds
+	// and water before the scene counts too. The factor stays between
 	// 2^MinEV and 2^MaxEV; both 0 mean -4 and 4. The first frame of a view
 	// is exposed at once; later ones follow at SpeedUp towards a brighter
 	// scene and SpeedDown towards a darker one, by the packet's Elapsed.
