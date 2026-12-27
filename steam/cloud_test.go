@@ -110,6 +110,39 @@ func TestCloud(t *testing.T) {
 	}
 }
 
+// TestCloudEmptyFile syncs next to a file without bytes and then over it.
+func TestCloudEmptyFile(t *testing.T) {
+	c := openClient(t)
+	ctx := t.Context()
+	cloud := c.Cloud()
+	one, first := save(t, "1")
+	ok(t, cloud.Upload(ctx, "auto", "", nil, ""))
+	ok(t, cloud.Upload(ctx, "slot-1", first, one, ""))
+	list, err := cloud.List(ctx)
+	ok(t, err)
+	if !slices.Equal(list, []online.CloudSave{{Slot: "slot-1", Revision: first}}) {
+		t.Errorf("got %v", list)
+	}
+
+	s := store(t)
+	auto, err := s.Save("auto", saves.Meta{}, []byte("gold 5"))
+	ok(t, err)
+	y, err := online.NewSyncer(s, cloud)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := y.Sync(ctx)
+	ok(t, err)
+	if !slices.Equal(r.Uploaded, []string{"auto"}) || !slices.Equal(r.Downloaded, []string{"slot-1"}) || len(r.Failed) > 0 {
+		t.Errorf("the sync did %+v", r)
+	}
+	list, err = cloud.List(ctx)
+	ok(t, err)
+	if !slices.Contains(list, online.CloudSave{Slot: "auto", Revision: auto.Revision}) {
+		t.Errorf("got %v", list)
+	}
+}
+
 // TestCloudSameSecond changes a slot faster than the times of its file tell.
 func TestCloudSameSecond(t *testing.T) {
 	c := openClient(t)
