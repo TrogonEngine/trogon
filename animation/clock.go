@@ -38,6 +38,9 @@ type Clock struct {
 	Time, From        uint64
 	Blended           uint16
 	Started           bool
+	// Jumped is set by Matcher.Match when it places the clock: the next
+	// Advance also emits the markers at Time, as it does on entry to a clip.
+	Jumped bool
 }
 
 // Advance plays clips[target] by rate units of 16.16 time and advances
@@ -59,11 +62,12 @@ func (c *Clock) Advance(clips []Clip, target uint16, rate uint32, emit func(uint
 		c.Blended++
 		c.From = advance(clips[c.Previous], c.From, uint64(rate), false, nil)
 	}
-	c.Time = advance(clip, c.Time, uint64(rate), changed, emit)
+	c.Time = advance(clip, c.Time, uint64(rate), changed || c.Jumped, emit)
+	c.Jumped = false
 }
 
-// Visit (old, new] in chronological order, including the zero marker on
-// entry and each wrapped seam, even when one advance crosses several loops.
+// Visit (old, new] in chronological order, including the markers at old on
+// entry and at zero on each wrapped seam, even when one advance crosses several loops.
 func advance(clip Clip, t, delta uint64, entry bool, emit func(uint16)) uint64 {
 	end := uint64(clip.Duration) * One
 	if emit == nil || len(clip.Events) == 0 {
@@ -79,7 +83,7 @@ func advance(clip Clip, t, delta uint64, entry bool, emit func(uint16)) uint64 {
 			if when > next {
 				break
 			}
-			if when > t || entry && when == 0 {
+			if when > t || entry && when == t {
 				emit(e.ID)
 			}
 		}
