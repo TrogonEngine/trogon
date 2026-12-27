@@ -72,21 +72,22 @@ func goldenScene(m *Mixer) uint64 {
 	return h.Sum64()
 }
 
-// Recorded before the mixer had effects. A mixer that never receives an
-// effect, reverb, fade or speed must reproduce these samples to the bit.
+// A mixer that never receives an effect, reverb, fade or speed must reproduce
+// these samples to the bit. Record them again only for a change to what it
+// plays, never for a faster way to play it.
 func TestUnconfiguredOutputGolden(t *testing.T) {
 	if fused() {
 		t.Skip("goldens need a build without fused multiply-add")
 	}
 	want := map[string]uint64{
-		"stereo":       0x5f1f7e98e647904b,
-		"headphones":   0xae45e405f9a6e525,
-		"quad":         0xfa4440bea27e53ab,
-		"5.1":          0xf8584df6356cf04c,
-		"7.1":          0x538e0e4864a317f0,
-		"7.1.4":        0xe74e1fcaffad24b0,
-		"plain mono":   0xf76daa6c0620e916,
-		"plain stereo": 0x56de3ac1d35c6a44,
+		"stereo":       0x3d11ecbc40f37380,
+		"headphones":   0x95829c9ae8d55f8e,
+		"quad":         0xd5cacae1ede19d18,
+		"5.1":          0x40aea15c217aff2a,
+		"7.1":          0x2a3a1a9f9d27f4e8,
+		"7.1.4":        0x4f8a369f203f2f24,
+		"plain mono":   0xec9fcce242c63fac,
+		"plain stereo": 0xd97924054510ab17,
 	}
 	check := func(name string, m *Mixer) {
 		if got := goldenScene(m); got != want[name] {

@@ -229,12 +229,13 @@ func runScene(m *Mixer, seed uint64) uint64 {
 	return h.Sum64()
 }
 
-// Recorded when every voice was mixed frame by frame.
+// Mixing voices in runs must not change a bit. To record again, make steady
+// report false first, so that every voice is mixed frame by frame.
 func TestVoiceRunsHash(t *testing.T) {
 	if fused() {
 		t.Skip("the hashes were recorded without fused multiply-add")
 	}
-	for i, want := range []uint64{0x74d4cab6731ac4ec, 0x32c351a53fbe6ce4, 0xe87813918690e971, 0x2733f3613f4d0357} {
+	for i, want := range []uint64{0xb296e853fd6628ee, 0xdb5f1ffe7f3e06ff, 0xcaca2e22d4f5982d, 0x1f1884cb228ddc6b} {
 		m := New(a.Format{Rate: 48000, Channels: 1 + i%2}, 6)
 		if i > 1 {
 			m = spatialMixer(t, []string{"stereo", "5.1"}[i-2], 6)

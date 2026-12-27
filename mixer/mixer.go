@@ -120,8 +120,8 @@ func (m *Mixer) Audible(id uint32) bool {
 }
 
 // SetStealHysteresis turns off the 3 dB margin and the half-second spacing
-// between steals when on is false. Offline checks use it to show that the
-// hysteresis is what keeps steals rare; call it before rendering.
+// between steals of equal priority when on is false. Offline checks use it to
+// show that the hysteresis is what keeps steals rare; call it before rendering.
 func (m *Mixer) SetStealHysteresis(on bool) { m.eager = !on }
 
 func (m *Mixer) Steals() uint64 { return m.steals.Load() }
@@ -366,22 +366,25 @@ func (m *Mixer) selectVoices() {
 			active++
 			continue
 		}
-		margin := float32(1.412538)
-		if m.eager {
-			margin = 1
-		}
-		if !m.eager && m.frames < m.nextSteal || best.Priority < worst.Priority || best.Priority == worst.Priority && best.rank <= worst.rank*margin {
+		// Spacing and margin keep voices of one priority from swapping back
+		// and forth. A higher priority never waits.
+		if best.Priority == worst.Priority {
+			margin := float32(1.412538)
+			if m.eager {
+				margin = 1
+			}
+			if !m.eager && m.frames < m.nextSteal || best.rank <= worst.rank*margin {
+				m.mixed.Store(int32(active))
+				return
+			}
+			m.nextSteal = m.frames + uint64(m.format.Rate/2)
+		} else if best.Priority < worst.Priority {
 			m.mixed.Store(int32(active))
 			return
 		}
 		worst.active = false
 		best.active = true
-		m.nextSteal = m.frames + uint64(m.format.Rate/2)
 		m.steals.Add(1)
-		if !m.eager {
-			m.mixed.Store(int32(active))
-			return
-		}
 	}
 }
 func (m *Mixer) next(v *voice, audible bool) (float32, float32) {
