@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/trogonengine/trogon"
+	"github.com/trogonengine/trogon/agents/plays"
 	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/agent"
 	"github.com/trogonengine/trogon/core/saves"
 	"github.com/trogonengine/trogon/mods/manager"
 	modruntime "github.com/trogonengine/trogon/mods/runtime"
@@ -153,6 +155,14 @@ func TestDefeatKeepsSave(t *testing.T) {
 			}
 		}
 		atEnd = g.alive(playerID)
+		offer, _ := app.Resource[*agent.Playable]()
+		dead, err := plays.Compile(&agent.PlayTest{At: "/player/hp", Op: "eq", Value: []byte("0")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if met, err := dead.Met(offer); err != nil || met == atEnd {
+			t.Errorf("alive is %v, but to an agent %s, %v", atEnd, dead.Unmet(), err)
+		}
 		if err := app.Shutdown(); err != nil {
 			t.Fatal(err)
 		}

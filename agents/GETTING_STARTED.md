@@ -152,7 +152,7 @@ To offer your own game, set an `agent.Playable` as a resource of the App and add
 app.SetResource(&agent.Playable{
 	About:    "Walk to every beacon to light it. x and z are metres.",
 	Controls: g.Controls,            // the game's core.ActionMap
-	See:      func() any { return g.see() }, // what a player can know, as JSON
+	See:      func() any { return g.see() }, // what a player can know, as JSON, zeros too
 	Events:   &g.log,                // g.log.Add(tick, "hit", "wall")
 	Mark:     g.mark,                // optional: save the state, return how to restore it
 	Knobs: []agent.PlayKnob{{Name: "speed", About: "metres per second", Min: 1, Max: 9, // optional

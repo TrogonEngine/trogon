@@ -53,7 +53,8 @@ type Playable struct {
 	Controls *core.ActionMap
 	// See returns what a player can know now, as a value that encodes to
 	// JSON: the screen or menu shown, places, health, the score. Leave out
-	// what the game hides from its player.
+	// what the game hides from its player, but no value for being zero or
+	// false: a test on a place that is missing never holds.
 	See func() any
 	// Events, if set, is where the game writes down what happens.
 	Events *PlayLog
