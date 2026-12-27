@@ -429,6 +429,39 @@ func TestCapsuleCast(t *testing.T) {
 	}
 }
 
+// A cast at a shallow angle, or between walls it hardly nears, ends where
+// geometry says.
+func TestCastsAtShallowAngles(t *testing.T) {
+	const r = .2
+	yaw := mgl32.QuatRotate(math.Pi/6, vec3{0, 1, 0})
+	at := func(x, y, z float32) vec3 { return rotate(yaw, vec3{x, y, z}) }
+	floor := []shape{boxShape(1, vec3{0, -1, 0}, vec3{400, 1, 400}, ident())}
+	mesh := cubeMesh(1, vec3{0, -1, 0}, vec3{400, 1, 400})
+	for name, statics := range map[string][]shape{"box": floor, "mesh": mesh} {
+		sp := newSpace(statics, nil, nil)
+		for _, y := range []float32{.5, 1.5, 3} {
+			for _, deg := range []float64{1, 2, 5, 8, 20, 45, 90} {
+				s, c := math.Sincos(deg * math.Pi / 180)
+				d, o := vec3{float32(c), -float32(s), 0}, vec3{.3, y, .1}
+				want := (y - r - skin) / float32(s)
+				for _, h := range []float32{0, 1} {
+					hit, ok := sp.CapsuleCast(o, add(o, vec3{0, h, 0}), r, d, 300, physics.AllLayers)
+					if !ok || abs(hit.Distance-want) > .0002/float32(s) || !near(hit.Normal[1], 1) {
+						t.Errorf("%s from %v m at %v degrees, %v m tall: %+v %v, want %v m", name, y, deg, h, hit, ok, want)
+					}
+				}
+			}
+		}
+	}
+	corridor := newSpace([]shape{
+		boxShape(1, at(-1.5, 0, 0), vec3{.5, 3, 60}, yaw), boxShape(2, at(1.5, 0, 0), vec3{.5, 3, 60}, yaw),
+		boxShape(3, at(0, 0, -40), vec3{1, 3, .2}, yaw),
+	}, nil, nil)
+	if h, ok := corridor.SphereCast(vec3{}, .3, at(0, 0, -1), 100, physics.AllLayers); !ok || h.Entity != id(3) || abs(h.Distance-(39.5-skin)) > 1e-3 {
+		t.Errorf("down a corridor: %+v %v", h, ok)
+	}
+}
+
 // A capsule whose ends meet is a sphere: CapsuleCast is SphereCast.
 func TestCapsuleCastIsSphereCast(t *testing.T) {
 	r := rand.New(rand.NewPCG(11, 12))

@@ -178,20 +178,35 @@ func (s *Space) meetAll(dt float64) {
 			}
 		}
 		s.smooth(d.cache[first:])
-		// What smooth emptied goes.
+		// What smooth emptied goes: a contact of the last step then ends.
 		keep := first
 		for j := first; j < len(d.cache); j++ {
-			if d.cache[j].count > 0 {
-				if keep != j {
-					d.cache[keep] = d.cache[j]
+			if d.cache[j].count == 0 {
+				if old := d.before(b, d.cache[j].idB); old != nil {
+					old.taken = false
 				}
-				d.cache[keep].a = int32(k)
-				keep++
+				continue
 			}
+			if keep != j {
+				d.cache[keep] = d.cache[j]
+			}
+			d.cache[keep].a = int32(k)
+			keep++
 		}
 		d.cache = d.cache[:keep]
 		b.first, b.count = int32(first), int32(keep-first)
 	}
+}
+
+// before returns the last step's contact of body b with other, or nil. It
+// works until meetAll has done b.
+func (d *dynamics) before(b *body, other uuid.UUID) *manifold {
+	for j := b.first; j < b.first+b.count; j++ {
+		if d.was[j].idB == other {
+			return &d.was[j]
+		}
+	}
+	return nil
 }
 
 // byOther sorts a few candidates by ID.
@@ -247,14 +262,7 @@ func (s *Space) touch(b *body, it *item, c candidate, dt float64) {
 
 	b.pressed = b.pressed || (o.body == 0 && sep < -b.small/4)
 
-	// Last step's, to go on from.
-	var old *manifold
-	for j := b.first; j < b.first+b.count; j++ {
-		if d.was[j].idB == o.ID {
-			old = &d.was[j]
-			break
-		}
-	}
+	old := d.before(b, o.ID) // to go on from
 	if o.OneWay && !blocks(o, sep, n, old != nil) {
 		return
 	}

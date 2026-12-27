@@ -25,6 +25,8 @@ Run the [dock example](example_dock_test.go) with `go test -v -run '^Example_doc
 - [marine](marine/sail.go) integrates longitudinal thrust and hull drag along a direction supplied by the pilot. Give it wind in world space. It subtracts boat velocity to obtain the apparent wind.
 - [cloth](cloth/cloth.go) advances free points and projects constraints. Supply pinned vertices, links, tethers, collision capsules and a separation distance. Large nets use a spatial hash. Use bounded substeps.
 
+These packages give the same bits on every processor, as rollback and replays need. `marine.Catenary`, `rigid.Debris.Append` and `rigid.Fragment.MeshData` are for drawing and do not.
+
 ## Advanced interactions
 
 Use a fixed simulation clock. Read each root body after gameplay has updated its transform and before the physics step. A collider's offset moves its centre of mass. `Body.Point` includes the velocity due to rotation about that centre.
