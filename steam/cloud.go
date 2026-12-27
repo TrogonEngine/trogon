@@ -104,10 +104,11 @@ func (c *cloud) List(ctx context.Context) ([]online.CloudSave, error) {
 // asks the player instead of taking it for a missing one.
 const damagedRevision = "damaged"
 
-// revision returns the revision of a slot, "" if it is empty.
+// revision returns the revision of a slot, "" if it is empty. A file without
+// bytes holds nothing to lose or ask about, so its slot is empty too.
 func (c *cloud) revision(ctx context.Context, slot string) (string, error) {
 	var now cloudFile
-	if err := c.on(func(lib *steamlib.Lib) error { now = stat(lib, slot); return nil }); err != nil || now == (cloudFile{}) {
+	if err := c.on(func(lib *steamlib.Lib) error { now = stat(lib, slot); return nil }); err != nil || now.size <= 0 {
 		return "", err
 	}
 	c.mu.Lock()
