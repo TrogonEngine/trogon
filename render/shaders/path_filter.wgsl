@@ -35,6 +35,51 @@ struct PathPast {
     recent: vec2<f32>, // brightness over the last few frames
 };
 
+// This frame's brightness around a pixel, on its own surface.
+struct PathNear {
+    sum: vec2<f32>,
+    square: vec2<f32>,
+    count: f32,
+};
+
+// Adds pixel c, if it shows the surface here. Returns its brightness, then
+// whether it does.
+fn path_look(near: ptr<function, PathNear>, c: vec2<i32>, here: PathSurface) -> vec3<f32> {
+    let none = vec3<f32>(0.0);
+    if (any(c < vec2<i32>(0)) || any(c >= path_size())) { return none; }
+    let s = path_surface(path_at(path_surfaces(false), 3u, c));
+    if (s.z <= 0.0 || s.kind != here.kind || abs(s.z - here.z) > 0.05 * path_scale(here.z, false) || dot(s.n, here.n) < 0.8) { return none; }
+    let l = path_light(path_at(PATH_A, 4u, c));
+    let v = vec2<f32>(path_luma(l.diffuse), path_luma(l.specular));
+    (*near).sum += v;
+    (*near).square += v * v;
+    (*near).count += 1.0;
+    return vec3<f32>(v, 1.0);
+}
+
+// What the smoothing receives for an estimate with second moments in extra:
+// the variance left after accumulation, over time once there are enough
+// frames, else over the neighbourhood. A few samples say little about the
+// pixel or its variance: then let the smoothing reach further, and pull
+// lone bright pixels to the range around them. This is only for display,
+// the history keeps their light.
+fn path_shown(kept: PathLight, frames: vec2<f32>, near: PathNear) -> PathLight {
+    var out = kept;
+    let mean = near.sum / max(near.count, 1.0);
+    let spread = max(near.square / max(near.count, 1.0) - mean * mean, vec2<f32>(0.0));
+    let few = vec2<f32>(1.0) / frames;
+    let level = vec2<f32>(path_luma(kept.diffuse), path_luma(kept.specular));
+    let over_time = max(kept.extra - level * level, vec2<f32>(0.0));
+    let lonely = select(spread, max(spread, mean * mean), near.count < 6.0);
+    out.extra = mix(lonely, over_time, smoothstep(vec2<f32>(6.0), vec2<f32>(16.0), frames)) * few * (1.0 + 8.0 * few * few);
+    let ceiling = mean + sqrt(spread) * (2.0 + 0.5 * frames);
+    if (near.count >= 6.0 && path_word(13u) != PATH_B) {
+        if (level.x > ceiling.x) { out.diffuse *= ceiling.x / level.x; }
+        if (level.y > ceiling.y) { out.specular *= ceiling.y / level.y; }
+    }
+    return out;
+}
+
 // The last frame's estimate around a place in it, from the pixels there
 // that saw the same surface.
 fn path_past(at: vec2<f32>, there: vec3<f32>, here: PathSurface) -> PathPast {
@@ -154,9 +199,13 @@ fn path_glass_history(px:vec2<i32>,here:PathSurface,raw:PathLight,at:u32,dest:u3
     path_store(at,kept);
     path_data[at+4u]=pack2x16float(age);
     path_data[at+5u]=pack2x16float(raw.extra);
-    let mean=vec2<f32>(path_luma(kept.diffuse),path_luma(kept.specular));
-    kept.extra=max(kept.extra-mean*mean,vec2<f32>(0.0))/age;
-    path_store(dest,kept);
+    var near=PathNear(vec2<f32>(0.0),vec2<f32>(0.0),0.0);
+    if any(age<vec2<f32>(16.0)) {
+        for(var y=-2;y<=2;y++){
+            for(var x=-2;x<=2;x++){path_look(&near,px+vec2<i32>(x,y),here);}
+        }
+    }
+    path_store(dest,path_shown(kept,age,near));
 }
 
 @compute @workgroup_size(8, 8)
@@ -231,25 +280,16 @@ fn cs_accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
     // Compare the last few frames nearby with the long past there. A
     // difference that noise cannot explain means the light changed: forget
     // faster. One frame alone is too noisy to tell.
-    var now = vec2<f32>(0.0);
-    var square = vec2<f32>(0.0);
+    var near = PathNear(vec2<f32>(0.0), vec2<f32>(0.0), 0.0);
     var then = vec2<f32>(0.0);
     var same_now = vec2<f32>(0.0);
     var noise = vec2<f32>(0.0);
-    var count = 0.0;
     var compared = 0.0;
     for (var y = -2; y <= 2; y++) {
         for (var x = -2; x <= 2; x++) {
             let off = vec2<i32>(x, y);
-            let c = px + off;
-            if (any(c < vec2<i32>(0)) || any(c >= size)) { continue; }
-            let s = path_surface(path_at(path_surfaces(false), 3u, c));
-            if (s.z <= 0.0 || s.kind != here.kind || abs(s.z - here.z) > 0.05 * path_scale(here.z, false) || dot(s.n, here.n) < 0.8) { continue; }
-            let l = path_light(path_at(PATH_A, 4u, c));
-            let v = vec2<f32>(path_luma(l.diffuse), path_luma(l.specular));
-            now += v;
-            square += v * v;
-            count += 1.0;
+            let v = path_look(&near, px + off, here);
+            if (v.z == 0.0) { continue; }
             let o = home + off;
             if (home.x < 0 || past.frames <= 0.0 || any(o < vec2<i32>(0)) || any(o >= path_old_size())) { continue; }
             let i = path_at(path_history(true), 6u, o);
@@ -258,12 +298,12 @@ fn cs_accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
             let b = vec2<f32>(path_luma(h.diffuse), path_luma(h.specular));
             then += b;
             noise += max(h.extra - b * b, vec2<f32>(0.0));
-            same_now += mix(unpack2x16float(path_word(i + 5u)), v, PATH_RECENT);
+            same_now += mix(unpack2x16float(path_word(i + 5u)), v.xy, PATH_RECENT);
             compared += 1.0;
         }
     }
-    let mean = now / max(count, 1.0);
-    let spread = max(square / max(count, 1.0) - mean * mean, vec2<f32>(0.0));
+    let mean = near.sum / max(near.count, 1.0);
+    let spread = max(near.square / max(near.count, 1.0) - mean * mean, vec2<f32>(0.0));
     // The renderer knows when lamps are switched or replaced.
     var frames = min(vec2<f32>(past.frames, gloss_frames), vec2<f32>(path_float(14u)));
     if (compared >= 9.0) {
@@ -289,23 +329,9 @@ fn cs_accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
     path_store(kept_at, kept);
     path_data[kept_at + 4u] = pack2x16float(vec2<f32>(min(frames.x, frames.y), raw.extra.x));
 
-    // The variance left after accumulation: over time once there are enough
-    // frames, else over the neighbourhood. A few samples say little about
-    // the pixel or its variance: then let the smoothing reach further, and
-    // pull lone bright pixels to the range around them. This is only for
-    // display, the history keeps their light.
     let few = vec2<f32>(1.0) / frames;
     path_data[kept_at + 5u] = pack2x16float(min(mix(past.recent, v, max(few, vec2<f32>(PATH_RECENT))), vec2<f32>(60000.0)));
-    let level = vec2<f32>(path_luma(kept.diffuse), path_luma(kept.specular));
-    let over_time = max(kept.extra - level * level, vec2<f32>(0.0));
-    let lonely = select(spread, max(spread, mean * mean), count < 6.0);
-    kept.extra = mix(lonely, over_time, smoothstep(vec2<f32>(6.0), vec2<f32>(16.0), frames)) * few * (1.0 + 8.0 * few * few);
-    let ceiling = mean + sqrt(spread) * (2.0 + 0.5 * frames);
-    if (count >= 6.0 && path_word(13u) != PATH_B) {
-        if (level.x > ceiling.x) { kept.diffuse *= ceiling.x / level.x; }
-        if (level.y > ceiling.y) { kept.specular *= ceiling.y / level.y; }
-    }
-    path_store(out_at, kept);
+    path_store(out_at, path_shown(kept, frames, near));
 }
 
 fn path_smooth(px: vec2<i32>, reach: i32, source: u32, dest: u32) {
