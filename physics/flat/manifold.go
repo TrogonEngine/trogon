@@ -353,7 +353,10 @@ func (m *manifold) inherit(old *manifold, near float64) {
 		}
 		o := &old.pts[at]
 		o.taken = true
-		t.normal, t.tangent = o.normal, o.tangent
+		t.normal = o.normal
+		if m.friction > 0 { // nothing would take it back
+			t.tangent = o.tangent
+		}
 	}
 }
 

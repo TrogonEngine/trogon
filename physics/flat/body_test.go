@@ -235,6 +235,22 @@ func TestFrictionOnSlope(t *testing.T) {
 	}
 }
 
+// What loses its friction on the way slides on as fast as it was.
+func TestFrictionTakenAway(t *testing.T) {
+	s := yard(t, floor(), crate(1, v2{0, .5}, going(v2{5, 0}), rough(.5), undamped))
+	run(t, s, 20)
+	b := get(t, s, 1)
+	v := b.Velocity[0]
+	b.Friction = 0
+	if err := s.SetBody(b); err != nil {
+		t.Fatal(err)
+	}
+	run(t, s, 60)
+	if b = get(t, s, 1); !near(b.Velocity[0], v, .01) || v > 4 {
+		t.Errorf("went at %v, then at %v", v, b.Velocity)
+	}
+}
+
 // A ball comes back up to restitution squared of its height.
 func TestBounce(t *testing.T) {
 	for _, e := range []float32{0, .5, .8, 1} {
