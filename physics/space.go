@@ -114,9 +114,8 @@ type sweepHit struct {
 
 // sweep moves the rounded segment p-q of radius r along the unit
 // direction dir, up to maxDist, and stops it skin short of the first
-// shape it would enter (conservative advancement: it advances by the gap
-// to the nearest surface, which nothing can close faster). Shapes it
-// already touches but moves away from or along do not stop it.
+// shape it would enter. Shapes it already touches but moves away from or
+// along do not stop it.
 func (sp *space) sweep(p, q vec3, r float32, dir vec3, maxDist float32, mask uint32, ignore uuid.UUID) sweepHit {
 	return sp.sweepExcept(p, q, r, dir, maxDist, mask, ignore, uuid.UUID{})
 }
@@ -163,44 +162,78 @@ func (sp *space) advance(p, q vec3, r float32, dir vec3, maxDist float32, pusher
 			maxDist = exact.dist
 		}
 	}
-	t := float32(0)
+	h := sweepHit{dist: maxDist}
+	for _, i := range sp.cand {
+		s := sp.at(i)
+		if pusher != (uuid.UUID{}) && s.id == pusher {
+			continue
+		}
+		if s.parts == nil {
+			s.stop(p, q, r, dir, &h)
+			continue
+		}
+		for j := range s.parts.parts {
+			part := s.partOf(j)
+			part.stop(p, q, r, dir, &h)
+		}
+	}
+	if !h.hit {
+		if exact.hit {
+			return exact
+		}
+		return h
+	}
+	// Of all that is met there, such as the triangles of a floor, the
+	// nearest has the say.
+	cp, cq := madd(p, dir, h.dist), madd(q, dir, h.dist)
+	for _, i := range sp.cand {
+		s := sp.at(i)
+		if pusher != (uuid.UUID{}) && s.id == pusher {
+			continue
+		}
+		c := s.distance(cp, cq, r)
+		if c.dist <= float32(skin*1.5) && dot(dir, c.normal) < -1e-4 &&
+			(c.dist < h.gap || (c.dist == h.gap && uuidLess(s.id, h.id))) {
+			h.gap, h.normal, h.point, h.id = c.dist, c.normal, c.point, s.id
+		}
+	}
+	return h
+}
+
+// stop ends the sweep h of the rounded segment p-q at s, which is not a
+// compound, if it gets there first. The distance between two convex shapes
+// is convex in the way one of them goes, so it is never less than along its
+// tangent, which gives the next step: beside a wall that the sweep hardly
+// nears, the gap alone would take it nowhere. What it touches and moves
+// away from or along it never meets.
+func (s *shape) stop(p, q vec3, r float32, dir vec3, h *sweepHit) {
+	t, near := float32(0), float32(skin*1.5)
+	var c contact
 	for range 32 {
-		gap := maxDist - t
-		var best contact
-		var bestID uuid.UUID
-		blocked := false
-		cp, cq := madd(p, dir, t), madd(q, dir, t)
-		for _, i := range sp.cand {
-			s := sp.at(i)
-			if pusher != (uuid.UUID{}) && s.id == pusher {
-				continue
-			}
-			c := s.distance(cp, cq, r)
-			if c.dist <= float32(skin*1.5) {
-				if dot(dir, c.normal) < -1e-4 { // moving into it
-					if !blocked || c.dist < best.dist || (c.dist == best.dist && uuidLess(s.id, bestID)) {
-						best, bestID, blocked = c, s.id, true
-					}
-				}
-				continue
-			}
-			gap = min(gap, c.dist-skin)
+		c = s.distanceOne(madd(p, dir, t), madd(q, dir, t), r)
+		closing := -dot(dir, c.normal)
+		if !(closing > 0) || (c.dist <= float32(skin*1.5) && closing <= 1e-4) {
+			return
 		}
-		if blocked {
-			return sweepHit{dist: t, gap: best.dist, normal: best.normal, point: best.point, id: bestID, hit: true}
-		}
-		if gap <= 1e-6 {
+		if c.dist <= near {
 			break
 		}
-		t = min(maxDist, t+gap)
-		if t >= maxDist {
+		near = skin * 1.02 // one that starts apart comes all the way
+		step := (c.dist - skin) / closing
+		if c.dist > 1 {
+			// From afar the nearest point of the segment is not exact.
+			step *= 0.999
+		}
+		next := t + step
+		if !(next < h.dist) {
+			return
+		}
+		if next == t {
 			break
 		}
+		t = next
 	}
-	if exact.hit && t >= exact.dist-1e-6 {
-		return exact
-	}
-	return sweepHit{dist: t}
+	*h = sweepHit{dist: t, gap: c.dist, normal: c.normal, point: c.point, id: s.id, hit: true}
 }
 
 func uuidLess(a, b uuid.UUID) bool {
