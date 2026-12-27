@@ -173,8 +173,8 @@ type planner struct {
 // body is the part of an agent that others see, from before the step.
 type body struct {
 	batch                 uint8
-	gate                  int
-	admit, gateClosed     bool
+	gate, line            int  // the waiting bay ahead, and its index in Crowd.gates
+	admit, gateClosed     bool // closed, or held by someone who does not make way
 	at, v, goal           Point
 	ahead                 Point // its next waypoint
 	radius, speed, change float64

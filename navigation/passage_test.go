@@ -284,3 +284,63 @@ func TestPassageAllocs(t *testing.T) {
 		t.Fatalf("allocated %v times per step", n)
 	}
 }
+
+// Someone at rest in a passage or its mouth makes way, whether it stood there
+// from the start or walked to a goal there.
+func TestPassageAtRest(t *testing.T) {
+	g := passageGrid(2) // from X 7 to 10, with mouths at 6 and 11
+	for x := 6; x <= 11; x++ {
+		for _, walks := range []bool{false, true} {
+			spot := cell{X: x, Z: 3}
+			first := pedestrian(t, g, 1, cell{X: 4, Z: 3}, spot)
+			if walks {
+				first.Follow(must(g.PedestrianTrail(g.Find(cell{X: 4, Z: 3}, spot), first.Position, spot.Center(), first.Radius)))
+			} else {
+				first.Position = spot.Center()
+				first.Follow(nav.Trail{})
+			}
+			agents := []nav.Agent{
+				first,
+				entrant(t, g, 2, cell{X: 1, Z: 4}, cell{X: 16, Z: 4}),
+				entrant(t, g, 3, cell{X: 1, Z: 2}, cell{X: 16, Z: 2}),
+				entrant(t, g, 4, cell{X: 16, Z: 3}, cell{X: 1, Z: 3}),
+			}
+			c, there, steps := newCrowd(t, nav.CrowdConfig{Padding: .015}), [4]bool{}, 0
+			for there[0] = true; there != [4]bool{true, true, true, true} && steps < 60*60; steps++ {
+				if err := c.Step(g, tick, agents); err != nil {
+					t.Fatal(err)
+				}
+				for i := range agents {
+					agents[i].Advance(tick)
+					there[i] = there[i] || agents[i].State == nav.Arrived
+				}
+			}
+			if there != [4]bool{true, true, true, true} {
+				t.Errorf("at %d, walked there %v: arrived %v, agents %+v", x, walks, there, agents)
+			}
+		}
+	}
+}
+
+// Behind someone who cannot make way the queue gets stuck, all of it, and goes
+// on once the way is free.
+func TestPassageHeldStallsQueue(t *testing.T) {
+	g := passageGrid(2)
+	agents := []nav.Agent{
+		entrant(t, g, 1, cell{X: 1, Z: 4}, cell{X: 16, Z: 4}),
+		entrant(t, g, 2, cell{X: 2, Z: 4}, cell{X: 16, Z: 3}),
+		pedestrian(t, g, 3, cell{X: 8, Z: 3}, cell{X: 9, Z: 3}),
+	}
+	agents[2].State = nav.AtLink
+	c := newCrowd(t, nav.CrowdConfig{})
+	run(t, c, g, agents, 60*15)
+	for _, a := range agents[:2] {
+		if a.State != nav.Stuck {
+			t.Errorf("behind a fixed occupant: %+v", a)
+		}
+	}
+	agents = agents[:2]
+	if steps, _ := run(t, c, g, agents, 60*60); steps == 60*60 {
+		t.Errorf("the queue did not resume: %+v", agents)
+	}
+}
