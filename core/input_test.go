@@ -277,6 +277,54 @@ func TestInputMaskedControllers(t *testing.T) {
 	}
 }
 
+// TestInputMaskedFocus checks that the simulation knows whether the window has
+// the focus once the hardware is accepted again, whatever happened to the
+// focus while an agent played.
+func TestInputMaskedFocus(t *testing.T) {
+	focus := func(src core.InputSource, on bool) core.InputEvent {
+		ev := core.InputEvent{Kind: core.InputFocus, Source: src}
+		if on {
+			ev.X = 1
+		}
+		return ev
+	}
+	for _, c := range []struct {
+		name                  string
+		before, agent, during []bool
+		tick                  bool // a tick runs while the agent plays
+		want                  bool
+	}{
+		{name: "the window loses it", agent: []bool{true}, during: []bool{false}, tick: true},
+		{name: "the window gets it back", before: []bool{false}, during: []bool{true}, tick: true, want: true},
+		{name: "the agent said otherwise", before: []bool{false}, agent: []bool{true}, tick: true},
+		{name: "no tick meanwhile", before: []bool{false}, agent: []bool{true}},
+		{name: "the window never spoke", agent: []bool{false}, tick: true, want: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			app, _ := inputApp(t)
+			in := app.Input()
+			push := func(src core.InputSource, all []bool) {
+				for _, on := range all {
+					in.Push(focus(src, on))
+				}
+			}
+			push(core.SourceHardware, c.before)
+			step(t, app)
+			in.SetAccepted(core.Sources(core.SourceAgent))
+			push(core.SourceAgent, c.agent)
+			push(core.SourceHardware, c.during)
+			if c.tick {
+				step(t, app)
+			}
+			in.SetAccepted(core.AllSources)
+			step(t, app)
+			if got := in.Snapshot().Focused(); got != c.want {
+				t.Errorf("focused is %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
 // TestInputDropped checks that invalid events and a full queue are counted.
 func TestInputDropped(t *testing.T) {
 	var in core.Input

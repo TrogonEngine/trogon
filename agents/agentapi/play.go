@@ -154,6 +154,8 @@ func (p *Plugin) takeGame(s *session) (*agent.Playable, error) {
 		return g, nil
 	case c.owner != 0:
 		return nil, &apiError{code: core.CodeBusy, retry: time.Second, msg: fmt.Sprintf("session %d is playing", c.owner)}
+	case p.stepping():
+		return nil, &apiError{code: core.CodeBusy, retry: 100 * time.Millisecond, msg: "a sim.* call is stepping the clock"}
 	}
 	clk, in := p.app.Clock(), p.app.Input()
 	c.owner, c.paused, c.accepted = s.id, clk.Paused(), in.Accepted()
