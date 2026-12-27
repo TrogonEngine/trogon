@@ -585,7 +585,7 @@ fn cs_direct(@builtin(global_invocation_id) id: vec3<u32>) {
                 var surface=s;
                 surface.n=route.rotation*s.n;
                 surface.v=route.rotation*s.v;
-                let part=path_local(k,route.pos,surface);
+                let part=path_shade_lamp(k,route.pos,surface,path_flag(PATH_LAMPS) && s.rough<0.25);
                 if !any(part.diffuse+part.specular>vec3<f32>(0.0)) {continue;}
                 let filter_rgb=lamp_filter(route,start.p,beam/distance,distance-0.001,0.0,vec3<f32>(0.0),RefPairs(0u,0u,0u),k);
                 out.diffuse+=weight*part.diffuse*filter_rgb;

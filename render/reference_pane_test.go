@@ -106,3 +106,41 @@ func TestPolarizedBubble(t *testing.T) {
 		t.Error("the bubble lost its reflection")
 	}
 }
+
+// The ray that a glossy surface sends through a doorway finds the lamp's
+// shape there. The lamp's own highlight must not come on top.
+func TestVisibleLampThroughDoor(t *testing.T) {
+	var want float32
+	for _, door := range []bool{false, true} {
+		s := causticStage(t, 64, 64, Config{})
+		s.looksDown(1.5)
+		s.put(testscene.QuadMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Metallic: 1, Roughness: .2}, mgl32.Vec3{}, mgl32.Vec3{3, 1, 3})
+		lamp := gfx.Light{Type: gfx.LightDisc, Width: .5, Direction: mgl32.Vec3{0, -1, 0}, Position: mgl32.Vec3{0, 3, 0}, Range: 100, Color: mgl32.Vec3{1, 1, 1}, Intensity: 1, Shadows: true}
+		if door {
+			lamp.Position[0] = 50
+			q := ceilingDoor()
+			q.Tint, q.Size = mgl32.Vec3{1, 1, 1}, mgl32.Vec2{2, 2}
+			s.p.Portals = []gfx.Portal{q}
+		}
+		s.p.Lights = []gfx.Light{lamp}
+		for _, visible := range []bool{false, true} {
+			got := beautyMean(captureCaustics(t, s, ReferenceSettings{Samples: 1024, Bounces: 2, Scene: true, VisibleLights: visible, ResetHistory: true}))[0]
+			s.p.Environment.LightTracing = gfx.LightTracing{Mode: gfx.TracedFull, NoFilter: true, VisibleLights: visible, History: 512}
+			s.p.Views[0].Lens.Cut = true
+			s.traced(gfx.TracedFull, 1)
+			s.p.Views[0].Lens.Cut = false
+			var traced float32
+			for _, px := range s.settle(400) {
+				traced += px[0] / float32(s.w*s.h)
+			}
+			s.p.Environment.LightTracing = gfx.LightTracing{}
+			t.Logf("door %v, visible lamp %v: highlight %.4f, traced %.4f", door, visible, got, traced)
+			if want == 0 {
+				want = got
+			}
+			if math.Abs(float64(got/want-1)) > .02 || math.Abs(float64(traced/want-1)) > .03 {
+				t.Errorf("door %v, visible lamp %v: highlight %.4f, traced %.4f, want %.4f", door, visible, got, traced, want)
+			}
+		}
+	}
+}
