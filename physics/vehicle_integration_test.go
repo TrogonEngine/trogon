@@ -1,6 +1,7 @@
 package physics_test
 
 import (
+	"math"
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -82,5 +83,59 @@ func TestVehicleSteering(t *testing.T) {
 			t.Fatal("failed turn or load transfer", state, b)
 		}
 		sc.tick(1)
+	}
+}
+
+// A car with its brakes on stays where it is on a slope that its tyres can
+// hold, however it stands. One in neutral rolls down, but not sideways.
+func TestParkedOnASlope(t *testing.T) {
+	for _, c := range []struct {
+		slope float64
+		yaw   float32
+		brake float32
+		drive bool
+		roll  bool
+	}{
+		{.26, 0, 1, false, false},
+		{.26, math.Pi / 2, 1, false, false},
+		{.26, .7, 1, false, false},
+		{.26, 0, 1, true, false},
+		{.26, math.Pi / 2, 1, true, false},
+		{.26, 0, 0, false, false},
+		{.26, math.Pi / 2, 0, false, true},
+		{.26, math.Pi / 2, 0, true, true},
+		{1, 0, 1, false, true}, // steeper than the grip holds
+	} {
+		sc := newScene(t)
+		sc.terrain(6, slope(c.slope))
+		chassis := box(vec3{.85, .2, 1.5})
+		chassis.Layer = 2
+		q := mgl32.QuatRotate(float32(c.slope), vec3{0, 0, 1}).Mul(mgl32.QuatRotate(c.yaw, vec3{0, 1, 0}))
+		e := sc.body(1, vec3{0, .8, 0}, q, chassis, func(b *physics.RigidBody) { b.Mass = 920 })
+		v := car()
+		var state [4]rigid.WheelState
+		var out [4]rigid.WheelContact
+		var at vec3
+		for i := range 300 {
+			if i == 60 {
+				at = sc.pos(e)
+			}
+			b, err := rigid.Read(sc.s, e)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.drive {
+				err = b.Drive(sc.sp, v.Wheels, rigid.Controls{Brake: 5000 * c.brake}, 1, dt, out[:])
+			} else {
+				err = v.Step(sc.sp, b, rigid.Pedals{Brake: c.brake}, 1, dt, state[:])
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			sc.tick(1)
+		}
+		if d := sc.pos(e).Sub(at).Len(); c.roll && d < 3 || !c.roll && d > .02 {
+			t.Errorf("%+v: went %v m in 4 s", c, d)
+		}
 	}
 }
