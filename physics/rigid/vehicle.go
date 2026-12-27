@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/physics"
+	"github.com/trogonengine/trogon/core/exact"
 )
 
 // AntiRoll couples two wheel indices on one axle. Rate is the load
@@ -70,10 +71,10 @@ func (v *Vehicle) Step(space physics.Space, b Body, input Pedals, mask uint32, d
 		if w.Steer {
 			angle = input.Steer
 			if v.Wheelbase > 0 {
-				s, c := math.Sincos(float64(angle))
+				s, c := exact.Sincos(float64(angle))
 				// Each wheel points tangent to a circle around the same
 				// instantaneous turning centre on the rear axle.
-				angle = float32(math.Atan2(s*float64(v.Wheelbase), c*float64(v.Wheelbase)+s*float64(w.Mount[0])))
+				angle = float32(exact.Atan2(s*float64(v.Wheelbase), float64(c*float64(v.Wheelbase))+float64(s*float64(w.Mount[0]))))
 			}
 		}
 		state[i].Steering = angle
@@ -84,7 +85,7 @@ func (v *Vehicle) Step(space physics.Space, b Body, input Pedals, mask uint32, d
 		if !l.Grounded || !r.Grounded {
 			continue
 		}
-		transfer := min(r.Load, max(-l.Load, bar.Rate*(l.Compression-r.Compression)))
+		transfer := min(r.Load, max(-l.Load, float32(bar.Rate*(l.Compression-r.Compression))))
 		l.Load += transfer
 		r.Load -= transfer
 	}
@@ -102,21 +103,21 @@ func (v *Vehicle) Step(space physics.Space, b Body, input Pedals, mask uint32, d
 			}
 			omega += input.Throttle * torque * dt / v.Inertia
 		}
-		brake := input.Brake*v.BrakeTorque + s.Load*v.RollingResistance*w.Radius
+		brake := float32(input.Brake*v.BrakeTorque) + float32(s.Load*v.RollingResistance*w.Radius)
 		cap := dt * brake / v.Inertia
 		if s.Grounded {
-			speed := s.velocity.Dot(s.forward)
+			speed := dot(s.velocity, s.forward)
 			// If both wheel and chassis could stop, this is the wheel
 			// speed the brake must remove after the tyre impulse.
 			stop := omega + speed*share*w.Radius/v.Inertia
 			rolling := omega - min(cap, max(-cap, stop))
-			q.SlipSpeed = w.Radius*rolling - speed
+			q.SlipSpeed = float32(w.Radius*rolling) - speed
 			// Match tread and road speeds using their combined inverse
 			// mass, then limit the impulse by the friction circle.
 			drive := q.SlipSpeed / (dt * (1/share + w.Radius*w.Radius/v.Inertia))
 			q.TireForce = s.friction(w.Grip, drive, share/(dt+.035))
-			omega -= q.TireForce.Dot(s.forward) * dt * w.Radius / v.Inertia
-			if err := space.ApplyForceAt(b.ID, s.normal.Mul(s.Load).Add(q.TireForce), s.Point); err != nil {
+			omega -= dot(q.TireForce, s.forward) * dt * w.Radius / v.Inertia
+			if err := space.ApplyForceAt(b.ID, madd(q.TireForce, s.normal, s.Load), s.Point); err != nil {
 				return err
 			}
 		}
@@ -124,11 +125,11 @@ func (v *Vehicle) Step(space physics.Space, b Body, input Pedals, mask uint32, d
 		// to lock the wheel. Never reverse its spin using the brake.
 		omega -= min(cap, max(-cap, omega))
 		q.AngularSpeed = omega
-		q.Angle = float32(math.Remainder(float64(q.Angle+omega*dt), 2*math.Pi))
+		q.Angle = float32(math.Remainder(float64(q.Angle+float32(omega*dt)), 2*math.Pi))
 	}
 	if v.DragArea > 0 {
 		speed := b.Motion.LinearVelocity
-		return space.ApplyForce(b.ID, speed.Mul(-.5*1.225*v.DragArea*speed.Len()))
+		return space.ApplyForce(b.ID, scale(speed, -.5*1.225*v.DragArea*length(speed)))
 	}
 	return nil
 }

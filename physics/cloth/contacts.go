@@ -1,3 +1,5 @@
+//god3:sim
+
 package cloth
 
 import "math"
@@ -85,7 +87,7 @@ func (s *Solver) contacts(pos []V, pinned []bool, faces [][3]int, gap float32) {
 		scale := .5 / gap
 		s.index(pos, scale)
 		for i, p := range pos {
-			s.query(key(p.Sub(r), scale), key(p.Add(r), scale), len(pos), func(j int) {
+			s.query(key(sub(p, r), scale), key(add(p, r), scale), len(pos), func(j int) {
 				if j < i {
 					particle(pos, pinned, i, j, gap)
 				}
@@ -99,7 +101,7 @@ func (s *Solver) contacts(pos []V, pinned []bool, faces [][3]int, gap float32) {
 	// thickness. A thin sail can have hundreds of thicknesses per edge.
 	var sum float32
 	for _, f := range faces {
-		sum += pos[f[1]].Sub(pos[f[0]]).Len()
+		sum += length(sub(pos[f[1]], pos[f[0]]))
 	}
 	scale := 1 / max(gap*2, sum/float32(len(faces)))
 	s.index(pos, scale)
@@ -130,48 +132,48 @@ func (s *Solver) contacts(pos []V, pinned []bool, faces [][3]int, gap float32) {
 // closest gives barycentric weights of the closest point in the triangle,
 // including its edge regions. The caller has excluded degenerate faces.
 func closest(p, a, b, c V) V {
-	ab, ac, ap := b.Sub(a), c.Sub(a), p.Sub(a)
-	d1, d2 := ab.Dot(ap), ac.Dot(ap)
+	ab, ac, ap := sub(b, a), sub(c, a), sub(p, a)
+	d1, d2 := dot(ab, ap), dot(ac, ap)
 	if d1 <= 0 && d2 <= 0 {
 		return V{1, 0, 0}
 	}
-	bp := p.Sub(b)
-	d3, d4 := ab.Dot(bp), ac.Dot(bp)
+	bp := sub(p, b)
+	d3, d4 := dot(ab, bp), dot(ac, bp)
 	if d3 >= 0 && d4 <= d3 {
 		return V{0, 1, 0}
 	}
-	vc := d1*d4 - d3*d2
+	vc := float32(d1*d4) - float32(d3*d2)
 	if vc <= 0 && d1 >= 0 && d3 <= 0 {
 		t := d1 / (d1 - d3)
 		return V{1 - t, t, 0}
 	}
-	cp := p.Sub(c)
-	d5, d6 := ab.Dot(cp), ac.Dot(cp)
+	cp := sub(p, c)
+	d5, d6 := dot(ab, cp), dot(ac, cp)
 	if d6 >= 0 && d5 <= d6 {
 		return V{0, 0, 1}
 	}
-	vb := d5*d2 - d1*d6
+	vb := float32(d5*d2) - float32(d1*d6)
 	if vb <= 0 && d2 >= 0 && d6 <= 0 {
 		t := d2 / (d2 - d6)
 		return V{1 - t, 0, t}
 	}
-	va := d3*d6 - d5*d4
+	va := float32(d3*d6) - float32(d5*d4)
 	if va <= 0 && d4 >= d3 && d5 >= d6 {
 		t := (d4 - d3) / ((d4 - d3) + (d5 - d6))
 		return V{0, 1 - t, t}
 	}
-	return V{va, vb, vc}.Mul(1 / (va + vb + vc))
+	return scale(V{va, vb, vc}, 1/(va+vb+vc))
 }
 
 func faceContact(pos []V, pinned []bool, i int, f [3]int, gap float32) {
 	a, b, c := pos[f[0]], pos[f[1]], pos[f[2]]
-	n := b.Sub(a).Cross(c.Sub(a))
-	if n.LenSqr() < 1e-18 {
+	n := cross(sub(b, a), sub(c, a))
+	if dot(n, n) < 1e-18 {
 		return
 	}
 	w := closest(pos[i], a, b, c)
-	d := pos[i].Sub(a.Mul(w[0]).Add(b.Mul(w[1])).Add(c.Mul(w[2])))
-	if d.LenSqr() >= gap*gap {
+	d := sub(pos[i], madd(madd(scale(a, w[0]), b, w[1]), c, w[2]))
+	if dot(d, d) >= gap*gap {
 		return
 	}
 	// Equal inverse masses for free nodes. Weight each correction by the
@@ -182,25 +184,25 @@ func faceContact(pos []V, pinned []bool, i int, f [3]int, gap float32) {
 	}
 	for k, j := range f {
 		if !pinned[j] {
-			inv += w[k] * w[k]
+			inv += float32(w[k] * w[k])
 		}
 	}
 	if inv < 1e-8 {
 		return
 	}
-	dist := d.Len()
+	dist := length(d)
 	if dist > 1e-7 {
-		n = d.Mul(1 / dist)
+		n = scale(d, 1/dist)
 	} else {
-		n = n.Normalize()
+		n = normalize(n)
 	}
-	corr := n.Mul((gap - dist) / inv)
+	corr := scale(n, (gap-dist)/inv)
 	if !pinned[i] {
-		pos[i] = pos[i].Add(corr)
+		pos[i] = add(pos[i], corr)
 	}
 	for k, j := range f {
 		if !pinned[j] {
-			pos[j] = pos[j].Sub(corr.Mul(w[k]))
+			pos[j] = madd(pos[j], corr, -w[k])
 		}
 	}
 }

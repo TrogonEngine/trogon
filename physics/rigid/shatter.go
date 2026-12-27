@@ -8,6 +8,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/core/exact"
 )
 
 // Fragment contains outward-facing triangles in the new entity's local
@@ -51,12 +52,12 @@ func Shatter(store world.Store, e world.Entity, impacts []physics.ContactEvent, 
 func fractureHull(parent Body, c physics.Collider, ids []uuid.UUID, seeds []vec, bounds []plane, radius float32) ([]Fragment, []pieceSpec, error) {
 	for i, p := range seeds {
 		for _, plane := range bounds {
-			if !(plane.d > p.Dot(plane.n)) {
+			if !(plane.d > dot(p, plane.n)) {
 				return nil, nil, errors.New("rigid: seed outside fracture hull")
 			}
 		}
 		for _, q := range seeds[:i] {
-			if p.Sub(q).Len() < radius*1e-5 {
+			if length(sub(p, q)) < radius*1e-5 {
 				return nil, nil, errors.New("rigid: coincident fracture seeds")
 			}
 		}
@@ -71,8 +72,8 @@ func fractureHull(parent Body, c physics.Collider, ids []uuid.UUID, seeds []vec,
 			if i == j {
 				continue
 			}
-			n := q.Sub(p).Normalize()
-			planes = append(planes, plane{n, n.Dot(p.Add(q)) * .5})
+			n := normalize(sub(q, p))
+			planes = append(planes, plane{n, dot(n, add(p, q)) * .5})
 		}
 		f, center := mesh(planes, len(bounds), radius, p)
 		if !(f.Volume > 0 && f.Volume <= math.MaxFloat32) {
@@ -105,25 +106,25 @@ func hullPlanes(c physics.Collider) ([]plane, float32) {
 		for axis, h := range c.HalfExtents {
 			var n vec
 			n[axis] = 1
-			result = append(result, plane{n, h}, plane{n.Mul(-1), h})
+			result = append(result, plane{n, h}, plane{scale(n, -1), h})
 		}
-		return result, c.HalfExtents.Len()
+		return result, length(c.HalfExtents)
 	}
 	half := float32(0)
 	if c.Shape == physics.ShapeCapsule {
-		half = .5 * c.Height
+		half = float32(.5 * c.Height)
 	}
 	// Tangent planes of a sphere swept vertically by the capsule segment.
 	result = append(result, plane{vec{0, 1, 0}, c.Radius + half}, plane{vec{0, -1, 0}, c.Radius + half})
 	for lat := -2; lat <= 2; lat++ {
-		s, t := math.Sincos(float64(lat) * math.Pi / 6)
+		s, t := exact.Sincos(float64(lat) * math.Pi / 6)
 		for j := range 12 {
-			z, x := math.Sincos(float64(j) * math.Pi / 6)
+			z, x := exact.Sincos(float64(j) * math.Pi / 6)
 			n := vec{float32(t * x), float32(s), float32(t * z)}
-			result = append(result, plane{n, c.Radius + half*mgl32.Abs(n[1])})
+			result = append(result, plane{n, c.Radius + float32(half*mgl32.Abs(n[1]))})
 		}
 	}
-	return result, c.Radius*1.2 + half
+	return result, float32(c.Radius*1.2) + half
 }
 
 // Construct each planar face by clipping a square enclosing the hull in
@@ -139,21 +140,21 @@ func mesh(planes []plane, outer int, radius float32, seed vec) (f Fragment, cent
 		if mgl32.Abs(face.n[0]) > .9 {
 			axis = vec{0, 1, 0}
 		}
-		u := face.n.Cross(axis).Normalize().Mul(2 * radius)
-		v := face.n.Cross(u)
-		o := face.n.Mul(face.d)
-		poly = append(poly[:0], o.Sub(u).Sub(v), o.Add(u).Sub(v), o.Add(u).Add(v), o.Sub(u).Add(v))
+		u := scale(normalize(cross(face.n, axis)), 2*radius)
+		v := cross(face.n, u)
+		o := scale(face.n, face.d)
+		poly = append(poly[:0], sub(sub(o, u), v), sub(add(o, u), v), add(add(o, u), v), add(sub(o, u), v))
 		for j, wall := range planes {
 			if i == j {
 				continue
 			}
 			tmp = tmp[:0]
 			a := poly[len(poly)-1]
-			da := wall.n.Dot(a) - wall.d
+			da := dot(wall.n, a) - wall.d
 			for _, b := range poly {
-				db := wall.n.Dot(b) - wall.d
+				db := dot(wall.n, b) - wall.d
 				if (da > 0) != (db > 0) {
-					tmp = append(tmp, a.Add(b.Sub(a).Mul(da/(da-db))))
+					tmp = append(tmp, madd(a, sub(b, a), da/(da-db)))
 				}
 				if db <= 0 {
 					tmp = append(tmp, b)
@@ -167,20 +168,20 @@ func mesh(planes []plane, outer int, radius float32, seed vec) (f Fragment, cent
 		}
 		for k := 2; k < len(poly); k++ {
 			a, b, c := poly[0], poly[k-1], poly[k]
-			volume := a.Sub(seed).Dot(b.Sub(seed).Cross(c.Sub(seed))) / 6
+			volume := dot(sub(a, seed), cross(sub(b, seed), sub(c, seed))) / 6
 			if volume <= 0 {
 				continue
 			}
 			f.Volume += volume
-			center = center.Add(seed.Add(a).Add(b).Add(c).Mul(volume * .25))
+			center = madd(center, add(add(add(seed, a), b), c), volume*.25)
 			f.Triangles = append(f.Triangles, [3]vec{a, b, c})
 		}
 	}
 	if f.Volume > 0 {
-		center = center.Mul(1 / f.Volume)
+		center = scale(center, 1/f.Volume)
 		for i, t := range f.Triangles {
 			for k, p := range t {
-				f.Triangles[i][k] = p.Sub(center)
+				f.Triangles[i][k] = sub(p, center)
 			}
 		}
 	}
@@ -198,20 +199,20 @@ func inscribe(c physics.Collider, planes []plane, center vec, tris [][3]vec) (ph
 			}
 		}
 	}
-	scale, r := float32(1), float32(math.MaxFloat32)
+	fit, r := float32(1), float32(math.MaxFloat32)
 	for _, wall := range planes {
-		room := wall.d - center.Dot(wall.n)
+		room := wall.d - dot(center, wall.n)
 		if !(room > 1e-6) {
 			return c, false
 		}
 		n := wall.n
 		r = min(r, room)
-		scale = min(scale, room/(vec{mgl32.Abs(n[0]), mgl32.Abs(n[1]), mgl32.Abs(n[2])}).Dot(half))
+		fit = min(fit, room/dot(vec{mgl32.Abs(n[0]), mgl32.Abs(n[1]), mgl32.Abs(n[2])}, half))
 	}
-	c.HalfExtents = half.Mul(.998 * scale)
+	c.HalfExtents = scale(half, .998*fit)
 	c.Radius = r * .998
 	c.Shape = physics.ShapeBox
-	if (4*math.Pi/3)*r*r*r > 8*half[0]*half[1]*half[2]*scale*scale*scale {
+	if (4*math.Pi/3)*r*r*r > 8*half[0]*half[1]*half[2]*fit*fit*fit {
 		c.Shape = physics.ShapeSphere
 	}
 	return c, true
