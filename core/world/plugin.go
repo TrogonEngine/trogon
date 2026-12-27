@@ -206,6 +206,7 @@ func (r *registry) create(w *core.World) error {
 				c.revisions = append(c.revisions, savedRevision{i, rev})
 			}
 		}
+		c.globals = s.appendGlobals(c.globals[:0])
 		return c, nil
 	})
 	// Empty at the checkpoint boundary, cleared by the store restore.
@@ -225,6 +226,7 @@ type storeCapture struct {
 	buf       *world.CommandBuffer
 	data      []byte
 	revisions []savedRevision
+	globals   []savedGlobal
 }
 
 // Both capture and restore enumerate entities in stable ID order.
@@ -248,7 +250,7 @@ func (c *storeCapture) Restore() error {
 			return err
 		}
 	}
-	return nil
+	return c.s.restoreGlobals(c.globals)
 }
 
 // destroy tears the world's storage down.

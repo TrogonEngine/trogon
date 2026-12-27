@@ -220,6 +220,7 @@ A guest within the window receives only the missing commands. To allow longer ga
 - Encode all mutable simulation state, including pending commands and events that affect subsequent ticks. The writer may run on predicted ticks and during rollback. Keep it free of side effects. Encoded state must fit in `online.MaxSnapshotBytes` (4 MiB).
 - The host captures on rollback checkpoint boundaries at the largest multiple of `Every` within the history window. Only confirmed captures go to guests. The transfer includes the boundary tick, its state hash, the last commands for prediction and subsequent confirmed commands.
 - The guest clears pending work and sets the clock to the snapshot tick before calling the loader. Validate all input, update registered resources in place and leave no references to the borrowed buffer. A rejected load or mismatched state hash restores the guest’s prior local checkpoint. The guest’s `OnHash` resumes at the snapshot boundary, skipping the intervening ticks.
+- Loading entities with `world.LoadWorld` brings every `world.global_transform` up to date, while on the host it can still be one tick behind. Run systems that read it after `world.propagate`, or put the values they use in the snapshot.
 - Choose a window large enough for the snapshot and backlog to arrive on the slowest supported link. A peer that falls behind the ring during transfer must reconnect.
 
 Run `go test -count=1 -v -run 'History|Snapshot|PendingWelcome' ./netcode/online` to check memory retention, late join, reconnection and failed restores.
