@@ -237,7 +237,7 @@ func (b *Baker) addSource(p string) (*source, error) {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if other, ok := b.byGUID[m.GUID]; ok && other.path != p {
+	if other, ok := b.byGUID[m.GUID]; ok && other.path != p && b.holds(other) {
 		return nil, fmt.Errorf("duplicate GUID %s, also in %s.meta (a copied .meta?); give one a new GUID", m.GUID, other.path)
 	}
 	if ok {
@@ -247,6 +247,20 @@ func (b *Baker) addSource(p string) (*source, error) {
 	b.sources[p] = s
 	b.byGUID[m.GUID] = s
 	return s, nil
+}
+
+// holds reports whether s is still on disk with its GUID. A source that was
+// moved, or got another .meta, leaves its GUID to the path that has it now.
+func (b *Baker) holds(s *source) bool {
+	if _, err := b.fs.Stat(s.path); isNotExist(err) {
+		return false
+	}
+	data, err := b.fs.ReadFile(s.path + MetaExt)
+	if err != nil {
+		return !isNotExist(err)
+	}
+	m, err := ParseMeta(data)
+	return err != nil || m.GUID == s.guid
 }
 
 // removeLocked unregisters s and its outputs.
@@ -620,17 +634,6 @@ func (b *Baker) Changed(ctx context.Context, paths []string) ([]assets.GUID, err
 	for _, p := range paths {
 		b.fs.Forget(p) // a rename in case only changes no name the cache misses
 	}
-	// A moved source is a new path with the GUID of an old one. Take the
-	// removed paths first, or the new one looks like a copied .meta.
-	var gone, there []string
-	for _, p := range paths {
-		if _, err := b.fs.Stat(strings.TrimSuffix(p, MetaExt)); isNotExist(err) {
-			gone = append(gone, p)
-		} else {
-			there = append(there, p)
-		}
-	}
-	paths = append(gone, there...)
 	for _, p := range paths {
 		if hidden(p) {
 			continue
