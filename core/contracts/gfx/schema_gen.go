@@ -90,7 +90,7 @@ func (MeshInstance) Schema() core.ComponentSchema {
 			{ID: 1, Name: "mesh", Kind: core.KindUUID, Class: core.Authored, Doc: "Mesh is the GUID of a mesh asset.", Reference: "asset:mesh"},
 			{ID: 2, Name: "material", Kind: core.KindUUID, Class: core.Authored, Doc: "Material is the GUID of a material asset; the nil UUID is the", Reference: "asset:material"},
 			{ID: 3, Name: "color", Kind: core.KindVec4, Class: core.Authored, Min: 0, HasMin: true, Doc: "Color is linear RGBA and multiplies the material's base colour.", Colour: true},
-			{ID: 4, Name: "channels", Kind: core.KindUint, Class: core.Authored, Doc: "Channels are the light channels it is in, one per bit: a light"},
+			{ID: 4, Name: "channels", Kind: core.KindUint, Class: core.Authored, Bits: 8, Doc: "Channels are the light channels it is in, one per bit: a light"},
 		},
 	}
 }
@@ -208,7 +208,7 @@ func (SceneLight) Schema() core.ComponentSchema {
 		ID: 7, Name: "gfx.light", Version: 1,
 		Doc: "SceneLight is a point, spot or area light at the entity's world.global_transform. A spot light points down the entity's local -Z, and an area light faces it, its height along local +Y.",
 		Fields: []core.FieldSchema{
-			{ID: 1, Name: "type", Kind: core.KindUint, Class: core.Authored, Max: 4, HasMax: true, Doc: "Type is the [LightType]: point, spot, rectangle, disc or tube.", Enum: "point|spot|rect|disc|tube"},
+			{ID: 1, Name: "type", Kind: core.KindUint, Class: core.Authored, Max: 4, HasMax: true, Bits: 8, Doc: "Type is the [LightType]: point, spot, rectangle, disc or tube.", Enum: "point|spot|rect|disc|tube"},
 			{ID: 2, Name: "color", Kind: core.KindVec3, Class: core.Authored, Min: 0, HasMin: true, Doc: "Color is linear RGB.", Colour: true},
 			{ID: 3, Name: "intensity", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Doc: "Intensity multiplies Color; light falls off with the inverse square."},
 			{ID: 4, Name: "range", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Range is where the light fades to zero."},
@@ -219,12 +219,12 @@ func (SceneLight) Schema() core.ComponentSchema {
 			{ID: 9, Name: "height", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m"},
 			{ID: 10, Name: "two_sided", Kind: core.KindBool, Class: core.Authored, Doc: "TwoSided makes an area light glow on its back too."},
 			{ID: 11, Name: "profile", Kind: core.KindVec4, Class: core.Authored, Min: 0, HasMin: true, Max: 1, HasMax: true, Doc: "Profile gives four angular brightness samples. Zero leaves the default distribution."},
-			{ID: 12, Name: "pattern", Kind: core.KindUint, Class: core.Authored, Min: 0, HasMin: true, Max: 65535, HasMax: true, Doc: "Pattern is a spot light's 4 by 4 projection mask, row-major from top left."},
+			{ID: 12, Name: "pattern", Kind: core.KindUint, Class: core.Authored, Min: 0, HasMin: true, Max: 65535, HasMax: true, Bits: 32, Doc: "Pattern is a spot light's 4 by 4 projection mask, row-major from top left."},
 			{ID: 13, Name: "volumetric", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 16, HasMax: true, Doc: "Volumetric controls the strength of local light scattering in fog."},
 			{ID: 14, Name: "temperature", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 25000, HasMax: true, Unit: "K", Doc: "Temperature tints Color by a colour temperature ([KelvinRGB]) without"},
-			{ID: 15, Name: "channels", Kind: core.KindUint, Class: core.Authored, Doc: "Channels are the light channels it lights, one per bit; 0 is every"},
-			{ID: 16, Name: "image", Kind: core.KindUint, Class: core.Authored, Max: 63, HasMax: true, Doc: "Image is the picture it sends out, counted from 1 in the renderer's"},
-			{ID: 17, Name: "projector", Kind: core.KindUint, Class: core.Authored, Max: 64, HasMax: true, Doc: "Projector is its scalar distribution, counted from 1 in the"},
+			{ID: 15, Name: "channels", Kind: core.KindUint, Class: core.Authored, Bits: 8, Doc: "Channels are the light channels it lights, one per bit; 0 is every"},
+			{ID: 16, Name: "image", Kind: core.KindUint, Class: core.Authored, Max: 63, HasMax: true, Bits: 8, Doc: "Image is the picture it sends out, counted from 1 in the renderer's"},
+			{ID: 17, Name: "projector", Kind: core.KindUint, Class: core.Authored, Max: 64, HasMax: true, Bits: 8, Doc: "Projector is its scalar distribution, counted from 1 in the"},
 		},
 	}
 }
@@ -279,7 +279,7 @@ func (c *SceneLight) SetField(id core.FieldID, v core.Value) error {
 		if v.Kind() != core.KindUint {
 			return core.KindMismatch("gfx.light", id, core.KindUint, v)
 		}
-		f := core.FieldSchema{ID: 1, Name: "type", Kind: core.KindUint, Class: core.Authored, Max: 4, HasMax: true, Enum: "point|spot|rect|disc|tube"}
+		f := core.FieldSchema{ID: 1, Name: "type", Kind: core.KindUint, Class: core.Authored, Max: 4, HasMax: true, Bits: 8, Enum: "point|spot|rect|disc|tube"}
 		if err := f.ValidateValue(v); err != nil {
 			return err
 		}
@@ -627,7 +627,7 @@ func (Sun) Schema() core.ComponentSchema {
 			{ID: 3, Name: "shadows", Kind: core.KindBool, Class: core.Authored, Doc: "Shadows turns on cascaded shadow maps."},
 			{ID: 4, Name: "shadow_distance", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "ShadowDistance is how far from the camera shadows reach; 0 is 40 m."},
 			{ID: 5, Name: "temperature", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 25000, HasMax: true, Unit: "K", Doc: "Temperature tints Color by a colour temperature ([KelvinRGB]) without"},
-			{ID: 6, Name: "channels", Kind: core.KindUint, Class: core.Authored, Doc: "Channels are the light channels it lights, one per bit; 0 is every"},
+			{ID: 6, Name: "channels", Kind: core.KindUint, Class: core.Authored, Bits: 8, Doc: "Channels are the light channels it lights, one per bit; 0 is every"},
 			{ID: 7, Name: "moon", Kind: core.KindBool, Class: core.Authored, Doc: "Moon makes it the world's second directional light, for a moon beside"},
 		},
 	}
@@ -792,7 +792,7 @@ func (SceneFog) Schema() core.ComponentSchema {
 			{ID: 8, Name: "sun_shafts", Kind: core.KindVec3, Class: core.Authored, Min: 0, HasMin: true, Doc: "SunShafts adds linear RGB god rays in volumetric fog. Requires a shadow-casting sun.", Colour: true},
 			{ID: 9, Name: "sun_shaft_distance", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "SunShaftDistance fades out the rays by this depth. Zero uses the last shadow cascade."},
 			{ID: 10, Name: "distance", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Distance limits volumetric integration. Zero uses 200 metres."},
-			{ID: 11, Name: "steps", Kind: core.KindUint, Class: core.Authored, Max: 48, HasMax: true, Doc: "Steps sets the volumetric sample count. Zero uses 12."},
+			{ID: 11, Name: "steps", Kind: core.KindUint, Class: core.Authored, Max: 48, HasMax: true, Bits: 8, Doc: "Steps sets the volumetric sample count. Zero uses 12."},
 			{ID: 12, Name: "anisotropy", Kind: core.KindFloat32, Class: core.Authored, Min: -0.9, HasMin: true, Max: 0.9, HasMax: true, Doc: "Anisotropy controls directional scattering. Positive values favour looking towards the sun."},
 		},
 	}
@@ -1011,7 +1011,7 @@ func (SceneDecal) Schema() core.ComponentSchema {
 			{ID: 2, Name: "size", Kind: core.KindVec3, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Size is the box: width, height and depth."},
 			{ID: 3, Name: "color", Kind: core.KindVec4, Class: core.Authored, Min: 0, HasMin: true, Doc: "Color is linear RGBA and multiplies the material's base colour.", Colour: true},
 			{ID: 4, Name: "max_angle", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1.5707964, HasMax: true, Unit: "rad", Doc: "MaxAngle is how far a surface may turn away from the projector; 0 is"},
-			{ID: 5, Name: "order", Kind: core.KindInt, Class: core.Authored, Doc: "Order sorts overlapping decals; higher ones cover lower ones."},
+			{ID: 5, Name: "order", Kind: core.KindInt, Class: core.Authored, Bits: 32, Doc: "Order sorts overlapping decals; higher ones cover lower ones."},
 		},
 	}
 }
@@ -1444,7 +1444,7 @@ func (SceneLens) Schema() core.ComponentSchema {
 			{ID: 11, Name: "max_motion_pixels", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 64, HasMax: true},
 			{ID: 12, Name: "motion_start", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m"},
 			{ID: 13, Name: "defocus_pixels", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 12, HasMax: true},
-			{ID: 14, Name: "sample_pairs", Kind: core.KindUint, Class: core.Authored, Min: 0, HasMin: true, Max: 8, HasMax: true},
+			{ID: 14, Name: "sample_pairs", Kind: core.KindUint, Class: core.Authored, Min: 0, HasMin: true, Max: 8, HasMax: true, Bits: 32},
 			{ID: 15, Name: "contrast", Kind: core.KindFloat32, Class: core.Authored, Min: -1, HasMin: true, Max: 1, HasMax: true},
 			{ID: 16, Name: "vibrance", Kind: core.KindFloat32, Class: core.Authored, Min: -1, HasMin: true, Max: 1, HasMax: true},
 			{ID: 17, Name: "skin_diffusion", Kind: core.KindBool, Class: core.Authored},
@@ -1924,7 +1924,7 @@ func (ScenePortal) Schema() core.ComponentSchema {
 			{ID: 6, Name: "roughness", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1, HasMax: true},
 			{ID: 7, Name: "fresnel", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1, HasMax: true},
 			{ID: 8, Name: "fallback", Kind: core.KindVec3, Class: core.Authored, Min: 0, HasMin: true, Colour: true},
-			{ID: 9, Name: "depth", Kind: core.KindUint, Class: core.Authored},
+			{ID: 9, Name: "depth", Kind: core.KindUint, Class: core.Authored, Bits: 8},
 			{ID: 10, Name: "resolution", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 2, HasMax: true},
 			{ID: 11, Name: "range", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m"},
 		},
@@ -2129,8 +2129,8 @@ func (SceneScreen) Schema() core.ComponentSchema {
 		Doc: "SceneScreen shows what a camera sees on the gfx.mesh_instance of the same entity, in place of its material: a security monitor, a rear-view mirror. It needs a renderer with [ViewTextures].",
 		Fields: []core.FieldSchema{
 			{ID: 1, Name: "camera", Kind: core.KindUUID, Class: core.Authored, Doc: "Camera is the entity whose gfx.camera to show.", Reference: "entity"},
-			{ID: 2, Name: "width", Kind: core.KindUint, Class: core.Authored, Max: 4096, HasMax: true, Doc: "Width and Height are the picture's size in pixels."},
-			{ID: 3, Name: "height", Kind: core.KindUint, Class: core.Authored, Max: 4096, HasMax: true},
+			{ID: 2, Name: "width", Kind: core.KindUint, Class: core.Authored, Max: 4096, HasMax: true, Bits: 32, Doc: "Width and Height are the picture's size in pixels."},
+			{ID: 3, Name: "height", Kind: core.KindUint, Class: core.Authored, Max: 4096, HasMax: true, Bits: 32},
 			{ID: 4, Name: "interval", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "s", Doc: "Interval is the least time between two pictures; 0 draws every frame."},
 			{ID: 5, Name: "brightness", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Doc: "Brightness is how bright a white pixel glows."},
 		},
@@ -2272,7 +2272,7 @@ func (SceneVideo) Schema() core.ComponentSchema {
 			{ID: 4, Name: "speed", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 16, HasMax: true, Doc: "Speed multiplies time."},
 			{ID: 5, Name: "start", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "s", Doc: "Start is where in the film it begins. A change jumps there."},
 			{ID: 6, Name: "brightness", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Doc: "Brightness is how bright a white pixel glows."},
-			{ID: 7, Name: "image", Kind: core.KindUint, Class: core.Authored, Max: 63, HasMax: true, Doc: "Image also shows the film in one of the renderer's light images,"},
+			{ID: 7, Name: "image", Kind: core.KindUint, Class: core.Authored, Max: 63, HasMax: true, Bits: 8, Doc: "Image also shows the film in one of the renderer's light images,"},
 		},
 	}
 }
@@ -2426,7 +2426,7 @@ func (SceneFogVolume) Schema() core.ComponentSchema {
 		ID: 30, Name: "gfx.fog_volume", Version: 1,
 		Doc: "SceneFogVolume is a [FogVolume] around the entity's world.global_transform.",
 		Fields: []core.FieldSchema{
-			{ID: 1, Name: "shape", Kind: core.KindUint, Class: core.Authored, Max: 2, HasMax: true, Doc: "Shape is 0 for a box, 1 for an ellipsoid and 2 for an upright cylinder."},
+			{ID: 1, Name: "shape", Kind: core.KindUint, Class: core.Authored, Max: 2, HasMax: true, Bits: 8, Doc: "Shape is 0 for a box, 1 for an ellipsoid and 2 for an upright cylinder."},
 			{ID: 2, Name: "size", Kind: core.KindVec3, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Size is its width, height and depth, times the entity's scale."},
 			{ID: 3, Name: "color", Kind: core.KindVec3, Class: core.Authored, Min: 0, HasMin: true, Max: 1, HasMax: true, Doc: "Color is the share of the light it scatters, and Density the", Colour: true},
 			{ID: 4, Name: "density", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "1/m"},
@@ -4527,7 +4527,7 @@ func (ScenePostVolume) Schema() core.ComponentSchema {
 			{ID: 2, Name: "radius", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m"},
 			{ID: 3, Name: "blend", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Blend is over how far outside the look fades, Weight its strength and"},
 			{ID: 4, Name: "weight", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Max: 1, HasMax: true},
-			{ID: 5, Name: "priority", Kind: core.KindInt, Class: core.Authored},
+			{ID: 5, Name: "priority", Kind: core.KindInt, Class: core.Authored, Bits: 32},
 			{ID: 6, Name: "exposure", Kind: core.KindFloat32, Class: core.Authored, Min: -8, HasMin: true, Max: 8, HasMax: true},
 			{ID: 7, Name: "warmth", Kind: core.KindFloat32, Class: core.Authored, Min: -1, HasMin: true, Max: 1, HasMax: true},
 			{ID: 8, Name: "tint", Kind: core.KindFloat32, Class: core.Authored, Min: -1, HasMin: true, Max: 1, HasMax: true},
@@ -5229,7 +5229,7 @@ func (SceneHeatHaze) Schema() core.ComponentSchema {
 		ID: 51, Name: "gfx.heat_haze", Version: 1,
 		Doc: "SceneHeatHaze is a [HeatVolume] around the entity's world.global_transform: hot air that shimmers.",
 		Fields: []core.FieldSchema{
-			{ID: 1, Name: "shape", Kind: core.KindUint, Class: core.Authored, Max: 2, HasMax: true, Doc: "Shape is 0 for a box, 1 for an ellipsoid and 2 for an upright cylinder."},
+			{ID: 1, Name: "shape", Kind: core.KindUint, Class: core.Authored, Max: 2, HasMax: true, Bits: 8, Doc: "Shape is 0 for a box, 1 for an ellipsoid and 2 for an upright cylinder."},
 			{ID: 2, Name: "size", Kind: core.KindVec3, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Size is its width, height and depth, times the entity's scale."},
 			{ID: 3, Name: "strength", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Doc: "Strength is 1 for the air above a fire and 0.2 for that above asphalt."},
 			{ID: 4, Name: "ripple", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "Ripple is how wide the ripples are, and Flow how fast they move."},

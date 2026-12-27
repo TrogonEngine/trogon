@@ -284,6 +284,20 @@ func (v Value) numbers(fn func(float64) bool) bool {
 	return n > 0
 }
 
+// fits reports whether an integer v fits in bits bits, where 0 means 64. A
+// value of another kind always does.
+func (v Value) fits(bits uint8) bool {
+	switch {
+	case bits == 0:
+	case v.kind == KindInt:
+		s := 64 - bits
+		return v.Int()<<s>>s == v.Int()
+	case v.kind == KindUint:
+		return v.Uint()>>bits == 0
+	}
+	return true
+}
+
 // canonical returns v with every float in canonical form: each NaN becomes
 // the one quiet NaN and -0 becomes +0. The serializers and the state hasher
 // use this form, so values that differ only in those bits hash and encode

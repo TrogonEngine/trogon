@@ -105,6 +105,9 @@ func (f *field) schemaLit(docs bool) string {
 	if s.HasMax {
 		fmt.Fprintf(&b, ", Max: %s, HasMax: true", floatLit(s.Max))
 	}
+	if s.Bits != 0 {
+		fmt.Fprintf(&b, ", Bits: %d", s.Bits)
+	}
 	if docs && s.Unit != "" {
 		fmt.Fprintf(&b, ", Unit: %q", s.Unit)
 	}

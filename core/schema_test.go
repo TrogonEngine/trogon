@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -191,6 +192,50 @@ func TestFloat32Limits(t *testing.T) {
 
 // TestFingerprint checks that the fingerprint follows the persisted layout
 // only: derived fields, docs, units and ranges do not change it.
+// TestIntegerWidth: a value that does not fit the Go field is refused by the
+// schema, before anything writes it, and agents can read the limit.
+func TestIntegerWidth(t *testing.T) {
+	field := func(k core.ValueKind, bits uint8) core.FieldSchema {
+		return core.FieldSchema{ID: 1, Name: "n", Kind: k, Class: core.Authored, Bits: bits}
+	}
+	for _, bits := range []uint8{8, 16, 32} {
+		u, i := field(core.KindUint, bits), field(core.KindInt, bits)
+		umax, imax := uint64(1)<<bits-1, int64(1)<<(bits-1)-1
+		if err := errors.Join(u.ValidateValue(core.UintValue(umax)), i.ValidateValue(core.IntValue(imax)), i.ValidateValue(core.IntValue(-imax-1))); err != nil {
+			t.Errorf("%d bits: %v", bits, err)
+		}
+		if u.ValidateValue(core.UintValue(umax+1)) == nil || i.ValidateValue(core.IntValue(imax+1)) == nil || i.ValidateValue(core.IntValue(-imax-2)) == nil {
+			t.Errorf("%d bits: a value that does not fit was accepted", bits)
+		}
+		for f, want := range map[*core.FieldSchema]string{
+			&u: fmt.Sprintf(`"minimum": 0, "maximum": %d`, umax),
+			&i: fmt.Sprintf(`"minimum": %d, "maximum": %d`, -imax-1, imax),
+		} {
+			var reg core.SchemaRegistry
+			if err := reg.Register(core.ComponentSchema{ID: 1, Name: "test.n", Version: 1, Fields: []core.FieldSchema{*f}}); err != nil {
+				t.Fatal(err)
+			}
+			out, err := reg.ExportJSONSchema()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if text := strings.Join(strings.Fields(string(out)), " "); !strings.Contains(text, want) {
+				t.Errorf("%d bits: the export lacks %s:\n%s", bits, want, out)
+			}
+		}
+	}
+	wide := field(core.KindUint, 0)
+	if err := wide.ValidateValue(core.UintValue(math.MaxUint64)); err != nil {
+		t.Error(err)
+	}
+	for _, f := range []core.FieldSchema{field(core.KindUint, 7), field(core.KindFloat32, 32)} {
+		var reg core.SchemaRegistry
+		if reg.Register(core.ComponentSchema{ID: 1, Name: "test.n", Version: 1, Fields: []core.FieldSchema{f}}) == nil {
+			t.Errorf("a %s field of %d bits was accepted", f.Kind, f.Bits)
+		}
+	}
+}
+
 func TestFingerprint(t *testing.T) {
 	base := bodySchema()
 	fp := base.Fingerprint()

@@ -133,6 +133,7 @@ type FieldSchema struct {
 	// bound counts as the float32 nearest to it.
 	Min, Max       float64
 	HasMin, HasMax bool
+	Bits           uint8  // integers only: the width of the Go field, 8, 16 or 32; 0 means 64
 	Unit           string // such as "m" or "rad"; informational
 	Doc            string // one line, for the inspector and agents
 	// Semantics refine the existing storage kind without changing the wire
@@ -284,6 +285,9 @@ func (s *ComponentSchema) validate() []error {
 		}
 		if (f.HasMin || f.HasMax) && (f.Kind == KindBool || f.Kind == KindUUID || f.Kind == KindText) {
 			bad("field %q: a %s field cannot have a range", f.Name, f.Kind)
+		}
+		if f.Bits != 0 && (f.Kind != KindInt && f.Kind != KindUint || f.Bits != 8 && f.Bits != 16 && f.Bits != 32) {
+			bad("field %q: a %s field cannot be %d bits wide", f.Name, f.Kind, f.Bits)
 		}
 		if f.HasMin && f.HasMax && f.Min > f.Max {
 			bad("field %q: min %g is above max %g", f.Name, f.Min, f.Max)
@@ -472,7 +476,7 @@ func (r *SchemaRegistry) Hash() uint64 {
 	return h
 }
 
-// ValidateValue checks kind, finiteness, range, enum values and flag bits
+// ValidateValue checks kind, finiteness, width, range, enum values and flag bits
 // using the same rules as the command bus. Resolving a reference target
 // also requires the world or asset catalog.
 func (f *FieldSchema) ValidateValue(v Value) error {
@@ -493,6 +497,9 @@ func (f *FieldSchema) checkValue(v Value) string {
 	}
 	if !v.finite() {
 		return "NaN or infinite value"
+	}
+	if !v.fits(f.Bits) {
+		return fmt.Sprintf("value %s does not fit in %d bits", v, f.Bits)
 	}
 	if v.kind == KindUint {
 		if f.Enum != "" && v.Uint() > uint64(strings.Count(f.Enum, "|")) {

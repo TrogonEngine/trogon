@@ -14,6 +14,7 @@
         "folder": {
           "type": "integer",
           "minimum": 0,
+          "maximum": 4294967295,
           "x-god3-id": 6,
           "x-god3-kind": "uint",
           "x-god3-class": "editor"
@@ -95,6 +96,7 @@
         "current": {
           "type": "integer",
           "minimum": 0,
+          "maximum": 32767,
           "x-god3-id": 1,
           "x-god3-kind": "int",
           "x-god3-class": "runtime"
@@ -102,6 +104,7 @@
         "max": {
           "type": "integer",
           "minimum": 1,
+          "maximum": 32767,
           "x-god3-id": 2,
           "x-god3-kind": "int",
           "x-god3-class": "authored"

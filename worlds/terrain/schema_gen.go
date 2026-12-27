@@ -33,15 +33,15 @@ func (Terrain) Schema() core.ComponentSchema {
 		Doc: "Terrain is the generated ground of a world, without an end on X and Z. A world has one: of several, that on the entity with the lowest stable ID counts. It lies in world space; the entity's own transform does not move it.",
 		Fields: []core.FieldSchema{
 			{ID: 1, Name: "seed", Kind: core.KindUint, Class: core.Authored, Doc: "Seed picks the terrain: the same seed and settings give the same one."},
-			{ID: 2, Name: "patch_size", Kind: core.KindInt, Class: core.Authored, Min: 2, HasMin: true, Max: 128, HasMax: true, Unit: "m", Doc: "PatchSize is the side of the squares the ground is made, drawn and"},
+			{ID: 2, Name: "patch_size", Kind: core.KindInt, Class: core.Authored, Min: 2, HasMin: true, Max: 128, HasMax: true, Bits: 32, Unit: "m", Doc: "PatchSize is the side of the squares the ground is made, drawn and"},
 			{ID: 3, Name: "view_distance", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "ViewDistance is how far from the camera ground is drawn, at most 32"},
 			{ID: 4, Name: "physics_distance", Kind: core.KindFloat32, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "PhysicsDistance is how far from every focus there is ground to stand"},
-			{ID: 5, Name: "layer", Kind: core.KindUint, Class: core.Authored, Doc: "Layer is the collision layers the ground is on.", Flags: "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|layer_9|layer_10|layer_11|layer_12|layer_13|layer_14|layer_15|layer_16|layer_17|layer_18|layer_19|layer_20|layer_21|layer_22|layer_23|layer_24|layer_25|layer_26|layer_27|layer_28|layer_29|layer_30|layer_31|layer_32"},
+			{ID: 5, Name: "layer", Kind: core.KindUint, Class: core.Authored, Bits: 32, Doc: "Layer is the collision layers the ground is on.", Flags: "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|layer_9|layer_10|layer_11|layer_12|layer_13|layer_14|layer_15|layer_16|layer_17|layer_18|layer_19|layer_20|layer_21|layer_22|layer_23|layer_24|layer_25|layer_26|layer_27|layer_28|layer_29|layer_30|layer_31|layer_32"},
 			{ID: 6, Name: "roads", Kind: core.KindBool, Class: core.Authored, Doc: "Roads joins a hub and landmarks near the origin by roads."},
-			{ID: 7, Name: "landmarks", Kind: core.KindInt, Class: core.Authored, Min: 1, HasMin: true, Doc: "Landmarks is how many landmarks the roads lead to from the hub."},
-			{ID: 8, Name: "prop_spacing", Kind: core.KindInt, Class: core.Authored, Min: 0, HasMin: true, Unit: "m", Doc: "PropSpacing spaces the trees on forest beside the roads; at 0 there"},
-			{ID: 9, Name: "path_z", Kind: core.KindInt, Class: core.Authored, Unit: "m", Doc: "PathZ is where a raised path runs along X, from end to end."},
-			{ID: 10, Name: "path_height", Kind: core.KindInt, Class: core.Authored, Min: 1, HasMin: true, Unit: "cm", Doc: "PathHeight is the height of that path."},
+			{ID: 7, Name: "landmarks", Kind: core.KindInt, Class: core.Authored, Min: 1, HasMin: true, Bits: 32, Doc: "Landmarks is how many landmarks the roads lead to from the hub."},
+			{ID: 8, Name: "prop_spacing", Kind: core.KindInt, Class: core.Authored, Min: 0, HasMin: true, Bits: 32, Unit: "m", Doc: "PropSpacing spaces the trees on forest beside the roads; at 0 there"},
+			{ID: 9, Name: "path_z", Kind: core.KindInt, Class: core.Authored, Bits: 32, Unit: "m", Doc: "PathZ is where a raised path runs along X, from end to end."},
+			{ID: 10, Name: "path_height", Kind: core.KindInt, Class: core.Authored, Min: 1, HasMin: true, Bits: 32, Unit: "cm", Doc: "PathHeight is the height of that path."},
 			{ID: 11, Name: "props", Kind: core.KindUint, Class: core.Runtime, Doc: "Props names the set of road props that was placed in the world, or is"},
 		},
 	}
@@ -113,7 +113,7 @@ func (c *Terrain) SetField(id core.FieldID, v core.Value) error {
 		if v.Kind() != core.KindUint {
 			return core.KindMismatch("worlds.terrain", id, core.KindUint, v)
 		}
-		f := core.FieldSchema{ID: 5, Name: "layer", Kind: core.KindUint, Class: core.Authored, Flags: "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|layer_9|layer_10|layer_11|layer_12|layer_13|layer_14|layer_15|layer_16|layer_17|layer_18|layer_19|layer_20|layer_21|layer_22|layer_23|layer_24|layer_25|layer_26|layer_27|layer_28|layer_29|layer_30|layer_31|layer_32"}
+		f := core.FieldSchema{ID: 5, Name: "layer", Kind: core.KindUint, Class: core.Authored, Bits: 32, Flags: "layer_1|layer_2|layer_3|layer_4|layer_5|layer_6|layer_7|layer_8|layer_9|layer_10|layer_11|layer_12|layer_13|layer_14|layer_15|layer_16|layer_17|layer_18|layer_19|layer_20|layer_21|layer_22|layer_23|layer_24|layer_25|layer_26|layer_27|layer_28|layer_29|layer_30|layer_31|layer_32"}
 		if err := f.ValidateValue(v); err != nil {
 			return err
 		}

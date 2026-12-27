@@ -287,7 +287,7 @@ func (Polygon) Schema() core.ComponentSchema {
 		Doc: "Polygon replaces a box's 2D footprint when enabled. List 3 to 8 strictly convex corners counterclockwise, in metres relative to the collider centre before scale and rotation. Positive Y points up.",
 		Fields: []core.FieldSchema{
 			{ID: 1, Name: "enabled", Kind: core.KindBool, Class: core.Authored},
-			{ID: 2, Name: "count", Kind: core.KindUint, Class: core.Authored, Min: 3, HasMin: true, Max: 8, HasMax: true},
+			{ID: 2, Name: "count", Kind: core.KindUint, Class: core.Authored, Min: 3, HasMin: true, Max: 8, HasMax: true, Bits: 8},
 			{ID: 3, Name: "p0", Kind: core.KindVec2, Class: core.Authored, Unit: "m"},
 			{ID: 4, Name: "p1", Kind: core.KindVec2, Class: core.Authored, Unit: "m"},
 			{ID: 5, Name: "p2", Kind: core.KindVec2, Class: core.Authored, Unit: "m"},

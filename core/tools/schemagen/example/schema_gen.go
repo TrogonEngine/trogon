@@ -37,10 +37,10 @@ func (Door) Schema() core.ComponentSchema {
 		Fields: []core.FieldSchema{
 			{ID: 1, Name: "position", Kind: core.KindVec3, Class: core.Authored, Unit: "m", Doc: "Position of the hinge."},
 			{ID: 2, Name: "rotation", Kind: core.KindQuat, Class: core.Authored, Min: -1, HasMin: true, Max: 1, HasMax: true},
-			{ID: 3, Name: "state", Kind: core.KindUint, Class: core.Runtime, Max: 2, HasMax: true},
+			{ID: 3, Name: "state", Kind: core.KindUint, Class: core.Runtime, Max: 2, HasMax: true, Bits: 8},
 			{ID: 4, Name: "open", Kind: core.KindFloat32, Class: core.Runtime, Min: 0, HasMin: true, Max: 1, HasMax: true, Doc: "Open is how far the door is open, from 0 to 1."},
 			{ID: 5, Name: "locked", Kind: core.KindBool, Class: core.Authored},
-			{ID: 6, Name: "folder", Kind: core.KindUint, Class: core.Editor},
+			{ID: 6, Name: "folder", Kind: core.KindUint, Class: core.Editor, Bits: 32},
 			{ID: 7, Name: "swing_radius", Kind: core.KindFloat32, Class: core.Derived, Unit: "m"},
 			{ID: 8, Name: "switch", Kind: core.KindUUID, Class: core.Authored, Doc: "the entity that opens it"},
 		},
@@ -214,8 +214,8 @@ func (Health) Schema() core.ComponentSchema {
 		ID: 2, Name: "example.health", Version: 1,
 		Doc: "Health is hit points.",
 		Fields: []core.FieldSchema{
-			{ID: 1, Name: "current", Kind: core.KindInt, Class: core.Runtime, Min: 0, HasMin: true},
-			{ID: 2, Name: "max", Kind: core.KindInt, Class: core.Authored, Min: 1, HasMin: true},
+			{ID: 1, Name: "current", Kind: core.KindInt, Class: core.Runtime, Min: 0, HasMin: true, Bits: 16},
+			{ID: 2, Name: "max", Kind: core.KindInt, Class: core.Authored, Min: 1, HasMin: true, Bits: 16},
 			{ID: 3, Name: "regen", Kind: core.KindFloat64, Class: core.Authored, Unit: "hp/s"},
 			{ID: 4, Name: "tint", Kind: core.KindVec4, Class: core.Editor, Min: 0, HasMin: true, Max: 1, HasMax: true},
 		},

@@ -441,27 +441,28 @@ func exprString(e ast.Expr) string {
 	return fmt.Sprintf("%T", e)
 }
 
-// intBounds holds the bounds of the integer types narrower than 64 bits.
-func intBounds(name string) (lo, hi string, kind core.ValueKind, ok bool) {
+// intBounds holds the bounds and the width of the integer types narrower than
+// 64 bits.
+func intBounds(name string) (lo, hi string, bits uint8, kind core.ValueKind, ok bool) {
 	switch name {
 	case "int8":
-		return "-128", "127", core.KindInt, true
+		return "-128", "127", 8, core.KindInt, true
 	case "int16":
-		return "-32768", "32767", core.KindInt, true
+		return "-32768", "32767", 16, core.KindInt, true
 	case "int32":
-		return "-2147483648", "2147483647", core.KindInt, true
+		return "-2147483648", "2147483647", 32, core.KindInt, true
 	case "int64":
-		return "", "", core.KindInt, true
+		return "", "", 0, core.KindInt, true
 	case "uint8", "byte":
-		return "", "255", core.KindUint, true
+		return "", "255", 8, core.KindUint, true
 	case "uint16":
-		return "", "65535", core.KindUint, true
+		return "", "65535", 16, core.KindUint, true
 	case "uint32":
-		return "", "4294967295", core.KindUint, true
+		return "", "4294967295", 32, core.KindUint, true
 	case "uint64":
-		return "", "", core.KindUint, true
+		return "", "", 0, core.KindUint, true
 	}
-	return "", "", 0, false
+	return "", "", 0, 0, false
 }
 
 // resolveType sets the field's kind and conversion from its Go type.
@@ -494,11 +495,12 @@ func resolveType(f *field, e ast.Expr, kindTag string, sc *scope) error {
 			case "string":
 				return fmt.Errorf("type string holds a pointer; use core.Text for a text field")
 			}
-			if lo, hi, k, ok := intBounds(t.Name); ok {
+			if lo, hi, bits, k, ok := intBounds(t.Name); ok {
 				f.base = map[core.ValueKind]string{core.KindInt: "int64", core.KindUint: "uint64"}[k]
 				f.lo, f.hi = lo, hi
-				if lo != "" || hi != "" {
+				if hi != "" {
 					f.conv = convInt
+					f.schema.Bits = bits
 				}
 				return setKind(k)
 			}
