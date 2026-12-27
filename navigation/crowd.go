@@ -37,9 +37,11 @@ type Agent struct {
 	// Acceleration bounds braking too, so a low value means a long stop.
 	Acceleration float64
 
-	Route   Trail   // shared, never written
-	Profile Profile // prices the way back when others push the agent off its route
-	Next    int     // the waypoint ahead
+	Route Trail // shared, never written
+	// Profile is what the route was planned with. It says what ground to keep
+	// off on the way, also when others pushed the agent off its route.
+	Profile Profile
+	Next    int // the waypoint ahead
 	State   AgentState
 	// Nearest is the least distance to the waypoint ahead so far, and
 	// Stalled the time since it last improved. Once Arrived, Nearest is how
@@ -164,6 +166,8 @@ type planner struct {
 	near, later  []neighbour
 	planes, work []halfPlane
 	way          search
+	rates        rates // of the agent whose turn it is
+	priced       bool  // ground differs for it
 }
 
 // body is the part of an agent that others see, from before the step.
@@ -634,6 +638,10 @@ func (c *planner) follow(g *Grid, dt float64, i int32, a *Agent, p *plan) Point 
 	if p.state != Moving && p.state != Stuck {
 		return Point{}
 	}
+	if c.priced = g.areas != nil; c.priced {
+		c.rates.resolve(g, a.Profile)
+		c.priced = !c.rates.even
+	}
 	last := len(points) - 1
 	hop := func() bool {
 		for _, h := range a.Route.Hops {
@@ -649,7 +657,8 @@ func (c *planner) follow(g *Grid, dt float64, i int32, a *Agent, p *plan) Point 
 		if p.next == b.gate && !b.admit || b.crossing(p.next) && away.len() > gateTolerance {
 			break
 		}
-		if !after.valid() || away.len() > turnIn && away.dot(after.sub(at)) <= 0 || !g.ClearLine(b.at, after) {
+		if !after.valid() || away.len() > turnIn && away.dot(after.sub(at)) <= 0 || !g.ClearLine(b.at, after) ||
+			away.len() > c.cfg.Tolerance && !c.spares(g, b.at, at, after) {
 			break
 		}
 		p.next++
@@ -659,6 +668,9 @@ func (c *planner) follow(g *Grid, dt float64, i int32, a *Agent, p *plan) Point 
 	d := target.sub(b.at)
 	l := d.len()
 	stop := p.next == last || hop()
+	if c.priced && !stop && l < turnIn+float64(b.speed*b.halt/2) && !c.spares(g, b.at, target, points[p.next+1]) {
+		stop = true // the corner has to be taken in full
+	}
 	if b.crossing(p.next) || p.next == b.gate {
 		stop = true
 		if p.next == b.gate {
@@ -686,7 +698,7 @@ func (c *planner) follow(g *Grid, dt float64, i int32, a *Agent, p *plan) Point 
 		return Point{}
 	}
 	left := l
-	if !g.ClearLine(b.at, target) {
+	if !c.clear(g, b.at, target) {
 		// Others pushed it off the route, around a corner.
 		if via, rest, ok := c.detour(g, b.at, target, a.Profile); ok {
 			d = via.sub(b.at)
@@ -719,10 +731,44 @@ func (c *planner) follow(g *Grid, dt float64, i int32, a *Agent, p *plan) Point 
 	return d.times(speed / l)
 }
 
+// spares reports whether an agent may leave out the waypoint via: straight
+// on it stays off forbidden ground and pays no more than by way of via.
+func (c *planner) spares(g *Grid, at, via, after Point) bool {
+	if !c.priced || !after.valid() {
+		return true
+	}
+	straight, ok := g.trace(at, after, &c.rates)
+	if !ok {
+		return false
+	}
+	first, ok1 := g.trace(at, via, &c.rates)
+	second, ok2 := g.trace(via, after, &c.rates)
+	return !ok1 || !ok2 || within(straight, first+second)
+}
+
+// clear is ClearLine for the agent whose turn it is: forbidden ground is in
+// the way too.
+func (c *planner) clear(g *Grid, a, b Point) bool {
+	if !g.ClearLine(a, b) {
+		return false
+	}
+	if !c.priced || !c.rates.closed {
+		return true
+	}
+	_, ok := g.trace(a, b, &c.rates)
+	return ok
+}
+
 // detour finds the way back to a waypoint out of sight, on foot: the first
-// bend and what remains from there. It only looks nearby. Beyond that the
-// agent gets Stuck, and the caller had better search again.
+// bend and what remains from there. From forbidden ground that is the way
+// off it. It only looks nearby. Beyond that the agent gets Stuck, and the
+// caller had better search again.
 func (c *planner) detour(g *Grid, at, target Point, p Profile) (Point, float64, bool) {
+	if start, ok := g.WayOut(at, p); !ok {
+		return Point{}, 0, false
+	} else if start != at.Cell() {
+		return start.Center(), target.sub(start.Center()).len(), true
+	}
 	s := &c.way
 	defer func() { s.g, s.q = Grid{}, Query{} }()
 	s.begin(*g, Query{Start: at.Cell(), Goal: target.Cell(), Profile: p, Limit: 256}, true)
@@ -733,7 +779,15 @@ func (c *planner) detour(g *Grid, at, target Point, p Profile) (Point, float64, 
 		return Point{}, 0, false
 	}
 	bend := len(s.route) - 1
-	for bend > 0 && g.ClearLine(at, g.cell(s.route[bend-1]).Center()) {
+	for bend > 0 {
+		next := s.route[bend-1]
+		if to := g.cell(next).Center(); !g.ClearLine(at, to) {
+			break
+		} else if c.priced {
+			if cost, ok := g.trace(at, to, &c.rates); !ok || !within(cost, float64(float64(s.get(next).cost)/stepUnit)) {
+				break
+			}
+		}
 		bend--
 	}
 	v := s.get(s.route[bend])
