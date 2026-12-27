@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -157,6 +158,28 @@ func TestRedactHandler(t *testing.T) {
 	h := core.NewRedactHandler(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	if h.Enabled(context.Background(), slog.LevelInfo) || !h.Enabled(context.Background(), slog.LevelError) {
 		t.Error("Enabled does not follow the wrapped handler")
+	}
+}
+
+type ptrErr struct{ msg string }
+
+func (e *ptrErr) Error() string { return e.msg }
+
+type badStringer struct{}
+
+func (badStringer) String() string { panic("lost token=" + agentTok) }
+
+// TestRedactHandlerPanics: a value whose own method panics is logged as the
+// handlers of slog do it, and does not end the program.
+func TestRedactHandlerPanics(t *testing.T) {
+	var buf bytes.Buffer
+	log := slog.New(core.NewRedactHandler(slog.NewTextHandler(&buf, nil)))
+	log.With("url", (*url.URL)(nil)).Info("m", "err", (*ptrErr)(nil), "bad", badStringer{})
+	out := buf.String()
+	for _, want := range []string{"url=<nil>", "err=<nil>", `bad="!PANIC: lost token=[REDACTED]"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the log lacks %s:\n%s", want, out)
+		}
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"strings"
 )
 
@@ -101,23 +102,39 @@ func (h *redactHandler) attr(a slog.Attr, secret bool) slog.Attr {
 		return slog.String(a.Key, Redact(v.String(), h.secrets...))
 	}
 	// KindAny: errors, Stringers, structs, byte slices.
-	var s string
-	switch x := v.Any().(type) {
-	case nil:
+	if v.Any() == nil {
 		return slog.Attr{Key: a.Key, Value: v}
-	case error:
-		s = x.Error()
-	case fmt.Stringer:
-		s = x.String()
-	case []byte:
-		s = string(x)
-	default:
-		s = fmt.Sprintf("%+v", x)
+	}
+	s, ok := anyText(v.Any())
+	if !ok {
+		return slog.String(a.Key, Redact(s, h.secrets...))
 	}
 	if red := Redact(s, h.secrets...); red != s {
 		return slog.String(a.Key, red)
 	}
 	return slog.Attr{Key: a.Key, Value: v}
+}
+
+// anyText formats x for a log. If its own method panics, as many do on a nil
+// pointer, ok is false and the text says so, as the handlers of slog do.
+func anyText(x any) (s string, ok bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			s, ok = fmt.Sprintf("!PANIC: %v", r), false
+			if v := reflect.ValueOf(x); v.Kind() == reflect.Pointer && v.IsNil() {
+				s = "<nil>"
+			}
+		}
+	}()
+	switch x := x.(type) {
+	case error:
+		return x.Error(), true
+	case fmt.Stringer:
+		return x.String(), true
+	case []byte:
+		return string(x), true
+	}
+	return fmt.Sprintf("%+v", x), true
 }
 
 // Redact returns s with its secrets replaced by [Redacted]: the exact
