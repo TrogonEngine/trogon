@@ -145,6 +145,10 @@ func TestRedactPersonal(t *testing.T) {
 		{"/home/ana/x and /home/ana", "/home/ana", "ana", "~/x and ~"},
 		{"user ana; banana; ana_b; ana.", "/home/ana", "ana", "user <user>; banana; ana_b; <user>."},
 		{"c:/Users/Al/x", "c:/Users/Al", "Al", "~/x"},
+		{`C:\Users\Al\x`, `C:\Users\Al`, "Al", `~\x`},
+		{`path="C:\\Users\\maria\\x.json"`, `C:\Users\maria`, "Maria Silva", `path="~\\x.json"`},
+		{"\tC:/Users/maria/game/main.go:12", `C:\Users\maria`, "Maria Silva", "\t~/game/main.go:12"},
+		{`C:\\Users\\Al\\x and C:/Users/Al`, `C:\Users\Al\`, "Al", `~\\x and ~`},
 		{"nothing", "", "", "nothing"},
 		{"/home/ana/", "/home/ana/", "", "~/"},
 	} {

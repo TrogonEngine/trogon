@@ -178,12 +178,19 @@ func userName(home string) string {
 
 // RedactPersonal replaces the home directory in s (as given and with
 // symlinks resolved) with "~", and the user name, where it stands as a
-// word of its own, with "<user>". Names shorter than three characters are
-// left alone: they would match too much.
+// word of its own, with "<user>". A Windows directory is also found with
+// slashes, as in a Go stack, and with doubled backslashes, as in a log.
+// Names shorter than three characters are left alone: they would match too
+// much.
 func RedactPersonal(s, home, user string) string {
 	homes := []string{home}
 	if real, err := filepath.EvalSymlinks(home); err == nil && real != home {
 		homes = append(homes, real)
+	}
+	for _, h := range homes {
+		if strings.Contains(h, `\`) {
+			homes = append(homes, strings.ReplaceAll(h, `\`, "/"), strings.ReplaceAll(h, `\`, `\\`))
+		}
 	}
 	slices.SortFunc(homes, func(a, b string) int { return cmp.Compare(len(b), len(a)) })
 	for _, h := range homes {
