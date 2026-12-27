@@ -64,7 +64,7 @@ The extra allocation covers all 16 volumes. It takes 864 KiB for addresses plus 
 
 ## Lighting history for moving smoke
 
-`render.Config.VolumeLightHistory` sets the maximum fraction of light carried from the previous simulation tick. Zero disables history. Try `-light-history 0.8` with the smoke demo. The solver saves the velocity after pressure projection, scaled to one tick in grid coordinates. A separate pass follows this displacement backwards and interpolates the previous lighting. The cache follows the volume handle when the packet order changes. Changes in density, temperature and illumination reduce trust in the old samples. A reset, skipped simulation tick or multiple views disable reuse.
+`render.Config.VolumeLightHistory` sets the maximum fraction of light carried from the previous simulation tick. Zero disables history. Try `-light-history 0.8` with the smoke demo. The solver saves the velocity after pressure projection, scaled to one tick in grid coordinates. A separate pass follows this displacement backwards and interpolates the previous lighting. The cache follows the volume handle when the packet order changes. Changes in density, temperature and illumination reduce trust in the old samples. A reset, skipped simulation tick or multiple views disable reuse. Further frames of the same tick keep its light, unless the lighting changes: local light by more than 8 %, or the share of sun and sky that arrives by more than 0.03.
 
 The history stores the base grid before additional scattering. It costs 2.53 MiB for sixteen 24³ grids plus eight bytes per voxel of simulated smoke. Static baked volumes have no motion field. A high weight can soften gradual lighting changes.
 

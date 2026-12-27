@@ -512,10 +512,16 @@ func (r *Renderer) preparePlumes(p *gfx.FramePacket) error {
 			s.pending[k] = smokeLighting{id: in.Volume, tick: v.tick}
 			e.Motion = [4]uint32{v.motion, 0, s.history + uint32(k)*3*plumeCells, math.Float32bits(r.cfg.VolumeLightHistory)}
 			for j, last := range s.previous {
-				if last.id == in.Volume && last.tick+1 == v.tick {
-					e.Motion[1] = s.history + uint32(j)*3*plumeCells
-					break
+				if last.id != in.Volume || last.tick+1 != v.tick && last.tick != v.tick {
+					continue
 				}
+				e.Motion[1] = s.history + uint32(j)*3*plumeCells
+				if last.tick == v.tick {
+					// The smoke has not moved since. Keep its light, or
+					// the noise would come through between two ticks.
+					e.Motion[0], e.Motion[3] = 0, math.Float32bits(1)
+				}
+				break
 			}
 		}
 		for a := range 3 {
