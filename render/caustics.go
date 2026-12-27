@@ -289,7 +289,12 @@ func (r *Renderer) pickCaustics(p *gfx.FramePacket, v *gfx.View, panorama bool, 
 	slices.SortStableFunc(c.casters, func(a, b causticCaster) int { return cmp.Compare(b.worth, a.worth) })
 	c.casters = c.casters[:min(len(c.casters), causticMaxCasters)]
 	r.splitCaustics(p, eye, &frustum, panorama)
+	// Light without shadows shines straight through a caster. Its focused light
+	// would come on top.
 	for i := range p.Lights[:min(len(p.Lights), pathMaxLights)] {
+		if !p.Lights[i].Shadows || r.opts.noShadows {
+			continue
+		}
 		worth := float32(0)
 		for _, o := range c.casters {
 			worth += c.pairWorth(p, causticLamp{index: i}, o)
@@ -307,7 +312,7 @@ func (r *Renderer) pickCaustics(p *gfx.FramePacket, v *gfx.View, panorama bool, 
 	}
 	slices.SortStableFunc(c.lamps, func(a, b causticLamp) int { return cmp.Compare(b.worth, a.worth) })
 	c.lamps = c.lamps[:min(len(c.lamps), causticMaxLamps)]
-	if sun := luminance(p.Sun.Color); sun > 0 && finite(sun) && p.Sun.Direction != (mgl32.Vec3{}) {
+	if sun := luminance(p.Sun.Color); sun > 0 && finite(sun) && r.sunShadows(p) {
 		c.lamps = append(c.lamps, causticLamp{-1, 0})
 	}
 	return len(c.lamps) > 0

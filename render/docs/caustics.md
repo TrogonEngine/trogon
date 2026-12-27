@@ -21,7 +21,9 @@ go run -tags trogon_rayquery ./cmd/rays -scene table -caustics 262144 -dispersio
 
 1. The renderer picks up to 24 casters: solid glass (`SolidGlass`) and metal with
    a roughness below 0.35, large ones near the eye first. With them come the sun
-   and up to four additional sources, ranked by estimated contribution.
+   and up to four additional sources, ranked by estimated contribution. A sun
+   or lamp without `Shadows` shines straight through casters, so it has no
+   caustics.
 2. A compute pass aims photons at each caster and follows them through up to ten
    faces, until they land on a surface that is neither. Brighter pairs of a
    light and a caster get more photons.
@@ -112,7 +114,7 @@ Zero photons disables the map. Use 256 to 1,048,576 photons in multiples
 of 64. The radius is in metres and defaults to 5 cm. A smaller radius
 sharpens the focus and needs more photons for a smooth result.
 
-The GPU traces photons from the sun and up to four additional sources. Local lights must cast shadows. The CPU groups the hits into world-space cells in launch order.
+The GPU traces photons from the sun and up to four additional sources. The sun and local lights must cast shadows. The CPU groups the hits into world-space cells in launch order.
 The GPU then looks them up at diffuse surfaces along camera paths, including
 surfaces visible through glass or in a reflection. Each photon contributes
 only to its receiving instance and compatible surface normals. Focused
