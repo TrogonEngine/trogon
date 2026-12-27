@@ -771,7 +771,10 @@ func (d *dynamics) keep(b *body, i int, old []manifold, with partner) {
 			}
 			if from != nil {
 				from.taken = true
-				c.normal, c.friction = from.normal, from.friction
+				c.normal = from.normal
+				if with.friction > 0 { // without, the solver has no cone to bring it back into
+					c.friction = from.friction
+				}
 			}
 		}
 	}
