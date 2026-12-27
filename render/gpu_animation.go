@@ -110,9 +110,11 @@ func (r *Renderer) SetPosePlayback(c *PoseClip, tracks []PoseTrack) error {
 		return nil
 	}
 	if c != a.clip || len(tracks) != len(a.tracks) {
+		// The old palettes go with the buffers. Other tracks of the same
+		// clip leave them in place as the previous pose.
 		a.free(r)
+		r.motion.finish(false)
 	}
-	r.motion.finish(false)
 	a.clip = c
 	a.tracks = append(a.tracks[:0], tracks...)
 	a.playing = c != nil && moving && (c.timed || !c.program && c.frames > 1)
