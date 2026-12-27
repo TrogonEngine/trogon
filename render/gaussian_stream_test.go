@@ -198,3 +198,84 @@ func TestGaussianPagePool(t *testing.T) {
 		t.Fatal("pool leak", err)
 	}
 }
+
+func gridSplats(n int, at mgl32.Vec3, opacity float32) []Gaussian {
+	c := make([]Gaussian, n)
+	for i := range c {
+		c[i] = Gaussian{Position: at.Add(mgl32.Vec3{(float32(i%64) - 31.5) * .02, (float32(i/64) - float32(n/128)) * .02, 0}), Scale: mgl32.Vec3{.012, .012, .01}, Color: mgl32.Vec4{.1, .8, .3, opacity}}
+	}
+	return c
+}
+
+func streamStage(t *testing.T) *stage {
+	t.Helper()
+	if testing.Short() || !gfx.Backend(os.Getenv("GOD3_GFX_BACKEND")).DesktopCompute() {
+		t.Skip("desktop GPU")
+	}
+	return newStage(t, 96, 96, Config{AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true})
+}
+
+// appendAt appends the pages seen from three metres in front of a point.
+func appendAt(t *testing.T, s *stage, stream *GaussianStream, at mgl32.Vec3) GaussianStreamStats {
+	t.Helper()
+	p := s.p
+	p.Billboards, p.GaussianSH = p.Billboards[:0], p.GaussianSH[:0]
+	p.Views[0].View = mgl32.LookAtV(at.Add(mgl32.Vec3{0, 0, 3}), at, mgl32.Vec3{0, 1, 0})
+	p.Frame++
+	stats, err := stream.Append(p)
+	if err != nil {
+		t.Fatal(err, stats)
+	}
+	return stats
+}
+
+// appendUntil waits for the reader until n pages are resident.
+func appendUntil(t *testing.T, s *stage, stream *GaussianStream, at mgl32.Vec3, n int) GaussianStreamStats {
+	t.Helper()
+	for range 400 {
+		if stats := appendAt(t, s, stream, at); stats.VisiblePages-stats.PreviewPages == n {
+			return stats
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("pages not available")
+	return GaussianStreamStats{}
+}
+
+// The sort buffers of a slot grow with the page in it.
+func TestGaussianSlotGrows(t *testing.T) {
+	var file bytes.Buffer
+	var pages []GaussianPage
+	for i, n := range []int{1088, 4096} {
+		at := mgl32.Vec3{100 * float32(i), 0, 0}
+		cloud := gridSplats(n, at, .8)
+		data, err := EncodeCompressedPLY(cloud)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pages = append(pages, GaussianPage{int64(file.Len()), len(data), at.Vec4(1.5), cloud[:1]})
+		file.Write(data)
+	}
+	show := func(order ...int) (lit int) {
+		s := streamStage(t)
+		stream, err := s.r.NewGaussianStream(bytes.NewReader(file.Bytes()), pages, uint64(pages[1].Size)*3/2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer stream.Close()
+		for _, i := range order {
+			appendUntil(t, s, stream, pages[i].Bounds.Vec3(), 1)
+			img := s.draw()
+			lit = 0
+			for j := 1; j < len(img.Pix); j += 4 {
+				if img.Pix[j] > 100 {
+					lit++
+				}
+			}
+		}
+		return lit
+	}
+	if want, got := show(1), show(0, 1); want < 1000 || got != want {
+		t.Errorf("the large page lights %d pixels after a small one and %d alone", got, want)
+	}
+}
