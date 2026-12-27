@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -68,6 +69,54 @@ func main(){
 }
 `
 
+// syncLog keeps what games say while they run.
+type syncLog struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (l *syncLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.Write(p)
+}
+
+func waitLog(t *testing.T, l *syncLog, want string) {
+	t.Helper()
+	for start := time.Now(); ; time.Sleep(5 * time.Millisecond) {
+		l.mu.Lock()
+		text := l.text.String()
+		l.mu.Unlock()
+		if strings.Contains(text, want) {
+			return
+		}
+		if time.Since(start) > 30*time.Second {
+			t.Fatalf("no %q in the log: %s", want, text)
+		}
+	}
+}
+
+// A game may load its level for longer than a frame can take.
+func TestSlowStart(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits for a slow game")
+	}
+	dir := fixture(t)
+	slow := strings.Replace(source, " a:=core", " time.Sleep(3500*time.Millisecond)\n a:=core", 1)
+	slow = strings.Replace(slow, ` "strconv"`, " \"strconv\"\n \"time\"", 1)
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(slow), 0600); err != nil {
+		t.Fatal(err)
+	}
+	g, img, _, err := launch(t.Context(), Config{Dir: dir, Project: t.TempDir()}, image.Pt(32, 24))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.close()
+	if img.Pix[0] != 11 {
+		t.Fatal(img.Pix[:4])
+	}
+}
+
 func TestLiveBuild(t *testing.T) {
 	dir := fixture(t)
 	project := t.TempDir()
@@ -83,7 +132,8 @@ func TestLiveBuild(t *testing.T) {
 	}
 	save(source)
 	size := image.Pt(32, 24)
-	cfg := Config{Dir: dir, Project: project, Scene: "example.scene"}
+	var log syncLog
+	cfg := Config{Dir: dir, Project: project, Scene: "example.scene", GameLog: &log}
 	if runtime.GOOS == "linux" {
 		cfg.MaxMemoryBytes = 2 << 30
 	}
@@ -125,10 +175,11 @@ func TestLiveBuild(t *testing.T) {
 	wait("rejected candidate", func(s Status, i *image.RGBA) bool {
 		return s.PID == first.PID && strings.Contains(s.Problem, "bad init") && i != nil
 	})
-	save("package main\nimport \"time\"\nfunc main(){time.Sleep(time.Minute)}")
-	wait("hung candidate", func(s Status, i *image.RGBA) bool {
-		return s.PID == first.PID && strings.Contains(s.Problem, "frame timeout") && i != nil && i.Pix[1] == 55
-	})
+	save("package main\nimport \"time\"\nfunc main(){println(\"loading\"); time.Sleep(time.Hour)}")
+	waitLog(t, &log, "loading")
+	if s := wait("hung candidate", func(s Status, i *image.RGBA) bool { return i != nil && i.Pix[1] == 55 }); s.PID != first.PID || !s.Building {
+		t.Fatalf("the old game must go on: %+v", s)
+	}
 	save(strings.Replace(source, "=11", "=22", 1))
 	second := wait("live swap", func(s Status, i *image.RGBA) bool {
 		return s.PID != first.PID && s.PID != 0 && i != nil && i.Pix[0] == 22 && i.Pix[1] == 55

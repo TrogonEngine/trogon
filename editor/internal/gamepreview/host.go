@@ -273,9 +273,30 @@ func (h *Host) build(ctx context.Context) {
 	h.status.Problem = ""
 	size := h.size
 	h.mu.Unlock()
-	g, first, status, err := launch(ctx, h.cfg, size)
+	var (
+		g      *game
+		first  *image.RGBA
+		status Status
+		err    error
+	)
+	try, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		g, first, status, err = launch(try, h.cfg, size)
+	}()
+	select {
+	case <-done:
+	case <-h.changed: // this program is old already, and may take long to start
+		cancel()
+		<-done
+		h.Rebuild()
+	}
 	if err != nil {
-		h.failed(err)
+		if len(h.changed) == 0 {
+			h.failed(err)
+		}
 		return
 	}
 	h.mu.Lock()

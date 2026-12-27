@@ -106,14 +106,11 @@ func launch(ctx context.Context, cfg Config, size image.Point) (*game, *image.RG
 		return nil, nil, status, err
 	}
 	g.cmd = cmd
-	// A scene can spend its first request compiling shaders and uploading
-	// materials. Cancelling Play must interrupt that request immediately.
+	// A game loads its level before the first request, and spends that one
+	// compiling shaders and uploading materials. Stopping Play or a newer
+	// save ends the wait at once.
 	cancelFirst := context.AfterFunc(ctx, func() { cmd.Process.Kill() })
-	startup := 3 * time.Second
-	if cfg.Snapshot != nil {
-		startup = 5 * time.Minute
-	}
-	first, workers, err := g.request(size, nil, nil, framepipe.Command{}, startup)
+	first, workers, err := g.request(size, nil, nil, framepipe.Command{}, 5*time.Minute)
 	cancelFirst()
 	status.Workers = workers
 	if err != nil {
