@@ -70,6 +70,7 @@ type Host struct {
 	held    []core.InputEvent
 	pointer *core.InputEvent
 	pads    [core.MaxPads]core.InputEvent // how each gamepad was connected
+	axes    []core.InputEvent             // the sticks and triggers that are not at rest
 	active  *game
 	command framepipe.Command
 	sending bool
@@ -210,7 +211,7 @@ func (h *Host) Input(ev core.InputEvent) {
 		h.pointer = &ev
 	case core.InputReset, core.InputFocus:
 		if ev.Kind == core.InputReset || ev.X == 0 {
-			h.held = nil
+			h.held, h.axes = nil, nil
 		}
 	case core.InputPress, core.InputRelease, core.InputTouchCancel:
 		for i, p := range h.held {
@@ -219,15 +220,20 @@ func (h *Host) Input(ev core.InputEvent) {
 				break
 			}
 		}
-		if ev.Kind == core.InputPress && len(h.held) < framepipe.MaxEvents-2-core.MaxPads {
+		if ev.Kind == core.InputPress && len(h.held) < framepipe.MaxEvents-2-core.MaxPads*(1+core.GamepadAxes) {
 			h.held = append(h.held, ev)
 		}
 	case core.InputConnect:
 		h.pads[max(ev.Pad, 1)-1] = ev
 	case core.InputDisconnect:
 		h.pads[max(ev.Pad, 1)-1] = core.InputEvent{}
-		h.held = slices.DeleteFunc(h.held, func(p core.InputEvent) bool { return p.Device == ev.Device && p.Pad == ev.Pad })
+		same := func(p core.InputEvent) bool { return p.Device == ev.Device && p.Pad == ev.Pad }
+		h.held, h.axes = slices.DeleteFunc(h.held, same), slices.DeleteFunc(h.axes, same)
 	case core.InputAxis:
+		h.axes = slices.DeleteFunc(h.axes, func(p core.InputEvent) bool { return p.Pad == ev.Pad && p.Code == ev.Code })
+		if ev.X != 0 && ev.Code < core.GamepadAxes {
+			h.axes = append(h.axes, ev)
+		}
 		// The sticks report by turns, also while the game is paused.
 		for i := len(h.pending) - 1; i >= 0 && h.pending[i].Kind == ev.Kind; i-- {
 			if p := &h.pending[i]; p.Pad == ev.Pad && p.Code == ev.Code {
@@ -257,7 +263,7 @@ func (h *Host) resync() {
 	if h.pointer != nil {
 		h.pending = append(h.pending, *h.pointer)
 	}
-	h.pending = append(h.pending, h.held...)
+	h.pending = append(append(h.pending, h.axes...), h.held...)
 }
 
 func (h *Host) failed(err error) {
