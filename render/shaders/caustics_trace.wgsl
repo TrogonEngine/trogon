@@ -113,10 +113,6 @@ fn cs_photons(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_i
         let q = sqrt(u.x) * sphere.w;
         o = sphere.xyz + (t * cos(6.2831853 * u.y) + cross(l, t) * sin(6.2831853 * u.y)) * q - d * (sphere.w * 1.01 + 0.001);
         light = ref_spectrum(radiation, basis) * (3.14159265 * sphere.w * sphere.w / f32(count));
-        // Another caster farther up the same beam already sends its
-        // transmitted photons through this one. Do not launch them twice.
-        let pairs = RefPairs(CAUSTIC_PAIRS + 2u, caustic_word(8u), 16u);
-        light *= ref_light_visibility(o, -d, RT_FAR, nm, basis, pairs, k);
         if sun {light*=cloud_visibility(o);}
         spread = sphere.w * sqrt(3.14159265 / f32(count));
     } else {
@@ -192,22 +188,44 @@ fn cs_photons(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_i
     var bent = false;
     var shells = 0u;
     var hops = 0u;
-    for (var step = 0u; step < CAUSTIC_FACES; step++) {
+    let channels = shadow_mask(k);
+    let opaque = (rt_coverage[0] & 1u) == 0u;
+    let pairs = RefPairs(CAUSTIC_PAIRS + 2u, caustic_word(8u), 16u);
+    // The straight way from the light to the caster starts here, or beyond
+    // the launch sphere for the sun and the sky.
+    var start = o;
+    var beyond_sphere = sun || sky;
+    // What the light passes straight takes none of the caster's faces.
+    for (var step = 0u; step < CAUSTIC_FACES + min(shells, 24u); step++) {
         let medium = media[depth];
         var h:Hit;
         // Openings consume distance, not a scattering event. Limit hops
         // across the entire path, even if a mirror lies between two doors.
         loop {
             h=ref_hit(o,d,vec2<u32>(ray,caustic_word(4u)),97u*step,medium);
-            if medium!=0u || frame.openings[0].tint.w==0.0 {break;}
-            let leg=ray_opening(o,d,h.t,hash2(vec2<u32>(ray,caustic_word(4u)),97u*step+13u*hops));
-            if leg.distance==0.0 {break;}
+            var leg=RayLeg(o,d,vec3<f32>(1.0),0.0,vec3<f32>(0.0));
+            if medium==0u && frame.openings[0].tint.w!=0.0 {
+                leg=ray_opening(o,d,h.t,hash2(vec2<u32>(ray,caustic_word(4u)),97u*step+13u*hops));
+            }
+            let opened=leg.distance!=0.0;
+            if step==shells && (opened || (h.hit && h.inst==caster)) && (beyond_sphere || !opaque) {
+                // The tint of panes on the way. Another caster there already
+                // sends its photons through this one: do not launch them twice.
+                let way=select(h.t,leg.distance,opened);
+                let margin=0.0001+0.00001*way;
+                let reach=select(dot(o-start,d)+way-2.0*margin,RT_FAR,beyond_sphere);
+                light*=ref_light_visibility(o+d*(way-margin),-d,reach,nm,basis,pairs,k);
+                if all(light<=vec3<f32>(0.0)) {return;}
+                beyond_sphere=false;
+            }
+            if !opened {break;}
             if hops==4u {return;}
             hops++;
             travelled+=leg.distance+0.001;
             light*=ref_spectrum(leg.gain,basis);
             o=leg.start;
             d=leg.direction;
+            start=o;
         }
         if beams && bent && medium==0u {
             // Keep the last free segment, including a ray that escapes
@@ -229,12 +247,20 @@ fn cs_photons(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_i
         }
         if (!h.hit) { return; }
         travelled += h.t;
-        if (!bent && ref_shadowless(h)) { // such as the bulb around a lamp
+        // Such as the bulb around a lamp, or what the light must not reach.
+        if (!bent && (ref_shadowless(h) || excluded_blocker(h, channels))) {
             o += d * past_hit(h.t);
             shells++;
             continue;
         }
-        if (step == shells && h.inst != caster) { return; }
+        if (step == shells && h.inst != caster) {
+            // Glass without photons of its own, such as a window pane, lets
+            // the light on to the caster.
+            if (ref_glass(h) == 0u || ref_mapped(pairs, k, h.inst)) { return; }
+            o += d * past_hit(h.t);
+            shells++;
+            continue;
+        }
         let pos = o + d * h.t;
         // Launch spheres overlap. Only the patch containing the first
         // interface owns this photon, even if it exits a different patch.
@@ -301,11 +327,7 @@ fn cs_photons(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_i
         }
         // Light that arrives straight is the lamps' own shading.
         if (!bent) { return; }
-        if (offline && !mesh && !sky && caustic_word(15u) == 0u) {
-            if (sun) {
-                if (!hit_shares(frame.light_extra.y)) { return; }
-            } else if (!hit_shares(u32(fract(rt_lights[k].direction_type.w * 4.0) * 256.0))) { return; }
-        }
+        if (!hit_shares(channels)) { return; }
         if (sun || sky) { spread = spread * 1.6; }
         else if mesh {spread=spread*travelled*1.6;}
         else {

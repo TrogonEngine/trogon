@@ -322,7 +322,7 @@ fn past_hit(t: f32) -> f32 {
 fn shadow_mask(light: u32) -> u32 {
     if light==0xffffffffu {return frame.light_extra.y;}
     if light==0xfffffffeu {return frame.light_extra.z & 255u;}
-    if light==0xfffffffcu {return 0u;} // sky photons
+    if light>=0xfffffffcu {return 0u;} // photons of the sky and of meshes
     return u32(fract(rt_lights[light].direction_type.w * 4.0) * 256.0);
 }
 
