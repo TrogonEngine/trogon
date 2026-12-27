@@ -308,6 +308,70 @@ func TestSlowSnapshot(t *testing.T) {
 	same(t, hashes, 0, 0, 1, 2)
 }
 
+// The host leaves when player 1 is just back from longer than the others keep
+// ticks. As the candidate it takes a snapshot from one of them, or drops out
+// if they have none. Either way the others go on.
+func TestCandidateLongAway(t *testing.T) {
+	for _, snapshots := range []bool{true, false} {
+		t.Run(fmt.Sprint("snapshots ", snapshots), func(t *testing.T) {
+			b, hashes := migrating(t, 4, netcode.Link{Delay: 20 * time.Millisecond})
+			b.snapshots(100<<10, netcode.CommandWindow, 0)
+			configure := b.configure
+			b.configure = func(p *player, cfg *online.Config) {
+				configure(p, cfg)
+				cfg.Migrate.Quorum = 2
+				if !snapshots {
+					cfg.SaveSnapshot, cfg.LoadSnapshot = nil, nil
+				}
+			}
+			b.tolerant = true
+			for i := range 4 {
+				b.start(i)
+			}
+			b.must(5 * time.Second)
+			one := b.players[1]
+			b.players[1] = nil
+			b.must(10 * time.Second)
+			at := b.players[0].s.Known()
+			b.players[0].end.Close()
+			b.players[0], b.players[1] = nil, one
+			b.must(15 * time.Second)
+			if snapshots {
+				b.plays(1, 2, 3)
+				same(t, hashes, at, 1, 2, 3)
+				b.settle(1, 2, 3)
+				return
+			}
+			if !errors.Is(b.failed[1], online.ErrHistoryExpired) {
+				t.Errorf("player 1: %v", b.failed[1])
+			}
+			b.plays(2, 3)
+			same(t, hashes, at, 2, 3)
+		})
+	}
+}
+
+// Player 2 has just joined with a snapshot, whose hash is of a tick that
+// player 1 has none of, when the host leaves. Player 1 does not wait for one.
+func TestHostLeavesAfterSnapshot(t *testing.T) {
+	for late := range 30 {
+		b, _ := migrating(t, 3, netcode.Link{Delay: 20 * time.Millisecond})
+		b.snapshots(8, netcode.CommandWindow, 100)
+		b.start(0)
+		b.start(1)
+		b.must(10*time.Second + time.Duration(late)*50*time.Millisecond)
+		two := b.start(2)
+		for !two.g.Connected(0) || two.g.Behind() > 0 {
+			b.must(b.frame)
+		}
+		b.must(100 * time.Millisecond)
+		b.players[0].end.Close()
+		b.players[0] = nil
+		b.must(5 * time.Second)
+		b.plays(1, 2)
+	}
+}
+
 // The migrations above on 20 more networks.
 func TestMigrationSeeds(t *testing.T) {
 	if testing.Short() {

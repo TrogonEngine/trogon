@@ -144,6 +144,7 @@ type Game struct {
 	waiting   bool            // a candidate told this guest to wait
 	pending   bool            // this guest waits for enough others to take over
 	pendingAt time.Duration   // since when
+	unhashed  bool            // the hashes of ticks it was handed are to come
 	out       []byte          // of a guest, for the bulk channel
 	quorate   bool            // the host had a quorum
 	lonely    time.Duration   // since when the host lacks one, or -1
@@ -166,6 +167,7 @@ type guest struct {
 	voted   bool          // its hello came, and it waits
 	pulling bool          // it sends the ticks this one lacks
 	pulled  []byte        // of them, not used yet
+	started bool          // to use them
 }
 
 // New joins a session to its endpoint. All commands of one tick have to fit a

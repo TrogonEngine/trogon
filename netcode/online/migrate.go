@@ -18,12 +18,14 @@ import (
 // each. The first one that has played and is reached becomes the candidate:
 // it holds the others that come, and waits until it has a Quorum, itself
 // included. A guest that knows ticks the candidate lacks hands them over
-// first, and the candidate simulates them. A guest whose last confirmed state
-// hash differs from the candidate's, or that knows ticks of a host after it
-// was replaced, is refused with ErrForked. Then the
-// candidate becomes the host: it decides from the tick after the last one any
-// of them knew, and welcomes them as it would after a reconnection. Ticks the
-// old host decided that none of them had are decided again.
+// first, and the candidate simulates them; a longer gap than the guest's
+// HistoryTicks starts with a snapshot, or without one the candidate's Tick
+// fails with ErrHistoryExpired and the others go on. A guest whose last
+// confirmed state hash differs from the candidate's, or that knows ticks of a
+// host after it was replaced, is refused with ErrForked. Then the candidate
+// becomes the host: it decides from the tick after the last one any of them
+// knew, and welcomes them as it would after a reconnection. Ticks the old
+// host decided that none of them had are decided again.
 //
 // A candidate tries the players before it in order. If one of them is a host
 // or a candidate too, it sends its guests there and follows: of two
@@ -83,7 +85,7 @@ const (
 	pendingFor  = 5  // Waits a candidate without quorum waits
 	answerWaits = 3  // Waits a candidate that is connected has to answer
 	maxLineage  = 64
-	maxPulled   = 1 << 20
+	pullHeader  = 8 + 4 // first tick, or 0; size of a snapshot before it
 )
 
 // epoch names a host. Each new one has a larger n; start is the last tick the
@@ -240,7 +242,12 @@ func (g *Game) migrate(ticks core.Ticks, now time.Duration) error {
 				*q = guest{}
 			}
 		case q.pulling:
-			if err := g.pull(q); err != nil {
+			err := g.pull(ticks, q)
+			if errors.Is(err, ErrHistoryExpired) {
+				g.closeGuests()
+				return err // the others go on without this one
+			}
+			if err != nil {
 				q.peer.Close()
 				*q = guest{}
 			}
@@ -366,13 +373,14 @@ func (g *Game) takeOver(now time.Duration) error {
 	if s.Tick() < s.Known() {
 		return nil // to follow first
 	}
+	if g.unhashed {
+		g.unhashed = false
+		return nil // compare takes them at the end of this tick
+	}
 	for p := range g.guests {
 		q := &g.guests[p]
 		if q.peer == nil || !q.voted || q.hello.id != g.id {
 			continue
-		}
-		if q.hello.last.Tick > g.lastHash().Tick {
-			return nil // the hashes to compare are on their way
 		}
 		if g.forked(q.hello) {
 			g.refuse(p, q)
@@ -385,15 +393,56 @@ func (g *Game) takeOver(now time.Duration) error {
 	return g.promote()
 }
 
-// pull takes ticks the candidate lacks from one who knows them.
-func (g *Game) pull(q *guest) error {
-	s := g.cfg.Session
+// readPulled reads what is handed over until limit bytes wait.
+func (q *guest) readPulled(limit int) {
 	var b [4096]byte
-	for n := q.peer.RecvBulk(b[:]); n > 0; n = q.peer.RecvBulk(b[:]) {
-		if q.pulled = append(q.pulled, b[:n]...); len(q.pulled) > maxPulled {
-			return errors.New("online: too much handed over")
+	for len(q.pulled) < limit {
+		n := q.peer.RecvBulk(b[:min(len(b), limit-len(q.pulled))])
+		if n == 0 {
+			return
+		}
+		q.pulled = append(q.pulled, b[:n]...)
+	}
+}
+
+// startPull reads what comes before the ticks: where they start, and a
+// snapshot if they do not go on from what this one knows.
+func (g *Game) startPull(ticks core.Ticks, q *guest) error {
+	if q.readPulled(pullHeader); len(q.pulled) < pullHeader {
+		return nil
+	}
+	from, size := binary.BigEndian.Uint64(q.pulled), binary.BigEndian.Uint32(q.pulled[8:])
+	switch {
+	case from == 0:
+		return ErrHistoryExpired
+	case size == 0 && from != g.cfg.Session.Known()+1:
+		return errors.New("online: handed over the wrong ticks")
+	case size != 0:
+		if err := g.checkSnapshot(from, size); err != nil {
+			return err
+		}
+		end := pullHeader + int(size)
+		if q.readPulled(end); len(q.pulled) < end {
+			return nil
+		}
+		if err := g.restore(ticks, from, q.pulled[pullHeader:end]); err != nil {
+			return err
 		}
 	}
+	q.started, q.pulled = true, nil
+	return nil
+}
+
+// pull takes ticks the candidate lacks from one who knows them.
+func (g *Game) pull(ticks core.Ticks, q *guest) error {
+	if !q.started {
+		if err := g.startPull(ticks, q); err != nil || !q.started {
+			return err
+		}
+		g.unhashed = true
+	}
+	s := g.cfg.Session
+	q.readPulled(readAhead)
 	rest := q.pulled
 	for s.Known() < q.hello.known {
 		commands, after, err := split(g.commands[:0], rest, g.players)
@@ -415,16 +464,22 @@ func (g *Game) pull(q *guest) error {
 	return nil
 }
 
-// handOver sends the ticks from one on to a candidate that lacks them.
-func (g *Game) handOver(from uint64) error {
-	known := g.cfg.Session.Known()
-	if from < g.history.first || from > known+1 || known >= g.history.end {
-		return fmt.Errorf("online: asked for ticks from %d, this one has %d to %d", from, g.history.first, g.history.end-1)
+// handOver sends the ticks from one on to a candidate that lacks them. Before
+// those that are left of a longer gap comes a snapshot; without one the
+// candidate hears that this one cannot help it.
+func (g *Game) handOver(from uint64) {
+	var snap []byte
+	if from < g.history.first {
+		if from, snap = g.snapshot(); snap == nil {
+			g.out = append(g.out, make([]byte, pullHeader)...)
+			return
+		}
 	}
-	for t := from; t <= known; t++ {
+	g.out = binary.BigEndian.AppendUint64(g.out, from)
+	g.out = append(binary.BigEndian.AppendUint32(g.out, uint32(len(snap))), snap...)
+	for t := from; t < g.history.end; t++ {
 		g.out = append(g.out, g.history.at(t)...)
 	}
-	return nil
 }
 
 // promote makes a candidate the host.
@@ -442,6 +497,15 @@ func (g *Game) promote() error {
 	}
 	g.candidate, g.quorate, g.lonely = g.cfg.Local, true, -1
 	return nil
+}
+
+// closeGuests ends the connections of all guests.
+func (g *Game) closeGuests() {
+	for p := range g.guests {
+		if q := &g.guests[p]; q.peer != nil {
+			q.peer.Close()
+		}
+	}
 }
 
 // quorum stops a host that has had too few players for too long.
@@ -463,11 +527,7 @@ func (g *Game) quorum(now time.Duration) error {
 	case g.lonely < 0:
 		g.lonely = now
 	case now-g.lonely >= time.Duration(g.players)*m.Wait: // time for them to come back
-		for p := range g.guests {
-			if q := &g.guests[p]; q.peer != nil {
-				q.peer.Close()
-			}
-		}
+		g.closeGuests()
 		g.err = ErrNoQuorum
 		return g.err
 	}
