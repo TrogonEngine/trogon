@@ -30,13 +30,16 @@ fn grade_scene(center: vec3<f32>, uv: vec2<f32>, glow: vec3<f32>, air: vec4<f32>
         let detail = clamp(center - neighbours * 0.25, vec3<f32>(-limit), vec3<f32>(limit));
         rgb += detail * (frame.bright_grade.w*focus);
     }
-    if (frame.balance.w > 0.0) {
+    if (frame.balance.w > 0.0 && focus > 0.0) {
         // Offset grows cubically toward the corners. The centre is fixed.
+        // Add what the offset changes in the scene itself: the pixel also has
+        // skin, lens blur and filtering that no tap has.
         let axis = (uv * 2.0 - 1.0) * frame.output_size.xy / length(frame.output_size.xy);
         let d = axis * dot(axis, axis) * frame.balance.w * frame.viewport.xy * frame.output_size.zw;
         let red = grade_tap(p + d, glow, air).r;
         let blue = grade_tap(p - d, glow, air).b;
-        rgb += vec3<f32>(red - center.r, 0.0, blue - center.b);
+        let here = grade_tap(p, glow, air);
+        rgb += vec3<f32>(red - here.r, 0.0, blue - here.b) * focus;
     }
 
     let luma = scene_luma();

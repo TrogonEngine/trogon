@@ -170,3 +170,68 @@ func TestPostProcessPrewarm(t *testing.T) {
 		}
 	}
 }
+
+// A tiny shift of red and blue moves nothing near the middle, whatever the
+// lens, the water or the skin did to the pixel before.
+func TestAberrationKeepsLens(t *testing.T) {
+	const w, h = 201, 101
+	for _, name := range []string{"defocus", "motion", "glare", "water", "skin"} {
+		s := newStage(t, w, h, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
+		// A bright half beside a dark one.
+		wall, material := s.mesh(solid()), s.unlit(mgl32.Vec4{1, 1, 1, 1})
+		if name == "skin" {
+			material = s.surface(gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: .5, Thickness: .2, Subsurface: mgl32.Vec3{.004, .002, .001}, Optics: gfx.MaterialOptics{UseDielectricF0: true}})
+			s.p.Views[0].Proj = gfx.PerspectiveReverseZ(.04, float32(w)/h, .01)
+			s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, 0, -1}, Color: mgl32.Vec3{.6, .6, .6}}
+		}
+		for i, v := range []float32{.6, .05} {
+			s.p.Instances = append(s.p.Instances, gfx.Instance{Mesh: wall, Material: material, Color: mgl32.Vec4{v, v, v, 1},
+				Transform: mgl32.Translate3D(float32(i-1)*2, -1, -1.1).Mul4(mgl32.Scale3D(2, 2, .1))})
+		}
+		v := &s.p.Views[0]
+		switch name {
+		case "defocus":
+			v.Lens = gfx.Lens{FocusDistance: .1, DefocusPixels: 10, SamplePairs: 8}
+		case "motion":
+			v.Lens = gfx.Lens{MotionBlur: 1, MaxMotionPixels: 40, SamplePairs: 8}
+		case "glare":
+			v.Optics.Glare = 1
+			s.p.Instances[0].Color = mgl32.Vec4{3, 3, 3, 1}
+		case "water":
+			s.p.Environment.Climate = gfx.Climate{Submerged: 1, WaterLevel: 5, Absorption: mgl32.Vec3{.35, .08, .03}, Inscatter: mgl32.Vec3{.01, .08, .1}}
+		case "skin":
+			v.Lens.SkinDiffusion = true
+		}
+		draw := func(p PostProcess) *image.NRGBA {
+			if err := s.r.SetPostProcess(p); err != nil {
+				t.Fatal(err)
+			}
+			s.draw()
+			if name == "motion" {
+				v.Lens.Origin[0] += .1
+				if err := s.r.Render(s.p); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return s.read()
+		}
+		// The warmth only switches the grading pass on in both.
+		plain, shifted := draw(PostProcess{Warmth: 1e-6}), draw(PostProcess{Warmth: 1e-6, Aberration: .01})
+		worst, at := 0, 0
+		for x := w/2 - 20; x <= w/2+20; x++ {
+			a, b := plain.NRGBAAt(x, h/2), shifted.NRGBAAt(x, h/2)
+			for _, d := range []int{int(a.R) - int(b.R), int(a.G) - int(b.G), int(a.B) - int(b.B)} {
+				if max(d, -d) > worst {
+					worst, at = max(d, -d), x
+				}
+			}
+		}
+		t.Logf("%s: at most %d, at %d: %v and %v", name, worst, at, plain.NRGBAAt(at, h/2), shifted.NRGBAAt(at, h/2))
+		if a, b := plain.NRGBAAt(w/2-1, h/2), plain.NRGBAAt(w/2-20, h/2); name != "water" && a == b {
+			t.Errorf("%s: the lens does nothing", name)
+		}
+		if worst > 3 {
+			t.Errorf("%s: aberration changes the middle by %d", name, worst)
+		}
+	}
+}
