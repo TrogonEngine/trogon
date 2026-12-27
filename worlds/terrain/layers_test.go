@@ -3,6 +3,7 @@ package terrain
 import (
 	"bytes"
 	"testing"
+	"time"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
@@ -139,5 +140,42 @@ func TestLiveTracksLeaveRoomForGround(t *testing.T) {
 	g.settle()
 	if n := len(g.p.draw.stale); n != 0 {
 		t.Errorf("%d patches lack their tracks", n)
+	}
+}
+
+// A track costs what it covers: half a minute of driving in one patch must
+// not make each new piece of track wait for all the others.
+func TestGroundStrokeCost(t *testing.T) {
+	w, err := worlds.New(worlds.DefaultConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	win, err := w.Window(42, 32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = win.Move(t.Context(), square(0, 0, 0), 0); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := win.Patch(procedural.Cell{})
+	g := CoastalGround()
+	bake := func() time.Duration {
+		best := time.Hour
+		for range 3 {
+			start := time.Now()
+			g.maps(p, procedural.Cell{}, 32, 42)
+			best = min(best, time.Since(start))
+		}
+		return best
+	}
+	bare := bake()
+	for i := range 1800 {
+		x := 2 + float32(i%280)*.1
+		g.Strokes = append(g.Strokes, Paint{From: mgl32.Vec2{x, 5}, To: mgl32.Vec2{x + .1, 5}, Radius: .2, Opacity: 1, Layer: 5})
+	}
+	// Testing every texel against every stroke takes several hundred times
+	// as long as the bare ground.
+	if tracks := bake(); tracks > 25*bare {
+		t.Errorf("%d strokes take %v, the bare ground %v", len(g.Strokes), tracks, bare)
 	}
 }
