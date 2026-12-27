@@ -46,6 +46,10 @@ type meshSetup struct {
 const (
 	maxPolyVerts = 6
 	maxCells     = 1 << 20
+
+	// snap is how far, in voxels, a length may miss a whole number by its
+	// rounding: 0.3 / 0.1 is a little less than 3.
+	snap = 1e-6
 )
 
 func (c MeshConfig) setup() (meshSetup, error) {
@@ -80,9 +84,9 @@ func (c MeshConfig) setup() (meshSetup, error) {
 	if int(st.tilesX)*int(st.tilesZ) > math.MaxUint16 {
 		return st, fmt.Errorf("%d by %d tiles is more than %d", st.tilesX, st.tilesZ, math.MaxUint16)
 	}
-	st.height = int32(math.Ceil(c.AgentHeight / st.ch))
-	st.climb = int32(math.Floor(c.MaxClimb / st.ch))
-	st.radius = int32(math.Ceil(c.AgentRadius / st.cs))
+	st.height = int32(math.Ceil(c.AgentHeight/st.ch - snap))
+	st.climb = int32(math.Floor(c.MaxClimb/st.ch + snap))
+	st.radius = int32(math.Ceil(c.AgentRadius/st.cs - snap))
 	st.border = st.radius + 3
 	cos := exact.Cos(c.MaxSlope)
 	st.cos2 = float64(cos * cos)
@@ -326,7 +330,7 @@ func (st *meshSetup) raster(work *bakeWork, solids []preparedSolid, ox, oz, w, d
 	for si := range solids {
 		s := &solids[si]
 		if s.max.X < float64(hf.ox) || s.min.X > float64(hf.ox+hf.w) || s.max.Z < float64(hf.oz) || s.min.Z > float64(hf.oz+hf.d) ||
-			s.max.Y < 0 || s.min.Y > float64(hf.top) {
+			s.max.Y < -snap || s.min.Y > float64(hf.top) {
 			continue
 		}
 		switch s.mode {
@@ -338,15 +342,15 @@ func (st *meshSetup) raster(work *bakeWork, solids []preparedSolid, ox, oz, w, d
 					area = 0
 				}
 				hf.rasterize(t, func(col int32, ylo, yhi float64) {
-					if yhi < 0 || ylo > float64(hf.top) && s.mode == rasterSurface {
+					if yhi < -snap || ylo > float64(hf.top) && s.mode == rasterSurface {
 						return
 					}
-					smin := clampFloor(ylo, 0, hf.top)
+					smin := clampFloor(ylo+snap, 0, hf.top)
 					if s.mode == rasterGround {
 						smin = 0
 					}
-					smax, area := clampCeil(yhi, smin+1, hf.top+1), area
-					if yhi > float64(hf.top) {
+					smax, area := clampCeil(yhi-snap, smin+1, hf.top+1), area
+					if yhi > float64(hf.top)+snap {
 						smax, area = beyond, 0
 					}
 					hf.addSpan(col, smin, smax, area, st.climb)
@@ -362,10 +366,10 @@ func (st *meshSetup) raster(work *bakeWork, solids []preparedSolid, ox, oz, w, d
 				hf.rasterize(t, func(col int32, ylo, yhi float64) {
 					// A solid is as thick as it is: no layer is added
 					// to make a flat face one layer thick.
-					smin, smax := clampFloor(ylo, 0, hf.top), clampCeil(yhi, 0, hf.top+1)
+					smin, smax := clampFloor(ylo+snap, 0, hf.top), clampCeil(yhi-snap, 0, hf.top+1)
 					// Faces beyond the bounds count too: a wall higher than
 					// they are fills its column.
-					rises, starts := yhi >= 0, ylo <= float64(hf.top)
+					rises, starts := yhi >= -snap, ylo <= float64(hf.top)
 					c := &acc[col]
 					if stamp[col] != mark {
 						stamp[col] = mark

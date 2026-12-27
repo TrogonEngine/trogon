@@ -211,6 +211,29 @@ func TestMeshStep(t *testing.T) {
 	}
 }
 
+// A step as high as the climb is no wall, however the division by the cell
+// height rounds.
+func TestMeshStepOfClimb(t *testing.T) {
+	for _, c := range []struct{ climb, layer float64 }{{.3, .1}, {.3, .15}, {.4, .1}, {.6, .2}, {.35, .05}, {.7, .1}, {.35, .07}} {
+		for _, bottom := range []float64{-1, 0, -2.1} {
+			cfg := meshConfig(12)
+			cfg.MaxClimb, cfg.CellHeight, cfg.Bounds.Min.Y = c.climb, c.layer, math.Round(bottom/c.layer)*c.layer
+			m := bake(t, cfg, floor(12), box(vec{X: 9, Y: c.climb / 2, Z: 6}, vec{X: 3, Y: c.climb / 2, Z: 6}))
+			var q nav.MeshQuery
+			if p := q.Find(m, vec{X: 2, Z: 6}, vec{X: 10, Y: c.climb, Z: 6}); p.Partial {
+				t.Errorf("climb %v in layers of %v from %v: %v", c.climb, c.layer, cfg.Bounds.Min.Y, p.Reason)
+			}
+			if bottom == 0 {
+				continue // the floor fills the lowest layer, so steps on it count one less
+			}
+			m = bake(t, cfg, floor(12), box(vec{X: 9, Y: c.climb/2 + c.layer/2, Z: 6}, vec{X: 3, Y: c.climb/2 + c.layer/2, Z: 6}))
+			if p := q.Find(m, vec{X: 2, Z: 6}, vec{X: 10, Y: c.climb + c.layer, Z: 6}); !p.Partial {
+				t.Errorf("climb %v in layers of %v from %v: a layer more is no wall", c.climb, c.layer, cfg.Bounds.Min.Y)
+			}
+		}
+	}
+}
+
 // Walls block the way however far they reach beyond the bounds, and nobody
 // stands on a top above them.
 func TestMeshBeyondBounds(t *testing.T) {
