@@ -68,7 +68,8 @@ depth. Transparent history uses camera motion and checks depth and normal.
 
 Each layer costs eight bytes of history and an RGBA16F band per pixel.
 The count is limited by blended instance count, storage, texture height
-and compute dispatch limits. When memory is tight the front layers take
+and compute dispatch limits. When it changes, the accumulated light is
+kept. Layers nothing needs any more go after 120 frames. When memory is tight the front layers take
 priority. Extra layers and materials sampling a separate refraction snapshot
 keep their ambient light.
 
