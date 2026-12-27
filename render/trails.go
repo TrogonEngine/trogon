@@ -203,6 +203,11 @@ func (t *trailField) prepare(r *Renderer, p *gfx.FramePacket) error {
 		t.on = false
 		return nil
 	}
+	// Stamps that end below the last used one come from a new recorder. One
+	// that goes on repeats its last stamps at least.
+	if n := len(p.TrailStamps); n > 0 && p.TrailStamps[n-1].Serial < t.serial {
+		t.serial = 0
+	}
 	forget := !t.on || t.size != f.Size || t.reset != f.Reset
 	t.on, t.size, t.reset, t.origin = true, f.Size, f.Reset, f.Origin
 	cell := t.cell()

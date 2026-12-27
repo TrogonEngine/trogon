@@ -324,6 +324,30 @@ func TestTrailRimSinks(t *testing.T) {
 	}
 }
 
+// A new recorder counts from 1 again, on a renderer that has seen more.
+func TestTrailRecorderAnew(t *testing.T) {
+	s, draw := trailStage(t)
+	for level := range uint32(2) {
+		var rec TrailRecorder
+		for i := range 20 {
+			at := float64(i) / 60
+			rec.Move(&TrailSource{ID: 1, At: mgl32.Vec3{float32(i) * .1, 0, 0}, Half: mgl32.Vec2{.2}, Depth: .1}, at)
+			draw(func(p *gfx.FramePacket) {
+				p.Trails = gfx.TrailField{Size: 12, Seconds: at, Reset: level}
+				rec.Fill(p)
+			})
+		}
+		if h, _ := trailMap(t, s.r)(1, 0); h > -.09 {
+			t.Errorf("in level %d the track is %v deep", level, h)
+		}
+		version := s.r.trails.version
+		draw(rec.Fill)
+		if s.r.trails.version != version {
+			t.Errorf("in level %d stamps were used twice", level)
+		}
+	}
+}
+
 func TestTrailStreaming(t *testing.T) {
 	s := newStage(t, 64, 64, Config{TrailGrid: 128, TrailCacheBlocks: 32, DisableRayTracing: true})
 	needsCompute(t, s.r)
