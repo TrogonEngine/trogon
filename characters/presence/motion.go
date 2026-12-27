@@ -218,10 +218,19 @@ func (m *motion) done(ch *Character) bool {
 	return !ch.Again && ch.Moving == ch.Motion && !clip.Loop && ch.Moved >= uint64(clip.Duration)*anim.One
 }
 
+// unknown returns the motion a character asks for if there is none of that
+// name, and else 0.
+func (m *motion) unknown(ch *Character) core.Text {
+	if _, ok := m.clips[ch.Motion]; ok {
+		return 0
+	}
+	return ch.Motion
+}
+
 // err says what is wrong with the motion a character asks for.
 func (m *motion) err(ch *Character) error {
-	if _, ok := m.clips[ch.Motion]; ch.Motion != 0 && !ok {
-		return fmt.Errorf("unknown motion %q", ch.Motion)
+	if name := m.unknown(ch); name != 0 {
+		return fmt.Errorf("unknown motion %q", name)
 	}
 	return nil
 }

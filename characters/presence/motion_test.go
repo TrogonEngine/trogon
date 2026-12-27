@@ -293,6 +293,10 @@ func TestMotionPlaysOnce(t *testing.T) {
 	if !g.cast().MotionDone(charID(1)) || lean() != 0 {
 		t.Error("an unknown motion plays")
 	}
+	g.tick(5)
+	if got := strings.Count(g.log.String(), "unknown motion"); got != 1 {
+		t.Errorf("an unknown motion was logged %d times: %s", got, g.log)
+	}
 }
 
 // stepRig is a motion with a joint that each clip holds at an x of its own,

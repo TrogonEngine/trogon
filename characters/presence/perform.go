@@ -1,6 +1,7 @@
 package presence
 
 import (
+	"errors"
 	"math"
 	"time"
 	"uuid"
@@ -136,6 +137,7 @@ func (c *Cast) changed(jobs []job) bool {
 func (t *performer) step(c *Cast, j *job, rate int) *preset {
 	ch := &j.ch
 	pre, err := t.p.cat.preset(ch.Preset)
+	wrong := refusal{entity: j.id, preset: ch.Preset, script: ch.Script}
 	if pre == nil {
 		ch.Eyes, ch.Head = mgl32.Vec2{}, mgl32.Vec2{}
 	} else {
@@ -147,17 +149,18 @@ func (t *performer) step(c *Cast, j *job, rate int) *preset {
 		ch.Head = mgl32.Vec2{float32(t.face.Head.Yaw), float32(t.face.Head.Pitch)}
 		if m := pre.rig.motion; m != nil && !t.p.cfg.Still {
 			m.advance(ch, rate)
+			wrong.motion = m.unknown(ch)
 		}
 	}
-	if err != nil {
-		k := refusal{j.id, ch.Preset, ch.Script}
-		if !c.logged[k] {
-			if c.logged == nil {
-				c.logged = map[refusal]bool{}
-			}
-			c.logged[k] = true
-			t.p.cfg.Log.Error("character refused", "err", c.refuse(j.id, err))
+	if (err != nil || wrong.motion != 0) && !c.logged[wrong] {
+		if c.logged == nil {
+			c.logged = map[refusal]bool{}
 		}
+		c.logged[wrong] = true
+		if wrong.motion != 0 {
+			err = errors.Join(err, pre.rig.motion.err(ch))
+		}
+		t.p.cfg.Log.Error("character refused", "err", c.refuse(j.id, err))
 	}
 	return pre
 }
