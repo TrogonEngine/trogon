@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	projectcfg "github.com/trogonengine/trogon/editor/project"
+	"github.com/trogonengine/ui/screen"
 )
 
 // The names in a glTF are percent-encoded: they lead to the file, and a move
@@ -158,6 +159,68 @@ func TestMoveScreenPictures(t *testing.T) {
 	if g, err := Inspect(t.Context(), r); err != nil || len(g.Broken) != 0 || len(g.Consumers["menus/icons/rope.png"]) != 2 {
 		t.Error(g.Broken, g.Consumers, err)
 	}
+}
+
+// A screen uses another one of its folder as a widget, by the name of the file.
+func TestScreenForms(t *testing.T) {
+	r, _ := setup(t)
+	linkOK(t, r.MkdirAll("menus", 0o755))
+	linkOK(t, r.MkdirAll("ui", 0o755))
+	text := []byte("Text { text: \"hello\" }\n")
+	for _, name := range []string{"Card", "Botão", "Unused", "Old", "portrait", "gap"} {
+		linkOK(t, r.WriteFile("ui/"+name+".screen", text, 0o644))
+	}
+	// The toolkit has a Text, so this file is no form.
+	linkOK(t, r.WriteFile("ui/Text.screen", text, 0o644))
+	linkOK(t, r.WriteFile("ui/hud.screen", []byte(`Column {
+    gap: 4
+    Card {} // Unused {}
+    /* Old {
+    } it's "old */
+    Botão
+    {}
+    Text { text: "Unused {}"; when portrait and width < 720 { size: 12 } }
+    Column { Card { visible: true } }
+}
+`), 0o644))
+	load := func(name string) error {
+		_, err := screen.Load(name, screen.Options{Files: r.FS()})
+		return err
+	}
+	linkOK(t, load("ui/hud.screen"))
+	g, err := Inspect(t.Context(), r)
+	linkOK(t, errors.Join(err, g.Complete()))
+	for name, want := range map[string]int{"Card": 2, "Botão": 1, "Unused": 0, "Old": 0, "portrait": 0, "gap": 0, "Text": 0} {
+		file := "ui/" + name + ".screen"
+		if got := len(g.Consumers[file]); got != want || slices.Contains(g.Orphans, file) != (want == 0) {
+			t.Errorf("%s is used %d times, want %d", name, got, want)
+		}
+	}
+	if len(g.Broken) != 0 {
+		t.Error(g.Broken)
+	}
+
+	var by *UsedError
+	if _, err := TrashAll(t.Context(), r, []Item{{Path: "ui/Card.screen"}}, nil); !errors.As(err, &by) || by.By != "ui/hud.screen" {
+		t.Error("trashed a form that a screen uses:", err)
+	}
+	before := linksSnapshot(t, r)
+	for _, m := range []Moved{{"ui/hud.screen", "menus/hud.screen"}, {"ui/Card.screen", "menus/Card.screen"}, {"ui/Card.screen", "ui/Badge.screen"}} {
+		if _, err := ReviewMove(t.Context(), r, m.From, m.To); err == nil || !strings.Contains(err.Error(), "by its name") {
+			t.Error(m, err)
+		}
+		if err := MoveAll(t.Context(), r, []Moved{m}, nil, nil); err == nil || !strings.Contains(err.Error(), "by its name") {
+			t.Error(m, err)
+		}
+	}
+	if !maps.Equal(before, linksSnapshot(t, r)) {
+		t.Error("a refused move changed files")
+	}
+
+	// The screen itself can get another name, and all can go together.
+	linkOK(t, MoveAll(t.Context(), r, []Moved{{"ui/hud.screen", "ui/top.screen"}}, nil, nil))
+	linkOK(t, MoveAll(t.Context(), r, []Moved{{"ui/Card.screen", "menus/Card.screen"}, {"ui/top.screen", "menus/hud.screen"}, {"ui/Botão.screen", "menus/Botão.screen"}}, nil, nil))
+	linkOK(t, load("menus/hud.screen"))
 }
 
 // The screens of the example show all of its pictures.

@@ -58,8 +58,9 @@ func ReviewMove(ctx context.Context, root *os.Root, from, to string) (MovePlan, 
 	return work.MovePlan, nil
 }
 
-// apart refuses moves that part a screen from a picture it shows. A screen opens
-// only what is in its own folder and those below it.
+// apart refuses moves that part a screen from a picture it shows, or from a
+// screen it uses as a widget. A screen opens only pictures in its own folder and
+// those below it, and finds widgets by their names beside it.
 func apart(links []Binding, moves []Moved) error {
 	to := map[string]string{}
 	for _, m := range moves {
@@ -73,7 +74,14 @@ func apart(links []Binding, moves []Moved) error {
 		if !strings.EqualFold(path.Ext(l.From), ".screen") || !reaches(l.From, l.Target) {
 			continue
 		}
-		if !reaches(cmp.Or(to[l.From], l.From), cmp.Or(to[l.Target], l.Target)) {
+		from, target := cmp.Or(to[l.From], l.From), cmp.Or(to[l.Target], l.Target)
+		if l.form {
+			if target != path.Join(path.Dir(from), path.Base(l.Target)) {
+				return fmt.Errorf("%s uses %s by its name, from the same folder. Keep the name and move them together", l.From, path.Base(l.Target))
+			}
+			continue
+		}
+		if !reaches(from, target) {
 			return fmt.Errorf("%s shows %s, and a screen finds pictures only in its own folder. Move them together", l.From, path.Base(l.Target))
 		}
 	}
@@ -126,7 +134,7 @@ func planMove(ctx context.Context, root *os.Root, from, to string) (*moveWork, e
 		}
 		w.Links = append(w.Links, l)
 		docs[l.From] = true
-		if !l.GUID.IsZero() {
+		if !l.GUID.IsZero() || l.form {
 			continue
 		}
 		newFrom, newTarget := l.From, l.Target
