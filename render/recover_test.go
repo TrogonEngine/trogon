@@ -244,3 +244,69 @@ func TestSettingsSurviveDeviceLoss(t *testing.T) {
 	}
 	must(app.Frame(time.Second / 60))
 }
+
+// rebuildTimer is a device with frame times that can be rebuilt.
+type rebuildTimer struct{ delayedFrameTimer }
+
+func (d *rebuildTimer) Rebuild() error { return nil }
+
+// A lost device keeps the scale the player chose, not the one the frame
+// budget had lowered it to: when the load falls, the scale comes back.
+func TestDeviceLossKeepsChosenScale(t *testing.T) {
+	for _, chosen := range []float32{0, .875} {
+		d := &rebuildTimer{delayedFrameTimer{Device: null.New(null.Config{Features: gfx.FeatureTimestampQuery}), duration: 2 * frameBudget}}
+		rp := NewPlugin(Config{AdaptiveFrameBudget: frameBudget, ResolutionScale: chosen, NoBackgroundPrewarm: true, Logger: quietLogger()})
+		app := core.NewApp(&devicePlugin{dev: d}, rp)
+		if err := app.Start(); err != nil {
+			t.Fatal(err)
+		}
+		run := func(n int) {
+			t.Helper()
+			for range n {
+				if err := app.Frame(time.Second / 60); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := rp.Err(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := rp.Renderer().PrewarmBuiltins(); err != nil {
+			t.Fatal(err)
+		}
+		run(150)
+		lowered := rp.Renderer().AdaptiveStats().Scale
+		if lowered >= orOne(chosen) {
+			t.Fatalf("scale %v under load", lowered)
+		}
+		rp.DeviceLost()
+		run(1)
+		if err := rp.Renderer().PrewarmBuiltins(); err != nil {
+			t.Fatal(err)
+		}
+		d.duration = frameBudget / 20
+		run(600)
+		if got := rp.Renderer().AdaptiveStats().Scale; got != orOne(chosen) {
+			t.Errorf("chosen scale %v: %v long after the load fell", chosen, got)
+		}
+		if err := app.Shutdown(); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// The frame monitor's temporary scale is not a setting either.
+func TestClosedMonitorKeepsChosenScale(t *testing.T) {
+	r, dev := newRenderer(t, null.Config{}, Config{AntiAliasing: AAOff})
+	if err := r.SetFrameMonitor(MonitorConfig{History: 4, FrameBudget: frameBudget}); err != nil {
+		t.Fatal(err)
+	}
+	feedCost(t, r.monitor.quality.controller, 2*frameBudget, 40)
+	if r.sceneScale() >= 1 {
+		t.Fatal("the load did not lower the scale")
+	}
+	closeAll(t, r, dev)
+	if got := r.scaleOption(); got != 0 {
+		t.Errorf("the closed renderer has scale %v, want the preset's", got)
+	}
+}

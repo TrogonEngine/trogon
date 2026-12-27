@@ -2597,6 +2597,9 @@ func (r *Renderer) Close() error {
 		errs = append(errs, r.monitor.release(r))
 		r.monitor = nil
 	}
+	if r.adaptive != nil {
+		r.adaptive.controller.release()
+	}
 	if a := r.adaptive; a != nil && a.probes != nil {
 		_, _, err := a.probes(true)
 		errs = append(errs, err)

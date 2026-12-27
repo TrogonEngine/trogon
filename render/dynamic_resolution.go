@@ -52,6 +52,22 @@ func (r *Renderer) scaleOption() float32 {
 	return r.cfg.ResolutionScale
 }
 
+// chosen is the scale option without the controller's temporary scale.
+func (d *DynamicResolution) chosen() float32 {
+	if option := d.r.scaleOption(); option != d.applied {
+		return option
+	}
+	return d.ceiling
+}
+
+// release leaves the chosen scale in the options of a closed renderer, for
+// the renderer that replaces it.
+func (d *DynamicResolution) release() {
+	scale := d.chosen()
+	d.r.autoScale = scale == 0
+	d.r.cfg.ResolutionScale = orOne(scale)
+}
+
 func (d *DynamicResolution) reset(ceiling float32, cooldown int) {
 	d.ceiling, d.applied, d.preset = ceiling, d.r.scaleOption(), d.r.Preset()
 	d.cost, d.slow, d.fast, d.cooldown = 1, 0, 0, cooldown
