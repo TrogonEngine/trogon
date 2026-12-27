@@ -158,6 +158,7 @@ type game struct {
 	first   string // the scene that the game starts with
 	startup string // the screen that opens first
 	ui      *gameui.UI
+	events  []core.InputEvent // of the ticks since the screens last had input
 	last    time.Time
 	win     *window.Plugin
 	view    *scenerender.Plugin
@@ -167,7 +168,10 @@ func (*game) ID() string                  { return "starter.game" }
 func (*game) Requires() []core.Capability { return []core.Capability{world.Capability} }
 
 func (g *game) Build(a *core.App) error {
-	if err := a.AddSystem(core.PreUpdate, core.System{Name: "starter.input", ReadsRes: core.Types(core.T[*core.InputSnapshot]()), Run: g.input}); err != nil {
+	if err := a.AddSystem(core.FixedUpdate, core.System{Name: "starter.events", ReadsRes: core.Types(core.T[*core.InputSnapshot]()), Run: g.collect}); err != nil {
+		return err
+	}
+	if err := a.AddSystem(core.PreUpdate, core.System{Name: "starter.input", Run: g.input}); err != nil {
 		return err
 	}
 	if g.win != nil {

@@ -69,13 +69,22 @@ func (g *game) openScreens(a *core.App, startup string) error {
 // covered reports whether a screen has the input, and not the player.
 func (g *game) covered() bool { return g.ui != nil && g.ui.Top() != "" }
 
-func (g *game) input(ctx *core.SystemCtx) {
+// collect keeps the events of a tick for the screens. A frame can run several
+// ticks or none, while the snapshot only has the events of the last one.
+func (g *game) collect(ctx *core.SystemCtx) {
+	if g.ui != nil {
+		g.events = append(g.events, ctx.MustResource[*core.InputSnapshot]().Events()...)
+	}
+}
+
+func (g *game) input(*core.SystemCtx) {
 	if g.ui == nil {
 		return
 	}
-	for _, ev := range ctx.MustResource[*core.InputSnapshot]().Events() {
+	for _, ev := range g.events {
 		g.ui.Input(ev)
 	}
+	g.events = g.events[:0]
 	now := time.Now()
 	if !g.last.IsZero() {
 		g.ui.Step(now.Sub(g.last))
