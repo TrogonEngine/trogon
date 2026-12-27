@@ -7,7 +7,8 @@
 //	                                  the same, for players who reach this
 //	                                  machine under another address
 //	together -join INVITATION         play with the host; the same invitation
-//	                                  brings a player back who has left
+//	                                  brings a player back who has left, or
+//	                                  lets one in late, in the first 4.8 hours
 //	together ... -auto                walk by itself over the roads
 //	together ... -headless            without a window; implies -auto
 //	together ... -ticks 3600          quit at that tick and print its state
