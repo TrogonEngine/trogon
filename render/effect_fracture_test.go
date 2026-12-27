@@ -80,3 +80,28 @@ func TestVulkanEmitterFracture(t *testing.T) {
 		}
 	}
 }
+
+// The pieces of a mirrored object show their outer faces, as it did.
+func TestVulkanEmitterMirrored(t *testing.T) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("select Vulkan")
+	}
+	s, _ := newParityStage(t, 64, 64, Config{NoBackgroundPrewarm: true, DisableRayTracing: true, AntiAliasing: AAOff})
+	p, white := s.p, mgl32.Vec4{1, 1, 1, 1}
+	mesh, red, green := s.mesh(testscene.CubeMesh()), s.unlit(mgl32.Vec4{1, 0, 0, 1}), s.unlit(mgl32.Vec4{0, 1, 0, 1})
+	// Seen only when the near face of the red box is missing.
+	inner := gfx.Instance{Mesh: mesh, Material: green, Color: white, Transform: mgl32.Translate3D(0, 0, -5).Mul4(mgl32.Scale3D(.3, .3, .3))}
+	for _, x := range []float32{1, -1} {
+		f := gfx.Fracture{Parent: gfx.Instance{Mesh: mesh, Material: red, Color: white, Transform: mgl32.Translate3D(0, 0, -5).Mul4(mgl32.Scale3D(x, 1, 1))}, Pieces: []gfx.Fragment{{Mesh: mesh}}, Tick: 10, Lifetime: 60}
+		for _, tick := range []uint64{9, 10} {
+			p.Frame++
+			p.Tick, p.Instances, p.GPUEmitters = tick, []gfx.Instance{inner}, nil
+			if err := f.Append(p); err != nil {
+				t.Fatal(err)
+			}
+			if c := s.draw().NRGBAAt(32, 32); c.R < 150 || c.G > 50 {
+				t.Errorf("scale %v at tick %d: %v", x, tick, c)
+			}
+		}
+	}
+}
