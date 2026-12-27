@@ -117,7 +117,7 @@ if m, ok := watchers[i].Noticed(); ok {
 ```
 
 - Keep watchers, targets and listeners in ascending order of ID. Step returns an error otherwise.
-- Leave the layers of characters out of `Walls`, or an agent's own capsule blocks its eyes.
+- Leave the layers of characters out of `Walls`, or an agent's own capsule blocks its eyes. The collider of a target or of the source of a sound does not hide it, nor does the floor or wall that it lies on.
 - `Rays` limits the rays of a tick, 64 by default. Watchers take turns. With 1,000 watchers who all have a target in their cone, each gets a ray every 16 ticks, so notice and loss can come that much later. Watchers lose sight of a target as soon as it disappears, falls out of range or leaves the cone. Once the rays run out, only visible targets need these checks.
 - `Hearing.Emit` queues a sound. `Carry` is how many metres it is heard in the open, and `Ears.Through` the share of it that is left behind a wall. `sense.SoundOf` makes one from an audio command that the game plays anyway.
 - A listener keeps only the last noise. Copy what matters to the blackboard.

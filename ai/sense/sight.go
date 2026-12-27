@@ -143,7 +143,7 @@ func (s *Sight) watch(now uint64, space Caster, w *Watcher, targets []Target, pa
 		}
 		rays--
 		s.Next = pair + i + 1
-		if !open(space, w.Eye, t.At, far, s.eyes.Walls) {
+		if !open(space, w.Eye, t.At, far, s.eyes.Walls, t.ID) {
 			continue
 		}
 		at, known := w.find(t.ID)

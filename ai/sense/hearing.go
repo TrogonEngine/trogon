@@ -11,7 +11,7 @@ import (
 
 // Sound is something to hear.
 type Sound struct {
-	Source uuid.UUID // who made it; its own listener does not hear it
+	Source uuid.UUID // who made it; its own listener does not hear it, and its collider does not weaken it
 	At     mgl32.Vec3
 	// Carry is the loudness: how many metres away it is just heard in the
 	// open. About 5 for a step and 50 for a shot.
@@ -123,7 +123,7 @@ func (h *Hearing) Step(space Caster, listeners []Listener) error {
 					return nil
 				}
 				rays--
-				if !open(space, l.At, s.At, far, h.ears.Walls) {
+				if !open(space, l.At, s.At, far, h.ears.Walls, s.Source) {
 					carry *= h.ears.Through
 				}
 			}
