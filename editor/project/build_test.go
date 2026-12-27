@@ -6,8 +6,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 func TestBuild(t *testing.T) {
@@ -82,5 +84,22 @@ func TestBuild(t *testing.T) {
 	b.Out = filepath.Join(root, "scenes")
 	if _, err := b.Run(t.Context()); err == nil || !strings.Contains(err.Error(), "outside") {
 		t.Fatal(err)
+	}
+}
+
+// Folders of the Go tool stay out of a game, but not assets in folders with
+// the same names.
+func TestGameFilesKeepAssets(t *testing.T) {
+	files := fstest.MapFS{}
+	want := []string{"assets/node_modules/b.png", "assets/testdata/a.png", "assets/tree.png", "assets/vendor/rock.png", "screens/vendor/x.screen"}
+	for _, name := range append([]string{
+		"go.mod", "main.go", "main_test.go", "testdata/golden.png", "vendor/modules.txt", "vendor/example.test/x/x.png",
+		"web/package.json", "web/node_modules/x/x.js",
+	}, want...) {
+		files[name] = &fstest.MapFile{}
+	}
+	want = append(want, "web/package.json")
+	if got, err := gameFiles(files); err != nil || !slices.Equal(got, want) {
+		t.Fatal(got, err)
 	}
 }
