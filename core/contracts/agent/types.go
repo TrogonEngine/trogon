@@ -601,9 +601,9 @@ type DiagnosticsParams struct {
 // the prefab expansion of the scene the world was built from (blueprint
 // §15.7); the last from a keep_world reparent.
 const (
-	DiagOrphanOverride = "orphan_override" // an override whose entity, component or field is not in the prefab: kept, not applied
+	DiagOrphanOverride = "orphan_override" // an override whose entity, component or field is not in the prefab, or a parent that closes a loop: kept, not applied
 	DiagOrphanRemoval  = "orphan_removal"  // a removal of an entity the prefab no longer has
-	DiagRehomed        = "rehomed"         // an entity whose parent left the prefab, now under the instance root
+	DiagRehomed        = "rehomed"         // an entity whose parent left the prefab, now under the instance root or its parent
 	DiagShearResidual  = "shear_residual"  // a keep_world reparent a translate-rotate-scale could not hold exactly
 )
 
