@@ -808,8 +808,12 @@ func (r *Renderer) fitSlices(v *gfx.View, far float32, t *viewTargets) {
 		far = defaultShadowTo
 	}
 	far = max(far, near*2)
+	// The half width and height of the view at depth 1, or at every depth of
+	// an orthographic view.
 	tanX, tanY := 1/pr[0], 1/pr[5]
-	offX, offY := pr[8]*tanX, pr[9]*tanY // of a projection off its axis
+	// Of a projection off its axis: what grows with depth, and what does not.
+	offX, offY := pr[8]*tanX, pr[9]*tanY
+	shiftX, shiftY := pr[12]*tanX, pr[13]*tanY
 	invView := v.View.Inv()
 	size := float32(r.cfg.ShadowSize)
 	prev, start := near, near
@@ -826,8 +830,12 @@ func (r *Renderer) fitSlices(v *gfx.View, far float32, t *viewTargets) {
 			if k >= 4 {
 				d = split
 			}
+			spread := d
+			if pr[15] != 0 { // orthographic
+				spread = 1
+			}
 			sx, sy := float32(k&1*2-1), float32(k>>1&1*2-1)
-			w := invView.Mul4x1(mgl32.Vec4{sx*tanX*d + offX*d, sy*tanY*d + offY*d, -d, 1})
+			w := invView.Mul4x1(mgl32.Vec4{sx*tanX*spread + offX*d - shiftX, sy*tanY*spread + offY*d - shiftY, -d, 1})
 			corners[k] = w.Vec3()
 			center = center.Add(corners[k])
 		}
