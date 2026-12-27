@@ -195,3 +195,34 @@ func TestChaseRunnerAcrossLink(t *testing.T) {
 		}
 	}
 }
+
+// A body that lands back on the near side of a wall goes around its end again,
+// and not through the gap that its profile forbids.
+func TestCrowdKeepsProfile(t *testing.T) {
+	g := floor(t, 21, 20, nav.Rect{Min: nav.Cell{X: 10, Z: 0}, Max: nav.Cell{X: 10, Z: 14}}, nav.Rect{Min: nav.Cell{X: 10, Z: 16}, Max: nav.Cell{X: 10, Z: 17}})
+	gap := nav.Cell{X: 10, Z: 15}
+	var err error
+	if g.Grid, err = g.Grid.WithAreas([]nav.Area{{Kind: "lava", Rect: nav.Rect{Min: gap, Max: gap}}}); err != nil {
+		t.Fatal(err)
+	}
+	if g.Profile, err = nav.NewProfile([]nav.AreaCost{{Kind: "lava", Forbidden: true}}); err != nil {
+		t.Fatal(err)
+	}
+	h := newHerd(t, g, .2, []mgl32.Vec3{{4, 0, 8.5}}, []mgl32.Vec3{{6, 0, 7.5}})
+	thrown := false
+	for range 30 * rate {
+		h.step()
+		a := &h.walkers[0]
+		if !thrown && a.Next == len(a.Route.Points)-1 && a.Position.X > 10.6 {
+			thrown = true
+			a.Position = nav.Point{X: 9, Z: 17}
+			h.bodies[0].body.At = g.World(a.Position)
+		}
+		if a.Position.Cell() == gap {
+			t.Fatal("walks through the forbidden gap")
+		}
+	}
+	if !thrown || !h.there[0] {
+		t.Errorf("thrown back %v, there %v, at %v", thrown, h.there[0], h.bodies[0].body.At)
+	}
+}

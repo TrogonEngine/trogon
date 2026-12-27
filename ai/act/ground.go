@@ -104,9 +104,11 @@ func (g *Grid) RecheckDoors(before nav.Grid, b *Body) (nav.DoorBlock, bool) {
 // step the crowd, advance its agents, and call Follow for every body instead
 // of Body.Advance. Save the agents too.
 //
-// An agent keeps its top speed while b stands still: it needs one to step
-// aside for others and to walk out of a cell that closed on it.
+// Lead gives the agent the profile and the top speed of the walk. It keeps its
+// top speed while b stands still: it needs one to step aside for others and
+// to walk out of a cell that closed on it.
 func (g *Grid) Lead(b *Body, a *nav.Agent, now uint64) {
+	a.Profile = g.Profile
 	if b.Speed > 0 {
 		a.MaxSpeed = b.Speed / g.Size
 	} else if a.MaxSpeed == 0 {
