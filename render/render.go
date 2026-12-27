@@ -1447,6 +1447,7 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 			r.resident.invalidate()
 			r.shadowCache.invalidate()
 			r.shadowCache.enabled = false // Packing may have advanced past the saved poses.
+			r.clouds.shaded, r.clouds.brdf = cloudStamp{}, 0
 			for i := range r.views {
 				if g := r.views[i].lb.gpu; g != nil {
 					g.valid = false

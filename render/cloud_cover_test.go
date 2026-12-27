@@ -1,6 +1,7 @@
 package render
 
 import (
+	"errors"
 	"math"
 	"os"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/gfx/ibl"
+	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/testscene"
 )
 
@@ -348,5 +350,57 @@ func TestCloudOrtho(t *testing.T) {
 	t.Logf("red west %.3f east %.3f after wind %.3f %.3f clipped %.3f %.3f", left[0], right[0], moved[0], cleared[0], near[0], clipped[0])
 	if right.Sub(clipped).Len() < .05 || moved.Sub(near).Len() < .05 || cleared.Sub(clipped).Len() > .02 || left.Sub(near).Len() > .02 {
 		t.Fatal("orthographic cloud origins, drift or far clipping")
+	}
+}
+
+type shadeDevice struct {
+	*null.Device
+	fail   bool
+	shades int
+}
+
+func (d *shadeDevice) Submit(c *gfx.CommandList) (gfx.SubmissionIndex, error) {
+	if d.fail {
+		d.fail = false
+		return 0, errors.New("injected")
+	}
+	for _, p := range c.Passes {
+		if p.Label == "clouds.shadow" {
+			d.shades++
+		}
+	}
+	return d.Device.Submit(c)
+}
+
+// The shadow and the BRDF of a frame that never reached the device are drawn
+// in the next one.
+func TestCloudShadeAfterFailure(t *testing.T) {
+	d := &shadeDevice{Device: null.New(null.Config{})}
+	s := newStageOnDevice(t, d, 64, 64, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
+	s.p.Environment.CloudCover = gfx.CloudCover{Map: gfx.NewCloudMap(4, 4)}
+	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Color: mgl32.Vec3{1, 1, 1}}
+	s.finish()
+	change := map[string]func(){
+		"a new sun": func() { s.p.Sun.Direction = mgl32.Vec3{1, -1, 0} },
+		"a new environment without clouds": func() {
+			s.p.Environment.CloudCover = gfx.CloudCover{}
+			s.p.Environment.IBL = bakedSky(16, 1)
+		},
+	}
+	for _, name := range []string{"a new sun", "a new environment without clouds"} {
+		s.finish()
+		change[name]()
+		d.fail, d.shades = true, 0
+		if s.r.Render(s.p) == nil {
+			t.Fatalf("%s: the frame did not fail", name)
+		}
+		s.finish()
+		if d.shades != 1 {
+			t.Errorf("%s: drawn %d times after a frame that failed", name, d.shades)
+		}
+		s.finish()
+		if d.shades > 1 {
+			t.Errorf("%s: drawn again without need", name)
+		}
 	}
 }
