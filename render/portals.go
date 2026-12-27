@@ -207,7 +207,6 @@ func (r *Renderer) planViews(p *gfx.FramePacket) error {
 	r.stats.Portals.Views = len(s.extra)
 	p.Views = s.views
 	r.trimViewTargets()
-	r.slot(len(s.views)) // no slot moves while the views are encoded
 	return s.grow(r)
 }
 

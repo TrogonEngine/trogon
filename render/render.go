@@ -1687,6 +1687,11 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 	if len(r.feedback.streams) > 0 {
 		r.feedback.observe(p, r.animation.gpu && r.animation.changed)
 	}
+	if len(p.Views) > 0 {
+		// The preparations may have dropped every slot. None moves while the
+		// views are encoded, and openings may show a view that is not drawn.
+		r.slot(len(p.Views) - 1)
+	}
 	for _, i := range r.portals.order {
 		if err := r.encodeView(p, int(i)); err != nil {
 			r.ctx.Packet = nil
