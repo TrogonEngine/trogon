@@ -79,6 +79,66 @@ func glbJSON(data []byte) ([]byte, error) {
 	return data[20 : 20+n], nil
 }
 
+// screenPictures finds the pictures that a screen names: the source of an Image
+// and the icons of a list or grid, also under a condition. Target is the text as
+// it is written, relative to the folder of the screen.
+func screenPictures(data []byte) ([]Binding, error) {
+	var found []Binding
+	prop, list := "", false // the property whose value is being read
+	for i := 0; i < len(data); {
+		start := i
+		switch c := data[i]; {
+		case c == '/' && i+1 < len(data) && data[i+1] == '/':
+			for i < len(data) && data[i] != '\n' {
+				i++
+			}
+		case c == '"':
+			for i++; i < len(data) && data[i] != '"' && data[i] != '\n'; i++ {
+				if data[i] == '\\' {
+					i++
+				}
+			}
+			if i >= len(data) || data[i] != '"' {
+				return nil, fmt.Errorf("text without an end in line %d", 1+bytes.Count(data[:start], []byte("\n")))
+			}
+			i++
+			if prop == "source" || prop == "icons" {
+				var value string
+				if err := json.Unmarshal(data[start:i], &value); err != nil {
+					return nil, fmt.Errorf("%s: %w", prop, err)
+				}
+				found = append(found, Binding{Field: prop, Target: value, span: pathSpan{start: start, end: i, relative: true}})
+			}
+			if !list {
+				prop = ""
+			}
+		case c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z':
+			for i < len(data) && (data[i] == '_' || data[i] == '.' || data[i] >= 'a' && data[i] <= 'z' || data[i] >= 'A' && data[i] <= 'Z' || data[i] >= '0' && data[i] <= '9') {
+				i++
+			}
+			word := string(data[start:i])
+			for i < len(data) && (data[i] == ' ' || data[i] == '\t') {
+				i++
+			}
+			if i < len(data) && data[i] == ':' {
+				prop, list = word, false
+				i++
+			} else if !list {
+				prop = ""
+			}
+		default:
+			switch c {
+			case '[':
+				list = prop != ""
+			case ']', '{', '}', ';':
+				prop, list = "", false
+			}
+			i++
+		}
+	}
+	return found, nil
+}
+
 func pathLinks(name string, data []byte) ([]Binding, error) {
 	ext := strings.ToLower(path.Ext(name))
 	var links []Binding
@@ -118,6 +178,25 @@ func pathLinks(name string, data []byte) ([]Binding, error) {
 				}
 			}
 			pos += len(line)
+		}
+		return links, nil
+	}
+	if ext == ".screen" {
+		pictures, err := screenPictures(data)
+		if err != nil {
+			return nil, err
+		}
+		for i, l := range pictures {
+			// Text with a name in braces comes from the game's data. What is no
+			// path inside the project is no file that a screen could open.
+			if l.Target == "" || strings.HasPrefix(l.Target, "/") || strings.Contains(l.Target, "{") {
+				continue
+			}
+			if _, err := relativeTarget(name, l.Target); err == nil {
+				if err := add(fmt.Sprintf("%s[%d]", l.Field, i), l.Target, l.span); err != nil {
+					return nil, err
+				}
+			}
 		}
 		return links, nil
 	}

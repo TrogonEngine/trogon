@@ -46,6 +46,16 @@ func MoveAll(ctx context.Context, root *os.Root, moves []Moved, keep func(string
 	if err := checkMoves(root, moves); err != nil {
 		return err
 	}
+	// While they move one by one, a screen and its picture can be apart.
+	index, err := Inspect(ctx, root)
+	if err != nil {
+		return err
+	}
+	for _, links := range index.Direct {
+		if err := apart(links, moves); err != nil {
+			return err
+		}
+	}
 	for i, m := range moves {
 		err := ctx.Err()
 		if err == nil {
