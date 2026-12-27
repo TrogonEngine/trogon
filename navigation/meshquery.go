@@ -3,6 +3,7 @@
 package nav
 
 import (
+	"cmp"
 	"math"
 	"slices"
 )
@@ -22,6 +23,11 @@ type MeshQuery struct {
 	// Start and Goal, in metres. A zero component is two agent radii and a
 	// cell across, and the agent's height up and down.
 	Extents Vec3
+	// Bends adds a point to the path wherever the ground under it bends, so
+	// that a straight walk between the points keeps to the mesh, give or take
+	// a CellHeight, or more where the edges of two tiles do not meet in
+	// height. Without it the points are only the corners seen from above.
+	Bends bool
 	// Cache, when set, remembers corridors between polygons.
 	Cache *PathCache
 
@@ -38,6 +44,13 @@ type MeshQuery struct {
 	hops     []Hop
 	portals  [][2]Vec3
 	points   []Vec3
+	bends    []bend
+}
+
+// bend is a place on a straight walk, a fraction t of the way.
+type bend struct {
+	t  float64
+	at Vec3
 }
 
 // corridorHop takes an edge of the mesh's links from polygon at of the
@@ -45,7 +58,7 @@ type MeshQuery struct {
 type corridorHop struct{ at, edge int32 }
 
 // MeshPath is a way across a mesh. Points are the corners of a straight
-// walk from the start to the goal, both on the mesh, except where a Hop
+// walk, and its bends if the query asks for them, from the start to the goal, both on the mesh, except where a Hop
 // takes a link: Points[Step] and Points[Step+1] are then its ends. Polys is
 // the corridor of polygons the path crosses. A Partial path ends at the point of
 // the mesh nearest the goal that the search reached, and Reason says why.
@@ -585,7 +598,17 @@ func (q *MeshQuery) pull(m *Mesh, corridor []PolyRef, start, end Vec3) {
 	// area is twice the signed area of the triangle a, b, c, positive
 	// when c lies to the right of a to b: Mononen's triarea2.
 	area := func(a, b, c Vec3) float64 { return -det2(b.sub(a), c.sub(a)) }
-	pts := append(q.points, start)
+	q.points = append(q.points, start)
+	from := 0 // the portal of the last corner
+	turn := func(at Vec3, i int) {
+		if a := q.points[len(q.points)-1]; a != at {
+			if q.Bends {
+				q.bend(m, corridor, from, i, a, at)
+			}
+			q.points = append(q.points, at)
+		}
+		from = i
+	}
 	apex, right, left := start, start, start
 	ai, ri, li := 0, 0, 0
 	for i := 1; i < len(q.portals); i++ {
@@ -594,9 +617,7 @@ func (q *MeshQuery) pull(m *Mesh, corridor []PolyRef, start, end Vec3) {
 			if apex == right || area(apex, left, r) > 0 {
 				right, ri = r, i
 			} else {
-				if pts[len(pts)-1] != left {
-					pts = append(pts, left)
-				}
+				turn(left, li)
 				apex, ai = left, li
 				right, left, ri, li = apex, apex, ai, ai
 				i = ai
@@ -607,9 +628,7 @@ func (q *MeshQuery) pull(m *Mesh, corridor []PolyRef, start, end Vec3) {
 			if apex == left || area(apex, right, l) < 0 {
 				left, li = l, i
 			} else {
-				if pts[len(pts)-1] != right {
-					pts = append(pts, right)
-				}
+				turn(right, ri)
 				apex, ai = right, ri
 				right, left, ri, li = apex, apex, ai, ai
 				i = ai
@@ -617,10 +636,58 @@ func (q *MeshQuery) pull(m *Mesh, corridor []PolyRef, start, end Vec3) {
 			}
 		}
 	}
-	if pts[len(pts)-1] != end {
-		pts = append(pts, end)
+	turn(end, len(q.portals)-1)
+}
+
+// bend adds the points at which the ground bends under a straight walk from a
+// to b, which are on portals i and j of the corridor. The ground is made of the
+// triangles that Mesh.height reads, so it only bends at their edges.
+func (q *MeshQuery) bend(m *Mesh, corridor []PolyRef, i, j int, a, b Vec3) {
+	d := b.sub(a)
+	q.bends = q.bends[:0]
+	meet := func(v, w Vec3) {
+		e, o := w.sub(v), v.sub(a)
+		den := det2(d, e)
+		if den == 0 {
+			return
+		}
+		t, s := det2(o, e)/den, det2(o, d)/den
+		if t > 0 && t < 1 && s > -1e-9 && s < 1+1e-9 {
+			at := a.add(d.scale(t))
+			at.Y = v.Y + float64(s*e.Y)
+			q.bends = append(q.bends, bend{t, at})
+		}
 	}
-	q.points = pts
+	for k := i; k < j; k++ {
+		_, td, p, _ := m.poly(corridor[k])
+		for n := 2; n+1 < int(p.n); n++ {
+			meet(td.vert(p.v[0]), td.vert(p.v[n]))
+		}
+		if k+1 < j {
+			meet(q.portals[k+1][0], q.portals[k+1][1])
+		}
+	}
+	slices.SortFunc(q.bends, func(a, b bend) int { return cmp.Or(cmp.Compare(a.t, b.t), cmp.Compare(a.at.Y, b.at.Y)) })
+	q.bends = append(q.bends, bend{1, b})
+	// Leave out the points that a straight line from the last one kept misses
+	// by less than a voxel. Heights are in voxels here.
+	const slack = 1
+	last, lo, hi := bend{0, a}, math.Inf(-1), math.Inf(1)
+	for n := 0; n < len(q.bends); n++ {
+		c := q.bends[n]
+		run := c.t - last.t
+		if run < 1e-9 {
+			continue
+		}
+		rise := c.at.Y - last.at.Y
+		if slope := rise / run; slope < lo || slope > hi {
+			last, lo, hi = q.bends[n-1], math.Inf(-1), math.Inf(1)
+			q.points = append(q.points, last.at)
+			n--
+			continue
+		}
+		lo, hi = max(lo, (rise-slack)/run), min(hi, (rise+slack)/run)
+	}
 }
 
 // Raycast follows the ground from `from` towards `to`, seen from above, and

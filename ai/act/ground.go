@@ -142,7 +142,8 @@ func cross(a *nav.Agent, dt float64) {
 	a.Advance(dt)
 }
 
-// Mesh finds routes on a navigation mesh.
+// Mesh finds routes on a navigation mesh. Route sets Query.Bends, so that a
+// body goes over hills and not through them.
 type Mesh struct {
 	Mesh  nav.Mesh
 	Query nav.MeshQuery
@@ -151,6 +152,7 @@ type Mesh struct {
 // Route implements [Ground].
 func (m *Mesh) Route(from, to mgl32.Vec3, dst []mgl32.Vec3) ([]mgl32.Vec3, bool, bool) {
 	at := func(p mgl32.Vec3) nav.Vec3 { return nav.Vec3{X: float64(p[0]), Y: float64(p[1]), Z: float64(p[2])} }
+	m.Query.Bends = true
 	path := m.Query.Find(m.Mesh, at(from), at(to))
 	if len(path.Points) == 0 {
 		return dst, false, false

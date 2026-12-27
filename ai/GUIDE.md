@@ -138,6 +138,8 @@ The `Guide` limits how many routes are searched in a tick, 16 by default. An age
 
 An action also fails when its search runs out. For long detours on large grids raise `Grid.Limit`, or `Mesh.Query.Limit` on a mesh.
 
+On a mesh, routes follow the height of its polygons, so `Body.Advance` takes a body over hills. The mesh itself only [approximates the ground](../navigation/GUIDE.md#navigation-meshes).
+
 ### When a door closes
 
 Keep the grid from immediately before each `WithDoor` call. After installing the new grid and before stepping the trees, check each body that uses this ground. For example, with an `*act.Grid` called `ground` and a slice of bodies:
