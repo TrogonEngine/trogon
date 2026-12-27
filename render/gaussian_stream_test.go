@@ -279,3 +279,68 @@ func TestGaussianSlotGrows(t *testing.T) {
 		t.Errorf("the large page lights %d pixels after a small one and %d alone", got, want)
 	}
 }
+
+// Pages read when other assets have taken the memory of the budget show their
+// previews, and the pool grows once there is room again.
+func TestGaussianStreamHeadroom(t *testing.T) {
+	s := streamStage(t)
+	h, err := NewGaussianHierarchy(append(gridSplats(2048, mgl32.Vec3{-.75, 0, 0}, .8), gridSplats(2048, mgl32.Vec3{.75, 0, 0}, .8)...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file bytes.Buffer
+	pages, err := h.WritePages(&file, 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.draw()
+	stream, err := s.r.NewGaussianStream(bytes.NewReader(file.Bytes()), pages, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	if len(pages) < 3 || stream.capacity != len(pages) {
+		t.Fatal(len(pages), stream.capacity)
+	}
+	full := s.r.dev.Stats().Memory.Total()
+	s.r.cfg.VRAMBudget = full
+	for range 5 {
+		if stats := appendAt(t, s, stream, mgl32.Vec3{}); stats.PreviewPages != len(pages) || stats.Reading || len(s.p.Billboards) == 0 {
+			t.Fatalf("without room: %+v", stats)
+		}
+	}
+	s.r.cfg.VRAMBudget = full + uint64(len(stream.buffer))*3/2
+	appendUntil(t, s, stream, mgl32.Vec3{}, 1)
+	for range 20 {
+		if stats := appendAt(t, s, stream, mgl32.Vec3{}); stats.ResidentPages != 1 || stats.PreviewPages != len(pages)-1 {
+			t.Fatalf("with room for one page: %+v", stats)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	s.r.cfg.VRAMBudget = 0
+	appendUntil(t, s, stream, mgl32.Vec3{}, len(pages))
+}
+
+// A page whose splats are too faint for eight bits of opacity draws nothing
+// and leaves the others alone.
+func TestGaussianFaintPage(t *testing.T) {
+	s := streamStage(t)
+	h, err := NewGaussianHierarchy(append(gridSplats(256, mgl32.Vec3{-1, 0, 0}, .8), gridSplats(256, mgl32.Vec3{1, 0, 0}, .0015)...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file bytes.Buffer
+	pages, err := h.WritePages(&file, 256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream, err := s.r.NewGaussianStream(bytes.NewReader(file.Bytes()), pages, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	if appendUntil(t, s, stream, mgl32.Vec3{}, 2); len(pages) != 2 || len(s.p.Billboards) != 256 {
+		t.Errorf("%d pages and %d splats", len(pages), len(s.p.Billboards))
+	}
+	s.draw()
+}

@@ -41,6 +41,7 @@ type GaussianStream struct {
 	slots          []gaussianSlot
 	resident       map[int]int
 	capacity, size int
+	room           int // slots that fit now, with those in use
 	buffer         []byte
 	pending        chan pageRead
 	priority       []int
@@ -110,13 +111,10 @@ func (s *GaussianStream) upload(result pageRead) error {
 	if result.err != nil {
 		return fmt.Errorf("render: Gaussian page %d: %w", result.page, result.err)
 	}
-	if len(p.records) == 0 {
-		return fmt.Errorf("render: Gaussian page %d has zero packed opacity", result.page)
-	}
 	copy(s.buffer, p.header[:])
 	copy(s.buffer[16:], p.body)
 	at := len(s.slots)
-	if at < s.capacity {
+	if at < s.room {
 		id, err := r.wordTexture("splats.page", s.buffer[:s.size])
 		if err != nil {
 			return err
@@ -175,7 +173,12 @@ func (s *GaussianStream) Append(p *gfx.FramePacket) (GaussianStreamStats, error)
 		}
 	}
 	slices.SortFunc(s.priority, func(i, j int) int { return cmp.Or(cmp.Compare(s.extent[j], s.extent[i]), cmp.Compare(i, j)) })
-	selected := s.priority[:min(s.capacity, len(s.priority))]
+	s.room = s.capacity
+	if n := s.capacity - len(s.slots); n > 0 {
+		// Other assets may have taken the memory that the budget counts on.
+		s.room = len(s.slots) + int(min(uint64(n), s.r.StreamingHeadroom()/uint64(len(s.buffer))))
+	}
+	selected := s.priority[:min(s.room, len(s.priority))]
 	for _, i := range selected {
 		s.wanted[i] = true
 	}
