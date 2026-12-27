@@ -130,6 +130,13 @@ func (s *Space) Crushed() []physics.Crushed { return s.crushed }
 // from the last step's into events.
 func (s *Space) triggers() {
 	s.prev, s.pairs = s.pairs, s.prev[:0]
+	// The tree holds the whole way of the triggers that moved, for those that
+	// cross it on theirs.
+	for _, i := range s.moved {
+		if s.items[i].Trigger {
+			s.stretch(i)
+		}
+	}
 	for _, i := range s.chars {
 		s.entered(i, s.path[s.items[i].path[0]:s.items[i].path[1]])
 	}
@@ -140,11 +147,11 @@ func (s *Space) triggers() {
 	if s.dyn != nil {
 		s.sense()
 	}
-	// A trigger that moves over something at rest is found from its side:
-	// entered walks the trigger's bounds where it ends, not its way there.
+	// A trigger that moves over a sleeping body is found from its side.
 	for _, i := range s.moved {
 		if s.items[i].Trigger {
 			s.swept(i)
+			s.reinsert(i)
 		}
 	}
 	slices.SortFunc(s.pairs, pair.compare)
@@ -201,6 +208,16 @@ func (s *Space) entered(i int32, path []vec) {
 		if tr := &s.items[t]; tr.Trigger && tr.Mask&it.Layer != 0 {
 			s.enter(tr, it, path)
 		}
+	}
+}
+
+// stretch makes the leaf of item i hold its way in this step.
+func (s *Space) stretch(i int32) {
+	it := &s.items[i]
+	lo, hi := add(vmin(it.prior, it.pos), it.hull.lo), add(vmax(it.prior, it.pos), it.hull.hi)
+	if n := s.tree.at(it.leaf); n.lo[0] > lo[0] || n.lo[1] > lo[1] || n.hi[0] < hi[0] || n.hi[1] < hi[1] {
+		s.tree.remove(it.leaf)
+		it.leaf = s.tree.insert(i, lo, hi)
 	}
 }
 
