@@ -44,9 +44,9 @@ type trailField struct {
 	seconds       float64
 	aged          float64
 	origin        [3]float64
-	version       uint64     // counts the changes of the map
-	depth         []float32  // of the deepest track in each block, at its place in the map
-	lo, hi        mgl32.Vec2 // around the blocks with tracks, in the packet's coordinates
+	version       uint64       // counts the changes of the map
+	bounds        []trailBound // of the tracks in each block, at its place in the map
+	lo, hi        mgl32.Vec2   // around the blocks with tracks, in the packet's coordinates
 	layout        gfx.BindGroupLayoutID
 	age, press    gfx.PipelineID
 	group         gfx.BindGroupID
@@ -59,6 +59,31 @@ type trailField struct {
 	words []uint32
 	data  []byte
 }
+
+// trailBound is how far the tracks of a block reach below and above the
+// untouched ground, at most. The two age at their own pace.
+type trailBound struct{ depth, rim float32 }
+
+// The lumps in cs_trail_press take a track and its rim this much further than
+// the stamp says.
+const (
+	trailOverDepth = 1.03
+	trailOverRim   = 1.45
+)
+
+// aged is what fill and wind leave, by the rule of cs_trail_age.
+func (b trailBound) aged(fill, keep float32) trailBound {
+	b.depth, b.rim = b.depth*keep-fill, b.rim*keep-fill*.25
+	if b.depth < .0003 {
+		b.depth = 0
+	}
+	if b.rim < .0003 {
+		b.rim = 0
+	}
+	return b
+}
+
+func (b trailBound) most() float32 { return max(b.depth, b.rim) }
 
 func (t *trailField) free(r *Renderer) {
 	r.Defer(t.group.Resource())
@@ -132,7 +157,7 @@ func (t *trailField) init(r *Renderer) error {
 	}
 	head := first + trailMask
 	t.side, t.offset = side, uint32(head/16)
-	t.depth = make([]float32, (side/trailBlock)*(side/trailBlock))
+	t.bounds = make([]trailBound, (side/trailBlock)*(side/trailBlock))
 	return nil
 }
 
@@ -209,7 +234,7 @@ func (t *trailField) prepare(r *Renderer, p *gfx.FramePacket) error {
 		}
 		t.aged = f.Seconds
 	}
-	tracks := t.deepest() > 0
+	tracks := slices.ContainsFunc(t.bounds, func(b trailBound) bool { return b.most() > 0 })
 	t.cache.moves = nil
 	t.cache.age(forget, fill, keep)
 	if !forget && first != t.first && len(t.cache.slots) > 0 {
@@ -271,22 +296,19 @@ func (t *trailField) prepare(r *Renderer, p *gfx.FramePacket) error {
 	return nil
 }
 
-// moveBlocks keeps the depth of each block in step with the map.
+// moveBlocks keeps the bounds of each block in step with the map.
 func (t *trailField) moveBlocks(first [2]int64, forget bool, fill, keep float32) {
 	n := int64(t.side / trailBlock)
 	for z := range n {
 		for x := range n {
 			at := [2]int64{first[0]/trailBlock + x, first[1]/trailBlock + z}
-			d := &t.depth[(at[1]&(n-1))*n+at[0]&(n-1)]
+			b := &t.bounds[(at[1]&(n-1))*n+at[0]&(n-1)]
 			for i := range at {
 				if old := at[i] - t.first[i]/trailBlock; forget || old < 0 || old >= n {
-					*d = 0
+					*b = trailBound{}
 				}
 			}
-			*d = max(0, *d*keep-fill)
-			if *d < .0003 {
-				*d = 0
-			}
+			*b = b.aged(fill, keep)
 		}
 	}
 }
@@ -295,8 +317,8 @@ func (t *trailField) moveBlocks(first [2]int64, forget bool, fill, keep float32)
 func (t *trailField) mask(r *Renderer) error {
 	var bits [trailMask]byte
 	n := t.side / trailBlock
-	for i, d := range t.depth {
-		if d == 0 {
+	for i, b := range t.bounds {
+		if b == (trailBound{}) {
 			continue
 		}
 		// A part may be smaller than a block, or larger.
@@ -316,8 +338,8 @@ func (t *trailField) surround() {
 	t.lo, t.hi = mgl32.Vec2{inf, inf}, mgl32.Vec2{-inf, -inf}
 	n := int64(t.side / trailBlock)
 	block := t.cell() * trailBlock
-	for i, d := range t.depth {
-		if d == 0 {
+	for i, b := range t.bounds {
+		if b == (trailBound{}) {
 			continue
 		}
 		at := [2]int64{int64(i) % n, int64(i) / n}
@@ -329,9 +351,8 @@ func (t *trailField) surround() {
 	}
 }
 
-func (t *trailField) deepest() float32 { return slices.Max(t.depth) }
-
-// near is the depth of the deepest track within reach of a point.
+// near is how far the tracks within reach of a point go from the untouched
+// ground, at most.
 func (t *trailField) near(at mgl32.Vec3, reach float32) float32 {
 	if at[0]+reach < t.lo[0] || at[0]-reach > t.hi[0] || at[2]+reach < t.lo[1] || at[2]-reach > t.hi[1] {
 		return 0
@@ -348,7 +369,7 @@ func (t *trailField) near(at mgl32.Vec3, reach float32) float32 {
 	for z := lo[1]; z <= hi[1]; z++ {
 		for x := lo[0]; x <= hi[0]; x++ {
 			bx, bz := (t.first[0]/trailBlock+int64(x))&int64(n-1), (t.first[1]/trailBlock+int64(z))&int64(n-1)
-			d = max(d, t.depth[bz*int64(n)+bx])
+			d = max(d, t.bounds[bz*int64(n)+bx].most())
 		}
 	}
 	return d
@@ -416,8 +437,8 @@ func (t *trailField) bin(stamps []gfx.TrailStamp) (tiles int, prints []gpuTrailP
 				}
 				t.bins[key] = append(t.bins[key], index)
 				at := [2]int64{t.first[0]/trailBlock + int64(x*trailTile/trailBlock), t.first[1]/trailBlock + int64(z*trailTile/trailBlock)}
-				d := &t.depth[(at[1]&(count-1))*count+at[0]&(count-1)]
-				*d = max(*d, s.Depth, s.Rim)
+				d := &t.bounds[(at[1]&(count-1))*count+at[0]&(count-1)]
+				d.depth, d.rim = max(d.depth, s.Depth*trailOverDepth), max(d.rim, s.Rim*trailOverRim)
 			}
 		}
 	}

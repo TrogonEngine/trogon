@@ -131,7 +131,7 @@ func TestTrailsFill(t *testing.T) {
 
 // Tiles come once each, and hold every stamp that reaches them in order.
 func TestTrailTiles(t *testing.T) {
-	f := &trailField{side: 512, size: 12, depth: make([]float32, (512/trailBlock)*(512/trailBlock)), first: [2]int64{-256, -256}}
+	f := &trailField{side: 512, size: 12, bounds: make([]trailBound, (512/trailBlock)*(512/trailBlock)), first: [2]int64{-256, -256}}
 	var stamps []gfx.TrailStamp
 	for i := range 50 {
 		a := float32(i)
@@ -164,7 +164,7 @@ func TestTrailTiles(t *testing.T) {
 		}
 	}
 	f.surround()
-	if d := f.near(mgl32.Vec3{0, 0, 0}, .5); d != .1 {
+	if d := f.near(mgl32.Vec3{0, 0, 0}, .5); !within(d, .1*trailOverDepth, 1e-6) {
 		t.Errorf("near a track the depth is %v", d)
 	}
 	if d := f.near(mgl32.Vec3{-4, 0, -5}, .5); d != 0 {
@@ -278,6 +278,48 @@ func TestTrailsRefuse(t *testing.T) {
 		}
 		if change(&p.Trails, &p.TrailStamps[0]); checkTrails(p) == nil {
 			t.Errorf("a wrong %s is accepted", name)
+		}
+	}
+}
+
+// The rims of a track sink slowly under falling snow. They stay visible, and
+// go on sinking, after the track itself is full.
+func TestTrailRimSinks(t *testing.T) {
+	for _, blocks := range []int{0, 1024} {
+		s := newStage(t, 64, 64, Config{TrailGrid: 512, TrailCacheBlocks: blocks, DisableRayTracing: true})
+		needsCompute(t, s.r)
+		field := gfx.TrailField{Size: 12, Fill: .01}
+		rim := func() (height, bound float32) {
+			s.p.Trails = field
+			s.draw()
+			at := trailMap(t, s.r)
+			for x := -1.8; x < 1.8; x += .02 {
+				for z := .2; z < .6; z += .02 {
+					h, _ := at(x, z)
+					height = max(height, h)
+				}
+			}
+			return height, s.r.trails.near(mgl32.Vec3{0, 0, .35}, .1)
+		}
+		s.p.TrailStamps = []gfx.TrailStamp{{Serial: 1, From: mgl32.Vec3{-2, 0, 0}, To: mgl32.Vec3{2, 0, 0}, Half: mgl32.Vec2{.3}, Depth: .05, Rim: .05, Wall: 1}}
+		first, _ := rim()
+		if blocks > 0 {
+			// The snow also falls while the block is in the archive.
+			field.Center[0] = 100
+			field.Seconds = 6
+			rim()
+			field.Center[0] = 0
+		}
+		for _, at := range []float64{6.5, 10, 14} {
+			field.Seconds = at
+			h, bound := rim()
+			if want := first - .0025*float32(at); !within(h, want, .001) || bound < h {
+				t.Errorf("%d blocks: after %v s the rim is %v high within %v, want %v", blocks, at, h, bound, want)
+			}
+		}
+		field.Seconds = 60
+		if h, bound := rim(); h != 0 || bound != 0 {
+			t.Errorf("%d blocks: in the end the rim is %v high within %v", blocks, h, bound)
 		}
 	}
 }
