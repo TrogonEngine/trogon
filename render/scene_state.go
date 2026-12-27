@@ -177,6 +177,21 @@ func (s *Scene) replace(p *gfx.FramePacket, edits []int, tracked bool) {
 	if syncArray(&q.Liquids, p.Liquids) {
 		s.version++
 	}
+	if syncArray(&q.PuddleRegions, p.PuddleRegions) {
+		s.version++
+	}
+	if syncArray(&q.CapsuleJoints, p.CapsuleJoints) {
+		s.version++
+	}
+	if syncArray(&q.TrailStamps, p.TrailStamps) {
+		s.version++
+	}
+	if syncArray(&q.GrassPushers, p.GrassPushers) {
+		s.version++
+	}
+	if syncArray(&q.HairVolumes, p.HairVolumes) {
+		s.version++
+	}
 	s.UpdateFrame(p)
 }
 
@@ -188,13 +203,15 @@ func syncArray[T comparable](dst *[]T, src []T) bool {
 	return true
 }
 
-// UpdateFrame replaces only the views, time, sun, environment and fog.
+// UpdateFrame replaces only the views, time, sun, environment, fog and the
+// squares of tracks and bent plants around the camera.
 // Packet Revision tracks the world for Settled, independently of scene edits.
 func (s *Scene) UpdateFrame(p *gfx.FramePacket) {
 	q := &s.packet
 	q.Frame, q.Tick, q.Alpha, q.Elapsed, q.Revision = p.Frame, p.Tick, p.Alpha, p.Elapsed, p.Revision
 	q.Sun, q.Moon, q.Environment, q.Fog = p.Sun, p.Moon, p.Environment, p.Fog
 	q.PlaySeconds = p.PlaySeconds
+	q.Trails, q.Grass = p.Trails, p.Grass
 	syncArray(&q.Views, p.Views)
 }
 
