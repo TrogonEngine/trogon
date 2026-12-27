@@ -43,7 +43,7 @@ func (c *clothPipelines) init(r *Renderer) error {
 
 type clothCompute struct {
 	params, steps, state, topology, cells gfx.BufferID
-	// A group for each solver step of a frame, then one for each run of
+	// A group for each solver step of a batch, then one for each run of
 	// constraints.
 	groups []gfx.BindGroupID
 	stride uint64
@@ -73,7 +73,7 @@ func (c *Cloth) initCompute(mesh gfx.BufferID) error {
 	c.compute = g
 	c.params.Offsets, c.params.Counts[3] = offsets, uint32(cells)
 	colors := slices.Concat(t.colors, t.bendColors)
-	slots := clothBacklog + len(colors)
+	slots := clothBatch + len(colors)
 	for _, b := range []struct {
 		id    *gfx.BufferID
 		label string
@@ -100,7 +100,7 @@ func (c *Cloth) initCompute(mesh gfx.BufferID) error {
 		s := gpuClothStep{First: run.First, Count: run.Count}
 		s.Encode(runs[uint64(i)*g.stride:])
 	}
-	if err := r.dev.WriteBuffer(g.steps, clothBacklog*g.stride, runs); err != nil {
+	if err := r.dev.WriteBuffer(g.steps, clothBatch*g.stride, runs); err != nil {
 		return err
 	}
 	for i := range slots {
@@ -113,7 +113,7 @@ func (c *Cloth) initCompute(mesh gfx.BufferID) error {
 		}
 		g.groups = append(g.groups, id)
 	}
-	g.data = make([]byte, max(gpuClothParamsSize, clothBacklog*g.stride))
+	g.data = make([]byte, max(gpuClothParamsSize, clothBatch*g.stride))
 	return nil
 }
 
@@ -150,9 +150,23 @@ func (c *Cloth) dispatch(fresh bool) error {
 	if err := r.dev.WriteBuffer(g.params, 0, g.data[:gpuClothParamsSize]); err != nil {
 		return err
 	}
-	if n := uint64(len(c.steps)); n > 0 {
-		for i := range c.steps {
-			c.steps[i].Encode(g.data[uint64(i)*g.stride:])
+	// A frame has at least one batch, which draws the sheet.
+	for first := 0; ; first += clothBatch {
+		end := min(first+clothBatch, len(c.steps))
+		if err := c.batch(first, end); err != nil || end == len(c.steps) {
+			return err
+		}
+	}
+}
+
+// batch submits the solver steps from first to end. The last batch of a frame
+// also writes the mesh.
+func (c *Cloth) batch(first, end int) error {
+	r, g, t := c.r, c.compute, c.topology
+	particles := len(t.particles)
+	if n := uint64(end - first); n > 0 {
+		for i := range n {
+			c.steps[first+int(i)].Encode(g.data[i*g.stride:])
 		}
 		if err := r.dev.WriteBuffer(g.steps, 0, g.data[:n*g.stride]); err != nil {
 			return err
@@ -172,16 +186,16 @@ func (c *Cloth) dispatch(fresh bool) error {
 		cmd.SetBindGroup(groupClothCompute, g.groups[slot])
 		cmd.Dispatch(uint32(items+63)/64, 1, 1)
 	}
-	for i := range c.steps {
-		if i%c.desc.Steps == 0 {
+	for i := range end - first {
+		if (first+i)%c.desc.Steps == 0 {
 			run(r.cloths.air, i, particles)
 		}
 		run(r.cloths.predict, i, particles)
 		for k, color := range t.colors {
-			run(r.cloths.solve, clothBacklog+k, int(color.Count))
+			run(r.cloths.solve, clothBatch+k, int(color.Count))
 		}
 		for k, color := range t.bendColors {
-			run(r.cloths.bend, clothBacklog+len(t.colors)+k, int(color.Count))
+			run(r.cloths.bend, clothBatch+len(t.colors)+k, int(color.Count))
 		}
 		if c.desc.SelfCollision {
 			run(r.cloths.empty, i, int(c.params.Counts[3]))
@@ -191,7 +205,9 @@ func (c *Cloth) dispatch(fresh bool) error {
 		}
 		run(r.cloths.finish, i, particles)
 	}
-	run(r.cloths.showPipe, 0, len(t.vertices))
+	if end == len(c.steps) {
+		run(r.cloths.showPipe, 0, len(t.vertices))
+	}
 	cmd.EndPass()
 	index, err := r.dev.Submit(cmd)
 	if err == nil {
