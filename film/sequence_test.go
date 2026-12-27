@@ -47,6 +47,26 @@ func TestScrub(t *testing.T) {
 	}
 }
 
+// A premultiplied colour holds its opacity, so both fade.
+func TestPremultipliedOpacity(t *testing.T) {
+	s, p := scene()
+	p.Looks = []gfx.ParticleLook{{Blend: gfx.ParticlePremultiplied}}
+	e := &p.GPUEmitters[0]
+	e.Look = 1
+	fx := &s.Tracks[len(s.Tracks)-1]
+	for _, c := range []struct {
+		color, half mgl32.Vec4
+	}{{mgl32.Vec4{.5, .25, 0, 1}, mgl32.Vec4{.25, .125, 0, .5}}, {mgl32.Vec4{.5, .25, 0, .5}, mgl32.Vec4{.5, .25, 0, .5}}, {mgl32.Vec4{4, 2, 0, 0}, mgl32.Vec4{2, 1, 0, 0}}} {
+		e.Color = c.color
+		fx.Keys = []Key{{1, mgl32.Vec4{0, 0, -2, .5}, false}}
+		for at, want := range map[float64]mgl32.Vec4{0: {}, 1: c.half} {
+			if got, _, err := s.Sample(p, at); err != nil || got.GPUEmitters[0].Color != want {
+				t.Errorf("%v at frame %v is %v, want %v: %v", c.color, at, got.GPUEmitters[0].Color, want, err)
+			}
+		}
+	}
+}
+
 func TestVulkanBatch(t *testing.T) { checkBatch(t, gfx.BackendVulkan) }
 func TestDX12Batch(t *testing.T)   { checkBatch(t, gfx.BackendDX12) }
 func TestMetalBatch(t *testing.T)  { checkBatch(t, gfx.BackendMetal) }

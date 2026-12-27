@@ -1,6 +1,7 @@
 package effects
 
 import (
+	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"math"
 	"slices"
@@ -40,6 +41,22 @@ func TestGraphReplay(t *testing.T) {
 		g.Clips[0].Size = bad
 		if err := g.Validate(); err == nil {
 			t.Fatal("accepted invalid keys", bad)
+		}
+	}
+}
+
+// A premultiplied colour is not scaled by its alpha when it is drawn, so an
+// opacity curve scales it.
+func TestGraphPremultipliedOpacity(t *testing.T) {
+	for blend, want := range map[gfx.ParticleBlend]mgl32.Vec4{gfx.ParticleAlpha: {.5, .25, 0, .25}, gfx.ParticlePremultiplied: {.125, .0625, 0, .25}} {
+		g := Graph{Emitters: []Template{{Name: "a", Source: gfx.GPUEmitter{Count: 1, Lifetime: 60, Color: mgl32.Vec4{.5, .25, 0, 1}}, Look: gfx.ParticleLook{Blend: blend}}}}
+		g.Clips = []Clip{{Event: "a", Duration: 60, Opacity: []Key{{0, .25}}}}
+		p := gfx.FramePacket{}
+		if err := g.Append(&p, []Event{{Name: "a"}}); err != nil {
+			t.Fatal(err)
+		}
+		if got := p.GPUEmitters[0].Color; got != want {
+			t.Errorf("blend %d: %v, want %v", blend, got, want)
 		}
 	}
 }
