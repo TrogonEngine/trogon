@@ -48,7 +48,8 @@ func (c *giProxyCache) selectMeshes(r *Renderer, p *gfx.FramePacket, work *GIWor
 			continue
 		}
 		mat := src.Materials[in.Material]
-		cutout := mat != nil && mat.Alpha == gfx.AlphaMask && mat.Wind != (gfx.WindBend{}) && mat.Textures.BaseColor != 0
+		cutout := mat != nil && mat.Alpha == gfx.AlphaMask && mat.Wind != (gfx.WindBend{}) && mat.Textures.BaseColor != 0 &&
+			mat.Textures.UV1&gfx.TexBaseColor == 0 // the reduction keeps the first UV set
 		if mat != nil && !cutout && (mat.Alpha != gfx.AlphaOpaque || mat.Wind != (gfx.WindBend{})) {
 			c.selected[in.Mesh] = base
 			continue

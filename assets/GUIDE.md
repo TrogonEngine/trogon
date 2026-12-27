@@ -288,9 +288,9 @@ To see a document, run `go run ./examples/materialx file.mtlx` in the SDK.
 ## glTF support
 
 Meshes keep a second UV set (`TEXCOORD_1`) and vertex colours (`COLOR_0`), and
-textures remember which UV set they use. The renderer draws only the first UV
-set and no vertex colours yet. A vertex keeps its four largest skin
-influences: extra `JOINTS_1`/`WEIGHTS_1` sets are read, and the import warns
+textures remember which UV set they use. The renderer draws both, and light
+bounced by dynamic GI takes them into account. A vertex keeps its four largest
+skin influences: extra `JOINTS_1`/`WEIGHTS_1` sets are read, and the import warns
 when it drops a non-zero weight.
 
 | Extension | What the import does |

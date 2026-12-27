@@ -270,7 +270,7 @@ func (s *Scene) prepare(p *gfx.FramePacket, src Sources, budget int) error {
 				wind = p.Environment.Wind
 			}
 			var err error
-			item.maps, err = resolveTextures(src, in.Material, d)
+			item.maps, err = resolveTextures(src, in.Material, d, m.Format)
 			if err != nil {
 				return fmt.Errorf("dynamicgi: instance %d: %w", i, err)
 			}
@@ -418,7 +418,7 @@ func (s *Scene) appendMesh(p *gfx.FramePacket, item *part, model int) error {
 	}
 	var albedo mgl32.Vec3
 	for c := range albedo {
-		albedo[c] = min(float32(1), in.Color[c]*params.BaseColor[c]*(1-metallic))
+		albedo[c] = in.Color[c] * params.BaseColor[c] * (1 - metallic)
 	}
 	if !nonnegative(albedo) || !nonnegative(params.Emissive) {
 		return fmt.Errorf("invalid reflectance or emission")
@@ -494,11 +494,38 @@ func (s *Scene) appendMesh(p *gfx.FramePacket, item *part, model int) error {
 		uv := item.uv
 		if uv != 0 {
 			uv += uint32(j) * 2
+			if item.maps.second != 0 {
+				uv += uint32(j) * 2
+			}
+		}
+		albedo, opacity := albedo, opacity
+		if m.Format == gfx.MeshPosNormalUVTangentUV1Color {
+			// One colour a face is enough for diffuse light.
+			tint := faceColor(m, i0, i1, i2)
+			albedo = product(albedo, tint.Vec3())
+			if threshold != 0 {
+				opacity *= tint[3]
+			}
+		}
+		for c := range albedo {
+			albedo[c] = min(1, albedo[c])
 		}
 		s.scratch = append(s.scratch, triangle{a: a, e1: e1, e2: e2, albedo: albedo, emission: params.Emissive,
 			material: material, uv: uv, opacity: opacity, cutoff: threshold, channels: in.Channels})
 	}
 	return nil
+}
+
+// faceColor is the mean of a triangle's vertex colours, which the renderer
+// stores in [0,1].
+func faceColor(m *gfx.MeshData, corners ...uint32) (c mgl32.Vec4) {
+	for _, i := range corners {
+		v := m.Vertices[int(i)*gfx.MeshExtraVertexFloats+14:]
+		for k := range c {
+			c[k] += min(max(v[k], 0), 1) / 3
+		}
+	}
+	return c
 }
 
 func meshIndices(m *gfx.MeshData, submesh uint32) ([]uint32, error) {
