@@ -357,10 +357,16 @@ func (m *ActionMap) Step(in *InputSnapshot, capture InputCapture) ActionSnapshot
 			m.pads[ev.pad()].axes[code] = min(max(ev.X, -1), 1)
 			if m.blurred {
 				m.moveBlocked, m.lookBlocked = true, true
-			} else if m.moveBlocked && m.moveAxes[0] >= 0 {
-				// A return to centre followed by a fresh push may occur
-				// within one tick. Respect that edge before the final sample.
+				continue
+			}
+			// A return to centre followed by a fresh push may occur
+			// within one tick. Respect that edge before the final sample.
+			if m.moveBlocked && m.moveAxes[0] >= 0 {
 				m.moveBlocked = !m.response.neutral(m.pads.stick(m.moveAxes[0], m.moveAxes[1]))
+			}
+			if m.lookBlocked && m.lookAxes[0] >= 0 {
+				x, y := m.pads.stick(m.lookAxes[0], m.lookAxes[1])
+				m.lookBlocked = x != 0 || y != 0
 			}
 		case InputMotion:
 			if !m.blurred && !capture.Mouse && !modal {

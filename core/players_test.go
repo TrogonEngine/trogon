@@ -115,6 +115,11 @@ func TestLookStickIsCaptured(t *testing.T) {
 	turn(1, core.InputCapture{}, padStick(1, 3, 1))
 	m.SetContext("menu", true)
 	turn(0, core.InputCapture{})
+	m.SetContext("menu", false)
+	turn(0, core.InputCapture{})
+	// Let go and pushed again within one tick, as while the clock stood still.
+	turn(.5, core.InputCapture{}, padStick(1, 3, 0), padStick(1, 3, .5))
+	turn(.5, core.InputCapture{})
 }
 
 func TestLastUsed(t *testing.T) {
