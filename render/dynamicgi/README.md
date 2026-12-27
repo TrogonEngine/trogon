@@ -120,7 +120,9 @@ angled walls in the same cell can still leak light.
 
 Room bounds come from `Environment.Irradiance`. Baked light fills unvisited
 cells, then computed light replaces it. Otherwise the grid covers a snapped
-24 × 12 × 24 neighborhood around each distinct snapped view position. Low, medium and high grid
+24 × 12 × 24 neighborhood around each distinct snapped view position. It
+moves in steps of about 8 metres, a whole number of probe distances, and only
+once the camera is a quarter metre past the middle between two places. Low, medium and high grid
 quality use 6, 10 and 16 cells on the longest axis respectively. The low
 renderer preset and unsupported backends keep packet lighting. Rendering
 restores the caller's irradiance pointer.
@@ -133,7 +135,9 @@ rooms retain their bounds. `RefineWalls` adds a half-spacing region near
 the closest thin upright rigid mesh per view, using local dimensions to
 recognise rotated partitions. A single mesh containing a whole building
 does not identify its internal walls. Changing the region set starts a
-new sweep. `GIWork` reports the region and total probe counts, limited to
+new sweep. Each new probe starts with the light of the old probe at its
+place, or else of the closest one. Probes without any light yet leave their
+share to wider regions and to the environment, unless `DisableSky` is set. `GIWork` reports the region and total probe counts, limited to
 65,536 probes. Multiple grids add a 48-byte descriptor per region.
 
 Set `cfg.RetainGISources` to allow enabling GI after asset upload with

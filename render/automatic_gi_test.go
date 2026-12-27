@@ -116,19 +116,19 @@ func TestAutomaticGIAssets(t *testing.T) {
 func TestAutomaticGIGrid(t *testing.T) {
 	p := packet(nil, 0)
 	for quality, res := range map[string][3]int{"low": {7, 4, 7}, "medium": {11, 6, 11}, "high": {17, 9, 17}} {
-		v := giGrid(p, quality)
+		v := giGrid(p, quality, giCenter(p, quality, nil))
 		if v.Res != res {
 			t.Fatal(quality, v.Res)
 		}
 		p.Views[0].View = mgl32.Translate3D(1, 0, 0)
-		if giGrid(p, quality).Min != v.Min {
+		if giGrid(p, quality, giCenter(p, quality, nil)).Min != v.Min {
 			t.Fatal("camera motion reset grid")
 		}
 	}
 	baked := &gfx.IrradianceVolume{Max: mgl32.Vec3{2, 1, 2}, Res: [3]int{2, 1, 2}, SH: make([][4][3]float32, 4)}
 	baked.SH[3][0][0] = 9
 	p.Environment.Irradiance = baked
-	v := giGrid(p, "medium")
+	v := giGrid(p, "medium", giCenter(p, "medium", nil))
 	if v.Min != baked.Min || v.Max != baked.Max || v.SH != nil {
 		t.Fatal("incorrect room bounds or doubled baseline")
 	}
@@ -346,5 +346,68 @@ func checkAutomaticGI(t *testing.T) {
 	p.Frame++
 	if pixel := s.draw().NRGBAAt(32, 32); pixel.B < 130 || pixel.R > 30 || pixel.G > 30 {
 		t.Fatal("receiver did not return to authored probes", pixel)
+	}
+}
+
+// The camera's grid moves only once it is past the middle between two places,
+// and by whole probe distances.
+func TestAutomaticGICenter(t *testing.T) {
+	p := packet(nil, 0)
+	look := func(x float32) { p.Views[0].View = mgl32.Translate3D(-x, 0, 0) }
+	for quality, step := range map[string]float32{"low": 8, "medium": 7.2, "high": 7.5} {
+		var held []mgl32.Vec3
+		moves := 0
+		for i := range 40 {
+			look(step/2 + .02*float32(i%3-1))
+			c := giCenter(p, quality, held)
+			if len(held) > 0 && c != held[0] {
+				moves++
+			}
+			held = []mgl32.Vec3{c}
+		}
+		if moves != 0 {
+			t.Errorf("%s: a bobbing head moved the grid %d times", quality, moves)
+		}
+		look(step * .6)
+		if c := giCenter(p, quality, held); mgl32.Abs(c[0]-step) > 1e-4 {
+			t.Errorf("%s: centre %v, want %v", quality, c, step)
+		}
+	}
+}
+
+// A floor under a white sky keeps its light while the camera's grid moves
+// along, and while the first probes are still to be visited.
+func TestAutomaticGIMovesWithCamera(t *testing.T) {
+	for name, c := range map[string]GIConfig{"near": {}, "cascades": {Cascades: 3}, "quadratic": {Quadratic: true, AdaptiveRays: true, SelectiveUpdates: true}} {
+		t.Run(name, func(t *testing.T) {
+			c.Enabled, c.Sweeps = true, 4
+			s := newIndirectStage(t, 48, 48, Config{DynamicGI: c, AntiAliasing: AAOff, NoBackgroundPrewarm: true, DisableRayTracing: true})
+			s.p.Instances = []gfx.Instance{{Mesh: s.mesh(testscene.CubeMesh()), Transform: mgl32.Translate3D(0, -2, 0).Mul4(mgl32.Scale3D(80, .5, 80)), Color: mgl32.Vec4{.8, .8, .8, 1}}}
+			white := mgl32.Vec3{1, 1, 1}
+			s.p.Environment.Sky = gfx.Sky{Zenith: white, Horizon: white, Ground: white}
+			floor := func(x float32) float32 {
+				s.p.Views[0].View = mgl32.HomogRotate3DX(.4).Mul4(mgl32.Translate3D(-x, 0, 0))
+				return s.settle(1)[39*48+24][0]
+			}
+			if v := floor(3); v < .7 {
+				t.Errorf("floor %v before the first visits", v)
+			}
+			for range 400 {
+				floor(3)
+				if n, _ := s.r.GIProgress(); n == 0 {
+					break
+				}
+			}
+			want := floor(3)
+			before := s.r.autoGI.centers[0]
+			for i := range 60 {
+				if v := floor(3 + .05*float32(i)); mgl32.Abs(v-want) > .12*want {
+					t.Errorf("floor %v at x = %.2f, was %v", v, 3+.05*float32(i), want)
+				}
+			}
+			if s.r.autoGI.centers[0] == before {
+				t.Fatal("the grid did not move")
+			}
+		})
 	}
 }

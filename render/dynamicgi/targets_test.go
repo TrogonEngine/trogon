@@ -22,6 +22,7 @@ func TestProbeShaderTargets(t *testing.T) {
 	for name, source := range map[string]string{
 		"probes": geometryShader + photometry.WGSL + probeShader,
 		"build":  geometryShader + buildShader,
+		"carry":  carryShader,
 		"skin":   geometryShader + skinShader + windfield.WGSL,
 	} {
 		t.Run(name, func(t *testing.T) {

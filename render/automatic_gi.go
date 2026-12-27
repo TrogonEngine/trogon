@@ -95,6 +95,11 @@ type automaticGI struct {
 	hostDeformation bool
 	lights          []gfx.Light // the packet's, and the moon
 	live            map[gfx.MeshID]*liveGeometry
+	// The centres of the last frame's camera grids.
+	centers, nextCenters []mgl32.Vec3
+	// The grids and volume whose light the probe buffer still holds.
+	movedRegions []dynamicgi.Region
+	movedFrom    *gfx.IrradianceVolume
 }
 
 func (g *automaticGI) init() {
@@ -116,6 +121,7 @@ func (g *automaticGI) stop() error {
 		g.scene = nil
 	}
 	g.remaining, g.active = 0, false
+	g.movedFrom, g.centers = nil, g.centers[:0]
 	g.lighting, g.work = giLighting{}, GIWork{}
 	clear(g.proxies.selected)
 	return nil
@@ -222,33 +228,58 @@ func (g *automaticGI) texture(id gfx.TextureID, f gfx.TextureFormat, w, h uint32
 	g.src.Textures[id] = t
 }
 
-// Follow authored rooms exactly. Scenes without a volume use a snapped
-// camera neighborhood so sub-cell camera motion does not reset the sweep.
-func giGrid(p *gfx.FramePacket, quality string) gfx.IrradianceVolume {
+// giSpan is the width in metres of the grid around a camera, twice its height.
+const giSpan = 24
+
+func giCells(quality string) int {
+	switch quality {
+	case "low":
+		return 6
+	case "high":
+		return 16
+	}
+	return 10
+}
+
+// giCenter snaps the camera to some 8 metres, so that motion within a cell
+// does not reset the sweep. The steps are whole probe distances: the probes
+// of two neighbouring grids share their places. Each axis keeps the value of
+// the closest held centre until the camera is a little way past the middle,
+// or a head bobbing there would move the grid with every step.
+func giCenter(p *gfx.FramePacket, quality string, held []mgl32.Vec3) (center mgl32.Vec3) {
+	if p.Environment.Irradiance != nil || len(p.Views) == 0 || p.Views[0].View.Det() == 0 {
+		return center
+	}
+	eye := p.Views[0].View.Inv().Col(3).Vec3()
+	cell := float64(giSpan) / float64(giCells(quality))
+	step := cell * math.Round(8/cell)
+	closest := float32(math.MaxFloat32)
+	var last mgl32.Vec3
+	for _, c := range held {
+		if d := c.Sub(eye).LenSqr(); d < closest {
+			closest, last = d, c
+		}
+	}
+	for i, x := range eye {
+		center[i] = float32(math.Round(float64(x)/step) * step)
+		if len(held) > 0 && math.Abs(float64(x)-float64(last[i])) <= step/2+.25 {
+			center[i] = last[i]
+		}
+	}
+	return center
+}
+
+// Follow authored rooms exactly. Scenes without a volume use the camera's
+// neighborhood around center.
+func giGrid(p *gfx.FramePacket, quality string, center mgl32.Vec3) gfx.IrradianceVolume {
 	var v gfx.IrradianceVolume
 	if room := p.Environment.Irradiance; room != nil {
 		v.Min, v.Max = room.Min, room.Max
 	} else {
-		var center mgl32.Vec3
-		if len(p.Views) > 0 {
-			view := p.Views[0].View
-			if view.Det() != 0 {
-				center = view.Inv().Col(3).Vec3()
-			}
-			for i, x := range center {
-				center[i] = float32(math.Round(float64(x)/8)) * 8
-			}
-		}
-		size := mgl32.Vec3{12, 6, 12}
+		size := mgl32.Vec3{giSpan / 2, giSpan / 4, giSpan / 2}
 		v.Min, v.Max = center.Sub(size), center.Add(size)
 	}
-	cells := 10
-	switch quality {
-	case "low":
-		cells = 6
-	case "high":
-		cells = 16
-	}
+	cells := giCells(quality)
 	extent := v.Max.Sub(v.Min)
 	longest := max(extent[0], extent[1], extent[2], 1e-6)
 	for i, span := range extent {
@@ -264,9 +295,15 @@ func (r *Renderer) updateAutomaticGI(p *gfx.FramePacket) error {
 	c, g := r.cfg.DynamicGI, &r.autoGI
 	g.plan = r.giRegions(p, c, g.plan)
 	if g.scene != nil && !slices.Equal(g.regions, g.plan) {
-		if err := g.stop(); err != nil {
+		// A second move before an upload still starts from the light on the GPU.
+		if g.movedFrom == nil {
+			g.movedFrom = g.scene.Volume()
+			g.movedRegions = append(g.movedRegions[:0], g.regions...)
+		}
+		if err := g.scene.Move(g.plan); err != nil {
 			return err
 		}
+		g.regions = append(g.regions[:0], g.plan...)
 	}
 	if g.scene == nil {
 		s, err := dynamicgi.NewRegionScene(g.plan, c.Rays, c.Bounces)
