@@ -181,6 +181,8 @@ The importer reads float grids (`Tree_float_5_4_3`, also stored as half floats) 
 - Level sets. Convert them to fog volumes first.
 - Vector grids, double precision, instanced grids and frustum transforms. Other grids in the file, such as velocity, do no harm.
 
+Voxels that are not finite, as an unstable simulation writes them, are read as 0, and a warning says how many there were.
+
 ### Colour tables
 
 A `.cube` file from DaVinci Resolve, Photoshop or another grading program becomes a `gfx.ColorTable`. The asset registry loads it as a blob, and `gfx.OpenColorTable` opens that. A scene uses it with the `gfx.post_volume` component. See the render module's `docs/camera-looks.md` for the colour space that it must be made for.
@@ -325,7 +327,9 @@ Light rigs can be imported on their own. Each light inherits its node's
 position and rotation. Spot and directional lights shine along local −Z.
 The `scale` import setting converts explicit light ranges to metres. Node
 scale leaves the range and intensity unchanged. The model stores intensity
-in candela for point and spot lights and lux for directional lights.
+in candela for point and spot lights and lux for directional lights. A spot
+light whose two cone angles are equal, such as Blender's with a blend of 0,
+gets a hard edge.
 
 Rebake existing materials and glTF sources after the material layout change.
 The importer packs scalar maps in linear space before mip generation.

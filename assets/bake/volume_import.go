@@ -17,7 +17,7 @@ import (
 type VDBImporter struct{}
 
 func (VDBImporter) Name() string         { return "vdb" }
-func (VDBImporter) Version() int         { return 1 }
+func (VDBImporter) Version() int         { return 2 }
 func (VDBImporter) Extensions() []string { return []string{".vdb"} }
 func (VDBImporter) Import(ctx context.Context, in *ImportContext) error {
 	settings := struct {
@@ -72,7 +72,8 @@ func (VDBImporter) Import(ctx context.Context, in *ImportContext) error {
 			return nil, fmt.Errorf("%s: %w", p, unsupported(err))
 		}
 		v, err := f.Volume(vdb.Options{Density: settings.Density, Temperature: settings.Temperature, Emission: settings.Emission,
-			ZUp: settings.Up == "z", Scale: settings.Scale, MaxSide: settings.MaxSide, MaxLeaves: int(in.Limits.MaxFileBytes / 2048)})
+			ZUp: settings.Up == "z", Scale: settings.Scale, MaxSide: settings.MaxSide, MaxLeaves: int(in.Limits.MaxFileBytes / 2048),
+			Warn: func(format string, args ...any) { in.Warn("%s: %s", path.Base(p), fmt.Sprintf(format, args...)) }})
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", p, unsupported(err))
 		}

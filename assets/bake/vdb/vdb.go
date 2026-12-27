@@ -88,7 +88,12 @@ func Open(data []byte) (*File, error) {
 		g.Type, g.Half = strings.CutSuffix(g.Type, halfSuffix)
 		g.at = int64(r.u64())
 		r.skip(8)
-		r.at = int(min(r.u64(), uint64(len(data)))) // the end of the grid
+		end := r.u64()
+		next := r.at
+		r.at = int(min(end, uint64(len(data)))) // the end of the grid
+		if r.err == nil && r.at < next {
+			r.err = errDamaged // the entries would be read again
+		}
 		if r.err != nil {
 			return nil, r.err
 		}
@@ -120,6 +125,7 @@ type Grid struct {
 	Transform  mgl64.Mat4 // from voxels to the space of the file
 	Leaves     []Leaf
 	Tiles      []Tile // that differ from the background or are active
+	Repaired   int    // values that were not finite and became 0
 
 	leaves map[[3]int32]int32
 	tiles  map[[4]int32]int32 // by origin and side
@@ -332,6 +338,9 @@ func (r *reader) tree(g *Grid) {
 		if r.err != nil {
 			return
 		}
+		for k, v := range l.Values {
+			l.Values[k] = g.repair(v)
+		}
 	}
 }
 
@@ -385,7 +394,17 @@ func (r *reader) node(g *Grid, origin [3]int32, log, child int) {
 
 func (g *Grid) tile(o [3]int32, side int32, v float32, active bool) {
 	g.tiles[[4]int32{o[0], o[1], o[2], side}] = int32(len(g.Tiles))
-	g.Tiles = append(g.Tiles, Tile{o, side, v, active})
+	g.Tiles = append(g.Tiles, Tile{o, side, g.repair(v), active})
+}
+
+// repair keeps one bad value of a simulation from spoiling the largest value
+// and the blends around it.
+func (g *Grid) repair(v float32) float32 {
+	if v-v != 0 { // NaN or infinite
+		g.Repaired++
+		return 0
+	}
+	return v
 }
 
 func (r *reader) mask(n int) []uint64 {

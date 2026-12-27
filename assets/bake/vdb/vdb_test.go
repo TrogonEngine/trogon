@@ -1,7 +1,9 @@
 package vdb
 
 import (
+	"encoding/binary"
 	"errors"
+	"fmt"
 	"math"
 	"math/rand/v2"
 	"os"
@@ -286,5 +288,50 @@ func TestVolumeEmpty(t *testing.T) {
 	v, err := open(t, file(2, true, &testGrid{name: "density", mapKind: kind, mapData: data})).Volume(Options{})
 	if err != nil || len(v.Points) != 0 || v.Validate() != nil {
 		t.Fatal(v, err)
+	}
+}
+
+// One bad voxel or tile of a simulation leaves the rest of the smoke.
+func TestVolumeNotFinite(t *testing.T) {
+	kind, data := scaling(mgl64.Vec3{}, mgl64.Vec3{1, 1, 1})
+	volume := func(half bool, bad float32) (v *gfx.VolumeData, warnings []string) {
+		g := &testGrid{name: "density", mapKind: kind, mapData: data, tiles: []Tile{{[3]int32{32, 0, 0}, 8, bad, true}},
+			voxels: cube(0, 20, func(x, y, z int32) float32 {
+				if x == 3 && y == 4 && z == 5 {
+					return bad
+				}
+				return 1
+			})}
+		v, err := open(t, file(0, half, g)).Volume(Options{Warn: func(format string, args ...any) { warnings = append(warnings, fmt.Sprintf(format, args...)) }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v, warnings
+	}
+	want, warnings := volume(false, 0)
+	if len(want.Points) == 0 || len(warnings) != 0 {
+		t.Fatal(len(want.Points), warnings)
+	}
+	for _, bad := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		got, warnings := volume(false, float32(bad))
+		if got.Bricks != want.Bricks || !slices.Equal(got.Points, want.Points) {
+			t.Errorf("%v: %d bricks and %d points, want %d and %d", bad, got.Bricks, len(got.Points), want.Bricks, len(want.Points))
+		}
+		if len(warnings) != 1 || !strings.Contains(warnings[0], "2 values") {
+			t.Errorf("%v: %q", bad, warnings)
+		}
+	}
+}
+
+// An entry of the list whose grid ends before it would be read over and over.
+func TestGridListLoop(t *testing.T) {
+	kind, data := scaling(mgl64.Vec3{}, mgl64.Vec3{1, 1, 1})
+	b := file(0, false, &testGrid{name: "density", mapKind: kind, mapData: data, voxels: map[[3]int32]float32{{}: 1}})
+	const count = 8 + 12 + 1 + 36 + 4 // of the grids, in front of the first entry
+	binary.LittleEndian.PutUint32(b[count:], 2000)
+	end := count + 4 + 4 + len("density") + 4 + len(floatTree) + 4 + 16
+	binary.LittleEndian.PutUint64(b[end:], count+4)
+	if f, err := Open(b); err == nil {
+		t.Errorf("read %d grids", len(f.Grids))
 	}
 }
