@@ -131,6 +131,7 @@ type Game struct {
 	settle   time.Duration // when the last steps show at the host
 	steady   int           // frames after that until steps may change again
 
+	now      time.Duration // of this tick
 	commands [][]byte
 	buf      []byte
 
@@ -161,7 +162,7 @@ type guest struct {
 
 	// Of a guest that waits for this one to become the host.
 	hello   hello
-	since   time.Duration // connected
+	since   time.Duration // dismissed
 	voted   bool          // its hello came, and it waits
 	pulling bool          // it sends the ticks this one lacks
 	pulled  []byte        // of them, not used yet
@@ -313,6 +314,7 @@ func (g *Game) tick(ticks core.Ticks, now time.Duration, command []byte, catchUp
 	if g.err != nil {
 		return 0, g.err
 	}
+	g.now = now
 	g.cfg.Endpoint.Poll(now)
 	defer g.cfg.Endpoint.Flush(now)
 	if g.host() {
@@ -327,7 +329,7 @@ func (g *Game) tick(ticks core.Ticks, now time.Duration, command []byte, catchUp
 func (g *Game) lead(ticks core.Ticks, now time.Duration, command []byte) error {
 	s := g.cfg.Session
 	for e, ok := g.cfg.Endpoint.NextEvent(); ok; e, ok = g.cfg.Endpoint.NextEvent() {
-		g.event(e, now)
+		g.event(e)
 	}
 	for p := range g.guests {
 		if q := &g.guests[p]; q.peer != nil {
@@ -361,7 +363,7 @@ func (g *Game) lead(ticks core.Ticks, now time.Duration, command []byte) error {
 
 // event takes a connection or its end, of a guest or of one who asks this
 // guest to become the host.
-func (g *Game) event(e netcode.Event, now time.Duration) {
+func (g *Game) event(e netcode.Event) {
 	p := g.player(e.Peer.Key())
 	if p < 0 || p == g.cfg.Local || g.guests == nil {
 		e.Peer.Close()
@@ -372,7 +374,7 @@ func (g *Game) event(e netcode.Event, now time.Duration) {
 		if q := &g.guests[p]; q.peer != nil && q.peer != e.Peer {
 			q.peer.Close()
 		}
-		g.guests[p] = guest{peer: e.Peer, since: now}
+		g.guests[p] = guest{peer: e.Peer}
 	case netcode.EventClosed:
 		if g.guests[p].peer == e.Peer {
 			g.guests[p] = guest{}
@@ -462,7 +464,7 @@ func (g *Game) follow(ticks core.Ticks, now time.Duration, command []byte, catch
 	for e, ok := g.cfg.Endpoint.NextEvent(); ok; e, ok = g.cfg.Endpoint.NextEvent() {
 		if e.Peer != g.peer {
 			if g.cfg.Migrate != nil {
-				g.event(e, now)
+				g.event(e)
 			}
 			continue
 		}

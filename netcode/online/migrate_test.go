@@ -327,3 +327,24 @@ func TestHandOverAfterPartition(t *testing.T) {
 	same(t, hashes, three, 2, 3, 4, 5)
 	b.settle(2, 3, 4, 5)
 }
+
+// Player 3 holds the others as a candidate for a moment, until it reaches
+// player 2, who hears later that the host left. It sends them there: they
+// need not look for a host from the start.
+func TestCandidateSendsOn(t *testing.T) {
+	b, _ := migrating(t, 7, netcode.Link{Delay: 20 * time.Millisecond})
+	b.tolerant = true
+	for i := range 7 {
+		b.start(i)
+	}
+	b.must(8 * time.Second)
+	side := func(p int) bool { return p == 0 || p == 6 }
+	b.cut = func(from, to int) bool { return side(from) != side(to) }
+	b.must(5 * time.Second)
+	b.cut = func(from, to int) bool { return side(from) != side(to) || from+to == 3 }
+	b.must(300 * time.Millisecond)
+	b.players[1].end.Close()
+	b.players[0], b.players[1], b.players[6], b.cut = nil, nil, nil, nil
+	b.must(10 * time.Second)
+	b.plays(2, 3, 4, 5)
+}

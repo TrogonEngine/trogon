@@ -274,10 +274,12 @@ func (g *Game) answer(player int, q *guest) {
 	}
 	switch kind {
 	case kindRedirect:
-		q.out, q.rejected = g.redirectTo(q.out, player, g.leader), true
+		q.out = g.redirectTo(q.out, player, g.leader)
+		g.dismiss(q)
 		return
 	case kindStale:
-		q.out, q.rejected = g.message(q.out, player, kind, 0, 0), true
+		q.out = g.message(q.out, player, kind, 0, 0)
+		g.dismiss(q)
 		return
 	}
 	q.voted = true
@@ -307,14 +309,20 @@ func (g *Game) abandon(leader int) {
 		} else {
 			q.out = g.redirectTo(q.out, p, leader)
 		}
-		q.voted, q.pulling, q.rejected = false, false, true
+		g.dismiss(q)
 	}
 }
 
 // refuse tells a guest that waits here that it went another way.
 func (g *Game) refuse(player int, q *guest) {
 	q.out = g.message(q.out, player, kindRejected, 0, forked)
-	q.voted, q.pulling, q.rejected = false, false, true
+	g.dismiss(q)
+}
+
+// dismiss ends the connection with a guest in a Wait, in which it gets what
+// this one had to say.
+func (g *Game) dismiss(q *guest) {
+	q.voted, q.pulling, q.rejected, q.since = false, false, true, g.now
 }
 
 // takeOver is the part of a candidate's tick that waits for a quorum.
