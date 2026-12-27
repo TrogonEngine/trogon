@@ -208,7 +208,7 @@ fn fs_main(in: LitOut) ->
     let t = normalize(in.tangent.xyz - n * dot(n, in.tangent.xyz));
     let b = cross(n, t) * (in.tangent.w * side);
     var tn = normal_texel.xyz * 2.0 - vec3<f32>(1.0);
-    if (material.alpha.y > 1.5 || (game_filters() && material.alpha.y > 0.5)) {
+    if (material.alpha.y > 0.5) {
         tn.z = sqrt(max(0.0, 1.0 - dot(tn.xy, tn.xy)));
     }
     // Linear RGB mips store the mean normal. Unit vectors have variance

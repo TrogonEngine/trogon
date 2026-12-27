@@ -470,7 +470,7 @@ func (s *impostorSurface) load(p *ImpostorPart, textures map[*gfx.TextureData]*i
 		}
 		*t.dst = textures[t.src]
 	}
-	if s.normal != nil && p.Textures.Normal.Format == gfx.FormatBC5RGUnorm {
+	if s.normal != nil && twoChannel(p.Textures.Normal.Format) {
 		s.xyNormal = true
 	}
 	at := p.Transform
