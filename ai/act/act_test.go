@@ -205,6 +205,49 @@ func TestSearchBudget(t *testing.T) {
 	}
 }
 
+// Guards who see someone behind a closed wall search in every tick, for the
+// chase and for the patrol between. The last one still gets its routes.
+func TestSearchTurns(t *testing.T) {
+	g := floor(t, 41, 41, nav.Rect{Min: nav.Cell{X: 20}, Max: nav.Cell{X: 20, Z: 40}})
+	g.Origin = mgl32.Vec3{-10, 0, -10}
+	for _, n := range []int{8, 15, 16, 17, 33, 100} {
+		var last *agent
+		lib := behave.NewLibrary[*agent]()
+		act.Register(lib)
+		lib.Condition("sees", func(b behave.Tick[*agent]) bool { return b.Game != last })
+		tree, err := behave.Spec{Board: []behave.Entry{{Name: "stop", Type: "int"}}, Root: behave.Selector(
+			behave.Interrupt(behave.If("sees"), behave.Do("chase", behave.With{"target": uuid.UUID{7}})),
+			behave.Do("patrol", behave.With{"stop": "$stop"}),
+		)}.Compile(lib)
+		if err != nil {
+			t.Fatal(err)
+		}
+		guide := &act.Guide{Ground: g, Rate: rate, Locate: func(uuid.UUID) (mgl32.Vec3, bool) { return mgl32.Vec3{5, 0, 0}, true }}
+		var agents []*agent
+		var states []behave.State
+		for i := range n + 1 {
+			agents = append(agents, &agent{act.Body{At: mgl32.Vec3{-3, 0, float32(i%20)*.5 - 5}, Patrol: []mgl32.Vec3{{-5, 0, 8}, {-5, 0, -8}}}, guide})
+			states = append(states, tree.NewState(1, uuid.UUID{byte(i)}))
+		}
+		last = agents[n]
+		waited, longest := 0, 0
+		for now := range uint64(30 * rate) {
+			guide.Begin()
+			for i, a := range agents {
+				tree.Step(now, &states[i], a)
+				a.body.Advance(1. / rate)
+			}
+			if waited++; len(last.body.Route) > 0 {
+				waited = 0
+			}
+			longest = max(longest, waited)
+		}
+		if longest > 2+2*n/8 {
+			t.Errorf("%d guards: the last one waited %d ticks", n, longest)
+		}
+	}
+}
+
 // walls is a floor of 20 m square with a wall along x = 0. Nobody gets nearer
 // to the wall's middle than 0.55 m.
 func walls(t *testing.T) *act.Mesh {

@@ -56,6 +56,7 @@ type Body struct {
 	Goal     mgl32.Vec3 // what the route was made for
 	Short    bool       // the route ends out of reach of its goal
 	Planned  uint64     // the tick in which it was made
+	Round    uint64     // of the last search, as in Guide
 }
 
 // Forward returns where the body faces.
@@ -98,6 +99,7 @@ func (b *Body) Hash(h *core.StateHasher) {
 	h.Value(core.Vec3Value(b.Goal))
 	h.Bool(b.Short)
 	h.Uint64(b.Planned)
+	h.Uint64(b.Round)
 }
 
 // Guide is what all bodies of a level share.
@@ -107,10 +109,17 @@ type Guide struct {
 	// Searches is the most routes looked for in one tick, 0 for 16. An agent
 	// that gets none goes on as it was, or waits, and asks again.
 	Searches int
+	// Round numbers the rounds of searches, and Full says that the last tick
+	// left someone without: the round then goes on, and those who had a search
+	// in it wait for the next. They are the only state: save them with the
+	// bodies.
+	Round uint64
+	Full  bool
 	// Locate finds an entity for chase.
 	Locate func(uuid.UUID) (mgl32.Vec3, bool)
 
 	left int
+	late bool // the round began in an earlier tick
 }
 
 // Begin starts a tick. Call it before the first tree steps, also when a tick
@@ -119,6 +128,26 @@ func (g *Guide) Begin() {
 	if g.left = g.Searches; g.left <= 0 {
 		g.left = 16
 	}
+	if g.late = g.Full; !g.late {
+		g.Round++
+	}
+	g.Full = false
+}
+
+// search takes one of the tick's searches for b. Agents ask in the order in
+// which their trees step, and one whose walk fails asks in every tick. The
+// rounds keep such agents from taking all searches.
+func (g *Guide) search(b *Body, now uint64) bool {
+	if g.late && b.Round == g.Round && b.Planned != now {
+		return false
+	}
+	if g.left <= 0 {
+		g.Full = true
+		return false
+	}
+	g.left--
+	b.Round = g.Round
+	return true
 }
 
 // Walker is what the actions need of a game's agent.
@@ -221,8 +250,7 @@ func walk[G Walker](t behave.Tick[G], to mgl32.Vec3, speed, reach float64, close
 	_, _, off := flat(b.Goal, to)
 	moved := off > max(reach, far/10) || math.Abs(float64(b.Goal[1])-float64(to[1])) > storey
 	if len(b.Route) == 0 || moved && !b.crossing(g) {
-		if g.left > 0 {
-			g.left--
+		if g.search(b, t.Now) {
 			if !b.plan(g, to, reach, t.Now) || b.Short && !closest {
 				b.Halt()
 				return behave.Failure
@@ -321,7 +349,7 @@ func flee[G Walker](t behave.Tick[G], from mgl32.Vec3, distance, speed float64) 
 		return behave.Success
 	}
 	if len(b.Route) == 0 {
-		if g.left <= 0 {
+		if !g.search(b, t.Now) {
 			return behave.Running
 		}
 		if far == 0 {
@@ -330,14 +358,16 @@ func flee[G Walker](t behave.Tick[G], from mgl32.Vec3, distance, speed float64) 
 		}
 		// Straight away from it, or else ever more to the side.
 		found := false
-		for _, turn := range [...]float64{0, math.Pi / 4, -math.Pi / 4, math.Pi / 2, -math.Pi / 2} {
+		for i, turn := range [...]float64{0, math.Pi / 4, -math.Pi / 4, math.Pi / 2, -math.Pi / 2} {
 			sin, cos := exact.Sincos(turn)
 			k := (distance + 1) / far
 			to := from
 			to[0] += float32((float64(x*cos) - float64(z*sin)) * k)
 			to[1] = b.At[1]
 			to[2] += float32((float64(x*sin) + float64(z*cos)) * k)
-			g.left--
+			if i > 0 {
+				g.left--
+			}
 			if found = b.plan(g, to, corner, t.Now) && !b.Short; found {
 				break
 			}
