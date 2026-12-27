@@ -256,6 +256,49 @@ func TestBounce(t *testing.T) {
 	}
 }
 
+// A ball without friction leaves a floor as light leaves a mirror, and a
+// box that lands flat does so too, wherever in the step they hit it.
+func TestObliqueBounce(t *testing.T) {
+	for name, sh := range map[string]Shape{"ball": Circle(.1), "capsule": Capsule(v2{0, -.1}, v2{0, .1}, .1), "box": Box(v2{.1, .1})} {
+		for _, v := range []v2{{3, -3}, {6, -3}, {10, -5}, {-15, -12}, {40, -8}} {
+			for _, spin := range []float32{0, 20} {
+				if spin != 0 && name != "ball" {
+					continue
+				}
+				for k := range 40 {
+					b := crate(1, v2{0, .5 + float32(k)*.01}, shaped(sh), going(v), bouncy(1), rough(0), undamped)
+					b.AngularVelocity = spin
+					s := yard(t, floor(), b)
+					if err := s.SetGravity(v2{}); err != nil {
+						t.Fatal(err)
+					}
+					run(t, s, 30)
+					if b = get(t, s, 1); !nearV(b.Velocity, v2{v[0], -v[1]}, .01) || !near(b.AngularVelocity, spin, .05) {
+						t.Fatalf("%s from %v m going %v turning %v: leaves at %v turning %v", name, .5+float32(k)*.01, v, spin, b.Velocity, b.AngularVelocity)
+					}
+				}
+			}
+		}
+	}
+	// Nor do two such balls turn each other, or lose energy.
+	for k := range 40 {
+		ball := func(n int, pos, v v2) Body {
+			return crate(n, pos, shaped(Circle(.1)), going(v), bouncy(1), rough(0), undamped)
+		}
+		s := space(t)
+		for _, b := range []Body{ball(1, v2{-1, float32(k)*.007 - .14}, v2{10, 0}), ball(2, v2{float32(k%7) * .1, 0}, v2{})} {
+			if err := s.AddBody(b); err != nil {
+				t.Fatal(err)
+			}
+		}
+		run(t, s, 40)
+		a, b := get(t, s, 1), get(t, s, 2)
+		if e := a.Velocity.LenSqr() + b.Velocity.LenSqr(); !near(e, 100, 1) || !near(a.AngularVelocity, 0, .1) || !near(b.AngularVelocity, 0, .1) || b.Velocity == (v2{}) {
+			t.Errorf("balls %d: %v turning %v and %v turning %v", k, a.Velocity, a.AngularVelocity, b.Velocity, b.AngularVelocity)
+		}
+	}
+}
+
 // Bodies that run into each other keep their momentum, linear and angular.
 func TestMomentum(t *testing.T) {
 	s := space(t)

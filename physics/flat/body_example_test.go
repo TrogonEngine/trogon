@@ -59,7 +59,7 @@ func Example_bodies() {
 	crate, _ = space.Body(crate.ID)
 	fmt.Println("at rest:", crate.Sleeping)
 	// Output:
-	// the ball hits with 666 N·s
+	// the ball hits with 667 N·s
 	// the crate lands
 	// at rest: true
 }

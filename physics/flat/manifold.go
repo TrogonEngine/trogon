@@ -24,6 +24,8 @@ type touchPoint struct {
 	p            vec // where it is, in the world
 	gap          float64
 	ra, rb       vec     // from each side's centre
+	ca, cb       vec     // the corners it belongs to, from there and without the radius
+	ofA, ofB     bool    // which of the two there are: one at least
 	na, nb       float64 // the arms of the normal and of the tangent
 	ta, tb       float64
 	massN, massT float64
@@ -44,7 +46,8 @@ type manifold struct {
 	count    int
 	friction float64
 	bounce   float64
-	face     bool // the normal is that of a side of b
+	ra, rb   float64 // the radii of the two sides
+	face     bool    // the normal is that of a side of b
 	touching bool
 	touched  bool // at the end of the last step
 	taken    bool // the next step found the pair again
@@ -92,6 +95,7 @@ func (h *hull) facing(n vec) (int, float64) {
 // distance between the two along n.
 func (m *manifold) meet(b *hull, bp vec, a *hull, ap vec, n vec, sep, margin float64) {
 	m.n, m.count, m.face = n, 0, false
+	m.ra, m.rb = a.r, b.r
 	eb, cb := b.facing(n)
 	ea, ca := a.facing(neg(n))
 	m.face = cb > flush
@@ -111,15 +115,17 @@ func (m *manifold) meet(b *hull, bp vec, a *hull, ap vec, n vec, sep, margin flo
 			whole := sub(i1, i0)
 			for k, at := range [2]float64{s0, s1} {
 				p := [2]vec{i0, i1}[k]
+				corner, ofA := p, side > 0
 				if cut := clamp(at, 0, l); cut != at {
 					p = madd(i0, whole, (cut-s0)/(s1-s0))
+					corner, ofA = madd(r0, t, cut), !ofA
 				}
 				gap := dot(ref.m[e], sub(p, r0)) - ref.r - inc.r
 				if gap > margin || (m.count == 1 && s0 == s1) {
 					continue
 				}
 				// Halfway between the two surfaces.
-				m.pts[m.count] = touchPoint{p: madd(p, n, -side*(inc.r+float64(gap/2))), gap: gap}
+				m.pts[m.count] = touchPoint{p: madd(p, n, -side*(inc.r+float64(gap/2))), gap: gap, ca: corner, cb: corner, ofA: ofA, ofB: !ofA}
 				m.count++
 			}
 		}
@@ -127,15 +133,21 @@ func (m *manifold) meet(b *hull, bp vec, a *hull, ap vec, n vec, sep, margin flo
 			return
 		}
 	}
-	// A corner or a round side of one: of a, unless b has no other.
+	// A corner or a round side of one: of a, unless only b has one. Of two
+	// flat sides that are yet to come over each other, the shorter's middle.
 	p, q := a.support(neg(n))
-	at, side, r := add(ap, scale(add(p, q), 0.5)), 1.0, a.r
-	if p != q {
-		if u, w := b.support(n); u == w {
-			at, side, r = add(bp, u), -1, b.r
-		}
+	u, w := b.support(n)
+	ofA, ofB := p == q, u == w
+	if !ofA && !ofB {
+		ofA = length(sub(q, p)) <= length(sub(w, u))
+		ofB = !ofA
 	}
-	m.pts[0] = touchPoint{p: madd(at, n, -side*(r+float64(sep/2))), gap: sep}
+	cornerA, cornerB := add(ap, scale(add(p, q), 0.5)), add(bp, scale(add(u, w), 0.5))
+	at, side, r := cornerA, 1.0, a.r
+	if !ofA {
+		at, side, r = cornerB, -1, b.r
+	}
+	m.pts[0] = touchPoint{p: madd(at, n, -side*(r+float64(sep/2))), gap: sep, ca: cornerA, cb: cornerB, ofA: ofA, ofB: ofB}
 	m.count = 1
 }
 
@@ -292,6 +304,7 @@ func (s *Space) touch(b *body, it *item, c candidate, dt float64) {
 	for k := range m.count {
 		t := &m.pts[k]
 		t.ra, t.rb = sub(t.p, b.com), sub(t.p, centre)
+		t.ca, t.cb = sub(t.ca, b.com), sub(t.cb, centre)
 		t.onA, t.onB = b.rot.back(t.ra), rotB.back(t.rb)
 	}
 	if old == nil {
