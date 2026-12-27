@@ -448,17 +448,9 @@ func buildSync(inFrame bool) buildKind {
 func (c *pipelineCache) build(key gfx.PipelineKey, kind buildKind) (id gfx.PipelineID, err error) {
 	start := time.Now()
 	defer func() {
-		c.mu.Lock()
-		delete(c.pending, key)
-		if c.closed && errors.Is(err, gfx.ErrClosed) { // shutdown is not a shader failure
-			c.mu.Unlock()
+		if errors.Is(err, gfx.ErrClosed) { // shutdown is not a shader failure
 			return
 		}
-		if err != nil {
-			c.failed[key] = err
-			c.stats.Failed++
-		}
-		c.mu.Unlock()
 		if err != nil {
 			c.log.Error("render: pipeline build failed", "shader", key.Shader, "features", key.Features, "err", err)
 		} else {
@@ -467,25 +459,32 @@ func (c *pipelineCache) build(key gfx.PipelineKey, kind buildKind) (id gfx.Pipel
 		}
 	}()
 
-	for attempt := 0; ; attempt++ {
-		desc, gen, err := c.describe(key)
-		if errors.Is(err, errReloaded) && attempt < 3 {
-			continue
-		}
-		if err != nil {
-			return 0, err
-		}
-		id, err = c.dev.CreatePipeline(desc)
-		if err != nil {
-			return 0, fmt.Errorf("render: pipeline %s: %w", key.Shader, err)
+	for {
+		desc, gen, e := c.describe(key)
+		if e == nil {
+			if id, e = c.dev.CreatePipeline(desc); e != nil {
+				id, e = 0, fmt.Errorf("render: pipeline %s: %w", key.Shader, e)
+			}
 		}
 		c.mu.Lock()
-		if p := c.programs[key.Shader]; p != nil && p.gen != gen && attempt < 3 {
+		if p := c.programs[key.Shader]; p != nil && p.gen != gen && !c.closed {
 			// The program was reloaded while this was built from the old
-			// source: build it again from the new one.
+			// source: build it again from the new one. An error of the old
+			// source says nothing about the new one.
 			c.mu.Unlock()
-			_ = c.dev.Release(id.Resource())
+			if e == nil {
+				_ = c.dev.Release(id.Resource())
+			}
 			continue
+		}
+		delete(c.pending, key)
+		if e != nil {
+			if !c.closed || !errors.Is(e, gfx.ErrClosed) {
+				c.failed[key] = e
+				c.stats.Failed++
+			}
+			c.mu.Unlock()
+			return 0, e
 		}
 		break
 	}
@@ -513,7 +512,8 @@ func (c *pipelineCache) build(key gfx.PipelineKey, kind buildKind) (id gfx.Pipel
 }
 
 // describe turns a key into a pipeline descriptor, compiling the shader
-// variant if needed.
+// variant if needed. It also returns the program's generation that it, or
+// the error, is about.
 func (c *pipelineCache) describe(key gfx.PipelineKey) (*gfx.PipelineDesc, int, error) {
 	c.mu.Lock()
 	if c.closed {
@@ -528,18 +528,21 @@ func (c *pipelineCache) describe(key gfx.PipelineKey) (*gfx.PipelineDesc, int, e
 	// A morph material selects its layout from the shape bits, and the
 	// caller only whether the mesh has the extra attributes.
 	if key.VertexLayout != 0 && (p.shape != nil && key.VertexLayout > 1 || p.shape == nil && int(key.VertexLayout) >= len(p.src.VertexLayouts)) {
+		gen := p.gen
 		c.mu.Unlock()
-		return nil, 0, fmt.Errorf("render: shader %q has no vertex layout %d", key.Shader, key.VertexLayout)
+		return nil, gen, fmt.Errorf("render: shader %q has no vertex layout %d", key.Shader, key.VertexLayout)
 	}
 	if extra := key.Features >> len(p.src.Features); extra != 0 {
+		gen := p.gen
 		c.mu.Unlock()
-		return nil, 0, fmt.Errorf("render: shader %q: feature bits %#x are not defined", key.Shader, key.Features)
+		return nil, gen, fmt.Errorf("render: shader %q: feature bits %#x are not defined", key.Shader, key.Features)
 	}
 	variant := c.shaderModule(&p.src, key)
 	mod, ok := p.variants[variant]
 	if !ok && len(p.variants) >= c.maxVariants {
+		gen, n := p.gen, len(p.variants)
 		c.mu.Unlock()
-		return nil, 0, fmt.Errorf("%w: %q has %d variants already (cap %d)", gfx.ErrTooManyVariants, key.Shader, len(p.variants), c.maxVariants)
+		return nil, gen, fmt.Errorf("%w: %q has %d variants already (cap %d)", gfx.ErrTooManyVariants, key.Shader, n, c.maxVariants)
 	}
 	src, where, gen := p.src, p.where, p.gen
 	c.mu.Unlock()

@@ -225,3 +225,35 @@ func TestReloadChecksUnusedShader(t *testing.T) {
 		t.Errorf("after the good edit the pipeline is in state %d", st)
 	}
 }
+
+// A fix arrives while the builder still compiles the broken source.
+func TestReloadDuringFailingBuild(t *testing.T) {
+	var fix func()
+	r, dev := newRenderer(t, null.Config{RejectShader: func(src string) error {
+		if err := badShader(src); err != nil {
+			if f := fix; f != nil {
+				fix = nil
+				f()
+			}
+			return err
+		}
+		return nil
+	}}, Config{})
+	defer closeAll(t, r, dev)
+	key := LitKey(hdrFormat, 0)
+	key.Shader = "test.race"
+	if err := r.RegisterShader(r.MaterialProgram(key.Shader, customShader+"// BAD\n")); err != nil {
+		t.Fatal(err)
+	}
+	waitPipelines(t, r)
+	fix = func() {
+		if err := r.ReloadShader(key.Shader, customShader); err != nil {
+			t.Error(err)
+		}
+	}
+	r.cache.Request(key)
+	waitPipelines(t, r)
+	if _, st := r.cache.state(key); st != pipeReady {
+		t.Errorf("the pipeline is in state %d", st)
+	}
+}
