@@ -162,6 +162,59 @@ func TestFlee(t *testing.T) {
 	start(t, room(t), at, behave.Do("flee", behave.With{"from": from, "distance": 60})).until(behave.Failure)
 }
 
+// What an agent flees from runs past it and waits ahead: the agent turns away
+// instead of walking on into it.
+func TestFleeMovingThreat(t *testing.T) {
+	open := floor(t, 81, 81)
+	at := open.World(nav.Point{X: 40, Z: 40})
+	for _, stop := range []mgl32.Vec3{{7, 0, -4.6}, {5, 0, -3.4}, {-3, 0, 6}} {
+		r := start(t, open, at, behave.Do("flee", behave.With{"from": "$to", "distance": 10}))
+		key, err := r.tree.Key[mgl32.Vec3]("to")
+		if err != nil {
+			t.Fatal(err)
+		}
+		foe, wait := at.Add(mgl32.Vec3{-3, 0, 2}), at.Add(stop)
+		first, nearest := 0., math.Inf(1)
+		for s := behave.Running; s == behave.Running; {
+			if d := wait.Sub(foe); d.Len() > .1 {
+				foe = foe.Add(d.Mul(4.5 / rate / d.Len()))
+			} else {
+				if d := dist(r.a.body.At, foe); first == 0 {
+					first = d
+				}
+				nearest = min(nearest, dist(r.a.body.At, foe))
+			}
+			r.state.Set(key, foe)
+			if s = r.step(); r.now > 60*rate {
+				t.Fatalf("still fleeing from %v at %v", foe, r.a.body.At)
+			}
+		}
+		if nearest < first-.3 {
+			t.Errorf("%v: %.2f m away when it stopped, then as near as %.2f m", stop, first, nearest)
+		}
+	}
+}
+
+// With no better way out a cornered agent keeps the one it has.
+func TestFleeKeepsRoute(t *testing.T) {
+	g := floor(t, 41, 1) // a corridor 20 m long
+	r := start(t, g, mgl32.Vec3{12, 0, 0}, behave.Do("flee", behave.With{"from": "$to", "distance": 8}))
+	key, err := r.tree.Key[mgl32.Vec3]("to")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.state.Set(key, mgl32.Vec3{11, 0, 0})
+	for r.a.body.At[0] < 14 {
+		r.step()
+	}
+	r.state.Set(key, mgl32.Vec3{13, 0, 0}) // it followed, and the corridor ends before 8 m from there
+	for r.a.body.At[0] < 19 {
+		if s := r.step(); s != behave.Running {
+			t.Fatalf("%v at %v", s, r.a.body.At)
+		}
+	}
+}
+
 func TestLookAround(t *testing.T) {
 	r := start(t, room(t), mgl32.Vec3{-5, 0, 5}, behave.Do("look_around", behave.With{"ticks": 80, "angle": 1}))
 	r.a.body.Yaw = .5

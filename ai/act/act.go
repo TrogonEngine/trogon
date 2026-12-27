@@ -53,7 +53,7 @@ type Body struct {
 	Speed    float64      // the most it wants to go; 0 stands still
 	Route    []mgl32.Vec3 // the way it goes, from Next on
 	Next     uint32
-	Goal     mgl32.Vec3 // what the route was made for
+	Goal     mgl32.Vec3 // what the route was made for: it leads there, or away from there
 	Short    bool       // the route ends out of reach of its goal
 	Planned  uint64     // the tick in which it was made
 	Round    uint64     // of the last search, as in Guide
@@ -251,8 +251,9 @@ func walk[G Walker](t behave.Tick[G], to mgl32.Vec3, speed, reach float64, close
 	moved := off > max(reach, far/10) || math.Abs(float64(b.Goal[1])-float64(to[1])) > storey
 	if len(b.Route) == 0 || moved && !b.crossing(g) {
 		if g.search(b, t.Now) {
-			if !b.plan(g, to, reach, t.Now) || b.Short && !closest {
+			if !b.plan(g, to, reach, closest, t.Now) {
 				b.Halt()
+				b.Planned = t.Now
 				return behave.Failure
 			}
 		} else if len(b.Route) == 0 {
@@ -283,14 +284,23 @@ func (b *Body) crossing(g *Guide) bool {
 	return ok && c.crossing(b)
 }
 
-func (b *Body) plan(g *Guide, to mgl32.Vec3, reach float64, now uint64) bool {
-	route, whole, ok := g.Ground.Route(b.At, to, b.Route[:0])
-	b.Route, b.Next, b.Goal, b.Planned = route, 0, to, now
-	if !ok || len(route) == 0 {
+// plan gives the body a new route. Without closest that has to end within
+// reach of its goal. If there is none, plan returns false and the body keeps
+// the route it had.
+func (b *Body) plan(g *Guide, to mgl32.Vec3, reach float64, closest bool, now uint64) bool {
+	had := len(b.Route)
+	route, whole, ok := g.Ground.Route(b.At, to, b.Route)
+	b.Route = route[:had]
+	if !ok || len(route) == had {
 		return false
 	}
 	// A mesh ends a route on the ground next to a point that is off it.
-	b.Short = !whole || !near(route[len(route)-1], to, reach)
+	short := !whole || !near(route[len(route)-1], to, reach)
+	if short && !closest {
+		return false
+	}
+	b.Route = append(route[:0], route[had:]...)
+	b.Next, b.Goal, b.Short, b.Planned = 0, to, short, now
 	return true
 }
 
@@ -348,10 +358,11 @@ func flee[G Walker](t behave.Tick[G], from mgl32.Vec3, distance, speed float64) 
 		b.Halt()
 		return behave.Success
 	}
-	if len(b.Route) == 0 {
-		if !g.search(b, t.Now) {
-			return behave.Running
-		}
+	// Look again once what it flees from has moved by a quarter of its
+	// distance: the old way may lead right to it.
+	_, _, off := flat(b.Goal, from)
+	still := len(b.Route) == 0
+	if (still || off > max(defaultReach, far/4) && !b.crossing(g)) && g.search(b, t.Now) {
 		if far == 0 {
 			f := b.Forward()
 			x, z, far = -float64(f[0]), -float64(f[2]), 1
@@ -368,14 +379,18 @@ func flee[G Walker](t behave.Tick[G], from mgl32.Vec3, distance, speed float64) 
 			if i > 0 {
 				g.left--
 			}
-			if found = b.plan(g, to, corner, t.Now) && !b.Short; found {
+			if found = b.plan(g, to, corner, false, t.Now); found {
 				break
 			}
 		}
-		if !found {
-			b.Halt()
+		b.Goal = from
+		if !found && still {
+			b.Planned = t.Now
 			return behave.Failure
 		}
+	}
+	if len(b.Route) == 0 {
+		return behave.Running // it has to wait for a search
 	}
 	if !b.follow(g, speed, corner) {
 		b.Halt() // what it flees from came after it: look again
