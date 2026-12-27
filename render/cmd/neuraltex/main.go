@@ -81,9 +81,20 @@ func convert(in, out string, linear bool, mip int) error {
 	return nil
 }
 
+// maxPayload holds the longest records of every block, 68 bytes each, of a
+// 64-megatexel chain.
+const maxPayload = 1 << 29
+
+func readPayload(src io.Reader, most int64) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(src, most+1))
+	if err == nil && int64(len(data)) > most {
+		err = fmt.Errorf("the encoded texture exceeds %d bytes", most)
+	}
+	return data, err
+}
+
 func extract(src io.Reader, out string, mip int) error {
-	// The largest valid 64-megatexel chain and its decoder fit in 128 MiB.
-	data, err := io.ReadAll(io.LimitReader(src, 1<<27))
+	data, err := readPayload(src, maxPayload)
 	if err != nil {
 		return err
 	}
