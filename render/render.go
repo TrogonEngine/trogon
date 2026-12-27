@@ -410,6 +410,7 @@ type Renderer struct {
 	viewScale                 float32
 	captureProfile            *frameProfile
 	adaptive                  *adaptiveQuality
+	scaler                    *DynamicResolution // the controller that set the scale last
 	gpuCasters                gpuCasterStream
 	motion                    motionStream
 	cloths                    clothPipelines
@@ -2606,8 +2607,9 @@ func (r *Renderer) Close() error {
 		errs = append(errs, r.monitor.release(r))
 		r.monitor = nil
 	}
-	if r.adaptive != nil {
-		r.adaptive.controller.release()
+	if r.scaler != nil {
+		r.scaler.release()
+		r.scaler = nil
 	}
 	if a := r.adaptive; a != nil && a.probes != nil {
 		_, _, err := a.probes(true)

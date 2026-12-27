@@ -106,10 +106,8 @@ func (m *frameMonitor) release(r *Renderer) error {
 		}
 	}
 	m.waiting = nil
-	if d := m.quality.controller; d != nil && r.closed {
-		d.release()
-	} else if d != nil {
-		err = errors.Join(err, d.Restore())
+	if m.quality.controller != nil && !r.closed {
+		err = errors.Join(err, m.quality.controller.Restore())
 	}
 	return err
 }

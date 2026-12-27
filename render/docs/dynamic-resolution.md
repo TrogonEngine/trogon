@@ -68,7 +68,8 @@ helps most when pixel work dominates. It cannot guarantee a frame rate.
   after reducing load. See [render pass limits](limits.md).
 - To stop adapting, call `quality.Restore()`, check its error and stop
   supplying samples. This restores the preset or explicit ceiling. If the
-  device is rebuilt, create a controller for the replacement renderer.
+  device is rebuilt, create a controller for the replacement renderer. That
+  renderer starts at the scale you chose, not at the temporary one.
 
 Run `go test -count=1 -run '^TestDynamicResolution' .` from the render
 module. Set `GOD3_GFX_BACKEND=vulkan` to run the image test on Vulkan.

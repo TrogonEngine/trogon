@@ -295,7 +295,26 @@ func TestDeviceLossKeepsChosenScale(t *testing.T) {
 	}
 }
 
-// The frame monitor's temporary scale is not a setting either.
+// The temporary scale of a game's own controller or of the frame monitor is
+// not a setting either.
+func TestClosedControllerKeepsChosenScale(t *testing.T) {
+	for _, chosen := range []float32{0, .875} {
+		r, dev := newRenderer(t, null.Config{}, Config{AntiAliasing: AAOff, ResolutionScale: chosen})
+		d, err := NewDynamicResolution(r, frameBudget)
+		if err != nil {
+			t.Fatal(err)
+		}
+		feedCost(t, d, 2*frameBudget, 40)
+		if r.sceneScale() >= orOne(chosen) {
+			t.Fatal("the load did not lower the scale")
+		}
+		closeAll(t, r, dev)
+		if got := r.scaleOption(); got != chosen {
+			t.Errorf("the closed renderer has scale %v, want %v", got, chosen)
+		}
+	}
+}
+
 func TestClosedMonitorKeepsChosenScale(t *testing.T) {
 	r, dev := newRenderer(t, null.Config{}, Config{AntiAliasing: AAOff})
 	if err := r.SetFrameMonitor(MonitorConfig{History: 4, FrameBudget: frameBudget}); err != nil {
