@@ -6,6 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -48,7 +49,7 @@ type component struct {
 type pkgInfo struct {
 	name    string
 	comps   []component
-	imports map[string]string // package name -> import path, of the types fields use
+	imports map[string]string // package name -> import path, of the types fields use; never a local name
 	firstID uint32            // first ID of a game namespace, from the lock; 0 for the engine
 }
 
@@ -78,9 +79,10 @@ func parseDir(dir, skip string) (*pkgInfo, error) {
 
 	// Named non-struct types of the package, for enums and the like, and
 	// its constant expressions, for enum=@name and flags=@name.
-	named := map[string]ast.Expr{}
+	named := map[string]namedType{}
 	consts := map[string]ast.Expr{}
 	for _, f := range files {
+		imports := fileImports(f)
 		for _, d := range f.Decls {
 			if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.CONST {
 				for _, s := range g.Specs {
@@ -96,7 +98,7 @@ func parseDir(dir, skip string) (*pkgInfo, error) {
 				for _, s := range g.Specs {
 					ts := s.(*ast.TypeSpec)
 					if _, isStruct := ts.Type.(*ast.StructType); !isStruct && ts.TypeParams == nil {
-						named[ts.Name.Name] = ts.Type
+						named[ts.Name.Name] = namedType{ts.Type, imports}
 					}
 				}
 			}
@@ -186,12 +188,27 @@ func findDirective(doc *ast.CommentGroup) (line, text string) {
 	return line, strings.Join(para, " ")
 }
 
+// namedType is what a type of the package stands for, with the imports of the
+// file that says so.
+type namedType struct {
+	expr    ast.Expr
+	imports map[string]string
+}
+
 // scope is what a field's type and tag may refer to in its package.
 type scope struct {
-	named   map[string]ast.Expr // named non-struct types
-	consts  map[string]ast.Expr // constant expressions
-	imports map[string]string   // of the field's file
-	used    map[string]string   // imports the generated code needs
+	named   map[string]namedType // named non-struct types
+	consts  map[string]ast.Expr  // constant expressions
+	imports map[string]string    // of the field's file
+	used    map[string]string    // imports the generated code needs
+}
+
+// imported returns the import path and the real name of the package that a
+// file with these imports calls name. The generated code imports every package
+// under its real name.
+func imported(imports map[string]string, name string) (importPath, real string) {
+	importPath = imports[name]
+	return importPath, path.Base(importPath)
 }
 
 // constString evaluates a package-level string constant made of string
@@ -403,6 +420,11 @@ func parseField(fl *ast.Field, sc *scope) (field, error) {
 	}
 
 	f.goType = exprString(fl.Type)
+	if sel, ok := fl.Type.(*ast.SelectorExpr); ok {
+		if p, real := imported(sc.imports, exprString(sel.X)); p != "" {
+			f.goType = real + "." + sel.Sel.Name
+		}
+	}
 	if err := resolveType(&f, fl.Type, kv["kind"], sc); err != nil {
 		return f, err
 	}
@@ -477,6 +499,7 @@ func resolveType(f *field, e ast.Expr, kindTag string, sc *scope) error {
 		f.schema.Kind = k
 		return nil
 	}
+	imports := sc.imports
 	for depth := 0; depth < 8; depth++ {
 		switch t := e.(type) {
 		case *ast.Ident:
@@ -505,7 +528,7 @@ func resolveType(f *field, e ast.Expr, kindTag string, sc *scope) error {
 				return setKind(k)
 			}
 			if u, ok := sc.named[t.Name]; ok {
-				e = u
+				e, imports = u.expr, u.imports
 				continue
 			}
 			return fmt.Errorf("unsupported type %s", t.Name)
@@ -530,9 +553,9 @@ func resolveType(f *field, e ast.Expr, kindTag string, sc *scope) error {
 			if !ok {
 				return fmt.Errorf("unsupported type %s", f.goType)
 			}
-			path := sc.imports[pkg.Name]
-			sc.used[pkg.Name] = path
-			switch path + "." + t.Sel.Name {
+			importPath, real := imported(imports, pkg.Name)
+			sc.used[real] = importPath
+			switch importPath + "." + t.Sel.Name {
 			case "github.com/go-gl/mathgl/mgl32.Vec2":
 				f.base = "[2]float32"
 				return setKind(core.KindVec2)
@@ -544,7 +567,7 @@ func resolveType(f *field, e ast.Expr, kindTag string, sc *scope) error {
 				return setKind(core.KindVec4)
 			case "github.com/go-gl/mathgl/mgl32.Quat":
 				f.conv = convMglQuat
-				f.base = pkg.Name
+				f.base = "mgl32.Quat"
 				return setKind(core.KindQuat)
 			case "uuid.UUID":
 				f.base = "uuid.UUID"
