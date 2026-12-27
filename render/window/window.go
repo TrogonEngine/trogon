@@ -674,7 +674,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 		}
 	}()
 	input := p.bindInput(app.Input())
-	p.bindDrops()
+	p.bindDrops(p.gp)
 	p.bindGamepads(app.Input())
 	p.gp.OnSuspended(func() { p.suspended.Store(true) })
 	p.gp.OnResumed(func() { p.suspended.Store(false) })
