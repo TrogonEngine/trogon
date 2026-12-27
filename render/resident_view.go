@@ -183,6 +183,9 @@ func (r *Renderer) reusableOutputs(p *gfx.FramePacket) bool {
 			if !t.surface || t.nativeW == 0 || t.nativeH == 0 {
 				return false
 			}
+			if s := &r.portals; v.Target == gfx.TargetSurface && i < len(s.planned) && s.planned[i] != [2]uint32{t.nativeW, t.nativeH} {
+				return false // the views in its mirrors are still for the old size
+			}
 			continue
 		}
 		if v.Width == 0 || v.Height == 0 || t.surface || t.out == 0 || t.nativeW != v.Width || t.nativeH != v.Height {

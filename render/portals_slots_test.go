@@ -89,3 +89,32 @@ func TestFirstFogWithHiddenScreen(t *testing.T) {
 		}
 	}
 }
+
+// A window that draws on change draws again after a resize until its mirrors
+// have the new resolution.
+func TestMirrorFollowsResizeAtRest(t *testing.T) {
+	r, dev, p := mirrorRoom(t, Config{RedrawOnChange: true, AntiAliasing: AAOff})
+	var pk gfx.Packets
+	rest := func() uint32 {
+		t.Helper()
+		for range 40 {
+			*pk.Back() = *p
+			pk.Publish()
+			if !r.NeedsFrame(&pk) {
+				return r.views[1].nativeW
+			}
+			q, _ := pk.Front()
+			if _, err := r.drawScene(r.publishedScene(&pk, q), q); err != nil {
+				t.Fatal(err)
+			}
+		}
+		t.Fatal("the window never rests")
+		return 0
+	}
+	small := rest()
+	dev.SetSurfaceSize(1280, 800)
+	p.Views[0].Width, p.Views[0].Height = 1280, 800
+	if large := rest(); large < small*4-8 {
+		t.Errorf("the mirror is %d pixels wide in a window of 1280, and was %d in one of 320", large, small)
+	}
+}
