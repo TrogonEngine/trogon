@@ -58,10 +58,11 @@ type bend struct {
 type corridorHop struct{ at, edge int32 }
 
 // MeshPath is a way across a mesh. Points are the corners of a straight
-// walk, and its bends if the query asks for them, from the start to the goal, both on the mesh, except where a Hop
-// takes a link: Points[Step] and Points[Step+1] are then its ends. Polys is
-// the corridor of polygons the path crosses. A Partial path ends at the point of
-// the mesh nearest the goal that the search reached, and Reason says why.
+// walk, and its bends if the query asks for them, from the start to the goal,
+// both on the mesh, except where a Hop takes a link: Points[Step] and
+// Points[Step+1] are then its ends. Polys is the corridor of polygons the
+// path crosses. A Partial path ends at the point of the mesh nearest the goal
+// that the search reached, and Reason says why.
 // Cost is the length of the corridor, between the middles of the edges it
 // crosses, times the price of each kind of ground, plus the cost of its
 // links; Cached says it came from the cache.
