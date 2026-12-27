@@ -28,6 +28,7 @@ type Binding struct {
 	Node                string `json:",omitempty"`
 	span                pathSpan
 	form                bool // Target is used by the name of its file, not by a path
+	optional            bool // it is no mistake if there is no such file
 }
 
 // Dependencies indexes one read-only project snapshot. Orphans have no
@@ -48,7 +49,7 @@ func linkOrder(a, b Binding) int {
 
 func sourceDoc(name string) bool {
 	switch strings.ToLower(path.Ext(name)) {
-	case ".material", ".scene", ".prefab", ".character", ".gltf", ".glb", ".wgsl", ".screen":
+	case ".material", ".scene", ".prefab", ".character", ".gltf", ".glb", ".wgsl", ".screen", ".mtlx":
 		return true
 	}
 	return name == projectcfg.SettingsFile
@@ -119,6 +120,19 @@ func Inspect(ctx context.Context, root *os.Root) (*Dependencies, error) {
 			item.Path = name
 		}
 		g.Items = append(g.Items, item)
+		if tracked && strings.EqualFold(path.Ext(name), ".vdb") {
+			m, err := meta(root, name)
+			if err != nil {
+				return err
+			}
+			frames, err := bake.VDBFrames(name, m.Settings)
+			if err != nil {
+				unreadable(name, err)
+			}
+			for i, f := range frames {
+				links = append(links, Binding{From: name, Field: fmt.Sprintf("frame[%d]", i+1), Target: f, form: true})
+			}
+		}
 		if !sourceDoc(name) {
 			return nil
 		}
@@ -230,12 +244,13 @@ func Inspect(ctx context.Context, root *os.Root) (*Dependencies, error) {
 }
 
 // forms leaves out the widgets of screens that are not other screens of the
-// project: those of the toolkit, and those that only the game knows.
+// project: those of the toolkit, and those that only the game knows. It also
+// leaves out the optional files that the project does not have.
 func forms(links []Binding, files map[string]bool) []Binding {
 	var lib *screen.Library
 	return slices.DeleteFunc(links, func(l Binding) bool {
 		if !l.form {
-			return false
+			return l.optional && !files[l.Target]
 		}
 		if !files[l.Target] || l.Target == l.From {
 			return true

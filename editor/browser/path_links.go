@@ -2,9 +2,11 @@ package browser
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"net/url"
@@ -25,7 +27,8 @@ import (
 type pathSpan struct {
 	start, end         int
 	relative, absolute bool
-	uri                bool // percent-encoded
+	uri                bool   // percent-encoded
+	prefix             string // of the document, which stands before a relative path
 	suffix             string
 }
 
@@ -66,6 +69,12 @@ func (b Binding) spelling(from, target string) (string, error) {
 	}
 	if b.span.uri {
 		ref = (&url.URL{Path: ref}).EscapedPath()
+	}
+	if p := b.span.prefix; p != "" {
+		if rest, ok := strings.CutPrefix(ref, p); ok && rest != "" && rest[0] != '/' {
+			return rest, nil
+		}
+		return "/" + strings.TrimPrefix(target, assetRoot(from)+"/"), nil // which takes no prefix
 	}
 	return ref, nil
 }
@@ -164,6 +173,59 @@ func screenLinks(data []byte) ([]Binding, error) {
 	return found, nil
 }
 
+// materialXLinks finds the images and includes of a MaterialX document, as
+// its importer resolves them.
+func materialXLinks(data []byte) ([]Binding, error) {
+	var found []Binding
+	prefixes := []string{""} // the fileprefix that holds in each open element
+	dec := xml.NewDecoder(bytes.NewReader(data))
+	for {
+		start := int(dec.InputOffset())
+		tok, err := dec.Token()
+		if err == io.EOF {
+			return found, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		switch t := tok.(type) {
+		case xml.EndElement:
+			prefixes = prefixes[:len(prefixes)-1]
+		case xml.StartElement:
+			prefix, file := prefixes[len(prefixes)-1], false
+			for _, a := range t.Attr {
+				switch a.Name.Local {
+				case "fileprefix":
+					prefix = cmp.Or(a.Value, prefix)
+				case "type":
+					file = a.Value == "filename"
+				}
+			}
+			prefixes = append(prefixes, prefix)
+			for _, a := range t.Attr {
+				// Only values have quotes in a start tag, and they have the
+				// order of the attributes.
+				for data[start] != '"' && data[start] != '\'' {
+					start++
+				}
+				span := pathSpan{start: start, end: start + 2 + bytes.IndexByte(data[start+1:], data[start]), relative: true}
+				start = span.end
+				switch {
+				case a.Name.Local == "href" && t.Name.Local == "include":
+					// Exporters name the standard library, which is built in.
+					found = append(found, Binding{Field: "include", Target: a.Value, span: span, optional: true})
+				case a.Name.Local == "value" && file && a.Value != "" && !strings.Contains(a.Value, "<"): // which stands for several images
+					ref := a.Value
+					if !strings.HasPrefix(ref, "/") {
+						ref, span.prefix = prefix+ref, prefix
+					}
+					found = append(found, Binding{Field: "image", Target: ref, span: span})
+				}
+			}
+		}
+	}
+}
+
 func pathLinks(name string, data []byte) ([]Binding, error) {
 	ext := strings.ToLower(path.Ext(name))
 	var links []Binding
@@ -222,6 +284,22 @@ func pathLinks(name string, data []byte) ([]Binding, error) {
 					return nil, err
 				}
 				links[len(links)-1].form = l.form
+			}
+		}
+		return links, nil
+	}
+	if ext == ".mtlx" {
+		found, err := materialXLinks(data)
+		if err != nil {
+			return nil, err
+		}
+		for i, l := range found {
+			// The importer does without a file outside of the project.
+			if _, err := relativeTarget(name, l.Target); err == nil {
+				if err := add(fmt.Sprintf("%s[%d]", l.Field, i), l.Target, l.span); err != nil {
+					return nil, err
+				}
+				links[len(links)-1].optional = l.optional
 			}
 		}
 		return links, nil
