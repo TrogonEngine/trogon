@@ -96,13 +96,13 @@ func extraLayers(f *render.ReferenceFrame) (exrLayers, error) {
 				case in.MotionID != 0:
 					name = fmt.Sprintf("motion_%d", in.MotionID)
 				}
-				hash := matteHash(name)
-				id := matteID(hash)
+				id := matteID(matteHash(name))
 				if other := seen[id]; other != "" && other != name {
 					return out, fmt.Errorf("film: matte collision %q and %q", name, other)
 				}
 				ids[i+1] = id
-				manifest[name] = fmt.Sprintf("%08x", hash)
+				// Compositors look up the value of the pixels here.
+				manifest[name] = fmt.Sprintf("%08x", id)
 				seen[id] = name
 			}
 			out.ids[kind] = ids

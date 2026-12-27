@@ -38,6 +38,26 @@ func TestCryptomatte(t *testing.T) {
 	}
 }
 
+// TestCryptomatteManifest uses names whose hash is no ordinary float. The
+// manifest has the identifier of the pixels for them, not the plain hash.
+func TestCryptomatteManifest(t *testing.T) {
+	f := &render.ReferenceFrame{Width: 1, Height: 1, Pixels: make([]render.ReferencePixel, 1), Instances: []gfx.Instance{{MotionID: 108, Material: 75}, {MotionID: 381, Material: 294}}, Coverage: [][]render.ReferenceCoverage{{{Object: 1, Weight: .5}, {Object: 2, Weight: .25}}}}
+	var buf bytes.Buffer
+	if err := EXR(&buf, f); err != nil {
+		t.Fatal(err)
+	}
+	c := readChannels(t, buf.Bytes(), 1, 1)
+	for channel, name := range map[string]string{"CryptoObject00.R": "motion_108", "CryptoObject00.B": "motion_381", "CryptoMaterial00.R": "material_75", "CryptoMaterial00.B": "material_294"} {
+		id := math.Float32bits(c[channel][0])
+		if id == matteHash(name) {
+			t.Errorf("the hash of %s needs no change: pick another name", name)
+		}
+		if entry := fmt.Sprintf("%q:\"%08x\"", name, id); !bytes.Contains(buf.Bytes(), []byte(entry)) {
+			t.Errorf("the manifest lacks %s", entry)
+		}
+	}
+}
+
 func TestVulkanFilmLayers(t *testing.T) {
 	if testing.Short() || os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
 		t.Skip("Vulkan")
