@@ -62,7 +62,8 @@ type plumeState struct {
 	programs                          smokePrograms
 	simulated, bytes                  uint64 // GPU memory of the simulations, and of all
 	drawn                             []plumeItem
-	unlit                             bool // the light grids wait for this frame's pass
+	unlit                             bool // the light grids wait for a frame that is submitted
+	relit                             bool // this frame has made them
 	last                              []byte
 	lastRevision                      uint64
 	warned                            bool
@@ -78,6 +79,9 @@ type smokeLighting struct {
 }
 
 func (s *plumeState) commitLighting() {
+	if s.relit {
+		s.unlit = false
+	}
 	if s.history == 0 {
 		return
 	}
@@ -445,7 +449,7 @@ func (r *Renderer) preparePlumes(p *gfx.FramePacket) error {
 	s.filtering, s.recorded = false, false
 	s.pending = [gfx.MaxVolumes]smokeLighting{}
 	s.drawn = s.drawn[:0]
-	s.unlit = false
+	s.relit = false
 	// Clear any previous per-view shadow result once before caching again.
 	if s.shadowed {
 		s.last = nil
@@ -624,7 +628,7 @@ func (p plumeLightPass) Encode(ctx *gfx.PassContext) error {
 	s := &p.r.plumes
 	scatter := s.uniforms.Count[3] != 0
 	// Directional scattering depends on the current view.
-	rebuild := s.unlit || s.shadowed || s.filtering || scatter || s.radiant && p.r.worldTrace.active != 0
+	rebuild := s.unlit && !s.relit || s.shadowed || s.filtering || scatter || s.radiant && p.r.worldTrace.active != 0
 	if len(s.drawn) == 0 || !rebuild && !s.radiant {
 		return nil
 	}
@@ -635,7 +639,7 @@ func (p plumeLightPass) Encode(ctx *gfx.PassContext) error {
 		return err
 	}
 	r.Defer(group.Resource())
-	s.unlit = false
+	s.relit = s.relit || rebuild
 	c, n := ctx.Cmds, uint32(len(s.drawn))
 	const groups = (plumeCells + 63) / 64
 	for _, d := range []struct {

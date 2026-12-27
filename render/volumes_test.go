@@ -621,3 +621,35 @@ func TestVulkanFireVisibility(t *testing.T) {
 		t.Fatal("fire shadow did not follow the blocker")
 	}
 }
+
+// A frame that draws nothing, as in a minimised window, does not lose the
+// light of a volume that is new or lit anew in it.
+func TestVulkanVolumeSkippedFrame(t *testing.T) {
+	picture := func(skip, fresh bool) mgl32.Vec3 {
+		s := volumeStage(t, Config{AntiAliasing: AAOff})
+		s.p.Environment.Intensity = .00001
+		volumes := []gfx.Volume{{Volume: s.volume(block(t, 3, gfx.VolumePoint{Density: 2})), Albedo: mgl32.Vec3{1, 1, 1}, Transform: mgl32.Translate3D(0, 0, -5)}}
+		s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, 0, 1}, Color: mgl32.Vec3{3, 3, 3}}
+		if !fresh {
+			s.p.Volumes = volumes
+		}
+		s.settle(3)
+		s.p.Volumes = volumes
+		s.p.Sun.Direction = mgl32.Vec3{0, 0, -1}
+		if skip {
+			w := s.p.Views[0].Width
+			s.p.Views[0].Width = 0
+			if err := s.r.Render(s.p); err != nil {
+				t.Fatal(err)
+			}
+			s.p.Views[0].Width = w
+		}
+		return s.settle(3)[32*64+32]
+	}
+	for _, fresh := range []bool{false, true} {
+		want, got := picture(false, fresh), picture(true, fresh)
+		if want[0] < .3 || !within(got[0], want[0], .005) {
+			t.Errorf("new volume %v: after a skipped frame it shows %v, want %v", fresh, got, want)
+		}
+	}
+}
