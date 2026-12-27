@@ -726,6 +726,21 @@ func TestBudget(t *testing.T) {
 	}
 }
 
+// What an entity of the scene lost before any player saw it is gone for all.
+func TestSceneComponentRemoved(t *testing.T) {
+	parentID := world.Parent{}.Schema().ID
+	b := newBench(t, netcode.Link{}, 1, nil)
+	p := b.players[0]
+	door := b.spawn(mgl32.Vec3{}, replicate.Options{Scene: true})
+	mine := must(p.store.Spawn(b.store.ID(door)))
+	must(p.store.Add(mine, parentID)).(*world.Parent).Entity = world.DeriveID(9, 77)
+	p.client.SetView(mgl32.Vec3{})
+	b.run(12)
+	if p.store.Has(mine, parentID) {
+		t.Error("the player's door still has a parent")
+	}
+}
+
 func TestLayout(t *testing.T) {
 	b := newBench(t, netcode.Link{}, 1, nil)
 	for _, c := range [][]replicate.Component{nil, {{Name: "world.none"}}, {{Name: "world.name"}, {Name: "world.name"}},

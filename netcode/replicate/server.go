@@ -55,7 +55,8 @@ type Options struct {
 	// Priority is its share when not everything fits, 1 when 0.
 	Priority float32
 	// Scene means that the players load it with their scene. When it is
-	// destroyed they all learn so, even those who come later.
+	// destroyed, or loses a component, they all learn so, even those who come
+	// later.
 	Scene bool
 }
 
@@ -434,7 +435,8 @@ func (s *Server) encode(t *entity) {
 		v := &t.values[i]
 		p := s.cfg.Store.Get(t.handle, ct.ID())
 		if p == nil {
-			if v.present {
+			// The players' scene may have what this one has lost.
+			if v.present || v.version == 0 && t.opt.Scene {
 				v.present = false
 				v.version++
 			}
