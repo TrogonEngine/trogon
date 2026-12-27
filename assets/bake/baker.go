@@ -620,6 +620,17 @@ func (b *Baker) Changed(ctx context.Context, paths []string) ([]assets.GUID, err
 	for _, p := range paths {
 		b.fs.Forget(p) // a rename in case only changes no name the cache misses
 	}
+	// A moved source is a new path with the GUID of an old one. Take the
+	// removed paths first, or the new one looks like a copied .meta.
+	var gone, there []string
+	for _, p := range paths {
+		if _, err := b.fs.Stat(strings.TrimSuffix(p, MetaExt)); isNotExist(err) {
+			gone = append(gone, p)
+		} else {
+			there = append(there, p)
+		}
+	}
+	paths = append(gone, there...)
 	for _, p := range paths {
 		if hidden(p) {
 			continue

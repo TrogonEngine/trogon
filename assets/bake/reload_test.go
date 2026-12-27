@@ -39,3 +39,31 @@ func TestReloadRejectsInvalidMeta(t *testing.T) {
 		}
 	}
 }
+
+func TestReloadFollowsRename(t *testing.T) {
+	for _, to := range []string{"boulder.wgsl", "stone.wgsl"} {
+		root := t.TempDir()
+		writeFiles(t, root, map[string]string{"rock.wgsl": "fn f() {}\n"})
+		b := openBaker(t, root)
+		if err := b.BakeAll(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		g, _ := b.GUIDOf("rock.wgsl")
+		for _, ext := range []string{"", MetaExt} {
+			if err := os.Rename(filepath.Join(root, "rock.wgsl"+ext), filepath.Join(root, to+ext)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		paths := []string{"rock.wgsl", "rock.wgsl.meta", to, to + MetaExt}
+		slices.Sort(paths)
+		if changed, err := b.Changed(t.Context(), paths); err != nil || !slices.Contains(changed, g) {
+			t.Errorf("%s: changed %v, error %v", to, changed, err)
+		}
+		if _, err := b.Open(t.Context(), g); err != nil {
+			t.Errorf("%s: %v", to, err)
+		}
+		if now, _ := b.GUIDOf(to); now != g {
+			t.Errorf("%s has GUID %v, want %v", to, now, g)
+		}
+	}
+}
