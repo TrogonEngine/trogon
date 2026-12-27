@@ -78,9 +78,12 @@ type causticTargets struct {
 	scene    []byte // what lights and casters looked like
 	seen     []byte
 	head     []byte
-	casters  []uint32 // glass whose straight shadow the caustics replace
+	casters  []uint32 // glass whose straight shadow the caustics replace, then metal
+	glass    int      // casters of glass
 	lamps    []uint32
 	sun      bool
+	sky      bool
+	meshes   bool
 	strength float32
 	split    bool
 	motion   causticMotion
@@ -185,7 +188,7 @@ func (r *Renderer) prepareCaustics(p *gfx.FramePacket, v *gfx.View, t *viewTarge
 	g := &t.caustics
 	c := p.Environment.Caustics
 	g.on = false
-	g.casters, g.lamps, g.sun = g.casters[:0], g.lamps[:0], false
+	g.casters, g.glass, g.lamps, g.sun, g.sky, g.meshes = g.casters[:0], 0, g.lamps[:0], false, false, false
 	strength := orOne(c.Strength)
 	drop := func() error {
 		if g.buf != 0 {
@@ -345,7 +348,9 @@ func (g *causticTargets) encodePairs(r *Renderer, p *gfx.FramePacket) {
 	for _, l := range c.lamps {
 		if l.index == causticMesh || l.index == causticSky {
 			g.seen = appendFloats(g.seen, float32(l.index), l.worth)
+			g.meshes = g.meshes || l.index == causticMesh
 			if l.index == causticSky {
+				g.sky = true
 				sky := p.Environment.Sky
 				for _, c := range []mgl32.Vec3{sky.Zenith, sky.Horizon, sky.Ground} {
 					g.seen = appendFloats(g.seen, c[:]...)
@@ -361,8 +366,13 @@ func (g *causticTargets) encodePairs(r *Renderer, p *gfx.FramePacket) {
 		}
 	}
 	for _, o := range c.casters {
-		if o.glass && !slices.Contains(g.casters, o.slot) {
-			g.casters = append(g.casters, o.slot)
+		if !slices.Contains(g.casters, o.slot) {
+			if o.glass {
+				g.casters = slices.Insert(g.casters, g.glass, o.slot)
+				g.glass++
+			} else {
+				g.casters = append(g.casters, o.slot)
+			}
 		}
 		in := &r.rt.inst[o.slot]
 		for _, row := range [...]mgl32.Vec4{in.Inv0, in.Inv1, in.Inv2} {

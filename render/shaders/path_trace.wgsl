@@ -79,7 +79,7 @@ fn path_focused(p: vec3<f32>, d: vec3<f32>, reach: f32, mask: u32) -> bool {
     for (var layer = 0u; layer < 24u && distance < reach; layer++) {
         let h = raw_trace(p + d * distance, d, reach - distance, false);
         if (!h.hit) { return false; }
-        for (var i = 0u; i < path_word(36u); i++) {
+        for (var i = 0u; i < (path_word(36u) & 65535u); i++) {
             if (path_word(72u + i) == h.inst && !excluded_blocker(h,mask)) { return true; }
         }
         distance = past_hit(distance + h.t);
@@ -95,11 +95,22 @@ fn path_focuses(k: u32) -> bool {
     return false;
 }
 
+// Whether photons leave from an object, and whether they come from the sky
+// (2) or from glowing meshes (4).
+fn path_casts(inst: u32) -> bool {
+    for (var i = 0u; i < (path_word(36u) >> 16u); i++) {
+        if (path_word(72u + i) == inst) { return true; }
+    }
+    return false;
+}
+
+fn path_photons(source: u32) -> bool { return (path_word(37u) & source) != 0u; }
+
 // Sunlight's shadow at p, tinted by glass in its way.
 fn path_sun_visibility(p: vec3<f32>, u: vec2<f32>, nm: f32, basis: vec3<f32>) -> vec3<f32> {
     if (sun_reach() <= 0.0) { return vec3<f32>(cloud_visibility(p)); }
     let l = cone_dir(path_sunward(), frame.soft.x * 0.5, u);
-    if (path_flag(PATH_CAUSTICS) && path_word(37u) != 0u && path_focused(p, l, RT_FAR, shadow_mask(0xffffffffu))) { return vec3<f32>(0.0); }
+    if (path_flag(PATH_CAUSTICS) && (path_word(37u) & 1u) != 0u && path_focused(p, l, RT_FAR, shadow_mask(0xffffffffu))) { return vec3<f32>(0.0); }
     return ref_visibility(p, l, RT_FAR, nm, basis, 0xffffffffu) * cloud_visibility(p);
 }
 
@@ -179,7 +190,7 @@ fn path_direct(s: PathLobes, p: vec3<f32>, px: vec2<u32>, seed: u32, nm: f32, ba
     }
     if (all(c <= vec3<f32>(0.0))) { return c; }
     if path_word(39u)!=0u && reach>0.0 {
-        let focused=select(path_focuses(emitter),path_word(37u)!=0u,emitter==0xffffffffu);
+        let focused=select(path_focuses(emitter),(path_word(37u)&1u)!=0u,emitter==0xffffffffu);
         if focused && path_focused(p,dir,reach,shadow_mask(emitter)) {return vec3<f32>(0.0);}
     }
     c = ref_spectrum(c, basis);
@@ -241,10 +252,15 @@ fn path_glass_guide(px:vec2<i32>,j:u32,eye:vec3<f32>,ray:vec3<f32>,r:PathResult)
 
 // The light that arrives at o from direction d. One loop follows glass and
 // opaque surfaces alike, so each kind of ray has a single call site.
-fn path_arriving(start: vec3<f32>, first: vec3<f32>, px: vec2<u32>, bounces: u32, lane: u32, visible:bool) -> PathResult {
+// mapped says that o has the light of the photons that land there.
+fn path_arriving(start: vec3<f32>, first: vec3<f32>, px: vec2<u32>, bounces: u32, lane: u32, visible:bool, mapped:bool) -> PathResult {
     var out = PathResult(vec3<f32>(0.0), RT_FAR, -first,0u,0u,vec3<f32>(0.0),0.0);
     var travel=0.0;
     var see_lamps=visible;
+    // Photons bring what glass and mirrors send on to a diffuse surface if
+    // a caster is the first of them after the light.
+    var gather=mapped && path_photons(6u);
+    var through=false;
     var o = start;
     var d = first;
     var beta = vec3<f32>(1.0);
@@ -280,7 +296,7 @@ fn path_arriving(start: vec3<f32>, first: vec3<f32>, px: vec2<u32>, bounces: u32
                 out.receiver=65535u;
                 out.travel=60000.0;
             }
-            out.light += beta * ref_spectrum(path_sky(d), basis);
+            if !through || !path_photons(2u) {out.light += beta * ref_spectrum(path_sky(d), basis);}
             break;
         }
         let pos = o + d * h.t;
@@ -308,7 +324,7 @@ fn path_arriving(start: vec3<f32>, first: vec3<f32>, px: vec2<u32>, bounces: u32
         let second=step==0u && lane==2u;
         if second && g==0u {break;}
         if (medium != 0u) { beta *= ref_absorption(medium, h.t,basis,nm); }
-        if !second {
+        if !second && !(through && path_photons(4u)) {
             out.light += beta * ref_spectrum(m.emission.rgb * maps.glow, basis) * ref_curve(m.offsets.w,1u,nm,1.0);
         }
         if (g != 0u) {
@@ -355,6 +371,7 @@ fn path_arriving(start: vec3<f32>, first: vec3<f32>, px: vec2<u32>, bounces: u32
                 }else{
                     beta*=(vec3<f32>(1.0)-reflected_rgb)/max(1e-10,1.0-f.x);
                 }
+                through=through || (gather && path_casts(h.inst));
                 let exit=ref_walk(facet,d,n,eta,sheet,reflect_ray,px,seed+path_turn()*379u);
                 d=exit.dir;
                 o=pos+select(n,-n,exit.through)*bias;
@@ -388,6 +405,12 @@ fn path_arriving(start: vec3<f32>, first: vec3<f32>, px: vec2<u32>, bounces: u32
         left--;
         let next = path_bounce(s, path_random(px, seed + 41u).x, path_random(px, seed + 43u));
         see_lamps=sharp && next.gloss;
+        if gather && next.gloss && metal>0.5 && s.rough<0.35 {
+            through=path_casts(h.inst);
+        }else{
+            gather=!next.gloss && metal<1.0 && path_word(39u)!=0u && path_photons(6u);
+            through=false;
+        }
         beta *= ref_spectrum(next.weight, basis);
         d = next.dir;
         let most = max(abs(beta.r), max(abs(beta.g), abs(beta.b)));
@@ -678,7 +701,7 @@ fn cs_path(@builtin(global_invocation_id) id: vec3<u32>) {
         }
         if (all(next.weight <= vec3<f32>(0.0))) {continue;}
         let visible=path_flag(PATH_LAMPS) && (kind==PATH_GLASS || (next.gloss && start.lobes.rough<0.25));
-        let r = path_arriving(o, next.dir, sample_px, bounces, select(0u,j+1u,split),visible);
+        let r = path_arriving(o, next.dir, sample_px, bounces, select(0u,j+1u,split),visible,!next.gloss);
         if (kind == PATH_GLASS && j==0u) {
             path_keep_surface(px, max(r.distance / length(ray), 0.0001), r.normal, path_encode_material(0.0, 1.0, 0.0, PATH_GLASS));
         }

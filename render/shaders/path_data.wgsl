@@ -2,6 +2,11 @@
 // light table, the light picker, then arrays with a record for each pixel.
 // Includers define path_word, which reads it.
 //
+// Words 36 to 43 and 72 to 95 of the header list what the caustics hold:
+// 36 the number of casters, glass in the low half and all in the high one,
+// 37 bits for the sun, the sky and meshes, 38 the number of lamps, then the
+// lamps and the casters.
+//
 //	0, 4:   two scratch arrays of light (4 words)
 //	8, 14:  this frame's and the last frame's accumulated light (6 words)
 //	20, 23: this frame's and the last frame's surfaces (3 words)
@@ -17,7 +22,7 @@ const PATH_B: u32 = 4u;
 const PATH_FULL: u32 = 1u;
 const PATH_REUSE: u32 = 2u;
 const PATH_DISPERSION: u32 = 4u;
-const PATH_CAUSTICS: u32 = 8u; // words 36 to 43 and 72 to 95 list the lights and casters
+const PATH_CAUSTICS: u32 = 8u; // some caster is glass
 const PATH_MOVED: u32 = 16u;
 const PATH_ORTHO: u32 = 32u;
 const PATH_REVEAL: u32 = 64u;

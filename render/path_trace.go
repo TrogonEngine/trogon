@@ -728,11 +728,17 @@ func (g *pathTargets) upload(r *Renderer, t *viewTargets, p *gfx.FramePacket, v 
 		put(45, .5/cs.radius, cs.strength)
 	}
 	if cs := &t.caustics; cs.on && len(cs.casters) > 0 {
-		flags |= pathFlagCaustics
-		putU32(b[36*4:], uint32(len(cs.casters)))
-		if cs.sun {
-			putU32(b[37*4:], 1)
+		if cs.glass > 0 {
+			flags |= pathFlagCaustics
 		}
+		putU32(b[36*4:], uint32(cs.glass|len(cs.casters)<<16))
+		sources := uint32(0)
+		for i, on := range [...]bool{cs.sun, cs.sky, cs.meshes} {
+			if on {
+				sources |= 1 << i
+			}
+		}
+		putU32(b[37*4:], sources)
 		putU32(b[38*4:], uint32(len(cs.lamps)))
 		for i, k := range cs.lamps {
 			putU32(b[(40+i)*4:], k)

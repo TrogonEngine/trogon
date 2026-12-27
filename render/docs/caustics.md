@@ -37,7 +37,9 @@ go run -tags trogon_rayquery ./cmd/rays -scene table -caustics 262144 -dispersio
 
 It works with raster lighting and with [traced lighting](path-tracing.md). Traced
 lighting otherwise lets light pass straight through glass with a tint. For the
-casters and lights above, the caustics take the place of that light.
+casters and lights above, the caustics take the place of that light. Paths that
+leave a diffuse surface through a caster then find neither the sky (`Sky`) nor
+glowing meshes (`Emissive`) behind it.
 
 ## Launch budgets
 
