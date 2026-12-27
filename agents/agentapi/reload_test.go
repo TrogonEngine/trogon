@@ -347,3 +347,32 @@ func TestAssetsReloadDirtyScene(t *testing.T) {
 		t.Errorf("the edit is lost: %v", x)
 	}
 }
+
+// A prefab that changed on disk brings the scene that uses it along.
+func TestSceneReloadPrefab(t *testing.T) {
+	h := newHarness(t, agentapi.Config{Tokens: reloadTokens()}, store.New())
+	d := openDoc(t, h)
+	path := ""
+	onApp(t, h, func() {
+		path = filepath.Join(filepath.Dir(d.Source().Path), "door.prefab")
+		_, err := d.MakePrefab("door.prefab", []uuid.UUID{uuid.MustParse(wsDoor)})
+		if err := errors.Join(err, d.Save()); err != nil {
+			t.Error(err)
+		}
+	})
+	a := h.session("a", tokenA)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(b, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []bool{true, false} {
+		var res agent.SceneReloadResult
+		a.ok(agent.MethodSceneReload, agent.SceneReloadParams{World: roomDoc}, &res)
+		if res.Reloaded != want || res.Entities != 1 {
+			t.Fatalf("reloaded, want %v: %+v", want, res)
+		}
+	}
+}
