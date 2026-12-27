@@ -97,9 +97,13 @@ func (d *Document) MoveTo(dst *Document, ids []uuid.UUID, index *world.RefIndex,
 			continue
 		}
 		obj, _ := st.Lookup(e.ID)
-		g, ok := st.Get(obj, world.GlobalTransformComponentID).(*world.GlobalTransform)
+		placed, ok := world.WorldTransform(st, obj)
 		if !ok {
 			return fmt.Errorf("cannot detach %s without transform", e.ID)
+		}
+		local, _, err := world.KeepWorld(world.IdentityGlobal(), placed)
+		if err != nil {
+			return err
 		}
 		e.Components = slices.DeleteFunc(e.Components, func(c world.SceneComponent) bool { return c.Name == "world.parent" })
 		for j := range e.Components {
@@ -108,8 +112,8 @@ func (d *Document) MoveTo(dst *Document, ids []uuid.UUID, index *world.RefIndex,
 				continue
 			}
 			c.Fields = nil
-			for _, field := range (world.Transform{}).Schema().Fields {
-				value, _ := g.GetField(field.ID)
+			for _, field := range local.Schema().Fields {
+				value, _ := local.GetField(field.ID)
 				c.Fields = append(c.Fields, world.SceneField{ID: field.ID, Value: value})
 			}
 		}
