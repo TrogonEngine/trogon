@@ -3,6 +3,7 @@ package render
 import (
 	"encoding/binary"
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -112,6 +113,40 @@ func TestGrassFollows(t *testing.T) {
 	p.Grass.Damping = 2
 	if r.grass.prepare(r, p) == nil {
 		t.Error("a wrong damping is accepted")
+	}
+}
+
+// A shadow is drawn again when its plant stands up, whatever let it go.
+func TestGrassTouchesWhatStandsAgain(t *testing.T) {
+	blade := &mesh{center: mgl32.Vec3{0, .25, 0}, radius: .3}
+	for name, change := range map[string]func(*gfx.FramePacket){
+		"rewind": func(p *gfx.FramePacket) { p.Grass.Seconds = 0 },
+		"size":   func(p *gfx.FramePacket) { p.Grass.Size = 25.6 },
+		"away":   func(p *gfx.FramePacket) { p.Grass.Center[0] = 50 },
+		"off":    func(p *gfx.FramePacket) { p.Grass.Size = 0 },
+		"origin": func(p *gfx.FramePacket) { p.Grass.Seconds, p.Grass.Origin = 0, [3]float64{100, 0, 0} },
+	} {
+		r, dev := newRenderer(t, null.Config{}, Config{GrassGrid: 128})
+		p := &gfx.FramePacket{Grass: gfx.GrassField{Size: 12.8, Seconds: 5}, GrassPushers: []gfx.GrassPusher{{ID: 1, Radius: .3}}}
+		if err := r.grass.prepare(r, p); err != nil {
+			t.Fatal(err)
+		}
+		p.GrassPushers = nil
+		change(p)
+		if err := r.grass.prepare(r, p); err != nil {
+			t.Fatal(err)
+		}
+		at := mgl32.Translate3D(-float32(p.Grass.Origin[0]), 0, 0)
+		if !r.grass.moved || !r.grass.touches(&at, blade) {
+			t.Errorf("%s: the plants moved %v, near the blade %v", name, r.grass.moved, r.grass.touches(&at, blade))
+		}
+		if err := r.grass.prepare(r, p); err != nil {
+			t.Fatal(err)
+		}
+		if r.grass.moved {
+			t.Errorf("%s: the plants still move", name)
+		}
+		closeAll(t, r, dev)
 	}
 }
 
@@ -280,5 +315,46 @@ func TestGrassBridge(t *testing.T) {
 	t.Logf("blade centre standing %.2f bridge %.2f contact %.2f px", clear, over, ground)
 	if mgl32.Abs(clear-over) > .1 || ground-clear < 4 {
 		t.Fatal("the blade should only bend on contact")
+	}
+}
+
+// The kept shadow of a trodden blade goes when the time goes back.
+func TestGrassShadowAfterRewind(t *testing.T) {
+	s := newStage(t, 128, 128, Config{AntiAliasing: AAOff, DisableRayTracing: true, GrassGrid: 64, VirtualSunShadows: true, ShadowSize: 1024})
+	needsCompute(t, s.r)
+	mat, err := s.r.CreateMaterial(&gfx.MaterialDesc{Label: "blade", DoubleSided: true, Wind: gfx.WindBend{Push: 3}, Features: []string{"UNLIT"},
+		Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	floor, err := s.r.CreateMaterial(&gfx.MaterialDesc{Label: "floor", Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{.2, .2, .2, 1}, Roughness: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	white := mgl32.Vec4{1, 1, 1, 1}
+	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, -1}, Color: mgl32.Vec3{2, 2, 2}, Shadows: true, ShadowDistance: 10}
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(bladeMesh()), Material: mat, Color: white, Transform: mgl32.Ident4()},
+		{Mesh: s.mesh(sheetMesh(4, 4, 4, 4)), Material: floor, Color: white, Transform: mgl32.Ident4()}}
+	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, .8, 1.3}, mgl32.Vec3{0, .1, 0}, mgl32.Vec3{0, 1, 0})
+	shot := func(seconds float64, push ...gfx.GrassPusher) []uint8 {
+		s.p.Frame++
+		s.p.Grass = gfx.GrassField{Size: 8, Seconds: seconds}
+		s.p.GrassPushers = push
+		return slices.Clone(s.draw().Pix)
+	}
+	differ := func(a, b []uint8) (n int) {
+		for i := 0; i < len(a); i += 4 {
+			if d := int(a[i]) - int(b[i]); max(d, -d) > 12 {
+				n++
+			}
+		}
+		return n
+	}
+	shot(5)
+	before := shot(5)
+	bent := shot(5.1, gfx.GrassPusher{ID: 1, At: mgl32.Vec3{-.16, 0, 0}, Radius: .22})
+	shot(0)
+	if pressed, after := differ(before, bent), differ(before, shot(.1)); pressed < 20 || after > 4 {
+		t.Errorf("the pressed blade changes %d pixels, and after the rewind %d stay so", pressed, after)
 	}
 }
