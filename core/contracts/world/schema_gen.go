@@ -222,7 +222,7 @@ func (c *Parent) DecodeState(src []byte, classes core.ClassMask) error {
 func (GlobalTransform) Schema() core.ComponentSchema {
 	return core.ComponentSchema{
 		ID: 3, Name: "world.global_transform", Version: 1,
-		Doc: "GlobalTransform is an entity's placement in world space, recomputed from the Transform chain by transform propagation. It is derived data: never stored, never hashed, never set by commands.",
+		Doc: "GlobalTransform is an entity's placement in world space, recomputed from the Transform chain by transform propagation. It is derived data: never stored, never hashed, never set by commands. Between a tick's propagation and the next it can be behind the Transforms. A resource checkpoint keeps it as it is; loading a world brings it up to date.",
 		Fields: []core.FieldSchema{
 			{ID: 1, Name: "position", Kind: core.KindVec3, Class: core.Derived, Unit: "m"},
 			{ID: 2, Name: "rotation", Kind: core.KindQuat, Class: core.Derived},
