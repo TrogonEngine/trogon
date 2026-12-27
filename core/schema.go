@@ -129,7 +129,8 @@ type FieldSchema struct {
 	Class    PersistenceClass
 	// Min and Max bound every number in the value, inclusive, when HasMin
 	// or HasMax is set. Integer values are compared exactly against
-	// these float64 bounds, including above 2^53.
+	// these float64 bounds, including above 2^53. For float32 numbers a
+	// bound counts as the float32 nearest to it.
 	Min, Max       float64
 	HasMin, HasMax bool
 	Unit           string // such as "m" or "rad"; informational
@@ -530,8 +531,13 @@ func (f *FieldSchema) inRange(v Value) bool {
 			return false
 		}
 	default:
+		lo, hi := f.Min, f.Max
+		if v.kind != KindFloat64 {
+			// The nearest float32 to a limit such as 0.01 may lie outside it.
+			lo, hi = float64(float32(lo)), float64(float32(hi))
+		}
 		return v.numbers(func(x float64) bool {
-			return (!f.HasMin || x >= f.Min) && (!f.HasMax || x <= f.Max)
+			return (!f.HasMin || x >= lo) && (!f.HasMax || x <= hi)
 		})
 	}
 	return true

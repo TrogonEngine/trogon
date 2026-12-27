@@ -160,6 +160,35 @@ func TestSchemaRegistryValidates(t *testing.T) {
 	}
 }
 
+// TestFloat32Limits: a float32 number may be as small or as large as its
+// field says, also where the limit has no exact float32, and no further.
+func TestFloat32Limits(t *testing.T) {
+	for _, lim := range []float64{0.01, 0.05, 0.1, 1.57, 3.1, 1e-6, -0.01} {
+		at := float32(lim)
+		below, above := math.Nextafter32(at, -10), math.Nextafter32(at, 10)
+		for _, k := range []core.ValueKind{core.KindFloat32, core.KindVec3} {
+			value := func(x float32) core.Value {
+				if k == core.KindFloat32 {
+					return core.Float32Value(x)
+				}
+				return core.Vec3Value([3]float32{x, x, x})
+			}
+			least := core.FieldSchema{Name: "f", Kind: k, Min: lim, HasMin: true}
+			most := core.FieldSchema{Name: "f", Kind: k, Max: lim, HasMax: true}
+			if err := errors.Join(least.ValidateValue(value(at)), most.ValidateValue(value(at))); err != nil {
+				t.Errorf("limit %g: %v", lim, err)
+			}
+			if least.ValidateValue(value(below)) == nil || most.ValidateValue(value(above)) == nil {
+				t.Errorf("limit %g: a %s past it was accepted", lim, k)
+			}
+		}
+	}
+	exact := core.FieldSchema{Name: "f", Kind: core.KindFloat64, Min: 0.01, HasMin: true}
+	if exact.ValidateValue(core.Float64Value(float64(float32(0.01)))) == nil {
+		t.Error("a float64 below its limit was accepted")
+	}
+}
+
 // TestFingerprint checks that the fingerprint follows the persisted layout
 // only: derived fields, docs, units and ranges do not change it.
 func TestFingerprint(t *testing.T) {
