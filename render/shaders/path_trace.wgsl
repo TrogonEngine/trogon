@@ -339,7 +339,7 @@ fn path_arriving(start: vec3<f32>, first: vec3<f32>, px: vec2<u32>, bounces: u32
                 var f = facet.fresnel;
                 var reflected_rgb=vec3<f32>(f.x);
                 if entering && (rt_coverage[m.offsets.w+6u]&0x00800000u)!=0u {
-                    reflected_rgb=coated_glass(h,eta,-dot(d,facet.normal),f.x,nm);
+                    reflected_rgb=coated_glass(h,eta,-dot(d,facet.normal),f.x,nm,sheet && facet.alpha==0.0);
                     f.x=dot(reflected_rgb,vec3<f32>(0.33333333));
                 }
                 let bias = max(0.00003, 0.000002 * h.t);

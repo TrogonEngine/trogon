@@ -273,11 +273,19 @@ fn ref_transport(start:vec3<f32>,dir:vec3<f32>,pixel:vec2<u32>,seed:u32,medium:u
 
 // A coated entrance reflects different fractions of each channel.
 // Select one event for all three and compensate it by the RGB weight.
-fn coated_glass(h:Hit,eta:f32,cosine:f32,bare:f32,nm:f32)->vec3<f32>{
+// pane says that bare sums both faces of a sheet. The film is on the first
+// alone: add what the bare second face returns through it, as lit.wgsl does.
+fn coated_glass(h:Hit,eta:f32,cosine:f32,bare:f32,nm:f32,pane:bool)->vec3<f32>{
     let film=ray_film(h);
     if film.x<=0.0 || film.z<=0.0 || bare>=1.0 {return vec3<f32>(bare);}
     let r=(1.0-eta)/(1.0+eta);
-    return mix(vec3<f32>(bare),film_fresnel_at(clamp(cosine,0.0,1.0),vec3<f32>(r*r),film,nm),film.x);
+    var coat=film_fresnel_at(clamp(cosine,0.0,1.0),vec3<f32>(r*r),film,nm);
+    if pane {
+        let back=bare/(2.0-bare);
+        let past=vec3<f32>(1.0)-coat;
+        coat+=past*past*back/(vec3<f32>(1.0)-coat*back);
+    }
+    return mix(vec3<f32>(bare),coat,film.x);
 }
 
 // The dispatch header and the sorted photon grid each store adjacent
@@ -339,7 +347,7 @@ fn ref_light_visibility(o: vec3<f32>, d: vec3<f32>, reach: f32, nm: f32, basis: 
             if entering {
                 // Match the camera path. A sheet or the outer entrance
                 // of a solid has the coating. The solid exit is bare.
-                filter_rgb = vec3<f32>(1.0) - coated_glass(h,1.0/ior,abs(cosine),f.x,nm);
+                filter_rgb = vec3<f32>(1.0) - coated_glass(h,1.0/ior,abs(cosine),f.x,nm,sheet);
                 let maps=ray_maps(h,3u);
                 let tint = rt_instances[h.inst].albedo.rgb * surface_color(h).rgb * maps.base;
                 filter_rgb *= ref_spectrum(tint,basis) * ref_curve(g-12u,0u,nm,1.0) * ref_transmission(g,maps.mr);

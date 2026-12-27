@@ -587,7 +587,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                     var f = facet.fresnel;
                     var reflected_rgb=vec3<f32>(f.x);
                     if entering && (rt_coverage[m.offsets.w+6u]&0x00800000u)!=0u {
-                        reflected_rgb=coated_glass(h,eta,-dot(d,facet.normal),f.x,nm);
+                        reflected_rgb=coated_glass(h,eta,-dot(d,facet.normal),f.x,nm,sheet && facet.alpha==0.0);
                         f.x=dot(reflected_rgb,vec3<f32>(0.33333333));
                     }
                     if separate && !in_scatter {passes[min(bounce,1u)]+=beta*glow;}
