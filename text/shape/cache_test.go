@@ -127,6 +127,25 @@ func TestAddFamily(t *testing.T) {
 	}
 }
 
+func TestAddFamilyRenewsParagraphs(t *testing.T) {
+	const runic = "ᚠᚢ"
+	var sh Shaper
+	before := sh.Paragraph(runic, Options{Size: 20})
+	if before.Lines[0].runs[0].glyphs[0].GID != 0 {
+		t.Skip("an embedded face covers the test runes")
+	}
+	if err := sh.AddFamily(cover(t, runic), nil); err != nil {
+		t.Fatal(err)
+	}
+	p := sh.Paragraph(runic, Options{Size: 20})
+	if p == before || p.Lines[0].runs[0].glyphs[0].GID == 0 {
+		t.Fatal("the paragraph still has missing-glyph boxes")
+	}
+	if sh.Paragraph(runic, Options{Size: 20}) != p {
+		t.Error("the new paragraph was not kept")
+	}
+}
+
 // TestConcurrentLayoutRender runs the shared shaper and caches under the
 // race detector.
 func TestConcurrentLayoutRender(t *testing.T) {

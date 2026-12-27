@@ -437,6 +437,7 @@ func (sh *Shaper) AddFamily(regular, bold []byte) error {
 	}
 	sh.added++
 	sh.lines.clear()
+	sh.ext.faceCount.Store(int64(len(sh.families[0].faces))) // drops the paragraphs
 	return nil
 }
 
