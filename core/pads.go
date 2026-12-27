@@ -199,18 +199,22 @@ const (
 	mouseUsed = 4
 )
 
-// note follows the device used last.
-func (s *InputSnapshot) note(ev InputEvent) {
-	used := false
+// used reports whether ev counts as the player using its device.
+func (ev InputEvent) used() bool {
 	switch ev.Kind {
 	case InputPress, InputScroll, InputTouch:
-		used = true
+		return true
 	case InputAxis:
-		used = math.Abs(float64(ev.X)) > axisUsed
+		return math.Abs(float64(ev.X)) > axisUsed
 	case InputMotion:
-		used = math.Abs(float64(ev.X)) >= mouseUsed || math.Abs(float64(ev.Y)) >= mouseUsed
+		return math.Abs(float64(ev.X)) >= mouseUsed || math.Abs(float64(ev.Y)) >= mouseUsed
 	}
-	if used {
+	return false
+}
+
+// note follows the device used last.
+func (s *InputSnapshot) note(ev InputEvent) {
+	if ev.used() {
 		s.last, s.touching = uint8(ev.from().Pad()), ev.Device == DeviceTouch
 	}
 }
