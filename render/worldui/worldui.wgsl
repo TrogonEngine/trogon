@@ -13,8 +13,11 @@
 
 #include "frame.wgsl"
 #include "overlay_color.wgsl"
+#include "overlay_depth.wgsl"
 
 @group(1) @binding(0) var scene_depth: texture_depth_2d;
+
+fn overlay_scene(q: vec2<i32>) -> f32 { return textureLoad(scene_depth, q, 0); }
 
 // scene_z is the reverse-Z scene depth under output pixel p. The depth
 // target is at the internal resolution; the output may be larger. With
@@ -24,13 +27,13 @@
 // through a panel close to it.
 fn scene_z(p: vec2<f32>) -> f32 {
     let last = vec2<i32>(frame.viewport.xy) - vec2<i32>(1);
-    let q = vec2<i32>(floor(p) * frame.viewport.xy * frame.output_size.zw);
+    let q = overlay_texel(floor(p));
     let j = abs(frame.temporal_jitter);
-    if (j.x + j.y + j.z + j.w == 0.0) { return textureLoad(scene_depth, clamp(q, vec2<i32>(0), last), 0); }
+    if (j.x + j.y + j.z + j.w == 0.0) { return overlay_scene(clamp(q, vec2<i32>(0), last)); }
     var far = 1.0;
     for (var y = -1; y <= 1; y++) {
         for (var x = -1; x <= 1; x++) {
-            far = min(far, textureLoad(scene_depth, clamp(q + vec2<i32>(x, y), vec2<i32>(0), last), 0));
+            far = min(far, overlay_scene(clamp(q + vec2<i32>(x, y), vec2<i32>(0), last)));
         }
     }
     return far;

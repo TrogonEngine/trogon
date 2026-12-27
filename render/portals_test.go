@@ -241,7 +241,7 @@ func TestPortalLimits(t *testing.T) {
 		t.Fatal("no view behind the mirror")
 	}
 	s.p.Portals = nil
-	s.r.views[1].idle = idlePortalFrames - 1
+	s.r.views[1].idle = idleViewFrames - 1
 	if err := s.r.Render(s.p); err != nil {
 		t.Fatal(err)
 	}

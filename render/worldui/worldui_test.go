@@ -79,6 +79,7 @@ type fixture struct {
 	frame uint64
 	cube  gfx.MeshID
 	inst  []gfx.Instance
+	lens  gfx.Lens
 }
 
 func newFixture(t *testing.T) *fixture { return newFixtureWith(t, render.Config{}) }
@@ -108,6 +109,7 @@ func (f *fixture) draw() *image.NRGBA {
 	f.t.Helper()
 	f.frame++
 	v := view()
+	v.Lens = f.lens
 	p := gfx.FramePacket{Frame: f.frame, Views: []gfx.View{v}, Instances: f.inst, Sun: testscene.Sun()}
 	if err := f.r.Render(&p); err != nil {
 		f.t.Fatal(err)
@@ -561,5 +563,46 @@ func save(t *testing.T, name string, img *image.NRGBA) {
 	}
 	if err := os.WriteFile(filepath.Join(dir, name+".png"), b.Bytes(), 0o644); err != nil {
 		t.Log(err)
+	}
+}
+
+// Skin diffusion draws the scene with a border that the output does not
+// have. The panel, what covers it and the probe stay where they are.
+func TestPanelSkinDiffusion(t *testing.T) {
+	f := newFixtureWith(t, render.Config{DisableRayTracing: true, AntiAliasing: render.AAOff})
+	pl := f.pass.NewPanel()
+	show(t, pl, 1)
+	pl.Center, pl.Right, pl.Up = mgl32.Vec3{0, 0, -3}, mgl32.Vec3{1.2, 0, 0}, mgl32.Vec3{0, .8, 0}
+	f.inst = []gfx.Instance{{Mesh: f.cube, Color: mgl32.Vec4{1, 1, 1, 1},
+		Transform: mgl32.Translate3D(.5, .3, -2).Mul4(mgl32.Scale3D(.2, .2, .2))}}
+	plain := f.draw()
+	f.lens.SkinDiffusion = true
+	skin := f.draw()
+	save(t, "skin", skin)
+	moved := 0
+	for i := range plain.Pix {
+		if d := int(plain.Pix[i]) - int(skin.Pix[i]); d < -2 || d > 2 {
+			moved++
+		}
+	}
+	if moved != 0 {
+		t.Errorf("%d values of the image differ", moved)
+	}
+	hidden := 0
+	for y := 18; y < viewH; y += 16 {
+		for x := 6; x < viewW; x += 12 {
+			f.lens.SkinDiffusion = false
+			want := f.pick(float32(x), float32(y))
+			f.lens.SkinDiffusion = true
+			if got := f.pick(float32(x), float32(y)); got.Occluded != want.Occluded || got.Control != want.Control {
+				t.Errorf("at %d, %d: %+v, want %+v", x, y, got, want)
+			}
+			if want.Occluded {
+				hidden++
+			}
+		}
+	}
+	if hidden == 0 {
+		t.Error("the cube hides no probed point")
 	}
 }

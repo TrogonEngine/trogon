@@ -539,3 +539,27 @@ func TestOutlineDeformedBanner(t *testing.T) {
 		t.Error("GPU deformation and baked banner differ")
 	}
 }
+
+// Skin diffusion draws the scene with a border that the output does not
+// have. The line and its hidden part stay where they are without it.
+func TestOutlineSkinDiffusion(t *testing.T) {
+	f := newOutlineFixture(t, render.Config{DisableRayTracing: true, AntiAliasing: render.AAOff})
+	a := f.add(mgl32.Vec3{-1.2, .6, 0}, 1)
+	f.add(mgl32.Vec3{-.6, .4, 1.5}, .8) // covers a part of it
+	f.set(line(2, 0, a))
+	plain := f.draw()
+	f.k.Views[0].Lens.SkinDiffusion = true
+	skin := f.draw()
+	saveOutline(t, "skin", skin)
+	red, moved := count(plain, 0, outlineW), 0
+	for y := range outlineH {
+		for x := range outlineW {
+			if isRed(plain, x, y) != isRed(skin, x, y) {
+				moved++
+			}
+		}
+	}
+	if red < 40 || moved != 0 {
+		t.Errorf("%d pixels differ from a line of %d", moved, red)
+	}
+}

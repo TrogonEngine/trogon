@@ -342,7 +342,7 @@ func (p outlinePass) Encode(ctx *gfx.PassContext) error {
 	c.BeginPass(gfx.RenderPassDesc{Label: "outline.objects", Color: gfx.ColorAttachment{Target: o.ids, Load: gfx.LoadClear},
 		Width: ctx.Width, Height: ctx.Height, HasDepth: true,
 		Depth: gfx.DepthAttachment{Target: o.depth, Load: gfx.LoadClear, Clear: gfx.DepthClearReverseZ}})
-	c.SetBindGroup(0, t.frameGroup)
+	c.SetBindGroup(0, t.frameGroup) // pick.wgsl crops the border itself
 	c.SetBindGroup(1, t.litGroup)
 	for _, b := range r.batches {
 		if b.shadowOnly {
