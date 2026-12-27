@@ -68,7 +68,7 @@ func (p *Plugin) writeCrash(v any, stack []byte) {
 	if p.fatal != nil {
 		// The runtime appends its own output to this file when the panic
 		// ends the process.
-		fmt.Fprintf(p.fatal, "\nA crash report was written to %s\n", path)
+		fmt.Fprintf(p.fatal, "\nA crash report was written to %s\n", p.redact(path))
 	}
 }
 
@@ -257,8 +257,8 @@ func (p *Plugin) openFatalOutput() error {
 	if err != nil {
 		return fmt.Errorf("diag: fatal output: %w", err)
 	}
-	fmt.Fprintf(f, "trogon fatal error output\n\nThe runtime writes here if the process dies of a fatal error or an unrecovered panic.\n\n== build ==\n%s\n== system ==\n%s/%s, %d CPUs, pid %d\n== renderer caps ==\n%s\n\n== runtime output ==\n",
-		buildSummary(), runtime.GOOS, runtime.GOARCH, runtime.NumCPU(), os.Getpid(), p.caps)
+	io.WriteString(f, p.redact(fmt.Sprintf("trogon fatal error output\n\nThe runtime writes here if the process dies of a fatal error or an unrecovered panic.\n\n== build ==\n%s\n== system ==\n%s/%s, %d CPUs, pid %d\n== renderer caps ==\n%s\n\n== runtime output ==\n",
+		buildSummary(), runtime.GOOS, runtime.GOARCH, runtime.NumCPU(), os.Getpid(), p.caps)))
 	if err := debug.SetCrashOutput(f, debug.CrashOptions{}); err != nil {
 		f.Close()
 		os.Remove(path)
