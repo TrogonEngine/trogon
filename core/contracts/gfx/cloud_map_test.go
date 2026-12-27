@@ -45,6 +45,23 @@ func TestCloudMap(t *testing.T) {
 	}
 }
 
+// Rain falls only from clouds, as in the picture.
+func TestCloudClearSkyIsDry(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 8, 8)) // transparent is wet
+	img.SetNRGBA(0, 0, color.NRGBA{200, 170, 255, 0})
+	m, err := CloudMapFromImage(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := CloudCover{Map: m, Size: mgl32.Vec2{8, 8}}
+	if got := c.At(2, 2); got != (CloudTexel{}) {
+		t.Errorf("under a clear sky: %+v", got)
+	}
+	if got := c.At(-3.5, -3.5); got.Rain != 1 || got.Coverage < .7 {
+		t.Errorf("under the cloud: %+v", got)
+	}
+}
+
 // A brush wider than the map paints each texel once, so it leaves no stripe.
 func TestCloudPaintAll(t *testing.T) {
 	for _, n := range [][2]int{{64, 65}, {65, 64}, {1, 2}} {

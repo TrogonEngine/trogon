@@ -208,9 +208,9 @@ func (c *CloudCover) Validate() error {
 	return nil
 }
 
-// At returns the weather over a place, as the clouds are drawn there: where
-// it is above 0, Rain is how hard it rains. A game asks it for wet ground,
-// sounds and particles.
+// At returns the weather over a place, as the clouds are drawn there: Rain is
+// how hard it rains, which it does only where there is Coverage. A game asks
+// it for wet ground, sounds and particles.
 func (c *CloudCover) At(x, z float32) CloudTexel {
 	if c.Map == nil || c.Validate() != nil {
 		return CloudTexel{}
@@ -231,5 +231,8 @@ func (c *CloudCover) At(x, z float32) CloudTexel {
 	fx, fy = fx-x0, fy-y0
 	i, j := int(x0), int(y0)
 	t := at(i, j).Mul((1 - fx) * (1 - fy)).Add(at(i+1, j).Mul(fx * (1 - fy))).Add(at(i, j+1).Mul((1 - fx) * fy)).Add(at(i+1, j+1).Mul(fx * fy))
+	if t[0] < .004 {
+		t[3] = 0 // as cloud_weather in cloud_cover.wgsl
+	}
 	return CloudTexel{t[0], t[1], t[2], t[3]}
 }
