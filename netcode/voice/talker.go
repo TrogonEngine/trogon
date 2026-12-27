@@ -85,8 +85,13 @@ func (t *Talker) Push(b []byte) error {
 		t.newest.Store(n)
 		t.next.Store(n)
 		t.active.Store(true)
-	} else if n > t.newest.Load() {
+		return nil
+	}
+	if n > t.newest.Load() {
 		t.newest.Store(n)
+	}
+	if n >= t.next.Load() {
+		t.active.Store(true) // the speech before may have ended meanwhile
 	}
 	return nil
 }
@@ -158,6 +163,7 @@ func (t *Talker) advance() bool {
 		t.next.Store(n + 1)
 		if ends {
 			t.end()
+			t.resume(n)
 		}
 		return true
 	}
@@ -179,4 +185,16 @@ func (t *Talker) advance() bool {
 func (t *Talker) end() {
 	t.playing = false
 	t.active.Store(false)
+}
+
+// resume goes on with the speech after the one that ended in piece n, if some
+// of it is here. A player who pauses for a moment sends it before the end has
+// been played. What is here counts as held back.
+func (t *Talker) resume(n uint32) {
+	held := int(int32(t.newest.Load() - n))
+	if held <= 0 {
+		return
+	}
+	t.playing, t.wait, t.missing = true, max(0, t.delay-held), 0
+	t.active.Store(true)
 }
