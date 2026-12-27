@@ -2,6 +2,8 @@
 
 package physics
 
+import "math"
+
 // Triangle shapes: the triangles of mesh colliders, double-sided.
 
 // closestOnTriangle returns the point of triangle a-b-c closest to p
@@ -94,33 +96,29 @@ func segmentTriangle(p, q vec3, r float32, a, b, c vec3) contact {
 }
 
 // rayTriangle returns where a ray from o along the unit direction d meets
-// the triangle a-b-c within maxDist, from either side (Möller-Trumbore),
-// with the normal facing back along the ray.
+// the triangle a-b-c within maxDist, from either side, with the normal
+// facing back along the ray. The side of an edge that the ray passes comes
+// from the two ends of the edge alone, with the same bits but for the sign
+// in the triangle beyond it: no ray goes through between the two.
 func rayTriangle(o, d vec3, maxDist float32, a, b, c vec3) (float32, vec3, bool) {
-	e1, e2 := sub(b, a), sub(c, a)
-	pv := cross(d, e2)
-	det := dot(e1, pv)
-	if abs(det) < 1e-12 {
+	from, dir := wide3(o), wide3(d)
+	pa, pb, pc := sub64(wide3(a), from), sub64(wide3(b), from), sub64(wide3(c), from)
+	u, v, w := dot64(dir, cross64(pb, pc)), dot64(dir, cross64(pc, pa)), dot64(dir, cross64(pa, pb))
+	if (u < 0 || v < 0 || w < 0) && (u > 0 || v > 0 || w > 0) {
 		return 0, vec3{}, false
 	}
-	inv := 1 / det
-	tv := sub(o, a)
-	u := float32(dot(tv, pv) * inv)
-	if u < 0 || u > 1 {
+	n := cross64(sub64(pb, pa), sub64(pc, pa))
+	det := dot64(n, dir)
+	if math.Abs(det) < 1e-12 {
 		return 0, vec3{}, false
 	}
-	qv := cross(tv, e1)
-	v := float32(dot(d, qv) * inv)
-	if v < 0 || u+v > 1 {
+	t := float32(dot64(n, pa) / det)
+	if !(t >= 0 && t <= maxDist) {
 		return 0, vec3{}, false
 	}
-	t := dot(e2, qv) * inv
-	if t < 0 || t > maxDist {
-		return 0, vec3{}, false
+	if det > 0 {
+		n = scale64(n, -1)
 	}
-	n, _ := normalize(cross(e1, e2))
-	if dot(n, d) > 0 {
-		n = neg(n)
-	}
-	return t, n, true
+	n, _ = norm64(n)
+	return t, narrow3(n), true
 }
