@@ -142,13 +142,15 @@ func (t *Town) moveFlight(f *flight, p *Placement) bool {
 	p.Cell.Z += dz
 	p.OffsetCM[0], p.OffsetCM[2] = x, z
 	height := int64(prev.OffsetCM[1]) + int64(delta[1])
-	if prev.Cell != p.Cell {
-		oldFloor, _ := t.floor(prev.Interior, prev.Cell)
-		newFloor, ok := t.floor(p.Interior, p.Cell)
+	if delta[0] != 0 || delta[2] != 0 {
+		oldFloor, _ := t.floorAt(prev)
+		newFloor, ok := t.floorAt(*p)
 		newHeight := height + int64(oldFloor) - int64(newFloor)
-		if !ok || newHeight > 1<<31-1 || newHeight < 0 && newFloor > oldFloor || !t.passable(prev.Interior, prev.Cell, p.Cell) {
+		steep := int64(newFloor)-int64(oldFloor) > int64(max(delta[0], -delta[0]))+int64(max(delta[2], -delta[2]))
+		if !ok || newHeight > 1<<31-1 || newHeight < 0 && steep || prev.Cell != p.Cell && !t.passable(prev.Interior, prev.Cell, p.Cell) {
 			// Solid side contact absorbs horizontal motion. Continue falling
-			// on the near side instead of tunnelling or losing the item.
+			// on the near side instead of tunnelling or losing the item. A
+			// gentler slope carries the item where it meets it.
 			*p = prev
 			f.Velocity[0], f.Velocity[2] = 0, 0
 			f.Fraction[0], f.Fraction[2] = 0, 0
@@ -192,9 +194,9 @@ func (t *Town) castFlight(f *flight, prev Placement, p *Placement) (hit, landed 
 		if c != prev.Cell && c != p.Cell {
 			c, x, z = prev.Cell, prev.OffsetCM[0], prev.OffsetCM[2]
 		}
-		y, _ := t.floor(p.Interior, c)
-		p.Cell = c
-		p.OffsetCM = [3]int32{x, int32(min(max(int64(math.Round(float64(h.Point[1])*100))-int64(y), 0), 1<<31-1)), z}
+		p.Cell, p.OffsetCM = c, [3]int32{x, 0, z}
+		y, _ := t.floorAt(*p)
+		p.OffsetCM[1] = int32(min(max(int64(math.Round(float64(h.Point[1])*100))-int64(y), 0), 1<<31-1))
 		return true, true
 	}
 	if h.Normal[1] < -0.7 && delta[1] > 0 {
@@ -208,7 +210,7 @@ func (t *Town) castFlight(f *flight, prev Placement, p *Placement) (hit, landed 
 	p.OffsetCM[0], p.OffsetCM[2] = prev.OffsetCM[0], prev.OffsetCM[2]
 	f.Velocity[0], f.Velocity[2] = 0, 0
 	f.Fraction[0], f.Fraction[2] = 0, 0
-	y, _ := t.floor(prev.Interior, prev.Cell)
+	y, _ := t.floorAt(prev)
 	remaining := int64(math.Round(float64(from[1]+delta[1])*100)) - int64(y)
 	p.OffsetCM[1] = int32(min(max(remaining, 0), 1<<31-1))
 	return true, remaining <= 0 && f.Velocity[1] <= 0

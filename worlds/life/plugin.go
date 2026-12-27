@@ -177,14 +177,18 @@ func entityID(key string) uuid.UUID {
 	return id
 }
 
-func (t *Town) center(c procedural.Cell) mgl32.Vec3 {
-	y, _, _ := t.net.Ground(c)
-	return mgl32.Vec3{float32(c.X) + .5, float32(y) / 100, float32(c.Z) + .5}
+// between is the pose of a resident on the way from the middle of one cell
+// to that of the next, on the ground there.
+func (t *Town) between(from, to procedural.Cell, f float32) mgl32.Vec3 {
+	x := float32(from.X) + .5 + float32(float32(to.X-from.X)*f)
+	z := float32(from.Z) + .5 + float32(float32(to.Z-from.Z)*f)
+	y, _ := t.net.Height(x, z)
+	return mgl32.Vec3{x, y, z}
 }
 
 func (t *Town) placement(spot Placement) world.Transform {
 	tr := world.IdentityTransform()
-	y, _ := t.floor(spot.Interior, spot.Cell)
+	y, _ := t.floorAt(spot)
 	tr.Position = mgl32.Vec3{float32(spot.Cell.X), float32(y) / 100, float32(spot.Cell.Z)}
 	for i, v := range spot.OffsetCM {
 		tr.Position[i] += float32(v) / 100
@@ -296,8 +300,7 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		for i := range t.data.People {
 			r := &t.data.People[i]
 			tr := world.IdentityTransform()
-			from, to := t.center(r.Previous), t.center(r.At)
-			tr.Position = from.Add(to.Sub(from).Mul(f))
+			tr.Position = t.between(r.Previous, r.At, f)
 			project(t.projection.people[i], t.data.Interior == "" && contains(t.region, r.At), Spawn{ResidentID: r.ID}, tr)
 		}
 	}

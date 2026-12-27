@@ -190,7 +190,7 @@ if err := town.Drop(life.Player, "hammer-03", spot); err != nil { return err }
 if err := town.SaveFile(path); err != nil { return err }
 ~~~
 
-Offsets are centimetres from the lower corner of the cell and local ground. Rotation is XYZ in millidegrees. Drop stores a resolved pose immediately. Ordinary drops persist indefinitely.
+Offsets are centimetres. X and Z count from the lower corner of the cell, Y from the ground or floor at that point. Rotation is XYZ in millidegrees. Drop stores a resolved pose immediately. Ordinary drops persist indefinitely.
 
 ### Abandoning and reclaiming items
 
@@ -218,7 +218,7 @@ if err := town.Throw(life.Player, "hammer-03", release, [3]int32{350, 170, 0}); 
 
 Velocity is XYZ in centimetres per second with positive Y up. A zero vector drops the item vertically. Release height is 0 to 100 metres and each velocity component is limited to 30 metres per second. The plugin integrates gravity at 120 Hz independently of the app tick rate. Airborne items cannot be picked up. Use `town.Airborne(id)` to check, or `town.Settle(id, contact)` to finish a throw at a host-resolved contact. Time skips and unloaded areas still simulate flight. Saves preserve fractional movement and velocity.
 
-Terrain, map edges, closed road cells, building floors, walls and the generated layout's locked doors work without physics. Open doors admit a throw through the central metre. For loaded props, set `Config.ThrowMask` to the physics layers used by scenery in the plugin. This requires the physics plugin, included by trogon.NewSimulation. Leave it zero for standalone campaigns. Exclude characters and dropped objects from those layers. The engine casts the object's contact point through the last physics step's colliders in the active region. Ensure scenery is loaded before advancing a restored flight. Unloaded areas use the generated geometry alone. The solver keeps the release rotation and does not simulate rigid-body bounce, spin or stacking.
+Terrain, map edges, closed road cells, building floors, walls and the generated layout's locked doors work without physics. An item comes to rest where it meets the ground. Ground that rises more steeply than 45 degrees stops it like a wall. Open doors admit a throw through the central metre. For loaded props, set `Config.ThrowMask` to the physics layers used by scenery in the plugin. This requires the physics plugin, included by trogon.NewSimulation. Leave it zero for standalone campaigns. Exclude characters and dropped objects from those layers. The engine casts the object's contact point through the last physics step's colliders in the active region. Ensure scenery is loaded before advancing a restored flight. Unloaded areas use the generated geometry alone. The solver keeps the release rotation and does not simulate rigid-body bounce, spin or stacking.
 
 ### Save slots
 
