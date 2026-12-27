@@ -82,7 +82,7 @@ Use `town.Advance(seconds)` to skip time, including across shift boundaries. Thi
 
 Use `town.SetRoadBlocked(gateCell, true)` when a gate closes and pass false when it opens. The cell must be on a road. Closures belong to one campaign. `town.Route(from, to)` respects them while the underlying network stays unchanged. An actor inside a closed cell may leave. A scheduled traveller takes the shortest open road or waits until the route reopens. A roaming resident can choose another reachable destination. New errands skip unreachable targets. A closure leaves existing accepted errands intact.
 
-Set `Resident.RoamRadius` in cells to constrain voluntary walks around Home. Zero allows unlimited range. The restriction applies to every step, including detours. A scheduled shift or emergency can take a resident farther away. At the start of free time the resident follows the road home until back in range.
+Set `Resident.RoamRadius` in cells to constrain voluntary walks around Home. Zero allows unlimited range. The restriction applies to every step, including detours. A scheduled shift or emergency can take a resident farther away. At the start of free time the resident follows the road home until back in range. Closures within the range, even of Home itself, do not stop this walk unless the cell where it enters the range is closed.
 
 The game supplies road closures. The plugin does not detect moving obstacles or prevent passing residents from sharing a cell.
 
