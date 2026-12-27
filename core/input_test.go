@@ -518,3 +518,25 @@ func TestReplayAxisNeutralEdge(t *testing.T) {
 		t.Fatalf("neutral edge lost: %v", events)
 	}
 }
+
+// Events of a paused clock can be looked at, and the tick still gets them.
+func TestInputAppendPending(t *testing.T) {
+	app, seen := inputApp(t)
+	in := app.Input()
+	press := core.InputEvent{Kind: core.InputPress, Device: core.DeviceKeyboard, Code: 4}
+	in.Push(press)
+	masked := press
+	masked.Source = core.SourceAgent
+	in.SetAccepted(core.Sources(core.SourceHardware))
+	in.Push(masked)
+	for range 2 {
+		got := in.AppendPending(nil)
+		if len(got) != 2 || got[0] != press || got[1].Kind != core.InputReset {
+			t.Fatalf("pending %+v", got)
+		}
+	}
+	step(t, app)
+	if v := last(seen); v.Pressed == "[]" || len(in.AppendPending(nil)) != 0 {
+		t.Fatalf("after the tick: %+v, %v", v, in.AppendPending(nil))
+	}
+}

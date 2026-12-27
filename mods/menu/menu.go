@@ -32,12 +32,29 @@ type Menu struct {
 	panel         *image.RGBA
 	hover         platform.Key
 	queued        []input
+	waiting       []core.InputEvent
+	early         early
+	held          [9]bool // by place in keys
+	x, y          float32 // of the pointer
 }
 
 type input struct {
 	key   platform.Key
 	x, y  float32
 	click bool
+}
+
+// keys are the ones the menu uses. Key 0 stands for the mouse button.
+func keys() [9]platform.Key {
+	return [...]platform.Key{0, platform.KeyF1, platform.KeyEscape, platform.KeyUp, platform.KeyDown, platform.KeyEnter, platform.KeyPageUp, platform.KeyPageDown, platform.KeyR}
+}
+
+// early is what the menu has read of the events that wait for the next tick,
+// which has them again. Presses and releases stay as they are there, but the
+// turns of the wheel add up in one event.
+type early struct {
+	buttons int
+	scroll  float32
 }
 
 // New accepts the same directory and script API as the asset plugin.
@@ -50,29 +67,19 @@ func (m *Menu) Build(app *core.App) error {
 	if err := app.AddSystem(core.FixedUpdate, core.System{
 		Name: "modmenu.input", ReadsRes: core.Types(core.T[*core.InputSnapshot]()),
 		Run: func(ctx *core.SystemCtx) {
-			in := ctx.MustResource[*core.InputSnapshot]()
-			for _, k := range []platform.Key{platform.KeyF1, platform.KeyEscape, platform.KeyUp, platform.KeyDown, platform.KeyEnter, platform.KeyPageUp, platform.KeyPageDown, platform.KeyR} {
-				if in.Pressed(core.DeviceKeyboard, k) {
-					m.queued = append(m.queued, input{key: k})
-				}
-			}
-			if !m.Visible {
-				return
-			}
-			if _, dy := in.Scroll(); dy != 0 {
-				k := platform.KeyDown
-				if dy > 0 {
-					k = platform.KeyUp
-				}
-				m.queued = append(m.queued, input{key: k})
-			}
-			x, y := in.Pointer()
-			m.queued = append(m.queued, input{x: x, y: y, click: in.Pressed(core.DeviceMouse, platform.MouseLeft)})
+			m.read(ctx.MustResource[*core.InputSnapshot]().Events())
+			m.early = early{}
 		},
 	}); err != nil {
 		return err
 	}
 	if err := app.AddSystem(core.Update, core.System{Name: "modmenu.update", Run: func(*core.SystemCtx) {
+		// No tick takes the input while the clock is paused.
+		m.waiting = app.Input().AppendPending(m.waiting[:0])
+		m.early = m.read(m.waiting)
+		if m.Visible {
+			m.queued = append(m.queued, input{x: m.x, y: m.y})
+		}
 		for _, in := range m.queued {
 			if in.key != 0 {
 				m.key(in.key)
@@ -103,6 +110,55 @@ func (m *Menu) Build(app *core.App) error {
 			}
 		}
 	}})
+}
+
+// read queues what is new in events, which start with those of m.early, and
+// returns what they hold.
+func (m *Menu) read(events []core.InputEvent) (all early) {
+	for _, ev := range events {
+		if ev.Kind == core.InputScroll {
+			all.scroll += ev.Y
+		}
+	}
+	if d := all.scroll - m.early.scroll; d != 0 && all.scroll != 0 {
+		k := platform.KeyDown
+		if d > 0 {
+			k = platform.KeyUp
+		}
+		m.queued = append(m.queued, input{key: k})
+	}
+	for _, ev := range events {
+		switch ev.Kind {
+		case core.InputPointer:
+			m.x, m.y = ev.X, ev.Y
+		case core.InputPress, core.InputRelease, core.InputFocus, core.InputReset:
+			if all.buttons++; all.buttons > m.early.buttons {
+				m.button(ev)
+			}
+		}
+	}
+	return all
+}
+
+func (m *Menu) button(ev core.InputEvent) {
+	if ev.Kind == core.InputReset || ev.Kind == core.InputFocus {
+		if ev.Kind == core.InputReset || ev.X == 0 {
+			clear(m.held[:])
+		}
+		return
+	}
+	keys, i := keys(), 0
+	if ev.Device == core.DeviceKeyboard {
+		i = slices.Index(keys[1:], ev.Code) + 1
+	}
+	if i == 0 && (ev.Device != core.DeviceMouse || ev.Code != platform.MouseLeft) {
+		return
+	}
+	down := ev.Kind == core.InputPress
+	if down && !m.held[i] { // and not the repeat of a key that is held
+		m.queued = append(m.queued, input{key: keys[i], x: m.x, y: m.y, click: i == 0})
+	}
+	m.held[i] = down
 }
 
 func (m *Menu) Init(*core.App) error {
