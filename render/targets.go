@@ -239,7 +239,7 @@ type viewTargets struct {
 	capsules        bool
 
 	role       viewRole
-	idle       int // frames a portal's targets went unused
+	idle       int // frames in a row that did not have this view
 	blur       gpuMips
 	shown      gfx.BindGroupID // hdr or blur, for the portal passes
 	shownKey   [4]gfx.TextureID

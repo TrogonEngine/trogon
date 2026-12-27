@@ -398,3 +398,42 @@ func TestPanelResourceRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A view that the packet no longer has gives its memory back after a while.
+func TestClosedViewsFreeTargets(t *testing.T) {
+	r, dev := newRenderer(t, null.Config{}, Config{DisableRayTracing: true, AntiAliasing: AAOff})
+	defer closeAll(t, r, dev)
+	if err := r.PrewarmBuiltins(); err != nil {
+		t.Fatal(err)
+	}
+	p := packet(nil, 0)
+	view := p.Views[0]
+	draw := func(views, frames int) uint64 {
+		t.Helper()
+		p.Views = p.Views[:0]
+		for range views {
+			p.Views = append(p.Views, view)
+		}
+		for range frames {
+			if err := r.Render(p); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return dev.Stats().Memory[gfx.MemRenderTarget]
+	}
+	one, four := draw(1, 5), draw(4, 5)
+	if got := draw(1, idleViewFrames-1); got != four {
+		t.Errorf("%d bytes just after the views closed, want %d", got, four)
+	}
+	if got := draw(1, 10); got != one {
+		t.Errorf("%d bytes long after the views closed, want %d", got, one)
+	}
+	if got := draw(4, 5); got != four {
+		t.Errorf("%d bytes with the views back, want %d", got, four)
+	}
+	// The same holds when no view is left.
+	if got := draw(0, idleViewFrames+10); got >= one {
+		t.Errorf("%d bytes without views, want less than %d", got, one)
+	}
+	draw(1, 1)
+}
