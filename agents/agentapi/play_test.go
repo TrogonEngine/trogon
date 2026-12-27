@@ -575,6 +575,8 @@ func TestPlaySaveKeepsTheMouse(t *testing.T) {
 	turn(5, 5)
 	turn(-1.5, 3.5)
 	c.play(agent.MethodPlayDo, steps(agent.PlayStep{Hold: []string{"right"}, Ticks: 3}))
+	// The game does not turn by this, so the run must not either.
+	h.app.Input().Push(core.InputEvent{Kind: core.InputMotion, X: 40})
 	c.play(agent.MethodPlayRelease, map[string]any{})
 	turn(2, 5.5)
 	end := c.play(agent.MethodPlayDo, steps(agent.PlayStep{Hold: []string{"right"}, Ticks: 2})).Seen

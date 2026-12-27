@@ -324,6 +324,32 @@ func TestInputMaskedFocus(t *testing.T) {
 	}
 }
 
+// TestInputResetMotion checks that the snapshot forgets the motion before a
+// reset or a lost focus, as the action map does.
+func TestInputResetMotion(t *testing.T) {
+	app, _ := inputApp(t)
+	in := app.Input()
+	move := func(x float32) { in.Push(core.InputEvent{Kind: core.InputMotion, X: x}) }
+	want := func(x float32, when string) {
+		t.Helper()
+		step(t, app)
+		if got, _ := in.Snapshot().Motion(); got != x {
+			t.Errorf("%s: motion %v, want %v", when, got, x)
+		}
+	}
+	// The mouse moves while it is masked, and no tick runs meanwhile.
+	in.SetAccepted(core.Sources(core.SourceAgent))
+	move(5)
+	in.SetAccepted(core.AllSources)
+	move(2)
+	want(2, "a reset")
+	move(5)
+	in.Push(core.InputEvent{Kind: core.InputFocus, X: 0})
+	in.Push(core.InputEvent{Kind: core.InputFocus, X: 1})
+	move(3)
+	want(3, "a lost focus")
+}
+
 // TestInputDropped checks that invalid events and a full queue are counted.
 func TestInputDropped(t *testing.T) {
 	var in core.Input
