@@ -21,7 +21,9 @@ type ReferenceStrips interface {
 }
 
 // ReferenceSettings configures a bounded offline capture. Previous is
-// optional. Match parts by MotionID, never by transient draw order.
+// optional. Match parts by MotionID, never by transient draw order. With
+// pose playback, its Tick and Alpha say which pose it had. Skinned parts
+// get no motion if the tracks have changed since a frame drawn after it.
 type ReferenceSettings struct {
 	Sources ReferenceSources
 	// VisibleLights intersects analytic area lamps along camera,
@@ -975,14 +977,23 @@ func (r *Renderer) previousSurfaces(prev *gfx.FramePacket, current []gfx.Instanc
 		}
 		var pose rayPoseInput
 		if len(rt.deform.skin) > 0 {
-			if old.Palette == 0 || uint64(old.Palette) > uint64(len(prev.Palettes)) {
+			clip, tracks, known := r.animation.posed(prev)
+			if !known || old.Palette == 0 || uint64(old.Palette) > uint64(len(prev.Palettes)) {
 				continue
 			}
-			pal := prev.Palettes[old.Palette-1]
-			if pal.Count < m.joints || uint64(pal.First)+uint64(pal.Count) > uint64(len(prev.Joints)) {
-				continue
+			if clip != nil {
+				if uint64(old.Palette) > uint64(len(tracks)) || clip.joints < int(m.joints) {
+					continue
+				}
+				pose.joints = make([]mgl32.Mat4, clip.joints)
+				clip.sampleActor(prev, tracks[old.Palette-1], pose.joints)
+			} else {
+				pal := prev.Palettes[old.Palette-1]
+				if pal.Count < m.joints || uint64(pal.First)+uint64(pal.Count) > uint64(len(prev.Joints)) {
+					continue
+				}
+				pose.joints = prev.Joints[pal.First:][:m.joints]
 			}
-			pose.joints = prev.Joints[pal.First:][:m.joints]
 		}
 		if m.morphs != nil && m.morphs.baked != nil {
 			pose.active = playActive(prev, old.Play, m.morphs.baked.clips)
