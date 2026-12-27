@@ -90,12 +90,26 @@ func TestHitAndOrder(t *testing.T) {
 		s.Apply(core.InputEvent{Kind: core.InputRelease, Device: core.DeviceMouse})
 	}
 	press(8.5, 17.5)
-	if at(8.25, 12.25) != "blue" || at(12.25, 13.25) != "blue" || s.Sprites[4].Layer != 1 {
+	if at(8.25, 12.25) != "blue" || at(12.25, 13.25) != "blue" {
 		t.Errorf("blue not raised: layer %d", s.Sprites[4].Layer)
 	}
+	blue := s.Sprites[4]
 	press(8.5, 17.5) // already on top: no change
-	if s.Sprites[4].Layer != 1 {
-		t.Errorf("raised again: layer %d", s.Sprites[4].Layer)
+	if s.Sprites[4] != blue {
+		t.Errorf("raised again: %+v", s.Sprites[4])
+	}
+	// However often, and where the next layer is a fixed sprite's.
+	s.Sprites[5].Layer, s.Sprites[5].Rect = 1, Rect{11, 10, 2, 2}
+	for i := range 6 {
+		for _, c := range []struct {
+			x, y float32
+			want string
+		}{{5, 6, "red"}, {18, 15, "green"}} {
+			press(c.x, c.y)
+			if at(13.5, 9.5) != c.want || at(12, 11) != "marker" {
+				t.Fatalf("press %d on %s: %s is on top of the others, and %s of the marker", i, c.want, at(13.5, 9.5), at(12, 11))
+			}
+		}
 	}
 	press(1, 1) // fixed: neither raised nor dragged
 	if s.Sprites[0].Layer != -1 || s.Dragging() != -1 {
