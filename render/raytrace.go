@@ -1042,6 +1042,7 @@ func (s *rtScene) free(r *Renderer) {
 	r.Defer(s.coverage.tiles.words.Resource())
 	r.Defer(s.coverage.tiles.filmLayout.Resource())
 	r.Defer(s.coverage.tiles.layout.Resource())
+	s.coverage.tiles.unfollow(r)
 	s.alpha, s.coverage = nil, rayCoverage{}
 	if s.pipe != 0 {
 		r.Defer(s.pipe.Resource())

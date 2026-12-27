@@ -314,6 +314,9 @@ func (r *Renderer) uploadCoverage(p *gfx.FramePacket) error {
 		if err := c.lightTables(r, true); err != nil {
 			return err
 		}
+		if err := c.tiles.follow(r, c.buffer); err != nil {
+			return err
+		}
 		c.retry = false
 		c.headers, c.active = c.active, c.headers
 		clear(c.active)

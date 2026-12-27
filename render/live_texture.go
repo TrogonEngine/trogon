@@ -190,7 +190,8 @@ type liveTexture struct {
 	age   float32 // seconds since its picture was due
 	drawn bool
 
-	stale bool // the levels are older than level 0
+	stale    bool   // the levels are older than level 0
+	revision uint64 // of the picture and its levels
 }
 
 type liveTextures struct {
@@ -297,7 +298,9 @@ func (l *liveTextures) prepare(r *Renderer) error {
 			return err
 		}
 		t.stale = !done
-		if t.stale {
+		if done {
+			t.revision++
+		} else {
 			l.stale[n] = id
 			n++
 		}
@@ -342,6 +345,15 @@ func (r *Renderer) showView(v *gfx.View, t *viewTargets) error {
 		return nil
 	}
 	done, err := l.chain.draw(r, t.out, t.nativeW, t.nativeH, t.nativeBW, t.nativeBH)
-	l.drawn = l.drawn || done
-	return err
+	if err != nil || !done {
+		return err
+	}
+	l.drawn = true
+	l.revision++
+	if !r.rt.on {
+		return nil
+	}
+	// The views that follow trace the picture they also draw.
+	c := &r.rt.coverage
+	return c.tiles.encodeJobs(r, c.buffer, c.tiles.refresh(r))
 }
