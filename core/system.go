@@ -169,8 +169,32 @@ type SystemCtx struct {
 	// the resource registry and the event bus then go through sched.mu.
 	shared bool
 	// evq caches the last event queue a shared system looked up. Queues
-	// are never removed from the bus, so an entry never goes stale.
+	// are never removed from a bus, so an entry is good until bus changes.
 	evq any
+	// bus is the event bus of the world a per-world system runs on, or nil
+	// for the App's; see SetWorld.
+	bus *EventBus
+}
+
+// SetWorld makes the running system use the event bus of w ([World.Events])
+// until the next call; nil goes back to the App's. Whatever runs one system on
+// several worlds calls it before each world, and with nil at the end.
+func (c *SystemCtx) SetWorld(w *World) {
+	var bus *EventBus
+	if w != nil {
+		bus = w.events
+	}
+	if bus != c.bus {
+		c.bus, c.evq = bus, nil
+	}
+}
+
+// events returns the bus the system uses now.
+func (c *SystemCtx) events() *EventBus {
+	if c.bus != nil {
+		return c.bus
+	}
+	return &c.app.frame.events
 }
 
 // System returns the name of the running system.
@@ -281,6 +305,9 @@ func (c *SystemCtx) RemoveResource[T any]() bool {
 // reports false if the event was dropped because the queue was at its limit.
 // The system must declare E in Emits.
 //
+// A per-world system that runs on a step-only world uses that world's own bus
+// (see [World.Events]), here and in [SystemCtx.Events].
+//
 // Emit may be called in any stage; an event emitted outside FixedUpdate is
 // visible in the next tick that runs. Emit allocates only when E's queue
 // does (see [EventQueue.Emit]).
@@ -289,7 +316,7 @@ func (c *SystemCtx) Emit[E any](ev E) bool {
 	if c.shared {
 		return sharedQueue[E](c, true).Emit(ev)
 	}
-	return c.app.frame.events.Emit(ev)
+	return c.events().Emit(ev)
 }
 
 // Events returns the events of type E visible in this tick, in the order
@@ -312,7 +339,7 @@ func (c *SystemCtx) Events[E any]() []E {
 		}
 		return nil
 	}
-	return c.app.frame.events.Read[E]()
+	return c.events().Read[E]()
 }
 
 // sharedQueue returns E's queue on the simulation bus for a system in a
@@ -325,7 +352,7 @@ func sharedQueue[E any](c *SystemCtx, create bool) *EventQueue[E] {
 	if q, ok := c.evq.(*EventQueue[E]); ok {
 		return q
 	}
-	mu, bus := &c.app.sched.mu, &c.app.frame.events
+	mu, bus := &c.app.sched.mu, c.events()
 	mu.RLock()
 	b, ok := bus.queues[eventKey[E]{}]
 	mu.RUnlock()

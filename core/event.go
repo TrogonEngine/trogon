@@ -125,6 +125,7 @@ type eventBuffer interface {
 	swap()
 	clear()
 	save() (restore func())
+	Limit() int
 	Dropped() uint64
 }
 
@@ -160,10 +161,10 @@ type eventKey[E any] struct{}
 // pointer in an event would stay reachable until overwritten.
 //
 // An EventBus is not synchronized. In Stage A one goroutine runs the tick
-// and uses the bus. A bus is not tied to the App: the simulation bus is
-// world-scoped state and belongs to its world; an app-scoped bus (editor
-// progress events, swapped once per frame) can be stored as a resource with
-// [App.SetResource].
+// and uses the bus. The App's bus serves the play worlds that tick with it
+// ([App.Events]); a step-only world has a bus of its own ([World.Events]). A
+// bus that is swapped at some other time (editor progress events, once per
+// frame) can be stored as a resource with [App.SetResource].
 //
 // The zero EventBus is empty and ready to use.
 //
@@ -171,6 +172,7 @@ type eventKey[E any] struct{}
 type EventBus struct {
 	queues map[any]eventBuffer // eventKey[E] -> *EventQueue[E]
 	order  []eventBuffer       // every queue once, for Swap; order is not observable
+	limits *EventBus           // where a queue made by first use takes its limit from; may be nil
 }
 
 // NewEventBus returns an empty bus.
@@ -205,7 +207,13 @@ func (b *EventBus) Queue[E any]() *EventQueue[E] {
 	if q, ok := b.queues[eventKey[E]{}]; ok {
 		return q.(*EventQueue[E])
 	}
-	return addEventQueue[E](b, EventOptions{Limit: DefaultEventLimit})
+	opts := EventOptions{Limit: DefaultEventLimit}
+	if b.limits != nil {
+		if q, ok := b.limits.queues[eventKey[E]{}]; ok {
+			opts.Limit = q.Limit()
+		}
+	}
+	return addEventQueue[E](b, opts)
 }
 
 // addEventQueue creates and records E's queue. opts is already validated.

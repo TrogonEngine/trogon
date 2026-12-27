@@ -172,7 +172,8 @@ func (a *App) Clock() *Clock { return &a.frame.clock }
 // and [SystemCtx.Events] use, swapped at the start of every fixed tick. A
 // plugin uses it from Build to register an event type with explicit sizes
 // (see [EventBus.Register]); saving and state hashing use it to reach the
-// queued events.
+// queued events. Every play world that ticks with the App shares it. A
+// step-only world has a bus of its own; see [World.Events].
 //
 // The App owns the bus, rather than holding it as a resource, for three
 // reasons. The frame must find it without a lookup. A resource can be
