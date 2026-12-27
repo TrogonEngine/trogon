@@ -22,6 +22,7 @@ const (
 	maxCarry    = 2    // m, a kinematic collider that moved farther in a tick jumped
 	standingOn  = 0.7  // the cosine from which a character stands on a body
 	meetingSpan = 0.5  // the share of a body's thickness that moves untested
+	stuck       = 1e-4 // m, what goes less far before it meets something was there
 	jointSpan   = 2    // and how many of them ahead a body with joints sees its contacts
 )
 
@@ -813,18 +814,27 @@ func (d *dynamics) move(sp *space) {
 		if len(sp.compounds) > 0 {
 			limit *= b.fraction
 		}
-		if h := sp.meet(b, dir, limit); h.hit {
-			t := h.dist / l
-			to := b.endRot
-			if float32(to.W*b.rot.W)+dot(to.V, b.rot.V) < 0 {
-				to = quat{W: -to.W, V: neg(to.V)}
-			}
-			rot := quat{W: b.rot.W + float32((to.W-b.rot.W)*t), V: madd(b.rot.V, sub(to.V, b.rot.V), t)}
-			b.place(sp, madd(b.com, dir, h.dist), normQuat(rot))
-			if h.dist == 0 {
-				b.v = clip(b.v, h.normal) // its centre is at a wall it reaches through
-			}
+		h := sp.meet(b, dir, limit)
+		if !h.hit {
+			continue
 		}
+		t := h.dist / l
+		for k := 0; h.hit && h.dist < stuck && k < 3; k++ {
+			// Its centre is at a wall it reaches through. It goes on along
+			// that, or it would hang there with the speed it gains.
+			b.v = clip(b.v, h.normal)
+			t = 1
+			if dir, limit = normalize(clip(scale(dir, limit), h.normal)); limit == 0 {
+				break
+			}
+			h = sp.meet(b, dir, limit)
+		}
+		to := b.endRot
+		if float32(to.W*b.rot.W)+dot(to.V, b.rot.V) < 0 {
+			to = quat{W: -to.W, V: neg(to.V)}
+		}
+		rot := quat{W: b.rot.W + float32((to.W-b.rot.W)*t), V: madd(b.rot.V, sub(to.V, b.rot.V), t)}
+		b.place(sp, madd(b.com, dir, h.dist), normQuat(rot))
 	}
 }
 
