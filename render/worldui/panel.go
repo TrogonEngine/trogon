@@ -147,7 +147,7 @@ func (p *Pass) Pick(v *gfx.View, x, y, sceneDepth float32) Hit {
 			continue
 		}
 		c, ok := pl.coords(v, x, y)
-		if !ok || best.Panel != nil && c.depth <= best.Depth {
+		if !ok || best.Panel != nil && c.depth < best.Depth { // of two at one depth the later draws over
 			continue
 		}
 		tx := min(max(math.Floor(c.u*float64(pl.w)), 0), float64(pl.w-1)) + .5

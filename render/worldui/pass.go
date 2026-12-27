@@ -1,13 +1,11 @@
 package worldui
 
 import (
-	"cmp"
 	_ "embed"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"math"
-	"slices"
 
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
@@ -31,8 +29,9 @@ const (
 // shows exactly one texel's colour. On an HDR output white has the UI
 // luminance of the display. Each pixel is tested against the
 // view's scene depth (reverse-Z, from the depth prepass), so it needs the
-// renderer's built-in passes. Panels do not write depth; nearer panels
-// draw over farther ones.
+// renderer's built-in passes. Panels do not write depth: where two overlap in
+// the view, the nearer one draws over the farther one. One of two panels that
+// cut through each other covers the other on both sides of the cut.
 type Pass struct {
 	r           gfx.Renderer
 	depthLayout gfx.BindGroupLayoutID
@@ -44,6 +43,7 @@ type Pass struct {
 	slot  int // bytes per view this frame
 	data  []byte
 	order []*Panel
+	sort  sorter
 
 	frame  uint64
 	depths map[gfx.TextureID]depthGroup
@@ -235,11 +235,7 @@ func (p *Pass) Encode(ctx *gfx.PassContext) error {
 	if err != nil {
 		return err
 	}
-	// Back to front: the camera looks down -Z.
-	z := ctx.View.View.Row(2)
-	slices.SortStableFunc(p.order, func(a, b *Panel) int {
-		return cmp.Compare(z.Dot(a.Center.Vec4(1)), z.Dot(b.Center.Vec4(1)))
-	})
+	p.sort.backToFront(p.order, ctx.View)
 	p.data = p.data[:0]
 	for _, pl := range p.order {
 		p.data = appendFloats(p.data, pl.Center[:]...)

@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -518,6 +519,105 @@ func TestShowAndKeys(t *testing.T) {
 		t.Error("closed panel still in the pass or accepts images")
 	}
 	f.draw() // the closed panel is not drawn
+}
+
+// The panel that the pointer hits is the one that shows, also where the centre
+// of the panel behind is nearer.
+func TestFrontPanelShows(t *testing.T) {
+	f := newFixture(t)
+	type at struct{ center, right, up mgl32.Vec3 }
+	red, green := color.RGBA{200, 0, 0, 255}, color.RGBA{0, 200, 0, 255}
+	wall := at{mgl32.Vec3{-1, 0, -6}, mgl32.Vec3{0, 0, -5}, mgl32.Vec3{0, 1, 0}}
+	through := at{mgl32.Vec3{-1, 0, -4}, mgl32.Vec3{0, 0, -5}, mgl32.Vec3{0, 1, 0}} // past the camera
+	sign := at{mgl32.Vec3{-.8, 0, -8}, mgl32.Vec3{0, 0, -1}, mgl32.Vec3{0, .5, 0}}
+	flat := at{mgl32.Vec3{0, 0, -3}, mgl32.Vec3{1, 0, 0}, mgl32.Vec3{0, 1, 0}}
+	for _, tt := range []struct {
+		name        string
+		first, then at
+	}{
+		{"a sign before a long wall", sign, wall},
+		{"a sign before a wall beside the camera", sign, through},
+		{"a small one in a corner of a tilted one", at{mgl32.Vec3{.5, .5, -3.3}, mgl32.Vec3{.1, 0, 0}, mgl32.Vec3{0, .1, 0}},
+			at{mgl32.Vec3{0, 0, -3}, mgl32.Vec3{1, 0, -1}, mgl32.Vec3{0, 1, 0}}},
+		{"both in one place", flat, flat},
+	} {
+		for _, swap := range []bool{false, true} {
+			var pl [2]*Panel
+			for i, p := range [2]at{tt.first, tt.then} {
+				if swap {
+					p = [2]at{tt.then, tt.first}[i]
+				}
+				pl[i] = f.pass.NewPanel()
+				pl[i].Center, pl[i].Right, pl[i].Up = p.center, p.right, p.up
+				img := image.NewRGBA(image.Rect(0, 0, 1, 1))
+				img.SetRGBA(0, 0, [2]color.RGBA{red, green}[i])
+				if err := pl[i].Show(img, nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+			img, v, both := f.draw(), view(), 0
+			save(t, tt.name, img)
+			for y := range viewH {
+				for x := range viewW {
+					px, py := float32(x)+.5, float32(y)+.5
+					h := f.pass.Pick(&v, px, py, 0)
+					if h.Panel == nil || ambiguous(pl[0], x, y) || ambiguous(pl[1], x, y) {
+						continue
+					}
+					if _, ok := pl[0].coords(&v, px, py); ok {
+						if _, ok = pl[1].coords(&v, px, py); ok {
+							both++
+						}
+					}
+					want := color.NRGBA(red)
+					if h.Panel == pl[1] {
+						want = color.NRGBA(green)
+					}
+					if got := img.NRGBAAt(x, y); got != want {
+						t.Fatalf("%s, swapped %v: pixel %d,%d is %v, but the pointer hits the one of %v", tt.name, swap, x, y, got, want)
+					}
+				}
+			}
+			if both < 4 {
+				t.Errorf("%s: the panels share only %d pixels", tt.name, both)
+			}
+			pl[0].Close()
+			pl[1].Close()
+		}
+	}
+}
+
+// Panels that cover each other in a ring have no right order, but all of them
+// are drawn. Sorting takes no memory once it has some.
+func TestOrderOfMany(t *testing.T) {
+	var ring []*Panel
+	for k := range 3 {
+		a := float64(k) * 2 * math.Pi / 3
+		c, s := float32(math.Cos(a)), float32(math.Sin(a))
+		// Each bar rises along its length, over the start of the next.
+		ring = append(ring, &Panel{Center: mgl32.Vec3{.5 * c, .5 * s, -4}, Right: mgl32.Vec3{-1.2 * s, 1.2 * c, .5}, Up: mgl32.Vec3{.15 * c, .15 * s, 0}})
+	}
+	var s sorter
+	v := view()
+	got := append([]*Panel(nil), ring...)
+	s.backToFront(got, &v)
+	n := 0
+	for i := range 3 {
+		for _, c := range s.covers[i*3 : i*3+3] {
+			if c {
+				n++
+			}
+		}
+		if !slices.Contains(got, ring[i]) {
+			t.Errorf("bar %d is lost", i)
+		}
+	}
+	if n != 3 {
+		t.Errorf("%d bars cover another, want a ring of 3", n)
+	}
+	if n := testing.AllocsPerRun(20, func() { s.backToFront(got, &v) }); n != 0 {
+		t.Errorf("sorting allocates %v times", n)
+	}
 }
 
 func newRenderer(t *testing.T, cfg render.Config) *render.Renderer {
