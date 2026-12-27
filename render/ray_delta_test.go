@@ -169,3 +169,50 @@ func TestRayDeltaWind(t *testing.T) {
 		})
 	}
 }
+
+// Wind bends a skinned mesh from the pose of its clip, although the clip
+// holds still and the packet's own joints are not written.
+func TestRayDeltaHeldPoseWind(t *testing.T) {
+	r, d := newRenderer(t, null.Config{}, Config{AntiAliasing: AAOff, GPUInstances: true})
+	defer closeAll(t, r, d)
+	r.dev = &playbackDevice{Device: d}
+	p := posedShadowScene(t, r, 6)
+	p.Environment.RayTracing = true
+	mat, err := r.CreateMaterial(&gfx.MaterialDesc{Wind: gfx.WindBend{Sway: .1, Bend: .4}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range p.Instances {
+		p.Instances[i].Material = mat
+	}
+	p.Environment.Wind = gfx.Wind{Velocity: mgl32.Vec2{4, 1}, Gust: .5}
+	clip, err := NewPoseClip(2, []mgl32.Mat4{mgl32.Ident4(), mgl32.Translate3D(0, 5, 0)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	clear(p.Joints)
+	if err := r.SetPosePlayback(clip, make([]PoseTrack, 6)); err != nil {
+		t.Fatal(err)
+	}
+	settle(t, r, p)
+	scene := NewScene(p)
+	if _, err := r.RenderScene(scene); err != nil {
+		t.Fatal(err)
+	}
+	p.Environment.Wind.Seconds = .1
+	scene.UpdateFrame(p)
+	if _, err := r.RenderScene(scene); err != nil {
+		t.Fatal(err)
+	}
+	if !r.GPUAnimationStats().GPU || !r.rt.on || r.RayInstancesVisited() != 6 {
+		t.Fatalf("no patch of the ray scene: %+v, visited %d", r.GPUAnimationStats(), r.RayInstancesVisited())
+	}
+	patched := bytes.Clone(r.rt.poses.tris)
+	r.rt.poses.valid = 0
+	if err := r.Render(&scene.packet); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(patched, r.rt.poses.tris) {
+		t.Fatalf("the first corner is at %v, a new collection puts it at %v", rayPosition(patched), rayPosition(r.rt.poses.tris))
+	}
+}

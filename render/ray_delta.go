@@ -117,7 +117,8 @@ func (r *Renderer) patchRayScene(p *gfx.FramePacket, scene *Scene, dev gfx.RayQu
 		}
 	}
 	s.visited = len(d.edits)
-	if len(d.edits) > 0 && r.animation.gpu && !s.gpu.enabled && (r.animation.changed || len(scene.weights) != 0) {
+	if len(d.edits) > 0 && r.animation.gpu && !s.gpu.enabled {
+		// Wind and morphs also deform held poses again.
 		r.animation.sampleRayPalettes(p, d.edits)
 		original := p.Joints
 		p.Joints = r.animation.scratch
