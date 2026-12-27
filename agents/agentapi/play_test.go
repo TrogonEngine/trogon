@@ -16,6 +16,7 @@ import (
 	"github.com/trogonengine/trogon/agents/plays"
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/agent"
+	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
 // corridor is a game on a line: a wall at 10 hurts, and a menu opened with
@@ -424,6 +425,88 @@ func TestPlaySave(t *testing.T) {
 	c.fail(agent.MethodPlaySave, agent.PlaySaveParams{Name: "mine", Expect: []agent.PlayTest{*until("/X", "gt", "0")}}, core.CodeConflict)
 	c = newHarness(t, agentapi.Config{}, &corridor{}).session("a", tokenA)
 	c.fail(agent.MethodPlaySave, agent.PlaySaveParams{Name: "run", Expect: expect}, core.CodeNotFound)
+}
+
+// screenPlugin shows a picture of a size.
+type screenPlugin struct {
+	core.BasePlugin
+	w, h uint32
+}
+
+func (screenPlugin) ID() string { return "test.screen" }
+
+func (s screenPlugin) Init(app *core.App) error {
+	p := &gfx.Packets{}
+	p.Back().Views = []gfx.View{{Width: s.w, Height: s.h}}
+	p.Publish()
+	app.SetResource(p)
+	return nil
+}
+
+// A call that cannot answer is refused before it plays, since the agent will
+// send it again.
+func TestPlayRefusesBeforeItPlays(t *testing.T) {
+	c := newHarness(t, agentapi.Config{}, &corridor{}).session("a", tokenA)
+	right := steps(agent.PlayStep{Hold: []string{"right"}, Ticks: 3})
+	picture, film := right, right
+	picture.Picture, film.Film = true, 1
+	for _, p := range []agent.PlayDoParams{picture, film} {
+		c.fail(agent.MethodPlayDo, p, core.CodeInvalid) // no renderer
+		if r := c.play(agent.MethodPlayLook, map[string]any{}); r.Seen.Ticks != 0 {
+			t.Errorf("the refused call played %d ticks", r.Seen.Ticks)
+		}
+	}
+
+	c = newHarness(t, agentapi.Config{}, &corridor{corridorState: corridorState{Text: strings.Repeat("a", 256<<10)}}).session("a", tokenA)
+	c.fail(agent.MethodPlayDo, right, core.CodeQuota) // the state is too big
+	right.See = []string{"/Ticks", "/X"}
+	if r := c.play(agent.MethodPlayDo, right); string(r.State) != `{"/Ticks":3,"/X":3}` {
+		t.Errorf("the refused call played too: %s", r.State)
+	}
+}
+
+// Once the steps are played the answer tells of them, also without a picture.
+func TestPlayPictureQuota(t *testing.T) {
+	const pixels = 64 * 36
+	start := func(perSecond float64, text int, w uint32) *client {
+		return newHarness(t, agentapi.Config{Limits: agent.Limits{MaxResponseBytes: 9000, CapturePixels: agent.Rate{PerSecond: perSecond, Burst: pixels}}},
+			&corridor{corridorState: corridorState{Text: strings.Repeat("a", text)}}, rendererPlugin{r: &fakeRenderer{}}, screenPlugin{w: w, h: 36}).session("a", tokenA)
+	}
+	do := steps(agent.PlayStep{Hold: []string{"right"}, Ticks: 6})
+	do.Picture = true
+	film := do
+	film.Picture, film.Film = false, 2
+
+	// The quota refills soon: the call waits for it.
+	c := start(20*pixels, 0, 64)
+	for i := range 3 {
+		if r := c.play(agent.MethodPlayDo, do); r.Seen.Ticks != 6*(i+1) || len(r.PNG) == 0 || r.NoPicture != "" {
+			t.Fatalf("call %d: %+v", i, r)
+		}
+	}
+	if r := c.play(agent.MethodPlayDo, film); len(r.Film) != 3 || len(r.PNG) == 0 || r.NoPicture != "" {
+		t.Errorf("film: %+v", r)
+	}
+
+	// It does not refill in time.
+	c = start(1, 0, 64)
+	if r := c.play(agent.MethodPlayDo, film); r.Ended != agent.PlayDone || r.Seen.Ticks != 6 || !slices.Equal(r.Film, []uint64{2}) || len(r.PNG) == 0 || !strings.Contains(r.NoPicture, "capture pixels") {
+		t.Errorf("film: %+v", r)
+	}
+	if r := c.play(agent.MethodPlayDo, do); r.Ended != agent.PlayDone || r.Seen.X != 10 || len(r.Events) == 0 || r.PNG != nil || !strings.Contains(r.NoPicture, "capture pixels") {
+		t.Errorf("picture: %+v", r)
+	}
+	if r := c.play(agent.MethodPlayLook, map[string]any{"picture": true}); r.PNG != nil || r.NoPicture == "" {
+		t.Errorf("look: %+v", r)
+	}
+
+	// The picture is too large for the answer, or cannot be drawn.
+	if r := start(20*pixels, 8000, 64).play(agent.MethodPlayDo, do); r.Seen.Ticks != 6 || r.PNG != nil || !strings.Contains(r.NoPicture, "width") {
+		t.Errorf("large picture: %+v", r)
+	}
+	if r := start(20*pixels, 0, 0).play(agent.MethodPlayDo, do); r.Seen.Ticks != 6 || r.PNG != nil || !strings.Contains(r.NoPicture, "no size") {
+		t.Errorf("no size: %+v", r)
+	}
 }
 
 func TestNothingToPlay(t *testing.T) {

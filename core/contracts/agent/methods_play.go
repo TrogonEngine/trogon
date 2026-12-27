@@ -287,6 +287,9 @@ type PlayResult struct {
 	PNG    []byte          `json:"png,omitempty"` // base64 in JSON
 	Width  int             `json:"width,omitempty"`
 	Height int             `json:"height,omitempty"`
+	// NoPicture says why the picture asked for, or the rest of the film, is
+	// missing. The steps were played all the same.
+	NoPicture string `json:"no_picture,omitempty"`
 	// Film are the ticks of the pictures in the film.
 	Film []uint64 `json:"film,omitempty"`
 	Meta

@@ -110,8 +110,8 @@ go run github.com/trogonengine/trogon/agents/cmd/mcp-bridge@latest -socket /tmp/
 
 The folder keeps its token, so the bridge finds the game again after you rebuild and restart it. Only your user can open it.
 
-- `play.look` says what the game is about, which actions it has, its state and what happened since the last call. `"picture": true` adds a PNG.
-- `play.do` plays steps. Each holds or taps actions for exact ticks, or until a value of the state meets a test. `stop` names events that end the call at once.
+- `play.look` says what the game is about, which actions it has, its state and what happened since the last call. `"picture": true` adds a PNG, or `no_picture` says why it is missing.
+- `play.do` plays steps. Each holds or taps actions for exact ticks, or until a value of the state meets a test. `stop` names events that end the call at once. If the answer has `no_picture`, the steps were played all the same: do not send them again.
 - `play.mark` keeps the state and `play.back` returns to it, to try something risky again. Going back plays one tick with nothing held.
 - `play.try` plays up to 32 plans from the same place, says how each ended and comes back.
 - `play.save` writes the run as a test into the project. What `play.back` took back is not in it.
