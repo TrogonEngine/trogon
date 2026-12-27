@@ -31,8 +31,8 @@ type sight struct {
 	Reach  float64 `json:"reach"`
 	Player struct {
 		spot
-		Alive bool    `json:"alive"`
-		HP    float64 `json:"hp,omitempty"`
+		Alive bool     `json:"alive"`
+		HP    *float64 `json:"hp,omitempty"` // only in a game with fights; 0 is told
 	} `json:"player"`
 	Beacons []beaconSight `json:"beacons"`
 	People  []personSight `json:"people,omitempty"`
@@ -65,7 +65,7 @@ func (g *Game) see() any {
 	s.Player.spot, s.Player.Alive = place(g.Player), g.alive(playerID)
 	if g.Combat != nil {
 		if f, ok := g.Combat.Lookup(playerID); ok {
-			s.Player.HP = f.HP
+			s.Player.HP = &f.HP
 		}
 	}
 	for i, e := range g.Beacons {

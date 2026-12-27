@@ -131,10 +131,12 @@ const (
 	// Scroll events between two ticks are summed.
 	InputScroll
 	// InputFocus is the window gaining (X = 1) or losing (X = 0) focus.
-	// Losing it releases every button that is down and zeroes the axes
+	// Losing it releases every button that is down, zeroes the axes and
+	// forgets the motion of the tick so far
 	// (blueprint §15.14), as an [InputReset] does.
 	InputFocus
-	// InputReset releases every button that is down and zeroes the axes.
+	// InputReset releases every button that is down, zeroes the axes and
+	// forgets the motion of the tick so far.
 	// [Input.SetAccepted] queues one, so that a button held through a
 	// source that is now masked does not stay down. It is never filtered
 	// by source.
@@ -303,7 +305,7 @@ func (s *InputSnapshot) Axis(i int) float32 {
 func (s *InputSnapshot) Pointer() (x, y float32) { return s.pointerX, s.pointerY }
 
 // Motion returns the relative pointer motion summed since the previous
-// tick.
+// tick, or since the window lost the focus or an [InputReset] in between.
 func (s *InputSnapshot) Motion() (dx, dy float32) { return s.motionX, s.motionY }
 
 // Scroll returns the scrolling summed since the previous tick.
@@ -327,8 +329,10 @@ func (s *InputSnapshot) begin(tick uint64) {
 	s.events = s.events[:0]
 }
 
-// releaseAll releases every button that is down and zeroes the axes.
+// releaseAll releases every button that is down and zeroes the axes and the
+// motion so far, which an [ActionMap] forgets too.
 func (s *InputSnapshot) releaseAll() {
+	s.motionX, s.motionY = 0, 0
 	for d := range s.down {
 		for w := range s.down[d] {
 			s.released[d][w] |= s.down[d][w]
