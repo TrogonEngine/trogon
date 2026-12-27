@@ -72,6 +72,21 @@ type playMark struct {
 	restore func() error
 	run     []agent.PlayStep
 	knobs   map[string]float64
+	hands   plays.Hands
+	input   core.InputSnapshot
+	held    core.HeldActions
+}
+
+// markGame saves the game with all that its next tick depends on.
+func (p *Plugin) markGame(g *agent.Playable) (playMark, error) {
+	restore, err := g.Mark()
+	if err != nil {
+		return playMark{}, errorf(core.CodeConflict, "the game cannot be marked now: %v", err)
+	}
+	c := &p.play
+	c.catchUp(p.app.Clock().Tick())
+	return playMark{restore: restore, run: slices.Clip(c.run), knobs: plays.Knobs(g),
+		hands: c.hands, input: p.app.Input().SaveSnapshot(), held: g.Controls.Held()}, nil
 }
 
 // wrote adds a step to the run.
@@ -638,15 +653,15 @@ func (p *Plugin) playMark(ctx context.Context, c *conn, params json.RawMessage) 
 		if g.Mark == nil {
 			return errorf(core.CodeNotFound, "this game keeps no marks")
 		}
-		restore, err := g.Mark()
+		m, err := p.markGame(g)
 		if err != nil {
-			return errorf(core.CodeConflict, "the game cannot be marked now: %v", err)
+			return err
 		}
 		pc := &p.play
-		pc.catchUp(p.app.Clock().Tick())
 		pc.nextMark++
-		res.Mark = "m" + strconv.FormatUint(pc.nextMark, 10)
-		pc.marks = append(pc.marks, playMark{res.Mark, restore, slices.Clip(pc.run), plays.Knobs(g)})
+		m.id = "m" + strconv.FormatUint(pc.nextMark, 10)
+		res.Mark = m.id
+		pc.marks = append(pc.marks, m)
 		if len(pc.marks) > maxPlayMarks {
 			res.Dropped = pc.marks[0].id
 			pc.marks = slices.Delete(pc.marks, 0, 1)
@@ -689,7 +704,8 @@ func (p *Plugin) playBack(ctx context.Context, c *conn, params json.RawMessage) 
 
 // rewind returns the game to m and plays one tick with nothing held, which
 // brings the picture back too: what is drawn follows from the state only as
-// the game runs.
+// the game runs. The controls go back first, so that the game sees in that
+// tick how what was held at the mark is let go, as it will in the saved run.
 func (p *Plugin) rewind(ctx context.Context, m playMark) error {
 	var due uint64
 	if err := p.do(ctx, func() error {
@@ -707,9 +723,15 @@ func (p *Plugin) rewind(ctx context.Context, m playMark) error {
 			pc.run, pc.spoiled = nil, "the game went back without a player"
 			return nil
 		}
+		in := p.app.Input()
+		in.Rewind(m.input)
+		g.Controls.SetHeld(m.held)
+		pc.hands = m.hands
 		if err := p.press(g, &agent.PlayStep{}, false); err != nil {
 			return err
 		}
+		// A person may have held something when the mark was made.
+		in.Push(core.InputEvent{Kind: core.InputReset, Source: core.SourceAgent})
 		due = p.app.Clock().Tick() + 1
 		pc.run, pc.runTick = m.run, due
 		pc.wrote(agent.PlayStep{Ticks: 1})
@@ -774,11 +796,9 @@ func (p *Plugin) playTry(ctx context.Context, c *conn, params json.RawMessage) (
 		if g.Mark == nil {
 			return errorf(core.CodeNotFound, "this game keeps no marks, so it cannot come back from a try")
 		}
-		if here.restore, err = g.Mark(); err != nil {
-			return errorf(core.CodeConflict, "the game cannot be marked now: %v", err)
+		if here, err = p.markGame(g); err != nil {
+			return err
 		}
-		p.play.catchUp(p.app.Clock().Tick())
-		here.run, here.knobs = slices.Clip(p.play.run), plays.Knobs(g)
 		p.play.trying = true
 		return nil
 	}); err != nil {
