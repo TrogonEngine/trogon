@@ -34,8 +34,9 @@ const (
 	// rebuilt when it does.
 	MotionStatic uint8 = iota
 	// MotionKinematic is moved by gameplay every tick: doors, platforms.
-	// It pushes and carries rigid bodies by how far it moved since the last
-	// tick; a move of more than 2 m in one tick is a teleport and does not.
+	// It pushes characters and rigid bodies, and carries the latter, by how
+	// far it moved since the last tick; a move of more than 2 m in one tick
+	// is a teleport and does not.
 	MotionKinematic
 )
 

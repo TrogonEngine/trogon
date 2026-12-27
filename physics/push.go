@@ -34,7 +34,7 @@ func (sp *space) collectPushes() {
 			delta = sub(now.a, prev.a)
 		}
 		dir, l := normalize(delta)
-		if l < 1e-6 {
+		if l < 1e-6 || l > maxCarry { // still, or it jumped, as for carry
 			continue
 		}
 		start, ok := slices.BinarySearchFunc(sp.dyn, *now, byID)

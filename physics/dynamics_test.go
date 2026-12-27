@@ -1129,3 +1129,28 @@ func TestRestoredFloorRemoved(t *testing.T) {
 		t.Errorf("the box is at %v m with no floor", y)
 	}
 }
+
+// A kinematic collider that jumps pushes nobody on the way, characters no
+// more than bodies.
+func TestTeleportedColliderPushesNobody(t *testing.T) {
+	for _, c := range []struct {
+		way  float32
+		push bool
+	}{{1.9, true}, {2.1, false}, {40, false}} {
+		sc := newScene(t)
+		sc.floor()
+		e := sc.character(1, vec3{0, .005, 0})
+		b := sc.body(3, vec3{0, .3, .7}, ident(), cube(.3), nil)
+		k := sc.solid(2, vec3{-min(c.way/2, 1), 1, 0}, ident(), kinematic(box(vec3{.3, .8, 1})))
+		if c.way > 3 {
+			sc.xf(k).Position[0] = -c.way / 2
+		}
+		sc.tick(5)
+		at, bodyAt := sc.pos(e), sc.pos(b)
+		sc.xf(k).Position[0] += c.way
+		sc.tick(1)
+		if d, o := sc.pos(e).Sub(at).Len(), sc.pos(b).Sub(bodyAt).Len(); (d > .1) != c.push || !c.push && o > .1 {
+			t.Errorf("a jump of %v m moved the character %v m and the body %v m", c.way, d, o)
+		}
+	}
+}
