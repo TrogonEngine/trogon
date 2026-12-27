@@ -529,9 +529,9 @@ if err := r.SetDecalChannels(func(d gfx.Decal) render.DecalChannels {
 }
 ```
 
-Use the same packet decals as before. Up to eight selected boxes can
-share a set of atlas textures. A packet exceeding that limit or using
-different atlas sets returns a render error. The boxes blend in stable
+Use the same packet decals as before. Up to eight boxes can be selected.
+A packet exceeding that limit returns a render error. The boxes can use
+different textures, which the renderer then packs. They blend in stable
 `Order` sequence, before conventional decals. Each blend uses the
 projector's base texture alpha, material alpha, tint alpha and angle
 fade. A channel selection of zero leaves the surface alone. The receiver
