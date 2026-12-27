@@ -84,6 +84,66 @@ class GameTests(unittest.TestCase):
         game.snapshot(self.game, self.root / "copy", True)
         self.assertTrue((self.root / "copy/extra.go").is_file())
 
+    def test_trial_zip_with_moved_level(self):
+        # The compiler sees the snapshot, but external assets come from the working tree.
+        # Check that the game and its archive agree on the level after a move and removal.
+        self.write(GAME | {"content": "content.json", "check": ["-check"]})
+        (self.game / "content.json").write_text(json.dumps({"roots": [{
+            "path": "art", "include": ["levels/**", "tile[1].txt", "old*/**"],
+            "exclude": ["old[1]/**"],
+        }]}))
+        for name, data in {"levels/first.txt": "S..G", "levels/unused.txt": "S.G",
+                           "tile[1].txt": "aqua", "tile1.txt": "coral",
+                           "old1/note.txt": "garden", "old[1]/note.txt": "archive"}.items():
+            path = self.game / "art" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(data)
+        (self.game / "main.go").write_text("""package main
+
+import (
+    "embed"
+    "os"
+    "path/filepath"
+)
+
+//go:embed art/levels
+var levels embed.FS
+
+func main() {
+    files, err := levels.ReadDir("art/levels")
+    if err != nil || len(files) != 1 || files[0].Name() != "garden[2].txt" {
+        panic("unexpected trial levels")
+    }
+    name := files[0].Name()
+    level, err := levels.ReadFile("art/levels/" + name)
+    if err != nil || string(level) != "S..G" {
+        panic("wrong embedded level")
+    }
+    exe, err := os.Executable()
+    if err != nil {
+        panic(err)
+    }
+    data, err := os.ReadFile(filepath.Join(filepath.Dir(exe), "assets", "levels", name))
+    if err != nil || string(data) != string(level) {
+        panic("wrong external level")
+    }
+}
+""")
+        self.commit()
+        self.git("mv", "art/levels/first.txt", "art/levels/garden[2].txt")
+        self.git("rm", "-q", "art/levels/unused.txt")
+
+        out = self.root / "dist"
+        game.build(self.game, out, version="v1.0.0", allow_modified=True)
+        archive = "demo-v1.0.0-linux-amd64.zip"
+        assets = {"assets/levels/garden[2].txt": b"S..G", "assets/tile[1].txt": b"aqua",
+                  "assets/old1/note.txt": b"garden"}
+        with zipfile.ZipFile(out / archive) as z:
+            self.assertCountEqual(z.namelist(), ["demo", "build.json", *assets])
+            for name, data in assets.items():
+                self.assertEqual(z.read(name), data)
+        self.assertEqual(game.check(self.game, out), archive)
+
     def test_removed_files(self):
         for name in ("old.go", "gone.go", "data/level.txt"):
             (self.game / name).parent.mkdir(exist_ok=True)
