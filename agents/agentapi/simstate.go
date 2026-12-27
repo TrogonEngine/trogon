@@ -28,6 +28,9 @@ import (
 //   - A step-only world saves its own tick and input. Other play worlds
 //     share the App clock. Rewinding it is refused while another play
 //     world shares it.
+//   - Events between two ticks are saved with a world that ticks with the
+//     App. The bus belongs to the App, so a step-only world, which runs next
+//     to others, neither saves nor rewinds it.
 //   - Shared App input is outside the checkpoint. Release held keys
 //     before capturing a world that uses it.
 //   - World resources must either participate in the checkpoint or
@@ -54,6 +57,7 @@ type simSnapshot struct {
 	input     *core.InputSnapshot // a step-only world's own input
 	state     any
 	resources *core.ResourceCheckpoint
+	events    func() // puts the App's events back; nil for a step-only world
 }
 
 // saveState implements [snapshotter]: a deep copy.
@@ -99,6 +103,8 @@ func (p *Plugin) checkpoint(w *core.World, ws *worldState, id string) (*simSnaps
 	if w.StepOnly() {
 		in := w.Input().SaveSnapshot()
 		snap.input = &in
+	} else {
+		snap.events = p.app.Events().Checkpoint()
 	}
 	// The world plugin captures its own store. Only stand-in storage
 	// needs a separate copy.
@@ -143,6 +149,7 @@ func (p *Plugin) restore(w *core.World, ws *worldState, snap *simSnapshot) error
 		}
 	} else {
 		p.app.Clock().Restore(snap.tick)
+		snap.events()
 	}
 	ws.resync()
 	return nil
