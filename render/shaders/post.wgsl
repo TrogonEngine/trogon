@@ -49,6 +49,20 @@ fn tone_map(radiance: vec3<f32>) -> vec3<f32> {
     return aces(radiance);
 }
 
+// hdr_hue: the channels of an HDR picture scale together, so that their
+// ratios survive the shoulder.
+fn hdr_hue() -> bool { return frame.gamut_compression>0.0 && frame.display.y>0.0; }
+
+// scene_tone is the curve of the pixel and of every tap that its filters
+// compare with it.
+fn scene_tone(c: vec3<f32>) -> vec3<f32> {
+    let peak=max(c.r,max(c.g,c.b));
+    if hdr_hue() && peak>0.0 {
+        return max(c,vec3<f32>(0.0))*(tone_map(vec3<f32>(peak)).g/peak);
+    }
+    return tone_map(c);
+}
+
 #include "present.wgsl"
 
 // gain is the exposure at p, in output UV.
@@ -81,9 +95,9 @@ fn locally(light: vec3<f32>, p: vec2<f32>) -> vec3<f32> {
 // developed is what light becomes on the display at p, in output UV.
 fn developed(light: vec3<f32>, p: vec2<f32>) -> vec3<f32> {
 #ifdef EFFECTS
-    return tone_map(table_scene(locally(light * gain(p), p) + glow_here));
+    return scene_tone(table_scene(locally(light * gain(p), p) + glow_here));
 #else
-    return tone_map(light * gain(p));
+    return scene_tone(light * gain(p));
 #endif
 }
 
@@ -185,13 +199,7 @@ fn develop_scene(screen_uv:vec2<f32>,linear_scene:vec3<f32>,glow:vec3<f32>,tap_a
 #else
     let c = linear_scene * gain(screen_uv);
 #endif
-    var m = tone_map(c);
-    let hdr_hue=frame.gamut_compression>0.0 && frame.display.y>0.0;
-    let peak=max(c.r,max(c.g,c.b));
-    if hdr_hue && peak>0.0 {
-        // Scale the channels together so their ratios survive the shoulder.
-        m=max(c,vec3<f32>(0.0))*(tone_map(vec3<f32>(peak)).g/peak);
-    }
+    var m = scene_tone(c);
 #ifdef FXAA
     if (focus > 0.0 && water_coverage(screen_uv)==0.0) {
         let aa = fxaa(screen_uv * frame.viewport.xy, m, glow, tap_air);
@@ -223,7 +231,7 @@ fn develop_scene(screen_uv:vec2<f32>,linear_scene:vec3<f32>,glow:vec3<f32>,tap_a
 #endif
         let paper=tone_map(vec3<f32>(1.0));
         let level=max(graded.r,max(graded.g,graded.b));
-        if hdr_hue && level>0.0 {
+        if hdr_hue() && level>0.0 {
             let top=white*min(level/paper.g,1.0)+(1.0-white)*max(shoulder.r,max(shoulder.g,shoulder.b));
             graded=graded*(top/level);
         }else{

@@ -255,3 +255,30 @@ func TestGlareFXAA(t *testing.T) {
 		}
 	}
 }
+
+// A picture of one bright colour has no edge to filter, sharpen or shift.
+func TestHueFlat(t *testing.T) {
+	var want mgl32.Vec4
+	for _, aa := range []AntiAliasing{AAOff, AAFXAA} {
+		s := newStage(t, 97, 63, Config{AntiAliasing: aa, ColorFormat: gfx.FormatRGB10A2Unorm, WorkingSpace: Rec2020, Display: Display{200, 800, 120}, GamutCompression: .18, DisableRayTracing: true, NoBackgroundPrewarm: true})
+		s.p.Views[0].Clear = gfx.Color{R: 1.2, G: .4, B: .05, A: 1}
+		for _, p := range []PostProcess{{}, {Sharpen: 1}, {Aberration: .01}} {
+			if err := s.r.SetPostProcess(p); err != nil {
+				t.Fatal(err)
+			}
+			s.finish()
+			px, err := s.r.ReadLinearView(0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := px[31*97+48]
+			if want == (mgl32.Vec4{}) {
+				want = got
+			}
+			t.Log(aa, "sharpen", p.Sharpen, "aberration", p.Aberration, got)
+			if mgl32.Vec4(got).Sub(want).Len() > .02 {
+				t.Errorf("%s, sharpen %g, aberration %g: %v, want %v", aa, p.Sharpen, p.Aberration, got, want)
+			}
+		}
+	}
+}
