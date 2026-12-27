@@ -156,3 +156,46 @@ func TestDriverKillFromLockedHost(t *testing.T) {
 	}
 	d.Stop(s)
 }
+
+// TestCloseRunsEveryCleanup: at the end of a world the cleanups run as when
+// the owners die. One that starts a script or panics does not stop the rest.
+func TestCloseRunsEveryCleanup(t *testing.T) {
+	group := core.NewTaskGroup(t.Context(), "test", nil)
+	defer group.Shutdown(time.Second)
+	driver, err := script.NewDriver(group)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []*script.Driver{nil, driver} {
+		for _, bug := range []bool{false, true} {
+			s := script.New(func(uuid.UUID) bool { return true })
+			var log []int
+			for i := range 3 {
+				s.Start(uuid.UUID{1}, "door", func(c *script.Ctx) {
+					defer func() {
+						log = append(log, i)
+						if i > 0 {
+							return
+						}
+						if bug {
+							panic("bug")
+						}
+						if id := s.Start(uuid.UUID{2}, "follow-up", func(*script.Ctx) {}); id != 0 {
+							t.Error("started a script in a scheduler that closes:", id)
+						}
+					}()
+					c.WaitTicks(100)
+				})
+			}
+			d.Tick(s, 1)
+			failure := func() (v any) {
+				defer func() { v = recover() }()
+				d.Stop(s)
+				return nil
+			}()
+			if (failure != nil) != bug || !slices.Equal(log, []int{0, 1, 2}) || s.Len() != 0 {
+				t.Errorf("driver %v, bug %v: panic %v, cleanups %v, %d left", d != nil, bug, failure, log, s.Len())
+			}
+		}
+	}
+}

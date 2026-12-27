@@ -87,9 +87,14 @@ func (s *Scheduler) Len() int { return len(s.byID) }
 
 // Start schedules fn for the next resume pass, including when called by
 // another script. IDs are never reused in the lifetime of a scheduler.
+// Once the scheduler closes it starts nothing and returns 0, the ID of no
+// script: a cleanup may start a follow-up without asking why it runs.
 func (s *Scheduler) Start(owner uuid.UUID, name string, fn func(*Ctx)) ID {
-	if s.closing || owner == (uuid.UUID{}) || name == "" || fn == nil {
+	if owner == (uuid.UUID{}) || name == "" || fn == nil {
 		panic("script: invalid start")
+	}
+	if s.closing {
+		return 0
 	}
 	s.seq++
 	r := &routine{Identity: Identity{s.seq, name, owner}}
@@ -197,7 +202,8 @@ func (s *Scheduler) resume(r *routine) {
 	}
 }
 
-// Close stops every coroutine before the world releases its resources.
+// Close stops every coroutine before the world releases its resources. If a
+// cleanup panics, the others still run before Close panics with its value.
 func (s *Scheduler) Close() {
 	if s.driver != nil && !s.onDriver && !s.closing {
 		s.driver.Stop(s)
@@ -207,10 +213,21 @@ func (s *Scheduler) Close() {
 		panic("script: close during resume")
 	}
 	s.closing = true
+	var failure any
 	for _, r := range s.list {
-		s.Kill(r.ID)
+		func() {
+			defer func() {
+				if v := recover(); v != nil && failure == nil {
+					failure = v
+				}
+			}()
+			s.Kill(r.ID)
+		}()
 	}
 	s.list = nil
+	if failure != nil {
+		panic(failure)
+	}
 }
 
 func (c *Ctx) Owner() uuid.UUID { return c.r.Owner }
