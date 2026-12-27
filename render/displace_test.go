@@ -304,6 +304,65 @@ func TestDisplacementNormals(t *testing.T) {
 	}
 }
 
+// floorGrid is a level floor of n by n cells around the origin.
+func floorGrid(n int, size, tile float32) *gfx.MeshData {
+	m := &gfx.MeshData{Label: "floor", Format: gfx.MeshPosNormalUVTangent}
+	for z := range n + 1 {
+		for x := range n + 1 {
+			u, v := float32(x)/float32(n), float32(z)/float32(n)
+			m.Vertices = append(m.Vertices, (u-.5)*size, 0, (v-.5)*size, 0, 1, 0, u*tile, v*tile, 1, 0, 0, 1)
+			if x < n && z < n {
+				a := uint32(z*(n+1) + x)
+				b := a + uint32(n+1)
+				m.Indices = append(m.Indices, a, b, b+1, a, b+1, a+1)
+			}
+		}
+	}
+	return m
+}
+
+// Edges of one length all want the same level, so the cut shrinks and grows
+// in large steps. It must still fit at once, and settle.
+func TestDisplacementBudgetHolds(t *testing.T) {
+	d := floorGrid(40, 40, 40)
+	m := newDisplacedMesh(wordsOf(floatBytes(d.Vertices)), 12, 6, d.Indices, 1024, 0)
+	for half := float32(3); half < 14; half *= 1.05 {
+		r := &Renderer{}
+		r.limits.MaxComputeWorkgroupsPerDimension = 65535
+		r.limits.MaxStorageBufferBindingSize = 1 << 30
+		r.limits.MaxBufferSize = 1 << 30
+		s := &r.displaced
+		v := gfx.View{View: mgl32.LookAtV(mgl32.Vec3{0, 20, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1}), Proj: mgl32.Ident4()}
+		v.Proj[0], v.Proj[5], v.Proj[10], v.Proj[14] = 1/(half*1.78), 1/half, .01, 1
+		s.views, s.heights, s.epoch = []gfx.View{v}, []uint32{2160}, 1
+		draw := &displacedDraw{base: &displacedBase{mesh: m}, texels: 1024, relief: displacedSurface{amplitude: .1, scale: 1}, model: mgl32.Ident4()}
+		s.draws = []*displacedDraw{draw}
+		for frame := range 60 {
+			draw.changed = false
+			if err := s.fit(r); err != nil {
+				t.Fatal(err)
+			}
+			_, n := m.size(draw.levels)
+			if !draw.raised || n > DefaultDisplacementTriangles {
+				t.Fatalf("half height %.2f, frame %d: raised %v with %d triangles", half, frame, draw.raised, n)
+			}
+			if frame > 40 && draw.changed {
+				t.Errorf("half height %.2f, frame %d: the cut still changes", half, frame)
+			}
+		}
+		// Only meshes that do not fit uncut are drawn flat, for as long as
+		// they do not.
+		r.cfg.DisplacementTriangles = len(m.faces)
+		if err := s.fit(r); err != nil || draw.raised {
+			t.Fatalf("half height %.2f: raised %v over the limit, %v", half, draw.raised, err)
+		}
+		r.cfg.DisplacementTriangles = 0
+		if err := s.fit(r); err != nil || !draw.raised {
+			t.Fatalf("half height %.2f: raised %v with room again, %v", half, draw.raised, err)
+		}
+	}
+}
+
 func TestDisplacementBudget(t *testing.T) {
 	s := pictured(t)
 	needsCompute(t, s.r)

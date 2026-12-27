@@ -564,35 +564,44 @@ func (s *displacements) fit(r *Renderer) error {
 	if s.pressure == 0 {
 		s.pressure = 1
 	}
-	for range 6 {
-		var total, points uint64
+	for step := float32(1.1); ; step += .1 {
+		var total, points, least uint64
 		for _, d := range s.draws {
 			if d.epoch != s.epoch || d.pressure != s.pressure {
-				s.choose(r, d)
+				// A cut that must shrink does not wait for its levels to be
+				// clearly wrong: most edges would keep theirs.
+				s.choose(r, d, step > 1.1)
 			}
 			if d.raised {
 				v, t := d.base.mesh.size(d.levels)
 				total, points = total+t, points+v
+				least += 3 * uint64(len(d.base.mesh.faces))
 			}
 		}
 		// A coarse grid has more vertices than triangles.
 		total = max(total, points)
 		if total <= limit {
-			if s.pressure > 1 && total < limit/3 {
+			// An edge gains at most one level from this, which takes four
+			// times the triangles, so the next cut fits too.
+			if s.pressure > 1 && total < limit/4 {
 				s.pressure = max(1, s.pressure*.8) // for the next frame
 			}
 			return nil
 		}
-		s.pressure *= max(1.1, float32(math.Sqrt(float64(total)/float64(limit))))
+		if least > limit {
+			break // even uncut, the meshes are too large
+		}
+		s.pressure *= max(step, float32(math.Sqrt(float64(total)/float64(limit))))
 	}
-	// Even uncut, the meshes are too large.
 	for _, d := range s.draws {
-		d.raised = false
+		d.raised, d.epoch = false, 0
 	}
 	return nil
 }
 
-func (s *displacements) choose(r *Renderer, d *displacedDraw) {
+// choose sets the levels of an instance for the frame's cameras. fresh ones
+// do not depend on the last ones.
+func (s *displacements) choose(r *Renderer, d *displacedDraw, fresh bool) {
 	m := d.base.mesh
 	axes, rest := stretch(&d.model)
 	views := s.cameras[:0]
@@ -614,7 +623,11 @@ func (s *displacements) choose(r *Renderer, d *displacedDraw) {
 			return min(t.near(at, e.along.Len()*size/2+.05), 1.5*d.relief.layer) / size
 		}
 	}
-	raised, changed := m.levels(views, axes, d.relief.amplitude, d.texels, displacedPixels*s.pressure, d.raised, d.levels, d.next, deep)
+	old := d.levels
+	if fresh {
+		old = nil
+	}
+	raised, changed := m.levels(views, axes, d.relief.amplitude, d.texels, displacedPixels*s.pressure, d.raised, old, d.next, deep)
 	d.levels, d.next = d.next, d.levels
 	d.raised, d.changed = raised, d.changed || changed
 	d.epoch, d.pressure = s.epoch, s.pressure
