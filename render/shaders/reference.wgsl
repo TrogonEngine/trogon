@@ -68,12 +68,16 @@ fn ref_scale_groups(base:u32,count:u32,scale:f32){
 
 // The upper bits of the flags say where the area light table starts.
 fn path_ltc(i:u32)->u32{return rt_out[(rt_out[7]>>5u)+i];}
+// Where a pixel is for inv_view_proj, which contains the raster passes'
+// temporal jitter. The rays and guides belong to the camera without it.
+fn ref_ndc(uv:vec2<f32>)->vec2<f32>{
+    return uv*vec2<f32>(2.0,-2.0)+vec2<f32>(-1.0,1.0)+frame.temporal_jitter.xy;
+}
 fn ref_origin(uv:vec2<f32>)->vec3<f32>{
     if frame.proj[3].w==0.0 {return frame.camera_pos.xyz;}
     // Unproject each sample onto view z=0. Subpixel sampling moves
     // the origin without changing the direction in an orthographic view.
-    let ndc=uv*vec2<f32>(2.0,-2.0)+vec2<f32>(-1.0,1.0);
-    let p=frame.inv_view_proj*vec4<f32>(ndc,frame.proj[3].z,1.0);
+    let p=frame.inv_view_proj*vec4<f32>(ref_ndc(uv),frame.proj[3].z,1.0);
     return p.xyz/p.w;
 }
 fn ref_direction(uv:vec2<f32>)->vec3<f32>{
@@ -87,7 +91,7 @@ fn ref_direction(uv:vec2<f32>)->vec3<f32>{
         let camera=mat3x3<f32>(frame.view[0].xyz,frame.view[1].xyz,frame.view[2].xyz);
         return normalize(transpose(camera)*local);
     }
-    let clip=vec4<f32>(uv*vec2<f32>(2.0,-2.0)+vec2<f32>(-1.0,1.0),1.0,1.0);
+    let clip=vec4<f32>(ref_ndc(uv),1.0,1.0);
     let p=frame.inv_view_proj*clip;
     return normalize(p.xyz/p.w-frame.camera_pos.xyz);
 }
