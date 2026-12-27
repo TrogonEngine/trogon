@@ -273,7 +273,7 @@ err := server.Run(ctx, server.Config{
 })
 ```
 
-Run returns when `ctx` ends. It closes every session first, so the players learn at once that the server left instead of waiting for a timeout. A guest whose state goes another way is dropped and logged; the server keeps running. The [dedicated example](../examples/dedicated/main.go) is a complete binary with flags for the address, tick rate, player limit, key file and roster. It prints `ready ADDRESS KEY` and stops on SIGINT or SIGTERM:
+Run returns when `ctx` ends. It closes every session first, so the players learn at once that the server left instead of waiting for a timeout. A guest whose state goes another way is dropped and logged; the server keeps running. The [dedicated example](../examples/dedicated/main.go) is a complete binary with flags for the address, tick rate, player limit, key file and roster. It lets players in at any time, because it always gives `SaveSnapshot` to the session. Their programs need the matching `LoadSnapshot`. It prints `ready ADDRESS KEY` and stops on SIGINT or SIGTERM:
 
 ```sh
 CGO_ENABLED=0 go build ./examples/dedicated
