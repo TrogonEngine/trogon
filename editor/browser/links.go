@@ -166,11 +166,12 @@ func Inspect(ctx context.Context, root *os.Root) (*Dependencies, error) {
 		return nil, err
 	}
 	links = forms(links, g.files)
-	// A scene can use a glTF mesh/material GUID with no sidecar of its
-	// own. Dry-import only if a reference still needs an owner.
-	if slices.ContainsFunc(links, func(l Binding) bool { return !l.GUID.IsZero() && owners[l.GUID] == "" }) {
+	// A scene can use a mesh, material or texture inside a source, with no
+	// sidecar of its own. Dry-import only while a reference needs an owner.
+	homeless := func(l Binding) bool { return !l.GUID.IsZero() && owners[l.GUID] == "" }
+	if slices.ContainsFunc(links, homeless) {
 		for _, m := range list {
-			if !character.IsSource(m.Path) {
+			if !hasParts(m.Path) || !character.IsSource(m.Path) && !slices.ContainsFunc(links, homeless) {
 				continue
 			}
 			if err := ctx.Err(); err != nil {
@@ -184,18 +185,7 @@ func Inspect(ctx context.Context, root *os.Root) (*Dependencies, error) {
 			if err != nil {
 				return nil, err
 			}
-			dir, rel := root, m.Path
-			if assetRoot(rel) == "assets" {
-				dir, err = root.OpenRoot("assets")
-				if err != nil {
-					return nil, err
-				}
-				rel = strings.TrimPrefix(rel, "assets/")
-			}
-			sub, err := decode(ctx, dir, bake.GLTFImporter{}, rel, side, data)
-			if dir != root {
-				dir.Close()
-			}
+			sub, err := parts(ctx, root, m.Path, side, data)
 			if err != nil {
 				unreadable(m.Path, err)
 				continue
@@ -241,6 +231,26 @@ func Inspect(ctx context.Context, root *os.Root) (*Dependencies, error) {
 		}
 	}
 	return g, ctx.Err()
+}
+
+// hasParts reports whether a source can bake more assets than the one that has
+// the GUID of its sidecar.
+func hasParts(name string) bool {
+	imp := importer(name)
+	return imp != nil && (imp.Name() == (bake.GLTFImporter{}).Name() || imp.Name() == (bake.MaterialXImporter{}).Name())
+}
+
+// parts imports a source as the baker of its asset folder does.
+func parts(ctx context.Context, root *os.Root, name string, side *bake.Meta, data []byte) ([]bake.Output, error) {
+	if rel, ok := strings.CutPrefix(name, "assets/"); ok {
+		dir, err := root.OpenRoot("assets")
+		if err != nil {
+			return nil, err
+		}
+		defer dir.Close()
+		return decode(ctx, dir, importer(name), rel, side, data)
+	}
+	return decode(ctx, root, importer(name), name, side, data)
 }
 
 // forms leaves out the widgets of screens that are not other screens of the

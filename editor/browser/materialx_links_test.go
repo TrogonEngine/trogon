@@ -138,3 +138,27 @@ func TestVolumeFrames(t *testing.T) {
 		t.Fatal(g.Consumers, err)
 	}
 }
+
+// Every material of a document belongs to it, and not only the first.
+func TestMaterialXParts(t *testing.T) {
+	r, item := materialX(t)
+	linkOK(t, r.MkdirAll("scenes", 0o755))
+	red := assets.DeriveGUID(item.ID, assets.KindMaterial, "Red").String()
+	linkOK(t, r.WriteFile("scenes/a.scene", []byte(`{"schema_version":1,"entities":[{"id":"00000000-0000-7000-8000-0000000000a1","components":{"gfx.mesh_instance":{"material":"`+red+`"}}}]}`), 0o644))
+	g, err := Inspect(t.Context(), r)
+	linkOK(t, errors.Join(err, g.Complete()))
+	if len(g.Broken) != 0 || len(g.Consumers[item.Path]) != 1 {
+		t.Fatal(g.Broken, g.Consumers[item.Path])
+	}
+	var by *UsedError
+	if _, err := TrashAll(t.Context(), r, []Item{item}, nil); !errors.As(err, &by) || by.By != "scenes/a.scene" {
+		t.Error("trashed a material in use:", err)
+	}
+	if _, err := Archive(t.Context(), r, item, nil); err == nil || !strings.Contains(err.Error(), "referenced by scenes/a.scene") {
+		t.Error("archived a material in use:", err)
+	}
+	linkOK(t, r.Remove("scenes/a.scene"))
+	if _, err := TrashAll(t.Context(), r, []Item{item}, nil); err != nil {
+		t.Error(err)
+	}
+}
