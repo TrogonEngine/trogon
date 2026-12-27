@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/binary"
 	"fmt"
+	"hash/maphash"
 	"math"
 	"slices"
 
@@ -51,9 +52,13 @@ type causticPipelines struct {
 	trace          [2]gfx.PipelineID // portable, native
 	filter         gfx.PipelineID
 	failed, warned bool
+	hash           maphash.Hash
+	seed           maphash.Seed
 	casters        []causticCaster
 	lamps          []causticLamp
 	receivers      []causticReceiver
+	axes           []causticAxis
+	look           []byte
 	grid           causticGridPipelines
 }
 
@@ -77,6 +82,8 @@ type causticTargets struct {
 	next     pixelGICamera
 	scene    []byte // what lights and casters looked like
 	seen     []byte
+	way      causticWay
+	held     bool // only what is in the light's way changed since the last frame
 	head     []byte
 	casters  []uint32 // glass first: the caustics replace its straight shadow
 	glass    int
@@ -380,7 +387,9 @@ func (g *causticTargets) encodePairs(r *Renderer, p *gfx.FramePacket) {
 			g.seen = appendFloats(g.seen, row[:]...)
 		}
 	}
-	if bytes.Equal(g.seen, g.scene) {
+	same := bytes.Equal(g.seen, g.scene)
+	g.held = g.way.changed(r, p) && same
+	if same && !g.held {
 		g.still++
 	} else {
 		g.still = 0
