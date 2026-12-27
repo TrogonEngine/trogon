@@ -41,6 +41,13 @@ func TestSurfaceDecalOverGraphOutputs(t *testing.T) {
 		Nodes:   []gfx.PixelNode{{Op: "parameter", Value: .1}, {Op: "parameter", Value: .6}, {Op: "parameter", Value: 1}, {Op: "parameter"}},
 		Outputs: map[string]int{"red": 1, "green": 2, "blue": 1, "roughness": 3, "metallic": 4, "glow.red": 4, "glow.green": 4, "glow.blue": 4},
 	}
+	s, decal := decalFloor(t, Config{}, gfx.MaterialDesc{Surface: &gfx.SurfaceGraph{}})
+	painted, err := s.r.CreateMaterial(&gfx.MaterialDesc{Surface: &outputs, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: .5}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain := s.p.Instances[0].Material
+	s.allSurfaceDecals()
 	for _, c := range []struct {
 		name  string
 		bits  DecalChannels
@@ -51,14 +58,13 @@ func TestSurfaceDecalOverGraphOutputs(t *testing.T) {
 		{"metallic", DecalMetallic, gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: 1, Metallic: 1}},
 		{"glow", DecalEmissive, gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: 1, Emissive: mgl32.Vec3{.5, 0, 0}}},
 	} {
+		decal.Material = s.surface(c.paint)
+		if err := s.r.SetDecalChannels(func(gfx.Decal) DecalChannels { return c.bits }); err != nil {
+			t.Fatal(err)
+		}
 		var got [2][3]int
-		for i, g := range []*gfx.SurfaceGraph{{}, &outputs} {
-			s, decal := decalFloor(t, Config{}, gfx.MaterialDesc{Surface: g})
-			decal.Material = s.surface(c.paint)
-			s.allSurfaceDecals()
-			if err := s.r.SetDecalChannels(func(gfx.Decal) DecalChannels { return c.bits }); err != nil {
-				t.Fatal(err)
-			}
+		for i, receiver := range []gfx.MaterialID{plain, painted} {
+			s.p.Instances[0].Material, s.p.Decals = receiver, nil
 			bare := s.draw().NRGBAAt(24, 24)
 			s.p.Decals = []gfx.Decal{decal}
 			px := s.draw().NRGBAAt(24, 24)
@@ -125,5 +131,54 @@ func TestSurfaceDecalSheetHDR(t *testing.T) {
 	s.p.Decals = []gfx.Decal{glow, decal}
 	if got := s.draw().NRGBAAt(24, 24); got != alone {
 		t.Fatalf("%v beside another decal, %v alone", got, alone)
+	}
+}
+
+// The tiles of the sheet are smaller with little room, and never so large as
+// to stop the frame.
+func TestSurfaceDecalSheetBudget(t *testing.T) {
+	s, decal := decalFloor(t, Config{}, gfx.MaterialDesc{})
+	stamp := func(x float32) gfx.Decal {
+		const side = 256
+		level := make([]byte, 0, side*side*4)
+		for range side * side {
+			level = append(level, 255, 0, 0, 255)
+		}
+		tex, err := s.r.UploadTexture(&gfx.TextureData{Width: side, Height: side, Format: gfx.FormatRGBA8Unorm, Mips: [][]byte{level}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := decal
+		if d.Material, err = s.r.CreateMaterial(&gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: 1}, Textures: gfx.MaterialTextures{BaseColor: tex}}); err != nil {
+			t.Fatal(err)
+		}
+		d.Transform = mgl32.Translate3D(x, 0, 0).Mul4(d.Transform)
+		return d
+	}
+	both := []gfx.Decal{stamp(0), stamp(1.5)}
+	s.allSurfaceDecals()
+	sheet := &s.r.decals.surface.sheet
+	before := s.r.Stats().Memory.OverBudget
+	for _, c := range []struct {
+		name       string
+		room       uint64
+		most, over int
+	}{{"no room", 0, 256, 1}, {"little room", 768 << 10, 511, 0}, {"room", 16 << 20, 512, 0}} {
+		// Give the last sheet back before the budget is set.
+		sheet.free(s.r)
+		s.p.Decals = nil
+		for range 8 {
+			s.draw()
+		}
+		s.p.Decals = both
+		s.r.cfg.VRAMBudget = s.r.dev.Stats().Memory.Total() + c.room
+		if got := s.draw().NRGBAAt(24, 24); got.R < 200 || got.G > 60 {
+			t.Errorf("%s: the decal is %v", c.name, got)
+		}
+		over := int(s.r.Stats().Memory.OverBudget - before)
+		if w := int(sheet.channels[0].w); w > c.most || w < 256 || (over > 0) != (c.over > 0) {
+			t.Errorf("%s: the sheet is %d wide, over the budget %d times", c.name, w, over)
+		}
+		before += uint64(over)
 	}
 }

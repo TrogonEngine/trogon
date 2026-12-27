@@ -10,6 +10,10 @@ import (
 // Fit independent projectors in the same five texture bindings as one
 // material. All channels share a grid but choose their own tile resolution.
 type decalMaps [5]gfx.TextureID
+
+// minDecalTile is the side of a tile that is made even over the budget.
+const minDecalTile = 128
+
 type decalSets struct {
 	maps [MaxSurfaceDecals]decalMaps
 	n    int
@@ -85,8 +89,16 @@ func (s *decalSheet) create(r *Renderer) error {
 		}
 		return v
 	}
+	var tiles [len(s.channels)][2]uint32
+	var formats [len(s.channels)]gfx.TextureFormat
 	for k := range s.channels {
 		w, h := uint32(1), uint32(1)
+		// Keep colors in sRGB, and normal, roughness and occlusion samples
+		// linear.
+		formats[k] = gfx.FormatRGBA8Unorm
+		if k == 0 || k == 4 {
+			formats[k] = gfx.FormatRGBA8UnormSRGB
+		}
 		for _, set := range s.sets.maps[:s.sets.n] {
 			extent := r.displaced.sizes[set[k]]
 			if live := r.live.list[set[k]]; live != nil {
@@ -94,21 +106,43 @@ func (s *decalSheet) create(r *Renderer) error {
 				s.live = true
 			}
 			w, h = max(w, extent[0]), max(h, extent[1])
+			if (k == 0 || k == 4) && r.textures[set[k]] == gfx.FormatRGBA16Float {
+				formats[k] = gfx.FormatRGBA16Float // values outside 0 to 1
+			}
 		}
-		w, h = size(w, uint32(cols)), size(h, uint32(rows))
-		m := &s.channels[k]
-		// Stop before a mip can average two tiles. Keep colors in sRGB,
-		// and normal, roughness and occlusion samples linear.
-		format := gfx.FormatRGBA8Unorm
-		if k == 0 || k == 4 {
-			format = gfx.FormatRGBA8UnormSRGB
-			for _, set := range s.sets.maps[:s.sets.n] {
-				if r.textures[set[k]] == gfx.FormatRGBA16Float {
-					format = gfx.FormatRGBA16Float // values outside 0 to 1
+		tiles[k] = [2]uint32{size(w, uint32(cols)), size(h, uint32(rows))}
+	}
+	// Stop before a mip can average two tiles.
+	levels := func(tile [2]uint32) uint32 { return uint32(bits.Len32(min(tile[0], tile[1]))) }
+	// Like uploads, halve what does not fit the budget. Small tiles may
+	// exceed it, or the frame could not be drawn.
+	for room := r.StreamingHeadroom(); ; {
+		var need uint64
+		most := uint32(0)
+		for k, tile := range tiles {
+			_, _, n := mipTextures(label, tile[0]*uint32(cols), tile[1]*uint32(rows), levels(tile), formats[k], gfx.MemTexture)
+			need += n
+			most = max(most, tile[0], tile[1])
+		}
+		if need <= room {
+			break
+		}
+		if most <= minDecalTile {
+			r.stats.Memory.OverBudget++
+			break
+		}
+		for k := range tiles {
+			for i, side := range tiles[k] {
+				if side == most {
+					tiles[k][i] /= 2
 				}
 			}
 		}
-		if err := m.createLevels(r, label, w*uint32(cols), h*uint32(rows), uint32(bits.Len32(min(w, h))), format, gfx.MemTexture); err != nil {
+	}
+	for k := range s.channels {
+		m := &s.channels[k]
+		w, h := tiles[k][0], tiles[k][1]
+		if err := m.createLevels(r, label, w*uint32(cols), h*uint32(rows), levels(tiles[k]), formats[k], gfx.MemTexture); err != nil {
 			return err
 		}
 		s.maps[k] = m.color
