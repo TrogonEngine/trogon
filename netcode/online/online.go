@@ -120,7 +120,7 @@ type Game struct {
 
 	// Of a guest.
 	peer     *netcode.Peer
-	dialed   time.Duration
+	dialed   time.Duration // or last heard from, until it is welcomed
 	welcomed bool
 	backlog  uint64 // the bulk channel has the ticks up to this one
 	in       []byte // of the bulk channel, not used yet

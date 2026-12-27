@@ -277,6 +277,37 @@ func TestNewHostHasSnapshot(t *testing.T) {
 	}
 }
 
+// snapshots gives the players of a table snapshots of size bytes and a history
+// of so many ticks.
+func (b *table) snapshots(size, history int, every uint64) {
+	configure := b.configure
+	b.configure = func(p *player, cfg *online.Config) {
+		configure(p, cfg)
+		cfg.HistoryTicks, cfg.SnapshotInterval = history, every
+		cfg.SaveSnapshot = func() ([]byte, error) {
+			return binary.BigEndian.AppendUint64(make([]byte, size-8, size), p.toy.sum), nil
+		}
+		cfg.LoadSnapshot = func(data []byte) error {
+			p.toy.sum = binary.BigEndian.Uint64(data[len(data)-8:])
+			return nil
+		}
+	}
+}
+
+// A snapshot takes far longer than a guest waits for an answer. As long as
+// some of it arrives, the guest does not look for another host.
+func TestSlowSnapshot(t *testing.T) {
+	b, hashes := migrating(t, 3, netcode.Link{Delay: 40 * time.Millisecond, Bandwidth: 128 << 10})
+	b.snapshots(1<<20, 1024, 0)
+	b.start(0)
+	b.start(1)
+	b.must(20 * time.Second)
+	b.start(2)
+	b.must(20 * time.Second)
+	b.plays(0, 1, 2)
+	same(t, hashes, 0, 0, 1, 2)
+}
+
 // The migrations above on 20 more networks.
 func TestMigrationSeeds(t *testing.T) {
 	if testing.Short() {

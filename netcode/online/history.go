@@ -166,7 +166,10 @@ func (g *Game) readBulk(limit int) {
 	if cap(g.buf) < room {
 		g.buf = make([]byte, room)
 	}
-	g.in = append(g.in, g.buf[:g.peer.RecvBulk(g.buf[:room])]...)
+	if n := g.peer.RecvBulk(g.buf[:room]); n > 0 {
+		g.in = append(g.in, g.buf[:n]...)
+		g.dialed = g.now // a snapshot may be long under way: this is no silence
+	}
 }
 
 // readWelcome reads what the host, or a candidate, says. It is true once this
@@ -233,6 +236,9 @@ func (g *Game) readMessage(ticks core.Ticks) (joined, again bool, err error) {
 		}
 		if g.cfg.LoadSnapshot == nil {
 			return false, false, ErrHistoryExpired
+		}
+		if g.pending {
+			g.abandon(ep.leader) // this may take longer than a candidate waits
 		}
 		end := welcomeSize + int(size)
 		g.readBulk(end)
