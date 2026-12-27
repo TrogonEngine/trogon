@@ -79,3 +79,57 @@ func TestImpostorRayForest(t *testing.T) {
 		t.Fatal("lost canopy in mirror")
 	}
 }
+
+// Hardware rays bend the cutouts, as portable rays do, and not the relief
+// grid that the impostor draws with.
+func TestImpostorRayWind(t *testing.T) {
+	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("Vulkan")
+	}
+	const side = 96
+	leaves, err := PalmCrown(17, 22, 22)
+	if err != nil {
+		t.Fatal(err)
+	}
+	white := mgl32.Vec4{1, 1, 1, 1}
+	mirrored := func(hardware bool, sway float32) (n int) {
+		s := causticStage(t, side, side, Config{HardwareRayQueries: hardware})
+		p := s.p
+		p.Sun = gfx.DirectionalLight{}
+		p.Views[0].View = mgl32.Ident4()
+		p.Views[0].Proj = gfx.PerspectiveReverseZ(.85, 1, .1)
+		p.Environment.Wind = gfx.Wind{Velocity: mgl32.Vec2{2, 0}, Seconds: 1}
+		s.put(testscene.CubeMesh(), gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .04}, mgl32.Vec3{0, 0, -4}, mgl32.Vec3{3, 3, .1})
+		data, err := BakeImpostor([]ImpostorPart{{Mesh: leaves, Material: gfx.MaterialDesc{DoubleSided: true, Wind: gfx.WindBend{Sway: sway},
+			Params: gfx.MaterialParams{BaseColor: white, Roughness: 1, Emissive: mgl32.Vec3{0, 2, 0}}}}}, ImpostorConfig{Size: 64, Views: 5, Layers: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		card, err := s.r.CreateImpostor(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Instances = append(p.Instances, gfx.Instance{Mesh: card.Mesh, Material: card.Material, Transform: mgl32.Translate3D(0, 0, 2.6), Color: white})
+		p.Frame++
+		s.finish()
+		for _, c := range s.hdr() {
+			if c[1] > .25 {
+				n++
+			}
+		}
+		t.Logf("hardware %v, sway %v: %d pixels", s.r.HardwareRayQueriesActive(), sway, n)
+		if s.r.rt.gpu.failed {
+			t.Error("the graphics card could not bend the cutouts")
+		}
+		if err := s.r.DestroyImpostor(card); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	still := mirrored(true, 0)
+	for _, hardware := range []bool{false, true} {
+		if n := mirrored(hardware, .001); still < 100 || n*10 < still*9 || n*9 > still*10 {
+			t.Errorf("a slight wind leaves %d of %d pixels in the mirror, hardware rays %v", n, still, hardware)
+		}
+	}
+}

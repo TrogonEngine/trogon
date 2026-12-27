@@ -338,6 +338,7 @@ type mesh struct {
 	joints      uint32
 	morphs      *meshMorphs // nil without morph targets
 	vbuf, ibuf  gfx.BufferID
+	rayVerts    gfx.BufferID     // zero unless rays trace a proxy with other vertices
 	submeshes   []gfx.IndexRange // at least one
 	// levels are the mesh's levels of detail, level 0 the full mesh;
 	// empty without LODs or meshlets.
@@ -1119,6 +1120,14 @@ func (u *MeshUpload) publish(staticGeometry bool, rays *gfx.MeshData) (gfx.MeshI
 	if msh.extra {
 		r.requestExtras(msh.joints != 0)
 	}
+	if rays != nil && msh.storage {
+		// The native deformer indexes the vertices of the traced geometry.
+		var err error
+		if msh.rayVerts, err = r.rayVertices(rays); err != nil {
+			u.release()
+			return 0, err
+		}
+	}
 	id := gfx.MeshID(r.meshes.Insert(msh))
 	r.autoGI.mesh(id, m)
 	if staticGeometry && r.builtins {
@@ -1133,6 +1142,19 @@ func (u *MeshUpload) publish(staticGeometry bool, rays *gfx.MeshData) (gfx.MeshI
 		}
 	}
 	return id, nil
+}
+
+func (r *Renderer) rayVertices(m *gfx.MeshData) (gfx.BufferID, error) {
+	data := widenVertices(m)
+	b, err := r.dev.CreateBuffer(&gfx.BufferDesc{Label: m.Label + ".vertices", Size: uint64(len(data)), Usage: gfx.BufferStorage | gfx.BufferCopyDst, Tag: gfx.MemMesh})
+	if err != nil {
+		return 0, err
+	}
+	if err := r.dev.WriteBuffer(b, 0, data); err != nil {
+		_ = r.dev.Release(b.Resource())
+		return 0, err
+	}
+	return b, nil
 }
 
 // widenVertices returns the mesh's vertices in the drawn layout (position,
@@ -1192,7 +1214,7 @@ func (r *Renderer) DestroyMesh(id gfx.MeshID) error {
 	if !ok {
 		return fmt.Errorf("%w: mesh %x", gfx.ErrInvalidHandle, uint64(id))
 	}
-	vb, ib, shapes := m.vbuf, m.ibuf, m.morphs
+	vb, ib, rays, shapes := m.vbuf, m.ibuf, m.rayVerts, m.morphs
 	m.deformation.free(r)
 	m.cloth.free(r)
 	m.ripples.free(r)
@@ -1213,6 +1235,7 @@ func (r *Renderer) DestroyMesh(id gfx.MeshID) error {
 	r.cull.removeMesh(id)
 	r.Defer(vb.Resource())
 	r.Defer(ib.Resource())
+	r.Defer(rays.Resource())
 	shapes.free(r)
 	return nil
 }
@@ -2647,6 +2670,7 @@ func (r *Renderer) Close() error {
 		m.sea.free(r)
 		r.Defer(m.vbuf.Resource())
 		r.Defer(m.ibuf.Resource())
+		r.Defer(m.rayVerts.Resource())
 		m.morphs.free(r)
 		handles = append(handles, h)
 	}
