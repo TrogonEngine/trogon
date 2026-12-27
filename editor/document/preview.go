@@ -33,6 +33,7 @@ func NewPreview(app *core.App, src world.Store) (*Document, error) {
 	if err != nil {
 		return nil, errors.Join(err, app.DestroyWorld(w))
 	}
+	w.SetReadOnly(true)
 	d := &Document{w: w, original: sc, preview: true}
 	w.SetDerivedResource[*Document](d)
 	return d, nil

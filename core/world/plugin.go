@@ -198,6 +198,14 @@ func (r *registry) create(w *core.World) error {
 			c = &storeCapture{s: s, buf: buf}
 		}
 		c.data = world.AppendWorld(c.data[:0], s, core.SnapshotPersist)
+		// Entity revisions participate in queued command preconditions.
+		// Keep them in the live checkpoint, separate from the save format.
+		c.revisions = c.revisions[:0]
+		for i := range s.Len() {
+			if rev := s.Revision(s.At(i)); rev != 0 {
+				c.revisions = append(c.revisions, savedRevision{i, rev})
+			}
+		}
 		return c, nil
 	})
 	// Empty at the checkpoint boundary, cleared by the store restore.
@@ -213,9 +221,16 @@ func (r *registry) create(w *core.World) error {
 // storeCapture is a world's entities at a checkpoint. A later checkpoint
 // can take them again into the same buffer.
 type storeCapture struct {
-	s    *Store
-	buf  *world.CommandBuffer
-	data []byte
+	s         *Store
+	buf       *world.CommandBuffer
+	data      []byte
+	revisions []savedRevision
+}
+
+// Both capture and restore enumerate entities in stable ID order.
+type savedRevision struct {
+	index int
+	rev   uint64
 }
 
 func (c *storeCapture) Restore() error {
@@ -225,7 +240,15 @@ func (c *storeCapture) Restore() error {
 			return err
 		}
 	}
-	return world.LoadWorld(c.s, c.data, core.SnapshotPersist)
+	if err := world.LoadWorld(c.s, c.data, core.SnapshotPersist); err != nil {
+		return err
+	}
+	for _, r := range c.revisions {
+		if err := c.s.SetRevision(c.s.At(r.index), r.rev); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // destroy tears the world's storage down.
