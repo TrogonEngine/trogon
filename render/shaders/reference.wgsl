@@ -553,7 +553,8 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             }
             regular=0.0;
             let g=ref_glass(h);
-            if gather_origin {
+            // Glass and mirrors without photons can come before the caster.
+            if gather_origin && (ref_mapped(pairs,0xfffffffcu,h.inst) || ref_mapped(pairs,0xfffffffdu,h.inst)) {
                 through_caster=h.inst+1u;
                 gather_origin=false;
             }
@@ -685,7 +686,10 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                     }
                 }
             }
-            if metal<1.0 || hit_rough*mr.g>0.35 {through_caster=0u;}
+            if metal<1.0 || hit_rough*mr.g>0.35 {
+                through_caster=0u;
+                gather_origin=false;
+            }
             specular_chain=specular_chain && metal>=1.0 && hit_rough*mr.g<=0.35;
             let film=ray_film(h);
             let tint=base_color*reflectance;
@@ -821,7 +825,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                 let next=path_bounce(scene_lobes,ref_pair(q,dim+5u,sample_id+3u,0u).x,ref_pair(q,dim+4u,sample_id+2u,0u));
                 see_lamps=sharp && next.gloss;
                 // The map holds what the diffuse lobe gathers, not the gloss.
-                gather_origin=grid!=0u && metal<1.0 && !next.gloss;
+                gather_origin=gather_origin || (grid!=0u && metal<1.0 && !next.gloss);
                 beta*=ref_spectrum(next.weight,basis);
                 d=next.dir;
                 if(all(abs(beta)<vec3<f32>(0.0001))){break;}

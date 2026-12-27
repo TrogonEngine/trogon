@@ -255,3 +255,40 @@ func TestReferenceCausticExcludedBoard(t *testing.T) {
 		t.Error("a board outside the light's channels changes its photons")
 	}
 }
+
+// The map also holds what reaches the floor through a pane or by a mirror
+// after the caster. The paths must not add it again.
+func TestReferenceCausticBelowPane(t *testing.T) {
+	s := referenceCausticStage(t)
+	p := s.p
+	p.Sun = gfx.DirectionalLight{}
+	s.put(testscene.CubeMesh(), clearPlate(), mgl32.Vec3{0, 8, 0}, mgl32.Vec3{4, .06, 4})
+	glow := matte(0)
+	glow.Emissive = mgl32.Vec3{1, 1, 1}
+	s.put(testscene.CubeMesh(), glow, mgl32.Vec3{0, 9, 0}, mgl32.Vec3{3.8, .05, 3.8})
+	s.put(testscene.CubeMesh(), gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, GlassIOR: 1.0001}, mgl32.Vec3{0, 7, 0}, mgl32.Vec3{5, .01, 5})
+	for _, scene := range []bool{false, true} {
+		c := ReferenceSettings{Samples: 64, Bounces: 6, Centred: true, Seed: 83, Scene: scene}
+		_, off := objectLight(captureCaustics(t, s, c), 1)
+		c.Caustics = ReferenceCaustics{Photons: 1 << 18, Radius: .3, Emissive: true}
+		_, on := objectLight(captureCaustics(t, s, c), 1)
+		t.Log("scene", scene, "paths", off[1], "with the map", on[1], "ratio", on[1]/off[1])
+		if math.Abs(float64(on[1]/off[1]-1)) > .07 {
+			t.Errorf("scene %t: the map changes %v to %v", scene, off, on)
+		}
+		if !scene {
+			continue
+		}
+		// Without traced lighting only the photons light the floor, which
+		// fills the picture. Its mean has the least noise.
+		p.Environment.Caustics = gfx.Caustics{Photons: 1 << 18, Emissive: true}
+		var got float32
+		for _, v := range s.focused(60) {
+			got += v[1]
+		}
+		t.Log("real time", got, "reference", on[1])
+		if math.Abs(float64(got/on[1]-1)) > .1 {
+			t.Error("real-time photons of a mesh have another brightness")
+		}
+	}
+}

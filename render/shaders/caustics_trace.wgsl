@@ -180,6 +180,9 @@ fn cs_photons(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_i
         let slot=select(select(k+3u,1u,sun),0u,sky);
         light*=source_spectrum(caustic_word(2u),slot,nm);
     }
+    // The picture and its reference reflect a lamp's light without dividing
+    // by pi. Meshes and the sky have radiance, which needs that share.
+    if (mesh || sky) && (!offline || caustic_word(15u)!=0u) {light*=0.318309886;}
     if (all(light <= vec3<f32>(0.0))) { return; }
 
     var media: array<u32, 4>;
