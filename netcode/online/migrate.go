@@ -19,7 +19,8 @@ import (
 // it holds the others that come, and waits until it has a Quorum, itself
 // included. A guest that knows ticks the candidate lacks hands them over
 // first, and the candidate simulates them. A guest whose last confirmed state
-// hash differs from the candidate's is refused with ErrForked. Then the
+// hash differs from the candidate's, or that knows ticks of a host after it
+// was replaced, is refused with ErrForked. Then the
 // candidate becomes the host: it decides from the tick after the last one any
 // of them knew, and welcomes them as it would after a reconnection. Ticks the
 // old host decided that none of them had are decided again.
@@ -181,7 +182,7 @@ func (g *Game) lastHash() rollback.Hash {
 }
 
 // forked reports whether a guest's state is not on the way to this one's:
-// its last hash differs, or it knows ticks of a host this one has replaced.
+// its last hash differs, or it was left behind.
 func (g *Game) forked(h hello) bool {
 	if h.last.Tick != 0 {
 		for _, mine := range g.hashes {
@@ -190,12 +191,18 @@ func (g *Game) forked(h hello) bool {
 			}
 		}
 	}
-	for i, e := range g.lineage {
-		if e.same(h.epoch) {
-			return i+1 < len(g.lineage) && h.known > g.lineage[i+1].start
+	return g.leftBehind(h)
+}
+
+// leftBehind reports whether a guest knows ticks that its host decided after
+// another had replaced it.
+func (g *Game) leftBehind(h hello) bool {
+	for _, e := range g.lineage {
+		if h.epoch.before(e) && h.known > e.start {
+			return true
 		}
 	}
-	return false // of hosts this one did not know: the hash has to tell
+	return false
 }
 
 // joined adopts the host that has welcomed this guest.
@@ -304,6 +311,12 @@ func (g *Game) abandon(leader int) {
 	}
 }
 
+// refuse tells a guest that waits here that it went another way.
+func (g *Game) refuse(player int, q *guest) {
+	q.out = g.message(q.out, player, kindRejected, 0, forked)
+	q.voted, q.pulling, q.rejected = false, false, true
+}
+
 // takeOver is the part of a candidate's tick that waits for a quorum.
 func (g *Game) takeOver(now time.Duration) error {
 	s := g.cfg.Session
@@ -311,6 +324,10 @@ func (g *Game) takeOver(now time.Duration) error {
 	for p := range g.guests {
 		q := &g.guests[p]
 		if q.peer == nil || !q.voted || q.hello.id != g.id {
+			continue
+		}
+		if g.leftBehind(q.hello) { // its ticks are not to be taken
+			g.refuse(p, q)
 			continue
 		}
 		votes++
@@ -350,8 +367,7 @@ func (g *Game) takeOver(now time.Duration) error {
 			return nil // the hashes to compare are on their way
 		}
 		if g.forked(q.hello) {
-			q.out = g.message(q.out, p, kindRejected, 0, forked)
-			q.voted, q.rejected = false, true
+			g.refuse(p, q)
 			votes--
 		}
 	}

@@ -291,3 +291,39 @@ func TestMigrationSeeds(t *testing.T) {
 		}
 	}
 }
+
+// The network splits, and the new host leaves as soon as it is whole again.
+// The next candidate knows less than the others of its side, and a guest that
+// stayed with the old host comes to it with many more ticks. Those are of
+// another way: the candidate refuses that guest before it takes any.
+func TestHandOverAfterPartition(t *testing.T) {
+	b, hashes := migrating(t, 7, netcode.Link{Delay: 20 * time.Millisecond})
+	b.tolerant = true
+	for i := range 7 {
+		b.start(i)
+	}
+	b.must(8 * time.Second)
+	side := func(p int) bool { return p == 0 || p == 6 }
+	b.cut = func(from, to int) bool { return side(from) != side(to) }
+	b.must(5 * time.Second)
+	b.cut = func(from, to int) bool { return side(from) != side(to) || from+to == 3 }
+	b.must(300 * time.Millisecond)
+	two, three, six := b.players[2].s.Known(), b.players[3].s.Known(), b.players[6].s.Known()
+	if two >= three || three >= six {
+		t.Fatalf("players 2, 3 and 6 know %d, %d and %d", two, three, six)
+	}
+	b.players[1].end.Close()
+	b.players[0], b.players[1], b.cut = nil, nil, nil
+	b.must(40 * time.Second)
+	for i := 2; i < 6; i++ {
+		if b.failed[i] != nil {
+			t.Fatalf("player %d: %v", i, b.failed[i])
+		}
+	}
+	if !errors.Is(b.failed[6], online.ErrForked) {
+		t.Errorf("player 6: %v", b.failed[6])
+	}
+	b.plays(2, 3, 4, 5)
+	same(t, hashes, three, 2, 3, 4, 5)
+	b.settle(2, 3, 4, 5)
+}
