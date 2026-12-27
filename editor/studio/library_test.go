@@ -262,3 +262,49 @@ func TestProjectWithoutAssets(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// panicking is a program whose conversion crashes the first time.
+type panicking struct {
+	copier
+	done *bool
+}
+
+func (p panicking) Convert(ctx context.Context, in, out string) (link.Report, error) {
+	if !*p.done {
+		*p.done = true
+		panic("damaged file")
+	}
+	return p.copier.Convert(ctx, in, out)
+}
+
+// A crash of an importer must not keep the folder locked: the repaired file
+// is read.
+func TestLibraryAfterPanic(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "assets"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	l, err := openLibrary(root, []link.Tool{panicking{done: new(bool)}}, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.close()
+	if err := os.WriteFile(filepath.Join(root, "assets", "box.blend"), glbtest.Cube(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("the first conversion should panic")
+			}
+		}()
+		_, _ = l.Changed(t.Context(), []string{"box.blend"})
+	}()
+	if !l.importMu.TryLock() {
+		t.Fatal("the library stays locked")
+	}
+	l.importMu.Unlock()
+	if ids, err := l.Changed(t.Context(), []string{"box.blend"}); err != nil || len(ids) == 0 {
+		t.Errorf("after the repair: %v, %v", ids, err)
+	}
+}

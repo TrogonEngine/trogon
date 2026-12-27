@@ -2,9 +2,11 @@ package bake
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
 
@@ -21,8 +23,15 @@ const (
 // EXT_meshopt_compression permits a URI-less placeholder for decoded
 // views. The generic decoder stops there. Finish loading only the real
 // buffers with the same confined resolver. Never allocate the placeholder.
-func decodeGLTF(in *ImportContext, d *gltf.Document) error {
-	err := gltf.NewDecoderFS(bytes.NewReader(in.Source), gltfFS{in}).Decode(d)
+func decodeGLTF(in *ImportContext, d *gltf.Document) (err error) {
+	// The decoder trusts its input: a null buffer or a negative length makes
+	// it panic.
+	defer func() {
+		if v := recover(); v != nil {
+			err = corrupt("invalid glTF structure: %v", v)
+		}
+	}()
+	err = gltf.NewDecoderFS(glbReader(in.Source), gltfFS{in}).Decode(d)
 	if err == nil || err.Error() != "gltf: buffer without URI" || !slices.Contains(d.ExtensionsRequired, meshoptExt) {
 		return err
 	}
@@ -59,6 +68,24 @@ func decodeGLTF(in *ImportContext, d *gltf.Document) error {
 		b.Data = doc.Buffers[0].Data
 	}
 	return nil
+}
+
+// glbReader reads a glTF or GLB file without the spaces after the JSON of a
+// GLB. The decoder stops at the end of the JSON object and takes what it has
+// not read of the padding for the next chunk.
+func glbReader(src []byte) io.Reader {
+	const header = 20 // of the file and of its first chunk
+	if len(src) < header || string(src[:4]) != "glTF" {
+		return bytes.NewReader(src)
+	}
+	n := binary.LittleEndian.Uint32(src[12:])
+	if uint64(n) > uint64(len(src)-header) {
+		return bytes.NewReader(src)
+	}
+	text := bytes.TrimRight(src[header:header+int(n)], " ")
+	head := binary.LittleEndian.AppendUint32(slices.Clone(src[:12]), uint32(len(text)))
+	head = append(head, src[16:header]...)
+	return io.MultiReader(bytes.NewReader(head), bytes.NewReader(text), bytes.NewReader(src[header+int(n):]))
 }
 
 type meshoptView struct {
