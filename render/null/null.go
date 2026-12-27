@@ -46,7 +46,8 @@ type object struct {
 	format                gfx.TextureFormat
 	usage                 gfx.TextureUsage
 	bufUsage              gfx.BufferUsage
-	compute               bool                // a compute pipeline
+	compute               bool // a compute pipeline
+	entries               []gfx.BindingLayout
 	arrays                []gfx.BindingLayout // of a bind-group layout: those with a Count
 	tag                   gfx.MemoryTag
 }
@@ -259,8 +260,19 @@ func (d *Device) CreateBindGroupLayout(desc *gfx.BindGroupLayoutDesc) (gfx.BindG
 	if textures > uint64(d.caps.MaxBindlessTextures) {
 		return 0, fmt.Errorf("null: bind-group layout %q: %d textures in arrays, and the most is %d", desc.Label, textures, d.caps.MaxBindlessTextures)
 	}
-	id, err := d.create(gfx.KindBindGroupLayout, object{label: desc.Label, arrays: arrays})
+	id, err := d.create(gfx.KindBindGroupLayout, object{label: desc.Label, arrays: arrays, entries: slices.Clone(desc.Entries)})
 	return gfx.BindGroupLayoutID(id), err
+}
+
+// LayoutEntries returns an owned layout description for shader manifests.
+func (d *Device) LayoutEntries(id gfx.BindGroupLayoutID) ([]gfx.BindingLayout, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	o, ok := d.objects[gfx.KindBindGroupLayout].Get(core.Handle[object](id))
+	if !ok {
+		return nil, false
+	}
+	return slices.Clone(o.entries), true
 }
 
 // CreatePipeline implements [gfx.Device]. It checks that the handles it

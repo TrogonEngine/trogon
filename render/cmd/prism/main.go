@@ -218,9 +218,15 @@ func run() (err error) {
 	denoise := flag.Bool("denoise", true, "filter indirect light using at least 32 samples or two passes")
 	raw := flag.String("raw", "", "optional unfiltered PNG from the same samples")
 	photons := flag.Uint("photons", 0, "compare straight and focused spectral shadows using 256–1048576 photons in groups of 64")
+	progressive := flag.Bool("progressive", false, "shrink photon gather radius across independent passes")
+	elliptical := flag.Bool("elliptical", false, "orient gather footprints along focused photon filaments")
+	beams := flag.Bool("beams", false, "gather focused photon segments in participating volumes")
 	w := flag.Int("width", 640, "width per view in pixels")
 	samples := flag.Int("samples", 256, "paths per pixel, a multiple of 16")
+	budget := flag.Uint64("path-budget", 0, "total camera paths per capture including independent allocation probes")
 	adaptive := flag.Float64("adaptive", 0, "target relative RMS error (0–1), zero for fixed sample counts")
+	sobol := flag.Bool("sobol", false, "use scrambled Sobol camera and surface samples")
+	volumePaths := flag.Bool("volume-paths", false, "sample free flights and scattering directions inside volumes")
 	abbe := flag.Float64("abbe", 18, "glass Abbe number, zero disables dispersion")
 	flag.Parse()
 	if *demo {
@@ -292,6 +298,9 @@ func run() (err error) {
 			settings.Sources.Emissive = true
 		}
 		settings.Adaptive = float32(*adaptive)
+		settings.PathBudget = *budget
+		settings.Sobol = *sobol
+		settings.VolumePaths = *volumePaths
 		if final && *photons > 0 {
 			radius := .055
 			// Sixteen wavelengths share each launch direction. Use a
@@ -299,7 +308,7 @@ func run() (err error) {
 			if *demo {
 				radius = min(.16, max(radius, .081*math.Sqrt(8192/float64(*photons))))
 			}
-			settings.Caustics = render.ReferenceCaustics{Photons: uint32(*photons), Radius: float32(radius)}
+			settings.Caustics = render.ReferenceCaustics{Photons: uint32(*photons), Radius: float32(radius), Progressive: *progressive, Elliptical: *elliptical, Beams: *beams}
 		}
 		if filter || *passes > 1 {
 			settings.DenoisePasses = *passes

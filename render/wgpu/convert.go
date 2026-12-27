@@ -58,6 +58,9 @@ func fromFeatures(f gputypes.Features) gfx.Features {
 	if f.Contains(gw.FeatureVariableRateShading) {
 		out |= gfx.FeatureVariableRateShading
 	}
+	if f.Contains(gputypes.FeatureSubgroupOperations) {
+		out |= gfx.FeatureSubgroupOperations
+	}
 	return out
 }
 

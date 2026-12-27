@@ -23,12 +23,25 @@ type GIConfig struct {
 	Sweeps int
 	// DisableSky excludes environment light from escaped probe paths.
 	DisableSky bool
-	// AutoProxies simplifies dense opaque rigid meshes for bounce light
+	// AutoProxies simplifies dense rigid meshes and wind cutouts for bounce light
 	// when a frame does not already supply an authored proxy model.
 	AutoProxies bool
 	// BurstProbeBudget temporarily raises the probe budget for a sweep
 	// after a major lighting change. Zero keeps the usual fixed budget.
 	BurstProbeBudget int
+	// Cascades includes the near grid and up to three wider outdoor grids.
+	// Zero uses just the near grid. Authored room bounds take precedence.
+	Cascades int
+	// RefineWalls inserts a denser grid around the nearest thin partition.
+	RefineWalls bool
+	// AdaptiveRays trades samples between noisy and quiet neighbours in the queue.
+	AdaptiveRays bool
+	// Quadratic keeps five extra directional coefficients per channel.
+	Quadratic bool
+	// Media includes fog and cloud transport in indirect light.
+	Media bool
+	// SelectiveUpdates skips untouched probes after settled material edits.
+	SelectiveUpdates bool
 }
 
 func (c GIConfig) normalized() (GIConfig, error) {
@@ -39,6 +52,9 @@ func (c GIConfig) normalized() (GIConfig, error) {
 	case "low", "medium", "high":
 	default:
 		return c, fmt.Errorf("render: invalid GI quality %q", c.Quality)
+	}
+	if c.Cascades < 0 || c.Cascades > 4 {
+		return c, fmt.Errorf("render: GI requires 0–4 cascades")
 	}
 	if c.Rays == 0 {
 		c.Rays = 64
@@ -65,6 +81,8 @@ func (c GIConfig) normalized() (GIConfig, error) {
 }
 
 type automaticGI struct {
+	regions, plan   []dynamicgi.Region
+	emissionScale   map[gfx.TextureID]float32 // normalized CPU proxies for HDR neural maps
 	lighting        giLighting
 	proxies         giProxyCache
 	work            GIWork
@@ -168,6 +186,9 @@ func (g *automaticGI) material(id gfx.MaterialID, d *gfx.MaterialDesc) {
 		return
 	}
 	m := &gfx.MaterialDesc{Alpha: d.Alpha, Params: d.Params, Textures: d.Textures, NoCastShadows: d.NoCastShadows, Wind: d.Wind}
+	if scale := g.emissionScale[d.Textures.Emissive]; scale > 0 {
+		m.Params.Emissive = m.Params.Emissive.Mul(scale)
+	}
 	if waterShader(d.Shader) {
 		// The ocean shader stores wind parameters in BaseColor. Use its
 		// deep-water body color when tracing indirect light.
@@ -241,24 +262,25 @@ func giGrid(p *gfx.FramePacket, quality string) gfx.IrradianceVolume {
 
 func (r *Renderer) updateAutomaticGI(p *gfx.FramePacket) error {
 	c, g := r.cfg.DynamicGI, &r.autoGI
-	v := giGrid(p, c.Quality)
-	if g.scene != nil {
-		old := g.scene.Volume()
-		if old.Min != v.Min || old.Max != v.Max || old.Res != v.Res {
-			if err := g.stop(); err != nil {
-				return err
-			}
+	g.plan = r.giRegions(p, c, g.plan)
+	if g.scene != nil && !slices.Equal(g.regions, g.plan) {
+		if err := g.stop(); err != nil {
+			return err
 		}
 	}
 	if g.scene == nil {
-		s, err := dynamicgi.NewScene(v, c.Rays, c.Bounces)
+		s, err := dynamicgi.NewRegionScene(g.plan, c.Rays, c.Bounces)
 		if err != nil {
 			return err
 		}
 		g.scene = s
+		g.regions = append(g.regions[:0], g.plan...)
 		g.src.Specular = c.Specular
 		g.src.Sky = !c.DisableSky
 		g.src.Sweeps = c.Sweeps
+		g.src.Media = c.Media
+		g.src.SelectiveUpdates = c.SelectiveUpdates
+		g.src.AdaptiveRays, g.src.Quadratic = c.AdaptiveRays, c.Quadratic
 	}
 	g.seed = p.Environment.Irradiance
 	defer func() { g.seed = nil }()
@@ -266,13 +288,14 @@ func (r *Renderer) updateAutomaticGI(p *gfx.FramePacket) error {
 	if moonLit(p) {
 		// To the probes the moon is a lamp far outside the scene.
 		given, away := p.Lights, float32(1000)
+		v := g.scene.Volume()
 		at := v.Min.Add(v.Max).Mul(.5).Sub(p.Moon.Direction.Normalize().Mul(away))
 		g.lights = append(append(g.lights[:0], given...), gfx.Light{Position: at, Color: p.Moon.Color, Intensity: away * away, Range: 1e6, Shadows: true})
 		p.Lights = g.lights
 		defer func() { p.Lights = given }()
 	}
 	budget := g.lighting.schedule(c, p, len(g.scene.Volume().SH))
-	g.work = GIWork{ProbeBudget: budget}
+	g.work = GIWork{ProbeBudget: budget, Regions: len(g.regions), Probes: len(g.scene.Volume().SH)}
 	if len(p.GIProxies) != 0 {
 		q, err := indirectPacket(p)
 		if err != nil {

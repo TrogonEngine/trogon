@@ -1,3 +1,4 @@
+#include "depth_key.wgsl"
 #include "types.wgsl"
 
 // The same buffers as the opaque camera pass. An ordered batch needs
@@ -16,21 +17,6 @@
 // ascending view Z (back to front), packet index for ties and source slot.
 // Rejected instances and padding share a sentinel that sorts last.
 var<workgroup> sort_keys: array<vec4<u32>, 1024>;
-
-fn sort_outside(p: vec4<f32>, s: vec4<f32>) -> bool {
-    return dot(p.xyz, s.xyz) + p.w < -s.w * length(p.xyz);
-}
-
-// Match Go's cmp.Compare on depth. Fold the signed zeros together and
-// place NaNs before numeric values, preserving a total order even if
-// an extreme transform overflows. Rejected entries sort after +Inf.
-fn sort_depth(z: f32) -> u32 {
-    let bits = bitcast<u32>(z);
-    let magnitude = bits & 0x7fffffffu;
-    if (magnitude == 0u) { return 0x80000000u; }
-    if (magnitude > 0x7f800000u) { return 0u; }
-    return select(bits ^ 0x80000000u, ~bits, bits >= 0x80000000u);
-}
 
 fn sort_less(a: vec4<u32>, b: vec4<u32>) -> bool {
     // Slot breaks ties between rejected entries, so every merged

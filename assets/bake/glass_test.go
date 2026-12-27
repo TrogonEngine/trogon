@@ -40,6 +40,37 @@ func TestGlassMaterialRoundTrip(t *testing.T) {
 	}
 }
 
+func TestConductorSpectrum(t *testing.T) {
+	var f MaterialFile
+	if err := json.Unmarshal([]byte(`{"schema_version":1,"metallic":1,"optics":{"conductor":{"n":[1.2,1.2,1.2,1.2,1.2,1.2,1.2,1.2,0.4,0.4,0.4,0.4,0.4,0.4,0.4,0.4],"k":[2,2,2,2,2,2,2,2,3,3,3,3,3,3,3,3]}}}`), &f); err != nil {
+		t.Fatal(err)
+	}
+	m, err := f.Material()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, b, err := assets.DecodeMaterial(assets.EncodeMaterial(assets.GUID{}, m), assets.DefaultLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := b.MaterialDesc(nil).Params.Optics.Conductor; got == nil || *got != *m.Optics.Conductor {
+		t.Fatal("conductor round trip")
+	}
+	f.Optics.Conductor.K[2] = -1
+	if _, err := f.Material(); err == nil {
+		t.Fatal("negative extinction")
+	}
+	for _, samples := range [][]gfx.OpticalSample{
+		{{WavelengthNM: 450, N: 2}, {WavelengthNM: 710, N: 1}},
+		{{WavelengthNM: 380, N: 1}, {WavelengthNM: 380, N: 1}, {WavelengthNM: 700, N: 1}},
+		{{WavelengthNM: 380, N: 1}, {WavelengthNM: 710, N: 2, K: -1}},
+	} {
+		if _, err := gfx.NewConductorSpectrum(samples); err == nil {
+			t.Fatal("invalid table", samples)
+		}
+	}
+}
+
 func TestMeasuredSpectra(t *testing.T) {
 	var f MaterialFile
 	if err := json.Unmarshal([]byte(`{"schema_version":1,"alpha_mode":"blend","glass_ior":1.5,"optics":{

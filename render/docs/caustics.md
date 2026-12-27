@@ -34,6 +34,33 @@ It works with raster lighting and with [traced lighting](path-tracing.md). Trace
 lighting otherwise lets light pass straight through glass with a tint. For the
 casters and lights above, the caustics take the place of that light.
 
+## Launch budgets
+
+Both renderers estimate which beams can reach the 24 largest visible receiver boxes by apparent size. For a solid refractor the incoming light axis continues through the caster and is tested against padded boxes within the remaining light range. Near misses receive a smaller share. Metal, mesh lights and sky keep their brightness and area estimates. The test cannot predict every curved or reflected beam, so even a missed box retains a share.
+
+Every selected pair receives at least one launch. The shader divides power by that pair's actual count. Workgroups can span pairs and the total matches the rounded budget. A spectral capture assigns whole sets of 16 wavelengths when possible. Smaller budgets rotate partial sets by capture seed across 16 bands.
+
+## Moving caustics
+
+The real-time filter tracks one solid refractor with a sun or local lamp. It projects the previous beam onto the previous receiving plane, accounting for changes in the lamp's direction, distance, aperture position and receiver height. Sliding a flat receiver along its own plane leaves the spot in world space. Up to eight translating receivers among the 24 visible boxes can be tracked. Use stable `Instance.MotionID` values if draw order changes.
+
+Reprojection assumes a locally planar interface. The current 3×3 footprint bounds reused illumination at curved or dispersive edges. A cut, incompatible source, rotation, deformation or ambiguous set of moving beams discards history. Stationary scenes keep the usual long accumulation.
+
+## Indirect views
+
+In `gfx.TracedFull`, the renderer launches photons once before tracing
+the view. A compute pass groups the same landings used by the direct
+splats into world-space cells. It stores eight count-weighted samples
+per cell in the path filter's scratch buffer. A reflected or transmitted
+path checks eight neighbouring cells at each diffuse hit. This also
+covers receivers outside the camera view. Nearby surfaces with similar
+normals can share some light. Very bright foci can show sampling noise.
+
+`gfx.Caustics.IndirectRadius` sets the radius in metres. Zero selects
+7.5 cm. A negative value disables the indirect estimate. Views with
+fewer than 144 allocated pixels lack space for a group of 64 bins.
+Raster and direct-only lighting keep the primary view splats.
+
 ## Accuracy and cost
 
 `TestCausticMirror` compares the light a flat mirror adds to a floor with the
@@ -53,18 +80,22 @@ and 8 bytes per pixel more with raster lighting.
 
 ## Limits
 
-- Only surfaces seen directly show caustics. Reflections, and views through
-  glass, do not.
-- Rectangle and disc sources sample their surfaces. Tubes use a projected capsule approximation. Custom light images are approximated by their mean emission.
+- Spot and point launches read the projected image along each photon direction. Rectangle and disc sources read it at the sampled position on the emitting surface. Tubes use a projected capsule approximation. A device without room for the ray lighting table uses the mean colour. Changing an image invalidates moving caustic history even when its mean is unchanged.
 - Enable `Emissive` or `Sky` on `gfx.Caustics` or `render.ReferenceCaustics` to include luminous rigid or deformed meshes or environment light in the same budget. The mesh distribution weights triangles by area and brightness. The sky distribution mixes a cubemap luminance distribution with uniform directions to include dim regions. Both compete with local lights. Broad skies can require many photons.
 - With raster lighting, a lamp's shadow map leaves glass out unless
   `Config.TransparentShadows` is set. Set it, or lamps light the floor behind
   glass twice.
-- Casters larger than 20 m in radius are skipped: their photons would be too
-  sparse.
+- A solid glass caster above 20 m in radius is subdivided along the
+  longest axis of its bounds. Regions in view get priority, with at
+  most 24 launch regions shared by all casters. The first interface
+  owns each photon even where launch spheres overlap. Large regions
+  left at the budget limit can look sparse. Oversized metal casters
+  are still skipped.
 - Views with multisampling, orthographic views, GLES and the browser have none.
 
 ## Offline captures
+
+Set `ReferenceCaustics.Progressive` or Prism's `-progressive` for a stationary multi-pass capture. Pass 1 uses the supplied radius. Pass *n* rebuilds the photon grid and density estimate using the initial radius times *n* raised to −1/6, down to the minimum 0.1 mm. Each pass contributes a normalized estimate with equal weight. At 64 passes the gather radius is half its starting value. The photon budget applies to each pass. Narrower gathers can increase noise on sparse maps. Confidence estimates include the variation introduced by changing bandwidth.
 
 Use `ReferenceSettings.Caustics` for a single capture or `film.Job.Caustics`
 for a sequence. These settings are independent of `Environment.Caustics`,
@@ -95,6 +126,15 @@ Allow up to 32 bytes per emitted photon for the trace buffer and about
 40 bytes per emitted photon for the grid, plus the CPU copy and sorting
 space. Both GPU buffers must fit the device's storage binding limits.
 
+For a narrow streak such as the focus of a cylindrical lens, set
+`ReferenceCaustics.Elliptical` or pass `-elliptical` to the prism demo.
+The CPU estimates the two main directions of spread from deposits on
+the same receiver and wavelength band. The long radius stays fixed.
+The short radius can shrink to one quarter, with a matching increase
+in density to preserve flux. Sparse and round neighbourhoods keep discs.
+This adds eight bytes per landed photon to the sorted grid and a CPU
+pass over at most 48 samples from each of eight adjacent buckets.
+
 With `DenoisePasses: 1` the camera paths share a single map. The filter
 separates the first diffuse gather from the rest of the indirect light.
 This includes paths through glass and off fully metallic mirrors with
@@ -106,16 +146,50 @@ The filter rejects changes in object, layer count, surface orientation and albed
 and keeps disconnected surfaces apart. The raw lighting channels are
 unchanged.
 
-For indirect views the filter follows the strongest path's receiver ID,
-position, normal, albedo and path length. Secondary receivers farther
-apart than three gather radii cannot exchange light. A pixel mixing
-several reflected objects has just one such guide. Very sparse caustics
-can still show spots. Increase the photon count or use several independent
-passes for those cases.
+For single-pass maps of up to 8,192 photons, a final pass at one-pixel
+spacing reduces residual noise between the wider taps. It runs only
+when the projected footprint supported at least one wider pass. The
+same receiver, material and confidence checks apply at every spacing.
+The final pass estimates the distance over which the flux gradient
+changes by one standard deviation. A short distance relative to the
+gather radius reduces the exchange across a narrow focus. At up to
+1,024 photons direct receivers also use a footprint one eighth narrower.
+Receivers reached through glass or mirrors retain the wider support.
+
+The filter keeps separate flux, variance, receiver ID, position, normal,
+albedo and path length for the first two distinct diffuse receivers in
+each pixel. Direct and secondary paths to the same instance are distinct.
+It matches receiver IDs across neighbouring pixels even if the paths
+arrived in a different order. Secondary receivers farther apart than three
+gather radii cannot exchange light. Further receivers remain in the ordinary
+path estimate. Very sparse caustics can still show spots. Increase the
+photon count or use several independent passes for those cases.
 
 The same caster, radius and source limits apply as in real time. Light paths
 stop after ten interactions. The gather estimates diffuse illumination over
 a finite area. Narrow features can blur and sparse regions can show noise.
+
+### Frosted surfaces
+
+Traced glass and photon paths can meet several GGX facets at the same
+interface before escaping. Each encounter picks reflection or transmission
+by Fresnel probability. A rough sheet has a flat back face. Internal
+reflections there add both travel legs to the absorption distance. After
+16 encounters the shader approximates the remaining directions with a
+cosine distribution on the exit side. Polished sheets keep the analytic
+two-face solution. The launch roughness limit still applies to casters.
+
+### Beams in fog
+
+Set `ReferenceCaustics.Beams` with a participating volume in an offline
+capture. The prism command accepts `-beams`. Each photon contributes its
+last free segment after a reflection or refraction, up to the next surface
+or the volume boundary. A beam can be visible even when it misses the floor.
+The renderer integrates the photon power along this segment into a 32³
+grid per volume. Scattering uses local density, albedo, phase and extinction
+towards the source. Crossing beams share an average direction and distance.
+Features narrower than one cell can blur. Storage costs 40 extra bytes per
+launched photon and 512 KiB per volume. A view without volumes skips both.
 
 ### Comparing low photon counts
 

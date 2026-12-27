@@ -9,9 +9,13 @@ import (
 )
 
 // shadowLayers is the number of layers of the shadow atlas: the sun's
-// cascades, then the shadowed spot lights.
+// cascades, the shadowed local lights, and optionally a glass depth layer.
 func (r *Renderer) shadowLayers() uint32 {
-	return uint32(r.cfg.Cascades + r.cfg.LocalShadowLayers)
+	n := uint32(r.cfg.Cascades + r.cfg.LocalShadowLayers)
+	if r.cfg.TransparentShadows {
+		n++
+	}
+	return n
 }
 
 // Render targets are sized in buckets (§15.11, edge case 129: a resize
@@ -90,6 +94,9 @@ func (r *Renderer) bucketFor(t *viewTargets, w, h uint32) (bw, bh uint32, reallo
 // viewTargets are the GPU objects of one view slot. A surface slot borrows
 // its output from the window for one frame.
 type viewTargets struct {
+	renderScale        float32
+	particleMeter      gfx.TextureID
+	tileIDs            gfx.TextureID
 	skinBorder         uint32 // extra scene pixels per edge, cropped by the post pass
 	effects            effectBuffers
 	feedbackFrame      uint64
@@ -99,6 +106,7 @@ type viewTargets struct {
 	outline            outlineTargets
 	volume             volumeTargets
 	moon               moonTargets
+	glass              glassTargets
 	slices             [maxCascades]mgl32.Vec4 // the view's shadow slices: centre, radius
 	history            lensHistory
 	msColor, msDepth   gfx.TextureID
@@ -159,6 +167,7 @@ type viewTargets struct {
 	waterShadows     map[int32]float32
 	puddle           *oceanMirror
 	puddleOn         bool
+	puddleLevels     mgl32.Vec4
 	waterGroup       gfx.BindGroupID
 	litGroup         gfx.BindGroupID // shadow map, environment, BRDF, AO
 	aoGroup          gfx.BindGroupID // scene depth
@@ -194,6 +203,8 @@ type viewTargets struct {
 	// Shadow maps: one uniform and group per atlas layer.
 	instanceGroup gfx.BindGroupID
 	mixed         mixedBuffers
+	splatOrder    splatOrder
+	splatTiles    splatTiles
 	casterGroups  []gfx.BindGroupID
 	shadowU       []gfx.BufferID
 	shadowG       []gfx.BindGroupID
@@ -231,7 +242,7 @@ type viewTargets struct {
 	idle       int // frames a portal's targets went unused
 	blur       gpuMips
 	shown      gfx.BindGroupID // hdr or blur, for the portal passes
-	shownKey   [3]gfx.TextureID
+	shownKey   [4]gfx.TextureID
 	airGroup   gfx.BindGroupID
 	air        airTargets
 	fogVolumes fogTargets
@@ -270,14 +281,18 @@ func (r *Renderer) viewTargets(i int, w, h uint32) (*viewTargets, error) {
 	if err != nil {
 		return nil, err
 	}
-	if realloc {
-		r.freeTargets(t, true)
+	format := r.cfg.ColorFormat
+	if t.role == roleTexture {
+		format = gfx.FormatRGBA8UnormSRGB
+	}
+	if r.scopePreview && i == 0 && t.role == roleOutput {
+		format = gfx.FormatRGB10A2Unorm
+	}
+	if realloc || t.outFormat != format {
+		r.replaceTargets(t, bw, bh)
 		label := fmt.Sprintf("view%d", i)
 		usage := gfx.TextureRenderTarget | gfx.TextureCopySrc | gfx.TextureSampled // passes after tone mapping may read it
-		t.outFormat = r.cfg.ColorFormat
-		if t.role == roleTexture {
-			t.outFormat = gfx.FormatRGBA8UnormSRGB
-		}
+		t.outFormat = format
 		if t.role != roleScene {
 			if t.out, err = r.dev.CreateTexture(&gfx.TextureDesc{Label: label + ".color", Width: bw, Height: bh,
 				Format: t.outFormat, Usage: usage, Tag: gfx.MemRenderTarget}); err != nil {
@@ -328,7 +343,7 @@ func (r *Renderer) surfaceTargets(i int, st gfx.SurfaceTexture, v *gfx.View) (*v
 	}
 	label := func() string { return fmt.Sprintf("view%d.surface", i) } // only when creating
 	if realloc {
-		r.freeTargets(t, true)
+		r.replaceTargets(t, bw, bh)
 		t.surface = true
 		if err := r.ensureTargets(t, label(), bw, bh); err != nil {
 			r.freeTargets(t, false)
@@ -522,6 +537,12 @@ func (r *Renderer) ensureTargets(t *viewTargets, label string, w, h uint32) erro
 	}
 	t.nativeBW, t.nativeBH = w, h
 	w, h = r.internalSize(w, h)
+	// Intermediate fractions can put a partial compute tile at the
+	// allocation edge. Pad storage only, never the active viewport.
+	if int(r.sceneScale()*scaleSteps)%4 != 0 {
+		w = min(t.nativeBW, (w+7)&^7)
+		h = min(t.nativeBH, (h+7)&^7)
+	}
 	w, h = w+2*t.skinBorder, h+2*t.skinBorder
 	var err error
 	depthUsage := gfx.TextureRenderTarget
@@ -578,7 +599,7 @@ func (r *Renderer) ensureTargets(t *viewTargets, label string, w, h uint32) erro
 		return err
 	}
 	if t.ao, err = r.dev.CreateTexture(&gfx.TextureDesc{Label: label + ".ao", Width: w, Height: h,
-		Format: aoFormat, Usage: rt, Tag: gfx.MemRenderTarget}); err != nil {
+		Format: aoFormat, Usage: rt | gfx.TextureCopySrc, Tag: gfx.MemRenderTarget}); err != nil {
 		return err
 	}
 	if t.rtRefl, err = r.dev.CreateTexture(&gfx.TextureDesc{Label: label + ".rt_reflections", Width: w, Height: h,
@@ -660,10 +681,14 @@ func (r *Renderer) shadowUniform(label string) (gfx.BufferID, gfx.BindGroupID, e
 // litGroup makes a group-1 bind group of the opaque pass with ao as the
 // ambient-occlusion map.
 func (r *Renderer) litGroup(label string, ao gfx.TextureID, lights *lightBuffers, refl gfx.TextureID) (gfx.BindGroupID, error) {
+	return r.litDepthGroup(label, ao, lights, refl, r.shared.shadowMap)
+}
+
+func (r *Renderer) litDepthGroup(label string, ao gfx.TextureID, lights *lightBuffers, refl, depth gfx.TextureID) (gfx.BindGroupID, error) {
 	s := &r.shared
 	lb := litPassBindings{
 		ShadowTable: lights.shadowTable,
-		ShadowMap:   s.shadowMap, ShadowSampler: s.shadowSampler,
+		ShadowMap:   depth, ShadowSampler: s.shadowSampler,
 		EnvSpecular: s.envSpec, EnvIrradiance: s.envIrr, BrdfLut: r.litBRDF(),
 		AoMap: ao, ClampSampler: s.clampSampler,
 		Lights: lights.lights, Clusters: lights.clusters, LightIndex: lights.indices,
@@ -684,6 +709,9 @@ func (r *Renderer) freeTargets(t *viewTargets, sizeOnly bool) {
 	}
 	t.panes.release(r)
 	t.effects.free(r)
+	r.Defer(t.particleMeter.Resource())
+	r.Defer(t.tileIDs.Resource())
+	t.tileIDs, t.particleMeter = 0, 0
 	t.rates.free(r)
 	t.receivers.release(r)
 	r.Defer(t.waterGroup.Resource())
@@ -693,6 +721,7 @@ func (r *Renderer) freeTargets(t *viewTargets, sizeOnly bool) {
 		t.waterLights = nil
 	}
 	t.moon.free(r)
+	t.glass.free(r)
 	t.taa.release(r)
 	t.edges.release(r)
 	t.outline.release(r)
@@ -703,7 +732,7 @@ func (r *Renderer) freeTargets(t *viewTargets, sizeOnly bool) {
 	t.blur.free(r)
 	r.Defer(t.shown.Resource())
 	r.Defer(t.airGroup.Resource())
-	t.shown, t.airGroup, t.shownKey = 0, 0, [3]gfx.TextureID{}
+	t.shown, t.airGroup, t.shownKey = 0, 0, [4]gfx.TextureID{}
 	for _, id := range []*gfx.TextureID{&t.msColor, &t.msDepth, &t.hdr, &t.depth, &t.ao, &t.rtRefl, &t.refraction, &t.optical, &t.softDist} {
 		r.Defer(id.Resource())
 		*id = 0
@@ -758,6 +787,8 @@ func (r *Renderer) freeTargets(t *viewTargets, sizeOnly bool) {
 	t.frameGroup, t.uniform = 0, 0
 	t.freeInstanceGroup(r)
 	t.mixed.free(r)
+	t.splatOrder.free(r)
+	t.splatTiles.free(r)
 	t.freeCasterGroups(r)
 	for k := range t.shadowU {
 		r.Defer(t.shadowG[k].Resource())
@@ -840,8 +871,8 @@ func (r *Renderer) internalSize(w, h uint32) (uint32, uint32) {
 }
 
 func internalSizeAtScale(w, h uint32, scale float32) (uint32, uint32) {
-	quarters := uint64(scale * 4)
-	return uint32((uint64(w)*quarters + 3) / 4), uint32((uint64(h)*quarters + 3) / 4)
+	steps := uint64(scale * scaleSteps)
+	return uint32((uint64(w)*steps + scaleSteps - 1) / scaleSteps), uint32((uint64(h)*steps + scaleSteps - 1) / scaleSteps)
 }
 
 func (r *Renderer) postBindings(t *viewTargets, prompt gfx.TextureID) postPassBindings {
@@ -853,11 +884,17 @@ func (r *Renderer) postBindings(t *viewTargets, prompt gfx.TextureID) postPassBi
 	if t.fogVolumes.atlas != 0 {
 		atlas = t.fogVolumes.atlas
 	}
-	puddle := r.shared.white
+	puddle, second, third := r.shared.white, r.shared.white, r.shared.white
 	if t.puddle != nil {
 		puddle = t.puddle.color
+		if m := t.puddle.local[0]; m != nil {
+			second = m.color
+		}
+		if m := t.puddle.local[1]; m != nil {
+			third = m.color
+		}
 	}
-	return postPassBindings{PuddleMap: puddle, FogPages: t.lb.shadowTable, CloudShadeMap: r.cloudShade(), FogAtlas: atlas, SmokeVolume: smoke, LtcTable: r.shared.ltc, Hdr: t.hdr, Bloom: t.bloom[0], PostSampler: r.shared.clampSampler, Prompt: prompt,
+	return postPassBindings{PuddleMap: puddle, PuddleSecond: second, PuddleThird: third, FogPages: t.lb.shadowTable, CloudShadeMap: r.cloudShade(), FogAtlas: atlas, SmokeVolume: smoke, LtcTable: r.shared.ltc, Hdr: t.hdr, Bloom: t.bloom[0], PostSampler: r.shared.clampSampler, Prompt: prompt,
 		AutoExposure: r.shared.white, AirBuffer: r.shared.white, FogDepth: t.depth, FogShadows: r.shared.shadowMap, FogCompare: r.shared.shadowSampler}
 }
 

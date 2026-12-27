@@ -260,6 +260,9 @@ func EncodeCompressedPLY(cloud []Gaussian) ([]byte, error) {
 		var values [gaussianChunk][9]float32
 		var limits [18]float32
 		for j, g := range part {
+			if g.Material != nil {
+				return nil, fmt.Errorf("render: standard compressed PLY cannot store Gaussian surface %d", start+j)
+			}
 			if _, err := g.billboard(); err != nil {
 				return nil, fmt.Errorf("render: splat %d: %w", start+j, err)
 			}

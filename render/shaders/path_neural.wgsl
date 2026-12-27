@@ -41,7 +41,10 @@ fn net_look(px: vec2<i32>) -> array<vec4<f32>, 4> {
     let past = unpack2x16float(path_word(path_at(path_history(false), 6u, px) + 4u));
     let e = path_float(15u);
     let l = max(vec2<f32>(path_luma(light.diffuse), path_luma(light.specular)), vec2<f32>(0.0));
-    let away = clamp(past.y, 0.0, 60000.0);
+    var away = clamp(past.y, 0.0, 60000.0);
+    if s.kind==PATH_GLASS && path_flag(PATH_SPLIT_GLASS) {
+        away=unpack2x16float(path_word(path_at(path_history(false),6u,px)+5u)).y;
+    }
     return array<vec4<f32>, 4>(
         vec4<f32>(e * l / (1.0 + e * l), net_share(l, light.extra, e)),
         vec4<f32>(s.rough, s.n),
@@ -119,7 +122,7 @@ fn net_blend(px: vec2<i32>, level: u32, source: u32, dest: u32) {
     if (any(px >= size)) { return; }
     let here = path_surface(path_at(path_surfaces(false), 3u, px));
     var sum = path_light(path_at(source, 4u, px));
-    if (here.z > 0.0) {
+    if (here.z > 0.0 && here.kind!=PATH_LAMP) {
         let reach = 1 << level;
         let net = net_at(px);
         let mine = unpack4x8snorm(path_net[net]);
@@ -147,7 +150,7 @@ fn net_blend(px: vec2<i32>, level: u32, source: u32, dest: u32) {
                 let s = path_surface(path_at(path_surfaces(false), 3u, c));
                 if (s.z <= 0.0 || s.kind != here.kind) { continue; }
                 let facing = dot(s.n, here.n);
-                let level_part = 1.0 - abs(dot(here.n, path_position(c, s.z, false) - p)) / (0.01 * here.z + 0.002);
+                let level_part = 1.0 - abs(dot(here.n, path_position(c, s.z, false) - p)) / (0.01 * path_scale(here.z, false) + 0.002);
                 if (level_part <= 0.0 || facing <= 0.0) { continue; }
                 var w = vec2<f32>(select(0.5, 0.25, x != 0 && y != 0) * level_part);
                 w.x *= select(pow(facing, 32.0), 0.0, here.kind == PATH_GLASS);

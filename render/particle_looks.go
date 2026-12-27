@@ -119,6 +119,34 @@ func hasExtras(r *Renderer, l *gfx.ParticleLook) bool {
 	return ok && l.Texture != 0
 }
 
+// Raster particles and mirror hits use the same grid and playback flags.
+func particleGrid(r *Renderer, g *gfx.ParticleLook) ([4]float32, uint32) {
+	cols, rows := max(float32(g.Atlas[0]), 1), max(float32(g.Atlas[1]), 1)
+	frames := cols * rows
+	if g.Flipbook.Frames > 0 {
+		frames = min(frames, float32(g.Flipbook.Frames))
+	}
+	var flags uint32
+	if g.Flipbook.Loop {
+		flags |= 1
+	}
+	if g.Flipbook.Blend {
+		flags |= 2
+	}
+	if g.Flipbook.Random {
+		flags |= 4
+	}
+	if _, ok := r.textures[g.Texture]; ok && g.Texture != 0 {
+		flags |= 8
+	}
+	rate := g.Flipbook.Rate
+	if !(rate > 0) || math.IsInf(float64(rate), 0) {
+		rate = 0
+	}
+
+	return [4]float32{cols, rows, frames, rate}, flags
+}
+
 // prepare gives each look of the packet that needs one its record, for
 // the views about to be packed, and uploads the records that changed.
 func (l *particleLooks) prepare(r *Renderer, p *gfx.FramePacket) {
@@ -138,28 +166,7 @@ func (l *particleLooks) prepare(r *Renderer, p *gfx.FramePacket) {
 			continue
 		}
 		var rec [lookFloats * 4]byte
-		cols, rows := max(float32(g.Atlas[0]), 1), max(float32(g.Atlas[1]), 1)
-		frames := cols * rows
-		if g.Flipbook.Frames > 0 {
-			frames = min(frames, float32(g.Flipbook.Frames))
-		}
-		var flags uint32
-		if g.Flipbook.Loop {
-			flags |= 1
-		}
-		if g.Flipbook.Blend {
-			flags |= 2
-		}
-		if g.Flipbook.Random {
-			flags |= 4
-		}
-		if _, ok := r.textures[g.Texture]; ok && g.Texture != 0 {
-			flags |= 8
-		}
-		rate := g.Flipbook.Rate
-		if !(rate > 0) || math.IsInf(float64(rate), 0) {
-			rate = 0
-		}
+		grid, flags := particleGrid(r, g)
 		soft := g.Soft
 		if !(soft > 0) || math.IsInf(float64(soft), 0) {
 			soft = 0
@@ -168,7 +175,7 @@ func (l *particleLooks) prepare(r *Renderer, p *gfx.FramePacket) {
 		if hasHeat(g) {
 			heat = g.Heat
 		}
-		putFloats(rec[:], []float32{cols, rows, frames, rate, float32(flags), soft, heat})
+		putFloats(rec[:], []float32{grid[0], grid[1], grid[2], grid[3], float32(flags), soft, heat})
 		l.data = append(l.data, rec[:]...)
 		l.slots = append(l.slots, uint32(len(l.data)/len(rec)))
 	}

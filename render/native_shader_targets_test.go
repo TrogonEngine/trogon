@@ -15,14 +15,18 @@ import (
 // Compile the renderer's hardware traversal, including the acceleration
 // binding and intersection loop, on hosts without DX12 or Metal.
 func TestNativeRayTargets(t *testing.T) {
-	for _, name := range []string{"rt.wgsl", "reference.wgsl", "caustics_trace.wgsl", "path_trace.wgsl", "pixel_gi.wgsl"} {
+	for _, name := range []string{"rt.wgsl", "reference.wgsl", "reference.wgsl.connect", "reference.wgsl.skin", "caustics_trace.wgsl", "path_trace.wgsl", "pixel_gi.wgsl"} {
 		t.Run(name, func(t *testing.T) {
+			name, connect := strings.CutSuffix(name, ".connect")
+			name, skin := strings.CutSuffix(name, ".skin")
 			text, _ := builtinFile(name)
 			src, err := expand(name, text, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			code, err := preprocess(src.text, func(s string) bool { return s == "NATIVE_RAYS" || s == lightSwitch })
+			code, err := preprocess(src.text, func(s string) bool {
+				return s == "NATIVE_RAYS" || s == lightSwitch || connect && s == "REFERENCE_CONNECT" || skin && s == "REFERENCE_SKIN"
+			})
 			if err != nil {
 				t.Fatal(err)
 			}

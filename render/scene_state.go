@@ -123,7 +123,14 @@ func (s *Scene) replace(p *gfx.FramePacket, edits []int, tracked bool) {
 			s.SetProbe(i, v)
 		}
 	}
+	if syncArray(&q.LightSpectra, p.LightSpectra) {
+		s.version++
+	}
 	if syncArray(&q.GaussianSH, p.GaussianSH) {
+		s.billboardsChanged = true
+		s.version++
+	}
+	if syncArray(&q.GaussianMaterials, p.GaussianMaterials) {
 		s.billboardsChanged = true
 		s.version++
 	}

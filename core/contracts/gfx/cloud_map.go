@@ -121,10 +121,23 @@ func (m *CloudMap) Paint(u, v, radius float32, brush CloudTexel, strength float3
 
 func wrapInt(i, n int) int { return ((i % n) + n) % n }
 
+// CloudResolution controls sampling of the painted sky.
+type CloudResolution uint8
+
+const (
+	// CloudHalf marches one ray per 2x2 block, reprojecting prior frames.
+	CloudHalf CloudResolution = iota
+	// CloudAdaptive fills missing samples on cuts, fast flight and depth edges.
+	CloudAdaptive
+	// CloudFull marches all pixels without temporal reuse.
+	CloudFull
+)
+
 // CloudCover puts a [CloudMap] into the sky. The sun, the moon and the sky
 // light the clouds, and they shade the world below. With a map set the
 // frame's CloudLayer is not drawn.
 type CloudCover struct {
+	Resolution CloudResolution
 	// Map is nil for none. It must not change while a packet uses it.
 	Map *CloudMap
 	// Center is the world's X and Z in the middle of the map, and Size is
@@ -169,6 +182,9 @@ func (c CloudCover) Resolved() CloudCover {
 
 // Validate reports settings that cannot be drawn.
 func (c *CloudCover) Validate() error {
+	if c.Resolution > CloudFull {
+		return errors.New("gfx: invalid cloud resolution")
+	}
 	if c.Map == nil {
 		return nil
 	}

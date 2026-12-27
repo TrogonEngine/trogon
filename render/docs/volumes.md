@@ -42,11 +42,55 @@ A fire of 85x112x72 cells that Blender simulated took 320 kB a frame on disk and
 
 Bricks of 8³ cells live in one buffer that grows up to `Config.VolumeMemory` (256 MB by default). Empty bricks take four bytes and rays skip them. After shadow rendering, a compute pass lights a grid of 24³ points over each volume: the sun, the sky, local lights and other glowing volumes, each dimmed by all the smoke on the way. When a selected point or spot light casts shadows, the grid is refreshed per view using that view’s conventional or virtual shadow maps. Otherwise the grid is reused until lighting or volume data changes. The march through the volumes reads that grid, and takes the shadows of solid objects from the sun's shadow maps.
 
+### Fire lighting on surfaces
+
+The renderer reserves one cluster light per visible emitting volume after authored lights. Spare slots allow a second light for nonuniform flames and live simulations. The GPU projects the 4³ block powers onto the local axes and looks for a valley between two peaks. Each block contributes to one of two luminance centroids along the axis with the strongest separation. A single peak or an exhausted budget gives one light with the full power. A reserved but unused second light has zero power.
+
+Each source has its own smoke transmittance table and traces to the receiving surface for opaque blockers. Reserving both sets of tables costs 1 MiB in the shared lighting buffer for 16 volumes. Smaller features within one block can still merge.
+
+Each 32×32 angular cell can resolve four separate directions. A cell
+shares one result when the optical-depth bounds for all four sub-rays
+stay below 0.025. Each direction stores two radial endpoints and six
+transmittance values, all at eight bits. The endpoints enclose the smoke
+along that ray, concentrating samples on thin obstacles. Interpolation
+uses the actual distance of the receiver. Opaque and alpha-tested
+geometry still use a separate visibility ray.
+
+## Refining light at narrow beams
+
+`render.Config.VolumeLightRefinement` reserves up to 13,824 regions per volume. Zero keeps the 24³ lighting grid. Try `-light-refinement 2048` in the water demo. The lighting pass samples each midpoint, compares it with the interpolated estimate and checks nearby gradients. It assigns space in decreasing order of error, with deterministic ties. Each selected region owns seven extra samples at half spacing, shared along faces and edges. A full budget samples the entire 47³ grid.
+
+The extra allocation covers all 16 volumes. It takes 864 KiB for addresses plus 896 bytes per unit of budget, or 2.59 MiB with a budget of 2,048. A full grid costs 12.66 MiB extra. The stored values correct direct lighting. View, reflection and reference marches all use the correction. Later scattering orders use the coarse grid. A beam that misses both the original nodes and the midpoint probes can still be lost.
+
+## Lighting history for moving smoke
+
+`render.Config.VolumeLightHistory` sets the maximum fraction of light carried from the previous simulation tick. Zero disables history. Try `-light-history 0.8` with the smoke demo. The solver saves the velocity after pressure projection, scaled to one tick in grid coordinates. A separate pass follows this displacement backwards and interpolates the previous lighting. The cache follows the volume handle when the packet order changes. Changes in density, temperature and illumination reduce trust in the old samples. A reset, skipped simulation tick or multiple views disable reuse.
+
+The history stores the base grid before additional scattering. It costs 2.53 MiB for sixteen 24³ grids plus eight bytes per voxel of simulated smoke. Static baked volumes have no motion field. A high weight can soften gradual lighting changes.
+
+## Scattering across smoke volumes
+
+Set `render.Config.VolumeMultipleScattering` for two scattering events from local lights and fire, or `VolumeScatteringOrders` for an explicit budget of 2 through 8. The budget includes direct illumination. Fire uses full extinction on the direct path in this mode. With the option off, the renderer keeps its reduced attenuation approximation. The sun and sky keep their usual lighting model.
+
+Each additional pass gathers the previous order along 32 paired directions in world space. The rays cross gaps between grids and add extinction in overlapping smoke. They stop at opaque and masked casters when the shared [triangle hierarchy](liquids.md#limits) is available. The grid uses the volume anisotropy to weight light toward the camera. Normalization keeps uniform incident illumination independent of anisotropy. Secondary reflection rays reuse the view's result. Only the angular mean feeds later orders, an approximation for strongly directional media.
+
+The pass runs per view with a selected lamp or fire. Two orders add 1.69 MiB on first volume allocation. Three or more add a further 0.84 MiB to alternate sources between dispatches. The renderer always spends the configured number of orders. For example, use `-scattering-orders 4` to gather three times after the direct pass.
+
+Run `go run ./render/cmd/water -scene afterglow -multiple-scattering -out pictures` from the repository root to try it. The flag also applies to the smoke and volume scenes.
+
+## Offline volume paths
+
+Enable `render.ReferenceSettings.VolumePaths`, `film.Job.VolumePaths` or `prism -volume-paths` to sample scattering events along camera rays. Each free flight uses a random optical depth across the combined extinction of all overlapping grids. Empty gaps preserve the remaining depth. The march integrates emission up to the event and weights the continuation by the local scattering albedo. A collision samples direct light with shadowing and chooses a new direction from the local Henyey–Greenstein phase function. Overlapping media use a scattering-weighted mean anisotropy.
+
+Every collision costs one bounce. Dense clouds need more bounces and samples than an absorbing slab. The 48-step interval limit still applies to estimating extinction. Inside glass the integrator keeps the light-grid approximation. Photon paths are unchanged.
+
+For focused light passing through fog, enable [photon beams](caustics.md#beams-in-fog) on the offline caustic settings. Both the usual camera march and volume path tracing use the beam grid.
+
 ## Limits
 
 - Desktop compute only (Vulkan, DX12, Metal). Elsewhere `CreateVolume` returns `gfx.ErrUnsupported`.
 - 16 volumes in a frame; a ray crosses up to 8 at once.
 - GPU emitters on devices with indirect first-instance support draw at the nearest of nine depth boundaries spanning the visible volumes. Widely separated volumes reduce depth precision. Other devices draw the emitter as a whole.
 - Mirrors and portals show volumes. On devices with ten storage buffer bindings per shader stage, the first leg of glossy reflections and each offline path segment also integrate the sparse grids. With fewer bindings, glossy rays omit smoke and reference capture reports `gfx.ErrUnsupported` for scenes with volumes.
-- Traced integration divides the path at box boundaries, shares extinction across all overlapping grids and samples up to 48 times per interval. It accounts for emission and single scattering. The sun uses geometry visibility and the other sources use the volume light grid. The offline capture includes these contributions in the indirect pass. Volume scattering does not generate new path directions or affect photon tracing.
-- Light inside is on a coarse grid: a sharp shadow edge within smoke is soft.
+- The default traced integration divides the path at box boundaries, shares extinction across all overlapping grids and samples up to 48 times per interval. It accounts for emission and single scattering plus the optional extra orders in the light grid. The sun uses geometry visibility and the other sources use the volume light grid. The offline capture includes these contributions in the indirect pass.
+- The spacing of the lighting samples limits how sharp a shadow can be within smoke.

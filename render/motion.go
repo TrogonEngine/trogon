@@ -20,6 +20,7 @@ type motionPose struct {
 	lod            uint8
 	palette, morph uint32
 	record         uint32
+	owner          uint16
 }
 
 // Only tagged solid, masked and blended parts enter this stream. Keep the main instance stride,
@@ -39,13 +40,49 @@ type motionStream struct {
 	joints, weights motionStorage
 	skin            gfx.BindGroupID
 	shapes          map[gfx.MeshID]gfx.BindGroupID
+	owners          [2048]bool
+	nextOwner       uint16
+}
+
+// Per-pixel indirect illumination also needs previous poses when the
+// final image uses no temporal antialiasing.
+func (r *Renderer) objectMotion() bool {
+	return r.temporal() || r.cfg.PixelGI && !r.cfg.DisableRayTracing
 }
 
 func (s *motionStream) begin() {
+	s.nextOwner = 0
 	clear(s.next)
 	s.batches = s.batches[:0]
 	s.blended = s.blended[:0]
 	s.data = s.data[:0]
+}
+
+// Allocate exact half-float integers for the opaque motion target. Hold
+// last frame's IDs until reprojection is complete. Saturation disables
+// reuse for excess objects instead of aliasing one of their neighbours.
+func (s *motionStream) owner(previous uint16) uint16 {
+	const overflow = 2048
+	if previous > 0 && previous < overflow {
+		return previous
+	}
+	if s.nextOwner == 0 {
+		clear(s.owners[:])
+		for _, pose := range s.last {
+			if pose.owner < overflow {
+				s.owners[pose.owner] = true
+			}
+		}
+		s.nextOwner = 1
+	}
+	for s.nextOwner < overflow && s.owners[s.nextOwner] {
+		s.nextOwner++
+	}
+	id := s.nextOwner
+	if id < overflow {
+		s.nextOwner++
+	}
+	return id
 }
 
 func (s *motionStream) finish(ok bool) {
@@ -90,8 +127,12 @@ func (s *motionStream) add(r *Renderer, p *gfx.FramePacket, in *gfx.Instance, lo
 	if _, ok := s.next[in.MotionID]; ok {
 		return fmt.Errorf("render: duplicate motion ID %d", in.MotionID)
 	}
-	s.next[in.MotionID] = motionPose{record: uint32(len(s.data) / motionStride), blended: mat.blend, bend: mat.wind, model: in.Transform, mesh: in.Mesh, submesh: in.Submesh, lod: lod, palette: palette, morph: shape}
 	prev := s.last[in.MotionID]
+	var owner uint16
+	if r.cfg.PixelGI && !mat.blend {
+		owner = s.owner(prev.owner)
+	}
+	s.next[in.MotionID] = motionPose{record: uint32(len(s.data) / motionStride), blended: mat.blend, bend: mat.wind, model: in.Transform, mesh: in.Mesh, submesh: in.Submesh, lod: lod, palette: palette, morph: shape, owner: owner}
 	valid := prev.blended == mat.blend && prev.bend == mat.wind && prev.mesh == in.Mesh && prev.submesh == in.Submesh && prev.lod == lod
 	if m.snapshots(r) {
 		if err := s.snapshots.track(r, in.Mesh, m); err != nil {
@@ -106,6 +147,8 @@ func (s *motionStream) add(r *Renderer, p *gfx.FramePacket, in *gfx.Instance, lo
 	s.data = append(s.data, current...)
 	s.data = append(s.data, make([]byte, 64)...)
 	record := s.data[len(s.data)-motionStride:]
+	// Only alpha affects coverage in this draw. The red lane is free.
+	putF32(record[64:], float32(max(owner, 1)))
 	if m.joints != 0 {
 		if err := s.joints.skin(p, r.animation.gpu, record, palette, prev, valid); err != nil {
 			return err
@@ -248,7 +291,7 @@ func (r *Renderer) drawMotion(ctx *gfx.PassContext, t *viewTargets) (bool, error
 func (r *Renderer) drawMotionPass(ctx *gfx.PassContext, t *viewTargets, target gfx.TextureID, weighted bool, solids, blended []batch, runs []particleMotionRun) (bool, error) {
 	c := ctx.Cmds
 	c.BeginPass(gfx.RenderPassDesc{Label: "motion.parts", Width: t.w, Height: t.h, Color: gfx.ColorAttachment{Target: target, Load: gfx.LoadClear}, HasDepth: true, Depth: gfx.DepthAttachment{Target: t.depth, Load: gfx.LoadKeep}})
-	if !weighted && t.role != roleScene && (target == t.taa.velocity || target == t.taa.base || target == t.taa.layers.solid) && len(r.portals.of(ctx.ViewIndex)) > 0 {
+	if !weighted && (target == t.taa.velocity || target == t.taa.base || target == t.taa.layers.solid) && len(r.portals.of(ctx.ViewIndex)) > 0 {
 		key := motionKey()
 		key.Shader = portalMotionShader
 		if err := r.encodePortals(ctx, key); err != nil {

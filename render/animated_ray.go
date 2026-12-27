@@ -394,6 +394,9 @@ func (r *Renderer) uploadBLAS() error {
 			s.dirty = true
 		}
 		if (s.dirty || i == 0 && s.nodesStale) && b.prefix != 0 {
+			// The rigid prefix contains the first pose of each animated
+			// cut. A fresh upload must be followed by a new GPU refit.
+			r.displaced.refitEpoch++
 			data := make([]byte, b.prefix)
 			for _, m := range s.meshes {
 				if i == 0 {

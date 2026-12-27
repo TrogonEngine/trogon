@@ -15,6 +15,7 @@ struct MotionOut {
     @location(1) uv: vec2<f32>,
     @location(2) alpha: f32,
     @location(3) @interpolate(flat) fade: f32,
+    @location(5) @interpolate(flat) owner: f32,
 #ifdef TROGON_VERTEX_EXTRA
 #ifndef MORPHED
     @location(4) uv1: vec2<f32>,
@@ -66,6 +67,12 @@ struct MotionOut {
     v.clip=clip_position(in);
     let old_world = model_of(before)*vec4<f32>(before.pos,1.0);
     var old_place = prior_wind_position(old_world,before.pos.y,before.uv.y,material.wind_bend);
+#ifdef TROGON_IMPOSTOR
+    if picture_pivot.w>0.0 {
+        let anchor=model_of(before)*picture_pivot;
+        old_place=old_world+(prior_wind_position(anchor,1.0,1.0,picture_bend)-anchor);
+    }
+#endif
     if (material.push.x > 0.0 && frame.grass_info.z != 0u) {
         old_place += vec4<f32>(grass_lean(grass_at(old_world.xyz,model_of(before)[3].y,frame.grass_prior,true),before.pos.y*length(model_of(before)[1].xyz)),0.0);
     }
@@ -79,6 +86,7 @@ struct MotionOut {
 #endif
 #endif
     v.fade=in.fade;
+    v.owner=raw.color.r;
 #ifdef TROGON_IMPOSTOR
     v.picture_a=picture_a;
     v.picture_b=picture_b;
@@ -107,7 +115,7 @@ struct MotionOut {
     if (material.alpha.z>0.5 && alpha<material.alpha.x) || cell_hidden(v.clip.xy,v.fade) {discard;}
     // Very faint coverage leaves the opaque surface in control.
     if (material.alpha.z<0.0 && alpha<0.25) {discard;}
-    let tag = select(1.0,clamp(sqrt(v.clip.z),0.0001,0.999),material.alpha.z<0.0);
+    let tag = select(v.owner,clamp(sqrt(v.clip.z),0.0001,0.999),material.alpha.z<0.0);
 #ifdef WEIGHTED_MOTION
     let coverage = clamp(alpha,0.0,1.0);
     let density = -log(max(1.0-coverage,0.00001));

@@ -56,7 +56,7 @@ if err != nil {
 defer stream.Close()
 ```
 
-The directory contains error bounds, material ordinals, sizes and checksums. The reader verifies the directory first and each payload on demand. One worker reads up to four outstanding detail pages in this example. A stale read can finish after camera travel. The streamer discards its result if no longer requested. Closing waits for an active read. A zero decode limit uses synchronous reads.
+The directory contains error bounds, material ordinals, sizes and checksums. The reader verifies the directory first and each payload on demand. In this example one worker reads details with up to four outstanding pages. Set `ParallelReads` up to `DecodeAhead` for a concurrent loader. The scheduler starts at one lane, increases after batches below 4 ms, and halves concurrency above 16 ms. It selects the next reads in current priority order and drops stale results. A stale read can finish after camera travel. The streamer discards its result if no longer requested. Closing waits for an active read. A zero decode limit uses synchronous reads.
 
 `GPURequests` requires the built-in passes, desktop compute and asynchronous readback on Vulkan, DirectX 12 or Metal. The first frame draws the roots. Compute passes project conservative page bounds against the last submitted depth pyramid across all active views. One pending readback returns four bytes per page. Continue ticking while `FeedbackPending` or `Pending` is nonzero. Stable geometry and camera data stop new requests. The engine enables this path for eligible scene meshes. If the viewport or placement count later exceeds device limits, the stream switches to CPU projection.
 
@@ -102,12 +102,37 @@ if loadErr != nil {
 return r.Render(packet)
 ```
 
-All roots load synchronously during `New`. Each frame ranks possible refinements by the largest projected error across the packet's views. A refinement reserves all children plus their ancestors. A group that would exceed the slot limit stays coarse and increments `Stats.Limited`. Completed but currently unused pages stay cached until space is needed. Moving a camera can cancel an obsolete partial transfer.
+By default all roots load synchronously during `New`. Set `RootProxy` to a borrowed whole-mesh handle with a positive `DecodeAhead` and optional `ProxyMaterial` to defer them. The proxy stays visible until all roots finish and the caller retains ownership. Each frame ranks possible refinements by the largest projected error across the packet's views. A refinement reserves all children plus their ancestors. A group that would exceed the slot limit stays coarse and increments `Stats.Limited`. Completed but currently unused pages stay cached until space is needed. Moving a camera can cancel an obsolete partial transfer.
 
 `Append` spends its byte budget on staged writes to vertex, index and packed morph buffers, rounded down to a multiple of four. On a read or upload error, the packet still includes a complete drawable surface. A later call can retry. Submit each packet before calling `Append` again, since eviction retires old mesh handles.
 
+## Smooth refinement
+
+Set `TransitionFrames` on a rigid hierarchy or archive configuration, or
+`GeometryTransitionFrames` on the scene plugin. Siblings follow the inverse
+collapse map together. Open outer edges stay pinned. A cold shader keeps
+the parent visible and `Stats.Transitioning` requests another frame. The
+loader reserves an extra morph channel. Skinning, authored morphs, custom
+loaders without collapse data and reverse transitions use immediate swaps.
+The transition uses position deltas, so shading attributes may change at
+the handoff.
+
+Rebake archives after changing formats. The object shares one 16-bit
+lattice across all pages and transition targets. Normal and tangent channels
+use signed normalized 16-bit components. UVs, colour and skin weights stay
+full precision. Pages up to 65,536 vertices store two-byte indices.
+
+Use `SetUpcomingViews` on a stream or scene plugin before a camera cut.
+The plugin also preloads virtual tiles. Supply reverse-Z perspective views
+and clear the list once the new view has supplied depth. These cameras never
+add render passes. An optional `scenerender.Config.SharedUploadBytes` ranks
+requests by projected error or visible texel gain per byte and increases
+priority with wait time. Allow at least 135,200 bytes. It counts mesh and
+atlas payloads. Initial root and atlas allocation and page table writes are
+separate.
+
 ## Limits and verification
 
-Each vertex costs 48 bytes or 72 with UV1 and color. Skinning adds 32 bytes. Each index costs four bytes. The partitioner reserves space for each target and the streamer charges the actual packed delta bytes. The resident payload bound is `Slots × PageBytes`. It excludes staging, CPU mesh data, auxiliary ray tracing or meshlet buffers, and resources waiting for in-flight draws to finish. Mesh decoding, validation and buffer allocation time are outside the byte budget. `UploadTime` checks a soft deadline between writes of at most 64 KiB. A driver call may overrun it. `Denied` counts pages held back when a complete sibling group cannot fit in shared GPU headroom. Source cracks and UV distortion require asset fixes.
+Each vertex costs 48 bytes or 72 with UV1 and color. Skinning adds 32 bytes. Each index costs four bytes. The partitioner reserves space for each target and the streamer charges the actual packed delta bytes. The resident payload bound is `Slots × PageBytes`. It excludes staging, CPU mesh data, auxiliary ray tracing or meshlet buffers, and resources waiting for in-flight draws to finish. Set `WorkingSetBytes` for a stricter reservation. Each live or retired slot reserves its payload, a worst-case portable ray record and two nodes per triangle, plus any `AuxiliaryBytes` you specify per page. Retired slots stay charged through deferred buffer release. Staging reserves two pages plus three per decode lane including queued results. Device headroom remains a separate limit. Driver-private scratch and allocations outside this stream still require a margin. Mesh decoding, validation and buffer allocation time are outside the byte budget. `UploadTime` checks a soft deadline between writes of at most 64 KiB. A driver call may overrun it. `Denied` counts pages held back when a complete sibling group cannot fit in shared GPU headroom. Source cracks and UV distortion require asset fixes.
 
 Run `go test ./geometrypages` in the render module. The automatic partitioning tests verify original triangle coverage, matched borders, UV and tangent preservation, and rendered material coverage at mixed detail levels. The rendered sibling-swap test checks readback before and after the second half of a surface arrives. Use `GOD3_GFX_BACKEND=vulkan go test ./geometrypages -count=1` to run it with Vulkan.

@@ -172,7 +172,8 @@ func (w *world) visibility(o, d mgl32.Vec3, limit float32, skip int, channels ui
 	for range maxLayers {
 		h := w.closestForLight(o, d, near, limit, skip, true, channels)
 		if h.index < 0 {
-			return visibility
+			_, tr := w.mediumSegment(o, d, limit)
+			return visibility * tr
 		}
 		if h.alpha >= 1 {
 			return 0
@@ -319,6 +320,15 @@ func (s *Scene) trace(o, d mgl32.Vec3, ray uint32) mgl32.Vec3 {
 		i := -1
 		for range maxLayers {
 			h := w.closest(o, d, near, math.MaxFloat32, skip, false)
+			if len(w.media) > 0 {
+				end := h.distance
+				if h.index < 0 {
+					end = math.MaxFloat32
+				}
+				scatter, tr := w.mediumSegment(o.Add(d.Mul(near)), d, end-near)
+				sum = sum.Add(product(throughput, scatter).Mul(remaining))
+				throughput = throughput.Mul(tr)
+			}
 			if h.index < 0 {
 				if w.sky.gain != 0 {
 					sum = sum.Add(product(throughput, w.sky.radiance(d)).Mul(remaining))

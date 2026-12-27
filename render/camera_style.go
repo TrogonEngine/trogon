@@ -211,7 +211,7 @@ func (r *Renderer) prepareStyle(v *gfx.View, t *viewTargets) error {
 	s.paint, s.ink, s.print = paints(p), inks(p), prints(p)
 
 	// Upscalers want the picture at the scene's size.
-	low := r.fsr() || r.fidelity != nil
+	low := r.fsr() || r.fidelity != nil && !r.adapter.SceneLinear
 	w, h, bw, bh := t.nativeW, t.nativeH, t.nativeBW, t.nativeBH
 	if low {
 		w, h, bw, bh = t.w, t.h, t.bw, t.bh

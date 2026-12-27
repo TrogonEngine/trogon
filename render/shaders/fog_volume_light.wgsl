@@ -5,6 +5,8 @@
 #include "post_pass.wgsl"
 #include "fullscreen.wgsl"
 #include "weather_fog.wgsl"
+fn visibility_word(i: u32) -> vec4<f32> { return smoke_volume[i]; }
+#include "fog_visibility.wgsl"
 #include "fog.wgsl"
 
 @vertex
@@ -19,6 +21,19 @@ fn cell_dir(uv: vec2<f32>) -> vec3<f32> {
 
 fn cell_phase(mu: f32, g: f32) -> f32 {
     return (1.0 - g * g) / pow(max(0.01, 1.0 + g * g - 2.0 * g * mu), 1.5);
+}
+
+// A cell can straddle a cone even if its centre lies just outside.
+fn fog_lamp_changed(p:vec3<f32>, radius:f32) -> bool {
+    for(var i=0u;i<u32(frame.fog_shift.w);i++){
+        let bound=frame.fog_changes[2u*i];
+        let offset=p-bound.xyz;
+        let distance=length(offset);
+        if distance>bound.w+radius {continue;}
+        let cone=frame.fog_changes[2u*i+1u];
+        if cone.w<0.0 || dot(offset,cone.xyz)+radius>=distance*cone.w {return true;}
+    }
+    return false;
 }
 
 // What a cell scatters toward the camera per metre, and its extinction.
@@ -39,12 +54,15 @@ fn fs_light(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         let z = -(frame.view * vec4<f32>(p, 1.0)).z;
         let g = frame.fog_ambient.w;
         var light = frame.fog_ambient.rgb;
+        let occluders=u32(frame.fog_prior_eye.w);
+        if (occluders&1u)!=0u { light*=fog_sky_visibility(p); }
         let half_step = dir * (0.25 * (far - near));
         // A quarter: the phase is 1 on average, and colours are pi times
         // less than the light that arrives.
         if (any(frame.sun_color.rgb > vec3<f32>(0.0))) {
             var seen = cloud_visibility(p);
             if (frame.sun_dir.w > 0.5) { seen *= fog_visibility(p, z, half_step, true); }
+            else if (occluders&2u)!=0u { seen *= fog_open(p,-frame.sun_dir.xyz); }
             light += frame.sun_color.rgb * (0.25 * seen * cell_phase(dot(dir, -frame.sun_dir.xyz), g));
         }
 #ifdef TROGON_LIGHT_EXTRAS
@@ -59,7 +77,8 @@ fn fs_light(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         // Where this cell's centre was in the last frame's grid.
         let p = frame.camera_pos.xyz + cell_dir((cell + 0.5) / FOG_CELLS) * fog_edge(slice + 0.5);
         let clip = frame.fog_prior * vec4<f32>(p, 1.0);
-        if (clip.w > 0.0) {
+        let pad = fog_edge(slice+1.0)-fog_edge(slice)+0.02*length(p-frame.camera_pos.xyz);
+        if (clip.w > 0.0 && !fog_lamp_changed(p,pad)) {
             let uv = vec2<f32>(0.5, -0.5) * clip.xy / clip.w + 0.5;
             let s = fog_slice(length(p - frame.fog_prior_eye.xyz)) - 0.5;
             if (all(uv >= vec2<f32>(0.0)) && all(uv <= vec2<f32>(1.0)) && s > -0.5 && s < FOG_SLICES - 0.5) {

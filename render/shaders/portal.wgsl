@@ -12,6 +12,10 @@ struct PortalIn {
     @location(4) tint: vec4<f32>,     // w the mip level of the blur
     @location(5) fallback: vec4<f32>, // w reflectance seen face on
     @location(7) extent: vec4<f32>,
+    @location(10) old_x: vec4<f32>,
+    @location(11) old_y: vec4<f32>,
+    @location(12) old_w: vec4<f32>,
+    @location(13) old_plane: vec4<f32>,
     @location(8) inverse_z: vec4<f32>,
     @location(9) inverse_w: vec4<f32>,
     @location(6) used: vec4<f32>,     // xy the part of the texture drawn, z 1 to flip x, w how much of the view shows
@@ -31,6 +35,10 @@ struct PortalOut {
     @location(10) @interpolate(flat) inverse_z: vec4<f32>,
     @location(11) @interpolate(flat) inverse_w: vec4<f32>,
     @location(8) @interpolate(flat) bend: f32,
+    @location(12) @interpolate(flat) old_x: vec4<f32>,
+    @location(13) @interpolate(flat) old_y: vec4<f32>,
+    @location(14) @interpolate(flat) old_w: vec4<f32>,
+    @location(15) @interpolate(flat) old_plane: vec4<f32>,
 };
 
 @vertex
@@ -43,7 +51,12 @@ fn vs_main(@builtin(vertex_index) i: u32, in: PortalIn) -> PortalOut {
     out.clip = frame.view_proj * vec4<f32>(out.world, 1.0);
     // Someone walking through an opening gets closer to it than the near
     // plane, which must not cut a hole in it.
-    out.clip.z = min(out.clip.z, out.clip.w * 0.99999);
+    // Keep the plane's true depth behind the eye. A negative clamped
+    // depth there would interpolate across the visible part of the pane
+    // and clip it against the far plane at grazing angles.
+    if out.clip.w > 0.0 {
+        out.clip.z = min(out.clip.z, out.clip.w * 0.99999);
+    }
     out.right = in.right;
     out.up = in.up;
     out.rect = in.rect;
@@ -52,6 +65,10 @@ fn vs_main(@builtin(vertex_index) i: u32, in: PortalIn) -> PortalOut {
     out.used = in.used;
     out.bend = in.centre.w;
     out.extent=in.extent;
+    out.old_x=in.old_x;
+    out.old_y=in.old_y;
+    out.old_w=in.old_w;
+    out.old_plane=in.old_plane;
     out.inverse_z=in.inverse_z;
     out.inverse_w=in.inverse_w;
     return out;
@@ -77,44 +94,72 @@ fn subject_distance(in:PortalOut,uv:vec2<f32>)->f32{
 
 @fragment
 fn fs_motion(in:PortalOut)->@location(0) vec4<f32>{
-    if in.used.z<0.5 || in.used.w<=0.0 || (in.right.w>0.5 && dot(in.at,in.at)>1.0){discard;}
+    if in.used.w<=0.0 || (in.right.w>0.5 && dot(in.at,in.at)>1.0){discard;}
+    let reset=vec4<f32>(0,0,0,-1);
+    if in.extent.w==0.0 || abs(in.old_plane.z)<1e-7 {return reset;}
     let root=in.clip.xy*frame.viewport.zw;
     let local=(root-in.rect.xy)*in.rect.zw;
-    let uv=vec2<f32>(1.0-local.x,local.y);
-    let plane=frame.motion_previous*vec4<f32>(in.world,1.0);
-    let tag=plane.z/max(plane.w,1e-5);
+    let flip=select(1.0,-1.0,in.used.z>0.5);
+    let scale=in.rect.zw*vec2<f32>(flip,1.0);
+    let uv=vec2<f32>(select(local.x,1.0-local.x,flip<0.0),local.y);
+    let pixel=portal_pixel(in,uv);
+    var mv=vec4<f32>(0.0);
     if in.extent.z>0.0 {
-        let mv=textureLoad(portal_motion,portal_pixel(in,uv),0);
-        if mv.w<0.0 {return vec4<f32>(0,0,0,-1);}
-        if mv.w>0.0 {return vec4<f32>(mv.xy*vec2<f32>(-1,1)/in.rect.zw,tag,1.0);}
+        mv=textureLoad(portal_motion,pixel,0);
+        if mv.w<0.0 {return reset;}
     }
-    let xy=root*vec2<f32>(2,-2)+vec2<f32>(-1,1);
-    let q=frame.inv_proj*vec4<f32>(xy,0.5,1.0);
-    let view=q.xyz*(subject_distance(in,uv)/max(-q.z,1e-6));
-    let world=frame.camera_pos.xyz+(vec4<f32>(view,0)*frame.view).xyz;
-    let prev=frame.motion_previous*vec4<f32>(world,1.0);
-    if prev.w<=0.0 {return vec4<f32>(0,0,0,-1);}
-    return vec4<f32>(prev.xy/prev.w-(xy-frame.temporal_jitter.xy),tag,1.0);
+    var delta=mv.xy;
+    if mv.w==0.0 {
+        // The depth belongs to the subject, in the cropped oblique view.
+        // Undo its jitter before comparing the two stable projections.
+        let xy=uv*vec2<f32>(2,-2)+vec2<f32>(-1,1)-frame.temporal_jitter.xy*scale;
+        let p=vec4<f32>(xy,textureLoad(portal_depth,pixel,0),1.0);
+        let w=dot(in.old_w,p);
+        if w<=0.0 {return reset;}
+        delta=vec2<f32>(dot(in.old_x,p),dot(in.old_y,p))/w-xy;
+    }
+    let offset=delta/scale;
+    let prev=root*vec2<f32>(2,-2)+vec2<f32>(-1,1)-frame.temporal_jitter.xy+offset;
+    let tag=-(dot(in.old_plane.xy,prev)+in.old_plane.w)/in.old_plane.z;
+    if tag<=0.0 {return reset;}
+    return vec4<f32>(offset,min(tag,1.0),1.0);
+}
+
+// Both colour and focus must sample the same point on a bent pane.
+fn portal_uv(in:PortalOut)->vec2<f32>{
+    let metres=in.at*vec2<f32>(length(in.right.xyz),-length(in.up.xyz))*in.up.w;
+    let bend=textureSample(portal_bend,portal_repeat,metres).xy*2.0-vec2<f32>(1.0);
+    var uv=in.clip.xy*frame.viewport.zw;
+    if in.bend>0.0 {
+        let here=frame.view_proj*vec4<f32>(in.world,1.0);
+        let offset=normalize(in.right.xyz)*bend.x+normalize(in.up.xyz)*bend.y;
+        let moved=frame.view_proj*vec4<f32>(in.world+offset*in.bend,1.0);
+        uv+=(moved.xy/max(moved.w,1e-4)-here.xy/max(here.w,1e-4))*vec2<f32>(0.5,-0.5);
+    }
+    uv=clamp((uv-in.rect.xy)*in.rect.zw,vec2<f32>(0.0),vec2<f32>(1.0));
+    if in.used.z>0.5 {uv.x=1.0-uv.x;}
+    return uv;
+}
+
+@fragment
+fn fs_subject(in:PortalOut)->@location(0) vec2<f32>{
+    let uv=portal_uv(in);
+    if in.used.w<=0.0 || (in.right.w>0.5 && dot(in.at,in.at)>1.0) {discard;}
+    if textureDimensions(portal_focus).x>1u {
+        let nested=textureLoad(portal_focus,portal_pixel(in,uv),0).x;
+        if nested>0.0 {return vec2<f32>(nested,0.0);}
+    }
+    return vec2<f32>(clamp(subject_distance(in,uv),0.0001,65504.0),0.0);
 }
 
 @fragment
 fn fs_main(in: PortalOut) -> @location(0) vec4<f32> {
-    let across = normalize(in.right.xyz);
-    let upward = normalize(in.up.xyz);
-    let metres = in.at * vec2<f32>(length(in.right.xyz), -length(in.up.xyz)) * in.up.w;
-    let bend = textureSample(portal_bend, portal_repeat, metres).xy * 2.0 - vec2<f32>(1.0);
+    let across=normalize(in.right.xyz);
+    let upward=normalize(in.up.xyz);
+    var uv=portal_uv(in);
     if (in.right.w > 0.5 && dot(in.at, in.at) > 1.0) { discard; }
     var shown = in.fallback.rgb;
     if (in.used.w > 0.0) {
-        var uv = in.clip.xy * frame.viewport.zw;
-        if (in.bend > 0.0) {
-            // Where the image of a point moves when the surface tilts.
-            let here = frame.view_proj * vec4<f32>(in.world, 1.0);
-            let moved = frame.view_proj * vec4<f32>(in.world + (across * bend.x + upward * bend.y) * in.bend, 1.0);
-            uv += (moved.xy / max(moved.w, 1e-4) - here.xy / max(here.w, 1e-4)) * vec2<f32>(0.5, -0.5);
-        }
-        uv = clamp((uv - in.rect.xy) * in.rect.zw, vec2<f32>(0.0), vec2<f32>(1.0));
-        if (in.used.z > 0.5) { uv.x = 1.0 - uv.x; }
         var blur=in.tint.w;
         if blur>0.0 {
             let distance=subject_distance(in,uv);

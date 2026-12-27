@@ -23,6 +23,9 @@ fn vs_main(@builtin(vertex_index) i: u32, @location(0) slab: vec4<u32>, @locatio
 }
 
 #include "plume_lit.wgsl"
+#ifdef EFFECT_GUIDE
+#include "plume_motion.wgsl"
+#endif
 
 // The scene's shadow on a point in the air, from one filtered comparison.
 fn plume_sunlit(p: vec3<f32>, away: f32) -> f32 {
@@ -79,6 +82,9 @@ fn fs_main(in: PlumeOut) -> @location(0) vec4<f32> {
     var thru = 1.0;
     var color = vec3<f32>(0.0);
     var reach = 0.0; // distance, weighted by what is seen there
+#ifdef EFFECT_GUIDE
+    var prior=vec4<f32>(0.0);
+#endif
     for (var n = 0; n < 200 && t < end && thru > 0.004; n++) {
         // The step is a cell of the finest volume here, and grows behind smoke.
         var stride = 1e6;
@@ -115,7 +121,19 @@ fn fs_main(in: PlumeOut) -> @location(0) vec4<f32> {
             skip = 0.0;
             let e = plume_extinction(i, v.value);
             extinction += e;
-            light += plume_glow(i, v.value);
+            let glow=plume_glow(i,v.value);
+            light += glow;
+#ifdef EFFECT_GUIDE
+            // Pure emission can be visible even at zero extinction.
+            let importance=thru*stride*(e+dot(glow,scene_luma()));
+            var old=p;
+            let size=plumes.items[i].bricks.w;
+            if importance>0.0 && size>1u && plumes.items[i].motion.x!=0u {
+                let delta=plume_motion(i,clamp(c,vec3<f32>(0.0),vec3<f32>(f32(size-1u))));
+                old=plume_place(i,c-delta);
+            }
+            prior+=vec4<f32>(old,1.0)*importance;
+#endif
             let scatter = plumes.items[i].range.x * v.value.x;
             if (scatter * stride < 1e-4) { continue; }
             let lit = plume_lit(i, c);
@@ -149,5 +167,14 @@ fn fs_main(in: PlumeOut) -> @location(0) vec4<f32> {
         let mist = fog_cover(dir, reach / max(cover, 1e-4));
         color = mix(color, fog_light(dir) * cover, mist);
     }
+#ifdef EFFECT_GUIDE
+    let energy=max(dot(color,scene_luma()),0.0);
+    let weight=max(cover,energy/(1.0+energy));
+    let clip=frame.motion_previous*prior;
+    let now=in.clip.xy*frame.viewport.zw*vec2<f32>(2.0,-2.0)+vec2<f32>(-1.0,1.0)-frame.temporal_jitter.xy;
+    if clip.w<=0.0 {return vec4<f32>(0.0,0.0,-weight,weight);}
+    return vec4<f32>((clip.xy/clip.w-now)*weight,log2(1.0+energy)*weight,weight);
+#else
     return vec4<f32>(color, cover);
+#endif
 }

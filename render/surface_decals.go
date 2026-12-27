@@ -270,7 +270,8 @@ func (s *surfaceState) receiver(r *Renderer, m *material) (gfx.BindGroupID, erro
 	if id := s.groups[m.uniform]; id != 0 {
 		return id, nil
 	}
-	entries := append(m.maps.entries(), s.atlas.entries()...)
+	maps := r.neural.bindings(m.maps, r.neural.atlas)
+	entries := append(maps.entries(), s.atlas.entries()...)
 	id, err := r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "decals.receiver", Layout: s.layout, Entries: entries})
 	if err != nil {
 		return 0, err

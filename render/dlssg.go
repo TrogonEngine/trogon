@@ -65,16 +65,24 @@ func (v *fidelityView) generation() temporalsr.FrameGeneration {
 	return g
 }
 
-func (g dlssGenerator) record(v *fidelityView, c *gfx.CommandList) {
+func (g dlssGenerator) record(r *Renderer, v *fidelityView, c *gfx.CommandList) {
 	// Record every real frame including resets. Only expose a midpoint for a
 	// continuous pair. A second storage pass orders reads after the SR write.
 	c.Native(gfx.NativeCompute{Backend: gfx.BackendVulkan, Storage: []gfx.TextureID{v.images[3], v.images[1], v.images[2], v.images[4]},
 		Record: func(_, _, cmd uintptr, images []uintptr) error {
+			if r.generationLost {
+				return nil
+			} // another view in this submission
 			f := v.generation()
 			f.Command = uint64(cmd)
 			f.Images = [5]uint64{uint64(images[0]), uint64(images[1]), uint64(images[2]), uint64(images[0]), uint64(images[3])}
 			err := g.Generate(&f)
 			v.genState = f.State
+			// The preceding SR dispatch is complete. Retain the native
+			// generation context until normal fence-safe view retirement.
+			if err != nil && r.declineGeneration(err) {
+				return nil
+			}
 			v.failed = err != nil
 			return err
 		},

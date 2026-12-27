@@ -27,6 +27,7 @@ type coefficients = [4][3]float32
 // Grid is owned by one updater. Published volumes remain immutable even if
 // rendering an earlier frame overlaps the next update.
 type Grid struct {
+	regions       []Region
 	base          []coefficients
 	current       *gfx.IrradianceVolume
 	dirs          []mgl32.Vec3

@@ -11,8 +11,8 @@ import (
 // so a replay, another player and a second view see the same.
 //
 // It draws a branching bolt, lights the clouds around From from inside, and
-// lights the scene and its fog with shadows, in place of the moon while it
-// is the brighter of the two.
+// lights the scene and its fog alongside the sun and moon. A flash
+// requests its own local shadow subject to the view's shadow budget.
 type Strike struct {
 	// From is in the cloud and To where it hits, the ground or another cloud.
 	From, To mgl32.Vec3

@@ -18,6 +18,7 @@
 #include "pixel_gi_sample.wgsl"
 #include "character.wgsl"
 #include "fog.wgsl"
+#include "fog_reflection.wgsl"
 #ifdef SURFACE_BUFFER
 #include "surface_buffer.wgsl"
 #endif
@@ -28,6 +29,16 @@
 
 fn surface_fog(clear: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     var rgb = clear;
+    if frame.reflected_air.w>0.0 && frame.fog_plane.y>0.0 {
+        let start=frame.camera_pos.xyz;
+        let segment=world-start;
+        let size=length(segment);
+        let dir=segment/max(1e-6,size);
+        let normal=frame.fog_plane.xyz;
+        let enter=clamp((frame.fog_plane.w-dot(normal,start))/max(1e-6,dot(normal,dir)),0.0,size);
+        let medium=fog_on_ray(start+dir*enter,dir,size-enter);
+        rgb=rgb*(1.0-medium.a)+medium.rgb;
+    }
 #ifdef TROGON_LIGHT_EXTRAS
     if (material.alpha.z < 0.0) { rgb = in_air(rgb, 1.0, world); }
 #endif
@@ -67,12 +78,23 @@ fn fs_main(in: LitOut) ->
 #ifdef TROGON_LIGHT_EXTRAS
     surface_unshared = in.unshared;
 #endif
+#ifdef NEURAL_QUAD
+    neural_position=vec2<u32>(in.clip.xy);
+#endif
     // @surface_uv
 #ifdef TROGON_IMPOSTOR
     let base_tex=picture_sample(base_color_tex,in.picture_a,in.picture_b,in.picture_mix);
     let mr_tex=picture_sample(metal_rough_tex,in.picture_a,in.picture_b,in.picture_mix);
     let normal_texel=picture_normal(in.picture_a,in.picture_b,in.picture_mix,in.picture_spin);
-    let occ_tex=mr_tex;
+    let scale=vec4<f32>(select(1.0,0.5,material.transmission.w<0.0),1.0,select(1.0,0.5,material.transmission.w<0.0),1.0);
+    let horizon=picture_sample(occlusion_tex,in.picture_a*scale,in.picture_b*scale,in.picture_mix);
+    var leaf_tint=vec3<f32>(0.0);
+    if material.transmission.w<0.0 {
+        let shift=vec4<f32>(0.5,0.0,0.5,0.0);
+        leaf_tint=picture_sample(occlusion_tex,in.picture_a*scale+shift,in.picture_b*scale+shift,in.picture_mix).rgb;
+    }
+    let visibility=mr_tex.a+dot(horizon-vec4<f32>(mr_tex.a),in.picture_sun);
+    let occ_tex=vec4<f32>(mr_tex.rgb,visibility);
     let emissive_tex_c=picture_sample(emissive_tex,in.picture_a,in.picture_b,in.picture_mix);
 #else
     // Every implicit-LOD sample comes first, in uniform control flow.
@@ -92,7 +114,7 @@ fn fs_main(in: LitOut) ->
     let modes = material.uv_sets.w;
     var base_tex: vec4<f32>;
     if (modes & 32u) != 0u {
-        base_tex = neural_channel(base_color_tex,base_uv);
+        base_tex = neural_channel(base_color_tex,material.uv_sets.y,base_uv);
     } else {
         base_tex = textureSample(base_color_tex,material_sampler,base_uv);
     }
@@ -108,7 +130,7 @@ fn fs_main(in: LitOut) ->
 #ifdef NEURAL_BASE_COLOR
     var mr_tex: vec4<f32>;
     if (modes & 64u) != 0u {
-        mr_tex = neural_channel(metal_rough_tex,lit_uv(in,1u));
+        mr_tex = neural_channel(metal_rough_tex,material.neural.x,lit_uv(in,1u));
     } else {
         mr_tex = textureSample(metal_rough_tex, material_sampler, lit_uv(in, 1u));
     }
@@ -119,19 +141,19 @@ fn fs_main(in: LitOut) ->
 #ifdef NEURAL_BASE_COLOR
     var normal_texel: vec4<f32>;
     if (modes & 128u) != 0u {
-        normal_texel = neural_channel(normal_tex,lit_uv(in,2u));
+        normal_texel = neural_channel(normal_tex,material.neural.y,lit_uv(in,2u));
     } else {
         normal_texel = textureSample(normal_tex,material_sampler,lit_uv(in,2u));
     }
     var occ_tex: vec4<f32>;
     if (modes & 256u) != 0u {
-        occ_tex = neural_channel(occlusion_tex,lit_uv(in,3u));
+        occ_tex = neural_channel(occlusion_tex,material.neural.z,lit_uv(in,3u));
     } else {
         occ_tex = textureSample(occlusion_tex,material_sampler,lit_uv(in,3u));
     }
     var emissive_tex_c: vec4<f32>;
     if (modes & 512u) != 0u {
-        emissive_tex_c = neural_channel(emissive_tex,lit_uv(in,4u));
+        emissive_tex_c = neural_channel(emissive_tex,material.neural.w,lit_uv(in,4u));
     } else {
         emissive_tex_c = textureSample(emissive_tex,material_sampler,lit_uv(in,4u));
     }
@@ -303,6 +325,15 @@ fn fs_main(in: LitOut) ->
         layers.axis = tangent_dir * material.coating.x +
             cross(n, tangent_dir) * (material.coating.y * in.tangent.w * side);
     }
+    layers.leaf=material.transmission.w<0.0;
+    if layers.leaf {
+#ifdef TROGON_IMPOSTOR
+        layers.transmission=leaf_tint;
+#else
+        let density=select(0.0,1.35*occ_tex.g+1.8*occ_tex.b,material.transmission.w< -1.5);
+        layers.transmission=material.transmission.rgb*exp(-density);
+#endif
+    }
     if (material.subsurface.w > 0.0) {
         // Integrate the two exponential tails of the normalized diffusion
         // profile beyond this slab. Split diffuse energy between its sides.
@@ -375,7 +406,7 @@ fn fs_main(in: LitOut) ->
     if (material.film.x > 0.0) {
         f0 = film_f0(min(1.0, abs(dot(n, normalize(frame.camera_pos.xyz - in.world)))), f0, material.film);
     }
-    let screen = select(screen_shadows(in.clip.xy), vec2<f32>(1.0), material.alpha.z < 0.0);
+    let screen = select(screen_shadows(in.clip.xy), vec3<f32>(1.0), material.alpha.z < 0.0);
     let occ = occlusion * screen.x;
     var indirect_n=n;
     if frame.soft.z>1.5 && frame.soft.w<0.5 && material.alpha.z>=0.0 && screen.x<0.999 {
@@ -386,6 +417,12 @@ fn fs_main(in: LitOut) ->
     }
 
 #ifdef SURFACE_BUFFER
+#ifdef EMISSION_ONLY
+    // The paired surface variant peels one layer. Reject equal depth
+    // including two ulps of rasterization roundoff under reverse Z.
+    let nearest=textureLoad(shadow_map,vec2<i32>(in.clip.xy),0,0);
+    if bitcast<u32>(in.clip.z)+2u>=bitcast<u32>(nearest) {discard;}
+#endif
     let traced_material = surface_pack(cover_color * (1.0 - 0.45 * layers.finish.x * (1.0 - cover_metal)), n, rough, cover_metal);
     if material.alpha.z < 0.0 {
         // Reclaim two low bits per colour for coverage. The normal,
@@ -415,11 +452,9 @@ fn fs_main(in: LitOut) ->
     var ambient = vec3<f32>(0.0);
     var inside = 0.0;
     if (frame.gi_min.w > 0.5) {
-        let out = max(max(frame.gi_min.xyz - in.world, in.world - frame.gi_max.xyz), vec3<f32>(0.0));
-        inside = clamp(1.0 - length(out) * 2.0, 0.0, 1.0);
-        if (inside > 0.0) {
-            ambient = gi_irradiance(in.world, indirect_n);
-        }
+        let gi = gi_irradiance(in.world, indirect_n);
+        inside = gi.w;
+        ambient = gi.rgb;
     }
     let v = normalize(frame.camera_pos.xyz - in.world);
     var intensity = frame.env.x;
@@ -507,7 +542,7 @@ fn fs_main(in: LitOut) ->
     sun_focus *= sun_channel();
 #endif
     let sun_l = -frame.sun_dir.xyz;
-    if (strand || material.subsurface.w > 0.0 || dot(n, sun_l) > select(0.0, -0.5, material.scatter.w > 0.0)) {
+    if (strand || layers.leaf || material.subsurface.w > 0.0 || dot(n, sun_l) > select(0.0, -0.5, material.scatter.w > 0.0)) {
         // Bias towards the lit side of the actual surface, independent
         // of the small variations in a normal map.
         let bias_normal = select(-geometric, geometric, dot(geometric, sun_l) >= 0.0);
@@ -525,17 +560,17 @@ fn fs_main(in: LitOut) ->
         let own = screen.y * select(1.0, occ_tex.a, picture && frame.sun_dir.w >= 0.5);
 #endif
         let sun_vis = sun_shadow(in.world + sun_l*lift, bias_normal, view_dist, spin) * own;
-        let direct = shade_scatter(n, v, sun_l, frame.sun_color.rgb * (sun_vis*sun_focus), diffuse, f0, rough, material.scatter, layers);
+        let direct = shade_scatter(n, v, sun_l, frame.sun_color.rgb * glass_shadow(in.world, 0u) * (sun_vis*sun_focus), diffuse, f0, rough, material.scatter, layers);
         color += direct.rgb;
         diffuse_energy += direct.w;
     }
 #ifdef TROGON_LIGHT_EXTRAS
     let moon_l = -frame.moon_dir.xyz;
-    if (strand || material.subsurface.w > 0.0 || dot(n, moon_l) > select(0.0, -0.5, material.scatter.w > 0.0)) {
+    if (strand || layers.leaf || material.subsurface.w > 0.0 || dot(n, moon_l) > select(0.0, -0.5, material.scatter.w > 0.0)) {
         let side = select(-geometric, geometric, dot(geometric, moon_l) >= 0.0);
 #ifdef DEEP_HAIR
         hair_tau = hair_depth.z;
-        let moon = moon_light(in.world+moon_l*hair_exit(moon_l), side, view_dist, spin);
+        let moon = moon_light(in.world+moon_l*hair_exit(moon_l), side, view_dist, spin)*select(screen.z,1.0,hair_home.w>0.0);
 #else
         var moon = vec3<f32>(0.0);
         if frame.soft.w>0.5 && material.alpha.z>=0.0 && (frame.light_extra.z & 256u)!=0u {
@@ -544,7 +579,7 @@ fn fs_main(in: LitOut) ->
                 moon = frame.moon_color.rgb*(reach*moon_cloud_visibility(in.world));
             }
         } else {
-            moon = moon_light(in.world, side, view_dist, spin);
+            moon = moon_light(in.world, side, view_dist, spin)*screen.z;
         }
 #endif
         if (any(moon > vec3<f32>(0.0))) {
@@ -645,7 +680,7 @@ fn fs_main(in: LitOut) ->
     // after tone mapping weights coverage by (background+k)/(surface+k).
     if frame.camera_pos.w<0.5 && opacity>0.0 && opacity<1.0 {
         let bg = textureLoad(rt_reflections,vec2<i32>(in.clip.xy),0).rgb;
-        let luma = vec3<f32>(0.2126,0.7152,0.0722)*frame.env.y;
+        let luma = scene_luma()*frame.env.y;
         let backlight = dot(bg,luma);
         let ratio = clamp((backlight+0.3)/(dot(color,luma)+0.3),1.0,6.0);
         let weight = mix(1.0,ratio,smoothstep(0.15,0.65,backlight));

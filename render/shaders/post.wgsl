@@ -128,6 +128,22 @@ fn curve_lookup(channel:u32,value:f32)->f32{
 }
 #include "skin_diffusion.wgsl"
 
+// Resolve the local waterline on a 10 cm sphere around the eye. A
+// pixel-sized transition keeps a tilted crest stable during crossings.
+fn water_coverage(uv:vec2<f32>)->f32 {
+    let amount=frame.immersion.w;
+    if amount<=0.0 || amount>=1.0 {return amount;}
+    let height=frame.water_tint.w-frame.camera_pos.y;
+    if abs(height)>0.1001 {return amount;}
+    let near=frame.inv_view_proj*lens_clip(uv,1.0);
+    let dir=normalize(near.xyz-frame.camera_pos.xyz*near.w);
+    let probe=dir*0.1;
+    let profile=frame.water_profile;
+    let offset=dot(profile.xy,probe.xz)+dot(profile.zw,probe.xz*probe.xz);
+    let footprint=0.1*frame.viewport.w/max(abs(frame.proj[1].y),0.01);
+    return smoothstep(-footprint,footprint,height+offset-probe.y);
+}
+
 fn shade_scene(screen_uv: vec2<f32>, radiance: vec3<f32>) -> vec3<f32> {
     let filtered = lens_filter(screen_uv,skin_diffuse(screen_uv,radiance));
     var hdr_c = filtered.rgb;
@@ -164,15 +180,21 @@ fn shade_scene(screen_uv: vec2<f32>, radiance: vec3<f32>) -> vec3<f32> {
     }
     let tap_air = vec4<f32>(fog.rgb + reflection_delta*((1.0-frame.post.x)*fog.w),fog.w);
     var linear_scene=hdr_c*fog.w+fog.rgb;
-    if (frame.immersion.w>0.0) {
-        let clip=lens_clip(screen_uv,lens_depth(screen_uv));
+    let wet=water_coverage(screen_uv);
+    if (wet>0.0) {
+        let water_depth=lens_depth(screen_uv);
+        let clip=lens_clip(screen_uv,water_depth);
         let homogeneous=frame.inv_view_proj*clip;
         let point=homogeneous.xyz/max(0.00001,homogeneous.w);
         let ray=point-frame.camera_pos.xyz;
         let dist=length(ray);
         var path=dist;
-        if (ray.y>0.0001) {
-            path*=clamp((frame.water_tint.w-frame.camera_pos.y+0.10)/ray.y,0.0,1.0);
+        let from_surface=frame.water_tint.w-frame.camera_pos.y;
+        let rise=ray.y-dot(frame.water_profile.xy,ray.xz);
+        if rise>0.0001 {
+            path*=clamp(from_surface/rise,0.0,1.0);
+        }else if rise< -0.0001 && from_surface<0.0 {
+            path*=1.0-clamp(from_surface/rise,0.0,1.0);
         }
         let extinction=exp(-frame.immersion.rgb*path);
         let t=frame.climate.w;
@@ -180,10 +202,17 @@ fn shade_scene(screen_uv: vec2<f32>, radiance: vec3<f32>) -> vec3<f32> {
         let band=sin(uv.x+sin(uv.y+t)+t)+cos(uv.y*1.4+sin(uv.x-t));
         let cell=(point.xz-frame.ground_patch.xy)*frame.ground_patch.z;
         let simulated=frame.ground_patch.w>0.0 && all(cell>=vec2<f32>(0.0)) && all(cell<=vec2<f32>(frame.ground_patch.w-1.0));
-        let caustic=select(frame.water_light.x,0.0,simulated)*exp(-abs(band)*7.0)*exp(-0.23*max(0.0,frame.water_tint.w-point.y));
+        let caustic=select(frame.water_light.x,0.0,simulated || water_depth<=0.0)*exp(-abs(band)*7.0)*exp(-0.23*max(0.0,frame.water_tint.w-point.y));
         let water=linear_scene*(1.0+caustic*frame.sun_color.rgb)*extinction+frame.water_tint.rgb*(1.0-extinction);
-        linear_scene=mix(linear_scene,water,frame.immersion.w);
+        linear_scene=mix(linear_scene,water,wet);
     }
+#ifdef FSR_INPUT
+    if frame.temporal_upscale==4u {return linear_scene;}
+#endif
+    return develop_scene(screen_uv,linear_scene,glow,tap_air,filtered.w);
+}
+
+fn develop_scene(screen_uv:vec2<f32>,linear_scene:vec3<f32>,glow:vec3<f32>,tap_air:vec4<f32>,focus:f32)->vec3<f32>{
 #ifdef EFFECTS
     glow_here = vec3<f32>(0.0);
     if (look.info.z > 0u) {
@@ -195,15 +224,21 @@ fn shade_scene(screen_uv: vec2<f32>, radiance: vec3<f32>) -> vec3<f32> {
     let c = linear_scene * gain(screen_uv);
 #endif
     var m = tone_map(c);
+    let hdr_hue=frame.gamut_compression>0.0 && frame.display.y>0.0;
+    let peak=max(c.r,max(c.g,c.b));
+    if hdr_hue && peak>0.0 {
+        // Scale the channels together so their ratios survive the shoulder.
+        m=max(c,vec3<f32>(0.0))*(tone_map(vec3<f32>(peak)).g/peak);
+    }
 #ifdef FXAA
-    if (filtered.w > 0.0 && frame.immersion.w==0.0) {
+    if (focus > 0.0 && water_coverage(screen_uv)==0.0) {
         let aa = fxaa(screen_uv * frame.viewport.xy, m, glow, tap_air);
-        m = mix(m,aa,filtered.w);
+        m = mix(m,aa,focus);
     }
 #endif
 #ifdef LENS
     if (frame.balance.x > 0.0) {
-        m = grade_scene(m, screen_uv, glow, tap_air, filtered.w*(1.0-frame.immersion.w));
+        m = grade_scene(m, screen_uv, glow, tap_air, focus*(1.0-water_coverage(screen_uv)));
     }
     if (frame.lens.y > 0.0) {
         m = grain(m, screen_uv * frame.output_size.xy);
@@ -224,13 +259,31 @@ fn shade_scene(screen_uv: vec2<f32>, radiance: vec3<f32>) -> vec3<f32> {
 #ifdef EFFECTS
         if (look.info.x > 0u) { shoulder = table_highlight(shoulder); }
 #endif
-        graded=white*min(graded/tone_map(vec3<f32>(1.0)),vec3<f32>(1.0))+(1.0-white)*shoulder;
+        let paper=tone_map(vec3<f32>(1.0));
+        let level=max(graded.r,max(graded.g,graded.b));
+        if hdr_hue && level>0.0 {
+            let top=white*min(level/paper.g,1.0)+(1.0-white)*max(shoulder.r,max(shoulder.g,shoulder.b));
+            graded=graded*(top/level);
+        }else{
+            graded=white*min(graded/paper,vec3<f32>(1.0))+(1.0-white)*shoulder;
+        }
     }
     return graded;
 }
 
 @fragment
 fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+#ifndef FSR_INPUT
+#ifdef EDGE_INPUT
+    // Only the second pass sees reconstructed radiance. Its alpha
+    // already contains sqrt(reverse-Z) for the real-frame history.
+    if frame.temporal_upscale==4u {
+        let scene=textureLoad(hdr,vec2<i32>(pos.xy),0);
+        let color=develop_scene(pos.xy*frame.output_size.zw,scene.rgb,vec3<f32>(0.0),vec4<f32>(0.0,0.0,0.0,1.0),1.0);
+        return vec4<f32>(color,scene.a);
+    }
+#endif
+#endif
 #ifdef SUPERSAMPLE
     // Each sample has its own depth. Resolve after atmosphere and tone
     // mapping so sky radiance cannot bleed through foreground silhouettes.
@@ -257,6 +310,7 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
 #endif
     // EASU expects perceptual colour. Store gamma 2 and undo after filtering.
     var m = sqrt(max(linear,vec3<f32>(0.0)));
+    if frame.temporal_upscale==4u {return vec4<f32>(linear,1.0);}
     if frame.temporal_upscale==3u {m=linear;}
     if frame.temporal_upscale==2u {m=srgb(clamp(linear,vec3<f32>(0.0),vec3<f32>(1.0)));}
 #else
@@ -284,7 +338,7 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
 #endif
 #endif
 #ifdef EDGE_INPUT
-    return vec4<f32>(m,sqrt(dot(m,vec3<f32>(0.2126,0.7152,0.0722))));
+    return vec4<f32>(m,sqrt(dot(m,scene_luma())));
 #else
     return present_scene(pos.xy,m);
 #endif

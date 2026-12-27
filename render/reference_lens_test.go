@@ -14,7 +14,7 @@ import (
 func TestLensPrescription(t *testing.T) {
 	// A 50 mm plano-convex lens at 1 m needs 52.632 mm reduced
 	// distance on the sensor side. The 6 mm in glass counts as 4.
-	c := ReferenceSettings{Lens: []LensSurface{{2, 0, 10, 1.5, 0}, {6, -25, 10, 1, 0}}}
+	c := ReferenceSettings{Lens: []LensSurface{{Distance: 2, ClearRadius: 10, Index: 1.5}, {Distance: 6, Radius: -25, ClearRadius: 10, Index: 1}}}
 	v := gfx.View{Lens: gfx.Lens{FStop: 4, FocusDistance: 1}}
 	b, err := c.lensTable(v)
 	if err != nil {

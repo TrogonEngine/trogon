@@ -240,8 +240,13 @@ func (r *Renderer) drawHeat(ctx *gfx.PassContext, t *viewTargets) (bool, error) 
 	for _, i := range h.emitters {
 		look := lookOf(ctx.Packet, &gfx.Billboard{Look: ctx.Packet.GPUEmitters[i].Look})
 		c.SetBindGroup(2, r.looks.texture(r, &look))
-		c.SetVertexBuffer(0, t.effects.output, uint64(i)*effectBlock)
-		c.DrawIndirect(t.effects.args, uint64(i)*32)
+		for block, owner := range t.effects.owners {
+			if owner != i || block >= t.effects.primary {
+				continue
+			}
+			c.SetVertexBuffer(0, t.effects.output, uint64(block)*effectBlock)
+			c.DrawIndirect(t.effects.args, uint64(block)*32)
+		}
 	}
 	return true, nil
 }

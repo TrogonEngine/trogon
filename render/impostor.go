@@ -33,6 +33,15 @@ type ImpostorTextures struct {
 
 // ImpostorConfig sets the resolution of an impostor.
 type ImpostorConfig struct {
+	// Layers keeps up to four distinct hits along each ray. Zero uses one.
+	Layers int
+	// Underside adds the lower hemisphere for elevated objects.
+	Underside bool
+	// Directional stores four low-sun visibility lobes and a zenith lobe.
+	Directional bool
+	// BranchWind preserves each part's bend and leaf weights and anchors
+	// its wind phase at the part's local origin in the horizontal plane.
+	BranchWind bool
 	// Views is the number of pictures on each side of the square atlas,
 	// from 2 to 16. Zero is 8: 64 pictures, 28 of them around the horizon.
 	Views int
@@ -45,9 +54,15 @@ type ImpostorConfig struct {
 // ImpostorData is a baked impostor before upload. It has no GPU state, so
 // a loading worker or an asset build can make it and store it.
 type ImpostorData struct {
+	// The ray proxy uses the same atlas geometry, even after serialization.
+	Config ImpostorConfig
+	Center mgl32.Vec3
+	Radius float32
 	// Wind holds the strongest motion of each kind across the parts.
-	Wind gfx.WindBend
-	Mesh *gfx.MeshData
+	Visibility *gfx.TextureData
+	Leaves     bool
+	Wind       gfx.WindBend
+	Mesh       *gfx.MeshData
 	// Orm holds occlusion, roughness and metallic in R, G and B, and in A
 	// the share of sunlight the object leaves itself.
 	BaseColor, Normal, Orm *gfx.TextureData
@@ -64,6 +79,9 @@ type Impostor struct {
 }
 
 type impostorSample struct {
+	leaf                    mgl32.Vec3
+	branch                  mgl32.Vec4
+	visibility              mgl32.Vec4
 	base, normal, orm, glow mgl32.Vec3
 	sun, depth              float32
 }
@@ -73,6 +91,9 @@ func (s *impostorSample) add(o *impostorSample, k float32) {
 	s.normal = s.normal.Add(o.normal.Mul(k))
 	s.orm = s.orm.Add(o.orm.Mul(k))
 	s.glow = s.glow.Add(o.glow.Mul(k))
+	s.leaf = s.leaf.Add(o.leaf.Mul(k))
+	s.branch = s.branch.Add(o.branch.Mul(k))
+	s.visibility = s.visibility.Add(o.visibility.Mul(k))
 	s.sun += o.sun * k
 	s.depth += o.depth * k
 }
@@ -86,12 +107,15 @@ func (s *impostorSample) scaled(k float32) (out impostorSample) {
 const impostorGrid = 2
 
 type impostorVertex struct {
+	height      float32
 	pos, normal mgl32.Vec3
 	tangent     mgl32.Vec4
 	uv          mgl32.Vec2
 }
 
 type impostorSurface struct {
+	branch                                mgl32.Vec3
+	pivot                                 mgl32.Vec2
 	params                                gfx.MaterialParams
 	color                                 mgl32.Vec4
 	cutoff                                float32 // 0 when opaque
@@ -101,7 +125,7 @@ type impostorSurface struct {
 	indices                               []uint32
 }
 
-// BakeImpostor photographs an object from a hemisphere of directions into
+// BakeImpostor photographs an object from one or two hemispheres into
 // one texture atlas, for a relief grid that replaces it far away. The
 // pictures hold materials that take the scene's lights.
 //
@@ -116,6 +140,16 @@ func BakeImpostor(parts []ImpostorPart, cfg ImpostorConfig) (*ImpostorData, erro
 	}
 	if cfg.Views < 2 || cfg.Views > 16 || cfg.Size < 16 || cfg.Size > 512 || cfg.Size&(cfg.Size-1) != 0 {
 		return nil, fmt.Errorf("render: impostor of %d views of %d texels; expected 2–16 and a power of two in 16–512", cfg.Views, cfg.Size)
+	}
+	if cfg.Layers == 0 {
+		cfg.Layers = 1
+	}
+	hemispheres := 1
+	if cfg.Underside {
+		hemispheres = 2
+	}
+	if cfg.Layers < 1 || cfg.Layers > 4 || cfg.Layers*hemispheres*cfg.Size*cfg.Views > 16384 {
+		return nil, errors.New("render: expected 1–4 impostor layers and atlas height up to 16384")
 	}
 	if len(parts) == 0 {
 		return nil, errors.New("render: impostor without parts")
@@ -150,8 +184,9 @@ func BakeImpostor(parts []ImpostorPart, cfg ImpostorConfig) (*ImpostorData, erro
 	// A clear texel on every side keeps the pictures from touching.
 	radius *= float32(cfg.Size) / float32(cfg.Size-2)
 
-	out := &ImpostorData{Mesh: impostorMesh(center, radius, cfg.Views), Glow: glow}
+	out := &ImpostorData{Config: cfg, Center: center, Radius: radius, Mesh: impostorMesh(center, radius, cfg), Glow: glow}
 	for i := range parts {
+		out.Leaves = out.Leaves || parts[i].Material.Params.LeafTransmission != (mgl32.Vec3{})
 		a, b := &out.Wind, parts[i].Material.Wind
 		a.Sway = max(a.Sway, b.Sway)
 		a.Bend = max(a.Bend, b.Bend)
@@ -163,18 +198,34 @@ func BakeImpostor(parts []ImpostorPart, cfg ImpostorConfig) (*ImpostorData, erro
 		levels++
 	}
 	side := cfg.Views * cfg.Size
+	height := side * cfg.Layers * hemispheres
 	texture := func(name string, f gfx.TextureFormat) *gfx.TextureData {
-		t := &gfx.TextureData{Label: "impostor." + name, Width: uint32(side), Height: uint32(side), Format: f}
+		width := side
+		if cfg.BranchWind && name == "normal" || out.Leaves && name == "visibility" {
+			width *= 2
+		}
+		t := &gfx.TextureData{Label: "impostor." + name, Width: uint32(width), Height: uint32(height), Format: f}
 		for l := range levels {
-			t.Mips = append(t.Mips, make([]byte, (side>>l)*(side>>l)*4))
+			t.Mips = append(t.Mips, make([]byte, (width>>l)*(height>>l)*4))
 		}
 		return t
 	}
 	out.BaseColor = texture("base", gfx.FormatRGBA8UnormSRGB)
 	out.Normal = texture("normal", gfx.FormatRGBA8Unorm)
 	out.Orm = texture("orm", gfx.FormatRGBA8Unorm)
+	if cfg.Directional || out.Leaves {
+		out.Visibility = texture("visibility", gfx.FormatRGBA8Unorm)
+	}
 	if glow > 0 {
 		out.Emissive = texture("emissive", gfx.FormatRGBA8UnormSRGB)
+	}
+	if cfg.BranchWind {
+		for i, p := range parts {
+			w := p.Material.Wind
+			maxLean := max(out.Wind.Sway+out.Wind.Bend, 1e-6)
+			surfaces[i].branch = mgl32.Vec3{w.Sway / maxLean, w.Bend / maxLean, w.Flutter / max(out.Wind.Flutter, 1e-6)}
+			surfaces[i].pivot = mgl32.Vec2{(p.Transform[12] - center[0]) / radius, (p.Transform[14] - center[2]) / radius}
+		}
 	}
 	shade := bakeImpostorShade(surfaces, center, radius)
 	// Each picture writes its own part of the atlas.
@@ -184,21 +235,37 @@ func BakeImpostor(parts []ImpostorPart, cfg ImpostorConfig) (*ImpostorData, erro
 		wg.Go(func() {
 			n := cfg.Size * impostorGrid
 			depth, hits := make([]float32, n*n), make([]impostorSample, n*n)
+			var previous []float32
+			if cfg.Layers > 1 {
+				previous = make([]float32, n*n)
+			}
 			for view := range next {
-				x, y := view%cfg.Views, view/cfg.Views
+				x, y := view%cfg.Views, view/cfg.Views%cfg.Views
+				hemisphere := view / (cfg.Views * cfg.Views)
 				dir := impostorDirection(x, y, cfg.Views)
-				for i := range depth {
-					depth[i] = -inf
+				if hemisphere != 0 {
+					dir[1] *= -1
 				}
-				for i := range surfaces {
-					surfaces[i].draw(dir, center, radius, n, depth, hits)
+				for layer := range cfg.Layers {
+					var front []float32
+					if layer != 0 {
+						depth, previous = previous, depth
+						front = previous
+					}
+					for i := range depth {
+						depth[i] = -inf
+					}
+					for i := range surfaces {
+						surfaces[i].draw(dir, center, radius, n, depth, hits, front)
+					}
+					shade.light(dir, n, depth, hits, cfg.Directional)
+					page := hemisphere*cfg.Layers + layer
+					out.store(x, page*cfg.Views+y, cfg.Size, levels, depth, hits)
 				}
-				shade.light(dir, n, depth, hits)
-				out.store(x, y, cfg.Size, levels, depth, hits)
 			}
 		})
 	}
-	for view := range cfg.Views * cfg.Views {
+	for view := range cfg.Views * cfg.Views * hemispheres {
 		next <- view
 	}
 	close(next)
@@ -231,7 +298,7 @@ func bakeImpostorShade(surfaces []impostorSurface, center mgl32.Vec3, radius flo
 				s.depth[i][k] = float32(math.Inf(-1))
 			}
 			for k := range surfaces {
-				surfaces[k].draw(s.dirs[i], center, radius, impostorSunWidth, s.depth[i], nil)
+				surfaces[k].draw(s.dirs[i], center, radius, impostorSunWidth, s.depth[i], nil, nil)
 			}
 		})
 	}
@@ -241,11 +308,19 @@ func bakeImpostorShade(surfaces []impostorSurface, center mgl32.Vec3, radius flo
 
 // light finds how much sun reaches each hit past the rest of the object,
 // averaged over the suns its surface faces.
-func (s *impostorShade) light(dir mgl32.Vec3, n int, depth []float32, hits []impostorSample) {
+func (s *impostorShade) light(dir mgl32.Vec3, n int, depth []float32, hits []impostorSample, directional bool) {
 	// A picture's axes in each sun's axes, x and y in that sun's rays.
 	right, up := impostorAxes(dir)
 	turn := make([]mgl32.Mat3, len(s.dirs))
+	var weights [impostorSuns * impostorSuns][5]float32
 	for i, d := range s.dirs {
+		if directional {
+			for j, v := range [5]float32{d[0], -d[0], d[2], -d[2], d[1]} {
+				w := max(v, 0)
+				w *= w
+				weights[i][j] = w * w * w
+			}
+		}
 		r, u := impostorAxes(d)
 		turn[i] = mgl32.Mat3FromRows(r, u, d).Mul3(mgl32.Mat3FromCols(right, up, dir))
 	}
@@ -256,6 +331,7 @@ func (s *impostorShade) light(dir mgl32.Vec3, n int, depth []float32, hits []imp
 		}
 		h := &hits[i]
 		at := mgl32.Vec3{(float32(i%n)+.5)*2/float32(n) - 1, 1 - (float32(i/n)+.5)*2/float32(n), depth[i]}
+		var visible, total [5]float32
 		lit, sum := float32(0), float32(0)
 		for k := range turn {
 			m := &turn[k]
@@ -266,13 +342,33 @@ func (s *impostorShade) light(dir mgl32.Vec3, n int, depth []float32, hits []imp
 			p := m.Mul3x1(at)
 			x, y := min(max(int(half+half*p[0]), 0), impostorSunWidth-1), min(max(int(half-half*p[1]), 0), impostorSunWidth-1)
 			sum += facing
-			if s.depth[k][y*impostorSunWidth+x] <= p[2]+bias/max(facing, .3) {
+			open := s.depth[k][y*impostorSunWidth+x] <= p[2]+bias/max(facing, .3)
+			if directional {
+				for j, w := range weights[k] {
+					total[j] += w * facing
+					if open {
+						visible[j] += w * facing
+					}
+				}
+			}
+			if open {
 				lit += facing
 			}
 		}
 		h.sun = 1
 		if sum > 0 {
 			h.sun = lit / sum
+		}
+		if directional {
+			for j := range 4 {
+				h.visibility[j] = h.sun
+				if total[j] > .001 {
+					h.visibility[j] = visible[j] / total[j]
+				}
+			}
+			if total[4] > .001 {
+				h.sun = visible[4] / total[4]
+			}
 		}
 	}
 }
@@ -287,27 +383,43 @@ func impostorDirection(x, y, views int) mgl32.Vec3 {
 
 func impostorAxes(dir mgl32.Vec3) (right, up mgl32.Vec3) {
 	right = mgl32.Vec3{1, 0, 0}
-	if dir[1] < .9999 {
+	if mgl32.Abs(dir[1]) < .9999 {
 		right = mgl32.Vec3{dir[2], 0, -dir[0]}.Normalize()
 	}
 	return right, dir.Cross(right)
 }
 
 // impostorMesh is the relief grid positioned by impostor.wgsl.
-func impostorMesh(c mgl32.Vec3, radius float32, views int) *gfx.MeshData {
+func impostorMesh(c mgl32.Vec3, radius float32, cfg ImpostorConfig) *gfx.MeshData {
 	m := &gfx.MeshData{Label: "impostor", Format: gfx.MeshPosNormalUVTangent}
 	// Each vertex reconstructs its height from the four neighbouring depth
 	// maps. Keeping the relief in geometry also gives picking, motion and
 	// reverse-Z depth tests the same surface as the lighting pass.
-	const side = 8
-	for y := range side + 1 {
-		for x := range side + 1 {
-			qx, qy := 2*float32(x)/side-1, 2*float32(y)/side-1
-			m.Vertices = append(m.Vertices, c[0], c[1], c[2], qx, qy, radius, float32(views), 0, 1, 0, 0, 1)
-			if x < side && y < side {
-				a := uint32(y*(side+1) + x)
-				b := a + side + 1
-				m.Indices = append(m.Indices, a, a+1, b+1, a, b+1, b)
+	side := 8
+	if cfg.Layers > 1 || cfg.BranchWind {
+		side = 16
+	}
+	for layer := range cfg.Layers {
+		page := layer + (cfg.Layers-1)*4
+		if cfg.BranchWind {
+			page += 64
+		}
+		if cfg.Directional {
+			page += 32
+		}
+		if cfg.Underside {
+			page += 16
+		}
+		base := uint32(len(m.Vertices) / 12)
+		for y := range side + 1 {
+			for x := range side + 1 {
+				qx, qy := 2*float32(x)/float32(side)-1, 2*float32(y)/float32(side)-1
+				m.Vertices = append(m.Vertices, c[0], c[1], c[2], qx, qy, radius, float32(cfg.Views), float32(page), 1, 0, 0, 1)
+				if x < side && y < side {
+					a := base + uint32(y*(side+1)+x)
+					b := a + uint32(side) + 1
+					m.Indices = append(m.Indices, a, a+1, b+1, a, b+1, b)
+				}
 			}
 		}
 	}
@@ -323,6 +435,8 @@ func (s *impostorSurface) load(p *ImpostorPart, textures map[*gfx.TextureData]*i
 	switch {
 	case m == nil:
 		return errors.New("no mesh")
+	case !d.Params.ValidSurface():
+		return errors.New("invalid optical parameters")
 	case d.Alpha != gfx.AlphaOpaque && d.Alpha != gfx.AlphaMask:
 		return errors.New("a transparent material has no impostor")
 	case p.Submesh != 0 && (p.Submesh < 0 || p.Submesh >= len(m.Submeshes)):
@@ -372,7 +486,7 @@ func (s *impostorSurface) load(p *ImpostorPart, textures map[*gfx.TextureData]*i
 	s.vertices = make([]impostorVertex, len(m.Vertices)/n)
 	for i := range s.vertices {
 		v := m.Vertices[i*n:]
-		o := impostorVertex{pos: at.Mul4x1(mgl32.Vec4{v[0], v[1], v[2], 1}).Vec3(), normal: turn.Mul3x1(mgl32.Vec3{v[3], v[4], v[5]})}
+		o := impostorVertex{height: v[1], pos: at.Mul4x1(mgl32.Vec4{v[0], v[1], v[2], 1}).Vec3(), normal: turn.Mul3x1(mgl32.Vec3{v[3], v[4], v[5]})}
 		if !finite(o.pos[0], o.pos[1], o.pos[2]) {
 			return fmt.Errorf("vertex %d is not finite", i)
 		}
@@ -414,7 +528,7 @@ func (s *impostorSurface) load(p *ImpostorPart, textures map[*gfx.TextureData]*i
 
 // draw rasterizes the surface seen from dir into n by n rays. Without hits
 // it finds the depths only.
-func (s *impostorSurface) draw(dir, center mgl32.Vec3, radius float32, n int, depth []float32, hits []impostorSample) {
+func (s *impostorSurface) draw(dir, center mgl32.Vec3, radius float32, n int, depth []float32, hits []impostorSample, front []float32) {
 	right, up := impostorAxes(dir)
 	half := float32(n) / 2
 	at := make([]mgl32.Vec3, len(s.vertices)) // x and y in rays, z towards the eye
@@ -448,7 +562,7 @@ func (s *impostorSurface) draw(dir, center mgl32.Vec3, radius float32, n int, de
 				}
 				z := wa*a[2] + wb*b[2] + wc*c[2]
 				k := y*n + x
-				if z <= depth[k] {
+				if z <= depth[k] || front != nil && z >= front[k]-1e-5 {
 					continue
 				}
 				uv := va.uv.Mul(wa).Add(vb.uv.Mul(wb)).Add(vc.uv.Mul(wc))
@@ -475,7 +589,14 @@ func (s *impostorSurface) draw(dir, center mgl32.Vec3, radius float32, n int, de
 				if hits == nil {
 					continue
 				}
+				height := min(max(wa*va.height+wb*vb.height+wc*vc.height, 0), 1)
+				leaf := p.LeafTransmission
+				if leaf != (mgl32.Vec3{}) && s.occlusion != nil {
+					leaf = leaf.Mul(float32(math.Exp(-float64(1.35*occ[1] + 1.8*occ[2]))))
+				}
 				hits[k] = impostorSample{
+					leaf:   leaf,
+					branch: mgl32.Vec4{s.branch[0] + s.branch[1]*height*height, s.branch[2] * min(max(uv[1], 0), 1), s.pivot[0]*.5 + .5, s.pivot[1]*.5 + .5},
 					depth:  z,
 					base:   mgl32.Vec3{base[0] * s.color[0], base[1] * s.color[1], base[2] * s.color[2]},
 					normal: mgl32.Vec3{normal.Dot(right), normal.Dot(up), normal.Dot(dir)},
@@ -570,8 +691,28 @@ func (d *ImpostorData) store(cx, cy, size, levels int, depth []float32, hits []i
 				p[3] = byte(a*255 + .5)
 			}
 			put(d.BaseColor, t.base, t.cover)
+			base := at
+			if d.Normal.Width > d.BaseColor.Width {
+				at += (cy*w + i/w) * row * 4
+			}
 			put(d.Normal, t.normal.Mul(.5).Add(mgl32.Vec3{.5, .5, .5}), min(max(.5+.5*t.depth, 0), 1))
+			if d.Normal.Width > d.BaseColor.Width {
+				at += row * 4
+				put(d.Normal, t.branch.Vec3(), min(max(t.branch[3], 0), 1))
+				at = base
+			}
 			put(d.Orm, t.orm, t.sun)
+			if d.Visibility != nil {
+				if d.Leaves {
+					at += (cy*w + i/w) * row * 4
+				}
+				put(d.Visibility, t.visibility.Vec3(), min(max(t.visibility[3], 0), 1))
+				if d.Leaves {
+					at += row * 4
+					put(d.Visibility, t.leaf, 1)
+					at = base
+				}
+			}
 			if d.Emissive != nil {
 				put(d.Emissive, t.glow.Mul(1/d.Glow), 1)
 			}
@@ -683,8 +824,8 @@ func (r *Renderer) CreateImpostor(d *ImpostorData) (_ Impostor, err error) {
 			err = errors.Join(err, r.DestroyImpostor(out))
 		}
 	}()
-	var ids [4]gfx.TextureID
-	for i, t := range []*gfx.TextureData{d.BaseColor, d.Normal, d.Orm, d.Emissive} {
+	var ids [5]gfx.TextureID
+	for i, t := range []*gfx.TextureData{d.BaseColor, d.Normal, d.Orm, d.Emissive, d.Visibility} {
 		if t == nil {
 			continue
 		}
@@ -693,15 +834,50 @@ func (r *Renderer) CreateImpostor(d *ImpostorData) (_ Impostor, err error) {
 		}
 		out.textures = append(out.textures, ids[i])
 	}
-	if out.Mesh, err = r.CreateMesh(d.Mesh); err != nil {
+	var proxy *gfx.MeshData
+	var rayMaps gfx.MaterialTextures
+	if r.builtins && !r.cfg.DisableRayTracing {
+		var maps ImpostorTextures
+		proxy, maps, err = d.rayProxy()
+		if err != nil {
+			return Impostor{}, err
+		}
+		for _, pair := range []struct {
+			src *gfx.TextureData
+			dst *gfx.TextureID
+		}{
+			{maps.BaseColor, &rayMaps.BaseColor}, {maps.MetallicRoughness, &rayMaps.MetallicRoughness}, {maps.Emissive, &rayMaps.Emissive},
+		} {
+			if pair.src == nil {
+				continue
+			}
+			if *pair.dst, err = r.UploadTexture(pair.src); err != nil {
+				return Impostor{}, err
+			}
+			out.textures = append(out.textures, *pair.dst)
+		}
+		rayMaps.Occlusion = rayMaps.MetallicRoughness
+	}
+	if out.Mesh, err = r.createMeshWithRays(d.Mesh, true, proxy); err != nil {
 		return Impostor{}, err
 	}
+	if ids[4] == 0 {
+		ids[4] = ids[2]
+	}
+	var leaf mgl32.Vec3
+	if d.Leaves {
+		leaf = mgl32.Vec3{1, 1, 1}
+	}
 	out.Material, err = r.createMaterial(&gfx.MaterialDesc{Label: "impostor", Wind: d.Wind, Alpha: gfx.AlphaMask, DoubleSided: true,
-		Params:   gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: 1, Metallic: 1, Emissive: mgl32.Vec3{d.Glow, d.Glow, d.Glow}},
-		Textures: gfx.MaterialTextures{BaseColor: ids[0], Normal: ids[1], MetallicRoughness: ids[2], Occlusion: ids[2], Emissive: ids[3]},
+		Params:   gfx.MaterialParams{LeafTransmission: leaf, BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: 1, Metallic: 1, Emissive: mgl32.Vec3{d.Glow, d.Glow, d.Glow}},
+		Textures: gfx.MaterialTextures{BaseColor: ids[0], Normal: ids[1], MetallicRoughness: ids[2], Occlusion: ids[4], Emissive: ids[3]},
 	}, true)
 	if err != nil {
 		return Impostor{}, err
+	}
+	if proxy != nil {
+		m, _ := r.material(out.Material)
+		m.rayMaps = rayMaps
 	}
 	return out, nil
 }

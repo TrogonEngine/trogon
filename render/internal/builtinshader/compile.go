@@ -6,9 +6,11 @@ package builtinshader
 import (
 	"encoding/binary"
 	"fmt"
+	"strings"
 
 	naga "github.com/trogonengine/shader"
 	"github.com/trogonengine/shader/spirv"
+	"github.com/trogonengine/shader/valid"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
@@ -27,12 +29,18 @@ func Compile(backend gfx.Backend, cross bool, source string) ([]uint32, error) {
 	}
 	// Only the Vulkan path needs the point-size output here. The cross
 	// backends decide that per topology. All three keep viewport Y intact.
-	code, err := naga.CompileWithOptions(source, naga.CompileOptions{
+	opts := naga.CompileOptions{
 		SPIRV: spirv.Options{
 			ForcePointSize:      backend == gfx.BackendVulkan,
 			AllowedCapabilities: spirv.CapabilitySet{},
 		},
-	})
+	}
+	if strings.Contains(source, "enable subgroups;") {
+		opts.Capabilities = valid.CapSubgroup
+		opts.SPIRV.Version = spirv.Version1_3
+		opts.SPIRV.AllowedCapabilities = spirv.CapabilitySet{spirv.CapabilityGroupNonUniform: {}, spirv.CapabilityGroupNonUniformQuad: {}}
+	}
+	code, err := naga.CompileWithOptions(source, opts)
 	if err != nil {
 		return nil, err
 	}

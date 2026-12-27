@@ -1,5 +1,7 @@
 // The volumes of a frame (gfx.Volume), in bricks of 8 cells a side. A sparse
-// grid stores the points of each brick apart. The grid of a smoke simulation
+// grid stores the points of each brick apart. The low 24 index bits
+// select a slot and the high byte bounds the variation of its values.
+// The grid of a smoke simulation
 // is stored whole, and its index only tells which bricks are empty.
 struct Plume {
     from_packet: array<vec4<f32>, 3>, // rows: packet space to grid cells
@@ -10,6 +12,8 @@ struct Plume {
     albedo: vec4<f32>,   // w anisotropy
     emission: vec4<f32>, // of the highest code; w glow at 1500 K
     range: vec4<f32>,    // x extinction and y kelvins of the highest code, z what heat alone hides, w metres along the longest side of a cell
+    motion: vec4<u32>,   // displacements, previous light, next light, maximum history weight
+    occupied: vec4<u32>, // low and high sparse cell, 16 bits each. Zero for live smoke.
 };
 
 struct PlumeLamp {
@@ -19,7 +23,8 @@ struct PlumeLamp {
 };
 
 struct Plumes {
-    count: vec4<u32>,  // x volumes, y lamps, z points along a side of a light grid
+    count: vec4<u32>,  // x volumes, y lamps, z light grid side, w first-scatter grid offset or zero
+    scatter: vec4<u32>, // x alternate source, y refinement start, z node budget, w per-volume stride
     sun: vec4<f32>,    // towards it, w 1 when it shines
     lamps: array<PlumeLamp, 8>,
     items: array<Plume, 16>,

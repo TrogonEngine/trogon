@@ -2,3 +2,4 @@
 @group(1) @binding(0) var<storage, read_write> caustic_data: array<u32>;
 @group(1) @binding(1) var caustic_splats: texture_2d<f32>;
 @group(1) @binding(2) var caustic_scene: texture_depth_2d;
+@group(1) @binding(3) var caustic_normals: texture_2d<f32>;

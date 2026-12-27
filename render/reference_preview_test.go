@@ -29,9 +29,73 @@ func TestReferencePreviewPhotonEnergy(t *testing.T) {
 	for i := range guides {
 		guides[i].Depth = 1
 	}
-	p.filterPhotons(guides, in, out, &referenceNoise{radius: 8}, 8)
+	p.filterPhotons(guides, in, out, &referenceNoise{radius: 8}, 8, false)
 	if out[8].flux[1] <= 0 || out[0].flux[1]+out[8].flux[1]+out[16].flux[1] != 1 {
 		t.Fatal("coarse filter lost light at image edge", out)
+	}
+}
+
+// Odd/even residuals survive the wider taps. Exercise a painted edge and
+// compare against the same projected radius without the final close taps.
+func TestReferencePreviewSparsePhotons(t *testing.T) {
+	const w, h = 16, 8
+	f := ReferenceFrame{Width: w, Height: h, Pixels: make([]ReferencePixel, w*h)}
+	photons := make([]photonEstimate, w*h)
+	tint := mgl32.Vec3{1, .5, .25}
+	for i := range f.Pixels {
+		p := &f.Pixels[i]
+		p.Depth, p.Object, p.Normal = 1, 1, mgl32.Vec3{0, 1, 0}
+		if i%w < w/2 {
+			p.Albedo = tint
+			if i%2 == 0 {
+				p.Indirect = tint
+				photons[i] = photonEstimate{tint, 2}
+			}
+		}
+	}
+	check := func(sparse bool, radius float32) float32 {
+		var preview ReferencePreview
+		if err := preview.Add(&f); err != nil {
+			t.Fatal(err)
+		}
+		out := preview.singlePass(&f, referenceNoise{sparse: sparse, radius: radius, photons: slices.Clone(photons)})
+		var total mgl32.Vec3
+		var errorSum float32
+		for i, pixel := range out {
+			if i%w >= w/2 {
+				if pixel != (mgl32.Vec3{}) {
+					t.Fatal("light crossed a painted edge", i, pixel)
+				}
+				continue
+			}
+			total = total.Add(pixel)
+			errorSum += pixel.Sub(tint.Mul(.5)).LenSqr()
+		}
+		if total.Sub(tint.Mul(w*h/4)).Len() > 1e-4 {
+			t.Fatal("lost colour or energy", total)
+		}
+		return errorSum
+	}
+	before, after := check(false, 4*.65), check(true, 4)
+	if !(after < before) {
+		t.Fatal("residual did not decrease", before, after)
+	}
+}
+
+func TestReferencePreviewNarrowFocus(t *testing.T) {
+	p := ReferencePreview{width: 2, height: 1, pixels: make([]previewPixel, 2)}
+	guides := []ReferencePixel{{Depth: 1}, {Depth: 1}}
+	input := []photonEstimate{{flux: mgl32.Vec3{1}, variance: 1}, {variance: 1}}
+	check := func(residual bool) float32 {
+		out := make([]photonEstimate, 2)
+		p.filterPhotons(guides, input, out, &referenceNoise{radius: 2}, 1, residual)
+		if mgl32.Abs(out[0].flux[0]+out[1].flux[0]-1) > 1e-6 {
+			t.Fatal("lost energy", out)
+		}
+		return out[1].flux[0]
+	}
+	if coarse, tail := check(false), check(true); !(tail > 0 && tail < .1*coarse) {
+		t.Fatal("narrow focus widened", coarse, tail)
 	}
 }
 
@@ -43,7 +107,7 @@ func TestReferencePreviewDenseFocus(t *testing.T) {
 	spread := func(base float32) float32 {
 		in := []photonEstimate{{mgl32.Vec3{base + 1}, 1}, {mgl32.Vec3{base}, 1}}
 		out := make([]photonEstimate, 2)
-		p.filterPhotons(guides, in, out, &referenceNoise{radius: 1}, 1)
+		p.filterPhotons(guides, in, out, &referenceNoise{radius: 1}, 1, false)
 		if mgl32.Abs(out[0].flux[0]+out[1].flux[0]-(2*base+1)) > .00001 {
 			t.Fatal("lost light", out)
 		}

@@ -12,9 +12,10 @@ import (
 // threaded BVH so neither native triangle refits nor the eight storage
 // bindings depend on a changing population of short-lived particles.
 type rayParticles struct {
-	tree  bvhBuilder
-	cards []gfx.Billboard
-	data  []byte
+	boltFirst int
+	tree      bvhBuilder
+	cards     []gfx.Billboard
+	data      []byte
 }
 
 func (a *rayParticles) add(p *gfx.FramePacket, q gfx.Billboard) {
@@ -25,13 +26,42 @@ func (a *rayParticles) add(p *gfx.FramePacket, q gfx.Billboard) {
 	if blend == gfx.ParticleUnseen || q.Color[3] <= 0 && blend != gfx.ParticlePremultiplied {
 		return
 	}
-	// The packed record needs only the blend, not the raster shader.
-	q.Look = uint32(blend)
 	radius := q.HalfSize.Len()
 	extent := mgl32.Vec3{radius, radius, radius}
 	a.cards = append(a.cards, q)
 	a.tree.lo = append(a.tree.lo, q.Position.Sub(extent))
 	a.tree.hi = append(a.tree.hi, q.Position.Add(extent))
+}
+
+// Add the exact leader and branch segments already selected for raster.
+// A reflected ray constructs its own facing direction at intersection.
+func (a *rayParticles) bolts(s *strikeState, v *gfx.View, h uint32) {
+	a.boltFirst = len(a.cards)
+	if s.count == 0 {
+		return
+	}
+	eye := v.View.Inv().Col(3).Vec3()
+	pixel := mgl32.Abs(v.Proj.Inv()[5]) / float32(max(1, h))
+	for i := range s.count {
+		record := s.data[i*boltStride:]
+		from, to := readStreamVec(record), readStreamVec(record[16:])
+		axis := to.Sub(from)
+		length := axis.Len()
+		if length < 1e-5 {
+			continue
+		}
+		center := from.Add(to).Mul(.5)
+		width := readStreamFloat(record[12:])
+		// Include the soft tails and a pixel footprint for distant strokes.
+		radius := 14 * max(width, 2*pixel*center.Sub(eye).Len())
+		extent := mgl32.Vec3{radius, radius, radius}
+		for j := range 3 {
+			extent[j] += .5 * mgl32.Abs(axis[j])
+		}
+		a.cards = append(a.cards, gfx.Billboard{Position: center, Up: axis.Mul(1 / length), HalfSize: mgl32.Vec2{width, length * .5}, Color: readStreamVec(record[32:]).Vec4(1)})
+		a.tree.lo = append(a.tree.lo, center.Sub(extent))
+		a.tree.hi = append(a.tree.hi, center.Add(extent))
+	}
 }
 
 func rayEffectRandom(n uint32) float32 {
@@ -42,8 +72,8 @@ func rayEffectRandom(n uint32) float32 {
 
 // Mirror the analytic birth and trajectory used by cs_effects. Screen
 // depth collisions have no offscreen depth and use the uncollided path.
-func (a *rayParticles) emitter(p *gfx.FramePacket, e *gfx.GPUEmitter, eye mgl32.Vec3) {
-	if e.Mesh != 0 || p.Tick < e.StartTick || e.Lifetime == 0 || e.Count == 0 || e.Count > 256 {
+func (a *rayParticles) emitter(r *Renderer, p *gfx.FramePacket, e *gfx.GPUEmitter, eye mgl32.Vec3) {
+	if e.Mesh != 0 || p.Tick < e.StartTick || e.Lifetime == 0 || e.Count == 0 || e.Count > gfx.MaxEmitterParticles {
 		return
 	}
 	elapsed := p.Tick - e.StartTick
@@ -57,6 +87,7 @@ func (a *rayParticles) emitter(p *gfx.FramePacket, e *gfx.GPUEmitter, eye mgl32.
 		ratio *= min(1, max(0, 2-2*e.Origin.Sub(eye).Len()/e.Distance))
 	}
 	count := min(e.Count, uint32(math.Ceil(float64(ratio*float32(e.Count)))))
+	solids, nsolids := r.effectSolids(p, e)
 	for j := range count {
 		seed := e.Seed + j*7
 		if e.Ribbon {
@@ -91,12 +122,15 @@ func (a *rayParticles) emitter(p *gfx.FramePacket, e *gfx.GPUEmitter, eye mgl32.
 			return start.Add(v.Mul(t)).Add(accel.Mul(.5 * t * t))
 		}
 		u := t / life
-		q := gfx.Billboard{Position: pathAt(t), HalfSize: e.Start.Mul(1 - u).Add(e.End.Mul(u)), Color: e.Color, Look: e.Look}
+		pos, _ := effectWorldPath(pathAt, solids[:nsolids], life, t, e.Restitution)
+		q := gfx.Billboard{Position: pos, HalfSize: e.Start.Mul(1 - u).Add(e.End.Mul(u)), Color: e.Color, Look: e.Look}
+		q.Age, q.Seconds, q.Seed = u, t, .5*rayEffectRandom(seed)+.5
 		if !e.Ribbon {
 			q.Color[3] *= 1 - u
 		}
 		if trail > 0 {
-			axis := q.Position.Sub(pathAt(max(0, t-trail)))
+			tail, _ := effectWorldPath(pathAt, solids[:nsolids], life, max(0, t-trail), e.Restitution)
+			axis := q.Position.Sub(tail)
 			if length := axis.Len(); length > 1e-6 {
 				q.Position = q.Position.Sub(axis.Mul(.5))
 				q.Up = axis.Mul(1 / length)
@@ -109,21 +143,35 @@ func (a *rayParticles) emitter(p *gfx.FramePacket, e *gfx.GPUEmitter, eye mgl32.
 
 // A node has bounds, a relative escape address and the leaf count.
 // Leaf records follow their node. Branch children are consecutive subtrees.
-func (a *rayParticles) flatten(i uint32) {
+func (a *rayParticles) flatten(i uint32, r *Renderer, p *gfx.FramePacket) {
 	n := a.tree.nodes[i]
 	first := len(a.data)
 	a.data = appendFloats(a.data, n.lo[0], n.lo[1], n.lo[2], 0, n.hi[0], n.hi[1], n.hi[2], 0)
 	putU32(a.data[first+28:], n.count)
 	if n.count == 0 {
-		a.flatten(n.leftOrFirst)
-		a.flatten(n.leftOrFirst + 1)
+		a.flatten(n.leftOrFirst, r, p)
+		a.flatten(n.leftOrFirst+1, r, p)
 	} else {
 		for _, j := range a.tree.order[n.leftOrFirst : n.leftOrFirst+n.count] {
 			q := &a.cards[j]
-			a.data = appendFloats(a.data, q.Position[0], q.Position[1], q.Position[2], float32(q.Look),
+			if int(j) >= a.boltFirst {
+				// Negative mode denotes a glowing line. No atlas payload.
+				a.data = appendFloats(a.data, q.Position[0], q.Position[1], q.Position[2], -1, 0, 0, 0, q.HalfSize[0],
+					q.Up[0], q.Up[1], q.Up[2], q.HalfSize[1], q.Color[0], q.Color[1], q.Color[2], 1, 1, 0, 0)
+				continue
+			}
+			look := lookOf(p, q)
+			a.data = appendFloats(a.data, q.Position[0], q.Position[1], q.Position[2], float32(look.Blend),
 				q.Right[0], q.Right[1], q.Right[2], q.HalfSize[0], q.Up[0], q.Up[1], q.Up[2], q.HalfSize[1])
 			a.data = appendFloats(a.data, q.Color[:]...)
 			a.data = appendFloats(a.data, float32(math.Cos(float64(q.Spin))), float32(math.Sin(float64(q.Spin))))
+			header := r.rt.coverage.headers[r.rayImage(look.Texture)]
+			a.data = appendFloats(a.data, math.Float32frombits(header))
+			if header != 0 {
+				grid, flags := particleGrid(r, &look)
+				a.data = appendFloats(a.data, grid[:]...)
+				a.data = appendFloats(a.data, float32(flags), q.Age, q.Seconds, q.Seed)
+			}
 		}
 	}
 	putU32(a.data[first+12:], uint32((len(a.data)-first)/4))
@@ -139,15 +187,25 @@ func (r *Renderer) prepareRayParticles(p *gfx.FramePacket, t *viewTargets, v *gf
 	if len(p.GPUEmitters) > 0 {
 		eye := v.View.Inv().Col(3).Vec3()
 		for i := range p.GPUEmitters {
-			a.emitter(p, &p.GPUEmitters[i], eye)
+			a.emitter(r, p, &p.GPUEmitters[i], eye)
 		}
 	}
+	a.bolts(&r.strikes, v, t.h)
 	if len(a.cards) > 0 {
 		a.tree.build(4)
-		a.flatten(0)
+		a.flatten(0, r, p)
 	}
 	pixels := r.traceBytes(t.bw, t.bh)
-	need := uint64(len(a.data))
+	if len(a.data) > 0 {
+		t.rayParticles = uint32(pixels / 4)
+	}
+	extra := uint64(0)
+	if r.adapter.SpecularGuides && t.role == roleOutput {
+		a.data = t.taa.reflection.appendPlacements(r, p, t.taa.write, a.data)
+		t.taa.reflection.offset = uint32((pixels + uint64(len(a.data))) / 4)
+		extra = 24 * uint64((t.bw+1)/2) * uint64((t.bh+1)/2)
+	}
+	need := uint64(len(a.data)) + extra
 	if need+pixels > r.cullLimit() {
 		return fmt.Errorf("render: reflected particle buffer exceeds limits: %w", gfx.ErrUnsupported)
 	}
@@ -159,15 +217,14 @@ func (r *Renderer) prepareRayParticles(p *gfx.FramePacket, t *viewTargets, v *gf
 		t.rtResolve = 0
 		r.Defer(t.rtOut.Resource())
 		t.rtOut = 0
-		t.rtParticleBytes = min(r.cullLimit()-pixels, need+need/2)
+		t.rtParticleBytes = min(r.cullLimit()-pixels, need+uint64(len(a.data))/2)
 		t.rtParticleBytes &^= 3
 		// A new result buffer starts with empty reservoirs.
 		if err := r.rtTargets(t, fmt.Sprintf("view%d", index)); err != nil {
 			return err
 		}
 	}
-	if need > 0 {
-		t.rayParticles = uint32(pixels / 4)
+	if len(a.data) > 0 {
 		return r.dev.WriteBuffer(t.rtOut, pixels, a.data)
 	}
 	return nil

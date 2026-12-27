@@ -20,15 +20,22 @@ fn pixel_indirect(p: vec2<f32>, n: vec3<f32>) -> vec4<f32> {
     return vec4<f32>(light.rgb * clamp(1.0 + dot(slope, n), 0.2, 2.5), light.w);
 }
 
-// The fourth band belongs only to the nearest blended receiver. Later
-// layers, uncovered cells and refraction snapshots keep their ambient term.
+// Each blended receiver reads the closest matching depth across the
+// available bands. Uncovered cells and snapshots keep their ambient term.
 fn pixel_blended(p: vec2<f32>, world: vec3<f32>) -> vec4<f32> {
     let band = i32(frame.target_size.y);
-    if i32(textureDimensions(rt_reflections).y)<4*band { return vec4<f32>(0.0); }
-    let v = textureLoad(rt_reflections,vec2<i32>(p)+vec2<i32>(0,3*band),0);
+    let end = i32(textureDimensions(rt_reflections).y);
     let z = -(frame.view*vec4<f32>(world,1.0)).z;
-    if v.w<=0.0 || abs(v.w-z)>0.01+0.025*z { return vec4<f32>(0.0); }
-    return vec4<f32>(v.rgb,1.0);
+    var distance = 0.01+0.025*z;
+    var result = vec4<f32>(0.0);
+    for(var i=3;i<7 && (i+1)*band<=end;i++){
+        let v = textureLoad(rt_reflections,vec2<i32>(p)+vec2<i32>(0,i*band),0);
+        if v.w>0.0 && abs(v.w-z)<distance {
+            result=vec4<f32>(v.rgb,1.0);
+            distance=abs(v.w-z);
+        }
+    }
+    return result;
 }
 
 // How much of the sky's reflection a rough surface keeps: no more than the

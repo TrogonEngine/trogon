@@ -27,7 +27,7 @@ func TestVulkanLiquidAsync(t *testing.T) {
 	var shots [2][]mgl32.Vec3
 	var center [2]mgl32.Vec3
 	for i, async := range []bool{false, true} {
-		s := volumeStage(t, Config{AsyncCompute: async})
+		s := volumeStage(t, Config{AsyncCompute: async, LiquidReflectionHistory: .65})
 		if dev, ok := s.r.dev.(gfx.AsyncDevice); ok && s.r.dev.Caps().Features.Has(gfx.FeatureAsyncCompute) {
 			s.r.dev = readableAsync{readableStorage{dev}, dev}
 		} else {
@@ -39,19 +39,21 @@ func TestVulkanLiquidAsync(t *testing.T) {
 		if (l.async.dev != nil) != async {
 			t.Fatal("the second queue is", l.async.dev, "with the option", async)
 		}
-		read := func(b gfx.BufferID) []byte {
+		readAt := func(b gfx.BufferID, offset uint64) []byte {
 			data := make([]byte, l.used*16)
-			if err := s.r.dev.(readableAsync).readableStorage.Device.(gfx.BufferReader).ReadBuffer(b, 0, data); err != nil {
+			if err := s.r.dev.(readableAsync).readableStorage.Device.(gfx.BufferReader).ReadBuffer(b, offset, data); err != nil {
 				t.Fatal(err)
 			}
 			return data
 		}
+		read := func(b gfx.BufferID) []byte { return readAt(b, 0) }
 		s.settle(1)
 		l.used = 1
 		l.Append(s.p)
 		l.used = 0
 		s.settle(4) // builds what draws liquids
-		var before []byte
+		var before, velocity []byte
+		var previous liquidTiming
 		for tick := range 30 {
 			step := LiquidStep{Seconds: 1. / 60}
 			if tick == 0 {
@@ -61,12 +63,18 @@ func TestVulkanLiquidAsync(t *testing.T) {
 				t.Fatal(err)
 			}
 			if tick > 0 && tick < 6 {
-				if shown, _ := l.shown(); async != bytes.Equal(read(shown), before) {
+				shown, _ := l.shown()
+				if async != bytes.Equal(read(shown), before) {
 					t.Fatal("a frame draws another step at tick", tick)
+				}
+				speed, offset, timing := l.shownMotion(shown)
+				if async && (timing != previous || !bytes.Equal(readAt(speed, offset), velocity)) {
+					t.Fatal("reflections use another step's velocity or timestamp at tick", tick)
 				}
 			}
 			if tick < 6 {
 				before = read(l.place)
+				velocity, previous = read(l.buffers[1]), l.timing
 			}
 			if err := s.r.Render(s.p); err != nil {
 				t.Fatal(err)

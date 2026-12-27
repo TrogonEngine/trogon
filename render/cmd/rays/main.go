@@ -33,16 +33,19 @@ import (
 )
 
 type options struct {
-	scene, light, out          string
-	w, h, frames, lamps        int
-	bounces, history, caustics int
-	noReuse, noFilter, neural  bool
-	dispersion, profile, move  bool
-	abbe                       float64
-	aa                         string
-	hardware, judge, collect   bool
-	train, pairs, only         string
-	rooms, steps               int
+	scene, light, out            string
+	w, h, frames, lamps          int
+	bounces, history, caustics   int
+	noReuse, noFilter, neural    bool
+	reveal, splitGlass           bool
+	visibleLights, indirectReuse bool
+	guiding                      bool
+	dispersion, profile, move    bool
+	abbe                         float64
+	aa                           string
+	hardware, judge, collect     bool
+	train, pairs, only           string
+	rooms, steps                 int
 }
 
 func run() error {
@@ -72,7 +75,7 @@ func run() error {
 
 func parse() (o options, err error) {
 	flag.StringVar(&o.scene, "scene", "gallery", "gallery, market, optics or table")
-	flag.StringVar(&o.light, "light", "full", "raster, direct, full or reference")
+	flag.StringVar(&o.light, "light", "full", "raster, direct, full, reference, radiometric, skin or bidirectional")
 	flag.StringVar(&o.out, "out", "rays.png", "output PNG, empty for none")
 	flag.IntVar(&o.w, "width", 1280, "picture width")
 	flag.IntVar(&o.h, "height", 720, "picture height")
@@ -84,6 +87,11 @@ func parse() (o options, err error) {
 	flag.BoolVar(&o.noReuse, "no-reuse", false, "pick lights anew in every pixel")
 	flag.BoolVar(&o.noFilter, "no-filter", false, "show the samples without smoothing")
 	flag.BoolVar(&o.neural, "neural", false, "smooth with the trained network")
+	flag.BoolVar(&o.reveal, "reveal", false, "move settled paths to newly visible pixels with -light full")
+	flag.BoolVar(&o.splitGlass, "split-glass", false, "trace and accumulate each side of glass separately")
+	flag.BoolVar(&o.visibleLights, "visible-lights", false, "show area light surfaces and their reflections with -light full")
+	flag.BoolVar(&o.indirectReuse, "indirect-reuse", false, "resample and retrace recent diffuse bounces with -light full")
+	flag.BoolVar(&o.guiding, "guiding", false, "learn world-space directions for indirect lighting with -light full")
 	flag.BoolVar(&o.dispersion, "dispersion", false, "split white light in glass")
 	flag.Float64Var(&o.abbe, "abbe", 22, "Abbe number of the glass in optics and table")
 	flag.BoolVar(&o.profile, "profile", false, "print GPU times, medians of 15 frames")
@@ -136,12 +144,17 @@ func onDevice(o options) (err error) {
 		env.LightTracing.Mode = gfx.TracedDirect
 	case "full":
 		env.LightTracing.Mode = gfx.TracedFull
-	case "raster", "reference":
+	case "raster", "reference", "radiometric", "skin", "bidirectional":
 	default:
-		return errors.New("light must be raster, direct, full or reference")
+		return errors.New("light must be raster, direct, full, reference, radiometric, skin or bidirectional")
 	}
 	env.LightTracing.Bounces, env.LightTracing.History = uint8(min(o.bounces, 255)), uint16(min(o.history, math.MaxUint16))
 	env.LightTracing.NoReuse, env.LightTracing.NoFilter, env.LightTracing.Neural = o.noReuse, o.noFilter, o.neural
+	env.LightTracing.Reveal = o.reveal
+	env.LightTracing.SplitGlass = o.splitGlass
+	env.LightTracing.VisibleLights = o.visibleLights
+	env.LightTracing.IndirectReuse = o.indirectReuse
+	env.LightTracing.Guiding = o.guiding
 	env.Caustics = gfx.Caustics{Photons: uint32(o.caustics), Dispersion: o.dispersion}
 	env.GlassDispersion = o.dispersion
 	look := func(shift float32) {
@@ -150,7 +163,7 @@ func onDevice(o options) (err error) {
 			Proj: gfx.PerspectiveReverseZ(v.fov, float32(o.w)/float32(o.h), .05)}}
 	}
 	look(0)
-	if o.light == "reference" {
+	if o.light == "reference" || o.light == "radiometric" || o.light == "skin" || o.light == "bidirectional" {
 		return reference(r, p, o)
 	}
 	deadline := time.Now().Add(90 * time.Second)
@@ -193,7 +206,7 @@ func reference(r *render.Renderer, p *gfx.FramePacket, o options) error {
 	if bounces == 0 {
 		bounces = 3
 	}
-	f, err := r.TraceReference(context.Background(), p, render.ReferenceSettings{Scene: true, Spectral: o.dispersion,
+	f, err := r.TraceReference(context.Background(), p, render.ReferenceSettings{Scene: o.light == "reference", Bidirectional: o.light == "bidirectional", RandomWalk: o.light == "skin", Spectral: o.dispersion, VisibleLights: o.visibleLights,
 		Samples: o.frames, Bounces: min(12, bounces+4), Seed: 5})
 	if err != nil {
 		return err

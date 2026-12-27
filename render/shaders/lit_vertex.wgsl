@@ -1,3 +1,6 @@
+#ifdef NEURAL_QUAD
+enable subgroups;
+#endif
 #include "frame.wgsl"
 #include "lit_pass.wgsl"
 #include "material.wgsl"
@@ -9,6 +12,7 @@ struct LitOut {
     @location(10) picture_b:vec4<f32>,
     @location(11) @interpolate(flat) picture_mix:vec4<f32>,
     @location(12) @interpolate(flat) picture_spin:vec4<f32>,
+    @location(13) @interpolate(flat) picture_sun:vec4<f32>,
 #endif
     @location(6) @interpolate(flat) fade: f32,
     @builtin(position) @invariant clip: vec4<f32>,
@@ -115,6 +119,16 @@ fn vs_main(
     out.picture_b=picture_b;
     out.picture_mix=picture_mix;
     out.picture_spin=picture_spin;
+    out.picture_sun=vec4<f32>(0.0);
+    if (u32(raw.uv.y)&32u)!=0u {
+        // A rotation followed by nonuniform scale. Express the sunlight
+        // in object coordinates and interpolate the five baked directions.
+        let sun=-frame.sun_dir.xyz;
+        let s=vec3<f32>(dot(sun,model[0].xyz),dot(sun,model[1].xyz),dot(sun,model[2].xyz))
+              /max(vec3<f32>(dot(model[0].xyz,model[0].xyz),dot(model[1].xyz,model[1].xyz),dot(model[2].xyz,model[2].xyz)),vec3<f32>(1e-9));
+        let w=max(vec4<f32>(s.x,-s.x,s.z,-s.z),vec4<f32>(0.0));
+        out.picture_sun=w*w/max(dot(s,s),1e-9);
+    }
 #endif
     out.color = in.color;
 #ifdef FUZZ

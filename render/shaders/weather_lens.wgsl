@@ -73,7 +73,7 @@ fn lens_filter(uv: vec2<f32>, center: vec3<f32>) -> vec4<f32> {
 
 fn lens_grade(rgb: vec3<f32>) -> vec3<f32> {
     if (all(frame.grade.yz == vec2<f32>(0.0))) { return rgb; }
-    let y = dot(rgb,vec3<f32>(0.2126,0.7152,0.0722));
+    let y = dot(rgb,scene_luma());
     let chroma = max(rgb.r,max(rgb.g,rgb.b))-min(rgb.r,min(rgb.g,rgb.b));
     let vibrant = rgb + (rgb-vec3<f32>(y))*frame.grade.z*(1.0-chroma);
     let tone = vibrant + frame.grade.y*vibrant*(1.0-vibrant)*(2.0*vibrant-1.0);

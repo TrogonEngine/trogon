@@ -27,9 +27,24 @@ struct DLSS : Images {
     NVSDK_NGX_Parameter* params{};
     NVSDK_NGX_Handle* feature{};
     bool acquired{};
+    VkImageView bias{};
+    VkImageView distance{};
 
     int create(const Frame& f, Reconstruction* rr=nullptr) {
-        return Images::create(f,rr ? rr->guides : nullptr);
+        if (int status = Images::create(f,rr ? rr->guides : nullptr)) return status;
+        if (!rr) return 0;
+        // The scalar mask shares the auxiliary input, never the storage
+        // output. Only the sampled view needs a component mapping.
+        VkImageViewCreateInfo ci{};
+        ci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+        ci.image = images[7];
+        ci.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        ci.format = formats[7];
+        ci.subresourceRange = range;
+        ci.components.r = VK_COMPONENT_SWIZZLE_A;
+        if (auto status = vkCreateImageView(device,&ci,nullptr,&bias)) return status;
+        ci.components.r = VK_COMPONENT_SWIZZLE_B;
+        return vkCreateImageView(device,&ci,nullptr,&distance);
     }
 
     int acquire(const Frame& f, VkInstance instance) {
@@ -64,7 +79,7 @@ struct DLSS : Images {
     int init(const Frame& f, VkInstance instance) {
         if (int err=acquire(f,instance)) return err;
         int available{};
-        NGX(params->Get(count==7 ? NVSDK_NGX_Parameter_SuperSamplingDenoising_Available :
+        NGX(params->Get(count==8 ? NVSDK_NGX_Parameter_SuperSamplingDenoising_Available :
                                     NVSDK_NGX_Parameter_SuperSampling_Available,&available));
         if (!available) return -1005;
         NVSDK_NGX_DLSS_Create_Params p{};
@@ -73,7 +88,7 @@ struct DLSS : Images {
         p.Feature = {f.width,f.height,f.outWidth,f.outHeight,quality};
         p.InFeatureCreateFlags = NVSDK_NGX_DLSS_Feature_Flags_MVLowRes |
             NVSDK_NGX_DLSS_Feature_Flags_IsHDR | NVSDK_NGX_DLSS_Feature_Flags_AutoExposure;
-        if (count==7) {
+        if (count==8) {
             NVSDK_NGX_DLSSD_Create_Params d{};
             d.InDenoiseMode = NVSDK_NGX_DLSS_Denoise_Mode_DLUnified;
             d.InRoughnessMode = NVSDK_NGX_DLSS_Roughness_Mode_Packed;
@@ -92,7 +107,7 @@ struct DLSS : Images {
     }
 
     int execute(const Frame& f, Reconstruction* rr=nullptr) {
-        NVSDK_NGX_Resource_VK resources[7]{};
+        NVSDK_NGX_Resource_VK resources[8]{};
         for (int i=0;i<count;++i) {
             resources[i] = NVSDK_NGX_Create_ImageView_Resource_VK(views[i],images[i],range,formats[i],widths[i],heights[i],i==3);
         }
@@ -105,6 +120,13 @@ struct DLSS : Images {
             d.pInDiffuseAlbedo = &resources[4];
             d.pInSpecularAlbedo = &resources[5];
             d.pInNormals = &resources[6];
+            auto mask = NVSDK_NGX_Create_ImageView_Resource_VK(bias,images[7],range,formats[7],widths[7],heights[7],false);
+            auto hit = NVSDK_NGX_Create_ImageView_Resource_VK(distance,images[7],range,formats[7],widths[7],heights[7],false);
+            if (f.generate & 4) d.pInBiasCurrentColorMask = &mask;
+            if (f.generate & 2) {
+                d.pInSpecularHitDistance = &hit;
+                d.pInMotionVectorsReflections = &resources[7];
+            }
             d.pInWorldToViewMatrix = rr->worldToView;
             d.pInViewToClipMatrix = rr->viewToClip;
             d.InRenderSubrectDimensions = {f.width,f.height};
@@ -136,6 +158,8 @@ struct DLSS : Images {
     }
 
     ~DLSS() {
+        if (bias) vkDestroyImageView(device,bias,nullptr);
+        if (distance) vkDestroyImageView(device,distance,nullptr);
         if (feature) NVSDK_NGX_VULKAN_ReleaseFeature(feature);
         if (params) NVSDK_NGX_VULKAN_DestroyParameters(params);
         if (acquired && !--users) {
@@ -217,7 +241,9 @@ struct DLSSG : DLSS {
         o.colorBuffersHDR = g->hdr!=0;
         o.mvecsSubrectSize = o.depthSubrectSize = {f.width,f.height};
         o.hudLessSubrectSize = o.backbufferSubrectSize = o.outputInterpSubrectSize = {f.outWidth,f.outHeight};
-        NGX(NGX_VK_EVALUATE_DLSSG((VkCommandBuffer)f.command,feature,params,&p,&o));
+        auto result = NGX_VK_EVALUATE_DLSSG((VkCommandBuffer)f.command,feature,params,&p,&o);
+        if (result == NVSDK_NGX_Result_FAIL_FeatureNotSupported) return -1005;
+        NGX(result);
         return 0;
     }
 };

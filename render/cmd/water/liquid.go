@@ -31,7 +31,8 @@ func (s *set) water(cfg render.LiquidConfig) (err error) {
 }
 
 func (s *set) fountain() error {
-	return s.water(render.LiquidConfig{Min: vec{-2.6, 0, -1.5}, Max: vec{2.6, 2.6, 2.2}, Open: true, Spacing: .03, Particles: 80000})
+	return s.water(render.LiquidConfig{Min: vec{-2.6, 0, -1.5}, Max: vec{2.6, 2.6, 2.2}, Open: true, Spacing: .03, Particles: 80000,
+		Bubbles: 4096, CapillaryLength: .026, ContactAngle: 38})
 }
 
 func (s *set) garden(p *gfx.FramePacket) {

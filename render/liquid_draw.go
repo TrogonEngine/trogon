@@ -9,15 +9,17 @@ import (
 )
 
 const (
-	liquidLightShader  = "trogon.liquid_light"
-	liquidNearShader   = "trogon.liquid_near"
-	liquidThickShader  = "trogon.liquid_thick"
-	liquidAcrossShader = "trogon.liquid_across"
-	liquidDownShader   = "trogon.liquid_down"
-	liquidTidyShader   = "trogon.liquid_tidy"
-	liquidShader       = "trogon.liquid"
-	liquidVolumeShader = "trogon.liquid_volumes"
-	liquidDepthShader  = "trogon.liquid_depth"
+	liquidLightShader   = "trogon.liquid_light"
+	liquidNearShader    = "trogon.liquid_near"
+	liquidMotionShader  = "trogon.liquid_motion"
+	liquidHistoryShader = "trogon.liquid_history"
+	liquidThickShader   = "trogon.liquid_thick"
+	liquidAcrossShader  = "trogon.liquid_across"
+	liquidDownShader    = "trogon.liquid_down"
+	liquidTidyShader    = "trogon.liquid_tidy"
+	liquidShader        = "trogon.liquid"
+	liquidVolumeShader  = "trogon.liquid_volumes"
+	liquidDepthShader   = "trogon.liquid_depth"
 
 	// Liquids cover the finished solid scene, fog included. Glass, smoke
 	// and particles sort against them by depth.
@@ -49,6 +51,11 @@ func liquidVertexLayout() []gfx.VertexBufferLayout {
 
 func liquidDepthKey(shader string, compare bool) gfx.PipelineKey {
 	k := fullscreenKey(shader, 0, 0)
+	if shader == liquidNearShader {
+		k.ColorFormat = gfx.FormatR8Unorm
+	} else if shader == liquidMotionShader {
+		k.ColorFormat = hdrFormat
+	}
 	k.Depth = gfx.DepthState{Format: gfx.DepthFormatDefault, Compare: gfx.CompareAlways, Write: true}
 	if compare {
 		k.Depth = gfx.ReverseZDepth(true)
@@ -71,15 +78,17 @@ func liquidKey() gfx.PipelineKey {
 
 // liquidTargets are what liquids need in each view that shows one.
 type liquidTargets struct {
-	near, swap, thick, shadow gfx.TextureID
-	blank, full               gfx.BindGroupID // the swap depth alone; the near depth, thickness and scene
-	volumes                   gfx.BindGroupID
-	pool                      gfx.BufferID
-	order                     []liquidItem
+	near, swap, thick, shadow, coverage gfx.TextureID
+	blank, full                         gfx.BindGroupID // the swap depth alone; the near depth, thickness and scene
+	volumes                             gfx.BindGroupID
+	pool                                gfx.BufferID
+	order                               []liquidItem
+	history                             *liquidHistory
 }
 
 func (g *liquidTargets) free(r *Renderer) {
-	for _, t := range []gfx.TextureID{g.near, g.swap, g.thick, g.shadow} {
+	g.history.free(r)
+	for _, t := range []gfx.TextureID{g.near, g.swap, g.thick, g.shadow, g.coverage} {
 		r.Defer(t.Resource())
 	}
 	r.Defer(g.blank.Resource())
@@ -97,12 +106,17 @@ func (g *liquidTargets) create(r *Renderer, t *viewTargets) (err error) {
 			g.free(r)
 		}
 	}()
+	coverage := gfx.FormatR8Unorm
+	if r.cfg.LiquidReflectionHistory > 0 {
+		coverage = hdrFormat
+	}
 	for _, d := range []struct {
 		to     *gfx.TextureID
 		name   string
 		w, h   uint32
 		format gfx.TextureFormat
-	}{{&g.shadow, "shadow", 512, 512, hdrFormat}, {&g.near, "near", t.bw, t.bh, gfx.DepthFormatDefault}, {&g.swap, "swap", t.bw, t.bh, gfx.DepthFormatDefault}, {&g.thick, "thick", (t.bw + 1) / 2, (t.bh + 1) / 2, hdrFormat}} {
+	}{{&g.shadow, "shadow", 512, 512, hdrFormat}, {&g.near, "near", t.bw, t.bh, gfx.DepthFormatDefault}, {&g.swap, "swap", t.bw, t.bh, gfx.DepthFormatDefault}, {&g.thick, "thick", (t.bw + 1) / 2, (t.bh + 1) / 2, hdrFormat},
+		{&g.coverage, "coverage", t.bw, t.bh, coverage}} {
 		if *d.to, err = r.dev.CreateTexture(&gfx.TextureDesc{Label: "liquid." + d.name, Width: d.w, Height: d.h, Format: d.format,
 			Usage: gfx.TextureRenderTarget | gfx.TextureSampled, Tag: gfx.MemRenderTarget}); err != nil {
 			return err
@@ -111,8 +125,8 @@ func (g *liquidTargets) create(r *Renderer, t *viewTargets) (err error) {
 	for _, d := range []struct {
 		to *gfx.BindGroupID
 		b  liquidPassBindings
-	}{{&g.blank, liquidPassBindings{LiquidShadow: r.shared.white, LiquidDepth: g.swap, LiquidThick: r.shared.white, LiquidScene: r.shared.white}},
-		{&g.full, liquidPassBindings{LiquidShadow: g.shadow, LiquidDepth: g.near, LiquidThick: g.thick, LiquidScene: t.refraction}}} {
+	}{{&g.blank, liquidPassBindings{LiquidCoverage: r.shared.white, LiquidShadow: r.shared.white, LiquidDepth: g.swap, LiquidThick: r.shared.white, LiquidScene: r.shared.white}},
+		{&g.full, liquidPassBindings{LiquidCoverage: g.coverage, LiquidShadow: g.shadow, LiquidDepth: g.near, LiquidThick: g.thick, LiquidScene: t.refraction}}} {
 		if *d.to, err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "liquid.view", Layout: r.lay.liquidPass, Entries: d.b.entries()}); err != nil {
 			return err
 		}
@@ -126,8 +140,8 @@ func (g *liquidTargets) bindVolumes(r *Renderer, t *viewTargets) error {
 	if g.volumes != 0 && g.pool == s.pool {
 		return nil
 	}
-	view := liquidPassBindings{LiquidShadow: g.shadow, LiquidDepth: g.near, LiquidThick: g.thick, LiquidScene: t.refraction}
-	media := liquidVolumePassBindings{Plumes: s.uniform, PlumePool: s.pool, PlumeLight: s.light}
+	view := liquidPassBindings{LiquidCoverage: g.coverage, LiquidShadow: g.shadow, LiquidDepth: g.near, LiquidThick: g.thick, LiquidScene: t.refraction}
+	media := liquidVolumePassBindings{Plumes: s.uniform, PlumePool: s.pool, PlumeLight: s.light, LiquidPrevious: s.uniform, LiquidHistory: r.shared.white}
 	group, err := r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "liquid.volumes", Layout: r.lay.liquidVolumes,
 		Entries: append(view.entries(), media.entries()...)})
 	if err != nil {
@@ -164,12 +178,33 @@ func (p liquidPass) Encode(ctx *gfx.PassContext) error {
 	volumes := len(r.plumes.drawn) != 0
 	if volumes {
 		surface.Shader, surface.Features = liquidVolumeShader, 1
+		// Keep the sparse correction loop out of the reflection march
+		// entirely when the scene uses the base 24³ light grid.
+		if r.cfg.VolumeLightRefinement == 0 {
+			surface.Features |= 2
+		}
+		if len(r.plumes.drawn) == 1 {
+			surface.Features |= 4
+		}
 	}
 	surface.Depth.Write = true // blended, yet as solid as water gets
-	keys := []gfx.PipelineKey{liquidDepthKey(liquidNearShader, true), liquidThickKey(), liquidDepthKey(liquidAcrossShader, false),
+	nearShader := liquidNearShader
+	if r.cfg.LiquidReflectionHistory > 0 {
+		nearShader = liquidMotionShader
+	}
+	temporal := r.cfg.LiquidReflectionHistory > 0 && volumes && r.plumes.radiant && len(g.order) == 1
+	features := surface.Features
+	if temporal {
+		surface.Features |= 8
+	}
+	keys := []gfx.PipelineKey{liquidDepthKey(nearShader, true), liquidThickKey(), liquidDepthKey(liquidAcrossShader, false),
 		liquidDepthKey(liquidDownShader, false), liquidDepthKey(liquidTidyShader, false), surface}
 	if ctx.Samples > 1 {
 		keys = append(keys, liquidDepthKey(liquidDepthShader, true))
+	}
+	historyIndex := len(keys)
+	if temporal {
+		keys = append(keys, fullscreenKey(liquidHistoryShader, features, hdrFormat))
 	}
 	sun := r.frame.SunDir[3] > 0
 	if sun {
@@ -177,7 +212,7 @@ func (p liquidPass) Encode(ctx *gfx.PassContext) error {
 		key.Shader = liquidLightShader
 		keys = append(keys, key)
 	}
-	var pipes [8]gfx.PipelineID
+	var pipes [9]gfx.PipelineID
 	ready := true
 	for i, k := range keys {
 		id, ok, failed := r.optional(k)
@@ -216,7 +251,17 @@ func (p liquidPass) Encode(ctx *gfx.PassContext) error {
 			if spheres {
 				place, used := l.shown()
 				c.SetVertexBuffer(0, place, 0)
+				if pipe == pipes[0] && nearShader == liquidMotionShader {
+					velocity, offset, _ := l.shownMotion(place)
+					c.SetVertexBuffer(1, velocity, offset)
+				}
 				c.Draw(6, used, 0, 0)
+				// Entrained air contributes white scattering through the
+				// sheet. It does not create a new surface or solar shadow.
+				if pipe == pipes[1] && l.cfg.Bubbles > 0 {
+					c.SetVertexBuffer(0, place, uint64(l.cfg.Particles)*16)
+					c.Draw(6, uint32(l.cfg.Bubbles), 0, 0)
+				}
 			} else {
 				c.Draw(6, 1, 0, 0)
 			}
@@ -225,7 +270,9 @@ func (p liquidPass) Encode(ctx *gfx.PassContext) error {
 		if sun {
 			draw(gfx.RenderPassDesc{Label: "liquid.shadow", Width: 512, Height: 512, Color: gfx.ColorAttachment{Target: g.shadow, Load: gfx.LoadClear}}, pipes[len(keys)-1], t.aoGroup, g.blank, true)
 		}
-		draw(depth("liquid.near", g.near, gfx.LoadClear), pipes[0], t.aoGroup, g.blank, true)
+		near := depth("liquid.near", g.near, gfx.LoadClear)
+		near.Color = gfx.ColorAttachment{Target: g.coverage, Load: gfx.LoadClear}
+		draw(near, pipes[0], t.aoGroup, g.blank, true)
 		draw(gfx.RenderPassDesc{Label: "liquid.thick", Width: (t.w + 1) / 2, Height: (t.h + 1) / 2, Color: gfx.ColorAttachment{Target: g.thick, Load: gfx.LoadClear}},
 			pipes[1], t.aoGroup, g.blank, true)
 		for range liquidSmoothing {
@@ -236,7 +283,14 @@ func (p liquidPass) Encode(ctx *gfx.PassContext) error {
 		draw(depth("liquid.tidy", g.near, gfx.LoadClear), pipes[4], t.aoGroup, g.blank, false)
 		ctx.ColorLoad, ctx.DepthLoad = gfx.LoadKeep, gfx.LoadKeep
 		view := g.full
-		if volumes {
+		if temporal {
+			if err := g.prepareHistory(r, t, l.Liquid, ctx.View); err != nil {
+				return err
+			}
+			h := g.history
+			draw(gfx.RenderPassDesc{Label: "liquid.reflections", Width: t.w, Height: t.h, Color: gfx.ColorAttachment{Target: h.images[1-h.last], Load: gfx.LoadClear}}, pipes[historyIndex], t.litGroup, h.groups[h.last], false)
+			view = h.groups[1-h.last]
+		} else if volumes {
 			if err := g.bindVolumes(r, t); err != nil {
 				return err
 			}

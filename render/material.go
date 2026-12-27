@@ -16,6 +16,7 @@ import (
 // material is a material's GPU side: its uniform and group-2 bind group,
 // and the pipeline keys it draws with.
 type material struct {
+	identity                    ReferenceMaterial
 	opacity                     string
 	customVertex                bool
 	mirror                      *oceanMirror
@@ -30,6 +31,9 @@ type material struct {
 	glass                       *rayGlass
 	spectrum                    *raySpectrum
 	film                        mgl32.Vec3
+	filmTile                    *rayFilm
+	glints                      [6]float32
+	tissue                      [4]float32
 	mask                        bool // alpha-tested: the masked depth and shadow programs
 	wind                        gfx.WindBend
 	margin                      float32
@@ -60,6 +64,9 @@ func (m *material) builtinPBR() bool {
 }
 
 func (m *material) free(r *Renderer) {
+	if m.filmTile != nil {
+		r.Defer(m.filmTile.pipe.Resource())
+	}
 	r.table.remove(r, m)
 	r.decals.surface.drop(r, m.uniform)
 	r.Defer(m.group.Resource())
@@ -255,6 +262,9 @@ func (r *Renderer) makeMaterial(d *gfx.MaterialDesc, impostor bool) (material, e
 	}
 	if mapFlags != 0 {
 		names = append(names, "NEURAL_BASE_COLOR")
+		if r.cfg.NeuralQuadSampling && r.dev.Caps().Features.Has(gfx.FeatureSubgroupOperations) {
+			names = append(names, "NEURAL_QUAD")
+		}
 	}
 	// The renderer adds the features the textures and alpha mode imply,
 	// when the program has them.
@@ -317,6 +327,13 @@ func (r *Renderer) makeMaterial(d *gfx.MaterialDesc, impostor bool) (material, e
 		return material{}, fmt.Errorf("render: invalid wind displacement for material %q", d.Label)
 	}
 	o := p.Optics
+	distances := p.Subsurface
+	if o.Melanin > 0 || o.Blood > 0 {
+		if distances == (mgl32.Vec3{}) || p.GlassIOR != 0 || p.Metallic != 0 || o.Strand || features&LitUnlit != 0 {
+			return material{}, fmt.Errorf("render: skin pigments on %q require a diffuse subsurface material", d.Label)
+		}
+		pigmentSkin(&p)
+	}
 	if o.Strand || o.IrisDepth != 0 {
 		if (shader != LitShader && d.Surface == nil) || features&LitUnlit != 0 || p.GlassIOR != 0 {
 			return material{}, fmt.Errorf("render: material %q needs lit PBR without glass for strand or iris optics", d.Label)
@@ -356,6 +373,14 @@ func (r *Renderer) makeMaterial(d *gfx.MaterialDesc, impostor bool) (material, e
 	if d.DoubleSided {
 		u.UvSets[2] = 1
 	}
+	if p.LeafTransmission != (mgl32.Vec3{}) {
+		// A negative slab width selects a thin leaf. -2 has a thickness
+		// and vein map (or preintegrated throughput on an impostor).
+		u.Transmission = p.LeafTransmission.Vec4(-1)
+		if t.Occlusion != 0 {
+			u.Transmission[3] = -2
+		}
+	}
 	if o.PackedCoat {
 		u.UvSets[3] |= 1
 	}
@@ -369,6 +394,12 @@ func (r *Renderer) makeMaterial(d *gfx.MaterialDesc, impostor bool) (material, e
 		u.UvSets[3] |= 16
 	}
 	u.UvSets[3] |= mapFlags
+	if mapFlags != 0 {
+		// Bits 10–13 encode one through sixteen major-axis taps.
+		u.UvSets[3] |= (uint32(max(r.cfg.MaterialAnisotropy, 1)) - 1) << 10
+		u.UvSets[1] = r.neural.resident[t.BaseColor].base
+		u.Neural = [4]uint32{r.neural.resident[t.MetallicRoughness].base, r.neural.resident[t.Normal].base, r.neural.resident[t.Occlusion].base, r.neural.resident[t.Emissive].base}
+	}
 	if shader == gfx.ShaderFuzz {
 		u.UvSets[3] |= 1 << 15
 	} // tapered ribbon in the analytic caster
@@ -403,6 +434,7 @@ func (r *Renderer) makeMaterial(d *gfx.MaterialDesc, impostor bool) (material, e
 	u.Encode(data[:])
 	m := material{customVertex: customVertex, opacity: opacity, coatingFactors: u.Params, coatingGlow: p.Emissive.Vec4(u.Alpha[1]), cutoff: u.Alpha[0], wind: bend, margin: margin, rigid: shader == LitShader || d.Surface != nil || slices.Contains(r.cfg.RigidShaders, shader), mask: d.Alpha == gfx.AlphaMask, noCast: d.NoCastShadows, shadowless: d.NoCastShadows, base: p.BaseColor, rough: p.Roughness, rayMaps: rayMaps, virtualBase: virtual, clampBase: virtual && !slices.Contains(names, "VIRTUAL_REPEAT"), emission: p.Emissive.Vec4(p.Metallic),
 		lit: materialKey(shader, features, hdrFormat), capture: captureKey(shader, features)}
+	m.identity = ReferenceMaterial{AssetID: d.AssetID, Label: d.Label}
 	if impostor {
 		m.opacity = impostorSuffix
 		m.lit.Shader += impostorSuffix
@@ -410,7 +442,34 @@ func (r *Renderer) makeMaterial(d *gfx.MaterialDesc, impostor bool) (material, e
 	}
 	m.relief = r.displaced.surface(d)
 	m.spectrum = newRaySpectrum(o)
+	if distances != (mgl32.Vec3{}) && p.GlassIOR == 0 && p.Metallic == 0 && !o.Strand {
+		m.tissue = [4]float32{distances[0], distances[1], distances[2], o.Blood}
+	}
 	m.film = u.Film.Vec3()
+	m.filmTile = newRayFilm(d.Surface, mb, uint32(t.UV1), m.film)
+	if s := d.Surface; s != nil && s.Glints != nil {
+		g := s.Glints
+		spread, scale, amount := g.Spread, s.UVScale, float32(1)
+		if spread == 0 {
+			spread = .05
+		}
+		if scale == 0 {
+			scale = 1
+		}
+		if s.Triplanar {
+			scale = -scale
+		}
+		if id := s.Outputs["glints"]; id > 0 && id <= len(s.Nodes) && s.Nodes[id-1].Op == "parameter" {
+			amount = min(1, max(0, s.Nodes[id-1].Value))
+		}
+		m.glints = [6]float32{g.Density, g.FlakeSize(), spread, g.Colour, scale, amount}
+	}
+	if m.filmTile != nil {
+		m.film[0] = orOne(m.film[0])
+		if m.film[1] < 1 {
+			m.film[1] = 1.3
+		}
+	}
 	if !d.ShadingRate.Valid() {
 		return material{}, fmt.Errorf("render: material %q: %d is not a shading rate", d.Label, d.ShadingRate)
 	}
@@ -437,6 +496,9 @@ func (r *Renderer) makeMaterial(d *gfx.MaterialDesc, impostor bool) (material, e
 	}
 	mb.Material = m.uniform
 	m.maps = mb
+	if mapFlags != 0 {
+		mb = r.neural.bindings(mb, r.neural.atlas)
+	}
 	if err = r.dev.WriteBuffer(m.uniform, 0, data[:]); err == nil {
 		m.group, err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: d.Label + ".material", Layout: r.lay.material,
 			Entries: mb.entries()})
@@ -654,14 +716,24 @@ func (r *Renderer) DestroyTexture(id gfx.TextureID) error {
 	r.invalidateResident()
 	r.table.drop(r, id)
 	delete(r.textures, id)
+	if _, ok := r.splatSort.clouds[id]; ok {
+		delete(r.splatSort.clouds, id)
+		for i := range r.views {
+			if order := &r.views[i].splatOrder; order.cloud == id {
+				order.free(r)
+			}
+		}
+	}
 	delete(r.displaced.sizes, id)
 	r.live.forget(r, id)
 	r.looks.forget(r, id)
 	delete(r.autoGI.src.Textures, id)
+	delete(r.autoGI.emissionScale, id)
 	delete(r.rt.alpha, id)
 	if texture, ok := r.neural.resident[id]; ok {
 		delete(r.neural.resident, id)
 		texture.shared.remaining--
+		r.releaseNeural(texture)
 	}
 	r.Defer(id.Resource())
 	return nil

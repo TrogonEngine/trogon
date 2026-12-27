@@ -247,6 +247,17 @@ func (p *Plugin) queueColor(e *meshEntry, in gfx.Instance, pages *streamedColor,
 	if *blocks == nil {
 		*blocks = blocksForUV(m, int(in.Submesh), offset)
 	}
+	// Future views have no depth pyramid. Clip them independently even
+	// when live visibility will be supplied by GPU feedback.
+	if p.capture == nil {
+		for _, v := range p.upcoming {
+			pages.visible(m, *blocks, visibilityPlanes(v.Proj.Mul4(v.View), model), nil)
+		}
+	}
+	if pages.fragments != nil && p.capture == nil {
+		pages.tileQuery = true
+		return
+	}
 	if r.Caps().Backend.DesktopCompute() && len(*blocks) > 0 && p.capture == nil {
 		if pages.queries == nil {
 			pages.queries = make(map[*uvBlock]*uvQuery)
@@ -299,6 +310,23 @@ func (q *uvQuery) close() {
 	}
 }
 func (p *Plugin) resolveUV(s *streamedColor) {
+	if s.tileQuery {
+		s.tileQuery = false
+		tiles, fresh, err := s.fragments.Poll(s.visibleTiles[:0])
+		if err != nil {
+			_ = s.fragments.Close()
+			s.fragments = nil
+			s.visibleTiles = nil
+		}
+		if fresh {
+			s.visibleTiles = tiles
+		} else {
+			p.pending++
+			p.streaming = true
+		}
+	} else {
+		s.visibleTiles = s.visibleTiles[:0]
+	}
 	for key, q := range s.queries {
 		if !q.used {
 			q.close()

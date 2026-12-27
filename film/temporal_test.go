@@ -60,6 +60,58 @@ func TestTemporalDenoise(t *testing.T) {
 	}
 }
 
+// Sweep a bright, noisy spoke across a static receiver. The exact exposure
+// is the analytic fractional coverage times the spoke's mean radiance.
+// A first-sample guide would reuse the bright interior at its trailing edge.
+func TestShutterHistory(t *testing.T) {
+	const w, h = 20, 4
+	const samples = 4
+	var history exposureHistory
+	frame := func(shift, phase int) *render.ReferenceFrame {
+		f := &render.ReferenceFrame{Width: w, Height: h, Pixels: make([]render.ReferencePixel, w*h)}
+		for i := range f.Pixels {
+			x := i % w
+			p := render.ReferencePixel{Depth: 3, PreviousDepth: 3, Object: 1, Normal: mgl32.Vec3{0, 1, 0}, Roughness: .8}
+			if x >= shift && x < shift+6 {
+				p.Object, p.Depth, p.PreviousDepth = 2, 1, 1
+				p.Motion[0] = -3
+				p.Indirect[0] = float32(2 * ((i/w + phase) % 2))
+			}
+			f.Pixels[i] = p
+		}
+		return f
+	}
+	var raw, filtered, truth [w * h]float32
+	for n := range 2 {
+		history.begin(w, h)
+		for j := range samples {
+			f := frame(2+j+3*n, n)
+			history.accumulate(f, scanBand{rows: h}, 1./samples)
+			if n == 1 {
+				for i, p := range f.Pixels {
+					raw[i] += p.Indirect[0] / samples
+					filtered[i] += f.Denoised[i][0] / samples
+					if p.Object == 2 {
+						truth[i] += 1. / samples
+					}
+				}
+			}
+		}
+	}
+	var before, after float32
+	for i, v := range truth {
+		before += (raw[i] - v) * (raw[i] - v)
+		after += (filtered[i] - v) * (filtered[i] - v)
+		if v == 0 && filtered[i] != 0 {
+			t.Fatal("double edge outside swept spoke", i)
+		}
+	}
+	t.Log("spoke squared error before and after", before, after)
+	if !(after < .65*before && history.current.pixels[6].visibility == 0) {
+		t.Fatal("history leaked across partial exposure")
+	}
+}
+
 func TestFocusAndAperture(t *testing.T) {
 	s, p := scene()
 	s.Tracks = append([]Track{

@@ -37,10 +37,20 @@ func TestReferenceSources(t *testing.T) {
 		estimate := func(choice ReferenceSources) (float64, float64) {
 			var frames [2]*ReferenceFrame
 			for i := range frames {
-				cfg := ReferenceSettings{Sources: choice, Samples: 32, Bounces: 2, Seed: uint32(i*70001 + 123), Centred: true}
+				cfg := ReferenceSettings{Sources: choice, SeparatePasses: true, Samples: 32, Bounces: 2, Seed: uint32(i*70001 + 123), Centred: true}
 				f, err := s.r.TraceReference(t.Context(), p, cfg)
 				if err != nil {
 					t.Fatal(err)
+				}
+				for j, pixel := range f.Pixels {
+					b := f.Passes[j]
+					v := b.SecondaryMesh
+					if settings.Sky {
+						v = b.Environment
+					}
+					if pixel.Indirect.Sub(v).Len() > 1e-5 {
+						t.Fatalf("source pass mismatch at %d, indirect %v passes %+v", j, pixel.Indirect, b)
+					}
 				}
 				frames[i] = f
 			}

@@ -172,6 +172,9 @@ func (r *Renderer) Preset() string { return r.stats.Preset }
 
 func (r *Renderer) low() bool { return r.stats.Preset == "Low" }
 func (r *Renderer) sceneScale() float32 {
+	if r.viewScale != 0 {
+		return r.viewScale
+	}
 	if r.autoScale {
 		return r.presetScale()
 	}
@@ -184,13 +187,13 @@ func (r *Renderer) presetScale() float32 {
 	return 1
 }
 func (r *Renderer) cascades() int {
-	if r.low() {
+	if r.low() || r.reduced(budgetShadow) {
 		return 1
 	}
 	return r.cfg.Cascades
 }
 func (r *Renderer) shadowSlots() int {
-	if r.low() {
+	if r.low() || r.reduced(budgetShadow) {
 		return min(4, r.cfg.LocalShadowLayers)
 	}
 	return r.cfg.LocalShadowLayers

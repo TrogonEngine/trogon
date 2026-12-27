@@ -20,9 +20,18 @@ Set `temperature` on a scene light or sun to tint its colour by a lamp's colour 
 
 A tube light (`gfx.LightTube`, `type: tube` on a scene light) is a glowing capsule. `Width` is its length along the light's local X and `Height` is its diameter. `Intensity` measures emission straight out from its side. Lengthening it preserves brightness at a distance.
 
-When a tube is longer than four diameters and twelve shadow faces fit, the renderer averages two shadow cubes centred at the midpoints of the two halves. Shorter tubes and smaller budgets use a single six-face cube. Mapped shadows approximate partial coverage and can show steps at close range. Traced shadows sample the projected strip and visible end disc. Hybrid reflections use four samples, while path tracing varies the sample across paths.
+When a tube is longer than four diameters and twelve shadow faces fit, the renderer averages two shadow cubes centred at the midpoints of the two halves. Shorter tubes and smaller budgets use a single six-face cube. Mapped shadows approximate partial coverage and can show steps at close range.
 
-Reflections and both kinds of probe light take tubes. Water and decals see a two-sided rectangle of the same size, which has no light at its thin edge. Draw the glowing tube itself as an emissive mesh. Fog takes tubes, rectangles and discs with `Volumetric` set. For rectangles and discs the fog pass approximates the solid angle and scattering direction at four patches, respects sidedness and shares one shadow test per fog sample.
+With ray tracing enabled, a long tube covering at least six pixels can
+use the scene's shared triangle table. Four samples estimate partial
+visibility. Where the samples disagree with each other or the cubes,
+the shader refines to 12 samples, or 20 at 24 projected pixels and above.
+This uses the same twelve shadow faces. Scenes over 16,384 triangles,
+GPU cloth, displaced cuts and channel-restricted long tubes use the cubes.
+
+Traced shadows sample the projected strip and visible end disc. Hybrid reflections use four samples, while path tracing varies the sample across paths.
+
+Reflections and both kinds of probe light take tubes. Projected decals and oceans use the same projected strip and round end as solid materials. The particle liquid pass integrates both shapes for the first eight local lights in its lighting loop. It adds the reflected highlight and light scattered by the liquid. Draw the glowing tube itself as an emissive mesh. Fog takes tubes, rectangles and discs with `Volumetric` set. For rectangles and discs the fog pass approximates the solid angle and scattering direction at four patches, respects sidedness and shares one shadow test per fog sample.
 
 ## Light channels
 
@@ -38,7 +47,28 @@ The first frame with a channel, a tube, a colour picture or a moon builds a seco
 
 Its shadow maps are extra layers of the shadow atlas, one per cascade: 64 MiB with four at 2048 texels. The atlas grows the first time a scene has a moon with shadows, which rebuilds the views once. Turn those shadows on while loading, not in the middle of a shot. A device that cannot hold the layers logs a warning and lights without them.
 
-Surfaces, lit particles, water glitter, reflections and both kinds of indirect light take the moon. It lights clouds and volumetric fog as the sun does, with its shadows. It does not draw a disc in an authored sky or cast contact shadows. With ray tracing active, opaque PBR materials use a separate moon visibility ray even beyond the last cascade. A shadow-casting moon shares the intermediate visibility byte with the sun, four bits each before spatial filtering. Transparent materials, deep hair, water, particles and fog keep the maps. Room probes leave out a moon that casts shadows, as they capture no map for it.
+Surfaces, lit particles, water glitter, reflections and both kinds of indirect light take the moon. It lights clouds and volumetric fog as the sun does, with its shadows. An authored sky does not get an extra disc.
+
+In raster views, the moon casts short screen-space contact shadows on opaque surfaces, decals and ocean water. A single shadow-casting directional light has the full eight bits of contact visibility. Two use four bits each, decoded before bilinear filtering. The pass leaves the ambient occlusion and bent normal channels available. Low quality and `Environment.NoContactShadows` turn contacts off for both lights.
+
+With ray tracing active, opaque PBR materials use a separate moon visibility ray even beyond the last cascade. A shadow-casting moon shares the intermediate visibility byte with the sun, four bits each before spatial filtering. Transparent materials, deep hair, water, particles and fog keep the maps. Room probes leave out a moon that casts shadows, as they capture no map for it.
+
+## Glass shadows
+
+`Config.TransparentShadows` reserves one extra layer of the shadow atlas
+(4 MiB at 1024²). The sun and moon each support up to four separate
+untextured, axis-aligned flat glass sheets in mesh space, rotated and
+scaled by their instances. Each sheet has its own depth tile. Receivers
+multiply only the filters between themselves and the light. Base tint,
+coverage, refraction inside the slab, absorption and repeated internal
+reflections determine the transmitted colour.
+
+The effect applies to raster PBR lighting, ocean water and sunlit decals.
+Separate panes need separate instances. A light facing more than four
+eligible panes reverts to stable alpha coverage for its entire stack.
+Local lights, maps smaller than 64 texels, solids, textured or deforming
+glass and ordinary alpha blends keep coverage shadows. Fog and particles
+do not sample the colour tiles.
 
 ## Capsule shadows
 

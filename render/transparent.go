@@ -27,6 +27,9 @@ func (p transparentPass) Encode(ctx *gfx.PassContext) error {
 	r := p.r
 	r.transparent = r.transparent[:0]
 	r.cur.mixed.consumedQuads = false
+	if err := r.splatSort.encode(r, ctx); err != nil {
+		return err
+	}
 	if err := r.beginTemporalLayers(ctx); err != nil {
 		return err
 	}

@@ -112,7 +112,7 @@ func TestNeuralMaterialPixels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var resident uint64
+	resident := r.dev.Bytes(r.neural.atlas.Resource())
 	for _, id := range []gfx.TextureID{ids.BaseColor, ids.Normal, ids.MetallicRoughness, ids.Occlusion, ids.Emissive} {
 		resident += r.dev.Bytes(id.Resource())
 		if _, ok := r.rt.alpha[id]; ok {

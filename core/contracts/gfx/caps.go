@@ -90,6 +90,8 @@ const (
 	// FeatureVariableRateShading: the device is a [ShadingRateDevice], and the
 	// fragment shader can run once for a block of pixels.
 	FeatureVariableRateShading
+	// FeatureSubgroupOperations enables quad exchange in fragment shaders.
+	FeatureSubgroupOperations
 )
 
 // Has reports whether every feature in f2 is in f.

@@ -26,11 +26,13 @@ fn hidden_sun(ray: vec3<f32>, distance: f32) -> vec3<f32> {
         let p = frame.camera_pos.xyz + d*dir;
         let dark = 1.0-fog_visibility(p,d*view_cos,dir*(dt*0.25),true);
         let at = air_along(h,mu,d*air.haze.w);
-        let medium = air_medium(at.x);
+        let offset = dir*d*air.haze.w;
+        let density = air_dust(offset-dir*km*0.5,dir,km)/max(km,1e-12);
+        let medium = air_medium(at.x,density);
         let step = exp(-medium.loss*km);
         if dark>0.0 {
             let single = medium.rayleigh*(3.0/(16.0*AIR_PI)*(1.0+nu*nu))+medium.haze*air_haze_phase(nu);
-            let direct = air_sunlight(at.x,(sun+d*air.haze.w*nu)/at.y,air.sun.w);
+            let direct = air_sunlight(at.x,(sun+d*air.haze.w*nu)/at.y,air.sun.w)*dust_through(offset,air.sun.xyz);
             hidden += through*single*direct*dark*(1.0-step)/max(medium.loss,vec3<f32>(1e-9));
         }
         through *= step;

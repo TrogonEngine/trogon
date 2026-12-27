@@ -25,8 +25,12 @@ type moonShadows struct {
 
 type moonTargets struct {
 	cascades int
-	uniform  []gfx.BufferID
-	group    []gfx.BindGroupID
+	shadowUniforms
+}
+
+type shadowUniforms struct {
+	uniform []gfx.BufferID
+	group   []gfx.BindGroupID
 }
 
 func moonLit(p *gfx.FramePacket) bool {
@@ -41,7 +45,7 @@ func (r *Renderer) moonShadows(p *gfx.FramePacket) bool {
 // the new texture, as after a change of the scene settings.
 func (r *Renderer) growMoon(p *gfx.FramePacket) error {
 	m := &r.moon
-	if m.layers != 0 || m.failed || !r.moonShadows(p) && !(r.strikes.armed && !r.opts.noShadows) {
+	if m.layers != 0 || m.failed || !r.moonShadows(p) {
 		return nil
 	}
 	layers := r.shadowLayers() + uint32(r.cfg.Cascades)
@@ -94,12 +98,8 @@ func fillMoon(f *gpuFrame, p *gfx.FramePacket) {
 func (r *Renderer) fitMoon(p *gfx.FramePacket, t *viewTargets) error {
 	m := &t.moon
 	n := min(r.cascades(), int(r.moon.layers))
-	for len(m.uniform) < n {
-		u, g, err := r.shadowUniform(fmt.Sprintf("moon.shadow%d", len(m.uniform)))
-		if err != nil {
-			return err
-		}
-		m.uniform, m.group = append(m.uniform, u), append(m.group, g)
+	if err := m.ensure(r, "moon", n); err != nil {
+		return err
 	}
 	dir := p.Moon.Direction.Normalize()
 	for c, s := range t.slices[:n] {
@@ -115,12 +115,23 @@ func (r *Renderer) fitMoon(p *gfx.FramePacket, t *viewTargets) error {
 	return nil
 }
 
-func (m *moonTargets) free(r *Renderer) {
+func (m *shadowUniforms) ensure(r *Renderer, label string, n int) error {
+	for len(m.uniform) < n {
+		u, g, err := r.shadowUniform(fmt.Sprintf("%s.shadow%d", label, len(m.uniform)))
+		if err != nil {
+			return err
+		}
+		m.uniform, m.group = append(m.uniform, u), append(m.group, g)
+	}
+	return nil
+}
+
+func (m *shadowUniforms) free(r *Renderer) {
 	for i := range m.uniform {
 		r.Defer(m.group[i].Resource())
 		r.Defer(m.uniform[i].Resource())
 	}
-	*m = moonTargets{}
+	*m = shadowUniforms{}
 }
 
 // shadowTarget returns the uniform and group of a logical shadow layer.

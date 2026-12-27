@@ -64,7 +64,7 @@ func (r *Renderer) volumePipeline(reference bool) (gfx.PipelineID, error) {
 		return 0, err
 	}
 	code, err := preprocess(src.text, func(name string) bool {
-		return name == "RAY_VOLUMES" || name == lightSwitch || native && name == "NATIVE_RAYS"
+		return reference && name == "REFERENCE_DEEP" || name == "RAY_VOLUMES" || name == lightSwitch || native && name == "NATIVE_RAYS"
 	})
 	if err != nil {
 		return 0, err

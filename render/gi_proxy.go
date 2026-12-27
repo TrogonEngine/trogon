@@ -10,7 +10,7 @@ import (
 // Proxies share retained, immutable vertices. Only the GI triangle indices
 // change. This keeps UVs, material bindings and moving instance transforms.
 type giProxyCache struct {
-	cache, selected map[gfx.MeshID]*gfx.MeshData
+	cache, foliage, selected map[gfx.MeshID]*gfx.MeshData
 }
 
 func (c *giProxyCache) retain(id gfx.MeshID, upload, base *gfx.MeshData) {
@@ -30,7 +30,8 @@ func (c *giProxyCache) retain(id gfx.MeshID, upload, base *gfx.MeshData) {
 }
 
 // A mesh can serve several materials. Keep its original geometry for all
-// instances when any one of them requires exact cutouts or deformation.
+// instances when any one needs an unsupported deformation or blending.
+// For wind cutouts, only the UV-preserving reduction is eligible.
 func (c *giProxyCache) selectMeshes(r *Renderer, p *gfx.FramePacket, work *GIWork) map[gfx.MeshID]*gfx.MeshData {
 	src := &r.autoGI.src
 	if c.selected == nil {
@@ -46,15 +47,27 @@ func (c *giProxyCache) selectMeshes(r *Renderer, p *gfx.FramePacket, work *GIWor
 		if base == nil {
 			continue
 		}
-		if mat := src.Materials[in.Material]; mat != nil && (mat.Alpha != gfx.AlphaOpaque || mat.Wind != (gfx.WindBend{})) {
+		mat := src.Materials[in.Material]
+		cutout := mat != nil && mat.Alpha == gfx.AlphaMask && mat.Wind != (gfx.WindBend{}) && mat.Textures.BaseColor != 0
+		if mat != nil && !cutout && (mat.Alpha != gfx.AlphaOpaque || mat.Wind != (gfx.WindBend{})) {
 			c.selected[in.Mesh] = base
 			continue
 		}
-		if c.selected[in.Mesh] != nil {
+		if prior := c.selected[in.Mesh]; prior != nil && (!cutout || prior == base) {
 			continue
 		}
 		if m, ok := r.meshes.Get(meshHandle(in.Mesh)); !ok || m.dynamic || m.joints != 0 || m.morphs != nil || src.Positions[in.Mesh].Buffer != 0 {
 			c.selected[in.Mesh] = base
+			continue
+		}
+		if cutout {
+			if c.foliage == nil {
+				c.foliage = make(map[gfx.MeshID]*gfx.MeshData)
+			}
+			if c.foliage[in.Mesh] == nil {
+				c.foliage[in.Mesh] = clusterGIChart(base, true)
+			}
+			c.selected[in.Mesh] = c.foliage[in.Mesh]
 			continue
 		}
 		if c.cache[in.Mesh] == nil {
@@ -76,7 +89,15 @@ func (c *giProxyCache) selectMeshes(r *Renderer, p *gfx.FramePacket, work *GIWor
 // Cluster connected interior edges within the same object-space voxel.
 // Pin open edges (including split UV seams) so neighbours still meet.
 // Reject folded faces, substantial area loss or negligible savings.
-func clusterGI(m *gfx.MeshData) *gfx.MeshData {
+func clusterGI(m *gfx.MeshData) *gfx.MeshData { return clusterGIChart(m, false) }
+
+// A pinned boundary and consistent UV winding preserve the chart. Limit
+// world area per UV area on both sides of the reduction so even a small
+// opaque island in the alpha texture keeps its share of the canopy.
+func clusterGIChart(m *gfx.MeshData, cutout bool) *gfx.MeshData {
+	if cutout && m.Format != gfx.MeshPosNormalUVTangent && m.Format != gfx.MeshPosNormalUVTangentUV1Color {
+		return m
+	}
 	if len(m.Indices) < 3*256 || len(m.Submeshes) > 1 || len(m.Submeshes) == 1 &&
 		(m.Submeshes[0].First != 0 || int(m.Submeshes[0].Count) != len(m.Indices)) {
 		return m
@@ -139,16 +160,33 @@ func clusterGI(m *gfx.MeshData) *gfx.MeshData {
 	}
 	out := make([]uint32, 0, len(m.Indices)/2)
 	var before, after float64
+	var density float32
+	checkUV := func(a, b, c uint32, area float32) bool {
+		uv := func(i uint32) mgl32.Vec2 { j := int(i)*stride + 6; return mgl32.Vec2{m.Vertices[j], m.Vertices[j+1]} }
+		ab, ac := uv(b).Sub(uv(a)), uv(c).Sub(uv(a))
+		signed := ab[0]*ac[1] - ab[1]*ac[0]
+		if abs32(signed) < 1e-12 || area <= 0 {
+			return false
+		}
+		ratio := area / signed
+		if density == 0 {
+			density = ratio
+		}
+		return abs32(ratio/density-1) < .02
+	}
 	for i := 0; i < len(m.Indices); i += 3 {
 		a, b, c := m.Indices[i], m.Indices[i+1], m.Indices[i+2]
 		old := normal(a, b, c)
+		if cutout && !checkUV(a, b, c, old.Len()) {
+			return m
+		}
 		before += float64(old.Len())
 		a, b, c = find(a), find(b), find(c)
 		if a == b || b == c || a == c {
 			continue
 		}
 		newNormal := normal(a, b, c)
-		if old.Dot(newNormal) < 0 {
+		if old.Dot(newNormal) < 0 || cutout && !checkUV(a, b, c, newNormal.Len()) {
 			return m
 		}
 		after += float64(newNormal.Len())

@@ -46,6 +46,7 @@ func (r *Renderer) SetXeSSFrameGeneration(session *xefg.Session) error {
 	if session != nil {
 		r.frameGeneration = &xeGeneration{session: session}
 	}
+	r.generationLost = false
 	r.invalidate()
 	return nil
 }
@@ -138,7 +139,15 @@ func (x *xeGeneration) encode(r *Renderer, ctx *gfx.PassContext, t *viewTargets,
 	}
 	ctx.Cmds.Native(gfx.NativeCompute{Backend: gfx.BackendDX12, Storage: x.images[:], Record: func(_, dev, cmd uintptr, images []uintptr) error {
 		in.HUDLess, in.Depth, in.Motion = images[0], images[1], images[2]
-		return x.session.Tag(dev, cmd, in)
+		if r.generationLost {
+			return nil
+		}
+		err := x.session.Tag(dev, cmd, in)
+		// BeforePresent disables generation for an untagged real frame.
+		if err != nil && r.declineGeneration(err) {
+			return nil
+		}
+		return err
 	}})
 	return nil
 }

@@ -170,15 +170,36 @@ func checkBatch(t *testing.T, backend gfx.Backend) {
 			t.Fatal("reused history on cut", ch)
 		}
 	}
+	job.FutureDenoise = true
+	job.CheckpointRows = 8
+	dir = t.TempDir()
+	path = filepath.Join(dir, "00000000.exr")
+	run()
+	firstFuture := read()
+	if err := os.Truncate(path, 12); err != nil {
+		t.Fatal(err)
+	}
+	run()
+	if !bytes.Equal(firstFuture, read()) {
+		t.Fatal("backward pass changed on resume")
+	}
+	path = filepath.Join(dir, "00000001.exr")
+	if !bytes.Equal(compressed, read()) {
+		t.Fatal("next camera cut leaked backward")
+	}
 	job = original
 	checkRollingShutter(t, s, r, p)
+	checkFilmCurves(t, s, r, p)
+	checkOverscan(t, r, p.Instances[0].Mesh)
+	checkInterruptedFrame(t, s, r, p)
+	checkPanorama(t, r, p.Instances[0].Mesh)
 	job.First, job.Last, job.Samples = 1, 1, 16
 	job.Spectral, job.ThinLens = true, true
 	s.Lens.Iris = gfx.Iris{Blades: 5, Squeeze: 1.5}
 	dir = t.TempDir()
 	path = filepath.Join(dir, "00000001.exr")
 	run()
-	if b := read(); len(b) != len(a) || bytes.Equal(a, b) {
+	if b := read(); slices.Equal(readChannels(t, b, 64, 48)["R"], readChannels(t, a, 64, 48)["R"]) {
 		t.Fatal("spectral thin-lens EXR", len(b))
 	}
 
@@ -211,7 +232,7 @@ func checkBatch(t *testing.T, backend gfx.Backend) {
 	path = filepath.Join(dir, "00000001.exr")
 	run()
 	focused := read()
-	if bytes.Equal(straight, focused) {
+	if slices.Equal(readChannels(t, straight, 64, 48)["R"], readChannels(t, focused, 64, 48)["R"]) {
 		t.Fatal("caustics had no effect on the EXR")
 	}
 	if err := os.Truncate(path, 12); err != nil {

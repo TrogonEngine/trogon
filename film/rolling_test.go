@@ -43,8 +43,8 @@ func TestReadoutStopsAtCut(t *testing.T) {
 			late := 0
 			for y := range 48 {
 				delay := job.scanDelay(s.FPS, y, 1, 48)
-				for j := range job.Subframes {
-					at := s.exposure(job, frame, j, delay)
+				for j, sample := range job.shutter(s) {
+					at := s.exposure(frame, float64(frame)+delay+sample.offset)
 					q, _, err := s.Sample(p, at)
 					if err != nil {
 						t.Fatal(err)
@@ -68,6 +68,32 @@ func TestReadoutStopsAtCut(t *testing.T) {
 	}
 }
 
+func TestExposureAcrossRetimedCut(t *testing.T) {
+	s, p := scene()
+	s.Tracks = []Track{
+		{Kind: Camera, Keys: []Key{{Frame: 0}, {Frame: 2, Value: mgl32.Vec4{50}, Cut: true}}},
+		{Kind: Retime, Keys: []Key{{Frame: 0}, {Frame: 1, Value: mgl32.Vec4{4}}, {Frame: 2}, {Frame: 3, Value: mgl32.Vec4{4}, Cut: true}}},
+	}
+	for _, tc := range []struct {
+		frame         int
+		at, want, eye float64
+	}{
+		{0, .25, .25, 0}, {0, .9, .5, 0}, {0, 2, .5, 0},
+		{1, 1.9, 1.5, 50}, {1, .1, .5, 50}, {2, 1.2, 1.5, 0},
+		{2, 3.1, 3, 0}, {3, 2.5, 3, 50},
+	} {
+		at := s.exposure(tc.frame, tc.at)
+		q, _, err := s.Sample(p, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		eye := q.Views[0].View.Inv().Col(3)[0]
+		if math.Abs(at-tc.want) > 1e-6 || math.Abs(float64(eye)-tc.eye) > .01 {
+			t.Errorf("frame %d sampled %g at %g with camera %g, want time near %g with camera %g", tc.frame, tc.at, at, eye, tc.want, tc.eye)
+		}
+	}
+}
+
 func checkRollingShutter(t *testing.T, s Sequence, r *render.Renderer, p *gfx.FramePacket) {
 	t.Helper()
 	s.Tracks = []Track{
@@ -78,7 +104,7 @@ func checkRollingShutter(t *testing.T, s Sequence, r *render.Renderer, p *gfx.Fr
 	// centres on two sensor rows, independently of lighting and noise.
 	skew := func(duration float64) float64 {
 		job := Job{Samples: 1, Subframes: 1, Bounces: 1, BandRows: 5, Readout: duration / s.FPS}
-		f, _, err := s.capture(t.Context(), r, p, job, 0)
+		f, _, err := s.capture(t.Context(), r, p, job, 0, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

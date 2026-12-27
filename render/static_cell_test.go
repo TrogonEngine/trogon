@@ -80,6 +80,13 @@ func TestStaticCellTravel(t *testing.T) {
 	p.Probes = nil
 	p.Environment.RayTracing = true
 	check(100, 0)
+	c.RayLOD = true
+	check(100, 2)
+	p.Sun.Shadows = true
+	check(100, 0)
+	c.ShadowLOD = true
+	check(100, 2)
+	p.Sun.Shadows = false
 	p.Environment.RayTracing = false
 	check(100, 2)
 	if !slices.Equal(src, original) {

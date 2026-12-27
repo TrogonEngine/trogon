@@ -33,6 +33,9 @@ type StaticCell struct {
 	// as visible geometry. Enable only when proxies also cast shadows.
 	// Off-camera casters still participate in the selected level.
 	ShadowLOD bool
+	// RayLOD allows ray-capable replacements such as baked impostors. In
+	// traced views the whole cell switches together at the fade midpoint.
+	RayLOD bool
 	// PivotLOD blends the first CrossFade level by distance to each
 	// instance origin. Use matching origins for parts and replacements.
 	// Subsequent transitions (e.g. grouped trees) remain cell-wide.
@@ -194,13 +197,19 @@ func (r *Renderer) AppendCells(p *gfx.FramePacket, cells []CellPlacement) (CellS
 		}
 		k := 0
 		var fade float32
-		canReduce := !all && (c.ShadowLOD || !shadows || !base.casts)
+		canReduce := (!all || c.RayLOD && len(p.Probes) == 0) && (c.ShadowLOD || !shadows || !base.casts)
 		if canReduce {
 			k, fade = c.selectLevel(eyes, place.Offset)
+			if all {
+				if fade >= .5 {
+					k++
+				}
+				fade = 0
+			}
 		}
 		c.current = k
 		first := len(p.Instances)
-		if canReduce && c.PivotLOD && k == 0 && len(eyes) > 0 && len(c.levels) > 1 && c.levels[1].fade {
+		if canReduce && !all && c.PivotLOD && k == 0 && len(eyes) > 0 && len(c.levels) > 1 && c.levels[1].fade {
 			next := &c.levels[1]
 			a, b := float64(next.near), float64(next.far)
 			// Keep the cell blend as a floor for off-centre meshes whose

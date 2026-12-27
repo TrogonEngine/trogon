@@ -1,6 +1,7 @@
 package render
 
 import (
+	"encoding/binary"
 	"fmt"
 	"math"
 
@@ -15,14 +16,48 @@ import (
 type LensSurface struct {
 	Distance, Radius, ClearRadius float32
 	Index, Abbe                   float32
+	// Conic is the conic constant K. Aspheric adds the coefficients
+	// of r^4, r^6 and r^8 to the conic sag, with r and sag in mm.
+	Conic    float32
+	Aspheric [3]float32
+	// Coating models a lossless dielectric film on this interface.
+	Coating LensCoating
 }
+
+type LensCoating struct {
+	Index, ThicknessNM float32
+}
+
+// LensGhost names the first and second reflecting surfaces, indexed
+// from zero at the sensor end. First must be greater than Second.
+type LensGhost struct{ First, Second int }
 
 // Doublet is a roughly 50 mm air-spaced pair of biconvex elements.
 func Doublet() []LensSurface {
 	return []LensSurface{
-		{3, 100, 18, 1.52, 60}, {6, -100, 18, 1, 0},
-		{3, 100, 18, 1.5, 52}, {6, -100, 18, 1, 0},
+		{Distance: 3, Radius: 100, ClearRadius: 18, Index: 1.52, Abbe: 60},
+		{Distance: 6, Radius: -100, ClearRadius: 18, Index: 1},
+		{Distance: 3, Radius: 100, ClearRadius: 18, Index: 1.5, Abbe: 52},
+		{Distance: 6, Radius: -100, ClearRadius: 18, Index: 1},
 	}
+}
+
+func (c ReferenceSettings) weightedMattes() bool {
+	return c.SamplePupil || c.Diaphragm > 0 || len(c.Ghosts) > 0 || c.AdaptiveWavelengths
+}
+
+const lensWords = 12 // per header and per surface, see reference_lens.wgsl
+
+// sag returns the height above the vertex and twice its derivative
+// with respect to squared radial distance.
+func (s LensSurface) sag(q float64) (float64, float64) {
+	var c float64
+	if s.Radius != 0 {
+		c = 1 / float64(s.Radius)
+	}
+	d := math.Sqrt(1 - (1+float64(s.Conic))*q*c*c)
+	a, b, e := float64(s.Aspheric[0]), float64(s.Aspheric[1]), float64(s.Aspheric[2])
+	return q * (c/(1+d) + q*(a+q*(b+q*e))), c/d + q*(4*a+q*(6*b+q*8*e))
 }
 
 // Solve the sensor-to-stop distance using the first-order ray transfer
@@ -30,34 +65,70 @@ func Doublet() []LensSurface {
 // to keep the requested perspective at the paraxial focus distance.
 func (c ReferenceSettings) lensTable(v gfx.View) ([]byte, error) {
 	if len(c.Lens) == 0 {
+		if c.SamplePupil || c.Diffraction || c.Diaphragm != 0 || len(c.Ghosts) != 0 || c.GhostOnly {
+			return nil, fmt.Errorf("render: optical controls need a physical lens")
+		}
 		return nil, nil
 	}
 	stop, focus := v.Lens.FStop, v.Lens.FocusDistance*1000
 	if c.ThinLens || len(c.Lens) < 2 || len(c.Lens) > 24 || !finite(stop, focus) || stop <= 0 || focus <= 0 || c.Lens[len(c.Lens)-1].Index != 1 {
 		return nil, fmt.Errorf("render: physical lens needs 2–24 surfaces ending in air, positive f-stop and focus, and ThinLens off")
 	}
-	table := make([]byte, 20*(1+len(c.Lens)))
+	table := make([]byte, 4*lensWords*(1+len(c.Lens)))
 	put := func(i int, v float32) { putU32(table[4*i:], math.Float32bits(v)) }
 	a, b, u, w := 1., 0., 0., 1.
 	index := 1.
 	var z float32
-	sag := func(r, h float32) float32 {
-		if r == 0 {
-			return 0
-		}
-		return r - float32(math.Copysign(math.Sqrt(float64(r*r-h*h)), float64(r)))
-	}
 	var last LensSurface
+	var stopA, stopB float64
+	if !finite(c.Diaphragm) || c.Diaphragm < 0 || !validIris(v.Optics.Iris) {
+		return nil, fmt.Errorf("render: invalid lens stop")
+	}
+	if c.GhostOnly && len(c.Ghosts) == 0 || len(c.Ghosts) > len(c.Lens)*(len(c.Lens)-1)/2 {
+		return nil, fmt.Errorf("render: invalid lens ghost count")
+	}
+	seen := make(map[LensGhost]bool)
+	for i, pair := range c.Ghosts {
+		if pair.First >= len(c.Lens) || pair.Second < 0 || pair.Second >= pair.First || seen[pair] {
+			return nil, fmt.Errorf("render: invalid lens ghost %d", i)
+		}
+		seen[pair] = true
+		table = binary.LittleEndian.AppendUint32(table, uint32(pair.First<<8|pair.Second))
+	}
 	for i, s := range c.Lens {
-		if !finite(s.Distance, s.Radius, s.ClearRadius, s.Index, s.Abbe) || s.Distance <= 0 || s.Distance > 2000 || s.ClearRadius <= 0 || s.ClearRadius > 500 || s.Radius != 0 && math.Abs(float64(s.Radius)) <= float64(s.ClearRadius) || s.Index < 1 || s.Index > 3 || s.Abbe != 0 && (s.Abbe < 1 || s.Abbe > 200 || s.Index == 1) {
+		if !finite(s.Distance, s.Radius, s.ClearRadius, s.Index, s.Abbe) || s.Distance <= 0 || s.Distance > 2000 || s.ClearRadius <= 0 || s.ClearRadius > 500 || !finite(s.Conic, s.Aspheric[0], s.Aspheric[1], s.Aspheric[2]) || s.Index < 1 || s.Index > 3 || s.Abbe != 0 && (s.Abbe < 1 || s.Abbe > 200 || s.Index == 1) {
 			return nil, fmt.Errorf("render: invalid lens surface %d", i)
+		}
+		coat := s.Coating
+		if coat != (LensCoating{}) && (!finite(coat.Index, coat.ThicknessNM) || coat.Index < 1 || coat.Index > 4 || coat.ThicknessNM <= 0 || coat.ThicknessNM > 10000) {
+			return nil, fmt.Errorf("render: invalid coating at surface %d", i)
 		}
 		height := s.ClearRadius
 		if i > 0 {
 			height = min(height, last.ClearRadius)
 		}
-		if s.Distance+sag(s.Radius, height) <= sag(last.Radius, height) {
-			return nil, fmt.Errorf("render: lens surfaces cross at %d", i)
+		// An asphere can turn inside the clear aperture. Check the full
+		// profile as well as its rim and the last surface's rim.
+		for j := 0; j <= 128; j++ {
+			h := float64(s.ClearRadius) * float64(j) / 128
+			sag, d := s.sag(h * h)
+			if !finite(float32(sag), float32(d)) || math.Abs(sag) > 2000 || math.Abs(d)*h > 1000 {
+				return nil, fmt.Errorf("render: invalid sag at surface %d", i)
+			}
+			offset := float64(c.Diaphragm) - float64(z+s.Distance)
+			if c.Diaphragm > 0 && offset*(offset-sag) <= 0 {
+				return nil, fmt.Errorf("render: lens diaphragm intersects surface %d", i)
+			}
+			h = min(h, float64(height))
+			here, _ := s.sag(h * h)
+			prev, _ := last.sag(h * h)
+			if float64(s.Distance)+here <= prev {
+				return nil, fmt.Errorf("render: lens surfaces cross at %d", i)
+			}
+		}
+		if c.Diaphragm > z && c.Diaphragm < z+s.Distance && i > 0 && index == 1 {
+			delta := float64(c.Diaphragm - z)
+			stopA, stopB = a+u*delta, b+w*delta
 		}
 		last = s
 		a += u * float64(s.Distance)
@@ -70,7 +141,13 @@ func (c ReferenceSettings) lensTable(v gfx.View) ([]byte, error) {
 		u, w = (index*u-a*power)/next, (index*w-b*power)/next
 		index = next
 		z += s.Distance
-		k := 5 * (i + 1)
+		k := lensWords * (i + 1)
+		put(k+5, s.Conic)
+		put(k+9, coat.Index)
+		put(k+10, coat.ThicknessNM)
+		for n, a := range s.Aspheric {
+			put(k+6+n, a)
+		}
 		put(k, z)
 		put(k+1, s.Radius)
 		put(k+2, s.ClearRadius)
@@ -91,5 +168,30 @@ func (c ReferenceSettings) lensTable(v gfx.View) ([]byte, error) {
 	put(2, gate)
 	put(3, radius)
 	put(4, z)
+	physical := float64(radius)
+	if c.Diaphragm > 0 {
+		physical *= math.Abs(stopA + stopB/float64(gap))
+		if !finite(float32(physical)) || physical < 1e-6 {
+			return nil, fmt.Errorf("render: diaphragm must lie in an air gap between elements")
+		}
+		put(6, c.Diaphragm)
+		put(7, float32(physical))
+	}
+	putU32(table[32:], uint32(len(c.Ghosts)))
+	if c.GhostOnly {
+		putU32(table[36:], 1)
+	}
+	if c.SamplePupil {
+		putU32(table[20:], uint32(len(table)/4))
+		dist, err := c.pupilTable(v, float64(gap), float64(gate), float64(radius), physical)
+		if err != nil {
+			return nil, err
+		}
+		table = append(table, dist...)
+	}
+	if c.Diffraction {
+		putU32(table[44:], uint32(len(table)/4))
+		table = append(table, irisDistribution(v.Optics.Iris)...)
+	}
 	return table, nil
 }

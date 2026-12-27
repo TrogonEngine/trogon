@@ -6,6 +6,7 @@ import "github.com/gogpu/gputypes"
 // OptionalFeatures enables timestamp queries, compressed textures, float filtering and batched
 // indirect draws where supported. Passes must check the actual device.
 const OptionalFeatures = gputypes.Features(gputypes.FeatureTimestampQuery) |
+	gputypes.Features(gputypes.FeatureSubgroupOperations) |
 	gputypes.Features(gputypes.FeatureTextureCompressionBC) |
 	gputypes.Features(gputypes.FeatureTextureCompressionETC2) |
 	gputypes.Features(gputypes.FeatureTextureCompressionASTC) |

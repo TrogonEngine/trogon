@@ -73,6 +73,30 @@ emission alive until the binding closes.
 For static batches, add `virtualtexture.Shader` to `render.Config.RigidShaders`
 before creating the renderer.
 
+## Fragment feedback
+
+Call `cache.SetFiltering(true, 4)` before binding for four-tap anisotropic
+filtering and four updates of blending from a resident ancestor. Each tap
+uses the coarsest mip and slowest fade across the footprint. The table
+alpha carries progress and the shader looks up the fallback on every draw,
+so an evicted atlas slot cannot appear in a fade. Continue updating while
+`Stats.Fading` is positive, even with zero transfer budget.
+
+The scene plugin exposes `VirtualAnisotropy`, `VirtualFadeFrames` and
+`VirtualFeedback`. With feedback on supported desktop devices, each
+subscribed material replays its deformed geometry against opaque depth,
+sharing a half-float render target per view. A compute pass combines all
+views in a bitset with one bit per tile including mip levels. The readback
+is asynchronous. It selects the mip from derivatives at the fragment
+centre. The limit is 2,048 base pages per axis. The scene plugin falls
+back to block projection when unavailable and still projects upcoming cut
+cameras on the CPU.
+
+For manual rendering call `r.NewTileFeedback(binding.Material(), pages)`
+using the base grid width. Poll between frames, keep the last complete
+result until fresh data arrives and call `cache.UpdateFeedback` with the
+result and any planned rectangles. Close feedback before the binding.
+
 ## Costs and limits
 
 Atlas and table together occupy

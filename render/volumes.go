@@ -23,7 +23,8 @@ const (
 	passPlumeShadow gfx.PassOrder = 194
 
 	plumeGrid     = 24 // points along a side of a volume's light grid
-	plumeLitWords = plumeGrid*plumeGrid*plumeGrid*2 + 64*4
+	plumeCells    = plumeGrid * plumeGrid * plumeGrid
+	plumeLitWords = plumeCells*2 + 64*4
 	plumeLamps    = 8
 	plumeSlabs    = 8 // of a group of volumes that overlap
 
@@ -50,6 +51,13 @@ type plumeState struct {
 	radiant                           bool
 	group                             gfx.BindGroupID
 	glow, lit, grow, fire, visibility gfx.PipelineID
+	scatter, alternate                gfx.PipelineID
+	mark, compact, refine             gfx.PipelineID
+	detail                            [3]uint32 // start, nodes, words per volume
+	filter, remember                  gfx.PipelineID
+	history                           uint32
+	previous, pending                 [gfx.MaxVolumes]smokeLighting
+	filtering, recorded               bool
 	smokes                            map[*Smoke]struct{}
 	programs                          smokePrograms
 	simulated, bytes                  uint64 // GPU memory of the simulations, and of all
@@ -64,20 +72,44 @@ type plumeState struct {
 
 type plumeRange struct{ first, words uint32 }
 
+type smokeLighting struct {
+	id   gfx.VolumeID
+	tick uint64
+}
+
+func (s *plumeState) commitLighting() {
+	if s.history == 0 {
+		return
+	}
+	if s.recorded {
+		s.previous = s.pending
+	} else if !s.filtering {
+		s.previous = [gfx.MaxVolumes]smokeLighting{}
+	}
+	s.recorded = false
+}
+
 type plumeVolume struct {
-	at      plumeRange
-	bricks  [3]uint32
-	whole   uint32 // points along a side of a simulation, 0 for a sparse volume
-	min     mgl32.Vec3
-	max     mgl32.Vec3
-	density float32 // of the highest codes
-	heat    float32
-	glow    float32
-	soot    float32 // extinction of the highest heat by itself
+	occupied  [4]uint32 // inclusive low and exclusive high occupied cell per axis
+	varied    bool      // the emission field can have more than one peak
+	at        plumeRange
+	bricks    [3]uint32
+	whole     uint32  // points along a side of a simulation, 0 for a sparse volume
+	motion    uint32  // first packed displacement for the last simulation tick
+	flowScale float32 // metres/s per voxel of displacement
+	tick      uint64
+	min       mgl32.Vec3
+	max       mgl32.Vec3
+	density   float32 // of the highest codes
+	heat      float32
+	glow      float32
+	soot      float32 // extinction of the highest heat by itself
 }
 
 // plumeItem is a volume of the frame with its corners in packet space.
 type plumeItem struct {
+	id      gfx.VolumeID
+	varied  bool
 	corners [8]mgl32.Vec3
 	center  mgl32.Vec3
 }
@@ -133,7 +165,39 @@ func (r *Renderer) openPlumes() (err error) {
 			return err
 		}
 	}
-	if err = r.computePipelines("plume_light.wgsl", "volumes", []gfx.BindGroupLayoutID{s.compute, s.shadows}, map[string]*gfx.PipelineID{"cs_plume_glow": &s.glow, "cs_plume_light": &s.lit, "cs_plume_fire": &s.fire, "cs_fire_visibility": &s.visibility}); err != nil {
+	pipes := map[string]*gfx.PipelineID{
+		"cs_plume_glow": &s.glow, "cs_plume_light": &s.lit,
+		"cs_plume_fire": &s.fire, "cs_fire_visibility": &s.visibility,
+	}
+	lightWords := uint64(gfx.MaxVolumes * plumeLitWords)
+	if r.cfg.VolumeMultipleScattering {
+		pipes["cs_plume_scatter"] = &s.scatter
+		lightWords += gfx.MaxVolumes * 2 * plumeCells
+		if r.cfg.VolumeScatteringOrders > 2 {
+			pipes["cs_plume_alternate"] = &s.alternate
+			lightWords += gfx.MaxVolumes * plumeCells
+		}
+	}
+	if budget := r.cfg.VolumeLightRefinement; budget > 0 {
+		pipes["cs_plume_mark"] = &s.mark
+		pipes["cs_plume_compact"] = &s.compact
+		pipes["cs_plume_refine"] = &s.refine
+		// Each selected node owns seven half-grid offsets. Neighbours
+		// share them, including the ones on the boundary of a volume.
+		words := plumeCells + 7*2*budget
+		s.detail = [3]uint32{uint32(lightWords), uint32(budget), uint32(words)}
+		lightWords += uint64(gfx.MaxVolumes * words)
+	}
+	if r.cfg.VolumeLightHistory > 0 {
+		pipes["cs_plume_filter"] = &s.filter
+		pipes["cs_plume_remember"] = &s.remember
+		s.history = uint32(lightWords)
+		lightWords += gfx.MaxVolumes * 3 * plumeCells
+	}
+	if lightWords*4 > r.cullLimit() {
+		return fmt.Errorf("render: volume light grids exceed storage limit: %w", gfx.ErrUnsupported)
+	}
+	if err = r.computePipelines("plume_light.wgsl", "volumes", []gfx.BindGroupLayoutID{s.compute, s.shadows}, pipes); err != nil {
 		return err
 	}
 	if err = r.computePipelines("plume_store.wgsl", "volumes", []gfx.BindGroupLayoutID{s.store}, map[string]*gfx.PipelineID{"cs_plume_grow": &s.grow}); err != nil {
@@ -142,7 +206,7 @@ func (r *Renderer) openPlumes() (err error) {
 	if s.uniform, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: "volumes", Size: gpuPlumesSize, Usage: gfx.BufferUniform | gfx.BufferCopyDst, Tag: gfx.MemUniform}); err != nil {
 		return err
 	}
-	if s.light, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: "volumes.light", Size: gfx.MaxVolumes * plumeLitWords * 4, Usage: gfx.BufferStorage, Tag: gfx.MemMesh}); err != nil {
+	if s.light, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: "volumes.light", Size: lightWords * 4, Usage: gfx.BufferStorage, Tag: gfx.MemMesh}); err != nil {
 		return err
 	}
 	return s.resize(r, firstPlumePool/4)
@@ -237,7 +301,7 @@ func (s *plumeState) close(r *Renderer) {
 	for _, id := range []gfx.BufferID{s.pool, s.light, s.uniform} {
 		r.Defer(id.Resource())
 	}
-	for _, id := range []gfx.PipelineID{s.glow, s.lit, s.grow, s.fire, s.visibility} {
+	for _, id := range []gfx.PipelineID{s.glow, s.lit, s.grow, s.fire, s.visibility, s.scatter, s.alternate, s.mark, s.compact, s.refine, s.filter, s.remember} {
 		r.Defer(id.Resource())
 	}
 	r.Defer(s.group.Resource())
@@ -277,6 +341,22 @@ func (r *Renderer) UpdateVolume(id gfx.VolumeID, d *gfx.VolumeData) error {
 	return r.fillVolume(v, d)
 }
 
+// A sparse grid holds at most 2^22 bricks. Keep a bound on variation in
+// the high byte of each GPU index so an adaptive reflection can skip
+// homogeneous intervals without probing across a narrow emission peak.
+// All channels are normalized to eight bits for this bound.
+func plumeVariation(points []uint32) uint32 {
+	loD, loT, loE := uint32(65535), uint32(255), uint32(255)
+	var hiD, hiT, hiE uint32
+	for _, word := range points {
+		d, t, e := word&65535, word>>16&255, word>>24
+		loD, hiD = min(loD, d), max(hiD, d)
+		loT, hiT = min(loT, t), max(hiT, t)
+		loE, hiE = min(loE, e), max(hiE, e)
+	}
+	return max((hiD-loD+256)/257, hiT-loT, hiE-loE)
+}
+
 func (r *Renderer) fillVolume(v *plumeVolume, d *gfx.VolumeData) error {
 	s := &r.plumes
 	words := uint32(len(d.Index) + len(d.Points))
@@ -290,7 +370,30 @@ func (r *Renderer) fillVolume(v *plumeVolume, d *gfx.VolumeData) error {
 	// One write: a frame never shows the index of one volume with the
 	// points of another.
 	data := make([]byte, 0, int(words)*4)
-	for _, x := range d.Index {
+	var variation []byte
+	varied := false
+	if d.Emission > 0 || d.Temperature > 0 {
+		variation = make([]byte, 1+len(d.Points)/gfx.VolumeBrickPoints)
+		for i := 1; i < len(variation); i++ {
+			start := (i - 1) * gfx.VolumeBrickPoints
+			variation[i] = byte(plumeVariation(d.Points[start : start+gfx.VolumeBrickPoints]))
+			varied = varied || variation[i] != 0 || d.Points[start] != d.Points[0]
+		}
+	}
+	low, high := d.Bricks, [3]uint32{}
+	for index, x := range d.Index {
+		if x != 0 {
+			k := uint32(index)
+			for a, side := range d.Bricks {
+				low[a] = min(low[a], k%side)
+				high[a] = max(high[a], k%side+1)
+				k /= side
+			}
+		}
+		if variation != nil {
+			varied = varied || x == 0
+			x |= uint32(variation[x]) << 24
+		}
 		data = binary.LittleEndian.AppendUint32(data, x)
 	}
 	for _, x := range d.Points {
@@ -305,7 +408,12 @@ func (r *Renderer) fillVolume(v *plumeVolume, d *gfx.VolumeData) error {
 	if at != v.at {
 		s.release(v.at)
 	}
-	*v = plumeVolume{at: at, bricks: d.Bricks, min: d.Min, max: d.Max, density: d.Density, heat: d.Temperature, glow: d.Emission}
+	*v = plumeVolume{at: at, bricks: d.Bricks, min: d.Min, max: d.Max, density: d.Density, heat: d.Temperature, glow: d.Emission, varied: varied}
+	if high[0] != 0 {
+		for a := range 3 {
+			v.occupied[a] = (low[a] * gfx.VolumeBrick) | (high[a]*gfx.VolumeBrick)<<16
+		}
+	}
 	s.revision++
 	r.viewCache.valid = false
 	return nil
@@ -334,6 +442,8 @@ func checkLook(v *gfx.Volume) error {
 // preparePlumes gathers the packet's volumes, before the views are filled.
 func (r *Renderer) preparePlumes(p *gfx.FramePacket) error {
 	s := &r.plumes
+	s.filtering, s.recorded = false, false
+	s.pending = [gfx.MaxVolumes]smokeLighting{}
 	s.drawn = s.drawn[:0]
 	s.unlit = false
 	// Clear any previous per-view shadow result once before caching again.
@@ -391,17 +501,31 @@ func (r *Renderer) preparePlumes(p *gfx.FramePacket) error {
 		}
 		index := v.bricks[0] * v.bricks[1] * v.bricks[2]
 		e := &u.Items[k]
+		if v.motion != 0 && s.history != 0 && len(p.Views) == 1 {
+			// Each box moves with its simulation. The displacement stored
+			// in lattice coordinates is relative to that moving box.
+			s.filtering = true
+			s.pending[k] = smokeLighting{id: in.Volume, tick: v.tick}
+			e.Motion = [4]uint32{v.motion, 0, s.history + uint32(k)*3*plumeCells, math.Float32bits(r.cfg.VolumeLightHistory)}
+			for j, last := range s.previous {
+				if last.id == in.Volume && last.tick+1 == v.tick {
+					e.Motion[1] = s.history + uint32(j)*3*plumeCells
+					break
+				}
+			}
+		}
 		for a := range 3 {
 			e.FromPacket[a], e.ToPacket[a] = from.Row(a), to.Row(a)
 		}
 		e.Bricks = [4]uint32{v.bricks[0], v.bricks[1], v.bricks[2], v.whole}
+		e.Occupied = v.occupied
 		e.Place = [4]uint32{v.at.first, v.at.first + index, uint32(gfx.MaxVolumes*64*4 + k*(plumeLitWords-64*4)), uint32(k * 64 * 4)}
 		e.Lattice = cells.Vec4(small)
 		e.Albedo = mgl32.Vec4{min(albedo[0], 1), min(albedo[1], 1), min(albedo[2], 1), min(max(in.Anisotropy, -.9), .9)}
 		e.Emission = in.Emission.Mul(v.glow).Vec4(in.Glow)
 		s.radiant = s.radiant || e.Emission != (mgl32.Vec4{})
 		e.Range = mgl32.Vec4{density, in.Kelvin * v.heat, v.soot, large}
-		item := plumeItem{center: mgl32.TransformCoordinate(cells.Mul(.5), to)}
+		item := plumeItem{id: in.Volume, center: mgl32.TransformCoordinate(cells.Mul(.5), to), varied: v.whole != 0 || v.varied}
 		for c := range item.corners {
 			q := mgl32.Vec3{cells[0] * float32(c&1), cells[1] * float32(c>>1&1), cells[2] * float32(c>>2)}
 			item.corners[c] = mgl32.TransformCoordinate(q, to)
@@ -412,10 +536,17 @@ func (r *Renderer) preparePlumes(p *gfx.FramePacket) error {
 		return nil
 	}
 	u.Count = [4]uint32{uint32(len(s.drawn)), 0, plumeGrid}
+	copy(u.Scatter[1:], s.detail[:])
 	if sun := p.Sun.Color.Len(); sun > 0 && p.Sun.Direction.Len() > 0 {
 		u.Sun = p.Sun.Direction.Normalize().Mul(-1).Vec4(1)
 	}
 	s.pickLamps(p)
+	if s.scatter != 0 && (s.radiant || u.Count[1] != 0) {
+		u.Count[3] = gfx.MaxVolumes * plumeLitWords
+		if s.alternate != 0 {
+			u.Scatter[0] = u.Count[3] + gfx.MaxVolumes*2*plumeCells
+		}
+	}
 	u.Encode(s.data[:])
 	if s.lastRevision == s.revision && slices.Equal(s.last, s.data[:]) {
 		return nil // the light grids still hold
@@ -491,7 +622,9 @@ func (plumeLightPass) OwnTargets() bool { return true }
 
 func (p plumeLightPass) Encode(ctx *gfx.PassContext) error {
 	s := &p.r.plumes
-	rebuild := s.unlit || s.shadowed || s.radiant && p.r.worldTrace.active != 0
+	scatter := s.uniforms.Count[3] != 0
+	// Directional scattering depends on the current view.
+	rebuild := s.unlit || s.shadowed || s.filtering || scatter || s.radiant && p.r.worldTrace.active != 0
 	if len(s.drawn) == 0 || !rebuild && !s.radiant {
 		return nil
 	}
@@ -504,10 +637,30 @@ func (p plumeLightPass) Encode(ctx *gfx.PassContext) error {
 	r.Defer(group.Resource())
 	s.unlit = false
 	c, n := ctx.Cmds, uint32(len(s.drawn))
+	const groups = (plumeCells + 63) / 64
 	for _, d := range []struct {
 		pipe gfx.PipelineID
 		x, y uint32
-	}{{s.glow, n, 1}, {s.lit, (plumeGrid*plumeGrid*plumeGrid + 63) / 64, n}, {s.fire, 1, 1}, {s.visibility, 16, n}} {
+	}{
+		{s.glow, n, 1}, {s.lit, groups, n},
+		{s.mark, groups, n}, {s.compact, 1, n}, {s.refine, groups * 7, n},
+		{s.filter, groups, n}, {s.remember, groups, n},
+		{s.scatter, groups, n}, {s.fire, 1, 1}, {s.visibility, 16, 2 * n},
+	} {
+		if d.pipe == 0 {
+			continue
+		}
+		if d.pipe == s.filter || d.pipe == s.remember {
+			if !s.filtering || s.recorded || t != &r.views[0] {
+				continue
+			}
+			if d.pipe == s.remember {
+				s.recorded = true
+			}
+		}
+		if d.pipe == s.scatter && !scatter {
+			continue
+		}
 		if d.pipe == s.visibility && (!s.radiant || r.worldTrace.active == 0) {
 			continue
 		}
@@ -520,18 +673,29 @@ func (p plumeLightPass) Encode(ctx *gfx.PassContext) error {
 		} else if !rebuild {
 			continue
 		}
-		c.BeginCompute()
-		c.SetPipeline(d.pipe)
-		c.SetBindGroup(groupPlumeCompute, s.group)
-		c.SetBindGroup(groupPlumeShadowsCompute, group)
-		c.Dispatch(d.x, d.y, 1)
-		c.EndPass()
+		passes := 1
+		if d.pipe == s.scatter {
+			passes = r.cfg.VolumeScatteringOrders - 1
+		}
+		for order := range passes {
+			pipe := d.pipe
+			if order%2 != 0 {
+				pipe = s.alternate
+			}
+			c.BeginCompute()
+			c.SetPipeline(pipe)
+			c.SetBindGroup(groupPlumeCompute, s.group)
+			c.SetBindGroup(groupPlumeShadowsCompute, group)
+			c.Dispatch(d.x, d.y, 1)
+			c.EndPass()
+		}
 	}
 	return nil
 }
 
 // plumeTargets are what volumes need in each view.
 type plumeTargets struct {
+	slabCount   int
 	mask        uint32 // of the volumes the view may see
 	group       gfx.BindGroupID
 	pool, slabs gfx.BufferID
@@ -575,6 +739,7 @@ func (g *plumeTargets) bind(r *Renderer, t *viewTargets) error {
 func (r *Renderer) shadePlumes(v *gfx.View, t *viewTargets) {
 	g := &t.plumes
 	g.draws, g.mask, g.shade = g.draws[:0], 0, false
+	g.slabCount = 0
 	s := &r.plumes
 	if len(s.drawn) == 0 {
 		return
@@ -736,6 +901,7 @@ func (r *Renderer) addPlumes(ctx *gfx.PassContext, draws []transparentDraw) ([]t
 			return draws[:surfaces], err
 		}
 	}
+	g.slabCount = len(data) / 32
 	return draws, r.dev.WriteBuffer(g.slabs, 0, data)
 }
 

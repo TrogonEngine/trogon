@@ -208,7 +208,7 @@ func (r *Renderer) CreateViewTexture(label string, width, height uint32) (gfx.Te
 	if !r.builtins {
 		return 0, fmt.Errorf("render: view textures need the built-in passes: %w", gfx.ErrUnsupported)
 	}
-	id, err := r.createLive(label, width, height, true)
+	id, err := r.createLive(label, width, height, true, gfx.FormatRGBA8UnormSRGB)
 	if err == nil {
 		r.cache.Request(r.tonemapKey(gfx.FormatRGBA8UnormSRGB))
 	}
@@ -217,10 +217,10 @@ func (r *Renderer) CreateViewTexture(label string, width, height uint32) (gfx.Te
 
 // CreateDynamicTexture implements [gfx.DynamicTextures].
 func (r *Renderer) CreateDynamicTexture(label string, width, height uint32) (gfx.TextureID, error) {
-	return r.createLive(label, width, height, false)
+	return r.createLive(label, width, height, false, gfx.FormatRGBA8UnormSRGB)
 }
 
-func (r *Renderer) createLive(label string, w, h uint32, view bool) (gfx.TextureID, error) {
+func (r *Renderer) createLive(label string, w, h uint32, view bool, format gfx.TextureFormat) (gfx.TextureID, error) {
 	if r.closed {
 		return 0, gfx.ErrClosed
 	}
@@ -235,7 +235,7 @@ func (r *Renderer) createLive(label string, w, h uint32, view bool) (gfx.Texture
 		return 0, fmt.Errorf("render: texture %q is %dx%d, want 1 to %d", label, w, h, limit)
 	}
 	t := &liveTexture{view: view, label: label}
-	if err := t.chain.create(r, label, w, h, gfx.FormatRGBA8UnormSRGB, gfx.MemTexture); err != nil {
+	if err := t.chain.create(r, label, w, h, format, gfx.MemTexture); err != nil {
 		return 0, err
 	}
 	id := t.chain.color
@@ -252,7 +252,7 @@ func (r *Renderer) createLive(label string, w, h uint32, view bool) (gfx.Texture
 		return 0, err
 	}
 	r.live.list[id] = t
-	r.textures[id] = gfx.FormatRGBA8UnormSRGB
+	r.textures[id] = format
 	r.live.touch(id, t)
 	return id, nil
 }

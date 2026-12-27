@@ -20,9 +20,19 @@ type Gaussian struct {
 	// SH optionally holds real RGB spherical harmonics in degree-major
 	// order, including the DC term. Color then acts as a linear tint.
 	SH []mgl32.Vec3
+	// Material replaces captured radiance in the direct view. Color.a
+	// remains the coverage. The packet owns a copy of the surface.
+	Material *gfx.GaussianMaterial
 }
 
 func (g Gaussian) billboard() (gfx.Billboard, error) {
+	if m := g.Material; m != nil {
+		d := m.Diffuse
+		if !finite(m.Normal.LenSqr(), d[0], d[1], d[2], m.Roughness) || m.Normal.LenSqr() < 1e-12 ||
+			min(d[0], d[1], d[2], m.Roughness) < 0 || max(d[0], d[1], d[2], m.Roughness) > 1 {
+			return gfx.Billboard{}, fmt.Errorf("invalid Gaussian material")
+		}
+	}
 	q := g.Rotation
 	if q == (mgl32.Quat{}) {
 		q = mgl32.QuatIdent()
@@ -45,11 +55,19 @@ func AppendGaussians(packet *gfx.FramePacket, cloud []Gaussian) error {
 		return fmt.Errorf("render: nil splat packet")
 	}
 	start, first := len(packet.Billboards), len(packet.GaussianSH)
+	materials := len(packet.GaussianMaterials)
 	packet.Billboards = slices.Grow(packet.Billboards, len(cloud))
-	var total uint64
+	var total, surfaces uint64
 	for i := range cloud {
 		total += uint64(len(cloud[i].SH))
+		if cloud[i].Material != nil {
+			surfaces++
+		}
 	}
+	if surfaces+uint64(materials) > min(uint64(math.MaxUint32), uint64(math.MaxInt)) {
+		return fmt.Errorf("render: too many Gaussian surfaces")
+	}
+	packet.GaussianMaterials = slices.Grow(packet.GaussianMaterials, int(surfaces))
 	if total+uint64(first) > min(uint64(math.MaxUint32), uint64(math.MaxInt)) {
 		return fmt.Errorf("render: too many Gaussian coefficients")
 	}
@@ -61,10 +79,17 @@ func AppendGaussians(packet *gfx.FramePacket, cloud []Gaussian) error {
 		}
 		if err != nil {
 			packet.GaussianSH = packet.GaussianSH[:first]
+			packet.GaussianMaterials = packet.GaussianMaterials[:materials]
 			packet.Billboards = packet.Billboards[:start]
 			return fmt.Errorf("render: splat %d: %w", i, err)
 		}
 		if b.Color[3] > 0 {
+			if g.Material != nil {
+				m := *g.Material
+				m.Normal = m.Normal.Normalize()
+				packet.GaussianMaterials = append(packet.GaussianMaterials, m)
+				b.GaussianMaterial = uint32(len(packet.GaussianMaterials))
+			}
 			if len(g.SH) > 0 {
 				b.GaussianSH = gfx.IndexRange{First: uint32(len(packet.GaussianSH)), Count: uint32(len(g.SH))}
 				packet.GaussianSH = append(packet.GaussianSH, g.SH...)

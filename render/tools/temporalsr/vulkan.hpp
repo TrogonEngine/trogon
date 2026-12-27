@@ -26,18 +26,18 @@ struct Images {
     static constexpr VkFormat formats[]{VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R32_SFLOAT,
                                         VK_FORMAT_R16G16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT,
                                         VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT,
-                                        VK_FORMAT_R16G16B16A16_SFLOAT};
+                                        VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT};
     VkDevice device{};
-    VkImageView views[7]{};
-    VkImage images[7]{};
-    uint32_t widths[7]{}, heights[7]{};
+    VkImageView views[8]{};
+    VkImage images[8]{};
+    uint32_t widths[8]{}, heights[8]{};
 
     int count{};
     int create(const Frame& f, const uint64_t* guides=nullptr, bool fullColor=false) {
-        count = guides ? 7 : 4;
+        count = guides ? 8 : 4;
         device = (VkDevice)f.device;
         for (int i=0; i<count; ++i) {
-            images[i] = (VkImage)(i<4 ? f.images[i] : guides[i-4]);
+            images[i] = (VkImage)(i<4 ? f.images[i] : i==7 ? f.images[4] : guides[i-4]);
             bool full = i==3 || (fullColor && i==0);
             widths[i] = full ? f.outWidth : f.width;
             heights[i] = full ? f.outHeight : f.height;
@@ -55,7 +55,7 @@ struct Images {
     // The HAL lends GENERAL images. Both SDKs sample the inputs and
     // write the output as storage. Restore all layouts before returning.
     void inputs(VkCommandBuffer cmd, bool begin) const {
-        VkImageMemoryBarrier barriers[6]{};
+        VkImageMemoryBarrier barriers[7]{};
         int n = 0;
         for (int i=0; i<count; ++i) {
             if (i==3) continue;

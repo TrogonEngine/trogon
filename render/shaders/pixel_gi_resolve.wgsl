@@ -30,9 +30,9 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let px = vec2<i32>(i32(pos.x), i32(pos.y) - band * height);
     if (px.y >= i32(frame.viewport.y)) { return vec4<f32>(0.0); }
     let cells = pg_cells();
-    if band==3 {
+    if band>=3 {
         let home = px/2;
-        let start = pg_blended(false);
+        let start = pg_blended(false,u32(band-3));
         let surface = pg_surface(pg_at(start,4u,home,cells.x));
         if surface.z<=0.0 { return vec4<f32>(0.0); }
         var total = vec3<f32>(0.0);

@@ -19,19 +19,35 @@ fn caustic_word(i: u32) -> u32 { return rt_out[i]; }
 // Photon launch samples the source surface directly, without the LTC table.
 fn path_ltc(i: u32) -> u32 { return 0u; }
 
+// Colour records contain the picture mean. Evaluate its normalised
+// radiance on the actual launch, before conversion to a spectral band.
+fn photon_picture(k:u32, origin:vec3<f32>, dir:vec3<f32>)->vec3<f32> {
+    let lamp=rt_lights[k];
+    let kind=lamp.direction_type.w;
+    let index=u32(kind*65536.0)&63u;
+    if index==0u || rt_coverage[0]<=1u {return vec3<f32>(1.0);}
+    if kind<1.5 {return projected_image(lamp,index,-dir,0.0);}
+    let side=lamp.cone;
+    let up=cross(lamp.direction_type.xyz,normalize(side.xyz));
+    let delta=origin-lamp.position_range.xyz;
+    let uv=vec2<f32>(dot(delta,side.xyz)/dot(side.xyz,side.xyz),-dot(delta,up)/side.w);
+    return light_image(index,0.5+0.5*uv,0.0,false);
+}
+
 @compute @workgroup_size(64)
 fn cs_photons(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_id) group: vec3<u32>) {
     if (id.x >= caustic_word(7u)) { return; }
     let slot = CAUSTIC_PHOTONS + 8u * id.x;
     rt_out[slot + 7u] = 0u; // no radius: nothing landed
-    // Pairs own whole workgroups, in order.
+    // Sorted launch ranges can divide a workgroup between several pairs.
     var low = 0u;
     var high = caustic_word(8u);
     while (high - low > 1u) {
         let mid = (low + high) / 2u;
-        if (caustic_word(CAUSTIC_PAIRS + 8u * mid) <= id.x) { low = mid; } else { high = mid; }
+        if (caustic_word(CAUSTIC_PAIRS + 16u * mid) <= id.x) { low = mid; } else { high = mid; }
     }
-    let pair = CAUSTIC_PAIRS + 8u * low;
+    let pair = CAUSTIC_PAIRS + 16u * low;
+    let patch_id=caustic_word(pair+11u);
     let count = caustic_word(pair + 1u);
     let k = caustic_word(pair + 2u);
     let caster = caustic_word(pair + 3u);
@@ -41,18 +57,21 @@ fn cs_photons(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_i
     let mode = caustic_word(14u);
     let offline = mode >= 2u;
     let spectral = mode == 3u;
+    let beams=offline && caustic_word(1u)!=0u;
+    let segment=caustic_word(1u)+id.x*10u;
+    if beams {rt_out[segment+3u]=0u;}
     // In a reference map the bands share a launch and scattering choices.
     // A neutral surface then stays neutral even with sparse photons.
     let ray = select(id.x, id.x / 16u, spectral);
     var index = id.x - caustic_word(pair) + (caustic_word(4u) & 1023u) * count;
     if (spectral) { index /= 16u; }
-    let shift = hash2(vec2<u32>(k, caster), 5u);
+    let shift = hash2(vec2<u32>(k, caster), 5u+patch_id*719u);
     let u = fract(shift + vec2<f32>(f32((index * 3242174889u) >> 8u), f32((index * 2447445414u) >> 8u)) / 16777216.0);
     let r0 = hash2(vec2<u32>(ray, caustic_word(4u)), 11u);
     var basis = vec3<f32>(0.0);
     var nm = 0.0;
     if (spectral) {
-        let band = id.x & 15u;
+        let band = (id.x + caustic_word(0u)) & 15u;
         let at = 400.0 + 20.0 * f32(band);
         nm = mix(max(400.0, at - 10.0), min(700.0, at + 10.0), hash2(vec2<u32>(id.x, caustic_word(4u)), 13u).x);
         basis = spectral_basis(band);
@@ -96,7 +115,7 @@ fn cs_photons(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_i
         light = ref_spectrum(radiation, basis) * (3.14159265 * sphere.w * sphere.w / f32(count));
         // Another caster farther up the same beam already sends its
         // transmitted photons through this one. Do not launch them twice.
-        let pairs = RefPairs(CAUSTIC_PAIRS + 2u, caustic_word(8u), 8u);
+        let pairs = RefPairs(CAUSTIC_PAIRS + 2u, caustic_word(8u), 16u);
         light *= ref_light_visibility(o, -d, RT_FAR, nm, basis, pairs, k);
         if sun {light*=cloud_visibility(o);}
         spread = sphere.w * sqrt(3.14159265 / f32(count));
@@ -148,15 +167,22 @@ fn cs_photons(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_i
                 let axial=dot(normalize(side.xyz),d);
                 projected=4.0*max(0.0,length(side.xyz)-side.w)*side.w*sqrt(max(0.0,1.0-axial*axial))+3.14159265*side.w*side.w;
             }
-            light=ref_spectrum(rt_lights[k].color_shadow.rgb,basis)*(angle*projected*0.318309886);
+            light=ref_spectrum(rt_lights[k].color_shadow.rgb*photon_picture(k,o,d),basis)*(angle*projected*0.318309886);
         }else{
-            light = ref_spectrum(rt_lights[k].color_shadow.rgb, basis) * (angle * beam_attenuation(rt_lights[k], -d));
+            var gain=1.0;
+            if rt_lights[k].cone.w>=0.0 {gain=beam_attenuation(rt_lights[k],-d);}
+            else if rt_coverage[0]>1u {gain=projector_gain(rt_lights[k],-d);}
+            light = ref_spectrum(rt_lights[k].color_shadow.rgb*photon_picture(k,o,d), basis) * (angle * gain);
             if (rt_lights[k].direction_type.w > 0.5) {
             let spot = clamp((dot(d, rt_lights[k].direction_type.xyz) - rt_lights[k].cone.x) * rt_lights[k].cone.y, 0.0, 1.0);
                 light *= spot * spot;
             }
         }
         spread = sqrt(angle);
+    }
+    if spectral && !mesh {
+        let slot=select(select(k+3u,1u,sun),0u,sky);
+        light*=source_spectrum(caustic_word(2u),slot,nm);
     }
     if (all(light <= vec3<f32>(0.0))) { return; }
 
@@ -165,9 +191,42 @@ fn cs_photons(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_i
     var travelled = 0.0;
     var bent = false;
     var shells = 0u;
+    var hops = 0u;
     for (var step = 0u; step < CAUSTIC_FACES; step++) {
         let medium = media[depth];
-        let h = ref_hit(o, d, vec2<u32>(ray, caustic_word(4u)), 97u * step, medium);
+        var h:Hit;
+        // Openings consume distance, not a scattering event. Limit hops
+        // across the entire path, even if a mirror lies between two doors.
+        loop {
+            h=ref_hit(o,d,vec2<u32>(ray,caustic_word(4u)),97u*step,medium);
+            if medium!=0u || frame.openings[0].tint.w==0.0 {break;}
+            let leg=ray_opening(o,d,h.t,hash2(vec2<u32>(ray,caustic_word(4u)),97u*step+13u*hops));
+            if leg.distance==0.0 {break;}
+            if hops==4u {return;}
+            hops++;
+            travelled+=leg.distance+0.001;
+            light*=ref_spectrum(leg.gain,basis);
+            o=leg.start;
+            d=leg.direction;
+        }
+        if beams && bent && medium==0u {
+            // Keep the last free segment, including a ray that escapes
+            // the scene. The first opaque receiver ends its contribution.
+            var reach=select(RT_FAR,h.t,h.hit);
+            if !sun && !sky && !mesh {reach=min(reach,rt_lights[k].position_range.w-travelled);}
+            var energy=light;
+            if spectral {energy*=spectral_response((id.x+caustic_word(0u))&15u);}
+            rt_out[segment+3u]=bitcast<u32>(reach);
+            rt_out[segment]=bitcast<u32>(o.x);
+            rt_out[segment+1u]=bitcast<u32>(o.y);
+            rt_out[segment+2u]=bitcast<u32>(o.z);
+            rt_out[segment+4u]=bitcast<u32>(d.x);
+            rt_out[segment+5u]=bitcast<u32>(d.y);
+            rt_out[segment+6u]=bitcast<u32>(d.z);
+            rt_out[segment+7u]=bitcast<u32>(energy.x);
+            rt_out[segment+8u]=bitcast<u32>(energy.y);
+            rt_out[segment+9u]=bitcast<u32>(energy.z);
+        }
         if (!h.hit) { return; }
         travelled += h.t;
         if (!bent && ref_shadowless(h)) { // such as the bulb around a lamp
@@ -177,6 +236,11 @@ fn cs_photons(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_i
         }
         if (step == shells && h.inst != caster) { return; }
         let pos = o + d * h.t;
+        // Launch spheres overlap. Only the patch containing the first
+        // interface owns this photon, even if it exits a different patch.
+        if step==shells && patch_id!=0u {
+            if any(pos<caustic_row(pair+8u).xyz) || any(pos>=caustic_row(pair+12u).xyz) {return;}
+        }
         var n = hit_normal(h);
         let front = dot(n, d) < 0.0;
         if (!front) { n = -n; }
@@ -207,35 +271,16 @@ fn cs_photons(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_i
             }
             let eta = incident / beyond;
             let facet = ref_facet(n, d, eta, sheet, take_surface(m.albedo.w) * mr.g, hash2(vec2<u32>(ray,caustic_word(4u)),97u*step+73u));
-            let f = facet.fresnel;
-            if (r.y < f.x) {
-                d = reflected_direction(d, facet.normal);
-                let escape = ref_escape(facet.alpha, dot(n, d));
-                if escape == 0.0 { return; }
-                light *= escape;
-                o = pos + n * bias;
-            } else {
-                let through = facet.inside;
-                let escape = ref_escape(facet.alpha, -dot(n, through));
-                if escape == 0.0 { return; }
-                light *= escape;
-                if (entering) {
-                    light *= ref_spectrum(clamp(m.albedo.rgb * surface_color(h).rgb * ray_map(h, 7u, 1u), vec3<f32>(0.0), vec3<f32>(1.0)), basis);
-                    light *= ref_curve(m.offsets.w,0u,nm,1.0);
-                }
-                if (sheet) {
-                    d = ref_sheet_exit(facet, d, n, eta);
-                    if dot(d, d) < 0.5 { return; }
-                    let exit_cos = select(f.y, -dot(n, facet.inside), facet.alpha > 0.0);
-                    let path = thickness / max(exit_cos, 0.00001);
-                    light *= ref_absorption(g, path,basis,nm);
-                    o = pos + through * path - n * bias;
-                } else {
-                    if (entering && depth < 3u) { depth++; media[depth] = g; }
-                    else if (!entering && depth > 0u) { depth--; }
-                    d = through;
-                    o = pos - n * bias;
-                }
+            let exit=ref_walk(facet,d,n,eta,sheet,r.y<facet.fresnel.x,vec2<u32>(ray,caustic_word(4u)),97u*step);
+            d=exit.dir;
+            o=pos+select(n,-n,exit.through)*bias;
+            if exit.through && entering {light*=ref_spectrum(clamp(m.albedo.rgb*surface_color(h).rgb*ray_map(h,7u,1u),vec3<f32>(0.0),vec3<f32>(1.0)),basis)*ref_curve(m.offsets.w,0u,nm,1.0);}
+            if sheet {
+                light*=ref_absorption(g,exit.distance*thickness,basis,nm);
+                o+=exit.offset*thickness;
+            }else if exit.through {
+                if entering && depth<3u {depth++;media[depth]=g;}
+                else if !entering && depth>0u {depth--;}
             }
             bent = true;
             continue;
@@ -244,7 +289,9 @@ fn cs_photons(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_i
         let rough = clamp(take_surface(m.albedo.w) * mr.g, 0.045, 1.0);
         if (metal > 0.5 && rough < CAUSTIC_ROUGH) {
             let tint = clamp(m.albedo.rgb * surface_color(h).rgb, vec3<f32>(0.0), vec3<f32>(1.0)) * ref_curve(m.offsets.w,0u,nm,1.0);
-            let next = path_bounce(path_lobes(n, -d, vec3<f32>(0.0), tint, rough), 0.0, r);
+            let conductor=conductor_power(m.offsets.w,nm,1.0,1.0);
+            let optical=select(tint,vec3<f32>(conductor),conductor>=0.0);
+            let next = path_bounce(path_lobes(n, -d, vec3<f32>(0.0), optical, rough), 0.0, r);
             if (all(next.weight <= vec3<f32>(0.0))) { return; }
             light *= ref_spectrum(next.weight, basis);
             d = next.dir;

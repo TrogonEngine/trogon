@@ -6,6 +6,8 @@
 //	8, 14:  this frame's and the last frame's accumulated light (6 words)
 //	20, 23: this frame's and the last frame's surfaces (3 words)
 //	26, 28: this frame's and the last frame's light reservoirs (2 words)
+//	30, 31: optional diffuse replay scores (1 word)
+//	30 or 32 onward: optional two frames of guiding records (2 words)
 const PATH_LTC: u32 = 96u;
 const PATH_LIGHTS: u32 = 12384u;
 const PATH_PIXELS: u32 = 28768u;
@@ -17,9 +19,16 @@ const PATH_REUSE: u32 = 2u;
 const PATH_DISPERSION: u32 = 4u;
 const PATH_CAUSTICS: u32 = 8u; // words 36 to 43 and 72 to 95 list the lights and casters
 const PATH_MOVED: u32 = 16u;
+const PATH_ORTHO: u32 = 32u;
+const PATH_REVEAL: u32 = 64u;
+const PATH_SPLIT_GLASS: u32 = 128u;
+const PATH_LAMPS: u32 = 256u;
+const PATH_INDIRECT: u32 = 512u;
+const PATH_GUIDING: u32 = 1024u;
 
 const PATH_OPAQUE: u32 = 1u;
 const PATH_GLASS: u32 = 2u;
+const PATH_LAMP: u32 = 3u;
 
 // Light split by what reflects it, without the surface's own colour, and
 // two values of the stage: hit distance, variances or second moments.
@@ -42,8 +51,20 @@ struct PathSurface {
 fn path_float(i: u32) -> f32 { return bitcast<f32>(path_word(i)); }
 fn path_vec3(i: u32) -> vec3<f32> { return vec3<f32>(path_float(i), path_float(i + 1u), path_float(i + 2u)); }
 fn path_row(i: u32) -> vec4<f32> { return vec4<f32>(path_vec3(i), path_float(i + 3u)); }
-fn path_size() -> vec2<i32> { return vec2<i32>(i32(path_word(0u)), i32(path_word(1u))); }
-fn path_old_size() -> vec2<i32> { return vec2<i32>(i32(path_word(2u)), i32(path_word(3u))); }
+// History, scratch and neighbours use local pixels. Rays, random seeds
+// and raster attachments use pixels in the full view.
+fn path_top() -> i32 { return i32(path_word(1u) >> 16u); }
+fn path_global(px: vec2<i32>) -> vec2<i32> { return px + vec2<i32>(0, path_top()); }
+fn path_full_size(old: bool) -> vec2<i32> {
+    return select(vec2<i32>(i32(path_word(0u) & 65535u), i32(path_word(1u) & 65535u)),
+                  vec2<i32>(i32(path_word(2u) & 65535u), i32(path_word(3u))), old);
+}
+fn path_size() -> vec2<i32> {
+    return vec2<i32>(i32(path_word(0u) & 65535u), i32(path_word(0u) >> 16u));
+}
+fn path_old_size() -> vec2<i32> {
+    return vec2<i32>(i32(path_word(2u) & 65535u), i32(path_word(2u) >> 16u));
+}
 fn path_turn() -> u32 { return path_word(4u); }
 fn path_has_history() -> bool { return path_word(5u) != 0u; }
 fn path_flag(bit: u32) -> bool { return (path_word(8u) & bit) != 0u; }
@@ -93,19 +114,40 @@ fn path_encode_material(diffuse: f32, f0: f32, rough: f32, kind: u32) -> u32 {
     return (pack4x8unorm(vec4<f32>(sqrt(diffuse), sqrt(f0), rough, 0.0)) & 0x00ffffffu) | (kind << 24u);
 }
 
-// The eye, and the ray through a pixel's centre with a view distance of 1.
-// Both belong to this frame's camera or the last one's.
-fn path_eye(old: bool) -> vec3<f32> { return path_vec3(select(48u, 60u, old)); }
+// For parallel rays the offset across the image belongs to the origin.
+fn path_offset(px: vec2<f32>, old: bool) -> vec3<f32> {
+    let at = select(48u, 60u, old);
+    let size = vec2<f32>(path_full_size(old));
+    let image = px + vec2<f32>(0.0, f32(path_top()));
+    let ndc = (image + 0.5) / size * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0);
+    return ndc.x * path_vec3(at + 3u) + ndc.y * path_vec3(at + 6u);
+}
+
+fn path_origin(px: vec2<i32>, old: bool) -> vec3<f32> {
+    let eye = path_vec3(select(48u, 60u, old));
+    if (path_flag(PATH_ORTHO)) { return eye + path_offset(vec2<f32>(px), old); }
+    return eye;
+}
 
 fn path_ray(px: vec2<f32>, old: bool) -> vec3<f32> {
-    let at = select(48u, 60u, old);
-    let size = vec2<f32>(select(path_size(), path_old_size(), old));
-    let ndc = (px + 0.5) / size * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0);
-    return path_vec3(at + 9u) + ndc.x * path_vec3(at + 3u) + ndc.y * path_vec3(at + 6u);
+    let axis = path_vec3(select(57u, 69u, old));
+    if (path_flag(PATH_ORTHO)) { return axis; }
+    return axis + path_offset(px, old);
+}
+
+// A parallel image has a constant world-space footprint at all depths.
+fn path_scale(z: f32, old: bool) -> f32 {
+    if (path_flag(PATH_ORTHO)) { return length(path_vec3(select(54u, 66u, old))); }
+    return z;
 }
 
 fn path_position(px: vec2<i32>, z: f32, old: bool) -> vec3<f32> {
-    return path_eye(old) + path_ray(vec2<f32>(px), old) * z;
+    let at = select(48u, 60u, old);
+    let offset = path_offset(vec2<f32>(px), old);
+    let ortho = path_flag(PATH_ORTHO);
+    let eye = path_vec3(at) + select(vec3<f32>(0.0), offset, ortho);
+    let ray = path_vec3(at + 9u) + select(offset, vec3<f32>(0.0), ortho);
+    return eye + ray * z;
 }
 
 // Where p was in the last frame, in its pixels, and its view distance.
@@ -116,20 +158,27 @@ fn path_reproject(p: vec3<f32>) -> vec3<f32> {
     if (clip.w <= 0.0) { return vec3<f32>(0.0); }
     let ndc = clip.xy / clip.w;
     if (any(abs(ndc) >= vec2<f32>(1.0))) { return vec3<f32>(0.0); }
-    return vec3<f32>((ndc * vec2<f32>(0.5, -0.5) + 0.5) * vec2<f32>(path_old_size()), max(0.0, -dot(path_row(32u), at)));
+    let image = (ndc * vec2<f32>(0.5, -0.5) + 0.5) * vec2<f32>(path_full_size(true));
+    let local = image - vec2<f32>(0.0, f32(path_top()));
+    if (local.y < 0.0 || local.y >= f32(path_old_size().y)) { return vec3<f32>(0.0); }
+    return vec3<f32>(local, max(0.0, -dot(path_row(32u), at)));
 }
 
 // Two directions belong to one surface if a plane through the first point
 // also holds the second, within what depth precision and curvature allow.
 fn path_same(a: PathSurface, b: PathSurface, pa: vec3<f32>, pb: vec3<f32>) -> bool {
-    return a.kind == b.kind && dot(a.n, b.n) > 0.85 && abs(dot(a.n, pb - pa)) < 0.004 * a.z + 0.002;
+    return a.kind == b.kind && dot(a.n, b.n) > 0.85 && abs(dot(a.n, pb - pa)) < 0.004 * path_scale(a.z, false) + 0.002;
 }
 
 // Two random numbers for use k of a pixel in this frame. PCG3D (Jarzynski
 // and Olano 2020, Hash Functions for GPU Rendering): reused samples are
 // compared across pixels and frames, so no pattern may link those.
 fn path_random(px: vec2<u32>, k: u32) -> vec2<f32> {
-    var v = vec3<u32>(px, k + path_turn() * 65536u) * 1664525u + 1013904223u;
+    return path_random_at(px, k, path_turn());
+}
+
+fn path_random_at(px: vec2<u32>, k: u32, turn: u32) -> vec2<f32> {
+    var v = vec3<u32>(px, k + turn * 65536u) * 1664525u + 1013904223u;
     v.x += v.y * v.z;
     v.y += v.z * v.x;
     v.z += v.x * v.y;

@@ -2,14 +2,15 @@
 // Selle et al. 2008, An Unconditionally Stable MacCormack Method, and the
 // vorticity confinement of Fedkiw et al. 2001, Visual Simulation of Smoke.
 #include "plume_smoke_compute.wgsl"
+#include "smoke_fuel.wgsl"
 
-struct SmokeCell { flow: vec4<f32>, heat: f32 }; // velocity and density
+struct SmokeCell { flow: vec4<f32>, burn: vec2<f32> }; // velocity, density, heat and fuel
 
 fn smoke_unpack(v: vec4<u32>) -> SmokeCell {
-    return SmokeCell(vec4<f32>(unpack2x16float(v.x), unpack2x16float(v.y)), unpack2x16float(v.z).x);
+    return SmokeCell(vec4<f32>(unpack2x16float(v.x), unpack2x16float(v.y)), unpack2x16float(v.z));
 }
 fn smoke_pack(c: SmokeCell) -> vec4<u32> {
-    return vec4<u32>(pack2x16float(c.flow.xy), pack2x16float(c.flow.zw), pack2x16float(vec2<f32>(c.heat, 0.0)), 0u);
+    return vec4<u32>(pack2x16float(c.flow.xy), pack2x16float(c.flow.zw), pack2x16float(c.burn), 0u);
 }
 fn smoke_voxel(i: u32, n: u32) -> vec3<u32> { return vec3<u32>(i % n, (i / n) % n, i / (n * n)); }
 fn smoke_edge(p: vec3<u32>, n: u32) -> u32 {
@@ -19,25 +20,60 @@ fn smoke_edge(p: vec3<u32>, n: u32) -> u32 {
 
 struct SmokeTap { mean: SmokeCell, low: SmokeCell, high: SmokeCell };
 
+fn smoke_solid(i: u32) -> bool {
+    return smoke.cool.w != 0.0 && (smoke_wall[i].y & 0x80000000u) != 0u;
+}
+
+fn smoke_surface(i: u32) -> vec3<f32> {
+    let w = smoke_wall[i];
+    return vec3<f32>(unpack2x16float(w.x), unpack2x16float(w.y).x);
+}
+
+// A long characteristic cannot jump through a one-voxel partition.
+// Stop on the fluid side before sampling or reverse error correction.
+fn smoke_path(p: vec3<f32>, delta: vec3<f32>, n: u32) -> vec3<f32> {
+    if (smoke.cool.w == 0.0) { return p + delta; }
+    let reach = max(max(abs(delta.x), abs(delta.y)), abs(delta.z));
+    let steps = max(1.0, ceil(2.0 * reach));
+    let stride = delta / steps;
+    for (var j = 1u; j <= min(u32(steps), 2u*n); j++) {
+        let q = vec3<i32>(floor(p + stride*f32(j) + 0.5));
+        if (any(q < vec3<i32>(0)) || any(q >= vec3<i32>(i32(n)))) { break; }
+        if (smoke_solid(u32(q.x) + n*(u32(q.y) + n*u32(q.z)))) { return p + stride*f32(j-1u); }
+    }
+    return p + delta;
+}
+
 fn smoke_tap(q: vec3<f32>, n: u32, moved: bool) -> SmokeTap {
     let p = clamp(q, vec3<f32>(0.0), vec3<f32>(f32(n - 1u)));
     let base = min(vec3<u32>(p), vec3<u32>(n - 2u));
     let f = p - vec3<f32>(base);
     var out: SmokeTap;
-    out.low = SmokeCell(vec4<f32>(1e9), 1e9);
-    out.high = SmokeCell(vec4<f32>(-1e9), -1e9);
+    var weight = 0.0;
+    out.low = SmokeCell(vec4<f32>(1e9), vec2<f32>(1e9));
+    out.high = SmokeCell(vec4<f32>(-1e9), vec2<f32>(-1e9));
     for (var k = 0u; k < 8u; k++) {
         let corner = vec3<u32>(k & 1u, (k >> 1u) & 1u, k >> 2u);
         let w3 = select(1.0 - f, f, corner == vec3<u32>(1u));
         let w = w3.x * w3.y * w3.z;
         let v = base + corner;
         let at = v.x + n * (v.y + n * v.z);
+        if (smoke_solid(at)) { continue; }
+        weight += w;
         var c: SmokeCell;
         if (moved) { c = smoke_unpack(smoke_moved[at]); } else { c = smoke_unpack(smoke_old[at]); }
         out.mean.flow += w * c.flow;
-        out.mean.heat += w * c.heat;
-        out.low = SmokeCell(min(out.low.flow, c.flow), min(out.low.heat, c.heat));
-        out.high = SmokeCell(max(out.high.flow, c.flow), max(out.high.heat, c.heat));
+        out.mean.burn += w * c.burn;
+        out.low = SmokeCell(min(out.low.flow, c.flow), min(out.low.burn, c.burn));
+        out.high = SmokeCell(max(out.high.flow, c.flow), max(out.high.burn, c.burn));
+    }
+    if (smoke.cool.w != 0.0) {
+        if (weight < 1e-6) {
+            var empty: SmokeTap;
+            return empty;
+        }
+        out.mean.flow /= weight;
+        out.mean.burn /= weight;
     }
     return out;
 }
@@ -56,7 +92,7 @@ fn cs_smoke_carry(@builtin(global_invocation_id) id: vec3<u32>) {
     if (id.x >= n * n * n) { return; }
     let p = vec3<f32>(smoke_voxel(id.x, n));
     let v = smoke_unpack(smoke_old[id.x]).flow.xyz;
-    smoke_moved[id.x] = smoke_pack(smoke_tap(p - v * (smoke.step.x * smoke.step.y), n, false).mean);
+    smoke_moved[id.x] = smoke_pack(smoke_tap(smoke_path(p, -v * (smoke.step.x * smoke.step.y), n), n, false).mean);
 }
 
 fn smoke_hash(p: vec3<f32>) -> f32 {
@@ -92,28 +128,33 @@ fn cs_smoke_force(@builtin(global_invocation_id) id: vec3<u32>) {
     let edge = smoke_edge(cell, n);
     let dt = smoke.step.x;
     let p = vec3<f32>(cell);
+    if (smoke_solid(id.x)) {
+        smoke_new[id.x] = smoke_pack(SmokeCell(vec4<f32>(smoke_surface(id.x), 0.0), vec2<f32>(0.0)));
+        return;
+    }
     if (edge == 0u) {
         // The sides are open: air flows through them, without smoke.
         let c = smoke_unpack(smoke_moved[id.x]);
-        smoke_new[id.x] = smoke_pack(SmokeCell(vec4<f32>(mix(c.flow.xyz, smoke.wind.xyz, 1.0 - exp(-dt * 2.0)), 0.0), 0.0));
+        smoke_new[id.x] = smoke_pack(SmokeCell(vec4<f32>(mix(c.flow.xyz, smoke.wind.xyz, 1.0 - exp(-dt * 2.0)), 0.0), vec2<f32>(0.0)));
         return;
     }
     // Carrying the result back shows the error of the way there. Half of it
     // is taken out, within the values around the start.
     let old = smoke_unpack(smoke_old[id.x]);
     let way = old.flow.xyz * (dt * smoke.step.y);
-    let there = smoke_tap(p - way, n, false);
-    let back = smoke_tap(p + way, n, true).mean;
+    let there = smoke_tap(smoke_path(p, -way, n), n, false);
+    let back = smoke_tap(smoke_path(p, way, n), n, true).mean;
     var c: SmokeCell;
     // The velocity keeps some of the error: without it, layers one voxel
     // thick that slide over each other never slow down, and show as streaks.
     let part = vec4<f32>(0.2, 0.2, 0.2, 0.5);
     c.flow = clamp(there.mean.flow + part * (old.flow - back.flow), there.low.flow, there.high.flow);
-    c.heat = clamp(there.mean.heat + 0.5 * (old.heat - back.heat), there.low.heat, there.high.heat);
+    c.burn = clamp(there.mean.burn + 0.5 * (old.burn - back.burn), there.low.burn, there.high.burn);
 
     var v = mix(c.flow.xyz, smoke.wind.xyz, 1.0 - exp(-dt * 0.5));
     var density = c.flow.w * exp(-dt * smoke.wind.w);
-    var heat = c.heat * exp(-dt * smoke.cool.x);
+    var heat = c.burn.x * exp(-dt * smoke.cool.x);
+    var fuel = c.burn.y;
     for (var i = 0u; i < smoke.grid.y; i++) {
         let s = smoke.source[i];
         let d = (p - s.xyz) * s.w;
@@ -122,9 +163,10 @@ fn cs_smoke_force(@builtin(global_invocation_id) id: vec3<u32>) {
         // What burns or smoulders comes in puffs.
         let q = d * 2.3 + vec3<f32>(f32(i) * 17.0, -smoke.step.z * 3.1, smoke.step.z * 0.9);
         let puff = mix(1.0, 2.2 * smoke_noise(q) * smoke_noise(q * 2.1 + 7.0) * 1.8, min(1.0, smoke.step.w));
-        let rate = smoke.rates[i].xyz * (dt * (1.0 - smoothstep(0.0, 1.0, r2)));
+        let rate = smoke.rates[i] * (dt * (1.0 - smoothstep(0.0, 1.0, r2)));
         density += rate.x * puff;
         heat += rate.y * puff;
+        fuel += rate.w * puff;
         v.y += rate.z * puff;
         let sway = vec2<f32>(smoke_noise(q.zxy + 31.0), smoke_noise(q.yzx + 57.0)) - 0.5;
         v += vec3<f32>(sway.x, 0.0, sway.y) * (rate.z * 1.4 * smoke.step.w);
@@ -140,19 +182,31 @@ fn cs_smoke_force(@builtin(global_invocation_id) id: vec3<u32>) {
             v += cross(grow / size, w) * (dt * smoke.step.w * 3.5 / smoke.step.y);
         }
     }
+    let products = smoke_burn(fuel, heat, density, dt);
+    heat = products.y;
+    density = products.z;
     v.y += dt * (5.0 * heat + 0.2 * density);
     // Smoke thins out before it meets the side of the box.
     let near = 1.0 - smoothstep(0.0, 0.1 * f32(n), f32(edge));
     density *= exp(-dt * 7.0 * near * near);
     heat *= exp(-dt * 7.0 * near * near);
-    smoke_new[id.x] = smoke_pack(SmokeCell(vec4<f32>(clamp(v, vec3<f32>(-30.0), vec3<f32>(30.0)), min(density, 12.0)), min(heat, 8.0)));
+    smoke_new[id.x] = smoke_pack(SmokeCell(vec4<f32>(clamp(v, vec3<f32>(-30.0), vec3<f32>(30.0)), min(density, 12.0)), vec2<f32>(min(heat, 8.0), products.x)));
 }
 
 @compute @workgroup_size(64)
 fn cs_smoke_spread(@builtin(global_invocation_id) id: vec3<u32>) {
     let n = smoke.grid.x;
     if (id.x >= n * n * n || smoke_edge(smoke_voxel(id.x, n), n) == 0u) { return; }
-    let v = smoke_unpack(smoke_new[id.x]).flow;
+    if (smoke_solid(id.x)) {
+        smoke_push[id.x] = vec2<f32>(0.0);
+        return;
+    }
+    // Velocity at i is on the three positive faces. The force pass
+    // already stored wall velocity for solid neighbours on the minus side.
+    var v = smoke_unpack(smoke_new[id.x]).flow;
+    if (smoke_solid(id.x + 1u)) { v.x = smoke_surface(id.x + 1u).x; }
+    if (smoke_solid(id.x + n)) { v.y = smoke_surface(id.x + n).y; }
+    if (smoke_solid(id.x + n*n)) { v.z = smoke_surface(id.x + n*n).z; }
     let d = v.x - smoke_unpack(smoke_new[id.x - 1u]).flow.x + v.y - smoke_unpack(smoke_new[id.x - n]).flow.y
           + v.z - smoke_unpack(smoke_new[id.x - n * n]).flow.z;
     // The last step's pressure is a good first guess.
@@ -166,10 +220,19 @@ fn smoke_relax(i: u32, colour: u32) {
     if (i >= n * n * n) { return; }
     let cell = smoke_voxel(i, n);
     if (((cell.x + cell.y + cell.z) & 1u) != colour || smoke_edge(cell, n) == 0u) { return; }
+    if (smoke_solid(i)) { return; }
     let around = smoke_push[i - 1u].x + smoke_push[i + 1u].x + smoke_push[i - n].x + smoke_push[i + n].x
                + smoke_push[i - n * n].x + smoke_push[i + n * n].x;
     let now = smoke_push[i];
-    smoke_push[i] = vec2<f32>(mix(now.x, (around - now.y) / 6.0, 1.6), now.y);
+    // The divergence already includes boundary flux. Exclude solid
+    // faces from the pressure stencil and keep their prescribed velocity.
+    var faces = 6.0;
+    if (smoke.cool.w != 0.0) {
+        faces -= select(0.0, 1.0, smoke_solid(i-1u)) + select(0.0, 1.0, smoke_solid(i+1u));
+        faces -= select(0.0, 1.0, smoke_solid(i-n)) + select(0.0, 1.0, smoke_solid(i+n));
+        faces -= select(0.0, 1.0, smoke_solid(i-n*n)) + select(0.0, 1.0, smoke_solid(i+n*n));
+    }
+    smoke_push[i] = vec2<f32>(select(0.0, mix(now.x, (around - now.y) / max(1.0, faces), 1.6), faces > 0.0), now.y);
 }
 @compute @workgroup_size(64)
 fn cs_smoke_red(@builtin(global_invocation_id) id: vec3<u32>) { smoke_relax(id.x, 0u); }
@@ -184,14 +247,25 @@ fn cs_smoke_settle(@builtin(global_invocation_id) id: vec3<u32>) {
     var c = smoke_unpack(smoke_new[id.x]);
     let cell = smoke_voxel(id.x, n);
     let p = smoke_push[id.x].x;
-    if (cell.x + 1u < n) { c.flow.x -= smoke_push[id.x + 1u].x - p; }
-    if (cell.y + 1u < n) { c.flow.y -= smoke_push[id.x + n].x - p; }
-    if (cell.z + 1u < n) { c.flow.z -= smoke_push[id.x + n * n].x - p; }
+    if (!smoke_solid(id.x)) {
+        if (cell.x + 1u < n && smoke_solid(id.x + 1u)) { c.flow.x = smoke_surface(id.x + 1u).x; }
+        else if (cell.x + 1u < n) { c.flow.x -= smoke_push[id.x + 1u].x - p; }
+        if (cell.y + 1u < n && smoke_solid(id.x + n)) { c.flow.y = smoke_surface(id.x + n).y; }
+        else if (cell.y + 1u < n) { c.flow.y -= smoke_push[id.x + n].x - p; }
+        if (cell.z + 1u < n && smoke_solid(id.x + n*n)) { c.flow.z = smoke_surface(id.x + n*n).z; }
+        else if (cell.z + 1u < n) { c.flow.z -= smoke_push[id.x + n * n].x - p; }
+    }
     smoke_new[id.x] = smoke_pack(c);
+    if (smoke.motion.x != 0u) {
+        let at = smoke.motion.x + 2u * id.x;
+        let delta = c.flow.xyz * (smoke.step.x * smoke.step.y);
+        smoke_pool[at] = pack2x16float(delta.xy);
+        smoke_pool[at + 1u] = pack2x16float(vec2<f32>(delta.z, 0.0));
+    }
     let density = clamp(c.flow.w * smoke.cool.y, 0.0, 1.0);
     // The root keeps faint heat apart, and spreads flames over the colours
     // of a black body.
-    let heat = sqrt(clamp(c.heat * smoke.cool.z, 0.0, 1.0));
+    let heat = sqrt(clamp(c.burn.x * smoke.cool.z, 0.0, 1.0));
     smoke_pool[smoke.grid.z + id.x] = u32(density * 65535.0 + 0.5) | (u32(heat * 255.0 + 0.5) << 16u);
 }
 

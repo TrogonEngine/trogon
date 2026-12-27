@@ -16,12 +16,15 @@ var shader string
 // Shader is the name to list in render.Config.RigidShaders when using static batches.
 const Shader = "trogon.virtualtexture"
 
+// Feedback selects the depth-tested UV request permutation.
+const Feedback uint32 = 1 << 5
+
 // Register installs the unlit and PBR variants once per renderer.
 func Register(r interface {
 	MaterialProgram(string, string, ...string) *gfx.ShaderProgram
 	RegisterShader(*gfx.ShaderProgram) error
 }) error {
-	features := []string{"VIRTUAL_BASE_COLOR", "NORMAL_MAP", "VIRTUAL_REPEAT", "VIRTUAL_DETAIL"}
+	features := []string{"VIRTUAL_BASE_COLOR", "NORMAL_MAP", "VIRTUAL_REPEAT", "VIRTUAL_DETAIL", "VIRTUAL_ANISO", "VIRTUAL_FEEDBACK"}
 	if m, ok := r.(interface {
 		RegisterMorphMaterial(string, string, ...string) error
 	}); ok {
@@ -92,6 +95,9 @@ func (c *Cache) bind(r gfx.Renderer, d gfx.MaterialDesc) (*Binding, error) {
 		}
 		d.Features = append(d.Features, "VIRTUAL_DETAIL")
 		d.Textures.Normal = b.detail
+	}
+	if c.anisotropic {
+		d.Features = append(d.Features, "VIRTUAL_ANISO")
 	}
 	if c.repeat {
 		d.Features = append(d.Features, "VIRTUAL_REPEAT")

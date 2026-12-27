@@ -1,4 +1,5 @@
 #include "types.wgsl"
+@group(1) @binding(6) var<storage, read> optics_visibility: array<vec4<f32>>;
 
 // Bind group 1 of the passes that draw rainbows and halos.
 @group(1) @binding(0) var<uniform> optics: OpticsSky;

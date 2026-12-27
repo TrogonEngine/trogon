@@ -51,10 +51,16 @@ func TestResidentNeuralCoverage(t *testing.T) {
 	}
 	defer r.DestroyTexture(plain)
 	total := r.dev.Bytes(id.Resource())
+	if r.neural.atlas != 0 {
+		total += r.dev.Bytes(r.neural.atlas.Resource())
+		if r.dev.Bytes(id.Resource()) != 4 {
+			t.Fatal("expected one word handle")
+		}
+	}
 	w, h := wordExtent(uint64(len(data)), r.limits.MaxTextureDimension2D)
 	expanded := r.dev.Bytes(plain.Resource())
 	t.Logf("%s: %d bytes packed, %d expanded", r.Caps().Adapter, total, expanded)
-	if total != w*h*4 || total >= expanded {
+	if total != w*h*4+4 || total >= expanded {
 		t.Fatal("unexpected coverage allocation")
 	}
 	white := mgl32.Vec4{1, 1, 1, 1}
@@ -191,7 +197,7 @@ func TestResidentNeuralVisibility(t *testing.T) {
 					}
 					h := c.data[4*offset:]
 					alpha, base := binary.LittleEndian.Uint32(h[8:]), binary.LittleEndian.Uint32(h[28:])
-					if alpha != base || base>>31 != 1 || !bytes.HasPrefix(c.data[4*(base&0x7fffffff):], data) {
+					if alpha != base || base>>31 != 1 || base&0x7fffffff != r.neural.resident[id].base || bytes.Contains(c.data, data) {
 						t.Fatal("ray coverage expanded or duplicated the neural map")
 					}
 					matched = true

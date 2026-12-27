@@ -1,4 +1,6 @@
 struct Ground {
+    ice: f32, // physical thickness in metres, up to 255 mm
+    mud: f32,
     film: vec4<f32>, // damp, snow, foam, exposure
     water: vec3<f32>, // bed elevation, depth, refracted irradiance
 };
@@ -6,7 +8,7 @@ struct Ground {
 fn sample_ground(world:vec2<f32>) -> Ground {
     let area = frame.ground_patch;
     let q = (world-area.xy)*area.z;
-    var g = Ground(vec4<f32>(0.0),vec3<f32>(0.0,-1.0,0.0));
+    var g = Ground(0.0,0.0,vec4<f32>(0.0),vec3<f32>(0.0,-1.0,0.0));
     if (area.w<2.0 || any(q<vec2<f32>(0.0)) || any(q>vec2<f32>(area.w-1.0))) {return g;}
     let size = u32(area.w);
     let base = min(vec2<u32>(q),vec2<u32>(size-2u));
@@ -18,7 +20,9 @@ fn sample_ground(world:vec2<f32>) -> Ground {
         let cell = base+step;
         let raw = ltc_table[frame.ground_offset+cell.y*size+cell.x];
         g.film += unpack4x8unorm(raw.w)*(w.x*w.y);
-        g.water += bitcast<vec3<f32>>(raw.xyz)*(w.x*w.y);
+        g.water += vec3<f32>(bitcast<vec2<f32>>(raw.xy),f32(raw.z&65535u)/4096.0)*(w.x*w.y);
+        g.ice += f32(raw.z>>24u)*(w.x*w.y*0.001);
+        g.mud += f32((raw.z>>16u)&255u)*(w.x*w.y/255.0);
     }
     return g;
 }

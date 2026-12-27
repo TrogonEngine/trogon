@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/dynamicgi/windfield"
 )
 
 func windSheet() (gfx.FramePacket, Sources) {
@@ -42,7 +43,7 @@ func TestWindDeformationResidency(t *testing.T) {
 	d.failSubmit = true
 	run()
 	d.failSubmit = false
-	if run() == 0 || len(d.writes) != 2 || d.writes[1] != (probeWrite{c.skin.wind, 0, 160}) {
+	if run() == 0 || len(d.writes) != 2 || d.writes[1] != (probeWrite{c.skin.wind, 0, windfield.Bytes}) {
 		t.Fatal("wind tick should change only the uniform and probe settings", d.writes)
 	}
 	p.Environment.Wind = gfx.Wind{}
@@ -66,7 +67,7 @@ func checkWindDeformation(t *testing.T, backend gfx.Backend) {
 	p, src := windSheet()
 	data := make([]byte, triangleStride)
 	var prev triangle
-	for frame := range 6 {
+	for frame := range 7 {
 		switch frame {
 		case 1:
 			p.Environment.Wind.Seconds = 3
@@ -76,6 +77,8 @@ func checkWindDeformation(t *testing.T, backend gfx.Backend) {
 			p.Environment.Wind = gfx.Wind{}
 		case 4:
 			p.Environment.Wind.Velocity = mgl32.Vec2{8, 0}
+		case 6:
+			p.Environment.Wind.Shelters[0] = gfx.WindShelter{Center: mgl32.Vec3{-2, 0, 0}, Half: mgl32.Vec3{.25, 2, 3}}
 		case 5:
 			// The raster pass takes height after morphing (0.5), before
 			// the joint raises the first vertex to 1.5.

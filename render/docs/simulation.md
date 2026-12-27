@@ -19,7 +19,15 @@ if err != nil { return err }
 
 ## Storms and retained surface water
 
-Use one `Catchment` per simulated terrain patch. The renderer displays one patch at a time. It reserves 16 bytes per column up to `GroundGrid²`. Side lengths from 2 to 512 are supported. The CPU grid uses closed boundaries. Water reaching an edge stays inside, so include low ground where runoff can collect.
+Use one `Catchment` per simulated terrain patch. The renderer displays one patch at a time. It reserves 16 bytes per column up to `GroundGrid²`. Side lengths from 2 to 512 are supported. A standalone grid has closed boundaries. Use [coastal forcing](coast.md#moving-hulls-beaches-and-river-mouths) for tides and wave run-up.
+
+Use `JoinCatchments(tiles...)` for a square of equal terrain grids in row-major order, without duplicated perimeter samples. Advance the collection once with `Step`. Local edits such as pours are included before each tick. Use `Domain()` for current queries at seams, rendering the whole field or saving a complete snapshot including inter-tile momentum. Individual tiles retain closed outer faces. The assembled side is limited to 512.
+
+`RoofRunoff` takes ridge and eave midpoints and width per rectangular face. Call its `Step` with the receiving catchment. Rain on each horizontal footprint feeds eight strips. Set Downspout to route all eight through one gutter. Keep ground exposure under the roof at zero. Collected, Discharged and Retained report cubic metres.
+
+For reflective wet surfaces, `FramePacket.PuddleRegions` gives the centres and XZ half-extents of horizontal receivers. If omitted the renderer checks shallow local pools and falls back to the climate water level. Each view groups heights in 5 cm bands and ranks their projected bounds for three planar captures. Mark reflected objects with `ReflectInWater`.
+
+Use `NewRainFilm(size,width,height)` for persistent drops on a pane. Bind its `NormalTexture` to the material normal slot. Add drops in UV and millilitres. Each tick call `Step` with the current world U and V unit vectors, roughness and evaporation in mm/s. Upload once before drawing. The linear texture stores tangent-space normals, so streaks follow the panel when the camera moves.
 
 This example gives the terrain a one percent slope. The minimum XZ point is the **centre of the first sample**. Supply the same terrain heights used by the scene.
 
@@ -80,6 +88,14 @@ Set `OceanFrame.Water = basin` before calling `Surface`, `Immerse` or `Ocean.App
 
 For a bounded pool, set `OceanConfig.CellSize` to the sample spacing and omit `Radius`. The uniform mesh extends half the grid width on either side of `OceanFrame.Center`. Use an odd number of columns per side, for example 81 samples with `Grid: 80`, to place a vertex on every sample. Centre the mesh halfway between the first and last samples. Leave `Amplitude` at zero to follow the simulated heights exactly on wet cells. Small positive values add wind waves.
 
+### Snow and ice
+
+`DriftSnow(dt,wind)` uses wind in m/s at each column. Upwind banks and fences shelter loose snow. Compacted mass stays in place. For tyre tracks and footprints, use `TrailRecorder.MoveSnow` with the catchment in place of Move. This applies each new stamp once, before the recorder repeats it for display. `SnowHeight` is the physical depth. `SnowDensity` blends loose and packed snow by volume. Compaction moves up to a fifth of processed mass into the banks. GPU trails use the resulting groove and bank heights and add smaller tread detail.
+
+For a rooted branch, configure `Plant.Snow` with the resting tip offset, unit collecting normal, area and rotational stiffness. `StepSnow` returns the position and mass in kg of meltwater and released clumps. Append applies the load and bend to the rendered plant. Transfer the released mass to the receiving ground if simulating the full watershed.
+
+Advance `StepIce(seconds,temperature)` between water ticks using local °C. Pond ice grows more slowly under insulating snow and fast currents. The ice field uses water-equivalent metres and only liquid flows. Surface shading interpolates physical thickness up to 255 mm, revealing water below the thin edges. Use the same catchment for local weather and an ocean with zero swell on a local grid.
+
 `Catchment.Caustics` refracts the directional sunlight at each wet column using a water index of 1.333. It traces to the terrain, applies Fresnel transmission and absorption and distributes energy among the four nearest receivers. The renderer uses the resulting irradiance for direct light on the bed and the shallow-water colour. Paths end at 80 metres or the patch edge. This samples the simulated height field at grid resolution. Wind detail, GPU ripples, submerged props and multiple scattering are outside the solver. Outside the patch, underwater views retain the procedural effect.
 
 Call `SetLocalWeather(nil, nil, packet.Sun.Direction)` to remove the patch and storm overrides.
@@ -101,6 +117,8 @@ if err := r.StepSmoke(step); err != nil { return err }
 ```
 
 Advance once per simulation tick, at most 0.1 seconds per call. Set heat to zero for cool smoke. Remove the sources and keep stepping to let a plume dissipate. A width change or `Reset` clears history before injection. A zero `SmokeStep` hides the volume and retires its history.
+
+Both smoke solvers accept `SmokeSource.Fuel` from 0 through 100 units per second. For a burner try `Fuel: 8` and a short `Heat: 9` ignition pulse. The gas moves with the flow and burns when normalized heat exceeds 0.12. The reaction reaches full speed at 0.45, releasing heat and suspended soot. Cooling can extinguish the flame. Set only that burner's fuel to zero to let the remaining gas burn away. A continuous heat source stays hot independently of fuel. This is a visual combustion model with unlimited oxygen. The smoke scene of `render/cmd/water` uses it.
 
 The compute passes advect velocity, smoke and heat, add buoyancy and wind, then estimate pressure with seven Jacobi iterations and subtract its gradient. Tone mapping integrates extinction, scattering and emission up to the opaque depth. Opaque surfaces hide the volume but do not obstruct its flow. Fire emission does not create a scene light. Add a packet light to illuminate nearby objects.
 
@@ -124,9 +142,24 @@ steam.Append(packet)
 A smoke is a `gfx.Volume` of the packet, like the [volumes of OpenVDB files](volumes.md), and follows the same rules:
 
 - Volumes that overlap are marched together, so neither pops in front of the other. Glass, water and particles inside a volume are drawn between slices of it.
-- Each volume takes sunlight, skylight and the eight strongest local lights through all the others, and shades the scene below it. Fire lights the smoke around it and nearby solid surfaces. The renderer reduces 64 blocks of radiant power to one point light at the brightness-weighted centre of the flames. Each source uses one remaining local light slot after authored lights. A 32×32 octahedral map samples smoke transmittance at eight distances from the live centre. The volume light grid tests individual emitting blocks against scene triangles. Solid and liquid receivers test the centre and interpolate the smoke transmittance. These are approximate shadows, with the same [geometry limits as liquid reflections](liquids.md#limits).
+- Each volume takes sunlight, skylight and the eight strongest local lights through all the others, and shades the scene below it. Fire lights nearby smoke and solid surfaces. The renderer groups 64 blocks of radiant power into [one or two light sources](volumes.md#fire-lighting-on-surfaces) per flame, using available slots after authored lights. The volume light grid tests individual emitting blocks against scene triangles. Solid and liquid receivers test each centre and interpolate smoke transmittance. These approximate shadows have the same [geometry limits as liquid reflections](liquids.md#limits).
 - The simulation keeps small eddies alive, breaks sources up into puffs (`Turbulence`) and lets air through the sides of its cube. Leave room around the source: smoke thins out over the last tenth of the cube.
 - The same steps give the same smoke on the same GPU.
+
+### Moving smoke obstacles
+
+Call `Smoke.StepWithSolids` on a volume created with `Renderer.NewSmoke`. Bake a closed, consistently wound collision mesh once with `render.NewMeshDistanceField(mesh, cell)`, or supply a sampled `LiquidField` with negative values inside. Bake simple collision meshes because the bake visits every triangle per sample.
+
+```go
+blade := render.SmokeSolid{
+    Field: field, Position: centre,
+    Rotation: mgl32.QuatRotate(angle, mgl32.Vec3{0, 1, 0}),
+    Spin: mgl32.Vec3{0, radiansPerSecond, 0},
+}
+err := fire.StepWithSolids(step, []render.SmokeSolid{blade})
+```
+
+Supply the current pose each tick and add `Velocity` for translation. The CPU transforms the fields into the smoke lattice, uploading the nearest interior surface velocity and signed distance. The first call with obstacles reserves eight extra GPU bytes per voxel. The solver clips the advection path, blocks injection inside solids and matches normal velocity at blocked faces during pressure projection. Keep walls at least a voxel thick and use short steps for fast motion. Subvoxel and rapidly moving barriers can leak. Calling `Step` again removes the obstacles.
 
 A grid of 64 takes 15 MB. A frame draws up to 16 volumes and counts the rest in `RenderStats.Volumes.Overflow`. Three grids of 64 over most of a 1920x1080 picture took 1.1 ms to simulate, .5 ms to light, .5 ms for their shadows and 3.6 ms to draw on an RTX 3070 Ti; the one grid of 64 of `StepSmoke` took 4 ms. Draw time follows the pixels that smoke covers. `go run ./cmd/water -scene 03-smoke` draws the example.
 

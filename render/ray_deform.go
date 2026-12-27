@@ -256,7 +256,8 @@ func (d *rayDeformer) dispatch(r *Renderer, p *gfx.FramePacket) (err error) {
 			params.Bend = mgl32.Vec4{w.bend.Sway, w.bend.Bend, w.bend.Flutter, 1}
 			params.Wind, params.WindPhase = w.field[0], w.field[1]
 			copy(params.WindPaths[:], w.field[2:6])
-			copy(params.WindFlows[:], w.field[6:])
+			copy(params.WindFlows[:], w.field[6:10])
+			copy(params.WindBoxes[:], w.field[10:])
 		}
 		params.Encode(d.data[offset:])
 		skin := skinBindings{Joints: joints}

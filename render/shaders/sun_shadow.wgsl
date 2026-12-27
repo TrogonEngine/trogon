@@ -190,6 +190,23 @@ fn sun_cascade_visibility(world: vec3<f32>, n: vec3<f32>, view_dist: f32, spin: 
     return mix(shade, 1.0, smoothstep(mix(near, far, 0.87), far, view_dist));
 }
 
+// Light-facing discs with an independent depth for each layer. Only
+// opacity between the receiver and the lamp reduces transmission.
+fn particle_transmission(world:vec3<f32>,dir:vec3<f32>,limit:f32)->f32{
+    var tr=1.0;
+    for(var i=0u;i<frame.particle_shadow_count.x;i++){
+        let disc=frame.particle_shadows[2u*i];
+        let delta=disc.xyz-world;
+        let depth=dot(delta,dir);
+        if depth<=0.0 || depth>=limit {continue;}
+        let radial=delta-depth*dir;
+        let coverage=max(0.0,1.0-dot(radial,radial)*disc.w);
+        let alpha=frame.particle_shadows[2u*i+1u].x;
+        tr*=1.0-alpha*coverage*coverage;
+    }
+    return tr;
+}
+
 fn sun_shadow(world: vec3<f32>, n: vec3<f32>, view_dist: f32, spin: vec2<f32>) -> f32 {
-    return sun_cascade_visibility(world,n,view_dist,spin)*cloud_visibility(world);
+    return sun_cascade_visibility(world,n,view_dist,spin)*cloud_visibility(world)*particle_transmission(world,-frame.sun_dir.xyz,1e30);
 }

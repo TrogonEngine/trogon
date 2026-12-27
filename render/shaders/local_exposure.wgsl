@@ -31,7 +31,7 @@ fn fs_cells(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     for (var y = first.y; y < last.y; y = y + 1) {
         for (var x = first.x; x < last.x; x = x + 1) {
             let c = textureLoad(light_from, vec2<i32>(x, y), 0).rgb;
-            let l = log2(max(dot(c, vec3<f32>(0.2126, 0.7152, 0.0722)), 0.000244));
+            let l = log2(max(dot(c, scene_luma()), 0.000244));
             let w = max(1.0 - abs(clamp(l + 12.0, 0.0, 15.0) - f32(slice)), 0.0);
             sum += vec2<f32>(l, 1.0) * w;
         }

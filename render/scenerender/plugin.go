@@ -106,6 +106,17 @@ type Config struct {
 	// GeometryUploadBytes limits detail transfers across all paged meshes
 	// in one extraction. Zero uses 1 MiB. Coarse roots load immediately.
 	GeometryUploadBytes int
+	// SharedUploadBytes optionally ranks mesh and tile payloads together.
+	// Allow at least one 130x130 RGBA tile with its packed detail atlas.
+	SharedUploadBytes int
+	// GeometryTransitionFrames blends rigid children from their parent on arrival.
+	GeometryTransitionFrames uint32
+	// VirtualAnisotropy gathers up to four taps per tile mip. Fade newly
+	// loaded pages over VirtualFadeFrames texture updates.
+	VirtualAnisotropy bool
+	// VirtualFeedback requests visible tiles from a depth-tested fragment pass.
+	VirtualFeedback   bool
+	VirtualFadeFrames uint8
 	// OnDemand exposes ExtractWorld without extracting a viewport every
 	// frame. The caller supplies its own camera and decides when to draw.
 	OnDemand bool
@@ -154,6 +165,8 @@ type Config struct {
 type Plugin struct {
 	partition                    partitionState
 	geometryTurn                 int
+	upcoming                     []gfx.View
+	joint                        jointBudget
 	geometryStats                GeometryStats
 	geometryHeadroom             uint64
 	geometry, virtual, streaming bool
@@ -370,6 +383,9 @@ func (p *Plugin) Build(app *core.App) error {
 	}
 	if !finite(p.cfg.MotionRadius) || p.cfg.MotionRadius < 0 {
 		return core.Codef(core.CodeInvalid, "scenerender: invalid animation motion radius")
+	}
+	if p.cfg.SharedUploadBytes != 0 && p.cfg.SharedUploadBytes < 2*4*130*130 {
+		return core.Codef(core.CodeInvalid, "scenerender: shared transfer budget must fit a complete detail tile")
 	}
 	if p.cfg.GeometryUploadBytes != 0 && p.cfg.GeometryUploadBytes < 4 {
 		return core.Codef(core.CodeInvalid, "scenerender: geometry upload budget must allow at least four bytes")
@@ -719,6 +735,7 @@ func (p *Plugin) emit(ctx *core.SystemCtx, s world.Store, dst *gfx.FramePacket, 
 		if p.partition.active {
 			p.drawPartition()
 		}
+		p.planTransfers()
 		p.flushMeshes()
 		p.sweepCloths()
 	}

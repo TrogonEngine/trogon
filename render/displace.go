@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"slices"
 	"sync"
 	"time"
 	"uuid"
@@ -65,6 +66,9 @@ type displacements struct {
 
 	layout            gfx.BindGroupLayoutID
 	vertices, indices gfx.PipelineID
+	refitLayout       gfx.BindGroupLayoutID
+	refitPipe         gfx.PipelineID
+	refitEpoch        uint64
 	cmd               gfx.CommandList
 	jobs              []byte          // scratch
 	cameras           []displacedView // scratch
@@ -127,6 +131,8 @@ type displacedDraw struct {
 	raised    bool // the relief is large enough to see
 	changed   bool // the geometry does not follow the levels yet
 	raysDirty bool // the ray mesh does not follow the last submitted cut yet
+	cpuStale  bool // GPU traversal was refitted after the last CPU readback
+	refit     displacedRefit
 }
 
 func (s *displacements) remember(id gfx.TextureID, w, h uint32) {
@@ -290,10 +296,11 @@ func (s *displacements) prepare(r *Renderer, p *gfx.FramePacket) ([]gfx.Instance
 	if !replaced {
 		return nil, nil
 	}
-	if r.wantsFrameRays(p) {
+	cpu := r.worldTrace.base != 0 && r.needsWorldGeometry(p)
+	if cpu || r.wantsFrameRays(p) {
 		for _, d := range s.draws {
-			if d.raised && d.raysDirty {
-				if err := d.syncRays(r); err != nil {
+			if d.raised && (d.raysDirty || cpu && d.cpuStale) {
+				if err := d.syncRays(r, cpu); err != nil {
 					return nil, err
 				}
 			}
@@ -657,6 +664,15 @@ func (s *displacements) encode(r *Renderer, d *displacedDraw) error {
 	if !ok {
 		return gfx.ErrInvalidHandle
 	}
+	if d.pose != nil {
+		r.shadowCache.addChange(transformShadowBox(&d.model, m.center, m.half))
+		grown := max(d.relief.midlevel, 1-d.relief.midlevel) * d.relief.amplitude
+		if d.relief.layer > 0 {
+			axes, _ := stretch(&d.model)
+			grown += max(2*d.relief.layer, .3) / max(min(axes[0], axes[1], axes[2]), 1e-3)
+		}
+		m.center, m.half, m.radius = base.center, base.half.Add(mgl32.Vec3{grown, grown, grown}), base.radius+grown
+	}
 	err := grow(&m.vbuf, bytes(m.vbuf), points*stride, "displaced.vertices", gfx.BufferVertex|gfx.BufferStorage|gfx.BufferCopySrc)
 	if err == nil {
 		err = grow(&m.ibuf, bytes(m.ibuf), triangles*12, "displaced.indices", gfx.BufferIndex|gfx.BufferStorage|gfx.BufferCopySrc)
@@ -732,21 +748,35 @@ func (s *displacements) newMesh(r *Renderer, d *displacedDraw, grown float32) (g
 	return gfx.MeshID(r.meshes.Insert(m)), nil
 }
 
-// syncRays reads exactly the vertices and topology that the raster pass uses.
-// The draw owns the cut, so replace its BVH only after a successful read. A
-// queued build would let a moving camera outrun the geometry it is tracing.
-func (d *displacedDraw) syncRays(r *Renderer) error {
+// syncRays builds topology once for an animated cut. Subsequent poses
+// publish the submitted vertex buffer to both traversal paths.
+func (d *displacedDraw) syncRays(r *Renderer, cpu bool) error {
 	m, ok := r.meshes.Get(meshHandle(d.mesh))
 	if !ok {
 		return fmt.Errorf("missing cut mesh %v", d.mesh)
+	}
+	c := &d.refit
+	if old := r.rt.meshes[d.mesh]; !cpu && d.pose != nil && old != nil && old.cut == c &&
+		slices.Equal(c.levels, d.levels) && slices.Equal(c.faces, d.base.mesh.faces) {
+		c.revision++
+		c.vertices = m.vbuf
+		c.refits++
+		r.stats.Displacement.RayRefits++
+		old.parts[0].lo, old.parts[0].hi = m.center.Sub(m.half), m.center.Add(m.half)
+		r.rt.sparse = false
+		d.raysDirty, d.cpuStale = false, true
+		return nil
 	}
 	points, triangles := d.base.mesh.size(d.levels)
 	stride := d.base.mesh.words * 4
 	vertices, indices := make([]byte, points*uint64(stride)), make([]byte, triangles*12)
 	reader := r.dev.(gfx.BufferReader)
+	start := time.Now()
 	if err := errors.Join(reader.ReadBuffer(m.vbuf, 0, vertices), reader.ReadBuffer(m.ibuf, 0, indices)); err != nil {
 		return fmt.Errorf("read displaced geometry: %w", err)
 	}
+	r.stats.Displacement.RayReadbackNS += time.Since(start).Nanoseconds()
+	r.stats.Displacement.RayBuilds++
 	data := gfx.MeshData{Format: gfx.MeshPosNormalUVTangent, Indices: wordsOf(indices)}
 	if m.extra {
 		data.Format = gfx.MeshPosNormalUVTangentUV1Color
@@ -772,13 +802,20 @@ func (d *displacedDraw) syncRays(r *Renderer) error {
 	if r.rt.meshes == nil {
 		r.rt.meshes = make(map[gfx.MeshID]*rtMesh)
 	}
-	r.rt.meshes[d.mesh] = (bvhJob{m: &data, hardware: r.cfg.HardwareRayQueries}).build(nil)
+	tree := (bvhJob{m: &data, hardware: r.cfg.HardwareRayQueries, live: d.pose != nil}).build(nil)
+	if d.pose != nil {
+		r.Defer(c.table.Resource())
+		*c = displacedRefit{revision: c.revision + 1, refits: c.refits, builds: c.builds + 1, vertices: m.vbuf, words: uint32(stride / 4), levels: slices.Clone(d.levels), faces: slices.Clone(d.base.mesh.faces)}
+		tree.cut = c
+	}
+	r.rt.meshes[d.mesh] = tree
 	r.rt.dirty = true
-	d.raysDirty = false
+	d.raysDirty, d.cpuStale = false, false
 	return nil
 }
 
 func (d *displacedDraw) free(r *Renderer) {
+	r.Defer(d.refit.table.Resource())
 	if d.pose != nil {
 		d.base.free(r)
 	}
@@ -842,6 +879,8 @@ func (s *displacements) free(r *Renderer) {
 	}
 	r.Defer(s.vertices.Resource())
 	r.Defer(s.indices.Resource())
+	r.Defer(s.refitPipe.Resource())
+	r.Defer(s.refitLayout.Resource())
 	r.Defer(s.layout.Resource())
 	*s = displacements{}
 }

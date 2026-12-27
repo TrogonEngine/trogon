@@ -440,7 +440,15 @@ func TestDisplacementTraced(t *testing.T) {
 }
 
 func TestDisplacementPose(t *testing.T) {
-	s := pictured(t)
+	checkDisplacementPose(t, false)
+}
+
+func TestDisplacementPoseNative(t *testing.T) {
+	checkDisplacementPose(t, true)
+}
+
+func checkDisplacementPose(t *testing.T, native bool) {
+	s := stageOf(t, causticStage(t, 64, 64, Config{HardwareRayQueries: native}).r)
 	needsCompute(t, s.r)
 	data := &gfx.MeshData{Label: "sleeve", Format: gfx.MeshPosNormalUVTangent, Indices: []uint32{0, 1, 2, 0, 2, 3}}
 	var shape gfx.MorphTarget
@@ -470,7 +478,7 @@ func TestDisplacementPose(t *testing.T) {
 	v := &s.p.Views[0]
 	v.View = mgl32.LookAtV(mgl32.Vec3{0, 8, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
 	v.Proj = gfx.PerspectiveReverseZ(.7, 1, .1)
-	for _, step := range [][2]float32{{0, .5}, {.3, 1}, {.3, 0}, {0, 0}} {
+	for i, step := range [][2]float32{{0, .5}, {.3, 1}, {.3, 0}, {0, 0}} {
 		s.p.Joints[0] = mgl32.Translate3D(0, step[0], 0)
 		s.p.Morphs[0].Weight = step[1]
 		f, err := s.r.TraceReference(t.Context(), s.p, ReferenceSettings{Samples: 1, Bounces: 1, Scene: true})
@@ -479,9 +487,37 @@ func TestDisplacementPose(t *testing.T) {
 		}
 		left, right := f.Pixels[32*64+20].Position[1], f.Pixels[32*64+44].Position[1]
 		want := step[0] + .4*step[1]
+		cut := &s.r.displaced.draws[0].refit
+		stats := s.r.stats.Displacement
+		t.Logf("native %v, %d builds, %d refits, readback %v", s.r.rt.native.active, cut.builds, cut.refits, time.Duration(stats.RayReadbackNS))
+		if cut.builds != 1 || cut.refits != uint64(i) || i > 0 && stats.RayReadbackNS != 0 {
+			t.Fatal("changing only the pose caused a cut readback")
+		}
 		t.Logf("joint %.1f weight %.1f heights %.3f %.3f", step[0], step[1], left, right)
 		if math.Abs(float64(left-want)) > .01 || math.Abs(float64(right-want-.3)) > .01 || in.Mesh != id || in.Palette != 1 || in.Morphs.Count != 1 {
 			t.Fatal("pose, relief or packet changed incorrectly")
+		}
+	}
+	// Turn on off-screen water reflections after several GPU-only poses.
+	// Even with the last pose frozen, the CPU copy still needs a refresh.
+	s.p.Liquids = []gfx.Liquid{{}}
+	if err := s.r.worldTrace.reserve(s.r, s.p); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		list, err := s.r.displaced.prepare(s.r, s.p)
+		if err != nil || len(list) != 1 {
+			t.Fatal("prepare for water", err, len(list))
+		}
+		d := s.r.displaced.draws[0]
+		if d.cpuStale || d.refit.builds != 2 {
+			t.Fatal("water needs exactly one CPU refresh", d.cpuStale, d.refit.builds)
+		}
+		m := s.r.rt.meshes[list[0].Mesh]
+		for j := 0; j < len(m.tris); j += rayTriangleSize {
+			if y := readStreamVec(m.tris[j:])[1]; y < -.01 || y > .31 {
+				t.Fatal("water sees an older pose", y)
+			}
 		}
 	}
 }

@@ -43,6 +43,33 @@ struct OceanOut {
     return o;
 }
 
+// Mirror each undisturbed grade using the same plane as its capture.
+// The three taps integrate along the stretched wave footprint.
+fn river_sample(tex:texture_2d<f32>,grade:vec3<f32>,flat:vec3<f32>,eye:vec3<f32>,sky:vec3<f32>,step_uv:vec2<f32>)->vec4<f32>{
+    let level=dot(grade,vec3<f32>(flat.xz,1.0));
+    let clip=frame.view_proj*vec4<f32>(flat+vec3<f32>(0.0,level,0.0),1.0);
+    let reflected=reflected_direction(-eye,normalize(vec3<f32>(-grade.x,1.0,-grade.y)));
+    let delta=(frame.view*vec4<f32>(sky-reflected,0.0)).xy;
+    let offset=clip.xy/max(0.001,clip.w)*vec2<f32>(0.5,-0.5)+vec2<f32>(0.112,0.235)*delta;
+    let uv=vec2<f32>(0.5)+material.base_color.w*offset;
+    let edge=min(uv,vec2<f32>(1.0)-uv);
+    let sample=0.5*textureSampleLevel(tex,clamp_sampler,uv,0.0)
+              +0.25*textureSampleLevel(tex,clamp_sampler,uv+step_uv,0.0)
+              +0.25*textureSampleLevel(tex,clamp_sampler,uv-step_uv,0.0);
+    return sample*smoothstep(0.0,0.045,min(edge.x,edge.y));
+}
+
+// The cross-section interpolation and endpoint falloff match Surface.
+// Signed distance along the reach blends grades around each shared bend.
+fn reach_weight(pos:vec2<f32>,ends:vec4<f32>,start:f32,finish:f32)->vec2<f32>{
+    let d=ends.zw-ends.xy;
+    let t=clamp(dot(pos-ends.xy,d)/max(0.000001,dot(d,d)),0.0,1.0);
+    let width=mix(start,finish,t);
+    let x=distance(pos,ends.xy+t*d)/max(0.001,width);
+    let h=smoothstep(0.0,1.0,(1.0-x)*3.0);
+    return vec2<f32>(h/(0.001+x*x),h);
+}
+
 @fragment fn fs_main(v: OceanOut) -> @location(0) vec4<f32> {
     let p = v.flow.xy / 256.0;
     let t = v.flow.z / 256.0;
@@ -101,6 +128,9 @@ struct OceanOut {
     let contact = 1.0-smoothstep(0.0,0.85,abs(v.waterline));
     let lap = sin(v.waterline*22.0 - 6.2831853*121.0*t + 5.0*a.w);
     ripple += contact*(0.058*mid + (0.09+0.064*lap)*fine);
+    let frozen = smoothstep(0.001,0.019,ground.ice);
+    let frost = textureSampleLevel(normal_tex,material_sampler,v.world.xz*0.27,lod+3.0);
+    ripple = mix(ripple,(frost.xy-0.5)*0.045,frozen);
     // Patches of wind roughen the capillary waves without moving the
     // underlying swell. Keep these bands in the advected ocean domain.
     let gust = textureSampleLevel(normal_tex,material_sampler,p*vec2<f32>(2.0,4.0)-vec2<f32>(6.0,1.0)*t,lod+1.6);
@@ -148,44 +178,40 @@ struct OceanOut {
     var clear_sky = 1.0;
     let mirror_scale = material.base_color.w;
     if (mirror_scale > 0.0 && frame.camera_pos.w < 0.5) {
-        // Project the undisturbed water level into the mirrored view.
-        // Offset in camera space so the waves stretch the reflected scene
-        // vertically at grazing angles without dragging it sideways.
-        let levels = material.emissive.xy;
-        let slope = select(vec3<f32>(0.0),material.scatter.xyz,levels.y>levels.x);
-        let place = vec3<f32>(v.world.xz,1.0);
-        let flat = v.world - vec3<f32>(0.0,v.water.w-dot(slope,place),0.0);
-        let planar = frame.view_proj * vec4<f32>(flat,1.0);
-        let plane_ray = reflected_direction(-view,normalize(vec3<f32>(-slope.x,1.0,-slope.y)));
-        let delta = (frame.view * vec4<f32>(sky-plane_ray,0.0)).xy;
-        let offset = planar.xy/max(0.001,planar.w)*vec2<f32>(0.5,-0.5)
-                     + vec2<f32>(0.112,0.235)*delta;
-        let uv = vec2<f32>(0.5) + mirror_scale*offset;
-        let edge = min(uv,vec2<f32>(1.0)-uv);
-        let fade = smoothstep(0.0,0.045,min(edge.x,edge.y));
-        // Integrate along the stretched reflection footprint. This
-        // keeps small wavelets from strobing across bright silhouettes.
-        let step_uv = vec2<f32>(0.00075,0.0014+0.0026*grazing);
-        let sample = 0.5*textureSampleLevel(base_color_tex,clamp_sampler,uv,0.0)
-                   + 0.25*textureSampleLevel(base_color_tex,clamp_sampler,uv+step_uv,0.0)
-                   + 0.25*textureSampleLevel(base_color_tex,clamp_sampler,uv-step_uv,0.0);
-        var coverage = sample*fade;
-        if (levels.y > levels.x) {
-            let grade=material.transmission.xyz;
-            let top = flat + vec3<f32>(0.0,dot(grade-slope,place),0.0);
-            let upper_ray=reflected_direction(-view,normalize(vec3<f32>(-grade.x,1.0,-grade.y)));
-            let upper_delta=(frame.view*vec4<f32>(sky-upper_ray,0.0)).xy;
-            let high = frame.view_proj * vec4<f32>(top,1.0);
-            let upper_offset = high.xy/max(0.001,high.w)*vec2<f32>(0.5,-0.5)
-                               + vec2<f32>(0.112,0.235)*upper_delta;
-            let upper_uv = vec2<f32>(0.5) + mirror_scale*upper_offset;
-            let border = min(upper_uv,vec2<f32>(1.0)-upper_uv);
-            let upper = 0.5*textureSampleLevel(metal_rough_tex,clamp_sampler,upper_uv,0.0)
-                      + 0.25*textureSampleLevel(metal_rough_tex,clamp_sampler,upper_uv+step_uv,0.0)
-                      + 0.25*textureSampleLevel(metal_rough_tex,clamp_sampler,upper_uv-step_uv,0.0);
-            let ratio = clamp((v.level-levels.x)/(levels.y-levels.x),0.0,1.0);
-            coverage = mix(coverage,upper*smoothstep(0.0,0.045,min(border.x,border.y)),ratio);
+        let step_uv=vec2<f32>(0.00075,0.0014+0.0026*grazing);
+        let flat=v.world-vec3<f32>(0.0,v.water.w,0.0);
+        var coverage=river_sample(base_color_tex,vec3<f32>(0.0),flat,view,sky,step_uv);
+        var river=vec4<f32>(0.0);
+        var weight=0.0;
+        var inside=0.0;
+        if material.emissive.w>0.0 {
+            let grade=material.scatter;
+            let w=reach_weight(v.world.xz,material.dielectric,grade.w,material.emissive.x);
+            if w.x>0.0 {
+                river+=w.x*river_sample(metal_rough_tex,grade.xyz,flat,view,sky,step_uv);
+                weight+=w.x;
+                inside=max(inside,w.y);
+            }
         }
+        if material.emissive.w>1.0 {
+            let grade=material.transmission;
+            let w=reach_weight(v.world.xz,material.fibre,grade.w,material.emissive.y);
+            if w.x>0.0 {
+                river+=w.x*river_sample(occlusion_tex,grade.xyz,flat,view,sky,step_uv);
+                weight+=w.x;
+                inside=max(inside,w.y);
+            }
+        }
+        if material.emissive.w>2.0 {
+            let grade=material.surface;
+            let w=reach_weight(v.world.xz,material.coating,grade.w,material.emissive.z);
+            if w.x>0.0 {
+                river+=w.x*river_sample(emissive_tex,grade.xyz,flat,view,sky,step_uv);
+                weight+=w.x;
+                inside=max(inside,w.y);
+            }
+        }
+        if weight>0.0 {coverage=mix(coverage,river/weight,inside);}
         clear_sky = 1.0 - coverage.a;
         // Clear texels have zero alpha. Bilinear samples are already
         // premultiplied at the edge of a reflected object.
@@ -196,8 +222,10 @@ struct OceanOut {
     // Increased transmission near the coast reveals the bed even when
     // a camera looks down into the wake from high above the water.
     let lagoon = exp(-0.52*depth);
-    let body = vec3<f32>(0.009,0.073,0.086)+throughput*vec3<f32>(0.033,0.162,0.083)
+    let clear_body = vec3<f32>(0.009,0.073,0.086)+throughput*vec3<f32>(0.033,0.162,0.083)
               + vec3<f32>(0.008,0.114,0.066)*lagoon;
+    let extinction = exp(-ground.mud*vec3<f32>(0.85,1.45,2.30)*depth*2.0);
+    let body = mix(vec3<f32>(0.147,0.093,0.036),clear_body,extinction);
     let back = clamp(dot(view,-light),0.0,1.0);
 #ifdef TROGON_SEA
     // Light passes through the thin tops of waves, green.
@@ -206,16 +234,16 @@ struct OceanOut {
 #else
     let transmission = smoothstep(0.01,0.42,crest)*smoothstep(-0.25,0.85,v.water.w-v.level);
 #endif
-    let scatter = vec3<f32>(0.003,0.19,0.13)*transmission*(0.32+back*back);
+    let scatter = vec3<f32>(0.003,0.19,0.13)*transmission*(0.32+back*back)*extinction;
     let illum = 0.47+0.38*max(0.0,dot(n,light))+0.23*n.y+crest*0.39;
     // Hulls and pilings occlude the water at the contact line. Keep
     // reflection radiance independent of the shadow on the receiver.
     let screen = screen_shadows(v.clip.xy);
     let view_depth = -(frame.view*vec4<f32>(v.world,1.0)).z;
     let spin = shadow_spin(v.clip.xy);
-    let direct = screen.y*sun_shadow(v.world, normalize(v.normal), view_depth, spin);
+    let direct = glass_shadow(v.world, 0u)*screen.y*sun_shadow(v.world, normalize(v.normal), view_depth, spin);
     let bed_light = mix(1.0,clamp(ground.water.z,0.0,5.0),smoothstep(0.002,0.06,ground.water.y)*lagoon);
-    let diffuse = 0.64*screen.x+0.36*direct*bed_light;
+    let diffuse = vec3<f32>(0.64*screen.x)+0.36*direct*bed_light;
     let ambient = mix(vec3<f32>(1.0),vec3<f32>(0.085,0.15,0.26),frame.horizon.w);
     var color = mix((body*illum + scatter)*diffuse*ambient,reflected,fresnel);
 #ifdef TROGON_SEA
@@ -238,11 +266,24 @@ struct OceanOut {
     color += direct*clear_sky*warm*(glitter+0.19*pow(sun,80.0))*(0.36+0.64*grazing);
 
 #ifdef TROGON_LIGHT_EXTRAS
+    // Integrate the finite tube, including the end facing the water.
+    let cluster = clusters[cluster_of(v.clip.xy,view_depth)];
+    var budget = select(1024u,frame.pixel_lights,frame.pixel_lights>0u);
+    for(var words=cluster.y;words!=0u && budget>0u;words=words&(words-1u)) {
+        let word=firstTrailingBit(words);
+        for(var bits=light_index[cluster.x+word];bits!=0u && budget>0u;bits=bits&(bits-1u)) {
+            let k=word*32u+firstTrailingBit(bits);
+            if is_tube(lights[k].direction_type.w) && shares_channel(light_unshared(k)) {
+                budget--;
+                color+=tube_light(k,v.world,n,view,body*0.25,vec3<f32>(0.02),mix(0.08,0.35,blur),spin,vec3<f32>(0.0)).rgb;
+            }
+        }
+    }
     // The second directional light glitters by the same lobe.
     let moon = clamp(dot(sky,-frame.moon_dir.xyz),0.0,1.0);
     if (moon > 0.0) {
         let path = pow(moon,sharpness*focus)*focus*mix(19.5,1.27,blur)+0.19*pow(moon,80.0);
-        color += moon_light(v.world,normalize(v.normal),view_depth,spin)*path*(0.36+0.64*grazing);
+        color += moon_light(v.world,normalize(v.normal),view_depth,spin)*screen.z*path*(0.36+0.64*grazing);
     }
 #endif
 
@@ -287,7 +328,12 @@ struct OceanOut {
     let surf = 1.0-smoothstep(0.035,0.20,ground.water.y);
     let foam = clamp(max(ground.film.z*lace,max(hull,max(breaker,fringe+(1.0-fringe)*wash*surf))),0.0,1.0);
     let white = ambient*vec3<f32>(0.69,0.87,0.93)*(0.72+0.28*grain)+warm*(0.12+0.8*max(0.0,dot(n,light)));
-    color = mix(color, white*diffuse, foam);
+    color = mix(color, white*diffuse, foam*(1.0-frozen));
+    // Keep the underlying water visible at the thin edge. Scattering
+    // increases with optical thickness and trapped air in the ice.
+    let cover = 1.0-exp(-ground.ice*(14.0+9.0*frost.w)/max(0.25,abs(view.y)));
+    let ice_light = vec3<f32>(0.42,0.73,0.79)*diffuse*(ambient+0.17*warm);
+    color = mix(color,ice_light*(0.84+0.3*frost.z)+0.12*reflected,cover);
     // Resolve nearby fixtures on the actual displaced surface. Broaden
     // the specular lobe across unresolved capillaries, then transition
     // to diffuse bubbles at the hull and shore.

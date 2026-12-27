@@ -35,6 +35,15 @@ type Sources struct {
 	// Sky lights escaped rays from the packet's environment. Leave it
 	// off when the baseline already includes sky lighting.
 	Sky bool
+	// AdaptiveRays shares a fixed ray budget between pairs of probes
+	// using variance from their last visit. Quadratic adds five real
+	// spherical harmonics per channel. Both apply to ComputeFiltered.
+	AdaptiveRays, Quadratic bool
+	// SelectiveUpdates stores path masks in the output buffer and
+	// limits settled material-only edits to probes that touched them.
+	SelectiveUpdates bool
+	// Media adds local fog and cloud extinction and single scattering.
+	Media bool
 	// Sweeps controls ComputeFiltered visits per probe. Zero selects
 	// DefaultSweeps. Compute and Update always visit each probe once.
 	Sweeps    int
@@ -62,6 +71,7 @@ type node struct {
 	marked                       bool
 }
 type world struct {
+	media                     []probeMedium
 	tris                      []triangle
 	nodes                     []node
 	slots                     []slot
@@ -91,6 +101,7 @@ type part struct {
 // Scene owns a mesh-based probe grid. Use it on the render thread and
 // Close it before releasing its device.
 type Scene struct {
+	nextMedia      []probeMedium
 	wind           gfx.Wind
 	grid           *Grid
 	bounces        int
@@ -169,7 +180,7 @@ func (s *Scene) Update(p *gfx.FramePacket, src Sources, budget int) (int, error)
 	n := min(g.pending, budget)
 	for i := range n {
 		idx := (i + g.next) % len(g.base)
-		at := probe(&v, idx)
+		at := s.ProbePosition(idx)
 		c := projectRays(g.base[idx], g.dirs, func(i int, d mgl32.Vec3) mgl32.Vec3 {
 			return s.trace(at, d, uint32(i))
 		})
@@ -281,7 +292,13 @@ func (s *Scene) prepare(p *gfx.FramePacket, src Sources, budget int) error {
 		repack = true
 	}
 	geometryChanged := wind != s.wind || !slices.Equal(s.parts, s.staging) || !slices.Equal(s.morphs, p.Morphs) || !slices.Equal(s.palettes, p.Palettes) || skin != s.skinned || packetPose != s.packetPose || !external && !slices.Equal(s.joints, p.Joints)
-	lightsChanged := sky != w.sky || sun != w.sun || len(p.Lights) != len(w.lamps)
+	media := s.nextMedia[:0]
+	if src.Media {
+		media = probeMedia(media, p, sky, sun)
+	}
+	s.nextMedia = media
+	mediaChanged := !slices.Equal(w.media, media)
+	lightsChanged := mediaChanged || sky != w.sky || sun != w.sun || len(p.Lights) != len(w.lamps)
 	if !lightsChanged {
 		for j, l := range p.Lights {
 			if l != w.lamps[j].Light {
@@ -292,6 +309,10 @@ func (s *Scene) prepare(p *gfx.FramePacket, src Sources, budget int) error {
 	}
 	if !geometryChanged && !lightsChanged {
 		return nil
+	}
+	var affected dependencies
+	if !lightsChanged {
+		affected = s.changedSurfaces(p, wind)
 	}
 	var regions edits
 	if s.gpu != nil && s.gpu.filtered && sky == w.sky && sun == w.sun && s.gpu.submitted != 0 && budget < len(s.grid.base) {
@@ -341,8 +362,11 @@ func (s *Scene) prepare(p *gfx.FramePacket, src Sources, budget int) error {
 		}
 	}
 	if lightsChanged {
-		if s.gpu != nil && w.sky.cube != sky.cube {
+		if s.gpu != nil && (mediaChanged || w.sky.cube != sky.cube) {
 			s.gpu.texturesDirty = true
+		}
+		if mediaChanged {
+			w.media, s.nextMedia = media, w.media
 		}
 		w.sun, w.lamps, w.sky = sun, lamps, sky
 	}
@@ -350,12 +374,16 @@ func (s *Scene) prepare(p *gfx.FramePacket, src Sources, budget int) error {
 		s.gpu.queue.prioritize(s.grid, regions, budget)
 	}
 	s.restartProbes()
+	if s.gpu != nil {
+		s.gpu.affected = affected
+	}
 	return nil
 }
 
 func (s *Scene) restartProbes() {
 	s.grid.pending = len(s.grid.base)
 	if s.gpu != nil && s.gpu.filtered {
+		s.gpu.affected = dependencies{}
 		s.grid.pending *= s.gpu.sweeps
 	}
 }
@@ -544,7 +572,7 @@ func deform(p *gfx.FramePacket, item *part, pos []mgl32.Vec3, joints []mgl32.Mat
 			}
 		}
 	}
-	var wind [10]mgl32.Vec4
+	var wind windfield.Packed
 	if !gpu && item.bend != (gfx.WindBend{}) {
 		wind = windfield.Pack(p.Environment.Wind)
 	}

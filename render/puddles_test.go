@@ -189,3 +189,51 @@ func TestVulkanPuddleOffscreen(t *testing.T) {
 		t.Fatal("offscreen reflection missing or stale")
 	}
 }
+
+func TestPuddleTerraces(t *testing.T) {
+	if testing.Short() || os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
+		t.Skip("Vulkan")
+	}
+	s := newStage(t, 288, 192, Config{AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true})
+	s.look(mgl32.Vec3{0, 1.3, 0}, mgl32.Vec3{0, .85, -1})
+	p := s.p
+	p.Environment.Climate = gfx.Climate{Puddles: 1, PuddleReflections: 1}
+	p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{0, -1, 0}, Ambient: .02}
+	var planes []gfx.PuddleRegion
+	for j := range 3 {
+		x, y := float32(j-1)*1.32, float32(j-1)*.38
+		s.put(testscene.CubeMesh(), matte(.07), mgl32.Vec3{x, y - .1, -3.25}, mgl32.Vec3{.66, .1, 3})
+		planes = append(planes, gfx.PuddleRegion{Center: mgl32.Vec3{x, y, -3.25}, HalfSize: mgl32.Vec2{.66, 3}})
+	}
+	// A large sign above the viewport spans all three reflected images.
+	p.Instances = append(p.Instances, gfx.Instance{Mesh: s.mesh(testscene.CubeMesh()), Color: mgl32.Vec4{1, 1, 1, 1}, Material: s.unlit(mgl32.Vec4{7, .04, 0, 1}), Transform: mgl32.Translate3D(0, 4, -7).Mul4(mgl32.Scale3D(10, 1, .1))})
+	v := p.Views[0]
+	c := v.Proj.Mul4(v.View).Mul4x1(mgl32.Vec4{0, 3, -7.1, 1})
+	if c[1] <= c[3] {
+		t.Fatal("sign inside viewport")
+	}
+	draw := func(list []gfx.PuddleRegion, mark bool) []byte {
+		p.PuddleRegions = list
+		p.Instances[3].ReflectInWater = mark
+		p.Frame++
+		return bytes.Clone(s.draw().Pix)
+	}
+	base := draw(nil, false)
+	all := draw(append(planes, gfx.PuddleRegion{Center: mgl32.Vec3{0, -1, -10}, HalfSize: mgl32.Vec2{.1, .1}}), true)
+	var count [3]int
+	for j := range planes {
+		solo := draw(planes[j:j+1], true)
+		for i := 0; i < len(all); i += 4 {
+			if int(solo[i])-int(base[i]) > 12 {
+				count[j]++
+				if solo[i] != all[i] {
+					t.Fatalf("plate %d has residue at %d: %d vs %d", j, i, solo[i], all[i])
+				}
+			}
+		}
+	}
+	t.Logf("matching sign pixels at three levels %v", count)
+	if min(count[0], count[1], count[2]) < 20 || !bytes.Equal(base, draw(nil, false)) {
+		t.Fatal("missing or stale reflection")
+	}
+}

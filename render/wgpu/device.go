@@ -835,6 +835,17 @@ func (d *Device) CreateBindGroupLayout(desc *gfx.BindGroupLayoutDesc) (gfx.BindG
 	return gfx.BindGroupLayoutID(d.layouts.Insert(layoutObj{l, slices.Clone(desc.Entries)})), nil
 }
 
+// LayoutEntries returns an owned layout description for shader manifests.
+func (d *Device) LayoutEntries(id gfx.BindGroupLayoutID) ([]gfx.BindingLayout, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	o, ok := d.layouts.Get(core.Handle[layoutObj](id))
+	if !ok {
+		return nil, false
+	}
+	return slices.Clone(o.entries), true
+}
+
 // CreatePipeline implements [gfx.Device].
 func (d *Device) CreatePipeline(desc *gfx.PipelineDesc) (gfx.PipelineID, error) {
 	if err := d.checkGraphics(desc); err != nil {

@@ -163,6 +163,7 @@ func TestWindowBlocklist(t *testing.T) {
 
 func TestWindowRequestsRendererFeatures(t *testing.T) {
 	want := gputypes.Features(gputypes.FeatureTimestampQuery) |
+		gputypes.Features(gputypes.FeatureSubgroupOperations) |
 		gputypes.Features(gputypes.FeatureTextureCompressionBC) |
 		gputypes.Features(gputypes.FeatureTextureCompressionETC2) |
 		gputypes.Features(gputypes.FeatureTextureCompressionASTC) |

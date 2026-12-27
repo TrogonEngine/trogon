@@ -2,6 +2,7 @@
 // god3.rt_resolve_refl): copy the trace's per-pixel words into the AO map
 // (ambient occlusion and sun visibility) and the reflection texture.
 #include "frame.wgsl"
+#include "ray_gaze.wgsl"
 #include "rt_resolve_pass.wgsl"
 #include "fullscreen.wgsl"
 
@@ -55,7 +56,7 @@ fn gather(pos: vec4<f32>, reach: i32) -> vec4<f32> {
             let tap = vec4<f32>(unpack2x16float(rt_result[i + 1u]), unpack2x16float(rt_result[i + 2u]));
             if (guided) {
                 k *= 1.0-smoothstep(0.02,0.45,abs(tap.a-alpha));
-                let lum = dot(tap.rgb,vec3<f32>(0.2126,0.7152,0.0722));
+                let lum = dot(tap.rgb,scene_luma());
                 moments += k*vec2<f32>(lum,lum*lum);
             }
             refl += tap*k;
@@ -77,7 +78,7 @@ fn gather(pos: vec4<f32>, reach: i32) -> vec4<f32> {
         moments /= weight;
         let sigma = sqrt(max(0.0,moments.y-moments.x*moments.x));
         let raw = vec4<f32>(unpack2x16float(rt_result[center+1u]),unpack2x16float(rt_result[center+2u]));
-        let lum = dot(raw.rgb,vec3<f32>(0.2126,0.7152,0.0722));
+        let lum = dot(raw.rgb,scene_luma());
         let ceiling = moments.x+1.5*sigma+0.01;
         let clipped = vec4<f32>(raw.rgb*min(1.0,ceiling/max(lum,0.001)),raw.a);
         let noise = sigma/(0.015+moments.x);
@@ -131,8 +132,9 @@ fn fs_ao(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     var weight = 0.0;
     var lit = 0.0;
     var lit_weight = 0.0;
-    for (var y = -2; y <= 3; y++) {
-        for (var x = -2; x <= 3; x++) {
+    let reach=select(2,1,ray_periphery(vec2<f32>(home*2)+vec2<f32>(1.0)));
+    for (var y = -reach; y <= reach+1; y++) {
+        for (var x = -reach; x <= reach+1; x++) {
             let cell = home + vec2<i32>(x, y);
             let side = clamp(2.5 - abs(vec2<f32>(f32(x), f32(y)) - f), vec2<f32>(0.0), vec2<f32>(1.0));
             let area = side.x * side.y;
@@ -169,5 +171,6 @@ fn fs_ao(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
 // Reflections, upsampled from the nearest cells.
 @fragment
 fn fs_refl(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
-    return gather(pos, select(1,2,frame.reservoir_bank!=0u));
+    let cell=floor(pos.xy*0.5)*2.0+vec2<f32>(1.0);
+    return gather(pos, select(1,2,frame.reservoir_bank!=0u && !ray_periphery(cell)));
 }

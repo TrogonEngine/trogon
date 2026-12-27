@@ -8,8 +8,9 @@ import (
 )
 
 type neuralPipelines struct {
-	layout   gfx.BindGroupLayoutID
-	pipes    [2]gfx.PipelineID
+	layout gfx.BindGroupLayoutID
+	pipes  [3]gfx.PipelineID
+	neuralAtlas
 	resident map[gfx.TextureID]residentNeural
 }
 
@@ -18,6 +19,7 @@ func (n *neuralPipelines) free(r *Renderer) {
 		r.Defer(pipe.Resource())
 	}
 	r.Defer(n.layout.Resource())
+	r.Defer(n.atlas.Resource())
 	*n = neuralPipelines{}
 }
 
@@ -45,6 +47,8 @@ func (r *Renderer) neuralPipeline(format gfx.TextureFormat) (gfx.PipelineID, err
 	i := 0
 	if format.IsSRGB() {
 		i = 1
+	} else if format == gfx.FormatRGBA16Float {
+		i = 2
 	}
 	if id := n.pipes[i]; id != 0 {
 		return id, nil
@@ -127,7 +131,7 @@ func (r *Renderer) UploadNeuralTextureGPU(label string, payload []byte) (gfx.Tex
 		}
 	}
 	gw, gh := desc.Width, desc.Height
-	if r.autoGI.src.Textures != nil {
+	if r.autoGI.src.Textures != nil && d.EmissiveRange() == 0 {
 		i := first
 		for i+1 < d.Levels() && max(gw, gh) > 256 {
 			i++
@@ -171,6 +175,12 @@ func (r *Renderer) UploadNeuralTextureGPU(label string, payload []byte) (gfx.Tex
 	r.textures[tex] = desc.Format
 	r.stats.Memory.DroppedMips += uint64(first) + uint64(d.OmittedMips())
 	r.setRayAlpha(tex, desc.Width, desc.Height, alpha)
+	if d.EmissiveRange() > 0 {
+		if err = r.neuralGI(tex, neuralChannel{d: d, tail: neuralTail{first: first}}); err != nil {
+			_ = r.DestroyTexture(tex)
+			return 0, err
+		}
+	}
 	if proxy != nil {
 		r.autoGI.texture(tex, desc.Format, gw, gh, [][]byte{proxy})
 	}

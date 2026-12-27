@@ -1,3 +1,14 @@
+// Sparse authored spectra. Camera and photon launches use the same slots.
+fn source_spectrum(table:u32,slot:u32,nm:f32)->f32{
+    if nm==0.0 || table==0u || slot>=rt_out[table] {return 1.0;}
+    let offset=rt_out[table+18u+slot];
+    if offset==0u {return 1.0;}
+    let x=clamp((nm-400.0)*0.05,0.0,15.0);
+    let i=min(u32(x),14u);
+    let at=table+offset+i;
+    return mix(bitcast<f32>(rt_out[at]),bitcast<f32>(rt_out[at+1u]),x-f32(i));
+}
+
 // Power-weighted triangle and cube distributions share the strip buffer.
 // Both searches take the first CDF value strictly greater than the draw.
 fn source_scalar(at:u32)->f32{return bitcast<f32>(rt_out[at]);}

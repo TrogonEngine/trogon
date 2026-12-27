@@ -13,6 +13,7 @@ struct RayPose {
     wind_phase: vec4<f32>,
     wind_paths: array<vec4<f32>,4>,
     wind_flows: array<vec4<f32>,4>,
+    wind_boxes: array<vec4<f32>,8>,
 }
 @group(0) @binding(6) var<uniform> frame: RayPose;
 #include "wind.wgsl"

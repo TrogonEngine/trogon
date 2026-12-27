@@ -2,6 +2,8 @@
 
 This follows the two audits of `feat/spectral-caustics` at `20989712` including the existing local changes. All 82 entries have implementation and local test evidence. A check records the work exercised in this workspace. The [hardware checks](#hardware-validation) separate live output from cross-compilation, input readback and simulated SDK calls. The main noise measurements are in P2-01, P2-02 and G01–G04.
 
+The [next 200 improvements](rendering-progress.md) have a separate progress record.
+
 ## Reproducing the local build
 
 Start at the engine repository root. `go.mod` pins [GPU `a3128e3e`](https://github.com/TrogonEngine/gpu/commit/a3128e3e6c803c32942dac0b360a0cc9d0bd5e71) for timestamp capture, native ray queries, NGX and XeSS-FG, [shader `0667a318`](https://github.com/TrogonEngine/shader/commit/0667a3184d7bb7529d6ee8d582a8abe0ed4db33e) for DXIL and MSL, and [platform `cede00e0`](https://github.com/TrogonEngine/platform/commit/cede00e0428f77e00cab450b15e3349cb4403325) for HDR10 surfaces. The checks below use those revisions directly.
@@ -303,7 +305,36 @@ go run -tags trogon_rayquery ./render/cmd/splats -resident=false -in pictures/tr
 
 On the RTX 3070 Ti, the 46,080-splat trefoil occupied 1,165,080 bytes of packed GPU data and 184,320 bytes of sorted indices. The two images at 16° yaw differed by 0.0036% normalized RMS. A 320×256 prism run with 64 paths per pixel and 2,048 photons matched the left half of the comparison exactly.
 
-The updated `water -scene afterglow` captures two 2560×1440 views separated by 16 pixels. `TestBrazier` validated 3,966 occupied bricks out of 18,432, with 11,638,584 bytes of packed grid data. Adjacent bricks agree at every shared sample. The finer reflected march applies to emissive volumes in water. Other volume intervals retain their 48-step cap.
+`water -scene afterglow` captures two 2560×1440 views separated by 16 pixels. The [animated demo](../render/docs/liquids.md#animated-afterglow) runs a 128³ fuel and heat simulation. `TestVulkanBrazierMotion` checks for changes in the flame and reflection with a stationary camera and pool, excluding the embers and coal light. For the frozen `-compare-reflections` benchmark, `TestBrazier` validated 3,966 occupied bricks out of 18,432, with 11,638,584 bytes of packed grid data. Adjacent bricks agree at every shared sample. The finer reflected march applies to emissive volumes in water. Other volume intervals retain their 48-step cap.
+
+## Reflection, noise and smoke follow-up
+
+The following checks extend the seven fixes above. Reproduce the rendered comparisons with the same camera and simulation tick.
+
+```sh
+export GOD3_GFX_BACKEND=vulkan
+go run -tags trogon_rayquery ./render/cmd/water -compare-reflections -reflection-samples 1 -out pictures/control
+go run -tags trogon_rayquery ./render/cmd/water -compare-reflections -reflection-samples 8 -out pictures/eight
+go run -tags trogon_rayquery ./render/cmd/water -scene afterglow -reflection-samples 8 -multiple-scattering -out pictures/scatter
+go test -count=1 -v -tags trogon_framegen,trogon_rayquery ./render \
+  -run '^Test(VulkanLiquidFire.*|VulkanVolumeMultipleScattering|ReferencePreviewSparsePhotons|ReferenceCausticSecondaryNoise)$'
+```
+
+**[Reflected fire](../render/docs/liquids.md#reflected-flames).** A luminous strip moved by one projected pixel over 16 frames. On the RTX 3070 Ti, the standard deviation of reflected red excess fell from 0.643 at one ray to 0.146 at four and 0.080 at eight. Mean red excess rose from 0.516 to 0.543 and 0.562. The UHD 770 gave 0.643, 0.147 and 0.080 for the same deviation. Both GPUs kept the two flames separate and hid only the occluded flame at all three settings. Before live combustion, median 1080p GPU frame time for the right-hand Afterglow view on the RTX was 11.58, 23.38 and 35.51 ms respectively with default smoke lighting. The renderer defaults to one ray. Afterglow now defaults to [adaptive sampling](rendering-progress.md).
+
+The still comparison reuses the same particle state and disables temporal anti-aliasing. The one-ray control had zero differing pixels across the 2560×1440 views on the RTX. Separate simulation runs can vary. The targeted suite passed 27 top-level tests on the RTX and 26 on the UHD 770, which skipped asynchronous liquids because there was no second compute queue. The target checks covered 447 shader entry points, including DXIL shader models 6.0 and 6.5.
+
+**[Sparse caustics](../render/docs/caustics.md#comparing-low-photon-counts).** The final unit-spacing pass reuses the coarse pass buffers. A synthetic painted edge test checks residual error, RGB energy and leakage. Against a 131,072-photon reference the RTX filtered/raw RMS ratios changed as follows. Each cell compares the previous filter to the revised filter with seed 71.
+
+| Photons | Direct | Through glass | In a mirror |
+| ---: | ---: | ---: | ---: |
+| 512 | 0.1025 → 0.1008 | 0.1236 → 0.1178 | 0.2518 → 0.2400 |
+| 2,048 | 0.2642 → 0.2564 | 0.2342 → 0.2270 | 0.2140 → 0.2132 |
+| 8,192 | 0.3807 → 0.3361 | 0.3896 → 0.3441 | 0.2578 → 0.2266 |
+
+The initial unit-spacing pass gave 0.1042 on the direct 512-photon case. The narrower footprint and gradient limit brought this down to 0.1008. On both GPUs all nine cases left the raw beauty pixels unchanged and kept total red energy within 0.01%. The measured region is the 14×16 centre of the 128×128 test scene.
+
+**[Second scatter in smoke](../render/docs/volumes.md#a-second-scatter-inside-smoke).** On both GPUs a lamp outside the centre ray's range contributed 0.08112 green excess through scattering, 0.02028 with half green albedo, zero behind a moving wall and 0.08112 when clear. Turning off the lamp removed the signal. With a separate emissive volume, halving albedo changed the result from 0.09656 to 0.03171. The default approximation gave 0.10620 and 0.05310. Only fire and local lamps receive the optional extra event, along six grid directions inside each volume.
 
 ## Local qualification results
 

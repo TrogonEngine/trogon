@@ -74,7 +74,7 @@ func TestMotionStream(t *testing.T) {
 }
 
 func TestUpscalePolicy(t *testing.T) {
-	for _, c := range []Config{{Upscaler: "unknown"}, {Upscaler: UpscaleFSR1, ResolutionScale: 1}, {Upscaler: UpscaleFSR1, ResolutionScale: 2}} {
+	for _, c := range []Config{{Upscaler: "unknown"}, {Upscaler: UpscaleFSR1, ResolutionScale: 1}, {Upscaler: UpscaleFSR1, ResolutionScale: 2}, {Upscaler: UpscaleFSR1, ResolutionScale: .73}} {
 		if c.validateUpscaler() == nil {
 			t.Fatal("accepted invalid upscaler", c)
 		}

@@ -16,7 +16,7 @@ func particleMotionKey() gfx.PipelineKey {
 
 func (r *Renderer) particleMotionProgram(disc string) *gfx.ShaderProgram {
 	p := r.particleProgram(particleMotionShader, disc)
-	p.Features = []string{"PARTICLE_MOTION", "WEIGHTED_MOTION"}
+	p.Features = []string{"PARTICLE_MOTION", "WEIGHTED_MOTION", "EFFECT_GUIDE"}
 	v := &p.VertexLayouts[0][0]
 	v.Stride = motionStride
 	v.Attributes = append(v.Attributes,
@@ -36,6 +36,7 @@ type particleMotionRun struct {
 type particleHistory struct {
 	last, next map[uint64]gfx.Billboard
 	runs       []particleMotionRun
+	effects    []particleMotionRun
 	records    []particleMotionRun
 	layers     [maxTemporalLayers][]particleMotionRun
 }
@@ -48,6 +49,7 @@ func (h *particleHistory) finish(ok bool) {
 	}
 	clear(h.next)
 	h.runs = h.runs[:0]
+	h.effects = h.effects[:0]
 }
 
 // Keep billboard identities independent of instance slots and per-eye
@@ -60,7 +62,7 @@ func (s *motionStream) addParticles(r *Renderer, p *gfx.FramePacket) {
 			continue
 		}
 		look := lookOf(p, q)
-		if look.Shader != 0 || look.Blend == gfx.ParticleAdditive || look.Blend == gfx.ParticleUnseen {
+		if look.Shader != 0 || (look.Blend == gfx.ParticleAdditive && !r.adapter.EffectGuides) || look.Blend == gfx.ParticleUnseen {
 			continue
 		}
 		if h.next == nil {
@@ -82,23 +84,23 @@ func (s *motionStream) addParticles(r *Renderer, p *gfx.FramePacket) {
 	}
 	for i := range p.Billboards {
 		q := &p.Billboards[i]
-		if q.MotionID == 0 {
-			continue
-		}
 		look := lookOf(p, q)
-		if look.Shader != 0 || look.Blend == gfx.ParticleAdditive || look.Blend == gfx.ParticleUnseen {
+		surface := q.MotionID != 0 && look.Blend != gfx.ParticleAdditive
+		if look.Shader != 0 || !surface && !r.adapter.EffectGuides || look.Blend == gfx.ParticleUnseen {
 			continue
 		}
 		old := h.last[q.MotionID]
 		group := r.looks.texture(r, &look)
-		n := len(h.runs)
-		if n == 0 || h.runs[n-1].group != group {
-			h.runs = append(h.runs, particleMotionRun{before: -1, group: group, first: uint32(len(s.data) / motionStride)})
-		}
-		h.runs[len(h.runs)-1].count++
 		base := len(s.data)
-		if len(h.records) > 0 {
-			h.records[i] = particleMotionRun{group: group, first: uint32(base / motionStride), count: 1}
+		rec := particleMotionRun{before: -1, group: group, first: uint32(base / motionStride), count: 1}
+		if r.adapter.EffectGuides {
+			h.effects = appendParticleRun(h.effects, rec)
+		}
+		if surface {
+			h.runs = appendParticleRun(h.runs, rec)
+			if len(h.records) > 0 {
+				h.records[i] = rec
+			}
 		}
 		s.data = append(s.data, make([]byte, motionStride)...)
 		out := s.data[base:]
@@ -107,8 +109,12 @@ func (s *motionStream) addParticles(r *Renderer, p *gfx.FramePacket) {
 		putFloats(out[112:], old.HalfSize[:])
 		putFloats(out[120:], old.Right[:])
 		putFloats(out[132:], old.Up[:])
-		putF32(out[144:], old.Spin)
-		if h.next[q.MotionID].MotionID != 0 && old.MotionID != 0 && old.Emitter == q.Emitter && old.Seconds <= q.Seconds {
+		if old.GaussianDepth > 0 {
+			putF32(out[144:], old.GaussianDepth)
+		} else {
+			putF32(out[144:], old.Spin)
+		}
+		if h.next[q.MotionID].MotionID != 0 && old.MotionID != 0 && old.Emitter == q.Emitter && old.Seconds <= q.Seconds && (old.GaussianDepth > 0) == (q.GaussianDepth > 0) {
 			putF32(out[148:], 1)
 		}
 	}
@@ -117,13 +123,16 @@ func (s *motionStream) addParticles(r *Renderer, p *gfx.FramePacket) {
 // A packet-order motion run may cross several colour capture boundaries.
 // Only combine consecutive records within the same ordered layer.
 func (h *particleHistory) appendLayer(layer int, rec particleMotionRun) {
-	runs := h.layers[layer]
+	h.layers[layer] = appendParticleRun(h.layers[layer], rec)
+}
+
+func appendParticleRun(runs []particleMotionRun, rec particleMotionRun) []particleMotionRun {
 	if n := len(runs); n > 0 {
 		last := &runs[n-1]
 		if last.before == rec.before && last.group == rec.group && last.first+last.count == rec.first {
 			last.count++
-			return
+			return runs
 		}
 	}
-	h.layers[layer] = append(runs, rec)
+	return append(runs, rec)
 }

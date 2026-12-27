@@ -226,7 +226,7 @@ func checkPathGlass(t *testing.T, s *stage) {
 	add(cube, gfx.MaterialParams{BaseColor: mgl32.Vec4{.8, .2, .1, 1}, Roughness: .7}, mgl32.Vec3{1.6, -.7, -7}, mgl32.Vec3{.6, .8, .6})
 	add(s.mesh(testscene.SphereMesh(48, 96)), gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: .045, GlassIOR: 1.5,
 		Absorption: mgl32.Vec3{.1, .02, .05}, Optics: gfx.MaterialOptics{SolidGlass: true}}, mgl32.Vec3{-.3, -.4, -4.5}, mgl32.Vec3{1, 1, 1})
-	p.Environment.LightTracing = gfx.LightTracing{Mode: gfx.TracedFull, Bounces: 7, History: 1024, NoFilter: true}
+	p.Environment.LightTracing = gfx.LightTracing{Mode: gfx.TracedFull, Bounces: 7, History: 1024, NoFilter: true, SplitGlass: p.Environment.LightTracing.SplitGlass}
 	got := s.traced(gfx.TracedFull, 500)
 	want := beauty(t, s, ReferenceSettings{Samples: 512, Bounces: 12, Seed: 3})
 	gap, a, b := blockError(got, want, s.w, s.h, 5)
@@ -244,6 +244,12 @@ func checkPathGlass(t *testing.T, s *stage) {
 func TestPathGlass(t *testing.T) {
 	s := newIndirectStage(t, 120, 90, Config{NoBackgroundPrewarm: true, AntiAliasing: AAOff})
 	s.p.Lights = nil
+	checkPathGlass(t, s)
+}
+
+func TestPathSplitGlassEnergy(t *testing.T) {
+	s := newIndirectStage(t, 120, 90, Config{NoBackgroundPrewarm: true, AntiAliasing: AAOff})
+	s.p.Environment.LightTracing.SplitGlass = true
 	checkPathGlass(t, s)
 }
 
@@ -322,10 +328,10 @@ func TestPathViews(t *testing.T) {
 	if s.r.LightTracingActive(1) != gfx.TracedFull {
 		t.Error("the second view is not traced")
 	}
-	if s.r.LightTracingActive(2) != gfx.TracedLightOff {
-		t.Error("an orthographic view is traced")
+	if s.r.LightTracingActive(2) != gfx.TracedFull {
+		t.Error("the orthographic view is not traced")
 	}
-	if a, b := s.r.views[0].path.buf, s.r.views[1].path.buf; a == b || a == 0 || b == 0 {
+	if a, b := s.r.views[0].path.tiles[0].buf, s.r.views[1].path.tiles[0].buf; a == b || a == 0 || b == 0 {
 		t.Error("views share a history", a, b)
 	}
 	if s.r.LightTracingActive(9) != gfx.TracedLightOff {

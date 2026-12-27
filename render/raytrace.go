@@ -240,6 +240,7 @@ func appendNodes(dst []byte, nodes []bvhNode, stop *atomic.Bool) []byte {
 // rtMesh is a mesh's BVH: nodes and their triangles (three corners each,
 // with the corner's normal octahedron-encoded in w), encoded for the GPU.
 type rtMesh struct {
+	cut             *displacedRefit
 	nodes, tris     []byte
 	nNodes, nTris   uint32
 	nodeOff, triOff uint32
@@ -374,18 +375,20 @@ func (rm *rtMesh) buildPart(part *rtPart, m *gfx.MeshData, indices []uint32, sto
 // rtScene is the ray-traced scene: the meshes' BVHs, this frame's
 // instances, and the GPU buffers they live in.
 type rtScene struct {
-	particles  rayParticles
-	streams    map[gfx.MeshID]*rayStream
-	delta      rayDelta
-	shadowless bool // the coverage says which materials cast no shadows
-	honest     bool // a reference of the scene's own look is being traced
-	coverage   rayCoverage
-	alpha      map[gfx.TextureID]rayAlpha
-	native     hardwareRays
-	meshes     map[gfx.MeshID]*rtMesh
-	dirty      bool // meshes changed: rebuild the mesh buffers
-	nodesStale bool // native traversal skipped the portable static node upload
-	bvh        bvhQueue
+	cuts        []*rtMesh
+	particles   rayParticles
+	shadowCards rayParticles
+	streams     map[gfx.MeshID]*rayStream
+	delta       rayDelta
+	shadowless  bool // the coverage says which materials cast no shadows
+	honest      bool // a reference of the scene's own look is being traced
+	coverage    rayCoverage
+	alpha       map[gfx.TextureID]rayAlpha
+	native      hardwareRays
+	meshes      map[gfx.MeshID]*rtMesh
+	dirty       bool // meshes changed: rebuild the mesh buffers
+	nodesStale  bool // native traversal skipped the portable static node upload
+	bvh         bvhQueue
 
 	blasNodes, blasTris, tlasNodes, instances gfx.BufferID
 	caps                                      [5]uint64 // the buffers' sizes
@@ -718,12 +721,15 @@ func (r *Renderer) prepareFrameRays(p *gfx.FramePacket, reuse bool) error {
 		}
 	}
 	scene := r.scenes.source
+	if reuse && r.rayImages(p, false) {
+		reuse = false
+	}
 	defer func() { clear(s.gpu.tasks) }()
 	env := &p.Environment
 	if want := s.honest || env.LightTracing.Mode != gfx.TracedLightOff || env.Caustics.Photons > 0; s.shadowless != want {
 		s.shadowless, reuse = want, false
 	}
-	if previous && reuse && scene != nil && scene.tail == 0 && !scene.full && !pending && !s.dirty && s.delta.native == (native != nil) && len(s.delta.index) == len(p.Instances) {
+	if previous && reuse && len(s.cuts) == 0 && scene != nil && scene.tail == 0 && !scene.full && !pending && !s.dirty && s.delta.native == (native != nil) && len(s.delta.index) == len(p.Instances) {
 		if ok, err := r.patchRayScene(p, scene, native); ok || err != nil {
 			s.sparse = err == nil
 			if err != nil {
@@ -749,6 +755,12 @@ func (r *Renderer) prepareFrameRays(p *gfx.FramePacket, reuse bool) error {
 		s.on = false // nothing traceable, e.g. a fully transparent scene
 		return nil
 	}
+	if native != nil && len(s.cuts) > 0 && !s.gpu.enabled {
+		native = nil
+		if err := r.collectRayGeometry(p, false); err != nil || !s.on {
+			return err
+		}
+	}
 	if native != nil {
 		if err := s.gpu.dispatch(r, p); err != nil {
 			if errors.Is(err, gfx.ErrDeviceLost) {
@@ -756,12 +768,19 @@ func (r *Renderer) prepareFrameRays(p *gfx.FramePacket, reuse bool) error {
 			}
 			s.gpu.failed = true
 			r.log.Warn("render: using CPU ray deformation", "err", err)
-			if err := r.collectRayGeometry(p, true); err != nil || !s.on {
-				return err
+			if len(s.cuts) > 0 {
+				native = nil
+			}
+			if native != nil {
+				if err := r.collectRayGeometry(p, true); err != nil || !s.on {
+					return err
+				}
 			}
 		}
-		if err := s.native.prepare(r, p, native); err != nil {
-			return err
+		if native != nil {
+			if err := s.native.prepare(r, p, native); err != nil {
+				return err
+			}
 		}
 		if !s.native.active {
 			// Recreate all node data for this frame on a failed build.
@@ -772,6 +791,11 @@ func (r *Renderer) prepareFrameRays(p *gfx.FramePacket, reuse bool) error {
 	}
 	if err := r.uploadBLAS(); err != nil {
 		return err
+	}
+	if !s.native.active && len(s.cuts) > 0 {
+		if err := r.displaced.refitRays(r, s.cuts); err != nil {
+			return err
+		}
 	}
 	if err := r.uploadRayInstances(p); err != nil {
 		return err
@@ -785,6 +809,8 @@ func (r *Renderer) prepareFrameRays(p *gfx.FramePacket, reuse bool) error {
 
 func (r *Renderer) collectRayGeometry(p *gfx.FramePacket, native bool) error {
 	s := &r.rt
+	clear(s.cuts)
+	s.cuts = s.cuts[:0]
 	s.poses.reset(!native && !s.dirty)
 	s.gpu.reset(r, native)
 	if r.animation.gpu && !s.gpu.enabled {
@@ -820,7 +846,13 @@ func (r *Renderer) collectRayGeometry(p *gfx.FramePacket, native bool) error {
 		stream := s.streams[in.Mesh]
 		wind := r.rayWind(p, i)
 		source := m.poseSource(in.Submesh, wind)
-		if source != nil && (wind != nil || stream != nil || len(source.skin) != 0 || state != 0) {
+		if m.cut != nil {
+			s.cuts = append(s.cuts, m)
+			if !s.gpu.enabled {
+				source = nil
+			}
+		}
+		if source != nil && (wind != nil || stream != nil || m.cut != nil || len(source.skin) != 0 || state != 0) {
 			var joints []mgl32.Mat4
 			if len(source.skin) != 0 {
 				mesh, valid := r.meshes.Get(meshHandle(in.Mesh))
@@ -841,6 +873,9 @@ func (r *Renderer) collectRayGeometry(p *gfx.FramePacket, native bool) error {
 				return fmt.Errorf("render: live ray geometry: %w", err)
 			}
 			input := rayPoseInput{joints: joints, revision: revision}
+			if m.cut != nil {
+				input.revision = m.cut.revision
+			}
 			if r.animation.gpu && s.gpu.enabled && len(joints) != 0 {
 				input = rayPoseInput{playback: r.animation.rayPose(in.Palette)}
 			}
@@ -986,6 +1021,8 @@ func (s *rtScene) free(r *Renderer) {
 	s.tlasData, s.instanceData = nil, nil
 	s.top = rayTopLevel{}
 	r.Defer(s.coverage.tiles.pipe.Resource())
+	r.Defer(s.coverage.tiles.words.Resource())
+	r.Defer(s.coverage.tiles.filmLayout.Resource())
 	r.Defer(s.coverage.tiles.layout.Resource())
 	s.alpha, s.coverage = nil, rayCoverage{}
 	if s.pipe != 0 {
@@ -1049,7 +1086,7 @@ func (r *Renderer) rayGroup(t *viewTargets, slots *[2]rayTraceGroup, out gfx.Buf
 	if err != nil {
 		return 0, err
 	}
-	b := rtComputeBindings{RtVelocity: velocity, CloudShadeMap: r.cloudShade(), RtPreviousHdr: t.hdr, RtPreviousDepth: depth, RtPreviousRefl: t.rtRefl, RtLights: t.lb.lights, GiProbes: probes, RtCoverage: s.coverage.buffer, RtDepth: t.depth, BlasNodes: s.blasNodes, BlasTris: s.blasTris, TlasNodes: s.tlasNodes,
+	b := rtComputeBindings{RtNeural: pick(r.neural.atlas, r.shared.whiteLinear), RtVelocity: velocity, CloudShadeMap: r.cloudShade(), RtPreviousHdr: t.hdr, RtPreviousDepth: depth, RtPreviousRefl: t.rtRefl, RtLights: t.lb.lights, GiProbes: probes, RtCoverage: s.coverage.buffer, RtDepth: t.depth, BlasNodes: s.blasNodes, BlasTris: s.blasTris, TlasNodes: s.tlasNodes,
 		RtInstances: s.instances, RtOut: out, RtIrradiance: env, RtSampler: r.shared.clampSampler}
 	g, err := r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "rt.trace", Layout: r.lay.rtCompute, Entries: b.entries()})
 	if err != nil {
@@ -1078,20 +1115,20 @@ func (p rtPass) Encode(ctx *gfx.PassContext) error {
 		return errBuiltinFailed
 	}
 	c := ctx.Cmds
+	// Only opaque receivers belong in this field. Later temporal passes
+	// can add blended layers after tracing has read the velocities.
+	if t.indirect.on && t.indirect.moving || !t.path.alone && r.frame.RayHistory != 0 && r.frame.MotionActive != 0 {
+		if err := r.ensureVelocity(t); err != nil {
+			return err
+		}
+		if ready, err := r.drawMotionPass(ctx, t, t.taa.velocity, false, r.motion.batches, nil, nil); err != nil || !ready {
+			return err
+		}
+	}
 	if t.path.alone {
 		// Traced paths light every material: nothing reads these results.
 		ok1, ok2 = false, false
 	} else {
-		// Draw current opaque motion before ray tracing consumes the previous
-		// HDR. Later blended passes must not overwrite the receiver velocity.
-		if r.frame.RayHistory != 0 && r.frame.MotionActive != 0 {
-			if err := r.ensureVelocity(t); err != nil {
-				return err
-			}
-			if ready, err := r.drawMotionPass(ctx, t, t.taa.velocity, false, r.motion.batches, nil, nil); err != nil || !ready {
-				return err
-			}
-		}
 		g, err := r.rtGroup(t)
 		if err != nil {
 			return fmt.Errorf("render: ray tracing: %w", err)
@@ -1115,6 +1152,11 @@ func (p rtPass) Encode(ctx *gfx.PassContext) error {
 		r.rayExtraGroups(c, volumes)
 		c.Dispatch(((t.w+1)/2+7)/8, ((t.h+1)/2+7)/8, 1)
 		c.EndPass()
+		if r.frame.RayGuide != 0 {
+			if err := t.taa.reflection.resolve(r, t, ctx); err != nil {
+				return err
+			}
+		}
 	}
 	if t.indirect.on {
 		if err := t.indirect.encode(ctx, r, t); err != nil {
