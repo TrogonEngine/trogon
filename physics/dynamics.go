@@ -830,7 +830,8 @@ func (d *dynamics) fast(i int) bool {
 // of a floor it rolls on. Against what the core is in already,
 // such as a wall that a spinning rod reaches through, only its centre is
 // swept: whatever happens that stays on its side. So it is for a body with
-// joints, which would come apart if one were stopped for a touch.
+// joints, which would come apart if one were stopped for a touch. Of a
+// compound the core of each part is swept: any of them may lead.
 func (sp *space) meet(b *body, dir vec3, dist float32) sweepHit {
 	r := b.small - clamp(float32(0.25*b.small), 0.015, float32(0.5*b.small))
 	p, q := b.sh.a, b.sh.b
@@ -838,12 +839,17 @@ func (sp *space) meet(b *body, dir vec3, dist float32) sweepHit {
 	case b.sh.cvx != nil:
 		p, q = b.com, b.com
 	case b.sh.parts != nil:
-		core := b.sh.partOf(b.sh.parts.core)
-		c, t := core.center, core.thickness()
-		if core.round() {
-			c = scale(add(core.a, core.b), 0.5)
+		if !b.joined {
+			h := sweepHit{dist: dist}
+			for i := range b.sh.parts.parts {
+				c, r := b.sh.coreOf(i)
+				if m := sp.meetCore(b, c, c, r, dir, h.dist); m.hit {
+					h = m
+				}
+			}
+			return h
 		}
-		p, q, r = c, c, t-clamp(float32(0.25*t), 0.015, float32(0.5*t))
+		_, r = b.sh.coreOf(b.sh.parts.core)
 	case b.sh.box:
 		h := frame(&b.sh)
 		long := 0
@@ -858,6 +864,22 @@ func (sp *space) meet(b *body, dir vec3, dist float32) sweepHit {
 	if b.joined {
 		p, q = b.com, b.com
 	}
+	return sp.meetCore(b, p, q, r, dir, dist)
+}
+
+// coreOf returns the centre of part i of the compound s and the radius of
+// what is well inside it.
+func (s *shape) coreOf(i int) (vec3, float32) {
+	part := s.partOf(i)
+	c, t := part.center, part.thickness()
+	if part.round() {
+		c = scale(add(part.a, part.b), 0.5)
+	}
+	return c, t - clamp(float32(0.25*t), 0.015, float32(0.5*t))
+}
+
+// meetCore is meet for the core p-q of radius r.
+func (sp *space) meetCore(b *body, p, q vec3, r float32, dir vec3, dist float32) sweepHit {
 	lo, hi := sweptBounds(p, q, r, dir, dist)
 	sp.candidates(lo, hi, b.sh.mask, b.id)
 	d := &sp.d

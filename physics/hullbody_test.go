@@ -302,6 +302,23 @@ func TestFastHullsDoNotTunnel(t *testing.T) {
 	}
 }
 
+// Whichever part of a fast compound leads stops at a thin wall.
+func TestFastCompoundStopsAtItsFirstPart(t *testing.T) {
+	for _, side := range []float32{1, -1} {
+		for v := float32(60); v < 120; v += 4 {
+			sc := hullScene(t)
+			sc.solid(1, vec3{5 * side, 0, 0}, ident(), box(vec3{.05, 5, 5}))
+			e := sc.body(2, vec3{}, ident(), compoundOf(pairMesh), func(b *physics.RigidBody) {
+				b.GravityScale, b.LinearVelocity = 0, vec3{v * side, 0, 0}
+			})
+			sc.tick(30)
+			if x := sc.pos(e)[0] * side; x > 3.5 {
+				t.Errorf("at %v m/s it went through, to %v", v*side, x)
+			}
+		}
+	}
+}
+
 // Hulls and compounds rest on a ground with peaks and creases.
 func TestHullsOnBumpyGround(t *testing.T) {
 	sc := hullScene(t)
