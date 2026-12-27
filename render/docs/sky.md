@@ -66,7 +66,7 @@ The game triggers a stroke of lightning by adding a `gfx.Strike` to each packet,
 
 Add each strike a second before it happens, with a negative `Age`. The renderer uses that second to build pipelines and the maps for the shadows.
 
-`environment.Storm` triggers strikes at random times over a region, or only where a `CloudCover` rains. It keeps no state: `Append` fills a packet for a time, and `Between` lists the strikes of a frame so that the game can queue their thunder.
+`environment.Storm` triggers strikes at random times over a region, or only where a `CloudCover` rains. Its `Clouds` returns the cover at a given time, with the `Offset` that the wind had given it then, so that a strike stays in its place while the clouds move on. It keeps no state: `Append` fills a packet for a time, and `Between` lists the strikes of a frame so that the game can queue their thunder.
 
 A strike cost 0.15 ms at 1920x1080 on an RTX 3070 Ti, in the clouds that it lights. A view draws at most `gfx.MaxStrikes` at once. Reflections show the lit clouds but not the bolt.
 
