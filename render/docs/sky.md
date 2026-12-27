@@ -43,7 +43,7 @@ The fog is worked out on a grid of 160 by 90 by 64 cells that grow with distance
 - Their shadow falls on everything that the sun or the moon lights: surfaces, water, particles, both kinds of fog and the hits of rays. `Shadow` weakens it.
 - Reflections, ambient light and rays that miss the scene see the clouds in the capture of the sky. It is taken again when they have moved by some 60 metres.
 - Rain hangs under the clouds as grey shafts. `CloudCover.At` tells a game how hard it rains at a place, for drops, puddles and sounds.
-- Pass the wind's velocity times the time as `Offset`, and a slow count of metres as `Churn`.
+- Pass the wind's velocity times the time as `Offset` (if the wind changes, add up velocity times duration, or the clouds jump), and a slow count of metres as `Churn`.
 
 Set `Environment.UpperCloudCover` for a second map whose base is at or above the top of the first deck. Its wind, coverage and shadows are independent. The lower deck's `Resolution` controls both. The default `gfx.CloudHalf` reuses previous samples. Choose `gfx.CloudAdaptive` to refill samples during rapid flight or `gfx.CloudFull` for a fresh ray at every pixel.
 

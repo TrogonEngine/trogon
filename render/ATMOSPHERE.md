@@ -28,7 +28,7 @@ weather.Apply(&p.Environment, render.AtmosphereFrame{
 })
 ```
 
-`Origin` is the world XZ coordinate of the packet origin. Use zero for a fixed world. The renderer computes drift from elapsed seconds and wraps both axes in double precision before uploading offsets. Wind moves the cloud layer at full speed and the mist at `FogDrift` times that speed. By default the fog base follows `GroundHeight`. Clouds stay at their authored world height.
+`Origin` is the world XZ coordinate of the packet origin. Use zero for a fixed world. The renderer computes drift from elapsed seconds and wraps both axes in double precision before uploading offsets. Wind moves the cloud layer at full speed and the mist at `FogDrift` times that speed. When the wind changes, add the distance that the old wind blew to `Travel` and count `Seconds` from the change, or the clouds jump. `WeatherCycle` does this by itself. By default the fog base follows `GroundHeight`. Clouds stay at their authored world height.
 
 For a shore, use `weather := render.CoastalAtmosphere(waterLevel, cloudBase)` with both elevations in world metres. This sets `WorldFogHeight` and places the mist base 1.6 metres above the water. Changes in ground height leave the layer in place. Distance haze begins at 68 metres. The coastal profile uses up to 18 mist samples per ray.
 

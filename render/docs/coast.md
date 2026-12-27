@@ -4,8 +4,9 @@ Advance a WeatherCycle on simulation ticks with the active Forecast. Apply
 to a fresh packet once after setting the primary camera. The sun, sky
 radiance, exposure, clouds, fog, wind and GPU precipitation use this one
 forecast. Enable DynamicGI when creating the renderer to propagate sky
-and sun changes through its probe budget. Preserve the cycle's wetness,
-puddles and snow with a simulation checkpoint for replay. The built-in
+and sun changes through its probe budget. The cycle also adds up how far
+the winds have carried the clouds, so advance it whenever the wind changes.
+Preserve the whole cycle with a simulation checkpoint for replay. The built-in
 opaque PBR shader distributes coverage by surface orientation and world
 position. `Climate.Rain` controls current rainfall independently of the
 retained `Wetness` and `Puddles`. Set rain to zero to stop new ripple
