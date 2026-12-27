@@ -240,9 +240,12 @@ func (w *wrapper) wrap(lines []ParagraphLine, more bool) ([]ParagraphLine, bool)
 		if end <= start {
 			// A word longer than the line: cut it between graphemes.
 			end = w.cut(start, w.trim(start, b), o.MaxWidth, true)
+			if w.trim(end, b) == end {
+				end = b // the spaces after its last grapheme hang here too
+			}
 		}
 		var stop bool
-		if lines, stop = w.emit(lines, start, end, true); stop {
+		if lines, stop = w.emit(lines, start, end, more || end < len(w.text)); stop {
 			return lines, true
 		}
 		start, fit = end, -1
