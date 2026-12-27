@@ -261,7 +261,9 @@ func TestSample(t *testing.T) {
 	}
 }
 
-func newRenderer(t testing.TB) *render.Renderer {
+func newRenderer(t testing.TB) *render.Renderer { return newRendererWith(t, render.Config{}) }
+
+func newRendererWith(t testing.TB, cfg render.Config) *render.Renderer {
 	t.Helper()
 	backend := gfx.Backend(os.Getenv("GOD3_GFX_BACKEND"))
 	if backend == "" {
@@ -271,8 +273,9 @@ func newRenderer(t testing.TB) *render.Renderer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := render.New(dev, render.Config{ShadowSize: 64, ProbeSize: 16, TargetBucket: 32,
-		Logger: slog.New(slog.NewTextHandler(new(bytes.Buffer), nil))})
+	cfg.ShadowSize, cfg.ProbeSize, cfg.TargetBucket = 64, 16, 32
+	cfg.Logger = slog.New(slog.NewTextHandler(new(bytes.Buffer), nil))
+	r, err := render.New(dev, cfg)
 	if err != nil {
 		dev.Close()
 		t.Fatal(err)

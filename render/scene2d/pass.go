@@ -45,7 +45,9 @@ type Quad struct {
 // [gfx.PassOverlay]. The quads are not tone mapped or depth tested, and
 // without a Light an opaque quad's pixels are exactly its colour, so a 2D
 // scene drawn with it can be hit-tested pixel for pixel. Later quads cover
-// earlier ones. [Pass.Show] adds light and particle effects.
+// earlier ones. [Pass.Show] adds light and particle effects. On an HDR output
+// white has the UI luminance of the display, and the scene blends as in SDR,
+// which takes two textures of the view's size.
 type Pass struct {
 	r       gfx.Renderer
 	quads   []Quad
@@ -61,6 +63,7 @@ type Pass struct {
 	lightItems    []lightItem
 	edgeItems     []lightItem
 	glow          []glowView // by view
+	hdr           []hdrView  // by view
 	lightCapacity int
 
 	// The particles' textures (group 1 of particle2d.wgsl): the white
@@ -191,6 +194,9 @@ func Register(r gfx.Renderer) (*Pass, error) {
 		err = p.registerGlow()
 	}
 	if err == nil {
+		err = p.registerHDR()
+	}
+	if err == nil {
 		err = p.register("", disc)
 	}
 	if err == nil {
@@ -203,8 +209,12 @@ func Register(r gfx.Renderer) (*Pass, error) {
 	return p, nil
 }
 
-// Key is the pipeline the pass uses on an output of format out.
+// Key is the pipeline the pass uses on an output of format out. For an HDR one
+// it draws on a texture of its own first.
 func Key(out gfx.TextureFormat) gfx.PipelineKey {
+	if isHDR(out) {
+		out = canvasFormat
+	}
 	var f uint32
 	if out.IsSRGB() {
 		f = 1 // LINEAR_OUT: the output encodes sRGB itself
@@ -223,6 +233,9 @@ func (p *Pass) Prewarm(outputs ...gfx.TextureFormat) error {
 		}
 		keys = append(keys, Key(f), tileKeyOf(f))
 		keys = append(keys, glowKeys(f)...)
+		if isHDR(f) {
+			keys = append(keys, hdrKey(0, canvasFormat), hdrKey(1, f))
+		}
 		for _, s := range p.shaders {
 			keys = append(keys, s.keys(f)...)
 		}
@@ -253,6 +266,10 @@ func (p *Pass) Close() {
 	}
 	p.freeLooks()
 	p.freeGlow()
+	for i := range p.hdr {
+		p.hdr[i].free(p.r)
+	}
+	p.hdr = nil
 	clear(p.tileCaches)
 	p.draws, p.last = p.draws[:0], shown{}
 	p.edits++
@@ -337,12 +354,20 @@ func (p *Pass) Encode(ctx *gfx.PassContext) error {
 	if err != nil {
 		return err
 	}
+	at := offsets{quads, particles, tiles}
+	if isHDR(ctx.ColorFormat) {
+		return p.encodeHDR(ctx, at, glow)
+	}
+	return p.encode(ctx, at, glow)
+}
+
+// encode draws the scene and its glow on the context's colour target.
+func (p *Pass) encode(ctx *gfx.PassContext, at offsets, glow bool) error {
 	c := ctx.Cmds
 	c.BeginPass(gfx.RenderPassDesc{Label: "scene2d", Color: gfx.ColorAttachment{Target: ctx.Color, Load: ctx.ColorLoad, Clear: ctx.ClearColor},
 		Width: ctx.Width, Height: ctx.Height})
 	ctx.ColorLoad = gfx.LoadKeep
-	at := offsets{quads, particles, tiles}
-	err = p.draw(ctx, at, false)
+	err := p.draw(ctx, at, false)
 	c.EndPass()
 	if err != nil || !glow {
 		return err

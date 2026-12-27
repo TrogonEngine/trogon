@@ -304,7 +304,12 @@ Run `go test -count=1 -v ./screenui` for the software check, or set
 [scene2d](scene2d) draws sprites after tone mapping, alone or over a 3D view.
 Sprites sort by layer, then by order in the scene. Hit testing uses the same
 snapped pixel rectangles as drawing. The sample takes `core.InputEvent`
-values headlessly and on screen.
+values headlessly and on screen. A drag follows the sprite's `Name` when the
+game changes `Scene.Sprites`. For sprites without a name of their own, call
+`Scene.SetDragging` after such a change.
+
+On an HDR output, white of a sprite has the brightness of `Config.Display.UI`,
+and the scene blends and glows as in SDR.
 
 `Pass.Show` lights the scene in 3D. Sprites take light with `Light`, stand out
 and cast shadows with `Height`, and catch light on their edges with `Bevel` and
