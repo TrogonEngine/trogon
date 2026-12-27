@@ -163,8 +163,10 @@ func (h *Hands) Drop() { *h = Hands{} }
 
 // Press puts the hands where st wants them for the next tick. first is set on
 // the first tick of the step, which is when it taps, points, scrolls and
-// types. A tapped action is pressed anew even if it was held. view is the
-// size of the picture in pixels, for a step that points.
+// types. A tapped action is pressed anew even if its button was held, and so
+// is a button held for another action until now: the game does not hand a held
+// button from one action to the next. view is the size of the picture in
+// pixels, for a step that points.
 func (h *Hands) Press(in *core.Input, m *core.ActionMap, from core.InputSource, view [2]int, st *agent.PlayStep, first bool) error {
 	var err error
 	send := func(ev core.InputEvent) {
@@ -177,10 +179,14 @@ func (h *Hands) Press(in *core.Input, m *core.ActionMap, from core.InputSource, 
 		want = slices.Concat(st.Hold, st.Tap)
 	}
 	var next []heldAction
-	for _, name := range want {
+	var tapped []core.InputButton
+	for i, name := range want {
 		b, ok := button(m, name)
 		if !ok {
 			return fmt.Errorf("action %q does nothing now", name)
+		}
+		if i >= len(st.Hold) {
+			tapped = append(tapped, b)
 		}
 		if !slices.ContainsFunc(next, func(a heldAction) bool { return a.button == b }) {
 			next = append(next, heldAction{name, b})
@@ -192,9 +198,9 @@ func (h *Hands) Press(in *core.Input, m *core.ActionMap, from core.InputSource, 
 		}
 		send(core.InputEvent{Kind: core.InputPointer, X: st.Point[0] * float32(view[0]), Y: st.Point[1] * float32(view[1])})
 	}
-	again := func(a heldAction) bool { return first && slices.Contains(st.Tap, a.name) }
+	again := func(a heldAction) bool { return slices.Contains(tapped, a.button) }
 	among := func(list []heldAction, a heldAction) bool {
-		return slices.ContainsFunc(list, func(b heldAction) bool { return a.button == b.button })
+		return slices.Contains(list, a)
 	}
 	for _, a := range h.held {
 		if again(a) || !among(next, a) {
