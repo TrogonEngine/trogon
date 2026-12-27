@@ -156,3 +156,42 @@ func TestChaseAcrossLink(t *testing.T) {
 		t.Errorf("stopped %v m away", d)
 	}
 }
+
+// A target that runs up and down behind the wall asks for a new route every
+// few ticks. None of them may lead the body back to the near end of the link.
+func TestChaseRunnerAcrossLink(t *testing.T) {
+	for _, crowd := range []bool{false, true} {
+		g := door(t)
+		g.Size, g.Origin = 1, mgl32.Vec3{-20, 0, -20}
+		foe, pace := mgl32.Vec3{2, 0, 0}, float32(3./rate)
+		r := start(t, g, mgl32.Vec3{-3, 0, 0}, behave.Do("chase", behave.With{"target": uuid.UUID{7}}))
+		r.a.guide.Locate = func(uuid.UUID) (mgl32.Vec3, bool) {
+			if foe[2] += pace; foe[2] > 2 || foe[2] < -2 {
+				pace = -pace
+			}
+			return foe, true
+		}
+		b := &r.a.body
+		walkers := []nav.Agent{{Position: g.Point(b.At), Radius: .2, Acceleration: 20}}
+		var c nav.Crowd
+		for now := uint64(0); b.At[0] < 1; now++ {
+			if now == 6*rate {
+				t.Fatalf("crowd %v: still at %v", crowd, b.At)
+			}
+			r.a.guide.Begin()
+			if s := r.tree.Step(now, &r.state, r.a); s != behave.Running {
+				t.Fatalf("crowd %v: ended in %v at %v", crowd, s, b.At)
+			}
+			if !crowd {
+				b.Advance(1. / rate)
+				continue
+			}
+			g.Lead(b, &walkers[0], now)
+			if err := c.Step(g.Grid, 1./rate, walkers); err != nil {
+				t.Fatal(err)
+			}
+			walkers[0].Advance(1. / rate)
+			g.Follow(b, &walkers[0], 1./rate)
+		}
+	}
+}
