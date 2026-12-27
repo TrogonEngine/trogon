@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"image"
 	"slices"
-	"time"
 
 	"github.com/gogpu/gpucontext"
 	gogpu "github.com/trogonengine/platform"
@@ -71,7 +70,9 @@ func (p *Plugin) uploadLayer(img *image.RGBA) (int, error) {
 // DrawPanel composites the UI after the 3D pass. The caller supplies a
 // packed, immutable RGBA image and reuses it until the panel changes.
 // Call only in the draw half. A nil image hides the panel. A frame may draw
-// several panels, prompts and overlays, each over the ones before it.
+// several panels, prompts and overlays, each over the ones before it. Like
+// [Plugin.DrawFrame] it draws nothing and returns nil when the frame has no
+// image, and in a frame without a scene it draws over black.
 func (p *Plugin) DrawPanel(img *image.RGBA) error {
 	return p.drawSurface(img, false, false, 0)
 }
@@ -114,21 +115,23 @@ func (p *Plugin) drawSurface(img *image.RGBA, full, bottom bool, dpi float32) er
 	if full {
 		ox, oy, width, height = 0, 0, float32(w), float32(h)
 	}
-	p.dc.MarkPreserveContent()
 	if at >= p.drawn {
 		// Each layer keeps the place of its call, so an image that changes
 		// takes the texture it had and not one that is still to be drawn.
 		p.layers[p.drawn], p.layers[at] = p.layers[at], p.layers[p.drawn]
 		p.drawn++
 	}
-	err = p.dc.DrawTextureScaled(tex, ox, oy, width, height)
-	if err == nil {
-		if !p.gotImage {
-			p.acquired.Store(time.Now().UnixNano())
+	if !p.gotImage {
+		if p.asked {
+			return nil // the scene got no image: do not present one without it
 		}
-		p.asked, p.gotImage = true, true
+		if _, _, _, ok := p.Frame(); !ok {
+			return nil
+		}
+		p.dc.Clear(0, 0, 0, 1) // the contents of a new image are undefined
 	}
-	return err
+	p.dc.MarkPreserveContent()
+	return p.dc.DrawTextureScaled(tex, ox, oy, width, height)
 }
 
 // PanelPoint converts physical framebuffer coordinates back to UI pixels.
