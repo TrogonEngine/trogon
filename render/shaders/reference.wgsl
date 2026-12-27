@@ -744,7 +744,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                         let spread=select(frame.soft.x,frame.moon_color.w,lunar);
                         stochastic=spread>0.0;
                         l=cone_dir(select(normalize(axis),axis,lunar),spread*0.5,ref_pair(q,dim+2u,sample_id+1u+3u*source,source));
-                        if !lunar || (channels & 256u)!=0u {reach=RT_FAR;}
+                        if (channels & 256u)!=0u {reach=RT_FAR;}
                         lamp=ref_spectrum(strength,basis)*max(dot(n,l),0.0);
                         if lunar {cloud=moon_cloud_visibility(pos);} else {cloud=cloud_visibility(pos);}
 #ifndef REFERENCE_CONNECT
@@ -792,7 +792,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                             }
                         }
 #endif
-                        if path!=0u || rt_lights[k].color_shadow.w>=0.0 {
+                        if path!=0u || light_shadows(k) {
                             start=origin;
                             var beam=rt_lights[k].position_range.xyz-route.pos;
                             if scene || is_tube(rt_lights[k].direction_type.w) {
@@ -851,7 +851,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                 if medium==0u && bounce+1u<limit && frame.ray_light_count>0u &&
                    frame.openings[0].tint.w==0.0 {
                     let k=min(u32(hash2(pixel,sample_id+8801u).x*f32(frame.ray_light_count)),frame.ray_light_count-1u);
-                    if rt_lights[k].direction_type.w<1.5 && rt_lights[k].color_shadow.w>=0.0 {
+                    if rt_lights[k].direction_type.w<1.5 && light_shadows(k) {
                         paired=k;
                         previous_n=n;
                         var launch=ref_pair(q,dim+7u,sample_id+8821u,0u);

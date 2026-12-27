@@ -539,7 +539,8 @@ type DirectionalLight struct {
 	// Ambient is the environment's brightness when the packet has no sky
 	// ([Environment.Sky] zero): a uniform environment of Color*Ambient.
 	Ambient float32
-	// Shadows turns on cascaded shadow maps for the sun.
+	// Shadows turns on cascaded shadow maps for the sun. Traced and
+	// path-traced views test rays instead, also only when it is set.
 	Shadows bool
 	// ShadowDistance is how far from the camera shadows reach, in metres
 	// (§6: there is no far plane). 0 means 40.

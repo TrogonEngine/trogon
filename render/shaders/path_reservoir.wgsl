@@ -78,7 +78,7 @@ fn path_forget(px: vec2<i32>) {
 fn path_open(k: u32, p: vec3<f32>, u: vec2<f32>) -> bool {
     // Only reject fully blocked candidates. Evaluate the spectral
     // transmittance once, on the selected sample in cs_direct.
-    if (rt_lights[k].color_shadow.w < 0.0) { return true; }
+    if (!light_shadows(k)) { return true; }
     let beam = path_light_point(k, p, u) - p;
     let extent = length(beam);
     if (extent <= 0.002) { return true; }

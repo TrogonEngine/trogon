@@ -239,7 +239,7 @@ A point light reserves six consecutive faces.
 
 The renderer reserves one page per face with visible receivers, in light
 priority order. If a light cannot fit, it still illuminates the scene
-without casting shadows. Spare pages provide finer detail in visible
+without casting shadows, except in traced light. Spare pages provide finer detail in visible
 quadrants. Deforming receivers, lit particles and scenes exceeding 512
 visible receiver bounds conservatively request all quadrants.
 `VirtualShadowStats()` counts pages, fine and coarse faces, skipped faces

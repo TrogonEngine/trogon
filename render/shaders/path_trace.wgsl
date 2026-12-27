@@ -94,13 +94,14 @@ fn path_focuses(k: u32) -> bool {
 
 // Sunlight's shadow at p, tinted by glass in its way.
 fn path_sun_visibility(p: vec3<f32>, u: vec2<f32>, nm: f32, basis: vec3<f32>) -> vec3<f32> {
+    if (sun_reach() <= 0.0) { return vec3<f32>(cloud_visibility(p)); }
     let l = cone_dir(path_sunward(), frame.soft.x * 0.5, u);
-    if (path_flag(PATH_CAUSTICS) && path_word(37u) != 0u && path_focused(p, l, RT_FAR, frame.light_extra.y)) { return vec3<f32>(0.0); }
+    if (path_flag(PATH_CAUSTICS) && path_word(37u) != 0u && path_focused(p, l, RT_FAR, shadow_mask(0xffffffffu))) { return vec3<f32>(0.0); }
     return ref_visibility(p, l, RT_FAR, nm, basis, 0xffffffffu) * cloud_visibility(p);
 }
 
 fn path_light_visibility(k: u32, p: vec3<f32>, u: vec2<f32>, nm: f32, basis: vec3<f32>) -> vec3<f32> {
-    if (rt_lights[k].color_shadow.w < 0.0) { return vec3<f32>(1.0); }
+    if (!light_shadows(k)) { return vec3<f32>(1.0); }
     let beam = path_light_point(k, p, u) - p;
     let extent = length(beam);
     if (extent <= 0.002) { return vec3<f32>(1.0); }
@@ -116,7 +117,7 @@ fn path_direct(s: PathLobes, p: vec3<f32>, px: vec2<u32>, seed: u32, nm: f32, ba
     var c = s.diffuse * day.diffuse + day.specular;
     let u = path_random(px, seed + 3u);
     var dir = cone_dir(path_sunward(), frame.soft.x * 0.5, u);
-    var reach = RT_FAR;
+    var reach = sun_reach();
     var emitter = 0xffffffffu;
     let pick = path_candidates(s, p, px, seed, 4u);
     let sun = path_luma(c);
@@ -129,7 +130,7 @@ fn path_direct(s: PathLobes, p: vec3<f32>, px: vec2<u32>, seed: u32, nm: f32, ba
             emitter = pick.light;
             c = lamp / chance;
             reach = 0.0;
-            if (rt_lights[pick.light].color_shadow.w >= 0.0) {
+            if (light_shadows(pick.light)) {
                 let beam = path_light_point(pick.light, p, pick.point) - p;
                 let extent = length(beam);
                 if (extent > 0.002) {
@@ -147,7 +148,7 @@ fn path_direct(s: PathLobes, p: vec3<f32>, px: vec2<u32>, seed: u32, nm: f32, ba
         if focused && path_focused(p,dir,reach,shadow_mask(emitter)) {return vec3<f32>(0.0);}
     }
     c = ref_spectrum(c, basis);
-    if (reach >= RT_FAR) { c *= cloud_visibility(p); }
+    if (emitter == 0xffffffffu) { c *= cloud_visibility(p); }
     if (reach > 0.0) { c *= ref_visibility(p, dir, reach, nm, basis, emitter); }
     return c;
 }

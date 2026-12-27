@@ -122,7 +122,7 @@ fn cs_photons(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_i
             triangle=source_bin(sources+2u,rt_out[sources],3u,extra.x);
             o=source_triangle(sources+2u,triangle,r0);
         }else{
-            if offline && rt_lights[k].color_shadow.w<0.0 {return;}
+            if offline && !light_shadows(k) {return;}
             area=rt_lights[k].direction_type.w>=1.5;
             if offline && caustic_word(15u)==0u && !area {
                 o=rt_lights[k].position_range.xyz;

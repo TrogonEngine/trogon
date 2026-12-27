@@ -320,10 +320,22 @@ fn past_hit(t: f32) -> f32 {
 // Sun and moon have no record in rt_lights. Keep the sun ID used by
 // photon pairs. A zero mask is the common unrestricted case.
 fn shadow_mask(light: u32) -> u32 {
-    if light==0xffffffffu {return frame.light_extra.y;}
+    if light==0xffffffffu {return frame.light_extra.y & 255u;}
     if light==0xfffffffeu {return frame.light_extra.z & 255u;}
     if light>=0xfffffffcu {return 0u;} // photons of the sky and of meshes
     return u32(fract(rt_lights[light].direction_type.w * 4.0) * 256.0);
+}
+
+// Whether rays test the light: it has a shadow map, or casts shadows without
+// one (rayShadowSlot in lights.go).
+fn light_shadows(k: u32) -> bool {
+    let slot = rt_lights[k].color_shadow.w;
+    return slot >= 0.0 || (slot > -2.0 && slot < -1.0);
+}
+
+// How far to look for what blocks the sun: nowhere when it casts no shadows.
+fn sun_reach() -> f32 {
+    return select(0.0, RT_FAR, (frame.light_extra.y & 256u) != 0u);
 }
 
 fn excluded_blocker(h: Hit, mask: u32) -> bool {
@@ -632,9 +644,9 @@ fn cs_trace(@builtin(global_invocation_id) id: vec3<u32>) {
             dir=cosine_dir(n,tile_sample(id.xy,k-2u,ambient_count));
         }else if k==0u{
             let to_sun=-frame.sun_dir.xyz;
-            if dot(n,to_sun)<=0.0 {continue;}
+            if sun_reach()<=0.0 || dot(n,to_sun)<=0.0 {continue;}
             dir=cone_dir(normalize(to_sun),frame.soft.x*0.5,tile_sample(id.xy,0u,1u));
-            mask=frame.light_extra.y;
+            mask=frame.light_extra.y & 255u;
         }else{
             let toward=-frame.moon_dir.xyz;
             if !second || dot(n,toward)<=0.0 {continue;}
