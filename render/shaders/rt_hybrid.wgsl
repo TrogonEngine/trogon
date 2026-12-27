@@ -67,7 +67,8 @@ struct RaySurface {
 };
 
 // UV derivatives on the hit triangle recover a tangent basis even
-// when the ray reaches geometry completely outside the raster view.
+// when the ray reaches geometry completely outside the raster view. A
+// header flag keeps the direction of the green channel that the mesh has.
 fn mapped_hit_normal(hit:Hit, normal_xy:vec2<f32>)->vec3<f32>{
     let n=hit_normal(hit);
     let inst=rt_instances[hit.inst];
@@ -94,7 +95,8 @@ fn mapped_hit_normal(hit:Hit, normal_xy:vec2<f32>)->vec3<f32>{
     let projected=tangent-dot(tangent,n)*n;
     if dot(projected,projected)<1e-10 {return n;}
     let t=normalize(projected);
-    let bitangent=cross(n,t)*sign(dot(cross(n,t),other));
+    let green=select(1.0,-1.0,(rt_coverage[header+6u]&0x00020000u)!=0u);
+    let bitangent=cross(n,t)*(green*sign(dot(cross(n,t),other)));
     let xy=normal_xy*2.0-1.0;
     return normalize(n*sqrt(max(0.001,1.0-dot(xy,xy)))+xy.x*t+xy.y*bitangent);
 }

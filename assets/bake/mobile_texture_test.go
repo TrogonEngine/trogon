@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trogonengine/trogon/assets/bake/bc"
 	"github.com/trogonengine/trogon/assets/bake/ktx2"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/texcodec"
@@ -217,6 +218,24 @@ func TestImportKTX2(t *testing.T) {
 	got, _, err = ImportKTX2("p.ktx2", writeKTX2(t, plain), TextureSettings{Target: "mobile", Compression: "astc8x8"}, lim)
 	if err != nil || got.Format != assets.TexASTC8x8 {
 		t.Fatalf("RGBA8 import as ASTC 8x8: %v: %v", got.Format, err)
+	}
+	// The GPU takes whole blocks only, and max_size holds for every file.
+	for _, c := range []struct {
+		size, max, want uint32
+		format          assets.TextureFormat
+	}{{12, 0, 12, assets.TexBC7SRGB}, {10, 0, 10, assets.TexRGBA8SRGB}, {16, 8, 8, assets.TexBC7SRGB}} {
+		blocks, err := bc.Encode(assets.TexBC7SRGB, mobileImage(int(c.size), int(c.size), false), int(c.size), int(c.size))
+		if err != nil {
+			t.Fatal(err)
+		}
+		src := &assets.Texture{Format: assets.TexBC7SRGB, Width: c.size, Height: c.size, Mips: [][]byte{blocks}}
+		got, warn, err := ImportKTX2("b.ktx2", writeKTX2(t, src), TextureSettings{MaxSize: c.max}, lim)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if kept := c.want == c.size && c.format == src.Format; got.Format != c.format || got.Width != c.want || got.Height != c.want || (len(warn) == 0) != kept {
+			t.Errorf("%d with max_size %d: %s of %dx%d, warnings %q", c.size, c.max, got.Format, got.Width, got.Height, warn)
+		}
 	}
 	if _, _, err := ImportKTX2("x.ktx2", []byte("not a ktx2 file at all, but long enough to have a header....................."), TextureSettings{}, lim); !errors.Is(err, assets.ErrCorrupt) {
 		t.Errorf("garbage: %v", err)
