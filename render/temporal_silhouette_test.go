@@ -92,3 +92,51 @@ func TestTemporalMovingSilhouettes(t *testing.T) {
 		}
 	}
 }
+
+// FSR 1 enlarges the colour before the temporal pass, but depth and motion
+// keep the smaller size. A tracked object must not leave its outline on the
+// still pixels that have its coordinates in those images.
+func TestTemporalSpatialUpscale(t *testing.T) {
+	const w, h = 128, 96
+	for _, scale := range []float32{.5, .75} {
+		var images [2][]byte
+		for k := range images {
+			s := newStage(t, w, h, Config{AntiAliasing: AATemporal, Upscaler: UpscaleFSR1, ResolutionScale: scale, DisableRayTracing: true, NoBackgroundPrewarm: true})
+			white := mgl32.Vec4{1, 1, 1, 1}
+			quad := &gfx.MeshData{Format: gfx.MeshPosNormalUVTangentUV1Color}
+			extraQuad(quad, 0, 0, mgl32.Vec2{}, mgl32.Vec2{}, white)
+			mesh := s.mesh(standardOf(quad))
+			s.p.Instances = []gfx.Instance{{MotionID: uint64(k), Mesh: mesh, Material: s.unlit(mgl32.Vec4{1, .05, .05, 1}), Color: white}}
+			tile := s.unlit(white)
+			for y := -6; y <= 6; y++ {
+				for x := -8 + (y & 1); x <= 8; x += 2 {
+					s.p.Instances = append(s.p.Instances, gfx.Instance{Mesh: mesh, Material: tile, Color: white, Transform: mgl32.Translate3D(float32(x), float32(y), -10).Mul4(mgl32.Scale3D(.5, .5, 1))})
+				}
+			}
+			for i := range 16 {
+				// About one output pixel a frame, right of and below the middle.
+				s.p.Instances[0].Transform = mgl32.Translate3D(1+float32(i)*.05, -.8, -4).Mul4(mgl32.Scale3D(.5, .5, 1))
+				s.p.Frame++
+				s.finish()
+			}
+			images[k] = s.read().Pix
+		}
+		still, worst := 0, 0
+		for y := range h {
+			for x := range w {
+				if x >= w/2 && y >= h/2 {
+					continue // the object is here
+				}
+				i := 4*(y*w+x) + 1
+				d := int(images[0][i]) - int(images[1][i])
+				if worst = max(worst, d, -d); d*d > 9 {
+					still++
+				}
+			}
+		}
+		t.Logf("scale %.2f: %d still pixels differ, by up to %d", scale, still, worst)
+		if still > 0 {
+			t.Errorf("scale %.2f: the moving object marks still pixels", scale)
+		}
+	}
+}
