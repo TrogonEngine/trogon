@@ -309,9 +309,9 @@ func (shadowPass) OwnTargets() bool { return true }
 
 func (p shadowPass) Encode(ctx *gfx.PassContext) error {
 	r, t := p.r, p.r.cur
-	// Clear the previous view's shadow layers even for a sky-only
-	// camera when the fog still samples them.
-	if len(r.batches) == 0 && r.frame.FogColor[3] <= 0 && !r.plumes.shadowed {
+	// Without meshes the maps are still cleared: fog, plumes, particles and
+	// splats sample them.
+	if t.cascades+t.slots+t.moon.cascades == 0 {
 		return nil
 	}
 	base := r.cfg.Cascades
