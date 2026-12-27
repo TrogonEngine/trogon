@@ -75,19 +75,26 @@ func (g *Grid) RecheckDoors(before nav.Grid, b *Body) (nav.DoorBlock, bool) {
 // that walk around each other. In each tick, after the trees: Lead every body,
 // step the crowd, advance its agents, and call Follow for every body instead
 // of Body.Advance. Save the agents too.
+//
+// An agent keeps its top speed while b stands still: it needs one to step
+// aside for others and to walk out of a cell that closed on it.
 func (g *Grid) Lead(b *Body, a *nav.Agent, now uint64) {
-	a.MaxSpeed = b.Speed / g.Size
+	if b.Speed > 0 {
+		a.MaxSpeed = b.Speed / g.Size
+	} else if a.MaxSpeed == 0 {
+		a.MaxSpeed = defaultSpeed / g.Size
+	}
 	switch {
 	case len(b.Route) == 0:
 		if a.State != nav.Idle {
 			a.Follow(nav.Trail{})
 		}
 	case b.Planned == now || a.State == nav.Idle:
-		points := make([]nav.Point, len(b.Route))
+		trail := nav.Trail{Points: make([]nav.Point, len(b.Route))}
 		for i, p := range b.Route {
-			points[i] = g.Point(p)
+			trail.Points[i] = g.Point(p)
 		}
-		a.Follow(nav.Trail{Points: points})
+		a.Follow(trail)
 	}
 }
 

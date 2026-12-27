@@ -218,7 +218,8 @@ func walk[G Walker](t behave.Tick[G], to mgl32.Vec3, speed, reach float64, close
 	// way, so a chase searches more often the closer it gets.
 	_, _, far := flat(b.At, to)
 	_, _, off := flat(b.Goal, to)
-	if len(b.Route) == 0 || off > max(reach, far/10) || math.Abs(float64(b.Goal[1])-float64(to[1])) > storey {
+	moved := off > max(reach, far/10) || math.Abs(float64(b.Goal[1])-float64(to[1])) > storey
+	if len(b.Route) == 0 || moved {
 		if g.left > 0 {
 			g.left--
 			if !b.plan(g, to, reach, t.Now) || b.Short && !closest {
