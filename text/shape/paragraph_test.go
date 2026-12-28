@@ -420,3 +420,40 @@ func TestBreakingSpace(t *testing.T) {
 		}
 	}
 }
+
+// A paragraph fits a box of the width it was measured at: the advances of
+// the full line add up in another order than those of one line.
+func TestParagraphAtItsOwnWidth(t *testing.T) {
+	const s = "The harbour master wants to see you before the tide turns"
+	var sh Shaper
+	for _, size := range []float64{12, 13.2, 14.4, 15.6, 16.8, 19.2} {
+		for w := 80.0; w < 400; w++ {
+			for _, o := range []Options{{Size: size, MaxWidth: w}, {Size: size, MaxWidth: w, MaxLines: 2, Ellipsis: Ellipsis}} {
+				p := sh.paragraph(s, o)
+				o.MaxWidth = p.Width
+				q := sh.paragraph(s, o)
+				if len(q.Lines) != len(p.Lines) {
+					t.Fatalf("size %v: %d lines at %v, %d at their width %v", size, len(p.Lines), w, len(q.Lines), p.Width)
+				}
+				for i := range p.Lines {
+					if p.Lines[i].Text() != q.Lines[i].Text() {
+						t.Fatalf("size %v, line %d: %q at %v, %q at %v", size, i, p.Lines[i].Text(), w, q.Lines[i].Text(), p.Width)
+					}
+				}
+			}
+		}
+		// A box as wide as the longest word keeps it whole.
+		words := strings.Fields(s)
+		widest := 0.0
+		for _, word := range words {
+			widest = max(widest, sh.layoutFont(word, size, Font{}, DirLTR).Width())
+		}
+		for _, l := range sh.paragraph(s, Options{Size: size, MaxWidth: widest}).Lines {
+			for _, word := range strings.Fields(l.Text()) {
+				if !slices.Contains(words, word) {
+					t.Errorf("size %v: a box as wide as the longest word splits one: %q", size, word)
+				}
+			}
+		}
+	}
+}

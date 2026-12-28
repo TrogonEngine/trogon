@@ -161,7 +161,7 @@ type wrapper struct {
 	// mixed says that lines need the directions of the whole paragraph.
 	mixed    bool
 	whole    resolved // those directions, for the lines
-	last     part // the part that line laid out last, as lastLine
+	last     part     // the part that line laid out last, as lastLine
 	lastLine *Line
 	sum      []float64 // sum[i]: advance of full's graphemes before i
 }
@@ -235,7 +235,7 @@ func (w *wrapper) wrap(lines []ParagraphLine, more bool) ([]ParagraphLine, bool)
 	o := w.o
 	w.full = w.sh.layoutFont(w.text, o.Size, o.Font, dirOf(w.rtl))
 	w.mixed = mixed(w.text, w.rtl)
-	if o.MaxWidth <= 0 || w.full.Width() <= o.MaxWidth {
+	if o.MaxWidth <= 0 || w.full.Width() <= o.MaxWidth+rounding {
 		return w.emit(lines, 0, len(w.text), more)
 	}
 	w.measure()
@@ -245,7 +245,7 @@ func (w *wrapper) wrap(lines []ParagraphLine, more bool) ([]ParagraphLine, bool)
 			k++
 		}
 		n := k // the line can end at each of breaks[k:n]
-		for n < len(breaks) && w.width(start, w.trim(start, breaks[n])) <= o.MaxWidth {
+		for n < len(breaks) && w.width(start, w.trim(start, breaks[n])) <= o.MaxWidth+rounding {
 			n++
 		}
 		for n > k && w.tooWide(start, w.trim(start, breaks[n-1]), "") {
@@ -289,12 +289,16 @@ func (w *wrapper) line(a, b int, tail string) *Line {
 	return w.lastLine
 }
 
+// rounding is how much wider than its box a line may be, in pixels. The same
+// advances added in another order differ in their last bits, and a text must
+// fit a box of the width it was measured at.
+const rounding = 1e-3
+
 // tooWide reports whether the line text[a:b] with tail is wider than
 // MaxWidth. The advances of the full line only estimate that: a letter at a
 // cut loses its neighbour, and an Arabic one then takes another, often wider
 // form.
 func (w *wrapper) tooWide(a, b int, tail string) bool {
-	const rounding = 1e-3 // pixels
 	return w.line(a, b, tail).Width() > w.o.MaxWidth+rounding
 }
 
@@ -307,7 +311,9 @@ func (w *wrapper) emit(lines []ParagraphLine, a, b int, more bool) ([]ParagraphL
 	var l *Line
 	switch {
 	case last && o.Ellipsis != "":
-		l, e = w.ellipsize(a, e)
+		// The final line may use part of the next word. An earlier word
+		// break must not hide graphemes that fit before the ellipsis.
+		l, e = w.ellipsize(a, w.trim(a, len(w.text)))
 	case a == 0 && e == len(w.text):
 		l = w.full
 	default:
@@ -323,11 +329,25 @@ func (w *wrapper) ellipsize(a, e int) (*Line, int) {
 	if o.MaxWidth > 0 {
 		w.measure()
 		room := o.MaxWidth - w.sh.layoutFont(o.Ellipsis, o.Size, o.Font, dirOf(w.rtl)).Width()
-		if w.width(a, e) > room {
+		end := e
+		if w.width(a, e) > room+rounding {
 			e = w.trim(a, w.cut(a, e, room))
 		}
 		for e > a && w.tooWide(a, e, o.Ellipsis) {
 			e = w.trim(a, w.prev(e))
+		}
+		// The ellipsis can also move closer to the letter before it than the
+		// advances say.
+		for n := e; n < end; {
+			prev := n
+			n = w.next(n)
+			if w.trim(prev, n) < n {
+				continue // no gap before the ellipsis
+			}
+			if w.tooWide(a, n, o.Ellipsis) {
+				break
+			}
+			e = n
 		}
 	}
 	return w.line(a, e, o.Ellipsis), e
@@ -361,7 +381,7 @@ func (w *wrapper) width(a, b int) float64 {
 func (w *wrapper) cut(a, e int, room float64) int {
 	ua, ue := w.unit(a), w.unit(e)
 	k := ua
-	for k < ue && w.sum[k+1]-w.sum[ua] <= room {
+	for k < ue && w.sum[k+1]-w.sum[ua] <= room+rounding {
 		k++
 	}
 	return w.start(k)
