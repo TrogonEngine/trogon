@@ -13,15 +13,19 @@ import (
 // Convex hulls, built from points by quickhull: near-duplicate points are
 // welded, the hull grows by the point farthest out until no point is out
 // or it has maxHullPoints corners, and coplanar triangles merge into
-// faces. The build is in float64, every product rounded before it is
-// summed, so it gives the same hull in every binary.
+// faces. A point is out only if it is so by more than flatShare, but the
+// hull of the corners taken is exact: with a tolerance there too, the faces
+// that a corner sees beside a small bevel would be in several patches, and
+// the hull would not close. The build is in float64, every product rounded
+// before it is summed, so it gives the same hull in every binary.
 
 const (
 	maxHullPoints = 32 // corners of a hull
 	maxHullFaces  = 2*maxHullPoints - 4
-	maxFacePoints = 16 // corners of a face; a bigger one stays in triangles
 	weldShare     = 1e-4
+	mergeShare    = 1e-3 // of the size: a flatter crease is no edge
 	flatShare     = 1e-5 // of the size: a point nearer a plane is on it
+	thinShare     = 5e-5 // of the size: a triangle lower than this has no sure normal
 	mergeCos      = 1 - 1e-6
 )
 
@@ -207,12 +211,39 @@ type qface struct {
 	alive bool
 }
 
+// hides reports whether the face is surely turned away from p. The rounding
+// of the volume is far below that of the points, which are float32. A face
+// on one plane with p does not hide from it, so that no new face has its
+// three corners on a line.
+func (f *qface) hides(pts []v64, p v64) bool {
+	a := pts[f.v[0]]
+	u, w, x := sub64(pts[f.v[1]], a), sub64(pts[f.v[2]], a), sub64(p, a)
+	vol := dot64(cross64(u, w), x)
+	return vol < 0 && float64(vol*vol) > float64(1e-30*dot64(u, u))*float64(dot64(w, w)*dot64(x, x))
+}
+
 func (f *qface) above(p v64) float64 { return dot64(f.n, p) - f.d }
+
+// lowest returns how far above the face the lowest of three points is.
+func (f *qface) lowest(pts []v64, v [3]int32) float64 {
+	return min(f.above(pts[v[0]]), f.above(pts[v[1]]), f.above(pts[v[2]]))
+}
 
 func (f *qface) take(i int32, h float64) {
 	f.out = append(f.out, i)
 	if len(f.out) == 1 || h > f.depth {
 		f.far, f.depth = i, h
+	}
+}
+
+// drop forgets the point i that is out over the face.
+func (f *qface) drop(pts []v64, i int32) {
+	out := f.out
+	f.out, f.depth = f.out[:0], 0
+	for _, k := range out {
+		if k != i {
+			f.take(k, f.above(pts[k]))
+		}
 	}
 }
 
@@ -292,9 +323,8 @@ func quickhull(pts []v64, size float64, limit int) ([]qface, error) {
 			}
 		}
 	}
-	var visible []int32
+	var visible, orphans []int32
 	var horizon [][2]int32
-	var orphans []int32
 	for corners(faces) < limit {
 		at := -1
 		for k := range faces {
@@ -307,41 +337,46 @@ func quickhull(pts []v64, size float64, limit int) ([]qface, error) {
 		}
 		eye := faces[at].far
 		p := pts[eye]
-		visible = visible[:0]
-		for k := range faces {
-			if f := &faces[k]; f.alive && f.above(p) > tol {
-				visible = append(visible, int32(k))
+		// The faces that the eye sees, from its own across the edges, and
+		// the edges around them.
+		visible, horizon = append(visible[:0], int32(at)), horizon[:0]
+		for i := 0; i < len(visible); i++ {
+			for e := range 3 {
+				u, w := faces[visible[i]].v[e], faces[visible[i]].v[(e+1)%3]
+				o := int32(across(faces, u, w))
+				switch {
+				case slices.Contains(visible, o):
+				case faces[o].hides(pts, p):
+					horizon = append(horizon, [2]int32{u, w})
+				default:
+					visible = append(visible, o)
+				}
 			}
 		}
-		horizon, orphans = horizon[:0], orphans[:0]
+		first := len(faces)
+		whole := oneLoop(horizon)
+		for _, e := range horizon {
+			f := qface{v: [3]int32{e[0], e[1], eye}, alive: true}
+			var l float64
+			f.n, l = norm64(cross64(sub64(pts[e[1]], pts[e[0]]), sub64(p, pts[e[0]])))
+			f.d = max(dot64(f.n, pts[e[0]]), dot64(f.n, pts[e[1]]), dot64(f.n, p))
+			whole = whole && l > 0
+			faces = append(faces, f)
+		}
+		if !whole { // rounding won: the hull stays closed without this point
+			faces = faces[:first]
+			faces[at].drop(pts, eye)
+			continue
+		}
+		orphans = orphans[:0]
 		for _, k := range visible {
 			f := &faces[k]
-			for e := range 3 {
-				u, w := f.v[e], f.v[(e+1)%3]
-				shared := false
-				for _, o := range visible {
-					g := &faces[o]
-					for x := range 3 {
-						shared = shared || (g.v[x] == w && g.v[(x+1)%3] == u)
-					}
-				}
-				if !shared {
-					horizon = append(horizon, [2]int32{u, w})
-				}
-			}
 			for _, i := range f.out {
 				if i != eye {
 					orphans = append(orphans, i)
 				}
 			}
 			f.alive, f.out = false, nil
-		}
-		first := len(faces)
-		for _, e := range horizon {
-			f := qface{v: [3]int32{e[0], e[1], eye}, alive: true}
-			f.n, _ = norm64(cross64(sub64(pts[e[1]], pts[e[0]]), sub64(p, pts[e[0]])))
-			f.d = max(dot64(f.n, pts[e[0]]), dot64(f.n, pts[e[1]]), dot64(f.n, p))
-			faces = append(faces, f)
 		}
 		// The new faces first; a point may be out over an old one alone.
 		for _, i := range orphans {
@@ -366,6 +401,68 @@ func quickhull(pts []v64, size float64, limit int) ([]qface, error) {
 	return live, nil
 }
 
+// across returns the live face on the other side of the edge from u to w.
+func across(faces []qface, u, w int32) int {
+	for o := range faces {
+		if f := &faces[o]; f.alive && (f.v[0] == w && f.v[1] == u || f.v[1] == w && f.v[2] == u || f.v[2] == w && f.v[0] == u) {
+			return o
+		}
+	}
+	return -1
+}
+
+// oneLoop reports whether the edges make a single closed loop.
+func oneLoop(edges [][2]int32) bool {
+	if len(edges) < 3 {
+		return false
+	}
+	at, n := edges[0][1], 1
+	for ; at != edges[0][0]; n++ {
+		k := slices.IndexFunc(edges, func(e [2]int32) bool { return e[0] == at })
+		if k < 0 || n > len(edges) {
+			return false
+		}
+		at = edges[k][1]
+	}
+	return n == len(edges)
+}
+
+// thin returns the corner of a triangle that is all but on the edge across
+// from it, or -1: the hull hardly changes without it.
+func thin(pts []v64, tris []qface, size float64) int32 {
+	for i := range tris {
+		v := &tris[i].v
+		best, at := 0.0, 0
+		for e := range 3 {
+			d := sub64(pts[v[(e+1)%3]], pts[v[e]])
+			if l := dot64(d, d); l > best {
+				best, at = l, e
+			}
+		}
+		x := cross64(sub64(pts[v[1]], pts[v[0]]), sub64(pts[v[2]], pts[v[0]]))
+		if math.Sqrt(dot64(x, x)/best) < thinShare*size {
+			return v[(at+2)%3]
+		}
+	}
+	return -1
+}
+
+// trianglesOf is quickhull without triangles too thin for a sure normal.
+// It takes the corners out of pts that make them.
+func trianglesOf(pts []v64, size float64, limit int) ([]v64, []qface, error) {
+	for {
+		tris, err := quickhull(pts, size, limit)
+		if err != nil {
+			return nil, nil, err
+		}
+		k := thin(pts, tris, size)
+		if k < 0 {
+			return pts, tris, nil
+		}
+		pts = slices.Delete(pts, int(k), int(k)+1)
+	}
+}
+
 // corners counts the points the live faces use.
 func corners(faces []qface) int {
 	var seen []int32
@@ -382,7 +479,7 @@ func corners(faces []qface) int {
 	return len(seen)
 }
 
-// hullOf builds the hull of points.
+// convexOf builds the hull of points.
 func convexOf(points []mgl32.Vec3) (*convex, error) {
 	pts, size, err := welded(points)
 	if err != nil {
@@ -391,7 +488,7 @@ func convexOf(points []mgl32.Vec3) (*convex, error) {
 	if len(pts) < 4 {
 		return nil, errFlat
 	}
-	tris, err := quickhull(pts, size, maxHullPoints)
+	pts, tris, err := trianglesOf(pts, size, maxHullPoints)
 	if err != nil {
 		return nil, err
 	}
@@ -403,18 +500,10 @@ func convexOf(points []mgl32.Vec3) (*convex, error) {
 	return c, nil
 }
 
-// assemble merges the coplanar triangles of a hull into faces, finds its
-// edges and its mass, and moves it to its centroid.
-func assemble(pts []v64, tris []qface, size float64) (*convex, error) {
-	// The corners, in the order of the points.
-	var used []int32
-	for k := range tris {
-		used = append(used, tris[k].v[:]...)
-	}
-	slices.Sort(used)
-	used = slices.Compact(used)
-	index := func(v int32) uint8 { i, _ := slices.BinarySearch(used, v); return uint8(i) }
-
+// facesOf merges the coplanar triangles of a hull into faces: their loops
+// of corners and their normals. Triangles are coplanar if the corner of one
+// is no more than slack off the plane of the other, and their normals agree.
+func facesOf(pts []v64, tris []qface, slack float64) ([][]int32, []v64, error) {
 	// Triangles across an edge from each other, on one plane, are a face.
 	group := make([]int, len(tris))
 	for i := range group {
@@ -426,30 +515,22 @@ func assemble(pts []v64, tris []qface, size float64) (*convex, error) {
 		}
 		return i
 	}
-	across := func(t, e int) int {
-		u, w := tris[t].v[e], tris[t].v[(e+1)%3]
-		for o := range tris {
-			for x := range 3 {
-				if tris[o].v[x] == w && tris[o].v[(x+1)%3] == u {
-					return o
-				}
-			}
-		}
-		return -1
-	}
+	beside := make([][3]int, len(tris))
 	for t := range tris {
 		for e := range 3 {
-			o := across(t, e)
+			o := across(tris, tris[t].v[e], tris[t].v[(e+1)%3])
 			if o < 0 {
-				return nil, errOpen
+				return nil, nil, errOpen
 			}
-			if dot64(tris[t].n, tris[o].n) > mergeCos {
+			beside[t][e] = o
+			// Of the two planes the larger triangle's is the surer.
+			off := math.Min(-tris[t].lowest(pts, tris[o].v), -tris[o].lowest(pts, tris[t].v))
+			if off <= slack && dot64(tris[t].n, tris[o].n) > mergeCos {
 				a, b := root(t), root(o)
 				group[max(a, b)] = min(a, b)
 			}
 		}
 	}
-	c := &convex{}
 	var loops [][]int32
 	var normals []v64
 	for g := range tris {
@@ -462,15 +543,55 @@ func assemble(pts []v64, tris []qface, size float64) (*convex, error) {
 				members = append(members, t)
 			}
 		}
-		loop, n, ok := outline(tris, members, root, across)
-		if !ok || len(loop) > maxFacePoints {
+		loop, n, ok := outline(pts, tris, members, root, beside)
+		if !ok {
 			for _, t := range members {
-				loops, normals = append(loops, tris[t].v[:]), append(normals, tris[t].n)
+				loops, normals = append(loops, slices.Clone(tris[t].v[:])), append(normals, tris[t].n)
 			}
 			continue
 		}
 		loops, normals = append(loops, loop), append(normals, n)
 	}
+	// A point on two faces only is in the middle of an edge.
+	for v := range int32(len(pts)) {
+		var on [2]int
+		n, small := 0, false
+		for i, l := range loops {
+			if slices.Contains(l, v) {
+				if n < 2 {
+					on[n] = i
+				}
+				n++
+				small = small || len(l) < 4
+			}
+		}
+		if n != 2 || small {
+			continue
+		}
+		for _, i := range on {
+			k := slices.Index(loops[i], v)
+			loops[i] = slices.Delete(loops[i], k, k+1)
+		}
+	}
+	return loops, normals, nil
+}
+
+// assemble makes a hull of its triangles: it finds its faces, its edges and
+// its mass, and moves it to its centroid.
+func assemble(pts []v64, tris []qface, size float64) (*convex, error) {
+	loops, normals, err := facesOf(pts, tris, mergeShare*size)
+	if err != nil {
+		return nil, err
+	}
+	// The corners, in the order of the points.
+	var used []int32
+	for _, l := range loops {
+		used = append(used, l...)
+	}
+	slices.Sort(used)
+	used = slices.Compact(used)
+	index := func(v int32) uint8 { i, _ := slices.BinarySearch(used, v); return uint8(i) }
+	c := &convex{}
 
 	// The mass, about the mean of the corners for precision, then the
 	// centroid.
@@ -548,21 +669,22 @@ func assemble(pts []v64, tris []qface, size float64) (*convex, error) {
 
 // outline returns the boundary of a group of triangles, anticlockwise
 // about their normal, if it is one loop.
-func outline(tris []qface, members []int, root func(int) int, across func(int, int) int) ([]int32, v64, bool) {
+func outline(pts []v64, tris []qface, members []int, root func(int) int, beside [][3]int) ([]int32, v64, bool) {
 	var sum v64
 	var from, to []int32
 	for _, t := range members {
 		f := &tris[t]
-		sum = add64(sum, f.n)
+		// By area: the normal of a small triangle is the least sure.
+		sum = add64(sum, cross64(sub64(pts[f.v[1]], pts[f.v[0]]), sub64(pts[f.v[2]], pts[f.v[0]])))
 		for e := range 3 {
-			if o := across(t, e); o < 0 || root(o) != root(t) {
+			if root(beside[t][e]) != root(t) {
 				from, to = append(from, f.v[e]), append(to, f.v[(e+1)%3])
 			}
 		}
 	}
 	n, _ := norm64(sum)
-	if len(members) == 1 {
-		return tris[members[0]].v[:], tris[members[0]].n, true
+	if len(from) == 0 {
+		return nil, n, false
 	}
 	loop := []int32{from[0]}
 	at := to[0]

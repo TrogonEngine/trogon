@@ -429,7 +429,8 @@ func (f *polygon) clip(n, at vec3) {
 // faces adds the points of the polygon inc that are over the face ref,
 // within margin of it. The normal from B to A is ref's if ref is B's face.
 // If none is, as where an edge crosses a corner, whole takes the deepest
-// point beside the face.
+// point beside the face. That is for shapes that overlap: two that are apart
+// may only pass beside each other, and a contact there would brake them.
 func (s *patches) faces(ref, inc *polygon, refIsB, whole bool, margin float32) bool {
 	low := inc.v[0]
 	for _, x := range inc.v[:inc.count] {
@@ -479,6 +480,17 @@ func clearly(sep, than, size float32) bool {
 	return float32(0.95*sep) > than+min(0.01, float32(0.1*size))
 }
 
+// edges adds the point where the nearest points x and y of two edges face
+// each other, sep apart along n. Where they do not, the shapes are apart
+// past the end of an edge, and may only pass beside each other.
+func (s *patches) edges(n, x, y vec3, sep float32) {
+	d := sub(x, y)
+	if off := madd(d, n, -dot(d, n)); sep > 0 && dot(off, off) > samePoint*samePoint {
+		return
+	}
+	s.add(n, scale(add(x, y), 0.5), sep)
+}
+
 func (s *patches) boxBox(a, b *shape, margin float32) {
 	ha, hb := frame(a), frame(b)
 	d := sub(ha.c, hb.c)
@@ -524,18 +536,19 @@ func (s *patches) boxBox(a, b *shape, margin float32) {
 		p1, q1 := ha.edge(ea, neg(en))
 		p2, q2 := hb.edge(eb, en)
 		x, y := closestSegments(p1, q1, p2, q2)
-		s.add(en, scale(add(x, y), 0.5), se)
+		s.edges(en, x, y, se)
 		return
 	}
+	whole := max(sa, sb) <= 0 && !(edge && se > 0)
 	if clearly(sb, sa, size) {
 		ref := hb.face(ib, dot(d, hb.ax[ib]))
 		inc := ha.facing(ref.n)
-		s.faces(&ref, &inc, true, true, margin)
+		s.faces(&ref, &inc, true, whole, margin)
 		return
 	}
 	ref := ha.face(ia, -dot(d, ha.ax[ia]))
 	inc := hb.facing(ref.n)
-	s.faces(&ref, &inc, false, true, margin)
+	s.faces(&ref, &inc, false, whole, margin)
 }
 
 // boxTriangle takes the box as A.
@@ -590,16 +603,16 @@ func (s *patches) boxTriangle(a *shape, run trail, k int, margin float32) {
 		}
 	}
 	size := a.smallest()
-	seam := false
+	whole := max(st, sb) <= 0 && !(edge && se > 0)
 	switch {
 	case edge && clearly(se, max(st, sb), size):
 		p1, q1 := h.edge(ea, neg(en))
 		x, y := closestSegments(p1, q1, ends[eb], ends[eb+1])
 		if dot(en, f.n) < samePlane && run.covered(k, y, en, f.n) {
-			seam = true
+			whole = false
 			break
 		}
-		s.add(en, scale(add(x, y), 0.5), se)
+		s.edges(en, x, y, se)
 		return
 	case clearly(sb, st, size):
 		ref := h.face(ib, -dot(bn, h.ax[ib]))
@@ -623,15 +636,15 @@ func (s *patches) boxTriangle(a *shape, run trail, k int, margin float32) {
 				}
 			}
 			if run.covered(k, deep, bn, f.n) {
-				seam = true
+				whole = false
 				break
 			}
 		}
-		s.faces(&ref, &inc, false, true, margin)
+		s.faces(&ref, &inc, false, whole, margin)
 		return
 	}
 	inc := h.facing(f.n)
-	s.faces(&f, &inc, true, !seam, margin)
+	s.faces(&f, &inc, true, whole, margin)
 }
 
 // smallest is a box's least half extent.

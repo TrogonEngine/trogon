@@ -24,7 +24,7 @@ import (
 // rounded shape the cast steps up to where the gap is skin, as
 // [shape.stop] does. The distance between two convex shapes is a convex
 // function of the way one of them moves, so a shape that the box touches
-// and does not go into is never met.
+// and does not go into, by more than graze, is never met.
 
 // boxScratch is what BoxCast keeps between calls.
 type boxScratch struct {
@@ -137,6 +137,10 @@ func (c *boxCast) round(s *shape) {
 		closing := dot(c.dir, x.normal) // x.normal goes from the box to the shape
 		if x.dist <= float32(skin*1.5) {
 			if closing > 1e-4 {
+				back := neg(c.dir) // as the shape comes to the box
+				if !c.q.entered(madd(s.a, back, t), madd(s.b, back, t), s.radius, back, x) {
+					return
+				}
 				c.offer(t, neg(x.normal), madd(x.point, x.normal, x.dist), s.id)
 			}
 			return
@@ -309,6 +313,9 @@ func (c *boxCast) seam(run trail, solids []vec3, k int, p vec3, h *hull) bool {
 func (c *boxCast) enter(q, o *shape, limit float32) (float32, vec3, bool) {
 	h := frame(q)
 	in, out := float32(math.Inf(-1)), float32(math.Inf(1))
+	// The spans of a box that is smaller by graze: if they do not meet, the
+	// box only slides along o.
+	deep := in
 	var n vec3
 	// span narrows [in, out] to when the two overlap along the unit axis u,
 	// where o reaches from lo to hi relative to the box's centre. It
@@ -316,23 +323,24 @@ func (c *boxCast) enter(q, o *shape, limit float32) (float32, vec3, bool) {
 	span := func(u vec3, lo, hi float32) bool {
 		r := h.reach(u) + skin
 		lo, hi = lo-r, hi+r
+		low, high := lo+graze, hi-graze
 		switch s := dot(c.dir, u); {
 		case s == 0:
-			if !(lo < 0 && 0 < hi) {
+			if !(low < 0 && 0 < high) {
 				out = float32(math.Inf(-1)) // never
 			}
 		case s > 0: // towards o's low side
 			if a := lo / s; a > in {
 				in, n = a, neg(u)
 			}
-			out = min(out, hi/s)
+			deep, out = max(deep, low/s), min(out, high/s)
 		default:
 			if a := hi / s; a > in {
 				in, n = a, u
 			}
-			out = min(out, lo/s)
+			deep, out = max(deep, high/s), min(out, low/s)
 		}
-		return in < out && in <= limit && out > 0
+		return deep < out && in <= limit && out > 0
 	}
 	if o.tri {
 		va, vb, vc := sub(o.a, h.c), sub(o.b, h.c), sub(o.c, h.c)

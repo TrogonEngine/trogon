@@ -68,6 +68,12 @@ func (m *hullMotion) cast(other *hullMotion, limit float32, solver bool) sweepHi
 	}
 	relative := sub(a.delta, b.delta)
 	speed := length(relative) + a.spin + b.spin
+	// Time has the precision of a share of the whole way.
+	near := skin + 1e-5 + float32(2e-7*speed)
+	along := float32(1e-6)
+	if !solver {
+		along = max(along, float32(1e-4*length(relative)))
+	}
 	var sa, sb hullScratch
 	count := max(1, len(b.parts))
 	if len(b.parts) == 0 {
@@ -75,7 +81,8 @@ func (m *hullMotion) cast(other *hullMotion, limit float32, solver bool) sweepHi
 	}
 	for i := range a.parts {
 		for j := range count {
-			t := float32(0)
+			t, goal := float32(0), near
+			var touch sweepHit
 			for range 64 {
 				x, y := a.at(t), b.at(t)
 				parts, k := b.parts, j
@@ -98,38 +105,51 @@ func (m *hullMotion) cast(other *hullMotion, limit float32, solver bool) sweepHi
 					}
 					// A pair further apart than it can close in the time left
 					// cannot meet: one such axis ends the search.
-					reach := float32(float32(speed*(best.dist-t))*1.0001) + skin + 1e-4
+					reach := float32(float32(speed*max(best.dist-t, 0))*1.0001) + near + 1e-4
 					n, d, ok := target.contact(h.polytope, reach)
 					if !ok {
 						break
 					}
 					c.normal, c.dist = n, -d
-					if c.dist <= skin+1e-5 {
+					if c.dist <= near {
 						u, v := h.supportEdge(n)
 						w, z := (&contactHull{polytope: target}).supportEdge(neg(n))
 						c.point, _ = closestSegments(u, v, madd(w, n, d), madd(z, n, d))
 					}
 				}
 				closing := dot(relative, c.normal)
-				if c.dist <= skin+1e-5 {
-					if t == 0 && (solver || closing <= 1e-6) {
+				if c.dist <= goal && touch.hit {
+					best = touch
+					break
+				}
+				if c.dist <= goal {
+					if t == 0 && (solver || closing <= along) {
 						break
 					}
 					p, n := add(x.center, c.point), c.normal
 					if !flip {
 						p, n = madd(p, n, c.dist), neg(n)
 					}
-					if !best.hit || t < best.dist {
-						best = sweepHit{hit: true, id: other.sh.id, dist: t, gap: c.dist, point: p, normal: n}
+					if best.hit && t >= best.dist {
+						break
 					}
-					break
+					touch = sweepHit{hit: true, id: other.sh.id, dist: t, gap: c.dist, point: p, normal: n}
+					if goal -= graze; solver || c.dist <= goal {
+						best = touch
+						break
+					}
+					// A query goes on: it may only graze this one.
 				}
 				bound := closing + a.spin + b.spin
 				if !(bound > 0) {
 					break
 				}
-				next := t + (c.dist-skin)/bound
-				if !(next <= best.dist) || next <= t {
+				aim := float32(skin)
+				if touch.hit {
+					aim -= graze
+				}
+				next := t + (c.dist-aim)/bound
+				if !(next <= best.dist || touch.hit) || next <= t {
 					break
 				}
 				t = next

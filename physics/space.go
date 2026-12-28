@@ -15,6 +15,11 @@ import (
 // that sliding along a surface does not start inside it.
 const skin = 0.005
 
+// graze is how much nearer than skin a cast may come to a shape without
+// meeting it: more than rounding, so that a shape that a cast set down on a
+// floor slides over the joints of the floor.
+const graze = 0.02 * skin
+
 // space is one world's collision state. It implements [physics.Space].
 //
 //god3:world
@@ -196,7 +201,7 @@ func (sp *space) advance(p, q vec3, r float32, dir vec3, maxDist float32, pusher
 		}
 		c := s.distance(cp, cq, r)
 		if c.dist <= float32(skin*1.5) && dot(dir, c.normal) < -1e-4 &&
-			(c.dist < h.gap || (c.dist == h.gap && uuidLess(s.id, h.id))) {
+			(c.dist < h.gap || (c.dist == h.gap && uuidLess(s.id, h.id))) && s.entered(cp, cq, r, dir, c) {
 			h.gap, h.normal, h.point, h.id = c.dist, c.normal, c.point, s.id
 		}
 	}
@@ -239,7 +244,30 @@ func (s *shape) stop(p, q vec3, r float32, dir vec3, h *sweepHit) {
 	if h.hit && t == h.dist && (c.dist > h.gap || (c.dist == h.gap && !uuidLess(s.id, h.id))) {
 		return
 	}
+	if !s.entered(madd(p, dir, t), madd(q, dir, t), r, dir, c) {
+		return
+	}
 	*h = sweepHit{dist: t, gap: c.dist, normal: c.normal, point: c.point, id: s.id, hit: true}
+}
+
+// entered reports whether the rounded segment p-q, whose contact with s is
+// c, comes nearer than skin by more than graze if it goes on along dir. It
+// takes the steps of stop.
+func (s *shape) entered(p, q vec3, r float32, dir vec3, c contact) bool {
+	const deep = skin - graze
+	t := float32(0)
+	for range 16 {
+		if c.dist <= deep+graze/8 {
+			return true
+		}
+		closing := -dot(dir, c.normal)
+		if !(closing > 0) {
+			return false // it was nearest on the way here
+		}
+		t += (c.dist - deep) / closing
+		c = s.distance(madd(p, dir, t), madd(q, dir, t), r)
+	}
+	return true
 }
 
 func uuidLess(a, b uuid.UUID) bool {
