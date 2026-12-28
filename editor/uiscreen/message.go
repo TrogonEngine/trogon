@@ -92,7 +92,7 @@ func WriteMessage(root, file, key string, was, now Message) error {
 	if err := loads(name, next, key, now); err != nil {
 		return err
 	}
-	if err := core.WriteFileAtomicChecked(path, next, func() error {
+	return core.WriteProjectFile(path, next, func() error {
 		disk, err := os.ReadFile(path)
 		if err != nil {
 			return cannotRead(name, err)
@@ -101,14 +101,7 @@ func WriteMessage(root, file, key string, was, now Message) error {
 			return fmt.Errorf("%s changed just now: try again", name)
 		}
 		return nil
-	}); err != nil {
-		return err
-	}
-	// The new file starts out private to the user, and the old one may have
-	// been for a team. The text is safe already, so a file system without
-	// permissions is no error.
-	_ = os.Chmod(path, info.Mode().Perm())
-	return nil
+	})
 }
 
 // loads makes sure that games can still read the catalogue, with the limits of

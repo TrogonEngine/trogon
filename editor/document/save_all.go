@@ -41,7 +41,7 @@ type sceneWrite struct {
 
 func (w sceneWrite) publish() error { return w.publishChecked(nil) }
 func (w sceneWrite) publishChecked(guard func(string) error) error {
-	return core.WriteFileAtomicChecked(w.path, w.after, func() error {
+	return core.WriteProjectFile(w.path, w.after, func() error {
 		if err := checkout.Check(filepath.Dir(w.path), false); err != nil {
 			return err
 		}

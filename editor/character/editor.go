@@ -241,7 +241,7 @@ func (e *Editor) Save() error {
 	}
 	return e.journal.Save(data, func() error {
 		path := filepath.Join(e.root, e.name)
-		return core.WriteFileAtomicChecked(path, data, func() error {
+		return core.WriteProjectFile(path, data, func() error {
 			disk, err := os.ReadFile(path)
 			if err != nil {
 				return err

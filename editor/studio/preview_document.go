@@ -55,7 +55,11 @@ func (d *previewDocument) save(path string) (err error) {
 	}
 	defer root.Close()
 	tmp := ".preview-" + assets.NewGUID().String()
-	f, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	perm := os.FileMode(0600) // until it takes the mode of the old file
+	if d.original == nil {
+		perm = 0666
+	}
+	f, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, perm)
 	if err != nil {
 		return err
 	}
