@@ -56,9 +56,11 @@ func (MaterialXImporter) Import(ctx context.Context, in *ImportContext) error {
 	if err != nil {
 		return fail(err)
 	}
+	var c codecs
+	defer c.close()
 	d := &mxDoc{in: in, root: root, memo: map[mxMemo]*mxValue{}, scopes: map[mxMemo]*mxScope{}, busy: map[mxMemo]bool{},
 		bitmaps: map[string]*mxBitmap{}, files: map[string]*mxBitmap{}, warned: map[string]bool{},
-		load: func(data []byte) ([]byte, int, int, error) { return decodeImage(ctx, data, in.Limits) }}
+		load: func(data []byte) ([]byte, int, int, error) { return decodeImage(ctx, &c, data, in.Limits) }}
 	if err := d.include(root, in.Path, map[string]bool{in.Path: true}, &count); err != nil {
 		return fail(err)
 	}

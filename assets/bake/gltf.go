@@ -91,6 +91,7 @@ func (GLTFImporter) Import(ctx context.Context, in *ImportContext) error {
 		return fmt.Errorf("%w: %s: %v", assets.ErrCorrupt, in.Path, err)
 	}
 	im := &gltfImport{ctx: ctx, in: in, doc: doc, s: s, lim: in.Limits, texSeen: map[texKey]bool{}}
+	defer im.codec.close()
 	if err := im.check(); err != nil {
 		return fmt.Errorf("%s: %w", in.Path, err)
 	}
@@ -142,11 +143,12 @@ type texKey struct {
 }
 
 type gltfImport struct {
-	ctx context.Context
-	in  *ImportContext
-	doc *gltf.Document
-	s   GLTFSettings
-	lim assets.Limits
+	ctx   context.Context
+	in    *ImportContext
+	doc   *gltf.Document
+	s     GLTFSettings
+	lim   assets.Limits
+	codec codecs
 
 	influences  map[int][]assets.Influence
 	cameras     []assets.ModelCamera
@@ -1151,7 +1153,7 @@ func (im *gltfImport) decodeImage(index int) ([]byte, int, int, error) {
 	if im.basisImages[index] && !isBasis(data) {
 		return nil, 0, 0, corrupt("image %d: %s requires Basis KTX2", index, basisExt)
 	}
-	rgba, w, h, err := decodeImage(im.ctx, data, im.lim)
+	rgba, w, h, err := decodeImage(im.ctx, &im.codec, data, im.lim)
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("image %d (%s): %w", index, cmp.Or(img.Name, img.URI, img.MimeType), err)
 	}

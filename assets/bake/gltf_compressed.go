@@ -139,7 +139,7 @@ func (im *gltfImport) decodeView(v *gltf.BufferView, ext any, remaining *int64) 
 	if int64(v.ByteLength) > *remaining {
 		return assets.ErrLimit
 	}
-	data, err := runCodec(im.ctx, "meshopt", x, src[x.ByteOffset:x.ByteOffset+x.ByteLength], v.ByteLength)
+	data, err := im.codec.run(im.ctx, "meshopt", x, src[x.ByteOffset:x.ByteOffset+x.ByteLength], v.ByteLength)
 	if err != nil {
 		return err
 	}
@@ -209,7 +209,7 @@ func (im *gltfImport) decodePrimitive(p *gltf.Primitive, ext any, remaining *int
 		cfg.Attributes = append(cfg.Attributes, dracoAttr{src.Attributes[name], a.Type.Components(), size, a.ComponentType})
 		cfg.Bytes += size
 	}
-	data, err := runCodec(im.ctx, "draco", cfg, compressed, cfg.Bytes)
+	data, err := im.codec.run(im.ctx, "draco", cfg, compressed, cfg.Bytes)
 	if err != nil {
 		return err
 	}

@@ -2,6 +2,9 @@
 
 These distributed files are unmodified. Only the asset baker runs them.
 Go embeds them so installation needs Node.js but no npm packages or network.
+An import starts one Node.js process with its first compressed part. The
+process runs [decode.cjs](decode.cjs), serves every part of the import and
+ends with it.
 
 | Source package | Files | License |
 | --- | --- | --- |

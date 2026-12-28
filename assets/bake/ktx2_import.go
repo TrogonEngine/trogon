@@ -59,7 +59,9 @@ func ImportKTX2(name string, data []byte, s TextureSettings, lim assets.Limits) 
 
 func importKTX2(ctx context.Context, name string, data []byte, s TextureSettings, lim assets.Limits) (*assets.Texture, []string, error) {
 	if isBasis(data) {
-		rgba, w, h, err := decodeBasis(ctx, data, lim)
+		var c codecs
+		defer c.close()
+		rgba, w, h, err := decodeBasis(ctx, &c, data, lim)
 		if err != nil {
 			return nil, nil, err
 		}
