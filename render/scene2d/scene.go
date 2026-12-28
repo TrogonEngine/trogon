@@ -27,14 +27,15 @@ import (
 type Rect struct{ X, Y, W, H float32 }
 
 // Sprite is one coloured rectangle of the scene. Sprites with a higher
-// layer draw over lower ones; within a layer, later sprites draw over
-// earlier ones. A fixed sprite is hit but never dragged.
+// layer draw over lower ones; within a layer, those raised higher draw over
+// the others, and then later sprites over earlier ones. A fixed sprite is hit but never dragged.
 type Sprite struct {
 	Art      Art
 	Parallax float32 // fraction of Scene.Scroll applied to this layer
 	Name     string
 	Rect     Rect
 	Layer    int32
+	Raised   uint32 // place in the layer, which a press sets, see [Scene.Apply]
 	Color    color.NRGBA
 	Fixed    bool
 
@@ -112,7 +113,10 @@ func (s *Scene) Order() []int {
 	for i := range s.Sprites {
 		s.order = append(s.order, i)
 	}
-	slices.SortStableFunc(s.order, func(a, b int) int { return cmp.Compare(s.Sprites[a].Layer, s.Sprites[b].Layer) })
+	slices.SortStableFunc(s.order, func(a, b int) int {
+		p, q := &s.Sprites[a], &s.Sprites[b]
+		return cmp.Or(cmp.Compare(p.Layer, q.Layer), cmp.Compare(p.Raised, q.Raised))
+	})
 	return s.order
 }
 
@@ -182,8 +186,9 @@ func (s *Scene) SetDragging(i int) {
 
 // Apply takes one input event. The pointer's position is in the view's
 // pixels (window events are). A press of the primary mouse button picks
-// the topmost sprite under the pointer and raises it above the others;
-// moving the pointer drags it until the button is released.
+// the topmost sprite under the pointer and raises it above the others that
+// can move: to the highest layer of those, so fixed sprites on layers over it
+// stay on top. Moving the pointer drags it until the button is released.
 func (s *Scene) Apply(ev core.InputEvent) {
 	switch {
 	case ev.Kind == core.InputPointer:
@@ -198,15 +203,12 @@ func (s *Scene) Apply(ev core.InputEvent) {
 		if i < 0 || s.Sprites[i].Fixed {
 			return
 		}
-		// Raise it over every other movable sprite it does not already cover.
-		raise, top := false, s.Sprites[i].Layer
-		for j, sp := range s.Sprites {
-			if j != i && !sp.Fixed && (sp.Layer > top || sp.Layer == top && j > i) {
-				raise, top = true, max(top, sp.Layer)
+		order := s.Order()
+		for k := len(order) - 1; order[k] != i; k-- {
+			if top := &s.Sprites[order[k]]; !top.Fixed {
+				s.Sprites[i].Layer, s.Sprites[i].Raised = top.Layer, top.Raised+1
+				break
 			}
-		}
-		if raise {
-			s.Sprites[i].Layer = top + 1
 		}
 		s.held, s.heldName, s.grabX, s.grabY = i+1, s.Sprites[i].Name, s.px, s.py
 		s.startX, s.startY = s.Sprites[i].Rect.X, s.Sprites[i].Rect.Y

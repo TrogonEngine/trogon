@@ -108,13 +108,6 @@ func (r *Renderer) fillLens(p *gfx.FramePacket, v *gfx.View, t *viewTargets) {
 			f.ToneCurve[i] = rgb.Vec4(1)
 		}
 	}
-	if t.outFormat == hdrFormat || t.outFormat == gfx.FormatRGB10A2Unorm {
-		d := r.cfg.Display
-		f.Display = mgl32.Vec4{d.PaperWhite / d.Peak, d.Peak / 80, d.UI / 80}
-		if t.outFormat == gfx.FormatRGB10A2Unorm {
-			f.Display[3] = 1
-		}
-	}
 	f.Lens = mgl32.Vec4{unit(l.Vignette), unit(l.Grain), float32(p.Frame & 0xffff)}
 	if l.AutoExposure {
 		lo, hi := l.MinEV, l.MaxEV

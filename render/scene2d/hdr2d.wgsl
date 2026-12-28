@@ -6,7 +6,7 @@
 #include "screen_light.wgsl"
 
 @group(1) @binding(0) var src: texture_2d<f32>;
-@group(2) @binding(0) var under: texture_2d<f32>; // the frame before the scene, or one white texel
+@group(2) @binding(0) var under: texture_2d<f32>; // the frame before the scene
 
 @vertex
 fn vs_main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
@@ -20,7 +20,7 @@ fn fs_main(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
 #ifdef OUT
     // The canvas has 8 bits and stops at white. Give back what that took from
     // the frame, as far as the scene lets it through.
-    let frame_there = textureLoad(under, min(at, vec2<i32>(textureDimensions(under)) - 1), 0).rgb;
+    let frame_there = textureLoad(under, at, 0).rgb;
     let kept = floor(clamp(frame_there, vec3<f32>(0.0), vec3<f32>(1.0)) * 255.0 + 0.5) / 255.0;
     return vec4<f32>(output_from_screen(c.rgb + (frame_there - kept) * (1.0 - c.a)), 1.0);
 #else

@@ -14,6 +14,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/render"
 	"github.com/trogonengine/trogon/render/null"
+	"github.com/trogonengine/trogon/render/scene2d"
 	"github.com/trogonengine/trogon/render/screenui"
 	"github.com/trogonengine/trogon/render/testscene"
 	"github.com/trogonengine/trogon/render/wgpu"
@@ -335,5 +336,49 @@ func TestObjects(t *testing.T) {
 	}
 	if err := dev.Close(); err != nil {
 		t.Error(err)
+	}
+}
+
+// A layer leaves the clear colour around its picture as it is, also where no
+// pass has drawn before.
+func TestLayerOnClearColour(t *testing.T) {
+	for _, format := range []gfx.TextureFormat{gfx.FormatRGBA8Unorm, gfx.FormatRGBA8UnormSRGB, gfx.FormatRGBA16Float, gfx.FormatRGB10A2Unorm} {
+		t.Run(format.String(), func(t *testing.T) {
+			r, p, _ := newScreens(t, render.Config{ColorFormat: format, NoBuiltinPasses: true, Display: render.Display{PaperWhite: 200, Peak: 1000, UI: 200}})
+			sprites, err := scene2d.Register(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(sprites.Close)
+			frame := uint64(0)
+			background := func() color.RGBA {
+				t.Helper()
+				frame++
+				if err := r.Render(packet(frame, gfx.TargetOffscreen)); err != nil {
+					t.Fatal(err)
+				}
+				img := image.NewRGBA(image.Rect(0, 0, viewW, viewH))
+				if err := r.ReadView(0, img.Pix); err != nil {
+					t.Fatal(err)
+				}
+				return img.RGBAAt(30, 20)
+			}
+			want := background()
+			same := func(name string) {
+				t.Helper()
+				if got := background(); !near(got.R, want.R, 2) || !near(got.G, want.G, 2) || !near(got.B, want.B, 2) {
+					t.Errorf("%s changes the background from %v to %v", name, want, got)
+				}
+			}
+			if err := p.Show([]screenui.Layer{{Image: picture(image.Rect(0, 0, 4, 4), color.RGBA{255, 255, 255, 255}), Opacity: 1}}); err != nil {
+				t.Fatal(err)
+			}
+			same("a picture")
+			if err := p.Show(nil); err != nil {
+				t.Fatal(err)
+			}
+			sprites.Set([]scene2d.Quad{{Rect: image.Rect(0, 0, 4, 4), Color: color.NRGBA{255, 255, 255, 255}}})
+			same("a sprite")
+		})
 	}
 }

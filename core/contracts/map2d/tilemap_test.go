@@ -82,7 +82,7 @@ func TestUnmarshalLimits(t *testing.T) {
 		{"odd", head + `[{"name":"a","runs":[4]}]}`},
 		{"float", head + `[{"name":"a","runs":[4,1.5]}]}`},
 		{"zero count", head + `[{"name":"a","runs":[0,1,4,1]}]}`},
-		{"bad tile", head + `[{"name":"a","runs":[4,70000]}]}`},
+		{"bad tile", head + `[{"name":"a","runs":[4,16777216]}]}`},
 		{"below empty", head + `[{"name":"a","runs":[4,-2]}]}`},
 		{"object", head + `[{"name":"a","runs":{}}]}`},
 		{"empty", head + `[{"name":"a","runs":[]}]}`},
@@ -91,6 +91,25 @@ func TestUnmarshalLimits(t *testing.T) {
 	} {
 		if _, err := map2d.Unmarshal([]byte(c.json)); err == nil {
 			t.Errorf("%s: read", c.name)
+		}
+	}
+}
+
+// What Marshal writes can be read, up to the last tile of a tileset of single
+// pixels as large as Studio takes.
+func TestMarshalTileLimits(t *testing.T) {
+	for tile, ok := range map[map2d.Tile]bool{map2d.Empty: true, 1 << 16: true, 4096*4096 - 1: true, 4096 * 4096: false, -2: false} {
+		m := small(t)
+		m.Set(0, map2d.Point{X: 1, Y: 1}, tile)
+		data, err := m.Marshal()
+		if (err == nil) != ok {
+			t.Errorf("tile %d: written with error %v", tile, err)
+		}
+		if err != nil {
+			continue
+		}
+		if back, err := map2d.Unmarshal(data); err != nil || !back.Equal(m) {
+			t.Errorf("tile %d: read with error %v", tile, err)
 		}
 	}
 }

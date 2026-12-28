@@ -79,16 +79,15 @@ type tileKey struct {
 
 // tileCache is what a map's tiles are, for one texture size.
 type tileCache struct {
-	built      bool
-	rev        uint64
-	sheet      map2d.Sheet
-	grid       map2d.Grid
-	w, h, cols int // cells across and up, chunks across
-	solid      []bool
-	blocks     []map2d.Rect // what casts shadows
-	layers     []tileLayer
-	uv         [][4]float32 // of each tile of the sheet
-	used       bool         // by the last Show
+	built  bool
+	rev    uint64
+	shape  map2d.Tilemap // the map's size, cell, grid and sheet at the last Show, without cells
+	cols   int           // chunks across
+	solid  []bool
+	blocks []map2d.Rect // what casts shadows
+	layers []tileLayer
+	uv     [][4]float32 // of each tile of the sheet
+	used   bool         // by the last Show
 }
 
 // tileLayer is a map layer's tiles, chunk by chunk, row by row in a chunk. For
@@ -108,7 +107,6 @@ type tileDraw struct {
 	cam     Camera
 	x, y    float32 // the map's corner, world units
 	cell    float32 // a cell's side, world units
-	m       *map2d.Tilemap
 	normal  gfx.TextureID
 	relief  [4]float32 // the light, height, shine and normal map of an instance
 	// The instances in the view being drawn.
@@ -162,7 +160,7 @@ func (p *Pass) placeTiles(s *Scene) {
 				scene = tm.Layers[l]
 			}
 			p.draws = append(p.draws, tileDraw{cache: c, layer: l, scene: scene, texture: tm.Texture, group: group,
-				cam: s.Camera, x: tm.X, y: tm.Y, cell: cell, m: m, normal: tm.Normal, relief: relief})
+				cam: s.Camera, x: tm.X, y: tm.Y, cell: cell, normal: tm.Normal, relief: relief})
 		}
 	}
 	slices.SortStableFunc(p.draws, func(a, b tileDraw) int { return cmp.Compare(a.scene, b.scene) })
@@ -188,7 +186,11 @@ func (p *Pass) tileCache(tm *TileMap) *tileCache {
 		p.tileCaches[key] = c
 	}
 	c.used = true
-	if !c.built || c.rev != m.Rev() || c.sheet != m.Sheet || c.grid != m.Grid || c.w != m.Width || c.h != m.Height || len(c.layers) != len(m.Layers) {
+	was := &c.shape
+	changed := was.Sheet != m.Sheet || was.Grid != m.Grid || was.Width != m.Width || was.Height != m.Height
+	// The map can change before the frame is drawn.
+	c.shape = map2d.Tilemap{Width: m.Width, Height: m.Height, Cell: m.Cell, Grid: m.Grid, Sheet: m.Sheet}
+	if !c.built || c.rev != m.Rev() || changed || len(c.layers) != len(m.Layers) {
 		c.build(m, tm.Size)
 		p.tileBuilds++
 	}
@@ -196,8 +198,7 @@ func (p *Pass) tileCache(tm *TileMap) *tileCache {
 }
 
 func (c *tileCache) build(m *map2d.Tilemap, size image.Point) {
-	c.built, c.rev, c.sheet, c.w, c.h = true, m.Rev(), m.Sheet, m.Width, m.Height
-	c.grid = m.Grid
+	c.built, c.rev = true, m.Rev()
 	c.blocks, c.solid = m.Blocks(c.blocks[:0], c.solid)
 	c.solid = m.Solid(c.solid) // Blocks used it up
 	c.cols = (m.Width + tileChunk - 1) / tileChunk
@@ -274,13 +275,13 @@ func (p *Pass) tileInstances(w, h float32) {
 		if !finite(ox) || !finite(oy) {
 			continue
 		}
-		if c.grid != map2d.Square {
+		if c.shape.Grid != map2d.Square {
 			n = p.rowInstances(d, ox, oy, w, h, n)
 			d.count = n - d.first
 			continue
 		}
-		i0, i1 := span(-ox/step, (w-ox)/step, c.w)
-		j0, j1 := span((oy-h)/step, oy/step, c.h)
+		i0, i1 := span(-ox/step, (w-ox)/step, c.shape.Width)
+		j0, j1 := span((oy-h)/step, oy/step, c.shape.Height)
 		if i0 >= i1 || j0 >= j1 {
 			continue
 		}
@@ -346,12 +347,12 @@ func backRows(m *map2d.Tilemap) int {
 // corner is on the pixel (ox, oy). The last rows are nearest and cover the
 // ones before.
 func (p *Pass) rowInstances(d *tileDraw, ox, oy, w, h float32, n int) int {
-	tl, cam := &d.cache.layers[d.layer], d.cam
-	metre := cam.Scale * d.cell / d.m.Cell
-	cw, ch := d.m.CellSize()
+	tl, cam, m := &d.cache.layers[d.layer], d.cam, &d.cache.shape
+	metre := cam.Scale * d.cell / m.Cell
+	cw, ch := m.CellSize()
 	tw := cw * metre
 	th := tw
-	if s := d.m.Sheet.Tile; s[0] > 0 {
+	if s := m.Sheet.Tile; s[0] > 0 {
 		th = tw * float32(s[1]) / float32(s[0])
 	}
 	tall := float32(cam.snap(th))
@@ -360,7 +361,7 @@ func (p *Pass) rowInstances(d *tileDraw, ox, oy, w, h float32, n int) int {
 		if len(cells) == 0 {
 			continue
 		}
-		at := d.m.Centre(map2d.Point{X: int(cells[0].x), Y: int(cells[0].y)})
+		at := m.Centre(map2d.Point{X: int(cells[0].x), Y: int(cells[0].y)})
 		bottom := float32(cam.snap(oy - (at[1]-ch/2)*metre))
 		top := bottom - tall
 		if bottom <= 0 || top >= h || tall <= 0 {
@@ -368,7 +369,7 @@ func (p *Pass) rowInstances(d *tileDraw, ox, oy, w, h float32, n int) int {
 		}
 		p.data = slices.Grow(p.data, len(cells)*tileStride)
 		for _, t := range cells {
-			x := d.m.Centre(map2d.Point{X: int(t.x), Y: int(t.y)})[0]
+			x := m.Centre(map2d.Point{X: int(t.x), Y: int(t.y)})[0]
 			l := float32(cam.snap(ox + (x-cw/2)*metre))
 			r := float32(cam.snap(ox + (x+cw/2)*metre))
 			if r <= 0 || l >= w || l == r {

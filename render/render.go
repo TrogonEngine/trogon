@@ -508,6 +508,7 @@ type Renderer struct {
 
 	cmds      gfx.CommandList
 	ctx       gfx.PassContext
+	encoded   uint64 // frames begun, for PassContext.Frame
 	frame     gpuFrame
 	frameData [gpuFrameSize]byte
 	smallData [gpuEnvPassSize]byte
@@ -1387,6 +1388,7 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 		return gfx.ErrClosed
 	}
 	r.ctx.Packet = nil
+	r.encoded++
 	if err := r.throttle(); err != nil {
 		return err
 	}
@@ -2498,7 +2500,7 @@ func (r *Renderer) encodeView(p *gfx.FramePacket, i int) error {
 		color, format = t.hdr, hdrFormat
 	}
 	r.ctx = gfx.PassContext{Samples: 1,
-		Packet: p, View: v, ViewIndex: i, Cmds: &r.cmds, Pipelines: r.cache,
+		Packet: p, View: v, ViewIndex: i, Frame: r.encoded, Cmds: &r.cmds, Pipelines: r.cache,
 		FrameGroup: t.frameGroup, ColorFormat: format, Depth: gfx.ReverseZDepth(true),
 		Width: t.w, Height: t.h, Color: color, DepthTarget: t.depth,
 		ColorLoad: gfx.LoadClear, DepthLoad: gfx.LoadClear, ClearColor: v.Clear,

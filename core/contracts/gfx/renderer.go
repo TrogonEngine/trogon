@@ -48,6 +48,10 @@ type PassContext struct {
 	Packet    *FramePacket
 	View      *View
 	ViewIndex int
+	// Frame counts the renderer's frames from 1. Views come in any order and
+	// some not at all, so a pass starts its work for a frame when Frame
+	// changes, not at view 0.
+	Frame uint64
 	// Cmds is the frame's command list. A pass appends draws; it does not
 	// begin or end render passes.
 	Cmds      *CommandList

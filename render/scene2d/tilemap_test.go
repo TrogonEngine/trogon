@@ -354,3 +354,35 @@ func BenchmarkTileMap(b *testing.B) {
 		}
 	})
 }
+
+// What a map was at Show is drawn, also if the game resizes it before the
+// frame. The cells of an isometric map lie by its height.
+func TestTileMapResizedAfterShow(t *testing.T) {
+	for _, grid := range []map2d.Grid{map2d.Square, map2d.Isometric, map2d.Hexagonal} {
+		s := newStage(t, 64, 64)
+		m, err := map2d.New(4, 4, 1, map2d.Sheet{Tile: [2]int{8, 8}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.Grid = grid
+		m.Set(0, map2d.Point{}, 0)
+		s.p.Show(&Scene{Camera: Camera{Scale: 8}, TileMaps: []TileMap{{Map: m, Y: 8, Texture: s.sheet(tilesOf(8, 8, flat(yellow)), false), Size: image.Pt(8, 8)}}}, nil)
+		draw := func() []byte {
+			img := image.NewNRGBA(image.Rect(0, 0, 64, 64))
+			if err := s.r.Render(&gfx.FramePacket{Views: []gfx.View{{Width: 64, Height: 64, View: mgl32.Ident4(), Proj: gfx.PerspectiveReverseZ(1, 1, .1)}}}); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.r.ReadView(0, img.Pix); err != nil {
+				t.Fatal(err)
+			}
+			return img.Pix
+		}
+		before := draw()
+		if err := m.Resize(4, 6); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(before, draw()) {
+			t.Errorf("grid %d: the shown map moved", grid)
+		}
+	}
+}
