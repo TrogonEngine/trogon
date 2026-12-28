@@ -243,6 +243,11 @@ func (r *Renderer) trimViewTargets() {
 		} else if t.idle++; t.idle == idleViewFrames {
 			r.freeTargets(t, false)
 			t.role = roleOutput
+			if r.fidelity != nil {
+				if err := r.fidelity.drop(i); err != nil {
+					r.log.Warn("render: could not free the upscaler of a closed view", "view", i, "err", err)
+				}
+			}
 		}
 	}
 }
