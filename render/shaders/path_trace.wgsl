@@ -21,6 +21,9 @@
 // Glass faces a path may cross besides its bounces.
 const PATH_FACES: u32 = 8u;
 
+// The moon's name where lamps have an index (shadow_mask).
+const PATH_MOON: u32 = 0xfffffffeu;
+
 fn path_word(i: u32) -> u32 { return rt_out[i]; }
 fn path_ltc(i: u32) -> u32 { return rt_out[PATH_LTC + i]; }
 
@@ -77,7 +80,7 @@ fn path_focused(p: vec3<f32>, d: vec3<f32>, reach: f32, mask: u32) -> bool {
     for (var layer = 0u; layer < 24u && distance < reach; layer++) {
         let h = raw_trace(p + d * distance, d, reach - distance, false);
         if (!h.hit) { return false; }
-        for (var i = 0u; i < path_word(36u); i++) {
+        for (var i = 0u; i < (path_word(36u) & 65535u); i++) {
             if (path_word(72u + i) == h.inst && !excluded_blocker(h,mask)) { return true; }
         }
         distance = past_hit(distance + h.t);
@@ -112,6 +115,24 @@ fn path_sun_visibility(p: vec3<f32>, u: vec2<f32>, nm: f32, basis: vec3<f32>) ->
     return ref_visibility(p, l, RT_FAR, nm, basis, 0xffffffffu) * cloud_visibility(p);
 }
 
+fn path_moon_reach() -> f32 { return select(0.0, RT_FAR, (frame.light_extra.z & 256u) != 0u); }
+
+// Moonlight's shadow at p. The moon has no caustics.
+fn path_moon_visibility(p: vec3<f32>, u: vec2<f32>) -> vec3<f32> {
+    let open = vec3<f32>(moon_cloud_visibility(p));
+    let reach = path_moon_reach();
+    if (reach <= 0.0) { return open; }
+    return open * ref_visibility(p, cone_dir(-frame.moon_dir.xyz, frame.moon_color.w * 0.5, u), reach, 0.0, vec3<f32>(0.0), PATH_MOON);
+}
+
+// What the sun or the moon brings a surface: nothing outside its channels.
+fn path_day(s: PathLobes, moon: bool) -> PathReflected {
+    if (!hit_shares(select(frame.light_extra.y, frame.light_extra.z, moon))) {
+        return PathReflected(vec3<f32>(0.0), vec3<f32>(0.0));
+    }
+    return path_reflect(s, select(path_sunward(), -frame.moon_dir.xyz, moon), select(frame.sun_color.rgb, frame.moon_color.rgb, moon));
+}
+
 fn path_light_visibility(k: u32, p: vec3<f32>, u: vec2<f32>, nm: f32, basis: vec3<f32>) -> vec3<f32> {
     if (!light_shadows(k)) { return vec3<f32>(1.0); }
     let beam = path_light_point(k, p, u) - p;
@@ -126,13 +147,27 @@ fn path_light_visibility(k: u32, p: vec3<f32>, u: vec2<f32>, nm: f32, basis: vec
 // surface keeps the cost of a bounce down. What a mapped surface reflects
 // of a light with photons arrives as caustics.
 fn path_direct(s: PathLobes, p: vec3<f32>, px: vec2<u32>, seed: u32, nm: f32, basis: vec3<f32>, sharp:bool, mapped:bool) -> vec3<f32> {
-    var day = path_reflect(s, path_sunward(), frame.sun_color.rgb);
+    var day = path_day(s, false);
+    let night = path_day(s, true);
     if (mapped && path_photons(1u)) { day.specular = vec3<f32>(0.0); }
     var c = s.diffuse * day.diffuse + day.specular;
     let u = path_random(px, seed + 3u);
     var dir = cone_dir(path_sunward(), frame.soft.x * 0.5, u);
     var reach = sun_reach();
     var emitter = 0xffffffffu;
+    let moonlit = s.diffuse * night.diffuse + night.specular;
+    let moon = path_luma(moonlit);
+    if (moon > 0.0) {
+        let chance = moon / (moon + path_luma(c));
+        if (path_random(px, seed + 6u).x < chance) {
+            c = moonlit / chance;
+            dir = cone_dir(-frame.moon_dir.xyz, frame.moon_color.w * 0.5, u);
+            reach = path_moon_reach();
+            emitter = PATH_MOON;
+        } else {
+            c /= 1.0 - chance;
+        }
+    }
     let pick = path_candidates(s, p, px, seed, 4u);
     let sun = path_luma(c);
     if (pick.weight > 0.0) {
@@ -164,6 +199,7 @@ fn path_direct(s: PathLobes, p: vec3<f32>, px: vec2<u32>, seed: u32, nm: f32, ba
     }
     c = ref_spectrum(c, basis);
     if (emitter == 0xffffffffu) { c *= cloud_visibility(p); }
+    if (emitter == PATH_MOON) { c *= moon_cloud_visibility(p); }
     if (reach > 0.0) { c *= ref_visibility(p, dir, reach, nm, basis, emitter); }
     return c;
 }
@@ -187,7 +223,7 @@ fn path_old_hit(slot:u32,p:vec3<f32>)->vec4<f32>{
     let w=vec4<f32>(p,1.0);
     let local=vec4<f32>(dot(m.inv0,w),dot(m.inv1,w),dot(m.inv2,w),1.0);
     let previous=vec3<f32>(dot(path_row(at),local),dot(path_row(at+4u),local),dot(path_row(at+8u),local));
-    return vec4<f32>(previous-p,f32(path_word(at+12u)));
+    return vec4<f32>(previous-p,f32(path_word(at+12u)&65535u));
 }
 
 // Both glass lobes have a separate virtual image. A reflecting plane
@@ -330,7 +366,7 @@ fn path_arriving(start: vec3<f32>, first: vec3<f32>, px: vec2<u32>, bounces: u32
                 var f = facet.fresnel;
                 var reflected_rgb=vec3<f32>(f.x);
                 if entering && (rt_coverage[m.offsets.w+6u]&0x00800000u)!=0u {
-                    reflected_rgb=coated_glass(h,eta,-dot(d,facet.normal),f.x,nm);
+                    reflected_rgb=coated_glass(h,eta,-dot(d,facet.normal),f.x,nm,sheet && facet.alpha==0.0);
                     f.x=dot(reflected_rgb,vec3<f32>(0.33333333));
                 }
                 let bias = max(0.00003, 0.000002 * h.t);
@@ -450,6 +486,16 @@ fn path_start(px: vec2<i32>) -> PathStart {
     return PathStart(s, p, z, select(0u, PATH_OPAQUE, texel.valid), !ref_polished(texel.metal, texel.rough));
 }
 
+// The surface buffer has no room for the light channels: ask the ray scene
+// for the opaque object that the pixel shows.
+fn path_take_channels(px: vec2<i32>, z: f32) {
+    let ray = path_ray(vec2<f32>(px), false);
+    let away = length(ray);
+    let near = max(0.0, 0.99 * z - 0.01);
+    let h = primary_hit(path_origin(px, false) + ray * near, ray / away, (1.01 * z + 0.01 - near) * away);
+    if (h.hit) { _ = take_surface(rt_instances[h.inst].albedo.w); }
+}
+
 // While direct light is being sampled the current history is still
 // scratch. Mark exposed surfaces with 1, stable donors with the address
 // of their old history and other pixels with 0. Neither stage writes to
@@ -529,11 +575,18 @@ fn cs_direct(@builtin(global_invocation_id) id: vec3<u32>) {
         let here=path_surface(path_at(path_surfaces(false),3u,px));
         rt_out[path_at(path_history(false),6u,px)]=path_priority(px,here);
     }
-    let sun = path_reflect(s, path_sunward(), frame.sun_color.rgb);
+    if (path_flag(PATH_CHANNELS)) { path_take_channels(px, start.z); }
+    let sun = path_day(s, false);
     if (any(s.diffuse * sun.diffuse + sun.specular > vec3<f32>(0.0))) {
         let vis = path_sun_visibility(start.p, path_even(vec2<u32>(path_global(px)), 71u).xy, 0.0, vec3<f32>(0.0));
         out.diffuse += sun.diffuse * vis;
         out.specular += sun.specular * vis;
+    }
+    let moon = path_day(s, true);
+    if (any(s.diffuse * moon.diffuse + moon.specular > vec3<f32>(0.0))) {
+        let vis = path_moon_visibility(start.p, path_even(vec2<u32>(path_global(px)), 1811u).xy);
+        out.diffuse += moon.diffuse * vis;
+        out.specular += moon.specular * vis;
     }
     let picked = path_resample(s, start.p, px, start.z);
     if (picked.weight > 0.0) {
@@ -567,7 +620,7 @@ fn cs_direct(@builtin(global_invocation_id) id: vec3<u32>) {
                 var surface=s;
                 surface.n=route.rotation*s.n;
                 surface.v=route.rotation*s.v;
-                let part=path_local(k,route.pos,surface);
+                let part=path_shade_lamp(k,route.pos,surface,path_flag(PATH_LAMPS) && s.rough<0.25);
                 if !any(part.diffuse+part.specular>vec3<f32>(0.0)) {continue;}
                 let filter_rgb=lamp_filter(route,start.p,beam/distance,distance-0.001,0.0,vec3<f32>(0.0),RefPairs(0u,0u,0u),k);
                 out.diffuse+=weight*part.diffuse*filter_rgb;

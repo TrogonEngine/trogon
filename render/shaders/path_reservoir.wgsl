@@ -10,6 +10,11 @@
 // the point is visible from there. The surfaces of the last frame are
 // tested against this frame's scene. Something that moves between the two
 // can therefore bias the first frames after it, a still scene cannot.
+//
+// A reservoir's first word has the light in bits 0 to 11, the frames it counts
+// in 12 to 16 and the point in 20 to 31. The second is the weight. Bits 17 to 19
+// of the first and the weight's lowest five hold the light channels that the
+// surface is not in: only surfaces that the same lights reach can share.
 
 struct PathPick {
     light: u32,
@@ -21,7 +26,9 @@ struct PathPick {
 const PATH_MEMORY: f32 = 20.0;
 const PATH_CANDIDATES: u32 = 8u;
 
+// Zero for a light outside the channels of the surface taken last.
 fn path_worth(s: PathLobes, k: u32, p: vec3<f32>) -> f32 {
+    if (!hit_shares(shadow_mask(k))) { return 0.0; }
     let l = path_local(k, p, s);
     return path_luma(s.diffuse * l.diffuse + l.specular);
 }
@@ -142,15 +149,16 @@ fn path_resample(full: PathLobes, p: vec3<f32>, px: vec2<i32>, z: f32) -> PathPi
             if (there.z <= 0.0 || abs(there.z - old.z) > 0.1 * path_scale(old.z, true) || there.kind != PATH_OPAQUE || dot(there.n, here.n) < 0.9 || abs(there.rough - here.rough) > 0.25) { continue; }
             let at = path_at(path_reservoirs(true), 2u, q);
             let tag = path_word(at);
-            let m = f32((tag >> 12u) & 255u);
-            if (m <= 0.0) { continue; }
+            let kept = path_word(at + 1u);
+            let m = f32((tag >> 12u) & 31u);
+            if (m <= 0.0 || (((tag >> 17u) & 7u) | ((kept & 31u) << 3u)) != hit_unshared) { continue; }
             let k = tag & 4095u;
             // A light that changed takes its samples along.
             if (k >= path_word(11u) || (path_word(PATH_LIGHTS + 4u * k + 1u) & 0x80000000u) == 0u) { continue; }
             near[j] = q;
             share[j] = m;
             mass += m;
-            let inverse = path_float(at + 1u);
+            let inverse = bitcast<f32>(kept & 0xffffffe0u);
             if (inverse <= 0.0) { continue; }
             let value = path_worth(s, k, p);
             let w = value * inverse * m;
@@ -186,8 +194,8 @@ fn path_resample(full: PathLobes, p: vec3<f32>, px: vec2<i32>, z: f32) -> PathPi
     }
     let at = path_at(path_reservoirs(false), 2u, px);
     let cell = vec2<u32>(pick.point * 64.0);
-    rt_out[at] = pick.light | (u32(min(mass, PATH_MEMORY)) << 12u) | (cell.x << 20u) | (cell.y << 26u);
-    rt_out[at + 1u] = bitcast<u32>(pick.weight);
+    rt_out[at] = pick.light | (u32(min(mass, PATH_MEMORY)) << 12u) | ((hit_unshared & 7u) << 17u) | (cell.x << 20u) | (cell.y << 26u);
+    rt_out[at + 1u] = (bitcast<u32>(pick.weight) & 0xffffffe0u) | (hit_unshared >> 3u);
     return pick;
 }
 

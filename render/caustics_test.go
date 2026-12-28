@@ -259,3 +259,46 @@ func TestCausticWorth(t *testing.T) {
 		t.Error("inside", w)
 	}
 }
+
+// Photons from the sky and from glowing meshes take the place of what
+// traced paths find through the same glass or in the same mirror.
+func TestCausticSourcesTraced(t *testing.T) {
+	mirror := gfx.MaterialParams{BaseColor: mgl32.Vec4{.9, .9, .9, 1}, Metallic: 1, Roughness: .045}
+	glass := clearPlate()
+	glass.GlassIOR, glass.Roughness = 1.5, .045
+	for _, sky := range []bool{false, true} {
+		for i, m := range []gfx.MaterialParams{glass, mirror} {
+			s := causticStage(t, 64, 64, Config{})
+			s.looksDown(4)
+			s.put(testscene.CubeMesh(), matte(.5), mgl32.Vec3{0, -.1, 0}, mgl32.Vec3{6, .1, 6})
+			if m.Metallic == 0 {
+				s.put(testscene.CubeMesh(), m, mgl32.Vec3{2.2, .8, 0}, mgl32.Vec3{.5, .1, 2})
+			} else {
+				s.put(testscene.CubeMesh(), m, mgl32.Vec3{2, .6, 0}, mgl32.Vec3{.02, .6, 1})
+			}
+			if sky {
+				s.p.Environment.Intensity = 1
+				s.p.Environment.Sky = gfx.Sky{Zenith: mgl32.Vec3{.5, .5, .5}, Horizon: mgl32.Vec3{.5, .5, .5}, Ground: mgl32.Vec3{.5, .5, .5}}
+			} else {
+				glow := matte(0)
+				glow.Emissive = mgl32.Vec3{8, 8, 8}
+				at := mgl32.Vec3{2.6, 1.8, 0}
+				if m.Metallic != 0 {
+					at = mgl32.Vec3{.4, 1, 1.8}
+				}
+				s.put(testscene.CubeMesh(), glow, at, mgl32.Vec3{.4, .05, .6})
+			}
+			s.p.Environment.LightTracing = gfx.LightTracing{Mode: gfx.TracedFull, NoFilter: true, History: 200}
+			at := s.floorPixel(1.3, 0)
+			want := around(s.traced(gfx.TracedFull, 200), at, 64, 6)[0]
+			for _, radius := range []float32{0, -1} {
+				s.p.Environment.Caustics = gfx.Caustics{Photons: 1 << 16, Sky: sky, Emissive: !sky, IndirectRadius: radius}
+				got := around(s.focused(200), at, 64, 6)[0]
+				t.Logf("sky %v, material %d, radius %v: %.4f, without photons %.4f", sky, i, radius, got, want)
+				if math.Abs(float64(got/want-1)) > .05 {
+					t.Error("the light counts twice, or is lost")
+				}
+			}
+		}
+	}
+}
