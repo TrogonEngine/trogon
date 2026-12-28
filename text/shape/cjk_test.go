@@ -254,3 +254,30 @@ func TestFirstCJKParagraph(t *testing.T) {
 		}
 	}
 }
+
+func TestDesktopFontsWithoutFontconfig(t *testing.T) {
+	dir := t.TempDir()
+	files, emoji := desktopFonts("windows", dir, "")
+	fontDir := filepath.Join(dir, "Fonts")
+	if err := os.Mkdir(fontDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(fontDir, "msyh.ttc"), collect(fonts.InterBold, cover(t, "給水ポンプ水泵")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(fontDir, "malgun.ttf"), cover(t, "급수"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got := findCJKFonts("", nil, files...)
+	if len(got) != 2 || !coversData(got[0], "給水ポンプ水泵") || !coversData(got[1], "급수") {
+		t.Fatal("native fonts did not cover both scripts")
+	}
+	if !slices.Contains(emoji, filepath.Join(fontDir, "seguiemj.ttf")) {
+		t.Fatal("missing Windows emoji candidate")
+	}
+	files, emoji = desktopFonts("darwin", "", dir)
+	if !slices.Contains(files, filepath.Join("/System/Library/Fonts", "PingFang.ttc")) ||
+		!slices.Contains(emoji, filepath.Join(dir, "Library", "Fonts", "NotoEmoji-Regular.ttf")) {
+		t.Fatal("missing macOS font candidates")
+	}
+}

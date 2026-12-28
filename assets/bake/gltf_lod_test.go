@@ -97,6 +97,7 @@ func TestGLTFBakesLODs(t *testing.T) {
 	if err := (bake.GLTFImporter{}).Import(context.Background(), off); err != nil {
 		t.Fatal(err)
 	}
+	bake.CheckListing(t, bake.GLTFImporter{}, off)
 	if m := decoded(t, off)["mesh/0"].(*assets.Mesh); len(m.LODs) != 0 || len(m.Meshlets) != 0 {
 		t.Errorf("no_lod: %d LODs, %d meshlets", len(m.LODs), len(m.Meshlets))
 	}

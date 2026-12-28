@@ -100,7 +100,7 @@ func (o proposalOptions) propose(path string, in io.Reader, out io.Writer, st wo
 		return fmt.Errorf("rule proposal exceeds %d bytes", rulechange.MaxBytes)
 	}
 	if o.stage {
-		if err := core.WriteFileAtomic(path+rulechange.Suffix, buf); err != nil {
+		if err := core.WriteProjectFile(path+rulechange.Suffix, buf, nil); err != nil {
 			return err
 		}
 	}

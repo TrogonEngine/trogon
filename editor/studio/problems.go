@@ -221,7 +221,7 @@ func (e *studio) toObject(id uuid.UUID) func() {
 				return // the view says why it stays
 			}
 		}
-		i := slices.IndexFunc(e.nodes, func(n node) bool { return n.id == id })
+		i := e.at(id)
 		if i < 0 {
 			e.fail(errors.New("that object is not in this view"))
 			return

@@ -26,7 +26,6 @@ type objectClip struct {
 	roots     []clipRoot
 	anchor    int // the root that goes to the pointer
 	sun, land bool
-	text      string // as the clipboard of the desktop has it
 }
 
 type clipRoot struct {
@@ -82,9 +81,13 @@ func (e *studio) withParts(picked []uuid.UUID) (ids []uuid.UUID, set map[uuid.UU
 // and those it has handed out itself. A copy of "Cube 2" is "Cube 3".
 func (e *studio) freeNames() func(string) string {
 	used := make(map[string]bool, len(e.nodes))
-	for _, n := range e.nodes {
-		used[n.name] = true
+	for i := range e.nodes {
+		used[e.nodes[i].name] = true
 	}
+	// next is the number to try after a taken name, so that many copies do
+	// not each walk over the names of all others.
+	next := make(map[string]int)
+	var walked []string
 	return func(base string) string {
 		name, i := base, 2
 		if at := strings.LastIndexByte(base, ' '); at > 0 && used[base] {
@@ -92,8 +95,15 @@ func (e *studio) freeNames() func(string) string {
 				base, i = base[:at], n+1
 			}
 		}
-		for ; used[name]; i++ {
+		walked = walked[:0]
+		for used[name] {
+			walked = append(walked, name)
+			i = max(i, next[name])
 			name = base + " " + strconv.Itoa(i)
+			i++
+		}
+		for _, taken := range walked {
+			next[taken] = i
 		}
 		used[name] = true
 		return name
@@ -151,8 +161,7 @@ func (e *studio) copyObjects() error {
 		return err
 	}
 	e.clip = c
-	e.shareClip(c)
-	e.status = "Copied " + c.label() + "    /    Ctrl+V pastes, also in another scene or window"
+	e.status = "Copied " + c.label() + "    /    " + e.shareClip(c)
 	return nil
 }
 
@@ -168,8 +177,7 @@ func (e *studio) cutObjects() (uuid.UUID, error) {
 		return id, err
 	}
 	e.clip = c
-	e.shareClip(c)
-	e.status = "Cut " + c.label() + "    /    Ctrl+V pastes, also in another scene or window"
+	e.status = "Cut " + c.label() + "    /    " + e.shareClip(c)
 	return id, nil
 }
 
@@ -177,7 +185,9 @@ func (e *studio) cutObjects() (uuid.UUID, error) {
 // selects them. They go to the place under at. Without one they go under
 // the pointer, or to the middle of the view if the pointer is elsewhere.
 func (e *studio) pasteObjects(at *image.Point) (uuid.UUID, error) {
-	e.fetchClip()
+	if e.win != nil {
+		e.fetchClip(e.win)
+	}
 	id, c := e.current().id, e.clip
 	switch {
 	case e.play != nil:

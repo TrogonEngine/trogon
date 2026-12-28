@@ -33,6 +33,7 @@ import (
 	"github.com/trogonengine/trogon/render/scenerender"
 	"github.com/trogonengine/trogon/render/wgpu"
 	"github.com/trogonengine/trogon/render/window"
+	"github.com/trogonengine/trogon/text/shape"
 	"github.com/trogonengine/trogon/worlds/terrain"
 )
 
@@ -235,6 +236,7 @@ type studio struct {
 	wheel                float32 // part of a step that a fine wheel has turned
 	press                viewPress
 	clip                 *objectClip               // what Ctrl+C copied
+	clipSeen             string                    // what the desktop's clipboard held when clip was set
 	alt                  bool                      // held
 	angles               map[uuid.UUID]typedAngles // of rotations typed in the inspector
 	handles              gizmoMode
@@ -361,7 +363,16 @@ func (e *studio) Init(a *core.App) error {
 		pk.AddChangeSource(e.machineChanged)
 	}
 	if e.win != nil {
-		var err error
+		fonts, err := a.NewTaskGroup("studio.fonts", nil)
+		if err != nil {
+			return err
+		}
+		if err := fonts.Go("fallback", func(context.Context) error {
+			shape.WarmSystemFonts()
+			return nil
+		}); err != nil {
+			return err
+		}
 		if e.gpu, err = newGPU(e.win.Host()); err != nil {
 			e.log.Warn("studio: the GPU cannot draw the UI, painting it with the CPU", "err", err)
 		}
@@ -531,7 +542,16 @@ func (e *studio) Build(a *core.App) error {
 		moved := false
 		for i, ev := range events {
 			if ev.Kind == core.InputReset || ev.Kind == core.InputFocus && ev.X == 0 {
-				post(func() { e.releaseOver(ev) }) // also under a dialog
+				post(func() { // also under a dialog
+					e.releaseOver(ev)
+					if e.sim != nil {
+						e.sim.keys = 0
+					}
+				})
+			}
+			// A key can come up while a sheet or a question has the input.
+			if ev.Kind == core.InputRelease && ev.Device == core.DeviceKeyboard && flyKeys[ev.Code]|walkKeys[ev.Code] != 0 {
+				post(func() { e.flyRelease(ev.Code); e.walkRelease(ev.Code) })
 			}
 			post := e.numberFirst(post, ev)
 			if ev.Kind == core.InputPointer {
@@ -571,11 +591,6 @@ func (e *studio) Build(a *core.App) error {
 			}
 			blur := ev.Kind == core.InputFocus && ev.X == 0
 			if blur || ev.Kind == core.InputReset {
-				post(func() {
-					if e.sim != nil {
-						e.sim.keys = 0
-					}
-				})
 				post(func() { e.access.shift, e.alt = false, false; e.access.returns = nil; e.leaveControls() })
 			}
 			if e.design.on && !e.panelOpen {
@@ -686,12 +701,6 @@ func (e *studio) Build(a *core.App) error {
 			if ev.Device == core.DeviceKeyboard && (ev.Code == platform.KeyLeftAlt || ev.Code == platform.KeyRightAlt) {
 				post(func() { e.alt = ev.Kind == core.InputPress })
 				continue
-			}
-			if ev.Kind == core.InputRelease && ev.Device == core.DeviceKeyboard && flyKeys[ev.Code] != 0 {
-				post(func() { e.flyRelease(ev.Code) })
-			}
-			if ev.Kind == core.InputRelease && ev.Device == core.DeviceKeyboard && walkKeys[ev.Code] != 0 {
-				post(func() { e.walkRelease(ev.Code) })
 			}
 			if ev.Kind != core.InputPress || ev.Device != core.DeviceKeyboard && (ev.Device != core.DeviceMouse || ev.Code != platform.MouseLeft) {
 				continue
@@ -1077,6 +1086,9 @@ func (e *studio) execute(key platform.Key, ctrl bool) {
 	case ctrl && key == platform.KeyS:
 		e.save()
 		id = e.current().id
+	case ctrl && key == platform.KeyZ && e.filesNext():
+		e.undoAfterFiles()
+		return
 	case ctrl && key == platform.KeyZ && e.filesLast():
 		e.undoFiles()
 		return
@@ -1227,7 +1239,9 @@ func (e *studio) advance(ticks int) {
 		ticks = min(ticks, len(rec.samples))
 		defer func() { rec.samples = rec.samples[:0] }()
 	}
+	quiet := true // only the simulation changes the copy
 	for i := range ticks {
+		quiet = quiet && e.sim != nil && e.quiet(e.play.Store())
 		if rec != nil && (e.route.Done() || !rec.capture(rec.samples[i])) {
 			break
 		}
@@ -1246,6 +1260,8 @@ func (e *studio) advance(ticks int) {
 			e.redraw()
 			return
 		}
+		e.ticked()
+		quiet = quiet && e.sim.seen != playMark{}
 	}
 	if e.route != nil {
 		e.status = "Playing a copy    /    Route " + e.route.Result().String()
@@ -1267,10 +1283,27 @@ func (e *studio) advance(ticks int) {
 		e.status = e.auditionStatus()
 	}
 	e.follow()
+	if quiet && e.showMoved() {
+		e.ticked()
+		return
+	}
 	if e.sim != nil || e.script != nil || e.route != nil || e.walk != nil || e.char.aud != nil || e.play.Graphs != nil && e.play.Graphs.Count > 0 {
 		e.refresh(e.current().id)
 		e.redraw()
 	}
+	e.ticked()
+}
+
+// showMoved is refresh and redraw after ticks that only moved objects. It
+// reports whether that was enough.
+func (e *studio) showMoved() bool {
+	moved, ok := e.refreshMoved(e.view.moved[:0])
+	e.view.moved = moved
+	if !ok || !e.view.move(&e.session, moved) {
+		return false
+	}
+	e.painted = image.Point{}
+	return true
 }
 
 // fail shows an error in the status line.

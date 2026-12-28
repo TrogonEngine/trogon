@@ -90,7 +90,7 @@ func (s *assetStudio) has(field string) bool {
 func (s *assetStudio) wait() {
 	s.t.Helper()
 	limit := time.Now().Add(20 * time.Second)
-	for s.assetPanel.outdated || s.assetPanel.done != nil || s.assetPanel.soon != nil {
+	for s.assetPanel.outdated || s.assetPanel.done != nil || len(s.assetPanel.soon) > 0 {
 		s.pollAssetPanel()
 		if time.Now().After(limit) {
 			s.t.Fatal("the job did not end: ", s.assetPanel.note)

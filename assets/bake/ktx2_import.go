@@ -16,7 +16,8 @@ import (
 // A file whose format the target samples (BC on a desktop target, ETC2,
 // EAC or ASTC on a mobile one, RGBA8 anywhere) keeps its levels as they
 // are when the settings leave compression on "auto", its size fits max_size
-// and is whole blocks, which the GPU needs. Otherwise its top
+// and is whole blocks, which the GPU needs. Otherwise, and when the file
+// asks for its mip levels to be generated (a level count of 0), its top
 // level is decoded and baked under the settings like a .png, so a file
 // made for one platform still serves another. Its settings are
 // [TextureSettings]; the colour space comes from the file.
@@ -26,7 +27,7 @@ type KTX2Importer struct{}
 func (KTX2Importer) Name() string { return "ktx2" }
 
 // Version implements [Importer]. Bump it whenever the output changes.
-func (KTX2Importer) Version() int { return 3 }
+func (KTX2Importer) Version() int { return 4 }
 
 // Extensions implements [Importer].
 func (KTX2Importer) Extensions() []string { return []string{".ktx2"} }
@@ -58,7 +59,9 @@ func ImportKTX2(name string, data []byte, s TextureSettings, lim assets.Limits) 
 
 func importKTX2(ctx context.Context, name string, data []byte, s TextureSettings, lim assets.Limits) (*assets.Texture, []string, error) {
 	if isBasis(data) {
-		rgba, w, h, err := decodeBasis(ctx, data, lim)
+		var c codecs
+		defer c.close()
+		rgba, w, h, err := decodeBasis(ctx, &c, data, lim)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -81,7 +84,8 @@ func importKTX2(ctx context.Context, name string, data []byte, s TextureSettings
 	}
 	fits := len(t.Mips) <= lim.MaxMips && max(t.Width, t.Height) <= maxSize && t.Width%block == 0 && t.Height%block == 0
 	suits := keep(t.Format, s)
-	if suits && fits {
+	generate := binary.LittleEndian.Uint32(data[40:]) == 0 && !s.NoMips
+	if suits && fits && !generate {
 		if s.NormalMap && (t.Format == assets.TexBC5 || t.Format == assets.TexEACRG11) {
 			t.Flags |= assets.TexNormalXY
 		}

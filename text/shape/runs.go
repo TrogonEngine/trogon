@@ -2,6 +2,7 @@ package shape
 
 import (
 	"slices"
+	"sort"
 	"unicode/utf8"
 
 	"github.com/go-text/typesetting/bidi"
@@ -23,6 +24,16 @@ type part struct {
 	text       string
 	start, end int
 	tail       string
+}
+
+// resolved holds the runs of a whole paragraph, so that its lines need not
+// split it again.
+type resolved struct {
+	runs []run
+	fam  *family // that the runs were split for
+	// The start of the latest line in bytes and in runes. The lines of a
+	// paragraph follow each other, so the next one counts on from there.
+	at, first int
 }
 
 func baseOf(rtl bool) (di.Direction, bidi.Direction, bidi.Level) {
@@ -61,9 +72,18 @@ func (sh *Shaper) split(runes []rune, rtl bool, fam *family) []run {
 
 // splitPart returns the runs of p, whose runes are line. UAX #9 resolves the
 // directions on the whole paragraph before the lines are reordered: the
-// neighbours of the line and an isolate opened before it count too.
-func (sh *Shaper) splitPart(p *part, line []rune, rtl bool, fam *family) []run {
-	first := utf8.RuneCountInString(p.text[:p.start])
+// neighbours of the line and an isolate opened before it count too. whole
+// keeps the runs of that paragraph for its other lines.
+func (sh *Shaper) splitPart(p *part, whole *resolved, line []rune, rtl bool, fam *family) []run {
+	if whole.fam != fam {
+		*whole = resolved{runs: sh.split([]rune(p.text), rtl, fam), fam: fam}
+	}
+	if p.start < whole.at {
+		whole.at, whole.first = 0, 0
+	}
+	whole.first += utf8.RuneCountInString(p.text[whole.at:p.start])
+	whole.at = p.start
+	first := whole.first
 	n := utf8.RuneCountInString(p.text[p.start:p.end])
 	// UAX #9 L1: spaces and isolate marks that end the line take the base
 	// direction.
@@ -79,7 +99,11 @@ func (sh *Shaper) splitPart(p *part, line []rune, rtl bool, fam *family) []run {
 			out = append(out, r)
 		}
 	}
-	for _, r := range sh.split([]rune(p.text), rtl, fam) {
+	at := sort.Search(len(whole.runs), func(i int) bool { return whole.runs[i].RunEnd > first })
+	for _, r := range whole.runs[at:] {
+		if r.RunStart >= first+n {
+			break
+		}
 		r.RunStart, r.RunEnd = r.RunStart-first, r.RunEnd-first
 		add(r, 0, hang)
 		r.Direction, r.level = dir, base

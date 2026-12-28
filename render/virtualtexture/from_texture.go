@@ -181,7 +181,7 @@ func FromMaterial(t, normal, mr *gfx.TextureData, tile, side int, repeat bool) (
 	if err != nil {
 		return nil, err
 	}
-	c.repeat = repeat
+	c.repeat, c.flat = repeat, normal == nil
 	c.detailScratch = packed
 	c.detail = texture("virtual.detail", int(c.atlas.Width), gfx.FormatRGBA8Unorm)
 	c.store(0)

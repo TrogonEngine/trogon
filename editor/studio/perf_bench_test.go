@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"image"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,13 +12,18 @@ import (
 	"uuid"
 
 	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/platform"
+	"github.com/trogonengine/trogon/core/contracts/world"
 	"github.com/trogonengine/trogon/core/store"
 )
 
 // benchStudio opens a scene of n markers in chains of four, a quarter of
 // them in the multiple selection, without a window.
-func benchStudio(b *testing.B, n int) *studio {
+func benchStudio(b testing.TB, n int) *studio { return chainStudio(b, n, 4) }
+
+// chainStudio is benchStudio with chains of the given length.
+func chainStudio(b testing.TB, n, chain int) *studio {
 	b.Helper()
 	type entity struct {
 		ID         uuid.UUID      `json:"id"`
@@ -34,7 +40,7 @@ func benchStudio(b *testing.B, n int) *studio {
 			"world.name":      map[string]any{"text": fmt.Sprintf("Marker %d", i)},
 			"world.transform": map[string]any{"position": []float32{float32(i % 40), 0, float32(i / 40)}},
 		}
-		if i%4 != 0 {
+		if i%chain != 0 {
 			c["world.parent"] = map[string]any{"entity": ids[i-1].String()}
 		}
 		scene.Entities = append(scene.Entities, entity{ids[i], c})
@@ -43,7 +49,7 @@ func benchStudio(b *testing.B, n int) *studio {
 	if err != nil {
 		b.Fatal(err)
 	}
-	a := core.NewApp(store.NewPlugin(), previewTypes{})
+	a := core.NewApp(store.NewPlugin(), previewTypes{}, logicTypes{}, partTypes{})
 	if err := a.Start(); err != nil {
 		b.Fatal(err)
 	}
@@ -63,7 +69,7 @@ func benchStudio(b *testing.B, n int) *studio {
 		s.group = append(s.group, ids[i])
 	}
 	s.refresh(ids[0])
-	if len(s.nodes) != n || len(s.group) != n/4 {
+	if len(s.nodes) != n || len(s.group) != (n+3)/4 {
 		b.Fatal(len(s.nodes), len(s.group))
 	}
 	return s
@@ -116,6 +122,112 @@ func BenchmarkStudioMove(b *testing.B) {
 			}
 			if s.failed != "" {
 				b.Fatal(s.failed)
+			}
+		})
+	}
+}
+
+func BenchmarkDuplicate(b *testing.B) {
+	s := chainStudio(b, 4000, 1)
+	id := s.nodes[0].id
+	for _, paste := range []bool{false, true} {
+		b.Run(map[bool]string{false: "duplicate", true: "paste"}[paste], func(b *testing.B) {
+			for range b.N {
+				s.group = nil
+				for _, n := range s.nodes {
+					s.group = append(s.group, n.id)
+				}
+				s.refresh(id)
+				var err error
+				if paste {
+					if err = s.copyObjects(); err == nil {
+						_, err = s.pasteObjects(nil)
+					}
+				} else {
+					_, err = s.duplicateObjects()
+				}
+				if err == nil {
+					err = s.scene.Document.Undo()
+				}
+				if err != nil {
+					b.Fatal(err)
+				}
+				s.refresh(id)
+			}
+		})
+	}
+}
+
+// fallStudio is a 3D scene of n still boxes and one falling cube in Play.
+func fallStudio(tb testing.TB, n int) *studio {
+	tb.Helper()
+	s := chainStudio(tb, n+1, 1)
+	s.group = nil
+	st := s.store()
+	solid := physics.DefaultCollider()
+	for i := range st.Len() {
+		c, err := st.Add(st.At(i), physics.ColliderComponentID)
+		if err != nil {
+			tb.Fatal(err)
+		}
+		*c.(*physics.Collider) = solid
+		if i == 0 {
+			if _, err := st.Add(st.At(i), physics.RigidBodyComponentID); err != nil {
+				tb.Fatal(err)
+			}
+			st.Get(st.At(i), world.TransformComponentID).(*world.Transform).Position[1] = 1000
+		}
+	}
+	st.Touch()
+	s.refresh(uuid.UUID{})
+	s.execute(keyPlay, false)
+	s.advance(1)
+	if s.sim == nil {
+		tb.Fatal(s.status)
+	}
+	return s
+}
+
+func BenchmarkPlay3D(b *testing.B) {
+	for _, n := range []int{1000, 5000} {
+		for _, paint := range []bool{false, true} {
+			b.Run(fmt.Sprintf("%d/paint=%v", n, paint), func(b *testing.B) {
+				s := fallStudio(b, n)
+				b.ReportAllocs()
+				for b.Loop() {
+					s.advance(1)
+					if paint {
+						s.paint(testSize)
+					}
+				}
+			})
+		}
+	}
+}
+
+// BenchmarkSelectedScene is a repaint, and the search for the objects that
+// are under no other one, with one object selected and with all of them.
+func BenchmarkSelectedScene(b *testing.B) {
+	for _, all := range []bool{false, true} {
+		s := benchStudio(b, 4000)
+		s.group = nil
+		name := "one"
+		if all {
+			name = "all"
+			s.selectAll()
+			if len(s.group) != len(s.nodes) {
+				b.Fatal(len(s.group), s.status)
+			}
+		}
+		b.Run("paint/"+name, func(b *testing.B) {
+			for range b.N {
+				s.painted = image.Point{}
+				s.paint(testSize)
+			}
+		})
+		b.Run("topmost/"+name, func(b *testing.B) {
+			for range b.N {
+				s.topmost(s.selection())
 			}
 		})
 	}

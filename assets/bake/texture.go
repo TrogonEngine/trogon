@@ -88,7 +88,9 @@ func (TextureImporter) Import(ctx context.Context, in *ImportContext) error {
 		return err
 	}
 	s.Target = in.Target
-	rgba, w, h, err := decodeImage(ctx, in.Source, in.Limits)
+	var c codecs
+	defer c.close()
+	rgba, w, h, err := decodeImage(ctx, &c, in.Source, in.Limits)
 	if err != nil {
 		return err
 	}
@@ -107,15 +109,17 @@ func (TextureImporter) Import(ctx context.Context, in *ImportContext) error {
 // image into tightly packed, non-premultiplied RGBA8. It checks the
 // dimensions against the limits before decoding the pixels (§15.15).
 func DecodeImage(data []byte, lim assets.Limits) (rgba []byte, w, h int, err error) {
-	return decodeImage(context.Background(), data, lim)
+	var c codecs
+	defer c.close()
+	return decodeImage(context.Background(), &c, data, lim)
 }
 
-func decodeImage(ctx context.Context, data []byte, lim assets.Limits) (rgba []byte, w, h int, err error) {
+func decodeImage(ctx context.Context, c *codecs, data []byte, lim assets.Limits) (rgba []byte, w, h int, err error) {
 	if bytes.HasPrefix(data, []byte("sB")) {
-		return decodeBasisFile(ctx, data, lim)
+		return decodeBasisFile(ctx, c, data, lim)
 	}
 	if isBasis(data) {
-		return decodeBasis(ctx, data, lim)
+		return decodeBasis(ctx, c, data, lim)
 	}
 	decode := paintFormat(data)
 	if decode == nil {

@@ -187,6 +187,27 @@ func (c *Ragdoll) SetField(id core.FieldID, v core.Value) error {
 	return core.UnknownField("physics.ragdoll", id)
 }
 
+// RestoreField puts back a value that GetField returned for the field. Unlike
+// SetField it takes enum values, flags and arrays the schema does not allow,
+// which code that writes the struct itself can leave there.
+func (c *Ragdoll) RestoreField(id core.FieldID, v core.Value) error {
+	switch id {
+	case 2:
+		if v.Kind() != core.KindUint {
+			return core.KindMismatch("physics.ragdoll", id, core.KindUint, v)
+		}
+		c.State = uint8(v.Uint())
+		return nil
+	case 3:
+		if v.Kind() != core.KindUint {
+			return core.KindMismatch("physics.ragdoll", id, core.KindUint, v)
+		}
+		c.Lie = Lie(v.Uint())
+		return nil
+	}
+	return c.SetField(id, v)
+}
+
 // HashState feeds the authored and runtime fields of Ragdoll to h in field ID
 // order, after the component ID. Editor and derived fields are not
 // simulation state and are left out.

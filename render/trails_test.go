@@ -68,6 +68,11 @@ func TestTrailsPress(t *testing.T) {
 	if h, _ := at(-.12, 3); h > -.03 {
 		t.Errorf("the toes are %v deep", h)
 	}
+	// The heel lies on the other side of the waist, where the
+	// signed distance in the Gaussian is negative.
+	if h, b := at(.11, 3); !(h < -.02 && b > .99) {
+		t.Errorf("heel depth %v, broken fraction %v", h, b)
+	}
 	if h, _ := at(0, 3.12); h < 0 {
 		t.Errorf("the foot is as wide as long: %v", h)
 	}

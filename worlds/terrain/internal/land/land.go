@@ -41,6 +41,7 @@ type Spec struct {
 type Land struct {
 	paint   map[procedural.Cell]worlds.PaintedSample
 	props   []procedural.Instance
+	patches map[procedural.Cell][]procedural.Instance // props by patch
 	Spec    Spec
 	Network *worlds.Network // nil without roads
 	key     uint64          // names everything the land was made from
@@ -101,6 +102,7 @@ func New(s Spec, roads worlds.RoadConfig, workers int, edits worlds.Edits, cuts 
 		}
 		fmt.Fprintf(h, "/landscape:%#v", strokes)
 	}
+	l.patches = l.byPatch()
 	l.key = h.Sum64()
 	return l, nil
 }

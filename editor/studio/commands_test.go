@@ -405,3 +405,39 @@ func TestFunctionKeyArrowsSkipCommands(t *testing.T) {
 		}
 	}
 }
+
+// Text and the key after it can come in one frame, before the list is painted
+// again.
+func TestSearchKeyInTheFrameOfTheText(t *testing.T) {
+	e := hierarchyStudio(t)
+	ran := ""
+	for _, id := range []string{"near", "far"} {
+		if err := e.commands.Register(extension.Command{ID: "test." + id, Label: "Zebra " + id, Run: func(extension.Context) error { ran = id; return nil }}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, down := range []bool{false, true} {
+		e.openCommands()
+		e.paint(testSize)
+		for _, r := range "zebra" {
+			e.sheetText(r)
+		}
+		if down {
+			e.sheetKey(platform.KeyDown, false)
+		}
+		ran = ""
+		e.sheetKey(platform.KeyEnter, false)
+		first := ran
+		e.openCommands()
+		e.paint(testSize)
+		typeSheet(e, "zebra")
+		if down {
+			e.sheetKey(platform.KeyDown, false)
+			e.paint(testSize)
+		}
+		ran = ""
+		if e.sheetKey(platform.KeyEnter, false); ran == "" || first != ran {
+			t.Fatalf("ran %q without a paint and %q with one", first, ran)
+		}
+	}
+}

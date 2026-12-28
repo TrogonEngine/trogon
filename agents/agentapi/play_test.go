@@ -836,3 +836,39 @@ func TestNothingToPlay(t *testing.T) {
 	c.fail(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 1}), core.CodeNotFound)
 	c.fail(agent.MethodPlayRelease, map[string]any{}, core.CodeNotFound)
 }
+
+// Input that an agent injects into a play world keeps the person's keyboard
+// out only while the agent and the world are there.
+func TestInjectGivesTheKeyboardBack(t *testing.T) {
+	h := newHarness(t, agentapi.Config{}, &corridor{})
+	press := agent.InjectParams{World: "pie", Events: []agent.InputEvent{{Kind: "press", Device: "keyboard", Code: 41}}}
+	check := func(when string, want core.SourceMask) {
+		t.Helper()
+		onApp(t, h, func() {
+			if got := h.app.Input().Accepted(); got != want {
+				t.Errorf("%s: the game takes input from %v, want %v", when, got, want)
+			}
+		})
+	}
+	agentOnly := core.Sources(core.SourceAgent)
+	a, b := h.session("a", tokenA), h.session("b", tokenB)
+	a.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "pie"}, nil)
+	a.ok(agent.MethodSimInjectInput, press, nil)
+	check("after an injection", agentOnly)
+	a.ok(agent.MethodWorldDestroy, agent.WorldParams{World: "pie"}, nil)
+	check("without the world", core.AllSources)
+
+	b.ok(agent.MethodWorldCreate, agent.CreateWorldParams{World: "pie"}, nil)
+	a.ok(agent.MethodSimInjectInput, press, nil)
+	b.ok(agent.MethodSimInjectInput, press, nil)
+	a.ok(agent.MethodSessionClose, map[string]any{}, nil)
+	check("while the other agent stays", agentOnly)
+
+	// The game that another agent plays stays its own until it lets go.
+	c := h.session("a", tokenA)
+	c.play(agent.MethodPlayDo, steps(agent.PlayStep{Ticks: 1}))
+	b.ok(agent.MethodSessionClose, map[string]any{}, nil)
+	check("while an agent plays", agentOnly)
+	c.play(agent.MethodPlayRelease, map[string]any{})
+	check("after the last agent", core.AllSources)
+}

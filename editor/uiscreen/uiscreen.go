@@ -184,7 +184,7 @@ func (s *Session) save(manual bool) error {
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			return err
 		}
-		return core.WriteFileAtomicChecked(path, []byte(text), func() error {
+		return core.WriteProjectFile(path, []byte(text), func() error {
 			now, err := os.ReadFile(path)
 			if missing && errors.Is(err, fs.ErrNotExist) {
 				return nil

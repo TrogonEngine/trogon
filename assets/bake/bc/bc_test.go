@@ -3,6 +3,7 @@ package bc
 import (
 	"bytes"
 	"math"
+	"runtime"
 	"testing"
 
 	"github.com/trogonengine/trogon/core/contracts/assets"
@@ -139,6 +140,24 @@ func TestDecodeRejects(t *testing.T) {
 	}
 	if _, err := Encode(assets.TexRGBA8, make([]byte, 64), 4, 4); err == nil {
 		t.Error("RGBA8 accepted as a block format")
+	}
+}
+
+// The number of goroutines must not show in the blocks.
+func TestEncodeSameOnAnyCPUCount(t *testing.T) {
+	const w, h = 262, 131
+	img := testImage(w, h)
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	for _, f := range []assets.TextureFormat{assets.TexBC1, assets.TexBC4, assets.TexBC5, assets.TexBC7} {
+		runtime.GOMAXPROCS(1)
+		want, err := Encode(f, img, w, h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		runtime.GOMAXPROCS(6)
+		if got, err := Encode(f, img, w, h); err != nil || !bytes.Equal(got, want) {
+			t.Errorf("%s: other blocks on six processors (%v)", f, err)
+		}
 	}
 }
 

@@ -40,6 +40,7 @@ type Cache struct {
 	fadeFrames              uint8
 	fading                  map[Page]uint8
 	repeat                  bool
+	flat                    bool // the packed detail has no normal map
 	cfg                     Config
 	root, selected          int
 	scratch                 *image.NRGBA

@@ -41,7 +41,7 @@ type sceneWrite struct {
 
 func (w sceneWrite) publish() error { return w.publishChecked(nil) }
 func (w sceneWrite) publishChecked(guard func(string) error) error {
-	return core.WriteFileAtomicChecked(w.path, w.after, func() error {
+	return core.WriteProjectFile(w.path, w.after, func() error {
 		if err := checkout.Check(filepath.Dir(w.path), false); err != nil {
 			return err
 		}
@@ -149,7 +149,7 @@ func prepareSave(docs []*Document, checkClean bool, decisions map[*Document]Reso
 		}
 		s := &plannedSave{
 			d: d, name: d.w.Name(), dirty: d.Dirty(), relinked: d.relinked, moves: len(d.pendingMoves) > 0,
-			revision: d.Revision(), current: d.current, base: d.base, journal: d.journal.position(),
+			revision: d.Revision(), current: d.current, base: d.base, journal: d.journalPosition(),
 			// A promotion stays pending after the last instance is gone.
 			prefabs: d.files != nil || len(d.prefabWrites) > 0, prefabWrites: maps.Clone(d.prefabWrites),
 		}
@@ -427,7 +427,7 @@ func publishChecked(writes []sceneWrite, guard func(string) error) error {
 }
 
 func (d *Document) markerWrite(base [32]byte, barrier bool) (sceneWrite, marker, error) {
-	return markerWrite(d.journal.position(), d.base, d.current, base, barrier)
+	return markerWrite(d.journalPosition(), d.base, d.current, base, barrier)
 }
 
 // markerWrite prepares the save marker for a journal at j, last saved
@@ -455,6 +455,7 @@ func markerWrite(j journalPosition, saved [32]byte, revision uint64, base [32]by
 	}
 	if barrier {
 		next.Barrier = next.Count
+		next.State = &checkpoint{Requests: j.state.Requests}
 	}
 	w.before = old
 	w.after, err = json.Marshal(next)

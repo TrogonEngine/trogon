@@ -302,7 +302,7 @@ func (f *FileSettings) Save(s Settings) error {
 	if len(data) > maxSettingsBytes {
 		return errors.New("project settings exceed 64 KiB")
 	}
-	err = core.WriteFileAtomicChecked(filepath.Join(f.root, SettingsFile), data, func() error {
+	err = core.WriteProjectFile(filepath.Join(f.root, SettingsFile), data, func() error {
 		current, err := settingsData(f.root)
 		if err != nil {
 			return err

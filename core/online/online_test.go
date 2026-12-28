@@ -512,6 +512,39 @@ func TestSaveDuringSync(t *testing.T) {
 	a.sync("ask:auto ")
 }
 
+// deleting makes the player delete a save while an upload is running.
+type deleting struct {
+	online.SaveCloud
+	delete func()
+}
+
+func (d deleting) Upload(ctx context.Context, slot, rev string, data []byte, replaces string) error {
+	d.delete()
+	return d.SaveCloud.Upload(ctx, slot, rev, data, replaces)
+}
+
+// TestDeleteDuringSync: a running sync has listed the save already, and must
+// not take it for one made after the deletion.
+func TestDeleteDuringSync(t *testing.T) {
+	cloud := local(t)
+	a := newComputer(t, cloud, 1)
+	a.save("a", "1")
+	a.save("z", "1")
+	a.sync("up:a up:z ")
+	a.save("a", "2")
+	a.Syncer = syncer(t, a.Store, deleting{cloud, func() { do(t, a.Syncer.Delete("z")) }})
+	a.sync("up:a del:z ")
+	a.has("z", "")
+	a.sync("")
+	a.has("z", "")
+	// The slot being uploaded is deleted by the sync after it.
+	a.save("a", "3")
+	a.Syncer = syncer(t, a.Store, deleting{cloud, func() { do(t, a.Syncer.Delete("a")) }})
+	a.sync("up:a ")
+	a.sync("del:a ")
+	a.has("a", "")
+}
+
 // TestAccounts: what one account has synced says nothing about another.
 func TestAccounts(t *testing.T) {
 	one, two := local(t), local(t)
@@ -685,6 +718,40 @@ func TestServiceAtTheGoal(t *testing.T) {
 	do(t, a.Send(t.Context(), service))
 	known, err := service.Report(t.Context(), nil)
 	if err != nil || len(known) != 1 || known[0].Unlocked.IsZero() || a.Pending() || shown(a) != nil {
+		t.Errorf("the service knows %+v, %v, pending %t", known, err, a.Pending())
+	}
+}
+
+// strict is a service that names what it cannot take and keeps the rest.
+type strict struct {
+	*online.Local
+	bad string
+}
+
+func (s strict) Report(ctx context.Context, changed []online.Progress) ([]online.Progress, error) {
+	is := func(p online.Progress) bool { return p.ID == s.bad }
+	known, err := s.Local.Report(ctx, slices.DeleteFunc(slices.Clone(changed), is))
+	return slices.DeleteFunc(known, is), errors.Join(err, fmt.Errorf("no achievement %q", s.bad))
+}
+
+// What a service refuses stays queued and holds up nothing else.
+func TestServiceRefusesSome(t *testing.T) {
+	service, defs := local(t), definitions(t)
+	if _, err := service.Report(t.Context(), []online.Progress{{ID: "crabs", Value: 6, Goal: 10}}); err != nil {
+		t.Fatal(err)
+	}
+	a := achievements(t, t.TempDir(), defs)
+	do(t, a.Unlock("first"))
+	if err := a.Send(t.Context(), strict{service, "first"}); err == nil || !a.Pending() || a.All()[1].Value != 6 {
+		t.Errorf("%v, pending %t, %+v", err, a.Pending(), a.All())
+	}
+	do(t, a.Reach("crabs", 8))
+	if err := a.Send(t.Context(), strict{service, "crabs"}); err == nil || !a.Pending() {
+		t.Errorf("%v, pending %t", err, a.Pending())
+	}
+	do(t, a.Send(t.Context(), service))
+	known, err := service.Report(t.Context(), nil)
+	if err != nil || len(known) != 2 || known[0].Value != 8 || known[1].Unlocked.IsZero() || a.Pending() {
 		t.Errorf("the service knows %+v, %v, pending %t", known, err, a.Pending())
 	}
 }

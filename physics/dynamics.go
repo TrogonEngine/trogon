@@ -32,7 +32,6 @@ const (
 //god3:world
 type dynamics struct {
 	gravity, gravityWas vec3
-	rebuilt             uint64 // the space.rebuilt the bodies saw last
 
 	bodies, was         []body     // by ID
 	cache, old          []manifold // by body, then bodies, obstacles, statics and grounds, each by ID
@@ -116,7 +115,7 @@ type end struct {
 // clone copies what lasts from step to step.
 func (d *dynamics) clone() dynamics {
 	return dynamics{
-		gravity: d.gravity, gravityWas: d.gravityWas, rebuilt: d.rebuilt,
+		gravity: d.gravity, gravityWas: d.gravityWas,
 		bodies: slices.Clone(d.bodies), cache: slices.Clone(d.cache), obst: slices.Clone(d.obst),
 		pending: slices.Clone(d.pending), touch: slices.Clone(d.touch), refused: slices.Clone(d.refused),
 		joints: slices.Clone(d.joints), loose: slices.Clone(d.loose), changed: d.changed,

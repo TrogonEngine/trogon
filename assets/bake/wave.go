@@ -27,8 +27,7 @@ func decodeWAV(data []byte, start, end int, maxBytes int64) (*audio.Clip, error)
 		name := string(data[:4])
 		size := uint64(le.Uint32(data[4:]))
 		data = data[8:]
-		padded := size + (size & 1)
-		if padded > uint64(len(data)) {
+		if size > uint64(len(data)) {
 			return nil, fmt.Errorf("truncated WAV chunk %q", name)
 		}
 		switch name {
@@ -43,7 +42,8 @@ func decodeWAV(data []byte, start, end int, maxBytes int64) (*audio.Clip, error)
 			}
 			pcm = data[:size]
 		}
-		data = data[padded:]
+		// Many writers leave out the padding byte after an odd last chunk.
+		data = data[min(size+size&1, uint64(len(data))):]
 	}
 	if len(format) < 16 || len(pcm) == 0 {
 		return nil, fmt.Errorf("missing WAV format or samples")

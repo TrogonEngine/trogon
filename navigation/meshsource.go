@@ -65,6 +65,9 @@ const (
 	// Each cell is two triangles split from its lower X and Z corner to its
 	// higher one, as the physics ground is.
 	SolidGround
+	// SolidConvex is the convex solid that the triangles Indices of Vertices
+	// enclose. Their corners may run either way.
+	SolidConvex
 )
 
 // Solid is static level geometry that a mesh is baked from, the shape of a
@@ -135,7 +138,7 @@ func (s *Solid) check() error {
 		if !finite(s.Radius) || !finite(s.Height) || s.Radius < 0 || s.Height < 0 {
 			return fmt.Errorf("invalid radius %v or height %v", s.Radius, s.Height)
 		}
-	case SolidMesh:
+	case SolidMesh, SolidConvex:
 		if len(s.Indices)%3 != 0 {
 			return fmt.Errorf("%d indices do not make triangles", len(s.Indices))
 		}
@@ -246,7 +249,7 @@ func (s *Solid) triangles(st *meshSetup, r *tileReach, yield func(a, b, c Vec3))
 				ring(false, sin, cos, -half)
 			}
 		}
-	case SolidMesh:
+	case SolidMesh, SolidConvex:
 		for i := 0; i+2 < len(s.Indices); i += 3 {
 			emit(s.Vertices[s.Indices[i]], s.Vertices[s.Indices[i+1]], s.Vertices[s.Indices[i+2]])
 		}
@@ -312,7 +315,14 @@ func (s *Solid) prepare(st *meshSetup, area uint8, cos2 float64, r *tileReach) p
 	mirrored := false
 	switch axes := s.Transform.Axes; mode {
 	case rasterConvex:
-		centre = s.Transform.apply(Vec3{})
+		var middle Vec3 // of the round shapes and the box
+		if s.Shape == SolidConvex {
+			for _, v := range s.Vertices {
+				middle = middle.add(v)
+			}
+			middle = middle.scale(1 / float64(max(len(s.Vertices), 1)))
+		}
+		centre = s.Transform.apply(middle)
 	case rasterSurface: // turns the corners of each triangle the other way
 		mirrored = axes[0].cross(axes[1]).dot(axes[2]) < 0
 	}

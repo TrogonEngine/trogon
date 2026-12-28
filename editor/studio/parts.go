@@ -337,8 +337,9 @@ func (e *studio) transformRows(dock image.Rectangle) []partRow {
 		p.tip(image.Rect(y.Min.X, y.Min.Y, y.Max.X-26, y.Max.Y), partTip(ct.Schema()))
 		e.partMenuButton(p, r, ct)
 	}}}
+	s := e.laneState()
 	for row := range 3 {
-		rows = append(rows, partRow{laneRowH, func(p painter, r image.Rectangle) { e.paintLane(p, r, r.Min.Y, row) }})
+		rows = append(rows, partRow{laneRowH, func(p painter, r image.Rectangle) { e.paintLane(p, r, r.Min.Y, row, s) }})
 	}
 	rows = append(rows, e.sizeRows()...)
 	return append(rows, partRow{6, func(painter, image.Rectangle) {}})
@@ -678,7 +679,12 @@ func (e *studio) arrayRows(ct *world.ComponentType, f *core.FieldSchema, s partS
 			}
 			p.iconButton(image.Rect(x1-24, r.Min.Y+3, x1, r.Min.Y+27), "minus", 13, button{name: fmt.Sprintf("Remove %s %d", strings.ToLower(label), i+1), field: fmt.Sprintf("%s#%d/remove", id, i+1),
 				do: func() {
-					set("Remove from "+strings.ToLower(label), func(v []core.Value) []core.Value { return slices.Delete(v, i, i+1) })
+					set("Remove from "+strings.ToLower(label), func(v []core.Value) []core.Value {
+						if !slices.Equal(v, values) {
+							return v // a second click before the list is painted again
+						}
+						return slices.Delete(v, i, i+1)
+					})
 				}})
 		}})
 	}

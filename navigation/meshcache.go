@@ -3,9 +3,11 @@
 package nav
 
 // PathCache remembers the corridors of recent searches on a mesh, by their
-// start and goal polygons, the prices of the profile and the links it takes. An entry holds
-// while every tile its search touched keeps its revision, so a cached
-// corridor is the one a new search would find. Once full it forgets the
+// start and goal, the prices of the profile and the links it takes. Starts, and
+// goals, count as the same on a square metre of one polygon, or all over a
+// polygon no larger than that; but a path that did not reach its goal serves
+// that very goal alone. An entry holds while every tile its search touched
+// keeps its revision, so a cached corridor is the one a new search would find. Once full it forgets the
 // entry used longest ago, reusing its memory: a warm cache allocates
 // nothing. A cache serves one MeshQuery at a time.
 type PathCache struct {
@@ -16,7 +18,7 @@ type PathCache struct {
 }
 
 type cacheKey struct {
-	start, goal PolyRef
+	start, goal meshSpot
 	filter      uint64
 	limit       int
 }
@@ -28,6 +30,7 @@ type tileStamp struct {
 
 type cacheEntry struct {
 	key      cacheKey
+	end      Vec3 // the goal, in voxels
 	line     *lineage
 	used     uint64 // 0 when empty
 	tiles    []tileStamp
@@ -65,13 +68,13 @@ func (e *cacheEntry) fresh(m *Mesh) bool {
 	return true
 }
 
-func (c *PathCache) lookup(m *Mesh, k cacheKey) *cacheEntry {
+func (c *PathCache) lookup(m *Mesh, k cacheKey, end Vec3) *cacheEntry {
 	if c == nil {
 		return nil
 	}
 	for i := range c.entries {
 		e := &c.entries[i]
-		if e.used == 0 || e.key != k {
+		if e.used == 0 || e.key != k || e.reason != Complete && e.end != end {
 			continue
 		}
 		if !e.fresh(m) {
@@ -87,7 +90,7 @@ func (c *PathCache) lookup(m *Mesh, k cacheKey) *cacheEntry {
 	return nil
 }
 
-func (c *PathCache) store(m *Mesh, k cacheKey, q *MeshQuery, cost int64, expanded int, reason Reason) {
+func (c *PathCache) store(m *Mesh, k cacheKey, end Vec3, q *MeshQuery, cost int64, expanded int, reason Reason) {
 	if c == nil {
 		return
 	}
@@ -99,7 +102,7 @@ func (c *PathCache) store(m *Mesh, k cacheKey, q *MeshQuery, cost int64, expande
 		}
 	}
 	c.clock++
-	victim.key, victim.line, victim.used, victim.cost, victim.expanded, victim.reason = k, m.line, c.clock, cost, expanded, reason
+	victim.key, victim.end, victim.line, victim.used, victim.cost, victim.expanded, victim.reason = k, end, m.line, c.clock, cost, expanded, reason
 	victim.polys = append(victim.polys[:0], q.corridor...)
 	victim.hops = append(victim.hops[:0], q.taken...)
 	victim.tiles = victim.tiles[:0]

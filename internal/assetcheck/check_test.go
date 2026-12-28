@@ -1,7 +1,10 @@
 package assetcheck
 
 import (
+	"bytes"
 	"fmt"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -184,6 +187,54 @@ func TestMaterialXMaterials(t *testing.T) {
 	put(t, root, "level.scene", level("material", missing))
 	if problems, err := Check(root); err != nil || len(problems) != 1 || !strings.Contains(problems[0].Msg, missing.String()) {
 		t.Fatal(problems, err)
+	}
+}
+
+// The check needs the names of a model's parts and nothing of their content.
+// It must not decode the image, which is as slow as a bake; the bake itself
+// reports a damaged one.
+func TestModelIsNotBaked(t *testing.T) {
+	root := t.TempDir()
+	model := assets.NewGUID()
+	put(t, root, "sign.gltf", `{"asset":{"version":"2.0"},"nodes":[{}],"images":[{"uri":"data:image/png;base64,AAAA"}],"textures":[{"source":0}],
+		"materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}]}`)
+	put(t, root, "sign.gltf.meta", meta(model))
+	put(t, root, "level.scene", level("material", assets.DeriveGUID(model, assets.KindMaterial, "material/0")))
+	put(t, root, "wall.material", fmt.Sprintf(`{"schema_version":1,"textures":{"base_color":{"texture":"%s"}}}`,
+		assets.DeriveGUID(model, assets.KindTexture, "image/0/srgb")))
+	put(t, root, "wall.material.meta", meta(assets.NewGUID()))
+	clean(t, root)
+	put(t, root, "sign.gltf", `{"asset":{"version":"2.0"},"nodes":[{"mesh":4}]}`)
+	if ps, err := Check(root); err != nil || !strings.Contains(fmt.Sprint(ps), "node 0 uses mesh 4 of 0") {
+		t.Fatal("damaged document:", ps, err)
+	}
+}
+
+// Which textures a MaterialX material bakes depends on its images, so a
+// reference to one takes a real import.
+func TestMaterialXTextures(t *testing.T) {
+	root := t.TempDir()
+	document := assets.NewGUID()
+	var img bytes.Buffer
+	if err := png.Encode(&img, image.NewNRGBA(image.Rect(0, 0, 4, 4))); err != nil {
+		t.Fatal(err)
+	}
+	put(t, root, "wall.png", img.String())
+	put(t, root, "wall.png.meta", meta(assets.NewGUID()))
+	put(t, root, "wall.mtlx", `<materialx version="1.39">
+  <image name="I" type="color3"><input name="file" type="filename" value="wall.png"/></image>
+  <standard_surface name="S" type="surfaceshader"><input name="base_color" type="color3" nodename="I"/></standard_surface>
+  <surfacematerial name="Wall" type="material"><input name="surfaceshader" type="surfaceshader" nodename="S"/></surfacematerial>
+</materialx>`)
+	put(t, root, "wall.mtlx.meta", meta(document))
+	put(t, root, "copy.material.meta", meta(assets.NewGUID()))
+	for slot, found := range map[string]bool{"base_color": true, "normal": false} {
+		g := assets.DeriveGUID(document, assets.KindTexture, "Wall/"+slot)
+		put(t, root, "copy.material", fmt.Sprintf(`{"schema_version":1,"textures":{"base_color":{"texture":"%s"}}}`, g))
+		ps, err := Check(root)
+		if err != nil || (len(ps) == 0) != found {
+			t.Errorf("%s: %v %v", slot, ps, err)
+		}
 	}
 }
 

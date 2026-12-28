@@ -480,6 +480,52 @@ func TestAchievements(t *testing.T) {
 	}
 }
 
+// Achievements that the app's settings lack, or a wrong name of a statistic,
+// do not hold up the others.
+func TestAchievementsWithWrongNames(t *testing.T) {
+	c := openClient(t)
+	defs := []online.Definition{
+		{ID: "crabs", Name: "Crabs", Goal: 9}, {ID: "early", Name: "Early"}, {ID: "stat", Name: "Statistic"}, {ID: "win", Name: "Win"},
+	}
+	a, err := online.OpenAchievements(t.TempDir(), defs, nil)
+	ok(t, err)
+	defer func() { ok(t, a.Close()) }()
+	s := c.Achievements(map[string]AchievementName{
+		"win": {Achievement: "WIN"}, "crabs": {Achievement: "CRABS", Stat: "crabs"},
+		"early": {Achievement: "NOT_PUBLISHED"}, "stat": {Achievement: "CRABS", Stat: "crusb"},
+	})
+	ok(t, c.SetStat("crabs", 5)) // from another computer
+	ok(t, a.Unlock("early"))
+	ok(t, a.Unlock("stat"))
+	ok(t, a.Unlock("win"))
+	for range 2 {
+		err := a.Send(t.Context(), s)
+		if !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "NOT_PUBLISHED") || !strings.Contains(err.Error(), "crusb") {
+			t.Fatalf("wrong names: %v", err)
+		}
+		if n := strings.Count(err.Error(), "NOT_PUBLISHED"); n != 1 {
+			t.Errorf("the error names it %d times", n)
+		}
+	}
+	if crabs := a.All()[0]; crabs.Value != 5 {
+		t.Errorf("progress from Steam is not taken over: %+v", crabs)
+	}
+	good := c.Achievements(map[string]AchievementName{"win": {Achievement: "WIN"}})
+	known, err := good.Report(t.Context(), nil)
+	if err != nil || len(known) != 1 || known[0].Unlocked.IsZero() {
+		t.Errorf("Steam knows %v, %v", known, err)
+	}
+	if !a.Pending() {
+		t.Error("what Steam refused is no longer queued")
+	}
+	// Once the names are right, the rest follows.
+	fixed := c.Achievements(map[string]AchievementName{"win": {Achievement: "WIN"}, "crabs": {Achievement: "CRABS", Stat: "crabs"}})
+	ok(t, a.Send(t.Context(), fixed))
+	if a.Pending() {
+		t.Error("still queued")
+	}
+}
+
 func TestLeaderboards(t *testing.T) {
 	c := openClient(t)
 	ctx := t.Context()

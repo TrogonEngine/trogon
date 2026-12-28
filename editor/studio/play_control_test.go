@@ -24,6 +24,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/world/worldtest"
 	"github.com/trogonengine/trogon/editor/internal/gamepreview"
 	"github.com/trogonengine/trogon/render"
+	"github.com/trogonengine/trogon/render/window"
 )
 
 func docBytes(t *testing.T, s *studio) []byte {
@@ -456,6 +457,30 @@ func TestGameQuits(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.game.stopping = nil
+}
+
+// The program reads the project from the disk. Studio says when that is not
+// what the view shows.
+func TestGameWithoutUnsavedEdits(t *testing.T) {
+	s := hierarchyStudio(t)
+	s.win = window.NewPlugin(window.Config{Width: 1280, Height: 720})
+	s.game.dir = t.TempDir()
+	for _, edited := range []bool{false, true} {
+		if edited {
+			treeMust(t, s.scene.Document.Edit("Move", core.SetField(worldtest.ID(3), world.TransformComponentID, 1, core.Vec3Value([3]float32{5, 0, 0}))))
+		}
+		s.startGame()
+		if s.game.host == nil {
+			t.Fatal(s.status)
+		}
+		s.showGame(gamepreview.Status{PID: 4}, nil)
+		if strings.Contains(s.status, "without the unsaved edits") != edited {
+			t.Fatal(edited, s.status)
+		}
+		s.stopGame()
+		treeMust(t, s.game.close())
+		s.game.stopping = nil
+	}
 }
 
 // A game that was repaired while Play ran starts with a clean log, and what

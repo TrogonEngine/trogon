@@ -53,7 +53,7 @@ func number(v records.Entry, key string, fallback float64) float64 {
 func (s *Simulation) loadMagic(c *records.Catalog) error {
 	s.spells = map[string]Spell{}
 	s.effects = map[string]Effect{}
-	for _, e := range c.List("effect") {
+	for e := range c.Walk("effect") {
 		status := Effect{
 			ID: e.ID, Duration: number(e, "duration", 0), Pulse: number(e, "pulse", 0), Interval: number(e, "interval", 0),
 			Damage: number(e, "damage", 0), Armor: number(e, "armor", 0), Stun: e.Fields["stun"] == true,
@@ -66,7 +66,7 @@ func (s *Simulation) loadMagic(c *records.Catalog) error {
 		}
 		s.effects[e.ID] = status
 	}
-	for _, e := range c.List("spell") {
+	for e := range c.Walk("spell") {
 		sp := Spell{ID: e.ID, Cost: number(e, "cost", 0), Cooldown: number(e, "cooldown", 1), Range: number(e, "range", 8), Impact: number(e, "impact", 0)}
 		sp.Target, _ = e.Fields["target"].(string)
 		sp.Name, _ = e.Fields["name"].(string)

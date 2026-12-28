@@ -108,8 +108,8 @@ func compile(c *records.Catalog) (*Simulation, error) {
 			}
 		}
 	}
-	frames := c.List("keyframe")
-	entries := c.List("clip")
+	frames := slices.Collect(c.Walk("keyframe"))
+	entries := slices.Collect(c.Walk("clip"))
 	if len(frames) > MaxFrames || len(entries) > MaxClips {
 		return nil, fmt.Errorf("poses: maximum %d clips and %d keyframes", MaxClips, MaxFrames)
 	}

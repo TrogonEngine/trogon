@@ -92,7 +92,8 @@ type Config struct {
 	// and bridges. NewPlugin copies the layer and all cover intervals.
 	Crossings []worlds.Crossing
 	// StreamProps projects only the props within PhysicsDistance of active
-	// foci. An evicted prop is recreated from the edited network on return.
+	// foci. They stay until every focus is one patch further away. An evicted
+	// prop is recreated from the edited network on return.
 	// Keep this off for props with mutable, unsaved gameplay state.
 	StreamProps bool
 	// Props maps the asset name of a road prop ("tree") to what stands for

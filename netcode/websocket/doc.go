@@ -20,6 +20,10 @@
 // server's key checked, also without TLS. A page that came over https may open
 // only wss addresses, though, so there the HTTP server needs a certificate.
 //
+// A connection is for a session: dial with the endpoint right after opening it.
+// The server closes one that has no session after ten seconds, and sooner when
+// it has no place left for others.
+//
 // WebSocket runs over TCP, which repeats what was lost before it hands over
 // anything newer. After a loss everything waits for about one round trip, so
 // prefer UDP where there is a choice.

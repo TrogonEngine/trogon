@@ -71,8 +71,12 @@ func (v *viewport) land(s *session) error {
 		}
 	}
 	v.lands = kept
+	v.floorGrid(st)
+	return nil
+}
 
-	// The grid is the floor of a scene without ground.
+// floorGrid shows the grid, which is the floor of a scene without ground.
+func (v *viewport) floorGrid(st world.Store) {
 	mesh := cubeMesh
 	if len(v.lands) > 0 || v.hideGrid {
 		mesh = uuid.UUID{}
@@ -80,7 +84,6 @@ func (v *viewport) land(s *session) error {
 	for _, e := range v.grid {
 		st.Get(e, gfx.MeshInstanceComponentID).(*gfx.MeshInstance).Mesh = mesh
 	}
-	return nil
 }
 
 // terrain returns the ground in the viewport. Without a terrain in the scene

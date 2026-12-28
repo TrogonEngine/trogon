@@ -177,6 +177,9 @@ func (p *Plugin) syncBodies() {
 	if len(p.refs) == 0 && len(d.was) == 0 {
 		return
 	}
+	if len(sp.stirs) > 0 {
+		sp.stirTree.rebuild(sp.stirs)
+	}
 	gone := func(w *body) {
 		d.stir = append(d.stir, boundsOf(&w.sh))
 		d.changed = true
@@ -209,14 +212,19 @@ func (p *Plugin) syncBodies() {
 			d.stir = append(d.stir, boundsOf(&w.sh))
 		}
 		// One that was put to sleep stays where it is, wherever it was before.
-		if displaced || b.def != w.def || d.gravity != d.gravityWas || sp.rebuilt != d.rebuilt {
+		if displaced || b.def != w.def || d.gravity != d.gravityWas {
 			b.asleep = false
+		}
+		if b.asleep && len(sp.stirs) > 0 {
+			pad := vec3{ahead, ahead, ahead}
+			sp.cand = sp.stirTree.overlap(sp.stirs, sub(b.sh.lo, pad), add(b.sh.hi, pad), sp.cand[:0])
+			b.asleep = len(sp.cand) == 0
 		}
 	}
 	for ; k < len(d.was); k++ {
 		gone(&d.was[k])
 	}
-	d.gravityWas, d.rebuilt = d.gravity, sp.rebuilt
+	d.gravityWas = d.gravity
 	if sp.loading > 0 {
 		// The step holds the bodies, and the next one no longer sees what
 		// changed before it: the components keep who is to wake. In the

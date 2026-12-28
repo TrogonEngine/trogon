@@ -28,6 +28,8 @@ external compiler, generated policy tables or source rewriting.
   each point's separation for the next velocity pass. Changing a pose
   between these passes would invalidate this reuse. Sleeping piles keep
   the store revision unchanged unless a velocity needs correction.
+  A static collider or a ground deck that changes wakes only the bodies
+  beside where it was or is.
   Wake propagation updates the sleep flags on the sorted bounds. Bounds
   and margins stay fixed during this loop. Contact forces accumulate in
   the post-integration solve and zero restitution skips all rebound passes.

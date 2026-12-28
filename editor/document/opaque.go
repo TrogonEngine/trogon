@@ -2,6 +2,7 @@ package document
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json/jsontext"
 	"fmt"
 	"slices"
@@ -12,10 +13,38 @@ import (
 
 // A level manifest is authored by the game outside the ECS registry.
 // Keep the canonical payload in the same journal as field edits.
+// A payload can be large and an edit of it small, as one stroke on a tile map,
+// so only the parts that differ are kept, with the digests of the whole.
 type opaqueEdit struct {
-	Entity        uuid.UUID
-	Component     string
-	Before, After []byte
+	Entity    uuid.UUID
+	Component string
+	Spans     []span
+	Was, Is   []byte
+}
+
+func newOpaqueEdit(id uuid.UUID, name string, before, after []byte) *opaqueEdit {
+	was, is := sha256.Sum256(before), sha256.Sum256(after)
+	return &opaqueEdit{id, name, spans(before, after), was[:], is[:]}
+}
+
+// reversed is the edit that takes e back.
+func (e *opaqueEdit) reversed() *opaqueEdit {
+	return &opaqueEdit{e.Entity, e.Component, reversed(e.Spans), e.Is, e.Was}
+}
+
+// opaqueAfter is the payload that change makes of what the document holds now.
+func (d *Document) opaqueAfter(change *opaqueEdit) ([]byte, error) {
+	c, err := d.opaque(change.Entity, change.Component)
+	if err != nil {
+		return nil, err
+	}
+	was := sha256.Sum256(c.Raw)
+	after, ok := splice(c.Raw, change.Spans)
+	is := sha256.Sum256(after)
+	if !ok || !bytes.Equal(was[:], change.Was) || !bytes.Equal(is[:], change.Is) || !jsontext.Value(after).IsValid() {
+		return nil, fmt.Errorf("stale or invalid %s", change.Component)
+	}
+	return after, nil
 }
 
 func (d *Document) opaque(id uuid.UUID, name string) (*world.SceneComponent, error) {
@@ -67,7 +96,7 @@ func (d *Document) SetOpaque(label string, id uuid.UUID, name string, data []byt
 	if bytes.Equal(before, after) {
 		return nil
 	}
-	change := &opaqueEdit{id, name, before, after}
+	change := newOpaqueEdit(id, name, before, after)
 	if err := d.applyOpaque(change); err != nil {
 		return err
 	}
@@ -76,15 +105,15 @@ func (d *Document) SetOpaque(label string, id uuid.UUID, name string, data []byt
 }
 
 func (d *Document) applyOpaque(change *opaqueEdit) error {
+	after, err := d.opaqueAfter(change)
+	if err != nil {
+		return err
+	}
 	c, err := d.opaque(change.Entity, change.Component)
 	if err != nil {
 		return err
 	}
-	if !bytes.Equal(c.Raw, change.Before) || !jsontext.Value(change.After).IsValid() {
-		return fmt.Errorf("stale or invalid %s", change.Component)
-	}
-	c.Raw = bytes.Clone(change.After)
+	c.Raw = after
 	d.structural++
-
 	return nil
 }

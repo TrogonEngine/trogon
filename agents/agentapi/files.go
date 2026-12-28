@@ -337,6 +337,7 @@ func (p *Plugin) filesRestore(ctx context.Context, _ *conn, params json.RawMessa
 	}
 	p.assetFiles.Lock()
 	defer p.assetFiles.Unlock()
+	p.assetPages = assetPages{}
 	rows, err := f.Restore(seq, in.Under, maxFilesRestore, in.DryRun)
 	if err != nil {
 		return nil, fileError(err)

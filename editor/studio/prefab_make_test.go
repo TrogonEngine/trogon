@@ -11,7 +11,6 @@ import (
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
-	"github.com/trogonengine/trogon/editor/browser"
 )
 
 func scanned(t *testing.T, s *studio, a *core.App) {
@@ -176,12 +175,18 @@ func TestReplaceWithPrefab(t *testing.T) {
 	s.askPrefab()
 	fillSheet(t, s, "box")
 	scanned(t, s, a)
-	i := slices.IndexFunc(s.assetPanel.index.Items, func(it browser.Item) bool { return it.Path == "assets/box.prefab" })
-	if i < 0 {
-		t.Fatal("no prefab in the list")
-	}
 	s.pick(s.at(two.id), false)
-	s.replaceWithPrefab(s.assetPanel.index.Items[i])
+	until(t, s, a, "prefab in the menu", func() bool {
+		s.replaceMenu(image.Point{})
+		for _, it := range s.menu.body.(*listBox).items {
+			if it.label == "box" && it.note == "Prefab" {
+				s.closeMenu()
+				it.do()
+				return true
+			}
+		}
+		return false
+	})
 	roots := prefabRoots(s)
 	if len(roots) != 2 || !slices.Contains(roots, s.current().id) || s.current().pose.Position != two.pose.Position {
 		t.Fatal(s.status, len(roots), s.current().pose, two.pose)

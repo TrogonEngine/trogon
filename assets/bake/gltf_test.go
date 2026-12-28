@@ -33,7 +33,11 @@ func importBytes(t testing.TB, path string, src []byte, files map[string][]byte)
 		return nil, os.ErrNotExist
 	}
 	in := bake.NewImportContext(path, testGUID, src, nil, assets.Limits{}, read)
-	return in, bake.GLTFImporter{}.Import(context.Background(), in)
+	err := bake.GLTFImporter{}.Import(context.Background(), in)
+	if err == nil {
+		bake.CheckListing(t, bake.GLTFImporter{}, in)
+	}
+	return in, err
 }
 
 // decoded returns the import's outputs decoded, by sub-asset name.

@@ -35,6 +35,13 @@ const (
 	kindVoice // likewise
 )
 
+// IsGreeting reports whether an endpoint sends this datagram to anyone, also to
+// those it has not authorized. A transport can tell by it who has no session:
+// whoever gets anything else has shown an identity that may connect.
+func IsGreeting(b []byte) bool {
+	return len(b) > 0 && b[0] >= kindHello && b[0] <= kindInitiation
+}
+
 const (
 	wireVersion = 1
 

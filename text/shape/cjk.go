@@ -28,9 +28,10 @@ func isCJK(r rune) bool {
 // embedded: CJK fonts are large, and an editor uses the ones the system has
 // (M4a.16).
 func cjkFonts() [][]byte {
+	native, _ := nativeFonts()
 	return findCJKFonts(os.Getenv("TROGON_CJK_FONT"), func(lang string) []string {
 		return append(fontconfigBest(lang), fontconfigList(lang)...)
-	})
+	}, native...)
 }
 
 // fontconfigBest returns the file of the upright sans-serif font that the
@@ -64,7 +65,7 @@ func fontconfigFiles(pattern string) []string {
 	return files
 }
 
-func findCJKFonts(override string, list func(lang string) []string) [][]byte {
+func findCJKFonts(override string, list func(lang string) []string, native ...string) [][]byte {
 	var candidates []string
 	if override != "" {
 		candidates = append(candidates, override)
@@ -74,10 +75,16 @@ func findCJKFonts(override string, list func(lang string) []string) [][]byte {
 			candidates = append(candidates, list(lang)...)
 		}
 	}
+	candidates = append(candidates, native...)
 	var out [][]byte
 	cjkProbes := [...]string{"給水ポンプ水泵", "급수"}
 	covered := make([]bool, len(cjkProbes))
+	seen := make(map[string]bool)
 	for _, path := range candidates {
+		if seen[path] {
+			continue
+		}
+		seen[path] = true
 		ext := strings.ToLower(path[strings.LastIndexByte(path, '.')+1:])
 		if !slices.Contains([]string{"ttf", "otf", "ttc", "otc"}, ext) {
 			continue

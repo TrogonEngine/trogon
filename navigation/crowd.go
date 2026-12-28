@@ -155,6 +155,7 @@ type crowdView struct {
 	bodies []body
 	table  []int32 // spans of cells by hash
 	cells  []spot
+	stirs  []bool  // spans with a body that is not still
 	size   float64 // of a hash cell
 	reach  float64 // the largest radius and speed in the crowd
 	speed  float64
@@ -183,6 +184,7 @@ type body struct {
 	key                   [2]int32
 	arrived, fixed, bound bool // bound has a goal
 	rests, ends           bool // ends is at rest or on the last leg
+	still                 bool // at rest or fixed, without velocity
 }
 
 type plan struct {
@@ -340,6 +342,7 @@ func (c *Crowd) gather(dt float64, agents []Agent) {
 			b.left = b.goal.sub(b.at).len()
 		}
 		b.rests = a.State == Idle || b.arrived
+		b.still = (b.rests || b.fixed) && b.v == Point{}
 		if b.ends = b.rests; !b.rests {
 			b.ahead, b.ends = a.Route.Points[a.Next], a.Next == len(a.Route.Points)-1
 		}
@@ -351,11 +354,15 @@ func (c *Crowd) gather(dt float64, agents []Agent) {
 	slots := 1 << bits.Len(uint(2*n))
 	c.table = slices.Grow(c.table[:0], slots+1)[:slots+1]
 	clear(c.table)
+	c.stirs = slices.Grow(c.stirs[:0], slots)[:slots]
+	clear(c.stirs)
 	c.cells = slices.Grow(c.cells[:0], n)[:n]
 	for i := range c.bodies {
 		b := &c.bodies[i]
 		b.key = c.key(b.at)
-		c.table[c.slot(b.key)]++
+		s := c.slot(b.key)
+		c.table[s]++
+		c.stirs[s] = c.stirs[s] || !b.still
 	}
 	for i := 1; i <= slots; i++ {
 		c.table[i] += c.table[i-1]
@@ -385,6 +392,11 @@ func (c *planner) plan(g *Grid, dt float64, i int32, a *Agent) plan {
 	b := &c.bodies[i]
 	p := plan{next: a.Next, state: a.State, nearest: a.Nearest, stalled: a.Stalled}
 	if b.fixed {
+		return p
+	}
+	// Most of a crowd stands around. An agent at rest that nobody makes give
+	// way stays, as solving for its velocity would find.
+	if b.rests && b.still && !b.strays(a.Nearest) && g.Open(b.at.Cell()) && c.calm(g, dt, i) {
 		return p
 	}
 	c.meet(g, i)
@@ -435,30 +447,76 @@ func (c *planner) plan(g *Grid, dt float64, i int32, a *Agent) plan {
 	return p
 }
 
+// calm reports whether an agent at rest may stay so for all the others that
+// meet could list, without sorting them or looking for walls between.
+func (c *planner) calm(g *Grid, dt float64, i int32) bool {
+	b := &c.bodies[i]
+	far := c.sight(b)
+	lo, hi := c.key(b.at.sub(Point{far, far})), c.key(b.at.add(Point{far, far}))
+	// Those that are still only matter in contact.
+	wide := b.radius + c.reach + skin
+	in, out := c.key(b.at.sub(Point{wide, wide})), c.key(b.at.add(Point{wide, wide}))
+	for z := lo[1]; z <= hi[1]; z++ {
+		for x := lo[0]; x <= hi[0]; x++ {
+			key := [2]int32{x, z}
+			s := c.slot(key)
+			if !c.stirs[s] && (x < in[0] || x > out[0] || z < in[1] || z > out[1]) {
+				continue
+			}
+			for k := c.table[s]; k < c.table[s+1]; k++ {
+				spot := &c.cells[k]
+				if spot.body == i || spot.key != key {
+					continue
+				}
+				gap := spot.at.sub(b.at)
+				d, o := gap.dot(gap), &c.bodies[spot.body]
+				if d >= float64(far*far) || o.still && !b.meets(o, d) {
+					continue
+				}
+				if h, ok := c.bound(g, dt, i, neighbour{d, spot.body}, c.cfg.Horizon); ok && !(h.excess(Point{}) <= 0) {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
 // others bounds the velocity so that an agent keeps clear of those nearby for
 // horizon seconds. It reports whether any of them is in the way.
 func (c *planner) others(g *Grid, dt float64, i int32, want Point, horizon float64) bool {
 	b, crowded := &c.bodies[i], false
 	for _, n := range c.near {
-		o := &c.bodies[n.body]
-		share, v, horizon := .5, o.v, horizon
-		switch {
-		case o.fixed || o.joins(b) && o.leads(b, n.body, i):
-			share = 1
-		case o.joins(b):
-			// The other makes way. A wall may keep it from that, so before
-			// its last leg an agent watches out in time to stop.
-			if b.ends && n.dist2 > float64((b.radius+o.radius)*(b.radius+o.radius)) {
-				continue
-			}
-			horizon = min(horizon, b.halt)
-		case b.rests && !o.rests:
-			share, v = 1, c.push(g, o, b.at)
+		h, ok := c.bound(g, dt, i, n, horizon)
+		if !ok {
+			continue
 		}
+		o := &c.bodies[n.body]
 		crowded = crowded || o.at.sub(b.at).dot(want) > 0 && !o.joins(b)
-		c.planes = append(c.planes, avoid(b.at, b.v, o.at, v, b.radius+o.radius, horizon, dt, share, i < n.body))
+		c.planes = append(c.planes, h)
 	}
 	return crowded
+}
+
+// bound is the bound that one other agent sets. It reports false when that
+// one makes way.
+func (c *planner) bound(g *Grid, dt float64, i int32, n neighbour, horizon float64) (halfPlane, bool) {
+	b, o := &c.bodies[i], &c.bodies[n.body]
+	share, v := .5, o.v
+	switch {
+	case o.fixed || o.joins(b) && o.leads(b, n.body, i):
+		share = 1
+	case o.joins(b):
+		// The other makes way. A wall may keep it from that, so before
+		// its last leg an agent watches out in time to stop.
+		if b.ends && n.dist2 > float64((b.radius+o.radius)*(b.radius+o.radius)) {
+			return halfPlane{}, false
+		}
+		horizon = min(horizon, b.halt)
+	case b.rests && !o.rests:
+		share, v = 1, c.push(g, o, b.at)
+	}
+	return avoid(b.at, b.v, o.at, v, b.radius+o.radius, horizon, dt, share, i < n.body), true
 }
 
 // shove is the share of its top speed at which a mover held up makes agents
@@ -498,10 +556,15 @@ func sidestep(v Point, id uuid.UUID, top float64) Point {
 	return v
 }
 
+// sight is how far away an agent minds others.
+func (c *planner) sight(b *body) float64 {
+	return b.radius + c.reach + float64(c.cfg.Horizon*(b.speed+c.speed))
+}
+
 // meet lists the nearest agents in sight, by distance and then ID.
 func (c *planner) meet(g *Grid, i int32) {
 	b := &c.bodies[i]
-	far := b.radius + c.reach + float64(c.cfg.Horizon*(b.speed+c.speed))
+	far := c.sight(b)
 	lo, hi := c.key(b.at.sub(Point{far, far})), c.key(b.at.add(Point{far, far}))
 	// Everyone nearer than the size of a hash cell is in the cells around
 	// its own. In a dense crowd they are enough. The margin covers the
@@ -629,10 +692,16 @@ const turnIn = .5
 // after it arrived, before it walks back.
 const carried = 4
 
+// strays reports whether an agent that arrived, so far from its goal, was
+// carried off.
+func (b *body) strays(nearest float64) bool {
+	return b.arrived && b.left > nearest+float64(carried*b.radius)
+}
+
 // follow tracks the route and returns the velocity towards it.
 func (c *planner) follow(g *Grid, dt float64, i int32, a *Agent, p *plan) Point {
 	b, points := &c.bodies[i], a.Route.Points
-	if p.state == Arrived && b.left > p.nearest+float64(carried*b.radius) {
+	if b.strays(p.nearest) {
 		p.state, p.nearest, p.stalled = Moving, unknown, 0
 	}
 	if p.state != Moving && p.state != Stuck {
@@ -829,6 +898,12 @@ func (c *planner) packed(b *body) bool {
 		}
 	}
 	return false
+}
+
+// meets reports whether two agents overlap, or could by rounding.
+func (b *body) meets(o *body, dist2 float64) bool {
+	r := b.radius + o.radius
+	return dist2 <= float64(float64(r*r)*(1+1e-9))
 }
 
 // touches reports whether two agents are as good as in contact.

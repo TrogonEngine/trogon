@@ -120,8 +120,14 @@ type Player struct {
 
 // RunWorld serves until ctx is done, then saves, tells the players and returns
 // nil. An error of the game or of the first or last save ends it with that
-// error. One of a save in between is reported to Logf.
+// error. One of a save in between is reported to Logf. The ticks do not wait
+// for the disk: a save is written beside them, and one that is due while the
+// last is still being written comes right after it.
 func RunWorld(ctx context.Context, cfg WorldConfig) error {
+	return runWorld(ctx, cfg, core.WriteFileAtomic)
+}
+
+func runWorld(ctx context.Context, cfg WorldConfig, write func(path string, data []byte) error) error {
 	rate, every := cmp.Or(cfg.TickRate, DefaultTickRate), cmp.Or(cfg.SendEvery, DefaultSendEvery)
 	saveEvery := cmp.Or(cfg.SaveEvery, DefaultSaveEvery)
 	switch {
@@ -219,12 +225,23 @@ func RunWorld(ctx context.Context, cfg WorldConfig) error {
 	timer := time.NewTicker(tick)
 	defer timer.Stop()
 	done, ran, saveAt := 0, 0, saveEvery
+	saver := newSaver()
+	defer saver.wait()
+	var save []byte
+	types := store.Types()
+	flush := func() error {
+		return writeWorld(cfg.SaveFile, cfg.Protocol, types, save, write)
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			logf("server: shutting down")
 			if cfg.SaveFile != "" {
-				if err := saveWorld(cfg.SaveFile, cfg.Protocol, store); err != nil {
+				if err := saver.wait(); err != nil {
+					logf("server: save world: %v", err)
+				}
+				save = appendSave(save[:0], cfg.Protocol, store)
+				if err := flush(); err != nil {
 					return fmt.Errorf("server: save world: %w", err)
 				}
 			}
@@ -249,10 +266,12 @@ func RunWorld(ctx context.Context, cfg WorldConfig) error {
 			}
 			end.Flush(now())
 		}
-		if cfg.SaveFile != "" && now() >= saveAt {
-			if err := saveWorld(cfg.SaveFile, cfg.Protocol, store); err != nil {
-				logf("server: save world: %v", err)
-			}
+		if _, err := saver.poll(); err != nil {
+			logf("server: save world: %v", err)
+		}
+		if cfg.SaveFile != "" && now() >= saveAt && !saver.busy {
+			save = appendSave(save[:0], cfg.Protocol, store)
+			saver.start(flush)
 			saveAt = now() + saveEvery
 		}
 		if advert != nil {
@@ -359,15 +378,28 @@ func (h *worldHost) pass(from *Player, now time.Duration) {
 // CRC-32 of the rest[4], and the world as [world.AppendWorld] writes it.
 const worldMagic = "TROGONW1"
 
-func saveWorld(path, protocol string, store world.Store) error {
-	b := append([]byte(worldMagic), 0, 0)
-	binary.BigEndian.PutUint16(b[len(worldMagic):], uint16(len(protocol)))
+// appendSave appends a save without its checksum. The world must stand still
+// meanwhile.
+func appendSave(b []byte, protocol string, store world.Store) []byte {
+	b = append(b, worldMagic...)
+	b = binary.BigEndian.AppendUint16(b, uint16(len(protocol)))
 	b = append(b, protocol...)
-	sum := len(b)
 	b = append(b, 0, 0, 0, 0)
-	b = world.AppendWorld(b, store, core.SavePersist)
+	return world.AppendWorld(b, store, core.SavePersist)
+}
+
+// writeWorld validates the captured bytes before replacing the last good save.
+// It can run beside the ticks without accessing the live store.
+func writeWorld(path, protocol string, types *world.Types, b []byte, write func(string, []byte) error) error {
+	if len(b) > maxWorldSave {
+		return errors.New("the world exceeds the size limit of a save")
+	}
+	sum := len(worldMagic) + 2 + len(protocol)
+	if err := world.CheckWorld(types, b[sum+4:], core.SavePersist); err != nil {
+		return err
+	}
 	binary.BigEndian.PutUint32(b[sum:], crc32.ChecksumIEEE(b[sum+4:]))
-	return core.WriteFileAtomic(path, b)
+	return write(path, b)
 }
 
 func loadWorld(path, protocol string, store world.Store) (bool, error) {

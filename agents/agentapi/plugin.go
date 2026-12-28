@@ -60,6 +60,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/assets"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 	"github.com/trogonengine/trogon/core/contracts/world"
+	"github.com/trogonengine/trogon/editor/browser"
 	"github.com/trogonengine/trogon/editor/document"
 )
 
@@ -285,6 +286,9 @@ func withDefaults(l agent.Limits) agent.Limits {
 // present.
 type Plugin struct {
 	assetFiles sync.Mutex
+	assetItems browser.Lister          // for catalog, under assetFiles
+	assetPages assetPages              // for assets.list, under assetFiles
+	assetGUIDs browser.Memo[uuid.UUID] // for indexAssets, under assetFiles
 	core.BasePlugin
 	roots       prefabRoots // viewport_grounded.go
 	cfg         Config
@@ -335,6 +339,8 @@ type Plugin struct {
 	reloading  atomic.Bool    // reload.go: an assets.reload is running
 	files      *fileLog       // files.go; nil if the host watches none
 	play       playControl    // play.go; App goroutine only
+	masked     inputMask      // sim.go; App goroutine only
+	steps      []*stepWait    // sim.go: the calls that wait for ticks, in the order they asked; App goroutine only
 	stepsEnd   uint64         // sim.go: the App tick that the ticks asked for by sim.* end at; App goroutine only
 }
 
@@ -409,6 +415,7 @@ func (p *Plugin) Build(app *core.App) error {
 	return app.AddWorldHooks(core.WorldHooks{Owner: p.ID(), Create: p.attachWorld,
 		Destroy: func(w *core.World) error {
 			p.forgetPresence(w.Name())
+			p.unmaskHardware(func(h inputHold) bool { return h.world == w.Name() })
 			return dropForkSim(w)
 		}})
 }

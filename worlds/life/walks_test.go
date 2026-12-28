@@ -53,7 +53,7 @@ func TestWalkCacheOwnership(t *testing.T) {
 	for i := range maxWalks * 2 {
 		town.residentPath(a, procedural.Cell{X: int32(i), Z: town.net.Region.MaxZ + 1})
 	}
-	if len(town.walks.paths) != maxWalks || !slices.Equal(path, town.residentPath(a, b)) {
+	if len(town.walks.paths.held) != maxWalks || !slices.Equal(path, town.residentPath(a, b)) {
 		t.Fatal("eviction changed a live walk or failed to bound entries")
 	}
 }

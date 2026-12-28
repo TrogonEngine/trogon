@@ -128,8 +128,14 @@ func (e *studio) openCamera() {
 		v := &file.Volumes[sel]
 		p.stepper(false, "select", fmt.Sprintf("Volume %d / %d", sel+1, len(file.Volumes)), false, func(n int) { sel = (sel + n + len(file.Volumes)) % len(file.Volumes) })
 		p.act(p.row(false), "add", "Add at camera", true, func() { add(); sel = len(file.Volumes) - 1 })
-		if len(file.Volumes) > 1 {
-			p.act(p.row(false), "remove", "Delete volume", true, func() { file.Volumes = slices.Delete(file.Volumes, sel, sel+1); sel = min(sel, len(file.Volumes)-1) })
+		if n := len(file.Volumes); n > 1 {
+			p.act(p.row(false), "remove", "Delete volume", true, func() {
+				if len(file.Volumes) != n {
+					return // a second click before the next paint
+				}
+				file.Volumes = slices.Delete(file.Volumes, sel, sel+1)
+				sel = min(sel, len(file.Volumes)-1)
+			})
 		}
 		p.number(false, "priority", fmt.Sprintf("Priority %d", v.Priority), true, func(i int) { v.Priority += i },
 			number{name: "Priority", label: "Priority", now: float64(v.Priority), lo: -endless, hi: endless, whole: true, set: func(x float64) error { v.Priority = int(x); return nil }})

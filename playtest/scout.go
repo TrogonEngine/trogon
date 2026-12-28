@@ -18,6 +18,11 @@ type scout struct {
 	left    int  // ticks still to play
 	reached []bool
 	found   []*sighted
+	weights weights // of the cells, for pick
+
+	shut     []trap // the traps when it last looked for them
+	looked   bool
+	lookedAt int // the ticks that were left then
 
 	origin *trail // where to start instead of at Reset
 	free   bool   // walking back costs no ticks
@@ -213,6 +218,7 @@ func (s *scout) note(always bool) {
 			c.saved = g.Snapshot()
 		}
 	}
+	s.weigh()
 }
 
 func (s *scout) extend(input int) {
@@ -236,40 +242,56 @@ func (s *scout) mark() *trail {
 // in the exploration it goes to the places that look like traps and have
 // not been tried enough to tell.
 func (s *scout) pick(late bool) *cell {
-	var from []int32
 	if late {
-		for _, t := range s.traps() {
-			if t.ticks < s.x.Trap {
+		s.lookForTraps()
+		var from []int32
+		sum := int64(0)
+		for _, t := range s.shut {
+			ticks := 0
+			for _, i := range t.cells {
+				ticks += s.cells[i].ticks
+			}
+			if ticks < s.x.Trap {
 				from = append(from, t.cells...)
 			}
 		}
-	}
-	if from == nil {
-		from = make([]int32, len(s.cells))
-		for i := range from {
-			from[i] = int32(i)
+		for _, i := range from {
+			sum += s.weights.of[i]
+		}
+		if from != nil {
+			if sum == 0 {
+				return s.cells[0]
+			}
+			r := s.rng.Int64N(sum)
+			for _, i := range from {
+				if r -= s.weights.of[i]; r < 0 {
+					return s.cells[i]
+				}
+			}
 		}
 	}
-	weight := func(c *cell) int64 {
-		if !c.kept || c.exit {
-			return 0
-		}
-		return max(1, (1<<20)/int64(1+c.visits))
-	}
-	sum := int64(0)
-	for _, i := range from {
-		sum += weight(s.cells[i])
-	}
-	if sum == 0 {
+	if s.weights.sum == 0 {
 		return s.cells[0]
 	}
-	r := s.rng.Int64N(sum)
-	for _, i := range from {
-		if r -= weight(s.cells[i]); r < 0 {
-			return s.cells[i]
-		}
+	return s.cells[s.weights.at(s.rng.Int64N(s.weights.sum))]
+}
+
+// lookForTraps brings shut up to date. That takes longer the more cells there
+// are, so it plays a part of as many ticks in between.
+func (s *scout) lookForTraps() {
+	if s.looked && s.lookedAt-s.left < len(s.cells)/16 {
+		return
 	}
-	return s.cells[0]
+	s.shut, s.looked, s.lookedAt = s.traps(), true, s.left
+}
+
+// weigh sets how often pick returns to the current cell.
+func (s *scout) weigh() {
+	c, w := s.cells[s.at], int64(0)
+	if c.kept && !c.exit {
+		w = max(1, (1<<20)/int64(1+c.visits))
+	}
+	s.weights.set(int(s.at), w)
 }
 
 // back returns to a cell: at once by a snapshot, or else by the inputs

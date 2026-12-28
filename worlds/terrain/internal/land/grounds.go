@@ -37,6 +37,7 @@ type Grounds struct {
 	ids    []uuid.UUID // wanted, sorted
 	cells  []procedural.Cell
 
+	margin  []procedural.Cell // scratch of PlaceProps
 	have    []uuid.UUID
 	added   []uuid.UUID
 	propKey uint64
@@ -92,6 +93,19 @@ func (g *Grounds) Update(sp physics.Space, window *worlds.Window) error {
 	return nil
 }
 
+// cellsAround appends the patches within radius patches of the foci to an
+// empty slice, in row order.
+func cellsAround(dst, foci []procedural.Cell, radius int32) []procedural.Cell {
+	for _, f := range foci {
+		for z := f.Z - radius; z <= f.Z+radius; z++ {
+			for x := f.X - radius; x <= f.X+radius; x++ {
+				dst = append(dst, procedural.Cell{X: x, Z: z})
+			}
+		}
+	}
+	return SortCells(dst)
+}
+
 // Prepare returns the required cells in row order and whether the set
 // needs refreshing. Do not mutate the returned slice.
 func (g *Grounds) Prepare(l *Land, a Around) ([]procedural.Cell, bool) {
@@ -105,14 +119,7 @@ func (g *Grounds) Prepare(l *Land, a Around) ([]procedural.Cell, bool) {
 	if l == nil || a.Radius < 0 {
 		return g.cells, true
 	}
-	for _, f := range foci {
-		for z := f.Z - a.Radius; z <= f.Z+a.Radius; z++ {
-			for x := f.X - a.Radius; x <= f.X+a.Radius; x++ {
-				g.cells = append(g.cells, procedural.Cell{X: x, Z: z})
-			}
-		}
-	}
-	g.cells = SortCells(g.cells)
+	g.cells = cellsAround(g.cells, foci, a.Radius)
 	// Checkpoints retain the marker on the terrain. It must identify
 	// the covered cells independently of focus order and previous ticks.
 	h := fnv.New64a()

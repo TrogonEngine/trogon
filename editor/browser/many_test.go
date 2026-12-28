@@ -4,13 +4,17 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	"errors"
+	"fmt"
 	"image"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/trogonengine/trogon/assets/bake/glbtest"
 	"github.com/trogonengine/trogon/core/contracts/assets"
 )
 
@@ -57,6 +61,68 @@ func TestMoveAll(t *testing.T) {
 			t.Fatal(name, "is not as it was")
 		}
 	}
+}
+
+// Each step of a batch reads only what the last one changed, and still sees
+// the project as it is.
+func TestInspectAgain(t *testing.T) {
+	root, tex, users := linkedProject(t)
+	cube := glbtest.Cube()
+	model, err := Import(t.Context(), root, "cube.glb", cube)
+	linkOK(t, err)
+	inside, _, err := new(inspector).parts(t.Context(), root, model.Path)
+	linkOK(t, err)
+	room := fmt.Sprintf(`{"schema_version":1,"entities":[{"id":"%s","components":{"gfx.mesh_instance":{"mesh":"%s"}}}]}`, assets.NewGUID(), inside[0])
+	linkOK(t, root.WriteFile("room.scene", []byte(room), 0o600))
+	var c inspector
+	same := func(parsed int) {
+		t.Helper()
+		was := c.parsed
+		got, err := c.inspect(t.Context(), root)
+		linkOK(t, err)
+		want, err := Inspect(t.Context(), root)
+		linkOK(t, err)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("got %+v\nwant %+v", got, want)
+		}
+		if n := c.parsed - was; n != parsed {
+			t.Fatalf("parsed %d documents, want %d", n, parsed)
+		}
+	}
+	old := time.Now().Add(-time.Hour)
+	for name := range linksSnapshot(t, root) {
+		linkOK(t, root.Chtimes(name, old, old))
+	}
+	first, err := c.inspect(t.Context(), root)
+	linkOK(t, err)
+	if len(first.Consumers[model.Path]) != 1 || c.parsed == 0 {
+		t.Fatal(first.Broken, c.parsed)
+	}
+	same(0)
+	for _, m := range []struct {
+		Moved
+		parsed int // the file itself if it is a document, and those with its path
+	}{
+		{Moved{tex.Path, "assets/maps/warm.png"}, 0},
+		{Moved{users[0].Path, "assets/maps/coat.material"}, 1},
+		{Moved{"parts/hair_a.gltf", "parts/styles/curly.gltf"}, 3},
+		{Moved{model.Path, "parts/block.glb"}, 2}, // it is also imported
+	} {
+		linkOK(t, c.moveOne(t.Context(), root, m.Moved, nil))
+		same(m.parsed)
+	}
+	// Somebody else can write a file of the same size at the same time.
+	info, err := root.Lstat("room.scene")
+	linkOK(t, err)
+	now := time.Now()
+	linkOK(t, root.Chtimes("room.scene", now, now))
+	same(0)
+	linkOK(t, root.WriteFile("room.scene", []byte(strings.Replace(room, inside[0].String(), tex.ID.String(), 1)), 0o600))
+	linkOK(t, root.Chtimes("room.scene", now, now))
+	if after, err := root.Lstat("room.scene"); err != nil || after.Size() != info.Size() {
+		t.Fatal(err)
+	}
+	same(1)
 }
 
 func TestMoveAllOrNothing(t *testing.T) {

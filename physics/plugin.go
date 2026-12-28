@@ -328,7 +328,7 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	p.steps++
 	sp.visitedWas = sp.visited
 	sp.visited, sp.scanSame = 0, 0
-	sp.changedKeys = sp.changedKeys[:0]
+	sp.changedKeys, sp.stirs = sp.changedKeys[:0], sp.stirs[:0]
 	// No components can be added or removed during this system. Count
 	// the bodies first so that a static world needs no per-entity lookup.
 	s.Each(p.withBodies, p.countBody)
@@ -672,14 +672,36 @@ func (sp *space) updateStaticSlots() bool {
 		return true
 	}
 	for _, i := range sp.changedKeys {
-		sp.keys[i] = sp.scan[sp.order[i]]
-		sp.statics[i] = sp.keys[i]
+		prev, next := &sp.keys[i], &sp.scan[sp.order[i]]
+		if *prev != *next {
+			sp.stir(boundsOf(prev))
+			sp.stir(boundsOf(next))
+		}
+		*prev = *next
+		sp.statics[i] = *next
 	}
 	if bounds {
 		sp.tree.refitChanged(sp.statics, sp.changedKeys)
 	}
-	sp.rebuilt++ // changes to layers and shape data also wake sleeping bodies
+	sp.rebuilt++
 	return true
+}
+
+// stir notes where a static changed, for the bodies that sleep there: also if
+// only its layers did.
+func (sp *space) stir(b span) {
+	if len(sp.d.bodies) > 0 {
+		sp.stirs = append(sp.stirs, shape{lo: b.lo, hi: b.hi})
+	}
+}
+
+// stirChanged notes where the statics of changedIDs are now.
+func (sp *space) stirChanged() {
+	for _, id := range sp.changedIDs {
+		if i, ok := slices.BinarySearchFunc(sp.statics, shape{id: id}, byID); ok {
+			sp.stir(hullOf(sp.statics[i:runEnd(sp.statics, i)]))
+		}
+	}
 }
 
 // syncStaticKeys compares the current scan against the BVH inputs. Usually
@@ -710,21 +732,41 @@ func (sp *space) syncStaticKeys() bool {
 	slices.SortFunc(sp.order, compare)
 	sp.keyAt = slices.Grow(sp.keyAt[:0], len(sp.order))[:len(sp.order)]
 	sp.changedKeys = slices.Grow(sp.changedKeys[:0], len(sp.order)/8)
-	changed := len(sp.keys) != len(sp.order)
-	sp.keys = slices.Grow(sp.keys[:0], len(sp.order))[:len(sp.order)]
+	sp.changedIDs = sp.changedIDs[:0]
+	k := 0
 	for i, slot := range sp.order {
 		sp.keyAt[slot] = i
-		if changed || !sp.keys[i].equal(&sp.scan[slot]) {
-			sp.keys[i] = sp.scan[slot]
-			changed = true
+		now := &sp.scan[slot]
+		for k < len(sp.keys) && compareUUID(sp.keys[k].id, now.id) < 0 {
+			sp.changedIDs = append(sp.changedIDs, sp.keys[k].id)
+			k++
 		}
+		if k == len(sp.keys) || sp.keys[k].id != now.id {
+			sp.changedIDs = append(sp.changedIDs, now.id)
+			continue
+		}
+		if !sp.keys[k].equal(now) {
+			sp.changedIDs = append(sp.changedIDs, now.id)
+		}
+		k++
 	}
-	return changed
+	for ; k < len(sp.keys); k++ {
+		sp.changedIDs = append(sp.changedIDs, sp.keys[k].id)
+	}
+	if len(sp.changedIDs) == 0 {
+		return false
+	}
+	sp.keys = slices.Grow(sp.keys[:0], len(sp.order))[:len(sp.order)]
+	for i, slot := range sp.order {
+		sp.keys[i] = sp.scan[slot]
+	}
+	return true
 }
 
 // statics rebuilds the static shapes and the BVH from sp.keys: each mesh
 // record becomes its triangles, in index order, at its transform.
 func (p *Plugin) statics(sp *space) {
+	sp.stirChanged() // where they were
 	sp.statics = sp.statics[:0]
 	for i := range sp.keys {
 		k := &sp.keys[i]
@@ -735,6 +777,7 @@ func (p *Plugin) statics(sp *space) {
 		sp.statics = p.triangles(sp.statics, k)
 	}
 	sp.addDecks()
+	sp.stirChanged()
 	sp.tree.build(sp.statics)
 	sp.rebuilt++
 }

@@ -106,11 +106,11 @@ func (e *studio) newPartEdit(key partKey) (*partEdit, error) {
 func (e *studio) editableObject(id uuid.UUID) (world.Entity, error) {
 	st := e.store()
 	obj, ok := st.Lookup(id)
-	n, found := e.find(id)
-	if !ok || !found || n.key != "" {
+	i := e.at(id)
+	if !ok || i < 0 || e.nodes[i].key != "" {
 		return obj, errors.New("select scene objects only")
 	}
-	if n.locked { // itself, or something above it
+	if e.nodes[i].locked { // itself, or something above it
 		return obj, errors.New("the selection contains a locked object")
 	}
 	return obj, nil
@@ -376,7 +376,7 @@ func (e *studio) fieldStart(g *fieldGesture) string {
 		}
 		return s
 	case f < swatch:
-		return same(func(n node) string { return laneNumber(e.laneValues(n)[f]) })
+		return same(func(n node) string { return laneNumber(e.laneValues(&n)[f]) })
 	case f == swatch:
 		return same(func(n node) string { return hexOf(n.mesh.Color[0], n.mesh.Color[1], n.mesh.Color[2]) })
 	case f <= alphaChannel:

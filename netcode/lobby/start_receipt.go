@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"strconv"
 	"time"
 
 	"github.com/trogonengine/trogon/netcode"
@@ -22,44 +21,23 @@ const createReceipts = `CREATE TABLE IF NOT EXISTS trogon_lobby_starts (
 	pool TEXT NOT NULL, room TEXT NOT NULL, request TEXT NOT NULL,
 	roster TEXT NOT NULL, expires BIGINT NOT NULL, PRIMARY KEY(pool,room))`
 
-const updatePool = `UPDATE trogon_lobby SET snapshot=$1,revision=revision+1
-	WHERE pool=$2 AND revision=$3`
-
-// Commit both the room removal and its receipt, or neither. Losing the
-// revision race must leave the winning start untouched.
-func (s *sharedDirectory) commitStart(ctx context.Context, rev int64, snapshot string, op operation, roster Roster, now time.Time) (bool, error) {
-	request, err := json.Marshal(op)
+// addReceipt stores the roster of a start in the transaction that removes the
+// room.
+func (s *sharedDirectory) addReceipt(ctx context.Context, tx *sql.Tx, c change) error {
+	request, err := json.Marshal(c.op)
 	if err != nil {
-		return false, err
+		return err
 	}
-	data, err := json.Marshal(roster)
+	data, err := json.Marshal(c.result.Roster)
 	if err != nil {
-		return false, err
+		return err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return false, err
+	if _, err = tx.ExecContext(ctx, `DELETE FROM trogon_lobby_starts WHERE pool=$1 AND expires<=$2`, s.pool, c.now.UnixMilli()); err != nil {
+		return err
 	}
-	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, updatePool, snapshot, s.pool, rev)
-	if err != nil {
-		return false, err
-	}
-	n, err := res.RowsAffected()
-	if err != nil || n != 1 {
-		return false, err
-	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM trogon_lobby_starts WHERE pool=$1 AND expires<=$2`, s.pool, now.UnixMilli()); err != nil {
-		return false, err
-	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO trogon_lobby_starts(pool,room,request,roster,expires) VALUES($1,$2,$3,$4,$5)`, s.pool, strconv.FormatUint(op.ID, 10), string(request), string(data), now.Add(StartRetention).UnixMilli())
-	if err != nil {
-		return false, err
-	}
-	if err = tx.Commit(); err != nil {
-		return false, err
-	}
-	return true, nil
+	_, err = tx.ExecContext(ctx, `INSERT INTO trogon_lobby_starts(pool,room,request,roster,expires) VALUES($1,$2,$3,$4,$5)`,
+		s.pool, roomName(c.op.ID), string(request), string(data), c.now.Add(StartRetention).UnixMilli())
+	return err
 }
 
 // RecoverStart reads the roster of a committed Start after a lost reply.
@@ -81,7 +59,7 @@ func (c *Cluster) RecoverStart(ctx context.Context, q Queue, id uint64, owner, s
 	var data string
 	err = whenUnlocked(ctx, func() error {
 		return s.db.QueryRowContext(ctx, `SELECT roster FROM trogon_lobby_starts
-			WHERE pool=$1 AND room=$2 AND request=$3 AND expires>$4`, s.pool, strconv.FormatUint(id, 10), string(request), s.now().UnixMilli()).Scan(&data)
+			WHERE pool=$1 AND room=$2 AND request=$3 AND expires>$4`, s.pool, roomName(id), string(request), s.now().UnixMilli()).Scan(&data)
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return Roster{}, ErrNoRoom
@@ -127,6 +105,6 @@ func (c *Cluster) ConfirmStart(ctx context.Context, q Queue, id uint64, owner, s
 	if err != nil {
 		return err
 	}
-	_, err = execute(ctx, s.db, `DELETE FROM trogon_lobby_starts WHERE pool=$1 AND room=$2 AND request=$3`, s.pool, strconv.FormatUint(id, 10), string(request))
+	_, err = execute(ctx, s.db, `DELETE FROM trogon_lobby_starts WHERE pool=$1 AND room=$2 AND request=$3`, s.pool, roomName(id), string(request))
 	return err
 }

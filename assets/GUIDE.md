@@ -134,7 +134,8 @@ To write a release `.pak`, prefilter a sky or check loudness from the command li
 With compression set to `auto`, the importer keeps the original mip data
 when the target can sample it, the size fits `max_size` and a compressed
 texture is whole blocks. Otherwise it bakes the top level again, with a
-warning. For example, an Android bake can preserve
+warning. A file with a level count of 0 asks for its mips to be generated,
+so it gets them unless `no_mips` is set. For example, an Android bake can preserve
 ETC2 blocks while a desktop bake can convert the same texture to BC7.
 The importer checks the source size, dimensions and total decoded mip
 bytes before decompressing a level. For Basis Universal, the baker transcodes the top level to

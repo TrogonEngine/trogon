@@ -131,7 +131,7 @@ func compile(catalog *records.Catalog) (*Journal, error) {
 	}
 	ingredients := map[string]Ingredient{}
 	var recipes []records.Entry
-	for _, e := range catalog.List("") {
+	for e := range catalog.Walk("") {
 		v := e.Fields
 		switch e.Kind {
 		case "location":
@@ -143,6 +143,7 @@ func compile(catalog *records.Catalog) (*Journal, error) {
 			}
 		case "dialogue":
 			choices, _ := v["choices"].([]string)
+			choices = slices.Clone(choices)
 			seen := map[string]bool{}
 			for _, id := range choices {
 				if seen[id] {
@@ -176,7 +177,7 @@ func compile(catalog *records.Catalog) (*Journal, error) {
 			if v["manual"] == true {
 				j.manual[e.ID] = true
 			}
-			j.quests = append(j.quests, Quest{e.ID, v["title"].(string), v["giver"].(string), v["reward"].(string), v["route"].([]string)})
+			j.quests = append(j.quests, Quest{e.ID, v["title"].(string), v["giver"].(string), v["reward"].(string), slices.Clone(v["route"].([]string))})
 		}
 	}
 	for _, e := range recipes {

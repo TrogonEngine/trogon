@@ -5,12 +5,14 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/trogonengine/trogon/core"
 	"github.com/trogonengine/trogon/core/contracts/platform"
 	"github.com/trogonengine/trogon/mods/manager"
+	"github.com/trogonengine/trogon/mods/records"
 	"github.com/trogonengine/trogon/mods/scripting"
 )
 
@@ -21,7 +23,8 @@ func TestMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer m.Shutdown(nil)
-	m.key(platform.KeyF1)
+	key := func(k platform.Key) { m.key(k); m.settle() }
+	key(platform.KeyF1)
 	if !m.Visible || m.paint() == nil || len(m.items) != 0 {
 		t.Fatal("empty menu")
 	}
@@ -37,12 +40,12 @@ func TestMenu(t *testing.T) {
 			}
 		}
 	}
-	m.key(platform.KeyR)
+	key(platform.KeyR)
 	if len(m.items) != 8 {
 		t.Fatal(m.items)
 	}
 	for range 10 {
-		m.key(platform.KeyDown)
+		key(platform.KeyDown)
 	}
 	if m.top != 2 || m.selected != 7 {
 		t.Fatalf("end: %d/%d", m.top, m.selected)
@@ -52,26 +55,27 @@ func TestMenu(t *testing.T) {
 		t.Fatal("wrong row after scroll")
 	}
 	m.pointer(image.Pt(640, 330), true)
+	m.settle()
 	if !m.items[3].Disabled {
 		t.Fatal("click failed")
 	}
-	m.key(platform.KeyEnter)
-	m.key(platform.KeyPageUp)
+	key(platform.KeyEnter)
+	key(platform.KeyPageUp)
 	if m.items[2].ID != "item3" || m.selected != 2 || m.items[2].Disabled {
 		t.Fatal(m.items)
 	}
-	m.key(platform.KeyEscape)
+	key(platform.KeyEscape)
 	if m.Visible {
 		t.Fatal("failed to close")
 	}
-	m.key(platform.KeyF1)
+	key(platform.KeyF1)
 	if m.items[2].ID != "item3" {
 		t.Fatal("order did not persist")
 	}
 	if err := os.WriteFile(filepath.Join(o.Dir, "loadout.json"), []byte("{"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	m.key(platform.KeyR)
+	key(platform.KeyR)
 	if !m.failed || m.paint() == nil || len(m.items) != 0 {
 		t.Fatal("invalid loadout kept stale results")
 	}
@@ -172,6 +176,7 @@ func TestPausedClock(t *testing.T) {
 			if err := app.FrameUpdate(20 * time.Millisecond); err != nil {
 				t.Fatal(err)
 			}
+			m.settle()
 		}
 	}
 	tap := func(k platform.Key) {
@@ -209,4 +214,99 @@ func TestPausedClock(t *testing.T) {
 	expect("running again", true, 2)
 	tap(platform.KeyDown)
 	expect("running, arrow", true, 3)
+}
+
+// The frames go on while a look at the mods takes long, and what the player
+// does meanwhile is done afterwards, in order.
+func TestSlowMods(t *testing.T) {
+	var gate atomic.Pointer[chan struct{}]
+	var ended atomic.Int32
+	o := manager.Options{Dir: t.TempDir(), API: scripting.API{"start": {}}, Content: &records.Definition{Schema: records.Schema{"item": {"name": {Type: records.Text}}}}}
+	o.ValidateContent = func(*records.Catalog) error {
+		if g := gate.Load(); g != nil {
+			select {
+			case <-*g:
+			case <-time.After(10 * time.Second):
+			}
+		}
+		ended.Add(1)
+		return nil
+	}
+	for i := range 4 {
+		dir := filepath.Join(o.Dir, fmt.Sprintf("item%d", i))
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for file, s := range map[string]string{"mod.json": fmt.Sprintf(`{"id":"item%d"}`, i), "game.tmod": "func start(){}"} {
+			if err := os.WriteFile(filepath.Join(dir, file), []byte(s), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	m := New(surface{}, o)
+	app := core.NewApp(drawing{}, m)
+	if err := app.Start(); err != nil {
+		t.Fatal(err)
+	}
+	stopped := false
+	defer func() {
+		if !stopped {
+			_ = app.Shutdown()
+		}
+	}()
+	tap := func(keys ...platform.Key) {
+		t.Helper()
+		for _, k := range keys {
+			for _, kind := range []core.InputKind{core.InputPress, core.InputRelease} {
+				if !app.Input().Push(core.InputEvent{Kind: kind, Device: core.DeviceKeyboard, Code: k}) {
+					t.Fatal("refused a key")
+				}
+			}
+		}
+		if err := app.FrameUpdate(20 * time.Millisecond); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shut := make(chan struct{})
+	gate.Store(&shut)
+	before := ended.Load()
+	tap(platform.KeyF1)
+	if ended.Load() != before {
+		t.Fatal("the frame waited for the mods")
+	}
+	if !m.Visible || !m.loading || m.panel == nil {
+		t.Fatal("no menu while the mods are read")
+	}
+	tap(platform.KeyEscape)
+	if m.Visible {
+		t.Fatal("the menu does not close while the mods are read")
+	}
+	tap(platform.KeyF1)
+	tap(platform.KeyPageDown, platform.KeyPageDown, platform.KeyEnter)
+	close(shut)
+	for range 4 { // the first look, and one after each change
+		m.settle()
+		tap()
+	}
+	if m.loading || len(m.queued) != 0 || m.failed || m.message == "" {
+		t.Fatalf("loading %t, %d inputs wait, message %q", m.loading, len(m.queued), m.message)
+	}
+	// Item 0 went down twice and is off.
+	if m.selected != 2 || m.items[2].ID != "item0" || !m.items[2].Disabled {
+		t.Fatalf("row %d of %+v", m.selected, m.items)
+	}
+	// A change under way as the game ends is still written.
+	tap(platform.KeyEnter)
+	stopped = true
+	if err := app.Shutdown(); err != nil {
+		t.Fatal(err)
+	}
+	next, err := manager.Open(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer next.Close()
+	if c := next.List()[2]; c.ID != "item0" || c.Disabled {
+		t.Errorf("the last change is lost: %+v", c)
+	}
 }

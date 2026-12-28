@@ -25,6 +25,10 @@ go test -v ./null -run '^TestOfflineLoopAcrossPartialCallbacks$'
 
 Create a mixer with `mixer.New(format, voiceLimit)`. Send it the commands of `github.com/trogonengine/trogon/core/contracts/audio` from one goroutine, and call `Render` from one audio callback.
 
+A voice line lowers music by up to 6 dB. The mixer uses the loudest voice after distance and door attenuation. Below a gain of 0.01 the music stays at full level. At 0.25 or above the full reduction applies. The gain changes over 5 ms on attack and 200 ms on release.
+
+Pausing fades playing sounds out over 5 ms and then holds their positions. Resuming fades them back in. If all 128 sound slots are occupied, a higher priority sound can replace a silent virtual voice with lower priority.
+
 For deterministic playback, pass `m.Render` to `null.Device.Start` and advance the device by an exact number of frames.
 
 For device playback, use `mixer.Output` with `gogpu.New()` from the `gogpu` subpackage. `Output.SetRate` moves a running game to another device rate. Voices, filters, compressors and limiters carry on; echoes and reverb tails in flight are lost, and on headphones the far ear drops out for under a millisecond.

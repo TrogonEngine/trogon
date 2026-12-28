@@ -269,7 +269,9 @@ Press **F5** again to stop. The scene, its journal and the recovery session stay
 
 The buttons beside **Play** change the speed (full, half, quarter) and hide the panels. **Ctrl+Shift+R** starts again. **View → Icons and grid in Play** brings the editor's marks back. **Watch values** in the command search shows up to eight values of the scene while it runs.
 
-In the Go preview the running game has the keyboard. Pause it with the button in the top bar. While it is paused, **Space** and **.** work too.
+The Go preview plays the scenes as they were last saved. The status bar says so when there are unsaved edits. Turn on **Save before Play** to save them first.
+
+In the Go preview the running game has the keyboard. Pause it with the button in the top bar. While it is paused, **Space** and **.** work too. A frame may take as long as it needs, for example to load a level or while the game stands at a breakpoint. After three seconds the status bar says that the game is busy; Stop ends it.
 
 #### Problems and log
 
@@ -394,7 +396,7 @@ In **Settings → Saving & recovery**, choose how often to save. The default is 
 
 ### Go back to an older version of a file
 
-**File history** in the Studio menu shows every file that was added, edited or deleted in the project, by Studio or by any other program. It is off until you press **Keep file history** there, because it starts with a copy of the project.
+**File history** in the Studio menu shows every file that was added, edited or deleted in the project, by Studio or by any other program. It is off until you press **Keep file history** there, because it starts with a copy of the project. The list shows the newest 2,000 changes, and a search goes through all that are kept.
 
 - Click a change to see all versions of that file, and a version to compare it with the file as it is now. **Go back to this version** restores only that file.
 - The arrow at the end of a row rolls everything back to before that change. Studio first lists the files that go back, come back or are deleted.

@@ -58,7 +58,8 @@ no decoder is rejected as a unit.
 - **Windowed controls.** Add `menu.New(win, options)` from
   `github.com/trogonengine/trogon/mods/menu` to a windowed app with the render
   plugin. The F1 overlay saves keyboard and mouse changes for the next launch.
-  It also works while the clock is paused.
+  It also works while the clock is paused. The game runs on while the menu
+  reads the mods, and the keys pressed meanwhile count afterwards.
   Provide the same options to the CLI via `options.Command(os.Stdout, args...)`,
   where args starts with `list`, `install`, `verify`, `enable`, `disable`, `order`,
   `reset`, `profile`, `schema`, `records`, `refs`, `conflicts` or `fingerprint`. See [authoring](AUTHORING.md)

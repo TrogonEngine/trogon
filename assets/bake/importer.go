@@ -17,7 +17,8 @@ import (
 // library (§11): cmd/assetbake and the editor call the same importers
 // in-process. An importer must be deterministic: the same source,
 // settings and dependencies give the same bytes on every machine (bake
-// with scalar code only, rule W9), so a CI double-bake can compare bytes.
+// with scalar code only, rule W9), so a CI double-bake can compare bytes. A
+// [Baker] imports several sources at the same time.
 type Importer interface {
 	// Name identifies the importer in .meta files and the bake cache key.
 	Name() string

@@ -28,7 +28,7 @@ import (
 )
 
 const (
-	historyListed   = 2000    // changes in the list
+	historyListed   = 2000    // rows in the list; a search goes through all changes
 	historyRollback = 1000    // files in one step
 	historyText     = 1 << 20 // bytes of a file that is compared line by line
 )
@@ -42,8 +42,7 @@ type fileHistory struct {
 	on    bool
 	ready bool // the first copy is complete
 	err   error
-	rows  []filehistory.Record // newest first
-	more  bool                 // there are older ones
+	rows  []filehistory.Record // all that the log has, newest first
 	since time.Time
 	busy  bool // a rollback runs
 	// What undoes the last rollback, while nothing else has changed.
@@ -94,6 +93,12 @@ func (e *studio) keepFiles() {
 	}
 }
 
+// allChanges lists what the log has, newest first. A search needs all of it.
+func allChanges(l *filehistory.Log) ([]filehistory.Record, time.Time, error) {
+	rows, _, since, err := l.Before(math.MaxUint64, "", math.MaxInt)
+	return rows, since, err
+}
+
 func followFiles(ctx context.Context, g *core.TaskGroup, root string, log *slog.Logger, ops <-chan func(*filehistory.Log), post func(func(*fileHistory))) (err error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -106,11 +111,11 @@ func followFiles(ctx context.Context, g *core.TaskGroup, root string, log *slog.
 	}
 	defer func() { err = errors.Join(err, l.Close()) }()
 	tell := func() {
-		rows, next, since, err := l.Before(math.MaxUint64, "", historyListed)
+		rows, since, err := allChanges(l)
 		if err != nil {
 			return // the log is closed, or ops finds out
 		}
-		post(func(h *fileHistory) { h.ready, h.rows, h.more, h.since = true, rows, next != 0, since })
+		post(func(h *fileHistory) { h.ready, h.rows, h.since = true, rows, since })
 	}
 	listed := make(chan struct{})
 	broken := make(chan error, 2)
@@ -222,10 +227,14 @@ func (e *studio) showFileHistory() {
 			s.foot = []popupItem{{action{icon: "undo", label: "Undo the rollback"}, func() { e.rollBack(h.undo, h.undoIn, true) }}}
 		}
 		var rows []sheetRow
-		day := ""
+		day, listed := "", 0
 		for _, r := range h.rows {
 			if strings.HasSuffix(r.Path, ".meta") || !matches(query, r.Path) {
 				continue
+			}
+			if listed++; listed > historyListed {
+				rows = append(rows, sheetRow{icon: "more-options", label: "Older changes are kept but not listed", dim: true})
+				break
 			}
 			if d := dayOf(r.Time, time.Now()); d != day {
 				day = d
@@ -239,11 +248,11 @@ func (e *studio) showFileHistory() {
 				do:   func() { e.showVersions(r.Path) },
 				side: &popupItem{action{icon: "undo", label: "Roll everything back to before"}, func() { e.planRollback(r) }}})
 		}
-		if len(rows) == 0 {
+		switch {
+		case len(rows) == 0 && query != "":
+			return []sheetRow{{icon: "check", label: "No changes of a file with this name", dim: true}}
+		case len(rows) == 0:
 			return []sheetRow{{icon: "check", label: "No changes yet", dim: true}}
-		}
-		if h.more && query == "" {
-			rows = append(rows, sheetRow{icon: "more-options", label: "Older changes are kept but not listed", dim: true})
 		}
 		return rows
 	}

@@ -31,3 +31,38 @@ func TestAtlasHeadroom(t *testing.T) {
 		t.Fatal("expected atomic budget rejection", err)
 	}
 }
+
+type materialProbe struct {
+	gfx.Renderer
+	desc gfx.MaterialDesc
+}
+
+func (*materialProbe) UploadTexture(*gfx.TextureData) (gfx.TextureID, error) { return 1, nil }
+
+func (r *materialProbe) CreateMaterial(d *gfx.MaterialDesc) (gfx.MaterialID, error) {
+	r.desc = *d
+	return 1, nil
+}
+
+func TestPackedRoughnessKeepsFlatNormals(t *testing.T) {
+	base := texture("colour", 8, gfx.FormatRGBA8UnormSRGB)
+	detail := texture("detail", 8, gfx.FormatRGBA8Unorm)
+	for _, normal := range []*gfx.TextureData{nil, &detail} {
+		cache, err := FromMaterial(&base, normal, &detail, 4, 2, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var r materialProbe
+		if _, err := cache.BindPBR(&r, gfx.MaterialDesc{Params: gfx.MaterialParams{NormalScale: 2}}); err != nil {
+			t.Fatal(err)
+		}
+		scale := r.desc.Params.NormalScale
+		if normal != nil {
+			if scale != 2 {
+				t.Errorf("authored normal scale changed to %g", scale)
+			}
+		} else if scale == 0 || scale/255 > 1e-8 {
+			t.Errorf("the packed neutral byte 128 tilts a flat surface at scale %g", scale)
+		}
+	}
+}
