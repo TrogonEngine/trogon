@@ -31,7 +31,8 @@ import (
 // of the project's assets folder. Files of Blender and other programs there
 // are converted first, and all of them again when they change on disk.
 type library struct {
-	*assets.MemSource // Studio's shapes
+	initialBake       sync.Once // include unreferenced files in the first diagnostics snapshot
+	*assets.MemSource           // Studio's shapes
 	baker             *bake.Baker
 	tools             *link.Link
 	log               *slog.Logger

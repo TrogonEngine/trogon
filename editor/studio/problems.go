@@ -623,6 +623,10 @@ func (e *studio) checkAssets() {
 	}
 	post := e.view.w.App().Post
 	if err := l.group.Go("problems", func(ctx context.Context) error {
+		// Opening a library only scans source names. Bake unused files once
+		// here, off the app thread. Later changes go through the watcher.
+		// Diagnostics below reports each failure on its own row.
+		l.initialBake.Do(func() { _ = l.baker.BakeAll(ctx) })
 		diags, found := l.baker.Diagnostics(), l.baker.Problems()
 		if ctx.Err() != nil {
 			return nil
