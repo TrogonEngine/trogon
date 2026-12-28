@@ -283,17 +283,23 @@ func (d *Directory) Advance(elapsed time.Duration) int {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	for key := range d.leases {
+		d.leases[key] -= elapsed
+	}
+	return d.expire()
+}
+
+// expire frees the seats without time left and returns how many.
+func (d *Directory) expire() int {
 	before := len(d.leases)
 	for _, r := range d.rooms {
 		n := len(r.Members)
 		r.Members = slices.DeleteFunc(r.Members, func(m Member) bool {
-			left := d.leases[m.Key] - elapsed
-			if left <= 0 {
-				delete(d.leases, m.Key)
-				return true
+			if d.leases[m.Key] > 0 {
+				return false
 			}
-			d.leases[m.Key] = left
-			return false
+			delete(d.leases, m.Key)
+			return true
 		})
 		if len(r.Members) != n {
 			d.changed(r)
