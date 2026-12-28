@@ -85,14 +85,18 @@ func (r *Renderer) wallRegion(p *gfx.FramePacket, base dynamicgi.Region, eye mgl
 // when cameras exchange slots. Keep authored bounds for indoor scenes.
 func (r *Renderer) giRegions(p *gfx.FramePacket, c GIConfig, dst []dynamicgi.Region) []dynamicgi.Region {
 	dst = dst[:0]
+	g := &r.autoGI
+	next := g.nextCenters[:0]
 	for i := 0; i < max(len(p.Views), 1); i++ {
 		q := *p
 		if len(q.Views) > 0 {
 			q.Views = p.Views[i : i+1]
 		}
-		v := giGrid(&q, c.Quality)
+		center := giCenter(&q, c.Quality, g.centers)
+		next = append(next, center)
+		v := giGrid(&q, c.Quality, center)
 		box := dynamicgi.Region{Min: v.Min, Max: v.Max, Res: v.Res}
-		center := v.Min.Add(v.Max).Mul(.5)
+		center = v.Min.Add(v.Max).Mul(.5)
 		if c.RefineWalls {
 			eye := center
 			if p.Environment.Irradiance != nil && len(q.Views) > 0 && q.Views[0].View.Det() != 0 {
@@ -116,6 +120,7 @@ func (r *Renderer) giRegions(p *gfx.FramePacket, c GIConfig, dst []dynamicgi.Reg
 			}
 		}
 	}
+	g.centers, g.nextCenters = next, g.centers
 	slices.SortFunc(dst, func(a, b dynamicgi.Region) int {
 		if x := cmp.Compare(giSpacing(a), giSpacing(b)); x != 0 {
 			return x

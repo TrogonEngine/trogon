@@ -1074,6 +1074,7 @@ type rayTraceGroup struct {
 	id              gfx.BindGroupID
 	sceneGen, giGen uint64
 	depth, velocity gfx.TextureID
+	refl            gfx.TextureID
 	lights          gfx.BufferID
 }
 
@@ -1096,22 +1097,23 @@ func (r *Renderer) rayGroup(t *viewTargets, slots *[2]rayTraceGroup, out gfx.Buf
 	if velocity == 0 {
 		velocity = r.shared.whiteLinear
 	}
+	refl := pick(t.priorRefl, t.rtRefl)
 	slot := &slots[prev]
-	if slot.id != 0 && slot.velocity == velocity && slot.sceneGen == s.gen && slot.giGen == r.gi.gen && slot.depth == depth && slot.lights == t.lb.lights {
+	if slot.id != 0 && slot.velocity == velocity && slot.refl == refl && slot.sceneGen == s.gen && slot.giGen == r.gi.gen && slot.depth == depth && slot.lights == t.lb.lights {
 		return slot.id, nil
 	}
 	probes, err := r.giBuffer()
 	if err != nil {
 		return 0, err
 	}
-	b := rtComputeBindings{RtNeural: pick(r.neural.atlas, r.shared.whiteLinear), RtVelocity: velocity, CloudShadeMap: r.cloudShade(), RtPreviousHdr: t.hdr, RtPreviousDepth: depth, RtPreviousRefl: t.rtRefl, RtLights: t.lb.lights, GiProbes: probes, RtCoverage: s.coverage.buffer, RtDepth: t.depth, BlasNodes: s.blasNodes, BlasTris: s.blasTris, TlasNodes: s.tlasNodes,
+	b := rtComputeBindings{RtNeural: pick(r.neural.atlas, r.shared.whiteLinear), RtVelocity: velocity, CloudShadeMap: r.cloudShade(), RtPreviousHdr: t.hdr, RtPreviousDepth: depth, RtPreviousRefl: refl, RtLights: t.lb.lights, GiProbes: probes, RtCoverage: s.coverage.buffer, RtDepth: t.depth, BlasNodes: s.blasNodes, BlasTris: s.blasTris, TlasNodes: s.tlasNodes,
 		RtInstances: s.instances, RtOut: out, RtIrradiance: env, RtSampler: r.shared.clampSampler}
 	g, err := r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "rt.trace", Layout: r.lay.rtCompute, Entries: b.entries()})
 	if err != nil {
 		return 0, err
 	}
 	r.Defer(slot.id.Resource())
-	*slot = rayTraceGroup{id: g, velocity: velocity, sceneGen: s.gen, giGen: r.gi.gen, depth: depth, lights: t.lb.lights}
+	*slot = rayTraceGroup{id: g, velocity: velocity, sceneGen: s.gen, giGen: r.gi.gen, depth: depth, refl: refl, lights: t.lb.lights}
 	return g, nil
 }
 

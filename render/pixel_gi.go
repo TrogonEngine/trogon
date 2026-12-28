@@ -24,6 +24,11 @@ const (
 	// pixelGIFrames is how long the light accumulates (PG_FRAMES), and how
 	// many frames an unchanged view keeps drawing.
 	pixelGIFrames = 32
+	// pixelGISpare is how many frames unneeded layers stay, so that a glass
+	// effect that comes and goes does not make new targets each time.
+	pixelGISpare = 120
+	// pixelGICarryWords is what a workgroup of pixel_gi_carry_compute.wgsl copies.
+	pixelGICarryWords = 64 * 64
 )
 
 // pixelGIPipelines are shared by every view. A native trace pipeline goes
@@ -31,8 +36,11 @@ const (
 type pixelGIPipelines struct {
 	trace  [2]gfx.PipelineID // portable, native
 	filter [5]gfx.PipelineID // cs_accumulate, then the smoothing passes
-	failed bool
-	warned bool
+	// carry takes the light into a buffer for another number of layers.
+	carry       gfx.PipelineID
+	carryLayout gfx.BindGroupLayoutID
+	failed      bool
+	warned      bool
 }
 
 // pixelGITargets is a view's working memory and history.
@@ -41,7 +49,8 @@ type pixelGITargets struct {
 	trace           [2]rayTraceGroup
 	filter, resolve gfx.BindGroupID
 	on              bool
-	layers          uint32
+	layers, spare   uint32
+	carry           gfx.BufferID // the buffer before, whose light this frame copies
 	flip            uint32
 	last, next      pixelGICamera
 	pose            temporalCamera
@@ -101,16 +110,17 @@ func (r *Renderer) pixelGILayers(t *viewTargets) uint32 {
 			break
 		}
 	}
-	l := &r.limits
-	for count > 0 {
-		if pixelGIBlendBytes(t.bw, t.bh, count) <= min(l.MaxBufferSize, l.MaxStorageBufferBindingSize) &&
-			uint64(t.bh)*uint64(pixelGIBands+count) <= l.MaxTextureDimension2D &&
-			uint64(1+count) <= l.MaxComputeWorkgroupsPerDimension {
-			break
-		}
+	for count > 0 && !r.pixelGIFits(t, count) {
 		count--
 	}
 	return count
+}
+
+func (r *Renderer) pixelGIFits(t *viewTargets, layers uint32) bool {
+	l := &r.limits
+	return pixelGIBlendBytes(t.bw, t.bh, layers) <= min(l.MaxBufferSize, l.MaxStorageBufferBindingSize) &&
+		uint64(t.bh)*uint64(pixelGIBands+layers) <= l.MaxTextureDimension2D &&
+		uint64(1+layers) <= l.MaxComputeWorkgroupsPerDimension
 }
 
 func (r *Renderer) checkPixelGI(t *viewTargets) error {
@@ -193,9 +203,10 @@ func (r *Renderer) buildPixelGI() error {
 }
 
 func (p *pixelGIPipelines) free(r *Renderer) {
-	for _, id := range append(p.trace[:], p.filter[:]...) {
+	for _, id := range append(append(p.trace[:], p.filter[:]...), p.carry) {
 		r.Defer(id.Resource())
 	}
+	r.Defer(p.carryLayout.Resource())
 	*p = pixelGIPipelines{}
 }
 
@@ -203,7 +214,10 @@ func (p *pixelGIPipelines) free(r *Renderer) {
 // uniform is filled. A failure leaves the usual ambient light.
 func (r *Renderer) preparePixelGI(t *viewTargets, i int) error {
 	g := &t.indirect
-	g.on = false
+	g.on, t.priorRefl = false, 0
+	if g.carry != 0 {
+		g.carry, g.last = 0, pixelGICamera{} // the last frame never copied it
+	}
 	if !r.cfg.PixelGI || !r.rt.on || t.path.mode == gfx.TracedFull || r.pixelGI.failed {
 		if g.buf == 0 {
 			return nil
@@ -223,9 +237,14 @@ func (r *Renderer) preparePixelGI(t *viewTargets, i int) error {
 		r.log.Error("render: per-pixel indirect light is off", "err", err)
 		return nil
 	}
-	if want := r.pixelGILayers(t); want != g.layers {
-		g.free(r)
-		g.layers = want
+	want := r.pixelGILayers(t)
+	if want < g.layers && g.spare < pixelGISpare && r.pixelGIFits(t, g.layers) {
+		g.spare++
+	} else {
+		g.spare = 0
+		if want != g.layers {
+			g.relayer(r, want)
+		}
 	}
 	if g.buf == 0 {
 		if err := r.pixelGITargets(t, fmt.Sprintf("view%d", i)); err != nil {
@@ -275,17 +294,67 @@ func (r *Renderer) reflectionTarget(t *viewTargets, label string, bands uint32) 
 	for _, res := range []gfx.Resource{t.rtRefl.Resource(), t.litGroup.Resource(), t.rtTrace[0].id.Resource(), t.rtTrace[1].id.Resource()} {
 		r.Defer(res)
 	}
+	t.priorRefl = t.rtRefl
 	t.rtRefl, t.litGroup, t.transparentGroup = tex, group, 0
 	t.rtTrace = [2]rayTraceGroup{}
 	return nil
 }
 
-func (g *pixelGITargets) free(r *Renderer) {
+// relayer drops the targets and keeps the history: the opaque light, and the
+// layers' that stay, do not depend on how many layers there are.
+func (g *pixelGITargets) relayer(r *Renderer, layers uint32) {
+	g.freeTargets(r)
+	g.carry, g.layers = g.buf, layers
+	g.trace, g.filter, g.resolve, g.buf = [2]rayTraceGroup{}, 0, 0, 0
+}
+
+// freeTargets lets go of them once the frame that is made now is done.
+func (g *pixelGITargets) freeTargets(r *Renderer) {
 	for _, id := range []gfx.BindGroupID{g.trace[0].id, g.trace[1].id, g.filter, g.resolve} {
 		r.Defer(id.Resource())
 	}
 	r.Defer(g.buf.Resource())
+}
+
+func (g *pixelGITargets) free(r *Renderer) {
+	g.freeTargets(r)
 	*g = pixelGITargets{}
+}
+
+// encodeCarry copies the light from the buffer before.
+func (g *pixelGITargets) encodeCarry(c *gfx.CommandList, r *Renderer, t *viewTargets) error {
+	p, layout := &r.pixelGI, layoutPixelGiCarryCompute()
+	var err error
+	if p.carryLayout == 0 {
+		if p.carryLayout, err = r.dev.CreateBindGroupLayout(&layout); err != nil {
+			return err
+		}
+	}
+	if p.carry == 0 {
+		sh, err := r.rayProgram("pixel_gi_carry_compute.wgsl", false, false)
+		if err != nil {
+			return err
+		}
+		defer r.Defer(sh.Resource())
+		if p.carry, err = r.dev.CreateComputePipeline(&gfx.ComputePipelineDesc{Label: "pixel_gi.carry", Shader: sh,
+			Entry: "main", BindGroupLayouts: []gfx.BindGroupLayoutID{p.carryLayout}}); err != nil {
+			return err
+		}
+	}
+	b := pixelGiCarryComputeBindings{PgBefore: g.carry, PgAfter: g.buf}
+	group, err := r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "pixel_gi.carry", Layout: p.carryLayout, Entries: b.entries()})
+	if err != nil {
+		return err
+	}
+	r.Defer(group.Resource())
+	words := (pixelGIBlendBytes(t.bw, t.bh, g.layers) - pixelGIHeader) / 4
+	c.BeginCompute()
+	c.SetPipeline(p.carry)
+	c.SetBindGroup(0, group)
+	c.Dispatch(uint32((words+pixelGICarryWords-1)/pixelGICarryWords), 1, 1)
+	c.EndPass()
+	g.carry = 0
+	return nil
 }
 
 // upload writes the header for this frame, whose uniform is filled.
@@ -396,6 +465,11 @@ func (g *pixelGITargets) encode(ctx *gfx.PassContext, r *Renderer, t *viewTarget
 		return err
 	}
 	c := ctx.Cmds
+	if g.carry != 0 {
+		if err := g.encodeCarry(c, r, t); err != nil {
+			return err
+		}
+	}
 	x, y := ((t.w+1)/2+7)/8, ((t.h+1)/2+7)/8
 	c.BeginCompute()
 	pipe := r.pixelGI.trace[0]

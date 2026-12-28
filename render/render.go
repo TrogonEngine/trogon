@@ -1439,9 +1439,10 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 		defer func() { p.Environment.Irradiance = original }()
 		if e := r.updateAutomaticGI(p); e != nil {
 			p.Environment.Irradiance = original
-			if !errors.Is(e, gfx.ErrUnsupported) {
+			if errors.Is(e, gfx.ErrDeviceLost) {
 				return fmt.Errorf("render: dynamic GI: %w", e)
 			}
+			// Whether a scene can be drawn must not hang on this setting.
 			if !r.autoGI.warned {
 				r.log.Warn("render: dynamic GI unavailable, using packet lighting", "err", e)
 				r.autoGI.warned = true

@@ -5074,6 +5074,31 @@ func (r *pathResolvePassBindings) entries() []gfx.BindGroupEntry {
 	}
 }
 
+// groupPixelGiCarryCompute is the bind group pixel_gi_carry_compute.wgsl declares its bindings in.
+const groupPixelGiCarryCompute = 0
+
+// layoutPixelGiCarryCompute is the layout of the bindings declared in pixel_gi_carry_compute.wgsl.
+func layoutPixelGiCarryCompute() gfx.BindGroupLayoutDesc {
+	return gfx.BindGroupLayoutDesc{Label: "pixel_gi_carry_compute", Entries: []gfx.BindingLayout{
+		{Binding: 0, Visibility: gfx.StageCompute, Type: gfx.BindingReadOnlyStorageBuffer},
+		{Binding: 1, Visibility: gfx.StageCompute, Type: gfx.BindingStorageBuffer},
+	}}
+}
+
+// pixelGiCarryComputeBindings are the resources of the bindings declared in pixel_gi_carry_compute.wgsl.
+type pixelGiCarryComputeBindings struct {
+	PgBefore gfx.BufferID // @binding(0) pg_before: array<u32, 0>
+	PgAfter  gfx.BufferID // @binding(1) pg_after: array<u32, 0>
+}
+
+// entries returns the bind-group entries, in binding order.
+func (r *pixelGiCarryComputeBindings) entries() []gfx.BindGroupEntry {
+	return []gfx.BindGroupEntry{
+		{Binding: 0, Buffer: r.PgBefore, Size: 0},
+		{Binding: 1, Buffer: r.PgAfter, Size: 0},
+	}
+}
+
 // groupPixelGiCompute is the bind group pixel_gi_compute.wgsl declares its bindings in.
 const groupPixelGiCompute = 1
 

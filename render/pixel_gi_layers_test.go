@@ -114,3 +114,48 @@ func TestPixelGILayers(t *testing.T) {
 		t.Fatal("wrong reduced layers")
 	}
 }
+
+// Glass that comes and goes, here behind the camera, leaves the light that
+// the opaque scene has gathered alone.
+func TestPixelGIKeepsLightWithNewLayers(t *testing.T) {
+	s := newIndirectStage(t, 160, 120, Config{NoBackgroundPrewarm: true, AntiAliasing: AAOff, PixelGI: true})
+	indirectRoom(s)
+	glass, err := s.r.CreateMaterial(&gfx.MaterialDesc{Alpha: gfx.AlphaBlend, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, .3}, Roughness: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	room := slices.Clone(s.p.Instances)
+	ref := s.settle(96)
+	gap := func() float32 {
+		var d, sum float32
+		for i, c := range s.settle(1) {
+			d, sum = d+c.Sub(ref[i]).Len(), sum+ref[i].Len()
+		}
+		return d / sum
+	}
+	steady := max(gap(), gap(), gap())
+	view := &s.r.views[0].indirect
+	pane := room[0]
+	pane.Material = glass
+	for _, count := range []int{1, 3, 0} {
+		s.p.Instances = slices.Clone(room)
+		for k := range count {
+			pane.Transform = mgl32.Translate3D(float32(k), 0, 30).Mul4(mgl32.Scale3D(.1, .1, .1))
+			s.p.Instances = append(s.p.Instances, pane)
+		}
+		if count == 0 {
+			view.spare = pixelGISpare // the wait is over
+		}
+		if e := max(gap(), gap()); e > 2*steady+.005 || int(view.layers) != count {
+			t.Errorf("%d panes, %d layers: error %.4f, was %.4f", count, view.layers, e, steady)
+		}
+	}
+	pane.Transform = mgl32.Translate3D(0, 0, 30)
+	s.p.Instances = append(slices.Clone(room), pane)
+	s.settle(1)
+	s.p.Instances = room
+	buf := view.buf
+	if s.settle(1); view.buf != buf || view.layers != 1 {
+		t.Error("made new targets when the pane went away for a moment")
+	}
+}

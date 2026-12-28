@@ -296,8 +296,9 @@ To see a document, run `go run ./examples/materialx file.mtlx` in the SDK.
 
 Meshes keep a second UV set (`TEXCOORD_1`) and vertex colours (`COLOR_0`), and
 textures remember which UV set they use. Vertex colours multiply the base
-colour. A vertex keeps its four largest skin
-influences: extra `JOINTS_1`/`WEIGHTS_1` sets are read, and the import warns
+colour. Dynamic GI also uses the UV set and vertex colours for bounced light.
+A vertex keeps its four largest skin influences. The importer reads extra
+`JOINTS_1`/`WEIGHTS_1` sets and warns
 when it drops a non-zero weight.
 
 | Extension | What the import does |
