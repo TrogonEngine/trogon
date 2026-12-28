@@ -52,6 +52,14 @@ func TestZoomTowardsPointer(t *testing.T) {
 		if s.view.distance >= 9 || s.view.focus.Sub(n.pose.Position).Len() >= n.pose.Position.Len() {
 			t.Fatal("did not come closer", s.view.distance, s.view.focus)
 		}
+		// A touchpad turns by a part of a notch in each event.
+		far := s.view.distance
+		if s.scrollView(at, -.5); s.view.distance != far {
+			t.Fatal("half a notch moved the camera")
+		}
+		if s.scrollView(at, -.5); s.view.distance >= far {
+			t.Fatal("two halves did not come closer")
+		}
 		// The empty sky or far floor does not make it leap.
 		s.view.focus, s.view.distance = vec{}, 9
 		s.scrollView(r.Min.Add(image.Pt(3, 3)), -1)

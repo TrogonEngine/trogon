@@ -22,6 +22,8 @@ type Players struct {
 type seat struct {
 	actions *ActionMap
 	devices DeviceSet
+	last    int  // the controller used last, or 0 for the keyboard and mouse
+	touched bool // the touch screen was used last, which counts as the mouse
 }
 
 // NewPlayers returns n players without devices. Each gets an action map from
@@ -66,8 +68,14 @@ func (p *Players) Assign(player int, d DeviceSet) error {
 			return fmt.Errorf("players: player %d already has one of the devices", i)
 		}
 	}
-	p.seats[player].devices = d
-	p.seats[player].actions.hear(d, p.in)
+	s := &p.seats[player]
+	s.devices = d
+	s.actions.hear(d, p.in)
+	if p.in != nil && d.Has(lastDevice(int(p.in.last))) {
+		s.last, s.touched = int(p.in.last), p.in.touching
+	} else if !d.Has(lastDevice(s.last)) {
+		s.last, s.touched = 0, false
+	}
 	return nil
 }
 
@@ -80,11 +88,23 @@ func (p *Players) Step(in *InputSnapshot, capture InputCapture) []ActionSnapshot
 		p.snaps[i] = s.actions.Step(in, capture)
 	}
 	for _, ev := range in.Events() {
-		if ev.Kind != InputDisconnect {
+		used, gone := ev.used(), ev.Kind == InputDisconnect
+		if !used && !gone {
 			continue
 		}
-		for i, s := range p.seats {
-			if s.devices.Has(ev.from()) && !slices.Contains(p.lost, i) {
+		for i := range p.seats {
+			s := &p.seats[i]
+			if !s.devices.Has(ev.from()) {
+				continue
+			}
+			if used {
+				s.last, s.touched = ev.from().Pad(), ev.Device == DeviceTouch
+				continue
+			}
+			if s.last == ev.pad()+1 {
+				s.last, s.touched = 0, false
+			}
+			if !slices.Contains(p.lost, i) {
 				p.lost = append(p.lost, i)
 			}
 		}
@@ -129,17 +149,27 @@ func (p *Players) Joining() []DeviceSet {
 	return out
 }
 
-// LastUsed is [InputSnapshot.LastUsed] for one player.
+// lastDevice returns the device that a last of a seat or a snapshot stands for.
+func lastDevice(last int) DeviceSet {
+	if last == 0 {
+		return KeyboardMouse
+	}
+	return PadDevice(last)
+}
+
+// LastUsed is [InputSnapshot.LastUsed] for one player and their devices. A
+// player with controllers only who used none yet gets the first of them.
 func (p *Players) LastUsed(player int) (InputDevice, PadFamily) {
-	d := p.seats[player].devices
-	pad := d.Pad()
-	if p.in == nil || pad == 0 {
-		return DeviceKeyboard, PadXbox
+	s := &p.seats[player]
+	pad := s.last
+	if pad == 0 && !s.devices.Has(KeyboardMouse) {
+		pad = s.devices.Pad()
 	}
-	if last := int(p.in.last); last != 0 && d.Has(PadDevice(last)) {
-		pad = last
-	} else if d.Has(KeyboardMouse) {
-		return DeviceKeyboard, PadXbox
+	switch {
+	case p.in != nil && pad != 0:
+		return DeviceGamepad, p.in.pads[pad-1].family
+	case s.touched:
+		return DeviceTouch, PadXbox
 	}
-	return DeviceGamepad, p.in.pads[pad-1].family
+	return DeviceKeyboard, PadXbox
 }

@@ -1,6 +1,7 @@
 package window
 
 import (
+	"runtime"
 	"sync"
 	"time"
 
@@ -94,12 +95,20 @@ func (p *Plugin) bindEvents(es gpucontext.EventSource, in *core.Input) *windowIn
 	}
 	es.OnMousePress(button(core.InputPress))
 	es.OnMouseRelease(button(core.InputRelease))
-	es.OnScroll(func(dx, dy float64) {
+	scroll := func(ev gpucontext.ScrollEvent) {
 		p.eventThread()
-		push(core.InputEvent{Kind: core.InputScroll, Device: core.DeviceMouse, X: float32(dx), Y: float32(dy)})
-	})
-	es.OnFocus(func(focused bool) {
-		p.eventThread()
+		k := scrollLines(ev.DeltaMode)
+		push(core.InputEvent{Kind: core.InputScroll, Device: core.DeviceMouse, X: float32(ev.DeltaX * k), Y: float32(ev.DeltaY * k)})
+	}
+	if ses, ok := es.(gpucontext.ScrollEventSource); ok {
+		ses.OnScrollEvent(scroll)
+	} else {
+		es.OnScroll(func(dx, dy float64) {
+			scroll(gpucontext.ScrollEvent{DeltaX: dx, DeltaY: dy, DeltaMode: gpucontext.ScrollDeltaLine})
+		})
+	}
+	w.focus = func(focused bool) {
+		w.heard = true
 		tracker.focus(focused)
 		var x float32
 		if focused {
@@ -112,7 +121,8 @@ func (p *Plugin) bindEvents(es gpucontext.EventSource, in *core.Input) *windowIn
 			p.touch.release()
 		}
 		p.pads.setFocus(focused)
-	})
+	}
+	es.OnFocus(func(focused bool) { p.eventThread(); w.focus(focused) })
 	return w
 }
 
@@ -123,6 +133,22 @@ type windowInput struct {
 	in      *core.Input
 	mu      sync.Mutex // window callbacks and the update thread
 	pending []core.InputEvent
+
+	// Main thread only.
+	focus func(on bool)
+	heard bool // the window has spoken about the focus
+}
+
+// focusWait is how long after its first image a window may still get the
+// focus: a compositor gives it only to a window that shows something.
+const focusWait = 500 * time.Millisecond
+
+// opened tells the game when a window that has been open for a while never had
+// the focus. No event says so, and a new [core.Input] counts as focused.
+func (w *windowInput) opened(focused bool, open time.Duration) {
+	if !w.heard && !focused && open >= focusWait {
+		w.focus(false)
+	}
 }
 
 func (w *windowInput) push(ev core.InputEvent) {
@@ -326,6 +352,21 @@ func (p *Plugin) eventThread() {
 			s.EventsOffUpdateThread++
 		}
 	})
+}
+
+// scrollLines returns how many lines one unit of a scroll event is. Pixels
+// count by what one notch of a wheel, a line, moves on the same platform: a
+// browser reports the wheel in pixels too, about 100 for a notch.
+func scrollLines(mode gpucontext.ScrollDeltaMode) float64 {
+	switch {
+	case mode == gpucontext.ScrollDeltaLine:
+		return 1
+	case mode == gpucontext.ScrollDeltaPage:
+		return 20
+	case runtime.GOOS == "js":
+		return 1. / 100
+	}
+	return 1. / 15
 }
 
 // lockedMotion is the relative motion of a pointer event while the pointer

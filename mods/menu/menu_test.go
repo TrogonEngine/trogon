@@ -143,6 +143,13 @@ func TestClickAfterScroll(t *testing.T) {
 		}
 		frame()
 	}
+	m.selected, m.top = 0, 0
+	for i := range 4 { // a touchpad
+		frame(core.InputEvent{Kind: core.InputScroll, Device: core.DeviceMouse, Y: -.25})
+		if want := i / 3; m.selected != want {
+			t.Errorf("row %d after %d quarters of a notch, want %d", m.selected, i+1, want)
+		}
+	}
 }
 
 // The menu works the same while the game is paused, and does not see the

@@ -1,12 +1,16 @@
 package window
 
-import "sync"
+import (
+	"sync"
+
+	gogpu "github.com/trogonengine/platform"
+)
 
 // maxDrops is how many drops wait for TakeFileDrops; older ones are lost.
 const maxDrops = 64
 
 // FileDrop is a set of files the user dragged from the OS onto the window,
-// at X, Y in logical units, the units of pointer events.
+// at X, Y in physical pixels, as in [core.InputPointer].
 type FileDrop struct {
 	Paths []string
 	X, Y  float32
@@ -71,12 +75,30 @@ func (d *fileDrops) dragging() (FileDrop, bool) {
 	return d.drag, d.over
 }
 
-// bindDrops routes gogpu's OS file drag events into p.drops.
-func (p *Plugin) bindDrops() {
-	p.gp.OnDragEnter(p.drops.enter)
-	p.gp.OnDragMove(p.drops.move)
-	p.gp.OnDragLeave(p.drops.leave)
-	p.gp.OnDragDrop(p.drops.drop)
+type dropHost interface {
+	OnDragEnter(func(paths []string, x, y float64)) *gogpu.App
+	OnDragMove(func(x, y float64)) *gogpu.App
+	OnDragLeave(func()) *gogpu.App
+	OnDragDrop(func(paths []string, x, y float64)) *gogpu.App
+	ScaleFactor() float64
+}
+
+// bindDrops routes gogpu's OS file drag events, whose places are in logical
+// units, into p.drops.
+func (p *Plugin) bindDrops(host dropHost) {
+	host.OnDragEnter(func(paths []string, x, y float64) {
+		k := host.ScaleFactor()
+		p.drops.enter(paths, x*k, y*k)
+	})
+	host.OnDragMove(func(x, y float64) {
+		k := host.ScaleFactor()
+		p.drops.move(x*k, y*k)
+	})
+	host.OnDragLeave(p.drops.leave)
+	host.OnDragDrop(func(paths []string, x, y float64) {
+		k := host.ScaleFactor()
+		p.drops.drop(paths, x*k, y*k)
+	})
 }
 
 // TakeFileDrops returns the files dropped on the window since the last

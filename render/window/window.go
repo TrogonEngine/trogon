@@ -479,6 +479,14 @@ func (p *Plugin) syncPointerWith(host cursorHost, on bool) {
 	}
 }
 
+// noticeLock sees a lock that was granted after the request, as a browser
+// does, so that the game need not ask again.
+func (p *Plugin) noticeLock(host cursorHost) {
+	if p.pointerMode.Load() == cursorFallback {
+		p.syncPointerWith(host, true)
+	}
+}
+
 // Close implements [platform.Window].
 func (p *Plugin) Close() { p.gp.Close() }
 
@@ -642,6 +650,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 		started  atomic.Bool
 		begun    atomic.Bool // the App started at some point in this run
 		last     time.Time
+		shown    time.Time // when the window first showed something
 	)
 	fail := func(err error) {
 		errMu.Lock()
@@ -674,7 +683,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 		}
 	}()
 	input := p.bindInput(app.Input())
-	p.bindDrops()
+	p.bindDrops(p.gp)
 	p.bindGamepads(app.Input())
 	p.gp.OnSuspended(func() { p.suspended.Store(true) })
 	p.gp.OnResumed(func() { p.suspended.Store(false) })
@@ -690,6 +699,7 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 		p.pads.setFocus(p.gp.HasFocus())
 		p.pads.show(p.cfg.TouchPad)
 		p.pads.flush()
+		p.noticeLock(p.gp)
 		if onClose != nil && p.gp.PrimaryWindow() != nil {
 			p.gp.PrimaryWindow().SetOnClose(onClose)
 			onClose = nil
@@ -715,6 +725,9 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 		// gogpu presents after OnDraw returns. The blocking render loop
 		// has completed by this callback, before our own frame limiter.
 		if p.drew.Load() {
+			if shown.IsZero() {
+				shown = now
+			}
 			acquired := time.Unix(0, p.acquired.Load())
 			drawnAt := time.Unix(0, p.lastDraw.Load())
 			p.count(func(s *Stats) {
@@ -733,6 +746,9 @@ func (p *Plugin) run(ctx context.Context, app *core.App) (fallBack, err error) {
 			if fps > 0 && !useRAF {
 				limit = core.NewFrameLimiter(time.Second / time.Duration(fps))
 			}
+		}
+		if !shown.IsZero() {
+			input.opened(p.gp.HasFocus(), now.Sub(shown))
 		}
 		limitBeforePresent = limit != nil && p.limitAtDraw(first)
 		if limit != nil && !limitBeforePresent {

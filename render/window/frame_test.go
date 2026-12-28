@@ -339,6 +339,58 @@ func TestDrawFrameAfterMissedScene(t *testing.T) {
 	})
 }
 
+// The same holds for the panels and overlays. A missing image is no error: it
+// happens while a window changes its size.
+func TestOverlayAfterMissedScene(t *testing.T) {
+	r, p := headless(t), New(Config{})
+	img := fill(red, image.Rect(0, 0, frameSize, frameSize))
+	drawHalf(t, r, p, func() {
+		p.asked = true
+		for _, draw := range []func(*image.RGBA) error{p.DrawOverlay, p.DrawPanel, p.DrawPrompt} {
+			if err := draw(img); err != nil {
+				t.Error(err)
+			}
+		}
+		if p.gotImage {
+			t.Error("the frame shows the overlay without the scene")
+		}
+	})
+
+	// A surface that has a size but no image, as after its loss.
+	var dc *gogpu.Context
+	if _, err := r.RenderToImage(1, 1, func(c *gogpu.Context) { dc = c }); err != nil {
+		t.Fatal(err)
+	}
+	surface := reflect.ValueOf(dc).Elem().FieldByName("surface")
+	if surface.IsNil() {
+		surface = reflect.ValueOf(r).Elem().FieldByName("primary")
+	}
+	for _, name := range []string{"width", "height"} {
+		*(*uint32)(surface.Elem().FieldByName(name).Addr().UnsafePointer()) = frameSize
+	}
+	p.beginDraw(dc)
+	if err := p.DrawOverlay(img); err != nil {
+		t.Errorf("no image: %v", err)
+	}
+	if !p.asked || p.gotImage {
+		t.Errorf("no image: asked %v, gotImage %v", p.asked, p.gotImage)
+	}
+}
+
+// An overlay in a frame without a scene is over black.
+func TestOverlayWithoutScene(t *testing.T) {
+	r, p := headless(t), New(Config{})
+	img := drawHalf(t, r, p, func() {
+		if err := p.DrawOverlay(fill(red, image.Rect(0, 0, 8, frameSize))); err != nil {
+			t.Error(err)
+		}
+		if !p.asked || !p.gotImage || p.acquired.Load() == 0 {
+			t.Errorf("asked %v, gotImage %v, acquired %d", p.asked, p.gotImage, p.acquired.Load())
+		}
+	})
+	wantHalves(t, img, red, black)
+}
+
 func TestCheckFrameFormat(t *testing.T) {
 	if err := checkFrameFormat(gputypes.TextureFormatBGRA8Unorm); err != nil {
 		t.Error(err)
