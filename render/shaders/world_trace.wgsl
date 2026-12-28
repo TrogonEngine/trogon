@@ -74,11 +74,17 @@ fn world_intersect(base:u32,origin:vec3<f32>,dir:vec3<f32>,limit:f32,shadow:bool
                 var uv=vec4<f32>(0.0);
                 if e.w>0.0 {
                     let start=base+u32(e.w);
+                    if maps.x<0.0 {
+                        // No tile holds this cutout. The first row has a
+                        // mask of 8x8 cells in place of the base UV.
+                        let cell=vec2<u32>(vec2<f32>(u,w)*7.999);
+                        if ((ltc_table[start][cell.y/4u]>>(8u*(cell.y%4u)+cell.x))&1u)==0u {continue;}
+                    }
                     uv=bitcast<vec4<f32>>(ltc_table[start])*(1.0-u-w)
                         +bitcast<vec4<f32>>(ltc_table[start+1u])*u
                         +bitcast<vec4<f32>>(ltc_table[start+2u])*w;
                 }
-                let albedo=world_map(maps.x,uv.xy,maps.w>0.0);
+                let albedo=world_map(max(maps.x,0.0),uv.xy,maps.w>0.0);
                 if albedo.a*maps.z<tint.w {continue;}
                 var color=tint.rgb*albedo.rgb;
                 if !shadow {

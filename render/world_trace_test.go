@@ -4,9 +4,11 @@ import (
 	"math"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/shapes"
 )
 
@@ -108,15 +110,192 @@ func TestVulkanLiquidWorldMaterials(t *testing.T) {
 	}
 	// More than the entire shared tree can hold, with the nearest sign
 	// and its blocker at opposite ends of the submission list.
-	far := board(s.mesh(shapes.SphereMesh(100, 100)), s.unlit(mgl32.Vec4{0, 0, 0, 1}), 0)
+	far := board(s.mesh(shapes.SphereMesh(200, 200)), s.unlit(mgl32.Vec4{0, 0, 0, 1}), 0)
 	far.Transform = mgl32.Translate3D(80, 0, -1)
 	s.p.Instances = append(s.p.Instances, far)
 	a := measure()
 	slices.Reverse(s.p.Instances)
 	b := measure()
-	t.Log("overflow before and after reversing", len(s.r.worldTrace.faces), a, b)
-	if len(s.r.worldTrace.faces) != worldFaces || a != b || a != flip {
+	stats := s.r.WorldTraceStats()
+	t.Log("overflow before and after reversing", stats, a, b)
+	if stats.Faces != worldFaces || stats.Omitted == 0 || a != b || a != flip {
 		t.Error("submission order changed the reflection")
+	}
+}
+
+func TestWorldMask(t *testing.T) {
+	uv := [3]mgl32.Vec2{{0, 0}, {1, 0}, {0, 1}}
+	half := rayAlpha{2, 1, []byte{0, 255}}
+	if got := worldMask(half, uv, false, .5, 1); got != 0xf0f0f0f0f0f0f0f0 {
+		t.Fatalf("mask %016x", got)
+	}
+	if got := worldMask(half, uv, false, .5, .25); got != 0 {
+		t.Fatalf("opacity below the cutoff: %016x", got)
+	}
+	// One period further, a repeated picture is the same and a clamped one
+	// continues its last column.
+	for i := range uv {
+		uv[i][0]++
+	}
+	if a, b := worldMask(half, uv, false, .5, 1), worldMask(half, uv, true, .5, 1); a != 0xf0f0f0f0f0f0f0f0 || b != ^uint64(0) {
+		t.Fatalf("repeated %016x, clamped %016x", a, b)
+	}
+}
+
+// More pictures than tiles leave the last cutout with a coarse mask.
+func TestVulkanLiquidWorldMask(t *testing.T) {
+	s := liquidFireStage(t)
+	quad := s.mesh(boardMesh())
+	for i := range worldMaps {
+		tex, err := s.r.UploadTexture(&gfx.TextureData{Label: "speck", Width: 1, Height: 1, Format: gfx.FormatRGBA8Unorm, Mips: [][]byte{{byte(i), 0, 0, 255}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		mat, err := s.r.CreateMaterial(&gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 1, 1, 1}, Roughness: 1}, Textures: gfx.MaterialTextures{BaseColor: tex}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		speck := board(quad, mat, 0)
+		speck.Transform = mgl32.Translate3D(50, float32(i), 0).Mul4(mgl32.Scale3D(.01, .01, .01))
+		s.p.Instances = append(s.p.Instances, speck)
+	}
+	lamp := board(quad, s.unlit(mgl32.Vec4{16, 16, 16, 1}), 0)
+	lamp.Transform = mgl32.Translate3D(0, 2.65, -3.5).Mul4(mgl32.Scale3D(1.35, .62, 1))
+	near := board(quad, s.mirrorPattern(true), 0)
+	near.Transform = mgl32.Translate3D(0, 2.38, -3.2).Mul4(mgl32.Scale3D(1.45, .85, 1))
+	s.p.Instances = append(s.p.Instances, lamp, near)
+	measure := func() (energy [2]float32) {
+		s.p.Revision++
+		for i, c := range s.settle(3) {
+			if i >= 64*20 {
+				energy[i%64/32] += c[0]
+			}
+		}
+		return
+	}
+	masked := measure()
+	if n := len(s.r.worldTrace.maps); n != worldMaps {
+		t.Fatal("tiles", n)
+	}
+	s.p.Instances[worldMaps+1].Transform[0] *= -1
+	flipped := measure()
+	s.p.Instances = s.p.Instances[:worldMaps+1]
+	open := measure()
+	t.Log("mask, flipped, none", masked, flipped, open)
+	if masked[0] > .2*open[0] || masked[1] < .8*open[1] || flipped[1] > .2*open[1] || flipped[0] < .8*open[0] {
+		t.Error("wrong coarse coverage")
+	}
+}
+
+// The tree of what stands still outlives everything else that happens.
+func TestVulkanWorldTraceRest(t *testing.T) {
+	s := liquidFireStage(t)
+	quad, ball := s.mesh(boardMesh()), s.mesh(shapes.SphereMesh(24, 24))
+	wall := board(quad, s.unlit(mgl32.Vec4{0, 0, 16, 1}), 0)
+	wall.Transform = mgl32.Translate3D(0, 2.65, -3.9).Mul4(mgl32.Scale3D(1.35, .62, 1))
+	mover := board(ball, s.unlit(mgl32.Vec4{16, 0, 0, 1}), 0)
+	place := func(x float32) {
+		s.p.Instances[1].Transform = mgl32.Translate3D(x, 2.65, -3.2).Mul4(mgl32.Scale3D(.4, .4, .4))
+	}
+	s.p.Instances = []gfx.Instance{wall, mover, wall}
+	s.p.Instances[2].Transform[13]++
+	place(-.6)
+	draw := func() []mgl32.Vec3 { s.p.Revision++; return s.settle(1) }
+	fresh := func() []mgl32.Vec3 {
+		s.r.worldTrace.ready = false
+		for i := range s.r.worldTrace.parts {
+			s.r.worldTrace.parts[i].rest = math.MaxUint8
+		}
+		return draw()
+	}
+	s.settle(3)
+	draw()
+	all := s.r.WorldTraceStats().Faces
+	check := func(what string, want int) {
+		t.Helper()
+		got := s.r.WorldTraceStats()
+		if got.Rebuilt != want || got.Faces != all || got.Omitted != 0 {
+			t.Errorf("%s: %+v, want %d sorted", what, got, want)
+		}
+		kept := draw()
+		if b := fresh(); !slices.Equal(kept, b) {
+			t.Errorf("%s: the kept table shows another picture", what)
+		}
+	}
+	draw()
+	check("nothing moved", 0)
+	place(0)
+	draw()
+	check("first move", all)
+	place(.2)
+	draw()
+	place(.6)
+	draw()
+	check("moving", all-4)
+	draw()
+	s.p.Instances[0].Color = mgl32.Vec4{0, 1, 0, 1}
+	draw()
+	check("colour at rest", 0)
+	place(.5)
+	draw()
+	s.p.Instances[1].Color = mgl32.Vec4{1, 1, 0, 1}
+	draw()
+	check("colour of the moving part", 0)
+	s.p.Sun.Direction = mgl32.Vec3{0, -.6, -.8}
+	s.p.Sun.Color = mgl32.Vec3{1, 1, 1}
+	draw()
+	check("sun", 0)
+	// After a rest it returns to the others with the next change.
+	place(.1)
+	for range worldRests + 5 {
+		draw()
+	}
+	s.p.Instances = s.p.Instances[:2]
+	draw()
+	all -= 2
+	check("one part less", all)
+}
+
+func BenchmarkWorldTrace(b *testing.B) {
+	r, dev := newRenderer(b, null.Config{}, Config{})
+	defer closeAll(b, r, dev)
+	s := &r.worldTrace
+	id, err := r.CreateMesh(shapes.SphereMesh(50, 50))
+	if err != nil {
+		b.Fatal(err)
+	}
+	old := r.shared.ltc
+	defer func() { r.shared.ltc = old }()
+	if r.shared.ltc, err = r.dev.CreateBuffer(&gfx.BufferDesc{Label: "table", Size: 16 * worldRows, Usage: gfx.BufferStorage | gfx.BufferCopyDst}); err != nil {
+		b.Fatal(err)
+	}
+	defer r.Defer(r.shared.ltc.Resource())
+	for len(r.rt.meshes) == 0 {
+		r.collectBVHs()
+		time.Sleep(time.Millisecond)
+	}
+	p := &gfx.FramePacket{}
+	for i := range 13 {
+		p.Instances = append(p.Instances, gfx.Instance{Mesh: id, Transform: mgl32.Translate3D(float32(i)*3, 0, 0), Color: mgl32.Vec4{1, 1, 1, 1}})
+	}
+	for _, mode := range []string{"still", "sun", "one moves", "all"} {
+		b.Run(mode, func(b *testing.B) {
+			for i := range b.N {
+				switch mode {
+				case "sun":
+					p.Sun.Color[0] = float32(i)
+				case "one moves":
+					p.Instances[3].Transform[13] = float32(i%100) * .01
+				case "all":
+					s.ready = false
+				}
+				if err := s.update(r, p); err != nil {
+					b.Fatal(err)
+				}
+				s.ready = true
+			}
+			b.ReportMetric(float64(s.stats.Faces), "faces")
+		})
 	}
 }
 

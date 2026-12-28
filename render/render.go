@@ -1717,7 +1717,7 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 			return fmt.Errorf("render: ray material textures: %w", err)
 		}
 	}
-	if err := r.rt.coverage.tiles.encodeJobs(r, r.shared.ltc, r.worldTrace.maps); err != nil {
+	if err := r.rt.coverage.tiles.encodeJobs(r, r.shared.ltc, r.worldTrace.jobs()); err != nil {
 		return fmt.Errorf("render: liquid and fire textures: %w", err)
 	}
 	r.casters.data = r.casters.data[:0]
