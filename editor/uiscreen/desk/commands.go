@@ -124,7 +124,8 @@ func (d *Desk) Duplicate() error {
 	})
 }
 
-// nudgeCopy keeps a copy from hiding what it was made from.
+// nudgeCopy keeps a copy from hiding what it was made from, at every size of
+// the screen.
 func (d *Desk) nudgeCopy(f *screen.File, n, c *screen.Node) {
 	const by = 16
 	ax, ay := d.anchorSide(f, n)
@@ -134,7 +135,14 @@ func (d *Desk) nudgeCopy(f *screen.File, n, c *screen.Node) {
 		} else {
 			side = 1
 		}
-		d.put(c, prop, screen.NumberValue(d.value(n, prop).Num()+float64(by*side)))
+		c.Set(prop, screen.NumberValue(c.Get(prop).Num()+float64(by*side)))
+		for _, it := range c.Items {
+			if it.When != nil {
+				if x := ownItem(it.When.Values, prop); x != nil {
+					x.Value = screen.NumberValue(x.Value.Num() + float64(by*side))
+				}
+			}
+		}
 	}
 	move("x", ax)
 	move("y", ay)

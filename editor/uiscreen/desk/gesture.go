@@ -319,8 +319,10 @@ func (d *Desk) moveInto(g *gesture, l *landing) error {
 				k := slices.Index(all, n)
 				clearPlace(n)
 				by := g.rects[k].Min.Sub(g.rects[0].Min)
-				d.put(n, "x", screen.NumberValue(float64(snap(l.spot.X+by.X))))
-				d.put(n, "y", screen.NumberValue(float64(snap(l.spot.Y+by.Y))))
+				// The new container is there at every size of the screen, and
+				// so is the place in it, also if changes are for one size.
+				n.Set("x", screen.NumberValue(float64(snap(l.spot.X+by.X))))
+				n.Set("y", screen.NumberValue(float64(snap(l.spot.Y+by.Y))))
 			} else if to.Type == "Hud" {
 				for _, p := range linkNames {
 					n.Unset(p)
