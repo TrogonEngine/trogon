@@ -15,7 +15,7 @@ package agentapi
 //   - The human can break a lease, take an edit world over (agents asking
 //     for it get busy until the human hands it back), pause a session (its
 //     calls get busy), kick one (closed: leases released, workspaces
-//     discarded, its next call denied) or revoke an agent (its token
+//     discarded, its next call denied until it opens a new session) or revoke an agent (its token
 //     removed and its sessions kicked).
 //   - Read-only is checked again when a mutating call commits, inside its
 //     app.Do thunk, so a write queued before the switch is denied too. So
@@ -204,14 +204,30 @@ func (p *Plugin) leaseCheck(s *session, world string) error {
 	return nil
 }
 
+// vacant refuses a second session on c. One that the human closed is no
+// longer in the way: its agent is told to open another.
+func (c *conn) vacant() error {
+	if c.sess == nil {
+		return nil
+	}
+	c.p.mu.Lock()
+	closed := c.sess.closed
+	c.p.mu.Unlock()
+	if !closed {
+		return errorf(core.CodeInvalid, "this connection already has session %d", c.sess.id)
+	}
+	c.sess = nil
+	return nil
+}
+
 // sessionResume serves session.resume.
 func (p *Plugin) sessionResume(_ context.Context, c *conn, params json.RawMessage) (any, error) {
 	prm, err := decode[agent.ResumeParams](params)
 	if err != nil {
 		return nil, err
 	}
-	if c.sess != nil {
-		return nil, errorf(core.CodeInvalid, "this connection already has session %d", c.sess.id)
+	if err := c.vacant(); err != nil {
+		return nil, err
 	}
 	if !p.tokenMatches(prm.AgentID, prm.Token) {
 		return nil, errorf(core.CodeDenied, "unknown agent or token")

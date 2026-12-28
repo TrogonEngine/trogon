@@ -161,8 +161,8 @@ func (p *Plugin) sessionOpen(_ context.Context, c *conn, params json.RawMessage)
 	if err != nil {
 		return nil, err
 	}
-	if c.sess != nil {
-		return nil, errorf(core.CodeInvalid, "this connection already has session %d", c.sess.id)
+	if err := c.vacant(); err != nil {
+		return nil, err
 	}
 	s, err := p.open(prm)
 	if err != nil {

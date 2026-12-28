@@ -149,6 +149,42 @@ func TestHumanControls(t *testing.T) {
 	h.session("a", tokenA).ok(agent.MethodCmdBatch, agent.BatchParams{World: "edit:room7", Commands: room()[2:3]}, nil) // b's lease went too
 }
 
+// TestOpenAgainAfterAKick: a kicked session does as its denial says on the
+// connection it has, which on stdio is the only one.
+func TestOpenAgainAfterAKick(t *testing.T) {
+	h := newHarness(t, agentapi.Config{})
+	c, first := openFull(h, "a", tokenA)
+	c.fail(agent.MethodSessionOpen, agent.OpenParams{AgentID: "a", Token: tokenA}, core.CodeInvalid)
+	if err := h.p.Kick(first.Session); err != nil {
+		t.Fatal(err)
+	}
+	c.fail(agent.MethodWorldList, struct{}{}, core.CodeDenied)
+	var second agent.OpenResult
+	c.ok(agent.MethodSessionOpen, agent.OpenParams{AgentID: "a", Token: tokenA}, &second)
+	if second.Session == first.Session {
+		t.Errorf("session %d again", second.Session)
+	}
+	c.ok(agent.MethodWorldList, struct{}{}, nil)
+
+	// It can take up a session that lost its connection as well.
+	lost, open := openFull(h, "a", tokenA)
+	lost.close()
+	for s, _ := sessionOf(h, open.Session); !s.Detached; s, _ = sessionOf(h, open.Session) {
+		time.Sleep(time.Millisecond)
+	}
+	resume := agent.ResumeParams{AgentID: "a", Token: tokenA, Resume: open.Resume}
+	c.fail(agent.MethodSessionResume, resume, core.CodeInvalid)
+	if err := h.p.Kick(second.Session); err != nil {
+		t.Fatal(err)
+	}
+	c.ok(agent.MethodSessionResume, resume, nil)
+	c.ok(agent.MethodWorldList, struct{}{}, nil)
+
+	// A revoked agent stays out.
+	h.p.Revoke("a")
+	c.fail(agent.MethodSessionOpen, agent.OpenParams{AgentID: "a", Token: tokenA}, core.CodeDenied)
+}
+
 // waitGone waits until world is no longer listed.
 func waitGone(t *testing.T, c *client, world string) {
 	t.Helper()
