@@ -228,25 +228,34 @@ func (fs *Fonts) Families() []string {
 // match returns the face of family that best fits weight and style, and
 // the weight to draw a variable face at: the style first, then the closest
 // weight, the heavier of two equally close ones from 500 up (CSS Fonts 4
-// §5.2, simplified).
+// §5.2, simplified). Of faces that draw the same weight, the one registered
+// for the closest weight wins, and a static one before a variable one.
 func (fs *Fonts) match(family string, weight int, italic bool) (best *fontEntry, at int) {
 	fs.mu.RLock()
 	defer fs.mu.RUnlock()
-	bestCost := math.MaxInt
+	// far is how badly a face of weight w fits.
+	far := func(w int) int {
+		cost := 2 * abs(w-weight)
+		if w != weight && (w > weight) != (weight >= 500) {
+			cost++ // the wrong side of the requested weight
+		}
+		return cost
+	}
+	bestCost, bestTie := math.MaxInt, 0
 	for _, e := range fs.families[family] {
 		w := e.weight
 		if e.variable {
 			w = min(max(weight, e.lo), e.hi)
 		}
-		cost := 2 * abs(w-weight)
-		if w != weight && (w > weight) != (weight >= 500) {
-			cost++ // the wrong side of the requested weight
+		cost, tie := far(w), 2*far(e.weight)
+		if e.variable {
+			tie++
 		}
 		if e.italic != italic {
 			cost += 1 << 20
 		}
-		if cost < bestCost {
-			best, at, bestCost = e, w, cost
+		if cost < bestCost || cost == bestCost && tie < bestTie {
+			best, at, bestCost, bestTie = e, w, cost, tie
 		}
 	}
 	return best, at

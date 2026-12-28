@@ -65,7 +65,7 @@ shaper := shape.Shaper{Fonts: fonts}
 line := shaper.LayoutFont("Ahoy", 24, shape.Font{Family: "Harbour", Weight: 700})
 ```
 
-Weight and style come from the font unless given. A request takes the same style first, then the closest weight; a variable font is drawn at the requested weight. Characters the family lacks fall back to the embedded fonts, then to the system CJK and emoji fonts. Registering the same family, weight and style again replaces the face, so a reloaded asset shows at the next layout. `SetDefault` makes a family the one for text without a family, the UI's included. Bad data returns an error wrapping `shape.ErrFont`. `Fonts` is safe for concurrent use.
+Weight and style come from the font unless given. A request takes the same style first, then the closest weight; a variable font is drawn at the requested weight. When several fonts can draw that weight, the one registered for the closest weight is used, so a bold font still serves 700 beside a variable one. Characters the family lacks fall back to the embedded fonts, then to the system CJK and emoji fonts. Registering the same family, weight and style again replaces the face, so a reloaded asset shows at the next layout. `SetDefault` makes a family the one for text without a family, the UI's included. Bad data returns an error wrapping `shape.ErrFont`. `Fonts` is safe for concurrent use.
 
 Hosts that take the engine's contracts get the same shaper as a `contracts/ui.FontShaper` from `shaper.FontShaper()`: `LayoutFont` and `Paragraph` with the contract's `TextFont` and `TextOptions`. `*shape.Fonts` is a `contracts/ui.TextFonts`, so a game can register its fonts through the contract too.
 
