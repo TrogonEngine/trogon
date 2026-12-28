@@ -172,7 +172,7 @@ func TestMoveReview(t *testing.T) {
 }
 func TestMoveRollback(t *testing.T) {
 	r, _, _ := linkedProject(t)
-	work, err := planMove(t.Context(), r, "parts/hair_a.gltf", "parts/styles/short.gltf")
+	work, err := planMove(t.Context(), r, new(inspector), "parts/hair_a.gltf", "parts/styles/short.gltf")
 	linkOK(t, err)
 	before := linksSnapshot(t, r)
 	// Fail the second consumer's publication guard after the first rename.

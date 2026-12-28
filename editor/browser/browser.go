@@ -81,6 +81,10 @@ func List(root *os.Root) ([]Item, error) {
 
 // ListContext bounds the traversal for both UI workers and agent requests.
 func ListContext(ctx context.Context, root *os.Root) ([]Item, error) {
+	return listItems(ctx, root, tracked)
+}
+
+func listItems(ctx context.Context, root *os.Root, tracked func(*os.Root, string) (Item, bool, error)) ([]Item, error) {
 	n := 0
 	var out []Item
 	seen := map[assets.GUID]string{}

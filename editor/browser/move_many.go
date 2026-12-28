@@ -43,11 +43,15 @@ var ErrPartly = errors.New("some files have moved")
 // One file after the other moves, so that files which name each other end up
 // with the right paths. After a failure those that moved go back.
 func MoveAll(ctx context.Context, root *os.Root, moves []Moved, keep func(string) bool, step func(int)) error {
+	return new(inspector).moveAll(ctx, root, moves, keep, step)
+}
+
+func (c *inspector) moveAll(ctx context.Context, root *os.Root, moves []Moved, keep func(string) bool, step func(int)) error {
 	if err := checkMoves(root, moves); err != nil {
 		return err
 	}
 	// While they move one by one, a screen and its picture can be apart.
-	index, err := Inspect(ctx, root)
+	index, err := c.inspect(ctx, root)
 	if err != nil {
 		return err
 	}
@@ -62,13 +66,13 @@ func MoveAll(ctx context.Context, root *os.Root, moves []Moved, keep func(string
 			if step != nil {
 				step(i)
 			}
-			err = moveOne(ctx, root, m, keep)
+			err = c.moveOne(ctx, root, m, keep)
 		}
 		if err == nil {
 			continue
 		}
 		for _, b := range Back(moves[:i]) {
-			if back := moveOne(context.WithoutCancel(ctx), root, b, nil); back != nil {
+			if back := c.moveOne(context.WithoutCancel(ctx), root, b, nil); back != nil {
 				err = errors.Join(err, ErrPartly, fmt.Errorf("%s stayed there: %w", b.From, back))
 			}
 		}
@@ -120,8 +124,8 @@ func taken(name string) error {
 	return fmt.Errorf("the project folder has a file named %s already", path.Base(name))
 }
 
-func moveOne(ctx context.Context, root *os.Root, m Moved, keep func(string) bool) error {
-	w, err := planMove(ctx, root, m.From, m.To)
+func (c *inspector) moveOne(ctx context.Context, root *os.Root, m Moved, keep func(string) bool) error {
+	w, err := planMove(ctx, root, c, m.From, m.To)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path.Base(m.From), err)
 	}
@@ -155,9 +159,10 @@ func TrashAll(ctx context.Context, root *os.Root, items []Item, step func(int)) 
 		return nil, err
 	}
 	left := slices.Clone(items)
+	var c inspector
 	for len(left) > 0 {
 		// A file goes after the ones that use it.
-		index, err := Inspect(ctx, root)
+		index, err := c.inspect(ctx, root)
 		if err == nil {
 			err = index.Complete()
 		}
