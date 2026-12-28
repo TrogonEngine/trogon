@@ -43,6 +43,16 @@ func (d *Desk) value(n *screen.Node, prop string) screen.Value {
 	return n.Get(prop)
 }
 
+// ownItem is the entry of a property outside of when blocks, or nil.
+func ownItem(n *screen.Node, prop string) *screen.Item {
+	for _, it := range n.Items {
+		if it.Child == nil && it.When == nil && !it.Property && it.Name == prop {
+			return it
+		}
+	}
+	return nil
+}
+
 func set(n *screen.Node, prop string, v screen.Value) {
 	if v.Kind == screen.NoValue {
 		n.Unset(prop)

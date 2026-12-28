@@ -83,6 +83,76 @@ func TestHideInStructure(t *testing.T) {
 	}
 }
 
+// The eye puts back what a widget was shown by, and hides it also where a
+// size of the screen says otherwise.
+func TestHideKeepsWhatShows(t *testing.T) {
+	b := setup(t, `Column {
+    Text {
+        id: a
+        text: "Paused"
+        visible: game.paused
+    }
+    Text {
+        id: b
+        text: "Phone"
+        visible: false // on large screens
+        when width < 2000 {
+            visible: true
+            style: title
+        }
+    }
+    Text {
+        id: c
+        text: "Both"
+        when width < 600 {
+            visible: false
+        }
+        when width < 2000 {
+            visible: game.phone
+        }
+    }
+}
+`)
+	was := b.ed.Text()
+	paths := []screen.Path{{0}, {1}, {2}}
+	hidden := func() bool { return b.Hidden(paths[0]) && b.Hidden(paths[1]) && b.Hidden(paths[2]) }
+	for range 2 {
+		if err := b.SetHidden(paths, true); err != nil || !hidden() {
+			t.Fatal("not hidden: ", err, b.ed.Text())
+		}
+	}
+	b.ed.SetSize(geometry.Sz(3000, 720))
+	if !hidden() {
+		t.Error("still shown on large screens:\n", b.ed.Text())
+	}
+	b.ed.SetSize(geometry.Sz(1280, 720))
+	if err := b.SetHidden(paths, false); err != nil || b.ed.Text() != was {
+		t.Fatal("hide and show changed what shows it: ", err, b.ed.Text())
+	}
+
+	// What somebody hid by hand is shown at this size, and stays at others.
+	b.ed.SetSize(geometry.Sz(3000, 720))
+	if err := b.SetHidden(paths[1:2], false); err != nil || b.Hidden(paths[1]) || strings.Contains(b.ed.Text(), "large") || strings.Count(b.ed.Text(), "visible: false") != 1 {
+		t.Error(err, b.ed.Text())
+	}
+
+	// A hidden widget can become a part, and be shown again.
+	files := b.ed.Options().Files.(fstest.MapFS)
+	if err := b.SetHidden(paths[:1], true); err != nil {
+		t.Fatal(err)
+	}
+	b.Select(paths[0])
+	if err := b.MakePart("Paused", func(text string) error {
+		files["ui/Paused.screen"] = &fstest.MapFile{Data: []byte(text)}
+		return nil
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.SetHidden(paths[:1], false); err != nil || b.node("a").Get("visible").Text != "game.paused" {
+		t.Error(err, b.ed.Text())
+	}
+}
+
 func partBench(t *testing.T) (*bench, fstest.MapFS) {
 	b := setup(t, harbor)
 	files := b.ed.Options().Files.(fstest.MapFS)

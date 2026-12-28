@@ -171,8 +171,9 @@ func clearPlace(n *screen.Node) { movePlace(n, &screen.Node{}, freeProps()) }
 func movePlace(from, to *screen.Node, props []string) {
 	move := func(from, to *screen.Node) {
 		for _, p := range props {
-			if v := from.Get(p); v.Kind != screen.NoValue {
-				to.Set(p, v)
+			if it := ownItem(from, p); it != nil {
+				to.Set(p, it.Value)
+				ownItem(to, p).After = it.After
 				from.Unset(p)
 			}
 		}
