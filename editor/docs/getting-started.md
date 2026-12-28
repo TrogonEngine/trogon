@@ -269,7 +269,7 @@ Press **F5** again to stop. The scene, its journal and the recovery session stay
 
 The buttons beside **Play** change the speed (full, half, quarter) and hide the panels. **Ctrl+Shift+R** starts again. **View → Icons and grid in Play** brings the editor's marks back. **Watch values** in the command search shows up to eight values of the scene while it runs.
 
-In the Go preview the running game has the keyboard. Pause it with the button in the top bar. While it is paused, **Space** and **.** work too.
+In the Go preview the running game has the keyboard. Pause it with the button in the top bar. While it is paused, **Space** and **.** work too. A frame may take as long as it needs, for example to load a level or while the game stands at a breakpoint. After three seconds the status bar says that the game is busy; Stop ends it.
 
 #### Problems and log
 

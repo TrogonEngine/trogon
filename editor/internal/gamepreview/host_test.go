@@ -120,6 +120,68 @@ func TestSlowStart(t *testing.T) {
 	}
 }
 
+// A game may also take long for a later frame, as when it loads the next
+// level or stands at a breakpoint. Only Stop or a new build ends it.
+func TestSlowFrame(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits for a slow game")
+	}
+	dir, project := fixture(t), t.TempDir()
+	// The game waits in a frame until the test makes the file "go".
+	slow := strings.Replace(source, "{panic(\"child crash\")}", "{for{if _,err:=os.Stat(\"go\");err==nil{break};time.Sleep(time.Millisecond)}}", 1)
+	slow = strings.Replace(slow, ` "strconv"`, " \"strconv\"\n \"time\"", 1)
+	main := filepath.Join(dir, "main.go")
+	if err := os.WriteFile(main, []byte(slow), 0600); err != nil {
+		t.Fatal(err)
+	}
+	size := image.Pt(32, 24)
+	h, err := Start(t.Context(), Config{Dir: dir, Project: project}, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	wait := func(label string, match func(Status, *image.RGBA) bool) Status {
+		t.Helper()
+		for end := time.Now().Add(60 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+			s, img := h.Poll(size, nil)
+			if s.Problem != "" || time.Now().After(end) {
+				t.Fatalf("%s: %+v", label, s)
+			}
+			if match(s, img) {
+				return s
+			}
+		}
+	}
+	first := wait("start", func(s Status, i *image.RGBA) bool { return i != nil })
+	hang := func() {
+		t.Helper()
+		h.Input(core.InputEvent{Kind: core.InputPress, Code: 5})
+		wait("busy", func(s Status, _ *image.RGBA) bool { return s.Busy && strings.Contains(s.String(), "busy") })
+		h.Input(core.InputEvent{Kind: core.InputRelease, Code: 5})
+	}
+	hang()
+	long := time.Now().Add(2 * time.Second)
+	wait("still busy", func(s Status, _ *image.RGBA) bool { return s.PID == first.PID && time.Now().After(long) })
+	if err := os.WriteFile(filepath.Join(project, "go"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if s := wait("goes on", func(s Status, i *image.RGBA) bool { return i != nil && !s.Busy }); s.PID != first.PID {
+		t.Fatalf("another game: %+v", s)
+	}
+	if err := os.Remove(filepath.Join(project, "go")); err != nil {
+		t.Fatal(err)
+	}
+	hang()
+	if err := os.WriteFile(main, []byte(strings.Replace(slow, "=11", "=22", 1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	wait("a new build", func(s Status, i *image.RGBA) bool { return s.PID != first.PID && i != nil && i.Pix[0] == 22 && !s.Busy })
+	hang()
+	if err := h.Close(); err != nil {
+		t.Fatal("a busy game does not stop: ", err)
+	}
+}
+
 func TestLiveBuild(t *testing.T) {
 	dir := fixture(t)
 	project := t.TempDir()
