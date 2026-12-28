@@ -157,6 +157,12 @@ func attrText(group string, a slog.Attr) string {
 // writer returns a stream whose lines go to the store.
 func (s *logStore) writer(from string) io.Writer { return &logWriter{to: s, from: from} }
 
+// opener returns what makes a writer for each process, as a crash marks
+// the lines that follow it in the same stream.
+func (s *logStore) opener(from string) func() io.Writer {
+	return func() io.Writer { return s.writer(from) }
+}
+
 type logWriter struct {
 	mu    sync.Mutex
 	to    *logStore
@@ -195,7 +201,7 @@ func (w *logWriter) Write(p []byte) (int, error) {
 func (w *logWriter) line(text string) {
 	level, text := readLine(text)
 	switch {
-	case strings.HasPrefix(text, "panic: "), strings.HasPrefix(text, "fatal error: "):
+	case startsCrash(text):
 		w.crash = true
 	case w.from == "Build" && sourceLine.MatchString(text):
 		level = logError
@@ -204,6 +210,10 @@ func (w *logWriter) line(text string) {
 		level = logError
 	}
 	w.to.add(level, w.from, text)
+}
+
+func startsCrash(text string) bool {
+	return strings.HasPrefix(text, "panic: ") || strings.HasPrefix(text, "fatal error: ")
 }
 
 // goLogTime starts the lines of Go's log package.

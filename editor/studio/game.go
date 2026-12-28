@@ -50,7 +50,7 @@ func (e *studio) startGame() {
 		e.fail(errors.New("previous preview is still stopping"))
 		return
 	}
-	cfg := gamepreview.Config{BuildLog: e.out.log.writer("Build"), GameLog: e.out.log.writer("Game"), Dir: e.game.dir, WatchDir: e.game.watch, Project: e.root, Scene: e.path, MaxMemoryBytes: e.game.limit}
+	cfg := gamepreview.Config{BuildLog: e.out.log.opener("Build"), GameLog: e.out.log.opener("Game"), Dir: e.game.dir, WatchDir: e.game.watch, Project: e.root, Scene: e.path, MaxMemoryBytes: e.game.limit}
 	if e.game.snapshot != nil {
 		if e.shared == nil || e.scene == nil {
 			e.fail(errors.New("Play needs a project and an active scene"))

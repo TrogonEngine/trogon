@@ -21,8 +21,9 @@ type header struct {
 	Magic, Sequence, Width, Height, Count uint32
 }
 
+// Valid allows a view as large as an 8K monitor.
 func Valid(size image.Point) bool {
-	return size.X > 0 && size.Y > 0 && size.X <= 4096 && size.Y <= 4096 && size.X*size.Y <= 4096*2160
+	return size.X > 0 && size.Y > 0 && size.X <= 8192 && size.Y <= 8192 && size.X*size.Y <= 8192*4320
 }
 
 func buffer(img *image.RGBA, size image.Point) *image.RGBA {

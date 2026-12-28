@@ -443,8 +443,8 @@ func (e *studio) paintSetting(p painter, opts *Settings, row setting, left, edge
 		dir := 2*j - 1
 		next := slices.Index(row.choices, *row.number) + dir
 		if strings.HasSuffix(row.id, "-key") {
-			used := opts.functionKeys()
-			for next >= 0 && next < len(row.choices) && row.choices[next] != 0 && slices.Contains(used[:], row.choices[next]) {
+			used := e.usedFunctionKeys(opts)
+			for next >= 0 && next < len(row.choices) && row.choices[next] != 0 && slices.Contains(used, row.choices[next]) {
 				next += dir
 			}
 		}

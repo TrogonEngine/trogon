@@ -177,6 +177,18 @@ func (c *command) shares(o *command) bool {
 	return c.where&o.where != 0 && c.graph*o.graph >= 0
 }
 
+// usedFunctionKeys are the function keys that a setting or a command has.
+func (e *studio) usedFunctionKeys(s *Settings) []int {
+	used := s.functionKeysSet()
+	list := e.commandList()
+	for i := range list {
+		if n := e.keyOf(&list[i]).function(); n > 0 {
+			used = append(used, n)
+		}
+	}
+	return used
+}
+
 // keyHolders are the commands that key belongs to now, in the views where c
 // works too. Each view can have one of its own.
 func (e *studio) keyHolders(list []command, c *command, key chord) []*command {

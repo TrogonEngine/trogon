@@ -52,9 +52,10 @@ type Config struct {
 	WatchDir            string // optional source tree to monitor instead of just the main package
 	Dir, Project, Scene string
 	MaxMemoryBytes      uint64
-	// BuildLog and GameLog optionally receive all that the Go tool and the
-	// game write to stderr, from other goroutines.
-	BuildLog, GameLog io.Writer
+	// BuildLog and GameLog optionally make the writer that receives all that
+	// one run of the Go tool or of the game writes to stderr, from other
+	// goroutines. A rebuilt game gets a new one.
+	BuildLog, GameLog func() io.Writer
 }
 
 type Host struct {

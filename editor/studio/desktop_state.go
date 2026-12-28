@@ -40,6 +40,14 @@ func (e *studio) openSize() (int, int) {
 	return o.WindowWidth, o.WindowHeight
 }
 
+// startSize is openSize for the window that opens now. It keeps the setting
+// the size came from: one that changes while Studio runs is for next time.
+func (e *studio) startSize() (int, int) {
+	o := e.options()
+	e.sizeSet = [2]int{o.WindowWidth, o.WindowHeight}
+	return e.openSize()
+}
+
 // openDesktop brings back the panels. The window has to exist.
 func (e *studio) openDesktop() {
 	s, ok := readDesktop(e.root)
@@ -59,8 +67,7 @@ func (e *studio) keepDesktop() error {
 	if e.win == nil || e.program != nil || e.root == "" {
 		return nil
 	}
-	o := e.options()
-	s := desktopState{Set: [2]int{o.WindowWidth, o.WindowHeight}, Maximized: e.win.IsMaximized(), Assets: e.assetPanel != nil, Output: e.out.tab, Tall: e.assetTall}
+	s := desktopState{Set: e.sizeSet, Maximized: e.win.IsMaximized(), Assets: e.assetPanel != nil, Output: e.out.tab, Tall: e.assetTall}
 	if s.Width, s.Height = e.win.Size(); s.Maximized {
 		s.Width, s.Height = e.openSize() // what it goes back to
 	}

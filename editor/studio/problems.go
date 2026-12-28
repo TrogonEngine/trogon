@@ -343,7 +343,7 @@ func (e *studio) noteGame(s gamepreview.Status) {
 			if p, ok := e.codeProblem(e.game.dir, l.text); ok {
 				list = append(list, p)
 			}
-		} else if l.from == "Game" && crash < 0 {
+		} else if l.from == "Game" && (crash < 0 || startsCrash(l.text) && !startsCrash(lines[crash].text)) {
 			crash = i
 		}
 	}
@@ -614,7 +614,11 @@ func (e *studio) assetError(g uuid.UUID) error {
 // hold the file it is asked about.
 func (e *studio) checkAssets() {
 	l, o := e.library, &e.out
-	if l == nil || l.baker == nil || l.group == nil || o.checking || e.view.w == nil {
+	if l == nil || l.baker == nil || l.group == nil || e.view.w == nil {
+		return
+	}
+	if o.checking {
+		o.stale.Store(true) // the answer on its way may be too old
 		return
 	}
 	post := e.view.w.App().Post

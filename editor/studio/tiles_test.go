@@ -856,3 +856,23 @@ func TestTilesFrameAll(t *testing.T) {
 		t.Fatal("Home makes room for a hidden map", s.view.distance)
 	}
 }
+
+// Erasing needs no tile of the brush's terrain.
+func TestTilesEraseWithAnEmptyTerrain(t *testing.T) {
+	k := openTiles(t, tileProject(t))
+	k.key(platform.KeyM, true, 1)
+	k.key(platform.KeyF, false, 1)
+	k.stroke(false, tilemap.Point{X: 5, Y: 5})
+	k.press("tiles/terrain/new", 0)
+	k.press("tiles/terrain/edit", 0)
+	k.key(platform.KeyB, false, 1)
+	k.stroke(false, tilemap.Point{X: 6, Y: 5})
+	if n := k.tileMap().Count(0); n != 1 || !strings.Contains(k.s.status, "has no tiles yet") {
+		t.Fatal("painted with a terrain without tiles", n, k.s.status)
+	}
+	k.key(platform.KeyE, false, 1)
+	k.stroke(false, tilemap.Point{X: 5, Y: 5})
+	if n := k.tileMap().Count(0); n != 0 {
+		t.Fatal("the eraser left the tile", k.s.status)
+	}
+}

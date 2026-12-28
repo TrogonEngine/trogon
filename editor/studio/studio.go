@@ -324,7 +324,7 @@ func (e *studio) run(ctx context.Context) error {
 // the text that is typed, not only the keys.
 func (e *studio) windowConfig(log *slog.Logger) window.Config {
 	opts := e.options()
-	width, height := e.openSize()
+	width, height := e.startSize()
 	return window.Config{
 		Title: e.windowTitle(), Width: width, Height: height, Logger: log, TextInput: true,
 		OnCloseRequest: e.deferClose,
@@ -1230,6 +1230,7 @@ func (e *studio) advance(ticks int) {
 		if err := e.play.Step(); err != nil {
 			_ = e.char.closeSpeech()
 			e.play, e.drag, e.char.aud = nil, nil, nil
+			e.closeOver()
 			e.recording = nil
 			fmt.Fprintln(os.Stderr, err)
 			cause, _, _ := strings.Cut(err.Error(), "\n")

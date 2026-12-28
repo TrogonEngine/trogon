@@ -283,3 +283,40 @@ func TestCloseSceneWithPlayChanges(t *testing.T) {
 		t.Fatal(s.status)
 	}
 }
+
+// What the user changed is listed, no matter how much the game changed.
+func TestKeepChangesPastTheLimit(t *testing.T) {
+	s := hierarchyStudio(t)
+	edit, _ := world.StoreOf(s.scene.Document.World())
+	last := uuid.MustParse("ffffffff-ffff-4fff-bfff-ffffffffffff")
+	for i := range maxKept/2 + 100 {
+		id := last
+		if i > 0 {
+			id = uuid.NewV4()
+		}
+		o, err := edit.Spawn(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		edit.Add(o, world.TransformComponentID)
+	}
+	edit.Touch()
+	s.refresh(last)
+	s.execute(keyPlay, false)
+	st := s.play.Store()
+	for i := range st.Len() {
+		if o := st.At(i); st.ID(o) != last {
+			tr := st.Get(o, world.TransformComponentID).(*world.Transform)
+			tr.Position[1] -= 3
+			tr.Rotation.V[0] = .5
+		}
+	}
+	s.execute(platform.KeyRight, false)
+	s.execute(keyPlay, false)
+	if s.kept == nil || s.kept.yours != 1 || !s.kept.list[0].on {
+		t.Fatalf("lost the user's change: %+v", s.kept)
+	}
+	if n := len(s.kept.list); n < maxKept || n > maxKept+100 {
+		t.Fatal("bounds", n)
+	}
+}

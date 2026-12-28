@@ -443,12 +443,7 @@ func (e *studio) paintSurface(p painter) {
 	weather := [...]string{"Dry", "Rain", "Snow"}
 	act(b, "weather", weather[u.weather]+"  ›", false, u.weather != 0, func() { u.weather = (u.weather + 1) % len(weather); u.revision++ })
 	y += next
-	var style gfx.SurfaceGraph
-	if m.Surface != nil {
-		style = *m.Surface
-		style.Nodes = nil
-		style.Outputs = nil
-	}
+	style := u.doc.Surface()
 	a, b = halves(row(right, y))
 	act(a, "tri", "Triplanar", false, style.Triplanar, func() { style.Triplanar = !style.Triplanar; style.Parallax = 0; u.result(u.doc.SetSurface(&style)) })
 	act(b, "tile", "Break tiling", false, style.Stochastic, func() { style.Stochastic = !style.Stochastic; u.result(u.doc.SetSurface(&style)) })
