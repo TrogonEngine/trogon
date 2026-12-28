@@ -3,6 +3,7 @@ package bake
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -69,6 +70,51 @@ func TestReloadFollowsRename(t *testing.T) {
 		}
 		if now, _ := b.GUIDOf(to); now != g {
 			t.Errorf("%s has GUID %v, want %v", to, now, g)
+		}
+	}
+}
+
+// A copy takes the GUID over once the original gives it up, in a later batch.
+func TestReloadFollowsCopy(t *testing.T) {
+	for name, giveUp := range map[string]func(root string) error{
+		"deleted": func(root string) error {
+			return errors.Join(os.Remove(filepath.Join(root, "rock.wgsl")), os.Remove(filepath.Join(root, "rock.wgsl.meta")))
+		},
+		"new GUID": func(root string) error {
+			return os.WriteFile(filepath.Join(root, "rock.wgsl.meta"), []byte(`{"schema_version": 1, "guid": "`+assets.NewGUID().String()+`", "importer": "wgsl"}`), 0o644)
+		},
+	} {
+		root := t.TempDir()
+		writeFiles(t, root, map[string]string{"rock.wgsl": "fn f() {}\n"})
+		b := openBaker(t, root)
+		if err := b.BakeAll(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		g, _ := b.GUIDOf("rock.wgsl")
+		for _, ext := range []string{"", MetaExt} {
+			data, err := os.ReadFile(filepath.Join(root, "rock.wgsl"+ext))
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFiles(t, root, map[string]string{"boulder.wgsl" + ext: string(data), "stone.wgsl" + ext: string(data)})
+		}
+		if _, err := b.Changed(t.Context(), []string{"boulder.wgsl", "boulder.wgsl.meta", "stone.wgsl", "stone.wgsl.meta"}); err == nil {
+			t.Errorf("%s: the copies have the GUID of a source that is still there", name)
+		}
+		if err := os.Remove(filepath.Join(root, "boulder.wgsl")); err != nil {
+			t.Fatal(err)
+		}
+		if err := giveUp(root); err != nil {
+			t.Fatal(err)
+		}
+		if changed, err := b.Changed(t.Context(), []string{"rock.wgsl", "rock.wgsl.meta"}); err != nil || !slices.Contains(changed, g) {
+			t.Errorf("%s: changed %v, error %v", name, changed, err)
+		}
+		if now, _ := b.GUIDOf("stone.wgsl"); now != g {
+			t.Errorf("%s: the copy has GUID %v, want %v", name, now, g)
+		}
+		if _, err := b.Open(t.Context(), g); err != nil {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

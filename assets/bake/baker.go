@@ -90,6 +90,7 @@ type Baker struct {
 	outIndex   map[assets.GUID]*source    // output GUIDs
 	dependents map[string]map[string]bool // dependency -> source paths, of the last bakes
 	reading    map[string]map[string]bool // the same, of the bakes that run now
+	refused    map[assets.GUID][]string   // paths whose GUID another source had
 	problems   []Problem
 }
 
@@ -125,6 +126,7 @@ func Open(cfg Config) (*Baker, error) {
 		outIndex:   map[assets.GUID]*source{},
 		dependents: map[string]map[string]bool{},
 		reading:    map[string]map[string]bool{},
+		refused:    map[assets.GUID][]string{},
 	}
 	for _, imp := range cfg.Importers {
 		for _, e := range imp.Extensions() {
@@ -240,6 +242,9 @@ func (b *Baker) addSource(p string) (*source, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if other, ok := b.byGUID[m.GUID]; ok && other.path != p && b.holds(other) {
+		if !slices.Contains(b.refused[m.GUID], p) {
+			b.refused[m.GUID] = append(b.refused[m.GUID], p)
+		}
 		return nil, fmt.Errorf("duplicate GUID %s, also in %s.meta (a copied .meta?); give one a new GUID", m.GUID, other.path)
 	}
 	if ok {
@@ -249,6 +254,15 @@ func (b *Baker) addSource(p string) (*source, error) {
 	b.sources[p] = s
 	b.byGUID[m.GUID] = s
 	return s, nil
+}
+
+// takeRefused returns the paths that wanted the GUID g, and forgets them.
+func (b *Baker) takeRefused(g assets.GUID) []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := b.refused[g]
+	delete(b.refused, g)
+	return out
 }
 
 // holds reports whether s is still on disk with its GUID. A source that was
@@ -671,10 +685,10 @@ func (b *Baker) owner(g assets.GUID) *source {
 // Changed re-bakes what the changed paths affect and returns the GUIDs
 // whose baked bytes changed, sorted. A changed source re-bakes; a changed
 // .meta re-reads its settings and GUID; a changed dependency (an include,
-// an external image) re-bakes every source that read or missed it; a new file gets
-// a .meta; a removed source's outputs are reported so their reloads fail
-// and keep the last good version. It implements the asset plugin's
-// ChangeSource.
+// an external image) re-bakes every source that read or missed it; a new
+// file gets a .meta; a removed source's outputs are reported so their
+// reloads fail and keep the last good version, unless a copy of the source
+// takes over its GUID. It implements the asset plugin's ChangeSource.
 func (b *Baker) Changed(ctx context.Context, paths []string) ([]assets.GUID, error) {
 	type before struct {
 		s      *source
@@ -696,7 +710,9 @@ func (b *Baker) Changed(ctx context.Context, paths []string) ([]assets.GUID, err
 	for _, p := range paths {
 		b.fs.Forget(p) // a rename in case only changes no name the cache misses
 	}
-	for _, p := range paths {
+	paths = slices.Clone(paths) // grows by the copies of removed sources
+	for i := 0; i < len(paths); i++ {
+		p := paths[i]
 		if hidden(p) {
 			continue
 		}
@@ -723,6 +739,7 @@ func (b *Baker) Changed(ctx context.Context, paths []string) ([]assets.GUID, err
 				b.removeLocked(old)
 				delete(affected, srcPath)
 				b.mu.Unlock()
+				paths = append(paths, b.takeRefused(old.guid)...)
 			}
 			continue
 		}
@@ -753,6 +770,7 @@ func (b *Baker) Changed(ctx context.Context, paths []string) ([]assets.GUID, err
 			prev := affected[srcPath]
 			prev.s = s
 			affected[srcPath] = prev
+			paths = append(paths, b.takeRefused(old.guid)...)
 		}
 		snapshot(s)
 		for _, r := range b.readersOf(guidDep(s.guid)) {
