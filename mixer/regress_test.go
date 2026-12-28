@@ -549,3 +549,50 @@ func TestReplayTakesTheID(t *testing.T) {
 		t.Fatal("stream restart: dropped", m.Dropped())
 	}
 }
+
+// A restart stops every sound and plays as many new ones at once, also while
+// the mixer is paused and renders nothing in between.
+func TestRestartKeepsEverySound(t *testing.T) {
+	for _, paused := range []bool{false, true} {
+		for _, n := range []uint32{65, 80, MaxVoices} {
+			m := New(stereo, 32)
+			b := make([]float32, 960)
+			for i := range n {
+				m.Submit(play(i, a.SFX, tone(100)))
+			}
+			m.Render(b)
+			m.Submit(a.Command{Kind: a.Pause, Paused: paused})
+			m.Render(b)
+			for i := range n {
+				m.Submit(a.Command{Kind: a.Stop, ID: i})
+			}
+			if paused {
+				m.Render(b)
+				m.Submit(a.Command{Kind: a.Pause})
+			}
+			for i := range n {
+				if !m.Submit(play(1000+i, a.SFX, tone(100))) {
+					t.Fatal("full queue")
+				}
+			}
+			m.Render(b)
+			live := 0
+			for i := range n {
+				if m.find(1000+i) != nil {
+					live++
+				}
+			}
+			if live != int(n) || m.Dropped() != 0 || m.Mixed() != 32 {
+				t.Errorf("paused %v: %d of %d new sounds, dropped %d, mixed %d", paused, live, n, m.Dropped(), m.Mixed())
+			}
+		}
+	}
+	// Without a sound that ends, a full mixer still refuses.
+	m := New(stereo, 1)
+	for i := range uint32(MaxVoices + 1) {
+		m.Submit(play(i, a.SFX, tone(100)))
+	}
+	if m.Render(make([]float32, 2)); m.Dropped() != 1 {
+		t.Error("dropped", m.Dropped())
+	}
+}

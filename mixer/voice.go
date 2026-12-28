@@ -27,6 +27,10 @@ func (m *Mixer) stop(v *voice, fade float32) {
 		fade = v.FadeOut
 	}
 	if fade <= 0 || v.envelope == 0 && !v.active || v.swell == 0 {
+		if v.envelope == 0 {
+			*v = voice{} // silent: the slot is free for the next command
+			return
+		}
 		v.stopping = true
 		v.active = false
 		return
@@ -117,8 +121,8 @@ func (v *voice) muffle(l, r, alpha float32) (float32, float32) {
 }
 
 // steady reports that nothing but the pitch of a clip can change from here to
-// the end of the block: the voice is fully in or virtual, at its level. Such a voice is
-// rendered in runs, with the same arithmetic as frame by frame.
+// the end of the block: the voice is fully in or virtual, at its level. Such a
+// voice is rendered in runs, with the same arithmetic as frame by frame.
 func (v *voice) steady() bool {
 	if v.swellStep != 0 || v.place.left > 0 || v.pitch.left > 0 && v.Clip.Stream != nil {
 		return false

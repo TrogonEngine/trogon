@@ -250,7 +250,7 @@ func (m *Mixer) start(c *a.Command) bool {
 	if native && consumer == nil {
 		return false
 	}
-	free, old, reader := -1, -1, -1
+	free, old, reader, ending := -1, -1, -1, -1
 	for i := range m.voices {
 		v := &m.voices[i]
 		if v.Clip == nil {
@@ -272,12 +272,18 @@ func (m *Mixer) start(c *a.Command) bool {
 			}
 			reader = i
 		}
+		if v.stopping && (ending < 0 || v.envelope < m.voices[ending].envelope) {
+			ending = i
+		}
 	}
 	switch {
 	case reader >= 0:
 		free = reader
 	case old >= 0 && (free < 0 || m.voices[old].envelope == 0):
 		free = old
+	case free < 0:
+		// A new sound matters more than the last milliseconds of an old one.
+		free = ending
 	}
 	if free < 0 {
 		return false
