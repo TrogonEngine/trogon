@@ -18,9 +18,15 @@ fn from_ycocg(c:vec3<f32>) -> vec3<f32> {
     return vec3<f32>(c.x+c.y-c.z,c.x+c.z,c.x-c.y-c.z);
 }
 
-fn scene_z(p:vec2<i32>) -> f32 {
+// The pixel of the depth and motion images that output pixel p shows. They
+// keep the scene's size when a spatial upscaler enlarges the colour first.
+fn guide_pixel(p:vec2<i32>) -> vec2<i32> {
     let q = reconstruction_uv((vec2<f32>(p)+0.5)*frame.output_size.zw)*frame.viewport.xy;
-    let pixel = min(vec2<i32>(q),vec2<i32>(frame.viewport.xy)-vec2<i32>(1));
+    return min(vec2<i32>(q),vec2<i32>(frame.viewport.xy)-vec2<i32>(1));
+}
+
+fn scene_z(p:vec2<i32>) -> f32 {
+    let pixel = guide_pixel(p);
     if frame.motion_active!=0u {
         let tag = textureLoad(taa_motion,pixel,0).w;
         if tag>0.0 && tag<1.0 {return tag*tag;}
@@ -40,7 +46,7 @@ fn silhouette(p:vec2<i32>, last:vec2<i32>, uv:vec2<f32>, depth:f32, old:vec4<f32
     for (var i=0;i<4;i=i+1) {
         let s = select(-1,1,(i&1)!=0);
         let q = clamp(p+select(vec2<i32>(s,0),vec2<i32>(0,s),i>=2),vec2<i32>(0),last);
-        let z = textureLoad(taa_depth,q,0);
+        let z = textureLoad(taa_depth,guide_pixel(q),0);
         if z>front {
             front = z;
             nearest = q;
@@ -54,7 +60,7 @@ fn silhouette(p:vec2<i32>, last:vec2<i32>, uv:vec2<f32>, depth:f32, old:vec4<f32
     if empty || (old.w==1.0 && front-back<=0.12*front) {
         for (var i=0;i<4;i=i+1) {
             let q = clamp(p+vec2<i32>(2*(i&1)-1,2*(i>>1)-1),vec2<i32>(0),last);
-            let z = textureLoad(taa_depth,q,0);
+            let z = textureLoad(taa_depth,guide_pixel(q),0);
             back = min(back,z);
             if empty && z>front {
                 front = z;
@@ -65,7 +71,7 @@ fn silhouette(p:vec2<i32>, last:vec2<i32>, uv:vec2<f32>, depth:f32, old:vec4<f32
     // Ignore slopes, blended layers and untracked or newly visible parts.
     if front-back<=0.12*front {return single;}
     if old.w>0.0 && old.w<1.0 {return single;}
-    let v = textureLoad(taa_motion,nearest,0);
+    let v = textureLoad(taa_motion,guide_pixel(nearest),0);
     if v.w<1.0 || v.z<0.0 || v.z>1.0 {return single;}
     // A larger displacement exposes whole pixels behind the moving part.
     // Reuse neither its velocity nor its coverage on those pixels.

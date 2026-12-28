@@ -161,7 +161,9 @@ uses a proxy swapchain. No Vulkan preparation is involved.
    `Frames == 2` on continuous motion after warmup. Check a cut, a window
    resize and HUD edges. Missing tags disable generation. A feature-unavailable
    response from the tag call stops subsequent tagging until reinstallation.
-4. To stop tagging call `r.SetXeSSFrameGeneration(nil)`. The proxy and
+4. To stop tagging call `r.SetXeSSFrameGeneration(nil)`. Do so before you
+   change the anti-aliasing or install a temporal adapter: both return an
+   error while the session is tagged. The proxy and
    XeLL contexts live until the surface is released. A new swapchain after
    device loss needs a fresh session. If creation fails, cancel the pending
    session and create an ordinary DX12 window without timing hooks.

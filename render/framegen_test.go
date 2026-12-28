@@ -4,6 +4,7 @@ package render
 
 import (
 	"encoding/binary"
+	"errors"
 	"image"
 	"math"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/gpu/temporalsr"
 	"github.com/trogonengine/trogon/core/contracts/gfx"
+	"github.com/trogonengine/trogon/render/null"
 	"github.com/trogonengine/trogon/render/testscene"
 )
 
@@ -79,26 +81,90 @@ func (x *xeCapture) encode(r *Renderer, ctx *gfx.PassContext, t *viewTargets, gr
 	return nil
 }
 
-func TestXeSSFrameInputs(t *testing.T) {
+// xeStage draws a window of n by n pixels with captured generation inputs.
+func xeStage(t *testing.T, n int) (*stage, *xeCapture, gfx.TextureID) {
+	t.Helper()
 	if testing.Short() || os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
 		t.Skip("Vulkan input capture")
 	}
-	const n = 96
 	s := newStage(t, n, n, Config{AntiAliasing: AATemporal, DisableRayTracing: true})
-	r, p := s.r, s.p
-	capture := &xeCapture{}
+	r, capture := s.r, &xeCapture{}
 	r.frameGeneration = capture
 	const format = gfx.FormatRGBA8Unorm
-	tex, err := r.dev.CreateTexture(&gfx.TextureDesc{Label: "HUD", Width: n, Height: n, Format: format, Usage: gfx.TextureRenderTarget | gfx.TextureCopySrc})
+	tex, err := r.dev.CreateTexture(&gfx.TextureDesc{Label: "window", Width: uint32(n), Height: uint32(n), Format: format, Usage: gfx.TextureRenderTarget | gfx.TextureCopySrc})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Defer(tex.Resource())
+	t.Cleanup(func() { r.Defer(tex.Resource()) })
 	r.surf = hdrTestSurface{r.dev, tex, format}
 	if err := r.PrewarmBuiltins(format); err != nil {
 		t.Fatal(err)
 	}
-	p.Views[0].Target = gfx.TargetSurface
+	s.p.Views[0].Target = gfx.TargetSurface
+	return s, capture, tex
+}
+
+// A blended object must hand over its own motion and depth, as an opaque one.
+func TestXeSSGlassInputs(t *testing.T) {
+	const n = 96
+	var motion, depth [2]float32
+	for i, alpha := range []float32{1, .8} {
+		s, capture, _ := xeStage(t, n)
+		desc := gfx.MaterialDesc{Features: []string{"UNLIT"}, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{1, 0, 0, alpha}}}
+		if alpha < 1 {
+			desc.Alpha = gfx.AlphaBlend
+		}
+		m, err := s.r.CreateMaterial(&desc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.p.Instances = []gfx.Instance{{MotionID: 1, Mesh: s.mesh(testscene.CubeMesh()), Material: m, Color: mgl32.Vec4{1, 1, 1, 1}}}
+		for k := range 4 {
+			s.p.Instances[0].Transform = mgl32.Translate3D(-.4+.2*float32(k), 0, -4)
+			s.p.Frame++
+			s.finish()
+		}
+		data := make([]byte, n*n*4)
+		at := data[(48*n+48)*4:]
+		if err := s.r.dev.ReadTextureRegion(capture.images[2], n, n, data); err != nil {
+			t.Fatal(err)
+		}
+		motion[i] = halfFloat(binary.LittleEndian.Uint16(at))
+		if err := s.r.dev.ReadTextureRegion(capture.images[1], n, n, data); err != nil {
+			t.Fatal(err)
+		}
+		depth[i] = math.Float32frombits(binary.LittleEndian.Uint32(at))
+	}
+	t.Log("motion", motion, "depth", depth)
+	if motion[0] > -.01 || mgl32.Abs(motion[1]-motion[0]) > .002 || mgl32.Abs(depth[1]-depth[0]) > .002 {
+		t.Fatalf("opaque and blended: motion %v, depth %v", motion, depth)
+	}
+}
+
+// Frame generation needs temporal AA: leaving it must fail at once, not in
+// every later frame.
+func TestXeSSKeepsTemporal(t *testing.T) {
+	r, dev := newRenderer(t, null.Config{}, Config{AntiAliasing: AATemporal})
+	defer closeAll(t, r, dev)
+	if r.AntiAliasing() != AATemporal {
+		t.Fatal("no temporal AA", r.AntiAliasing())
+	}
+	r.frameGeneration = &xeGeneration{}
+	if err := r.SetAntiAliasing(AAOff); !errors.Is(err, gfx.ErrUnsupported) || r.AntiAliasing() != AATemporal {
+		t.Fatalf("left temporal AA for %s: %v", r.AntiAliasing(), err)
+	}
+	if err := r.SetXeSSFrameGeneration(nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.SetAntiAliasing(AAOff); err != nil || r.AntiAliasing() != AAOff {
+		t.Fatal("still held:", err)
+	}
+}
+
+func TestXeSSFrameInputs(t *testing.T) {
+	const n = 96
+	s, capture, tex := xeStage(t, n)
+	r, p := s.r, s.p
 	hud := image.NewRGBA(image.Rect(0, 0, 28, 28))
 	for i := 0; i < len(hud.Pix); i += 4 {
 		hud.Pix[i+1] = 255
@@ -125,6 +191,14 @@ func TestXeSSFrameInputs(t *testing.T) {
 	t.Logf("HUD %v, raw %v, depth %g, motion half %04x", out, plain, depth, velocity)
 	if out[1] < 220 || plain[0] < 220 || plain[1] > 20 || !(depth > 0 && depth < 1) || velocity <= 0x8000 || velocity >= 0xbc00 {
 		t.Fatal("incorrect generation inputs")
+	}
+	// It cannot tag the frames of another upscaler, so only one is taken.
+	other := TemporalAdapter{Name: "other", Backend: r.Caps().Backend, Upscale: func(*gfx.CommandList, TemporalDispatch) error { return nil }}
+	if err := r.SetTemporalAdapter(&other); !errors.Is(err, gfx.ErrUnsupported) {
+		t.Fatal("took a second provider:", err)
+	}
+	if err := errors.Join(r.SetXeSSFrameGeneration(nil), r.SetTemporalAdapter(&other), r.SetTemporalAdapter(nil)); err != nil {
+		t.Fatal(err)
 	}
 }
 

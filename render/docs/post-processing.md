@@ -61,7 +61,7 @@ Compare the two with `go run ./cmd/looks -tone agx -out captures`.
 | Contrast | −1 to 1 | Smooth curve around 0.5 with black and white anchored |
 | Saturation | −1 to 1 | Monochrome at −1, original at 0, twice the colour difference at 1 |
 | Sharpen | 0 to 1 | Four extra samples with a bounded detail term |
-| Aberration | 0 to 12 | Two extra samples to shift red and blue radially, measured in native output pixels at the corners |
+| Aberration | 0 to 12 | Three extra samples to shift red and blue radially, measured in native output pixels at the corners. Fades out under water and where the lens blurs the picture |
 
 The [shader](../shaders/grade.wgsl) runs in the existing tone mapper, after the tone curve and optional FXAA. It applies edge enhancement, radial separation, colour gains, contrast and saturation before grain and HUD composition. Extra taps clamp to the active viewport when the [scene scale changes](dynamic-resolution.md). The filter requires no new render targets. The shared frame uniform grows by 64 bytes. A zero look retains the original sampling path.
 

@@ -118,9 +118,17 @@ func (x *xeGeneration) encode(r *Renderer, ctx *gfx.PassContext, t *viewTargets,
 	}
 	r.drawPresent(ctx, t, pipe, style, x.images[0], group)
 	d := r.adapterFrame(ctx, t, dst)
+	input := dst.input
+	if t.taa.layers.count != 0 {
+		// The temporal pass reads the motion of opaque surfaces alone.
+		if err := r.framePair(t, dst, &t.taa.frames[1-t.taa.write]); err != nil {
+			return err
+		}
+		input = dst.pair
+	}
 	convert := fidelityProvider{r: r, linear: true}
 	for i := 1; i <= 2; i++ {
-		if err := convert.draw(ctx.Cmds, d, uint32(i), x.images[i], dst.input); err != nil {
+		if err := convert.draw(ctx.Cmds, d, uint32(i), x.images[i], input); err != nil {
 			return err
 		}
 	}

@@ -84,3 +84,42 @@ func TestGlassDepths(t *testing.T) {
 		}
 	}
 }
+
+// A tilted pane must not find itself between its own surface and the light.
+func TestGlassSelfShadow(t *testing.T) {
+	const n = 128
+	s := newStage(t, n, n, Config{NoBackgroundPrewarm: true, AntiAliasing: AAOff, DisableRayTracing: true, TransparentShadows: true})
+	p := s.p
+	s.looksDown(3)
+	p.Environment = gfx.Environment{NoAO: true, NoContactShadows: true, NoBloom: true, Intensity: .00001}
+	glass := gfx.MaterialParams{BaseColor: mgl32.Vec4{.3, .6, .3, 1}, Roughness: .9, GlassIOR: 1.5, Thickness: .01}
+	glass.Optics.Transmission = .3
+	p.Instances = []gfx.Instance{{Mesh: s.mesh(plate()), Material: s.surface(glass), Color: mgl32.Vec4{1, 1, 1, 1}, Transform: mgl32.Ident4()}}
+	for _, moon := range []bool{false, true} {
+		for _, tilt := range []float64{0, .5, 1, 1.3} {
+			var mean [2]float32
+			for k := range mean {
+				light := gfx.DirectionalLight{Direction: mgl32.Vec3{float32(.6 * math.Sin(tilt)), -float32(math.Cos(tilt)), float32(.8 * math.Sin(tilt))}, Color: mgl32.Vec3{2, 2, 2}, Shadows: k == 1, Angle: -1, ShadowDistance: 20}
+				p.Sun, p.Moon = light, gfx.DirectionalLight{}
+				if moon {
+					p.Sun, p.Moon = p.Moon, p.Sun
+				}
+				px := s.settle(1)
+				lo, hi := float32(math.Inf(1)), float32(0)
+				for y := 44; y < 84; y++ {
+					for x := 44; x < 84; x++ {
+						v := px[y*n+x][1]
+						lo, hi, mean[k] = min(lo, v), max(hi, v), mean[k]+v/1600
+					}
+				}
+				if info := s.r.frame.GlassInfo; k == 1 && info[0]+info[1] != 1 {
+					t.Fatal("the pane has no tile", info)
+				}
+				t.Logf("moon %v tilt %.1f shadows %v: %.4f to %.4f, mean %.4f", moon, tilt, k == 1, lo, hi, mean[k])
+			}
+			if mean[0] < .05 || mgl32.Abs(mean[1]-mean[0]) > .01*mean[0] {
+				t.Errorf("moon %v tilt %.1f: the pane shades itself, %.4f without shadows and %.4f with", moon, tilt, mean[0], mean[1])
+			}
+		}
+	}
+}

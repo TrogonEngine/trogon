@@ -8,7 +8,7 @@ import (
 	"github.com/trogonengine/trogon/core/contracts/gfx"
 )
 
-// Programs of auto exposure and depth of field (lens.wgsl).
+// Programs of auto exposure (exposure.wgsl) and depth of field (lens.wgsl).
 const (
 	exposureTiles  = "god3.exposure_tiles"
 	exposureShader = "god3.exposure"
@@ -21,7 +21,7 @@ const (
 const tonemapLens uint32 = 16
 
 const (
-	exposureGrid = 16    // TILES in lens.wgsl
+	exposureGrid = 16    // TILES in lens.wgsl and exposure.wgsl
 	sensorHeight = 0.024 // metres
 	// maxBlur is the largest blur radius as a share of the view's height.
 	maxBlur = 0.02
@@ -44,7 +44,6 @@ type lensTargets struct {
 	measure, keep  gfx.BindGroupID
 	measured       bool // exposure holds a measurement
 
-	tiles       gfx.BindGroupID
 	blur        gfx.TextureID // half size
 	portalDepth gfx.TextureID // positive optical distance through a visible opening
 	focusInput  gfx.TextureID
@@ -59,7 +58,7 @@ type lensTargets struct {
 // resize frees what depends on the view's size: the groups, which all bind
 // its depth, and the blurred image.
 func (l *lensTargets) resize(r *Renderer) {
-	for _, g := range []*gfx.BindGroupID{&l.tiles, &l.measure, &l.keep, &l.gather, &l.focus, &l.post} {
+	for _, g := range []*gfx.BindGroupID{&l.measure, &l.keep, &l.gather, &l.focus, &l.post} {
 		r.Defer(g.Resource())
 		*g = 0
 	}
@@ -239,12 +238,7 @@ func (p lensPass) measure(ctx *gfx.PassContext) error {
 			return err
 		}
 	}
-	if l.tiles == 0 {
-		if l.tiles, err = r.lensGroup("exposure.tiles", t.hdr, r.shared.white); err != nil {
-			return err
-		}
-	}
-	tiles, ok0, f0 := r.optional(exposureKey(exposureTiles))
+	tiles, ok0, f0 := r.optional(r.fogLightKey(exposureKey(exposureTiles)))
 	measure, ok1, f1 := r.optional(exposureKey(exposureShader))
 	keep, ok2, f2 := r.optional(exposureKey(exposureKeep))
 	if f0 || f1 || f2 {
@@ -253,7 +247,7 @@ func (p lensPass) measure(ctx *gfx.PassContext) error {
 	if !ok0 || !ok1 || !ok2 {
 		return nil
 	}
-	p.draw(ctx, "exposure.tiles", tiles, l.tiles, l.parts, gfx.LoadClear, exposureGrid, exposureGrid)
+	p.draw(ctx, "exposure.tiles", tiles, t.postGroup, l.parts, gfx.LoadClear, exposureGrid, exposureGrid)
 	p.draw(ctx, "exposure", measure, l.measure, l.next, gfx.LoadClear, 1, 1)
 	p.draw(ctx, "exposure.keep", keep, l.keep, l.exposure, gfx.LoadClear, 1, 1)
 	l.measured = true

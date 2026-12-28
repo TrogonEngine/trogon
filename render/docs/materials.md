@@ -13,7 +13,7 @@ Use the same parameters on a runtime `gfx.MaterialParams` or the corresponding l
 
 Enable **Order-independent transparency** in Studio's GPU pipeline settings or set `Config.OrderIndependentTransparency`. For two to six supported mesh instances, the renderer stores the nearest fragment of each instance and orders them at each pixel. The same path applies to one to six sheets under depth of field. Each sheet uses its own depth and pupil before compositing over the defocused background. Colour and depth require about 12 bytes per pixel per allocated layer, with at least two layers.
 
-Particle mixtures, indirect draws and larger stacks use one RGBA16F accumulator at eight bytes per pixel. This preserves total transmittance but mixes radiance and shares opaque focus. Additive lights draw afterwards. Multiple refractive panes, explicit billboard layers and custom shaders keep the ordered pass.
+Particle mixtures, indirect draws and larger stacks use one RGBA16F accumulator at eight bytes per pixel. This preserves total transmittance but mixes radiance and shares opaque focus. Additive lights draw afterwards. Refractive panes, explicit billboard layers and custom shaders keep the ordered pass.
 
 ## Filtering fine normals
 
