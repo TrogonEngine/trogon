@@ -375,17 +375,13 @@ func (e *studio) replaceMenu(at image.Point) {
 				do()
 			}})
 		}
-	}
-	if e.library != nil {
-		for _, it := range e.library.items {
-			if kindOf(it.Path) == prefabKind {
-				name := prefabFileName(it.Path)
-				l.items = append(l.items, listItem{icon: assetKinds[prefabKind].icon, label: name, note: "Prefab", do: func() {
-					do := func() { e.replaceWithPrefab(it) }
-					e.repeatable("Replace with "+name, do)
-					do()
-				}})
-			}
+		for _, it := range e.library.prefabs {
+			name := prefabFileName(it.Path)
+			l.items = append(l.items, listItem{icon: assetKinds[prefabKind].icon, label: name, note: "Prefab", do: func() {
+				do := func() { e.replaceWithPrefab(it) }
+				e.repeatable("Replace with "+name, do)
+				do()
+			}})
 		}
 	}
 	e.showBody("Replace "+count(len(e.selection()))+" with", at, l)
