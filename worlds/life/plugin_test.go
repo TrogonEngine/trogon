@@ -132,8 +132,8 @@ func TestStreamedDrops(t *testing.T) {
 			t.Fatal("spawn failed")
 		}
 		tr := store.Get(e, cw.TransformComponentID).(*cw.Transform)
-		y, _, _ := n.Ground(c)
-		if tr.Position != (mgl32.Vec3{float32(c.X) + .25, float32(y)/100 + .12, float32(c.Z) + .75}) || tr.Rotation.Rotate(mgl32.Vec3{1, 0, 0}).Sub(mgl32.Vec3{0, 0, -1}).Len() > 1e-6 {
+		y, _ := n.Height(float32(c.X)+.25, float32(c.Z)+.75)
+		if tr.Position.Sub(mgl32.Vec3{float32(c.X) + .25, y + .12, float32(c.Z) + .75}).Len() > .0051 || tr.Rotation.Rotate(mgl32.Vec3{1, 0, 0}).Sub(mgl32.Vec3{0, 0, -1}).Len() > 1e-6 {
 			t.Fatal("incorrect placement", tr)
 		}
 		a.SetRegion(procedural.Region{})

@@ -99,15 +99,17 @@ func (t *Town) returnToRange(p *person, seconds uint64) uint64 {
 	if len(p.route) == 0 {
 		path := t.residentPath(p.At, home.Cell)
 		if len(path) < 2 {
+			// The walk ends before any closure further into the range.
+			path = t.net.RouteAvoiding(p.At, home.Cell, func(c procedural.Cell) bool {
+				return !inRange(home.Cell, c, p.RoamRadius) && t.RoadBlocked(c)
+			})
+		}
+		i := slices.IndexFunc(path, func(c procedural.Cell) bool { return inRange(home.Cell, c, p.RoamRadius) })
+		if i < 1 || t.RoadBlocked(path[i]) {
 			p.stuck = true
 			return 0
 		}
-		for i, c := range path[1:] {
-			if inRange(home.Cell, c, p.RoamRadius) {
-				p.Stop, p.route = p.Home, path[1:i+2]
-				break
-			}
-		}
+		p.Stop, p.route = p.Home, path[1:i+1]
 	}
 	seconds -= p.walk(seconds)
 	if len(p.route) == 0 {

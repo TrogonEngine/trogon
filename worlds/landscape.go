@@ -2,6 +2,7 @@ package worlds
 
 import (
 	"maps"
+	"slices"
 
 	"github.com/trogonengine/trogon/procedural"
 )
@@ -39,4 +40,52 @@ func (t *Terrain) Painted(samples map[procedural.Cell]PaintedSample) *Terrain {
 	c := *t
 	c.paint = maps.Clone(samples)
 	return &c
+}
+
+// Painted returns a copy with a replacement top layer on the ground, and
+// with props in place of its own, less those outside the region. Props that
+// stay where they were keep their IDs. The roads stay roads, even below a
+// river, and Stamps still describes the ground without the layer.
+func (n *Network) Painted(samples map[procedural.Cell]PaintedSample, props []procedural.Instance) *Network {
+	next := *n
+	// Placement edits target the generated network, before the layer.
+	next.generated = n.Revision()
+	gr := *n.ground
+	gr.height, gr.biome = slices.Clone(gr.height), slices.Clone(gr.biome)
+	next.ground = &gr
+	for i := range gr.height {
+		if s, ok := samples[gr.cell(int32(i))]; ok {
+			gr.height[i], gr.biome[i] = s.HeightCM, s.Biome
+		}
+	}
+	next.Landmarks = slices.Clone(n.Landmarks)
+	for i, l := range next.Landmarks {
+		next.Landmarks[i].HeightCM = gr.height[gr.at(l.Cell)]
+	}
+	type site struct {
+		asset string
+		cell  procedural.Cell
+	}
+	at := func(p procedural.Instance) site { return site{p.Asset, procedural.Cell{X: p.X, Z: p.Z}} }
+	ids := make(map[site]string, len(n.Props))
+	for i, p := range n.Props {
+		ids[at(p)] = n.PropID(i)
+	}
+	next.Props, next.propIDs = nil, nil
+	for _, p := range props {
+		if _, ok := gr.index(at(p).cell); ok {
+			next.Props = append(next.Props, p)
+		}
+	}
+	// PropID still falls back on the site, which names a new prop.
+	names := make([]string, len(next.Props))
+	for i, p := range next.Props {
+		id, ok := ids[at(p)]
+		if !ok {
+			id = next.PropID(i)
+		}
+		names[i] = id
+	}
+	next.propIDs = names
+	return &next
 }

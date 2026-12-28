@@ -866,6 +866,30 @@ func (n *Network) Ground(c procedural.Cell) (heightCM int32, b Biome, ok bool) {
 	return n.ground.height[i], n.ground.biome[i], true
 }
 
+// Height returns the height in metres of the ground at x, z: that of the
+// full-detail patch meshes, between the samples of Ground. Beyond the last
+// samples of the region the ground stays level.
+func (n *Network) Height(x, z float32) (float32, bool) {
+	fx, fz := math.Floor(float64(x)), math.Floor(float64(z))
+	r := n.Region
+	if !(fx >= float64(r.MinX) && fx < float64(r.MaxX) && fz >= float64(r.MinZ) && fz < float64(r.MaxZ)) {
+		return 0, false
+	}
+	i, j, u, v := int32(fx), int32(fz), float64(x)-fx, float64(z)-fz
+	at := func(i, j int32) float64 {
+		h, _, _ := n.Ground(procedural.Cell{X: min(i, r.MaxX-1), Z: min(j, r.MaxZ-1)})
+		return float64(h) / 100
+	}
+	// The two triangles of a cell, as in Patches.Mesh.
+	low, high := at(i, j), at(i+1, j+1)
+	if v > u {
+		across := at(i, j+1)
+		return float32(low + float64(v*(across-low)) + float64(u*(high-across))), true
+	}
+	across := at(i+1, j)
+	return float32(low + float64(u*(across-low)) + float64(v*(high-across))), true
+}
+
 // Stamps returns the road cells, as path at their graded height, and the
 // shoulder cells whose height the banks change, in row order. Stamp them
 // into patches of the same terrain and seed that cover the region, of any
