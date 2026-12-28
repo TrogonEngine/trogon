@@ -58,8 +58,10 @@ The benchmark source is in [scale_test.go](scale_test.go). The command measures 
 
 ## Shared resident paths
 
-A town keeps up to 128 recent internal walks. Paths with capacity above 256 cells bypass the cache. The retained cell arrays account for at most 256 KiB per active town, plus map and key storage. Residents and snapshots can still hold their own live route suffixes. The first path lookup creates the cache. Item-only campaigns never need it.
+A town searches the roads once per goal, and everyone who walks there reads their way from that search. It keeps the recent searches, at most 4 MiB of them, and up to 1,024 recent walks of at most 512 KiB together, plus map and key storage. The oldest go first. Residents and snapshots can still hold their own live route suffixes. The first path lookup creates the cache. Item-only campaigns never need it.
 
-The key includes the starting and destination cells and any roaming home and radius. A road closure, reopening, checkpoint rewind or campaign restore discards previous results, including unreachable paths. Public Route calls always return independent slices.
+The key includes the destination cell, any roaming home and radius and, for a walk, the starting cell. A road closure, reopening, checkpoint rewind or campaign restore discards previous results, including unreachable paths. Public Route calls always return independent slices.
+
+A shift that sends 500 residents from landmark to landmark in one second took 81 ms and 33 MB on a 128 m region with 12 landmarks when each walk was a search over the region. It now takes 1 ms and 0.3 MB. On a 1024 m region with 40 landmarks it went from 2.5 s and 2.1 GB to 27 ms and 12 MB. `BenchmarkShiftChange` in [shift_test.go](shift_test.go) measures the smaller sizes.
 
 The Pineford benchmarks exercise one day of shared work shifts and one minute of independent roaming for 100 and 1,000 residents. Run them in the integrated village workspace with `go test -tags nullbackend -run '^$' -bench 'Benchmark(Day|RoamingMinute)' -benchtime=5x -benchmem`. These measure simulation work only. They exclude rendering and world loading.
