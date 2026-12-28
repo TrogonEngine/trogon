@@ -418,6 +418,75 @@ func TestByteLimitKeepsHistory(t *testing.T) {
 	}
 }
 
+// TestKeepsLater: contents that did not fit are kept once there is room.
+func TestKeepsLater(t *testing.T) {
+	a, b := strings.Repeat("a", 700), strings.Repeat("b", 600)
+	start := func(t *testing.T) *folder {
+		cfg := kept(t)
+		cfg.MaxBytes = 1000
+		f := history(t, cfg, map[string]string{"a": a, "b": b})
+		if f.known["a"].hash == "" || f.known["b"].hash != "" {
+			t.Fatal("want a kept and b not")
+		}
+		return f
+	}
+	undo := func(t *testing.T, f *folder, seq uint64) {
+		t.Helper()
+		if f.newest != seq {
+			t.Errorf("keeping b is no change: %s", describe(f.records))
+		}
+		if rows, err := f.Versions("b"); err != nil || len(rows) != 1 || !rows[0].Kept || rows[0].Size != 600 {
+			t.Errorf("versions of b: %+v, %v", rows, err)
+		}
+		f.save("b", "edited")
+		f.reopen()
+		f.restore(seq, "b")
+		if f.files()["b"] != b {
+			t.Error("b is not back")
+		}
+	}
+	t.Run("room", func(t *testing.T) {
+		f := start(t)
+		undo(t, f, f.remove("a"))
+	})
+	t.Run("restart", func(t *testing.T) {
+		f := start(t)
+		if err := errors.Join(f.Close(), os.Remove(filepath.Join(f.dir, "a"))); err != nil {
+			t.Fatal(err)
+		}
+		f.open()
+		undo(t, f, 1)
+	})
+	t.Run("disk", func(t *testing.T) {
+		// The store's folder does not take b at first, as on a full disk.
+		f := start(t)
+		f.save("b", "a short b")
+		objects := filepath.Join(f.store.dir, "objects")
+		if err := errors.Join(os.Rename(objects, objects+".away"), os.WriteFile(objects, nil, 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		seq := f.save("b", "other")
+		if f.known["b"].hash != "" {
+			t.Fatal("b is kept")
+		}
+		if err := errors.Join(os.Remove(objects), os.Rename(objects+".away", objects)); err != nil {
+			t.Fatal(err)
+		}
+		// b is as it was then, though its contents are kept only now.
+		if rows := f.restore(seq, ""); len(rows) != 0 {
+			t.Errorf("restored %s", describe(rows))
+		}
+		if r := f.records[len(f.records)-1]; f.newest != seq || !r.Kept {
+			t.Errorf("newest %+v", r)
+		}
+		f.save("b", "edited")
+		f.restore(seq, "b")
+		if f.files()["b"] != "other" {
+			t.Error("b is not back")
+		}
+	})
+}
+
 func TestRestoreRefuses(t *testing.T) {
 	f := history(t, kept(t), map[string]string{"a": "file", "b": "b", "c/d": "d"})
 	f.save("b", "b2!")
