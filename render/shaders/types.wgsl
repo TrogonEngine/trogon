@@ -127,6 +127,7 @@ struct Frame {
     pixel_lights: u32,
     optical_blend: u32,
     fog_lamp_count: u32,
+    ray_decals: u32, // word offset of the surface decals in the ray coverage buffer, 0 for none
     fog_lamps: array<Light,16>,
     ray_light_count: u32, // includes the off-camera tail of the light buffer
     reservoir_bank: u32, // 0 disabled, 1 or 2 current write bank
@@ -183,6 +184,7 @@ struct Frame {
     glass_info: vec4<u32>, // sun and moon sheet counts, shadow atlas layer and tile grid width
     glass_proj: array<mat4x4<f32>,8>,
     glass_tint: array<vec4<f32>,8>,
+    glass_lamps: array<vec4<u32>,2>, // base shadow slot + 1 of the lamp each tile is for, 0 for the sun, moon and none
     cloud_upper_shade: vec4<f32>, // base, inverse height, sun and moon gains
     puddle_levels: vec4<f32>, // visible planes ordered by coverage, count
     fog_changes: array<vec4<f32>,64>, // changed light bounds in pairs, fog_shift.w counts pairs
@@ -319,7 +321,11 @@ struct SurfaceBox {
 };
 
 struct SurfaceDecals {
-    boxes: array<SurfaceBox, 8>,
+    boxes: array<SurfaceBox, 64>,
+    // XY: which boxes touch each cell of a grid of 8 by 4 by 8, one bit a box.
+    cells: array<vec4<u32>, 256>,
+    grid_min: vec4<f32>,   // its corner in the world
+    grid_scale: vec4<f32>, // cells per metre
     count: u32,
 };
 #endif

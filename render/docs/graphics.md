@@ -83,7 +83,7 @@ The characters module supplies `appearance.FacialMaterials`, a separate cornea s
 
 ## 2D
 
-Assign `scene2d.Sprite.Art.Texture` and optionally a linear `Art.Normal` with the same sheet layout. Set `Columns` and `Rows`, then call `Art.Animate(seconds, fps, frameCount, loop)`. Set sprite light response above zero and use `Pass.Show` with a lighting setup. Point lights, raised sprite boxes and polygon edges use growable storage. Bounding trees let fragments skip groups outside the light or shadow ray. Device storage limits apply.
+Assign `scene2d.Sprite.Art.Texture` and optionally a linear `Art.Normal` with the same sheet layout. Set `Columns` and `Rows`, then call `Art.Animate(seconds, fps, frameCount, loop)`. Set sprite light response above zero and use `Pass.Show` with a lighting setup. Local lights, raised sprite boxes and polygon edges use growable storage. Bounding trees let fragments skip groups outside the light or shadow ray. Device storage limits apply.
 
 Use `Scene.Pose` for rigid cutouts, with parents before children and a parent of −1 on roots. Sprite −1 makes a joint without artwork. Angles are clockwise radians. Picking uses rotated bounds including transparent texels. Set `Scene.Scroll` in world units and each sprite's `Parallax` from 0 for a stationary layer to 1 for full movement. `Scene.Grade` adjusts exposure, contrast and saturation before sprite blending.
 

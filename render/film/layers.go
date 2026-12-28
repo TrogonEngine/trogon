@@ -58,6 +58,12 @@ func extraLayers(f *render.ReferenceFrame) (exrLayers, error) {
 		}
 		out.channels = append(out.channels, "Variance.R", "Variance.G", "Variance.B", "EffectiveSamples")
 	}
+	if f.Glass != nil {
+		if len(f.Glass) != len(f.Pixels) {
+			return out, fmt.Errorf("film: invalid glass dimensions")
+		}
+		out.channels = append(out.channels, "Glass.ID", "Glass.Z", "Glass.N.X", "Glass.N.Y", "Glass.N.Z", "Glass.Motion.X", "Glass.Motion.Y")
+	}
 	if f.Passes != nil {
 		if len(f.Passes) != len(f.Pixels) {
 			return out, fmt.Errorf("film: invalid light pass dimensions")
@@ -159,6 +165,14 @@ func (out *exrLayers) sample(f *render.ReferenceFrame, pixel int) {
 		}
 		dst[3] = math.Float32bits(c.Effective)
 		dst = dst[4:]
+	}
+	if f.Glass != nil {
+		g := f.Glass[pixel]
+		dst[0] = g.Object
+		for k, v := range [...]float32{g.Depth, g.Normal[0], g.Normal[1], g.Normal[2], g.Motion[0], g.Motion[1]} {
+			dst[k+1] = math.Float32bits(v)
+		}
+		dst = dst[7:]
 	}
 	if f.Passes != nil {
 		b := f.Passes[pixel]

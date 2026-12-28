@@ -6,8 +6,14 @@
 #include "path_compute.wgsl"
 #include "path_data.wgsl"
 #include "path_gloss.wgsl"
+#include "path_motion.wgsl"
 
 fn path_word(i: u32) -> u32 { return path_data[i]; }
+
+fn path_moved(px: vec2<i32>) -> vec4<f32> {
+    if (textureDimensions(path_velocity).x <= 1u) { return vec4<f32>(0.0); }
+    return textureLoad(path_velocity, path_global(px), 0);
+}
 
 fn path_store(i: u32, l: PathLight) {
     let w = path_encode(l);
@@ -251,19 +257,23 @@ fn cs_accumulate(@builtin(global_invocation_id) id: vec3<u32>) {
     var home = vec2<i32>(-1);
     var gloss_frames = 0.0;
     if (path_has_history()) {
-        let old = path_reproject(world);
+        let was = path_follow(px, world, here);
+        let old = was.at;
+        // Whether the surface itself moved, and not only the camera.
+        let carried = distance(was.world, world) > 0.004 * path_scale(here.z, false) + 0.002;
         if (old.z > 0.0) {
-            past = path_past(old.xy, world, here);
+            past = path_past(old.xy, was.world, here);
             home = vec2<i32>(floor(old.xy));
             gloss_frames = past.frames;
         }
-        if (moved && here.rough < 0.5 && here.kind == PATH_OPAQUE) {
+        if ((moved || carried) && here.rough < 0.5 && here.kind == PATH_OPAQUE) {
             // What a mirror shows moves like its image behind the surface,
-            // not like the surface.
+            // not like the surface. Where a moving mirror showed it is
+            // unknown.
             let eye = path_origin(px, false);
             let image = path_reproject(world + normalize(world - eye) * raw.extra.x);
             var mirrored = PathPast(PathLight(vec3<f32>(0.0), vec3<f32>(0.0), vec2<f32>(0.0)), 0.0, vec2<f32>(0.0));
-            if (raw.extra.x > 0.0 && image.z > 0.0) { mirrored = path_past(image.xy, world, here); }
+            if (!carried && raw.extra.x > 0.0 && image.z > 0.0) { mirrored = path_past(image.xy, world, here); }
             let blend = smoothstep(0.5, 0.15, here.rough);
             if (mirrored.frames > 0.0) {
                 past.light.specular = mix(past.light.specular, mirrored.light.specular, blend);

@@ -81,7 +81,7 @@ const MaxDecals = 256
 // DecalStats count the decals of the last frame's views.
 type DecalStats struct {
 	Drawn    int // summed over views
-	Overflow int // left out because a view had more than [MaxDecals]
+	Overflow int // left out because a view had more than [MaxDecals], or the frame too many surface decals
 }
 
 // SceneFog fills the world with height fog or volumetric fog at the height of the entity's

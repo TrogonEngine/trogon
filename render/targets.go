@@ -231,6 +231,9 @@ type viewTargets struct {
 	// shadowSkip is the light channels each layer's light is not in: an
 	// instance outside all the others casts no shadow there.
 	shadowSkip [maxShadowProjections]uint8
+	// shadowGlass is set for each local layer whose flat glass has its own
+	// tiles (glass_depth.go).
+	shadowGlass [maxShadowProjections]bool
 	// Shared by the depth, opaque and decal passes for this view.
 	frustum instanceCamera
 	aoOn    bool

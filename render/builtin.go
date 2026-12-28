@@ -397,7 +397,7 @@ func (p shadowPass) Encode(ctx *gfx.PassContext) error {
 		}
 		skipped := r.stats.SkippedDraws
 		glass := r.frame.GlassInfo[0] > 0 && (layer < t.cascades || layer >= sunPageStart && layer < moonStart) ||
-			r.frame.GlassInfo[1] > 0 && layer >= moonStart
+			r.frame.GlassInfo[1] > 0 && layer >= moonStart || t.shadowGlass[layer]
 		r.drawCasters(t.shadowVP[layer], t.shadowReach[layer], skip, gpu, glass)
 		// The GPU tests only what moved. A page it keeps may still wait for
 		// its turn to follow the wind.
@@ -405,7 +405,7 @@ func (p shadowPass) Encode(ctx *gfx.PassContext) error {
 		if conditional >= 0 {
 			due = entry.windDue
 		}
-		*entry = shadowLayer{vp: sp.ViewProj, reach: sp.Reach, skip: skip, uniform: uniform, windDue: due, valid: cache.enabled && skipped == r.stats.SkippedDraws}
+		*entry = shadowLayer{vp: sp.ViewProj, reach: sp.Reach, skip: skip, glass: t.shadowGlass[layer], uniform: uniform, windDue: due, valid: cache.enabled && skipped == r.stats.SkippedDraws}
 		c.EndPass()
 		return nil
 	}
@@ -620,7 +620,7 @@ func (r *Renderer) drawOpaque(ctx *gfx.PassContext, variant uint32, only bool) e
 				continue
 			}
 		}
-		if r.decals.surface.count > 0 && (m.lit.Shader == LitShader || r.decals.surface.graphs[m.lit.Shader] != "") && m.lit.Features&LitUnlit == 0 {
+		if r.decals.surface.count > 0 && r.decals.surface.receives(m) {
 			if err := r.drawSurface(ctx, b, m, msh, lit); err != nil {
 				return err
 			}

@@ -26,6 +26,7 @@ struct Plumes {
     count: vec4<u32>,  // x volumes, y lamps, z light grid side, w first-scatter grid offset or zero
     scatter: vec4<u32>, // x alternate source, y refinement start, z node budget, w per-volume stride
     sun: vec4<f32>,    // towards it, w 1 when it shines
+    events: vec4<u32>, // x scattering events of sun and sky along an offline segment
     lamps: array<PlumeLamp, 8>,
     items: array<Plume, 16>,
 };

@@ -3,6 +3,7 @@ package render
 import (
 	"bytes"
 	"math"
+	"os"
 	"testing"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -138,8 +139,8 @@ func TestSurfaceDecals(t *testing.T) {
 	for i := range s.p.Decals {
 		s.p.Decals[i] = d
 	}
-	if err := s.r.Render(s.p); err == nil {
-		t.Fatal("overflow accepted")
+	if err := s.r.Render(s.p); err != nil || s.r.stats.Decals.Overflow != 1 {
+		t.Fatal("overflow", err, s.r.stats.Decals)
 	}
 	if err := s.r.SetSurfaceDecals(nil); err != nil || len(s.r.decals.surface.groups) != 0 || s.r.decals.surface.buffer != 0 {
 		t.Fatal("reset", err)
@@ -160,8 +161,8 @@ func TestSurfaceDecalLimitsAndRecovery(t *testing.T) {
 	for range MaxSurfaceDecals + 1 {
 		s.p.Decals = append(s.p.Decals, d)
 	}
-	if err := s.r.prepareDecals(s.p); err == nil {
-		t.Fatal("too many projectors accepted")
+	if err := s.r.prepareDecals(s.p); err != nil || s.r.stats.Decals.Overflow != 1 || s.r.decals.surface.count != MaxSurfaceDecals {
+		t.Fatal("projector overflow", s.r.stats.Decals, err)
 	}
 	s.p.Decals = s.p.Decals[:MaxSurfaceDecals]
 	s.p.Decals[0].Material = 0 // the renderer's default material
@@ -190,7 +191,7 @@ func TestSurfaceDecalLimitsAndRecovery(t *testing.T) {
 }
 
 func TestAnimatedGraphDecals(t *testing.T) {
-	s := newStage(t, 48, 48, Config{AntiAliasing: AAOff, DisableRayTracing: true})
+	s := newStage(t, 48, 48, Config{AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true})
 	white := mgl32.Vec4{1, 1, 1, 1}
 	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 5, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
 	mesh := solid()
@@ -244,5 +245,283 @@ func TestAnimatedGraphDecals(t *testing.T) {
 	s.draw()
 	if s.r.decals.surface.sheet.pending || tiles != s.r.decals.surface.sheet.maps {
 		t.Fatal("pose change rebuilt projector maps")
+	}
+}
+
+func TestSurfaceGridAndCameras(t *testing.T) {
+	var u gpuSurfaceDecals
+	var boxes [64]projectionBounds
+	for i := range boxes {
+		boxes[i] = projectionBox(mgl32.Translate3D(float32(i*8), 0, -2))
+	}
+	indexProjections(&u, boxes[:])
+	if u.Cells[0][0]&1 == 0 || u.Cells[0][1] != 0 || u.Cells[7][1]&(1<<31) == 0 || u.Cells[7][0] != 0 {
+		t.Fatal("spatial masks", u.Cells[0], u.Cells[7])
+	}
+	p := &gfx.FramePacket{Views: []gfx.View{{Proj: gfx.PerspectiveReverseZ(1, 1, .1), View: mgl32.Ident4()}}}
+	if boxes[63].visible(p) || !boxes[0].visible(p) {
+		t.Fatal("first camera")
+	}
+	p.Views = append(p.Views, gfx.View{View: mgl32.Translate3D(-504, 0, 0), Proj: p.Views[0].Proj})
+	if !boxes[63].visible(p) {
+		t.Fatal("second camera")
+	}
+	p.Views = p.Views[:1]
+	p.Probes = []gfx.ProbePlacement{{BoxMin: mgl32.Vec3{500, -1, -3}, BoxMax: mgl32.Vec3{510, 1, 0}}}
+	if !boxes[63].visible(p) || boxes[40].visible(p) {
+		t.Fatal("probe box")
+	}
+}
+
+// Sixty-four boxes with their own maps each reach the floor below them, and
+// a camera that turns away from some of them keeps the sheet.
+func TestSurfaceDecalGridPicture(t *testing.T) {
+	s := newStage(t, 96, 96, Config{AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true})
+	white := mgl32.Vec4{1, 1, 1, 1}
+	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 10, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
+	s.p.Views[0].Proj = gfx.PerspectiveReverseZ(2*float32(math.Atan(.4)), 1, .1) // 8 m on the floor
+	floor := s.surface(gfx.MaterialParams{BaseColor: mgl32.Vec4{0, 0, 0, 1}, Roughness: 1})
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(solid()), Material: floor, Color: white, Transform: mgl32.Translate3D(-4, -1, -4).Mul4(mgl32.Scale3D(8, 1, 8))}}
+	s.allSurfaceDecals()
+	if err := s.r.SetDecalChannels(func(gfx.Decal) DecalChannels { return DecalEmissive }); err != nil {
+		t.Fatal(err)
+	}
+	for i := range MaxSurfaceDecals {
+		color := []byte{0, 0, 0, 255}
+		color[i%3] = 255
+		tex, err := s.r.UploadTexture(&gfx.TextureData{Width: 1, Height: 1, Format: gfx.FormatRGBA8Unorm, Mips: [][]byte{color}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := s.r.CreateMaterial(&gfx.MaterialDesc{Params: gfx.MaterialParams{BaseColor: white, Roughness: 1, Emissive: mgl32.Vec3{2, 2, 2}}, Textures: gfx.MaterialTextures{Emissive: tex}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := mgl32.Translate3D(float32(i%8)-3.5, 0, float32(i/8)-3.5)
+		s.p.Decals = append(s.p.Decals, gfx.Decal{Transform: at.Mul4(mgl32.HomogRotate3DX(-math.Pi / 2)).Mul4(mgl32.Scale3D(.8, .8, .2)), Color: white, Material: m})
+	}
+	pic := s.draw()
+	for i := range MaxSurfaceDecals {
+		c := pic.NRGBAAt(i%8*12+6, i/8*12+6)
+		got := [3]uint8{c.R, c.G, c.B}
+		if got[i%3] < 100 || got[(i+1)%3] > 20 || got[(i+2)%3] > 20 {
+			t.Fatalf("box %d shows %v", i, got)
+		}
+		if c := pic.NRGBAAt(i%8*12, i/8*12); c.R > 20 || c.G > 20 || c.B > 20 {
+			t.Fatalf("beside box %d: %v", i, c)
+		}
+	}
+	maps := s.r.decals.surface.sheet.maps
+	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{8, 10, 0}, mgl32.Vec3{8, 0, 0}, mgl32.Vec3{0, 0, -1})
+	s.draw()
+	if n := s.r.decals.surface.count; n == 0 || n >= MaxSurfaceDecals || s.r.decals.surface.sheet.maps != maps {
+		t.Fatal("the camera rebuilt the sheet", n)
+	}
+}
+
+func TestReferenceSurfaceProjection(t *testing.T) {
+	if !gfx.Backend(os.Getenv("GOD3_GFX_BACKEND")).DesktopCompute() {
+		t.Skip("desktop GPU")
+	}
+	s := newStage(t, 33, 33, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
+	white := mgl32.Vec4{1, 1, 1, 1}
+	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 5, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
+	base := s.surface(gfx.MaterialParams{BaseColor: white, Roughness: 1, Emissive: mgl32.Vec3{0, .25, 0}})
+	paint := s.surface(gfx.MaterialParams{BaseColor: white, Roughness: 1, Emissive: mgl32.Vec3{2, 0, 0}})
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(solid()), Material: base, Color: white, Transform: mgl32.Translate3D(-2, -1, -2).Mul4(mgl32.Scale3D(4, 1, 4))}}
+	s.allSurfaceDecals()
+	if err := s.r.SetDecalChannels(func(gfx.Decal) DecalChannels { return DecalEmissive }); err != nil {
+		t.Fatal(err)
+	}
+	trace := func() ReferencePixel {
+		s.p.Frame++
+		f, err := s.r.TraceReference(t.Context(), s.p, ReferenceSettings{Centred: true, Samples: 1, Bounces: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f.Pixels[16*33+16]
+	}
+	before := s.draw().NRGBAAt(16, 16)
+	a := trace()
+	s.p.Decals = []gfx.Decal{{Transform: mgl32.HomogRotate3DX(-math.Pi / 2).Mul4(mgl32.Scale3D(2, 2, .2)), Color: white, Material: paint}}
+	after := s.draw().NRGBAAt(16, 16)
+	b := trace()
+	if err := s.r.SetDecalFilter(DecalFilter{Receiver: func(_ int, _ gfx.Instance) bool { return false }}); err != nil {
+		t.Fatal(err)
+	}
+	excluded := trace()
+	if excluded.Emission != a.Emission {
+		t.Fatal("ray ignored decal receiver filter", excluded.Emission)
+	}
+	s.p.Decals = nil
+	s.p.Instances[0].Material = paint
+	c := trace()
+	t.Logf("raster before/after %v %v, reference emission before/after/direct material %v %v %v", before, after, a.Emission, b.Emission, c.Emission)
+	if int(after.R) < int(before.R)+40 || a.Object != 1 || b.Object != 1 || a.Emission[1] < .2 || b.Emission != c.Emission || c.Emission[0] < 1 {
+		t.Fatal("check projection controls")
+	}
+}
+
+// Every channel of a box looks at a ray hit like the same edit of the
+// receiver's material, and so does a box with maps.
+func TestReferenceSurfaceChannels(t *testing.T) {
+	if !gfx.Backend(os.Getenv("GOD3_GFX_BACKEND")).DesktopCompute() {
+		t.Skip("desktop GPU")
+	}
+	s := newStage(t, 33, 33, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
+	white := mgl32.Vec4{1, 1, 1, 1}
+	s.p.Sun = gfx.DirectionalLight{Direction: mgl32.Vec3{.28, -1, .1}, Color: mgl32.Vec3{1, 1, 1}}
+	s.p.Views[0].View = mgl32.LookAtV(mgl32.Vec3{0, 5, 0}, mgl32.Vec3{}, mgl32.Vec3{0, 0, -1})
+	original := gfx.MaterialParams{BaseColor: mgl32.Vec4{.05, .65, .2, 1}, Metallic: .25, Roughness: .9, Emissive: mgl32.Vec3{0, .02, .02}}
+	paint := gfx.MaterialParams{BaseColor: mgl32.Vec4{.8, 0, 0, 1}, Metallic: .95, Roughness: .1, Emissive: mgl32.Vec3{.15, 0, 0}}
+	base, coat := s.surface(original), s.surface(paint)
+	s.p.Instances = []gfx.Instance{{Mesh: s.mesh(solid()), Material: base, Color: white, Transform: mgl32.Translate3D(-2, -1, -2).Mul4(mgl32.Scale3D(4, 1, 4))}}
+	s.allSurfaceDecals()
+	d := gfx.Decal{Transform: mgl32.HomogRotate3DX(-math.Pi / 2).Mul4(mgl32.Scale3D(2, 2, .2)), Color: mgl32.Vec4{1, 1, 1, .5}, Material: coat}
+	trace := func() ReferencePixel {
+		s.p.Frame++
+		f, err := s.r.TraceReference(t.Context(), s.p, ReferenceSettings{Centred: true, Samples: 16, Bounces: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f.Pixels[16*33+16]
+	}
+	plain := trace()
+	near := func(a, b float32) bool { return mgl32.Abs(a-b) <= .002+.01*mgl32.Abs(b) }
+	for _, c := range []DecalChannels{DecalBaseColor, DecalMetallic, DecalRoughness, DecalEmissive, DecalAll &^ DecalNormal} {
+		if err := s.r.SetDecalChannels(func(gfx.Decal) DecalChannels { return c }); err != nil {
+			t.Fatal(err)
+		}
+		s.p.Decals, s.p.Instances[0].Material = []gfx.Decal{d}, base
+		got := trace()
+		want := original
+		if c&DecalRoughness != 0 {
+			want.Roughness = (want.Roughness + paint.Roughness) * .5
+		}
+		if c&DecalMetallic != 0 {
+			want.Metallic = (want.Metallic + paint.Metallic) * .5
+		}
+		if c&DecalBaseColor != 0 {
+			want.BaseColor = want.BaseColor.Add(paint.BaseColor).Mul(.5)
+		}
+		if c&DecalEmissive != 0 {
+			want.Emissive = want.Emissive.Add(paint.Emissive).Mul(.5)
+		}
+		s.p.Decals, s.p.Instances[0].Material = nil, s.surface(want)
+		ref := trace()
+		for k := range 3 {
+			if !near(got.Beauty()[k], ref.Beauty()[k]) || !near(got.Emission[k], ref.Emission[k]) || !near(got.Albedo[k], ref.Albedo[k]) {
+				t.Fatalf("channels %d: %+v, want %+v", c, got, ref)
+			}
+		}
+		if !near(got.Roughness, ref.Roughness) || got.Beauty() == plain.Beauty() && got.Roughness == plain.Roughness {
+			t.Fatalf("channels %d: %+v, want %+v", c, got, ref)
+		}
+	}
+	// The halves of a normal map lean towards the sun and away from it.
+	tex, err := s.r.UploadTexture(&gfx.TextureData{Width: 2, Height: 1, Format: gfx.FormatRGBA8Unorm, Mips: [][]byte{{24, 128, 202, 255, 232, 128, 202, 255}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	normal, err := s.r.CreateMaterial(&gfx.MaterialDesc{Params: paint, Textures: gfx.MaterialTextures{Normal: tex}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.r.SetDecalChannels(func(gfx.Decal) DecalChannels { return DecalNormal }); err != nil {
+		t.Fatal(err)
+	}
+	d.Material, d.Color[3] = normal, 1
+	s.p.Instances[0].Material = base
+	for _, side := range []float32{-1, 1} {
+		// The left or the right half alone.
+		d.Region = mgl32.Vec4{.25 + .25*side, 0, .5, 1}
+		s.p.Decals = []gfx.Decal{d}
+		if n := trace().Normal; n[0]*side < .5 || n[1] < .3 {
+			t.Fatal("projected normal", side, n)
+		}
+	}
+}
+
+// A box that polishes a rough floor shows what the ray scene reflects there,
+// and moving it does so without a change of the scene.
+func TestSurfaceDecalReflections(t *testing.T) {
+	if !gfx.Backend(os.Getenv("GOD3_GFX_BACKEND")).DesktopCompute() {
+		t.Skip("desktop GPU")
+	}
+	s := newStage(t, 64, 64, Config{AntiAliasing: AAOff, NoBackgroundPrewarm: true})
+	s.p.Environment.RayTracing = true
+	white := mgl32.Vec4{1, 1, 1, 1}
+	s.look(mgl32.Vec3{0, 2, 4}, mgl32.Vec3{})
+	floor := s.surface(gfx.MaterialParams{BaseColor: mgl32.Vec4{.02, .02, .02, 1}, Roughness: 1})
+	lamp := s.surface(gfx.MaterialParams{BaseColor: mgl32.Vec4{0, 0, 0, 1}, Roughness: 1, Emissive: mgl32.Vec3{0, 8, 0}})
+	mesh := s.mesh(solid())
+	s.p.Instances = []gfx.Instance{
+		{Mesh: mesh, Material: floor, Color: white, Transform: mgl32.Translate3D(-4, -1, -4).Mul4(mgl32.Scale3D(8, 1, 8))},
+		{Mesh: mesh, Material: lamp, Color: white, Transform: mgl32.Translate3D(-4, 0, -4).Mul4(mgl32.Scale3D(8, 6, .5))},
+	}
+	s.allSurfaceDecals()
+	if err := s.r.SetDecalChannels(func(gfx.Decal) DecalChannels { return DecalRoughness | DecalMetallic | DecalBaseColor }); err != nil {
+		t.Fatal(err)
+	}
+	mirror := s.surface(gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .05})
+	before := s.draw().NRGBAAt(32, 32)
+	d := gfx.Decal{Transform: mgl32.HomogRotate3DX(-math.Pi / 2).Mul4(mgl32.Scale3D(1, 1, .2)), Color: white, Material: mirror}
+	s.p.Decals = []gfx.Decal{d}
+	after := s.draw().NRGBAAt(32, 32)
+	s.p.Decals = []gfx.Decal{d}
+	s.p.Decals[0].Transform = mgl32.Translate3D(3, 0, 0).Mul4(d.Transform)
+	moved := s.draw().NRGBAAt(32, 32)
+	t.Logf("before %v, polished %v, moved away %v", before, after, moved)
+	if int(after.G) < int(before.G)+60 || moved != before {
+		t.Fatal("the polished floor does not mirror the wall")
+	}
+}
+
+// A room capture has the decals of its room, for the receivers that the
+// filter gives them to.
+func TestSurfaceDecalProbe(t *testing.T) {
+	s := newStage(t, 48, 48, Config{AntiAliasing: AAOff, DisableRayTracing: true, NoBackgroundPrewarm: true})
+	white := mgl32.Vec4{1, 1, 1, 1}
+	mesh := s.mesh(solid())
+	dark := s.surface(gfx.MaterialParams{BaseColor: mgl32.Vec4{0, 0, 0, 1}, Roughness: 1})
+	ball := s.surface(gfx.MaterialParams{BaseColor: white, Metallic: 1, Roughness: .1})
+	paint := s.surface(gfx.MaterialParams{BaseColor: white, Roughness: 1, Emissive: mgl32.Vec3{4, 0, 0}})
+	// The mirror is at the capture point and the painted wall behind the eye.
+	s.look(mgl32.Vec3{0, 0, 3}, mgl32.Vec3{})
+	s.p.Instances = []gfx.Instance{
+		{Mesh: mesh, Material: dark, Color: white, Transform: mgl32.Translate3D(-6, -6, 5).Mul4(mgl32.Scale3D(6, 12, 1)), MotionID: 1},
+		{Mesh: mesh, Material: dark, Color: white, Transform: mgl32.Translate3D(0, -6, 5).Mul4(mgl32.Scale3D(6, 12, 1)), MotionID: 1},
+		{Mesh: mesh, Material: ball, Color: white, Transform: mgl32.Translate3D(-1, -1, -1.2).Mul4(mgl32.Scale3D(2, 2, 1))},
+	}
+	s.allSurfaceDecals()
+	if err := s.r.SetDecalChannels(func(gfx.Decal) DecalChannels { return DecalEmissive }); err != nil {
+		t.Fatal(err)
+	}
+	capture := func(name string) (red uint8) {
+		pr, err := s.r.CreateProbe(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.p.Probes = []gfx.ProbePlacement{{Probe: pr, Position: mgl32.Vec3{0, 0, 1}, BoxMin: mgl32.Vec3{-6, -6, -3}, BoxMax: mgl32.Vec3{6, 6, 5.5}}}
+		for range 8 {
+			s.p.Frame++
+			s.finish()
+			if s.r.pendingProbes() == 0 {
+				return s.read().NRGBAAt(24, 24).R
+			}
+		}
+		t.Fatal("the capture stays pending")
+		return 0
+	}
+	before := capture("plain")
+	s.p.Decals = []gfx.Decal{{Transform: mgl32.Translate3D(0, 0, 5).Mul4(mgl32.HomogRotate3DY(math.Pi)).Mul4(mgl32.Scale3D(10, 10, .2)), Color: white, Material: paint}}
+	after := capture("painted")
+	if err := s.r.SetDecalFilter(DecalFilter{Receiver: func(_ int, in gfx.Instance) bool { return in.MotionID == 0 }}); err != nil {
+		t.Fatal(err)
+	}
+	excluded := capture("excluded")
+	t.Logf("before %d, painted %d, excluded %d", before, after, excluded)
+	if int(after) < int(before)+60 || excluded != before {
+		t.Fatal("the capture has the wrong decals")
 	}
 }

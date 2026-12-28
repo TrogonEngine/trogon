@@ -32,7 +32,9 @@ go run -tags trogon_rayquery ./examples/render/rays -scene market -light direct 
 ## Orthographic cameras
 
 Use an orthographic reverse-Z projection for a parallel view. Each pixel
-starts at a separate position on the camera plane. Filter tolerances and
+starts at a separate position on the camera plane. The surface shader,
+mirror reflections and Pixel GI use that pixel's eye position too.
+Filter tolerances and
 surface offsets depend on the image's world-space height so they stay
 constant when the camera backs away. Switching between perspective and
 orthographic projection starts a new lighting history.
@@ -231,8 +233,12 @@ that cannot fit 168 rows still leave large views on raster lighting.
   its lamp. Mirrors and bounced light still see it.
 - One path per pixel is noisy. Light needs about half a second to settle after
   a cut, and glass stays grainy while the camera moves.
-- Opaque lighting history follows the camera. The split glass mode can
-  also follow the rigid objects seen through or reflected by a pane.
+- With temporal anti-aliasing the lighting history of opaque surfaces also
+  follows moving and bending objects. Give each moving part a stable
+  `MotionID`, and change it when the part jumps elsewhere. Without one,
+  history follows only the camera. The split glass mode can also follow the
+  rigid objects seen through or reflected by a pane.
 - Paths see each instance's material and textures, but not custom shaders, whose
-  surfaces keep their raster lighting. Particles and blended surfaces other than
-  glass are drawn over the picture and do not appear in reflections.
+  surfaces keep their raster lighting. The path integrator skips particles
+  and blended surfaces other than glass. The separate real-time reflection
+  pass can reflect textured particles, animated frames and Gaussian splats.

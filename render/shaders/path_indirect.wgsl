@@ -17,7 +17,8 @@ fn indirect_pick(px: vec2<i32>) -> IndirectPick {
     if (!path_has_history()) { return pick; }
     let here = path_surface(path_at(path_surfaces(false), 3u, px));
     let p = path_position(px, here.z, false);
-    let old = path_reproject(p);
+    let was = path_follow(px, p, here);
+    let old = was.at;
     if (old.z <= 0.0) { return pick; }
     let id = vec2<u32>(path_global(px));
     var count = 0.0;
@@ -33,7 +34,7 @@ fn indirect_pick(px: vec2<i32>) -> IndirectPick {
         if (score <= 0.0) { continue; }
         let there = path_surface(path_at(path_surfaces(true), 3u, q));
         if (there.z <= 0.0 || abs(there.z - old.z) > 0.1 * path_scale(old.z, true)) { continue; }
-        if (!path_same(here, there, p, path_position(q, there.z, true))) { continue; }
+        if (!path_same(here, there, was.world, path_position(q, there.z, true))) { continue; }
         count += 1.0;
         total += score;
         if (path_random(id, 5320u + i).x * total < score) {

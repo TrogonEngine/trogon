@@ -933,6 +933,13 @@ func (p *Plugin) drawDecal(e world.Entity) bool {
 		}
 		return true
 	}
+	if e := p.materials[d.Material]; e != nil && !e.whole {
+		e.whole = true
+		if e.pages != nil {
+			p.pending++ // for its whole picture
+			return true
+		}
+	}
 	box := *g
 	for i := range 3 {
 		box.Scale[i] *= d.Size[i]

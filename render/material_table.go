@@ -205,7 +205,7 @@ func (t *materialTable) add(r *Renderer, m *material, u *gpuMaterial) {
 	}
 	m.tableClass = otherTableClass
 	if m.lit.Shader != LitShader || m.blend || m.relief != nil || m.extra != 0 ||
-		m.strandShadow != 0 || u.UvSets[3]&(8|16) != 0 {
+		m.strandShadow != 0 || u.UvSets[3]&(8|16) != 0 || m.virtualBase {
 		return
 	}
 	maps := [5]gfx.TextureID{m.maps.BaseColorTex, m.maps.MetalRoughTex, m.maps.NormalTex, m.maps.OcclusionTex, m.maps.EmissiveTex}

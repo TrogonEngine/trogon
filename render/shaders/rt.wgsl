@@ -298,7 +298,10 @@ fn hit_coverage(h: Hit) -> vec2<f32> {
     if (start != 0u) {
         let uv = surface_uv(h, header, 1u);
         let size = vec2<i32>(i32(rt_coverage[header + 3u]), i32(rt_coverage[header + 4u]));
-        let st = fract(uv) * vec2<f32>(size) - vec2<f32>(0.5);
+        var st = fract(uv) * vec2<f32>(size) - vec2<f32>(0.5);
+        if (rt_coverage[header + 6u] & 0x80000000u) != 0u {
+            st = clamp(uv * vec2<f32>(size) - vec2<f32>(0.5), vec2<f32>(0.0), vec2<f32>(size) - vec2<f32>(1.0));
+        }
         let p = vec2<i32>(floor(st));
         let f = fract(st);
         // A single call site keeps model inference bounded on targets
@@ -620,14 +623,14 @@ fn cs_trace(@builtin(global_invocation_id) id: vec3<u32>) {
         dy = up;
     }
     var nv = normalize(cross(dy, dx));
-    if (dot(nv, -p) < 0.0) {
+    if (select(dot(nv, -p), nv.z, frame.proj[3].w != 0.0) < 0.0) {
         nv = -nv;
     }
     let world4 = frame.inv_view_proj * vec4<f32>((vec2<f32>(px) + 0.5) * frame.viewport.zw * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0),
         depth, 1.0);
     let world = world4.xyz / world4.w;
     let n = normalize((vec4<f32>(nv, 0.0) * frame.view).xyz);
-    let dist = length(p);
+    let dist = select(length(p), -p.z, frame.proj[3].w != 0.0);
     let o = world + n * (0.002 * dist + 0.01);
 
     // The directional shadow and AO rays share the same traversal. Keep
@@ -670,22 +673,23 @@ fn cs_trace(@builtin(global_invocation_id) id: vec3<u32>) {
     // finds the surface (its roughness and smooth normal), and the
     // reflection uses direct light, indirect irradiance and emission.
     var refl = vec4<f32>(0.0);
-    let eye = frame.camera_pos.xyz;
+    let eye = view_origin(world);
     let to_p = world - eye;
     let primary = primary_hit(eye, normalize(to_p), length(to_p) * 1.02 + 0.05);
     var rough = 1.0;
-    var normal_xy = vec2<f32>(0.5);
+    let v = normalize(to_p);
+    var sn = -v;
     if (primary.hit) {
         let maps=ray_maps(primary,6u);
-        rough = take_surface(rt_instances[primary.inst].albedo.w) * maps.mr.g;
-        normal_xy=maps.normal_xy;
-    }
-    if (rough < 0.75) {
-        let v = normalize(to_p);
-        var sn = mapped_hit_normal(primary,normal_xy);
+        sn = mapped_hit_normal(primary,maps.normal_xy);
         if (dot(sn, v) > 0.0) {
             sn = -sn;
         }
+        let paint = ray_paint(primary,eye+v*primary.t,hit_normal(primary),sn,-v,maps);
+        rough = paint.rough;
+        sn = paint.normal;
+    }
+    if (rough < 0.75) {
         let ro = eye + v * primary.t + sn * (0.002 * dist + 0.01);
         // Stratify the visible GGX lobe. Keep a single call site for
         // traversal because the direct DXIL compiler inlines all calls.

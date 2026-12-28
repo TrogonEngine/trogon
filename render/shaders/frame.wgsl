@@ -5,6 +5,14 @@
 // vertex stage may read it: the fragment stage has no picture left.
 @group(0) @binding(1) var bend_field: texture_2d<f32>;
 
+// A parallel camera has one ray origin per pixel, on the camera plane.
+// Perspective rays share the eye.
+fn view_origin(world: vec3<f32>) -> vec3<f32> {
+    if frame.proj[3].w == 0.0 { return frame.camera_pos.xyz; }
+    let back = vec3<f32>(frame.view[0].z, frame.view[1].z, frame.view[2].z);
+    return world - back * dot(back, world - frame.camera_pos.xyz);
+}
+
 fn scene_luma()->vec3<f32>{
     return select(vec3<f32>(0.2126,0.7152,0.0722),vec3<f32>(0.2627,0.6780,0.0593),frame.working_space==1u);
 }

@@ -739,7 +739,8 @@ func (r *Renderer) prepareFrameRays(p *gfx.FramePacket, reuse bool) error {
 		}
 	}
 	scene := r.scenes.source
-	if reuse && r.rayImages(p, false) {
+	// The answers of a decal filter can change without an edit of the scene.
+	if reuse && (r.decals.surface.restrictsRays() || r.rayImages(p, false)) {
 		reuse = false
 	}
 	defer func() { clear(s.gpu.tasks) }()
@@ -1142,6 +1143,7 @@ func (rtPass) OwnTargets() bool { return true }
 
 func (p rtPass) Encode(ctx *gfx.PassContext) error {
 	r, t := p.r, p.r.cur
+	t.path.velocity = 0
 	if !t.rtOn {
 		return nil
 	}
@@ -1153,12 +1155,16 @@ func (p rtPass) Encode(ctx *gfx.PassContext) error {
 	c := ctx.Cmds
 	// Only opaque receivers belong in this field. Later temporal passes
 	// can add blended layers after tracing has read the velocities.
-	if t.indirect.on && t.indirect.moving || !t.path.alone && r.frame.RayHistory != 0 && r.frame.MotionActive != 0 {
+	follow := r.frame.RayHistory != 0 && r.frame.MotionActive != 0
+	if follow || t.indirect.on && t.indirect.moving {
 		if err := r.ensureVelocity(t); err != nil {
 			return err
 		}
 		if ready, err := r.drawMotionPass(ctx, t, t.taa.velocity, false, r.motion.batches, nil, nil); err != nil || !ready {
 			return err
+		}
+		if follow {
+			t.path.velocity = t.taa.velocity
 		}
 	}
 	if t.path.alone {

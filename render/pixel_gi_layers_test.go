@@ -159,3 +159,28 @@ func TestPixelGIKeepsLightWithNewLayers(t *testing.T) {
 		t.Error("made new targets when the pane went away for a moment")
 	}
 }
+
+func TestPixelGILayerLimits(t *testing.T) {
+	var r Renderer
+	target := &viewTargets{bw: 1280, bh: 720}
+	r.blended = []batch{{count: pixelGIMaxBlend + 1}}
+	r.limits.MaxBufferSize = 256 << 20
+	for n := uint32(0); n <= pixelGIMaxBlend; n++ {
+		for _, limit := range []string{"storage", "height", "dispatch"} {
+			r.limits.MaxStorageBufferBindingSize = r.limits.MaxBufferSize
+			r.limits.MaxTextureDimension2D = 8192
+			r.limits.MaxComputeWorkgroupsPerDimension = 65535
+			switch limit {
+			case "storage":
+				r.limits.MaxStorageBufferBindingSize = pixelGIBlendBytes(target.bw, target.bh, n)
+			case "height":
+				r.limits.MaxTextureDimension2D = uint64(target.bh) * (pixelGIBands + uint64(n))
+			case "dispatch":
+				r.limits.MaxComputeWorkgroupsPerDimension = uint64(1 + n)
+			}
+			if got := r.pixelGILayers(target); got != n {
+				t.Fatalf("%s allows %d layers, got %d", limit, n, got)
+			}
+		}
+	}
+}

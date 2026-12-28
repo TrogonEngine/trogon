@@ -85,6 +85,7 @@ type Config struct {
 	// VolumeScatteringOrders sets a fixed budget of 2..8 scattering events,
 	// including direct illumination. Zero uses VolumeMultipleScattering.
 	// Three or more events add one 0.84 MiB grid of incident light.
+	// Reference captures trace as many events of the sun and the sky.
 	VolumeScatteringOrders int
 	// VolumeLightRefinement budgets extra half-spacing lighting samples
 	// in up to 24³ regions per volume. Zero keeps the base 24³ grid.
@@ -252,7 +253,8 @@ type Config struct {
 	// share LocalShadowLayers with surface lighting.
 	VolumetricLights int
 	// TransparentShadows uses depth-resolved colour for up to four flat
-	// glass sheets per directional light, and stable alpha coverage elsewhere.
+	// glass sheets per light, eight in all, and stable alpha coverage
+	// elsewhere. Area lights always use coverage.
 	TransparentShadows bool
 	// OrderIndependentTransparency accumulates optical depths of overlapping
 	// built-in surfaces and particles in a fixed-size HDR target per view.
@@ -446,11 +448,11 @@ type Renderer struct {
 	splatSort                 splatSorter
 	quadLayers                []quadLayer // per-view depth and layer when meshes and particles overlap
 	quadOrder                 []quadDepth
-	quadRuns                  []quadRun                     // this frame's draws, view by view
-	particles                 map[gfx.ParticleShader]string // particle shader to program
-	looks                     particleLooks                 // textures, atlases, flipbooks and softness of the looks
-	instLOD                   []uint8                       // each instance's level this frame
-	mirror                    []bool                        // each instance's transform mirrors (negative determinant) this frame
+	quadRuns                  []quadRun // this frame's draws, view by view
+	particles                 map[gfx.ParticleShader]particlePrograms
+	looks                     particleLooks // textures, atlases, flipbooks and softness of the looks
+	instLOD                   []uint8       // each instance's level this frame
+	mirror                    []bool        // each instance's transform mirrors (negative determinant) this frame
 	outlines                  outlineState
 	spheres                   []mgl32.Vec4 // each instance's world bounding sphere this frame
 	rt                        rtScene      // ray tracing
@@ -1715,7 +1717,7 @@ func (r *Renderer) renderPacket(p *gfx.FramePacket, revision uint64) (err error)
 			return fmt.Errorf("render: ray material textures: %w", err)
 		}
 	}
-	if err := r.rt.coverage.tiles.encodeJobs(r, r.shared.ltc, r.worldTrace.maps); err != nil {
+	if err := r.rt.coverage.tiles.encodeJobs(r, r.shared.ltc, r.worldTrace.jobs()); err != nil {
 		return fmt.Errorf("render: liquid and fire textures: %w", err)
 	}
 	r.casters.data = r.casters.data[:0]

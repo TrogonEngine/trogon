@@ -438,7 +438,9 @@ fn point_lobes(k: u32, world: vec3<f32>, n: vec3<f32>, v: vec3<f32>, diffuse: ve
         let s = clamp((dot(-dir, spot.xyz) - cone.x) * cone.y, 0.0, 1.0);
         atten = atten * s * s;
     }
+    var lamp = lights[k].color_shadow.rgb;
     if (atten > 0.0 && slot >= 0.0) {
+        lamp *= glass_lamp(world, u32(slot));
         slot = slot + f32(local_shadow_face(-d, spot, lights[k].cone.x));
 #ifdef DEEP_HAIR
         let out = min(hair_exit(dir), 0.95*sqrt(dist2));
@@ -456,11 +458,11 @@ fn point_lobes(k: u32, world: vec3<f32>, n: vec3<f32>, v: vec3<f32>, diffuse: ve
 #ifdef TROGON_LIGHT_EXTRAS
     let picture = light_picture(k);
     if (picture > 0u) {
-        let color = lights[k].color_shadow.rgb * projected_image(lights[k], picture, dir, picture_pixel(world, sqrt(dist2)));
+        let color = lamp * projected_image(lights[k], picture, dir, picture_pixel(world, sqrt(dist2)));
         return shade_scatter(n, v, dir, color * atten, diffuse, f0, rough, scatter, layers);
     }
 #endif
-    return shade_scatter(n, v, dir, lights[k].color_shadow.rgb * atten, diffuse, f0, rough, scatter, layers);
+    return shade_scatter(n, v, dir, lamp * atten, diffuse, f0, rough, scatter, layers);
 }
 
 fn point_light(k: u32, world: vec3<f32>, n: vec3<f32>, v: vec3<f32>, diffuse: vec3<f32>, f0: vec3<f32>, rough: f32, spin: vec2<f32>, scatter: vec4<f32>, layers: Layers) -> vec3<f32> {
