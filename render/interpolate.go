@@ -71,16 +71,8 @@ func (r *Renderer) InterpolateView(i int) (id gfx.TextureID, ok bool, err error)
 	}
 	// finish already rotated the history. The next write slot contains the older image.
 	latest := &h.frames[1-h.write]
-	if latest.pair == 0 {
-		velocity := h.velocity
-		if velocity == 0 {
-			velocity = r.shared.white
-		}
-		b := temporalPassBindings{TaaMotion: velocity, TaaScene: latest.color, TaaDepth: t.depth, TaaPrevious: h.frames[h.write].color}
-		latest.pair, err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "interpolation.pair", Layout: r.lay.temporalPass, Entries: b.entries()})
-		if err != nil {
-			return 0, false, err
-		}
+	if err := r.framePair(t, latest, &h.frames[h.write]); err != nil {
+		return 0, false, err
 	}
 	c := &r.cmds
 	c.Reset()
@@ -111,4 +103,19 @@ func (r *Renderer) InterpolateView(i int) (id gfx.TextureID, ok bool, err error)
 	r.inflight = append(r.inflight, idx)
 	h.generatedFrame = h.last.frame
 	return h.generated, true, nil
+}
+
+// framePair makes latest.pair, the input of what works between two frames. It
+// has one motion per pixel, that of the nearest moving pane before the scene.
+func (r *Renderer) framePair(t *viewTargets, latest, previous *temporalFrame) (err error) {
+	if latest.pair != 0 {
+		return nil
+	}
+	velocity := t.taa.velocity
+	if velocity == 0 {
+		velocity = r.shared.white
+	}
+	b := temporalPassBindings{TaaMotion: velocity, TaaScene: latest.color, TaaDepth: t.depth, TaaPrevious: previous.color}
+	latest.pair, err = r.dev.CreateBindGroup(&gfx.BindGroupDesc{Label: "interpolation.pair", Layout: r.lay.temporalPass, Entries: b.entries()})
+	return err
 }
