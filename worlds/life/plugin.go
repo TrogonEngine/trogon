@@ -216,21 +216,21 @@ type projection struct {
 }
 
 // The network is immutable. A walk usually spans many fixed frames, so
-// sample its endpoints only when a cell changes. Keep no component pointers
+// cache a stationary pose and sample the terrain while moving. Keep no component pointers
 // across frames. A restore or a recycled entity must pass the ID check.
 type residentProjection struct {
-	id          uuid.UUID
-	entity      world.Entity
-	prev, at    procedural.Cell
-	from, delta mgl32.Vec3
-	ready       bool
+	id       uuid.UUID
+	entity   world.Entity
+	prev, at procedural.Cell
+	from     mgl32.Vec3
+	ready    bool
 }
 
-func (x *residentProjection) position(f float32) mgl32.Vec3 {
+func (x *residentProjection) position(t *Town, f float32) mgl32.Vec3 {
 	if x.prev == x.at {
 		return x.from
 	}
-	return x.from.Add(x.delta.Mul(f))
+	return t.between(x.prev, x.at, f)
 }
 
 type groundEntity struct {
@@ -350,7 +350,7 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 		if local == nil {
 			return false
 		}
-		pos := x.position(f)
+		pos := x.position(t, f)
 		if local.Position != pos {
 			local.Position = pos
 			moved = true
@@ -383,8 +383,9 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 			}
 			if !x.ready || x.prev != r.Previous || x.at != r.At {
 				x.prev, x.at = r.Previous, r.At
-				x.from = t.center(x.prev)
-				x.delta = t.center(x.at).Sub(x.from)
+				if x.prev == x.at {
+					x.from = t.between(x.prev, x.at, 0)
+				}
 				x.ready = true
 			}
 			if x.entity.IsZero() || rebind && s.ID(x.entity) != x.id {
@@ -397,7 +398,7 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 			// Missing root or component. Queue it through the usual spawn path.
 			view.liveReady = false
 			tr := world.IdentityTransform()
-			tr.Position = x.position(f)
+			tr.Position = x.position(t, f)
 			project(x.id, true, Spawn{ResidentID: r.ID}, tr)
 		}
 	}

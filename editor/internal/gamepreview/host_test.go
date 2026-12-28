@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/version"
 	"image"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -135,7 +136,7 @@ func TestLiveBuild(t *testing.T) {
 	save(source)
 	size := image.Pt(32, 24)
 	var log syncLog
-	cfg := Config{Dir: dir, Project: project, Scene: "example.scene", GameLog: &log}
+	cfg := Config{Dir: dir, Project: project, Scene: "example.scene", GameLog: func() io.Writer { return &log }}
 	if runtime.GOOS == "linux" {
 		cfg.MaxMemoryBytes = 2 << 30
 	}
