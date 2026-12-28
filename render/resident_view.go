@@ -20,6 +20,8 @@ type residentViewKey struct {
 	hardware, geometry, virtual                 bool
 	portals                                     uint64
 	play                                        float64
+	trails                                      gfx.TrailField
+	grass                                       gfx.GrassField
 }
 
 type residentViewCache struct {
@@ -51,8 +53,9 @@ func (r *Renderer) InvalidateViewCache() {
 // Use the same nonzero revision only while all scene slices other than Views,
 // their resources and any custom pass inputs are unchanged. This includes
 // changes due to interpolation or animation. Views, packet Revision, sun,
-// fog and environment are compared separately. Frame numbers alone do not
-// cause a redraw unless film grain is active.
+// fog, environment and the fields of tracks and plants are compared
+// separately. Frame numbers alone do not cause a redraw unless film grain is
+// active.
 //
 // Window targets always follow Render. Pending captures, pipelines and GI
 // keep drawing. Static temporal effects get a full sampling cycle before
@@ -134,6 +137,8 @@ func (r *Renderer) viewKey(p *gfx.FramePacket, revision uint64) residentViewKey 
 		k.irradiance = v.Version
 	}
 	k.portals = r.portals.observe(p)
+	k.trails, k.grass = p.Trails, p.Grass
+	k.trails.Seconds, k.grass.Seconds = r.trails.clock(&p.Trails), r.grass.clock(&p.Grass)
 	if len(p.Plays) > 0 {
 		k.play = p.PlaySeconds
 	}
@@ -158,6 +163,9 @@ func (r *Renderer) reusableOutputs(p *gfx.FramePacket) bool {
 	}
 	if r.liquids.late {
 		return false // the last step of a liquid is still to show
+	}
+	if r.trails.waits {
+		return false // more tracks than one frame presses
 	}
 	if remaining, active := r.GIProgress(); active && remaining != 0 {
 		return false

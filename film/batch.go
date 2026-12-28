@@ -90,6 +90,17 @@ type Job struct {
 	First, Last, Warmup, Subframes, Samples, Bounces int
 	Seed                                             uint32
 }
+
+// signature names a shot, job and image size in receipts and strips.
+func (s Sequence) signature(base *gfx.FramePacket, job Job) ([32]byte, error) {
+	key, err := json.Marshal(struct {
+		Sequence      Sequence
+		Job           Job
+		Width, Height uint32
+	}{s, job, base.Views[0].Width, base.Views[0].Height}, json.Deterministic(true))
+	return sha256.Sum256(key), err
+}
+
 type receipt struct {
 	Job  [32]byte
 	Sum  [32]byte
@@ -142,15 +153,10 @@ func (s Sequence) Run(ctx context.Context, r *render.Renderer, base *gfx.FramePa
 	if r == nil || job.SceneKey == "" || job.First < 0 || job.Last < job.First || job.Last >= 1<<30 || job.Warmup < 0 || job.Warmup > 4096 || job.Subframes < 1 || job.Subframes > 256 || job.Samples < 1 || job.Samples > 1024 || job.Bounces < 1 || job.Bounces > 12 {
 		return fmt.Errorf("film: invalid batch")
 	}
-	key, err := json.Marshal(struct {
-		Sequence      Sequence
-		Job           Job
-		Width, Height uint32
-	}{s, job, base.Views[0].Width, base.Views[0].Height}, json.Deterministic(true))
+	signature, err := s.signature(base, job)
 	if err != nil {
 		return err
 	}
-	signature := sha256.Sum256(key)
 	if err = os.MkdirAll(dir, 0755); err != nil {
 		return err
 	}
@@ -164,6 +170,12 @@ func (s Sequence) Run(ctx context.Context, r *render.Renderer, base *gfx.FramePa
 		ok, err := completed(name, signature)
 		if err != nil {
 			return err
+		}
+		if ok && job.CheckpointRows > 0 {
+			// The program may have been killed after it published the frame.
+			if err := os.RemoveAll(stripDir(name, signature)); err != nil {
+				return err
+			}
 		}
 		if ok && pending == nil {
 			history = nil

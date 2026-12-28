@@ -32,6 +32,7 @@ type gifFrame struct {
 	at, end  int64 // its graphic control and image blocks
 	rect     image.Rectangle
 	disposal byte
+	err      error // its data is damaged
 }
 
 // OpenGIF reads an animated GIF. Its transparent parts stay transparent.
@@ -159,14 +160,19 @@ func (g *gifFilm) Decode(i int, dst *image.NRGBA) error {
 	}
 	for g.at < i {
 		if g.at >= 0 {
-			switch f := g.frames[g.at]; f.disposal {
-			case 2:
+			switch f := &g.frames[g.at]; {
+			case f.err != nil: // it was not drawn
+			case f.disposal == 2:
 				draw.Draw(g.canvas, f.rect, image.Transparent, image.Point{}, draw.Src)
-			case 3:
+			case f.disposal == 3:
 				draw.Draw(g.canvas, f.rect, g.saved, f.rect.Min, draw.Src)
 			}
 		}
-		f := g.frames[g.at+1]
+		f := &g.frames[g.at+1]
+		if f.err != nil {
+			g.at++
+			continue
+		}
 		data := make([]byte, len(g.head)+int(f.end-f.at)+1)
 		n := copy(data, g.head)
 		if _, err := g.r.ReadAt(data[n:len(data)-1], f.at); err != nil {
@@ -176,8 +182,10 @@ func (g *gifFilm) Decode(i int, dst *image.NRGBA) error {
 		data[len(data)-1] = 0x3b
 		im, err := gif.Decode(bytes.NewReader(data))
 		if err != nil {
-			g.at = -1
-			return fmt.Errorf("video: GIF frame %d: %w", i, err)
+			// The frames after it go on from the picture before.
+			g.at++
+			f.err = fmt.Errorf("video: GIF frame %d: %w", g.at, err)
+			continue
 		}
 		if f.disposal == 3 {
 			if g.saved == nil {
@@ -187,6 +195,9 @@ func (g *gifFilm) Decode(i int, dst *image.NRGBA) error {
 		}
 		draw.Draw(g.canvas, f.rect, im, f.rect.Min, draw.Over)
 		g.at++
+	}
+	if err := g.frames[i].err; err != nil {
+		return err
 	}
 	copy(dst.Pix, g.canvas.Pix)
 	return nil

@@ -166,6 +166,11 @@ func (r *Renderer) SetDynamicGI(config GIConfig) error {
 // DynamicGI reports the requested settings, including resolved defaults.
 func (r *Renderer) DynamicGI() GIConfig { return r.cfg.DynamicGI }
 
+// automaticGI reports whether a frame with instances updates its indirect light.
+func (r *Renderer) automaticGI() bool {
+	return r.cfg.DynamicGI.Enabled && r.builtins && !r.low() && r.dev.Caps().Backend.DesktopCompute()
+}
+
 // GIProgress reports pending probes and whether automatic GI is active.
 func (r *Renderer) GIProgress() (int, bool) {
 	if !r.autoGI.active || r.low() {
