@@ -81,6 +81,11 @@ type ReferenceSettings struct {
 	Caustics ReferenceCaustics
 	// Spectral samples 16 visible bands. Use complete multiples of 16 paths per pixel.
 	Spectral bool
+	// Signed keeps the negative parts that noise and colours outside the
+	// gamut leave in spectral light. Set it to average several captures,
+	// then call ReferenceFrame.Clip on the mean. Clamped captures would
+	// average to too much light.
+	Signed bool
 	// AdaptiveWavelengths distributes each 16-path batch using the
 	// scene's authored spectra and compensates for the density.
 	AdaptiveWavelengths bool
@@ -120,6 +125,25 @@ type ReferencePixel struct {
 
 func (p ReferencePixel) Beauty() mgl32.Vec3 { return p.Direct.Add(p.Indirect).Add(p.Emission) }
 
+// Clip removes the negative light of a spectral capture. TraceReference
+// ends with it unless ReferenceSettings.Signed is set.
+func (f *ReferenceFrame) Clip() {
+	clip := func(c *mgl32.Vec3) {
+		for k := range c {
+			c[k] = max(0, c[k])
+		}
+	}
+	for i := range f.Pixels {
+		p := &f.Pixels[i]
+		clip(&p.Direct)
+		clip(&p.Indirect)
+		clip(&p.Emission)
+	}
+	for i := range f.Denoised {
+		clip(&f.Denoised[i])
+	}
+}
+
 type ReferenceFrame struct {
 	Panorama    bool
 	LightLayers []ReferenceLightLayer
@@ -127,7 +151,7 @@ type ReferenceFrame struct {
 	Deep        [][]DeepSample
 	Confidence  []ReferenceConfidence
 	Coverage    [][]ReferenceCoverage
-	// LightSlots maps the first 32 resident lights to packet indices.
+	// LightSlots maps the bits of ReferencePixel.LightMask to packet indices.
 	LightSlots    []int
 	MeshBytes     []uint64
 	ProbeUV       []mgl32.Vec2
@@ -419,7 +443,13 @@ func (r *Renderer) TraceReference(ctx context.Context, p *gfx.FramePacket, c Ref
 	}
 	sources := r.sourceTable(p, c.Sources)
 	spectra := r.lightSpectra(p, c)
-	result.LightSlots = r.referenceSlots(t, 32)
+	if c.Scene {
+		for k := range min(32, len(p.Lights), pathMaxLights) {
+			result.LightSlots = append(result.LightSlots, k)
+		}
+	} else {
+		result.LightSlots = r.referenceSlots(t, 32)
+	}
 	if c.Adaptive > 0 || c.PathBudget != 0 {
 		result.SampleCounts = make([]uint32, len(result.Pixels))
 	}
@@ -522,6 +552,9 @@ func (r *Renderer) TraceReference(ctx context.Context, p *gfx.FramePacket, c Ref
 			result.Denoised[i] = result.Denoised[i].Add(filtered[i])
 		}
 		result.DirectCorrection = filtered
+	}
+	if c.Spectral && !c.Signed {
+		result.Clip()
 	}
 	if c.Raster {
 		if t.w != v.Width || t.h != v.Height {
@@ -708,7 +741,12 @@ func (r *Renderer) traceReferencePass(ctx context.Context, reader gfx.BufferRead
 			noise.sparse = c.Caustics.Photons <= 8192
 			noise.lowCount = c.Caustics.Photons <= 1024
 			noise.worldRadius = c.Caustics.radius()
+			// The camera decides how the radius shrinks with distance.
 			noise.radius = c.Caustics.radius() * float32(v.Height) * mgl32.Abs(v.Proj[5]) * .5
+			noise.parallel = v.Proj[15] != 0
+			if c.Panorama {
+				noise.radius = c.Caustics.radius() * float32(v.Height) / math.Pi
+			}
 		}
 	}
 	if len(spectra) > 0 {

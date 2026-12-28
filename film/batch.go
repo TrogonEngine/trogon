@@ -394,7 +394,7 @@ func (s Sequence) captureBand(ctx context.Context, r *render.Renderer, base *gfx
 			LightGroups: job.LightGroups, Mattes: job.Mattes, SeparatePasses: job.SeparatePasses, DeepSamples: job.DeepSamples,
 			FirstRow: band.first, RowCount: band.rows,
 			Adaptive: job.Adaptive, Sobol: job.Sobol, VolumePaths: job.VolumePaths,
-			Caustics: job.Caustics, Spectral: job.Spectral, AdaptiveWavelengths: job.AdaptiveWavelengths, Polarized: job.Polarized, Polarizer: job.Polarizer, ThinLens: job.ThinLens,
+			Caustics: job.Caustics, Spectral: job.Spectral, Signed: true, AdaptiveWavelengths: job.AdaptiveWavelengths, Polarized: job.Polarized, Polarizer: job.Polarizer, ThinLens: job.ThinLens,
 			DenoisePasses: job.DenoisePasses, Samples: job.Samples, Bounces: job.Bounces,
 			Seed: job.Seed + uint32(i)*12347 + uint32(j)*619, Previous: &prev, Raster: !job.Panorama, Panorama: job.Panorama,
 		}
@@ -472,6 +472,9 @@ func (s Sequence) captureBand(ctx context.Context, r *render.Renderer, base *gfx
 			a.Raster = a.Raster.Add(b.Raster.Sub(a.Raster).Mul(t))
 			a.Sun += (b.Sun - a.Sun) * t
 		}
+	}
+	if job.Spectral && result != nil {
+		result.Clip()
 	}
 	return result, cues, nil
 }

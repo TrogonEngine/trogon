@@ -50,7 +50,7 @@ fn ref_write(start:u32,c:vec3<f32>){
     rt_out[start+2u]=bitcast<u32>(c.z);
 }
 // One invocation owns the entire pixel, including its optional group
-// sums. Accumulate signed spectral contributions before the final clamp.
+// sums. Accumulate signed spectral contributions.
 fn ref_group(base:u32,slot:u32,value:vec3<f32>){
     let tag=rt_out[rt_out[10]+slot];
     if tag>0u {
@@ -324,7 +324,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             q.scramble+=(s%batch)*3779u;
         }
         var offset=ref_pair(q,0u,seed,0u);
-        if (samples==1u || (rt_out[7]&8u)!=0u){offset=vec2<f32>(0.5);}
+        if ((rt_out[7]&8u)!=0u){offset=vec2<f32>(0.5);}
         var d=ref_direction((vec2<f32>(pixel)+offset)/size);
         var o=ref_origin((vec2<f32>(pixel)+offset)/size);
         if thin_lens {
@@ -504,6 +504,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             if see_lamps {
                 let hit=path_lamp_hit(o,d,select(RT_FAR,h.t,h.hit),lamp_count);
                 if hit.index!=0xffffffffu {
+                    if through_caster>0u && ref_mapped(pairs,hit.index,through_caster-1u) {break;}
                     if medium!=0u {beta*=ref_absorption(medium,hit.t,basis,nm);}
                     let gain=select(0.318309886,1.0,scene);
                     if deep_camera {deep_depth=deep_z(o+d*hit.t);}
@@ -553,10 +554,13 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             }
             regular=0.0;
             let g=ref_glass(h);
-            // Glass and mirrors without photons can come before the caster.
-            if gather_origin && (ref_mapped(pairs,0xfffffffcu,h.inst) || ref_mapped(pairs,0xfffffffdu,h.inst)) {
-                through_caster=h.inst+1u;
-                gather_origin=false;
+            // Between the gather and a light, the map holds what its last
+            // caster sends on. Panes let photons on to that caster, a
+            // mirror without photons does not.
+            let carries=g==0u && ref_polished(metal,hit_rough*mr.g);
+            if gather_origin {
+                if ref_caster(pairs,h.inst) {through_caster=h.inst+1u;}
+                else if g==0u {through_caster=0u;}
             }
             let bias=max(0.00003,0.000002*h.t);
             if medium!=0u {beta*=ref_absorption(medium,h.t,basis,nm);}
@@ -646,13 +650,25 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             }
 #endif
             o=pos+n*offset_m;
+            let film=ray_film(h);
+            let filmed=film.x>0.0 && film.z>0.0;
+            let tint=base_color*reflectance;
+            var optical=tint;
+            var conductor=-1.0;
+            if metal>0.0 && nm>0.0 {
+                conductor=conductor_power(m.offsets.w,nm,select(-dot(n,d),1.0,scene),ref_ior(medium,nm));
+                if conductor>=0.0 {optical=vec3<f32>(conductor);}
+            }
+            let coated=ray_f0(mix(vec3<f32>(0.04),optical,metal),-dot(n,d),film,nm);
             if grid!=0u && metal<1.0 {
                 // Paths through glass and polished mirrors repeatedly hit
                 // the same map. Their shared shot noise is not independent
                 // across camera samples. Stop at the first diffuse gather.
                 let receiver=measure && specular_chain;
                 let gathered=ref_gather(grid,h.inst,pos,n,band,batch,receiver);
-                let diffuse=albedo*(1.0-metal)*select(0.318309886,0.96,scene);
+                var diffuse=albedo*(1.0-metal)*select(0.318309886,0.96,scene);
+                // The diffuse lobe gets what the film lets through.
+                if filmed {diffuse*=(vec3<f32>(1.0)-ref_spectrum(coated,basis))/select(1.0,0.96,scene);}
                 let flux=beta*diffuse*gathered.flux;
                 indirect+=flux;
                 if separate && !in_scatter {passes[4]+=flux;}
@@ -686,20 +702,11 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                     }
                 }
             }
-            if metal<1.0 || hit_rough*mr.g>0.35 {
+            if !carries {
                 through_caster=0u;
                 gather_origin=false;
             }
             specular_chain=specular_chain && metal>=1.0 && hit_rough*mr.g<=0.35;
-            let film=ray_film(h);
-            let tint=base_color*reflectance;
-            var optical=tint;
-            var conductor=-1.0;
-            if metal>0.0 && nm>0.0 {
-                conductor=conductor_power(m.offsets.w,nm,select(-dot(n,d),1.0,scene),ref_ior(medium,nm));
-                if conductor>=0.0 {optical=vec3<f32>(conductor);}
-            }
-            let coated=ray_f0(mix(vec3<f32>(0.04),optical,metal),-dot(n,d),film,nm);
 #ifndef REFERENCE_CONNECT
 #ifndef REFERENCE_SKIN
             var scene_lobes:PathLobes;
@@ -710,7 +717,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             var probability=metal;
             var specular=select(albedo,vec3<f32>(conductor),conductor>=0.0)*metal;
             var matte=albedo*(1.0-metal);
-            if film.x>0.0 && film.z>0.0 {
+            if filmed {
                 specular=ref_spectrum(coated,basis);
                 matte*=vec3<f32>(1.0)-specular;
                 probability=max(metal,dot(specular,vec3<f32>(0.33333333)));
@@ -750,7 +757,8 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
 #ifndef REFERENCE_CONNECT
 #ifndef REFERENCE_SKIN
                         if scene {
-                            let day=path_reflect(scene_lobes,select(path_sunward(),axis,lunar),strength);
+                            var day=path_reflect(scene_lobes,select(path_sunward(),axis,lunar),strength);
+                            if through_caster>0u && ref_mapped(pairs,index,h.inst) {day.specular=vec3<f32>(0.0);}
                             lamp=ref_spectrum(scene_lobes.diffuse*day.diffuse+day.specular,basis);
                         }
 #endif
@@ -767,7 +775,8 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                             var surface=scene_lobes;
                             surface.n=route.rotation*n;
                             surface.v=route.rotation*(-d);
-                            let part=path_shade_lamp(k,site,surface,sharp && path==0u);
+                            var part=path_shade_lamp(k,site,surface,sharp && path==0u);
+                            if path==0u && through_caster>0u && ref_mapped(pairs,k,h.inst) {part.specular=vec3<f32>(0.0);}
                             local=surface.diffuse*part.diffuse+part.specular;
                         }
 #endif
@@ -825,7 +834,7 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                 let next=path_bounce(scene_lobes,ref_pair(q,dim+5u,sample_id+3u,0u).x,ref_pair(q,dim+4u,sample_id+2u,0u));
                 see_lamps=sharp && next.gloss;
                 // The map holds what the diffuse lobe gathers, not the gloss.
-                gather_origin=gather_origin || (grid!=0u && metal<1.0 && !next.gloss);
+                if !next.gloss {gather_origin=grid!=0u && g==0u && !carries;through_caster=0u;}
                 beta*=ref_spectrum(next.weight,basis);
                 d=next.dir;
                 if(all(abs(beta)<vec3<f32>(0.0001))){break;}
@@ -843,7 +852,8 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
                 if(dot(n,d)<=0.0){break;}
             }else{
                 beta*=matte/max(1.0-probability,1e-10);
-                gather_origin=grid!=0u;
+                gather_origin=grid!=0u && g==0u && !carries;
+                through_caster=0u;
                 d=ref_diffuse(n,rnd);
 #ifdef REFERENCE_CONNECT
                 // Condition on a single lamp. All others retain their
@@ -1006,11 +1016,8 @@ fn cs_reference(@builtin(global_invocation_id) id:vec3<u32>){
             ref_write(at+44u,second_flux.rgb/normalization);
         }
     }
-    if spectral {
-        direct=max(direct,vec3<f32>(0.0));
-        indirect=max(indirect,vec3<f32>(0.0));
-        emissive=max(emissive,vec3<f32>(0.0));
-    }
+    // Spectral sums stay signed. The mean of clamped passes would be too
+    // bright, so ReferenceFrame.Clip is the last step on the CPU.
     let inv=1.0/normalization;
     if separate {
         for(var k=0u;k<5u;k++){ref_write(deep_base+deep_words+3u*k,passes[k]*inv);}

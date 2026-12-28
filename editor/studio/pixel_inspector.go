@@ -43,7 +43,7 @@ func (d *pixelInspector) capture(r *render.Renderer, src *gfx.FramePacket) {
 	p.Views = []gfx.View{v}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	d.frame, d.issue = r.TraceReference(ctx, &p, render.ReferenceSettings{Samples: 1, Bounces: 2, Seed: 1, Previous: d.last})
+	d.frame, d.issue = r.TraceReference(ctx, &p, render.ReferenceSettings{Samples: 1, Centred: true, Bounces: 2, Seed: 1, Previous: d.last})
 	if d.issue == nil {
 		d.last = &gfx.FramePacket{Views: p.Views, Instances: slices.Clone(p.Instances)}
 		d.index = (d.frame.Height/2)*d.frame.Width + d.frame.Width/2

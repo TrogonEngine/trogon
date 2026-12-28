@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/binary"
 	"fmt"
+	"hash/maphash"
 	"math"
 	"slices"
 
@@ -51,9 +52,13 @@ type causticPipelines struct {
 	trace          [2]gfx.PipelineID // portable, native
 	filter         gfx.PipelineID
 	failed, warned bool
+	hash           maphash.Hash
+	seed           maphash.Seed
 	casters        []causticCaster
 	lamps          []causticLamp
 	receivers      []causticReceiver
+	axes           []causticAxis
+	look           []byte
 	grid           causticGridPipelines
 }
 
@@ -77,10 +82,13 @@ type causticTargets struct {
 	next     pixelGICamera
 	scene    []byte // what lights and casters looked like
 	seen     []byte
+	way      causticWay
+	held     bool // only what is in the light's way changed since the last frame
 	head     []byte
-	casters  []uint32 // glass whose straight shadow the caustics replace
+	casters  []uint32 // glass first: the caustics replace its straight shadow
+	glass    int
 	lamps    []uint32
-	sun      bool
+	wide     uint32 // sources besides the lamps, as path_photons has them
 	strength float32
 	split    bool
 	motion   causticMotion
@@ -185,7 +193,7 @@ func (r *Renderer) prepareCaustics(p *gfx.FramePacket, v *gfx.View, t *viewTarge
 	g := &t.caustics
 	c := p.Environment.Caustics
 	g.on = false
-	g.casters, g.lamps, g.sun = g.casters[:0], g.lamps[:0], false
+	g.casters, g.lamps, g.wide = g.casters[:0], g.lamps[:0], 0
 	strength := orOne(c.Strength)
 	drop := func() error {
 		if g.buf != 0 {
@@ -346,13 +354,16 @@ func (g *causticTargets) encodePairs(r *Renderer, p *gfx.FramePacket) {
 		if l.index == causticMesh || l.index == causticSky {
 			g.seen = appendFloats(g.seen, float32(l.index), l.worth)
 			if l.index == causticSky {
+				g.wide |= 4
 				sky := p.Environment.Sky
 				for _, c := range []mgl32.Vec3{sky.Zenith, sky.Horizon, sky.Ground} {
 					g.seen = appendFloats(g.seen, c[:]...)
 				}
+			} else {
+				g.wide |= 2
 			}
 		} else if l.index < 0 {
-			g.sun = true
+			g.wide |= 1
 			g.seen = appendFloats(g.seen, p.Sun.Direction[:]...)
 			g.seen = appendFloats(g.seen, p.Sun.Color[:]...)
 		} else {
@@ -360,16 +371,25 @@ func (g *causticTargets) encodePairs(r *Renderer, p *gfx.FramePacket) {
 			g.seen = append(g.seen, r.path.lights.records[l.index*gpuLightSize:(l.index+1)*gpuLightSize]...)
 		}
 	}
-	for _, o := range c.casters {
-		if o.glass && !slices.Contains(g.casters, o.slot) {
-			g.casters = append(g.casters, o.slot)
+	for _, glass := range [...]bool{true, false} {
+		for _, o := range c.casters {
+			if o.glass == glass && !slices.Contains(g.casters, o.slot) {
+				g.casters = append(g.casters, o.slot)
+			}
 		}
+		if glass {
+			g.glass = len(g.casters)
+		}
+	}
+	for _, o := range c.casters {
 		in := &r.rt.inst[o.slot]
 		for _, row := range [...]mgl32.Vec4{in.Inv0, in.Inv1, in.Inv2} {
 			g.seen = appendFloats(g.seen, row[:]...)
 		}
 	}
-	if bytes.Equal(g.seen, g.scene) {
+	same := bytes.Equal(g.seen, g.scene)
+	g.held = g.way.changed(r, p) && same
+	if same && !g.held {
 		g.still++
 	} else {
 		g.still = 0

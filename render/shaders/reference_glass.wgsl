@@ -304,6 +304,20 @@ fn ref_mapped(pairs: RefPairs, light: u32, inst: u32) -> bool {
     return false;
 }
 
+// Whether an instance has photons from any light.
+fn ref_caster(pairs: RefPairs, inst: u32) -> bool {
+    for (var i = 0u; i < pairs.count; i++) {
+        if rt_out[pairs.first+pairs.stride*i+1u] == inst { return true; }
+    }
+    return false;
+}
+
+// Metal that reflects photons. They land on every other opaque surface.
+// Rougher metal spreads its light too far to be worth photons.
+fn ref_polished(metal: f32, rough: f32) -> bool {
+    return metal > 0.5 && rough < 0.35;
+}
+
 // Instance plus one that a straight way leaves out: a photon has already
 // chosen between the faces and the gaps of the caster it aims at.
 var<private> ref_target: u32;

@@ -12,8 +12,6 @@
 #include "caustics_data.wgsl"
 
 const CAUSTIC_FACES: u32 = 10u;
-// Rougher metal spreads its light too far to be worth photons.
-const CAUSTIC_ROUGH: f32 = 0.35;
 
 fn caustic_word(i: u32) -> u32 { return rt_out[i]; }
 // Photon launch samples the source surface directly, without the LTC table.
@@ -303,7 +301,14 @@ fn cs_photons(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_i
             }
             let eta = incident / beyond;
             let facet = ref_facet(n, d, eta, sheet, take_surface(m.albedo.w) * mr.g, hash2(vec2<u32>(ray,caustic_word(4u)),97u*step+73u));
-            let exit=ref_walk(facet,d,n,eta,sheet,r.y<facet.fresnel.x,vec2<u32>(ray,caustic_word(4u)),97u*step);
+            // A coating reflects different fractions of each channel. One
+            // event stands for all three, and the light makes up for it.
+            var reflected=vec3<f32>(facet.fresnel.x);
+            if entering {reflected=coated_glass(h,eta,-dot(d,facet.normal),facet.fresnel.x,nm);}
+            let chance=dot(reflected,vec3<f32>(0.33333333));
+            let back=r.y<chance;
+            light*=select((vec3<f32>(1.0)-reflected)/max(1e-10,1.0-chance),reflected/max(1e-10,chance),back);
+            let exit=ref_walk(facet,d,n,eta,sheet,back,vec2<u32>(ray,caustic_word(4u)),97u*step);
             d=exit.dir;
             o=pos+select(n,-n,exit.through)*bias;
             if exit.through && entering {light*=ref_spectrum(clamp(m.albedo.rgb*surface_color(h).rgb*ray_map(h,7u,1u),vec3<f32>(0.0),vec3<f32>(1.0)),basis)*ref_curve(m.offsets.w,0u,nm,1.0);}
@@ -319,11 +324,12 @@ fn cs_photons(@builtin(global_invocation_id) id: vec3<u32>, @builtin(workgroup_i
         }
         let metal = clamp(m.emission.w * mr.b, 0.0, 1.0);
         let rough = clamp(take_surface(m.albedo.w) * mr.g, 0.045, 1.0);
-        if (metal > 0.5 && rough < CAUSTIC_ROUGH) {
-            let tint = clamp(m.albedo.rgb * surface_color(h).rgb, vec3<f32>(0.0), vec3<f32>(1.0)) * ref_curve(m.offsets.w,0u,nm,1.0);
+        if (ref_polished(metal, rough)) {
+            let tint = clamp(m.albedo.rgb * surface_color(h).rgb * ray_map(h,7u,1u), vec3<f32>(0.0), vec3<f32>(1.0)) * ref_curve(m.offsets.w,0u,nm,1.0);
             let conductor=conductor_power(m.offsets.w,nm,1.0,1.0);
             let optical=select(tint,vec3<f32>(conductor),conductor>=0.0);
-            let next = path_bounce(path_lobes(n, -d, vec3<f32>(0.0), optical, rough), 0.0, r);
+            let f0 = ray_f0(mix(vec3<f32>(0.04), optical, metal), -dot(n, d), ray_film(h), nm);
+            let next = path_bounce(path_lobes(n, -d, vec3<f32>(0.0), f0, rough), 0.0, r);
             if (all(next.weight <= vec3<f32>(0.0))) { return; }
             light *= ref_spectrum(next.weight, basis);
             d = next.dir;

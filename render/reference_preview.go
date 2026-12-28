@@ -8,7 +8,8 @@ import (
 )
 
 // ReferencePreview combines independent captures of a still view. Use
-// identical settings and geometry with a different seed for each capture.
+// identical settings and geometry with a different seed for each capture,
+// and ReferenceSettings.Signed for spectral ones.
 // The zero value is ready for use. Raw frames and film passes are untouched.
 type ReferencePreview struct {
 	width, height, count int
