@@ -81,6 +81,7 @@ func TestCompressedModelStartsOneProcess(t *testing.T) {
 	if err := (GLTFImporter{}).Import(t.Context(), in); err != nil {
 		t.Fatal(err)
 	}
+	CheckListing(t, GLTFImporter{}, in)
 	b, err := os.ReadFile(starts)
 	if err != nil || bytes.Count(b, []byte("start")) != 1 {
 		t.Errorf("%d processes for %d compressed parts, want 1 (%v)", bytes.Count(b, []byte("start")), 3*n, err)

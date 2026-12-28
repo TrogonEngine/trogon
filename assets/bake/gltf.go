@@ -66,43 +66,54 @@ func (GLTFImporter) Extensions() []string { return []string{".glb", ".gltf"} }
 
 // Import implements [Importer].
 func (GLTFImporter) Import(ctx context.Context, in *ImportContext) error {
+	im, err := openGLTF(ctx, in)
+	if err != nil {
+		return err
+	}
+	defer im.codec.close()
+	if err := im.decompress(); err != nil {
+		return im.failed(err)
+	}
+	if err := im.run(); err != nil {
+		return im.failed(err)
+	}
+	return nil
+}
+
+// openGLTF reads the document of in and checks its structure.
+func openGLTF(ctx context.Context, in *ImportContext) (*gltfImport, error) {
 	s := GLTFSettings{}
 	if err := in.DecodeSettings(&s); err != nil {
-		return err
+		return nil, err
 	}
 	if s.Scale == 0 {
 		s.Scale = 1
 	}
 	if !(s.Scale > 0) || math.IsInf(s.Scale, 0) {
-		return fmt.Errorf("%w: %s: scale %v", assets.ErrUnsupported, in.Path, s.Scale)
+		return nil, fmt.Errorf("%w: %s: scale %v", assets.ErrUnsupported, in.Path, s.Scale)
 	}
 	if int64(len(in.Source)) > in.Limits.MaxFileBytes {
-		return fmt.Errorf("%w: %s is %d bytes", assets.ErrLimit, in.Path, len(in.Source))
+		return nil, fmt.Errorf("%w: %s is %d bytes", assets.ErrLimit, in.Path, len(in.Source))
 	}
 	doc := new(gltf.Document)
 	if err := decodeGLTF(in, doc); err != nil {
 		if bytes.HasPrefix(in.Source, []byte("version https://git-lfs")) {
-			return fmt.Errorf("%w: %s is a Git LFS pointer, not glTF data; run git lfs pull", assets.ErrUnsupported, in.Path)
+			return nil, fmt.Errorf("%w: %s is a Git LFS pointer, not glTF data; run git lfs pull", assets.ErrUnsupported, in.Path)
 		}
 		var ae assets.Error
 		if errors.As(err, &ae) || errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("%s: %w", in.Path, err)
+			return nil, fmt.Errorf("%s: %w", in.Path, err)
 		}
-		return fmt.Errorf("%w: %s: %v", assets.ErrCorrupt, in.Path, err)
+		return nil, fmt.Errorf("%w: %s: %v", assets.ErrCorrupt, in.Path, err)
 	}
 	im := &gltfImport{ctx: ctx, in: in, doc: doc, s: s, lim: in.Limits, texSeen: map[texKey]bool{}}
-	defer im.codec.close()
 	if err := im.check(); err != nil {
-		return fmt.Errorf("%s: %w", in.Path, err)
+		return nil, im.failed(err)
 	}
-	if err := im.decompress(); err != nil {
-		return fmt.Errorf("%s: %w", in.Path, err)
-	}
-	if err := im.run(); err != nil {
-		return fmt.Errorf("%s: %w", in.Path, err)
-	}
-	return nil
+	return im, nil
 }
+
+func (im *gltfImport) failed(err error) error { return fmt.Errorf("%s: %w", im.in.Path, err) }
 
 // gltfFS lets the glTF decoder read external buffers through the import
 // context, so they are confined to the asset root and recorded as
@@ -149,6 +160,8 @@ type gltfImport struct {
 	s     GLTFSettings
 	lim   assets.Limits
 	codec codecs
+	// listing collects the names of the outputs when only those are wanted.
+	listing *Listing
 
 	influences  map[int][]assets.Influence
 	cameras     []assets.ModelCamera
@@ -456,7 +469,8 @@ func (im *gltfImport) checkView(v, off, count, elem int) error {
 	return nil
 }
 
-func (im *gltfImport) run() error {
+// nameParts sets the names of the sub-assets.
+func (im *gltfImport) nameParts() {
 	im.meshID = im.ids("mesh", len(im.doc.Meshes), func(i int) any { return im.doc.Meshes[i].Extras })
 	im.materialID = im.ids("material", len(im.doc.Materials), func(i int) any { return im.doc.Materials[i].Extras })
 	im.imageID = im.ids("image", len(im.doc.Images), func(i int) any {
@@ -465,6 +479,10 @@ func (im *gltfImport) run() error {
 		}
 		return im.doc.Images[i].Extras
 	})
+}
+
+func (im *gltfImport) run() error {
+	im.nameParts()
 	im.influences = make(map[int][]assets.Influence)
 	im.radii = make(map[assets.GUID]float64)
 	im.morphs = make(map[int]morphInfo)
@@ -488,7 +506,7 @@ func (im *gltfImport) run() error {
 	for i, m := range im.doc.Materials {
 		mat, err := im.material(i, m)
 		if err != nil {
-			return fmt.Errorf("material %d: %w", i, err)
+			return materialError(i, err)
 		}
 		im.in.Emit("material/"+im.materialID[i], mat)
 	}
@@ -513,6 +531,8 @@ func (im *gltfImport) run() error {
 
 	return nil
 }
+
+func materialError(i int, err error) error { return fmt.Errorf("material %d: %w", i, err) }
 
 // materialGUID returns the material GUID a primitive draws with.
 func (im *gltfImport) materialGUID(p *gltf.Primitive) assets.GUID {

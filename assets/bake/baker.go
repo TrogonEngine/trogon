@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -66,6 +67,8 @@ type source struct {
 	warnings []Warning
 	err      error // last bake error
 	metaErr  error // failed sidecar read, cleared only by successful registration
+
+	listed bool // its outputs are in outIndex or parts; held by Baker.mu
 }
 
 // Baker is the in-process bake library (§11): it owns an asset root,
@@ -91,10 +94,13 @@ type Baker struct {
 	sources    map[string]*source         // by path
 	byGUID     map[assets.GUID]*source    // source GUIDs
 	outIndex   map[assets.GUID]*source    // output GUIDs
+	parts      map[assets.GUID]*source    // outputs of sources not baked yet, as listed
 	dependents map[string]map[string]bool // dependency -> source paths, of the last bakes
 	reading    map[string]map[string]bool // the same, of the bakes that run now
 	refused    map[assets.GUID][]string   // paths whose GUID another source had
 	problems   []Problem
+
+	listing sync.Mutex // held while listing a source, so that each is listed once
 }
 
 // maxWorkers bounds the memory of a bake: each worker can hold a whole model
@@ -133,6 +139,7 @@ func Open(cfg Config) (*Baker, error) {
 		sources:    map[string]*source{},
 		byGUID:     map[assets.GUID]*source{},
 		outIndex:   map[assets.GUID]*source{},
+		parts:      map[assets.GUID]*source{},
 		dependents: map[string]map[string]bool{},
 		reading:    map[string]map[string]bool{},
 		refused:    map[assets.GUID][]string{},
@@ -244,7 +251,10 @@ func (b *Baker) addSource(p string) (*source, error) {
 	b.mu.Unlock()
 	if ok && old.guid == m.GUID {
 		old.mu.Lock()
-		old.meta, old.imp, old.current, old.metaErr = m, imp, false, nil
+		b.mu.Lock() // for list, which reads them without waiting for a bake
+		old.meta, old.imp, old.listed = m, imp, false
+		b.mu.Unlock()
+		old.current, old.metaErr = false, nil
 		old.mu.Unlock()
 		return old, nil
 	}
@@ -299,6 +309,7 @@ func (b *Baker) removeLocked(s *source) {
 			delete(b.outIndex, g)
 		}
 	}
+	maps.DeleteFunc(b.parts, func(_ assets.GUID, o *source) bool { return o == s })
 	for _, d := range s.deps {
 		delete(b.dependents[d], s.path)
 	}
@@ -603,7 +614,7 @@ func (b *Baker) index(s *source, m *manifest) {
 		s.order = append(s.order, o)
 		b.outIndex[o.GUID] = s
 	}
-	s.outputs = outputs
+	s.outputs, s.listed = outputs, true
 	s.warnings = m.Warnings
 	deps := map[string]string{}
 	for _, d := range m.Deps {
@@ -689,13 +700,77 @@ func (b *Baker) readFile(p string) ([]byte, error) {
 func (b *Baker) Open(ctx context.Context, g assets.GUID) ([]byte, error) {
 	s := b.owner(g)
 	if s == nil {
-		// A sub-asset of a source not baked yet: bake the rest to find it.
+		// A sub-asset of a source not baked yet.
+		if s = b.findPart(ctx, g); s != nil {
+			if _, err := b.ensure(ctx, s); err != nil {
+				return nil, err
+			}
+			s = b.owner(g)
+		}
+	}
+	if s == nil {
+		// No source lists it: bake the rest to find it.
 		_ = b.BakeAll(ctx)
 		if s = b.owner(g); s == nil {
 			return nil, assets.NotFound(g)
 		}
 	}
 	return b.object(ctx, s, g)
+}
+
+// findPart returns the source that lists the output g, or nil. It reads the
+// documents of glTF and MaterialX sources until one has it, and bakes
+// nothing. What it says can be out of date.
+func (b *Baker) findPart(ctx context.Context, g assets.GUID) *source {
+	for _, s := range b.allSources() {
+		if found := b.listedPart(g); found != nil {
+			return found
+		}
+		b.listParts(ctx, s)
+	}
+	return b.listedPart(g)
+}
+
+func (b *Baker) listedPart(g assets.GUID) *source {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.parts[g]
+}
+
+// listParts notes the outputs of s, if its importer can name them and they
+// are not known yet.
+func (b *Baker) listParts(ctx context.Context, s *source) {
+	b.listing.Lock()
+	defer b.listing.Unlock()
+	b.mu.Lock()
+	l, ok := s.imp.(lister)
+	ok = ok && !s.listed && ctx.Err() == nil
+	settings := s.meta.Settings
+	if ok {
+		s.listed = true // before it is read: a change from here on counts
+	}
+	b.mu.Unlock()
+	if !ok {
+		return
+	}
+	src, err := b.readFile(s.path)
+	if err != nil {
+		return
+	}
+	in := NewImportContext(s.path, s.guid, src, settings, b.cfg.Limits, b.readFile)
+	in.Target = b.cfg.Target
+	out, err := l.list(ctx, in)
+	if err != nil {
+		return // its bake says what is wrong
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.sources[s.path] != s {
+		return
+	}
+	for _, part := range slices.Concat(out.Sure, out.Maybe) {
+		b.parts[part] = s
+	}
 }
 
 // object returns the baked bytes of s's output g, baking s first if needed.

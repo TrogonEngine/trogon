@@ -121,6 +121,7 @@ func TestImportMorphTargets(t *testing.T) {
 	if err := (bake.GLTFImporter{}).Import(context.Background(), in); err != nil {
 		t.Fatal(err)
 	}
+	bake.CheckListing(t, bake.GLTFImporter{}, in)
 	if w := in.Warnings(); len(w) != 0 {
 		t.Errorf("warnings %q", w)
 	}
