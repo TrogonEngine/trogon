@@ -86,3 +86,73 @@ func TestTransformHistoryBounded(t *testing.T) {
 		t.Fatal("lost recent history")
 	}
 }
+
+func TestStructureChangedSince(t *testing.T) {
+	s := world.NewStore(worldtest.NewTypes())
+	prev := s.Changes()
+	check := func(want bool) {
+		t.Helper()
+		if got := s.StructureChangedSince(prev); got != want {
+			t.Fatalf("structure from %d to %d changed=%v, want %v", prev, s.Changes(), got, want)
+		}
+		prev = s.Changes()
+	}
+	e, _ := s.Spawn(worldtest.ID(1))
+	check(true)
+	local, _ := s.Add(e, cw.TransformComponentID)
+	check(true)
+	s.Propagate()
+	s.Touch()
+	check(false)
+	// Many transform changes may overflow the journal without invalidating
+	// the handle. A structural edit in the middle must still be visible.
+	s.ChangedTransforms(prev, nil)
+	for range 5000 {
+		local.(*cw.Transform).Position[0]++
+		s.TouchTransform()
+		s.Propagate()
+	}
+	check(false)
+	if err := s.Remove(e, cw.TransformComponentID); err != nil {
+		t.Fatal(err)
+	}
+	s.TouchTransform()
+	check(true)
+	if err := s.Destroy(e); err != nil {
+		t.Fatal(err)
+	}
+	check(true)
+	if !s.StructureChangedSince(s.Changes() + 1) {
+		t.Fatal("future revision was trusted")
+	}
+}
+
+func TestPropagateChangeCount(t *testing.T) {
+	for _, track := range []bool{false, true} {
+		s := world.NewStore(worldtest.NewTypes())
+		var roots []*cw.Transform
+		for i := range 20 {
+			e, _ := s.Spawn(worldtest.ID(i + 1))
+			tr, _ := s.Add(e, cw.TransformComponentID)
+			roots = append(roots, tr.(*cw.Transform))
+		}
+		s.Propagate()
+		start := s.Changes()
+		if track {
+			s.ChangedTransforms(start, nil)
+		}
+		for i := 0; i < len(roots); i += 2 {
+			roots[i].Position[1]++
+		}
+		s.Propagate()
+		s.Propagate() // settling interpolation cannot publish extra changes
+		if got := s.Changes() - start; got != 10 {
+			t.Fatalf("tracking=%v saw %d changes", track, got)
+		}
+		if track {
+			if ids, ok := s.ChangedTransforms(start, nil); !ok || len(ids) != 10 {
+				t.Fatalf("journal has %d entries, valid=%v", len(ids), ok)
+			}
+		}
+	}
+}

@@ -44,6 +44,29 @@ func TestSmokeCommands(t *testing.T) {
 	}
 }
 
+func TestSmokeWakesIdleView(t *testing.T) {
+	dev := &computeRecorder{Device: null.New(null.Config{}), backend: gfx.BackendVulkan, dispatches: make(map[string]int)}
+	r, err := New(dev, Config{SmokeGrid: 9, NoBackgroundPrewarm: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeAll(t, r, dev.Device)
+	if err := r.PrewarmBuiltins(); err != nil {
+		t.Fatal(err)
+	}
+	p := packet(nil, 0)
+	checkViewSubmit(t, r, p, 1, true)
+	checkViewSubmit(t, r, p, 1, false)
+	step := SmokeStep{Width: 2, Seconds: .05}
+	for i, s := range []SmokeStep{step, step, {}, {}} {
+		if err := r.StepSmoke(s); err != nil {
+			t.Fatal(err)
+		}
+		checkViewSubmit(t, r, p, 1, i < 3)
+		checkViewSubmit(t, r, p, 1, false)
+	}
+}
+
 func TestVulkanSmoke(t *testing.T) {
 	if os.Getenv("GOD3_GFX_BACKEND") != "vulkan" {
 		t.Skip("requires desktop compute")

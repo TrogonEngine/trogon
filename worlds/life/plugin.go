@@ -132,7 +132,7 @@ func (p *Plugin) create(w *core.World) error {
 		t.objectHash()
 	}
 	for _, r := range t.data.People {
-		t.projection.people = append(t.projection.people, ResidentEntity(r.ID))
+		t.projection.people = append(t.projection.people, residentProjection{id: ResidentEntity(r.ID)})
 	}
 	key := t.identity()
 	identity := string(key[:])
@@ -202,7 +202,10 @@ func (t *Town) placement(spot Placement) world.Transform {
 }
 
 type projection struct {
-	people        []uuid.UUID
+	people        []residentProjection
+	live          []int // visible resident indices between whole game seconds
+	liveReady     bool
+	hidden        bool           // the last projection retired all resident roots
 	visible, next []groundEntity // sorted by item ID
 	pending       []int
 	budget        uint32
@@ -210,6 +213,24 @@ type projection struct {
 	head          int
 	retry         bool
 	changes       uint64
+}
+
+// The network is immutable. A walk usually spans many fixed frames, so
+// sample its endpoints only when a cell changes. Keep no component pointers
+// across frames. A restore or a recycled entity must pass the ID check.
+type residentProjection struct {
+	id          uuid.UUID
+	entity      world.Entity
+	prev, at    procedural.Cell
+	from, delta mgl32.Vec3
+	ready       bool
+}
+
+func (x *residentProjection) position(f float32) mgl32.Vec3 {
+	if x.prev == x.at {
+		return x.from
+	}
+	return x.from.Add(x.delta.Mul(f))
 }
 
 type groundEntity struct {
@@ -245,15 +266,43 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	b := world.Commands(ctx, w)
 	view := t.projection
 	verify := s.Changes() != view.changes || view.retry
+	// A propagated walk changes world poses every tick without changing
+	// which roots exist. Items still need verification after field edits.
+	rebind := verify
+	if verify && !view.retry {
+		if changes, ok := s.(world.StructuralChanges); ok {
+			rebind = changes.StructureChangedSince(view.changes)
+		}
+	}
 	view.retry = false
 	var spawned uint32
 	residents := t.opts.Routines || t.opts.Roaming || t.opts.Errands
+	// The town clock still advances when an interior or an empty streaming
+	// region hides everyone. Reconcile once on entry and after store edits
+	// (including command flushes) so externally reintroduced roots retire.
+	hidden := t.data.Interior != "" || t.region.MinX >= t.region.MaxX || t.region.MinZ >= t.region.MaxZ
+	if hidden && view.hidden && !rebind {
+		residents = false
+	}
 	if !residents && !verify && !t.itemsDirty && len(view.pending) == 0 && view.head == len(view.queue) {
 		return
 	}
 	// A write view would mark the store as changed even for a completely
 	// stationary scene. Touch only when the projected pose really changes.
 	ctx.CheckWrite(core.AccessKey{Kind: core.AccessComponent, Type: core.T[world.Transform]()})
+	var poses world.Accessor
+	if resolver, ok := s.(world.Resolver); ok {
+		poses = resolver.Resolve(world.TransformComponentID)
+	}
+	localPose := func(e world.Entity) *world.Transform {
+		if poses != nil {
+			tr, _ := poses.Get(e).(*world.Transform)
+			return tr
+		}
+		tr, _ := s.Get(e, world.TransformComponentID).(*world.Transform)
+		return tr
+	}
+	moved := false
 	project := func(id uuid.UUID, visible bool, spawn Spawn, tr world.Transform) {
 		e, exists := s.Lookup(id)
 		if !visible {
@@ -263,13 +312,13 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 			return
 		}
 		if exists {
-			if local, ok := s.Get(e, world.TransformComponentID).(*world.Transform); ok {
+			if local := localPose(e); local != nil {
 				if local.Position != tr.Position || spawn.Item.ID != "" && local.Rotation != tr.Rotation {
 					local.Position = tr.Position
 					if spawn.Item.ID != "" {
 						local.Rotation = tr.Rotation
 					}
-					s.Touch()
+					moved = true
 				}
 				return
 			}
@@ -295,16 +344,73 @@ func (p *Plugin) step(ctx *core.SystemCtx, w *core.World, s world.Store) {
 			p.cfg.OnSpawn(b, ref, spawn)
 		}
 	}
+	f := t.Fraction(0)
+	placeResident := func(x *residentProjection) bool {
+		local := localPose(x.entity)
+		if local == nil {
+			return false
+		}
+		pos := x.position(f)
+		if local.Position != pos {
+			local.Position = pos
+			moved = true
+		}
+		return true
+	}
+	// Between game seconds only interpolation changes. Revisit every live
+	// transform (including direct pointer edits), without scanning the town
+	// or looking up residents outside the current streaming region.
+	if residents && view.liveReady && !rebind && !t.itemsDirty && !hidden {
+		residents = false
+		for _, i := range view.live {
+			if !placeResident(&view.people[i]) {
+				residents = true
+				break
+			}
+		}
+	}
 	if residents {
-		f := t.Fraction(0)
+		view.hidden = hidden
+		view.live = view.live[:0]
+		view.liveReady = !hidden
 		for i := range t.data.People {
 			r := &t.data.People[i]
+			x := &view.people[i]
+			if t.data.Interior != "" || !contains(t.region, r.At) {
+				x.entity = world.Entity{}
+				project(x.id, false, Spawn{}, world.Transform{})
+				continue
+			}
+			if !x.ready || x.prev != r.Previous || x.at != r.At {
+				x.prev, x.at = r.Previous, r.At
+				x.from = t.center(x.prev)
+				x.delta = t.center(x.at).Sub(x.from)
+				x.ready = true
+			}
+			if x.entity.IsZero() || rebind && s.ID(x.entity) != x.id {
+				x.entity, _ = s.Lookup(x.id)
+			}
+			if !x.entity.IsZero() && placeResident(x) {
+				view.live = append(view.live, i)
+				continue
+			}
+			// Missing root or component. Queue it through the usual spawn path.
+			view.liveReady = false
 			tr := world.IdentityTransform()
-			tr.Position = t.between(r.Previous, r.At, f)
-			project(t.projection.people[i], t.data.Interior == "" && contains(t.region, r.At), Spawn{ResidentID: r.ID}, tr)
+			tr.Position = x.position(f)
+			project(x.id, true, Spawn{ResidentID: r.ID}, tr)
 		}
 	}
 	t.syncItems(verify, project)
+	// This system runs alone. Publish the batch once, before propagation
+	// records the specific changed global transforms for the renderer.
+	if moved {
+		if journal, ok := s.(world.TransformChanges); ok {
+			journal.TouchTransform()
+		} else {
+			s.Touch()
+		}
+	}
 	view.changes = s.Changes()
 }
 

@@ -164,6 +164,7 @@ func (r *Renderer) StepSmoke(step SmokeStep) error {
 	}
 	r.last = idx
 	s.box = step.Min.Vec4(step.Width)
-	r.viewCache.valid = false // the packet does not say that the smoke moved
+	// The smoke grid can change between otherwise identical packets.
+	r.viewCache.valid = false
 	return nil
 }

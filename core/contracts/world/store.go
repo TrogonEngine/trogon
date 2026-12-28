@@ -223,6 +223,15 @@ type Resolver interface {
 	Resolve(c core.ComponentID) Accessor
 }
 
+// GlobalRows is an optional read-only join for systems that already hold
+// views of both components and GlobalTransform. EachGlobal visits the same
+// rows in the same order as Each([required, GlobalTransformComponentID]).
+// It supplies the stable ID, pose and component pointers directly. The
+// optional pointer is nil when absent. No pointer survives the callback.
+type GlobalRows interface {
+	EachGlobal(required, optional core.ComponentID, visit func(Entity, uuid.UUID, *GlobalTransform, any, any) bool)
+}
+
 // TypeSet is a set of component types: bit j%64 of word j/64 stands for the
 // j-th type of a store's [Types].
 type TypeSet [4]uint64

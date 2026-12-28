@@ -1,13 +1,54 @@
 package physics
 
 import (
+	"math"
 	"math/rand/v2"
 	"slices"
 	"testing"
 	"uuid"
 
+	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
 )
+
+func TestSeenColliderInputs(t *testing.T) {
+	var sp space
+	e, id := world.MakeEntity(7, 1), uuid.UUID{7}
+	c := physics.DefaultCollider()
+	g := world.GlobalTransform(world.IdentityTransform())
+	check := func(reuse bool) {
+		t.Helper()
+		sp.visitedWas, sp.visited = sp.visited, 0
+		in, same := sp.seen(e, id, &c, &g)
+		m := &sp.colliders[0]
+		if same != reuse || m.sh.id != id || in.e != e {
+			t.Fatalf("reuse=%v want %v, entity=%v shape=%v", same, reuse, in.e, m.sh.id)
+		}
+		if m.massOK != reuse || m.solidOK != reuse || m.trisOK != reuse {
+			t.Fatal("derived data outlived its input or was discarded on a hit")
+		}
+		if !reuse && in.scanAt != -1 {
+			t.Fatal("new input inherited a prior scan slot")
+		}
+		m.massOK, m.solidOK, m.trisOK = true, true, true
+		in.scanAt = 0
+	}
+	check(false)
+	check(true)
+	// Edits of equal magnitude in two lanes must not cancel.
+	c.Center[0], c.Center[2] = math.Float32frombits(1<<31), math.Float32frombits(1<<31)
+	check(false)
+	g.Rotation.V[1] = math.Float32frombits(0x7fc00001)
+	check(false)
+	check(true)
+	g.Rotation.V[1] = math.Float32frombits(0x7fc00002)
+	check(false)
+	e = world.MakeEntity(7, 2)
+	check(false)
+	id[0]++
+	check(false)
+	check(true)
+}
 
 // The permutation kept from the last step sorts like a sort, whatever the
 // order changed to.

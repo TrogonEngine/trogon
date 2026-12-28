@@ -13,6 +13,7 @@ import (
 	"github.com/mlange-42/ark/ecs"
 
 	"github.com/trogonengine/trogon/core"
+	"github.com/trogonengine/trogon/core/contracts/physics"
 	"github.com/trogonengine/trogon/core/contracts/world"
 )
 
@@ -33,8 +34,9 @@ type slot struct {
 
 // slotTable is every slot, in the order of the store's types once synced.
 type slotTable struct {
-	slots []slot
-	index [256]int16 // by Ark ID: the index in slots, -1 for a type not in it
+	colliders *ecs.Filter3[physics.Collider, world.GlobalTransform, stableID]
+	slots     []slot
+	index     [256]int16 // by Ark ID: the index in slots, -1 for a type not in it
 }
 
 // access is one component type resolved for a view: world.Accessor.
@@ -43,6 +45,21 @@ type access struct {
 	id  ecs.ID
 	typ reflect.Type
 }
+
+// Local transforms are accessed in bulk by projection systems. The typed
+// Ark map checks for the component and gets its address in a single lookup.
+type localAccess access
+
+func (c *localAccess) Get(e world.Entity) any {
+	if a, ok := c.s.ark(e); ok {
+		if p := c.s.hier.xf.GetUnchecked(a); p != nil {
+			return p
+		}
+	}
+	return nil
+}
+
+func (c *localAccess) Has(e world.Entity) bool { return (*access)(c).Has(e) }
 
 // Get implements world.Accessor. It does not allocate.
 func (c *access) Get(e world.Entity) any {
@@ -122,12 +139,13 @@ type Store struct {
 	holes  int
 	// unsettled is set while holes or added is not empty. A settle runs
 	// under settleMu, so readers on several goroutines can ask for it.
-	unsettled atomic.Bool
-	settleMu  sync.Mutex
-	handles   []ecs.Entity // current Ark entity by Ark ID, to check handles
-	spawns    uint64
-	changes   atomic.Uint64 // see Changes
-	journal   *transformJournal
+	unsettled      atomic.Bool
+	settleMu       sync.Mutex
+	handles        []ecs.Entity // current Ark entity by Ark ID, to check handles
+	spawns         uint64
+	changes        atomic.Uint64 // see Changes
+	lastStructural uint64        // revision of the latest entity or component membership change
+	journal        *transformJournal
 	// settled is true while the store is unchanged since a Propagate that
 	// itself found nothing to change, as of settledAt; see propagateEdit.
 	settled   bool
@@ -174,11 +192,21 @@ func (s *Store) syncSlots() {
 		slots = slices.Insert(slots, j, sl)
 	}
 	t := &slotTable{slots: slots}
+	hasCollider, hasGlobal := false, false
 	for i := range t.index {
 		t.index[i] = -1
 	}
 	for j := range slots {
 		t.index[slots[j].id.Index()] = int16(j)
+		switch slots[j].ct.ID() {
+		case physics.ColliderComponentID:
+			hasCollider = slots[j].typ == reflect.TypeFor[physics.Collider]()
+		case world.GlobalTransformComponentID:
+			hasGlobal = slots[j].typ == reflect.TypeFor[world.GlobalTransform]()
+		}
+	}
+	if hasCollider && hasGlobal {
+		t.colliders = ecs.NewFilter3[physics.Collider, world.GlobalTransform, stableID](s.w)
 	}
 	s.slots.Store(t)
 }
@@ -194,6 +222,9 @@ func (s *Store) loadSlots() []slot {
 // Resolve implements world.Resolver.
 func (s *Store) Resolve(c core.ComponentID) world.Accessor {
 	if sl := s.slot(c); sl != nil {
+		if c == world.TransformComponentID && sl.typ == reflect.TypeFor[world.Transform]() {
+			return (*localAccess)(sl.acc)
+		}
 		return sl.acc
 	}
 	return nil
@@ -247,10 +278,16 @@ func (s *Store) ark(e world.Entity) (ecs.Entity, bool) {
 // structural panics if a query is open: Ark would panic too, but only
 // after this store had changed its own index. It counts a change.
 func (s *Store) structural() {
-	s.changes.Add(1)
+	s.lastStructural = s.changes.Add(1)
 	if s.w.IsLocked() {
 		panic("world: structural change (spawn, destroy, add or remove a component) during iteration; queue it in a world.CommandBuffer")
 	}
+}
+
+// StructureChangedSince implements world.StructuralChanges. Only exclusive
+// structural operations update lastStructural, never concurrent field writes.
+func (s *Store) StructureChangedSince(since uint64) bool {
+	return since < s.lastStructural || since > s.changes.Load()
 }
 
 // Spawn implements world.Store.
@@ -564,6 +601,79 @@ func (s *Store) Each(with []core.ComponentID, fn func(world.Entity) bool) {
 	open = false // a query that ran to the end closed itself
 }
 
+// EachGlobal implements world.GlobalRows. The locked query guarantees live
+// entities with a pose. Resolve the two dynamic types once per scan.
+func (s *Store) EachGlobal(required, optional core.ComponentID, visit func(world.Entity, uuid.UUID, *world.GlobalTransform, any, any) bool) {
+	// Resolve optional types before locking Ark, including late registrations.
+	extra := s.slot(optional)
+	if required == physics.ColliderComponentID {
+		if f := s.slots.Load().colliders; f != nil {
+			s.eachCollider(f, extra, visit)
+			return
+		}
+	}
+	q, ok := s.query([]core.ComponentID{required, world.GlobalTransformComponentID})
+	if !ok {
+		return
+	}
+	open := true
+	defer func() {
+		if open {
+			q.Close()
+		}
+	}()
+	col := s.slot(required)
+	for q.Next() {
+		a := q.Entity()
+		var opt any
+		if extra != nil && q.Has(extra.id) {
+			opt = reflect.NewAt(extra.typ, q.Get(extra.id)).Interface()
+		}
+		component := reflect.NewAt(col.typ, q.Get(col.id)).Interface()
+		if !visit(handle(a), s.ids.GetUnchecked(a).id, s.hier.gx.GetUnchecked(a), component, opt) {
+			return
+		}
+	}
+	open = false // Ark closes a fully consumed query.
+}
+
+// Every entity has a stableID, so adding it as the third column preserves
+// the collider query's order. Only the optional plugin component needs
+// dynamic boxing, and its presence is uniform within an archetype.
+func (s *Store) eachCollider(f *ecs.Filter3[physics.Collider, world.GlobalTransform, stableID], extra *slot, visit func(world.Entity, uuid.UUID, *world.GlobalTransform, any, any) bool) {
+	// Creating a query can refresh the shared filter's archetype metadata.
+	q := func() ecs.Query3[physics.Collider, world.GlobalTransform, stableID] {
+		s.scratchMu.Lock()
+		defer s.scratchMu.Unlock()
+		return f.Query()
+	}()
+	open := true
+	defer func() {
+		if open {
+			q.Close()
+		}
+	}()
+	u := s.w.Unsafe()
+	for q.NextTable() {
+		entities := q.Entities()
+		if len(entities) == 0 {
+			continue
+		}
+		cols, globals, ids := q.GetColumns()
+		hasExtra := extra != nil && u.HasUnchecked(entities[0], extra.id)
+		for i, a := range entities {
+			var opt any
+			if hasExtra {
+				opt = reflect.NewAt(extra.typ, u.GetUnchecked(a, extra.id)).Interface()
+			}
+			if !visit(handle(a), ids[i].id, &globals[i], &cols[i], opt) {
+				return
+			}
+		}
+	}
+	open = false
+}
+
 // query opens an Ark query for the entities that have every component in
 // with, or reports false if one of them is unknown. Ark copies the IDs into
 // the filter, so the scratch list is needed only while it is made.
@@ -867,19 +977,20 @@ const (
 // HierarchyChanged, when the full rebuild did it before: a world.parent
 // written through a pointer is seen at the same propagate as then.
 type hierarchy struct {
-	xf  *ecs.Map[world.Transform]
-	par *ecs.Map[world.Parent]
-	gx  *ecs.Map[world.GlobalTransform]
+	xf    *ecs.Map[world.Transform]
+	par   *ecs.Map[world.Parent]
+	gx    *ecs.Map[world.GlobalTransform]
+	poses *ecs.Map2[world.Transform, world.GlobalTransform]
 
 	// dirty means the sweep must be rebuilt before it is used; scan, that
 	// the parent links must be checked against the world.parent values.
 	dirty, scan bool
 	// all makes the next propagate compose every pose (tests).
 	all    bool
-	at     []int32     // Ark entity ID -> index in sweep, -1 for none
-	sweep  []sweepNode // parents before children; removed nodes are holes
-	flags  []uint8     // per sweep node
-	local  []world.Transform
+	at     []int32                 // Ark entity ID -> index in sweep, -1 for none
+	sweep  []sweepNode             // parents before children; removed nodes are holes
+	flags  []uint8                 // per sweep node
+	local  []world.Transform       // child locals only, roots use global for both
 	global []world.GlobalTransform // per sweep node: what it last composed and wrote
 	holes  int
 	// orphans counts, for each stable ID a node's world.parent names
@@ -943,6 +1054,7 @@ func (h *hierarchy) init(w *ecs.World) {
 	h.xf = ecs.NewMap[world.Transform](w)
 	h.par = ecs.NewMap[world.Parent](w)
 	h.gx = ecs.NewMap[world.GlobalTransform](w)
+	h.poses = ecs.NewMap2[world.Transform, world.GlobalTransform](w)
 	h.orphans = map[uuid.UUID]int32{}
 	h.dirty = true
 }
@@ -1323,6 +1435,7 @@ func (h *hierarchy) propagate(s *Store) {
 	h.passes++
 	all := h.all
 	h.all = false
+	var changed uint64
 	for k := range h.sweep {
 		n := &h.sweep[k]
 		if n.e == (ecs.Entity{}) {
@@ -1332,40 +1445,48 @@ func (h *hierarchy) propagate(s *Store) {
 		if all || n.parent >= 0 && h.flags[n.parent]&outChanged != 0 {
 			f |= markLocal
 		}
-		l := h.xf.GetUnchecked(n.e)
-		if !sameLocal(l, &h.local[k]) {
+		l, gp := h.poses.GetUnchecked(n.e)
+		g := &h.global[k]
+		globalChanged := false
+		if n.parent < 0 {
+			// A root's last global pose is also its last local pose.
+			// Gaining a parent sets markLocal, refreshing the child cache.
+			root := (*world.GlobalTransform)(l)
+			if !sameBits(g, root) {
+				globalChanged = true
+				*g = *root
+				f |= markLocal
+			}
+		} else if f&markLocal != 0 || !sameLocal(l, &h.local[k]) {
+			next := compose(&h.global[n.parent], l)
+			globalChanged = !sameBits(g, &next)
+			*g = next
+			h.local[k] = *l
 			f |= markLocal
 		}
-		var gp *world.GlobalTransform
-		if n.hasG {
-			gp = h.gx.GetUnchecked(n.e)
-			if f&markLocal == 0 && !sameBits(gp, &h.global[k]) {
-				f |= markGlobal
-			}
-		}
-		if f&(markLocal|markGlobal) == 0 {
+		// Marked poses, including those settling after a move, already
+		// need the comparison against the live pose below.
+		if f == 0 && (gp == nil || sameBits(gp, g)) {
 			h.flags[k] = 0
 			continue
-		}
-		old := h.global[k]
-		g := old
-		if f&markLocal != 0 {
-			if n.parent < 0 {
-				g = world.GlobalTransform{Position: l.Position, Rotation: l.Rotation, Scale: l.Scale}
-			} else {
-				g = compose(&h.global[n.parent], l)
-			}
-			h.local[k], h.global[k] = *l, g
 		}
 		// The previous pose is the one drawn at the end of the last tick:
 		// the GlobalTransform as this propagate finds it, which includes a
 		// system's direct writes after the last propagate.
 		st := &h.interp[n.e.ID()]
-		last := st.curr
-		if gp != nil {
-			last, *gp = *gp, g
-			if last != g {
-				s.markTransform(handle(n.e)) // also catches writes through pointers
+		last := gp
+		if last == nil {
+			last = &st.curr
+		}
+		different := *last != *g
+		// Compare before overwriting the previous pose. Equal float values
+		// may have different zero signs. NaNs count as writes as before.
+		settle := different || !sameBits(last, g)
+		if gp != nil && different {
+			if s.journal != nil {
+				s.markTransform(handle(n.e))
+			} else {
+				changed++
 			}
 		}
 		var pe ecs.Entity
@@ -1374,40 +1495,50 @@ func (h *hierarchy) propagate(s *Store) {
 		}
 		skip := st.e != n.e || st.parent != pe || st.teleport || (n.parent >= 0 && h.flags[n.parent]&outSkip != 0)
 		if skip {
-			st.prev, st.fresh = g, h.passes
+			st.prev, st.fresh = *g, h.passes
+			st.e, st.parent, st.teleport = n.e, pe, false
 		} else {
-			st.prev = last
+			st.prev = *last
 		}
-		st.e, st.parent, st.curr, st.teleport = n.e, pe, g, false
+		if gp != nil {
+			*gp = *g
+		}
+		st.curr = *g
 		f = 0
 		if skip {
 			f = outSkip | outChanged
-		} else if !sameBits(&old, &g) {
+		} else if globalChanged {
 			f = outChanged
 		}
-		if last != g || !sameBits(&last, &g) || !sameBits(&st.prev, &g) {
+		if settle {
 			f |= markGlobal // not settled: look again next time
 		}
 		h.flags[k] = f
+	}
+	// With no incremental readers, publish the same count in one atomic
+	// operation. Journal readers still receive every entity in sweep order.
+	if changed != 0 {
+		s.changes.Add(changed)
 	}
 }
 
 // sameLocal reports whether a and b hold the same bits.
 func sameLocal(a, b *world.Transform) bool {
-	return sameVec(a.Position, b.Position) && sameVec(a.Scale, b.Scale) && sameVec(a.Rotation.V, b.Rotation.V) &&
+	return sameVec(&a.Position, &b.Position) && sameVec(&a.Scale, &b.Scale) && sameVec(&a.Rotation.V, &b.Rotation.V) &&
 		math.Float32bits(a.Rotation.W) == math.Float32bits(b.Rotation.W)
 }
 
 // sameBits reports whether a and b hold the same bits: unlike ==, it tells
 // -0 from 0, and a NaN equals itself.
 func sameBits(a, b *world.GlobalTransform) bool {
-	return sameVec(a.Position, b.Position) && sameVec(a.Scale, b.Scale) && sameVec(a.Rotation.V, b.Rotation.V) &&
+	return sameVec(&a.Position, &b.Position) && sameVec(&a.Scale, &b.Scale) && sameVec(&a.Rotation.V, &b.Rotation.V) &&
 		math.Float32bits(a.Rotation.W) == math.Float32bits(b.Rotation.W)
 }
 
-func sameVec(a, b mgl32.Vec3) bool {
-	return math.Float32bits(a[0]) == math.Float32bits(b[0]) && math.Float32bits(a[1]) == math.Float32bits(b[1]) &&
-		math.Float32bits(a[2]) == math.Float32bits(b[2])
+func sameVec(a, b *mgl32.Vec3) bool {
+	return ((math.Float32bits(a[0]) ^ math.Float32bits(b[0])) |
+		(math.Float32bits(a[1]) ^ math.Float32bits(b[1])) |
+		(math.Float32bits(a[2]) ^ math.Float32bits(b[2]))) == 0
 }
 
 // previous returns a's previous pose; see [Store.Previous].

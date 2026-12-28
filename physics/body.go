@@ -47,9 +47,9 @@ type body struct {
 }
 
 // refusal returns why the body b with collider m is not simulated, or "".
-func (p *Plugin) refusal(e world.Entity, m *seenCollider, b *physics.RigidBody) string {
+func (p *Plugin) refusal(in *colliderInput, m *seenCollider, b *physics.RigidBody) string {
 	least := func(x, lo float32) bool { return finite(x) && x >= lo }
-	c, sh := &m.c, &m.sh
+	e, c, sh := in.e, &in.c, &m.sh
 	switch {
 	case p.store.Has(e, physics.CharacterBodyComponentID):
 		return "a character cannot be a rigid body"
@@ -61,7 +61,7 @@ func (p *Plugin) refusal(e world.Entity, m *seenCollider, b *physics.RigidBody) 
 		return "the collider's mesh makes no solid: it is missing, did not load or is flat"
 	case p.locals.Get(e) == nil:
 		return "no world.transform"
-	case !finite3(sh.lo) || !finite3(sh.hi) || !finite3(m.g.Position):
+	case !finite3(sh.lo) || !finite3(sh.hi) || !finite3(in.g.Position):
 		return "the collider or the transform is not finite"
 	case sh.box && !(sh.half[0] > 0 && sh.half[1] > 0 && sh.half[2] > 0), sh.round() && !(sh.radius > 0):
 		return "the shape has no volume"
@@ -168,6 +168,7 @@ func (p *Plugin) syncBodies() {
 		}
 	}
 	d.bodies, d.was = d.was[:0], d.bodies
+	d.correctVelocity = false
 	d.stir = d.stir[:0]
 	for i := range sp.ploughed {
 		d.stir = append(d.stir, sp.ploughed[i].span)
@@ -203,11 +204,12 @@ func (p *Plugin) syncBodies() {
 		w := &d.was[k]
 		k++
 		b.known, b.slept, b.still, b.first, b.count = true, w.asleep, w.still, w.first, w.count
-		if w.asleep && !b.sh.equal(&w.sh) { // what rested on it or against it
+		displaced := w.asleep && !b.sh.equal(&w.sh)
+		if displaced { // what rested on it or against it
 			d.stir = append(d.stir, boundsOf(&w.sh))
 		}
 		// One that was put to sleep stays where it is, wherever it was before.
-		if (w.asleep && !b.sh.equal(&w.sh)) || b.def != w.def || d.gravity != d.gravityWas || sp.rebuilt != d.rebuilt {
+		if displaced || b.def != w.def || d.gravity != d.gravityWas || sp.rebuilt != d.rebuilt {
 			b.asleep = false
 		}
 	}
@@ -236,11 +238,17 @@ func (p *Plugin) syncBodies() {
 // the collider pass saw.
 func (p *Plugin) load(r charRef, b *body) {
 	e, m := r.e, &p.sp.colliders[r.at]
-	c, g, rb := &m.c, &m.g, p.rigid.Get(e)
+	in := &p.sp.inputs[r.at]
+	c, g, rb := &in.c, &in.g, p.rigid.Get(e)
 	b.sh = m.sh
 	b.def = *rb
 	b.def.LinearVelocity, b.def.AngularVelocity, b.def.Sleeping = vec3{}, vec3{}, false
-	b.pos, b.rot, b.off = g.Position, normQuat(g.Rotation), mul(c.Center, g.Scale)
+	b.pos, b.off = g.Position, mul(c.Center, g.Scale)
+	if b.sh.box {
+		b.rot = b.sh.rot // already normalized by fromCollider
+	} else {
+		b.rot = normQuat(g.Rotation)
+	}
 	if group := p.sp.compoundFor(&b.sh); group != nil {
 		b.axes = quat{W: 1}
 		b.centroid = group.mass.Center
@@ -260,7 +268,11 @@ func (p *Plugin) load(r charRef, b *body) {
 			}
 		}
 	}
-	b.com = add(b.pos, rotate(b.rot, b.off))
+	if b.sh.box && b.centroid == (vec3{}) {
+		b.com = b.sh.center
+	} else {
+		b.com = add(b.pos, rotate(b.rot, b.off))
+	}
 	switch {
 	case b.sh.cvx != nil:
 		b.off = add(b.off, b.sh.cvx.mass.shift)
@@ -281,6 +293,9 @@ func (p *Plugin) load(r charRef, b *body) {
 	}
 	b.setVelocity(rb.LinearVelocity, rb.AngularVelocity)
 	b.asleep = rb.Sleeping && rb.CanSleep && b.v == (vec3{}) && b.w == (vec3{})
+	if b.asleep && (!same3(b.v, rb.LinearVelocity) || !same3(b.w, rb.AngularVelocity)) {
+		p.sp.d.correctVelocity = true
+	}
 	_, _, ok := p.parentOf(e)
 	b.fixed = !ok
 }
@@ -288,16 +303,16 @@ func (p *Plugin) load(r charRef, b *body) {
 // setVelocity sets the velocities, within range and off the locked axes.
 func (b *body) setVelocity(v, w vec3) {
 	b.v, b.w = vec3{}, vec3{}
-	if d, l := normalize(v); finite(l) {
+	if l := length(v); finite(l) {
 		b.v = v
 		if l > maxSpeed {
-			b.v = scale(d, maxSpeed)
+			b.v = scale(scale(v, 1/l), maxSpeed)
 		}
 	}
-	if d, l := normalize(w); finite(l) {
+	if l := length(w); finite(l) {
 		b.w = w
 		if l > maxSpin {
-			b.w = scale(d, maxSpin)
+			b.w = scale(scale(w, 1/l), maxSpin)
 		}
 	}
 	if b.def.LockRotation != 0 {

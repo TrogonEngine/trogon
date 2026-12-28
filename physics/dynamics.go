@@ -47,28 +47,29 @@ type dynamics struct {
 	breaks              []physics.JointBreak
 
 	// Scratch.
-	settled  bool     // nothing moved this step
-	pushed   []wrench // per body, the forces of the step; empty if none
-	stir     []span
-	merged   []shape
-	slots    []slot // the bodies, the obstacles, then what never moves
-	solid    []shape
-	solidAt  []int32 // each solid's slot
-	centers  []vec3  // each obstacle slot's centre of rotation
-	margins  []float32
-	ends     []end
-	pairs    []uint64 // body, other body
-	blocked  []uint64 // body, solid
-	one      []int32
-	chars    []int32
-	found    patches
-	active   []int32 // indices in cache
-	group    []int32 // union-find over bodies
-	restless []bool  // per group
-	next     []joint // the joints as the components have them now
-	pins     []pin
-	knots    []int32     // how many joints hold each body; scratch
-	links    []uuid.UUID // per body, what its joints keep it apart from
+	settled         bool     // nothing moved this step
+	correctVelocity bool     // a sleeping body's input velocity was sanitized
+	pushed          []wrench // per body, the forces of the step; empty if none
+	stir            []span
+	merged          []shape
+	slots           []slot // the bodies, the obstacles, then what never moves
+	solid           []shape
+	solidAt         []int32 // each solid's slot
+	centers         []vec3  // each obstacle slot's centre of rotation
+	margins         []float32
+	ends            []end
+	pairs           []uint64 // body, other body
+	blocked         []uint64 // body, solid
+	one             []int32
+	chars           []int32
+	found           patches
+	active          []int32 // indices in cache
+	group           []int32 // union-find over bodies
+	restless        []bool  // per group
+	next            []joint // the joints as the components have them now
+	pins            []pin
+	knots           []int32     // how many joints hold each body; scratch
+	links           []uuid.UUID // per body, what its joints keep it apart from
 }
 
 type span struct{ lo, hi vec3 }
@@ -468,9 +469,10 @@ func (sp *space) carry(id uuid.UUID, dt float32) (v, w, center vec3, ok bool) {
 // broad finds the pairs of bodies, and of bodies and obstacles, whose
 // bounds meet, and wakes the sleeping bodies that an awake one touches.
 func (d *dynamics) broad(sp *space, dt float32, woken bool) {
+	gravity := length(d.gravity)
 	for i := range d.bodies {
 		b := &d.bodies[i]
-		speed := length(b.v) + float32(length(d.gravity)*abs(b.def.GravityScale)*dt)
+		speed := length(b.v) + float32(gravity*abs(b.def.GravityScale)*dt)
 		if len(d.pushed) > 0 {
 			speed += float32(length(d.pushed[i].force) * b.invMass * dt)
 		}
@@ -484,22 +486,22 @@ func (d *dynamics) broad(sp *space, dt float32, woken bool) {
 		d.rousePiles()
 	}
 	axis := d.broadAxis()
-	for {
-		d.ends = d.ends[:0]
-		widest := float32(0)
-		for i := range d.bodies {
-			b := &d.bodies[i]
-			pad := vec3{b.margin, b.margin, b.margin}
-			e := end{span: span{sub(b.sh.lo, pad), add(b.sh.hi, pad)}, i: int32(i), asleep: b.asleep}
-			widest = max(widest, e.hi[axis]-e.lo[axis])
-			d.ends = append(d.ends, e)
+	d.ends = d.ends[:0]
+	widest := float32(0)
+	for i := range d.bodies {
+		b := &d.bodies[i]
+		pad := vec3{b.margin, b.margin, b.margin}
+		e := end{span: span{sub(b.sh.lo, pad), add(b.sh.hi, pad)}, i: int32(i), asleep: b.asleep}
+		widest = max(widest, e.hi[axis]-e.lo[axis])
+		d.ends = append(d.ends, e)
+	}
+	slices.SortFunc(d.ends, func(a, b end) int {
+		if c := cmp.Compare(a.lo[axis], b.lo[axis]); c != 0 {
+			return c
 		}
-		slices.SortFunc(d.ends, func(a, b end) int {
-			if c := cmp.Compare(a.lo[axis], b.lo[axis]); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.i, b.i)
-		})
+		return cmp.Compare(a.i, b.i)
+	})
+	for {
 		d.pairs = d.pairs[:0]
 		for i := range d.ends {
 			a := &d.ends[i]
@@ -523,6 +525,11 @@ func (d *dynamics) broad(sp *space, dt float32, woken bool) {
 			return
 		}
 		d.rousePiles()
+		// Waking changes eligibility, never the bounds or their order.
+		for i := range d.ends {
+			e := &d.ends[i]
+			e.asleep = d.bodies[e.i].asleep
+		}
 	}
 }
 
@@ -743,6 +750,12 @@ func (s *patches) dropUnderfoot() {
 	s.count = k
 }
 
+// anchorDistance2 compares two contact anchors without copying the vectors.
+func anchorDistance2(a, b *vec3) float32 {
+	x, y, z := a[0]-b[0], a[1]-b[1], a[2]-b[2]
+	return float32(x*x) + float32(y*y) + float32(z*z)
+}
+
 // keep turns the points found into manifolds of body i, which go on with
 // the impulses of the old ones at the same places.
 func (d *dynamics) keep(b *body, i int, old []manifold, with partner) {
@@ -770,8 +783,10 @@ func (d *dynamics) keep(b *body, i int, old []manifold, with partner) {
 				}
 				for q := range w.count {
 					x := &w.pts[q]
-					da, db := sub(x.onA, c.onA), sub(x.onB, c.onB)
-					if e := min(dot(da, da), dot(db, db)); !x.taken && e < best {
+					if x.taken {
+						continue
+					}
+					if e := min(anchorDistance2(&x.onA, &c.onA), anchorDistance2(&x.onB, &c.onB)); e < best {
 						best, from = e, x
 					}
 				}
