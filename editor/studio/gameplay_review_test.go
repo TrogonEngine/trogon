@@ -112,7 +112,7 @@ func TestGameplayReviewApply(t *testing.T) {
 	check(g.Nodes)
 	click("review", 0)
 	click("try", 0)
-	if e.play == nil || !e.logic.paused {
+	if e.play == nil || !e.held {
 		t.Fatal(e.status)
 	}
 	check(proposed)

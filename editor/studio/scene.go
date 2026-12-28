@@ -262,7 +262,7 @@ func (s *session) current() node {
 }
 
 func (s *session) toggle() error {
-	s.logic.paused, s.held = false, false
+	s.held = false
 	s.logic.wire = 0
 	if s.play == nil {
 		step := s.script

@@ -1207,7 +1207,7 @@ func (e *studio) advance(ticks int) {
 	if e.play == nil || ticks == 0 {
 		return
 	}
-	if e.held || e.logic.paused && e.logicOpen() {
+	if e.held {
 		return
 	}
 	if r := e.play.Graphs; r != nil {
