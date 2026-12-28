@@ -466,3 +466,35 @@ func TestTopOfFlatBox(t *testing.T) {
 		t.Fatal("found a top beside it")
 	}
 }
+
+// The 2D view during Play must not make the player's eyes the place that the
+// 3D view comes back to.
+func TestFlatViewDuringPlayKeepsTheCamera(t *testing.T) {
+	s := partStudio(t)
+	addObject(t, s, "Floor")
+	addObject(t, s, "Player")
+	s.view.focus, s.view.pitch, s.view.yaw = vec{2, 0, 0}, .7, .3
+	was := s.view.camera3D()
+	s.execute(keyPlay, false)
+	s.advance(10)
+	eyes := s.view.camera3D()
+	if !s.walking() || eyes == was {
+		t.Fatal("the player has no view", s.status)
+	}
+	s.execute(keyFlat, false)
+	s.execute(keyFlat, false)
+	if s.view.camera3D() != eyes {
+		t.Fatal("back in 3D the player looks elsewhere", s.view.camera3D(), eyes)
+	}
+	s.execute(keyFlat, false)
+	flat := s.view.camera3D()
+	s.execute(keyPlay, false)
+	s.endSim()
+	if now := s.view.camera3D(); now.Focus != flat.Focus || now.Distance != flat.Distance {
+		t.Fatal("Stop moved the 2D view", now, flat)
+	}
+	s.execute(keyFlat, false)
+	if now := s.view.camera3D(); now != was {
+		t.Fatal("the 3D view is at", now, "and was at", was)
+	}
+}

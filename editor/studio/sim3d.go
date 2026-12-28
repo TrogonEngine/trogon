@@ -38,15 +38,9 @@ type sim3D struct {
 	player, camera uuid.UUID
 	keys           uint8 // that are down
 	leap           bool
-	free           bool // Tab gave the view and the keys back
-	before         walkView
-}
-
-// walkView is the view that Play took over.
-type walkView struct {
-	focus                vec
-	distance, yaw, pitch float32
-	ortho                bool
+	free           bool           // Tab gave the view and the keys back
+	before         project.Camera // the view that Play took over
+	eyes           project.Camera // of the player, while the 2D view is in front
 }
 
 var simParts = []core.ComponentID{physics.ColliderComponentID, physics.CharacterBodyComponentID, physics.RigidBodyComponentID, physics.JointComponentID}
@@ -365,7 +359,7 @@ func (e *studio) beginWalk(play world.Store) {
 			s.player = play.ID(obj)
 			if g, ok := play.Get(obj, world.GlobalTransformComponentID).(*world.GlobalTransform); ok {
 				f := g.Rotation.Rotate(vec{0, 0, -1})
-				s.before = walkView{e.view.focus, e.view.distance, e.view.yaw, e.view.pitch, e.view.ortho}
+				s.before = e.view.camera3D()
 				e.view.ortho, e.view.pitch = false, 1e-4 // 0 stands for the project's default
 				if f[0] != 0 || f[2] != 0 {
 					e.view.yaw = float32(math.Atan2(float64(-f[0]), float64(-f[2])))
@@ -464,8 +458,11 @@ func (e *studio) endSim() {
 	}
 	e.sim = nil
 	if s.player != (uuid.UUID{}) {
-		b := s.before
-		e.view.focus, e.view.distance, e.view.yaw, e.view.pitch, e.view.ortho = b.focus, b.distance, b.yaw, b.pitch, b.ortho
+		back := s.before
+		if e.flat { // it has a place of its own
+			back.Focus, back.Distance = e.view.focus, e.view.distance
+		}
+		e.view.setCamera3D(back)
 	}
 	if err := s.app.Shutdown(); err != nil {
 		e.log.Error("end the simulation", "error", err)
