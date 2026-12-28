@@ -27,11 +27,11 @@ type logBuffer struct {
 	tee  io.Writer // also gets everything; nil for none
 }
 
-func newLog(open func() io.Writer) (b logBuffer) {
-	if open != nil {
-		b.tee = open()
+func newLog(open func() io.Writer) logBuffer {
+	if open == nil {
+		return logBuffer{}
 	}
-	return b
+	return logBuffer{tee: open()}
 }
 
 func (b *logBuffer) Write(p []byte) (int, error) {
