@@ -26,6 +26,7 @@ type Editor struct {
 	preset     *Preset
 	asm        *Assembly
 	problem    error // why the current preset does not assemble
+	library    library
 }
 
 // Open opens the project-relative .character file name. With
@@ -203,7 +204,7 @@ func (e *Editor) SetWeight(morph string, v float64) error {
 
 // Candidates lists the library's parts for a slot. See [Candidates].
 func (e *Editor) Candidates(slot string) ([]Candidate, error) {
-	return Candidates(e.fsys, e.preset, slot)
+	return e.library.candidates(e.fsys, e.preset, slot)
 }
 
 // Audition starts a line on a copy of the current preset.
