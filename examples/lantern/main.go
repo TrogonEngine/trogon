@@ -33,7 +33,8 @@ func main() {
 	agents := flag.String("agent", "", "let an agent play: folder for its socket and token (needs a build with -tags agentapi)")
 	blind := flag.Bool("no-window", false, "with -agent: run without a window")
 	flag.Parse()
-	play := func() error { return run(*level, *mute, *dir, *agents, time.Duration(*seconds*float64(time.Second))) }
+	limit := time.Duration(*seconds * float64(time.Second))
+	play := func() error { return run(*level, *mute, *dir, *agents, limit) }
 	if *agents != "" {
 		play = func() error {
 			// An agent starts like a new player, and leaves the progress of
@@ -47,9 +48,9 @@ func main() {
 				*dir = own
 			}
 			if *blind {
-				return runBlind(*dir, *agents)
+				return runBlind(*level, *dir, *agents, limit)
 			}
-			return run(*level, *mute, *dir, *agents, time.Duration(*seconds*float64(time.Second)))
+			return run(*level, *mute, *dir, *agents, limit)
 		}
 	}
 	if err := play(); err != nil {
@@ -58,9 +59,27 @@ func main() {
 	}
 }
 
+// prepare makes app start at a level, 0 for the title, and quit after limit,
+// 0 for never.
+func prepare(app *core.App, g *game, level int, limit time.Duration) error {
+	if level < 0 || level > len(rules.Levels()) {
+		return fmt.Errorf("there is no level %d", level)
+	}
+	g.quit = app.RequestQuit
+	if level > 0 {
+		if err := g.begin(level - 1); err != nil {
+			return err
+		}
+	}
+	if limit > 0 {
+		time.AfterFunc(limit, app.RequestQuit)
+	}
+	return nil
+}
+
 // runBlind runs the game without a window. Time passes only while the agent
 // plays.
-func runBlind(dir, agents string) error {
+func runBlind(level int, dir, agents string, limit time.Duration) error {
 	g, err := newGame()
 	if err != nil {
 		return err
@@ -70,16 +89,15 @@ func runBlind(dir, agents string) error {
 		return err
 	}
 	app := core.NewApp(saves.NewPlugin(saveConfig(dir)), g, p)
-	g.quit = app.RequestQuit
+	if err := prepare(app, g, level, limit); err != nil {
+		return err
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	return attach.Drive(ctx, app, p)
 }
 
 func run(level int, mute bool, dir, agents string, limit time.Duration) error {
-	if level < 0 || level > len(rules.Levels()) {
-		return fmt.Errorf("there is no level %d", level)
-	}
 	g, err := newGame()
 	if err != nil {
 		return err
@@ -96,14 +114,8 @@ func run(level int, mute bool, dir, agents string, limit time.Duration) error {
 		plugins = append(plugins, p)
 	}
 	app := core.NewApp(plugins...)
-	g.quit = app.RequestQuit
-	if level > 0 {
-		if err := g.begin(level - 1); err != nil {
-			return err
-		}
-	}
-	if limit > 0 {
-		time.AfterFunc(limit, app.RequestQuit)
+	if err := prepare(app, g, level, limit); err != nil {
+		return err
 	}
 	err = win.Drive(context.Background(), app)
 	if limit > 0 {
