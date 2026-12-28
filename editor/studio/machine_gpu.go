@@ -101,8 +101,9 @@ func (g *machineGPU) load(root string, a *character.Assembly) bool {
 			if err != nil {
 				return false
 			}
-			c := p.look.color
-			desc := gfx.MaterialDesc{DoubleSided: true, Params: gfx.MaterialParams{BaseColor: mgl32.Vec4{c[0], c[1], c[2], 1}, Roughness: .8}}
+			look := p.look
+			desc := gfx.MaterialDesc{DoubleSided: true, Params: gfx.MaterialParams{
+				BaseColor: mgl32.Vec4{look.color[0], look.color[1], look.color[2], 1}, Emissive: look.emissive, Metallic: look.metallic, Roughness: look.roughness}}
 			if p.unlit {
 				desc.Features = []string{"UNLIT"}
 			}
